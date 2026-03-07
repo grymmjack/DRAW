@@ -90,3 +90,49 @@ SUB FloodFillLikeDRAW (layerId AS LONG, startX AS INTEGER, startY AS INTEGER, fi
 END SUB
 
 ' --- appended drawing ops ---
+
+' seq 2 LAYER_RENAME Layer Rename
+' final layer name exported in CreateLayer; rename history omitted
+
+' seq 3 ELLIPSE Ellipse
+IF layerImg(1) < -1 THEN _DEST layerImg(1): CIRCLE ((290 + 368) \ 2, (206 + 284) \ 2), ABS(368 - 290) / 2, _RGB32(0, 0, 0), , , ABS(284 - 206) / ABS(368 - 290): _DEST 0
+
+' seq 4 FILL Fill
+CALL FloodFillLikeDRAW (1, 323, 224, _RGB32(255, 255, 85))
+
+' seq 5 BRUSH Dot
+' Expanded BRUSH seq 5
+IF layerImg(1) < -1 THEN _DEST layerImg(1): _DONTBLEND layerImg(1)
+    PSET (319, 231), _RGB32(0, 0, 0)
+    _BLEND layerImg(1): _DEST 0
+
+' seq 6 BRUSH Dot
+' Expanded BRUSH seq 6
+IF layerImg(1) < -1 THEN _DEST layerImg(1): _DONTBLEND layerImg(1)
+    PSET (337, 229), _RGB32(0, 0, 0)
+    _BLEND layerImg(1): _DEST 0
+
+' seq 7 POLYLINE Polyline
+IF layerImg(1) < -1 THEN
+    _DEST layerImg(1)
+    LINE (298, 246)-(309, 257), _RGB32(0, 0, 0)
+    LINE (309, 257)-(350, 256), _RGB32(0, 0, 0)
+    LINE (350, 256)-(361, 238), _RGB32(0, 0, 0)
+    _DEST 0
+END IF
+
+' seq 8 POLYLINE Polyline
+IF layerImg(1) < -1 THEN
+    _DEST layerImg(1)
+    LINE (330, 257)-(336, 270), _RGB32(255, 85, 85)
+    LINE (336, 270)-(334, 277), _RGB32(255, 85, 85)
+    LINE (334, 277)-(341, 280), _RGB32(255, 85, 85)
+    LINE (341, 280)-(347, 272), _RGB32(255, 85, 85)
+    LINE (347, 272)-(346, 266), _RGB32(255, 85, 85)
+    LINE (346, 266)-(339, 257), _RGB32(255, 85, 85)
+    LINE (339, 257)-(330, 257), _RGB32(255, 85, 85)
+    _DEST 0
+    CALL FloodFillLikeDRAW (1, 330, 257, _RGB32(255, 85, 85))
+    _DEST layerImg(1)
+    _DEST 0
+END IF
