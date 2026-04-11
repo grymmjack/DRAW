@@ -56,14 +56,71 @@ RERUN_PASSED=0
 LOG_FILE=""
 PASSED_CACHE="$RESULTS_DIR/passed.txt"
 
+# ── Xvfb virtual display ─────────────────────────────────────────────────────
+# On Wayland/XWayland, xdotool XTEST keyboard events don't update SDL2's
+# _KEYDOWN state (only _KEYHIT works).  This breaks all modifier-combo
+# shortcuts (Ctrl+G, Ctrl+Z, etc.).  Running DRAW inside Xvfb gives xdotool
+# direct X11 access where XTEST events fully update keyboard state.
+XVFB_PID=""
+XVFB_WM_PID=""
+XVFB_DISPLAY=""
+_ORIG_DISPLAY="${DISPLAY:-}"
+_ORIG_WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}"
+
+_xvfb_start() {
+    # Find a free display number
+    local disp=99
+    while [[ -e "/tmp/.X${disp}-lock" ]]; do
+        disp=$(( disp + 1 ))
+    done
+    XVFB_DISPLAY=":${disp}"
+
+    Xvfb $XVFB_DISPLAY -screen 0 3840x2160x24 +extension RANDR +extension XTEST &>/dev/null &
+    XVFB_PID=$!
+    sleep 1
+    if ! kill -0 $XVFB_PID 2>/dev/null; then
+        echo "ERROR: Xvfb failed to start on $XVFB_DISPLAY" >&2
+        exit 1
+    fi
+
+    # No window manager — simpler focus, XTEST events go directly to the app.
+    # Use kwin_x11 for proper focus management.
+    DISPLAY=$XVFB_DISPLAY kwin_x11 --no-kactivities &>/dev/null &
+    XVFB_WM_PID=$!
+    sleep 1
+
+    # Switch all subsequent commands to the virtual display
+    export DISPLAY=$XVFB_DISPLAY
+    unset WAYLAND_DISPLAY   # prevent SDL2 from trying Wayland
+}
+
+_xvfb_stop() {
+    [[ -n "$XVFB_WM_PID" ]]  && kill "$XVFB_WM_PID"  2>/dev/null; wait "$XVFB_WM_PID" 2>/dev/null || true
+    [[ -n "$XVFB_PID" ]]     && kill "$XVFB_PID"      2>/dev/null; wait "$XVFB_PID" 2>/dev/null || true
+    XVFB_PID=""
+    XVFB_WM_PID=""
+    # Restore original display env
+    if [[ -n "$_ORIG_DISPLAY" ]]; then
+        export DISPLAY="$_ORIG_DISPLAY"
+    else
+        unset DISPLAY
+    fi
+    if [[ -n "$_ORIG_WAYLAND_DISPLAY" ]]; then
+        export WAYLAND_DISPLAY="$_ORIG_WAYLAND_DISPLAY"
+    fi
+}
+
 # ── parse DRAW.cfg ────────────────────────────────────────────────────────────
 _cfg() { [[ -n "$DRAW_CFG" ]] && grep -m1 "^${1}=" "$DRAW_CFG" 2>/dev/null | cut -d= -f2 | tr -d '[:space:]'; }
 
 DISPLAY_SCALE=$(_cfg DISPLAY_SCALE)
 DISPLAY_SCALE=${DISPLAY_SCALE:-1}
 
-# Window decoration height (KDE title bar).  Detected from _NET_FRAME_EXTENTS
-# after window creation; override with DECORATION_H=22 ./draw-qa.sh
+# Window decoration height (KDE title bar).
+# xdotool getwindowgeometry already returns the CLIENT area position
+# (via XTranslateCoordinates), so DECORATION_H should be 0 for both
+# click positioning (_abs) and screenshot cropping (_capture_client_area).
+# Override with DECORATION_H=32 ./draw-qa.sh if your WM reports differently.
 DECORATION_H=${DECORATION_H:-0}
 _detect_decoration_height() {
     local extents
@@ -180,7 +237,7 @@ skip() { log "${YELLOW}  ~ SKIP${RESET} — $*"; SKIP=$(( SKIP + 1 )); }
 # ── prerequisite check ────────────────────────────────────────────────────────
 check_deps() {
     local missing=()
-    for cmd in xdotool scrot; do
+    for cmd in xdotool scrot Xvfb kwin_x11; do
         command -v "$cmd" &>/dev/null || missing+=("$cmd")
     done
     if [[ ${#missing[@]} -gt 0 ]]; then
@@ -240,6 +297,12 @@ draw_launch() {
         echo "ERROR: $DRAW_BIN not found or not executable" >&2
         exit 1
     fi
+
+    # Start Xvfb virtual X11 display — gives xdotool direct XTEST access
+    # so _KEYDOWN works for modifier combos (Ctrl+G, Ctrl+Z, etc.)
+    _xvfb_start
+    info "Xvfb running on $XVFB_DISPLAY"
+
     info "Launching DRAW..."
     "$DRAW_BIN" &
     DRAW_PID=$!
@@ -261,17 +324,16 @@ draw_launch() {
     info "Window found: WID=$DRAW_WID"
     draw_focus
     sleep 0.3
-    info "Positioning window (Meta+Home)..."
+    info "Positioning window..."
     xdotool windowactivate --sync "$DRAW_WID" 2>/dev/null
     xdotool windowfocus --sync "$DRAW_WID" 2>/dev/null
     sleep 0.2
-    xdotool key --delay 50 super+Home
-    sleep 0.5   # let KDE finish the window animation
+    # Position window near top-left; super+Home may not work in bare kwin_x11
+    xdotool windowmove --sync "$DRAW_WID" 10 10 2>/dev/null || \
+        xdotool key --delay 50 super+Home
+    sleep 0.5
     _update_win_pos
     info "Window position: ${WIN_ABS_X},${WIN_ABS_Y}"
-    if [[ "$DECORATION_H" -eq 0 ]]; then
-        DECORATION_H=$(_detect_decoration_height)
-    fi
     info "Decoration height: ${DECORATION_H}px"
     sleep 0.3
 }
@@ -292,6 +354,7 @@ draw_quit() {
         DRAW_PID=""
         DRAW_WID=""
     fi
+    _xvfb_stop
 }
 
 # Focus the DRAW window — uses both windowactivate and windowfocus.
@@ -311,7 +374,7 @@ draw_focus() {
     fi
     xdotool windowactivate --sync "$DRAW_WID" 2>/dev/null
     xdotool windowfocus --sync "$DRAW_WID" 2>/dev/null
-    sleep 0.05
+    sleep 0.15  # let DRAW pump events and reach idle before next input
 }
 
 # ── input helpers ─────────────────────────────────────────────────────────────
@@ -407,6 +470,45 @@ click() {
 # right_click X Y
 right_click() { click "$1" "$2" 3; }
 
+# ctrl_click X Y — click with Ctrl held for multi-select
+ctrl_click() {
+    local x=$1 y=$2
+    local ax ay
+    _update_win_pos
+    read -r ax ay <<< "$(_abs "$x" "$y")"
+    dbg "ctrl_click vp=($x,$y) abs=($ax,$ay)"
+    draw_focus
+    xdotool keydown ctrl
+    sleep 0.06
+    xdotool mousemove "$ax" "$ay"
+    sleep 0.08
+    xdotool mousedown 1
+    sleep 0.05
+    xdotool mousemove $(( ax + 1 )) "$ay"
+    sleep 0.05
+    xdotool mouseup 1
+    sleep 0.06
+    xdotool keyup ctrl
+    sleep 0.1
+}
+
+# menu_click X Y — like click but skips draw_focus so popup menus stay open
+menu_click() {
+    local x=$1 y=$2
+    local ax ay
+    _update_win_pos
+    read -r ax ay <<< "$(_abs "$x" "$y")"
+    dbg "menu_click vp=($x,$y) abs=($ax,$ay) win=($WIN_ABS_X,$WIN_ABS_Y) deco=$DECORATION_H"
+    xdotool mousemove "$ax" "$ay"
+    sleep 0.08
+    xdotool mousedown 1
+    sleep 0.05
+    xdotool mousemove $(( ax + 1 )) "$ay"
+    sleep 0.05
+    xdotool mouseup 1
+    sleep 0.1
+}
+
 # double_click X Y
 double_click() {
     local ax ay
@@ -459,6 +561,31 @@ type_text() {
     sleep 0.1
 }
 
+# mass_undo [count] — repeated Ctrl+Z to reach clean history state.
+# Uses individual xdotool key calls (separate X connections).
+mass_undo() {
+    local count=${1:-30}
+    local i
+    draw_focus
+    for ((i=1; i<=count; i++)); do
+        xdotool key ctrl+z
+        sleep 0.12
+    done
+    sleep 1
+    xdotool keyup ctrl z shift alt 2>/dev/null || true
+    sleep 0.3
+    dbg "mass_undo $count complete"
+}
+
+# draw_restart — kill and relaunch DRAW for a completely fresh state.
+draw_restart() {
+    info "Restarting DRAW for clean state..."
+    draw_quit
+    sleep 1
+    draw_launch
+    sleep 1
+}
+
 # key — send one or more key combos (space-separated)
 # Examples: key Return   key ctrl+z   key Escape F1
 #
@@ -485,25 +612,37 @@ key() {
             local m
             for m in "${mods[@]}"; do
                 xdotool keydown "$m"
-                sleep 0.06   # hold each modifier ~3-4 frames at 59fps
+                sleep 0.08   # hold each modifier ~5 frames at 59fps
             done
-            sleep 0.06   # let DRAW poll the full modifier state
-            # Press and release the base key while modifiers are held
-            # Hold 200ms so that even at 13fps idle (~77ms/frame) the key spans 2+ frames
+            sleep 0.08   # let DRAW poll the full modifier state
+            # Press the base key while modifiers are held
+            # Hold 300ms so that even during heavy processing the key spans 2+ pump cycles
             xdotool keydown "$base"
-            sleep 0.20   # hold base key 200ms — spans ~2.6 idle frames at 13fps
+            sleep 0.30   # hold base key 300ms — reliable across all frame rates
             xdotool keyup "$base"
-            sleep 0.04
+            sleep 0.05
             # Release modifiers in reverse order
             local i
             for (( i=${#mods[@]}-1; i>=0; i-- )); do
                 xdotool keyup "${mods[$i]}"
             done
+            # KEY CLEANSE: When Shift is in the combo with a printable base key,
+            # SDL/QB64PE registers the uppercase character (e.g. 'N'=78 from
+            # Shift+n) as a separate _KEYDOWN code.  On key release, the
+            # uppercase code can stay stuck TRUE on Xvfb.  Work around this
+            # by sending explicit keyup events for both the lowercase AND
+            # uppercase variants of the base key.
+            if [[ " ${mods[*]} " == *" shift "* && ${#base} -eq 1 ]]; then
+                sleep 0.05
+                local upper
+                upper=$(echo "$base" | tr '[:lower:]' '[:upper:]')
+                xdotool keyup "$base" "$upper"
+            fi
         else
             # Use keydown/sleep/keyup instead of 'xdotool key' so that
-            # _KEYDOWN-polling in DRAW sees the key held for at least 2 idle frames
+            # _KEYDOWN-polling in DRAW sees the key held for at least 2+ pump cycles
             xdotool keydown "$combo"
-            sleep 0.10
+            sleep 0.20
             xdotool keyup "$combo"
         fi
         sleep 0.05
