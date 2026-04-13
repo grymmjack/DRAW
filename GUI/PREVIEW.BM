@@ -85,22 +85,9 @@ SUB PREVIEW_init ()
         END IF
     END IF
 
-    ' Cache title-bar font (load once here, not every frame)
-    ' Use the same pattern as STATUS_init / MENUBAR_init: GLOBAL_FONT at GLOBAL_FONT_SIZE
-    DIM prevFontFile AS STRING
-    DIM prevFontSize AS INTEGER
-    prevFontFile$ = THEME_font_path$(THEME.GLOBAL_FONT_FILE$)
-    prevFontSize% = THEME.GLOBAL_FONT_SIZE%
-    IF prevFontSize% < 1 THEN prevFontSize% = 8
-    IF _FILEEXISTS(prevFontFile$) THEN
-        PREVIEW.fontHandle& = _LOADFONT(prevFontFile$, prevFontSize%, "DONTBLEND")
-        IF PREVIEW.fontHandle& <= 0 THEN
-            _LOGWARN "PREVIEW_init: _LOADFONT failed for " + prevFontFile$ + " at size" + STR$(prevFontSize%)
-            PREVIEW.fontHandle& = 0
-        END IF
-    ELSE
-        _LOGWARN "PREVIEW_init: font file not found: " + prevFontFile$
-    END IF
+    ' Font is lazy-loaded on first render (see PREVIEW_render).
+    ' PREVIEW_init runs inside SCREEN_init before THEME.BI sets compiled-in defaults
+    ' (Gotcha #17), so font paths/sizes would be empty strings/zeros here.
 END SUB
 
 ''
@@ -278,88 +265,142 @@ SUB PREVIEW_render (destHandle AS LONG)
     ' Keep window within the canvas work area (panels may have toggled/resized)
     PREVIEW_clamp_to_work_area
 
+    ' displayScale: multiply all drawing coords by this so the chrome draws at
+    ' physical pixels on screen 0 and matches the Color Mixer title bar size.
+    DIM pvSc AS INTEGER : pvSc% = SCRN.displayScale%
+    IF pvSc% < 1 THEN pvSc% = 1
+
     DIM oldDest AS LONG : oldDest& = _DEST
-    _DEST destHandle&
+    _DEST 0
 
-    ' --- Layout constants ---
-    DIM titleH  AS INTEGER : titleH%  = THEME.PREVIEW_title_height%
-    DIM bw      AS INTEGER : bw%      = THEME.PREVIEW_border_width%
-    DIM btnW    AS INTEGER : btnW%    = THEME.PREVIEW_button_width%
-    DIM btnH    AS INTEGER : btnH%    = THEME.PREVIEW_button_height%
-    DIM pad     AS INTEGER : pad%     = THEME.PREVIEW_padding%
-    DIM cbSz    AS INTEGER : cbSz%    = THEME.PREVIEW_checkbox_size%
-    DIM hndSz   AS INTEGER : hndSz%   = THEME.PREVIEW_resize_handle_size%
+    ' --- Layout constants (scaled by displayScale for physical-pixel rendering) ---
+    ' THEME values are designed for the logical canvas; multiply by pvSc% so
+    ' they appear at the same physical size as when the canvas is upscaled.
+    DIM titleH  AS INTEGER : titleH%  = THEME.PREVIEW_title_height% * pvSc%
+    DIM bw      AS INTEGER : bw%      = THEME.PREVIEW_border_width% * pvSc%
+    DIM btnW    AS INTEGER : btnW%    = THEME.PREVIEW_button_width% * pvSc%
+    DIM btnH    AS INTEGER : btnH%    = THEME.PREVIEW_button_height% * pvSc%
+    DIM pad     AS INTEGER : pad%     = THEME.PREVIEW_padding% * pvSc%
+    DIM cbSz    AS INTEGER : cbSz%    = THEME.PREVIEW_checkbox_size% * pvSc%
+    DIM hndSz   AS INTEGER : hndSz%   = THEME.PREVIEW_resize_handle_size% * pvSc%
 
+    ' LOGICAL window position (for external hit-test comparisons)
     DIM wx AS INTEGER : wx% = PREVIEW.x%
     DIM wy AS INTEGER : wy% = PREVIEW.y%
     DIM ww AS INTEGER : ww% = PREVIEW.w%
     DIM wh AS INTEGER : wh% = PREVIEW.h%
-    IF PREVIEW.minimized% THEN wh% = titleH% + bw% * 2
+    IF PREVIEW.minimized% THEN wh% = THEME.PREVIEW_title_height% + THEME.PREVIEW_border_width% * 2
 
-    ' --- Border ---
-    LINE (wx%, wy%)-(wx% + ww% - 1, wy% + wh% - 1), THEME.PREVIEW_border~&, B
+    ' Physical window origin/size (position scaled, window fills logical area)
+    DIM pOX AS INTEGER : pOX% = wx% * pvSc%
+    DIM pOY AS INTEGER : pOY% = wy% * pvSc%
+    DIM pWW AS INTEGER : pWW% = ww% * pvSc%
+    DIM pWH AS INTEGER : pWH% = wh% * pvSc%
+    ' Physical mouse position (for hover checks against 1x chrome)
+    DIM pmx AS INTEGER : pmx% = MOUSE.RAW_X% * pvSc%
+    DIM pmy AS INTEGER : pmy% = MOUSE.RAW_Y% * pvSc%
+
+    ' Chrome uses 1x physical offsets from pOX/pOY (matching Color Mixer)
+    ' Window border spans full physical area; title/buttons at 1x physical inside.
+
+    ' --- Border (full physical window outline) ---
+    LINE (pOX%, pOY%)-(pOX%+pWW%-1, pOY%+pWH%-1), THEME.PREVIEW_border~&, B
 
     ' --- Title bar background (inside border) ---
     DIM titleBg AS _UNSIGNED LONG
     IF PREVIEW.dragging% THEN
         titleBg~& = THEME.PREVIEW_title_drag_bg~&
-    ELSEIF MOUSE.RAW_X% >= wx% AND MOUSE.RAW_X% < wx% + ww% AND _
-           MOUSE.RAW_Y% >= wy% AND MOUSE.RAW_Y% < wy% + titleH% THEN
+    ELSEIF pmx% >= pOX% AND pmx% < pOX% + pWW% AND _
+           pmy% >= pOY% AND pmy% < pOY% + titleH% THEN
         titleBg~& = THEME.PREVIEW_title_hover_bg~&
     ELSE
         titleBg~& = THEME.PREVIEW_title_bg~&
     END IF
-    LINE (wx% + bw%, wy% + bw%)-(wx% + ww% - bw% - 1, wy% + titleH% - 1), titleBg~&, BF
+    LINE (pOX%+bw%, pOY%+bw%)-(pOX%+pWW%-1-bw%, pOY%+titleH%-1), titleBg~&, BF
 
     ' --- Window background (content area background, not minimized) ---
     IF NOT PREVIEW.minimized% THEN
-        LINE (wx% + bw%, wy% + titleH%)-(wx% + ww% - bw% - 1, wy% + wh% - bw% - 1), THEME.PREVIEW_bg~&, BF
+        LINE (pOX%+bw%, pOY%+titleH%)-(pOX%+pWW%-1-bw%, pOY%+pWH%-1-bw%), THEME.PREVIEW_bg~&, BF
     END IF
 
     ' --- Buttons (right-aligned in title bar) ---
-    ' Close button [X]
-    DIM closeX AS INTEGER : closeX% = wx% + ww% - bw% - btnW% - 1
-    DIM closeY AS INTEGER : closeY% = wy% + bw% + (titleH% - bw% - btnH%) \ 2
+    ' Close button [X] — 1x physical, right-aligned in title bar
+    DIM pCloseX AS INTEGER : pCloseX% = pOX% + pWW% - 1 - bw% - btnW% - 1
+    DIM pCloseY AS INTEGER : pCloseY% = pOY% + bw% + (titleH% - bw% - btnH%) \ 2
     DIM closeHov AS INTEGER
-    closeHov% = MOUSE.RAW_X% >= closeX% AND MOUSE.RAW_X% < closeX% + btnW% AND _
-                MOUSE.RAW_Y% >= closeY% AND MOUSE.RAW_Y% < closeY% + btnH%
+    closeHov% = pmx% >= pCloseX% AND pmx% < pCloseX% + btnW% AND _
+                pmy% >= pCloseY% AND pmy% < pCloseY% + btnH%
     IF closeHov% THEN
-        LINE (closeX%, closeY%)-(closeX% + btnW% - 1, closeY% + btnH% - 1), THEME.PREVIEW_close_hover_bg~&, BF
+        LINE (pCloseX%, pCloseY%)-(pCloseX%+btnW%-1, pCloseY%+btnH%-1), THEME.PREVIEW_close_hover_bg~&, BF
     END IF
-    DIM midCX AS INTEGER : midCX% = closeX% + btnW% \ 2
-    DIM midCY AS INTEGER : midCY% = closeY% + btnH% \ 2
-    LINE (midCX% - 2, midCY% - 2)-(midCX% + 2, midCY% + 2), THEME.PREVIEW_close_fg~&
-    LINE (midCX% - 2, midCY% + 2)-(midCX% + 2, midCY% - 2), THEME.PREVIEW_close_fg~&
+    DIM midCX AS INTEGER : midCX% = pCloseX% + btnW% \ 2
+    DIM midCY AS INTEGER : midCY% = pCloseY% + btnH% \ 2
+    LINE (midCX%-2, midCY%-2)-(midCX%+2, midCY%+2), THEME.PREVIEW_close_fg~&
+    LINE (midCX%-2, midCY%+2)-(midCX%+2, midCY%-2), THEME.PREVIEW_close_fg~&
 
-    ' Minimize button [_]
-    DIM minBtnX AS INTEGER : minBtnX% = closeX% - btnW% - 2
-    DIM minBtnY AS INTEGER : minBtnY% = closeY%
+    ' Minimize button [_] — 1x physical, left of close
+    DIM pMinX AS INTEGER : pMinX% = pCloseX% - btnW% - 2
+    DIM pMinY AS INTEGER : pMinY% = pCloseY%
     DIM minHov AS INTEGER
-    minHov% = MOUSE.RAW_X% >= minBtnX% AND MOUSE.RAW_X% < minBtnX% + btnW% AND _
-              MOUSE.RAW_Y% >= minBtnY% AND MOUSE.RAW_Y% < minBtnY% + btnH%
+    minHov% = pmx% >= pMinX% AND pmx% < pMinX% + btnW% AND _
+              pmy% >= pMinY% AND pmy% < pMinY% + btnH%
     IF minHov% THEN
-        LINE (minBtnX%, minBtnY%)-(minBtnX% + btnW% - 1, minBtnY% + btnH% - 1), THEME.PREVIEW_minimize_hover_bg~&, BF
+        LINE (pMinX%, pMinY%)-(pMinX%+btnW%-1, pMinY%+btnH%-1), THEME.PREVIEW_minimize_hover_bg~&, BF
     END IF
-    LINE (minBtnX% + 2, minBtnY% + btnH% - 3)-(minBtnX% + btnW% - 3, minBtnY% + btnH% - 3), THEME.PREVIEW_minimize_fg~&
+    LINE (pMinX%+2, pMinY%+btnH%-3)-(pMinX%+btnW%-3, pMinY%+btnH%-3), THEME.PREVIEW_minimize_fg~&
 
-    ' --- Title text ---
+    ' --- Title text: lazy-load font on first render (THEME not ready during PREVIEW_init) ---
+    ' Force re-load if displayScale changed (font must match 1x physical chrome)
+    IF PREVIEW.fontHandle& > 0 AND PREVIEW.fontLoadedScale% <> pvSc% THEN
+        _FREEFONT PREVIEW.fontHandle&
+        PREVIEW.fontHandle& = 0
+    END IF
+    IF PREVIEW.fontHandle& = 0 THEN
+        DIM pvFontFile AS STRING
+        DIM pvFontSize AS INTEGER
+        IF LEN(RTRIM$(THEME.PREVIEW_font$)) > 0 THEN
+            pvFontFile$ = THEME_font_path$(THEME.PREVIEW_font$)
+        ELSE
+            pvFontFile$ = THEME_font_path$(THEME.GLOBAL_FONT_FILE$)
+        END IF
+        pvFontSize% = THEME.PREVIEW_font_size%
+        IF pvFontSize% < 1 THEN pvFontSize% = THEME.GLOBAL_FONT_SIZE%
+        IF pvFontSize% < 1 THEN pvFontSize% = 8
+        ' Scale font by displayScale — THEME values are for the logical canvas;
+        ' on screen 0 we need physical-pixel sizes to match upscaled appearance.
+        pvFontSize% = pvFontSize% * pvSc%
+        IF _FILEEXISTS(pvFontFile$) THEN
+            PREVIEW.fontHandle& = _LOADFONT(pvFontFile$, pvFontSize%, "DONTBLEND")
+            IF PREVIEW.fontHandle& <= 0 THEN
+                _LOGWARN "PREVIEW_render: _LOADFONT failed for " + pvFontFile$
+                PREVIEW.fontHandle& = -1  ' sentinel: avoid retrying every frame
+            END IF
+            PREVIEW.fontLoadedScale% = pvSc%
+        END IF
+    END IF
+    ' Draw title text directly here — we are already on screen 0, so it won't be upscaled.
+    DIM pvOldFont AS LONG : pvOldFont& = _FONT
     IF PREVIEW.fontHandle& > 0 THEN _FONT PREVIEW.fontHandle&
     COLOR THEME.PREVIEW_title_fg~&
-    _UPRINTSTRING (wx% + bw% + 3, wy% + bw% + (titleH% - bw% - THEME.PREVIEW_font_size%) \ 2), "PREVIEW"
+    DIM pvFontH AS INTEGER : pvFontH% = _FONTHEIGHT
+    _UPRINTSTRING (pOX% + bw% + 3, pOY% + bw% + (titleH% - bw% - pvFontH%) \ 2), "PREVIEW"
 
     ' Early exit if minimized
     IF PREVIEW.minimized% THEN
+        IF pvOldFont& > 0 THEN _FONT pvOldFont&
         _DEST oldDest&
         EXIT SUB
     END IF
 
     ' --- Follow-pointer checkbox (in title bar, after title text) ---
-    DIM cbX AS INTEGER : cbX% = wx% + bw% + 3 + 52   ' ~52px for "PREVIEW" text
-    DIM cbY AS INTEGER : cbY% = wy% + bw% + (titleH% - bw% - cbSz%) \ 2
-    ' Checkbox border
-    LINE (cbX%, cbY%)-(cbX% + cbSz% - 1, cbY% + cbSz% - 1), THEME.PREVIEW_checkbox_border~&, B
+    ' Position checkbox after "PREVIEW" text using actual rendered width
+    DIM pvTextW AS INTEGER : pvTextW% = _PRINTWIDTH("PREVIEW")
+    DIM pCbX AS INTEGER : pCbX% = pOX% + bw% + 3 + pvTextW% + 4
+    DIM pCbY AS INTEGER : pCbY% = pOY% + bw% + (titleH% - bw% - cbSz%) \ 2
+    ' Checkbox border (1x physical)
+    LINE (pCbX%, pCbY%)-(pCbX%+cbSz%-1, pCbY%+cbSz%-1), THEME.PREVIEW_checkbox_border~&, B
     ' Checkbox fill
-    LINE (cbX% + 1, cbY% + 1)-(cbX% + cbSz% - 2, cbY% + cbSz% - 2), THEME.PREVIEW_checkbox_bg~&, BF
+    LINE (pCbX%+1, pCbY%+1)-(pCbX%+cbSz%-2, pCbY%+cbSz%-2), THEME.PREVIEW_checkbox_bg~&, BF
     ' Checkmark (FP = follow pointer checked, CP = color pick enabled)
     DIM pvCbChecked AS INTEGER
     IF PREVIEW.mode% = PREVIEW_MODE_FLOAT THEN
@@ -368,30 +409,31 @@ SUB PREVIEW_render (destHandle AS LONG)
         pvCbChecked% = PREVIEW.followPointer%
     END IF
     IF pvCbChecked% THEN
-        LINE (cbX% + 1, cbY% + cbSz% \ 2)-(cbX% + cbSz% \ 2 - 1, cbY% + cbSz% - 2), THEME.PREVIEW_checkbox_fg~&
-        LINE (cbX% + cbSz% \ 2 - 1, cbY% + cbSz% - 2)-(cbX% + cbSz% - 2, cbY% + 1), THEME.PREVIEW_checkbox_fg~&
+        LINE (pCbX%+1, pCbY%+cbSz%\2)-(pCbX%+cbSz%\2-1, pCbY%+cbSz%-2), THEME.PREVIEW_checkbox_fg~&
+        LINE (pCbX%+cbSz%\2-1, pCbY%+cbSz%-2)-(pCbX%+cbSz%-2, pCbY%+1), THEME.PREVIEW_checkbox_fg~&
     END IF
-    ' "FP" label (Follow Pointer) or "CP" label (Color Pick) in float mode
+    ' "FP" / "CP" label right of the checkbox
     COLOR THEME.PREVIEW_checkbox_fg~&
     IF PREVIEW.mode% = PREVIEW_MODE_FLOAT THEN
-        _UPRINTSTRING (cbX% + cbSz% + 2, cbY%), "CP"
+        _UPRINTSTRING (pCbX%+cbSz%+2, pCbY%), "CP"
     ELSE
-        _UPRINTSTRING (cbX% + cbSz% + 2, cbY%), "FP"
+        _UPRINTSTRING (pCbX%+cbSz%+2, pCbY%), "FP"
     END IF
 
-    ' --- Content area ---
-    DIM cx1 AS INTEGER : cx1% = wx% + bw% + pad%
-    DIM cy1 AS INTEGER : cy1% = wy% + titleH% + pad%
-    DIM cx2 AS INTEGER : cx2% = wx% + ww% - bw% - pad% - 1
-    DIM cy2 AS INTEGER : cy2% = wy% + wh% - bw% - pad% - 1
+    ' --- Content area (1x chrome offsets from physical window bounds) ---
+    DIM pcx1 AS INTEGER : pcx1% = pOX% + bw% + pad%
+    DIM pcy1 AS INTEGER : pcy1% = pOY% + titleH% + pad%
+    DIM pcx2 AS INTEGER : pcx2% = pOX% + pWW% - 1 - bw% - pad%
+    DIM pcy2 AS INTEGER : pcy2% = pOY% + pWH% - 1 - bw% - pad%
 
-    IF cx2% <= cx1% OR cy2% <= cy1% THEN
+    IF pcx2% <= pcx1% OR pcy2% <= pcy1% THEN
+        IF pvOldFont& > 0 THEN _FONT pvOldFont&
         _DEST oldDest&
         EXIT SUB
     END IF
 
     ' Content border
-    LINE (cx1% - 1, cy1% - 1)-(cx2% + 1, cy2% + 1), THEME.PREVIEW_content_border~&, B
+    LINE (pcx1%-1, pcy1%-1)-(pcx2%+1, pcy2%+1), THEME.PREVIEW_content_border~&, B
 
     ' --- Bin Quick Look: detect drawer slot hover ---
     ' Skip when palette picker menu is open — it overlaps the drawer area
@@ -478,8 +520,8 @@ SUB PREVIEW_render (destHandle AS LONG)
     END IF
 
     IF pvHasSource% THEN
-        DIM contentW AS INTEGER : contentW% = cx2% - cx1% + 1
-        DIM contentH AS INTEGER : contentH% = cy2% - cy1% + 1
+        DIM contentW AS INTEGER : contentW% = pcx2% - pcx1% + 1
+        DIM contentH AS INTEGER : contentH% = pcy2% - pcy1% + 1
         DIM canvasW  AS LONG    : canvasW&  = pvSrcW&
         DIM canvasH  AS LONG    : canvasH&  = pvSrcH&
 
@@ -540,18 +582,22 @@ SUB PREVIEW_render (destHandle AS LONG)
         DIM chkColor AS _UNSIGNED LONG
         DIM chkCX AS INTEGER, chkCY AS INTEGER
         DIM chkX2 AS INTEGER, chkY2 AS INTEGER
-        FOR chkCY% = 0 TO contentH% - 1 STEP chkSzY%
-            FOR chkCX% = 0 TO contentW% - 1 STEP chkSzX%
-                IF (((chkCX% \ chkSzX%) + (chkCY% \ chkSzY%)) MOD 2) = 0 THEN
+        DIM contentPW AS INTEGER : contentPW% = pcx2% - pcx1% + 1
+        DIM contentPH AS INTEGER : contentPH% = pcy2% - pcy1% + 1
+        DIM pchkSzX AS INTEGER : pchkSzX% = chkSzX%
+        DIM pchkSzY AS INTEGER : pchkSzY% = chkSzY%
+        FOR chkCY% = 0 TO contentPH% - 1 STEP pchkSzY%
+            FOR chkCX% = 0 TO contentPW% - 1 STEP pchkSzX%
+                IF (((chkCX% \ pchkSzX%) + (chkCY% \ pchkSzY%)) MOD 2) = 0 THEN
                     chkColor~& = CFG.TRANSPARENCY_CHECK_COLOR1~&
                 ELSE
                     chkColor~& = CFG.TRANSPARENCY_CHECK_COLOR2~&
                 END IF
-                chkX2% = cx1% + chkCX% + chkSzX% - 1
-                chkY2% = cy1% + chkCY% + chkSzY% - 1
-                IF chkX2% > cx2% THEN chkX2% = cx2%
-                IF chkY2% > cy2% THEN chkY2% = cy2%
-                LINE (cx1% + chkCX%, cy1% + chkCY%)-(chkX2%, chkY2%), chkColor~&, BF
+                chkX2% = pcx1% + chkCX% + pchkSzX% - 1
+                chkY2% = pcy1% + chkCY% + pchkSzY% - 1
+                IF chkX2% > pcx2% THEN chkX2% = pcx2%
+                IF chkY2% > pcy2% THEN chkY2% = pcy2%
+                LINE (pcx1% + chkCX%, pcy1% + chkCY%)-(chkX2%, chkY2%), chkColor~&, BF
             NEXT chkCX%
         NEXT chkCY%
 
@@ -572,19 +618,19 @@ SUB PREVIEW_render (destHandle AS LONG)
                     DIM bqlSX2 AS INTEGER, bqlSY2 AS INTEGER
                     FOR bqlR% = 0 TO bqlRows% - 1
                         FOR bqlC% = 0 TO bqlCols% - 1
-                            bqlDX1% = cx1% + bqlC% * bqlPW%
-                            bqlDY1% = cy1% + bqlR% * bqlPH%
+                            bqlDX1% = pcx1% + bqlC% * bqlPW%
+                            bqlDY1% = pcy1% + bqlR% * bqlPH%
                             bqlDX2% = bqlDX1% + bqlPW% - 1
                             bqlDY2% = bqlDY1% + bqlPH% - 1
                             ' Clip to content area
                             bqlSX1% = 0 : bqlSY1% = 0
                             bqlSX2% = bqlPW% - 1 : bqlSY2% = bqlPH% - 1
-                            IF bqlDX1% < cx1% THEN bqlSX1% = bqlSX1% + (cx1% - bqlDX1%) : bqlDX1% = cx1%
-                            IF bqlDY1% < cy1% THEN bqlSY1% = bqlSY1% + (cy1% - bqlDY1%) : bqlDY1% = cy1%
-                            IF bqlDX2% > cx2% THEN bqlSX2% = bqlSX2% - (bqlDX2% - cx2%) : bqlDX2% = cx2%
-                            IF bqlDY2% > cy2% THEN bqlSY2% = bqlSY2% - (bqlDY2% - cy2%) : bqlDY2% = cy2%
+                            IF bqlDX1% < pcx1% THEN bqlSX1% = bqlSX1% + (pcx1% - bqlDX1%) : bqlDX1% = pcx1%
+                            IF bqlDY1% < pcy1% THEN bqlSY1% = bqlSY1% + (pcy1% - bqlDY1%) : bqlDY1% = pcy1%
+                            IF bqlDX2% > pcx2% THEN bqlSX2% = bqlSX2% - (bqlDX2% - pcx2%) : bqlDX2% = pcx2%
+                            IF bqlDY2% > pcy2% THEN bqlSY2% = bqlSY2% - (bqlDY2% - pcy2%) : bqlDY2% = pcy2%
                             IF bqlDX2% >= bqlDX1% AND bqlDY2% >= bqlDY1% THEN
-                                _PUTIMAGE (bqlDX1%, bqlDY1%)-(bqlDX2%, bqlDY2%), pvSrcImg&, destHandle&, (bqlSX1%, bqlSY1%)-(bqlSX2%, bqlSY2%)
+                                _PUTIMAGE (bqlDX1%, bqlDY1%)-(bqlDX2%, bqlDY2%), pvSrcImg&, 0, (bqlSX1%, bqlSY1%)-(bqlSX2%, bqlSY2%)
                             END IF
                         NEXT bqlC%
                     NEXT bqlR%
@@ -602,23 +648,23 @@ SUB PREVIEW_render (destHandle AS LONG)
                 DIM bqlDH AS INTEGER : bqlDH% = INT(bqlBH! * bqlScale!)
                 IF bqlDW% < 1 THEN bqlDW% = 1
                 IF bqlDH% < 1 THEN bqlDH% = 1
-                DIM bqlBX AS INTEGER : bqlBX% = cx1% + (contentW% - bqlDW%) \ 2
-                DIM bqlBY AS INTEGER : bqlBY% = cy1% + (contentH% - bqlDH%) \ 2
-                _PUTIMAGE (bqlBX%, bqlBY%)-(bqlBX% + bqlDW% - 1, bqlBY% + bqlDH% - 1), pvSrcImg&, destHandle&, (0, 0)-(pvSrcW& - 1, pvSrcH& - 1)
+                DIM bqlBX AS INTEGER : bqlBX% = pcx1% + (contentW% - bqlDW%) \ 2
+                DIM bqlBY AS INTEGER : bqlBY% = pcy1% + (contentH% - bqlDH%) \ 2
+                _PUTIMAGE (bqlBX%, bqlBY%)-(bqlBX%+bqlDW%-1, bqlBY%+bqlDH%-1), pvSrcImg&, 0, (0, 0)-(pvSrcW& - 1, pvSrcH& - 1)
             ELSE
                 ' Gradient or other: stretch to fit (existing behavior)
-                _PUTIMAGE (cx1%, cy1%)-(cx2%, cy2%), pvSrcImg&, destHandle&, (srcX1!, srcY1!)-(srcX2!, srcY2!)
+                _PUTIMAGE (pcx1%, pcy1%)-(pcx2%, pcy2%), pvSrcImg&, 0, (srcX1!, srcY1!)-(srcX2!, srcY2!)
             END IF
         ELSE
-            _PUTIMAGE (cx1%, cy1%)-(cx2%, cy2%), pvSrcImg&, destHandle&, (srcX1!, srcY1!)-(srcX2!, srcY2!)
+            _PUTIMAGE (pcx1%, pcy1%)-(pcx2%, pcy2%), pvSrcImg&, 0, (srcX1!, srcY1!)-(srcX2!, srcY2!)
         END IF
 
         ' --- Center tracking crosshair in follow mode ---
         IF PREVIEW.followPointer% AND PREVIEW.mode% = PREVIEW_MODE_FOLLOW AND NOT PREVIEW.binQuickLookActive% THEN
-            DIM cdx AS INTEGER : cdx% = cx1% + contentW% \ 2
-            DIM cdy AS INTEGER : cdy% = cy1% + contentH% \ 2
+            DIM cdx AS INTEGER : cdx% = pcx1% + (pcx2% - pcx1%) \ 2
+            DIM cdy AS INTEGER : cdy% = pcy1% + (pcy2% - pcy1%) \ 2
             DIM dotC AS _UNSIGNED LONG : dotC~& = THEME.PREVIEW_center_dot_color~&
-            ' Crosshair arms (3px each direction, 1px gap from center)
+            ' Crosshair arms (1x physical: 4px each direction, 2px gap from center)
             LINE (cdx% - 4, cdy%)-(cdx% - 2, cdy%), dotC~&
             LINE (cdx% + 2, cdy%)-(cdx% + 4, cdy%), dotC~&
             LINE (cdx%, cdy% - 4)-(cdx%, cdy% - 2), dotC~&
@@ -628,22 +674,22 @@ SUB PREVIEW_render (destHandle AS LONG)
         END IF
     ELSEIF PREVIEW.mode% = PREVIEW_MODE_FLOAT THEN
         ' No floating image loaded — show prompt text
-        DIM promptW AS INTEGER : promptW% = cx2% - cx1% + 1
-        DIM promptH AS INTEGER : promptH% = cy2% - cy1% + 1
+        DIM promptW AS INTEGER : promptW% = pcx2% - pcx1% + 1
+        DIM promptH AS INTEGER : promptH% = pcy2% - pcy1% + 1
         DIM promptTxt AS STRING : promptTxt$ = "LOAD IMAGE..."
         DIM promptTxtW AS INTEGER : promptTxtW% = _PRINTWIDTH(promptTxt$)
         DIM promptFH AS INTEGER : promptFH% = _UFONTHEIGHT
-        DIM promptPX AS INTEGER : promptPX% = cx1% + (promptW% - promptTxtW%) \ 2
-        DIM promptPY AS INTEGER : promptPY% = cy1% + (promptH% - promptFH%) \ 2
-        IF promptPX% < cx1% THEN promptPX% = cx1%
-        IF promptPY% < cy1% THEN promptPY% = cy1%
+        DIM promptPX AS INTEGER : promptPX% = pcx1% + (promptW% - promptTxtW%) \ 2
+        DIM promptPY AS INTEGER : promptPY% = pcy1% + (promptH% - promptFH%) \ 2
+        IF promptPX% < pcx1% THEN promptPX% = pcx1%
+        IF promptPY% < pcy1% THEN promptPY% = pcy1%
         COLOR THEME.PREVIEW_title_fg~&
         _UPRINTSTRING (promptPX%, promptPY%), promptTxt$
     END IF
 
-    ' --- Resize handle dots (bottom-right corner indicator) ---
-    DIM hx AS INTEGER : hx% = wx% + ww% - bw% - 2
-    DIM hy AS INTEGER : hy% = wy% + wh% - bw% - 2
+    ' --- Resize handle dots (bottom-right corner indicator, 1x physical) ---
+    DIM hx AS INTEGER : hx% = pOX% + pWW% - 1 - bw% - 2
+    DIM hy AS INTEGER : hy% = pOY% + pWH% - 1 - bw% - 2
     PSET (hx%,     hy%),     THEME.PREVIEW_resize_handle_fg~&
     PSET (hx% - 3, hy%),     THEME.PREVIEW_resize_handle_fg~&
     PSET (hx%,     hy% - 3), THEME.PREVIEW_resize_handle_fg~&
@@ -654,8 +700,8 @@ SUB PREVIEW_render (destHandle AS LONG)
     ' --- Floating image tooltip hover tracking (drawing deferred to PREVIEW_render_tooltip) ---
     IF PREVIEW.mode% = PREVIEW_MODE_FLOAT AND PREVIEW.floatImage& < -1 THEN
         DIM ttInContent AS INTEGER
-        ttInContent% = (MOUSE.RAW_X% >= cx1% AND MOUSE.RAW_X% <= cx2% AND _
-                        MOUSE.RAW_Y% >= cy1% AND MOUSE.RAW_Y% <= cy2%)
+        ttInContent% = (pmx% >= pcx1% AND pmx% <= pcx2% AND _
+                        pmy% >= pcy1% AND pmy% <= pcy2%)
         IF ttInContent% AND NOT MOUSE.B1% AND NOT MOUSE.B2% AND NOT MOUSE.B3% THEN
             ' Track hover timing using PREVIEW_OBJ fields
             IF MOUSE.RAW_X% <> PREVIEW.floatTooltipLastMX% OR _
@@ -684,6 +730,7 @@ SUB PREVIEW_render (destHandle AS LONG)
         END IF
     END IF
 
+    IF pvOldFont& > 0 THEN _FONT pvOldFont&
     _DEST oldDest&
 END SUB
 
@@ -848,18 +895,30 @@ SUB PREVIEW_mouse_input ()
 
     DIM mx AS INTEGER : mx% = MOUSE.RAW_X%
     DIM my AS INTEGER : my% = MOUSE.RAW_Y%
-    DIM bw AS INTEGER : bw% = THEME.PREVIEW_border_width%
-    DIM titleH AS INTEGER : titleH% = THEME.PREVIEW_title_height%
-    DIM btnW   AS INTEGER : btnW%   = THEME.PREVIEW_button_width%
-    DIM btnH   AS INTEGER : btnH%   = THEME.PREVIEW_button_height%
+
+    ' Physical coords for chrome hit-testing (must match PREVIEW_render)
+    DIM pvSc AS INTEGER : pvSc% = SCRN.displayScale%
+    IF pvSc% < 1 THEN pvSc% = 1
+
+    ' Scale chrome by displayScale (THEME values are for logical canvas)
+    DIM bw AS INTEGER : bw% = THEME.PREVIEW_border_width% * pvSc%
+    DIM titleH AS INTEGER : titleH% = THEME.PREVIEW_title_height% * pvSc%
+    DIM btnW   AS INTEGER : btnW%   = THEME.PREVIEW_button_width% * pvSc%
+    DIM btnH   AS INTEGER : btnH%   = THEME.PREVIEW_button_height% * pvSc%
 
     DIM wh AS INTEGER : wh% = PREVIEW.h%
-    IF PREVIEW.minimized% THEN wh% = titleH% + bw% * 2
+    IF PREVIEW.minimized% THEN wh% = THEME.PREVIEW_title_height% + THEME.PREVIEW_border_width% * 2
 
-    ' Button regions
-    DIM btnY AS INTEGER : btnY% = PREVIEW.y% + bw% + (titleH% - bw% - btnH%) \ 2
-    DIM closeX AS INTEGER : closeX% = PREVIEW.x% + PREVIEW.w% - bw% - btnW% - 1
-    DIM minBtnX AS INTEGER : minBtnX% = closeX% - btnW% - 2
+    DIM pOX AS INTEGER : pOX% = PREVIEW.x% * pvSc%
+    DIM pOY AS INTEGER : pOY% = PREVIEW.y% * pvSc%
+    DIM pWW AS INTEGER : pWW% = PREVIEW.w% * pvSc%
+    DIM pmx AS INTEGER : pmx% = mx% * pvSc%
+    DIM pmy AS INTEGER : pmy% = my% * pvSc%
+
+    ' Physical button positions (1x offsets from physical window origin)
+    DIM pBtnY AS INTEGER : pBtnY% = pOY% + bw% + (titleH% - bw% - btnH%) \ 2
+    DIM pCloseX AS INTEGER : pCloseX% = pOX% + pWW% - 1 - bw% - btnW% - 1
+    DIM pMinBtnX AS INTEGER : pMinBtnX% = pCloseX% - btnW% - 2
 
     ' --- On press (B1 just went down) ---
     IF MOUSE.B1% AND NOT MOUSE.OLD_B1% THEN
@@ -867,25 +926,34 @@ SUB PREVIEW_mouse_input ()
         IF PREVIEW_hit_window%(mx%, my%) THEN
             MOUSE.UI_CHROME_CLICKED% = TRUE
 
-            ' Close button?
-            IF mx% >= closeX% AND mx% < closeX% + btnW% AND my% >= btnY% AND my% < btnY% + btnH% THEN
+            ' Close button? (physical coords — 1x chrome)
+            IF pmx% >= pCloseX% AND pmx% < pCloseX% + btnW% AND pmy% >= pBtnY% AND pmy% < pBtnY% + btnH% THEN
                 CMD_execute_action 434   ' Toggle (hide) preview
                 EXIT SUB
             END IF
 
-            ' Minimize button?
-            IF mx% >= minBtnX% AND mx% < minBtnX% + btnW% AND my% >= btnY% AND my% < btnY% + btnH% THEN
+            ' Minimize button? (physical coords — 1x chrome)
+            IF pmx% >= pMinBtnX% AND pmx% < pMinBtnX% + btnW% AND pmy% >= pBtnY% AND pmy% < pBtnY% + btnH% THEN
                 PREVIEW.minimized% = NOT PREVIEW.minimized%
                 GUI_NEEDS_REDRAW% = TRUE
                 FRAME_IDLE% = FALSE
                 EXIT SUB
             END IF
 
-            ' Follow-pointer / Color-pick checkbox?
-            DIM cbX AS INTEGER : cbX% = PREVIEW.x% + bw% + 3 + 52
-            DIM cbY AS INTEGER : cbY% = PREVIEW.y% + bw% + (titleH% - bw% - THEME.PREVIEW_checkbox_size%) \ 2
-            DIM cbSz AS INTEGER : cbSz% = THEME.PREVIEW_checkbox_size%
-            IF mx% >= cbX% AND mx% < cbX% + cbSz% + 14 AND my% >= cbY% AND my% < cbY% + cbSz% + 2 THEN
+            ' Follow-pointer / Color-pick checkbox? (physical coords — 1x chrome)
+            DIM pvTextW2 AS INTEGER
+            IF PREVIEW.fontHandle& > 0 THEN
+                DIM pvOldF2 AS LONG : pvOldF2& = _FONT
+                _FONT PREVIEW.fontHandle&
+                pvTextW2% = _PRINTWIDTH("PREVIEW")
+                _FONT pvOldF2&
+            ELSE
+                pvTextW2% = 52 ' fallback
+            END IF
+            DIM pCbX2 AS INTEGER : pCbX2% = pOX% + bw% + 3 + pvTextW2% + 4
+            DIM cbSz AS INTEGER : cbSz% = THEME.PREVIEW_checkbox_size% * pvSc%
+            DIM pCbY2 AS INTEGER : pCbY2% = pOY% + bw% + (titleH% - bw% - cbSz%) \ 2
+            IF pmx% >= pCbX2% AND pmx% < pCbX2% + cbSz% + 14 AND pmy% >= pCbY2% AND pmy% < pCbY2% + cbSz% + 2 THEN
                 IF PREVIEW.mode% = PREVIEW_MODE_FLOAT THEN
                     ' Toggle color picking in floating image mode
                     PREVIEW.colorPickEnabled% = NOT PREVIEW.colorPickEnabled%
@@ -901,11 +969,12 @@ SUB PREVIEW_mouse_input ()
                 IF NOT PREVIEW.followPointer% THEN
                     PREVIEW.panX! = 0
                     PREVIEW.panY! = 0
-                    DIM pvBw AS INTEGER : pvBw% = THEME.PREVIEW_border_width%
-                    DIM pvTH AS INTEGER : pvTH% = THEME.PREVIEW_title_height%
-                    DIM pvPad AS INTEGER : pvPad% = THEME.PREVIEW_padding%
-                    DIM pvCW AS INTEGER : pvCW% = PREVIEW.w% - pvBw% * 2 - pvPad% * 2
-                    DIM pvCH AS INTEGER : pvCH% = PREVIEW.h% - pvTH% - pvBw% - pvPad% * 2
+                    ' Compute physical content area for zoom fit (1x chrome offsets)
+                    DIM pvBw AS INTEGER : pvBw% = THEME.PREVIEW_border_width% * pvSc%
+                    DIM pvTH AS INTEGER : pvTH% = THEME.PREVIEW_title_height% * pvSc%
+                    DIM pvPad AS INTEGER : pvPad% = THEME.PREVIEW_padding% * pvSc%
+                    DIM pvCW AS INTEGER : pvCW% = PREVIEW.w% * pvSc% - pvBw% * 2 - pvPad% * 2
+                    DIM pvCH AS INTEGER : pvCH% = PREVIEW.h% * pvSc% - pvTH% - pvBw% - pvPad% * 2
                     IF pvCW% > 0 AND pvCH% > 0 THEN
                         DIM pvFitW AS SINGLE : pvFitW! = pvCW% / SCRN.canvasW&
                         DIM pvFitH AS SINGLE : pvFitH! = pvCH% / SCRN.canvasH&
@@ -923,8 +992,8 @@ SUB PREVIEW_mouse_input ()
                 EXIT SUB
             END IF
 
-            ' Title bar drag?
-            IF my% >= PREVIEW.y% AND my% < PREVIEW.y% + titleH% THEN
+            ' Title bar drag? (physical title height — 1x chrome)
+            IF pmy% >= pOY% AND pmy% < pOY% + titleH% THEN
                 DIM edge AS INTEGER : edge% = PREVIEW_hit_resize_edge%(mx%, my%)
                 IF edge% = 0 THEN
                     PREVIEW.dragging%  = TRUE
@@ -953,8 +1022,8 @@ SUB PREVIEW_mouse_input ()
             ' Color picking from preview content area (Alt + click)
             ' Alt is explicit user intent — works in both Follow and Float modes
             IF MODIFIERS.alt% AND NOT PREVIEW.minimized% AND PREVIEW.colorPickEnabled% THEN
-                DIM cpCy1 AS INTEGER : cpCy1% = PREVIEW.y% + titleH%
-                IF my% >= cpCy1% THEN
+                DIM cpCy1 AS INTEGER : cpCy1% = pOY% + titleH%
+                IF pmy% >= cpCy1% THEN
                     MOUSE.UI_CHROME_CLICKED% = TRUE
                     PREVIEW_pick_color_at mx%, my%, 1 ' B1 = foreground
                     EXIT SUB
@@ -963,18 +1032,18 @@ SUB PREVIEW_mouse_input ()
 
             ' Content area click — double-click to fit, or pan (only when not in follow mode)
             IF NOT PREVIEW.minimized% AND NOT PREVIEW.followPointer% THEN
-                DIM ccy1 AS INTEGER : ccy1% = PREVIEW.y% + titleH%
-                IF my% >= ccy1% THEN
+                DIM ccy1 AS INTEGER : ccy1% = pOY% + titleH%
+                IF pmy% >= ccy1% THEN
                     ' Double-click detection: fit image in preview
                     STATIC pvB1ClickTime AS DOUBLE
                     DIM pvB1Now AS DOUBLE : pvB1Now# = TIMER
                     IF pvB1Now# - pvB1ClickTime# < 0.3 THEN
                         ' Fit entire canvas/image in preview and center it
-                        DIM fitBw AS INTEGER : fitBw% = THEME.PREVIEW_border_width%
-                        DIM fitTH AS INTEGER : fitTH% = THEME.PREVIEW_title_height%
-                        DIM fitPad AS INTEGER : fitPad% = THEME.PREVIEW_padding%
-                        DIM fitCW AS INTEGER : fitCW% = PREVIEW.w% - fitBw% * 2 - fitPad% * 2
-                        DIM fitCH AS INTEGER : fitCH% = PREVIEW.h% - fitTH% - fitBw% - fitPad% * 2
+                        DIM fitBw AS INTEGER : fitBw% = THEME.PREVIEW_border_width% * pvSc%
+                        DIM fitTH AS INTEGER : fitTH% = THEME.PREVIEW_title_height% * pvSc%
+                        DIM fitPad AS INTEGER : fitPad% = THEME.PREVIEW_padding% * pvSc%
+                        DIM fitCW AS INTEGER : fitCW% = PREVIEW.w% * pvSc% - fitBw% * 2 - fitPad% * 2
+                        DIM fitCH AS INTEGER : fitCH% = PREVIEW.h% * pvSc% - fitTH% - fitBw% - fitPad% * 2
                         ' Use floating image dimensions if in float mode
                         DIM fitImgW AS LONG, fitImgH AS LONG
                         IF PREVIEW.mode% = PREVIEW_MODE_FLOAT AND PREVIEW.floatImage& < -1 THEN
@@ -1023,8 +1092,8 @@ SUB PREVIEW_mouse_input ()
     IF MOUSE.B2% AND NOT MOUSE.OLD_B2% THEN
         IF MODIFIERS.alt% AND NOT PREVIEW.minimized% AND PREVIEW.colorPickEnabled% THEN
             IF PREVIEW_hit_window%(mx%, my%) THEN
-                DIM cpB2Y1 AS INTEGER : cpB2Y1% = PREVIEW.y% + titleH%
-                IF my% >= cpB2Y1% THEN
+                DIM cpB2Y1 AS INTEGER : cpB2Y1% = pOY% + titleH%
+                IF pmy% >= cpB2Y1% THEN
                     MOUSE.UI_CHROME_CLICKED% = TRUE
                     PREVIEW_pick_color_at mx%, my%, 2 ' B2 = background
                 END IF
@@ -1035,8 +1104,8 @@ SUB PREVIEW_mouse_input ()
     ' --- Middle-click pan start (double-middle-click resets to 1:1) ---
     IF MOUSE.B3% AND NOT MOUSE.OLD_B3% THEN
         IF NOT PREVIEW.minimized% AND NOT PREVIEW.followPointer% THEN
-            DIM cy1 AS INTEGER : cy1% = PREVIEW.y% + titleH%
-            IF PREVIEW_hit_window%(mx%, my%) AND my% >= cy1% THEN
+            DIM cy1 AS INTEGER : cy1% = pOY% + titleH%
+            IF PREVIEW_hit_window%(mx%, my%) AND pmy% >= cy1% THEN
                 ' Double-middle-click detection: reset zoom to 1:1 and center
                 STATIC pvB3ClickTime AS DOUBLE
                 DIM pvB3Now AS DOUBLE : pvB3Now# = TIMER
@@ -1181,14 +1250,16 @@ SUB PREVIEW_mouse_scroll (delta AS INTEGER)
 
     ' Zoom relative to mouse position (keep canvas point under cursor fixed)
     IF PREVIEW.zoom! <> oldZoom! AND NOT PREVIEW.followPointer% THEN
-        DIM bw AS INTEGER     : bw%  = THEME.PREVIEW_border_width%
-        DIM pad AS INTEGER    : pad% = THEME.PREVIEW_padding%
-        DIM titleH AS INTEGER : titleH% = THEME.PREVIEW_title_height%
-        DIM cx1 AS INTEGER    : cx1% = PREVIEW.x% + bw% + pad%
-        DIM cy1 AS INTEGER    : cy1% = PREVIEW.y% + titleH% + pad%
-        ' Mouse offset within content area (screen pixels)
-        DIM relX AS SINGLE : relX! = MOUSE.RAW_X% - cx1%
-        DIM relY AS SINGLE : relY! = MOUSE.RAW_Y% - cy1%
+        DIM sSc AS INTEGER    : sSc%  = SCRN.displayScale%
+        IF sSc% < 1 THEN sSc% = 1
+        DIM bw AS INTEGER     : bw%  = THEME.PREVIEW_border_width% * sSc%
+        DIM pad AS INTEGER    : pad% = THEME.PREVIEW_padding% * sSc%
+        DIM titleH AS INTEGER : titleH% = THEME.PREVIEW_title_height% * sSc%
+        DIM cx1 AS INTEGER    : cx1% = PREVIEW.x% * sSc% + bw% + pad%
+        DIM cy1 AS INTEGER    : cy1% = PREVIEW.y% * sSc% + titleH% + pad%
+        ' Mouse offset within content area (physical pixels)
+        DIM relX AS SINGLE : relX! = MOUSE.RAW_X% * sSc% - cx1%
+        DIM relY AS SINGLE : relY! = MOUSE.RAW_Y% * sSc% - cy1%
         ' Canvas point under mouse at old zoom
         DIM canvX AS SINGLE : canvX! = PREVIEW.panX! + relX! / oldZoom!
         DIM canvY AS SINGLE : canvY! = PREVIEW.panY! + relY! / oldZoom!
@@ -1238,11 +1309,13 @@ SUB PREVIEW_set_floating_mode ()
     IF PREVIEW.floatImage& < -1 THEN
         PREVIEW.panX! = 0
         PREVIEW.panY! = 0
-        DIM fmBw AS INTEGER : fmBw% = THEME.PREVIEW_border_width%
-        DIM fmTH AS INTEGER : fmTH% = THEME.PREVIEW_title_height%
-        DIM fmPad AS INTEGER : fmPad% = THEME.PREVIEW_padding%
-        DIM fmCW AS INTEGER : fmCW% = PREVIEW.w% - fmBw% * 2 - fmPad% * 2
-        DIM fmCH AS INTEGER : fmCH% = PREVIEW.h% - fmTH% - fmBw% - fmPad% * 2
+        DIM fmSc AS INTEGER : fmSc% = SCRN.displayScale%
+        IF fmSc% < 1 THEN fmSc% = 1
+        DIM fmBw AS INTEGER : fmBw% = THEME.PREVIEW_border_width% * fmSc%
+        DIM fmTH AS INTEGER : fmTH% = THEME.PREVIEW_title_height% * fmSc%
+        DIM fmPad AS INTEGER : fmPad% = THEME.PREVIEW_padding% * fmSc%
+        DIM fmCW AS INTEGER : fmCW% = PREVIEW.w% * fmSc% - fmBw% * 2 - fmPad% * 2
+        DIM fmCH AS INTEGER : fmCH% = PREVIEW.h% * fmSc% - fmTH% - fmBw% - fmPad% * 2
         IF fmCW% > 0 AND fmCH% > 0 THEN
             DIM fmFitW AS SINGLE : fmFitW! = fmCW% / PREVIEW.floatImageW%
             DIM fmFitH AS SINGLE : fmFitH! = fmCH% / PREVIEW.floatImageH%
@@ -1339,11 +1412,13 @@ SUB PREVIEW_load_floating_image (filePath AS STRING)
     ' Auto-fit zoom to image
     PREVIEW.panX! = 0
     PREVIEW.panY! = 0
-    DIM liBw AS INTEGER : liBw% = THEME.PREVIEW_border_width%
-    DIM liTH AS INTEGER : liTH% = THEME.PREVIEW_title_height%
-    DIM liPad AS INTEGER : liPad% = THEME.PREVIEW_padding%
-    DIM liCW AS INTEGER : liCW% = PREVIEW.w% - liBw% * 2 - liPad% * 2
-    DIM liCH AS INTEGER : liCH% = PREVIEW.h% - liTH% - liBw% - liPad% * 2
+    DIM liSc AS INTEGER : liSc% = SCRN.displayScale%
+    IF liSc% < 1 THEN liSc% = 1
+    DIM liBw AS INTEGER : liBw% = THEME.PREVIEW_border_width% * liSc%
+    DIM liTH AS INTEGER : liTH% = THEME.PREVIEW_title_height% * liSc%
+    DIM liPad AS INTEGER : liPad% = THEME.PREVIEW_padding% * liSc%
+    DIM liCW AS INTEGER : liCW% = PREVIEW.w% * liSc% - liBw% * 2 - liPad% * 2
+    DIM liCH AS INTEGER : liCH% = PREVIEW.h% * liSc% - liTH% - liBw% - liPad% * 2
     IF liCW% > 0 AND liCH% > 0 THEN
         DIM liFitW AS SINGLE : liFitW! = liCW% / PREVIEW.floatImageW%
         DIM liFitH AS SINGLE : liFitH! = liCH% / PREVIEW.floatImageH%
@@ -1397,19 +1472,22 @@ END SUB
 ' button: 1 = set foreground, 2 = set background
 ' ---------------------------------------------------------------------------
 SUB PREVIEW_pick_color_at (rawX AS INTEGER, rawY AS INTEGER, button AS INTEGER)
-    DIM pcBw AS INTEGER : pcBw% = THEME.PREVIEW_border_width%
-    DIM pcTH AS INTEGER : pcTH% = THEME.PREVIEW_title_height%
-    DIM pcPad AS INTEGER : pcPad% = THEME.PREVIEW_padding%
-
-    ' Content area bounds
-    DIM pcCx1 AS INTEGER : pcCx1% = PREVIEW.x% + pcBw% + pcPad%
-    DIM pcCy1 AS INTEGER : pcCy1% = PREVIEW.y% + pcTH% + pcPad%
-    DIM pcCx2 AS INTEGER : pcCx2% = PREVIEW.x% + PREVIEW.w% - pcBw% - pcPad% - 1
-    DIM pcCy2 AS INTEGER : pcCy2% = PREVIEW.y% + PREVIEW.h% - pcBw% - pcPad% - 1
+    ' Content area bounds (physical — chrome offsets scaled by displayScale)
+    DIM pcSc AS INTEGER : pcSc% = SCRN.displayScale%
+    IF pcSc% < 1 THEN pcSc% = 1
+    DIM pcBw AS INTEGER : pcBw% = THEME.PREVIEW_border_width% * pcSc%
+    DIM pcTH AS INTEGER : pcTH% = THEME.PREVIEW_title_height% * pcSc%
+    DIM pcPad AS INTEGER : pcPad% = THEME.PREVIEW_padding% * pcSc%
+    DIM pcCx1 AS INTEGER : pcCx1% = PREVIEW.x% * pcSc% + pcBw% + pcPad%
+    DIM pcCy1 AS INTEGER : pcCy1% = PREVIEW.y% * pcSc% + pcTH% + pcPad%
+    DIM pcCx2 AS INTEGER : pcCx2% = (PREVIEW.x% + PREVIEW.w%) * pcSc% - 1 - pcBw% - pcPad%
+    DIM pcCy2 AS INTEGER : pcCy2% = (PREVIEW.y% + PREVIEW.h%) * pcSc% - 1 - pcBw% - pcPad%
     IF pcCx2% <= pcCx1% OR pcCy2% <= pcCy1% THEN EXIT SUB
 
-    ' Mouse must be within content area
-    IF rawX% < pcCx1% OR rawX% > pcCx2% OR rawY% < pcCy1% OR rawY% > pcCy2% THEN EXIT SUB
+    ' Mouse must be within content area (convert to physical)
+    DIM pcMX AS INTEGER : pcMX% = rawX% * pcSc%
+    DIM pcMY AS INTEGER : pcMY% = rawY% * pcSc%
+    IF pcMX% < pcCx1% OR pcMX% > pcCx2% OR pcMY% < pcCy1% OR pcMY% > pcCy2% THEN EXIT SUB
 
     DIM pcContentW AS INTEGER : pcContentW% = pcCx2% - pcCx1% + 1
     DIM pcContentH AS INTEGER : pcContentH% = pcCy2% - pcCy1% + 1
@@ -1431,8 +1509,8 @@ SUB PREVIEW_pick_color_at (rawX AS INTEGER, rawY AS INTEGER, button AS INTEGER)
     END IF
 
     ' Reverse pan/zoom transform: screen pixel → source image pixel
-    DIM pcRelX AS SINGLE : pcRelX! = rawX% - pcCx1%
-    DIM pcRelY AS SINGLE : pcRelY! = rawY% - pcCy1%
+    DIM pcRelX AS SINGLE : pcRelX! = pcMX% - pcCx1%
+    DIM pcRelY AS SINGLE : pcRelY! = pcMY% - pcCy1%
 
     DIM pcImgX AS INTEGER
     DIM pcImgY AS INTEGER
@@ -1504,21 +1582,26 @@ SUB PREVIEW_render_loupe (dest AS LONG)
     ' Suppress loupe when Alt is held with another key (e.g. Alt+X exit)
     IF MODIFIERS.alt% AND (_KEYDOWN(88) OR _KEYDOWN(120) OR _KEYDOWN(111) OR _KEYDOWN(79)) THEN EXIT SUB
 
-    ' ---- Content area bounds (same math as PREVIEW_render / PREVIEW_pick_color_at) ----
-    DIM plBw AS INTEGER  : plBw%  = THEME.PREVIEW_border_width%
-    DIM plTH AS INTEGER  : plTH%  = THEME.PREVIEW_title_height%
-    DIM plPad AS INTEGER : plPad% = THEME.PREVIEW_padding%
+    ' ---- Content area bounds (physical coords, matches PREVIEW_render) ----
+    DIM plSc AS INTEGER : plSc% = SCRN.displayScale% : IF plSc% < 1 THEN plSc% = 1
+    DIM plBw AS INTEGER  : plBw%  = THEME.PREVIEW_border_width% * plSc%
+    DIM plTH AS INTEGER  : plTH%  = THEME.PREVIEW_title_height% * plSc%
+    DIM plPad AS INTEGER : plPad% = THEME.PREVIEW_padding% * plSc%
 
-    DIM plCx1 AS INTEGER : plCx1% = PREVIEW.x% + plBw% + plPad%
-    DIM plCy1 AS INTEGER : plCy1% = PREVIEW.y% + plTH% + plPad%
-    DIM plCx2 AS INTEGER : plCx2% = PREVIEW.x% + PREVIEW.w% - plBw% - plPad% - 1
-    DIM plCy2 AS INTEGER : plCy2% = PREVIEW.y% + PREVIEW.h% - plBw% - plPad% - 1
+    DIM plCx1 AS INTEGER : plCx1% = PREVIEW.x% * plSc% + plBw% + plPad%
+    DIM plCy1 AS INTEGER : plCy1% = PREVIEW.y% * plSc% + plTH% + plPad%
+    DIM plCx2 AS INTEGER : plCx2% = (PREVIEW.x% + PREVIEW.w%) * plSc% - 1 - plBw% - plPad%
+    DIM plCy2 AS INTEGER : plCy2% = (PREVIEW.y% + PREVIEW.h%) * plSc% - 1 - plBw% - plPad%
     IF plCx2% <= plCx1% OR plCy2% <= plCy1% THEN EXIT SUB
 
-    ' Must be inside content area
+    ' Physical mouse for content area hit-testing
+    DIM plPhysMX AS INTEGER : plPhysMX% = MOUSE.RAW_X% * plSc%
+    DIM plPhysMY AS INTEGER : plPhysMY% = MOUSE.RAW_Y% * plSc%
+    IF plPhysMX% < plCx1% OR plPhysMX% > plCx2% OR plPhysMY% < plCy1% OR plPhysMY% > plCy2% THEN EXIT SUB
+
+    ' Logical mouse for loupe overlay positioning on canvas
     DIM mx AS INTEGER : mx% = MOUSE.RAW_X%
     DIM my AS INTEGER : my% = MOUSE.RAW_Y%
-    IF mx% < plCx1% OR mx% > plCx2% OR my% < plCy1% OR my% > plCy2% THEN EXIT SUB
 
     DIM plContentW AS INTEGER : plContentW% = plCx2% - plCx1% + 1
     DIM plContentH AS INTEGER : plContentH% = plCy2% - plCy1% + 1
@@ -1544,9 +1627,9 @@ SUB PREVIEW_render_loupe (dest AS LONG)
         plSrcH& = SCRN.canvasH&
     END IF
 
-    ' ---- Reverse pan/zoom transform: screen pixel -> source image pixel ----
-    DIM plRelX AS SINGLE : plRelX! = mx% - plCx1%
-    DIM plRelY AS SINGLE : plRelY! = my% - plCy1%
+    ' ---- Reverse pan/zoom transform: physical pixel -> source image pixel ----
+    DIM plRelX AS SINGLE : plRelX! = plPhysMX% - plCx1%
+    DIM plRelY AS SINGLE : plRelY! = plPhysMY% - plCy1%
 
     DIM plImgX AS INTEGER
     DIM plImgY AS INTEGER

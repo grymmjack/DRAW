@@ -2220,25 +2220,8 @@ SUB SCREEN_render ()
             POINTER_update
             POINTER_render
 
-            ' Preview window: only re-render when content has actually changed.
-            ' In follow-pointer mode the viewport pans with the cursor — must re-render every frame.
-            ' Otherwise content is static unless the pointer dirty-rect overlaps the preview window,
-            ' which would expose a SCENE_CACHE hole that needs repairing.
-            ' Skipping saves an expensive _PUTIMAGE of COMPOSITE_BUFFER& per frame.
-            IF PREVIEW.visible% AND NOT PREVIEW.autoHidden% THEN
-                DIM so_pv_need_render AS INTEGER
-                so_pv_need_render% = PREVIEW.followPointer%
-                IF NOT so_pv_need_render% THEN
-                    ' Check if pointer dirty-rect overlaps preview bounds
-                    IF so_px2% >= PREVIEW.x% AND so_px1% <= PREVIEW.x% + PREVIEW.w% - 1 AND _
-                       so_py2% >= PREVIEW.y% AND so_py1% <= PREVIEW.y% + PREVIEW.h% - 1 THEN
-                        so_pv_need_render% = TRUE
-                    END IF
-                END IF
-                IF so_pv_need_render% THEN
-                    PREVIEW_render SCRN.CANVAS&
-                END IF
-            END IF
+            ' Preview window now renders to screen 0 at physical coords (after canvas blit),
+            ' like COLORMIXER_render. No need to draw to canvas here.
 
             _DEST SCRN.CANVAS&
             _PUTIMAGE (so_px1%, so_py1%)-(so_px2%, so_py2%), SCRN.GUI&, SCRN.CANVAS&, (so_px1%, so_py1%)-(so_px2%, so_py2%)
@@ -2276,28 +2259,10 @@ SUB SCREEN_render ()
             IF SCRN.showStatus% THEN
                 _PUTIMAGE (0, CLNG(so_statusTop%) * so_sc%)-(_WIDTH(0) - 1, _HEIGHT(0) - 1), SCRN.CANVAS&, 0, (0, so_statusTop%)-(SCRN.w& - 1, SCRN.h& - 1)
             END IF
-            ' Preview window partial present: present the preview widget area directly
-            ' instead of doing a full-frame upscale just because preview is visible.
-            IF PREVIEW.visible% AND NOT PREVIEW.autoHidden% THEN
-                DIM so_pv_x1 AS INTEGER, so_pv_y1 AS INTEGER
-                DIM so_pv_x2 AS INTEGER, so_pv_y2 AS INTEGER
-                so_pv_x1% = PREVIEW.x%
-                so_pv_y1% = PREVIEW.y%
-                so_pv_x2% = PREVIEW.x% + PREVIEW.w% - 1
-                IF PREVIEW.minimized% THEN
-                    so_pv_y2% = PREVIEW.y% + THEME.PREVIEW_title_height% + THEME.PREVIEW_border_width% * 2 - 1
-                ELSE
-                    so_pv_y2% = PREVIEW.y% + PREVIEW.h% - 1
-                END IF
-                IF so_pv_x1% < 0 THEN so_pv_x1% = 0
-                IF so_pv_y1% < 0 THEN so_pv_y1% = 0
-                IF so_pv_x2% >= SCRN.w& THEN so_pv_x2% = SCRN.w& - 1
-                IF so_pv_y2% >= SCRN.h& THEN so_pv_y2% = SCRN.h& - 1
-                _PUTIMAGE (CLNG(so_pv_x1%) * so_sc%, CLNG(so_pv_y1%) * so_sc%)-(CLNG(so_pv_x2% + 1) * so_sc% - 1, CLNG(so_pv_y2% + 1) * so_sc% - 1), SCRN.CANVAS&, 0, (so_pv_x1%, so_pv_y1%)-(so_pv_x2%, so_pv_y2%)
-            END IF
-
             ' Color mixer renders directly to screen 0 (same approach as modal dialog)
             COLORMIXER_render
+            ' Preview window renders to screen 0 at physical coords (after canvas blit)
+            PREVIEW_render SCRN.CANVAS&
 
             _DISPLAY
             STATUS_NEEDS_REDRAW% = FALSE
@@ -2456,23 +2421,8 @@ SUB SCREEN_render ()
             _DEST SCRN.CANVAS&
             _PUTIMAGE (dr_x1%, dr_y1%)-(dr_x2%, dr_y2%), SCRN.GUI&, SCRN.CANVAS&, (dr_x1%, dr_y1%)-(dr_x2%, dr_y2%)
 
-            ' --- Preview window (inline, same logic as STATUS-ONLY path) ---
-            ' Re-render only when follow-pointer mode is active (viewport pans with cursor)
-            ' or when the pointer dirty-rect overlaps the preview window bounds
-            ' (which would expose a SCENE_CACHE hole that needs repairing).
-            IF PREVIEW.visible% AND NOT PREVIEW.autoHidden% THEN
-                DIM dr_pv_need_render AS INTEGER
-                dr_pv_need_render% = PREVIEW.followPointer%
-                IF NOT dr_pv_need_render% THEN
-                    IF dr_x2% >= PREVIEW.x% AND dr_x1% <= PREVIEW.x% + PREVIEW.w% - 1 AND _
-                       dr_y2% >= PREVIEW.y% AND dr_y1% <= PREVIEW.y% + PREVIEW.h% - 1 THEN
-                        dr_pv_need_render% = TRUE
-                    END IF
-                END IF
-                IF dr_pv_need_render% THEN
-                    PREVIEW_render SCRN.CANVAS&
-                END IF
-            END IF
+            ' --- Preview window: now renders to screen 0 at physical coords (after canvas blit) ---
+            ' No need to draw to canvas here.
 
             ' --- Crosshair assistant overlay ---
             RENDER_crosshair_and_command_palette
@@ -2531,27 +2481,10 @@ SUB SCREEN_render ()
             win_y2& = CLNG(dr_y2% + 1) * dr_scale% - 1
             _PUTIMAGE (win_x1&, win_y1&)-(win_x2&, win_y2&), SCRN.CANVAS&, 0, (dr_x1%, dr_y1%)-(dr_x2%, dr_y2%)
 
-            ' Preview window partial present (avoids full-frame upscale just for preview)
-            IF PREVIEW.visible% AND NOT PREVIEW.autoHidden% THEN
-                DIM dr_pv_x1 AS INTEGER, dr_pv_y1 AS INTEGER
-                DIM dr_pv_x2 AS INTEGER, dr_pv_y2 AS INTEGER
-                dr_pv_x1% = PREVIEW.x%
-                dr_pv_y1% = PREVIEW.y%
-                dr_pv_x2% = PREVIEW.x% + PREVIEW.w% - 1
-                IF PREVIEW.minimized% THEN
-                    dr_pv_y2% = PREVIEW.y% + THEME.PREVIEW_title_height% + THEME.PREVIEW_border_width% * 2 - 1
-                ELSE
-                    dr_pv_y2% = PREVIEW.y% + PREVIEW.h% - 1
-                END IF
-                IF dr_pv_x1% < 0 THEN dr_pv_x1% = 0
-                IF dr_pv_y1% < 0 THEN dr_pv_y1% = 0
-                IF dr_pv_x2% >= SCRN.w& THEN dr_pv_x2% = SCRN.w& - 1
-                IF dr_pv_y2% >= SCRN.h& THEN dr_pv_y2% = SCRN.h& - 1
-                _PUTIMAGE (CLNG(dr_pv_x1%) * dr_scale%, CLNG(dr_pv_y1%) * dr_scale%)-(CLNG(dr_pv_x2% + 1) * dr_scale% - 1, CLNG(dr_pv_y2% + 1) * dr_scale% - 1), SCRN.CANVAS&, 0, (dr_pv_x1%, dr_pv_y1%)-(dr_pv_x2%, dr_pv_y2%)
-            END IF
-
             ' Color mixer renders directly to screen 0 (same approach as modal dialog)
             COLORMIXER_render
+            ' Preview window renders to screen 0 at physical coords (after canvas blit)
+            PREVIEW_render SCRN.CANVAS&
 
             PERF_stop PERF_DIRTY_RECT_PATH
             PERF_start PERF_DISPLAY_CALL
@@ -2912,8 +2845,8 @@ SUB SCREEN_render ()
     POINTER_render
     PERF_stop PERF_POINTER_RENDER
 
-    ' ==== PREVIEW WINDOW (before GUI re-composite so menus, pickers, etc. render on top) ====
-    PREVIEW_render SCRN.CANVAS&
+    ' ==== PREVIEW WINDOW now renders to screen 0 at physical coords (after canvas blit) ====
+    ' (moved after _PUTIMAGE + COLORMIXER_render — see below)
 
     ' Re-composite GUI so brush previews and marching ants don't show over UI elements.
     ' This must happen AFTER POINTER_render since brush previews are drawn there.
@@ -3022,6 +2955,8 @@ SUB SCREEN_render ()
 
     ' Color mixer renders directly to screen 0 (same approach as modal dialog)
     COLORMIXER_render
+    ' Preview window renders to screen 0 at physical coords (after canvas blit)
+    PREVIEW_render SCRN.CANVAS&
 
     PERF_start PERF_DISPLAY_CALL
     _DISPLAY

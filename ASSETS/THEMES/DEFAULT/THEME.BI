@@ -314,8 +314,8 @@ THEME.PREVIEW_button_height%     = 10                            ' X / _ button 
 THEME.PREVIEW_checkbox_size%     = 8                             ' Checkbox square size
 THEME.PREVIEW_padding%           = 2                             ' Content padding px
 THEME.PREVIEW_initial_padding%   = 8                             ' Edge padding on first open
-THEME.PREVIEW_font$              = ""                            ' Font (empty = global)
-THEME.PREVIEW_font_size%         = 8                             ' Font point size
+THEME.PREVIEW_font$              = "Tiny5-Regular.ttf"            ' Font filename (empty = inherit GLOBAL_FONT_FILE)
+THEME.PREVIEW_font_size%         = 8                             ' Font point size (0 = inherit GLOBAL_FONT_SIZE)
 
 ' --- Color Picker / Mixer ---
 THEME.CP_bg~&                    = _RGB32(30, 30, 30)            ' Dialog background (match Preview)

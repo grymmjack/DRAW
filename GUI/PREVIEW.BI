@@ -70,6 +70,7 @@ TYPE PREVIEW_OBJ
 
     ' Cached title-bar font handle (loaded once in PREVIEW_init)
     fontHandle       AS LONG
+    fontLoadedScale  AS INTEGER    ' displayScale% when font was loaded (re-load if changed)
 
     ' --- Mode: 0 = Follow (magnifier), 1 = Floating Image ---
     mode             AS INTEGER   ' PREVIEW_MODE_FOLLOW or PREVIEW_MODE_FLOAT
