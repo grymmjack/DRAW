@@ -2435,6 +2435,14 @@ END SUB
 ' Use this to gate assistants (crosshair, loupe) that must not render over UI.
 '
 FUNCTION SCREEN_mouse_over_work_area% (rawX AS INTEGER, rawY AS INTEGER)
+    ' rawX/rawY are VIEWPORT coordinates, and uiLeftEdge/uiRightEdge are
+    ' published in viewport space — but every chrome HEIGHT below (menu bar,
+    ' text bar, status bar, palette strip) is measured on the GUI surface, so
+    ' each one has to be scaled up before it can bound a viewport coordinate.
+    DIM wgs AS INTEGER
+    wgs% = SCRN.guiScale%
+    IF wgs% < 1 THEN wgs% = 1
+
     ' Horizontal: must be inside the work area left/right edges
     IF rawX% < SCRN.uiLeftEdge% OR rawX% > SCRN.uiRightEdge% THEN
         SCREEN_mouse_over_work_area% = FALSE
@@ -2444,8 +2452,8 @@ FUNCTION SCREEN_mouse_over_work_area% (rawX AS INTEGER, rawY AS INTEGER)
     ' Vertical top: past menu bar if shown, plus text bar if shown
     DIM topY AS INTEGER
     topY% = 0
-    IF SCRN.showMenubar% AND MENU_BAR.visible% THEN topY% = MENU_BAR_HEIGHT
-    IF TEXT_BAR.visible% THEN topY% = TEXT_BAR.barY% + TEXT_BAR.barH%
+    IF SCRN.showMenubar% AND MENU_BAR.visible% THEN topY% = MENU_BAR_HEIGHT * wgs%
+    IF TEXT_BAR.visible% THEN topY% = (TEXT_BAR.barY% + TEXT_BAR.barH%) * wgs%
     IF rawY% < topY% THEN
         SCREEN_mouse_over_work_area% = FALSE
         EXIT FUNCTION
@@ -2455,7 +2463,7 @@ FUNCTION SCREEN_mouse_over_work_area% (rawX AS INTEGER, rawY AS INTEGER)
     DIM botY AS INTEGER
     botY% = SCRN.h& - 1
     IF SCRN.showStatus% THEN
-        botY% = SCRN.h& - 1 - THEME.STATUS_height% - PALETTE_STRIP_get_height%
+        botY% = SCRN.h& - 1 - (THEME.STATUS_height% + PALETTE_STRIP_get_height%) * wgs%
     END IF
     IF rawY% > botY% THEN
         SCREEN_mouse_over_work_area% = FALSE
@@ -2522,8 +2530,30 @@ SUB SCREEN_compute_layout ()
     DIM advBarW AS INTEGER
     advBarW% = THEME.EDIT_BAR_WIDTH% + THEME.EDIT_BAR_LEFT_BORDER_WIDTH% + THEME.EDIT_BAR_RIGHT_BORDER_WIDTH%
 
+    ' ---- COORDINATE SPACE ----------------------------------------------------
+    ' Chrome lays out on the GUI SURFACE (SCRN.guiW& x SCRN.guiH&), which at GUI
+    ' scale > 1 is SMALLER than the viewport and gets blitted back magnified.
+    ' Seeding rightX from SCRN.w& (the viewport) pushes every RIGHT-docked panel
+    ' clean off its own surface — that is precisely how the layer panel went
+    ' missing at GUI_SCALE=4 while the left-docked toolbar looked fine.
+    '
+    ' Outputs are published in the space each consumer actually works in:
+    '   GUI space  — layerPanelX/toolboxX/editBarX/advBarX/charMapX,
+    '                menuBarLeftEdge/RightEdge, CHARMAP.panel*, TEXT_BAR.bar*
+    '                (all drawn into SCRN.GUI& and hit-tested via MOUSE_gx%/gy%)
+    '   Viewport   — uiLeftEdge/uiRightEdge/panelShiftX (~20 consumers: preview,
+    '                browser, mixer, zoom, scrollbars, CRT, work-area tests —
+    '                every one of them renders into SCRN.CANVAS&)
+    DIM gsc AS INTEGER, gw AS LONG, gh AS LONG
+    gsc% = SCRN.guiScale%
+    IF gsc% < 1 THEN gsc% = 1
+    gw& = SCRN.guiW&
+    IF gw& < 1 THEN gw& = SCRN.w&
+    gh& = SCRN.guiH&
+    IF gh& < 1 THEN gh& = SCRN.h&
+
     leftX%  = 0
-    rightX% = SCRN.w& - 1
+    rightX% = gw& - 1
 
     ' Predict text bar visibility for top chrome geometry.
     IF SCRN.textBarHiddenByToggleAll% THEN
@@ -2610,7 +2640,7 @@ SUB SCREEN_compute_layout ()
         IF SCRN.showStatus% THEN
             charMapBottomBars% = THEME.STATUS_height% + PALETTE_STRIP_get_height%
         END IF
-        CHARMAP.panelY2% = SCRN.h& - charMapBottomBars% - 1
+        CHARMAP.panelY2% = gh& - charMapBottomBars% - 1
         REGION_set_bounds REGION_CHARMAP, CHARMAP.panelX1%, CHARMAP.panelY1%, CHARMAP.panelX2% - CHARMAP.panelX1% + 1, CHARMAP.panelY2% - CHARMAP.panelY1% + 1, ZORDER_PANEL
         IF CHARMAP.panelY2% < CHARMAP.panelY1% THEN CHARMAP.panelY2% = CHARMAP.panelY1%
         CHARMAP.panelW% = charMapW%
@@ -2618,14 +2648,18 @@ SUB SCREEN_compute_layout ()
         CHARMAP.gridY%  = CHARMAP.panelY1% + 2
     END IF
 
-    SCRN.uiLeftEdge%  = leftX%
-    SCRN.uiRightEdge% = rightX%
+    ' Published in VIEWPORT space — see the coordinate-space note at the top of
+    ' this SUB. Multiplying by gsc converts the GUI-surface edges back up.
+    SCRN.uiLeftEdge%  = leftX% * gsc%
+    SCRN.uiRightEdge% = (rightX% + 1) * gsc% - 1
 
     ' Compute horizontal panel shift for centering canvas between side panels.
     ' All canvas dx calculations use: (SCRN.w& - zw&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
+    ' so this must also land in VIEWPORT space. At gsc = 1 the expression reduces
+    ' exactly to the original leftX% + (availW% - SCRN.w&) \ 2.
     DIM availW AS INTEGER
     availW%           = rightX% - leftX% + 1
-    SCRN.panelShiftX% = leftX% + (availW% - SCRN.w&) \ 2
+    SCRN.panelShiftX% = leftX% * gsc% + (availW% * gsc% - SCRN.w&) \ 2
 
     ' Text formatting bar — sits below menu bar when text tool active or editing text layer
     ' Respect toggle-all (F11) — suppress visibility while hidden by toggle-all
@@ -2634,15 +2668,18 @@ SUB SCREEN_compute_layout ()
     ELSE
         TEXT_BAR.visible% = (CURRENT_TOOL% = TOOL_TEXT) OR (TEXT_BAR.editingLayerIdx% > 0)
     END IF
+    ' TEXT_BAR draws into SCRN.GUI&, so it takes the GUI-space edges (leftX/
+    ' rightX) — NOT SCRN.uiLeftEdge/uiRightEdge, which were just converted to
+    ' viewport space for the canvas-space consumers.
     IF TEXT_BAR.visible% AND SCRN.showMenubar% THEN
-        TEXT_BAR.barX% = SCRN.uiLeftEdge%
+        TEXT_BAR.barX% = leftX%
         TEXT_BAR.barY% = MENU_BAR_HEIGHT
-        TEXT_BAR.barW% = SCRN.uiRightEdge% - SCRN.uiLeftEdge% + 1
+        TEXT_BAR.barW% = rightX% - leftX% + 1
         TEXT_BAR.barH% = THEME.TEXT_BAR_ROW_HEIGHT% * 2
     ELSEIF TEXT_BAR.visible% THEN
-        TEXT_BAR.barX% = SCRN.uiLeftEdge%
+        TEXT_BAR.barX% = leftX%
         TEXT_BAR.barY% = 0
-        TEXT_BAR.barW% = SCRN.uiRightEdge% - SCRN.uiLeftEdge% + 1
+        TEXT_BAR.barW% = rightX% - leftX% + 1
         TEXT_BAR.barH% = THEME.TEXT_BAR_ROW_HEIGHT% * 2
     END IF
 END SUB

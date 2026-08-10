@@ -209,15 +209,25 @@ END SUB
 ' 
 SUB POINTER_build ()
     DIM mx AS INTEGER, my AS INTEGER
-    DIM AS INTEGER TB_RIGHT, TB_LEFT
-    
-    ' Calculate toolbar position dynamically to align to right edge of screen
-    TB_RIGHT = SCRN.w& - TB_BTN_W - 1               ' Right column              : 1px from right edge
-    TB_LEFT  = TB_RIGHT - TB_BTN_W - TB_BTN_PADDING ' Left column : to the left of right column
-    
-    ' Use viewport coordinates (already divided by displayScale in MOUSE_drain_update_state)
+    DIM gx AS INTEGER, gy AS INTEGER
+
+    ' TWO coordinate spaces, and mixing them is what made the cursor stay a
+    ' crosshair over the menu bar at GUI_SCALE > 1:
+    '
+    '   mx/my — VIEWPORT pixels. For widgets that render into SCRN.CANVAS&:
+    '           scrollbars, browser, colour mixer, and the canvas itself.
+    '   gx/gy — GUI-SURFACE pixels. For chrome that renders into SCRN.GUI&:
+    '           toolbar, organizer, drawer, edit/advanced bars, char map,
+    '           text bar, layer panel, menu bar, status bar, palette strip.
+    '
+    ' At GUI scale 4 these differ by 4x, so testing MENU_BAR.* (GUI space)
+    ' against RAW_X/Y (viewport) never matched and the pointer never realised
+    ' it had left the canvas. MOUSE_gx%/gy% is the same conversion the click
+    ' dispatcher uses — which is why clicking worked while the cursor did not.
     mx% = MOUSE.RAW_X%
     my% = MOUSE.RAW_Y%
+    gx% = MOUSE_gx%(mx%)
+    gy% = MOUSE_gy%(my%)
 
     IF DRAWER.contextMenuOpen% OR LAYER_PANEL.blendPopupOpen% OR LAYER_PANEL.ctxMenuOpen% OR CMD_PALETTE.visible THEN
         POINTER.CURSOR_ID% = CURSOR_NULL
@@ -233,43 +243,43 @@ SUB POINTER_build ()
     ' --- UI area checks: use null (arrow) cursor ---
     
     ' Check if mouse is over toolbar area
-    IF SCRN.showToolbar% AND TOOLBAR_is_over_area%(mx%, my%) THEN
+    IF SCRN.showToolbar% AND TOOLBAR_is_over_area%(gx%, gy%) THEN
         POINTER.CURSOR_ID% = CURSOR_NULL
         EXIT SUB
     END IF
 
     ' Check if mouse is over organizer area (beneath toolbar)
-    IF SCRN.showToolbar% AND ORGANIZER_is_over_area%(mx%, my%) THEN
+    IF SCRN.showToolbar% AND ORGANIZER_is_over_area%(gx%, gy%) THEN
         POINTER.CURSOR_ID% = CURSOR_NULL
         EXIT SUB
     END IF
 
-    IF DRAWER_is_over_area%(mx%, my%) THEN
+    IF DRAWER_is_over_area%(gx%, gy%) THEN
         POINTER.CURSOR_ID% = CURSOR_NULL
         EXIT SUB
     END IF
 
     ' Check if mouse is over edit bar
-    IF SCRN.showEditBar% AND EDITBAR_is_over_area%(mx%, my%) THEN
+    IF SCRN.showEditBar% AND EDITBAR_is_over_area%(gx%, gy%) THEN
         POINTER.CURSOR_ID% = CURSOR_NULL
         EXIT SUB
     END IF
 
     ' Check if mouse is over advanced bar
-    IF SCRN.showAdvBar% AND ADVBAR_is_over_area%(mx%, my%) THEN
+    IF SCRN.showAdvBar% AND ADVBAR_is_over_area%(gx%, gy%) THEN
         POINTER.CURSOR_ID% = CURSOR_NULL
         EXIT SUB
     END IF
 
     ' Check if mouse is over character map
-    IF SCRN.showCharMap% AND CHARMAP_is_over_area%(mx%, my%) THEN
+    IF SCRN.showCharMap% AND CHARMAP_is_over_area%(gx%, gy%) THEN
         POINTER.CURSOR_ID% = CURSOR_NULL
         EXIT SUB
     END IF
 
     ' Check if mouse is over text formatting bar or its open dropdowns
     IF TEXT_BAR.visible% THEN
-        IF TEXT_BAR_in_bounds%(mx%, my%) THEN
+        IF TEXT_BAR_in_bounds%(gx%, gy%) THEN
             POINTER.CURSOR_ID% = CURSOR_NULL
             EXIT SUB
         END IF
@@ -280,58 +290,58 @@ SUB POINTER_build ()
     END IF
     
     ' Check if mouse is over layer panel
-    IF LAYER_PANEL.visible% AND mx% >= LAYER_PANEL.panelX1% AND mx% <= LAYER_PANEL.panelX2% THEN
+    IF LAYER_PANEL.visible% AND gx% >= LAYER_PANEL.panelX1% AND gx% <= LAYER_PANEL.panelX2% THEN
         POINTER.CURSOR_ID% = CURSOR_NULL
         EXIT SUB
     END IF
     
     ' Check if mouse is over menu bar area (top MENU_BAR_HEIGHT pixels in the bar region)
     IF SCRN.showMenubar% AND MENU_BAR.visible% THEN
-        IF my% < MENU_BAR_HEIGHT AND mx% >= MENU_BAR.barX% THEN
+        IF gy% < MENU_BAR_HEIGHT AND gx% >= MENU_BAR.barX% THEN
             POINTER.CURSOR_ID% = CURSOR_NULL
             EXIT SUB
         END IF
         ' Check if submenu is open and mouse is over it
-        IF MENUBAR_submenu_in_bounds%(mx%, my%) THEN
+        IF MENUBAR_submenu_in_bounds%(gx%, gy%) THEN
             POINTER.CURSOR_ID% = CURSOR_NULL
             EXIT SUB
         END IF
         ' Check if recent files submenu is open and mouse is over it
         IF MENU_BAR.recentOpen% AND MENU_BAR.recentW% > 0 AND MENU_BAR.recentH% > 0 THEN
-            IF mx% >= MENU_BAR.recentX% AND mx% < MENU_BAR.recentX% + MENU_BAR.recentW% _
-                AND my% >= MENU_BAR.recentY% AND my% < MENU_BAR.recentY% + MENU_BAR.recentH% THEN
+            IF gx% >= MENU_BAR.recentX% AND gx% < MENU_BAR.recentX% + MENU_BAR.recentW% _
+                AND gy% >= MENU_BAR.recentY% AND gy% < MENU_BAR.recentY% + MENU_BAR.recentH% THEN
                 POINTER.CURSOR_ID% = CURSOR_NULL
                 EXIT SUB
             END IF
         END IF
         ' Check if random track submenu is open and mouse is over it
         IF MENU_BAR.randomOpen% AND MENU_BAR.randomW% > 0 AND MENU_BAR.randomH% > 0 THEN
-            IF mx% >= MENU_BAR.randomX% AND mx% < MENU_BAR.randomX% + MENU_BAR.randomW% _
-                AND my% >= MENU_BAR.randomY% AND my% < MENU_BAR.randomY% + MENU_BAR.randomH% THEN
+            IF gx% >= MENU_BAR.randomX% AND gx% < MENU_BAR.randomX% + MENU_BAR.randomW% _
+                AND gy% >= MENU_BAR.randomY% AND gy% < MENU_BAR.randomY% + MENU_BAR.randomH% THEN
                 POINTER.CURSOR_ID% = CURSOR_NULL
                 EXIT SUB
             END IF
         END IF
         ' Check if transform submenu is open and mouse is over it
         IF MENU_BAR.transformOpen% AND MENU_BAR.transformW% > 0 AND MENU_BAR.transformH% > 0 THEN
-            IF mx% >= MENU_BAR.transformX% AND mx% < MENU_BAR.transformX% + MENU_BAR.transformW% _
-                AND my% >= MENU_BAR.transformY% AND my% < MENU_BAR.transformY% + MENU_BAR.transformH% THEN
+            IF gx% >= MENU_BAR.transformX% AND gx% < MENU_BAR.transformX% + MENU_BAR.transformW% _
+                AND gy% >= MENU_BAR.transformY% AND gy% < MENU_BAR.transformY% + MENU_BAR.transformH% THEN
                 POINTER.CURSOR_ID% = CURSOR_NULL
                 EXIT SUB
             END IF
         END IF
         ' Check if layout submenu is open and mouse is over it
         IF MENU_BAR.layoutOpen% AND MENU_BAR.layoutW% > 0 AND MENU_BAR.layoutH% > 0 THEN
-            IF mx% >= MENU_BAR.layoutX% AND mx% < MENU_BAR.layoutX% + MENU_BAR.layoutW% _
-                AND my% >= MENU_BAR.layoutY% AND my% < MENU_BAR.layoutY% + MENU_BAR.layoutH% THEN
+            IF gx% >= MENU_BAR.layoutX% AND gx% < MENU_BAR.layoutX% + MENU_BAR.layoutW% _
+                AND gy% >= MENU_BAR.layoutY% AND gy% < MENU_BAR.layoutY% + MENU_BAR.layoutH% THEN
                 POINTER.CURSOR_ID% = CURSOR_NULL
                 EXIT SUB
             END IF
         END IF
         ' Check if preview window submenu is open and mouse is over it
         IF MENU_BAR.pvwOpen% AND MENU_BAR.pvwW% > 0 AND MENU_BAR.pvwH% > 0 THEN
-            IF mx% >= MENU_BAR.pvwX% AND mx% < MENU_BAR.pvwX% + MENU_BAR.pvwW% _
-                AND my% >= MENU_BAR.pvwY% AND my% < MENU_BAR.pvwY% + MENU_BAR.pvwH% THEN
+            IF gx% >= MENU_BAR.pvwX% AND gx% < MENU_BAR.pvwX% + MENU_BAR.pvwW% _
+                AND gy% >= MENU_BAR.pvwY% AND gy% < MENU_BAR.pvwY% + MENU_BAR.pvwH% THEN
                 POINTER.CURSOR_ID% = CURSOR_NULL
                 EXIT SUB
             END IF
@@ -339,8 +349,8 @@ SUB POINTER_build ()
         ' Check if preview window recent sub-submenu is open and mouse is over it
         IF MENU_BAR.pvwRecentOpen% THEN
             IF MENU_BAR.pvwRecentW% > 0 AND MENU_BAR.pvwRecentH% > 0 THEN
-                IF mx% >= MENU_BAR.pvwRecentX% AND mx% < MENU_BAR.pvwRecentX% + MENU_BAR.pvwRecentW% _
-                    AND my% >= MENU_BAR.pvwRecentY% AND my% < MENU_BAR.pvwRecentY% + MENU_BAR.pvwRecentH% THEN
+                IF gx% >= MENU_BAR.pvwRecentX% AND gx% < MENU_BAR.pvwRecentX% + MENU_BAR.pvwRecentW% _
+                    AND gy% >= MENU_BAR.pvwRecentY% AND gy% < MENU_BAR.pvwRecentY% + MENU_BAR.pvwRecentH% THEN
                     POINTER.CURSOR_ID% = CURSOR_NULL
                     EXIT SUB
                 END IF
@@ -353,8 +363,8 @@ SUB POINTER_build ()
         END IF
         ' Check if export-as submenu is open and mouse is over it
         IF MENU_BAR.exportOpen% AND MENU_BAR.exportW% > 0 AND MENU_BAR.exportH% > 0 THEN
-            IF mx% >= MENU_BAR.exportX% AND mx% < MENU_BAR.exportX% + MENU_BAR.exportW% _
-                AND my% >= MENU_BAR.exportY% AND my% < MENU_BAR.exportY% + MENU_BAR.exportH% THEN
+            IF gx% >= MENU_BAR.exportX% AND gx% < MENU_BAR.exportX% + MENU_BAR.exportW% _
+                AND gy% >= MENU_BAR.exportY% AND gy% < MENU_BAR.exportY% + MENU_BAR.exportH% THEN
                 POINTER.CURSOR_ID% = CURSOR_NULL
                 EXIT SUB
             END IF
@@ -363,9 +373,11 @@ SUB POINTER_build ()
 
     ' Check if mouse is over status bar or palette strip
     IF SCRN.showStatus% THEN
+        ' GUI space: the status bar and palette strip draw into SCRN.GUI&, so
+        ' their top edge is measured down from guiH — not the viewport height.
         DIM strip_top_build AS INTEGER
-        strip_top_build% = SCRN.h& - THEME.STATUS_height% - PALETTE_STRIP_get_height%
-        IF my% >= strip_top_build% THEN
+        strip_top_build% = SCRN.guiH& - THEME.STATUS_height% - PALETTE_STRIP_get_height%
+        IF gy% >= strip_top_build% THEN
             POINTER.CURSOR_ID% = CURSOR_NULL
             EXIT SUB
         END IF
