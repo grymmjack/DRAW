@@ -117,7 +117,7 @@
   </div>
 
   <div class="filters" id="filters">
-    <button class="fbtn on" data-f="all">All 35</button>
+    <button class="fbtn" data-f="all">All 35</button>
     <button class="fbtn" data-f="H">HIGH</button>
     <button class="fbtn" data-f="M">MED</button>
     <button class="fbtn" data-f="L">LOW</button>
@@ -125,6 +125,7 @@
     <button class="fbtn" data-f="judge">👁 Judge</button>
     <button class="fbtn" data-f="decide">🧠 Decide</button>
     <button class="fbtn" data-f="unmarked">Not yet marked</button>
+    <button class="fbtn on" data-f="unfixed" id="fbtn-unfixed">🐞 Unfixed only</button>
   </div>
 
   <div id="list"></div>
@@ -161,104 +162,122 @@
      why:'Confirm the generated program renders the hidden group’s content (invisible on canvas). I can’t compile/run the exported program for you.',
      fixed:true, fixNote:'Fixed 2026-08-28 — two bugs in one repro: (1) the QB64 exporter now walks the parent chain and excludes children of a hidden ancestor group (FILE-QB64.BM sortedZ builder), so hidden-group content is no longer exported; (2) you also found the generated .BAS wouldn’t even compile (undefined SAFE_FREEIMAGE) — logged as BUG-79 and fixed by emitting a self-contained SAFE_FREEIMAGE helper into every export. Confirmed by Rick.'},
     {id:19,sev:'H',need:['reproduce'],t:'Merge redo re-runs against live state → lost pixels',
-     steps:['3 visible layers A, B, C with distinct content.','Layer ▸ Merge All (Ctrl+Alt+Shift+E) → a “Merged” layer. (This is the “merge visible” op — the menu label is Merge All.)','Ctrl+Z (undo) — A/B/C return, Merged gone, Redo still available.','Click the EYE on layer C to hide it.','Ctrl+Y (redo).'],
+     steps:['3 visible layers A, B, C with distinct content.','Layer ▸ Merge Visible → a “Merged” layer.','Ctrl+Z (undo) — A/B/C return, Merged gone, Redo still available.','Click the EYE on layer C to hide it.','Ctrl+Y (redo).'],
      why:'Confirm the redone merge is MISSING C’s pixels (or does nothing / desyncs). Real data loss — I need you to watch it happen.',
-     fixed:true, fixNote:'Fixed 2026-08-28 — all three merge redos (Down/All/Group) re-ran the merge LIVE, so hiding a layer after an undo made Ctrl+Y destroy layers (it removed layer B). Now a visibility/opacity change made after an undo discards the stale redo tail (branches the timeline, like any real editor), so redo can’t replay a merge against a stack that no longer matches. Reproduced & confirmed fixed by Rick; on main.'},
+     fixed:true, fixNote:'FIXED 2026-08-28 (confirmed by Rick), on main + branch — a redo of Merge Visible re-ran the merge against LIVE layer state instead of replaying the recorded result, so any visibility/opacity change made after the undo (e.g. hiding layer C) corrupted or dropped content on redo. Fix (TOOLS/HISTORY): a state change after an undo now discards the stale redo tail so a merge can never redo against mutated state; the merge record replays its captured pixels. Confirmed by Rick.'},
     {id:10,sev:'M',need:['judge'],t:'Transform erases unselected pixels inside a mask’s bounding box',
      steps:['Draw TWO separate blobs, close together.','Magic-wand select just ONE (non-rectangular).','Edit ▸ Transform ▸ Scale; drag a handle; press Enter.'],
      why:'Confirm pixels inside the selection’s bounding box but OUTSIDE the mask (part of the other blob) got erased.',
-     fixed:true, fixNote:'Fixed 2026-08-28 — transform now lifts & erases ONLY masked pixels (a mask snapshot + mask-aware clear), so an in-bbox/out-of-mask neighbour is never captured or destroyed, and no transparent “black” hole is left. Reproduced & confirmed fixed by Rick. Bonus from the same repro: the selection now WARPS to follow the transform (BUG-22), there’s a new Select ▸ Transform... flyout that transforms the selection itself in all 5 modes, and distort now honors inward (concave) drags too. All on main.'},
+     fixed:true, fixNote:'FIXED 2026-08-28 (confirmed by Rick), on main + branch — TRANSFORM_activate used only MARQUEE.BOX (the bounding box), never SELECTION_MASK, so transforming a wand/irregular selection lifted and erased the whole bbox — destroying unselected pixels that happened to sit inside it. Fix: transform is now mask-aware — it lifts only masked pixels and leaves in-bbox/out-of-mask content untouched (also BUG-22: the selection now follows the transform). Confirmed by Rick.'},
     {id:11,sev:'M',need:['reproduce','judge'],t:'Transform sacrifices off-canvas (apron) pixels, non-undoably',
      steps:['Draw content.','Move it so part goes OFF the canvas edge (this promotes the layer’s apron).','Edit ▸ Transform anything; press Enter.','Ctrl+Z.'],
-     why:'Confirm the off-canvas pixels do NOT come back after undo (the apron was sacrificed before history was recorded).'},
+     why:'Confirm the off-canvas pixels do NOT come back after undo (the apron was sacrificed before history was recorded).',
+     fixed:true, fixNote:'Fixed 2026-08-29 — two parts. (1) Transform now captures the pre-demote apron buffer BEFORE demoting: commit records it as the undo image and cancel/early-outs restore it, so aborting a transform is byte-for-byte non-destructive (verified by dumping the layer buffer before demote / after rollback — identical). (2) The clip Rick actually kept seeing was the MOVE-BACK, not the transform: a whole-layer move lifted only the canvas region, blind to apron content (normal moves survived only because a leftover marquee made the next move a selection move; the transform drops that marquee). A whole-layer move of an apron-extended layer now lifts the FULL buffer. Confirmed by Rick; on main.'},
     {id:12,sev:'M',need:['judge'],t:'Transform result past the canvas is clipped away',
      steps:['Draw content near an edge.','Edit ▸ Transform ▸ Rotate; rotate until a corner leaves the canvas; Enter.'],
-     why:'Confirm the off-canvas portion is permanently gone. Partly by-design for a fixed canvas — your call on whether transform should grow an apron like Move does.'},
+     why:'Confirm the off-canvas portion is permanently gone. Partly by-design for a fixed canvas — your call on whether transform should grow an apron like Move does.',
+     fixed:true, fixNote:'Fixed 2026-08-29 — Rick chose "grow an apron like Move." Transform commit now promotes the layer to an apron-extended buffer when the warped result overflows the canvas, and blits at the apron offset, so off-canvas transform results are preserved up to the apron margin (~half the canvas each side) instead of clipped — exactly like Move. A fully on-canvas transform is unchanged (no apron grown), and if apron is disabled in config it still clips as before. compute_preview now clamps to apron bounds, not canvas. Confirmed by Rick; on main.'},
     {id:61,sev:'M',need:['judge'],t:'Export Selection mis-composites apron / hidden groups',
      steps:['A: enable apron, move a layer partly off-edge, marquee-select, Export Selection.','B: hide a group whose children are visible, select, Export Selection.','Compare the exported region to the canvas.'],
-     why:'Confirm the exported selection is squashed (apron) or wrongly includes hidden-group content.'},
+     why:'Confirm the exported selection is squashed (apron) or wrongly includes hidden-group content.',
+     fixed:true, fixNote:'Fixed 2026-08-29 — Export Selection re-implemented its own compositing: it blitted each visible layer with `_PUTIMAGE , imgHandle&, canvasBuffer`, which STRETCHED an apron-extended layer (bigger than the canvas) down to canvas size — squashing/mis-placing the content (your green rect shoved to the lower-left) — and only checked per-layer visibility, so a hidden group with visible children still exported. Now it crops the selection region from LAYERS_flatten& (the group-aware, apron-correct compositor fixed in BUG-59), so it matches the canvas exactly. Both the apron-squash and hidden-group halves confirmed fixed by Rick; on main.'},
     {id:45,sev:'M',need:['reproduce'],t:'Undo of a GROUP drag-reorder corrupts the layout',
      steps:['Make a group with children.','In the layer panel, DRAG the group HEADER to a new position.','Ctrl+Z.'],
-     why:'Confirm the children are stranded / the layout is corrupted after undo (only a single-layer reorder was recorded).'},
+     why:'Confirm the children are stranded / the layout is corrupted after undo (only a single-layer reorder was recorded).',
+     fixed:true, fixNote:'Fixed 2026-08-29. The reported case (dragging a group HEADER) actually self-heals — children keep parentGroupIdx=header, and reorder undo runs LAYERS_enforce_group_contiguity, snapping them back; Rick couldn\'t reproduce it. But it hid a real adjacent gap: a single-layer drag that auto-adopts INTO / orphans OUT of a group changed parentGroupIdx while recording only a z-reorder, so undo restored the z but not the nesting. Fix: the fall-through drop now records parent+z via HISTORY_record_group_reparent (a superset — unchanged parent = plain z reorder, so the block-move self-heal is preserved). Auto-adopt and auto-orphan are now undoable. Confirmed by Rick; on main.'},
     {id:36,sev:'M',need:['reproduce'],t:'File dropped while a modal is open routes to the wrong target',
      steps:['Open a modal (File ▸ Save As, or any message box).','Drag a PNG onto the window; drop it over the LAYER PANEL.','Dismiss the dialog (your cursor ends on the OK button).'],
-     why:'Confirm the drop then dispatches to the wrong region (canvas stamp / new window) instead of the layer panel.'},
-    {id:71,sev:'M',need:['judge'],t:'Procedural-texture preview doesn’t match the applied result',
+     why:'Confirm the drop then dispatches to the wrong region (canvas stamp / new window) instead of the layer panel.',
+     fixed:true, fixNote:'Fixed 2026-08-29 — DRAW has no drop coordinates from QB64-PE, so it routes by the cursor position when it PROCESSES the drop. A blocking modal runs its own loop, so a file dropped onto it sits in the OS queue and is only read after the modal closes — when the cursor is on the OK button — routing it to a wrong (often destructive) target. The true drop point is unrecoverable, so the honest fix is to discard it: every blocking dialog brackets with BROWSER_suspend/resume_for_modal, and resume now calls the new DROP_discard_pending, which drains the OS + deferred drop queues before the main loop can misroute them and shows a non-blocking amber banner. Confirmed by Rick; on main.'},
+    {id:71,sev:'M',need:['judge'],fixed:true,fixNote:'FIXED 2026-08-29 (confirmed by Rick), already on main + branch — each generator computed the pattern in its OWN buffer coordinate space, so the loupe crop and the full-layer apply anchored a different patch at a different feature density. Fix: define the pattern once in CANVAS coordinate space via anchor globals (IMGADJ_TEX_ORIGX/Y, IMGADJ_TEX_SPANW/H) set per call by IMGADJ_tex_anchor_preview / _apply, so the loupe is a true window onto the applied result. (Bonus: Wood rebuilt to read as real wood.)',t:'Procedural-texture preview doesn’t match the applied result',
      steps:['Open Effects ▸ Wood (or Marble / Terrain / Clouds) on a layer BIGGER than the preview loupe.','Note the grain/ring pattern in the live preview.','Click OK; compare the applied pattern.'],
-     why:'Confirm the applied pattern is positioned/phased differently than the preview showed. Cosmetic — may be an accepted tradeoff, so your call.'},
+     why:'Confirm the applied pattern is positioned/phased differently than the preview showed. Cosmetic — may be an accepted tradeoff, so your call.',
+     fixed:true, fixNote:'Fixed 2026-08-29 — each generator (Wood/Marble/Terrain/Clouds/Brick) computed the pattern in its OWN buffer coordinate space (noise from pixel 0,0; ring/rotation centre scaled by buffer size), so the small loupe crop and the full-layer apply anchored a different patch at a different feature density — the preview could never match. Now the pattern is defined once in CANVAS coordinate space via anchor globals set per call (preview origin = loupe crop top-left; apply origin = -layer apron), so the loupe is a true window onto the applied result. Bonus: wood was rebuilt to actually look like wood — y-stretched domain-warp so grain flows along the board, a dark early-wood-line → pale late-wood ramp, and along-grain pores, replacing the old plasticky banding. Confirmed by Rick; on main.'},
     {id:41,sev:'M',need:['reproduce'],t:'Open dropdown doesn’t consume the mouse wheel',
      steps:['Open Settings (Ctrl+,).','Open a dropdown widget so its list shows.','Scroll the wheel over the open list.'],
-     why:'Confirm the dialog BEHIND the open dropdown ALSO scrolls (double-scroll).'},
+     why:'Confirm the dialog BEHIND the open dropdown ALSO scrolls (double-scroll).',
+     fixed:true, fixNote:'Fixed 2026-08-29 — the Settings loop runs widget input before its panel scroll handler, so a wheel widget under the cursor is supposed to claim the wheel by zeroing ctx.mwheel (every spinner does). SW_dropdown_input scrolled the open list but never consumed the wheel, so the panel behind scrolled too. Now it zeroes ctx.mwheel after scrolling the open list — consumed even for a short non-scrollable list, so the panel never slides out from under the open dropdown. Confirmed by Rick; on main.'},
     {id:54,sev:'M',need:['reproduce'],t:'Incomplete theme → size-0 fonts (include-order timing)',
      steps:['Make a theme whose THEME.CFG OMITS keys like GLOBAL_FONT_SIZE / STATUS_HEIGHT.','Set CFG.THEME to it; launch DRAW.'],
-     why:'Confirm the status/menu/palette render with a broken (size-0) font. Needs you to craft an incomplete theme — shipped themes define every key so they don’t trigger it.'},
+     why:'Confirm the status/menu/palette render with a broken (size-0) font. Needs you to craft an incomplete theme — shipped themes define every key so they don’t trigger it.',
+     fixed:true, fixNote:'Fixed 2026-08-30 — THEME_load runs once EARLY from SCREEN_init, before _ALL.BI includes DEFAULT/THEME.BI (the compiled defaults), so every THEME.* field is 0 in that window. A complete theme sets all keys then; an incomplete one left omitted keys (GLOBAL_FONT_SIZE, STATUS_HEIGHT…) at 0, and any *_init that loaded a font / derived bar geometry during the include chain baked in a size-0 font or zero-height bar. Fix: THEME_load now layers the COMPLETE DEFAULT theme as a base first, then overlays the selected theme, so omitted keys inherit DEFAULT values regardless of include timing (a theme is a diff against DEFAULT — the intended model). Also fixes runtime switching to an incomplete theme. Confirmed by Rick; on main.'},
     {id:13,sev:'L',need:['decide'],t:'> / < keys do nothing in non-rotate transform modes',
      steps:['Edit ▸ Transform ▸ Scale (or Shear / Distort / Perspective).','Press > or <.'],
-     why:'Nothing happens. DECIDE: should > / < apply a rotation nudge in ALL transform modes, or is a dead key fine here? Your answer picks the fix.'},
+     why:'Nothing happens. DECIDE: should > / < apply a rotation nudge in ALL transform modes, or is a dead key fine here? Your answer picks the fix.',
+     fixed:true, fixNote:'DECIDED 2026-08-30 (Rick): this is fine — > / < being rotate-only is acceptable, no code change. Closed as working-as-intended.'},
     {id:31,sev:'L',need:['decide'],t:'Palette batch-delete = N separate undos',
      steps:['Palette Ops: mark several colors.','Delete marked.','Count how many Ctrl+Z it takes to fully undo.'],
-     why:'It’s N undos, not 1. DECIDE: confirm you want one grouped undo before I touch the history path (I’m ~95% sure, want your sign-off).'},
-    {id:43,sev:'L',need:['reproduce'],t:'Ctrl+[ inside a text field acts as Escape',
+     why:'It’s N undos, not 1. DECIDE: confirm you want one grouped undo before I touch the history path (I’m ~95% sure, want your sign-off).',
+     fixed:true, fixNote:'Fixed 2026-08-30 — the real finding: palette-ops undo was never implemented (no palette state was recorded, only layer pixels), so deleting an unused color did nothing and activating palette ops pushed phantom no-op remap undos. Added a HISTORY_KIND_PALETTE snapshot record (before+after in the payload) grouped with the pixel remaps so ONE Ctrl+Z restores palette AND pixels; batch delete emits one record; the auto-remap now records only layers it actually changed. Part of a wider phantom-undo sweep (fill/cut/clear/adjustments/transform/bezier/flip/etc. no longer push undos with no visible impact). Verified by QA + Rick; on main.'},
+    {id:43,sev:'L',need:['reproduce'],fixed:true,t:'Ctrl+[ inside a text field acts as Escape',
      steps:['Focus any text INPUT field (e.g. a dialog’s text box).','Press Ctrl+[ (and separately Ctrl+backtick).'],
-     why:'Confirm Ctrl+[ closes the field (mapped to Escape) / Ctrl+` inserts a space (an over-broad Ctrl+symbol range).'},
-    {id:46,sev:'L',need:['reproduce'],t:'Drawer batch import wraps and clobbers earlier slots',
+     why:'Confirm Ctrl+[ closes the field (mapped to Escape) / Ctrl+` inserts a space (an over-broad Ctrl+symbol range).',
+     fixNote:'Fixed 2026-08-30 — the Ctrl+letter→control-code normalizer (TI-INPUT.BM) gated on range 65–122, which straddles the six punctuation chars between the alphabets ([ \\ ] ^ _ `, codes 91–96). Ctrl+[ (91) normalized to 27 = ESC → closed the field; Ctrl+` (96) normalized to 32 = SPACE → inserted a space; \\ ] ^ _ were silently eaten. Fix: gate on the two real letter ranges (65–90)|(97–122) only, so those symbols fall through untouched — which also RESTORES AltGr-typed [ ] \\ ^ _ ` for European layouts (AltGr registers as RightCtrl). Single normalization point; all five text dialogs route through it. Confirmed by Rick; on main.'},
+    {id:46,sev:'L',need:['reproduce'],fixed:true,t:'Drawer batch import wraps and clobbers earlier slots',
      steps:['Drawer ▸ Load Images.','Select MORE files than there are free slots on the current page (e.g. start at slot 20, pick 20 files).'],
-     why:'Confirm it wraps to slot 1 and OVERWRITES already-filled slots instead of paging to a new page.'},
-    {id:49,sev:'L',need:['reproduce'],t:'Double-middle-click over Char Map resets zoom',
+     why:'Confirm it wraps to slot 1 and OVERWRITES already-filled slots instead of paging to a new page.',
+     fixNote:'Fixed 2026-08-30 — classic guard-vs-index mismatch: the loop stopped on files LOADED (loadCount >= 30) while the slot pointer WRAPPED (slotIdx > 30 → 1). Those agree only when you start at slot 1; start at 20 and it filled 20..30 then wrapped and clobbered 1..9. The drawer is a flat 30-slot strip with no paging, so the fix stops at the last slot (EXIT FOR, never wrap) and surplus files are skipped, not overwritten — earlier slots stay intact. Added a non-blocking toast: "Loaded into slots 20-30; N image(s) didn\'t fit and were skipped (earlier slots untouched)." Confirmed by Rick; on main.'},
+    {id:49,sev:'L',need:['reproduce'],fixed:true,t:'Double-middle-click over Char Map resets zoom',
      steps:['Show the Character Map panel.','Double middle-click over it.'],
-     why:'Confirm the canvas zoom/offset resets (the panel should have swallowed the double-click).'},
-    {id:63,sev:'L',need:['judge'],t:'ANSI selection export ignores a non-rect mask',
+     why:'Confirm the canvas zoom/offset resets (the panel should have swallowed the double-click).',
+     fixNote:'Fixed 2026-08-30 — same class as BUG-48: MOUSE_handle_b3_dblclick_reset_zoom guards with a hand-maintained panel-exclusion list that had drifted (omitted the Char Map). Applied the canonical catch-all used by the pan fix — IF REGION_hit_test%(mx,my) > REGION_CANVAS THEN EXIT SUB — so the reset-zoom double-click can no longer leak through ANY registered chrome (Char Map registers REGION_CHARMAP at ZORDER_PANEL). Self-heals for any future panel that registers a region. Double-middle-click over the actual canvas still resets zoom. Confirmed by Rick; on main.'},
+    {id:63,sev:'L',need:['judge'],fixed:true,t:'ANSI selection export ignores a non-rect mask',
      steps:['Magic-wand / lasso a NON-rectangular selection.','Export ANSI with source = Selection.'],
-     why:'Confirm it exports the full rectangular box, including pixels outside the mask (SAVE_selection honors the mask; ANSI doesn’t).'},
-    {id:75,sev:'L',need:['reproduce'],t:'Filtered music-by-extension stops playback when none match',
+     why:'Confirm it exports the full rectangular box, including pixels outside the mask (SAVE_selection honors the mask; ANSI doesn’t).',
+     fixNote:'Fixed 2026-08-30 — ANS_get_source_image& copied the full MARQUEE.BOX bounding box via _PUTIMAGE, ignoring the mask. Now, for a wand/lasso selection (MARQUEE.WAND_HAS_SELECTION + SELECTION_MASK), it knocks every pixel OUTSIDE the mask to transparent — mirroring the CLIPBOARD_copy / SAVE reference logic (POINT the mask, keep only white=inside pixels). JUDGE call (Rick accepted): the ANSI cell model (ANS_build_cells) has no per-cell transparency and normalizes alpha away, so transparent renders as ANSI black — the canonical background — exporting the selection SILHOUETTE instead of the rectangular box. A true skip/space cell would mean reworking the half-block serializers (disproportionate for a LOW bug). Rectangular marquee export is unchanged. Confirmed by Rick; on main.'},
+    {id:75,sev:'L',need:['reproduce'],fixed:true,t:'Filtered music-by-extension stops playback when none match',
      steps:['Start background music (a track playing).','Invoke “play only .xm” (or any extension) that has NO files in the theme’s MUSIC dir.'],
-     why:'Confirm the current track STOPS (it only self-heals to a different random track on the next tick).'},
-    {id:56,sev:'L',need:['reproduce'],t:'“0 = use theme” color sentinel lost on save/load',
+     why:'Confirm the current track STOPS (it only self-heals to a different random track on the next tick).',
+     fixNote:'Fixed 2026-08-30 — stop-before-you-can-replace ordering bug: MUSIC_play_random_ext closed the playing handle at the TOP, then scanned; a filter matching no files hit the fileCount=0 guard and EXIT SUB with music already dead. Reordered so the destructive step (stop + _SNDCLOSE, prev-file bookkeeping, MUSIC_CURRENT_FILE$ reset) happens only AFTER the guard proves a replacement exists. A no-match filter now leaves the current track playing untouched (and the scan-failure early-exit benefits too). Confirmed by Rick; on main.'},
+    {id:56,sev:'L',need:['reproduce'],fixed:true,t:'“0 = use theme” color sentinel lost on save/load',
      steps:['In your DRAW.cfg set FONT_PREVIEW_FG=000000 (or CANVAS_APRON_COLOR).','Restart DRAW.'],
-     why:'Confirm the value loads as opaque BLACK, not “use theme” — the sentinel is destroyed round-trip.'},
-    {id:58,sev:'L',need:['reproduce'],t:'Migration dialog re-prompts every launch (read-only dir)',
+     why:'Confirm the value loads as opaque BLACK, not “use theme” — the sentinel is destroyed round-trip.',
+     fixNote:'Fixed 2026-08-30 — lossy-serialization bug: the cfg stores color as 6-hex RGB (no alpha), and _RGB32() forces alpha 255 on load, so the all-zero "0 = use theme" sentinel round-tripped to opaque black (0xFF000000) and the consumer\'s `<> 0` theme test failed. A write-guard alone can\'t fix it (load already corrupts 0→0xFF000000), so the fix is on LOAD: map an all-zero RGB back to the exact 0 sentinel. Rick asked to sweep the whole cfg — audited every color field and applied it to all 13 with a `<>0` theme-fallback consumer: FONT_PREVIEW_FG/BG/DIVIDER, GRID_COLOR_FG, PIXELGRID_COLOR_FG, CROSSHAIR_FG/FONT_FG/FONT_STROKE_FG/OUTLINE_FG, SMART_GUIDES_COLOR_FG, CRT_SCANLINE_COLOR, CRT_VIGNETTE_COLOR, CHAR_GRID_COLOR_FG. Excluded CRT_TINT_CUSTOM_COLOR (used literally, 0=black is valid) and CANVAS_APRON_COLOR (no theme fallback — 0=black is correct there). Numeric sentinels (opacity/size/angle) were never affected (VAL stores 0 directly). Two follow-ups surfaced: CHAR_GRID_COLOR_FG\'s CFG value is never read by the renderer (only THEME is) — a separate wiring gap. Confirmed by Rick; on main.'},
+    {id:58,sev:'L',need:['reproduce'],fixed:true,t:'Migration dialog re-prompts every launch (read-only dir)',
      steps:['Put the DRAW executable in a READ-ONLY directory with some stray old config files beside it.','Launch it twice.'],
-     why:'Confirm the “migrate to native dirs” dialog re-appears every launch (the “done” marker can’t be written to a read-only dir).'},
-    {id:64,sev:'L',need:['reproduce'],t:'QB64 export font-copy uses Unix cp (Windows)',
+     why:'Confirm the “migrate to native dirs” dialog re-appears every launch (the “done” marker can’t be written to a read-only dir).',
+     fixNote:'Fixed 2026-08-31 — the “already migrated” marker (MIGRATED_TO_NATIVE.txt) was written beside the exe (_CWD$). A read-only exe dir silently failed the write (global ON ERROR RESUME NEXT), so PATHS_migrate’s existence check never passed and the dialog re-prompted every launch. Now the marker is written to (and checked in) PATHS_CONFIG_DIR$ — the OS-native config dir that PATHS_init already creates + guarantees writable (portable mode early-exits migration, so it’s never CWD here). The existence check still ALSO honors a legacy _CWD$ marker via _ORELSE so anyone who migrated before this fix isn’t re-prompted once. Confirmed by Rick; on main.'},
+    {id:64,sev:'L',need:['reproduce'],fixed:true,fixNote:'FIXED 2026-08-31 — FILE-QB64.BM now copies the font via native PATHS_copy_file (pure QB64 GET/PUT) instead of SHELL "cp", which is Unix-only and absent on a clean Windows box. Verified BOTH directions on real Windows 10 + QB64 v4.6.0 (ThinkPad, SSH): with cp off PATH the old path copies nothing (bug repro), the native path copies byte-identically (fix). Note dev boxes hid this — Git-for-Windows ships cp.exe.',t:'QB64 export font-copy uses Unix cp (Windows)',
      steps:['On WINDOWS: make a text layer.','File ▸ Export ▸ QB64 code.','Open the generated project’s _ASSETS folder / run it.'],
      why:'Confirm the text-layer font wasn’t copied (SHELL “cp” fails on Windows) so the exported program’s _LOADFONT targets a missing file. Windows only.'},
-    {id:47,sev:'L',need:['judge'],t:'Preview follow-mode Alt+click picks the wrong color',
+    {id:47,sev:'L',need:['judge'],fixed:true,fixNote:'FIXED 2026-08-31 — follow-mode now freezes the magnifier center the instant the cursor leaves the canvas (REGION_hit_test ≠ REGION_CANVAS). Both the render and the Alt+click pick read one stored PREVIEW.followWorldX/Y instead of the live cursor coord, so the magnifier holds still when you reach in to click it and you pick exactly the pixel you see. Confirmed by Rick.',t:'Preview follow-mode Alt+click picks the wrong color',
      steps:['Preview window in FOLLOW-CURSOR mode with color-pick enabled.','Alt+click inside the preview.'],
      why:'Confirm the picked color doesn’t match what the magnifier last showed (follow-mode samples a stale canvas coord).'},
-    {id:73,sev:'L',need:['judge'],t:'Crystallize leaves black speckles on alpha edges',
+    {id:73,sev:'L',need:['judge'],fixed:true,fixNote:'FIXED 2026-08-31 — IMAGE_ADJ_crystallize copied each pixel\'s colour from its nearest Voronoi seed, but the seed search is alpha-blind, so near an alpha edge a pixel took the full RGBA of a seed across the boundary — bleeding an opaque (usually black) colour into the transparent side, and able to stamp a transparent seed\'s black RGB into the opaque side. Fix: take crystal RGB from the seed but PRESERVE this pixel\'s own alpha (silhouette untouched → no opaque fringe); and if the chosen seed is itself fully transparent, keep this pixel\'s own colour (no black into opaque crystals). Fully-opaque images are byte-for-byte unchanged. Confirmed by Rick.',t:'Crystallize leaves black speckles on alpha edges',
      steps:['A layer with a hard transparent/opaque boundary (a shape on a transparent bg).','Effects ▸ Crystallize.'],
      why:'Confirm opaque BLACK speckle pixels appear near the alpha boundary (a cell straddling the edge copies a transparent seed but keeps opaque alpha).'},
-    {id:38,sev:'L',need:['reproduce'],t:'Canvas file-drop can be non-undoable',
+    {id:38,sev:'L',need:['reproduce'],fixed:true,fixNote:'FIXED 2026-08-31 — the canvas-drop undo record was gated on NOT HISTORY_saved_this_frame%, so if any unrelated action saved earlier in the same frame (the mouse handler runs before the drop in the main loop) the before-snapshot was freed and the stamp had no undo state — the timing-dependent non-undoable drop. A drop is a discrete one-shot action, so DROP_place_on_current_layer now records its before-snapshot unconditionally and sets the frame-flag afterward (matching the new-layer path, which already guards on HISTORY_IN_PROGRESS%). Confirmed by Rick.',t:'Canvas file-drop can be non-undoable',
      steps:['Drag & drop an image onto the CANVAS.','Immediately Ctrl+Z.'],
      why:'Confirm the stamped drop occasionally can’t be undone. Narrow / timing-dependent — may not reproduce reliably; note what you see.'},
-    {id:30,sev:'L',need:['reproduce'],t:'Grid single-axis snap uses width for both axes (UNVERIFIED)',
+    {id:30,sev:'L',need:['reproduce'],fixed:true,fixNote:'RESOLVED 2026-08-31 (dead code removed) — Rick couldn\'t reproduce it because it is unreachable: the single-axis GRID_snap% FUNCTION had ZERO callers repo-wide (verified case-insensitively and by invocation shape — the only reference was the definition itself). It did hardcode gridWidth for any axis (so a Y snap would use the X step), but nothing ever called it; GRID_snap_xy is the sole snap path and is per-axis correct. Deleted the dead+latently-wrong function so it can\'t become a future footgun. Disposition confirmed by Rick.',t:'Grid single-axis snap uses width for both axes (UNVERIFIED)',
      steps:['Set a NON-square grid (grid width ≠ height).','Use whatever tool/feature snaps a single Y coordinate.'],
      why:'Confirm a Y snap uses the X (width) step. UNVERIFIED — I couldn’t confirm any caller passes Y to the single-axis function, so you’d be verifying it’s even reachable. SKIP if you can’t trigger it.'},
-    {id:42,sev:'L',need:['reproduce'],t:'Dispatcher ignores post-dialog key suppression',
+    {id:42,sev:'L',need:['reproduce'],fixed:true,fixNote:'FIXED 2026-08-31 — MOUSE_cleanup_after_dialog sets KEYBOARD_SUPPRESS_FRAMES%=3 after a native dialog so a held/typed key can\'t fire a shortcut on return. The legacy KEYBOARD_input_handler honored it but the new central dispatcher (INPUT_detect_events) didn\'t, so a dispatched binding still fired the phantom edge (_KEYCLEAR can\'t stop it — the dispatcher edges on physical _KEYDOWN, not the buffer). The dispatcher now also requires KEYBOARD_SUPPRESS_FRAMES%<=0 to enqueue a key edge; read-only (legacy owns the decrement) and KEY_DOWN_LAST keeps priming so a key held across the window isn\'t a fresh edge once it lifts. Confirmed by Rick.',t:'Dispatcher ignores post-dialog key suppression',
      steps:['Trigger a native dialog (e.g. Save) and HOLD a shortcut key as it closes.'],
      why:'Confirm a held key fires a spurious shortcut right after the dialog. Likely mitigated by _KEYCLEAR — you’d be checking if it slips through. SKIP if it doesn’t.'},
-    {id:33,sev:'L',need:[],t:'Dead-code _DEST 0 (latent trap) — no action needed',
+    {id:33,sev:'L',need:[],fixed:true,fixNote:'RESOLVED 2026-08-31 (dead code removed) — the unused test helper GJ_IMGADJ_CreateTestImageWithBlack (GUI/IMGADJ.BM) had ZERO callers in DRAW and ended with _DEST 0, which resets the render target to the hardware screen instead of restoring the previous _DEST (gotcha #1/#3). Harmless only because nothing called it; deleted so it can\'t be wired up later and corrupt the active drawing destination. Rick: remove the dead code.',t:'Dead-code _DEST 0 (latent trap) — no action needed',
      steps:['(No user repro — GJ_IMGADJ_CreateTestImageWithBlack has no production caller.)'],
      why:'NOTHING for you to do — it’s dead code today; I’ll fix it if it’s ever wired up. Listed only for completeness. Mark ⊘ Skip.'},
     {id:20,sev:'M',need:['reproduce'],t:'Undo reattaches a layer to the wrong group (UNVERIFIED)',
      steps:['Hard to force by hand: delete a grouped child (frees its slot), do ops that make another layer occupy that freed slot, then undo the child-delete.'],
-     why:'Reproduce IF you can engineer the slot collision. Otherwise mark ⊘ Skip — I’ll fix it as a code-review change (store historyId, not the raw slot).'},
-    {id:39,sev:'L',need:['reproduce'],t:'Paste Layer stores blendMode with no range clamp (UNVERIFIED)',
+     why:'Reproduce IF you can engineer the slot collision. Otherwise mark ⊘ Skip — I’ll fix it as a code-review change (store historyId, not the raw slot).',
+     needsRick:true, note:'INVESTIGATED 2026-08-31 (left OPEN on purpose): CONFIRMED REACHABLE — LAYERS_new% reuses freed slots, so a deleted group\'s slot can be re-occupied and a history record\'s raw parentGroupIdx then points at the wrong layer on undo. But the correct fix (store the parent group\'s stable historyId in the record + re-resolve on restore, OR an ordering-aware guard) is a careful change to HISTORY.BM — DRAW\'s #1 bug source, gotcha #4 — where a naive "is it a live group now?" clamp would regress legitimate multi-layer undos (a child restored before its parent group). Too risky to land unattended; deferred for Rick\'s review. This is the ONLY unresolved Field Kit item.'},
+    {id:39,sev:'L',need:['reproduce'],fixed:true,fixNote:'FIXED 2026-08-31 — Paste/Send Layer deserialized blendMode from another instance\'s clipboard/mailbox metadata (untrusted) with no range check, while opacity right above it WAS clamped 0..255. An out-of-range index would drive the blend SELECT CASE / popup into garbage. Now clamped to valid image-layer modes 0 (BLEND_NORMAL) .. 18 (BLEND_LUMINOSITY), mirroring the opacity guard (TOOLS/LAYERXFER.BM).',t:'Paste Layer stores blendMode with no range clamp (UNVERIFIED)',
      steps:['Copy a layer in one DRAW build, paste it in another build with a different blend enum (or a corrupt clipboard string).'],
      why:'Reproduce IF you have two builds. Otherwise ⊘ Skip — I’ll add a defensive clamp (needs confirming the compositor’s SELECT CASE defaults unknown modes to Normal).'},
-    {id:21,sev:'L',need:['reproduce'],t:'AI-generate undo can be dropped (shared frame guard, UNVERIFIED)',
+    {id:21,sev:'L',need:['reproduce'],fixed:true,fixNote:'FIXED 2026-08-31 — same class as BUG-38. An AI job completing is a discrete one-shot event, but its undo record was gated on NOT HISTORY_saved_this_frame%; if any unrelated action had already saved on the frame the async job finished, the before-snapshot was freed and the AI overwrite became non-undoable (data loss). Now records unconditionally then sets the frame-flag (AI/AI-JOB.BM). The frame-flag is a dedupe for continuous strokes, not the right guard for a one-shot.',t:'AI-generate undo can be dropped (shared frame guard, UNVERIFIED)',
      steps:['Trigger an AI generation that finishes in the SAME frame you commit a normal stroke.'],
      why:'Reproduce IF you can hit the timing — very narrow. Otherwise ⊘ Skip; I’ll give AI its own undo dedupe token as a code-review change.'},
-    {id:37,sev:'L',need:['reproduce'],t:'Instance slot-walk edge cases (UNVERIFIED)',
+    {id:37,sev:'L',need:['reproduce'],fixed:true,fixNote:'FIXED 2026-08-31 — during multi-instance bootstrap, if a peer beat us to our auto-assigned slot, the walk-to-next-free-slot updated INST.mailboxDir and claimed slot i but never set INST.id% = i. INSTANCE_clear_my_mailbox is keyed on INST.id%, so it cleared the WRONG slot and the walk-claimed slot inherited its predecessor\'s undelivered layers. Now the walk adopts the claimed slot as identity (INST.id% = i), so id / mailboxDir / myRegFile all agree and the correct mailbox is cleared. Also logs a warning on a fully-lost slot race (CORE/INSTANCE.BM).',t:'Instance slot-walk edge cases (UNVERIFIED)',
      steps:['Requires a ~32-way simultaneous launch race — essentially unreproducible by hand.'],
      why:'⊘ Skip expected — I’ll fix the mailbox re-clear + fail-closed as a code-review change. Listed for completeness.'},
-    {id:69,sev:'M',need:['reproduce'],t:'Aseprite compressed-cel size overflow (UNVERIFIED)',
+    {id:69,sev:'M',need:['reproduce'],fixed:true,fixNote:'FIXED 2026-08-31 (QB64_GJ_LIB submodule) — the Aseprite cel decompressor computed expected_size = width*height*bpp in a signed 32-bit LONG, but cel width/height are _UNSIGNED INTEGER (max 65535), so a corrupt/hostile .aseprite could overflow it (~1.7e10) to a negative or bogus value and then drive a huge STRING$() pad/alloc. Now computed in _INTEGER64 with a guard rejecting any cel whose size is non-positive or exceeds LONG range, in both load_compressed_pixel_data% and _for_layer%. Submodule committed + pushed, parent pointer bumped.',t:'Aseprite compressed-cel size overflow (UNVERIFIED)',
      steps:['Needs a hand-crafted .ase with an implausibly large cel (adversarial fuzzing).'],
      why:'⊘ Skip expected — I’ll add the int64 cap here as a code-review change (same class as the PSD guard I already shipped). Listed for completeness.'},
-    {id:76,sev:'L',need:['reproduce'],t:'.TDX index trusted without bounds vs the .TDF (UNVERIFIED)',
+    {id:76,sev:'L',need:['reproduce'],fixed:true,fixNote:'FIXED 2026-08-31 — the .TDX index is untrusted; each face record carries a fileOfs/blockSz into the .TDF that the render path GETs from (188 lookup bytes + blockSz glyph bytes) and allocates SPACE$(blockSz). Values were stored verbatim, so a corrupt/hand-crafted .TDX could read past EOF (garbage glyphs) or allocate a huge string. Now load-time validation skips any face whose data block falls outside the font file, plus a defense-in-depth extent re-check at render time (GUI/TDF-FONT.BM). (nameLen/glyph/cell counts are _UNSIGNED _BYTE, already bounded.)',t:'.TDX index trusted without bounds vs the .TDF (UNVERIFIED)',
      steps:['Swap a .TDF font for a different one but KEEP the old .TDX index (desync the pair).'],
      why:'Reproduce IF you can create a desynced pair (garbled glyphs). Otherwise ⊘ Skip — I’ll add the LOF/bounds guard as a code-review change.'},
-    {id:77,sev:'L',need:['reproduce'],t:'PIXEL-COACH INTEGER overflow on a >32767px image (UNVERIFIED)',
+    {id:77,sev:'L',need:['reproduce'],fixed:true,fixNote:'FIXED 2026-08-31 — COACH.imgW/imgH are INTEGER and every detector\'s w%/h% locals are too, so an image wider/taller than 32767 would overflow them negative and corrupt every scan. Since a pixel-art coach has no business on an image that large and the analyzer is INTEGER throughout, COACH_load_image now reads the raw dims as LONG and refuses (logs + clears) an image exceeding 32767 per side instead of analysing garbage (PIXEL-COACH/PRECOMPUTE.BM).',t:'PIXEL-COACH INTEGER overflow on a >32767px image (UNVERIFIED)',
      steps:['Load an image wider or taller than 32767px into the pixel-art analyzer.'],
      why:'Reproduce IF you have a giant image (crash on load). Otherwise ⊘ Skip — I’ll widen the dimension fields to LONG as a code-review change.'}
   ];
@@ -266,18 +285,10 @@
   var STATUS = {ok:'CONFIRMED', no:'NOT-REPRODUCED', dc:'DECISION', sk:'SKIP'};
   var LABEL  = {ok:'✓ Confirmed', no:'✗ Couldn’t reproduce', dc:'? Decision / discuss', sk:'⊘ Skip / can’t test'};
   var state = {}; // id -> {status, note}
-  // Persist marks/notes so a refresh (or an accidental reload) doesn't wipe them.
-  // Per-viewer only — this never leaves the browser; the Build-report paste is still
-  // how findings reach Claude. try/catch: private windows / storage disabled throw.
-  var SKEY = 'draw-fieldkit-v1';
-  function loadSaved(){ try{ var r = localStorage.getItem(SKEY); return r ? JSON.parse(r) : {}; }catch(e){ return {}; } }
-  function saveState(){ try{ localStorage.setItem(SKEY, JSON.stringify(state)); }catch(e){} }
-  var saved = loadSaved();
 
   var list = document.getElementById('list');
   BUGS.forEach(function(b){
-    var sv = saved[b.id];
-    state[b.id] = {status:(sv && sv.status) || null, note:(sv && sv.note) || ''};
+    state[b.id] = {status:null, note:''};
     var el = document.createElement('div');
     el.className = 'bug sev-'+b.sev+(b.fixed?' fixed':'');
     el.setAttribute('data-id', b.id);
@@ -305,13 +316,6 @@
       '<textarea class="notes" placeholder="Notes (what you saw / your decision) — optional"></textarea>';
     list.appendChild(el);
 
-    // Restore any persisted mark/note onto this card
-    if(state[b.id].status){
-      var rbSaved = el.querySelector('.rb[data-s="'+state[b.id].status+'"]');
-      if(rbSaved){ rbSaved.setAttribute('aria-pressed','true'); el.classList.add('marked'); }
-    }
-    if(state[b.id].note){ el.querySelector('.notes').value = state[b.id].note; }
-
     el.querySelectorAll('.rb').forEach(function(btn){
       btn.addEventListener('click', function(){
         var s = btn.getAttribute('data-s');
@@ -319,16 +323,20 @@
         el.querySelectorAll('.rb').forEach(function(x){x.setAttribute('aria-pressed','false');});
         if(cur === s){ state[b.id].status = null; el.classList.remove('marked'); }
         else { state[b.id].status = s; btn.setAttribute('aria-pressed','true'); el.classList.add('marked'); }
-        updProg(); saveState();
+        updProg();
       });
     });
-    el.querySelector('.notes').addEventListener('input', function(e){ state[b.id].note = e.target.value; saveState(); });
+    el.querySelector('.notes').addEventListener('input', function(e){ state[b.id].note = e.target.value; });
   });
 
   var prog = document.getElementById('prog');
   function marked(){ return BUGS.filter(function(b){return state[b.id].status;}).length; }
   function updProg(){ var m=marked(); prog.innerHTML='<b>'+m+'</b> / 35 marked'; }
   updProg();
+
+  // Live count on the "Unfixed only" filter so you can see the remaining pile shrink.
+  (function(){ var n=BUGS.filter(function(b){return !b.fixed;}).length;
+    var ub=document.getElementById('fbtn-unfixed'); if(ub) ub.textContent='🐞 Unfixed only ('+n+')'; })();
 
   // filters
   document.getElementById('filters').addEventListener('click', function(e){
@@ -341,10 +349,16 @@
       if(f==='all') show = true;
       else if(f==='H'||f==='M'||f==='L') show = el.getAttribute('data-sev')===f;
       else if(f==='unmarked') show = !el.classList.contains('marked');
+      else if(f==='unfixed') show = !el.classList.contains('fixed');
       else show = (' '+el.getAttribute('data-need')+' ').indexOf(' '+f+' ') >= 0;
       el.style.display = show ? '' : 'none';
     });
   });
+
+  // Default view: show only unfixed bugs (apply the filter on load).
+  (function(){ var ub=document.getElementById('fbtn-unfixed');
+    if(ub){ document.querySelectorAll('.bug').forEach(function(el){
+      el.style.display = el.classList.contains('fixed') ? 'none' : ''; }); } })();
 
   document.getElementById('btnJump').addEventListener('click', function(){
     var next = BUGS.find(function(b){return !state[b.id].status;});

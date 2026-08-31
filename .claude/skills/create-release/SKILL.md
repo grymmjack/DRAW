@@ -9,6 +9,22 @@ When the user invokes this skill (e.g. "do a release", "prep a release", "releas
 
 ---
 
+## Step 0 — Pre-flight: CI workaround check (non-blocking)
+
+Run the upstream check that tells you whether the temporary `<cstdlib>` CI patch can be removed:
+
+```bash
+tools/check-upstream-cstdlib.sh
+```
+
+- **Exit 1 (NOT YET)** — QB64-PE `main` still lacks the `<cstdlib>` fix (PR #765). Leave the patch step in both `.github/workflows/build-release.yml` and `hw-cursor-crossplatform.yml`. Just note it and move on.
+- **Exit 0 (SAFE)** — the fix reached `main`. Tell the user the workaround can now be deleted, and offer to remove the `Patch upstream qoa_ma_vtable.cpp` step from **both** workflows as part of this release.
+- **Exit 2 (network)** — couldn't reach GitHub. Skip; don't block the release on it.
+
+This is informational only — **never block the release** on this step. Report the result and continue to Step 1. Remove this entire step from the skill once the workaround has been deleted from the workflows for good.
+
+---
+
 ## Step 1 — Determine version bump
 
 Ask the user:

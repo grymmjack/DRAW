@@ -1,6 +1,7 @@
 - [User background & collaboration style](user_background_and_collaboration.md) — career BASIC programmer, learning-mode user, wants visibility not autonomy
 - [DRAW compile convention](feedback_draw_compile_convention.md) — foreground + 600000ms timeout for every qb64pe build, never background
 - [DRAW observability logs](reference_draw_activity_log.md) — `.claude/activity.log` (every Bash/Agent call) + `~/.claude/make.log` (qb64pe compile output)
+- [SSH build farm](reference_ssh_build_farm.md) — reach real Windows (THINKPAD `grymmjack@192.168.1.169`, id_rsa) to test cross-platform DRAW from Linux; dev-box `cp` hides Unix-tool bugs — strip Git from PATH to emulate a clean end-user
 - [qb64pe sandbox limitation](reference_qb64pe_sandbox_limitation.md) — silent fail under sandbox ("Press enter to continue" with no banner); retry with `dangerouslyDisableSandbox: true` and it compiles cleanly
 - [qb64pe compile output capture](feedback_qb64pe_compile_output_capture.md) — direct CLI compile masks errors with "Press enter to continue"; use MCP `compile_and_verify_qb64pe` first, treat SIGTERM as "still running" not "failure", check `DRAW.run` existence for true success
 - [VSCode task for DRAW build](feedback_vscode_task_for_draw_build.md) — user-canonical build is VSCode F5 "EXECUTE: Run" (chains BUILD: Remove → BUILD: Compile). Use that command, ask user to F5+paste output when bash hides errors, NEVER inspect `qb64pe/internal/temp/`
