@@ -1,7 +1,7 @@
 ''
 ' DRAW - DRAW.BAS
 ' =============================================================================
-' Main program. 
+' Main program.  
 '
 ' @depends ./_ALL.BI
 ' @depends ./_ALL.BM
