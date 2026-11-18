@@ -261,10 +261,10 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | — | Freehand / Polygon / Ellipse select (toolbar or command palette) |
 
 ### Marquee mouse
-`L-Drag` create · `Shift+Drag` add (union) · `Alt+Drag` subtract · drag corner/edge handle resize · drag inside move · `Click` away (no drag) deselects · hold `Space` while making any selection (rectangle, ellipse, freehand, polygon) to slide it without resizing; let go to carry on.
+`L-Drag` create · `Shift+Drag` add (union) · `Alt+Drag` subtract · `Shift+Alt+Drag` intersect · drag corner/edge handle resize · drag inside move · `Click` away (no drag) deselects · hold `Space` while making any selection (rectangle, ellipse, freehand, polygon) to slide it without resizing; let go to carry on.
 
 ### Magic wand mouse
-`L-Click` select contiguous · `Shift+Click` add · `Alt+Click` subtract · `Hold E + Click` flood-erase to transparent · `Hold F + Click` flood-fill FG · `Hold W + Click` select from merged canvas.
+`L-Click` select contiguous · `Shift+Click` add · `Alt+Click` subtract · `Shift+Alt+Click` intersect · `Hold E + Click` flood-erase to transparent · `Hold F + Click` flood-fill FG · `Hold W + Click` select from merged canvas.
 
 ### Selection keyboard
 | Keys | Action |
@@ -1050,7 +1050,7 @@ rebinding are not yet exposed.)*
 | Zoom | L-Click in · **R-Click out** · `Alt`+L-Click out (if your WM doesn't grab Alt+click) · L-Drag zoom-to-region |
 | Picker | L/R-Click pick FG/BG · `Alt`+L/R-Click temporary pick (returns tool on Alt release) |
 | Dot | `Shift`+R-Click line from last point |
-| Marquee | drag handles resize · drag inside move · `Shift`/`Alt`+Drag add/subtract |
+| Marquee | drag handles resize · drag inside move · `Shift`/`Alt`/`Shift+Alt`+Drag add/subtract/intersect |
 | Move | drag handles scale · drag inside move · `Shift`+Click pick topmost layer |
 | Bezier | Click corner anchor · Click+Drag smooth anchor · `Backspace` remove last · `Enter` commit · `Esc` cancel · `H` handles |
 
