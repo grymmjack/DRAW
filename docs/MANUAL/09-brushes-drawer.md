@@ -471,6 +471,47 @@ DRAW finds the clips' sounds and the soundtrack there by name.
 
 <div class="page-break"></div>
 
+## MyPaint Brushes — Natural Media
+
+DRAW paints with **MyPaint's brush engine** (libmypaint 1.6.1, built in - nothing to install) and loads MyPaint's own `.myb` brush files: pencils, charcoal, inks, watercolours, smudge and blend brushes, airbrushes, knives. The brushes that come with MyPaint ship with DRAW, all seven sets (196 brushes, CC0 - free for any use): Classic, Deevad, Dieterle, Experimental, Kaerhon, Ramon and Tanda.
+
+### Picking a brush
+
+**Tools > MyPaint Brush** picks the tool and opens the **MyPaint Brushes** palette (also **View > MyPaint Brushes**). It is a dock panel like the others: it docks in a column on the right, floats, tabs, or docks along the top or bottom.
+
+- **`<` / `>`** (or the wheel over the top rows) step through the groups - MyPaint's own grouping, then **MY BRUSHES** (your own).
+- **Click a brush** to use it; that picks the MyPaint tool too. The brush in use has a coloured frame; the row above the grid names the brush under the pointer.
+- **The wheel over the grid** scrolls it.
+- The size shown at the right of the **LOAD / SAVE** row is the brush's base radius (before pressure and speed change it).
+
+### Painting
+
+Paint with the left button in the **FG** colour, the right button in the **BG** colour. It paints into the current layer, one undo step per stroke.
+
+- **A pen** gives the brush its pressure and tilt (after Pen Control's pressure curve). The mouse paints at half pressure, as in MyPaint.
+- **`[` / `]`** make the brush smaller / bigger while the MyPaint tool is active (steps of 0.2 in MyPaint's log radius, about 22%). **MyPaint Brush: Reset Size** in the command palette (`?`) goes back to the size the brush was made at.
+- **Smudge and blend brushes** pick up the colours already in the layer.
+- It honours the **selection**: a feathered or antialiased selection fades the paint at its edges. It also honours the layer's **opacity lock** (the alpha stays).
+
+### Loading and saving brushes
+
+- **LOAD** (or **Tools > Load MyPaint Brush...**) opens any `.myb` file, for example a brush pack downloaded for MyPaint.
+- **SAVE** (or **Tools > Save MyPaint Brush...**) writes the brush as it is now - its size included - into **MY BRUSHES**. DRAW paints a preview thumbnail for it (`<name>_prev.png` beside it), the way MyPaint's own brushes have one.
+- **Your brushes live in** `MYPAINT-BRUSHES/` in DRAW's data folder (`./DRAW.run --dir-data` prints it). Any `.myb` you copy there shows up in MY BRUSHES.
+
+### Settings (DRAW.cfg `[MYPAINT]`)
+
+| Key | What it does |
+|---|---|
+| `MYPAINT_BRUSH` | The `.myb` in use (empty: Classic / pencil) |
+| `MYPAINT_SIZE` | Size offset in tenths of a log step, -40..40 (`[` / `]`) |
+| `MYPAINT_PANEL` | The palette shows |
+| `MYPAINT_SET` | The group the palette shows |
+| `MYPAINT_CELL` | Thumbnail size in px, 24..128 |
+| `MYPAINT_PANEL_SCALE` | The palette's own Scale (0 = the UI Scale) |
+
+---
+
 ## Drawer Panel — 96 Reusable Slots
 
 > 🎯 **Goal:** Organize and reuse brushes and patterns.
