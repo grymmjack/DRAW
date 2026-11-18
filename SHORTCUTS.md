@@ -211,6 +211,8 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | `T` / `Shift+T` / `Ctrl+T` | Text (VGA / Tiny5 / custom font) | |
 | `?` | Command Palette | |
 
+> **MyPaint Brush** (Tools > MyPaint Brush - no letter yet): MyPaint's natural-media brushes, picked from **View > MyPaint Brushes**. With the tool, `[` / `]` change the brush's own radius (MYPAINT_SIZE, about 22% a step); L-Click paints FG, R-Click BG; one undo step per stroke. The palette: click a brush, `<` / `>` or the wheel over its top rows for the group, the wheel over the grid scrolls, LOAD / SAVE `.myb` (saved into MY BRUSHES). See manual chapter 9.
+
 > **Smart Shapes** and **3D Text** are on the toolbar's Smart Shapes flyout (long-press / right-click): Polygon, Pie/Donut, Rounded Rect, Tab, Pill, Pac-Man, 3D Dice, Bevel Rect, Arrow, 3D Text.
 
 **Left vs right button:** L-Click draws with FG, R-Click draws with BG (Brush, Dot, Line, Rect, Ellipse, Fill, Spray). Exceptions: Picker R-Click picks BG; Polygon R-Click closes shape; Brush/Dot `Shift`+R-Click draws a connecting line from the last point.
@@ -261,10 +263,10 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | — | Freehand / Polygon / Ellipse select (toolbar or command palette) |
 
 ### Marquee mouse
-`L-Drag` create · `Shift+Drag` add (union) · `Alt+Drag` subtract · drag corner/edge handle resize · drag inside move · `Click` away (no drag) deselects · hold `Space` while making any selection (rectangle, ellipse, freehand, polygon) to slide it without resizing; let go to carry on.
+`L-Drag` create · `Shift+Drag` add (union) · `Alt+Drag` subtract · `Shift+Alt+Drag` intersect · drag corner/edge handle resize · drag inside move · `Click` away (no drag) deselects · hold `Space` while making any selection (rectangle, ellipse, freehand, polygon) to slide it without resizing; let go to carry on.
 
 ### Magic wand mouse
-`L-Click` select contiguous · `Shift+Click` add · `Alt+Click` subtract · `Hold E + Click` flood-erase to transparent · `Hold F + Click` flood-fill FG · `Hold W + Click` select from merged canvas.
+`L-Click` select contiguous · `Shift+Click` add · `Alt+Click` subtract · `Shift+Alt+Click` intersect · `Hold E + Click` flood-erase to transparent · `Hold F + Click` flood-fill FG · `Hold W + Click` select from merged canvas.
 
 ### Selection keyboard
 | Keys | Action |
@@ -1050,7 +1052,7 @@ rebinding are not yet exposed.)*
 | Zoom | L-Click in · **R-Click out** · `Alt`+L-Click out (if your WM doesn't grab Alt+click) · L-Drag zoom-to-region |
 | Picker | L/R-Click pick FG/BG · `Alt`+L/R-Click temporary pick (returns tool on Alt release) |
 | Dot | `Shift`+R-Click line from last point |
-| Marquee | drag handles resize · drag inside move · `Shift`/`Alt`+Drag add/subtract |
+| Marquee | drag handles resize · drag inside move · `Shift`/`Alt`/`Shift+Alt`+Drag add/subtract/intersect |
 | Move | drag handles scale · drag inside move · `Shift`+Click pick topmost layer |
 | Bezier | Click corner anchor · Click+Drag smooth anchor · `Backspace` remove last · `Enter` commit · `Esc` cancel · `H` handles |
 

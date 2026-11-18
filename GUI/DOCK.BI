@@ -30,16 +30,18 @@ CONST DP_EDITBAR   = 5
 CONST DP_ADVBAR    = 6
 CONST DP_CHARMAP   = 7
 CONST DP_WORKFLOW  = 8  ' the workflow buttons (GUI/WORKFLOW)
-CONST DP_TEXTBAR   = 9  ' the text tool's bar (GUI/TEXT-BAR) - the last dock panel
-CONST DP_PREVIEW   = 10 ' the first native window: id < DP_PREVIEW = a dock panel
-CONST DP_MIXER     = 11
-CONST DP_ADVCP     = 12
-CONST DP_CS3D      = 13
-CONST DP_PEN       = 14
-CONST DP_BROWSER   = 15
-CONST DP_ANIM      = 16
-CONST DP_SWATCH    = 17
-CONST DP_COUNT     = 17
+CONST DP_TEXTBAR   = 9  ' the text tool's bar (GUI/TEXT-BAR)
+CONST DP_SELBAR    = 10 ' the selection tools' bar (GUI/SEL-BAR)
+CONST DP_MYPAINT   = 11 ' the MyPaint brush palette (GUI/MYPAINT-PANEL) - the last dock panel
+CONST DP_PREVIEW   = 12 ' the first native window: id < DP_PREVIEW = a dock panel
+CONST DP_MIXER     = 13
+CONST DP_ADVCP     = 14
+CONST DP_CS3D      = 15
+CONST DP_PEN       = 16
+CONST DP_BROWSER   = 17
+CONST DP_ANIM      = 18
+CONST DP_SWATCH    = 19
+CONST DP_COUNT     = 19
 
 ' how a panel's height is decided inside its column
 CONST DP_H_FIXED = 1 ' its own content height (toolbar rows, organizer)
@@ -161,6 +163,7 @@ TYPE DOCK_UI_OBJ
     menuPanel AS INTEGER ' panel the menu acts on
     menuWf    AS INTEGER ' > 0: workflow button n's menu instead (GUI/WORKFLOW)
     menuPen   AS INTEGER ' TRUE: the Pen Control presets menu instead (GUI/PEN-PRESETS)
+    menuMyp   AS INTEGER ' TRUE: the MyPaint palette's group dropdown instead (GUI/MYPAINT-PANEL)
     menuJust  AS INTEGER ' opened this frame: the press that opened it is not a pick
     menuX     AS INTEGER
     menuY     AS INTEGER
