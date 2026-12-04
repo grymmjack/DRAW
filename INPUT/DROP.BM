@@ -45,7 +45,8 @@ SUB DROP_tick ()
     DROP_handle_dropped_file pendingFile$
 
     ' Force a full-scene repaint this frame (placement is not driven by mouse input).
-    CANVAS_DIRTY%     = TRUE
+    ' Not CANVAS_DIRTY% - that is also "unsaved changes" (the open prompts read it): each
+    ' route that changes the document sets it, and an open / a brush bin leaves it alone.
     SCENE_DIRTY%      = TRUE
     GUI_NEEDS_REDRAW% = TRUE
     FRAME_IDLE%       = FALSE
@@ -115,14 +116,17 @@ END SUB
 
 ''
 ' Handle one dropped file. Called (deferred) from DROP_tick after reading _DROPPEDFILE$(1).
-' Routing by extension:
-'   .drawlayer -> import as a new layer (cross-instance layer blob)
-'   .draw      -> load as the whole document
-'   else       -> treated as an image (see target dispatch below)
-'
-' The drop TARGET (which UI region the cursor is over) and the Shift state are
-' captured here for target-aware image handling. In this first phase they are only
-' logged; later boxes route images to canvas / layer panel / brush bin / menu bar.
+' The drop TARGET (the UI region under the cursor) picks a RESULT from Settings > General >
+' Drag + Drop (CFG.DROP_CANVAS / DROP_BINS / DROP_LAYER / DROP_MENUBAR, see DROP_result_for%).
+' Order:
+'   sound file                 -> the animation's X-sheet (any target)
+'   .drawlayer                 -> a new layer (any target; a layer blob is not a document)
+'   result OPEN IN THIS WINDOW -> DROP_open_current_window   (canvas / menu bar)
+'   result OPEN IN NEW WINDOW  -> DROP_open_new_window       (canvas / menu bar)
+'   Drawer, file with frames   -> an AnimBrush in a bin (AB_drop_on_bin%)
+'   canvas, animated GIF/APNG  -> Place as Clip when the document has frames (CLIP_drop_file%)
+'   a project (.draw, ASE ...) -> opens in this window (it is not a picture to place)
+'   anything else              -> a picture: DROP_handle_image
 '
 SUB DROP_handle_dropped_file (dropFile$)
     IF dropFile$ = "" THEN EXIT SUB
@@ -134,45 +138,24 @@ SUB DROP_handle_dropped_file (dropFile$)
     ' position — the drop point. (An immediate read at drop time is stale: GLFW does not
     ' sync the cursor during an external OS drag.) MOUSE.RAW_X/Y are already in REGION space.
     DIM dropRawX AS INTEGER, dropRawY AS INTEGER, dropShift AS INTEGER, dropTarget AS INTEGER
+    DIM dropRes  AS INTEGER
     dropRawX%   = MOUSE.RAW_X%
     dropRawY%   = MOUSE.RAW_Y%
     dropShift%  = MODIFIERS.shift%
     dropTarget% = REGION_hit_test%(dropRawX%, dropRawY%)
-    _LOGINFO "DROP: file=" + dropFile$ + " raw=(" + _TRIM$(STR$(dropRawX%)) + "," + _TRIM$(STR$(dropRawY%)) + ") shift=" + _TRIM$(STR$(dropShift%)) + " region=" + _TRIM$(STR$(dropTarget%))
-
-    ' --- Dispatch by extension ---
-    DIM dropExt$, dropExtL$
-    dropExt$  = LCASE$(RIGHT$(dropFile$, 5))
-    dropExtL$ = LCASE$(RIGHT$(dropFile$, 10))
+    dropRes%    = DROP_result_for%(dropTarget%)
+    _LOGINFO "DROP: file=" + dropFile$ + " raw=(" + _TRIM$(STR$(dropRawX%)) + "," + _TRIM$(STR$(dropRawY%)) + ") shift=" + _TRIM$(STR$(dropShift%)) + " region=" + _TRIM$(STR$(dropTarget%)) + " result=" + _TRIM$(STR$(dropRes%))
 
     ' --- A sound file: onto the animation's X-sheet (a SOUND row = that track, at the
     '     frame under the pointer; elsewhere a new track). Not an image, never a new window. ---
     IF ANIM_SND_is_sound%(dropFile$) THEN
         ANIM_SND_drop_file dropFile$, dropRawX%, dropRawY%
+        CANVAS_DIRTY% = TRUE
         EXIT SUB
     END IF
 
-    ' --- Menu-bar drop: open the file in a separate isolated window. A .drawlayer blob is
-    '     not an openable document, so it falls through to normal (layer) import instead. ---
-    IF dropTarget% = REGION_MENUBAR AND dropExtL$ <> ".drawlayer" THEN
-        INSTANCE_launch_new_with_file dropFile$
-        EXIT SUB
-    END IF
-
-    ' --- A file with frames dropped on the Drawer (an animated GIF / APNG, a picture
-    '     or .draw with frames, a row of squares): an AnimBrush in a bin (TOOLS/ANIM-BRUSH) ---
-    IF dropTarget% = REGION_DRAWER _ANDALSO dropExtL$ <> ".drawlayer" THEN
-        IF AB_drop_on_bin%(dropFile$, dropRawX%, dropRawY%) THEN SOUND_play SND_DRAG_DROP: EXIT SUB
-    END IF
-
-    ' --- An animated GIF / APNG dropped on the frames: Place as Clip at the frame under
-    '     the pointer (TOOLS/CLIP). Not one: on to the picture routes below. ---
-    IF dropTarget% = REGION_CANVAS _ANDALSO dropExtL$ <> ".drawlayer" THEN
-        IF CLIP_drop_file%(dropFile$) THEN EXIT SUB
-    END IF
-
-    IF dropExtL$ = ".drawlayer" THEN
-        ' A saved cross-instance layer blob — import as a new layer.
+    ' --- A saved cross-instance layer blob: always a new layer, wherever it lands. ---
+    IF LCASE$(RIGHT$(dropFile$, 10)) = ".drawlayer" THEN
         DIM dropBlob$, dropLix%
         dropBlob$ = LAYERXFER_read_bytes$(dropFile$)
         IF dropBlob$ <> "" THEN
@@ -182,42 +165,74 @@ SUB DROP_handle_dropped_file (dropFile$)
                 CANVAS_DIRTY% = TRUE : SCENE_DIRTY% = TRUE : GUI_NEEDS_REDRAW% = TRUE
             END IF
         END IF
-    ELSEIF dropExt$ = ".draw" THEN
-        DRW_load dropFile$
-        SOUND_play SND_NEW_FILE
-        SAVE_set_document_file dropFile$
-    ELSEIF LBM_is_lbm_file%(dropFile$) THEN
-        ' DeluxePaint ILBM/PBM: _LOADIMAGE cannot read it - open it as a document
-        ' (palette + cycle ranges). Ctrl+S then writes a companion .draw.
-        DRW_load dropFile$
-        SOUND_play SND_NEW_FILE
-        SAVE_set_document_file dropFile$
-        RECENT_add_file dropFile$
-    ELSE
-        ' Image file — route by drop target (canvas / layer panel / brush bin /
-        ' menu bar) and size. See DROP_handle_image.
-        DROP_handle_image dropFile$, dropTarget%, dropShift%, dropRawX%, dropRawY%
+        EXIT SUB
     END IF
+
+    ' --- Open results (canvas / menu bar): the file replaces this document, or opens in a
+    '     separate isolated window. ---
+    IF dropRes% = DROP_RES_CURRENT_WINDOW THEN DROP_open_current_window dropFile$: EXIT SUB
+    IF dropRes% = DROP_RES_NEW_WINDOW THEN DROP_open_new_window dropFile$: EXIT SUB
+
+    ' --- A file with frames dropped on the Drawer (an animated GIF / APNG, a picture
+    '     or .draw with frames, a row of squares): an AnimBrush in a bin (TOOLS/ANIM-BRUSH) ---
+    IF dropTarget% = REGION_DRAWER THEN
+        IF AB_drop_on_bin%(dropFile$, dropRawX%, dropRawY%) THEN SOUND_play SND_DRAG_DROP: EXIT SUB
+    END IF
+
+    ' --- An animated GIF / APNG dropped on the frames: Place as Clip at the frame under
+    '     the pointer (TOOLS/CLIP). Not one: on to the picture routes below. ---
+    IF dropTarget% = REGION_CANVAS THEN
+        IF CLIP_drop_file%(dropFile$) THEN CANVAS_DIRTY% = TRUE: EXIT SUB
+    END IF
+
+    ' --- A project is a document, not a picture: open it here (asks to save first). ---
+    IF DROP_is_project%(dropFile$) THEN
+        DROP_open_current_window dropFile$
+        EXIT SUB
+    END IF
+
+    DROP_handle_image dropFile$, dropTarget%, dropRes%, dropShift%, dropRawX%, dropRawY%
 END SUB
 
 ''
-' Route a dropped IMAGE by target region and size. Images larger than the canvas
-' always fall back to the interactive Import Image placement (pan/zoom/crop). Smaller
-' images are placed directly per target. Targets not yet implemented fall back to the
-' interactive importer — the safe default.
+' The Settings result for a drop target (DROP_RES_*), or -1 when the target has none (the
+' Drawer chooses a bin by CFG.DROP_BINS; any other region gets the interactive importer).
+FUNCTION DROP_result_for% (target AS INTEGER)
+    SELECT CASE target
+        CASE REGION_CANVAS      : DROP_result_for% = CFG.DROP_CANVAS%
+        CASE REGION_LAYER_PANEL : DROP_result_for% = CFG.DROP_LAYER%
+        CASE REGION_MENUBAR     : DROP_result_for% = CFG.DROP_MENUBAR%
+        CASE ELSE               : DROP_result_for% = -1
+    END SELECT
+END FUNCTION
+
+''
+' The brush bin a file dropped on the Drawer goes to (CFG.DROP_BINS), or 0 when every bin
+' is full (the caller starts a new page). APPEND: the bin under the pointer if it is empty,
+' else the first free one. DROPPED BIN: the bin under the pointer even when it holds a
+' brush (that brush is replaced); not over a bin -> as APPEND.
+FUNCTION DROP_bin_slot% (rawX AS INTEGER, rawY AS INTEGER)
+    DIM slot AS INTEGER
+    slot% = DRAWER_slot_at%(rawX%, rawY%)
+    IF slot% >= 1 _ANDALSO CFG.DROP_BINS% = DROP_BIN_DROPPED THEN DROP_bin_slot% = slot%: EXIT FUNCTION
+    IF slot% >= 1 _ANDALSO DRAWER_BRUSH_SLOTS(slot%).IMG >= -1 THEN DROP_bin_slot% = slot%: EXIT FUNCTION
+    DROP_bin_slot% = DRAWER_first_free_slot%
+END FUNCTION
+
+''
+' Route a dropped PICTURE by target and result:
+'   Drawer      -> a custom brush in the bin DROP_bin_slot% picks (all full: a new page)
+'   FLOAT       -> a floating selection on the current layer, any size
+'   NEW LAYER   -> a new layer when it fits the canvas; bigger -> the interactive importer
+'                  (which commits to a new layer too)
+'   elsewhere   -> the interactive Import Image placement (the safe default)
 '
-SUB DROP_handle_image (dropFile$, target AS INTEGER, shiftHeld AS INTEGER, rawX AS INTEGER, rawY AS INTEGER)
-    ' Brush-bin (drawer) drop: add the image as a custom brush in a free slot. The
-    ' loader (DRAWER_import_file_to_slot) reads the file itself, so no local load here.
+SUB DROP_handle_image (dropFile$, target AS INTEGER, res AS INTEGER, shiftHeld AS INTEGER, rawX AS INTEGER, rawY AS INTEGER)
+    ' Brush-bin (drawer) drop. The loader (DRAWER_import_file_to_slot) reads the file
+    ' itself, so no local load here.
     IF target% = REGION_DRAWER THEN
         DIM binSlot AS INTEGER
-        binSlot% = DRAWER_slot_at%(rawX%, rawY%)
-        ' Use the hovered slot only when it is empty; otherwise the first free slot.
-        IF binSlot% >= 1 THEN
-            IF DRAWER_BRUSH_SLOTS(binSlot%).IMG < -1 THEN binSlot% = DRAWER_first_free_slot%
-        ELSE
-            binSlot% = DRAWER_first_free_slot%
-        END IF
+        binSlot% = DROP_bin_slot%(rawX%, rawY%)
         IF binSlot% >= 1 THEN
             DRAWER_import_file_to_slot dropFile$, binSlot%, DRAWER_MODE_BRUSH
         ELSE
@@ -229,97 +244,33 @@ SUB DROP_handle_image (dropFile$, target AS INTEGER, shiftHeld AS INTEGER, rawX 
     END IF
 
     ' Load once so we can measure the image and decide interactive vs. direct placement.
-    DIM srcImg AS LONG
+    DIM srcImg AS LONG, r0 AS INTEGER
     srcImg& = _LOADIMAGE(dropFile$, 32)
     IF srcImg& >= -1 THEN
         ' Load failed — let the interactive importer surface the error.
-        DIM r0 AS INTEGER
         r0% = IMAGE_IMPORT_load_file%(dropFile$)
         EXIT SUB
     END IF
 
-    DIM iw AS INTEGER, ih AS INTEGER, larger AS INTEGER
-    iw%     = _WIDTH(srcImg&)
-    ih%     = _HEIGHT(srcImg&)
-    ' (the lightbox: the current frame is the canvas - TOOLS/ANIM-CANVAS)
-    DIM dcX AS LONG, dcY AS LONG, dcW AS LONG, dcH AS LONG, dcOK AS INTEGER
-    dcOK% = ANIM_CV_rect%(dcX&, dcY&, dcW&, dcH&)
-    larger% = (iw% > dcW& OR ih% > dcH&)
-
-    ' Canvas drop, image fits: stamp destructively onto the current layer.
-    IF target% = REGION_CANVAS AND NOT larger% THEN
-        DROP_place_on_current_layer srcImg&, shiftHeld%
+    IF res% = DROP_RES_FLOAT THEN
+        DROP_float_on_current_layer srcImg&, shiftHeld%
         SAFE_FREEIMAGE srcImg&
         EXIT SUB
     END IF
 
-    ' Layer-panel drop, image fits: drop it onto a brand-new layer.
-    IF target% = REGION_LAYER_PANEL AND NOT larger% THEN
+    ' (the lightbox: the current frame is the canvas - TOOLS/ANIM-CANVAS)
+    DIM dcX AS LONG, dcY AS LONG, dcW AS LONG, dcH AS LONG, dcOK AS INTEGER
+    dcOK% = ANIM_CV_rect%(dcX&, dcY&, dcW&, dcH&)
+    IF res% = DROP_RES_NEW_LAYER _ANDALSO _WIDTH(srcImg&) <= dcW& _ANDALSO _HEIGHT(srcImg&) <= dcH& THEN
         DROP_place_on_new_layer srcImg&, shiftHeld%
         SAFE_FREEIMAGE srcImg&
         EXIT SUB
     END IF
 
-    ' Everything else (larger-than-canvas, or a target not yet handled) → interactive
+    ' Everything else (larger than the canvas, or a target with no result) → interactive
     ' Import Image workflow. Free our measuring copy; the importer reloads from the path.
     SAFE_FREEIMAGE srcImg&
-    DIM r1 AS INTEGER
-    r1% = IMAGE_IMPORT_load_file%(dropFile$)
-END SUB
-
-''
-' Stamp a loaded image destructively onto the current layer (undoable). Placed at the
-' canvas top-left, or centered on the canvas when Shift was held. The caller owns and
-' frees srcImg. Records a full-layer before-snapshot via HISTORY_record_brush so a single
-' Ctrl+Z restores the layer exactly.
-'
-SUB DROP_place_on_current_layer (srcImg AS LONG, centerOnCanvas AS INTEGER)
-    IF srcImg& >= -1 THEN EXIT SUB
-    IF CURRENT_LAYER% < 1 THEN EXIT SUB
-    DIM targetImg AS LONG
-    targetImg& = LAYER_current_image&
-    IF targetImg& >= -1 THEN EXIT SUB
-
-    DIM iw AS INTEGER, ih AS INTEGER, destX AS INTEGER, destY AS INTEGER
-    iw% = _WIDTH(srcImg&)
-    ih% = _HEIGHT(srcImg&)
-    ANIM_CV_place iw%, ih%, centerOnCanvas%, destX%, destY% ' the canvas, or in the lightbox the current frame
-
-    ' Snapshot the whole layer BEFORE the edit; HISTORY_record_brush takes ownership.
-    DIM beforeImg AS LONG
-    beforeImg& = _COPYIMAGE(targetImg&, 32)
-
-    ' Map canvas coords into the (possibly apron-promoted) layer buffer, then stamp.
-    DIM bufX AS INTEGER, bufY AS INTEGER, oldDest AS LONG
-    bufX%    = LAYERS_canvas_to_buf_x%(destX%, CURRENT_LAYER%)
-    bufY%    = LAYERS_canvas_to_buf_y%(destY%, CURRENT_LAYER%)
-    oldDest& = _DEST
-    _DEST targetImg&
-    _BLEND targetImg&
-    _PUTIMAGE (bufX%, bufY%), srcImg&, targetImg&
-    _DEST oldDest&
-
-    ' BUG-38: a file-drop is a discrete, one-shot action — always record its own
-    ' undo state. The old code gated this on NOT HISTORY_saved_this_frame%, so if
-    ' any UNRELATED action had already saved earlier in the same frame (e.g. a
-    ' brush stroke committing in MOUSE_input_handler, which runs before the drop is
-    ' processed in the main loop), the before-snapshot was freed and the drop
-    ' stamped destructively with NO undo record — the "occasionally can't be undone"
-    ' timing bug. Record unconditionally, then set the frame-flag so nothing
-    ' downstream double-saves on top. (The new-layer path already guards on
-    ' HISTORY_IN_PROGRESS%, which is the correct guard for a one-shot action.)
-    IF beforeImg& < -1 THEN
-        HISTORY_record_brush LAYERS(CURRENT_LAYER%).historyId&, CURRENT_LAYER%, _RGBA32(0, 0, 0, 0), 0, beforeImg&, "Drop Image"
-        HISTORY_saved_this_frame% = TRUE
-    END IF
-
-    LAYERS(CURRENT_LAYER%).contentDirty% = TRUE
-    BLEND_invalidate_cache
-    INVALIDATE_scene
-    CANVAS_DIRTY%     = TRUE
-    SCENE_DIRTY%      = TRUE
-    GUI_NEEDS_REDRAW% = TRUE
-    SOUND_play SND_DRAG_DROP
+    r0% = IMAGE_IMPORT_load_file%(dropFile$)
 END SUB
 
 ''
@@ -365,4 +316,87 @@ SUB DROP_place_on_new_layer (srcImg AS LONG, centerOnCanvas AS INTEGER)
     SCENE_DIRTY%      = TRUE
     GUI_NEEDS_REDRAW% = TRUE
     SOUND_play SND_NEW_LAYER
+END SUB
+
+''
+' Is a dropped file a PROJECT rather than a picture? (.draw, Aseprite, DeluxePaint ILBM / PBM,
+' ANSI art.) A project opens as a document; it never becomes a layer or a floating selection,
+' so a layer / float drop result opens it in this window instead (as a .draw drop always did).
+' PSD is not on the list: stb flattens it, so it places like any picture.
+FUNCTION DROP_is_project% (dropFile$)
+    DIM r AS INTEGER
+    IF LCASE$(RIGHT$(dropFile$, 5)) = ".draw" THEN r = TRUE
+    IF r = FALSE _ANDALSO FILE_ASE_is_aseprite_file%(dropFile$) THEN r = TRUE
+    IF r = FALSE _ANDALSO LBM_is_lbm_file%(dropFile$) THEN r = TRUE
+    IF r = FALSE _ANDALSO ANS_is_ansi_ext%(dropFile$) THEN r = TRUE
+    DROP_is_project% = r
+END FUNCTION
+
+''
+' Drop result OPEN FILE IN NEW WINDOW: a new isolated DRAW instance opens the file
+' (auto-isolated even when ALLOW_MULTIPLE_INSTANCES is FALSE).
+SUB DROP_open_new_window (dropFile$)
+    _LOGINFO "DROP: open in a new window: " + dropFile$
+    INSTANCE_launch_new_with_file dropFile$
+END SUB
+
+''
+' Drop result OPEN FILE IN CURRENT WINDOW: replace this document with the file, as File >
+' Open does (Aseprite / PSD / ANSI loaders, else DRW_load: a .draw, an ILBM, or a picture
+' with the canvas sized to it). Unsaved changes get the Recent Files prompt first:
+' Yes saves, No discards, Cancel (or closing it) keeps the document and drops nothing.
+SUB DROP_open_current_window (dropFile$)
+    IF CANVAS_DIRTY% THEN
+        DIM mb AS INTEGER
+        POINTER_hide_for_dialog
+        mb% = DRAW_message_box%("Unsaved Changes", "Save changes before opening?", MB_BTN_YES_NO_CANCEL, MB_ICON_WARNING)
+        POINTER_show_after_dialog
+        DO WHILE _MOUSEINPUT: LOOP
+        MOUSE_force_buttons_up
+        IF mb% = MB_RESULT_NONE _ORELSE mb% = MB_RESULT_3 THEN EXIT SUB ' Cancel
+        IF mb% = MB_RESULT_1 THEN                                       ' Yes - save first
+            IF LEN(CURRENT_DRW_FILENAME$) > 0 THEN
+                DRW_save CURRENT_DRW_FILENAME$
+            ELSE
+                DRW_save_dialog
+            END IF
+        END IF
+    END IF
+
+    _LOGINFO "DROP: open in this window: " + dropFile$
+    IF FILE_ASE_is_aseprite_file%(dropFile$) THEN
+        FILE_ASE_load dropFile$
+    ELSEIF FILE_PSD_is_psd_file%(dropFile$) THEN
+        FILE_PSD_load dropFile$
+    ELSEIF ANS_is_ansi_ext%(dropFile$) THEN
+        ANS_load_file dropFile$
+    ELSE
+        DRW_load dropFile$ ' .draw, ILBM / PBM, or a picture (canvas sized to it)
+    END IF
+    SOUND_play SND_NEW_FILE
+    SAVE_set_document_file dropFile$
+    RECENT_add_file dropFile$
+    CFG.LAST_DIR_OPEN$ = CONFIG_extract_dir$(dropFile$)
+    CANVAS_DIRTY%      = FALSE
+END SUB
+
+''
+' Drop result FLOATING SELECTION ON CURRENT LAYER: float the picture on the current layer
+' (TOOLS/SELECTION CLIPBOARD_float_image - the Move tool holds it like a paste; the
+' clipboard is untouched). Top-left of the canvas (in the lightbox the current frame), or
+' centred when Shift was held. Any size: a float bigger than the canvas is dragged into
+' place. Commit (Enter, a click outside, a tool switch) is one undo step. The caller owns
+' and frees srcImg.
+SUB DROP_float_on_current_layer (srcImg AS LONG, centerOnCanvas AS INTEGER)
+    IF srcImg& >= -1 THEN EXIT SUB
+    IF CURRENT_LAYER% < 1 THEN EXIT SUB
+    DIM destX AS INTEGER, destY AS INTEGER
+    ANIM_CV_place _WIDTH(srcImg&), _HEIGHT(srcImg&), centerOnCanvas%, destX%, destY%
+    CLIPBOARD_float_image srcImg&, destX%, destY%
+    _LOGINFO "DROP: floating selection " + _TRIM$(STR$(_WIDTH(srcImg&))) + "x" + _TRIM$(STR$(_HEIGHT(srcImg&))) + " at (" + _TRIM$(STR$(destX%)) + "," + _TRIM$(STR$(destY%)) + ") on layer" + STR$(CURRENT_LAYER%)
+    INVALIDATE_scene
+    CANVAS_DIRTY%     = TRUE
+    SCENE_DIRTY%      = TRUE
+    GUI_NEEDS_REDRAW% = TRUE
+    SOUND_play SND_DRAG_DROP
 END SUB

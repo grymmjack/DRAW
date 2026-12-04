@@ -1020,16 +1020,16 @@ Everything else is in the **Audio** menu: Sound FX toggle/volume/mute, Music tog
 
 ## Drag & Drop · Image Import
 
-**Where you drop decides what happens:**
+**Where you drop decides what happens.** Each target's result is a setting: **Settings → General → Drag + Drop** (`[DRAG_DROP]` in `DRAW.cfg`).
 
-| Drop target | Result |
-|-------------|--------|
-| Canvas | Place on current layer (undoable) |
-| Layer panel | New layer |
-| Brush bin (drawer) | Custom brush in next free slot (new page if full) |
-| Menu bar | Open in a separate DRAW window |
+| Drop target | Default result | Other choices |
+|-------------|----------------|---------------|
+| Canvas | **Floating selection on the current layer**: the Move tool holds it; drag it into place, `Enter` commits (one undo step), `Esc` cancels | New layer from file · Open file in current window · Open file in new window |
+| Layer panel | **New layer from file** | Floating selection on the current layer |
+| Brush bin (drawer) | **Append to free bin**: the bin under the pointer if it is empty, else the first free one (a new page if all are full) | Import to dropped bin: replaces the brush in the bin under the pointer |
+| Menu bar | **Open file in new window** | Open file in current window |
 
-`Shift` while dropping centers on canvas. Images larger than the canvas open the interactive **Image Import** flow.
+`Shift` while dropping centres a placed picture on the canvas (else top-left). A picture larger than the canvas floats as it is, or (new layer) opens the interactive **Image Import** flow. Whatever the setting: a sound goes to the X-sheet, a `.drawlayer` becomes a new layer, and a project (`.draw`, Aseprite, ILBM, ANSI) opens in this window instead of being placed. Opening in the current window asks to save unsaved changes first.
 
 **Image Import controls:** `Drag` placement marquee · `Shift+corner` constrained resize · `Wheel` zoom · `Arrows` move box 1px · `Shift+Arrows` 10px · `Ctrl+Arrows` resize · `Alt+Arrows` pan crop · `R-Drag` pan crop · `>`/`<` rotate · `Home`/`End` flip · `Enter` apply · `Esc` cancel.
 

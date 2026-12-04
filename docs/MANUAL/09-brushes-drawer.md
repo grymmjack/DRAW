@@ -578,7 +578,9 @@ animated GIF or APNG (its frames, as a player shows them), a PNG or `.draw` with
 cells), or a plain picture that is a row or column of squares (a strip). The cels are cropped
 to the area anything is drawn in, keeping each cel's place. Drop such a file on a Drawer bin
 and it lands there as an AnimBrush bin (the bin under the pointer if it is empty, else the
-first free one); a picture without frames dropped on a bin is an ordinary brush, as before.
+first free one; with **Settings → General → Drag + Drop → Bins** set to *Import to Dropped
+Bin*, the bin under the pointer, replacing its brush); a picture without frames dropped on a
+bin is an ordinary brush, as before.
 
 **AnimBrush bins.** `Shift`+click a bin while you hold an AnimBrush and the bin keeps every
 cel: it shows cel 1 with a small film-strip badge holding the cel count, and while you hover

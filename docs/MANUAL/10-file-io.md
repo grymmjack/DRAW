@@ -19,10 +19,27 @@
 | DeluxePaint (`.lbm` / `.iff`, ILBM or PBM) with cycle ranges | `Ctrl+O`, or File → Color Cycling → Open DeluxePaint / GrafX2 File |
 | GrafX2 GIF with cycle ranges | `Ctrl+O` (the ranges come along automatically) |
 | Import Image (oversized, interactive placement) | File → Import Image |
-| Drag-and-drop file onto window | Windows |
+| Drag a file onto the window | See *Drag and drop* below |
 | Command-line argument | `DRAW path/to/file.draw` |
 
 **The Browser's preview** (View → Panels → Browser, and the File → Open dialog) shows the picture of the file you select — `.draw` projects too. An animated GIF or APNG, or a PNG / `.draw` with frames, plays there at its own speed (GIF and APNG delays; a sheet's FPS and holds), with a play / pause box and a seek track under it: click the box to pause or play, click the track to jump to a frame, drag along it to scrub.
+
+### Drag and drop
+
+Drag a file from your desktop or file manager onto DRAW. Where you let go decides what happens, and you choose each result in **Settings → General → Drag + Drop**:
+
+| Drop it on | Default | Other choices |
+| --- | --- | --- |
+| The canvas | **Floating selection on the current layer.** The Move tool holds the picture: drag it into place, then `Enter` commits it as one undo step; `Esc` cancels. | New layer from file, Open file in current window, Open file in new window |
+| The layer panel | **New layer from file.** | Floating selection on the current layer |
+| A Drawer brush bin | **Append to free bin:** the bin under the pointer if it is empty, otherwise the first free one (a fresh page when every bin is full). | Import to dropped bin: the picture replaces the brush in the bin under the pointer |
+| The menu bar | **Open file in new window** (a separate DRAW). | Open file in current window |
+
+- Hold `Shift` while dropping to centre the picture on the canvas; without it, it goes to the top-left corner.
+- **Open file in current window** asks whether to save unsaved changes first (Yes / No / Cancel), as Recent Files does.
+- A picture bigger than the canvas floats at its full size (drag it around); with **New layer from file** it opens the interactive Image Import instead.
+- Some files ignore the setting: a sound goes to the animation's X-sheet, a `.drawlayer` (a layer sent from another DRAW window) always becomes a new layer, and a project — `.draw`, Aseprite, DeluxePaint ILBM, ANSI — opens as the document rather than being placed. An animated GIF or APNG dropped on the canvas of a document with frames becomes a clip, and one dropped on a Drawer bin becomes an AnimBrush (Ch. 9).
+- In `DRAW.cfg`: `DROP_CANVAS=FLOAT|NEW_LAYER|CURRENT_WINDOW|NEW_WINDOW`, `DROP_BINS=APPEND|DROPPED_BIN`, `DROP_LAYER=NEW_LAYER|FLOAT`, `DROP_MENUBAR=NEW_WINDOW|CURRENT_WINDOW` (or `--option DROP_CANVAS=NEW_LAYER` for one run).
 
 ### Save options
 

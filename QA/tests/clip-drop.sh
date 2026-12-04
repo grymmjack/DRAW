@@ -7,7 +7,7 @@
 #     6-frame sheet (sheet view): a clip layer, In 4, its cels in frames 4-6,
 #     centred on the drop point; its source is named after the file
 #   - Ctrl+Z takes the clip away
-#   - a one-frame GIF and a plain PNG dropped there: no clip (a picture, as before)
+#   - a one-frame GIF and a plain PNG dropped there: no clip (a picture: it floats, Enter commits)
 #
 # The OS drop is the QA stand-in: the path written to <DOCK_DUMP>.drop is
 # queued at the pointer (DROP_qa_poll).
@@ -55,11 +55,15 @@ if [[ -s "$CL_DIR/clip.draw" && -s "$CL_DIR/walk.gif" ]]; then
     [[ "$(cd_nclips)" == 0 ]] && pass "Ctrl+Z: no clip" || fail "undo the drop: $(cd_nclips) clips"
 
     # -- one frame, a plain PNG: pictures, as before --
+    # (a picture dropped on the canvas floats on the current layer - Settings > Drag +
+    #  Drop, default FLOAT - and Enter commits it as one undo step)
     cd_drop "$CL_DIR/one.gif" 56 8
     [[ "$(cd_nclips)" == 0 ]] && pass "a one-frame GIF: no clip" || fail "one-frame GIF made a clip: $(cl_s)"
+    cl_key Return
     cl_key ctrl+z
     cd_drop "$CL_DIR/still.png" 56 8
-    [[ "$(cd_nclips)" == 0 && "$(cd_animc)" != "$B0" ]] && pass "a plain PNG: stamped on Layer 1, no clip" \
+    cl_key Return; cl_read
+    [[ "$(cd_nclips)" == 0 && "$(cd_animc)" != "$B0" ]] && pass "a plain PNG: floated and committed on Layer 1, no clip" \
         || fail "plain PNG: $(cd_nclips) clips, Layer 1 changed: $([[ "$(cd_animc)" != "$B0" ]] && echo yes || echo no)"
     rm -f "$CL_DUMPF.drop"
 else
