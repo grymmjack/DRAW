@@ -3,12 +3,10 @@
 # seam-new-open-resets-all.sh — SEAM TEST: File>New dialog seam (open + cancel)
 #
 # File>New (DRW_new_canvas) resets EVERY tool/overlay/selection state from the
-# previous document (CLAUDE.md gotcha #15) — but only AFTER its "New Canvas" size
-# input box (DRAW_input_box_ex$) is confirmed with the OK button. That modal is a
-# screen-centred dialog that this viewport-based harness cannot keyboard-complete
-# (Enter does not submit it), so the full New→reset→draw path is verified by code
-# inspection (see PLANS/INPUT-SEAMS-AUDIT.md §A3 + BUG-3 in BUGS-v2.0.0.md), not
-# here.
+# previous document (CLAUDE.md gotcha #15) — but only AFTER the unsaved-changes
+# prompt and the NEW IMAGE dialog (GUI/NEW-IMAGE) are both confirmed. The full
+# New -> reset path is driven by new-image-dialog.sh (OK, double-click a tile)
+# and guarded at source level by grid-reinit-on-new-source-guards.sh.
 #
 # What this test DOES guard robustly: opening the New dialog while tool state is
 # active and then CANCELLING it (Escape) must leave the app fully usable — the
@@ -56,7 +54,7 @@ BEFORE_NEW="$SNAP_RESULT"
 # -- File>New opens the size dialog; CANCEL it with Escape --
 info "File>New (Ctrl+N) — dialog opens; Escape cancels it"
 key ctrl+n
-wait_for 1.4 "New Canvas size dialog open"
+wait_for 1.4 "the unsaved-changes prompt (then the NEW IMAGE dialog)"
 key Escape
 wait_for 0.8 "Dialog cancelled"
 assert_no_crash

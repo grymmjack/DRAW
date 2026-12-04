@@ -26,7 +26,7 @@
 ### Documents & images
 | Keys | Action |
 |------|--------|
-| `Ctrl+N` | New canvas (prompts to save unsaved changes) |
+| `Ctrl+N` | New image — the NEW IMAGE dialog: size, background, frames, layers, grid, presets (asks about unsaved changes first) |
 | `Ctrl+O` | Open / import image (PNG, BMP, JPG, GIF) |
 | `Alt+O` | Open DRAW project (`.draw`) |
 | `Ctrl+S` | Save (silent if previously saved; dialog if new). A `.png` saves back into itself with the layers inside; a GIF/BMP/JPG… writes a `.draw` beside it, or overwrites itself flattened when Settings → General → *Save .draw Beside Images* is off |
@@ -222,7 +222,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | Keys | Action |
 |------|--------|
 | `Ctrl+L` | Toggle layer panel |
-| `Ctrl+Shift+N` | New layer *(Ctrl+N is New Canvas)* |
+| `Ctrl+Shift+N` | New layer *(Ctrl+N is New Image)* |
 | `Ctrl+Shift+D` | Duplicate layer |
 | `Ctrl+Shift+R` | Rename layer |
 | `Ctrl+Shift+Delete` | Delete layer |

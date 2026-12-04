@@ -10,8 +10,8 @@
 #
 # WHY source-level: reproducing the exact crop -> New-from-template -> zoom flow
 # offscreen is unreliable (crop action, grid visibility, zoom keys, template
-# picker). This test asserts the fix's marker — GRID_reinit_preserve called from
-# both New paths — is still present, so a refactor can't silently delete it.
+# picker). This test asserts the fix's marker — every New path reaching
+# GRID_reinit_preserve — is still present, so a refactor can't silently delete it.
 # =============================================================================
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,12 +25,14 @@ assert_grep "HELPER" "GUI/GRID.BM" 'SUB GRID_reinit_preserve'          "grid re-
 assert_grep "HELPER" "GUI/GRID.BM" 'GRID_init'                         "helper recreates the grid image (GRID_init)"
 assert_grep "HELPER" "GUI/GRID.BM" 'GRID\.gridWidth%  *= *sGW%'        "helper restores the current grid size"
 
-# Both New paths call it (Open already re-inits via GRID_init directly).
-assert_grep "NEW"    "TOOLS/DRW.BM" 'GRID_reinit_preserve'             "a New path calls the helper"
-# Exactly the two New subs must call it — verify the count is 2 (new_canvas +
-# create_canvas_at_size), so neither path can silently drop the re-init again.
-_ng=$(grep -c 'GRID_reinit_preserve' "$ROOT/TOOLS/DRW.BM" 2>/dev/null)
-if [ "${_ng:-0}" -ge 2 ]; then pass "NEW: both New paths call GRID_reinit_preserve (${_ng})"; else fail "NEW: expected >=2 GRID_reinit_preserve calls in DRW.BM, found ${_ng:-0}"; fi
+# Both New paths go through DRW_create_canvas_at_size (File > New since the NEW IMAGE
+# dialog, 2026-12-04: DRW_new_document builds on it), and it calls the helper.
+_cc=$(awk '/^SUB DRW_create_canvas_at_size/,/^END SUB/' "$ROOT/TOOLS/DRW.BM" | grep -v "^ *'" | grep -c 'GRID_reinit_preserve')
+if [ "${_cc:-0}" -ge 1 ]; then pass "NEW: DRW_create_canvas_at_size calls GRID_reinit_preserve"; else fail "NEW: DRW_create_canvas_at_size no longer calls GRID_reinit_preserve"; fi
+_nd=$(awk '/^SUB DRW_new_document/,/^END SUB/' "$ROOT/TOOLS/DRW.BM" | grep -v "^ *'" | grep -c 'DRW_create_canvas_at_size')
+if [ "${_nd:-0}" -ge 1 ]; then pass "NEW: File > New (DRW_new_document) goes through DRW_create_canvas_at_size"; else fail "NEW: DRW_new_document no longer goes through DRW_create_canvas_at_size"; fi
+_nc=$(awk '/^SUB DRW_new_canvas/,/^END SUB/' "$ROOT/TOOLS/DRW.BM" | grep -v "^ *'" | grep -c 'DRW_new_document')
+if [ "${_nc:-0}" -ge 1 ]; then pass "NEW: DRW_new_canvas makes the document with DRW_new_document"; else fail "NEW: DRW_new_canvas no longer calls DRW_new_document"; fi
 
 # Open still re-inits the grid (regression guard on the path that was already correct).
 assert_grep "OPEN"   "TOOLS/DRW.BM" 'GRID_init'                        "Open (DRW_load_binary) re-inits the grid"

@@ -8,6 +8,27 @@
 
 > 🎯 **Goal:** Understand all file format options.
 
+### New image (File → New…, `Ctrl+N`)
+
+File → New first asks about unsaved changes, then opens the **NEW IMAGE** dialog.
+
+| Part | What it does |
+| --- | --- |
+| Size tiles (left) | 16×16 up to 3840×2160. Click one to set WIDTH and HEIGHT; double-click to make the image straight away. The tile matching the size you have typed lights up. |
+| WIDTH / HEIGHT | 1 – 4096 pixels. |
+| BG COLOR | The fill of the Background layer. Click for the color picker; right-click for transparent (the checkerboard, marked CLEAR). |
+| # FRAMES | More than 1 makes a sprite sheet of frames that size: as many to a row as fit in 4096 pixels, then more rows. The sheet's size shows above OK. |
+| # LAYERS | Layer 1 is the Background; the others start clear. The top one is selected. |
+| GRID | TYPE (square, isometric, 45°, hex), cell WIDTH / HEIGHT (1 – 512), and SNAP: snap on/off, then snap to the cell edges or the cell centers. |
+| GRID OFFSET | Where the grid starts, X / Y in pixels. |
+| OK / Enter | Makes the image. X / Esc cancels. |
+
+**Number fields:** type in them, Tab / Shift+Tab to move between them, the wheel nudges by 1 (Shift: 10), and a middle-click puts a field back to the value it opened with. Values out of range are pulled into range when you leave the field.
+
+**Presets:** type a name in the PRESET field and click **SAVE** to keep every setting under that name. The **▼** button lists your presets: pick one to fill the dialog. **X** deletes the named preset (it asks first). A preset named **DEFAULT** is what the dialog opens with, so save your usual setup under DEFAULT to make it the starting point; delete it to go back to DRAW's own defaults (`DEFAULT_CANVAS_SIZE_W/H`, `DEFAULT_LAYER_BG_COLOR`). Presets are small text files in the `NEW-IMAGE-PRESETS` folder of DRAW's data folder (`DRAW --dir-data`).
+
+The grid settings apply to the grid itself (as if you had set them from the Drawer or Settings) and are remembered; whether the grid is shown is still View → Grid.
+
 ### Open / Import
 
 | Format | Shortcut / menu |

@@ -8,7 +8,7 @@
 
 > 🎯 **Goal:** Create a complete game character sprite.
 
-1. **`Ctrl+N`** — new canvas, 16×16, grid = 1, snap on.
+1. **`Ctrl+N`** — in the NEW IMAGE dialog: the 16×16 tile, GRID WIDTH / HEIGHT 1, SNAP on. Save it as a preset to reuse it.
 2. **Choose a limited palette** — NES or PICO-8 are great starting points.
 3. **Layer 1: Silhouette** — draw the outline in a single dark color.
 4. **Layer 2: Base colors** — turn on Opacity Lock and fill regions.
@@ -23,7 +23,7 @@
 
 > 🎯 **Goal:** Create a tileable background pattern.
 
-1. **`Ctrl+N`** — new canvas, 32×32 or 64×64.
+1. **`Ctrl+N`** — the 32×32 or 64×64 tile in the NEW IMAGE dialog.
 2. **View → Pattern Tile Mode** — enable Pattern Tile Mode. The 3×3 preview will reveal seams instantly.
 3. Draw your base pattern.
 4. Watch the seams in the preview. Fix them at the canvas edges by painting through the wrap.

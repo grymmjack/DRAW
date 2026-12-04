@@ -91,7 +91,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 ### Documents & images
 | Keys | Action |
 |------|--------|
-| `Ctrl+N` | New canvas (prompts to save unsaved changes) |
+| `Ctrl+N` | New image — the NEW IMAGE dialog: size, background, frames, layers, grid, presets (asks about unsaved changes first) |
 | `Ctrl+O` | Open / import image (PNG, BMP, JPG, GIF) |
 | `Alt+O` | Open DRAW project (`.draw`) |
 | `Ctrl+S` | Save (silent if previously saved; dialog if new). A `.png` saves back into itself with the layers inside; a GIF/BMP/JPG… writes a `.draw` beside it, or overwrites itself flattened when Settings → General → *Save .draw Beside Images* is off |
@@ -103,6 +103,19 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Ctrl+Shift+P` | Capture Screen — grab the screen, pick a region, annotate it (also `DRAW --capture`) |
 | `Alt+1` … `Alt+9` | Open recent file #1–#9 |
 | `Alt+0` | Open recent file #10 |
+
+### NEW IMAGE dialog (`Ctrl+N`)
+| Keys / mouse | Action |
+|------|--------|
+| Click a size tile | Set WIDTH × HEIGHT to it |
+| Double-click a size tile | Set the size and make the image at once |
+| `Tab` / `Shift+Tab` | Next / previous field (selects its text) |
+| Wheel over a number field | ±1 (`Shift`: ±10) |
+| Middle-click a number field | Back to the value it opened with |
+| Click / right-click BG COLOR | Color picker / transparent |
+| `▼` · SAVE · X (PRESET row) | Pick a preset · save the settings under the typed name · delete that preset (asks) |
+| `Enter` | OK — make the image |
+| `Esc` / title-bar X | Cancel |
 
 ### Reference image
 | Keys | Action |
@@ -312,7 +325,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | Keys | Action |
 |------|--------|
 | `Ctrl+L` | Toggle layer panel |
-| `Ctrl+Shift+N` | New layer *(Ctrl+N is New Canvas)* |
+| `Ctrl+Shift+N` | New layer *(Ctrl+N is New Image)* |
 | `Ctrl+Shift+D` | Duplicate layer |
 | `Ctrl+Shift+R` | Rename layer |
 | `Ctrl+Shift+Delete` | Delete layer |
