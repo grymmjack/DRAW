@@ -427,16 +427,16 @@ Everything else is in the **Audio** menu: Sound FX toggle/volume/mute, Music tog
 
 ## Drag & Drop · Image Import
 
-**Where you drop decides what happens:**
+**Where you drop decides what happens** (each one is a choice in **Settings → General → Drag + Drop**):
 
-| Drop target | Result |
-|-------------|--------|
-| Canvas | Place on current layer (undoable) |
-| Layer panel | New layer |
-| Brush bin (drawer) | Custom brush in next free slot (new page if full) |
-| Menu bar | Open in a separate DRAW window |
+| Drop target | Default | Or |
+|-------------|---------|----|
+| Canvas | Floating selection on the current layer (`Enter` commits, `Esc` cancels) | New layer · Open here · Open in a new window |
+| Layer panel | New layer | Floating selection |
+| Brush bin (drawer) | The bin under the pointer if empty, else the next free one | Replace the brush in the bin under the pointer |
+| Menu bar | Open in a separate DRAW window | Open here |
 
-`Shift` while dropping centers on canvas. Images larger than the canvas open the interactive **Image Import** flow.
+`Shift` while dropping centres the picture. A `.draw` project always opens; a sound goes to the X-sheet.
 
 **Image Import controls:** `Drag` placement marquee · `Shift+corner` constrained resize · `Wheel` zoom · `Arrows` move box 1px · `Shift+Arrows` 10px · `Ctrl+Arrows` resize · `Alt+Arrows` pan crop · `R-Drag` pan crop · `>`/`<` rotate · `Home`/`End` flip · `Enter` apply · `Esc` cancel.
 

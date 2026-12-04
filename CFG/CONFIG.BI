@@ -12,6 +12,15 @@ CONST CONFIG_FILE_DEFAULT$      = "DRAW.cfg"
 CONST CONFIG_DEFAULT_FILE$      = "DRAW.cfg.default" ' Factory defaults template (shipped beside exe)
 CONST CONFIG_USE_THEME_DEFAULT% = -32768
 
+' Drag + drop results per target (Settings > General > Drag + Drop, [DRAG_DROP] in DRAW.cfg).
+' The values are the Settings dropdown order. INPUT/DROP.BM routes by them.
+CONST DROP_RES_CURRENT_WINDOW = 0 ' canvas / menu bar: open the file in this window
+CONST DROP_RES_NEW_WINDOW     = 1 ' canvas / menu bar: open the file in a new window
+CONST DROP_RES_NEW_LAYER      = 2 ' canvas / layer panel: a new layer holding the picture
+CONST DROP_RES_FLOAT          = 3 ' canvas / layer panel: a floating selection on the current layer
+CONST DROP_BIN_APPEND         = 0 ' bins: the hovered bin if empty, else the first free one
+CONST DROP_BIN_DROPPED        = 1 ' bins: the bin under the pointer, replacing its brush
+
 ' OS-specific config filenames (checked before falling back to DRAW.cfg)
 $IF MAC THEN
     CONST CONFIG_FILE_OS_SPECIFIC$ = "DRAW.macOS.cfg"
@@ -639,6 +648,10 @@ TYPE DRAW_CONFIG
     CAPTURE_HIDE_DRAW               AS INTEGER        ' TRUE = hide DRAW's window during the grab
     CAPTURE_WORKSPACE               AS STRING         ' Workspace to switch to after a capture ("" = stay)
     CAPTURE_SAVE_DIR                AS STRING         ' Where Ctrl+S quick-saves captures ("" = Pictures/DRAW Screenshots)
+    DROP_CANVAS                     AS INTEGER        ' DROP_RES_*: a file dropped on the canvas (default FLOAT)
+    DROP_BINS                       AS INTEGER        ' DROP_BIN_*: a file dropped on the brush bins (default APPEND)
+    DROP_LAYER                      AS INTEGER        ' DROP_RES_NEW_LAYER / DROP_RES_FLOAT: a file dropped on the layer panel
+    DROP_MENUBAR                    AS INTEGER        ' DROP_RES_CURRENT_WINDOW / DROP_RES_NEW_WINDOW: a file dropped on the menu bar
     SAVE_DRAW_SIDECAR               AS INTEGER        ' Ctrl+S on a non-DRAW image (GIF/BMP/JPG...): TRUE = save layers to a .draw beside it, FALSE = overwrite the image itself (flattened)
     TOOLTIPS_DISABLED               AS INTEGER        ' TRUE = hide toolbar tooltips entirely
     ' Text tool default font settings

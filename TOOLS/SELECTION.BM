@@ -247,12 +247,6 @@ SUB CLIPBOARD_paste (mouseX AS INTEGER, mouseY AS INTEGER)
         EXIT SUB
     END IF
     
-    ' If move tool is currently active, apply any pending transform first
-    ' (MOVE_reset internally calls MOVE_apply_transform before cleanup)
-    IF CURRENT_TOOL% = TOOL_MOVE AND MOVE.ACTIVE THEN
-        MOVE_reset
-    END IF
-
     ' BUG-A (v2.0.3): ALWAYS place the paste centred on the canvas as a floating
     ' selection; the user then drags it into place. Pasting at the live mouse
     ' position dumped the float OFF the canvas whenever paste was invoked from the
@@ -282,18 +276,47 @@ SUB CLIPBOARD_paste (mouseX AS INTEGER, mouseY AS INTEGER)
     IF pasteX% < pvX& + 1 - CLIPBOARD.WIDTH THEN pasteX% = pvX& + 1 - CLIPBOARD.WIDTH
     IF pasteY% > pvY& + pvH& - 1 THEN pasteY% = pvY& + pvH& - 1
     IF pasteY% < pvY& + 1 - CLIPBOARD.HEIGHT THEN pasteY% = pvY& + 1 - CLIPBOARD.HEIGHT
-    
+
+    CLIPBOARD_float_image CLIPBOARD.IMAGE, pasteX%, pasteY%
+END SUB
+
+''
+' Float a picture on the current layer at canvas (pasteX, pasteY): a rectangular marquee
+' around it and the Move tool holding a COPY of it as a clone-mode paste (MOVE.IS_PASTE),
+' so the user drags it into place and Enter / a click outside / a tool switch commits it
+' as one undo step. The caller keeps img (and frees it if it owns it); the clipboard is not
+' touched. Used by Paste (CLIPBOARD_paste) and by a file drop with the FLOATING SELECTION
+' result (INPUT/DROP.BM).
+' @param img    LONG    32-bit picture to float (not freed here)
+' @param pasteX INTEGER canvas x of its top-left
+' @param pasteY INTEGER canvas y of its top-left
+'
+SUB CLIPBOARD_float_image (img AS LONG, pasteX AS INTEGER, pasteY AS INTEGER)
+    ' (by-reference params: Paste passes CLIPBOARD.IMAGE itself - copy to locals, gotcha #13)
+    DIM src AS LONG, fx AS INTEGER, fy AS INTEGER, fw AS INTEGER, fh AS INTEGER
+    src& = img&: fx% = pasteX%: fy% = pasteY%
+    IF src& >= -1 THEN EXIT SUB
+    IF CURRENT_LAYER% < 1 THEN EXIT SUB
+    fw% = _WIDTH(src&)
+    fh% = _HEIGHT(src&)
+
+    ' If move tool is currently active, apply any pending transform first
+    ' (MOVE_reset internally calls MOVE_apply_transform before cleanup)
+    IF CURRENT_TOOL% = TOOL_MOVE AND MOVE.ACTIVE THEN
+        MOVE_reset
+    END IF
+
     ' Set up marquee at paste location
-    MARQUEE.CFG.initX = pasteX%
-    MARQUEE.CFG.initY = pasteY%
-    MARQUEE.CFG.initW = CLIPBOARD.WIDTH
-    MARQUEE.CFG.initH = CLIPBOARD.HEIGHT
+    MARQUEE.CFG.initX = fx%
+    MARQUEE.CFG.initY = fy%
+    MARQUEE.CFG.initW = fw%
+    MARQUEE.CFG.initH = fh%
     
     ' Initialize marquee box
-    MARQUEE.BOX.x        = pasteX%
-    MARQUEE.BOX.y        = pasteY%
-    MARQUEE.BOX.w        = CLIPBOARD.WIDTH
-    MARQUEE.BOX.h        = CLIPBOARD.HEIGHT
+    MARQUEE.BOX.x        = fx%
+    MARQUEE.BOX.y        = fy%
+    MARQUEE.BOX.w        = fw%
+    MARQUEE.BOX.h        = fh%
     MARQUEE.BOX.state    = MARQUEE_STATE_SELECTED
     MARQUEE.ACTIVE       = TRUE
     MARQUEE.INITIALIZED  = TRUE
@@ -322,26 +345,26 @@ SUB CLIPBOARD_paste (mouseX AS INTEGER, mouseY AS INTEGER)
     IF MOVE.SELECTION_IMAGE < -1 THEN SAFE_FREEIMAGE MOVE.SELECTION_IMAGE
     IF MOVE.PREVIEW_BUFFER < -1 THEN SAFE_FREEIMAGE MOVE.PREVIEW_BUFFER
     
-    ' Copy clipboard to move selection
+    ' Copy the picture to the move selection
     ' an exact copy (a _PUTIMAGE onto the fresh image blends: a feathered paste got grey rims)
-    MOVE.SELECTION_IMAGE = _COPYIMAGE(CLIPBOARD.IMAGE, 32)
+    MOVE.SELECTION_IMAGE = _COPYIMAGE(src&, 32)
     
     ' Create preview buffer
     MOVE.PREVIEW_BUFFER = _NEWIMAGE(_WIDTH(LAYER_current_image&), _HEIGHT(LAYER_current_image&), 32)
     
     ' Initialize move state
-    MOVE.SELECTION_X    = pasteX%
-    MOVE.SELECTION_Y    = pasteY%
-    MOVE.SELECTION_W    = CLIPBOARD.WIDTH
-    MOVE.SELECTION_H    = CLIPBOARD.HEIGHT
-    MOVE.ORIGINAL_X     = pasteX%
-    MOVE.ORIGINAL_Y     = pasteY%
-    MOVE.ORIGINAL_W     = CLIPBOARD.WIDTH
-    MOVE.ORIGINAL_H     = CLIPBOARD.HEIGHT
-    MOVE.CURRENT_X      = pasteX%
-    MOVE.CURRENT_Y      = pasteY%
-    MOVE.CURRENT_W      = CLIPBOARD.WIDTH
-    MOVE.CURRENT_H      = CLIPBOARD.HEIGHT
+    MOVE.SELECTION_X    = fx%
+    MOVE.SELECTION_Y    = fy%
+    MOVE.SELECTION_W    = fw%
+    MOVE.SELECTION_H    = fh%
+    MOVE.ORIGINAL_X     = fx%
+    MOVE.ORIGINAL_Y     = fy%
+    MOVE.ORIGINAL_W     = fw%
+    MOVE.ORIGINAL_H     = fh%
+    MOVE.CURRENT_X      = fx%
+    MOVE.CURRENT_Y      = fy%
+    MOVE.CURRENT_W      = fw%
+    MOVE.CURRENT_H      = fh%
     MOVE.ACTIVE         = TRUE
     MOVE.TRANSFORMING   = FALSE
     MOVE.CLONING        = TRUE           ' Paste is always clone mode (doesn't clear source)

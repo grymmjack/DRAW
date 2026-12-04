@@ -31,7 +31,9 @@ check_route "REGION_MENUBAR"              "menu-bar drop → new isolated window
 check_route "REGION_DRAWER"               "brush-bin drop → custom brush slot"
 check_route "REGION_LAYER_PANEL"          "layer-panel drop → new layer"
 check_route "REGION_CANVAS"               "canvas drop → current layer"
-check_route "DROP_place_on_current_layer" "canvas destructive stamp helper"
+check_route "DROP_float_on_current_layer" "canvas / layer-panel floating-selection helper"
+check_route "DROP_result_for%"            "per-target Settings result (Drag + Drop)"
+check_route "DROP_open_current_window"    "open-in-this-window helper"
 check_route "DROP_place_on_new_layer"     "layer-panel new-layer helper"
 check_route "DROP_discard_pending"        "modal-drop discard guard (BUG-36)"
 
