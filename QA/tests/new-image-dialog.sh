@@ -13,6 +13,9 @@
 #   - double-click a tile makes the image at once; the close X cancels
 #   - a DEFAULT preset is what the dialog opens with; deleting it (asks) goes
 #     back to the factory values
+#   - PALETTE (list / wheel / middle-click), PIXEL 1X1 / 2X1 (2X1 sets a 2 x 1
+#     snapped grid), grid SHOW; a preset carries them; OK: the palette, a
+#     2 x 1 FG brush on the Brush tool, the grid shown
 #
 # The dialog writes <DOCK_DUMP>.newimg while it is up (NEWIMG / NEWIMGC / NEWIMGP);
 # after OK the dock dump's CANVAS / LAYER / ANIM / GRID / GRIDM / L1PX lines.
@@ -47,7 +50,7 @@ ni_xy() { # CONTROL -> NX NY, its centre (viewport px)
 ni_click() { ni_xy "$1"; click "$NX" "$NY"; wait_for 0.35 "click $1"; ni_read; }
 ni_type() { # FIELD TEXT - replace a field's text (Tab after it moves on and puts it in range)
     ni_xy "$1"; click "$NX" "$NY"; wait_for 0.25 "focus $1"
-    key End; key BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace
+    key End; key BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace
     type_text "$2"; wait_for 0.3 "typed $2"; ni_read
 }
 ni_open() { key ctrl+n; wait_for 1.4 "File > New"; ni_read; }
@@ -154,6 +157,51 @@ key Escape; wait_for 0.6 "cancel"
 ni_open
 [[ "$NI_W $NI_H" == "320 200" ]] && pass "without DEFAULT: the factory values" || fail "factory: $(ni_s)"
 key Escape; wait_for 0.6 "cancel"
+
+# --- PALETTE, PIXEL 1x1 / 2x1, grid SHOW (NEWIMGX / NEWIMGL; after OK the dock dump's NEWDOC) ---
+nx_read() {
+    read -r _ NX_SHOW NX_PX _ <<< "$(grep -m1 '^NEWIMGX ' "$NI_F" 2>/dev/null)"
+    NX_PAL=$(grep -m1 '^NEWIMGX ' "$NI_F" 2>/dev/null | sed 's/.*|//')
+}
+nd_read() { # (after doc_read) NEWDOC brush-on w h recolor tool palette-count |palette
+    read -r _ ND_BR ND_BW ND_BH ND_RC ND_TOOL ND_PN _ <<< "$(grep -m1 '^NEWDOC ' "$DK_DUMP")"
+    ND_PAL=$(grep -m1 '^NEWDOC ' "$DK_DUMP" | sed 's/.*|//')
+}
+ni_open; nx_read
+[[ "$NX_PX" == 1 && -z "$NX_PAL" ]] && pass "opens with 1x1 pixels and the palette CURRENT" || fail "pixel/palette open: px $NX_PX pal [$NX_PAL]"
+ni_click PALETTE
+[[ "$NI_LIST" == 1 ]] && grep -q '^NEWIMGL 2 ' "$NI_F" && pass "PALETTE opens the palette list" || fail "palette list: $(grep '^NEWIMGL' "$NI_F")"
+ni_click ROW2; nx_read; PAL2="$NX_PAL"
+[[ -n "$PAL2" && "$NI_LIST" == 0 ]] && pass "a palette picked from the list: $PAL2" || fail "palette pick: [$NX_PAL] list $NI_LIST"
+ni_xy PALETTE; scroll_down "$NX" "$NY"; wait_for 0.3 "wheel"; nx_read; PAL3="$NX_PAL"
+scroll_up "$NX" "$NY"; wait_for 0.3 "wheel"; nx_read
+[[ -n "$PAL3" && "$PAL3" != "$PAL2" && "$NX_PAL" == "$PAL2" ]] && pass "the wheel over PALETTE steps through the palettes" || fail "palette wheel: [$PAL2] -> [$PAL3] -> [$NX_PAL]"
+ni_xy PALETTE; middle_click "$NX" "$NY"; wait_for 0.3 "middle"; nx_read
+[[ -z "$NX_PAL" ]] && pass "middle-click PALETTE: back to CURRENT" || fail "palette reset: [$NX_PAL]"
+ni_click PX2; nx_read
+[[ "$NX_PX $NI_GM $NI_GW $NI_GH $NI_SNAP $NI_AL $NI_OX $NI_OY" == "2 0 2 1 -1 1 0 0" ]] \
+    && pass "PIXEL 2X1: a 2 x 1 square grid, snapped to centres, at 0,0" || fail "2x1: px $NX_PX $(ni_s)"
+ni_click PX1; nx_read
+[[ "$NX_PX" == 1 && "$NI_GW $NI_GH" != "2 1" ]] && pass "PIXEL 1X1 puts the grid back" || fail "1x1: px $NX_PX $(ni_s)"
+B_SHOW=$NX_SHOW; ni_click SHOW; nx_read
+[[ "$NX_SHOW" != "$B_SHOW" ]] && pass "SHOW toggles the grid" || fail "show: $B_SHOW -> $NX_SHOW"
+key Escape; wait_for 0.6 "cancel"
+
+printf "WIDTH=160\nHEIGHT=100\nBG=000000FF\nPIXEL=2X1\nGRID_MODE=0\nGRID_OFFSET_X=0\nGRID_OFFSET_Y=0\nGRID_W=2\nGRID_H=1\nGRID_SNAP=1\nGRID_ALIGN=CENTER\nGRID_SHOW=1\nPALETTE=EGA (16)\n" > "$NI_PRESETS/Wide EGA.nip"
+ni_open; ni_click LIST
+ROWN=$(grep -m1 '^NEWIMGL ' "$NI_F" | sed 's/^[^|]*//' | tr '|' '\n' | sed '1d' | grep -n '^Wide EGA$' | cut -d: -f1)
+ni_click "ROW${ROWN:-0}"; nx_read
+[[ "$NI_NAME $NX_PX $NX_SHOW" == "Wide EGA 2 1" && "$NX_PAL" == "EGA (16)" ]] && pass "a preset carries PIXEL, GRID_SHOW and PALETTE" || fail "wide preset: px $NX_PX show $NX_SHOW pal [$NX_PAL] $(ni_s)"
+ni_type NAME "Wide Copy"; ni_click SAVE
+grep -q '^PIXEL=2X1' "$NI_PRESETS/Wide Copy.nip" && grep -q '^GRID_SHOW=1' "$NI_PRESETS/Wide Copy.nip" && grep -q '^PALETTE=EGA (16)' "$NI_PRESETS/Wide Copy.nip" \
+    && pass "SAVE writes PIXEL / GRID_SHOW / PALETTE" || fail "saved keys: [$(ls "$NI_PRESETS" | tr "\n" ",")] $(ni_s)"
+ni_click OK; doc_read; nd_read
+[[ "$D_W $D_H $L1PX" == "160 100 000000FF" ]] && pass "OK: 160 x 100, black BG" || fail "wide doc: $(doc_s)"
+[[ "$G_W $G_H $G_MODE $G_SNAP $G_AL" == "2 1 0 1 1" ]] && grep -q '^GRID 2 1 0 0 1 ' "$DK_DUMP" \
+    && pass "the grid: 2 x 1, shown, snapped to centres" || fail "wide grid: $(grep -m1 '^GRID ' "$DK_DUMP") / $(doc_s)"
+[[ "$ND_BR $ND_BW $ND_BH $ND_RC $ND_TOOL" == "1 2 1 1 1" ]] && pass "a 2 x 1 FG brush, the Brush tool" || fail "brush: $(grep -m1 '^NEWDOC' "$DK_DUMP")"
+[[ "$ND_PAL $ND_PN" == "EGA (16).GPL 16" ]] && pass "the palette: EGA (16)" || fail "palette: $(grep -m1 '^NEWDOC' "$DK_DUMP")"
+screenshot "new-image-wide"
 assert_no_crash
 
 draw_quit; draw_settle

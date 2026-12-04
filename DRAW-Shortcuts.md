@@ -26,7 +26,7 @@
 ### Documents & images
 | Keys | Action |
 |------|--------|
-| `Ctrl+N` | New image — the NEW IMAGE dialog: size, background, frames, layers, grid, presets (asks about unsaved changes first) |
+| `Ctrl+N` | New image — the NEW IMAGE dialog: size, background, palette, pixel shape (1×1 / 2×1), frames, layers, grid, presets (asks about unsaved changes first) |
 | `Ctrl+O` | Open / import image (PNG, BMP, JPG, GIF) |
 | `Alt+O` | Open DRAW project (`.draw`) |
 | `Ctrl+S` | Save (silent if previously saved; dialog if new). A `.png` saves back into itself with the layers inside; a GIF/BMP/JPG… writes a `.draw` beside it, or overwrites itself flattened when Settings → General → *Save .draw Beside Images* is off |

@@ -91,7 +91,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 ### Documents & images
 | Keys | Action |
 |------|--------|
-| `Ctrl+N` | New image — the NEW IMAGE dialog: size, background, frames, layers, grid, presets (asks about unsaved changes first) |
+| `Ctrl+N` | New image — the NEW IMAGE dialog: size, background, palette, pixel shape (1×1 / 2×1), frames, layers, grid, presets (asks about unsaved changes first) |
 | `Ctrl+O` | Open / import image (PNG, BMP, JPG, GIF) |
 | `Alt+O` | Open DRAW project (`.draw`) |
 | `Ctrl+S` | Save (silent if previously saved; dialog if new). A `.png` saves back into itself with the layers inside; a GIF/BMP/JPG… writes a `.draw` beside it, or overwrites itself flattened when Settings → General → *Save .draw Beside Images* is off |
@@ -113,6 +113,9 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | Wheel over a number field | ±1 (`Shift`: ±10) |
 | Middle-click a number field | Back to the value it opened with |
 | Click / right-click BG COLOR | Color picker / transparent |
+| Click PALETTE · wheel over it · middle-click it | The palette list · next / previous palette · back to CURRENT |
+| PIXEL 1X1 / 2X1 | Square / wide pixels (2X1: a 2×1 FG brush on a 2×1 snapped grid) |
+| GRID SHOW | The grid on / off for the new image |
 | `▼` · SAVE · X (PRESET row) | Pick a preset · save the settings under the typed name · delete that preset (asks) |
 | `Enter` | OK — make the image |
 | `Esc` / title-bar X | Cancel |

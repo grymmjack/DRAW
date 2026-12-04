@@ -30,7 +30,7 @@ SKIP_DIRS = {"includes", ".git", "QA", "DEV", "PLANS", "docs", "ASSETS", "native
 # key prefix -> routines allowed to read it (upper case, no suffix): a set, or a regex
 OWNERS = {
     # dialog toggle buttons / segmented choices
-    "DIALOG_TOGGLE_": {"DIALOG_DRAW_TOGGLE", "SW_DRAW_BTN_GROUP", "KIT_DRAW_TOGGLE_L"},
+    "DIALOG_TOGGLE_": {"DIALOG_DRAW_TOGGLE", "SW_DRAW_BTN_GROUP", "KIT_DRAW_TOGGLE_L", "NEWIMG_TILE", "NEWIMG_ICON_BUTTON"},
     # dialog sliders
     "DIALOG_SLIDER_": {"DIALOG_DRAW_SLIDER", "SW_DRAW_SLIDER"},
     # dialog checkboxes + radios

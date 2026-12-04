@@ -2602,7 +2602,7 @@ END SUB
 '
 SUB DRW_new_document (spec AS NEWIMG_SPEC)
     DIM s AS NEWIMG_SPEC, sheetW AS LONG, sheetH AS LONG
-    DIM i AS INTEGER, nl AS INTEGER, oldDest AS LONG
+    DIM i AS INTEGER, nl AS INTEGER, oldDest AS LONG, palIdx AS INTEGER
     s = spec ' (gotcha #13: a copy)
     NEWIMG_clamp s
 
@@ -2614,6 +2614,7 @@ SUB DRW_new_document (spec AS NEWIMG_SPEC)
     GRID.gridWidth% = s.gridW: GRID.gridHeight% = s.gridH
     GRID.SNAP% = (s.gridSnap <> 0)
     GRID.ALIGN_MODE% = s.gridAlign
+    GRID.SHOW% = (s.gridShow <> 0)
     CFG.GRID_MODE% = s.gridMode
     CFG.GRID_SIZE_X% = s.gridW: CFG.GRID_SIZE_Y% = s.gridH
     CFG.GRID_OFFSET_X% = s.gridOffX: CFG.GRID_OFFSET_Y% = s.gridOffY
@@ -2636,6 +2637,26 @@ SUB DRW_new_document (spec AS NEWIMG_SPEC)
     NEXT i
     HISTORY_clear ' (LAYERS_new% records a Layer Add each: a new document starts with none)
 
+    ' === PALETTE (blank = keep the one in use) ===
+    IF LEN(_TRIM$(s.palName)) THEN
+        palIdx = NEWIMG_palette_index%(s.palName)
+        IF palIdx >= 0 THEN
+            IF PALETTE_LOADER_load_by_index%(palIdx) > 0 THEN
+                IF PALETTE_OPS.ACTIVE% THEN PALETTE_OPS_deactivate
+                PAL_set_defaults_by_size
+                PALETTE_STRIP_SCROLL_OFFSET% = 0
+            END IF
+        ELSE
+            _LOGWARN "NEW: no palette named " + _TRIM$(s.palName) + " - kept the current one"
+        END IF
+    END IF
+
+    ' === PIXEL SHAPE: 2x1 = a solid 2 x 1 brush in the FG colour (the grid is 2 x 1, snapped) ===
+    IF s.pxW = 2 THEN
+        CUSTOM_BRUSH_make_solid 2, 1
+        CMD_execute_action 101 ' the Brush tool
+    END IF
+
     ' === FRAMES ===
     IF s.nFrames > 1 THEN
         IF ANIM_set_layout%(s.w, s.h, 0, 0) THEN
@@ -2643,7 +2664,7 @@ SUB DRW_new_document (spec AS NEWIMG_SPEC)
         END IF
     END IF
 
-    _LOGINFO "NEW: " + _TRIM$(STR$(s.w)) + "x" + _TRIM$(STR$(s.h)) + " frames=" + _TRIM$(STR$(s.nFrames)) + " sheet=" + _TRIM$(STR$(sheetW)) + "x" + _TRIM$(STR$(sheetH)) + " layers=" + _TRIM$(STR$(LAYER_COUNT%)) + " bg=" + HEX$(s.bg) + " grid=" + _TRIM$(STR$(s.gridMode)) + ":" + _TRIM$(STR$(s.gridW)) + "x" + _TRIM$(STR$(s.gridH))
+    _LOGINFO "NEW: " + _TRIM$(STR$(s.w)) + "x" + _TRIM$(STR$(s.h)) + " frames=" + _TRIM$(STR$(s.nFrames)) + " sheet=" + _TRIM$(STR$(sheetW)) + "x" + _TRIM$(STR$(sheetH)) + " layers=" + _TRIM$(STR$(LAYER_COUNT%)) + " bg=" + HEX$(s.bg) + " grid=" + _TRIM$(STR$(s.gridMode)) + ":" + _TRIM$(STR$(s.gridW)) + "x" + _TRIM$(STR$(s.gridH)) + " pixel=" + _TRIM$(STR$(s.pxW)) + "x1 palette=" + _TRIM$(s.palName)
     CANVAS_DIRTY% = FALSE
     BLEND_invalidate_cache
     SCENE_DIRTY%        = TRUE

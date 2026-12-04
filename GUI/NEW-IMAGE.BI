@@ -2,7 +2,8 @@
 ' DRAW - GUI/NEW-IMAGE.BI
 ' =============================================================================
 ' File > New: the NEW IMAGE dialog (PLANS/NEW-IMAGE-DIALOG.md). Size tiles,
-' canvas size / background / frames / layers, the grid, and named presets
+' canvas size / background / palette / pixel shape / frames / layers, the grid,
+' and named presets
 ' (<data>/NEW-IMAGE-PRESETS/<NAME>.nip). DRW_new_document (TOOLS/DRW.BM) makes
 ' the document from a NEWIMG_SPEC.
 '
@@ -25,6 +26,9 @@ TYPE NEWIMG_SPEC
     gridAlign AS INTEGER        ' GRID_ALIGN_*
     gridOffX  AS INTEGER        ' grid origin, canvas px
     gridOffY  AS INTEGER
+    gridShow  AS INTEGER        ' TRUE: the grid is shown after New (snap is gridSnap)
+    pxW       AS INTEGER        ' pixel shape: 1 = 1x1, 2 = 2x1 (wide pixels: a 2x1 brush on a 2x1 snapped grid)
+    palName   AS STRING * 260   ' the palette to switch to (NEWIMG_palette_key$: its file, no .GPL); blank = keep the current one
 END TYPE
 
 CONST NEWIMG_MAX_SIDE = 4096
@@ -33,6 +37,9 @@ CONST NEWIMG_DIRNAME = "NEW-IMAGE-PRESETS"
 CONST NEWIMG_EXT = ".nip"
 CONST NEWIMG_DEFAULT_NAME = "DEFAULT"
 CONST NEWIMG_TILE_COUNT = 13
+CONST NEWIMG_ICON_DIR = "IMAGES/NEW-IMAGE/" ' the dialog's own icons (black / white), theme then DEFAULT
+CONST NEWIMG_LIST_PRESETS = 1               ' the open list (NEWIMG_dialog%): saved presets
+CONST NEWIMG_LIST_PALETTES = 2              ' ... or the palettes
 
 ' The size tiles: the first four are squares drawn growing, the rest a 3 x 3 grid
 DIM SHARED NEWIMG_TILE_W(1 TO NEWIMG_TILE_COUNT) AS INTEGER
@@ -40,15 +47,18 @@ DIM SHARED NEWIMG_TILE_H(1 TO NEWIMG_TILE_COUNT) AS INTEGER
 
 ' Layout (dialog px). Left: the tiles pane. Right: the CANVAS panel over the PRESET panel.
 CONST NEWIMG_W = 448
-CONST NEWIMG_H = 330
+CONST NEWIMG_H = 360
 CONST NEWIMG_LX = 6
 CONST NEWIMG_LY = 22
 CONST NEWIMG_LW = 262
 CONST NEWIMG_RX = 274
 CONST NEWIMG_RW = 168
-CONST NEWIMG_RH = 252
-CONST NEWIMG_PY = 280
+CONST NEWIMG_RH = 282
+CONST NEWIMG_PY = 310
 CONST NEWIMG_FLDX = 354 ' value fields' left edge (NEWIMG_RX + 80)
+CONST NEWIMG_Y0 = 42    ' CANVAS rows: WIDTH; HEIGHT, BG COLOR, PALETTE, PIXEL, # FRAMES, # LAYERS every 15 (NEWIMG_LY + 20)
+CONST NEWIMG_GY = 152   ' GRID header (+ SHOW); TYPE +13, WIDTH +30, HEIGHT +45, SNAP +59 (NEWIMG_LY + 130)
+CONST NEWIMG_OY = 232   ' GRID OFFSET header; X +14, Y +29 (NEWIMG_LY + 210)
 
 ' The text fields: 1 WIDTH, 2 HEIGHT, 3 # FRAMES, 4 # LAYERS, 5 GRID WIDTH,
 ' 6 GRID HEIGHT, 7 OFFSET X, 8 OFFSET Y (numbers), 9 the PRESET name

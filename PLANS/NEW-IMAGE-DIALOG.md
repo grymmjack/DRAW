@@ -57,8 +57,9 @@ Rick on 2026-12-04.
 ## Presets
 
 - Each preset is one file, `<data>/NEW-IMAGE-PRESETS/<NAME>.nip`, holding `KEY=VALUE` lines:
-  `WIDTH HEIGHT BG FRAMES LAYERS GRID_MODE GRID_W GRID_H GRID_SNAP GRID_ALIGN GRID_OFFSET_X GRID_OFFSET_Y`.
-  `BG` is `RRGGBBAA` hex.
+  `WIDTH HEIGHT BG FRAMES LAYERS GRID_MODE GRID_W GRID_H GRID_SNAP GRID_ALIGN GRID_OFFSET_X GRID_OFFSET_Y
+  GRID_SHOW PIXEL PALETTE`. `BG` is `RRGGBBAA` hex; `PIXEL` is `1X1` / `2X1`; `PALETTE` is the
+  palette's file without `.GPL` (`EGA (16)`), blank = keep the current one.
 - The PRESET field is the preset's name. Its ▼ lists the saved presets, and picking one
   fills the dialog.
 - SAVE writes the current settings under the typed name, overwriting any preset with that name.
@@ -68,6 +69,17 @@ Rick on 2026-12-04.
   1 layer and the current grid.
 - So saving under DEFAULT changes what File > New starts with, and deleting DEFAULT goes
   back to the factory values.
+
+## Added 2026-12-04 (Rick's review)
+
+- **PALETTE**: the palette the new image switches to (a C64 / DOS EGA setup is a preset).
+  A list with each palette's first colours, the wheel steps, middle-click = CURRENT.
+- **PIXEL 1X1 / 2X1**: 2X1 is Rick's wide-pixel template - a 2x1 custom brush in the FG
+  colour on a 2x1 grid, snapped (to centres, so stamps start on even x). Picking 2X1 fills
+  the grid fields; 1X1 puts the grid back.
+- **GRID SHOW**: the grid on / off for the new image (before: it stayed as it was).
+- The dialog's icons are its own (`IMAGES/NEW-IMAGE/`, black and white, from the Drawer's) so
+  they can be redrawn; every part is visible to Theme Edit.
 
 ## Code
 
