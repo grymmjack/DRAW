@@ -3,9 +3,10 @@
 > The single, canonical reference for every keyboard and mouse input in DRAW.
 > This supersedes the old `CHEATSHEET.md`.
 >
-> **Visual version:** [`docs/cheatsheet.html`](docs/cheatsheet.html) — an interactive
+> **Visual version:** <https://grymmjack.github.io/DRAW/cheatsheet.html> — an interactive
 > full-keyboard cheatsheet of the default bindings (hold Shift / Ctrl / Alt to switch layers,
-> hover a key for everything it does, mouse diagram, searchable list). Open it in a browser.
+> hover a key for everything it does, mouse diagram, searchable list). Source:
+> [`docs/cheatsheet.html`](docs/cheatsheet.html), published by GitHub Pages from `main`.
 >
 > **Status:** hand-authored and **reconciled against a source-level extraction** of the
 > input tables (`INPUT/KEYBOARD.BM`, `INPUT/MOUSE.BM`, `INPUTS_register_all`, `CMD_init`,
