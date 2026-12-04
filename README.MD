@@ -628,6 +628,8 @@ groups, transform/move, export, importers, and input handling.
 
 See [SHORTCUTS.md](SHORTCUTS.md) for the complete, registry-generated controls reference (keyboard **and** mouse) — all rebindable via **Edit → Customize Controls**.
 
+**Interactive cheatsheet:** <https://grymmjack.github.io/DRAW/cheatsheet.html> — the default bindings on a full keyboard (hold Shift / Ctrl / Alt to switch layers, hover a key for everything it does), plus the mouse and a searchable list.
+
 ## Command Line
 
 DRAW can be launched with a file argument to automatically load an image or project:
