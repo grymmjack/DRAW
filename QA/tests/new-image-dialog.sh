@@ -58,7 +58,11 @@ ni_type() { # FIELD TEXT - replace a field's text (Tab after it moves on and put
     key End; key BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace BackSpace
     type_text "$2"; wait_for 0.3 "typed $2"; ni_read
 }
-ni_open() { key ctrl+n; wait_for 1.4 "File > New"; ni_read; }
+ni_open() { # Ctrl+N, then wait for the dialog's first dump (a heavy font can make it slow to open)
+    local t; rm -f "$NI_F"; key ctrl+n; wait_for 1.0 "File > New"
+    for t in 1 2 3 4 5 6 7 8 9 10 11 12; do ni_read; [[ "$NI_OPEN" == 1 ]] && break; wait_for 0.5 "dialog dump"; done
+    wait_for 0.2 "settle"; ni_read
+}
 doc_read() {
     { hover 300 250; wait_for 0.15 "render"; hover 303 251; wait_for 0.25 "render"; } >&2
     read -r _ D_W D_H _ <<< "$(grep -m1 '^CANVAS ' "$DK_DUMP")"
@@ -89,6 +93,26 @@ shift_scroll_up "$NX" "$NY"; wait_for 0.3 "Shift+wheel"; ni_read
 [[ "$NI_H" == 75 ]] && pass "Shift+wheel: +10" || fail "shift wheel: $(ni_s)"
 ni_xy HEIGHT; middle_click "$NX" "$NY"; wait_for 0.3 "middle-click"; ni_read
 [[ "$NI_H" == 200 ]] && pass "middle-click puts HEIGHT back to its starting value" || fail "middle: $(ni_s)"
+
+# --- LINK (WIDTH / HEIGHT keep their shape) and FLIP (swap them) ---
+ni_link() { grep -m1 '^NEWIMGO ' "$NI_F" 2>/dev/null | grep -q '|LINK=1[*|]' && echo 1 || echo 0; }
+ni_click TILE5
+ni_click FLIP
+[[ "$NI_W $NI_H" == "200 320" ]] && pass "FLIP swaps WIDTH and HEIGHT" || fail "flip: $(ni_s)"
+ni_click FLIP
+[[ "$(ni_link)" == 0 ]] && pass "LINK starts off" || fail "link at open: $(grep '^NEWIMGO' "$NI_F")"
+ni_click LINK
+[[ "$(ni_link)" == 1 ]] && pass "LINK turns on" || fail "link on: $(grep '^NEWIMGO' "$NI_F")"
+ni_type WIDTH 640; key Tab; wait_for 0.3 "Tab"; ni_read
+[[ "$NI_W $NI_H" == "640 400" ]] && pass "linked: WIDTH 640 makes HEIGHT 400 (320 x 200's shape)" || fail "link width: $(ni_s)"
+ni_xy HEIGHT; scroll_up "$NX" "$NY"; wait_for 0.3 "wheel"; ni_read
+[[ "$NI_W $NI_H" == "642 401" ]] && pass "linked: the wheel on HEIGHT moves WIDTH too" || fail "link wheel: $(ni_s)"
+ni_click FLIP
+ni_type HEIGHT 320; key Tab; wait_for 0.3 "Tab"; ni_read
+[[ "$NI_W $NI_H" == "200 320" ]] && pass "FLIP while linked: the link takes the new shape" || fail "link flip: $(ni_s)"
+ni_click LINK
+ni_type WIDTH 50; key Tab; wait_for 0.3 "Tab"; ni_read
+[[ "$(ni_link) $NI_W $NI_H" == "0 50 320" ]] && pass "LINK off: WIDTH alone" || fail "link off: $(ni_link) $(ni_s)"
 
 # --- the rest of the settings ---
 ni_click TILE2
@@ -194,7 +218,7 @@ ni_open; nx_read; B0_SHOW=$NX_SHOW
 [[ "$NX_PX" == 1 && -z "$NX_PAL" ]] && pass "opens with 1x1 pixels and the palette CURRENT" || fail "pixel/palette open: px $NX_PX pal [$NX_PAL]"
 ni_click PALETTE
 [[ "$NI_LIST" == 1 ]] && grep -q '^NEWIMGL 2 ' "$NI_F" && pass "PALETTE opens the palette list" || fail "palette list: $(grep '^NEWIMGL' "$NI_F")"
-ni_click ROW2; nx_read; PAL2="$NX_PAL"
+ni_click ROW3; nx_read; PAL2="$NX_PAL"
 [[ -n "$PAL2" && "$NI_LIST" == 0 ]] && pass "a palette picked from the list: $PAL2" || fail "palette pick: [$NX_PAL] list $NI_LIST"
 ni_xy PALETTE; scroll_down "$NX" "$NY"; wait_for 0.3 "wheel"; nx_read; PAL3="$NX_PAL"
 scroll_up "$NX" "$NY"; wait_for 0.3 "wheel"; nx_read
@@ -260,7 +284,9 @@ I=$(nt_idx "ZX SPECTRUM"); nt_show "${I:-0}"; ni_click "LT${I:-0}"; nx_read
     && pass "ZX SPECTRUM: 256 x 192, 1X1, an 8 x 8 grid shown" || fail "zx: px $NX_PX show $NX_SHOW pal [$NX_PAL] $(ni_s)"
 I=$(nt_idx "TIC-80"); nt_show "${I:-0}"; nt_read; [[ "$NT_SCROLL" == "$NT_MAX" ]] && pass "the wheel scrolls to the last row ($NT_SCROLL)" || fail "scroll $NT_SCROLL / $NT_MAX"
 screenshot "new-image-systems-end"
-ni_xy "LT${I:-0}"; double_click "$NX" "$NY"; wait_for 0.9 "double-click TIC-80"; ni_read; doc_read; nd_read
+ni_xy "LT${I:-0}"; double_click "$NX" "$NY"; wait_for 0.9 "double-click TIC-80"; ni_read
+for t in 1 2 3 4 5 6; do [[ "$NI_OPEN" == 0 ]] && break; wait_for 0.5 "dialog closing"; ni_read; done
+doc_read; nd_read
 [[ "$NI_OPEN $NI_RES $D_W $D_H" == "0 1 240 136" && "$ND_PAL" == "TIC-80 (16).GPL" ]] \
     && pass "double-click TIC-80: made at once, 240 x 136, the TIC-80 palette" || fail "tic80: $(ni_s) / $(doc_s) / pal [$ND_PAL]"
 ni_open; nt_read

@@ -10,7 +10,7 @@
 
 ### New image (File → New…, `Ctrl+N`)
 
-File → New first asks about unsaved changes, then opens the **NEW IMAGE** dialog.
+File → New first asks about unsaved changes, then opens the **NEW IMAGE** dialog. The tabs of tiles are on the left; on the right are the CANVAS settings and three columns that set up how you will draw (see *Setting up the drawing* below). A preset can hold all of it. If the dialog doesn't fit your window, the columns scroll.
 
 | Part | What it does |
 | --- | --- |
@@ -19,9 +19,10 @@ File → New first asks about unsaved changes, then opens the **NEW IMAGE** dial
 | SYSTEMS | One tile per machine, with a picture of it and its size: ANSI 80×25 / 80×50, Apple ][ lores / hires, Mac Classic, Atari 2600 / 400 / 800 / 5200 / 7800, Atari ST low / medium / high, Amiga lores (PAL, NTSC) and Workbench, BBC Micro, C=64 hires / multicolor, C=128 VDC, VIC-20, Teletext, ZX Spectrum, Amstrad CPC, CGA, EGA modes 1–4 (QBasic `SCREEN 7`–`10`), VGA, SVGA, Game Boy, NES, SNES, Genesis, MSX, PICO-8 and TIC-80. Clicking one sets the size, palette, pixel shape and grid it needs (the C=64 multicolor tile: 320×200, 2X1 wide pixels, the C=64 palette); the hint line says what it is. BG COLOR, # FRAMES and # LAYERS stay as you set them. Double-click to make the image straight away. Machines with no fixed palette (Amiga lores, SNES, Genesis) keep your current one. |
 | QB | One tile per `SCREEN` mode QB64 has: `SCREEN 0` text (80×25, 40×25, 80×50), 1, 2, 7, 8, 9, 10, 11, 12 and 13. Each sets the mode's size and palette (`SCREEN 13`: 320×200, VGA's 256 colors), with the grid set to its character cell (8×8, 8×14 or 8×16; shown for the text modes) so text and `LOCATE` positions line up. Click to load, double-click to make. |
 | USER | Your saved presets as tiles: click to load one, double-click to make it. |
-| WIDTH / HEIGHT | 1 – 4096 pixels. |
-| BG COLOR | The fill of the Background layer. Click for the color picker; right-click for transparent (the checkerboard, marked CLEAR). |
-| PALETTE | The palette to switch to with the new image: click for the list (each with its first colors), or turn the wheel over it to step through them; a middle-click puts it back. **CURRENT** keeps the palette you have. A C64 or DOS EGA setup is a preset with the palette, size and grid together. |
+| WIDTH / HEIGHT | 1 – 4096 pixels. The **chain** icon beside WIDTH links them: change one and the other follows the shape they had when you linked them. The **flip** icon beside HEIGHT swaps them (portrait ↔ landscape). |
+| FILL | The fill of the Background layer. Click for the color picker; right-click for transparent (the checkerboard, marked CLEAR). |
+| FG / BG | The paint colors the new image starts with (right-click: none). |
+| PALETTE | The palette to switch to with the new image: click for the list (each with its first colors), or turn the wheel over it to step through them; a middle-click puts it back. **CURRENT** keeps the palette you have; **RANDOM** picks a different one every time you make an image. A C64 or DOS EGA setup is a preset with the palette, size and grid together. |
 | PIXEL | **1X1**: square pixels. **2X1**: wide pixels, the old double-width look: the image starts with a 2×1 custom brush painting in the FG color (the Brush tool), on a 2×1 grid snapped to the cell centers, so every stroke lands on whole wide pixels. Picking 2X1 fills in the GRID settings for it and turns SHOW off (a grid every 2 pixels is mostly noise; tick SHOW to have it anyway); picking 1X1 again puts the grid and SHOW back. Any tool that uses the custom brush paints wide pixels; clear the custom brush to draw single pixels again. |
 | # FRAMES | More than 1 makes a sprite sheet of frames that size: as many to a row as fit in 4096 pixels, then more rows. The sheet's size shows above OK. |
 | # LAYERS | Layer 1 is the Background; the others start clear. The top one is selected. |
@@ -29,13 +30,34 @@ File → New first asks about unsaved changes, then opens the **NEW IMAGE** dial
 | GRID OFFSET | Where the grid starts, X / Y in pixels. |
 | OK / Enter | Makes the image, zoomed to fit the window (as Open does). X / Esc cancels. |
 
+**Lists** (palette, tool, font, MyPaint brush, workspace): Home / End / PgUp / PgDn move through them, typing jumps to the first entry starting with what you typed, Enter picks, Esc closes; in long lists (1000+ fonts) the wheel moves 4 rows a notch.
+
 **Number fields:** type in them, Tab / Shift+Tab to move between them, the wheel nudges by 1 (Shift: 10), and a middle-click puts a field back to the value it opened with. Values out of range are pulled into range when you leave the field.
 
-**Presets:** type a name in the PRESET field and click **SAVE** to keep every setting under that name. The **▼** at the end of the name field lists your presets, and so does the **USER** tab: pick one to fill the dialog. Picking a SYSTEMS tile puts its name in the field, so SAVE keeps your own copy of it (with your BG, frames and layers). **DELETE** deletes the named preset (it asks first). A preset named **DEFAULT** is what the dialog opens with, so save your usual setup under DEFAULT to make it the starting point; delete it to go back to DRAW's own defaults (`DEFAULT_CANVAS_SIZE_W/H`, `DEFAULT_LAYER_BG_COLOR`). Presets are small text files in the `NEW-IMAGE-PRESETS` folder of DRAW's data folder (`DRAW --dir-data`). The SYSTEMS and QB tiles are the same kind of file, shipped in `ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/` and `.../QB/` (with a `NAME=` and a `NOTE=` line for the tile and its hint, and for SYSTEMS an `ICON=` line naming its picture in the theme's `IMAGES/NEW-IMAGE/SYSTEMS/` folder).
+**Presets:** type a name in the PRESET field and click **SAVE** to keep every setting under that name: the canvas and the whole setup (every option in the three columns, as set or as DRAW has it now). The **▼** at the end of the name field lists your presets, and so does the **USER** tab: pick one to fill the dialog. Picking a SYSTEMS tile puts its name in the field, so SAVE keeps your own copy of it (with your BG, frames and layers). **DELETE** deletes the named preset (it asks first). A preset named **DEFAULT** is what the dialog opens with, so save your usual setup under DEFAULT to make it the starting point; delete it to go back to DRAW's own defaults (`DEFAULT_CANVAS_SIZE_W/H`, `DEFAULT_LAYER_BG_COLOR`). Presets are small text files in the `NEW-IMAGE-PRESETS` folder of DRAW's data folder (`DRAW --dir-data`). The SYSTEMS and QB tiles are the same kind of file, shipped in `ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/` and `.../QB/` (with a `NAME=` and a `NOTE=` line for the tile and its hint, and for SYSTEMS an `ICON=` line naming its picture in the theme's `IMAGES/NEW-IMAGE/SYSTEMS/` folder).
 
 The grid settings apply to the grid itself (as if you had set them from the Drawer or Settings) and are remembered; SHOW turns the grid on or off for the new image (View → Grid, `'`, still toggles it afterwards). A preset keeps all of it: palette (by its file name, e.g. `PALETTE=EGA (16)`), `PIXEL=1X1` / `2X1` and `GRID_SHOW=1` / `0` are lines of the preset file like the rest.
 
-**The color picker** (BG COLOR) is DRAW's own, at the Color Mixer's size. Right-click it for **Scale**: Auto or 1×–8× (sizes too big for the window are greyed); it opens again at that size with the color you had, and the Color Mixer takes the same Scale.
+#### Setting up the drawing
+
+The three columns on the right set up how you will draw, not just the canvas. An option you leave alone shows what DRAW has now and stays that way. An option you change, or one a preset sets, is applied when you click OK. A middle-click puts an option back to the value the dialog opened with; a right-click sets a color to none / the theme's.
+
+| Section | Options |
+| --- | --- |
+| VIEW | **WORKSPACE**: the workspace to switch to (applied first, so a preset's own tool and colors win over the workspace's start-up ones). **REFERENCE**: an image to trace, fitted to the new canvas (click: pick a file; right-click: none, which clears the one you have), with SHOW and its opacity (5 – 100 %). **CRT**: the CRT effect on / off, and **SETTINGS…**, the regular CRT dialog. Its settings go into the preset; DRAW's own CRT settings only change when you click OK. |
+| GRID | As above, plus the grid line **COLOR** (right-click: the theme's) and **OPACITY** (0 = the theme's). |
+| OVERLAYS | **PIXEL GRID** and the transparency **CHECKS**, each on / off with its strength, and the two check **COLORS**. **ALL** turns the grid, the pixel grid and the checks on or off together. (Settings → Appearance also has *Show Checks* and *Check Strength* now.) |
+| SNAPPING | **ANGLE**: the steps Ctrl+Shift lines snap to: 15°, 30°, 45°, 90°, or **PX**, the clean pixel-art slopes (1:1, 2:1, 1:2 …). **GUIDES**: smart guides SHOW / SNAP. |
+| CHARACTERS | The character grid SHOW / SNAP and the Character Map SHOW, sized to the Text tool's font. |
+| TOOLS | **START WITH**: the tool the image starts with (any of 24, the marquee variants and smart shapes too). **BRUSH SIZE** (odd sizes, 1 – 101), **SHAPE** (round, square, /, \), **EDGES**: anti-aliased or pixel perfect (one or the other). |
+| PAINT | **MODE**: brush, pattern or gradient, with the Drawer's **BRUSH BIN**, **PATTERN** and **GRADIENT** to start on (a small picture of each beside its number; PATTERN has **TILE**, for images up to 512 × 512). **MYPAINT**: the MyPaint brush. **FILL**: Adjust and grid-cell fill. |
+| TEXT | The Text tool, ready for typing: **FONT** (or **RANDOM**, a different font each time), **SIZE** (TrueType fonts; bitmap fonts keep their own) and **AA**, **STYLE** B / I / U / S, **ALIGN**, **SPACING** (MONO, and **CHARACTERS**: Character Mode, which turns the character grid, snap and the map on with it), **OUTLINE** and **SHADOW** with their colors, size and offset. New text uses the FG / BG colors. |
+
+The shipped setups use this. **ANSI 80×25 / 80×50** start on the Text tool in Character Mode, using the CP437 font *QB64 8x16* / *8x8*, with the Character Map open and the character grid shown and snapped, light grey on black. Each **QB** `SCREEN` mode sets its own font: *QB64 8x8*, *8x14* or *8x16*. A preset sets up only the options it names. Picking another preset starts again from DRAW's current state, so the ANSI setup never carries over into the next tile you click.
+
+**Sharing presets:** **EXPORT…** (on the PRESET row) writes the dialog as a `.nip` file wherever you choose. It also copies the files the preset uses that DRAW doesn't ship (the reference image, your own palette, a font you installed yourself), so the folder works on another machine. **IMPORT…** adds such a `.nip` to your USER presets and loads it. It puts the files from beside it where DRAW looks for them (the reference image with your presets, the palette in your palettes, the font in your fonts). If you already have a preset of that name, it asks before replacing it.
+
+**The color picker** (FILL) is DRAW's own, at the Color Mixer's size. Right-click it for **Scale**: Auto or 1×–8× (sizes too big for the window are greyed); it opens again at that size with the color you had, and the Color Mixer takes the same Scale.
 
 The dialog's icons are their own black-and-white images in the theme's `IMAGES/NEW-IMAGE/` folder (DEFAULT's when a theme has none), so a theme can redraw them. In Theme Edit mode (``Ctrl+Alt+` ``) the dialog can be inspected like the rest of DRAW: open it from the inspector's **DIALOGS ▸ NEW IMAGE** and point at a tile, field, list or icon to see its theme colors and image file.
 
