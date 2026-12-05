@@ -81,6 +81,19 @@ Rick on 2026-12-04.
 - The dialog's icons are its own (`IMAGES/NEW-IMAGE/`, black and white, from the Drawer's) so
   they can be redrawn; every part is visible to Theme Edit.
 
+Then (same day, Rick: "make the places that are red rect actual checkboxes", "the red x
+button is not right", "these controls look weird - check the settings for similar
+controls - it should be consistent", "the size of the color picker isn't scaleable"):
+
+- SHOW and SNAP are checkboxes, as Settings' (their icons are gone).
+- The title bar close is a drawn cross (red box under the pointer), as the floating
+  windows', not a red boxed X; new theme keys `DIALOG_CLOSE_FG / _HOVER_BG / _HOVER_FG`.
+- PRESET row: the arrow sits in the end of the name field (one drop-down), SAVE and
+  DELETE are plain buttons, all one height.
+- BG COLOR opens DRAW's own picker (themed, at the Color Mixer's Scale - it was the bare
+  library one at 1x). Right-click the picker: Scale (Auto / 1x-8x, too big = greyed); it
+  opens again at that size. The CRT dialog's three pickers had the same bare call.
+
 ## Code
 
 - `GUI/NEW-IMAGE.BI/BM` (`NEWIMG_`): the dialog, presets and QA dump.

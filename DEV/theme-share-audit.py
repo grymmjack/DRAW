@@ -35,7 +35,7 @@ OWNERS = {
     "DIALOG_SLIDER_": {"DIALOG_DRAW_SLIDER", "SW_DRAW_SLIDER"},
     # dialog checkboxes + radios
     "DIALOG_CHECKBOX_": {"SW_DRAW_CHECKBOX", "SW_DRAW_RADIO", "CTRL_DRAW_CHECK", "DIALOG_CRT_DRAW_CHECKBOX",
-                         "PA_DRAW_CHECKBOX_COLORED", "EXTRACT_DRAW_CHECKBOX", "LOSPEC_SHOW_DIALOG"},
+                         "PA_DRAW_CHECKBOX_COLORED", "EXTRACT_DRAW_CHECKBOX", "LOSPEC_SHOW_DIALOG", "NEWIMG_CHECKBOX"},
     # dialog tabs
     "DIALOG_TAB_": {"SETTINGS_DRAW_TABS"},
     # the Color Mixer / Color Picker's own (QB64_GJ_LIB COLOR_PICKER CP_THEME) - panels use PANEL_

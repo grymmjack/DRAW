@@ -136,6 +136,20 @@ ni_click OK; doc_read
 ni_open; ni_click LIST; ni_click ROW2
 ni_xy BG; right_click "$NX" "$NY"; wait_for 0.3 "right-click BG"; ni_read
 [[ "$NI_BG" == 00000000 ]] && pass "right-click BG COLOR: transparent" || fail "clear bg: $(ni_s)"
+# BG COLOR left-click: DRAW's picker (themed, at the Color Mixer's Scale); a
+# right-click on the picker is its Scale menu, after which it opens again at
+# the new Scale; Enter there = OK (white: the colour a clear BG starts from)
+MD="$DK_DUMP.modal"; rm -f "$MD"
+ni_xy BG; click "$NX" "$NY"; wait_for 1.5 "the picker"
+grep -q '^MODAL picker ' "$MD" && pass "click BG COLOR: the picker opens ($(head -1 "$MD"))" || fail "no picker: $(cat "$MD" 2>/dev/null)"
+right_click $(( VP_W / 2 )) $(( VP_H / 2 )); wait_for 1.0 "the picker's menu"
+grep -q '^MODAL pickmenu ' "$MD" && grep -q '^ROW 101 ' "$MD" && pass "right-click the picker: its Scale menu" || fail "no menu: $(cat "$MD" 2>/dev/null)"
+read -r _ _ rx ry rw rh <<< "$(grep -m1 '^ROW 101 ' "$MD")"
+click $(( rx + rw / 2 )) $(( ry + rh / 2 )); wait_for 1.5 "Scale 1x"
+grep -q '^MODAL picker 1 ' "$MD" && pass "Scale: 1x - the picker opens again at 1x" || fail "rescale: $(cat "$MD" 2>/dev/null)"
+key Return; wait_for 1.0 "picker OK"; ni_read
+[[ "$NI_OPEN $NI_BG" == "1 FFFFFFFF" ]] && pass "picker OK: BG COLOR white, NEW IMAGE still open" || fail "picked: $(ni_s)"
+ni_xy BG; right_click "$NX" "$NY"; wait_for 0.3 "clear BG again"; ni_read
 ni_click OK; doc_read
 [[ "$L1PX" == 00000000 ]] && pass "layer 1 clear" || fail "cleared doc: $(doc_s)"
 

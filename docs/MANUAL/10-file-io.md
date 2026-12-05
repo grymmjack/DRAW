@@ -21,15 +21,17 @@ File → New first asks about unsaved changes, then opens the **NEW IMAGE** dial
 | PIXEL | **1X1**: square pixels. **2X1**: wide pixels, the old double-width look: the image starts with a 2×1 custom brush painting in the FG color (the Brush tool), on a 2×1 grid snapped to the cell centers, so every stroke lands on whole wide pixels. Picking 2X1 fills in the GRID settings for it; picking 1X1 again puts the grid back. Any tool that uses the custom brush paints wide pixels; clear the custom brush to draw single pixels again. |
 | # FRAMES | More than 1 makes a sprite sheet of frames that size: as many to a row as fit in 4096 pixels, then more rows. The sheet's size shows above OK. |
 | # LAYERS | Layer 1 is the Background; the others start clear. The top one is selected. |
-| GRID | SHOW: whether the grid is on for the new image. TYPE (square, isometric, 45°, hex), cell WIDTH / HEIGHT (1 – 512), and SNAP: snap on/off, then snap to the cell edges or the cell centers. |
+| GRID | SHOW (a checkbox): whether the grid is on for the new image. TYPE (square, isometric, 45°, hex), cell WIDTH / HEIGHT (1 – 512), and SNAP: a checkbox for snap on/off, then snap to the cell edges or the cell centers. |
 | GRID OFFSET | Where the grid starts, X / Y in pixels. |
 | OK / Enter | Makes the image. X / Esc cancels. |
 
 **Number fields:** type in them, Tab / Shift+Tab to move between them, the wheel nudges by 1 (Shift: 10), and a middle-click puts a field back to the value it opened with. Values out of range are pulled into range when you leave the field.
 
-**Presets:** type a name in the PRESET field and click **SAVE** to keep every setting under that name. The **▼** button lists your presets: pick one to fill the dialog. **X** deletes the named preset (it asks first). A preset named **DEFAULT** is what the dialog opens with, so save your usual setup under DEFAULT to make it the starting point; delete it to go back to DRAW's own defaults (`DEFAULT_CANVAS_SIZE_W/H`, `DEFAULT_LAYER_BG_COLOR`). Presets are small text files in the `NEW-IMAGE-PRESETS` folder of DRAW's data folder (`DRAW --dir-data`).
+**Presets:** type a name in the PRESET field and click **SAVE** to keep every setting under that name. The **▼** at the end of the name field lists your presets: pick one to fill the dialog. **DELETE** deletes the named preset (it asks first). A preset named **DEFAULT** is what the dialog opens with, so save your usual setup under DEFAULT to make it the starting point; delete it to go back to DRAW's own defaults (`DEFAULT_CANVAS_SIZE_W/H`, `DEFAULT_LAYER_BG_COLOR`). Presets are small text files in the `NEW-IMAGE-PRESETS` folder of DRAW's data folder (`DRAW --dir-data`).
 
 The grid settings apply to the grid itself (as if you had set them from the Drawer or Settings) and are remembered; SHOW turns the grid on or off for the new image (View → Grid, `'`, still toggles it afterwards). A preset keeps all of it: palette (by its file name, e.g. `PALETTE=EGA (16)`), `PIXEL=1X1` / `2X1` and `GRID_SHOW=1` / `0` are lines of the preset file like the rest.
+
+**The color picker** (BG COLOR) is DRAW's own, at the Color Mixer's size. Right-click it for **Scale**: Auto or 1×–8× (sizes too big for the window are greyed); it opens again at that size with the color you had, and the Color Mixer takes the same Scale.
 
 The dialog's icons are their own black-and-white images in the theme's `IMAGES/NEW-IMAGE/` folder (DEFAULT's when a theme has none), so a theme can redraw them. In Theme Edit mode (``Ctrl+Alt+` ``) the dialog can be inspected like the rest of DRAW: open it from the inspector's **DIALOGS ▸ NEW IMAGE** and point at a tile, field, list or icon to see its theme colors and image file.
 

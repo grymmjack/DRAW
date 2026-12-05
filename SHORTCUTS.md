@@ -112,13 +112,13 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Tab` / `Shift+Tab` | Next / previous field (selects its text) |
 | Wheel over a number field | ±1 (`Shift`: ±10) |
 | Middle-click a number field | Back to the value it opened with |
-| Click / right-click BG COLOR | Color picker / transparent |
+| Click / right-click BG COLOR | Color picker / transparent (right-click the picker for its Scale) |
 | Click PALETTE · wheel over it · middle-click it | The palette list · next / previous palette · back to CURRENT |
 | PIXEL 1X1 / 2X1 | Square / wide pixels (2X1: a 2×1 FG brush on a 2×1 snapped grid) |
-| GRID SHOW | The grid on / off for the new image |
-| `▼` · SAVE · X (PRESET row) | Pick a preset · save the settings under the typed name · delete that preset (asks) |
+| GRID SHOW · SNAP checkboxes | The grid on / off for the new image · snap on / off |
+| `▼` (end of the name field) · SAVE · DELETE (PRESET row) | Pick a preset · save the settings under the typed name · delete that preset (asks) |
 | `Enter` | OK — make the image |
-| `Esc` / title-bar X | Cancel |
+| `Esc` / the title bar's close cross | Cancel |
 
 ### Reference image
 | Keys | Action |

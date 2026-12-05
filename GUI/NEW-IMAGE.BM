@@ -601,13 +601,49 @@ END SUB
 
 
 ''
-' A small down arrow (the drop-down lists), left edge x, top y.
-SUB NEWIMG_arrow (x AS INTEGER, y AS INTEGER, c AS _UNSIGNED LONG)
-    LINE (x, y)-(x + 6, y), c
-    LINE (x + 1, y + 1)-(x + 5, y + 1), c
-    LINE (x + 2, y + 2)-(x + 4, y + 2), c
-    PSET (x + 3, y + 3), c
+' The drop-down arrow: a small down triangle (7 x 4) in the field colour, centred
+' in a gutter of width w at x (box top y, height h). Drawn, not CHR$(25): the
+' theme font has no arrow there.
+SUB NEWIMG_arrow (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    DIM ax AS INTEGER, ay AS INTEGER, c AS _UNSIGNED LONG
+    ax = x + (w - 7) \ 2: ay = y + (h - 4) \ 2: c = THEME.DIALOG_field_fg~&
+    LINE (ax, ay)-(ax + 6, ay), c
+    LINE (ax + 1, ay + 1)-(ax + 5, ay + 1), c
+    LINE (ax + 2, ay + 2)-(ax + 4, ay + 2), c
+    PSET (ax + 3, ay + 3), c
 END SUB
+
+
+''
+' A checkbox as Settings' (SW_draw_checkbox): an (SW_CHECKBOX_SIZE + 1) px box,
+' checked = filled with an X; the label (if any) to its right. Hover lights the
+' border over the box and its label.
+SUB NEWIMG_checkbox (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, checked AS INTEGER, label AS STRING, pk AS STRING)
+    DIM b AS INTEGER, w AS INTEGER
+    b = SW_CHECKBOX_SIZE
+    w = NEWIMG_checkbox_w%(label)
+    IF checked THEN
+        LINE (x + 2, y + 2)-(x + b - 2, y + b - 2), THEME.DIALOG_checkbox_checked_bg~&, BF
+        LINE (x + 3, y + 3)-(x + b - 3, y + b - 3), THEME.DIALOG_checkbox_mark~&
+        LINE (x + 3, y + b - 3)-(x + b - 3, y + 3), THEME.DIALOG_checkbox_mark~&
+    ELSE
+        LINE (x + 1, y + 1)-(x + b - 1, y + b - 1), THEME.DIALOG_checkbox_bg~&, BF
+    END IF
+    IF DIALOG_point_in%(ctx, x, y, w, b) THEN
+        LINE (x, y)-(x + b, y + b), THEME.DIALOG_checkbox_hover_border~&, B
+    ELSE
+        LINE (x, y)-(x + b, y + b), THEME.DIALOG_checkbox_border~&, B
+    END IF
+    IF LEN(label) THEN
+        COLOR THEME.DIALOG_label_fg~&
+        _UPRINTSTRING (x + b + 6, y + (b + 1 - _FONTHEIGHT) \ 2 + 1), UCASE$(label)
+    END IF
+    IF THEMEED.started THEN THEMEED_seen _DEST, pk, "", "CHECKBOX " + UCASE$(_IIF(LEN(label), label, "SNAP")), x, y, w + 1, b + 1, "@NEWIMG_checkbox"
+END SUB
+
+FUNCTION NEWIMG_checkbox_w% (label AS STRING)
+    IF LEN(label) THEN NEWIMG_checkbox_w% = SW_CHECKBOX_SIZE + 6 + _PRINTWIDTH(UCASE$(label)) ELSE NEWIMG_checkbox_w% = SW_CHECKBOX_SIZE
+END FUNCTION
 
 
 ''
@@ -615,16 +651,29 @@ END SUB
 ' an arrow; clicking it opens the palette list.
 SUB NEWIMG_dropdown (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, txt AS STRING, faint AS INTEGER)
     DIM t AS STRING
-    LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_field_bg~&, BF
-    LINE (x, y)-(x + w - 1, y + h - 1), _IIF(DIALOG_point_in%(ctx, x, y, w, h), THEME.DIALOG_field_active_border~&, THEME.DIALOG_field_border~&), B
+    LINE (x, y)-(x + w - 1, y + h - 1), _IIF(DIALOG_point_in%(ctx, x, y, w - 1, h - 1), THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
+    LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_field_border~&, B
     t = txt
     DO WHILE LEN(t) > 1 _ANDALSO _PRINTWIDTH(t) > w - 14
         t = LEFT$(t, LEN(t) - 1)
     LOOP
     COLOR _IIF(faint, THEME.DIALOG_field_hint_fg~&, THEME.DIALOG_field_fg~&)
     _UPRINTSTRING (x + 3, y + (h - _FONTHEIGHT) \ 2 + 1), t
-    NEWIMG_arrow x + w - 10, y + 5, THEME.DIALOG_field_fg~&
+    NEWIMG_arrow x + w - 13, y, 12, h
     IF THEMEED.started THEN THEMEED_seen _DEST, "NI:CANVAS", "", "DROPDOWN PALETTE", x, y, w, h, "@NEWIMG_dropdown"
+END SUB
+
+
+''
+' The preset name's list arrow: the right end of the name field's box (it
+' shares the field's right border), so the two read as one drop-down.
+SUB NEWIMG_combo_arrow (ctx AS DIALOG_CTX, focused AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER
+    x = NEWIMG_PS_ARROWX: y = NEWIMG_PS_Y: w = NEWIMG_PS_ARROWW + 1: h = 13
+    LINE (x, y)-(x + w - 1, y + h - 1), _IIF(DIALOG_point_in%(ctx, x, y, w - 1, h - 1), THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
+    LINE (x, y)-(x + w - 1, y + h - 1), _IIF(focused, THEME.DIALOG_field_active_border~&, THEME.DIALOG_field_border~&), B
+    NEWIMG_arrow x, y, w, h
+    IF THEMEED.started THEN THEMEED_seen _DEST, "NI:PRESET", "", "DROPDOWN PRESETS", x, y, w, h, "@NEWIMG_combo_arrow"
 END SUB
 
 
@@ -716,7 +765,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
     DIM hint AS STRING, flash AS STRING, flashT AS DOUBLE, sheetW AS LONG, sheetH AS LONG, sh AS NEWIMG_SPEC
     DIM listOpen AS INTEGER, listN AS INTEGER, listTop AS INTEGER, listX AS INTEGER, listY AS INTEGER, listW AS INTEGER, listRows AS INTEGER
     DIM shiftDown AS INTEGER, qa AS STRING, qaWas AS STRING, oldFont AS LONG, palN AS INTEGER, palRow AS INTEGER
-    DIM gmOrder(0 TO 3) AS INTEGER, ico(0 TO 9) AS LONG, icoF(0 TO 9) AS STRING, gmName(0 TO 3) AS STRING
+    DIM gmOrder(0 TO 3) AS INTEGER, ico(0 TO 7) AS LONG, icoF(0 TO 7) AS STRING, gmName(0 TO 3) AS STRING
     REDIM names(0 TO 0) AS STRING, pnames(1 TO 1) AS STRING, pidx(1 TO 1) AS INTEGER
 
     ' --- the values: the DEFAULT preset when there is one, else the factory ones ---
@@ -728,13 +777,13 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
     NEWIMG_PRESET_NAME = NEWIMG_DEFAULT_NAME
     palN = NEWIMG_palette_list%(pnames(), pidx())
 
-    ' --- icons (IMAGES/NEW-IMAGE): grid types drawn square, iso, 45, hex; show;
-    '     snap, edge, centre; pixel 1x1, 2x1 ---
+    ' --- icons (IMAGES/NEW-IMAGE): grid types drawn square, iso, 45, hex; snap
+    '     to edges, centres; pixel 1x1, 2x1 (SHOW and SNAP are checkboxes) ---
     gmOrder(0) = GRID_MODE_SQUARE: gmOrder(1) = GRID_MODE_ISOMETRIC
     gmOrder(2) = GRID_MODE_DIAGONAL: gmOrder(3) = GRID_MODE_HEX
     gmName(0) = "SQUARE": gmName(1) = "ISOMETRIC": gmName(2) = "45 DEGREE": gmName(3) = "HEX"
-    lbl = "grid-rect grid-iso grid-45 grid-hex grid-show grid-snap grid-snap-edge grid-snap-center pixel-1x1 pixel-2x1 "
-    FOR i = 0 TO 9
+    lbl = "grid-rect grid-iso grid-45 grid-hex grid-snap-edge grid-snap-center pixel-1x1 pixel-2x1 "
+    FOR i = 0 TO 7
         f = INSTR(lbl, " "): icoF(i) = LEFT$(lbl, f - 1) + ".png": lbl = MID$(lbl, f + 1)
         ico(i) = NEWIMG_icon&(icoF(i))
     NEXT i
@@ -749,7 +798,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
     NEWIMG_FY(NEWIMG_F_OX) = NEWIMG_OY + 14
     NEWIMG_FY(NEWIMG_F_OY) = NEWIMG_OY + 29
     FOR f = NEWIMG_F_W TO NEWIMG_F_OY: NEWIMG_FX(f) = NEWIMG_FLDX: NEWIMG_FW(f) = 44: NEXT f
-    NEWIMG_FX(NEWIMG_F_NAME) = NEWIMG_RX + 8: NEWIMG_FY(NEWIMG_F_NAME) = NEWIMG_PY + 20: NEWIMG_FW(NEWIMG_F_NAME) = 84
+    NEWIMG_FX(NEWIMG_F_NAME) = NEWIMG_RX + 8: NEWIMG_FY(NEWIMG_F_NAME) = NEWIMG_PS_Y: NEWIMG_FW(NEWIMG_F_NAME) = NEWIMG_PS_NAMEW
 
     POINTER_hide_for_dialog
     DIALOG_init ctx, NEWIMG_W, NEWIMG_H
@@ -886,7 +935,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
             IF rClick THEN s.bg = _RGBA32(0, 0, 0, 0)
             IF ctx.justClicked THEN
                 ctx.justClicked = FALSE
-                v = CP_pick_color&("BACKGROUND COLOR", _IIF(_ALPHA32(s.bg) = 0, _RGB32(255, 255, 255), s.bg))
+                v = DRAW_pick_color&("Background Color", _IIF(_ALPHA32(s.bg) = 0, _RGB32(255, 255, 255), s.bg))
                 IF CP_STATE.result = CP_RESULT_OK THEN s.bg = _RGB32(_RED32(v), _GREEN32(v), _BLUE32(v))
                 ctx.inputArmed = FALSE ' (the picker's closing click is not ours)
             END IF
@@ -916,20 +965,20 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         IF DIALOG_hit%(ctx, NEWIMG_FLDX + 18, NEWIMG_Y0 + 59, 15, 14) THEN NEWIMG_set_pixel s, fs, 2: NEWIMG_fields_show s
 
         ' grid show / type / snap / align
-        IF DIALOG_hit%(ctx, NEWIMG_FLDX, NEWIMG_GY - 3, 15, 14) THEN s.gridShow = NOT s.gridShow
+        IF DIALOG_hit%(ctx, NEWIMG_FLDX, NEWIMG_SHOW_Y, NEWIMG_checkbox_w%("SHOW"), SW_CHECKBOX_SIZE) THEN s.gridShow = NOT s.gridShow
         FOR i = 0 TO 3
             IF DIALOG_hit%(ctx, NEWIMG_FLDX + i * 18, NEWIMG_GY + 13, 15, 14) THEN s.gridMode = gmOrder(i)
         NEXT i
-        IF DIALOG_hit%(ctx, NEWIMG_FLDX, NEWIMG_GY + 59, 15, 14) THEN s.gridSnap = NOT s.gridSnap
+        IF DIALOG_hit%(ctx, NEWIMG_FLDX, NEWIMG_SNAP_Y, SW_CHECKBOX_SIZE, SW_CHECKBOX_SIZE) THEN s.gridSnap = NOT s.gridSnap
         IF DIALOG_hit%(ctx, NEWIMG_FLDX + 18, NEWIMG_GY + 59, 15, 14) THEN s.gridAlign = GRID_ALIGN_CORNER
         IF DIALOG_hit%(ctx, NEWIMG_FLDX + 36, NEWIMG_GY + 59, 15, 14) THEN s.gridAlign = GRID_ALIGN_CENTER
 
         ' OK, close
         IF DIALOG_hit%(ctx, NEWIMG_RX + NEWIMG_RW - 52, NEWIMG_LY + NEWIMG_RH - 26, 44, 18) THEN ctx.done = TRUE: ctx.result = TRUE
-        IF DIALOG_hit%(ctx, NEWIMG_W - 19, 2, 15, 13) THEN ctx.done = TRUE: ctx.result = FALSE
+        IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
 
         ' presets: the list, SAVE, delete
-        IF DIALOG_hit%(ctx, NEWIMG_RX + 93, NEWIMG_PY + 20, 11, 13) THEN
+        IF DIALOG_hit%(ctx, NEWIMG_PS_ARROWX, NEWIMG_PS_Y, NEWIMG_PS_ARROWW, 12) THEN
             listN = NEWIMG_preset_list%(names())
             IF listN > 0 THEN
                 listOpen = NEWIMG_LIST_PRESETS: listTop = 0
@@ -937,7 +986,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                 flash = "NO PRESETS SAVED YET": flashT = TIMER
             END IF
         END IF
-        IF DIALOG_hit%(ctx, NEWIMG_RX + 108, NEWIMG_PY + 20, 34, 13) THEN
+        IF DIALOG_hit%(ctx, NEWIMG_PS_SAVEX, NEWIMG_PS_Y, NEWIMG_PS_SAVEW, 12) THEN
             NEWIMG_clamp s: NEWIMG_fields_show s
             IF NEWIMG_preset_save%(NEWIMG_PRESET_NAME, s) THEN
                 NEWIMG_PRESET_NAME = PENPR_clean$(NEWIMG_PRESET_NAME): NEWIMG_fields_show s
@@ -946,7 +995,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                 flash = "TYPE A NAME TO SAVE UNDER": flashT = TIMER
             END IF
         END IF
-        IF DIALOG_hit%(ctx, NEWIMG_RX + 146, NEWIMG_PY + 20, 13, 13) THEN
+        IF DIALOG_hit%(ctx, NEWIMG_PS_DELX, NEWIMG_PS_Y, NEWIMG_PS_DELW, 12) THEN
             lbl = PENPR_clean$(NEWIMG_PRESET_NAME)
             IF LEN(lbl) _ANDALSO _FILEEXISTS(NEWIMG_file$(lbl)) THEN
                 IF DRAW_message_box%("Delete Preset", "Delete the preset " + CHR$(34) + lbl + CHR$(34) + "?", MB_BTN_YES_NO, MB_ICON_WARNING) = MB_RESULT_1 THEN
@@ -973,13 +1022,16 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         IF DIALOG_point_in%(ctx, NEWIMG_FLDX, NEWIMG_Y0 + 45, 80, 13) THEN hint = "CLICK: PICK A PALETTE. WHEEL: NEXT / PREVIOUS"
         IF DIALOG_point_in%(ctx, NEWIMG_FLDX, NEWIMG_Y0 + 59, 15, 14) THEN hint = "1X1: SQUARE PIXELS"
         IF DIALOG_point_in%(ctx, NEWIMG_FLDX + 18, NEWIMG_Y0 + 59, 15, 14) THEN hint = "2X1: WIDE PIXELS - 2X1 BRUSH, 2X1 SNAP GRID"
-        IF DIALOG_point_in%(ctx, NEWIMG_FLDX, NEWIMG_GY - 3, 15, 14) THEN hint = "SHOW THE GRID ON THE NEW IMAGE"
+        IF DIALOG_point_in%(ctx, NEWIMG_FLDX, NEWIMG_SHOW_Y, NEWIMG_checkbox_w%("SHOW"), SW_CHECKBOX_SIZE) THEN hint = "SHOW THE GRID ON THE NEW IMAGE"
         FOR i = 0 TO 3
             IF DIALOG_point_in%(ctx, NEWIMG_FLDX + i * 18, NEWIMG_GY + 13, 15, 14) THEN hint = "GRID: " + gmName(i)
         NEXT i
-        IF DIALOG_point_in%(ctx, NEWIMG_FLDX, NEWIMG_GY + 59, 15, 14) THEN hint = "SNAP TO THE GRID"
+        IF DIALOG_point_in%(ctx, NEWIMG_FLDX, NEWIMG_SNAP_Y, SW_CHECKBOX_SIZE, SW_CHECKBOX_SIZE) THEN hint = "SNAP TO THE GRID"
         IF DIALOG_point_in%(ctx, NEWIMG_FLDX + 18, NEWIMG_GY + 59, 15, 14) THEN hint = "SNAP TO CELL EDGES"
         IF DIALOG_point_in%(ctx, NEWIMG_FLDX + 36, NEWIMG_GY + 59, 15, 14) THEN hint = "SNAP TO CELL CENTERS"
+        IF DIALOG_point_in%(ctx, NEWIMG_PS_ARROWX, NEWIMG_PS_Y, NEWIMG_PS_ARROWW, 12) THEN hint = "THE SAVED PRESETS: CLICK ONE TO LOAD IT"
+        IF DIALOG_point_in%(ctx, NEWIMG_PS_SAVEX, NEWIMG_PS_Y, NEWIMG_PS_SAVEW, 12) THEN hint = "SAVE THESE SETTINGS UNDER THE NAME"
+        IF DIALOG_point_in%(ctx, NEWIMG_PS_DELX, NEWIMG_PS_Y, NEWIMG_PS_DELW, 12) THEN hint = "DELETE THE PRESET OF THIS NAME"
         FOR i = 1 TO NEWIMG_TILE_COUNT
             NEWIMG_tile_rect i, tx, ty, tw, th
             IF DIALOG_point_in%(ctx, tx, ty, tw, th) THEN hint = "DOUBLE-CLICK: MAKE IT NOW"
@@ -990,7 +1042,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         ' ===== draw =====
         DIALOG_draw_frame ctx, "NEW IMAGE"
         _FONT ctx.fontH
-        DIALOG_draw_button_role ctx, NEWIMG_W - 19, 2, 15, 13, "X", DLG_BTN_DANGER
+        DIALOG_draw_close ctx
 
         ' --- the tiles ---
         NEWIMG_panel NEWIMG_LX, NEWIMG_LY, NEWIMG_LW, NEWIMG_H - NEWIMG_LY - 6, "SIZES", "NI:SIZES"
@@ -1018,14 +1070,13 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
             NEWIMG_dropdown ctx, NEWIMG_FLDX, NEWIMG_Y0 + 45, 80, 13, "CURRENT", TRUE
         END IF
         DIALOG_draw_label ctx, NEWIMG_RX + 14, NEWIMG_Y0 + 63, "PIXEL"
-        NEWIMG_icon_button ctx, NEWIMG_FLDX, NEWIMG_Y0 + 59, ico(8), (s.pxW = 1), "PIXEL 1X1", icoF(8), "NI:CANVAS"
-        NEWIMG_icon_button ctx, NEWIMG_FLDX + 18, NEWIMG_Y0 + 59, ico(9), (s.pxW = 2), "PIXEL 2X1", icoF(9), "NI:CANVAS"
+        NEWIMG_icon_button ctx, NEWIMG_FLDX, NEWIMG_Y0 + 59, ico(6), (s.pxW = 1), "PIXEL 1X1", icoF(6), "NI:CANVAS"
+        NEWIMG_icon_button ctx, NEWIMG_FLDX + 18, NEWIMG_Y0 + 59, ico(7), (s.pxW = 2), "PIXEL 2X1", icoF(7), "NI:CANVAS"
         DIALOG_draw_label ctx, NEWIMG_RX + 14, NEWIMG_Y0 + 78, "# FRAMES"
         DIALOG_draw_label ctx, NEWIMG_RX + 14, NEWIMG_Y0 + 93, "# LAYERS"
 
         NEWIMG_header NEWIMG_RX + 8, NEWIMG_GY, "GRID", "NI:CANVAS"
-        DIALOG_draw_label ctx, NEWIMG_FLDX - 30, NEWIMG_GY, "SHOW"
-        NEWIMG_icon_button ctx, NEWIMG_FLDX, NEWIMG_GY - 3, ico(4), s.gridShow, "SHOW GRID", icoF(4), "NI:CANVAS"
+        NEWIMG_checkbox ctx, NEWIMG_FLDX, NEWIMG_SHOW_Y, s.gridShow, "SHOW", "NI:CANVAS"
         DIALOG_draw_label ctx, NEWIMG_RX + 14, NEWIMG_GY + 16, "TYPE"
         FOR i = 0 TO 3
             NEWIMG_icon_button ctx, NEWIMG_FLDX + i * 18, NEWIMG_GY + 13, ico(i), (s.gridMode = gmOrder(i)), "GRID " + gmName(i), icoF(i), "NI:CANVAS"
@@ -1033,9 +1084,9 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         DIALOG_draw_label ctx, NEWIMG_RX + 14, NEWIMG_GY + 33, "WIDTH"
         DIALOG_draw_label ctx, NEWIMG_RX + 14, NEWIMG_GY + 48, "HEIGHT"
         DIALOG_draw_label ctx, NEWIMG_RX + 14, NEWIMG_GY + 62, "SNAP"
-        NEWIMG_icon_button ctx, NEWIMG_FLDX, NEWIMG_GY + 59, ico(5), s.gridSnap, "SNAP", icoF(5), "NI:CANVAS"
-        NEWIMG_icon_button ctx, NEWIMG_FLDX + 18, NEWIMG_GY + 59, ico(6), (s.gridAlign = GRID_ALIGN_CORNER), "SNAP EDGE", icoF(6), "NI:CANVAS"
-        NEWIMG_icon_button ctx, NEWIMG_FLDX + 36, NEWIMG_GY + 59, ico(7), (s.gridAlign = GRID_ALIGN_CENTER), "SNAP CENTER", icoF(7), "NI:CANVAS"
+        NEWIMG_checkbox ctx, NEWIMG_FLDX, NEWIMG_SNAP_Y, s.gridSnap, "", "NI:CANVAS"
+        NEWIMG_icon_button ctx, NEWIMG_FLDX + 18, NEWIMG_GY + 59, ico(4), (s.gridAlign = GRID_ALIGN_CORNER), "SNAP EDGE", icoF(4), "NI:CANVAS"
+        NEWIMG_icon_button ctx, NEWIMG_FLDX + 36, NEWIMG_GY + 59, ico(5), (s.gridAlign = GRID_ALIGN_CENTER), "SNAP CENTER", icoF(5), "NI:CANVAS"
 
         NEWIMG_header NEWIMG_RX + 8, NEWIMG_OY, "GRID OFFSET", "NI:CANVAS"
         DIALOG_draw_label ctx, NEWIMG_RX + 14, NEWIMG_OY + 17, "X"
@@ -1052,10 +1103,9 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         ' --- PRESET ---
         NEWIMG_panel NEWIMG_RX, NEWIMG_PY, NEWIMG_RW, NEWIMG_H - NEWIMG_PY - 6, "PRESET", "NI:PRESET"
         NEWIMG_header NEWIMG_RX + 8, NEWIMG_PY + 6, "PRESET", "NI:PRESET"
-        DIALOG_draw_button_role ctx, NEWIMG_RX + 93, NEWIMG_PY + 20, 11, 13, "", DLG_BTN_PLAIN
-        NEWIMG_arrow NEWIMG_RX + 96, NEWIMG_PY + 25, THEME.DIALOG_button_fg~&
-        DIALOG_draw_button_role ctx, NEWIMG_RX + 108, NEWIMG_PY + 20, 34, 13, "SAVE", DLG_BTN_ACCENT
-        DIALOG_draw_button_role ctx, NEWIMG_RX + 146, NEWIMG_PY + 20, 13, 13, "X", DLG_BTN_DANGER
+        NEWIMG_combo_arrow ctx, (NEWIMG_focused% = NEWIMG_F_NAME) _ORELSE (listOpen = NEWIMG_LIST_PRESETS)
+        DIALOG_draw_button_role ctx, NEWIMG_PS_SAVEX, NEWIMG_PS_Y, NEWIMG_PS_SAVEW, 12, "SAVE", DLG_BTN_PLAIN
+        DIALOG_draw_button_role ctx, NEWIMG_PS_DELX, NEWIMG_PS_Y, NEWIMG_PS_DELW, 12, "DELETE", DLG_BTN_PLAIN
 
         ' --- the text fields ---
         oldFont = _FONT
@@ -1101,7 +1151,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
     NEXT f
     TI_set_font tiOldId, tiOldW, tiOldH
     IF tiFont > 16 THEN _FREEFONT tiFont
-    FOR i = 0 TO 9
+    FOR i = 0 TO 7
         IF ico(i) < -1 THEN _FREEIMAGE ico(i)
     NEXT i
     DIALOG_cleanup ctx
@@ -1154,23 +1204,23 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
         r = r + NEWIMG_qa_ctl$(ctx, "PX2", NEWIMG_FLDX + 18, NEWIMG_Y0 + 59, 15, 14)
         r = r + NEWIMG_qa_ctl$(ctx, "FRAMES", NEWIMG_FX(NEWIMG_F_FRAMES), NEWIMG_FY(NEWIMG_F_FRAMES), NEWIMG_FW(NEWIMG_F_FRAMES), 13)
         r = r + NEWIMG_qa_ctl$(ctx, "LAYERS", NEWIMG_FX(NEWIMG_F_LAYERS), NEWIMG_FY(NEWIMG_F_LAYERS), NEWIMG_FW(NEWIMG_F_LAYERS), 13)
-        r = r + NEWIMG_qa_ctl$(ctx, "SHOW", NEWIMG_FLDX, NEWIMG_GY - 3, 15, 14)
+        r = r + NEWIMG_qa_ctl$(ctx, "SHOW", NEWIMG_FLDX, NEWIMG_SHOW_Y, SW_CHECKBOX_SIZE, SW_CHECKBOX_SIZE)
         FOR i = 0 TO 3
             r = r + NEWIMG_qa_ctl$(ctx, "GTYPE" + _TRIM$(STR$(i)), NEWIMG_FLDX + i * 18, NEWIMG_GY + 13, 15, 14)
         NEXT i
         r = r + NEWIMG_qa_ctl$(ctx, "GRIDW", NEWIMG_FX(NEWIMG_F_GW), NEWIMG_FY(NEWIMG_F_GW), NEWIMG_FW(NEWIMG_F_GW), 13)
         r = r + NEWIMG_qa_ctl$(ctx, "GRIDH", NEWIMG_FX(NEWIMG_F_GH), NEWIMG_FY(NEWIMG_F_GH), NEWIMG_FW(NEWIMG_F_GH), 13)
-        r = r + NEWIMG_qa_ctl$(ctx, "SNAP", NEWIMG_FLDX, NEWIMG_GY + 59, 15, 14)
+        r = r + NEWIMG_qa_ctl$(ctx, "SNAP", NEWIMG_FLDX, NEWIMG_SNAP_Y, SW_CHECKBOX_SIZE, SW_CHECKBOX_SIZE)
         r = r + NEWIMG_qa_ctl$(ctx, "EDGE", NEWIMG_FLDX + 18, NEWIMG_GY + 59, 15, 14)
         r = r + NEWIMG_qa_ctl$(ctx, "CENTER", NEWIMG_FLDX + 36, NEWIMG_GY + 59, 15, 14)
         r = r + NEWIMG_qa_ctl$(ctx, "OFFX", NEWIMG_FX(NEWIMG_F_OX), NEWIMG_FY(NEWIMG_F_OX), NEWIMG_FW(NEWIMG_F_OX), 13)
         r = r + NEWIMG_qa_ctl$(ctx, "OFFY", NEWIMG_FX(NEWIMG_F_OY), NEWIMG_FY(NEWIMG_F_OY), NEWIMG_FW(NEWIMG_F_OY), 13)
         r = r + NEWIMG_qa_ctl$(ctx, "OK", NEWIMG_RX + NEWIMG_RW - 52, NEWIMG_LY + NEWIMG_RH - 26, 44, 18)
-        r = r + NEWIMG_qa_ctl$(ctx, "CLOSE", NEWIMG_W - 19, 2, 15, 13)
+        r = r + NEWIMG_qa_ctl$(ctx, "CLOSE", NEWIMG_W - 1 - THEME.DIALOG_title_height%, 1, THEME.DIALOG_title_height% - 1, THEME.DIALOG_title_height% - 1)
         r = r + NEWIMG_qa_ctl$(ctx, "NAME", NEWIMG_FX(NEWIMG_F_NAME), NEWIMG_FY(NEWIMG_F_NAME), NEWIMG_FW(NEWIMG_F_NAME), 13)
-        r = r + NEWIMG_qa_ctl$(ctx, "LIST", NEWIMG_RX + 93, NEWIMG_PY + 20, 11, 13)
-        r = r + NEWIMG_qa_ctl$(ctx, "SAVE", NEWIMG_RX + 108, NEWIMG_PY + 20, 34, 13)
-        r = r + NEWIMG_qa_ctl$(ctx, "DELETE", NEWIMG_RX + 146, NEWIMG_PY + 20, 13, 13)
+        r = r + NEWIMG_qa_ctl$(ctx, "LIST", NEWIMG_PS_ARROWX, NEWIMG_PS_Y, NEWIMG_PS_ARROWW, 12)
+        r = r + NEWIMG_qa_ctl$(ctx, "SAVE", NEWIMG_PS_SAVEX, NEWIMG_PS_Y, NEWIMG_PS_SAVEW, 12)
+        r = r + NEWIMG_qa_ctl$(ctx, "DELETE", NEWIMG_PS_DELX, NEWIMG_PS_Y, NEWIMG_PS_DELW, 12)
         IF listOpen THEN
             NEWIMG_list_box listOpen, listN, lx, ly, lw, lr
             r = r + "NEWIMGL" + DOCK_n$(listOpen) + DOCK_n$(listTop) + DOCK_n$(lr) + " "

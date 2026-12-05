@@ -59,6 +59,20 @@ CONST NEWIMG_FLDX = 354 ' value fields' left edge (NEWIMG_RX + 80)
 CONST NEWIMG_Y0 = 42    ' CANVAS rows: WIDTH; HEIGHT, BG COLOR, PALETTE, PIXEL, # FRAMES, # LAYERS every 15 (NEWIMG_LY + 20)
 CONST NEWIMG_GY = 152   ' GRID header (+ SHOW); TYPE +13, WIDTH +30, HEIGHT +45, SNAP +59 (NEWIMG_LY + 130)
 CONST NEWIMG_OY = 232   ' GRID OFFSET header; X +14, Y +29 (NEWIMG_LY + 210)
+' The checkboxes (SW_CHECKBOX_SIZE + 1 square, as Settings'): grid SHOW on the
+' GRID header line (its label to the right), SNAP on the SNAP row
+CONST NEWIMG_SHOW_Y = 150 ' NEWIMG_GY - 2
+CONST NEWIMG_SNAP_Y = 212 ' NEWIMG_GY + 60
+' The PRESET row (NEWIMG_PY + 20, 13 high): the name field with the list arrow
+' in its right end (one box, as Settings' drop-downs), SAVE, DELETE
+CONST NEWIMG_PS_Y = 330
+CONST NEWIMG_PS_NAMEW = 66   ' the name field (TEXT_INPUT) from NEWIMG_RX + 8
+CONST NEWIMG_PS_ARROWX = 347 ' NEWIMG_RX + 8 + NEWIMG_PS_NAMEW - 1: the arrow end shares the field's right border
+CONST NEWIMG_PS_ARROWW = 12
+CONST NEWIMG_PS_SAVEX = 364  ' NEWIMG_RX + 90
+CONST NEWIMG_PS_SAVEW = 30
+CONST NEWIMG_PS_DELX = 398   ' NEWIMG_RX + 124
+CONST NEWIMG_PS_DELW = 36
 
 ' The text fields: 1 WIDTH, 2 HEIGHT, 3 # FRAMES, 4 # LAYERS, 5 GRID WIDTH,
 ' 6 GRID HEIGHT, 7 OFFSET X, 8 OFFSET Y (numbers), 9 the PRESET name
