@@ -293,16 +293,17 @@ END FUNCTION
 
 
 ''
-' The SYSTEMS or USER tab's tiles into NEWIMG_LT_*: the shipped presets in
-' NEWIMG_SYS_DIR (file-name order, shown by NAME=), or the saved presets
+' The SYSTEMS, QB or USER tab's tiles into NEWIMG_LT_*: the shipped presets in
+' NEWIMG_SYS_DIR / NEWIMG_QB_DIR (file-name order, shown by NAME=), or the saved presets
 ' (NEWIMG_preset_list% order). Keeps the scroll when it still fits.
 SUB NEWIMG_lt_build (kind AS INTEGER)
-    DIM n AS INTEGER, i AS INTEGER, j AS INTEGER, entry AS STRING, t AS STRING, sp AS NEWIMG_SPEC
+    DIM n AS INTEGER, i AS INTEGER, j AS INTEGER, entry AS STRING, t AS STRING, sp AS NEWIMG_SPEC, d AS STRING
     REDIM nm(0 TO 0) AS STRING
+    d = _IIF(kind = NEWIMG_TAB_QB, NEWIMG_QB_DIR, NEWIMG_SYS_DIR)
     IF kind = NEWIMG_TAB_USER THEN
         n = NEWIMG_preset_list%(nm())
     ELSE
-        entry = _FILES$(NEWIMG_SYS_DIR + "*" + NEWIMG_EXT)
+        entry = _FILES$(d + "*" + NEWIMG_EXT)
         DO WHILE LEN(entry) > 0
             IF LCASE$(RIGHT$(entry, LEN(NEWIMG_EXT))) = NEWIMG_EXT _ANDALSO LEN(entry) > LEN(NEWIMG_EXT) THEN
                 n = n + 1
@@ -326,7 +327,7 @@ SUB NEWIMG_lt_build (kind AS INTEGER)
         IF kind = NEWIMG_TAB_USER THEN
             NEWIMG_LT_NAME(i) = nm(i): NEWIMG_LT_FILE(i) = NEWIMG_file$(nm(i))
         ELSE
-            NEWIMG_LT_FILE(i) = NEWIMG_SYS_DIR + nm(i)
+            NEWIMG_LT_FILE(i) = d + nm(i)
             NEWIMG_LT_NAME(i) = NEWIMG_nip_text$(NEWIMG_LT_FILE(i), "NAME")
             IF LEN(NEWIMG_LT_NAME(i)) = 0 THEN NEWIMG_LT_NAME(i) = LEFT$(nm(i), LEN(nm(i)) - LEN(NEWIMG_EXT))
             NEWIMG_LT_NOTE(i) = NEWIMG_nip_text$(NEWIMG_LT_FILE(i), "NOTE")
@@ -334,7 +335,7 @@ SUB NEWIMG_lt_build (kind AS INTEGER)
         sp.w = 0: sp.h = 0
         IF NEWIMG_nip_read%(NEWIMG_LT_FILE(i), sp) THEN NEWIMG_LT_W(i) = sp.w: NEWIMG_LT_H(i) = sp.h
     NEXT i
-    IF kind <> NEWIMG_LT_KIND THEN NEWIMG_LT_SCROLL = 0
+    IF kind <> NEWIMG_LT_KIND THEN NEWIMG_LT_SCROLL = 0: NEWIMG_LT_LIT = 0
     NEWIMG_LT_KIND = kind: NEWIMG_LT_N = n
     IF NEWIMG_LT_SCROLL > NEWIMG_lt_max_scroll% THEN NEWIMG_LT_SCROLL = NEWIMG_lt_max_scroll%
 END SUB
@@ -365,18 +366,19 @@ END FUNCTION
 
 
 ''
-' Where tab t is drawn: three across the top of the pane.
+' Where tab t is drawn: NEWIMG_TAB_COUNT across the top of the pane.
 SUB NEWIMG_tab_rect (t AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
     DIM tw AS INTEGER
-    tw = (NEWIMG_LW - 2) \ 3
+    tw = (NEWIMG_LW - 2) \ NEWIMG_TAB_COUNT
     x = NEWIMG_LX + 1 + t * tw: y = NEWIMG_LY + 1: h = NEWIMG_TAB_H - 1
-    w = tw: IF t = 2 THEN w = NEWIMG_LW - 2 - 2 * tw
+    w = tw: IF t = NEWIMG_TAB_COUNT - 1 THEN w = NEWIMG_LW - 2 - t * tw
 END SUB
 
 
 FUNCTION NEWIMG_tab_name$ (t AS INTEGER)
     SELECT CASE t
         CASE NEWIMG_TAB_SYSTEMS: NEWIMG_tab_name$ = "SYSTEMS"
+        CASE NEWIMG_TAB_QB: NEWIMG_tab_name$ = "QB"
         CASE NEWIMG_TAB_USER: NEWIMG_tab_name$ = "USER"
         CASE ELSE: NEWIMG_tab_name$ = "COMMON"
     END SELECT
@@ -667,8 +669,12 @@ SUB NEWIMG_tile (ctx AS DIALOG_CTX, i AS INTEGER, lit AS INTEGER)
         LINE (tx, ty)-(tx + tw - 1, ty + th - 1), THEME.DIALOG_toggle_sel_bg~&, BF
         LINE (tx, ty)-(tx + tw - 1, ty + th - 1), THEME.DIALOG_toggle_sel_border~&, B
         COLOR THEME.DIALOG_toggle_sel_fg~&
+    ELSEIF DIALOG_point_in%(ctx, tx, ty, tw - 1, th - 1) THEN ' (hover: the accent border + bright text - the hover fill alone is all but invisible)
+        LINE (tx, ty)-(tx + tw - 1, ty + th - 1), THEME.DIALOG_toggle_hover_bg~&, BF
+        LINE (tx, ty)-(tx + tw - 1, ty + th - 1), THEME.DIALOG_toggle_sel_border~&, B
+        COLOR THEME.DIALOG_toggle_sel_fg~&
     ELSE
-        LINE (tx, ty)-(tx + tw - 1, ty + th - 1), _IIF(DIALOG_point_in%(ctx, tx, ty, tw, th), THEME.DIALOG_toggle_hover_bg~&, THEME.DIALOG_toggle_bg~&), BF
+        LINE (tx, ty)-(tx + tw - 1, ty + th - 1), THEME.DIALOG_toggle_bg~&, BF
         LINE (tx, ty)-(tx + tw - 1, ty + th - 1), THEME.DIALOG_toggle_border~&, B
         COLOR THEME.DIALOG_toggle_fg~&
     END IF
@@ -685,7 +691,7 @@ END SUB
 SUB NEWIMG_tabs (ctx AS DIALOG_CTX, curTab AS INTEGER)
     DIM t AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, lbl AS STRING
     LINE (NEWIMG_LX + 1, NEWIMG_LY + 1)-(NEWIMG_LX + NEWIMG_LW - 2, NEWIMG_LY + NEWIMG_TAB_H - 1), THEME.DIALOG_tab_bar_bg~&, BF
-    FOR t = 0 TO 2
+    FOR t = 0 TO NEWIMG_TAB_COUNT - 1
         NEWIMG_tab_rect t, x, y, w, h
         lbl = NEWIMG_tab_name$(t)
         IF t = curTab THEN
@@ -714,8 +720,12 @@ SUB NEWIMG_lt_tile (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER,
         LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_sel_bg~&, BF
         LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_sel_border~&, B
         COLOR THEME.DIALOG_toggle_sel_fg~&
+    ELSEIF DIALOG_point_in%(ctx, x, y, w - 1, h - 1) THEN ' (hover: the accent border + bright text, as NEWIMG_tile)
+        LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_hover_bg~&, BF
+        LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_sel_border~&, B
+        COLOR THEME.DIALOG_toggle_sel_fg~&
     ELSE
-        LINE (x, y)-(x + w - 1, y + h - 1), _IIF(DIALOG_point_in%(ctx, x, y, w - 1, h - 1), THEME.DIALOG_toggle_hover_bg~&, THEME.DIALOG_toggle_bg~&), BF
+        LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_bg~&, BF
         LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_border~&, B
         COLOR THEME.DIALOG_toggle_fg~&
     END IF
@@ -739,7 +749,7 @@ SUB NEWIMG_icon_button (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, img AS LO
     IF selected THEN
         bg = THEME.DIALOG_toggle_sel_bg~&: bd = THEME.DIALOG_toggle_sel_border~&
     ELSEIF DIALOG_point_in%(ctx, x, y, 15, 14) THEN
-        bg = THEME.DIALOG_toggle_hover_bg~&: bd = THEME.DIALOG_toggle_border~&
+        bg = THEME.DIALOG_toggle_hover_bg~&: bd = THEME.DIALOG_toggle_sel_border~& ' (hover: the accent border, as the tiles)
     ELSE
         bg = THEME.DIALOG_toggle_bg~&: bd = THEME.DIALOG_toggle_border~&
     END IF
@@ -1095,7 +1105,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         END IF
 
         ' the tabs: COMMON / SYSTEMS / USER
-        FOR i = 0 TO 2
+        FOR i = 0 TO NEWIMG_TAB_COUNT - 1
             NEWIMG_tab_rect i, tx, ty, tw, th
             IF DIALOG_hit%(ctx, tx, ty, tw - 1, th - 1) THEN
                 NEWIMG_TAB = i
@@ -1261,12 +1271,13 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                 END IF
             NEXT i
         END IF
-        FOR i = 0 TO 2
+        FOR i = 0 TO NEWIMG_TAB_COUNT - 1
             NEWIMG_tab_rect i, tx, ty, tw, th
             IF DIALOG_point_in%(ctx, tx, ty, tw - 1, th - 1) THEN
                 SELECT CASE i
                     CASE NEWIMG_TAB_COMMON: hint = "COMMON CANVAS SIZES"
                     CASE NEWIMG_TAB_SYSTEMS: hint = "OLD COMPUTERS AND CONSOLES: CLICK TO LOAD"
+                    CASE NEWIMG_TAB_QB: hint = "QBASIC / QB64 SCREEN MODES: CLICK TO LOAD"
                     CASE ELSE: hint = "YOUR SAVED PRESETS: CLICK TO LOAD"
                 END SELECT
             END IF
@@ -1443,7 +1454,7 @@ END FUNCTION
 '   NEWIMG <open> <result> <w> <h> <bg RRGGBBAA> <frames> <layers> <gridMode> <gridW> <gridH> <snap> <align> <offX> <offY> <tile> <focus> <listOpen> |<preset>
 '   NEWIMGX <gridShow> <pxW> |<palette>   (blank = keep the current one)
 '   NEWIMGT <tab> <scroll> <maxScroll> <litSystem> <count> |<name>|<name>...   (the SYSTEMS / USER tiles last built)
-'   (controls: TAB0-2; TILE1-13 on COMMON, LT<i> for the SYSTEMS / USER tiles shown)
+'   (controls: TAB0-3; TILE1-13 on COMMON, LT<i> for the SYSTEMS / QB / USER tiles shown)
 '   NEWIMGC <control> <x> <y> <w> <h>   (viewport px = dialog px + the dialog's place, as CTRLKEY)
 '   NEWIMGL <kind> <top> <rows> |<name>|<name>...   (the open list's rows shown; kind 1 presets, 2 palettes)
 '   NEWIMGP <count> |<name>|<name>...   (the saved presets)
@@ -1461,7 +1472,7 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
     FOR i = 1 TO NEWIMG_LT_N: r = r + "|" + NEWIMG_LT_NAME(i): NEXT i
     r = r + lf
     IF NEWIMG_OPEN THEN
-        FOR i = 0 TO 2
+        FOR i = 0 TO NEWIMG_TAB_COUNT - 1
             NEWIMG_tab_rect i, tx, ty, tw, th
             r = r + NEWIMG_qa_ctl$(ctx, "TAB" + _TRIM$(STR$(i)), tx, ty, tw, th)
         NEXT i

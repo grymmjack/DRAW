@@ -107,11 +107,11 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 ### NEW IMAGE dialog (`Ctrl+N`)
 | Keys / mouse | Action |
 |------|--------|
-| Click COMMON · SYSTEMS · USER | The size tiles · old computer / console set-ups · your saved presets |
+| Click COMMON · SYSTEMS · QB · USER | The size tiles · old computer / console set-ups · QBasic / QB64 SCREEN modes · your saved presets |
 | Click a size tile | Set WIDTH × HEIGHT to it |
 | Double-click a size tile | Set the size and make the image at once |
-| Click a SYSTEMS / USER tile · double-click it | Load it (size, palette, pixel shape, grid) · load it and make the image at once |
-| Wheel over the SYSTEMS / USER tiles | Scroll (when there are more than fit) |
+| Click a SYSTEMS / QB / USER tile · double-click it | Load it (size, palette, pixel shape, grid) · load it and make the image at once |
+| Wheel over the SYSTEMS / QB / USER tiles | Scroll (when there are more than fit) |
 | `Tab` / `Shift+Tab` | Next / previous field (selects its text) |
 | Wheel over a number field | ±1 (`Shift`: ±10) |
 | Middle-click a number field | Back to the value it opened with |
