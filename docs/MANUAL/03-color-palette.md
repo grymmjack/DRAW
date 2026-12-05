@@ -86,6 +86,19 @@ Gradient fills blend in **OKLab** by default (`Settings → Panels → Color Ble
 
 `Palette → Generate OKLCh Ramp from FG` turns the FG color into a new palette: an evenly spaced dark-to-light ramp of the same hue. It's saved under your *Created* palettes as `Ramp RRGGBB` and selected straight away. The same Settings section controls the number of colors, the darkest and lightest lightness, a hue shift at the ends (warmer lights and cooler darks), and how much color the ends keep.
 
+### Golden Ratio Colors
+
+`Palette → Generate Golden Ratio Colors from FG` builds a four-color scheme from the FG, every step a golden ratio number (hue, saturation and brightness as a color picker shows them):
+
+| Color | How |
+|---|---|
+| **Main** | the FG |
+| **Accent** | the hue turned back 137.5° (the golden angle, 360 − 360 ÷ 1.618), same saturation and brightness |
+| **Complementary** | a soft tint of the main color: saturation × 0.382, brightness 38.2% of the way to full |
+| **Contrast** | a deep shade of the main color: brightness × 0.382 |
+
+For example, teal `#00B2A9` gives `#B27500`, `#80CFCB` and `#004441`. It's saved under your *Created* palettes as `Golden RRGGBB` and selected straight away.
+
 ### Pigment Mixing — Mix Brush & Mix Palettes
 
 Light mixes additively, so on a screen blue + yellow makes gray. Paint mixes *subtractively*: each pigment absorbs part of the spectrum, so blue + yellow paint makes green. DRAW models paint with **Kubelka–Munk** pigment mixing, using a port of [Spectral.js](https://github.com/rvanwijnen/spectral.js).
