@@ -56,6 +56,10 @@ CONST NEWIMG_LT_W = 116  ' a SYSTEMS / USER tile: two columns from NEWIMG_LX + 1
 CONST NEWIMG_LT_H = 13
 CONST NEWIMG_LT_Y0 = 45  ' the first row (NEWIMG_LY + NEWIMG_TAB_H + 8); a row every NEWIMG_LT_H + 2
 CONST NEWIMG_LT_ROWS = 19 ' rows shown (the wheel scrolls the rest)
+CONST NEWIMG_LT_ICON_SZ = 24 ' a list with icons (ICON=, SYSTEMS): 24 x 24 icons, taller tiles (name + size),
+CONST NEWIMG_LT_IH = 26   ' a row every NEWIMG_LT_IH + 2,
+CONST NEWIMG_LT_IROWS = 10 ' this many shown
+CONST NEWIMG_SYS_ICON_DIR = "IMAGES/NEW-IMAGE/SYSTEMS/" ' ICON=<name>: <theme>/IMAGES/NEW-IMAGE/SYSTEMS/<name>.png, else DEFAULT's
 DIM SHARED NEWIMG_TAB AS INTEGER        ' the tab shown (kept between opens, this run)
 DIM SHARED NEWIMG_LT_KIND AS INTEGER    ' the tab NEWIMG_LT_* were built for
 DIM SHARED NEWIMG_LT_N AS INTEGER       ' its tiles
@@ -66,6 +70,9 @@ REDIM SHARED NEWIMG_LT_FILE(0 TO 0) AS STRING ' its .nip
 REDIM SHARED NEWIMG_LT_NOTE(0 TO 0) AS STRING ' NOTE= (the hint)
 REDIM SHARED NEWIMG_LT_W(0 TO 0) AS INTEGER   ' its size, for the lit tile and the hint
 REDIM SHARED NEWIMG_LT_H(0 TO 0) AS INTEGER
+REDIM SHARED NEWIMG_LT_ICON(0 TO 0) AS LONG    ' its ICON= image (0 = none)
+REDIM SHARED NEWIMG_LT_ICONF(0 TO 0) AS STRING ' ... and that name (Theme Edit)
+DIM SHARED NEWIMG_LT_ICONS AS INTEGER          ' TRUE: some tile has an icon - the taller tiles
 
 ' The size tiles: the first four are squares drawn growing, the rest a 3 x 3 grid
 DIM SHARED NEWIMG_TILE_W(1 TO NEWIMG_TILE_COUNT) AS INTEGER

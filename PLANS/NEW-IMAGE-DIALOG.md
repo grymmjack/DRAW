@@ -121,6 +121,11 @@ Then (Rick: "i love the idea of adding qbasic SCREEN n presets", "do that in a n
 - Hover on tiles and icon buttons: the accent border and bright text (the hover fill
   alone could not be seen).
 
+Then (Rick: "pixel art them", with his EmuMovies icon download): every SYSTEMS tile has a
+24 x 24 picture of its machine (`ICON=` in the preset, `IMAGES/NEW-IMAGE/SYSTEMS/` in the
+theme), the name and size beside it; these tiles are taller, 20 in view, the wheel scrolls
+the rest. QB and USER keep the short tiles. `DEV/new-image-icons/README.md`.
+
 ## Code
 
 - `GUI/NEW-IMAGE.BI/BM` (`NEWIMG_`): the dialog, presets and QA dump.
