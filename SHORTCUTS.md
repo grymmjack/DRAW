@@ -91,7 +91,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 ### Documents & images
 | Keys | Action |
 |------|--------|
-| `Ctrl+N` | New image — the NEW IMAGE dialog: size, background, palette, pixel shape (1×1 / 2×1), frames, layers, grid, presets and old-system set-ups (asks about unsaved changes first) |
+| `Ctrl+N` | New image — the NEW IMAGE dialog: size, background, palette, pixel shape (1×1 / 2×1), frames, layers, grid, the drawing setup (colors, overlays, snapping, starting tool, paint, text, workspace, reference image, CRT), presets and old-system set-ups (asks about unsaved changes first) |
 | `Ctrl+O` | Open / import image (PNG, BMP, JPG, GIF) |
 | `Alt+O` | Open DRAW project (`.draw`) |
 | `Ctrl+S` | Save (silent if previously saved; dialog if new). A `.png` saves back into itself with the layers inside; a GIF/BMP/JPG… writes a `.draw` beside it, or overwrites itself flattened when Settings → General → *Save .draw Beside Images* is off |
@@ -115,11 +115,20 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Tab` / `Shift+Tab` | Next / previous field (selects its text) |
 | Wheel over a number field | ±1 (`Shift`: ±10) |
 | Middle-click a number field | Back to the value it opened with |
-| Click / right-click BG COLOR | Color picker / transparent (right-click the picker for its Scale) |
+| Click the chain icon (beside WIDTH) · the flip icon (beside HEIGHT) | Link WIDTH and HEIGHT (one follows the other) · swap them |
+| Click / right-click FILL | Color picker / transparent (right-click the picker for its Scale) |
+| Click / right-click a setup color (FG / BG, grid, checks, outline, shadow) | Color picker / none (the theme's) |
+| Middle-click a setup option | Back to the value it opened with |
+| Click a list (START WITH, FONT, MYPAINT, WORKSPACE) | Open it — then `Home` / `End` / `PgUp` / `PgDn`, type to jump, `Enter` picks, `Esc` closes; the wheel moves 4 rows in long lists |
+| Click / right-click REFERENCE | Pick an image file / none (clears the reference image) |
+| CRT SETTINGS… | The CRT dialog, for the preset's CRT settings |
+| OVERLAYS ALL | The grid, pixel grid and checks all on / off |
 | Click PALETTE · wheel over it · middle-click it | The palette list · next / previous palette · back to CURRENT |
 | PIXEL 1X1 / 2X1 | Square / wide pixels (2X1: a 2×1 FG brush on a 2×1 snapped grid, SHOW off) |
 | GRID SHOW · SNAP checkboxes | The grid on / off for the new image · snap on / off |
 | `▼` (end of the name field) · SAVE · DELETE (PRESET row) | Pick a preset · save the settings under the typed name · delete that preset (asks) |
+| EXPORT… · IMPORT… (PRESET row) | Write a `.nip` to share (plus copies of the files it uses) · add a shared `.nip` to your presets (asks before replacing one) |
+| RESET (a column's header) · RESET ALL (PRESET row) · `R-Click` a row's name | That column · everything · that row back to DRAW's factory defaults (OK applies them); with `Shift`: left as DRAW has it. A mark beside a row = OK changes it |
 | `Enter` | OK — make the image (zoomed to fit) |
 | `Esc` / the title bar's close cross | Cancel |
 

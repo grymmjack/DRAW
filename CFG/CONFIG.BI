@@ -413,6 +413,8 @@ TYPE DRAW_CONFIG
     TRANSPARENCY_CHECK_COLOR2       AS _UNSIGNED LONG ' Dark checkerboard color
     TRANSPARENCY_CHECK_SIZE_X       AS INTEGER        ' Checkerboard square width (0 = use theme)
     TRANSPARENCY_CHECK_SIZE_Y       AS INTEGER        ' Checkerboard square height (0 = use theme)
+    TRANSPARENCY_SHOW               AS INTEGER        ' Checkerboard shown (FALSE = one flat tone, the two colors' average)
+    TRANSPARENCY_OPACITY            AS INTEGER        ' Checkerboard strength 0-255 (255 = the colors as set, 0 = one flat tone)
     ' Scrollbar settings
     SCROLLBAR_BG                    AS _UNSIGNED LONG ' Scrollbar track background color (hex RGB, 0 = default)
     SCROLLBAR_HANDLE_FG             AS _UNSIGNED LONG ' Scrollbar thumb/handle color (hex RGB, 0 = default)
