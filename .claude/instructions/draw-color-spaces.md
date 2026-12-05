@@ -59,6 +59,18 @@ lists and selects it (the same flow as ADVCP's Create Palette).
 All options are in **Settings → Panels → Color Blending + Ramps** (dropdown id 62),
 following the standing rule that panel options live in Settings.
 
+## Golden ratio colors: action 2037 → `PALETTE_LOADER_create_golden` (`GUI/PALETTE-LOADER.BM`)
+
+`CLR_golden_colors` (COLOR-SPACES, with `CLR_rgb32_to_hsv` / `CLR_hsv_to_rgb32~&`) of
+the FG, in HSB: MAIN, ACCENT (hue − `CLR_GOLDEN_ANGLE` 137.5°), COMPLEMENTARY
+(saturation × 0.382, brightness 38.2% nearer full - a tint, not the opposite hue),
+CONTRAST (brightness × 0.382). From Harry Salce's reel "Golden Ratio for color"
+(2026-11): its complementary / contrast values check out (#00B2A9 → #80CFCB / #004541,
+±1); its accent #F29F00 has brightness 95, which no golden step gives, so ours keeps the
+main's (#B27500). Writes `Golden RRGGBB.gpl` (Main / Accent / Complementary / Contrast).
+The three generators share `PALETTE_LOADER_switch_to_file` (rescan + select). Library
+test: `COLOR-SPACES-TEST.BAS`; QA `palette-golden-colors.sh`.
+
 ## Pigment mixing (`PGM_`)
 
 ### Mix brush: `TOOLS/BRUSH-MIX.BI/BM` (`BMIX`), action 2026

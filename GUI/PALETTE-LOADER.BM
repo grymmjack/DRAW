@@ -887,21 +887,7 @@ SUB PALETTE_LOADER_create_oklch_ramp ()
     CLOSE #fh%
     _LOGINFO "PALETTE_LOADER_create_oklch_ramp: saved " + _TRIM$(STR$(steps%)) + " colors to " + newFilePath$
 
-    ' Reload the palette list and switch to the new palette.
-    PALETTE_LOADER_COUNT% = 0
-    PALETTE_LOADER_scan_folder "./ASSETS/PALETTES"
-    PALETTE_LOADER_scan_user_folders
-    PALETTE_PREVIEW_invalidate_all
-    DIM newIdx AS INTEGER : newIdx% = -1
-    DIM pi     AS INTEGER
-    FOR pi% = 0 TO PALETTE_LOADER_COUNT% - 1
-        IF RTRIM$(PALETTE_LIST(pi%).filename) = newFilePath$ THEN newIdx% = pi% : EXIT FOR
-    NEXT pi%
-    IF newIdx% >= 0 THEN
-        DIM dummy AS INTEGER : dummy% = PALETTE_LOADER_load_by_index%(newIdx%)
-        GUI_NEEDS_REDRAW% = TRUE
-        SCENE_DIRTY%      = TRUE
-    END IF
+    PALETTE_LOADER_switch_to_file newFilePath$
 END SUB
 
 
@@ -946,7 +932,16 @@ SUB PALETTE_LOADER_create_pigment_mix ()
     CLOSE #fh%
     _LOGINFO "PALETTE_LOADER_create_pigment_mix: saved " + _TRIM$(STR$(steps%)) + " colors to " + newFilePath$
 
-    ' Reload the palette list and switch to the new palette.
+    PALETTE_LOADER_switch_to_file newFilePath$
+END SUB
+
+
+''
+' After a generator wrote a .gpl into PALETTES/CREATED: rescan the palette lists
+' and switch to that file's palette.
+'
+SUB PALETTE_LOADER_switch_to_file (filePath AS STRING)
+    DIM wanted AS STRING : wanted$ = filePath$ ' BYREF: copy before the rescan
     PALETTE_LOADER_COUNT% = 0
     PALETTE_LOADER_scan_folder "./ASSETS/PALETTES"
     PALETTE_LOADER_scan_user_folders
@@ -954,13 +949,53 @@ SUB PALETTE_LOADER_create_pigment_mix ()
     DIM newIdx AS INTEGER : newIdx% = -1
     DIM pi     AS INTEGER
     FOR pi% = 0 TO PALETTE_LOADER_COUNT% - 1
-        IF RTRIM$(PALETTE_LIST(pi%).filename) = newFilePath$ THEN newIdx% = pi% : EXIT FOR
+        IF RTRIM$(PALETTE_LIST(pi%).filename) = wanted$ THEN newIdx% = pi% : EXIT FOR
     NEXT pi%
     IF newIdx% >= 0 THEN
         DIM dummy AS INTEGER : dummy% = PALETTE_LOADER_load_by_index%(newIdx%)
         GUI_NEEDS_REDRAW% = TRUE
         SCENE_DIRTY%      = TRUE
     END IF
+END SUB
+
+
+''
+' Palette > Generate Golden Ratio Colors from FG (action 2037): CLR_golden_colors
+' of the FG - MAIN (the FG), ACCENT (hue - 137.5, the golden angle),
+' COMPLEMENTARY (saturation x 0.382, brightness 38.2% nearer full) and CONTRAST
+' (brightness x 0.382), HSB. Saved as "Golden RRGGBB.gpl" in the user's
+' PALETTES/CREATED folder and loaded.
+'
+SUB PALETTE_LOADER_create_golden ()
+    IF PAL_FG_IS_TRANSPARENT% THEN
+        ERR_info "Golden Ratio Colors: the FG color is transparent; pick a color first"
+        EXIT SUB
+    END IF
+    DIM gold(0 TO 3) AS _UNSIGNED LONG
+    CLR_golden_colors PAINT_COLOR~& OR &HFF000000~&, gold()
+    DIM roleName(0 TO 3) AS STRING
+    roleName$(CLR_GOLDEN_MAIN) = "Main"
+    roleName$(CLR_GOLDEN_ACCENT) = "Accent"
+    roleName$(CLR_GOLDEN_COMPLEMENTARY) = "Complementary"
+    roleName$(CLR_GOLDEN_CONTRAST) = "Contrast"
+
+    PALETTE_LOADER_ensure_user_dirs
+    DIM hexName     AS STRING : hexName$ = RIGHT$("000000" + HEX$(gold(0) AND &HFFFFFF), 6)
+    DIM newPalName  AS STRING : newPalName$ = "Golden " + hexName$
+    DIM newFilePath AS STRING : newFilePath$ = PATHS_data$("PALETTES/CREATED/") + newPalName$ + ".gpl"
+    DIM fh AS INTEGER : fh% = FREEFILE
+    OPEN newFilePath$ FOR OUTPUT AS #fh%
+    PRINT #fh%, "GIMP Palette"
+    PRINT #fh%, "Name: " + newPalName$
+    PRINT #fh%, "Columns: 4"
+    PRINT #fh%, "# Golden ratio colors of #" + hexName$ + " (DRAW, Palette > Generate Golden Ratio Colors from FG)"
+    DIM i AS INTEGER
+    FOR i% = 0 TO 3
+        PRINT #fh%, _TRIM$(STR$(_RED32(gold(i%)))) + " " + _TRIM$(STR$(_GREEN32(gold(i%)))) + " " + _TRIM$(STR$(_BLUE32(gold(i%)))) + " " + roleName$(i%)
+    NEXT i%
+    CLOSE #fh%
+    _LOGINFO "PALETTE_LOADER_create_golden: saved 4 colors to " + newFilePath$
+    PALETTE_LOADER_switch_to_file newFilePath$
 END SUB
 
 ''
