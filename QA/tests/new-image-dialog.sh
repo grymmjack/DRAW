@@ -231,30 +231,42 @@ screenshot "new-image-wide"
 
 # --- the tabs: COMMON / SYSTEMS / USER (NEWIMGT <tab> <scroll> <max> <lit> <n> |names) ---
 nt_read() {
-    read -r _ NT_TAB NT_SCROLL NT_MAX NT_LIT NT_N _ <<< "$(grep -m1 '^NEWIMGT ' "$NI_F" 2>/dev/null)"
+    read -r _ NT_TAB NT_SCROLL NT_MAX NT_LIT NT_N NT_ICONS _ <<< "$(grep -m1 '^NEWIMGT ' "$NI_F" 2>/dev/null)"
     NT_NAMES=$(grep -m1 '^NEWIMGT ' "$NI_F" 2>/dev/null | sed 's/^[^|]*//')
 }
 nt_idx() { echo "$NT_NAMES" | tr '|' '\n' | sed '1d' | grep -n -x -F "$1" | head -1 | cut -d: -f1; }
+nt_show() { # I - wheel the list (over its first tile shown) until tile I is in view
+    local k a; for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+        grep -q "^NEWIMGC LT$1 " "$NI_F" && return 0
+        a=$(grep -m1 '^NEWIMGC LT[0-9]* ' "$NI_F" | awk '{print $2}')
+        ni_xy "$a"; nt_read
+        if (( $1 < ${a#LT} )); then scroll_up "$NX" "$NY"; else scroll_down "$NX" "$NY"; fi
+        wait_for 0.3 "wheel the list"; ni_read
+    done
+}
 ni_open; nt_read
 [[ "$NT_TAB" == 0 ]] && grep -q '^NEWIMGC TILE1 ' "$NI_F" && pass "opens on the COMMON tab (the size tiles)" || fail "common: tab $NT_TAB"
 ni_click TAB1; nt_read
 [[ "$NT_TAB" == 1 && "${NT_N:-0}" -ge 30 && "$NT_NAMES" == *"|C=64 MULTICOLOR"* && "$NT_NAMES" == *"|ATARI ST LOW"* && "$NT_NAMES" == *"|AMIGA LORES PAL"* ]] \
     && pass "SYSTEMS: $NT_N shipped presets (C=64, Atari ST, Amiga...)" || fail "systems: tab $NT_TAB n $NT_N [$NT_NAMES]"
 ! grep -q '^NEWIMGC TILE1 ' "$NI_F" && pass "SYSTEMS hides the size tiles" || fail "tiles still listed on SYSTEMS"
+[[ "$NT_ICONS" == "$NT_N" && "${NT_MAX:-0}" -gt 0 ]] && pass "SYSTEMS: every tile has its icon ($NT_ICONS), the taller tiles scroll (max $NT_MAX)" || fail "icons $NT_ICONS / $NT_N, max scroll $NT_MAX"
 screenshot "new-image-systems"
 I=$(nt_idx "C=64 MULTICOLOR"); ni_click "LT${I:-0}"; nx_read; nt_read
 [[ "$NI_W $NI_H $NX_PX $NX_SHOW $NI_GW $NI_GH $NI_SNAP $NT_LIT" == "320 200 2 0 2 1 -1 $I" && "$NX_PAL" == "C=64 (16)" && "$NI_NAME" == "C=64 MULTICOLOR" ]] \
     && pass "C=64 MULTICOLOR: 320 x 200, 2X1 on a hidden 2 x 1 snap grid, the C=64 palette, its tile lit" || fail "c64: px $NX_PX show $NX_SHOW pal [$NX_PAL] lit $NT_LIT/$I $(ni_s)"
-I=$(nt_idx "ZX SPECTRUM"); ni_click "LT${I:-0}"; nx_read
+I=$(nt_idx "ZX SPECTRUM"); nt_show "${I:-0}"; ni_click "LT${I:-0}"; nx_read
 [[ "$NI_W $NI_H $NX_PX $NX_SHOW $NI_GW $NI_GH" == "256 192 1 1 8 8" && "$NX_PAL" == "ZXSPECTRUM (16)" ]] \
     && pass "ZX SPECTRUM: 256 x 192, 1X1, an 8 x 8 grid shown" || fail "zx: px $NX_PX show $NX_SHOW pal [$NX_PAL] $(ni_s)"
-I=$(nt_idx "TIC-80"); ni_xy "LT${I:-0}"; double_click "$NX" "$NY"; wait_for 0.9 "double-click TIC-80"; ni_read; doc_read; nd_read
+I=$(nt_idx "TIC-80"); nt_show "${I:-0}"; nt_read; [[ "$NT_SCROLL" == "$NT_MAX" ]] && pass "the wheel scrolls to the last row ($NT_SCROLL)" || fail "scroll $NT_SCROLL / $NT_MAX"
+screenshot "new-image-systems-end"
+ni_xy "LT${I:-0}"; double_click "$NX" "$NY"; wait_for 0.9 "double-click TIC-80"; ni_read; doc_read; nd_read
 [[ "$NI_OPEN $NI_RES $D_W $D_H" == "0 1 240 136" && "$ND_PAL" == "TIC-80 (16).GPL" ]] \
     && pass "double-click TIC-80: made at once, 240 x 136, the TIC-80 palette" || fail "tic80: $(ni_s) / $(doc_s) / pal [$ND_PAL]"
 ni_open; nt_read
 [[ "$NT_TAB" == 1 ]] && pass "the dialog opens on the tab last shown" || fail "tab kept: $NT_TAB"
 ni_click TAB2; nt_read
-[[ "$NT_TAB" == 2 && "$NT_N" == 12 && "$NT_NAMES" == *"|SCREEN 0 (80X25)"* && "$NT_NAMES" == *"|SCREEN 13"* ]] && pass "QB: the 12 SCREEN modes QB64 has" || fail "qb: tab $NT_TAB n $NT_N [$NT_NAMES]"
+[[ "$NT_TAB" == 2 && "$NT_N" == 12 && "$NT_NAMES" == *"|SCREEN 0 (80X25)"* && "$NT_NAMES" == *"|SCREEN 13"* && "$NT_ICONS" == 0 ]] && pass "QB: the 12 SCREEN modes QB64 has (no icons: the short tiles)" || fail "qb: tab $NT_TAB n $NT_N icons $NT_ICONS [$NT_NAMES]"
 screenshot "new-image-qb"
 I=$(nt_idx "SCREEN 13"); ni_click "LT${I:-0}"; nx_read; nt_read
 [[ "$NI_W $NI_H $NX_PX $NI_GW $NI_GH $NT_LIT" == "320 200 1 8 8 $I" && "$NX_PAL" == "VGA (256)" && "$NI_NAME" == "SCREEN 13" ]] \
