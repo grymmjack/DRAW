@@ -81,6 +81,87 @@ SUB NEWIMG_factory (s AS NEWIMG_SPEC)
     NEWIMG_clamp s
 END SUB
 
+''
+' A spec of DRAW's factory defaults - the canvas and grid DRAW.cfg.default
+' gives, every option at NIO_factory$ - for RESET. The palette stays CURRENT.
+SUB NEWIMG_factory_full (f AS NEWIMG_SPEC)
+    DIM i AS INTEGER
+    IF DLG_DEF_READY = 0 THEN DIALOG_cfg_defaults_build
+    NEWIMG_factory f
+    f.w = DLG_DEF_CFG.DEFAULT_CANVAS_SIZE_W%: f.h = DLG_DEF_CFG.DEFAULT_CANVAS_SIZE_H%
+    f.bg = DLG_DEF_CFG.DEFAULT_LAYER_BG_COLOR~&
+    f.gridMode = DLG_DEF_CFG.GRID_MODE%: f.gridW = DLG_DEF_CFG.GRID_SIZE_X%: f.gridH = DLG_DEF_CFG.GRID_SIZE_Y%
+    f.gridSnap = FALSE: f.gridAlign = GRID_ALIGN_CORNER: f.gridOffX = 0: f.gridOffY = 0: f.gridShow = FALSE
+    FOR i = 1 TO NIO_N
+        NIO_set f, NIO_KEY(i), NIO_factory$(NIO_KEY(i))
+    NEXT i
+    NEWIMG_clamp f
+END SUB
+
+''
+' RESET: the controls of column col (-1 = every column), or of the row of label
+' row, back to DRAW's factory defaults - or, asIs, left as DRAW has them (the
+' options unset; the canvas and grid as the dialog's own defaults: NEWIMG_factory).
+SUB NEWIMG_reset (s AS NEWIMG_SPEC, col AS INTEGER, row AS INTEGER, asIs AS INTEGER)
+    DIM src AS NEWIMG_SPEC, i AS INTEGER, hit AS INTEGER
+    IF asIs THEN NEWIMG_factory src ELSE NEWIMG_factory_full src
+    FOR i = 1 TO NIC_N
+        IF row > 0 THEN
+            hit = (NIC(i).row = row)
+        ELSE
+            hit = (NIC(i).col > 0 _ANDALSO (col < 0 _ORELSE NIC(i).col = col))
+        END IF
+        IF hit THEN NEWIMG_ctl_reset s, src, i, asIs
+    NEXT i
+    NEWIMG_clamp s: NEWIMG_fields_show s
+    IF NIC_EDIT > 0 THEN TI_set_text NEWIMG_TI(NEWIMG_F_OPT), NIO_get$(s, NIO_KEY(NIC_EDIT))
+END SUB
+
+' ... one control's value, from src.
+SUB NEWIMG_ctl_reset (s AS NEWIMG_SPEC, src AS NEWIMG_SPEC, i AS INTEGER, asIs AS INTEGER)
+    DIM nm AS STRING, k AS STRING
+    nm = RTRIM$(NIC(i).nm)
+    IF NIC(i).nio > 0 THEN
+        k = NIO_KEY(NIC(i).nio)
+        NEWIMG_opt_reset s, src, k, asIs
+        IF k = "CRT" THEN NEWIMG_opt_reset s, src, "CRT_SETTINGS", asIs ' (SETTINGS... has no control of its own)
+        EXIT SUB
+    END IF
+    SELECT CASE nm
+        CASE "WIDTH": s.w = src.w
+        CASE "HEIGHT": s.h = src.h
+        CASE "LINK": NEWIMG_opt_reset s, src, "LINK", asIs
+        CASE "BG": s.bg = src.bg
+        CASE "PALETTE": s.palName = src.palName
+        CASE "PX1", "PX2": IF s.pxW <> src.pxW THEN NEWIMG_set_pixel s, src, src.pxW ' (1X1 puts back the grid 2X1 took)
+        CASE "FRAMES": s.nFrames = src.nFrames
+        CASE "LAYERS": s.nLayers = src.nLayers
+        CASE "SHOW": s.gridShow = src.gridShow
+        CASE "GRIDW": s.gridW = src.gridW
+        CASE "GRIDH": s.gridH = src.gridH
+        CASE "SNAP": s.gridSnap = src.gridSnap
+        CASE "EDGE", "CENTER": s.gridAlign = src.gridAlign
+        CASE "OFFX": s.gridOffX = src.gridOffX
+        CASE "OFFY": s.gridOffY = src.gridOffY
+        CASE ELSE: IF LEFT$(nm, 5) = "GTYPE" THEN s.gridMode = src.gridMode
+    END SELECT
+END SUB
+
+' ... one option: src's (factory) value, or unset (asIs).
+SUB NEWIMG_opt_reset (s AS NEWIMG_SPEC, src AS NEWIMG_SPEC, k AS STRING, asIs AS INTEGER)
+    DIM v AS STRING, f AS INTEGER
+    IF asIs THEN NIO_unset s, k: EXIT SUB
+    v = NIO_blob_get$(src, k, f)
+    IF f THEN NIO_set s, k, v ELSE NIO_unset s, k
+END SUB
+
+''
+' A column's RESET, at the right end of its first header.
+SUB NEWIMG_reset_btn (c AS INTEGER)
+    DIM i AS INTEGER
+    i = NIC_put%(NIC_BUTTON, "RESET" + _TRIM$(STR$(c)), NIC_col_x%(c) + NEWIMG_COL_W - 8 - 40, NIC_ROW_Y - 2, 40, 12, "RESET", "THIS COLUMN TO DRAW'S FACTORY DEFAULTS (OK APPLIES THEM). SHIFT+CLICK: ALL LEFT AS DRAW HAS THEM")
+END SUB
+
 
 ''
 ' Lowest / highest value of number field f (NEWIMG_F_*).
@@ -1194,6 +1275,7 @@ SUB NEWIMG_layout (s AS NEWIMG_SPEC)
     ' === column 1: CANVAS ===
     NIC_begin_col 1
     NIC_header "CANVAS"
+    NEWIMG_reset_btn 1
     NIC_row "WIDTH"
     i = NIC_add%(NIC_FIELD, "WIDTH", 44, 13, "", "1 - 4096 PX. WHEEL: +/-1, SHIFT: 10"): IF i THEN NIC(i).item = NEWIMG_F_W
     i = NIC_add%(NIC_ICON, "LINK", 16, 15, "", "LINK WIDTH AND HEIGHT: CHANGING ONE KEEPS THE SHAPE"): IF i THEN NIC(i).item = 8
@@ -1237,6 +1319,7 @@ SUB NEWIMG_layout (s AS NEWIMG_SPEC)
     ' === column 2: GRID ===
     NIC_begin_col 2
     NIC_header "GRID"
+    NEWIMG_reset_btn 2
     i = NIC_add%(NIC_CHECK, "SHOW", NEWIMG_checkbox_w%("SHOW"), SW_CHECKBOX_SIZE, "SHOW", "SHOW THE GRID ON THE NEW IMAGE")
     NIC_row "TYPE"
     FOR f = 0 TO 3
@@ -1291,6 +1374,7 @@ SUB NEWIMG_layout (s AS NEWIMG_SPEC)
     ' === column 3: TOOLS ===
     NIC_begin_col 3
     NIC_header "TOOLS"
+    NEWIMG_reset_btn 3
     NIC_row "START WITH"
     NIC_put_opt "TOOL", 110, ""
     NIC_row "BRUSH SIZE"
@@ -1356,6 +1440,7 @@ SUB NEWIMG_layout (s AS NEWIMG_SPEC)
     i = NIC_put%(NIC_BUTTON, "DELETE", bx, by, 42, 13, "DELETE", "DELETE THE PRESET OF THIS NAME"): bx = bx + 46
     i = NIC_put%(NIC_BUTTON, "EXPORT", bx, by, 58, 13, "EXPORT...", "SHARE THESE SETTINGS: A .NIP FILE, AND COPIES OF THE FILES THEY USE BESIDE IT"): bx = bx + 62
     i = NIC_put%(NIC_BUTTON, "IMPORT", bx, by, 58, 13, "IMPORT...", "ADD A SHARED PRESET (.NIP) TO YOURS, WITH THE FILES BESIDE IT"): bx = bx + 62
+    i = NIC_put%(NIC_BUTTON, "RESETALL", bx, by, 58, 13, "RESET ALL", "EVERYTHING TO DRAW'S FACTORY DEFAULTS (OK APPLIES THEM). SHIFT+CLICK: ALL LEFT AS DRAW HAS THEM"): bx = bx + 62
     NEWIMG_HINT_X = bx + 8
     i = NIC_put%(NIC_BUTTON, "OK", NEWIMG_W - 54, NEWIMG_DH - NEWIMG_BAR_H + 4, 46, 18, "OK", "MAKE THE IMAGE (ENTER)")
 
@@ -1693,6 +1778,12 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         IF rClick _ANDALSO hov > 0 THEN
             IF nm = "BG" THEN s.bg = _RGBA32(0, 0, 0, 0)
             IF NIC(hov).kind = NIC_OPT THEN NEWIMG_opt_rclick s, NIC(hov).nio
+        ELSEIF rClick THEN ' --- a row's label: the row to its factory default (Shift: left as DRAW has it) ---
+            i = NIC_label_at%(ctx.mx, ctx.my)
+            IF i > 0 _ANDALSO listOpen = 0 THEN
+                NEWIMG_reset s, 0, i, shiftDown
+                flash = UCASE$(RTRIM$(NIC(i).lbl)) + _IIF(shiftDown, ": LEFT AS DRAW HAS IT", ": FACTORY DEFAULT"): flashT = TIMER
+            END IF
         END IF
 
         ' --- clicks on the controls ---
@@ -1813,7 +1904,12 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
 
         ' ===== the hint line (what the control under the pointer does) =====
         hint = ""
-        IF hov > 0 THEN hint = RTRIM$(NIC(hov).hint)
+        IF hov > 0 THEN
+            hint = RTRIM$(NIC(hov).hint)
+        ELSE
+            i = NIC_label_at%(ctx.mx, ctx.my)
+            IF i > 0 THEN hint = _IIF(NIC_row_marked%(s, i), "OK CHANGES THIS. ", "") + "RIGHT-CLICK: FACTORY DEFAULT. SHIFT+RIGHT-CLICK: LEAVE AS DRAW HAS IT"
+        END IF
         IF NEWIMG_TAB = NEWIMG_TAB_COMMON THEN
             FOR i = 1 TO NEWIMG_TILE_COUNT
                 NEWIMG_tile_rect i, tx, ty, tw, th
@@ -1973,6 +2069,9 @@ SUB NEWIMG_controls_draw (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, ico() AS LONG, ic
                     NEWIMG_header NIC(i).x, NIC(i).y, RTRIM$(NIC(i).lbl), "NI:COL" + _TRIM$(STR$(NIC(i).col))
                 CASE NIC_LABEL
                     DIALOG_draw_label ctx, NIC(i).x, NIC(i).y, RTRIM$(NIC(i).lbl)
+                    IF NIC(i).col > 0 THEN
+                        IF NIC_row_marked%(s, i) THEN LINE (NIC(i).x - 7, NIC(i).y + 2)-STEP(3, 3), THEME.DIALOG_set_mark~&, BF ' (OK changes this row)
+                    END IF
                 CASE NIC_TEXT
                     COLOR THEME.DIALOG_label_fg~&
                     _UPRINTSTRING (NIC(i).x, NIC(i).y), RTRIM$(NIC(i).lbl)
@@ -2151,11 +2250,17 @@ END FUNCTION
 ' A button the dialog itself does not handle (the setup buttons: CRT settings,
 ' guides all on / off, import / export ...). flash: a message to show. TRUE when it was one.
 FUNCTION NEWIMG_button_click% (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, nm AS STRING, flash AS STRING)
+    DIM asIs AS INTEGER, c AS INTEGER
     flash = ""
     SELECT CASE nm
         CASE "CRT_SET": NEWIMG_crt_settings s: ctx.inputArmed = FALSE
         CASE "EXPORT": NEWIMG_export_click s, flash: ctx.inputArmed = FALSE
         CASE "IMPORT": NEWIMG_import_click s, flash: ctx.inputArmed = FALSE
+        CASE "RESET1", "RESET2", "RESET3", "RESETALL"
+            asIs = (_KEYDOWN(100303) <> 0 _ORELSE _KEYDOWN(100304) <> 0)
+            IF nm = "RESETALL" THEN c = -1 ELSE c = VAL(RIGHT$(nm, 1))
+            NEWIMG_reset s, c, 0, asIs
+            flash = _IIF(c < 0, "ALL", "THE COLUMN") + _IIF(asIs, " LEFT AS DRAW HAS IT", " SET TO FACTORY DEFAULTS - OK APPLIES THEM")
         CASE ELSE: EXIT FUNCTION
     END SELECT
     ctx.inputArmed = FALSE
@@ -2256,12 +2361,24 @@ END FUNCTION
 '   NEWIMGX <gridShow> <pxW> |<palette>   (blank = keep the current one)
 '   NEWIMGT <tab> <scroll> <maxScroll> <litSystem> <count> <icons> |<name>|<name>...   (the SYSTEMS / USER tiles last built; icons = ICON= images loaded)
 '   NEWIMGO <scroll> <maxScroll> <dialogH> <editing> |KEY=VALUE|KEY=VALUE*...   (every option's value; * = set, else the live one)
+'   NEWIMGM |<label>|<label>...   (the marked rows: OK changes something on them)
+'   (row labels: LBL:<label, spaces as _> - right-click resets the row)
 '   (controls: TAB0-3; TILE1-13 on COMMON, LT<i> for the SYSTEMS / QB / USER tiles shown;
 '    the control table's, by name - WIDTH, BG, PALETTE, PX1, GTYPE0, OPT:<KEY>, OPT:<KEY>:<ITEM> ...)
 '   NEWIMGC <control> <x> <y> <w> <h>   (viewport px = dialog px + the dialog's place, as CTRLKEY)
 '   NEWIMGL <kind> <top> <rows> |<name>|<name>...   (the open list's rows shown; kind 1 presets, 2 palettes, 3 an option's)
 '   NEWIMGP <count> |<name>|<name>...   (the saved presets)
 ' listOpen is the open list's kind (0 = none); rows() its names.
+' A label as one word for the QA dump (spaces -> _).
+FUNCTION NEWIMG_qa_name$ (t AS STRING)
+    DIM r AS STRING, i AS INTEGER
+    r = t
+    FOR i = 1 TO LEN(r)
+        IF MID$(r, i, 1) = " " THEN MID$(r, i, 1) = "_"
+    NEXT i
+    NEWIMG_qa_name$ = r
+END FUNCTION
+
 FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER, listOpen AS INTEGER, listN AS INTEGER, listTop AS INTEGER, rows() AS STRING)
     DIM r AS STRING, lf AS STRING, i AS INTEGER, tx AS INTEGER, ty AS INTEGER, tw AS INTEGER, th AS INTEGER, n AS INTEGER
     DIM lx AS INTEGER, ly AS INTEGER, lw AS INTEGER, lr AS INTEGER, j AS INTEGER, v AS STRING
@@ -2284,6 +2401,13 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
         IF j THEN r = r + "|" + NIO_KEY(i) + "=" + v + "*" ELSE r = r + "|" + NIO_KEY(i) + "=" + NIO_live$(NIO_KEY(i))
     NEXT i
     r = r + lf
+    r = r + "NEWIMGM "
+    FOR i = 1 TO NIC_N
+        IF NIC(i).kind = NIC_LABEL _ANDALSO NIC(i).col > 0 THEN
+            IF NIC_row_marked%(s, i) THEN r = r + "|" + RTRIM$(NIC(i).lbl)
+        END IF
+    NEXT i
+    r = r + lf
     IF NEWIMG_OPEN THEN
         FOR i = 0 TO NEWIMG_TAB_COUNT - 1
             NEWIMG_tab_rect i, tx, ty, tw, th
@@ -2301,6 +2425,7 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
         END IF
         FOR i = 1 TO NIC_N
             IF NIC(i).shown _ANDALSO NIC(i).kind <> NIC_LABEL _ANDALSO NIC(i).kind <> NIC_HDR THEN r = r + NEWIMG_qa_ctl$(ctx, RTRIM$(NIC(i).nm), NIC(i).x, NIC(i).y, NIC(i).w, NIC(i).h)
+            IF NIC(i).shown _ANDALSO NIC(i).kind = NIC_LABEL _ANDALSO NIC(i).col > 0 THEN r = r + NEWIMG_qa_ctl$(ctx, "LBL:" + NEWIMG_qa_name$(RTRIM$(NIC(i).lbl)), NIC(i).x, NIC(i).y, NIC(i).w, NIC(i).h)
         NEXT i
         r = r + NEWIMG_qa_ctl$(ctx, "CLOSE", NEWIMG_W - 1 - THEME.DIALOG_title_height%, 1, THEME.DIALOG_title_height% - 1, THEME.DIALOG_title_height% - 1)
         IF listOpen THEN

@@ -246,3 +246,18 @@ As built (simpler than the plan above; the plan's MyPaint brush copy and `<name>
   `DRW_new_document`.
 - Gotcha #15: the old `DRW_new_canvas` reset list is diffed against
   `DRW_create_canvas_at_size` so the switch drops no reset.
+
+### Reset to defaults (2026-12-05, after round 5)
+
+Rick: "need a reset to defaults button - it can get overwhelming". Decided: RESET means
+DRAW's **factory defaults** (what a fresh install starts with, as Settings' RESET ALL TO
+DEFAULT), and rows OK will change get a **mark**.
+
+- RESET at the right end of each column's first header (CANVAS, GRID, TOOLS) - that
+  column; RESET ALL on the PRESET row - every column. Right-click a row's name - that row.
+- Shift+click / Shift+right-click: the same parts left as DRAW has them (options unset).
+- The factory values: DRAW.cfg.default's for cfg keys, DRAW's start-up state for the rest.
+  The palette stays CURRENT.
+- The mark: a small square left of a row's name when one of its options is set to other
+  than DRAW has now (or a palette is picked). Theme key `DIALOG_SET_MARK`.
+

@@ -292,6 +292,7 @@ THEME.DIALOG_section_fg~&          = _RGB32(255, 255, 255)         ' Section hea
 THEME.DIALOG_divider~&             = _RGB32(48, 48, 48)            ' Divider lines (section rules, tab / bar separators)
 THEME.DIALOG_swatch_border~&       = _RGB32(90, 90, 90)            ' Colour swatch border
 THEME.DIALOG_swatch_hover_border~& = _RGB32(100, 160, 255)         ' Colour swatch border under the pointer
+THEME.DIALOG_set_mark~&            = _RGB32(100, 160, 255)         ' Mark beside a setting OK will change (NEW IMAGE's rows)
 THEME.DIALOG_field_selection_bg~&  = _RGB32(40, 80, 160)                   ' Selected text in a field
 THEME.DIALOG_bar_bg~&              = _RGB32(72, 72, 72)                    ' Footer button bar background
 THEME.DIALOG_tab_bar_bg~&          = _RGB32(42, 42, 52)                    ' Tab strip background

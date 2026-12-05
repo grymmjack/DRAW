@@ -262,6 +262,64 @@ END FUNCTION
 
 
 ''
+' Option k's factory default: what a fresh DRAW starts with (DRAW.cfg.default's
+' values - CONFIG_set_defaults, as Settings' RESET ALL TO DEFAULT -, and the
+' start-up state of the rest: the Brush tool, white on clear, text styles off).
+FUNCTION NIO_factory$ (k AS STRING)
+    DIM i AS INTEGER, tl AS INTEGER, act AS INTEGER, v AS STRING
+    IF DLG_DEF_READY = 0 THEN DIALOG_cfg_defaults_build
+    SELECT CASE UCASE$(k)
+        CASE "FG": v = "FFFFFFFF" ' (a palette starts on its white - PALETTE_LOADER_load_gpl%)
+        CASE "PAINT_BG": v = _IIF(DLG_DEF_CFG.PALETTE_DEFAULT_BG_TRANSPARENT%, "00000000", "000000FF")
+        CASE "GRID_COLOR": IF DLG_DEF_CFG.GRID_COLOR_FG~& <> 0 THEN v = NEWIMG_hex8$(_RGB32(_RED32(DLG_DEF_CFG.GRID_COLOR_FG~&), _GREEN32(DLG_DEF_CFG.GRID_COLOR_FG~&), _BLUE32(DLG_DEF_CFG.GRID_COLOR_FG~&)))
+        CASE "GRID_OPACITY": v = NIO_num_s$(DLG_DEF_CFG.GRID_OPACITY%)
+        CASE "PIXEL_GRID": v = "1" ' (GRID_init: on, it shows from 400 %)
+        CASE "PIXEL_GRID_OPACITY": v = NIO_num_s$(DLG_DEF_CFG.PIXELGRID_OPACITY%)
+        CASE "CHECKER": v = _IIF(DLG_DEF_CFG.TRANSPARENCY_SHOW%, "1", "0")
+        CASE "CHECKER_OPACITY": v = NIO_num_s$(DLG_DEF_CFG.TRANSPARENCY_OPACITY%)
+        CASE "CHECKER_COLOR1": v = NEWIMG_hex8$(DLG_DEF_CFG.TRANSPARENCY_CHECK_COLOR1~&)
+        CASE "CHECKER_COLOR2": v = NEWIMG_hex8$(DLG_DEF_CFG.TRANSPARENCY_CHECK_COLOR2~&)
+        CASE "ANGLE_SNAP": IF DLG_DEF_CFG.ANGLE_SNAP_PIXEL_ART% THEN v = "PX" ELSE v = NIO_num_s$(DLG_DEF_CFG.ANGLE_SNAP_DEGREES%)
+        CASE "SMART_GUIDES": v = _IIF(DLG_DEF_CFG.SMART_GUIDES_ENABLED%, "1", "0")
+        CASE "SMART_GUIDES_SNAP": v = _IIF(DLG_DEF_CFG.SMART_GUIDES_SNAP%, "1", "0")
+        CASE "TOOL"
+            v = "BRUSH"
+            FOR i = 1 TO NIO_TOOL_COUNT
+                NIO_tool_info i, tl, act
+                IF tl = DLG_DEF_CFG.DEFAULT_TOOL% THEN v = NIO_tool_name$(i): EXIT FOR
+            NEXT i
+        CASE "BRUSH_SIZE"
+            i = DLG_DEF_CFG.DEFAULT_BRUSH_SIZE%
+            IF i >= LBOUND(BRUSH_PIXEL_SIZES) _ANDALSO i <= UBOUND(BRUSH_PIXEL_SIZES) THEN v = NIO_num_s$(BRUSH_PIXEL_SIZES(i)) ELSE v = "1"
+        CASE "BRUSH_SHAPE": v = _IIF(DLG_DEF_CFG.DEFAULT_BRUSH_SHAPE% = 0, "ROUND", "SQUARE") ' (the cfg: 1 square, 0 round)
+        CASE "ANTIALIAS": v = _IIF(DLG_DEF_CFG.ANTIALIAS%, "1", "0")
+        CASE "PAINT_MODE": v = "BRUSH"
+        CASE "BRUSH_SLOT": v = "0"
+        CASE "PATTERN_SLOT", "GRADIENT_SLOT": v = "1"
+        CASE "MYPAINT_BRUSH": v = NIO_mypaint_key$(MYPAINT_ASSET_DIR + "classic/pencil.myb") ' (MYPAINT_init's, the cfg naming none)
+        CASE "FILL_CELL": v = _IIF(DLG_DEF_CFG.GRID_CELL_FILL%, "1", "0")
+        CASE "FONT"
+            i = -1
+            IF LEN(DLG_DEF_CFG.FONT_DEFAULT_FONT$) THEN i = FONT_LIST_find_by_name%(DLG_DEF_CFG.FONT_DEFAULT_FONT$)
+            IF i < 0 THEN i = FONT_LIST_find_by_name%("Tiny5 Regular") ' (TEXT_BAR_init's)
+            IF i >= 0 _ANDALSO i < FONT_LIST_COUNT% THEN v = RTRIM$(FONT_LIST(i).displayName)
+        CASE "FONT_SIZE": v = NIO_num_s$(_IIF(DLG_DEF_CFG.FONT_DEFAULT_SIZE% >= 4 _ANDALSO DLG_DEF_CFG.FONT_DEFAULT_SIZE% <= 128, DLG_DEF_CFG.FONT_DEFAULT_SIZE%, 8))
+        CASE "TEXT_ALIGN": v = "LEFT"
+        CASE "TEXT_OUTLINE_COLOR", "TEXT_SHADOW_COLOR": v = "000000FF"
+        CASE "TEXT_OUTLINE_SIZE": v = "1"
+        CASE "TEXT_SHADOW_X", "TEXT_SHADOW_Y": v = "2"
+        CASE "WORKSPACE": v = LCASE$(DLG_DEF_CFG.WORKSPACE$)
+        CASE "REF_IMAGE": v = "" ' (none: OK clears the one you have)
+        CASE "REF_OPACITY": v = NIO_num_s$(REFIMG_OPACITY_DEFAULT%)
+        CASE "CRT": v = _IIF(DLG_DEF_CFG.CRT_ENABLED%, "1", "0")
+        CASE "CRT_SETTINGS": v = NIO_crt_csv$(DLG_DEF_CFG)
+        CASE ELSE: v = "0" ' (LINK, PIXEL_PERFECT, the pattern tile, fill adjust, the char grid / snap / map, Character Mode, every text style, REF_SHOW: off)
+    END SELECT
+    NIO_factory$ = v
+END FUNCTION
+
+
+''
 ' What a right-click puts in colour option k: "" (the theme's colour / none).
 FUNCTION NIO_color_none$ (k AS STRING)
     SELECT CASE UCASE$(k)
@@ -629,9 +687,14 @@ END FUNCTION
 ' SCANLINE_GAP, SCANLINE_VERTICAL - numbers (0 / 1 for the switches) and
 ' RRGGBB colours (000000 = the theme's), comma separated.
 FUNCTION NIO_crt_get$ ()
-    NIO_crt_get$ = NIO_num_s$(CFG.CRT_INTENSITY%) + "," + NIO_num_s$(-(CFG.CRT_SCANLINES% <> 0)) + "," + NIO_num_s$(-(CFG.CRT_PHOSPHOR% <> 0)) + "," + NIO_num_s$(-(CFG.CRT_VIGNETTE% <> 0)) + "," + _
-        NIO_num_s$(CFG.CRT_TINT%) + "," + NIO_num_s$(CFG.CRT_TINT_AMOUNT%) + "," + LEFT$(NEWIMG_hex8$(CFG.CRT_TINT_CUSTOM_COLOR~&), 6) + "," + LEFT$(NEWIMG_hex8$(CFG.CRT_SCANLINE_COLOR~&), 6) + "," + _
-        NIO_num_s$(CFG.CRT_VIGNETTE_AMOUNT%) + "," + LEFT$(NEWIMG_hex8$(CFG.CRT_VIGNETTE_COLOR~&), 6) + "," + NIO_num_s$(CFG.CRT_SCANLINE_THICKNESS%) + "," + NIO_num_s$(CFG.CRT_SCANLINE_GAP%) + "," + NIO_num_s$(-(CFG.CRT_SCANLINE_VERTICAL% <> 0))
+    NIO_crt_get$ = NIO_crt_csv$(CFG)
+END FUNCTION
+
+' ... of config c (CFG, or the factory one: DLG_DEF_CFG).
+FUNCTION NIO_crt_csv$ (c AS DRAW_CONFIG)
+    NIO_crt_csv$ = NIO_num_s$(c.CRT_INTENSITY%) + "," + NIO_num_s$(-(c.CRT_SCANLINES% <> 0)) + "," + NIO_num_s$(-(c.CRT_PHOSPHOR% <> 0)) + "," + NIO_num_s$(-(c.CRT_VIGNETTE% <> 0)) + "," + _
+        NIO_num_s$(c.CRT_TINT%) + "," + NIO_num_s$(c.CRT_TINT_AMOUNT%) + "," + LEFT$(NEWIMG_hex8$(c.CRT_TINT_CUSTOM_COLOR~&), 6) + "," + LEFT$(NEWIMG_hex8$(c.CRT_SCANLINE_COLOR~&), 6) + "," + _
+        NIO_num_s$(c.CRT_VIGNETTE_AMOUNT%) + "," + LEFT$(NEWIMG_hex8$(c.CRT_VIGNETTE_COLOR~&), 6) + "," + NIO_num_s$(c.CRT_SCANLINE_THICKNESS%) + "," + NIO_num_s$(c.CRT_SCANLINE_GAP%) + "," + NIO_num_s$(-(c.CRT_SCANLINE_VERTICAL% <> 0))
 END FUNCTION
 
 FUNCTION NIO_num_s$ (v AS LONG)
@@ -839,7 +902,7 @@ FUNCTION NIC_max_scroll% ()
 END FUNCTION
 
 SUB NIC_clear ()
-    NIC_N = 0
+    NIC_N = 0: NIC_CUR_ROW = 0
 END SUB
 
 ''
@@ -851,6 +914,7 @@ FUNCTION NIC_put% (kind AS INTEGER, nm AS STRING, x AS INTEGER, y AS INTEGER, w 
     NIC(NIC_N).x = x: NIC(NIC_N).y = y: NIC(NIC_N).w = w: NIC(NIC_N).h = h
     NIC(NIC_N).lbl = lbl: NIC(NIC_N).hint = hint
     NIC(NIC_N).col = NIC_CUR_COL
+    NIC(NIC_N).row = NIC_CUR_ROW
     IF NIC_CUR_COL = 0 THEN
         NIC(NIC_N).shown = TRUE
     ELSE
@@ -862,7 +926,7 @@ END FUNCTION
 ' --- the layout cursor ---
 
 SUB NIC_begin_col (c AS INTEGER)
-    NIC_CUR_COL = c
+    NIC_CUR_COL = c: NIC_CUR_ROW = 0
     NIC_CUR_Y = NEWIMG_LY + 6 - NIC_SCROLL
 END SUB
 
@@ -875,6 +939,7 @@ END SUB
 SUB NIC_header (t AS STRING)
     DIM i AS INTEGER
     IF NIC_CUR_Y > NEWIMG_LY + 6 - NIC_SCROLL THEN NIC_CUR_Y = NIC_CUR_Y + 5 ' (a gap before every header but the first)
+    NIC_CUR_ROW = 0 ' (a control on the header line belongs to no row)
     i = NIC_put%(NIC_HDR, "HDR:" + t, NIC_col_x%(NIC_CUR_COL) + 8, NIC_CUR_Y, NEWIMG_COL_W - 16, 10, t, "")
     NIC_ROW_Y = NIC_CUR_Y
     NIC_CUR_X = NIC_col_x%(NIC_CUR_COL) + NEWIMG_COL_FLDX
@@ -886,7 +951,10 @@ END SUB
 SUB NIC_row (lbl AS STRING)
     DIM i AS INTEGER
     NIC_ROW_Y = NIC_CUR_Y
-    IF LEN(lbl) THEN i = NIC_put%(NIC_LABEL, "LBL:" + lbl, NIC_col_x%(NIC_CUR_COL) + 14, NIC_ROW_Y + 3, NEWIMG_COL_FLDX - 16, 10, lbl, "")
+    IF LEN(lbl) THEN ' (a row with no label stays part of the one above)
+        i = NIC_put%(NIC_LABEL, "LBL:" + lbl, NIC_col_x%(NIC_CUR_COL) + 14, NIC_ROW_Y + 3, NEWIMG_COL_FLDX - 16, 10, lbl, "")
+        IF i THEN NIC_CUR_ROW = i: NIC(i).row = i
+    END IF
     NIC_CUR_X = NIC_col_x%(NIC_CUR_COL) + NEWIMG_COL_FLDX
     NIC_CUR_Y = NIC_CUR_Y + NEWIMG_ROW_H
 END SUB
@@ -968,6 +1036,45 @@ FUNCTION NIC_at% (mx AS INTEGER, my AS INTEGER)
     FOR i = NIC_N TO 1 STEP -1
         IF NIC(i).shown _ANDALSO NIC(i).kind <> NIC_LABEL _ANDALSO NIC(i).kind <> NIC_HDR _ANDALSO NIC(i).kind <> NIC_TEXT THEN
             IF mx >= NIC(i).x _ANDALSO mx < NIC(i).x + NIC(i).w _ANDALSO my >= NIC(i).y _ANDALSO my < NIC(i).y + NIC(i).h THEN NIC_at% = i: EXIT FUNCTION
+        END IF
+    NEXT i
+END FUNCTION
+
+
+''
+' TRUE when OK changes something with option k: it is set, to other than DRAW has now.
+FUNCTION NIO_changes% (s AS NEWIMG_SPEC, k AS STRING)
+    DIM f AS INTEGER, v AS STRING
+    v = NIO_blob_get$(s, k, f)
+    IF f THEN NIO_changes% = (UCASE$(v) <> UCASE$(NIO_live$(k)))
+END FUNCTION
+
+''
+' TRUE when OK changes something on the row of label r (its options; the
+' PALETTE when one is picked) - the row gets a mark.
+FUNCTION NIC_row_marked% (s AS NEWIMG_SPEC, r AS INTEGER)
+    DIM j AS INTEGER, k AS STRING
+    FOR j = 1 TO NIC_N
+        IF NIC(j).row = r THEN
+            IF NIC(j).nio > 0 THEN
+                k = NIO_KEY(NIC(j).nio)
+                IF NIO_changes%(s, k) THEN NIC_row_marked% = TRUE: EXIT FUNCTION
+                IF k = "CRT" _ANDALSO NIO_changes%(s, "CRT_SETTINGS") THEN NIC_row_marked% = TRUE: EXIT FUNCTION
+            ELSEIF NIC(j).kind = NIC_DROP THEN
+                IF LEN(_TRIM$(s.palName)) THEN NIC_row_marked% = TRUE: EXIT FUNCTION
+            END IF
+        END IF
+    NEXT j
+END FUNCTION
+
+''
+' The shown row label of the columns under (mx, my) - the label's own strip, the
+' row's height -, 0 = none.
+FUNCTION NIC_label_at% (mx AS INTEGER, my AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = 1 TO NIC_N
+        IF NIC(i).kind = NIC_LABEL _ANDALSO NIC(i).col > 0 _ANDALSO NIC(i).shown THEN
+            IF mx >= NIC(i).x - 8 _ANDALSO mx < NIC(i).x + NIC(i).w _ANDALSO my >= NIC(i).y - 3 _ANDALSO my < NIC(i).y - 3 + NEWIMG_ROW_H THEN NIC_label_at% = i: EXIT FUNCTION
         END IF
     NEXT i
 END FUNCTION

@@ -52,10 +52,6 @@ ns_get() {
     { hover 300 250; wait_for 0.15 "render"; hover 303 251; wait_for 0.25 "render"; } >&2
     grep -m1 '^NEWSET ' "$DK_DUMP" 2>/dev/null | tr '|' '\n' | grep -m1 "^$1=" | sed "s/^$1=//"
 }
-ns_get() {
-    { hover 300 250; wait_for 0.15 "render"; hover 303 251; wait_for 0.25 "render"; } >&2
-    grep -m1 '^NEWSET ' "$DK_DUMP" 2>/dev/null | tr '|' '\n' | grep -m1 "^$1=" | sed "s/^$1=//"
-}
 ni_ctl() { grep -m1 "^NEWIMGC $1 " "$NI_F" 2>/dev/null; }
 ni_slide() { # SLIDER FRACTION(0..100): click that far along its track (track = w - 24)
     local l; l=$(ni_ctl "$1"); read -r _ _ cx cy cw ch <<< "$l"

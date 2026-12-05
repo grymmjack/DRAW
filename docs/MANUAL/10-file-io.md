@@ -42,6 +42,10 @@ The grid settings apply to the grid itself (as if you had set them from the Draw
 
 The three columns on the right set up how you will draw, not just the canvas. An option you leave alone shows what DRAW has now and stays that way. An option you change, or one a preset sets, is applied when you click OK. A middle-click puts an option back to the value the dialog opened with; a right-click sets a color to none / the theme's.
 
+A small mark beside a row's name means OK will change something there (a value you or a preset set that differs from what DRAW has now). Point at a row's name to see the hint.
+
+**Back to the defaults:** **RESET** on each column's header puts that column back to DRAW's factory defaults: what a fresh DRAW starts with (the Brush tool at size 1, white on clear, Tiny5 at 8, text styles off, Character Mode off, DRAW.cfg.default's grid, checks and CRT, the Default 2 workspace, no reference image). **RESET ALL** (on the PRESET row) does every column. Right-click a row's name to reset just that row. OK then applies them, like Settings' RESET ALL TO DEFAULT. Hold **Shift** to clear instead: Shift+click RESET / RESET ALL, or Shift+right-click a row's name, and that part goes back to showing what DRAW has now, which OK leaves alone. The palette stays CURRENT either way.
+
 | Section | Options |
 | --- | --- |
 | VIEW | **WORKSPACE**: the workspace to switch to (applied first, so a preset's own tool and colors win over the workspace's start-up ones). **REFERENCE**: an image to trace, fitted to the new canvas (click: pick a file; right-click: none, which clears the one you have), with SHOW and its opacity (5 – 100 %). **CRT**: the CRT effect on / off, and **SETTINGS…**, the regular CRT dialog. Its settings go into the preset; DRAW's own CRT settings only change when you click OK. |

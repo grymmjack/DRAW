@@ -66,6 +66,7 @@ TYPE NIC_OBJ
     hint  AS STRING * 96  ' the hint line over it
     col   AS INTEGER      ' 0 = the PRESET bar (never scrolls), 1-3 = the columns
     shown AS INTEGER      ' inside its column's visible area
+    row   AS INTEGER      ' the NIC entry of its row's label (0 = none: a header's, the PRESET bar's)
 END TYPE
 DIM SHARED NIC(1 TO NIC_MAX) AS NIC_OBJ
 DIM SHARED NIC_N AS INTEGER
@@ -78,5 +79,6 @@ DIM SHARED NIC_LIST_NM AS STRING     ' ... and its control's name (where the lis
 
 ' the layout cursor (NIC_layout)
 DIM SHARED NIC_CUR_COL AS INTEGER, NIC_CUR_Y AS INTEGER, NIC_CUR_X AS INTEGER, NIC_ROW_Y AS INTEGER
+DIM SHARED NIC_CUR_ROW AS INTEGER ' the label of the row being laid out (NIC_OBJ.row)
 
 NIO_init

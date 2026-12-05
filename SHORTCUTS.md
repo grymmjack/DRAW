@@ -128,6 +128,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | GRID SHOW · SNAP checkboxes | The grid on / off for the new image · snap on / off |
 | `▼` (end of the name field) · SAVE · DELETE (PRESET row) | Pick a preset · save the settings under the typed name · delete that preset (asks) |
 | EXPORT… · IMPORT… (PRESET row) | Write a `.nip` to share (plus copies of the files it uses) · add a shared `.nip` to your presets (asks before replacing one) |
+| RESET (a column's header) · RESET ALL (PRESET row) · `R-Click` a row's name | That column · everything · that row back to DRAW's factory defaults (OK applies them); with `Shift`: left as DRAW has it. A mark beside a row = OK changes it |
 | `Enter` | OK — make the image (zoomed to fit) |
 | `Esc` / the title bar's close cross | Cancel |
 
