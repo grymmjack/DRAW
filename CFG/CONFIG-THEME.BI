@@ -222,6 +222,9 @@ TYPE DRAW_THEME
     DIALOG_title_fg                       AS _UNSIGNED LONG ' Dialog title text color
     DIALOG_title_grip                     AS _UNSIGNED LONG ' Dialog title grip dot color
     DIALOG_title_grip_active              AS _UNSIGNED LONG ' Dialog title grip dot color while dragging
+    DIALOG_close_fg                       AS _UNSIGNED LONG ' Dialog close cross (the title bar's right end)
+    DIALOG_close_hover_bg                 AS _UNSIGNED LONG ' Dialog close box under the pointer
+    DIALOG_close_hover_fg                 AS _UNSIGNED LONG ' Dialog close cross under the pointer
     DIALOG_button_fg                      AS _UNSIGNED LONG ' Dialog button label color
     DIALOG_toggle_sel_bg                  AS _UNSIGNED LONG ' Selected toggle background
     DIALOG_toggle_sel_fg                  AS _UNSIGNED LONG ' Selected toggle text

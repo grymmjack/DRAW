@@ -57,7 +57,7 @@ The Organizer widget on the left contains **four brush size presets** (1, 3, 5, 
 <div class="page-break"></div>
 
 > 🎨 **Try it — your first 16×16 sprite**
-> 1. `Ctrl+N` for a new canvas at 16×16 pixels.
+> 1. `Ctrl+N`, then double-click the **16×16** tile in the NEW IMAGE dialog.
 > 2. Press `D` for the Dot tool, set size to 1 with `[`.
 > 3. Sketch out the silhouette of a simple character.
 > 4. Switch to `B` (Brush), increase to size 2, and fill the larger regions.

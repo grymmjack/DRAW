@@ -2571,241 +2571,104 @@ END SUB
 
 
 ''
-' Create a new empty canvas (File -> New).
-' Clears all layers, resets all tool/panel state, and creates a single
-' blank "Background" layer at the current canvas dimensions.
-' Prompts user to save if there are unsaved changes.
+' File -> New: asks about unsaved changes, then shows the NEW IMAGE dialog
+' (GUI/NEW-IMAGE) and makes the document it describes (DRW_new_document).
 '
 SUB DRW_new_canvas ()
     ' Prompt to save unsaved changes
     IF CANVAS_DIRTY% THEN
         POINTER_hide_for_dialog
         DIM saveFirst AS INTEGER
-        saveFirst% = DRAW_message_box%("New Canvas", "You have unsaved changes. Continue without saving?", MB_BTN_YES_NO, MB_ICON_WARNING)
+        saveFirst% = DRAW_message_box%("New Image", "You have unsaved changes. Continue without saving?", MB_BTN_YES_NO, MB_ICON_WARNING)
         POINTER_show_after_dialog
         MOUSE_cleanup_after_dialog FALSE
         IF saveFirst% <> MB_RESULT_1 THEN EXIT SUB  ' User cancelled
     END IF
 
-    ' Prompt for canvas size (WxH)
-    DIM newCanvasW  AS INTEGER, newCanvasH AS INTEGER
-    DIM defaultSize AS STRING, sizeResponse AS STRING
-    DIM sizeXPos    AS INTEGER
+    ' The NEW IMAGE dialog (GUI/NEW-IMAGE): size, background, frames, layers, grid
+    DIM spec AS NEWIMG_SPEC
+    IF NEWIMG_dialog%(spec) = FALSE THEN EXIT SUB ' cancelled
+    DRW_new_document spec
+END SUB
 
-    ' Use config defaults for the prompt default value
-    IF CFG.DEFAULT_CANVAS_SIZE_W% > 0 AND CFG.DEFAULT_CANVAS_SIZE_H% > 0 THEN
-        defaultSize$ = _TRIM$(STR$(CFG.DEFAULT_CANVAS_SIZE_W%)) + "x" + _TRIM$(STR$(CFG.DEFAULT_CANVAS_SIZE_H%))
-    ELSE
-        defaultSize$ = _TRIM$(STR$(SCRN.canvasW&)) + "x" + _TRIM$(STR$(SCRN.canvasH&))
+''
+' Make a new document from a NEWIMG_SPEC (the NEW IMAGE dialog): a blank canvas
+' through DRW_create_canvas_at_size (which resets every tool / panel - gotcha
+' #15), then the Background fill, the extra layers, the frame sheet and the grid.
+' No prompts: the caller asks about unsaved changes. Leaves no undo history.
+'
+' Frames > 1 make a sprite sheet of w x h cells, as many to a row as fit in
+' NEWIMG_MAX_SIDE, then more rows; frames that do not fit are dropped.
+'
+SUB DRW_new_document (spec AS NEWIMG_SPEC)
+    DIM s AS NEWIMG_SPEC, sheetW AS LONG, sheetH AS LONG
+    DIM i AS INTEGER, nl AS INTEGER, oldDest AS LONG, palIdx AS INTEGER
+    s = spec ' (gotcha #13: a copy)
+    NEWIMG_clamp s
+
+    ' === THE SHEET ===
+    NEWIMG_sheet s, sheetW, sheetH ' (cuts s.nFrames to what fits)
+
+    ' === THE GRID (before the canvas: GRID_reinit_preserve keeps GRID.*, GRID_init reads the offset from CFG) ===
+    GRID.GRID_MODE% = s.gridMode
+    GRID.gridWidth% = s.gridW: GRID.gridHeight% = s.gridH
+    GRID.SNAP% = (s.gridSnap <> 0)
+    GRID.ALIGN_MODE% = s.gridAlign
+    GRID.SHOW% = (s.gridShow <> 0)
+    CFG.GRID_MODE% = s.gridMode
+    CFG.GRID_SIZE_X% = s.gridW: CFG.GRID_SIZE_Y% = s.gridH
+    CFG.GRID_OFFSET_X% = s.gridOffX: CFG.GRID_OFFSET_Y% = s.gridOffY
+
+    DRW_create_canvas_at_size CINT(sheetW), CINT(sheetH)
+    GRID.xPos% = s.gridOffX: GRID.yPos% = s.gridOffY
+    GRID_draw
+
+    ' === BACKGROUND FILL ===
+    oldDest = _DEST
+    _DEST LAYERS(1).imgHandle&
+    CLS , s.bg
+    _DEST oldDest
+    LAYERS(1).contentDirty% = TRUE
+
+    ' === MORE LAYERS (clear; each new one is selected, so the top one ends up current) ===
+    FOR i = 2 TO s.nLayers
+        nl = LAYERS_new%
+        IF nl = 0 THEN EXIT FOR
+    NEXT i
+    HISTORY_clear ' (LAYERS_new% records a Layer Add each: a new document starts with none)
+
+    ' === PALETTE (blank = keep the one in use) ===
+    IF LEN(_TRIM$(s.palName)) THEN
+        palIdx = NEWIMG_palette_index%(s.palName)
+        IF palIdx >= 0 THEN
+            IF PALETTE_LOADER_load_by_index%(palIdx) > 0 THEN
+                IF PALETTE_OPS.ACTIVE% THEN PALETTE_OPS_deactivate
+                PAL_set_defaults_by_size
+                PALETTE_STRIP_SCROLL_OFFSET% = 0
+            END IF
+        ELSE
+            _LOGWARN "NEW: no palette named " + _TRIM$(s.palName) + " - kept the current one"
+        END IF
     END IF
 
-    POINTER_hide_for_dialog
-    sizeResponse$ = DRAW_input_box_ex$("New Canvas", "Enter canvas size (WxH):", defaultSize$, "e.g. 320x200", TRUE)
-    POINTER_show_after_dialog
-    MOUSE_cleanup_after_dialog FALSE
-
-    IF LEN(sizeResponse$) = 0 THEN EXIT SUB  ' User cancelled
-
-    ' Parse WxH
-    sizeXPos% = INSTR(UCASE$(sizeResponse$), "X")
-    IF sizeXPos% < 2 THEN EXIT SUB
-
-    newCanvasW% = VAL(LEFT$(sizeResponse$, sizeXPos% - 1))
-    newCanvasH% = VAL(MID$(sizeResponse$, sizeXPos% + 1))
-
-    IF newCanvasW% < 1 OR newCanvasH% < 1 THEN EXIT SUB
-    IF newCanvasW% > 4096 THEN newCanvasW% = 4096
-    IF newCanvasH% > 4096 THEN newCanvasH% = 4096
-
-    ' Cancel any active image import
-    IF IMG_IMPORT.STATE > IMPORT_STATE_IDLE THEN
-        IMAGE_IMPORT_cancel
+    ' === PIXEL SHAPE: 2x1 = a solid 2 x 1 brush in the FG colour (the grid is 2 x 1, snapped) ===
+    IF s.pxW = 2 THEN
+        CUSTOM_BRUSH_make_solid 2, 1
+        CMD_execute_action 101 ' the Brush tool
     END IF
 
-    ' Deactivate custom brush
-    IF CUSTOM_BRUSH_is_active% THEN
-        CUSTOM_BRUSH_reset
+    ' === FRAMES ===
+    IF s.nFrames > 1 THEN
+        IF ANIM_set_layout%(s.w, s.h, 0, 0) THEN
+            ANIM.count = s.nFrames: ANIM.wanted = s.nFrames: ANIM.current = 1
+        END IF
     END IF
-    DRAWER_reset
-    DRAWER_reset_all_dirty_state
 
-    ' === CLEAR ALL LAYERS ===
-    DIM i AS INTEGER
-    FOR i% = 1 TO MAX_LAYERS
-        SAFE_FREEIMAGE LAYERS(i%).imgHandle&       : LAYERS(i%).imgHandle& = 0
-        SAFE_FREEIMAGE LAYERS(i%).opacityCacheImg& : LAYERS(i%).opacityCacheImg& = 0
-        LAYERS(i%).name             = ""
-        LAYERS(i%).visible%         = FALSE
-        LAYERS(i%).opacity%         = 255
-        LAYERS(i%).zIndex%          = 0
-        LAYERS(i%).isSelected%      = FALSE
-        LAYERS(i%).blendMode%       = BLEND_NORMAL
-        LAYERS(i%).opacityLock%     = FALSE
-        LAYERS(i%).opacityCacheVal% = 0
-        LAYERS(i%).exportMode%      = 0
-        LAYERS(i%).contentDirty%    = TRUE
-    NEXT i%
-    LAYER_COUNT%           = 0
-    NEXT_GROUP_NUM%        = 0
-    NEXT_LAYER_HISTORY_ID& = 1
+    ' === VIEW: zoom to fit, centred, as Open does (Rick 2026-12-04, review NI-11) ===
+    ZOOM_fit_canvas
 
-    ' === RESET CANVAS DIMENSIONS TO USER-SPECIFIED SIZE ===
-    SCRN.canvasW& = newCanvasW%
-    SCRN.canvasH& = newCanvasH%
-    ' Recreate the grid image at the new canvas size, preserving the current grid.
-    ' gotcha #15: Open (DRW_load_binary) re-inits the grid, but New / New-from-*
-    ' had drifted and kept the OLD grid image — a prior Crop's small image then got
-    ' stretched into thick edge bands by the zoom _PUTIMAGE. Safe here: it only
-    ' needs SCRN.canvasW/H, which are now set.
-    GRID_reinit_preserve
-    SCREEN_pattern_tile_force_off
-
-    ' === RECREATE PAINTING BUFFER AT CANVAS SIZE ===
-    SAFE_FREEIMAGE SCRN.PAINTING&
-    SCRN.PAINTING& = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
-
-    ' === CLEAR PAINTING BUFFER ===
-    DIM oldDest AS LONG
-    oldDest& = _DEST
-    _DEST SCRN.PAINTING&
-    CLS , _RGBA32(0, 0, 0, 0)
-    _DEST oldDest&
-
-    ' === CREATE NEW BACKGROUND LAYER ===
-    DIM newLayer AS INTEGER
-    newLayer%              = LAYERS_new%
-    LAYERS(newLayer%).name = "Background"
-    oldDest&               = _DEST
-    _DEST LAYERS(newLayer%).imgHandle&
-    CLS , CFG.DEFAULT_LAYER_BG_COLOR~&
-    _DEST oldDest&
-    LAYERS_select 1
-
-    ' === FREE RENDER CACHES (lazily recreated) ===
-    SAFE_FREEIMAGE SCENE_CACHE&           : SCENE_CACHE& = 0
-    SAFE_FREEIMAGE PG_CACHE_IMG&          : PG_CACHE_IMG& = 0
-    SAFE_FREEIMAGE COMPOSITE_BUFFER&      : COMPOSITE_BUFFER& = 0
-    SAFE_FREEIMAGE COMPOSITE_BELOW_CACHE& : COMPOSITE_BELOW_CACHE& = 0
-    COMPOSITE_BELOW_VALID% = FALSE
-
-    ' === RESET UNDO ===
-    HISTORY_clear
-
-    ' === RESET TOOL STATE ===
-    MARQUEE_reset
-    ANIM_reset ' frame layout belongs to the old document
-    CREC_reset ' the canvas recording belongs to the old document (TOOLS/CANVAS-REC)
-    AB_new_document ' an AnimBrush's "follows the frame" starts at frame 1 again (TOOLS/ANIM-BRUSH)
-    ' Free any paste/move float buffers before MOVE_init (BUG-3, v2.0.0). MOVE_init only
-    ' ZEROES MOVE.SELECTION_IMAGE/PREVIEW_BUFFER (it assumes MOVE_reset already freed them),
-    ' so New / New-from-Clipboard with a live paste-float leaked these handles every time.
-    IF MOVE.SELECTION_IMAGE < -1 THEN SAFE_FREEIMAGE MOVE.SELECTION_IMAGE
-    IF MOVE.PREVIEW_BUFFER < -1 THEN SAFE_FREEIMAGE MOVE.PREVIEW_BUFFER
-    MOVE_init
-    MAGIC_WAND_reset
-    CROP_reset
-
-    ' Same stale-state hazard as DRW_load_binary, and these paths had a wider
-    ' gap: they reset the smart shapes and the custom brush but left the basic
-    ' shape tools, the transform overlay and the panel modes holding state that
-    ' belongs to the document being discarded.
-    '
-    ' TRANSFORM_cancel matters most — an active overlay owns a handle to the OLD
-    ' layer content, so it would keep drawing over the new blank canvas and
-    ' applying it would composite pixels from a document that is already gone.
-    ' BEZIER, POLY_LINE, SPRAY and ERASER each hold a canvas snapshot for undo,
-    ' which leaked here and could be committed against the wrong document.
-    IF TRANSFORM.ACTIVE THEN TRANSFORM_cancel
-    BEZIER_reset
-    LINE_reset
-    RECT_reset
-    ELLIPSE_reset
-    POLY_LINE_reset
-    SPRAY_reset
-    MYPAINT_stroke_abort ' (a MyPaint stroke holds the old layer's pixels)
-    BMIX_end_stroke
-    PEN_opacity_end
-    PENC_stroke_end ' Pen Control: a smoothed stroke in progress belongs to the old document
-    ERASER_reset
-    ZOOM_drag_reset ' BUG-4: align with Open (drag rectangle only, not full ZOOM_reset)
-    PAN_reset
-    FILL_ADJ_reset
-    PREVIEW_reset
-    COLORMIXER_reset
-    CHARMAP_reset
-    PALETTE_OPS_reset
-
-    ' === RESET SMART SHAPES SESSION CHOICE ===
-    SMART_SHAPES_CHOSEN% = FALSE
-    IF SMART_SHAPES_GROUP_IDX >= 0 THEN SUBTOOL_GROUPS(SMART_SHAPES_GROUP_IDX%).lastChildIdx = 0
-    SS_POLYGON_reset
-    SS_PIE_DONUT_reset
-    SS_RR_reset
-    SS_TAB_reset
-    AB_SELECTOR_ON = FALSE ' an armed Brush Selector belongs to the old document
-    SS_PILL_reset
-    SS_PACMAN_reset
-    SS_CUBE_reset
-    SS_BEVEL_reset
-    SS_ARROW_reset
-    SS_TEXT_reset
-
-    ' === RESET EXTRACT IMAGES CONFIG ===
-    EXTRACT_reset_saved_config
-    EXTRACT_GRID_reset_saved_config
-
-    ' === RESET TEXT LAYER DATA ===
-    IF TEXT.ACTIVE THEN TEXT_cancel
-    DIM tlRi AS INTEGER
-    FOR tlRi% = 1 TO TEXT_LAYER_POOL_SIZE
-        TEXT_LAYER_DATA(tlRi%).used      = FALSE
-        TEXT_LAYER_DATA(tlRi%).charCount = 0
-        TEXT_LAYER_DATA(tlRi%).lineCount = 0
-        TEXT_LAYER_DATA(tlRi%).dirty     = FALSE
-    NEXT tlRi%
-    TEXT.editingTextLayer%    = 0
-    TEXT_BAR.editingLayerIdx% = 0
-
-    ' === RESET AI LAYER DATA ===
-    ' Stale pool slots must not leak across project loads (see the .draw
-    ' load path, which claims fresh slots for the incoming layers).
-    IF AI_JOB_is_running% THEN AI_JOB_cancel
-    DIM aiRi AS INTEGER
-    FOR aiRi% = 1 TO AI_LAYER_POOL_SIZE
-        AI_LAYER_DATA(aiRi%).used = FALSE
-    NEXT aiRi%
-
-    ' === RESET LAYER PANEL STATE ===
-    LAYER_PANEL.scrollOffset% = 0
-    LAYER_PANEL.soloLayer%    = 0
-    LAYER_PANEL.visSwiping%   = FALSE
-    LAYER_PANEL.dragPending%  = FALSE
-    LAYER_PANEL.isDragging%   = FALSE
-    LAYER_PANEL.dragLayerIdx% = 0
-    LAYER_PANEL.opacityDrag%  = FALSE
-
-    ' === RESET ZOOM/PAN ===
-    SCRN.zoom!    = 1.0
-    SCRN.offsetX% = 0
-    SCRN.offsetY% = 0
-    SCRN.panning% = FALSE
-
-    ' === RESET PALETTE STRIP SCROLL ===
-    PALETTE_STRIP_SCROLL_OFFSET% = 0
-
-    ' === RESET SYMMETRY (recalculate center) ===
-    SYMMETRY_init
-
-    ' === CLEAR FILENAMES ===
-    CURRENT_FILENAME$           = ""
-    CURRENT_DRW_FILENAME$       = ""
-    FILE_QB64_LAST_EXPORT_PATH$ = ""
-    EXPORT_forget_last ' Ctrl+Shift+E must not overwrite the old document's export
-
-    ' === MARK CANVAS CLEAN ===
+    _LOGINFO "NEW: " + _TRIM$(STR$(s.w)) + "x" + _TRIM$(STR$(s.h)) + " frames=" + _TRIM$(STR$(s.nFrames)) + " sheet=" + _TRIM$(STR$(sheetW)) + "x" + _TRIM$(STR$(sheetH)) + " layers=" + _TRIM$(STR$(LAYER_COUNT%)) + " bg=" + HEX$(s.bg) + " grid=" + _TRIM$(STR$(s.gridMode)) + ":" + _TRIM$(STR$(s.gridW)) + "x" + _TRIM$(STR$(s.gridH)) + " pixel=" + _TRIM$(STR$(s.pxW)) + "x1 palette=" + _TRIM$(s.palName)
     CANVAS_DIRTY% = FALSE
-
-    ' === FORCE FULL REDRAW ===
     BLEND_invalidate_cache
     SCENE_DIRTY%        = TRUE
     RENDER_ORDER_DIRTY% = TRUE

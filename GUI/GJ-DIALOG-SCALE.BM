@@ -16,135 +16,267 @@ $INCLUDEONCE
 ' DRAW_pick_color& — Color picker with toolbar scale
 ' --------------------------------------------------------------------------
 FUNCTION DRAW_pick_color& (title AS STRING, initialColor AS _UNSIGNED LONG)
-    DIM dummy        AS STRING: dummy = title
     ' CP_STATE is a singleton — if the color mixer owns it, we must
     ' destroy its resources first, then re-init after the modal dialog.
     DIM mixerWasInit AS INTEGER
     mixerWasInit% = COLORMIXER.initialized%
     IF mixerWasInit% THEN COLORMIXER_cleanup
     BROWSER_suspend_for_modal
-    CP_init initialColor
+    ' Right-click on the picker = its Scale menu (Rick 2026-12-04: "the size of the
+    ' color picker isn't scaleable? i couldn't right click on it to scale it"): the
+    ' picker ends with CP_RESULT_MENU, the menu runs, and it opens again at the new
+    ' Scale with the colour it had (OLD stays the colour it started with). The Scale
+    ' is the Color Mixer's (see cpScale below), set when the picker closes.
+    DIM curColor AS _UNSIGNED LONG, newScale AS SINGLE, scaleWas AS SINGLE, menuX AS INTEGER, menuY AS INTEGER
+    DIM chosenColor AS _UNSIGNED LONG, menuAgain AS INTEGER, pickResult AS INTEGER, fitMax AS INTEGER
+    curColor = initialColor
+    scaleWas = FPANEL_scale_set!(DP_MIXER): newScale = scaleWas
+    DO
+        CP_init curColor
+        CP_STATE.title = title ' (the caller's: "COLOR PICKER" before 2026-12-04)
+        CP_STATE.origColor = initialColor
+        CP_OPTIONS.hostMenu = -1
 
-    ' Wire DRAW theme colors into CP_THEME (same colors as floating mixer)
-    CP_THEME.bg~&              = THEME.CP_bg~&
-    CP_THEME.titleBg~&         = THEME.CP_title_bg~&
-    CP_THEME.titleHoverBg~&    = THEME.CP_title_hover_bg~&
-    CP_THEME.titleDragBg~&     = THEME.CP_title_drag_bg~&
-    CP_THEME.buttonBarBg~&     = THEME.CP_button_bar_bg~&
-    CP_THEME.contentBg~&       = THEME.CP_bg~&
-    CP_THEME.titleFg~&         = THEME.CP_title_fg~&
-    CP_THEME.text~&            = THEME.CP_text~&
-    CP_THEME.textBright~&      = THEME.CP_text_bright~&
-    CP_THEME.textDim~&         = THEME.CP_text_dim~&
-    CP_THEME.buttonBg~&        = THEME.CP_button_bg~&
-    CP_THEME.buttonHover~&     = THEME.CP_button_hover~&
-    CP_THEME.buttonText~&      = THEME.CP_button_text~&
-    CP_THEME.buttonSecondary~& = THEME.CP_button_secondary~&
-    CP_THEME.buttonSecHover~&  = THEME.CP_button_sec_hover~&
-    CP_THEME.buttonSecText~&   = THEME.CP_button_sec_text~&
-    CP_THEME.buttonFocus~&     = THEME.CP_button_focus~&
-    CP_THEME.closeFg~&         = THEME.CP_close_fg~&
-    CP_THEME.closeHoverBg~&    = THEME.CP_close_hover_bg~&
-    CP_THEME.border~&          = THEME.CP_border~&
-    CP_THEME.divider~&         = THEME.CP_divider~&
-    CP_THEME.sliderBg~&        = THEME.CP_slider_bg~&
-    CP_THEME.sliderBorder~&    = THEME.CP_slider_border~&
-    CP_THEME.overlay~&         = THEME.CP_overlay~&
-    CP_THEME.checkA~&          = THEME.CP_check_a~&
-    CP_THEME.checkB~&          = THEME.CP_check_b~&
+        ' Wire DRAW theme colors into CP_THEME (same colors as floating mixer)
+        CP_THEME.bg~&              = THEME.CP_bg~&
+        CP_THEME.titleBg~&         = THEME.CP_title_bg~&
+        CP_THEME.titleHoverBg~&    = THEME.CP_title_hover_bg~&
+        CP_THEME.titleDragBg~&     = THEME.CP_title_drag_bg~&
+        CP_THEME.buttonBarBg~&     = THEME.CP_button_bar_bg~&
+        CP_THEME.contentBg~&       = THEME.CP_bg~&
+        CP_THEME.titleFg~&         = THEME.CP_title_fg~&
+        CP_THEME.text~&            = THEME.CP_text~&
+        CP_THEME.textBright~&      = THEME.CP_text_bright~&
+        CP_THEME.textDim~&         = THEME.CP_text_dim~&
+        CP_THEME.buttonBg~&        = THEME.CP_button_bg~&
+        CP_THEME.buttonHover~&     = THEME.CP_button_hover~&
+        CP_THEME.buttonText~&      = THEME.CP_button_text~&
+        CP_THEME.buttonSecondary~& = THEME.CP_button_secondary~&
+        CP_THEME.buttonSecHover~&  = THEME.CP_button_sec_hover~&
+        CP_THEME.buttonSecText~&   = THEME.CP_button_sec_text~&
+        CP_THEME.buttonFocus~&     = THEME.CP_button_focus~&
+        CP_THEME.closeFg~&         = THEME.CP_close_fg~&
+        CP_THEME.closeHoverBg~&    = THEME.CP_close_hover_bg~&
+        CP_THEME.border~&          = THEME.CP_border~&
+        CP_THEME.divider~&         = THEME.CP_divider~&
+        CP_THEME.sliderBg~&        = THEME.CP_slider_bg~&
+        CP_THEME.sliderBorder~&    = THEME.CP_slider_border~&
+        CP_THEME.overlay~&         = THEME.CP_overlay~&
+        CP_THEME.checkA~&          = THEME.CP_check_a~&
+        CP_THEME.checkB~&          = THEME.CP_check_b~&
 
-    ' Load themed font for modal picker
-    DIM cpModalFontFile AS STRING
-    DIM cpModalFontSize AS INTEGER
-    cpModalFontFile$ = THEME_font_path$(THEME.GLOBAL_FONT_FILE$)
-    cpModalFontSize% = THEME.GLOBAL_FONT_SIZE%
-    IF cpModalFontSize% < 1 THEN cpModalFontSize% = 8
-    IF _FILEEXISTS(cpModalFontFile$) THEN
-        CP_THEME.fontHandle& = _LOADFONT(cpModalFontFile$, cpModalFontSize%, "DONTBLEND")
-        IF CP_THEME.fontHandle& <= 0 THEN
-            CP_THEME.fontHandle& = 0
-        ELSE
-            DIM cpModalOldFont AS LONG
-            cpModalOldFont& = _FONT
-            _FONT CP_THEME.fontHandle&
-            CP_STATE.fontW = _FONTWIDTH
-            CP_STATE.fontH = _FONTHEIGHT
-            ' TTF fonts return 0 for _FONTWIDTH; measure a glyph instead
-            IF CP_STATE.fontW < 1 THEN
-                CP_STATE.fontW = _UPRINTWIDTH("M")
+        ' Load themed font for modal picker
+        DIM cpModalFontFile AS STRING
+        DIM cpModalFontSize AS INTEGER
+        cpModalFontFile$ = THEME_font_path$(THEME.GLOBAL_FONT_FILE$)
+        cpModalFontSize% = THEME.GLOBAL_FONT_SIZE%
+        IF cpModalFontSize% < 1 THEN cpModalFontSize% = 8
+        IF _FILEEXISTS(cpModalFontFile$) THEN
+            CP_THEME.fontHandle& = _LOADFONT(cpModalFontFile$, cpModalFontSize%, "DONTBLEND")
+            IF CP_THEME.fontHandle& <= 0 THEN
+                CP_THEME.fontHandle& = 0
+            ELSE
+                DIM cpModalOldFont AS LONG
+                cpModalOldFont& = _FONT
+                _FONT CP_THEME.fontHandle&
+                CP_STATE.fontW = _FONTWIDTH
+                CP_STATE.fontH = _FONTHEIGHT
+                ' TTF fonts return 0 for _FONTWIDTH; measure a glyph instead
+                IF CP_STATE.fontW < 1 THEN
+                    CP_STATE.fontW = _UPRINTWIDTH("M")
+                END IF
+                CP_THEME.fontW% = CP_STATE.fontW
+                CP_THEME.fontH% = CP_STATE.fontH
+                _FONT cpModalOldFont&
             END IF
-            CP_THEME.fontW% = CP_STATE.fontW
-            CP_THEME.fontH% = CP_STATE.fontH
-            _FONT cpModalOldFont&
+        ELSE
+            CP_THEME.fontHandle& = 0
         END IF
-    ELSE
-        CP_THEME.fontHandle& = 0
-    END IF
 
-    ' Fall back to built-in font if themed font failed
-    IF CP_THEME.fontHandle& = 0 THEN
-        IF CFG.FD_FONT% = 8 THEN
-            CP_STATE.fontID = 8: CP_STATE.fontW = 8: CP_STATE.fontH = 8
-            TI_set_font 8, 8, 8
-        ELSEIF CFG.FD_FONT% = 16 THEN
-            CP_STATE.fontID = 16: CP_STATE.fontW = 8: CP_STATE.fontH = 16
-            TI_set_font 16, 8, 16
+        ' Fall back to built-in font if themed font failed
+        IF CP_THEME.fontHandle& = 0 THEN
+            IF CFG.FD_FONT% = 8 THEN
+                CP_STATE.fontID = 8: CP_STATE.fontW = 8: CP_STATE.fontH = 8
+                TI_set_font 8, 8, 8
+            ELSEIF CFG.FD_FONT% = 16 THEN
+                CP_STATE.fontID = 16: CP_STATE.fontW = 8: CP_STATE.fontH = 16
+                TI_set_font 16, 8, 16
+            END IF
         END IF
-    END IF
-    DIM cpScale AS INTEGER
-    cpScale = USCALE.colorPick%
-    ' the Color Mixer at a Scale of its own (right-click its title): the same
-    ' size as it (Rick 2026-11-16: the Color Ops picker came up tiny beside a
-    ' 2x mixer). The picker draws on page 0 in window px, as the mixer's Scale
-    ' counts them, so it takes that Scale as it is
-    IF FPANEL_scale_setting%(DP_MIXER) > 0 THEN cpScale = FPANEL_scale%(DP_MIXER)
-    IF cpScale < 1 THEN cpScale = 1
-    CP_STATE.scale = cpScale
-    DOCK_dump_modal "MODAL picker" + DOCK_n$(cpScale) + DOCK_n$(FPANEL_scale%(DP_MIXER))
-    CP_THEME_scale_geometry
-    CP_layout_calculate
+        DIM cpScale AS INTEGER
+        cpScale = USCALE.colorPick%
+        ' the Color Mixer at a Scale of its own (right-click its title): the same
+        ' size as it (Rick 2026-11-16: the Color Ops picker came up tiny beside a
+        ' 2x mixer). The picker draws on page 0 in window px, as the mixer's Scale
+        ' counts them, so it takes that Scale as it is
+        IF INT(newScale) > 0 THEN cpScale = INT(newScale)
+        IF cpScale < 1 THEN cpScale = 1
+        CP_STATE.scale = cpScale
+        CP_THEME_scale_geometry
+        CP_layout_calculate
+        ' never bigger than the window (at 3x it ran off a 1080p screen's bottom)
+        fitMax = _MIN(_WIDTH(0) \ _MAX(1, CP_STATE.dialogW), _HEIGHT(0) \ _MAX(1, CP_STATE.dialogH))
+        IF fitMax < 1 THEN fitMax = 1
+        IF cpScale > fitMax THEN
+            cpScale = fitMax: CP_STATE.scale = cpScale
+            CP_layout_calculate ' (re-centred at the scale it gets)
+        END IF
+        DOCK_dump_modal "MODAL picker" + DOCK_n$(cpScale) + DOCK_n$(FPANEL_scale%(DP_MIXER)) + DOCK_n$(fitMax)
 
-    ' Rebuild hue bar image at correct scaled dimensions
-    IF CP_STATE.hueBarImage < -1 THEN SAFE_FREEIMAGE CP_STATE.hueBarImage
-    CP_STATE.hueBarImage = -1
-    CP_RENDER_build_hue_bar
+        ' Rebuild hue bar image at correct scaled dimensions
+        IF CP_STATE.hueBarImage < -1 THEN SAFE_FREEIMAGE CP_STATE.hueBarImage
+        CP_STATE.hueBarImage = -1
+        CP_RENDER_build_hue_bar
 
-    ' Recreate TI hex widget at correct scaled position
-    IF CP_STATE.tiHexId > 0 THEN
-        DIM tiModalHexText AS STRING
-        tiModalHexText$ = TI_get_text$(CP_STATE.tiHexId)
-        TI_destroy CP_STATE.tiHexId
-        CP_STATE.tiHexId = TI_create%(CP_STATE.hexInputX, CP_STATE.hexY, CP_STATE.hexInputW, CP_THEME.hexInputH%)
+        ' Recreate TI hex widget at correct scaled position
         IF CP_STATE.tiHexId > 0 THEN
-            TI_set_text CP_STATE.tiHexId, tiModalHexText$
-            CP_wire_hex_ti_theme
+            DIM tiModalHexText AS STRING
+            tiModalHexText$ = TI_get_text$(CP_STATE.tiHexId)
+            TI_destroy CP_STATE.tiHexId
+            CP_STATE.tiHexId = TI_create%(CP_STATE.hexInputX, CP_STATE.hexY, CP_STATE.hexInputW, CP_THEME.hexInputH%)
+            IF CP_STATE.tiHexId > 0 THEN
+                TI_set_text CP_STATE.tiHexId, tiModalHexText$
+                CP_wire_hex_ti_theme
+            END IF
         END IF
-    END IF
 
-    IF CP_STATE.imgHandle < -1 THEN SAFE_FREEIMAGE CP_STATE.imgHandle
-    CP_STATE.imgHandle = _NEWIMAGE(CP_STATE.dialogW, CP_STATE.dialogH, 32)
-    CP_STATE.dirty     = -1
-    CP_STATE.svDirty   = -1
-    CP_modal_loop
-    DIM chosenColor AS _UNSIGNED LONG
-    IF CP_STATE.result = CP_RESULT_OK THEN
-        chosenColor = _RGB32(CP_STATE.cR, CP_STATE.cG, CP_STATE.cB)
-    ELSE
-        chosenColor = initialColor
-    END IF
-    ' Free modal picker font before cleanup
-    IF CP_THEME.fontHandle& > 0 THEN
-        _FREEFONT CP_THEME.fontHandle&
-        CP_THEME.fontHandle& = 0
-    END IF
-    CP_cleanup
+        IF CP_STATE.imgHandle < -1 THEN SAFE_FREEIMAGE CP_STATE.imgHandle
+        CP_STATE.imgHandle = _NEWIMAGE(CP_STATE.dialogW, CP_STATE.dialogH, 32)
+        CP_STATE.dirty     = -1
+        CP_STATE.svDirty   = -1
+        CP_modal_loop
+        menuAgain = (CP_STATE.result = CP_RESULT_MENU)
+        pickResult = CP_STATE.result
+        IF CP_STATE.result = CP_RESULT_OK _ORELSE menuAgain THEN
+            chosenColor = _RGB32(CP_STATE.cR, CP_STATE.cG, CP_STATE.cB)
+        ELSE
+            chosenColor = initialColor
+        END IF
+        IF menuAgain THEN menuX = _MOUSEX: menuY = _MOUSEY
+        ' Free modal picker font before cleanup
+        IF CP_THEME.fontHandle& > 0 THEN
+            _FREEFONT CP_THEME.fontHandle&
+            CP_THEME.fontHandle& = 0
+        END IF
+        CP_cleanup
+        IF menuAgain THEN
+            curColor = chosenColor
+            DRAW_pick_scale_menu menuX, menuY, newScale, fitMax
+        END IF
+    LOOP WHILE menuAgain
+    CP_OPTIONS.hostMenu = 0
     ' Re-init color mixer if it was active before the modal dialog
     IF mixerWasInit% THEN
         COLORMIXER.initialized% = FALSE
         COLORMIXER_ensure_initialized
     END IF
     BROWSER_resume_after_modal
+    IF newScale <> scaleWas THEN FPANEL_set_scale DP_MIXER, newScale ' (after the mixer is back: it resizes it)
+    CP_STATE.result = pickResult ' (the mixer's CP_init reset it: callers read OK / NONE here)
     DRAW_pick_color& = chosenColor
+END FUNCTION
+
+
+' --------------------------------------------------------------------------
+' DRAW_pick_scale_menu — The picker's right-click menu: its Scale (the Color
+' Mixer's: Auto or whole steps - the picker draws at whole steps). At window px
+' (mx, my); scaleSet is set to the choice (left as it is when cancelled). Steps
+' above fitMax (the most the window holds) are greyed: the picker would not fit.
+' --------------------------------------------------------------------------
+SUB DRAW_pick_scale_menu (mx AS INTEGER, my AS INTEGER, scaleSet AS SINGLE, fitMax AS INTEGER)
+    DIM n AS INTEGER, k AS INTEGER, topS AS INTEGER, cur AS INTEGER, autoS AS INTEGER, v AS INTEGER
+    cur = INT(scaleSet)
+    autoS = USCALE.colorPick%: IF autoS < 1 THEN autoS = 1
+    topS = 6: IF autoS > topS THEN topS = autoS
+    IF cur > topS THEN topS = cur
+    IF topS > 8 THEN topS = 8
+    POPUP_MENU_clear_items
+    POPUP_MENU_set_item n, "Color Picker + Color Mixer", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "Scale: Auto (" + _TRIM$(STR$(autoS)) + "x, the UI Scale)", "", 100, _IIF(cur = 0, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    FOR k = 1 TO topS
+        POPUP_MENU_set_item n, "Scale: " + _TRIM$(STR$(k)) + "x" + _IIF(k > fitMax, " (too big for the window)", ""), "", 100 + k, _IIF(cur = k, POPUP_MENU_FLAG_CHECKED, 0) OR _IIF(k > fitMax, POPUP_MENU_FLAG_DISABLED, 0): n = n + 1
+    NEXT k
+    v = DRAW_modal_menu%(n, mx, my, "pickmenu")
+    IF v >= 100 THEN scaleSet = v - 100
+END SUB
+
+
+' --------------------------------------------------------------------------
+' DRAW_modal_menu% — Run the popup menu in POPUP_MENU_* (n items) as a modal of
+' its own, over what screen 0 shows now (another modal's last frame), its top
+' left at window px (mx, my), drawn at the display scale like every popup.
+' Left-click an item = its value; Esc, a click outside or a right-click = -1.
+' QA: DOCK_dump_modal "MODAL <kind> x y w h" + a "ROW value x y w h" line per item
+' (viewport px: window px / the display scale, as the QA harness counts them).
+' --------------------------------------------------------------------------
+FUNCTION DRAW_modal_menu% (n AS INTEGER, mx AS INTEGER, my AS INTEGER, kind AS STRING)
+    DIM font AS LONG, w AS INTEGER, h AS INTEGER, ds AS INTEGER, px AS INTEGER, py AS INTEGER
+    DIM img AS LONG, back AS LONG, oldDest AS LONG, lx AS INTEGER, ly AS INTEGER, hv AS INTEGER, hvWas AS INTEGER
+    DIM b1 AS INTEGER, b1Was AS INTEGER, b2 AS INTEGER, b2Was AS INTEGER, k AS LONG, r AS INTEGER, done AS INTEGER
+    DIM i AS INTEGER, ry AS INTEGER, rh AS INTEGER, qa AS STRING
+    IF MENU_BAR.fontHandle& > 0 THEN font = MENU_BAR.fontHandle&
+    w = POPUP_MENU_measure_width%(n, font)
+    h = POPUP_MENU_total_height%(n, DOCK_MENU_ITEM_H)
+    ds = SCRN.displayScale%: IF ds < 1 THEN ds = 1
+    px = mx: py = my
+    IF px + (w + 2) * ds > _WIDTH(0) THEN px = _WIDTH(0) - (w + 2) * ds
+    IF py + (h + 2) * ds > _HEIGHT(0) THEN py = my - (h + 2) * ds
+    IF px < 0 THEN px = 0
+    IF py < 0 THEN py = 0
+    oldDest = _DEST
+    img = _NEWIMAGE(w + 2, h + 2, 32)
+    back = _COPYIMAGE(0)
+    IF LEN(DOCK_DUMP_PATH) THEN
+        qa = "MODAL " + kind + DOCK_n$(px \ ds) + DOCK_n$(py \ ds) + DOCK_n$(w + 2) + DOCK_n$(h + 2)
+        ry = 2
+        FOR i = 0 TO n - 1
+            IF (POPUP_MENU_FLAGS(i) AND POPUP_MENU_FLAG_DIVIDER) THEN rh = MENU_DIVIDER_HEIGHT ELSE rh = DOCK_MENU_ITEM_H
+            qa = qa + CHR$(10) + "ROW" + DOCK_n$(POPUP_MENU_VALUES(i)) + DOCK_n$(px \ ds + 2) + DOCK_n$(py \ ds + ry + 1) + DOCK_n$(w - 2) + DOCK_n$(rh)
+            ry = ry + rh
+        NEXT i
+        DOCK_dump_modal qa
+    END IF
+    DO WHILE _MOUSEINPUT: LOOP
+    b1Was = -1: b2Was = -1 ' (buttons already down - the right-click that opened it - are not clicks)
+    hvWas = -2: r = -1
+    DO
+        DO WHILE _MOUSEINPUT: LOOP
+        lx = (_MOUSEX - px) \ ds - 1: ly = (_MOUSEY - py) \ ds - 1
+        hv = POPUP_MENU_hover_row%(0, 0, w, n, DOCK_MENU_ITEM_H, lx, ly)
+        IF hv <> hvWas THEN
+            _DEST img
+            CLS , _RGBA32(0, 0, 0, 0)
+            POPUP_MENU_render img, 1, 1, w, n, DOCK_MENU_ITEM_H, hv, font
+            _DEST 0
+            _PUTIMAGE (0, 0), back, 0
+            _PUTIMAGE (px, py)-(px + (w + 2) * ds - 1, py + (h + 2) * ds - 1), img, 0
+            _DISPLAY
+            hvWas = hv
+        END IF
+        b1 = _MOUSEBUTTON(1): b2 = _MOUSEBUTTON(2)
+        IF b1 _ANDALSO b1Was = 0 THEN
+            i = POPUP_MENU_hit_value%(0, 0, w, n, DOCK_MENU_ITEM_H, lx, ly)
+            IF i >= 0 THEN r = i: done = TRUE
+            IF i = -2 THEN done = TRUE
+        END IF
+        IF b2 _ANDALSO b2Was = 0 THEN done = TRUE
+        b1Was = b1: b2Was = b2
+        DO
+            k = _KEYHIT
+            IF k = 27 THEN done = TRUE
+        LOOP WHILE k
+        _LIMIT 30
+    LOOP UNTIL done
+    DO WHILE _MOUSEBUTTON(1) _ORELSE _MOUSEBUTTON(2) ' (the release is not the next modal's click)
+        DO WHILE _MOUSEINPUT: LOOP
+        _LIMIT 60
+    LOOP
+    _PUTIMAGE (0, 0), back, 0
+    _DISPLAY
+    _FREEIMAGE img: _FREEIMAGE back
+    _DEST oldDest
+    DRAW_modal_menu% = r
 END FUNCTION
 
 
