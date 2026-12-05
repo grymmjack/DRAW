@@ -126,6 +126,118 @@ Then (Rick: "pixel art them", with his EmuMovies icon download): every SYSTEMS t
 theme), the name and size beside it; these tiles are taller, 20 in view, the wheel scrolls
 the rest. QB and USER keep the short tiles. `DEV/new-image-icons/README.md`.
 
+## Round 5: a preset sets up the whole drawing state (2026-12-05)
+
+Rick: "fully setup a new image and drawing mode" - so ANSI can open on the Text tool with
+the Character Map up and snapping to the character grid, already set up. He also asked to
+be able to export and share his presets.
+
+### Layout: one wide screen
+
+The dialog grows to about **900 x 440** logical px. DRAW's screen is 958 x 515 at Rick's
+scale and in QA. There are no tabs (Rick: "try to fit in one screen"). If the window is
+smaller than the dialog, the option columns scroll (wheel + bar), and the PRESET row and
+OK stay pinned at the bottom.
+
+```
++- NEW IMAGE --------------------------------------------------------------------- [X] -+
+| [COMMON|SYSTEMS|QB|USER] | CANVAS              | GRID                | TEXT            |
+|  size / system / QB /    |  WIDTH  [320] (link) |  TYPE [#][iso][45][hex]  FONT [..v][?]|
+|  user tiles, as before   |  HEIGHT [200] (flip) |  WIDTH [8] HEIGHT [8]  SIZE [8]      |
+|                          |  FILL   [swatch]     |  [x] SNAP  [edge][ctr]  STYLE B I U S|
+|                          |  FG [sw]  BG [sw]    |  OFFSET X [0] Y [0]    ALIGN L C R   |
+|                          |  PALETTE [....v][?]  |  [x] SHOW  COLOR [sw]  OUTLINE / SHADOW|
+|                          |  PIXEL [1x1][2x1]    |      OPACITY [=====]   [ ] CHAR MODE  |
+|                          |  # FRAMES [1]        | PIXEL GRID [x] [====]  [ ] TEXT AA    |
+|                          |  # LAYERS [1]        | CHECKER [x] [sw][sw]  VIEW             |
+|                          | TOOLS                |      OPACITY [=====]   [ ] CHARACTER MAP|
+|                          |  START TOOL [Brush v]| CHAR GRID [x] SHOW [ ] SNAP  WORKSPACE [v]|
+|                          |  BRUSH SIZE [3] [o][#]| [ALL ON] [ALL OFF]  REFERENCE [...] [x]|
+|                          |  PAINT [BRUSH|PAT|GRAD]| SNAP              OPACITY [====]     |
+|                          |  BRUSH/PATTERN/GRADIENT | ANGLE [OFF|45|PIXEL]  [ ] CRT [SETTINGS..]|
+|                          |  MYPAINT [....v]     | [x] SMART GUIDES      [ ] ANTIALIAS    |
+|                          |  [ ] PATTERN TILE    |                                        |
+|                          |  [ ] FILL ADJUST [ ] FILL CELL                                |
++--------------------------+---------------------------------------------------------------+
+| PRESET [DEFAULT v] SAVE DELETE IMPORT.. EXPORT..         (hint / sheet size)       [OK] |
++----------------------------------------------------------------------------------------+
+```
+
+- The rows stay 15 px and use the dialog's own widgets: the Settings-style checkbox, the
+  combo drop-down and the swatch. Opacities use Settings' slider. Settings' own 22 px rows
+  would not fit on one screen.
+- (link) is a chain icon that ties WIDTH and HEIGHT together at the ratio they had when it
+  was turned on: typing, the wheel or a tile in one field sets the other. (flip) swaps
+  WIDTH and HEIGHT.
+- **FILL** is the Background layer's colour (the old BG COLOR). **FG / BG** are the paint
+  colours, which the Text tool also writes with.
+
+### Which settings an image changes
+
+- With no DEFAULT preset, the dialog opens on the **live** settings for every option added
+  in this round. OK with nothing touched therefore changes nothing new: the grid colour,
+  CRT and workspace stay as they are.
+- A shipped preset (SYSTEMS / QB) lists only the keys it means, and loading one changes
+  only those controls. ANSI does not switch off your CRT.
+- A USER preset SAVEs **every** key: it is the whole setup. Loading one later sets
+  everything, and that is what makes a DEFAULT preset "my drawing mode".
+- RANDOM (palette, font) is stored as `*RANDOM*` and a new pick is made each time an image
+  is made.
+
+### .nip keys added
+
+| Key | Value | Applied with |
+|---|---|---|
+| `LINK` | 0/1 (the chain; dialog only) | - |
+| `FG` / `PAINT_BG` | RRGGBBAA | `PAINT_COLOR` / `PAINT_BG_COLOR` + palette index, transparent flags (as `WS_apply_start`) |
+| `PALETTE` | + `*RANDOM*` | a random `PALETTE_LOADER` index other than the current one |
+| `GRID_COLOR` / `GRID_OPACITY` | RRGGBBAA or blank = theme / 0-255, 0 = theme | `CFG.GRID_COLOR_FG` / `GRID_OPACITY`, then `GRID_draw` |
+| `PIXEL_GRID` / `PIXEL_GRID_OPACITY` | 0/1 / 0-255 | `PIXEL_GRID.SHOW`, `CFG.PIXELGRID_OPACITY` |
+| `CHECKER` / `CHECKER_COLOR1` / `CHECKER_COLOR2` / `CHECKER_OPACITY` | 0/1, RRGGBBAA, 0-255 | **new** `CFG.TRANSPARENCY_SHOW` / `TRANSPARENCY_OPACITY` (they multiply into `TRANSPARENCY_opacity_now%`; off = 0), the existing colours, `TRANSPARENCY_invalidate` |
+| `CHAR_GRID` / `CHAR_SNAP` / `CHARMAP` | 0/1 | `CHARMAP.charGridShow` / `charGridSnap`, `CHARMAP_toggle` when it differs |
+| `ANGLE_SNAP` | `15` / `30` / `45` / `90` / `PX` (as built: a choice - angle snap only acts on Ctrl+Shift lines, so there is no OFF) | `CFG.ANGLE_SNAP_DEGREES` / `ANGLE_SNAP_PIXEL_ART` |
+| `SMART_GUIDES` / `SMART_GUIDES_SNAP` | 0/1 | `SMART_GUIDES.ENABLED` / `.SNAP` + CFG (action 910's clear when off) |
+| `TOOL` | a `WS_tool_action%` name (BRUSH, TEXT, MYPAINT ...) | `CMD_execute_action` |
+| `BRUSH_SIZE` / `BRUSH_SHAPE` | px (odd, 1-101) / ROUND, SQUARE, `/`, `\` | `BRUSH_SIZE_set` (nearest index) / `BRUSH_SIZE_set_shape` |
+| `PAINT_MODE` | BRUSH / PATTERN / GRADIENT | `DRAWER_set_mode` |
+| `BRUSH_SLOT` / `PATTERN_SLOT` / `GRADIENT_SLOT` | 1-96 (the bin's entry) | `DRAWER_set_mode` + `DRAWER_select_slot`, then back to `PAINT_MODE` |
+| `MYPAINT_BRUSH` | `SET/NAME` for a shipped brush (path and `.myb` dropped), else the path | `MYPAINT_init` + `MYPAINT_load%` |
+| `PATTERN_TILE` | 0/1 | `SCRN.patternTileMode` when `SCREEN_pattern_tile_allowed%` |
+| `ANTIALIAS` / `PIXEL_PERFECT` | 0/1 (they exclude each other; AA wins) | as action 958 / `BRUSH_SIZE.PIXEL_PERFECT` |
+| `FILL_ADJUST` / `FILL_CELL` | 0/1 | `FILL_ADJ.ENABLED` / `GRID.CELL_FILL` + `CFG.GRID_CELL_FILL` |
+| `FONT` / `FONT_SIZE` | a `FONT_LIST` name or `*RANDOM*` / px | `FONT_LIST_find_by_name%` + `TEXT_BAR_select_font`, `TEXT_BAR.selectedSize` |
+| `TEXT_BOLD` `TEXT_ITALIC` `TEXT_UNDERLINE` `TEXT_STRIKE` `TEXT_ALIGN` `TEXT_OUTLINE(_COLOR/_SIZE)` `TEXT_SHADOW(_COLOR/_X/_Y)` `TEXT_AA` `TEXT_MONO` `CHAR_MODE` | | the `TEXT_BAR` fields; `CHAR_MODE` through `TEXT_BAR_toggle_char_mode` (turns the char grid / snap / map on with it) |
+| `WORKSPACE` | a workspace id, blank = keep | `WS_apply%` |
+| `REF_IMAGE` / `REF_SHOW` / `REF_OPACITY` | a path, blank = none (clears it) / 0/1 / 5-100 | `REFIMG_load_file` (fits the new canvas) or `REFIMG_clear`, `REFIMG.VISIBLE`, `REFIMG.OPACITY` |
+| `CRT` / `CRT_SETTINGS` | 0/1 / 13 values, comma separated: INTENSITY, SCANLINES, PHOSPHOR, VIGNETTE, TINT, TINT_AMOUNT, TINT_CUSTOM_COLOR, SCANLINE_COLOR, VIGNETTE_AMOUNT, VIGNETTE_COLOR, SCANLINE_THICKNESS, SCANLINE_GAP, SCANLINE_VERTICAL (colours RRGGBB, 000000 = theme) | `CFG.CRT_ENABLED` / `NIO_crt_set`, scene dirty. SETTINGS... runs `DIALOG_CRT_open` on the preset's values and puts DRAW's own back after (as built: one key instead of 13 `CRT_*` keys) |
+| `FONT_FILE` | a font file beside an exported `.nip` | IMPORT installs it into the user fonts (not an option) |
+
+As built, a `.nip` never holds a relative path. IMPORT makes the reference image's path whole once the file has been copied.
+
+### Applying them (`DRW_new_document`, after `DRW_create_canvas_at_size`)
+
+`DRW_create_canvas_at_size` resets the custom brush, the Drawer, Fill Adjust, the Char Map
+and every tool. Everything from this round is therefore set after it, in this order:
+
+1. Workspace: `WS_apply%`, then its `[START]` runs at once, so the preset's own TOOL / FG
+   override it rather than being overridden after the next render.
+2. Palette, then FG / BG.
+3. Grid, pixel grid, checker, char grid, smart guides, angle snap.
+4. Tool, paint mode + slots, brush size / shape, MyPaint brush, AA, fill modes, pattern tile.
+5. Text tool parameters.
+6. CRT, reference image, Character Map.
+7. Zoom to fit (after `SCREEN_compute_layout`, since the workspace may have moved the docks).
+8. One `CONFIG_save` at the end. Several of these settings never save on their own (angle
+   snap, smart guides, cell fill, grid colour).
+
+### Sharing presets
+
+As built (simpler than the plan above; the plan's MyPaint brush copy and `<name>.files/` folder were dropped):
+
+- **EXPORT...** opens a save dialog for `<name>.nip` and writes the whole setup there (as SAVE does). Beside it, it copies the files the preset uses that DRAW doesn't ship: the reference image, a user palette (`.GPL`), and a font when no bundled or built-in font has its name (`FONT_FILE=`). These are named in the `.nip` without a folder. A shared folder is simply the `.nip` and those files.
+- **IMPORT...** opens a `.nip`. It installs the files from beside it: the reference image goes into `<data>/NEW-IMAGE-PRESETS/` with its path made whole, a palette DRAW lacks into the user palettes (the list is reloaded), and the font into the user fonts (rescanned). It then writes the preset (only the keys the file has) as `<data>/NEW-IMAGE-PRESETS/<file name>.nip` and loads it. If the name is taken, it asks to replace (yes / no). There is no "keep both": rename the file to import a second copy.
+- A MyPaint brush is named by `SET/NAME`, which only finds shipped brushes; a user brush's path is kept as it is.
+
 ## Code
 
 - `GUI/NEW-IMAGE.BI/BM` (`NEWIMG_`): the dialog, presets and QA dump.
