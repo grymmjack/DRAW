@@ -19,7 +19,8 @@
 #   - New zooms to fit, as Open does (an 8 x 8 image comes up big)
 #   - the tabs: SYSTEMS loads a shipped preset (C=64 MULTICOLOR: 320 x 200, 2X1,
 #     C=64 palette), double-click makes one (TIC-80); USER lists the saved presets
-#     and loads one; COMMON shows the size tiles again
+#     and loads one; QB has the SCREEN modes (SCREEN 13: 320 x 200, VGA); COMMON
+#     shows the size tiles again
 #
 # The dialog writes <DOCK_DUMP>.newimg while it is up (NEWIMG / NEWIMGC / NEWIMGP);
 # after OK the dock dump's CANVAS / LAYER / ANIM / GRID / GRIDM / L1PX lines.
@@ -253,7 +254,15 @@ I=$(nt_idx "TIC-80"); ni_xy "LT${I:-0}"; double_click "$NX" "$NY"; wait_for 0.9 
 ni_open; nt_read
 [[ "$NT_TAB" == 1 ]] && pass "the dialog opens on the tab last shown" || fail "tab kept: $NT_TAB"
 ni_click TAB2; nt_read
-[[ "$NT_TAB" == 2 && "$NT_NAMES" == *"|QA One"* && "$NT_NAMES" == *"|Wide EGA"* ]] && pass "USER: the saved presets ($NT_N)" || fail "user: tab $NT_TAB [$NT_NAMES]"
+[[ "$NT_TAB" == 2 && "$NT_N" == 12 && "$NT_NAMES" == *"|SCREEN 0 (80X25)"* && "$NT_NAMES" == *"|SCREEN 13"* ]] && pass "QB: the 12 SCREEN modes QB64 has" || fail "qb: tab $NT_TAB n $NT_N [$NT_NAMES]"
+screenshot "new-image-qb"
+I=$(nt_idx "SCREEN 13"); ni_click "LT${I:-0}"; nx_read; nt_read
+[[ "$NI_W $NI_H $NX_PX $NI_GW $NI_GH $NT_LIT" == "320 200 1 8 8 $I" && "$NX_PAL" == "VGA (256)" && "$NI_NAME" == "SCREEN 13" ]] \
+    && pass "SCREEN 13: 320 x 200, the VGA palette, 8 x 8 character cells" || fail "screen 13: pal [$NX_PAL] lit $NT_LIT/$I $(ni_s)"
+I=$(nt_idx "SCREEN 9"); ni_click "LT${I:-0}"; nx_read
+[[ "$NI_W $NI_H $NI_GW $NI_GH" == "640 350 8 14" && "$NX_PAL" == "EGA (16)" ]] && pass "SCREEN 9: 640 x 350, EGA, 8 x 14 cells" || fail "screen 9: pal [$NX_PAL] $(ni_s)"
+ni_click TAB3; nt_read
+[[ "$NT_TAB" == 3 && "$NT_NAMES" == *"|QA One"* && "$NT_NAMES" == *"|Wide EGA"* ]] && pass "USER: the saved presets ($NT_N)" || fail "user: tab $NT_TAB [$NT_NAMES]"
 screenshot "new-image-user"
 I=$(nt_idx "Red"); ni_click "LT${I:-0}"
 [[ "$NI_NAME $NI_W $NI_H $NI_BG" == "Red 8 8 FF0000FF" ]] && pass "USER: clicking Red loads it" || fail "user load: $(ni_s)"

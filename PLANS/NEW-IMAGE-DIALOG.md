@@ -111,6 +111,16 @@ name with these in it: SYSTEMS - then a third tab with USER"; "oh yes AMIGA AND 
   (Sweetie 16). Amiga lores, SNES and Genesis have no fixed palette and keep the current one.
 - EGA MODE 1-4 follow QBasic's SCREEN 7, 8, 9 (16 colours) and 10 (mono).
 
+Then (Rick: "i love the idea of adding qbasic SCREEN n presets", "do that in a new tab",
+"call the tab QB"; "there is no hover state for the tiles"):
+
+- A **QB** tab between SYSTEMS and USER: SCREEN 0 (80x25, 40x25, 80x50 text), 1, 2, 7, 8,
+  9, 10, 11, 12, 13 - the modes QB64 has (no 3 / 4). Size + palette, grid = the character
+  cell (shown for the text modes). Files in `ASSETS/PRESETS/NEW-IMAGE/QB/`; the systems
+  moved to `.../SYSTEMS/`.
+- Hover on tiles and icon buttons: the accent border and bright text (the hover fill
+  alone could not be seen).
+
 ## Code
 
 - `GUI/NEW-IMAGE.BI/BM` (`NEWIMG_`): the dialog, presets and QA dump.

@@ -40,13 +40,17 @@ CONST NEWIMG_TILE_COUNT = 13
 CONST NEWIMG_ICON_DIR = "IMAGES/NEW-IMAGE/" ' the dialog's own icons (black / white), theme then DEFAULT
 CONST NEWIMG_LIST_PRESETS = 1               ' the open list (NEWIMG_dialog%): saved presets
 CONST NEWIMG_LIST_PALETTES = 2              ' ... or the palettes
-CONST NEWIMG_SYS_DIR = "ASSETS/PRESETS/NEW-IMAGE/" ' the SYSTEMS tab's presets (shipped, never written): .nip + NAME= / NOTE=, in file-name order
+CONST NEWIMG_SYS_DIR = "ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/" ' the SYSTEMS tab's presets (shipped, never written): .nip + NAME= / NOTE=, in file-name order
+CONST NEWIMG_QB_DIR = "ASSETS/PRESETS/NEW-IMAGE/QB/"       ' the QB tab's: one per QBasic / QB64 SCREEN mode, the same kind of file
 
 ' The left pane's tabs (Rick 2026-12-04): COMMON = the size tiles, SYSTEMS = the
-' shipped presets for old computers and consoles, USER = the saved presets
+' shipped presets for old computers and consoles, QB = the QBasic / QB64 SCREEN
+' modes, USER = the saved presets
 CONST NEWIMG_TAB_COMMON = 0
 CONST NEWIMG_TAB_SYSTEMS = 1
-CONST NEWIMG_TAB_USER = 2
+CONST NEWIMG_TAB_QB = 2
+CONST NEWIMG_TAB_USER = 3
+CONST NEWIMG_TAB_COUNT = 4
 CONST NEWIMG_TAB_H = 15  ' the tab strip, at the top of the pane
 CONST NEWIMG_LT_W = 116  ' a SYSTEMS / USER tile: two columns from NEWIMG_LX + 12, 6 apart
 CONST NEWIMG_LT_H = 13
@@ -56,7 +60,7 @@ DIM SHARED NEWIMG_TAB AS INTEGER        ' the tab shown (kept between opens, thi
 DIM SHARED NEWIMG_LT_KIND AS INTEGER    ' the tab NEWIMG_LT_* were built for
 DIM SHARED NEWIMG_LT_N AS INTEGER       ' its tiles
 DIM SHARED NEWIMG_LT_SCROLL AS INTEGER  ' the first row shown
-DIM SHARED NEWIMG_LT_LIT AS INTEGER     ' the SYSTEMS tile last loaded (0 = none)
+DIM SHARED NEWIMG_LT_LIT AS INTEGER     ' the SYSTEMS / QB tile last loaded (0 = none)
 REDIM SHARED NEWIMG_LT_NAME(0 TO 0) AS STRING ' shown name (SYSTEMS: NAME=, USER: the preset's name)
 REDIM SHARED NEWIMG_LT_FILE(0 TO 0) AS STRING ' its .nip
 REDIM SHARED NEWIMG_LT_NOTE(0 TO 0) AS STRING ' NOTE= (the hint)
