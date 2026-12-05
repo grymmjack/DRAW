@@ -40,6 +40,28 @@ CONST NEWIMG_TILE_COUNT = 13
 CONST NEWIMG_ICON_DIR = "IMAGES/NEW-IMAGE/" ' the dialog's own icons (black / white), theme then DEFAULT
 CONST NEWIMG_LIST_PRESETS = 1               ' the open list (NEWIMG_dialog%): saved presets
 CONST NEWIMG_LIST_PALETTES = 2              ' ... or the palettes
+CONST NEWIMG_SYS_DIR = "ASSETS/PRESETS/NEW-IMAGE/" ' the SYSTEMS tab's presets (shipped, never written): .nip + NAME= / NOTE=, in file-name order
+
+' The left pane's tabs (Rick 2026-12-04): COMMON = the size tiles, SYSTEMS = the
+' shipped presets for old computers and consoles, USER = the saved presets
+CONST NEWIMG_TAB_COMMON = 0
+CONST NEWIMG_TAB_SYSTEMS = 1
+CONST NEWIMG_TAB_USER = 2
+CONST NEWIMG_TAB_H = 15  ' the tab strip, at the top of the pane
+CONST NEWIMG_LT_W = 116  ' a SYSTEMS / USER tile: two columns from NEWIMG_LX + 12, 6 apart
+CONST NEWIMG_LT_H = 13
+CONST NEWIMG_LT_Y0 = 45  ' the first row (NEWIMG_LY + NEWIMG_TAB_H + 8); a row every NEWIMG_LT_H + 2
+CONST NEWIMG_LT_ROWS = 19 ' rows shown (the wheel scrolls the rest)
+DIM SHARED NEWIMG_TAB AS INTEGER        ' the tab shown (kept between opens, this run)
+DIM SHARED NEWIMG_LT_KIND AS INTEGER    ' the tab NEWIMG_LT_* were built for
+DIM SHARED NEWIMG_LT_N AS INTEGER       ' its tiles
+DIM SHARED NEWIMG_LT_SCROLL AS INTEGER  ' the first row shown
+DIM SHARED NEWIMG_LT_LIT AS INTEGER     ' the SYSTEMS tile last loaded (0 = none)
+REDIM SHARED NEWIMG_LT_NAME(0 TO 0) AS STRING ' shown name (SYSTEMS: NAME=, USER: the preset's name)
+REDIM SHARED NEWIMG_LT_FILE(0 TO 0) AS STRING ' its .nip
+REDIM SHARED NEWIMG_LT_NOTE(0 TO 0) AS STRING ' NOTE= (the hint)
+REDIM SHARED NEWIMG_LT_W(0 TO 0) AS INTEGER   ' its size, for the lit tile and the hint
+REDIM SHARED NEWIMG_LT_H(0 TO 0) AS INTEGER
 
 ' The size tiles: the first four are squares drawn growing, the rest a 3 x 3 grid
 DIM SHARED NEWIMG_TILE_W(1 TO NEWIMG_TILE_COUNT) AS INTEGER

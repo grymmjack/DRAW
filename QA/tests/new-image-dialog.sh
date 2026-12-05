@@ -14,8 +14,12 @@
 #   - a DEFAULT preset is what the dialog opens with; deleting it (asks) goes
 #     back to the factory values
 #   - PALETTE (list / wheel / middle-click), PIXEL 1X1 / 2X1 (2X1 sets a 2 x 1
-#     snapped grid), grid SHOW; a preset carries them; OK: the palette, a
-#     2 x 1 FG brush on the Brush tool, the grid shown
+#     snapped grid and hides it; 1X1 shows it as it was), grid SHOW; a preset
+#     carries them; OK: the palette, a 2 x 1 FG brush on the Brush tool, the grid shown
+#   - New zooms to fit, as Open does (an 8 x 8 image comes up big)
+#   - the tabs: SYSTEMS loads a shipped preset (C=64 MULTICOLOR: 320 x 200, 2X1,
+#     C=64 palette), double-click makes one (TIC-80); USER lists the saved presets
+#     and loads one; COMMON shows the size tiles again
 #
 # The dialog writes <DOCK_DUMP>.newimg while it is up (NEWIMG / NEWIMGC / NEWIMGP);
 # after OK the dock dump's CANVAS / LAYER / ANIM / GRID / GRIDM / L1PX lines.
@@ -133,6 +137,8 @@ ni_open; ni_click LIST; ni_click ROW2
 [[ "$NI_NAME $NI_W $NI_H $NI_BG" == "Red 8 8 FF0000FF" ]] && pass "the Red preset: 8 x 8, red BG" || fail "red: $(ni_s)"
 ni_click OK; doc_read
 [[ "$D_W $D_H $L1PX $D_LAYERS $A_ON" == "8 8 FF0000FF 1 0" ]] && pass "OK: 8 x 8, layer 1 red, one layer, no frames" || fail "red doc: $(doc_s)"
+read -r _ V_ZOOM _ <<< "$(grep -m1 '^VIEW ' "$DK_DUMP")"
+(( ${V_ZOOM:-0} > 100 )) && pass "New zooms to fit: the 8 x 8 image at ${V_ZOOM}%" || fail "zoom after New: $(grep -m1 '^VIEW ' "$DK_DUMP")"
 ni_open; ni_click LIST; ni_click ROW2
 ni_xy BG; right_click "$NX" "$NY"; wait_for 0.3 "right-click BG"; ni_read
 [[ "$NI_BG" == 00000000 ]] && pass "right-click BG COLOR: transparent" || fail "clear bg: $(ni_s)"
@@ -154,7 +160,9 @@ ni_click OK; doc_read
 [[ "$L1PX" == 00000000 ]] && pass "layer 1 clear" || fail "cleared doc: $(doc_s)"
 
 # --- double-click a tile makes the image at once; the close X cancels ---
-ni_open; ni_xy TILE6; double_click "$NX" "$NY"; wait_for 0.8 "double-click"; ni_read; doc_read
+# (the document behind is the 8 x 8 one at 3200% - New zooms to fit: settle on
+# the tile first, a slow first dialog frame can drop one of the 60 ms presses)
+ni_open; ni_xy TILE6; hover "$NX" "$NY"; wait_for 0.5 "settle"; double_click "$NX" "$NY"; wait_for 0.8 "double-click"; ni_read; doc_read
 [[ "$NI_OPEN $NI_RES $D_W $D_H" == "0 1 320 240" ]] && pass "double-click 320 x 240: made at once" || fail "dbl: $(ni_s) / $(doc_s)"
 ni_open; ni_click TILE1; ni_click CLOSE; doc_read
 [[ "$NI_OPEN $NI_RES $D_W $D_H" == "0 0 320 240" ]] && pass "the close X cancels" || fail "close: $(ni_s) / $(doc_s)"
@@ -181,7 +189,7 @@ nd_read() { # (after doc_read) NEWDOC brush-on w h recolor tool palette-count |p
     read -r _ ND_BR ND_BW ND_BH ND_RC ND_TOOL ND_PN _ <<< "$(grep -m1 '^NEWDOC ' "$DK_DUMP")"
     ND_PAL=$(grep -m1 '^NEWDOC ' "$DK_DUMP" | sed 's/.*|//')
 }
-ni_open; nx_read
+ni_open; nx_read; B0_SHOW=$NX_SHOW
 [[ "$NX_PX" == 1 && -z "$NX_PAL" ]] && pass "opens with 1x1 pixels and the palette CURRENT" || fail "pixel/palette open: px $NX_PX pal [$NX_PAL]"
 ni_click PALETTE
 [[ "$NI_LIST" == 1 ]] && grep -q '^NEWIMGL 2 ' "$NI_F" && pass "PALETTE opens the palette list" || fail "palette list: $(grep '^NEWIMGL' "$NI_F")"
@@ -195,8 +203,11 @@ ni_xy PALETTE; middle_click "$NX" "$NY"; wait_for 0.3 "middle"; nx_read
 ni_click PX2; nx_read
 [[ "$NX_PX $NI_GM $NI_GW $NI_GH $NI_SNAP $NI_AL $NI_OX $NI_OY" == "2 0 2 1 -1 1 0 0" ]] \
     && pass "PIXEL 2X1: a 2 x 1 square grid, snapped to centres, at 0,0" || fail "2x1: px $NX_PX $(ni_s)"
+[[ "$NX_SHOW" == 0 ]] && pass "PIXEL 2X1 turns SHOW off" || fail "2x1 show: $NX_SHOW"
+ni_click SHOW; nx_read
+[[ "$NX_SHOW" == 1 ]] && pass "... and SHOW turns it back on" || fail "2x1 show on: $NX_SHOW"
 ni_click PX1; nx_read
-[[ "$NX_PX" == 1 && "$NI_GW $NI_GH" != "2 1" ]] && pass "PIXEL 1X1 puts the grid back" || fail "1x1: px $NX_PX $(ni_s)"
+[[ "$NX_PX" == 1 && "$NI_GW $NI_GH" != "2 1" && "$NX_SHOW" == "$B0_SHOW" ]] && pass "PIXEL 1X1 puts the grid (and SHOW) back" || fail "1x1: px $NX_PX show $NX_SHOW (was $B0_SHOW) $(ni_s)"
 B_SHOW=$NX_SHOW; ni_click SHOW; nx_read
 [[ "$NX_SHOW" != "$B_SHOW" ]] && pass "SHOW toggles the grid" || fail "show: $B_SHOW -> $NX_SHOW"
 key Escape; wait_for 0.6 "cancel"
@@ -216,6 +227,39 @@ ni_click OK; doc_read; nd_read
 [[ "$ND_BR $ND_BW $ND_BH $ND_RC $ND_TOOL" == "1 2 1 1 1" ]] && pass "a 2 x 1 FG brush, the Brush tool" || fail "brush: $(grep -m1 '^NEWDOC' "$DK_DUMP")"
 [[ "$ND_PAL $ND_PN" == "EGA (16).GPL 16" ]] && pass "the palette: EGA (16)" || fail "palette: $(grep -m1 '^NEWDOC' "$DK_DUMP")"
 screenshot "new-image-wide"
+
+# --- the tabs: COMMON / SYSTEMS / USER (NEWIMGT <tab> <scroll> <max> <lit> <n> |names) ---
+nt_read() {
+    read -r _ NT_TAB NT_SCROLL NT_MAX NT_LIT NT_N _ <<< "$(grep -m1 '^NEWIMGT ' "$NI_F" 2>/dev/null)"
+    NT_NAMES=$(grep -m1 '^NEWIMGT ' "$NI_F" 2>/dev/null | sed 's/^[^|]*//')
+}
+nt_idx() { echo "$NT_NAMES" | tr '|' '\n' | sed '1d' | grep -n -x -F "$1" | head -1 | cut -d: -f1; }
+ni_open; nt_read
+[[ "$NT_TAB" == 0 ]] && grep -q '^NEWIMGC TILE1 ' "$NI_F" && pass "opens on the COMMON tab (the size tiles)" || fail "common: tab $NT_TAB"
+ni_click TAB1; nt_read
+[[ "$NT_TAB" == 1 && "${NT_N:-0}" -ge 30 && "$NT_NAMES" == *"|C=64 MULTICOLOR"* && "$NT_NAMES" == *"|ATARI ST LOW"* && "$NT_NAMES" == *"|AMIGA LORES PAL"* ]] \
+    && pass "SYSTEMS: $NT_N shipped presets (C=64, Atari ST, Amiga...)" || fail "systems: tab $NT_TAB n $NT_N [$NT_NAMES]"
+! grep -q '^NEWIMGC TILE1 ' "$NI_F" && pass "SYSTEMS hides the size tiles" || fail "tiles still listed on SYSTEMS"
+screenshot "new-image-systems"
+I=$(nt_idx "C=64 MULTICOLOR"); ni_click "LT${I:-0}"; nx_read; nt_read
+[[ "$NI_W $NI_H $NX_PX $NX_SHOW $NI_GW $NI_GH $NI_SNAP $NT_LIT" == "320 200 2 0 2 1 -1 $I" && "$NX_PAL" == "C=64 (16)" && "$NI_NAME" == "C=64 MULTICOLOR" ]] \
+    && pass "C=64 MULTICOLOR: 320 x 200, 2X1 on a hidden 2 x 1 snap grid, the C=64 palette, its tile lit" || fail "c64: px $NX_PX show $NX_SHOW pal [$NX_PAL] lit $NT_LIT/$I $(ni_s)"
+I=$(nt_idx "ZX SPECTRUM"); ni_click "LT${I:-0}"; nx_read
+[[ "$NI_W $NI_H $NX_PX $NX_SHOW $NI_GW $NI_GH" == "256 192 1 1 8 8" && "$NX_PAL" == "ZXSPECTRUM (16)" ]] \
+    && pass "ZX SPECTRUM: 256 x 192, 1X1, an 8 x 8 grid shown" || fail "zx: px $NX_PX show $NX_SHOW pal [$NX_PAL] $(ni_s)"
+I=$(nt_idx "TIC-80"); ni_xy "LT${I:-0}"; double_click "$NX" "$NY"; wait_for 0.9 "double-click TIC-80"; ni_read; doc_read; nd_read
+[[ "$NI_OPEN $NI_RES $D_W $D_H" == "0 1 240 136" && "$ND_PAL" == "TIC-80 (16).GPL" ]] \
+    && pass "double-click TIC-80: made at once, 240 x 136, the TIC-80 palette" || fail "tic80: $(ni_s) / $(doc_s) / pal [$ND_PAL]"
+ni_open; nt_read
+[[ "$NT_TAB" == 1 ]] && pass "the dialog opens on the tab last shown" || fail "tab kept: $NT_TAB"
+ni_click TAB2; nt_read
+[[ "$NT_TAB" == 2 && "$NT_NAMES" == *"|QA One"* && "$NT_NAMES" == *"|Wide EGA"* ]] && pass "USER: the saved presets ($NT_N)" || fail "user: tab $NT_TAB [$NT_NAMES]"
+screenshot "new-image-user"
+I=$(nt_idx "Red"); ni_click "LT${I:-0}"
+[[ "$NI_NAME $NI_W $NI_H $NI_BG" == "Red 8 8 FF0000FF" ]] && pass "USER: clicking Red loads it" || fail "user load: $(ni_s)"
+ni_click TAB0; nt_read
+[[ "$NT_TAB" == 0 ]] && grep -q '^NEWIMGC TILE1 ' "$NI_F" && pass "COMMON: the size tiles again" || fail "back to common: tab $NT_TAB"
+key Escape; wait_for 0.6 "cancel"
 assert_no_crash
 
 draw_quit; draw_settle

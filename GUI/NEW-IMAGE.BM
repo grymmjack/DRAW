@@ -29,12 +29,12 @@ SUB NEWIMG_tile_rect (i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h 
         gap = (innerW - (26 + 34 + 46 + 60)) \ 3
         x = NEWIMG_LX + 12
         FOR k = 1 TO i - 1: x = x + NEWIMG_square%(k) + gap: NEXT k
-        y = NEWIMG_LY + 10: w = NEWIMG_square%(i): h = w
+        y = NEWIMG_LY + NEWIMG_TAB_H + 8: w = NEWIMG_square%(i): h = w
     ELSE
         col = (i - 5) MOD 3: row = (i - 5) \ 3
         w = (innerW - 2 * 10) \ 3: h = 52
         x = NEWIMG_LX + 12 + col * (w + 10)
-        y = NEWIMG_LY + 84 + row * (h + 12)
+        y = NEWIMG_LY + NEWIMG_TAB_H + 82 + row * (h + 12)
     END IF
 END SUB
 
@@ -222,9 +222,17 @@ END FUNCTION
 ' Read preset nm into s (keys it lacks keep their value). FALSE when there is
 ' no such preset.
 FUNCTION NEWIMG_preset_load% (nm AS STRING, s AS NEWIMG_SPEC)
-    DIM fh AS INTEGER, f AS STRING, ln AS STRING, k AS STRING, v AS STRING, eq AS INTEGER, n AS LONG
-    f = NEWIMG_file$(PENPR_clean$(nm))
-    IF LEN(PENPR_clean$(nm)) = 0 _ORELSE _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    IF LEN(PENPR_clean$(nm)) = 0 THEN EXIT FUNCTION
+    NEWIMG_preset_load% = NEWIMG_nip_read%(NEWIMG_file$(PENPR_clean$(nm)), s)
+END FUNCTION
+
+
+''
+' Read the .nip file f into s (keys it lacks keep their value; NAME and NOTE
+' are the SYSTEMS tab's, NEWIMG_nip_text$). FALSE when there is no such file.
+FUNCTION NEWIMG_nip_read% (f AS STRING, s AS NEWIMG_SPEC)
+    DIM fh AS INTEGER, ln AS STRING, k AS STRING, v AS STRING, eq AS INTEGER, n AS LONG
+    IF LEN(f) = 0 _ORELSE _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
     fh = FREEFILE
     OPEN f FOR INPUT AS #fh
     DO WHILE NOT EOF(fh)
@@ -259,7 +267,119 @@ FUNCTION NEWIMG_preset_load% (nm AS STRING, s AS NEWIMG_SPEC)
     LOOP
     CLOSE #fh
     NEWIMG_clamp s
-    NEWIMG_preset_load% = TRUE
+    NEWIMG_nip_read% = TRUE
+END FUNCTION
+
+
+''
+' A .nip file's text key k (NAME, NOTE); "" when it has none.
+FUNCTION NEWIMG_nip_text$ (f AS STRING, k AS STRING)
+    DIM fh AS INTEGER, ln AS STRING, eq AS INTEGER, r AS STRING
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    fh = FREEFILE
+    OPEN f FOR INPUT AS #fh
+    DO WHILE NOT EOF(fh)
+        LINE INPUT #fh, ln
+        ln = _TRIM$(ln)
+        IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+        eq = INSTR(ln, "=")
+        IF eq > 1 _ANDALSO LEFT$(ln, 1) <> "'" THEN
+            IF UCASE$(_TRIM$(LEFT$(ln, eq - 1))) = UCASE$(k) THEN r = _TRIM$(MID$(ln, eq + 1)): EXIT DO
+        END IF
+    LOOP
+    CLOSE #fh
+    NEWIMG_nip_text$ = r
+END FUNCTION
+
+
+''
+' The SYSTEMS or USER tab's tiles into NEWIMG_LT_*: the shipped presets in
+' NEWIMG_SYS_DIR (file-name order, shown by NAME=), or the saved presets
+' (NEWIMG_preset_list% order). Keeps the scroll when it still fits.
+SUB NEWIMG_lt_build (kind AS INTEGER)
+    DIM n AS INTEGER, i AS INTEGER, j AS INTEGER, entry AS STRING, t AS STRING, sp AS NEWIMG_SPEC
+    REDIM nm(0 TO 0) AS STRING
+    IF kind = NEWIMG_TAB_USER THEN
+        n = NEWIMG_preset_list%(nm())
+    ELSE
+        entry = _FILES$(NEWIMG_SYS_DIR + "*" + NEWIMG_EXT)
+        DO WHILE LEN(entry) > 0
+            IF LCASE$(RIGHT$(entry, LEN(NEWIMG_EXT))) = NEWIMG_EXT _ANDALSO LEN(entry) > LEN(NEWIMG_EXT) THEN
+                n = n + 1
+                REDIM _PRESERVE nm(0 TO n) AS STRING
+                nm(n) = entry
+            END IF
+            entry = _FILES$
+        LOOP
+        FOR i = 2 TO n ' (file-name order: the files are numbered)
+            t = nm(i): j = i - 1
+            DO WHILE j >= 1
+                IF UCASE$(nm(j)) <= UCASE$(t) THEN EXIT DO
+                nm(j + 1) = nm(j): j = j - 1
+            LOOP
+            nm(j + 1) = t
+        NEXT i
+    END IF
+    REDIM NEWIMG_LT_NAME(0 TO n) AS STRING, NEWIMG_LT_FILE(0 TO n) AS STRING, NEWIMG_LT_NOTE(0 TO n) AS STRING
+    REDIM NEWIMG_LT_W(0 TO n) AS INTEGER, NEWIMG_LT_H(0 TO n) AS INTEGER
+    FOR i = 1 TO n
+        IF kind = NEWIMG_TAB_USER THEN
+            NEWIMG_LT_NAME(i) = nm(i): NEWIMG_LT_FILE(i) = NEWIMG_file$(nm(i))
+        ELSE
+            NEWIMG_LT_FILE(i) = NEWIMG_SYS_DIR + nm(i)
+            NEWIMG_LT_NAME(i) = NEWIMG_nip_text$(NEWIMG_LT_FILE(i), "NAME")
+            IF LEN(NEWIMG_LT_NAME(i)) = 0 THEN NEWIMG_LT_NAME(i) = LEFT$(nm(i), LEN(nm(i)) - LEN(NEWIMG_EXT))
+            NEWIMG_LT_NOTE(i) = NEWIMG_nip_text$(NEWIMG_LT_FILE(i), "NOTE")
+        END IF
+        sp.w = 0: sp.h = 0
+        IF NEWIMG_nip_read%(NEWIMG_LT_FILE(i), sp) THEN NEWIMG_LT_W(i) = sp.w: NEWIMG_LT_H(i) = sp.h
+    NEXT i
+    IF kind <> NEWIMG_LT_KIND THEN NEWIMG_LT_SCROLL = 0
+    NEWIMG_LT_KIND = kind: NEWIMG_LT_N = n
+    IF NEWIMG_LT_SCROLL > NEWIMG_lt_max_scroll% THEN NEWIMG_LT_SCROLL = NEWIMG_lt_max_scroll%
+END SUB
+
+
+''
+' The furthest the SYSTEMS / USER tiles scroll (rows).
+FUNCTION NEWIMG_lt_max_scroll% ()
+    DIM r AS INTEGER
+    r = (NEWIMG_LT_N + 1) \ 2 - NEWIMG_LT_ROWS
+    IF r < 0 THEN r = 0
+    NEWIMG_lt_max_scroll% = r
+END FUNCTION
+
+
+''
+' Where SYSTEMS / USER tile i (1-based, in the whole list) is drawn; FALSE when
+' it is scrolled out of view.
+FUNCTION NEWIMG_lt_rect% (i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    DIM k AS INTEGER
+    k = i - 1 - NEWIMG_LT_SCROLL * 2
+    IF k < 0 _ORELSE k >= NEWIMG_LT_ROWS * 2 _ORELSE i > NEWIMG_LT_N THEN EXIT FUNCTION
+    x = NEWIMG_LX + 12 + (k MOD 2) * (NEWIMG_LT_W + 6)
+    y = NEWIMG_LT_Y0 + (k \ 2) * (NEWIMG_LT_H + 2)
+    w = NEWIMG_LT_W: h = NEWIMG_LT_H
+    NEWIMG_lt_rect% = TRUE
+END FUNCTION
+
+
+''
+' Where tab t is drawn: three across the top of the pane.
+SUB NEWIMG_tab_rect (t AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    DIM tw AS INTEGER
+    tw = (NEWIMG_LW - 2) \ 3
+    x = NEWIMG_LX + 1 + t * tw: y = NEWIMG_LY + 1: h = NEWIMG_TAB_H - 1
+    w = tw: IF t = 2 THEN w = NEWIMG_LW - 2 - 2 * tw
+END SUB
+
+
+FUNCTION NEWIMG_tab_name$ (t AS INTEGER)
+    SELECT CASE t
+        CASE NEWIMG_TAB_SYSTEMS: NEWIMG_tab_name$ = "SYSTEMS"
+        CASE NEWIMG_TAB_USER: NEWIMG_tab_name$ = "USER"
+        CASE ELSE: NEWIMG_tab_name$ = "COMMON"
+    END SELECT
 END FUNCTION
 
 
@@ -393,8 +513,10 @@ SUB NEWIMG_set_pixel (s AS NEWIMG_SPEC, fs AS NEWIMG_SPEC, px AS INTEGER)
     IF p = 2 THEN
         s.pxW = 2: s.gridMode = GRID_MODE_SQUARE: s.gridW = 2: s.gridH = 1
         s.gridSnap = TRUE: s.gridAlign = GRID_ALIGN_CENTER: s.gridOffX = 0: s.gridOffY = 0
+        s.gridShow = FALSE ' (Rick 2026-12-04: a 2x1 grid shown is noise; SHOW can turn it back on)
     ELSEIF s.pxW = 2 THEN
         s.pxW = 1
+        s.gridShow = fs.gridShow
         IF s.gridW = 2 _ANDALSO s.gridH = 1 THEN
             s.gridMode = fs.gridMode: s.gridW = fs.gridW: s.gridH = fs.gridH: s.gridSnap = fs.gridSnap
             s.gridAlign = fs.gridAlign: s.gridOffX = fs.gridOffX: s.gridOffY = fs.gridOffY
@@ -555,6 +677,57 @@ SUB NEWIMG_tile (ctx AS DIALOG_CTX, i AS INTEGER, lit AS INTEGER)
     IF _PRINTWIDTH(lbl) > tw - 4 THEN lbl = _TRIM$(STR$(NEWIMG_TILE_W(i)))
     _UPRINTSTRING (tx + (tw - _PRINTWIDTH(lbl)) \ 2, ty + (th - DIALOG_font_height%(ctx)) \ 2), lbl
     IF THEMEED.started THEN THEMEED_seen _DEST, "NI:SIZES", "", "TILE " + _TRIM$(STR$(NEWIMG_TILE_W(i))) + " X " + _TRIM$(STR$(NEWIMG_TILE_H(i))), tx, ty, tw, th, "@NEWIMG_tile"
+END SUB
+
+
+''
+' The tab strip (Settings' tab colours): curTab shows selected.
+SUB NEWIMG_tabs (ctx AS DIALOG_CTX, curTab AS INTEGER)
+    DIM t AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, lbl AS STRING
+    LINE (NEWIMG_LX + 1, NEWIMG_LY + 1)-(NEWIMG_LX + NEWIMG_LW - 2, NEWIMG_LY + NEWIMG_TAB_H - 1), THEME.DIALOG_tab_bar_bg~&, BF
+    FOR t = 0 TO 2
+        NEWIMG_tab_rect t, x, y, w, h
+        lbl = NEWIMG_tab_name$(t)
+        IF t = curTab THEN
+            LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_tab_sel_bg~&, BF
+            COLOR THEME.DIALOG_tab_sel_fg~&
+        ELSEIF DIALOG_point_in%(ctx, x, y, w - 1, h - 1) THEN
+            LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_tab_hover_bg~&, BF
+            COLOR THEME.DIALOG_tab_hover_fg~&
+        ELSE
+            COLOR THEME.DIALOG_tab_fg~&
+        END IF
+        _UPRINTSTRING (x + (w - _PRINTWIDTH(lbl)) \ 2, y + (h - DIALOG_font_height%(ctx)) \ 2), lbl
+        IF t > 0 THEN LINE (x, y)-(x, y + h - 1), THEME.DIALOG_divider~&
+        IF THEMEED.started THEN THEMEED_seen _DEST, "NI:SIZES", "NI:TAB" + _TRIM$(STR$(t)), "TAB " + lbl, x, y, w, h, "@NEWIMG_tabs"
+    NEXT t
+    LINE (NEWIMG_LX + 1, NEWIMG_LY + NEWIMG_TAB_H)-(NEWIMG_LX + NEWIMG_LW - 2, NEWIMG_LY + NEWIMG_TAB_H), THEME.DIALOG_divider~&
+END SUB
+
+
+''
+' A SYSTEMS / USER tile: the toggle colours (lit = the one loaded) and its name,
+' cut to fit. raw: a user's preset name keeps its case.
+SUB NEWIMG_lt_tile (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, nm AS STRING, lit AS INTEGER, raw AS INTEGER)
+    DIM lbl AS STRING
+    IF lit THEN
+        LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_sel_bg~&, BF
+        LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_sel_border~&, B
+        COLOR THEME.DIALOG_toggle_sel_fg~&
+    ELSE
+        LINE (x, y)-(x + w - 1, y + h - 1), _IIF(DIALOG_point_in%(ctx, x, y, w - 1, h - 1), THEME.DIALOG_toggle_hover_bg~&, THEME.DIALOG_toggle_bg~&), BF
+        LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_border~&, B
+        COLOR THEME.DIALOG_toggle_fg~&
+    END IF
+    lbl = _IIF(raw, nm, UCASE$(nm))
+    IF _PRINTWIDTH(lbl) > w - 8 THEN
+        DO WHILE LEN(lbl) > 1 _ANDALSO _PRINTWIDTH(lbl + "..") > w - 8
+            lbl = LEFT$(lbl, LEN(lbl) - 1)
+        LOOP
+        lbl = RTRIM$(lbl) + ".."
+    END IF
+    _UPRINTSTRING (x + 4, y + (h - DIALOG_font_height%(ctx)) \ 2), lbl
+    IF THEMEED.started THEN THEMEED_seen _DEST, "NI:SIZES", "", "PRESET " + UCASE$(nm), x, y, w, h, "@NEWIMG_lt_tile"
 END SUB
 
 
@@ -776,6 +949,8 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
     END IF
     NEWIMG_PRESET_NAME = NEWIMG_DEFAULT_NAME
     palN = NEWIMG_palette_list%(pnames(), pidx())
+    NEWIMG_LT_LIT = 0
+    IF NEWIMG_TAB <> NEWIMG_TAB_COMMON THEN NEWIMG_lt_build NEWIMG_TAB
 
     ' --- icons (IMAGES/NEW-IMAGE): grid types drawn square, iso, 45, hex; snap
     '     to edges, centres; pixel 1x1, 2x1 (SHOW and SNAP are checkboxes) ---
@@ -919,16 +1094,53 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
             IF ctx.justMid THEN NEWIMG_set s, hov, NEWIMG_get%(fs, hov): NEWIMG_fields_show s ' middle-click: its starting value
         END IF
 
-        ' size tiles: click picks the size, double-click also makes the image
-        FOR i = 1 TO NEWIMG_TILE_COUNT
-            NEWIMG_tile_rect i, tx, ty, tw, th
-            IF ctx.justClicked _ANDALSO DIALOG_point_in%(ctx, tx, ty, tw, th) THEN
-                s.w = NEWIMG_TILE_W(i): s.h = NEWIMG_TILE_H(i)
-                NEWIMG_fields_show s
-                IF ctx.dblClick THEN ctx.done = TRUE: ctx.result = TRUE
+        ' the tabs: COMMON / SYSTEMS / USER
+        FOR i = 0 TO 2
+            NEWIMG_tab_rect i, tx, ty, tw, th
+            IF DIALOG_hit%(ctx, tx, ty, tw - 1, th - 1) THEN
+                NEWIMG_TAB = i
+                IF i <> NEWIMG_TAB_COMMON THEN NEWIMG_lt_build i
                 ctx.justClicked = FALSE
             END IF
         NEXT i
+
+        IF NEWIMG_TAB = NEWIMG_TAB_COMMON THEN
+            ' size tiles: click picks the size, double-click also makes the image
+            FOR i = 1 TO NEWIMG_TILE_COUNT
+                NEWIMG_tile_rect i, tx, ty, tw, th
+                IF ctx.justClicked _ANDALSO DIALOG_point_in%(ctx, tx, ty, tw, th) THEN
+                    s.w = NEWIMG_TILE_W(i): s.h = NEWIMG_TILE_H(i)
+                    NEWIMG_fields_show s
+                    IF ctx.dblClick THEN ctx.done = TRUE: ctx.result = TRUE
+                    ctx.justClicked = FALSE
+                END IF
+            NEXT i
+        ELSE
+            ' SYSTEMS / USER tiles: the wheel scrolls, click loads the preset, double-click also makes the image
+            IF ctx.mwheel <> 0 _ANDALSO DIALOG_point_in%(ctx, NEWIMG_LX, NEWIMG_LY + NEWIMG_TAB_H, NEWIMG_LW, NEWIMG_H - NEWIMG_LY - NEWIMG_TAB_H - 26) THEN
+                NEWIMG_LT_SCROLL = NEWIMG_LT_SCROLL + SGN(ctx.mwheel)
+                IF NEWIMG_LT_SCROLL > NEWIMG_lt_max_scroll% THEN NEWIMG_LT_SCROLL = NEWIMG_lt_max_scroll%
+                IF NEWIMG_LT_SCROLL < 0 THEN NEWIMG_LT_SCROLL = 0
+                ctx.mwheel = 0
+            END IF
+            FOR i = 1 TO NEWIMG_LT_N
+                IF NEWIMG_lt_rect%(i, tx, ty, tw, th) THEN
+                    IF ctx.justClicked _ANDALSO DIALOG_point_in%(ctx, tx, ty, tw - 1, th - 1) THEN
+                        IF NEWIMG_nip_read%(NEWIMG_LT_FILE(i), s) THEN
+                            IF NEWIMG_TAB = NEWIMG_TAB_USER THEN
+                                NEWIMG_PRESET_NAME = NEWIMG_LT_NAME(i)
+                            ELSE
+                                NEWIMG_PRESET_NAME = PENPR_clean$(NEWIMG_LT_NAME(i)): NEWIMG_LT_LIT = i
+                            END IF
+                            flash = "LOADED " + UCASE$(NEWIMG_LT_NAME(i)): flashT = TIMER
+                            IF ctx.dblClick THEN ctx.done = TRUE: ctx.result = TRUE
+                        END IF
+                        NEWIMG_fields_show s
+                        ctx.justClicked = FALSE
+                    END IF
+                END IF
+            NEXT i
+        END IF
 
         ' BG COLOR: click = the colour picker, right-click = transparent
         IF DIALOG_point_in%(ctx, NEWIMG_FLDX, NEWIMG_Y0 + 31, 24, 11) THEN
@@ -991,6 +1203,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
             IF NEWIMG_preset_save%(NEWIMG_PRESET_NAME, s) THEN
                 NEWIMG_PRESET_NAME = PENPR_clean$(NEWIMG_PRESET_NAME): NEWIMG_fields_show s
                 flash = "SAVED " + UCASE$(NEWIMG_PRESET_NAME): flashT = TIMER
+                IF NEWIMG_TAB = NEWIMG_TAB_USER THEN NEWIMG_lt_build NEWIMG_TAB_USER
             ELSE
                 flash = "TYPE A NAME TO SAVE UNDER": flashT = TIMER
             END IF
@@ -1000,6 +1213,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
             IF LEN(lbl) _ANDALSO _FILEEXISTS(NEWIMG_file$(lbl)) THEN
                 IF DRAW_message_box%("Delete Preset", "Delete the preset " + CHR$(34) + lbl + CHR$(34) + "?", MB_BTN_YES_NO, MB_ICON_WARNING) = MB_RESULT_1 THEN
                     IF NEWIMG_preset_delete%(lbl) THEN flash = "DELETED " + UCASE$(lbl): flashT = TIMER
+                    IF NEWIMG_TAB = NEWIMG_TAB_USER THEN NEWIMG_lt_build NEWIMG_TAB_USER
                 END IF
                 ctx.inputArmed = FALSE
             ELSE
@@ -1032,9 +1246,30 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         IF DIALOG_point_in%(ctx, NEWIMG_PS_ARROWX, NEWIMG_PS_Y, NEWIMG_PS_ARROWW, 12) THEN hint = "THE SAVED PRESETS: CLICK ONE TO LOAD IT"
         IF DIALOG_point_in%(ctx, NEWIMG_PS_SAVEX, NEWIMG_PS_Y, NEWIMG_PS_SAVEW, 12) THEN hint = "SAVE THESE SETTINGS UNDER THE NAME"
         IF DIALOG_point_in%(ctx, NEWIMG_PS_DELX, NEWIMG_PS_Y, NEWIMG_PS_DELW, 12) THEN hint = "DELETE THE PRESET OF THIS NAME"
-        FOR i = 1 TO NEWIMG_TILE_COUNT
-            NEWIMG_tile_rect i, tx, ty, tw, th
-            IF DIALOG_point_in%(ctx, tx, ty, tw, th) THEN hint = "DOUBLE-CLICK: MAKE IT NOW"
+        IF NEWIMG_TAB = NEWIMG_TAB_COMMON THEN
+            FOR i = 1 TO NEWIMG_TILE_COUNT
+                NEWIMG_tile_rect i, tx, ty, tw, th
+                IF DIALOG_point_in%(ctx, tx, ty, tw, th) THEN hint = "DOUBLE-CLICK: MAKE IT NOW"
+            NEXT i
+        ELSE
+            FOR i = 1 TO NEWIMG_LT_N
+                IF NEWIMG_lt_rect%(i, tx, ty, tw, th) THEN
+                    IF DIALOG_point_in%(ctx, tx, ty, tw - 1, th - 1) THEN
+                        hint = NEWIMG_LT_NOTE(i)
+                        IF LEN(hint) = 0 THEN hint = _TRIM$(STR$(NEWIMG_LT_W(i))) + " X " + _TRIM$(STR$(NEWIMG_LT_H(i))) + ". DOUBLE-CLICK: MAKE IT NOW"
+                    END IF
+                END IF
+            NEXT i
+        END IF
+        FOR i = 0 TO 2
+            NEWIMG_tab_rect i, tx, ty, tw, th
+            IF DIALOG_point_in%(ctx, tx, ty, tw - 1, th - 1) THEN
+                SELECT CASE i
+                    CASE NEWIMG_TAB_COMMON: hint = "COMMON CANVAS SIZES"
+                    CASE NEWIMG_TAB_SYSTEMS: hint = "OLD COMPUTERS AND CONSOLES: CLICK TO LOAD"
+                    CASE ELSE: hint = "YOUR SAVED PRESETS: CLICK TO LOAD"
+                END SELECT
+            END IF
         NEXT i
         IF listOpen THEN hint = _IIF(listOpen = NEWIMG_LIST_PALETTES, "CLICK: USE THIS PALETTE. WHEEL: SCROLL", "CLICK: LOAD THIS PRESET")
         IF LEN(flash) _ANDALSO TIMER - flashT >= 0 _ANDALSO TIMER - flashT < 2 THEN hint = flash
@@ -1046,10 +1281,39 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
 
         ' --- the tiles ---
         NEWIMG_panel NEWIMG_LX, NEWIMG_LY, NEWIMG_LW, NEWIMG_H - NEWIMG_LY - 6, "SIZES", "NI:SIZES"
+        NEWIMG_tabs ctx, NEWIMG_TAB
         cur = NEWIMG_tile_of%(s.w, s.h)
-        FOR i = 1 TO NEWIMG_TILE_COUNT
-            NEWIMG_tile ctx, i, (i = cur)
-        NEXT i
+        IF NEWIMG_TAB = NEWIMG_TAB_COMMON THEN
+            FOR i = 1 TO NEWIMG_TILE_COUNT
+                NEWIMG_tile ctx, i, (i = cur)
+            NEXT i
+        ELSE
+            FOR i = 1 TO NEWIMG_LT_N
+                IF NEWIMG_lt_rect%(i, tx, ty, tw, th) THEN
+                    IF NEWIMG_TAB = NEWIMG_TAB_USER THEN
+                        NEWIMG_lt_tile ctx, tx, ty, tw, th, NEWIMG_LT_NAME(i), (UCASE$(NEWIMG_LT_NAME(i)) = UCASE$(NEWIMG_PRESET_NAME)), TRUE
+                    ELSE
+                        NEWIMG_lt_tile ctx, tx, ty, tw, th, NEWIMG_LT_NAME(i), (i = NEWIMG_LT_LIT _ANDALSO s.w = NEWIMG_LT_W(i) _ANDALSO s.h = NEWIMG_LT_H(i)), FALSE
+                    END IF
+                END IF
+            NEXT i
+            IF NEWIMG_LT_N = 0 THEN
+                COLOR THEME.DIALOG_field_hint_fg~&
+                lbl = _IIF(NEWIMG_TAB = NEWIMG_TAB_USER, "NO PRESETS SAVED YET", "NO SYSTEM PRESETS FOUND")
+                _UPRINTSTRING (NEWIMG_LX + (NEWIMG_LW - _PRINTWIDTH(lbl)) \ 2, NEWIMG_LT_Y0 + 20), lbl
+                IF NEWIMG_TAB = NEWIMG_TAB_USER THEN
+                    lbl = "NAME ONE UNDER PRESET AND SAVE"
+                    _UPRINTSTRING (NEWIMG_LX + (NEWIMG_LW - _PRINTWIDTH(lbl)) \ 2, NEWIMG_LT_Y0 + 32), lbl
+                END IF
+            END IF
+            IF NEWIMG_lt_max_scroll% > 0 THEN ' a scroll bar at the right edge
+                tx = NEWIMG_LX + NEWIMG_LW - 6: ty = NEWIMG_LT_Y0: th = NEWIMG_LT_ROWS * (NEWIMG_LT_H + 2) - 2
+                LINE (tx, ty)-(tx + 2, ty + th - 1), THEME.DIALOG_scrollbar_track~&, BF
+                tw = th * NEWIMG_LT_ROWS \ ((NEWIMG_LT_N + 1) \ 2)
+                v = ty + (th - tw) * NEWIMG_LT_SCROLL \ NEWIMG_lt_max_scroll%
+                LINE (tx, v)-(tx + 2, v + tw - 1), THEME.DIALOG_scrollbar_thumb~&, BF
+            END IF
+        END IF
         IF LEN(hint) THEN NEWIMG_hint_draw hint, (hint = flash)
 
         ' --- CANVAS ---
@@ -1178,6 +1442,8 @@ END FUNCTION
 ' QA lines for the dialog (frames stop while a modal is up, so it writes its own):
 '   NEWIMG <open> <result> <w> <h> <bg RRGGBBAA> <frames> <layers> <gridMode> <gridW> <gridH> <snap> <align> <offX> <offY> <tile> <focus> <listOpen> |<preset>
 '   NEWIMGX <gridShow> <pxW> |<palette>   (blank = keep the current one)
+'   NEWIMGT <tab> <scroll> <maxScroll> <litSystem> <count> |<name>|<name>...   (the SYSTEMS / USER tiles last built)
+'   (controls: TAB0-2; TILE1-13 on COMMON, LT<i> for the SYSTEMS / USER tiles shown)
 '   NEWIMGC <control> <x> <y> <w> <h>   (viewport px = dialog px + the dialog's place, as CTRLKEY)
 '   NEWIMGL <kind> <top> <rows> |<name>|<name>...   (the open list's rows shown; kind 1 presets, 2 palettes)
 '   NEWIMGP <count> |<name>|<name>...   (the saved presets)
@@ -1191,11 +1457,24 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
     r = r + DOCK_n$(s.nFrames) + DOCK_n$(s.nLayers) + DOCK_n$(s.gridMode) + DOCK_n$(s.gridW) + DOCK_n$(s.gridH) + DOCK_n$(s.gridSnap) + DOCK_n$(s.gridAlign)
     r = r + DOCK_n$(s.gridOffX) + DOCK_n$(s.gridOffY) + DOCK_n$(tile) + DOCK_n$(NEWIMG_focused%) + DOCK_n$(-(listOpen <> 0)) + " |" + NEWIMG_PRESET_NAME + lf
     r = r + "NEWIMGX" + DOCK_n$(-(s.gridShow <> 0)) + DOCK_n$(s.pxW) + " |" + _TRIM$(s.palName) + lf
+    r = r + "NEWIMGT" + DOCK_n$(NEWIMG_TAB) + DOCK_n$(NEWIMG_LT_SCROLL) + DOCK_n$(NEWIMG_lt_max_scroll%) + DOCK_n$(NEWIMG_LT_LIT) + DOCK_n$(NEWIMG_LT_N) + " "
+    FOR i = 1 TO NEWIMG_LT_N: r = r + "|" + NEWIMG_LT_NAME(i): NEXT i
+    r = r + lf
     IF NEWIMG_OPEN THEN
-        FOR i = 1 TO NEWIMG_TILE_COUNT
-            NEWIMG_tile_rect i, tx, ty, tw, th
-            r = r + NEWIMG_qa_ctl$(ctx, "TILE" + _TRIM$(STR$(i)), tx, ty, tw, th)
+        FOR i = 0 TO 2
+            NEWIMG_tab_rect i, tx, ty, tw, th
+            r = r + NEWIMG_qa_ctl$(ctx, "TAB" + _TRIM$(STR$(i)), tx, ty, tw, th)
         NEXT i
+        IF NEWIMG_TAB = NEWIMG_TAB_COMMON THEN
+            FOR i = 1 TO NEWIMG_TILE_COUNT
+                NEWIMG_tile_rect i, tx, ty, tw, th
+                r = r + NEWIMG_qa_ctl$(ctx, "TILE" + _TRIM$(STR$(i)), tx, ty, tw, th)
+            NEXT i
+        ELSE
+            FOR i = 1 TO NEWIMG_LT_N
+                IF NEWIMG_lt_rect%(i, tx, ty, tw, th) THEN r = r + NEWIMG_qa_ctl$(ctx, "LT" + _TRIM$(STR$(i)), tx, ty, tw, th)
+            NEXT i
+        END IF
         r = r + NEWIMG_qa_ctl$(ctx, "WIDTH", NEWIMG_FX(NEWIMG_F_W), NEWIMG_FY(NEWIMG_F_W), NEWIMG_FW(NEWIMG_F_W), 13)
         r = r + NEWIMG_qa_ctl$(ctx, "HEIGHT", NEWIMG_FX(NEWIMG_F_H), NEWIMG_FY(NEWIMG_F_H), NEWIMG_FW(NEWIMG_F_H), 13)
         r = r + NEWIMG_qa_ctl$(ctx, "BG", NEWIMG_FLDX, NEWIMG_Y0 + 31, 24, 11)

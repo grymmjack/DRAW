@@ -30,14 +30,14 @@ SKIP_DIRS = {"includes", ".git", "QA", "DEV", "PLANS", "docs", "ASSETS", "native
 # key prefix -> routines allowed to read it (upper case, no suffix): a set, or a regex
 OWNERS = {
     # dialog toggle buttons / segmented choices
-    "DIALOG_TOGGLE_": {"DIALOG_DRAW_TOGGLE", "SW_DRAW_BTN_GROUP", "KIT_DRAW_TOGGLE_L", "NEWIMG_TILE", "NEWIMG_ICON_BUTTON"},
+    "DIALOG_TOGGLE_": {"DIALOG_DRAW_TOGGLE", "SW_DRAW_BTN_GROUP", "KIT_DRAW_TOGGLE_L", "NEWIMG_TILE", "NEWIMG_ICON_BUTTON", "NEWIMG_LT_TILE"},
     # dialog sliders
     "DIALOG_SLIDER_": {"DIALOG_DRAW_SLIDER", "SW_DRAW_SLIDER"},
     # dialog checkboxes + radios
     "DIALOG_CHECKBOX_": {"SW_DRAW_CHECKBOX", "SW_DRAW_RADIO", "CTRL_DRAW_CHECK", "DIALOG_CRT_DRAW_CHECKBOX",
                          "PA_DRAW_CHECKBOX_COLORED", "EXTRACT_DRAW_CHECKBOX", "LOSPEC_SHOW_DIALOG", "NEWIMG_CHECKBOX"},
     # dialog tabs
-    "DIALOG_TAB_": {"SETTINGS_DRAW_TABS"},
+    "DIALOG_TAB_": {"SETTINGS_DRAW_TABS", "NEWIMG_TABS"},
     # the Color Mixer / Color Picker's own (QB64_GJ_LIB COLOR_PICKER CP_THEME) - panels use PANEL_
     "CP_": {"COLORMIXER_ENSURE_INITIALIZED", "DRAW_PICK_COLOR"},
     # the file browser (File dialogs + Image Browser): FD_THEME
