@@ -1,8 +1,13 @@
 # NEW IMAGE: the SYSTEMS tab's icons
 
-24 x 24 PNGs in `ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/`, picked by a preset's
-`ICON=<name>` line (`ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/*.nip`). A theme can override any of
-them with its own `IMAGES/NEW-IMAGE/SYSTEMS/<name>.png`.
+PNGs up to 32 x 32 in `ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/` (centred in a 32 x 32
+slot), picked by a preset's `ICON=<name>` line (`ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/*.nip`). A
+theme can override any of them with its own `IMAGES/NEW-IMAGE/SYSTEMS/<name>.png`.
+
+2026-12-06: Rick drew 15 of them by hand (`Amiga`, `Apple ][e`, `Apple Mac`, `Atari 800`,
+`Atari 2600`, `Atari ST`, `BBC Micro`, `C=64`, `Gameboy`, `IBM PC`, `NES`, `SNES`, `Teletext`,
+`VIC=20`, `ZX Spectrum`); they replaced the generated ones and the presets' `ICON=` lines name
+them. `place.sh` below writes the OLD names - never re-run it now.
 
 How the first set was made (2026-12-04) - a starting point to redraw by hand, so do not
 re-run this over icons that have been touched up:
@@ -17,5 +22,5 @@ re-run this over icons that have been touched up:
 - `place.sh <icondir> <assetdir> <presetdir>` copies them to their names and writes the
   `ICON=` lines.
 
-Which picture each preset uses: CGA = ibm-pc; EGA 1-4, VGA, SVGA = ibm-pc-at; Atari 400
-and 800 = atari-800; the three Atari ST and three Amiga presets share theirs.
+Which picture each preset uses: CGA = IBM PC; EGA 1-4, VGA, SVGA = ibm-pc-at; Atari 400
+and 800 = Atari 800; the three Atari ST and three Amiga presets share theirs.

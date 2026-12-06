@@ -126,6 +126,11 @@ Then (Rick: "pixel art them", with his EmuMovies icon download): every SYSTEMS t
 theme), the name and size beside it; these tiles are taller, 20 in view, the wheel scrolls
 the rest. QB and USER keep the short tiles. `DEV/new-image-icons/README.md`.
 
+2026-12-06: Rick's own hand-drawn pictures (up to 32 x 32) replace 15 of them. The SYSTEMS
+tiles became picture tiles (Rick: "we do not need to see the text name, we could make that a
+tooltip"): four a row, 56 x 48, the picture centred in a 32 x 32 slot with the size under it,
+the name a tooltip (Settings' `SW_TIP`), the NOTE on the hint line.
+
 ## Round 5: a preset sets up the whole drawing state (2026-12-05)
 
 Rick: "fully setup a new image and drawing mode" - so ANSI can open on the Text tool with

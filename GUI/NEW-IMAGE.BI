@@ -58,8 +58,11 @@ CONST NEWIMG_TAB_H = 15  ' the tab strip, at the top of the pane
 CONST NEWIMG_LT_W = 116  ' a SYSTEMS / USER tile: two columns from NEWIMG_LX + 12, 6 apart
 CONST NEWIMG_LT_H = 13
 CONST NEWIMG_LT_Y0 = 45  ' the first row (NEWIMG_LY + NEWIMG_TAB_H + 8); a row every NEWIMG_LT_H + 2, as many as the pane holds
-CONST NEWIMG_LT_ICON_SZ = 24 ' a list with icons (ICON=, SYSTEMS): 24 x 24 icons, taller tiles (name + size),
-CONST NEWIMG_LT_IH = 26   ' a row every NEWIMG_LT_IH + 2 (rows shown: as many as the pane holds, NEWIMG_lt_shown%)
+CONST NEWIMG_LT_ICON_SZ = 32 ' a list with icons (ICON=, SYSTEMS): each picture centred in a 32 x 32 slot, the size under it,
+CONST NEWIMG_LT_IW = 56   ' the name a tooltip (Rick 2026-12-06: "the images are pretty obvious"); NEWIMG_LT_ICOLS tiles a row,
+CONST NEWIMG_LT_IH = 48   ' a row every NEWIMG_LT_IH + 2 (rows shown: as many as the pane holds, NEWIMG_lt_shown%)
+CONST NEWIMG_LT_ICOLS = 4
+CONST NEWIMG_LT_IGAP = 4  ' between them
 CONST NEWIMG_SYS_ICON_DIR = "IMAGES/NEW-IMAGE/SYSTEMS/" ' ICON=<name>: <theme>/IMAGES/NEW-IMAGE/SYSTEMS/<name>.png, else DEFAULT's
 DIM SHARED NEWIMG_TAB AS INTEGER        ' the tab shown (kept between opens, this run)
 DIM SHARED NEWIMG_LT_KIND AS INTEGER    ' the tab NEWIMG_LT_* were built for

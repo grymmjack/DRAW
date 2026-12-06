@@ -592,6 +592,12 @@ FUNCTION NEWIMG_lt_th% ()
     NEWIMG_lt_th% = _IIF(NEWIMG_LT_ICONS, NEWIMG_LT_IH, NEWIMG_LT_H)
 END FUNCTION
 
+''
+' Tiles a row: NEWIMG_LT_ICOLS picture tiles, else two name tiles.
+FUNCTION NEWIMG_lt_cols% ()
+    NEWIMG_lt_cols% = _IIF(NEWIMG_LT_ICONS, NEWIMG_LT_ICOLS, 2)
+END FUNCTION
+
 FUNCTION NEWIMG_lt_shown% ()
     NEWIMG_lt_shown% = (NEWIMG_lt_bottom% - NEWIMG_LT_Y0 + 2) \ (NEWIMG_lt_th% + 2)
 END FUNCTION
@@ -607,7 +613,7 @@ END FUNCTION
 ' The furthest the SYSTEMS / USER tiles scroll (rows).
 FUNCTION NEWIMG_lt_max_scroll% ()
     DIM r AS INTEGER
-    r = (NEWIMG_LT_N + 1) \ 2 - NEWIMG_lt_shown%
+    r = (NEWIMG_LT_N + NEWIMG_lt_cols% - 1) \ NEWIMG_lt_cols% - NEWIMG_lt_shown%
     IF r < 0 THEN r = 0
     NEWIMG_lt_max_scroll% = r
 END FUNCTION
@@ -617,13 +623,19 @@ END FUNCTION
 ' Where SYSTEMS / USER tile i (1-based, in the whole list) is drawn; FALSE when
 ' it is scrolled out of view.
 FUNCTION NEWIMG_lt_rect% (i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
-    DIM k AS INTEGER
-    k = i - 1 - NEWIMG_LT_SCROLL * 2
-    IF k < 0 _ORELSE k >= NEWIMG_lt_shown% * 2 _ORELSE i > NEWIMG_LT_N THEN EXIT FUNCTION
+    DIM k AS INTEGER, c AS INTEGER
+    c = NEWIMG_lt_cols%
+    k = i - 1 - NEWIMG_LT_SCROLL * c
+    IF k < 0 _ORELSE k >= NEWIMG_lt_shown% * c _ORELSE i > NEWIMG_LT_N THEN EXIT FUNCTION
     h = NEWIMG_lt_th%
-    x = NEWIMG_LX + 12 + (k MOD 2) * (NEWIMG_LT_W + 6)
-    y = NEWIMG_LT_Y0 + (k \ 2) * (h + 2)
-    w = NEWIMG_LT_W
+    IF NEWIMG_LT_ICONS THEN
+        w = NEWIMG_LT_IW
+        x = NEWIMG_LX + 12 + (k MOD c) * (w + NEWIMG_LT_IGAP)
+    ELSE
+        w = NEWIMG_LT_W
+        x = NEWIMG_LX + 12 + (k MOD c) * (w + 6)
+    END IF
+    y = NEWIMG_LT_Y0 + (k \ c) * (h + 2)
     NEWIMG_lt_rect% = TRUE
 END FUNCTION
 
@@ -1009,7 +1021,7 @@ END SUB
 ' A SYSTEMS / USER tile: the toggle colours (lit = the one loaded) and its name,
 ' cut to fit. raw: a user's preset name keeps its case.
 SUB NEWIMG_lt_tile (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, nm AS STRING, lit AS INTEGER, raw AS INTEGER, i AS INTEGER)
-    DIM lbl AS STRING, tx AS INTEGER, fh AS INTEGER, img AS LONG, sz AS STRING
+    DIM lbl AS STRING, tx AS INTEGER, img AS LONG, sz AS STRING, ix AS INTEGER, iy AS INTEGER
     IF lit THEN
         LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_sel_bg~&, BF
         LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_sel_border~&, B
@@ -1023,17 +1035,21 @@ SUB NEWIMG_lt_tile (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER,
         LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_border~&, B
         COLOR THEME.DIALOG_toggle_fg~&
     END IF
-    tx = x + 4: fh = DIALOG_font_height%(ctx)
+    tx = x + 4
     img = NEWIMG_LT_ICON(i)
-    IF NEWIMG_LT_ICONS THEN tx = x + NEWIMG_LT_ICON_SZ + 6 ' (the icon column, even for a tile without one)
-    IF img < -1 THEN _PUTIMAGE (x + 2 + (NEWIMG_LT_ICON_SZ - _WIDTH(img)) \ 2, y + (h - _HEIGHT(img)) \ 2), img
-    lbl = NEWIMG_fit$(_IIF(raw, nm, UCASE$(nm)), x + w - 4 - tx)
-    IF NEWIMG_LT_ICONS THEN ' name over size
-        _UPRINTSTRING (tx, y + h \ 2 - fh), lbl
-        sz = NEWIMG_fit$(_TRIM$(STR$(NEWIMG_LT_W(i))) + " X " + _TRIM$(STR$(NEWIMG_LT_H(i))), x + w - 4 - tx)
-        _UPRINTSTRING (tx, y + h \ 2 + 1), sz
+    IF NEWIMG_LT_ICONS THEN ' the picture in the middle of a 32 x 32 slot, the size under it (the name: a tooltip)
+        ix = x + (w - NEWIMG_LT_ICON_SZ) \ 2: iy = y + 2
+        IF img < -1 THEN
+            _PUTIMAGE (ix + (NEWIMG_LT_ICON_SZ - _WIDTH(img)) \ 2, iy + (NEWIMG_LT_ICON_SZ - _HEIGHT(img)) \ 2), img
+        ELSE ' (no picture: the name in its place)
+            lbl = NEWIMG_fit$(_IIF(raw, nm, UCASE$(nm)), w - 4)
+            _UPRINTSTRING (DIALOG_ink_x%(x, w, lbl), DIALOG_ink_y%(iy, NEWIMG_LT_ICON_SZ)), lbl
+        END IF
+        sz = NEWIMG_fit$(_TRIM$(STR$(NEWIMG_LT_W(i))) + " X " + _TRIM$(STR$(NEWIMG_LT_H(i))), w - 4)
+        _UPRINTSTRING (DIALOG_ink_x%(x, w, sz), DIALOG_ink_y%(iy + NEWIMG_LT_ICON_SZ, h - NEWIMG_LT_ICON_SZ - 3)), sz
     ELSE
-        _UPRINTSTRING (tx, y + (h - fh) \ 2), lbl
+        lbl = NEWIMG_fit$(_IIF(raw, nm, UCASE$(nm)), x + w - 4 - tx)
+        _UPRINTSTRING (tx, DIALOG_ink_y%(y, h)), lbl
     END IF
     IF THEMEED.started THEN
         IF img < -1 THEN
@@ -1919,6 +1935,10 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
             FOR i = 1 TO NEWIMG_LT_N
                 IF NEWIMG_lt_rect%(i, tx, ty, tw, th) THEN
                     IF DIALOG_point_in%(ctx, tx, ty, tw - 1, th - 1) THEN
+                        IF NEWIMG_LT_ICONS THEN ' the name: a tooltip (the tile shows the picture and the size)
+                            SW_TIP.text = NEWIMG_LT_NAME(i): SW_TIP.x = ctx.mx: SW_TIP.y = ctx.my
+                            SW_TIP.w = tw: SW_TIP.h = th: SW_TIP.active = TRUE
+                        END IF
                         hint = NEWIMG_LT_NOTE(i)
                         IF LEN(hint) = 0 THEN hint = _TRIM$(STR$(NEWIMG_LT_W(i))) + " X " + _TRIM$(STR$(NEWIMG_LT_H(i))) + ". DOUBLE-CLICK: MAKE IT NOW"
                     END IF
@@ -2014,6 +2034,8 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         IF listOpen = NEWIMG_LIST_PRESETS THEN NEWIMG_list_draw ctx, listOpen, names(), pidx(), listN, listTop, 0
         IF listOpen = NEWIMG_LIST_PALETTES THEN NEWIMG_list_draw ctx, listOpen, pnames(), pidx(), listN, listTop, palRow
         IF listOpen = NEWIMG_LIST_OPT THEN NEWIMG_list_draw ctx, listOpen, onames(), oidx(), listN, listTop, listSel
+        ' --- a SYSTEMS tile's name (over everything; not over an open list) ---
+        IF listOpen THEN SW_TIP.active = FALSE ELSE SW_draw_tooltip ctx
 
         ' --- QA (DOCK_DUMP): <dump>.newimg ---
         IF LEN(DOCK_DUMP_PATH) THEN

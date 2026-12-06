@@ -72,7 +72,7 @@ ni_pick() { # NAME - click the open list's row of that name (wheeling the list u
 
 # --- Share: EXPORT... a .nip + the files it uses DRAW doesn't ship; IMPORT... it back as a USER preset ---
 NS_SH="$NS_DIR/share"; mkdir -p "$NS_SH"
-cp "$DRAW_ROOT/ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/amiga-500.png" "$NS_DIR/qa-ref.png"
+cp "$DRAW_ROOT/ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/Amiga.png" "$NS_DIR/qa-ref.png"
 printf "WIDTH=40\nHEIGHT=30\nPALETTE=QA Share (4)\nREF_IMAGE=%s\nREF_OPACITY=45\nTOOL=LINE\nFONT=QB64 8x8\n" "$NS_DIR/qa-ref.png" > "$NS_PRESETS/QA Share.nip"
 ni_name() { grep -m1 '^NEWIMG ' "$NI_F" 2>/dev/null | sed 's/.*|//'; }
 fd_type() { # PATH - the save dialog: replace its file name with PATH, Enter
