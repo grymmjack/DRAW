@@ -912,6 +912,7 @@ FUNCTION NIC_put% (kind AS INTEGER, nm AS STRING, x AS INTEGER, y AS INTEGER, w 
     NIC_N = NIC_N + 1
     NIC(NIC_N).kind = kind: NIC(NIC_N).nm = nm: NIC(NIC_N).nio = 0: NIC(NIC_N).item = 0
     NIC(NIC_N).x = x: NIC(NIC_N).y = y: NIC(NIC_N).w = w: NIC(NIC_N).h = h
+    IF kind = NIC_BUTTON _ANDALSO LEN(lbl) > 0 THEN NIC(NIC_N).w = NIC_fit_w%(lbl, w)
     NIC(NIC_N).lbl = lbl: NIC(NIC_N).hint = hint
     NIC(NIC_N).col = NIC_CUR_COL
     NIC(NIC_N).row = NIC_CUR_ROW
@@ -940,7 +941,7 @@ SUB NIC_header (t AS STRING)
     DIM i AS INTEGER
     IF NIC_CUR_Y > NEWIMG_LY + 6 - NIC_SCROLL THEN NIC_CUR_Y = NIC_CUR_Y + 5 ' (a gap before every header but the first)
     NIC_CUR_ROW = 0 ' (a control on the header line belongs to no row)
-    i = NIC_put%(NIC_HDR, "HDR:" + t, NIC_col_x%(NIC_CUR_COL) + 8, NIC_CUR_Y, NEWIMG_COL_W - 16, 10, t, "")
+    i = NIC_put%(NIC_HDR, "HDR:" + t, NIC_col_x%(NIC_CUR_COL) + 8, NIC_CUR_Y, NEWIMG_COL_W - 16, 13, t, "")
     NIC_ROW_Y = NIC_CUR_Y
     NIC_CUR_X = NIC_col_x%(NIC_CUR_COL) + NEWIMG_COL_FLDX
     NIC_CUR_Y = NIC_CUR_Y + 14
@@ -952,7 +953,7 @@ SUB NIC_row (lbl AS STRING)
     DIM i AS INTEGER
     NIC_ROW_Y = NIC_CUR_Y
     IF LEN(lbl) THEN ' (a row with no label stays part of the one above)
-        i = NIC_put%(NIC_LABEL, "LBL:" + lbl, NIC_col_x%(NIC_CUR_COL) + 14, NIC_ROW_Y + 3, NEWIMG_COL_FLDX - 16, 10, lbl, "")
+        i = NIC_put%(NIC_LABEL, "LBL:" + lbl, NIC_col_x%(NIC_CUR_COL) + 14, NIC_ROW_Y, NEWIMG_COL_FLDX - 16, 13, lbl, "")
         IF i THEN NIC_CUR_ROW = i: NIC(i).row = i
     END IF
     NIC_CUR_X = NIC_col_x%(NIC_CUR_COL) + NEWIMG_COL_FLDX
@@ -972,8 +973,19 @@ END SUB
 FUNCTION NIC_add% (kind AS INTEGER, nm AS STRING, w AS INTEGER, h AS INTEGER, lbl AS STRING, hint AS STRING)
     DIM i AS INTEGER
     i = NIC_put%(kind, nm, NIC_CUR_X, NIC_ROW_Y + (13 - h) \ 2, w, h, lbl, hint)
-    NIC_CUR_X = NIC_CUR_X + w + 4
+    IF i THEN NIC_CUR_X = NIC_CUR_X + NIC(i).w + 4 ELSE NIC_CUR_X = NIC_CUR_X + w + 4
     NIC_add% = i
+END FUNCTION
+
+''
+' The width (columns) of a box showing t: at least w, its spare columns even, so
+' the letters sit exactly in the middle (Rick 2026-12-06: as much padding left
+' as right). Measured in the dialog's font (NEWIMG_layout runs on its image).
+FUNCTION NIC_fit_w% (t AS STRING, w AS INTEGER)
+    DIM bw AS INTEGER
+    bw = _MAX(w, DIALOG_ink_w%(UCASE$(t)) + 10)
+    IF (bw - DIALOG_ink_w%(UCASE$(t))) MOD 2 THEN bw = bw + 1
+    NIC_fit_w% = bw
 END FUNCTION
 
 ''
@@ -990,8 +1002,7 @@ SUB NIC_put_opt (k AS STRING, w AS INTEGER, lbl AS STRING)
                 p = INSTR(items, "|")
                 IF p = 0 THEN EXIT DO
                 it = LEFT$(items, p - 1): items = MID$(items, p + 1): j = j + 1
-                bw = _PRINTWIDTH(UCASE$(it)) + 8
-                IF w > 0 THEN bw = w
+                bw = NIC_fit_w%(it, w) ' (to fit: 4 empty columns either side of the letters)
                 i = NIC_add%(NIC_OPT, "OPT:" + NIO_KEY(o) + ":" + UCASE$(it), bw, 13, it, NIO_HINT(o))
                 IF i THEN NIC(i).nio = o: NIC(i).item = j
                 NIC_CUR_X = NIC_CUR_X - 2 ' (the buttons of one choice nearly touch)
@@ -1085,7 +1096,8 @@ END FUNCTION
 ' -----------------------------------------------------------------------------
 
 ''
-' A text toggle button (a choice's item): the toggle colours, the text centred.
+' A text toggle button (a choice's item): the toggle colours, the text centred
+' by its ink (as many empty rows / columns either side).
 SUB NIC_toggle_draw (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, t AS STRING, sel AS INTEGER)
     IF sel THEN
         LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_sel_bg~&, BF
@@ -1100,16 +1112,18 @@ SUB NIC_toggle_draw (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER
         LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_border~&, B
         COLOR THEME.DIALOG_toggle_fg~&
     END IF
-    _UPRINTSTRING (x + (w - _PRINTWIDTH(UCASE$(t))) \ 2, y + (h - _FONTHEIGHT) \ 2 + 1), UCASE$(t)
+    _UPRINTSTRING (DIALOG_ink_x%(x, w, UCASE$(t)), DIALOG_ink_y%(y, h)), UCASE$(t)
 END SUB
 
 ''
-' A value box (a number, a file name): the field colours and the text, cut to fit.
+' A value box (a number, a file name): the field colours and the text, cut to
+' fit, placed as a text field's (DIALOG_ink_left / centred by its ink); faint =
+' not set (NONE), in the toggle text colour - readable, not the purple hint.
 SUB NIC_box_draw (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, t AS STRING, faint AS INTEGER)
     LINE (x, y)-(x + w - 1, y + h - 1), _IIF(DIALOG_point_in%(ctx, x, y, w - 1, h - 1), THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
     LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_field_border~&, B
-    COLOR _IIF(faint, THEME.DIALOG_field_hint_fg~&, THEME.DIALOG_field_fg~&)
-    _UPRINTSTRING (x + 3, y + (h - _FONTHEIGHT) \ 2 + 1), NEWIMG_fit$(t, w - 6)
+    COLOR _IIF(faint, THEME.DIALOG_toggle_fg~&, THEME.DIALOG_field_fg~&)
+    _UPRINTSTRING (DIALOG_ink_left%(x), DIALOG_ink_y%(y, h)), NEWIMG_fit$(t, w - DIALOG_TEXT_PAD * 2 - 2)
 END SUB
 
 ''
@@ -1126,7 +1140,7 @@ SUB NIC_slider_draw (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER
     END IF
     LINE (x, y + 2)-(x + tw, y + h - 3), _IIF(DIALOG_point_in%(ctx, x, y, tw, h - 1), THEME.DIALOG_checkbox_hover_border~&, THEME.DIALOG_slider_track_border~&), B
     COLOR THEME.DIALOG_slider_value_fg~&
-    _UPRINTSTRING (x + tw + 4, y + (h - _FONTHEIGHT) \ 2 + 1), _IIF(v = 0 _ANDALSO LEN(zeroTxt) > 0, zeroTxt, _TRIM$(STR$(v)))
+    _UPRINTSTRING (x + tw + 4, DIALOG_ink_y%(y, h)), _IIF(v = 0 _ANDALSO LEN(zeroTxt) > 0, zeroTxt, _TRIM$(STR$(v)))
 END SUB
 
 ''
@@ -1154,8 +1168,8 @@ SUB NIC_slot_thumb (x AS INTEGER, y AS INTEGER, k AS STRING, n AS INTEGER)
         _PUTIMAGE (x + (24 - dw) \ 2, y + (13 - dh) \ 2)-STEP(dw - 1, dh - 1), img
         LINE (x - 1, y - 1)-(x + 24, y + 13), THEME.DIALOG_swatch_border~&, B
     ELSE
-        COLOR THEME.DIALOG_field_hint_fg~&
-        _UPRINTSTRING (x, y + (13 - _FONTHEIGHT) \ 2 + 1), t
+        COLOR THEME.DIALOG_toggle_fg~&
+        _UPRINTSTRING (x, DIALOG_ink_y%(y, 13)), t
     END IF
 END SUB
 
@@ -1200,8 +1214,8 @@ SUB NIC_opt_draw (ctx AS DIALOG_CTX, i AS INTEGER, s AS NEWIMG_SPEC)
             IF ok = 0 THEN c = _RGBA32(0, 0, 0, 0)
             NEWIMG_swatch ctx, x, y, w, h, c, NIO_KEY(o)
             IF ok = 0 _ORELSE _ALPHA32(c) = 0 THEN
-                COLOR THEME.DIALOG_field_hint_fg~&
-                IF LEN(RTRIM$(NIC(i).lbl)) THEN _UPRINTSTRING (x + w + 4, y + 1), RTRIM$(NIC(i).lbl)
+                COLOR THEME.DIALOG_toggle_fg~&
+                IF LEN(RTRIM$(NIC(i).lbl)) THEN _UPRINTSTRING (x + w + 4, DIALOG_ink_y%(y, h)), RTRIM$(NIC(i).lbl)
             END IF
         CASE NIO_NUM
             IF NIC_EDIT <> o THEN NIC_box_draw ctx, x, y, w, h, v, FALSE

@@ -54,7 +54,7 @@ CONST NEWIMG_TAB_SYSTEMS = 1
 CONST NEWIMG_TAB_QB = 2
 CONST NEWIMG_TAB_USER = 3
 CONST NEWIMG_TAB_COUNT = 4
-CONST NEWIMG_TAB_H = 15  ' the tab strip, at the top of the pane
+CONST NEWIMG_TAB_H = 14  ' the tab strip, at the top of the pane (tabs 13 tall: the capitals in the middle)
 CONST NEWIMG_LT_W = 116  ' a SYSTEMS / USER tile: two columns from NEWIMG_LX + 12, 6 apart
 CONST NEWIMG_LT_H = 13
 CONST NEWIMG_LT_Y0 = 45  ' the first row (NEWIMG_LY + NEWIMG_TAB_H + 8); a row every NEWIMG_LT_H + 2, as many as the pane holds
@@ -98,6 +98,7 @@ CONST NEWIMG_COL_GAP = 6
 CONST NEWIMG_COL_FLDX = 72 ' a row's controls, from the column's left edge (its label at 14)
 CONST NEWIMG_ROW_H = 15
 CONST NEWIMG_BAR_H = 26    ' the PRESET bar along the bottom
+CONST NEWIMG_LIST_RH = 13  ' an open list's row (odd: the capitals in the middle)
 DIM SHARED NEWIMG_DH AS INTEGER ' the dialog's height this time (NEWIMG_H, less in a short window)
 DIM SHARED NEWIMG_HINT_X AS INTEGER ' the hint line's left edge in the PRESET bar
 

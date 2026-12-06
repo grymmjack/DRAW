@@ -305,6 +305,12 @@ across, cols - ink width (`EXPL_fit_w%` widens a button by one when it isn't). T
 (QB64_GJ_LIB) does the same for `_PRINTSTRING` in `TI__ink_y%`, so a field's text sits in the
 middle of any height.
 
+Icons are centred the same way, by the pixels they draw, not their image size
+(`NEWIMG_img_ink` in the NEW IMAGE dialog). An icon whose drawn height is even can't sit exactly
+in an odd box - it is a row off; redraw it an odd number of pixels tall to fix that. Text that
+means "not set" (CURRENT, NONE, CLEAR) uses `DIALOG_toggle_fg`, never `DIALOG_field_hint_fg`
+(Rick: "purple, I can barely see it").
+
 ## Settings Dialog (`GUI/SETTINGS.BI` / `GUI/SETTINGS.BM` / `GUI/SETTINGS-TABS.BM` / `GUI/SETTINGS-WIDGETS.BM`)
 
 GIMP-style tabbed settings dialog opened with `Ctrl+,` (action ID `ACTION_SETTINGS = 2100`). Modal dialog with left sidebar tabs and scrollable right content area.

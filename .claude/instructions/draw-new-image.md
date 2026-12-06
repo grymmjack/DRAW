@@ -16,6 +16,13 @@ Design and behaviour: `PLANS/NEW-IMAGE-DIALOG.md`. User docs: manual ch. 10 "New
 | `GUI/GJ-DIALOG-SCALE.BM` | `DRAW_pick_color&` (BG COLOR's picker: theme, the Color Mixer's Scale, right-click = `DRAW_pick_scale_menu`, re-opened) and `DRAW_modal_menu%` (a POPUP_MENU run as its own modal over screen 0) |
 
 - **`DRW_new_document` order matters.** Set `GRID.*` and `CFG.GRID_*` *before* `DRW_create_canvas_at_size`: its `GRID_reinit_preserve` keeps `GRID.*`, and `GRID_init` reads the offset from CFG. Then fill layer 1 and add the extra layers. `LAYERS_new%` records a Layer Add each time, so follow it with `HISTORY_clear`. Set up frames last, with `ANIM_set_layout%` and then `ANIM.count` / `wanted` / `current`, after `ANIM_reset`.
+- **Every box is 13 rows (Rick 2026-12-06):** fields, toggles, drop-downs, buttons, icon buttons
+  (17 x 13), labels and headers (a 13-row box on their row: the text on one line with the boxes
+  beside it), tabs (`NEWIMG_TAB_H` 14), list rows (`NEWIMG_LIST_RH`). A NIC box is w x h
+  **pixels** (`LINE (x, y)-(x + w - 1, y + h - 1)`) - buttons too: `DIALOG_draw_button_role` gets
+  `w - 1, h - 1`. Text centred by its ink (draw-ui.md *Text in a box*); `NIC_fit_w%` gives a
+  button / toggle width with even spare columns; icons centred by `NEWIMG_img_ink`. Not-set text
+  (CURRENT / NONE / CLEAR / EMPTY, field placeholders) in `DIALOG_toggle_fg`, not the purple hint.
 - **Gotcha #15:** File > New no longer has its own reset list. It shares `DRW_create_canvas_at_size`'s list, and the two lists were identical when merged (2026-12-04). `QA/tests/grid-reinit-on-new-source-guards.sh` checks that `DRW_new_canvas` → `DRW_new_document` → `DRW_create_canvas_at_size` → `GRID_reinit_preserve` still holds.
 - **The setup (round 5, `PLANS/NEW-IMAGE-DIALOG.md`):**
   - An option **not set** shows the live value and OK leaves it alone; set ones (clicked, typed, or from a preset) are applied by `NIO_apply` at the end of `DRW_new_document`, after the canvas resets. Middle-click = the value it opened with; right-click a colour = `NIO_color_none$`, a file = "".
