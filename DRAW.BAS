@@ -294,15 +294,15 @@ END IF
 ' Deferred like the document (applied in the main loop AFTER it loads) so a
 ' .draw's embedded palette cannot override the one asked for explicitly.
 DIM paletteArgI AS INTEGER
-FOR paletteArgI% = 1 TO _COMMANDCOUNT - 1
-    IF LCASE$(_TRIM$(COMMAND$(paletteArgI%))) = "--palette" THEN
-        CMDLINE_PENDING_PALETTE$ = _TRIM$(COMMAND$(paletteArgI% + 1))
+FOR paletteArgI = 1 TO _COMMANDCOUNT - 1
+    IF LCASE$(_TRIM$(COMMAND$(paletteArgI))) = "--palette" THEN
+        CMDLINE_PENDING_PALETTE$ = _TRIM$(COMMAND$(paletteArgI + 1))
         IF LEFT$(CMDLINE_PENDING_PALETTE$, 1) = CHR$(34) AND RIGHT$(CMDLINE_PENDING_PALETTE$, 1) = CHR$(34) THEN
             CMDLINE_PENDING_PALETTE$ = MID$(CMDLINE_PENDING_PALETTE$, 2, LEN(CMDLINE_PENDING_PALETTE$) - 2)
         END IF
         EXIT FOR
     END IF
-NEXT paletteArgI%
+NEXT paletteArgI
 
 ' Migrate old portable files to OS-native directories (shows dialog)
 ' Must be after SCREEN_init/THEME_load (needs GUI) but before CONFIG_apply
@@ -359,49 +359,49 @@ INPUTS_init                           ' Initialise input dispatch system + audit
 ' Runs here (after INPUTS_init populates the registry). Console-only; use
 ' DRAW_HEADLESS=1 to avoid the window. (Augment generator for SHORTCUTS.md.)
 DIM dumpShortcutsI AS INTEGER
-FOR dumpShortcutsI% = 1 TO _COMMANDCOUNT
-    IF LCASE$(_TRIM$(COMMAND$(dumpShortcutsI%))) = "--dump-shortcuts" THEN
+FOR dumpShortcutsI = 1 TO _COMMANDCOUNT
+    IF LCASE$(_TRIM$(COMMAND$(dumpShortcutsI))) = "--dump-shortcuts" THEN
         SHORTCUTS_dump
         SYSTEM
     END IF
-NEXT dumpShortcutsI%
+NEXT dumpShortcutsI
 
 ' --export-controls [dir]: write CONTROLS.md + CONTROLS.html (+ CONTROLS.pdf if pandoc
 ' is present) from the LIVE registry — so user overrides (DRAW.bindings, applied in
 ' INPUTS_init) are reflected — then exit. Console-only; DRAW_HEADLESS=1 avoids the window.
 DIM exportCtrlI AS INTEGER, exportCtrlDir AS STRING, exportCtrlN AS INTEGER
-FOR exportCtrlI% = 1 TO _COMMANDCOUNT
-    IF LCASE$(_TRIM$(COMMAND$(exportCtrlI%))) = "--export-controls" THEN
+FOR exportCtrlI = 1 TO _COMMANDCOUNT
+    IF LCASE$(_TRIM$(COMMAND$(exportCtrlI))) = "--export-controls" THEN
         exportCtrlDir$ = ""
-        IF exportCtrlI% < _COMMANDCOUNT THEN
-            IF LEFT$(_TRIM$(COMMAND$(exportCtrlI% + 1)), 2) <> "--" THEN exportCtrlDir$ = _TRIM$(COMMAND$(exportCtrlI% + 1))
+        IF exportCtrlI < _COMMANDCOUNT THEN
+            IF LEFT$(_TRIM$(COMMAND$(exportCtrlI + 1)), 2) <> "--" THEN exportCtrlDir$ = _TRIM$(COMMAND$(exportCtrlI + 1))
         END IF
         exportCtrlN% = SHORTCUTS_export_controls%(exportCtrlDir$)
         _LOGINFO "CONTROLS export: " + _TRIM$(STR$(exportCtrlN%)) + " file(s) written (CONTROLS.md, CONTROLS.html)"
         _LOGINFO "CONTROLS export: for PDF, open CONTROLS.html in a browser and Print -> Save as PDF"
         SYSTEM
     END IF
-NEXT exportCtrlI%
+NEXT exportCtrlI
 
 ' --load-preset <name>: apply a shipped keymap preset (writes DRAW.bindings), then exit.
 DIM loadPresetI AS INTEGER
-FOR loadPresetI% = 1 TO _COMMANDCOUNT
-    IF LCASE$(_TRIM$(COMMAND$(loadPresetI%))) = "--load-preset" AND loadPresetI% < _COMMANDCOUNT THEN
-        BINDINGS_load_preset _TRIM$(COMMAND$(loadPresetI% + 1))
+FOR loadPresetI = 1 TO _COMMANDCOUNT
+    IF LCASE$(_TRIM$(COMMAND$(loadPresetI))) = "--load-preset" AND loadPresetI < _COMMANDCOUNT THEN
+        BINDINGS_load_preset _TRIM$(COMMAND$(loadPresetI + 1))
         SYSTEM
     END IF
-NEXT loadPresetI%
+NEXT loadPresetI
 
 ' --export-qb64 <path>: batch/CI export. Capture the target path here; the export
 ' itself runs on the first frame (below), AFTER any command-line document has
 ' loaded, then the process exits. Unlike --dump-shortcuts / --load-preset we do
 ' NOT SYSTEM here — the doc must load first.
 DIM exportQb64I AS INTEGER
-FOR exportQb64I% = 1 TO _COMMANDCOUNT
-    IF LCASE$(_TRIM$(COMMAND$(exportQb64I%))) = "--export-qb64" AND exportQb64I% < _COMMANDCOUNT THEN
-        BATCH_EXPORT_QB64_PATH$ = _TRIM$(COMMAND$(exportQb64I% + 1))
+FOR exportQb64I = 1 TO _COMMANDCOUNT
+    IF LCASE$(_TRIM$(COMMAND$(exportQb64I))) = "--export-qb64" AND exportQb64I < _COMMANDCOUNT THEN
+        BATCH_EXPORT_QB64_PATH$ = _TRIM$(COMMAND$(exportQb64I + 1))
     END IF
-NEXT exportQb64I%
+NEXT exportQb64I
 
 BATCH_parse_args                      ' --export / --export-anim / --cycle (run on the first frame)
 
@@ -479,7 +479,7 @@ IF kitShotDir$ <> "" THEN KIT_dev_screenshots kitShotDir$ : SYSTEM
 DIM mainShotFile AS STRING : mainShotFile$ = KIT_get_flag_arg$("--main-shot")
 IF mainShotFile$ <> "" THEN
     DIM msFrame AS INTEGER
-    FOR msFrame% = 1 TO 8
+    FOR msFrame = 1 TO 8
         SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
         SCREEN_render
     NEXT
@@ -494,11 +494,11 @@ DIM tsBase AS STRING : tsBase$ = KIT_get_flag_arg$("--theme-switch-shot")
 IF tsBase$ <> "" THEN
     DIM tsTo AS STRING, tsF AS INTEGER
     tsTo$ = KIT_get_flag_arg$("--theme-to") : IF tsTo$ = "" THEN tsTo$ = "DARK"
-    FOR tsF% = 1 TO 8                       : SCENE_DIRTY% = TRUE : FRAME_IDLE% = FALSE : GUI_NEEDS_REDRAW% = TRUE : SCREEN_render : NEXT
+    FOR tsF = 1 TO 8                       : SCENE_DIRTY% = TRUE : FRAME_IDLE% = FALSE : GUI_NEEDS_REDRAW% = TRUE : SCREEN_render : NEXT
     _SAVEIMAGE tsBase$ + "-before.png", 0
     CFG.THEME = tsTo$
     THEME_reload_all
-    FOR tsF% = 1 TO 12: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE: SCREEN_render: NEXT
+    FOR tsF = 1 TO 12: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE: SCREEN_render: NEXT
     _SAVEIMAGE tsBase$ + "-after.png", 0
     SYSTEM
 END IF
@@ -513,7 +513,7 @@ IF kitInstallZip$ <> "" THEN
     DIM kiMf AS KIT_MANIFEST, kiTy AS INTEGER
     IF KIT_load_kit_manifest%(kitInstallZip$, kiMf) THEN
         KIT_INSTALL_PATH$ = kitInstallZip$
-        FOR kiTy% = 0 TO KIT_TYPE_COUNT - 1 : KIT_INSTALL_ON(kiTy%) = TRUE : NEXT
+        FOR kiTy = 0 TO KIT_TYPE_COUNT - 1 : KIT_INSTALL_ON(kiTy) = TRUE : NEXT
         KIT_INSTALL_NONINTERACTIVE% = TRUE  : KIT_INSTALL_AUTOCHOICE% = 1 ' skip conflicts
         IF KIT_install_apply% THEN _LOGINFO "kit-install: done" ELSE _LOGINFO "kit-install: FAILED"
     ELSE
@@ -527,14 +527,14 @@ END IF
 ' the hardware-cursor cached-skip, in-process (no flaky GUI automation).
 DIM benchLayers AS INTEGER, bi AS INTEGER
 benchLayers% = 0
-FOR bi% = 1 TO _COMMANDCOUNT
-    IF COMMAND$(bi%) = "--bench-render" THEN
+FOR bi = 1 TO _COMMANDCOUNT
+    IF COMMAND$(bi) = "--bench-render" THEN
         benchLayers% = 20
-        IF bi% < _COMMANDCOUNT THEN
-            IF VAL(COMMAND$(bi% + 1)) > 0 THEN benchLayers% = VAL(COMMAND$(bi% + 1))
+        IF bi < _COMMANDCOUNT THEN
+            IF VAL(COMMAND$(bi + 1)) > 0 THEN benchLayers% = VAL(COMMAND$(bi + 1))
         END IF
     END IF
-NEXT bi%
+NEXT bi
 IF benchLayers% > 0 THEN BENCH_render_run benchLayers%
 
 ' Pen tablet pressure (INPUT/PEN, QB64_GJ_LIB PRESSURE_DEVICE). Needs the window.
