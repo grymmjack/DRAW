@@ -107,6 +107,7 @@ Drag a file from your desktop or file manager onto DRAW. Where you let go decide
 | Flatten & Save | `Ctrl+Alt+Shift+S` | Write the merged image back to the file you opened (or last saved), in the same format — no layers kept, no `.draw`. Asks for a name only for an untitled document, a `.draw` project, or a format DRAW cannot write (PSD, Aseprite, LBM, ANSI). |
 | Export Selection | `Ctrl+Alt+S` | Save just the selected region. |
 | Export Layer as PNG | Layer menu | One-click per-layer PNG. |
+| Export Layers… | File menu | Every layer as its own file, named after the layer — see *Export Layers* below. |
 | Export Brush as PNG | `F12` | Current custom brush. |
 | Export Again | `Ctrl+Shift+E` | Repeat the last File → Export As with the same format and file name — no dialog. Opening or creating another document forgets it. |
 
@@ -182,6 +183,44 @@ The signature feature: export your artwork as a self-contained `.bas` program. T
 <div align="center">
   <img src="images/ch04-symbol-layers.png" alt="Chapter 10 - QB64PE Project Export Source Code" style="max-width: 6.0in; width: 90%; height: auto;" />
 </div>
+
+<div class="page-break"></div>
+
+## Export Layers — Every Layer as Its Own File
+
+> 🎯 **Goal:** Get each layer out as a separate image named after the layer — for a game's sprites, a web page, or another program — with the files that describe where each one goes.
+
+**File → Export Layers…** opens a dialog set out top to bottom:
+
+<div align="center">
+  <img src="images/ch10-export-layers.png" alt="Chapter 10 - the Export Layers dialog: a packed sprite sheet with JSON, CSV, BAS data and source" style="max-width: 6.0in; width: 90%; height: auto;" />
+</div>
+
+| Section | Choices |
+| --- | --- |
+| **PRESET** | Type a name and **SAVE** to keep every choice below; the arrow lists your presets (pick one to load it); **DELETE** removes the preset named (it asks first, and is red only when that name is a saved preset). |
+| **LAYERS TO EXPORT** | **ALL LAYERS**, **VISIBLE LAYERS** (its eye on and every group above it shown) or **NAMED LAYERS** (only layers you renamed — not the automatic `Layer 3`). Group rows have no pixels of their own: their layers are exported, and the group gives `@GROUP@` and folders. **TRIM TO CONTENT** (on) makes each file just the layer's pixels, and `@POS_X@` / `@POS_Y@` say where it sat; off, every file is the whole canvas. **SKIP EMPTY** (on) writes nothing for a layer with no pixels. |
+| **FILE TYPE** | **PNG**, **GIF**, **DRAW** (a `.draw` holding that layer alone, the whole canvas, at 100 %) or **OTHER**: BMP, JPG, TGA, HDR, ICO, QOI. |
+| **EXPORT SOURCE CODE (.BAS)** | Also writes `@DOC_NAME@.bas`, a QB64-PE program that puts the picture back together, each layer at its place, bottom up. **EMBEDDED ($EMBED)** builds the images into the program, **EMBEDDED (DATA)** holds the pixels in DATA lines (no image files needed — the only choice for the DRAW type), **SIDECAR (_PUTIMAGE)** loads the exported files from beside it. |
+| **FILE NAMING** | **LAYER NAME AS-IS**, or **CUSTOM** with a template. Click a var under it to add it: `@DOC_NAME@ @GROUP@ @LAYER@ @WIDTH@ @HEIGHT@ @POS_X@ @POS_Y@ @MAG_PERC@ @INDEX@`. Characters a file name can't hold become `_`; a name used twice gets `-2`, `-3`. |
+| **MAGNIFICATION** | Any number of 50 %, 100 %, 200 %, 300 % and a CUSTOM 25–1000 % (nearest neighbour, so pixels stay sharp). Each one is a full set of files; with more than one, and no `@MAG_PERC@` in the name, `-100`, `-200`… is added. |
+| **PACK AS SPRITE SHEET** | **OFF** (separate files), **HORIZONTAL**, **VERTICAL** or **PACKED** (rows, tallest first). A sheet `@DOC_NAME@-sheet` replaces the separate files, one per magnification. **POWER OF 2 SIZE** rounds its width and height up to 16, 32, 64… |
+| **DATA FILES** | **JSON SIDE CAR** (`@DOC_NAME@.json`, the TexturePacker "hash" layout most engines read), **BAS DATA** (`@DOC_NAME@-data.bas`: the rectangles in DATA lines and a reader), **BAS UDT SPRITESHEET** (`@DOC_NAME@-sprites.bas`: a `TYPE`, the rectangles, a draw SUB and a demo), **CSV DATA** (`@DOC_NAME@.csv`, one line per file from the template; the vars above plus `@FILE@ @SHEET_X@ @SHEET_Y@`). They describe what was written, with or without a sheet. |
+| **DESTINATION** | The folder (made if it isn't there). The arrow lists the last 9 folders you exported to, and the dialog opens on the last one; **BROWSE…** picks one. **STORE LAYER GROUPS IN FOLDERS** puts a grouped layer in a folder named after its group (nested groups nest; names cut to `A-Z a-z 0-9 _ -`). |
+
+The line at the bottom says how many layers and files the choices make (or, under the mouse, what a control does). **EXPORT** writes them — if any are already there it asks before replacing them — and the status bar says how many were written. `Esc` or **CANCEL** closes without writing; `Tab` moves between the text fields; `Enter` exports (in the PRESET name it saves). The dialog opens next time with the choices you last exported with.
+
+Layer opacity and blend modes are not applied: each file holds the layer's own pixels.
+
+From the command line, the same export runs without the dialog:
+
+```bash
+DRAW art.draw --export-layers out/                                   # the last export's choices (or the defaults)
+DRAW art.draw --export-layers out/ --export-layers-preset "Game sheet"   # a saved preset (or a .elp file)
+DRAW art.draw --export-layers out/ --export-layers-set SHEET=PACKED --export-layers-set JSON=1
+```
+
+`--export-layers-set KEY=VALUE` can be repeated; the keys are those of a preset file (`<data>/EXPORT-LAYERS-PRESETS/*.elp`: `WHICH`, `TYPE`, `SHEET`, `MAG_200`…).
 
 <div class="page-break"></div>
 

@@ -76,7 +76,7 @@ saves it, in `<data>/EXPORT-LAYERS-PRESETS/`; the last export's spec is kept in
 | (added) | TRIM TO CONTENT (on), SKIP EMPTY (on) | Trim = the layer's opaque bounding box, so `@POS_X@/@POS_Y@` mean something; off = the whole canvas at 0,0. |
 | FILE TYPE | PNG / GIF / DRAW / OTHER: BMP JPG TGA HDR ICO QOI | DRAW = a `.draw` holding only that layer (its name, opacity, blend; the palette), the whole canvas, 100 % only. |
 | SOURCE CODE | off, or .BAS: EMBEDDED (`$EMBED` + `_EMBEDDED$`), DATA (pixels in DATA lines), SIDECAR (`_LOADIMAGE` the files) | One program `@DOC_NAME@.bas` (one per magnification) that rebuilds the picture: each layer `_PUTIMAGE`d at its place, bottom up. EMBEDDED / SIDECAR need an image type (not DRAW). |
-| FILE NAMING | LAYER NAME AS-IS / CUSTOM template | Vars `@DOC_NAME@ @GROUP@ @LAYER@ @WIDTH@ @HEIGHT@ @POS_X@ @POS_Y@ @MAG_PERC@` (+ `@INDEX@`). Characters a file name can't hold become `_`; a name used twice gets `-2`, `-3`. Several magnifications and no `@MAG_PERC@` in the name: `-200` etc. is added. |
+| FILE NAMING | LAYER NAME AS-IS / CUSTOM template | Vars `@DOC_NAME@ @GROUP@ @LAYER@ @WIDTH@ @HEIGHT@ @POS_X@ @POS_Y@ @MAG_PERC@` (+ `@INDEX@`). Characters a file name can't hold become `_`; a name used twice gets `-2`, `-3`. Several magnifications and no `@MAG_PERC@` in the name: `-100`, `-200` etc. is added (to every copy). |
 | MAGNIFICATION | 50 / 100 / 200 / 300 / CUSTOM 25-1000, any number of them | Nearest neighbour; each one = a full set of files. |
 | SPRITE SHEET | OFF / HORIZONTAL / VERTICAL / PACKED, POWER OF 2 | A sheet `@DOC_NAME@-sheet` replaces the separate files. PACKED = shelves, tallest first. |
 | DATA FILES | JSON (TexturePacker hash), BAS DATA, BAS UDT SPRITESHEET, CSV (template per line) | Describe what was written: per layer its file / sheet rect, size, place. Work with or without a sheet. CSV vars add `@FILE@ @SHEET_X@ @SHEET_Y@`. |
@@ -88,3 +88,12 @@ flash and the log; the folder is remembered.
 **Decisions for Rick** (the field kit): NAMED meaning; "MULTIPLE OF 2" read as power-of-two
 sheet sizes; layer opacity not applied (raw pixels); a sheet replaces the separate files;
 OFF added to the sheet choices; TRIM / SKIP EMPTY added.
+
+## Status (2026-12-06)
+
+Built on branch `export-layers`: the engine, the CLI (`--export-layers`), the dialog, QA
+(`QA/tests/export-layers.sh`, 33 checks), the manual (Ch. 10 *Export Layers*), SHORTCUTS.md,
+`.claude/instructions/draw-export-layers.md`. Beyond the mock-up: OFF in the sheet choices, TRIM
+TO CONTENT and SKIP EMPTY, `@INDEX@` (and `@FILE@ @SHEET_X@ @SHEET_Y@` for CSV), click-to-add
+var tokens, greyed controls the choices make moot, DELETE red only for a saved preset. Waiting on
+Rick: the decisions above.

@@ -1,0 +1,898 @@
+''
+' DRAW - GUI/EXPORT-LAYERS.BM
+' =============================================================================
+' File > EXPORT LAYERS... - the dialog. See GUI/EXPORT-LAYERS.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' File > EXPORT LAYERS...: the dialog, then (EXPORT) the files and a flash.
+SUB EXPL_open ()
+    DIM s AS EXPL_SPEC
+    IF LAYER_COUNT% < 1 THEN STATUS_flash "NO LAYERS TO EXPORT": EXIT SUB
+    IF EXPL_dialog%(s) = 0 THEN EXIT SUB
+    IF EXPLX_run%(s) > 0 THEN
+        STATUS_flash EXPL_REPORT + " TO " + _TRIM$(s.dest)
+    ELSE
+        STATUS_flash EXPL_REPORT
+    END IF
+END SUB
+
+
+''
+' The spec the dialog opens on: the factory one, then the last export's
+' (.last.elp) over it.
+SUB EXPL_start_spec (s AS EXPL_SPEC)
+    DIM ok AS INTEGER
+    EXPLX_defaults s
+    ok = EXPLX_read%(EXPLX_file$(EXPL_LAST_NAME), s)
+    IF _TRIM$(s.dest) = "" THEN s.dest = EXPLX_default_dest$
+END SUB
+
+
+' -----------------------------------------------------------------------------
+' The control registry: every control drawn this frame (hit tests, the QA dump)
+' -----------------------------------------------------------------------------
+
+SUB EXPL_reg (nm AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, dis AS INTEGER)
+    IF EXPL_CN >= EXPL_MAXC THEN EXIT SUB
+    EXPL_CN = EXPL_CN + 1
+    EXPL_CNM(EXPL_CN) = nm
+    EXPL_CX(EXPL_CN) = x: EXPL_CY(EXPL_CN) = y: EXPL_CW(EXPL_CN) = w: EXPL_CH(EXPL_CN) = h
+    EXPL_CDIS(EXPL_CN) = dis
+END SUB
+
+''
+' The control under dialog px (mx, my), the last one drawn there (lists and
+' fields over boxes); 0 = none.
+FUNCTION EXPL_at% (mx AS INTEGER, my AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = EXPL_CN TO 1 STEP -1
+        IF mx >= EXPL_CX(i) _ANDALSO mx < EXPL_CX(i) + EXPL_CW(i) _ANDALSO my >= EXPL_CY(i) _ANDALSO my < EXPL_CY(i) + EXPL_CH(i) THEN EXPL_at% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' Control nm's box; FALSE when it wasn't drawn.
+FUNCTION EXPL_rect% (nm AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = 1 TO EXPL_CN
+        IF EXPL_CNM(i) = nm THEN x = EXPL_CX(i): y = EXPL_CY(i): w = EXPL_CW(i): h = EXPL_CH(i): EXPL_rect% = TRUE: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+
+' -----------------------------------------------------------------------------
+' Drawing: chips (one-of choices), checkboxes, buttons, headers, drop-downs
+' -----------------------------------------------------------------------------
+
+FUNCTION EXPL_chip_w% (label AS STRING)
+    EXPL_chip_w% = _PRINTWIDTH(UCASE$(label)) + 12
+END FUNCTION
+
+''
+' A choice chip (the toggle colours): lit when chosen, faint when it can't be
+' chosen now. Returns its width.
+FUNCTION EXPL_chip% (ctx AS DIALOG_CTX, nm AS STRING, x AS INTEGER, y AS INTEGER, label AS STRING, sel AS INTEGER, dis AS INTEGER)
+    DIM w AS INTEGER, bg AS _UNSIGNED LONG, bd AS _UNSIGNED LONG, fg AS _UNSIGNED LONG
+    w = EXPL_chip_w%(label)
+    IF sel THEN
+        bg = THEME.DIALOG_toggle_sel_bg~&: bd = THEME.DIALOG_toggle_sel_border~&: fg = THEME.DIALOG_toggle_sel_fg~&
+    ELSEIF dis = 0 _ANDALSO DIALOG_point_in%(ctx, x, y, w - 1, 12) THEN
+        bg = THEME.DIALOG_toggle_hover_bg~&: bd = THEME.DIALOG_toggle_sel_border~&: fg = THEME.DIALOG_toggle_sel_fg~&
+    ELSE
+        bg = THEME.DIALOG_toggle_bg~&: bd = THEME.DIALOG_toggle_border~&: fg = THEME.DIALOG_toggle_fg~&
+    END IF
+    IF dis THEN fg = THEME.DIALOG_field_hint_fg~&
+    LINE (x, y)-(x + w - 1, y + 12), bg, BF
+    LINE (x, y)-(x + w - 1, y + 12), bd, B
+    COLOR fg
+    _UPRINTSTRING (x + 6, y + (13 - _FONTHEIGHT) \ 2 + 1), UCASE$(label)
+    EXPL_reg nm, x, y, w, 13, dis
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "TOGGLE " + UCASE$(label), x, y, w, 13, "@EXPL_chip"
+    EXPL_chip% = w
+END FUNCTION
+
+
+''
+' A checkbox as Settings' (SW_draw_checkbox); faint when it can't be used now.
+' Returns its width with the label.
+FUNCTION EXPL_check% (ctx AS DIALOG_CTX, nm AS STRING, x AS INTEGER, y AS INTEGER, label AS STRING, checked AS INTEGER, dis AS INTEGER)
+    DIM b AS INTEGER, w AS INTEGER
+    b = SW_CHECKBOX_SIZE
+    w = b + 6 + _PRINTWIDTH(UCASE$(label))
+    IF checked THEN
+        LINE (x + 2, y + 2)-(x + b - 2, y + b - 2), _IIF(dis, THEME.DIALOG_checkbox_bg~&, THEME.DIALOG_checkbox_checked_bg~&), BF
+        LINE (x + 3, y + 3)-(x + b - 3, y + b - 3), _IIF(dis, THEME.DIALOG_field_hint_fg~&, THEME.DIALOG_checkbox_mark~&)
+        LINE (x + 3, y + b - 3)-(x + b - 3, y + 3), _IIF(dis, THEME.DIALOG_field_hint_fg~&, THEME.DIALOG_checkbox_mark~&)
+    ELSE
+        LINE (x + 1, y + 1)-(x + b - 1, y + b - 1), THEME.DIALOG_checkbox_bg~&, BF
+    END IF
+    IF dis = 0 _ANDALSO DIALOG_point_in%(ctx, x, y, w, b) THEN
+        LINE (x, y)-(x + b, y + b), THEME.DIALOG_checkbox_hover_border~&, B
+    ELSE
+        LINE (x, y)-(x + b, y + b), THEME.DIALOG_checkbox_border~&, B
+    END IF
+    COLOR _IIF(dis, THEME.DIALOG_field_hint_fg~&, THEME.DIALOG_label_fg~&)
+    _UPRINTSTRING (x + b + 6, y + (b + 1 - _FONTHEIGHT) \ 2 + 1), UCASE$(label)
+    EXPL_reg nm, x, y, w + 1, b + 1, dis
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "CHECKBOX " + UCASE$(label), x, y, w + 1, b + 1, "@EXPL_check"
+    EXPL_check% = w
+END FUNCTION
+
+
+''
+' A section header (the section colour), with a checkbox in front when on is
+' given (>= 0: that state; -1 = a plain header).
+SUB EXPL_header (ctx AS DIALOG_CTX, nm AS STRING, x AS INTEGER, y AS INTEGER, t AS STRING, state AS INTEGER)
+    DIM tx AS INTEGER, w AS INTEGER
+    tx = x
+    IF state >= 0 THEN
+        w = EXPL_check%(ctx, nm, x, y, "", state, FALSE)
+        tx = x + SW_CHECKBOX_SIZE + 6
+    END IF
+    COLOR THEME.DIALOG_section_fg~&
+    _UPRINTSTRING (tx, y + 2), UCASE$(t)
+    IF state >= 0 THEN EXPL_CW(EXPL_CN) = tx - x + _PRINTWIDTH(UCASE$(t)) ' (the title clicks the box too)
+    LINE (tx, y + 12)-(tx + _PRINTWIDTH(UCASE$(t)) - 1, y + 12), THEME.DIALOG_divider~&
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "HEADER " + UCASE$(t), x, y, tx - x + _PRINTWIDTH(UCASE$(t)), 13, "@EXPL_header"
+END SUB
+
+
+''
+' A button in a role (DLG_BTN_*), registered.
+SUB EXPL_button (ctx AS DIALOG_CTX, nm AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, label AS STRING, role AS INTEGER)
+    DIALOG_draw_button_role ctx, x, y, w, 14, label, role
+    EXPL_reg nm, x, y, w + 1, 15, FALSE
+END SUB
+
+
+''
+' A drop-down box showing txt, with the arrow; faint when it can't be used now.
+SUB EXPL_dropdown (ctx AS DIALOG_CTX, nm AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, txt AS STRING, dis AS INTEGER)
+    LINE (x, y)-(x + w - 1, y + 12), _IIF(dis = 0 _ANDALSO DIALOG_point_in%(ctx, x, y, w - 1, 12), THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
+    LINE (x, y)-(x + w - 1, y + 12), THEME.DIALOG_field_border~&, B
+    COLOR _IIF(dis, THEME.DIALOG_field_hint_fg~&, THEME.DIALOG_field_fg~&)
+    _UPRINTSTRING (x + 3, y + (13 - _FONTHEIGHT) \ 2 + 1), NEWIMG_fit$(txt, w - 16)
+    NEWIMG_arrow x + w - 13, y, 12, 13
+    EXPL_reg nm, x, y, w, 13, dis
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "DROPDOWN " + UCASE$(nm), x, y, w, 13, "@EXPL_dropdown"
+END SUB
+
+
+''
+' A field's list arrow: the right end of its box (as NEW IMAGE's preset name).
+SUB EXPL_combo_arrow (ctx AS DIALOG_CTX, nm AS STRING, f AS INTEGER, focused AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER
+    x = EXPL_FX(f) + EXPL_FW(f) - 1: y = EXPL_FY(f)
+    LINE (x, y)-(x + 12, y + 12), _IIF(DIALOG_point_in%(ctx, x, y, 12, 12), THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
+    LINE (x, y)-(x + 12, y + 12), _IIF(focused, THEME.DIALOG_field_active_border~&, THEME.DIALOG_field_border~&), B
+    NEWIMG_arrow x, y, 13, 13
+    EXPL_reg nm, x, y, 13, 13, FALSE
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "DROPDOWN " + UCASE$(nm), x, y, 13, 13, "@EXPL_combo_arrow"
+END SUB
+
+
+''
+' The template variables, one small click-to-add token each, after a label;
+' faint when the field they go in is off.
+SUB EXPL_vars_row (ctx AS DIALOG_CTX, pre AS STRING, x AS INTEGER, y AS INTEGER, vars AS STRING, dis AS INTEGER)
+    DIM t AS STRING, p AS INTEGER, v AS STRING, vx AS INTEGER, w AS INTEGER
+    COLOR THEME.DIALOG_field_hint_fg~&
+    _UPRINTSTRING (x, y + 2), "VARS:"
+    vx = x + _PRINTWIDTH("VARS:") + 6
+    t = vars + " "
+    DO
+        p = INSTR(t, " ")
+        IF p = 0 THEN EXIT DO
+        v = LEFT$(t, p - 1): t = MID$(t, p + 1)
+        IF LEN(v) THEN
+            w = _PRINTWIDTH(v)
+            IF dis = 0 _ANDALSO DIALOG_point_in%(ctx, vx - 2, y, w + 3, 12) THEN
+                LINE (vx - 2, y)-(vx + w + 1, y + 12), THEME.DIALOG_toggle_hover_bg~&, BF
+                COLOR THEME.DIALOG_toggle_sel_fg~&
+            ELSE
+                COLOR _IIF(dis, THEME.DIALOG_field_hint_fg~&, THEME.DIALOG_label_fg~&)
+            END IF
+            _UPRINTSTRING (vx, y + 2), v
+            EXPL_reg pre + v, vx - 2, y, w + 4, 13, dis
+            vx = vx + w + 8
+        END IF
+    LOOP
+END SUB
+
+
+''
+' Put text field f at (x, y), w wide.
+SUB EXPL_fit_field (f AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
+    IF EXPL_FX(f) = x _ANDALSO EXPL_FY(f) = y _ANDALSO EXPL_FW(f) = w THEN EXIT SUB
+    EXPL_FX(f) = x: EXPL_FY(f) = y: EXPL_FW(f) = w
+    IF EXPL_TI(f) > 0 THEN TI_set_geometry EXPL_TI(f), x, y, w, 13
+END SUB
+
+FUNCTION EXPL_focused% ()
+    DIM f AS INTEGER
+    IF TI_focusedId < 1 THEN EXIT FUNCTION
+    FOR f = 1 TO EXPL_F_COUNT
+        IF EXPL_TI(f) = TI_focusedId THEN EXPL_focused% = f: EXIT FUNCTION
+    NEXT f
+END FUNCTION
+
+
+''
+' The fields' text from spec s (only where it differs: typing keeps its caret).
+SUB EXPL_fields_show (s AS EXPL_SPEC)
+    DIM f AS INTEGER, t AS STRING
+    FOR f = 1 TO EXPL_F_COUNT
+        SELECT CASE f
+            CASE EXPL_F_NAME: t = EXPL_PRESET_NAME
+            CASE EXPL_F_TPL: t = _TRIM$(s.nameTpl)
+            CASE EXPL_F_MAG: t = EXPLX_n$(s.magCust)
+            CASE EXPL_F_CSV: t = _TRIM$(s.csvTpl)
+            CASE ELSE: t = _TRIM$(s.dest)
+        END SELECT
+        IF EXPL_TI(f) > 0 THEN
+            IF TI_get_text$(EXPL_TI(f)) <> t THEN TI_set_text EXPL_TI(f), t
+        END IF
+    NEXT f
+END SUB
+
+
+''
+' What is typed into s (the magnification unclamped while typing: "1" on the
+' way to "150" must stay; done = TRUE puts it in range).
+SUB EXPL_fields_read (s AS EXPL_SPEC, done AS INTEGER)
+    DIM t AS STRING
+    IF EXPL_TI(EXPL_F_NAME) > 0 THEN EXPL_PRESET_NAME = TI_get_text$(EXPL_TI(EXPL_F_NAME))
+    IF EXPL_TI(EXPL_F_TPL) > 0 THEN s.nameTpl = TI_get_text$(EXPL_TI(EXPL_F_TPL))
+    IF EXPL_TI(EXPL_F_CSV) > 0 THEN s.csvTpl = TI_get_text$(EXPL_TI(EXPL_F_CSV))
+    IF EXPL_TI(EXPL_F_DEST) > 0 THEN s.dest = TI_get_text$(EXPL_TI(EXPL_F_DEST))
+    IF EXPL_TI(EXPL_F_MAG) > 0 THEN
+        t = _TRIM$(TI_get_text$(EXPL_TI(EXPL_F_MAG)))
+        IF LEN(t) THEN s.magCust = VAL(t)
+    END IF
+    IF done THEN
+        IF s.magCust < 25 THEN s.magCust = 25
+        IF s.magCust > 1000 THEN s.magCust = 1000
+    END IF
+END SUB
+
+
+''
+' TRUE when DRAW files are chosen as separate files (a .draw is the whole
+' canvas at 100 %: no trim, no magnifications, no image-file program).
+FUNCTION EXPL_draw_docs% (s AS EXPL_SPEC)
+    EXPL_draw_docs% = (s.fileType = EXPL_FT_DRAW _ANDALSO s.sheet = EXPL_SHEET_OFF)
+END FUNCTION
+
+
+' -----------------------------------------------------------------------------
+' The layout: draws every control (and registers it) for spec s
+' -----------------------------------------------------------------------------
+
+SUB EXPL_layout (ctx AS DIALOG_CTX, s AS EXPL_SPEC, focus AS INTEGER, listOpen AS INTEGER, summary AS STRING, hint AS STRING, isFlash AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, x0 AS INTEGER, dd AS INTEGER, docs AS INTEGER, t AS STRING, pn AS STRING
+    EXPL_CN = 0
+    x0 = 14
+    docs = EXPL_draw_docs%(s)
+    y = THEME.DIALOG_title_height% + 8
+
+    ' --- the line under the title ---
+    COLOR THEME.DIALOG_field_hint_fg~&
+    _UPRINTSTRING (x0, y + 2), "EXPORT EACH LAYER IN YOUR DOCUMENT AS A SEPARATE IMAGE, NAMED AFTER IT"
+    y = y + EXPL_ROW + 2
+
+    ' --- PRESET: [name v] SAVE DELETE ---
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, y + 3), "PRESET"
+    EXPL_fit_field EXPL_F_NAME, x0 + 60, y, 200
+    EXPL_combo_arrow ctx, "PRESETS", EXPL_F_NAME, (focus = EXPL_F_NAME _ORELSE listOpen = EXPL_LIST_PRESETS)
+    EXPL_reg "F:NAME", EXPL_FX(EXPL_F_NAME), y, EXPL_FW(EXPL_F_NAME) - 1, 13, FALSE
+    EXPL_button ctx, "SAVE", x0 + 60 + 200 + 20, y - 1, 56, "SAVE", DLG_BTN_PLAIN
+    ' DELETE is red only when the name is a saved preset (else a plain button that says why)
+    pn = ""
+    IF EXPL_TI(EXPL_F_NAME) > 0 THEN pn = PENPR_clean$(TI_get_text$(EXPL_TI(EXPL_F_NAME)))
+    EXPL_button ctx, "DELETE", x0 + 60 + 200 + 84, y - 1, 56, "DELETE", _IIF(LEN(pn) _ANDALSO _FILEEXISTS(EXPLX_file$(pn)), DLG_BTN_DANGER, DLG_BTN_PLAIN)
+    y = y + EXPL_ROW + 4
+    LINE (8, y)-(EXPL_W - 9, y), THEME.DIALOG_divider~&
+    y = y + 8
+
+    ' --- LAYERS TO EXPORT ---
+    EXPL_header ctx, "", x0, y, "LAYERS TO EXPORT", -1
+    y = y + EXPL_ROW + 2
+    x = x0
+    x = x + EXPL_chip%(ctx, "WHICH:ALL", x, y, "ALL LAYERS", s.which = EXPL_WHICH_ALL, FALSE) + 4
+    x = x + EXPL_chip%(ctx, "WHICH:VISIBLE", x, y, "VISIBLE LAYERS", s.which = EXPL_WHICH_VISIBLE, FALSE) + 4
+    x = x + EXPL_chip%(ctx, "WHICH:NAMED", x, y, "NAMED LAYERS", s.which = EXPL_WHICH_NAMED, FALSE) + 24
+    x = x + EXPL_check%(ctx, "TRIM", x, y, "TRIM TO CONTENT", s.trim _ANDALSO docs = 0, docs) + 16
+    x = x + EXPL_check%(ctx, "SKIP_EMPTY", x, y, "SKIP EMPTY", s.skipEmpty, FALSE)
+    y = y + EXPL_ROW + 8
+
+    ' --- FILE TYPE ---
+    EXPL_header ctx, "", x0, y, "FILE TYPE TO EXPORT AS", -1
+    y = y + EXPL_ROW + 2
+    x = x0
+    x = x + EXPL_chip%(ctx, "TYPE:PNG", x, y, "PNG", s.fileType = EXPL_FT_PNG, FALSE) + 4
+    x = x + EXPL_chip%(ctx, "TYPE:GIF", x, y, "GIF", s.fileType = EXPL_FT_GIF, FALSE) + 4
+    x = x + EXPL_chip%(ctx, "TYPE:DRAW", x, y, "DRAW", s.fileType = EXPL_FT_DRAW, FALSE) + 4
+    x = x + EXPL_chip%(ctx, "TYPE:OTHER", x, y, "OTHER:", s.fileType = EXPL_FT_OTHER, FALSE) + 4
+    EXPL_dropdown ctx, "OTHER", x, y, 64, UCASE$(_TRIM$(s.other)), s.fileType <> EXPL_FT_OTHER
+    y = y + EXPL_ROW + 8
+
+    ' --- [ ] EXPORT SOURCE CODE ---
+    EXPL_header ctx, "SOURCE", x0, y, "EXPORT SOURCE CODE (.BAS)", -(s.srcOn <> 0)
+    y = y + EXPL_ROW + 2
+    x = x0
+    x = x + EXPL_chip%(ctx, "SRC:EMBED", x, y, "EMBEDDED ($EMBED)", s.srcMode = EXPL_SRC_EMBED _ANDALSO docs = 0, s.srcOn = 0 _ORELSE docs <> 0) + 4
+    x = x + EXPL_chip%(ctx, "SRC:DATA", x, y, "EMBEDDED (DATA)", s.srcMode = EXPL_SRC_DATA _ORELSE docs <> 0, s.srcOn = 0) + 4
+    x = x + EXPL_chip%(ctx, "SRC:SIDECAR", x, y, "SIDECAR (_PUTIMAGE)", s.srcMode = EXPL_SRC_SIDECAR _ANDALSO docs = 0, s.srcOn = 0 _ORELSE docs <> 0) + 4
+    y = y + EXPL_ROW + 8
+
+    ' --- FILE NAMING ---
+    EXPL_header ctx, "", x0, y, "FILE NAMING", -1
+    y = y + EXPL_ROW + 2
+    x = x0
+    x = x + EXPL_chip%(ctx, "NAME:LAYER", x, y, "LAYER NAME AS-IS", s.nameMode = EXPL_NAME_LAYER, FALSE) + 4
+    x = x + EXPL_chip%(ctx, "NAME:CUSTOM", x, y, "CUSTOM:", s.nameMode = EXPL_NAME_CUSTOM, FALSE) + 4
+    EXPL_fit_field EXPL_F_TPL, x, y, EXPL_W - 14 - x
+    EXPL_reg "F:TPL", x, y, EXPL_W - 14 - x, 13, FALSE
+    y = y + EXPL_ROW
+    EXPL_vars_row ctx, "VAR:", x0, y, EXPL_VARS, FALSE
+    y = y + EXPL_ROW + 8
+
+    ' --- MAGNIFICATION ---
+    EXPL_header ctx, "", x0, y, "MAGNIFICATION (ANY NUMBER OF THEM)", -1
+    y = y + EXPL_ROW + 2
+    x = x0
+    x = x + EXPL_check%(ctx, "MAG:50", x, y, "50%", s.mag50 _ANDALSO docs = 0, docs) + 14
+    x = x + EXPL_check%(ctx, "MAG:100", x, y, "100% AS-IS", s.mag100 _ORELSE docs <> 0, docs) + 14
+    x = x + EXPL_check%(ctx, "MAG:200", x, y, "200%", s.mag200 _ANDALSO docs = 0, docs) + 14
+    x = x + EXPL_check%(ctx, "MAG:300", x, y, "300%", s.mag300 _ANDALSO docs = 0, docs) + 14
+    x = x + EXPL_check%(ctx, "MAG:CUSTOM", x, y, "CUSTOM:", s.magCustOn _ANDALSO docs = 0, docs) + 4
+    EXPL_fit_field EXPL_F_MAG, x, y, 44
+    EXPL_reg "F:MAG", x, y, 44, 13, docs
+    COLOR THEME.DIALOG_field_hint_fg~&
+    _UPRINTSTRING (x + 50, y + 3), "% (25-1000)"
+    y = y + EXPL_ROW + 8
+
+    ' --- PACK AS SPRITE SHEET ---
+    EXPL_header ctx, "", x0, y, "PACK AS SPRITE SHEET", -1
+    y = y + EXPL_ROW + 2
+    x = x0
+    x = x + EXPL_chip%(ctx, "SHEET:OFF", x, y, "OFF (SEPARATE FILES)", s.sheet = EXPL_SHEET_OFF, FALSE) + 4
+    x = x + EXPL_chip%(ctx, "SHEET:H", x, y, "HORIZONTAL", s.sheet = EXPL_SHEET_H, FALSE) + 4
+    x = x + EXPL_chip%(ctx, "SHEET:V", x, y, "VERTICAL", s.sheet = EXPL_SHEET_V, FALSE) + 4
+    x = x + EXPL_chip%(ctx, "SHEET:PACKED", x, y, "PACKED", s.sheet = EXPL_SHEET_PACKED, FALSE) + 20
+    x = x + EXPL_check%(ctx, "POW2", x, y, "POWER OF 2 SIZE", s.pow2, s.sheet = EXPL_SHEET_OFF)
+    y = y + EXPL_ROW + 8
+
+    ' --- DATA FILES ---
+    EXPL_header ctx, "", x0, y, "DATA FILES", -1
+    y = y + EXPL_ROW + 2
+    x = x0
+    x = x + EXPL_check%(ctx, "JSON", x, y, "JSON SIDE CAR", s.jsonOn, FALSE) + 16
+    x = x + EXPL_check%(ctx, "BAS_DATA", x, y, "BAS DATA", s.basDataOn, FALSE) + 16
+    x = x + EXPL_check%(ctx, "BAS_UDT", x, y, "BAS UDT SPRITESHEET", s.basUdtOn, FALSE) + 16
+    y = y + EXPL_ROW + 2
+    x = x0
+    x = x + EXPL_check%(ctx, "CSV", x, y, "CSV DATA:", s.csvOn, FALSE) + 6
+    EXPL_fit_field EXPL_F_CSV, x, y, EXPL_W - 14 - x
+    EXPL_reg "F:CSV", x, y, EXPL_W - 14 - x, 13, FALSE
+    y = y + EXPL_ROW
+    EXPL_vars_row ctx, "CVAR:", x0, y, EXPL_VARS + " " + EXPL_CSV_VARS, s.csvOn = 0
+    y = y + EXPL_ROW + 8
+
+    ' --- DESTINATION ---
+    EXPL_header ctx, "", x0, y, "DESTINATION", -1
+    y = y + EXPL_ROW + 2
+    dd = EXPL_W - 14 - 70 - 13 - x0
+    EXPL_fit_field EXPL_F_DEST, x0, y, dd
+    EXPL_combo_arrow ctx, "RECENT", EXPL_F_DEST, (focus = EXPL_F_DEST _ORELSE listOpen = EXPL_LIST_DEST)
+    EXPL_reg "F:DEST", x0, y, dd - 1, 13, FALSE
+    EXPL_button ctx, "BROWSE", EXPL_W - 14 - 64, y - 1, 64, "BROWSE...", DLG_BTN_ACCENT
+    y = y + EXPL_ROW + 2
+    w = EXPL_check%(ctx, "GROUP_DIRS", x0, y, "STORE LAYER GROUPS IN FOLDERS (@GROUP@, A-Z a-z 0-9 _ -)", s.groupDirs _ANDALSO s.sheet = EXPL_SHEET_OFF, s.sheet <> EXPL_SHEET_OFF)
+    y = y + EXPL_ROW + 8
+
+    ' --- the bottom bar: the hint / what it will write, CANCEL, EXPORT ---
+    LINE (8, y)-(EXPL_W - 9, y), THEME.DIALOG_divider~&
+    y = y + 8
+    t = _IIF(LEN(hint), hint, summary)
+    COLOR _IIF(isFlash, THEME.DIALOG_status_fg~&, _IIF(LEN(hint), THEME.DIALOG_label_fg~&, THEME.DIALOG_field_hint_fg~&))
+    _UPRINTSTRING (x0, y + 3), NEWIMG_fit$(t, EXPL_W - 14 - 150 - x0)
+    EXPL_reg "HINT", x0, y, EXPL_W - 14 - 150 - x0, 13, FALSE
+    EXPL_button ctx, "CANCEL", EXPL_W - 14 - 146, y - 1, 68, "CANCEL", DLG_BTN_CANCEL
+    EXPL_button ctx, "EXPORT", EXPL_W - 14 - 72, y - 1, 72, "EXPORT", DLG_BTN_PRIMARY
+    EXPL_H = y + EXPL_ROW + 10
+END SUB
+
+
+''
+' The hint for control nm (the line at the bottom while the pointer is on it).
+FUNCTION EXPL_hint$ (nm AS STRING, s AS EXPL_SPEC)
+    DIM r AS STRING
+    SELECT CASE nm
+        CASE "PRESETS": r = "YOUR SAVED PRESETS: PICK ONE TO LOAD IT"
+        CASE "F:NAME": r = "A NAME FOR SAVE / DELETE"
+        CASE "SAVE": r = "SAVE THESE SETTINGS UNDER THE NAME"
+        CASE "DELETE": r = "DELETE THE PRESET OF THIS NAME"
+        CASE "WHICH:ALL": r = "EVERY PIXEL LAYER (GROUPS GIVE @GROUP@ AND FOLDERS)"
+        CASE "WHICH:VISIBLE": r = "ONLY LAYERS SHOWN NOW: THEIR EYE AND EVERY GROUP ABOVE THEM"
+        CASE "WHICH:NAMED": r = "ONLY LAYERS YOU RENAMED (NOT THE AUTOMATIC 'LAYER 3')"
+        CASE "TRIM": r = "EACH FILE IS ITS LAYER'S PIXELS ONLY; @POS_X@ / @POS_Y@ SAY WHERE IT SAT. OFF: THE WHOLE CANVAS"
+        CASE "SKIP_EMPTY": r = "A LAYER WITH NO PIXELS WRITES NOTHING"
+        CASE "TYPE:PNG": r = "PNG: KEEPS TRANSPARENCY"
+        CASE "TYPE:GIF": r = "GIF"
+        CASE "TYPE:DRAW": r = "A .DRAW OF EACH LAYER ALONE (THE WHOLE CANVAS, 100%) - A SHEET IS A PNG"
+        CASE "TYPE:OTHER", "OTHER": r = "BMP, JPG, TGA, HDR, ICO OR QOI"
+        CASE "SOURCE": r = "ALSO A QB64 PROGRAM (@DOC_NAME@.BAS) THAT PUTS THE PICTURE BACK TOGETHER"
+        CASE "SRC:EMBED": r = "THE IMAGES BUILT INTO THE PROGRAM WITH $EMBED (KEEP THEM BESIDE THE .BAS TO COMPILE)"
+        CASE "SRC:DATA": r = "THE PIXELS IN DATA LINES: NO IMAGE FILES NEEDED"
+        CASE "SRC:SIDECAR": r = "THE PROGRAM LOADS THE EXPORTED FILES BESIDE IT (_LOADIMAGE + _PUTIMAGE)"
+        CASE "NAME:LAYER": r = "EACH FILE IS NAMED AFTER ITS LAYER (A NAME USED TWICE GETS -2)"
+        CASE "NAME:CUSTOM", "F:TPL": r = "A NAME FROM THE TEMPLATE: CLICK A VAR TO ADD IT"
+        CASE "MAG:50", "MAG:100", "MAG:200", "MAG:300", "MAG:CUSTOM", "F:MAG": r = "EACH ONE TICKED IS A SET OF FILES (NEAREST NEIGHBOUR); SEVERAL ADD -100, -200 ... TO THE NAMES"
+        CASE "SHEET:OFF": r = "ONE FILE PER LAYER"
+        CASE "SHEET:H": r = "ONE SHEET, THE LAYERS IN A ROW (@DOC_NAME@-SHEET)"
+        CASE "SHEET:V": r = "ONE SHEET, THE LAYERS IN A COLUMN"
+        CASE "SHEET:PACKED": r = "ONE SHEET, THE LAYERS PACKED IN ROWS, TALLEST FIRST"
+        CASE "POW2": r = "THE SHEET'S WIDTH AND HEIGHT ROUND UP TO 2, 4, 8 ... 256, 512 (FOR GPU TEXTURES)"
+        CASE "JSON": r = "@DOC_NAME@.JSON: EACH LAYER'S RECT, PLACE AND FILE (TEXTUREPACKER HASH LAYOUT)"
+        CASE "BAS_DATA": r = "@DOC_NAME@-DATA.BAS: THE LAYERS AS DATA LINES AND A READER"
+        CASE "BAS_UDT": r = "@DOC_NAME@-SPRITES.BAS: A SPRITE TYPE, THE RECTS, SPRITE_DRAW / SPRITE_FIND"
+        CASE "CSV", "F:CSV": r = "@DOC_NAME@.CSV: A LINE PER LAYER FROM THE TEMPLATE (THE FIRST LINE NAMES THE COLUMNS)"
+        CASE "F:DEST": r = "THE FOLDER TO WRITE INTO (MADE IF IT ISN'T THERE)"
+        CASE "RECENT": r = "THE LAST 9 FOLDERS"
+        CASE "BROWSE": r = "PICK THE FOLDER"
+        CASE "GROUP_DIRS": r = "A LAYER IN A GROUP GOES IN A FOLDER NAMED AFTER IT; NESTED GROUPS NEST"
+        CASE "EXPORT": r = "WRITE THE FILES (ASKS FIRST IF ANY ARE THERE ALREADY)"
+        CASE "CANCEL": r = "CLOSE, WRITING NOTHING"
+    END SELECT
+    IF LEFT$(nm, 4) = "VAR:" _ORELSE LEFT$(nm, 5) = "CVAR:" THEN r = "CLICK: ADD " + MID$(nm, INSTR(nm, ":") + 1) + " TO THE TEMPLATE"
+    IF s.fileType = EXPL_FT_DRAW _ANDALSO s.sheet = EXPL_SHEET_OFF _ANDALSO (LEFT$(nm, 4) = "MAG:" _ORELSE nm = "TRIM" _ORELSE nm = "SRC:EMBED" _ORELSE nm = "SRC:SIDECAR") THEN r = "NOT FOR DRAW FILES: EACH IS THE WHOLE CANVAS AT 100% (THE PROGRAM HOLDS THE PIXELS AS DATA)"
+    EXPL_hint$ = r
+END FUNCTION
+
+
+''
+' Where the open list goes (dialog px) and how many rows show.
+SUB EXPL_list_box (kind AS INTEGER, n AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, rows AS INTEGER)
+    DIM bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, ok AS INTEGER
+    rows = _MIN(n, 12)
+    SELECT CASE kind
+        CASE EXPL_LIST_PRESETS
+            x = EXPL_FX(EXPL_F_NAME): y = EXPL_FY(EXPL_F_NAME) + 14: w = EXPL_FW(EXPL_F_NAME) + 12
+        CASE EXPL_LIST_DEST
+            x = EXPL_FX(EXPL_F_DEST): w = EXPL_FW(EXPL_F_DEST) + 12
+            y = EXPL_FY(EXPL_F_DEST) - rows * 12 - 2
+        CASE ELSE
+            ok = EXPL_rect%("OTHER", bx, by, bw, bh)
+            x = bx: y = by + bh + 1: w = bw
+    END SELECT
+END SUB
+
+SUB EXPL_list_draw (ctx AS DIALOG_CTX, kind AS INTEGER, names() AS STRING, n AS INTEGER, top AS INTEGER, sel AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, rows AS INTEGER, i AS INTEGER, r AS INTEGER, ty AS INTEGER
+    EXPL_list_box kind, n, x, y, w, rows
+    LINE (x - 1, y - 1)-(x + w, y + rows * 12), THEME.DIALOG_list_border~&, B
+    FOR i = 1 TO rows
+        r = top + i: ty = y + (i - 1) * 12
+        IF r > n THEN EXIT FOR
+        IF DIALOG_point_in%(ctx, x, ty, w, 12) THEN
+            LINE (x, ty)-(x + w - 1, ty + 11), THEME.DIALOG_list_hover_bg~&, BF
+            COLOR THEME.DIALOG_list_hover_fg~&
+        ELSEIF r = sel THEN
+            LINE (x, ty)-(x + w - 1, ty + 11), THEME.DIALOG_list_sel_bg~&, BF
+            COLOR THEME.DIALOG_list_sel_fg~&
+        ELSE
+            LINE (x, ty)-(x + w - 1, ty + 11), THEME.DIALOG_list_bg~&, BF
+            COLOR THEME.DIALOG_list_fg~&
+        END IF
+        _UPRINTSTRING (x + 3, ty + 2), NEWIMG_fit$(_IIF(kind = EXPL_LIST_OTHER, UCASE$(names(r)), names(r)), w - 6)
+    NEXT i
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "LIST", x - 1, y - 1, w + 2, rows * 12 + 1, "@EXPL_list_draw"
+END SUB
+
+
+' -----------------------------------------------------------------------------
+' The dialog
+' -----------------------------------------------------------------------------
+
+''
+' EXPORT LAYERS. TRUE (spec filled in, the settings kept as the last export's)
+' when EXPORT is pressed and the files may be written; FALSE when cancelled.
+FUNCTION EXPL_dialog% (spec AS EXPL_SPEC)
+    DIM ctx AS DIALOG_CTX, s AS EXPL_SPEC, k AS LONG, f AS INTEGER, i AS INTEGER, hov AS INTEGER, nm AS STRING
+    DIM foc AS INTEGER, focWas AS INTEGER, shiftDown AS INTEGER, oldDest AS LONG, oldFont AS LONG
+    DIM hint AS STRING, flash AS STRING, flashT AS DOUBLE, summary AS STRING, sumKey AS STRING
+    DIM listOpen AS INTEGER, listN AS INTEGER, listTop AS INTEGER, listX AS INTEGER, listY AS INTEGER, listW AS INTEGER, listRows AS INTEGER, listSel AS INTEGER
+    DIM qa AS STRING, qaWas AS STRING, t AS STRING, n AS INTEGER, ok AS INTEGER
+    REDIM names(0 TO 0) AS STRING
+
+    EXPL_start_spec s
+    EXPL_LAST_RESULT = 0
+
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, EXPL_W, 520
+    EXPL_IS_OPEN = TRUE
+    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+
+    ' --- the text fields (TEXT_INPUT) in DRAW's theme font, as NEW IMAGE's ---
+    DIM tiOldId AS INTEGER, tiOldW AS INTEGER, tiOldH AS INTEGER, tiFont AS LONG, tiSize AS INTEGER, tiW AS INTEGER, tiH AS INTEGER, probe AS LONG
+    tiOldId = TI_fontID: tiOldW = TI_fontW: tiOldH = TI_fontH
+    tiSize = THEME.GLOBAL_FONT_SIZE%
+    IF tiSize < 1 THEN tiSize = 8
+    tiFont = _LOADFONT(THEME_font_path$(THEME.GLOBAL_FONT_FILE$), tiSize, "DONTBLEND")
+    IF tiFont > 0 THEN
+        probe = _FONT
+        _FONT tiFont
+        tiW = _PRINTWIDTH("n")
+        tiH = _FONTHEIGHT(tiFont)
+        IF probe > 0 THEN _FONT probe
+    END IF
+    IF tiFont <= 0 _ORELSE tiW < 1 _ORELSE tiH < 1 THEN
+        IF tiFont > 0 THEN _FREEFONT tiFont
+        tiFont = 8: tiW = 8: tiH = 8
+    END IF
+    TI_set_font 8, tiW, tiH
+    FOR f = 1 TO EXPL_F_COUNT
+        EXPL_FX(f) = -1000: EXPL_FY(f) = -1000: EXPL_FW(f) = 44
+        EXPL_TI(f) = TI_create%(EXPL_FX(f), EXPL_FY(f), EXPL_FW(f), 13)
+        IF EXPL_TI(f) > 0 THEN
+            TI_inputs(EXPL_TI(f)).multiline = FALSE
+            TI_inputs(EXPL_TI(f)).proportional = TRUE
+            SELECT CASE f
+                CASE EXPL_F_NAME: TI_inputs(EXPL_TI(f)).maxLen = 40: TI_inputs(EXPL_TI(f)).placeholder = "PRESET NAME"
+                CASE EXPL_F_MAG: TI_inputs(EXPL_TI(f)).maxLen = 4
+                CASE EXPL_F_DEST: TI_inputs(EXPL_TI(f)).maxLen = 1000: TI_inputs(EXPL_TI(f)).placeholder = "FOLDER"
+                CASE ELSE: TI_inputs(EXPL_TI(f)).maxLen = 250
+            END SELECT
+            NEWIMG_field_theme EXPL_TI(f), tiFont, tiW, tiH
+        END IF
+    NEXT f
+    EXPL_fields_show s
+
+    ' --- the size: the layout's own height (one draw to measure it) ---
+    oldDest = _DEST: _DEST ctx.imgHandle: EXPL_layout ctx, s, 0, 0, "", "", FALSE: _DEST oldDest
+    IF EXPL_H <> ctx.h THEN
+        _FREEIMAGE ctx.imgHandle
+        ctx.h = EXPL_H
+        ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
+        ctx.y = (SCRN.h& - ctx.h) \ 2
+        IF ctx.y < 0 THEN ctx.y = 0
+        oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    END IF
+
+    DO
+        DIALOG_poll_mouse ctx
+        TI_tick
+        shiftDown = (_KEYDOWN(100303) <> 0 _ORELSE _KEYDOWN(100304) <> 0)
+        focWas = EXPL_focused%
+
+        ' ===== an open list owns the mouse =====
+        IF listOpen THEN
+            EXPL_list_box listOpen, listN, listX, listY, listW, listRows
+            IF ctx.mwheel <> 0 THEN
+                listTop = listTop + SGN(ctx.mwheel)
+                IF listTop > listN - listRows THEN listTop = listN - listRows
+                IF listTop < 0 THEN listTop = 0
+            END IF
+            IF ctx.justClicked THEN
+                IF DIALOG_point_in%(ctx, listX, listY, listW, listRows * 12) THEN
+                    i = listTop + (ctx.my - listY) \ 12 + 1
+                    IF i >= 1 _ANDALSO i <= listN THEN
+                        SELECT CASE listOpen
+                            CASE EXPL_LIST_PRESETS
+                                IF EXPLX_preset_load%(names(i), s) THEN EXPL_PRESET_NAME = names(i): flash = "LOADED " + UCASE$(names(i)): flashT = TIMER
+                            CASE EXPL_LIST_OTHER: s.other = names(i): s.fileType = EXPL_FT_OTHER
+                            CASE EXPL_LIST_DEST: s.dest = names(i)
+                        END SELECT
+                        EXPL_fields_show s
+                    END IF
+                END IF
+                listOpen = 0
+                ctx.justClicked = FALSE
+            END IF
+            ctx.mwheel = 0
+        END IF
+
+        ' ===== keys =====
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            IF listOpen THEN
+                IF k = 27 _ORELSE k = 13 THEN listOpen = 0
+                k = 0
+            END IF
+            foc = EXPL_focused%
+            IF k = 9 _ORELSE k = 3840 THEN ' Tab / Shift+Tab: the next / previous field
+                IF shiftDown _ORELSE k = 3840 THEN f = foc - 1 ELSE f = foc + 1
+                IF f < 1 THEN f = EXPL_F_COUNT
+                IF f > EXPL_F_COUNT THEN f = 1
+                IF EXPL_TI(f) > 0 THEN TI_set_focus EXPL_TI(f): TI_select_all EXPL_TI(f)
+                k = 0
+            END IF
+            IF k = 13 THEN ' Enter: EXPORT (in the preset name: SAVE)
+                IF foc = EXPL_F_NAME THEN nm = "SAVE" ELSE nm = "EXPORT"
+                k = 0
+                EXPL_fields_read s, TRUE
+                GOSUB do_button
+            END IF
+            IF k = 27 THEN ctx.done = TRUE: ctx.result = FALSE: k = 0
+            IF k <> 0 _ANDALSO foc > 0 THEN
+                IF foc = EXPL_F_MAG _ANDALSO k >= 32 _ANDALSO k <= 126 _ANDALSO (k < 48 _ORELSE k > 57) THEN k = 0 ' (digits only)
+                IF k <> 0 THEN i = TI_process_key%(k)
+            END IF
+        LOOP
+
+        ' ===== mouse =====
+        hov = EXPL_at%(ctx.mx, ctx.my)
+        nm = "": IF hov THEN nm = EXPL_CNM(hov)
+        ' (a click on a field that's off turns its choice on)
+        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO listOpen = 0 THEN
+            SELECT CASE nm
+                CASE "F:TPL": s.nameMode = EXPL_NAME_CUSTOM
+                CASE "F:CSV": s.csvOn = TRUE
+                CASE "F:MAG": IF EXPL_CDIS(hov) = 0 THEN s.magCustOn = TRUE
+            END SELECT
+        END IF
+        TI_process_mouse ctx.mx, ctx.my, ctx.justClicked
+        EXPL_fields_read s, FALSE
+        foc = EXPL_focused%
+        IF foc <> focWas THEN EXPL_fields_read s, TRUE: EXPL_fields_show s
+
+        IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
+        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO listOpen = 0 _ANDALSO ctx.done = 0 THEN
+            ctx.justClicked = FALSE
+            IF EXPL_CDIS(hov) = 0 THEN
+                SELECT CASE nm
+                    CASE "WHICH:ALL": s.which = EXPL_WHICH_ALL
+                    CASE "WHICH:VISIBLE": s.which = EXPL_WHICH_VISIBLE
+                    CASE "WHICH:NAMED": s.which = EXPL_WHICH_NAMED
+                    CASE "TRIM": s.trim = NOT s.trim
+                    CASE "SKIP_EMPTY": s.skipEmpty = NOT s.skipEmpty
+                    CASE "TYPE:PNG": s.fileType = EXPL_FT_PNG
+                    CASE "TYPE:GIF": s.fileType = EXPL_FT_GIF
+                    CASE "TYPE:DRAW": s.fileType = EXPL_FT_DRAW
+                    CASE "TYPE:OTHER": s.fileType = EXPL_FT_OTHER
+                    CASE "OTHER"
+                        REDIM names(1 TO 6) AS STRING
+                        listN = 0
+                        DO
+                            t = EXPLX_other_ext$(listN + 1)
+                            IF t = "" THEN EXIT DO
+                            listN = listN + 1: names(listN) = t
+                            IF t = _TRIM$(s.other) THEN listSel = listN
+                        LOOP
+                        listOpen = EXPL_LIST_OTHER: listTop = 0
+                    CASE "SOURCE": s.srcOn = NOT s.srcOn
+                    CASE "SRC:EMBED": s.srcMode = EXPL_SRC_EMBED
+                    CASE "SRC:DATA": s.srcMode = EXPL_SRC_DATA
+                    CASE "SRC:SIDECAR": s.srcMode = EXPL_SRC_SIDECAR
+                    CASE "NAME:LAYER": s.nameMode = EXPL_NAME_LAYER
+                    CASE "NAME:CUSTOM": s.nameMode = EXPL_NAME_CUSTOM
+                    CASE "MAG:50": s.mag50 = NOT s.mag50
+                    CASE "MAG:100": s.mag100 = NOT s.mag100
+                    CASE "MAG:200": s.mag200 = NOT s.mag200
+                    CASE "MAG:300": s.mag300 = NOT s.mag300
+                    CASE "MAG:CUSTOM": s.magCustOn = NOT s.magCustOn
+                    CASE "SHEET:OFF": s.sheet = EXPL_SHEET_OFF
+                    CASE "SHEET:H": s.sheet = EXPL_SHEET_H
+                    CASE "SHEET:V": s.sheet = EXPL_SHEET_V
+                    CASE "SHEET:PACKED": s.sheet = EXPL_SHEET_PACKED
+                    CASE "POW2": s.pow2 = NOT s.pow2
+                    CASE "JSON": s.jsonOn = NOT s.jsonOn
+                    CASE "BAS_DATA": s.basDataOn = NOT s.basDataOn
+                    CASE "BAS_UDT": s.basUdtOn = NOT s.basUdtOn
+                    CASE "CSV": s.csvOn = NOT s.csvOn
+                    CASE "GROUP_DIRS": s.groupDirs = NOT s.groupDirs
+                    CASE "PRESETS"
+                        listN = EXPLX_preset_list%(names())
+                        IF listN > 0 THEN listOpen = EXPL_LIST_PRESETS: listTop = 0: listSel = 0 ELSE flash = "NO PRESETS SAVED YET": flashT = TIMER
+                    CASE "RECENT"
+                        listN = EXPLX_recent_list%(names())
+                        IF listN > 0 THEN listOpen = EXPL_LIST_DEST: listTop = 0: listSel = 0 ELSE flash = "NO FOLDERS USED YET": flashT = TIMER
+                    CASE "SAVE", "DELETE", "BROWSE", "EXPORT", "CANCEL"
+                        EXPL_fields_read s, TRUE
+                        GOSUB do_button
+                    CASE ELSE
+                        IF LEFT$(nm, 4) = "VAR:" _ORELSE LEFT$(nm, 5) = "CVAR:" THEN ' add the var to its template
+                            t = MID$(nm, INSTR(nm, ":") + 1)
+                            IF LEFT$(nm, 4) = "VAR:" THEN
+                                f = EXPL_F_TPL: s.nameMode = EXPL_NAME_CUSTOM
+                            ELSE
+                                f = EXPL_F_CSV: s.csvOn = TRUE
+                            END IF
+                            IF EXPL_TI(f) > 0 THEN
+                                TI_set_text EXPL_TI(f), TI_get_text$(EXPL_TI(f)) + t
+                                TI_set_focus EXPL_TI(f)
+                            END IF
+                            EXPL_fields_read s, FALSE
+                        END IF
+                END SELECT
+            END IF
+        END IF
+        IF listOpen = EXPL_LIST_OTHER THEN
+            FOR i = 1 TO listN
+                IF names(i) = _TRIM$(s.other) THEN listSel = i
+            NEXT i
+        END IF
+
+        ' ===== what it will write (re-planned when the settings change) =====
+        t = EXPLX_lines$(s)
+        IF t <> sumKey THEN
+            sumKey = t
+            summary = EXPL_summary$(s)
+        END IF
+
+        ' ===== the hint line =====
+        hint = ""
+        IF hov > 0 THEN hint = EXPL_hint$(nm, s)
+        IF listOpen THEN hint = "CLICK: USE THIS ONE. WHEEL: SCROLL. ESC: CLOSE"
+        IF LEN(flash) _ANDALSO TIMER - flashT >= 0 _ANDALSO TIMER - flashT < 2.5 THEN hint = flash
+
+        ' ===== draw =====
+        DIALOG_draw_frame ctx, "EXPORT LAYERS"
+        _FONT ctx.fontH
+        DIALOG_draw_close ctx
+        EXPL_layout ctx, s, EXPL_focused%, listOpen, summary, hint, (hint = flash _ANDALSO LEN(flash) > 0)
+        oldFont = _FONT
+        _FONT tiFont
+        FOR f = 1 TO EXPL_F_COUNT
+            IF EXPL_TI(f) > 0 _ANDALSO EXPL_FX(f) >= 0 THEN TI_render EXPL_TI(f), 0, 0
+        NEXT f
+        _FONT oldFont
+        IF listOpen THEN EXPL_list_draw ctx, listOpen, names(), listN, listTop, listSel
+
+        ' --- QA (DOCK_DUMP): <dump>.expl ---
+        IF LEN(DOCK_DUMP_PATH) THEN
+            qa = EXPL_qa_lines$(ctx, s, listOpen, listN, listTop, names(), summary)
+            IF qa <> qaWas THEN EXPL_qa_write qa: qaWas = qa
+        END IF
+
+        DIALOG_blit ctx
+        _LIMIT CFG.FPS_DIALOG%
+    LOOP UNTIL ctx.done
+
+    IF ctx.result THEN
+        EXPLX_clamp s
+        spec = s
+        ok = EXPLX_write%(EXPLX_file$(EXPL_LAST_NAME), s) ' (opens on these next time)
+    END IF
+    EXPL_LAST = s
+    EXPL_LAST_RESULT = _IIF(ctx.result, 1, 0)
+    EXPL_IS_OPEN = FALSE
+    IF LEN(DOCK_DUMP_PATH) THEN EXPL_qa_write EXPL_qa_lines$(ctx, s, 0, 0, 0, names(), summary)
+
+    FOR f = 1 TO EXPL_F_COUNT
+        IF EXPL_TI(f) > 0 THEN TI_destroy EXPL_TI(f): EXPL_TI(f) = 0
+    NEXT f
+    TI_set_font tiOldId, tiOldW, tiOldH
+    IF tiFont > 16 THEN _FREEFONT tiFont
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    EXPL_dialog% = ctx.result
+    EXIT FUNCTION
+
+    ' ----- a button (nm): SAVE / DELETE / BROWSE / EXPORT / CANCEL -----
+    do_button:
+    SELECT CASE nm
+        CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+        CASE "SAVE"
+            IF EXPLX_preset_save%(EXPL_PRESET_NAME, s) THEN
+                EXPL_PRESET_NAME = PENPR_clean$(EXPL_PRESET_NAME): EXPL_fields_show s
+                flash = "SAVED " + UCASE$(EXPL_PRESET_NAME)
+            ELSE
+                flash = "TYPE A NAME TO SAVE UNDER"
+            END IF
+            flashT = TIMER
+        CASE "DELETE"
+            t = PENPR_clean$(EXPL_PRESET_NAME)
+            IF LEN(t) _ANDALSO _FILEEXISTS(EXPLX_file$(t)) THEN
+                IF DRAW_message_box%("Delete Preset", "Delete the preset " + CHR$(34) + t + CHR$(34) + "?", MB_BTN_YES_NO, MB_ICON_WARNING) = MB_RESULT_1 THEN
+                    IF EXPLX_preset_delete%(t) THEN flash = "DELETED " + UCASE$(t)
+                END IF
+                ctx.inputArmed = FALSE
+            ELSE
+                flash = "NO PRESET BY THAT NAME"
+            END IF
+            flashT = TIMER
+        CASE "BROWSE"
+            POINTER_hide_for_dialog
+            t = DRAW_choose_folder$("Export Layers To", _TRIM$(s.dest))
+            POINTER_show_after_dialog
+            MOUSE_cleanup_after_dialog TRUE
+            ctx.inputArmed = FALSE
+            IF LEN(t) THEN s.dest = t: EXPL_fields_show s
+        CASE "EXPORT"
+            IF _TRIM$(s.dest) = "" THEN
+                flash = "CHOOSE A FOLDER TO EXPORT INTO": flashT = TIMER
+            ELSEIF EXPLX_plan%(s) = 0 THEN
+                flash = "NO LAYERS TO EXPORT - SEE LAYERS TO EXPORT": flashT = TIMER
+            ELSE
+                n = EXPLX_existing%(s)
+                IF n > 0 THEN
+                    i = DRAW_message_box%("Export Layers", _TRIM$(STR$(n)) + " of the files are there already in" + CHR$(10) + _TRIM$(s.dest) + CHR$(10) + CHR$(10) + "Replace them?", MB_BTN_YES_NO, MB_ICON_WARNING)
+                    ctx.inputArmed = FALSE
+                    IF i = MB_RESULT_1 THEN ctx.done = TRUE: ctx.result = TRUE
+                ELSE
+                    ctx.done = TRUE: ctx.result = TRUE
+                END IF
+            END IF
+    END SELECT
+    RETURN
+END FUNCTION
+
+
+''
+' The bottom line when nothing is hovered: how many files it will write, and where.
+FUNCTION EXPL_summary$ (s AS EXPL_SPEC)
+    DIM t AS STRING, n AS INTEGER, p AS LONG, lay AS INTEGER, i AS INTEGER, last AS INTEGER
+    t = EXPLX_targets$(s)
+    DO
+        p = INSTR(t, CHR$(10))
+        IF p = 0 THEN EXIT DO
+        n = n + 1: t = MID$(t, p + 1)
+    LOOP
+    FOR i = 1 TO EXPL_N
+        IF EXPL_ITEMS(i).layer <> last THEN lay = lay + 1: last = EXPL_ITEMS(i).layer
+    NEXT i
+    IF EXPL_N = 0 THEN EXPL_summary$ = "NO LAYERS TO EXPORT WITH THESE SETTINGS": EXIT FUNCTION
+    EXPL_summary$ = _TRIM$(STR$(lay)) + " LAYER" + _IIF(lay = 1, "", "S") + " - " + _TRIM$(STR$(n)) + " FILE" + _IIF(n = 1, "", "S")
+END FUNCTION
+
+
+' -----------------------------------------------------------------------------
+' QA: <DOCK_DUMP>.expl while the dialog is up (and once after it closes)
+'   EXPL open result focus list |preset
+'   EXPLS |KEY=VALUE ...           (the spec)
+'   EXPLN |summary
+'   EXPLC NAME x y w h disabled    (screen px)
+'   EXPLL list top rows |rows...   (an open list; its rows: EXPLC ROWn)
+'   EXPLP n |presets
+' -----------------------------------------------------------------------------
+
+FUNCTION EXPL_qa_lines$ (ctx AS DIALOG_CTX, s AS EXPL_SPEC, listOpen AS INTEGER, listN AS INTEGER, listTop AS INTEGER, rows() AS STRING, summary AS STRING)
+    DIM r AS STRING, lf AS STRING, i AS INTEGER, lx AS INTEGER, ly AS INTEGER, lw AS INTEGER, lr AS INTEGER, n AS INTEGER, t AS STRING
+    REDIM pl(0 TO 0) AS STRING
+    lf = CHR$(10)
+    r = "EXPL" + DOCK_n$(-(EXPL_IS_OPEN <> 0)) + DOCK_n$(EXPL_LAST_RESULT) + DOCK_n$(EXPL_focused%) + DOCK_n$(listOpen) + " |" + EXPL_PRESET_NAME + lf
+    t = EXPLX_lines$(s)
+    FOR i = 1 TO LEN(t)
+        IF MID$(t, i, 1) = CHR$(10) THEN MID$(t, i, 1) = "|"
+    NEXT i
+    r = r + "EXPLS |" + t + lf
+    r = r + "EXPLN |" + summary + lf
+    IF EXPL_IS_OPEN THEN
+        FOR i = 1 TO EXPL_CN
+            r = r + "EXPLC " + EXPL_CNM(i) + DOCK_n$(ctx.x + EXPL_CX(i)) + DOCK_n$(ctx.y + EXPL_CY(i)) + DOCK_n$(EXPL_CW(i)) + DOCK_n$(EXPL_CH(i)) + DOCK_n$(-(EXPL_CDIS(i) <> 0)) + lf
+        NEXT i
+        r = r + "EXPLC CLOSE" + DOCK_n$(ctx.x + EXPL_W - 1 - THEME.DIALOG_title_height%) + DOCK_n$(ctx.y + 1) + DOCK_n$(THEME.DIALOG_title_height% - 1) + DOCK_n$(THEME.DIALOG_title_height% - 1) + " 0" + lf
+        IF listOpen THEN
+            EXPL_list_box listOpen, listN, lx, ly, lw, lr
+            r = r + "EXPLL" + DOCK_n$(listOpen) + DOCK_n$(listTop) + DOCK_n$(lr) + " "
+            FOR i = 1 TO lr
+                IF listTop + i <= listN THEN r = r + "|" + rows(listTop + i)
+            NEXT i
+            r = r + lf
+            FOR i = 1 TO lr
+                r = r + "EXPLC ROW" + _TRIM$(STR$(i)) + DOCK_n$(ctx.x + lx) + DOCK_n$(ctx.y + ly + (i - 1) * 12) + DOCK_n$(lw) + " 12 0" + lf
+            NEXT i
+        END IF
+    END IF
+    n = EXPLX_preset_list%(pl())
+    r = r + "EXPLP" + DOCK_n$(n) + " "
+    FOR i = 1 TO n: r = r + "|" + pl(i): NEXT i
+    EXPL_qa_lines$ = r + lf
+END FUNCTION
+
+SUB EXPL_qa_write (txt AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".expl" FOR OUTPUT AS #f
+    PRINT #f, txt;
+    CLOSE #f
+END SUB

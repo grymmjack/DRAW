@@ -132,6 +132,18 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Enter` | OK — make the image (zoomed to fit) |
 | `Esc` / the title bar's close cross | Cancel |
 
+### EXPORT LAYERS dialog (File → Export Layers…)
+| Keys / mouse | Action |
+|------|--------|
+| Click a choice chip · a checkbox | Pick it · turn it on / off (greyed ones don't apply to the choices made: DRAW type, no sheet, no source) |
+| Click a VARS token (under CUSTOM / CSV DATA) | Add that var to the template |
+| Click a greyed field (CUSTOM name, CUSTOM %, CSV DATA) | Turn its option on and type in it |
+| `▼` on PRESET · SAVE · DELETE | Pick a preset · save the choices under the typed name · delete that preset (asks) |
+| `▼` on DESTINATION · BROWSE… | The last 9 folders · pick a folder |
+| `Tab` / `Shift+Tab` | Next / previous text field |
+| `Enter` | EXPORT (asks before replacing files that are there); in the PRESET name: SAVE |
+| `Esc` / CANCEL / the close cross | Close without writing (an open list closes first) |
+
 ### Reference image
 | Keys | Action |
 |------|--------|
