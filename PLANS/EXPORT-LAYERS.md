@@ -62,8 +62,9 @@ DESTINATION
 
 **Where:** File > EXPORT LAYERS... (beside EXPORT LAYER...), action `EXPL_ACT_OPEN` = 2780
 (2780-2789 are free for this). Modal dialog `GUI/EXPORT-LAYERS.BI/BM` (`EXPL_`), built the way
-NEW IMAGE is (DIALOG_CTX, TEXT_INPUT fields, toggle chips for choices, Settings checkboxes,
-15 px rows, Theme Edit parts, QA dump `<DOCK_DUMP>.expl`). The engine is `OUTPUT/EXPORT-LAYERS.BI/BM`
+NEW IMAGE is (DIALOG_CTX, TEXT_INPUT fields, Theme Edit parts, QA dump `<DOCK_DUMP>.expl`),
+and drawn like Settings (Rick 2026-12-06): section headers, joined toggle groups for choices,
+checkboxes, plain buttons, 22 px rows, every box's text centred by its ink. The engine is `OUTPUT/EXPORT-LAYERS.BI/BM`
 (`EXPLX_`): a spec in, files out; no GUI, so the CLI and QA can drive it too.
 
 **The spec (`EXPL_SPEC`)** - everything the dialog sets; a preset (`.elp`, KEY=VALUE like `.nip`)

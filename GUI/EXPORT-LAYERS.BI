@@ -12,8 +12,15 @@
 $INCLUDEONCE
 
 CONST EXPL_ACT_OPEN = 2780     ' File > EXPORT LAYERS... (2780-2789 are Export Layers')
-CONST EXPL_W = 600             ' dialog width
-CONST EXPL_ROW = 15            ' row pitch
+CONST EXPL_W = 720             ' dialog width
+CONST EXPL_X0 = 14             ' left / right margin
+CONST EXPL_ROW = 22            ' row pitch (Settings' SW_ROW_H)
+CONST EXPL_BOX = 18            ' a box's height (Settings' SW_SPINNER_H): it covers EXPL_BOX + 1 rows
+CONST EXPL_HEAD = 14           ' a section header's height
+CONST EXPL_VROW = 16           ' the template VARS row's pitch
+CONST EXPL_GAP = 4             ' between sections
+CONST EXPL_PAD = 10            ' a button's text: empty columns either side of the letters
+CONST EXPL_LROW = 15           ' an open list's row pitch
 CONST EXPL_MAXC = 96           ' controls a frame registers
 
 CONST EXPL_F_NAME = 1          ' text fields: the preset's name

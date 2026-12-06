@@ -280,6 +280,31 @@ band legend. Key names come from the live binding (`HCARD_key_for_action$`, foll
   Settings → General → Cursors & Tooltips. QA: `palette-ops-help-card.sh`, `-top.sh`.
 - Adding a card: a `HCARD_*` const, rows in `HCARD_build`, a want-rule in `HCARD_update`.
 
+## Text in a box: centred by its ink (Rick 2026-12-06)
+
+Rick: "if there is 2px padding on the top it should have 2px padding on the bottom, same for left
+and right - it must be consistent." Centring by the font's line height
+(`y + (h - _UFONTHEIGHT) \ 2`) does not do that: the font keeps space above its capitals, so Tiny5
+sat 4 rows from the top and 8 from the bottom of Settings' 18 px boxes. Use the ink helpers in
+`GUI/DIALOG.BM` for every text drawn inside a box (buttons, toggles, fields, drop-downs, list rows):
+
+| Helper | Gives |
+|---|---|
+| `DIALOG_ink_y%(boxY, rows)` | the `_UPRINTSTRING` y that puts the capitals in the middle of `rows` rows. `LINE (x, y)-(x2, y + h)` covers **h + 1** rows. |
+| `DIALOG_ink_x%(boxX, cols, text$)` | the x that centres `text$`'s ink (side bearings left out). Pass the text uppercased. |
+| `DIALOG_ink_w%(text$)` | its inked width |
+| `DIALOG_ink_left%(boxX)` | left-aligned box text: `DIALOG_TEXT_PAD` (7) empty columns after the border - the same as a TEXT_INPUT field's |
+| `SW_text_y%(y)` | a Settings row label / its box's text (one line for both) |
+
+`DIALOG_ink_measure` prints the current font's capitals into a scratch image once per font
+(`DIALOG_INK_TOP/H/LEAD/TRAIL`; keyed by handle + size, so a reused handle is caught). Fonts differ
+per theme - `ASSETS/THEMES/DEFAULT/FONTS/Tiny5-Regular.ttf` puts the capitals 2 rows below the
+`_UPRINTSTRING` y, the fallback `ASSETS/FONTS/` copy 6 - so never hard-code an offset. Exact
+symmetry needs an even spare: rows - ink height (Tiny5's capitals are 5 rows: odd box rows) and,
+across, cols - ink width (`EXPL_fit_w%` widens a button by one when it isn't). TEXT_INPUT
+(QB64_GJ_LIB) does the same for `_PRINTSTRING` in `TI__ink_y%`, so a field's text sits in the
+middle of any height.
+
 ## Settings Dialog (`GUI/SETTINGS.BI` / `GUI/SETTINGS.BM` / `GUI/SETTINGS-TABS.BM` / `GUI/SETTINGS-WIDGETS.BM`)
 
 GIMP-style tabbed settings dialog opened with `Ctrl+,` (action ID `ACTION_SETTINGS = 2100`). Modal dialog with left sidebar tabs and scrollable right content area.

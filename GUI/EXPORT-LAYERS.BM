@@ -65,151 +65,257 @@ END FUNCTION
 
 
 ' -----------------------------------------------------------------------------
-' Drawing: chips (one-of choices), checkboxes, buttons, headers, drop-downs
+' Drawing, as Settings' widgets (GUI/SETTINGS-WIDGETS): 22 px rows, 18 px boxes,
+' joined toggle groups, plain buttons, checkboxes, section headers with a line
+' to the right. Every box's text is centred by its ink (DIALOG_ink_y% /
+' DIALOG_ink_x%): as many empty rows above the letters as below them, as many
+' columns left as right (Rick 2026-12-06).
 ' -----------------------------------------------------------------------------
 
-FUNCTION EXPL_chip_w% (label AS STRING)
-    EXPL_chip_w% = _PRINTWIDTH(UCASE$(label)) + 12
+''
+' The top of the box in row y (the row's top): the box sits in the row's middle.
+FUNCTION EXPL_by% (y AS INTEGER)
+    EXPL_by% = y + (EXPL_ROW - EXPL_BOX) \ 2
 END FUNCTION
 
 ''
-' A choice chip (the toggle colours): lit when chosen, faint when it can't be
-' chosen now. Returns its width.
-FUNCTION EXPL_chip% (ctx AS DIALOG_CTX, nm AS STRING, x AS INTEGER, y AS INTEGER, label AS STRING, sel AS INTEGER, dis AS INTEGER)
-    DIM w AS INTEGER, bg AS _UNSIGNED LONG, bd AS _UNSIGNED LONG, fg AS _UNSIGNED LONG
-    w = EXPL_chip_w%(label)
-    IF sel THEN
-        bg = THEME.DIALOG_toggle_sel_bg~&: bd = THEME.DIALOG_toggle_sel_border~&: fg = THEME.DIALOG_toggle_sel_fg~&
-    ELSEIF dis = 0 _ANDALSO DIALOG_point_in%(ctx, x, y, w - 1, 12) THEN
-        bg = THEME.DIALOG_toggle_hover_bg~&: bd = THEME.DIALOG_toggle_sel_border~&: fg = THEME.DIALOG_toggle_sel_fg~&
-    ELSE
-        bg = THEME.DIALOG_toggle_bg~&: bd = THEME.DIALOG_toggle_border~&: fg = THEME.DIALOG_toggle_fg~&
-    END IF
-    IF dis THEN fg = THEME.DIALOG_field_hint_fg~&
-    LINE (x, y)-(x + w - 1, y + 12), bg, BF
-    LINE (x, y)-(x + w - 1, y + 12), bd, B
-    COLOR fg
-    _UPRINTSTRING (x + 6, y + (13 - _FONTHEIGHT) \ 2 + 1), UCASE$(label)
-    EXPL_reg nm, x, y, w, 13, dis
-    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "TOGGLE " + UCASE$(label), x, y, w, 13, "@EXPL_chip"
-    EXPL_chip% = w
+' The y for text in row y: in its box, or a label beside one (the same line).
+FUNCTION EXPL_ty% (y AS INTEGER)
+    EXPL_ty% = DIALOG_ink_y%(EXPL_by%(y), EXPL_BOX + 1)
 END FUNCTION
 
+''
+' The width (LINE's x + w) of a button showing t: EXPL_PAD empty columns
+' either side of the letters.
+FUNCTION EXPL_bw% (t AS STRING)
+    EXPL_bw% = DIALOG_ink_w%(UCASE$(t)) + EXPL_PAD * 2 + 1
+END FUNCTION
 
 ''
-' A checkbox as Settings' (SW_draw_checkbox); faint when it can't be used now.
-' Returns its width with the label.
-FUNCTION EXPL_check% (ctx AS DIALOG_CTX, nm AS STRING, x AS INTEGER, y AS INTEGER, label AS STRING, checked AS INTEGER, dis AS INTEGER)
-    DIM b AS INTEGER, w AS INTEGER
+' A button width of at least minW for text t, its spare columns even, so the
+' letters sit exactly in the middle (an odd remainder leaves one more column
+' on one side).
+FUNCTION EXPL_fit_w% (t AS STRING, minW AS INTEGER)
+    DIM bw AS INTEGER
+    bw = _MAX(minW, EXPL_bw%(t))
+    IF (bw - 1 - DIALOG_ink_w%(UCASE$(t))) MOD 2 THEN bw = bw + 1
+    EXPL_fit_w% = bw
+END FUNCTION
+
+''
+' Item i (from 1) of a "|" list ("" past its end).
+FUNCTION EXPL_item$ (lst AS STRING, i AS INTEGER)
+    DIM t AS STRING, n AS INTEGER, p AS INTEGER
+    t = lst + "|"
+    FOR n = 1 TO i
+        p = INSTR(t, "|")
+        IF p = 0 THEN EXIT FUNCTION
+        IF n = i THEN EXPL_item$ = LEFT$(t, p - 1): EXIT FUNCTION
+        t = MID$(t, p + 1)
+    NEXT n
+END FUNCTION
+
+''
+' A down arrow (a 9 x 5 triangle, the capitals' height) in the middle of a
+' cols x rows box at (x, y).
+SUB EXPL_arrow (x AS INTEGER, y AS INTEGER, cols AS INTEGER, rows AS INTEGER, c AS _UNSIGNED LONG)
+    DIM ax AS INTEGER, ay AS INTEGER, i AS INTEGER
+    ax = x + (cols - 9) \ 2: ay = y + (rows - 5) \ 2
+    FOR i = 0 TO 4
+        LINE (ax + i, ay + i)-(ax + 8 - i, ay + i), c
+    NEXT i
+END SUB
+
+''
+' A joined toggle group as Settings' (SW_draw_btn_group), each button as wide
+' as its text: names / labels are "|" lists, sel the chosen name (lit), dis one
+' "1" (can't be chosen now) or "0" per button ("" = all can). Button i is
+' control pre + its name. Returns the group's width.
+FUNCTION EXPL_group% (ctx AS DIALOG_CTX, pre AS STRING, x AS INTEGER, y AS INTEGER, names AS STRING, labels AS STRING, sel AS STRING, dis AS STRING)
+    DIM pass AS INTEGER, i AS INTEGER, bx AS INTEGER, bw AS INTEGER, by AS INTEGER, nm AS STRING, lb AS STRING
+    DIM isSel AS INTEGER, isDis AS INTEGER, bg AS _UNSIGNED LONG, bd AS _UNSIGNED LONG, fg AS _UNSIGNED LONG
+    by = EXPL_by%(y)
+    FOR pass = 0 TO 1 ' the chosen one last, so its whole border shows
+        bx = x: i = 1
+        DO
+            nm = EXPL_item$(names, i)
+            IF LEN(nm) = 0 THEN EXIT DO
+            lb = UCASE$(EXPL_item$(labels, i))
+            bw = EXPL_bw%(lb)
+            isSel = (nm = sel): isDis = (MID$(dis, i, 1) = "1")
+            IF pass = 0 THEN ' (each button's own columns: a shared border goes to the left one)
+                EXPL_reg pre + nm, bx, by, bw, EXPL_BOX + 1, isDis
+                IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "TOGGLE " + lb, bx, by, bw + 1, EXPL_BOX + 1, "@EXPL_group"
+            END IF
+            IF isSel = (pass = 1) THEN
+                IF isSel THEN
+                    bg = THEME.DIALOG_toggle_sel_bg~&: bd = THEME.DIALOG_toggle_sel_border~&: fg = THEME.DIALOG_toggle_sel_fg~&
+                ELSE
+                    bg = _IIF(isDis = 0 _ANDALSO DIALOG_point_in%(ctx, bx, by, bw - 1, EXPL_BOX), THEME.DIALOG_toggle_hover_bg~&, THEME.DIALOG_toggle_bg~&)
+                    bd = THEME.DIALOG_toggle_border~&: fg = THEME.DIALOG_toggle_fg~&
+                END IF
+                IF isDis THEN fg = THEME.DIALOG_button_disabled_fg~&
+                LINE (bx, by)-(bx + bw, by + EXPL_BOX), bg, BF
+                LINE (bx, by)-(bx + bw, by + EXPL_BOX), bd, B
+                COLOR fg
+                _UPRINTSTRING (DIALOG_ink_x%(bx, bw + 1, lb), DIALOG_ink_y%(by, EXPL_BOX + 1)), lb
+            END IF
+            bx = bx + bw: i = i + 1
+        LOOP
+    NEXT pass
+    EXPL_CW(EXPL_CN) = EXPL_CW(EXPL_CN) + 1 ' (the last button keeps its right border)
+    EXPL_group% = bx - x + 1
+END FUNCTION
+
+''
+' A checkbox's box as Settings' (SW_draw_checkbox) at (x, by): checked = filled
+' with an X; hot = the pointer is on it (or its label).
+SUB EXPL_check_box (x AS INTEGER, by AS INTEGER, checked AS INTEGER, dis AS INTEGER, hot AS INTEGER)
+    DIM b AS INTEGER, mk AS _UNSIGNED LONG
     b = SW_CHECKBOX_SIZE
-    w = b + 6 + _PRINTWIDTH(UCASE$(label))
     IF checked THEN
-        LINE (x + 2, y + 2)-(x + b - 2, y + b - 2), _IIF(dis, THEME.DIALOG_checkbox_bg~&, THEME.DIALOG_checkbox_checked_bg~&), BF
-        LINE (x + 3, y + 3)-(x + b - 3, y + b - 3), _IIF(dis, THEME.DIALOG_field_hint_fg~&, THEME.DIALOG_checkbox_mark~&)
-        LINE (x + 3, y + b - 3)-(x + b - 3, y + 3), _IIF(dis, THEME.DIALOG_field_hint_fg~&, THEME.DIALOG_checkbox_mark~&)
+        mk = _IIF(dis, THEME.DIALOG_button_disabled_fg~&, THEME.DIALOG_checkbox_mark~&)
+        LINE (x + 2, by + 2)-(x + b - 2, by + b - 2), _IIF(dis, THEME.DIALOG_checkbox_bg~&, THEME.DIALOG_checkbox_checked_bg~&), BF
+        LINE (x + 3, by + 3)-(x + b - 3, by + b - 3), mk
+        LINE (x + 3, by + b - 3)-(x + b - 3, by + 3), mk
     ELSE
-        LINE (x + 1, y + 1)-(x + b - 1, y + b - 1), THEME.DIALOG_checkbox_bg~&, BF
+        LINE (x + 1, by + 1)-(x + b - 1, by + b - 1), THEME.DIALOG_checkbox_bg~&, BF
     END IF
-    IF dis = 0 _ANDALSO DIALOG_point_in%(ctx, x, y, w, b) THEN
-        LINE (x, y)-(x + b, y + b), THEME.DIALOG_checkbox_hover_border~&, B
-    ELSE
-        LINE (x, y)-(x + b, y + b), THEME.DIALOG_checkbox_border~&, B
-    END IF
-    COLOR _IIF(dis, THEME.DIALOG_field_hint_fg~&, THEME.DIALOG_label_fg~&)
-    _UPRINTSTRING (x + b + 6, y + (b + 1 - _FONTHEIGHT) \ 2 + 1), UCASE$(label)
-    EXPL_reg nm, x, y, w + 1, b + 1, dis
-    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "CHECKBOX " + UCASE$(label), x, y, w + 1, b + 1, "@EXPL_check"
+    LINE (x, by)-(x + b, by + b), _IIF(hot, THEME.DIALOG_checkbox_hover_border~&, THEME.DIALOG_checkbox_border~&), B
+END SUB
+
+''
+' A checkbox and its label in row y; the label greyed when it can't be used
+' now. Returns its width with the label.
+FUNCTION EXPL_check% (ctx AS DIALOG_CTX, nm AS STRING, x AS INTEGER, y AS INTEGER, label AS STRING, checked AS INTEGER, dis AS INTEGER)
+    DIM b AS INTEGER, w AS INTEGER, by AS INTEGER, lb AS STRING
+    b = SW_CHECKBOX_SIZE: lb = UCASE$(label)
+    by = y + (EXPL_ROW - b) \ 2
+    w = b + 6 + _UPRINTWIDTH(lb)
+    EXPL_check_box x, by, checked, dis, (dis = 0 _ANDALSO DIALOG_point_in%(ctx, x, by, w, b))
+    COLOR _IIF(dis, THEME.DIALOG_button_disabled_fg~&, THEME.DIALOG_label_fg~&)
+    _UPRINTSTRING (x + b + 6, EXPL_ty%(y)), lb
+    EXPL_reg nm, x, by, w + 1, b + 1, dis
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "CHECKBOX " + lb, x, by, w + 1, b + 1, "@EXPL_check|@EXPL_check_box"
     EXPL_check% = w
 END FUNCTION
 
 
 ''
-' A section header (the section colour), with a checkbox in front when on is
-' given (>= 0: that state; -1 = a plain header).
+' A section header as Settings' (SW_draw_section_header): the title in the
+' section colour and a line from after it to the dialog's right edge, through
+' the middle of the letters. state >= 0: a checkbox in front (checked = state),
+' control nm with the title; -1 = a plain header.
 SUB EXPL_header (ctx AS DIALOG_CTX, nm AS STRING, x AS INTEGER, y AS INTEGER, t AS STRING, state AS INTEGER)
-    DIM tx AS INTEGER, w AS INTEGER
-    tx = x
+    DIM tx AS INTEGER, ty AS INTEGER, ly AS INTEGER, lx AS INTEGER, tw AS INTEGER, by AS INTEGER, u AS STRING
+    u = UCASE$(t): tx = x
+    tw = _UPRINTWIDTH(u)
     IF state >= 0 THEN
-        w = EXPL_check%(ctx, nm, x, y, "", state, FALSE)
+        by = y + (EXPL_HEAD + 1 - (SW_CHECKBOX_SIZE + 1)) \ 2
         tx = x + SW_CHECKBOX_SIZE + 6
+        EXPL_check_box x, by, state, FALSE, DIALOG_point_in%(ctx, x, by, tx - x + tw, SW_CHECKBOX_SIZE)
+        EXPL_reg nm, x, by, tx - x + tw, SW_CHECKBOX_SIZE + 1, FALSE ' (the title clicks the box too)
     END IF
+    ty = DIALOG_ink_y%(y, EXPL_HEAD + 1)
     COLOR THEME.DIALOG_section_fg~&
-    _UPRINTSTRING (tx, y + 2), UCASE$(t)
-    IF state >= 0 THEN EXPL_CW(EXPL_CN) = tx - x + _PRINTWIDTH(UCASE$(t)) ' (the title clicks the box too)
-    LINE (tx, y + 12)-(tx + _PRINTWIDTH(UCASE$(t)) - 1, y + 12), THEME.DIALOG_divider~&
-    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "HEADER " + UCASE$(t), x, y, tx - x + _PRINTWIDTH(UCASE$(t)), 13, "@EXPL_header"
+    _UPRINTSTRING (tx, ty), u
+    lx = tx + tw + 6
+    ly = ty + DIALOG_INK_TOP + (DIALOG_INK_H - 1) \ 2
+    IF lx < EXPL_W - EXPL_X0 THEN LINE (lx, ly)-(EXPL_W - EXPL_X0, ly), THEME.DIALOG_divider~&
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "HEADER " + u, x, y, EXPL_W - EXPL_X0 - x, EXPL_HEAD + 1, _IIF(state >= 0, "@EXPL_header|@EXPL_check_box", "@EXPL_header")
 END SUB
 
 
 ''
-' A button in a role (DLG_BTN_*), registered.
-SUB EXPL_button (ctx AS DIALOG_CTX, nm AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, label AS STRING, role AS INTEGER)
-    DIALOG_draw_button_role ctx, x, y, w, 14, label, role
-    EXPL_reg nm, x, y, w + 1, 15, FALSE
+' A button in row y as Settings' (plain), w wide (0 = to fit its text); its
+' text greyed and the click off when dis.
+SUB EXPL_button (ctx AS DIALOG_CTX, nm AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, label AS STRING, dis AS INTEGER)
+    DIM by AS INTEGER, bw AS INTEGER
+    by = EXPL_by%(y): bw = w
+    IF bw = 0 THEN bw = EXPL_bw%(label)
+    EXPL_button_at ctx, nm, x, by, bw, EXPL_BOX, label, dis
+END SUB
+
+''
+' A plain button (DLG_BTN_PLAIN) at (x, by), bw x bh (LINE's sizes), registered.
+SUB EXPL_button_at (ctx AS DIALOG_CTX, nm AS STRING, x AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, label AS STRING, dis AS INTEGER)
+    IF dis THEN
+        DIALOG_button_paint ctx, x, by, bw, bh, label, THEME.DIALOG_button_bg~&, THEME.DIALOG_button_bg~&, THEME.DIALOG_button_border~&, THEME.DIALOG_button_disabled_fg~&
+        IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "BUTTON " + UCASE$(label), x, by, bw + 1, bh + 1, "K:DIALOG_BUTTON_DISABLED_FG|" + DIALOG_button_keys$(DLG_BTN_PLAIN)
+    ELSE
+        DIALOG_draw_button_role ctx, x, by, bw, bh, label, DLG_BTN_PLAIN
+    END IF
+    EXPL_reg nm, x, by, bw + 1, bh + 1, dis
 END SUB
 
 
 ''
-' A drop-down box showing txt, with the arrow; faint when it can't be used now.
+' A drop-down box in row y showing txt (field colours, the arrow in a right
+' gutter as Settings' drop-downs); greyed when it can't be used now.
 SUB EXPL_dropdown (ctx AS DIALOG_CTX, nm AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, txt AS STRING, dis AS INTEGER)
-    LINE (x, y)-(x + w - 1, y + 12), _IIF(dis = 0 _ANDALSO DIALOG_point_in%(ctx, x, y, w - 1, 12), THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
-    LINE (x, y)-(x + w - 1, y + 12), THEME.DIALOG_field_border~&, B
-    COLOR _IIF(dis, THEME.DIALOG_field_hint_fg~&, THEME.DIALOG_field_fg~&)
-    _UPRINTSTRING (x + 3, y + (13 - _FONTHEIGHT) \ 2 + 1), NEWIMG_fit$(txt, w - 16)
-    NEWIMG_arrow x + w - 13, y, 12, 13
-    EXPL_reg nm, x, y, w, 13, dis
-    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "DROPDOWN " + UCASE$(nm), x, y, w, 13, "@EXPL_dropdown"
+    DIM by AS INTEGER, fg AS _UNSIGNED LONG
+    by = EXPL_by%(y)
+    LINE (x, by)-(x + w, by + EXPL_BOX), _IIF(dis = 0 _ANDALSO DIALOG_point_in%(ctx, x, by, w, EXPL_BOX), THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
+    LINE (x, by)-(x + w, by + EXPL_BOX), THEME.DIALOG_field_border~&, B
+    fg = _IIF(dis, THEME.DIALOG_button_disabled_fg~&, THEME.DIALOG_field_fg~&)
+    COLOR fg
+    _UPRINTSTRING (DIALOG_ink_left%(x), DIALOG_ink_y%(by, EXPL_BOX + 1)), NEWIMG_fit$(txt, w - EXPL_BOX - DIALOG_TEXT_PAD)
+    EXPL_arrow x + w - EXPL_BOX, by, EXPL_BOX + 1, EXPL_BOX + 1, fg
+    EXPL_reg nm, x, by, w + 1, EXPL_BOX + 1, dis
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "DROPDOWN " + UCASE$(nm), x, by, w + 1, EXPL_BOX + 1, "@EXPL_dropdown"
 END SUB
 
 
 ''
-' A field's list arrow: the right end of its box (as NEW IMAGE's preset name).
+' A field's list arrow: a square box joined to the right end of its box.
 SUB EXPL_combo_arrow (ctx AS DIALOG_CTX, nm AS STRING, f AS INTEGER, focused AS INTEGER)
     DIM x AS INTEGER, y AS INTEGER
     x = EXPL_FX(f) + EXPL_FW(f) - 1: y = EXPL_FY(f)
-    LINE (x, y)-(x + 12, y + 12), _IIF(DIALOG_point_in%(ctx, x, y, 12, 12), THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
-    LINE (x, y)-(x + 12, y + 12), _IIF(focused, THEME.DIALOG_field_active_border~&, THEME.DIALOG_field_border~&), B
-    NEWIMG_arrow x, y, 13, 13
-    EXPL_reg nm, x, y, 13, 13, FALSE
-    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "DROPDOWN " + UCASE$(nm), x, y, 13, 13, "@EXPL_combo_arrow"
+    LINE (x, y)-(x + EXPL_BOX, y + EXPL_BOX), _IIF(DIALOG_point_in%(ctx, x, y, EXPL_BOX, EXPL_BOX), THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
+    LINE (x, y)-(x + EXPL_BOX, y + EXPL_BOX), _IIF(focused, THEME.DIALOG_field_active_border~&, THEME.DIALOG_field_border~&), B
+    EXPL_arrow x, y, EXPL_BOX + 1, EXPL_BOX + 1, THEME.DIALOG_field_fg~&
+    EXPL_reg nm, x, y, EXPL_BOX + 1, EXPL_BOX + 1, FALSE
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "DROPDOWN " + UCASE$(nm), x, y, EXPL_BOX + 1, EXPL_BOX + 1, "@EXPL_combo_arrow"
 END SUB
 
 
 ''
-' The template variables, one small click-to-add token each, after a label;
-' faint when the field they go in is off.
+' The template variables after "VARS:", one small click-to-add button each
+' (EXPL_VROW tall, from y); greyed when the field they go in is off.
 SUB EXPL_vars_row (ctx AS DIALOG_CTX, pre AS STRING, x AS INTEGER, y AS INTEGER, vars AS STRING, dis AS INTEGER)
-    DIM t AS STRING, p AS INTEGER, v AS STRING, vx AS INTEGER, w AS INTEGER
-    COLOR THEME.DIALOG_field_hint_fg~&
-    _UPRINTSTRING (x, y + 2), "VARS:"
-    vx = x + _PRINTWIDTH("VARS:") + 6
+    DIM t AS STRING, p AS INTEGER, v AS STRING, vx AS INTEGER, w AS INTEGER, ty AS INTEGER, bh AS INTEGER
+    bh = EXPL_VROW - 2
+    ty = DIALOG_ink_y%(y, bh + 1)
+    COLOR _IIF(dis, THEME.DIALOG_button_disabled_fg~&, THEME.DIALOG_label_fg~&)
+    _UPRINTSTRING (x, ty), "VARS:"
+    vx = x + _UPRINTWIDTH("VARS:") + 6
     t = vars + " "
     DO
         p = INSTR(t, " ")
         IF p = 0 THEN EXIT DO
         v = LEFT$(t, p - 1): t = MID$(t, p + 1)
         IF LEN(v) THEN
-            w = _PRINTWIDTH(v)
-            IF dis = 0 _ANDALSO DIALOG_point_in%(ctx, vx - 2, y, w + 3, 12) THEN
-                LINE (vx - 2, y)-(vx + w + 1, y + 12), THEME.DIALOG_toggle_hover_bg~&, BF
-                COLOR THEME.DIALOG_toggle_sel_fg~&
-            ELSE
-                COLOR _IIF(dis, THEME.DIALOG_field_hint_fg~&, THEME.DIALOG_label_fg~&)
-            END IF
-            _UPRINTSTRING (vx, y + 2), v
-            EXPL_reg pre + v, vx - 2, y, w + 4, 13, dis
-            vx = vx + w + 8
+            w = DIALOG_ink_w%(v) + 9 ' (4 empty columns each side)
+            LINE (vx, y)-(vx + w, y + bh), _IIF(dis = 0 _ANDALSO DIALOG_point_in%(ctx, vx, y, w, bh), THEME.DIALOG_toggle_hover_bg~&, THEME.DIALOG_toggle_bg~&), BF
+            LINE (vx, y)-(vx + w, y + bh), THEME.DIALOG_toggle_border~&, B
+            COLOR _IIF(dis, THEME.DIALOG_button_disabled_fg~&, THEME.DIALOG_toggle_fg~&)
+            _UPRINTSTRING (DIALOG_ink_x%(vx, w + 1, v), ty), v
+            EXPL_reg pre + v, vx, y, w + 1, bh + 1, dis
+            IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "TOGGLE " + v, vx, y, w + 1, bh + 1, "@EXPL_vars_row"
+            vx = vx + w + 4
         END IF
     LOOP
 END SUB
 
 
 ''
-' Put text field f at (x, y), w wide.
+' Put text field f in row y at x, w wide (an 18 px box, as Settings' fields).
 SUB EXPL_fit_field (f AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
-    IF EXPL_FX(f) = x _ANDALSO EXPL_FY(f) = y _ANDALSO EXPL_FW(f) = w THEN EXIT SUB
-    EXPL_FX(f) = x: EXPL_FY(f) = y: EXPL_FW(f) = w
-    IF EXPL_TI(f) > 0 THEN TI_set_geometry EXPL_TI(f), x, y, w, 13
+    DIM by AS INTEGER
+    by = EXPL_by%(y)
+    IF EXPL_FX(f) = x _ANDALSO EXPL_FY(f) = by _ANDALSO EXPL_FW(f) = w THEN EXIT SUB
+    EXPL_FX(f) = x: EXPL_FY(f) = by: EXPL_FW(f) = w
+    IF EXPL_TI(f) > 0 THEN TI_set_geometry EXPL_TI(f), x, by, w, EXPL_BOX + 1
 END SUB
 
 FUNCTION EXPL_focused% ()
@@ -273,140 +379,135 @@ END FUNCTION
 ' -----------------------------------------------------------------------------
 
 SUB EXPL_layout (ctx AS DIALOG_CTX, s AS EXPL_SPEC, focus AS INTEGER, listOpen AS INTEGER, summary AS STRING, hint AS STRING, isFlash AS INTEGER)
-    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, x0 AS INTEGER, dd AS INTEGER, docs AS INTEGER, t AS STRING, pn AS STRING
+    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, x0 AS INTEGER, xr AS INTEGER, dd AS INTEGER, docs AS INTEGER
+    DIM t AS STRING, pn AS STRING, srcOff AS INTEGER, bw AS INTEGER, by AS INTEGER, bx AS INTEGER
     EXPL_CN = 0
-    x0 = 14
+    x0 = EXPL_X0: xr = EXPL_W - EXPL_X0
     docs = EXPL_draw_docs%(s)
-    y = THEME.DIALOG_title_height% + 8
+    srcOff = (s.srcOn = 0)
+    y = THEME.DIALOG_title_height% + 6
 
     ' --- the line under the title ---
-    COLOR THEME.DIALOG_field_hint_fg~&
-    _UPRINTSTRING (x0, y + 2), "EXPORT EACH LAYER IN YOUR DOCUMENT AS A SEPARATE IMAGE, NAMED AFTER IT"
-    y = y + EXPL_ROW + 2
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), "EXPORT EACH LAYER IN YOUR DOCUMENT AS A SEPARATE IMAGE, NAMED AFTER IT"
+    y = y + EXPL_HEAD + 2
 
     ' --- PRESET: [name v] SAVE DELETE ---
     COLOR THEME.DIALOG_label_fg~&
-    _UPRINTSTRING (x0, y + 3), "PRESET"
-    EXPL_fit_field EXPL_F_NAME, x0 + 60, y, 200
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "PRESET"
+    EXPL_fit_field EXPL_F_NAME, x0 + 60, y, 220
     EXPL_combo_arrow ctx, "PRESETS", EXPL_F_NAME, (focus = EXPL_F_NAME _ORELSE listOpen = EXPL_LIST_PRESETS)
-    EXPL_reg "F:NAME", EXPL_FX(EXPL_F_NAME), y, EXPL_FW(EXPL_F_NAME) - 1, 13, FALSE
-    EXPL_button ctx, "SAVE", x0 + 60 + 200 + 20, y - 1, 56, "SAVE", DLG_BTN_PLAIN
-    ' DELETE is red only when the name is a saved preset (else a plain button that says why)
+    EXPL_reg "F:NAME", EXPL_FX(EXPL_F_NAME), EXPL_FY(EXPL_F_NAME), EXPL_FW(EXPL_F_NAME) - 1, EXPL_BOX + 1, FALSE
+    x = x0 + 60 + 220 + EXPL_BOX + 8
+    bw = EXPL_fit_w%("SAVE", SETTINGS_BTN_W)
+    EXPL_button ctx, "SAVE", x, y, bw, "SAVE", FALSE
+    ' DELETE only for a saved preset's name
     pn = ""
     IF EXPL_TI(EXPL_F_NAME) > 0 THEN pn = PENPR_clean$(TI_get_text$(EXPL_TI(EXPL_F_NAME)))
-    EXPL_button ctx, "DELETE", x0 + 60 + 200 + 84, y - 1, 56, "DELETE", _IIF(LEN(pn) _ANDALSO _FILEEXISTS(EXPLX_file$(pn)), DLG_BTN_DANGER, DLG_BTN_PLAIN)
-    y = y + EXPL_ROW + 4
-    LINE (8, y)-(EXPL_W - 9, y), THEME.DIALOG_divider~&
-    y = y + 8
+    EXPL_button ctx, "DELETE", x + bw + 6, y, EXPL_fit_w%("DELETE", SETTINGS_BTN_W), "DELETE", (LEN(pn) = 0 _ORELSE _FILEEXISTS(EXPLX_file$(pn)) = 0)
+    y = y + EXPL_ROW + EXPL_GAP
 
     ' --- LAYERS TO EXPORT ---
     EXPL_header ctx, "", x0, y, "LAYERS TO EXPORT", -1
-    y = y + EXPL_ROW + 2
+    y = y + EXPL_HEAD + 2
     x = x0
-    x = x + EXPL_chip%(ctx, "WHICH:ALL", x, y, "ALL LAYERS", s.which = EXPL_WHICH_ALL, FALSE) + 4
-    x = x + EXPL_chip%(ctx, "WHICH:VISIBLE", x, y, "VISIBLE LAYERS", s.which = EXPL_WHICH_VISIBLE, FALSE) + 4
-    x = x + EXPL_chip%(ctx, "WHICH:NAMED", x, y, "NAMED LAYERS", s.which = EXPL_WHICH_NAMED, FALSE) + 24
+    x = x + EXPL_group%(ctx, "WHICH:", x, y, "ALL|VISIBLE|NAMED", "ALL LAYERS|VISIBLE LAYERS|NAMED LAYERS", EXPL_item$("ALL|VISIBLE|NAMED", s.which + 1), "") + 16
     x = x + EXPL_check%(ctx, "TRIM", x, y, "TRIM TO CONTENT", s.trim _ANDALSO docs = 0, docs) + 16
     x = x + EXPL_check%(ctx, "SKIP_EMPTY", x, y, "SKIP EMPTY", s.skipEmpty, FALSE) + 16
-    x = x + EXPL_check%(ctx, "RENDER_BLEND", x, y, "RENDER BLEND MODES", s.renderBlend, (docs <> 0 _ANDALSO s.srcOn = 0))
-    y = y + EXPL_ROW + 8
+    x = x + EXPL_check%(ctx, "RENDER_BLEND", x, y, "RENDER BLEND MODES", s.renderBlend, (docs <> 0 _ANDALSO srcOff))
+    y = y + EXPL_ROW + EXPL_GAP
 
     ' --- FILE TYPE ---
     EXPL_header ctx, "", x0, y, "FILE TYPE TO EXPORT AS", -1
-    y = y + EXPL_ROW + 2
+    y = y + EXPL_HEAD + 2
     x = x0
-    x = x + EXPL_chip%(ctx, "TYPE:PNG", x, y, "PNG", s.fileType = EXPL_FT_PNG, FALSE) + 4
-    x = x + EXPL_chip%(ctx, "TYPE:GIF", x, y, "GIF", s.fileType = EXPL_FT_GIF, FALSE) + 4
-    x = x + EXPL_chip%(ctx, "TYPE:DRAW", x, y, "DRAW", s.fileType = EXPL_FT_DRAW, FALSE) + 4
-    x = x + EXPL_chip%(ctx, "TYPE:OTHER", x, y, "OTHER:", s.fileType = EXPL_FT_OTHER, FALSE) + 4
-    EXPL_dropdown ctx, "OTHER", x, y, 64, UCASE$(_TRIM$(s.other)), s.fileType <> EXPL_FT_OTHER
-    y = y + EXPL_ROW + 8
+    x = x + EXPL_group%(ctx, "TYPE:", x, y, "PNG|GIF|DRAW|OTHER", "PNG|GIF|DRAW|OTHER:", EXPL_item$("PNG|GIF|DRAW|OTHER", s.fileType + 1), "") + 6
+    EXPL_dropdown ctx, "OTHER", x, y, 80, UCASE$(_TRIM$(s.other)), s.fileType <> EXPL_FT_OTHER
+    y = y + EXPL_ROW + EXPL_GAP
 
     ' --- [ ] EXPORT SOURCE CODE ---
     EXPL_header ctx, "SOURCE", x0, y, "EXPORT SOURCE CODE (.BAS)", -(s.srcOn <> 0)
-    y = y + EXPL_ROW + 2
-    x = x0
-    x = x + EXPL_chip%(ctx, "SRC:EMBED", x, y, "EMBEDDED ($EMBED)", s.srcMode = EXPL_SRC_EMBED _ANDALSO docs = 0, s.srcOn = 0 _ORELSE docs <> 0) + 4
-    x = x + EXPL_chip%(ctx, "SRC:DATA", x, y, "EMBEDDED (DATA)", s.srcMode = EXPL_SRC_DATA _ORELSE docs <> 0, s.srcOn = 0) + 4
-    x = x + EXPL_chip%(ctx, "SRC:SIDECAR", x, y, "SIDECAR (_PUTIMAGE)", s.srcMode = EXPL_SRC_SIDECAR _ANDALSO docs = 0, s.srcOn = 0 _ORELSE docs <> 0) + 4
-    y = y + EXPL_ROW + 8
+    y = y + EXPL_HEAD + 2
+    IF docs THEN t = "DATA" ELSE t = EXPL_item$("EMBED|DATA|SIDECAR", s.srcMode + 1)
+    w = EXPL_group%(ctx, "SRC:", x0, y, "EMBED|DATA|SIDECAR", "EMBEDDED ($EMBED)|EMBEDDED (DATA)|SIDECAR (_PUTIMAGE)", t, _IIF(srcOff, "111", _IIF(docs, "101", "")))
+    y = y + EXPL_ROW + EXPL_GAP
 
     ' --- FILE NAMING ---
     EXPL_header ctx, "", x0, y, "FILE NAMING", -1
-    y = y + EXPL_ROW + 2
+    y = y + EXPL_HEAD + 2
     x = x0
-    x = x + EXPL_chip%(ctx, "NAME:LAYER", x, y, "LAYER NAME AS-IS", s.nameMode = EXPL_NAME_LAYER, FALSE) + 4
-    x = x + EXPL_chip%(ctx, "NAME:CUSTOM", x, y, "CUSTOM:", s.nameMode = EXPL_NAME_CUSTOM, FALSE) + 4
-    EXPL_fit_field EXPL_F_TPL, x, y, EXPL_W - 14 - x
-    EXPL_reg "F:TPL", x, y, EXPL_W - 14 - x, 13, FALSE
+    x = x + EXPL_group%(ctx, "NAME:", x, y, "LAYER|CUSTOM", "LAYER NAME AS-IS|CUSTOM:", EXPL_item$("LAYER|CUSTOM", s.nameMode + 1), "") + 6
+    EXPL_fit_field EXPL_F_TPL, x, y, xr - x + 1
+    EXPL_reg "F:TPL", x, EXPL_by%(y), xr - x + 1, EXPL_BOX + 1, FALSE
     y = y + EXPL_ROW
     EXPL_vars_row ctx, "VAR:", x0, y, EXPL_VARS, FALSE
-    y = y + EXPL_ROW + 8
+    y = y + EXPL_VROW + EXPL_GAP
 
     ' --- MAGNIFICATION ---
     EXPL_header ctx, "", x0, y, "MAGNIFICATION (ANY NUMBER OF THEM)", -1
-    y = y + EXPL_ROW + 2
+    y = y + EXPL_HEAD + 2
     x = x0
-    x = x + EXPL_check%(ctx, "MAG:50", x, y, "50%", s.mag50 _ANDALSO docs = 0, docs) + 14
-    x = x + EXPL_check%(ctx, "MAG:100", x, y, "100% AS-IS", s.mag100 _ORELSE docs <> 0, docs) + 14
-    x = x + EXPL_check%(ctx, "MAG:200", x, y, "200%", s.mag200 _ANDALSO docs = 0, docs) + 14
-    x = x + EXPL_check%(ctx, "MAG:300", x, y, "300%", s.mag300 _ANDALSO docs = 0, docs) + 14
-    x = x + EXPL_check%(ctx, "MAG:CUSTOM", x, y, "CUSTOM:", s.magCustOn _ANDALSO docs = 0, docs) + 4
+    x = x + EXPL_check%(ctx, "MAG:50", x, y, "50%", s.mag50 _ANDALSO docs = 0, docs) + 16
+    x = x + EXPL_check%(ctx, "MAG:100", x, y, "100% AS-IS", s.mag100 _ORELSE docs <> 0, docs) + 16
+    x = x + EXPL_check%(ctx, "MAG:200", x, y, "200%", s.mag200 _ANDALSO docs = 0, docs) + 16
+    x = x + EXPL_check%(ctx, "MAG:300", x, y, "300%", s.mag300 _ANDALSO docs = 0, docs) + 16
+    x = x + EXPL_check%(ctx, "MAG:CUSTOM", x, y, "CUSTOM:", s.magCustOn _ANDALSO docs = 0, docs) + 6
     EXPL_fit_field EXPL_F_MAG, x, y, 44
-    EXPL_reg "F:MAG", x, y, 44, 13, docs
-    COLOR THEME.DIALOG_field_hint_fg~&
-    _UPRINTSTRING (x + 50, y + 3), "% (25-1000)"
-    y = y + EXPL_ROW + 8
+    EXPL_reg "F:MAG", x, EXPL_by%(y), 44, EXPL_BOX + 1, docs
+    COLOR _IIF(docs, THEME.DIALOG_button_disabled_fg~&, THEME.DIALOG_label_fg~&)
+    _UPRINTSTRING (x + 44 + 6, EXPL_ty%(y)), "% (25-1000)"
+    y = y + EXPL_ROW + EXPL_GAP
 
     ' --- PACK AS SPRITE SHEET ---
     EXPL_header ctx, "", x0, y, "PACK AS SPRITE SHEET", -1
-    y = y + EXPL_ROW + 2
+    y = y + EXPL_HEAD + 2
     x = x0
-    x = x + EXPL_chip%(ctx, "SHEET:OFF", x, y, "OFF (SEPARATE FILES)", s.sheet = EXPL_SHEET_OFF, FALSE) + 4
-    x = x + EXPL_chip%(ctx, "SHEET:H", x, y, "HORIZONTAL", s.sheet = EXPL_SHEET_H, FALSE) + 4
-    x = x + EXPL_chip%(ctx, "SHEET:V", x, y, "VERTICAL", s.sheet = EXPL_SHEET_V, FALSE) + 4
-    x = x + EXPL_chip%(ctx, "SHEET:PACKED", x, y, "PACKED", s.sheet = EXPL_SHEET_PACKED, FALSE) + 20
+    x = x + EXPL_group%(ctx, "SHEET:", x, y, "OFF|H|V|PACKED", "OFF (SEPARATE FILES)|HORIZONTAL|VERTICAL|PACKED", EXPL_item$("OFF|H|V|PACKED", s.sheet + 1), "") + 16
     x = x + EXPL_check%(ctx, "POW2", x, y, "POWER OF 2 SIZE", s.pow2, s.sheet = EXPL_SHEET_OFF)
-    y = y + EXPL_ROW + 8
+    y = y + EXPL_ROW + EXPL_GAP
 
     ' --- DATA FILES ---
     EXPL_header ctx, "", x0, y, "DATA FILES", -1
-    y = y + EXPL_ROW + 2
+    y = y + EXPL_HEAD + 2
     x = x0
     x = x + EXPL_check%(ctx, "JSON", x, y, "JSON SIDE CAR", s.jsonOn, FALSE) + 16
     x = x + EXPL_check%(ctx, "BAS_DATA", x, y, "BAS DATA", s.basDataOn, FALSE) + 16
     x = x + EXPL_check%(ctx, "BAS_UDT", x, y, "BAS UDT SPRITESHEET", s.basUdtOn, FALSE) + 16
-    y = y + EXPL_ROW + 2
-    x = x0
     x = x + EXPL_check%(ctx, "CSV", x, y, "CSV DATA:", s.csvOn, FALSE) + 6
-    EXPL_fit_field EXPL_F_CSV, x, y, EXPL_W - 14 - x
-    EXPL_reg "F:CSV", x, y, EXPL_W - 14 - x, 13, FALSE
+    EXPL_fit_field EXPL_F_CSV, x, y, xr - x + 1
+    EXPL_reg "F:CSV", x, EXPL_by%(y), xr - x + 1, EXPL_BOX + 1, FALSE
     y = y + EXPL_ROW
     EXPL_vars_row ctx, "CVAR:", x0, y, EXPL_VARS + " " + EXPL_CSV_VARS, s.csvOn = 0
-    y = y + EXPL_ROW + 8
+    y = y + EXPL_VROW + EXPL_GAP
 
     ' --- DESTINATION ---
     EXPL_header ctx, "", x0, y, "DESTINATION", -1
-    y = y + EXPL_ROW + 2
-    dd = EXPL_W - 14 - 70 - 13 - x0
+    y = y + EXPL_HEAD + 2
+    bw = EXPL_bw%("BROWSE...")
+    dd = xr - bw - 8 - EXPL_BOX - x0 + 1
     EXPL_fit_field EXPL_F_DEST, x0, y, dd
     EXPL_combo_arrow ctx, "RECENT", EXPL_F_DEST, (focus = EXPL_F_DEST _ORELSE listOpen = EXPL_LIST_DEST)
-    EXPL_reg "F:DEST", x0, y, dd - 1, 13, FALSE
-    EXPL_button ctx, "BROWSE", EXPL_W - 14 - 64, y - 1, 64, "BROWSE...", DLG_BTN_ACCENT
-    y = y + EXPL_ROW + 2
-    w = EXPL_check%(ctx, "GROUP_DIRS", x0, y, "STORE LAYER GROUPS IN FOLDERS (@GROUP@, A-Z a-z 0-9 _ -)", s.groupDirs _ANDALSO s.sheet = EXPL_SHEET_OFF, s.sheet <> EXPL_SHEET_OFF)
-    y = y + EXPL_ROW + 8
+    EXPL_reg "F:DEST", x0, EXPL_by%(y), dd - 1, EXPL_BOX + 1, FALSE
+    EXPL_button ctx, "BROWSE", xr - bw, y, bw, "BROWSE...", FALSE
+    y = y + EXPL_ROW
+    w = EXPL_check%(ctx, "GROUP_DIRS", x0, y, "STORE LAYER GROUPS IN FOLDERS (@GROUP@: LETTERS, DIGITS, _ AND -)", s.groupDirs _ANDALSO s.sheet = EXPL_SHEET_OFF, s.sheet <> EXPL_SHEET_OFF)
+    y = y + EXPL_ROW + EXPL_GAP
 
-    ' --- the bottom bar: the hint / what it will write, CANCEL, EXPORT ---
-    LINE (8, y)-(EXPL_W - 9, y), THEME.DIALOG_divider~&
-    y = y + 8
+    ' --- the bottom bar, as Settings': the hint / what it will write, EXPORT, CANCEL ---
+    LINE (1, y)-(EXPL_W - 2, y), THEME.DIALOG_divider~&
+    LINE (1, y + 1)-(EXPL_W - 2, y + SETTINGS_BTN_BAR_H - 2), THEME.DIALOG_bar_bg~&, BF
+    by = y + (SETTINGS_BTN_BAR_H - SETTINGS_BTN_H) \ 2
+    bw = EXPL_fit_w%("CANCEL", SETTINGS_BTN_W)
+    bx = EXPL_W - SETTINGS_PADDING - bw
+    EXPL_button_at ctx, "CANCEL", bx, by, bw, SETTINGS_BTN_H, "CANCEL", FALSE
+    bw = EXPL_fit_w%("EXPORT", SETTINGS_BTN_W)
+    bx = bx - 6 - bw
+    EXPL_button_at ctx, "EXPORT", bx, by, bw, SETTINGS_BTN_H, "EXPORT", FALSE
     t = _IIF(LEN(hint), hint, summary)
-    COLOR _IIF(isFlash, THEME.DIALOG_status_fg~&, _IIF(LEN(hint), THEME.DIALOG_label_fg~&, THEME.DIALOG_field_hint_fg~&))
-    _UPRINTSTRING (x0, y + 3), NEWIMG_fit$(t, EXPL_W - 14 - 150 - x0)
-    EXPL_reg "HINT", x0, y, EXPL_W - 14 - 150 - x0, 13, FALSE
-    EXPL_button ctx, "CANCEL", EXPL_W - 14 - 146, y - 1, 68, "CANCEL", DLG_BTN_CANCEL
-    EXPL_button ctx, "EXPORT", EXPL_W - 14 - 72, y - 1, 72, "EXPORT", DLG_BTN_PRIMARY
-    EXPL_H = y + EXPL_ROW + 10
+    COLOR _IIF(isFlash, THEME.DIALOG_status_fg~&, THEME.DIALOG_label_fg~&)
+    _UPRINTSTRING (x0, DIALOG_ink_y%(by, SETTINGS_BTN_H + 1)), NEWIMG_fit$(t, bx - 12 - x0)
+    EXPL_reg "HINT", x0, by, bx - 12 - x0, SETTINGS_BTN_H + 1, FALSE
+    EXPL_H = y + SETTINGS_BTN_BAR_H
 END SUB
 
 
@@ -466,36 +567,38 @@ SUB EXPL_list_box (kind AS INTEGER, n AS INTEGER, x AS INTEGER, y AS INTEGER, w 
     rows = _MIN(n, 12)
     SELECT CASE kind
         CASE EXPL_LIST_PRESETS
-            x = EXPL_FX(EXPL_F_NAME): y = EXPL_FY(EXPL_F_NAME) + 14: w = EXPL_FW(EXPL_F_NAME) + 12
+            x = EXPL_FX(EXPL_F_NAME) + 1: y = EXPL_FY(EXPL_F_NAME) + EXPL_BOX + 2: w = EXPL_FW(EXPL_F_NAME) + EXPL_BOX - 2
         CASE EXPL_LIST_DEST
-            x = EXPL_FX(EXPL_F_DEST): w = EXPL_FW(EXPL_F_DEST) + 12
-            y = EXPL_FY(EXPL_F_DEST) - rows * 12 - 2
+            x = EXPL_FX(EXPL_F_DEST) + 1: w = EXPL_FW(EXPL_F_DEST) + EXPL_BOX - 2
+            y = EXPL_FY(EXPL_F_DEST) - rows * EXPL_LROW - 1
         CASE ELSE
             ok = EXPL_rect%("OTHER", bx, by, bw, bh)
-            x = bx: y = by + bh + 1: w = bw
+            x = bx + 1: y = by + bh + 1: w = bw - 2
     END SELECT
 END SUB
 
+''
+' The open list: rows EXPL_LROW tall under a border, the text centred in each.
 SUB EXPL_list_draw (ctx AS DIALOG_CTX, kind AS INTEGER, names() AS STRING, n AS INTEGER, top AS INTEGER, sel AS INTEGER)
     DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, rows AS INTEGER, i AS INTEGER, r AS INTEGER, ty AS INTEGER
     EXPL_list_box kind, n, x, y, w, rows
-    LINE (x - 1, y - 1)-(x + w, y + rows * 12), THEME.DIALOG_list_border~&, B
+    LINE (x - 1, y - 1)-(x + w, y + rows * EXPL_LROW), THEME.DIALOG_list_border~&, B
     FOR i = 1 TO rows
-        r = top + i: ty = y + (i - 1) * 12
+        r = top + i: ty = y + (i - 1) * EXPL_LROW
         IF r > n THEN EXIT FOR
-        IF DIALOG_point_in%(ctx, x, ty, w, 12) THEN
-            LINE (x, ty)-(x + w - 1, ty + 11), THEME.DIALOG_list_hover_bg~&, BF
+        IF DIALOG_point_in%(ctx, x, ty, w - 1, EXPL_LROW - 1) THEN
+            LINE (x, ty)-(x + w - 1, ty + EXPL_LROW - 1), THEME.DIALOG_list_hover_bg~&, BF
             COLOR THEME.DIALOG_list_hover_fg~&
         ELSEIF r = sel THEN
-            LINE (x, ty)-(x + w - 1, ty + 11), THEME.DIALOG_list_sel_bg~&, BF
+            LINE (x, ty)-(x + w - 1, ty + EXPL_LROW - 1), THEME.DIALOG_list_sel_bg~&, BF
             COLOR THEME.DIALOG_list_sel_fg~&
         ELSE
-            LINE (x, ty)-(x + w - 1, ty + 11), THEME.DIALOG_list_bg~&, BF
+            LINE (x, ty)-(x + w - 1, ty + EXPL_LROW - 1), THEME.DIALOG_list_bg~&, BF
             COLOR THEME.DIALOG_list_fg~&
         END IF
-        _UPRINTSTRING (x + 3, ty + 2), NEWIMG_fit$(_IIF(kind = EXPL_LIST_OTHER, UCASE$(names(r)), names(r)), w - 6)
+        _UPRINTSTRING (DIALOG_ink_left%(x - 1), DIALOG_ink_y%(ty, EXPL_LROW)), NEWIMG_fit$(_IIF(kind = EXPL_LIST_OTHER, UCASE$(names(r)), names(r)), w - DIALOG_TEXT_PAD * 2)
     NEXT i
-    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "LIST", x - 1, y - 1, w + 2, rows * 12 + 1, "@EXPL_list_draw"
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "LIST", x - 1, y - 1, w + 2, rows * EXPL_LROW + 1, "@EXPL_list_draw"
 END SUB
 
 
@@ -542,7 +645,7 @@ FUNCTION EXPL_dialog% (spec AS EXPL_SPEC)
     TI_set_font 8, tiW, tiH
     FOR f = 1 TO EXPL_F_COUNT
         EXPL_FX(f) = -1000: EXPL_FY(f) = -1000: EXPL_FW(f) = 44
-        EXPL_TI(f) = TI_create%(EXPL_FX(f), EXPL_FY(f), EXPL_FW(f), 13)
+        EXPL_TI(f) = TI_create%(EXPL_FX(f), EXPL_FY(f), EXPL_FW(f), EXPL_BOX + 1)
         IF EXPL_TI(f) > 0 THEN
             TI_inputs(EXPL_TI(f)).multiline = FALSE
             TI_inputs(EXPL_TI(f)).proportional = TRUE
@@ -553,6 +656,7 @@ FUNCTION EXPL_dialog% (spec AS EXPL_SPEC)
                 CASE ELSE: TI_inputs(EXPL_TI(f)).maxLen = 250
             END SELECT
             NEWIMG_field_theme EXPL_TI(f), tiFont, tiW, tiH
+            TI_inputs(EXPL_TI(f)).theme.placeholderColor = THEME.DIALOG_toggle_fg~& ' (readable, as Settings' grey text)
         END IF
     NEXT f
     EXPL_fields_show s
@@ -583,8 +687,8 @@ FUNCTION EXPL_dialog% (spec AS EXPL_SPEC)
                 IF listTop < 0 THEN listTop = 0
             END IF
             IF ctx.justClicked THEN
-                IF DIALOG_point_in%(ctx, listX, listY, listW, listRows * 12) THEN
-                    i = listTop + (ctx.my - listY) \ 12 + 1
+                IF DIALOG_point_in%(ctx, listX, listY, listW - 1, listRows * EXPL_LROW - 1) THEN
+                    i = listTop + (ctx.my - listY) \ EXPL_LROW + 1
                     IF i >= 1 _ANDALSO i <= listN THEN
                         SELECT CASE listOpen
                             CASE EXPL_LIST_PRESETS
@@ -883,7 +987,7 @@ FUNCTION EXPL_qa_lines$ (ctx AS DIALOG_CTX, s AS EXPL_SPEC, listOpen AS INTEGER,
             NEXT i
             r = r + lf
             FOR i = 1 TO lr
-                r = r + "EXPLC ROW" + _TRIM$(STR$(i)) + DOCK_n$(ctx.x + lx) + DOCK_n$(ctx.y + ly + (i - 1) * 12) + DOCK_n$(lw) + " 12 0" + lf
+                r = r + "EXPLC ROW" + _TRIM$(STR$(i)) + DOCK_n$(ctx.x + lx) + DOCK_n$(ctx.y + ly + (i - 1) * EXPL_LROW) + DOCK_n$(lw) + DOCK_n$(EXPL_LROW) + " 0" + lf
             NEXT i
         END IF
     END IF
