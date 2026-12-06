@@ -4,8 +4,8 @@
 # presets make a ready-to-type document (GUI/NEW-IMAGE.BM, GUI/NEW-IMAGE-OPTS.BM;
 # ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/*.nip).
 #
-#   - ANSI 80X25: 640 x 400, EGA, QB64's 8x16 font (_FONT 16), gray on black (BG as set)
-#   - ANSI 80X50: 640 x 400, EGA, QB64's 8x8 font (_FONT 8), gray on black (BG as set)
+#   - ANSI 80X25: 640 x 400, EGA, QB64's 8x16 font (_FONT 16), gray on black
+#   - ANSI 80X50: 640 x 400, EGA, QB64's 8x8 font (_FONT 8), gray on black
 #   - C=64 PETSCII: 320 x 200 on C=64 blue, the C=64 palette, the PETSCII font,
 #     light blue
 #   - PET PETSCII: 320 x 200 on black, the 2-colour PET palette, the PET PETSCII
@@ -76,8 +76,8 @@ check_system() {
     screenshot "new-image-$nm-made"
 }
 
-check_system "ANSI 80X25"   640 400 -        "EGA (16).GPL" "QB64 8x16"             AAAAAAFF 000000FF
-check_system "ANSI 80X50"   640 400 -        "EGA (16).GPL" "QB64 8x8"              AAAAAAFF 000000FF
+check_system "ANSI 80X25"   640 400 000000FF "EGA (16).GPL" "QB64 8x16"             AAAAAAFF 000000FF
+check_system "ANSI 80X50"   640 400 000000FF "EGA (16).GPL" "QB64 8x8"              AAAAAAFF 000000FF
 check_system "C=64 PETSCII" 320 200 2E2C9BFF "C=64 (16).GPL" "PETSCII unshifted 8x8" 706DEBFF 2E2C9BFF
 check_system "PET PETSCII"  320 200 000000FF "PET (2).GPL"  "PETSCII PET 8x8"       41FF00FF 000000FF
 assert_no_crash

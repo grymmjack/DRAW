@@ -6,7 +6,7 @@ theme can override any of them with its own `IMAGES/NEW-IMAGE/SYSTEMS/<name>.png
 
 2026-12-06: Rick drew 15 of them by hand (`Amiga`, `Apple ][e`, `Apple Mac`, `Atari 800`,
 `Atari 2600`, `Atari ST`, `BBC Micro`, `C=64`, `Gameboy`, `IBM PC`, `NES`, `SNES`, `Teletext`,
-`VIC=20`, `ZX Spectrum`); they replaced the generated ones and the presets' `ICON=` lines name
+`VIC=20`, `ZX Spectrum`, later `SEGA Genesis`); they replaced the generated ones and the presets' `ICON=` lines name
 them. `place.sh` below writes the OLD names - never re-run it now.
 
 How the first set was made (2026-12-04) - a starting point to redraw by hand, so do not
