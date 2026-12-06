@@ -101,11 +101,11 @@ name with these in it: SYSTEMS - then a third tab with USER"; "oh yes AMIGA AND 
 
 - New zooms to fit (`ZOOM_fit_canvas`, centred between the docks).
 - 2X1 turns SHOW off; 1X1 puts it back as it opened.
-- The left pane has three tabs. **COMMON**: the size tiles. **SYSTEMS**: 38 shipped presets
+- The left pane has three tabs. **COMMON**: the size tiles. **SYSTEMS**: 35 shipped presets
   (`ASSETS/PRESETS/NEW-IMAGE/`, `NAME=` / `NOTE=` + size, pixel shape, grid, palette; BG,
   frames and layers are left as set). **USER**: the saved presets as tiles. Click loads,
   double-click makes the image.
-- Systems with wide pixels use 2X1 (Apple ][ lores, Atari 2600 / 400 / 5200 / 7800, BBC
+- Systems with wide pixels use 2X1 (Apple ][ lores, Atari 2600 / 400, BBC
   Micro mode 2, C=64 multicolor, Amstrad CPC mode 0); tile-based ones show an 8 x 8 grid
   (unsnapped). New palettes: VIC-20, Atari ST (low / medium), Amiga Workbench 1.3, TIC-80
   (Sweetie 16). Amiga lores, SNES and Genesis have no fixed palette and keep the current one.
