@@ -101,11 +101,11 @@ name with these in it: SYSTEMS - then a third tab with USER"; "oh yes AMIGA AND 
 
 - New zooms to fit (`ZOOM_fit_canvas`, centred between the docks).
 - 2X1 turns SHOW off; 1X1 puts it back as it opened.
-- The left pane has three tabs. **COMMON**: the size tiles. **SYSTEMS**: 38 shipped presets
+- The left pane has three tabs. **COMMON**: the size tiles. **SYSTEMS**: 35 shipped presets
   (`ASSETS/PRESETS/NEW-IMAGE/`, `NAME=` / `NOTE=` + size, pixel shape, grid, palette; BG,
   frames and layers are left as set). **USER**: the saved presets as tiles. Click loads,
   double-click makes the image.
-- Systems with wide pixels use 2X1 (Apple ][ lores, Atari 2600 / 400 / 5200 / 7800, BBC
+- Systems with wide pixels use 2X1 (Apple ][ lores, Atari 2600 / 400, BBC
   Micro mode 2, C=64 multicolor, Amstrad CPC mode 0); tile-based ones show an 8 x 8 grid
   (unsnapped). New palettes: VIC-20, Atari ST (low / medium), Amiga Workbench 1.3, TIC-80
   (Sweetie 16). Amiga lores, SNES and Genesis have no fixed palette and keep the current one.
@@ -125,6 +125,11 @@ Then (Rick: "pixel art them", with his EmuMovies icon download): every SYSTEMS t
 24 x 24 picture of its machine (`ICON=` in the preset, `IMAGES/NEW-IMAGE/SYSTEMS/` in the
 theme), the name and size beside it; these tiles are taller, 20 in view, the wheel scrolls
 the rest. QB and USER keep the short tiles. `DEV/new-image-icons/README.md`.
+
+2026-12-06: Rick's own hand-drawn pictures (up to 32 x 32) replace 15 of them. The SYSTEMS
+tiles became picture tiles (Rick: "we do not need to see the text name, we could make that a
+tooltip"): four a row, 56 x 48, the picture centred in a 32 x 32 slot with the size under it,
+the name a tooltip (Settings' `SW_TIP`), the NOTE on the hint line.
 
 ## Round 5: a preset sets up the whole drawing state (2026-12-05)
 

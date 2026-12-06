@@ -274,7 +274,11 @@ ni_click TAB1; nt_read
 [[ "$NT_TAB" == 1 && "${NT_N:-0}" -ge 30 && "$NT_NAMES" == *"|C=64 MULTICOLOR"* && "$NT_NAMES" == *"|ATARI ST LOW"* && "$NT_NAMES" == *"|AMIGA LORES PAL"* ]] \
     && pass "SYSTEMS: $NT_N shipped presets (C=64, Atari ST, Amiga...)" || fail "systems: tab $NT_TAB n $NT_N [$NT_NAMES]"
 ! grep -q '^NEWIMGC TILE1 ' "$NI_F" && pass "SYSTEMS hides the size tiles" || fail "tiles still listed on SYSTEMS"
-[[ "$NT_ICONS" == "$NT_N" && "${NT_MAX:-0}" -gt 0 ]] && pass "SYSTEMS: every tile has its icon ($NT_ICONS), the taller tiles scroll (max $NT_MAX)" || fail "icons $NT_ICONS / $NT_N, max scroll $NT_MAX"
+# every preset whose ICON= picture ships shows it (one Rick has still to draw shows its name instead)
+NT_WANT=0; for f in "$DRAW_ROOT"/ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/*.nip; do
+    ic=$(grep -m1 '^ICON=' "$f" | cut -d= -f2- | tr -d '\r'); [[ -n "$ic" && -f "$DRAW_ROOT/ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/$ic.png" ]] && NT_WANT=$((NT_WANT + 1))
+done
+[[ "$NT_ICONS" == "$NT_WANT" && "${NT_MAX:-0}" -gt 0 ]] && pass "SYSTEMS: every shipped picture shows ($NT_ICONS of $NT_N tiles), the taller tiles scroll (max $NT_MAX)" || fail "icons $NT_ICONS, want $NT_WANT of $NT_N, max scroll $NT_MAX"
 screenshot "new-image-systems"
 I=$(nt_idx "C=64 MULTICOLOR"); ni_click "LT${I:-0}"; nx_read; nt_read
 [[ "$NI_W $NI_H $NX_PX $NX_SHOW $NI_GW $NI_GH $NI_SNAP $NT_LIT" == "320 200 2 0 2 1 -1 $I" && "$NX_PAL" == "C=64 (16)" && "$NI_NAME" == "C=64 MULTICOLOR" ]] \

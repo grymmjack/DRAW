@@ -33,5 +33,7 @@ CONST DRW_VERSION% = 30
 ' PNG drAw chunk format version
 CONST DRW_CHUNK_VERSION% = 1
 
+DIM SHARED DRW_ONLY_LAYER AS INTEGER ' Export Layers: the one layer slot DRW_save writes (0 = the whole document; DRW_save_layer)
+
 ' Declare public API
 

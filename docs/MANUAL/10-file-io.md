@@ -16,7 +16,7 @@ File → New first asks about unsaved changes, then opens the **NEW IMAGE** dial
 | --- | --- |
 | Tabs (left) | **COMMON**: the size tiles. **SYSTEMS**: set-ups for old computers and consoles. **QB**: the QBasic / QB64 `SCREEN` modes. **USER**: your saved presets. The dialog opens on the tab you used last. |
 | Size tiles (COMMON) | 16×16 up to 3840×2160. Click one to set WIDTH and HEIGHT; double-click to make the image straight away. The tile matching the size you have typed lights up. |
-| SYSTEMS | One tile per machine, with a picture of it and its size: ANSI 80×25 / 80×50, Apple ][ lores / hires, Mac Classic, Atari 2600 / 400 / 800 / 5200 / 7800, Atari ST low / medium / high, Amiga lores (PAL, NTSC) and Workbench, BBC Micro, C=64 hires / multicolor, C=128 VDC, VIC-20, Teletext, ZX Spectrum, Amstrad CPC, CGA, EGA modes 1–4 (QBasic `SCREEN 7`–`10`), VGA, SVGA, Game Boy, NES, SNES, Genesis, MSX, PICO-8 and TIC-80. Clicking one sets the size, palette, pixel shape and grid it needs (the C=64 multicolor tile: 320×200, 2X1 wide pixels, the C=64 palette); the hint line says what it is. BG COLOR, # FRAMES and # LAYERS stay as you set them. Double-click to make the image straight away. Machines with no fixed palette (Amiga lores, SNES, Genesis) keep your current one. |
+| SYSTEMS | One tile per machine, a picture of it with its size under it (hover for its name): ANSI 80×25 / 80×50, Apple ][ lores / hires, Mac Classic, Atari 2600 / 400 / 800, Atari ST low / medium / high, Amiga lores (PAL, NTSC) and Workbench, BBC Micro, C=64 hires / multicolor, C=64 PETSCII, PET PETSCII, VIC-20, Teletext, ZX Spectrum, Amstrad CPC, CGA, EGA modes 1–4 (QBasic `SCREEN 7`–`10`), VGA, SVGA, Game Boy, NES, SNES, Genesis, MSX, PICO-8 and TIC-80. Clicking one sets the size, palette, pixel shape and grid it needs (the C=64 multicolor tile: 320×200, 2X1 wide pixels, the C=64 palette); the hint line says what it is. BG COLOR, # FRAMES and # LAYERS stay as you set them. Double-click to make the image straight away. Machines with no fixed palette (Amiga lores, SNES, Genesis) keep your current one. The text-mode ones (ANSI 80×25 / 80×50, C=64 PETSCII, PET PETSCII) also pick the Text tool in Character Mode with their font (QB64's 8×16 / 8×8, PETSCII, the PET's PETSCII), the character map and grid, and their colours: gray on EGA, light blue on C=64 blue, PET green on black. |
 | QB | One tile per `SCREEN` mode QB64 has: `SCREEN 0` text (80×25, 40×25, 80×50), 1, 2, 7, 8, 9, 10, 11, 12 and 13. Each sets the mode's size and palette (`SCREEN 13`: 320×200, VGA's 256 colors), with the grid set to its character cell (8×8, 8×14 or 8×16; shown for the text modes) so text and `LOCATE` positions line up. Click to load, double-click to make. |
 | USER | Your saved presets as tiles: click to load one, double-click to make it. |
 | WIDTH / HEIGHT | 1 – 4096 pixels. The **chain** icon beside WIDTH links them: change one and the other follows the shape they had when you linked them. The **flip** icon beside HEIGHT swaps them (portrait ↔ landscape). |
@@ -107,6 +107,7 @@ Drag a file from your desktop or file manager onto DRAW. Where you let go decide
 | Flatten & Save | `Ctrl+Alt+Shift+S` | Write the merged image back to the file you opened (or last saved), in the same format — no layers kept, no `.draw`. Asks for a name only for an untitled document, a `.draw` project, or a format DRAW cannot write (PSD, Aseprite, LBM, ANSI). |
 | Export Selection | `Ctrl+Alt+S` | Save just the selected region. |
 | Export Layer as PNG | Layer menu | One-click per-layer PNG. |
+| Export Layers… | File menu | Every layer as its own file, named after the layer — see *Export Layers* below. |
 | Export Brush as PNG | `F12` | Current custom brush. |
 | Export Again | `Ctrl+Shift+E` | Repeat the last File → Export As with the same format and file name — no dialog. Opening or creating another document forgets it. |
 
@@ -182,6 +183,44 @@ The signature feature: export your artwork as a self-contained `.bas` program. T
 <div align="center">
   <img src="images/ch04-symbol-layers.png" alt="Chapter 10 - QB64PE Project Export Source Code" style="max-width: 6.0in; width: 90%; height: auto;" />
 </div>
+
+<div class="page-break"></div>
+
+## Export Layers — Every Layer as Its Own File
+
+> 🎯 **Goal:** Get each layer out as a separate image named after the layer — for a game's sprites, a web page, or another program — with the files that describe where each one goes.
+
+**File → Export Layers…** opens a dialog set out top to bottom:
+
+<div align="center">
+  <img src="images/ch10-export-layers.png" alt="Chapter 10 - the Export Layers dialog: a packed sprite sheet with JSON, CSV, BAS data and source" style="max-width: 6.0in; width: 90%; height: auto;" />
+</div>
+
+| Section | Choices |
+| --- | --- |
+| **PRESET** | Type a name and **SAVE** to keep every choice below; the arrow lists your presets (pick one to load it); **DELETE** removes the preset named (it asks first, and is red only when that name is a saved preset). |
+| **LAYERS TO EXPORT** | **ALL LAYERS**, **VISIBLE LAYERS** (its eye on and every group above it shown) or **NAMED LAYERS** (only layers you renamed — not the automatic `Layer 3`). Group rows have no pixels of their own: their layers are exported, and the group gives `@GROUP@` and folders. **TRIM TO CONTENT** (on) makes each file just the layer's pixels, and `@POS_X@` / `@POS_Y@` say where it sat; off, every file is the whole canvas. **SKIP EMPTY** (on) writes nothing for a layer with no pixels. **RENDER BLEND MODES** (on) exports each layer as you see it: its opacity, and its groups', in the file's transparency, and its blend mode worked out against the layers below it. Stacked in order with no blend mode — in a game engine, a web page, or the generated `.bas` — the files look exactly like your picture. Off, each file holds the layer's own pixels. |
+| **FILE TYPE** | **PNG**, **GIF**, **DRAW** (a `.draw` holding that layer alone, the whole canvas, at 100 %) or **OTHER**: BMP, JPG, TGA, HDR, ICO, QOI. |
+| **EXPORT SOURCE CODE (.BAS)** | Also writes `@DOC_NAME@.bas`, a QB64-PE program that puts the picture back together, each layer at its place, bottom up. **EMBEDDED ($EMBED)** builds the images into the program, **EMBEDDED (DATA)** holds the pixels in DATA lines (no image files needed — the only choice for the DRAW type), **SIDECAR (_PUTIMAGE)** loads the exported files from beside it. |
+| **FILE NAMING** | **LAYER NAME AS-IS**, or **CUSTOM** with a template. Click a var under it to add it: `@DOC_NAME@ @GROUP@ @LAYER@ @WIDTH@ @HEIGHT@ @POS_X@ @POS_Y@ @MAG_PERC@ @INDEX@`. Characters a file name can't hold become `_`; a name used twice gets `-2`, `-3`. |
+| **MAGNIFICATION** | Any number of 50 %, 100 %, 200 %, 300 % and a CUSTOM 25–1000 % (nearest neighbour, so pixels stay sharp). Each one is a full set of files; with more than one, and no `@MAG_PERC@` in the name, `-100`, `-200`… is added. |
+| **PACK AS SPRITE SHEET** | **OFF** (separate files), **HORIZONTAL**, **VERTICAL** or **PACKED** (rows, tallest first). A sheet `@DOC_NAME@-sheet` replaces the separate files, one per magnification. **POWER OF 2 SIZE** rounds its width and height up to 16, 32, 64… |
+| **DATA FILES** | **JSON SIDE CAR** (`@DOC_NAME@.json`, the TexturePacker "hash" layout most engines read), **BAS DATA** (`@DOC_NAME@-data.bas`: the rectangles in DATA lines and a reader), **BAS UDT SPRITESHEET** (`@DOC_NAME@-sprites.bas`: a `TYPE`, the rectangles, a draw SUB and a demo), **CSV DATA** (`@DOC_NAME@.csv`, one line per file from the template; the vars above plus `@FILE@ @SHEET_X@ @SHEET_Y@`). They describe what was written, with or without a sheet. |
+| **DESTINATION** | The folder (made if it isn't there). The arrow lists the last 9 folders you exported to, and the dialog opens on the last one; **BROWSE…** picks one. **STORE LAYER GROUPS IN FOLDERS** puts a grouped layer in a folder named after its group (nested groups nest; names cut to `A-Z a-z 0-9 _ -`). |
+
+The line at the bottom says how many layers and files the choices make (or, under the mouse, what a control does). **EXPORT** writes them — if any are already there it asks before replacing them — and the status bar says how many were written. `Esc` or **CANCEL** closes without writing; `Tab` moves between the text fields; `Enter` exports (in the PRESET name it saves). The dialog opens next time with the choices you last exported with.
+
+With RENDER BLEND MODES on, a layer's file is how it looks over the layers below it; layers above it don't cover it. A hidden layer (ALL LAYERS) is exported as it would look if shown. The DRAW type keeps opacity and blend mode as the layer's own settings in each `.draw`, so the checkbox is greyed for it unless the source code is on (the program draws the layers as seen).
+
+From the command line, the same export runs without the dialog:
+
+```bash
+DRAW art.draw --export-layers out/                                   # the last export's choices (or the defaults)
+DRAW art.draw --export-layers out/ --export-layers-preset "Game sheet"   # a saved preset (or a .elp file)
+DRAW art.draw --export-layers out/ --export-layers-set SHEET=PACKED --export-layers-set JSON=1
+```
+
+`--export-layers-set KEY=VALUE` can be repeated; the keys are those of a preset file (`<data>/EXPORT-LAYERS-PRESETS/*.elp`: `WHICH`, `TYPE`, `SHEET`, `MAG_200`…).
 
 <div class="page-break"></div>
 

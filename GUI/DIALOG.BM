@@ -666,7 +666,6 @@ END FUNCTION
 '
 SUB DIALOG_button_paint (ctx AS DIALOG_CTX, bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, label AS STRING, colNormal AS _UNSIGNED LONG, colHover AS _UNSIGNED LONG, colBorder AS _UNSIGNED LONG, colText AS _UNSIGNED LONG)
     DIM bg    AS _UNSIGNED LONG
-    DIM fontH AS INTEGER
     IF ctx.mx >= bx AND ctx.mx <= bx + bw AND ctx.my >= by AND ctx.my <= by + bh THEN
         bg~& = colHover~&
     ELSE
@@ -674,15 +673,13 @@ SUB DIALOG_button_paint (ctx AS DIALOG_CTX, bx AS INTEGER, by AS INTEGER, bw AS 
     END IF
     LINE (bx, by)-(bx + bw, by + bh), bg~&, BF
     LINE (bx, by)-(bx + bw, by + bh), colBorder~&, B
-    fontH% = DIALOG_font_height%(ctx)
     COLOR colText~&
-    _UPRINTSTRING (bx + (bw - _PRINTWIDTH(UCASE$(label))) \ 2, by + (bh - fontH%) \ 2), UCASE$(label)
+    _UPRINTSTRING (DIALOG_ink_x%(bx, bw + 1, UCASE$(label)), DIALOG_ink_y%(by, bh + 1)), UCASE$(label)
 END SUB
 
 
 ''
 ' Draw a toggle (radio-style) button — blue when selected, gray otherwise.
-' @param ctx DIALOG_CTX Dialog context (reserved for future font/scale use)
 ' @param bx INTEGER - Left X of the toggle button
 ' @param by INTEGER - Top Y of the toggle button
 ' @param bw INTEGER - Width of the toggle button
@@ -690,9 +687,8 @@ END SUB
 ' @param label STRING - Text drawn centered inside the button
 ' @param selected INTEGER - TRUE to render selected (blue) style, FALSE for gray
 '
-SUB DIALOG_draw_toggle (ctx AS DIALOG_CTX, bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, label AS STRING, selected AS INTEGER)
+SUB DIALOG_draw_toggle (bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, label AS STRING, selected AS INTEGER)
     DIM bg    AS _UNSIGNED LONG, fg AS _UNSIGNED LONG, border AS _UNSIGNED LONG
-    DIM fontH AS INTEGER
     IF selected THEN
         bg~&     = THEME.DIALOG_toggle_sel_bg~&
         fg~&     = THEME.DIALOG_toggle_sel_fg~&
@@ -705,8 +701,7 @@ SUB DIALOG_draw_toggle (ctx AS DIALOG_CTX, bx AS INTEGER, by AS INTEGER, bw AS I
     LINE (bx, by)-(bx + bw, by + bh), bg~&, BF
     LINE (bx, by)-(bx + bw, by + bh), border~&, B
     COLOR fg~&
-    fontH% = DIALOG_font_height%(ctx)
-    _UPRINTSTRING (bx + (bw - _PRINTWIDTH(UCASE$(label))) \ 2, by + (bh - fontH%) \ 2), UCASE$(label)
+    _UPRINTSTRING (DIALOG_ink_x%(bx, bw + 1, UCASE$(label)), DIALOG_ink_y%(by, bh + 1)), UCASE$(label)
     IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "TOGGLE " + UCASE$(label), bx, by, bw + 1, bh + 1, "@DIALOG_draw_toggle"
 END SUB
 
@@ -853,9 +848,8 @@ SUB DIALOG_dropdown_draw (ctx AS DIALOG_CTX, id AS INTEGER, x AS INTEGER, y AS I
     LINE (x, y)-(x + w, y + DIALOG_DD_BOXH%), THEME.DIALOG_field_border~&, B
     DIM lbl AS STRING : lbl$ = ""
     IF value >= 0 AND value < count THEN lbl$ = labels$(value)
-    DIM fh  AS INTEGER : fh% = DIALOG_font_height%(ctx)
     COLOR THEME.DIALOG_field_fg~&
-    _UPRINTSTRING (x + 4, y + (DIALOG_DD_BOXH% - fh%) \ 2), UCASE$(lbl$)
+    _UPRINTSTRING (DIALOG_ink_left%(x), DIALOG_ink_y%(y, DIALOG_DD_BOXH% + 1)), UCASE$(lbl$)
     ' down-triangle on the right edge
     DIM ax  AS INTEGER : ax% = x + w - 10
     DIM ay  AS INTEGER : ay% = y + DIALOG_DD_BOXH% \ 2 - 2
@@ -896,7 +890,7 @@ SUB DIALOG_dropdown_overlay (ctx AS DIALOG_CTX)
         ELSE
             COLOR THEME.DIALOG_list_fg~&
         END IF
-        _UPRINTSTRING (lx% + 4, ry% + (DIALOG_DD_ROWH% - fh%) \ 2), UCASE$(DIALOG_DD_LABELS$(idx%))
+        _UPRINTSTRING (DIALOG_ink_left%(lx%), DIALOG_ink_y%(ry%, DIALOG_DD_ROWH%)), UCASE$(DIALOG_DD_LABELS$(idx%))
     NEXT r%
     IF DIALOG_DD_COUNT% > DIALOG_DD_MAXVIS% THEN
         COLOR THEME.DIALOG_list_fg~&
@@ -979,7 +973,7 @@ SUB DIALOG_draw_slider (ctx AS DIALOG_CTX, sx AS INTEGER, sy AS INTEGER, sw AS I
     DIM valStr AS STRING
     valStr$ = UCASE$(_TRIM$(STR$(value)) + units)
     COLOR THEME.DIALOG_slider_value_fg~&
-    _UPRINTSTRING (sx + (sw - _PRINTWIDTH(valStr$)) \ 2, sy + 3), valStr$
+    _UPRINTSTRING (DIALOG_ink_x%(sx, sw + 1, valStr$), DIALOG_ink_y%(sy, sh + 1)), valStr$
 
     ' Label above the track (if provided)
     IF LEN(label) > 0 THEN
@@ -1007,6 +1001,128 @@ SUB DIALOG_blit (ctx AS DIALOG_CTX)
     THEMEED_dialog_present ctx.imgHandle, ctx.w, ctx.h, ctx.x * ctx.scale, ctx.y * ctx.scale, ctx.scale ' Theme Edit: inspector over the dialog
     _DISPLAY
     _LIMIT CFG.FPS_DIALOG%
+END SUB
+
+''
+' Text in a box, centred by its INK - the capitals - rather than by the font's
+' line height, so there are as many empty rows above the letters as below them
+' (Rick 2026-12-06: "if there is 2px padding on the top it should have 2px
+' padding on the bottom"). The font's line height puts the capitals high in a
+' box (Tiny5: 4 rows above, 8 below in Settings' 18 px boxes). Every box text in
+' DRAW's dialogs goes through these. Use the current _DEST's _FONT.
+' @param boxY INTEGER - the box's top row
+' @param rows INTEGER - rows it covers: LINE (x, y)-(x2, y + h) covers h + 1.
+'        rows - ink height even = exactly as many rows above as below (Tiny5's
+'        capitals are 5 rows, so an odd number of rows)
+' @return INTEGER - the y for _UPRINTSTRING
+'
+FUNCTION DIALOG_ink_y% (boxY AS INTEGER, rows AS INTEGER)
+    DIALOG_ink_measure
+    IF DIALOG_INK_H < 1 THEN
+        DIALOG_ink_y% = boxY + (rows - _UFONTHEIGHT(_FONT)) \ 2
+    ELSE
+        DIALOG_ink_y% = boxY + (rows - DIALOG_INK_H) \ 2 - DIALOG_INK_TOP
+    END IF
+END FUNCTION
+
+''
+' The x that centres text$'s ink across a box (as many empty columns left of
+' the letters as right of them). Text is printed as given - pass it uppercased.
+' @param boxX INTEGER - the box's left column
+' @param cols INTEGER - columns it covers (LINE (x, y)-(x + w, y2) = w + 1)
+' @param text STRING - the text to be printed
+' @return INTEGER - the x for _UPRINTSTRING
+'
+FUNCTION DIALOG_ink_x% (boxX AS INTEGER, cols AS INTEGER, text AS STRING)
+    DIALOG_ink_measure
+    DIALOG_ink_x% = boxX + (cols - DIALOG_ink_w%(text)) \ 2 - DIALOG_INK_LEAD
+END FUNCTION
+
+''
+' text$'s inked width: _UPRINTWIDTH without the font's side bearings.
+'
+FUNCTION DIALOG_ink_w% (text AS STRING)
+    DIALOG_ink_measure
+    IF LEN(text) = 0 THEN EXIT FUNCTION
+    DIALOG_ink_w% = _UPRINTWIDTH(text) - DIALOG_INK_LEAD - DIALOG_INK_TRAIL
+END FUNCTION
+
+''
+' The x for left-aligned text in a box: DIALOG_TEXT_PAD empty columns between
+' the border and the first letter.
+' @param boxX INTEGER - the box's left column (its border)
+'
+FUNCTION DIALOG_ink_left% (boxX AS INTEGER)
+    DIALOG_ink_measure
+    DIALOG_ink_left% = boxX + 1 + DIALOG_TEXT_PAD - DIALOG_INK_LEAD
+END FUNCTION
+
+''
+' Measure the current font's capitals (DIALOG_INK_*), once per font: print
+' them into a scratch image and find the inked rows and columns. Kept for the
+' last 8 fonts; a font handle reused for another font (a theme change) is
+' caught by its line height and width.
+'
+SUB DIALOG_ink_measure
+    CONST CAPS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    STATIC cFont(1 TO 8) AS LONG, cSig(1 TO 8) AS LONG, cTop(1 TO 8) AS INTEGER, cH(1 TO 8) AS INTEGER
+    STATIC cLead(1 TO 8) AS INTEGER, cTrail(1 TO 8) AS INTEGER, cN AS INTEGER, cNext AS INTEGER
+    DIM f AS LONG, sig AS LONG, i AS INTEGER, hit AS INTEGER
+    f = _FONT
+    sig = _UFONTHEIGHT(f) * 4096& + _UPRINTWIDTH(CAPS)
+    FOR i = 1 TO cN
+        IF cFont(i) = f _ANDALSO cSig(i) = sig THEN hit = i: EXIT FOR
+    NEXT i
+    IF hit = 0 THEN
+        IF cN < 8 THEN
+            cN = cN + 1: hit = cN
+        ELSE
+            cNext = cNext MOD 8 + 1: hit = cNext
+        END IF
+        cFont(hit) = f: cSig(hit) = sig
+        DIALOG_ink_scan f, CAPS, cTop(hit), cH(hit), cLead(hit), cTrail(hit)
+    END IF
+    DIALOG_INK_TOP = cTop(hit): DIALOG_INK_H = cH(hit)
+    DIALOG_INK_LEAD = cLead(hit): DIALOG_INK_TRAIL = cTrail(hit)
+END SUB
+
+''
+' Print text$ in font f into a scratch image and return its ink box relative
+' to the _UPRINTSTRING position (inkH = 0 when nothing inked).
+'
+SUB DIALOG_ink_scan (f AS LONG, text AS STRING, inkTop AS INTEGER, inkH AS INTEGER, lead AS INTEGER, trail AS INTEGER)
+    DIM oldD AS LONG, oldS AS LONG, img AS LONG, w AS INTEGER, h AS INTEGER, oy AS INTEGER
+    DIM x AS INTEGER, y AS INTEGER, top AS INTEGER, bot AS INTEGER, lft AS INTEGER, rgt AS INTEGER
+    inkTop = 0: inkH = 0: lead = 0: trail = 0
+    oldD = _DEST: oldS = _SOURCE
+    w = _UPRINTWIDTH(text)
+    oy = _UFONTHEIGHT(f)
+    IF w < 1 _ORELSE oy < 1 THEN EXIT SUB
+    h = oy * 3
+    img = _NEWIMAGE(w + 2, h, 32)
+    IF img >= -1 THEN EXIT SUB
+    _DEST img: _SOURCE img
+    _FONT f
+    CLS , _RGB32(0, 0, 0)
+    COLOR _RGB32(255, 255, 255), _RGBA32(0, 0, 0, 0)
+    _UPRINTSTRING (0, oy), text
+    top = -1: lft = w + 2: rgt = -1
+    FOR y = 0 TO h - 1
+        FOR x = 0 TO w + 1
+            IF POINT(x, y) <> _RGB32(0, 0, 0) THEN
+                IF top < 0 THEN top = y
+                bot = y
+                IF x < lft THEN lft = x
+                IF x > rgt THEN rgt = x
+            END IF
+        NEXT x
+    NEXT y
+    _DEST oldD: _SOURCE oldS
+    _FREEIMAGE img
+    IF top < 0 THEN EXIT SUB
+    inkTop = top - oy: inkH = bot - top + 1
+    lead = lft: trail = w - 1 - rgt
+    IF trail < 0 THEN trail = 0
 END SUB
 
 ''

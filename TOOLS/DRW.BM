@@ -104,6 +104,27 @@ END FUNCTION
 ' =============================================================================
 
 ''
+' TRUE when DRW_save_binary writes layer slot i: a live layer - and, while
+' DRW_ONLY_LAYER% is set (Export Layers' one-layer .draw), only that one.
+FUNCTION DRW_saves% (i AS INTEGER)
+    IF LAYERS(i).imgHandle& >= -1 THEN EXIT FUNCTION
+    IF DRW_ONLY_LAYER% <> 0 _ANDALSO i <> DRW_ONLY_LAYER% THEN EXIT FUNCTION
+    DRW_saves% = TRUE
+END FUNCTION
+
+
+''
+' Save layer slot L alone as the .draw file f (Export Layers): its pixels, name,
+' opacity, blend and (text / AI layers) settings, the palette and the tool
+' state; no other layer, no undo, no frames / clips / lanes / recording.
+SUB DRW_save_layer (f AS STRING, L AS INTEGER)
+    DRW_ONLY_LAYER% = L
+    DRW_save f
+    DRW_ONLY_LAYER% = 0
+END SUB
+
+
+''
 ' Save current project to binary format (internal helper for PNG pipeline)
 ' This is the legacy DRW1 binary format used as the drAw chunk payload.
 ' @param filename STRING Path to write the binary project data to
@@ -148,7 +169,7 @@ SUB DRW_save_binary (filename AS STRING)
     ' Count active layers
     layerCount% = 0
     FOR i% = 1 TO MAX_LAYERS
-        IF LAYERS(i%).imgHandle& < -1 THEN
+        IF DRW_saves%(i%) THEN
             layerCount% = layerCount% + 1
         END IF
     NEXT i%
@@ -159,7 +180,7 @@ SUB DRW_save_binary (filename AS STRING)
     DIM seqIdx          AS INTEGER
     seqIdx% = 0
     FOR i% = 1 TO MAX_LAYERS
-        IF LAYERS(i%).imgHandle& < -1 THEN
+        IF DRW_saves%(i%) THEN
             seqIdx% = seqIdx% + 1
             slotToSeq%(i%) = seqIdx%
         END IF
@@ -167,6 +188,7 @@ SUB DRW_save_binary (filename AS STRING)
     DIM remappedCurrent AS INTEGER
     IF CURRENT_LAYER% >= 1 AND CURRENT_LAYER% <= MAX_LAYERS THEN
         remappedCurrent% = slotToSeq%(CURRENT_LAYER%)
+        IF remappedCurrent% = 0 THEN remappedCurrent% = 1 ' (one layer saved - Export Layers' .draw: not the current one)
     ELSE
         remappedCurrent% = 1
     END IF
@@ -174,15 +196,17 @@ SUB DRW_save_binary (filename AS STRING)
 
     ' Save each layer
     FOR i% = 1 TO MAX_LAYERS
-        IF LAYERS(i%).imgHandle& < -1 THEN
+        IF DRW_saves%(i%) THEN
             ' Layer properties
             nameFixed$ = LAYERS(i%).name
             PUT #fh%, , nameFixed$
             tmpInt% = LAYERS(i%).visible%
+            IF DRW_ONLY_LAYER% <> 0 THEN tmpInt% = TRUE ' (alone, a hidden layer would open as an empty picture)
             PUT #fh%, , tmpInt%
             tmpInt% = LAYERS(i%).opacity%
             PUT #fh%, , tmpInt%
             tmpInt% = LAYERS(i%).zIndex%
+            IF DRW_ONLY_LAYER% <> 0 THEN tmpInt% = 1 ' (alone: the bottom of the stack)
             PUT #fh%, , tmpInt%
             tmpInt% = LAYERS(i%).blendMode%
             PUT #fh%, , tmpInt%
@@ -196,6 +220,7 @@ SUB DRW_save_binary (filename AS STRING)
             ' v24: Group fields
             tmpInt% = LAYERS(i%).layerType%
             IF tmpInt% = LAYER_TYPE_CLIP THEN tmpInt% = LAYER_TYPE_IMAGE ' its pixels as a plain layer; the clip rides in drCl (TOOLS/CLIP)
+            IF DRW_ONLY_LAYER% <> 0 _ANDALSO (tmpInt% = LAYER_TYPE_SYMBOL_PARENT _ORELSE tmpInt% = LAYER_TYPE_SYMBOL_CHILD) THEN tmpInt% = LAYER_TYPE_IMAGE ' (alone: no symbol to link to)
             PUT #fh%, , tmpInt%
             ' Remap parentGroupIdx from sparse slot to sequential write index
             IF LAYERS(i%).parentGroupIdx% >= 1 AND LAYERS(i%).parentGroupIdx% <= MAX_LAYERS THEN
@@ -213,6 +238,7 @@ SUB DRW_save_binary (filename AS STRING)
             DIM tmpSymLong   AS LONG
             DIM tmpSymSingle AS SINGLE
             tmpSymLong& = LAYERS(i%).symbolParentId&
+            IF DRW_ONLY_LAYER% <> 0 THEN tmpSymLong& = 0
             PUT #fh%, , tmpSymLong&
             tmpInt% = FALSE ' symbolParentDirty always saved AS FALSE
             PUT #fh%, , tmpInt%
@@ -384,6 +410,7 @@ SUB DRW_save_binary (filename AS STRING)
     ' text layer sitting in a slot > LAYER_COUNT% after a mid-stack delete → its editable text is
     ' lost on save). Both the count pass and the serialize pass below must match.
     FOR tlSi% = 1 TO MAX_LAYERS
+        IF DRW_saves%(tlSi%) = 0 THEN _CONTINUE ' (Export Layers' one-layer .draw: only that layer)
         IF LAYERS(tlSi%).layerType% = LAYER_TYPE_TEXT AND LAYERS(tlSi%).textDataIdx% >= 1 THEN
             DIM tlSPoolIdx AS INTEGER
             tlSPoolIdx% = LAYERS(tlSi%).textDataIdx%
@@ -393,6 +420,7 @@ SUB DRW_save_binary (filename AS STRING)
     PUT #fh%, , tlSaveCount%
 
     FOR tlSi% = 1 TO MAX_LAYERS
+        IF DRW_saves%(tlSi%) = 0 THEN _CONTINUE ' (Export Layers' one-layer .draw: only that layer)
         IF LAYERS(tlSi%).layerType% = LAYER_TYPE_TEXT AND LAYERS(tlSi%).textDataIdx% >= 1 THEN
             DIM tlSPool AS INTEGER
             tlSPool% = LAYERS(tlSi%).textDataIdx%
@@ -576,6 +604,7 @@ SUB DRW_save_binary (filename AS STRING)
     aiSaveCount% = 0
     ' BUG-26: same sparse-array fix as the text layers above (loop MAX_LAYERS, store slotToSeq%).
     FOR aiSi% = 1 TO MAX_LAYERS
+        IF DRW_saves%(aiSi%) = 0 THEN _CONTINUE ' (Export Layers' one-layer .draw: only that layer)
         IF LAYERS(aiSi%).layerType% = LAYER_TYPE_AI AND LAYERS(aiSi%).aiDataIdx% >= 1 THEN
             IF AI_LAYER_DATA(LAYERS(aiSi%).aiDataIdx%).used THEN aiSaveCount% = aiSaveCount% + 1
         END IF
@@ -583,6 +612,7 @@ SUB DRW_save_binary (filename AS STRING)
     PUT #fh%, , aiSaveCount%
 
     FOR aiSi% = 1 TO MAX_LAYERS
+        IF DRW_saves%(aiSi%) = 0 THEN _CONTINUE ' (Export Layers' one-layer .draw: only that layer)
         IF LAYERS(aiSi%).layerType% <> LAYER_TYPE_AI THEN _CONTINUE
         IF LAYERS(aiSi%).aiDataIdx% < 1 THEN _CONTINUE
         aiSPool% = LAYERS(aiSi%).aiDataIdx%
@@ -630,7 +660,16 @@ SUB DRW_save_binary (filename AS STRING)
     IF cycLen& > 0 THEN PUT #fh%, , cycBlob$
 
     ' === UNIFIED HISTORY (v7+) ===
-    HISTORY_save_binary fh%, SCRN.canvasW&, SCRN.canvasH&
+    IF DRW_ONLY_LAYER% <> 0 THEN ' Export Layers' one-layer .draw: no undo (it belongs to the whole document)
+        PUT #fh%, , NEXT_LAYER_HISTORY_ID&
+        tmpInt% = 0
+        PUT #fh%, , tmpInt% ' records
+        PUT #fh%, , tmpInt% ' current
+        tmpLong& = 1
+        PUT #fh%, , tmpLong& ' next sequence
+    ELSE
+        HISTORY_save_binary fh%, SCRN.canvasW&, SCRN.canvasH&
+    END IF
 
     CLOSE #fh%
 
@@ -1946,6 +1985,7 @@ SUB DRW_embed_chunk_in_png (pngFilePath AS STRING)
     ' DRAW without animation still reads drAw and opens the sheet as a picture.
     DIM animBlob AS STRING
     animBlob$ = ANIM_serialize$
+    IF DRW_ONLY_LAYER% <> 0 THEN animBlob$ = "" ' (one layer: no frames / clips / lanes / recording - they belong to the document)
     IF LEN(animBlob$) THEN drAwChunk$ = drAwChunk$ + PNG_make_chunk$("drAn", animBlob$)
     ' Drawer slots past the classic 30 ride in "drAx" (an older DRAW skips it
     ' and opens the file with its 30): MKL$(raw size) + DEFLATE(DRAWER_write_ext_draw)
@@ -1975,14 +2015,17 @@ SUB DRW_embed_chunk_in_png (pngFilePath AS STRING)
     ' Clip layers' clips ride in "drCl" (an older DRAW skips it: the clips stay as their pixels)
     DIM drClRaw AS STRING
     drClRaw$ = CLIP_chunk$
+    IF DRW_ONLY_LAYER% <> 0 THEN drClRaw$ = ""
     IF LEN(drClRaw$) THEN drAwChunk$ = drAwChunk$ + PNG_make_chunk$("drCl", drClRaw$)
     ' Pixel layers' / groups' keyframe lanes ride in "drLL" (TOOLS/LAYER-LANES; an older DRAW skips it)
     DIM drLLRaw AS STRING
     drLLRaw$ = LL_chunk$
+    IF DRW_ONLY_LAYER% <> 0 THEN drLLRaw$ = ""
     IF LEN(drLLRaw$) THEN drAwChunk$ = drAwChunk$ + PNG_make_chunk$("drLL", drLLRaw$)
     ' The canvas recording rides in "drRc" (TOOLS/CANVAS-REC; an older DRAW skips it)
     DIM drRcRaw AS STRING
     drRcRaw$ = CREC_chunk$
+    IF DRW_ONLY_LAYER% <> 0 THEN drRcRaw$ = ""
     IF LEN(drRcRaw$) THEN drAwChunk$ = drAwChunk$ + PNG_make_chunk$("drRc", drRcRaw$)
     newPng$ = LEFT$(pngData$, LEN(pngData$) - 12) + drAwChunk$ + RIGHT$(pngData$, 12)
 
@@ -2027,7 +2070,7 @@ SUB DRW_save (filename AS STRING)
     NEXT i%
 
     ' Step 1: Create merged/flattened canvas image for PNG preview
-    merged& = LAYERS_flatten&
+    IF DRW_ONLY_LAYER% <> 0 THEN merged& = EXPLX_layer_canvas&(DRW_ONLY_LAYER%) ELSE merged& = LAYERS_flatten& ' (one layer: its own picture)
     IF merged& = 0 THEN
         _LOGWARN "DRW_save: Failed to create merged canvas"
         EXIT SUB

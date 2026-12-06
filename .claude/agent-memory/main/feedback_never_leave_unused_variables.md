@@ -44,6 +44,6 @@ Do not announce the build is "successful with warnings" and move on. That senten
 
 ## Sibling patterns elsewhere in the codebase
 
-`GUI/DIALOG.BM` has older dialog-widget SUBs (`DIALOG_draw_toggle`, `DIALOG_draw_label`, etc.) that take a `ctx AS DIALOG_CTX` parameter documented as "reserved for future font/scale use." Those predate this directive. If they show up in a future build's warning list and you're touching that area, clean them up too — but don't preemptively churn the file just for that.
+`GUI/DIALOG.BM` has older dialog-widget SUBs (`DIALOG_draw_label`, etc.) that take a `ctx AS DIALOG_CTX` parameter documented as "reserved for future font/scale use." Those predate this directive. If they show up in a future build's warning list and you're touching that area, clean them up too — but don't preemptively churn the file just for that. (2026-12-06: `DIALOG_draw_toggle` and `SW_draw_dropdown_overlay` lost theirs when their text went to the ink helpers - 60 call sites, one sed.)
 
 Related: [[feedback-draw-compile-convention]], [[feedback-qb64pe-compile-output-capture]].

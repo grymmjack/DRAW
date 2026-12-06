@@ -20,6 +20,9 @@
 '
 '   DRAW art.png --action "Default Actions/Gray Negative" --export out.png
 '                                          (play an Actions palette action first; SET/NAME or NAME)
+'   DRAW art.draw --export-layers DIR [--export-layers-preset NAME|FILE.elp] [--export-layers-set KEY=VALUE ...]
+'                                          (every layer as its own file, named after it - File >
+'                                          EXPORT LAYERS...; keys as in a .elp preset: TYPE=GIF SHEET=PACKED ...)
 '   DRAW --action "My Set/Thumb" --batch-in DIR --batch-out OUT [--batch-format png|draw|gif|bmp...]
 '                                          (the action on every image in DIR, each saved to OUT)
 '
@@ -53,4 +56,7 @@ DIM SHARED BATCH_ACTION           AS STRING  ' --action SET/NAME (TOOLS/ACTIONS)
 DIM SHARED BATCH_IN_DIR           AS STRING  ' --batch-in DIR: the action on every image in it (needs --action)
 DIM SHARED BATCH_OUT_DIR          AS STRING  ' --batch-out DIR (default DIR/batch-out)
 DIM SHARED BATCH_OUT_FMT          AS STRING  ' --batch-format EXT (default png)
+DIM SHARED BATCH_EXPL_DEST         AS STRING  ' --export-layers DIR: every layer as its own file (OUTPUT/EXPORT-LAYERS)
+DIM SHARED BATCH_EXPL_PRESET       AS STRING  ' --export-layers-preset NAME|FILE.elp: its settings (else the factory ones)
+DIM SHARED BATCH_EXPL_SETS         AS STRING  ' --export-layers-set KEY=VALUE (repeatable, after the preset), CHR$(0)-separated
 DIM SHARED BATCH_FAILED           AS INTEGER

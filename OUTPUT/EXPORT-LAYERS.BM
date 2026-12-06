@@ -1,0 +1,1498 @@
+''
+' DRAW - OUTPUT/EXPORT-LAYERS.BM
+' =============================================================================
+' Export Layers engine (EXPLX_): presets, the plan (which layers, their boxes,
+' their file names) and the writers. See OUTPUT/EXPORT-LAYERS.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' The spec: factory values, presets (.elp: KEY=VALUE lines), the recent folders
+' =============================================================================
+
+''
+' The factory spec: every layer, trimmed, PNG at 100 %, named as the layer, no
+' sheet / data / source, into the document's folder (else the last export one).
+SUB EXPLX_defaults (s AS EXPL_SPEC)
+    DIM e AS EXPL_SPEC
+    s = e
+    s.which = EXPL_WHICH_ALL
+    s.trim = TRUE
+    s.skipEmpty = TRUE
+    s.renderBlend = TRUE
+    s.fileType = EXPL_FT_PNG
+    s.other = "bmp"
+    s.srcOn = FALSE
+    s.srcMode = EXPL_SRC_EMBED
+    s.nameMode = EXPL_NAME_LAYER
+    s.nameTpl = EXPL_DEFAULT_TPL
+    s.mag100 = TRUE
+    s.magCust = 400
+    s.sheet = EXPL_SHEET_OFF
+    s.pow2 = FALSE
+    s.jsonOn = FALSE
+    s.csvTpl = EXPL_DEFAULT_CSV
+    s.dest = EXPLX_default_dest$
+    s.groupDirs = FALSE
+END SUB
+
+
+''
+' Where an export goes when nothing says: the last one's folder, else the
+' document's folder, else DRAW's last Export Layer folder, else the save folder.
+FUNCTION EXPLX_default_dest$ ()
+    DIM r AS STRING
+    REDIM rec(1 TO 1) AS STRING
+    IF EXPLX_recent_list%(rec()) > 0 THEN r = rec(1)
+    IF r = "" _ANDALSO CURRENT_FILENAME$ <> "" THEN r = CONFIG_extract_dir$(CURRENT_FILENAME$)
+    IF r = "" THEN r = CFG.LAST_DIR_EXPORT_LAYER$
+    IF r = "" THEN r = CFG.LAST_DIR_SAVE$
+    IF r = "" THEN r = CFG.DEFAULT_SAVE_DIR$
+    EXPLX_default_dest$ = r
+END FUNCTION
+
+
+FUNCTION EXPLX_dir$ ()
+    DIM d AS STRING
+    d = PATHS_data$(EXPL_DIRNAME)
+    IF _DIREXISTS(d) = 0 THEN PATHS_ensure_dir d
+    EXPLX_dir$ = d + PATHS_sep$
+END FUNCTION
+
+FUNCTION EXPLX_file$ (nm AS STRING)
+    EXPLX_file$ = EXPLX_dir$ + nm + EXPL_EXT
+END FUNCTION
+
+
+FUNCTION EXPLX_b$ (v AS INTEGER)
+    EXPLX_b$ = _IIF(v, "1", "0")
+END FUNCTION
+
+FUNCTION EXPLX_n$ (v AS LONG)
+    EXPLX_n$ = _TRIM$(STR$(v))
+END FUNCTION
+
+
+''
+' The spec as .elp lines (LF-ended): every key, so a preset is the whole dialog.
+FUNCTION EXPLX_lines$ (s AS EXPL_SPEC)
+    DIM r AS STRING, lf AS STRING
+    lf = CHR$(10)
+    r = "WHICH=" + MID$("ALL    VISIBLENAMED  ", s.which * 7 + 1, 7)
+    r = RTRIM$(r) + lf
+    r = r + "TRIM=" + EXPLX_b$(s.trim) + lf
+    r = r + "SKIP_EMPTY=" + EXPLX_b$(s.skipEmpty) + lf
+    r = r + "RENDER_BLEND=" + EXPLX_b$(s.renderBlend) + lf
+    r = r + "TYPE=" + EXPLX_type_key$(s.fileType) + lf
+    r = r + "OTHER=" + _TRIM$(s.other) + lf
+    r = r + "SOURCE=" + EXPLX_b$(s.srcOn) + lf
+    r = r + "SOURCE_MODE=" + EXPLX_src_key$(s.srcMode) + lf
+    r = r + "NAMING=" + _IIF(s.nameMode = EXPL_NAME_CUSTOM, "CUSTOM", "LAYER") + lf
+    r = r + "NAME_TEMPLATE=" + RTRIM$(s.nameTpl) + lf
+    r = r + "MAG_50=" + EXPLX_b$(s.mag50) + lf
+    r = r + "MAG_100=" + EXPLX_b$(s.mag100) + lf
+    r = r + "MAG_200=" + EXPLX_b$(s.mag200) + lf
+    r = r + "MAG_300=" + EXPLX_b$(s.mag300) + lf
+    r = r + "MAG_CUSTOM=" + EXPLX_b$(s.magCustOn) + lf
+    r = r + "MAG_CUSTOM_PERC=" + EXPLX_n$(s.magCust) + lf
+    r = r + "SHEET=" + EXPLX_sheet_key$(s.sheet) + lf
+    r = r + "SHEET_POW2=" + EXPLX_b$(s.pow2) + lf
+    r = r + "JSON=" + EXPLX_b$(s.jsonOn) + lf
+    r = r + "BAS_DATA=" + EXPLX_b$(s.basDataOn) + lf
+    r = r + "BAS_UDT=" + EXPLX_b$(s.basUdtOn) + lf
+    r = r + "CSV=" + EXPLX_b$(s.csvOn) + lf
+    r = r + "CSV_TEMPLATE=" + RTRIM$(s.csvTpl) + lf
+    r = r + "DEST=" + RTRIM$(s.dest) + lf
+    r = r + "GROUP_FOLDERS=" + EXPLX_b$(s.groupDirs) + lf
+    EXPLX_lines$ = r
+END FUNCTION
+
+
+FUNCTION EXPLX_type_key$ (t AS INTEGER)
+    SELECT CASE t
+        CASE EXPL_FT_GIF: EXPLX_type_key$ = "GIF"
+        CASE EXPL_FT_DRAW: EXPLX_type_key$ = "DRAW"
+        CASE EXPL_FT_OTHER: EXPLX_type_key$ = "OTHER"
+        CASE ELSE: EXPLX_type_key$ = "PNG"
+    END SELECT
+END FUNCTION
+
+FUNCTION EXPLX_src_key$ (m AS INTEGER)
+    SELECT CASE m
+        CASE EXPL_SRC_DATA: EXPLX_src_key$ = "DATA"
+        CASE EXPL_SRC_SIDECAR: EXPLX_src_key$ = "SIDECAR"
+        CASE ELSE: EXPLX_src_key$ = "EMBED"
+    END SELECT
+END FUNCTION
+
+FUNCTION EXPLX_sheet_key$ (m AS INTEGER)
+    SELECT CASE m
+        CASE EXPL_SHEET_H: EXPLX_sheet_key$ = "HORIZONTAL"
+        CASE EXPL_SHEET_V: EXPLX_sheet_key$ = "VERTICAL"
+        CASE EXPL_SHEET_PACKED: EXPLX_sheet_key$ = "PACKED"
+        CASE ELSE: EXPLX_sheet_key$ = "OFF"
+    END SELECT
+END FUNCTION
+
+
+''
+' Apply one KEY=VALUE to s. Unknown keys are skipped (a newer DRAW's preset opens).
+SUB EXPLX_set (s AS EXPL_SPEC, k AS STRING, v AS STRING)
+    DIM u AS STRING, n AS INTEGER, yes AS INTEGER
+    u = UCASE$(_TRIM$(v))
+    n = VAL(v)
+    yes = (u = "1" _ORELSE u = "TRUE" _ORELSE u = "ON" _ORELSE u = "YES")
+    SELECT CASE UCASE$(_TRIM$(k))
+        CASE "WHICH"
+            SELECT CASE u
+                CASE "VISIBLE": s.which = EXPL_WHICH_VISIBLE
+                CASE "NAMED": s.which = EXPL_WHICH_NAMED
+                CASE ELSE: s.which = EXPL_WHICH_ALL
+            END SELECT
+        CASE "TRIM": s.trim = yes
+        CASE "SKIP_EMPTY": s.skipEmpty = yes
+        CASE "RENDER_BLEND": s.renderBlend = yes
+        CASE "TYPE"
+            SELECT CASE u
+                CASE "GIF": s.fileType = EXPL_FT_GIF
+                CASE "DRAW": s.fileType = EXPL_FT_DRAW
+                CASE "OTHER": s.fileType = EXPL_FT_OTHER
+                CASE ELSE: s.fileType = EXPL_FT_PNG
+            END SELECT
+        CASE "OTHER"
+            IF EXPLX_other_index%(LCASE$(_TRIM$(v))) > 0 THEN s.other = LCASE$(_TRIM$(v))
+        CASE "SOURCE": s.srcOn = yes
+        CASE "SOURCE_MODE"
+            SELECT CASE u
+                CASE "DATA": s.srcMode = EXPL_SRC_DATA
+                CASE "SIDECAR": s.srcMode = EXPL_SRC_SIDECAR
+                CASE ELSE: s.srcMode = EXPL_SRC_EMBED
+            END SELECT
+        CASE "NAMING": s.nameMode = _IIF(u = "CUSTOM", EXPL_NAME_CUSTOM, EXPL_NAME_LAYER)
+        CASE "NAME_TEMPLATE": s.nameTpl = v
+        CASE "MAG_50": s.mag50 = yes
+        CASE "MAG_100": s.mag100 = yes
+        CASE "MAG_200": s.mag200 = yes
+        CASE "MAG_300": s.mag300 = yes
+        CASE "MAG_CUSTOM": s.magCustOn = yes
+        CASE "MAG_CUSTOM_PERC": s.magCust = n
+        CASE "SHEET"
+            SELECT CASE u
+                CASE "HORIZONTAL": s.sheet = EXPL_SHEET_H
+                CASE "VERTICAL": s.sheet = EXPL_SHEET_V
+                CASE "PACKED": s.sheet = EXPL_SHEET_PACKED
+                CASE ELSE: s.sheet = EXPL_SHEET_OFF
+            END SELECT
+        CASE "SHEET_POW2": s.pow2 = yes
+        CASE "JSON": s.jsonOn = yes
+        CASE "BAS_DATA": s.basDataOn = yes
+        CASE "BAS_UDT": s.basUdtOn = yes
+        CASE "CSV": s.csvOn = yes
+        CASE "CSV_TEMPLATE": s.csvTpl = v
+        CASE "DEST": s.dest = v
+        CASE "GROUP_FOLDERS": s.groupDirs = yes
+    END SELECT
+END SUB
+
+
+''
+' Keep s in range: a custom magnification 25-1000, at least one magnification,
+' a known OTHER type, non-empty templates.
+SUB EXPLX_clamp (s AS EXPL_SPEC)
+    IF s.magCust < 25 THEN s.magCust = 25
+    IF s.magCust > 1000 THEN s.magCust = 1000
+    IF EXPLX_other_index%(_TRIM$(s.other)) = 0 THEN s.other = "bmp"
+    IF _TRIM$(s.nameTpl) = "" THEN s.nameTpl = EXPL_DEFAULT_TPL
+    IF _TRIM$(s.csvTpl) = "" THEN s.csvTpl = EXPL_DEFAULT_CSV
+    IF s.which < EXPL_WHICH_ALL _ORELSE s.which > EXPL_WHICH_NAMED THEN s.which = EXPL_WHICH_ALL
+    IF s.sheet < EXPL_SHEET_OFF _ORELSE s.sheet > EXPL_SHEET_PACKED THEN s.sheet = EXPL_SHEET_OFF
+END SUB
+
+
+''
+' OTHER's extension e: its place in EXPL_OTHER_LIST (1-based), 0 = not one.
+FUNCTION EXPLX_other_index% (e AS STRING)
+    DIM l AS STRING, i AS INTEGER, p AS INTEGER, w AS STRING
+    l = EXPL_OTHER_LIST + " "
+    DO
+        p = INSTR(l, " ")
+        IF p = 0 THEN EXIT DO
+        w = LEFT$(l, p - 1): l = MID$(l, p + 1)
+        i = i + 1
+        IF w = LCASE$(e) THEN EXPLX_other_index% = i: EXIT FUNCTION
+    LOOP
+END FUNCTION
+
+''
+' OTHER's i-th extension (1-based), "" past the end.
+FUNCTION EXPLX_other_ext$ (i AS INTEGER)
+    DIM l AS STRING, n AS INTEGER, p AS INTEGER
+    l = EXPL_OTHER_LIST + " "
+    DO
+        p = INSTR(l, " ")
+        IF p = 0 THEN EXIT DO
+        n = n + 1
+        IF n = i THEN EXPLX_other_ext$ = LEFT$(l, p - 1): EXIT FUNCTION
+        l = MID$(l, p + 1)
+    LOOP
+END FUNCTION
+
+
+''
+' Write s as the .elp file f. FALSE when f can't be written.
+FUNCTION EXPLX_write% (f AS STRING, s AS EXPL_SPEC)
+    DIM fh AS INTEGER, t AS STRING, p AS INTEGER
+    IF PATHS_can_write_file%(f) = 0 THEN EXIT FUNCTION
+    fh = FREEFILE
+    OPEN f FOR OUTPUT AS #fh
+    PRINT #fh, "' DRAW EXPORT LAYERS preset"
+    t = EXPLX_lines$(s)
+    DO
+        p = INSTR(t, CHR$(10))
+        IF p = 0 THEN EXIT DO
+        PRINT #fh, LEFT$(t, p - 1)
+        t = MID$(t, p + 1)
+    LOOP
+    CLOSE #fh
+    EXPLX_write% = TRUE
+END FUNCTION
+
+
+''
+' Read the .elp file f over s (keys it lacks keep s's values). FALSE when f is missing.
+FUNCTION EXPLX_read% (f AS STRING, s AS EXPL_SPEC)
+    DIM fh AS INTEGER, ln AS STRING, p AS INTEGER
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    fh = FREEFILE
+    OPEN f FOR INPUT AS #fh
+    DO WHILE NOT EOF(fh)
+        LINE INPUT #fh, ln
+        IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+        IF LEFT$(_TRIM$(ln), 1) = "'" THEN _CONTINUE
+        p = INSTR(ln, "=")
+        IF p > 1 THEN EXPLX_set s, LEFT$(ln, p - 1), MID$(ln, p + 1)
+    LOOP
+    CLOSE #fh
+    EXPLX_clamp s
+    EXPLX_read% = TRUE
+END FUNCTION
+
+
+FUNCTION EXPLX_preset_save% (nm AS STRING, s AS EXPL_SPEC)
+    DIM c AS STRING
+    c = PENPR_clean$(nm)
+    IF LEN(c) = 0 _ORELSE LEFT$(c, 1) = "." THEN EXIT FUNCTION
+    EXPLX_preset_save% = EXPLX_write%(EXPLX_file$(c), s)
+END FUNCTION
+
+FUNCTION EXPLX_preset_load% (nm AS STRING, s AS EXPL_SPEC)
+    IF LEN(nm) = 0 THEN EXIT FUNCTION
+    EXPLX_preset_load% = EXPLX_read%(EXPLX_file$(nm), s)
+END FUNCTION
+
+FUNCTION EXPLX_preset_delete% (nm AS STRING)
+    DIM f AS STRING
+    IF LEN(nm) = 0 THEN EXIT FUNCTION
+    f = EXPLX_file$(nm)
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    KILL f
+    EXPLX_preset_delete% = (_FILEEXISTS(f) = 0)
+END FUNCTION
+
+
+''
+' The saved presets' names (no ".last"), sorted; their count.
+FUNCTION EXPLX_preset_list% (names() AS STRING)
+    DIM d AS STRING, f AS STRING, n AS INTEGER, i AS INTEGER, j AS INTEGER, t AS STRING
+    d = EXPLX_dir$
+    REDIM names(0 TO 0) AS STRING
+    f = _FILES$(d + "*" + EXPL_EXT)
+    DO WHILE LEN(f)
+        IF LEFT$(f, 1) <> "." _ANDALSO UCASE$(RIGHT$(f, LEN(EXPL_EXT))) = UCASE$(EXPL_EXT) THEN
+            n = n + 1
+            REDIM _PRESERVE names(0 TO n) AS STRING
+            names(n) = LEFT$(f, LEN(f) - LEN(EXPL_EXT))
+        END IF
+        f = _FILES$
+    LOOP
+    FOR i = 1 TO n - 1
+        FOR j = i + 1 TO n
+            IF UCASE$(names(j)) < UCASE$(names(i)) THEN t = names(i): names(i) = names(j): names(j) = t
+        NEXT j
+    NEXT i
+    EXPLX_preset_list% = n
+END FUNCTION
+
+
+''
+' The last destinations (most recent first, at most EXPL_RECENT_MAX); their count.
+FUNCTION EXPLX_recent_list% (r() AS STRING)
+    DIM f AS STRING, fh AS INTEGER, ln AS STRING, n AS INTEGER
+    REDIM r(1 TO EXPL_RECENT_MAX) AS STRING
+    f = EXPLX_dir$ + EXPL_RECENT_FILE
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    fh = FREEFILE
+    OPEN f FOR INPUT AS #fh
+    DO WHILE NOT EOF(fh) _ANDALSO n < EXPL_RECENT_MAX
+        LINE INPUT #fh, ln
+        IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+        IF LEN(_TRIM$(ln)) THEN n = n + 1: r(n) = ln
+    LOOP
+    CLOSE #fh
+    EXPLX_recent_list% = n
+END FUNCTION
+
+
+''
+' Put folder d first in the recent destinations (once; the oldest past 9 drops off).
+SUB EXPLX_recent_add (d AS STRING)
+    DIM n AS INTEGER, i AS INTEGER, fh AS INTEGER, f AS STRING, dd AS STRING
+    REDIM r(1 TO 1) AS STRING
+    dd = _TRIM$(d)
+    IF dd = "" THEN EXIT SUB
+    n = EXPLX_recent_list%(r())
+    f = EXPLX_dir$ + EXPL_RECENT_FILE
+    IF PATHS_can_write_file%(f) = 0 THEN EXIT SUB
+    fh = FREEFILE
+    OPEN f FOR OUTPUT AS #fh
+    PRINT #fh, dd
+    FOR i = 1 TO n
+        IF r(i) <> dd _ANDALSO i < EXPL_RECENT_MAX THEN PRINT #fh, r(i)
+    NEXT i
+    CLOSE #fh
+END SUB
+
+
+' =============================================================================
+' The plan: which layers, their boxes, their file names
+' =============================================================================
+
+''
+' The magnifications s asks for, smallest first, in m() (1-based); their count.
+' DRAW files are documents: only 100 %. None ticked = 100 %.
+FUNCTION EXPLX_mags% (s AS EXPL_SPEC, m() AS INTEGER)
+    DIM n AS INTEGER, i AS INTEGER, j AS INTEGER, t AS INTEGER
+    REDIM m(1 TO 5) AS INTEGER
+    IF s.fileType = EXPL_FT_DRAW _ANDALSO s.sheet = EXPL_SHEET_OFF THEN m(1) = 100: EXPLX_mags% = 1: EXIT FUNCTION
+    IF s.mag50 THEN n = n + 1: m(n) = 50
+    IF s.mag100 THEN n = n + 1: m(n) = 100
+    IF s.mag200 THEN n = n + 1: m(n) = 200
+    IF s.mag300 THEN n = n + 1: m(n) = 300
+    IF s.magCustOn THEN
+        t = s.magCust
+        IF t < 25 THEN t = 25
+        IF t > 1000 THEN t = 1000
+        FOR i = 1 TO n
+            IF m(i) = t THEN t = 0
+        NEXT i
+        IF t THEN n = n + 1: m(n) = t
+    END IF
+    IF n = 0 THEN n = 1: m(1) = 100
+    FOR i = 1 TO n - 1
+        FOR j = i + 1 TO n
+            IF m(j) < m(i) THEN t = m(i): m(i) = m(j): m(j) = t
+        NEXT j
+    NEXT i
+    EXPLX_mags% = n
+END FUNCTION
+
+
+''
+' A length scaled by mag % (at least 1 px).
+FUNCTION EXPLX_scaled% (v AS INTEGER, mag AS INTEGER)
+    DIM r AS LONG
+    r = (CLNG(v) * mag + 50) \ 100
+    IF r < 1 THEN r = 1
+    EXPLX_scaled% = r
+END FUNCTION
+
+
+''
+' TRUE when the layer's name is still the automatic "Layer N" (so NAMED skips it).
+FUNCTION EXPLX_auto_named% (L AS INTEGER)
+    DIM nm AS STRING, i AS INTEGER
+    nm = UCASE$(_TRIM$(LAYERS(L).name))
+    IF LEFT$(nm, 6) <> "LAYER " _ORELSE LEN(nm) < 7 THEN EXIT FUNCTION
+    FOR i = 7 TO LEN(nm)
+        IF INSTR("0123456789", MID$(nm, i, 1)) = 0 THEN EXIT FUNCTION
+    NEXT i
+    EXPLX_auto_named% = TRUE
+END FUNCTION
+
+
+''
+' TRUE when layer slot L is one s exports (a pixel layer - not a group - that
+' passes WHICH).
+FUNCTION EXPLX_wanted% (s AS EXPL_SPEC, L AS INTEGER)
+    IF L < 1 _ORELSE L > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(L).imgHandle& >= -1 THEN EXIT FUNCTION
+    IF LAYERS(L).layerType% = LAYER_TYPE_GROUP THEN EXIT FUNCTION
+    SELECT CASE s.which
+        CASE EXPL_WHICH_VISIBLE
+            IF LAYERS(L).visible% = 0 THEN EXIT FUNCTION
+            IF LAYERS_groups_shown%(L) = 0 THEN EXIT FUNCTION
+        CASE EXPL_WHICH_NAMED
+            IF EXPLX_auto_named%(L) THEN EXIT FUNCTION
+    END SELECT
+    EXPLX_wanted% = TRUE
+END FUNCTION
+
+
+''
+' Layer L's canvas area as a new canvas-sized image (an apron layer's buffer is
+' bigger than the canvas: only the canvas part). The caller frees it.
+FUNCTION EXPLX_layer_canvas& (L AS INTEGER)
+    DIM img AS LONG, oldDest AS LONG, ax AS INTEGER, ay AS INTEGER
+    img = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    oldDest = _DEST
+    _DEST img
+    CLS , _RGBA32(0, 0, 0, 0)
+    _DEST oldDest
+    _DONTBLEND img
+    ax = LAYERS(L).apronW%: ay = LAYERS(L).apronH%
+    _PUTIMAGE (0, 0), LAYERS(L).imgHandle&, img, (ax, ay)-(ax + SCRN.canvasW& - 1, ay + SCRN.canvasH& - 1)
+    _BLEND img
+    EXPLX_layer_canvas& = img
+END FUNCTION
+
+
+''
+' Layer L's pixels for an export: as seen (EXPLX_layer_seen&) when the spec
+' renders blend modes, else its own (EXPLX_layer_canvas&). forFile: for the
+' layer's own file - a .draw keeps its opacity / blend as layer settings, so its
+' files take the raw pixels (its sheet and program still take them as seen).
+' A new image the caller frees.
+FUNCTION EXPLX_layer_px& (s AS EXPL_SPEC, L AS INTEGER, forFile AS INTEGER)
+    IF EXPLX_renders%(s, forFile) = 0 THEN
+        EXPLX_layer_px& = EXPLX_layer_canvas&(L)
+        EXIT FUNCTION
+    END IF
+    IF L < 1 _ORELSE L > MAX_LAYERS THEN EXIT FUNCTION
+    IF EXPL_SEEN(L) >= -1 THEN EXPL_SEEN(L) = EXPLX_layer_seen&(L)
+    IF EXPL_SEEN(L) < -1 THEN EXPLX_layer_px& = _COPYIMAGE(EXPL_SEEN(L), 32)
+END FUNCTION
+
+
+''
+' TRUE when the export takes layers as seen (see EXPLX_layer_px&).
+FUNCTION EXPLX_renders% (s AS EXPL_SPEC, forFile AS INTEGER)
+    IF s.renderBlend = 0 THEN EXIT FUNCTION
+    IF forFile _ANDALSO s.fileType = EXPL_FT_DRAW _ANDALSO s.sheet = EXPL_SHEET_OFF THEN EXIT FUNCTION
+    EXPLX_renders% = TRUE
+END FUNCTION
+
+
+''
+' Layer L's opacity times every group's above it (0-255).
+FUNCTION EXPLX_eff_op& (L AS INTEGER)
+    DIM op AS LONG, g AS INTEGER, guard AS INTEGER
+    op = LAYERS(L).opacity%
+    g = LAYERS(L).parentGroupIdx%
+    DO WHILE g > 0 _ANDALSO g <= MAX_LAYERS _ANDALSO guard < MAX_LAYERS
+        IF LAYERS(g).imgHandle& <> 0 THEN op = op * LAYERS(g).opacity% \ 255
+        g = LAYERS(g).parentGroupIdx%: guard = guard + 1
+    LOOP
+    EXPLX_eff_op& = op
+END FUNCTION
+
+
+''
+' Scale img's alpha by op / 255 (0 clears a pixel): which pixels show, for the
+' plan's boxes - the colours need the flattens (EXPLX_layer_seen&), the box doesn't.
+SUB EXPLX_fade (img AS LONG, op AS LONG)
+    DIM m AS _MEM, o AS _OFFSET, a AS _UNSIGNED _BYTE
+    IF img >= -1 _ORELSE op >= 255 THEN EXIT SUB
+    m = _MEMIMAGE(img)
+    FOR o = m.OFFSET + 3 TO m.OFFSET + m.SIZE - 1 STEP 4
+        _MEMGET m, o, a
+        IF a THEN _MEMPUT m, o, (a * op \ 255) AS _UNSIGNED _BYTE
+    NEXT o
+    _MEMFREE m
+END SUB
+
+
+''
+' Free the as-seen layer images EXPLX_layer_px& kept (start / end of a plan or export).
+SUB EXPLX_seen_clear
+    DIM L AS INTEGER
+    FOR L = 1 TO MAX_LAYERS
+        IF EXPL_SEEN(L) < -1 THEN _FREEIMAGE EXPL_SEEN(L)
+        EXPL_SEEN(L) = 0
+    NEXT L
+END SUB
+
+
+''
+' Layer L as seen in the document, canvas-sized: a picture that, drawn over the
+' layers below it with no blend mode, looks exactly like the document there.
+' Alpha = the layer's own x its opacity x every group's above it; colour = what
+' DRAW's compositor shows there (its blend mode against the layers below, any
+' group's blend too), taken from two flattens: the layers below it (B) and the
+' same with it added (W), solving W = B + (c - B) * a / 255 for c (c = W where
+' nothing is below). Layers above it are not part of it. Hidden layers (ALL)
+' are shown as they would look if shown.
+FUNCTION EXPLX_layer_seen& (L AS INTEGER)
+    DIM raw AS LONG, wImg AS LONG, bImg AS LONG, z AS INTEGER, op AS LONG
+    DIM mr AS _MEM, mw AS _MEM, mb AS _MEM, o AS _OFFSET, n AS _OFFSET, sp AS _UNSIGNED LONG, wp AS _UNSIGNED LONG, bp AS _UNSIGNED LONG
+    DIM a AS LONG, cR AS LONG, cG AS LONG, cB AS LONG, oldDest AS LONG
+    raw = EXPLX_layer_canvas&(L)
+    IF raw >= -1 THEN EXIT FUNCTION
+    z = LAYERS(L).zIndex%
+    op = EXPLX_eff_op&(L)
+    IF EXPLX_blends%(L) = 0 THEN EXPLX_fade raw, op: EXPLX_layer_seen& = raw: EXIT FUNCTION ' (Normal all the way up: its colours as they are, exactly)
+    ' W: up to and including it (shown even if hidden); B: the layers below it
+    LAYERS_FLAT_TOP_Z = z: LAYERS_FLAT_FORCE = L
+    wImg = LAYERS_flatten&
+    LAYERS_FLAT_FORCE = 0
+    IF z > 1 THEN
+        LAYERS_FLAT_TOP_Z = z - 1
+        bImg = LAYERS_flatten&
+    ELSE
+        bImg = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
+        oldDest = _DEST: _DEST bImg: CLS , _RGBA32(0, 0, 0, 0): _DEST oldDest
+    END IF
+    LAYERS_FLAT_TOP_Z = 0
+    IF wImg >= -1 _ORELSE bImg >= -1 THEN
+        IF wImg < -1 THEN _FREEIMAGE wImg
+        IF bImg < -1 THEN _FREEIMAGE bImg
+        EXPLX_layer_seen& = raw ' (no memory for the flattens: its own pixels)
+        EXIT FUNCTION
+    END IF
+    mr = _MEMIMAGE(raw): mw = _MEMIMAGE(wImg): mb = _MEMIMAGE(bImg)
+    n = mr.SIZE
+    FOR o = 0 TO n - 4 STEP 4
+        _MEMGET mr, mr.OFFSET + o, sp
+        a = _ALPHA32(sp) * op \ 255
+        IF a <= 0 THEN
+            _MEMPUT mr, mr.OFFSET + o, 0 AS _UNSIGNED LONG
+        ELSE
+            _MEMGET mw, mw.OFFSET + o, wp
+            _MEMGET mb, mb.OFFSET + o, bp
+            IF _ALPHA32(bp) = 0 THEN
+                cR = _RED32(wp): cG = _GREEN32(wp): cB = _BLUE32(wp)
+            ELSE
+                cR = EXPLX_unmix&(_RED32(bp), _RED32(wp), a)
+                cG = EXPLX_unmix&(_GREEN32(bp), _GREEN32(wp), a)
+                cB = EXPLX_unmix&(_BLUE32(bp), _BLUE32(wp), a)
+            END IF
+            _MEMPUT mr, mr.OFFSET + o, _RGBA32(cR, cG, cB, a) AS _UNSIGNED LONG
+        END IF
+    NEXT o
+    _MEMFREE mr: _MEMFREE mw: _MEMFREE mb
+    _FREEIMAGE wImg: _FREEIMAGE bImg
+    EXPLX_layer_seen& = raw
+END FUNCTION
+
+
+''
+' TRUE when layer L's colours change on the way to the screen: a blend mode (or
+' a BLEND lane) of its own, or an isolated group above it with one.
+FUNCTION EXPLX_blends% (L AS INTEGER)
+    DIM g AS INTEGER, guard AS INTEGER
+    IF LAYERS(L).blendMode% <> BLEND_NORMAL _ORELSE LL_blend_lane%(L) THEN EXPLX_blends% = TRUE: EXIT FUNCTION
+    g = LAYERS(L).parentGroupIdx%
+    DO WHILE g > 0 _ANDALSO g <= MAX_LAYERS _ANDALSO guard < MAX_LAYERS
+        IF LAYERS(g).imgHandle& <> 0 _ANDALSO LAYERS(g).blendMode% <> BLEND_NORMAL _ANDALSO LAYERS_group_isolated%(g) THEN EXPLX_blends% = TRUE: EXIT FUNCTION
+        g = LAYERS(g).parentGroupIdx%: guard = guard + 1
+    LOOP
+END FUNCTION
+
+
+''
+' The colour c that, mixed a/255 of the way from b, gives w (one channel, rounded, 0-255).
+FUNCTION EXPLX_unmix& (b AS LONG, w AS LONG, a AS LONG)
+    DIM c AS LONG
+    c = b + ((w - b) * 255 + _IIF(w >= b, a \ 2, -(a \ 2))) \ a
+    IF c < 0 THEN c = 0 ELSE IF c > 255 THEN c = 255
+    EXPLX_unmix& = c
+END FUNCTION
+
+
+''
+' The opaque box of image img (any pixel with alpha > 0); bw = 0 when none.
+SUB EXPLX_content_box (img AS LONG, bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER)
+    DIM m AS _MEM, w AS LONG, h AS LONG, x AS LONG, y AS LONG, a AS _UNSIGNED _BYTE
+    DIM x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, rowOff AS _OFFSET
+    bx = 0: by = 0: bw = 0: bh = 0
+    IF img >= -1 THEN EXIT SUB
+    w = _WIDTH(img): h = _HEIGHT(img)
+    x1 = w: y1 = h: x2 = -1: y2 = -1
+    m = _MEMIMAGE(img)
+    FOR y = 0 TO h - 1
+        rowOff = m.OFFSET + y * w * 4
+        FOR x = 0 TO w - 1
+            _MEMGET m, rowOff + x * 4 + 3, a
+            IF a THEN
+                IF x < x1 THEN x1 = x
+                IF x > x2 THEN x2 = x
+                IF y < y1 THEN y1 = y
+                y2 = y
+            END IF
+        NEXT x
+    NEXT y
+    _MEMFREE m
+    IF x2 < 0 THEN EXIT SUB
+    bx = x1: by = y1: bw = x2 - x1 + 1: bh = y2 - y1 + 1
+END SUB
+
+
+''
+' The document's name for @DOC_NAME@: its file name without folder or
+' extension, "untitled" before it is saved.
+FUNCTION EXPLX_doc_name$ ()
+    DIM f AS STRING, p AS INTEGER
+    f = CURRENT_FILENAME$
+    IF f = "" THEN f = CURRENT_DRW_FILENAME$
+    f = RECENT_extract_filename$(f)
+    p = _INSTRREV(f, ".")
+    IF p > 1 THEN f = LEFT$(f, p - 1)
+    IF _TRIM$(f) = "" THEN f = "untitled"
+    EXPLX_doc_name$ = EXPLX_safe_file$(f)
+END FUNCTION
+
+
+''
+' t made safe as a file name: characters no file system takes (\ / : * ? " < >
+' | and control codes) become "_", no leading / trailing spaces or trailing
+' dots; "layer" when nothing is left.
+FUNCTION EXPLX_safe_file$ (t AS STRING)
+    DIM r AS STRING, i AS INTEGER, ch AS STRING
+    FOR i = 1 TO LEN(t)
+        ch = MID$(t, i, 1)
+        IF ASC(ch) < 32 _ORELSE INSTR("\/:*?<>|" + CHR$(34), ch) > 0 THEN ch = "_"
+        r = r + ch
+    NEXT i
+    r = EXPORT_trim_trailing_dots_spaces$(_TRIM$(r))
+    IF r = "" THEN r = "layer"
+    EXPLX_safe_file$ = r
+END FUNCTION
+
+
+''
+' t made a folder name for STORE GROUPS IN FOLDERS: only A-Z a-z 0-9 _ - kept,
+' anything else becomes "_"; "group" when nothing is left.
+FUNCTION EXPLX_safe_dir$ (t AS STRING)
+    DIM r AS STRING, i AS INTEGER, ch AS STRING
+    FOR i = 1 TO LEN(t)
+        ch = MID$(t, i, 1)
+        IF INSTR("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-", ch) = 0 THEN ch = "_"
+        r = r + ch
+    NEXT i
+    IF r = "" THEN r = "group"
+    EXPLX_safe_dir$ = r
+END FUNCTION
+
+
+''
+' Replace every @VAR@ of template t for item it (and its file name f, for CSV).
+FUNCTION EXPLX_fill$ (t AS STRING, it AS EXPL_ITEM, f AS STRING)
+    DIM r AS STRING
+    r = t
+    r = EXPLX_repl$(r, "@DOC_NAME@", EXPLX_doc_name$)
+    r = EXPLX_repl$(r, "@GROUP@", _TRIM$(it.grp))
+    r = EXPLX_repl$(r, "@LAYER@", _TRIM$(it.nm))
+    r = EXPLX_repl$(r, "@WIDTH@", EXPLX_n$(EXPLX_scaled%(it.bw, it.mag)))
+    r = EXPLX_repl$(r, "@HEIGHT@", EXPLX_n$(EXPLX_scaled%(it.bh, it.mag)))
+    r = EXPLX_repl$(r, "@POS_X@", EXPLX_n$((CLNG(it.bx) * it.mag) \ 100))
+    r = EXPLX_repl$(r, "@POS_Y@", EXPLX_n$((CLNG(it.by) * it.mag) \ 100))
+    r = EXPLX_repl$(r, "@MAG_PERC@", EXPLX_n$(it.mag))
+    r = EXPLX_repl$(r, "@INDEX@", EXPLX_n$(it.idx))
+    r = EXPLX_repl$(r, "@FILE@", f)
+    r = EXPLX_repl$(r, "@SHEET_X@", EXPLX_n$(it.sx))
+    r = EXPLX_repl$(r, "@SHEET_Y@", EXPLX_n$(it.sy))
+    EXPLX_fill$ = r
+END FUNCTION
+
+
+''
+' Every a in t replaced by b (case-insensitive match).
+FUNCTION EXPLX_repl$ (t AS STRING, a AS STRING, b AS STRING)
+    DIM r AS STRING, p AS LONG, st AS LONG
+    r = t: st = 1
+    DO
+        p = INSTR(st, UCASE$(r), UCASE$(a))
+        IF p = 0 THEN EXIT DO
+        r = LEFT$(r, p - 1) + b + MID$(r, p + LEN(a))
+        st = p + LEN(b)
+    LOOP
+    EXPLX_repl$ = r
+END FUNCTION
+
+
+''
+' The file extension s writes (with the dot). A sheet of DRAW layers is a PNG.
+FUNCTION EXPLX_ext$ (s AS EXPL_SPEC)
+    SELECT CASE s.fileType
+        CASE EXPL_FT_GIF: EXPLX_ext$ = ".gif"
+        CASE EXPL_FT_DRAW: EXPLX_ext$ = _IIF(s.sheet = EXPL_SHEET_OFF, ".draw", ".png")
+        CASE EXPL_FT_OTHER: EXPLX_ext$ = "." + _TRIM$(s.other)
+        CASE ELSE: EXPLX_ext$ = ".png"
+    END SELECT
+END FUNCTION
+
+
+''
+' The destination folder with a separator at the end ("" = the current folder).
+FUNCTION EXPLX_dest$ (s AS EXPL_SPEC)
+    DIM d AS STRING
+    d = _TRIM$(s.dest)
+    IF d <> "" _ANDALSO RIGHT$(d, 1) <> "/" _ANDALSO RIGHT$(d, 1) <> "\" THEN d = d + PATHS_sep$
+    EXPLX_dest$ = d
+END FUNCTION
+
+
+''
+' A name for the files of magnification mag when there are nMags of them:
+' stem + "-" + mag (a single one: stem as is).
+FUNCTION EXPLX_mag_name$ (stem AS STRING, mag AS INTEGER, nMags AS INTEGER)
+    IF nMags > 1 THEN EXPLX_mag_name$ = stem + "-" + EXPLX_n$(mag) ELSE EXPLX_mag_name$ = stem
+END FUNCTION
+
+
+''
+' Plan the export: EXPL_ITEMS(1..EXPL_N), one per layer and magnification,
+' bottom layer first, each with its box and (when no sheet) its file. The
+' count; 0 = nothing to export.
+FUNCTION EXPLX_plan% (s AS EXPL_SPEC)
+    DIM z AS INTEGER, L AS INTEGER, img AS LONG, bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER
+    DIM nM AS INTEGER, k AS INTEGER, n AS INTEGER, idx AS INTEGER, g AS INTEGER, guard AS INTEGER
+    DIM stem AS STRING, rel AS STRING, ext AS STRING, i AS INTEGER, j AS INTEGER, dup AS INTEGER, trimIt AS INTEGER
+    REDIM mags(1 TO 1) AS INTEGER
+    nM = EXPLX_mags%(s, mags())
+    ext = EXPLX_ext$(s)
+    trimIt = s.trim
+    IF s.fileType = EXPL_FT_DRAW _ANDALSO s.sheet = EXPL_SHEET_OFF THEN trimIt = FALSE ' (a .draw is the whole canvas)
+    EXPLX_seen_clear
+    FOR z = 1 TO LAYER_COUNT%
+        FOR L = 1 TO MAX_LAYERS
+            IF LAYERS(L).imgHandle& = 0 _ORELSE LAYERS(L).zIndex% <> z THEN _CONTINUE
+            IF EXPLX_wanted%(s, L) = 0 THEN _CONTINUE
+            img = EXPLX_layer_canvas&(L)
+            IF img >= -1 THEN _CONTINUE
+            IF EXPLX_renders%(s, TRUE) THEN EXPLX_fade img, EXPLX_eff_op&(L) ' (as seen: an invisible layer is empty)
+            EXPLX_content_box img, bx, by, bw, bh
+            _FREEIMAGE img
+            IF bw = 0 THEN
+                IF s.skipEmpty THEN _CONTINUE
+                bx = 0: by = 0: bw = SCRN.canvasW&: bh = SCRN.canvasH&
+            ELSEIF trimIt = 0 THEN
+                bx = 0: by = 0: bw = SCRN.canvasW&: bh = SCRN.canvasH&
+            END IF
+            idx = idx + 1
+            FOR k = 1 TO nM
+                IF n >= EXPL_MAX_ITEMS THEN EXIT FOR
+                n = n + 1
+                EXPL_ITEMS(n).layer = L
+                EXPL_ITEMS(n).nm = _TRIM$(LAYERS(L).name)
+                EXPL_ITEMS(n).grp = ""
+                EXPL_ITEMS(n).grpPath = ""
+                g = LAYERS(L).parentGroupIdx%: guard = 0
+                IF g > 0 _ANDALSO g <= MAX_LAYERS THEN EXPL_ITEMS(n).grp = _TRIM$(LAYERS(g).name)
+                DO WHILE g > 0 _ANDALSO g <= MAX_LAYERS _ANDALSO guard < MAX_LAYERS
+                    EXPL_ITEMS(n).grpPath = EXPLX_safe_dir$(_TRIM$(LAYERS(g).name)) + _IIF(LEN(_TRIM$(EXPL_ITEMS(n).grpPath)), "/" + _TRIM$(EXPL_ITEMS(n).grpPath), "")
+                    g = LAYERS(g).parentGroupIdx%: guard = guard + 1
+                LOOP
+                EXPL_ITEMS(n).bx = bx: EXPL_ITEMS(n).by = by
+                EXPL_ITEMS(n).bw = bw: EXPL_ITEMS(n).bh = bh
+                EXPL_ITEMS(n).mag = mags(k)
+                EXPL_ITEMS(n).idx = idx
+                EXPL_ITEMS(n).sx = 0: EXPL_ITEMS(n).sy = 0
+                EXPL_ITEMS(n).file = "": EXPL_ITEMS(n).rel = ""
+            NEXT k
+        NEXT L
+    NEXT z
+    EXPL_N = n
+
+    ' --- names: the layer's name or the template; the magnification added when
+    '     there are several, the files are separate and the name doesn't say; the
+    '     group folder (separate files); a name used twice in one magnification
+    '     gets -2, -3. Separate files: that + the extension under the destination ---
+    FOR i = 1 TO n
+        IF s.nameMode = EXPL_NAME_CUSTOM THEN
+            stem = EXPLX_fill$(_TRIM$(s.nameTpl), EXPL_ITEMS(i), "")
+            IF nM > 1 _ANDALSO s.sheet = EXPL_SHEET_OFF _ANDALSO INSTR(UCASE$(s.nameTpl), "@MAG_PERC@") = 0 THEN stem = stem + "-" + EXPLX_n$(EXPL_ITEMS(i).mag)
+        ELSE
+            stem = _TRIM$(EXPL_ITEMS(i).nm)
+            IF s.sheet = EXPL_SHEET_OFF THEN stem = EXPLX_mag_name$(stem, EXPL_ITEMS(i).mag, nM)
+        END IF
+        stem = EXPLX_safe_file$(stem)
+        rel = stem
+        IF s.groupDirs _ANDALSO s.sheet = EXPL_SHEET_OFF _ANDALSO LEN(_TRIM$(EXPL_ITEMS(i).grpPath)) THEN rel = _TRIM$(EXPL_ITEMS(i).grpPath) + "/" + stem
+        dup = 1
+        DO
+            FOR j = 1 TO i - 1
+                IF EXPL_ITEMS(j).mag = EXPL_ITEMS(i).mag _ANDALSO UCASE$(_TRIM$(EXPL_ITEMS(j).key)) = UCASE$(EXPLX_dup_name$(rel, dup)) THEN EXIT FOR
+            NEXT j
+            IF j >= i THEN EXIT DO
+            dup = dup + 1
+        LOOP
+        EXPL_ITEMS(i).key = EXPLX_dup_name$(rel, dup)
+        IF s.sheet = EXPL_SHEET_OFF THEN
+            EXPL_ITEMS(i).rel = _TRIM$(EXPL_ITEMS(i).key) + ext
+            EXPL_ITEMS(i).file = EXPLX_dest$(s) + EXPLX_os_path$(_TRIM$(EXPL_ITEMS(i).rel))
+        END IF
+    NEXT i
+    EXPLX_plan% = n
+END FUNCTION
+
+
+FUNCTION EXPLX_dup_name$ (rel AS STRING, dup AS INTEGER)
+    IF dup > 1 THEN EXPLX_dup_name$ = rel + "-" + EXPLX_n$(dup) ELSE EXPLX_dup_name$ = rel
+END FUNCTION
+
+
+''
+' A relative path (forward slashes) in the OS's own separators.
+FUNCTION EXPLX_os_path$ (rel AS STRING)
+    DIM r AS STRING, i AS INTEGER
+    r = rel
+    IF PATHS_sep$ <> "/" THEN
+        FOR i = 1 TO LEN(r)
+            IF MID$(r, i, 1) = "/" THEN MID$(r, i, 1) = PATHS_sep$
+        NEXT i
+    END IF
+    EXPLX_os_path$ = r
+END FUNCTION
+
+
+' =============================================================================
+' Writing: the images, the sheets, the data files, the program
+' =============================================================================
+
+''
+' Item it's picture: its box of the layer's canvas image src, scaled to its
+' magnification (nearest neighbour). A new image; the caller frees it.
+FUNCTION EXPLX_item_image& (it AS EXPL_ITEM, src AS LONG)
+    DIM img AS LONG, w AS INTEGER, h AS INTEGER, oldDest AS LONG
+    w = EXPLX_scaled%(it.bw, it.mag): h = EXPLX_scaled%(it.bh, it.mag)
+    img = _NEWIMAGE(w, h, 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    oldDest = _DEST
+    _DEST img
+    CLS , _RGBA32(0, 0, 0, 0)
+    _DEST oldDest
+    _DONTBLEND img
+    _PUTIMAGE (0, 0)-(w - 1, h - 1), src, img, (it.bx, it.by)-(it.bx + it.bw - 1, it.by + it.bh - 1)
+    _BLEND img
+    EXPLX_item_image& = img
+END FUNCTION
+
+
+''
+' Save image img as file f (its folder made first). TRUE when the file is there.
+FUNCTION EXPLX_save_image% (f AS STRING, img AS LONG)
+    DIM d AS STRING
+    d = PATHS_parent_dir$(f)
+    IF LEN(d) THEN PATHS_ensure_dir d
+    IF PATHS_can_write_file%(f) = 0 THEN _LOGWARN "EXPORT LAYERS: can't write " + f: EXIT FUNCTION
+    _SAVEIMAGE f, img
+    EXPLX_save_image% = _FILEEXISTS(f)
+    IF _FILEEXISTS(f) = 0 THEN _LOGWARN "EXPORT LAYERS: " + f + " was not written"
+END FUNCTION
+
+
+''
+' Count a written file f in the report.
+SUB EXPLX_wrote (f AS STRING)
+    EXPL_WRITTEN = EXPL_WRITTEN + 1
+    _LOGINFO "EXPORT LAYERS: wrote " + f
+END SUB
+
+
+''
+' Lay out the sheet of magnification mag: each of its items' place (sx, sy),
+' and the sheet's size. HORIZONTAL: a row, VERTICAL: a column, PACKED: shelves
+' (tallest first, rows about as wide as the sheet is tall); POWER OF 2 rounds
+' the size up.
+SUB EXPLX_sheet_layout (s AS EXPL_SPEC, mag AS INTEGER, sw AS INTEGER, sh AS INTEGER)
+    DIM i AS INTEGER, j AS INTEGER, t AS INTEGER, n AS INTEGER, x AS LONG, y AS LONG, rowH AS LONG
+    DIM w AS LONG, h AS LONG, area AS DOUBLE, target AS LONG, maxW AS LONG
+    REDIM ord(1 TO EXPL_N + 1) AS INTEGER
+    sw = 0: sh = 0
+    FOR i = 1 TO EXPL_N
+        IF EXPL_ITEMS(i).mag = mag THEN
+            n = n + 1: ord(n) = i
+            w = EXPLX_scaled%(EXPL_ITEMS(i).bw, mag): h = EXPLX_scaled%(EXPL_ITEMS(i).bh, mag)
+            area = area + w * h
+            IF w > maxW THEN maxW = w
+        END IF
+    NEXT i
+    IF n = 0 THEN EXIT SUB
+    SELECT CASE s.sheet
+        CASE EXPL_SHEET_H
+            FOR j = 1 TO n
+                i = ord(j)
+                EXPL_ITEMS(i).sx = x: EXPL_ITEMS(i).sy = 0
+                x = x + EXPLX_scaled%(EXPL_ITEMS(i).bw, mag)
+                IF EXPLX_scaled%(EXPL_ITEMS(i).bh, mag) > rowH THEN rowH = EXPLX_scaled%(EXPL_ITEMS(i).bh, mag)
+            NEXT j
+            sw = x: sh = rowH
+        CASE EXPL_SHEET_V
+            FOR j = 1 TO n
+                i = ord(j)
+                EXPL_ITEMS(i).sx = 0: EXPL_ITEMS(i).sy = y
+                y = y + EXPLX_scaled%(EXPL_ITEMS(i).bh, mag)
+                IF EXPLX_scaled%(EXPL_ITEMS(i).bw, mag) > rowH THEN rowH = EXPLX_scaled%(EXPL_ITEMS(i).bw, mag)
+            NEXT j
+            sw = rowH: sh = y
+        CASE ELSE ' PACKED
+            FOR i = 1 TO n - 1 ' tallest first (then widest)
+                FOR j = i + 1 TO n
+                    IF EXPL_ITEMS(ord(j)).bh > EXPL_ITEMS(ord(i)).bh _ORELSE (EXPL_ITEMS(ord(j)).bh = EXPL_ITEMS(ord(i)).bh _ANDALSO EXPL_ITEMS(ord(j)).bw > EXPL_ITEMS(ord(i)).bw) THEN
+                        t = ord(i): ord(i) = ord(j): ord(j) = t
+                    END IF
+                NEXT j
+            NEXT i
+            target = CLNG(SQR(area) * 1.15)
+            IF target < maxW THEN target = maxW
+            IF s.pow2 THEN target = EXPLX_pow2&(target)
+            FOR j = 1 TO n
+                i = ord(j)
+                w = EXPLX_scaled%(EXPL_ITEMS(i).bw, mag): h = EXPLX_scaled%(EXPL_ITEMS(i).bh, mag)
+                IF x > 0 _ANDALSO x + w > target THEN y = y + rowH: x = 0: rowH = 0
+                EXPL_ITEMS(i).sx = x: EXPL_ITEMS(i).sy = y
+                x = x + w
+                IF x > sw THEN sw = x
+                IF h > rowH THEN rowH = h
+            NEXT j
+            sh = y + rowH
+    END SELECT
+    IF s.pow2 THEN sw = EXPLX_pow2&(sw): sh = EXPLX_pow2&(sh)
+END SUB
+
+
+FUNCTION EXPLX_pow2& (v AS LONG)
+    DIM r AS LONG
+    r = 1
+    DO WHILE r < v
+        r = r * 2
+    LOOP
+    EXPLX_pow2& = r
+END FUNCTION
+
+
+''
+' The file of a per-magnification output: the destination + @DOC_NAME@ + tail
+' (e.g. "-sheet") + the magnification when there are several + ext.
+FUNCTION EXPLX_doc_file$ (s AS EXPL_SPEC, tail AS STRING, mag AS INTEGER, nMags AS INTEGER, ext AS STRING)
+    EXPLX_doc_file$ = EXPLX_dest$(s) + EXPLX_mag_name$(EXPLX_doc_name$ + tail, mag, nMags) + ext
+END FUNCTION
+
+
+''
+' Every file s would write, LF-separated (the dialog asks before replacing any
+' that exist). Plans first.
+FUNCTION EXPLX_targets$ (s AS EXPL_SPEC)
+    DIM r AS STRING, i AS INTEGER, k AS INTEGER, nM AS INTEGER
+    REDIM mags(1 TO 1) AS INTEGER
+    IF EXPLX_plan%(s) = 0 THEN EXIT FUNCTION
+    nM = EXPLX_mags%(s, mags())
+    IF s.sheet = EXPL_SHEET_OFF THEN
+        FOR i = 1 TO EXPL_N
+            r = r + _TRIM$(EXPL_ITEMS(i).file) + CHR$(10)
+        NEXT i
+    END IF
+    FOR k = 1 TO nM
+        IF s.sheet <> EXPL_SHEET_OFF THEN r = r + EXPLX_doc_file$(s, "-sheet", mags(k), nM, EXPLX_ext$(s)) + CHR$(10)
+        IF s.jsonOn THEN r = r + EXPLX_doc_file$(s, "", mags(k), nM, ".json") + CHR$(10)
+        IF s.csvOn THEN r = r + EXPLX_doc_file$(s, "", mags(k), nM, ".csv") + CHR$(10)
+        IF s.basDataOn THEN r = r + EXPLX_doc_file$(s, "-data", mags(k), nM, ".bas") + CHR$(10)
+        IF s.basUdtOn THEN r = r + EXPLX_doc_file$(s, "-sprites", mags(k), nM, ".bas") + CHR$(10)
+        IF s.srcOn THEN r = r + EXPLX_doc_file$(s, "", mags(k), nM, ".bas") + CHR$(10)
+    NEXT k
+    EXPLX_targets$ = r
+END FUNCTION
+
+
+''
+' How many of the files s would write are there already.
+FUNCTION EXPLX_existing% (s AS EXPL_SPEC)
+    DIM t AS STRING, p AS LONG, n AS INTEGER
+    t = EXPLX_targets$(s)
+    DO
+        p = INSTR(t, CHR$(10))
+        IF p = 0 THEN EXIT DO
+        IF _FILEEXISTS(LEFT$(t, p - 1)) THEN n = n + 1
+        t = MID$(t, p + 1)
+    LOOP
+    EXPLX_existing% = n
+END FUNCTION
+
+
+''
+' Export: plan, then write every file s asks for. The number of files written
+' (EXPL_WRITTEN); EXPL_REPORT says what happened. Writes over existing files -
+' the dialog asks first.
+FUNCTION EXPLX_run% (spec AS EXPL_SPEC)
+    DIM s AS EXPL_SPEC, i AS INTEGER, k AS INTEGER, nM AS INTEGER, L AS INTEGER, src AS LONG, img AS LONG
+    DIM sheet AS LONG, sw AS INTEGER, sh AS INTEGER, f AS STRING, failed AS INTEGER, oldDest AS LONG
+    REDIM mags(1 TO 1) AS INTEGER
+    s = spec ' (by reference: a caller's shared spec stays as it was)
+    EXPLX_clamp s
+    EXPL_WRITTEN = 0: EXPL_REPORT = ""
+    FOR k = 1 TO 6
+        EXPL_SHEET_FILE(k) = "": EXPL_SHEET_W(k) = 0: EXPL_SHEET_H(k) = 0
+    NEXT k
+    IF EXPLX_plan%(s) = 0 THEN EXPL_REPORT = "NO LAYERS TO EXPORT": EXPLX_seen_clear: EXIT FUNCTION
+    IF _TRIM$(s.dest) <> "" THEN PATHS_ensure_dir _TRIM$(s.dest)
+    nM = EXPLX_mags%(s, mags())
+    _LOGINFO "EXPORT LAYERS:" + STR$(EXPL_N) + " items to " + _TRIM$(s.dest)
+
+    ' --- separate files ---
+    IF s.sheet = EXPL_SHEET_OFF THEN
+        L = 0: src = 0
+        FOR i = 1 TO EXPL_N
+            f = _TRIM$(EXPL_ITEMS(i).file)
+            IF s.fileType = EXPL_FT_DRAW THEN
+                PATHS_ensure_dir PATHS_parent_dir$(f)
+                IF PATHS_can_write_file%(f) THEN DRW_save_layer f, EXPL_ITEMS(i).layer
+                IF _FILEEXISTS(f) THEN EXPLX_wrote f ELSE failed = failed + 1
+            ELSE
+                IF EXPL_ITEMS(i).layer <> L THEN
+                    IF src < -1 THEN _FREEIMAGE src
+                    L = EXPL_ITEMS(i).layer: src = EXPLX_layer_px&(s, L, TRUE)
+                END IF
+                img = EXPLX_item_image&(EXPL_ITEMS(i), src)
+                IF img < -1 THEN
+                    IF EXPLX_save_image%(f, img) THEN EXPLX_wrote f ELSE failed = failed + 1
+                    _FREEIMAGE img
+                END IF
+            END IF
+        NEXT i
+        IF src < -1 THEN _FREEIMAGE src
+    END IF
+
+    ' --- per magnification: the sheet, the data files, the program ---
+    FOR k = 1 TO nM
+        IF s.sheet <> EXPL_SHEET_OFF THEN
+            EXPLX_sheet_layout s, mags(k), sw, sh
+            IF sw > 0 _ANDALSO sh > 0 THEN
+                sheet = _NEWIMAGE(sw, sh, 32)
+                IF sheet < -1 THEN
+                    oldDest = _DEST: _DEST sheet: CLS , _RGBA32(0, 0, 0, 0): _DEST oldDest
+                    _DONTBLEND sheet
+                    L = 0: src = 0
+                    FOR i = 1 TO EXPL_N
+                        IF EXPL_ITEMS(i).mag <> mags(k) THEN _CONTINUE
+                        IF EXPL_ITEMS(i).layer <> L THEN
+                            IF src < -1 THEN _FREEIMAGE src
+                            L = EXPL_ITEMS(i).layer: src = EXPLX_layer_px&(s, L, FALSE)
+                        END IF
+                        img = EXPLX_item_image&(EXPL_ITEMS(i), src)
+                        IF img < -1 THEN _PUTIMAGE (EXPL_ITEMS(i).sx, EXPL_ITEMS(i).sy), img, sheet: _FREEIMAGE img
+                    NEXT i
+                    IF src < -1 THEN _FREEIMAGE src
+                    _BLEND sheet
+                    f = EXPLX_doc_file$(s, "-sheet", mags(k), nM, EXPLX_ext$(s))
+                    IF EXPLX_save_image%(f, sheet) THEN
+                        EXPLX_wrote f
+                        EXPL_SHEET_FILE(k) = f: EXPL_SHEET_W(k) = sw: EXPL_SHEET_H(k) = sh
+                    ELSE
+                        failed = failed + 1
+                    END IF
+                    _FREEIMAGE sheet
+                END IF
+            END IF
+        END IF
+        IF s.jsonOn THEN EXPLX_write_json s, mags(k), nM, k, failed
+        IF s.csvOn THEN EXPLX_write_csv s, mags(k), nM, k, failed
+        IF s.basDataOn THEN EXPLX_write_bas_data s, mags(k), nM, k, failed
+        IF s.basUdtOn THEN EXPLX_write_bas_udt s, mags(k), nM, k, failed
+        IF s.srcOn THEN EXPLX_write_source s, mags(k), nM, k, failed
+    NEXT k
+
+    EXPLX_seen_clear
+    EXPLX_recent_add _TRIM$(s.dest)
+    EXPL_LAST = s
+    EXPL_REPORT = "EXPORTED" + STR$(EXPL_WRITTEN) + " FILE" + _IIF(EXPL_WRITTEN = 1, "", "S")
+    IF failed THEN EXPL_REPORT = EXPL_REPORT + " -" + STR$(failed) + " FAILED (SEE THE LOG)"
+    _LOGINFO "EXPORT LAYERS: " + EXPL_REPORT
+    EXPLX_run% = EXPL_WRITTEN
+END FUNCTION
+
+
+''
+' Open file f for output (its folder made first); 0 when it can't be written.
+FUNCTION EXPLX_open% (f AS STRING)
+    DIM fh AS INTEGER, d AS STRING
+    d = PATHS_parent_dir$(f)
+    IF LEN(d) THEN PATHS_ensure_dir d
+    IF PATHS_can_write_file%(f) = 0 THEN _LOGWARN "EXPORT LAYERS: can't write " + f: EXIT FUNCTION
+    fh = FREEFILE
+    OPEN f FOR OUTPUT AS #fh
+    EXPLX_open% = fh
+END FUNCTION
+
+
+''
+' The relative name of item i's picture for the data files: its own file, or
+' the sheet of its magnification (slot k).
+FUNCTION EXPLX_item_ref$ (s AS EXPL_SPEC, i AS INTEGER, k AS INTEGER)
+    IF s.sheet = EXPL_SHEET_OFF THEN
+        EXPLX_item_ref$ = _TRIM$(EXPL_ITEMS(i).rel)
+    ELSE
+        EXPLX_item_ref$ = RECENT_extract_filename$(EXPL_SHEET_FILE(k))
+    END IF
+END FUNCTION
+
+
+''
+' t made a JSON string (quotes and backslashes escaped, control codes dropped).
+FUNCTION EXPLX_json$ (t AS STRING)
+    DIM r AS STRING, i AS INTEGER, ch AS STRING
+    FOR i = 1 TO LEN(t)
+        ch = MID$(t, i, 1)
+        IF ch = CHR$(34) _ORELSE ch = "\" THEN
+            r = r + "\" + ch
+        ELSEIF ASC(ch) >= 32 THEN
+            r = r + ch
+        END IF
+    NEXT i
+    EXPLX_json$ = CHR$(34) + r + CHR$(34)
+END FUNCTION
+
+
+''
+' t made a BASIC string literal (a " becomes ').
+FUNCTION EXPLX_bas_str$ (t AS STRING)
+    DIM r AS STRING, i AS INTEGER
+    r = t
+    FOR i = 1 TO LEN(r)
+        IF MID$(r, i, 1) = CHR$(34) THEN MID$(r, i, 1) = "'"
+    NEXT i
+    EXPLX_bas_str$ = CHR$(34) + r + CHR$(34)
+END FUNCTION
+
+
+''
+' @DOC_NAME@[-mag].json: the TexturePacker "hash" layout - frames by name (their
+' rect in the sheet, or their own file), where they sat on the canvas, the meta.
+SUB EXPLX_write_json (s AS EXPL_SPEC, mag AS INTEGER, nM AS INTEGER, k AS INTEGER, failed AS INTEGER)
+    DIM f AS STRING, fh AS INTEGER, i AS INTEGER, n AS INTEGER, w AS INTEGER, h AS INTEGER, q AS STRING
+    f = EXPLX_doc_file$(s, "", mag, nM, ".json")
+    fh = EXPLX_open%(f)
+    IF fh = 0 THEN failed = failed + 1: EXIT SUB
+    q = CHR$(34)
+    PRINT #fh, "{"
+    PRINT #fh, "  " + q + "frames" + q + ": {"
+    FOR i = 1 TO EXPL_N
+        IF EXPL_ITEMS(i).mag <> mag THEN _CONTINUE
+        n = n + 1
+        IF n > 1 THEN PRINT #fh, ","
+        w = EXPLX_scaled%(EXPL_ITEMS(i).bw, mag): h = EXPLX_scaled%(EXPL_ITEMS(i).bh, mag)
+        PRINT #fh, "    " + EXPLX_json$(_TRIM$(EXPL_ITEMS(i).key)) + ": {"
+        PRINT #fh, "      " + q + "frame" + q + ": {" + q + "x" + q + ": " + EXPLX_n$(EXPL_ITEMS(i).sx) + ", " + q + "y" + q + ": " + EXPLX_n$(EXPL_ITEMS(i).sy) + ", " + q + "w" + q + ": " + EXPLX_n$(w) + ", " + q + "h" + q + ": " + EXPLX_n$(h) + "},"
+        PRINT #fh, "      " + q + "rotated" + q + ": false,"
+        PRINT #fh, "      " + q + "trimmed" + q + ": " + _IIF(w <> EXPLX_scaled%(SCRN.canvasW&, mag) _ORELSE h <> EXPLX_scaled%(SCRN.canvasH&, mag), "true", "false") + ","
+        PRINT #fh, "      " + q + "spriteSourceSize" + q + ": {" + q + "x" + q + ": " + EXPLX_n$((CLNG(EXPL_ITEMS(i).bx) * mag) \ 100) + ", " + q + "y" + q + ": " + EXPLX_n$((CLNG(EXPL_ITEMS(i).by) * mag) \ 100) + ", " + q + "w" + q + ": " + EXPLX_n$(w) + ", " + q + "h" + q + ": " + EXPLX_n$(h) + "},"
+        PRINT #fh, "      " + q + "sourceSize" + q + ": {" + q + "w" + q + ": " + EXPLX_n$(EXPLX_scaled%(SCRN.canvasW&, mag)) + ", " + q + "h" + q + ": " + EXPLX_n$(EXPLX_scaled%(SCRN.canvasH&, mag)) + "},"
+        PRINT #fh, "      " + q + "layer" + q + ": " + EXPLX_json$(_TRIM$(EXPL_ITEMS(i).nm)) + ","
+        PRINT #fh, "      " + q + "group" + q + ": " + EXPLX_json$(_TRIM$(EXPL_ITEMS(i).grp)) + ","
+        PRINT #fh, "      " + q + "file" + q + ": " + EXPLX_json$(EXPLX_item_ref$(s, i, k))
+        PRINT #fh, "    }";
+    NEXT i
+    IF n THEN PRINT #fh, ""
+    PRINT #fh, "  },"
+    PRINT #fh, "  " + q + "meta" + q + ": {"
+    PRINT #fh, "    " + q + "app" + q + ": " + q + "DRAW" + q + ","
+    PRINT #fh, "    " + q + "version" + q + ": " + EXPLX_json$(APP_VERSION$) + ","
+    PRINT #fh, "    " + q + "image" + q + ": " + EXPLX_json$(_IIF(s.sheet <> EXPL_SHEET_OFF, RECENT_extract_filename$(EXPL_SHEET_FILE(k)), "")) + ","
+    PRINT #fh, "    " + q + "format" + q + ": " + q + "RGBA8888" + q + ","
+    PRINT #fh, "    " + q + "size" + q + ": {" + q + "w" + q + ": " + EXPLX_n$(EXPL_SHEET_W(k)) + ", " + q + "h" + q + ": " + EXPLX_n$(EXPL_SHEET_H(k)) + "},"
+    PRINT #fh, "    " + q + "scale" + q + ": " + q + EXPLX_scale$(mag) + q
+    PRINT #fh, "  }"
+    PRINT #fh, "}"
+    CLOSE #fh
+    EXPLX_wrote f
+END SUB
+
+
+''
+' @DOC_NAME@[-mag].csv: a header (the template's names) and one line per file
+' from the CSV template.
+SUB EXPLX_write_csv (s AS EXPL_SPEC, mag AS INTEGER, nM AS INTEGER, k AS INTEGER, failed AS INTEGER)
+    DIM f AS STRING, fh AS INTEGER, i AS INTEGER, t AS STRING
+    f = EXPLX_doc_file$(s, "", mag, nM, ".csv")
+    fh = EXPLX_open%(f)
+    IF fh = 0 THEN failed = failed + 1: EXIT SUB
+    t = _TRIM$(s.csvTpl)
+    PRINT #fh, EXPLX_repl$(t, "@", "")
+    FOR i = 1 TO EXPL_N
+        IF EXPL_ITEMS(i).mag = mag THEN PRINT #fh, EXPLX_fill$(t, EXPL_ITEMS(i), EXPLX_item_ref$(s, i, k))
+    NEXT i
+    CLOSE #fh
+    EXPLX_wrote f
+END SUB
+
+
+''
+' @DOC_NAME@[-mag]-data.bas: the layers as DATA lines (name, file, place on the
+' canvas, size, place in the sheet) and a reader that prints them.
+SUB EXPLX_write_bas_data (s AS EXPL_SPEC, mag AS INTEGER, nM AS INTEGER, k AS INTEGER, failed AS INTEGER)
+    DIM f AS STRING, fh AS INTEGER, i AS INTEGER, n AS INTEGER
+    f = EXPLX_doc_file$(s, "-data", mag, nM, ".bas")
+    fh = EXPLX_open%(f)
+    IF fh = 0 THEN failed = failed + 1: EXIT SUB
+    FOR i = 1 TO EXPL_N
+        IF EXPL_ITEMS(i).mag = mag THEN n = n + 1
+    NEXT i
+    PRINT #fh, "' " + EXPLX_doc_name$ + " - layer data, exported by DRAW " + APP_VERSION$ + " (EXPORT LAYERS) at" + STR$(mag) + " %"
+    PRINT #fh, "' Each DATA line: name, file, x, y (where it sat on the canvas), width, height, sheet x, sheet y"
+    PRINT #fh, "OPTION _EXPLICIT"
+    PRINT #fh, "DIM n AS INTEGER, i AS INTEGER, nm AS STRING, file AS STRING"
+    PRINT #fh, "DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, sx AS INTEGER, sy AS INTEGER"
+    PRINT #fh, "RESTORE layer_data"
+    PRINT #fh, "READ n"
+    PRINT #fh, "FOR i = 1 TO n"
+    PRINT #fh, "    READ nm, file, x, y, w, h, sx, sy"
+    PRINT #fh, "    PRINT nm; " + EXPLX_q$(" (") + "; file; " + EXPLX_q$(") at") + "; x; " + EXPLX_q$(",") + "; y; " + EXPLX_q$(" size") + "; w; " + EXPLX_q$("x") + "; h"
+    PRINT #fh, "NEXT i"
+    PRINT #fh, "END"
+    PRINT #fh, ""
+    PRINT #fh, "layer_data:"
+    PRINT #fh, "DATA" + STR$(n)
+    FOR i = 1 TO EXPL_N
+        IF EXPL_ITEMS(i).mag <> mag THEN _CONTINUE
+        PRINT #fh, "DATA " + EXPLX_bas_str$(_TRIM$(EXPL_ITEMS(i).key)) + "," + EXPLX_bas_str$(EXPLX_item_ref$(s, i, k)) + "," + EXPLX_n$((CLNG(EXPL_ITEMS(i).bx) * mag) \ 100) + "," + EXPLX_n$((CLNG(EXPL_ITEMS(i).by) * mag) \ 100) + "," + EXPLX_n$(EXPLX_scaled%(EXPL_ITEMS(i).bw, mag)) + "," + EXPLX_n$(EXPLX_scaled%(EXPL_ITEMS(i).bh, mag)) + "," + EXPLX_n$(EXPL_ITEMS(i).sx) + "," + EXPLX_n$(EXPL_ITEMS(i).sy)
+    NEXT i
+    CLOSE #fh
+    EXPLX_wrote f
+END SUB
+
+
+''
+' @DOC_NAME@[-mag]-sprites.bas: a SPRITE TYPE, the sprites filled in, a loader,
+' sprite_draw / sprite_find, and a demo that puts the picture back together.
+SUB EXPLX_write_bas_udt (s AS EXPL_SPEC, mag AS INTEGER, nM AS INTEGER, k AS INTEGER, failed AS INTEGER)
+    DIM f AS STRING, fh AS INTEGER, i AS INTEGER, n AS INTEGER, p AS STRING
+    f = EXPLX_doc_file$(s, "-sprites", mag, nM, ".bas")
+    fh = EXPLX_open%(f)
+    IF fh = 0 THEN failed = failed + 1: EXIT SUB
+    FOR i = 1 TO EXPL_N
+        IF EXPL_ITEMS(i).mag = mag THEN n = n + 1
+    NEXT i
+    PRINT #fh, "' " + EXPLX_doc_name$ + " - sprites, exported by DRAW " + APP_VERSION$ + " (EXPORT LAYERS) at" + STR$(mag) + " %"
+    PRINT #fh, "' Run it beside its image file(s): it draws every sprite where it sat on the canvas."
+    PRINT #fh, "OPTION _EXPLICIT"
+    PRINT #fh, ""
+    PRINT #fh, "TYPE SPRITE"
+    PRINT #fh, "    nm   AS STRING * 64  ' the layer's name"
+    PRINT #fh, "    file AS STRING * 260 ' its image file"
+    PRINT #fh, "    img  AS LONG         ' that image, loaded (a sheet: shared)"
+    PRINT #fh, "    x    AS INTEGER      ' its rect in the image"
+    PRINT #fh, "    y    AS INTEGER"
+    PRINT #fh, "    w    AS INTEGER"
+    PRINT #fh, "    h    AS INTEGER"
+    PRINT #fh, "    posX AS INTEGER      ' where it sat on the canvas"
+    PRINT #fh, "    posY AS INTEGER"
+    PRINT #fh, "END TYPE"
+    PRINT #fh, ""
+    PRINT #fh, "CONST SPRITE_COUNT =" + STR$(n)
+    PRINT #fh, "CONST CANVAS_W =" + STR$(EXPLX_scaled%(SCRN.canvasW&, mag))
+    PRINT #fh, "CONST CANVAS_H =" + STR$(EXPLX_scaled%(SCRN.canvasH&, mag))
+    PRINT #fh, "DIM SHARED SPRITES(1 TO SPRITE_COUNT) AS SPRITE"
+    PRINT #fh, "DIM i AS INTEGER"
+    PRINT #fh, ""
+    PRINT #fh, "sprites_init"
+    PRINT #fh, "SCREEN _NEWIMAGE(CANVAS_W, CANVAS_H, 32)"
+    PRINT #fh, "FOR i = 1 TO SPRITE_COUNT"
+    PRINT #fh, "    sprite_draw i, SPRITES(i).posX, SPRITES(i).posY"
+    PRINT #fh, "NEXT i"
+    PRINT #fh, "SLEEP"
+    PRINT #fh, "SYSTEM"
+    PRINT #fh, ""
+    PRINT #fh, "SUB sprites_init"
+    PRINT #fh, "    DIM i AS INTEGER, j AS INTEGER"
+    n = 0
+    FOR i = 1 TO EXPL_N
+        IF EXPL_ITEMS(i).mag <> mag THEN _CONTINUE
+        n = n + 1
+        p = "    SPRITES(" + EXPLX_n$(n) + ")."
+        PRINT #fh, p + "nm = " + EXPLX_bas_str$(LEFT$(_TRIM$(EXPL_ITEMS(i).key), 64)) + ": " + p + "file = " + EXPLX_bas_str$(EXPLX_item_ref$(s, i, k))
+        PRINT #fh, p + "x =" + STR$(EXPL_ITEMS(i).sx) + ": " + p + "y =" + STR$(EXPL_ITEMS(i).sy) + ": " + p + "w =" + STR$(EXPLX_scaled%(EXPL_ITEMS(i).bw, mag)) + ": " + p + "h =" + STR$(EXPLX_scaled%(EXPL_ITEMS(i).bh, mag)) + ": " + p + "posX =" + STR$((CLNG(EXPL_ITEMS(i).bx) * mag) \ 100) + ": " + p + "posY =" + STR$((CLNG(EXPL_ITEMS(i).by) * mag) \ 100)
+    NEXT i
+    PRINT #fh, "    FOR i = 1 TO SPRITE_COUNT ' load each file once"
+    PRINT #fh, "        FOR j = 1 TO i - 1"
+    PRINT #fh, "            IF SPRITES(j).file = SPRITES(i).file THEN SPRITES(i).img = SPRITES(j).img: EXIT FOR"
+    PRINT #fh, "        NEXT j"
+    PRINT #fh, "        IF SPRITES(i).img = 0 THEN SPRITES(i).img = _LOADIMAGE(RTRIM$(SPRITES(i).file), 32)"
+    PRINT #fh, "    NEXT i"
+    PRINT #fh, "END SUB"
+    PRINT #fh, ""
+    PRINT #fh, "' Draw sprite i with its top left at x, y."
+    PRINT #fh, "SUB sprite_draw (i AS INTEGER, x AS INTEGER, y AS INTEGER)"
+    PRINT #fh, "    IF i < 1 _ORELSE i > SPRITE_COUNT THEN EXIT SUB"
+    PRINT #fh, "    IF SPRITES(i).img >= -1 THEN EXIT SUB"
+    PRINT #fh, "    _PUTIMAGE (x, y), SPRITES(i).img, , (SPRITES(i).x, SPRITES(i).y)-STEP(SPRITES(i).w - 1, SPRITES(i).h - 1)"
+    PRINT #fh, "END SUB"
+    PRINT #fh, ""
+    PRINT #fh, "' The sprite named nm (0 = none)."
+    PRINT #fh, "FUNCTION sprite_find% (nm AS STRING)"
+    PRINT #fh, "    DIM i AS INTEGER"
+    PRINT #fh, "    FOR i = 1 TO SPRITE_COUNT"
+    PRINT #fh, "        IF UCASE$(RTRIM$(SPRITES(i).nm)) = UCASE$(nm) THEN sprite_find% = i: EXIT FUNCTION"
+    PRINT #fh, "    NEXT i"
+    PRINT #fh, "END FUNCTION"
+    CLOSE #fh
+    EXPLX_wrote f
+END SUB
+
+
+''
+' @DOC_NAME@[-mag].bas: a QB64 program that rebuilds the picture - every layer
+' put at its place, bottom first. EMBED: the images built in ($EMBED);
+' DATA: the pixels in DATA lines (run-length); SIDECAR: _LOADIMAGE the files.
+SUB EXPLX_write_source (s AS EXPL_SPEC, mag AS INTEGER, nM AS INTEGER, k AS INTEGER, failed AS INTEGER)
+    DIM f AS STRING, fh AS INTEGER, i AS INTEGER, n AS INTEGER, ref AS STRING, mode AS INTEGER
+    DIM px AS STRING, py AS STRING, rect AS STRING, L AS INTEGER, src AS LONG, img AS LONG
+    f = EXPLX_doc_file$(s, "", mag, nM, ".bas")
+    fh = EXPLX_open%(f)
+    IF fh = 0 THEN failed = failed + 1: EXIT SUB
+    mode = s.srcMode
+    IF s.fileType = EXPL_FT_DRAW _ANDALSO s.sheet = EXPL_SHEET_OFF THEN mode = EXPL_SRC_DATA ' (QB64 can't load a .draw: the pixels go in the program)
+    PRINT #fh, "' " + EXPLX_doc_name$ + " - rebuilt from its layers, exported by DRAW " + APP_VERSION$ + " (EXPORT LAYERS) at" + STR$(mag) + " %"
+    SELECT CASE mode
+        CASE EXPL_SRC_EMBED: PRINT #fh, "' The images are built into the program ($EMBED): keep them beside this file to compile it."
+        CASE EXPL_SRC_DATA: PRINT #fh, "' The pixels are in the DATA lines below (run-length: count, colour): no image files needed."
+        CASE ELSE: PRINT #fh, "' Run it beside the exported images: it loads them (_LOADIMAGE)."
+    END SELECT
+    PRINT #fh, "OPTION _EXPLICIT"
+    IF mode = EXPL_SRC_DATA _ORELSE s.sheet = EXPL_SHEET_OFF THEN PRINT #fh, "DIM img AS LONG"
+    IF mode = EXPL_SRC_DATA THEN PRINT #fh, "DIM w AS INTEGER, h AS INTEGER, cnt AS LONG, v AS _INTEGER64, c AS _UNSIGNED LONG, o AS LONG, m AS _MEM"
+    PRINT #fh, ""
+
+    ' --- EMBED: the $EMBED lines (one per file / the sheet) ---
+    IF mode = EXPL_SRC_EMBED THEN
+        IF s.sheet <> EXPL_SHEET_OFF THEN
+            PRINT #fh, "$EMBED:'./" + RECENT_extract_filename$(EXPL_SHEET_FILE(k)) + "','sheet'"
+        ELSE
+            FOR i = 1 TO EXPL_N
+                IF EXPL_ITEMS(i).mag <> mag THEN _CONTINUE
+                ref = _TRIM$(EXPL_ITEMS(i).rel)
+                IF INSTR(ref, "'") = 0 THEN PRINT #fh, "$EMBED:'./" + ref + "','img" + EXPLX_n$(i) + "'"
+            NEXT i
+        END IF
+        PRINT #fh, ""
+    END IF
+
+    PRINT #fh, "SCREEN _NEWIMAGE(" + EXPLX_n$(EXPLX_scaled%(SCRN.canvasW&, mag)) + ", " + EXPLX_n$(EXPLX_scaled%(SCRN.canvasH&, mag)) + ", 32)"
+    IF s.sheet <> EXPL_SHEET_OFF _ANDALSO mode <> EXPL_SRC_DATA THEN
+        PRINT #fh, "DIM sheet AS LONG"
+        IF mode = EXPL_SRC_EMBED THEN
+            PRINT #fh, "sheet = _LOADIMAGE(_EMBEDDED$(" + EXPLX_q$("sheet") + "), 32, " + EXPLX_q$("memory") + ")"
+        ELSE
+            PRINT #fh, "sheet = _LOADIMAGE(" + EXPLX_bas_str$(RECENT_extract_filename$(EXPL_SHEET_FILE(k))) + ", 32)"
+        END IF
+        PRINT #fh, "IF sheet >= -1 THEN PRINT " + EXPLX_q$("The sheet image is missing") + ": END"
+    END IF
+
+    L = 0: src = 0
+    FOR i = 1 TO EXPL_N
+        IF EXPL_ITEMS(i).mag <> mag THEN _CONTINUE
+        n = n + 1
+        px = EXPLX_n$((CLNG(EXPL_ITEMS(i).bx) * mag) \ 100): py = EXPLX_n$((CLNG(EXPL_ITEMS(i).by) * mag) \ 100)
+        PRINT #fh, "' " + _TRIM$(EXPL_ITEMS(i).nm)
+        IF mode = EXPL_SRC_DATA THEN
+            PRINT #fh, "RESTORE px" + EXPLX_n$(n)
+            PRINT #fh, "READ w, h"
+            PRINT #fh, "img = _NEWIMAGE(w, h, 32)"
+            PRINT #fh, "m = _MEMIMAGE(img): o = 0"
+            PRINT #fh, "DO WHILE o < CLNG(w) * h"
+            PRINT #fh, "    READ cnt, v: c = v"
+            PRINT #fh, "    DO WHILE cnt > 0: _MEMPUT m, m.OFFSET + o * 4, c: o = o + 1: cnt = cnt - 1: LOOP"
+            PRINT #fh, "LOOP"
+            PRINT #fh, "_MEMFREE m"
+            PRINT #fh, "_PUTIMAGE (" + px + ", " + py + "), img"
+            PRINT #fh, "_FREEIMAGE img"
+        ELSEIF s.sheet <> EXPL_SHEET_OFF THEN
+            rect = "(" + EXPLX_n$(EXPL_ITEMS(i).sx) + ", " + EXPLX_n$(EXPL_ITEMS(i).sy) + ")-STEP(" + EXPLX_n$(EXPLX_scaled%(EXPL_ITEMS(i).bw, mag) - 1) + ", " + EXPLX_n$(EXPLX_scaled%(EXPL_ITEMS(i).bh, mag) - 1) + ")"
+            PRINT #fh, "_PUTIMAGE (" + px + ", " + py + "), sheet, , " + rect
+        ELSE
+            ref = _TRIM$(EXPL_ITEMS(i).rel)
+            IF mode = EXPL_SRC_EMBED _ANDALSO INSTR(ref, "'") = 0 THEN
+                PRINT #fh, "img = _LOADIMAGE(_EMBEDDED$(" + EXPLX_q$("img" + EXPLX_n$(i)) + "), 32, " + EXPLX_q$("memory") + ")"
+            ELSE
+                PRINT #fh, "img = _LOADIMAGE(" + EXPLX_bas_str$(ref) + ", 32)"
+            END IF
+            PRINT #fh, "IF img < -1 THEN _PUTIMAGE (" + px + ", " + py + "), img: _FREEIMAGE img"
+        END IF
+    NEXT i
+    PRINT #fh, "SLEEP"
+    PRINT #fh, "SYSTEM"
+
+    ' --- DATA: each layer's pixels, run-length (count, colour as &HAARRGGBB in decimal) ---
+    IF mode = EXPL_SRC_DATA THEN
+        n = 0
+        FOR i = 1 TO EXPL_N
+            IF EXPL_ITEMS(i).mag <> mag THEN _CONTINUE
+            n = n + 1
+            IF EXPL_ITEMS(i).layer <> L THEN
+                IF src < -1 THEN _FREEIMAGE src
+                L = EXPL_ITEMS(i).layer: src = EXPLX_layer_px&(s, L, FALSE)
+            END IF
+            img = EXPLX_item_image&(EXPL_ITEMS(i), src)
+            PRINT #fh, ""
+            PRINT #fh, "px" + EXPLX_n$(n) + ": ' " + _TRIM$(EXPL_ITEMS(i).nm)
+            IF img < -1 THEN
+                EXPLX_write_rle fh, img
+                _FREEIMAGE img
+            ELSE
+                PRINT #fh, "DATA 1,1,1,0"
+            END IF
+        NEXT i
+        IF src < -1 THEN _FREEIMAGE src
+    END IF
+    CLOSE #fh
+    EXPLX_wrote f
+END SUB
+
+
+''
+' Image img's DATA lines: width, height, then (count, colour) runs, 16 numbers
+' a line.
+SUB EXPLX_write_rle (fh AS INTEGER, img AS LONG)
+    DIM m AS _MEM, total AS LONG, o AS LONG, c AS _UNSIGNED LONG, prev AS _UNSIGNED LONG, rn AS LONG
+    DIM ln AS STRING, cnt AS INTEGER
+    PRINT #fh, "DATA " + EXPLX_n$(_WIDTH(img)) + "," + EXPLX_n$(_HEIGHT(img))
+    m = _MEMIMAGE(img)
+    total = CLNG(_WIDTH(img)) * _HEIGHT(img)
+    _MEMGET m, m.OFFSET, prev
+    rn = 0
+    FOR o = 0 TO total - 1
+        _MEMGET m, m.OFFSET + o * 4, c
+        IF c = prev THEN
+            rn = rn + 1
+        ELSE
+            ln = ln + _IIF(cnt, ",", "") + EXPLX_n$(rn) + "," + _TRIM$(STR$(prev))
+            cnt = cnt + 2
+            IF cnt >= 16 THEN PRINT #fh, "DATA " + ln: ln = "": cnt = 0
+            prev = c: rn = 1
+        END IF
+    NEXT o
+    _MEMFREE m
+    ln = ln + _IIF(cnt, ",", "") + EXPLX_n$(rn) + "," + _TRIM$(STR$(prev))
+    PRINT #fh, "DATA " + ln
+END SUB
+
+
+''
+' t as a BASIC string literal in generated code: "t".
+FUNCTION EXPLX_q$ (t AS STRING)
+    EXPLX_q$ = CHR$(34) + t + CHR$(34)
+END FUNCTION
+
+
+''
+' A magnification % as a scale for JSON: 50 -> "0.5", 200 -> "2", 125 -> "1.25".
+FUNCTION EXPLX_scale$ (mag AS INTEGER)
+    DIM t AS STRING
+    t = EXPLX_n$(mag \ 100)
+    IF mag MOD 100 THEN
+        t = t + "." + RIGHT$("0" + EXPLX_n$(mag MOD 100), 2)
+        IF RIGHT$(t, 1) = "0" THEN t = LEFT$(t, LEN(t) - 1)
+    END IF
+    EXPLX_scale$ = t
+END FUNCTION

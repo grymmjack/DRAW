@@ -172,6 +172,9 @@ GJ_UI_UPPER = TRUE
 '$INCLUDE:'./OUTPUT/FILE-CYCLE-BAS.BI'
 '$INCLUDE:'./OUTPUT/FILE-GIF.BI'
 '$INCLUDE:'./INPUT/FILE-LBM.BI'
+'$INCLUDE:'./OUTPUT/EXPORT-LAYERS.BI'
+' (the Export Layers dialog: after the engine's EXPL_SPEC)
+'$INCLUDE:'./GUI/EXPORT-LAYERS.BI'
 '$INCLUDE:'./OUTPUT/BATCH.BI'
 
 ' EFFECTS ---------------------------------------------------------------------

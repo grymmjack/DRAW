@@ -308,7 +308,7 @@ ni_open; ni_click OPT:WORKSPACE; ni_pick "${NS_WS0:-default}"; ni_click OPT:TOOL
 [[ "$(ns_get WORKSPACE) $(ns_get TOOL)" == "${NS_WS0:-default} ${NS_TL0:-BRUSH}" ]] && pass "and back: workspace $NS_WS0, tool $NS_TL0" || fail "ws restore: $(ns_get WORKSPACE) $(ns_get TOOL)"
 
 # --- VIEW: REFERENCE image (loaded after the canvas: fit to it), SHOW, OPACITY; none clears it ---
-NS_REF="$NS_DIR/qa-ref.png"; cp "$DRAW_ROOT/ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/amiga-500.png" "$NS_REF"
+NS_REF="$NS_DIR/qa-ref.png"; cp "$DRAW_ROOT/ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/Amiga.png" "$NS_REF"
 printf "WIDTH=48\nHEIGHT=32\nREF_IMAGE=%s\nREF_SHOW=1\nREF_OPACITY=60\n" "$NS_REF" > "$NS_PRESETS/QA Ref.nip"
 ni_open
 [[ -n "$(ni_ctl OPT:REF_IMAGE)" && -n "$(ni_ctl OPT:REF_SHOW)" && -n "$(ni_ctl OPT:REF_OPACITY)" ]] && pass "VIEW: REFERENCE file, SHOW, OPACITY" || fail "ref controls: $(grep '^NEWIMGC .*REF' "$NI_F")"

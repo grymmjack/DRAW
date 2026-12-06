@@ -102,6 +102,15 @@ CONST DIALOG_DD_BOXH%   = 14           ' closed-box height (matches slider row h
 CONST DIALOG_DD_ROWH%   = 12           ' open-list row height
 CONST DIALOG_DD_MAXVIS% = 8            ' rows shown before the list scrolls
 
+' Text centred in a box by its ink (DIALOG_ink_y% / DIALOG_ink_x%): the current
+' font's capitals, measured once per font by DIALOG_ink_measure. Rows / columns
+' are relative to where _UPRINTSTRING puts the text.
+CONST DIALOG_TEXT_PAD = 7              ' left-aligned box text: empty columns between border and ink (= TEXT_INPUT's, TI_SCROLL_PADDING - its border)
+DIM SHARED DIALOG_INK_TOP AS INTEGER   ' first row of the capitals
+DIM SHARED DIALOG_INK_H AS INTEGER     ' their height (0 = could not measure)
+DIM SHARED DIALOG_INK_LEAD AS INTEGER  ' empty columns before the first letter
+DIM SHARED DIALOG_INK_TRAIL AS INTEGER ' ... after the last one (inside _UPRINTWIDTH)
+
 ' ---- Lifecycle ---------------------------------------------------------------
 
 ' ---- Input -------------------------------------------------------------------
