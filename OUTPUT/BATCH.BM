@@ -27,6 +27,9 @@ SUB BATCH_parse_args ()
             CASE "--batch-in"        : BATCH_IN_DIR = BATCH_unquote$(COMMAND$(i% + 1))
             CASE "--batch-out"       : BATCH_OUT_DIR = BATCH_unquote$(COMMAND$(i% + 1))
             CASE "--batch-format"    : BATCH_OUT_FMT = LCASE$(BATCH_unquote$(COMMAND$(i% + 1)))
+            CASE "--export-layers"        : BATCH_EXPL_DEST = BATCH_unquote$(COMMAND$(i% + 1))
+            CASE "--export-layers-preset" : BATCH_EXPL_PRESET = BATCH_unquote$(COMMAND$(i% + 1))
+            CASE "--export-layers-set"    : BATCH_EXPL_SETS = BATCH_EXPL_SETS + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
         END SELECT
     NEXT i%
 END SUB
@@ -47,7 +50,7 @@ END FUNCTION
 ' TRUE when any batch work is pending (the caller exits after BATCH_run).
 '
 FUNCTION BATCH_pending% ()
-    BATCH_pending% = LEN(BATCH_EXPORT_PATH$) > 0 _ORELSE LEN(BATCH_EXPORT_ANIM_PATH$) > 0 _ORELSE LEN(BATCH_CYCLE_SPECS$) > 0 _ORELSE LEN(BATCH_EXPORT_REC_PATH) > 0 _ORELSE LEN(BATCH_ACTION) > 0 _ORELSE LEN(BATCH_IN_DIR) > 0
+    BATCH_pending% = LEN(BATCH_EXPORT_PATH$) > 0 _ORELSE LEN(BATCH_EXPORT_ANIM_PATH$) > 0 _ORELSE LEN(BATCH_CYCLE_SPECS$) > 0 _ORELSE LEN(BATCH_EXPORT_REC_PATH) > 0 _ORELSE LEN(BATCH_ACTION) > 0 _ORELSE LEN(BATCH_IN_DIR) > 0 _ORELSE LEN(BATCH_EXPL_DEST) > 0
 END FUNCTION
 
 
@@ -154,7 +157,42 @@ FUNCTION BATCH_run% ()
         LOOP
     NEXT k%
     ANIM_EXP_A = 0: ANIM_EXP_B = 0: ANIM_EXPORT_TAG = 0
+    IF LEN(BATCH_EXPL_DEST) THEN
+        IF BATCH_export_layers% = 0 THEN BATCH_FAILED% = TRUE
+    END IF
     IF BATCH_FAILED% THEN BATCH_run% = 1 ELSE BATCH_run% = 0
+END FUNCTION
+
+
+''
+' --export-layers DIR: every layer as its own file (OUTPUT/EXPORT-LAYERS), with
+' the factory settings, or --export-layers-preset (a saved preset's name, or a
+' .elp file), then each --export-layers-set KEY=VALUE. TRUE when it wrote
+' files and none failed.
+FUNCTION BATCH_export_layers% ()
+    DIM s AS EXPL_SPEC, lst AS STRING, p AS LONG, kv AS STRING, q AS INTEGER, n AS INTEGER
+    EXPLX_defaults s
+    IF LEN(BATCH_EXPL_PRESET) THEN
+        IF _FILEEXISTS(BATCH_EXPL_PRESET) THEN
+            q = EXPLX_read%(BATCH_EXPL_PRESET, s)
+        ELSE
+            q = EXPLX_preset_load%(BATCH_EXPL_PRESET, s)
+        END IF
+        IF q = 0 THEN BATCH_say FALSE, "--export-layers-preset " + BATCH_EXPL_PRESET, "no such preset or file": EXIT FUNCTION
+    END IF
+    lst = BATCH_EXPL_SETS
+    DO WHILE LEN(lst)
+        p = INSTR(lst, CHR$(0))
+        IF p = 0 THEN p = LEN(lst) + 1
+        kv = LEFT$(lst, p - 1): lst = MID$(lst, p + 1)
+        q = INSTR(kv, "=")
+        IF q > 1 THEN EXPLX_set s, LEFT$(kv, q - 1), MID$(kv, q + 1)
+    LOOP
+    s.dest = BATCH_EXPL_DEST
+    EXPLX_clamp s
+    n = EXPLX_run%(s)
+    BATCH_say (n > 0 _ANDALSO INSTR(EXPL_REPORT, "FAILED") = 0), BATCH_EXPL_DEST, LCASE$(EXPL_REPORT)
+    BATCH_export_layers% = (n > 0 _ANDALSO INSTR(EXPL_REPORT, "FAILED") = 0)
 END FUNCTION
 
 

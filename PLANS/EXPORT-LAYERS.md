@@ -1,0 +1,90 @@
+# EXPORT LAYERS
+
+> Export each layer in your document as a separate image
+
+PRESET: [____________v] [SAVE] [DELETE]
+
+-------------------------------------------------------------------------------
+
+LAYERS TO EXPORT
+----------------
+(o) All Layers     ( ) Visible Layers      ( ) Named Layers
+
+
+FILE TYPE TO EXPORT AS
+----------------------
+(o) PNG       ( ) GIF       ( ) DRAW       ( ) OTHER: [_______v] (choose export)
+
+
+[ ] EXPORT SOURCE CODE
+----------------------
+(o) .BAS EMBEDDED     ( ) BAS EMBEDDED    ( ) .BAS SIDECAR
+    ($_EMBED)             (DATA)               (_PUTIMAGE)
+
+
+FILE NAMING
+-----------
+(o) Layer Name as-is    ( ) CUSTOM: [__________________________________]
+VARS: @DOC_NAME@, @GROUP@, @LAYER@, @WIDTH@, @HEIGHT@, @POS_X@, @POS_Y@, @MAG_PERC@
+
+
+MAGNIFICATION 
+-------------
+Choose as needed:
+[ ] 50%   [x] 100% as-is   [ ] 200%   [ ] 300%    [ ] Custom: [_____] (25-1000)
+
+
+PACK AS SPRITE SHEET
+--------------------
+( ) Horizontal    ( ) Vertical    ( ) Packed    
+[x] Multiple of 2
+
+[x] JSON side car
+[ ] BAS DATA 
+[ ] BAS UDT SPRITESHEET
+
+[ ] CSV DATA: [______________________________________________________________]
+VARS: @DOC_NAME@, @GROUP@, @LAYER@, @WIDTH@, @HEIGHT@, @POS_X@, @POS_Y@, @MAG_PERC@
+
+
+DESTINATION
+-----------
+[_________________________________________][v] [ BROWSE ]
+(drop down to include previous 9 values for destination, automatically use last)
+[ ] STORE LAYER GROUPS IN DIRECTORIES AS @GROUP@ (A-Za-z,_- character conversion)
+
+
+[ CANCEL ]                                                          [ EXPORT ]
+
+---
+
+## Design (Claude, 2026-12-06): how the mock-up maps to DRAW
+
+**Where:** File > EXPORT LAYERS... (beside EXPORT LAYER...), action `EXPL_ACT_OPEN` = 2780
+(2780-2789 are free for this). Modal dialog `GUI/EXPORT-LAYERS.BI/BM` (`EXPL_`), built the way
+NEW IMAGE is (DIALOG_CTX, TEXT_INPUT fields, toggle chips for choices, Settings checkboxes,
+15 px rows, Theme Edit parts, QA dump `<DOCK_DUMP>.expl`). The engine is `OUTPUT/EXPORT-LAYERS.BI/BM`
+(`EXPLX_`): a spec in, files out; no GUI, so the CLI and QA can drive it too.
+
+**The spec (`EXPL_SPEC`)** - everything the dialog sets; a preset (`.elp`, KEY=VALUE like `.nip`)
+saves it, in `<data>/EXPORT-LAYERS-PRESETS/`; the last export's spec is kept in
+`<data>/EXPORT-LAYERS-PRESETS/.last.elp` and opens next time.
+
+| Section | Choices | Notes |
+|---|---|---|
+| LAYERS TO EXPORT | ALL / VISIBLE / NAMED | NAMED = layers renamed from the automatic `Layer N`. Group rows have no pixels: their layers are exported, the group gives `@GROUP@`. VISIBLE = its eye and every group above it. |
+| (added) | TRIM TO CONTENT (on), SKIP EMPTY (on) | Trim = the layer's opaque bounding box, so `@POS_X@/@POS_Y@` mean something; off = the whole canvas at 0,0. |
+| FILE TYPE | PNG / GIF / DRAW / OTHER: BMP JPG TGA HDR ICO QOI | DRAW = a `.draw` holding only that layer (its name, opacity, blend; the palette), the whole canvas, 100 % only. |
+| SOURCE CODE | off, or .BAS: EMBEDDED (`$EMBED` + `_EMBEDDED$`), DATA (pixels in DATA lines), SIDECAR (`_LOADIMAGE` the files) | One program `@DOC_NAME@.bas` (one per magnification) that rebuilds the picture: each layer `_PUTIMAGE`d at its place, bottom up. EMBEDDED / SIDECAR need an image type (not DRAW). |
+| FILE NAMING | LAYER NAME AS-IS / CUSTOM template | Vars `@DOC_NAME@ @GROUP@ @LAYER@ @WIDTH@ @HEIGHT@ @POS_X@ @POS_Y@ @MAG_PERC@` (+ `@INDEX@`). Characters a file name can't hold become `_`; a name used twice gets `-2`, `-3`. Several magnifications and no `@MAG_PERC@` in the name: `-200` etc. is added. |
+| MAGNIFICATION | 50 / 100 / 200 / 300 / CUSTOM 25-1000, any number of them | Nearest neighbour; each one = a full set of files. |
+| SPRITE SHEET | OFF / HORIZONTAL / VERTICAL / PACKED, POWER OF 2 | A sheet `@DOC_NAME@-sheet` replaces the separate files. PACKED = shelves, tallest first. |
+| DATA FILES | JSON (TexturePacker hash), BAS DATA, BAS UDT SPRITESHEET, CSV (template per line) | Describe what was written: per layer its file / sheet rect, size, place. Work with or without a sheet. CSV vars add `@FILE@ @SHEET_X@ @SHEET_Y@`. |
+| DESTINATION | folder field + the last 9 (`<data>/EXPORT-LAYERS-PRESETS/.recent`, one a line) + BROWSE | STORE GROUPS IN FOLDERS: nested groups = nested folders, names cut to `A-Za-z0-9_-`. |
+
+Existing files: one question before writing ("N files exist - replace them?"). After: a summary
+flash and the log; the folder is remembered.
+
+**Decisions for Rick** (the field kit): NAMED meaning; "MULTIPLE OF 2" read as power-of-two
+sheet sizes; layer opacity not applied (raw pixels); a sheet replaces the separate files;
+OFF added to the sheet choices; TRIM / SKIP EMPTY added.
