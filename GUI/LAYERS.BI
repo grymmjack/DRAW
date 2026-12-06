@@ -290,3 +290,6 @@ DIM SHARED BLEND_HAS_ISOLATED_GROUPS AS INTEGER                    ' TRUE when i
 ' LAYER_PANEL_load_icons is called from DRAW.BAS after CONFIG_apply_startup_defaults
 DIM SHARED LAYER_OP_MID AS INTEGER ' LAYER_PANEL_middle%: the wheel routine looks for an opacity control and sets 100%
 DIM SHARED LAYER_OP_HIT AS INTEGER ' ... and found one
+' LAYERS_flatten& limits, for Export Layers' "as seen" pixels (0 = none; reset after use):
+DIM SHARED LAYERS_FLAT_TOP_Z AS INTEGER ' composite only zIndex 1..this
+DIM SHARED LAYERS_FLAT_FORCE AS INTEGER ' this layer slot is drawn even when it, or a group above it, is hidden

@@ -20,7 +20,7 @@ Include order (`_ALL.BI` / `_ALL.BM`): `OUTPUT/EXPORT-LAYERS` then `GUI/EXPORT-L
 
 `EXPL_SPEC` holds every choice. A preset is a `.elp` file of `KEY=VALUE` lines
 (`EXPLX_lines$` writes, `EXPLX_read%` reads; booleans 1 / 0) in
-`<data>/EXPORT-LAYERS-PRESETS/`. Keys: `WHICH TRIM SKIP_EMPTY TYPE OTHER SOURCE SOURCE_MODE NAMING
+`<data>/EXPORT-LAYERS-PRESETS/`. Keys: `WHICH TRIM SKIP_EMPTY RENDER_BLEND TYPE OTHER SOURCE SOURCE_MODE NAMING
 NAME_TEMPLATE MAG_50 MAG_100 MAG_200 MAG_300 MAG_CUSTOM MAG_CUSTOM_PERC SHEET SHEET_POW2 JSON
 BAS_DATA BAS_UDT CSV CSV_TEMPLATE DEST GROUP_FOLDERS`. Dot files there are not presets:
 `.last.elp` = the last export's spec (the dialog and a bare `--export-layers` open on it),
@@ -45,8 +45,20 @@ updates them too. QB64 `PRINT #` writes CRLF on Linux as well, so read them with
 
 ## Writing (`EXPLX_run%`)
 
-- Images: nearest-neighbour `_PUTIMAGE` with `_DONTBLEND`, `_SAVEIMAGE`. Layer opacity and blend
-  are **not** applied (raw pixels) - a decision in the plan.
+- Images: nearest-neighbour `_PUTIMAGE` with `_DONTBLEND`, `_SAVEIMAGE`.
+- **As seen** (`RENDER_BLEND`, default on - Rick 2026-12-06: "as seen through the eyes"):
+  `EXPLX_layer_px&` picks `EXPLX_layer_seen&` (else the raw `EXPLX_layer_canvas&`). Alpha = the
+  layer's x `EXPLX_eff_op&` (its opacity x every group's above it). A layer that is Normal all the
+  way up (`EXPLX_blends%` FALSE) keeps its colours exactly (`EXPLX_fade` only). One with a blend
+  mode / BLEND lane / an isolated blended group above it takes its colour from two
+  `LAYERS_flatten&` calls - the layers below (B) and with it added (W), via `LAYERS_FLAT_TOP_Z`
+  and `LAYERS_FLAT_FORCE` (draws it even when hidden) - solving `W = B + (c - B) * a / 255`
+  (`EXPLX_unmix&`; c = W where B is clear). So the files restacked with no blend = the flattened
+  document, pixel for pixel. Layers above don't cover it. The images are cached per layer in
+  `EXPL_SEEN()` during one export (`EXPLX_seen_clear` at the start of a plan and the end of a run);
+  the plan itself never flattens (its boxes only need `EXPLX_fade`), so the dialog's live summary
+  stays cheap. A `.draw` file (DRAW type, no sheet) keeps opacity / blend as layer settings and
+  takes the raw pixels; its sheet / program take them as seen.
 - DRAW type: `DRW_save_layer` sets `DRW_ONLY_LAYER`, and `DRW_save_binary` (via `DRW_saves%`) writes
   only that layer: z 1, shown, symbol types as IMAGE, no text / AI side records, empty history,
   no drAn / drCl / drLL / drRc chunks. The whole canvas, 100 % only. zIndex **must** be 1, or the
@@ -66,12 +78,12 @@ updates them too. QB64 `PRINT #` writes CRLF on Linux as well, so read them with
 
 - `EXPL_layout` draws every section and registers each control (`EXPL_reg`: name, rect,
   disabled) - the hit tests of the next frame and the QA dump both read that table. Names:
-  `WHICH:ALL|VISIBLE|NAMED TRIM SKIP_EMPTY TYPE:PNG|GIF|DRAW|OTHER OTHER SOURCE
+  `WHICH:ALL|VISIBLE|NAMED TRIM SKIP_EMPTY RENDER_BLEND TYPE:PNG|GIF|DRAW|OTHER OTHER SOURCE
   SRC:EMBED|DATA|SIDECAR NAME:LAYER|CUSTOM MAG:50|100|200|300|CUSTOM SHEET:OFF|H|V|PACKED POW2
   JSON BAS_DATA BAS_UDT CSV RECENT BROWSE GROUP_DIRS PRESETS SAVE DELETE EXPORT CANCEL`, fields
   `F:NAME F:TPL F:MAG F:CSV F:DEST`, var tokens `VAR:@X@` / `CVAR:@X@`, list rows `ROWn`.
 - Greyed (the choices make them moot): DRAW type greys TRIM, the magnifications and
-  EMBEDDED / SIDECAR; SOURCE off greys its modes; a sheet off greys POWER OF 2; a sheet on greys
+  EMBEDDED / SIDECAR (and RENDER BLEND MODES unless SOURCE is on); SOURCE off greys its modes; a sheet off greys POWER OF 2; a sheet on greys
   GROUP FOLDERS; OTHER's list only with OTHER. DELETE is red only when the typed name is a saved
   preset.
 - Clicking a field whose option is off turns the option on (CUSTOM name, CSV, CUSTOM %).

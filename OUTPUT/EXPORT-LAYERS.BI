@@ -15,6 +15,7 @@ TYPE EXPL_SPEC
     which      AS INTEGER        ' EXPL_WHICH_*: all layers / visible ones / ones renamed from "Layer N"
     trim       AS INTEGER        ' TRUE: each file = the layer's opaque box (POS_X / POS_Y = where it sat); FALSE: the whole canvas
     skipEmpty  AS INTEGER        ' TRUE: a layer with no opaque pixel writes nothing
+    renderBlend AS INTEGER       ' TRUE: each layer as seen - its opacity (and its groups') and blend mode applied against what's below it; FALSE: its raw pixels
     fileType   AS INTEGER        ' EXPL_FT_*
     other      AS STRING * 8     ' EXPL_FT_OTHER: the extension (no dot): bmp jpg tga hdr ico qoi
     srcOn      AS INTEGER        ' TRUE: also a QB64 program (.bas) that rebuilds the picture
@@ -96,3 +97,4 @@ DIM SHARED EXPL_WRITTEN AS INTEGER           ' files the last export wrote
 DIM SHARED EXPL_SHEET_FILE(1 TO 6) AS STRING ' the sheet written per magnification (EXPLX_mags order)
 DIM SHARED EXPL_SHEET_W(1 TO 6) AS INTEGER
 DIM SHARED EXPL_SHEET_H(1 TO 6) AS INTEGER
+DIM SHARED EXPL_SEEN(1 TO MAX_LAYERS) AS LONG ' each layer as seen, while one plan / export runs (EXPLX_seen_clear frees them)

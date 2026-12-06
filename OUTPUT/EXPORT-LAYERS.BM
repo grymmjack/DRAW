@@ -21,6 +21,7 @@ SUB EXPLX_defaults (s AS EXPL_SPEC)
     s.which = EXPL_WHICH_ALL
     s.trim = TRUE
     s.skipEmpty = TRUE
+    s.renderBlend = TRUE
     s.fileType = EXPL_FT_PNG
     s.other = "bmp"
     s.srcOn = FALSE
@@ -83,6 +84,7 @@ FUNCTION EXPLX_lines$ (s AS EXPL_SPEC)
     r = RTRIM$(r) + lf
     r = r + "TRIM=" + EXPLX_b$(s.trim) + lf
     r = r + "SKIP_EMPTY=" + EXPLX_b$(s.skipEmpty) + lf
+    r = r + "RENDER_BLEND=" + EXPLX_b$(s.renderBlend) + lf
     r = r + "TYPE=" + EXPLX_type_key$(s.fileType) + lf
     r = r + "OTHER=" + _TRIM$(s.other) + lf
     r = r + "SOURCE=" + EXPLX_b$(s.srcOn) + lf
@@ -151,6 +153,7 @@ SUB EXPLX_set (s AS EXPL_SPEC, k AS STRING, v AS STRING)
             END SELECT
         CASE "TRIM": s.trim = yes
         CASE "SKIP_EMPTY": s.skipEmpty = yes
+        CASE "RENDER_BLEND": s.renderBlend = yes
         CASE "TYPE"
             SELECT CASE u
                 CASE "GIF": s.fileType = EXPL_FT_GIF
@@ -457,6 +460,158 @@ END FUNCTION
 
 
 ''
+' Layer L's pixels for an export: as seen (EXPLX_layer_seen&) when the spec
+' renders blend modes, else its own (EXPLX_layer_canvas&). forFile: for the
+' layer's own file - a .draw keeps its opacity / blend as layer settings, so its
+' files take the raw pixels (its sheet and program still take them as seen).
+' A new image the caller frees.
+FUNCTION EXPLX_layer_px& (s AS EXPL_SPEC, L AS INTEGER, forFile AS INTEGER)
+    IF EXPLX_renders%(s, forFile) = 0 THEN
+        EXPLX_layer_px& = EXPLX_layer_canvas&(L)
+        EXIT FUNCTION
+    END IF
+    IF L < 1 _ORELSE L > MAX_LAYERS THEN EXIT FUNCTION
+    IF EXPL_SEEN(L) >= -1 THEN EXPL_SEEN(L) = EXPLX_layer_seen&(L)
+    IF EXPL_SEEN(L) < -1 THEN EXPLX_layer_px& = _COPYIMAGE(EXPL_SEEN(L), 32)
+END FUNCTION
+
+
+''
+' TRUE when the export takes layers as seen (see EXPLX_layer_px&).
+FUNCTION EXPLX_renders% (s AS EXPL_SPEC, forFile AS INTEGER)
+    IF s.renderBlend = 0 THEN EXIT FUNCTION
+    IF forFile _ANDALSO s.fileType = EXPL_FT_DRAW _ANDALSO s.sheet = EXPL_SHEET_OFF THEN EXIT FUNCTION
+    EXPLX_renders% = TRUE
+END FUNCTION
+
+
+''
+' Layer L's opacity times every group's above it (0-255).
+FUNCTION EXPLX_eff_op& (L AS INTEGER)
+    DIM op AS LONG, g AS INTEGER, guard AS INTEGER
+    op = LAYERS(L).opacity%
+    g = LAYERS(L).parentGroupIdx%
+    DO WHILE g > 0 _ANDALSO g <= MAX_LAYERS _ANDALSO guard < MAX_LAYERS
+        IF LAYERS(g).imgHandle& <> 0 THEN op = op * LAYERS(g).opacity% \ 255
+        g = LAYERS(g).parentGroupIdx%: guard = guard + 1
+    LOOP
+    EXPLX_eff_op& = op
+END FUNCTION
+
+
+''
+' Scale img's alpha by op / 255 (0 clears a pixel): which pixels show, for the
+' plan's boxes - the colours need the flattens (EXPLX_layer_seen&), the box doesn't.
+SUB EXPLX_fade (img AS LONG, op AS LONG)
+    DIM m AS _MEM, o AS _OFFSET, a AS _UNSIGNED _BYTE
+    IF img >= -1 _ORELSE op >= 255 THEN EXIT SUB
+    m = _MEMIMAGE(img)
+    FOR o = m.OFFSET + 3 TO m.OFFSET + m.SIZE - 1 STEP 4
+        _MEMGET m, o, a
+        IF a THEN _MEMPUT m, o, (a * op \ 255) AS _UNSIGNED _BYTE
+    NEXT o
+    _MEMFREE m
+END SUB
+
+
+''
+' Free the as-seen layer images EXPLX_layer_px& kept (start / end of a plan or export).
+SUB EXPLX_seen_clear
+    DIM L AS INTEGER
+    FOR L = 1 TO MAX_LAYERS
+        IF EXPL_SEEN(L) < -1 THEN _FREEIMAGE EXPL_SEEN(L)
+        EXPL_SEEN(L) = 0
+    NEXT L
+END SUB
+
+
+''
+' Layer L as seen in the document, canvas-sized: a picture that, drawn over the
+' layers below it with no blend mode, looks exactly like the document there.
+' Alpha = the layer's own x its opacity x every group's above it; colour = what
+' DRAW's compositor shows there (its blend mode against the layers below, any
+' group's blend too), taken from two flattens: the layers below it (B) and the
+' same with it added (W), solving W = B + (c - B) * a / 255 for c (c = W where
+' nothing is below). Layers above it are not part of it. Hidden layers (ALL)
+' are shown as they would look if shown.
+FUNCTION EXPLX_layer_seen& (L AS INTEGER)
+    DIM raw AS LONG, wImg AS LONG, bImg AS LONG, z AS INTEGER, op AS LONG
+    DIM mr AS _MEM, mw AS _MEM, mb AS _MEM, o AS _OFFSET, n AS _OFFSET, sp AS _UNSIGNED LONG, wp AS _UNSIGNED LONG, bp AS _UNSIGNED LONG
+    DIM a AS LONG, cR AS LONG, cG AS LONG, cB AS LONG, oldDest AS LONG
+    raw = EXPLX_layer_canvas&(L)
+    IF raw >= -1 THEN EXIT FUNCTION
+    z = LAYERS(L).zIndex%
+    op = EXPLX_eff_op&(L)
+    IF EXPLX_blends%(L) = 0 THEN EXPLX_fade raw, op: EXPLX_layer_seen& = raw: EXIT FUNCTION ' (Normal all the way up: its colours as they are, exactly)
+    ' W: up to and including it (shown even if hidden); B: the layers below it
+    LAYERS_FLAT_TOP_Z = z: LAYERS_FLAT_FORCE = L
+    wImg = LAYERS_flatten&
+    LAYERS_FLAT_FORCE = 0
+    IF z > 1 THEN
+        LAYERS_FLAT_TOP_Z = z - 1
+        bImg = LAYERS_flatten&
+    ELSE
+        bImg = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
+        oldDest = _DEST: _DEST bImg: CLS , _RGBA32(0, 0, 0, 0): _DEST oldDest
+    END IF
+    LAYERS_FLAT_TOP_Z = 0
+    IF wImg >= -1 _ORELSE bImg >= -1 THEN
+        IF wImg < -1 THEN _FREEIMAGE wImg
+        IF bImg < -1 THEN _FREEIMAGE bImg
+        EXPLX_layer_seen& = raw ' (no memory for the flattens: its own pixels)
+        EXIT FUNCTION
+    END IF
+    mr = _MEMIMAGE(raw): mw = _MEMIMAGE(wImg): mb = _MEMIMAGE(bImg)
+    n = mr.SIZE
+    FOR o = 0 TO n - 4 STEP 4
+        _MEMGET mr, mr.OFFSET + o, sp
+        a = _ALPHA32(sp) * op \ 255
+        IF a <= 0 THEN
+            _MEMPUT mr, mr.OFFSET + o, 0 AS _UNSIGNED LONG
+        ELSE
+            _MEMGET mw, mw.OFFSET + o, wp
+            _MEMGET mb, mb.OFFSET + o, bp
+            IF _ALPHA32(bp) = 0 THEN
+                cR = _RED32(wp): cG = _GREEN32(wp): cB = _BLUE32(wp)
+            ELSE
+                cR = EXPLX_unmix&(_RED32(bp), _RED32(wp), a)
+                cG = EXPLX_unmix&(_GREEN32(bp), _GREEN32(wp), a)
+                cB = EXPLX_unmix&(_BLUE32(bp), _BLUE32(wp), a)
+            END IF
+            _MEMPUT mr, mr.OFFSET + o, _RGBA32(cR, cG, cB, a) AS _UNSIGNED LONG
+        END IF
+    NEXT o
+    _MEMFREE mr: _MEMFREE mw: _MEMFREE mb
+    _FREEIMAGE wImg: _FREEIMAGE bImg
+    EXPLX_layer_seen& = raw
+END FUNCTION
+
+
+''
+' TRUE when layer L's colours change on the way to the screen: a blend mode (or
+' a BLEND lane) of its own, or an isolated group above it with one.
+FUNCTION EXPLX_blends% (L AS INTEGER)
+    DIM g AS INTEGER, guard AS INTEGER
+    IF LAYERS(L).blendMode% <> BLEND_NORMAL _ORELSE LL_blend_lane%(L) THEN EXPLX_blends% = TRUE: EXIT FUNCTION
+    g = LAYERS(L).parentGroupIdx%
+    DO WHILE g > 0 _ANDALSO g <= MAX_LAYERS _ANDALSO guard < MAX_LAYERS
+        IF LAYERS(g).imgHandle& <> 0 _ANDALSO LAYERS(g).blendMode% <> BLEND_NORMAL _ANDALSO LAYERS_group_isolated%(g) THEN EXPLX_blends% = TRUE: EXIT FUNCTION
+        g = LAYERS(g).parentGroupIdx%: guard = guard + 1
+    LOOP
+END FUNCTION
+
+
+''
+' The colour c that, mixed a/255 of the way from b, gives w (one channel, rounded, 0-255).
+FUNCTION EXPLX_unmix& (b AS LONG, w AS LONG, a AS LONG)
+    DIM c AS LONG
+    c = b + ((w - b) * 255 + _IIF(w >= b, a \ 2, -(a \ 2))) \ a
+    IF c < 0 THEN c = 0 ELSE IF c > 255 THEN c = 255
+    EXPLX_unmix& = c
+END FUNCTION
+
+
+''
 ' The opaque box of image img (any pixel with alpha > 0); bw = 0 when none.
 SUB EXPLX_content_box (img AS LONG, bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER)
     DIM m AS _MEM, w AS LONG, h AS LONG, x AS LONG, y AS LONG, a AS _UNSIGNED _BYTE
@@ -610,12 +765,14 @@ FUNCTION EXPLX_plan% (s AS EXPL_SPEC)
     ext = EXPLX_ext$(s)
     trimIt = s.trim
     IF s.fileType = EXPL_FT_DRAW _ANDALSO s.sheet = EXPL_SHEET_OFF THEN trimIt = FALSE ' (a .draw is the whole canvas)
+    EXPLX_seen_clear
     FOR z = 1 TO LAYER_COUNT%
         FOR L = 1 TO MAX_LAYERS
             IF LAYERS(L).imgHandle& = 0 _ORELSE LAYERS(L).zIndex% <> z THEN _CONTINUE
             IF EXPLX_wanted%(s, L) = 0 THEN _CONTINUE
             img = EXPLX_layer_canvas&(L)
             IF img >= -1 THEN _CONTINUE
+            IF EXPLX_renders%(s, TRUE) THEN EXPLX_fade img, EXPLX_eff_op&(L) ' (as seen: an invisible layer is empty)
             EXPLX_content_box img, bx, by, bw, bh
             _FREEIMAGE img
             IF bw = 0 THEN
@@ -879,7 +1036,7 @@ FUNCTION EXPLX_run% (spec AS EXPL_SPEC)
     FOR k = 1 TO 6
         EXPL_SHEET_FILE(k) = "": EXPL_SHEET_W(k) = 0: EXPL_SHEET_H(k) = 0
     NEXT k
-    IF EXPLX_plan%(s) = 0 THEN EXPL_REPORT = "NO LAYERS TO EXPORT": EXIT FUNCTION
+    IF EXPLX_plan%(s) = 0 THEN EXPL_REPORT = "NO LAYERS TO EXPORT": EXPLX_seen_clear: EXIT FUNCTION
     IF _TRIM$(s.dest) <> "" THEN PATHS_ensure_dir _TRIM$(s.dest)
     nM = EXPLX_mags%(s, mags())
     _LOGINFO "EXPORT LAYERS:" + STR$(EXPL_N) + " items to " + _TRIM$(s.dest)
@@ -896,7 +1053,7 @@ FUNCTION EXPLX_run% (spec AS EXPL_SPEC)
             ELSE
                 IF EXPL_ITEMS(i).layer <> L THEN
                     IF src < -1 THEN _FREEIMAGE src
-                    L = EXPL_ITEMS(i).layer: src = EXPLX_layer_canvas&(L)
+                    L = EXPL_ITEMS(i).layer: src = EXPLX_layer_px&(s, L, TRUE)
                 END IF
                 img = EXPLX_item_image&(EXPL_ITEMS(i), src)
                 IF img < -1 THEN
@@ -922,7 +1079,7 @@ FUNCTION EXPLX_run% (spec AS EXPL_SPEC)
                         IF EXPL_ITEMS(i).mag <> mags(k) THEN _CONTINUE
                         IF EXPL_ITEMS(i).layer <> L THEN
                             IF src < -1 THEN _FREEIMAGE src
-                            L = EXPL_ITEMS(i).layer: src = EXPLX_layer_canvas&(L)
+                            L = EXPL_ITEMS(i).layer: src = EXPLX_layer_px&(s, L, FALSE)
                         END IF
                         img = EXPLX_item_image&(EXPL_ITEMS(i), src)
                         IF img < -1 THEN _PUTIMAGE (EXPL_ITEMS(i).sx, EXPL_ITEMS(i).sy), img, sheet: _FREEIMAGE img
@@ -947,6 +1104,7 @@ FUNCTION EXPLX_run% (spec AS EXPL_SPEC)
         IF s.srcOn THEN EXPLX_write_source s, mags(k), nM, k, failed
     NEXT k
 
+    EXPLX_seen_clear
     EXPLX_recent_add _TRIM$(s.dest)
     EXPL_LAST = s
     EXPL_REPORT = "EXPORTED" + STR$(EXPL_WRITTEN) + " FILE" + _IIF(EXPL_WRITTEN = 1, "", "S")
@@ -1273,7 +1431,7 @@ SUB EXPLX_write_source (s AS EXPL_SPEC, mag AS INTEGER, nM AS INTEGER, k AS INTE
             n = n + 1
             IF EXPL_ITEMS(i).layer <> L THEN
                 IF src < -1 THEN _FREEIMAGE src
-                L = EXPL_ITEMS(i).layer: src = EXPLX_layer_canvas&(L)
+                L = EXPL_ITEMS(i).layer: src = EXPLX_layer_px&(s, L, FALSE)
             END IF
             img = EXPLX_item_image&(EXPL_ITEMS(i), src)
             PRINT #fh, ""

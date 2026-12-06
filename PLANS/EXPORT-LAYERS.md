@@ -73,7 +73,7 @@ saves it, in `<data>/EXPORT-LAYERS-PRESETS/`; the last export's spec is kept in
 | Section | Choices | Notes |
 |---|---|---|
 | LAYERS TO EXPORT | ALL / VISIBLE / NAMED | NAMED = layers renamed from the automatic `Layer N`. Group rows have no pixels: their layers are exported, the group gives `@GROUP@`. VISIBLE = its eye and every group above it. |
-| (added) | TRIM TO CONTENT (on), SKIP EMPTY (on) | Trim = the layer's opaque bounding box, so `@POS_X@/@POS_Y@` mean something; off = the whole canvas at 0,0. |
+| (added) | TRIM TO CONTENT (on), SKIP EMPTY (on), RENDER BLEND MODES (on, Rick 2026-12-06) | Trim = the layer's opaque bounding box, so `@POS_X@/@POS_Y@` mean something; off = the whole canvas at 0,0. RENDER BLEND MODES = each layer *as seen*: its opacity (and its groups') in the alpha, its blend mode worked out against the layers below it, so the files stacked in order with no blend give the document exactly; off = the layer's raw pixels. A `.draw` file keeps opacity / blend as layer settings instead. |
 | FILE TYPE | PNG / GIF / DRAW / OTHER: BMP JPG TGA HDR ICO QOI | DRAW = a `.draw` holding only that layer (its name, opacity, blend; the palette), the whole canvas, 100 % only. |
 | SOURCE CODE | off, or .BAS: EMBEDDED (`$EMBED` + `_EMBEDDED$`), DATA (pixels in DATA lines), SIDECAR (`_LOADIMAGE` the files) | One program `@DOC_NAME@.bas` (one per magnification) that rebuilds the picture: each layer `_PUTIMAGE`d at its place, bottom up. EMBEDDED / SIDECAR need an image type (not DRAW). |
 | FILE NAMING | LAYER NAME AS-IS / CUSTOM template | Vars `@DOC_NAME@ @GROUP@ @LAYER@ @WIDTH@ @HEIGHT@ @POS_X@ @POS_Y@ @MAG_PERC@` (+ `@INDEX@`). Characters a file name can't hold become `_`; a name used twice gets `-2`, `-3`. Several magnifications and no `@MAG_PERC@` in the name: `-100`, `-200` etc. is added (to every copy). |
@@ -86,8 +86,9 @@ Existing files: one question before writing ("N files exist - replace them?"). A
 flash and the log; the folder is remembered.
 
 **Decisions for Rick** (the field kit): NAMED meaning; "MULTIPLE OF 2" read as power-of-two
-sheet sizes; layer opacity not applied (raw pixels); a sheet replaces the separate files;
-OFF added to the sheet choices; TRIM / SKIP EMPTY added.
+sheet sizes; a sheet replaces the separate files; OFF added to the sheet choices; TRIM / SKIP
+EMPTY added. **Decided (Rick, 2026-12-06):** opacity and blend modes ARE applied - "as seen
+... through the eyes" - with a RENDER BLEND MODES checkbox, on by default (off = raw pixels).
 
 ## Status (2026-12-06)
 
@@ -95,5 +96,7 @@ Built on branch `export-layers`: the engine, the CLI (`--export-layers`), the di
 (`QA/tests/export-layers.sh`, 33 checks), the manual (Ch. 10 *Export Layers*), SHORTCUTS.md,
 `.claude/instructions/draw-export-layers.md`. Beyond the mock-up: OFF in the sheet choices, TRIM
 TO CONTENT and SKIP EMPTY, `@INDEX@` (and `@FILE@ @SHEET_X@ @SHEET_Y@` for CSV), click-to-add
-var tokens, greyed controls the choices make moot, DELETE red only for a saved preset. Waiting on
-Rick: the decisions above.
+var tokens, greyed controls the choices make moot, DELETE red only for a saved preset. RENDER BLEND
+MODES added after Rick's call (the as-seen files restack to the flattened document pixel for
+pixel, checked with a Multiply layer in a half-opacity isolated group). Waiting on Rick: the
+other decisions above.

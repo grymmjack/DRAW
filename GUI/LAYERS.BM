@@ -2260,9 +2260,13 @@ FUNCTION LAYERS_flatten& ()
     gTop%       = 0
     compTarget& = result&
 
-    ' Composite visible layers bottom-to-top by zIndex
+    ' Composite visible layers bottom-to-top by zIndex (LAYERS_FLAT_TOP_Z: only up
+    ' to there - groups left open are flushed by the safety loop at the end)
     DIM srcImg AS LONG, apronTmp AS LONG, oldSrc AS LONG, sx AS INTEGER, sy AS INTEGER
-    FOR z% = 1 TO LAYER_COUNT%
+    DIM zTop AS INTEGER
+    zTop% = LAYER_COUNT%
+    IF LAYERS_FLAT_TOP_Z% > 0 _ANDALSO LAYERS_FLAT_TOP_Z% < zTop% THEN zTop% = LAYERS_FLAT_TOP_Z%
+    FOR z% = 1 TO zTop%
         FOR i% = 1 TO MAX_LAYERS
             IF LAYERS(i%).imgHandle& <> 0 AND LAYERS(i%).zIndex% = z% THEN
                 ' ---- Group header node: flush its isolated buffer, then skip sentinel ----
@@ -2302,8 +2306,8 @@ FUNCTION LAYERS_flatten& ()
                     EXIT FOR ' this zIndex handled; never composite the 1x1 group sentinel
                 END IF
 
-                IF LAYERS(i%).visible% = 0 THEN EXIT FOR   ' invisible leaf
-                IF ANIM_LF_is_ref%(i%) THEN EXIT FOR       ' a reference layer: shown, never exported (TOOLS/ANIM-OPS, 2.8)
+                IF LAYERS(i%).visible% = 0 _ANDALSO i% <> LAYERS_FLAT_FORCE% THEN EXIT FOR   ' invisible leaf
+                IF ANIM_LF_is_ref%(i%) _ANDALSO i% <> LAYERS_FLAT_FORCE% THEN EXIT FOR       ' a reference layer: shown, never exported (TOOLS/ANIM-OPS, 2.8)
 
                 ' Children of a hidden ANCESTOR group must be skipped too. The
                 ' screen renderer walks the parent chain, this did not — so a
@@ -2324,7 +2328,7 @@ FUNCTION LAYERS_flatten& ()
                     flatGuard% = flatGuard% + 1
                     IF flatGuard% > MAX_LAYERS THEN EXIT DO
                 LOOP
-                IF flatHidden% THEN EXIT FOR
+                IF flatHidden% _ANDALSO i% <> LAYERS_FLAT_FORCE% THEN EXIT FOR
 
                 ' ---- Pick composite target: isolated-group buffer, or main ----
                 DIM parentGrp AS INTEGER, isIso AS INTEGER
@@ -2334,7 +2338,7 @@ FUNCTION LAYERS_flatten& ()
                     IF LAYERS(parentGrp%).imgHandle& <> 0 THEN
                         IF LAYERS(parentGrp%).layerType% = LAYER_TYPE_GROUP THEN
                             IF LAYERS_group_isolated%(parentGrp%) THEN
-                                IF LAYERS(parentGrp%).visible% THEN isIso% = TRUE
+                                IF LAYERS(parentGrp%).visible% _ORELSE i% = LAYERS_FLAT_FORCE% THEN isIso% = TRUE
                             END IF
                         END IF
                     END IF

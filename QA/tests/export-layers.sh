@@ -8,7 +8,8 @@
 # layer, an empty one, "Bob's hat?" (a name a file can't hold).
 #
 #   - the dialog opens from the command palette on the defaults
-#   - EXPORT writes one trimmed PNG per layer, named after it (the empty one
+#   - EXPORT writes one trimmed PNG per layer, named after it, as seen (opacity,
+#     blend applied; RENDER BLEND MODES off: raw) (the empty one
 #     skipped, "?" made safe); the summary flash; the folder goes on the recent list
 #   - VISIBLE + group folders + 200 %: Hero/FX/Sparks-200.png ...
 #   - a sprite sheet (PACKED, power of 2) + JSON + CSV + BAS DATA / UDT + source
@@ -83,8 +84,8 @@ el_open() { # the command palette -> Export Layers..., wait for the first dump
 # --- opens on the defaults ---
 el_open
 [[ "$EL_OPEN" == 1 ]] && pass "the command palette opens EXPORT LAYERS" || fail "no dialog: $(el_s)"
-[[ "$(el_key WHICH) $(el_key TYPE) $(el_key TRIM) $(el_key SKIP_EMPTY) $(el_key SHEET)" == "ALL PNG 1 1 OFF" ]] \
-    && pass "defaults: ALL layers, PNG, trim, skip empty, no sheet" || fail "defaults: $EL_SPEC"
+[[ "$(el_key WHICH) $(el_key TYPE) $(el_key TRIM) $(el_key SKIP_EMPTY) $(el_key RENDER_BLEND) $(el_key SHEET)" == "ALL PNG 1 1 1 OFF" ]] \
+    && pass "defaults: ALL layers, PNG, trim, skip empty, render blend modes, no sheet" || fail "defaults: $EL_SPEC"
 screenshot "export-layers-open"
 key Tab; wait_for 0.3 "Tab"; el_read; EL_F1=$EL_FOC
 key Tab; wait_for 0.3 "Tab"; el_read
@@ -104,6 +105,9 @@ EL_LIST_OUT=$(cd "$EL_DIR/out" 2>/dev/null && find . -type f | LC_ALL=C sort | t
     && pass "7 PNGs named after the layers (Empty skipped, ? made safe)" || fail "files: $EL_LIST_OUT"
 read -r EW EH <<< "$(magick identify -format '%w %h' "$EL_DIR/out/Body.png" 2>/dev/null)"
 [[ "$EW $EH" == "6 8" ]] && pass "Body.png trimmed to its 6 x 8 box" || fail "Body.png ${EW}x$EH"
+el_px() { magick "$1" -format '%[pixel:p{1,1}]' info: 2>/dev/null; } # FILE -> its pixel at 1,1
+[[ "$(el_px "$EL_DIR/out/Head.png")" == "srgba(255,255,0,0.501961)" ]] && pass "as seen: Head (50 % opacity) is yellow at alpha 128" || fail "Head.png: $(el_px "$EL_DIR/out/Head.png")"
+[[ "$(el_px "$EL_DIR/out/Layer 6.png")" == "srgba(0,32,0,1)" ]] && pass "as seen: Layer 6 (Multiply, green over the blue bg) is 0,32,0" || fail "Layer 6.png: $(el_px "$EL_DIR/out/Layer 6.png")"
 tr -d "\r" < "$EL_PRESETS/.recent" 2>/dev/null | grep -qx "$EL_DIR/out" && pass "the folder goes on the recent list" || fail "recent: $(cat "$EL_PRESETS/.recent" 2>/dev/null)"
 [[ -f "$EL_PRESETS/.last.elp" ]] && pass ".last.elp written" || fail "no .last.elp: $(ls -a "$EL_PRESETS" 2>/dev/null)"
 
@@ -113,8 +117,9 @@ el_open
 el_click WHICH:VISIBLE
 el_click GROUP_DIRS
 el_click MAG:200
+el_click RENDER_BLEND
 el_type F:DEST "$EL_DIR/out2"; key Tab; wait_for 0.2 "Tab"; el_read
-[[ "$(el_key WHICH) $(el_key GROUP_FOLDERS) $(el_key MAG_100) $(el_key MAG_200)" == "VISIBLE 1 1 1" ]] && pass "VISIBLE, group folders, 100 + 200 %" || fail "set: $EL_SPEC"
+[[ "$(el_key WHICH) $(el_key GROUP_FOLDERS) $(el_key MAG_100) $(el_key MAG_200) $(el_key RENDER_BLEND)" == "VISIBLE 1 1 1 0" ]] && pass "VISIBLE, group folders, 100 + 200 %, RENDER BLEND MODES off" || fail "set: $EL_SPEC"
 screenshot "export-layers-visible"
 el_click EXPORT; el_done "$EL_DIR/out2"
 EL_LIST_OUT=$(cd "$EL_DIR/out2" 2>/dev/null && find . -type f | LC_ALL=C sort | tr '\n' ' ')
@@ -122,6 +127,8 @@ EL_LIST_OUT=$(cd "$EL_DIR/out2" 2>/dev/null && find . -type f | LC_ALL=C sort | 
     && pass "VISIBLE: no hidden layer; groups as folders (Hero/FX/); -100 / -200 copies" || fail "files: $EL_LIST_OUT"
 read -r EW EH <<< "$(magick identify -format '%w %h' "$EL_DIR/out2/Hero/Body-200.png" 2>/dev/null)"
 [[ "$EW $EH" == "12 16" ]] && pass "Body-200.png is 12 x 16" || fail "Body-200 ${EW}x$EH"
+[[ "$(el_px "$EL_DIR/out2/Hero/Head-100.png") $(el_px "$EL_DIR/out2/Layer 6-100.png")" == "srgba(255,255,0,1) srgba(0,255,0,1)" ]] \
+    && pass "RENDER BLEND MODES off: the layers' own pixels (Head opaque, Layer 6 green)" || fail "raw: $(el_px "$EL_DIR/out2/Hero/Head-100.png") $(el_px "$EL_DIR/out2/Layer 6-100.png")"
 
 # --- the recent list: both folders, newest first; a row puts it in DEST ---
 el_open
@@ -133,15 +140,18 @@ el_click ROW2
 # --- DRAW type greys what it can't do ---
 el_click SOURCE
 el_click TYPE:DRAW
-el_xy MAG:200; D1=$NDIS; el_xy SRC:EMBED; D2=$NDIS; el_xy SRC:DATA; D3=$NDIS; el_xy SHEET:PACKED; D4=$NDIS
-[[ "$D1 $D2 $D3 $D4" == "1 1 0 0" ]] && pass "DRAW: magnifications and EMBEDDED greyed; DATA and the sheet stay" || fail "draw greys: mag $D1 embed $D2 data $D3 sheet $D4"
+el_xy MAG:200; D1=$NDIS; el_xy SRC:EMBED; D2=$NDIS; el_xy SRC:DATA; D3=$NDIS; el_xy SHEET:PACKED; D4=$NDIS; el_xy RENDER_BLEND; D5=$NDIS
+[[ "$D1 $D2 $D3 $D4 $D5" == "1 1 0 0 0" ]] && pass "DRAW: magnifications and EMBEDDED greyed; DATA, the sheet and RENDER BLEND (for the program) stay" || fail "draw greys: mag $D1 embed $D2 data $D3 sheet $D4 render $D5"
+el_click SOURCE; el_xy RENDER_BLEND
+[[ "$NDIS" == 1 ]] && pass "DRAW, no source: RENDER BLEND greyed (a .draw keeps them as layer settings)" || fail "render dis $NDIS"
+el_click SOURCE
 screenshot "export-layers-draw-type"
 el_click TYPE:PNG
 el_xy MAG:200; [[ "$NDIS" == 0 ]] && pass "PNG again: magnifications back" || fail "png mag dis $NDIS"
 el_click SOURCE
 
 # --- a sprite sheet + every data file + source (DATA) ---
-el_click WHICH:ALL; el_click GROUP_DIRS; el_click MAG:200
+el_click WHICH:ALL; el_click GROUP_DIRS; el_click MAG:200; el_click RENDER_BLEND
 el_click SHEET:PACKED; el_click POW2
 el_click JSON; el_click BAS_DATA; el_click BAS_UDT; el_click CSV
 el_click SOURCE; el_click SRC:DATA
