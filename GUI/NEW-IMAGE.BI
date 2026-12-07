@@ -76,6 +76,7 @@ REDIM SHARED NEWIMG_LT_W(0 TO 0) AS INTEGER   ' its size, for the lit tile and t
 REDIM SHARED NEWIMG_LT_H(0 TO 0) AS INTEGER
 REDIM SHARED NEWIMG_LT_ICON(0 TO 0) AS LONG    ' its ICON= image (0 = none)
 REDIM SHARED NEWIMG_LT_ICONF(0 TO 0) AS STRING ' ... and that name (Theme Edit)
+REDIM SHARED NEWIMG_LT_SIZETXT(0 TO 0) AS STRING  ' TILE= (the text under a picture: 80 X 25 cells), "" = its W X H
 DIM SHARED NEWIMG_LT_ICONS AS INTEGER          ' TRUE: some tile has an icon - the taller tiles
 
 ' The size tiles: the first four are squares drawn growing, the rest a 3 x 3 grid
