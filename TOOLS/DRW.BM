@@ -527,6 +527,34 @@ SUB DRW_save_binary (filename AS STRING)
         END IF
     NEXT tlSi%
 
+    ' === TEXT LAYER FONT NAMES (v32+) ===
+    ' The font indices above are FONT_LIST positions on this machine, and the
+    ' list is sorted by tier + name: another font set (an imported font, a
+    ' missing system font) shifts them. count(2), then per index a saved text
+    ' layer uses (its default + per character): idx(2), nameLen(2), the display
+    ' name. The loader maps each index back by name.
+    DIM fnUsed AS STRING, fnI AS INTEGER, fnPool AS INTEGER, fnC AS INTEGER, fnName AS STRING
+    FOR tlSi% = 1 TO MAX_LAYERS
+        IF DRW_saves%(tlSi%) = 0 THEN _CONTINUE
+        IF LAYERS(tlSi%).layerType% <> LAYER_TYPE_TEXT _ORELSE LAYERS(tlSi%).textDataIdx% < 1 THEN _CONTINUE
+        fnPool% = LAYERS(tlSi%).textDataIdx%
+        IF TEXT_LAYER_DATA(fnPool%).used = 0 THEN _CONTINUE
+        DRW_font_note fnUsed$, TEXT_LAYER_DATA(fnPool%).fontIdx
+        FOR fnC% = 0 TO TEXT_LAYER_DATA(fnPool%).charCount - 1
+            DRW_font_note fnUsed$, TL_FONT_IDX(fnPool%, fnC%)
+        NEXT fnC%
+    NEXT tlSi%
+    tmpInt% = LEN(fnUsed$) \ 2
+    PUT #fh%, , tmpInt%
+    FOR fnI% = 1 TO LEN(fnUsed$) STEP 2
+        tmpInt% = CVI(MID$(fnUsed$, fnI%, 2))
+        PUT #fh%, , tmpInt%
+        fnName$ = RTRIM$(FONT_LIST(tmpInt%).displayName)
+        tmpInt% = LEN(fnName$)
+        PUT #fh%, , tmpInt%
+        IF tmpInt% > 0 THEN PUT #fh%, , fnName$
+    NEXT fnI%
+
     ' === TEXT BAR FONT STATE (v17+) ===
     DIM tbFontName AS STRING * 64
     IF TEXT_BAR.selectedFontIdx% >= 0 AND TEXT_BAR.selectedFontIdx% < FONT_LIST_COUNT% THEN
@@ -1524,6 +1552,40 @@ SUB DRW_load_binary (filename AS STRING)
 
             _LOGINFO "DRW_load: Loaded text layer at slot " + STR$(tlLPool%) + " for layer " + STR$(tlLayerIdx%)
         NEXT tlLi%
+    END IF
+
+    ' === TEXT LAYER FONT NAMES (v32+) ===
+    ' Map each saved font index to this machine's FONT_LIST by name (a font
+    ' that is not here: QB64 8x16), then re-point the text layers just loaded.
+    IF version% >= 32 THEN
+        DIM fnCount AS INTEGER, fnLi AS INTEGER, fnOld AS INTEGER, fnLen AS INTEGER
+        DIM fnNm AS STRING, fnMap AS STRING, fnNew AS INTEGER, fnFb AS INTEGER, fnL AS INTEGER, fnTd AS INTEGER, fnCi AS INTEGER
+        fnFb% = FONT_LIST_find_by_name%("QB64 8x16"): IF fnFb% < 0 THEN fnFb% = 0
+        GET #fh%, , fnCount%
+        FOR fnLi% = 1 TO fnCount%
+            GET #fh%, , fnOld%
+            GET #fh%, , fnLen%
+            IF fnLen% < 0 _ORELSE fnLen% > 255 THEN _LOGERROR "DRW_load_binary: bad font name table": EXIT FOR
+            fnNm$ = SPACE$(fnLen%)
+            IF fnLen% > 0 THEN GET #fh%, , fnNm$
+            fnNew% = FONT_LIST_find_by_name%(fnNm$)
+            IF fnNew% < 0 THEN
+                _LOGWARN "DRW_load_binary: font '" + fnNm$ + "' is not installed - its text uses QB64 8x16"
+                fnNew% = fnFb%
+            END IF
+            fnMap$ = fnMap$ + MKI$(fnOld%) + MKI$(fnNew%)
+        NEXT fnLi%
+        IF LEN(fnMap$) THEN
+            FOR fnL% = 1 TO LAYER_COUNT%
+                IF LAYERS(fnL%).layerType% <> LAYER_TYPE_TEXT THEN _CONTINUE
+                fnTd% = LAYERS(fnL%).textDataIdx%
+                IF fnTd% < 1 _ORELSE fnTd% > TEXT_LAYER_POOL_SIZE THEN _CONTINUE
+                TEXT_LAYER_DATA(fnTd%).fontIdx = DRW_font_mapped%(fnMap$, TEXT_LAYER_DATA(fnTd%).fontIdx)
+                FOR fnCi% = 0 TO _MIN(TEXT_LAYER_DATA(fnTd%).charCount, TEXT_LAYER_MAX_CHARS) - 1
+                    TL_FONT_IDX(fnTd%, fnCi%) = DRW_font_mapped%(fnMap$, TL_FONT_IDX(fnTd%, fnCi%))
+                NEXT fnCi%
+            NEXT fnL%
+        END IF
     END IF
 
     ' === TEXT BAR FONT STATE (v17+) ===
@@ -3009,3 +3071,28 @@ SUB DRW_create_canvas_at_size (canvasW AS INTEGER, canvasH AS INTEGER)
     FRAME_IDLE%         = FALSE
 END SUB
 
+
+
+''
+' Add font index fi to the list s$ (2 bytes per index) once - the v32 font
+' name table holds the indices a saved text layer uses. Out of range: skipped.
+SUB DRW_font_note (s AS STRING, fi AS INTEGER)
+    DIM i AS INTEGER
+    IF fi < 0 _ORELSE fi >= FONT_LIST_COUNT% THEN EXIT SUB
+    FOR i = 1 TO LEN(s) STEP 2
+        IF CVI(MID$(s, i, 2)) = fi THEN EXIT SUB
+    NEXT i
+    s = s + MKI$(fi)
+END SUB
+
+
+''
+' The index this machine's FONT_LIST has for saved font index fi, from the
+' map m$ (old, new pairs of 2 bytes). An index the table did not name: as is.
+FUNCTION DRW_font_mapped% (m AS STRING, fi AS INTEGER)
+    DIM i AS INTEGER
+    DRW_font_mapped% = fi
+    FOR i = 1 TO LEN(m) STEP 4
+        IF CVI(MID$(m, i, 2)) = fi THEN DRW_font_mapped% = CVI(MID$(m, i + 2, 2)): EXIT FUNCTION
+    NEXT i
+END FUNCTION

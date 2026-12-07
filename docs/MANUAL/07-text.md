@@ -82,7 +82,7 @@ As you move the text cursor, the formatting toolbar now updates live to reflect 
 
 ### Text layers
 
-Once you commit a text-tool entry, it becomes a **text layer** — fully persisted in `.draw` files and re-editable forever. Click it again with the text tool to resume editing. From the Layer menu you can:
+Once you commit a text-tool entry, it becomes a **text layer** — fully persisted in `.draw` files and re-editable forever. A `.draw` remembers each text layer's fonts by name, so it opens with the right fonts on a machine with a different font set; a font that machine does not have shows as QB64 8x16. Click it again with the text tool to resume editing. From the Layer menu you can:
 
 - Rasterize a single text layer (bake it into pixels).
 - Rasterize all text layers (one-shot flatten of every text layer).
