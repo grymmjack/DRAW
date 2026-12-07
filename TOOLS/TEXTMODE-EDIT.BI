@@ -16,6 +16,7 @@ $INCLUDEONCE
 CONST TM_ATLAS_N = 6 ' fonts kept as atlases at once
 
 DIM SHARED TM_ATLAS_FONT(1 TO TM_ATLAS_N) AS INTEGER ' FONT_LIST index (-1 = unused)
+DIM SHARED TM_ATLAS_PATH(1 TO TM_ATLAS_N) AS STRING ' ...and its name + path: a rescan (a font import) re-sorts the list
 DIM SHARED TM_ATLAS_W(1 TO TM_ATLAS_N) AS INTEGER
 DIM SHARED TM_ATLAS_H(1 TO TM_ATLAS_N) AS INTEGER
 DIM SHARED TM_ATLAS_BITS(1 TO TM_ATLAS_N) AS STRING ' 256 glyphs * h * w bytes, CHR$(1) = ink

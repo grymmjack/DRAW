@@ -164,13 +164,18 @@ A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64
 
 ### Files
 
-- **`[IMPORT]`** opens `.ans .asc .nfo .diz .bin .xb .tnd` art, or a C=64 `.seq`, as a new editable TEXTMODE layer. The file's SAUCE record (title, author, group, date, comments, iCE, 9-pixel letters, font) is kept with the layer.
+- **`[IMPORT]`** opens text art as a new editable TEXTMODE layer:
+  - ANSI `.ans`, ASCII `.asc .nfo .diz`, Binary Text `.bin`;
+  - XBIN `.xb .xbin`, TundraDraw `.tnd`, ArtWorx `.adf`, iCEDraw `.idf`, PCBoard `.pcb` (its `@X` colour codes), and `.ice .cia .lit` (ANSI by another name);
+  - a C=64 `.seq`.
+
+  The file's SAUCE record (title, author, group, date, comments, iCE, 9-pixel letters, font) is kept with the layer, and it sets the layer up: iCE colours, 9-pixel cells (for an IBM font) and the font. SAUCE's *IBM VGA* gives QB64 8x16, *IBM VGA50* / *EGA43* 8x8, *IBM EGA* 8x14, and the Amiga fonts (Topaz, P0T-NOoDLE, MicroKnight, mO'sOul) and C64 PETSCII their own. A file that carries its own font and palette (XBIN, ArtWorx, iCEDraw) brings them with it: the font is saved into your fonts (the *ANSI Imports* folder of DRAW's data folder, `DRAW --dir-data`) and becomes the layer's font, and the palette becomes the layer's. A 512-character XBIN font keeps its first 256 characters.
 - **`[EXPORT]`** writes the layer as:
   - **ANSI** `.ans`, **ASCII** `.asc` or **Binary Text** `.bin`, each with SAUCE;
   - a PETSCII **`.seq`** a C=64 can print;
   - a **QB64 `.bas`** program that draws the screen again when you run it with QB64-PE.
 - **`[EDIT SAUCE]`** edits the title, author, group, date, font, comment lines, iCE colours, 8 / 9-pixel letter spacing and legacy aspect.
-- **`[ICE COLOR]`** gives you 16 background colours instead of blink; **`[9PX]`** shows 9-pixel-wide cells as a VGA does.
+- **`[ICE COLOR]`** gives you 16 background colours instead of blink; **`[9PX]`** shows 9-pixel-wide cells as a VGA does. Both work on the TEXTMODE layer in front of you (the one you are editing, the selected layer, or else the topmost), so you can turn them on and off after you have drawn. The characters stay as they are; the canvas grows or shrinks to fit the wider or narrower cells, and the strip it gains is black when the picture under the text has a ground (a see-through canvas stays see-through). Turning 9PX off again trims that black away without asking.
 
 TEXTMODE layers are saved in `.draw` files like any other layer.
 

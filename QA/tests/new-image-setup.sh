@@ -368,7 +368,10 @@ NS_A="$(no_get TOOL)|$(no_get FONT)|$(no_get CHAR_MODE)|$(no_get CHARMAP)|$(no_g
 [[ "$NS_A" == "TEXT|QB64 8x16|1|1|1|1|AAAAAAFF" ]] && pass "ANSI 80X25: the Text tool, QB64 8x16, Character Mode, char map, char grid + snap, light grey" || fail "ansi: $NS_A $(grep '^NEWIMGO' "$NI_F")"
 screenshot "new-image-setup-ansi"
 I=$(nt_idx "C=64 MULTICOLOR"); ni_click "LT${I:-0}"
-grep -m1 '^NEWIMGO ' "$NI_F" | grep -q '\*' && fail "C=64 after ANSI kept options: $(grep '^NEWIMGO' "$NI_F")" || pass "C=64 after ANSI: none of ANSI's options ride along"
+# C=64's own keys are only its text-mode offs (CHAR_MODE / CHAR_GRID / CHAR_SNAP / TEXTMODE = 0,
+# Rick 2026-12-07); anything else set is ANSI's riding along
+NS_KEPT=$(grep -m1 '^NEWIMGO ' "$NI_F" | tr '|' '\n' | grep '\*$' | grep -vxE '(CHAR_MODE|CHAR_GRID|CHAR_SNAP|TEXTMODE)=0\*' | tr '\n' ' ')
+[[ -z "$NS_KEPT" ]] && pass "C=64 after ANSI: none of ANSI's options ride along (only C=64's own text-mode offs)" || fail "C=64 after ANSI kept options: $NS_KEPT"
 I=$(nt_idx "ANSI 80X25"); ni_click "LT${I:-0}"; ni_click OK
 NS_A2="$(ns_get TOOL)|$(ns_get FONT)|$(ns_get CHAR_MODE)|$(ns_get CHARMAP)|$(ns_get CHAR_GRID)|$(ns_get CHAR_SNAP)"
 [[ "$NS_A2" == "TEXT|QB64 8x16|1|1|1|1" ]] && pass "OK: an ANSI canvas - type in cells straight away" || fail "ansi applied: $NS_A2"
@@ -380,7 +383,11 @@ I=$(nt_idx "SCREEN 13"); ni_click "LT${I:-0}"
 [[ "$(no_get FONT)" == "QB64 8x8" ]] && pass "QB SCREEN 13: its 8 x 8 font" || fail "screen 13 font: $(grep '^NEWIMGO' "$NI_F")"
 ni_click TAB0
 read -r t0 f0 g0 b0 <<< "${NS_TX0//|/ }"
-ni_click OPT:CHAR_MODE; ni_click OPT:CHARMAP; ni_click OPT:TOOL; ni_pick "${t0:-BRUSH}"
+no_val() { grep -m1 '^NEWIMGO ' "$NI_F" 2>/dev/null | tr '|' '\n' | grep -m1 "^$1=" | sed "s/^$1=//; s/\*\$//"; } # KEY: the value shown, set or live
+# (SCREEN 13 turns Character Mode off itself now; toggle only what is still on)
+[[ "$(no_val CHAR_MODE)" == 1 ]] && ni_click OPT:CHAR_MODE
+[[ "$(no_val CHARMAP)" == 1 ]] && ni_click OPT:CHARMAP
+ni_click OPT:TOOL; ni_pick "${t0:-BRUSH}"
 ni_click OK
 [[ "$(ns_get CHAR_MODE) $(ns_get CHARMAP) $(ns_get TOOL)" == "0 0 ${t0:-BRUSH}" ]] && pass "and back: Character Mode and the map off, tool ${t0:-BRUSH}" || fail "ansi restore: $(ns_get CHAR_MODE) $(ns_get CHARMAP) $(ns_get TOOL)"
 

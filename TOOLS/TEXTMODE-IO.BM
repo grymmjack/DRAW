@@ -19,7 +19,7 @@ SUB TM_import_dialog
         startDir = LAST_DIRECTORY$ + "/"
     END IF
     POINTER_hide_for_dialog
-    fn = DRAW_open_file$("IMPORT TEXTMODE", startDir, "ANSI Art|*.ans|*.asc|*.nfo|*.diz|*.bin|*.xb|*.xbin|*.tnd|*.seq|PETSCII|*.seq|All Files|*.*", 0)
+    fn = DRAW_open_file$("IMPORT TEXTMODE", startDir, "ANSI Art|*.ans|*.asc|*.nfo|*.diz|*.bin|*.xb|*.xbin|*.tnd|*.adf|*.idf|*.pcb|*.ice|*.cia|*.lit|*.seq|PETSCII|*.seq|All Files|*.*", 0)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE
     IF fn = "" THEN EXIT SUB
@@ -47,6 +47,7 @@ FUNCTION TM_import_file% (fn AS STRING)
     DIM raw AS STRING, li AS INTEGER, s AS INTEGER, cols AS INTEGER, rows AS INTEGER, cellH AS INTEGER
     DIM c AS INTEGER, r AS INTEGER, i AS INTEGER, cells AS STRING, fg AS INTEGER, bg AS INTEGER
     DIM bright AS INTEGER, kind AS INTEGER, ext AS STRING, tf AS INTEGER, cutRows AS INTEGER, p AS LONG
+    DIM sf AS STRING, fnt AS STRING
     raw = ANS_read_file$(fn)
     IF LEN(raw) = 0 THEN _LOGWARN "TM_import_file: empty / unreadable " + fn: EXIT FUNCTION
     IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN TM_import_file% = TM_import_seq%(fn, raw): EXIT FUNCTION
@@ -71,8 +72,22 @@ FUNCTION TM_import_file% (fn AS STRING)
     IF ANS_IMPORT_HASPAL THEN
         FOR i = 0 TO 15: TM_PAL(s, i) = ANS_IMPORT_PAL(i): NEXT i
     END IF
+    ' the file's own font (XBIN): written to the user fonts (FONTS/ANSI Imports,
+    ' as the picture import does) and made the layer's - a 512-glyph font keeps
+    ' its first 256 (Rick 2026-12-07)
+    fnt = ""
+    IF ANS_IMPORT_GLYPHS > 0 THEN
+        ANS_IMPORT_FONTPATH = ""
+        IF ANS_import_font_to_user%(LAYERS(li).name) THEN fnt = TM_font_at_path$(ANS_IMPORT_FONTPATH)
+        IF LEN(fnt) THEN TM_FONT(s) = fnt: TM(s).fontIdx = -1
+    END IF
     TM_sauce_read s, raw
     tf = VAL(TM_sauce_get$(s, "TFLAGS"))
+    sf = TM_sauce_get$(s, "FONT")
+    IF LEN(fnt) = 0 THEN ' (SAUCE TInfoS: IBM VGA / EGA, the Amiga fonts, C64 PETSCII - when the file has no font of its own)
+        fnt = TM_sauce_font$(sf)
+        IF LEN(fnt) THEN TM_FONT(s) = fnt: TM(s).fontIdx = -1
+    END IF
 
     cells = SPACE$(CLNG(cols) * rows * TM_CELL_BYTES) ' filled in place (appending is quadratic on a long file)
     p = 1
@@ -87,12 +102,13 @@ FUNCTION TM_import_file% (fn AS STRING)
     NEXT r
     TM_CELLS(s) = cells
     TM(s).ice = ((tf AND 1) <> 0) _ORELSE bright
-    TM(s).nineCol = ((tf \ 2) AND 3) = 2 ' SAUCE letter spacing 10b: 9 px
+    ' SAUCE letter spacing 10b: 9 px - an IBM PC font's (VGA's 9th column); the
+    ' Amiga / C64 fonts are 8 wide whatever the flag says
+    TM(s).nineCol = ((tf \ 2) AND 3) = 2 _ANDALSO (LEN(sf) = 0 _ORELSE UCASE$(LEFT$(sf, 4)) = "IBM ")
     TM_changed s, 0, 0, 0, 0, TRUE
     TM_img_ensure s ' (the cell size: 9 px wide when nineCol)
     TM_fit_canvas s
     TM_begin_edit li
-    TMS.fontSel = TM_FONTSEL_16: IF cellH = 8 THEN TMS.fontSel = TM_FONTSEL_8
     TM_import_file% = li
     _LOGINFO "TM_import_file: " + ANS_IMPORT_FMT + " " + fn + " ->" + STR$(cols) + " x" + STR$(rows) + " cells, layer" + STR$(li)
     IF cutRows THEN
@@ -102,6 +118,65 @@ FUNCTION TM_import_file% (fn AS STRING)
         POINTER_show_after_dialog
         MOUSE_cleanup_after_dialog TRUE
     END IF
+END FUNCTION
+
+''
+' The font list's name for the font file at path f ("" = not on the list, or
+' not a fixed-cell font a TEXTMODE layer can use).
+FUNCTION TM_font_at_path$ (f AS STRING)
+    DIM i AS INTEGER
+    IF LEN(f) = 0 THEN EXIT FUNCTION
+    FONT_LIST_scan
+    FOR i = 0 TO FONT_LIST_COUNT% - 1
+        IF RTRIM$(FONT_LIST(i).path) = f THEN
+            IF TM_font_fits%(i) THEN TM_font_at_path$ = RTRIM$(FONT_LIST(i).displayName)
+            EXIT FUNCTION
+        END IF
+    NEXT i
+    _LOGINFO "TM_font_at_path: " + f + " is not on the font list"
+END FUNCTION
+
+''
+' A SAUCE font name (TInfoS, "FontName" in the SAUCE spec) -> the font list's
+' font for it, "" = none we have (the file's own 8x8 / 8x16 choice stands).
+' IBM VGA / VGA50 / VGA25G / EGA / EGA43 (a code page after the name - "IBM VGA
+' 850" - is CP437 here), Amiga Topaz 1 / 2 (+), P0T-NOoDLE, MicroKnight (+),
+' mOsOul, C64 PETSCII unshifted / shifted. Atari ATASCII has no fixed-cell
+' font here.
+FUNCTION TM_sauce_font$ (sauceFont AS STRING)
+    DIM f AS STRING, want AS STRING, i AS INTEGER, nm AS STRING
+    f = UCASE$(_TRIM$(sauceFont))
+    IF LEN(f) = 0 THEN EXIT FUNCTION
+    IF LEFT$(f, 9) = "IBM VGA50" _ORELSE LEFT$(f, 9) = "IBM EGA43" THEN
+        want = "QB64 8X8"
+    ELSEIF LEFT$(f, 7) = "IBM EGA" THEN
+        want = "QB64 8X14"
+    ELSEIF LEFT$(f, 7) = "IBM VGA" THEN
+        want = "QB64 8X16" ' (VGA25G's 8 x 19 too: the nearest there is)
+    ELSEIF LEFT$(f, 13) = "AMIGA TOPAZ 1" THEN
+        want = "IDC TOPAZ1"
+    ELSEIF LEFT$(f, 13) = "AMIGA TOPAZ 2" THEN
+        want = "TOPAZ A1200"
+    ELSEIF LEFT$(f, 16) = "AMIGA P0T-NOODLE" THEN
+        want = "P0T NOODLE"
+    ELSEIF LEFT$(f, 17) = "AMIGA MICROKNIGHT" THEN
+        want = "MICROKNIGHT 8X16"
+    ELSEIF LEFT$(f, 12) = "AMIGA MOSOUL" THEN
+        want = "MO'SOUL"
+    ELSEIF LEFT$(f, 21) = "C64 PETSCII UNSHIFTED" THEN
+        want = "PETSCII UNSHIFTED"
+    ELSEIF LEFT$(f, 19) = "C64 PETSCII SHIFTED" THEN
+        want = "PETSCII SHIFTED"
+    END IF
+    IF LEN(want) = 0 THEN _LOGINFO "TM_sauce_font: no font for SAUCE '" + sauceFont + "'": EXIT FUNCTION
+    FONT_LIST_scan
+    FOR i = 0 TO FONT_LIST_COUNT% - 1
+        nm = RTRIM$(FONT_LIST(i).displayName)
+        IF LEFT$(UCASE$(nm), LEN(want)) = want THEN
+            IF TM_font_fits%(i) THEN TM_sauce_font$ = nm: EXIT FUNCTION
+        END IF
+    NEXT i
+    _LOGINFO "TM_sauce_font: SAUCE '" + sauceFont + "' -> " + want + " not on the font list"
 END FUNCTION
 
 ''

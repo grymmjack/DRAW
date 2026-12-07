@@ -11,7 +11,7 @@ $INCLUDEONCE
 
 SUB TM_atlas_reset
     DIM i AS INTEGER
-    FOR i = 1 TO TM_ATLAS_N: TM_ATLAS_FONT(i) = -1: TM_ATLAS_BITS(i) = "": NEXT i
+    FOR i = 1 TO TM_ATLAS_N: TM_ATLAS_FONT(i) = -1: TM_ATLAS_PATH(i) = "": TM_ATLAS_BITS(i) = "": NEXT i
     TM_ATLAS_NEXT = 1
 END SUB
 
@@ -53,7 +53,10 @@ FUNCTION TM_atlas% (fi AS INTEGER)
     DIM m AS _MEM, px AS LONG, bits AS STRING, k AS LONG, n AS LONG
     IF fi < 0 _ORELSE fi >= FONT_LIST_COUNT% THEN EXIT FUNCTION
     FOR a = 1 TO TM_ATLAS_N
-        IF TM_ATLAS_FONT(a) = fi THEN TM_atlas% = a: EXIT FUNCTION
+        IF TM_ATLAS_FONT(a) = fi THEN
+            IF TM_ATLAS_PATH(a) = TM_atlas_key$(fi) THEN TM_atlas% = a: EXIT FUNCTION
+            TM_ATLAS_FONT(a) = -1 ' (another font has that index now)
+        END IF
     NEXT a
     IF FONT_LIST(fi).isBuiltIn THEN
         w = 8: h = FONT_LIST(fi).builtInHandle
@@ -90,8 +93,15 @@ FUNCTION TM_atlas% (fi AS INTEGER)
     SAFE_FREEIMAGE img
     a = TM_ATLAS_NEXT
     TM_ATLAS_NEXT = TM_ATLAS_NEXT MOD TM_ATLAS_N + 1
-    TM_ATLAS_FONT(a) = fi: TM_ATLAS_W(a) = w: TM_ATLAS_H(a) = h: TM_ATLAS_BITS(a) = bits
+    TM_ATLAS_FONT(a) = fi: TM_ATLAS_PATH(a) = TM_atlas_key$(fi): TM_ATLAS_W(a) = w: TM_ATLAS_H(a) = h: TM_ATLAS_BITS(a) = bits
     TM_atlas% = a
+END FUNCTION
+
+''
+' What an atlas was built from: font fi's name + path (an index alone goes stale
+' when the font list is rescanned and re-sorted).
+FUNCTION TM_atlas_key$ (fi AS INTEGER)
+    TM_atlas_key$ = RTRIM$(FONT_LIST(fi).displayName) + "|" + RTRIM$(FONT_LIST(fi).path)
 END FUNCTION
 
 ' ---------------------------------------------------------------------------
@@ -516,8 +526,10 @@ SUB TM_action (id AS INTEGER)
         CASE TM_ACT_FONT TO TM_ACT_FONT + 2
             TMS.fontSel = id - TM_ACT_FONT: regrid = 1
         CASE TM_ACT_ICE
+            IF s = 0 THEN s = TM_open_target% ' (the layer there is, not only the next one)
             IF s THEN TM(s).ice = NOT TM(s).ice: TMS.ice = TM(s).ice: TM_changed s, 0, 0, 0, 0, TRUE ELSE TMS.ice = NOT TMS.ice
         CASE TM_ACT_NINE
+            IF s = 0 THEN s = TM_open_target% ' (Rick: 9PX re-renders the layer there is)
             IF s THEN TM(s).nineCol = NOT TM(s).nineCol: TMS.nineCol = TM(s).nineCol: regrid = 3 ELSE TMS.nineCol = NOT TMS.nineCol
         CASE TM_ACT_IMPORT
             TM_import_dialog
@@ -532,6 +544,31 @@ SUB TM_action (id AS INTEGER)
     GUI_NEEDS_REDRAW% = TRUE
     FRAME_IDLE% = FALSE
 END SUB
+
+''
+' A layer setting (9PX, ICE COLOR) with no TEXTMODE layer being edited changes
+' the current layer when it is a TEXTMODE one, else the topmost TEXTMODE layer:
+' it is opened for editing (so the change is one undo step) - its slot, 0 when
+' there is no TEXTMODE layer (the setting is then the next layer's).
+FUNCTION TM_open_target% ()
+    DIM li AS INTEGER, k AS INTEGER, z AS INTEGER
+    li = CURRENT_LAYER%
+    IF li < 1 _ORELSE li > LAYER_COUNT% THEN
+        li = 0
+    ELSEIF LAYERS(li).layerType% <> LAYER_TYPE_TEXT _ORELSE TM_ok%(LAYERS(li).textDataIdx%) = FALSE THEN
+        li = 0
+    END IF
+    IF li = 0 THEN
+        FOR k = 1 TO LAYER_COUNT%
+            IF LAYERS(k).layerType% = LAYER_TYPE_TEXT _ANDALSO LAYERS(k).zIndex > z THEN
+                IF TM_ok%(LAYERS(k).textDataIdx%) THEN li = k: z = LAYERS(k).zIndex
+            END IF
+        NEXT k
+    END IF
+    IF li = 0 THEN EXIT FUNCTION
+    TM_re_edit li
+    TM_open_target% = TM_edit_slot%
+END FUNCTION
 
 ''
 ' The bar's CANVAS / FONT / 9PX (TMS) onto the TEXTMODE layer being edited, by
@@ -1063,7 +1100,7 @@ END SUB
 ' Size the canvas to slot's grid. A smaller canvas would cut pixels off the
 ' image layers: ask first (no = the canvas stays, the grid sits at the top left).
 SUB TM_fit_canvas (slot AS INTEGER)
-    DIM w AS LONG, h AS LONG, ok AS INTEGER
+    DIM w AS LONG, h AS LONG, ok AS INTEGER, ow AS LONG, oh AS LONG
     IF TM_ok%(slot) = FALSE THEN EXIT SUB
     w = CLNG(TM(slot).cols) * TM(slot).cellW: h = CLNG(TM(slot).rows) * TM(slot).cellH
     IF w < 1 _ORELSE h < 1 _ORELSE w > TM_CANVAS_MAX_PX _ORELSE h > TM_CANVAS_MAX_PX THEN EXIT SUB
@@ -1075,8 +1112,52 @@ SUB TM_fit_canvas (slot AS INTEGER)
         POINTER_show_after_dialog
         MOUSE_cleanup_after_dialog FALSE
     END IF
-    IF ok THEN CANVAS_resize CINT(w), CINT(h)
+    ow = SCRN.canvasW&: oh = SCRN.canvasH&
+    IF ok THEN CANVAS_resize CINT(w), CINT(h): TM_black_grown ow, oh
     TEXT_LAYER_DATA(slot).dirty = TRUE
+END SUB
+
+''
+' The bottom picture layer (image / AI, lowest in the stack); 0 = none.
+FUNCTION TM_bottom_pic% ()
+    DIM li AS INTEGER, z AS INTEGER, r AS INTEGER
+    FOR li = 1 TO LAYER_COUNT%
+        IF LAYERS(li).layerType% = LAYER_TYPE_IMAGE _ORELSE LAYERS(li).layerType% = LAYER_TYPE_AI THEN
+            IF r = 0 _ORELSE LAYERS(li).zIndex < z THEN r = li: z = LAYERS(li).zIndex
+        END IF
+    NEXT li
+    TM_bottom_pic% = r
+END FUNCTION
+
+''
+' The canvas grew from ow x oh for a TEXTMODE grid (9 px cells, a wider
+' CANVAS): the new area of the bottom picture layer is black - a text screen's
+' black, never the FG / BG colour or see-through (Rick 2026-12-07).
+SUB TM_black_grown (ow AS LONG, oh AS LONG)
+    DIM li AS INTEGER, img AS LONG, ax AS LONG, ay AS LONG, oldDest AS LONG, oldSrc AS LONG, edge AS _UNSIGNED LONG
+    DIM cw AS LONG, ch AS LONG
+    cw = SCRN.canvasW&: ch = SCRN.canvasH&
+    IF cw <= ow _ANDALSO ch <= oh THEN EXIT SUB
+    li = TM_bottom_pic%
+    IF li = 0 THEN EXIT SUB
+    img = LAYERS(li).imgHandle&
+    IF img >= -1 THEN EXIT SUB
+    ax = LAYERS(li).apronW%: ay = LAYERS(li).apronH%
+    ' over a ground only (the old edge opaque - a black / coloured BG): a
+    ' see-through canvas stays see-through
+    oldSrc = _SOURCE: _SOURCE img
+    IF cw > ow THEN edge = POINT(ax + ow - 1, ay) ELSE edge = POINT(ax, ay + oh - 1)
+    _SOURCE oldSrc
+    IF _ALPHA32(edge) = 0 THEN EXIT SUB
+    oldDest = _DEST
+    _DEST img
+    _DONTBLEND img
+    IF cw > ow THEN LINE (ax + ow, ay)-(ax + cw - 1, ay + ch - 1), _RGBA32(0, 0, 0, 255), BF
+    IF ch > oh THEN LINE (ax, ay + oh)-(ax + cw - 1, ay + ch - 1), _RGBA32(0, 0, 0, 255), BF
+    _BLEND img
+    _DEST oldDest
+    LAYERS(li).contentDirty% = TRUE
+    SCENE_DIRTY% = TRUE
 END SUB
 
 ''
@@ -1085,8 +1166,10 @@ END SUB
 FUNCTION TM_pixels_outside% (w AS LONG, h AS LONG)
     DIM li AS INTEGER, img AS LONG, m AS _MEM, x AS LONG, y AS LONG, iw AS LONG, ih AS LONG, ax AS LONG, ay AS LONG
     DIM cw AS LONG, ch AS LONG
+    DIM bot AS INTEGER, px AS _UNSIGNED LONG
     cw = SCRN.canvasW&: ch = SCRN.canvasH&
     IF w >= cw _ANDALSO h >= ch THEN EXIT FUNCTION
+    bot = TM_bottom_pic% ' (its opaque black is a text screen's ground - TM_black_grown - and goes quietly)
     FOR li = 1 TO LAYER_COUNT%
         IF LAYERS(li).layerType% = LAYER_TYPE_IMAGE _ORELSE LAYERS(li).layerType% = LAYER_TYPE_AI THEN
             img = LAYERS(li).imgHandle&
@@ -1097,7 +1180,8 @@ FUNCTION TM_pixels_outside% (w AS LONG, h AS LONG)
                     IF y + ay >= 0 _ANDALSO y + ay < ih THEN
                         FOR x = _IIF(y >= h, 0, w) TO cw - 1
                             IF x + ax >= 0 _ANDALSO x + ax < iw THEN
-                                IF _MEMGET(m, m.OFFSET + ((y + ay) * iw + x + ax) * 4 + 3, _UNSIGNED _BYTE) THEN _MEMFREE m: TM_pixels_outside% = TRUE: EXIT FUNCTION
+                                px = _MEMGET(m, m.OFFSET + ((y + ay) * iw + x + ax) * 4, _UNSIGNED LONG)
+                                IF (px AND &HFF000000~&) <> 0 _ANDALSO (li <> bot _ORELSE px <> &HFF000000~&) THEN _MEMFREE m: TM_pixels_outside% = TRUE: EXIT FUNCTION
                             END IF
                         NEXT x
                     END IF

@@ -583,6 +583,9 @@ DO
         CMDLINE_PENDING_FILE$ = ""                                        ' Clear after loading
     ELSEIF CMDLINE_FIRST_FRAME% THEN
         CMDLINE_FIRST_FRAME% = FALSE
+        ' No file given: File > New's NEW IMAGE dialog (its SHOW ON STARTUP box,
+        ' Rick 2026-12-07) - not for a batch run, a screen capture or Theme Edit
+        IF NEWIMG_on_startup% THEN DRW_new_canvas
     END IF
     ' --palette: after the document, so it wins over any embedded palette.
     ' Runs once — the pending path is cleared whether or not the load succeeds.

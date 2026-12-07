@@ -20,6 +20,20 @@ END SUB
 
 
 ''
+' A pixel-art sprite tile (16, 32, 64, 128 - Rick 2026-12-07): only the pixel
+' grid - no grid, no grid snap, no transparency checks, no character grid /
+' snap / Character Mode left over from text work.
+SUB NEWIMG_sprite_setup (s AS NEWIMG_SPEC)
+    s.gridShow = FALSE: s.gridSnap = FALSE
+    NIO_set s, "PIXEL_GRID", "1"
+    NIO_set s, "CHECKER", "0"
+    NIO_set s, "CHAR_MODE", "0"
+    NIO_set s, "CHAR_GRID", "0"
+    NIO_set s, "CHAR_SNAP", "0"
+    NIO_set s, "TEXTMODE", "0"
+END SUB
+
+''
 ' Where tile i is drawn (dialog px). The first four are squares that grow with
 ' the canvas they stand for; the other nine are a 3 x 3 grid below them.
 SUB NEWIMG_tile_rect (i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
@@ -550,7 +564,7 @@ SUB NEWIMG_lt_build (kind AS INTEGER)
     NEWIMG_lt_free_icons
     REDIM NEWIMG_LT_NAME(0 TO n) AS STRING, NEWIMG_LT_FILE(0 TO n) AS STRING, NEWIMG_LT_NOTE(0 TO n) AS STRING
     REDIM NEWIMG_LT_W(0 TO n) AS INTEGER, NEWIMG_LT_H(0 TO n) AS INTEGER
-    REDIM NEWIMG_LT_ICON(0 TO n) AS LONG, NEWIMG_LT_ICONF(0 TO n) AS STRING, NEWIMG_LT_SIZETXT(0 TO n) AS STRING
+    REDIM NEWIMG_LT_ICON(0 TO n) AS LONG, NEWIMG_LT_ICONF(0 TO n) AS STRING, NEWIMG_LT_SIZETXT(0 TO n) AS STRING, NEWIMG_LT_SHORT(0 TO n) AS STRING
     FOR i = 1 TO n
         IF kind = NEWIMG_TAB_USER THEN
             NEWIMG_LT_NAME(i) = nm(i): NEWIMG_LT_FILE(i) = NEWIMG_file$(nm(i))
@@ -561,6 +575,7 @@ SUB NEWIMG_lt_build (kind AS INTEGER)
             NEWIMG_LT_NOTE(i) = NEWIMG_nip_text$(NEWIMG_LT_FILE(i), "NOTE")
             NEWIMG_LT_ICONF(i) = NEWIMG_nip_text$(NEWIMG_LT_FILE(i), "ICON")
             NEWIMG_LT_SIZETXT(i) = NEWIMG_nip_text$(NEWIMG_LT_FILE(i), "TILE")
+            NEWIMG_LT_SHORT(i) = NEWIMG_nip_text$(NEWIMG_LT_FILE(i), "SHORT")
             IF LEN(NEWIMG_LT_ICONF(i)) THEN
                 NEWIMG_LT_ICON(i) = NEWIMG_icon&("SYSTEMS/" + NEWIMG_LT_ICONF(i) + ".png")
                 IF NEWIMG_LT_ICON(i) < -1 THEN NEWIMG_LT_ICONS = TRUE
@@ -626,8 +641,9 @@ END FUNCTION
 FUNCTION NEWIMG_lt_rect% (i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
     DIM k AS INTEGER, c AS INTEGER
     c = NEWIMG_lt_cols%
-    k = i - 1 - NEWIMG_LT_SCROLL * c
-    IF k < 0 _ORELSE k >= NEWIMG_lt_shown% * c _ORELSE i > NEWIMG_LT_N THEN EXIT FUNCTION
+    ' (k + c: the row above the first shown, which peeks in at the top at the end of the list)
+    k = i - 1 - NEWIMG_LT_SCROLL * c + c
+    IF k < 0 _ORELSE k >= (NEWIMG_lt_shown% + 2) * c _ORELSE i > NEWIMG_LT_N THEN EXIT FUNCTION
     h = NEWIMG_lt_th%
     IF NEWIMG_LT_ICONS THEN
         w = NEWIMG_LT_IW
@@ -636,9 +652,32 @@ FUNCTION NEWIMG_lt_rect% (i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER
         w = NEWIMG_LT_W
         x = NEWIMG_LX + 12 + (k MOD c) * (w + 6)
     END IF
-    y = NEWIMG_LT_Y0 + (k \ c) * (h + 2)
+    y = NEWIMG_LT_Y0 + NEWIMG_lt_shift% + (k \ c - 1) * (h + 2)
+    IF y + h <= NEWIMG_LT_Y0 _ORELSE y > NEWIMG_lt_bottom% THEN EXIT FUNCTION
     NEWIMG_lt_rect% = TRUE
 END FUNCTION
+
+''
+' Rick 2026-12-07: the rows a pane holds whole, plus part of the next one - the
+' row below while there is more below, else (scrolled to the end) the row above
+' - so the list reads as one that scrolls. The pixels under the whole rows:
+FUNCTION NEWIMG_lt_spare% ()
+    NEWIMG_lt_spare% = _MAX(0, NEWIMG_lt_bottom% - NEWIMG_LT_Y0 + 2 - NEWIMG_lt_shown% * (NEWIMG_lt_th% + 2))
+END FUNCTION
+
+''
+' How far the rows sit down: the spare pixels at the end of the list (the row
+' above peeks in over them), else 0 (the next row peeks in at the bottom).
+FUNCTION NEWIMG_lt_shift% ()
+    IF NEWIMG_LT_SCROLL > 0 _ANDALSO NEWIMG_LT_SCROLL >= NEWIMG_lt_max_scroll% THEN NEWIMG_lt_shift% = NEWIMG_lt_spare%
+END FUNCTION
+
+''
+' A tile's rect cut to the pane's rows (what shows of a peeking tile).
+SUB NEWIMG_lt_clip (y AS INTEGER, h AS INTEGER)
+    IF y < NEWIMG_LT_Y0 THEN h = h - (NEWIMG_LT_Y0 - y): y = NEWIMG_LT_Y0
+    IF y + h - 1 > NEWIMG_lt_bottom% THEN h = NEWIMG_lt_bottom% - y + 1
+END SUB
 
 
 ''
@@ -1023,6 +1062,7 @@ END SUB
 ' cut to fit. raw: a user's preset name keeps its case.
 SUB NEWIMG_lt_tile (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, nm AS STRING, lit AS INTEGER, raw AS INTEGER, i AS INTEGER)
     DIM lbl AS STRING, tx AS INTEGER, img AS LONG, sz AS STRING, ix AS INTEGER, iy AS INTEGER
+    DIM txC AS _UNSIGNED LONG
     IF lit THEN
         LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_sel_bg~&, BF
         LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_sel_border~&, B
@@ -1038,8 +1078,16 @@ SUB NEWIMG_lt_tile (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER,
     END IF
     tx = x + 4
     img = NEWIMG_LT_ICON(i)
-    IF NEWIMG_LT_ICONS THEN ' the picture in the middle of a 32 x 32 slot, the size under it (the name: a tooltip)
-        ix = x + (w - NEWIMG_LT_ICON_SZ) \ 2: iy = y + 2
+    IF NEWIMG_LT_ICONS THEN ' a caption (SHORT=), the picture in the middle of a 32 x 32 slot, the size under it (the full name: a tooltip)
+        ' the caption: one line straight on the tile, its text brighter than the rest
+        ' (Rick 2026-12-07: no band - the background shows through)
+        txC = _DEFAULTCOLOR
+        COLOR _RGB32(_RED32(txC) + (255 - _RED32(txC)) * 0.6, _GREEN32(txC) + (255 - _GREEN32(txC)) * 0.6, _BLUE32(txC) + (255 - _BLUE32(txC)) * 0.6)
+        lbl = NEWIMG_LT_SHORT(i): IF LEN(lbl) = 0 THEN lbl = nm
+        lbl = NEWIMG_fit$(UCASE$(lbl), w - 4)
+        _UPRINTSTRING (DIALOG_ink_x%(x, w, lbl), DIALOG_ink_y%(y + 1, NEWIMG_LT_CAP_H)), lbl
+        COLOR txC
+        ix = x + (w - NEWIMG_LT_ICON_SZ) \ 2: iy = y + NEWIMG_LT_CAP_H + 3
         IF img < -1 THEN
             _PUTIMAGE (ix + (NEWIMG_LT_ICON_SZ - _WIDTH(img)) \ 2, iy + (NEWIMG_LT_ICON_SZ - _HEIGHT(img)) \ 2), img
         ELSE ' (no picture: the name in its place)
@@ -1047,9 +1095,10 @@ SUB NEWIMG_lt_tile (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER,
             _UPRINTSTRING (DIALOG_ink_x%(x, w, lbl), DIALOG_ink_y%(iy, NEWIMG_LT_ICON_SZ)), lbl
         END IF
         sz = NEWIMG_LT_SIZETXT(i) ' (a text-mode system: its cells, not its pixels)
-        IF LEN(sz) = 0 THEN sz = _TRIM$(STR$(NEWIMG_LT_W(i))) + " X " + _TRIM$(STR$(NEWIMG_LT_H(i)))
-        sz = NEWIMG_fit$(UCASE$(sz), w - 4)
-        _UPRINTSTRING (DIALOG_ink_x%(x, w, sz), DIALOG_ink_y%(iy + NEWIMG_LT_ICON_SZ, h - NEWIMG_LT_ICON_SZ - 3)), sz
+        IF LEN(sz) = 0 THEN sz = _TRIM$(STR$(NEWIMG_LT_W(i))) + "x" + _TRIM$(STR$(NEWIMG_LT_H(i)))
+        sz = NEWIMG_wxh$(sz) ' (Rick 2026-12-07: 80x25 - a small x, no spaces; the one lower-case text here)
+        sz = NEWIMG_fit$(sz, w - 4)
+        _UPRINTSTRING (DIALOG_ink_x%(x, w, sz), DIALOG_ink_y%(iy + NEWIMG_LT_ICON_SZ + 2, y + h - 2 - (iy + NEWIMG_LT_ICON_SZ + 2))), sz
     ELSE
         lbl = NEWIMG_fit$(_IIF(raw, nm, UCASE$(nm)), x + w - 4 - tx)
         _UPRINTSTRING (tx, DIALOG_ink_y%(y, h)), lbl
@@ -1063,6 +1112,30 @@ SUB NEWIMG_lt_tile (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER,
     END IF
 END SUB
 
+
+''
+' Does DRAW open the NEW IMAGE dialog now it has started with no file: its SHOW
+' ON STARTUP box (CFG.NEW_IMAGE_ON_STARTUP), and a plain launch - no batch run
+' (--export / --cycle / --action / --export-layers ...), no --capture, no Theme
+' Edit, not headless.
+FUNCTION NEWIMG_on_startup% ()
+    IF CFG.NEW_IMAGE_ON_STARTUP% = 0 THEN EXIT FUNCTION
+    IF BATCH_pending% _ORELSE LEN(BATCH_EXPORT_QB64_PATH$) > 0 _ORELSE CAP_PENDING <> 0 _ORELSE THEMEED.started THEN EXIT FUNCTION
+    IF LEN(ENVIRON$("DRAW_HEADLESS")) THEN EXIT FUNCTION
+    NEWIMG_on_startup% = TRUE
+END FUNCTION
+
+''
+' A tile's size as WxH: "80 X 25" / "320X200" -> "80x25" / "320x200".
+FUNCTION NEWIMG_wxh$ (t AS STRING)
+    DIM r AS STRING, i AS INTEGER, c AS STRING
+    FOR i = 1 TO LEN(t)
+        c = MID$(t, i, 1)
+        IF c = "X" THEN c = "x"
+        IF c <> " " THEN r = r + c
+    NEXT i
+    NEWIMG_wxh$ = r
+END FUNCTION
 
 ''
 ' t cut to fit w pixels (the current font), ".." marking the cut.
@@ -1469,6 +1542,11 @@ SUB NEWIMG_layout (s AS NEWIMG_SPEC)
     NIC_put_opt "TEXT_SHADOW_COLOR", 24, ""
     NIC_put_opt "TEXT_SHADOW_X", 26, ""
     NIC_put_opt "TEXT_SHADOW_Y", 26, ""
+    NIC_row "TEXTMODE"
+    NIC_put_opt "TEXTMODE", 0, ""
+    NIC_put_opt "TEXTMODE_KIND", 0, ""
+    NIC_row "TM CANVAS"
+    NIC_put_opt "TEXTMODE_CANVAS", 0, ""
     NIC_end_col
 
     ' === the PRESET bar (never scrolls) ===
@@ -1486,6 +1564,10 @@ SUB NEWIMG_layout (s AS NEWIMG_SPEC)
     i = NIC_put%(NIC_BUTTON, "RESETALL", bx, by, 58, 13, "RESET ALL", "EVERYTHING TO DRAW'S FACTORY DEFAULTS (OK APPLIES THEM). SHIFT+CLICK: ALL LEFT AS DRAW HAS THEM"): bx = bx + 62
     NEWIMG_HINT_X = bx + 8
     i = NIC_put%(NIC_BUTTON, "OK", NEWIMG_W - 54, NEWIMG_DH - NEWIMG_BAR_H + 4, 46, 19, "OK", "MAKE THE IMAGE (ENTER)")
+    ' [x] SHOW ON STARTUP (Rick 2026-12-07): DRAW opens with this dialog (CFG.NEW_IMAGE_ON_STARTUP)
+    bx = NEWIMG_W - 54 - 10 - NEWIMG_checkbox_w%("SHOW ON STARTUP")
+    i = NIC_put%(NIC_CHECK, "STARTUP", bx, by, NEWIMG_checkbox_w%("SHOW ON STARTUP"), SW_CHECKBOX_SIZE, "SHOW ON STARTUP", "OPEN THIS DIALOG WHEN DRAW STARTS (SETTINGS > GENERAL TOO)")
+    NEWIMG_HINT_R = bx - 8
 
     ' --- the text fields go where their boxes are (off the dialog when scrolled out) ---
     FOR i = 1 TO NIC_N
@@ -1529,7 +1611,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
     DIM listOpen AS INTEGER, listN AS INTEGER, listTop AS INTEGER, listX AS INTEGER, listY AS INTEGER, listW AS INTEGER, listRows AS INTEGER, listSel AS INTEGER
     DIM listFind AS STRING, listFindT AS DOUBLE
     DIM shiftDown AS INTEGER, qa AS STRING, qaWas AS STRING, oldFont AS LONG, palN AS INTEGER, palRow AS INTEGER, oldDest AS LONG
-    DIM linkR AS DOUBLE, lastW AS INTEGER, lastH AS INTEGER
+    DIM linkR AS DOUBLE, lastW AS INTEGER, lastH AS INTEGER, ltDest AS LONG, cy AS INTEGER, ch AS INTEGER
     DIM gmOrder(0 TO 3) AS INTEGER, ico(0 TO 10) AS LONG, icoF(0 TO 10) AS STRING
     REDIM names(0 TO 0) AS STRING, pnames(1 TO 1) AS STRING, pidx(1 TO 1) AS INTEGER, onames(1 TO 1) AS STRING, oidx(1 TO 1) AS INTEGER
 
@@ -1774,6 +1856,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                 NEWIMG_tile_rect i, tx, ty, tw, th
                 IF ctx.justClicked _ANDALSO DIALOG_point_in%(ctx, tx, ty, tw, th) THEN
                     s.w = NEWIMG_TILE_W(i): s.h = NEWIMG_TILE_H(i)
+                    IF i <= NEWIMG_SPRITE_TILES THEN NEWIMG_sprite_setup s
                     NEWIMG_fields_show s
                     IF ctx.dblClick THEN ctx.done = TRUE: ctx.result = TRUE
                     ctx.justClicked = FALSE
@@ -1789,7 +1872,10 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
             END IF
             FOR i = 1 TO NEWIMG_LT_N
                 IF NEWIMG_lt_rect%(i, tx, ty, tw, th) THEN
-                    IF ctx.justClicked _ANDALSO DIALOG_point_in%(ctx, tx, ty, tw - 1, th - 1) THEN
+                    cy = ty: ch = th: NEWIMG_lt_clip cy, ch
+                    IF ctx.justClicked _ANDALSO DIALOG_point_in%(ctx, tx, cy, tw - 1, ch - 1) THEN
+                        ' a peeking tile: the list scrolls it into view
+                        IF ch < th THEN NEWIMG_LT_SCROLL = _MAX(0, _MIN(NEWIMG_lt_max_scroll%, NEWIMG_LT_SCROLL + _IIF(ty < NEWIMG_LT_Y0, -1, 1)))
                         IF NEWIMG_nip_read%(NEWIMG_LT_FILE(i), s) THEN
                             IF NEWIMG_TAB = NEWIMG_TAB_USER THEN
                                 NEWIMG_PRESET_NAME = NEWIMG_LT_NAME(i)
@@ -1867,6 +1953,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                 CASE NIC_CHECK
                     IF nm = "SHOW" THEN s.gridShow = NOT s.gridShow
                     IF nm = "SNAP" THEN s.gridSnap = NOT s.gridSnap
+                    IF nm = "STARTUP" THEN CFG.NEW_IMAGE_ON_STARTUP% = _NEGATE CFG.NEW_IMAGE_ON_STARTUP%: CONFIG_save ' (DRAW's own setting, kept at once - not part of the image)
                     IF nm = "ALL" THEN ' (all on unless all are on already)
                         v = NOT NEWIMG_overlays_on%(s)
                         s.gridShow = v
@@ -2003,6 +2090,17 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                 NEWIMG_tile ctx, i, (i = cur)
             NEXT i
         ELSE
+            ' the tiles onto a copy of the dialog, then the pane's rows back
+            ' (a peeking row stops at the pane's edge, not over the tabs / bar)
+            ltDest = _DEST
+            IF NEWIMG_LT_BUF < -1 THEN
+                IF _WIDTH(NEWIMG_LT_BUF) <> _WIDTH(ltDest) _ORELSE _HEIGHT(NEWIMG_LT_BUF) <> _HEIGHT(ltDest) THEN _FREEIMAGE NEWIMG_LT_BUF: NEWIMG_LT_BUF = 0
+            END IF
+            IF NEWIMG_LT_BUF >= -1 THEN NEWIMG_LT_BUF = _NEWIMAGE(_WIDTH(ltDest), _HEIGHT(ltDest), 32)
+            IF NEWIMG_LT_BUF < -1 THEN
+                _DONTBLEND NEWIMG_LT_BUF: _PUTIMAGE (0, 0), ltDest, NEWIMG_LT_BUF: _BLEND NEWIMG_LT_BUF
+                _DEST NEWIMG_LT_BUF: _FONT _FONT(ltDest): _PRINTMODE _KEEPBACKGROUND ' (a new image fills behind text: every label had a black box - Rick 2026-12-07)
+            END IF
             FOR i = 1 TO NEWIMG_LT_N
                 IF NEWIMG_lt_rect%(i, tx, ty, tw, th) THEN
                     IF NEWIMG_TAB = NEWIMG_TAB_USER THEN
@@ -2012,6 +2110,12 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                     END IF
                 END IF
             NEXT i
+            IF _DEST <> ltDest THEN
+                _DEST ltDest
+                _DONTBLEND ltDest
+                _PUTIMAGE (NEWIMG_LX, NEWIMG_LT_Y0), NEWIMG_LT_BUF, ltDest, (NEWIMG_LX, NEWIMG_LT_Y0)-(NEWIMG_LX + NEWIMG_LW - 1, NEWIMG_lt_bottom%)
+                _BLEND ltDest
+            END IF
             IF NEWIMG_LT_N = 0 THEN
                 COLOR THEME.DIALOG_toggle_fg~&
                 lbl = _IIF(NEWIMG_TAB = NEWIMG_TAB_USER, "NO PRESETS SAVED YET", "NO SYSTEM PRESETS FOUND")
@@ -2022,9 +2126,9 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                 END IF
             END IF
             IF NEWIMG_lt_max_scroll% > 0 THEN ' a scroll bar at the right edge
-                tx = NEWIMG_LX + NEWIMG_LW - 6: ty = NEWIMG_LT_Y0: th = NEWIMG_lt_shown% * (NEWIMG_lt_th% + 2) - 2
+                tx = NEWIMG_LX + NEWIMG_LW - 6: ty = NEWIMG_LT_Y0: th = NEWIMG_lt_bottom% - NEWIMG_LT_Y0 + 1
                 LINE (tx, ty)-(tx + 2, ty + th - 1), THEME.DIALOG_scrollbar_track~&, BF
-                tw = th * NEWIMG_lt_shown% \ ((NEWIMG_LT_N + 1) \ 2)
+                tw = _MAX(6, th * NEWIMG_lt_shown% \ ((NEWIMG_LT_N + NEWIMG_lt_cols% - 1) \ NEWIMG_lt_cols%))
                 v = ty + (th - tw) * NEWIMG_LT_SCROLL \ NEWIMG_lt_max_scroll%
                 LINE (tx, v)-(tx + 2, v + tw - 1), THEME.DIALOG_scrollbar_thumb~&, BF
             END IF
@@ -2044,7 +2148,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         END IF
         NEWIMG_controls_draw ctx, s, ico(), icoF(), gmOrder(), palRow, pnames()
         NEWIMG_combo_arrow ctx, (NEWIMG_focused% = NEWIMG_F_NAME) _ORELSE (listOpen = NEWIMG_LIST_PRESETS)
-        IF LEN(hint) THEN NEWIMG_hint_draw hint, (hint = flash), NEWIMG_HINT_X, NEWIMG_W - 62 - NEWIMG_HINT_X
+        IF LEN(hint) THEN NEWIMG_hint_draw hint, (hint = flash), NEWIMG_HINT_X, NEWIMG_HINT_R - NEWIMG_HINT_X
 
         ' --- the text fields ---
         oldFont = _FONT
@@ -2098,6 +2202,8 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         IF ico(i) < -1 THEN _FREEIMAGE ico(i)
     NEXT i
     NEWIMG_lt_free_icons
+    IF NEWIMG_LT_BUF < -1 THEN _FREEIMAGE NEWIMG_LT_BUF
+    NEWIMG_LT_BUF = 0
     NIC_EDIT = 0: NIC_DRAG = 0
     DIALOG_cleanup ctx
     POINTER_show_after_dialog
@@ -2154,6 +2260,7 @@ SUB NEWIMG_controls_draw (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, ico() AS LONG, ic
                     IF nm = "SHOW" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, s.gridShow, "SHOW", "NI:COL2"
                     IF nm = "SNAP" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, s.gridSnap, "", "NI:COL2"
                     IF nm = "ALL" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, NEWIMG_overlays_on%(s), "ALL", "NI:COL2"
+                    IF nm = "STARTUP" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, CFG.NEW_IMAGE_ON_STARTUP%, "SHOW ON STARTUP", "NI:PRESET"
                 CASE NIC_BUTTON
                     t = RTRIM$(NIC(i).lbl)
                     DIALOG_draw_button_role ctx, NIC(i).x, NIC(i).y, NIC(i).w - 1, NIC(i).h - 1, t, _IIF(nm = "OK", DLG_BTN_PRIMARY, DLG_BTN_PLAIN) ' (w x h px, as every box here)
@@ -2394,13 +2501,14 @@ END SUB
 ''
 ' QA: layer 1's top-left pixel as RRGGBBAA ("-" = no layer 1).
 FUNCTION NEWIMG_layer1_px$ ()
-    DIM src AS LONG, c AS _UNSIGNED LONG
+    DIM src AS LONG, c AS _UNSIGNED LONG, c2 AS _UNSIGNED LONG
     IF LAYERS(1).imgHandle& >= -1 THEN NEWIMG_layer1_px$ = "-": EXIT FUNCTION
     src = _SOURCE
     _SOURCE LAYERS(1).imgHandle&
     c = POINT(LAYERS(1).apronW%, LAYERS(1).apronH%)
+    c2 = POINT(LAYERS(1).apronW% + SCRN.canvasW& - 1, LAYERS(1).apronH%) ' (top right: a canvas grown for a TEXTMODE grid - TM_black_grown)
     _SOURCE src
-    NEWIMG_layer1_px$ = NEWIMG_hex8$(c)
+    NEWIMG_layer1_px$ = NEWIMG_hex8$(c) + " " + NEWIMG_hex8$(c2)
 END FUNCTION
 
 
@@ -2469,7 +2577,7 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
             NEXT i
         ELSE
             FOR i = 1 TO NEWIMG_LT_N
-                IF NEWIMG_lt_rect%(i, tx, ty, tw, th) THEN r = r + NEWIMG_qa_ctl$(ctx, "LT" + _TRIM$(STR$(i)), tx, ty, tw, th)
+                IF NEWIMG_lt_rect%(i, tx, ty, tw, th) THEN NEWIMG_lt_clip ty, th: r = r + NEWIMG_qa_ctl$(ctx, "LT" + _TRIM$(STR$(i)), tx, ty, tw, th)
             NEXT i
         END IF
         FOR i = 1 TO NIC_N

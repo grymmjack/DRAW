@@ -96,6 +96,14 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   edited, the bar shows and changes that layer, and `TM_begin_edit` syncs `TMS` from it.
   `TM_apply_grid` mode 2 (CANVAS / kind) resizes and sets the font; mode 1 (FONT) sets only the
   font; mode 3 (9PX) changes neither. All three then remap the palette and refit.
+- **ICE COLOR / 9PX act on the layer in front of you (Rick, 2026-12-07).** With nothing being
+  edited, `TM_action` first calls `TM_open_target%`: the current layer if it is TEXTMODE, else the
+  topmost TEXTMODE layer by zIndex, re-entered with `TM_re_edit` - so 9PX re-renders that layer,
+  never makes a new one. `TM_fit_canvas` grows / shrinks the canvas to the grid; `TM_black_grown`
+  fills the strips it gains on the bottom picture layer (`TM_bottom_pic%`: the lowest IMAGE / AI
+  layer) with opaque black - only when the old edge pixel there is opaque (a see-through canvas
+  stays see-through); never BG / FG / gray. `TM_pixels_outside%` ignores opaque black on that
+  layer, so 9PX off trims the strip without the "pixels outside" question. Characters are kept.
 - **Fonts (Rick, 2026-12-07):**
   - A CANVAS pick brings its font (`TM_canvas_fontsel%`): 80X25 `_FONT 16`, 80X50 `_FONT 8`, and
     PETSCII (any canvas) the PETSCII font. ANSI / ASCII 40X25 gets `_FONT 16`.
@@ -127,11 +135,28 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
 
 ## Files in and out
 
-- **Import** (`[IMPORT]`, action 2810): `.ans .asc .nfo .diz .bin .xb .xbin .tnd` go through the
-  ANSI importer into a new layer named after the file.
-  - The file's own palette is used when it has one.
-  - 8x8 or 8x16 comes from the file / SAUCE font.
-  - `ice` = SAUCE TFlags bit 0 or any bright BG; `nineCol` = letter spacing `10b`.
+- **Import** (`[IMPORT]`, action 2810): `.ans .asc .nfo .diz .bin .xb .xbin .tnd .adf .idf .pcb
+  .ice .cia .lit` go through the ANSI importer (`ANS_parse_raw%`, INPUT/FILE-ANS.BM) into a new
+  layer named after the file. kaleidotron's readings (`~/git/kaleidotron`), in INPUT/FILE-BINANSI.BM:
+  - `.adf` ArtWorx `ANS_parse_adf%`: version byte, 64 x 3 DAC (the 16 used: slots 0-5, 20, 7,
+    56-63), a 256 x 16 font, 80-column pairs, iCE.
+  - `.idf` iCEDraw (`ANS_is_idf%`: 0x04 "1.4" / "1.5") `ANS_parse_idf%`: width = x2 + 1 (header
+    byte 9), a 1 starts a run (count at +2, pair at +4 / +5), font + 6-bit palette at the end.
+  - PCBoard `@Xbf` codes (`ANS_is_pcb%`: three or more) become SGR in the ANSI branch
+    (`ANS_pcb_to_ansi$`; `@CLS@`, `@@`). `.ice .cia .lit` are ANSI.
+  - `ANS_body$` strips SAUCE + COMNT + the 0x1A from the binary formats first.
+  - The file's own palette is used when it has one (`ANS_IMPORT_HASPAL`).
+  - The file's own font (XBIN / ADF / IDF, `ANS_IMPORT_GLYPHS`) is written by
+    `ANS_import_font_to_user%` to `<data>/FONTS/ANSI Imports/<name>.Fhh` (`ANS_IMPORT_FONTPATH`),
+    the list rescanned, and `TM_font_at_path$` makes it the layer's font. 512 glyphs: the first 256.
+  - Else the SAUCE font (TInfoS) picks one (`TM_sauce_font$`, by prefix, must `TM_font_fits%`):
+    IBM VGA50 / EGA43 → QB64 8x8, IBM EGA → 8x14, IBM VGA → 8x16, Amiga Topaz 1 / 2, P0T-NOoDLE,
+    MicroKnight, mOsOul, C64 PETSCII unshifted / shifted. None for ATASCII. Else 8x8 / 8x16 from
+    the file.
+  - `ice` = SAUCE TFlags bit 0 or any bright BG; `nineCol` = letter spacing `10b` with an IBM (or
+    no) SAUCE font - Amiga / C64 fonts are 8 wide. The aspect bits are only stored.
+  - QA: `textmode-import-formats.sh` (fixtures made by python; a scratch `XDG_DATA_HOME`, since the
+    XBIN font is written to the data folder).
   - The **whole SAUCE record** is kept on the layer (TITLE, AUTHOR, GROUP, DATE, DATATYPE,
     FILETYPE, TINFO1-4, TFLAGS, FONT, COMMENTS, COMMENT1..n).
 - **Export** (`[EXPORT]`, 2811), by extension:

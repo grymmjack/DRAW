@@ -80,6 +80,7 @@ FUNCTION ANS_import_font_to_user% (impName AS STRING)
     OPEN fpath FOR BINARY AS #ff
     PUT #ff, 1, dat
     CLOSE #ff
+    ANS_IMPORT_FONTPATH = fpath
 
     ' Force a rescan so the new font shows up now (grouped under "ANSI Imports").
     FONT_LIST_SCANNED% = FALSE
@@ -444,4 +445,160 @@ FUNCTION ANS_parse_tnd% (raw AS STRING)
     ANS_GRID_ROWS = maxRow + 1
     IF ANS_GRID_ROWS < 1 THEN ANS_GRID_ROWS = 1
     ANS_parse_tnd% = -1
+END FUNCTION
+
+''
+' raw without its SAUCE record and COMNT block, and the one EOF (0x1A) before
+' them - nothing else (an IDF's palette may end in a 0x1A byte).
+FUNCTION ANS_body$ (raw AS STRING)
+    DIM n AS LONG, rec AS STRING, cut AS LONG, b AS STRING
+    n = LEN(raw): b = raw
+    IF n >= 128 THEN
+        rec = RIGHT$(raw, 128)
+        IF LEFT$(rec, 7) = "SAUCE00" THEN
+            cut = 128
+            IF ASC(rec, 105) > 0 THEN
+                IF n - 128 - 5 - CLNG(ASC(rec, 105)) * 64 >= 0 THEN
+                    IF MID$(raw, n - 128 - 5 - CLNG(ASC(rec, 105)) * 64 + 1, 5) = "COMNT" THEN cut = cut + 5 + CLNG(ASC(rec, 105)) * 64
+                END IF
+            END IF
+            b = LEFT$(raw, n - cut)
+            IF LEN(b) > 0 THEN
+                IF ASC(b, LEN(b)) = 26 THEN b = LEFT$(b, LEN(b) - 1)
+            END IF
+        END IF
+    END IF
+    ANS_body$ = b
+END FUNCTION
+
+''
+' Parse an ArtWorx (.adf) file into ANS_CELLS (kaleidotron's reading): a version
+' byte, a 64-colour 6-bit palette (the 16 used: VGA's DAC slots 0-5, 20, 7,
+' 56-63), a 256 x 16 font, then 80-column char + attr pairs (iCE). The palette
+' and font go to ANS_IMPORT_PAL / _FONTDATA. Returns TRUE on success.
+FUNCTION ANS_parse_adf% (raw AS STRING)
+    DIM b AS STRING, i AS INTEGER, o AS LONG, pairs AS LONG, idx AS LONG, w AS INTEGER, h AS INTEGER
+    DIM ch AS INTEGER, at AS INTEGER, fgIdx AS INTEGER, bgIdx AS INTEGER, slot AS INTEGER
+    DIM pal(0 TO 15) AS _UNSIGNED LONG
+    b = ANS_body$(raw)
+    IF LEN(b) < 4289 + 2 THEN EXIT FUNCTION
+    FOR i = 0 TO 15
+        slot = VAL(MID$("00010203040520075657585960616263", i * 2 + 1, 2))
+        o = slot * 3 + 2
+        pal(i) = _RGB32(ANS_vga6to8%(ASC(b, o)), ANS_vga6to8%(ASC(b, o + 1)), ANS_vga6to8%(ASC(b, o + 2)))
+        ANS_IMPORT_PAL(i) = pal(i)
+    NEXT i
+    ANS_IMPORT_HASPAL = -1
+    ANS_IMPORT_FONTDATA = MID$(b, 194, 4096): ANS_IMPORT_GLYPHS = 256: ANS_IMPORT_FONTH = 16
+    w = 80: pairs = (LEN(b) - 4289) \ 2: h = (pairs + w - 1) \ w
+    ANS_bin_init_grid w, h
+    FOR idx = 0 TO pairs - 1
+        ch = ASC(b, 4290 + idx * 2): at = ASC(b, 4291 + idx * 2)
+        ANS_attr_indices at, -1, fgIdx, bgIdx
+        ANS_put_cell idx MOD w, idx \ w, ch, pal(fgIdx AND 15), pal(bgIdx AND 15)
+    NEXT idx
+    ANS_parse_adf% = -1
+END FUNCTION
+
+''
+' Is raw an iCEDraw (.idf) file: 0x04 then "1.4" / "1.5".
+FUNCTION ANS_is_idf% (raw AS STRING)
+    IF LEN(raw) < 4 THEN EXIT FUNCTION
+    IF ASC(raw, 1) <> 4 THEN EXIT FUNCTION
+    ANS_is_idf% = (MID$(raw, 2, 3) = "1.4" _ORELSE MID$(raw, 2, 3) = "1.5")
+END FUNCTION
+
+''
+' Parse an iCEDraw (.idf) file into ANS_CELLS (kaleidotron's reading): a 12-byte
+' header (width - 1 at byte 9), char + attr pairs where a 1 starts a run (count
+' at +2, the pair at +4 / +5), then a 256 x 16 font and a 16-colour 6-bit
+' palette at the end. iCE colours. Returns TRUE on success.
+FUNCTION ANS_parse_idf% (raw AS STRING)
+    DIM b AS STRING, n AS LONG, dEnd AS LONG, p AS LONG, w AS INTEGER, h AS INTEGER, i AS INTEGER, o AS LONG
+    DIM cells AS LONG, idx AS LONG, cnt AS INTEGER, k AS INTEGER, ch AS INTEGER, at AS INTEGER
+    DIM fgIdx AS INTEGER, bgIdx AS INTEGER, pass AS INTEGER
+    DIM pal(0 TO 15) AS _UNSIGNED LONG
+    b = ANS_body$(raw): n = LEN(b)
+    IF n < 12 + 4096 + 48 _ORELSE ANS_is_idf%(b) = 0 THEN EXIT FUNCTION
+    w = ANS_rdu16&(b, 9) + 1: IF w < 1 THEN w = 1
+    IF w > 4096 THEN w = 4096
+    dEnd = n - 4096 - 48
+    FOR i = 0 TO 15
+        o = dEnd + 4096 + i * 3 + 1
+        pal(i) = _RGB32(ANS_vga6to8%(ASC(b, o)), ANS_vga6to8%(ASC(b, o + 1)), ANS_vga6to8%(ASC(b, o + 2)))
+        ANS_IMPORT_PAL(i) = pal(i)
+    NEXT i
+    ANS_IMPORT_HASPAL = -1
+    ANS_IMPORT_FONTDATA = MID$(b, dEnd + 1, 4096): ANS_IMPORT_GLYPHS = 256: ANS_IMPORT_FONTH = 16
+    ' two passes: count the cells (the grid's rows), then fill them
+    FOR pass = 1 TO 2
+        p = 13: idx = 0
+        DO WHILE p <= dEnd _ANDALSO idx < 250000
+            IF ASC(b, p) = 1 _ANDALSO p + 5 <= dEnd THEN
+                cnt = ASC(b, p + 2): ch = ASC(b, p + 4): at = ASC(b, p + 5): p = p + 6
+            ELSE
+                cnt = 1: ch = ASC(b, p): at = 7: IF p + 1 <= dEnd THEN at = ASC(b, p + 1)
+                p = p + 2
+            END IF
+            FOR k = 1 TO cnt
+                IF pass = 2 THEN
+                    ANS_attr_indices at, -1, fgIdx, bgIdx
+                    ANS_put_cell idx MOD w, idx \ w, ch, pal(fgIdx AND 15), pal(bgIdx AND 15)
+                END IF
+                idx = idx + 1
+            NEXT k
+        LOOP
+        IF pass = 1 THEN
+            cells = idx
+            IF cells < 1 THEN EXIT FUNCTION
+            h = (cells + w - 1) \ w
+            ANS_bin_init_grid w, h
+        END IF
+    NEXT pass
+    ANS_parse_idf% = -1
+END FUNCTION
+
+''
+' Does an ANSI stream carry PCBoard @X colour codes (@X then two hex digits,
+' three or more): a BBS display file (kaleidotron's test).
+FUNCTION ANS_is_pcb% (t AS STRING)
+    DIM p AS LONG, n AS INTEGER
+    p = INSTR(t, "@X")
+    DO WHILE p > 0 _ANDALSO n < 3
+        IF p + 3 <= LEN(t) THEN
+            IF INSTR("0123456789ABCDEFabcdef", MID$(t, p + 2, 1)) > 0 _ANDALSO INSTR("0123456789ABCDEFabcdef", MID$(t, p + 3, 1)) > 0 THEN n = n + 1
+        END IF
+        p = INSTR(p + 2, t, "@X")
+    LOOP
+    ANS_is_pcb% = (n >= 3)
+END FUNCTION
+
+''
+' A PCBoard display file's @Xbf codes as ANSI SGR (b: the background nibble, its
+' high bit blink / iCE; f: the foreground, its high bit bold), @CLS@ as a clear,
+' @@ as one @; the rest as it is.
+FUNCTION ANS_pcb_to_ansi$ (t AS STRING)
+    DIM r AS STRING, p AS LONG, q AS LONG, a AS INTEGER, f AS INTEGER, bk AS INTEGER, sgr AS STRING
+    p = 1
+    DO
+        q = INSTR(p, t, "@")
+        IF q = 0 THEN r = r + MID$(t, p): EXIT DO
+        r = r + MID$(t, p, q - p)
+        IF UCASE$(MID$(t, q, 2)) = "@X" _ANDALSO q + 3 <= LEN(t) _ANDALSO INSTR("0123456789ABCDEFabcdef", MID$(t, q + 2, 1)) > 0 _ANDALSO INSTR("0123456789ABCDEFabcdef", MID$(t, q + 3, 1)) > 0 THEN
+            a = VAL("&H" + MID$(t, q + 2, 2))
+            f = a AND 15: bk = (a \ 16) AND 15
+            sgr = CHR$(27) + "[0"
+            IF f >= 8 THEN sgr = sgr + ";1"
+            IF bk >= 8 THEN sgr = sgr + ";5"
+            sgr = sgr + ";3" + MID$("04261537", (f AND 7) + 1, 1) + ";4" + MID$("04261537", (bk AND 7) + 1, 1) + "m"
+            r = r + sgr: p = q + 4
+        ELSEIF UCASE$(MID$(t, q, 5)) = "@CLS@" THEN
+            r = r + CHR$(27) + "[2J": p = q + 5
+        ELSEIF MID$(t, q, 2) = "@@" THEN
+            r = r + "@": p = q + 2
+        ELSE
+            r = r + "@": p = q + 1
+        END IF
+    LOOP
+    ANS_pcb_to_ansi$ = r
 END FUNCTION

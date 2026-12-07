@@ -86,6 +86,9 @@ SUB NIO_init ()
     NIO_add "TEXT_SHADOW_COLOR", NIO_COLOR, 0, 0, "", "THE SHADOW'S COLOR. CLICK: PICK"
     NIO_add "TEXT_SHADOW_X", NIO_NUM, -10, 10, "", "THE SHADOW'S OFFSET X, -10 - 10 PX"
     NIO_add "TEXT_SHADOW_Y", NIO_NUM, -10, 10, "", "THE SHADOW'S OFFSET Y, -10 - 10 PX"
+    NIO_add "TEXTMODE", NIO_BOOL, 0, 1, "", "TEXTMODE: THE TEXT TOOL MAKES CELL-GRID TEXT LAYERS (ANSI / PETSCII ART)"
+    NIO_add "TEXTMODE_KIND", NIO_CHOICE, 0, 0, "ASCII|ANSI|PETSCII", "WHAT A TEXTMODE LAYER IS: PLAIN ASCII, ANSI (16 COLORS), OR PETSCII"
+    NIO_add "TEXTMODE_CANVAS", NIO_CHOICE, 0, 0, "80X25|80X50|40X25", "A TEXTMODE LAYER'S CELLS: COLUMNS X ROWS"
     ' VIEW (DRAW.cfg)
     NIO_add "WORKSPACE", NIO_LIST, 0, 0, "", "THE WORKSPACE TO SWITCH TO: PANELS, TOOLBOX, MENUS, KEYS (CTRL+SHIFT+W)"
     NIO_add "REF_IMAGE", NIO_FILE, 0, 0, "", "A REFERENCE IMAGE TO TRACE, FIT TO THE NEW CANVAS. CLICK: PICK. RIGHT-CLICK: NONE (CLEARS IT)"
@@ -250,6 +253,9 @@ FUNCTION NIO_live$ (k AS STRING)
         CASE "TEXT_SHADOW_COLOR": NIO_live$ = NEWIMG_hex8$(TEXT_BAR.shadowColor~&)
         CASE "TEXT_SHADOW_X": NIO_live$ = _TRIM$(STR$(TEXT_BAR.shadowOffsetX%))
         CASE "TEXT_SHADOW_Y": NIO_live$ = _TRIM$(STR$(TEXT_BAR.shadowOffsetY%))
+        CASE "TEXTMODE": NIO_live$ = _IIF(TMS.want, "1", "0")
+        CASE "TEXTMODE_KIND": NIO_live$ = NIO_tm_kind$(TMS.kind)
+        CASE "TEXTMODE_CANVAS": NIO_live$ = NIO_tm_canvas$(TMS.canvas)
         CASE "WORKSPACE": NIO_live$ = LCASE$(WS_ACTIVE_ID)
         CASE "REF_IMAGE": IF REFIMG.IMAGE < -1 THEN NIO_live$ = REFIMG.FILENAME
         CASE "REF_SHOW": NIO_live$ = _IIF(REFIMG.IMAGE < -1 _ANDALSO REFIMG.VISIBLE <> 0, "1", "0")
@@ -305,6 +311,8 @@ FUNCTION NIO_factory$ (k AS STRING)
             IF i >= 0 _ANDALSO i < FONT_LIST_COUNT% THEN v = RTRIM$(FONT_LIST(i).displayName)
         CASE "FONT_SIZE": v = NIO_num_s$(_IIF(DLG_DEF_CFG.FONT_DEFAULT_SIZE% >= 4 _ANDALSO DLG_DEF_CFG.FONT_DEFAULT_SIZE% <= 128, DLG_DEF_CFG.FONT_DEFAULT_SIZE%, 8))
         CASE "TEXT_ALIGN": v = "LEFT"
+        CASE "TEXTMODE_KIND": v = "ANSI"
+        CASE "TEXTMODE_CANVAS": v = "80X25"
         CASE "TEXT_OUTLINE_COLOR", "TEXT_SHADOW_COLOR": v = "000000FF"
         CASE "TEXT_OUTLINE_SIZE": v = "1"
         CASE "TEXT_SHADOW_X", "TEXT_SHADOW_Y": v = "2"
@@ -657,8 +665,33 @@ SUB NIO_apply_text (s AS NEWIMG_SPEC)
     IF NIO_is_set%(s, "CHAR_MODE") THEN
         IF (NIO_get_num%(s, "CHAR_MODE") <> 0) <> (CHARMAP.useChars% <> 0) THEN TEXT_BAR_toggle_char_mode
     END IF
+    ' TEXTMODE (after the font: on PETSCII the bar keeps a PET font, else shows C64 Pro)
+    DIM tmSet AS INTEGER, i AS INTEGER
+    IF NIO_is_set%(s, "TEXTMODE_KIND") THEN
+        FOR i = TM_KIND_ASCII TO TM_KIND_PETSCII
+            IF UCASE$(NIO_get$(s, "TEXTMODE_KIND")) = NIO_tm_kind$(i) THEN TMS.kind = i: tmSet = TRUE
+        NEXT i
+    END IF
+    IF NIO_is_set%(s, "TEXTMODE_CANVAS") THEN
+        FOR i = TM_CANVAS_80X25 TO TM_CANVAS_40X25
+            IF UCASE$(NIO_get$(s, "TEXTMODE_CANVAS")) = NIO_tm_canvas$(i) THEN TMS.canvas = i: tmSet = TRUE
+        NEXT i
+    END IF
+    IF tmSet THEN TMS.fontSel = TM_canvas_fontsel%(TMS.canvas)
+    IF NIO_is_set%(s, "TEXTMODE") THEN TMS.want = (NIO_get_num%(s, "TEXTMODE") <> 0): tmSet = TRUE
+    IF tmSet _ANDALSO TMS.want THEN TM_bar_font_sync
     TEXT_BAR.needsRedraw% = TRUE
 END SUB
+
+''
+' TEXTMODE kind / canvas as the New Image option's choice text.
+FUNCTION NIO_tm_kind$ (k AS INTEGER)
+    NIO_tm_kind$ = _TRIM$(MID$("ASCII  ANSI   PETSCII", _MAX(0, _MIN(2, k)) * 7 + 1, 7))
+END FUNCTION
+
+FUNCTION NIO_tm_canvas$ (c AS INTEGER)
+    NIO_tm_canvas$ = MID$("80X2580X5040X25", _MAX(0, _MIN(2, c)) * 5 + 1, 5)
+END FUNCTION
 
 ''
 ' A font of the list picked at random (FONT: RANDOM; no TheDraw faces) - its
