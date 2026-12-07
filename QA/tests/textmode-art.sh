@@ -13,7 +13,7 @@
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
-tm_read() { read -r _ TM_ON TM_KIND TM_CANVAS TM_FONTSEL TM_ICE TM_NINE TM_DD TM_SLOT _ <<< "$(grep -m1 '^TMB ' "$DK_DUMP")"; tg_read; cv_read; }
+tm_read() { read -r _ TM_ON TM_KIND TM_CANVAS TM_FONTSEL TM_ICE TM_NINE TM_DD TM_SLOT _ <<< "$(grep -m1 '^TMB ' "$DK_DUMP")"; read -r _ K_FG K_BG _ <<< "$(grep -m1 '^TMK ' "$DK_DUMP")"; tg_read; cv_read; }
 tm_ctl() { # ID -> CX CY: the control's centre (viewport px); empty when not shown
     local l; l=$(grep -m1 "^TMBC $1 " "$DK_DUMP"); CX=""; CY=""
     [[ -n "$l" ]] || return 1
@@ -138,6 +138,22 @@ cell_click 3 1; tkey alt+Down
 [[ "$(tr_row 1 | cut -c1-4)|$(tr_row 2 | cut -c1-12)" == "....|TEXTMODE.ART" ]] && pass "... the rows below move up" || fail "alt+down row 1: [$(tr_row 1 | cut -c1-4)] [$(tr_row 2 | cut -c1-12)]"
 tkey ctrl+z
 [[ "$(tr_row 1 | cut -c1-8)|$(tr_row 3 | cut -c1-12)" == "..HE..O.|TEXTMODE.ART" ]] && pass "Ctrl+Z puts the row back" || fail "undo row: [$(tr_row 1 | cut -c1-8)] [$(tr_row 3 | cut -c1-12)]"
+
+# --- colour keys (VGA order): Ctrl / Alt + 0-7 cycling bright, Ctrl+arrows step, Alt+X / Alt+U ---
+[[ "$K_FG $K_BG" == "15 -1" ]] || fail "start colours: FG $K_FG BG $K_BG (wanted 15 -1)"
+K_SEQ=""; for k in ctrl+3 ctrl+3 ctrl+3; do tkey $k; K_SEQ+="$K_FG "; done
+[[ "$K_SEQ" == "3 11 3 " ]] && pass "Ctrl+3: FG cyan, again bright cyan, again cyan" || fail "ctrl+3 x3: FG $K_SEQ"
+K_SEQ=""; for k in alt+4 alt+4 alt+1; do tkey $k; K_SEQ+="$K_BG "; done
+[[ "$K_SEQ" == "4 12 1 " ]] && pass "Alt+4: BG red, again bright red; Alt+1 blue" || fail "alt+4 alt+4 alt+1: BG $K_SEQ"
+K_SEQ=""; for k in ctrl+Down ctrl+Up ctrl+Right ctrl+Left ctrl+0 ctrl+Up; do tkey $k; K_SEQ+="$K_FG/$K_BG "; done
+[[ "$K_SEQ" == "4/1 3/1 3/2 3/1 0/1 15/1 " ]] && pass "Ctrl+Down / Up: next / previous FG (wrapping), Ctrl+Right / Left: BG" || fail "ctrl+arrows: $K_SEQ"
+tkey alt+x
+[[ "$K_FG $K_BG" == "1 15" ]] && pass "Alt+X: FG / BG swapped (no block - not EXIT)" || fail "alt+x: FG $K_FG BG $K_BG"
+cell_click 0 5; ttype "Z"
+read -r _ _ _ C_CH C_FG C_BG C_FL <<< "$(grep -m1 '^TMC ' "$DK_DUMP")"
+[[ "$C_CH $C_FG $C_BG $C_FL" == "90 1 15 0" ]] && pass "typing takes them: Z in blue on bright white" || fail "typed cell: $(grep -m1 '^TMC ' "$DK_DUMP")"
+cell_click 0 3; tkey alt+u
+[[ "$K_FG $K_BG" == "15 -1" ]] && pass "Alt+U: the FG / BG of the cell under the cursor (its BG clear: transparent)" || fail "alt+u: FG $K_FG BG $K_BG"
 assert_no_crash
 
 

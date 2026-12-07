@@ -626,6 +626,7 @@ FUNCTION TM_keyboard%
     IF TM_rep%(1, altOnly _ANDALSO _KEYDOWN(20480)) THEN TM_rows_cols s, 2
     IF TM_rep%(2, altOnly _ANDALSO _KEYDOWN(19712)) THEN TM_rows_cols s, 3
     IF TM_rep%(3, altOnly _ANDALSO _KEYDOWN(19200)) THEN TM_rows_cols s, 4
+    TM_color_keys s, altOnly
     ' INKEY$, like the Text tool: it keeps every press of a fast typist and the
     ' OS's auto repeat (one _KEYHIT a frame drops keys). Ctrl / Alt combos are
     ' _KEYDOWN's (later items), so with either held the buffer is only drained.
@@ -636,6 +637,74 @@ FUNCTION TM_keyboard%
         s = TM_edit_slot% ' (Esc ends the editing)
         IF s = 0 THEN EXIT DO
     LOOP
+END FUNCTION
+
+''
+' The colour keys (VGA order: 0 black 1 blue 2 green 3 cyan 4 red 5 magenta
+' 6 brown 7 grey, + 8 bright): Ctrl+Up / Down previous / next FG, Ctrl+Left /
+' Right previous / next BG (held, they repeat), Ctrl+0-7 FG n and Alt+0-7 BG
+' n - again: n + 8, again: n (cycling) -, Alt+U the FG / BG of the cell under
+' the cursor, Alt+X swap FG / BG. They set DRAW's own FG / BG (the palette
+' strip shows them; typing takes them).
+SUB TM_color_keys (s AS INTEGER, altOnly AS INTEGER)
+    DIM ctrlOnly AS INTEGER, n AS INTEGER, cnt AS INTEGER, cell AS STRING
+    ctrlOnly = MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% = 0 _ANDALSO MODIFIERS.shift% = 0
+    cnt = TM(s).palN: IF cnt < 1 _ORELSE cnt > TM_PAL_N THEN cnt = TM_PAL_N
+    IF TM_rep%(4, ctrlOnly _ANDALSO _KEYDOWN(18432)) THEN TM_set_color s, (TM_fg_index%(s) + cnt - 1) MOD cnt, FALSE
+    IF TM_rep%(5, ctrlOnly _ANDALSO _KEYDOWN(20480)) THEN TM_set_color s, (TM_fg_index%(s) + 1) MOD cnt, FALSE
+    IF TM_rep%(6, ctrlOnly _ANDALSO _KEYDOWN(19200)) THEN TM_set_color s, (TM_cur_bg%(s) + cnt - 1) MOD cnt, TRUE
+    IF TM_rep%(7, ctrlOnly _ANDALSO _KEYDOWN(19712)) THEN TM_set_color s, (TM_cur_bg%(s) + 1) MOD cnt, TRUE
+    FOR n = 0 TO 7
+        IF TM_edge%(8 + n, altOnly _ANDALSO _KEYDOWN(48 + n)) THEN TM_set_color s, TM_cycle%(TM_cur_bg%(s), n), TRUE
+        IF TM_edge%(16 + n, ctrlOnly _ANDALSO _KEYDOWN(48 + n)) THEN TM_set_color s, TM_cycle%(TM_fg_index%(s), n), FALSE
+    NEXT n
+    IF TM_edge%(24, altOnly _ANDALSO (_KEYDOWN(117) _ORELSE _KEYDOWN(85))) THEN ' Alt+U: pick
+        cell = TM_cell$(s, TM(s).curCol, TM(s).curRow)
+        TM_set_color s, ASC(cell, 2), FALSE
+        IF ASC(cell, 4) AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN
+            PAL_BG_IS_TRANSPARENT% = TRUE: PAINT_BG_COLOR~& = _RGBA32(0, 0, 0, 0)
+        ELSE
+            TM_set_color s, ASC(cell, 3), TRUE
+        END IF
+    END IF
+    IF TM_edge%(25, altOnly _ANDALSO (_KEYDOWN(120) _ORELSE _KEYDOWN(88))) THEN CMD_execute_action 517 ' Alt+X: swap (a block's flip comes with blocks)
+END SUB
+
+''
+' Alt / Ctrl + n: colour n, or n + 8 when n is the current one (and back).
+FUNCTION TM_cycle% (cur AS INTEGER, n AS INTEGER)
+    IF cur = n THEN TM_cycle% = n + 8 ELSE TM_cycle% = n
+END FUNCTION
+
+''
+' The BG as a palette index (-1: DRAW's BG is transparent - Ctrl+Right then
+' starts at 0).
+FUNCTION TM_cur_bg% (s AS INTEGER)
+    IF PAL_BG_IS_TRANSPARENT% THEN TM_cur_bg% = -1 ELSE TM_cur_bg% = TM_bg_index%(s)
+END FUNCTION
+
+''
+' DRAW's FG (or BG) to colour idx of the layer's palette.
+SUB TM_set_color (s AS INTEGER, idx AS INTEGER, bg AS INTEGER)
+    DIM col AS _UNSIGNED LONG, palIdx AS INTEGER
+    IF idx < 0 _ORELSE idx >= TM_PAL_N THEN EXIT SUB
+    col = TM_PAL(s, idx) OR &HFF000000~&
+    palIdx = PAL_find_index%(col)
+    IF bg THEN
+        PAINT_BG_COLOR~& = col: PAL_BG_IS_TRANSPARENT% = FALSE
+        IF palIdx >= 0 THEN PAL_BG_IDX% = palIdx
+    ELSE
+        PAINT_COLOR~& = col: PAL_FG_IS_TRANSPARENT% = FALSE
+        IF palIdx >= 0 THEN PAL_FG_IDX% = palIdx
+    END IF
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' A key's press edge (no repeat). id: shares TM_rep%'s numbers (0-31).
+FUNCTION TM_edge% (id AS INTEGER, down AS INTEGER)
+    IF down = 0 THEN TM_REP_WAS(id) = FALSE: EXIT FUNCTION
+    IF TM_REP_WAS(id) = FALSE THEN TM_REP_WAS(id) = TRUE: TM_edge% = TRUE
 END FUNCTION
 
 ''
