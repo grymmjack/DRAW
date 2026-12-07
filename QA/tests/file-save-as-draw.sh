@@ -18,7 +18,7 @@
 # shares this shell with every later test.
 # =============================================================================
 
-info "=== Save As -> .draw Test ==="
+info "=== Save As / first Ctrl+S -> .draw Test ==="
 
 # DRAW's custom file dialog (FD_*) joins whatever is typed in the FILENAME field
 # onto its current browse directory — an absolute path typed there is NOT honored
@@ -116,6 +116,36 @@ snap_region "$SA_SNAP_X" "$SA_SNAP_Y" "$SA_SNAP_W" "$SA_SNAP_H" "sa-reloaded"
 assert_regions_differ "$BLANK" "$SNAP_RESULT" \
     "Reloading the Save-As .draw should reproduce the artwork (canvas differs from blank)"
 screenshot "saveas-draw-reloaded"
+
+# ---------------------------------------------------------------------------
+# 5. The FIRST Ctrl+S of a new document (SAVE_image's own dialog) with a .draw
+#    name - Rick 2026-12-07: it went to _SAVEIMAGE, which wrote "<name>.draw.png"
+#    and then reported SAVE FAILED for "<name>.draw"
+# ---------------------------------------------------------------------------
+SS_FILE="$HOME/draw-qa-ctrls-$$.draw"
+rm -f "$SS_FILE" "$SS_FILE.png"
+draw_quit
+DRAW_EXTRA_ARGS=""
+draw_launch 15
+wait_for 1.0 "A fresh, never-saved document"
+canvas_focus b
+wait_for 0.3 "Brush tool"
+drag $(( CANVAS_CX - 20 )) $(( CANVAS_CY + 10 )) $(( CANVAS_CX + 20 )) $(( CANVAS_CY + 10 ))
+wait_for 0.4 "Stroke committed"
+wake_draw
+key ctrl+s
+wait_for 1.2 "Save dialog open (no file yet)"
+type_text "$(basename "$SS_FILE")"
+wait_for 0.3 "Name typed"
+key Return
+wait_for 1.8 "Save attempted"
+screenshot "ctrls-draw-after-save"
+key Escape
+wait_for 0.3 "Escape any dialog"
+assert_no_crash
+[[ -s "$SS_FILE" ]] && pass "first Ctrl+S with a .draw name wrote the project ($(stat -c%s "$SS_FILE") bytes)" || fail "first Ctrl+S: no $SS_FILE"
+[[ ! -e "$SS_FILE.png" ]] && pass "first Ctrl+S: no stray .draw.png" || fail "first Ctrl+S left $SS_FILE.png (went to _SAVEIMAGE)"
+rm -f "$SS_FILE" "$SS_FILE.png"
 
 # ---------------------------------------------------------------------------
 # Cleanup — restore default launch args and leave a plain instance running
