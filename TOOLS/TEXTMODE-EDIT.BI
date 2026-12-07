@@ -56,4 +56,9 @@ END TYPE
 DIM SHARED TMS AS TM_SET_OBJ
 TMS.kind = TM_KIND_ANSI
 
+' One global undo step per editing session (HISTORY_KIND_TEXTMODE): the
+' layer and its grid when the editing began (TM_content$, the cursor left out).
+DIM SHARED TM_SESSION_ID AS LONG
+DIM SHARED TM_SESSION_BEFORE AS STRING
+
 TM_atlas_reset

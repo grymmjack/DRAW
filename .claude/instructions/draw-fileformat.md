@@ -201,8 +201,9 @@ paths beside `ANIM_reset` (gotcha 15). Test: `QA/tests/canvas-recording.sh` (dum
 | Layer Name Width | Layer name field expanded from 16 bytes to 64 bytes (allows longer layer names up to 63 chars) | v28+ |
 | AI Layer Data | aiLayerCount(2), then per AI layer: layerIdx(2), seedVal(4), genW(2), genH(2), and four **length-prefixed** strings — prompt, styleName, toolName, modelName (each: len(2) + bytes, written only when len > 0) | v29+ |
 | Color Cycling Ranges | blobLen(4), then `PCYC_serialize$`: count(2), per range lo(2), hi(2), rate(4, ILBM CRNG units: 16384 = 60 steps/s), cmode(2: 0 FWD, 1 REV, 2 PING), active(2), heldStep(4). Read into a local and adopted **after** `PALETTE_OPS_reset` (which clears ranges) | v30+ |
+| TEXTMODE Layers | count(2), then per TEXTMODE text layer: layerIdx(2, sequential like the text / AI sections), blobLen(4), `TM_serialize$` — the "TM01" grid block (TOOLS/TEXTMODE: cols, rows, cellW, cellH, nineCol, kind, ice, palN, curCol, curRow, font name, SAUCE lines, 16 palette LONGs, cells 4 bytes each). Attached to the layer's text data loaded above; the same block also follows `TEXT_LAYER_serialize$` in undo payloads | v31+ |
 
-Constants: `DRW_MAGIC$ = "DRW1"`, `DRW_VERSION% = 30`, `DRW_CHUNK_VERSION% = 1`
+Constants: `DRW_MAGIC$ = "DRW1"`, `DRW_VERSION% = 31`, `DRW_CHUNK_VERSION% = 1`
 
 **AI layer strings are length-prefixed, not fixed-width.** `AI_LAYER_OBJ` declares
 `prompt AS STRING * 512` and friends, but writing those fixed widths would add ~670

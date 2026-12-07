@@ -127,4 +127,38 @@ cv_click $(( 3 * 8 + 4 )) $(( 3 * 16 + 8 )) # (no grid in the dump while nothing
 assert_no_crash
 
 
+# --- undo: Ctrl+Z / Ctrl+Y while editing, one global step per session, .draw round trip ---------
+TM_DIR="/tmp/draw-qa-textmode-$$"; mkdir -p "$TM_DIR"
+magick -size 640x400 xc:none "PNG32:$TM_DIR/tm.png"
+draw_quit; draw_settle
+DRAW_EXTRA_ARGS="$TM_DIR/tm.png"; draw_launch 15; wait_for 1.5 "tm.png loaded"; assert_no_crash
+dk_begin
+key t; wait_for 0.6 "text tool"; dk_park; dk_settle; tm_read
+tm_click 1; cv_click 4 8
+ttype "AB"
+[[ "$(tr_row 0 | cut -c1-3)" == "AB." ]] || fail "typed: [$(tr_row 0 | cut -c1-3)]"
+tkey ctrl+z
+[[ "$(tr_row 0 | cut -c1-3) $G_CC" == "A.. 1" ]] && pass "Ctrl+Z while editing: the last cell typed goes, the cursor with it" || fail "ctrl+z: [$(tr_row 0 | cut -c1-3)] cursor $G_CC"
+tkey ctrl+y
+[[ "$(tr_row 0 | cut -c1-3) $G_CC" == "AB. 2" ]] && pass "Ctrl+Y: back again" || fail "ctrl+y: [$(tr_row 0 | cut -c1-3)] cursor $G_CC"
+tkey Escape
+cv_read; TM_SX=$CR_X; TM_SY=$CR_Y; TM_SW=$(( CR_W * 24 / CV_W )); TM_SH=$(( CR_H * 16 / CV_H ))
+snap_region $TM_SX $TM_SY $TM_SW $TM_SH tm_ab; TM_AB=$SNAP_RESULT
+tkey ctrl+z; snap_region $TM_SX $TM_SY $TM_SW $TM_SH tm_undone; TM_UN=$SNAP_RESULT
+assert_regions_differ "$TM_AB" "$TM_UN" "global Ctrl+Z after the editing: the session's typing undone in one step"
+tkey ctrl+y; snap_region $TM_SX $TM_SY $TM_SW $TM_SH tm_redone
+assert_regions_same "$TM_AB" "$SNAP_RESULT" "global Ctrl+Y: it comes back" 40
+cv_click 4 8; ttype "C"; tkey Escape
+tkey ctrl+s; wait_for 1.5 "saved"
+draw_quit; draw_settle
+draw_launch 15; wait_for 1.5 "tm.png reopened"; assert_no_crash
+key t; wait_for 0.6 "text tool"; dk_park; dk_settle; tm_read
+cv_click 4 8
+(( TM_SLOT > 0 )) && [[ "$G_COLS $G_ROWS $(tr_row 0 | cut -c1-3)" == "80 25 CB." ]] && pass "saved + reopened: still a TEXTMODE layer, its cells kept" || fail "reopened: slot $TM_SLOT grid $G_COLS x $G_ROWS row 0 [$(tr_row 0 | cut -c1-3)]"
+tkey Escape
+assert_no_crash
+rm -rf "${TM_DIR:?}"
+draw_quit; draw_settle
+DRAW_EXTRA_ARGS=""
+
 info "=== TEXTMODE ART: done ==="

@@ -659,6 +659,28 @@ SUB DRW_save_binary (filename AS STRING)
     PUT #fh%, , cycLen&
     IF cycLen& > 0 THEN PUT #fh%, , cycBlob$
 
+    ' === TEXTMODE LAYERS (v31+) ===
+    ' INTEGER count, then per TEXTMODE text layer: INTEGER layer index (the
+    ' sequential one, as above) + LONG byte length + TM_serialize$ (the "TM01"
+    ' grid block, TOOLS/TEXTMODE). The layer's own text data is saved above.
+    DIM tmSaveCount AS INTEGER, tmSi AS INTEGER, tmBlob AS STRING, tmLen AS LONG
+    FOR tmSi% = 1 TO MAX_LAYERS
+        IF DRW_saves%(tmSi%) = 0 THEN _CONTINUE
+        IF LAYERS(tmSi%).layerType% = LAYER_TYPE_TEXT _ANDALSO TM_ok%(LAYERS(tmSi%).textDataIdx%) THEN tmSaveCount% = tmSaveCount% + 1
+    NEXT tmSi%
+    PUT #fh%, , tmSaveCount%
+    FOR tmSi% = 1 TO MAX_LAYERS
+        IF DRW_saves%(tmSi%) = 0 THEN _CONTINUE
+        IF LAYERS(tmSi%).layerType% <> LAYER_TYPE_TEXT THEN _CONTINUE
+        IF TM_ok%(LAYERS(tmSi%).textDataIdx%) = FALSE THEN _CONTINUE
+        tmpInt% = slotToSeq%(tmSi%)
+        PUT #fh%, , tmpInt%
+        tmBlob$ = TM_serialize$(LAYERS(tmSi%).textDataIdx%)
+        tmLen& = LEN(tmBlob$)
+        PUT #fh%, , tmLen&
+        PUT #fh%, , tmBlob$
+    NEXT tmSi%
+
     ' === UNIFIED HISTORY (v7+) ===
     IF DRW_ONLY_LAYER% <> 0 THEN ' Export Layers' one-layer .draw: no undo (it belongs to the whole document)
         PUT #fh%, , NEXT_LAYER_HISTORY_ID&
@@ -889,6 +911,7 @@ SUB DRW_load_binary (filename AS STRING)
         TEXT_LAYER_DATA(tlReset%).lineCount = 0
         TEXT_LAYER_DATA(tlReset%).dirty     = FALSE
     NEXT tlReset%
+    TM_reset_all ' TEXTMODE grids belong to the old document (TOOLS/TEXTMODE-EDIT)
     TEXT.editingTextLayer%    = 0
     TEXT_BAR.editingLayerIdx% = 0
 
@@ -1666,6 +1689,30 @@ SUB DRW_load_binary (filename AS STRING)
             cycLoad$ = SPACE$(cycLoadLen&)
             GET #fh%, , cycLoad$
         END IF
+    END IF
+
+    ' === TEXTMODE LAYERS (v31+) ===
+    ' Each grid onto its text layer (loaded above): a TEXTMODE layer again.
+    IF version% >= 31 THEN
+        DIM tmLoadCount AS INTEGER, tmLi AS INTEGER, tmLayer AS INTEGER, tmLoadLen AS LONG, tmLoad AS STRING, tmTd AS INTEGER
+        GET #fh%, , tmLoadCount%
+        FOR tmLi% = 1 TO tmLoadCount%
+            GET #fh%, , tmLayer%
+            GET #fh%, , tmLoadLen&
+            IF tmLoadLen& < 0 _ORELSE tmLoadLen& > 16777216 THEN _LOGERROR "DRW_load_binary: bad TEXTMODE block": EXIT FOR
+            tmLoad$ = SPACE$(tmLoadLen&)
+            IF tmLoadLen& > 0 THEN GET #fh%, , tmLoad$
+            IF tmLayer% >= 1 _ANDALSO tmLayer% <= LAYER_COUNT% THEN
+                IF LAYERS(tmLayer%).layerType% = LAYER_TYPE_TEXT THEN
+                    tmTd% = LAYERS(tmLayer%).textDataIdx%
+                    IF tmTd% >= 1 _ANDALSO tmTd% <= TEXT_LAYER_POOL_SIZE THEN
+                        IF TM_deserialize&(tmTd%, tmLoad$, 1) = 0 THEN _LOGWARN "DRW_load_binary: TEXTMODE grid of layer" + STR$(tmLayer%) + " unreadable"
+                        TM_changed tmTd%, 0, 0, 0, 0, TRUE
+                        LAYERS(tmLayer%).contentDirty% = TRUE
+                    END IF
+                END IF
+            END IF
+        NEXT tmLi%
     END IF
 
     IF version% >= 7 THEN
@@ -2911,6 +2958,7 @@ SUB DRW_create_canvas_at_size (canvasW AS INTEGER, canvasH AS INTEGER)
         TEXT_LAYER_DATA(ncTlRi%).lineCount = 0
         TEXT_LAYER_DATA(ncTlRi%).dirty     = FALSE
     NEXT ncTlRi%
+    TM_reset_all ' TEXTMODE grids belong to the old document (TOOLS/TEXTMODE-EDIT)
     TEXT.editingTextLayer%    = 0
     TEXT_BAR.editingLayerIdx% = 0
 

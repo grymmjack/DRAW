@@ -524,6 +524,7 @@ SUB TM_begin_edit (li AS INTEGER)
     CURRENT_LAYER% = li
     TEXT_LAYER_DATA(s).dirty = TRUE
     TEXT_UNDO_reset
+    TM_SESSION_ID = LAYERS(li).historyId&: TM_SESSION_BEFORE = TM_content$(s)
     TEXT_BAR.needsRedraw% = TRUE
     FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
 END SUB
@@ -606,6 +607,17 @@ FUNCTION TM_keyboard%
     s = TM_edit_slot%
     IF s = 0 THEN EXIT FUNCTION
     TM_keyboard% = TRUE
+    ' Ctrl+Z / Ctrl+Y: the editing session's own undo (the Text tool's stack:
+    ' every edit pushed the layer, grid and cursor included)
+    STATIC zWas AS INTEGER, yWas AS INTEGER
+    DIM zNow AS INTEGER, yNow AS INTEGER
+    IF MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% = 0 _ANDALSO MODIFIERS.shift% = 0 THEN
+        zNow = _KEYDOWN(122) _ORELSE _KEYDOWN(90)
+        yNow = _KEYDOWN(121) _ORELSE _KEYDOWN(89)
+    END IF
+    IF zNow _ANDALSO zWas = 0 THEN TEXT_UNDO_undo
+    IF yNow _ANDALSO yWas = 0 THEN TEXT_UNDO_redo
+    zWas = zNow: yWas = yNow
     ' INKEY$, like the Text tool: it keeps every press of a fast typist and the
     ' OS's auto repeat (one _KEYHIT a frame drops keys). Ctrl / Alt combos are
     ' _KEYDOWN's (later items), so with either held the buffer is only drained.
@@ -716,3 +728,65 @@ FUNCTION TM_page_rows% (s AS INTEGER)
     IF TM(s).cellH > 0 _ANDALSO SCRN.zoom! > 0 THEN n = INT(SCRN.h& / (TM(s).cellH * SCRN.zoom!)) - 1
     TM_page_rows% = _MAX(1, _MIN(n, TM(s).rows))
 END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Undo across sessions + documents
+' ---------------------------------------------------------------------------
+
+''
+' The layer's text data with the TEXTMODE cursor at 0, 0: what an editing
+' session is compared by and recorded as (moving the cursor is no edit).
+FUNCTION TM_content$ (s AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER
+    IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    c = TM(s).curCol: r = TM(s).curRow
+    TM(s).curCol = 0: TM(s).curRow = 0
+    TM_content$ = TEXT_LAYER_serialize$(s)
+    TM(s).curCol = c: TM(s).curRow = r
+END FUNCTION
+
+''
+' Editing layer li ends (TEXT_commit, li kept): one global undo step when its
+' grid changed since the editing began.
+SUB TM_session_end (li AS INTEGER)
+    DIM s AS INTEGER, after AS STRING
+    IF li >= 1 _ANDALSO li <= MAX_LAYERS THEN
+        s = LAYERS(li).textDataIdx%
+        IF TM_ok%(s) _ANDALSO TM_SESSION_ID <> 0 _ANDALSO TM_SESSION_ID = LAYERS(li).historyId& THEN
+            after = TM_content$(s)
+            IF after <> TM_SESSION_BEFORE _ANDALSO HISTORY_IN_PROGRESS% = 0 THEN
+                HISTORY_record_textmode TM_SESSION_ID, li, TM_SESSION_BEFORE, after, "TEXTMODE"
+                HISTORY_saved_this_frame% = TRUE
+            END IF
+        END IF
+    END IF
+    TM_SESSION_ID = 0: TM_SESSION_BEFORE = ""
+END SUB
+
+''
+' Undo / redo of a session (HISTORY_KIND_TEXTMODE): layer id's text data -> st.
+SUB TM_history_apply (id AS LONG, st AS STRING)
+    DIM li AS INTEGER, s AS INTEGER
+    li = HISTORY_find_layer_slot_by_id%(id)
+    IF li < 1 THEN EXIT SUB
+    IF LAYERS(li).layerType% <> LAYER_TYPE_TEXT THEN EXIT SUB
+    s = LAYERS(li).textDataIdx%
+    IF s < 1 _ORELSE s > TEXT_LAYER_POOL_SIZE THEN EXIT SUB
+    IF TEXT.ACTIVE _ANDALSO TEXT.editingTextLayer% = li THEN TEXT_UNDO_reset
+    TEXT_LAYER_deserialize s, st
+    IF TEXT.ACTIVE _ANDALSO TEXT.editingTextLayer% = li THEN TM_SESSION_BEFORE = TM_content$(s)
+    LAYERS(li).contentDirty% = TRUE
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' Every text slot plain again, its grid image freed (a document opened / made:
+' DRW_load_binary, DRW_create_canvas_at_size, the Aseprite / PSD imports).
+SUB TM_reset_all ()
+    DIM s AS INTEGER
+    FOR s = 1 TO TM_POOL
+        TM_img_free s
+        TM_off s
+    NEXT s
+    TM_SESSION_ID = 0: TM_SESSION_BEFORE = ""
+END SUB

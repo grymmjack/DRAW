@@ -156,7 +156,9 @@ END FUNCTION
 ' Returns TRUE if text redo is possible.
 '
 FUNCTION TEXT_UNDO_can_redo% ()
-    TEXT_UNDO_can_redo% = (TEXT_UNDO_POS% < TEXT_UNDO_COUNT% - 1)
+    ' After an undo the state on screen is STACK(POS + 1) (the undo restored it,
+    ' then stepped back), so there is something to redo while STACK(POS + 2) is.
+    TEXT_UNDO_can_redo% = (TEXT_UNDO_POS% + 2 <= TEXT_UNDO_COUNT% - 1)
 END FUNCTION
 
 ''
@@ -230,9 +232,10 @@ SUB TEXT_UNDO_redo ()
     tdIdx% = TEXT_get_active_text_data_idx%
     IF tdIdx% < 1 THEN EXIT SUB
 
-    ' Move position forward
+    ' The state after the one on screen (STACK(POS + 1) is on screen: was
+    ' POS + 1, which made the first Ctrl+Y after a Ctrl+Z do nothing)
     DIM rPos AS INTEGER
-    rPos% = TEXT_UNDO_POS% + 1
+    rPos% = TEXT_UNDO_POS% + 2
     IF rPos% >= TEXT_UNDO_COUNT% THEN EXIT SUB
 
     ' Restore the state
@@ -250,7 +253,7 @@ SUB TEXT_UNDO_redo ()
     ' Re-sync the formatting bar to the restored data (BUG-E) — see TEXT_UNDO_undo.
     TEXT_sync_bar_to_cursor
 
-    TEXT_UNDO_POS% = rPos%
+    TEXT_UNDO_POS% = rPos% - 1
 
     TEXT_LAYER_DATA(tdIdx%).dirty = TRUE
     TEXT.CURSOR_BLINK             = 1: TEXT.BLINK_TIMER = TIMER
@@ -1501,6 +1504,8 @@ SUB TEXT_commit ()
             EXIT SUB
         END IF
     END IF
+
+    TM_session_end layerIdx% ' a TEXTMODE layer: one global undo step for the session (TOOLS/TEXTMODE-EDIT)
 
     ' End editing mode but keep text layer intact
     TEXT.ACTIVE               = FALSE
