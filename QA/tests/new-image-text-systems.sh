@@ -4,18 +4,20 @@
 # presets make a ready-to-type document (GUI/NEW-IMAGE.BM, GUI/NEW-IMAGE-OPTS.BM;
 # ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/*.nip).
 #
-#   - ANSI 80X25: 640 x 400, EGA, QB64's 8x16 font (_FONT 16), gray on black
-#   - ANSI 80X50: 640 x 400, EGA, QB64's 8x8 font (_FONT 8), gray on black
+#   - ANSI 80X25: 720 x 400 (9PX on - Rick 2026-12-07), EGA, QB64's 8x16 font
+#     (_FONT 16), gray on black
+#   - ANSI 80X50: 720 x 400 (9PX on), EGA, QB64's 8x8 font (_FONT 8), gray on black
 #   - C=64 PETSCII: 320 x 200 on C=64 blue, the C=64 palette, the PETSCII font,
 #     light blue
 #   - PET PETSCII: 320 x 200 on black, the 2-colour PET palette, the PET PETSCII
 #     font, PET green
-#   each: the Text tool, Character Mode, the character map and grid on, and
+#   each: the Text tool, Character Mode, the character map on, the character grid
+#   and the grid OFF (Rick 2026-12-07: distracting), and
 #   TEXTMODE on (ANSI 80X25 / 80X50, PETSCII 40X25: the first click makes a
 #   cell-grid layer - Rick 2026-12-07)
-#   9PX on ANSI 80X25 with nothing being edited: the layer there is re-edited at
-#   9 px cells, the canvas grows 640 -> 720 and the new strip is black (never the
-#   gray / BG); off again: back to 640 with no question asked
+#   9PX on ANSI 80X25: the first layer is 9 px; with nothing being edited 9PX
+#   off re-edits it at 8 px, 640 wide; on again: the canvas grows 640 -> 720 and
+#   the new strip is black (never the gray / BG)
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
@@ -78,7 +80,7 @@ tr_row() { local l n; for n in 1 2 3 4 5; do l=$(grep -m1 "^TMR $1 " "$DK_DUMP" 
 
 # NAME W H BG(- = as set) PALETTE-FILE FONT FG PAINT-BG TM-KIND TM-CANVAS - pick the SYSTEMS tile, OK, check what was made
 check_system() {
-    local nm=$1 w=$2 h=$3 bg=$4 pal=$5 font=$6 fg=$7 pbg=$8 tk=$9 tc=${10} I got
+    local nm=$1 w=$2 h=$3 bg=$4 pal=$5 font=$6 fg=$7 pbg=$8 tk=$9 tc=${10} nine=${11} I got
     ni_open; ni_click TAB1; nt_read
     I=$(nt_idx "$nm")
     [[ -n "$I" ]] || { fail "$nm: not on the SYSTEMS tab [$NT_NAMES]"; key Escape; wait_for 0.5 "cancel"; return; }
@@ -89,20 +91,25 @@ check_system() {
     [[ "$D_W $D_H" == "$w $h" && ( "$bg" == - || "$L1PX" == "$bg" ) && "$ND_PAL" == "$pal" ]] && pass "$nm: made $w x $h, BG ${bg/-/as set}, palette $pal" \
         || fail "$nm doc: ${D_W}x$D_H l1 $L1PX pal [$ND_PAL]"
     got="$(ns_get TOOL) $(ns_get CHAR_MODE) $(ns_get CHARMAP) $(ns_get CHAR_GRID) $(ns_get FG) $(ns_get PAINT_BG)"
-    [[ "$got" == "TEXT 1 1 1 $fg $pbg" ]] && pass "$nm: the Text tool, Character Mode, char map + grid, FG $fg" || fail "$nm setup: $got"
+    [[ "$got" == "TEXT 1 1 0 $fg $pbg" && "$(awk '/^GRID /{print $6; exit}' "$DK_DUMP")" == 0 ]] && pass "$nm: the Text tool, Character Mode, char map, no char grid / grid (Rick 2026-12-07), FG $fg" || fail "$nm setup: $got grid $(grep -m1 "^GRID " "$DK_DUMP")"
     [[ "$(ns_get FONT)" == "$font" ]] && pass "$nm: font $font" || fail "$nm font: [$(ns_get FONT)]"
     tm_read
-    [[ "$TM_ON $TM_KIND $TM_CANVAS" == "-1 $tk $tc" ]] && pass "$nm: TEXTMODE on (kind $tk, canvas $tc)" || fail "$nm TEXTMODE: on $TM_ON kind $TM_KIND canvas $TM_CANVAS"
+    [[ "$TM_ON $TM_KIND $TM_CANVAS $TM_NINE" == "-1 $tk $tc $nine" ]] && pass "$nm: TEXTMODE on (kind $tk, canvas $tc, 9PX $nine)" || fail "$nm TEXTMODE: on $TM_ON kind $TM_KIND canvas $TM_CANVAS 9PX $TM_NINE"
     screenshot "new-image-$nm-made"
 }
 
-check_system "ANSI 80X25"   640 400 000000FF "EGA (16).GPL" "QB64 8x16"             AAAAAAFF 000000FF 1 0
+check_system "ANSI 80X25"   720 400 000000FF "EGA (16).GPL" "QB64 8x16"             AAAAAAFF 000000FF 1 0 -1
 
 # --- 9PX: the layer there is re-rendered, the canvas grows black (R3-6) ----------------------
 cv_click 20 20
 (( TM_SLOT > 0 )) && pass "ANSI 80X25: a click makes a TEXTMODE layer" || fail "no TEXTMODE layer: $(grep -m1 '^TMB ' "$DK_DUMP")"
+[[ "$G_NINE $G_CW $CV_W" == "-1 9 720" ]] && pass "ANSI 80X25: the layer is 9 px from the start (720 wide)" || fail "ANSI layer: nine $G_NINE cell $G_CW canvas $CV_W"
 type_text "AB"; wait_for 0.5 "typed"; key Escape; wait_for 0.5 "editing done"; dk_park; dk_settle; tm_read
 (( TM_SLOT == 0 )) && pass "Esc: nothing being edited" || fail "still editing slot $TM_SLOT"
+tm_click 8
+[[ "$G_NINE $G_CW $CV_W" == "0 8 640" ]] && pass "9PX off: 8 px cells, 640 wide (no question: the strip was only black)" || fail "9PX off: nine $G_NINE cell $G_CW canvas $CV_W"
+screenshot "new-image-ansi-8px"
+key Escape; wait_for 0.5 "editing done"; dk_park; dk_settle; tm_read
 tm_click 8
 read -r _ _ L1TR _ <<< "$(grep -m1 '^L1PX ' "$DK_DUMP")"
 [[ "$TM_SLOT" != 0 && "$G_NINE $G_CW" == "-1 9" && "$TM_NINE" == -1 ]] && pass "9PX: the layer there turns 9 px (re-edited, cells 9 wide)" || fail "9PX: slot $TM_SLOT nine $G_NINE cell $G_CW bar $TM_NINE"
@@ -110,16 +117,14 @@ read -r _ _ L1TR _ <<< "$(grep -m1 '^L1PX ' "$DK_DUMP")"
 [[ "$L1TR" == 000000FF ]] && pass "9PX: the new strip is black" || fail "9PX strip: [$L1TR] (layer 1's top right)"
 [[ "$(tr_row 1 | cut -c3-4)" == "AB" ]] && pass "9PX: the characters stay as they were" || fail "9PX row 1: [$(tr_row 1 | cut -c1-8)]"
 screenshot "new-image-ansi-9px"
-tm_click 8
-[[ "$G_NINE $G_CW $CV_W" == "0 8 640" ]] && pass "9PX off: 8 px cells, 640 wide again (no question: the strip was only black)" || fail "9PX off: nine $G_NINE cell $G_CW canvas $CV_W"
 key Escape; wait_for 0.5 "editing done"; dk_settle
 # a fresh DRAW for the rest: this document has unsaved text, and File > New would ask about it
 draw_quit; draw_settle; draw_launch 15; wait_for 1.2 "DRAW up again"
 
-check_system "ANSI 80X50"   640 400 000000FF "EGA (16).GPL" "QB64 8x8"              AAAAAAFF 000000FF 1 1
+check_system "ANSI 80X50"   720 400 000000FF "EGA (16).GPL" "QB64 8x8"              AAAAAAFF 000000FF 1 1 -1
 # (C=64: TEXTMODE PETSCII puts C64 Pro on the Text bar's font list - round 2; the layer draws from the PETSCII bitmap font)
-check_system "C=64 PETSCII" 320 200 2E2C9BFF "C=64 (16).GPL" "C64 Pro v1.0 STYLE"    706DEBFF 2E2C9BFF 2 2
-check_system "PET PETSCII"  320 200 000000FF "PET (2).GPL"  "PETSCII PET 8x8"       41FF00FF 000000FF 2 2
+check_system "C=64 PETSCII" 320 200 2E2C9BFF "C=64 (16).GPL" "C64 Pro v1.0 STYLE"    706DEBFF 2E2C9BFF 2 2 0
+check_system "PET PETSCII"  320 200 000000FF "PET (2).GPL"  "PETSCII PET 8x8"       41FF00FF 000000FF 2 2 0
 assert_no_crash
 
 draw_quit; draw_settle

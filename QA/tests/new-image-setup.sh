@@ -365,7 +365,7 @@ NS_TX0="$(ns_get TOOL)|$(ns_get FONT)|$(ns_get FG)|$(ns_get PAINT_BG)"
 ni_open; ni_click TAB1; nt_read
 I=$(nt_idx "ANSI 80X25"); ni_click "LT${I:-0}"
 NS_A="$(no_get TOOL)|$(no_get FONT)|$(no_get CHAR_MODE)|$(no_get CHARMAP)|$(no_get CHAR_GRID)|$(no_get CHAR_SNAP)|$(no_get FG)"
-[[ "$NS_A" == "TEXT|QB64 8x16|1|1|1|1|AAAAAAFF" ]] && pass "ANSI 80X25: the Text tool, QB64 8x16, Character Mode, char map, char grid + snap, light grey" || fail "ansi: $NS_A $(grep '^NEWIMGO' "$NI_F")"
+[[ "$NS_A" == "TEXT|QB64 8x16|1|1|0|1|AAAAAAFF" ]] && pass "ANSI 80X25: the Text tool, QB64 8x16, Character Mode, char map, char snap, no char grid (Rick 2026-12-07), light grey" || fail "ansi: $NS_A $(grep '^NEWIMGO' "$NI_F")"
 screenshot "new-image-setup-ansi"
 I=$(nt_idx "C=64 MULTICOLOR"); ni_click "LT${I:-0}"
 # C=64's own keys are only its text-mode offs (CHAR_MODE / CHAR_GRID / CHAR_SNAP / TEXTMODE = 0,
@@ -374,7 +374,7 @@ NS_KEPT=$(grep -m1 '^NEWIMGO ' "$NI_F" | tr '|' '\n' | grep '\*$' | grep -vxE '(
 [[ -z "$NS_KEPT" ]] && pass "C=64 after ANSI: none of ANSI's options ride along (only C=64's own text-mode offs)" || fail "C=64 after ANSI kept options: $NS_KEPT"
 I=$(nt_idx "ANSI 80X25"); ni_click "LT${I:-0}"; ni_click OK
 NS_A2="$(ns_get TOOL)|$(ns_get FONT)|$(ns_get CHAR_MODE)|$(ns_get CHARMAP)|$(ns_get CHAR_GRID)|$(ns_get CHAR_SNAP)"
-[[ "$NS_A2" == "TEXT|QB64 8x16|1|1|1|1" ]] && pass "OK: an ANSI canvas - type in cells straight away" || fail "ansi applied: $NS_A2"
+[[ "$NS_A2" == "TEXT|QB64 8x16|1|1|0|1" ]] && pass "OK: an ANSI canvas - type in cells straight away" || fail "ansi applied: $NS_A2"
 screenshot "new-image-setup-ansi-made"
 ni_open; ni_click TAB2; nt_read
 I=$(nt_idx "SCREEN 9"); ni_click "LT${I:-0}"
