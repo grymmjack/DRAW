@@ -51,6 +51,15 @@ check "insert col", rowsof$(1), "A.BC|E.FG|I.JK"
 TM_delete_col 1, 1
 check "delete col", rowsof$(1), "ABC.|EFG.|IJK."
 fill_abc 1
+TM_row_shift 1, 1, 1, -1
+check "row shift left (Delete)", rowsof$(1), "ABCD|EGH.|IJKL"
+TM_row_shift 1, 0, 2, 1
+check "row shift right (INSERT)", rowsof$(1), "ABCD|EGH.|.IJK"
+TM_row_shift 1, 3, 0, -1
+check "row shift at the last column", rowsof$(1), "ABC.|EGH.|.IJK"
+TM_row_shift 1, 4, 0, 1
+check "row shift off the grid ignored", rowsof$(1), "ABC.|EGH.|.IJK"
+fill_abc 1
 TM_delete_row 1, 2
 check "delete last row", rowsof$(1), "ABCD|EFGH|...."
 TM_insert_row 1, 5

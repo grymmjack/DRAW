@@ -7,7 +7,7 @@
 #  2 a text layer being edited: open the list, click the canvas -> closed.
 #  3 TEXTMODE on (the TEXTMODE layer owns canvas presses): the same.
 # Dump: TEXTBAR visible x y w h topbarH fontBtnX fontBtnW; POPUP kind x y w h.
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_ANSI_FG=-1 TEXTMODE_ANSI_BG=-1 TEXTMODE_PETSCII_FG=-1 TEXTMODE_PETSCII_BG=-1
 # =============================================================================
 source "$DRAW_ROOT/QA/popup-lib.sh"
 info "=== Text bar dropdowns close on an outside click ==="

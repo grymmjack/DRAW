@@ -336,10 +336,12 @@ FUNCTION TM_kind_label$ (k AS INTEGER)
 END FUNCTION
 
 FUNCTION TM_canvas_cols% (c AS INTEGER)
+    IF c = TM_CANVAS_CUSTOM _ANDALSO TMS.cols > 0 THEN TM_canvas_cols% = TMS.cols: EXIT FUNCTION
     IF c = TM_CANVAS_40X25 THEN TM_canvas_cols% = 40 ELSE TM_canvas_cols% = 80
 END FUNCTION
 
 FUNCTION TM_canvas_rows% (c AS INTEGER)
+    IF c = TM_CANVAS_CUSTOM _ANDALSO TMS.rows > 0 THEN TM_canvas_rows% = TMS.rows: EXIT FUNCTION
     IF c = TM_CANVAS_80X50 THEN TM_canvas_rows% = 50 ELSE TM_canvas_rows% = 25
 END FUNCTION
 
@@ -510,6 +512,7 @@ SUB TM_action (id AS INTEGER)
     SELECT CASE id
         CASE TM_ACT_TOGGLE
             TMS.want = NOT TMS.want
+            IF TMS.want THEN TM_on_defaults
             ' either way what is being edited is done (off: the TEXTMODE layer;
             ' on: a plain text box - the next click makes a TEXTMODE layer)
             IF TEXT.ACTIVE THEN TEXT_commit
@@ -537,12 +540,46 @@ SUB TM_action (id AS INTEGER)
             TM_export_dialog
         CASE TM_ACT_SAUCE
             TM_sauce_dialog
+        CASE TM_ACT_EDITOR
+            TM_editor_click
+        CASE TM_ACT_SETTINGS
+            SETTINGS_open_at SETTINGS_TAB_TEXTMODE, ""
+        CASE TM_ACT_CANVAS_SIZE
+            IF TM_canvas_size_dialog% THEN regrid = 4
     END SELECT
     IF regrid _ANDALSO s > 0 THEN TM_apply_grid s, regrid
     IF id >= TM_ACT_KIND _ANDALSO id <= TM_ACT_FONT + 2 THEN TM_bar_font_sync
     TEXT_BAR.needsRedraw% = TRUE
     GUI_NEEDS_REDRAW% = TRUE
     FRAME_IDLE% = FALSE
+END SUB
+
+''
+' [TEXTMODE] turned on: Settings > TEXTMODE's set-up - the Character Map, its
+' PAGES, the character grid + snap, 9 px cells for ASCII / ANSI.
+SUB TM_on_defaults
+    ' (the shown things are only turned ON: an unticked box leaves them as they are)
+    IF CFG.TEXTMODE_SHOW_CHARMAP <> 0 _ANDALSO SCRN.showCharMap% = 0 THEN CHARMAP_toggle
+    IF CFG.TEXTMODE_CHARMAP_PAGES <> 0 _ANDALSO CFG.CHARMAP_SHOW_PAGES = 0 THEN CHARMAP_toggle_pages
+    IF CFG.TEXTMODE_CHAR_GRID <> 0 _ANDALSO CHARMAP.charGridShow% = 0 THEN CHARMAP_char_grid_toggle
+    IF CFG.TEXTMODE_CHAR_SNAP <> 0 THEN CHARMAP.charGridSnap% = TRUE
+    IF TMS.kind <> TM_KIND_PETSCII THEN TMS.nineCol = (CFG.TEXTMODE_9PX <> 0)
+END SUB
+
+''
+' A new TEXTMODE layer: Settings > TEXTMODE's SAUCE author / group, and DRAW's
+' FG / BG to the kind's default colours (-1: left as they are).
+SUB TM_new_defaults (s AS INTEGER)
+    DIM f AS INTEGER, b AS INTEGER
+    IF LEN(CFG.TEXTMODE_SAUCE_AUTHOR) THEN TM_sauce_set s, "AUTHOR", CFG.TEXTMODE_SAUCE_AUTHOR
+    IF LEN(CFG.TEXTMODE_SAUCE_GROUP) THEN TM_sauce_set s, "GROUP", CFG.TEXTMODE_SAUCE_GROUP
+    IF TM(s).kind = TM_KIND_PETSCII THEN
+        f = CFG.TEXTMODE_PETSCII_FG: b = CFG.TEXTMODE_PETSCII_BG
+    ELSE
+        f = CFG.TEXTMODE_ANSI_FG: b = CFG.TEXTMODE_ANSI_BG
+    END IF
+    IF f >= 0 THEN TM_set_color s, f, FALSE
+    IF b >= 0 THEN TM_set_color s, b, TRUE
 END SUB
 
 ''
@@ -571,22 +608,72 @@ FUNCTION TM_open_target% ()
 END FUNCTION
 
 ''
+' [CANVAS...] (Rick 2026-12-07): any COLUMNS X ROWS - XBIN, PabloDraw's long
+' scrolls, a 132 column screen. Asks "160X100" (the size now filled in), keeps it
+' in TMS as TM_CANVAS_CUSTOM; TRUE when a size was given (TM_action then resizes
+' the layer being edited from its top left, its font kept). The limits: 400
+' columns, 2000 rows, and the canvas no more than TM_CANVAS_MAX_PX either way.
+FUNCTION TM_canvas_size_dialog%
+    DIM s AS INTEGER, c AS LONG, r AS LONG, cw AS INTEGER, ch AS INTEGER, t AS STRING, xp AS INTEGER
+    s = TM_edit_slot%
+    IF s THEN
+        c = TM(s).cols: r = TM(s).rows: cw = TM(s).cellW: ch = TM(s).cellH
+    ELSE
+        c = TM_canvas_cols%(TMS.canvas): r = TM_canvas_rows%(TMS.canvas): cw = 8 - (TMS.nineCol <> 0): ch = 16
+    END IF
+    POINTER_hide_for_dialog
+    t = DRAW_input_box_ex$("TEXTMODE CANVAS", "COLUMNS X ROWS (E.G. 80X25, 160X100, 80X1000) - FROM THE TOP LEFT: CELLS PAST A NEW EDGE GO:", _TRIM$(STR$(c)) + "X" + _TRIM$(STR$(r)), "80X25", TRUE)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    t = UCASE$(_TRIM$(t)): IF LEN(t) = 0 THEN EXIT FUNCTION
+    xp = INSTR(t, "X"): IF xp = 0 THEN xp = INSTR(t, "*")
+    IF xp < 2 THEN STATUS_flash "TEXTMODE CANVAS: COLUMNS X ROWS, E.G. 160X100": EXIT FUNCTION
+    c = VAL(LEFT$(t, xp - 1)): r = VAL(MID$(t, xp + 1))
+    IF c < 1 _ORELSE r < 1 THEN STATUS_flash "TEXTMODE CANVAS: COLUMNS X ROWS, E.G. 160X100": EXIT FUNCTION
+    c = _MIN(c, _MIN(TM_MAX_COLS, TM_CANVAS_MAX_PX \ _MAX(1, cw)))
+    r = _MIN(r, _MIN(TM_MAX_ROWS, TM_CANVAS_MAX_PX \ _MAX(1, ch)))
+    TMS.canvas = TM_CANVAS_CUSTOM: TMS.cols = c: TMS.rows = r
+    STATUS_flash "TEXTMODE CANVAS: " + _TRIM$(STR$(c)) + "X" + _TRIM$(STR$(r))
+    TM_canvas_size_dialog% = TRUE
+END FUNCTION
+
+''
 ' The bar's CANVAS / FONT / 9PX (TMS) onto the TEXTMODE layer being edited, by
 ' what changed (mode): 2 a CANVAS pick - the grid resized (cells kept from the
 ' top left) and the font set; 1 a FONT pick - the font; 3 9PX - neither (an
-' imported 80 x 13 keeps its size, a font off the FONT list stays). Then the
+' imported 80 x 13 keeps its size, a font off the FONT list stays); 4 [CANVAS...] -
+' the grid resized, the font kept. Then the
 ' cell size and the canvas refitted (asking first when that would cut pixels).
 SUB TM_apply_grid (s AS INTEGER, mode AS INTEGER)
+    DIM ocw AS INTEGER, och AS INTEGER
+    ocw = TM(s).cellW: och = TM(s).cellH
     TM_float_drop
     TEXT_UNDO_push
     TM_sel_clear
-    IF mode = 2 THEN TM(s).kind = TMS.kind: TM_resize s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas)
+    IF mode = 2 THEN TM(s).kind = TMS.kind
+    IF mode = 2 _ORELSE mode = 4 THEN TM_resize s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas) ' (from the top left: cells past a new edge go, new ones are blank)
     IF mode = 1 _ORELSE mode = 2 THEN TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1
     TM_pal_switch s ' (PETSCII: the C=64 / PET colours; ASCII / ANSI: EGA)
     TM_changed s, 0, 0, 0, 0, TRUE
     TM_img_ensure s
     TM_fit_canvas s
+    TM_grids_follow s, ocw, och
     SCENE_DIRTY% = TRUE
+END SUB
+
+''
+' The layer's cells changed size (a new font / 9PX): the character grid takes
+' the new cell, and DRAW's grid too while it matched the old cell (one set
+' some other way stays). FONT 8 -> FONT 16 left an 8 x 8 grid (Rick 2026-12-07).
+SUB TM_grids_follow (s AS INTEGER, ocw AS INTEGER, och AS INTEGER)
+    IF TM(s).cellW = ocw _ANDALSO TM(s).cellH = och THEN EXIT SUB
+    IF GRID.gridWidth% = ocw _ANDALSO GRID.gridHeight% = och THEN
+        GRID.gridWidth% = TM(s).cellW: GRID.gridHeight% = TM(s).cellH
+        GRID_draw
+    END IF
+    CHARMAP_char_grid_update_size
+    IF CHARMAP.charGridShow% THEN CHARMAP_char_grid_draw
+    GUI_NEEDS_REDRAW% = TRUE
 END SUB
 
 ''
@@ -1050,6 +1137,7 @@ FUNCTION TM_start%
     TM_FONT(s) = TM_fontsel_name$(TMS.fontSel)
     TM_pal_kind s ' (a PET font: the PET's two colours)
     TM(s).ice = TMS.ice: TM(s).nineCol = TMS.nineCol
+    TM_new_defaults s
     TM(s).fontIdx = -1
     TM_img_ensure s ' (the cell size, from the font)
     TM_fit_canvas s
@@ -1091,7 +1179,8 @@ SUB TM_begin_edit (li AS INTEGER)
     TM_sel_clear
     ' the bar's FONT / CANVAS from the layer, so a 9PX / FONT change keeps the rest
     TMS.fontSel = TM_cur_fontsel%: IF TMS.fontSel = TM_FONTSEL_OTHER THEN TMS_FONT = TM_FONT(s)
-    v = TM_cur_canvas%: IF v >= 0 THEN TMS.canvas = v
+    v = TM_cur_canvas%
+    IF v >= 0 THEN TMS.canvas = v ELSE TMS.canvas = TM_CANVAS_CUSTOM: TMS.cols = TM(s).cols: TMS.rows = TM(s).rows
     TEXT_BAR.needsRedraw% = TRUE
     FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
 END SUB
@@ -1113,7 +1202,13 @@ SUB TM_fit_canvas (slot AS INTEGER)
         MOUSE_cleanup_after_dialog FALSE
     END IF
     ow = SCRN.canvasW&: oh = SCRN.canvasH&
-    IF ok THEN CANVAS_resize CINT(w), CINT(h): TM_black_grown ow, oh
+    IF ok THEN
+        CANVAS_resize CINT(w), CINT(h): TM_black_grown ow, oh
+        ' (a new font / canvas / 9PX resized it: 100 %, centred - a zoom left from
+        ' the old size scales the cells unevenly - Rick 2026-12-07)
+        ' (bigger than the view: its top / left part shows, where the grid starts)
+        ZOOM_reset
+    END IF
     TEXT_LAYER_DATA(slot).dirty = TRUE
 END SUB
 
@@ -1221,6 +1316,14 @@ FUNCTION TM_keyboard%
     s = TM_edit_slot%
     IF s = 0 THEN EXIT FUNCTION
     TM_keyboard% = TRUE
+    ' a menu open (its right-click menu), and the frame after: its keys - the
+    ' Esc that closed it would end the editing - are the menu's
+    STATIC menuWas AS INTEGER
+    IF DOCK_UI.menuOpen _ORELSE menuWas THEN
+        menuWas = DOCK_UI.menuOpen
+        DO WHILE LEN(INKEY$): LOOP
+        EXIT FUNCTION
+    END IF
     ' Ctrl+Z / Ctrl+Y: the editing session's own undo (the Text tool's stack:
     ' every edit pushed the layer, grid and cursor included)
     STATIC zWas AS INTEGER, yWas AS INTEGER
@@ -1253,6 +1356,7 @@ FUNCTION TM_keyboard%
     IF TM_edge%(30, ctrlOnly _ANDALSO (_KEYDOWN(120) _ORELSE _KEYDOWN(88))) THEN TM_block_copy s, TRUE ' Ctrl+X
     IF TM_edge%(29, ctrlOnly _ANDALSO (_KEYDOWN(118) _ORELSE _KEYDOWN(86))) THEN TM_block_paste s, FALSE ' Ctrl+V
     IF TM_edge%(31, altOnly _ANDALSO (_KEYDOWN(102) _ORELSE _KEYDOWN(70))) THEN TM_block_fill s ' Alt+F
+    IF TM_edge%(48, altOnly _ANDALSO (_KEYDOWN(101) _ORELSE _KEYDOWN(69))) THEN TM_block_clear s ' Alt+E: erase the block (null cells; Rick 2026-12-07)
     IF TM_edge%(46, altOnly _ANDALSO (_KEYDOWN(121) _ORELSE _KEYDOWN(89))) THEN TM_block_xform s, 2 ' Alt+Y: flip Y
     IF TM_edge%(47, altOnly _ANDALSO (_KEYDOWN(114) _ORELSE _KEYDOWN(82))) THEN TM_block_xform s, 3 ' Alt+R: rotate 90
     IF TM_edge%(45, altOnly _ANDALSO (_KEYDOWN(115) _ORELSE _KEYDOWN(83))) THEN TM_block_stamp s ' Alt+S
@@ -1291,7 +1395,7 @@ END SUB
 ' the cursor, Alt+X swap FG / BG. They set DRAW's own FG / BG (the palette
 ' strip shows them; typing takes them).
 SUB TM_color_keys (s AS INTEGER, altOnly AS INTEGER)
-    DIM ctrlOnly AS INTEGER, n AS INTEGER, cnt AS INTEGER, cell AS STRING
+    DIM ctrlOnly AS INTEGER, n AS INTEGER, cnt AS INTEGER
     ctrlOnly = MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% = 0 _ANDALSO MODIFIERS.shift% = 0
     cnt = TM(s).palN: IF cnt < 1 _ORELSE cnt > TM_PAL_N THEN cnt = TM_PAL_N
     IF TM_rep%(4, ctrlOnly _ANDALSO _KEYDOWN(18432)) THEN TM_set_color s, (TM_fg_index%(s) + cnt - 1) MOD cnt, FALSE
@@ -1302,18 +1406,124 @@ SUB TM_color_keys (s AS INTEGER, altOnly AS INTEGER)
         IF TM_edge%(8 + n, altOnly _ANDALSO _KEYDOWN(48 + n)) THEN TM_set_color s, TM_cycle%(TM_cur_bg%(s), n), TRUE
         IF TM_edge%(16 + n, ctrlOnly _ANDALSO _KEYDOWN(48 + n)) THEN TM_set_color s, TM_cycle%(TM_fg_index%(s), n), FALSE
     NEXT n
-    IF TM_edge%(24, altOnly _ANDALSO (_KEYDOWN(117) _ORELSE _KEYDOWN(85))) THEN ' Alt+U: pick
-        cell = TM_cell$(s, TM(s).curCol, TM(s).curRow)
-        TM_set_color s, ASC(cell, 2), FALSE
-        IF ASC(cell, 4) AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN
-            PAL_BG_IS_TRANSPARENT% = TRUE: PAINT_BG_COLOR~& = _RGBA32(0, 0, 0, 0)
-        ELSE
-            TM_set_color s, ASC(cell, 3), TRUE
-        END IF
-    END IF
+    IF TM_edge%(24, altOnly _ANDALSO (_KEYDOWN(117) _ORELSE _KEYDOWN(85))) THEN TM_pick_colors s ' Alt+U: pick
     IF TM_edge%(25, altOnly _ANDALSO (_KEYDOWN(120) _ORELSE _KEYDOWN(88))) THEN ' Alt+X: flip a block, else swap FG / BG
         IF TMSEL.state _ORELSE TMFLT.active THEN TM_block_xform s, 1 ELSE CMD_execute_action 517
     END IF
+END SUB
+
+''
+' Alt+U: DRAW's FG / BG from the cell at the cursor (a clear BG: transparent).
+SUB TM_pick_colors (s AS INTEGER)
+    DIM cell AS STRING
+    cell = TM_cell$(s, TM(s).curCol, TM(s).curRow)
+    TM_set_color s, ASC(cell, 2), FALSE
+    IF ASC(cell, 4) AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN
+        PAL_BG_IS_TRANSPARENT% = TRUE: PAINT_BG_COLOR~& = _RGBA32(0, 0, 0, 0)
+    ELSE
+        TM_set_color s, ASC(cell, 3), TRUE
+    END IF
+END SUB
+
+''
+' A right-click on the canvas while editing (viewport px): TEXTMODE's menu.
+SUB TM_menu_open (x AS INTEGER, y AS INTEGER)
+    TM_MENU_NEXT = TRUE
+    DOCK_menu_open 0, x, y
+END SUB
+
+''
+' DOCK_menu_build for it: with a block (or a float) its operations, without
+' only what needs none; then rows / columns, colours, TheDraw fonts. Each row
+' runs what its key does.
+SUB TM_menu_build ()
+    DIM n AS INTEGER, blk AS INTEGER, flt AS INTEGER, dis AS INTEGER
+    flt = (TMFLT.active <> 0): blk = (TMSEL.state <> 0) _ORELSE flt
+    POPUP_MENU_clear_items
+    POPUP_MENU_set_item n, "TEXTMODE", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    IF blk THEN
+        POPUP_MENU_set_item n, "COPY", "Ctrl+C", TMM_COPY, 0: n = n + 1
+        POPUP_MENU_set_item n, "CUT", "Ctrl+X", TMM_CUT, 0: n = n + 1
+    END IF
+    POPUP_MENU_set_item n, "PASTE", "Ctrl+V", TMM_PASTE, 0: n = n + 1
+    POPUP_MENU_set_item n, "PASTE AS STAMP", "Ctrl+Alt+V", TMM_PASTE_STAMP, 0: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    IF blk THEN
+        POPUP_MENU_set_item n, "MOVE BLOCK", "Arrows", TMM_MOVE, _IIF(flt, POPUP_MENU_FLAG_DISABLED, 0): n = n + 1
+        POPUP_MENU_set_item n, "FILL", "Alt+F", TMM_FILL, 0: n = n + 1
+        POPUP_MENU_set_item n, "ERASE", "Alt+E", TMM_ERASE, 0: n = n + 1
+        POPUP_MENU_set_item n, "STAMP", "Alt+S", TMM_STAMP, 0: n = n + 1
+        POPUP_MENU_set_item n, "ROTATE", "Alt+R", TMM_ROT, 0: n = n + 1
+        POPUP_MENU_set_item n, "FLIP X", "Alt+X", TMM_FLIPX, 0: n = n + 1
+        POPUP_MENU_set_item n, "FLIP Y", "Alt+Y", TMM_FLIPY, 0: n = n + 1
+        dis = _IIF(flt, 0, POPUP_MENU_FLAG_DISABLED)
+        POPUP_MENU_set_item n, "BLEND: TRANSPARENT", "T", TMM_BL_T, dis OR _IIF(flt _ANDALSO TMFLT.blend = TM_BLEND_TRANSPARENT, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+        POPUP_MENU_set_item n, "BLEND: OVER", "O", TMM_BL_O, dis OR _IIF(flt _ANDALSO TMFLT.blend = TM_BLEND_OVER, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+        POPUP_MENU_set_item n, "BLEND: UNDER", "U", TMM_BL_U, dis OR _IIF(flt _ANDALSO TMFLT.blend = TM_BLEND_UNDER, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+        POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+        POPUP_MENU_set_item n, "DESELECT", "Esc", TMM_DESEL, 0: n = n + 1
+    END IF
+    POPUP_MENU_set_item n, _IIF(TMSEL.state = TM_SEL_MARKING, "END BLOCK", "START BLOCK"), "Alt+B", TMM_BLOCK, 0: n = n + 1
+    POPUP_MENU_set_item n, "SELECT ALL", "Ctrl+A", TMM_ALL, 0: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "INSERT ROW", "Alt+Up", TMM_ROW_INS, 0: n = n + 1
+    POPUP_MENU_set_item n, "DELETE ROW", "Alt+Down", TMM_ROW_DEL, 0: n = n + 1
+    POPUP_MENU_set_item n, "INSERT COLUMN", "Alt+Right", TMM_COL_INS, 0: n = n + 1
+    POPUP_MENU_set_item n, "DELETE COLUMN", "Alt+Left", TMM_COL_DEL, 0: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "PREVIOUS FG", "Ctrl+Up", TMM_FG_PREV, 0: n = n + 1
+    POPUP_MENU_set_item n, "NEXT FG", "Ctrl+Down", TMM_FG_NEXT, 0: n = n + 1
+    POPUP_MENU_set_item n, "PREVIOUS BG", "Ctrl+Left", TMM_BG_PREV, 0: n = n + 1
+    POPUP_MENU_set_item n, "NEXT BG", "Ctrl+Right", TMM_BG_NEXT, 0: n = n + 1
+    POPUP_MENU_set_item n, "PICK UP COLORS", "Alt+U", TMM_PICK, 0: n = n + 1
+    POPUP_MENU_set_item n, "SWAP FG / BG", _IIF(blk, "", "Alt+X"), TMM_SWAP, 0: n = n + 1
+    POPUP_MENU_set_item n, "FG CTRL+0-7 - BG ALT+0-7 (AGAIN: BRIGHT)", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "THEDRAW FONTS...", "", TMM_TDF, 0: n = n + 1
+    DOCK_UI.menuN = n
+END SUB
+
+''
+' A row of it was picked.
+SUB TM_menu_do (act AS INTEGER)
+    DIM s AS INTEGER, cnt AS INTEGER
+    s = TM_edit_slot%
+    IF s = 0 THEN EXIT SUB
+    cnt = TM(s).palN: IF cnt < 1 _ORELSE cnt > TM_PAL_N THEN cnt = TM_PAL_N
+    SELECT CASE act
+        CASE TMM_ROW_INS: TM_rows_cols s, 1
+        CASE TMM_ROW_DEL: TM_rows_cols s, 2
+        CASE TMM_COL_INS: TM_rows_cols s, 3
+        CASE TMM_COL_DEL: TM_rows_cols s, 4
+        CASE TMM_ALL: TM_float_drop: TM_sel_all s
+        CASE TMM_DESEL: TM_float_drop: TM_sel_clear
+        CASE TMM_BLOCK: IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix ELSE TM_sel_start s, FALSE
+        CASE TMM_MOVE ' lifted: the arrows / a drag move it, Enter puts it down
+            IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix
+            IF TMSEL.state = TM_SEL_MARKED _ANDALSO TMFLT.active = 0 THEN TM_float_lift s
+        CASE TMM_COPY: TM_block_copy s, FALSE
+        CASE TMM_CUT: TM_block_copy s, TRUE
+        CASE TMM_PASTE: TM_block_paste s, FALSE
+        CASE TMM_PASTE_STAMP: TM_block_paste s, TRUE
+        CASE TMM_FILL: TM_block_fill s
+        CASE TMM_ERASE: TM_block_clear s
+        CASE TMM_STAMP: TM_block_stamp s
+        CASE TMM_ROT: TM_block_xform s, 3
+        CASE TMM_FLIPX: TM_block_xform s, 1
+        CASE TMM_FLIPY: TM_block_xform s, 2
+        CASE TMM_BL_T: TM_float_blend s, TM_BLEND_TRANSPARENT
+        CASE TMM_BL_O: TM_float_blend s, TM_BLEND_OVER
+        CASE TMM_BL_U: TM_float_blend s, TM_BLEND_UNDER
+        CASE TMM_FG_PREV: TM_set_color s, (TM_fg_index%(s) + cnt - 1) MOD cnt, FALSE
+        CASE TMM_FG_NEXT: TM_set_color s, (TM_fg_index%(s) + 1) MOD cnt, FALSE
+        CASE TMM_BG_PREV: TM_set_color s, (TM_cur_bg%(s) + cnt - 1) MOD cnt, TRUE
+        CASE TMM_BG_NEXT: TM_set_color s, (TM_cur_bg%(s) + 1) MOD cnt, TRUE
+        CASE TMM_PICK: TM_pick_colors s
+        CASE TMM_SWAP: CMD_execute_action 517
+        CASE TMM_TDF: CMD_execute_action 1530
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
 ''
@@ -1389,7 +1599,7 @@ END SUB
 ''
 ' One INKEY$ key for TEXTMODE slot s: a character, or CHR$(0) + scan code.
 SUB TM_key (s AS INTEGER, k AS STRING)
-    DIM c AS INTEGER, r AS INTEGER, a AS INTEGER
+    DIM c AS INTEGER, r AS INTEGER, a AS INTEGER, i AS INTEGER
     a = ASC(k)
     IF TMFLT.active THEN
         SELECT CASE a
@@ -1411,6 +1621,9 @@ SUB TM_key (s AS INTEGER, k AS STRING)
     IF a = 0 _ANDALSO LEN(k) > 1 THEN
         SELECT CASE ASC(k, 2)
             CASE 72, 80, 75, 77 ' arrows: move a marked block / the float, else the cursor
+                IF (ASC(k, 2) = 75 _ORELSE ASC(k, 2) = 77) _ANDALSO TMSEL.state = 0 _ANDALSO TMFLT.active = 0 THEN
+                    IF TM_tdf_arrow%(s, (ASC(k, 2) = 75) - (ASC(k, 2) = 77)) THEN EXIT SUB ' (TheDraw letter to letter)
+                END IF
                 IF TM_block_arrow%(s, (ASC(k, 2) = 75) - (ASC(k, 2) = 77), (ASC(k, 2) = 72) - (ASC(k, 2) = 80)) = 0 THEN
                     TM_sel_before_move s
                     SELECT CASE ASC(k, 2)
@@ -1428,22 +1641,31 @@ SUB TM_key (s AS INTEGER, k AS STRING)
                     CASE 80: TM_move s, 0, 1 ' Down
                     CASE 75: TM_move s, -1, 0 ' Left
                     CASE 77: TM_move s, 1, 0 ' Right
-                    CASE 71: TM_set_cursor s, 0, r ' Home
-                    CASE 79: TM_set_cursor s, TM_row_end%(s, r), r ' End: past the row's last character
+                    CASE 71 ' Home: onto the row's first character; again (or a blank row): the left edge
+                        i = TM_row_first%(s, r)
+                        IF i < 0 _ORELSE c = i THEN i = 0
+                        TM_set_cursor s, i, r
+                    CASE 79 ' End: onto the row's last character; again (or a blank row): the right edge
+                        i = TM_row_last%(s, r)
+                        IF i < 0 _ORELSE c = i THEN i = TM(s).cols - 1
+                        TM_set_cursor s, i, r
                     CASE 73: TM_set_cursor s, c, r - TM_page_rows%(s) ' PgUp
                     CASE 81: TM_set_cursor s, c, r + TM_page_rows%(s) ' PgDn
                 END SELECT
             CASE 59 TO 68: TM_fkey_type s, ASC(k, 2) - 58 ' F1-F10
             CASE 133, 134: TM_fkey_type s, ASC(k, 2) - 122 ' F11, F12
-            CASE 83 ' Delete: clear the block, else the cell
+            CASE 83 ' Delete: clear the block, else the cell at the cursor goes and the row moves left
                 IF TMSEL.state THEN
                     TM_block_clear s
                 ELSE
                     TEXT_UNDO_push
-                    TM_put_cell s, c, r, TM_blank_cell$
-                    TM_changed s, c, r, c, r, FALSE
+                    TM_row_shift s, c, r, -1
+                    TM_changed s, c, r, TM(s).cols - 1, r, FALSE
                     TM_set_cursor s, c, r
                 END IF
+            CASE 82 ' Insert: INSERT / OVERTYPE
+                TM_INSERT_MODE = _NEGATE TM_INSERT_MODE
+                STATUS_flash _IIF(TM_INSERT_MODE, "TEXTMODE: INSERT (TYPING MOVES THE ROW RIGHT)", "TEXTMODE: OVERTYPE")
         END SELECT
         EXIT SUB
     END IF
@@ -1465,12 +1687,18 @@ SUB TM_key (s AS INTEGER, k AS STRING)
             END IF
         CASE 9 ' Tab: the next tab stop (8 columns)
             TM_set_cursor s, (c \ 8 + 1) * 8, r
-        CASE 8 ' Backspace: back one cell, clearing it
+        CASE 8 ' Backspace: back one cell, clearing it (a TheDraw letter: all of it)
             SOUND_play SND_MENU_SELECT
-            IF c > 0 THEN
+            IF TM_tdf_back%(s) THEN
+            ELSEIF c > 0 THEN
                 TEXT_UNDO_push
-                TM_put_cell s, c - 1, r, TM_blank_cell$
-                TM_changed s, c - 1, r, c - 1, r, FALSE
+                IF TM_INSERT_MODE THEN ' INSERT: the row closes up behind the cursor
+                    TM_row_shift s, c - 1, r, -1
+                    TM_changed s, c - 1, r, TM(s).cols - 1, r, FALSE
+                ELSE
+                    TM_put_cell s, c - 1, r, TM_blank_cell$
+                    TM_changed s, c - 1, r, c - 1, r, FALSE
+                END IF
                 TM_set_cursor s, c - 1, r
             END IF
         CASE 32 TO 255
@@ -1517,8 +1745,9 @@ SUB TM_put_char (s AS INTEGER, ch AS INTEGER)
     c = TM(s).curCol: r = TM(s).curRow
     TEXT_UNDO_push
     IF PAL_BG_IS_TRANSPARENT% THEN fl = TM_F_CLEARBG
+    IF TM_INSERT_MODE THEN TM_row_shift s, c, r, 1 ' INSERT: the row moves right first
     TM_put s, c, r, ch, TM_fg_index%(s), TM_bg_index%(s), fl
-    TM_changed s, c, r, c, r, FALSE
+    TM_changed s, c, r, _IIF(TM_INSERT_MODE, TM(s).cols - 1, c), r, FALSE
     IF c < TM(s).cols - 1 THEN
         TM_set_cursor s, c + 1, r
     ELSEIF r < TM(s).rows - 1 THEN
@@ -1549,11 +1778,15 @@ END FUNCTION
 FUNCTION TM_tdf_type% (s AS INTEGER, ch AS INTEGER)
     DIM face AS INTEGER, code AS INTEGER, c AS INTEGER, r AS INTEGER, adv AS INTEGER
     DIM w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, gi AS LONG
-    DIM cells AS STRING, isColor AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER, gch AS INTEGER
+    DIM cells AS STRING, isColor AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER, gch AS INTEGER, under AS STRING
     face = TM_tdf_face%
     IF face < 0 THEN EXIT FUNCTION
     TM_tdf_type% = TRUE
     c = TM(s).curCol: r = TM(s).curRow
+    ' (typed somewhere else than after the last letter: a new run)
+    IF TM_TDFL_N > 0 THEN
+        IF TM_TDFL_S(TM_TDFL_N) <> s _ORELSE TM_TDFL_R(TM_TDFL_N) <> r _ORELSE TM_TDFL_C(TM_TDFL_N) + TM_TDFL_ADV(TM_TDFL_N) <> c THEN TM_TDFL_N = 0
+    END IF
     adv = TDF_FACE(face).gapDefault + TDF_OPTS.extraSpacing
     code = ch
     IF code >= 97 _ANDALSO code <= 122 _ANDALSO TDF_has_glyph%(face, code) = FALSE THEN code = code - 32
@@ -1583,13 +1816,85 @@ FUNCTION TM_tdf_type% (s AS INTEGER, ch AS INTEGER)
             NEXT x
         NEXT y
         TEXT_UNDO_push
+        under = TM_copy_rect$(s, c, r, c + w - 1, r + h - 1)
         TM_paste_block s, TM_block_make$(w, h, cells), c, r, TM_BLEND_TRANSPARENT
         TM_changed s, c, r, c + w - 1, r + h - 1, FALSE
         adv = adv + w
     ELSE
         adv = adv + 3 ' an undefined letter: TheDraw's gap
     END IF
+    TM_tdfl_push s, c, r, _MAX(1, adv), under
     TM_set_cursor s, c + _MAX(1, adv), r
+END FUNCTION
+
+''
+' Note a typed TheDraw letter (under: the cells it covered, "" for a space);
+' a full list drops its oldest.
+SUB TM_tdfl_push (s AS INTEGER, c AS INTEGER, r AS INTEGER, adv AS INTEGER, under AS STRING)
+    DIM i AS INTEGER
+    IF TM_TDFL_N >= TM_TDFL_MAX THEN
+        FOR i = 2 TO TM_TDFL_MAX
+            TM_TDFL_S(i - 1) = TM_TDFL_S(i): TM_TDFL_C(i - 1) = TM_TDFL_C(i): TM_TDFL_R(i - 1) = TM_TDFL_R(i)
+            TM_TDFL_ADV(i - 1) = TM_TDFL_ADV(i): TM_TDFL_UNDER(i - 1) = TM_TDFL_UNDER(i): TM_TDFL_OVER(i - 1) = TM_TDFL_OVER(i)
+        NEXT i
+        TM_TDFL_N = TM_TDFL_MAX - 1
+    END IF
+    TM_TDFL_N = TM_TDFL_N + 1: i = TM_TDFL_N
+    TM_TDFL_S(i) = s: TM_TDFL_C(i) = c: TM_TDFL_R(i) = r: TM_TDFL_ADV(i) = adv
+    TM_TDFL_UNDER(i) = under: TM_TDFL_OVER(i) = ""
+    IF LEN(under) THEN TM_TDFL_OVER(i) = TM_copy_rect$(s, c, r, c + TM_block_w%(under) - 1, r + TM_block_h%(under) - 1)
+END SUB
+
+''
+' The typed letter whose end (atEnd TRUE) / start the cursor is on, newest
+' first; 0 none.
+FUNCTION TM_tdfl_at% (s AS INTEGER, atEnd AS INTEGER)
+    DIM i AS INTEGER, c AS INTEGER, r AS INTEGER, e AS INTEGER
+    c = TM(s).curCol: r = TM(s).curRow
+    FOR i = TM_TDFL_N TO 1 STEP -1
+        IF TM_TDFL_S(i) = s _ANDALSO TM_TDFL_R(i) = r THEN
+            e = TM_TDFL_C(i)
+            IF atEnd THEN e = e + TM_TDFL_ADV(i)
+            IF e = c THEN TM_tdfl_at% = i: EXIT FUNCTION
+        END IF
+    NEXT i
+END FUNCTION
+
+''
+' Backspace with a TheDraw face picked: at the last letter's end it goes
+' away whole - the cells it covered come back - while it is untouched; at an
+' earlier letter's end the cursor steps over it. FALSE: no letter there (a
+' plain Backspace).
+FUNCTION TM_tdf_back% (s AS INTEGER)
+    DIM i AS INTEGER, c AS INTEGER, r AS INTEGER, w AS INTEGER, h AS INTEGER
+    IF TM_tdf_face% < 0 THEN EXIT FUNCTION
+    i = TM_tdfl_at%(s, TRUE)
+    IF i = 0 THEN EXIT FUNCTION
+    c = TM_TDFL_C(i): r = TM_TDFL_R(i)
+    IF i = TM_TDFL_N THEN
+        IF LEN(TM_TDFL_UNDER(i)) THEN
+            w = TM_block_w%(TM_TDFL_UNDER(i)): h = TM_block_h%(TM_TDFL_UNDER(i))
+            IF TM_copy_rect$(s, c, r, c + w - 1, r + h - 1) <> TM_TDFL_OVER(i) THEN TM_TDFL_N = 0: EXIT FUNCTION ' (changed since)
+            TEXT_UNDO_push
+            TM_paste_block s, TM_TDFL_UNDER(i), c, r, TM_BLEND_OVER
+            TM_changed s, c, r, c + w - 1, r + h - 1, FALSE
+        END IF
+        TM_TDFL_N = i - 1
+    END IF
+    TM_set_cursor s, c, r
+    TM_tdf_back% = TRUE
+END FUNCTION
+
+''
+' Left / Right with a TheDraw face picked: from a typed letter's end to its
+' start, from its start to its end. FALSE: no letter there.
+FUNCTION TM_tdf_arrow% (s AS INTEGER, d AS INTEGER)
+    DIM i AS INTEGER
+    IF TM_tdf_face% < 0 _ORELSE MODIFIERS.shift% THEN EXIT FUNCTION
+    i = TM_tdfl_at%(s, d < 0)
+    IF i = 0 THEN EXIT FUNCTION
+    IF d < 0 THEN TM_set_cursor s, TM_TDFL_C(i), TM_TDFL_R(i) ELSE TM_set_cursor s, TM_TDFL_C(i) + TM_TDFL_ADV(i), TM_TDFL_R(i)
+    TM_tdf_arrow% = TRUE
 END FUNCTION
 
 ''
@@ -1617,11 +1922,22 @@ SUB TM_move (s AS INTEGER, dc AS INTEGER, dr AS INTEGER)
 END SUB
 
 ''
-' End: the cell after the row's last non-blank one (the last cell at most).
-FUNCTION TM_row_end% (s AS INTEGER, r AS INTEGER)
+' Row r's last character that is not blank (-1: the row is blank) - End.
+FUNCTION TM_row_last% (s AS INTEGER, r AS INTEGER)
     DIM c AS INTEGER
+    TM_row_last% = -1
     FOR c = TM(s).cols - 1 TO 0 STEP -1
-        IF TM_cell_blank%(TM_cell$(s, c, r)) = FALSE THEN TM_row_end% = _MIN(c + 1, TM(s).cols - 1): EXIT FUNCTION
+        IF TM_cell_blank%(TM_cell$(s, c, r)) = FALSE THEN TM_row_last% = c: EXIT FUNCTION
+    NEXT c
+END FUNCTION
+
+''
+' Row r's first character that is not blank (-1: the row is blank) - Home.
+FUNCTION TM_row_first% (s AS INTEGER, r AS INTEGER)
+    DIM c AS INTEGER
+    TM_row_first% = -1
+    FOR c = 0 TO TM(s).cols - 1
+        IF TM_cell_blank%(TM_cell$(s, c, r)) = FALSE THEN TM_row_first% = c: EXIT FUNCTION
     NEXT c
 END FUNCTION
 

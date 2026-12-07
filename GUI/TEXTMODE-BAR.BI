@@ -2,8 +2,8 @@
 ' DRAW - GUI/TEXTMODE-BAR.BI
 ' =============================================================================
 ' The Text bar's TEXTMODE controls (TEXTMODE ART, PLANS/TEXTMODE-ART.md):
-'   [TEXTMODE] [ANSI v]  CANVAS: [80X25 v]  FONT: [_FONT 16 v]
-'   [IMPORT] [EXPORT] [ICE COLOR] [9PX] [EDIT SAUCE]
+'   [TEXTMODE] [ANSI v]  CANVAS: [80X25 v] [CANVAS...]  FONT: [_FONT 16 v]
+'   [IMPORT] [EXPORT] [EDITOR...] [ICE COLOR] [9PX] [EDIT SAUCE]
 ' The toggle and the kind always show; the rest only while TEXTMODE is on.
 ' Drawn inside TEXT_BAR_render (wrapping with the bar), hit tested from
 ' TEXT_BAR_click_u%, one dropdown list of their own (TMB.dd).
@@ -19,7 +19,9 @@ CONST TMB_EXPORT = 6
 CONST TMB_ICE = 7
 CONST TMB_NINE = 8
 CONST TMB_SAUCE = 9
-CONST TMB_N = 9
+CONST TMB_EDITOR = 10
+CONST TMB_CSIZE = 11 ' [CANVAS...]: any COLUMNS X ROWS
+CONST TMB_N = 11
 CONST TMB_ROW_H = 12      ' a list row
 CONST TMB_TIP_BASE = 39000 ' tooltip ids (GUI/TOOLTIP.BM; the PANELS / I/O bars use 30000 + 1000 per bar)
 

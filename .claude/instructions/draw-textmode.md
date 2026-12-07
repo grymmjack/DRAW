@@ -130,6 +130,16 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   - A TheDraw face picked on the bar: `TM_tdf_type%` stamps the letter's cells, skipping blank
     ones, and moves past it by width + gap + extra spacing. Enter steps down a letter's height
     (`TM_line_rows%`).
+  - Each typed letter is noted (`TM_tdfl_push`: slot, cell, advance, the cells it covered,
+    its own cells; `TM_TDFL_*`). Backspace at the last letter's end lays the covered cells back
+    (`TM_tdf_back%`; letters overlap under a tight spacing, so clearing would bite the one
+    before) - only while its cells still match, else a plain Backspace and the list resets.
+    Left / Right step letter to letter (`TM_tdf_arrow%`). Typing anywhere but after the last
+    letter starts a new run. The TheDraw Fonts dialog opens on the face in use
+    (`TDFB_LAST_FACE`).
+  - A font / 9PX change resizes the cells: `TM_grids_follow` gives the character grid the new
+    cell (`CHARMAP_char_grid_update_size` reads the edited TEXTMODE layer's cell) and DRAW's
+    grid too while it matched the old cell. Alt+E erases a block (`TM_block_clear`).
   - A PETSCII layer: typed ASCII becomes screen codes (`TM_ascii_sc%`).
   - F-keys and the char map type the raw code (`TM_put_char`).
 
@@ -230,3 +240,70 @@ press Return. For save, BackSpace x40 and type the full path.
 - Building a long cell string by appending is quadratic. Preallocate with `SPACE$` and fill with
   `MID$`.
 - Generated `.bas` files use CRLF line endings; a `sed` matching `^SLEEP$` misses them.
+
+## View (Rick 2026-12-07)
+
+- Home / End (`TM_key`): onto the row's first / last non-blank cell (`TM_row_first%` / `TM_row_last%`); pressed
+  there again (or on a blank row) the left / right edge.
+- `TM_fit_canvas` resizing the canvas (CANVAS / FONT / 9PX) ends with `ZOOM_reset`: 100 %, and a canvas
+  bigger than the view shows its top / left (an axis that fits keeps offset 0, centred on the window).
+- New Image: `TEXTMODE_9PX` sets `TMS.nineCol` (the next layer's); ANSI presets start 9PX at 720 x 400.
+
+## External editors (Rick 2026-12-07)
+
+The Text bar's `[EDITOR...]` (`TMB_EDITOR` 10, action 2815 `TM_ACT_EDITOR`; code at the end of
+`TOOLS/TEXTMODE-IO.BM`, `TM_ed_*`). The list is one cfg string, `CFG.TEXTMODE_EDITORS` =
+`NAME|PATH;NAME|PATH` (`TM_ed_count%` / `_name$` / `_path$`, `TM_ed_put` rewrites it and saves;
+`|` and `;` are stripped from names / paths). A PATH may be a command on the PATH; `~/` is the home
+folder; a macOS `.app` opens with `open -a`. The layer is exported first (`TM_ed_file$`: the
+last `[EXPORT]` file, `TM_LAST_EXPORT(slot)`, when it is .ans / .asc / .bin / .seq, else
+`<cache>/TEXTMODE-EDIT/<layer name>.ans` - `.seq` for PETSCII), then started with `SHELL _DONTWAIT`.
+Click: none - ADD (file dialog, named by the file name) then open; one - open; several - the list
+(`DRAW_modal_menu%` "tmeditors"). Right-click (MOUSE.BM, before the FG / BG swatch toggles): the
+list + ADD EDITOR... (value 1000, only adds). `DRAW_MODAL_RPICK` makes the modal menu report a
+right-click on a row (`DRAW_MODAL_RIGHT`): a right-clicked editor gets "tmeditor" - EDIT EDITOR...
+(name, then path: input boxes) / DELETE. QA: `textmode-editors.sh` (fake editors that log their
+argument, a scratch `XDG_CACHE_HOME`).
+
+## Settings > TEXTMODE tab (Rick 2026-12-07)
+
+`SETTINGS_TAB_TEXTMODE` = 11 (`SETTINGS_render_textmode`, end of `GUI/SETTINGS-TABS.BM`; action
+2816 `TM_ACT_SETTINGS` "TEXTMODE: Settings..." opens it). It edits the shadow `SETTINGS_CFG`:
+- DEFAULT SAUCE: `TEXTMODE_SAUCE_AUTHOR` / `_GROUP` (20 chars) - `TM_new_defaults` writes them into a
+  new layer's SAUCE (`TM_start%`).
+- TEXTMODE EDITORS: one row per `TEXTMODE_EDITORS` entry (`SETTINGS_tm_editor_row`: NAME / PATH boxes
+  ask with input boxes, `...` a file dialog, `X` deletes - `TM_edl_put$` on the shadow string; the
+  `TM_edl_*` helpers take the list as an argument so the tab and the button share them), `[ADD]`.
+- TEXTMODE DEFAULTS: what `[TEXTMODE]` on applies (`TM_on_defaults`, only from the toggle - New
+  Image sets `TMS.want` itself): `TEXTMODE_SHOW_CHARMAP`, `_CHARMAP_PAGES`, `_CHAR_GRID`,
+  `_CHAR_SNAP` only turn things ON (FALSE leaves them); `_9PX` sets the next ASCII / ANSI layer's
+  cells either way.
+- DEFAULT COLORS: `TEXTMODE_ANSI_FG/BG`, `_PETSCII_FG/BG` - KEEP (-1: DRAW's FG / BG stay) or a
+  palette index, swatches from `TM_HEX_EGA` / `TM_HEX_C64` (`TM_hex_rgb~&`).
+`QA/DRAW.qa.cfg` is rebuilt from DRAW.cfg.default by the harness every launch, so the TEXTMODE
+tests pin `TEXTMODE_9PX=FALSE TEXTMODE_SHOW_CHARMAP=FALSE` and the four colours `-1` in their own
+`QA-OPTIONS`. Dump: `<dump>.settings`
+`SETTM author|group|charmap pages grid snap nine|aFg aBg pFg pBg|editors` and `SETTMB key x y w h`
+per box (viewport px; keys AUTHOR GROUP EDnNAME/PATH/BROWSE/DEL ADD CHARMAP PAGES CHARGRID
+CHARSNAP NINE AFGK AFG0..15 ...). QA `textmode-settings.sh`.
+
+## Delete / INSERT / OVERTYPE (Rick 2026-12-07)
+
+`TM_row_shift slot, c, r, d` (pure, `TOOLS/TEXTMODE.BM`, unit-tested): d -1 cell c goes and the row
+closes up (a blank cell at the end), d 1 a blank cell at c and the last one drops off. Delete with
+no block uses it (-1). `TM_INSERT_MODE` (editor-wide, the Insert key, `ASC(k, 2) = 82` in
+`TM_keyboard%`): `TM_put_char` shifts right first (typed keys, F-keys, the char map); Backspace
+closes the row up. TheDraw letters still overtype. The status bar (`GUI/STATUS.BM`) shows
+`TEXTMODE COL:c ROW:r INS|OVR` while a TEXTMODE layer is edited. Dump `TMINS insert`.
+
+## [CANVAS...]: any size (Rick 2026-12-07)
+
+`TMB_CSIZE` 11 on the Text bar, action 2817 `TM_ACT_CANVAS_SIZE` -> `TM_canvas_size_dialog%` (one
+input box, "160X100", like DRAW's own Resize Canvas; clamped to `TM_MAX_COLS` 400 / `TM_MAX_ROWS`
+2000 / `TM_CANVAS_MAX_PX` 16384 px). The size lives in TMS as `TM_CANVAS_CUSTOM` (3) + `TMS.cols` /
+`.rows` (`TM_canvas_cols%` / `_rows%` read it), so the next layer gets it too. With a layer being
+edited `TM_apply_grid s, 4`: `TM_resize` (top left kept, cells past a new edge dropped, new cells
+blank), the font kept, the canvas refitted; one undo step. Re-editing a layer of an odd size sets
+TMS to CUSTOM at its size (`TM_begin_edit`). The CANVAS dropdown still lists the 3 presets and
+shows the layer's own size when it is none of them. QA `textmode-canvas-size.sh`.
+

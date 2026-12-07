@@ -1369,6 +1369,10 @@ SUB MOUSE_handle_toolbar_status_palette (rawX AS INTEGER, rawY AS INTEGER)
         ' the History palette (GUI/HISTORY-PANEL): its menu
         IF HISTP_right%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE
         IF ACTP_right%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE ' the Actions palette (GUI/ACTIONS-PANEL): its menu
+        ' editing a TEXTMODE layer: a right-click on the canvas is its menu (TOOLS/TEXTMODE-EDIT)
+        IF MOUSE.UI_CHROME_CLICKED% = 0 _ANDALSO CURRENT_TOOL% = TOOL_TEXT _ANDALSO TM_edit_slot% <> 0 THEN
+            IF REGION_hit_test%(rawX%, rawY%) <= REGION_CANVAS THEN TM_menu_open rawX%, rawY%: MOUSE.UI_CHROME_CLICKED% = TRUE
+        END IF
         ' A right-click on the edit / advanced bar does nothing (it once switched the shared
         ' Edge-Mode button PP <-> AA) - but it is chrome, not the canvas
         IF SCRN.showEditBar% AND EDITBAR_is_over_area%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE
@@ -1473,10 +1477,7 @@ SUB MOUSE_handle_b3_dblclick_reset_zoom ()
         clickTime# = TIMER
         IF clickTime# - MOUSE.B3_CLICK_TIME# < 0.3 THEN ' 300ms double-click threshold
             ' Double-click detected - reset zoom and position
-            SCRN.zoom!           = 1.0
-            SCRN.offsetX%        = 0
-            SCRN.offsetY%        = 0
-            SCENE_DIRTY%         = TRUE  ' Force full scene rebuild with new zoom
+            ZOOM_reset                   ' (100 %; a canvas bigger than the view shows its top / left)
             FRAME_IDLE%          = FALSE ' Ensure render runs this frame
             MOUSE.B3_CLICK_TIME# = 0     ' Reset to prevent triple-click triggering
         ELSE
@@ -4745,7 +4746,8 @@ SUB MOUSE_handle_wheel (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS INTEGER
             ' SHIFT+Wheel: vertical pan/scroll the canvas. Reaching here means no
             ' panel and no tool (smart-shape drag, CTRL brush-size, etc.) claimed
             ' the wheel — so the active tool's edit mode has no conflicting binding.
-            SCRN.offsetY% = SCRN.offsetY% + MOUSE.SW% * 40
+            ' (wheel up = -1 shows what is above: the canvas moves down - Rick 2026-12-07)
+            SCRN.offsetY% = SCRN.offsetY% - MOUSE.SW% * 40
             GUI_NEEDS_REDRAW% = TRUE
             SCENE_DIRTY%      = TRUE
             FRAME_IDLE%       = FALSE
@@ -5821,6 +5823,20 @@ FUNCTION MOUSE_handle_gui_early% (rawX AS INTEGER, rawY AS INTEGER)
     IF MOUSE_handle_menubar_click%(rawX%, rawY%) THEN
         MOUSE_handle_gui_early% = TRUE
         EXIT FUNCTION
+    END IF
+
+    ' a right-click on TEXTMODE's [EDITOR...]: the editors + ADD / EDIT / DELETE (TOOLS/TEXTMODE-IO)
+    IF TEXT_BAR.visible% _ANDALSO MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 THEN
+        IF TEXT_BAR_reachable%(rawX%, rawY%) THEN
+            IF TMB_hit%(PSURF_mx%(DP_TEXTBAR, rawX%), PSURF_my%(DP_TEXTBAR, rawY%)) = TMB_EDITOR THEN
+                TM_editor_right
+                MOUSE.UI_CHROME_CLICKED% = TRUE
+                MOUSE.OLD_B1% = MOUSE.B1%: MOUSE.OLD_B2% = MOUSE.B2%: MOUSE.OLD_B3% = MOUSE.B3%
+                GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+                MOUSE_handle_gui_early% = TRUE
+                EXIT FUNCTION
+            END IF
+        END IF
     END IF
 
     ' Handle text bar right-click (FG/BG swatch transparent toggle)

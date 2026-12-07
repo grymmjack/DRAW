@@ -17,7 +17,7 @@
 # NEWIMGO); after OK the dock dump's NEWSET line. Presets go to a scratch
 # XDG_DATA_HOME (QA sandboxes only the config folder).
 #
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_ANSI_FG=-1 TEXTMODE_ANSI_BG=-1 TEXTMODE_PETSCII_FG=-1 TEXTMODE_PETSCII_BG=-1
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== NEW IMAGE: setup options ==="

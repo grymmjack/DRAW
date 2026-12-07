@@ -663,6 +663,18 @@ TYPE DRAW_CONFIG
     TEXT_SYNC_STYLE                 AS INTEGER        ' TRUE = auto-sync TEXT_BAR style toggles when cursor moves
     TEXTMODE_FKEY_SET               AS INTEGER        ' TEXTMODE F1-F12 set: 0-15 PabloDraw's, 16 = the char map row (TOOLS/TEXTMODE-EDIT)
     TEXTMODE_FKEY_ROW               AS INTEGER        ' the char map row set's first character (0-255)
+    TEXTMODE_EDITORS                AS STRING         ' external editors for [EDITOR...]: NAME|PATH;NAME|PATH (TOOLS/TEXTMODE-IO)
+    TEXTMODE_SAUCE_AUTHOR           AS STRING         ' a new TEXTMODE layer's SAUCE author (Settings > TEXTMODE)
+    TEXTMODE_SAUCE_GROUP            AS STRING         ' ... and group
+    TEXTMODE_SHOW_CHARMAP           AS INTEGER        ' [TEXTMODE] on: TRUE shows the Character Map (FALSE leaves it)
+    TEXTMODE_CHARMAP_PAGES          AS INTEGER        ' ... turns its PAGES on (every page stacked)
+    TEXTMODE_CHAR_GRID              AS INTEGER        ' ... the character grid shown
+    TEXTMODE_CHAR_SNAP              AS INTEGER        ' ... turns snapping to it on
+    TEXTMODE_9PX                    AS INTEGER        ' ... ASCII / ANSI layers 9 px cells (FALSE 8 px)
+    TEXTMODE_ANSI_FG                AS INTEGER        ' a new ASCII / ANSI layer's FG / BG (EGA colours 0-15, VGA order; -1 keep DRAW's)
+    TEXTMODE_ANSI_BG                AS INTEGER
+    TEXTMODE_PETSCII_FG             AS INTEGER        ' a new PETSCII layer's FG / BG (the C=64's colours 0-15)
+    TEXTMODE_PETSCII_BG             AS INTEGER
     ' Character Map panel settings
     CHARMAP_VISIBLE                 AS INTEGER        ' TRUE = character map panel visible at startup
     CHARMAP_PANEL_DOCK_EDGE         AS STRING         ' "LEFT" or "RIGHT" (default: "LEFT")

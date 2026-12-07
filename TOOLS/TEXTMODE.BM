@@ -82,7 +82,7 @@ SUB TM_on (slot AS INTEGER, cols AS INTEGER, rows AS INTEGER, cellW AS INTEGER, 
     TM(slot).fontIdx = 0
     TM(slot).curCol = 0: TM(slot).curRow = 0
     TM_FONT(slot) = ""
-    TM_SAUCE(slot) = ""
+    TM_SAUCE(slot) = "": TM_LAST_EXPORT(slot) = ""
     TM_pal_kind slot
     TM_CELLS(slot) = TM_fill_cells$(TM_blank_cell$, CLNG(TM(slot).cols) * TM(slot).rows)
 END SUB
@@ -93,7 +93,7 @@ SUB TM_off (slot AS INTEGER)
     IF slot < 1 _ORELSE slot > TM_POOL THEN EXIT SUB
     TM(slot).active = FALSE
     TM(slot).cols = 0: TM(slot).rows = 0
-    TM_CELLS(slot) = "": TM_FONT(slot) = "": TM_SAUCE(slot) = ""
+    TM_CELLS(slot) = "": TM_FONT(slot) = "": TM_SAUCE(slot) = "": TM_LAST_EXPORT(slot) = ""
 END SUB
 
 FUNCTION TM_ok% (slot AS INTEGER)
@@ -244,6 +244,24 @@ SUB TM_delete_row (slot AS INTEGER, r AS INTEGER)
     w = CLNG(TM(slot).cols) * TM_CELL_BYTES
     at = TM_ofs&(slot, 0, r)
     TM_CELLS(slot) = LEFT$(TM_CELLS(slot), at - 1) + MID$(TM_CELLS(slot), at + w) + TM_fill_cells$(TM_blank_cell$, TM(slot).cols)
+END SUB
+
+''
+' One row's cells from column c on: d = -1 cell c goes, the rest move left and
+' a blank cell comes in at the row's end (Delete); d = 1 a blank cell at c, the
+' rest move right and the last one drops off (typing in INSERT mode).
+SUB TM_row_shift (slot AS INTEGER, c AS INTEGER, r AS INTEGER, d AS INTEGER)
+    DIM at AS LONG, n AS LONG, tail AS STRING
+    IF TM_in%(slot, c, r) = FALSE THEN EXIT SUB
+    at = TM_ofs&(slot, c, r)
+    n = CLNG(TM(slot).cols - c) * TM_CELL_BYTES
+    tail = MID$(TM_CELLS(slot), at, n)
+    IF d < 0 THEN
+        tail = MID$(tail, TM_CELL_BYTES + 1) + TM_blank_cell$
+    ELSE
+        tail = LEFT$(TM_blank_cell$ + tail, n)
+    END IF
+    MID$(TM_CELLS(slot), at, n) = tail
 END SUB
 
 ''
@@ -428,7 +446,7 @@ END FUNCTION
 ''
 ' The 16 EGA / VGA text colours in VGA order (0 black, 1 blue ... 7 grey, +8 bright).
 SUB TM_pal_ega (slot AS INTEGER)
-    TM_pal_hex slot, "000000 0000AA 00AA00 00AAAA AA0000 AA00AA AA5500 AAAAAA 555555 5555FF 55FF55 55FFFF FF5555 FF55FF FFFF55 FFFFFF"
+    TM_pal_hex slot, TM_HEX_EGA
 END SUB
 
 ''
@@ -437,7 +455,7 @@ END SUB
 ' 11 dark grey, 12 grey, 13 light green, 14 light blue, 15 light grey) - the
 ' numbers PETSCII's colour codes and the .seq / .bas exports use.
 SUB TM_pal_c64 (slot AS INTEGER)
-    TM_pal_hex slot, "000000 FFFFFF 813338 75CEC8 8E3C97 56AC4D 2E2C9B EDF171 8E5029 553800 C46C71 4A4A4A 7B7B7B A9FF9F 706DEB B2B2B2"
+    TM_pal_hex slot, TM_HEX_C64
 END SUB
 
 ''
@@ -445,6 +463,12 @@ END SUB
 SUB TM_pal_pet (slot AS INTEGER)
     TM_pal_hex slot, "000000 41FF00"
 END SUB
+
+''
+' Colour i (0-based) of a "RRGGBB RRGGBB ..." list.
+FUNCTION TM_hex_rgb~& (hx AS STRING, i AS INTEGER)
+    TM_hex_rgb~& = _RGB32(VAL("&H" + MID$(hx, i * 7 + 1, 2)), VAL("&H" + MID$(hx, i * 7 + 3, 2)), VAL("&H" + MID$(hx, i * 7 + 5, 2)))
+END FUNCTION
 
 ''
 ' Palette from "RRGGBB RRGGBB ..." (2 to 16 entries; the rest black).

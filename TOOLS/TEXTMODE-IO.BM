@@ -283,6 +283,7 @@ SUB TM_export_dialog
     IF SAVE_target_writable%(fn) = 0 THEN EXIT SUB
     IF TM_export_file%(s, fn) THEN
         IF SAVE_verify_written%(fn) THEN _LOGINFO "TM_export_dialog: written " + fn
+        TM_LAST_EXPORT(s) = fn
     END IF
 END SUB
 
@@ -778,3 +779,266 @@ FUNCTION TM_bas_stream$ (s AS INTEGER, li AS INTEGER)
     NEXT r
     TM_bas_stream$ = o
 END FUNCTION
+
+
+' ---------------------------------------------------------------------------
+' External editors: the Text bar's [EDITOR...] (Rick 2026-12-07). The list is
+' CFG.TEXTMODE_EDITORS = "NAME|PATH;NAME|PATH" (a PATH may be a command on the
+' PATH: moebius-xbin). The layer is exported (to where [EXPORT] last wrote it,
+' else a cache file) and the editor started on that file.
+' ---------------------------------------------------------------------------
+
+' The list's parts (t: a list string - CFG.TEXTMODE_EDITORS, or Settings'
+' copy): how many, editor k's "NAME|PATH" / name / path (1-based; "" none).
+FUNCTION TM_edl_count% (t AS STRING)
+    DIM i AS INTEGER, n AS INTEGER
+    IF LEN(t) = 0 THEN EXIT FUNCTION
+    n = 1
+    FOR i = 1 TO LEN(t)
+        IF ASC(t, i) = 59 THEN n = n + 1
+    NEXT i
+    TM_edl_count% = n
+END FUNCTION
+
+FUNCTION TM_edl_entry$ (t AS STRING, k AS INTEGER)
+    DIM i AS INTEGER, p AS INTEGER, q AS INTEGER
+    p = 1
+    IF k < 1 _ORELSE LEN(t) = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO k - 1
+        q = INSTR(p, t, ";"): IF q = 0 THEN EXIT FUNCTION
+        p = q + 1
+    NEXT i
+    q = INSTR(p, t, ";"): IF q = 0 THEN q = LEN(t) + 1
+    TM_edl_entry$ = MID$(t, p, q - p)
+END FUNCTION
+
+FUNCTION TM_edl_name$ (t AS STRING, k AS INTEGER)
+    DIM e AS STRING, i AS INTEGER
+    e = TM_edl_entry$(t, k): i = INSTR(e, "|")
+    IF i THEN TM_edl_name$ = LEFT$(e, i - 1) ELSE TM_edl_name$ = e
+END FUNCTION
+
+FUNCTION TM_edl_path$ (t AS STRING, k AS INTEGER)
+    DIM e AS STRING, i AS INTEGER
+    e = TM_edl_entry$(t, k): i = INSTR(e, "|")
+    IF i THEN TM_edl_path$ = MID$(e, i + 1) ELSE TM_edl_path$ = e
+END FUNCTION
+
+''
+' List t with editor k set (count + 1: added; an empty name or path: deleted).
+FUNCTION TM_edl_put$ (t AS STRING, k AS INTEGER, nm AS STRING, pth AS STRING)
+    DIM n AS INTEGER, i AS INTEGER, r AS STRING, e AS STRING
+    n = TM_edl_count%(t)
+    FOR i = 1 TO _MAX(n, k)
+        e = ""
+        IF i = k THEN
+            IF LEN(TM_ed_clean$(nm)) _ANDALSO LEN(TM_ed_clean$(pth)) THEN e = TM_ed_clean$(nm) + "|" + TM_ed_clean$(pth)
+        ELSEIF i <= n THEN
+            e = TM_edl_entry$(t, i)
+        END IF
+        IF LEN(e) THEN
+            IF LEN(r) THEN r = r + ";"
+            r = r + e
+        END IF
+    NEXT i
+    TM_edl_put$ = r
+END FUNCTION
+
+' The same for DRAW's own list (CFG.TEXTMODE_EDITORS).
+FUNCTION TM_ed_count%
+    TM_ed_count% = TM_edl_count%(CFG.TEXTMODE_EDITORS)
+END FUNCTION
+
+FUNCTION TM_ed_name$ (k AS INTEGER)
+    TM_ed_name$ = TM_edl_name$(CFG.TEXTMODE_EDITORS, k)
+END FUNCTION
+
+FUNCTION TM_ed_path$ (k AS INTEGER)
+    TM_ed_path$ = TM_edl_path$(CFG.TEXTMODE_EDITORS, k)
+END FUNCTION
+
+' The list's separators out of a name / path.
+FUNCTION TM_ed_clean$ (t AS STRING)
+    DIM r AS STRING, i AS INTEGER
+    FOR i = 1 TO LEN(t)
+        IF ASC(t, i) <> 59 _ANDALSO ASC(t, i) <> 124 THEN r = r + MID$(t, i, 1)
+    NEXT i
+    TM_ed_clean$ = _TRIM$(r)
+END FUNCTION
+
+''
+' Set DRAW's editor k (count + 1: add one; an empty name: delete it), save DRAW.cfg.
+SUB TM_ed_put (k AS INTEGER, nm AS STRING, pth AS STRING)
+    DIM t AS STRING
+    t = CFG.TEXTMODE_EDITORS
+    CFG.TEXTMODE_EDITORS = TM_edl_put$(t, k, nm, pth)
+    CONFIG_save
+    TEXT_BAR.needsRedraw% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+' A name for a picked program: its file name without the extension.
+FUNCTION TM_ed_default_name$ (pth AS STRING)
+    DIM b AS STRING, i AS INTEGER
+    b = pth
+    i = _MAX(_INSTRREV(b, "/"), _INSTRREV(b, "\")): IF i THEN b = MID$(b, i + 1)
+    i = _INSTRREV(b, "."): IF i > 1 THEN b = LEFT$(b, i - 1)
+    b = TM_ed_clean$(b)
+    IF b = "" THEN b = "EDITOR"
+    TM_ed_default_name$ = b
+END FUNCTION
+
+''
+' [EDITOR...]: none yet - pick one (then open); one - open in it; several -
+' the list (a right-click on a name: edit / delete it).
+SUB TM_editor_click
+    DIM n AS INTEGER, k AS INTEGER
+    n = TM_ed_count%
+    IF n = 0 THEN
+        k = TM_ed_add%
+    ELSEIF n = 1 THEN
+        k = 1
+    ELSE
+        k = TM_ed_menu%(FALSE)
+    END IF
+    IF k >= 1 THEN TM_ed_open k
+END SUB
+
+''
+' A right-click on [EDITOR...]: every editor (a click opens in it), then ADD
+' EDITOR... (only adds it).
+SUB TM_editor_right
+    DIM k AS INTEGER
+    k = TM_ed_menu%(TRUE)
+    IF k >= 1 THEN TM_ed_open k
+END SUB
+
+''
+' The editors as a menu at the pointer (withAdd: + ADD EDITOR...): the editor
+' left-clicked (0 none). A right-click on one: its EDIT / DELETE menu.
+FUNCTION TM_ed_menu% (withAdd AS INTEGER)
+    DIM n AS INTEGER, i AS INTEGER, k AS INTEGER, v AS INTEGER
+    k = TM_ed_count%
+    POPUP_MENU_clear_items
+    FOR i = 1 TO k
+        POPUP_MENU_set_item n, TM_ed_name$(i), "", i, 0: n = n + 1
+    NEXT i
+    IF withAdd THEN
+        IF k THEN POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+        POPUP_MENU_set_item n, "ADD EDITOR...", "", 1000, 0: n = n + 1
+    END IF
+    DRAW_MODAL_RPICK = TRUE
+    v = DRAW_modal_menu%(n, _MOUSEX, _MOUSEY, "tmeditors")
+    DRAW_MODAL_RPICK = FALSE
+    MOUSE_cleanup_after_dialog TRUE
+    IF v = 1000 THEN
+        IF DRAW_MODAL_RIGHT = 0 THEN v = TM_ed_add%
+        EXIT FUNCTION
+    END IF
+    IF v < 1 _ORELSE v > k THEN EXIT FUNCTION
+    IF DRAW_MODAL_RIGHT THEN TM_ed_row_menu v: EXIT FUNCTION
+    TM_ed_menu% = v
+END FUNCTION
+
+''
+' A right-click on editor k in the list: EDIT EDITOR... / DELETE.
+SUB TM_ed_row_menu (k AS INTEGER)
+    DIM n AS INTEGER, v AS INTEGER
+    POPUP_MENU_clear_items
+    POPUP_MENU_set_item n, TM_ed_name$(k), "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "EDIT EDITOR...", "", 1, 0: n = n + 1
+    POPUP_MENU_set_item n, "DELETE", "", 2, 0: n = n + 1
+    v = DRAW_modal_menu%(n, _MOUSEX, _MOUSEY, "tmeditor")
+    MOUSE_cleanup_after_dialog TRUE
+    SELECT CASE v
+        CASE 1: TM_ed_edit k
+        CASE 2: STATUS_flash "TEXTMODE: EDITOR " + TM_ed_name$(k) + " DELETED": TM_ed_put k, "", ""
+    END SELECT
+END SUB
+
+''
+' EDIT EDITOR...: its name, then its path (a program, or a command on the PATH).
+SUB TM_ed_edit (k AS INTEGER)
+    DIM nm AS STRING, pth AS STRING
+    POINTER_hide_for_dialog
+    nm = DRAW_input_box$("EDIT EDITOR", "NAME:", TM_ed_name$(k), "MOEBIUS")
+    IF LEN(_TRIM$(nm)) THEN pth = DRAW_input_box$("EDIT EDITOR", "PATH - A PROGRAM, OR A COMMAND ON THE PATH:", TM_ed_path$(k), "moebius-xbin")
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF LEN(_TRIM$(nm)) = 0 _ORELSE LEN(_TRIM$(pth)) = 0 THEN EXIT SUB
+    TM_ed_put k, nm, pth
+END SUB
+
+''
+' ADD EDITOR...: pick the program; named by its file name (Settings > TEXTMODE
+' or EDIT EDITOR... renames it). Its number, 0 cancelled.
+FUNCTION TM_ed_add%
+    DIM fn AS STRING, n AS INTEGER
+    POINTER_hide_for_dialog
+    fn = DRAW_open_file$("ADD TEXTMODE EDITOR", "", "All files (*)|*", 0)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF LEN(_TRIM$(fn)) = 0 THEN EXIT FUNCTION
+    n = TM_ed_count% + 1
+    TM_ed_put n, TM_ed_default_name$(fn), fn
+    IF TM_ed_count% >= n THEN TM_ed_add% = n: STATUS_flash "TEXTMODE: EDITOR " + TM_ed_name$(n) + " ADDED"
+END FUNCTION
+
+''
+' Where the layer goes for an editor: [EXPORT]'s last file when it is one an
+' editor reads, else <cache>/TEXTMODE-EDIT/<layer name>.ans (.seq: PETSCII).
+FUNCTION TM_ed_file$ (s AS INTEGER)
+    DIM f AS STRING, ext AS STRING, i AS INTEGER, b AS STRING, d AS STRING, r AS STRING, c AS INTEGER
+    f = TM_LAST_EXPORT(s)
+    i = _INSTRREV(f, "."): IF i THEN ext = LCASE$(MID$(f, i))
+    IF ext = ".ans" _ORELSE ext = ".asc" _ORELSE ext = ".bin" _ORELSE ext = ".seq" THEN TM_ed_file$ = f: EXIT FUNCTION
+    b = RTRIM$(LAYERS(TM_slot_layer%(s)).name)
+    i = _INSTRREV(b, "."): IF i > 1 THEN b = LEFT$(b, i - 1)
+    FOR i = 1 TO LEN(b)
+        c = ASC(b, i)
+        IF (c >= 48 _ANDALSO c <= 57) _ORELSE (c >= 65 _ANDALSO c <= 90) _ORELSE (c >= 97 _ANDALSO c <= 122) _ORELSE c = 45 THEN r = r + CHR$(c) ELSE r = r + "_"
+    NEXT i
+    IF r = "" THEN r = "textmode"
+    d = PATHS_cache$("TEXTMODE-EDIT")
+    PATHS_ensure_dir d
+    TM_ed_file$ = d + "/" + r + _IIF(TM(s).kind = TM_KIND_PETSCII, ".seq", ".ans")
+END FUNCTION
+
+''
+' Export the layer and start editor k on the file.
+SUB TM_ed_open (k AS INTEGER)
+    DIM s AS INTEGER, fn AS STRING
+    s = TM_io_slot%
+    IF s = 0 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "OPEN IN EDITOR", "Edit a TEXTMODE layer (or pick one in the Layers panel) to open it in an editor."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    fn = TM_ed_file$(s)
+    IF TM_export_file%(s, fn) = 0 THEN STATUS_flash "TEXTMODE: COULD NOT WRITE " + fn: EXIT SUB
+    TM_ed_launch TM_ed_path$(k), fn
+    STATUS_flash "TEXTMODE: OPENED IN " + TM_ed_name$(k) + " (" + fn + ")"
+END SUB
+
+''
+' Start program pth on file fn, not waiting for it (~/ is the home folder; a
+' macOS .app opens with open -a).
+SUB TM_ed_launch (pth AS STRING, fn AS STRING)
+    DIM q AS STRING, p AS STRING
+    q = CHR$(34): p = pth
+    IF LEFT$(p, 2) = "~/" THEN p = ENVIRON$("HOME") + MID$(p, 2)
+    _LOGINFO "TM_ed_launch: " + p + " " + fn
+    $IF WIN THEN
+        SHELL _DONTWAIT "start " + q + q + " " + q + p + q + " " + q + fn + q
+    $ELSEIF MAC THEN
+        IF LCASE$(RIGHT$(p, 4)) = ".app" THEN
+            SHELL _DONTWAIT "open -a " + q + p + q + " " + q + fn + q
+        ELSE
+            SHELL _DONTWAIT q + p + q + " " + q + fn + q + " >/dev/null 2>&1 &"
+        END IF
+    $ELSE
+        SHELL _DONTWAIT q + p + q + " " + q + fn + q + " >/dev/null 2>&1 &"
+    $END IF
+END SUB

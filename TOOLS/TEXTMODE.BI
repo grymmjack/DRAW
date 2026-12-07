@@ -31,6 +31,9 @@ CONST TM_F_EMPTY = 2   ' nothing drawn: neither glyph nor BG (a cell never writt
 CONST TM_KIND_ASCII = 0
 CONST TM_KIND_ANSI = 1
 CONST TM_KIND_PETSCII = 2
+' The palettes as RRGGBB lists (TM_pal_hex; Settings > TEXTMODE's colour rows, TM_hex_rgb~&)
+CONST TM_HEX_EGA = "000000 0000AA 00AA00 00AAAA AA0000 AA00AA AA5500 AAAAAA 555555 5555FF 55FF55 55FFFF FF5555 FF55FF FFFF55 FFFFFF"
+CONST TM_HEX_C64 = "000000 FFFFFF 813338 75CEC8 8E3C97 56AC4D 2E2C9B EDF171 8E5029 553800 C46C71 4A4A4A 7B7B7B A9FF9F 706DEB B2B2B2"
 
 ' how a block lands (T / O / U)
 CONST TM_BLEND_OVER = 0        ' every block cell replaces the one under it
@@ -56,6 +59,7 @@ DIM SHARED TM(1 TO TM_POOL) AS TM_OBJ
 DIM SHARED TM_CELLS(1 TO TM_POOL) AS STRING  ' cols * rows * TM_CELL_BYTES
 DIM SHARED TM_FONT(1 TO TM_POOL) AS STRING   ' FONT_LIST display name ("QB64 8x16", "PETSCII unshifted 8x8")
 DIM SHARED TM_SAUCE(1 TO TM_POOL) AS STRING  ' the SAUCE record as fields (TM_sauce_get$ / _set)
+DIM SHARED TM_LAST_EXPORT(1 TO TM_POOL) AS STRING ' where [EXPORT] last wrote it: [EDITOR...] opens that file (TOOLS/TEXTMODE-IO)
 DIM SHARED TM_PAL(1 TO TM_POOL, 0 TO TM_PAL_N - 1) AS _UNSIGNED LONG
 
 ' CP437 glyph maps for flips / rotation (TM_glyph_maps_init): the glyph that looks

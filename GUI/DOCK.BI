@@ -175,6 +175,7 @@ TYPE DOCK_UI_OBJ
     menuMyp   AS INTEGER ' TRUE: the MyPaint palette's group dropdown instead (GUI/MYPAINT-PANEL)
     menuHist  AS INTEGER ' TRUE: the History palette's right-click menu instead (GUI/HISTORY-PANEL)
     menuActs  AS INTEGER ' TRUE: the Actions palette's right-click menu instead (GUI/ACTIONS-PANEL)
+    menuTm    AS INTEGER ' TRUE: TEXTMODE's right-click menu on the canvas instead (TOOLS/TEXTMODE-EDIT)
     menuJust  AS INTEGER ' opened this frame: the press that opened it is not a pick
     menuX     AS INTEGER
     menuY     AS INTEGER
@@ -246,6 +247,8 @@ DIM SHARED DOCK_RZ AS DOCK_RZ_OBJ
 ' they change, with a sequence number - the QA dock tests read it to find where
 ' to grab and drop (QA/dock-lib.sh).
 DIM SHARED DOCK_DUMP_PATH AS STRING
+DIM SHARED DRAW_MODAL_RPICK AS INTEGER ' set by a caller: DRAW_modal_menu%'s right-click on a row picks it too (GUI/GJ-DIALOG-SCALE)
+DIM SHARED DRAW_MODAL_RIGHT AS INTEGER ' ... and then TRUE: that pick was a right-click
 ' The scene was rebuilt (SCREEN_render saw SCENE_DIRTY / CANVAS_DIRTY): the QA dump's
 ' per-frame pixel lines (ANIMC, MVBB / MVBA / MVBK) are recomputed only when this or
 ' the rest of their signature changes (DOCK_anim_pixels$) - a 64-frame sheet with big

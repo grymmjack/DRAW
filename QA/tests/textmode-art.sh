@@ -10,7 +10,7 @@
 # TMBC id x y w (bar units = viewport px at Auto); TMBDD x y w h; TMG slot cols
 # rows cellW cellH kind ice nine curCol curRow |font.
 # QA-TIMEOUT: 1100
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_ANSI_FG=-1 TEXTMODE_ANSI_BG=-1 TEXTMODE_PETSCII_FG=-1 TEXTMODE_PETSCII_BG=-1
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
@@ -98,6 +98,19 @@ tm_pick 3 1
 tbf_read() { local l; l=$(grep -m1 '^TMBF ' "$DK_DUMP"); read -r _ BF_X BF_Y BF_W BF_FITS _ <<< "${l%%|*}"; BF_NAME=${l#*|}; }
 tbf_read
 [[ "$BF_NAME" == "QB64 8x8" ]] && pass "... the Text bar's font list shows it (QB64 8x8)" || fail "font list after 80X50: [$BF_NAME]"
+cg_read() { read -r _ CG_W CG_H _ <<< "$(grep -m1 '^CHARGRID ' "$DK_DUMP")"; }
+cg_read
+[[ "$CG_W $CG_H" == "8 8" ]] && pass "... the character grid: 8 x 8 cells" || fail "character grid after 80X50 _FONT 8: $CG_W x $CG_H"
+# a font shift that resizes the canvas zooms it to 100 % (Rick 2026-12-07: a zoom kept from the
+# old size scales the cells unevenly) - CANVR is the canvas on screen in viewport px
+tm_pick 4 0
+[[ "$G_CH $CV_W $CV_H $CR_W" == "16 640 800 640" ]] && pass "80X50 + _FONT 16: 640 x 800 at 100 %" || fail "80x50 _FONT 16: cell h $G_CH canvas $CV_W x $CV_H on screen $CR_W wide"
+read -r _ _ _ TB_Y _ TB_H _ <<< "$(grep -m1 '^TEXTBAR ' "$DK_DUMP")" # (- 1: the view starts on the bar's edge row, as a fit's does)
+(( CR_Y >= TB_Y + TB_H - 1 )) && pass "... its top shows below the Text bar (canvas y $CR_Y, bar ends $(( TB_Y + TB_H )))" || fail "640 x 800 at 100 %: canvas top $CR_Y under the Text bar (ends $(( TB_Y + TB_H )))"
+cg_read
+[[ "$CG_W $CG_H" == "8 16" ]] && pass "... the character grid follows the font: 8 x 16 (Rick 2026-12-07: it stayed 8 x 8)" || fail "character grid after _FONT 16: $CG_W x $CG_H"
+screenshot "textmode-80x50-font16"
+tm_pick 4 1
 tm_pick 3 0
 [[ "$G_COLS $G_ROWS $G_CW $G_CH $CV_W $CV_H $TM_FONTSEL" == "80 25 8 16 640 400 0" ]] && pass "CANVAS 80X25: _FONT 16 again, 80 x 25 of 8 x 16" || fail "80x25: $G_COLS x $G_ROWS $G_CW x $G_CH canvas $CV_W x $CV_H font $TM_FONTSEL"
 # a fixed-cell font off the Text bar's own font list becomes the layer's font
@@ -126,12 +139,17 @@ tkey Left; tkey Left; ttype "Y"
 [[ "$(tr_row 1 | cut -c1-8)" == "..HELYO." ]] && pass "typing over a cell replaces it (no insert)" || fail "overwrite: [$(tr_row 1 | cut -c1-8)]"
 tkey Up; tkey Up; tkey Up
 [[ "$G_CC $G_CR" == "6 0" ]] && pass "arrows stop at the top edge (6, 0)" || fail "up x3: $G_CC,$G_CR"
+# Home / End (Rick 2026-12-07): onto the row's first / last character; again: the edge
 tkey End
-(( G_CC == 0 )) && pass "End on an empty row: column 0" || fail "End on row 0: $G_CC"
+(( G_CC == G_COLS - 1 )) && pass "End on an empty row: the right edge ($G_CC)" || fail "End on row 0: $G_CC (cols $G_COLS)"
 tkey Down; tkey End
-(( G_CC == 7 )) && pass "End: past the row's last character (7)" || fail "End on row 1: $G_CC"
+(( G_CC == 6 )) && pass "End: onto the row's last character (6)" || fail "End on row 1: $G_CC"
+tkey End
+(( G_CC == G_COLS - 1 )) && pass "End again: the right edge" || fail "End x2: $G_CC (cols $G_COLS)"
 tkey Home
-(( G_CC == 0 )) && pass "Home: column 0" || fail "Home: $G_CC"
+(( G_CC == 2 )) && pass "Home: onto the row's first character (2)" || fail "Home: $G_CC"
+tkey Home
+(( G_CC == 0 )) && pass "Home again: the left edge" || fail "Home x2: $G_CC"
 for i in 1 2 3 4 5 6 7 8 9 10 11 12; do key Down; done; wait_for 0.4 "down x12"; dk_park; dk_settle; tm_read
 (( G_CR == 13 )) && pass "Down x12: row 13, past any text (no line end to stop at)" || fail "down x12: row $G_CR"
 tkey Tab
@@ -140,10 +158,23 @@ tkey Return
 [[ "$G_CC $G_CR" == "0 14" ]] && pass "Enter: the start of the next row" || fail "Enter: $G_CC,$G_CR"
 cell_click 6 1; tkey BackSpace
 [[ "$(tr_row 1 | cut -c1-8)" == "..HEL.O." && "$G_CC" == 5 ]] && pass "Backspace clears the cell to the left and steps there" || fail "backspace: [$(tr_row 1 | cut -c1-8)] cursor $G_CC"
+# Delete (Rick 2026-12-07): the cell at the cursor goes, the rest of the row moves left
 tkey Delete
-[[ "$(tr_row 1 | cut -c1-8)" == "..HEL.O." ]] && pass "Delete on an empty cell: nothing" || fail "delete: [$(tr_row 1 | cut -c1-8)]"
+[[ "$(tr_row 1 | cut -c1-8)" == "..HELO.." && "$G_CC" == 5 ]] && pass "Delete: the cell at the cursor goes, the row moves left (cursor stays)" || fail "delete: [$(tr_row 1 | cut -c1-8)] cursor $G_CC"
 tkey Left; tkey Delete
-[[ "$(tr_row 1 | cut -c1-8)" == "..HE..O." && "$G_CC" == 4 ]] && pass "Delete clears the cell under the cursor (cursor stays)" || fail "delete: [$(tr_row 1 | cut -c1-8)] cursor $G_CC"
+[[ "$(tr_row 1 | cut -c1-8)" == "..HEO..." && "$G_CC" == 4 ]] && pass "... again on a letter" || fail "delete: [$(tr_row 1 | cut -c1-8)] cursor $G_CC"
+# INSERT / OVERTYPE: the Insert key; INSERT types into the row (it moves right), Backspace closes it up
+tm_ins() { grep -m1 '^TMINS ' "$DK_DUMP" | awk '{print $2}'; }
+[[ "$(tm_ins)" == 0 ]] && pass "OVERTYPE to start (TMINS 0)" || fail "TMINS '$(tm_ins)'"
+tkey Insert
+[[ "$(tm_ins)" == -1 ]] && pass "Insert: INSERT mode" || fail "after Insert: TMINS '$(tm_ins)'"
+ttype "XY"
+[[ "$(tr_row 1 | cut -c1-8)" == "..HEXYO." && "$G_CC" == 6 ]] && pass "INSERT: typing moves the row right" || fail "insert typing: [$(tr_row 1 | cut -c1-8)] cursor $G_CC"
+tkey BackSpace
+[[ "$(tr_row 1 | cut -c1-8)" == "..HEXO.." && "$G_CC" == 5 ]] && pass "INSERT: Backspace closes the row up" || fail "insert backspace: [$(tr_row 1 | cut -c1-8)] cursor $G_CC"
+screenshot "textmode-insert-mode"
+tkey Left; tkey Delete; tkey Insert
+[[ "$(tr_row 1 | cut -c1-8) $(tm_ins)" == "..HEO... 0" ]] && pass "Insert again: OVERTYPE" || fail "back to overtype: [$(tr_row 1 | cut -c1-8)] TMINS '$(tm_ins)'"
 cell_click 0 3; ttype "TEXTMODE ART"
 screenshot "textmode-typed"
 tkey Escape
@@ -153,9 +184,9 @@ cv_click $(( 3 * 8 + 4 )) $(( 3 * 16 + 8 )) # (no grid in the dump while nothing
 
 # --- rows / columns: Alt+arrows insert / delete at the cursor, which stays ---------------
 tkey alt+Right
-[[ "$(tr_row 3 | cut -c1-13)|$(tr_row 1 | cut -c1-8)|$G_CC $G_CR" == "TEX.TMODE.ART|..H.E..O|3 3" ]] && pass "Alt+Right: a column inserted at the cursor (every row), the cursor stays" || fail "alt+right: [$(tr_row 3 | cut -c1-13)] [$(tr_row 1 | cut -c1-8)] cursor $G_CC,$G_CR"
+[[ "$(tr_row 3 | cut -c1-13)|$(tr_row 1 | cut -c1-8)|$G_CC $G_CR" == "TEX.TMODE.ART|..H.EO..|3 3" ]] && pass "Alt+Right: a column inserted at the cursor (every row), the cursor stays" || fail "alt+right: [$(tr_row 3 | cut -c1-13)] [$(tr_row 1 | cut -c1-8)] cursor $G_CC,$G_CR"
 tkey alt+Left
-[[ "$(tr_row 3 | cut -c1-13)|$(tr_row 1 | cut -c1-8)" == "TEXTMODE.ART.|..HE..O." ]] && pass "Alt+Left: the column at the cursor deleted" || fail "alt+left: [$(tr_row 3 | cut -c1-13)] [$(tr_row 1 | cut -c1-8)]"
+[[ "$(tr_row 3 | cut -c1-13)|$(tr_row 1 | cut -c1-8)" == "TEXTMODE.ART.|..HEO..." ]] && pass "Alt+Left: the column at the cursor deleted" || fail "alt+left: [$(tr_row 3 | cut -c1-13)] [$(tr_row 1 | cut -c1-8)]"
 tkey alt+Up
 [[ "$(tr_row 3 | cut -c1-4) $G_CC $G_CR" == ".... 3 3" ]] && pass "Alt+Up: a row inserted at the cursor" || fail "alt+up: [$(tr_row 3 | cut -c1-4)] cursor $G_CC,$G_CR"
 tkey alt+Down
@@ -163,7 +194,7 @@ tkey alt+Down
 cell_click 3 1; tkey alt+Down
 [[ "$(tr_row 1 | cut -c1-4)|$(tr_row 2 | cut -c1-12)" == "....|TEXTMODE.ART" ]] && pass "... the rows below move up" || fail "alt+down row 1: [$(tr_row 1 | cut -c1-4)] [$(tr_row 2 | cut -c1-12)]"
 tkey ctrl+z
-[[ "$(tr_row 1 | cut -c1-8)|$(tr_row 3 | cut -c1-12)" == "..HE..O.|TEXTMODE.ART" ]] && pass "Ctrl+Z puts the row back" || fail "undo row: [$(tr_row 1 | cut -c1-8)] [$(tr_row 3 | cut -c1-12)]"
+[[ "$(tr_row 1 | cut -c1-8)|$(tr_row 3 | cut -c1-12)" == "..HEO...|TEXTMODE.ART" ]] && pass "Ctrl+Z puts the row back" || fail "undo row: [$(tr_row 1 | cut -c1-8)] [$(tr_row 3 | cut -c1-12)]"
 
 # --- colour keys (VGA order): Ctrl / Alt + 0-7 cycling bright, Ctrl+arrows step, Alt+X / Alt+U ---
 [[ "$K_FG $K_BG" == "15 -1" ]] || fail "start colours: FG $K_FG BG $K_BG (wanted 15 -1)"
@@ -233,6 +264,27 @@ tkey Delete
 [[ "$(tr_row 13 | cut -c1-4)" == "...." ]] && pass "Delete clears the block" || fail "delete block: [$(tr_row 13 | cut -c1-4)]"
 tkey ctrl+z
 [[ "$(tr_row 13 | cut -c1-4)" == ".ABC" ]] && pass "Ctrl+Z: back" || fail "undo delete: [$(tr_row 13 | cut -c1-4)]"
+cell_click 1 13; tkey shift+Right; tkey shift+Right; tkey alt+e
+[[ "$(tr_row 13 | cut -c1-4)" == "...." ]] && pass "Alt+E erases the block (null cells)" || fail "alt+e: [$(tr_row 13 | cut -c1-4)]"
+tkey ctrl+z
+[[ "$(tr_row 13 | cut -c1-4)" == ".ABC" ]] && pass "... Ctrl+Z: back" || fail "undo alt+e: [$(tr_row 13 | cut -c1-4)]"
+cell_click 40 20 # (a plain click: no block - Escape with none would end editing)
+# the right-click menu (Rick 2026-12-07): without a block 22 rows, with one 36; its ERASE row = Alt+E
+dmenu() { read -r _ DM_OPEN _ _ DM_X DM_Y DM_W DM_N <<< "$(grep -m1 '^DMENU ' "$DK_DUMP")"; }
+read -r MX MY <<< "$(cell_xy 40 20)"
+right_click $MX $MY; wait_for 0.5 "menu"; dk_park; dk_settle; dmenu
+[[ "$DM_OPEN $DM_N" == "-1 22" ]] && pass "right-click while editing: TEXTMODE's menu (22 rows, no block)" || fail "right-click menu: open $DM_OPEN rows $DM_N"
+screenshot "textmode-menu"
+key Escape; wait_for 0.3 "menu closed"; dk_park; dk_settle; dmenu
+[[ "$DM_OPEN" == "0" ]] || fail "Esc left the menu open"
+cell_click 1 13; tkey shift+Right; tkey shift+Right
+right_click $MX $MY; wait_for 0.5 "menu"; dk_park; dk_settle; dmenu
+[[ "$DM_OPEN $DM_N" == "-1 36" ]] && pass "... with a block: its operations too (36 rows)" || fail "block menu: open $DM_OPEN rows $DM_N"
+screenshot "textmode-menu-block"
+click $(( DM_X + DM_W / 2 )) $(( DM_Y + 102 )); wait_for 0.5 "ERASE"; dk_park; dk_settle; tm_read
+[[ "$(tr_row 13 | cut -c1-4)" == "...." ]] && pass "... its ERASE row erases the block" || fail "menu erase: [$(tr_row 13 | cut -c1-4)]"
+tkey ctrl+z
+[[ "$(tr_row 13 | cut -c1-4)" == ".ABC" ]] || fail "undo menu erase: [$(tr_row 13 | cut -c1-4)]"
 read -r BX1 BY1 <<< "$(cell_xy 2 12)"; read -r BX2 BY2 <<< "$(cell_xy 2 14)"
 cell_click 0 12; tkey shift+Right; tkey shift+Right; tkey shift+Right
 drag $BX1 $BY1 $BX2 $BY2; wait_for 0.4 "drag the block"; dk_park; dk_settle; tm_read
@@ -347,6 +399,7 @@ dk_begin
 canvas_focus b; wait_for 0.3 "brush"
 park_mouse; key question; wait_for 1.0 "palette"; type_text "Browse TheDraw"; wait_for 0.6 "filtered"
 key Return; wait_for 2.5 "TDF browser"
+key Down; key Down; key Down; wait_for 0.3 "the fourth face"
 key Return; wait_for 1.0 "a TDF face picked"
 key t; wait_for 0.6 "text tool"; dk_park; dk_settle; tm_read
 tm_click 1; cv_click 4 8
@@ -358,11 +411,27 @@ ttype "A"; TDF_C1=$G_CC; TDF_INK1=$(tdf_ink "$TDF_C1")
 ttype "B"
 (( G_CC > TDF_C1 + 1 && G_CR == 0 )) && (( $(tdf_ink "$G_CC") > TDF_INK1 )) && pass "B: the next letter beside it (col $G_CC)" || fail "B: cursor $G_CC,$G_CR"
 screenshot "textmode-tdf-ab"
+# Left / Right step letter to letter; Backspace takes the whole last letter (Rick 2026-12-07)
+TDF_C2=$G_CC; TDF_INK2=$(tdf_ink 80)
+tkey Left
+[[ "$G_CC $G_CR" == "$TDF_C1 0" ]] && pass "Left: onto the B's start (col $TDF_C1)" || fail "Left over B: cursor $G_CC,$G_CR (B starts at $TDF_C1)"
+tkey Right
+[[ "$G_CC $G_CR" == "$TDF_C2 0" ]] && pass "Right: past the B again (col $TDF_C2)" || fail "Right over B: cursor $G_CC,$G_CR (B ends at $TDF_C2)"
+tkey BackSpace
+[[ "$G_CC $G_CR" == "$TDF_C1 0" ]] && (( $(tdf_ink 80) == TDF_INK1 )) && pass "Backspace: the whole B goes, the A whole again" || fail "Backspace: cursor $G_CC,$G_CR inked $(tdf_ink 80) (A alone $TDF_INK1)"
+ttype "B"
+(( G_CC == TDF_C2 && $(tdf_ink 80) == TDF_INK2 )) && pass "... B typed again, as before" || fail "B again: cursor $G_CC inked $(tdf_ink 80) (was $TDF_C2 / $TDF_INK2)"
 tkey Return
 [[ "$G_CC $G_CR" == "0 $TDF_ROWS" ]] && pass "Enter: down one letter height ($TDF_ROWS rows)" || fail "Enter: cursor $G_CC,$G_CR (rows $TDF_ROWS)"
 tkey ctrl+z
 (( $(tdf_ink 80) == TDF_INK1 )) && pass "Ctrl+Z: the B goes in one step" || fail "Ctrl+Z: inked $(tdf_ink 80), A alone was $TDF_INK1"
 tkey Escape
+# the dialog again opens on the face in use (Rick 2026-12-07: it went back to the top)
+park_mouse; key question; wait_for 1.0 "palette"; type_text "Browse TheDraw"; wait_for 0.6 "filtered"
+key Return; wait_for 2.5 "TDF browser again"
+key Return; wait_for 1.0 "picked as it opened"; dk_park; dk_settle
+read -r _ TDF_FACE2 _ <<< "$(grep -m1 '^TMTDF ' "$DK_DUMP")"
+[[ "$TDF_FACE2" == "$TDF_FACE" ]] && pass "the TheDraw Fonts dialog opens on the face in use ($TDF_FACE)" || fail "dialog reopened on face $TDF_FACE2, in use $TDF_FACE"
 assert_no_crash
 draw_quit; draw_settle
 

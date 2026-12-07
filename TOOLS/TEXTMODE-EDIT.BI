@@ -31,6 +31,7 @@ DIM SHARED TM_IMG_OK(1 TO TM_POOL) AS INTEGER ' FALSE: rebuild it all before the
 CONST TM_CANVAS_80X25 = 0
 CONST TM_CANVAS_80X50 = 1
 CONST TM_CANVAS_40X25 = 2
+CONST TM_CANVAS_CUSTOM = 3 ' [CANVAS...]: any COLUMNS X ROWS (TMS.cols / .rows) - XBIN and the like (Rick 2026-12-07)
 CONST TM_FONTSEL_16 = 0      ' QB64's _FONT 16 (8x16)
 CONST TM_FONTSEL_8 = 1       ' QB64's _FONT 8 (8x8)
 CONST TM_FONTSEL_PETSCII = 2 ' PETSCII unshifted 8x8 (the PET's own with the PET palette)
@@ -46,11 +47,16 @@ CONST TM_ACT_EXPORT = 2811
 CONST TM_ACT_ICE = 2812
 CONST TM_ACT_NINE = 2813
 CONST TM_ACT_SAUCE = 2814
+CONST TM_ACT_EDITOR = 2815 ' [EDITOR...]: the layer in an external editor (TOOLS/TEXTMODE-IO)
+CONST TM_ACT_SETTINGS = 2816 ' Settings, its TEXTMODE tab
+CONST TM_ACT_CANVAS_SIZE = 2817 ' [CANVAS...]: any COLUMNS X ROWS
 
 TYPE TM_SET_OBJ
     want    AS INTEGER ' TEXTMODE is on: the Text tool makes / edits TEXTMODE layers
     kind    AS INTEGER ' TM_KIND_*
     canvas  AS INTEGER ' TM_CANVAS_*
+    cols    AS INTEGER ' TM_CANVAS_CUSTOM's size
+    rows    AS INTEGER
     fontSel AS INTEGER ' TM_FONTSEL_*
     ice     AS INTEGER
     nineCol AS INTEGER
@@ -68,6 +74,17 @@ CONST TM_PETSCII_TTF_SIZE = 8
 ' One global undo step per editing session (HISTORY_KIND_TEXTMODE): the
 ' layer and its grid when the editing began (TM_content$, the cursor left out).
 DIM SHARED TM_SESSION_ID AS LONG
+' The TheDraw letters typed in a run (TM_tdf_type%; Rick 2026-12-07): Backspace at
+' the last one's end takes it away (its covered cells back - letters overlap), Left /
+' Right step letter to letter. Kept while the letters are untouched (TM_TDFL_OVER).
+CONST TM_TDFL_MAX = 256
+DIM SHARED TM_TDFL_N AS INTEGER
+DIM SHARED TM_TDFL_S(1 TO TM_TDFL_MAX) AS INTEGER     ' the slot
+DIM SHARED TM_TDFL_C(1 TO TM_TDFL_MAX) AS INTEGER     ' its top left cell
+DIM SHARED TM_TDFL_R(1 TO TM_TDFL_MAX) AS INTEGER
+DIM SHARED TM_TDFL_ADV(1 TO TM_TDFL_MAX) AS INTEGER   ' the cursor's step past it
+DIM SHARED TM_TDFL_UNDER(1 TO TM_TDFL_MAX) AS STRING  ' the cells it covered (a block; "" a space)
+DIM SHARED TM_TDFL_OVER(1 TO TM_TDFL_MAX) AS STRING   ' its cells as laid
 ' held keys with repeat (TM_rep%): down last frame, when it last fired, the wait
 DIM SHARED TM_REP_WAS(0 TO 63) AS INTEGER
 DIM SHARED TM_REP_T(0 TO 63) AS DOUBLE
@@ -113,6 +130,18 @@ TYPE TM_FLOAT_OBJ
     dr0    AS INTEGER
 END TYPE
 DIM SHARED TMFLT AS TM_FLOAT_OBJ
+
+' The right-click menu while editing (TM_menu_build / _do; the DOCK menu shows it,
+' Rick 2026-12-07): two variants, with a block / float and without.
+DIM SHARED TM_INSERT_MODE AS INTEGER ' Insert key: TRUE types in INSERT mode (the row moves right), FALSE OVERTYPE (R4-25)
+DIM SHARED TM_MENU_NEXT AS INTEGER ' set before DOCK_menu_open: the next menu is TEXTMODE's
+CONST TMM_ROW_INS = 1, TMM_ROW_DEL = 2, TMM_COL_INS = 3, TMM_COL_DEL = 4
+CONST TMM_ALL = 5, TMM_DESEL = 6, TMM_BLOCK = 7, TMM_MOVE = 8
+CONST TMM_COPY = 9, TMM_CUT = 10, TMM_PASTE = 11, TMM_PASTE_STAMP = 12
+CONST TMM_FILL = 13, TMM_ERASE = 14, TMM_STAMP = 15, TMM_ROT = 16, TMM_FLIPX = 17, TMM_FLIPY = 18
+CONST TMM_BL_T = 19, TMM_BL_O = 20, TMM_BL_U = 21
+CONST TMM_FG_PREV = 22, TMM_FG_NEXT = 23, TMM_BG_PREV = 24, TMM_BG_NEXT = 25, TMM_PICK = 26, TMM_SWAP = 27
+CONST TMM_TDF = 28
 DIM SHARED TMFLT_BLK AS STRING  ' the lifted block (TM_block_make$)
 DIM SHARED TMFLT_BASE AS STRING ' the grid's cells without it
 DIM SHARED TM_CLIP AS STRING    ' Ctrl+C / Ctrl+X: the copied block

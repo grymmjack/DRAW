@@ -229,7 +229,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Wheel` | Zoom in/out at cursor (not while drawing a stroke with Pen Control's MOUSE tab on WHEEL: then it turns the stroke's pressure) |
 | `Hold Z + 1…9` | Zoom preset 100 / 200 / 300 / 400 / 500 / 600 / 700 / 800 / 1600% |
 | `Hold Z + 0` | Zoom 3200% |
-| `Shift+Wheel` | Vertical pan |
+| `Shift+Wheel` | Vertical pan (wheel up shows what is above) |
 | `Shift+Arrows` (no selection, not the Move tool) | Pan viewport |
 | `M-Click + Drag` | Pan canvas |
 | `Space + L-Drag` | Pan canvas |
@@ -477,16 +477,18 @@ Outside an active edit, `Alt+U` picks up the style at the cursor and `Alt+V` pas
 `L-Click cell` select glyph · `Wheel` scroll · `Ctrl+Wheel` zoom (50%–400%) · `L-Click [x] PAGES` (bottom bar) stacks the font's pages to fill the panel, or one page with ◄ ► · hover a cell: code / codepoint / font metrics on the status bar · CHAR button toggles Character Mode · `Alt+U` pick FG+BG from glyph under cursor. In Character Mode: arrows move a *virtual cursor*; F1–F12 insert ANSI block chars (░▒▓█▀▄▌▐■·); DOT/RECT tools fill cells with the glyph.
 
 ### TEXTMODE ART (while editing a TEXTMODE layer)
-Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid layer (ASCII / ANSI / PETSCII), or click an existing one to edit it. Typing **overwrites** the cell at the cursor, using DRAW's FG / BG. On a PETSCII layer, letters become screen codes. With a TheDraw font picked, each letter stamps its block of cells. Colour numbers are VGA order (0 black 1 blue 2 green 3 cyan 4 red 5 magenta 6 brown 7 grey, +8 bright); PETSCII uses the C=64's own (0 black 1 white 2 red 3 cyan 4 purple 5 green 6 blue 7 yellow, 8-15 orange … light grey).
+Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid layer (ASCII / ANSI / PETSCII), or click an existing one to edit it. Typing **overwrites** the cell at the cursor, using DRAW's FG / BG (or, in INSERT mode, pushes the rest of the row right). On a PETSCII layer, letters become screen codes. With a TheDraw font picked, each letter stamps its block of cells. Colour numbers are VGA order (0 black 1 blue 2 green 3 cyan 4 red 5 magenta 6 brown 7 grey, +8 bright); PETSCII uses the C=64's own (0 black 1 white 2 red 3 cyan 4 purple 5 green 6 blue 7 yellow, 8-15 orange … light grey).
 
 | Keys | Action |
 |------|--------|
 | `←`/`→`/`↑`/`↓` | Move the cursor anywhere on the grid; with a block marked or floating, move it |
-| `Home` / `End` / `PgUp` / `PgDn` | Row start / past the row's last character / a page up / down |
+| `Home` / `End` / `PgUp` / `PgDn` | Onto the row's first / last character, pressed again the left / right edge / a page up / down |
 | `Shift+`arrows · `Alt+B` · `Drag` | Mark a block (`Alt+B` starts, then ends it) |
 | `L-Click` | Cursor to that cell (a click on another TEXTMODE layer edits that one) |
-| `Enter` / `Tab` / `Backspace` | Next row (a TheDraw letter's height) / next 8-column tab stop / clear the cell to the left |
-| `Delete` | Clear the cell, or the marked block |
+| `Enter` / `Tab` / `Backspace` | Next row (a TheDraw letter's height) / next 8-column tab stop / clear the cell to the left, in INSERT mode closing the row up (a TheDraw letter just typed: the whole letter, what it covered comes back) |
+| `←` / `→` (TheDraw font) | Over a typed TheDraw letter: its start / end |
+| `Delete` | Delete the cell at the cursor, the rest of the row moving left (with a marked block: clear the block) |
+| `Insert` | INSERT / OVERTYPE: in INSERT, typing pushes the rest of the row right. The status bar shows `INS` / `OVR` beside the cursor's `COL:` / `ROW:` |
 | `Alt+↑` / `Alt+↓` | Insert / delete a row at the cursor (held: repeats) |
 | `Alt+→` / `Alt+←` | Insert / delete a column at the cursor |
 | `Ctrl+0`…`7` / `Alt+0`…`7` | FG / BG colour n; press again for n + 8 |
@@ -501,9 +503,10 @@ Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid 
 | `Ctrl+Alt+V` · `Alt+S` | Paste as a stamp · float a copy of the block as a stamp |
 | `Space` (stamp) · `T` / `O` / `U` | Stamp a copy here · float blend: transparent / over / under |
 | `Alt+F` | Fill the block with the character and FG / BG |
+| `Alt+E` | Erase the block (null cells - black) |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo within the editing session (afterwards the whole session is one undo step) |
 
-Bar: `[IMPORT]` .ans .asc .nfo .diz .bin .xb .tnd .seq · `[EXPORT]` .ans .asc .bin (with SAUCE), PETSCII .seq, a QB64 .bas that redraws the screen · `[EDIT SAUCE]` title / author / group / date / font / comments + iCE, 8 / 9 px, aspect · `CANVAS` 80X25 / 80X50 / 40X25 (each brings its font: _FONT 16 / _FONT 8, PETSCII its own) · `FONT` _FONT 16 / _FONT 8 / PETSCII, or any bitmap font from the font list · `[ICE COLOR]` · `[9PX]`.
+Bar: `[IMPORT]` .ans .asc .nfo .diz .bin .xb .tnd .seq · `[EXPORT]` .ans .asc .bin (with SAUCE), PETSCII .seq, a QB64 .bas that redraws the screen · `[EDITOR...]` opens the layer in an external editor (Moebius, PabloDraw ...: exported to the last `[EXPORT]` file, else a cache file; none set up yet: pick the program; several: pick from the list; right-click: the editors + ADD EDITOR..., right-click an editor: EDIT EDITOR... / DELETE; DRAW.cfg `TEXTMODE_EDITORS`) · `[EDIT SAUCE]` title / author / group / date / font / comments + iCE, 8 / 9 px, aspect · `CANVAS` 80X25 / 80X50 / 40X25 (each brings its font: _FONT 16 / _FONT 8, PETSCII its own) · `[CANVAS...]` any COLUMNS X ROWS (e.g. 160X100 for an XBIN, up to 400 x 2000), resized from the top left - cells past a new edge go, new ones are blank, the font is kept · `FONT` _FONT 16 / _FONT 8 / PETSCII, or any bitmap font from the font list · `[ICE COLOR]` · `[9PX]`.
 
 ### Fonts
 Middle-click the Text toolbar icon → load TTF/OTF. **TheDraw (TDF)** fonts: `[TDF]` text-bar button / Tools → TheDraw Font / palette `tdf`. Browser keys: type filter · `Tab` cycle focus · `↑/↓` move · `PgUp/PgDn` page · `Home/End` first/last · `F2` favorite · `Enter` use · `Esc` cancel. **CBF** (color bitmap) fonts chosen from the font dropdown.
