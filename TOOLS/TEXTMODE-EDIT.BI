@@ -33,6 +33,7 @@ CONST TM_CANVAS_40X25 = 2
 CONST TM_FONTSEL_16 = 0      ' QB64's _FONT 16 (8x16)
 CONST TM_FONTSEL_8 = 1       ' QB64's _FONT 8 (8x8)
 CONST TM_FONTSEL_PETSCII = 2 ' PETSCII unshifted 8x8 (the PET's own with the PET palette)
+CONST TM_FONTSEL_OTHER = -1  ' another fixed-cell font, picked off the Text bar's font list (TMS_FONT)
 
 ' actions (GUI/COMMAND.BM: CASE 2800 TO 2829 -> TM_action)
 CONST TM_ACT_TOGGLE = 2800
@@ -55,6 +56,13 @@ TYPE TM_SET_OBJ
 END TYPE
 DIM SHARED TMS AS TM_SET_OBJ
 TMS.kind = TM_KIND_ANSI
+DIM SHARED TMS_FONT AS STRING     ' TM_FONTSEL_OTHER's font (a FONT_LIST name)
+DIM SHARED TM_FONT_SYNC AS INTEGER ' TRUE while TEXTMODE sets the Text bar's font list itself
+' PETSCII on the Text bar's font list (Rick 2026-12-07): Style's C=64 TrueType font at 8 px, its
+' PETSCII screen codes at U+EE00 (unshifted) / U+EF00 (shifted) - the character map's first
+' Unicode page. The layer itself still draws with the PETSCII bitmap fonts.
+CONST TM_PETSCII_TTF = "C64 Pro v1.0 STYLE"
+CONST TM_PETSCII_TTF_SIZE = 8
 
 ' One global undo step per editing session (HISTORY_KIND_TEXTMODE): the
 ' layer and its grid when the editing began (TM_content$, the cursor left out).

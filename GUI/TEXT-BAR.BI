@@ -221,6 +221,7 @@ TYPE TEXT_BAR_OBJ
 END TYPE
 
 DIM SHARED TEXT_BAR            AS TEXT_BAR_OBJ
+DIM SHARED TEXT_BAR_FONT_SUB_PHANTOM AS INTEGER ' pointer on the font folder flyout's invisible half row (set by hover, read by click)
 ' The open dropdowns' boxes as last drawn (viewport px): POPUP_reblit_to_screen0
 ' puts them back over the docked panels, which draw on screen 0 after the GUI
 ' layer (Rick 2026-11-16: the font list went under a top dock row).

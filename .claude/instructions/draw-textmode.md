@@ -96,6 +96,28 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   edited, the bar shows and changes that layer, and `TM_begin_edit` syncs `TMS` from it.
   `TM_apply_grid` mode 2 (CANVAS / kind) resizes and sets the font; mode 1 (FONT) sets only the
   font; mode 3 (9PX) changes neither. All three then remap the palette and refit.
+- **Fonts (Rick, 2026-12-07):**
+  - A CANVAS pick brings its font (`TM_canvas_fontsel%`): 80X25 `_FONT 16`, 80X50 `_FONT 8`, and
+    PETSCII (any canvas) the PETSCII font. ANSI / ASCII 40X25 gets `_FONT 16`.
+  - A font picked off the Text bar's own font list while TEXTMODE is on (`TEXT_BAR_select_font` →
+    `TM_font_picked`) becomes the TEXTMODE font if `TM_font_fits%` (QB64's built-ins, bitmap
+    fonts): the edited layer's (mode 1, undoable), else the next one's. Anything else other than
+    QB64 8x16 / 8x8 / PETSCII is `TM_FONTSEL_OTHER` (-1), named in `TMS_FONT`. TrueType and colour
+    bitmap fonts flash a status hint and change nothing. TheDraw fonts are left alone, because
+    typing stamps them.
+  - The other way, KIND / CANVAS / FONT picks set the font list to the TEXTMODE font
+    (`TM_bar_font_sync`, guarded by `TM_FONT_SYNC`), unless the list holds a TheDraw font.
+  - PETSCII is the exception: the list shows `TM_PETSCII_TTF` ("C64 Pro v1.0 STYLE") at size 8,
+    unless it already holds a C64 TTF (`TM_is_c64_ttf%`) or a PET bitmap font. Picking a C64 TTF
+    off the list sets fontSel PETSCII (the layer itself always draws from the PETSCII bitmap fonts).
+    Both call `CHARMAP_want_unicode`, so the char map opens on its first Unicode page: Style's C=64 fonts put
+    screen code n at U+EE00 + n / U+EF00 + n (unshifted / shifted; v1.0, the one shipped) or
+    U+E000 + n / U+E100 + n (later releases) - `TM_c64_pua_set%` knows both. A click there types
+    `TM_cp_code%` (cp AND 255).
+  - [Linux, QB64-PE v4.6] QB64-PE clips every TrueType glyph to the font's line box, and C64 Pro
+    draws its top row above it, so canvas text in it loses that row at every size (probe:
+    sizes 8-12). The char map draws those cells of a C64 TTF from "PETSCII unshifted /
+    shifted 8x8" instead (`CHARMAP_petscii_cell%`). The TEXTMODE layer is unaffected.
 - **Typing:**
   - A TheDraw face picked on the bar: `TM_tdf_type%` stamps the letter's cells, skipping blank
     ones, and moves past it by width + gap + extra spacing. Enter steps down a letter's height
@@ -148,6 +170,7 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
 | `TMB` | on kind canvas fontSel ice nine dd editSlot |
 | `TMBC` | id x y w |
 | `TMBDD` | x y w h |
+| `TMBF` | x y w fits \|name (the Text bar's font button and font; fits -1 = TEXTMODE can draw it) |
 | `TMG` | slot cols rows cellW cellH kind ice nine curCol curRow \|font |
 | `TMR` | row \|cells (`.` blank, 32-126 as is, `#` other) |
 | `TMC` | col row ch fg bg flags (the cell **left** of the cursor) |

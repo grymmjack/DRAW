@@ -33,7 +33,11 @@ cv_click() { # canvas px X Y -> click there on screen
     cv_read; click $(( CR_X + $1 * CR_W / CV_W )) $(( CR_Y + $2 * CR_H / CV_H )); wait_for 0.4 "click canvas $1,$2"; dk_park; dk_settle; tm_read
 }
 cell_click() { cv_click $(( $1 * G_CW + G_CW / 2 )) $(( $2 * G_CH + G_CH / 2 )); } # COL ROW of the edited grid
-tr_row() { grep -m1 "^TMR $1 " "$DK_DUMP" | sed 's/^[^|]*|//'; } # ROW -> its cells as text
+tr_row() { # ROW -> its cells as text (retried: DRAW may be rewriting the dump just then)
+    local l n
+    for n in 1 2 3 4 5; do l=$(grep -m1 "^TMR $1 " "$DK_DUMP" 2>/dev/null) && break; sleep 0.1; done
+    sed 's/^[^|]*|//' <<< "$l"
+}
 tkey() { key "$@"; wait_for 0.25 "key $*"; dk_park; dk_settle; tm_read; }
 ttype() { type_text "$1"; wait_for 0.5 "type $1"; dk_park; dk_settle; tm_read; }
 tm_shown() { local i s=""; for i in "$@"; do grep -q "^TMBC $i " "$DK_DUMP" && s+="$i "; done; echo "${s% }"; }
@@ -57,7 +61,7 @@ tm_pick 2 2
 tm_pick 2 1
 [[ "$TM_KIND $TM_CANVAS $TM_FONTSEL" == "1 0 0" ]] && pass "back to ANSI: 80X25, _FONT 16" || fail "ANSI again: kind $TM_KIND canvas $TM_CANVAS font $TM_FONTSEL"
 tm_pick 3 1
-(( TM_CANVAS == 1 )) && pass "CANVAS list: 80X50" || fail "canvas pick: $TM_CANVAS"
+[[ "$TM_CANVAS $TM_FONTSEL" == "1 1" ]] && pass "CANVAS list: 80X50 brings _FONT 8" || fail "canvas pick: canvas $TM_CANVAS font $TM_FONTSEL"
 tm_click 3; screenshot "textmode-bar-canvas-list"
 (( TM_DD == 3 )) && pass "the CANVAS list opens" || fail "dd $TM_DD"
 key Escape; wait_for 0.3 "close"; dk_park; dk_settle; tm_read
@@ -89,6 +93,27 @@ tm_click 8
 [[ "$G_NINE $G_CW $CV_W" == "-1 9 360" ]] && pass "9PX: 9 px cells, the canvas 360 wide" || fail "9px: nine $G_NINE cell w $G_CW canvas w $CV_W"
 tm_click 8; tm_pick 3 0; tm_pick 4 0
 [[ "$G_COLS $G_ROWS $G_CW $G_CH $CV_W $CV_H" == "80 25 8 16 640 400" ]] && pass "back to 80 x 25 of 8 x 16, 640 x 400" || fail "back: $G_COLS x $G_ROWS $G_CW x $G_CH canvas $CV_W x $CV_H"
+tm_pick 3 1
+[[ "$G_COLS $G_ROWS $G_CW $G_CH $CV_W $CV_H $TM_FONTSEL" == "80 50 8 8 640 400 1" ]] && pass "CANVAS 80X50 on the layer: _FONT 8, 80 x 50 cells of 8 x 8, 640 x 400" || fail "80x50: $G_COLS x $G_ROWS $G_CW x $G_CH canvas $CV_W x $CV_H font $TM_FONTSEL"
+tbf_read() { local l; l=$(grep -m1 '^TMBF ' "$DK_DUMP"); read -r _ BF_X BF_Y BF_W BF_FITS _ <<< "${l%%|*}"; BF_NAME=${l#*|}; }
+tbf_read
+[[ "$BF_NAME" == "QB64 8x8" ]] && pass "... the Text bar's font list shows it (QB64 8x8)" || fail "font list after 80X50: [$BF_NAME]"
+tm_pick 3 0
+[[ "$G_COLS $G_ROWS $G_CW $G_CH $CV_W $CV_H $TM_FONTSEL" == "80 25 8 16 640 400 0" ]] && pass "CANVAS 80X25: _FONT 16 again, 80 x 25 of 8 x 16" || fail "80x25: $G_COLS x $G_ROWS $G_CW x $G_CH canvas $CV_W x $CV_H font $TM_FONTSEL"
+# a fixed-cell font off the Text bar's own font list becomes the layer's font
+tbf_read; BF_N=0
+while (( BF_N < 80 )); do
+    scroll_down $(( BF_X + 8 )) $(( BF_Y + 6 )); dk_settle; tbf_read; BF_N=$(( BF_N + 1 ))
+    [[ "$BF_FITS" == "-1" && "$BF_NAME" != "QB64 8x16" ]] && break # (the first one that fits: one undo step)
+done
+dk_park; dk_settle; tm_read; TMGF=$(grep -m1 '^TMG ' "$DK_DUMP" | sed 's/^[^|]*|//')
+BF_SEL=-1; [[ "$BF_NAME" == "QB64 8x8" ]] && BF_SEL=1; [[ "$BF_NAME" == PETSCII* ]] && BF_SEL=2
+[[ "$BF_FITS" == "-1" && "$TMGF" == "$BF_NAME" && "$TM_FONTSEL" == "$BF_SEL" ]] && pass "a font off the font list ($BF_NAME, $BF_N wheel steps) is the layer's font, $G_CW x $G_CH cells" || fail "font list pick: [$BF_NAME] fits $BF_FITS layer [$TMGF] fontSel $TM_FONTSEL"
+screenshot "textmode-font-list-pick"
+tkey ctrl+z; TMGF=$(grep -m1 '^TMG ' "$DK_DUMP" | sed 's/^[^|]*|//')
+[[ "$TMGF $G_CW $G_CH" == "QB64 8x16 8 16" ]] && pass "Ctrl+Z: back to QB64 8x16" || fail "undo font: [$TMGF] $G_CW x $G_CH"
+tm_pick 4 0; tbf_read
+[[ "$BF_NAME" == "QB64 8x16" ]] && pass "FONT _FONT 16: the font list follows" || fail "font list after _FONT 16: [$BF_NAME]"
 
 # --- the free cursor: typing overwrites, arrows / keys go anywhere -------------------------
 cell_click 2 1
@@ -300,6 +325,16 @@ else
     tkey F2
     [[ "$(tmc_ch)" == "$(( CM_ROW + 1 ))" ]] && pass "F2: the row's second character" || fail "F2 typed $(tmc_ch)"
     screenshot "textmode-charmap-fkeys"
+    # PETSCII: the font list goes to C64 Pro at 8 px, the char map to its screen-code page (U+E000)
+    tm_pick 2 2; wait_for 2.0 "unicode scan"; dk_settle; tbf_read
+    read -r _ CU_UNI CU_PG _ CU_CP CU_GW CU_GH <<< "$(grep -m1 '^CMAPU ' "$DK_DUMP")"
+    [[ "$BF_NAME|$CU_UNI $CU_PG $CU_CP" == "C64 Pro v1.0 STYLE|-1 0 60993" ]] && pass "kind PETSCII: C64 Pro on the font list, the char map on its screen-code page (cell 65 = U+EE41)" || fail "PETSCII font list [$BF_NAME] CMAPU $CU_UNI $CU_PG cp $CU_CP"
+    [[ "$CU_GW $CU_GH" == "8 8" ]] && pass "... its glyphs whole 8 x 8 cells (the PETSCII bitmap font's)" || fail "glyph 65: $CU_GW x $CU_GH"
+    read -r _ CM_X CM_Y CM_W CM_H <<< "$(grep -m1 '^CMAPV ' "$DK_DUMP")"
+    cell_click 1 1
+    click $(( CM_X + CM_W / 2 )) $(( CM_Y + CM_H / 2 )); wait_for 0.5 "click U+EE41"; dk_park; dk_settle; tm_read
+    [[ "$(tmc_ch) $G_KIND" == "65 2" ]] && pass "a click on U+EE41 types screen code 65 on the PETSCII layer" || fail "U+EE41 click: typed $(tmc_ch) kind $G_KIND"
+    screenshot "textmode-charmap-petscii"
 fi
 tkey Escape
 assert_no_crash

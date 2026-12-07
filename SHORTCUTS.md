@@ -474,7 +474,7 @@ View → Smart Guides (visibility) · Edit → Snap Smart Guides (snap).
 Outside an active edit, `Alt+U` picks up the style at the cursor and `Alt+V` pastes it.
 
 ### Character Map (`Ctrl+M`)
-`L-Click cell` select glyph · CHAR button toggles Character Mode · `Alt+U` pick FG+BG from glyph under cursor. In Character Mode: arrows move a *virtual cursor*; F1–F12 insert ANSI block chars (░▒▓█▀▄▌▐■·); DOT/RECT tools fill cells with the glyph.
+`L-Click cell` select glyph · `Wheel` scroll · `Ctrl+Wheel` zoom (50%–400%) · `L-Click [x] PAGES` (bottom bar) stacks the font's pages to fill the panel, or one page with ◄ ► · hover a cell: code / codepoint / font metrics on the status bar · CHAR button toggles Character Mode · `Alt+U` pick FG+BG from glyph under cursor. In Character Mode: arrows move a *virtual cursor*; F1–F12 insert ANSI block chars (░▒▓█▀▄▌▐■·); DOT/RECT tools fill cells with the glyph.
 
 ### TEXTMODE ART (while editing a TEXTMODE layer)
 Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid layer (ASCII / ANSI / PETSCII), or click an existing one to edit it. Typing **overwrites** the cell at the cursor, using DRAW's FG / BG. On a PETSCII layer, letters become screen codes. With a TheDraw font picked, each letter stamps its block of cells. Colour numbers are VGA order (0 black 1 blue 2 green 3 cyan 4 red 5 magenta 6 brown 7 grey, +8 bright); PETSCII uses the C=64's own (0 black 1 white 2 red 3 cyan 4 purple 5 green 6 blue 7 yellow, 8-15 orange … light grey).
@@ -503,7 +503,7 @@ Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid 
 | `Alt+F` | Fill the block with the character and FG / BG |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo within the editing session (afterwards the whole session is one undo step) |
 
-Bar: `[IMPORT]` .ans .asc .nfo .diz .bin .xb .tnd .seq · `[EXPORT]` .ans .asc .bin (with SAUCE), PETSCII .seq, a QB64 .bas that redraws the screen · `[EDIT SAUCE]` title / author / group / date / font / comments + iCE, 8 / 9 px, aspect · `CANVAS` 80X25 / 80X50 / 40X25 · `FONT` _FONT 16 / _FONT 8 / PETSCII · `[ICE COLOR]` · `[9PX]`.
+Bar: `[IMPORT]` .ans .asc .nfo .diz .bin .xb .tnd .seq · `[EXPORT]` .ans .asc .bin (with SAUCE), PETSCII .seq, a QB64 .bas that redraws the screen · `[EDIT SAUCE]` title / author / group / date / font / comments + iCE, 8 / 9 px, aspect · `CANVAS` 80X25 / 80X50 / 40X25 (each brings its font: _FONT 16 / _FONT 8, PETSCII its own) · `FONT` _FONT 16 / _FONT 8 / PETSCII, or any bitmap font from the font list · `[ICE COLOR]` · `[9PX]`.
 
 ### Fonts
 Middle-click the Text toolbar icon → load TTF/OTF. **TheDraw (TDF)** fonts: `[TDF]` text-bar button / Tools → TheDraw Font / palette `tdf`. Browser keys: type filter · `Tab` cycle focus · `↑/↓` move · `PgUp/PgDn` page · `Home/End` first/last · `F2` favorite · `Enter` use · `Esc` cancel. **CBF** (color bitmap) fonts chosen from the font dropdown.
@@ -1107,7 +1107,7 @@ Everything else is in the **Audio** menu: Sound FX toggle/volume/mute, Music tog
 ## Menu Bar · Command Palette
 
 ### Menu bar
-`Alt` (tap) open/close · `Ctrl+F11` toggle · `←`/`→` navigate menus · `↑`/`↓` items · `Enter` execute · `Esc` close. Each item shows its hotkey; toggles show checkmarks.
+`Alt` (tap) open/close · `Ctrl+F11` toggle · `←`/`→` navigate menus · `↑`/`↓` items · `Enter` execute · `Esc` close. Each item shows its hotkey; toggles show checkmarks. A flyout (`>` / `<` item: the menu bar's, the palette strip's size menu, the Text bar's font folders) has an invisible half row above its first item and below its last: slipping onto it keeps the flyout open but selects nothing, and a click there does nothing.
 
 ### Command Palette (`?`)
 Type to filter (subsequence/fuzzy) · `↑`/`↓` navigate · `Enter` execute · `Esc` close · `Backspace` delete char. **Smart case:** a lowercase query is case-insensitive; an ALL-CAPS query is a case-sensitive acronym match (e.g. `TDF` → the one TheDraw command).

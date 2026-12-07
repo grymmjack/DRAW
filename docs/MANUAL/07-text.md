@@ -110,6 +110,10 @@ Open with `Ctrl+M` for a 16×16 grid of all 256 glyphs in the active font.
 - Click a glyph to insert it (or use it as a custom brush).
 - Dock the panel left or right.
 - Toggle Unicode / CP437 mapping from the **View menu → Charmap Unicode/CP437 Toggle** (or the command palette).
+- `Wheel` scrolls; `Ctrl+Wheel` zooms the cells (50%–400%).
+- **[x] PAGES** in the bottom bar shows the font's pages one under another, filling the panel (scroll with the wheel). Unchecked, the ◄ ► arrows step one page at a time.
+- Hovering a glyph shows it on the status bar: its code (decimal, hex and the character), its Unicode codepoint (for a C=64 font, the PETSCII screen code too), and the font's size, `_FONTHEIGHT`, `_FONTWIDTH`, advance and the glyph's ink box. A bitmap font shows its cell size instead.
+- A C=64 TrueType font (*C64 Pro … STYLE*) keeps its PETSCII pages in Unicode's private area: U+EE00 (unshifted) and U+EF00 (shifted) in the C64 Pro DRAW ships, U+E000 / U+E100 in later releases of the font. The map draws those pages from DRAW's PETSCII bitmap fonts so each glyph shows whole. QB64-PE clips a TrueType glyph to the font's line box, and these fonts draw their top row above it.
 
 > 📸 **Screenshot needed — Character Map panel**
 > - **Setup:** Switch to VGA font, enable Character Mode, open `Ctrl+M`.
@@ -135,7 +139,7 @@ Character Mode treats the canvas *like* a grid of cells. A **TEXTMODE layer** re
 
 1. Pick the Text tool (`T`) and click **`[TEXTMODE]`** on the Text bar. The rest of the TEXTMODE controls appear.
 2. Choose the kind: **ASCII**, **ANSI** (16 colours) or **PETSCII** (C=64 / PET, 40 × 25 of 8 × 8).
-3. Choose **CANVAS** (80X25, 80X50, 40X25) and **FONT** (_FONT 16, _FONT 8, PETSCII).
+3. Choose **CANVAS** (80X25, 80X50, 40X25). Each canvas brings its font: 80X25 gets _FONT 16, 80X50 gets _FONT 8, and PETSCII uses its own font. **FONT** (_FONT 16, _FONT 8, PETSCII) changes the font afterwards. Any fixed-cell (bitmap) font picked from the Text bar's font list works as well. TrueType fonts can't draw cells, so picking one leaves the TEXTMODE font as it was.
 4. Click the canvas. A TEXTMODE layer is made at the top left, and the canvas is sized to the grid. DRAW asks first if that would cut pixels off your picture layers.
 
 Click a TEXTMODE layer later to edit it again. `Esc` finishes; the whole editing session is then one undo step.

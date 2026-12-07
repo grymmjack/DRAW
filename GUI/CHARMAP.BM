@@ -127,16 +127,10 @@ FUNCTION CHARMAP_effective_font_size% ()
     DIM fontSize  AS INTEGER
     DIM minSize   AS INTEGER
     DIM maxSize   AS INTEGER
-    DIM zoomLevel AS SINGLE
 
+    ' (the font's own size: CHARMAP_ZOOM_LEVEL scales the drawn cells and glyphs)
     fontSize% = TEXT_BAR.selectedSize%
     IF fontSize% < 4 THEN fontSize% = 8
-
-    zoomLevel! = CFG.CHARMAP_ZOOM_LEVEL!
-    IF zoomLevel! < 0.25 THEN zoomLevel! = 0.25
-    IF zoomLevel! > 4.0 THEN zoomLevel! = 4.0
-    fontSize% = INT(fontSize% * zoomLevel! + 0.5)
-    IF fontSize% < 1 THEN fontSize% = 1
 
     minSize% = CFG.CHARMAP_MIN_FONT_SIZE%
     maxSize% = CFG.CHARMAP_MAX_FONT_SIZE%
@@ -300,7 +294,7 @@ END FUNCTION
 FUNCTION CHARMAP_row_count% ()
     DIM cols AS INTEGER
     cols%              = CHARMAP_cells_per_row%
-    CHARMAP_row_count% = (CHARMAP_CELL_COUNT + cols% - 1) \ cols%
+    CHARMAP_row_count% = (CHARMAP_N + cols% - 1) \ cols%
 END FUNCTION
 
 
@@ -414,6 +408,36 @@ END SUB
 
 
 ''
+' Ctrl+Wheel over the map: CHARMAP_ZOOM_LEVEL a step in (dir > 0) or out,
+' 50% - 400% (saved with the config).
+SUB CHARMAP_zoom (dir AS INTEGER)
+    DIM z AS SINGLE, i AS INTEGER, n AS INTEGER, stp(0 TO 7) AS SINGLE
+    stp(0) = 0.5: stp(1) = 0.75: stp(2) = 1: stp(3) = 1.5: stp(4) = 2: stp(5) = 2.5: stp(6) = 3: stp(7) = 4
+    z = CFG.CHARMAP_ZOOM_LEVEL!
+    n = 2
+    FOR i = 0 TO 7
+        IF ABS(stp(i) - z) < 0.01 THEN n = i
+    NEXT i
+    IF ABS(stp(n) - z) >= 0.01 THEN ' (a level set in the config: the nearest step)
+        FOR i = 0 TO 7
+            IF ABS(stp(i) - z) < ABS(stp(n) - z) THEN n = i
+        NEXT i
+    END IF
+    n = n + SGN(dir)
+    IF n < 0 THEN n = 0
+    IF n > 7 THEN n = 7
+    IF ABS(stp(n) - CFG.CHARMAP_ZOOM_LEVEL!) < 0.01 THEN EXIT SUB
+    CFG.CHARMAP_ZOOM_LEVEL! = stp(n)
+    STATUS_flash "CHARACTER MAP ZOOM" + STR$(INT(stp(n) * 100 + 0.5)) + "%"
+    CHARMAP.hoverIdx%     = -1
+    CHARMAP_NEEDS_REDRAW% = TRUE
+    GUI_NEEDS_REDRAW%     = TRUE
+    SCENE_DIRTY%          = TRUE
+    FRAME_IDLE%           = FALSE
+END SUB
+
+
+''
 ' Reset transient panel state (called on file load).
 '
 SUB CHARMAP_reset ()
@@ -430,7 +454,7 @@ END SUB
 '
 SUB CHARMAP_free_cache ()
     DIM i AS INTEGER
-    FOR i% = 0 TO CHARMAP_CELL_COUNT - 1
+    FOR i% = 0 TO CHARMAP_MAX_CELLS - 1
         SAFE_FREEIMAGE CHARMAP_GLYPH(i%)
         CHARMAP_GLYPH(i%)      = 0
         CHARMAP_GLYPH_W(i%)    = 0
@@ -699,11 +723,43 @@ END SUB
 
 
 ''
+' Show the Text bar's font in Unicode mode from page 0: now when the cache is
+' already that font's, else when it is rebuilt for it.
+SUB CHARMAP_want_unicode ()
+    IF CHARMAP.cacheValid% _ANDALSO CHARMAP.cacheFontIdx% = TEXT_BAR.selectedFontIdx% THEN
+        CHARMAP_UNI_PENDING = FALSE
+        IF CHARMAP.unicodeMode% = 0 THEN CHARMAP_toggle_unicode_mode
+    ELSE
+        CHARMAP_UNI_PENDING = TRUE
+        CHARMAP.cacheValid% = FALSE
+    END IF
+END SUB
+
+
+''
+' The bottom bar's [x] PAGES: every page the font has stacked down the map, or
+' one page at a time (the arrows).
+SUB CHARMAP_toggle_pages ()
+    CFG.CHARMAP_SHOW_PAGES% = NOT CFG.CHARMAP_SHOW_PAGES%
+    ' (back to one Unicode page: its 256 cells mapped again)
+    IF CFG.CHARMAP_SHOW_PAGES% = 0 _ANDALSO CHARMAP.unicodeMode% _ANDALSO CHARMAP.unicodeScanDone% _ANDALSO CHARMAP.unicodePageCount% > 0 THEN CHARMAP_set_unicode_page CHARMAP.unicodePage%
+    CHARMAP.selectedIdx%  = CHARMAP_NO_SELECTION
+    CHARMAP.hoverIdx%     = -1
+    CHARMAP.scrollY%      = 0
+    CHARMAP.cacheValid%   = FALSE
+    CHARMAP_NEEDS_REDRAW% = TRUE
+    GUI_NEEDS_REDRAW%     = TRUE
+    FRAME_IDLE%           = FALSE
+    IF CHARMAP.visible% THEN CHARMAP_rebuild_cache
+END SUB
+
+
+''
 ' Return the Unicode codepoint for the currently selected cell.
 ' Returns -1 if nothing is selected.
 '
 FUNCTION CHARMAP_selected_codepoint& ()
-    IF CHARMAP.selectedIdx% < 0 OR CHARMAP.selectedIdx% >= CHARMAP_CELL_COUNT THEN
+    IF CHARMAP.selectedIdx% < 0 OR CHARMAP.selectedIdx% >= CHARMAP_N THEN
         CHARMAP_selected_codepoint& = -1
     ELSE
         CHARMAP_selected_codepoint& = CHARMAP_CODEPOINT(CHARMAP.selectedIdx%)
@@ -751,6 +807,10 @@ SUB CHARMAP_rebuild_cache ()
             CHARMAP_CODEPOINT(rcResetI%) = rcResetI%
         NEXT rcResetI%
     END IF
+    IF CHARMAP_UNI_PENDING THEN ' (asked for with this font: CHARMAP_want_unicode)
+        CHARMAP_UNI_PENDING = FALSE
+        CHARMAP.unicodeMode% = TRUE: CHARMAP.unicodePage% = 0: CHARMAP.unicodeScanDone% = FALSE
+    END IF
 
     ' Free previous cache
     CHARMAP_free_cache
@@ -763,6 +823,7 @@ SUB CHARMAP_rebuild_cache ()
     IF NOT CHARMAP.unicodeMode% THEN
         IF fIdx% >= 0 AND fIdx% < FONT_LIST_COUNT% THEN
             IF FONT_LIST(fIdx%).isBitmapFont THEN
+                CHARMAP_N = CHARMAP_CELL_COUNT: CHARMAP_UNI_BASE = CHARMAP_CELL_COUNT ' (a bitmap font: its 256)
                 CHARMAP_rebuild_cache_bitmap fIdx%
                 EXIT SUB
             END IF
@@ -773,11 +834,13 @@ SUB CHARMAP_rebuild_cache ()
     fHandle& = FONT_LIST_get_handle&(fIdx%, fSize%, "", fMono%, FALSE)
     IF fHandle& < 1 THEN fHandle& = 16 ' Fallback to VGA 8x16
 
-    ' Unicode mode: scan for glyphs and set up page mapping
-    IF CHARMAP.unicodeMode% THEN
+    ' Unicode mode (or SHOW PAGES): scan for glyphs and set up page mapping
+    IF CHARMAP.unicodeMode% _ORELSE CFG.CHARMAP_SHOW_PAGES% THEN
         IF NOT CHARMAP.unicodeScanDone% THEN
             CHARMAP_scan_unicode_glyphs fHandle&
-            IF CHARMAP_FOUND_CP_COUNT& = 0 THEN
+            IF CHARMAP.unicodeMode% = 0 THEN
+                ' (SHOW PAGES in CP437 mode: the found pages follow the CP437 page)
+            ELSEIF CHARMAP_FOUND_CP_COUNT& = 0 THEN
                 ' No Unicode glyphs found — stay in Unicode mode but show empty
                 CHARMAP.unicodePageCount% = 0
                 CHARMAP.unicodePage%      = 0
@@ -788,6 +851,23 @@ SUB CHARMAP_rebuild_cache ()
             ELSE
                 CHARMAP_set_unicode_page CHARMAP.unicodePage%
             END IF
+        END IF
+    END IF
+
+    ' The view: one page of 256 cells - or with SHOW PAGES every page stacked,
+    ' the CP437 page first unless in Unicode mode (cells from CHARMAP_UNI_BASE on
+    ' are Unicode codepoints)
+    IF CHARMAP.unicodeMode% THEN CHARMAP_UNI_BASE = 0 ELSE CHARMAP_UNI_BASE = CHARMAP_CELL_COUNT
+    CHARMAP_N = CHARMAP_CELL_COUNT
+    IF CFG.CHARMAP_SHOW_PAGES% THEN
+        DIM spI AS INTEGER
+        CHARMAP_N = CHARMAP_UNI_BASE + _MIN(CHARMAP_FOUND_CP_COUNT&, CHARMAP_MAX_CELLS - CHARMAP_CELL_COUNT)
+        FOR spI = CHARMAP_UNI_BASE TO CHARMAP_N - 1
+            CHARMAP_CODEPOINT(spI) = CHARMAP_FOUND_CP(spI - CHARMAP_UNI_BASE)
+        NEXT spI
+        IF CHARMAP_N < 1 THEN ' (Unicode mode, nothing found: an empty page)
+            CHARMAP_N = CHARMAP_CELL_COUNT
+            FOR spI = 0 TO CHARMAP_N - 1: CHARMAP_CODEPOINT(spI) = -1: NEXT spI
         END IF
     END IF
 
@@ -812,8 +892,27 @@ SUB CHARMAP_rebuild_cache ()
         cellCount% = CHARMAP_CELL_COUNT
     END IF
 
-    FOR i% = 0 TO CHARMAP_CELL_COUNT - 1
+    ' Style's C=64 fonts: QB64 clips each TrueType glyph to the font's line
+    ' box and theirs rise above it (the top row is lost at every size), so
+    ' their PETSCII pages (TM_c64_pua_set%: unshifted, shifted) are drawn from the
+    ' PETSCII bitmap fonts - the same glyphs, whole
+    DIM cmPetFi(0 TO 1) AS INTEGER
+    cmPetFi(0) = -1: cmPetFi(1) = -1
+    IF CHARMAP_N > CHARMAP_UNI_BASE _ANDALSO TM_is_c64_ttf%(fIdx%) THEN
+        cmPetFi(0) = FONT_LIST_find_by_name%("PETSCII unshifted 8x8")
+        cmPetFi(1) = FONT_LIST_find_by_name%("PETSCII shifted 8x8")
+    END IF
+
+    FOR i% = 0 TO CHARMAP_N - 1
         cellCP& = CHARMAP_CODEPOINT(i%)
+        isUnicode% = (i% >= CHARMAP_UNI_BASE)
+        IF TM_c64_pua_set%(cellCP&) >= 0 THEN
+            IF CHARMAP_petscii_cell%(i%, cmPetFi(TM_c64_pua_set%(cellCP&)), cellCP& AND 255, fSize%) THEN
+                IF CHARMAP_GLYPH_W(i%) > maxGlyphW% THEN maxGlyphW% = CHARMAP_GLYPH_W(i%)
+                IF CHARMAP_GLYPH_H(i%) > maxGlyphH% THEN maxGlyphH% = CHARMAP_GLYPH_H(i%)
+                _CONTINUE
+            END IF
+        END IF
 
         ' Skip empty slots (past end of discovered codepoints)
         IF isUnicode% AND cellCP& < 0 THEN
@@ -1000,7 +1099,7 @@ SUB CHARMAP_rebuild_cache ()
     ' Auto-detect Unicode-only fonts: if most printable ASCII chars (32-126)
     ' are blank (1x1 glyph), the font likely has glyphs only in Unicode
     ' ranges. Auto-switch to Unicode mode.
-    IF NOT isUnicode% THEN
+    IF NOT CHARMAP.unicodeMode% THEN
         DIM blankCount AS INTEGER
         DIM checkI     AS INTEGER
         blankCount% = 0
@@ -1033,6 +1132,34 @@ SUB CHARMAP_rebuild_cache ()
         END IF
     END IF
 END SUB
+''
+' Cell i's glyph as PETSCII bitmap font fi's character code, whole 8 x 8 cells
+' at the font size (8 px each, 16 = twice ...). FALSE: no such font.
+FUNCTION CHARMAP_petscii_cell% (i AS INTEGER, fi AS INTEGER, code AS INTEGER, fSize AS INTEGER)
+    DIM k AS INTEGER, g AS LONG, big AS LONG, oldDest AS LONG
+    IF fi < 0 THEN EXIT FUNCTION
+    k = fSize \ 8: IF k < 1 THEN k = 1
+    g = _NEWIMAGE(8, 8, 32)
+    IF g >= -1 THEN EXIT FUNCTION
+    oldDest = _DEST
+    _DEST g: CLS , _RGBA32(0, 0, 0, 0): _DEST oldDest
+    TEXT_LAYER_draw_bitmap_char fi, CHR$(code), 0, 0, _RGB32(255, 255, 255), g
+    _DEST oldDest
+    IF k > 1 THEN
+        big = _NEWIMAGE(8 * k, 8 * k, 32)
+        IF big < -1 THEN
+            _DONTBLEND big
+            _PUTIMAGE (0, 0)-(8 * k - 1, 8 * k - 1), g, big
+            _BLEND big
+            SAFE_FREEIMAGE g
+            g = big
+        END IF
+    END IF
+    CHARMAP_GLYPH(i) = g
+    CHARMAP_GLYPH_W(i) = _WIDTH(g): CHARMAP_GLYPH_H(i) = _HEIGHT(g): CHARMAP_GLYPH_YOFF(i) = 0
+    CHARMAP_petscii_cell% = TRUE
+END FUNCTION
+
 SUB CHARMAP_rebuild_cache_bitmap (fIdx AS INTEGER)
     DIM fontPath  AS STRING
     DIM gw        AS INTEGER, gh AS INTEGER
@@ -1164,7 +1291,7 @@ END SUB
 ' Select a glyph by index. Deselect on same index.
 '
 SUB CHARMAP_select_glyph (idx AS INTEGER)
-    IF idx% < 0 OR idx% >= CHARMAP_CELL_COUNT THEN
+    IF idx% < 0 OR idx% >= CHARMAP_N THEN
         CHARMAP.selectedIdx% = CHARMAP_NO_SELECTION
     ELSEIF CHARMAP.selectedIdx% = idx% THEN
         CHARMAP.selectedIdx% = CHARMAP_NO_SELECTION ' Deselect toggle
@@ -1180,7 +1307,7 @@ END SUB
 ' Flash a glyph briefly (for typed character feedback).
 '
 SUB CHARMAP_flash_glyph (idx AS INTEGER)
-    IF idx% >= 0 AND idx% < CHARMAP_CELL_COUNT THEN
+    IF idx% >= 0 AND idx% < CHARMAP_N THEN
         CHARMAP.flashIdx%     = idx%
         CHARMAP.flashTimer!   = TIMER
         CHARMAP_NEEDS_REDRAW% = TRUE
@@ -1255,7 +1382,7 @@ FUNCTION CHARMAP_hit_test_cell% (inX AS INTEGER, inY AS INTEGER)
     IF (relY% MOD cellStepY%) >= ch% THEN EXIT FUNCTION
 
     idx% = row% * cols% + col%
-    IF idx% >= 0 AND idx% < CHARMAP_CELL_COUNT THEN
+    IF idx% >= 0 AND idx% < CHARMAP_N THEN
         CHARMAP_hit_test_cell% = idx%
     END IF
 END FUNCTION
@@ -1270,11 +1397,73 @@ SUB CHARMAP_update_hover (rawX AS INTEGER, rawY AS INTEGER)
     IF newHover% <> CHARMAP.hoverIdx% THEN
         CHARMAP.hoverIdx% = newHover%
         IF newHover% >= 0 THEN SOUND_play SND_MENU_HOVER
+        CHARMAP_HOVER_TEXT = CHARMAP_hover_info$(newHover%)
+        STATUS_NEEDS_REDRAW% = TRUE
         CHARMAP_NEEDS_REDRAW% = TRUE
         GUI_NEEDS_REDRAW%     = TRUE
         FRAME_IDLE%           = FALSE
     END IF
 END SUB
+
+
+''
+' The status bar's readout for cell idx ("" = none): its code (CP437 / ASCII),
+' Unicode codepoint (a C=64 font's screen code), the font's px size,
+' _FONTHEIGHT / _FONTWIDTH (0 = proportional) and the glyph's advance, and the
+' glyph's ink box as cached (w x h, rows down from the line's top).
+FUNCTION CHARMAP_hover_info$ (idx AS INTEGER)
+    DIM s AS STRING, cp AS LONG, code AS INTEGER, i AS INTEGER, fi AS INTEGER, fs AS INTEGER
+    DIM fh AS LONG, tmp AS LONG, oldDest AS LONG, oldFont AS LONG, adv AS INTEGER
+    IF idx < 0 _ORELSE idx >= CHARMAP_N THEN EXIT FUNCTION
+    cp = CHARMAP_CODEPOINT(idx)
+    IF cp < 0 THEN EXIT FUNCTION
+    fi = CHARMAP.cacheFontIdx%
+    fs = CHARMAP.cacheFontSize%
+    code = -1
+    IF idx >= CHARMAP_UNI_BASE THEN
+        FOR i = 0 TO 255
+            IF CHARMAP_cp437_to_unicode&(i) = cp THEN code = i: EXIT FOR
+        NEXT i
+    ELSE
+        code = idx: cp = CHARMAP_cp437_to_unicode&(idx)
+    END IF
+    IF code >= 0 THEN
+        s = "CODE" + STR$(code) + " &H" + RIGHT$("0" + HEX$(code), 2)
+        IF code >= 33 _ANDALSO code <= 126 THEN s = s + " " + CHR$(34) + CHR$(code) + CHR$(34)
+    ELSE
+        s = "CELL" + STR$(idx)
+    END IF
+    s = s + "  U+" + RIGHT$("000" + HEX$(cp), _MAX(4, LEN(HEX$(cp))))
+    IF TM_c64_pua_set%(cp) >= 0 _ANDALSO TM_is_c64_ttf%(fi) THEN
+        s = s + " (PETSCII " + _IIF(TM_c64_pua_set%(cp) = 1, "SHIFTED", "UNSHIFTED") + " SCREEN CODE" + STR$(cp AND 255) + ")"
+    END IF
+    IF fi >= 0 _ANDALSO fi < FONT_LIST_COUNT% THEN
+        IF FONT_LIST(fi).isBitmapFont _ANDALSO FONT_LIST(fi).isBuiltIn = 0 THEN
+            s = s + "  BITMAP" + STR$(FONT_LIST(fi).bitmapGlyphW) + "X" + _TRIM$(STR$(FONT_LIST(fi).bitmapGlyphH)) + " PX"
+        ELSE
+            fh = FONT_LIST_get_handle&(fi, fs, "", CHARMAP.cacheMono%, FALSE)
+            IF fh > 0 THEN
+                oldDest = _DEST
+                tmp = _NEWIMAGE(1, 1, 32)
+                IF tmp < -1 THEN
+                    _DEST tmp: oldFont = _FONT: _FONT fh
+                    IF idx >= CHARMAP_UNI_BASE _ORELSE FONT_LIST(fi).isBuiltIn = 0 THEN
+                        _MAPUNICODE cp TO 1: adv = _PRINTWIDTH(CHR$(1)): _MAPUNICODE 1 TO 1
+                    ELSE
+                        adv = _PRINTWIDTH(CHR$(idx))
+                    END IF
+                    _FONT oldFont: _DEST oldDest
+                    SAFE_FREEIMAGE tmp
+                END IF
+                s = s + "  SIZE" + STR$(fs) + " PX  _FONTHEIGHT" + STR$(_FONTHEIGHT(fh)) + "  _FONTWIDTH" + STR$(_FONTWIDTH(fh)) + "  ADVANCE" + STR$(adv)
+            END IF
+        END IF
+    END IF
+    IF CHARMAP_GLYPH(idx) < -1 _ANDALSO CHARMAP_GLYPH_W(idx) > 1 THEN
+        s = s + "  INK" + STR$(CHARMAP_GLYPH_W(idx)) + "X" + _TRIM$(STR$(CHARMAP_GLYPH_H(idx))) + " AT ROW" + STR$(CHARMAP_GLYPH_YOFF(idx))
+    END IF
+    CHARMAP_hover_info$ = s
+END FUNCTION
 
 
 ''
@@ -1297,10 +1486,16 @@ SUB CHARMAP_handle_click (inX AS INTEGER, inY AS INTEGER, btn AS INTEGER)
                 SOUND_play SND_MENU_HOVER
                 EXIT SUB
             END IF
-            ' Rest is page nav (Unicode mode with pages only)
-            IF CHARMAP.unicodeMode% AND CHARMAP.unicodePageCount% > 1 THEN
+            ' Right end: [x] PAGES
+            IF rawX% > CHARMAP.panelX2% - CHARMAP_PAGES_BOX_W THEN
+                CHARMAP_toggle_pages
+                SOUND_play SND_MENU_HOVER
+                EXIT SUB
+            END IF
+            ' Rest is page nav (Unicode mode with pages, one at a time)
+            IF CHARMAP.unicodeMode% AND CHARMAP.unicodePageCount% > 1 AND CFG.CHARMAP_SHOW_PAGES% = 0 THEN
                 DIM navMidX AS INTEGER
-                navMidX% = (CHARMAP.panelX1% + 14 + CHARMAP.panelX2%) \ 2
+                navMidX% = (CHARMAP.panelX1% + 14 + CHARMAP.panelX2% - CHARMAP_PAGES_BOX_W) \ 2
                 IF rawX% < navMidX% THEN
                     CHARMAP_prev_page
                 ELSE
@@ -1315,18 +1510,26 @@ SUB CHARMAP_handle_click (inX AS INTEGER, inY AS INTEGER, btn AS INTEGER)
     cellIdx% = CHARMAP_hit_test_cell%(inX, inY) ' (it maps the pointer itself)
     IF cellIdx% < 0 THEN EXIT SUB
 
-    ' In Unicode mode, skip empty slots
-    IF CHARMAP.unicodeMode% AND CHARMAP_CODEPOINT(cellIdx%) < 0 THEN EXIT SUB
+    ' Skip empty slots (a Unicode page's end)
+    IF CHARMAP_CODEPOINT(cellIdx%) < 0 THEN EXIT SUB
 
     ' Left click = select/deselect glyph (foreground color)
     IF btn% = 1 THEN
+        ' TEXTMODE: every click types its glyph - the same cell twice is not a deselect
+        IF TM_edit_slot% <> 0 THEN CHARMAP.selectedIdx% = CHARMAP_NO_SELECTION
         CHARMAP_select_glyph cellIdx%
         CHARMAP_flash_glyph cellIdx%
 
         ' If a glyph is now selected, route it based on context
         IF CHARMAP.selectedIdx% >= 0 THEN
             SOUND_play SND_FILL
-            IF CHARMAP.unicodeMode% THEN
+            DIM cmTmCode AS INTEGER
+            cmTmCode = -1
+            IF CHARMAP.selectedIdx% >= CHARMAP_UNI_BASE _ANDALSO TM_edit_slot% <> 0 THEN cmTmCode = TM_cp_code%(CHARMAP_CODEPOINT(CHARMAP.selectedIdx%))
+            IF cmTmCode >= 0 THEN
+                ' TEXTMODE, a Unicode cell: the codepoint as the layer's character code (TM_cp_code%)
+                TM_charmap_pick cmTmCode, CHARMAP_cells_per_row%
+            ELSEIF CHARMAP.selectedIdx% >= CHARMAP_UNI_BASE THEN
                 ' Unicode mode → always use custom brush path
                 CHARMAP_copy_glyph_to_custom_brush
             ELSEIF TM_edit_slot% THEN
@@ -1346,8 +1549,8 @@ SUB CHARMAP_handle_click (inX AS INTEGER, inY AS INTEGER, btn AS INTEGER)
         CHARMAP_select_glyph cellIdx%
         CHARMAP_flash_glyph cellIdx%
 
-        ' In Unicode mode, skip empty slots
-        IF CHARMAP.unicodeMode% AND CHARMAP_CODEPOINT(cellIdx%) < 0 THEN EXIT SUB
+        ' Skip empty slots
+        IF CHARMAP_CODEPOINT(cellIdx%) < 0 THEN EXIT SUB
 
         IF CHARMAP.selectedIdx% >= 0 THEN
             SOUND_play SND_FILL
@@ -1372,7 +1575,7 @@ SUB CHARMAP_copy_glyph_to_custom_brush ()
     DIM gw       AS INTEGER, gh AS INTEGER
 
     idx% = CHARMAP.selectedIdx%
-    IF idx% < 0 OR idx% >= CHARMAP_CELL_COUNT THEN EXIT SUB
+    IF idx% < 0 OR idx% >= CHARMAP_N THEN EXIT SUB
     srcImg& = CHARMAP_GLYPH(idx%)
     IF srcImg& >= -1 THEN EXIT SUB ' No valid cache image
 
@@ -1504,9 +1707,9 @@ SUB CHARMAP_render ()
     ' Draw cells
     DIM tmFkeys AS INTEGER
     tmFkeys% = (TM_edit_slot% <> 0)
-    FOR idx% = 0 TO CHARMAP_CELL_COUNT - 1
+    FOR idx% = 0 TO CHARMAP_N - 1
         ' Skip empty Unicode slots
-        IF CHARMAP.unicodeMode% AND CHARMAP_CODEPOINT(idx%) < 0 THEN _CONTINUE
+        IF CHARMAP_CODEPOINT(idx%) < 0 THEN _CONTINUE
 
         row% = idx% \ cols%
         col% = idx% MOD cols%
@@ -1552,10 +1755,9 @@ SUB CHARMAP_render ()
             ' oversized font still shows whole inside its (clamped) cell.
             DIM fitS AS SINGLE
             DIM dw   AS INTEGER, dh AS INTEGER
-            ' Cells are CHARMAP_ZOOM_LEVEL times the glyph box, so only shrink a
-            ' glyph when the fit-clamped cell is smaller than the glyph itself.
+            ' Cells are CHARMAP_ZOOM_LEVEL times the glyph box (the cache holds
+            ' the font's own size): glyphs scale with them, nearest neighbour.
             fitS! = CHARMAP_fit_scale! * CFG.CHARMAP_ZOOM_LEVEL!
-            IF fitS! > 1 THEN fitS! = 1
             IF fitS! < 0.05 THEN fitS! = 0.05
             dw% = INT(gw% * fitS! + 0.5) : IF dw% < 1 THEN dw% = 1
             dh% = INT(gh% * fitS! + 0.5) : IF dh% < 1 THEN dh% = 1
@@ -1642,21 +1844,31 @@ SUB CHARMAP_render ()
             END IF
         END IF
 
+        ' SHOW PAGES: a line over each page's first row
+        IF CFG.CHARMAP_SHOW_PAGES% _ANDALSO col% = 0 _ANDALSO idx% > 0 _ANDALSO idx% >= CHARMAP_UNI_BASE THEN
+            IF (idx% - CHARMAP_UNI_BASE) MOD CHARMAP_CELL_COUNT = 0 _ANDALSO cy% - 1 >= viewportTop% THEN
+                LINE (CHARMAP.gridX%, cy% - 1)-(CHARMAP.gridX% + cols% * (cw% + cp%) - cp% - 1, cy% - 1), THEME.CHARMAP_SELECTED_BG~&
+            END IF
+        END IF
+
         ' Grid lines (right and bottom edges)
         IF cp% > 0 THEN
             gridFg~& = THEME.CHARMAP_GRID_FG~&
-            IF col% < cols% - 1 AND idx% + 1 < CHARMAP_CELL_COUNT THEN
+            IF col% < cols% - 1 AND idx% + 1 < CHARMAP_N THEN
                 LINE (cx% + cw%, bgTop%)-(cx% + cw%, bgBottom%), gridFg~&
             END IF
-            IF idx% + cols% < CHARMAP_CELL_COUNT THEN
+            IF idx% + cols% < CHARMAP_N THEN
                 IF cy% + ch% >= viewportTop% AND cy% + ch% <= viewportBottom% THEN
                     LINE (cx%, cy% + ch%)-(cx% + cw% - 1, cy% + ch%), gridFg~&
                 END IF
             END IF
         END IF
         ' TEXTMODE: the F-key set's characters outlined (TOOLS/TEXTMODE-EDIT)
-        IF tmFkeys% _ANDALSO CHARMAP.unicodeMode% = 0 THEN
+        IF tmFkeys% _ANDALSO idx% < CHARMAP_UNI_BASE THEN
             IF TM_fkey_of%(idx%) THEN LINE (cx%, bgTop%)-(cx% + cw% - 1, bgBottom%), THEME.CHARMAP_FLASH_FG~&, B
+        ELSEIF tmFkeys% _ANDALSO TM_c64_pua_set%(CHARMAP_CODEPOINT(idx%)) >= 0 THEN
+            ' (a C=64 font's screen-code pages: U+E000 / U+EE00 + code)
+            IF TM_fkey_of%(CHARMAP_CODEPOINT(idx%) AND 255) THEN LINE (cx%, bgTop%)-(cx% + cw% - 1, bgBottom%), THEME.CHARMAP_FLASH_FG~&, B
         END IF
     NEXT idx%
 
@@ -1758,13 +1970,22 @@ SUB CHARMAP_render ()
     COLOR navFg~&, modeBg~&
     _UPRINTSTRING (CHARMAP.panelX1% + 4, navBarY% + 3), modeLabel$
 
-    ' Page navigation (Unicode mode with pages)
-    IF CHARMAP.unicodeMode% AND CHARMAP.unicodePageCount% > 0 THEN
+    ' [x] PAGES (right end): every page stacked down the map (CFG.CHARMAP_SHOW_PAGES)
+    DIM pgBoxX AS INTEGER
+    pgBoxX = CHARMAP.panelX2% - CHARMAP_PAGES_BOX_W + 1
+    LINE (pgBoxX + 3, navBarY% + 3)-(pgBoxX + 10, navBarY% + 10), navFg~&, B
+    IF CFG.CHARMAP_SHOW_PAGES% THEN LINE (pgBoxX + 5, navBarY% + 5)-(pgBoxX + 8, navBarY% + 8), navArrowColor~&, BF
+    COLOR navFg~&, navBg~&
+    _UPRINTSTRING (pgBoxX + 13, navBarY% + 3), "PAGES"
+
+    ' Page navigation (Unicode mode with pages, one page at a time)
+    IF CHARMAP.unicodeMode% AND CHARMAP.unicodePageCount% > 0 AND CFG.CHARMAP_SHOW_PAGES% = 0 THEN
         navLabel$ = STR$(CHARMAP.unicodePage% + 1) + "/" + _TRIM$(STR$(CHARMAP.unicodePageCount%))
-        DIM navAreaX1 AS INTEGER
+        DIM navAreaX1 AS INTEGER, navAreaX2 AS INTEGER
         navAreaX1% = CHARMAP.panelX1% + 15
+        navAreaX2 = pgBoxX - 1
         navLabelW% = _PRINTWIDTH(_TRIM$(navLabel$))
-        navLabelX% = navAreaX1% + (CHARMAP.panelX2% - navAreaX1% - navLabelW%) \ 2
+        navLabelX% = navAreaX1% + (navAreaX2 - navAreaX1% - navLabelW%) \ 2
         IF navLabelX% < navAreaX1% + 10 THEN navLabelX% = navAreaX1% + 10
 
         ' Left arrow "<"
@@ -1780,7 +2001,7 @@ SUB CHARMAP_render ()
         ' Right arrow ">"
         IF CHARMAP.unicodePage% < CHARMAP.unicodePageCount% - 1 THEN
             COLOR navArrowColor~&, navBg~&
-            _UPRINTSTRING (CHARMAP.panelX2% - 10, navBarY% + 3), CHR$(16)
+            _UPRINTSTRING (navAreaX2 - 10, navBarY% + 3), CHR$(16)
         END IF
     END IF
 

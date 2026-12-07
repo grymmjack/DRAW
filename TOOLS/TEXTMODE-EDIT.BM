@@ -310,9 +310,11 @@ FUNCTION TM_cur_fontsel%
 END FUNCTION
 
 FUNCTION TM_cur_font_label$
-    DIM i AS INTEGER
+    DIM i AS INTEGER, s AS INTEGER
     i = TM_cur_fontsel%
-    IF i >= 0 THEN TM_cur_font_label$ = TM_fontsel_label$(i) ELSE TM_cur_font_label$ = UCASE$(TM_FONT(TM_edit_slot%))
+    IF i >= 0 THEN TM_cur_font_label$ = TM_fontsel_label$(i): EXIT FUNCTION
+    s = TM_edit_slot%
+    IF s THEN TM_cur_font_label$ = UCASE$(TM_FONT(s)) ELSE TM_cur_font_label$ = UCASE$(TM_fontsel_name$(TM_FONTSEL_OTHER))
 END FUNCTION
 
 FUNCTION TM_kind_label$ (k AS INTEGER)
@@ -341,8 +343,131 @@ FUNCTION TM_fontsel_name$ (f AS INTEGER)
     SELECT CASE f
         CASE TM_FONTSEL_8: TM_fontsel_name$ = "QB64 8x8"
         CASE TM_FONTSEL_PETSCII: TM_fontsel_name$ = TM_petscii_font$
+        CASE TM_FONTSEL_OTHER
+            IF LEN(TMS_FONT) THEN TM_fontsel_name$ = TMS_FONT ELSE TM_fontsel_name$ = "QB64 8x16"
         CASE ELSE: TM_fontsel_name$ = "QB64 8x16"
     END SELECT
+END FUNCTION
+
+''
+' The font a CANVAS choice brings: PETSCII its own font; ANSI / ASCII 80 x 50
+' _FONT 8, else _FONT 16.
+FUNCTION TM_canvas_fontsel% (c AS INTEGER)
+    IF TMS.kind = TM_KIND_PETSCII THEN TM_canvas_fontsel% = TM_FONTSEL_PETSCII: EXIT FUNCTION
+    IF c = TM_CANVAS_80X50 THEN TM_canvas_fontsel% = TM_FONTSEL_8 ELSE TM_canvas_fontsel% = TM_FONTSEL_16
+END FUNCTION
+
+''
+' A font picked off the Text bar's font list while TEXTMODE is on: a fixed-cell
+' one (QB64's built-ins, the bitmap fonts) becomes the TEXTMODE font - of the
+' layer being edited, else the next one. Others (TrueType, TheDraw - typing
+' stamps its letters, colour bitmap fonts) leave the TEXTMODE font alone.
+SUB TM_font_picked (fi AS INTEGER)
+    DIM s AS INTEGER, nm AS STRING, f AS INTEGER
+    IF TM_FONT_SYNC _ORELSE TMS.want = FALSE THEN EXIT SUB
+    IF fi < 0 _ORELSE fi >= FONT_LIST_COUNT% THEN EXIT SUB
+    IF FONT_LIST(fi).isTdfFont THEN EXIT SUB
+    IF TM_is_c64_ttf%(fi) THEN
+        ' a C=64 TrueType font: PETSCII (the layer draws with the PETSCII bitmap font)
+        TMS.fontSel = TM_FONTSEL_PETSCII
+        s = TM_edit_slot%
+        IF s > 0 THEN
+            IF UCASE$(LEFT$(TM_FONT(s), 8)) <> "PETSCII " THEN TM_apply_grid s, 1
+        END IF
+        CHARMAP_want_unicode
+        TEXT_BAR.needsRedraw% = TRUE
+        EXIT SUB
+    END IF
+    IF TM_font_fits%(fi) = FALSE THEN STATUS_flash "TEXTMODE KEEPS ITS FONT: PICK A FIXED-CELL (BITMAP) FONT": EXIT SUB
+    nm = RTRIM$(FONT_LIST(fi).displayName)
+    f = TM_FONTSEL_OTHER
+    IF UCASE$(LEFT$(nm, 8)) = "PETSCII " THEN f = TM_FONTSEL_PETSCII
+    IF UCASE$(nm) = UCASE$(TM_fontsel_name$(TM_FONTSEL_16)) THEN f = TM_FONTSEL_16
+    IF UCASE$(nm) = UCASE$(TM_fontsel_name$(TM_FONTSEL_8)) THEN f = TM_FONTSEL_8
+    TMS.fontSel = f
+    IF f = TM_FONTSEL_OTHER THEN TMS_FONT = nm
+    s = TM_edit_slot%
+    IF s > 0 THEN
+        IF UCASE$(TM_FONT(s)) <> UCASE$(nm) THEN TM_apply_grid s, 1
+    END IF
+    TEXT_BAR.needsRedraw% = TRUE
+END SUB
+
+''
+' The Text bar's font list shows the TEXTMODE font (after a KIND / CANVAS /
+' FONT pick) - unless it holds a TheDraw font, which typing still stamps.
+SUB TM_bar_font_sync
+    DIM fi AS INTEGER, cur AS INTEGER, nm AS STRING
+    cur = TEXT_BAR.selectedFontIdx%
+    IF cur >= 0 _ANDALSO cur < FONT_LIST_COUNT% THEN
+        IF FONT_LIST(cur).isTdfFont THEN EXIT SUB
+    END IF
+    IF TMS.fontSel = TM_FONTSEL_PETSCII THEN
+        ' PETSCII: Style's C=64 font at 8 px, its screen-code page in the character map
+        ' (a PETSCII bitmap font already there - the PET preset's - or a C=64 one stays)
+        IF TM_is_c64_ttf%(cur) THEN CHARMAP_want_unicode: EXIT SUB
+        IF cur >= 0 _ANDALSO cur < FONT_LIST_COUNT% THEN
+            nm = UCASE$(RTRIM$(FONT_LIST(cur).displayName))
+            IF LEFT$(nm, 8) = "PETSCII " _ANDALSO INSTR(nm, "PET 8") > 0 THEN EXIT SUB
+        END IF
+        fi = FONT_LIST_find_by_name%(TM_PETSCII_TTF)
+        IF fi >= 0 THEN
+            TM_FONT_SYNC = TRUE
+            TEXT_BAR_select_font fi
+            TM_FONT_SYNC = FALSE
+            TEXT_BAR.selectedSize% = TM_PETSCII_TTF_SIZE
+            TEXT_BAR_auto_update_line_height
+            CHARMAP_want_unicode
+            EXIT SUB
+        END IF
+    END IF
+    fi = FONT_LIST_find_by_name%(TM_fontsel_name$(TMS.fontSel))
+    IF fi < 0 _ORELSE fi = cur THEN EXIT SUB
+    TM_FONT_SYNC = TRUE
+    TEXT_BAR_select_font fi
+    TM_FONT_SYNC = FALSE
+END SUB
+
+''
+' Is font fi one of Style's C=64 TrueType fonts (C64 Pro, C64 Pro Mono, C64 Elite
+' Mono ...): PETSCII's screen codes in the Private Use Area (TM_c64_pua_set%).
+FUNCTION TM_is_c64_ttf% (fi AS INTEGER)
+    IF fi < 0 _ORELSE fi >= FONT_LIST_COUNT% THEN EXIT FUNCTION
+    IF FONT_LIST(fi).isBuiltIn _ORELSE FONT_LIST(fi).isBitmapFont _ORELSE FONT_LIST(fi).isTdfFont _ORELSE FONT_LIST(fi).isColorBitmapFont THEN EXIT FUNCTION
+    IF UCASE$(LEFT$(RTRIM$(FONT_LIST(fi).displayName), 4)) <> "C64 " THEN EXIT FUNCTION
+    IF INSTR(UCASE$(FONT_LIST(fi).displayName), "STYLE") = 0 THEN EXIT FUNCTION
+    TM_is_c64_ttf% = TRUE
+END FUNCTION
+
+''
+' Which PETSCII set a C=64 TrueType font keeps at codepoint cp: 0 unshifted,
+' 1 shifted, -1 none. Style's fonts put screen code n at one of two bases:
+' U+E000 + n / U+E100 + n (later releases), or U+EE00 + n / U+EF00 + n
+' (C64 Pro v1.0, the one DRAW ships).
+FUNCTION TM_c64_pua_set% (cp AS LONG)
+    TM_c64_pua_set% = -1
+    IF cp >= &HE000& _ANDALSO cp <= &HE1FF& THEN TM_c64_pua_set% = (cp - &HE000&) \ 256
+    IF cp >= &HEE00& _ANDALSO cp <= &HEFFF& THEN TM_c64_pua_set% = (cp - &HEE00&) \ 256
+END FUNCTION
+
+''
+' A character map codepoint (Unicode mode) as the edited TEXTMODE layer's
+' character code, -1 = none: a C=64 font's screen-code pages (U+E000-E3FF or
+' U+EE00-EFFF: the low byte); on a PETSCII layer ASCII as a C=64 types it (TM_ascii_sc%);
+' otherwise the CP437 code that stands for it.
+FUNCTION TM_cp_code% (cp AS LONG)
+    DIM s AS INTEGER, i AS INTEGER
+    TM_cp_code% = -1
+    s = TM_edit_slot%
+    IF s = 0 _ORELSE cp < 0 THEN EXIT FUNCTION
+    IF (cp >= &HE000& _ANDALSO cp <= &HE3FF&) _ORELSE TM_c64_pua_set%(cp) >= 0 THEN TM_cp_code% = cp AND 255: EXIT FUNCTION
+    IF TM(s).kind = TM_KIND_PETSCII THEN
+        IF cp >= 32 _ANDALSO cp < 128 THEN TM_cp_code% = TM_ascii_sc%(cp, INSTR(UCASE$(TM_FONT(s)), "SHIFTED") > 0 _ANDALSO INSTR(UCASE$(TM_FONT(s)), "UNSHIFTED") = 0)
+        EXIT FUNCTION
+    END IF
+    FOR i = 0 TO 255
+        IF CHARMAP_cp437_to_unicode&(i) = cp THEN TM_cp_code% = i: EXIT FUNCTION
+    NEXT i
 END FUNCTION
 
 ''
@@ -386,7 +511,8 @@ SUB TM_action (id AS INTEGER)
             TMS.kind = v
             IF s > 0 _ANDALSO regrid = 0 _ANDALSO TM(s).kind <> v THEN TEXT_UNDO_push: TM(s).kind = v ' (a regrid sets it after its undo point)
         CASE TM_ACT_CANVAS TO TM_ACT_CANVAS + 2
-            TMS.canvas = id - TM_ACT_CANVAS: regrid = 2
+            ' 80 X 25 _FONT 16, 80 X 50 _FONT 8, PETSCII its font (TM_canvas_fontsel%)
+            TMS.canvas = id - TM_ACT_CANVAS: TMS.fontSel = TM_canvas_fontsel%(TMS.canvas): regrid = 2
         CASE TM_ACT_FONT TO TM_ACT_FONT + 2
             TMS.fontSel = id - TM_ACT_FONT: regrid = 1
         CASE TM_ACT_ICE
@@ -401,6 +527,7 @@ SUB TM_action (id AS INTEGER)
             TM_sauce_dialog
     END SELECT
     IF regrid _ANDALSO s > 0 THEN TM_apply_grid s, regrid
+    IF id >= TM_ACT_KIND _ANDALSO id <= TM_ACT_FONT + 2 THEN TM_bar_font_sync
     TEXT_BAR.needsRedraw% = TRUE
     GUI_NEEDS_REDRAW% = TRUE
     FRAME_IDLE% = FALSE
@@ -926,7 +1053,7 @@ SUB TM_begin_edit (li AS INTEGER)
     TM_SESSION_ID = LAYERS(li).historyId&: TM_SESSION_BEFORE = TM_content$(s)
     TM_sel_clear
     ' the bar's FONT / CANVAS from the layer, so a 9PX / FONT change keeps the rest
-    v = TM_cur_fontsel%: IF v >= 0 THEN TMS.fontSel = v
+    TMS.fontSel = TM_cur_fontsel%: IF TMS.fontSel = TM_FONTSEL_OTHER THEN TMS_FONT = TM_FONT(s)
     v = TM_cur_canvas%: IF v >= 0 THEN TMS.canvas = v
     TEXT_BAR.needsRedraw% = TRUE
     FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
