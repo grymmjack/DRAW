@@ -356,29 +356,223 @@ END FUNCTION
 ' command palette. With a TEXTMODE layer being edited they change that layer;
 ' otherwise what the next one is made with (TMS).
 SUB TM_action (id AS INTEGER)
-    DIM s AS INTEGER, v AS INTEGER
+    DIM s AS INTEGER, v AS INTEGER, regrid AS INTEGER
     s = TM_edit_slot%
     SELECT CASE id
         CASE TM_ACT_TOGGLE
             TMS.want = NOT TMS.want
+            ' either way what is being edited is done (off: the TEXTMODE layer;
+            ' on: a plain text box - the next click makes a TEXTMODE layer)
+            IF TEXT.ACTIVE THEN TEXT_commit
         CASE TM_ACT_KIND TO TM_ACT_KIND + 2
             v = id - TM_ACT_KIND
             ' PETSCII is 40 x 25 cells of 8 x 8; leaving it goes back to 80 x 25 of 8 x 16
-            IF v = TM_KIND_PETSCII _ANDALSO TMS.kind <> TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_40X25: TMS.fontSel = TM_FONTSEL_PETSCII
-            IF v <> TM_KIND_PETSCII _ANDALSO TMS.kind = TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_80X25: TMS.fontSel = TM_FONTSEL_16
+            IF v = TM_KIND_PETSCII _ANDALSO TMS.kind <> TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_40X25: TMS.fontSel = TM_FONTSEL_PETSCII: regrid = TRUE
+            IF v <> TM_KIND_PETSCII _ANDALSO TMS.kind = TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_80X25: TMS.fontSel = TM_FONTSEL_16: regrid = TRUE
             TMS.kind = v
             IF s THEN TM(s).kind = v
         CASE TM_ACT_CANVAS TO TM_ACT_CANVAS + 2
-            TMS.canvas = id - TM_ACT_CANVAS
+            TMS.canvas = id - TM_ACT_CANVAS: regrid = TRUE
         CASE TM_ACT_FONT TO TM_ACT_FONT + 2
-            TMS.fontSel = id - TM_ACT_FONT
-            IF s THEN TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1: TM_changed s, 0, 0, 0, 0, TRUE
+            TMS.fontSel = id - TM_ACT_FONT: regrid = TRUE
         CASE TM_ACT_ICE
             IF s THEN TM(s).ice = NOT TM(s).ice: TMS.ice = TM(s).ice: TM_changed s, 0, 0, 0, 0, TRUE ELSE TMS.ice = NOT TMS.ice
         CASE TM_ACT_NINE
-            IF s THEN TM(s).nineCol = NOT TM(s).nineCol: TMS.nineCol = TM(s).nineCol: TM_changed s, 0, 0, 0, 0, TRUE ELSE TMS.nineCol = NOT TMS.nineCol
+            IF s THEN TM(s).nineCol = NOT TM(s).nineCol: TMS.nineCol = TM(s).nineCol: regrid = TRUE ELSE TMS.nineCol = NOT TMS.nineCol
     END SELECT
+    IF regrid _ANDALSO s > 0 THEN TM_apply_grid s
     TEXT_BAR.needsRedraw% = TRUE
     GUI_NEEDS_REDRAW% = TRUE
     FRAME_IDLE% = FALSE
 END SUB
+
+''
+' The bar's CANVAS / FONT (TMS) onto the TEXTMODE layer being edited: its grid
+' resized (cells kept from the top left), its font and cell size, the canvas
+' refitted (asking first when that would cut pixels).
+SUB TM_apply_grid (s AS INTEGER)
+    TEXT_UNDO_push
+    TM_resize s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas)
+    TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s
+    TM_fit_canvas s
+    SCENE_DIRTY% = TRUE
+END SUB
+
+''
+' Is text slot s empty (TEXT_commit / _cancel / _apply delete an empty text
+' layer): no characters - or, for a TEXTMODE layer, every cell blank.
+FUNCTION TM_text_empty% (s AS INTEGER)
+    IF TM_ok%(s) THEN TM_text_empty% = TM_is_blank%(s) ELSE TM_text_empty% = (TEXT_LAYER_DATA(s).charCount <= 0)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Entering TEXTMODE: making / re-editing a TEXTMODE layer, sizing the canvas
+' ---------------------------------------------------------------------------
+
+''
+' The TEXTMODE layer whose grid holds canvas point (x, y), topmost visible
+' first (0 = none). skipLayer: the one being edited.
+FUNCTION TM_layer_at% (x AS LONG, y AS LONG, skipLayer AS INTEGER)
+    DIM li AS INTEGER, s AS INTEGER, gx AS LONG, gy AS LONG
+    FOR li = LAYER_COUNT% TO 1 STEP -1
+        IF li <> skipLayer _ANDALSO LAYERS(li).visible% _ANDALSO LAYERS(li).layerType% = LAYER_TYPE_TEXT THEN
+            s = LAYERS(li).textDataIdx%
+            IF TM_ok%(s) THEN
+                gx = x - TEXT_LAYER_DATA(s).startX: gy = y - TEXT_LAYER_DATA(s).startY
+                IF gx >= 0 _ANDALSO gy >= 0 _ANDALSO gx < CLNG(TM(s).cols) * TM(s).cellW _ANDALSO gy < CLNG(TM(s).rows) * TM(s).cellH THEN TM_layer_at% = li: EXIT FUNCTION
+            END IF
+        END IF
+    NEXT li
+END FUNCTION
+
+''
+' The cell under canvas point (x, y) of slot -> col, row (clamped to the grid).
+SUB TM_cell_at (slot AS INTEGER, x AS LONG, y AS LONG, col AS INTEGER, row AS INTEGER)
+    IF TM(slot).cellW < 1 _ORELSE TM(slot).cellH < 1 THEN col = 0: row = 0: EXIT SUB
+    col = TM_clamp%(INT((x - TEXT_LAYER_DATA(slot).startX) / TM(slot).cellW), 0, TM(slot).cols - 1)
+    row = TM_clamp%(INT((y - TEXT_LAYER_DATA(slot).startY) / TM(slot).cellH), 0, TM(slot).rows - 1)
+END SUB
+
+''
+' The Text tool's press on the canvas, TEXTMODE first (MOUSE_tool_text): TRUE
+' when TEXTMODE took it - a cell of the layer being edited (the cursor goes
+' there), another TEXTMODE layer (re-edited), or, with TEXTMODE on, anywhere
+' else (a new TEXTMODE layer). FALSE leaves the click to the Text tool.
+FUNCTION TM_mouse_press% (x AS LONG, y AS LONG)
+    DIM s AS INTEGER, li AS INTEGER, c AS INTEGER, r AS INTEGER
+    s = TM_edit_slot%
+    IF s THEN
+        TM_cell_at s, x, y, c, r
+        TM_set_cursor s, c, r
+        TM_mouse_press% = TRUE
+        EXIT FUNCTION
+    END IF
+    li = TM_layer_at%(x, y, TEXT.editingTextLayer%)
+    IF li THEN
+        TM_re_edit li
+        s = TM_edit_slot%
+        IF s THEN TM_cell_at s, x, y, c, r: TM_set_cursor s, c, r
+        TM_mouse_press% = TRUE
+        EXIT FUNCTION
+    END IF
+    IF TMS.want = 0 THEN EXIT FUNCTION
+    li = TM_start%
+    s = TM_edit_slot%
+    IF s THEN TM_cell_at s, x, y, c, r: TM_set_cursor s, c, r
+    TM_mouse_press% = TRUE
+END FUNCTION
+
+''
+' The cursor to cell (c, r) (clamped), blink restarted.
+SUB TM_set_cursor (slot AS INTEGER, c AS INTEGER, r AS INTEGER)
+    IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    TM(slot).curCol = TM_clamp%(c, 0, TM(slot).cols - 1)
+    TM(slot).curRow = TM_clamp%(r, 0, TM(slot).rows - 1)
+    TEXT.CURSOR_BLINK = 1: TEXT.BLINK_TIMER = TIMER
+    FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE
+END SUB
+
+''
+' A new TEXTMODE layer at the canvas's top left, made with the bar's choices
+' (TMS), the canvas sized to its grid (asking first when that would cut
+' pixels), and editing it. Returns its layer (0 = none made).
+FUNCTION TM_start%
+    DIM li AS INTEGER, s AS INTEGER
+    IF TEXT.ACTIVE THEN TEXT_commit
+    li = LAYERS_new_text%(0, 0)
+    IF li < 1 THEN _LOGWARN "TM_start: no layer": EXIT FUNCTION
+    s = LAYERS(li).textDataIdx%
+    LAYERS(li).name = "TEXTMODE"
+    TM_on s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas), 8, 16, TMS.kind
+    TM_FONT(s) = TM_fontsel_name$(TMS.fontSel)
+    TM(s).ice = TMS.ice: TM(s).nineCol = TMS.nineCol
+    TM(s).fontIdx = -1
+    TM_img_ensure s ' (the cell size, from the font)
+    TM_fit_canvas s
+    TM_begin_edit li
+    TM_start% = li
+    _LOGINFO "TM_start: TEXTMODE layer" + STR$(li) + STR$(TM(s).cols) + "x" + _TRIM$(STR$(TM(s).rows))
+END FUNCTION
+
+''
+' Edit TEXTMODE layer li (committing whatever was being edited).
+SUB TM_re_edit (li AS INTEGER)
+    IF li < 1 _ORELSE li > MAX_LAYERS THEN EXIT SUB
+    IF TEXT.ACTIVE _ANDALSO TEXT.editingTextLayer% <> li THEN TEXT_commit
+    TM_begin_edit li
+END SUB
+
+''
+' The Text tool's editing state on TEXTMODE layer li (TEXT_re_edit without the
+' character stream: the bar's own font / size are left alone).
+SUB TM_begin_edit (li AS INTEGER)
+    DIM s AS INTEGER
+    s = LAYERS(li).textDataIdx%
+    IF TM_ok%(s) = FALSE THEN EXIT SUB
+    IF CURRENT_TOOL% <> TOOL_TEXT THEN CURRENT_TOOL% = TOOL_TEXT
+    TEXT.ACTIVE = TRUE
+    TEXT.editingTextLayer% = li
+    TEXT.START_X = TEXT_LAYER_DATA(s).startX: TEXT.START_Y = TEXT_LAYER_DATA(s).startY
+    TEXT.CURSOR_BLINK = 1: TEXT.BLINK_TIMER = TIMER
+    TEXT.selStart% = -1: TEXT.selEnd% = -1: TEXT.selActive% = FALSE
+    TEXT_BAR.editingLayerIdx% = li
+    TEXT_BAR.lastPaintColor~& = PAINT_COLOR~&
+    TEXT_BAR.lastPaintBgColor~& = PAINT_BG_COLOR~&
+    TMS.want = TRUE: TMS.kind = TM(s).kind: TMS.ice = TM(s).ice: TMS.nineCol = TM(s).nineCol
+    CURRENT_LAYER% = li
+    TEXT_LAYER_DATA(s).dirty = TRUE
+    TEXT_UNDO_reset
+    TEXT_BAR.needsRedraw% = TRUE
+    FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' Size the canvas to slot's grid. A smaller canvas would cut pixels off the
+' image layers: ask first (no = the canvas stays, the grid sits at the top left).
+SUB TM_fit_canvas (slot AS INTEGER)
+    DIM w AS LONG, h AS LONG, ok AS INTEGER
+    IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    w = CLNG(TM(slot).cols) * TM(slot).cellW: h = CLNG(TM(slot).rows) * TM(slot).cellH
+    IF w < 1 _ORELSE h < 1 _ORELSE w > 4096 _ORELSE h > 4096 THEN EXIT SUB
+    IF w = SCRN.canvasW& _ANDALSO h = SCRN.canvasH& THEN EXIT SUB
+    ok = TRUE
+    IF TM_pixels_outside%(w, h) THEN
+        POINTER_hide_for_dialog
+        ok = DRAW_confirm%("TEXTMODE CANVAS", "The canvas becomes " + _TRIM$(STR$(w)) + " x " + _TRIM$(STR$(h)) + " to fit " + _TRIM$(STR$(TM(slot).cols)) + " x " + _TRIM$(STR$(TM(slot).rows)) + " cells." + CHR$(10) + "Pixels outside it are cut. Resize the canvas?")
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog FALSE
+    END IF
+    IF ok THEN CANVAS_resize CINT(w), CINT(h)
+    TEXT_LAYER_DATA(slot).dirty = TRUE
+END SUB
+
+''
+' Would a w x h canvas cut pixels off a picture layer (anything not
+' transparent right of w or below h, the apron aside)?
+FUNCTION TM_pixels_outside% (w AS LONG, h AS LONG)
+    DIM li AS INTEGER, img AS LONG, m AS _MEM, x AS LONG, y AS LONG, iw AS LONG, ih AS LONG, ax AS LONG, ay AS LONG
+    DIM cw AS LONG, ch AS LONG
+    cw = SCRN.canvasW&: ch = SCRN.canvasH&
+    IF w >= cw _ANDALSO h >= ch THEN EXIT FUNCTION
+    FOR li = 1 TO LAYER_COUNT%
+        IF LAYERS(li).layerType% = LAYER_TYPE_IMAGE _ORELSE LAYERS(li).layerType% = LAYER_TYPE_AI THEN
+            img = LAYERS(li).imgHandle&
+            IF img < -1 THEN
+                iw = _WIDTH(img): ih = _HEIGHT(img): ax = LAYERS(li).apronW%: ay = LAYERS(li).apronH%
+                m = _MEMIMAGE(img)
+                FOR y = 0 TO ch - 1
+                    IF y + ay >= 0 _ANDALSO y + ay < ih THEN
+                        FOR x = _IIF(y >= h, 0, w) TO cw - 1
+                            IF x + ax >= 0 _ANDALSO x + ax < iw THEN
+                                IF _MEMGET(m, m.OFFSET + ((y + ay) * iw + x + ax) * 4 + 3, _UNSIGNED _BYTE) THEN _MEMFREE m: TM_pixels_outside% = TRUE: EXIT FUNCTION
+                            END IF
+                        NEXT x
+                    END IF
+                NEXT y
+                _MEMFREE m
+            END IF
+        END IF
+    NEXT li
+END FUNCTION

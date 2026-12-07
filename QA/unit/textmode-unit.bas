@@ -17,6 +17,7 @@ DIM b AS STRING, d AS STRING, q AS LONG
 ' --- a fresh grid is empty ---
 check "off by default", STR$(TM_ok%(1)), STR$(FALSE)
 TM_on 1, 4, 3, 8, 16, TM_KIND_ANSI
+check "a new grid is blank", STR$(TM_is_blank%(1)), STR$(TRUE)
 check "on", STR$(TM_ok%(1)), STR$(TRUE)
 check "size", STR$(TM(1).cols) + STR$(TM(1).rows), STR$(4) + STR$(3)
 check "cells bytes", STR$(LEN(TM_CELLS(1))), STR$(4 * 3 * 4)
@@ -32,6 +33,7 @@ check "grid", rowsof$(1), "ABCD|EFGH|IJKL"
 check "fg", STR$(TM_fg%(1, 1, 0)), STR$(1)
 check "bg", STR$(TM_bg%(1, 2, 2)), STR$(2)
 check "written cell not empty", STR$(TM_flags%(1, 1, 1)), STR$(0)
+check "a written grid is not blank", STR$(TM_is_blank%(1)), STR$(FALSE)
 TM_put 1, 9, 0, 88, 1, 1, 0
 check "off-grid put ignored", rowsof$(1), "ABCD|EFGH|IJKL"
 check "space on black is blank", STR$(TM_cell_blank%(TM_make_cell$(32, 7, 0, 0))), STR$(TRUE)

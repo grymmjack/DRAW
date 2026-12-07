@@ -13,7 +13,7 @@
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
-tm_read() { read -r _ TM_ON TM_KIND TM_CANVAS TM_FONTSEL TM_ICE TM_NINE TM_DD TM_SLOT _ <<< "$(grep -m1 '^TMB ' "$DK_DUMP")"; }
+tm_read() { read -r _ TM_ON TM_KIND TM_CANVAS TM_FONTSEL TM_ICE TM_NINE TM_DD TM_SLOT _ <<< "$(grep -m1 '^TMB ' "$DK_DUMP")"; tg_read; cv_read; }
 tm_ctl() { # ID -> CX CY: the control's centre (viewport px); empty when not shown
     local l; l=$(grep -m1 "^TMBC $1 " "$DK_DUMP"); CX=""; CY=""
     [[ -n "$l" ]] || return 1
@@ -26,6 +26,12 @@ tm_pick() { # CONTROL ROW: open its list, click row ROW
     [[ -n "$h" ]] || { fail "control $1: no list"; return 1; }
     click $(( x + w / 2 )) $(( y + 1 + $2 * 12 + 6 )); wait_for 0.4 "pick row $2"; dk_park; dk_settle; tm_read
 }
+tg_read() { read -r _ G_SLOT G_COLS G_ROWS G_CW G_CH G_KIND G_ICE G_NINE G_CC G_CR _ <<< "$(grep -m1 '^TMG ' "$DK_DUMP")"; }
+cv_read() { read -r _ CV_W CV_H _ <<< "$(grep -m1 '^CANVAS ' "$DK_DUMP")"; read -r _ CR_X CR_Y CR_W CR_H <<< "$(grep -m1 '^CANVR ' "$DK_DUMP")"; }
+cv_click() { # canvas px X Y -> click there on screen
+    cv_read; click $(( CR_X + $1 * CR_W / CV_W )) $(( CR_Y + $2 * CR_H / CV_H )); wait_for 0.4 "click canvas $1,$2"; dk_park; dk_settle; tm_read
+}
+cell_click() { cv_click $(( $1 * G_CW + G_CW / 2 )) $(( $2 * G_CH + G_CH / 2 )); } # COL ROW of the edited grid
 tm_shown() { local i s=""; for i in "$@"; do grep -q "^TMBC $i " "$DK_DUMP" && s+="$i "; done; echo "${s% }"; }
 
 info "=== TEXTMODE ART ==="
@@ -60,6 +66,25 @@ tm_click 7; tm_click 8
 tm_click 7; tm_click 8
 tm_pick 3 0; tm_pick 4 0
 screenshot "textmode-bar-set"
+
+# --- entering TEXTMODE: a click makes a TEXTMODE layer, the canvas fits its grid ----------
+cv_click 20 20
+(( TM_SLOT > 0 )) && pass "a click with TEXTMODE on makes a TEXTMODE layer (slot $TM_SLOT)" || fail "no TEXTMODE layer: $(grep -m1 '^TMB ' "$DK_DUMP")"
+[[ "$G_COLS $G_ROWS $G_CW $G_CH" == "80 25 8 16" ]] && pass "80 x 25 cells of 8 x 16" || fail "grid: $G_COLS x $G_ROWS cells $G_CW x $G_CH"
+[[ "$CV_W $CV_H" == "640 400" ]] && pass "the canvas fits it: 640 x 400" || fail "canvas $CV_W x $CV_H"
+cell_click 10 5
+[[ "$G_CC $G_CR" == "10 5" ]] && pass "a click puts the cursor on its cell (10, 5)" || fail "cursor $G_CC,$G_CR"
+cell_click 70 1
+[[ "$G_CC $G_CR" == "70 1" ]] && pass "... another (70, 1)" || fail "cursor $G_CC,$G_CR"
+screenshot "textmode-grid-cursor"
+tm_pick 3 2
+[[ "$G_COLS $G_ROWS $CV_W $CV_H $G_CC $G_CR" == "40 25 320 400 39 1" ]] && pass "CANVAS 40X25: the grid, the canvas 320 x 400, the cursor kept in (39, 1)" || fail "40x25: grid $G_COLS x $G_ROWS canvas $CV_W x $CV_H cursor $G_CC,$G_CR"
+tm_pick 4 1
+[[ "$G_CH $CV_W $CV_H" == "8 320 200" ]] && pass "FONT _FONT 8: 8 px rows, the canvas 320 x 200" || fail "_FONT 8: cell h $G_CH canvas $CV_W x $CV_H"
+tm_click 8
+[[ "$G_NINE $G_CW $CV_W" == "-1 9 360" ]] && pass "9PX: 9 px cells, the canvas 360 wide" || fail "9px: nine $G_NINE cell w $G_CW canvas w $CV_W"
+tm_click 8; tm_pick 3 0; tm_pick 4 0
+[[ "$G_COLS $G_ROWS $G_CW $G_CH $CV_W $CV_H" == "80 25 8 16 640 400" ]] && pass "back to 80 x 25 of 8 x 16, 640 x 400" || fail "back: $G_COLS x $G_ROWS $G_CW x $G_CH canvas $CV_W x $CV_H"
 assert_no_crash
 
 
