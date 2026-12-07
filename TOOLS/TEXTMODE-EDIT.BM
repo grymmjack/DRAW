@@ -1,0 +1,242 @@
+''
+' DRAW - TOOLS/TEXTMODE-EDIT.BM
+' =============================================================================
+' TEXTMODE ART glue (TOOLS/TEXTMODE-EDIT.BI): rendering + cursor.
+' =============================================================================
+$INCLUDEONCE
+
+' ---------------------------------------------------------------------------
+' Glyph atlases
+' ---------------------------------------------------------------------------
+
+SUB TM_atlas_reset
+    DIM i AS INTEGER
+    FOR i = 1 TO TM_ATLAS_N: TM_ATLAS_FONT(i) = -1: TM_ATLAS_BITS(i) = "": NEXT i
+    TM_ATLAS_NEXT = 1
+END SUB
+
+''
+' The FONT_LIST index a TEXTMODE slot draws with: its font by name, else QB64's
+' 8x16. Only fixed-cell fonts qualify (QB64's built-ins and the bitmap fonts:
+' F08 / F14 / F16, PSF, BDF, PCF, FON); anything else falls back too.
+FUNCTION TM_font_idx% (slot AS INTEGER)
+    DIM fi AS INTEGER
+    fi = TM(slot).fontIdx
+    IF fi < 0 _ORELSE fi >= FONT_LIST_COUNT% THEN fi = -1
+    IF fi >= 0 THEN
+        IF UCASE$(RTRIM$(FONT_LIST(fi).displayName)) <> UCASE$(TM_FONT(slot)) THEN fi = -1
+    END IF
+    IF fi < 0 _ANDALSO LEN(TM_FONT(slot)) THEN fi = FONT_LIST_find_by_name%(TM_FONT(slot))
+    IF fi >= 0 THEN
+        IF TM_font_fits%(fi) = FALSE THEN fi = -1
+    END IF
+    IF fi < 0 THEN fi = FONT_LIST_find_by_name%("QB64 8x16")
+    TM(slot).fontIdx = fi
+    TM_font_idx% = fi
+END FUNCTION
+
+''
+' TRUE: font fi is a fixed-cell font TEXTMODE can draw.
+FUNCTION TM_font_fits% (fi AS INTEGER)
+    IF fi < 0 _ORELSE fi >= FONT_LIST_COUNT% THEN EXIT FUNCTION
+    IF FONT_LIST(fi).isBuiltIn THEN TM_font_fits% = TRUE: EXIT FUNCTION
+    IF FONT_LIST(fi).isBitmapFont = FALSE _ORELSE FONT_LIST(fi).isTdfFont _ORELSE FONT_LIST(fi).isColorBitmapFont THEN EXIT FUNCTION
+    IF FONT_LIST(fi).bitmapGlyphW < 1 _ORELSE FONT_LIST(fi).bitmapGlyphW > 32 THEN EXIT FUNCTION
+    IF FONT_LIST(fi).bitmapGlyphH < 1 _ORELSE FONT_LIST(fi).bitmapGlyphH > 32 THEN EXIT FUNCTION
+    TM_font_fits% = TRUE
+END FUNCTION
+
+''
+' The atlas slot holding font fi's 256 glyphs, built on first use (0 = none).
+FUNCTION TM_atlas% (fi AS INTEGER)
+    DIM a AS INTEGER, w AS INTEGER, h AS INTEGER, ch AS INTEGER, img AS LONG, oldDest AS LONG
+    DIM m AS _MEM, px AS LONG, bits AS STRING, k AS LONG, n AS LONG
+    IF fi < 0 _ORELSE fi >= FONT_LIST_COUNT% THEN EXIT FUNCTION
+    FOR a = 1 TO TM_ATLAS_N
+        IF TM_ATLAS_FONT(a) = fi THEN TM_atlas% = a: EXIT FUNCTION
+    NEXT a
+    IF FONT_LIST(fi).isBuiltIn THEN
+        w = 8: h = FONT_LIST(fi).builtInHandle
+    ELSE
+        w = FONT_LIST(fi).bitmapGlyphW: h = FONT_LIST(fi).bitmapGlyphH
+        IF w < 1 THEN w = 8
+    END IF
+    IF h < 1 THEN EXIT FUNCTION
+    img = _NEWIMAGE(w, h, 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    oldDest = _DEST
+    bits = STRING$(256& * w * h, 0)
+    n = CLNG(w) * h
+    FOR ch = 0 TO 255
+        _DEST img
+        CLS , _RGBA32(0, 0, 0, 0)
+        IF FONT_LIST(fi).isBuiltIn THEN
+            _FONT FONT_LIST(fi).builtInHandle, img
+            COLOR _RGB32(255, 255, 255), _RGBA32(0, 0, 0, 0)
+            _PRINTMODE _KEEPBACKGROUND
+            _PRINTSTRING (0, 0), CHR$(ch)
+        ELSE
+            _DEST oldDest
+            TEXT_LAYER_draw_bitmap_char fi, CHR$(ch), 0, 0, _RGB32(255, 255, 255), img
+        END IF
+        m = _MEMIMAGE(img)
+        FOR k = 0 TO n - 1
+            px = _MEMGET(m, m.OFFSET + k * 4 + 3, _UNSIGNED _BYTE) ' alpha
+            IF px > 127 THEN ASC(bits, CLNG(ch) * n + k + 1) = 1
+        NEXT k
+        _MEMFREE m
+    NEXT ch
+    _DEST oldDest
+    SAFE_FREEIMAGE img
+    a = TM_ATLAS_NEXT
+    TM_ATLAS_NEXT = TM_ATLAS_NEXT MOD TM_ATLAS_N + 1
+    TM_ATLAS_FONT(a) = fi: TM_ATLAS_W(a) = w: TM_ATLAS_H(a) = h: TM_ATLAS_BITS(a) = bits
+    TM_atlas% = a
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' The grid image
+' ---------------------------------------------------------------------------
+
+''
+' Cells changed: redraw (c1, r1)-(c2, r2) into the grid image now (cheap), or
+' the whole image on the next copy when full% is TRUE (size, font, palette,
+' rows / columns ...). Marks the text layer for re-compositing either way.
+SUB TM_changed (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, full AS INTEGER)
+    IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    IF full _ORELSE TM_IMG_OK(slot) = FALSE THEN
+        TM_IMG_OK(slot) = FALSE
+    ELSE
+        TM_draw_cells slot, TM_IMG(slot), 0, 0, c1, r1, c2, r2
+    END IF
+    TEXT_LAYER_DATA(slot).dirty = TRUE
+END SUB
+
+''
+' Free the slot's grid image (layer deleted, slot reused, TEXTMODE off).
+SUB TM_img_free (slot AS INTEGER)
+    IF slot < 1 _ORELSE slot > TM_POOL THEN EXIT SUB
+    IF TM_IMG(slot) < -1 THEN SAFE_FREEIMAGE TM_IMG(slot)
+    TM_IMG(slot) = 0: TM_IMG_OK(slot) = FALSE
+END SUB
+
+''
+' Make sure the grid image is current: the cell size follows the font, the
+' image the grid's size; rebuilt in full when flagged.
+SUB TM_img_ensure (slot AS INTEGER)
+    DIM fi AS INTEGER, a AS INTEGER, w AS LONG, h AS LONG
+    fi = TM_font_idx%(slot)
+    a = TM_atlas%(fi)
+    IF a THEN
+        IF TM(slot).cellW <> TM_ATLAS_W(a) - (TM(slot).nineCol <> 0) _ORELSE TM(slot).cellH <> TM_ATLAS_H(a) THEN
+            TM(slot).cellW = TM_ATLAS_W(a) - (TM(slot).nineCol <> 0): TM(slot).cellH = TM_ATLAS_H(a)
+            TM_IMG_OK(slot) = FALSE
+        END IF
+    END IF
+    w = CLNG(TM(slot).cols) * TM(slot).cellW: h = CLNG(TM(slot).rows) * TM(slot).cellH
+    IF w < 1 _ORELSE h < 1 THEN EXIT SUB
+    IF TM_IMG(slot) < -1 THEN
+        IF _WIDTH(TM_IMG(slot)) <> w _ORELSE _HEIGHT(TM_IMG(slot)) <> h THEN TM_img_free slot
+    END IF
+    IF TM_IMG(slot) >= -1 THEN
+        TM_IMG(slot) = _NEWIMAGE(w, h, 32)
+        IF TM_IMG(slot) >= -1 THEN TM_IMG(slot) = 0: EXIT SUB
+        TM_IMG_OK(slot) = FALSE
+    END IF
+    IF TM_IMG_OK(slot) = FALSE THEN
+        TM_draw_cells slot, TM_IMG(slot), 0, 0, 0, 0, TM(slot).cols - 1, TM(slot).rows - 1
+        TM_IMG_OK(slot) = TRUE
+    END IF
+END SUB
+
+''
+' TEXT_LAYER_render's TEXTMODE path: the (already cleared) layer buffer gets
+' the grid image at the layer's origin.
+SUB TM_render (slot AS INTEGER, destImg AS LONG, apOffX AS INTEGER, apOffY AS INTEGER)
+    TM_img_ensure slot
+    IF TM_IMG(slot) >= -1 _ORELSE destImg >= -1 THEN EXIT SUB
+    _DONTBLEND destImg
+    _PUTIMAGE (TEXT_LAYER_DATA(slot).startX + apOffX, TEXT_LAYER_DATA(slot).startY + apOffY), TM_IMG(slot), destImg
+    _BLEND destImg
+END SUB
+
+''
+' Draw cells (c1, r1)-(c2, r2) into img with the grid's top left at (ox, oy):
+' each cell's BG (none when clear / empty), then its glyph in FG. A 9-pixel
+' cell repeats the glyph's last column for C0-DF (the line-drawing range), as
+' VGA does. Without iCE, BG 8-15 shows as 0-7 (the high bit is blink).
+SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    DIM l AS INTEGER, t AS INTEGER, rr AS INTEGER, b AS INTEGER, c AS INTEGER, r AS INTEGER
+    DIM a AS INTEGER, gw AS INTEGER, gh AS INTEGER, cw AS INTEGER, n AS LONG
+    DIM m AS _MEM, iw AS LONG, ih AS LONG, x0 AS LONG, y0 AS LONG, x AS LONG, y AS LONG
+    DIM px AS INTEGER, py AS INTEGER, cell AS STRING, ch AS INTEGER, fl AS INTEGER, bgi AS INTEGER
+    DIM fgC AS _UNSIGNED LONG, bgC AS _UNSIGNED LONG, col AS _UNSIGNED LONG, gBase AS LONG, ink AS INTEGER
+    DIM rowOff AS _OFFSET
+    IF img >= -1 THEN EXIT SUB
+    IF TM_rect_clip%(slot, c1, r1, c2, r2, l, t, rr, b) = FALSE THEN EXIT SUB
+    a = TM_atlas%(TM_font_idx%(slot))
+    IF a = 0 THEN EXIT SUB
+    gw = TM_ATLAS_W(a): gh = TM_ATLAS_H(a): n = CLNG(gw) * gh
+    cw = gw: IF TM(slot).nineCol THEN cw = gw + 1
+    iw = _WIDTH(img): ih = _HEIGHT(img)
+    m = _MEMIMAGE(img)
+    FOR r = t TO b
+        FOR c = l TO rr
+            cell = TM_cell$(slot, c, r)
+            ch = ASC(cell, 1): fl = ASC(cell, 4)
+            fgC = TM_PAL(slot, ASC(cell, 2) AND 15)
+            bgi = ASC(cell, 3) AND 15: IF TM(slot).ice = FALSE THEN bgi = bgi AND 7
+            bgC = TM_PAL(slot, bgi)
+            IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN bgC = 0
+            gBase = CLNG(ch) * n
+            x0 = ox + CLNG(c) * cw: y0 = oy + CLNG(r) * gh
+            FOR py = 0 TO gh - 1
+                y = y0 + py
+                IF y >= 0 _ANDALSO y < ih THEN
+                    rowOff = m.OFFSET + y * iw * 4
+                    FOR px = 0 TO cw - 1
+                        x = x0 + px
+                        IF x >= 0 _ANDALSO x < iw THEN
+                            ink = 0
+                            IF (fl AND TM_F_EMPTY) = 0 THEN
+                                IF px < gw THEN
+                                    ink = ASC(TM_ATLAS_BITS(a), gBase + CLNG(py) * gw + px + 1)
+                                ELSEIF ch >= 192 _ANDALSO ch <= 223 THEN
+                                    ink = ASC(TM_ATLAS_BITS(a), gBase + CLNG(py) * gw + gw)
+                                END IF
+                            END IF
+                            IF ink THEN col = fgC ELSE col = bgC
+                            _MEMPUT m, rowOff + x * 4, col
+                        END IF
+                    NEXT px
+                END IF
+            NEXT py
+        NEXT c
+    NEXT r
+    _MEMFREE m
+END SUB
+
+' ---------------------------------------------------------------------------
+' Cursor
+' ---------------------------------------------------------------------------
+
+''
+' The TEXTMODE cursor over the canvas view at (dx, dy) x zoom: the cell
+' outlined (black / white so it shows on anything) and, while the blink is on,
+' a bar under it in the FG colour.
+SUB TM_draw_cursor (slot AS INTEGER, dest AS LONG, dx AS LONG, dy AS LONG, zoom AS SINGLE)
+    DIM x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, bar AS LONG, oldDest AS LONG
+    IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    oldDest = _DEST: _DEST dest
+    x1 = dx + INT((TEXT_LAYER_DATA(slot).startX + CLNG(TM(slot).curCol) * TM(slot).cellW) * zoom)
+    y1 = dy + INT((TEXT_LAYER_DATA(slot).startY + CLNG(TM(slot).curRow) * TM(slot).cellH) * zoom)
+    x2 = dx + INT((TEXT_LAYER_DATA(slot).startX + CLNG(TM(slot).curCol + 1) * TM(slot).cellW) * zoom) - 1
+    y2 = dy + INT((TEXT_LAYER_DATA(slot).startY + CLNG(TM(slot).curRow + 1) * TM(slot).cellH) * zoom) - 1
+    LINE (x1 - 1, y1 - 1)-(x2 + 1, y2 + 1), _RGB32(0, 0, 0), B
+    LINE (x1, y1)-(x2, y2), _RGB32(255, 255, 255), B
+    IF TEXT.CURSOR_BLINK THEN
+        bar = _MAX(2, INT(2 * zoom))
+        LINE (x1 + 1, y2 - bar)-(x2 - 1, y2 - 1), PAINT_COLOR~&, BF
+    END IF
+    _DEST oldDest
+END SUB
