@@ -23,5 +23,5 @@ re-run this over icons that have been touched up:
   `ICON=` lines.
 
 Retired (Rick, 2026-12-07): DRAW ships only Rick's own hand-drawn pictures, so none of this
-set is used any more; a preset without one of his shows its name. Kept for the record - see
+set is used any more except `pico-8` and `tic-80` (Rick asked to keep those); a preset without one of his shows its name. Kept for the record - see
 `ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/README.md` for what each preset shows now.

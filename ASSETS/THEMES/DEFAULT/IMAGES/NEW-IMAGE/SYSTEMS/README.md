@@ -8,6 +8,7 @@ Every picture here is Rick's own, drawn by hand (2026-12-06 / 07): `Amiga`, `Ams
 `C=64 PETSCII`, `Gameboy`, `IBM PC` (CGA), `IBM PC-AT` (EGA 1-4), `MSX`, `NES`, `PET`,
 `SEGA Genesis`, `SNES`, `SVGA`, `Teletext`, `VGA`, `VIC=20`, `ZX Spectrum`.
 
-Rick, 2026-12-07: use only his pictures. A preset with no picture of his has no `ICON=` line
-and its tile shows its name (PICO-8, TIC-80 for now) until he draws one. The
-generated first set (`DEV/new-image-icons/`) is no longer shipped.
+Rick, 2026-12-07: use only his pictures; a preset with no picture of his has no `ICON=` line
+and its tile shows its name until he draws one. The one exception he asked to keep: `pico-8`
+and `tic-80` (PICO-8, TIC-80), drawn for DRAW with the generated first set
+(`DEV/new-image-icons/`); the rest of that set is no longer shipped.
