@@ -476,6 +476,35 @@ Outside an active edit, `Alt+U` picks up the style at the cursor and `Alt+V` pas
 ### Character Map (`Ctrl+M`)
 `L-Click cell` select glyph · CHAR button toggles Character Mode · `Alt+U` pick FG+BG from glyph under cursor. In Character Mode: arrows move a *virtual cursor*; F1–F12 insert ANSI block chars (░▒▓█▀▄▌▐■·); DOT/RECT tools fill cells with the glyph.
 
+### TEXTMODE ART (while editing a TEXTMODE layer)
+Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid layer (ASCII / ANSI / PETSCII), or click an existing one to edit it. Typing **overwrites** the cell at the cursor, using DRAW's FG / BG. On a PETSCII layer, letters become screen codes. With a TheDraw font picked, each letter stamps its block of cells. Colour numbers are VGA order (0 black 1 blue 2 green 3 cyan 4 red 5 magenta 6 brown 7 grey, +8 bright); PETSCII uses the C=64's own (0 black 1 white 2 red 3 cyan 4 purple 5 green 6 blue 7 yellow, 8-15 orange … light grey).
+
+| Keys | Action |
+|------|--------|
+| `←`/`→`/`↑`/`↓` | Move the cursor anywhere on the grid; with a block marked or floating, move it |
+| `Home` / `End` / `PgUp` / `PgDn` | Row start / past the row's last character / a page up / down |
+| `Shift+`arrows · `Alt+B` · `Drag` | Mark a block (`Alt+B` starts, then ends it) |
+| `L-Click` | Cursor to that cell (a click on another TEXTMODE layer edits that one) |
+| `Enter` / `Tab` / `Backspace` | Next row (a TheDraw letter's height) / next 8-column tab stop / clear the cell to the left |
+| `Delete` | Clear the cell, or the marked block |
+| `Alt+↑` / `Alt+↓` | Insert / delete a row at the cursor (held: repeats) |
+| `Alt+→` / `Alt+←` | Insert / delete a column at the cursor |
+| `Ctrl+0`…`7` / `Alt+0`…`7` | FG / BG colour n; press again for n + 8 |
+| `Ctrl+↑`/`↓` · `Ctrl+←`/`→` | Previous / next FG · previous / next BG |
+| `Alt+U` | Pick the FG / BG of the cell under the cursor |
+| `Alt+X` | Flip the block / float left-right; with nothing marked, swap FG / BG (DRAW's EXIT is off while editing) |
+| `Alt+Y` / `Alt+R` | Flip the block / float top-bottom / rotate it 90° (CP437 shapes turn with it) |
+| `F1`…`F12` | Type the current F-key set's character |
+| `Ctrl+F1`…`F10` · `Ctrl+F11`/`F12` | Pick an F-key set · previous / next set. A character-map click makes its row the set |
+| `Ctrl+A` · `Esc` | Mark the whole grid · put a float down / deselect / finish editing |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut the block; paste at the cursor as a float |
+| `Ctrl+Alt+V` · `Alt+S` | Paste as a stamp · float a copy of the block as a stamp |
+| `Space` (stamp) · `T` / `O` / `U` | Stamp a copy here · float blend: transparent / over / under |
+| `Alt+F` | Fill the block with the character and FG / BG |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo within the editing session (afterwards the whole session is one undo step) |
+
+Bar: `[IMPORT]` .ans .asc .nfo .diz .bin .xb .tnd .seq · `[EXPORT]` .ans .asc .bin (with SAUCE), PETSCII .seq, a QB64 .bas that redraws the screen · `[EDIT SAUCE]` title / author / group / date / font / comments + iCE, 8 / 9 px, aspect · `CANVAS` 80X25 / 80X50 / 40X25 · `FONT` _FONT 16 / _FONT 8 / PETSCII · `[ICE COLOR]` · `[9PX]`.
+
 ### Fonts
 Middle-click the Text toolbar icon → load TTF/OTF. **TheDraw (TDF)** fonts: `[TDF]` text-bar button / Tools → TheDraw Font / palette `tdf`. Browser keys: type filter · `Tab` cycle focus · `↑/↓` move · `PgUp/PgDn` page · `Home/End` first/last · `F2` favorite · `Enter` use · `Esc` cancel. **CBF** (color bitmap) fonts chosen from the font dropdown.
 

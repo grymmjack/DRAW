@@ -123,6 +123,59 @@ Open with `Ctrl+M` for a 16×16 grid of all 256 glyphs in the active font.
 > 3. Use `F1`–`F4` to lay block shading along the borders.
 > 4. Switch FG/BG colors per cell with `Alt+U` to match an existing color set.
 
+<div class="page-break"></div>
+
+## TEXTMODE ART — Cell-Grid Text Layers
+
+> 🎯 **Goal:** Draw ANSI, ASCII and PETSCII art the way a text-mode editor does, then hand it to a BBS, a C=64 or a QB64 program.
+
+Character Mode treats the canvas *like* a grid of cells. A **TEXTMODE layer** really is one: every cell holds a character, a foreground colour and a background colour from the layer's own 16-colour palette. That gives you a cursor that goes anywhere, typing that overwrites, row and column inserts, rectangular blocks, and exports that come out cell for cell.
+
+### Starting one
+
+1. Pick the Text tool (`T`) and click **`[TEXTMODE]`** on the Text bar. The rest of the TEXTMODE controls appear.
+2. Choose the kind: **ASCII**, **ANSI** (16 colours) or **PETSCII** (C=64 / PET, 40 × 25 of 8 × 8).
+3. Choose **CANVAS** (80X25, 80X50, 40X25) and **FONT** (_FONT 16, _FONT 8, PETSCII).
+4. Click the canvas. A TEXTMODE layer is made at the top left, and the canvas is sized to the grid. DRAW asks first if that would cut pixels off your picture layers.
+
+Click a TEXTMODE layer later to edit it again. `Esc` finishes; the whole editing session is then one undo step.
+
+### Editing
+
+- **Typing overwrites** the cell at the cursor with DRAW's FG / BG colours. The cursor steps right.
+- **Arrows** move anywhere. `Enter` goes to the next row and `Tab` to the next 8-column stop. `Alt+↑ / ↓` inserts or deletes a row, and `Alt+→ / ←` a column, at the cursor.
+- **Colours** follow VGA order: `Ctrl+0`–`7` sets the FG, `Alt+0`–`7` the BG; press again for the bright version (+8). `Ctrl+arrows` step through them, and `Alt+U` picks the colours of the cell under the cursor.
+- **F-keys** type the current character set: PabloDraw's sets, picked with `Ctrl+F1`–`F10` / `Ctrl+F11`–`F12`. Clicking a glyph in the Character Map types it *and* makes its row the F-key set.
+- **Blocks:** `Alt+B`, `Shift+arrows` or a mouse drag marks a rectangle. Then:
+  - copy / cut / paste with `Ctrl+C / X / V`, delete it, or fill it with `Alt+F`;
+  - flip it with `Alt+X` / `Alt+Y` or rotate it with `Alt+R` (box drawing and half blocks turn with it);
+  - lift a copy as a **stamp** with `Alt+S`, press `Space` to stamp it wherever you like, and choose with `T` / `O` / `U` whether it is laid transparent, over or under.
+- **TheDraw fonts:** pick a TDF font and each letter you type stamps its block of coloured cells, then moves past it.
+
+The full key list is in [`SHORTCUTS.md`](../../SHORTCUTS.md) under *TEXTMODE ART*.
+
+### PETSCII
+
+A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64's colour numbers (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8–15 orange … light grey). Letters you type become PETSCII screen codes. The reversed characters (128–255) are in the Character Map and on the F-keys. Start from the **PET PETSCII** system preset (File → New → SYSTEMS): a PETSCII layer made there uses the PET's font and its green-on-black instead.
+
+### Files
+
+- **`[IMPORT]`** opens `.ans .asc .nfo .diz .bin .xb .tnd` art, or a C=64 `.seq`, as a new editable TEXTMODE layer. The file's SAUCE record (title, author, group, date, comments, iCE, 9-pixel letters, font) is kept with the layer.
+- **`[EXPORT]`** writes the layer as:
+  - **ANSI** `.ans`, **ASCII** `.asc` or **Binary Text** `.bin`, each with SAUCE;
+  - a PETSCII **`.seq`** a C=64 can print;
+  - a **QB64 `.bas`** program that draws the screen again when you run it with QB64-PE.
+- **`[EDIT SAUCE]`** edits the title, author, group, date, font, comment lines, iCE colours, 8 / 9-pixel letter spacing and legacy aspect.
+- **`[ICE COLOR]`** gives you 16 background colours instead of blink; **`[9PX]`** shows 9-pixel-wide cells as a VGA does.
+
+TEXTMODE layers are saved in `.draw` files like any other layer.
+
+> 🎨 **Try it — a BBS welcome screen**
+> 1. Text tool → `[TEXTMODE]` → ANSI, 80X25 → click the canvas.
+> 2. `Alt+1` (blue background), then `Alt+B` at the top left, arrow across and down, `Alt+B`, `Alt+F` to fill a banner.
+> 3. Pick a TheDraw font and type your board's name into it.
+> 4. `[EDIT SAUCE]` → your handle and group → OK, then `[EXPORT]` → `welcome.ans`.
+
 ---
 
 ➡️ Next: [Chapter 8 — Grid, Symmetry & Drawing Aids](08-grid-symmetry.md)
