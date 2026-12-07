@@ -1,0 +1,286 @@
+''
+' DRAW - GUI/TEXTMODE-BAR.BM
+' =============================================================================
+' The Text bar's TEXTMODE controls (GUI/TEXTMODE-BAR.BI). Everything is in the
+' bar's units, as TEXT_BAR_render / TEXT_BAR_click_u% are.
+' =============================================================================
+$INCLUDEONCE
+
+''
+' What the controls' widths depend on (TEXT_BAR_lines_for%'s cache key).
+FUNCTION TMB_key$
+    TMB_key$ = STR$(TM_cur_on%) + STR$(TM_cur_kind%) + TM_cur_canvas_label$ + TM_cur_font_label$
+END FUNCTION
+
+''
+' Draw the controls at the bar's pen (cx, ly BYREF: they wrap with the bar).
+SUB TMB_render (cx AS INTEGER, ly AS INTEGER, bh AS INTEGER)
+    DIM i AS INTEGER, onNow AS INTEGER
+    IF TEXT_BAR.measuring% = 0 THEN
+        FOR i = 1 TO TMB_N: TMB_W(i) = 0: NEXT i
+    END IF
+    onNow = TM_cur_on%
+    TMB_button TMB_TOGGLE, "TEXTMODE", onNow, cx, ly, bh
+    TMB_dropdown TMB_KIND, "", TM_kind_label$(TM_cur_kind%), cx, ly, bh
+    IF onNow = 0 THEN EXIT SUB
+    TMB_dropdown TMB_CANVAS, "CANVAS:", TM_cur_canvas_label$, cx, ly, bh
+    TMB_dropdown TMB_FONT, "FONT:", TM_cur_font_label$, cx, ly, bh
+    TMB_button TMB_IMPORT, "IMPORT", FALSE, cx, ly, bh
+    TMB_button TMB_EXPORT, "EXPORT", FALSE, cx, ly, bh
+    IF TM_cur_kind% = TM_KIND_ANSI THEN TMB_button TMB_ICE, "ICE COLOR", TM_cur_ice%, cx, ly, bh
+    IF TM_cur_kind% <> TM_KIND_PETSCII THEN TMB_button TMB_NINE, "9PX", TM_cur_nine%, cx, ly, bh
+    TMB_button TMB_SAUCE, "EDIT SAUCE", FALSE, cx, ly, bh
+END SUB
+
+''
+' A push / toggle button like CHAR's.
+SUB TMB_button (id AS INTEGER, lbl AS STRING, isOn AS INTEGER, cx AS INTEGER, ly AS INTEGER, bh AS INTEGER)
+    DIM w AS INTEGER
+    w = _PRINTWIDTH(lbl) + 4
+    TEXT_BAR_wrap cx, ly, w + 4
+    IF isOn THEN
+        LINE (cx, ly + 1)-(cx + w - 1, ly + bh - 3), THEME.BAR_button_on_bg~&, BF
+    ELSE
+        LINE (cx, ly + 1)-(cx + w - 1, ly + bh - 3), THEME.BAR_button_bg~&, BF
+    END IF
+    LINE (cx, ly + 1)-(cx + w - 1, ly + bh - 3), THEME.BAR_button_border~&, B
+    COLOR TEXT_BAR_btn_fg~&(isOn, FALSE), _RGBA32(0, 0, 0, 0)
+    _UPRINTSTRING (cx + 2, ly + 3), lbl
+    TMB_note id, cx, ly, w
+    cx = cx + w + 4
+END SUB
+
+''
+' "LABEL: [VALUE v]" - the value box opens the control's list.
+SUB TMB_dropdown (id AS INTEGER, lbl AS STRING, value AS STRING, cx AS INTEGER, ly AS INTEGER, bh AS INTEGER)
+    DIM lw AS INTEGER, w AS INTEGER
+    IF LEN(lbl) THEN lw = _PRINTWIDTH(lbl) + 3
+    w = _PRINTWIDTH(value) + 14
+    TEXT_BAR_wrap cx, ly, lw + w + 4
+    IF lw THEN
+        COLOR THEME.BAR_label_fg~&, _RGBA32(0, 0, 0, 0)
+        _UPRINTSTRING (cx, ly + 3), lbl
+        cx = cx + lw
+    END IF
+    IF TMB.dd = id THEN LINE (cx, ly + 1)-(cx + w - 1, ly + bh - 3), THEME.BAR_dropdown_button_hover_bg~&, BF
+    LINE (cx, ly + 1)-(cx + w - 1, ly + bh - 3), THEME.BAR_field_border~&, B
+    COLOR THEME.BAR_value_fg~&, _RGBA32(0, 0, 0, 0)
+    _UPRINTSTRING (cx + 3, ly + 3), value
+    _UPRINTSTRING (cx + w - 9, ly + 3), CHR$(25)
+    TMB_note id, cx, ly, w
+    cx = cx + w + 4
+END SUB
+
+SUB TMB_note (id AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
+    IF TEXT_BAR.measuring% THEN EXIT SUB
+    TMB_X(id) = x: TMB_Y(id) = y: TMB_W(id) = w
+END SUB
+
+''
+' The control under (x, y), 0 = none.
+FUNCTION TMB_hit% (x AS INTEGER, y AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = 1 TO TMB_N
+        IF TMB_W(i) > 0 _ANDALSO x >= TMB_X(i) _ANDALSO x < TMB_X(i) + TMB_W(i) THEN
+            IF y >= TMB_Y(i) _ANDALSO y < TMB_Y(i) + THEME.BAR_row_height% THEN TMB_hit% = i: EXIT FUNCTION
+        END IF
+    NEXT i
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' The list
+' ---------------------------------------------------------------------------
+
+FUNCTION TMB_dd_count%
+    IF TMB.dd THEN TMB_dd_count% = 3
+END FUNCTION
+
+FUNCTION TMB_dd_item$ (row AS INTEGER)
+    SELECT CASE TMB.dd
+        CASE TMB_KIND: TMB_dd_item$ = TM_kind_label$(row)
+        CASE TMB_CANVAS: TMB_dd_item$ = TM_canvas_label$(row)
+        CASE TMB_FONT: TMB_dd_item$ = TM_fontsel_label$(row)
+    END SELECT
+END FUNCTION
+
+FUNCTION TMB_dd_selected%
+    SELECT CASE TMB.dd
+        CASE TMB_KIND: TMB_dd_selected% = TM_cur_kind%
+        CASE TMB_CANVAS: TMB_dd_selected% = TM_cur_canvas%
+        CASE TMB_FONT: TMB_dd_selected% = TM_cur_fontsel%
+    END SELECT
+END FUNCTION
+
+FUNCTION TMB_dd_action% (row AS INTEGER)
+    SELECT CASE TMB.dd
+        CASE TMB_KIND: TMB_dd_action% = TM_ACT_KIND + row
+        CASE TMB_CANVAS: TMB_dd_action% = TM_ACT_CANVAS + row
+        CASE TMB_FONT: TMB_dd_action% = TM_ACT_FONT + row
+    END SELECT
+END FUNCTION
+
+''
+' The open list's box (bar units); FALSE when none is open.
+FUNCTION TMB_dd_box% (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    DIM i AS INTEGER, topU AS INTEGER, botU AS INTEGER, oldFont AS LONG
+    IF TMB.dd = 0 _ORELSE TMB_W(TMB.dd) = 0 THEN EXIT FUNCTION
+    oldFont = _FONT
+    IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
+    w = TMB_W(TMB.dd)
+    FOR i = 0 TO TMB_dd_count% - 1: w = _MAX(w, _PRINTWIDTH(TMB_dd_item$(i)) + 10): NEXT i
+    _FONT oldFont
+    h = TMB_dd_count% * TMB_ROW_H + 2
+    x = TMB_X(TMB.dd)
+    IF TEXT_BAR_dd_up% THEN
+        TEXT_BAR_screen_u topU, botU
+        y = _MAX(topU, TMB_Y(TMB.dd) - h)
+    ELSE
+        y = TMB_Y(TMB.dd) + THEME.BAR_row_height%
+    END IF
+    TMB_dd_box% = TRUE
+END FUNCTION
+
+''
+' The list row under (x, y): -1 = outside the open list.
+FUNCTION TMB_dd_row% (x AS INTEGER, y AS INTEGER)
+    DIM bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, r AS INTEGER
+    TMB_dd_row% = -1
+    IF TMB_dd_box%(bx, by, bw, bh) = FALSE THEN EXIT FUNCTION
+    IF x < bx _ORELSE x >= bx + bw _ORELSE y < by + 1 _ORELSE y >= by + bh - 1 THEN EXIT FUNCTION
+    r = (y - by - 1) \ TMB_ROW_H
+    IF r >= 0 _ANDALSO r < TMB_dd_count% THEN TMB_dd_row% = r
+END FUNCTION
+
+''
+' Draw the open list (TEXT_BAR_render_dropdowns: into the bar's surface).
+SUB TMB_render_dropdown
+    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, i AS INTEGER, ry AS INTEGER
+    DIM oldFont AS LONG, sel AS INTEGER, fg AS _UNSIGNED LONG
+    IF TMB_dd_box%(x, y, w, h) = FALSE THEN EXIT SUB
+    oldFont = _FONT
+    IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
+    LINE (x, y)-(x + w - 1, y + h - 1), THEME.BAR_dropdown_bg~&, BF
+    TEXT_BAR_note_dd x, y, w, h
+    LINE (x, y)-(x + w - 1, y + h - 1), THEME.BAR_dropdown_border~&, B
+    sel = TMB_dd_selected%
+    FOR i = 0 TO TMB_dd_count% - 1
+        ry = y + 1 + i * TMB_ROW_H
+        fg = THEME.BAR_dropdown_fg~&
+        IF i = sel THEN
+            LINE (x + 1, ry)-(x + w - 2, ry + TMB_ROW_H - 1), THEME.BAR_dropdown_sel_bg~&, BF
+        ELSEIF i = TMB.ddHover THEN
+            LINE (x + 1, ry)-(x + w - 2, ry + TMB_ROW_H - 1), THEME.BAR_dropdown_hover_bg~&, BF
+            fg = THEME.BAR_dropdown_hover_fg~&
+        END IF
+        COLOR fg, _RGBA32(0, 0, 0, 0)
+        _UPRINTSTRING (x + 4, ry + 2), TMB_dd_item$(i)
+    NEXT i
+    _FONT oldFont
+END SUB
+
+SUB TMB_dd_hover (x AS INTEGER, y AS INTEGER)
+    DIM r AS INTEGER
+    IF TMB.dd = 0 THEN EXIT SUB
+    r = TMB_dd_row%(x, y)
+    IF r <> TMB.ddHover THEN TMB.ddHover = r: TEXT_BAR.needsRedraw% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+' ---------------------------------------------------------------------------
+' Input
+' ---------------------------------------------------------------------------
+
+''
+' A click on the bar (units): a list row, or one of the controls. TRUE = taken.
+' A click anywhere else closes the list and is left to the bar.
+FUNCTION TMB_click% (x AS INTEGER, y AS INTEGER)
+    DIM r AS INTEGER, id AS INTEGER, act AS INTEGER
+    IF TMB.dd THEN
+        r = TMB_dd_row%(x, y)
+        IF r >= 0 THEN
+            act = TMB_dd_action%(r)
+            TMB.dd = 0: TMB.ddHover = -1
+            CMD_execute_action act
+            TMB_click% = TRUE: EXIT FUNCTION
+        END IF
+    END IF
+    id = TMB_hit%(x, y)
+    IF id = 0 THEN
+        IF TMB.dd THEN TMB.dd = 0: TMB.ddHover = -1: TEXT_BAR.needsRedraw% = TRUE
+        EXIT FUNCTION
+    END IF
+    TMB_click% = TRUE
+    TEXT_BAR.needsRedraw% = TRUE: FRAME_IDLE% = FALSE
+    SELECT CASE id
+        CASE TMB_KIND, TMB_CANVAS, TMB_FONT
+            IF TMB.dd = id THEN
+                TMB.dd = 0
+            ELSE
+                TEXT_BAR_close_dropdowns
+                TMB.dd = id
+            END IF
+            TMB.ddHover = -1
+            EXIT FUNCTION
+        CASE TMB_TOGGLE: act = TM_ACT_TOGGLE
+        CASE TMB_IMPORT: act = TM_ACT_IMPORT
+        CASE TMB_EXPORT: act = TM_ACT_EXPORT
+        CASE TMB_ICE: act = TM_ACT_ICE
+        CASE TMB_NINE: act = TM_ACT_NINE
+        CASE TMB_SAUCE: act = TM_ACT_SAUCE
+    END SELECT
+    TMB.dd = 0: TMB.ddHover = -1
+    CMD_execute_action act
+END FUNCTION
+
+''
+' Over the open list (TEXT_BAR_ui_in_u%: the pointer is on the bar's UI).
+FUNCTION TMB_over_list% (x AS INTEGER, y AS INTEGER)
+    DIM bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER
+    IF TMB_dd_box%(bx, by, bw, bh) = FALSE THEN EXIT FUNCTION
+    TMB_over_list% = (x >= bx _ANDALSO x < bx + bw _ANDALSO y >= by _ANDALSO y < by + bh)
+END FUNCTION
+
+''
+' The tooltip for the control under the pointer (window pixels): id or 0.
+FUNCTION TMB_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
+    DIM id AS INTEGER
+    txt = ""
+    IF TEXT_BAR.visible% = 0 _ORELSE TMB.dd THEN EXIT FUNCTION
+    IF TEXT_BAR_reachable%(inX, inY) = 0 THEN EXIT FUNCTION
+    id = TMB_hit%(PSURF_mx%(DP_TEXTBAR, inX), PSURF_my%(DP_TEXTBAR, inY))
+    IF id = 0 THEN EXIT FUNCTION
+    SELECT CASE id
+        CASE TMB_TOGGLE: txt = "TEXTMODE" + CHR$(10) + "TYPE ON A GRID OF CHARACTER CELLS: ARROWS GO ANYWHERE, TYPING OVERWRITES"
+        CASE TMB_KIND: txt = "KIND" + CHR$(10) + "ASCII, ANSI (16 COLOURS) OR PETSCII (C=64 / PET)"
+        CASE TMB_CANVAS: txt = "CANVAS" + CHR$(10) + "COLUMNS X ROWS - THE CANVAS IS SIZED TO FIT THEM"
+        CASE TMB_FONT: txt = "FONT" + CHR$(10) + "THE CHARACTER SET: QB64'S 8X16 / 8X8, OR PETSCII"
+        CASE TMB_IMPORT: txt = "IMPORT" + CHR$(10) + "OPEN AN .ANS / .ASC / .BIN / .XB / .SEQ AS AN EDITABLE TEXTMODE LAYER"
+        CASE TMB_EXPORT: txt = "EXPORT" + CHR$(10) + "SAVE THIS TEXTMODE LAYER AS .ANS / .ASC / .BIN / .SEQ / .BAS"
+        CASE TMB_ICE: txt = "ICE COLOR" + CHR$(10) + "BRIGHT BACKGROUNDS (8-15) INSTEAD OF BLINK"
+        CASE TMB_NINE: txt = "9PX" + CHR$(10) + "9 PIXEL WIDE CELLS, AS VGA TEXT MODE DRAWS THEM"
+        CASE TMB_SAUCE: txt = "EDIT SAUCE" + CHR$(10) + "TITLE, AUTHOR, GROUP, DATE, COMMENTS SAVED WITH THE FILE"
+    END SELECT
+    TMB_tip_at% = TMB_TIP_BASE + id
+END FUNCTION
+
+''
+' QA dump lines (the dock dump):
+'   TMB on kind canvas fontSel ice nine dd editSlot
+'   TMBC id x y w          (each control shown; bar units = viewport px at Auto)
+'   TMBDD x y w h          (the open list)
+'   TMG slot cols rows cellW cellH kind ice nine curCol curRow |font
+FUNCTION TMB_dump$
+    DIM d AS STRING, lf AS STRING, i AS INTEGER, s AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER
+    lf = CHR$(10)
+    s = TM_edit_slot%
+    d = "TMB" + TMB_num$(TM_cur_on% <> 0) + TMB_num$(TM_cur_kind%) + TMB_num$(TM_cur_canvas%) + TMB_num$(TM_cur_fontsel%) + TMB_num$(TM_cur_ice% <> 0) + TMB_num$(TM_cur_nine% <> 0) + TMB_num$(TMB.dd) + TMB_num$(s) + lf
+    FOR i = 1 TO TMB_N
+        IF TMB_W(i) > 0 THEN d = d + "TMBC" + TMB_num$(i) + TMB_num$(TMB_X(i)) + TMB_num$(TMB_Y(i)) + TMB_num$(TMB_W(i)) + lf
+    NEXT i
+    IF TMB_dd_box%(x, y, w, h) THEN d = d + "TMBDD" + TMB_num$(x) + TMB_num$(y) + TMB_num$(w) + TMB_num$(h) + lf
+    IF s THEN d = d + "TMG" + TMB_num$(s) + TMB_num$(TM(s).cols) + TMB_num$(TM(s).rows) + TMB_num$(TM(s).cellW) + TMB_num$(TM(s).cellH) + TMB_num$(TM(s).kind) + TMB_num$(TM(s).ice <> 0) + TMB_num$(TM(s).nineCol <> 0) + TMB_num$(TM(s).curCol) + TMB_num$(TM(s).curRow) + " |" + TM_FONT(s) + lf
+    TMB_dump$ = d
+END FUNCTION
+
+FUNCTION TMB_num$ (v AS LONG)
+    TMB_num$ = " " + _TRIM$(STR$(v))
+END FUNCTION

@@ -24,4 +24,36 @@ DIM SHARED TM_ATLAS_NEXT AS INTEGER                ' next slot to reuse (round r
 DIM SHARED TM_IMG(1 TO TM_POOL) AS LONG     ' the grid as pixels (0 = not built)
 DIM SHARED TM_IMG_OK(1 TO TM_POOL) AS INTEGER ' FALSE: rebuild it all before the next copy
 
+' The TEXTMODE choices on the Text bar (GUI/TEXTMODE-BAR) when no TEXTMODE
+' layer is being edited - what the next one is made with. While one is being
+' edited the bar shows and changes that layer's own settings.
+CONST TM_CANVAS_80X25 = 0
+CONST TM_CANVAS_80X50 = 1
+CONST TM_CANVAS_40X25 = 2
+CONST TM_FONTSEL_16 = 0      ' QB64's _FONT 16 (8x16)
+CONST TM_FONTSEL_8 = 1       ' QB64's _FONT 8 (8x8)
+CONST TM_FONTSEL_PETSCII = 2 ' PETSCII unshifted 8x8 (the PET's own with the PET palette)
+
+' actions (GUI/COMMAND.BM: CASE 2800 TO 2829 -> TM_action)
+CONST TM_ACT_TOGGLE = 2800
+CONST TM_ACT_KIND = 2801   ' 2801-2803: ASCII / ANSI / PETSCII (TM_ACT_KIND + TM_KIND_*)
+CONST TM_ACT_CANVAS = 2804 ' 2804-2806: 80X25 / 80X50 / 40X25 (+ TM_CANVAS_*)
+CONST TM_ACT_FONT = 2807   ' 2807-2809: _FONT 16 / _FONT 8 / PETSCII (+ TM_FONTSEL_*)
+CONST TM_ACT_IMPORT = 2810
+CONST TM_ACT_EXPORT = 2811
+CONST TM_ACT_ICE = 2812
+CONST TM_ACT_NINE = 2813
+CONST TM_ACT_SAUCE = 2814
+
+TYPE TM_SET_OBJ
+    want    AS INTEGER ' TEXTMODE is on: the Text tool makes / edits TEXTMODE layers
+    kind    AS INTEGER ' TM_KIND_*
+    canvas  AS INTEGER ' TM_CANVAS_*
+    fontSel AS INTEGER ' TM_FONTSEL_*
+    ice     AS INTEGER
+    nineCol AS INTEGER
+END TYPE
+DIM SHARED TMS AS TM_SET_OBJ
+TMS.kind = TM_KIND_ANSI
+
 TM_atlas_reset

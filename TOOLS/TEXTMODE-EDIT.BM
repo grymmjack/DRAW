@@ -240,3 +240,145 @@ SUB TM_draw_cursor (slot AS INTEGER, dest AS LONG, dx AS LONG, dy AS LONG, zoom 
     END IF
     _DEST oldDest
 END SUB
+
+' ---------------------------------------------------------------------------
+' Settings (the Text bar's TEXTMODE controls) and actions 2800-2829
+' ---------------------------------------------------------------------------
+
+''
+' The TEXTMODE layer being edited right now (its text slot), else 0.
+FUNCTION TM_edit_slot%
+    DIM s AS INTEGER
+    s = TEXT_get_active_text_data_idx%
+    IF TM_ok%(s) THEN TM_edit_slot% = s
+END FUNCTION
+
+' What the bar shows: the edited TEXTMODE layer's own settings, else TMS.
+FUNCTION TM_cur_on%
+    TM_cur_on% = (TM_edit_slot% > 0) _ORELSE (TMS.want <> 0)
+END FUNCTION
+
+FUNCTION TM_cur_kind%
+    DIM s AS INTEGER
+    s = TM_edit_slot%: IF s THEN TM_cur_kind% = TM(s).kind ELSE TM_cur_kind% = TMS.kind
+END FUNCTION
+
+FUNCTION TM_cur_ice%
+    DIM s AS INTEGER
+    s = TM_edit_slot%: IF s THEN TM_cur_ice% = TM(s).ice ELSE TM_cur_ice% = TMS.ice
+END FUNCTION
+
+FUNCTION TM_cur_nine%
+    DIM s AS INTEGER
+    s = TM_edit_slot%: IF s THEN TM_cur_nine% = TM(s).nineCol ELSE TM_cur_nine% = TMS.nineCol
+END FUNCTION
+
+''
+' The canvas choice shown: TM_CANVAS_*, or -1 for a grid of another size.
+FUNCTION TM_cur_canvas%
+    DIM s AS INTEGER, i AS INTEGER
+    s = TM_edit_slot%
+    IF s = 0 THEN TM_cur_canvas% = TMS.canvas: EXIT FUNCTION
+    TM_cur_canvas% = -1
+    FOR i = TM_CANVAS_80X25 TO TM_CANVAS_40X25
+        IF TM(s).cols = TM_canvas_cols%(i) _ANDALSO TM(s).rows = TM_canvas_rows%(i) THEN TM_cur_canvas% = i
+    NEXT i
+END FUNCTION
+
+FUNCTION TM_cur_canvas_label$
+    DIM s AS INTEGER, i AS INTEGER
+    i = TM_cur_canvas%
+    IF i >= 0 THEN TM_cur_canvas_label$ = TM_canvas_label$(i): EXIT FUNCTION
+    s = TM_edit_slot%
+    TM_cur_canvas_label$ = _TRIM$(STR$(TM(s).cols)) + "X" + _TRIM$(STR$(TM(s).rows))
+END FUNCTION
+
+''
+' The font choice shown: TM_FONTSEL_*, or -1 for another font.
+FUNCTION TM_cur_fontsel%
+    DIM s AS INTEGER, i AS INTEGER, nm AS STRING
+    s = TM_edit_slot%
+    IF s = 0 THEN TM_cur_fontsel% = TMS.fontSel: EXIT FUNCTION
+    nm = UCASE$(TM_FONT(s))
+    TM_cur_fontsel% = -1
+    IF LEFT$(nm, 8) = "PETSCII " THEN TM_cur_fontsel% = TM_FONTSEL_PETSCII: EXIT FUNCTION
+    FOR i = TM_FONTSEL_16 TO TM_FONTSEL_8
+        IF nm = UCASE$(TM_fontsel_name$(i)) THEN TM_cur_fontsel% = i
+    NEXT i
+END FUNCTION
+
+FUNCTION TM_cur_font_label$
+    DIM i AS INTEGER
+    i = TM_cur_fontsel%
+    IF i >= 0 THEN TM_cur_font_label$ = TM_fontsel_label$(i) ELSE TM_cur_font_label$ = UCASE$(TM_FONT(TM_edit_slot%))
+END FUNCTION
+
+FUNCTION TM_kind_label$ (k AS INTEGER)
+    SELECT CASE k
+        CASE TM_KIND_ASCII: TM_kind_label$ = "ASCII"
+        CASE TM_KIND_PETSCII: TM_kind_label$ = "PETSCII"
+        CASE ELSE: TM_kind_label$ = "ANSI"
+    END SELECT
+END FUNCTION
+
+FUNCTION TM_canvas_cols% (c AS INTEGER)
+    IF c = TM_CANVAS_40X25 THEN TM_canvas_cols% = 40 ELSE TM_canvas_cols% = 80
+END FUNCTION
+
+FUNCTION TM_canvas_rows% (c AS INTEGER)
+    IF c = TM_CANVAS_80X50 THEN TM_canvas_rows% = 50 ELSE TM_canvas_rows% = 25
+END FUNCTION
+
+FUNCTION TM_canvas_label$ (c AS INTEGER)
+    TM_canvas_label$ = _TRIM$(STR$(TM_canvas_cols%(c))) + "X" + _TRIM$(STR$(TM_canvas_rows%(c)))
+END FUNCTION
+
+''
+' The FONT_LIST name a font choice stands for.
+FUNCTION TM_fontsel_name$ (f AS INTEGER)
+    SELECT CASE f
+        CASE TM_FONTSEL_8: TM_fontsel_name$ = "QB64 8x8"
+        CASE TM_FONTSEL_PETSCII: TM_fontsel_name$ = "PETSCII unshifted 8x8"
+        CASE ELSE: TM_fontsel_name$ = "QB64 8x16"
+    END SELECT
+END FUNCTION
+
+FUNCTION TM_fontsel_label$ (f AS INTEGER)
+    SELECT CASE f
+        CASE TM_FONTSEL_8: TM_fontsel_label$ = "_FONT 8"
+        CASE TM_FONTSEL_PETSCII: TM_fontsel_label$ = "PETSCII"
+        CASE ELSE: TM_fontsel_label$ = "_FONT 16"
+    END SELECT
+END FUNCTION
+
+''
+' The TEXTMODE actions (2800-2829): the Text bar's controls, the menu and the
+' command palette. With a TEXTMODE layer being edited they change that layer;
+' otherwise what the next one is made with (TMS).
+SUB TM_action (id AS INTEGER)
+    DIM s AS INTEGER, v AS INTEGER
+    s = TM_edit_slot%
+    SELECT CASE id
+        CASE TM_ACT_TOGGLE
+            TMS.want = NOT TMS.want
+        CASE TM_ACT_KIND TO TM_ACT_KIND + 2
+            v = id - TM_ACT_KIND
+            ' PETSCII is 40 x 25 cells of 8 x 8; leaving it goes back to 80 x 25 of 8 x 16
+            IF v = TM_KIND_PETSCII _ANDALSO TMS.kind <> TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_40X25: TMS.fontSel = TM_FONTSEL_PETSCII
+            IF v <> TM_KIND_PETSCII _ANDALSO TMS.kind = TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_80X25: TMS.fontSel = TM_FONTSEL_16
+            TMS.kind = v
+            IF s THEN TM(s).kind = v
+        CASE TM_ACT_CANVAS TO TM_ACT_CANVAS + 2
+            TMS.canvas = id - TM_ACT_CANVAS
+        CASE TM_ACT_FONT TO TM_ACT_FONT + 2
+            TMS.fontSel = id - TM_ACT_FONT
+            IF s THEN TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1: TM_changed s, 0, 0, 0, 0, TRUE
+        CASE TM_ACT_ICE
+            IF s THEN TM(s).ice = NOT TM(s).ice: TMS.ice = TM(s).ice: TM_changed s, 0, 0, 0, 0, TRUE ELSE TMS.ice = NOT TMS.ice
+        CASE TM_ACT_NINE
+            IF s THEN TM(s).nineCol = NOT TM(s).nineCol: TMS.nineCol = TM(s).nineCol: TM_changed s, 0, 0, 0, 0, TRUE ELSE TMS.nineCol = NOT TMS.nineCol
+    END SELECT
+    TEXT_BAR.needsRedraw% = TRUE
+    GUI_NEEDS_REDRAW% = TRUE
+    FRAME_IDLE% = FALSE
+END SUB
