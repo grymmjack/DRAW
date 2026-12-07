@@ -472,6 +472,9 @@ TYPE DRAW_CONFIG
     PREVIEW_PAN_Y                   AS SINGLE         ' Independent preview pan Y (canvas pixels)
     PREVIEW_MODE                    AS INTEGER        ' 0 = Follow, 1 = Floating Image
     PREVIEW_COLOR_PICK              AS INTEGER        ' TRUE = allow color picking from preview
+    PREVIEW_AA                      AS INTEGER        ' TRUE = zoomed out, the Preview averages the pixels it shrinks (smooth), not nearest-neighbour
+    PREVIEW_FILL                    AS INTEGER        ' what shows through transparency: 0 checks, 1 black, 2 white, 3 PREVIEW_FILL_COLOR
+    PREVIEW_FILL_COLOR              AS _UNSIGNED LONG ' PREVIEW_FILL 3's colour
     PREVIEW_BIN_QUICK_LOOK          AS INTEGER        ' TRUE = enable Bin Quick Look hover preview
     PREVIEW_FLOAT_IMAGE_PATH        AS STRING         ' Last loaded floating image path
     PREVIEW_FLOAT_LAST_DIR          AS STRING         ' Last directory used for Load Image dialog
@@ -675,6 +678,7 @@ TYPE DRAW_CONFIG
     TEXTMODE_ANSI_BG                AS INTEGER
     TEXTMODE_PETSCII_FG             AS INTEGER        ' a new PETSCII layer's FG / BG (the C=64's colours 0-15)
     TEXTMODE_PETSCII_BG             AS INTEGER
+    TEXTMODE_PETSCII_BG_MODE        AS INTEGER        ' a new PETSCII layer's BG mode: 0 FREE (any BG per cell), 1 ONE screen colour, 2 ECM (4 screen colours)
     ' Character Map panel settings
     CHARMAP_VISIBLE                 AS INTEGER        ' TRUE = character map panel visible at startup
     CHARMAP_PANEL_DOCK_EDGE         AS STRING         ' "LEFT" or "RIGHT" (default: "LEFT")

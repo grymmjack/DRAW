@@ -76,7 +76,7 @@ st_read
 screenshot "textmode-settings-tab"
 [[ "$S_TAB" == 11 ]] && pass "TEXTMODE: Settings...: Settings on its TEXTMODE tab" || fail "settings tab: [$(head -3 <<< "$S")]"
 [[ "$S_AUTH|$S_GRP|$S_EDS" == "RICK|QA|ONE|/bin/true" ]] && pass "the tab shows the SAUCE + editor values" || fail "SETTM: [$SM]"
-read -r B_MAP B_PAGES B_GRID B_SNAP B_NINE <<< "$S_BOOLS"
+read -r B_MAP B_PAGES B_GRID B_SNAP B_NINE B_BGM <<< "$S_BOOLS"
 read -r C_AFG C_ABG C_PFG C_PBG <<< "$S_COLS"
 [[ "$B_GRID $B_SNAP $B_NINE $C_AFG $C_ABG" == "-1 0 -1 14 1" ]] && pass "... the defaults (grid on, snap off, 9PX on, ANSI 14 / 1)" || fail "defaults: [$S_BOOLS] [$S_COLS]"
 st_box CHARSNAP && { click "$BX" "$BY"; wait_for 0.5 "snap"; } || fail "no SNAP box"
@@ -87,11 +87,13 @@ wait_for 0.6 "scrolled"; rm -f "$DK_DUMP.settings"; hover $(( SX + 2 )) $(( SY +
 screenshot "textmode-settings-colors"
 st_box PFG3 && { click "$BX" "$BY"; wait_for 0.5 "PETSCII FG 3"; } || fail "no PETSCII FG swatch 3 box"
 st_read
-read -r B_MAP B_PAGES B_GRID B_SNAP B_NINE <<< "$S_BOOLS"
+read -r B_MAP B_PAGES B_GRID B_SNAP B_NINE B_BGM <<< "$S_BOOLS"
 read -r C_AFG C_ABG C_PFG C_PBG <<< "$S_COLS"
 [[ "$C_PFG" == 3 ]] && pass "a click on a PETSCII FG swatch picks it" || fail "PETSCII FG '$C_PFG' (want 3): [$SM]"
 [[ "$B_SNAP" == -1 ]] && pass "a click on SNAP TO CHARACTER GRID turns it on" || fail "snap '$B_SNAP': [$SM]"
 st_box PFGK && { click "$BX" "$BY"; wait_for 0.5 "KEEP"; st_read; read -r _ _ C_PFG _ <<< "$S_COLS"; [[ "$C_PFG" == -1 ]] && pass "KEEP: back to -1 (DRAW's own FG stays)" || fail "KEEP: '$C_PFG'"; }
+# PETSCII BG (R4-24): the button group's ECM
+st_box BGM2 && { click "$BX" "$BY"; wait_for 0.5 "ECM"; st_read; read -r _ _ _ _ _ B_BGM <<< "$S_BOOLS"; [[ "$B_BGM" == 2 ]] && pass "PETSCII BG: ECM picked (2)" || fail "PETSCII BG '$B_BGM' (want 2): [$SM]"; } || fail "no PETSCII BG boxes (SETTMB BGM2)"
 for _ in 1 2 3 4 5 6 7 8 9 10; do scroll_up "$SX" "$SY"; sleep 0.05; done
 wait_for 0.6 "scrolled back"; rm -f "$DK_DUMP.settings"; hover $(( SX + 2 )) $(( SY + 2 )); wait_for 0.4 "dump"; st_read
 st_box ED1DEL && { click "$BX" "$BY"; wait_for 0.5 "delete"; } || fail "no editor [X] box"

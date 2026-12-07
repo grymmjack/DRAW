@@ -188,6 +188,38 @@ check "a PET font: two colours, the cells on them", STR$(TM(3).palN) + STR$(TM_f
 TM(3).kind = TM_KIND_ANSI: TM_pal_switch 3
 check "back to ANSI: EGA", STR$(TM(3).palN) + " " + HEX$(TM_PAL(3, 1) AND &HFFFFFF), STR$(16) + " AA"
 
+' --- PETSCII BG modes (R4-24): FREE / ONE / ECM are a view rule; TM02 keeps them
+TM_on 2, 3, 1, 8, 8, TM_KIND_PETSCII
+TM_put 2, 0, 0, 1, 1, 6, 0     ' A, white on blue
+TM_put 2, 1, 0, 65, 1, 2, 0    ' a code past 63, on red
+TM_put 2, 2, 0, 32, 1, 6, 0    ' a space on blue (blue: 2 cells, red: 1)
+check "new layer: FREE, C=64 screen colours", STR$(TM(2).bgMode) + STR$(TM_scr_bg%(2, 0)) + STR$(TM_scr_bg%(2, 1)) + STR$(TM_scr_bg%(2, 2)) + STR$(TM_scr_bg%(2, 3)), STR$(TM_BG_FREE) + STR$(6) + STR$(1) + STR$(2) + STR$(3)
+check "FREE: the cell as it is", TM_look_cell$(2, TM_cell$(2, 1, 0)), TM_cell$(2, 1, 0)
+TM_bg_mode_set 2, TM_BG_ONE
+check "into ONE: screen colour = the most used BG (blue, then red)", STR$(TM_scr_bg%(2, 0)) + STR$(TM_scr_bg%(2, 1)), STR$(6) + STR$(2)
+check "ONE: every BG the screen's", STR$(ASC(TM_look_cell$(2, TM_cell$(2, 1, 0)), 3)), STR$(6)
+TM_put_cell 2, 2, 0, TM_blank_cell$
+check "ONE: an empty cell is a space on it", STR$(ASC(TM_look_cell$(2, TM_cell$(2, 2, 0)), 1)) + STR$(ASC(TM_look_cell$(2, TM_cell$(2, 2, 0)), 3)) + STR$(ASC(TM_look_cell$(2, TM_cell$(2, 2, 0)), 4)), STR$(32) + STR$(6) + STR$(0)
+check "ONE: the cells are untouched", STR$(TM_bg%(2, 1, 0)) + STR$(TM_ch%(2, 1, 0)), STR$(2) + STR$(65)
+TM(2).bgMode = TM_BG_ECM
+check "ECM: a BG that is a screen colour shows", STR$(ASC(TM_look_cell$(2, TM_cell$(2, 1, 0)), 3)), STR$(2)
+check "ECM: glyphs 0-63 only", STR$(ASC(TM_look_cell$(2, TM_cell$(2, 1, 0)), 1)), STR$(1)
+check "ECM: the C=64 screen code = glyph + register", STR$(TM_c64_screen_code%(2, TM_cell$(2, 1, 0))), STR$(1 + 64)
+TM_put 2, 2, 0, 2, 1, 7, 0     ' on yellow: no register
+check "ECM: no register = BG 0", STR$(ASC(TM_look_cell$(2, TM_cell$(2, 2, 0)), 3)), STR$(6)
+TM_bg_mode_set 2, TM_BG_FREE
+check "back to FREE: nothing lost", STR$(TM_ch%(2, 1, 0)) + STR$(TM_bg%(2, 1, 0)) + STR$(TM_bg%(2, 2, 0)), STR$(65) + STR$(2) + STR$(7)
+TM(2).kind = TM_KIND_ANSI: TM(2).bgMode = TM_BG_ONE
+check "not PETSCII: modes do not apply", STR$(TM_bg_mode%(2)), STR$(TM_BG_FREE)
+TM(2).kind = TM_KIND_PETSCII: TM(2).bgMode = TM_BG_ECM: TM_scr_bg_set 2, 3, 13
+d = TM_serialize$(2)
+check "TM02 tag", LEFT$(d, 4), "TM02"
+q = TM_deserialize&(3, d, 1)
+check "TM02 round trip: mode + screen colours", STR$(q > 0) + STR$(TM(3).bgMode) + STR$(TM_scr_bg%(3, 0)) + STR$(TM_scr_bg%(3, 3)), STR$(TRUE) + STR$(TM_BG_ECM) + STR$(6) + STR$(13)
+b = "TM01" + MID$(d, 5, 20) + MID$(d, 31)
+q = TM_deserialize&(3, b, 1)
+check "a TM01 block still reads (FREE)", STR$(q = LEN(b) + 1) + STR$(TM(3).bgMode) + STR$(TM_ch%(3, 1, 0)), STR$(TRUE) + STR$(TM_BG_FREE) + STR$(65)
+
 PRINT "textmode-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1
 SYSTEM 0

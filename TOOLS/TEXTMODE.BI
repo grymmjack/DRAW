@@ -31,6 +31,10 @@ CONST TM_F_EMPTY = 2   ' nothing drawn: neither glyph nor BG (a cell never writt
 CONST TM_KIND_ASCII = 0
 CONST TM_KIND_ANSI = 1
 CONST TM_KIND_PETSCII = 2
+' PETSCII background modes (TM_OBJ.bgMode; Rick 2026-12-07) - how a cell's BG shows:
+CONST TM_BG_FREE = 0 ' any BG per cell ("illegal" on a real C=64: the stored BG)
+CONST TM_BG_ONE = 1  ' one screen colour behind everything ($D021 = scrBg 0)
+CONST TM_BG_ECM = 2  ' Extended Background Colour: the cell's BG is one of scrBg 0-3 ($D021-$D024), 64 glyphs
 ' The palettes as RRGGBB lists (TM_pal_hex; Settings > TEXTMODE's colour rows, TM_hex_rgb~&)
 CONST TM_HEX_EGA = "000000 0000AA 00AA00 00AAAA AA0000 AA00AA AA5500 AAAAAA 555555 5555FF 55FF55 55FFFF FF5555 FF55FF FFFF55 FFFFFF"
 CONST TM_HEX_C64 = "000000 FFFFFF 813338 75CEC8 8E3C97 56AC4D 2E2C9B EDF171 8E5029 553800 C46C71 4A4A4A 7B7B7B A9FF9F 706DEB B2B2B2"
@@ -53,6 +57,8 @@ TYPE TM_OBJ
     palN     AS INTEGER ' colours in TM_PAL (16; 2 for PET)
     curCol   AS INTEGER ' the cursor (kept with the layer: re-editing resumes there)
     curRow   AS INTEGER
+    bgMode   AS INTEGER  ' PETSCII: TM_BG_* (a view + export rule: the cells keep what they store)
+    scrBg    AS STRING * 4 ' PETSCII: the screen colours $D021-$D024 (palette indices)
 END TYPE
 
 DIM SHARED TM(1 TO TM_POOL) AS TM_OBJ

@@ -248,6 +248,7 @@ press Return. For save, BackSpace x40 and type the full path.
 - `TM_fit_canvas` resizing the canvas (CANVAS / FONT / 9PX) ends with `ZOOM_reset`: 100 %, and a canvas
   bigger than the view shows its top / left (an axis that fits keeps offset 0, centred on the window).
 - New Image: `TEXTMODE_9PX` sets `TMS.nineCol` (the next layer's); ANSI presets start 9PX at 720 x 400.
+- [TEXTMODE] on calls `PREVIEW_textmode_view` (`TM_on_defaults`): follow pointer off and the Preview fitted to the whole picture, the PabloDraw / Moebius overview. The Preview's own options (right-click: zoom, SMOOTH ZOOMED OUT, transparency fill) are in `GUI/PREVIEW.BM`; smooth = a box filter over at most 6 x 6 source pixels (`PREVIEW_smooth_put`, cached in `PVAA_IMG` by `PVAA_KEY` + `PREVIEW_SRC_GEN`) - `_PUTIMAGE _SMOOTH` does not filter software images.
 
 ## External editors (Rick 2026-12-07)
 
@@ -283,7 +284,7 @@ argument, a scratch `XDG_CACHE_HOME`).
 `QA/DRAW.qa.cfg` is rebuilt from DRAW.cfg.default by the harness every launch, so the TEXTMODE
 tests pin `TEXTMODE_9PX=FALSE TEXTMODE_SHOW_CHARMAP=FALSE` and the four colours `-1` in their own
 `QA-OPTIONS`. Dump: `<dump>.settings`
-`SETTM author|group|charmap pages grid snap nine|aFg aBg pFg pBg|editors` and `SETTMB key x y w h`
+`SETTM author|group|charmap pages grid snap nine bgMode|aFg aBg pFg pBg|editors` and `SETTMB key x y w h`
 per box (viewport px; keys AUTHOR GROUP EDnNAME/PATH/BROWSE/DEL ADD CHARMAP PAGES CHARGRID
 CHARSNAP NINE AFGK AFG0..15 ...). QA `textmode-settings.sh`.
 
@@ -307,3 +308,24 @@ blank), the font kept, the canvas refitted; one undo step. Re-editing a layer of
 TMS to CUSTOM at its size (`TM_begin_edit`). The CANVAS dropdown still lists the 3 presets and
 shows the layer's own size when it is none of them. QA `textmode-canvas-size.sh`.
 
+## PETSCII BG modes (R4-24, Rick 2026-12-07)
+
+`TM(s).bgMode` (`TM_BG_FREE` 0 / `_ONE` 1 / `_ECM` 2) + `TM(s).scrBg` (`STRING * 4`: the screen
+colours $D021-$D024, palette indices; `TM_scr_bg%` / `TM_scr_bg_set`; power-on 6 1 2 3). A **view +
+export rule**, PETSCII only (`TM_bg_mode%` is FREE for any other kind): the cells keep the BG they
+store, and `TM_look_cell$` gives the cell as it shows - ONE: BG = scrBg 0; ECM: BG = the screen
+colour matching the stored BG (`TM_ecm_reg%`, none -> 0) and glyph `AND 63`; on ONE / ECM an empty
+cell is a space on the screen colour (nothing clear: a C=64 screen has no transparency).
+`TM_draw_cells`, `.seq` (`TM_main_bg%` = scrBg 0 off FREE) and `.bas` read cells through it.
+`TM_c64_screen_code%` = the code a real C=64 holds (ECM: glyph + register in the top 2 bits).
+`TM_bg_mode_set`: from FREE the screen colours come from the most used BGs (`TM_top_bgs$`, ties
+to the lower index). ONE: `TM_set_color` for BG (Ctrl+Left / Right, Alt+digits, the menu) sets
+scrBg 0 too - POKE 53281 - one undo step (`TM_NEW_LAYER` skips it while `TM_new_defaults` sets a
+new layer's colours); ECM: a BG that is no screen colour flashes a warning. Text bar `TMB_BGMODE`
+12 (dropdown, PETSCII only) + `TMB_SCREEN` 13 (ONE / ECM; `TM_screen_menu`: modals `tmscreen` ->
+`tmscreencol`), actions 2818-2820 `TM_ACT_BGMODE + mode`, 2821 `TM_ACT_SCREEN`. New layers:
+`TMS.bgMode` (cfg `TEXTMODE_PETSCII_BG_MODE`, read by `TM_on_defaults`; New Image `TEXTMODE_BG`
+FREE|ONE|ECM - the C=64 + PET presets say ONE; Settings > TEXTMODE's PETSCII BG buttons, SETTMB
+`BGM0-2`, the 6th SETTM bool). `.draw` / undo: the `TM02` block = TM01 + bgMode + scrBg
+(`TM_deserialize&` reads both). Dump `TMBG mode bg0 bg1 bg2 bg3`. QA `textmode-petscii-bg.sh`,
+unit cases in `textmode-unit.bas`.

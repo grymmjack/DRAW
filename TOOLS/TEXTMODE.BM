@@ -81,6 +81,8 @@ SUB TM_on (slot AS INTEGER, cols AS INTEGER, rows AS INTEGER, cellW AS INTEGER, 
     TM(slot).ice = FALSE
     TM(slot).fontIdx = 0
     TM(slot).curCol = 0: TM(slot).curRow = 0
+    TM(slot).bgMode = TM_BG_FREE
+    TM(slot).scrBg = CHR$(6) + CHR$(1) + CHR$(2) + CHR$(3) ' a C=64's at power on: blue, white, red, cyan
     TM_FONT(slot) = ""
     TM_SAUCE(slot) = "": TM_LAST_EXPORT(slot) = ""
     TM_pal_kind slot
@@ -558,17 +560,18 @@ SUB TM_sauce_set (slot AS INTEGER, k AS STRING, v AS STRING)
 END SUB
 
 ' ---------------------------------------------------------------------------
-' Serialization ("TM01" block, after a text layer's stream data)
+' Serialization ("TM02" block, after a text layer's stream data)
 ' ---------------------------------------------------------------------------
 
 ''
-' The slot's grid + settings as a "TM01" block ("" when it is no TEXTMODE layer).
+' The slot's grid + settings as a "TM02" block ("" when it is no TEXTMODE layer).
 FUNCTION TM_serialize$ (slot AS INTEGER)
     DIM s AS STRING, i AS INTEGER
     IF TM_ok%(slot) = FALSE THEN EXIT FUNCTION
-    s = "TM01" + MKI$(TM(slot).cols) + MKI$(TM(slot).rows) + MKI$(TM(slot).cellW) + MKI$(TM(slot).cellH)
+    s = "TM02" + MKI$(TM(slot).cols) + MKI$(TM(slot).rows) + MKI$(TM(slot).cellW) + MKI$(TM(slot).cellH)
     s = s + MKI$(TM(slot).nineCol) + MKI$(TM(slot).kind) + MKI$(TM(slot).ice) + MKI$(TM(slot).palN)
     s = s + MKI$(TM(slot).curCol) + MKI$(TM(slot).curRow)
+    s = s + MKI$(TM(slot).bgMode) + TM(slot).scrBg ' (TM02: the PETSCII BG mode + screen colours)
     s = s + MKL$(LEN(TM_FONT(slot))) + TM_FONT(slot) + MKL$(LEN(TM_SAUCE(slot))) + TM_SAUCE(slot)
     FOR i = 0 TO TM_PAL_N - 1: s = s + MKL$(TM_PAL(slot, i)): NEXT i
     s = s + MKL$(LEN(TM_CELLS(slot))) + TM_CELLS(slot)
@@ -576,16 +579,27 @@ FUNCTION TM_serialize$ (slot AS INTEGER)
 END FUNCTION
 
 ''
-' Read a "TM01" block starting at byte p of d into slot. Returns the byte after
-' it, or 0 (slot left plain) when there is none / it is damaged.
+' Read a "TM01" / "TM02" block starting at byte p of d into slot. Returns the
+' byte after it, or 0 (slot left plain) when there is none / it is damaged.
+' TM02 = TM01 + the PETSCII BG mode (INTEGER) + the 4 screen colours.
 FUNCTION TM_deserialize& (slot AS INTEGER, d AS STRING, p AS LONG)
     DIM q AS LONG, n AS LONG, i AS INTEGER, v(0 TO 9) AS INTEGER, fnt AS STRING, sau AS STRING
+    DIM ver AS INTEGER, bgm AS INTEGER, scr AS STRING
     IF slot < 1 _ORELSE slot > TM_POOL THEN EXIT FUNCTION
     TM_off slot
-    IF p < 1 _ORELSE MID$(d, p, 4) <> "TM01" THEN EXIT FUNCTION
+    IF p < 1 THEN EXIT FUNCTION
+    SELECT CASE MID$(d, p, 4)
+        CASE "TM01": ver = 1
+        CASE "TM02": ver = 2
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
     q = p + 4
     IF q + 20 + 4 > LEN(d) + 1 THEN EXIT FUNCTION
     FOR i = 0 TO 9: v(i) = CVI(MID$(d, q, 2)): q = q + 2: NEXT i
+    IF ver >= 2 THEN
+        IF q + 6 > LEN(d) + 1 THEN EXIT FUNCTION
+        bgm = CVI(MID$(d, q, 2)): scr = MID$(d, q + 2, 4): q = q + 6
+    END IF
     n = CVL(MID$(d, q, 4)): q = q + 4: IF n < 0 _ORELSE q + n > LEN(d) + 1 THEN EXIT FUNCTION
     fnt = MID$(d, q, n): q = q + n
     n = CVL(MID$(d, q, 4)): q = q + 4: IF n < 0 _ORELSE q + n > LEN(d) + 1 THEN EXIT FUNCTION
@@ -596,6 +610,7 @@ FUNCTION TM_deserialize& (slot AS INTEGER, d AS STRING, p AS LONG)
     TM(slot).nineCol = v(4): TM(slot).ice = v(6): TM(slot).palN = v(7)
     TM(slot).curCol = TM_clamp%(v(8), 0, v(0) - 1): TM(slot).curRow = TM_clamp%(v(9), 0, v(1) - 1)
     TM_FONT(slot) = fnt: TM_SAUCE(slot) = sau
+    IF ver >= 2 THEN TM(slot).bgMode = TM_clamp%(bgm, TM_BG_FREE, TM_BG_ECM): TM(slot).scrBg = scr
     FOR i = 0 TO TM_PAL_N - 1: TM_PAL(slot, i) = CVL(MID$(d, q, 4)): q = q + 4: NEXT i
     n = CVL(MID$(d, q, 4)): q = q + 4
     IF n <> CLNG(v(0)) * v(1) * TM_CELL_BYTES _ORELSE q + n > LEN(d) + 1 THEN TM_off slot: EXIT FUNCTION
@@ -613,3 +628,113 @@ SUB TM_copy_slot (src AS INTEGER, dst AS INTEGER)
     TM_CELLS(dst) = TM_CELLS(src): TM_FONT(dst) = TM_FONT(src): TM_SAUCE(dst) = TM_SAUCE(src)
     FOR i = 0 TO TM_PAL_N - 1: TM_PAL(dst, i) = TM_PAL(src, i): NEXT i
 END SUB
+
+' ---------------------------------------------------------------------------
+' PETSCII background modes (TM_OBJ.bgMode, Rick 2026-12-07). A view + export
+' rule - the cells keep the BG they store, so FREE -> ECM -> FREE loses nothing:
+'   FREE  every cell its own BG (what a C=64 cannot show - "illegal" PETSCII)
+'   ONE   the screen colour (scrBg 0, $D021) behind every cell
+'   ECM   Extended Background Colour: a cell's BG is the screen colour (scrBg
+'         0-3, $D021-$D024) it stores, else scrBg 0; only glyphs 0-63 (the
+'         code's top 2 bits pick the BG on the real machine)
+' On ONE / ECM nothing is clear: an empty cell is a space on the screen colour.
+' ---------------------------------------------------------------------------
+
+FUNCTION TM_scr_bg% (slot AS INTEGER, k AS INTEGER)
+    IF slot < 1 _ORELSE slot > TM_POOL _ORELSE k < 0 _ORELSE k > 3 THEN EXIT FUNCTION
+    TM_scr_bg% = ASC(TM(slot).scrBg, k + 1) AND 15
+END FUNCTION
+
+SUB TM_scr_bg_set (slot AS INTEGER, k AS INTEGER, v AS INTEGER)
+    DIM t AS STRING
+    IF slot < 1 _ORELSE slot > TM_POOL _ORELSE k < 0 _ORELSE k > 3 THEN EXIT SUB
+    t = TM(slot).scrBg: MID$(t, k + 1, 1) = CHR$(v AND 15): TM(slot).scrBg = t
+END SUB
+
+''
+' The mode that applies (FREE for anything but PETSCII).
+FUNCTION TM_bg_mode% (slot AS INTEGER)
+    IF TM_ok%(slot) = FALSE THEN EXIT FUNCTION
+    IF TM(slot).kind = TM_KIND_PETSCII THEN TM_bg_mode% = TM(slot).bgMode
+END FUNCTION
+
+''
+' The ECM register (0-3) showing colour bgi: the first screen colour that is
+' it, else 0.
+FUNCTION TM_ecm_reg% (slot AS INTEGER, bgi AS INTEGER)
+    DIM k AS INTEGER
+    FOR k = 0 TO 3
+        IF TM_scr_bg%(slot, k) = (bgi AND 15) THEN TM_ecm_reg% = k: EXIT FUNCTION
+    NEXT k
+END FUNCTION
+
+''
+' The cell as it shows under the slot's BG mode: glyph, FG, the BG it gets,
+' flags (FREE: the cell itself).
+FUNCTION TM_look_cell$ (slot AS INTEGER, cell AS STRING)
+    DIM m AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER
+    m = TM_bg_mode%(slot)
+    IF m = TM_BG_FREE THEN TM_look_cell$ = cell: EXIT FUNCTION
+    ch = ASC(cell, 1): fg = ASC(cell, 2): bg = ASC(cell, 3) AND 15: fl = ASC(cell, 4)
+    IF fl AND TM_F_EMPTY THEN ch = 32
+    IF m = TM_BG_ECM THEN
+        bg = TM_scr_bg%(slot, TM_ecm_reg%(slot, bg)): ch = ch AND 63
+    ELSE
+        bg = TM_scr_bg%(slot, 0)
+    END IF
+    TM_look_cell$ = TM_make_cell$(ch, fg, bg, 0)
+END FUNCTION
+
+''
+' The screen code a real C=64 holds for the cell: ECM = the glyph (0-63) +
+' the register in the top 2 bits; else the cell's own.
+FUNCTION TM_c64_screen_code% (slot AS INTEGER, cell AS STRING)
+    IF TM_bg_mode%(slot) = TM_BG_ECM THEN
+        TM_c64_screen_code% = (ASC(cell, 1) AND 63) OR (TM_ecm_reg%(slot, ASC(cell, 3)) * 64)
+    ELSE
+        TM_c64_screen_code% = ASC(cell, 1)
+    END IF
+END FUNCTION
+
+''
+' The n colours most cells have behind them (clear / empty aside), as palette
+' indices in a string, most used first; short when fewer are used.
+FUNCTION TM_top_bgs$ (slot AS INTEGER, n AS INTEGER)
+    DIM cnt(0 TO 15) AS LONG, k AS LONG, i AS INTEGER, j AS INTEGER, best AS INTEGER, fl AS INTEGER, o AS STRING
+    IF TM_ok%(slot) = FALSE THEN EXIT FUNCTION
+    FOR k = 0 TO LEN(TM_CELLS(slot)) \ TM_CELL_BYTES - 1
+        fl = ASC(TM_CELLS(slot), k * TM_CELL_BYTES + 4)
+        IF (fl AND (TM_F_CLEARBG OR TM_F_EMPTY)) = 0 THEN i = ASC(TM_CELLS(slot), k * TM_CELL_BYTES + 3) AND 15: cnt(i) = cnt(i) + 1
+    NEXT k
+    FOR j = 1 TO n
+        best = -1
+        FOR i = 0 TO 15
+            IF cnt(i) > 0 THEN
+                IF best < 0 THEN
+                    best = i
+                ELSEIF cnt(i) > cnt(best) THEN
+                    best = i
+                END IF
+            END IF
+        NEXT i
+        IF best < 0 THEN EXIT FOR
+        o = o + CHR$(best): cnt(best) = 0
+    NEXT j
+    TM_top_bgs$ = o
+END FUNCTION
+
+''
+' Switch the slot's BG mode. Into ONE / ECM from FREE the screen colours come
+' from the cells (the most used BGs first; the rest keep theirs), so the art
+' looks as close as it can; the cells are not touched.
+SUB TM_bg_mode_set (slot AS INTEGER, m AS INTEGER)
+    DIM t AS STRING, k AS INTEGER
+    IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    IF m < TM_BG_FREE _ORELSE m > TM_BG_ECM _ORELSE m = TM(slot).bgMode THEN EXIT SUB
+    IF TM(slot).bgMode = TM_BG_FREE THEN
+        t = TM_top_bgs$(slot, 4)
+        FOR k = 1 TO LEN(t): TM_scr_bg_set slot, k - 1, ASC(t, k): NEXT k
+    END IF
+    TM(slot).bgMode = m
+END SUB
+

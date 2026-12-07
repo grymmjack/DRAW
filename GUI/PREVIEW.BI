@@ -119,4 +119,7 @@ CONST PREVIEW_MODE_FOLLOW = 0
 CONST PREVIEW_MODE_FLOAT  = 1
 
 DIM SHARED PREVIEW AS PREVIEW_OBJ
+DIM SHARED PREVIEW_SRC_GEN AS LONG ' bumped by SCREEN_render when the scene / canvas changed (the smooth view's cache key)
+DIM SHARED PVAA_IMG AS LONG        ' the smooth (averaged) zoomed-out view, cached (CFG.PREVIEW_AA)
+DIM SHARED PVAA_KEY AS STRING      ' what PVAA_IMG was made from
 

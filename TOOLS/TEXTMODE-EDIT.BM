@@ -193,7 +193,7 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
     m = _MEMIMAGE(img)
     FOR r = t TO b
         FOR c = l TO rr
-            cell = TM_cell$(slot, c, r)
+            cell = TM_look_cell$(slot, TM_cell$(slot, c, r)) ' (PETSCII ONE / ECM: the screen colours)
             ch = ASC(cell, 1): fl = ASC(cell, 4)
             fgC = TM_PAL(slot, ASC(cell, 2) AND 15)
             bgi = ASC(cell, 3) AND 15: IF TM(slot).ice = FALSE _ANDALSO TM(slot).kind <> TM_KIND_PETSCII THEN bgi = bgi AND 7
@@ -273,6 +273,19 @@ END FUNCTION
 FUNCTION TM_cur_kind%
     DIM s AS INTEGER
     s = TM_edit_slot%: IF s THEN TM_cur_kind% = TM(s).kind ELSE TM_cur_kind% = TMS.kind
+END FUNCTION
+
+FUNCTION TM_cur_bgmode%
+    DIM s AS INTEGER
+    s = TM_edit_slot%: IF s THEN TM_cur_bgmode% = TM(s).bgMode ELSE TM_cur_bgmode% = TMS.bgMode
+END FUNCTION
+
+FUNCTION TM_bgmode_label$ (m AS INTEGER)
+    SELECT CASE m
+        CASE TM_BG_ONE: TM_bgmode_label$ = "ONE"
+        CASE TM_BG_ECM: TM_bgmode_label$ = "ECM"
+        CASE ELSE: TM_bgmode_label$ = "FREE"
+    END SELECT
 END FUNCTION
 
 FUNCTION TM_cur_ice%
@@ -546,6 +559,20 @@ SUB TM_action (id AS INTEGER)
             SETTINGS_open_at SETTINGS_TAB_TEXTMODE, ""
         CASE TM_ACT_CANVAS_SIZE
             IF TM_canvas_size_dialog% THEN regrid = 4
+        CASE TM_ACT_BGMODE TO TM_ACT_BGMODE + 2
+            v = id - TM_ACT_BGMODE: TMS.bgMode = v
+            IF s = 0 THEN s = TM_open_target%
+            IF s THEN
+                IF TM(s).kind = TM_KIND_PETSCII _ANDALSO TM(s).bgMode <> v THEN
+                    TEXT_UNDO_push
+                    TM_bg_mode_set s, v
+                    TM_changed s, 0, 0, 0, 0, TRUE
+                    STATUS_flash "PETSCII BG: " + TM_bgmode_desc$(v)
+                END IF
+            END IF
+        CASE TM_ACT_SCREEN
+            IF s = 0 THEN s = TM_open_target%
+            IF s THEN TM_screen_menu s
     END SELECT
     IF regrid _ANDALSO s > 0 THEN TM_apply_grid s, regrid
     IF id >= TM_ACT_KIND _ANDALSO id <= TM_ACT_FONT + 2 THEN TM_bar_font_sync
@@ -563,7 +590,9 @@ SUB TM_on_defaults
     IF CFG.TEXTMODE_CHARMAP_PAGES <> 0 _ANDALSO CFG.CHARMAP_SHOW_PAGES = 0 THEN CHARMAP_toggle_pages
     IF CFG.TEXTMODE_CHAR_GRID <> 0 _ANDALSO CHARMAP.charGridShow% = 0 THEN CHARMAP_char_grid_toggle
     IF CFG.TEXTMODE_CHAR_SNAP <> 0 THEN CHARMAP.charGridSnap% = TRUE
+    PREVIEW_textmode_view ' (FOLLOW POINTER off: the Preview shows the whole page - Rick 2026-12-07)
     IF TMS.kind <> TM_KIND_PETSCII THEN TMS.nineCol = (CFG.TEXTMODE_9PX <> 0)
+    TMS.bgMode = CFG.TEXTMODE_PETSCII_BG_MODE
 END SUB
 
 ''
@@ -575,11 +604,84 @@ SUB TM_new_defaults (s AS INTEGER)
     IF LEN(CFG.TEXTMODE_SAUCE_GROUP) THEN TM_sauce_set s, "GROUP", CFG.TEXTMODE_SAUCE_GROUP
     IF TM(s).kind = TM_KIND_PETSCII THEN
         f = CFG.TEXTMODE_PETSCII_FG: b = CFG.TEXTMODE_PETSCII_BG
+        ' the BG mode; ONE / ECM: the screen colour = DRAW's BG (below, or as it is)
+        TM(s).bgMode = TMS.bgMode
+        IF TMS.bgMode <> TM_BG_FREE _ANDALSO b < 0 _ANDALSO TM_cur_bg%(s) >= 0 THEN TM_scr_bg_set s, 0, TM_cur_bg%(s)
     ELSE
         f = CFG.TEXTMODE_ANSI_FG: b = CFG.TEXTMODE_ANSI_BG
     END IF
+    TM_NEW_LAYER = TRUE
     IF f >= 0 THEN TM_set_color s, f, FALSE
     IF b >= 0 THEN TM_set_color s, b, TRUE
+    TM_NEW_LAYER = FALSE
+END SUB
+
+FUNCTION TM_bgmode_desc$ (m AS INTEGER)
+    SELECT CASE m
+        CASE TM_BG_ONE: TM_bgmode_desc$ = "ONE SCREEN COLOR ($D021)"
+        CASE TM_BG_ECM: TM_bgmode_desc$ = "ECM - 4 SCREEN COLORS, 64 CHARACTERS"
+        CASE ELSE: TM_bgmode_desc$ = "FREE - ANY BG PER CELL (ILLEGAL ON A C=64)"
+    END SELECT
+END FUNCTION
+
+''
+' A palette colour's name: the C=64's sixteen, else its number.
+FUNCTION TM_color_name$ (s AS INTEGER, i AS INTEGER)
+    IF TM(s).palN = 16 _ANDALSO TM(s).kind = TM_KIND_PETSCII THEN
+        SELECT CASE i
+            CASE 0: TM_color_name$ = "BLACK"
+            CASE 1: TM_color_name$ = "WHITE"
+            CASE 2: TM_color_name$ = "RED"
+            CASE 3: TM_color_name$ = "CYAN"
+            CASE 4: TM_color_name$ = "PURPLE"
+            CASE 5: TM_color_name$ = "GREEN"
+            CASE 6: TM_color_name$ = "BLUE"
+            CASE 7: TM_color_name$ = "YELLOW"
+            CASE 8: TM_color_name$ = "ORANGE"
+            CASE 9: TM_color_name$ = "BROWN"
+            CASE 10: TM_color_name$ = "LIGHT RED"
+            CASE 11: TM_color_name$ = "DARK GREY"
+            CASE 12: TM_color_name$ = "GREY"
+            CASE 13: TM_color_name$ = "LIGHT GREEN"
+            CASE 14: TM_color_name$ = "LIGHT BLUE"
+            CASE 15: TM_color_name$ = "LIGHT GREY"
+        END SELECT
+    ELSE
+        TM_color_name$ = "COLOR " + _TRIM$(STR$(i))
+    END IF
+END FUNCTION
+
+''
+' [SCREEN...]: the PETSCII screen colours - BG 0 ($D021) for ONE, BG 0-3
+' ($D021-$D024) for ECM; a row opens the palette to pick it. One undo step
+' each. Modals "tmscreen" + "tmscreencol" (QA).
+SUB TM_screen_menu (s AS INTEGER)
+    DIM n AS INTEGER, v AS INTEGER, k AS INTEGER, top AS INTEGER, i AS INTEGER, mx AS INTEGER, my AS INTEGER
+    IF TM_ok%(s) = FALSE THEN EXIT SUB
+    mx = _MOUSEX: my = _MOUSEY
+    IF TM(s).bgMode = TM_BG_ECM THEN top = 3
+    POPUP_MENU_clear_items
+    POPUP_MENU_set_item n, "SCREEN COLORS: " + TM_bgmode_label$(TM(s).bgMode), "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    FOR k = 0 TO top
+        POPUP_MENU_set_item n, "BG " + _TRIM$(STR$(k)) + " ($D02" + _TRIM$(STR$(k + 1)) + "): " + TM_color_name$(s, TM_scr_bg%(s, k)), "", 100 + k, 0: n = n + 1
+    NEXT k
+    IF TM(s).bgMode = TM_BG_FREE THEN POPUP_MENU_set_item n, "(BG: FREE - THE CELLS' OWN)", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    v = DRAW_modal_menu%(n, mx, my, "tmscreen")
+    MOUSE_cleanup_after_dialog TRUE
+    IF v < 100 _ORELSE v > 103 THEN EXIT SUB
+    k = v - 100
+    n = 0
+    POPUP_MENU_clear_items
+    FOR i = 0 TO TM(s).palN - 1
+        POPUP_MENU_set_item n, TM_color_name$(s, i), "", i, _IIF(i = TM_scr_bg%(s, k), POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    NEXT i
+    v = DRAW_modal_menu%(n, mx, my, "tmscreencol")
+    MOUSE_cleanup_after_dialog TRUE
+    IF v < 0 _ORELSE v >= TM(s).palN _ORELSE v = TM_scr_bg%(s, k) THEN EXIT SUB
+    TEXT_UNDO_push
+    TM_scr_bg_set s, k, v
+    TM_changed s, 0, 0, 0, 0, TRUE
 END SUB
 
 ''
@@ -1546,6 +1648,14 @@ SUB TM_set_color (s AS INTEGER, idx AS INTEGER, bg AS INTEGER)
     IF idx < 0 _ORELSE idx >= TM_PAL_N _ORELSE idx >= TM(s).palN THEN EXIT SUB
     col = TM_PAL(s, idx) OR &HFF000000~&
     palIdx = PAL_find_index%(col)
+    ' PETSCII ONE: the BG is the screen's (POKE 53281); ECM: one of the 4 screen colours
+    IF bg _ANDALSO TM_bg_mode%(s) = TM_BG_ONE _ANDALSO TM_scr_bg%(s, 0) <> idx THEN
+        IF TM_NEW_LAYER = FALSE THEN TEXT_UNDO_push
+        TM_scr_bg_set s, 0, idx
+        TM_changed s, 0, 0, 0, 0, TRUE
+    ELSEIF bg _ANDALSO TM_bg_mode%(s) = TM_BG_ECM _ANDALSO TM_NEW_LAYER = FALSE THEN
+        IF TM_scr_bg%(s, TM_ecm_reg%(s, idx)) <> idx THEN STATUS_flash "ECM: " + TM_color_name$(s, idx) + " IS NOT A SCREEN COLOR - CELLS SHOW BG 0 (SCREEN... SETS THE 4)"
+    END IF
     IF bg THEN
         PAINT_BG_COLOR~& = col: PAL_BG_IS_TRANSPARENT% = FALSE
         IF palIdx >= 0 THEN PAL_BG_IDX% = palIdx

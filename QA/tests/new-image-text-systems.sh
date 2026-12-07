@@ -19,7 +19,7 @@
 #   off re-edits it at 8 px, 640 wide; on again: the canvas grows 640 -> 720 and
 #   the new strip is black (never the gray / BG)
 #
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_ANSI_FG=-1 TEXTMODE_ANSI_BG=-1 TEXTMODE_PETSCII_FG=-1 TEXTMODE_PETSCII_BG=-1
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt PREVIEW_VISIBLE=0 PREVIEW_FOLLOW=1 PREVIEW_AA=FALSE PREVIEW_FILL=0 TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_ANSI_FG=-1 TEXTMODE_ANSI_BG=-1 TEXTMODE_PETSCII_FG=-1 TEXTMODE_PETSCII_BG=-1
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== NEW IMAGE: text-mode systems ==="
@@ -95,6 +95,9 @@ check_system() {
     [[ "$(ns_get FONT)" == "$font" ]] && pass "$nm: font $font" || fail "$nm font: [$(ns_get FONT)]"
     tm_read
     [[ "$TM_ON $TM_KIND $TM_CANVAS $TM_NINE" == "-1 $tk $tc $nine" ]] && pass "$nm: TEXTMODE on (kind $tk, canvas $tc, 9PX $nine)" || fail "$nm TEXTMODE: on $TM_ON kind $TM_KIND canvas $TM_CANVAS 9PX $TM_NINE"
+    # the Preview as a view pane (Rick 2026-12-07): shown, SMOOTH, black through transparency, no FOLLOW POINTER
+    read -r _ PV_VIS _ _ _ _ _ PV_AA PV_FILL PV_FP _ <<< "$(grep -m1 '^PVW ' "$DK_DUMP")"
+    [[ "$PV_VIS" != 0 && "$PV_AA $PV_FILL $PV_FP" == "1 1 0" ]] && pass "$nm: the Preview up, SMOOTH, BLACK, no FP" || fail "$nm Preview: $(grep -m1 '^PVW ' "$DK_DUMP")"
     screenshot "new-image-$nm-made"
 }
 

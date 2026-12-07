@@ -35,7 +35,7 @@ SUB PREVIEW_init ()
     PREVIEW.panX!               = 0.0
     PREVIEW.panY!               = 0.0
     PREVIEW.zoom!               = 1.0
-    PREVIEW.zoomMin!            = 0.25
+    PREVIEW.zoomMin!            = 0.05 ' (a long TEXTMODE scroll - 80 x 1000 cells - still fits)
     PREVIEW.zoomMax!            = 16.0
     PREVIEW.dragging%           = FALSE
     PREVIEW.panning%            = FALSE
@@ -206,7 +206,7 @@ FUNCTION PREVIEW_title_h% ()
 END FUNCTION
 
 FUNCTION PREVIEW_cb_x% ()
-    PREVIEW_cb_x% = FPANEL_title_text_x% + FPANEL_text_w%("PREVIEW") + 6
+    PREVIEW_cb_x% = FPANEL_title_text_x% + FPANEL_text_w%(PREVIEW_title$) + 6
 END FUNCTION
 
 FUNCTION PREVIEW_cb_w% ()
@@ -386,7 +386,7 @@ SUB PREVIEW_render ()
     ' --- Title bar: shared floating-panel style (GUI/FLOAT-PANEL) — same
     '     height, font, title text and close box as the color / pen panels ---
     DIM pvTitleOldFont AS LONG : pvTitleOldFont& = FPANEL_begin&
-    FPANEL_title_bar ww%, "PREVIEW", FPANEL_over_close%(pmx%, pmy%, ww%)
+    FPANEL_title_bar ww%, PREVIEW_title$, FPANEL_over_close%(pmx%, pmy%, ww%)
 
     ' Minimize box [_] just left of the close box
     DIM minBtnX AS INTEGER : minBtnX% = ww% - titleH% * 2
@@ -604,7 +604,13 @@ SUB PREVIEW_render ()
         DIM chkColor AS _UNSIGNED LONG
         DIM chkCX    AS INTEGER, chkCY AS INTEGER
         DIM chkX2    AS INTEGER, chkY2 AS INTEGER
-        FOR chkCY% = 0 TO contentH% - 1 STEP chkSzY%
+        IF CFG.PREVIEW_FILL > 0 _ANDALSO PREVIEW.binQuickLookActive% = 0 THEN ' (right-click > TRANSPARENCY: one colour, e.g. black for textmode)
+            LINE (cx1%, cy1%)-(cx2%, cy2%), PREVIEW_fill_color~&, BF
+            chkCY% = contentH% ' (no checks: the loop below does not run)
+        ELSE
+            chkCY% = 0
+        END IF
+        FOR chkCY% = chkCY% TO contentH% - 1 STEP chkSzY%
             FOR chkCX% = 0 TO contentW% - 1 STEP chkSzX%
                 IF (((chkCX% \ chkSzX%) + (chkCY% \ chkSzY%)) MOD 2) = 0 THEN
                     chkColor~& = CFG.TRANSPARENCY_CHECK_COLOR1~&
@@ -740,6 +746,9 @@ SUB PREVIEW_render ()
                     NEXT tvI%
                 END IF
             NEXT tvJ%
+        ELSEIF CFG.PREVIEW_AA _ANDALSO (srcX2! - srcX1! + 1 > contentW% + 0.5 _ORELSE srcY2! - srcY1! + 1 > contentH% + 0.5) THEN
+            ' zoomed out with SMOOTH on: the pixels averaged, not every Nth one (Rick: ANSI shading unreadable)
+            PREVIEW_smooth_put pvSrcImg&, cx1%, cy1%, cx2%, cy2%, srcX1!, srcY1!, srcX2!, srcY2!
         ELSE
             _PUTIMAGE (cx1%, cy1%)-(cx2%, cy2%), pvSrcImg&, PREVIEW.imgHandle&, (srcX1!, srcY1!)-(srcX2!, srcY2!)
         END IF
@@ -1220,6 +1229,15 @@ SUB PREVIEW_mouse_input ()
                     EXIT SUB
                 END IF
             END IF
+        END IF
+    END IF
+
+    ' --- Right-click the content (no Alt): zoom levels, FIT, SMOOTH, FP, TRANSPARENCY ---
+    IF MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 _ANDALSO MODIFIERS.alt% = 0 _ANDALSO PREVIEW.minimized% = 0 THEN
+        IF PREVIEW_hit_window%(mx%, my%) _ANDALSO my% >= PREVIEW.y% + INT(titleH% * pvRS! + 0.5) THEN
+            MOUSE.UI_CHROME_CLICKED% = TRUE
+            PREVIEW_menu
+            EXIT SUB
         END IF
     END IF
 
@@ -2119,3 +2137,214 @@ SUB PREVIEW_render_loupe (dest AS LONG)
     _DEST plOldDest&
     _FREEIMAGE plBuf&
 END SUB
+
+
+' ---------------------------------------------------------------------------
+' The title: PREVIEW and its zoom (Rick 2026-12-07: "zoom level in the title").
+' ---------------------------------------------------------------------------
+FUNCTION PREVIEW_title$
+    IF PREVIEW.binQuickLookActive% _ORELSE PREVIEW.zoom! <= 0 THEN PREVIEW_title$ = "PREVIEW": EXIT FUNCTION
+    PREVIEW_title$ = "PREVIEW " + _TRIM$(STR$(INT(PREVIEW.zoom! * 100 + 0.5))) + "%"
+END FUNCTION
+
+' What shows through transparency when it is not the checks (CFG.PREVIEW_FILL).
+FUNCTION PREVIEW_fill_color~&
+    SELECT CASE CFG.PREVIEW_FILL
+        CASE 1: PREVIEW_fill_color~& = _RGB32(0, 0, 0)
+        CASE 2: PREVIEW_fill_color~& = _RGB32(255, 255, 255)
+        CASE ELSE: PREVIEW_fill_color~& = CFG.PREVIEW_FILL_COLOR OR &HFF000000~&
+    END SELECT
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' PREVIEW_smooth_put - the source rect (sx1, sy1)-(sx2, sy2) of src shrunk into
+' the content rect (dx1, dy1)-(dx2, dy2) of the Preview by AVERAGING: each
+' output pixel is the mean of the source pixels it covers (alpha-weighted;
+' outside the source counts as clear), at most 6 x 6 samples spread over a
+' bigger box so a long scroll stays quick. _PUTIMAGE's _SMOOTH does nothing for
+' software images (probed 2026-12-07), so DRAW does it. Cached in PVAA_IMG until
+' the scene (PREVIEW_SRC_GEN), the source or the view change.
+' ---------------------------------------------------------------------------
+SUB PREVIEW_smooth_put (src AS LONG, dx1 AS INTEGER, dy1 AS INTEGER, dx2 AS INTEGER, dy2 AS INTEGER, sx1 AS SINGLE, sy1 AS SINGLE, sx2 AS SINGLE, sy2 AS SINGLE)
+    DIM dw AS LONG, dh AS LONG, sw AS LONG, sh AS LONG, k AS STRING
+    DIM ms AS _MEM, md AS _MEM, x AS LONG, y AS LONG, fx AS SINGLE, fy AS SINGLE
+    DIM bx1 AS LONG, bx2 AS LONG, by1 AS LONG, by2 AS LONG, stx AS SINGLE, sty AS SINGLE
+    DIM nx AS LONG, ny AS LONG, i AS LONG, j AS LONG, px AS LONG, py AS LONG
+    DIM c AS _UNSIGNED LONG, a AS LONG, sa AS DOUBLE, sr AS DOUBLE, sg AS DOUBLE, sb AS DOUBLE, n AS LONG
+    dw = dx2 - dx1 + 1: dh = dy2 - dy1 + 1
+    IF dw < 1 _ORELSE dh < 1 _ORELSE src >= -1 THEN EXIT SUB
+    sw = _WIDTH(src): sh = _HEIGHT(src)
+    k = STR$(src) + STR$(PREVIEW_SRC_GEN) + STR$(sw) + STR$(sh) + STR$(sx1) + STR$(sy1) + STR$(sx2) + STR$(sy2) + STR$(dw) + STR$(dh)
+    IF k <> PVAA_KEY _ORELSE PVAA_IMG >= -1 THEN
+        IF PVAA_IMG < -1 THEN
+            IF _WIDTH(PVAA_IMG) <> dw _ORELSE _HEIGHT(PVAA_IMG) <> dh THEN _FREEIMAGE PVAA_IMG: PVAA_IMG = 0
+        END IF
+        IF PVAA_IMG >= -1 THEN PVAA_IMG = _NEWIMAGE(dw, dh, 32)
+        ms = _MEMIMAGE(src): md = _MEMIMAGE(PVAA_IMG)
+        fx = (sx2 - sx1 + 1) / dw: fy = (sy2 - sy1 + 1) / dh
+        FOR y = 0 TO dh - 1
+            by1 = INT(sy1 + y * fy): by2 = INT(sy1 + (y + 1) * fy - 0.0001)
+            IF by2 < by1 THEN by2 = by1
+            ny = _MIN(6, by2 - by1 + 1): sty = (by2 - by1 + 1) / ny
+            FOR x = 0 TO dw - 1
+                bx1 = INT(sx1 + x * fx): bx2 = INT(sx1 + (x + 1) * fx - 0.0001)
+                IF bx2 < bx1 THEN bx2 = bx1
+                nx = _MIN(6, bx2 - bx1 + 1): stx = (bx2 - bx1 + 1) / nx
+                sa = 0: sr = 0: sg = 0: sb = 0: n = 0
+                FOR j = 0 TO ny - 1
+                    py = by1 + INT(j * sty)
+                    FOR i = 0 TO nx - 1
+                        px = bx1 + INT(i * stx)
+                        n = n + 1
+                        IF px >= 0 _ANDALSO py >= 0 _ANDALSO px < sw _ANDALSO py < sh THEN
+                            c = _MEMGET(ms, ms.OFFSET + (py * sw + px) * 4, _UNSIGNED LONG)
+                            a = _ALPHA32(c)
+                            IF a THEN sa = sa + a: sr = sr + _RED32(c) * a: sg = sg + _GREEN32(c) * a: sb = sb + _BLUE32(c) * a
+                        END IF
+                    NEXT i
+                NEXT j
+                IF sa > 0 THEN
+                    c = _RGBA32(sr / sa, sg / sa, sb / sa, sa / n)
+                ELSE
+                    c = 0
+                END IF
+                _MEMPUT md, md.OFFSET + (y * dw + x) * 4, c
+            NEXT x
+        NEXT y
+        _MEMFREE ms: _MEMFREE md
+        PVAA_KEY = k
+    END IF
+    _PUTIMAGE (dx1, dy1), PVAA_IMG, PREVIEW.imgHandle
+END SUB
+
+' ---------------------------------------------------------------------------
+' The content area's size (native px) and a zoom that keeps its centre.
+' ---------------------------------------------------------------------------
+SUB PREVIEW_content_wh (cw AS INTEGER, ch AS INTEGER)
+    cw = PREVIEW.w% - THEME.PREVIEW_border_width% * 2 - THEME.PREVIEW_padding% * 2
+    ch = PREVIEW.h% - PREVIEW_title_h% - THEME.PREVIEW_border_width% - THEME.PREVIEW_padding% * 2
+END SUB
+
+SUB PREVIEW_set_zoom (z AS SINGLE)
+    DIM cw AS INTEGER, ch AS INTEGER, mx AS SINGLE, my AS SINGLE, nz AS SINGLE
+    nz = z
+    IF nz < PREVIEW.zoomMin! THEN nz = PREVIEW.zoomMin!
+    IF nz > PREVIEW.zoomMax! THEN nz = PREVIEW.zoomMax!
+    PREVIEW_content_wh cw, ch
+    IF cw > 0 _ANDALSO ch > 0 _ANDALSO PREVIEW.zoom! > 0 THEN
+        mx = PREVIEW.panX! + cw / PREVIEW.zoom! / 2: my = PREVIEW.panY! + ch / PREVIEW.zoom! / 2
+        PREVIEW.panX! = PREVIEW_pan_axis!(mx - cw / nz / 2, cw / nz, PREVIEW_src_w&)
+        PREVIEW.panY! = PREVIEW_pan_axis!(my - ch / nz / 2, ch / nz, PREVIEW_src_h&)
+    END IF
+    PREVIEW.zoom! = nz
+    CFG.PREVIEW_ZOOM! = nz: CFG.PREVIEW_PAN_X! = PREVIEW.panX!: CFG.PREVIEW_PAN_Y! = PREVIEW.panY!
+END SUB
+
+' One axis of the pan after a zoom: a picture that fits is centred; a bigger
+' one keeps the pane's centre but shows no empty margin past its edges.
+FUNCTION PREVIEW_pan_axis! (p AS SINGLE, span AS SINGLE, size AS LONG)
+    DIM r AS SINGLE
+    r = p
+    IF size < 1 THEN
+        r = p
+    ELSEIF span >= size THEN
+        r = (size - span) / 2
+    ELSE
+        IF r < 0 THEN r = 0
+        IF r > size - span THEN r = size - span
+    END IF
+    PREVIEW_pan_axis! = r
+END FUNCTION
+
+' The size of what the Preview shows (the canvas, or the floating image).
+FUNCTION PREVIEW_src_w&
+    IF PREVIEW.mode% = PREVIEW_MODE_FLOAT _ANDALSO PREVIEW.floatImage& < -1 THEN PREVIEW_src_w& = PREVIEW.floatImageW% ELSE PREVIEW_src_w& = SCRN.canvasW&
+END FUNCTION
+FUNCTION PREVIEW_src_h&
+    IF PREVIEW.mode% = PREVIEW_MODE_FLOAT _ANDALSO PREVIEW.floatImage& < -1 THEN PREVIEW_src_h& = PREVIEW.floatImageH% ELSE PREVIEW_src_h& = SCRN.canvasH&
+END FUNCTION
+
+' Zoom z with the canvas centred in the content (New Image's PREVIEW_ZOOM).
+SUB PREVIEW_center_at (z AS SINGLE)
+    DIM cw AS INTEGER, ch AS INTEGER, nz AS SINGLE
+    nz = z
+    IF nz < PREVIEW.zoomMin! THEN nz = PREVIEW.zoomMin!
+    IF nz > PREVIEW.zoomMax! THEN nz = PREVIEW.zoomMax!
+    PREVIEW_content_wh cw, ch
+    PREVIEW.zoom! = nz
+    PREVIEW.panX! = (SCRN.canvasW& - cw / nz) / 2: PREVIEW.panY! = (SCRN.canvasH& - ch / nz) / 2
+    CFG.PREVIEW_ZOOM! = nz: CFG.PREVIEW_PAN_X! = PREVIEW.panX!: CFG.PREVIEW_PAN_Y! = PREVIEW.panY!
+END SUB
+
+' TEXTMODE turned on (TM_on_defaults): FOLLOW POINTER off and the page fitted -
+' the Preview shows the whole screen, as PabloDraw / Moebius do (Rick 2026-12-07).
+SUB PREVIEW_textmode_view
+    IF PREVIEW.followPointer% = 0 _ORELSE PREVIEW.mode% <> PREVIEW_MODE_FOLLOW THEN EXIT SUB
+    PREVIEW.followPointer% = FALSE: CFG.PREVIEW_FOLLOW% = FALSE
+    PREVIEW_fit
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+' The whole canvas (or floating image) fitted and centred - the double-click's FIT.
+SUB PREVIEW_fit
+    DIM cw AS INTEGER, ch AS INTEGER, iw AS LONG, ih AS LONG, z AS SINGLE
+    PREVIEW_content_wh cw, ch
+    IF PREVIEW.mode% = PREVIEW_MODE_FLOAT _ANDALSO PREVIEW.floatImage& < -1 THEN
+        iw = PREVIEW.floatImageW%: ih = PREVIEW.floatImageH%
+    ELSE
+        iw = SCRN.canvasW&: ih = SCRN.canvasH&
+    END IF
+    IF cw < 1 _ORELSE ch < 1 _ORELSE iw < 1 _ORELSE ih < 1 THEN EXIT SUB
+    z = _MIN(cw / iw, ch / ih)
+    IF z < PREVIEW.zoomMin! THEN z = PREVIEW.zoomMin!
+    IF z > PREVIEW.zoomMax! THEN z = PREVIEW.zoomMax!
+    PREVIEW.zoom! = z
+    PREVIEW.panX! = (iw - cw / z) / 2: PREVIEW.panY! = (ih - ch / z) / 2
+    CFG.PREVIEW_ZOOM! = z: CFG.PREVIEW_PAN_X! = PREVIEW.panX!: CFG.PREVIEW_PAN_Y! = PREVIEW.panY!
+END SUB
+
+' ---------------------------------------------------------------------------
+' PREVIEW_menu - a right-click on the content (Rick 2026-12-07): ZOOM 25% ..
+' 800% + FIT, SMOOTH ZOOMED OUT (CFG.PREVIEW_AA), FOLLOW POINTER, and what
+' shows through transparency (CHECKS / BLACK / WHITE / COLOR...). Modal
+' "preview" (QA: the .modal dump).
+' ---------------------------------------------------------------------------
+SUB PREVIEW_menu
+    DIM n AS INTEGER, v AS INTEGER, i AS INTEGER, z AS INTEGER, zc AS INTEGER, c AS LONG
+    zc = INT(PREVIEW.zoom! * 100 + 0.5)
+    POPUP_MENU_clear_items
+    POPUP_MENU_set_item n, "PREVIEW " + _TRIM$(STR$(zc)) + "%", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    FOR i = 0 TO 5
+        z = 25 * 2 ^ i
+        POPUP_MENU_set_item n, "ZOOM " + _TRIM$(STR$(z)) + "%", "", z, _IIF(z = zc, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    NEXT i
+    POPUP_MENU_set_item n, "FIT", "DBL-CLICK", 1, 0: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "SMOOTH ZOOMED OUT (AA)", "", 2, _IIF(CFG.PREVIEW_AA, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    IF PREVIEW.mode% = PREVIEW_MODE_FOLLOW THEN POPUP_MENU_set_item n, "FOLLOW POINTER (FP)", "", 3, _IIF(PREVIEW.followPointer%, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "TRANSPARENCY: CHECKS", "", 10, _IIF(CFG.PREVIEW_FILL = 0, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    POPUP_MENU_set_item n, "TRANSPARENCY: BLACK", "", 11, _IIF(CFG.PREVIEW_FILL = 1, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    POPUP_MENU_set_item n, "TRANSPARENCY: WHITE", "", 12, _IIF(CFG.PREVIEW_FILL = 2, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    POPUP_MENU_set_item n, "TRANSPARENCY: COLOR...", "", 13, _IIF(CFG.PREVIEW_FILL = 3, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    v = DRAW_modal_menu%(n, _MOUSEX, _MOUSEY, "preview")
+    MOUSE_cleanup_after_dialog FALSE
+    SELECT CASE v
+        CASE 25, 50, 100, 200, 400, 800: PREVIEW_set_zoom v / 100
+        CASE 1: PREVIEW_fit
+        CASE 2: CFG.PREVIEW_AA = _NEGATE CFG.PREVIEW_AA
+        CASE 3
+            PREVIEW.followPointer% = _NEGATE PREVIEW.followPointer%: CFG.PREVIEW_FOLLOW% = PREVIEW.followPointer%
+            IF PREVIEW.followPointer% = 0 THEN PREVIEW_fit
+        CASE 10 TO 12: CFG.PREVIEW_FILL = v - 10
+        CASE 13
+            ' (the picker gives back the colour it started with on Cancel)
+            c = DRAW_pick_color&("PREVIEW: TRANSPARENCY COLOR", CFG.PREVIEW_FILL_COLOR OR &HFF000000~&)
+            CFG.PREVIEW_FILL_COLOR = c: CFG.PREVIEW_FILL = 3
+        CASE ELSE: EXIT SUB
+    END SELECT
+    CONFIG_save
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+

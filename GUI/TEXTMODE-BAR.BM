@@ -9,7 +9,7 @@ $INCLUDEONCE
 ''
 ' What the controls' widths depend on (TEXT_BAR_lines_for%'s cache key).
 FUNCTION TMB_key$
-    TMB_key$ = STR$(TM_cur_on%) + STR$(TM_cur_kind%) + TM_cur_canvas_label$ + TM_cur_font_label$
+    TMB_key$ = STR$(TM_cur_on%) + STR$(TM_cur_kind%) + TM_cur_canvas_label$ + TM_cur_font_label$ + STR$(TM_cur_bgmode%)
 END FUNCTION
 
 ''
@@ -31,6 +31,10 @@ SUB TMB_render (cx AS INTEGER, ly AS INTEGER, bh AS INTEGER)
     TMB_button TMB_EDITOR, "EDITOR...", FALSE, cx, ly, bh
     IF TM_cur_kind% = TM_KIND_ANSI THEN TMB_button TMB_ICE, "ICE COLOR", TM_cur_ice%, cx, ly, bh
     IF TM_cur_kind% <> TM_KIND_PETSCII THEN TMB_button TMB_NINE, "9PX", TM_cur_nine%, cx, ly, bh
+    IF TM_cur_kind% = TM_KIND_PETSCII THEN
+        TMB_dropdown TMB_BGMODE, "BG:", TM_bgmode_label$(TM_cur_bgmode%), cx, ly, bh
+        IF TM_cur_bgmode% <> TM_BG_FREE THEN TMB_button TMB_SCREEN, "SCREEN...", FALSE, cx, ly, bh
+    END IF
     TMB_button TMB_SAUCE, "EDIT SAUCE", FALSE, cx, ly, bh
 END SUB
 
@@ -102,6 +106,7 @@ FUNCTION TMB_dd_item$ (row AS INTEGER)
         CASE TMB_KIND: TMB_dd_item$ = TM_kind_label$(row)
         CASE TMB_CANVAS: TMB_dd_item$ = TM_canvas_label$(row)
         CASE TMB_FONT: TMB_dd_item$ = TM_fontsel_label$(row)
+        CASE TMB_BGMODE: TMB_dd_item$ = TM_bgmode_label$(row)
     END SELECT
 END FUNCTION
 
@@ -110,6 +115,7 @@ FUNCTION TMB_dd_selected%
         CASE TMB_KIND: TMB_dd_selected% = TM_cur_kind%
         CASE TMB_CANVAS: TMB_dd_selected% = TM_cur_canvas%
         CASE TMB_FONT: TMB_dd_selected% = TM_cur_fontsel%
+        CASE TMB_BGMODE: TMB_dd_selected% = TM_cur_bgmode%
     END SELECT
 END FUNCTION
 
@@ -118,6 +124,7 @@ FUNCTION TMB_dd_action% (row AS INTEGER)
         CASE TMB_KIND: TMB_dd_action% = TM_ACT_KIND + row
         CASE TMB_CANVAS: TMB_dd_action% = TM_ACT_CANVAS + row
         CASE TMB_FONT: TMB_dd_action% = TM_ACT_FONT + row
+        CASE TMB_BGMODE: TMB_dd_action% = TM_ACT_BGMODE + row
     END SELECT
 END FUNCTION
 
@@ -213,7 +220,7 @@ FUNCTION TMB_click% (x AS INTEGER, y AS INTEGER)
     TMB_click% = TRUE
     TEXT_BAR.needsRedraw% = TRUE: FRAME_IDLE% = FALSE
     SELECT CASE id
-        CASE TMB_KIND, TMB_CANVAS, TMB_FONT
+        CASE TMB_KIND, TMB_CANVAS, TMB_FONT, TMB_BGMODE
             IF TMB.dd = id THEN
                 TMB.dd = 0
             ELSE
@@ -227,6 +234,7 @@ FUNCTION TMB_click% (x AS INTEGER, y AS INTEGER)
         CASE TMB_EXPORT: act = TM_ACT_EXPORT
         CASE TMB_EDITOR: act = TM_ACT_EDITOR
         CASE TMB_CSIZE: act = TM_ACT_CANVAS_SIZE
+        CASE TMB_SCREEN: act = TM_ACT_SCREEN
         CASE TMB_ICE: act = TM_ACT_ICE
         CASE TMB_NINE: act = TM_ACT_NINE
         CASE TMB_SAUCE: act = TM_ACT_SAUCE
@@ -257,6 +265,8 @@ FUNCTION TMB_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
         CASE TMB_KIND: txt = "KIND" + CHR$(10) + "ASCII, ANSI (16 COLOURS) OR PETSCII (C=64 / PET)"
         CASE TMB_CANVAS: txt = "CANVAS" + CHR$(10) + "COLUMNS X ROWS - THE CANVAS IS SIZED TO FIT THEM"
         CASE TMB_CSIZE: txt = "CANVAS..." + CHR$(10) + "ANY COLUMNS X ROWS (XBIN, 132 COLUMNS, A LONG SCROLL ...)" + CHR$(10) + "RESIZED FROM THE TOP LEFT: CELLS PAST A NEW EDGE GO, NEW ONES ARE BLANK"
+        CASE TMB_BGMODE: txt = "PETSCII BG" + CHR$(10) + "FREE: ANY BG PER CELL (ILLEGAL ON A C=64)" + CHR$(10) + "ONE: ONE SCREEN COLOR BEHIND EVERYTHING ($D021)" + CHR$(10) + "ECM: 4 SCREEN COLORS ($D021-$D024), 64 CHARACTERS" + CHR$(10) + "THE CELLS KEEP THEIR OWN BG: BACK TO FREE LOSES NOTHING"
+        CASE TMB_SCREEN: txt = "SCREEN..." + CHR$(10) + "THE SCREEN COLORS: BG 0 (ONE), BG 0-3 (ECM)" + CHR$(10) + "ONE: PICKING A BG COLOR SETS THE SCREEN'S TOO"
         CASE TMB_FONT: txt = "FONT" + CHR$(10) + "THE CHARACTER SET: QB64'S 8X16 / 8X8, PETSCII, OR A BITMAP FONT FROM THE FONT LIST"
         CASE TMB_IMPORT: txt = "IMPORT" + CHR$(10) + "OPEN AN .ANS / .ASC / .BIN / .XB / .SEQ AS AN EDITABLE TEXTMODE LAYER"
         CASE TMB_EXPORT: txt = "EXPORT" + CHR$(10) + "SAVE THIS TEXTMODE LAYER AS .ANS / .ASC / .BIN / .SEQ / .BAS"
@@ -284,6 +294,7 @@ END FUNCTION
 '   TMPAL n RRGGBB ...    (the layer's palette)
 '   TMTDF face rows       (the TheDraw face typing stamps, -1 none; Enter's step down)
 '   TMSA |fields          (the edited layer's SAUCE fields, KEY=VALUE joined by |)
+'   TMBG mode bg0-3       (PETSCII BG mode 0 FREE 1 ONE 2 ECM + the screen colours)
 FUNCTION TMB_dump$
     DIM d AS STRING, lf AS STRING, i AS INTEGER, s AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER
     lf = CHR$(10)
@@ -313,6 +324,12 @@ FUNCTION TMB_dump$
     END IF
     d = d + "TMTDF" + TMB_num$(TM_tdf_face%) + TMB_num$(TM_line_rows%) + lf
     d = d + "TMINS" + TMB_num$(TM_INSERT_MODE <> 0) + lf ' TMINS insert (-1 INSERT, 0 OVERTYPE)
+    ' TMBG mode bg0 bg1 bg2 bg3 (the edited layer's PETSCII BG mode + screen colours; none: the next layer's mode, -1s)
+    IF s THEN
+        d = d + "TMBG" + TMB_num$(TM(s).bgMode) + TMB_num$(TM_scr_bg%(s, 0)) + TMB_num$(TM_scr_bg%(s, 1)) + TMB_num$(TM_scr_bg%(s, 2)) + TMB_num$(TM_scr_bg%(s, 3)) + lf
+    ELSE
+        d = d + "TMBG" + TMB_num$(TMS.bgMode) + " -1 -1 -1 -1" + lf
+    END IF
     IF s THEN
         DIM sa AS STRING, sp AS LONG
         sa = TM_SAUCE(s)

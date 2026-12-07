@@ -50,6 +50,8 @@ CONST TM_ACT_SAUCE = 2814
 CONST TM_ACT_EDITOR = 2815 ' [EDITOR...]: the layer in an external editor (TOOLS/TEXTMODE-IO)
 CONST TM_ACT_SETTINGS = 2816 ' Settings, its TEXTMODE tab
 CONST TM_ACT_CANVAS_SIZE = 2817 ' [CANVAS...]: any COLUMNS X ROWS
+CONST TM_ACT_BGMODE = 2818 ' 2818-2820: PETSCII BG FREE / ONE / ECM (+ TM_BG_*)
+CONST TM_ACT_SCREEN = 2821 ' [SCREEN...]: the PETSCII screen colours ($D021-$D024)
 
 TYPE TM_SET_OBJ
     want    AS INTEGER ' TEXTMODE is on: the Text tool makes / edits TEXTMODE layers
@@ -60,6 +62,7 @@ TYPE TM_SET_OBJ
     fontSel AS INTEGER ' TM_FONTSEL_*
     ice     AS INTEGER
     nineCol AS INTEGER
+    bgMode  AS INTEGER ' a new PETSCII layer's TM_BG_* (CFG.TEXTMODE_PETSCII_BG_MODE)
 END TYPE
 DIM SHARED TMS AS TM_SET_OBJ
 TMS.kind = TM_KIND_ANSI
@@ -133,6 +136,7 @@ DIM SHARED TMFLT AS TM_FLOAT_OBJ
 
 ' The right-click menu while editing (TM_menu_build / _do; the DOCK menu shows it,
 ' Rick 2026-12-07): two variants, with a block / float and without.
+DIM SHARED TM_NEW_LAYER AS INTEGER ' TRUE while TM_new_defaults sets a new layer's colours (no undo step for them)
 DIM SHARED TM_INSERT_MODE AS INTEGER ' Insert key: TRUE types in INSERT mode (the row moves right), FALSE OVERTYPE (R4-25)
 DIM SHARED TM_MENU_NEXT AS INTEGER ' set before DOCK_menu_open: the next menu is TEXTMODE's
 CONST TMM_ROW_INS = 1, TMM_ROW_DEL = 2, TMM_COL_INS = 3, TMM_COL_DEL = 4
