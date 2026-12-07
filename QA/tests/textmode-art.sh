@@ -32,6 +32,9 @@ cv_click() { # canvas px X Y -> click there on screen
     cv_read; click $(( CR_X + $1 * CR_W / CV_W )) $(( CR_Y + $2 * CR_H / CV_H )); wait_for 0.4 "click canvas $1,$2"; dk_park; dk_settle; tm_read
 }
 cell_click() { cv_click $(( $1 * G_CW + G_CW / 2 )) $(( $2 * G_CH + G_CH / 2 )); } # COL ROW of the edited grid
+tr_row() { grep -m1 "^TMR $1 " "$DK_DUMP" | sed 's/^[^|]*|//'; } # ROW -> its cells as text
+tkey() { key "$@"; wait_for 0.25 "key $*"; dk_park; dk_settle; tm_read; }
+ttype() { type_text "$1"; wait_for 0.5 "type $1"; dk_park; dk_settle; tm_read; }
 tm_shown() { local i s=""; for i in "$@"; do grep -q "^TMBC $i " "$DK_DUMP" && s+="$i "; done; echo "${s% }"; }
 
 info "=== TEXTMODE ART ==="
@@ -85,6 +88,42 @@ tm_click 8
 [[ "$G_NINE $G_CW $CV_W" == "-1 9 360" ]] && pass "9PX: 9 px cells, the canvas 360 wide" || fail "9px: nine $G_NINE cell w $G_CW canvas w $CV_W"
 tm_click 8; tm_pick 3 0; tm_pick 4 0
 [[ "$G_COLS $G_ROWS $G_CW $G_CH $CV_W $CV_H" == "80 25 8 16 640 400" ]] && pass "back to 80 x 25 of 8 x 16, 640 x 400" || fail "back: $G_COLS x $G_ROWS $G_CW x $G_CH canvas $CV_W x $CV_H"
+
+# --- the free cursor: typing overwrites, arrows / keys go anywhere -------------------------
+cell_click 2 1
+ttype "HELLO"
+R1=$(tr_row 1)
+[[ "${R1:0:8}" == "..HELLO." && "$G_CC $G_CR" == "7 1" ]] && pass "typing fills cells from the cursor and steps right" || fail "row 1 [${R1:0:12}] cursor $G_CC,$G_CR"
+read -r _ _ _ C_CH C_FG C_BG C_FL <<< "$(grep -m1 '^TMC ' "$DK_DUMP")"
+[[ "$C_CH $C_FG $C_FL" == "79 15 1" ]] && pass "the cell holds O in the FG (15), its BG clear (QA's BG is transparent)" || fail "TMC: $(grep -m1 '^TMC ' "$DK_DUMP")"
+tkey Left; tkey Left; ttype "Y"
+[[ "$(tr_row 1 | cut -c1-8)" == "..HELYO." ]] && pass "typing over a cell replaces it (no insert)" || fail "overwrite: [$(tr_row 1 | cut -c1-8)]"
+tkey Up; tkey Up; tkey Up
+[[ "$G_CC $G_CR" == "6 0" ]] && pass "arrows stop at the top edge (6, 0)" || fail "up x3: $G_CC,$G_CR"
+tkey End
+(( G_CC == 0 )) && pass "End on an empty row: column 0" || fail "End on row 0: $G_CC"
+tkey Down; tkey End
+(( G_CC == 7 )) && pass "End: past the row's last character (7)" || fail "End on row 1: $G_CC"
+tkey Home
+(( G_CC == 0 )) && pass "Home: column 0" || fail "Home: $G_CC"
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do key Down; done; wait_for 0.4 "down x12"; dk_park; dk_settle; tm_read
+(( G_CR == 13 )) && pass "Down x12: row 13, past any text (no line end to stop at)" || fail "down x12: row $G_CR"
+tkey Tab
+(( G_CC == 8 )) && pass "Tab: the next 8-column stop" || fail "Tab: $G_CC"
+tkey Return
+[[ "$G_CC $G_CR" == "0 14" ]] && pass "Enter: the start of the next row" || fail "Enter: $G_CC,$G_CR"
+cell_click 6 1; tkey BackSpace
+[[ "$(tr_row 1 | cut -c1-8)" == "..HEL.O." && "$G_CC" == 5 ]] && pass "Backspace clears the cell to the left and steps there" || fail "backspace: [$(tr_row 1 | cut -c1-8)] cursor $G_CC"
+tkey Delete
+[[ "$(tr_row 1 | cut -c1-8)" == "..HEL.O." ]] && pass "Delete on an empty cell: nothing" || fail "delete: [$(tr_row 1 | cut -c1-8)]"
+tkey Left; tkey Delete
+[[ "$(tr_row 1 | cut -c1-8)" == "..HE..O." && "$G_CC" == 4 ]] && pass "Delete clears the cell under the cursor (cursor stays)" || fail "delete: [$(tr_row 1 | cut -c1-8)] cursor $G_CC"
+cell_click 0 3; ttype "TEXTMODE ART"
+screenshot "textmode-typed"
+tkey Escape
+(( TM_SLOT == 0 )) && pass "Esc: editing done (the layer stays)" || fail "after Esc: TMB $(grep -m1 '^TMB ' "$DK_DUMP")"
+cv_click $(( 3 * 8 + 4 )) $(( 3 * 16 + 8 )) # (no grid in the dump while nothing is edited: cell 3,3 of 8 x 16)
+(( TM_SLOT > 0 )) && [[ "$(tr_row 3 | cut -c1-12)" == "TEXTMODE.ART" && "$G_CC $G_CR" == "3 3" ]] && pass "a click on it edits it again, the cursor on the clicked cell" || fail "re-edit: slot $TM_SLOT row 3 [$(tr_row 3 | cut -c1-12)] cursor $G_CC,$G_CR"
 assert_no_crash
 
 

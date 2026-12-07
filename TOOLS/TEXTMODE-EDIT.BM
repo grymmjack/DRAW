@@ -576,3 +576,143 @@ FUNCTION TM_pixels_outside% (w AS LONG, h AS LONG)
         END IF
     NEXT li
 END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Keys (KEYBOARD_input_handler hands every frame to TM_keyboard% while a
+' TEXTMODE layer is being edited; INPUT_dispatch_frame leaves its keys alone)
+' ---------------------------------------------------------------------------
+
+''
+' Does TEXTMODE take this key press (the central dispatcher skips it)? While
+' editing: every key without Ctrl / Alt (typing, arrows, F-keys, Home ...),
+' every Alt key, and Ctrl with the arrows, digits, A, C, V, Z, Y.
+FUNCTION TM_owns_key% (keycode AS LONG, mods AS INTEGER)
+    DIM k AS LONG
+    IF TM_edit_slot% = 0 THEN EXIT FUNCTION
+    IF (mods AND (MOD_CTRL OR MOD_ALT)) = 0 THEN TM_owns_key% = TRUE: EXIT FUNCTION
+    IF mods AND MOD_ALT THEN TM_owns_key% = TRUE: EXIT FUNCTION
+    k = keycode: IF k >= 65 _ANDALSO k <= 90 THEN k = k + 32
+    SELECT CASE k
+        CASE 18432, 20480, 19200, 19712, 48 TO 57, 97, 99, 118, 121, 122
+            TM_owns_key% = TRUE
+    END SELECT
+END FUNCTION
+
+''
+' One frame of TEXTMODE keys (KEYBOARD_input_handler, while TM_edit_slot%).
+' TRUE = handled (nothing else reads the keyboard this frame).
+FUNCTION TM_keyboard%
+    DIM s AS INTEGER, k AS STRING
+    s = TM_edit_slot%
+    IF s = 0 THEN EXIT FUNCTION
+    TM_keyboard% = TRUE
+    ' INKEY$, like the Text tool: it keeps every press of a fast typist and the
+    ' OS's auto repeat (one _KEYHIT a frame drops keys). Ctrl / Alt combos are
+    ' _KEYDOWN's (later items), so with either held the buffer is only drained.
+    DO
+        k = INKEY$
+        IF LEN(k) = 0 THEN EXIT DO
+        IF (MODIFIERS.ctrl% _ORELSE MODIFIERS.alt%) = 0 THEN TM_key s, k
+        s = TM_edit_slot% ' (Esc ends the editing)
+        IF s = 0 THEN EXIT DO
+    LOOP
+END FUNCTION
+
+''
+' One INKEY$ key for TEXTMODE slot s: a character, or CHR$(0) + scan code.
+SUB TM_key (s AS INTEGER, k AS STRING)
+    DIM c AS INTEGER, r AS INTEGER, a AS INTEGER
+    c = TM(s).curCol: r = TM(s).curRow
+    a = ASC(k)
+    IF a = 0 _ANDALSO LEN(k) > 1 THEN
+        SELECT CASE ASC(k, 2)
+            CASE 72: TM_move s, 0, -1 ' Up
+            CASE 80: TM_move s, 0, 1 ' Down
+            CASE 75: TM_move s, -1, 0 ' Left
+            CASE 77: TM_move s, 1, 0 ' Right
+            CASE 71: TM_set_cursor s, 0, r ' Home
+            CASE 79: TM_set_cursor s, TM_row_end%(s, r), r ' End: past the row's last character
+            CASE 73: TM_set_cursor s, c, r - TM_page_rows%(s) ' PgUp
+            CASE 81: TM_set_cursor s, c, r + TM_page_rows%(s) ' PgDn
+            CASE 83 ' Delete: clear the cell
+                TEXT_UNDO_push
+                TM_put_cell s, c, r, TM_blank_cell$
+                TM_changed s, c, r, c, r, FALSE
+                TM_set_cursor s, c, r
+        END SELECT
+        EXIT SUB
+    END IF
+    SELECT CASE a
+        CASE 27 ' Esc: done
+            TEXT_commit
+        CASE 13 ' Enter: the start of the next row
+            SOUND_play SND_TEXT_ENTER
+            TM_set_cursor s, 0, r + 1
+        CASE 9 ' Tab: the next tab stop (8 columns)
+            TM_set_cursor s, (c \ 8 + 1) * 8, r
+        CASE 8 ' Backspace: back one cell, clearing it
+            SOUND_play SND_MENU_SELECT
+            IF c > 0 THEN
+                TEXT_UNDO_push
+                TM_put_cell s, c - 1, r, TM_blank_cell$
+                TM_changed s, c - 1, r, c - 1, r, FALSE
+                TM_set_cursor s, c - 1, r
+            END IF
+        CASE 32 TO 255
+            SOUND_play SND_TEXT_CHAR
+            TM_type s, a
+    END SELECT
+END SUB
+
+''
+' Type character code ch at the cursor in DRAW's FG / BG (the layer's nearest
+' colours; a transparent BG leaves the cell's BG clear) and step right - past
+' the row's end to the next row's start.
+SUB TM_type (s AS INTEGER, ch AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, fl AS INTEGER
+    IF TM_ok%(s) = FALSE THEN EXIT SUB
+    c = TM(s).curCol: r = TM(s).curRow
+    TEXT_UNDO_push
+    IF PAL_BG_IS_TRANSPARENT% THEN fl = TM_F_CLEARBG
+    TM_put s, c, r, ch, TM_fg_index%(s), TM_bg_index%(s), fl
+    TM_changed s, c, r, c, r, FALSE
+    IF c < TM(s).cols - 1 THEN
+        TM_set_cursor s, c + 1, r
+    ELSEIF r < TM(s).rows - 1 THEN
+        TM_set_cursor s, 0, r + 1
+    ELSE
+        TM_set_cursor s, c, r
+    END IF
+END SUB
+
+' DRAW's FG / BG as the layer's palette indices.
+FUNCTION TM_fg_index% (s AS INTEGER)
+    TM_fg_index% = TM_nearest%(s, PAINT_COLOR~&)
+END FUNCTION
+
+FUNCTION TM_bg_index% (s AS INTEGER)
+    TM_bg_index% = TM_nearest%(s, PAINT_BG_COLOR~&)
+END FUNCTION
+
+''
+' Move the cursor by (dc, dr), stopping at the grid's edges.
+SUB TM_move (s AS INTEGER, dc AS INTEGER, dr AS INTEGER)
+    TM_set_cursor s, TM(s).curCol + dc, TM(s).curRow + dr
+END SUB
+
+''
+' End: the cell after the row's last non-blank one (the last cell at most).
+FUNCTION TM_row_end% (s AS INTEGER, r AS INTEGER)
+    DIM c AS INTEGER
+    FOR c = TM(s).cols - 1 TO 0 STEP -1
+        IF TM_cell_blank%(TM_cell$(s, c, r)) = FALSE THEN TM_row_end% = _MIN(c + 1, TM(s).cols - 1): EXIT FUNCTION
+    NEXT c
+END FUNCTION
+
+''
+' PgUp / PgDn: the rows the canvas view shows (a screenful), 1 at least.
+FUNCTION TM_page_rows% (s AS INTEGER)
+    DIM n AS LONG
+    IF TM(s).cellH > 0 _ANDALSO SCRN.zoom! > 0 THEN n = INT(SCRN.h& / (TM(s).cellH * SCRN.zoom!)) - 1
+    TM_page_rows% = _MAX(1, _MIN(n, TM(s).rows))
+END FUNCTION
