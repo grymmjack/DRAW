@@ -83,11 +83,31 @@ TYPE TM_SEL_OBJ
     fr      AS INTEGER
     byShift AS INTEGER ' MARKING by Shift+arrows: a plain arrow ends it
     byMouse AS INTEGER ' MARKING by a mouse drag: letting go ends it
-    drag    AS INTEGER ' the mouse is down on the grid
+    drag    AS INTEGER ' the mouse is down on the grid: 1 marking, 2 moving the float
     pc      AS INTEGER ' the cell it went down on
     pr      AS INTEGER
 END TYPE
 DIM SHARED TMSEL AS TM_SEL_OBJ
+
+' A float: the block lifted off the grid and being moved (arrows / a mouse
+' drag on a marked block, Ctrl+V, Ctrl+Alt+V). The grid always shows it in
+' place - base is the grid without it, put back under each move - so moving
+' never eats the cells it passes over. Put down by Enter / Esc / a click
+' elsewhere / typing; one undo step from the lift.
+TYPE TM_FLOAT_OBJ
+    active AS INTEGER
+    c      AS INTEGER ' its top left cell (may hang off the grid)
+    r      AS INTEGER
+    blend  AS INTEGER ' TM_BLEND_*
+    stamp  AS INTEGER ' stamp mode (T13): Space stamps a copy, Enter / Esc done
+    dc0    AS INTEGER ' where a mouse drag of it began (its c, r then)
+    dr0    AS INTEGER
+END TYPE
+DIM SHARED TMFLT AS TM_FLOAT_OBJ
+DIM SHARED TMFLT_BLK AS STRING  ' the lifted block (TM_block_make$)
+DIM SHARED TMFLT_BASE AS STRING ' the grid's cells without it
+DIM SHARED TM_CLIP AS STRING    ' Ctrl+C / Ctrl+X: the copied block
+DIM SHARED TM_CLIP_TEXT AS STRING ' ...and the text put on the OS clipboard with it
 DIM SHARED TM_FKEYS(0 TO 15, 1 TO 12) AS INTEGER
 DIM SHARED TM_SESSION_BEFORE AS STRING
 

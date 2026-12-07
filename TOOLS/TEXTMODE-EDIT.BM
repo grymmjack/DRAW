@@ -392,6 +392,7 @@ END SUB
 ' resized (cells kept from the top left), its font and cell size, the canvas
 ' refitted (asking first when that would cut pixels).
 SUB TM_apply_grid (s AS INTEGER)
+    TM_float_drop
     TEXT_UNDO_push
     TM_sel_clear
     TM_resize s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas)
@@ -447,11 +448,21 @@ FUNCTION TM_mouse_press% (x AS LONG, y AS LONG)
     s = TM_edit_slot%
     IF s THEN
         TM_cell_at s, x, y, c, r
-        ' a click drops a fixed block (Alt+B marking: the click stretches it)
+        TM_mouse_press% = TRUE
+        ' on a marked block (or the float): pick it up and move it (a Shift
+        ' marking counts as marked)
+        IF TMSEL.state = TM_SEL_MARKING _ANDALSO TMSEL.byShift THEN TM_sel_fix
+        IF TMSEL.state = TM_SEL_MARKED _ANDALSO TM_in_block%(s, c, r) THEN
+            IF TMFLT.active = 0 THEN TM_float_lift s
+            TMSEL.drag = 2: TMSEL.pc = c: TMSEL.pr = r: TMFLT.dc0 = TMFLT.c: TMFLT.dr0 = TMFLT.r
+            EXIT FUNCTION
+        END IF
+        ' a click elsewhere puts the float down and drops a fixed block (Alt+B
+        ' marking: the click stretches it)
+        IF TMFLT.active THEN TM_float_drop
         IF TMSEL.state = TM_SEL_MARKED _ORELSE TMSEL.byShift THEN TM_sel_clear
         TM_set_cursor s, c, r
-        TMSEL.drag = TRUE: TMSEL.pc = c: TMSEL.pr = r
-        TM_mouse_press% = TRUE
+        TMSEL.drag = 1: TMSEL.pc = c: TMSEL.pr = r
         EXIT FUNCTION
     END IF
     li = TM_layer_at%(x, y, TEXT.editingTextLayer%)
@@ -477,6 +488,12 @@ SUB TM_mouse_drag (x AS LONG, y AS LONG)
     s = TM_edit_slot%
     IF s = 0 _ORELSE TMSEL.drag = 0 THEN EXIT SUB
     TM_cell_at s, x, y, c, r
+    IF TMSEL.drag = 2 THEN ' moving the float
+        IF TMFLT.active _ANDALSO (TMFLT.dc0 + c - TMSEL.pc <> TMFLT.c _ORELSE TMFLT.dr0 + r - TMSEL.pr <> TMFLT.r) THEN
+            TM_float_move s, TMFLT.dc0 + c - TMSEL.pc - TMFLT.c, TMFLT.dr0 + r - TMSEL.pr - TMFLT.r
+        END IF
+        EXIT SUB
+    END IF
     IF TMSEL.state <> TM_SEL_MARKING _ANDALSO (c <> TMSEL.pc _ORELSE r <> TMSEL.pr) THEN
         TMSEL.state = TM_SEL_MARKING: TMSEL.byShift = FALSE: TMSEL.byMouse = TRUE
         TMSEL.ac = TMSEL.pc: TMSEL.ar = TMSEL.pr
@@ -559,6 +576,269 @@ SUB TM_draw_block (slot AS INTEGER, dest AS LONG, dx AS LONG, dy AS LONG, zoom A
 END SUB
 
 ''
+' Cell (c, r) is in the block.
+FUNCTION TM_in_block% (s AS INTEGER, c AS INTEGER, r AS INTEGER)
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER
+    IF TM_sel_rect%(s, c1, r1, c2, r2) = FALSE THEN EXIT FUNCTION
+    TM_in_block% = c >= c1 _ANDALSO c <= c2 _ANDALSO r >= r1 _ANDALSO r <= r2
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' The float (moving / pasting / stamping a block)
+' ---------------------------------------------------------------------------
+
+''
+' Lift the marked block off the grid (its cells left empty) to move it.
+SUB TM_float_lift (s AS INTEGER)
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER
+    IF TM_sel_rect%(s, c1, r1, c2, r2) = FALSE THEN EXIT SUB
+    TEXT_UNDO_push
+    TMFLT_BLK = TM_copy_rect$(s, c1, r1, c2, r2)
+    TM_clear_rect s, c1, r1, c2, r2
+    TM_float_begin s, c1, r1, FALSE
+END SUB
+
+''
+' A new float of blk at (c, r) over the grid as it is (Ctrl+V / Ctrl+Alt+V:
+' the caller pushed the undo step).
+SUB TM_float_begin (s AS INTEGER, c AS INTEGER, r AS INTEGER, stamp AS INTEGER)
+    TMFLT_BASE = TM_CELLS(s)
+    TMFLT.active = TRUE: TMFLT.c = c: TMFLT.r = r: TMFLT.stamp = stamp
+    TM_float_place s
+END SUB
+
+''
+' The grid = base + the float at its place; the block = the float's cells.
+SUB TM_float_place (s AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER
+    IF TMFLT.active = 0 _ORELSE TM_ok%(s) = FALSE THEN EXIT SUB
+    TM_CELLS(s) = TMFLT_BASE
+    TM_paste_block s, TMFLT_BLK, TMFLT.c, TMFLT.r, TMFLT.blend
+    TM_changed s, 0, 0, 0, 0, TRUE
+    w = TM_block_w%(TMFLT_BLK): h = TM_block_h%(TMFLT_BLK)
+    TMSEL.state = TM_SEL_MARKED: TMSEL.byShift = FALSE: TMSEL.byMouse = FALSE
+    TMSEL.ac = TMFLT.c: TMSEL.ar = TMFLT.r: TMSEL.fc = TMFLT.c + w - 1: TMSEL.fr = TMFLT.r + h - 1
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Move the float by (dc, dr) cells (a cell of it stays on the grid); the
+' cursor goes with it.
+SUB TM_float_move (s AS INTEGER, dc AS INTEGER, dr AS INTEGER)
+    DIM nc AS INTEGER, nr AS INTEGER, w AS INTEGER, h AS INTEGER
+    IF TMFLT.active = 0 THEN EXIT SUB
+    w = TM_block_w%(TMFLT_BLK): h = TM_block_h%(TMFLT_BLK)
+    nc = TM_clamp%(TMFLT.c + dc, 1 - w, TM(s).cols - 1): nr = TM_clamp%(TMFLT.r + dr, 1 - h, TM(s).rows - 1)
+    IF nc = TMFLT.c _ANDALSO nr = TMFLT.r THEN EXIT SUB
+    TM_set_cursor s, TM(s).curCol + nc - TMFLT.c, TM(s).curRow + nr - TMFLT.r
+    TMFLT.c = nc: TMFLT.r = nr
+    TM_float_place s
+END SUB
+
+''
+' Alt+S: a copy of the marked block floats (stamp mode) - the block stays.
+SUB TM_block_stamp (s AS INTEGER)
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER
+    IF TMFLT.active THEN TMFLT.stamp = TRUE: STATUS_flash "TEXTMODE STAMP: SPACE STAMPS, ENTER DONE, ESC CANCELS": EXIT SUB
+    IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix
+    IF TM_sel_rect%(s, c1, r1, c2, r2) = FALSE THEN STATUS_flash "TEXTMODE: MARK A BLOCK FIRST (ALT+B)": EXIT SUB
+    TEXT_UNDO_push
+    TMFLT_BLK = TM_copy_rect$(s, c1, r1, c2, r2)
+    TM_float_begin s, c1, r1, TRUE
+    STATUS_flash "TEXTMODE STAMP: SPACE STAMPS, ENTER DONE, ESC CANCELS"
+    SOUND_play SND_MENU_SELECT
+END SUB
+
+''
+' Alt+X / Alt+Y / Alt+R on a block: flip it left-right (op 1), top-bottom (2)
+' or turn it 90 degrees clockwise (3), the CP437 shapes with it (half blocks,
+' slashes, box drawing, arrows). A marked block is lifted first: it floats,
+' turned, where it was (arrows / Enter as for any float).
+SUB TM_block_xform (s AS INTEGER, op AS INTEGER)
+    IF TMFLT.active = 0 THEN
+        IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix
+        IF TMSEL.state <> TM_SEL_MARKED THEN STATUS_flash "TEXTMODE: MARK A BLOCK FIRST (ALT+B)": EXIT SUB
+        TM_float_lift s
+        IF TMFLT.active = 0 THEN EXIT SUB
+    END IF
+    SELECT CASE op
+        CASE 1: TMFLT_BLK = TM_block_flip_x$(TMFLT_BLK, TRUE)
+        CASE 2: TMFLT_BLK = TM_block_flip_y$(TMFLT_BLK, TRUE)
+        CASE 3: TMFLT_BLK = TM_block_rot_cw$(TMFLT_BLK, TRUE)
+    END SELECT
+    TM_float_place s
+    SOUND_play SND_MENU_SELECT
+END SUB
+
+''
+' Space in stamp mode: the float is laid down here, a copy floats on.
+SUB TM_float_stamp (s AS INTEGER)
+    IF TMFLT.active = 0 THEN EXIT SUB
+    TMFLT_BASE = TM_CELLS(s)
+    SOUND_play SND_FILL
+END SUB
+
+''
+' Esc in stamp mode: the float leaves without a stamp where it is.
+SUB TM_float_cancel (s AS INTEGER)
+    IF TMFLT.active = 0 THEN EXIT SUB
+    TM_CELLS(s) = TMFLT_BASE
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_float_drop
+END SUB
+
+''
+' T / O / U while floating: transparent (blank block cells skipped), over,
+' under (only onto blank cells). Kept for the next float.
+SUB TM_float_blend (s AS INTEGER, b AS INTEGER)
+    TMFLT.blend = b
+    TM_float_place s
+    STATUS_flash "TEXTMODE BLOCK: " + MID$("OVER       TRANSPARENTUNDER      ", b * 11 + 1, 11)
+END SUB
+
+''
+' Put the float down where it is (the block stays marked over it).
+SUB TM_float_drop ()
+    IF TMFLT.active = 0 THEN EXIT SUB
+    TMFLT.active = FALSE: TMFLT.stamp = FALSE: TMFLT_BASE = ""
+    IF TMSEL.drag = 2 THEN TMSEL.drag = 0
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' An arrow (dc, dr) with a marked block, or a float: it moves the block
+' (lifted on the first). FALSE: no block to move - the cursor moves.
+FUNCTION TM_block_arrow% (s AS INTEGER, dc AS INTEGER, dr AS INTEGER)
+    IF TMFLT.active = 0 THEN
+        IF MODIFIERS.shift% THEN EXIT FUNCTION
+        IF TMSEL.state = TM_SEL_MARKING _ANDALSO TMSEL.byShift THEN TM_sel_fix ' (a Shift marking ends: the arrow moves it)
+        IF TMSEL.state <> TM_SEL_MARKED THEN EXIT FUNCTION
+        TM_float_lift s
+    END IF
+    TM_float_move s, dc, dr
+    TM_block_arrow% = TRUE
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Block operations: copy / cut / paste, Delete, fill
+' ---------------------------------------------------------------------------
+
+''
+' Ctrl+C (cut: Ctrl+X): the block to TEXTMODE's clipboard, its text to the OS's.
+SUB TM_block_copy (s AS INTEGER, cut AS INTEGER)
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER
+    IF TM_sel_rect%(s, c1, r1, c2, r2) = FALSE THEN EXIT SUB
+    TM_float_drop
+    TM_CLIP = TM_copy_rect$(s, c1, r1, c2, r2)
+    TM_CLIP_TEXT = TM_block_text$(TM_CLIP)
+    _CLIPBOARD$ = TM_CLIP_TEXT
+    IF cut THEN
+        TEXT_UNDO_push
+        TM_clear_rect s, c1, r1, c2, r2
+        TM_changed s, 0, 0, 0, 0, TRUE
+        STATUS_flash "TEXTMODE: BLOCK CUT"
+    ELSE
+        STATUS_flash "TEXTMODE: BLOCK COPIED"
+    END IF
+    SOUND_play SND_MENU_SELECT
+END SUB
+
+''
+' Ctrl+V (stamp: Ctrl+Alt+V): TEXTMODE's clipboard - or the OS clipboard's
+' text, when that changed since - as a float at the cursor.
+SUB TM_block_paste (s AS INTEGER, stamp AS INTEGER)
+    DIM t AS STRING, blk AS STRING
+    t = _CLIPBOARD$
+    IF LEN(TM_CLIP) _ANDALSO t = TM_CLIP_TEXT THEN blk = TM_CLIP ELSE blk = TM_text_block$(s, t)
+    IF TM_block_w%(blk) < 1 _ORELSE TM_block_h%(blk) < 1 THEN STATUS_flash "TEXTMODE: NOTHING TO PASTE": EXIT SUB
+    TM_float_drop
+    TEXT_UNDO_push
+    TMFLT_BLK = blk
+    TM_float_begin s, TM(s).curCol, TM(s).curRow, stamp
+    SOUND_play SND_MENU_SELECT
+END SUB
+
+''
+' Delete with a block: its cells emptied.
+SUB TM_block_clear (s AS INTEGER)
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER
+    IF TM_sel_rect%(s, c1, r1, c2, r2) = FALSE THEN EXIT SUB
+    TM_float_drop
+    TEXT_UNDO_push
+    TM_clear_rect s, c1, r1, c2, r2
+    TM_changed s, 0, 0, 0, 0, TRUE
+END SUB
+
+''
+' Alt+F: the block's cells take DRAW's FG / BG (their characters kept; empty
+' ones become spaces in the BG - "background blocks"). A transparent BG only
+' recolours the FG.
+SUB TM_block_fill (s AS INTEGER)
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER
+    IF TM_sel_rect%(s, c1, r1, c2, r2) = FALSE THEN EXIT SUB
+    TM_float_drop
+    TEXT_UNDO_push
+    IF PAL_BG_IS_TRANSPARENT% THEN
+        TM_fill_rect s, c1, r1, c2, r2, 0, TM_fg_index%(s), 0, 2
+    ELSE
+        TM_fill_rect s, c1, r1, c2, r2, 0, TM_fg_index%(s), TM_bg_index%(s), 2 OR 4
+    END IF
+    TM_changed s, 0, 0, 0, 0, TRUE
+    SOUND_play SND_FILL
+END SUB
+
+''
+' A block's characters as text lines (CRLF; blank -> space, CP437 beyond
+' ASCII -> its byte).
+FUNCTION TM_block_text$ (blk AS STRING)
+    DIM w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, t AS STRING, cell AS STRING
+    w = TM_block_w%(blk): h = TM_block_h%(blk)
+    FOR y = 0 TO h - 1
+        IF y THEN t = t + CHR$(13) + CHR$(10)
+        FOR x = 0 TO w - 1
+            cell = TM_block_cell$(blk, x, y)
+            IF TM_cell_blank%(cell) _ORELSE ASC(cell, 1) < 32 THEN t = t + " " ELSE t = t + LEFT$(cell, 1)
+        NEXT x
+    NEXT y
+    TM_block_text$ = t
+END FUNCTION
+
+''
+' Text as a block in DRAW's FG / BG (a line a row, as wide as the longest;
+' spaces stay empty cells).
+FUNCTION TM_text_block$ (s AS INTEGER, t AS STRING)
+    DIM ln(1 TO 2000) AS STRING, n AS INTEGER, w AS INTEGER, i AS LONG, ch AS STRING, cells AS STRING
+    DIM x AS INTEGER, y AS INTEGER, fl AS INTEGER, fg AS INTEGER, bg AS INTEGER
+    IF LEN(t) = 0 THEN EXIT FUNCTION
+    n = 1
+    FOR i = 1 TO LEN(t)
+        ch = MID$(t, i, 1)
+        IF ch = CHR$(13) THEN
+            IF MID$(t, i + 1, 1) = CHR$(10) THEN i = i + 1
+            IF n < 2000 THEN n = n + 1
+        ELSEIF ch = CHR$(10) THEN
+            IF n < 2000 THEN n = n + 1
+        ELSEIF ASC(ch) >= 32 THEN
+            ln(n) = ln(n) + ch
+        END IF
+    NEXT i
+    IF n > 1 _ANDALSO LEN(ln(n)) = 0 THEN n = n - 1 ' (a final line break)
+    n = _MIN(n, TM(s).rows)
+    FOR y = 1 TO n: w = _MAX(w, LEN(ln(y))): NEXT y
+    w = _MIN(w, TM(s).cols)
+    IF w < 1 THEN EXIT FUNCTION
+    fg = TM_fg_index%(s): bg = TM_bg_index%(s)
+    IF PAL_BG_IS_TRANSPARENT% THEN fl = TM_F_CLEARBG
+    FOR y = 1 TO n
+        FOR x = 1 TO w
+            ch = MID$(ln(y), x, 1)
+            IF ch = "" _ORELSE ch = " " THEN cells = cells + TM_blank_cell$ ELSE cells = cells + TM_make_cell$(ASC(ch), fg, bg, fl)
+        NEXT x
+    NEXT y
+    TM_text_block$ = TM_block_make$(w, n, cells)
+END FUNCTION
+
+''
 ' The cursor to cell (c, r) (clamped), blink restarted.
 SUB TM_set_cursor (slot AS INTEGER, c AS INTEGER, r AS INTEGER)
     IF TM_ok%(slot) = FALSE THEN EXIT SUB
@@ -619,6 +899,7 @@ SUB TM_begin_edit (li AS INTEGER)
     CURRENT_LAYER% = li
     TEXT_LAYER_DATA(s).dirty = TRUE
     TEXT_UNDO_reset
+    TMFLT.active = FALSE: TMFLT_BASE = ""
     TM_SESSION_ID = LAYERS(li).historyId&: TM_SESSION_BEFORE = TM_content$(s)
     TM_sel_clear
     TEXT_BAR.needsRedraw% = TRUE
@@ -690,7 +971,7 @@ FUNCTION TM_owns_key% (keycode AS LONG, mods AS INTEGER)
     IF mods AND MOD_ALT THEN TM_owns_key% = TRUE: EXIT FUNCTION
     k = keycode: IF k >= 65 _ANDALSO k <= 90 THEN k = k + 32
     SELECT CASE k
-        CASE 18432, 20480, 19200, 19712, 48 TO 57, 97, 99, 118, 121, 122, 15104 TO 17408, 34048, 34304, 133120, 134144 ' (+ Ctrl+F1-F12: the F-key sets)
+        CASE 18432, 20480, 19200, 19712, 48 TO 57, 97, 99, 118, 120, 121, 122, 15104 TO 17408, 34048, 34304, 133120, 134144 ' (+ Ctrl+F1-F12: the F-key sets)
             TM_owns_key% = TRUE
     END SELECT
 END FUNCTION
@@ -711,6 +992,7 @@ FUNCTION TM_keyboard%
         zNow = _KEYDOWN(122) _ORELSE _KEYDOWN(90)
         yNow = _KEYDOWN(121) _ORELSE _KEYDOWN(89)
     END IF
+    IF (zNow _ANDALSO zWas = 0) _ORELSE (yNow _ANDALSO yWas = 0) THEN TM_float_drop: TM_sel_clear
     IF zNow _ANDALSO zWas = 0 THEN TEXT_UNDO_undo
     IF yNow _ANDALSO yWas = 0 THEN TEXT_UNDO_redo
     zWas = zNow: yWas = yNow
@@ -727,7 +1009,17 @@ FUNCTION TM_keyboard%
     IF TM_edge%(26, altOnly _ANDALSO (_KEYDOWN(98) _ORELSE _KEYDOWN(66))) THEN ' Alt+B: start / end a block
         IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix ELSE TM_sel_start s, FALSE
     END IF
-    IF TM_edge%(27, MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% = 0 _ANDALSO MODIFIERS.shift% = 0 _ANDALSO (_KEYDOWN(97) _ORELSE _KEYDOWN(65))) THEN TM_sel_all s ' Ctrl+A
+    DIM ctrlOnly AS INTEGER
+    ctrlOnly = MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% = 0 _ANDALSO MODIFIERS.shift% = 0
+    IF TM_edge%(27, ctrlOnly _ANDALSO (_KEYDOWN(97) _ORELSE _KEYDOWN(65))) THEN TM_float_drop: TM_sel_all s ' Ctrl+A
+    IF TM_edge%(28, ctrlOnly _ANDALSO (_KEYDOWN(99) _ORELSE _KEYDOWN(67))) THEN TM_block_copy s, FALSE ' Ctrl+C
+    IF TM_edge%(30, ctrlOnly _ANDALSO (_KEYDOWN(120) _ORELSE _KEYDOWN(88))) THEN TM_block_copy s, TRUE ' Ctrl+X
+    IF TM_edge%(29, ctrlOnly _ANDALSO (_KEYDOWN(118) _ORELSE _KEYDOWN(86))) THEN TM_block_paste s, FALSE ' Ctrl+V
+    IF TM_edge%(31, altOnly _ANDALSO (_KEYDOWN(102) _ORELSE _KEYDOWN(70))) THEN TM_block_fill s ' Alt+F
+    IF TM_edge%(46, altOnly _ANDALSO (_KEYDOWN(121) _ORELSE _KEYDOWN(89))) THEN TM_block_xform s, 2 ' Alt+Y: flip Y
+    IF TM_edge%(47, altOnly _ANDALSO (_KEYDOWN(114) _ORELSE _KEYDOWN(82))) THEN TM_block_xform s, 3 ' Alt+R: rotate 90
+    IF TM_edge%(45, altOnly _ANDALSO (_KEYDOWN(115) _ORELSE _KEYDOWN(83))) THEN TM_block_stamp s ' Alt+S
+    IF TM_edge%(44, MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% _ANDALSO MODIFIERS.shift% = 0 _ANDALSO (_KEYDOWN(118) _ORELSE _KEYDOWN(86))) THEN TM_block_paste s, TRUE ' Ctrl+Alt+V
     ' INKEY$, like the Text tool: it keeps every press of a fast typist and the
     ' OS's auto repeat (one _KEYHIT a frame drops keys). Ctrl / Alt combos are
     ' _KEYDOWN's (later items), so with either held the buffer is only drained.
@@ -782,7 +1074,9 @@ SUB TM_color_keys (s AS INTEGER, altOnly AS INTEGER)
             TM_set_color s, ASC(cell, 3), TRUE
         END IF
     END IF
-    IF TM_edge%(25, altOnly _ANDALSO (_KEYDOWN(120) _ORELSE _KEYDOWN(88))) THEN CMD_execute_action 517 ' Alt+X: swap (a block's flip comes with blocks)
+    IF TM_edge%(25, altOnly _ANDALSO (_KEYDOWN(120) _ORELSE _KEYDOWN(88))) THEN ' Alt+X: flip a block, else swap FG / BG
+        IF TMSEL.state _ORELSE TMFLT.active THEN TM_block_xform s, 1 ELSE CMD_execute_action 517
+    END IF
 END SUB
 
 ''
@@ -859,11 +1153,38 @@ END SUB
 ' One INKEY$ key for TEXTMODE slot s: a character, or CHR$(0) + scan code.
 SUB TM_key (s AS INTEGER, k AS STRING)
     DIM c AS INTEGER, r AS INTEGER, a AS INTEGER
-    c = TM(s).curCol: r = TM(s).curRow
     a = ASC(k)
+    IF TMFLT.active THEN
+        SELECT CASE a
+            CASE 116, 84: TM_float_blend s, TM_BLEND_TRANSPARENT: EXIT SUB ' T
+            CASE 111, 79: TM_float_blend s, TM_BLEND_OVER: EXIT SUB ' O
+            CASE 117, 85: TM_float_blend s, TM_BLEND_UNDER: EXIT SUB ' U
+            CASE 32 ' Space: stamp a copy here (stamp mode)
+                IF TMFLT.stamp THEN TM_float_stamp s: EXIT SUB
+            CASE 27 ' Esc: a stamp float goes away unstamped
+                IF TMFLT.stamp THEN TM_float_cancel s: EXIT SUB
+        END SELECT
+    END IF
+    ' typing, Tab, Backspace, the F-keys: the float goes down first
+    IF TMFLT.active _ANDALSO a <> 27 _ANDALSO a <> 13 _ANDALSO a <> 0 THEN TM_float_drop
+    IF TMFLT.active _ANDALSO a = 0 _ANDALSO LEN(k) > 1 THEN
+        IF ASC(k, 2) >= 59 _ANDALSO ASC(k, 2) <= 68 THEN TM_float_drop
+    END IF
+    c = TM(s).curCol: r = TM(s).curRow
     IF a = 0 _ANDALSO LEN(k) > 1 THEN
         SELECT CASE ASC(k, 2)
-            CASE 72, 80, 75, 77, 71, 79, 73, 81 ' the cursor keys (+ Shift: mark a block)
+            CASE 72, 80, 75, 77 ' arrows: move a marked block / the float, else the cursor
+                IF TM_block_arrow%(s, (ASC(k, 2) = 75) - (ASC(k, 2) = 77), (ASC(k, 2) = 72) - (ASC(k, 2) = 80)) = 0 THEN
+                    TM_sel_before_move s
+                    SELECT CASE ASC(k, 2)
+                        CASE 72: TM_move s, 0, -1 ' Up
+                        CASE 80: TM_move s, 0, 1 ' Down
+                        CASE 75: TM_move s, -1, 0 ' Left
+                        CASE 77: TM_move s, 1, 0 ' Right
+                    END SELECT
+                END IF
+            CASE 71, 79, 73, 81 ' Home / End / PgUp / PgDn (+ Shift: mark a block)
+                TM_float_drop
                 TM_sel_before_move s
                 SELECT CASE ASC(k, 2)
                     CASE 72: TM_move s, 0, -1 ' Up
@@ -877,20 +1198,34 @@ SUB TM_key (s AS INTEGER, k AS STRING)
                 END SELECT
             CASE 59 TO 68: TM_fkey_type s, ASC(k, 2) - 58 ' F1-F10
             CASE 133, 134: TM_fkey_type s, ASC(k, 2) - 122 ' F11, F12
-            CASE 83 ' Delete: clear the cell
-                TEXT_UNDO_push
-                TM_put_cell s, c, r, TM_blank_cell$
-                TM_changed s, c, r, c, r, FALSE
-                TM_set_cursor s, c, r
+            CASE 83 ' Delete: clear the block, else the cell
+                IF TMSEL.state THEN
+                    TM_block_clear s
+                ELSE
+                    TEXT_UNDO_push
+                    TM_put_cell s, c, r, TM_blank_cell$
+                    TM_changed s, c, r, c, r, FALSE
+                    TM_set_cursor s, c, r
+                END IF
         END SELECT
         EXIT SUB
     END IF
     SELECT CASE a
-        CASE 27 ' Esc: deselect the block, else done
-            IF TMSEL.state THEN TM_sel_clear ELSE TEXT_commit
-        CASE 13 ' Enter: the start of the next row
-            SOUND_play SND_TEXT_ENTER
-            TM_set_cursor s, 0, r + 1
+        CASE 27 ' Esc: put the float down, else deselect the block, else done
+            IF TMFLT.active THEN
+                TM_float_drop
+            ELSEIF TMSEL.state THEN
+                TM_sel_clear
+            ELSE
+                TEXT_commit
+            END IF
+        CASE 13 ' Enter: put the float down, else the start of the next row
+            IF TMFLT.active THEN
+                TM_float_drop
+            ELSE
+                SOUND_play SND_TEXT_ENTER
+                TM_set_cursor s, 0, r + 1
+            END IF
         CASE 9 ' Tab: the next tab stop (8 columns)
             TM_set_cursor s, (c \ 8 + 1) * 8, r
         CASE 8 ' Backspace: back one cell, clearing it
@@ -992,6 +1327,7 @@ SUB TM_session_end (li AS INTEGER)
         END IF
     END IF
     TM_SESSION_ID = 0: TM_SESSION_BEFORE = ""
+    TM_float_drop
     TM_sel_clear
 END SUB
 
@@ -1022,6 +1358,7 @@ SUB TM_reset_all ()
     NEXT s
     TM_SESSION_ID = 0: TM_SESSION_BEFORE = ""
     TMSEL.state = TM_SEL_NONE: TMSEL.drag = FALSE
+    TMFLT.active = FALSE: TMFLT_BASE = ""
 END SUB
 
 ' ---------------------------------------------------------------------------
