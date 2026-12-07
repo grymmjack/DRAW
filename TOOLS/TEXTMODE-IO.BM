@@ -1,0 +1,373 @@
+''
+' DRAW - TOOLS/TEXTMODE-IO.BM
+' =============================================================================
+' TEXTMODE layers in and out of files. See TEXTMODE-IO.BI.
+' =============================================================================
+$INCLUDEONCE
+
+' ---------------------------------------------------------------------------
+' Import
+' ---------------------------------------------------------------------------
+
+''
+' The Text bar's [IMPORT]: pick an ANSI art file, open it as a new TEXTMODE layer.
+SUB TM_import_dialog
+    DIM fn AS STRING, startDir AS STRING
+    IF CFG.LAST_DIR_IMPORT$ <> "" THEN
+        startDir = CFG.LAST_DIR_IMPORT$ + "/"
+    ELSEIF LAST_DIRECTORY$ <> "" THEN
+        startDir = LAST_DIRECTORY$ + "/"
+    END IF
+    POINTER_hide_for_dialog
+    fn = DRAW_open_file$("IMPORT TEXTMODE", startDir, "ANSI Art|*.ans|*.asc|*.nfo|*.diz|*.bin|*.xb|*.xbin|*.tnd|All Files|*.*", 0)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF fn = "" THEN EXIT SUB
+    CFG.LAST_DIR_IMPORT$ = CONFIG_extract_dir$(fn)
+    LAST_DIRECTORY$ = CFG.LAST_DIR_IMPORT$
+    CONFIG_save
+    IF TM_import_file%(fn) = 0 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT TEXTMODE", "Could not read this file as ANSI art:" + CHR$(10) + fn
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+    ELSE
+        SOUND_play SND_NEW_FILE
+    END IF
+END SUB
+
+''
+' Open ANSI art file fn as a new TEXTMODE layer at the canvas's top left: its
+' cells (colours mapped into the layer's palette - the file's own when it
+' carries one, else VGA), 8x8 or 8x16 from the file / SAUCE font, iCE and 9 px
+' from SAUCE, the whole SAUCE record kept on the layer; the canvas sized to it
+' (asking first when that cuts pixels), and editing it. Returns its layer
+' (0 = the file could not be read).
+FUNCTION TM_import_file% (fn AS STRING)
+    DIM raw AS STRING, li AS INTEGER, s AS INTEGER, cols AS INTEGER, rows AS INTEGER, cellH AS INTEGER
+    DIM c AS INTEGER, r AS INTEGER, i AS INTEGER, cells AS STRING, fg AS INTEGER, bg AS INTEGER
+    DIM bright AS INTEGER, kind AS INTEGER, ext AS STRING, tf AS INTEGER, cutRows AS INTEGER, p AS LONG
+    raw = ANS_read_file$(fn)
+    IF LEN(raw) = 0 THEN _LOGWARN "TM_import_file: empty / unreadable " + fn: EXIT FUNCTION
+    IF ANS_parse_raw%(raw, fn) = 0 THEN _LOGWARN "TM_import_file: not ANSI art " + fn: EXIT FUNCTION
+    IF ANS_GRID_COLS < 1 _ORELSE ANS_GRID_ROWS < 1 THEN EXIT FUNCTION
+    cellH = 16: IF ANS_IMPORT_FONT8X8 THEN cellH = 8
+    cols = _MIN(ANS_GRID_COLS, TM_MAX_COLS)
+    rows = _MIN(ANS_GRID_ROWS, _MIN(TM_MAX_ROWS, TM_CANVAS_MAX_PX \ cellH))
+    IF rows < ANS_GRID_ROWS THEN cutRows = ANS_GRID_ROWS
+    i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
+    kind = TM_KIND_ANSI
+    IF ext = ".asc" _ORELSE ext = ".nfo" _ORELSE ext = ".diz" _ORELSE ext = ".txt" THEN kind = TM_KIND_ASCII
+
+    IF TEXT.ACTIVE THEN TEXT_commit
+    li = LAYERS_new_text%(0, 0)
+    IF li < 1 THEN _LOGWARN "TM_import_file: no layer": EXIT FUNCTION
+    s = LAYERS(li).textDataIdx%
+    LAYERS(li).name = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
+    TM_on s, cols, rows, 8, cellH, kind
+    IF cellH = 8 THEN TM_FONT(s) = TM_fontsel_name$(TM_FONTSEL_8) ELSE TM_FONT(s) = TM_fontsel_name$(TM_FONTSEL_16)
+    TM(s).fontIdx = -1
+    IF ANS_IMPORT_HASPAL THEN
+        FOR i = 0 TO 15: TM_PAL(s, i) = ANS_IMPORT_PAL(i): NEXT i
+    END IF
+    TM_sauce_read s, raw
+    tf = VAL(TM_sauce_get$(s, "TFLAGS"))
+
+    cells = SPACE$(CLNG(cols) * rows * TM_CELL_BYTES) ' filled in place (appending is quadratic on a long file)
+    p = 1
+    FOR r = 0 TO rows - 1
+        FOR c = 0 TO cols - 1
+            fg = TM_nearest%(s, ANS_CELLS(c, r).fg)
+            bg = TM_nearest%(s, ANS_CELLS(c, r).bg)
+            IF bg >= 8 THEN bright = TRUE
+            MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(ANS_CELLS(c, r).ch AND 255, fg, bg, 0)
+            p = p + TM_CELL_BYTES
+        NEXT c
+    NEXT r
+    TM_CELLS(s) = cells
+    TM(s).ice = ((tf AND 1) <> 0) _ORELSE bright
+    TM(s).nineCol = ((tf \ 2) AND 3) = 2 ' SAUCE letter spacing 10b: 9 px
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s ' (the cell size: 9 px wide when nineCol)
+    TM_fit_canvas s
+    TM_begin_edit li
+    TMS.fontSel = TM_FONTSEL_16: IF cellH = 8 THEN TMS.fontSel = TM_FONTSEL_8
+    TM_import_file% = li
+    _LOGINFO "TM_import_file: " + ANS_IMPORT_FMT + " " + fn + " ->" + STR$(cols) + " x" + STR$(rows) + " cells, layer" + STR$(li)
+    IF cutRows THEN
+        _LOGWARN "TM_import_file: cut at" + STR$(rows) + " of" + STR$(cutRows) + " rows"
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT TEXTMODE", "This file is" + STR$(cutRows) + " rows long; the first" + STR$(rows) + " came in."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+    END IF
+END FUNCTION
+
+''
+' raw's SAUCE record (and COMNT block) onto slot's fields (TM_SAUCE); nothing
+' when the file has none.
+SUB TM_sauce_read (s AS INTEGER, raw AS STRING)
+    DIM rec AS STRING, n AS INTEGER, i AS INTEGER, p AS LONG
+    IF LEN(raw) < 128 THEN EXIT SUB
+    rec = RIGHT$(raw, 128)
+    IF LEFT$(rec, 7) <> "SAUCE00" THEN EXIT SUB
+    TM_sauce_set s, "TITLE", TM_sauce_str$(MID$(rec, 8, 35))
+    TM_sauce_set s, "AUTHOR", TM_sauce_str$(MID$(rec, 43, 20))
+    TM_sauce_set s, "GROUP", TM_sauce_str$(MID$(rec, 63, 20))
+    TM_sauce_set s, "DATE", TM_sauce_str$(MID$(rec, 83, 8))
+    TM_sauce_set s, "DATATYPE", _TRIM$(STR$(ASC(rec, 95)))
+    TM_sauce_set s, "FILETYPE", _TRIM$(STR$(ASC(rec, 96)))
+    FOR i = 1 TO 4
+        TM_sauce_set s, "TINFO" + _TRIM$(STR$(i)), _TRIM$(STR$(ANS_rdu16&(rec, 95 + i * 2)))
+    NEXT i
+    TM_sauce_set s, "TFLAGS", _TRIM$(STR$(ASC(rec, 106)))
+    TM_sauce_set s, "FONT", TM_sauce_str$(MID$(rec, 107, 22))
+    n = ASC(rec, 105)
+    p = LEN(raw) - 128 - 5 - CLNG(n) * 64 + 1
+    IF n > 0 _ANDALSO p >= 1 THEN
+        IF MID$(raw, p, 5) = "COMNT" THEN
+            TM_sauce_set s, "COMMENTS", _TRIM$(STR$(n))
+            FOR i = 1 TO n
+                TM_sauce_set s, "COMMENT" + _TRIM$(STR$(i)), TM_sauce_str$(MID$(raw, p + 5 + (i - 1) * 64, 64))
+            NEXT i
+        END IF
+    END IF
+END SUB
+
+''
+' A SAUCE text field as text: up to its first NUL, trailing spaces off, control
+' characters (a line feed would end the field list) as spaces.
+FUNCTION TM_sauce_str$ (f AS STRING)
+    DIM t AS STRING, i AS INTEGER, z AS INTEGER
+    t = f
+    z = INSTR(t, CHR$(0)): IF z THEN t = LEFT$(t, z - 1)
+    FOR i = 1 TO LEN(t)
+        IF ASC(t, i) < 32 THEN MID$(t, i, 1) = " "
+    NEXT i
+    TM_sauce_str$ = RTRIM$(t)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Export
+' ---------------------------------------------------------------------------
+
+''
+' The TEXTMODE layer an export / the SAUCE editor works on: the one being
+' edited, else the current layer when it is one (0 = none).
+FUNCTION TM_io_slot%
+    DIM s AS INTEGER
+    s = TM_edit_slot%
+    IF s = 0 _ANDALSO CURRENT_LAYER% >= 1 _ANDALSO CURRENT_LAYER% <= MAX_LAYERS THEN
+        IF LAYERS(CURRENT_LAYER%).textDataIdx% >= 1 THEN
+            IF TM_ok%(LAYERS(CURRENT_LAYER%).textDataIdx%) THEN s = LAYERS(CURRENT_LAYER%).textDataIdx%
+        END IF
+    END IF
+    TM_io_slot% = s
+END FUNCTION
+
+''
+' The Text bar's [EXPORT]: save the TEXTMODE layer as .ans (16 colours / iCE),
+' .asc (plain text) or .bin (raw character + attribute pairs) - the name's
+' extension picks which - with a SAUCE record from the layer's fields.
+SUB TM_export_dialog
+    DIM s AS INTEGER, fn AS STRING, startDir AS STRING, baseName AS STRING, i AS INTEGER, ext AS STRING
+    s = TM_io_slot%
+    IF s = 0 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "EXPORT TEXTMODE", "Edit a TEXTMODE layer (or pick one in the Layers panel) to export it."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    IF CFG.LAST_DIR_SAVE$ <> "" THEN
+        startDir = CFG.LAST_DIR_SAVE$ + "/"
+    ELSEIF LAST_DIRECTORY$ <> "" THEN
+        startDir = LAST_DIRECTORY$ + "/"
+    END IF
+    baseName = RTRIM$(LAYERS(TM_slot_layer%(s)).name)
+    i = _INSTRREV(baseName, "."): IF i > 1 THEN baseName = LEFT$(baseName, i - 1)
+    IF baseName = "" _ORELSE UCASE$(baseName) = "TEXTMODE" THEN baseName = "textmode"
+    POINTER_hide_for_dialog
+    fn = DRAW_save_file$("EXPORT TEXTMODE", startDir, "ANSI (*.ans)|*.ans|ASCII text (*.asc)|*.asc|Binary text (*.bin)|*.bin", 0, baseName, ".ans")
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF fn = "" THEN EXIT SUB
+    fn = EXPORT_trim_trailing_dots_spaces$(fn)
+    CFG.LAST_DIR_SAVE$ = CONFIG_extract_dir$(fn)
+    LAST_DIRECTORY$ = CFG.LAST_DIR_SAVE$
+    CONFIG_save
+    i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
+    IF ext <> ".ans" _ANDALSO ext <> ".asc" _ANDALSO ext <> ".bin" THEN fn = fn + ".ans"
+    IF SAVE_target_writable%(fn) = 0 THEN EXIT SUB
+    IF TM_export_file%(s, fn) THEN
+        IF SAVE_verify_written%(fn) THEN _LOGINFO "TM_export_dialog: written " + fn
+    END IF
+END SUB
+
+''
+' The layer holding text slot s (0 = none).
+FUNCTION TM_slot_layer% (s AS INTEGER)
+    DIM li AS INTEGER
+    FOR li = 1 TO MAX_LAYERS
+        IF LAYERS(li).textDataIdx% = s _ANDALSO s > 0 THEN TM_slot_layer% = li: EXIT FUNCTION
+    NEXT li
+END FUNCTION
+
+''
+' Write slot s to fn as .ans / .asc / .bin (by its extension; anything else is
+' .ans) + SAUCE. TRUE when written.
+FUNCTION TM_export_file% (s AS INTEGER, fn AS STRING)
+    DIM body AS STRING, ext AS STRING, i AS INTEGER, ff AS INTEGER, dataType AS INTEGER, fileType AS INTEGER
+    IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
+    SELECT CASE ext
+        CASE ".asc": body = TM_asc_stream$(s): dataType = 1: fileType = 0
+        CASE ".bin": body = TM_bin_stream$(s): dataType = 5: fileType = (TM(s).cols \ 2) AND 255
+        CASE ELSE: body = TM_ans_stream$(s): dataType = 1: fileType = 1
+    END SELECT
+    body = body + CHR$(26) + TM_sauce_build$(s, LEN(body), dataType, fileType)
+    ff = FREEFILE
+    OPEN fn FOR OUTPUT AS #ff: CLOSE #ff ' truncate
+    ff = FREEFILE
+    OPEN fn FOR BINARY AS #ff
+    PUT #ff, 1, body
+    CLOSE #ff
+    TM_export_file% = TRUE
+    _LOGINFO "TM_export_file: " + fn + STR$(LEN(body)) + " bytes"
+END FUNCTION
+
+''
+' A cell as what a file stores: character, FG, BG (an empty cell = a space on
+' black; a clear BG = black).
+SUB TM_io_cell (s AS INTEGER, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER)
+    DIM cell AS STRING, fl AS INTEGER
+    cell = TM_cell$(s, c, r)
+    fl = ASC(cell, 4)
+    ch = ASC(cell, 1): fg = ASC(cell, 2) AND 15: bg = ASC(cell, 3) AND 15
+    IF fl AND TM_F_EMPTY THEN ch = 32: fg = 7: bg = 0
+    IF fl AND TM_F_CLEARBG THEN bg = 0
+END SUB
+
+''
+' The last cell of row r that shows anything (-1: the row is blank).
+FUNCTION TM_io_row_end% (s AS INTEGER, r AS INTEGER)
+    DIM c AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER
+    TM_io_row_end% = -1
+    FOR c = TM(s).cols - 1 TO 0 STEP -1
+        TM_io_cell s, c, r, ch, fg, bg
+        IF bg <> 0 _ORELSE (ch <> 32 _ANDALSO ch <> 0 _ANDALSO ch <> 255) THEN TM_io_row_end% = c: EXIT FUNCTION
+    NEXT c
+END FUNCTION
+
+''
+' The grid as ANSI: SGR colour changes only where they change (the layer's VGA
+' order mapped to SGR's; bright FG = 1, a bright BG = 5, read as bright with
+' iCE), each row up to its last shown cell then CR LF - a full row ends on its
+' own (a viewer's auto-wrap; a CR LF too would skip a line). Characters ANSI
+' would act on (7 8 9 10 13 26 27) go out as spaces.
+FUNCTION TM_ans_stream$ (s AS INTEGER)
+    DIM o AS STRING, c AS INTEGER, r AS INTEGER, last AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER
+    DIM curFg AS INTEGER, curBg AS INTEGER, sgr AS STRING, vga2sgr AS STRING
+    vga2sgr = "04261537"
+    o = CHR$(27) + "[0m"
+    FOR r = 0 TO TM(s).rows - 1
+        last = TM_io_row_end%(s, r)
+        curFg = -1: curBg = -1
+        FOR c = 0 TO last
+            TM_io_cell s, c, r, ch, fg, bg
+            IF fg <> curFg _ORELSE bg <> curBg THEN
+                sgr = CHR$(27) + "[0"
+                IF fg >= 8 THEN sgr = sgr + ";1"
+                IF bg >= 8 THEN sgr = sgr + ";5"
+                sgr = sgr + ";3" + MID$(vga2sgr, (fg AND 7) + 1, 1) + ";4" + MID$(vga2sgr, (bg AND 7) + 1, 1) + "m"
+                o = o + sgr
+                curFg = fg: curBg = bg
+            END IF
+            SELECT CASE ch
+                CASE 7, 8, 9, 10, 13, 26, 27: ch = 32
+            END SELECT
+            o = o + CHR$(ch)
+        NEXT c
+        IF curFg <> -1 _ANDALSO (curFg <> 7 _ORELSE curBg <> 0) THEN o = o + CHR$(27) + "[0m"
+        IF last < TM(s).cols - 1 THEN o = o + CHR$(13) + CHR$(10)
+    NEXT r
+    TM_ans_stream$ = o
+END FUNCTION
+
+''
+' The grid as plain text: each row's characters up to its last shown one, CR LF.
+FUNCTION TM_asc_stream$ (s AS INTEGER)
+    DIM o AS STRING, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, last AS INTEGER
+    FOR r = 0 TO TM(s).rows - 1
+        last = -1
+        FOR c = TM(s).cols - 1 TO 0 STEP -1
+            TM_io_cell s, c, r, ch, fg, bg
+            IF ch <> 32 _ANDALSO ch <> 0 _ANDALSO ch <> 255 THEN last = c: EXIT FOR
+        NEXT c
+        FOR c = 0 TO last
+            TM_io_cell s, c, r, ch, fg, bg
+            SELECT CASE ch
+                CASE 0 TO 31: ch = 32
+            END SELECT
+            o = o + CHR$(ch)
+        NEXT c
+        o = o + CHR$(13) + CHR$(10)
+    NEXT r
+    TM_asc_stream$ = o
+END FUNCTION
+
+''
+' The grid as Binary Text: a character and a VGA attribute byte (FG + BG * 16;
+' BG 8-15 sets the blink / iCE bit) per cell, row after row.
+FUNCTION TM_bin_stream$ (s AS INTEGER)
+    DIM o AS STRING, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, p AS LONG
+    o = SPACE$(CLNG(TM(s).cols) * TM(s).rows * 2)
+    p = 1
+    FOR r = 0 TO TM(s).rows - 1
+        FOR c = 0 TO TM(s).cols - 1
+            TM_io_cell s, c, r, ch, fg, bg
+            MID$(o, p, 2) = CHR$(ch) + CHR$(fg + bg * 16)
+            p = p + 2
+        NEXT c
+    NEXT r
+    TM_bin_stream$ = o
+END FUNCTION
+
+''
+' The COMNT block (when the layer has comments) + the 128-byte SAUCE record for
+' a body of bodyLen bytes: the layer's TITLE / AUTHOR / GROUP / DATE (today when
+' none) / comments, width x rows, TFlags = iCE + letter spacing (8 / 9 px) +
+' the imported aspect bits, the font (the imported name, else IBM VGA / VGA50).
+FUNCTION TM_sauce_build$ (s AS INTEGER, bodyLen AS LONG, dataType AS INTEGER, fileType AS INTEGER)
+    DIM rec AS STRING, cm AS STRING, n AS INTEGER, i AS INTEGER, tf AS INTEGER, dt AS STRING, fnt AS STRING
+    n = VAL(TM_sauce_get$(s, "COMMENTS"))
+    IF n > 255 THEN n = 255
+    FOR i = 1 TO n
+        cm = cm + TM_sauce_pad$(TM_sauce_get$(s, "COMMENT" + _TRIM$(STR$(i))), 64, 32)
+    NEXT i
+    IF n > 0 THEN cm = "COMNT" + cm
+    dt = TM_sauce_get$(s, "DATE")
+    IF LEN(dt) <> 8 THEN dt = MID$(DATE$, 7, 4) + LEFT$(DATE$, 2) + MID$(DATE$, 4, 2)
+    tf = VAL(TM_sauce_get$(s, "TFLAGS")) AND &H18 ' keep the aspect bits
+    IF TM(s).ice THEN tf = tf OR 1
+    IF TM(s).nineCol THEN tf = tf OR 4 ELSE tf = tf OR 2
+    fnt = TM_sauce_get$(s, "FONT")
+    IF fnt = "" THEN
+        IF TM(s).cellH = 8 THEN fnt = "IBM VGA50" ELSE fnt = "IBM VGA"
+    END IF
+    rec = "SAUCE00" + TM_sauce_pad$(TM_sauce_get$(s, "TITLE"), 35, 32) + TM_sauce_pad$(TM_sauce_get$(s, "AUTHOR"), 20, 32)
+    rec = rec + TM_sauce_pad$(TM_sauce_get$(s, "GROUP"), 20, 32) + dt + MKL$(bodyLen) + CHR$(dataType) + CHR$(fileType)
+    IF dataType = 5 THEN
+        rec = rec + MKI$(0) + MKI$(0) ' Binary Text: the width is in FileType
+    ELSE
+        rec = rec + MKI$(TM(s).cols) + MKI$(TM(s).rows)
+    END IF
+    rec = rec + MKI$(0) + MKI$(0) + CHR$(n) + CHR$(tf) + TM_sauce_pad$(fnt, 22, 0)
+    TM_sauce_build$ = cm + rec
+END FUNCTION
+
+''
+' t cut / padded to n bytes with byte pad.
+FUNCTION TM_sauce_pad$ (t AS STRING, n AS INTEGER, pad AS INTEGER)
+    IF LEN(t) >= n THEN TM_sauce_pad$ = LEFT$(t, n) ELSE TM_sauce_pad$ = t + STRING$(n - LEN(t), pad)
+END FUNCTION

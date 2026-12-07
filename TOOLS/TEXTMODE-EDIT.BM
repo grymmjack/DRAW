@@ -368,35 +368,43 @@ SUB TM_action (id AS INTEGER)
         CASE TM_ACT_KIND TO TM_ACT_KIND + 2
             v = id - TM_ACT_KIND
             ' PETSCII is 40 x 25 cells of 8 x 8; leaving it goes back to 80 x 25 of 8 x 16
-            IF v = TM_KIND_PETSCII _ANDALSO TMS.kind <> TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_40X25: TMS.fontSel = TM_FONTSEL_PETSCII: regrid = TRUE
-            IF v <> TM_KIND_PETSCII _ANDALSO TMS.kind = TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_80X25: TMS.fontSel = TM_FONTSEL_16: regrid = TRUE
+            IF v = TM_KIND_PETSCII _ANDALSO TMS.kind <> TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_40X25: TMS.fontSel = TM_FONTSEL_PETSCII: regrid = 2
+            IF v <> TM_KIND_PETSCII _ANDALSO TMS.kind = TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_80X25: TMS.fontSel = TM_FONTSEL_16: regrid = 2
             TMS.kind = v
             IF s THEN TM(s).kind = v
         CASE TM_ACT_CANVAS TO TM_ACT_CANVAS + 2
-            TMS.canvas = id - TM_ACT_CANVAS: regrid = TRUE
+            TMS.canvas = id - TM_ACT_CANVAS: regrid = 2
         CASE TM_ACT_FONT TO TM_ACT_FONT + 2
-            TMS.fontSel = id - TM_ACT_FONT: regrid = TRUE
+            TMS.fontSel = id - TM_ACT_FONT: regrid = 1
         CASE TM_ACT_ICE
             IF s THEN TM(s).ice = NOT TM(s).ice: TMS.ice = TM(s).ice: TM_changed s, 0, 0, 0, 0, TRUE ELSE TMS.ice = NOT TMS.ice
         CASE TM_ACT_NINE
-            IF s THEN TM(s).nineCol = NOT TM(s).nineCol: TMS.nineCol = TM(s).nineCol: regrid = TRUE ELSE TMS.nineCol = NOT TMS.nineCol
+            IF s THEN TM(s).nineCol = NOT TM(s).nineCol: TMS.nineCol = TM(s).nineCol: regrid = 3 ELSE TMS.nineCol = NOT TMS.nineCol
+        CASE TM_ACT_IMPORT
+            TM_import_dialog
+        CASE TM_ACT_EXPORT
+            TM_export_dialog
+        CASE TM_ACT_SAUCE
+            TM_sauce_dialog
     END SELECT
-    IF regrid _ANDALSO s > 0 THEN TM_apply_grid s
+    IF regrid _ANDALSO s > 0 THEN TM_apply_grid s, regrid
     TEXT_BAR.needsRedraw% = TRUE
     GUI_NEEDS_REDRAW% = TRUE
     FRAME_IDLE% = FALSE
 END SUB
 
 ''
-' The bar's CANVAS / FONT (TMS) onto the TEXTMODE layer being edited: its grid
-' resized (cells kept from the top left), its font and cell size, the canvas
-' refitted (asking first when that would cut pixels).
-SUB TM_apply_grid (s AS INTEGER)
+' The bar's CANVAS / FONT / 9PX (TMS) onto the TEXTMODE layer being edited, by
+' what changed (mode): 2 a CANVAS pick - the grid resized (cells kept from the
+' top left) and the font set; 1 a FONT pick - the font; 3 9PX - neither (an
+' imported 80 x 13 keeps its size, a font off the FONT list stays). Then the
+' cell size and the canvas refitted (asking first when that would cut pixels).
+SUB TM_apply_grid (s AS INTEGER, mode AS INTEGER)
     TM_float_drop
     TEXT_UNDO_push
     TM_sel_clear
-    TM_resize s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas)
-    TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1
+    IF mode = 2 THEN TM_resize s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas)
+    IF mode = 1 _ORELSE mode = 2 THEN TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1
     TM_changed s, 0, 0, 0, 0, TRUE
     TM_img_ensure s
     TM_fit_canvas s
@@ -883,7 +891,7 @@ END SUB
 ' The Text tool's editing state on TEXTMODE layer li (TEXT_re_edit without the
 ' character stream: the bar's own font / size are left alone).
 SUB TM_begin_edit (li AS INTEGER)
-    DIM s AS INTEGER
+    DIM s AS INTEGER, v AS INTEGER
     s = LAYERS(li).textDataIdx%
     IF TM_ok%(s) = FALSE THEN EXIT SUB
     IF CURRENT_TOOL% <> TOOL_TEXT THEN CURRENT_TOOL% = TOOL_TEXT
@@ -902,6 +910,9 @@ SUB TM_begin_edit (li AS INTEGER)
     TMFLT.active = FALSE: TMFLT_BASE = ""
     TM_SESSION_ID = LAYERS(li).historyId&: TM_SESSION_BEFORE = TM_content$(s)
     TM_sel_clear
+    ' the bar's FONT / CANVAS from the layer, so a 9PX / FONT change keeps the rest
+    v = TM_cur_fontsel%: IF v >= 0 THEN TMS.fontSel = v
+    v = TM_cur_canvas%: IF v >= 0 THEN TMS.canvas = v
     TEXT_BAR.needsRedraw% = TRUE
     FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
 END SUB
@@ -913,7 +924,7 @@ SUB TM_fit_canvas (slot AS INTEGER)
     DIM w AS LONG, h AS LONG, ok AS INTEGER
     IF TM_ok%(slot) = FALSE THEN EXIT SUB
     w = CLNG(TM(slot).cols) * TM(slot).cellW: h = CLNG(TM(slot).rows) * TM(slot).cellH
-    IF w < 1 _ORELSE h < 1 _ORELSE w > 4096 _ORELSE h > 4096 THEN EXIT SUB
+    IF w < 1 _ORELSE h < 1 _ORELSE w > TM_CANVAS_MAX_PX _ORELSE h > TM_CANVAS_MAX_PX THEN EXIT SUB
     IF w = SCRN.canvasW& _ANDALSO h = SCRN.canvasH& THEN EXIT SUB
     ok = TRUE
     IF TM_pixels_outside%(w, h) THEN
