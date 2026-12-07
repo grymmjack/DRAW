@@ -148,6 +148,28 @@ assert_no_crash
 rm -f "$SS_FILE" "$SS_FILE.png"
 
 # ---------------------------------------------------------------------------
+# 6. Save As with a format DRAW cannot write (.txt): refused with a message -
+#    no file, and no "<name>.txt.png" from _SAVEIMAGE's fallback
+# ---------------------------------------------------------------------------
+TX_FILE="$HOME/draw-qa-badext-$$.txt"
+rm -f "$TX_FILE" "$TX_FILE.png"
+wake_draw
+key ctrl+shift+s
+wait_for 1.2 "Save As dialog open"
+type_text "$(basename "$TX_FILE")"
+wait_for 0.3 "Name typed"
+key Return
+wait_for 1.5 "Save attempted"
+screenshot "saveas-badext-refused"
+key Return
+wait_for 0.4 "Dismiss the message"
+key Escape
+wait_for 0.3 "Escape any dialog"
+assert_no_crash
+[[ ! -e "$TX_FILE" && ! -e "$TX_FILE.png" ]] && pass "Save As .txt: refused, nothing written (no .txt.png)" || fail "Save As .txt wrote: $(ls "$TX_FILE"* 2>/dev/null | tr '\n' ' ')"
+rm -f "$TX_FILE" "$TX_FILE.png"
+
+# ---------------------------------------------------------------------------
 # Cleanup — restore default launch args and leave a plain instance running
 # ---------------------------------------------------------------------------
 rm -f "$SA_FILE"
