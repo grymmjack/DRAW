@@ -97,6 +97,29 @@ mirror CP437 glyphs too (half blocks ▌▐ ▀▄, slashes, box drawing).
 screen-code order; palettes C=64 (16) and PET (2). Typed ASCII maps to screen codes (`@`=0,
 `A-Z`=1-26, `0-9`/punctuation 32-63, reverse = +128).
 
+As built (T19):
+
+- **Palette per kind** (`TM_pal_kind` / `TM_pal_switch`, TOOLS/TEXTMODE.BM): PETSCII layers carry the
+  C=64's 16 colours **in the C=64's own order** (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green,
+  6 blue, 7 yellow, 8-15 orange ... light grey), so Ctrl / Alt + n are C=64 colour numbers and the
+  `.seq` colour codes map 1:1. A PET font (`PETSCII PET 8x8`, picked by the PET system preset - the
+  FONT choice PETSCII takes the Text bar's PETSCII font, `TM_petscii_font$`) gives the PET's two.
+  Switching kind remaps every cell to the nearest colour of the new palette (one undo step). BG 8-15
+  is never blink on PETSCII.
+- **Typing** (`TM_ascii_sc%`): letters 1-26 either case (the shifted set: capitals 65-90), `@` 0,
+  `[ \ ] ^ _` 27-31, space to `?` as is, `` ` `` 64. Reverse glyphs (128-255) come from the char map /
+  F-keys.
+- **`.seq` out** (`TM_seq_stream$`): CLR, the case set (142 / 14), colour codes where the colour
+  changes, RVS ON / OFF, a CR after a short row (a full 40-column row wraps), trailing blank rows
+  left off, no SAUCE. A C=64 has one screen colour: the colour most cells have behind them; a cell
+  on another BG goes out reversed in that colour (exact when its FG is the screen colour).
+- **`.seq` in** (`TM_import_seq%`): printed as a C=64 prints it - colour codes, RVS, CR (ends RVS),
+  cursor keys, HOME, CLR, DEL, the case switches; 40 columns, as many rows as printed (25 at
+  least), light blue on blue to start.
+- **`.bas` out** (`TM_bas_stream$`, any TEXTMODE layer): a standalone QB64-PE program - palette,
+  the used glyphs as bit rows taken from the font atlas, one DATA line per row - that redraws the
+  grid. Checked by compiling and running an export.
+
 ## TDF in TEXTMODE
 
 Typing with a TheDraw face: `TDF_decode_glyph%` fills `TDF_GRID` with CP437 cells + VGA colours;

@@ -9,6 +9,7 @@
 # Dump (the dock dump): TMB on kind canvas fontSel ice nine dd editSlot;
 # TMBC id x y w (bar units = viewport px at Auto); TMBDD x y w h; TMG slot cols
 # rows cellW cellH kind ice nine curCol curRow |font.
+# QA-TIMEOUT: 1100
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -428,7 +429,65 @@ tkey ctrl+z
 [[ "$(grep -m1 '^TMSA ' "$DK_DUMP")" == *"|TITLE=QA TEST|"* && "$G_NINE" == "-1" ]] && pass "Ctrl+Z: the SAUCE edit undone (title, 9 px back)" || fail "after Ctrl+Z: nine $G_NINE $(grep -m1 '^TMSA ' "$DK_DUMP")"
 tkey Escape
 assert_no_crash
-rm -rf "${TM_IMP:?}"
+draw_quit; draw_settle
+
+# --- [PETSCII]: C=64 colours, typed letters as screen codes, .seq + .bas out, .seq in ------
+python3 - "$TM_IMP/c64.seq" <<'PY'
+import sys
+# CLR, lower case, red "Ab", RVS ON "C", CR (RVS off), white "x", cursor right x2, "1"
+open(sys.argv[1], "wb").write(bytes([147, 14, 28]) + b"Ab" + bytes([18]) + b"C" + bytes([13, 5]) + b"x" + bytes([29, 29]) + b"1")
+PY
+DRAW_EXTRA_ARGS="--option LAST_DIR_IMPORT=$TM_IMP"; draw_launch 15; wait_for 1.5 "fresh"; assert_no_crash
+dk_begin
+key t; wait_for 0.6 "text tool"; dk_park; dk_settle; tm_read
+tm_click 1; tm_pick 2 2; cv_click 20 20
+PAL=$(grep -m1 '^TMPAL ' "$DK_DUMP")
+[[ "$G_COLS $G_ROWS $G_CW $G_CH $G_KIND" == "40 25 8 8 2" && "$PAL" == "TMPAL 16 000000 FFFFFF 813338 75CEC8 "* ]] && pass "a PETSCII layer: 40 x 25 cells of 8 x 8, the C=64's palette in its own order" || fail "PETSCII layer: $G_COLS x $G_ROWS $G_CW x $G_CH kind $G_KIND [$PAL]"
+tkey ctrl+2; tkey ctrl+1; tkey alt+6 # (Ctrl+n on FG n already gives n + 8)
+[[ "$K_FG $K_BG" == "1 6" ]] && pass "Ctrl+1 / Alt+6: white on blue (C=64 colour numbers)" || fail "colour keys: fg $K_FG bg $K_BG"
+cell_click 0 0; ttype "Hi @1"
+cell_click 1 0; C_P1=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-6)
+cell_click 2 0; C_P2=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4)
+cell_click 4 0; C_P4=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4)
+cell_click 5 0; C_P5=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4)
+[[ "$C_P1|$C_P2|$C_P4|$C_P5" == "8 1 6|9|0|49" ]] && pass "typed as screen codes: H 8, i 9, @ 0, 1 49 (white on blue)" || fail "screen codes: H [$C_P1] i [$C_P2] @ [$C_P4] 1 [$C_P5]"
+cell_click 5 0; tkey alt+2; ttype "Z"
+tm_export out.seq; tm_export out.bas
+TMS=$(python3 - "$TM_IMP" <<'PY'
+import sys, os
+d = sys.argv[1]; out = []
+p = os.path.join(d, "out.seq")
+if os.path.exists(p):
+    b = open(p, "rb").read()
+    out.append("seq:" + ",".join(str(x) for x in b[:16]))
+else: out.append("seq:missing")
+p = os.path.join(d, "out.bas")
+if os.path.exists(p):
+    t = open(p, "rb").read().decode("latin-1").splitlines()
+    data = [l for l in t if l.startswith("DATA ")]
+    out.append("bas:%d:%s:%s" % (len(data), data[0][5:21], [l for l in t if l.startswith("CONST ")][0]))
+else: out.append("bas:missing")
+print(" ".join(out))
+PY
+)
+info "PETSCII out: $TMS"
+[[ "$TMS" == *"seq:147,142,5,72,73,32,64,49,18,28,90"* ]] && pass "EXPORT .seq: CLR, upper case, white, HI @1 as PETSCII, then Z on red as RVS ON + red" || fail ".seq: $TMS"
+[[ "$TMS" == *"bas:32:000000,FFFFFF,81:CONST COLS = 40, ROWS = 25, CW = 8, CH = 8, NPAL = 16, NGLYPH = 6, ND = 2"* ]] && pass "EXPORT .bas: the palette, 6 glyphs + 25 rows as DATA" || fail ".bas: $TMS"
+tkey Escape
+tm_click 5; wait_for 1.0 "the IMPORT dialog"
+type_text "c64.seq"; wait_for 0.4 "typed"; key Return; wait_for 1.5 "imported"; dk_park; dk_settle; tm_read
+cell_click 1 0; C_S1=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-6)
+cell_click 2 0; C_S2=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-5)
+cell_click 3 0; C_S3=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-5)
+cell_click 1 1; C_S4=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-5)
+cell_click 4 1; C_S5=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-5)
+TMGF=$(grep -m1 '^TMG ' "$DK_DUMP" | sed 's/.*|//')
+[[ "$G_COLS $G_ROWS $G_KIND|$TMGF" == "40 25 2|PETSCII shifted 8x8" ]] && pass "IMPORT .seq: a 40 x 25 PETSCII layer, the lower case set" || fail ".seq layer: $G_COLS x $G_ROWS kind $G_KIND font [$TMGF]"
+[[ "$C_S1|$C_S2|$C_S3|$C_S4|$C_S5" == "1 2 6|66 2|131 2|88 1|49 1" ]] && pass "... printed as a C=64 does: red A b, reversed C, CR ends RVS, white x (88), the cursor right twice, 1" || fail ".seq cells: [$C_S1] [$C_S2] [$C_S3] [$C_S4] [$C_S5]"
+screenshot "textmode-petscii"
+tkey Escape
+assert_no_crash
+[[ -n "${QA_TM_KEEP:-}" ]] || rm -rf "${TM_IMP:?}"
 draw_quit; draw_settle
 DRAW_EXTRA_ARGS=""
 

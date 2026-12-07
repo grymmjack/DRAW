@@ -68,7 +68,7 @@ END SUB
 
 ''
 ' Make slot a TEXTMODE grid of cols x rows empty cells of cellW x cellH px,
-' with the EGA palette (VGA order) and no SAUCE.
+' with the palette its kind calls for (TM_pal_kind) and no SAUCE.
 SUB TM_on (slot AS INTEGER, cols AS INTEGER, rows AS INTEGER, cellW AS INTEGER, cellH AS INTEGER, kind AS INTEGER)
     IF slot < 1 _ORELSE slot > TM_POOL THEN EXIT SUB
     TM(slot).active = TRUE
@@ -83,7 +83,7 @@ SUB TM_on (slot AS INTEGER, cols AS INTEGER, rows AS INTEGER, cellW AS INTEGER, 
     TM(slot).curCol = 0: TM(slot).curRow = 0
     TM_FONT(slot) = ""
     TM_SAUCE(slot) = ""
-    TM_pal_ega slot
+    TM_pal_kind slot
     TM_CELLS(slot) = TM_fill_cells$(TM_blank_cell$, CLNG(TM(slot).cols) * TM(slot).rows)
 END SUB
 
@@ -428,12 +428,69 @@ END FUNCTION
 ''
 ' The 16 EGA / VGA text colours in VGA order (0 black, 1 blue ... 7 grey, +8 bright).
 SUB TM_pal_ega (slot AS INTEGER)
-    DIM i AS INTEGER, hx AS STRING
-    hx = "000000 0000AA 00AA00 00AAAA AA0000 AA00AA AA5500 AAAAAA 555555 5555FF 55FF55 55FFFF FF5555 FF55FF FFFF55 FFFFFF"
-    FOR i = 0 TO 15
-        TM_PAL(slot, i) = _RGB32(VAL("&H" + MID$(hx, i * 7 + 1, 2)), VAL("&H" + MID$(hx, i * 7 + 3, 2)), VAL("&H" + MID$(hx, i * 7 + 5, 2)))
+    TM_pal_hex slot, "000000 0000AA 00AA00 00AAAA AA0000 AA00AA AA5500 AAAAAA 555555 5555FF 55FF55 55FFFF FF5555 FF55FF FFFF55 FFFFFF"
+END SUB
+
+''
+' The C=64's 16 colours in its own order (0 black, 1 white, 2 red, 3 cyan,
+' 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 light red,
+' 11 dark grey, 12 grey, 13 light green, 14 light blue, 15 light grey) - the
+' numbers PETSCII's colour codes and the .seq / .bas exports use.
+SUB TM_pal_c64 (slot AS INTEGER)
+    TM_pal_hex slot, "000000 FFFFFF 813338 75CEC8 8E3C97 56AC4D 2E2C9B EDF171 8E5029 553800 C46C71 4A4A4A 7B7B7B A9FF9F 706DEB B2B2B2"
+END SUB
+
+''
+' The PET's two: black and its green phosphor.
+SUB TM_pal_pet (slot AS INTEGER)
+    TM_pal_hex slot, "000000 41FF00"
+END SUB
+
+''
+' Palette from "RRGGBB RRGGBB ..." (2 to 16 entries; the rest black).
+SUB TM_pal_hex (slot AS INTEGER, hx AS STRING)
+    DIM i AS INTEGER, n AS INTEGER
+    n = (LEN(hx) + 1) \ 7: IF n > TM_PAL_N THEN n = TM_PAL_N
+    FOR i = 0 TO TM_PAL_N - 1
+        IF i < n THEN
+            TM_PAL(slot, i) = _RGB32(VAL("&H" + MID$(hx, i * 7 + 1, 2)), VAL("&H" + MID$(hx, i * 7 + 3, 2)), VAL("&H" + MID$(hx, i * 7 + 5, 2)))
+        ELSE
+            TM_PAL(slot, i) = _RGB32(0, 0, 0)
+        END IF
     NEXT i
-    TM(slot).palN = 16
+    TM(slot).palN = n
+END SUB
+
+''
+' The palette a slot's kind (and font) calls for: PETSCII the C=64's 16 - the
+' PET's 2 with a PET font -, ASCII / ANSI EGA.
+SUB TM_pal_kind (slot AS INTEGER)
+    IF TM(slot).kind <> TM_KIND_PETSCII THEN TM_pal_ega slot: EXIT SUB
+    IF INSTR(UCASE$(TM_FONT(slot)), "PET 8") THEN TM_pal_pet slot ELSE TM_pal_c64 slot
+END SUB
+
+''
+' Change the slot's palette to the one its kind / font calls for, each cell's
+' FG / BG moved to the nearest colour of the new one.
+SUB TM_pal_switch (slot AS INTEGER)
+    DIM old(0 TO TM_PAL_N - 1) AS _UNSIGNED LONG, map(0 TO TM_PAL_N - 1) AS INTEGER
+    DIM i AS INTEGER, k AS LONG, n AS LONG, p AS LONG, same AS INTEGER
+    IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    FOR i = 0 TO TM_PAL_N - 1: old(i) = TM_PAL(slot, i): NEXT i
+    n = TM(slot).palN
+    TM_pal_kind slot
+    same = (n = TM(slot).palN)
+    FOR i = 0 TO TM_PAL_N - 1
+        map(i) = TM_nearest%(slot, old(i))
+        IF map(i) <> i THEN same = FALSE
+    NEXT i
+    IF same THEN EXIT SUB
+    n = LEN(TM_CELLS(slot)) \ TM_CELL_BYTES
+    FOR k = 0 TO n - 1
+        p = k * TM_CELL_BYTES
+        ASC(TM_CELLS(slot), p + 2) = map(ASC(TM_CELLS(slot), p + 2) AND 15)
+        ASC(TM_CELLS(slot), p + 3) = map(ASC(TM_CELLS(slot), p + 3) AND 15)
+    NEXT k
 END SUB
 
 ''

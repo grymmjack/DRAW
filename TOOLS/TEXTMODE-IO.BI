@@ -11,6 +11,10 @@
 '            .bin (Binary Text: character + attribute pairs), each with the
 '            layer's SAUCE (TM_sauce_build$: its fields, the grid's size, iCE /
 '            8 or 9 px / aspect flags, the font)
+'   PETSCII - .seq in (printed as a C=64 prints it: colour codes, RVS, CR,
+'            cursor keys, CLR / HOME, character set) and out (no SAUCE); and a
+'            QB64 .bas that redraws any TEXTMODE grid (palette, used glyphs,
+'            cells as DATA)
 ' =============================================================================
 $INCLUDEONCE
 

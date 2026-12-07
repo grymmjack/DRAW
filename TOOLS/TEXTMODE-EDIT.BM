@@ -164,7 +164,8 @@ END SUB
 ' Draw cells (c1, r1)-(c2, r2) into img with the grid's top left at (ox, oy):
 ' each cell's BG (none when clear / empty), then its glyph in FG. A 9-pixel
 ' cell repeats the glyph's last column for C0-DF (the line-drawing range), as
-' VGA does. Without iCE, BG 8-15 shows as 0-7 (the high bit is blink).
+' VGA does. Without iCE, BG 8-15 shows as 0-7 (the high bit is blink) - not
+' on PETSCII, where 8-15 are colours of their own.
 SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
     DIM l AS INTEGER, t AS INTEGER, rr AS INTEGER, b AS INTEGER, c AS INTEGER, r AS INTEGER
     DIM a AS INTEGER, gw AS INTEGER, gh AS INTEGER, cw AS INTEGER, n AS LONG
@@ -185,7 +186,7 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
             cell = TM_cell$(slot, c, r)
             ch = ASC(cell, 1): fl = ASC(cell, 4)
             fgC = TM_PAL(slot, ASC(cell, 2) AND 15)
-            bgi = ASC(cell, 3) AND 15: IF TM(slot).ice = FALSE THEN bgi = bgi AND 7
+            bgi = ASC(cell, 3) AND 15: IF TM(slot).ice = FALSE _ANDALSO TM(slot).kind <> TM_KIND_PETSCII THEN bgi = bgi AND 7
             bgC = TM_PAL(slot, bgi)
             IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN bgC = 0
             gBase = CLNG(ch) * n
@@ -339,9 +340,21 @@ END FUNCTION
 FUNCTION TM_fontsel_name$ (f AS INTEGER)
     SELECT CASE f
         CASE TM_FONTSEL_8: TM_fontsel_name$ = "QB64 8x8"
-        CASE TM_FONTSEL_PETSCII: TM_fontsel_name$ = "PETSCII unshifted 8x8"
+        CASE TM_FONTSEL_PETSCII: TM_fontsel_name$ = TM_petscii_font$
         CASE ELSE: TM_fontsel_name$ = "QB64 8x16"
     END SELECT
+END FUNCTION
+
+''
+' The PETSCII font: the Text bar's when it is one (PET / unshifted / shifted -
+' the PET system preset picks "PETSCII PET 8x8"), else the C=64's unshifted.
+FUNCTION TM_petscii_font$
+    DIM fi AS INTEGER, nm AS STRING
+    TM_petscii_font$ = "PETSCII unshifted 8x8"
+    fi = TEXT_BAR.selectedFontIdx%
+    IF fi < 0 _ORELSE fi >= FONT_LIST_COUNT% THEN EXIT FUNCTION
+    nm = RTRIM$(FONT_LIST(fi).displayName)
+    IF UCASE$(LEFT$(nm, 8)) = "PETSCII " THEN TM_petscii_font$ = nm
 END FUNCTION
 
 FUNCTION TM_fontsel_label$ (f AS INTEGER)
@@ -371,7 +384,7 @@ SUB TM_action (id AS INTEGER)
             IF v = TM_KIND_PETSCII _ANDALSO TMS.kind <> TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_40X25: TMS.fontSel = TM_FONTSEL_PETSCII: regrid = 2
             IF v <> TM_KIND_PETSCII _ANDALSO TMS.kind = TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_80X25: TMS.fontSel = TM_FONTSEL_16: regrid = 2
             TMS.kind = v
-            IF s THEN TM(s).kind = v
+            IF s > 0 _ANDALSO regrid = 0 _ANDALSO TM(s).kind <> v THEN TEXT_UNDO_push: TM(s).kind = v ' (a regrid sets it after its undo point)
         CASE TM_ACT_CANVAS TO TM_ACT_CANVAS + 2
             TMS.canvas = id - TM_ACT_CANVAS: regrid = 2
         CASE TM_ACT_FONT TO TM_ACT_FONT + 2
@@ -403,8 +416,9 @@ SUB TM_apply_grid (s AS INTEGER, mode AS INTEGER)
     TM_float_drop
     TEXT_UNDO_push
     TM_sel_clear
-    IF mode = 2 THEN TM_resize s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas)
+    IF mode = 2 THEN TM(s).kind = TMS.kind: TM_resize s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas)
     IF mode = 1 _ORELSE mode = 2 THEN TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1
+    TM_pal_switch s ' (PETSCII: the C=64 / PET colours; ASCII / ANSI: EGA)
     TM_changed s, 0, 0, 0, 0, TRUE
     TM_img_ensure s
     TM_fit_canvas s
@@ -870,6 +884,7 @@ FUNCTION TM_start%
     LAYERS(li).name = "TEXTMODE"
     TM_on s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas), 8, 16, TMS.kind
     TM_FONT(s) = TM_fontsel_name$(TMS.fontSel)
+    TM_pal_kind s ' (a PET font: the PET's two colours)
     TM(s).ice = TMS.ice: TM(s).nineCol = TMS.nineCol
     TM(s).fontIdx = -1
     TM_img_ensure s ' (the cell size, from the font)
@@ -1107,7 +1122,7 @@ END FUNCTION
 ' DRAW's FG (or BG) to colour idx of the layer's palette.
 SUB TM_set_color (s AS INTEGER, idx AS INTEGER, bg AS INTEGER)
     DIM col AS _UNSIGNED LONG, palIdx AS INTEGER
-    IF idx < 0 _ORELSE idx >= TM_PAL_N THEN EXIT SUB
+    IF idx < 0 _ORELSE idx >= TM_PAL_N _ORELSE idx >= TM(s).palN THEN EXIT SUB
     col = TM_PAL(s, idx) OR &HFF000000~&
     palIdx = PAL_find_index%(col)
     IF bg THEN
@@ -1261,8 +1276,26 @@ END SUB
 SUB TM_type (s AS INTEGER, ch AS INTEGER)
     IF TM_ok%(s) = FALSE THEN EXIT SUB
     IF TM_tdf_type%(s, ch) THEN EXIT SUB
+    IF TM(s).kind = TM_KIND_PETSCII THEN TM_put_char s, TM_ascii_sc%(ch, INSTR(UCASE$(TM_FONT(s)), "SHIFTED") > 0 _ANDALSO INSTR(UCASE$(TM_FONT(s)), "UNSHIFTED") = 0): EXIT SUB
     TM_put_char s, ch
 END SUB
+
+''
+' A typed character as a PETSCII screen code: @ 0, letters 1-26 (in the
+' shifted set capitals are 65-90, as a C=64 types them), [ 27, \ the pound 28,
+' ] 29, ^ the up arrow 30, _ the left arrow 31, space to ? as they are (32-63),
+' ` the horizontal line 64. { | } ~ have none: a space.
+FUNCTION TM_ascii_sc% (ch AS INTEGER, shifted AS INTEGER)
+    SELECT CASE ch
+        CASE 64: TM_ascii_sc% = 0
+        CASE 65 TO 90: IF shifted THEN TM_ascii_sc% = ch ELSE TM_ascii_sc% = ch - 64
+        CASE 97 TO 122: TM_ascii_sc% = ch - 96
+        CASE 91 TO 95: TM_ascii_sc% = ch - 64
+        CASE 32 TO 63: TM_ascii_sc% = ch
+        CASE 96: TM_ascii_sc% = 64
+        CASE ELSE: TM_ascii_sc% = 32
+    END SELECT
+END FUNCTION
 
 ''
 ' Character code ch itself in the cell at the cursor, stepping right (the

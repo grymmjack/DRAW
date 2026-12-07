@@ -19,7 +19,7 @@ SUB TM_import_dialog
         startDir = LAST_DIRECTORY$ + "/"
     END IF
     POINTER_hide_for_dialog
-    fn = DRAW_open_file$("IMPORT TEXTMODE", startDir, "ANSI Art|*.ans|*.asc|*.nfo|*.diz|*.bin|*.xb|*.xbin|*.tnd|All Files|*.*", 0)
+    fn = DRAW_open_file$("IMPORT TEXTMODE", startDir, "ANSI Art|*.ans|*.asc|*.nfo|*.diz|*.bin|*.xb|*.xbin|*.tnd|*.seq|PETSCII|*.seq|All Files|*.*", 0)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE
     IF fn = "" THEN EXIT SUB
@@ -49,6 +49,7 @@ FUNCTION TM_import_file% (fn AS STRING)
     DIM bright AS INTEGER, kind AS INTEGER, ext AS STRING, tf AS INTEGER, cutRows AS INTEGER, p AS LONG
     raw = ANS_read_file$(fn)
     IF LEN(raw) = 0 THEN _LOGWARN "TM_import_file: empty / unreadable " + fn: EXIT FUNCTION
+    IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN TM_import_file% = TM_import_seq%(fn, raw): EXIT FUNCTION
     IF ANS_parse_raw%(raw, fn) = 0 THEN _LOGWARN "TM_import_file: not ANSI art " + fn: EXIT FUNCTION
     IF ANS_GRID_COLS < 1 _ORELSE ANS_GRID_ROWS < 1 THEN EXIT FUNCTION
     cellH = 16: IF ANS_IMPORT_FONT8X8 THEN cellH = 8
@@ -171,6 +172,7 @@ END FUNCTION
 ' extension picks which - with a SAUCE record from the layer's fields.
 SUB TM_export_dialog
     DIM s AS INTEGER, fn AS STRING, startDir AS STRING, baseName AS STRING, i AS INTEGER, ext AS STRING
+    DIM flt AS INTEGER, defExt AS STRING
     s = TM_io_slot%
     IF s = 0 THEN
         POINTER_hide_for_dialog
@@ -188,7 +190,9 @@ SUB TM_export_dialog
     i = _INSTRREV(baseName, "."): IF i > 1 THEN baseName = LEFT$(baseName, i - 1)
     IF baseName = "" _ORELSE UCASE$(baseName) = "TEXTMODE" THEN baseName = "textmode"
     POINTER_hide_for_dialog
-    fn = DRAW_save_file$("EXPORT TEXTMODE", startDir, "ANSI (*.ans)|*.ans|ASCII text (*.asc)|*.asc|Binary text (*.bin)|*.bin", 0, baseName, ".ans")
+    flt = 0: defExt = ".ans"
+    IF TM(s).kind = TM_KIND_PETSCII THEN flt = 3: defExt = ".seq"
+    fn = DRAW_save_file$("EXPORT TEXTMODE", startDir, "ANSI (*.ans)|*.ans|ASCII text (*.asc)|*.asc|Binary text (*.bin)|*.bin|PETSCII (*.seq)|*.seq|QB64 program (*.bas)|*.bas", flt, baseName, defExt)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE
     IF fn = "" THEN EXIT SUB
@@ -197,7 +201,10 @@ SUB TM_export_dialog
     LAST_DIRECTORY$ = CFG.LAST_DIR_SAVE$
     CONFIG_save
     i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
-    IF ext <> ".ans" _ANDALSO ext <> ".asc" _ANDALSO ext <> ".bin" THEN fn = fn + ".ans"
+    SELECT CASE ext
+        CASE ".ans", ".asc", ".bin", ".seq", ".bas"
+        CASE ELSE: fn = fn + defExt
+    END SELECT
     IF SAVE_target_writable%(fn) = 0 THEN EXIT SUB
     IF TM_export_file%(s, fn) THEN
         IF SAVE_verify_written%(fn) THEN _LOGINFO "TM_export_dialog: written " + fn
@@ -214,8 +221,8 @@ FUNCTION TM_slot_layer% (s AS INTEGER)
 END FUNCTION
 
 ''
-' Write slot s to fn as .ans / .asc / .bin (by its extension; anything else is
-' .ans) + SAUCE. TRUE when written.
+' Write slot s to fn as .ans / .asc / .bin + SAUCE, or .seq / .bas (by its
+' extension; anything else is .ans). TRUE when written.
 FUNCTION TM_export_file% (s AS INTEGER, fn AS STRING)
     DIM body AS STRING, ext AS STRING, i AS INTEGER, ff AS INTEGER, dataType AS INTEGER, fileType AS INTEGER
     IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
@@ -223,9 +230,11 @@ FUNCTION TM_export_file% (s AS INTEGER, fn AS STRING)
     SELECT CASE ext
         CASE ".asc": body = TM_asc_stream$(s): dataType = 1: fileType = 0
         CASE ".bin": body = TM_bin_stream$(s): dataType = 5: fileType = (TM(s).cols \ 2) AND 255
+        CASE ".seq": body = TM_seq_stream$(s): dataType = -1 ' (a C=64 would print a SAUCE record)
+        CASE ".bas": body = TM_bas_stream$(s, TM_slot_layer%(s)): dataType = -1
         CASE ELSE: body = TM_ans_stream$(s): dataType = 1: fileType = 1
     END SELECT
-    body = body + CHR$(26) + TM_sauce_build$(s, LEN(body), dataType, fileType)
+    IF dataType >= 0 THEN body = body + CHR$(26) + TM_sauce_build$(s, LEN(body), dataType, fileType)
     ff = FREEFILE
     OPEN fn FOR OUTPUT AS #ff: CLOSE #ff ' truncate
     ff = FREEFILE
@@ -370,4 +379,327 @@ END FUNCTION
 ' t cut / padded to n bytes with byte pad.
 FUNCTION TM_sauce_pad$ (t AS STRING, n AS INTEGER, pad AS INTEGER)
     IF LEN(t) >= n THEN TM_sauce_pad$ = LEFT$(t, n) ELSE TM_sauce_pad$ = t + STRING$(n - LEN(t), pad)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' PETSCII: .seq in / out, and a QB64 program that redraws any TEXTMODE grid
+' ---------------------------------------------------------------------------
+
+''
+' A C=64 colour (0-15) as its PETSCII colour code, and back (-1: not one).
+FUNCTION TM_c64_code% (col AS INTEGER)
+    TM_c64_code% = ASC(CHR$(144) + CHR$(5) + CHR$(28) + CHR$(159) + CHR$(156) + CHR$(30) + CHR$(31) + CHR$(158) + CHR$(129) + CHR$(149) + CHR$(150) + CHR$(151) + CHR$(152) + CHR$(153) + CHR$(154) + CHR$(155), (col AND 15) + 1)
+END FUNCTION
+
+FUNCTION TM_c64_col% (code AS INTEGER)
+    DIM i AS INTEGER
+    TM_c64_col% = -1
+    FOR i = 0 TO 15
+        IF TM_c64_code%(i) = code THEN TM_c64_col% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' A screen code (0-127) as the PETSCII byte that prints it, and a printable
+' PETSCII byte as its screen code (-1: a control code).
+FUNCTION TM_sc_petscii% (sc AS INTEGER)
+    SELECT CASE sc AND 127
+        CASE 0 TO 31: TM_sc_petscii% = (sc AND 127) + 64
+        CASE 32 TO 63: TM_sc_petscii% = sc AND 127
+        CASE 64 TO 95: TM_sc_petscii% = (sc AND 127) + 128
+        CASE ELSE: TM_sc_petscii% = (sc AND 127) + 64
+    END SELECT
+END FUNCTION
+
+FUNCTION TM_petscii_sc% (p AS INTEGER)
+    SELECT CASE p
+        CASE 32 TO 63: TM_petscii_sc% = p
+        CASE 64 TO 95: TM_petscii_sc% = p - 64
+        CASE 96 TO 127: TM_petscii_sc% = p - 32
+        CASE 160 TO 191: TM_petscii_sc% = p - 64
+        CASE 192 TO 254: TM_petscii_sc% = p - 128
+        CASE 255: TM_petscii_sc% = 94
+        CASE ELSE: TM_petscii_sc% = -1
+    END SELECT
+END FUNCTION
+
+''
+' The colour most cells have behind them (the screen's, on a C=64): clear /
+' empty cells aside; dflt when every cell is clear.
+FUNCTION TM_main_bg% (s AS INTEGER, dflt AS INTEGER)
+    DIM cnt(0 TO 15) AS LONG, k AS LONG, n AS LONG, i AS INTEGER, best AS INTEGER, fl AS INTEGER, bestN AS LONG
+    n = LEN(TM_CELLS(s)) \ TM_CELL_BYTES
+    FOR k = 0 TO n - 1
+        fl = ASC(TM_CELLS(s), k * TM_CELL_BYTES + 4)
+        IF (fl AND (TM_F_CLEARBG OR TM_F_EMPTY)) = 0 THEN i = ASC(TM_CELLS(s), k * TM_CELL_BYTES + 3) AND 15: cnt(i) = cnt(i) + 1
+    NEXT k
+    best = dflt
+    FOR i = 0 TO 15
+        IF cnt(i) > bestN THEN best = i: bestN = cnt(i)
+    NEXT i
+    TM_main_bg% = best
+END FUNCTION
+
+''
+' Is slot's PETSCII font the shifted (lower case) set?
+FUNCTION TM_seq_shifted% (s AS INTEGER)
+    DIM nm AS STRING
+    nm = UCASE$(TM_FONT(s))
+    TM_seq_shifted% = INSTR(nm, "SHIFTED") > 0 _ANDALSO INSTR(nm, "UNSHIFTED") = 0
+END FUNCTION
+
+''
+' The grid as a PETSCII .seq stream, the way a C=64 prints it: CLR, the
+' character set (upper case + graphics / lower case), then the rows - colour
+' codes where the colour changes, RVS ON / OFF around reverse cells, each row
+' up to its last shown cell (a CR after a shorter one; a full row wraps on its
+' own), the blank rows at the bottom left off. A C=64 has one screen colour
+' behind everything (the colour most cells have): a cell on another colour goes
+' out reversed in that colour, so its glyph shows in the screen colour (exact
+' when its FG is the screen colour, as in most PETSCII art). A PET palette
+' writes no colour codes.
+FUNCTION TM_seq_stream$ (s AS INTEGER)
+    DIM o AS STRING, c AS INTEGER, r AS INTEGER, last AS INTEGER, lastRow AS INTEGER, scrBg AS INTEGER
+    DIM cell AS STRING, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER, rvs AS INTEGER, col AS INTEGER
+    DIM curRvs AS INTEGER, curCol AS INTEGER, colours AS INTEGER
+    colours = (TM(s).palN > 2)
+    IF colours THEN scrBg = TM_main_bg%(s, 6) ELSE scrBg = TM_main_bg%(s, 0)
+    o = CHR$(147)
+    IF TM_seq_shifted%(s) THEN o = o + CHR$(14) ELSE o = o + CHR$(142)
+    lastRow = -1
+    FOR r = 0 TO TM(s).rows - 1
+        IF TM_seq_row_end%(s, r, scrBg) >= 0 THEN lastRow = r
+    NEXT r
+    curCol = -1
+    FOR r = 0 TO lastRow
+        last = TM_seq_row_end%(s, r, scrBg)
+        FOR c = 0 TO last
+            cell = TM_cell$(s, c, r)
+            ch = ASC(cell, 1): fg = ASC(cell, 2) AND 15: bg = ASC(cell, 3) AND 15: fl = ASC(cell, 4)
+            IF fl AND TM_F_EMPTY THEN ch = 32
+            IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN bg = scrBg
+            rvs = (ch >= 128): ch = ch AND 127: col = fg
+            IF bg <> scrBg THEN rvs = NOT rvs: col = bg
+            IF rvs <> curRvs THEN
+                IF rvs THEN o = o + CHR$(18) ELSE o = o + CHR$(146)
+                curRvs = rvs
+            END IF
+            ' (a plain space shows no colour: no code for it)
+            IF colours _ANDALSO col <> curCol _ANDALSO (ch <> 32 _ORELSE rvs) THEN o = o + CHR$(TM_c64_code%(col)): curCol = col
+            o = o + CHR$(TM_sc_petscii%(ch))
+        NEXT c
+        IF last < TM(s).cols - 1 _ANDALSO r < lastRow THEN o = o + CHR$(13): curRvs = FALSE
+    NEXT r
+    TM_seq_stream$ = o
+END FUNCTION
+
+''
+' The last cell of row r a .seq has to print (-1: the row is blank): not a
+' space on the screen colour.
+FUNCTION TM_seq_row_end% (s AS INTEGER, r AS INTEGER, scrBg AS INTEGER)
+    DIM c AS INTEGER, cell AS STRING, fl AS INTEGER
+    TM_seq_row_end% = -1
+    FOR c = TM(s).cols - 1 TO 0 STEP -1
+        cell = TM_cell$(s, c, r): fl = ASC(cell, 4)
+        IF (fl AND TM_F_EMPTY) = 0 THEN
+            IF ASC(cell, 1) <> 32 THEN TM_seq_row_end% = c: EXIT FUNCTION
+            IF (fl AND TM_F_CLEARBG) = 0 _ANDALSO (ASC(cell, 3) AND 15) <> scrBg THEN TM_seq_row_end% = c: EXIT FUNCTION
+        END IF
+    NEXT c
+END FUNCTION
+
+''
+' Open PETSCII .seq file fn (raw: its bytes) as a new 40-column PETSCII layer,
+' printed the way a C=64 prints it: colour codes, RVS ON / OFF, CR (which ends
+' reverse too), the cursor keys, HOME, CLR, DEL, the character-set switches;
+' rows wrap at 40. The screen colour is the C=64's blue, the start colour its
+' light blue; as many rows as were printed (25 at least). A SAUCE record on the
+' end is kept on the layer. Returns its layer (0 = nothing printable).
+FUNCTION TM_import_seq% (fn AS STRING, raw AS STRING)
+    DIM body AS STRING, li AS INTEGER, s AS INTEGER, k AS LONG, b AS INTEGER, sc AS INTEGER, v AS INTEGER
+    DIM c AS INTEGER, r AS INTEGER, maxRow AS INTEGER, rvs AS INTEGER, col AS INTEGER, shifted AS INTEGER
+    DIM grid AS STRING, blank AS STRING, rows AS INTEGER, cutRows AS INTEGER, printed AS LONG
+    CONST SEQ_COLS = 40, SEQ_BG = 6, SEQ_FG = 14 ' a C=64's screen: 40 columns, light blue on blue
+    body = raw
+    IF LEN(raw) >= 128 THEN
+        IF MID$(raw, LEN(raw) - 127, 7) = "SAUCE00" THEN
+            k = _INSTRREV(LEN(raw) - 128, raw, CHR$(26)): IF k > 0 THEN body = LEFT$(raw, k - 1) ELSE body = LEFT$(raw, LEN(raw) - 128)
+        END IF
+    END IF
+    blank = TM_make_cell$(32, SEQ_FG, SEQ_BG, 0)
+    grid = TM_fill_cells$(blank, CLNG(SEQ_COLS) * TM_MAX_ROWS)
+    col = SEQ_FG
+    FOR k = 1 TO LEN(body)
+        b = ASC(body, k)
+        SELECT CASE b
+            CASE 13, 141: c = 0: r = r + 1: rvs = FALSE
+            CASE 18: rvs = TRUE
+            CASE 146: rvs = FALSE
+            CASE 147: grid = TM_fill_cells$(blank, CLNG(SEQ_COLS) * TM_MAX_ROWS): c = 0: r = 0: maxRow = 0
+            CASE 19: c = 0: r = 0
+            CASE 17: r = r + 1
+            CASE 145: IF r > 0 THEN r = r - 1
+            CASE 29: c = c + 1: IF c >= SEQ_COLS THEN c = 0: r = r + 1
+            CASE 157, 20 ' left / DEL (back one, a space there)
+                IF c > 0 THEN
+                    c = c - 1
+                ELSEIF r > 0 THEN
+                    c = SEQ_COLS - 1: r = r - 1
+                END IF
+                IF b = 20 THEN MID$(grid, (CLNG(r) * SEQ_COLS + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(32, col, SEQ_BG, 0)
+            CASE 14: shifted = TRUE
+            CASE 142: shifted = FALSE
+            CASE ELSE
+                v = TM_c64_col%(b)
+                IF v >= 0 THEN
+                    col = v
+                ELSE
+                    sc = TM_petscii_sc%(b)
+                    IF sc >= 0 THEN
+                        IF rvs THEN sc = sc + 128
+                        MID$(grid, (CLNG(r) * SEQ_COLS + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(sc, col, SEQ_BG, 0)
+                        printed = printed + 1
+                        IF r > maxRow THEN maxRow = r
+                        c = c + 1: IF c >= SEQ_COLS THEN c = 0: r = r + 1
+                    END IF
+                END IF
+        END SELECT
+        IF r >= TM_MAX_ROWS THEN cutRows = r + 1: EXIT FOR
+    NEXT k
+    IF printed = 0 THEN _LOGWARN "TM_import_seq: nothing printable in " + fn: EXIT FUNCTION
+    rows = _MAX(25, maxRow + 1)
+    rows = _MIN(rows, TM_CANVAS_MAX_PX \ 8)
+
+    IF TEXT.ACTIVE THEN TEXT_commit
+    li = LAYERS_new_text%(0, 0)
+    IF li < 1 THEN _LOGWARN "TM_import_seq: no layer": EXIT FUNCTION
+    s = LAYERS(li).textDataIdx%
+    LAYERS(li).name = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
+    TM_on s, SEQ_COLS, rows, 8, 8, TM_KIND_PETSCII
+    IF shifted THEN TM_FONT(s) = "PETSCII shifted 8x8" ELSE TM_FONT(s) = "PETSCII unshifted 8x8"
+    TM(s).fontIdx = -1
+    TM_pal_c64 s
+    TM_CELLS(s) = LEFT$(grid, CLNG(SEQ_COLS) * rows * TM_CELL_BYTES)
+    IF LEN(body) < LEN(raw) THEN TM_sauce_read s, raw
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s
+    TM_fit_canvas s
+    TM_begin_edit li
+    TMS.kind = TM_KIND_PETSCII: TMS.fontSel = TM_FONTSEL_PETSCII
+    TM_import_seq% = li
+    _LOGINFO "TM_import_seq: " + fn + " ->" + STR$(rows) + " rows, layer" + STR$(li)
+    IF cutRows THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT TEXTMODE", "This file prints more than" + STR$(TM_MAX_ROWS) + " rows; the first" + STR$(TM_MAX_ROWS) + " came in."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+    END IF
+END FUNCTION
+
+''
+' The grid as a QB64 program that draws it again (any TEXTMODE layer): its
+' palette, the glyphs it uses as bit rows from the font (a 9-pixel cell's
+' ninth column as the screen shows it), the cells as one DATA line a row
+' (character, FG, BG hex; "-" a clear BG, "----" an empty cell), on the colour
+' most cells have behind them. Layer li names it.
+FUNCTION TM_bas_stream$ (s AS INTEGER, li AS INTEGER)
+    DIM a AS INTEGER, gw AS INTEGER, gh AS INTEGER, cw AS INTEGER, nd AS INTEGER, n AS LONG
+    DIM used(0 TO 255) AS INTEGER, nUsed AS INTEGER, k AS LONG, ch AS INTEGER, fl AS INTEGER
+    DIM o AS STRING, nl AS STRING, ttl AS STRING, d AS STRING, c AS INTEGER, r AS INTEGER, py AS INTEGER, px AS INTEGER
+    DIM bits AS _INTEGER64, ink AS INTEGER, cell AS STRING, i AS INTEGER, hx AS STRING
+    a = TM_atlas%(TM_font_idx%(s))
+    IF a = 0 THEN EXIT FUNCTION
+    gw = TM_ATLAS_W(a): gh = TM_ATLAS_H(a): n = CLNG(gw) * gh
+    cw = gw: IF TM(s).nineCol THEN cw = gw + 1
+    nd = (cw + 3) \ 4
+    nl = CHR$(13) + CHR$(10)
+    FOR k = 0 TO LEN(TM_CELLS(s)) \ TM_CELL_BYTES - 1
+        IF (ASC(TM_CELLS(s), k * TM_CELL_BYTES + 4) AND TM_F_EMPTY) = 0 THEN
+            ch = ASC(TM_CELLS(s), k * TM_CELL_BYTES + 1)
+            IF used(ch) = 0 THEN used(ch) = TRUE: nUsed = nUsed + 1
+        END IF
+    NEXT k
+    ttl = "TEXTMODE"
+    IF li > 0 THEN ttl = RTRIM$(LAYERS(li).name)
+    FOR i = 1 TO LEN(ttl)
+        IF ASC(ttl, i) < 32 _ORELSE ASC(ttl, i) = 34 _ORELSE ASC(ttl, i) > 126 THEN ASC(ttl, i) = 39
+    NEXT i
+    o = "' " + ttl + " - a TEXTMODE screen exported by DRAW " + APP_VERSION$ + nl
+    o = o + "'" + STR$(TM(s).cols) + " x" + STR$(TM(s).rows) + " cells of" + STR$(cw) + " x" + STR$(gh) + " (" + TM_FONT(s) + "). Run it with QB64-PE." + nl
+    o = o + "OPTION _EXPLICIT" + nl
+    o = o + "CONST COLS =" + STR$(TM(s).cols) + ", ROWS =" + STR$(TM(s).rows) + ", CW =" + STR$(cw) + ", CH =" + STR$(gh)
+    o = o + ", NPAL =" + STR$(TM(s).palN) + ", NGLYPH =" + STR$(nUsed) + ", ND =" + STR$(nd) + nl
+    o = o + "DIM pal(0 TO NPAL - 1) AS _UNSIGNED LONG, gly(0 TO 255, 0 TO CH - 1) AS _INTEGER64, msk(0 TO CW - 1) AS _INTEGER64" + nl
+    o = o + "DIM i AS INTEGER, j AS INTEGER, k AS INTEGER, c AS INTEGER, r AS INTEGER, g AS INTEGER" + nl
+    o = o + "DIM d AS STRING, cell AS STRING, x AS LONG, y AS LONG, fg AS _UNSIGNED LONG" + nl
+    o = o + "SCREEN _NEWIMAGE(COLS * CW, ROWS * CH, 32)" + nl
+    o = o + "_TITLE " + CHR$(34) + ttl + CHR$(34) + nl
+    o = o + "FOR i = 0 TO NPAL - 1: READ d: pal(i) = _RGB32(VAL(" + CHR$(34) + "&H" + CHR$(34) + " + MID$(d, 1, 2)), VAL(" + CHR$(34) + "&H" + CHR$(34) + " + MID$(d, 3, 2)), VAL(" + CHR$(34) + "&H" + CHR$(34) + " + MID$(d, 5, 2))): NEXT i" + nl
+    o = o + "FOR k = 0 TO CW - 1: msk(k) = 2 ^ (CW - 1 - k): NEXT k" + nl
+    o = o + "FOR i = 1 TO NGLYPH" + nl
+    o = o + "    READ d: g = VAL(" + CHR$(34) + "&H" + CHR$(34) + " + LEFT$(d, 2))" + nl
+    o = o + "    FOR j = 0 TO CH - 1: gly(g, j) = VAL(" + CHR$(34) + "&H" + CHR$(34) + " + MID$(d, 3 + j * ND, ND)): NEXT j" + nl
+    o = o + "NEXT i" + nl
+    o = o + "CLS , pal(" + _TRIM$(STR$(TM_main_bg%(s, 0))) + ")" + nl
+    o = o + "FOR r = 0 TO ROWS - 1" + nl
+    o = o + "    READ d" + nl
+    o = o + "    FOR c = 0 TO COLS - 1" + nl
+    o = o + "        cell = MID$(d, c * 4 + 1, 4)" + nl
+    o = o + "        IF cell <> " + CHR$(34) + "----" + CHR$(34) + " THEN" + nl
+    o = o + "            x = c * CW: y = r * CH" + nl
+    o = o + "            IF RIGHT$(cell, 1) <> " + CHR$(34) + "-" + CHR$(34) + " THEN LINE (x, y)-STEP(CW - 1, CH - 1), pal(VAL(" + CHR$(34) + "&H" + CHR$(34) + " + RIGHT$(cell, 1))), BF" + nl
+    o = o + "            g = VAL(" + CHR$(34) + "&H" + CHR$(34) + " + LEFT$(cell, 2)): fg = pal(VAL(" + CHR$(34) + "&H" + CHR$(34) + " + MID$(cell, 3, 1)))" + nl
+    o = o + "            FOR j = 0 TO CH - 1" + nl
+    o = o + "                IF gly(g, j) THEN" + nl
+    o = o + "                    FOR k = 0 TO CW - 1" + nl
+    o = o + "                        IF gly(g, j) AND msk(k) THEN PSET (x + k, y + j), fg" + nl
+    o = o + "                    NEXT k" + nl
+    o = o + "                END IF" + nl
+    o = o + "            NEXT j" + nl
+    o = o + "        END IF" + nl
+    o = o + "    NEXT c" + nl
+    o = o + "NEXT r" + nl
+    o = o + "SLEEP" + nl + "SYSTEM" + nl + nl
+    o = o + "' the palette (RRGGBB)" + nl + "DATA "
+    FOR i = 0 TO TM(s).palN - 1
+        IF i THEN o = o + ","
+        o = o + RIGHT$("00000" + HEX$(TM_PAL(s, i) AND &HFFFFFF~&), 6)
+    NEXT i
+    o = o + nl + "' the glyphs: character, then a bit row per pixel row" + nl
+    FOR ch = 0 TO 255
+        IF used(ch) THEN
+            d = RIGHT$("0" + HEX$(ch), 2)
+            FOR py = 0 TO gh - 1
+                bits = 0
+                FOR px = 0 TO cw - 1
+                    ink = 0
+                    IF px < gw THEN
+                        ink = ASC(TM_ATLAS_BITS(a), CLNG(ch) * n + CLNG(py) * gw + px + 1)
+                    ELSEIF ch >= 192 _ANDALSO ch <= 223 THEN
+                        ink = ASC(TM_ATLAS_BITS(a), CLNG(ch) * n + CLNG(py) * gw + gw)
+                    END IF
+                    bits = bits * 2 - (ink <> 0)
+                NEXT px
+                hx = HEX$(bits)
+                d = d + RIGHT$(STRING$(nd, "0") + hx, nd)
+            NEXT py
+            o = o + "DATA " + d + nl
+        END IF
+    NEXT ch
+    o = o + "' the cells: a row a line, character + FG + BG (hex; - a clear BG, ---- an empty cell)" + nl
+    FOR r = 0 TO TM(s).rows - 1
+        d = SPACE$(CLNG(TM(s).cols) * 4)
+        FOR c = 0 TO TM(s).cols - 1
+            cell = TM_cell$(s, c, r): fl = ASC(cell, 4)
+            IF fl AND TM_F_EMPTY THEN
+                hx = "----"
+            ELSE
+                hx = RIGHT$("0" + HEX$(ASC(cell, 1)), 2) + HEX$(ASC(cell, 2) AND 15)
+                IF fl AND TM_F_CLEARBG THEN hx = hx + "-" ELSE hx = hx + HEX$(ASC(cell, 3) AND 15)
+            END IF
+            MID$(d, c * 4 + 1, 4) = hx
+        NEXT c
+        o = o + "DATA " + d + nl
+    NEXT r
+    TM_bas_stream$ = o
 END FUNCTION

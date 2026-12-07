@@ -166,6 +166,19 @@ check "copy slot", TM_CELLS(4) + TM_FONT(4), TM_CELLS(1) + TM_FONT(1)
 TM_off 1
 check "off", STR$(TM_ok%(1)) + STR$(LEN(TM_CELLS(1))), STR$(FALSE) + STR$(0)
 
+' --- palettes by kind (PETSCII: the C=64's, in its own order; a PET font: two)
+TM_on 2, 2, 1, 8, 8, TM_KIND_PETSCII
+check "PETSCII palette", STR$(TM(2).palN) + " " + HEX$(TM_PAL(2, 1) AND &HFFFFFF) + " " + HEX$(TM_PAL(2, 6) AND &HFFFFFF), STR$(16) + " FFFFFF 2E2C9B"
+TM_on 3, 2, 1, 8, 16, TM_KIND_ANSI
+TM_put 3, 0, 0, 65, 15, 1, 0 ' bright white on blue
+TM_put 3, 1, 0, 66, 4, 0, 0  ' red on black
+TM(3).kind = TM_KIND_PETSCII: TM_pal_switch 3
+check "ANSI -> PETSCII remaps the cells", STR$(TM_fg%(3, 0, 0)) + STR$(TM_bg%(3, 0, 0)) + STR$(TM_fg%(3, 1, 0)) + STR$(TM_bg%(3, 1, 0)), STR$(1) + STR$(6) + STR$(2) + STR$(0)
+TM_FONT(3) = "PETSCII PET 8x8": TM_pal_switch 3
+check "a PET font: two colours, the cells on them", STR$(TM(3).palN) + STR$(TM_fg%(3, 0, 0)) + STR$(TM_bg%(3, 0, 0)) + STR$(TM_fg%(3, 1, 0)), STR$(2) + STR$(1) + STR$(0) + STR$(0)
+TM(3).kind = TM_KIND_ANSI: TM_pal_switch 3
+check "back to ANSI: EGA", STR$(TM(3).palN) + " " + HEX$(TM_PAL(3, 1) AND &HFFFFFF), STR$(16) + " AA"
+
 PRINT "textmode-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1
 SYSTEM 0
