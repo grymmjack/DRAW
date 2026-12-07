@@ -227,6 +227,7 @@ END SUB
 SUB TM_draw_cursor (slot AS INTEGER, dest AS LONG, dx AS LONG, dy AS LONG, zoom AS SINGLE)
     DIM x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, bar AS LONG, oldDest AS LONG
     IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    TM_draw_block slot, dest, dx, dy, zoom
     oldDest = _DEST: _DEST dest
     x1 = dx + INT((TEXT_LAYER_DATA(slot).startX + CLNG(TM(slot).curCol) * TM(slot).cellW) * zoom)
     y1 = dy + INT((TEXT_LAYER_DATA(slot).startY + CLNG(TM(slot).curRow) * TM(slot).cellH) * zoom)
@@ -392,6 +393,7 @@ END SUB
 ' refitted (asking first when that would cut pixels).
 SUB TM_apply_grid (s AS INTEGER)
     TEXT_UNDO_push
+    TM_sel_clear
     TM_resize s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas)
     TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1
     TM_changed s, 0, 0, 0, 0, TRUE
@@ -445,7 +447,10 @@ FUNCTION TM_mouse_press% (x AS LONG, y AS LONG)
     s = TM_edit_slot%
     IF s THEN
         TM_cell_at s, x, y, c, r
+        ' a click drops a fixed block (Alt+B marking: the click stretches it)
+        IF TMSEL.state = TM_SEL_MARKED _ORELSE TMSEL.byShift THEN TM_sel_clear
         TM_set_cursor s, c, r
+        TMSEL.drag = TRUE: TMSEL.pc = c: TMSEL.pr = r
         TM_mouse_press% = TRUE
         EXIT FUNCTION
     END IF
@@ -465,11 +470,101 @@ FUNCTION TM_mouse_press% (x AS LONG, y AS LONG)
 END FUNCTION
 
 ''
+' The mouse held on the grid being edited: leaving the cell it went down on
+' marks a block from there (MOUSE_tool_text).
+SUB TM_mouse_drag (x AS LONG, y AS LONG)
+    DIM s AS INTEGER, c AS INTEGER, r AS INTEGER
+    s = TM_edit_slot%
+    IF s = 0 _ORELSE TMSEL.drag = 0 THEN EXIT SUB
+    TM_cell_at s, x, y, c, r
+    IF TMSEL.state <> TM_SEL_MARKING _ANDALSO (c <> TMSEL.pc _ORELSE r <> TMSEL.pr) THEN
+        TMSEL.state = TM_SEL_MARKING: TMSEL.byShift = FALSE: TMSEL.byMouse = TRUE
+        TMSEL.ac = TMSEL.pc: TMSEL.ar = TMSEL.pr
+    END IF
+    IF c <> TM(s).curCol _ORELSE r <> TM(s).curRow THEN TM_set_cursor s, c, r
+END SUB
+
+''
+' The mouse let go: a block dragged out is fixed.
+SUB TM_mouse_release ()
+    IF TMSEL.drag = 0 THEN EXIT SUB
+    TMSEL.drag = FALSE
+    IF TMSEL.state = TM_SEL_MARKING _ANDALSO TMSEL.byMouse THEN TM_sel_fix
+END SUB
+
+' ---------------------------------------------------------------------------
+' The block
+' ---------------------------------------------------------------------------
+
+''
+' Start marking a block at the cursor (byShift: by Shift+arrows).
+SUB TM_sel_start (s AS INTEGER, byShift AS INTEGER)
+    TMSEL.state = TM_SEL_MARKING: TMSEL.byShift = byShift: TMSEL.byMouse = FALSE
+    TMSEL.ac = TM(s).curCol: TMSEL.ar = TM(s).curRow: TMSEL.fc = TMSEL.ac: TMSEL.fr = TMSEL.ar
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB TM_sel_fix ()
+    IF TMSEL.state = TM_SEL_MARKING THEN TMSEL.state = TM_SEL_MARKED
+    TMSEL.byShift = FALSE: TMSEL.byMouse = FALSE
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB TM_sel_clear ()
+    TMSEL.state = TM_SEL_NONE: TMSEL.byShift = FALSE: TMSEL.byMouse = FALSE: TMSEL.drag = FALSE
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB TM_sel_all (s AS INTEGER)
+    TMSEL.state = TM_SEL_MARKED: TMSEL.byShift = FALSE
+    TMSEL.ac = 0: TMSEL.ar = 0: TMSEL.fc = TM(s).cols - 1: TMSEL.fr = TM(s).rows - 1
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' A cursor key: with Shift it marks (from the cursor, if nothing is being
+' marked); without, a Shift marking ends (the block stays).
+SUB TM_sel_before_move (s AS INTEGER)
+    IF MODIFIERS.shift% THEN
+        IF TMSEL.state <> TM_SEL_MARKING THEN TM_sel_start s, TRUE
+    ELSEIF TMSEL.state = TM_SEL_MARKING _ANDALSO TMSEL.byShift THEN
+        TM_sel_fix
+    END IF
+END SUB
+
+''
+' The block's cells (clipped to the grid): FALSE when there is none.
+FUNCTION TM_sel_rect% (s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    IF TMSEL.state = TM_SEL_NONE _ORELSE TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    c1 = TM_clamp%(_MIN(TMSEL.ac, TMSEL.fc), 0, TM(s).cols - 1): c2 = TM_clamp%(_MAX(TMSEL.ac, TMSEL.fc), 0, TM(s).cols - 1)
+    r1 = TM_clamp%(_MIN(TMSEL.ar, TMSEL.fr), 0, TM(s).rows - 1): r2 = TM_clamp%(_MAX(TMSEL.ar, TMSEL.fr), 0, TM(s).rows - 1)
+    TM_sel_rect% = TRUE
+END FUNCTION
+
+''
+' The block over the grid on screen (TEXT_render_preview, with the cursor).
+SUB TM_draw_block (slot AS INTEGER, dest AS LONG, dx AS LONG, dy AS LONG, zoom AS SINGLE)
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, oldDest AS LONG
+    DIM x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG
+    IF TM_sel_rect%(slot, c1, r1, c2, r2) = FALSE THEN EXIT SUB
+    oldDest = _DEST: _DEST dest
+    x1 = dx + INT((TEXT_LAYER_DATA(slot).startX + CLNG(c1) * TM(slot).cellW) * zoom)
+    y1 = dy + INT((TEXT_LAYER_DATA(slot).startY + CLNG(r1) * TM(slot).cellH) * zoom)
+    x2 = dx + INT((TEXT_LAYER_DATA(slot).startX + CLNG(c2 + 1) * TM(slot).cellW) * zoom) - 1
+    y2 = dy + INT((TEXT_LAYER_DATA(slot).startY + CLNG(r2 + 1) * TM(slot).cellH) * zoom) - 1
+    LINE (x1, y1)-(x2, y2), _RGBA32(90, 150, 255, 70), BF
+    LINE (x1, y1)-(x2, y2), _RGB32(0, 0, 0), B
+    LINE (x1, y1)-(x2, y2), _RGB32(255, 255, 255), B , &HF0F0
+    _DEST oldDest
+END SUB
+
+''
 ' The cursor to cell (c, r) (clamped), blink restarted.
 SUB TM_set_cursor (slot AS INTEGER, c AS INTEGER, r AS INTEGER)
     IF TM_ok%(slot) = FALSE THEN EXIT SUB
     TM(slot).curCol = TM_clamp%(c, 0, TM(slot).cols - 1)
     TM(slot).curRow = TM_clamp%(r, 0, TM(slot).rows - 1)
+    IF TMSEL.state = TM_SEL_MARKING THEN TMSEL.fc = TM(slot).curCol: TMSEL.fr = TM(slot).curRow
     TEXT.CURSOR_BLINK = 1: TEXT.BLINK_TIMER = TIMER
     FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE
 END SUB
@@ -525,6 +620,7 @@ SUB TM_begin_edit (li AS INTEGER)
     TEXT_LAYER_DATA(s).dirty = TRUE
     TEXT_UNDO_reset
     TM_SESSION_ID = LAYERS(li).historyId&: TM_SESSION_BEFORE = TM_content$(s)
+    TM_sel_clear
     TEXT_BAR.needsRedraw% = TRUE
     FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
 END SUB
@@ -628,6 +724,10 @@ FUNCTION TM_keyboard%
     IF TM_rep%(3, altOnly _ANDALSO _KEYDOWN(19200)) THEN TM_rows_cols s, 4
     TM_color_keys s, altOnly
     TM_fkey_set_keys
+    IF TM_edge%(26, altOnly _ANDALSO (_KEYDOWN(98) _ORELSE _KEYDOWN(66))) THEN ' Alt+B: start / end a block
+        IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix ELSE TM_sel_start s, FALSE
+    END IF
+    IF TM_edge%(27, MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% = 0 _ANDALSO MODIFIERS.shift% = 0 _ANDALSO (_KEYDOWN(97) _ORELSE _KEYDOWN(65))) THEN TM_sel_all s ' Ctrl+A
     ' INKEY$, like the Text tool: it keeps every press of a fast typist and the
     ' OS's auto repeat (one _KEYHIT a frame drops keys). Ctrl / Alt combos are
     ' _KEYDOWN's (later items), so with either held the buffer is only drained.
@@ -763,14 +863,18 @@ SUB TM_key (s AS INTEGER, k AS STRING)
     a = ASC(k)
     IF a = 0 _ANDALSO LEN(k) > 1 THEN
         SELECT CASE ASC(k, 2)
-            CASE 72: TM_move s, 0, -1 ' Up
-            CASE 80: TM_move s, 0, 1 ' Down
-            CASE 75: TM_move s, -1, 0 ' Left
-            CASE 77: TM_move s, 1, 0 ' Right
-            CASE 71: TM_set_cursor s, 0, r ' Home
-            CASE 79: TM_set_cursor s, TM_row_end%(s, r), r ' End: past the row's last character
-            CASE 73: TM_set_cursor s, c, r - TM_page_rows%(s) ' PgUp
-            CASE 81: TM_set_cursor s, c, r + TM_page_rows%(s) ' PgDn
+            CASE 72, 80, 75, 77, 71, 79, 73, 81 ' the cursor keys (+ Shift: mark a block)
+                TM_sel_before_move s
+                SELECT CASE ASC(k, 2)
+                    CASE 72: TM_move s, 0, -1 ' Up
+                    CASE 80: TM_move s, 0, 1 ' Down
+                    CASE 75: TM_move s, -1, 0 ' Left
+                    CASE 77: TM_move s, 1, 0 ' Right
+                    CASE 71: TM_set_cursor s, 0, r ' Home
+                    CASE 79: TM_set_cursor s, TM_row_end%(s, r), r ' End: past the row's last character
+                    CASE 73: TM_set_cursor s, c, r - TM_page_rows%(s) ' PgUp
+                    CASE 81: TM_set_cursor s, c, r + TM_page_rows%(s) ' PgDn
+                END SELECT
             CASE 59 TO 68: TM_fkey_type s, ASC(k, 2) - 58 ' F1-F10
             CASE 133, 134: TM_fkey_type s, ASC(k, 2) - 122 ' F11, F12
             CASE 83 ' Delete: clear the cell
@@ -782,8 +886,8 @@ SUB TM_key (s AS INTEGER, k AS STRING)
         EXIT SUB
     END IF
     SELECT CASE a
-        CASE 27 ' Esc: done
-            TEXT_commit
+        CASE 27 ' Esc: deselect the block, else done
+            IF TMSEL.state THEN TM_sel_clear ELSE TEXT_commit
         CASE 13 ' Enter: the start of the next row
             SOUND_play SND_TEXT_ENTER
             TM_set_cursor s, 0, r + 1
@@ -888,6 +992,7 @@ SUB TM_session_end (li AS INTEGER)
         END IF
     END IF
     TM_SESSION_ID = 0: TM_SESSION_BEFORE = ""
+    TM_sel_clear
 END SUB
 
 ''
@@ -916,6 +1021,7 @@ SUB TM_reset_all ()
         TM_off s
     NEXT s
     TM_SESSION_ID = 0: TM_SESSION_BEFORE = ""
+    TMSEL.state = TM_SEL_NONE: TMSEL.drag = FALSE
 END SUB
 
 ' ---------------------------------------------------------------------------

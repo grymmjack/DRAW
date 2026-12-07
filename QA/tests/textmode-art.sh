@@ -166,6 +166,31 @@ tkey ctrl+F1; tkey F1
 tkey ctrl+F12; K_A=$(tmf | cut -d' ' -f1); tkey ctrl+F11; tkey ctrl+F11; K_B=$(tmf | cut -d' ' -f1)
 [[ "$K_A $K_B" == "1 16" ]] && pass "Ctrl+F12 / F11 step the sets (0 back to 16, the char map row's)" || fail "ctrl+F12/F11: $K_A $K_B"
 tkey ctrl+F6
+
+# --- blocks: Alt+B start / end, Shift+arrows, mouse drag, Ctrl+A, Esc deselects -----------------
+tsel() { grep -m1 '^TMSEL ' "$DK_DUMP" | cut -d' ' -f2-; }
+cell_xy() { cv_read; echo "$(( CR_X + ($1 * G_CW + G_CW / 2) * CR_W / CV_W )) $(( CR_Y + ($2 * G_CH + G_CH / 2) * CR_H / CV_H ))"; }
+cell_click 2 2; tkey alt+b
+[[ "$(tsel)" == "1 2 2 2 2" ]] && pass "Alt+B: a block starts at the cursor" || fail "alt+b: TMSEL $(tsel)"
+tkey Right; tkey Right; tkey Right; tkey Down
+[[ "$(tsel)" == "1 2 2 5 3" ]] && pass "... the cursor keys stretch it" || fail "stretch: TMSEL $(tsel)"
+tkey alt+b; tkey Right
+[[ "$(tsel) $G_CC $G_CR" == "2 2 2 5 3 6 3" ]] && pass "Alt+B again: fixed - the cursor moves on its own" || fail "alt+b end: TMSEL $(tsel) cursor $G_CC,$G_CR"
+tkey Escape
+[[ "$(tsel)" == "0 -1 -1 -1 -1" ]] && (( TM_SLOT > 0 )) && pass "Esc: deselects (still editing)" || fail "esc: TMSEL $(tsel) slot $TM_SLOT"
+tkey shift+Right; tkey shift+Right
+[[ "$(tsel)" == "1 6 3 8 3" ]] && pass "Shift+arrows mark from the cursor" || fail "shift+right: TMSEL $(tsel)"
+tkey Left
+[[ "$(tsel) $G_CC" == "2 6 3 8 3 7" ]] && pass "... a plain arrow ends it (the block stays)" || fail "plain arrow: TMSEL $(tsel) cursor $G_CC"
+cell_click 10 10
+[[ "$(tsel)" == "0 -1 -1 -1 -1" ]] && pass "a click drops the block" || fail "click: TMSEL $(tsel)"
+read -r BX1 BY1 <<< "$(cell_xy 1 8)"; read -r BX2 BY2 <<< "$(cell_xy 4 10)"
+drag $BX1 $BY1 $BX2 $BY2; wait_for 0.4 "drag a block"; dk_park; dk_settle; tm_read
+[[ "$(tsel) $G_CC $G_CR" == "2 1 8 4 10 4 10" ]] && pass "a mouse drag marks a block" || fail "drag: TMSEL $(tsel) cursor $G_CC,$G_CR"
+screenshot "textmode-block"
+tkey ctrl+a
+[[ "$(tsel)" == "2 0 0 79 24" ]] && pass "Ctrl+A: the whole grid" || fail "ctrl+a: TMSEL $(tsel)"
+tkey Escape
 assert_no_crash
 
 

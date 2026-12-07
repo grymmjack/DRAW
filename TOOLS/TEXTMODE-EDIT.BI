@@ -68,6 +68,26 @@ DIM SHARED TM_REP_D(0 TO 63) AS DOUBLE
 ' CharacterDocumentInfo.cs DefaultCharacterSets), set 16 = the char map row
 ' (CFG.TEXTMODE_FKEY_ROW onwards). CFG.TEXTMODE_FKEY_SET picks one.
 CONST TM_FKEY_ROWSET = 16
+
+' The block (one at a time, on the layer being edited): marked from an anchor
+' cell to a far cell. MARKING: moving the cursor moves the far corner (Alt+B,
+' Shift+arrows, a mouse drag); MARKED: fixed, the cursor moves on its own.
+CONST TM_SEL_NONE = 0
+CONST TM_SEL_MARKING = 1
+CONST TM_SEL_MARKED = 2
+TYPE TM_SEL_OBJ
+    state   AS INTEGER ' TM_SEL_*
+    ac      AS INTEGER ' anchor cell
+    ar      AS INTEGER
+    fc      AS INTEGER ' far cell
+    fr      AS INTEGER
+    byShift AS INTEGER ' MARKING by Shift+arrows: a plain arrow ends it
+    byMouse AS INTEGER ' MARKING by a mouse drag: letting go ends it
+    drag    AS INTEGER ' the mouse is down on the grid
+    pc      AS INTEGER ' the cell it went down on
+    pr      AS INTEGER
+END TYPE
+DIM SHARED TMSEL AS TM_SEL_OBJ
 DIM SHARED TM_FKEYS(0 TO 15, 1 TO 12) AS INTEGER
 DIM SHARED TM_SESSION_BEFORE AS STRING
 
