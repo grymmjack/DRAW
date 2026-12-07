@@ -1,0 +1,235 @@
+' =============================================================================
+' QA/unit/textmode-unit.bas - headless unit test for TOOLS/TEXTMODE.BM (the
+' TEXTMODE cell grid: cells, resize, rows / columns, blocks, flips / rotation,
+' fills, SAUCE fields, serialization). Stubs TEXT_LAYER_POOL_SIZE. Build + run:
+'   ~/git/qb64pe/qb64pe -w -x -o textmode-unit.run textmode-unit.bas && ./textmode-unit.run
+' Exit code 0 = all pass.
+' =============================================================================
+$CONSOLE:ONLY
+OPTION _EXPLICIT
+CONST TRUE = -1, FALSE = 0
+CONST TEXT_LAYER_POOL_SIZE = 4
+DIM SHARED FAILS AS INTEGER, PASSES AS INTEGER
+'$INCLUDE:'../../TOOLS/TEXTMODE.BI'
+
+DIM b AS STRING, d AS STRING, q AS LONG
+
+' --- a fresh grid is empty ---
+check "off by default", STR$(TM_ok%(1)), STR$(FALSE)
+TM_on 1, 4, 3, 8, 16, TM_KIND_ANSI
+check "on", STR$(TM_ok%(1)), STR$(TRUE)
+check "size", STR$(TM(1).cols) + STR$(TM(1).rows), STR$(4) + STR$(3)
+check "cells bytes", STR$(LEN(TM_CELLS(1))), STR$(4 * 3 * 4)
+check "empty cell", STR$(TM_flags%(1, 2, 1)), STR$(TM_F_EMPTY)
+check "empty is blank", STR$(TM_cell_blank%(TM_cell$(1, 0, 0))), STR$(TRUE)
+check "off-grid reads blank", STR$(TM_ch%(1, 9, 9)), STR$(32)
+check "palette 3 is cyan", HEX$(TM_PAL(1, 3) AND &HFFFFFF), "AAAA"
+check "palette 14 is yellow", HEX$(TM_PAL(1, 14) AND &HFFFFFF), "FFFF55"
+
+' --- put / get ---
+fill_abc 1
+check "grid", rowsof$(1), "ABCD|EFGH|IJKL"
+check "fg", STR$(TM_fg%(1, 1, 0)), STR$(1)
+check "bg", STR$(TM_bg%(1, 2, 2)), STR$(2)
+check "written cell not empty", STR$(TM_flags%(1, 1, 1)), STR$(0)
+TM_put 1, 9, 0, 88, 1, 1, 0
+check "off-grid put ignored", rowsof$(1), "ABCD|EFGH|IJKL"
+check "space on black is blank", STR$(TM_cell_blank%(TM_make_cell$(32, 7, 0, 0))), STR$(TRUE)
+check "space on blue is not", STR$(TM_cell_blank%(TM_make_cell$(32, 7, 1, 0))), STR$(FALSE)
+check "space on clear BG is blank", STR$(TM_cell_blank%(TM_make_cell$(32, 7, 1, TM_F_CLEARBG))), STR$(TRUE)
+
+' --- rows / columns ---
+TM_insert_row 1, 1
+check "insert row", rowsof$(1), "ABCD|....|EFGH"
+TM_delete_row 1, 1
+check "delete row", rowsof$(1), "ABCD|EFGH|...."
+fill_abc 1
+TM_insert_col 1, 1
+check "insert col", rowsof$(1), "A.BC|E.FG|I.JK"
+TM_delete_col 1, 1
+check "delete col", rowsof$(1), "ABC.|EFG.|IJK."
+fill_abc 1
+TM_delete_row 1, 2
+check "delete last row", rowsof$(1), "ABCD|EFGH|...."
+TM_insert_row 1, 5
+check "insert past the end ignored", rowsof$(1), "ABCD|EFGH|...."
+
+' --- resize keeps the top left ---
+fill_abc 1
+TM(1).curCol = 3: TM(1).curRow = 2
+TM_resize 1, 2, 2
+check "shrink", rowsof$(1), "AB|EF"
+check "cursor clamped", STR$(TM(1).curCol) + STR$(TM(1).curRow), STR$(1) + STR$(1)
+TM_resize 1, 3, 3
+check "grow", rowsof$(1), "AB.|EF.|..."
+
+' --- blocks ---
+TM_on 1, 4, 3, 8, 16, TM_KIND_ANSI
+fill_abc 1
+b = TM_copy_rect$(1, 2, 2, 1, 0) ' corners in any order
+check "block size", STR$(TM_block_w%(b)) + STR$(TM_block_h%(b)), STR$(2) + STR$(3)
+check "block cells", blockrows$(b), "BC|FG|JK"
+check "clipped copy", blockrows$(TM_copy_rect$(1, 3, 2, 9, 9)), "L"
+TM_clear_rect 1, 1, 0, 2, 1
+check "clear rect", rowsof$(1), "A..D|E..H|IJKL"
+TM_paste_block 1, b, 3, 1, TM_BLEND_OVER
+check "paste clipped", rowsof$(1), "A..D|E..B|IJKF"
+fill_abc 1
+TM_paste_block 1, TM_copy_rect$(1, 0, 0, 1, 0), -1, 2, TM_BLEND_OVER
+check "paste off the left edge", rowsof$(1), "ABCD|EFGH|BJKL"
+
+' T / O / U
+TM_on 2, 3, 1, 8, 16, TM_KIND_ANSI
+TM_put 2, 0, 0, ASC("x"), 7, 0, 0: TM_put 2, 2, 0, ASC("z"), 7, 0, 0 ' grid "x.z"
+TM_on 3, 3, 1, 8, 16, TM_KIND_ANSI
+TM_put 3, 0, 0, ASC("1"), 7, 0, 0: TM_put 3, 1, 0, ASC("2"), 7, 0, 0 ' block "12."
+b = TM_copy_rect$(3, 0, 0, 2, 0)
+d = TM_CELLS(2)
+TM_paste_block 2, b, 0, 0, TM_BLEND_OVER
+check "over", rowsof$(2), "12."
+TM_CELLS(2) = d
+TM_paste_block 2, b, 0, 0, TM_BLEND_TRANSPARENT
+check "transparent", rowsof$(2), "12z"
+TM_CELLS(2) = d
+TM_paste_block 2, b, 0, 0, TM_BLEND_UNDER
+check "under", rowsof$(2), "x2z"
+
+' --- flips / rotation ---
+TM_on 1, 3, 2, 8, 16, TM_KIND_ANSI
+TM_put 1, 0, 0, 221, 7, 0, 0 ' left half block
+TM_put 1, 1, 0, ASC("/"), 7, 0, 0
+TM_put 1, 2, 0, 218, 7, 0, 0 ' single top-left corner
+TM_put 1, 0, 1, ASC("a"), 7, 0, 0
+TM_put 1, 1, 1, 223, 7, 0, 0 ' upper half block
+TM_put 1, 2, 1, ASC("c"), 4, 1, 0
+b = TM_copy_rect$(1, 0, 0, 2, 1)
+check "flip x glyphs", codes$(TM_block_flip_x$(b, TRUE)), "191 92 222|99 223 97"
+check "flip x plain", codes$(TM_block_flip_x$(b, FALSE)), "218 47 221|99 223 97"
+check "flip y glyphs", codes$(TM_block_flip_y$(b, TRUE)), "97 220 99|221 92 192"
+d = TM_block_rot_cw$(b, TRUE)
+check "rotate size", STR$(TM_block_w%(d)) + STR$(TM_block_h%(d)), STR$(2) + STR$(3)
+check "rotate glyphs", codes$(d), "97 223|222 92|99 191"
+check "rotate keeps colours", STR$(ASC(TM_block_cell$(d, 0, 2), 2)) + STR$(ASC(TM_block_cell$(d, 0, 2), 3)), STR$(4) + STR$(1)
+check "two turns = flip x + y", codes$(TM_block_rot_cw$(d, TRUE)), codes$(TM_block_flip_x$(TM_block_flip_y$(b, TRUE), TRUE))
+check "rot map closes", STR$(TM_ROT_CW(TM_ROT_CW(TM_ROT_CW(TM_ROT_CW(201))))), STR$(201)
+check "mirror maps pair", STR$(TM_MIRROR_X(TM_MIRROR_X(213))) + STR$(TM_MIRROR_Y(TM_MIRROR_Y(209))), STR$(213) + STR$(209)
+
+' --- fill ---
+TM_on 1, 3, 2, 8, 16, TM_KIND_ANSI
+TM_fill_rect 1, 2, 1, 1, 0, 178, 0, 0, 1
+check "fill chars", rowsof$(1), ".##|.##"
+check "filled cells not empty", STR$(TM_flags%(1, 1, 0)), STR$(0)
+TM_fill_rect 1, 0, 0, 0, 1, 0, 0, 5, 4
+check "fill BG only", STR$(TM_bg%(1, 0, 1)) + STR$(TM_ch%(1, 0, 1)) + STR$(TM_fg%(1, 0, 1)), STR$(5) + STR$(32) + STR$(7)
+TM_put 1, 2, 0, 65, 7, 3, TM_F_CLEARBG
+TM_fill_rect 1, 2, 0, 2, 0, 0, 12, 6, 6
+check "fill FG + BG clears the clear-BG flag", STR$(TM_fg%(1, 2, 0)) + STR$(TM_bg%(1, 2, 0)) + STR$(TM_flags%(1, 2, 0)) + STR$(TM_ch%(1, 2, 0)), STR$(12) + STR$(6) + STR$(0) + STR$(65)
+
+' --- palette ---
+check "nearest red", STR$(TM_nearest%(1, _RGB32(200, 10, 10))), STR$(4)
+check "nearest white", STR$(TM_nearest%(1, _RGB32(250, 250, 240))), STR$(15)
+
+' --- SAUCE fields ---
+TM_sauce_set 1, "TITLE", "Hello"
+TM_sauce_set 1, "AUTHOR", "Rick"
+TM_sauce_set 1, "TITLE", "World"
+check "sauce get", TM_sauce_get$(1, "TITLE") + "/" + TM_sauce_get$(1, "AUTHOR"), "World/Rick"
+check "sauce missing", TM_sauce_get$(1, "GROUP"), ""
+TM_sauce_set 1, "AUTHOR", ""
+check "sauce clear", TM_SAUCE(1), "TITLE=World"
+TM_sauce_set 1, "COMMENT", "a" + CHR$(10) + "b"
+check "sauce one line", TM_sauce_get$(1, "COMMENT"), "a"
+
+' --- serialize ---
+TM_on 1, 5, 2, 9, 16, TM_KIND_ANSI
+fill_abc 1
+TM(1).nineCol = TRUE: TM(1).ice = TRUE: TM(1).curCol = 4: TM(1).curRow = 1
+TM_FONT(1) = "QB64 8x16": TM_sauce_set 1, "TITLE", "T"
+TM_PAL(1, 6) = _RGB32(1, 2, 3)
+d = "stream" + TM_serialize$(1) + "after"
+q = TM_deserialize&(2, d, 7)
+check "deserialize ends after the block", MID$(d, q), "after"
+check "round trip cells", TM_CELLS(2), TM_CELLS(1)
+check "round trip settings", STR$(TM(2).cols) + STR$(TM(2).rows) + STR$(TM(2).cellW) + STR$(TM(2).nineCol) + STR$(TM(2).ice) + STR$(TM(2).curCol) + STR$(TM(2).curRow), STR$(5) + STR$(2) + STR$(9) + STR$(TRUE) + STR$(TRUE) + STR$(4) + STR$(1)
+check "round trip font + sauce", TM_FONT(2) + "|" + TM_sauce_get$(2, "TITLE"), "QB64 8x16|T"
+check "round trip palette", HEX$(TM_PAL(2, 6)), HEX$(_RGB32(1, 2, 3))
+q = TM_deserialize&(3, "stream", 7) ' (slot 3 is on from T / O / U)
+check "no block", STR$(q) + STR$(TM_ok%(3)), STR$(0) + STR$(FALSE)
+TM_on 3, 2, 2, 8, 8, TM_KIND_ANSI
+q = TM_deserialize&(3, LEFT$(d, LEN(d) - 20), 7)
+check "damaged block", STR$(q) + STR$(TM_ok%(3)), STR$(0) + STR$(FALSE)
+check "plain slot serializes to nothing", STR$(LEN(TM_serialize$(4))), STR$(0)
+TM_copy_slot 1, 4
+check "copy slot", TM_CELLS(4) + TM_FONT(4), TM_CELLS(1) + TM_FONT(1)
+TM_off 1
+check "off", STR$(TM_ok%(1)) + STR$(LEN(TM_CELLS(1))), STR$(FALSE) + STR$(0)
+
+PRINT "textmode-unit:"; PASSES; "passed,"; FAILS; "failed"
+IF FAILS THEN SYSTEM 1
+SYSTEM 0
+
+SUB check (label AS STRING, got AS STRING, want AS STRING)
+    IF got = want THEN
+        PASSES = PASSES + 1
+    ELSE
+        FAILS = FAILS + 1
+        PRINT "FAIL "; label; ": got ["; got; "] want ["; want; "]"
+    END IF
+END SUB
+
+''
+' Letters A, B, C ... across the grid, row by row: FG = col, BG = row.
+SUB fill_abc (slot AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER
+    FOR r = 0 TO TM(slot).rows - 1
+        FOR c = 0 TO TM(slot).cols - 1
+            TM_put slot, c, r, 65 + r * TM(slot).cols + c, c, r, 0
+        NEXT c
+    NEXT r
+END SUB
+
+''
+' The grid as "row|row": blank cells ".", char 178 "#".
+FUNCTION rowsof$ (slot AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, t AS STRING
+    FOR r = 0 TO TM(slot).rows - 1
+        IF r THEN t = t + "|"
+        FOR c = 0 TO TM(slot).cols - 1
+            t = t + glyph$(TM_cell$(slot, c, r))
+        NEXT c
+    NEXT r
+    rowsof$ = t
+END FUNCTION
+
+FUNCTION blockrows$ (blk AS STRING)
+    DIM c AS INTEGER, r AS INTEGER, t AS STRING
+    FOR r = 0 TO TM_block_h%(blk) - 1
+        IF r THEN t = t + "|"
+        FOR c = 0 TO TM_block_w%(blk) - 1
+            t = t + glyph$(TM_block_cell$(blk, c, r))
+        NEXT c
+    NEXT r
+    blockrows$ = t
+END FUNCTION
+
+FUNCTION glyph$ (cell AS STRING)
+    IF TM_cell_blank%(cell) THEN glyph$ = ".": EXIT FUNCTION
+    IF ASC(cell, 1) = 178 THEN glyph$ = "#": EXIT FUNCTION
+    glyph$ = LEFT$(cell, 1)
+END FUNCTION
+
+''
+' A block's char codes, "c c c|c c c".
+FUNCTION codes$ (blk AS STRING)
+    DIM c AS INTEGER, r AS INTEGER, t AS STRING
+    FOR r = 0 TO TM_block_h%(blk) - 1
+        IF r THEN t = t + "|"
+        FOR c = 0 TO TM_block_w%(blk) - 1
+            IF c THEN t = t + " "
+            t = t + _TRIM$(STR$(ASC(TM_block_cell$(blk, c, r), 1)))
+        NEXT c
+    NEXT r
+    codes$ = t
+END FUNCTION
+
+'$INCLUDE:'../../TOOLS/TEXTMODE.BM'

@@ -1,0 +1,66 @@
+''
+' DRAW - TOOLS/TEXTMODE.BI
+' =============================================================================
+' TEXTMODE ART: a text layer that is a grid of character cells (PabloDraw /
+' Moebius style editing). PLANS/TEXTMODE-ART.md, .claude/instructions/draw-textmode.md.
+'
+' A TEXTMODE layer is an ordinary text layer (LAYERS().textDataIdx -> a
+' TEXT_LAYER_DATA slot) whose slot is marked TM(slot).active: its content is the
+' cell grid TM_CELLS(slot), not the TL_* character stream. One STRING per
+' slot, 4 bytes per cell, row-major: char (CP437 / screen code), FG index, BG
+' index, flags. The colours index the layer's own palette TM_PAL(slot, 0..15),
+' so iCE / bright and 16-colour export are lossless.
+'
+' This file and TOOLS/TEXTMODE.BM are pure (they read nothing of DRAW's but
+' TEXT_LAYER_POOL_SIZE), so QA/unit/textmode-unit.bas tests them headless.
+' Rendering / editing glue lives in TOOLS/TEXTMODE-EDIT.BM.
+' =============================================================================
+$INCLUDEONCE
+
+CONST TM_POOL = TEXT_LAYER_POOL_SIZE ' one per text layer slot
+CONST TM_MAX_COLS = 400              ' (a 160-column BIN fits; PabloDraw allows 2000 rows)
+CONST TM_MAX_ROWS = 2000
+CONST TM_CELL_BYTES = 4
+CONST TM_PAL_N = 16
+
+' cell flags
+CONST TM_F_CLEARBG = 1 ' the BG shows through (no BG fill)
+CONST TM_F_EMPTY = 2   ' nothing drawn: neither glyph nor BG (a cell never written)
+
+' kinds
+CONST TM_KIND_ASCII = 0
+CONST TM_KIND_ANSI = 1
+CONST TM_KIND_PETSCII = 2
+
+' how a block lands (T / O / U)
+CONST TM_BLEND_OVER = 0        ' every block cell replaces the one under it
+CONST TM_BLEND_TRANSPARENT = 1 ' blank block cells (empty, or a space on a clear / black BG) are skipped
+CONST TM_BLEND_UNDER = 2       ' block cells land only where the grid is blank
+
+TYPE TM_OBJ
+    active   AS INTEGER ' TRUE: this text slot is a TEXTMODE layer
+    cols     AS INTEGER
+    rows     AS INTEGER
+    cellW    AS INTEGER ' 8 (9 when nineCol)
+    cellH    AS INTEGER ' 16 / 8 ...
+    nineCol  AS INTEGER ' 9 px wide cells, the 9th column repeating C0-DF (VGA)
+    kind     AS INTEGER ' TM_KIND_*
+    ice      AS INTEGER ' iCE colours: BG 8-15 are bright, not blink
+    fontIdx  AS INTEGER ' FONT_LIST index (resolved from TM_FONT$ on load)
+    palN     AS INTEGER ' colours in TM_PAL (16; 2 for PET)
+    curCol   AS INTEGER ' the cursor (kept with the layer: re-editing resumes there)
+    curRow   AS INTEGER
+END TYPE
+
+DIM SHARED TM(1 TO TM_POOL) AS TM_OBJ
+DIM SHARED TM_CELLS(1 TO TM_POOL) AS STRING  ' cols * rows * TM_CELL_BYTES
+DIM SHARED TM_FONT(1 TO TM_POOL) AS STRING   ' FONT_LIST display name ("QB64 8x16", "PETSCII unshifted 8x8")
+DIM SHARED TM_SAUCE(1 TO TM_POOL) AS STRING  ' the SAUCE record as fields (TM_sauce_get$ / _set)
+DIM SHARED TM_PAL(1 TO TM_POOL, 0 TO TM_PAL_N - 1) AS _UNSIGNED LONG
+
+' CP437 glyph maps for flips / rotation (TM_glyph_maps_init): the glyph that looks
+' like c mirrored left-right, top-bottom, or turned a quarter clockwise.
+DIM SHARED TM_MIRROR_X(0 TO 255) AS INTEGER
+DIM SHARED TM_MIRROR_Y(0 TO 255) AS INTEGER
+DIM SHARED TM_ROT_CW(0 TO 255) AS INTEGER
+TM_glyph_maps_init
