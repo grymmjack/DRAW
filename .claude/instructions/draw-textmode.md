@@ -153,8 +153,11 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     and any later-named bitmap font), so `FONT_LIST_scan` keeps each old index's name + path
     (`FONT_LIST_OLD_KEY`) and `FONT_LIST_remap` re-points every live holder: text layers'
     `fontIdx` + `TL_FONT_IDX`, the Text bar's selected / picked font, the text clipboard,
-    `SS_TEXT`, and drops the handle + char map caches. Undo payloads and `.draw` files still
-    store raw indices (pre-existing). QA dump `TXTFONT slot chars |first char's font|default`.
+    `SS_TEXT`, and drops the handle + char map caches. `.draw` files carry a font name table
+    (v32, `TOOLS/DRW` - re-pointed by name on load; QA `draw-font-names.sh`). Undo payloads
+    (`TEXT_LAYER_serialize$`) end with a "TFN1" block of the same names, re-pointed in
+    `TEXT_LAYER_deserialize` (`TEXT_LAYER_font_names$` / `_apply`), so an undo past a rescan
+    restores the right font. QA dump `TXTFONT slot chars |first char's font|default`.
   - Else the SAUCE font (TInfoS) picks one (`TM_sauce_font$`, by prefix, must `TM_font_fits%`):
     IBM VGA50 / EGA43 → QB64 8x8, IBM EGA → 8x14, IBM VGA → 8x16, Amiga Topaz 1 / 2, P0T-NOoDLE,
     MicroKnight, mOsOul, C64 PETSCII unshifted / shifted. None for ATASCII. Else 8x8 / 8x16 from
