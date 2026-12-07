@@ -59,6 +59,10 @@ TMS.kind = TM_KIND_ANSI
 ' One global undo step per editing session (HISTORY_KIND_TEXTMODE): the
 ' layer and its grid when the editing began (TM_content$, the cursor left out).
 DIM SHARED TM_SESSION_ID AS LONG
+' held keys with repeat (TM_rep%): down last frame, when it last fired, the wait
+DIM SHARED TM_REP_WAS(0 TO 31) AS INTEGER
+DIM SHARED TM_REP_T(0 TO 31) AS DOUBLE
+DIM SHARED TM_REP_D(0 TO 31) AS DOUBLE
 DIM SHARED TM_SESSION_BEFORE AS STRING
 
 TM_atlas_reset

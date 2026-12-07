@@ -618,6 +618,14 @@ FUNCTION TM_keyboard%
     IF zNow _ANDALSO zWas = 0 THEN TEXT_UNDO_undo
     IF yNow _ANDALSO yWas = 0 THEN TEXT_UNDO_redo
     zWas = zNow: yWas = yNow
+    ' Alt+Up / Down: insert / delete a row; Alt+Right / Left: a column (the
+    ' cursor stays; held, they repeat)
+    DIM altOnly AS INTEGER
+    altOnly = MODIFIERS.alt% _ANDALSO MODIFIERS.ctrl% = 0 _ANDALSO MODIFIERS.shift% = 0
+    IF TM_rep%(0, altOnly _ANDALSO _KEYDOWN(18432)) THEN TM_rows_cols s, 1
+    IF TM_rep%(1, altOnly _ANDALSO _KEYDOWN(20480)) THEN TM_rows_cols s, 2
+    IF TM_rep%(2, altOnly _ANDALSO _KEYDOWN(19712)) THEN TM_rows_cols s, 3
+    IF TM_rep%(3, altOnly _ANDALSO _KEYDOWN(19200)) THEN TM_rows_cols s, 4
     ' INKEY$, like the Text tool: it keeps every press of a fast typist and the
     ' OS's auto repeat (one _KEYHIT a frame drops keys). Ctrl / Alt combos are
     ' _KEYDOWN's (later items), so with either held the buffer is only drained.
@@ -629,6 +637,39 @@ FUNCTION TM_keyboard%
         IF s = 0 THEN EXIT DO
     LOOP
 END FUNCTION
+
+''
+' A held key: TRUE the frame it goes down, then after 0.3 s every 0.08 s (the
+' Text tool's arrow repeat). id: the caller's number for the key (0-31).
+FUNCTION TM_rep% (id AS INTEGER, down AS INTEGER)
+    DIM now AS DOUBLE
+    IF down = 0 THEN TM_REP_WAS(id) = FALSE: EXIT FUNCTION
+    now = TIMER(.001)
+    IF TM_REP_WAS(id) = FALSE THEN
+        TM_REP_WAS(id) = TRUE: TM_REP_T(id) = now: TM_REP_D(id) = 0.3: TM_rep% = TRUE
+    ELSEIF now - TM_REP_T(id) >= TM_REP_D(id) _ORELSE now < TM_REP_T(id) THEN
+        TM_REP_T(id) = now: TM_REP_D(id) = 0.08: TM_rep% = TRUE
+    END IF
+END FUNCTION
+
+''
+' Insert / delete a row or column at the cursor (op 1 insert row, 2 delete
+' row, 3 insert column, 4 delete column); the grid keeps its size, the cursor
+' its cell.
+SUB TM_rows_cols (s AS INTEGER, op AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER
+    c = TM(s).curCol: r = TM(s).curRow
+    TEXT_UNDO_push
+    SELECT CASE op
+        CASE 1: TM_insert_row s, r
+        CASE 2: TM_delete_row s, r
+        CASE 3: TM_insert_col s, c
+        CASE 4: TM_delete_col s, c
+    END SELECT
+    SOUND_play SND_MENU_SELECT
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_set_cursor s, c, r
+END SUB
 
 ''
 ' One INKEY$ key for TEXTMODE slot s: a character, or CHR$(0) + scan code.

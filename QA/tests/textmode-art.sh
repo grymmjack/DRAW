@@ -124,6 +124,20 @@ tkey Escape
 (( TM_SLOT == 0 )) && pass "Esc: editing done (the layer stays)" || fail "after Esc: TMB $(grep -m1 '^TMB ' "$DK_DUMP")"
 cv_click $(( 3 * 8 + 4 )) $(( 3 * 16 + 8 )) # (no grid in the dump while nothing is edited: cell 3,3 of 8 x 16)
 (( TM_SLOT > 0 )) && [[ "$(tr_row 3 | cut -c1-12)" == "TEXTMODE.ART" && "$G_CC $G_CR" == "3 3" ]] && pass "a click on it edits it again, the cursor on the clicked cell" || fail "re-edit: slot $TM_SLOT row 3 [$(tr_row 3 | cut -c1-12)] cursor $G_CC,$G_CR"
+
+# --- rows / columns: Alt+arrows insert / delete at the cursor, which stays ---------------
+tkey alt+Right
+[[ "$(tr_row 3 | cut -c1-13)|$(tr_row 1 | cut -c1-8)|$G_CC $G_CR" == "TEX.TMODE.ART|..H.E..O|3 3" ]] && pass "Alt+Right: a column inserted at the cursor (every row), the cursor stays" || fail "alt+right: [$(tr_row 3 | cut -c1-13)] [$(tr_row 1 | cut -c1-8)] cursor $G_CC,$G_CR"
+tkey alt+Left
+[[ "$(tr_row 3 | cut -c1-13)|$(tr_row 1 | cut -c1-8)" == "TEXTMODE.ART.|..HE..O." ]] && pass "Alt+Left: the column at the cursor deleted" || fail "alt+left: [$(tr_row 3 | cut -c1-13)] [$(tr_row 1 | cut -c1-8)]"
+tkey alt+Up
+[[ "$(tr_row 3 | cut -c1-4) $G_CC $G_CR" == ".... 3 3" ]] && pass "Alt+Up: a row inserted at the cursor" || fail "alt+up: [$(tr_row 3 | cut -c1-4)] cursor $G_CC,$G_CR"
+tkey alt+Down
+[[ "$(tr_row 3 | cut -c1-12)" == "TEXTMODE.ART" ]] && pass "Alt+Down: the row at the cursor deleted" || fail "alt+down: [$(tr_row 3 | cut -c1-12)]"
+cell_click 3 1; tkey alt+Down
+[[ "$(tr_row 1 | cut -c1-4)|$(tr_row 2 | cut -c1-12)" == "....|TEXTMODE.ART" ]] && pass "... the rows below move up" || fail "alt+down row 1: [$(tr_row 1 | cut -c1-4)] [$(tr_row 2 | cut -c1-12)]"
+tkey ctrl+z
+[[ "$(tr_row 1 | cut -c1-8)|$(tr_row 3 | cut -c1-12)" == "..HE..O.|TEXTMODE.ART" ]] && pass "Ctrl+Z puts the row back" || fail "undo row: [$(tr_row 1 | cut -c1-8)] [$(tr_row 3 | cut -c1-12)]"
 assert_no_crash
 
 
