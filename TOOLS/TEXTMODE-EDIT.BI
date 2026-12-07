@@ -60,9 +60,16 @@ TMS.kind = TM_KIND_ANSI
 ' layer and its grid when the editing began (TM_content$, the cursor left out).
 DIM SHARED TM_SESSION_ID AS LONG
 ' held keys with repeat (TM_rep%): down last frame, when it last fired, the wait
-DIM SHARED TM_REP_WAS(0 TO 31) AS INTEGER
-DIM SHARED TM_REP_T(0 TO 31) AS DOUBLE
-DIM SHARED TM_REP_D(0 TO 31) AS DOUBLE
+DIM SHARED TM_REP_WAS(0 TO 63) AS INTEGER
+DIM SHARED TM_REP_T(0 TO 63) AS DOUBLE
+DIM SHARED TM_REP_D(0 TO 63) AS DOUBLE
+
+' F1-F12 character sets: PabloDraw's sixteen (Source/Pablo/Formats/Character/
+' CharacterDocumentInfo.cs DefaultCharacterSets), set 16 = the char map row
+' (CFG.TEXTMODE_FKEY_ROW onwards). CFG.TEXTMODE_FKEY_SET picks one.
+CONST TM_FKEY_ROWSET = 16
+DIM SHARED TM_FKEYS(0 TO 15, 1 TO 12) AS INTEGER
 DIM SHARED TM_SESSION_BEFORE AS STRING
 
 TM_atlas_reset
+TM_fkeys_init

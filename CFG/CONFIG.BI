@@ -660,6 +660,8 @@ TYPE DRAW_CONFIG
     FONT_DEFAULT_FONT               AS STRING         ' Default font name for text tool (empty = use Tiny5 Regular)
     FONT_DEFAULT_SIZE               AS INTEGER        ' Default font size for text tool (4-128, 0 = use program default 8)
     TEXT_SYNC_STYLE                 AS INTEGER        ' TRUE = auto-sync TEXT_BAR style toggles when cursor moves
+    TEXTMODE_FKEY_SET               AS INTEGER        ' TEXTMODE F1-F12 set: 0-15 PabloDraw's, 16 = the char map row (TOOLS/TEXTMODE-EDIT)
+    TEXTMODE_FKEY_ROW               AS INTEGER        ' the char map row set's first character (0-255)
     ' Character Map panel settings
     CHARMAP_VISIBLE                 AS INTEGER        ' TRUE = character map panel visible at startup
     CHARMAP_PANEL_DOCK_EDGE         AS STRING         ' "LEFT" or "RIGHT" (default: "LEFT")

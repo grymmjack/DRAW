@@ -594,7 +594,7 @@ FUNCTION TM_owns_key% (keycode AS LONG, mods AS INTEGER)
     IF mods AND MOD_ALT THEN TM_owns_key% = TRUE: EXIT FUNCTION
     k = keycode: IF k >= 65 _ANDALSO k <= 90 THEN k = k + 32
     SELECT CASE k
-        CASE 18432, 20480, 19200, 19712, 48 TO 57, 97, 99, 118, 121, 122
+        CASE 18432, 20480, 19200, 19712, 48 TO 57, 97, 99, 118, 121, 122, 15104 TO 17408, 34048, 34304, 133120, 134144 ' (+ Ctrl+F1-F12: the F-key sets)
             TM_owns_key% = TRUE
     END SELECT
 END FUNCTION
@@ -627,6 +627,7 @@ FUNCTION TM_keyboard%
     IF TM_rep%(2, altOnly _ANDALSO _KEYDOWN(19712)) THEN TM_rows_cols s, 3
     IF TM_rep%(3, altOnly _ANDALSO _KEYDOWN(19200)) THEN TM_rows_cols s, 4
     TM_color_keys s, altOnly
+    TM_fkey_set_keys
     ' INKEY$, like the Text tool: it keeps every press of a fast typist and the
     ' OS's auto repeat (one _KEYHIT a frame drops keys). Ctrl / Alt combos are
     ' _KEYDOWN's (later items), so with either held the buffer is only drained.
@@ -638,6 +639,20 @@ FUNCTION TM_keyboard%
         IF s = 0 THEN EXIT DO
     LOOP
 END FUNCTION
+
+''
+' Ctrl+F1-F10: F-key set 0-9; Ctrl+F11 / F12: the previous / next set (the
+' char map row's among them once a row was picked).
+SUB TM_fkey_set_keys ()
+    DIM ctrlOnly AS INTEGER, i AS INTEGER, n AS INTEGER
+    ctrlOnly = MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% = 0 _ANDALSO MODIFIERS.shift% = 0
+    FOR i = 0 TO 9
+        IF TM_edge%(32 + i, ctrlOnly _ANDALSO _KEYDOWN((59 + i) * 256)) THEN TM_fkey_set i
+    NEXT i
+    n = TM_FKEY_ROWSET + 1
+    IF TM_edge%(42, ctrlOnly _ANDALSO (_KEYDOWN(34048) _ORELSE _KEYDOWN(133120))) THEN TM_fkey_set (CFG.TEXTMODE_FKEY_SET% + n - 1) MOD n
+    IF TM_edge%(43, ctrlOnly _ANDALSO (_KEYDOWN(34304) _ORELSE _KEYDOWN(134144))) THEN TM_fkey_set (CFG.TEXTMODE_FKEY_SET% + 1) MOD n
+END SUB
 
 ''
 ' The colour keys (VGA order: 0 black 1 blue 2 green 3 cyan 4 red 5 magenta
@@ -756,6 +771,8 @@ SUB TM_key (s AS INTEGER, k AS STRING)
             CASE 79: TM_set_cursor s, TM_row_end%(s, r), r ' End: past the row's last character
             CASE 73: TM_set_cursor s, c, r - TM_page_rows%(s) ' PgUp
             CASE 81: TM_set_cursor s, c, r + TM_page_rows%(s) ' PgDn
+            CASE 59 TO 68: TM_fkey_type s, ASC(k, 2) - 58 ' F1-F10
+            CASE 133, 134: TM_fkey_type s, ASC(k, 2) - 122 ' F11, F12
             CASE 83 ' Delete: clear the cell
                 TEXT_UNDO_push
                 TM_put_cell s, c, r, TM_blank_cell$
@@ -899,4 +916,90 @@ SUB TM_reset_all ()
         TM_off s
     NEXT s
     TM_SESSION_ID = 0: TM_SESSION_BEFORE = ""
+END SUB
+
+' ---------------------------------------------------------------------------
+' F-key character sets
+' ---------------------------------------------------------------------------
+
+SUB TM_fkeys_init ()
+    DIM t AS STRING, i AS INTEGER, k AS INTEGER
+    ' PabloDraw's DefaultCharacterSets 0-15, F1-F12 each (hex)
+    t = "dabfc0d9c4b3c3b4c1c22020" + "c9bbc8bccdbaccb9cacb2020" + "d5b8d4becdb3c6b5cfd12020" + "d6b7d3bdc4bac7b6d0d22020"
+    t = t + "c5ced8d7e8e89b9c99ef2020" + "b0b1b2dbdfdcdddefefa2020" + "010203040506f00e0f202020" + "18191e1f1011121d14152020"
+    t = t + "aeaff2f3a9aafdf6abac2020" + "e3f1f4f5ea9de4f8fbfc2020" + "e0e1e2e5e6e7ebecedee2020" + "8087a5a4989ff7f9ada82020"
+    t = t + "838485a0a6868e8f91922020" + "88898a82908c8b8da19e2020" + "939495a2a7968197a39a2020"
+    t = t + "2f5c28297b7d5b5d60272020"
+    FOR i = 0 TO 15
+        FOR k = 1 TO 12
+            TM_FKEYS(i, k) = VAL("&H" + MID$(t, (i * 12 + k - 1) * 2 + 1, 2))
+        NEXT k
+    NEXT i
+END SUB
+
+''
+' F<k>: its character typed at the cursor (overwriting, like any key).
+SUB TM_fkey_type (s AS INTEGER, k AS INTEGER)
+    DIM c AS INTEGER
+    c = TM_fkey_code%(k)
+    SOUND_play SND_TEXT_CHAR
+    TM_type s, c
+    CHARMAP_flash_glyph c
+END SUB
+
+''
+' The character F<k> (1-12) types in the current set.
+FUNCTION TM_fkey_code% (k AS INTEGER)
+    DIM sn AS INTEGER
+    IF k < 1 _ORELSE k > 12 THEN EXIT FUNCTION
+    sn = CFG.TEXTMODE_FKEY_SET%
+    IF sn = TM_FKEY_ROWSET THEN
+        TM_fkey_code% = (CFG.TEXTMODE_FKEY_ROW% + k - 1) AND 255
+    ELSEIF sn >= 0 _ANDALSO sn <= 15 THEN
+        TM_fkey_code% = TM_FKEYS(sn, k)
+    ELSE
+        TM_fkey_code% = 32
+    END IF
+END FUNCTION
+
+''
+' Which F-key (1-12) types character ch in the current set (0 = none) - the
+' char map's outline.
+FUNCTION TM_fkey_of% (ch AS INTEGER)
+    DIM k AS INTEGER
+    FOR k = 1 TO 12
+        IF TM_fkey_code%(k) = ch _ANDALSO ch <> 32 THEN TM_fkey_of% = k: EXIT FUNCTION
+    NEXT k
+END FUNCTION
+
+''
+' The F-key set to n (0-16; the char map row's only once a row was picked).
+SUB TM_fkey_set (n AS INTEGER)
+    IF n < 0 _ORELSE n > TM_FKEY_ROWSET THEN EXIT SUB
+    CFG.TEXTMODE_FKEY_SET% = n
+    CHARMAP_NEEDS_REDRAW% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    STATUS_flash "F-KEYS: SET" + STR$(n) + " " + TM_fkey_legend$
+END SUB
+
+''
+' "F1=x F2=y ..." of the printable ones (status line).
+FUNCTION TM_fkey_legend$ ()
+    DIM k AS INTEGER, c AS INTEGER, t AS STRING
+    FOR k = 1 TO 12
+        c = TM_fkey_code%(k)
+        IF c > 32 _ANDALSO c < 127 THEN t = t + " F" + _TRIM$(STR$(k)) + "=" + CHR$(c)
+    NEXT k
+    TM_fkey_legend$ = t
+END FUNCTION
+
+''
+' A char map click while TEXTMODE is edited: the glyph typed at the cursor, its
+' row (cols glyphs a row) the F-key set (Rick 2026-12-06).
+SUB TM_charmap_pick (idx AS INTEGER, cols AS INTEGER)
+    DIM s AS INTEGER
+    s = TM_edit_slot%
+    IF s = 0 _ORELSE idx < 0 _ORELSE idx > 255 THEN EXIT SUB
+    TM_type s, idx
+    IF cols > 0 THEN CFG.TEXTMODE_FKEY_ROW% = (idx \ cols) * cols
+    TM_fkey_set TM_FKEY_ROWSET
 END SUB
