@@ -1224,7 +1224,7 @@ SUB TM_key (s AS INTEGER, k AS STRING)
                 TM_float_drop
             ELSE
                 SOUND_play SND_TEXT_ENTER
-                TM_set_cursor s, 0, r + 1
+                TM_set_cursor s, 0, r + TM_line_rows%
             END IF
         CASE 9 ' Tab: the next tab stop (8 columns)
             TM_set_cursor s, (c \ 8 + 1) * 8, r
@@ -1245,8 +1245,18 @@ END SUB
 ''
 ' Type character code ch at the cursor in DRAW's FG / BG (the layer's nearest
 ' colours; a transparent BG leaves the cell's BG clear) and step right - past
-' the row's end to the next row's start.
+' the row's end to the next row's start. With a TheDraw face picked on the
+' Text bar the key types that face's letter instead (TM_tdf_type%).
 SUB TM_type (s AS INTEGER, ch AS INTEGER)
+    IF TM_ok%(s) = FALSE THEN EXIT SUB
+    IF TM_tdf_type%(s, ch) THEN EXIT SUB
+    TM_put_char s, ch
+END SUB
+
+''
+' Character code ch itself in the cell at the cursor, stepping right (the
+' F-keys and the char map: a glyph, never a TheDraw letter).
+SUB TM_put_char (s AS INTEGER, ch AS INTEGER)
     DIM c AS INTEGER, r AS INTEGER, fl AS INTEGER
     IF TM_ok%(s) = FALSE THEN EXIT SUB
     c = TM(s).curCol: r = TM(s).curRow
@@ -1262,6 +1272,79 @@ SUB TM_type (s AS INTEGER, ch AS INTEGER)
         TM_set_cursor s, c, r
     END IF
 END SUB
+
+''
+' The TheDraw face picked on the Text bar (FONT_LIST -> TDF_FACE), -1 none:
+' while one is picked, typing in TEXTMODE stamps its letters (TM_tdf_type%).
+FUNCTION TM_tdf_face%
+    DIM f AS INTEGER
+    TM_tdf_face% = -1
+    IF TDF_font_is_active% = 0 THEN EXIT FUNCTION
+    f = FONT_LIST(TEXT_BAR.selectedFontIdx%).tdfFaceIdx
+    IF f >= 0 _ANDALSO f < TDF_FACE_COUNT% THEN TM_tdf_face% = f
+END FUNCTION
+
+''
+' A TheDraw face is picked: type ch as that face's letter - its cells laid at
+' the cursor (blank ones skipped, so a tight / negative spacing overlaps the
+' letters as TheDraw did), the cursor moved past it by the letter's width +
+' the face's gap + the TDF spacing. A colour face keeps its own colours (the
+' layer's nearest), a block / outline face takes DRAW's FG. A face without
+' lower case types the capital. FALSE: no face picked, type a character.
+FUNCTION TM_tdf_type% (s AS INTEGER, ch AS INTEGER)
+    DIM face AS INTEGER, code AS INTEGER, c AS INTEGER, r AS INTEGER, adv AS INTEGER
+    DIM w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, gi AS LONG
+    DIM cells AS STRING, isColor AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER, gch AS INTEGER
+    face = TM_tdf_face%
+    IF face < 0 THEN EXIT FUNCTION
+    TM_tdf_type% = TRUE
+    c = TM(s).curCol: r = TM(s).curRow
+    adv = TDF_FACE(face).gapDefault + TDF_OPTS.extraSpacing
+    code = ch
+    IF code >= 97 _ANDALSO code <= 122 _ANDALSO TDF_has_glyph%(face, code) = FALSE THEN code = code - 32
+    IF code = 32 THEN
+        adv = adv + 4 ' TheDraw's space
+    ELSEIF TDF_decode_glyph%(face, code) THEN
+        w = TDF_GRID_W%: h = TDF_GRID_H%
+        isColor = (TDF_FACE(face).faceType = TDF_TYPE_COLOR)
+        FOR y = 0 TO h - 1
+            FOR x = 0 TO w - 1
+                gi = CLNG(y) * TDF_MAX_CELLS_W + x
+                gch = TDF_GRID(gi).ch
+                IF TDF_GRID(gi).ink = 0 THEN gch = 32
+                fl = 0
+                IF isColor THEN
+                    fg = TM_nearest%(s, TDF_VGA(TDF_GRID(gi).fg))
+                    bg = TM_nearest%(s, TDF_VGA(TDF_GRID(gi).bg))
+                    IF TDF_GRID(gi).bg = 0 _ANDALSO TDF_OPTS.blackIsClear THEN fl = TM_F_CLEARBG
+                ELSE
+                    fg = TM_fg_index%(s): bg = TM_bg_index%(s): fl = TM_F_CLEARBG
+                END IF
+                IF TDF_GRID(gi).ink = 0 _ANDALSO (fl <> 0 _ORELSE isColor = 0) THEN
+                    cells = cells + TM_blank_cell$ ' no ink, no BG: skipped
+                ELSE
+                    cells = cells + TM_make_cell$(gch, fg, bg, fl)
+                END IF
+            NEXT x
+        NEXT y
+        TEXT_UNDO_push
+        TM_paste_block s, TM_block_make$(w, h, cells), c, r, TM_BLEND_TRANSPARENT
+        TM_changed s, c, r, c + w - 1, r + h - 1, FALSE
+        adv = adv + w
+    ELSE
+        adv = adv + 3 ' an undefined letter: TheDraw's gap
+    END IF
+    TM_set_cursor s, c + _MAX(1, adv), r
+END FUNCTION
+
+''
+' Enter's step down: the TheDraw face's height while one is picked, else 1.
+FUNCTION TM_line_rows%
+    DIM f AS INTEGER
+    f = TM_tdf_face%
+    TM_line_rows% = 1
+    IF f >= 0 THEN TM_line_rows% = _MAX(1, TDF_FACE(f).cellsH)
+END FUNCTION
 
 ' DRAW's FG / BG as the layer's palette indices.
 FUNCTION TM_fg_index% (s AS INTEGER)
@@ -1386,7 +1469,7 @@ SUB TM_fkey_type (s AS INTEGER, k AS INTEGER)
     DIM c AS INTEGER
     c = TM_fkey_code%(k)
     SOUND_play SND_TEXT_CHAR
-    TM_type s, c
+    TM_put_char s, c
     CHARMAP_flash_glyph c
 END SUB
 
@@ -1442,7 +1525,7 @@ SUB TM_charmap_pick (idx AS INTEGER, cols AS INTEGER)
     DIM s AS INTEGER
     s = TM_edit_slot%
     IF s = 0 _ORELSE idx < 0 _ORELSE idx > 255 THEN EXIT SUB
-    TM_type s, idx
+    TM_put_char s, idx
     IF cols > 0 THEN CFG.TEXTMODE_FKEY_ROW% = (idx \ cols) * cols
     TM_fkey_set TM_FKEY_ROWSET
 END SUB

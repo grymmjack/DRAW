@@ -305,4 +305,29 @@ assert_no_crash
 draw_quit; draw_settle
 DRAW_EXTRA_ARGS=""
 
+# --- a TheDraw face picked: typing stamps its letters at the cursor and moves past them ------
+draw_launch 15; wait_for 1.5 "fresh"; assert_no_crash
+dk_begin
+canvas_focus b; wait_for 0.3 "brush"
+park_mouse; key question; wait_for 1.0 "palette"; type_text "Browse TheDraw"; wait_for 0.6 "filtered"
+key Return; wait_for 2.5 "TDF browser"
+key Return; wait_for 1.0 "a TDF face picked"
+key t; wait_for 0.6 "text tool"; dk_park; dk_settle; tm_read
+tm_click 1; cv_click 4 8
+read -r _ TDF_FACE TDF_ROWS _ <<< "$(grep -m1 '^TMTDF ' "$DK_DUMP")"
+(( TM_SLOT > 0 && TDF_FACE >= 0 && TDF_ROWS > 1 )) && pass "a TheDraw face picked: TEXTMODE typing stamps it (face $TDF_FACE, $TDF_ROWS rows)" || fail "TDF: slot $TM_SLOT $(grep -m1 '^TMTDF ' "$DK_DUMP")"
+tdf_ink() { local r s=""; for (( r = 0; r < TDF_ROWS; r++ )); do s+=$(tr_row $r | cut -c1-"$1"); done; s=${s//./}; echo ${#s}; }
+ttype "A"; TDF_C1=$G_CC; TDF_INK1=$(tdf_ink "$TDF_C1")
+(( TDF_C1 > 1 && G_CR == 0 && TDF_INK1 > 3 )) && pass "A: the letter's cells laid at the cursor ($TDF_INK1 inked), the cursor past it (col $TDF_C1)" || fail "A: cursor $G_CC,$G_CR inked $TDF_INK1"
+ttype "B"
+(( G_CC > TDF_C1 + 1 && G_CR == 0 )) && (( $(tdf_ink "$G_CC") > TDF_INK1 )) && pass "B: the next letter beside it (col $G_CC)" || fail "B: cursor $G_CC,$G_CR"
+screenshot "textmode-tdf-ab"
+tkey Return
+[[ "$G_CC $G_CR" == "0 $TDF_ROWS" ]] && pass "Enter: down one letter height ($TDF_ROWS rows)" || fail "Enter: cursor $G_CC,$G_CR (rows $TDF_ROWS)"
+tkey ctrl+z
+(( $(tdf_ink 80) == TDF_INK1 )) && pass "Ctrl+Z: the B goes in one step" || fail "Ctrl+Z: inked $(tdf_ink 80), A alone was $TDF_INK1"
+tkey Escape
+assert_no_crash
+draw_quit; draw_settle
+
 info "=== TEXTMODE ART: done ==="
