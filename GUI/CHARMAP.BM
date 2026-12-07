@@ -165,6 +165,7 @@ FUNCTION CHARMAP_fit_scale! ()
     DIM fs      AS SINGLE
 
     IF CHARMAP_in_row% THEN CHARMAP_fit_scale! = 1: EXIT FUNCTION ' (a row: as many cells as fit, CHARMAP_cells_per_row%)
+    IF DOCK_floating%(DP_CHARMAP) THEN CHARMAP_fit_scale! = 1: EXIT FUNCTION ' (a floating window: scrolls both ways instead, R4-28)
     z! = CFG.CHARMAP_ZOOM_LEVEL!
     IF z! < 0.25 THEN z! = 0.25
     IF z! > 4.0 THEN z! = 4.0
@@ -333,13 +334,15 @@ FUNCTION CHARMAP_max_visible_rows% ()
     totalRows% = CHARMAP_row_count%
     IF totalRows% < 1 THEN totalRows% = 1
 
-    ' the grid's viewport, as CHARMAP_render draws it: gridY (top + 2) down to
-    ' above the page indicator bar (bottom - 1 - its height)
-    innerH% = CHARMAP.panelY2% - CHARMAP.panelY1% - 2 - CHARMAP_PAGE_INDICATOR_H
-    IF innerH% < 1 THEN
+    ' the grid's viewport, as CHARMAP_render draws it (CHARMAP_view): gridY
+    ' (top + 2) down to above the page indicator bar and the horizontal scrollbar
+    IF CHARMAP.panelY2% - CHARMAP.panelY1% - 2 - CHARMAP_PAGE_INDICATOR_H < 1 THEN
         CHARMAP_max_visible_rows% = totalRows%
         EXIT FUNCTION
     END IF
+    DIM vl AS INTEGER, vt AS INTEGER, vr AS INTEGER, vb AS INTEGER
+    CHARMAP_view vl, vt, vr, vb
+    innerH% = vb - vt + 1
 
     ch%      = CHARMAP_cell_h_effective%
     cp%      = CHARMAP_cell_padding_effective%
@@ -393,6 +396,7 @@ SUB CHARMAP_scroll (deltaRows AS INTEGER)
     rowStep% = ch% + cp%
     IF rowStep% < 1 THEN rowStep% = 1
     maxScroll% = CHARMAP_max_scroll_y%
+    IF maxScroll% = 0 _ANDALSO CHARMAP_max_scroll_x% > 0 THEN CHARMAP_scroll_x deltaRows%: EXIT SUB ' (only sideways scrolls: the wheel does that)
     newScroll% = CHARMAP.scrollY% + deltaRows% * rowStep%
     IF newScroll% < 0 THEN newScroll% = 0
     IF newScroll% > maxScroll% THEN newScroll% = maxScroll%
@@ -404,6 +408,183 @@ SUB CHARMAP_scroll (deltaRows AS INTEGER)
         GUI_NEEDS_REDRAW%     = TRUE
         FRAME_IDLE%           = FALSE
     END IF
+END SUB
+
+
+''
+' The grid's size (its units): every column and row, no outer padding.
+FUNCTION CHARMAP_grid_w% ()
+    DIM cols AS INTEGER
+    cols = CHARMAP_cells_per_row%
+    CHARMAP_grid_w% = cols * CHARMAP_cell_w_effective% + (cols - 1) * CHARMAP_cell_padding_effective%
+END FUNCTION
+
+FUNCTION CHARMAP_grid_h% ()
+    CHARMAP_grid_h% = CHARMAP_row_count% * (CHARMAP_cell_h_effective% + CHARMAP_cell_padding_effective%) - CHARMAP_cell_padding_effective%
+END FUNCTION
+
+
+''
+' The grid's viewport (its units, inclusive): from 2 in from the top left to the
+' vertical scrollbar's lane (never past the grid's right end) and above the page
+' bar - and above the horizontal scrollbar when the grid is wider (R4-28).
+SUB CHARMAP_view (vl AS INTEGER, vt AS INTEGER, vr AS INTEGER, vb AS INTEGER)
+    DIM gw AS INTEGER
+    gw = CHARMAP_grid_w%
+    vl = CHARMAP.panelX1% + 2: vt = CHARMAP.panelY1% + 2
+    vr = CHARMAP.panelX2% - 3 - CHARMAP_scroll_w%
+    IF vr > vl + gw - 1 THEN vr = vl + gw - 1
+    IF vr < vl THEN vr = vl
+    vb = CHARMAP.panelY2% - 1 - CHARMAP_PAGE_INDICATOR_H
+    IF gw > vr - vl + 1 THEN vb = vb - CHARMAP_scroll_w% - 1 ' (the horizontal scrollbar)
+    IF vb < vt THEN vb = vt
+END SUB
+
+
+''
+' A floating window's full size (its units): the whole grid, no scrollbars -
+' the most it opens to (DOCK_float_clamp: no gap past the grid, R4-28). uw =
+' the width it has now (a narrower one adds the horizontal scrollbar's height).
+FUNCTION CHARMAP_full_w% ()
+    CHARMAP_full_w% = CHARMAP_grid_w% + 5 + CHARMAP_scroll_w%
+END FUNCTION
+
+FUNCTION CHARMAP_full_h% (uw AS INTEGER)
+    DIM h AS INTEGER
+    h = CHARMAP_grid_h% + CHARMAP_PAGE_INDICATOR_H + 3
+    IF CHARMAP_grid_w% > uw - 5 - CHARMAP_scroll_w% THEN h = h + CHARMAP_scroll_w% + 1
+    CHARMAP_full_h% = h
+END FUNCTION
+
+
+''
+' Maximum horizontal scroll (its units): whole columns, the last one wholly in view.
+FUNCTION CHARMAP_max_scroll_x% ()
+    DIM vl AS INTEGER, vt AS INTEGER, vr AS INTEGER, vb AS INTEGER
+    DIM stp AS INTEGER, vis AS INTEGER, cols AS INTEGER
+    CHARMAP_view vl, vt, vr, vb
+    IF CHARMAP_grid_w% <= vr - vl + 1 THEN EXIT FUNCTION
+    cols = CHARMAP_cells_per_row%
+    stp = CHARMAP_cell_w_effective% + CHARMAP_cell_padding_effective%
+    IF stp < 1 THEN stp = 1
+    vis = (vr - vl + 1 + CHARMAP_cell_padding_effective%) \ stp
+    IF vis < 1 THEN vis = 1
+    IF vis < cols THEN CHARMAP_max_scroll_x% = (cols - vis) * stp
+END FUNCTION
+
+
+''
+' Scroll the map sideways by columns (Shift+Wheel; the wheel when only that way scrolls).
+SUB CHARMAP_scroll_x (deltaCols AS INTEGER)
+    DIM stp AS INTEGER, n AS INTEGER, mx AS INTEGER
+    stp = CHARMAP_cell_w_effective% + CHARMAP_cell_padding_effective%
+    IF stp < 1 THEN stp = 1
+    mx = CHARMAP_max_scroll_x%
+    n = CHARMAP.scrollX% + deltaCols * stp
+    IF n > mx THEN n = mx
+    IF n < 0 THEN n = 0
+    CHARMAP_scroll_to CHARMAP.scrollY%, n
+END SUB
+
+
+''
+' Scroll to (sy, sx), each clamped to its range; redraws on a change.
+SUB CHARMAP_scroll_to (sy AS INTEGER, sx AS INTEGER)
+    DIM y AS INTEGER, x AS INTEGER
+    y = sy: x = sx
+    IF y > CHARMAP_max_scroll_y% THEN y = CHARMAP_max_scroll_y%
+    IF y < 0 THEN y = 0
+    IF x > CHARMAP_max_scroll_x% THEN x = CHARMAP_max_scroll_x%
+    IF x < 0 THEN x = 0
+    IF y = CHARMAP.scrollY% _ANDALSO x = CHARMAP.scrollX% THEN EXIT SUB
+    CHARMAP.scrollY%      = y
+    CHARMAP.scrollX%      = x
+    CHARMAP.hoverIdx%     = -1
+    CHARMAP_NEEDS_REDRAW% = TRUE
+    GUI_NEEDS_REDRAW%     = TRUE
+    FRAME_IDLE%           = FALSE
+END SUB
+
+
+''
+' Scrollbar axis (1 vertical, 2 horizontal): its track (tx, ty, tw, th, its
+' units) and its thumb's start + length along the axis (tp, tl). tw = 0: that
+' way does not scroll (no bar).
+SUB CHARMAP_sb_geom (axis AS INTEGER, tx AS INTEGER, ty AS INTEGER, tw AS INTEGER, th AS INTEGER, tp AS INTEGER, tl AS INTEGER)
+    DIM vl AS INTEGER, vt AS INTEGER, vr AS INTEGER, vb AS INTEGER
+    DIM mx AS INTEGER, ln AS INTEGER, rows AS INTEGER, vis AS INTEGER
+    tw = 0: th = 0: tp = 0: tl = 0
+    CHARMAP_view vl, vt, vr, vb
+    IF axis = 1 THEN
+        mx = CHARMAP_max_scroll_y%
+        IF mx <= 0 THEN EXIT SUB
+        tx = vr + 1: ty = vt: tw = CHARMAP_scroll_w%: th = vb - vt + 1
+        IF th < 8 THEN th = 8
+        ln = th
+        rows = CHARMAP_row_count%: IF rows < 1 THEN rows = 1
+        vis = CHARMAP_max_visible_rows%: IF vis < 1 THEN vis = 1
+        tl = INT(ln * (vis / rows))
+        IF tl < 10 THEN tl = 10
+        IF tl > ln THEN tl = ln
+        tp = ty + INT((ln - tl) * (CHARMAP.scrollY% / mx))
+    ELSE
+        mx = CHARMAP_max_scroll_x%
+        IF mx <= 0 THEN EXIT SUB
+        tx = vl: ty = vb + 2: tw = vr - vl + 1: th = CHARMAP_scroll_w%
+        ln = tw
+        tl = INT(ln * ((vr - vl + 1) / CHARMAP_grid_w%))
+        IF tl < 10 THEN tl = 10
+        IF tl > ln THEN tl = ln
+        tp = tx + INT((ln - tl) * (CHARMAP.scrollX% / mx))
+    END IF
+END SUB
+
+
+''
+' A left press at (inX, inY): on a scrollbar's track, take its thumb (a press
+' off the thumb centres it there first) - TRUE. A thin bar gets a few px of
+' slack across it.
+FUNCTION CHARMAP_sb_press% (inX AS INTEGER, inY AS INTEGER)
+    DIM mx AS INTEGER, my AS INTEGER, axis AS INTEGER, ps AS INTEGER
+    DIM tx AS INTEGER, ty AS INTEGER, tw AS INTEGER, th AS INTEGER, tp AS INTEGER, tl AS INTEGER
+    mx = PSURF_mx%(DP_CHARMAP, inX): my = PSURF_my%(DP_CHARMAP, inY)
+    FOR axis = 1 TO 2
+        CHARMAP_sb_geom axis, tx, ty, tw, th, tp, tl
+        IF tw > 0 THEN
+            IF axis = 1 THEN
+                IF mx >= tx - 1 _ANDALSO mx <= tx + tw + 1 _ANDALSO my >= ty _ANDALSO my < ty + th THEN ps = my ELSE ps = -32000
+            ELSE
+                IF my >= ty - 1 _ANDALSO my <= ty + th + 1 _ANDALSO mx >= tx _ANDALSO mx < tx + tw THEN ps = mx ELSE ps = -32000
+            END IF
+            IF ps <> -32000 THEN
+                CHARMAP.sbDrag% = axis
+                IF ps >= tp _ANDALSO ps < tp + tl THEN CHARMAP.sbGrab% = ps - tp ELSE CHARMAP.sbGrab% = tl \ 2
+                CHARMAP_sb_drag inX, inY
+                CHARMAP_sb_press% = TRUE
+                EXIT FUNCTION
+            END IF
+        END IF
+    NEXT axis
+END FUNCTION
+
+
+''
+' The held thumb follows the pointer (INPUT/MOUSE while the button is down).
+SUB CHARMAP_sb_drag (inX AS INTEGER, inY AS INTEGER)
+    DIM tx AS INTEGER, ty AS INTEGER, tw AS INTEGER, th AS INTEGER, tp AS INTEGER, tl AS INTEGER
+    DIM p AS INTEGER, ln AS INTEGER, sy AS INTEGER, sx AS INTEGER
+    IF CHARMAP.sbDrag% = 0 THEN EXIT SUB
+    CHARMAP_sb_geom CHARMAP.sbDrag%, tx, ty, tw, th, tp, tl
+    IF tw = 0 THEN CHARMAP.sbDrag% = 0: EXIT SUB
+    sy = CHARMAP.scrollY%: sx = CHARMAP.scrollX%
+    IF CHARMAP.sbDrag% = 1 THEN
+        p = PSURF_my%(DP_CHARMAP, inY) - CHARMAP.sbGrab% - ty: ln = th - tl
+        IF ln > 0 THEN sy = _MAX(0, CLNG(p) * CHARMAP_max_scroll_y% \ ln)
+    ELSE
+        p = PSURF_mx%(DP_CHARMAP, inX) - CHARMAP.sbGrab% - tx: ln = tw - tl
+        IF ln > 0 THEN sx = _MAX(0, CLNG(p) * CHARMAP_max_scroll_x% \ ln)
+    END IF
+    CHARMAP_scroll_to sy, sx
 END SUB
 
 
@@ -462,7 +643,170 @@ SUB CHARMAP_free_cache ()
         CHARMAP_GLYPH_YOFF(i%) = 0
     NEXT i%
     CHARMAP.cacheValid% = FALSE
+    CHARMAP_free_smooth
 END SUB
+
+
+''
+' Free the smooth zoomed glyphs (CHARMAP_SGLYPH): built again as cells are drawn.
+'
+SUB CHARMAP_free_smooth ()
+    DIM i AS INTEGER
+    FOR i% = 0 TO CHARMAP_MAX_CELLS - 1
+        SAFE_FREEIMAGE CHARMAP_SGLYPH(i%)
+        CHARMAP_SGLYPH(i%) = 0
+    NEXT i%
+    CHARMAP_SMOOTH_KEY = ""
+END SUB
+
+
+''
+' The font size the smooth glyphs are rendered at for a drawn scale fitS (0 =
+' none: AA off, or not a TrueType font - bitmap, colour, TheDraw and built-in
+' fonts stay pixel-scaled, and so do the C=64 fonts drawn from the PETSCII
+' bitmaps), and k = the scale that size is drawn at (1 unless clamped to 4-128).
+'
+FUNCTION CHARMAP_smooth_size% (fitS AS SINGLE, k AS SINGLE)
+    DIM fi AS INTEGER, fs AS INTEGER, n AS INTEGER
+    k = 1
+    IF TEXT_BAR.aaActive% = 0 _ORELSE CHARMAP.cacheValid% = 0 THEN EXIT FUNCTION
+    fi = CHARMAP.cacheFontIdx%
+    IF fi < 0 _ORELSE fi >= FONT_LIST_COUNT% THEN EXIT FUNCTION
+    IF FONT_LIST(fi).isBuiltIn _ORELSE FONT_LIST(fi).isBitmapFont _ORELSE FONT_LIST(fi).isColorBitmapFont _ORELSE FONT_LIST(fi).isTdfFont THEN EXIT FUNCTION
+    IF TM_is_c64_ttf%(fi) THEN EXIT FUNCTION
+    fs = CHARMAP.cacheFontSize%
+    IF fs < 1 THEN EXIT FUNCTION
+    n = INT(fs * fitS + 0.5)
+    IF n < 4 THEN n = 4
+    IF n > 128 THEN n = 128
+    k = fitS * fs / n
+    CHARMAP_smooth_size% = n
+END FUNCTION
+
+
+''
+' Cell i's smooth glyph: the font at size n with AA, cropped to its ink and
+' tinted fg (CHARMAP_SGLYPH = 1 when there is none).
+'
+SUB CHARMAP_smooth_build (i AS INTEGER, n AS INTEGER, fg AS _UNSIGNED LONG)
+    DIM fh AS LONG, img AS LONG, w AS INTEGER, h AS INTEGER, y AS INTEGER, lh AS INTEGER
+    DIM m AS _MEM, o AS _OFFSET, e AS _OFFSET
+    CHARMAP_SGLYPH(i) = 1
+    IF CHARMAP_CODEPOINT(i) < 0 THEN EXIT SUB
+    fh = FONT_LIST_get_handle&(CHARMAP.cacheFontIdx%, n, "", CHARMAP.cacheMono%, TRUE)
+    IF fh < 1 THEN EXIT SUB
+    img = CHARMAP_ink_glyph&(fh, CHARMAP_cell_str$(i, FALSE), w, h, y, lh)
+    _MAPUNICODE 1 TO 1
+    IF img >= -1 THEN EXIT SUB
+    m = _MEMIMAGE(img) ' (white with the font's alpha -> fg, the alpha kept)
+    e = m.OFFSET + m.SIZE
+    FOR o = m.OFFSET TO e - 4 STEP 4
+        _MEMPUT m, o, _BLUE32(fg) AS _UNSIGNED _BYTE
+        _MEMPUT m, o + 1, _GREEN32(fg) AS _UNSIGNED _BYTE
+        _MEMPUT m, o + 2, _RED32(fg) AS _UNSIGNED _BYTE
+    NEXT o
+    _MEMFREE m
+    CHARMAP_SGLYPH(i) = img
+    CHARMAP_SGLYPH_W(i) = w
+    CHARMAP_SGLYPH_H(i) = h
+    CHARMAP_SGLYPH_YOFF(i) = y
+END SUB
+
+
+''
+' Cell i's string for _PRINTSTRING in a TrueType (or built-in) font: a
+' codepoint goes through _MAPUNICODE slot 1 (put it back with _MAPUNICODE 1 TO 1).
+'
+FUNCTION CHARMAP_cell_str$ (i AS INTEGER, builtIn AS INTEGER)
+    DIM cp AS LONG
+    IF i >= CHARMAP_UNI_BASE THEN
+        cp = CHARMAP_CODEPOINT(i)
+    ELSEIF builtIn THEN ' (QB64-PE's own fonts are CP437)
+        IF i = 0 THEN CHARMAP_cell_str$ = " " ELSE CHARMAP_cell_str$ = CHR$(i)
+        EXIT FUNCTION
+    ELSEIF i = 0 THEN
+        cp = &H0020& ' (NULL: a space)
+    ELSE
+        cp = CHARMAP_cp437_to_unicode&(i)
+    END IF
+    _MAPUNICODE cp TO 1
+    CHARMAP_cell_str$ = CHR$(1)
+END FUNCTION
+
+
+''
+' ch in font fh, white on transparent, cropped to its ink: the image (0 = it
+' failed), its size gw x gh, its top gy below the line's top, and lineH = the
+' font's line height. A blank glyph is a 1 x 1 transparent image at 0. A padded
+' buffer first: many TrueType fonts draw past their line box, and their
+' internal leading would waste cell space.
+'
+FUNCTION CHARMAP_ink_glyph& (fh AS LONG, ch AS STRING, gw AS INTEGER, gh AS INTEGER, gy AS INTEGER, lineH AS INTEGER)
+    DIM oldDest AS LONG, r AS LONG, img AS LONG, cw AS INTEGER
+    DIM w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER
+    DIM x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS INTEGER
+    DIM m AS _MEM, o AS _OFFSET
+    oldDest = _DEST
+    r = _NEWIMAGE(1, 1, 32)
+    IF r >= -1 THEN EXIT FUNCTION
+    _DEST r: _FONT fh
+    _CONTROLCHR OFF
+    cw = _PRINTWIDTH(ch)
+    lineH = _UFONTHEIGHT
+    _CONTROLCHR ON
+    _DEST oldDest
+    _FREEIMAGE r
+    IF cw < 1 THEN cw = 1
+    IF lineH < 1 THEN lineH = 1
+
+    w = cw + 4: h = lineH + 4
+    r = _NEWIMAGE(w, h, 32)
+    IF r >= -1 THEN EXIT FUNCTION
+    _DEST r
+    CLS , _RGBA32(0, 0, 0, 0)
+    _FONT fh
+    COLOR _RGB32(255, 255, 255), _RGBA32(0, 0, 0, 0)
+    _CONTROLCHR OFF
+    _PRINTSTRING (0, 0), ch
+    _CONTROLCHR ON
+    _DEST oldDest
+
+    x1 = w: y1 = h: x2 = -1: y2 = -1
+    m = _MEMIMAGE(r)
+    FOR y = 0 TO h - 1
+        o = m.OFFSET + y * w * 4 + 3
+        FOR x = 0 TO w - 1
+            IF _MEMGET(m, o, _UNSIGNED _BYTE) THEN
+                IF x < x1 THEN x1 = x
+                IF x > x2 THEN x2 = x
+                IF y < y1 THEN y1 = y
+                y2 = y
+            END IF
+            o = o + 4
+        NEXT x
+    NEXT y
+    _MEMFREE m
+
+    IF x2 < 0 THEN ' (blank)
+        _FREEIMAGE r
+        img = _NEWIMAGE(1, 1, 32)
+        IF img < -1 THEN _DEST img: CLS , _RGBA32(0, 0, 0, 0): _DEST oldDest
+        gw = 1: gh = 1: gy = 0
+        CHARMAP_ink_glyph& = img
+        EXIT FUNCTION
+    END IF
+    gw = x2 - x1 + 1: gh = y2 - y1 + 1: gy = y1
+    img = _NEWIMAGE(gw, gh, 32)
+    IF img < -1 THEN
+        _DONTBLEND img ' (raw copy: a blend onto the fresh image greys soft / AA pixels - memory qb64-blend-onto-transparent-greys)
+        _PUTIMAGE (0, 0)-(gw - 1, gh - 1), r, img, (x1, y1)-(x2, y2)
+        _BLEND img
+    ELSE
+        img = 0
+    END IF
+    _FREEIMAGE r
+    CHARMAP_ink_glyph& = img
+END FUNCTION
 
 
 ''
@@ -777,17 +1121,13 @@ SUB CHARMAP_rebuild_cache ()
     DIM fSize     AS INTEGER
     DIM fMono     AS INTEGER
     DIM fHandle   AS LONG
-    DIM ch        AS STRING
     DIM tmpImg    AS LONG
-    DIM oldDest   AS LONG
-    DIM charW     AS INTEGER
     DIM charH     AS INTEGER
     DIM i         AS INTEGER
     DIM maxGlyphW AS INTEGER
     DIM maxGlyphH AS INTEGER
     DIM oldCellW  AS INTEGER
     DIM oldCellH  AS INTEGER
-    DIM prevFont  AS LONG
     ' Use the current text bar font settings
     'TEXT_BAR_ensure_char_mode_safe_font ' REMOVED: let user keep their chosen font
     fIdx%  = TEXT_BAR.selectedFontIdx%
@@ -922,148 +1262,20 @@ SUB CHARMAP_rebuild_cache ()
             _CONTINUE
         END IF
 
-        ' Build the render string and choose render method
-        DIM useMapUnicode AS INTEGER
-        useMapUnicode% = FALSE
-        IF isUnicode% THEN
-            ' _UPRINTSTRING cannot render PUA — use _MAPUNICODE + _PRINTSTRING
-            _MAPUNICODE cellCP& TO 1
-            ch$            = CHR$(1)
-            useMapUnicode% = TRUE
-        ELSEIF isBuiltInFont% THEN
-            ' Built-in QB64-PE fonts handle CP437 natively with _PRINTSTRING
-            IF i% = 0 THEN
-                ch$ = CHR$(32)      ' Render space for char 0 (NULL)
-            ELSE
-                ch$ = CHR$(i%)
-            END IF
-        ELSE
-            ' TTF/OTF font in CP437 mode — map Unicode codepoint, same as Unicode path
-            DIM cp437Uni AS LONG
-            IF i% = 0 THEN
-                cp437Uni& = &H0020& ' space
-            ELSE
-                cp437Uni& = CHARMAP_cp437_to_unicode&(i%)
-            END IF
-            _MAPUNICODE cp437Uni& TO 1
-            ch$            = CHR$(1)
-            useMapUnicode% = TRUE
-        END IF
-
-        ' Measure glyph
-        tmpImg&  = _NEWIMAGE(1, 1, 32)
-        oldDest& = _DEST
-        _DEST tmpImg&
-        prevFont& = _FONT
-        _FONT fHandle&
-        _CONTROLCHR OFF
-        charW% = _PRINTWIDTH(ch$)
-        charH% = _UFONTHEIGHT
-        _CONTROLCHR ON
-        _FONT prevFont&
-        _DEST oldDest&
-        IF tmpImg& < -1 THEN SAFE_FREEIMAGE tmpImg&
-
-        IF charW% < 1 THEN charW% = 1
-        IF charH% < 1 THEN charH% = 1
-
-        ' Render glyph into a padded buffer, then ink-crop to the actual
-        ' visible bounding box.  Many TTF/OTF fonts include internal leading
-        ' (blank rows at the top of _UFONTHEIGHT) that would otherwise waste
-        ' cell space and make glyphs look clipped or vertically offset.
-        DIM padH      AS INTEGER
-        DIM renderImg AS LONG
-        DIM inkMinX   AS INTEGER, inkMinY AS INTEGER
-        DIM inkMaxX   AS INTEGER, inkMaxY AS INTEGER
-        DIM scanX     AS INTEGER, scanY AS INTEGER
-        DIM scanC     AS _UNSIGNED LONG
-        DIM inkW      AS INTEGER, inkH AS INTEGER
-
-        padH%      = 4            ' extra rows above + below to catch any overflow
-        renderImg& = _NEWIMAGE(charW% + 4, charH% + padH%, 32)
-        IF renderImg& >= -1 THEN
-            CHARMAP_GLYPH(i%) = 0
-            _CONTINUE
-        END IF
-        oldDest& = _DEST
-        _DEST renderImg&
-        CLS , _RGBA32(0, 0, 0, 0) ' Transparent background
-        prevFont& = _FONT
-        _FONT fHandle&
-        COLOR _RGB32(255, 255, 255), _RGBA32(0, 0, 0, 0)
-        _CONTROLCHR OFF
-        _PRINTSTRING (0, 0), ch$
-        _CONTROLCHR ON
-        _FONT prevFont&
-        _DEST oldDest&
-
-        ' Scan for ink bounding box
-        inkMinX% = _WIDTH(renderImg&)
-        inkMinY% = _HEIGHT(renderImg&)
-        inkMaxX% = -1
-        inkMaxY% = -1
-        DIM scanSrc AS LONG
-        scanSrc& = _SOURCE
-        _SOURCE renderImg&
-        FOR scanY% = 0 TO _HEIGHT(renderImg&) - 1
-            FOR scanX% = 0 TO _WIDTH(renderImg&) - 1
-                scanC~& = POINT(scanX%, scanY%)
-                IF _ALPHA32(scanC~&) > 0 THEN
-                    IF scanX% < inkMinX% THEN inkMinX% = scanX%
-                    IF scanX% > inkMaxX% THEN inkMaxX% = scanX%
-                    IF scanY% < inkMinY% THEN inkMinY% = scanY%
-                    IF scanY% > inkMaxY% THEN inkMaxY% = scanY%
-                END IF
-            NEXT scanX%
-        NEXT scanY%
-        _SOURCE scanSrc&
-
-        ' If no ink found (blank glyph), store a 1x1 transparent image
-        IF inkMaxX% < 0 THEN
-            tmpImg& = _NEWIMAGE(1, 1, 32)
-            IF tmpImg& < -1 THEN
-                DIM blankDest AS LONG
-                blankDest& = _DEST
-                _DEST tmpImg&
-                CLS , _RGBA32(0, 0, 0, 0)
-                _DEST blankDest&
-            END IF
-            SAFE_FREEIMAGE renderImg&
-            CHARMAP_GLYPH(i%)      = tmpImg&
-            CHARMAP_GLYPH_W(i%)    = 1
-            CHARMAP_GLYPH_H(i%)    = 1
-            CHARMAP_GLYPH_YOFF(i%) = 0
-            IF 1 > maxGlyphW% THEN maxGlyphW% = 1
-            IF 1 > maxGlyphH% THEN maxGlyphH% = 1
-            _CONTINUE
-        END IF
-
-        ' Crop to ink bounds (both X and Y for compact cells)
-        inkW% = inkMaxX% - inkMinX% + 1
-        inkH% = inkMaxY% - inkMinY% + 1
-        IF inkW% < 1 THEN inkW% = 1
-        IF inkH% < 1 THEN inkH% = 1
-
-        tmpImg& = _NEWIMAGE(inkW%, inkH%, 32)
+        ' The glyph cropped to its ink (CHARMAP_ink_glyph&); charH = the line height
+        DIM inkW AS INTEGER, inkH AS INTEGER, inkY AS INTEGER
+        tmpImg& = CHARMAP_ink_glyph&(fHandle&, CHARMAP_cell_str$(i%, isBuiltInFont%), inkW%, inkH%, inkY%, charH%)
         IF tmpImg& >= -1 THEN
-            SAFE_FREEIMAGE renderImg&
             CHARMAP_GLYPH(i%) = 0
             _CONTINUE
         END IF
-        _DONTBLEND tmpImg& ' (raw copy: a blend onto the fresh image greys soft / AA pixels - memory qb64-blend-onto-transparent-greys)
-        _PUTIMAGE (0, 0)-(inkW% - 1, inkH% - 1), renderImg&, tmpImg&, (inkMinX%, inkMinY%)-(inkMaxX%, inkMaxY%)
-        _BLEND tmpImg&
-        SAFE_FREEIMAGE renderImg&
-
         CHARMAP_GLYPH(i%)      = tmpImg&
         CHARMAP_GLYPH_W(i%)    = inkW%
         CHARMAP_GLYPH_H(i%)    = inkH%
-        CHARMAP_GLYPH_YOFF(i%) = inkMinY%
+        CHARMAP_GLYPH_YOFF(i%) = inkY%
         IF inkW% > maxGlyphW% THEN maxGlyphW% = inkW%
         ' Track effective cell height needed: yOffset + glyph height
-        DIM neededH AS INTEGER
-        neededH% = inkMinY% + inkH%
-        IF neededH% > maxGlyphH% THEN maxGlyphH% = neededH%
+        IF inkY% + inkH% > maxGlyphH% THEN maxGlyphH% = inkY% + inkH%
     NEXT i%
 
     ' Restore _MAPUNICODE slot 1 — both Unicode and CP437+TTF paths use it
@@ -1356,10 +1568,13 @@ FUNCTION CHARMAP_hit_test_cell% (inX AS INTEGER, inY AS INTEGER)
     IF CHARMAP.gridX% < 0 OR CHARMAP.gridY% < 0 THEN EXIT FUNCTION
     IF NOT CHARMAP_is_over_area%(inX, inY) THEN EXIT FUNCTION
     mouseX = PSURF_mx%(DP_CHARMAP, inX): mouseY = PSURF_my%(DP_CHARMAP, inY)
-    ' the page indicator bar covers the grid's bottom: no (hidden) cell there
-    IF mouseY% > CHARMAP.panelY2% - 1 - CHARMAP_PAGE_INDICATOR_H THEN EXIT FUNCTION
+    ' only the viewport: the page bar and the scrollbars cover the grid's edges -
+    ' no (hidden) cell there
+    DIM vl AS INTEGER, vt AS INTEGER, vr AS INTEGER, vb AS INTEGER
+    CHARMAP_view vl, vt, vr, vb
+    IF mouseY% > vb _ORELSE mouseX% > vr THEN EXIT FUNCTION
 
-    relX% = mouseX% - CHARMAP.gridX%
+    relX% = mouseX% - CHARMAP.gridX% + CHARMAP.scrollX%
     relY% = mouseY% - CHARMAP.gridY% + CHARMAP.scrollY%
     IF relX% < 0 OR relY% < 0 THEN EXIT FUNCTION
 
@@ -1474,6 +1689,7 @@ SUB CHARMAP_handle_click (inX AS INTEGER, inY AS INTEGER, btn AS INTEGER)
     DIM cellIdx AS INTEGER
     DIM rawX AS INTEGER, rawY AS INTEGER ' (in its units at its own Scale: GUI/PANEL-SURFACE)
     rawX = PSURF_mx%(DP_CHARMAP, inX): rawY = PSURF_my%(DP_CHARMAP, inY)
+    IF btn = 1 _ANDALSO CHARMAP_sb_press%(inX, inY) THEN EXIT SUB ' (a scrollbar: its thumb taken, INPUT/MOUSE drags it)
 
     ' Check bottom bar click (mode toggle + page nav)
     DIM navY1 AS INTEGER
@@ -1678,14 +1894,15 @@ SUB CHARMAP_render ()
     ' Grid origin with 2px padding
     CHARMAP.gridX%  = x1% + 2
     CHARMAP.gridY%  = y1% + 2
-    viewportTop%    = CHARMAP.gridY%
-    viewportBottom% = CHARMAP.panelY2% - 1
-    ' Reserve space for mode toggle / page indicator bar (always visible)
-    viewportBottom% = viewportBottom% - CHARMAP_PAGE_INDICATOR_H
-    IF viewportBottom% < viewportTop% THEN viewportBottom% = viewportTop%
+    ' the grid's viewport (CHARMAP_view): above the page bar (always visible)
+    ' and the horizontal scrollbar, left of the vertical one
+    DIM viewportLeft AS INTEGER, viewportRight AS INTEGER
+    CHARMAP_view viewportLeft%, viewportTop%, viewportRight%, viewportBottom%
     maxScroll% = CHARMAP_max_scroll_y%
     IF CHARMAP.scrollY% > maxScroll% THEN CHARMAP.scrollY% = maxScroll%
     IF CHARMAP.scrollY% < 0 THEN CHARMAP.scrollY% = 0
+    IF CHARMAP.scrollX% > CHARMAP_max_scroll_x% THEN CHARMAP.scrollX% = CHARMAP_max_scroll_x%
+    IF CHARMAP.scrollX% < 0 THEN CHARMAP.scrollX% = 0
 
     ' Flash decay check
     flashActive% = FALSE
@@ -1704,6 +1921,16 @@ SUB CHARMAP_render ()
         END IF
     END IF
 
+    ' The drawn scale; smooth glyphs (AA zoom, R4-27): smN = their font size, 0 none
+    DIM smFit AS SINGLE, smK AS SINGLE, smN AS INTEGER, smKey AS STRING
+    smFit! = CHARMAP_fit_scale! * CFG.CHARMAP_ZOOM_LEVEL!
+    IF smFit! < 0.05 THEN smFit! = 0.05
+    smN% = CHARMAP_smooth_size%(smFit!, smK!)
+    IF smN% THEN
+        smKey$ = STR$(smN%) + STR$(THEME.CHARMAP_FG~&)
+        IF smKey$ <> CHARMAP_SMOOTH_KEY THEN CHARMAP_free_smooth: CHARMAP_SMOOTH_KEY = smKey$
+    END IF
+
     ' Draw cells
     DIM tmFkeys AS INTEGER
     tmFkeys% = (TM_edit_slot% <> 0)
@@ -1713,11 +1940,14 @@ SUB CHARMAP_render ()
 
         row% = idx% \ cols%
         col% = idx% MOD cols%
-        cx%  = CHARMAP.gridX% + col% * (cw% + cp%)
+        cx%  = CHARMAP.gridX% + col% * (cw% + cp%) - CHARMAP.scrollX%
         cy%  = CHARMAP.gridY% + row% * (ch% + cp%) - CHARMAP.scrollY%
 
         IF cy% + ch% - 1 < viewportTop% THEN _CONTINUE
         IF cy% > viewportBottom% THEN EXIT FOR
+        IF cx% + cw% - 1 < viewportLeft% _ORELSE cx% > viewportRight% THEN _CONTINUE
+        DIM bgLeft AS INTEGER, bgRight AS INTEGER
+        bgLeft% = _MAX(cx%, viewportLeft%): bgRight% = _MIN(cx% + cw% - 1, viewportRight%)
 
         bgTop% = cy%
         IF bgTop% < viewportTop% THEN bgTop% = viewportTop%
@@ -1743,7 +1973,7 @@ SUB CHARMAP_render ()
         END IF
 
         ' Cell background
-        LINE (cx%, bgTop%)-(cx% + cw% - 1, bgBottom%), cellBg~&, BF
+        LINE (bgLeft%, bgTop%)-(bgRight%, bgBottom%), cellBg~&, BF
 
         ' Draw glyph (centered in cell)
         IF CHARMAP_GLYPH(idx%) < -1 THEN
@@ -1756,13 +1986,24 @@ SUB CHARMAP_render ()
             DIM fitS AS SINGLE
             DIM dw   AS INTEGER, dh AS INTEGER
             ' Cells are CHARMAP_ZOOM_LEVEL times the glyph box (the cache holds
-            ' the font's own size): glyphs scale with them, nearest neighbour.
-            fitS! = CHARMAP_fit_scale! * CFG.CHARMAP_ZOOM_LEVEL!
-            IF fitS! < 0.05 THEN fitS! = 0.05
+            ' the font's own size): glyphs scale with them, nearest neighbour -
+            ' or, AA on with a TrueType font, the font at the zoomed size (smN).
+            fitS! = smFit!
+            DIM gSrc AS LONG, gYoff AS INTEGER
+            gSrc& = CHARMAP_GLYPH(idx%): gYoff% = CHARMAP_GLYPH_YOFF(idx%)
+            ' AA on + a TrueType font: the glyph rendered at the zoomed size
+            IF smN% THEN
+                IF CHARMAP_SGLYPH(idx%) = 0 THEN CHARMAP_smooth_build idx%, smN%, THEME.CHARMAP_FG~&
+                IF CHARMAP_SGLYPH(idx%) < -1 THEN
+                    gSrc& = CHARMAP_SGLYPH(idx%): gYoff% = CHARMAP_SGLYPH_YOFF(idx%)
+                    gw% = CHARMAP_SGLYPH_W(idx%): gh% = CHARMAP_SGLYPH_H(idx%)
+                    fitS! = smK!
+                END IF
+            END IF
             dw% = INT(gw% * fitS! + 0.5) : IF dw% < 1 THEN dw% = 1
             dh% = INT(gh% * fitS! + 0.5) : IF dh% < 1 THEN dh% = 1
             gx% = cx% + (cw% - dw%) \ 2
-            gy% = cy% + INT(CHARMAP_GLYPH_YOFF(idx%) * fitS! + 0.5)
+            gy% = cy% + INT(gYoff% * fitS! + 0.5)
             IF gx% < cx% THEN gx% = cx%
             IF gy% < cy% THEN gy% = cy%
 
@@ -1785,9 +2026,14 @@ SUB CHARMAP_render ()
             ' blitted as-is — no per-frame copy. (That per-pixel copy made big
             ' colour fonts cost millions of POINT/PSETs per frame.) Only mono
             ' fonts are recoloured into a temp image with the cell colour.
+            DIM gdOwned AS INTEGER
+            gdOwned% = FALSE
             IF cmIsCbf% THEN
                 glyphDest& = CHARMAP_GLYPH(idx%)
+            ELSEIF gSrc& <> CHARMAP_GLYPH(idx%) _ANDALSO cellFg~& = THEME.CHARMAP_FG~& THEN
+                glyphDest& = gSrc& ' (a smooth glyph is already tinted CHARMAP_FG)
             ELSE
+                gdOwned% = TRUE
                 glyphDest& = _NEWIMAGE(gw%, gh%, 32)
                 IF glyphDest& < -1 THEN
                     DIM gdOld AS LONG
@@ -1797,7 +2043,7 @@ SUB CHARMAP_render ()
                     _DONTBLEND
                     DIM gdSrc AS LONG
                     gdSrc& = _SOURCE
-                    _SOURCE CHARMAP_GLYPH(idx%)
+                    _SOURCE gSrc&
                     FOR py% = 0 TO gh% - 1
                         FOR px% = 0 TO gw% - 1
                             srcColor~& = POINT(px%, py%)
@@ -1816,9 +2062,9 @@ SUB CHARMAP_render ()
 
                 ' Clip glyph blit to this cell so oversized glyphs cannot bleed
                 ' into adjacent UI columns (e.g., edit bar on the right).
-                clipX1% = cx%
+                clipX1% = bgLeft%
                 clipY1% = bgTop%
-                clipX2% = cx% + cw% - 1
+                clipX2% = bgRight%
                 clipY2% = bgBottom%
 
                 ' Clip the drawn (dw x dh) rect to the cell, then map the
@@ -1840,14 +2086,15 @@ SUB CHARMAP_render ()
                 IF vX1% <= vX2% AND vY1% <= vY2% AND srcX1% <= srcX2% AND srcY1% <= srcY2% THEN
                     _PUTIMAGE (vX1%, vY1%)-(vX2%, vY2%), glyphDest&, oldDest&, (srcX1%, srcY1%)-(srcX2%, srcY2%)
                 END IF
-                IF NOT cmIsCbf% THEN SAFE_FREEIMAGE glyphDest&   ' CBF blits the cache image itself — never free it here
+                IF gdOwned% THEN SAFE_FREEIMAGE glyphDest&   ' (CBF and smooth glyphs blit the cache image itself — never free it here)
             END IF
         END IF
 
         ' SHOW PAGES: a line over each page's first row
-        IF CFG.CHARMAP_SHOW_PAGES% _ANDALSO col% = 0 _ANDALSO idx% > 0 _ANDALSO idx% >= CHARMAP_UNI_BASE THEN
-            IF (idx% - CHARMAP_UNI_BASE) MOD CHARMAP_CELL_COUNT = 0 _ANDALSO cy% - 1 >= viewportTop% THEN
-                LINE (CHARMAP.gridX%, cy% - 1)-(CHARMAP.gridX% + cols% * (cw% + cp%) - cp% - 1, cy% - 1), THEME.CHARMAP_SELECTED_BG~&
+        ' (drawn from the first column in view: scrolled sideways, column 0 is not)
+        IF CFG.CHARMAP_SHOW_PAGES% _ANDALSO col% = CHARMAP.scrollX% \ (cw% + cp%) _ANDALSO idx% - col% > 0 _ANDALSO idx% - col% >= CHARMAP_UNI_BASE THEN
+            IF (idx% - col% - CHARMAP_UNI_BASE) MOD CHARMAP_CELL_COUNT = 0 _ANDALSO cy% - 1 >= viewportTop% THEN
+                LINE (viewportLeft%, cy% - 1)-(viewportRight%, cy% - 1), THEME.CHARMAP_SELECTED_BG~&
             END IF
         END IF
 
@@ -1855,82 +2102,44 @@ SUB CHARMAP_render ()
         IF cp% > 0 THEN
             gridFg~& = THEME.CHARMAP_GRID_FG~&
             IF col% < cols% - 1 AND idx% + 1 < CHARMAP_N THEN
-                LINE (cx% + cw%, bgTop%)-(cx% + cw%, bgBottom%), gridFg~&
+                IF cx% + cw% >= viewportLeft% _ANDALSO cx% + cw% <= viewportRight% THEN LINE (cx% + cw%, bgTop%)-(cx% + cw%, bgBottom%), gridFg~&
             END IF
             IF idx% + cols% < CHARMAP_N THEN
                 IF cy% + ch% >= viewportTop% AND cy% + ch% <= viewportBottom% THEN
-                    LINE (cx%, cy% + ch%)-(cx% + cw% - 1, cy% + ch%), gridFg~&
+                    LINE (bgLeft%, cy% + ch%)-(bgRight%, cy% + ch%), gridFg~&
                 END IF
             END IF
         END IF
         ' TEXTMODE: the F-key set's characters outlined (TOOLS/TEXTMODE-EDIT)
         IF tmFkeys% _ANDALSO idx% < CHARMAP_UNI_BASE THEN
-            IF TM_fkey_of%(idx%) THEN LINE (cx%, bgTop%)-(cx% + cw% - 1, bgBottom%), THEME.CHARMAP_FLASH_FG~&, B
+            IF TM_fkey_of%(idx%) THEN LINE (bgLeft%, bgTop%)-(bgRight%, bgBottom%), THEME.CHARMAP_FLASH_FG~&, B
         ELSEIF tmFkeys% _ANDALSO TM_c64_pua_set%(CHARMAP_CODEPOINT(idx%)) >= 0 THEN
             ' (a C=64 font's screen-code pages: U+E000 / U+EE00 + code)
-            IF TM_fkey_of%(CHARMAP_CODEPOINT(idx%) AND 255) THEN LINE (cx%, bgTop%)-(cx% + cw% - 1, bgBottom%), THEME.CHARMAP_FLASH_FG~&, B
+            IF TM_fkey_of%(CHARMAP_CODEPOINT(idx%) AND 255) THEN LINE (bgLeft%, bgTop%)-(bgRight%, bgBottom%), THEME.CHARMAP_FLASH_FG~&, B
         END IF
     NEXT idx%
 
-    ' Draw a slim scroll thumb when not all rows fit in the panel.
-    IF maxScroll% > 0 THEN
-        DIM trackX      AS INTEGER
-        DIM trackY      AS INTEGER
-        DIM trackW      AS INTEGER
-        DIM trackH      AS INTEGER
-        DIM thumbH      AS INTEGER
-        DIM thumbY      AS INTEGER
-        DIM thumbRange  AS INTEGER
-        DIM scrollRatio AS SINGLE
-        DIM visibleRows AS INTEGER
-        DIM totalRows   AS INTEGER
-        DIM gridRight   AS INTEGER
-        DIM sbOpacity   AS INTEGER
-        DIM trackColor  AS _UNSIGNED LONG
-        DIM thumbColor  AS _UNSIGNED LONG
-
-        trackW% = THEME.CHARMAP_SCROLLBAR_WIDTH%
-        IF trackW% < 1 THEN trackW% = 1
-        IF trackW% > 8 THEN trackW% = 8
-        gridRight% = CHARMAP.gridX% + cols% * cw% + (cols% - 1) * cp% - 1
-        ' Place scrollbar immediately to the right of the last cell, not on top of it.
-        trackX% = gridRight% + 1
-        IF trackX% + trackW% - 1 > CHARMAP.panelX2% - 1 THEN
-            trackX% = CHARMAP.panelX2% - trackW%
+    ' The scrollbars (CHARMAP_sb_geom): a slim thumb on a track - right of the
+    ' grid when its rows don't all fit, under it when its columns don't (R4-28)
+    DIM sbAxis AS INTEGER, sbOpacity AS INTEGER
+    DIM trackX AS INTEGER, trackY AS INTEGER, trackW AS INTEGER, trackH AS INTEGER, thumbP AS INTEGER, thumbL AS INTEGER
+    DIM trackColor AS _UNSIGNED LONG, thumbColor AS _UNSIGNED LONG
+    sbOpacity% = THEME.CHARMAP_SCROLLBAR_OPACITY%
+    IF sbOpacity% < 0 THEN sbOpacity% = 0
+    IF sbOpacity% > 255 THEN sbOpacity% = 255
+    trackColor~& = THEME_fade~&(THEME.CHARMAP_SCROLLBAR_BG~&, sbOpacity%)
+    thumbColor~& = THEME_fade~&(THEME.CHARMAP_SCROLLBAR_FG~&, sbOpacity%)
+    FOR sbAxis% = 1 TO 2
+        CHARMAP_sb_geom sbAxis%, trackX%, trackY%, trackW%, trackH%, thumbP%, thumbL%
+        IF trackW% > 0 THEN
+            LINE (trackX%, trackY%)-(trackX% + trackW% - 1, trackY% + trackH% - 1), trackColor~&, BF
+            IF sbAxis% = 1 THEN
+                LINE (trackX%, thumbP%)-(trackX% + trackW% - 1, thumbP% + thumbL% - 1), thumbColor~&, BF
+            ELSE
+                LINE (thumbP%, trackY%)-(thumbP% + thumbL% - 1, trackY% + trackH% - 1), thumbColor~&, BF
+            END IF
         END IF
-        trackY% = viewportTop%
-        trackH% = viewportBottom% - viewportTop% + 1
-        IF trackH% < 8 THEN trackH% = 8
-
-        totalRows%   = CHARMAP_row_count%
-        visibleRows% = CHARMAP_max_visible_rows%
-        IF totalRows% < 1 THEN totalRows% = 1
-        IF visibleRows% < 1 THEN visibleRows% = 1
-
-        thumbH% = INT(trackH% * (visibleRows% / totalRows%))
-        IF thumbH% < 10 THEN thumbH% = 10
-        IF thumbH% > trackH% THEN thumbH% = trackH%
-
-        thumbRange% = trackH% - thumbH%
-        IF maxScroll% > 0 AND thumbRange% > 0 THEN
-            scrollRatio! = CHARMAP.scrollY% / maxScroll%
-            IF scrollRatio! < 0 THEN scrollRatio! = 0
-            IF scrollRatio! > 1 THEN scrollRatio! = 1
-            thumbY% = trackY% + INT(thumbRange% * scrollRatio!)
-        ELSE
-            thumbY% = trackY%
-        END IF
-
-        sbOpacity% = THEME.CHARMAP_SCROLLBAR_OPACITY%
-        IF sbOpacity% < 0 THEN sbOpacity% = 0
-        IF sbOpacity% > 255 THEN sbOpacity% = 255
-
-        trackColor~& = THEME_fade~&(THEME.CHARMAP_SCROLLBAR_BG~&, sbOpacity%)
-        thumbColor~& = THEME_fade~&(THEME.CHARMAP_SCROLLBAR_FG~&, sbOpacity%)
-
-        LINE (trackX%, trackY%)-(trackX% + trackW% - 1, trackY% + trackH% - 1), trackColor~&, BF
-        LINE (trackX%, thumbY%)-(trackX% + trackW% - 1, thumbY% + thumbH% - 1), thumbColor~&, BF
-    END IF
+    NEXT sbAxis%
 
     ' Bottom bar: mode toggle + page navigation (always visible)
     DIM navBarY       AS INTEGER

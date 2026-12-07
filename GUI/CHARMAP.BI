@@ -39,6 +39,7 @@ CONST CHARMAP_MAX_CELL_H = 64
 ' e.g. a 160px Amiga ColorFont — are drawn scaled down to fit (CHARMAP_fit_scale!).
 CONST CHARMAP_MAX_PANEL_FRAC = 0.25
 CONST CHARMAP_MIN_PANEL_W    = 120
+CONST CHARMAP_MIN_FLOAT_W    = 80    ' a floating map's narrowest (the bottom bar's A + PAGES); smaller than its grid it scrolls (R4-28)
 CONST CHARMAP_MAX_CBF_CELL   = 512      ' colour fonts: sanity cap on reported glyph size (mono bitmap fonts keep the 64px backstop)
 
 TYPE CHARMAP_OBJ
@@ -55,7 +56,10 @@ TYPE CHARMAP_OBJ
     cellPadding      AS INTEGER ' Padding between cells in pixels
     selectedIdx      AS INTEGER ' Currently selected glyph index (0-255, -1 = none)
     hoverIdx         AS INTEGER ' Currently hovered glyph index (-1 = none)
-    scrollY          AS INTEGER ' Vertical scroll offset (for future use)
+    scrollY          AS INTEGER ' Vertical scroll offset (its units)
+    scrollX          AS INTEGER ' Horizontal scroll offset: a window narrower than the grid (R4-28)
+    sbDrag           AS INTEGER ' a scrollbar thumb held: 1 vertical, 2 horizontal, 0 none
+    sbGrab           AS INTEGER ' where on the thumb it was taken (units from its start)
     ' Glyph cache state
     cacheValid       AS INTEGER ' TRUE when cache matches current font settings
     cacheFontIdx     AS INTEGER ' Font index used to build cache
@@ -91,6 +95,16 @@ DIM SHARED CHARMAP_GLYPH(0 TO CHARMAP_MAX_CELLS - 1) AS LONG
 DIM SHARED CHARMAP_GLYPH_W(0 TO CHARMAP_MAX_CELLS - 1) AS INTEGER    ' Actual glyph width
 DIM SHARED CHARMAP_GLYPH_H(0 TO CHARMAP_MAX_CELLS - 1) AS INTEGER    ' Actual glyph height
 DIM SHARED CHARMAP_GLYPH_YOFF(0 TO CHARMAP_MAX_CELLS - 1) AS INTEGER ' Y offset from font top (inkMinY)
+
+' Smooth zoomed glyphs (R4-27): with the Text bar's AA on and a TrueType font,
+' a cell's glyph drawn from the font rendered at the zoomed size with AA (not
+' the 1x glyph blown up), tinted CHARMAP_FG; built when the cell is first drawn
+' (CHARMAP_smooth_build). 0 = not built yet, 1 = none (the 1x glyph is drawn).
+DIM SHARED CHARMAP_SGLYPH(0 TO CHARMAP_MAX_CELLS - 1) AS LONG
+DIM SHARED CHARMAP_SGLYPH_W(0 TO CHARMAP_MAX_CELLS - 1) AS INTEGER
+DIM SHARED CHARMAP_SGLYPH_H(0 TO CHARMAP_MAX_CELLS - 1) AS INTEGER
+DIM SHARED CHARMAP_SGLYPH_YOFF(0 TO CHARMAP_MAX_CELLS - 1) AS INTEGER
+DIM SHARED CHARMAP_SMOOTH_KEY AS STRING ' the render size + FG the cache was built for
 
 ' Unicode codepoint mapping — maps cell index (0..255) to actual codepoint.
 ' In CP437 mode: CHARMAP_CODEPOINT(i) = i.  In Unicode mode: actual Unicode CP.

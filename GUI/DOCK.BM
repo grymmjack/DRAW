@@ -2011,6 +2011,10 @@ SUB DOCK_float_clamp (id AS INTEGER, barY1 AS INTEGER, dockY2 AS INTEGER)
         CASE DP_HISTORY: minW = PSURF_v%(id, HISTP_MIN_W) + 2
         CASE DP_ACTIONS: minW = PSURF_v%(id, ACTP_MIN_W) + 2
         CASE DP_LAYERS: minW = PSURF_v%(id, LAYERS_min_width%) + 2 ' not the width it had docked
+        CASE DP_CHARMAP ' no wider / taller than its whole grid (no gap past it); narrower, it scrolls (R4-28)
+            IF DPANEL(id).fw > PSURF_v%(id, CHARMAP_full_w%) + 2 THEN DPANEL(id).fw = PSURF_v%(id, CHARMAP_full_w%) + 2
+            IF DPANEL(id).fh > PSURF_v%(id, CHARMAP_full_h%(PSURF_u%(id, DPANEL(id).fw - 2))) + DOCK_float_title_h%(id) + 1 THEN DPANEL(id).fh = PSURF_v%(id, CHARMAP_full_h%(PSURF_u%(id, DPANEL(id).fw - 2))) + DOCK_float_title_h%(id) + 1
+            minW = PSURF_v%(id, CHARMAP_MIN_FLOAT_W) + 2
         CASE ELSE: minW = DOCK_panel_w%(id) + 2
     END SELECT
     IF DPANEL(id).fw < minW THEN DPANEL(id).fw = minW
@@ -3729,11 +3733,28 @@ FUNCTION DOCK_dump_state$ ()
     d = d + "CMAPC" + DOCK_n$(CHARMAP_cells_per_row%) + DOCK_n$(CHARMAP_cell_w_effective%) + DOCK_n$(CHARMAP_cell_padding_effective%) + DOCK_n$(CHARMAP.panelW%) + DOCK_n$(ABS(CHARMAP_in_row% <> 0)) + lf
     ' CMAPU uni page pages cp65 glyphW65 glyphH65: Unicode mode, its page, cell 65's codepoint and cached glyph size
     d = d + "CMAPU" + DOCK_n$(CHARMAP.unicodeMode% <> 0) + DOCK_n$(CHARMAP.unicodePage%) + DOCK_n$(CHARMAP.unicodePageCount%) + DOCK_n$(CHARMAP_CODEPOINT(65)) + DOCK_n$(CHARMAP_GLYPH_W(65)) + DOCK_n$(CHARMAP_GLYPH_H(65)) + lf
+    ' CMAPX <scrollX> <maxX> <scrollY> <maxY> <gridW> <gridH> <fullW> <fullH> (units); CMAPSB <axis> <x> <y> <w> <h>
+    ' <thumb> <len>: a scrollbar's track (viewport px) and thumb (units along it) - R4-28
+    d = d + "CMAPX" + DOCK_n$(CHARMAP.scrollX%) + DOCK_n$(CHARMAP_max_scroll_x%) + DOCK_n$(CHARMAP.scrollY%) + DOCK_n$(CHARMAP_max_scroll_y%)
+    d = d + DOCK_n$(CHARMAP_grid_w%) + DOCK_n$(CHARMAP_grid_h%) + DOCK_n$(CHARMAP_full_w%) + DOCK_n$(CHARMAP_full_h%(CHARMAP.panelW%)) + lf
+    DIM sbA AS INTEGER, sbX AS INTEGER, sbY AS INTEGER, sbW AS INTEGER, sbH AS INTEGER, sbP AS INTEGER, sbL AS INTEGER
+    FOR sbA = 1 TO 2
+        CHARMAP_sb_geom sbA, sbX, sbY, sbW, sbH, sbP, sbL
+        IF sbW > 0 THEN
+            PSURF_rect_to_view DP_CHARMAP, sbX, sbY, sbW, sbH
+            d = d + "CMAPSB" + DOCK_n$(sbA) + DOCK_n$(sbX) + DOCK_n$(sbY) + DOCK_n$(sbW) + DOCK_n$(sbH) + DOCK_n$(sbP) + DOCK_n$(sbL) + lf
+        END IF
+    NEXT sbA
+    ' CMAPS <n> <g65> <w65> <h65>: smooth zoomed glyphs (AA on + TrueType, R4-27) - their font size
+    ' (0 = none), cell 65's (0 not built, 1 none, else built) and its size
+    DIM smK AS SINGLE, smG AS LONG
+    smG = CHARMAP_SGLYPH(65): IF smG < -1 THEN smG = 2
+    d = d + "CMAPS" + DOCK_n$(CHARMAP_smooth_size%(CHARMAP_fit_scale! * CFG.CHARMAP_ZOOM_LEVEL!, smK)) + DOCK_n$(smG) + DOCK_n$(CHARMAP_SGLYPH_W(65)) + DOCK_n$(CHARMAP_SGLYPH_H(65)) + lf
     ' CMAPV <x> <y> <w> <h>: cell 65 ("A") as drawn, viewport px (GUI/PANEL-SURFACE)
     IF CHARMAP_cells_per_row% > 0 THEN
         DIM cvx AS INTEGER, cvy AS INTEGER, cvw AS INTEGER, cvh AS INTEGER
         cvw = CHARMAP_cell_w_effective%: cvh = CHARMAP_cell_h_effective%
-        cvx = CHARMAP.gridX% + (65 MOD CHARMAP_cells_per_row%) * (cvw + CHARMAP_cell_padding_effective%)
+        cvx = CHARMAP.gridX% + (65 MOD CHARMAP_cells_per_row%) * (cvw + CHARMAP_cell_padding_effective%) - CHARMAP.scrollX%
         cvy = CHARMAP.gridY% + (65 \ CHARMAP_cells_per_row%) * (cvh + CHARMAP_cell_padding_effective%) - CHARMAP.scrollY%
         PSURF_rect_to_view DP_CHARMAP, cvx, cvy, cvw, cvh
         d = d + "CMAPV" + DOCK_n$(cvx) + DOCK_n$(cvy) + DOCK_n$(cvw) + DOCK_n$(cvh) + lf
