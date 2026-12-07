@@ -485,6 +485,12 @@ TMGF=$(grep -m1 '^TMG ' "$DK_DUMP" | sed 's/.*|//')
 [[ "$G_COLS $G_ROWS $G_KIND|$TMGF" == "40 25 2|PETSCII shifted 8x8" ]] && pass "IMPORT .seq: a 40 x 25 PETSCII layer, the lower case set" || fail ".seq layer: $G_COLS x $G_ROWS kind $G_KIND font [$TMGF]"
 [[ "$C_S1|$C_S2|$C_S3|$C_S4|$C_S5" == "1 2 6|66 2|131 2|88 1|49 1" ]] && pass "... printed as a C=64 does: red A b, reversed C, CR ends RVS, white x (88), the cursor right twice, 1" || fail ".seq cells: [$C_S1] [$C_S2] [$C_S3] [$C_S4] [$C_S5]"
 screenshot "textmode-petscii"
+tm_pick 2 1
+cell_click 1 0; C_K=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-6); PAL=$(grep -m1 '^TMPAL ' "$DK_DUMP")
+[[ "$G_KIND $G_COLS $G_CH|$C_K|$PAL" == "1 80 16|1 8 1|TMPAL 16 000000 0000AA "* ]] && pass "kind ANSI on the edited layer: 80 x 25 of 8 x 16, EGA, the cells moved to the nearest colours (red -> 8, blue -> 1)" || fail "PETSCII -> ANSI: kind $G_KIND $G_COLS cols ch $G_CH cell [$C_K] [$PAL]"
+tkey ctrl+z
+cell_click 1 0; C_K=$(grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-6); PAL=$(grep -m1 '^TMPAL ' "$DK_DUMP")
+[[ "$G_KIND $G_COLS $G_CH|$C_K|$PAL" == "2 40 8|1 2 6|TMPAL 16 000000 FFFFFF "* ]] && pass "Ctrl+Z: PETSCII again, its palette and colours back" || fail "undo kind: kind $G_KIND $G_COLS cols ch $G_CH cell [$C_K] [$PAL]"
 tkey Escape
 assert_no_crash
 [[ -n "${QA_TM_KEEP:-}" ]] || rm -rf "${TM_IMP:?}"
