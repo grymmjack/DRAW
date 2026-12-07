@@ -12,6 +12,8 @@
 #   - .adf (ArtWorx): 80 columns, its palette (DAC slot 1 = entry 1, green)
 #   - .idf (iCEDraw): width from the header, RLE runs
 #   - .pcb (PCBoard @X codes): @X1F = bright white on blue
+#   - a plain text layer made first keeps its font by name while the imports
+#     rescan the font list (FONT_LIST_remap; dump TXTFONT slot chars |first|default)
 #
 # The imports go through the Text bar's [IMPORT] (the file dialog's name field;
 # LAST_DIR_IMPORT points it at the fixtures). A scratch XDG_DATA_HOME keeps the
@@ -80,12 +82,28 @@ open(os.path.join(D, "qa.idf"), "wb").write(idf)
 open(os.path.join(D, "qa.pcb"), "wb").write(b"@X1FHI@X07 there @X4Eyo@X07\r\n")
 PY
 
+# a user bitmap font named to sort after the imported fonts ("qa ..." join the
+# same tier), and a DEFAULT New Image preset that makes it the Text tool's font
+mkdir -p "$TI_DIR/data/DRAW/FONTS/ANSI Imports" "$TI_DIR/data/DRAW/NEW-IMAGE-PRESETS"
+cp "$DRAW_ROOT/ASSETS/FONTS/BITMAP/FONTRAPTION/Topaz_a1200.F16" "$TI_DIR/data/DRAW/FONTS/ANSI Imports/zz remap.F16"
+printf 'NAME=DEFAULT\nWIDTH=320\nHEIGHT=200\nTOOL=TEXT\nFONT=zz remap 8x16\nTEXTMODE=0\n' > "$TI_DIR/data/DRAW/NEW-IMAGE-PRESETS/DEFAULT.nip"
 TI_OLD_XDG_DATA="${XDG_DATA_HOME-__unset__}"
 export XDG_DATA_HOME="$TI_DIR/data"
 draw_quit; draw_settle
 DRAW_EXTRA_ARGS="--option LAST_DIR_IMPORT=$TI_DIR/files"; draw_launch 15; wait_for 1.5 "fresh, a scratch data folder"; assert_no_crash
 dk_begin
+# an ordinary text layer first, in "zz remap 8x16" (File > New's DEFAULT preset):
+# the imports below rescan + re-sort the font list (their own fonts join it, ahead
+# of it), and its characters must keep their font (R4-3)
+rm -f "$DK_DUMP.newimg"; key ctrl+n; wait_for 1.5 "File > New (DEFAULT: the Text tool in zz remap)"
+read -r _ _ NOX NOY NOW NOH <<< "$(grep -m1 '^NEWIMGC OK ' "$DK_DUMP.newimg" 2>/dev/null)"
+if [[ -n "$NOH" ]]; then click $(( NOX + NOW / 2 )) $(( NOY + NOH / 2 )); else key Return; fi
+wait_for 1.0 "made"; dk_park; dk_settle
 key t; wait_for 0.6 "text tool"; dk_park; dk_settle; tm_read
+cv_click 10 10; type_text "Font"; wait_for 0.5 "typed"; key Escape; wait_for 0.5 "committed"; dk_park; dk_settle
+TF_SLOT=$(grep -m1 '^TXTFONT ' "$DK_DUMP" | awk '{print $2}')
+TF_BEFORE=$(grep -m1 '^TXTFONT ' "$DK_DUMP" | sed 's/^[^|]*|//')
+[[ "$TF_BEFORE" == "zz remap 8x16|"* ]] && pass "a plain text layer in zz remap 8x16 (sorted after where the imports land)" || fail "plain layer font: [$TF_BEFORE] (the DEFAULT preset's FONT did not take?)"
 tm_click 1
 (( TM_ON == -1 )) && pass "TEXTMODE on" || fail "TEXTMODE: on=$TM_ON"
 
@@ -134,7 +152,9 @@ if tm_import qa.pcb; then
     screenshot "textmode-import-pcb"
 fi
 
-key Escape; wait_for 0.4 "done"
+key Escape; wait_for 0.4 "done"; dk_park; dk_settle
+TF_AFTER=$(grep -m1 "^TXTFONT ${TF_SLOT:-x} " "$DK_DUMP" | sed 's/^[^|]*|//')
+[[ -n "$TF_BEFORE" && "$TF_BEFORE" != *"?"* && "$TF_AFTER" == "$TF_BEFORE" ]] && pass "the plain text layer keeps its font through the rescans ($TF_AFTER)" || fail "text layer font: before [$TF_BEFORE] after [$TF_AFTER]"
 assert_no_crash
 assert_window_exists
 DRAW_EXTRA_ARGS=""

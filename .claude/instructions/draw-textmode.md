@@ -149,6 +149,12 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   - The file's own font (XBIN / ADF / IDF, `ANS_IMPORT_GLYPHS`) is written by
     `ANS_import_font_to_user%` to `<data>/FONTS/ANSI Imports/<name>.Fhh` (`ANS_IMPORT_FONTPATH`),
     the list rescanned, and `TM_font_at_path$` makes it the layer's font. 512 glyphs: the first 256.
+    A rescan re-sorts FONT_LIST (an imported bitmap font joins tier 2, ahead of every system TTF
+    and any later-named bitmap font), so `FONT_LIST_scan` keeps each old index's name + path
+    (`FONT_LIST_OLD_KEY`) and `FONT_LIST_remap` re-points every live holder: text layers'
+    `fontIdx` + `TL_FONT_IDX`, the Text bar's selected / picked font, the text clipboard,
+    `SS_TEXT`, and drops the handle + char map caches. Undo payloads and `.draw` files still
+    store raw indices (pre-existing). QA dump `TXTFONT slot chars |first char's font|default`.
   - Else the SAUCE font (TInfoS) picks one (`TM_sauce_font$`, by prefix, must `TM_font_fits%`):
     IBM VGA50 / EGA43 → QB64 8x8, IBM EGA → 8x14, IBM VGA → 8x16, Amiga Topaz 1 / 2, P0T-NOoDLE,
     MicroKnight, mOsOul, C64 PETSCII unshifted / shifted. None for ATASCII. Else 8x8 / 8x16 from

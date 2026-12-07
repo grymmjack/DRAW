@@ -27,7 +27,15 @@ SUB FONT_LIST_scan ()
     ' A re-scan reuses the slots: clear them, since no adder sets every field - a
     ' bitmap font landing where a TheDraw face was kept isTdfFont and could not be
     ' used as a TEXTMODE font (an ArtWorx import's own font, 2026-12-07).
-    DIM fsBlank AS FONT_ENTRY, fsI AS INTEGER
+    DIM fsBlank AS FONT_ENTRY, fsI AS INTEGER, fsOld AS INTEGER
+    ' ...and remember what each old index was: the list is re-sorted, so every
+    ' index held elsewhere (text layers' characters, the Text bar, the clipboard)
+    ' is remapped afterwards (FONT_LIST_remap)
+    fsOld = FONT_LIST_COUNT%
+    IF fsOld > 0 THEN
+        REDIM FONT_LIST_OLD_KEY(0 TO fsOld - 1) AS STRING
+        FOR fsI = 0 TO fsOld - 1: FONT_LIST_OLD_KEY(fsI) = FONT_LIST_key$(fsI): NEXT fsI
+    END IF
     FOR fsI = 0 TO FONT_LIST_COUNT% - 1: FONT_LIST(fsI) = fsBlank: NEXT fsI
     FONT_LIST_COUNT% = 0
 
@@ -129,6 +137,56 @@ SUB FONT_LIST_scan ()
 
     FONT_LIST_SCANNED% = TRUE
     _LOGINFO "FONT_LIST_scan: found" + STR$(FONT_LIST_COUNT%) + " fonts total"
+    IF fsOld > 0 THEN FONT_LIST_remap fsOld
+END SUB
+
+''
+' A font's identity across rescans: its name + file.
+FUNCTION FONT_LIST_key$ (i AS INTEGER)
+    FONT_LIST_key$ = RTRIM$(FONT_LIST(i).displayName) + "|" + RTRIM$(FONT_LIST(i).path)
+END FUNCTION
+
+''
+' After a re-scan (a font import: ANSI / XBIN font, a kit, a New Image preset's
+' font) re-sorted FONT_LIST: point every index held outside it back at the same
+' font - text layers (default + per character), the Text bar's font and picked
+' font, the text clipboard, 3D text - and drop the caches keyed by index. A font
+' that is gone falls back to QB64 8x16. (Undo payloads keep the indices they
+' were recorded with.) oldN = how many entries FONT_LIST_OLD_KEY holds.
+SUB FONT_LIST_remap (oldN AS INTEGER)
+    DIM i AS INTEGER, j AS INTEGER, k AS INTEGER, fb AS INTEGER, p AS INTEGER, c AS INTEGER, moved AS INTEGER
+    REDIM map(0 TO oldN - 1) AS INTEGER
+    fb = FONT_LIST_find_by_name%("QB64 8x16"): IF fb < 0 THEN fb = 0
+    FOR i = 0 TO oldN - 1
+        map(i) = fb
+        ' (most entries keep their place or move a little: look there first)
+        FOR k = 0 TO FONT_LIST_COUNT% - 1
+            j = (i + k) MOD FONT_LIST_COUNT%
+            IF FONT_LIST_key$(j) = FONT_LIST_OLD_KEY(i) THEN map(i) = j: EXIT FOR
+            j = i - k - 1
+            IF j >= 0 THEN
+                IF FONT_LIST_key$(j) = FONT_LIST_OLD_KEY(i) THEN map(i) = j: EXIT FOR
+            END IF
+        NEXT k
+        IF map(i) <> i THEN moved = moved + 1
+    NEXT i
+    REDIM FONT_LIST_OLD_KEY(0 TO 0) AS STRING
+    FONT_LIST_free_cache ' (handles are cached by index)
+    CHARMAP.cacheFontIdx% = -1
+    IF moved = 0 THEN EXIT SUB
+    IF TEXT_BAR.selectedFontIdx% >= 0 _ANDALSO TEXT_BAR.selectedFontIdx% < oldN THEN TEXT_BAR.selectedFontIdx% = map(TEXT_BAR.selectedFontIdx%)
+    IF TEXT_BAR.pickedFontIdx% >= 0 _ANDALSO TEXT_BAR.pickedFontIdx% < oldN THEN TEXT_BAR.pickedFontIdx% = map(TEXT_BAR.pickedFontIdx%)
+    IF SS_TEXT.fontIdx >= 0 _ANDALSO SS_TEXT.fontIdx < oldN THEN SS_TEXT.fontIdx = map(SS_TEXT.fontIdx)
+    FOR p = 1 TO TEXT_LAYER_POOL_SIZE
+        IF TEXT_LAYER_DATA(p).fontIdx >= 0 _ANDALSO TEXT_LAYER_DATA(p).fontIdx < oldN THEN TEXT_LAYER_DATA(p).fontIdx = map(TEXT_LAYER_DATA(p).fontIdx)
+        FOR c = 0 TO _MIN(TEXT_LAYER_DATA(p).charCount, TEXT_LAYER_MAX_CHARS) - 1
+            IF TL_FONT_IDX(p, c) >= 0 _ANDALSO TL_FONT_IDX(p, c) < oldN THEN TL_FONT_IDX(p, c) = map(TL_FONT_IDX(p, c))
+        NEXT c
+    NEXT p
+    FOR c = 0 TO _MIN(TEXT_CLIP_COUNT, TEXT_LAYER_MAX_CHARS) - 1
+        IF TEXT_CLIP_FONT_IDX(c) >= 0 _ANDALSO TEXT_CLIP_FONT_IDX(c) < oldN THEN TEXT_CLIP_FONT_IDX(c) = map(TEXT_CLIP_FONT_IDX(c))
+    NEXT c
+    _LOGINFO "FONT_LIST_remap:" + STR$(moved) + " of" + STR$(oldN) + " font indices moved; text layers / Text bar / clipboard remapped"
 END SUB
 
 

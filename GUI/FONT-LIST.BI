@@ -61,6 +61,7 @@ END TYPE
 DIM SHARED FONT_LIST(0 TO FONT_LIST_TOTAL_MAX - 1) AS FONT_ENTRY
 DIM SHARED FONT_LIST_COUNT   AS INTEGER
 DIM SHARED FONT_LIST_SCANNED AS INTEGER                             ' TRUE after first scan
+REDIM SHARED FONT_LIST_OLD_KEY(0 TO 0) AS STRING                    ' each old index's FONT_LIST_key$ during a re-scan (FONT_LIST_remap)
 
 ' Font handle cache (size+style → loaded handle)
 DIM SHARED FONT_CACHE_IDX(0 TO FONT_CACHE_MAX - 1)  AS INTEGER      ' Font list index
