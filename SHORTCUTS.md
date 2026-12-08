@@ -502,6 +502,7 @@ Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid 
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut the block; paste at the cursor as a float |
 | `Ctrl+Alt+V` · `Alt+S` | Paste as a stamp · float a copy of the block as a stamp |
 | `Space` (stamp) · `T` / `O` / `U` | Stamp a copy here · float blend: transparent / over / under |
+| Mouse (stamp) | The stamp follows the pointer · `L-Click` stamps it there · `L-Drag` stamps at every cell it passes (one undo step per press) · `Enter` / `Esc` done |
 | `Alt+F` | Fill the block with the character and FG / BG |
 | `Alt+E` | Erase the block (null cells - black) |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo within the editing session (afterwards the whole session is one undo step) |

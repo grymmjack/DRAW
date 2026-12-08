@@ -819,11 +819,22 @@ END SUB
 ' there), another TEXTMODE layer (re-edited), or, with TEXTMODE on, anywhere
 ' else (a new TEXTMODE layer). FALSE leaves the click to the Text tool.
 FUNCTION TM_mouse_press% (x AS LONG, y AS LONG)
-    DIM s AS INTEGER, li AS INTEGER, c AS INTEGER, r AS INTEGER
+    DIM s AS INTEGER, li AS INTEGER, c AS INTEGER, r AS INTEGER, mv AS INTEGER
     s = TM_edit_slot%
     IF s THEN
         TM_cell_at s, x, y, c, r
         TM_mouse_press% = TRUE
+        ' a stamp float: the mouse paints with it (R4-34) - this cell now, the
+        ' cells a drag enters next; one undo step a press. Off the grid: nothing.
+        IF TMFLT.active _ANDALSO TMFLT.stamp THEN
+            IF TM_on_grid%(s, x, y) THEN
+                TM_stamp_follow s, x, y, mv ' (to where the pointer is)
+                TM_stamp_undo s
+                TM_float_stamp s
+                TMFLT.mouse = TRUE: TMSEL.drag = 3
+            END IF
+            EXIT FUNCTION
+        END IF
         ' on a marked block (or the float): pick it up and move it (a Shift
         ' marking counts as marked)
         IF TMSEL.state = TM_SEL_MARKING _ANDALSO TMSEL.byShift THEN TM_sel_fix
@@ -859,9 +870,16 @@ END FUNCTION
 ' The mouse held on the grid being edited: leaving the cell it went down on
 ' marks a block from there (MOUSE_tool_text).
 SUB TM_mouse_drag (x AS LONG, y AS LONG)
-    DIM s AS INTEGER, c AS INTEGER, r AS INTEGER
+    DIM s AS INTEGER, c AS INTEGER, r AS INTEGER, mv AS INTEGER
     s = TM_edit_slot%
     IF s = 0 _ORELSE TMSEL.drag = 0 THEN EXIT SUB
+    IF TMSEL.drag = 3 THEN ' stamping: a stamp at each cell entered
+        IF TMFLT.active _ANDALSO TM_on_grid%(s, x, y) THEN
+            TM_stamp_follow s, x, y, mv
+            IF mv THEN TMFLT_BASE = TM_CELLS(s)
+        END IF
+        EXIT SUB
+    END IF
     TM_cell_at s, x, y, c, r
     IF TMSEL.drag = 2 THEN ' moving the float
         IF TMFLT.active _ANDALSO (TMFLT.dc0 + c - TMSEL.pc <> TMFLT.c _ORELSE TMFLT.dr0 + r - TMSEL.pr <> TMFLT.r) THEN
@@ -979,6 +997,8 @@ END SUB
 SUB TM_float_begin (s AS INTEGER, c AS INTEGER, r AS INTEGER, stamp AS INTEGER)
     TMFLT_BASE = TM_CELLS(s)
     TMFLT.active = TRUE: TMFLT.c = c: TMFLT.r = r: TMFLT.stamp = stamp
+    TMFLT.mouse = FALSE
+    TM_stamp_hover_init s
     TM_float_place s
 END SUB
 
@@ -1014,13 +1034,13 @@ END SUB
 ' Alt+S: a copy of the marked block floats (stamp mode) - the block stays.
 SUB TM_block_stamp (s AS INTEGER)
     DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER
-    IF TMFLT.active THEN TMFLT.stamp = TRUE: STATUS_flash "TEXTMODE STAMP: SPACE STAMPS, ENTER DONE, ESC CANCELS": EXIT SUB
+    IF TMFLT.active THEN TMFLT.stamp = TRUE: TM_stamp_hover_init s: STATUS_flash "TEXTMODE STAMP: SPACE / CLICK / DRAG STAMPS, ENTER DONE, ESC CANCELS": EXIT SUB
     IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix
     IF TM_sel_rect%(s, c1, r1, c2, r2) = FALSE THEN STATUS_flash "TEXTMODE: MARK A BLOCK FIRST (ALT+B)": EXIT SUB
     TEXT_UNDO_push
     TMFLT_BLK = TM_copy_rect$(s, c1, r1, c2, r2)
     TM_float_begin s, c1, r1, TRUE
-    STATUS_flash "TEXTMODE STAMP: SPACE STAMPS, ENTER DONE, ESC CANCELS"
+    STATUS_flash "TEXTMODE STAMP: SPACE / CLICK / DRAG STAMPS, ENTER DONE, ESC CANCELS"
     SOUND_play SND_MENU_SELECT
 END SUB
 
@@ -1051,6 +1071,86 @@ SUB TM_float_stamp (s AS INTEGER)
     IF TMFLT.active = 0 THEN EXIT SUB
     TMFLT_BASE = TM_CELLS(s)
     SOUND_play SND_FILL
+END SUB
+
+''
+' One undo step for the next stamp (Space, a click): the grid as it is without
+' the float - an undo takes the stamp away and the float stays in stamp mode
+' (TM_float_after_undo).
+SUB TM_stamp_undo (s AS INTEGER)
+    IF TMFLT.active = 0 THEN EXIT SUB
+    TM_CELLS(s) = TMFLT_BASE
+    TEXT_UNDO_push
+    TM_float_place s
+END SUB
+
+''
+' Canvas point (x, y) lies on slot s's grid.
+FUNCTION TM_on_grid% (s AS INTEGER, x AS LONG, y AS LONG)
+    DIM gx AS LONG, gy AS LONG
+    IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    gx = x - TEXT_LAYER_DATA(s).startX: gy = y - TEXT_LAYER_DATA(s).startY
+    TM_on_grid% = gx >= 0 _ANDALSO gy >= 0 _ANDALSO gx < CLNG(TM(s).cols) * TM(s).cellW _ANDALSO gy < CLNG(TM(s).rows) * TM(s).cellH
+END FUNCTION
+
+''
+' The stamp float follows the pointer (R4-34): centred on the pointer's cell.
+' moved = TRUE when the pointer is on another cell than at the last follow.
+SUB TM_stamp_follow (s AS INTEGER, x AS LONG, y AS LONG, moved AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, nc AS INTEGER, nr AS INTEGER
+    moved = FALSE
+    IF TMFLT.active = 0 _ORELSE TMFLT.stamp = 0 THEN EXIT SUB
+    TM_cell_at s, x, y, c, r
+    IF c = TMFLT.hc _ANDALSO r = TMFLT.hr THEN EXIT SUB
+    TMFLT.hc = c: TMFLT.hr = r
+    nc = c - (TM_block_w%(TMFLT_BLK) - 1) \ 2: nr = r - (TM_block_h%(TMFLT_BLK) - 1) \ 2
+    IF nc <> TMFLT.c _ORELSE nr <> TMFLT.r THEN TM_float_move s, nc - TMFLT.c, nr - TMFLT.r
+    moved = TRUE
+END SUB
+
+''
+' A stamp starts: the pointer's cell now, so the float follows it only once the
+' mouse moves to another cell (Alt+S with the mouse resting on the grid leaves
+' the float where the keys put it).
+SUB TM_stamp_hover_init (s AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER
+    TMFLT.hc = -1: TMFLT.hr = -1
+    IF TM_on_grid%(s, MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%) = 0 THEN EXIT SUB
+    TM_cell_at s, MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%, c, r
+    TMFLT.hc = c: TMFLT.hr = r
+END SUB
+
+''
+' The pointer over the canvas with no button down, the Text tool on
+' (MOUSE_dispatch_tool_release): a stamp float follows it.
+SUB TM_mouse_hover (x AS LONG, y AS LONG)
+    DIM s AS INTEGER, moved AS INTEGER
+    IF TMFLT.active = 0 _ORELSE TMFLT.stamp = 0 THEN EXIT SUB
+    s = TM_edit_slot%
+    IF s = 0 THEN EXIT SUB
+    IF TM_on_grid%(s, x, y) = 0 THEN EXIT SUB
+    TM_stamp_follow s, x, y, moved ' (TM_float_move redraws when it moves)
+END SUB
+
+''
+' Text undo / redo with a float up (TEXT_UNDO_undo / _redo). Before: a stamp
+' float comes off the grid, so the step saved for redo is the grid without it.
+' After: a stamp float floats on over the grid as it now is; a float being
+' moved is gone (the step put the grid back as it was).
+SUB TM_float_before_undo (s AS INTEGER)
+    IF TMFLT.active = 0 _ORELSE TMFLT.stamp = 0 _ORELSE TM_edit_slot% <> s THEN EXIT SUB
+    TM_CELLS(s) = TMFLT_BASE
+END SUB
+
+SUB TM_float_after_undo (s AS INTEGER)
+    IF TMFLT.active = 0 _ORELSE TM_edit_slot% <> s THEN EXIT SUB
+    IF TMFLT.stamp THEN
+        TMFLT_BASE = TM_CELLS(s)
+        TM_float_place s
+    ELSE
+        TMFLT.active = FALSE: TMFLT_BASE = ""
+        IF TMSEL.drag = 2 THEN TMSEL.drag = 0
+    END IF
 END SUB
 
 ''
@@ -1130,6 +1230,7 @@ SUB TM_block_paste (s AS INTEGER, stamp AS INTEGER)
     TEXT_UNDO_push
     TMFLT_BLK = blk
     TM_float_begin s, TM(s).curCol, TM(s).curRow, stamp
+    IF stamp THEN STATUS_flash "TEXTMODE STAMP: SPACE / CLICK / DRAG STAMPS, ENTER DONE, ESC CANCELS"
     SOUND_play SND_MENU_SELECT
 END SUB
 
@@ -1434,7 +1535,11 @@ FUNCTION TM_keyboard%
         zNow = _KEYDOWN(122) _ORELSE _KEYDOWN(90)
         yNow = _KEYDOWN(121) _ORELSE _KEYDOWN(89)
     END IF
-    IF (zNow _ANDALSO zWas = 0) _ORELSE (yNow _ANDALSO yWas = 0) THEN TM_float_drop: TM_sel_clear
+    ' (a float being moved goes down first; a stamp floats on over the grid the
+    ' step brings back - TM_float_before_undo / _after_undo)
+    IF (zNow _ANDALSO zWas = 0) _ORELSE (yNow _ANDALSO yWas = 0) THEN
+        IF TMFLT.active = 0 _ORELSE TMFLT.stamp = 0 THEN TM_float_drop: TM_sel_clear
+    END IF
     IF zNow _ANDALSO zWas = 0 THEN TEXT_UNDO_undo
     IF yNow _ANDALSO yWas = 0 THEN TEXT_UNDO_redo
     zWas = zNow: yWas = yNow
@@ -1738,7 +1843,7 @@ SUB TM_key (s AS INTEGER, k AS STRING)
             CASE 111, 79: TM_float_blend s, TM_BLEND_OVER: EXIT SUB ' O
             CASE 117, 85: TM_float_blend s, TM_BLEND_UNDER: EXIT SUB ' U
             CASE 32 ' Space: stamp a copy here (stamp mode)
-                IF TMFLT.stamp THEN TM_float_stamp s: EXIT SUB
+                IF TMFLT.stamp THEN TM_stamp_undo s: TM_float_stamp s: EXIT SUB
             CASE 27 ' Esc: a stamp float goes away unstamped
                 IF TMFLT.stamp THEN TM_float_cancel s: EXIT SUB
         END SELECT
@@ -1810,7 +1915,9 @@ SUB TM_key (s AS INTEGER, k AS STRING)
                 TEXT_commit
             END IF
         CASE 13 ' Enter: put the float down, else the start of the next row
-            IF TMFLT.active THEN
+            IF TMFLT.active _ANDALSO TMFLT.stamp _ANDALSO TMFLT.mouse THEN
+                TM_float_cancel s ' (stamped with the mouse: done, no stamp where the pointer left it)
+            ELSEIF TMFLT.active THEN
                 TM_float_drop
             ELSE
                 SOUND_play SND_TEXT_ENTER

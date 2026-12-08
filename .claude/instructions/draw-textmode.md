@@ -93,6 +93,26 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   are kept.
 - **Alt+X** flips a selected block or float, else swaps FG / BG (action 517). It is DRAW's EXIT
   everywhere else.
+- **Stamp with the mouse (R4-34, Rick 2026-12-07: "let the mouse paint with the stamp like a
+  custom brush").** The keyboard stamp still works, and the mouse can paint with a stamp float
+  (Alt+S, Ctrl+Alt+V) too:
+  - **Following:** the float follows the pointer, centred on its cell. `TM_mouse_hover` is called
+    from `MOUSE_dispatch_tool_release` on button-up frames with the Text tool. It only moves when
+    the pointer reaches another cell (`TMFLT.hc / hr`). `TM_stamp_hover_init` notes the pointer's
+    cell when stamping starts, so Alt+S with the mouse resting on the grid leaves the float where
+    the keys put it.
+  - **Stamping:** a press on the grid stamps (`TM_mouse_press%`: `TM_stamp_follow`,
+    `TM_stamp_undo`, `TM_float_stamp`; `TMSEL.drag = 3`). A drag stamps at every cell it enters.
+    Off the grid nothing happens. T / O / U blend as for any float.
+  - **Undo:** one step per press, and per Space. `TM_stamp_undo` pushes the grid without the
+    float. Ctrl+Z / Ctrl+Y no longer drop a stamp float. `TEXT_UNDO_undo` / `_redo` call
+    `TM_float_before_undo` (the float comes off the grid, so the redo copy has no float) and
+    `TM_float_after_undo` (a stamp floats on over the restored grid; a float being moved is
+    dropped, because the step already put the grid back).
+  - **Ending:** Esc cancels as before. Enter after the mouse has stamped (`TMFLT.mouse`) ends
+    like Esc, so no extra copy is left where the pointer happened to be. Without mouse stamps,
+    Enter puts the float down as before.
+  - QA: `textmode-stamp-mouse.sh`.
 - **Undo, two levels.** While editing, every edit calls `TEXT_UNDO_push` (the Text tool's stack:
   the whole slot serialized, grid and cursor included), and Ctrl+Z / Ctrl+Y walk it. On commit,
   `TM_session_end` records one global `HISTORY_record_textmode` step (before / after
@@ -348,5 +368,8 @@ unit cases in `textmode-unit.bas`.
 - **Every tool, unchanged:** each tool draws pixels on the layer's grid image as it would on any layer, so symmetry, selections, brushes, fills, gradients, opacity and MyPaint all work. Then the stroke becomes half-blocks at commit: the pixel record subs (`HISTORY_record_shape_common` (rect / ellipse), `_line`, `_polyline` (polygon, bezier), `_fill`, `_brush` (brush, dot, spray, eraser, smart shapes, MyPaint)) call `TM_hb_commit%(layerSlot, beforeImg, label)` first. For a TEXTMODE layer it does the work, frees `beforeImg` and returns TRUE, so the pixel record is skipped. Per half-cell, comparing `beforeImg` against the layer image (rows that did not change are skipped): the half is painted when a changed pixel lies on its middle row or column, so a 1 px line between half centres is Moebius's line at half-block resolution. It is also painted when `1 / TM_HB_AREA_DIV` of its pixels changed. The colour is the changed pixel's: alpha < 128 = clear (the eraser), else `TM_nearest%`. Then `TM_changed` on the cells' box, one `HISTORY_record_textmode` step (none when `TM_content$` did not change), and `dirty` - the re-render replaces the stroke's pixels with the grid, so a stroke off the grid leaves nothing. `HISTORY_record_transform` / `_rasterize` are not hooked.
 - **Guards lifted:** `MOUSE_dispatch_tool_hold` / `_release` no longer say "Cannot draw on text layer" on a TEXTMODE layer (`TM_hb_slot%` = 0 keeps the guard for plain text layers). `TEXT_char_mode_on_text_layer%` is FALSE on one, because its cells are not the `TL_` stream.
 - **Pointer snap (R4-32c):** `TM_hb_snap%` (first in `MOUSE_input_handler`'s snap block, before the char grid / grid snaps; Ctrl+Shift skips it). For the drawing tools on a TEXTMODE layer it moves `MOUSE.X/Y` (and `FX/FY`) to the middle of the half under the pointer. Strokes then step a half at a time and shapes' corners sit in half centres. Fill uses `UNSNAPPED_X/Y` as always.
-- **QA:** dump `TMHG slot cols rows cellW cellH startX startY up dn full` + `TMHR row |cells` (two characters a cell: 0-F / `.` clear / `##` a glyph) for the current layer when it is a TEXTMODE layer, any tool (`TM_hb_dump$`). Test `textmode-halfblock.sh`: rect + undo / redo, a 45° line with no staircase, a snapped line from off-centre points, fill, eraser, ellipse, brush, a pixel layer leaving the cells alone. Unit tests in `textmode-unit.bas` ("hb:").
-- **Still to come (R4-32d):** while the mouse is held the stroke shows as pixels; it becomes half-blocks on release.
+- **QA:** dump `TMHG slot cols rows cellW cellH startX startY up dn full` + `TMHR row |cells` (two characters a cell: 0-F / `.` clear / `##` a glyph) for the current layer when it is a TEXTMODE layer, any tool (`TM_hb_dump$`). Test `textmode-halfblock.sh`: rect + undo / redo, a 45° line with no staircase, a snapped line from off-centre points, fill, eraser, ellipse, brush, a pixel layer leaving the cells alone, the live brush (halves while held, one undo step), a rect's held preview = its result. Unit tests in `textmode-unit.bas` ("hb:").
+- **Live look (R4-32d).** The stroke shows as half-blocks while the button is down:
+  - **Freehand tools (brush, eraser, dot, spray):** `TM_hb_live_tick` runs after `MOUSE_dispatch_tool_hold` on every frame B1 is held. It hands the tool's own press snapshot (`BRUSH_HISTORY_BEFORE_IMG` with `BRUSH_HISTORY_LAYER%`, `DOT.` / `SPRAY.HISTORY_BEFORE_IMG`) to `TM_hb_live`. That runs the same diff as the commit, `TM_hb_convert%` (the commit's diff, split out), writes the cells, and marks the layer dirty, so the frame shows the grid instead of the pixels. The tool keeps painting onto the redrawn grid, and later frames convert the same halves to the same cells. The cells as the stroke began are kept in `TM_HB_LIVE_BEFORE`, keyed by layer slot, history id and snapshot handle, and reset on the press frame. `TM_hb_commit%` uses them as the undo step's "before", so a live stroke is still one step.
+  - **Shapes, lines, polygons, bezier and smart shapes:** these draw their preview into `SCREEN_render`'s canvas-sized `shpImg`. `TM_hb_quantize` (called before `TRANSPARENCY_paint_marked`, not for Move Brush) redraws that overlay as the cells will draw. It uses the same half rule, the layer's nearest palette colour, whole cells for one colour, and the font's own ▀ / ▄ ink rows (`TM_hb_ink_rows%`), because a VGA font's half blocks are not exactly half the cell. Nothing off the grid stays. The held preview and the landed shape are pixel-identical (QA).
+  - **Not live:** MyPaint (its own surface), fill (one click).

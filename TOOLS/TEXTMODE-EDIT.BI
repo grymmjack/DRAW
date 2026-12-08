@@ -112,7 +112,7 @@ TYPE TM_SEL_OBJ
     fr      AS INTEGER
     byShift AS INTEGER ' MARKING by Shift+arrows: a plain arrow ends it
     byMouse AS INTEGER ' MARKING by a mouse drag: letting go ends it
-    drag    AS INTEGER ' the mouse is down on the grid: 1 marking, 2 moving the float
+    drag    AS INTEGER ' the mouse is down on the grid: 1 marking, 2 moving the float, 3 stamping
     pc      AS INTEGER ' the cell it went down on
     pr      AS INTEGER
 END TYPE
@@ -131,6 +131,12 @@ TYPE TM_FLOAT_OBJ
     stamp  AS INTEGER ' stamp mode (T13): Space stamps a copy, Enter / Esc done
     dc0    AS INTEGER ' where a mouse drag of it began (its c, r then)
     dr0    AS INTEGER
+    ' stamp mode with the mouse (R4-34, Rick 2026-12-07: "let the mouse paint with
+    ' the stamp like a custom brush"): the float follows the pointer (centred on
+    ' its cell), a click stamps, a drag stamps at every cell it enters
+    hc     AS INTEGER ' the pointer's cell at the last follow (-1: none yet)
+    hr     AS INTEGER
+    mouse  AS INTEGER ' the mouse stamped with this float (Enter then ends it like Esc)
 END TYPE
 DIM SHARED TMFLT AS TM_FLOAT_OBJ
 

@@ -18,3 +18,10 @@ $INCLUDEONCE
 ' a half counts as painted when a changed pixel lies on its middle row or
 ' column, or when at least this share (1 / n) of its pixels changed
 CONST TM_HB_AREA_DIV = 2
+
+' the live look (TM_hb_live, R4-32d): the layer being drawn on and its cells as
+' the stroke began (TM_hb_commit%'s undo "before")
+DIM SHARED TM_HB_LIVE_LI AS INTEGER
+DIM SHARED TM_HB_LIVE_ID AS LONG
+DIM SHARED TM_HB_LIVE_IMG AS LONG ' (the tool's snapshot: the same stroke)
+DIM SHARED TM_HB_LIVE_BEFORE AS STRING

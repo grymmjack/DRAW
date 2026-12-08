@@ -13,7 +13,7 @@
 #   3 Fill inside the rect: the inside white
 #   4 Eraser across it: those halves clear
 #   5 Ellipse: an outline, its middle clear
-#   6 Brush: a stroke of halves
+#   6 Brush: a stroke of halves; live while the button is down (R4-32d), one undo step
 #   7 a plain pixel layer: drawing there leaves the TEXTMODE cells alone
 #
 # Dump: TMHG slot cols rows cellW cellH startX startY up dn full; TMHR row
@@ -142,6 +142,33 @@ drag_hb 15 10 20 10
 RUN=$(hb_run 15 20 10)
 [[ "$RUN" == FFFFFF ]] && pass "Brush: a stroke of halves [$RUN]" || fail "brush: [$RUN] ($N0 -> $(hb_count))"
 screenshot "halfblock-brush"
+
+# 6b the live look (R4-32d): while the button is down the stroke already shows as halves;
+# on release it is one undo step (back to the cells as the stroke began)
+hxy 15 14; mouse_down "$VX" "$VY"; sleep 0.2
+for x in 16 17 18 19 20 21 22; do hxy "$x" 14; hover "$VX" "$VY"; sleep 0.12; done  # (past 20: a smoothed stroke trails the pointer)
+sleep 0.4; dk_settle
+LIVE=$(hb_run 15 20 14)
+mouse_up; wait_for 0.6 "let go"; dk_park; dk_settle
+[[ "$LIVE" == FFFFFF ]] && pass "Brush, button still down: the stroke shows as halves already [$LIVE]" || fail "live: [$LIVE] while held"
+[[ "$(hb_run 15 20 14)" == FFFFFF ]] && pass "... and lands the same on release" || fail "live release: [$(hb_run 15 20 14)]"
+key ctrl+z; wait_for 0.6 "undo"; dk_park; dk_settle
+[[ "$(hb_run 15 20 14)|$(hb_run 15 20 10)" == "......|FFFFFF" ]] && pass "Ctrl+Z: the live stroke goes in one step, the stroke before stays" || fail "live undo: 14 [$(hb_run 15 20 14)] 10 [$(hb_run 15 20 10)]"
+key ctrl+y; wait_for 0.6 "redo"; dk_park; dk_settle
+[[ "$(hb_run 15 20 14)" == FFFFFF ]] && pass "Ctrl+Y: back" || fail "live redo: [$(hb_run 15 20 14)]"
+
+# 6c a shape's preview shows as the halves it will land as: the held preview = the result
+key r; wait_for 0.5 "Rect tool"
+hxy 24 3; mouse_down "$VX" "$VY"; sleep 0.2
+for p in "28 6" "31 9" "34 12"; do hxy $p; hover "$VX" "$VY"; sleep 0.15; done
+sleep 0.5
+hxy 23 2; RX=$VX; RY=$VY; hxy 31 9; RW=$(( VX - RX )); RH=$(( VY - RY ))
+snap_region "$RX" "$RY" "$RW" "$RH" "rect-held"; HELD=$SNAP_RESULT
+mouse_up; wait_for 0.6 "let go"; dk_settle
+snap_region "$RX" "$RY" "$RW" "$RH" "rect-landed"; LANDED=$SNAP_RESULT
+assert_regions_same "$HELD" "$LANDED" "Rect: the preview while dragging is the half-blocks it lands as" 20
+[[ "$(hb 24 3)" == F && "$(hb 27 3)" == F && "$(hb 24 6)" == F ]] && pass "... the rect's halves set (24,3 / 27,3 / 24,6)" || fail "rect halves: $(hb 24 3) $(hb 27 3) $(hb 24 6)"
+dk_park; dk_settle
 
 # 7 a plain pixel layer: the cells stay as they are
 BEFORE=$(grep '^TMHR ' "$DK_DUMP" | md5sum)
