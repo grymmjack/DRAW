@@ -389,6 +389,27 @@ FUNCTION TM_export_file% (s AS INTEGER, fn AS STRING)
 END FUNCTION
 
 ''
+' Cells (c1, r1)-(c2, r2) of slot s written as text art to fn (as
+' TM_export_file%: the extension picks the format, SAUCE from the layer's
+' record, sized to the block): EXPORT SELECTION on a TEXTMODE layer (R4-51).
+' The slot shows the block for the export, then is put back as it was.
+FUNCTION TM_export_cells% (s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, fn AS STRING)
+    DIM keepT AS TM_OBJ, keepC AS STRING, blk AS STRING, r AS INTEGER, w AS LONG, p AS LONG
+    IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    IF c1 < 0 _ORELSE r1 < 0 _ORELSE c2 >= TM(s).cols _ORELSE r2 >= TM(s).rows _ORELSE c2 < c1 _ORELSE r2 < r1 THEN EXIT FUNCTION
+    keepT = TM(s): keepC = TM_CELLS(s)
+    w = CLNG(c2 - c1 + 1) * TM_CELL_BYTES
+    blk = SPACE$(w * (r2 - r1 + 1)): p = 1
+    FOR r = r1 TO r2
+        MID$(blk, p, w) = MID$(keepC, (CLNG(r) * TM(s).cols + c1) * TM_CELL_BYTES + 1, w)
+        p = p + w
+    NEXT r
+    TM(s).cols = c2 - c1 + 1: TM(s).rows = r2 - r1 + 1: TM_CELLS(s) = blk
+    TM_export_cells% = TM_export_file%(s, fn)
+    TM(s) = keepT: TM_CELLS(s) = keepC
+END FUNCTION
+
+''
 ' A cell as what a file stores: character, FG, BG (an empty cell = a space on
 ' black; a clear BG = black).
 SUB TM_io_cell (s AS INTEGER, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER)
@@ -701,70 +722,20 @@ END FUNCTION
 ' light blue; as many rows as were printed (25 at least). A SAUCE record on the
 ' end is kept on the layer. Returns its layer (0 = nothing printable).
 FUNCTION TM_import_seq% (fn AS STRING, raw AS STRING)
-    DIM body AS STRING, li AS INTEGER, s AS INTEGER, k AS LONG, b AS INTEGER, sc AS INTEGER, v AS INTEGER
-    DIM c AS INTEGER, r AS INTEGER, maxRow AS INTEGER, rvs AS INTEGER, col AS INTEGER, shifted AS INTEGER
-    DIM grid AS STRING, blank AS STRING, rows AS INTEGER, cutRows AS INTEGER, printed AS LONG
-    CONST SEQ_COLS = 40, SEQ_BG = 6, SEQ_FG = 14 ' a C=64's screen: 40 columns, light blue on blue
-    body = raw
-    IF LEN(raw) >= 128 THEN
-        IF MID$(raw, LEN(raw) - 127, 7) = "SAUCE00" THEN
-            k = _INSTRREV(LEN(raw) - 128, raw, CHR$(26)): IF k > 0 THEN body = LEFT$(raw, k - 1) ELSE body = LEFT$(raw, LEN(raw) - 128)
-        END IF
-    END IF
-    blank = TM_make_cell$(32, SEQ_FG, SEQ_BG, 0)
-    grid = TM_fill_cells$(blank, CLNG(SEQ_COLS) * TM_MAX_ROWS)
-    col = SEQ_FG
-    FOR k = 1 TO LEN(body)
-        b = ASC(body, k)
-        SELECT CASE b
-            CASE 13, 141: c = 0: r = r + 1: rvs = FALSE
-            CASE 18: rvs = TRUE
-            CASE 146: rvs = FALSE
-            CASE 147: grid = TM_fill_cells$(blank, CLNG(SEQ_COLS) * TM_MAX_ROWS): c = 0: r = 0: maxRow = 0
-            CASE 19: c = 0: r = 0
-            CASE 17: r = r + 1
-            CASE 145: IF r > 0 THEN r = r - 1
-            CASE 29: c = c + 1: IF c >= SEQ_COLS THEN c = 0: r = r + 1
-            CASE 157, 20 ' left / DEL (back one, a space there)
-                IF c > 0 THEN
-                    c = c - 1
-                ELSEIF r > 0 THEN
-                    c = SEQ_COLS - 1: r = r - 1
-                END IF
-                IF b = 20 THEN MID$(grid, (CLNG(r) * SEQ_COLS + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(32, col, SEQ_BG, 0)
-            CASE 14: shifted = TRUE
-            CASE 142: shifted = FALSE
-            CASE ELSE
-                v = TM_c64_col%(b)
-                IF v >= 0 THEN
-                    col = v
-                ELSE
-                    sc = TM_petscii_sc%(b)
-                    IF sc >= 0 THEN
-                        IF rvs THEN sc = sc + 128
-                        MID$(grid, (CLNG(r) * SEQ_COLS + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(sc, col, SEQ_BG, 0)
-                        printed = printed + 1
-                        IF r > maxRow THEN maxRow = r
-                        c = c + 1: IF c >= SEQ_COLS THEN c = 0: r = r + 1
-                    END IF
-                END IF
-        END SELECT
-        IF r >= TM_MAX_ROWS THEN cutRows = r + 1: EXIT FOR
-    NEXT k
-    IF printed = 0 THEN _LOGWARN "TM_import_seq: nothing printable in " + fn: EXIT FUNCTION
-    rows = _MAX(25, maxRow + 1)
-    rows = _MIN(rows, TM_CANVAS_MAX_PX \ 8)
+    DIM body AS STRING, li AS INTEGER, s AS INTEGER, shifted AS INTEGER, grid AS STRING, rows AS INTEGER, cutRows AS INTEGER
+    grid = TM_seq_grid$(raw, body, rows, shifted, cutRows)
+    IF LEN(grid) = 0 THEN _LOGWARN "TM_import_seq: nothing printable in " + fn: EXIT FUNCTION
 
     IF TEXT.ACTIVE THEN TEXT_commit
     li = LAYERS_new_text%(0, 0)
     IF li < 1 THEN _LOGWARN "TM_import_seq: no layer": EXIT FUNCTION
     s = LAYERS(li).textDataIdx%
     LAYERS(li).label = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
-    TM_on s, SEQ_COLS, rows, 8, 8, TM_KIND_PETSCII
+    TM_on s, TM_SEQ_COLS, rows, 8, 8, TM_KIND_PETSCII
     IF shifted THEN TM_FONT(s) = "PETSCII shifted 8x8" ELSE TM_FONT(s) = "PETSCII unshifted 8x8"
     TM(s).fontIdx = -1
     TM_pal_c64 s
-    TM_CELLS(s) = LEFT$(grid, CLNG(SEQ_COLS) * rows * TM_CELL_BYTES)
+    TM_CELLS(s) = grid
     IF LEN(body) < LEN(raw) THEN TM_sauce_read s, raw
     TM_changed s, 0, 0, 0, 0, TRUE
     TM_img_ensure s
@@ -779,6 +750,111 @@ FUNCTION TM_import_seq% (fn AS STRING, raw AS STRING)
         POINTER_show_after_dialog
         MOUSE_cleanup_after_dialog TRUE
     END IF
+END FUNCTION
+
+''
+' File > IMPORT IMAGE... of text-art file fn onto TEXTMODE layer slot s (R4-50,
+' Rick 2026-12-08: "File -> Import Image - this should also support text mode -
+' import as a stamp mode"): its cells come in as a stamp (TM_stamp_block), the
+' colours mapped into the layer's palette, drawn in the layer's font. A .seq
+' stops at its last printed row. FALSE = it could not be read as text art.
+FUNCTION TM_stamp_file% (s AS INTEGER, fn AS STRING)
+    DIM raw AS STRING, blk AS STRING, cols AS INTEGER, rows AS INTEGER, c AS INTEGER, r AS INTEGER
+    DIM p AS LONG, q AS LONG, body AS STRING, shifted AS INTEGER, cutRows AS INTEGER, grid AS STRING, blankRow AS STRING
+    DIM map(0 TO 15) AS INTEGER, i AS INTEGER
+    IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    raw = ANS_read_file$(fn)
+    IF LEN(raw) = 0 THEN EXIT FUNCTION
+    IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN
+        grid = TM_seq_grid$(raw, body, rows, shifted, cutRows)
+        IF LEN(grid) = 0 THEN EXIT FUNCTION
+        cols = TM_SEQ_COLS
+        blankRow = TM_fill_cells$(TM_make_cell$(32, TM_SEQ_FG, TM_SEQ_BG, 0), cols)
+        DO WHILE rows > 1 _ANDALSO MID$(grid, CLNG(rows - 1) * cols * TM_CELL_BYTES + 1, LEN(blankRow)) = blankRow
+            rows = rows - 1
+        LOOP
+        FOR i = 0 TO 15: map(i) = TM_nearest%(s, TM_hex_rgb~&(TM_HEX_C64, i)): NEXT i
+        blk = MKI$(cols) + MKI$(rows) + SPACE$(CLNG(cols) * rows * TM_CELL_BYTES)
+        FOR q = 1 TO CLNG(cols) * rows * TM_CELL_BYTES STEP TM_CELL_BYTES
+            MID$(blk, q + 4, TM_CELL_BYTES) = TM_make_cell$(ASC(grid, q), map(ASC(grid, q + 1) AND 15), map(ASC(grid, q + 2) AND 15), ASC(grid, q + 3))
+        NEXT q
+    ELSE
+        IF ANS_parse_raw%(raw, fn) = 0 _ORELSE ANS_GRID_COLS < 1 _ORELSE ANS_GRID_ROWS < 1 THEN EXIT FUNCTION
+        cols = _MIN(ANS_GRID_COLS, TM_MAX_COLS): rows = _MIN(ANS_GRID_ROWS, TM_MAX_ROWS)
+        blk = MKI$(cols) + MKI$(rows) + SPACE$(CLNG(cols) * rows * TM_CELL_BYTES)
+        p = 5
+        FOR r = 0 TO rows - 1
+            FOR c = 0 TO cols - 1
+                MID$(blk, p, TM_CELL_BYTES) = TM_make_cell$(ANS_CELLS(c, r).ch AND 255, TM_nearest%(s, ANS_CELLS(c, r).fg), TM_nearest%(s, ANS_CELLS(c, r).bg), 0)
+                p = p + TM_CELL_BYTES
+            NEXT c
+        NEXT r
+    END IF
+    TM_stamp_file% = TRUE
+    _LOGINFO "TM_stamp_file: " + fn + " ->" + STR$(cols) + " x" + STR$(rows) + " cells as a stamp on slot" + STR$(s)
+    TM_stamp_block s, blk
+END FUNCTION
+
+''
+' A PETSCII .seq's bytes (raw) printed onto a 40-column C=64 screen, the way
+' TM_import_seq% describes: the cells (C=64 colour order), body = raw without
+' a SAUCE record, rows printed (25 at least), shifted = the lower case set,
+' cutRows > 0 = it printed past TM_MAX_ROWS. "" = nothing printable.
+FUNCTION TM_seq_grid$ (raw AS STRING, body AS STRING, rows AS INTEGER, shifted AS INTEGER, cutRows AS INTEGER)
+    DIM k AS LONG, b AS INTEGER, sc AS INTEGER, v AS INTEGER
+    DIM c AS INTEGER, r AS INTEGER, maxRow AS INTEGER, rvs AS INTEGER, col AS INTEGER
+    DIM grid AS STRING, blank AS STRING, printed AS LONG
+    rows = 0: shifted = FALSE: cutRows = 0
+    body = raw
+    IF LEN(raw) >= 128 THEN
+        IF MID$(raw, LEN(raw) - 127, 7) = "SAUCE00" THEN
+            k = _INSTRREV(LEN(raw) - 128, raw, CHR$(26)): IF k > 0 THEN body = LEFT$(raw, k - 1) ELSE body = LEFT$(raw, LEN(raw) - 128)
+        END IF
+    END IF
+    blank = TM_make_cell$(32, TM_SEQ_FG, TM_SEQ_BG, 0)
+    grid = TM_fill_cells$(blank, CLNG(TM_SEQ_COLS) * TM_MAX_ROWS)
+    col = TM_SEQ_FG
+    FOR k = 1 TO LEN(body)
+        b = ASC(body, k)
+        SELECT CASE b
+            CASE 13, 141: c = 0: r = r + 1: rvs = FALSE
+            CASE 18: rvs = TRUE
+            CASE 146: rvs = FALSE
+            CASE 147: grid = TM_fill_cells$(blank, CLNG(TM_SEQ_COLS) * TM_MAX_ROWS): c = 0: r = 0: maxRow = 0
+            CASE 19: c = 0: r = 0
+            CASE 17: r = r + 1
+            CASE 145: IF r > 0 THEN r = r - 1
+            CASE 29: c = c + 1: IF c >= TM_SEQ_COLS THEN c = 0: r = r + 1
+            CASE 157, 20 ' left / DEL (back one, a space there)
+                IF c > 0 THEN
+                    c = c - 1
+                ELSEIF r > 0 THEN
+                    c = TM_SEQ_COLS - 1: r = r - 1
+                END IF
+                IF b = 20 THEN MID$(grid, (CLNG(r) * TM_SEQ_COLS + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(32, col, TM_SEQ_BG, 0)
+            CASE 14: shifted = TRUE
+            CASE 142: shifted = FALSE
+            CASE ELSE
+                v = TM_c64_col%(b)
+                IF v >= 0 THEN
+                    col = v
+                ELSE
+                    sc = TM_petscii_sc%(b)
+                    IF sc >= 0 THEN
+                        IF rvs THEN sc = sc + 128
+                        MID$(grid, (CLNG(r) * TM_SEQ_COLS + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(sc, col, TM_SEQ_BG, 0)
+                        printed = printed + 1
+                        IF r > maxRow THEN maxRow = r
+                        c = c + 1: IF c >= TM_SEQ_COLS THEN c = 0: r = r + 1
+                    END IF
+                END IF
+        END SELECT
+        IF r >= TM_MAX_ROWS THEN cutRows = r + 1: EXIT FOR
+    NEXT k
+    IF printed = 0 THEN EXIT FUNCTION
+    rows = _MAX(25, maxRow + 1)
+    rows = _MIN(rows, TM_CANVAS_MAX_PX \ 8)
+    TM_seq_grid$ = LEFT$(grid, CLNG(TM_SEQ_COLS) * rows * TM_CELL_BYTES)
 END FUNCTION
 
 ''

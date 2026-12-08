@@ -79,6 +79,11 @@ CONST TC_PV_X = 330                  ' the preview box (dialog px)
 CONST TC_PV_W = 376
 CONST TC_PV_H = 300
 DIM SHARED TC_PAL(0 TO 15) AS _UNSIGNED LONG
+' File > IMPORT IMAGE... onto a TEXTMODE layer (R4-50): the dialog converts the
+' picture for that layer - its kind, font, palette (iCE / the screen colour) -
+' and the cells come in as a stamp (TC_stamp_picture%)
+DIM SHARED TC_STAMP AS INTEGER       ' the layer's TEXTMODE slot (0 = CONVERT TO: a new layer)
+DIM SHARED TC_STAMP_NAME AS STRING   ' ...the picture's file name
 DIM SHARED TC_PALN AS INTEGER
 REDIM SHARED TC_OUT(0) AS LONG       ' the cells (native out)
 TC_PREV = -1: TC_SRC = -1

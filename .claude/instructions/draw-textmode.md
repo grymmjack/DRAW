@@ -233,6 +233,26 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   atlas's font when 8 wide, uncompressed pairs, iCE flag 8; SAUCE DataType 6, TInfo 0). The
   central Ctrl+S / Ctrl+Shift+S forbid `CTX_TEXT_ACTIVE`, so `TM_keyboard%` fires actions
   202 / 204 itself (edge slots 49 / 50). QA: `textmode-save.sh`.
+- **Export Selection** (R4-51, Rick 2026-12-08): `SAVE_selection` (Ctrl+Alt+S, action 205) on a
+  TEXTMODE layer (`SAVE_tm_sel_cells%`: `TM_io_slot%`, the TEXTMODE block while it is edited,
+  else the cells under the marquee - a marquee off the grid gives none) lists TEXTMODE first,
+  default `.ans`; a text-art name goes to `TM_export_cells%` (TEXTMODE-IO: the grid cut to the
+  rectangle for the call, `TM_export_file%`, then put back - SAUCE gets the block's size), an
+  image name exports the block's pixels (with no marquee the box comes from the cells). With
+  neither, it arms the marquee as before. While editing `TM_keyboard%` fires 205 itself (edge
+  slot 51). QA: `textmode-export-selection.sh`.
+- **Import Image as a stamp** (R4-50, Rick 2026-12-08): `IMPORT_image` (action 208) with
+  `TM_io_slot%` set lists TEXTMODE types first; a text-art file (`TM_is_text_art%` or `.seq`) goes
+  to `TM_stamp_file%` (TEXTMODE-IO: `ANS_parse_raw%` cells, or `TM_seq_grid$` - the `.seq`
+  printer factored out of `TM_import_seq%`, its trailing blank rows dropped -, colours through
+  `TM_nearest%` into the layer's palette), a picture to `TC_stamp_picture%` (GUI/TEXTCONV: the
+  CONVERT dialog with `TC_STAMP` = the slot - kind / font (`TM_font_idx%`) / palette (`TM_PAL`)
+  / iCE / a PETSCII TM_BG_ONE screen colour are the layer's, FIT = the picture at the font's
+  size shrunk into the layer's grid, the button reads STAMP; `TC_dialog%(0)` takes the picture
+  already in `TC_SRC`; the fixed options go back to the user's after). Both end in
+  `TM_stamp_block` (TEXTMODE-EDIT: editing begun when it was not, then `TM_float_up` - the
+  paste's float, stamp = TRUE: one undo step). PSD / Aseprite still come in as layers. QA:
+  `textmode-import-stamp.sh`.
 - **Thumbnails + preview** (R4-45): the Browser and the file dialogs draw text art through
   FILE_DIALOG's host loader (`$LET FD_HAS_HOST_LOADER`, GUI/BROWSER.BI): `FD_HOST_is_image_ext%`
   / `FD_HOST_load_image&` (GUI/BROWSER.BM) parse at most the **top 100 rows**

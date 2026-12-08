@@ -171,6 +171,8 @@ A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64
 
 - **File → Open** opens `.ans .xb .xbin .bin .tnd .asc .nfo .diz .txt` as a new document with one TEXTMODE layer (see *Opening text art* in File I/O).
 - **File → Save** (Ctrl+S, also while typing) writes it back as text art in the file's own format (`.ans .asc .bin .xb .txt .nfo .diz`), and **Save As** lists a TEXTMODE file type (see *Saving text art* in File I/O).
+- **File → Import Image** on a TEXTMODE layer brings the file in as a **stamp** on it, the same as **PASTE AS STAMP** (click / drag / Space stamps, Enter done, Esc cancels): a text-art file (`.ans .xb .bin .asc .seq .txt ...`) brings its cells, in the layer's font and nearest colours; a picture opens the **CONVERT** dialog set to the layer — its kind, font and colours fixed, FIT = the picture at the font's size (smaller when it is bigger than the layer) — and **STAMP** puts the cells up.
+- **File → Export Selection** (Ctrl+Alt+S, also while typing) writes just the selected cells — the TEXTMODE block, or the cells under a marquee — as text art (`.ans .asc .bin .xb .txt ...`, the SAUCE sized to the selection), or as a picture of them if you give an image name.
 - **`[IMPORT]`** opens text art as a new editable TEXTMODE layer:
   - ANSI `.ans`, ASCII `.asc .nfo .diz`, Binary Text `.bin`;
   - XBIN `.xb .xbin`, TundraDraw `.tnd`, ArtWorx `.adf`, iCEDraw `.idf`, PCBoard `.pcb` (its `@X` colour codes), and `.ice .cia .lit` (ANSI by another name);

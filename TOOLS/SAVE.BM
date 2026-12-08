@@ -428,10 +428,23 @@ END SUB
 ' This is CTRL-ALT-S behavior
 '
 SUB SAVE_selection ()
+    ' On a TEXTMODE layer (R4-51, Rick 2026-12-08: "export selection tool would
+    ' also export textmode if it is on textmode layer"): the selected cells - the
+    ' TEXTMODE block, else the cells under the marquee - can go out as text art.
+    DIM tmS AS INTEGER, tc1 AS INTEGER, tr1 AS INTEGER, tc2 AS INTEGER, tr2 AS INTEGER, haveTM AS INTEGER
+    DIM bx AS LONG, by AS LONG, bw AS LONG, bh AS LONG, haveBox AS INTEGER
+    haveBox = MARQUEE.ACTIVE _ANDALSO MARQUEE.INITIALIZED
+    IF haveBox THEN bx = MARQUEE.BOX.x: by = MARQUEE.BOX.y: bw = MARQUEE.BOX.w: bh = MARQUEE.BOX.h
+    haveTM = SAVE_tm_sel_cells%(tmS, tc1, tr1, tc2, tr2)
+    IF haveTM _ANDALSO haveBox = 0 THEN ' (the block alone: its pixels for an image export)
+        bx = TEXT_LAYER_DATA(tmS).startX + CLNG(tc1) * TM(tmS).cellW: bw = CLNG(tc2 - tc1 + 1) * TM(tmS).cellW
+        by = TEXT_LAYER_DATA(tmS).startY + CLNG(tr1) * TM(tmS).cellH: bh = CLNG(tr2 - tr1 + 1) * TM(tmS).cellH
+    END IF
+
     ' Check if we have an active marquee selection
     ' Nothing selected: pick the rectangle marquee and wait for one to be made -
     ' SAVE_selection_tick comes back here once it is (it used to just say no)
-    IF NOT MARQUEE.ACTIVE OR NOT MARQUEE.INITIALIZED THEN
+    IF (NOT MARQUEE.ACTIVE OR NOT MARQUEE.INITIALIZED) _ANDALSO haveTM = 0 THEN
         CMD_execute_action 112 ' the Marquee (rectangle)
         EXPORT_SEL_ARMED   = TRUE
         EXPORT_SEL_SIG     = AB_sel_sig$
@@ -463,7 +476,11 @@ SUB SAVE_selection ()
 
     ' Show save file dialog
     POINTER_hide_for_dialog
-    filename$ = DRAW_save_file$("Export Selection", default_path$, "Image files|*.png|*.bmp|*.jpg|*.gif|*.tga|*.hdr|*.ico|*.qoi", 0, "", ".png")
+    IF haveTM THEN
+        filename$ = DRAW_save_file$("Export Selection", default_path$, "TEXTMODE|*.ans|*.asc|*.bin|*.xb|*.txt|*.nfo|*.diz|*.seq|Image files|*.png|*.bmp|*.jpg|*.gif|*.tga|*.hdr|*.ico|*.qoi", 0, "", ".ans")
+    ELSE
+        filename$ = DRAW_save_file$("Export Selection", default_path$, "Image files|*.png|*.bmp|*.jpg|*.gif|*.tga|*.hdr|*.ico|*.qoi", 0, "", ".png")
+    END IF
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE ' Clear buffers and center mouse
     CURRENT_TOOL% = save_sel_prev_tool%
@@ -478,7 +495,20 @@ SUB SAVE_selection ()
 
         ' Ensure file has an extension
         IF NOT SAVE_has_basename_extension%(filename$) THEN
-            filename$ = filename$ + ".png"
+            filename$ = filename$ + _IIF(haveTM, ".ans", ".png")
+        END IF
+
+        ' the cells as text art
+        IF haveTM _ANDALSO TM_is_text_save_ext%(filename$) THEN
+            IF NOT SAVE_target_writable%(filename$) THEN EXIT SUB
+            IF TM_export_cells%(tmS, tc1, tr1, tc2, tr2, filename$) = 0 THEN EXIT SUB
+            IF NOT SAVE_verify_written%(filename$) THEN EXIT SUB
+            POINTER_hide_for_dialog
+            DRAW_alert "Export Complete", "Selection exported to: " + filename$ + CHR$(10) + _
+                        "Size: " + _TRIM$(STR$(tc2 - tc1 + 1)) + "x" + _TRIM$(STR$(tr2 - tr1 + 1)) + " cells"
+            POINTER_show_after_dialog
+            MOUSE_cleanup_after_dialog TRUE
+            EXIT SUB
         END IF
 
         IF NOT SAVE_format_ok%(filename$, "Export Selection") THEN EXIT SUB
@@ -493,7 +523,7 @@ SUB SAVE_selection ()
         ' the content — and it only checked per-layer visible%, so a hidden GROUP
         ' with visible children still exported. Flatten handles apron offsets and
         ' group visibility / isolation / blend / opacity exactly like the renderer.
-        cropped_image& = _NEWIMAGE(MARQUEE.BOX.w, MARQUEE.BOX.h, 32)
+        cropped_image& = _NEWIMAGE(bw, bh, 32)
 
         DIM exportSrc AS LONG
         exportSrc& = LAYERS_flatten&
@@ -504,7 +534,7 @@ SUB SAVE_selection ()
         END IF
 
         ' If mask-based selection, only export masked pixels
-        IF MARQUEE.WAND_HAS_SELECTION AND MARQUEE.SELECTION_MASK < -1 THEN
+        IF haveBox _ANDALSO MARQUEE.WAND_HAS_SELECTION _ANDALSO MARQUEE.SELECTION_MASK < -1 THEN
             DIM exp_old_src    AS LONG, exp_old_dest AS LONG
             DIM exp_x          AS INTEGER, exp_y AS INTEGER
             DIM exp_cov        AS INTEGER, exp_px AS _UNSIGNED LONG
@@ -529,8 +559,7 @@ SUB SAVE_selection ()
             _DEST exp_old_dest&
         ELSE
             ' Rectangular selection: copy the box region from current layer
-            _PUTIMAGE (0, 0)-(MARQUEE.BOX.w - 1, MARQUEE.BOX.h - 1), exportSrc&, cropped_image&, _
-                      (MARQUEE.BOX.x, MARQUEE.BOX.y)-(MARQUEE.BOX.x + MARQUEE.BOX.w - 1, MARQUEE.BOX.y + MARQUEE.BOX.h - 1)
+            _PUTIMAGE (0, 0)-(bw - 1, bh - 1), exportSrc&, cropped_image&, (bx, by)-(bx + bw - 1, by + bh - 1)
         END IF
 
         ' Save the cropped image
@@ -545,11 +574,31 @@ SUB SAVE_selection ()
 
         POINTER_hide_for_dialog
         DRAW_alert "Export Complete", "Selection exported to: " + filename$ + CHR$(10) + _
-                    "Size: " + _TRIM$(STR$(MARQUEE.BOX.w)) + "x" + _TRIM$(STR$(MARQUEE.BOX.h)) + " pixels"
+                    "Size: " + _TRIM$(STR$(bw)) + "x" + _TRIM$(STR$(bh)) + " pixels"
         POINTER_show_after_dialog
         MOUSE_cleanup_after_dialog TRUE ' Clear buffers and center mouse
     END IF
 END SUB
+
+
+''
+' Export Selection's TEXTMODE cells (R4-51): the TEXTMODE layer in front
+' (TM_io_slot%) and its selected cells - the block while it is edited, else the
+' cells under the marquee. FALSE = not on a TEXTMODE layer, or nothing selected.
+FUNCTION SAVE_tm_sel_cells% (s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    s = TM_io_slot%
+    IF s = 0 THEN EXIT FUNCTION
+    IF TM_edit_slot% = s _ANDALSO TM_sel_rect%(s, c1, r1, c2, r2) THEN SAVE_tm_sel_cells% = TRUE: EXIT FUNCTION
+    IF MARQUEE.ACTIVE _ANDALSO MARQUEE.INITIALIZED _ANDALSO MARQUEE.BOX.w > 0 _ANDALSO MARQUEE.BOX.h > 0 THEN
+        DIM gx AS LONG, gy AS LONG ' (a marquee off the grid: no cells - the pixels go out)
+        gx = TEXT_LAYER_DATA(s).startX: gy = TEXT_LAYER_DATA(s).startY
+        IF MARQUEE.BOX.x >= gx + CLNG(TM(s).cols) * TM(s).cellW _ORELSE MARQUEE.BOX.x + MARQUEE.BOX.w <= gx THEN EXIT FUNCTION
+        IF MARQUEE.BOX.y >= gy + CLNG(TM(s).rows) * TM(s).cellH _ORELSE MARQUEE.BOX.y + MARQUEE.BOX.h <= gy THEN EXIT FUNCTION
+        TM_cell_at s, MARQUEE.BOX.x, MARQUEE.BOX.y, c1, r1
+        TM_cell_at s, MARQUEE.BOX.x + MARQUEE.BOX.w - 1, MARQUEE.BOX.y + MARQUEE.BOX.h - 1, c2, r2
+        SAVE_tm_sel_cells% = (c2 >= c1 _ANDALSO r2 >= r1)
+    END IF
+END FUNCTION
 
 
 ''

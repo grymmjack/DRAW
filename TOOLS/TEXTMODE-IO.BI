@@ -19,3 +19,4 @@
 $INCLUDEONCE
 
 CONST TM_CANVAS_MAX_PX = 16384 ' the tallest / widest canvas a TEXTMODE grid sizes it to
+CONST TM_SEQ_COLS = 40, TM_SEQ_BG = 6, TM_SEQ_FG = 14 ' a .seq's C=64 screen: 40 columns, light blue on blue

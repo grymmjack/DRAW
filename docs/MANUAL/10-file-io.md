@@ -77,7 +77,7 @@ The dialog's icons are their own black-and-white images in the theme's `IMAGES/N
 | Photoshop (`.psd`) | File → Open Photoshop |
 | DeluxePaint (`.lbm` / `.iff`, ILBM or PBM) with cycle ranges | `Ctrl+O`, or File → Color Cycling → Open DeluxePaint / GrafX2 File |
 | GrafX2 GIF with cycle ranges | `Ctrl+O` (the ranges come along automatically) |
-| Import Image (oversized, interactive placement) | File → Import Image |
+| Import Image (oversized, interactive placement) | File → Import Image (on a TEXTMODE layer: a stamp of cells — see *TEXTMODE art* in chapter 7) |
 | Drag a file onto the window | See *Drag and drop* below |
 | Command-line argument | `DRAW path/to/file.draw` |
 
@@ -107,7 +107,7 @@ Drag a file from your desktop or file manager onto DRAW. Where you let go decide
 | Save | `Ctrl+S` | Silent resave to current path. See *Saving an image you opened* below. |
 | Save As… | `Ctrl+Shift+S` | Prompt for new name and format. |
 | Flatten & Save | `Ctrl+Alt+Shift+S` | Write the merged image back to the file you opened (or last saved), in the same format — no layers kept, no `.draw`. Asks for a name only for an untitled document, a `.draw` project, or a format DRAW cannot write (PSD, Aseprite, LBM, ANSI). |
-| Export Selection | `Ctrl+Alt+S` | Save just the selected region. |
+| Export Selection | `Ctrl+Alt+S` | Save just the selected region. On a TEXTMODE layer the selected cells (the block, or the cells under the marquee) can go out as text art — `.ans` is the default. |
 | Export Layer as PNG | Layer menu | One-click per-layer PNG. |
 | Export Layers… | File menu | Every layer as its own file, named after the layer — see *Export Layers* below. |
 | Export Brush as PNG | `F12` | Current custom brush. |

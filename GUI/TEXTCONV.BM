@@ -47,6 +47,7 @@ END SUB
 ''
 ' The font for the options: its FONT_LIST name.
 FUNCTION TC_font_name$
+    IF TC_STAMP THEN TC_font_name$ = TM_FONT(TC_STAMP): EXIT FUNCTION ' (the layer's)
     SELECT CASE TC.kind
         CASE TC_PETSCII: TC_font_name$ = _IIF(TC.shifted, "PETSCII shifted 8x8", "PETSCII unshifted 8x8")
         CASE ELSE: TC_font_name$ = _IIF(TC.font8, "QB64 8x8", "QB64 8x16")
@@ -57,7 +58,7 @@ END FUNCTION
 ' The font's atlas (TM_atlas%): 0 = none. Sets TC_GW / TC_GH.
 FUNCTION TC_atlas%
     DIM fi AS INTEGER, a AS INTEGER
-    fi = FONT_LIST_find_by_name%(TC_font_name$)
+    IF TC_STAMP THEN fi = TM_font_idx%(TC_STAMP) ELSE fi = FONT_LIST_find_by_name%(TC_font_name$)
     IF fi < 0 THEN EXIT FUNCTION
     a = TM_atlas%(fi)
     IF a = 0 THEN EXIT FUNCTION
@@ -67,17 +68,25 @@ END FUNCTION
 
 ''
 ' The grid the options give for the source (TC_COLS x TC_ROWS): COLUMNS (0 = the
-' canvas width / the cell), the rows keeping the picture's shape.
+' canvas width / the cell), the rows keeping the picture's shape. For a stamp
+' (TC_STAMP) FIT is the picture at the font's size, made smaller to fit the
+' layer's grid when it is bigger.
 SUB TC_grid
     DIM w AS LONG, h AS LONG
     w = SCRN.canvasW&: h = SCRN.canvasH&
+    IF TC_SRC < -1 THEN w = _WIDTH(TC_SRC): h = _HEIGHT(TC_SRC) ' (the canvas's size for CONVERT TO)
+    IF w < 1 _ORELSE h < 1 THEN w = 1: h = 1
     IF TC_GW < 1 _ORELSE TC_GH < 1 THEN TC_GW = 8: TC_GH = 16
     IF TC.cols > 0 THEN TC_COLS = TC.cols ELSE TC_COLS = w \ TC_GW
     TC_COLS = TM_clamp%(TC_COLS, 1, TM_MAX_COLS)
-    IF TC.cols > 0 THEN
+    IF TC.cols > 0 _ORELSE TC_STAMP THEN
         TC_ROWS = CINT(CDBL(TC_COLS) * TC_GW * h / w / TC_GH)
     ELSE
         TC_ROWS = h \ TC_GH
+    END IF
+    IF TC_STAMP _ANDALSO TC.cols = 0 THEN
+        IF TC_COLS > TM(TC_STAMP).cols THEN TC_COLS = TM(TC_STAMP).cols: TC_ROWS = CINT(CDBL(TC_COLS) * TC_GW * h / w / TC_GH)
+        IF TC_ROWS > TM(TC_STAMP).rows THEN TC_ROWS = TM(TC_STAMP).rows: TC_COLS = TM_clamp%(CINT(CDBL(TC_ROWS) * TC_GH * w / h / TC_GW), 1, TM_MAX_COLS)
     END IF
     TC_ROWS = TM_clamp%(TC_ROWS, 1, _MIN(TM_MAX_ROWS, TM_CANVAS_MAX_PX \ TC_GH))
 END SUB
@@ -87,6 +96,11 @@ END SUB
 ' the C=64's.
 SUB TC_palette
     DIM i AS INTEGER, hx AS STRING
+    IF TC_STAMP THEN ' (the layer's own)
+        TC_PALN = TM(TC_STAMP).palN: IF TC_PALN < 1 _ORELSE TC_PALN > 16 THEN TC_PALN = 16
+        FOR i = 0 TO 15: TC_PAL(i) = TM_PAL(TC_STAMP, i): NEXT i
+        EXIT SUB
+    END IF
     hx = _IIF(TC.kind = TC_PETSCII, TM_HEX_C64, TM_HEX_EGA)
     TC_PALN = 16
     FOR i = 0 TO 15: TC_PAL(i) = TM_hex_rgb~&(hx, i): NEXT i
@@ -185,8 +199,10 @@ FUNCTION TC_dialog% (li AS INTEGER)
     DIM qa AS STRING, qaWas AS STRING, dirty AS INTEGER
 
     TC_SRC_LAYER = li
-    IF TC_SRC < -1 THEN _FREEIMAGE TC_SRC
-    TC_SRC = TC_source&(li)
+    IF li > 0 THEN ' (0: TC_SRC is set already - a picture to stamp)
+        IF TC_SRC < -1 THEN _FREEIMAGE TC_SRC
+        TC_SRC = TC_source&(li)
+    END IF
     IF TC_SRC >= -1 THEN EXIT FUNCTION
     TC_run
 
@@ -215,7 +231,7 @@ FUNCTION TC_dialog% (li AS INTEGER)
             SELECT CASE k
                 CASE 13: ctx.done = TRUE: ctx.result = TRUE
                 CASE 27: ctx.done = TRUE: ctx.result = FALSE
-                CASE 9: TC.kind = (TC.kind + 1) MOD 3: dirty = TRUE ' Tab: the next kind
+                CASE 9: IF TC_STAMP = 0 THEN TC.kind = (TC.kind + 1) MOD 3: dirty = TRUE ' Tab: the next kind
             END SELECT
         LOOP
 
@@ -238,7 +254,7 @@ FUNCTION TC_dialog% (li AS INTEGER)
         hint = TC_hint$(nm)
 
         ' ===== draw =====
-        DIALOG_draw_frame ctx, "CONVERT TO " + TC_kind_name$(TC.kind)
+        DIALOG_draw_frame ctx, _IIF(TC_STAMP, "IMPORT AS A STAMP: ", "CONVERT TO ") + TC_kind_name$(TC.kind)
         _FONT ctx.fontH
         DIALOG_draw_close ctx
         TC_layout ctx, hint
@@ -351,13 +367,18 @@ SUB TC_layout (ctx AS DIALOG_CTX, hint AS STRING)
     x0 = EXPL_X0: xr = EXPL_W - EXPL_X0
     y = THEME.DIALOG_title_height% + 6
     COLOR THEME.DIALOG_label_fg~&
-    t = "LAYER " + CHR$(34) + RTRIM$(LAYERS(TC_SRC_LAYER).label) + CHR$(34) + " BECOMES TEXT ART: A NEW TEXTMODE LAYER ABOVE IT"
-    _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), t
+    IF TC_STAMP THEN
+        t = CHR$(34) + TC_STAMP_NAME + CHR$(34) + " AS A STAMP ON " + CHR$(34) + RTRIM$(LAYERS(TM_slot_layer%(TC_STAMP)).label) + CHR$(34) + ": ITS FONT AND COLOURS"
+        _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), t ' (the file / layer names keep their case)
+    ELSE
+        t = "LAYER " + CHR$(34) + RTRIM$(LAYERS(TC_SRC_LAYER).label) + CHR$(34) + " BECOMES TEXT ART: A NEW TEXTMODE LAYER ABOVE IT"
+        _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), t
+    END IF
     y = y + EXPL_HEAD + 8
     yTop = y
 
     ' --- the kind ---
-    w = EXPL_group%(ctx, "K:", x0, y, "ANSI|ASCII|PETSCII", "ANSI|ASCII|PETSCII", TC_kind_name$(TC.kind), "000")
+    w = EXPL_group%(ctx, "K:", x0, y, "ANSI|ASCII|PETSCII", "ANSI|ASCII|PETSCII", TC_kind_name$(TC.kind), _IIF(TC_STAMP, "111", "000"))
     y = y + EXPL_ROW + 6
 
     ' --- COLUMNS / the font ---
@@ -370,7 +391,10 @@ SUB TC_layout (ctx AS DIALOG_CTX, hint AS STRING)
     y = y + EXPL_ROW
     COLOR THEME.DIALOG_label_fg~&
     _UPRINTSTRING (x0, EXPL_ty%(y)), "FONT"
-    IF TC.kind = TC_PETSCII THEN
+    IF TC_STAMP THEN
+        COLOR THEME.DIALOG_toggle_fg~&
+        _UPRINTSTRING (x0 + 110, EXPL_ty%(y)), TC_font_name$ ' (the layer's: a font name keeps its case)
+    ELSEIF TC.kind = TC_PETSCII THEN
         w = EXPL_group%(ctx, "F:", x0 + 110, y, "UP|LO", "UPPER CASE|LOWER CASE", _IIF(TC.shifted, "LO", "UP"), "00")
     ELSE
         w = EXPL_group%(ctx, "F:", x0 + 110, y, "16|8", "8X16|8X8", _IIF(TC.font8, "8", "16"), "00")
@@ -389,11 +413,11 @@ SUB TC_layout (ctx AS DIALOG_CTX, hint AS STRING)
             w = EXPL_check%(ctx, "SH2", x0, y, "MEDIUM SHADE", TC.shade2, FALSE): y = y + EXPL_ROW
             w = EXPL_check%(ctx, "SH3", x0, y, "DARK SHADE", TC.shade3, FALSE): y = y + EXPL_ROW
             w = EXPL_check%(ctx, "HALVES", x0, y, "HALF BLOCKS", TC.halves, FALSE): y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "ICE", x0, y, "ICE COLOURS (BRIGHT BACKGROUNDS)", TC.ice, FALSE): y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "ICE", x0, y, "ICE COLOURS (BRIGHT BACKGROUNDS)", TC.ice, TC_STAMP <> 0): y = y + EXPL_ROW
         CASE TC_PETSCII
             TC_stepper ctx, "PURE", x0, y, "ALL GLYPHS", _TRIM$(STR$(CINT(TC.purity * 100))) + "%", FALSE: y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "BGAUTO", x0, y, "PICK THE SCREEN COLOUR", TC.bgAuto, FALSE): y = y + EXPL_ROW
-            TC_stepper ctx, "BG", x0, y, "SCREEN COLOUR", _TRIM$(STR$(_IIF(TC.bgAuto, TC_BG, TC.bg))), TC.bgAuto
+            w = EXPL_check%(ctx, "BGAUTO", x0, y, "PICK THE SCREEN COLOUR", TC.bgAuto, TC_stamp_one_bg%): y = y + EXPL_ROW
+            TC_stepper ctx, "BG", x0, y, "SCREEN COLOUR", _TRIM$(STR$(_IIF(TC.bgAuto, TC_BG, TC.bg))), TC.bgAuto _ORELSE TC_stamp_one_bg%
             LINE (x0 + 216, EXPL_by%(y))-(x0 + 216 + EXPL_BOX, EXPL_by%(y) + EXPL_BOX), TC_PAL(_IIF(TC.bgAuto, TC_BG, TC.bg)), BF
             LINE (x0 + 216, EXPL_by%(y))-(x0 + 216 + EXPL_BOX, EXPL_by%(y) + EXPL_BOX), THEME.DIALOG_field_border~&, B
             y = y + EXPL_ROW
@@ -425,7 +449,7 @@ SUB TC_layout (ctx AS DIALOG_CTX, hint AS STRING)
     y = y + EXPL_ROW
     bw = EXPL_fit_w%("CONVERT", 72)
     EXPL_button ctx, "CANCEL", xr - bw, y, bw, "CANCEL", FALSE
-    EXPL_button ctx, "CONVERT", xr - bw * 2 - 6, y, bw, "CONVERT", FALSE
+    EXPL_button ctx, "CONVERT", xr - bw * 2 - 6, y, bw, _IIF(TC_STAMP, "STAMP", "CONVERT"), FALSE
     TC_H = y + EXPL_ROW + 8
 END SUB
 
@@ -436,7 +460,7 @@ FUNCTION TC_hint$ (nm AS STRING)
         CASE "K:ASCII": r = "ASCII: CHARACTERS BY HOW MUCH INK THEY HAVE (TAB: NEXT KIND)"
         CASE "K:PETSCII": r = "PETSCII: C=64 GLYPHS AND COLOURS ON ONE SCREEN COLOUR (TAB: NEXT KIND)"
         CASE "COLS-", "COLS+": r = "FEWER / MORE COLUMNS; THE ROWS KEEP THE PICTURE'S SHAPE"
-        CASE "FIT": r = "AS MANY COLUMNS AS FIT THE CANVAS AT THE FONT'S SIZE"
+        CASE "FIT": r = _IIF(TC_STAMP, "THE PICTURE AT THE FONT'S SIZE, SMALLER WHEN IT IS BIGGER THAN THE LAYER", "AS MANY COLUMNS AS FIT THE CANVAS AT THE FONT'S SIZE")
         CASE "F:16", "F:8": r = "THE CELL: 8 X 16 (VGA) OR 8 X 8 (80 X 50)"
         CASE "F:UP", "F:LO": r = "THE C=64 SET: UPPER CASE + GRAPHICS, OR LOWER CASE"
         CASE "SAT-", "SAT+": r = "MORE COLOUR BEFORE MATCHING: MUTED PICTURES REACH THE 16 COLOURS (1 = AS IT IS)"
@@ -453,8 +477,8 @@ FUNCTION TC_hint$ (nm AS STRING)
         CASE "A:COLOUR": r = "EACH CHARACTER IN ITS NEAREST COLOUR (ELSE ONE INK)"
         CASE "A:INVERT": r = "INVERSE: THE CHARACTER IN THE PAPER COLOUR ON A COLOURED CELL"
         CASE "A:UPPER", "A:BLOCKS", "A:BOX", "A:CONTROL": r = "MORE CHARACTERS TO CHOOSE FROM (MORE TONES)"
-        CASE "CONVERT": r = "MAKE THE TEXTMODE LAYER (ENTER)"
-        CASE "CANCEL": r = "LEAVE THE LAYERS AS THEY ARE (ESC)"
+        CASE "CONVERT": r = _IIF(TC_STAMP, "PLACE THE CELLS AS A STAMP: CLICK / DRAG / SPACE STAMPS, ENTER DONE (ENTER)", "MAKE THE TEXTMODE LAYER (ENTER)")
+        CASE "CANCEL": r = _IIF(TC_STAMP, "IMPORT NOTHING (ESC)", "LEAVE THE LAYERS AS THEY ARE (ESC)")
         CASE ELSE: r = "THE PREVIEW FOLLOWS EVERY CHANGE"
     END SELECT
     TC_hint$ = r
@@ -511,6 +535,60 @@ SUB TC_make_layer
     STATUS_flash "CONVERTED TO " + TC_kind_name$(TC.kind) + ":" + STR$(TC_COLS) + " X" + STR$(TC_ROWS) + " CELLS"
     _LOGINFO "TC_make_layer: " + TC_kind_name$(TC.kind) + STR$(TC_COLS) + " x" + STR$(TC_ROWS) + " from layer" + STR$(TC_SRC_LAYER) + " -> layer" + STR$(li)
 END SUB
+
+''
+' A stamp onto a PETSCII layer with one screen colour: the screen colour is the
+' layer's (not picked, not changed).
+FUNCTION TC_stamp_one_bg%
+    IF TC_STAMP = 0 THEN EXIT FUNCTION
+    TC_stamp_one_bg% = (TM(TC_STAMP).kind = TM_KIND_PETSCII _ANDALSO TM(TC_STAMP).bgMode = TM_BG_ONE)
+END FUNCTION
+
+''
+' File > IMPORT IMAGE... of picture fn onto TEXTMODE layer slot s (R4-50, Rick
+' 2026-12-08: "File -> Import Image - this should also support text mode -
+' import as a stamp mode"): the CONVERT dialog with the layer's kind, font and
+' palette (iCE / its screen colour too), FIT = the picture at the font's size,
+' fitted into the layer; CONVERT (STAMP) puts the cells up as a stamp
+' (TM_stamp_block). FALSE = the picture could not be read (Cancel is TRUE).
+FUNCTION TC_stamp_picture% (s AS INTEGER, fn AS STRING)
+    DIM img AS LONG, ok AS INTEGER, keep AS TC_OPTS, blk AS STRING, n AS LONG, i AS LONG, c AS LONG, fl AS INTEGER
+    IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    img = _LOADIMAGE(fn, 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    TC_stamp_picture% = TRUE
+    IF TEXT.ACTIVE _ANDALSO TM_edit_slot% <> s THEN TEXT_commit
+    IF TC_INITED = 0 THEN TC_defaults
+    keep = TC
+    TC_STAMP = s
+    TC_STAMP_NAME = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
+    SELECT CASE TM(s).kind
+        CASE TM_KIND_PETSCII: TC.kind = TC_PETSCII
+        CASE TM_KIND_ASCII: TC.kind = TC_ASCII
+        CASE ELSE: TC.kind = TC_ANSI
+    END SELECT
+    TC.cols = 0
+    TC.ice = TM(s).ice
+    IF TC_stamp_one_bg% THEN TC.bgAuto = FALSE: TC.bg = ASC(TM(s).scrBg, 1) AND 15
+    IF TC_SRC < -1 THEN _FREEIMAGE TC_SRC
+    TC_SRC = img
+    ok = TC_dialog%(0) ' (frees TC_SRC)
+    IF ok THEN
+        n = CLNG(TC_COLS) * TC_ROWS
+        IF n > 0 _ANDALSO UBOUND(TC_OUT) >= n - 1 THEN
+            blk = MKI$(TC_COLS) + MKI$(TC_ROWS) + SPACE$(n * TM_CELL_BYTES)
+            FOR i = 0 TO n - 1
+                c = TC_OUT(i)
+                fl = 0: IF c AND TC_CELL_CLEAR THEN fl = TM_F_EMPTY
+                MID$(blk, 5 + i * TM_CELL_BYTES, TM_CELL_BYTES) = TM_make_cell$(c AND 255, _SHR(c, 8) AND 255, _SHR(c, 16) AND 255, fl)
+            NEXT i
+        END IF
+    END IF
+    ' (what the layer fixed goes back to the user's CONVERT TO choices)
+    TC.kind = keep.kind: TC.cols = keep.cols: TC.ice = keep.ice: TC.bgAuto = keep.bgAuto: TC.bg = keep.bg
+    TC_STAMP = 0
+    IF LEN(blk) THEN TM_stamp_block s, blk
+END FUNCTION
 
 ''
 ' QA (DOCK_DUMP): <dump>.tconv -
