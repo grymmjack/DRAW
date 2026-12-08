@@ -565,12 +565,13 @@ DO
             FILE_PSD_load CMDLINE_PENDING_FILE$
             SOUND_play SND_NEW_FILE
             RECENT_add_file CMDLINE_PENDING_FILE$
-        ELSEIF ANS_is_ansi_ext%(CMDLINE_PENDING_FILE$) THEN
-            ' ANSI art (text or binary) -> render to a new document
-            ANS_load_file CMDLINE_PENDING_FILE$
-            SOUND_play SND_NEW_FILE
-            RECENT_add_file CMDLINE_PENDING_FILE$
-            SAVE_set_document_file CMDLINE_PENDING_FILE$
+        ELSEIF TM_is_text_art%(CMDLINE_PENDING_FILE$) THEN
+            ' text art (ANSI family, binary text, .txt) -> a TEXTMODE layer in a new document (R4-44)
+            IF TM_open_document%(CMDLINE_PENDING_FILE$) THEN
+                SOUND_play SND_NEW_FILE
+                RECENT_add_file CMDLINE_PENDING_FILE$
+                SAVE_set_document_file CMDLINE_PENDING_FILE$
+            END IF
         ELSE
             ' .draw projects and raster images both go through DRW_load (direct load).
             DRW_load CMDLINE_PENDING_FILE$

@@ -78,3 +78,6 @@ DIM SHARED BROWSER AS BROWSER_OBJ
 ' The file dialog's preview asks DRAW for a file's frames (an animated GIF /
 ' APNG, a sheet with frames): FD_HOST_preview_frames in GUI/BROWSER.BM.
 $LET FD_HAS_HOST_FRAMES = TRUE
+' ... and reads text art for its thumbnails / preview (FD_HOST_is_image_ext% /
+' FD_HOST_load_image&, GUI/BROWSER.BM: the top 100 rows, shrunk smooth - R4-45)
+$LET FD_HAS_HOST_LOADER = TRUE

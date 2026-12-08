@@ -376,7 +376,7 @@ SUB BROWSER_ensure_initialized ()
     IF BROWSER.sortOrder% > 1 THEN BROWSER.sortOrder% = 0
 
     DRAW_FD_register_custom_places
-    FD_init FD_MODE_OPEN, "BROWSER", "OPEN", BROWSER.lastDir$, "Image Files|*.png|*.bmp|*.jpg|*.jpeg|*.gif|*.webp|*.qoi|*.draw|*.drw|All Files|*.*", 0, ""
+    FD_init FD_MODE_OPEN, "BROWSER", "OPEN", BROWSER.lastDir$, "All Supported|*.png|*.bmp|*.jpg|*.jpeg|*.gif|*.webp|*.qoi|*.draw|*.drw|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|Image Files|*.png|*.bmp|*.jpg|*.jpeg|*.gif|*.webp|*.qoi|*.draw|*.drw|TEXTMODE|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|All Files|*.*", 0, ""
     DRAW_FD_load_icons
 
     ' Use compact browser-specific font/icon scales (CFG.BROWSER_FONT_SCALE%,
@@ -1246,7 +1246,11 @@ SUB BROWSER_open_in_draw (bPath AS STRING)
     END IF
     IF doOpenIt% THEN
         BROWSER.opens = BROWSER.opens + 1
-        DRW_load bPath
+        IF TM_is_text_art%(bPath) THEN ' text art: an editable TEXTMODE layer in a new document (R4-44)
+            IF TM_open_document%(bPath) = 0 THEN MOUSE_cleanup_after_dialog TRUE: EXIT SUB
+        ELSE
+            DRW_load bPath
+        END IF
         SAVE_set_document_file bPath
         SOUND_play SND_NEW_FILE
         RECENT_add_file bPath
@@ -1330,7 +1334,13 @@ SUB BROWSER_execute_file_drop ()
             IF dropConfirm& <> MB_RESULT_1 THEN dropDoOpen% = FALSE
         END IF
         IF dropDoOpen% THEN
-            DRW_load dragPath$
+            IF TM_is_text_art%(dragPath$) THEN ' text art: TEXTMODE (R4-44)
+                IF TM_open_document%(dragPath$) = 0 THEN dropDoOpen% = FALSE
+            ELSE
+                DRW_load dragPath$
+            END IF
+        END IF
+        IF dropDoOpen% THEN
             SAVE_set_document_file dragPath$
             SOUND_play SND_NEW_FILE
             RECENT_add_file dragPath$
@@ -1618,6 +1628,38 @@ SUB BROWSER_render ()
     END IF
 END SUB
 
+
+''
+' The file dialog / Browser host loader (with $LET FD_HAS_HOST_LOADER = TRUE in
+' GUI/BROWSER.BI): text art gets a thumbnail and a preview (R4-45, Rick
+' 2026-12-08: "add to the file browser previews preview support for these ...
+' it should always render as antialiased thumbs" + "max rows to render can be the
+' top 100 rows"). TRUE for the extensions it reads - the ones File > Open opens as
+' TEXTMODE (TM_is_text_art%).
+FUNCTION FD_HOST_is_image_ext% (ext AS STRING)
+    FD_HOST_is_image_ext% = TM_is_text_art%("x." + LCASE$(ext))
+END FUNCTION
+
+''
+' Text art fullPath as a picture: its top 100 rows (ANS_PARSE_ROW_CAP - a file of
+' 100,000s of lines is never parsed whole), 8 px cells in the file's own font /
+' colours. smooth = TRUE: the dialog shrinks it by area average, never nearest.
+' -1 when it is not text art DRAW can read.
+FUNCTION FD_HOST_load_image& (fullPath AS STRING, ext AS STRING, smooth AS INTEGER)
+    DIM raw AS STRING, ok AS INTEGER, img AS LONG
+    FD_HOST_load_image& = -1
+    smooth = FALSE
+    IF FD_HOST_is_image_ext%(ext) = 0 THEN EXIT FUNCTION
+    raw = ANS_read_file$(fullPath)
+    IF LEN(raw) = 0 THEN EXIT FUNCTION
+    ANS_PARSE_ROW_CAP = 100
+    ok = ANS_parse_raw%(raw, fullPath)
+    ANS_PARSE_ROW_CAP = 0
+    IF ok = 0 _ORELSE ANS_GRID_COLS < 1 _ORELSE ANS_GRID_ROWS < 1 THEN EXIT FUNCTION
+    IF ANS_GRID_ROWS > 100 THEN ANS_GRID_ROWS = 100
+    img = ANS_render_cells_image&(ANS_MODE_RGB, ANS_IMPORT_FONT8X8, 8, 100, 1)
+    IF img < -1 THEN FD_HOST_load_image& = img: smooth = TRUE
+END FUNCTION
 
 ''
 ' The preview pane's frames for fullPath (FILE_DIALOG calls it when it shows a

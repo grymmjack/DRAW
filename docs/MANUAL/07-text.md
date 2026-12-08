@@ -164,6 +164,7 @@ A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64
 
 ### Files
 
+- **File → Open** opens `.ans .xb .xbin .bin .tnd .asc .nfo .diz .txt` as a new document with one TEXTMODE layer (see *Opening text art* in File I/O).
 - **`[IMPORT]`** opens text art as a new editable TEXTMODE layer:
   - ANSI `.ans`, ASCII `.asc .nfo .diz`, Binary Text `.bin`;
   - XBIN `.xb .xbin`, TundraDraw `.tnd`, ArtWorx `.adf`, iCEDraw `.idf`, PCBoard `.pcb` (its `@X` colour codes), and `.ice .cia .lit` (ANSI by another name);

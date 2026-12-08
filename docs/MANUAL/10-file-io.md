@@ -322,7 +322,13 @@ If an **XBIN** carries an embedded **font** or a custom **palette**, the dialog 
 - **Import font** writes the font to `FONTS/ANSI Imports/` so it appears as a bitmap font for the Text tool.
 - **Import palette** writes a `.GPL` into your user palettes and refreshes the picker.
 
-You can also open ANSI art straight from the command line: `./DRAW.run artwork.xb`.
+### Opening text art (**File → Open**)
+
+**File → Open** opens `.ans` `.xb` `.xbin` `.bin` `.tnd` `.asc` `.nfo` `.diz` and `.txt` as **text**: a new document holding one editable TEXTMODE layer, sized to the art, instead of pixels. Choose the **TEXTMODE** filter in the dialog to list only these; **ALL SUPPORTED** lists them with the images. The same happens when you open one from the command line (`./DRAW.run artwork.xb`), drop one on DRAW, or open one from the Browser. A very long text file opens cut to the most rows a TEXTMODE layer holds, and DRAW says so.
+
+The Browser and the file dialogs show these files as **thumbnails**, and the preview pane shows them too. Each is drawn from the file's top 100 rows at most, so a 100,000-line `.txt` previews as fast as a short one. The pictures are shrunk smoothly (antialiased), so the text stays readable.
+
+To get text art as **pixels** instead, use **File → Import ANSI…** (above).
 
 ### Exporting ANSI (**File → Export ANSI…**)
 

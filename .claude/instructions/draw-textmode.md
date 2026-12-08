@@ -181,6 +181,24 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
 
 ## Files in and out
 
+- **Open** (R4-44, Rick 2026-12-08): File > Open, the command line, an OS drop (open here) and
+  the Browser (open / drop on the canvas) open `.ans .xb .bin .xbin .tnd .asc .nfo .diz .txt`
+  (`TM_is_text_art%`) as a new document holding one TEXTMODE layer: `TM_open_document%` parses
+  first (`ANS_parse_raw%`), makes a canvas of the grid's size (`DRW_create_canvas_at_size`,
+  capped by `TM_MAX_COLS` / `TM_MAX_ROWS` / `TM_CANVAS_MAX_PX`), then `TM_import_file%` - so the
+  file is editable cells, not pixels. File > IMPORT ANSI still renders pixels. The Open filter
+  has a TEXTMODE category, and ALL SUPPORTED lists the text-art types (FILE_DIALOG's
+  `FD_FILTER_ENTRY.pattern` is 512 long since: at 128 the list was cut and `.nfo .diz .txt`
+  vanished). A 300,000-line `.txt` opens capped (an alert says so).
+- **Thumbnails + preview** (R4-45): the Browser and the file dialogs draw text art through
+  FILE_DIALOG's host loader (`$LET FD_HAS_HOST_LOADER`, GUI/BROWSER.BI): `FD_HOST_is_image_ext%`
+  / `FD_HOST_load_image&` (GUI/BROWSER.BM) parse at most the **top 100 rows**
+  (`ANS_PARSE_ROW_CAP`, honoured by the stream / BIN / Tundra parsers via `ANS_row_limit%`) and
+  render them with `ANS_render_cells_image&`. The library then shrinks them **smooth** (area
+  average, `native/box_shrink.h` `gj_box_shrink` via `FD_shrink_smooth&`): a thumbnail is the
+  top square, and the preview pane keeps a shrunk copy at the size shown (`FD_PV_SMALL`).
+  QA: `textmode-open.sh` (every format by CLI, File > Open, the Browser's thumbnails, the
+  preview's 100-row cap + an antialiasing colour count).
 - **Import** (`[IMPORT]`, action 2810): `.ans .asc .nfo .diz .bin .xb .xbin .tnd .adf .idf .pcb
   .ice .cia .lit` go through the ANSI importer (`ANS_parse_raw%`, INPUT/FILE-ANS.BM) into a new
   layer named after the file. kaleidotron's readings (`~/git/kaleidotron`), in INPUT/FILE-BINANSI.BM:
