@@ -289,9 +289,9 @@ TYPE DRAW_CONFIG
     NUDGE_N                         AS INTEGER        ' Multi-pixel nudge distance (default 10)
     MOUSE_TILT_AXIS                 AS INTEGER        ' _MOUSEWHEEL axis for horizontal wheel-tilt (default 1 = horizontal; 0 = disable tilt).
     NUM_LAYERS                      AS INTEGER        ' Initial number of layers on new file
-    FPS_LIMIT                       AS INTEGER        ' Maximum frames per second when active (default 60)
+    FPS_LIMIT                       AS INTEGER        ' Maximum frames per second when active (default 30)
     FPS_IDLE                        AS INTEGER        ' Reduced FPS when idle (default 15)
-    FPS_CURSOR                      AS INTEGER        ' Frame rate for cursor-only movement (default 60; hardware cursor makes high rates unnecessary)
+    FPS_CURSOR                      AS INTEGER        ' Frame rate for cursor-only movement / hover (default 30)
     FPS_DIALOG                      AS INTEGER        ' FPS for modal dialogs (default 60)
     SCREEN_WIDTH                    AS INTEGER        ' Viewport width in pixels (0 = auto-detect)
     SCREEN_HEIGHT                   AS INTEGER        ' Viewport height in pixels (0 = auto-detect)

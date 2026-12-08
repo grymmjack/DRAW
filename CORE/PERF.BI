@@ -33,7 +33,13 @@ CONST PERF_IDLE_DETECT        = 19 ' Idle detection logic
 CONST PERF_LIMIT_WAIT         = 20 ' _LIMIT wait time
 CONST PERF_MAIN_LOOP_TOTAL    = 21 ' Entire main loop iteration
 CONST PERF_POST_INPUT         = 22 ' Post-render input handler loops
-CONST PERF_SECTION_COUNT      = 23 ' Total number of sections
+CONST PERF_GUI_PANELS        = 23 ' GUI-only path: the panels / bars (R4-42)
+CONST PERF_GUI_MENUS         = 24 ' GUI-only path: menu bar + popups
+CONST PERF_GUI_COMPOSE       = 25 ' GUI-only path: cached scene + GUI + scrollbars onto the canvas
+CONST PERF_AFTER_POINTER     = 26 ' SkipToPointer .. the present: selection, pointer, toasts
+CONST PERF_WINDOWS           = 27 ' after the present: native windows + screen-0 overlays
+CONST PERF_LAYOUT            = 28 ' SCREEN_compute_layout (the dock solve)
+CONST PERF_SECTION_COUNT      = 29 ' Total number of sections
 
 ' How often to log (frames)
 CONST PERF_LOG_INTERVAL = 120
@@ -47,6 +53,7 @@ PERF_ENABLED% = FALSE
 ' on PATHS.BI being included first).  0 = not yet opened.
 DIM SHARED PERF_LOG_FH AS INTEGER
 DIM SHARED PERF_LOG_PATH$
+DIM SHARED PERF_LOG_OPENED AS INTEGER ' the log was started this run: later opens append
 PERF_LOG_FH%   = 0
 PERF_LOG_PATH$ = "DRAW-perf.log"
 
@@ -105,4 +112,10 @@ PERF_names(PERF_IDLE_DETECT)        = "Idle detect"
 PERF_names(PERF_LIMIT_WAIT)         = "_LIMIT wait"
 PERF_names(PERF_MAIN_LOOP_TOTAL)    = "MAIN LOOP TOTAL"
 PERF_names(PERF_POST_INPUT)         = "Post-render input"
+PERF_names(PERF_GUI_PANELS)         = "    gui panels"
+PERF_names(PERF_GUI_MENUS)          = "    gui menus+popups"
+PERF_names(PERF_GUI_COMPOSE)        = "    gui compose"
+PERF_names(PERF_AFTER_POINTER)      = "  after SkipToPointer"
+PERF_names(PERF_WINDOWS)            = "  windows+overlays"
+PERF_names(PERF_LAYOUT)             = "  layout"
 
