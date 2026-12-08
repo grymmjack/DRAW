@@ -927,17 +927,23 @@ DO
         IF TRANSFORM.GRABBED >= 0 OR TRANSFORM_PREVIEW_DIRTY THEN SCENE_CHANGED% = TRUE
     END IF
     IF CURRENT_TOOL% = TOOL_TEXT AND TEXT.ACTIVE THEN
-        ' Text editing must stay at full FPS so keyboard repeats are consumed
-        ' promptly — dropping to 15 FPS idle makes typing feel sluggish.
-        FRAME_IDLE% = FALSE
+        ' Text editing stays at full FPS while keys come (so OS repeats are
+        ' consumed promptly - 15 FPS idle makes typing feel sluggish), and for
+        ' 1.5 s after the last key / mouse activity. Then it idles like any
+        ' tool: a TEXTMODE session sits in the Text tool for minutes, and full
+        ' FPS all that time kept a core busy (R4-40, Rick 2026-12-08: "i hear
+        ' my CPU fan running constantly").
+        IF k& <> 0 OR mouseMoved% OR MOUSE.B1% OR MOUSE.B2% OR MOUSE.B3% OR TIMER < TEXT_BUSY_T THEN TEXT_BUSY_T = TIMER ' (TIMER < : past midnight)
+        IF TIMER - TEXT_BUSY_T < 1.5 THEN FRAME_IDLE% = FALSE
         ' Cursor blink: only dirty scene when cursor state actually toggles (every 0.5s)
-        IF TIMER - TEXT.BLINK_TIMER > 0.5 THEN
+        IF TIMER - TEXT.BLINK_TIMER > 0.5 _ORELSE TIMER < TEXT.BLINK_TIMER THEN
             TEXT.CURSOR_BLINK = 1 - TEXT.CURSOR_BLINK
             TEXT.BLINK_TIMER  = TIMER
             SCENE_CHANGED%    = TRUE
+            FRAME_IDLE%       = FALSE
         END IF
         ' Overflow flash animates every frame until countdown reaches 0
-        IF TEXT.OVERFLOW_FLASH > 0 THEN SCENE_CHANGED% = TRUE
+        IF TEXT.OVERFLOW_FLASH > 0 THEN SCENE_CHANGED% = TRUE: FRAME_IDLE% = FALSE
     END IF
     IF IMG_IMPORT.STATE > IMPORT_STATE_IDLE THEN
         FRAME_IDLE% = FALSE

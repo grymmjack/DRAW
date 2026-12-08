@@ -1,6 +1,6 @@
 ---
 name: one-local-qa-run-per-checkout
-description: Never run two QA runs at once from the same DRAW checkout - every DRAW writes the same QA/.dock-dump.txt, so each test reads the other DRAW's dock state (and the second run's DRAW got killed mid-test)
+description: Never run two QA runs at once - same checkout or another one (shared instance registry, qa-harness results) - every DRAW writes the same QA/.dock-dump.txt, so each test reads the other DRAW's dock state (and the second run's DRAW got killed mid-test)
 metadata:
   type: feedback
 ---
@@ -10,6 +10,13 @@ each on its own Xvfb) wrecked both: DOCK_DUMP=QA/.dock-dump.txt is relative to t
 DRAWs wrote one file - dock-native-pen read "pen hidden" while its own screen showed the pen docked
 (looked like a frozen-screen bug), anim-lightbox read "current 0 / panes 0", and the pen test's DRAW
 then "died" mid-test.
+
+[Linux, 2026-12-08] **Other checkouts collide too.** A suite from ~/git/DRAW-kwcompat (another session)
+overlapping one from ~/git/DRAW gave 75 bogus failures: `runtime error 52 in INSTANCE.BM:162` (the
+multi-instance registry lives in the user's data dir, shared by every checkout), crashes, empty dumps.
+Both runs also share qa-harness's `results/` (screenshots, `draw-qa-workspaces`). Before starting a
+run, check `ps -eo pid,etime,args | grep draw-qa` (or `./DEV/qa-dash.sh --once`) and wait for any other
+run, whichever checkout it is from; if one starts during yours, rerun the tests that overlapped it.
 
 **Why:** separate Xvfb displays isolate the windows, not the files under QA/ (dump, QA cfg copies,
 workspaces dir).

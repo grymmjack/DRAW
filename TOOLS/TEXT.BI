@@ -38,6 +38,7 @@ END TYPE
 
 ' Text buffer declared in _COMMON.BI
 DIM SHARED TEXT AS TEXT_OBJ
+DIM SHARED TEXT_BUSY_T AS DOUBLE ' last key / mouse activity while editing text (TIMER): full FPS for a moment after it, then idle (R4-40)
 
 ' Cached text preview image (avoids per-frame _NEWIMAGE/_FREEIMAGE)
 DIM SHARED TEXT_PREVIEW_CACHE   AS LONG
