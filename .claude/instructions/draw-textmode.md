@@ -281,6 +281,10 @@ argument, a scratch `XDG_CACHE_HOME`).
   cells either way.
 - DEFAULT COLORS: `TEXTMODE_ANSI_FG/BG`, `_PETSCII_FG/BG` - KEEP (-1: DRAW's FG / BG stay) or a
   palette index, swatches from `TM_HEX_EGA` / `TM_HEX_C64` (`TM_hex_rgb~&`).
+- CHARACTER MAP (R4-30, moved here from Panels / Fonts + Text): `CHARMAP_VISIBLE`,
+  `_CELLS_PER_ROW` (where a docked map starts; it then flows into its column's width - R4-29),
+  `_CELL_W/H`, `_CELL_PADDING`, `_TAB_CHARS`, `_MIN/MAX_FONT_SIZE`. Its Panel Scale stays with the
+  other panel scales (Panels). Dump `SETTMCM visible cellsPerRow`, boxes `CMVIS` / `CMCOLS`.
 `QA/DRAW.qa.cfg` is rebuilt from DRAW.cfg.default by the harness every launch, so the TEXTMODE
 tests pin `TEXTMODE_9PX=FALSE TEXTMODE_SHOW_CHARMAP=FALSE` and the four colours `-1` in their own
 `QA-OPTIONS`. Dump: `<dump>.settings`

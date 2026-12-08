@@ -166,17 +166,19 @@ FUNCTION CHARMAP_fit_scale! ()
 
     IF CHARMAP_in_row% THEN CHARMAP_fit_scale! = 1: EXIT FUNCTION ' (a row: as many cells as fit, CHARMAP_cells_per_row%)
     IF DOCK_floating%(DP_CHARMAP) THEN CHARMAP_fit_scale! = 1: EXIT FUNCTION ' (a floating window: scrolls both ways instead, R4-28)
+    ' docked in a column its cells flow into the width it is given (R4-29): shrunk
+    ' only when even CHARMAP_MIN_CELLS_PER_ROW of them would pass the cap (a huge font)
     z! = CFG.CHARMAP_ZOOM_LEVEL!
     IF z! < 0.25 THEN z! = 0.25
     IF z! > 4.0 THEN z! = 4.0
     cw% = INT(CHARMAP.cellW% * z! + 0.5)
     IF cw% < 2 THEN cw% = 2
-    cols%    = CHARMAP_cells_per_row%
+    cols%    = CHARMAP_MIN_CELLS_PER_ROW
     cp%      = CHARMAP_cell_padding_effective%
     scrollW% = THEME.CHARMAP_SCROLLBAR_WIDTH%
     IF scrollW% < 1 THEN scrollW% = 1
     IF scrollW% > 8 THEN scrollW% = 8
-    fixedW% = (cols% - 1) * cp% + 4 + 1 + scrollW% ' same terms as CHARMAP_panel_width%
+    fixedW% = (cols% - 1) * cp% + 4 + 1 + scrollW% ' same terms as CHARMAP_width_eff%
 
     maxW% = PSURF_u%(DP_CHARMAP, INT(SCRN.w& * CHARMAP_MAX_PANEL_FRAC)) ' (its units: GUI/PANEL-SURFACE)
     IF maxW% < CHARMAP_MIN_PANEL_W THEN maxW% = CHARMAP_MIN_PANEL_W
@@ -245,7 +247,7 @@ FUNCTION CHARMAP_cells_per_row% ()
     ' in a top / bottom dock row: as many whole cells as the slot is wide (Rick
     ' 2026-11-16: "allow it's character grid to extend to the right when i make
     ' room for it, snapping many cells")
-    IF CHARMAP_in_row% _ANDALSO CHARMAP.panelW% > 0 THEN
+    IF CHARMAP_flows% _ANDALSO CHARMAP.panelW% > 0 THEN
         DIM cw AS INTEGER, cp AS INTEGER
         cw = CHARMAP_cell_w_effective%: cp = CHARMAP_cell_padding_effective%
         cols% = (CHARMAP.panelW% - 5 - CHARMAP_scroll_w% + cp) \ _MAX(1, cw + cp)
@@ -266,6 +268,36 @@ END FUNCTION
 ' In a top / bottom dock row (its grid is as wide as the slot)?
 FUNCTION CHARMAP_in_row% ()
     CHARMAP_in_row% = (DOCK_in_row%(DP_CHARMAP) <> 0)
+END FUNCTION
+
+''
+' Docked anywhere (a row or a column): its grid flows into the width the dock
+' gives it, as many whole cells a row as fit (R4-29: a docked map resizes; the
+' CHARMAP_CELLS_PER_ROW setting is only the width it starts at). Floating it
+' keeps its columns and scrolls.
+FUNCTION CHARMAP_flows% ()
+    CHARMAP_flows% = (DPANEL(DP_CHARMAP).slot > 0)
+END FUNCTION
+
+''
+' The panel's width (its units) for cols cells a row at the cells as drawn
+' (zoom + fit scale).
+FUNCTION CHARMAP_width_eff% (cols AS INTEGER)
+    CHARMAP_width_eff% = cols * CHARMAP_cell_w_effective% + (cols - 1) * CHARMAP_cell_padding_effective% + 5 + CHARMAP_scroll_w%
+END FUNCTION
+
+''
+' The width (its units) a docked map starts at in a column: its CHARMAP_CELLS_PER_ROW
+' cells, held to CHARMAP_MAX_PANEL_FRAC of the screen (never under its narrowest).
+FUNCTION CHARMAP_basis_w% ()
+    DIM cols AS INTEGER, w AS INTEGER, cap AS INTEGER
+    cols = CHARMAP.cellsPerRow%
+    IF cols < CHARMAP_MIN_CELLS_PER_ROW OR cols > CHARMAP_MAX_CELLS_PER_ROW THEN cols = CHARMAP_MAX_CELLS_PER_ROW
+    w = CHARMAP_width_eff%(cols)
+    cap = PSURF_u%(DP_CHARMAP, INT(SCRN.w& * CHARMAP_MAX_PANEL_FRAC))
+    IF cap < CHARMAP_MIN_PANEL_W THEN cap = CHARMAP_MIN_PANEL_W
+    IF w > cap THEN w = cap
+    CHARMAP_basis_w% = _MAX(w, CHARMAP_width_eff%(CHARMAP_MIN_CELLS_PER_ROW))
 END FUNCTION
 
 FUNCTION CHARMAP_scroll_w% ()
@@ -296,27 +328,6 @@ FUNCTION CHARMAP_row_count% ()
     DIM cols AS INTEGER
     cols%              = CHARMAP_cells_per_row%
     CHARMAP_row_count% = (CHARMAP_N + cols% - 1) \ cols%
-END FUNCTION
-
-
-''
-' Compute panel width from cell metrics.
-'
-FUNCTION CHARMAP_panel_width% ()
-    DIM pw      AS INTEGER
-    DIM cols    AS INTEGER
-    DIM scrollW AS INTEGER
-    DIM cw      AS INTEGER
-    DIM cp      AS INTEGER
-    cols%    = CHARMAP_cells_per_row%
-    cw%      = CHARMAP_cell_w_effective%
-    cp%      = CHARMAP_cell_padding_effective%
-    scrollW% = THEME.CHARMAP_SCROLLBAR_WIDTH%
-    IF scrollW% < 1 THEN scrollW% = 1
-    IF scrollW% > 8 THEN scrollW% = 8
-    ' +4 outer pad, +1 gap to the right of the last cell, +scrollbar lane
-    pw%                  = cols% * cw% + (cols% - 1) * cp% + 4 + 1 + scrollW%
-    CHARMAP_panel_width% = pw%
 END FUNCTION
 
 

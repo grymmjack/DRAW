@@ -233,6 +233,13 @@ joins the end of the innermost row, else a new row).
     when only sideways scrolls), `CHARMAP_sb_geom` both scrollbars (draw + drag:
     `CHARMAP_sb_press%` from the click, `CHARMAP.sbDrag%` held in INPUT/MOUSE). Dumps `CMAPX`,
     `CMAPSB`. Test: `charmap-float-scroll.sh`.
+  - **Character map in a column** (R4-29, Rick: "i cannot re arrange/resize the docked character
+    map"): stretchy like in a row - `DOCK_panel_box` min = 4 cells (`CHARMAP_width_eff%`),
+    `DOCK_panel_w_units%` = `CHARMAP_basis_w%` (CHARMAP_CELLS_PER_ROW cells, capped at
+    `CHARMAP_MAX_PANEL_FRAC` of the screen), `DOCK_panel_max_w%` 64 cells; the column's own width
+    edge drives it and `CHARMAP_cells_per_row%` flows whole cells into the width whenever it is
+    docked (`CHARMAP_flows%`). `CHARMAP_fit_scale!` now shrinks cells only when 4 of them pass the
+    cap (a huge font). Test: `charmap-dock-resize.sh`.
   - **Zoom to fit** keeps the canvas between the rows: `ZOOM_viewport_rect` clips to `DOCK_ROWS_Y1/Y2`
     (it only knew the old Browser band). Dump `CANVR x y w h`. Test: `dock-row-zoomfit.sh`.
   - **Drawer zoom in a row:** Ctrl+wheel sets `CFG.DRAWER_ROW_BIN_ROWS` (bin rows in the row's height,

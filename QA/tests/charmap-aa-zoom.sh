@@ -4,14 +4,14 @@
 # AA on (R4-27, Rick 2026-12-07). AA off: a zoomed TrueType glyph is the 1x
 # glyph blown up (hard pixels, two colours). AA on: the font rendered at the
 # zoomed size with AA - soft edges (more colours), a glyph bigger than the 1x
-# one (zoom 3 is held to about 1.25x here by the panel's width limit,
-# CHARMAP_MAX_PANEL_FRAC of a small offscreen screen).
+# one. Zoom 2.5, not a whole number: the default font (Tiny5) is a pixel font,
+# and at exactly 2x / 3x its AA rendering has no soft pixels to count.
 #
 # Dump: CMAPS n g65 w65 h65 (smooth glyph font size, 0 none; cell 65's: 0 not
 # built, 1 none, 2 built; its size); CMAPU ... glyphW65 glyphH65 (the 1x
 # glyph); CMAPV x y w h (cell 65 as drawn); TEXTBAR ... aaLineTop aaBtnX.
 # QA-TIMEOUT: 120
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE CHARMAP_VISIBLE=1 CHARMAP_ZOOM_LEVEL=3
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE CHARMAP_VISIBLE=1 CHARMAP_ZOOM_LEVEL=2.5
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 

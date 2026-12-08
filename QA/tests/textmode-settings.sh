@@ -94,7 +94,21 @@ read -r C_AFG C_ABG C_PFG C_PBG <<< "$S_COLS"
 st_box PFGK && { click "$BX" "$BY"; wait_for 0.5 "KEEP"; st_read; read -r _ _ C_PFG _ <<< "$S_COLS"; [[ "$C_PFG" == -1 ]] && pass "KEEP: back to -1 (DRAW's own FG stays)" || fail "KEEP: '$C_PFG'"; }
 # PETSCII BG (R4-24): the button group's ECM
 st_box BGM2 && { click "$BX" "$BY"; wait_for 0.5 "ECM"; st_read; read -r _ _ _ _ _ B_BGM <<< "$S_BOOLS"; [[ "$B_BGM" == 2 ]] && pass "PETSCII BG: ECM picked (2)" || fail "PETSCII BG '$B_BGM' (want 2): [$SM]"; } || fail "no PETSCII BG boxes (SETTMB BGM2)"
-for _ in 1 2 3 4 5 6 7 8 9 10; do scroll_up "$SX" "$SY"; sleep 0.05; done
+# the Character Map section (R4-30: moved here from Panels / Text), further down
+for _ in 1 2 3 4 5 6 7 8 9 10; do scroll_down "$SX" "$SY"; sleep 0.05; done
+wait_for 0.6 "scrolled"; rm -f "$DK_DUMP.settings"; hover $(( SX + 2 )) $(( SY + 2 )); wait_for 0.4 "dump"; st_read
+read -r _ CM_VIS CM_COLS _ <<< "$(grep -m1 '^SETTMCM ' <<< "$S")"
+screenshot "textmode-settings-charmap"
+if st_box CMVIS && st_box CMCOLS; then
+    pass "TEXTMODE tab: the Character Map section (visible $CM_VIS, $CM_COLS cells a row)"
+    st_box CMVIS; click "$BX" "$BY"; wait_for 0.5 "visible"
+    rm -f "$DK_DUMP.settings"; hover $(( SX + 2 )) $(( SY + 2 )); wait_for 0.4 "dump"; st_read
+    read -r _ CM_VIS2 _ <<< "$(grep -m1 '^SETTMCM ' <<< "$S")"
+    [[ "$CM_VIS2" != "$CM_VIS" ]] && pass "... its Visible at Startup box ticks ($CM_VIS -> $CM_VIS2)" || fail "Visible at Startup did not change ($CM_VIS)"
+else
+    fail "no Character Map section on the TEXTMODE tab: $(grep '^SETTMB CM' <<< "$S" | tr '\n' ' ')"
+fi
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do scroll_up "$SX" "$SY"; sleep 0.05; done
 wait_for 0.6 "scrolled back"; rm -f "$DK_DUMP.settings"; hover $(( SX + 2 )) $(( SY + 2 )); wait_for 0.4 "dump"; st_read
 st_box ED1DEL && { click "$BX" "$BY"; wait_for 0.5 "delete"; } || fail "no editor [X] box"
 st_read
