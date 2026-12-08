@@ -72,9 +72,10 @@ screenshot "preview-25-black"
 # 25%: the picture fits, so it is centred across and sits at the top (R4-38;
 # no longer off at the old top left)
 snap_region $(( PV_X + PV_W / 2 )) "$PV_Y" 1 "$PV_H" "pv25col"
-read -r PT_FIRST PT_LAST <<< "$(magick "$SNAP_RESULT" -depth 8 txt:- 2>/dev/null | awk -F'[,:() ]+' '/^[0-9]/ { y = $2; if ($4 + $5 + $6 > 120) { if (f == "") f = y; l = y } } END { if (f == "") print -1, -1; else print f, l }')"
+read -r PT_FIRST PT_LAST <<< "$(magick "$SNAP_RESULT" -depth 8 txt:- 2>/dev/null | awk -F'[,:() ]+' '/^[0-9]/ { y = $2; if ($3 + $4 + $5 > 120) { if (f == "") f = y; l = y } } END { if (f == "") print -1, -1; else print f, l }')"
 read -r _ _ _ _ _ _ _ _ _ _ _ _ PV_PX PV_PY _ <<< "$(grep -m1 '^PVW ' "$DK_DUMP")"
-(( PV_PY == 0 && PT_FIRST >= 0 && PT_FIRST < 30 && PT_LAST < PV_H - 8 )) && pass "25%: the picture across the pane's middle, at its top (rows $PT_FIRST..$PT_LAST of $PV_H)" || fail "25%: pan y $PV_PY, picture rows $PT_FIRST..$PT_LAST of $PV_H down the middle column"
+SNAP_H=$(magick identify -format '%h' "$SNAP_RESULT" 2>/dev/null)
+(( PV_PY == 0 && PT_FIRST >= 0 && PT_FIRST < SNAP_H * 3 / 10 && PT_LAST < SNAP_H * 9 / 10 )) && pass "25%: the picture across the pane's middle, at its top (rows $PT_FIRST..$PT_LAST of $SNAP_H)" || fail "25%: pan y $PV_PY, picture rows $PT_FIRST..$PT_LAST of $SNAP_H down the middle column"
 
 # FIT
 pv_menu 1

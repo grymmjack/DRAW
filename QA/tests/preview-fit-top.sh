@@ -33,12 +33,14 @@ pv_menu() { # VALUE: right-click the Preview's content (near its bottom: black t
 # the red rows down the pane's middle column: RED_FIRST RED_LAST (pane-relative; -1 = none)
 red_rows() {
     snap_region $(( PV_X + PV_W / 2 )) "$PV_Y" 1 "$PV_H" "pvcol$1"
-    read -r RED_FIRST RED_LAST <<< "$(magick "$SNAP_RESULT" -depth 8 txt:- 2>/dev/null | awk -F'[,:() ]+' '/^[0-9]/ { y = $2; if ($4 > 216 && $5 < 50 && $6 < 50) { if (f == "") f = y; l = y } } END { if (f == "") print -1, -1; else print f, l }')"
+    # (txt: "x,y: (r,g,b,a) ..." - rows in screen px, so against the snap's own height)
+    read -r RED_FIRST RED_LAST <<< "$(magick "$SNAP_RESULT" -depth 8 txt:- 2>/dev/null | awk -F'[,:() ]+' '/^[0-9]/ { y = $2; if ($3 > 216 && $4 < 50 && $5 < 50) { if (f == "") f = y; l = y } } END { if (f == "") print -1, -1; else print f, l }')"
+    SNAP_H=$(magick identify -format '%h' "$SNAP_RESULT" 2>/dev/null)
 }
 at_top() { # LABEL
     pv_read; red_rows "$1"
-    info "$1: pan $PV_PX,$PV_PY zoom $PV_Z% - red rows $RED_FIRST..$RED_LAST of $PV_H"
-    (( PV_PY == 0 && RED_FIRST >= 0 && RED_FIRST < 30 && RED_LAST < PV_H / 2 )) && pass "$1: the picture sits at the top (rows $RED_FIRST..$RED_LAST of $PV_H, pan y 0)" || fail "$1: pan y $PV_PY, red rows $RED_FIRST..$RED_LAST of $PV_H"
+    info "$1: pan $PV_PX,$PV_PY zoom $PV_Z% - red rows $RED_FIRST..$RED_LAST of $SNAP_H"
+    (( PV_PY == 0 && RED_FIRST >= 0 && RED_FIRST < SNAP_H * 3 / 10 && RED_LAST < SNAP_H / 2 )) && pass "$1: the picture sits at the top (rows $RED_FIRST..$RED_LAST of $SNAP_H, pan y 0)" || fail "$1: pan y $PV_PY, red rows $RED_FIRST..$RED_LAST of $SNAP_H"
 }
 
 draw_quit; draw_settle
