@@ -1072,7 +1072,7 @@ DO
     '  sets the window to the correct size immediately; no retry needed.)
     
     ' Apply frame rate limit AFTER render+display (reduced when idle).
-    ' Cursor-only movement uses CFG.FPS_CURSOR% (default 30) — with the OS
+    ' Cursor-only movement uses CFG.FPS_CURSOR% (default 60) — with the OS
     ' hardware cursor the compositor moves the pointer, so a high software
     ' render rate is no longer needed for cursor responsiveness; 60 keeps the
     ' STATUS-ONLY/dirty-rect coord updates smooth while cutting idle CPU.

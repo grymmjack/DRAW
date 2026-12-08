@@ -147,7 +147,7 @@ DO
   8  STICK_input_handler
   9  Idle detection → FRAME_IDLE%, SCENE_DIRTY%
   10 IF NOT FRAME_IDLE% THEN SCREEN_render
-  11 _LIMIT (15 FPS idle / CFG.FPS_LIMIT% active) — MUST be AFTER render
+  11 _LIMIT (CFG.FPS_IDLE% 60 idle / FPS_CURSOR% 60 hover / FPS_LIMIT% 30 active) — MUST be AFTER render
   12 *_input_handler_loop (post-render)
   13 PERF_frame_end, LOOP_end
 LOOP
