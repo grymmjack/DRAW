@@ -202,20 +202,34 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   vanished). A 300,000-line `.txt` opens capped (an alert says so).
 - **CONVERT TO > ANSI / ASCII / PETSCII** (R4-49, Rick 2026-12-08: "right click on the AI layer,
   convert to > ASCII, ANSI, PETSCII", like kaleidotron): `GUI/TEXTCONV.BI/BM` (`TC_`) + the matchers
-  in `native/textconv.h` (-O3, ported from kaleidotron's `src/thumb.rs`: `gj_tc_ansi` =
-  `ansi_shade_grid` - joint fg / bg / shade search, half blocks with the detail reward, chroma
-  penalty, bg 0-7 unless iCE; `gj_tc_petscii` = `petscii_grid` - one global bg (least block-only
-  error, or forced), per cell every glyph x nearest fg, non-block penalty from purity; `gj_tc_ascii`
-  = `ascii_grid` / `ascii_ramp` - coverage ramp from the font, one glyph per coverage count, scaled
-  to the ramp's range, light ink on dark paper; `gj_tc_adjust` saturation / contrast first;
+  in `native/textconv.h` (-O3). `gj_tc_petscii` = kaleidotron's `petscii_grid` (`src/thumb.rs`) - one
+  global bg (least block-only error, or forced), per cell every glyph x nearest fg, non-block
+  penalty from purity. ANSI + ASCII were rewritten 2026-12-08 (Rick: "the ANSI conversion sucks
+  ... the petscii is AWESOME, the ASCII and ANSI is not good"; Icy Draw / Moebius / PabloDraw have
+  no picture converter to borrow from - Icy Draw pastes a picture as a Sixel layer) as one shape
+  matcher, `match_grid`: per glyph (its real bitmap, from the atlas) the cell is scored on
+  sub-block coverage (shades read as the mix they show) + pixel-exact (`pixW` = 0.15 x DETAIL) +
+  the cell's tone (`toneW`), the least-squares F*, B* solved per glyph and the 3 nearest allowed
+  palette colours of each tried exactly, a chroma penalty for two-hue shades (SMOOTH), glyph
+  penalties, cell Floyd-Steinberg error diffusion (DITHER, clamped +-96), all in OKLab x 255 with
+  the a / b tint weighed x2 (dark browns stay brown). `gj_tc_ansi(..., glyphs, pal, palN, prm[9])`:
+  space / 219 / the chosen shades (each + 30 x np: flat areas stay flat) / halves / 254; ALL GLYPHS
+  > 0 adds the rest of the font at (1 - all) x a penalty; bg 0-7 unless iCE; fg = bg cells come out
+  as 219 (black: a space). `gj_tc_ascii(..., prm[2] = dither, detail)`: lightness only (white ink
+  on black, inverted for INVERT), 1st..99th percentile stretch mixed 30% with histogram
+  equalisation, gamma 1.2, scaled to the set's densest glyph; coarse sub-blocks (gw/2 x gh/4: a
+  letter is picked by its ink, not its outline), toneW 3, a bonus for repeating the left / upper
+  cell's glyph (runs, not a jumble of look-alikes); then COLOUR = the palette entry (not paper)
+  nearest in OKLab to the cell's mean, brightened ^0.75, else the ink. Tuned by eye on Rick's AI
+  turkeys against chafa; `gj_tc_adjust` saturation / contrast first;
   `gj_tc_render` + `gj_tc_shrink` the preview). Each box-shrinks the layer (alpha weighted) to the
   grid's pixels (cols * cellW x rows * cellH), so the glyph masks are the TEXTMODE atlas
   (`TM_ATLAS_BITS`, copied into a `_MEMNEW` block). Out: int32 per cell `ch | fg << 8 | bg << 16`,
   bit 24 = see-through (-> `TM_F_EMPTY`). Actions 2830-2832 (`TC_ACT_ANSI` + `TC_*`; command
   palette "LAYER: Convert to ..."), the layer right-click menu (`TC_can_convert%`: pixels, not a
   group / symbol child / TEXTMODE layer) and Layer > CONVERT TO flyout. `TC_dialog%` (EXPL_
-  controls; options in `TC` for the session, `TC_defaults` = kaleidotron's: shading 1, smooth 0.5,
-  detail 0.3, purity 1, ASCII printable + colour), `TC_make_layer`: `LAYERS_new_text%` above the
+  controls; options in `TC` for the session, `TC_defaults`: ANSI dither 0.3, smooth 0.5, detail 1,
+  all glyphs 0; ASCII dither 0, detail 1, printable + colour; PETSCII purity 1), `TC_make_layer`: `LAYERS_new_text%` above the
   source (`CURRENT_LAYER%` = it first), `TM_on` + font + `TM_pal_kind`, cells, iCE when a bright
   bg, PETSCII `TM_BG_ONE` + scrBg 0, `TM_fit_canvas` only when the grid is bigger than the canvas,
   `HISTORY_record_layer_add` (one undo), `TM_begin_edit`. Grid: FIT = canvas \ cell (the picture

@@ -1,4 +1,5 @@
-// DEV/textconv/unit.cpp - the picture -> text art matchers (native/textconv.h, R4-49) without DRAW:
+// DEV/textconv/unit.cpp - the picture -> text art matchers (native/textconv.h, R4-49; ANSI / ASCII
+// shape matcher 2026-12-08) without DRAW:
 //   g++ -std=c++17 -O2 -Inative -o /tmp/tc-unit DEV/textconv/unit.cpp && /tmp/tc-unit
 // ANSI: a flat colour = a full block, a top / bottom split = a half block, see-through = clear,
 // a mid grey = a shade with a legal (0-7) background; PETSCII: the screen colour picked and a
@@ -12,20 +13,28 @@ int main(){
   const int W=64,H=64; std::vector<uint32_t> img(W*H);
   // 1 solid red -> full block fg 4 (or space bg 4)
   for(auto&p:img)p=0xFFAA0000;
-  float prm[8]={1,0.5f,0.3f,0,1,1,1,1}; std::vector<int32_t> out(8*4);
-  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
+  // an 8x16 font with the block glyphs ANSI uses
+  std::vector<uint8_t> F(256*128,0);
+  for(int y=0;y<16;y++)for(int x=0;x<8;x++){
+    auto at=[&](int c)->uint8_t&{return F[c*128+y*8+x];};
+    at(219)=1; at(223)=y<8; at(220)=y>=8; at(221)=x<4; at(222)=x>=4;
+    at(176)=(x%2==0&&y%2==0); at(177)=((x+y)%2==0); at(178)=!(x%2==1&&y%2==1);
+    at(254)=(y>=4&&y<12&&x>=1&&x<7);
+  }
+  float prm[9]={0.3f,0.5f,1,0,1,1,1,1,0}; std::vector<int32_t> out(8*4);
+  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
   int c=out[0]; CHECK(((c&255)==219&&((c>>8)&255)==4)||((c&255)==32&&((c>>16)&255)==4),"ansi: solid red = red block");
   // 2 top white / bottom black inside each cell row (16px cells) -> half block 223 or 220
   for(int y=0;y<H;y++)for(int x=0;x<W;x++)img[y*W+x]=((y%16)<8)?0xFFFFFFFF:0xFF000000;
-  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
+  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
   c=out[5]; CHECK((c&255)==223||(c&255)==220,"ansi: top/bottom split = half block");
   // 3 transparent -> clear bit
   for(auto&p:img)p=0;
-  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
+  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
   CHECK(out[3]&(1<<24),"ansi: transparent = clear");
   // 4 50% grey dither between black and white (non-ice) -> a shade or grey
   for(auto&p:img)p=0xFF7F7F7F;
-  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
+  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
   c=out[0]; printf("     grey cell: ch %d fg %d bg %d\n",c&255,(c>>8)&255,(c>>16)&255);
   CHECK(((c>>16)&255)<8,"ansi: non-iCE bg in 0-7");
   // synthetic 8x8 font: 32 space, 160 full, 98 lower half, 226 upper half? use own codes
@@ -44,7 +53,7 @@ int main(){
   for(int k=32;k<127;k++){int n=(k-32)*64/95; for(int i=0;i<n;i++)A[k*64+i]=1;}
   for(int y=0;y<H;y++)for(int x=0;x<W;x++){int v=x*255/(W-1); img[y*W+x]=0xFF000000|(v<<16)|(v<<8)|v;}
   std::vector<int32_t> ao(8*8);
-  gj_tc_ascii((intptr_t)img.data(),W,H,8,8,8,8,(intptr_t)A.data(),(intptr_t)EGA,16,0,-1,-1,0,0,0,(intptr_t)ao.data());
+  gj_tc_ascii((intptr_t)img.data(),W,H,8,8,8,8,(intptr_t)A.data(),(intptr_t)EGA,16,0,-1,-1,0,0,0,0,(intptr_t)ao.data());
   printf("     ascii row:"); for(int i=0;i<8;i++)printf(" %d",ao[i]&255); printf(" fg %d bg %d\n",(ao[7]>>8)&255,(ao[7]>>16)&255);
   CHECK((ao[0]&255)<(ao[7]&255)&&((ao[7]>>8)&255)==15&&((ao[7]>>16)&255)==0,"ascii: dark->light = sparse->dense white on black");
   // adjust: saturation 0 = grey, contrast 1 / saturation 1 = unchanged

@@ -23,6 +23,7 @@
 #include <cmath>
 #include <vector>
 #include <algorithm>
+#include <cstdlib>
 
 #pragma GCC push_options
 #pragma GCC optimize ("O3")
@@ -61,19 +62,6 @@ static std::vector<RGBf> pal_f(intptr_t pal, int32_t n) {
     return v;
 }
 
-// median nearest-neighbour squared distance of the palette (kaleidotron palette_spacing)
-static float spacing(const std::vector<RGBf> &pf) {
-    if (pf.size() < 2) return 20000.0f;
-    std::vector<float> nn;
-    for (size_t i = 0; i < pf.size(); ++i) {
-        float b = 3.4e38f;
-        for (size_t j = 0; j < pf.size(); ++j) if (i != j) b = std::min(b, d2(pf[i], pf[j]));
-        nn.push_back(b);
-    }
-    std::sort(nn.begin(), nn.end());
-    return nn[nn.size() / 2];
-}
-
 // Alpha-weighted box shrink (or nearest grow) of the source to dw x dh. a = coverage 0..255.
 struct Px { float r, g, b, a; };
 static std::vector<Px> shrink(intptr_t src, int32_t sw, int32_t sh, int32_t dw, int32_t dh) {
@@ -109,128 +97,261 @@ static inline int32_t cell(int ch, int fg, int bg, bool clear) {
     return (ch & 255) | ((fg & 255) << 8) | ((bg & 255) << 16) | (clear ? (1 << 24) : 0);
 }
 
-} // namespace gjtc
-
 // -----------------------------------------------------------------------------
-// ANSI: per cell the best fg / bg pair + shade glyph (space, light / medium / dark shade,
-// full block) or half block (upper / lower / left / right). prm (float[8]):
-//   0 shading 0..2 (0..1 = how far from a solid colour before shading is allowed;
-//     above 1 solids pay a penalty: everything gets textured)
-//   1 smooth 0..3 (false-colour avoidance: mixing two hues in a shade costs more)
-//   2 detail 0..5 (sharp half blocks on real edges)
-//   3 iCE (0 / 1): backgrounds 8-15 allowed (else only 0-7)
-//   4 half blocks (0 / 1)   5 light shade (0 / 1)   6 medium   7 dark
-// Glyph codes are CP437's (176 177 178 219 / 223 220 221 222).
+// The shape matcher (ANSI + ASCII since 2026-12-08, Rick: "the ANSI conversion sucks ...
+// the petscii is AWESOME"): like PETSCII, every candidate glyph's real shape is scored
+// against the cell's pixels, with the best fg / bg pair for it solved, not guessed.
+// A glyph is scored two ways at once:
+//   - on sub-blocks (sbw x sbh pixels) by its ink COVERAGE there: a shade (25 / 50 /
+//     75 % ink) then reads as the colour mix it shows from a distance, so smooth areas
+//     take shades, not a flat wrong colour;
+//   - pixel for pixel (weight pixW, "detail"): edges take the glyph whose shape follows
+//     them.
+// Both are quadratic in F and B, so per glyph the least-squares F*, B* are solved and
+// the nearest few allowed palette colours to each tried exactly. smooth adds a penalty
+// for mixing two different hues (false colour). A cell-level error diffusion (dither,
+// Floyd-Steinberg weights) carries each cell's left-over colour to the next cells.
 // -----------------------------------------------------------------------------
-extern "C" void gj_tc_ansi(intptr_t src, int32_t sw, int32_t sh, int32_t cols, int32_t rows,
-                           int32_t cw, int32_t chh, intptr_t pal, int32_t palN, intptr_t prm,
-                           intptr_t allowedP, intptr_t outP) {
-    using namespace gjtc;
-    if (!src || !outP || !pal || palN < 1 || cols < 1 || rows < 1 || cw < 1 || chh < 1 || sw < 1 || sh < 1) return;
-    const float *pr = (const float *)prm;
-    const uint8_t *allowed = (const uint8_t *)allowedP;
-    int32_t *out = (int32_t *)outP;
-    const std::vector<RGBf> pf = pal_f(pal, palN);
-    const int gw = cw, gh = chh, W = cols * cw;
-    const std::vector<Px> px = shrink(src, sw, sh, W, rows * chh);
+struct MGlyph {
+    int code;
+    float pen;                  // added to its score (non-block glyphs, by choice)
+    std::vector<float> c;       // ink coverage of each sub-block 0..1
+    std::vector<uint16_t> on;   // its inked pixels (index y * gw + x)
+    float c11, c12, c22, cbar;  // sub-block terms: sum w c^2, w c (1 - c), w (1 - c)^2; mean ink
+};
 
-    const float amt = std::min(2.0f, std::max(0.0f, pr[0]));
-    const float smooth = std::min(3.0f, std::max(0.0f, pr[1]));
-    const float detail = std::min(5.0f, std::max(0.0f, pr[2]));
-    const bool ice = pr[3] != 0, half = pr[4] != 0;
+struct MOpts {
+    int sbw = 2, sbh = 2;
+    float pixW = 0.5f, smooth = 0.5f, dither = 0.5f;
+    float toneW = 1.0f; // the whole cell's mean (ink amount) weighed this many times the shape
+    float same = 0.0f;  // a bonus for repeating the left / upper cell's glyph (calmer areas)
+    int fgFixed = -1, bgFixed = -1;
+    bool lab = true;   // match in OKLab (else sRGB)
+    std::vector<bool> fgOk, bgOk;
+};
 
-    struct Cov { float c; int g; };
-    std::vector<Cov> covs;
-    covs.push_back({0.0f, 32});
-    if (pr[5] != 0 && ok_glyph(allowed, 176)) covs.push_back({0.25f, 176});
-    if (pr[6] != 0 && ok_glyph(allowed, 177)) covs.push_back({0.50f, 177});
-    if (pr[7] != 0 && ok_glyph(allowed, 178)) covs.push_back({0.75f, 178});
-    if (ok_glyph(allowed, 219)) covs.push_back({1.0f, 219});
+// codes (in priority order; identical bitmaps after the first are dropped) -> glyphs
+static std::vector<MGlyph> m_glyphs(const uint8_t *G, int gw, int gh, const std::vector<int> &codes,
+                                    const std::vector<float> &pens, int sbw, int sbh) {
+    const int np = gw * gh, nbx = (gw + sbw - 1) / sbw, nby = (gh + sbh - 1) / sbh;
+    std::vector<MGlyph> v;
+    std::vector<std::vector<uint8_t>> seen;
+    for (size_t i = 0; i < codes.size(); ++i) {
+        const uint8_t *g = G + (size_t)codes[i] * np;
+        std::vector<uint8_t> bm(np);
+        for (int k = 0; k < np; ++k) bm[k] = g[k] != 0;
+        if (std::find(seen.begin(), seen.end(), bm) != seen.end()) continue;
+        seen.push_back(bm);
+        MGlyph m;
+        m.code = codes[i]; m.pen = pens[i];
+        m.c.assign((size_t)nbx * nby, 0.0f);
+        m.c11 = m.c12 = m.c22 = 0; float inked = 0;
+        for (int by = 0; by < nby; ++by)
+            for (int bx = 0; bx < nbx; ++bx) {
+                int n = 0, k = 0;
+                for (int y = by * sbh; y < std::min(gh, by * sbh + sbh); ++y)
+                    for (int x = bx * sbw; x < std::min(gw, bx * sbw + sbw); ++x) { ++n; k += bm[y * gw + x]; }
+                const float c = n ? (float)k / n : 0.0f;
+                m.c[(size_t)by * nbx + bx] = c;
+                m.c11 += n * c * c; m.c12 += n * c * (1 - c); m.c22 += n * (1 - c) * (1 - c);
+                inked += k;
+            }
+        for (int k = 0; k < np; ++k) if (bm[k]) m.on.push_back((uint16_t)k);
+        m.cbar = inked / np;
+        v.push_back(std::move(m));
+    }
+    return v;
+}
 
-    const float sp = spacing(pf);
-    const float maxThr = sp * 0.25f;
-    const float threshold = std::max(0.0f, 1.0f - amt) * maxThr;
-    const float solidPen = std::max(0.0f, amt - 1.0f) * sp * 0.5f;
-    const float chromaW = 0.10f + 0.40f * smooth;
-    const bool tiny = gw < 3 || gh < 3;
-    std::vector<bool> bgOk(pf.size());
-    for (size_t i = 0; i < pf.size(); ++i) bgOk[i] = ice || i < 8 || pf.size() < 16;
-    const bool smallPal = pf.size() <= 32;
-    std::vector<int> all(pf.size());
-    for (size_t i = 0; i < pf.size(); ++i) all[i] = (int)i;
-    std::vector<int> cand;
+// the k allowed palette entries nearest t (fixed >= 0: just that one)
+static int m_near(const RGBf &t, const std::vector<RGBf> &pf, const std::vector<bool> &ok, int fixed, int k, int *outI) {
+    if (fixed >= 0) { outI[0] = fixed; return 1; }
+    float bd[4] = {3.4e38f, 3.4e38f, 3.4e38f, 3.4e38f};
+    int n = 0;
+    for (size_t i = 0; i < pf.size(); ++i) {
+        if (!ok[i]) continue;
+        const float d = d2(t, pf[i]);
+        int j = std::min(n, k);
+        if (j == k && d >= bd[k - 1]) continue;
+        if (j == k) --j;
+        while (j > 0 && bd[j - 1] > d) { bd[j] = bd[j - 1]; outI[j] = outI[j - 1]; --j; }
+        bd[j] = d; outI[j] = (int)i;
+        if (n < k) ++n;
+    }
+    return n;
+}
 
-    for (int32_t cy = 0; cy < rows; ++cy) {
-        for (int32_t cx = 0; cx < cols; ++cx) {
-            float s[3] = {0, 0, 0}, t[3] = {0, 0, 0}, b[3] = {0, 0, 0}, l[3] = {0, 0, 0}, r[3] = {0, 0, 0};
-            int n = 0, tn = 0, bn = 0, ln = 0, rn = 0;
+// sRGB 0..255 -> OKLab, scaled x 255 (L 0..255, a / b about -100..100): distances and
+// mixes there follow what the eye sees (dark browns stay brown, not grey)
+static inline float srgb_lin(float c) { c /= 255.0f; return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
+static inline RGBf oklab(const RGBf &c) {
+    const float r = srgb_lin(c.r), g = srgb_lin(c.g), b = srgb_lin(c.b);
+    const float l = std::cbrt(0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b);
+    const float m = std::cbrt(0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b);
+    const float s = std::cbrt(0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b);
+    const float cw = 2.0f; // (tint weighed twice: dark browns stay brown, not grey)
+    return RGBf{255.0f * (0.2104542553f * l + 0.7936177850f * m - 0.0040720468f * s),
+                cw * 255.0f * (1.9779984951f * l - 2.4285922050f * m + 0.4505937099f * s),
+                cw * 255.0f * (0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s)};
+}
+// a / b only: how differently two OKLab colours are tinted
+static inline float lab_chroma_d2(const RGBf &x, const RGBf &y) { const float da = x.g - y.g, db = x.b - y.b; return da * da + db * db; }
+
+static void match_grid(const std::vector<Px> &px, int cols, int rows, int gw, int gh,
+                       const std::vector<MGlyph> &gl, const std::vector<RGBf> &pfRGB, const MOpts &o, int32_t *out) {
+    std::vector<RGBf> pf(pfRGB.size());
+    for (size_t i = 0; i < pf.size(); ++i) pf[i] = o.lab ? oklab(pfRGB[i]) : pfRGB[i];
+    const int W = cols * gw, np = gw * gh, nbx = (gw + o.sbw - 1) / o.sbw, nby = (gh + o.sbh - 1) / o.sbh, nb = nbx * nby;
+    std::vector<float> bw(nb, 0.0f);
+    for (int by = 0; by < nby; ++by)
+        for (int bx = 0; bx < nbx; ++bx)
+            bw[(size_t)by * nbx + bx] = (float)((std::min(gw, bx * o.sbw + o.sbw) - bx * o.sbw) * (std::min(gh, by * o.sbh + o.sbh) - by * o.sbh));
+    std::vector<RGBf> err((size_t)cols * rows, RGBf{0, 0, 0});
+    std::vector<RGBf> S(np), Sb(nb);
+    const float lim = 96.0f;
+    for (int cy = 0; cy < rows; ++cy) {
+        for (int cx = 0; cx < cols; ++cx) {
+            int32_t &oc = out[(size_t)cy * cols + cx];
+            const RGBf e0 = err[(size_t)cy * cols + cx];
             float aSum = 0;
-            for (int y = 0; y < gh; ++y) {
+            RGBf Ss{0, 0, 0};
+            for (int y = 0; y < gh; ++y)
                 for (int x = 0; x < gw; ++x) {
                     const Px &p = px[(size_t)(cy * gh + y) * W + cx * gw + x];
                     aSum += p.a;
-                    if (p.a < 1.0f) continue;
-                    const float c[3] = {p.r, p.g, p.b};
-                    for (int k = 0; k < 3; ++k) {
-                        s[k] += c[k];
-                        if (y < gh / 2) t[k] += c[k]; else b[k] += c[k];
-                        if (x < gw / 2) l[k] += c[k]; else r[k] += c[k];
+                    const RGBf q = o.lab ? oklab(RGBf{p.r, p.g, p.b}) : RGBf{p.r, p.g, p.b};
+                    RGBf v{q.r + e0.r, q.g + e0.g, q.b + e0.b};
+                    S[y * gw + x] = v; Ss.r += v.r; Ss.g += v.g; Ss.b += v.b;
+                }
+            if (aSum < 0.5f * 255.0f * np) {
+                const int b = o.bgFixed >= 0 ? o.bgFixed : 0, f = o.fgFixed >= 0 ? o.fgFixed : b;
+                oc = cell(32, f, b, true); continue;
+            }
+            for (int by = 0; by < nby; ++by)
+                for (int bx = 0; bx < nbx; ++bx) {
+                    RGBf a{0, 0, 0};
+                    for (int y = by * o.sbh; y < std::min(gh, by * o.sbh + o.sbh); ++y)
+                        for (int x = bx * o.sbw; x < std::min(gw, bx * o.sbw + o.sbw); ++x) { const RGBf &v = S[y * gw + x]; a.r += v.r; a.g += v.g; a.b += v.b; }
+                    Sb[(size_t)by * nbx + bx] = a; // (a sum: w * mean)
+                }
+            float best = 3.4e38f;
+            int bc = 32, bf = 0, bb = 0;
+            const int lc = cx > 0 ? (out[(size_t)cy * cols + cx - 1] & 255) : -1, uc = cy > 0 ? (out[(size_t)(cy - 1) * cols + cx] & 255) : -1;
+            const float bonus = o.same * np;
+            float bcbar = 0;
+            for (const MGlyph &g : gl) {
+                // A = sum w c S (sub-blocks) + pixW * sum of the inked pixels
+                RGBf A{0, 0, 0}, Ap{0, 0, 0};
+                for (int k = 0; k < nb; ++k) { const float c = g.c[k]; if (c != 0) { A.r += c * Sb[k].r; A.g += c * Sb[k].g; A.b += c * Sb[k].b; } }
+                for (uint16_t i : g.on) { Ap.r += S[i].r; Ap.g += S[i].g; Ap.b += S[i].b; }
+                const float non = (float)g.on.size();
+                const RGBf At{A.r + o.pixW * Ap.r, A.g + o.pixW * Ap.g, A.b + o.pixW * Ap.b};
+                const RGBf Bt{(Ss.r - A.r) + o.pixW * (Ss.r - Ap.r), (Ss.g - A.g) + o.pixW * (Ss.g - Ap.g), (Ss.b - A.b) + o.pixW * (Ss.b - Ap.b)};
+                // + the tone: the cell's mean against the glyph's mean ink (weight toneW * np)
+                const float tw = o.toneW * np, cb = g.cbar;
+                const RGBf At2{At.r + tw * cb * Ss.r / np, At.g + tw * cb * Ss.g / np, At.b + tw * cb * Ss.b / np};
+                const RGBf Bt2{Bt.r + tw * (1 - cb) * Ss.r / np, Bt.g + tw * (1 - cb) * Ss.g / np, Bt.b + tw * (1 - cb) * Ss.b / np};
+                const float c11 = g.c11 + o.pixW * non + tw * cb * cb, c22 = g.c22 + o.pixW * (np - non) + tw * (1 - cb) * (1 - cb);
+                const float c12 = g.c12 + tw * cb * (1 - cb);
+                // the least-squares F*, B*
+                RGBf Fs, Bs;
+                const float det = c11 * c22 - c12 * c12;
+                if (c11 < 1e-4f) { Bs = RGBf{Bt2.r / c22, Bt2.g / c22, Bt2.b / c22}; Fs = Bs; }
+                else if (c22 < 1e-4f) { Fs = RGBf{At2.r / c11, At2.g / c11, At2.b / c11}; Bs = Fs; }
+                else if (std::fabs(det) < 1e-6f) { Fs = RGBf{(At2.r + Bt2.r) / (c11 + c22), (At2.g + Bt2.g) / (c11 + c22), (At2.b + Bt2.b) / (c11 + c22)}; Bs = Fs; }
+                else {
+                    Fs = RGBf{(c22 * At2.r - c12 * Bt2.r) / det, (c22 * At2.g - c12 * Bt2.g) / det, (c22 * At2.b - c12 * Bt2.b) / det};
+                    Bs = RGBf{(c11 * Bt2.r - c12 * At2.r) / det, (c11 * Bt2.g - c12 * At2.g) / det, (c11 * Bt2.b - c12 * At2.b) / det};
+                }
+                int fi[4], bi[4];
+                const int nf = m_near(Fs, pf, o.fgOk, o.fgFixed, 3, fi), nbk = m_near(Bs, pf, o.bgOk, o.bgFixed, 3, bi);
+                for (int a = 0; a < nf; ++a) {
+                    const RGBf &F = pf[fi[a]];
+                    const float fF = -2.0f * (F.r * At2.r + F.g * At2.g + F.b * At2.b) + c11 * (F.r * F.r + F.g * F.g + F.b * F.b);
+                    for (int b = 0; b < nbk; ++b) {
+                        const RGBf &B = pf[bi[b]];
+                        float e = fF - 2.0f * (B.r * Bt2.r + B.g * Bt2.g + B.b * Bt2.b) + c22 * (B.r * B.r + B.g * B.g + B.b * B.b)
+                                + 2.0f * c12 * (F.r * B.r + F.g * B.g + F.b * B.b);
+                        if (c12 > 0) e += o.smooth * c12 * (o.lab ? lab_chroma_d2(F, B) : chroma_d2(F, B));
+                        e += g.pen;
+                        if (g.code == lc || g.code == uc) e -= bonus;
+                        if (e < best) { best = e; bc = g.code; bf = fi[a]; bb = bi[b]; bcbar = g.cbar; }
                     }
-                    ++n; if (y < gh / 2) ++tn; else ++bn; if (x < gw / 2) ++ln; else ++rn;
                 }
             }
-            int32_t &o = out[(size_t)cy * cols + cx];
-            // mostly transparent: nothing drawn (the layers under show)
-            if (n == 0 || aSum < 0.5f * 255.0f * gw * gh) { o = cell(32, 0, 0, true); continue; }
-            const RGBf avg{s[0] / n, s[1] / n, s[2] / n};
-            auto mean = [&](const float *acc, int cnt) { return cnt ? RGBf{acc[0] / cnt, acc[1] / cnt, acc[2] / cnt} : avg; };
-            const int solid = nearest(avg, pf);
-            if (tiny) { o = cell(219, solid, solid, false); continue; }
-            const float solidErr = d2(avg, pf[solid]);
-            if (solidErr <= threshold && solidPen <= 0.0f && ok_glyph(allowed, 219)) { o = cell(219, solid, solid, false); continue; }
-            const RGBf ta = mean(t, tn), ba = mean(b, bn), la = mean(l, ln), ra = mean(r, rn);
-
-            const std::vector<int> *cs = &all;
-            if (!smallPal) {
-                cand = all;
-                std::sort(cand.begin(), cand.end(), [&](int a, int c) { return d2(pf[a], avg) < d2(pf[c], avg); });
-                cand.resize(6);
-                cs = &cand;
+            oc = cell(bc, bf, bb, false);
+            if (o.dither > 0) {
+                const RGBf &F = pf[bf], &B = pf[bb];
+                const float inv = 1.0f / np;
+                RGBf r{Ss.r * inv - (bcbar * F.r + (1 - bcbar) * B.r), Ss.g * inv - (bcbar * F.g + (1 - bcbar) * B.g), Ss.b * inv - (bcbar * F.b + (1 - bcbar) * B.b)};
+                r.r = std::max(-lim, std::min(lim, r.r * o.dither)); r.g = std::max(-lim, std::min(lim, r.g * o.dither)); r.b = std::max(-lim, std::min(lim, r.b * o.dither));
+                auto add = [&](int x, int y, float w) {
+                    if (x < 0 || x >= cols || y >= rows) return;
+                    RGBf &t = err[(size_t)y * cols + x]; t.r += r.r * w; t.g += r.g * w; t.b += r.b * w;
+                };
+                add(cx + 1, cy, 7.0f / 16); add(cx - 1, cy + 1, 3.0f / 16); add(cx, cy + 1, 5.0f / 16); add(cx + 1, cy + 1, 1.0f / 16);
             }
-            int bestCh = 32, bestFg = solid, bestBg = solid;
-            float bestErr = 3.4e38f;
-            for (int bg : *cs) {
-                if (!bgOk[bg]) continue;
-                for (int fg : *cs) {
-                    const float cpen = chromaW * chroma_d2(pf[fg], pf[bg]);
-                    for (const Cov &cv : covs) {
-                        const RGBf pred{pf[fg].r * cv.c + pf[bg].r * (1 - cv.c), pf[fg].g * cv.c + pf[bg].g * (1 - cv.c),
-                                        pf[fg].b * cv.c + pf[bg].b * (1 - cv.c)};
-                        const bool mid = cv.c != 0.0f && cv.c != 1.0f;
-                        const float e = d2(avg, pred) + (mid ? cpen : solidPen);
-                        if (e < bestErr) { bestErr = e; bestFg = fg; bestBg = bg; bestCh = cv.g; }
-                    }
-                }
-            }
-            if (half) {
-                struct H { int g; RGBf f, k; } hs[4] = {{223, ta, ba}, {220, ba, ta}, {221, la, ra}, {222, ra, la}};
-                float hbErr = 3.4e38f;
-                int hg = -1, hf = 0, hb = 0;
-                for (const H &h : hs) {
-                    if (!ok_glyph(allowed, h.g)) continue;
-                    const int fg = nearest(h.f, pf), bg = nearest(h.k, pf);
-                    if (!bgOk[bg]) continue;
-                    const float err = 0.5f * d2(h.f, pf[fg]) + 0.5f * d2(h.k, pf[bg]);
-                    const float contrast = std::min(1.0f, d2(h.f, h.k) / (3.0f * 255.0f * 255.0f));
-                    const float need = std::min(1.0f, solidErr / (maxThr * 4.0f));
-                    const float bias = 0.5f * detail * contrast * need * maxThr * 6.0f; // usage 0.5: neutral
-                    const float e = err - bias;
-                    if (e < hbErr) { hbErr = e; hg = h.g; hf = fg; hb = bg; }
-                }
-                if (hg >= 0 && hbErr <= bestErr) { bestCh = hg; bestFg = hf; bestBg = hb; }
-            }
-            o = cell(bestCh, bestFg, bestBg, false);
         }
+    }
+}
+
+} // namespace gjtc
+
+// -----------------------------------------------------------------------------
+// ANSI: per cell the glyph + fg / bg the shape matcher (match_grid) finds. The glyphs:
+// space, full block, the shades (light / medium / dark) and half blocks (upper / lower /
+// left / right) as chosen, and the small square; with allGlyphs > 0 the whole font too,
+// paying (1 - allGlyphs) * a penalty each. glyphs = the font (256 * gh * gw bytes).
+// prm (float[9]):
+//   0 dither 0..1 (cell error diffusion)   1 smooth 0..3 (mixing two hues costs more)
+//   2 detail 0..5 (pixel-exact weight: sharper edges, fewer shades)
+//   3 iCE (0 / 1): backgrounds 8-15 allowed (else only 0-7)
+//   4 half blocks (0 / 1)   5 light shade (0 / 1)   6 medium   7 dark
+//   8 all glyphs 0..1
+// -----------------------------------------------------------------------------
+extern "C" void gj_tc_ansi(intptr_t src, int32_t sw, int32_t sh, int32_t cols, int32_t rows,
+                           int32_t gw, int32_t gh, intptr_t glyphsP, intptr_t pal, int32_t palN, intptr_t prm,
+                           intptr_t allowedP, intptr_t outP) {
+    using namespace gjtc;
+    if (!src || !outP || !pal || !glyphsP || palN < 1 || cols < 1 || rows < 1 || gw < 2 || gh < 2 || sw < 1 || sh < 1) return;
+    const float *pr = (const float *)prm;
+    const uint8_t *allowed = (const uint8_t *)allowedP;
+    const std::vector<RGBf> pf = pal_f(pal, palN);
+    const float all = std::min(1.0f, std::max(0.0f, pr[8]));
+    std::vector<int> codes;
+    std::vector<float> pens;
+    auto add = [&](int c, float pen) { if (ok_glyph(allowed, c)) { codes.push_back(c); pens.push_back(pen); } };
+    add(32, 0); add(219, 0);
+    const float shp = 30.0f * gw * gh; // (a shade costs a little: flat areas stay flat)
+    if (pr[5] != 0) add(176, shp);
+    if (pr[6] != 0) add(177, shp);
+    if (pr[7] != 0) add(178, shp);
+    if (pr[4] != 0) { add(223, 0); add(220, 0); add(221, 0); add(222, 0); }
+    add(254, 0);
+    if (all > 0) {
+        const float pen = (1.0f - all) * gw * gh * 2500.0f;
+        for (int c = 1; c < 256; ++c) {
+            if (c == 32 || c == 219 || c == 254 || (c >= 176 && c <= 178) || (c >= 220 && c <= 223)) continue;
+            add(c, pen);
+        }
+    }
+    MOpts o;
+    o.sbw = std::max(1, gw / 4); o.sbh = std::max(1, gh / 8);
+    o.dither = std::min(1.0f, std::max(0.0f, pr[0]));
+    o.smooth = std::min(3.0f, std::max(0.0f, pr[1]));
+    o.pixW = 0.15f * std::min(5.0f, std::max(0.0f, pr[2]));
+    o.toneW = 1.0f;
+    o.fgOk.assign(pf.size(), true);
+    o.bgOk.assign(pf.size(), true);
+    if (pr[3] == 0 && pf.size() >= 16) for (size_t i = 8; i < pf.size(); ++i) o.bgOk[i] = false;
+    const std::vector<MGlyph> gl = m_glyphs((const uint8_t *)glyphsP, gw, gh, codes, pens, o.sbw, o.sbh);
+    int32_t *out = (int32_t *)outP;
+    match_grid(shrink(src, sw, sh, cols * gw, rows * gh), cols, rows, gw, gh, gl, pf, o, out);
+    // one colour (fg = bg: every glyph scores the same) = a full block, black a space
+    for (size_t i = 0, n = (size_t)cols * rows; i < n; ++i) {
+        const int32_t c = out[i];
+        const int f = (c >> 8) & 255, b = (c >> 16) & 255;
+        if ((c & (1 << 24)) == 0 && f == b) out[i] = b == 0 ? cell(32, 0, 0, false) : cell(219, f, b, false);
     }
 }
 
@@ -335,82 +456,120 @@ extern "C" void gj_tc_petscii(intptr_t src, int32_t sw, int32_t sh, int32_t cols
 }
 
 // -----------------------------------------------------------------------------
-// ASCII: a light -> dark ramp of the font's glyphs by ink coverage, one glyph a cell by
-// the cell's darkness. flags: 1 = the upper half (128-255), 2 = control glyphs (0-31),
-// 4 = blocks (shades, half blocks, full block), 8 = box drawing (179-218), 16 = colour
-// (each cell's fg is its nearest palette colour, else ink), 32 = invert (glyph in paper on
-// an fg cell). only / onlyN: when onlyN > 0 exactly those characters are the ramp.
-// ink / paper < 0: the palette colour nearest white / black.
+// ASCII: per cell the character whose ink best follows the picture's lightness there
+// (match_grid on coarse blocks + the cell's tone, runs of one letter preferred), on one
+// paper colour. flags: 1 = the upper half (128-255), 2 = control
+// glyphs (0-31), 4 = blocks (shades, half blocks, full block), 8 = box drawing (179-218),
+// 16 = colour (each cell's ink from the palette, else the one ink), 32 = invert (the glyph
+// in paper on a coloured cell). only / onlyN: when onlyN > 0 exactly those characters.
+// ink / paper < 0: the palette colour nearest white / black. prm (float[2]): 0 dither
+// 0..1, 1 detail 0..5 (as ANSI's); null = 0 / 1.
 // -----------------------------------------------------------------------------
 extern "C" void gj_tc_ascii(intptr_t src, int32_t sw, int32_t sh, int32_t cols, int32_t rows,
                             int32_t gw, int32_t gh, intptr_t glyphsP, intptr_t pal, int32_t palN,
                             int32_t flags, int32_t ink, int32_t paper, intptr_t onlyP, int32_t onlyN,
-                            intptr_t allowedP, intptr_t outP) {
+                            intptr_t prm, intptr_t allowedP, intptr_t outP) {
     using namespace gjtc;
     if (!src || !outP || !glyphsP || !pal || palN < 1 || cols < 1 || rows < 1 || gw < 1 || gh < 1 || sw < 1 || sh < 1) return;
-    const uint8_t *G = (const uint8_t *)glyphsP;
+    const float *pr = (const float *)prm;
     const uint8_t *allowed = (const uint8_t *)allowedP;
-    int32_t *out = (int32_t *)outP;
     const std::vector<RGBf> pf = pal_f(pal, palN);
-    const int np = gw * gh;
     if (ink < 0 || ink >= palN) ink = nearest(RGBf{255, 255, 255}, pf);
     if (paper < 0 || paper >= palN) paper = nearest(RGBf{0, 0, 0}, pf);
-    auto cov = [&](int c) {
-        int on = 0;
-        const uint8_t *g = G + (size_t)c * np;
-        for (int i = 0; i < np; ++i) on += g[i] != 0;
-        return on;
-    };
-
-    struct R { int g; float c; };
-    std::vector<R> ramp;
+    std::vector<int> codes;
     if (onlyP && onlyN > 0) {
         const uint8_t *o = (const uint8_t *)onlyP;
-        for (int i = 0; i < onlyN; ++i) if (ok_glyph(allowed, o[i])) ramp.push_back({o[i], (float)cov(o[i]) / np});
+        codes.push_back(32);
+        for (int i = 0; i < onlyN; ++i) codes.push_back(o[i]);
     } else {
-        std::vector<int> order;
-        if (flags & 8) for (int c = 179; c <= 218; ++c) order.push_back(c);
-        if (flags & 4) { const int bl[9] = {176, 177, 178, 219, 220, 221, 222, 223, 254}; for (int c : bl) order.push_back(c); }
-        for (int c = 32; c <= 126; ++c) order.push_back(c);
-        if (flags & 1) for (int c = 127; c <= 255; ++c) order.push_back(c);
-        if (flags & 2) for (int c = 0; c <= 31; ++c) order.push_back(c);
-        std::vector<int> seen(np + 1, -1);
-        for (int c : order) {
-            if (!ok_glyph(allowed, c)) continue;
-            const int k = cov(c);
-            if (seen[k] < 0) { seen[k] = c; ramp.push_back({c, (float)k / np}); }
-        }
+        for (int c = 32; c <= 126; ++c) codes.push_back(c);
+        if (flags & 4) { const int bl[9] = {176, 177, 178, 219, 220, 221, 222, 223, 254}; for (int c : bl) codes.push_back(c); }
+        if (flags & 8) for (int c = 179; c <= 218; ++c) codes.push_back(c);
+        if (flags & 1) for (int c = 127; c <= 255; ++c) codes.push_back(c);
+        if (flags & 2) for (int c = 1; c <= 31; ++c) codes.push_back(c);
     }
-    std::sort(ramp.begin(), ramp.end(), [](const R &a, const R &b) { return a.c < b.c; });
-    if (ramp.empty() || ramp[0].c > 0.0f) ramp.insert(ramp.begin(), R{32, 0.0f});
-
+    std::vector<int> ok;
+    for (int c : codes) if (ok_glyph(allowed, c) || c == 32) ok.push_back(c);
+    std::vector<float> pens(ok.size(), 0.0f);
     const bool colour = (flags & 16) != 0, invert = (flags & 32) != 0;
+    MOpts o;
+    o.sbw = std::max(1, gw / 2); o.sbh = std::max(1, gh / 4); // (coarse: a letter is picked by its ink, not its outline)
+    o.dither = pr ? std::min(1.0f, std::max(0.0f, pr[0])) : 0.0f;
+    o.pixW = 0.15f * (pr ? std::min(5.0f, std::max(0.0f, pr[1])) : 1.0f);
+    o.smooth = 0;
+    o.same = 1500.0f; // (runs of one letter, not a jumble of look-alikes)
+    o.toneW = 3.0f;
+    // ASCII art reads brightness as ink: the glyphs are matched on the picture's
+    // lightness alone, white ink on black paper (inverted: black on white), then
+    // each takes its colour - the cell's hue, brightened (colour), else the ink
+    // (white = the densest glyph there is: the lightness is scaled to the set's ink)
+    const std::vector<MGlyph> gl = m_glyphs((const uint8_t *)glyphsP, gw, gh, ok, pens, o.sbw, o.sbh);
+    float maxInk = 0.05f;
+    for (const MGlyph &g : gl) maxInk = std::max(maxInk, g.cbar);
     const std::vector<Px> px = shrink(src, sw, sh, cols * gw, rows * gh);
-    const int W = cols * gw;
-    for (int32_t cy = 0; cy < rows; ++cy) {
-        for (int32_t cx = 0; cx < cols; ++cx) {
-            double sr = 0, sg = 0, sb = 0, sa = 0;
-            for (int y = 0; y < gh; ++y)
-                for (int x = 0; x < gw; ++x) {
-                    const Px &p = px[(size_t)(cy * gh + y) * W + cx * gw + x];
-                    sr += p.r * p.a; sg += p.g * p.a; sb += p.b * p.a; sa += p.a;
-                }
-            int32_t &o = out[(size_t)cy * cols + cx];
-            if (sa < 0.5 * 255.0 * np) { o = cell(32, invert ? paper : ink, invert ? ink : paper, true); continue; }
-            const RGBf avg{(float)(sr / sa), (float)(sg / sa), (float)(sb / sa)};
-            // ink coverage = darkness on paper: a light cell takes a dense glyph when the
-            // paper is dark (light ink on black), a sparse one when the paper is light
-            const float lum = (0.299f * avg.r + 0.587f * avg.g + 0.114f * avg.b) / 255.0f;
-            const RGBf &P = pf[paper];
-            const float plum = (0.299f * P.r + 0.587f * P.g + 0.114f * P.b) / 255.0f;
-            const float want = (plum < 0.5f ? lum : 1.0f - lum) * ramp.back().c; // over the ramp's own range
-            int g = 32;
-            float bd = 3.4e38f;
-            for (const R &e : ramp) { const float d = std::fabs(e.c - want); if (d < bd) { bd = d; g = e.g; } }
-            const int fg = colour ? nearest(avg, pf) : ink;
-            o = invert ? cell(g, paper, fg, false) : cell(g, fg, paper, false);
-        }
+    // the picture's own lightness range stretched to the glyphs' (1st..99th percentile):
+    // its brightest part gets the densest characters, its darkest none
+    std::vector<Px> lum(px.size());
+    std::vector<int> hist(256, 0);
+    long nOp = 0;
+    for (size_t i = 0; i < px.size(); ++i) {
+        float l = 0.299f * px[i].r + 0.587f * px[i].g + 0.114f * px[i].b;
+        if (invert) l = 255.0f - l;
+        lum[i] = Px{l, l, l, px[i].a};
+        if (px[i].a >= 128) { hist[std::min(255, std::max(0, (int)l))]++; ++nOp; }
     }
+    float lo = 0, hi = 255;
+    if (nOp > 0) {
+        long acc = 0; int k = 0;
+        for (; k < 256; ++k) { acc += hist[k]; if (acc >= nOp / 100) break; }
+        lo = (float)k; acc = 0;
+        for (k = 255; k >= 0; --k) { acc += hist[k]; if (acc >= nOp / 100) break; }
+        hi = (float)k;
+        if (hi - lo < 32) { lo = 0; hi = 255; }
+    }
+    const float eq = 0.3f, gam = 1.2f; // (part histogram-equalised: the subject stands off a dull background; darks kept dark)
+    std::vector<float> cdf(256, 0.0f);
+    { long acc = 0; for (int k = 0; k < 256; ++k) { acc += hist[k]; cdf[k] = nOp ? (float)acc / nOp : k / 255.0f; } }
+    for (Px &q : lum) {
+        const float lin = std::min(1.0f, std::max(0.0f, (q.r - lo) / (hi - lo)));
+        float l = (1 - eq) * lin + eq * cdf[std::min(255, std::max(0, (int)q.r))];
+        l = powf(l, gam);
+        q.r = q.g = q.b = l * 255.0f * maxInk;
+    }
+    const std::vector<RGBf> bw = {RGBf{0, 0, 0}, RGBf{255, 255, 255}};
+    o.lab = false;
+    o.fgOk.assign(2, true); o.bgOk.assign(2, true);
+    o.fgFixed = 1; o.bgFixed = 0;
+    int32_t *out = (int32_t *)outP;
+    match_grid(lum, cols, rows, gw, gh, gl, bw, o, out);
+    const int W = cols * gw;
+    for (int cy = 0; cy < rows; ++cy)
+        for (int cx = 0; cx < cols; ++cx) {
+            int32_t &oc = out[(size_t)cy * cols + cx];
+            const bool clr = (oc & (1 << 24)) != 0;
+            int f = ink;
+            if (colour && !clr) {
+                double r = 0, g = 0, b = 0, a = 0;
+                for (int y = 0; y < gh; ++y)
+                    for (int x = 0; x < gw; ++x) {
+                        const Px &p = px[(size_t)(cy * gh + y) * W + cx * gw + x];
+                        r += p.r * p.a; g += p.g * p.a; b += p.b * p.a; a += p.a;
+                    }
+                if (a > 0) {
+                    RGBf c{(float)(r / a), (float)(g / a), (float)(b / a)};
+                    const float mx = std::max(c.r, std::max(c.g, c.b));
+                    if (mx > 1.0f) { const float k = powf(255.0f / mx, 0.75f); c.r *= k; c.g *= k; c.b *= k; } // (its hue, brightened most of the way)
+                    const RGBf L = oklab(c);
+                    float bd = 3.4e38f;
+                    for (int i = 0; i < palN; ++i) {
+                        if (i == paper) continue;
+                        const float d = d2(L, oklab(pf[i]));
+                        if (d < bd) { bd = d; f = i; }
+                    }
+                }
+            }
+            oc = invert ? cell(oc & 255, paper, f, clr) : cell(oc & 255, f, paper, clr);
+        }
 }
 
 // -----------------------------------------------------------------------------

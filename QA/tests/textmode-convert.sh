@@ -10,7 +10,7 @@
 #   1 the layer's right-click menu has CONVERT TO ANSI... / ASCII... / PETSCII...;
 #     ANSI... opens the dialog on ANSI, 40 x 12 cells (the canvas / 8 x 16)
 #   2 CONVERT: a new TEXTMODE layer above the picture, being edited: red / blue
-#     full blocks, a white-over-black upper half block, a grey shade, the
+#     full blocks, a white-over-black upper half block, a grey as a shade, the
 #     see-through rows empty cells
 #   3 Ctrl+Z (after Esc) takes the layer away; the picture stays
 #   4 PETSCII (command palette): 40 x 25 cells of 8 x 8, one screen colour, the
@@ -102,7 +102,8 @@ cell_click 21 0
 cell_click 1 6
 [[ "$(tmc)" == "223 15 0 0" ]] && pass "cell 0,6: white over black, an upper half block" || fail "cell 0,6: $(tmc)"
 cell_click 1 7
-[[ "$(tmc)" == "178 7 0 0" ]] && pass "cell 0,7: grey as a dark shade, light grey on black" || fail "cell 0,7: $(tmc)"
+read -r S_CH S_FG S_BG _ <<< "$(tmc)" # (#7F7F7F: no EGA grey - a shade mixing two)
+(( S_CH >= 176 && S_CH <= 178 && S_FG != S_BG )) && pass "cell 0,7: grey as a shade of two colours ($S_CH $S_FG on $S_BG)" || fail "cell 0,7: $(tmc)"
 screenshot "textmode-convert-ansi-layer"
 assert_no_crash
 
@@ -127,7 +128,7 @@ key Return; wait_for 1.5 "converted"; dk_park; dk_settle; tg_read
 [[ "$G_KIND" == 0 ]] && pass "an ASCII layer" || fail "ascii layer: $(grep -m1 '^TMG ' "$DK_DUMP")"
 cell_click 1 0
 read -r A_CH A_FG A_BG _ <<< "$(tmc)"
-(( A_FG == 4 && A_BG == 0 && A_CH > 32 )) && pass "cell 0,0: a character ($A_CH) in red on black" || fail "ascii cell 0,0: $(tmc)"
+(( (A_FG == 4 || A_FG == 12) && A_BG == 0 && A_CH > 32 )) && pass "cell 0,0: a character ($A_CH) in red ($A_FG) on black" || fail "ascii cell 0,0: $(tmc)"
 assert_no_crash
 
 # 5 the options: Tab, COLUMNS +, FIT, Esc

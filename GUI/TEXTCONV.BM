@@ -10,8 +10,9 @@ $INCLUDEONCE
 SUB TC_defaults
     TC.kind = TC_ANSI: TC.cols = 0: TC.font8 = FALSE: TC.shifted = FALSE
     TC.sat = 1: TC.con = 1
-    ' (kaleidotron's defaults: shading 1, smooth 0.5, detail 0.3, all shades + halves)
-    TC.shading = 1: TC.smooth = 0.5: TC.detail = 0.3
+    ' (tuned on Rick's pictures 2026-12-08: dither 0.3, smooth 0.5, detail 1, all shades + halves)
+    TC.dither = 0.3: TC.smooth = 0.5: TC.detail = 1: TC.allGl = 0
+    TC.adither = 0: TC.adetail = 1
     TC.halves = TRUE: TC.shade1 = TRUE: TC.shade2 = TRUE: TC.shade3 = TRUE: TC.ice = FALSE
     TC.purity = 1: TC.bgAuto = TRUE: TC.bg = 0
     TC.aflags = TC_AF_COLOUR ' (printable ASCII only: 128-255 brings CP437's blocks)
@@ -110,7 +111,7 @@ END SUB
 ' Convert the source with the options into TC_OUT, and draw the preview.
 SUB TC_run
     DIM a AS INTEGER, ms AS _MEM, mg AS _MEM, mp AS _MEM, md AS _MEM, n AS LONG, t AS DOUBLE, bgOut AS LONG, full AS LONG, sc AS DOUBLE, src AS LONG
-    DIM prm(0 TO 7) AS SINGLE
+    DIM prm(0 TO 8) AS SINGLE
     IF TC_SRC >= -1 THEN EXIT SUB
     a = TC_atlas%
     IF a = 0 THEN EXIT SUB
@@ -135,15 +136,17 @@ SUB TC_run
     _MEMPUT mg, mg.OFFSET, TM_ATLAS_BITS(a)
     SELECT CASE TC.kind
         CASE TC_ANSI
-            prm(0) = TC.shading: prm(1) = TC.smooth: prm(2) = TC.detail: prm(3) = -(TC.ice <> 0)
+            prm(0) = TC.dither: prm(1) = TC.smooth: prm(2) = TC.detail: prm(3) = -(TC.ice <> 0)
             prm(4) = -(TC.halves <> 0): prm(5) = -(TC.shade1 <> 0): prm(6) = -(TC.shade2 <> 0): prm(7) = -(TC.shade3 <> 0)
-            gj_tc_ansi ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, _OFFSET(TC_PAL(0)), TC_PALN, _OFFSET(prm(0)), 0, _OFFSET(TC_OUT(0))
+            prm(8) = TC.allGl
+            gj_tc_ansi ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, _OFFSET(TC_PAL(0)), TC_PALN, _OFFSET(prm(0)), 0, _OFFSET(TC_OUT(0))
         CASE TC_PETSCII
             bgOut = 0
             gj_tc_petscii ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, _OFFSET(TC_PAL(0)), TC_PALN, TC.purity, _IIF(TC.bgAuto, -1, TC.bg), 0, _OFFSET(TC_OUT(0)), _OFFSET(bgOut)
             TC_BG = bgOut
         CASE ELSE
-            gj_tc_ascii ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, _OFFSET(TC_PAL(0)), TC_PALN, TC.aflags, -1, -1, 0, 0, 0, _OFFSET(TC_OUT(0))
+            prm(0) = TC.adither: prm(1) = TC.adetail
+            gj_tc_ascii ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, _OFFSET(TC_PAL(0)), TC_PALN, TC.aflags, -1, -1, 0, 0, _OFFSET(prm(0)), 0, _OFFSET(TC_OUT(0))
     END SELECT
     TC_MS = CLNG((TIMER(0.001) - t) * 1000)
     _MEMFREE ms
@@ -311,8 +314,14 @@ FUNCTION TC_click% (nm AS STRING)
         CASE "SAT+": TC.sat = _MIN(3, TC.sat + 0.25)
         CASE "CON-": TC.con = _MAX(0.5, CINT(TC.con * 10 - 1) / 10)
         CASE "CON+": TC.con = _MIN(2, CINT(TC.con * 10 + 1) / 10)
-        CASE "SHADE-": TC.shading = _MAX(0, TC.shading - 0.25)
-        CASE "SHADE+": TC.shading = _MIN(2, TC.shading + 0.25)
+        CASE "DITH-": TC.dither = _MAX(0, CINT(TC.dither * 10 - 1) / 10)
+        CASE "DITH+": TC.dither = _MIN(1, CINT(TC.dither * 10 + 1) / 10)
+        CASE "ALLG-": TC.allGl = _MAX(0, CINT(TC.allGl * 10 - 1) / 10)
+        CASE "ALLG+": TC.allGl = _MIN(1, CINT(TC.allGl * 10 + 1) / 10)
+        CASE "ADITH-": TC.adither = _MAX(0, CINT(TC.adither * 10 - 1) / 10)
+        CASE "ADITH+": TC.adither = _MIN(1, CINT(TC.adither * 10 + 1) / 10)
+        CASE "ADET-": TC.adetail = _MAX(0, TC.adetail - 0.25)
+        CASE "ADET+": TC.adetail = _MIN(5, TC.adetail + 0.25)
         CASE "SMOOTH-": TC.smooth = _MAX(0, TC.smooth - 0.25)
         CASE "SMOOTH+": TC.smooth = _MIN(3, TC.smooth + 0.25)
         CASE "DETAIL-": TC.detail = _MAX(0, TC.detail - 0.25)
@@ -406,9 +415,10 @@ SUB TC_layout (ctx AS DIALOG_CTX, hint AS STRING)
     ' --- the kind's options ---
     SELECT CASE TC.kind
         CASE TC_ANSI
-            TC_stepper ctx, "SHADE", x0, y, "SHADING", TC_num$(TC.shading), FALSE: y = y + EXPL_ROW
+            TC_stepper ctx, "DITH", x0, y, "DITHER", TC_num$(TC.dither), FALSE: y = y + EXPL_ROW
             TC_stepper ctx, "SMOOTH", x0, y, "SMOOTH", TC_num$(TC.smooth), FALSE: y = y + EXPL_ROW
-            TC_stepper ctx, "DETAIL", x0, y, "DETAIL", TC_num$(TC.detail), (TC.halves = 0): y = y + EXPL_ROW
+            TC_stepper ctx, "DETAIL", x0, y, "DETAIL", TC_num$(TC.detail), FALSE: y = y + EXPL_ROW
+            TC_stepper ctx, "ALLG", x0, y, "ALL GLYPHS", _TRIM$(STR$(CINT(TC.allGl * 100))) + "%", FALSE: y = y + EXPL_ROW
             w = EXPL_check%(ctx, "SH1", x0, y, "LIGHT SHADE", TC.shade1, FALSE): y = y + EXPL_ROW
             w = EXPL_check%(ctx, "SH2", x0, y, "MEDIUM SHADE", TC.shade2, FALSE): y = y + EXPL_ROW
             w = EXPL_check%(ctx, "SH3", x0, y, "DARK SHADE", TC.shade3, FALSE): y = y + EXPL_ROW
@@ -423,6 +433,8 @@ SUB TC_layout (ctx AS DIALOG_CTX, hint AS STRING)
             y = y + EXPL_ROW
         CASE ELSE
             ascii = TC.aflags
+            TC_stepper ctx, "ADITH", x0, y, "DITHER", TC_num$(TC.adither), FALSE: y = y + EXPL_ROW
+            TC_stepper ctx, "ADET", x0, y, "DETAIL", TC_num$(TC.adetail), FALSE: y = y + EXPL_ROW
             w = EXPL_check%(ctx, "A:COLOUR", x0, y, "COLOUR", (ascii AND TC_AF_COLOUR) <> 0, FALSE): y = y + EXPL_ROW
             w = EXPL_check%(ctx, "A:INVERT", x0, y, "INVERT", (ascii AND TC_AF_INVERT) <> 0, FALSE): y = y + EXPL_ROW
             w = EXPL_check%(ctx, "A:UPPER", x0, y, "CHARACTERS 128-255", (ascii AND TC_AF_UPPER) <> 0, FALSE): y = y + EXPL_ROW
@@ -457,7 +469,7 @@ FUNCTION TC_hint$ (nm AS STRING)
     DIM r AS STRING
     SELECT CASE nm
         CASE "K:ANSI": r = "ANSI: SHADES AND HALF BLOCKS IN 16 COLOURS, A FOREGROUND AND BACKGROUND A CELL (TAB: NEXT KIND)"
-        CASE "K:ASCII": r = "ASCII: CHARACTERS BY HOW MUCH INK THEY HAVE (TAB: NEXT KIND)"
+        CASE "K:ASCII": r = "ASCII: CHARACTERS BY HOW MUCH INK THEY HAVE, IN THE PICTURE'S HUES (TAB: NEXT KIND)"
         CASE "K:PETSCII": r = "PETSCII: C=64 GLYPHS AND COLOURS ON ONE SCREEN COLOUR (TAB: NEXT KIND)"
         CASE "COLS-", "COLS+": r = "FEWER / MORE COLUMNS; THE ROWS KEEP THE PICTURE'S SHAPE"
         CASE "FIT": r = _IIF(TC_STAMP, "THE PICTURE AT THE FONT'S SIZE, SMALLER WHEN IT IS BIGGER THAN THE LAYER", "AS MANY COLUMNS AS FIT THE CANVAS AT THE FONT'S SIZE")
@@ -465,9 +477,11 @@ FUNCTION TC_hint$ (nm AS STRING)
         CASE "F:UP", "F:LO": r = "THE C=64 SET: UPPER CASE + GRAPHICS, OR LOWER CASE"
         CASE "SAT-", "SAT+": r = "MORE COLOUR BEFORE MATCHING: MUTED PICTURES REACH THE 16 COLOURS (1 = AS IT IS)"
         CASE "CON-", "CON+": r = "MORE CONTRAST BEFORE MATCHING (1 = AS IT IS)"
-        CASE "SHADE-", "SHADE+": r = "0-1: HOW FAR FROM A SOLID COLOUR BEFORE A CELL IS SHADED; ABOVE 1 EVERYTHING IS TEXTURED"
+        CASE "DITH-", "DITH+", "ADITH-", "ADITH+": r = "HIGHER: EACH CELL'S LEFT-OVER COLOUR CARRIED TO THE NEXT (SMOOTHER BLENDS, MORE TEXTURE)"
         CASE "SMOOTH-", "SMOOTH+": r = "HIGHER: FEWER SHADES THAT MIX TWO DIFFERENT HUES"
-        CASE "DETAIL-", "DETAIL+": r = "HIGHER: MORE HALF BLOCKS ON EDGES (SHARPER)"
+        CASE "DETAIL-", "DETAIL+": r = "HIGHER: GLYPHS FOLLOW EDGES PIXEL FOR PIXEL (SHARPER, FEWER SHADES)"
+        CASE "ADET-", "ADET+": r = "HIGHER: CHARACTERS FOLLOW EDGES BY THEIR SHAPE (LOWER: BY HOW MUCH INK)"
+        CASE "ALLG-", "ALLG+": r = "0%: BLOCKS AND SHADES ONLY; HIGHER: THE WHOLE FONT TOO (LETTERS, LINES) ON EDGES"
         CASE "SH1", "SH2", "SH3": r = "THE SHADE CHARACTERS THE CONVERTER MAY USE"
         CASE "HALVES": r = "UPPER / LOWER / LEFT / RIGHT HALF BLOCKS: TWO COLOURS A CELL"
         CASE "ICE": r = "ICE: BACKGROUNDS 8-15 TOO (ELSE ONLY 0-7, AS DOS SHOWS THEM)"

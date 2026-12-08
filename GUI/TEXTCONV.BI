@@ -7,19 +7,22 @@
 ' layer, convert to > ASCII, ANSI, PETSCII"): a picture layer becomes a new
 ' TEXTMODE layer above it - the other way from RASTERIZE TEXT.
 '
-' The matching is native/textconv.h (-O3, ported from kaleidotron's thumb.rs):
-' ANSI = per cell the best FG / BG + shade or half block; PETSCII = one screen
-' colour, per cell the best C=64 glyph + FG; ASCII = a ramp of the font's glyphs
-' by ink. GUI/TEXTCONV.BM (TC_) is the dialog (options + live preview) and makes
+' The matching is native/textconv.h (-O3): PETSCII (ported from kaleidotron's
+' thumb.rs) = one screen colour, per cell the best C=64 glyph + FG. ANSI and ASCII
+' (rewritten 2026-12-08, Rick: "the ANSI conversion sucks ... the petscii is
+' AWESOME") use a shape matcher: every glyph's real bitmap scored against the cell
+' in OKLab with its best FG / BG solved, plus cell error diffusion. ANSI = shades /
+' half blocks (or the whole font) in FG / BG; ASCII = characters by ink on the
+' picture's lightness, coloured by its hue. GUI/TEXTCONV.BM (TC_) is the dialog (options + live preview) and makes
 ' the layer. Its controls are the Export Layers dialog's (EXPL_reg / EXPL_at% /
 ' EXPL_button): one modal dialog at a time shares them.
 ' =============================================================================
 $INCLUDEONCE
 
 DECLARE LIBRARY "../native/textconv"
-    SUB gj_tc_ansi (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL cw AS LONG, BYVAL chh AS LONG, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL prm AS _OFFSET, BYVAL allowed AS _OFFSET, BYVAL outP AS _OFFSET)
+    SUB gj_tc_ansi (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL glyphs AS _OFFSET, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL prm AS _OFFSET, BYVAL allowed AS _OFFSET, BYVAL outP AS _OFFSET)
     SUB gj_tc_petscii (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL glyphs AS _OFFSET, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL purity AS SINGLE, BYVAL bgIdx AS LONG, BYVAL allowed AS _OFFSET, BYVAL outP AS _OFFSET, BYVAL bgOut AS _OFFSET)
-    SUB gj_tc_ascii (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL glyphs AS _OFFSET, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL flags AS LONG, BYVAL ink AS LONG, BYVAL paper AS LONG, BYVAL onlyP AS _OFFSET, BYVAL onlyN AS LONG, BYVAL allowed AS _OFFSET, BYVAL outP AS _OFFSET)
+    SUB gj_tc_ascii (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL glyphs AS _OFFSET, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL flags AS LONG, BYVAL ink AS LONG, BYVAL paper AS LONG, BYVAL onlyP AS _OFFSET, BYVAL onlyN AS LONG, BYVAL prm AS _OFFSET, BYVAL allowed AS _OFFSET, BYVAL outP AS _OFFSET)
     SUB gj_tc_adjust (BYVAL img AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL sat AS SINGLE, BYVAL con AS SINGLE)
     SUB gj_tc_shrink (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG)
     SUB gj_tc_render (BYVAL cells AS _OFFSET, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL glyphs AS _OFFSET, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG)
@@ -47,9 +50,12 @@ TYPE TC_OPTS
     shifted AS INTEGER ' PETSCII: the shifted (lower case) set
     sat     AS SINGLE  ' all: saturation 0-3 (1 = as it is), before matching
     con     AS SINGLE  ' all: contrast 0.5-2 (1 = as it is)
-    shading AS SINGLE  ' ANSI 0-2
+    dither  AS SINGLE  ' ANSI 0-1: cell error diffusion
     smooth  AS SINGLE  ' ANSI 0-3
     detail  AS SINGLE  ' ANSI 0-5
+    allGl   AS SINGLE  ' ANSI 0-1: the whole font too (0 = blocks only)
+    adither AS SINGLE  ' ASCII 0-1
+    adetail AS SINGLE  ' ASCII 0-5
     halves  AS INTEGER ' ANSI half blocks
     shade1  AS INTEGER ' ANSI light / medium / dark shade
     shade2  AS INTEGER
