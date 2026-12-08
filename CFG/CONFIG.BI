@@ -473,6 +473,7 @@ TYPE DRAW_CONFIG
     PREVIEW_MODE                    AS INTEGER        ' 0 = Follow, 1 = Floating Image
     PREVIEW_COLOR_PICK              AS INTEGER        ' TRUE = allow color picking from preview
     PREVIEW_AA                      AS INTEGER        ' TRUE = zoomed out, the Preview averages the pixels it shrinks (smooth), not nearest-neighbour
+    PREVIEW_VIEW_BOX                AS INTEGER        ' TRUE = the Preview outlines the part of the canvas the canvas view shows (THEME PREVIEW_VIEW_OUTLINE)
     PREVIEW_FILL                    AS INTEGER        ' what shows through transparency: 0 checks, 1 black, 2 white, 3 PREVIEW_FILL_COLOR
     PREVIEW_FILL_COLOR              AS _UNSIGNED LONG ' PREVIEW_FILL 3's colour
     PREVIEW_BIN_QUICK_LOOK          AS INTEGER        ' TRUE = enable Bin Quick Look hover preview

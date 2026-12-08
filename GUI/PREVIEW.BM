@@ -362,6 +362,7 @@ SUB PREVIEW_render ()
     DIM oldDest AS LONG : oldDest& = _DEST
     _DEST PREVIEW.imgHandle&
     CLS , 0                                                ' transparent clear; border/bg fill the opaque window area
+    PREVIEW.vwOn = FALSE: PREVIEW.mapOK = FALSE ' (set again when the canvas is drawn in the pane)
 
     ' --- Native window rect (origin 0,0 inside the offscreen buffer) ---
     DIM wx AS INTEGER : wx% = 0
@@ -751,6 +752,15 @@ SUB PREVIEW_render ()
             PREVIEW_smooth_put pvSrcImg&, cx1%, cy1%, cx2%, cy2%, srcX1!, srcY1!, srcX2!, srcY2!
         ELSE
             _PUTIMAGE (cx1%, cy1%)-(cx2%, cy2%), pvSrcImg&, PREVIEW.imgHandle&, (srcX1!, srcY1!)-(srcX2!, srcY2!)
+        END IF
+
+        ' --- the canvas view's box (R4-36), over the content, under the crosshair ---
+        IF PREVIEW.mode% = PREVIEW_MODE_FOLLOW _ANDALSO PREVIEW.binQuickLookActive% = 0 _ANDALSO ANIM_VIEW_preview_frame% = 0 THEN
+            PREVIEW.mapOK = TRUE
+            PREVIEW.mapSX = srcX1!: PREVIEW.mapSY = srcY1!
+            PREVIEW.mapKX = contentW% / (srcX2! - srcX1! + 1): PREVIEW.mapKY = contentH% / (srcY2! - srcY1! + 1)
+            PREVIEW.mapCX = cx1%: PREVIEW.mapCY = cy1%
+            PREVIEW_draw_view_box cx1%, cy1%, cx2%, cy2%
         END IF
 
         ' --- Center tracking crosshair in follow mode ---
@@ -1174,6 +1184,9 @@ SUB PREVIEW_mouse_input ()
                 END IF
             END IF
 
+            ' the view box (R4-36): drag it and the canvas view follows
+            IF PREVIEW.minimized% = 0 _ANDALSO PREVIEW_nav_start%(pmx%, pmy%) THEN EXIT SUB
+
             ' Content area click — double-click to fit, or pan (only when not in follow mode)
             IF NOT PREVIEW.minimized% AND NOT PREVIEW.followPointer% THEN
                 DIM ccy1 AS INTEGER : ccy1% = PREVIEW.y% + INT(titleH% * pvRS! + 0.5)
@@ -1386,6 +1399,12 @@ SUB PREVIEW_mouse_input ()
         GUI_NEEDS_REDRAW% = TRUE
         FRAME_IDLE%       = FALSE
         EXIT SUB
+    END IF
+
+    ' --- View box drag in progress (R4-36) ---
+    IF PREVIEW.navDrag THEN
+        IF MOUSE.B1% THEN PREVIEW_nav_move pmx%, pmy%: EXIT SUB
+        PREVIEW.navDrag = FALSE
     END IF
 
     ' --- Pan in-progress ---
@@ -2322,6 +2341,7 @@ SUB PREVIEW_menu
     POPUP_MENU_set_item n, "FIT", "DBL-CLICK", 1, 0: n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
     POPUP_MENU_set_item n, "SMOOTH ZOOMED OUT (AA)", "", 2, _IIF(CFG.PREVIEW_AA, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    IF PREVIEW.mode% = PREVIEW_MODE_FOLLOW THEN POPUP_MENU_set_item n, "VIEW BOX", "", 4, _IIF(CFG.PREVIEW_VIEW_BOX, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
     IF PREVIEW.mode% = PREVIEW_MODE_FOLLOW THEN POPUP_MENU_set_item n, "FOLLOW POINTER (FP)", "", 3, _IIF(PREVIEW.followPointer%, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
     POPUP_MENU_set_item n, "TRANSPARENCY: CHECKS", "", 10, _IIF(CFG.PREVIEW_FILL = 0, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
@@ -2337,6 +2357,7 @@ SUB PREVIEW_menu
         CASE 3
             PREVIEW.followPointer% = _NEGATE PREVIEW.followPointer%: CFG.PREVIEW_FOLLOW% = PREVIEW.followPointer%
             IF PREVIEW.followPointer% = 0 THEN PREVIEW_fit
+        CASE 4: CFG.PREVIEW_VIEW_BOX = _NEGATE CFG.PREVIEW_VIEW_BOX
         CASE 10 TO 12: CFG.PREVIEW_FILL = v - 10
         CASE 13
             ' (the picker gives back the colour it started with on Cancel)
@@ -2348,3 +2369,103 @@ SUB PREVIEW_menu
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
+
+''
+' The part of the canvas the canvas view shows (R4-36), in canvas px, clamped
+' to the canvas: x1..x2 / y1..y2, the right / bottom edges exclusive. FALSE when
+' there is no box to draw: the whole canvas is in view, or none of it.
+'
+FUNCTION PREVIEW_view_rect% (x1 AS SINGLE, y1 AS SINGLE, x2 AS SINGLE, y2 AS SINGLE)
+    DIM vpL AS INTEGER, vpT AS INTEGER, vpR AS INTEGER, vpB AS INTEGER, dx AS LONG, dy AS LONG
+    IF SCRN.zoom! <= 0 _ORELSE SCRN.canvasW& < 1 _ORELSE SCRN.canvasH& < 1 THEN EXIT FUNCTION
+    ZOOM_viewport_rect vpL, vpT, vpR, vpB
+    ' the canvas is drawn here (the same sum as SCREEN_render and MOUSE)
+    dx = (SCRN.w& - CLNG(SCRN.canvasW& * SCRN.zoom!)) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
+    dy = (SCRN.h& - CLNG(SCRN.canvasH& * SCRN.zoom!)) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
+    x1 = (vpL - dx) / SCRN.zoom!: x2 = (vpR + 1 - dx) / SCRN.zoom!
+    y1 = (vpT - dy) / SCRN.zoom!: y2 = (vpB + 1 - dy) / SCRN.zoom!
+    IF x1 < 0 THEN x1 = 0
+    IF y1 < 0 THEN y1 = 0
+    IF x2 > SCRN.canvasW& THEN x2 = SCRN.canvasW&
+    IF y2 > SCRN.canvasH& THEN y2 = SCRN.canvasH&
+    IF x2 <= x1 _ORELSE y2 <= y1 THEN EXIT FUNCTION
+    IF x1 <= 0 _ANDALSO y1 <= 0 _ANDALSO x2 >= SCRN.canvasW& _ANDALSO y2 >= SCRN.canvasH& THEN EXIT FUNCTION
+    PREVIEW_view_rect% = TRUE
+END FUNCTION
+
+''
+' Outline the canvas view in the pane (R4-36, Rick 2026-12-07: "preview should
+' show a red outline (configurable in theme) of what is being viewed in canvas.
+' like photoshop navigator"). PREVIEW_render has set the pane's mapping
+' (PREVIEW.map*); cx1..cy2 = the content area. Sets PREVIEW.vw* for the drag.
+'
+SUB PREVIEW_draw_view_box (cx1 AS INTEGER, cy1 AS INTEGER, cx2 AS INTEGER, cy2 AS INTEGER)
+    DIM c AS _UNSIGNED LONG, x1 AS SINGLE, y1 AS SINGLE, x2 AS SINGLE, y2 AS SINGLE
+    DIM px1 AS INTEGER, py1 AS INTEGER, px2 AS INTEGER, py2 AS INTEGER
+    IF CFG.PREVIEW_VIEW_BOX = 0 THEN EXIT SUB
+    c = THEME.PREVIEW_view_outline~&
+    IF _ALPHA32(c) = 0 THEN EXIT SUB
+    IF PREVIEW_view_rect%(x1, y1, x2, y2) = 0 THEN EXIT SUB
+    px1 = PREVIEW.mapCX + INT((x1 - PREVIEW.mapSX) * PREVIEW.mapKX + 0.5)
+    py1 = PREVIEW.mapCY + INT((y1 - PREVIEW.mapSY) * PREVIEW.mapKY + 0.5)
+    px2 = PREVIEW.mapCX + INT((x2 - PREVIEW.mapSX) * PREVIEW.mapKX + 0.5) - 1
+    py2 = PREVIEW.mapCY + INT((y2 - PREVIEW.mapSY) * PREVIEW.mapKY + 0.5) - 1
+    IF px2 < px1 THEN px2 = px1
+    IF py2 < py1 THEN py2 = py1
+    IF px2 < cx1 _ORELSE px1 > cx2 _ORELSE py2 < cy1 _ORELSE py1 > cy2 THEN EXIT SUB ' (out of the pane: panned away)
+    ' a side past the pane sits on its edge
+    IF px1 < cx1 THEN px1 = cx1
+    IF py1 < cy1 THEN py1 = cy1
+    IF px2 > cx2 THEN px2 = cx2
+    IF py2 > cy2 THEN py2 = cy2
+    LINE (px1, py1)-(px2, py2), c, B
+    PREVIEW.vwOn = TRUE
+    PREVIEW.vwX1 = px1: PREVIEW.vwY1 = py1: PREVIEW.vwX2 = px2: PREVIEW.vwY2 = py2
+END SUB
+
+''
+' A press in the pane (native px): on the view box, start dragging it - the
+' canvas view follows (PREVIEW_nav_move). TRUE = taken.
+'
+FUNCTION PREVIEW_nav_start% (pmx AS INTEGER, pmy AS INTEGER)
+    DIM cx AS SINGLE, cy AS SINGLE, vx AS SINGLE, vy AS SINGLE
+    IF PREVIEW.vwOn = 0 _ORELSE PREVIEW.mapOK = 0 THEN EXIT FUNCTION
+    IF pmx < PREVIEW.vwX1 - 2 _ORELSE pmx > PREVIEW.vwX2 + 2 _ORELSE pmy < PREVIEW.vwY1 - 2 _ORELSE pmy > PREVIEW.vwY2 + 2 THEN EXIT FUNCTION
+    PREVIEW_pane_to_canvas pmx, pmy, cx, cy
+    PREVIEW_view_centre vx, vy
+    PREVIEW.navGrabX = cx - vx: PREVIEW.navGrabY = cy - vy
+    PREVIEW.navDrag = TRUE
+    PREVIEW_nav_start% = TRUE
+END FUNCTION
+
+''
+' Dragging the view box: centre the canvas view where the grab point now is.
+'
+SUB PREVIEW_nav_move (pmx AS INTEGER, pmy AS INTEGER)
+    DIM cx AS SINGLE, cy AS SINGLE, ox AS INTEGER, oy AS INTEGER
+    IF PREVIEW.mapOK = 0 THEN EXIT SUB
+    PREVIEW_pane_to_canvas pmx, pmy, cx, cy
+    ox = SCRN.offsetX%: oy = SCRN.offsetY%
+    ZOOM_center_on cx - PREVIEW.navGrabX, cy - PREVIEW.navGrabY
+    IF SCRN.offsetX% <> ox _ORELSE SCRN.offsetY% <> oy THEN
+        SCENE_invalidate
+        GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    END IF
+END SUB
+
+SUB PREVIEW_pane_to_canvas (pmx AS INTEGER, pmy AS INTEGER, cx AS SINGLE, cy AS SINGLE)
+    cx = PREVIEW.mapSX + (pmx - PREVIEW.mapCX) / PREVIEW.mapKX
+    cy = PREVIEW.mapSY + (pmy - PREVIEW.mapCY) / PREVIEW.mapKY
+END SUB
+
+''
+' The canvas point at the centre of the canvas view (canvas px, unclamped).
+'
+SUB PREVIEW_view_centre (vx AS SINGLE, vy AS SINGLE)
+    DIM vpL AS INTEGER, vpT AS INTEGER, vpR AS INTEGER, vpB AS INTEGER, dx AS LONG, dy AS LONG
+    ZOOM_viewport_rect vpL, vpT, vpR, vpB
+    dx = (SCRN.w& - CLNG(SCRN.canvasW& * SCRN.zoom!)) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
+    dy = (SCRN.h& - CLNG(SCRN.canvasH& * SCRN.zoom!)) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
+    vx = ((vpL + vpR + 1) \ 2 - dx) / SCRN.zoom!
+    vy = ((vpT + vpB + 1) \ 2 - dy) / SCRN.zoom!
+END SUB

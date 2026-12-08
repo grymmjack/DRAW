@@ -112,6 +112,30 @@ TYPE PREVIEW_OBJ
     floatTooltipActive     AS INTEGER ' TRUE = tooltip currently showing
     floatTooltipLastMX     AS INTEGER ' Last mouse X for hover tracking
     floatTooltipLastMY     AS INTEGER ' Last mouse Y for hover tracking
+
+    ' View box (R4-36, Rick 2026-12-07: "preview should show a red outline ... of
+    ' what is being viewed in canvas. like photoshop navigator"): the part of the
+    ' canvas the canvas view shows, outlined in the pane (THEME.PREVIEW_view_outline).
+    ' Set by PREVIEW_render; vwOn = FALSE when none is drawn (the whole canvas in
+    ' view, a Quick Look, a floating image ...). Native pane px.
+    vwOn AS INTEGER
+    vwX1 AS INTEGER
+    vwY1 AS INTEGER
+    vwX2 AS INTEGER
+    vwY2 AS INTEGER
+    ' the pane's mapping at the last render: canvas x = mapSX + (pane x - mapCX) / mapKX
+    mapOK AS INTEGER
+    mapSX AS SINGLE
+    mapSY AS SINGLE
+    mapKX AS SINGLE
+    mapKY AS SINGLE
+    mapCX AS INTEGER
+    mapCY AS INTEGER
+    ' dragging the view box: the canvas view follows (the grab point's offset
+    ' from the view's centre, canvas px)
+    navDrag  AS INTEGER
+    navGrabX AS SINGLE
+    navGrabY AS SINGLE
 END TYPE
 
 ' Preview window mode constants

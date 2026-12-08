@@ -381,6 +381,7 @@ TYPE DRAW_THEME
     PREVIEW_resize_handle_fg              AS _UNSIGNED LONG ' Resize handle dot/line color
     PREVIEW_content_border                AS _UNSIGNED LONG ' 1px border around the preview image area
     PREVIEW_center_dot_color              AS _UNSIGNED LONG ' Center tracking dot color in follow mode
+    PREVIEW_view_outline                  AS _UNSIGNED LONG ' the canvas view's box in the preview (navigator); alpha 0 = none
     PREVIEW_title_height                  AS INTEGER        ' Title bar height in pixels
     PREVIEW_border_width                  AS INTEGER        ' Outer border stroke width
     PREVIEW_resize_handle_size            AS INTEGER        ' Resize handle hit area in pixels
