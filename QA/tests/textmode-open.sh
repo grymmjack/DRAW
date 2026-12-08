@@ -89,6 +89,18 @@ dk_park; dk_settle; tmg
 (( TG_C == 40 && TG_R == 12 )) && pass "File > Open d-art.xb: a TEXTMODE layer, 40 x 12" || fail "File > Open: $(grep -m1 '^TMG ' "$DK_DUMP" || echo 'no TMG')"
 assert_no_crash
 
+# 2b the menu's File > OPEN... (Alt+O, DRW_open_dialog - Rick 2026-12-08: "file -> open
+#    doesn't show textmode files?"): TEXTMODE listed, the file opens as TEXTMODE
+draw_quit; draw_settle; rm -f "$DK_DUMP"; draw_launch 15; wait_for 1.5 "a fresh DRAW"
+dk_begin
+key alt+o; wait_for 1.5 "the OPEN DRAW PROJECT dialog"
+key ctrl+l; wait_for 0.4 "the path field"; type_text "$TO_DIR"; key Return; wait_for 0.8 "in $TO_DIR"
+key Home; key Down; key Down; key Down; wait_for 0.4 "d-art.xb selected"
+screenshot "textmode-open-menu-dialog"; key Return; wait_for 1.5 "opened from the menu's dialog"
+dk_park; dk_settle; tmg
+(( TG_C == 40 && TG_R == 12 )) && pass "File > OPEN... (Alt+O) d-art.xb: a TEXTMODE layer, 40 x 12" || fail "Alt+O: $(grep -m1 '^TMG ' "$DK_DUMP" || echo 'no TMG')"
+assert_no_crash
+
 # 3 the Browser, thumbnail view: every file a thumbnail
 draw_quit; draw_settle; rm -f "$DK_DUMP"
 SAVED_OPTS=$DRAW_TEST_OPTIONS
