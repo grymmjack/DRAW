@@ -192,7 +192,10 @@ TEXTMODE layers are saved in `.draw` files like any other layer.
 
 Any picture layer (an image, an AI layer, a pasted photo) can become text art: right-click it in the Layers panel and pick **CONVERT TO ANSI...**, **CONVERT TO ASCII...** or **CONVERT TO PETSCII...** (also **Layer → CONVERT TO**, or the command palette). It is the other way from **RASTERIZE TEXT**: the picture stays, and a new TEXTMODE layer is made above it, ready to edit. One Ctrl+Z takes it away again.
 
-The dialog shows a live preview of the result, redrawn after every change:
+The dialog has the kind's options on the left, the picture's adjustments in the middle, and a live preview of the result on the right, redrawn after every change. It grows with DRAW's window: the preview is as tall as the window lets it be.
+
+Every number is a **slider**, worked the way they are everywhere in DRAW: drag the track, roll the **wheel** over it for one step (**Shift+wheel** for ten), **click the value** to type one, and **middle-click** (or double-click the track) to put it back to its start.
+
 
 - **ANSI / ASCII / PETSCII** (or Tab) picks the kind:
   - **ANSI** matches each cell with a foreground, a background and a shade (░ ▒ ▓ █) or a half block (▀ ▄ ▌ ▐), in the 16 DOS colours. Every character's real shape is tried against the cell, and colours are compared the way the eye sees them, so dark browns stay brown rather than turning grey;
@@ -200,7 +203,9 @@ The dialog shows a live preview of the result, redrawn after every change:
   - **PETSCII** picks one screen colour for the whole picture, then the best C=64 character and colour for each 8 × 8 cell.
 - **COLUMNS** sets how fine the text is. **FIT** (the start) gives as many columns as fit the canvas at the font's size, so the text covers the picture exactly. With more columns the rows follow the picture's shape, and the canvas grows to fit (DRAW asks first).
 - **FONT** is 8 × 16 or 8 × 8 for ANSI / ASCII, and upper case or lower case for PETSCII.
-- **SATURATION** and **CONTRAST** change the picture before matching. Muted or dark pictures (a lot of AI art) come out grey at 1: raise the saturation to reach the 16 colours.
+- **ADJUST** changes the picture before it is matched, as kaleidotron's adjustments do (they are the same maths): **BRIGHTNESS**, **CONTRAST**, **GAMMA**, **SHADOWS**, **HIGHLIGHTS**, **POSTERIZE**, **HUE**, **SATURATION**, **VIBRANCE**, **SHARPEN** and **INVERT**. All of them start at "as it is" (0, or 1 for gamma); **RESET** puts them all back. Muted or dark pictures (a lot of AI art) come out grey as they are: raise **SATURATION** or **VIBRANCE** to reach the 16 colours.
+- **The preview** shows the whole result (**FIT**) or the cells as they will be drawn at **50%**, **100%** or **200%**. Drag it, or roll the wheel, to move around; **Shift+wheel** moves sideways, **Ctrl+wheel** zooms, and the scrollbars at its edges can be dragged or clicked. **SMOOTH** shows the smaller views averaged; untick it to see every other pixel, as a small screen would.
+- **PRESET** keeps settings by name, separately for ANSI, ASCII and PETSCII. Pick one from the list to load it; a **\*** after its name means something has changed since. **SAVE** writes the settings over the preset (DRAW asks first), **SAVE AS...** saves them under a new name (and asks before replacing one), and **DELETE** removes the preset (asked first). DRAW comes with some: Rick's own kaleidotron text-art presets (*80x25 RAD*, *DARK LEGIONS ANSI*, *PETSCII VAMPIRE*, *ASCII Newschool* and the rest) and a few of DRAW's (*DRAW Default*, *Blocks Only*, *Whole Font*, *80 Columns*, *C=64 Screen*...). A shipped preset you delete stays deleted. The presets are files in DRAW's data folder, `CONVERT-PRESETS/ANSI`, `ASCII` and `PETSCII`.
 - **ANSI:**
   - **DITHER:** from 0 to 1, how much of each cell's left-over colour is carried to the next cells. Higher gives smoother blends and more texture.
   - **SMOOTH:** higher means fewer shades that mix two different colours.

@@ -606,20 +606,94 @@ extern "C" void gj_tc_render(intptr_t cellsP, int32_t cols, int32_t rows, intptr
     }
 }
 
-// Contrast (about mid grey) then saturation (about the pixel's luma) of a 32-bit image, in
-// place: 1 / 1 = as it is. Before a conversion: muted pictures reach the 16 colours.
-extern "C" void gj_tc_adjust(intptr_t imgP, int32_t w, int32_t h, float sat, float con) {
-    if (!imgP || w < 1 || h < 1) return;
-    uint32_t *p = (uint32_t *)imgP;
-    const size_t n = (size_t)w * h;
+// The adjustments before a conversion, in place on a 32-bit image (0xAARRGGBB): kaleidotron's
+// (src/app.rs apply_op, Rick's own presets use them), in its default order. prm (float[11]):
+//   0 brightness -1..1   1 contrast -1..1   2 gamma 0.1..3 (1 = as it is)   3 shadows -1..1
+//   4 highlights -1..2   5 posterize (levels; < 2 = off)   6 invert 0..1   7 hue -1..1 (x 180 deg)
+//   8 saturation -1..3 (x (1 + s))   9 vibrance -1..3   10 sharpen 0..3 (unsharp, 3 x 3 cross)
+// All 0 (gamma 1) = as it is. See-through pixels are left alone.
+namespace gjtc {
+static inline uint8_t cl8(float v) { return (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v + 0.5f); }
+static void lut_apply(uint32_t *p, size_t n, const uint8_t *lut) {
     for (size_t i = 0; i < n; ++i) {
         const uint32_t c = p[i];
-        float r = (float)((c >> 16) & 255), g = (float)((c >> 8) & 255), b = (float)(c & 255);
-        r = (r - 128.0f) * con + 128.0f; g = (g - 128.0f) * con + 128.0f; b = (b - 128.0f) * con + 128.0f;
-        const float l = 0.299f * r + 0.587f * g + 0.114f * b;
-        r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
-        auto cl = [](float v) { return (uint32_t)(v < 0 ? 0 : v > 255 ? 255 : v + 0.5f); };
-        p[i] = (c & 0xFF000000u) | (cl(r) << 16) | (cl(g) << 8) | cl(b);
+        if ((c >> 24) == 0) continue;
+        p[i] = (c & 0xFF000000u) | ((uint32_t)lut[(c >> 16) & 255] << 16) | ((uint32_t)lut[(c >> 8) & 255] << 8) | lut[c & 255];
+    }
+}
+static void rgb_hsl(uint32_t c, float &h, float &s, float &l) {
+    const float r = ((c >> 16) & 255) / 255.0f, g = ((c >> 8) & 255) / 255.0f, b = (c & 255) / 255.0f;
+    const float mx = std::max(r, std::max(g, b)), mn = std::min(r, std::min(g, b));
+    l = (mx + mn) / 2; const float d = mx - mn;
+    if (d < 1e-6f) { h = 0; s = 0; return; }
+    s = std::min(1.0f, std::max(0.0f, d / (1 - std::fabs(2 * l - 1))));
+    float hh;
+    if (mx == r) { hh = std::fmod((g - b) / d, 6.0f); if (hh < 0) hh += 6; }
+    else if (mx == g) hh = (b - r) / d + 2;
+    else hh = (r - g) / d + 4;
+    h = std::fmod(60 * hh + 360.0f, 360.0f);
+}
+static uint32_t hsl_rgb(uint32_t a, float h, float s, float l) {
+    const float c = (1 - std::fabs(2 * l - 1)) * s, hp = h / 60;
+    float m2 = std::fmod(hp, 2.0f); if (m2 < 0) m2 += 2;
+    const float x = c * (1 - std::fabs(m2 - 1));
+    float r1, g1, b1;
+    switch ((int)hp) { case 0: r1 = c; g1 = x; b1 = 0; break; case 1: r1 = x; g1 = c; b1 = 0; break;
+        case 2: r1 = 0; g1 = c; b1 = x; break; case 3: r1 = 0; g1 = x; b1 = c; break;
+        case 4: r1 = x; g1 = 0; b1 = c; break; default: r1 = c; g1 = 0; b1 = x; }
+    const float m = l - c / 2;
+    auto to = [&](float v) { v = (v + m) * 255.0f; return (uint32_t)(v < 0 ? 0 : v > 255 ? 255 : v + 0.5f); };
+    return (a & 0xFF000000u) | (to(r1) << 16) | (to(g1) << 8) | to(b1);
+}
+template <class F> static void hsl_apply(uint32_t *p, size_t n, F f) {
+    for (size_t i = 0; i < n; ++i) {
+        if ((p[i] >> 24) == 0) continue;
+        float h, s, l; rgb_hsl(p[i], h, s, l); f(h, s, l); p[i] = hsl_rgb(p[i], h, s, l);
+    }
+}
+} // namespace gjtc
+
+extern "C" void gj_tc_adjust(intptr_t imgP, int32_t w, int32_t h, intptr_t prmP) {
+    using namespace gjtc;
+    if (!imgP || !prmP || w < 1 || h < 1) return;
+    uint32_t *p = (uint32_t *)imgP;
+    const float *a = (const float *)prmP;
+    const size_t n = (size_t)w * h;
+    uint8_t lut[256];
+    if (a[0] != 0) { const float b = a[0] * 255; for (int i = 0; i < 256; ++i) lut[i] = cl8(i + b); lut_apply(p, n, lut); }
+    if (a[1] != 0) {
+        const float c = std::min(255.0f, std::max(-255.0f, a[1] * 255)), cf = (259 * (c + 255)) / (255 * (259 - c));
+        for (int i = 0; i < 256; ++i) lut[i] = cl8((i - 128.0f) * cf + 128);
+        lut_apply(p, n, lut);
+    }
+    if (std::fabs(a[2] - 1) >= 1e-4f) { const float inv = 1 / std::max(0.01f, a[2]); for (int i = 0; i < 256; ++i) lut[i] = cl8(std::pow(i / 255.0f, inv) * 255); lut_apply(p, n, lut); }
+    if (a[3] != 0) { for (int i = 0; i < 256; ++i) { const float v = i / 255.0f; lut[i] = cl8((v + a[3] * (1 - v) * (1 - v)) * 255); } lut_apply(p, n, lut); }
+    if (a[4] != 0) { for (int i = 0; i < 256; ++i) { const float v = i / 255.0f; lut[i] = cl8((v + a[4] * v * v) * 255); } lut_apply(p, n, lut); }
+    const float lv = std::round(a[5]);
+    if (lv >= 2) { for (int i = 0; i < 256; ++i) { const float v = i / 255.0f; lut[i] = cl8(std::round(v * (lv - 1)) / (lv - 1) * 255); } lut_apply(p, n, lut); }
+    if (a[6] > 0) { const float t = std::min(1.0f, a[6]); for (int i = 0; i < 256; ++i) lut[i] = cl8(i * (1 - t) + (255 - i) * t); lut_apply(p, n, lut); }
+    if (a[7] != 0) { const float deg = a[7] * 180; hsl_apply(p, n, [&](float &hh, float &, float &) { hh = std::fmod(hh + deg + 720.0f, 360.0f); }); }
+    if (a[8] != 0) { const float m = std::max(0.0f, 1 + a[8]); hsl_apply(p, n, [&](float &, float &s, float &) { s = std::min(1.0f, std::max(0.0f, s * m)); }); }
+    if (a[9] != 0) { const float v = a[9]; hsl_apply(p, n, [&](float &, float &s, float &) { s = std::min(1.0f, std::max(0.0f, s * (1 + v * (1 - s)))); }); }
+    if (a[10] > 0) {
+        const std::vector<uint32_t> src(p, p + n);
+        const float amt = a[10], ctr = 1 + 4 * amt;
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const size_t i = (size_t)y * w + x;
+                if ((src[i] >> 24) == 0) continue;
+                uint32_t o = src[i] & 0xFF000000u;
+                for (int sh = 16; sh >= 0; sh -= 8) {
+                    const float cv = (float)((src[i] >> sh) & 255);
+                    auto nb = [&](int nx, int ny) -> float {
+                        if (nx < 0 || ny < 0 || nx >= w || ny >= h) return cv;
+                        const uint32_t q = src[(size_t)ny * w + nx];
+                        return (q >> 24) == 0 ? cv : (float)((q >> sh) & 255);
+                    };
+                    o |= (uint32_t)cl8(cv * ctr - amt * (nb(x - 1, y) + nb(x + 1, y) + nb(x, y - 1) + nb(x, y + 1))) << sh;
+                }
+                p[i] = o;
+            }
     }
 }
 

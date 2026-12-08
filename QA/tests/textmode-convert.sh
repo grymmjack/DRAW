@@ -15,11 +15,13 @@
 #   3 Ctrl+Z (after Esc) takes the layer away; the picture stays
 #   4 PETSCII (command palette): 40 x 25 cells of 8 x 8, one screen colour, the
 #     C=64 palette; ASCII: printable characters in colour
-#   5 the dialog's options: Tab steps the kind, COLUMNS + / FIT, SATURATION +
-#     (the preview's glyphs change: more colour), Esc cancels
+#   5 the dialog's options: Tab steps the kind, Shift+wheel on COLUMNS / FIT,
+#     the wheel on SATURATION / CONTRAST, middle-click resets, Esc cancels
+#     (more of the dialog - sliders, the preview's zoom, presets:
+#     textmode-convert-presets.sh)
 #
 # Dumps: <dump>.tconv (TCD open result kind cols rows gw gh bg ms sat con | TCS cells
-# glyphs clear | TCC name x y w h dis), TMG / TMR / TMC / TMPAL / TMBG, LAYERN,
+# glyphs clear | TCK key value | TCC name x y w h dis), TMG / TMR / TMC / TMPAL / TMBG, LAYERN,
 # LPMENU / LPMENUR.
 # QA-TIMEOUT: 240
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE
@@ -138,14 +140,19 @@ cmd "Convert to ANSI"
 key Tab; wait_for 0.6 "Tab"
 [[ "$(tcd | cut -d' ' -f3)" == 1 ]] && pass "Tab: the next kind (ASCII)" || fail "tab: TCD [$(tcd)]"
 key Tab; key Tab; wait_for 0.6 "Tab Tab"
-tc_click COLS+
-[[ "$(tcd | cut -d' ' -f4-5)" == "44 13" ]] && pass "COLUMNS +: 44 x 13 (the rows keep the shape)" || fail "cols+: TCD [$(tcd)]"
+tc_mid() { local l x y w h; l=$(grep -m1 "^TCC $1 " "$TC_F" 2>/dev/null) || { fail "CONVERT: no control $1"; return 1; }; read -r _ _ x y w h _ <<< "$l"; echo "$(( x + w / 2 )) $(( y + h / 2 ))"; }
+tck() { awk -v k="$1" '$1=="TCK" && $2==k {print $3; exit}' "$TC_F"; } # KEY: its value x 100
+read -r mx my <<< "$(tc_mid V:COLUMNS)"; shift_scroll_up "$mx" "$my"; wait_for 0.8 "Shift+wheel COLUMNS"
+[[ "$(tcd | cut -d' ' -f4-5)" == "50 15" ]] && pass "Shift+wheel on COLUMNS: +10, 50 x 15 (the rows keep the shape)" || fail "shift+wheel cols: TCD [$(tcd)]"
 tc_click FIT
 [[ "$(tcd | cut -d' ' -f4-5)" == "40 12" ]] && pass "FIT: 40 x 12 again" || fail "fit: TCD [$(tcd)]"
-[[ "$(tcd | cut -d' ' -f10-11)" == "100 100" ]] && pass "saturation / contrast start at 1 (as it is)" || fail "sat/con: TCD [$(tcd)]"
-tc_click SAT+; tc_click CON+
-[[ "$(tcd | cut -d' ' -f10-11)" == "125 110" ]] && pass "SATURATION + / CONTRAST +: 1.25 / 1.1" || fail "sat+/con+: TCD [$(tcd)]"
-tc_click SAT-; tc_click CON-
+[[ "$(tcd | cut -d' ' -f10-11)" == "0 0" ]] && pass "saturation / contrast start at 0 (as it is)" || fail "sat/con: TCD [$(tcd)]"
+read -r mx my <<< "$(tc_mid S:SATURATION)"; scroll_up "$mx" "$my"; scroll_up "$mx" "$my"; wait_for 0.8 "wheel SATURATION"
+read -r mx my <<< "$(tc_mid S:CONTRAST)"; shift_scroll_up "$mx" "$my"; wait_for 0.8 "Shift+wheel CONTRAST"
+[[ "$(tcd | cut -d' ' -f10-11)" == "2 10" ]] && pass "the wheel: SATURATION +0.02 (two steps), CONTRAST +0.1 (Shift: ten)" || fail "wheel sat/con: TCD [$(tcd)]"
+read -r mx my <<< "$(tc_mid S:SATURATION)"; middle_click "$mx" "$my"; wait_for 0.6 "middle-click"
+read -r mx my <<< "$(tc_mid S:CONTRAST)"; middle_click "$mx" "$my"; wait_for 0.6 "middle-click"
+[[ "$(tcd | cut -d' ' -f10-11)" == "0 0" ]] && pass "middle-click: back to 0" || fail "middle-click: TCD [$(tcd)]"
 key Escape; wait_for 0.8 "cancelled"; dk_park; dk_settle
 [[ "$(tcd | cut -d' ' -f1-2)" == "0 0" && $(nlayers) == "$N1" ]] && pass "Esc: no new layer" || fail "esc: TCD [$(tcd)] layers $(nlayers) (want $N1)"
 assert_no_crash

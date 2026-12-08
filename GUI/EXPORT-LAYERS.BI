@@ -21,7 +21,7 @@ CONST EXPL_VROW = 16           ' the template VARS row's pitch
 CONST EXPL_GAP = 4             ' between sections
 CONST EXPL_PAD = 10            ' a button's text: empty columns either side of the letters
 CONST EXPL_LROW = 15           ' an open list's row pitch
-CONST EXPL_MAXC = 96           ' controls a frame registers
+CONST EXPL_MAXC = 128          ' controls a frame registers (CONVERT TO's ~80)
 
 CONST EXPL_F_NAME = 1          ' text fields: the preset's name
 CONST EXPL_F_TPL = 2           ' the CUSTOM file name template

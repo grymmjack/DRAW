@@ -3,7 +3,7 @@
 //   g++ -std=c++17 -O2 -Inative -o /tmp/tc-unit DEV/textconv/unit.cpp && /tmp/tc-unit
 // ANSI: a flat colour = a full block, a top / bottom split = a half block, see-through = clear,
 // a mid grey = a shade with a legal (0-7) background; PETSCII: the screen colour picked and a
-// half glyph; ASCII: dark -> light = sparse -> dense glyphs, white ink on black; adjust: saturation.
+// half glyph; ASCII: dark -> light = sparse -> dense glyphs, white ink on black; adjust: kaleidotron's chain.
 #include "textconv.h"
 #include <cstdio>
 static uint32_t EGA[16]={0x000000,0x0000AA,0x00AA00,0x00AAAA,0xAA0000,0xAA00AA,0xAA5500,0xAAAAAA,0x555555,0x5555FF,0x55FF55,0x55FFFF,0xFF5555,0xFF55FF,0xFFFF55,0xFFFFFF};
@@ -56,11 +56,19 @@ int main(){
   gj_tc_ascii((intptr_t)img.data(),W,H,8,8,8,8,(intptr_t)A.data(),(intptr_t)EGA,16,0,-1,-1,0,0,0,0,(intptr_t)ao.data());
   printf("     ascii row:"); for(int i=0;i<8;i++)printf(" %d",ao[i]&255); printf(" fg %d bg %d\n",(ao[7]>>8)&255,(ao[7]>>16)&255);
   CHECK((ao[0]&255)<(ao[7]&255)&&((ao[7]>>8)&255)==15&&((ao[7]>>16)&255)==0,"ascii: dark->light = sparse->dense white on black");
-  // adjust: saturation 0 = grey, contrast 1 / saturation 1 = unchanged
+  // adjust (kaleidotron's chain): all 0 / gamma 1 = unchanged; saturation -1 = grey, alpha kept;
+  // brightness +1 = white; invert 1 = the negative; posterize 2 = black or white
   uint32_t px2[2]={0xFFAA0000u,0x80336699u};
-  gj_tc_adjust((intptr_t)px2,2,1,1.0f,1.0f);
-  CHECK(px2[0]==0xFFAA0000u&&px2[1]==0x80336699u,"adjust: 1 / 1 leaves the pixels");
-  gj_tc_adjust((intptr_t)px2,2,1,0.0f,1.0f);
-  CHECK(((px2[0]>>16)&255)==((px2[0]>>8)&255)&&((px2[0]>>8)&255)==(px2[0]&255)&&(px2[1]>>24)==0x80,"adjust: saturation 0 = grey, alpha kept");
+  float adj[11]={0,0,1,0,0,0,0,0,0,0,0};
+  gj_tc_adjust((intptr_t)px2,2,1,(intptr_t)adj);
+  CHECK(px2[0]==0xFFAA0000u&&px2[1]==0x80336699u,"adjust: neutral leaves the pixels");
+  adj[8]=-1; gj_tc_adjust((intptr_t)px2,2,1,(intptr_t)adj); adj[8]=0;
+  CHECK(((px2[0]>>16)&255)==((px2[0]>>8)&255)&&((px2[0]>>8)&255)==(px2[0]&255)&&(px2[1]>>24)==0x80,"adjust: saturation -1 = grey, alpha kept");
+  uint32_t px3[1]={0xFF102030u}; adj[0]=1; gj_tc_adjust((intptr_t)px3,1,1,(intptr_t)adj); adj[0]=0;
+  CHECK(px3[0]==0xFFFFFFFFu,"adjust: brightness +1 = white");
+  px3[0]=0xFF102030u; adj[6]=1; gj_tc_adjust((intptr_t)px3,1,1,(intptr_t)adj); adj[6]=0;
+  CHECK(px3[0]==0xFFEFDFCFu,"adjust: invert 1 = the negative");
+  px3[0]=0xFF10F030u; adj[5]=2; gj_tc_adjust((intptr_t)px3,1,1,(intptr_t)adj); adj[5]=0;
+  CHECK(px3[0]==0xFF00FF00u,"adjust: posterize 2 = 0 or 255");
   printf(fails?"FAILED %d\n":"ALL OK\n",fails); return fails;
 }

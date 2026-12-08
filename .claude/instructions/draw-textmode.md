@@ -221,7 +221,7 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   letter is picked by its ink, not its outline), toneW 3, a bonus for repeating the left / upper
   cell's glyph (runs, not a jumble of look-alikes); then COLOUR = the palette entry (not paper)
   nearest in OKLab to the cell's mean, brightened ^0.75, else the ink. Tuned by eye on Rick's AI
-  turkeys against chafa; `gj_tc_adjust` saturation / contrast first;
+  turkeys against chafa; `gj_tc_adjust` (kaleidotron's adjustment chain, below) first;
   `gj_tc_render` + `gj_tc_shrink` the preview). Each box-shrinks the layer (alpha weighted) to the
   grid's pixels (cols * cellW x rows * cellH), so the glyph masks are the TEXTMODE atlas
   (`TM_ATLAS_BITS`, copied into a `_MEMNEW` block). Out: int32 per cell `ch | fg << 8 | bg << 16`,
@@ -234,8 +234,48 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   bg, PETSCII `TM_BG_ONE` + scrBg 0, `TM_fit_canvas` only when the grid is bigger than the canvas,
   `HISTORY_record_layer_add` (one undo), `TM_begin_edit`. Grid: FIT = canvas \ cell (the picture
   stretched by under a cell to fill it); COLUMNS n = rows from the picture's shape. QA dump
-  `<dump>.tconv`: `TCD open result kind cols rows gw gh bg ms sat con`, `TCS cells glyphs clear`,
-  `TCC name x y w h dis`. Tests: `DEV/textconv/unit.cpp`, `QA/tests/textmode-convert.sh`.
+  `<dump>.tconv`: `TCD open result kind cols rows gw gh bg ms sat con` (SATURATION / CONTRAST x 100),
+  `TCS cells glyphs clear`, `TCV zoom aa panx pany pvw pvh fullw fullh`, `TCK key value` (x 100),
+  `TCP mod |name`, `TCW x y w h screenw screenh`, `TCL open x y w rowh top n`, `TCC name x y w h dis`
+  (true = 1). Tests: `DEV/textconv/unit.cpp`, `QA/tests/textmode-convert.sh`,
+  `QA/tests/textmode-convert-presets.sh` (scratch `XDG_DATA_HOME`).
+- **The CONVERT dialog, round 4r** (Rick 2026-12-08: the buttons fell off the bottom; "zoom in to
+  see the actual rendered ansi at 50% and 100% ... pan ... sliders with ... shift+wheel, wheel, and
+  click to edit ... presets ... saved, overwritten, and deleted"):
+  - Size: `TC_layout` sets `TC_W` (`TC_want_w%`: window - 16, 820..1400) and `TC_H` every frame;
+    the dialog loop draws twice when they differ from the ctx (`TC_resize`). The preview takes
+    the window's spare height (`TC_FOOT` below it). Layout consts `TC_WA/WB/LWA/LWB`.
+  - Sliders: one table `TC_SL*` (`TC_sl_setup`: key, label, range, step, default, `TC_F_*`
+    format, `TC_K_*` kinds mask, column). One row per key AND kind (DITHER is ANSI's and ASCII's,
+    each its own field). Every option is read / written by key: `TC_get!` / `TC_put` (also the
+    switches: FONT8 LOWER HALVES LIGHT MEDIUM DARK ICE AUTOSCREEN COLOUR INVERTCH UPPER BLOCKS BOX
+    CONTROL); sliders, presets and QA all go through them. `TC_slider` registers `L:key` (the row,
+    for the wheel), `S:key` (track: drag / double-click), `V:key` (value: click to type,
+    `TC_sl_type%`); middle-click any = `TC_sl_reset%`. COLUMNS shows `TC_COLS` (FIT = `TC.cols`
+    0), SCREEN shows the auto colour and setting it turns AUTOSCREEN off.
+  - ADJUST: `gj_tc_adjust(img, w, h, prm[11])` = kaleidotron's default op order (brightness,
+    contrast, gamma, shadows, highlights, posterize, invert, hue, saturation, vibrance, sharpen;
+    see-through pixels skipped), ranges = kaleidotron's. `TC_adjusted&` caches the adjusted
+    source in `TC_ADJ` keyed by `TC_adj_sig$` ("" = none: `TC_SRC` itself).
+  - Preview: `TC_run` renders the cells 1:1 into `TC_FULL`; `TC_preview_draw` shows it at
+    `TC_ZOOM` (`TC_Z_FIT/50/100/200`; FIT = whole times when >= 1) panned by `TC_PANX/Y` (zoomed
+    px; `TC_view_size` / `TC_view_area` / `TC_pan_clamp`; `TC_set_zoom` keeps the middle). Under
+    100% with `TC_AA` it uses `TC_PREV` = `gj_tc_shrink` at that size (`TC_PREV_KEY`), else a
+    nearest `_PUTIMAGE` of the source rectangle. Scrollbars `HBAR` / `VBAR` (`TC_SB` thick,
+    `TC_thumb`, `TC_bar_jump`), drags in `TC_DRAG` (`TC_DR_PAN` / `HBAR` / `VBAR` /
+    `TC_DR_SLIDER` + row), ended when `mb1raw` lifts. `TC_free_images` at close.
+  - Presets: `TCP_*`, `<data>/CONVERT-PRESETS/<KIND>/<name>.tcp`, `KIND=` then `KEY=VALUE`
+    (`TCP_keys$(kind)`: the kind's keys + the 11 ADJUST; COLUMNS raw `TC.cols`, 0 = FIT; SCREEN raw
+    `TC.bg`). `TCP_load%` starts from the kind's defaults + `TC_adjust_reset`, applies the keys it
+    knows, then `TC_stamp_fix` (a stamp keeps its layer's iCE / screen colour). Shipped presets
+    `ASSETS/PRESETS/CONVERT/<KIND>/`, copied by `TCP_seed` once per name ever (`.examples-copied`
+    there, as the Pen presets). They are made by `DEV/textconv/kaleidotron-presets.py` from Rick's
+    kaleidotron `app.ron` (`pixelfx`, convert_method 7 / 8 / 9) + DRAW's own (`DRAW_PRESETS`); the
+    adjustments transfer exactly, the ANSI / ASCII options by a mapping (DITHER 0.3 x shade_amount,
+    DETAIL 0.7 + shade_detail ...), palettes / post FX / pixelate not at all. `TC_PRESET` +
+    `TC_PRESET_MOD` (`TC_mod` on any hand change; cleared when the kind changes), the list
+    `TC_list_box` / `TC_list_draw` under `P:LIST`, `TC_preset_save%` / `TC_preset_delete` ask via
+    `DRAW_message_box%` / `DRAW_input_box_ex$`. The dialog registers ~80 controls: `EXPL_MAXC` 128.
 - **Save** (R4-47, Rick 2026-12-08): `SAVE_image` (Ctrl+S) on a document whose file is text art
   (`TM_is_text_save_ext%`: `.ans .asc .bin .xb .xbin .seq .txt .nfo .diz`) with a TEXTMODE layer
   (`TM_save_slot%`: edited / current, else the first) writes it back through `SAVE_text_write%`

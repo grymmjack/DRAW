@@ -2,21 +2,299 @@
 ' DRAW - GUI/TEXTCONV.BM
 ' =============================================================================
 ' CONVERT TO > ANSI... / ASCII... / PETSCII... (R4-49): the dialog (the kind,
-' COLUMNS, the font, the kind's options, a live preview) and the new TEXTMODE
-' layer it makes above the source. TEXTCONV.BI.
+' presets, COLUMNS, the font, the kind's options, kaleidotron's adjustments, a
+' live preview to zoom and pan) and the new TEXTMODE layer it makes above the
+' source. TEXTCONV.BI.
 ' =============================================================================
 $INCLUDEONCE
 
 SUB TC_defaults
+    TC_sl_setup
     TC.kind = TC_ANSI: TC.cols = 0: TC.font8 = FALSE: TC.shifted = FALSE
-    TC.sat = 1: TC.con = 1
-    ' (tuned on Rick's pictures 2026-12-08: dither 0.3, smooth 0.5, detail 1, all shades + halves)
-    TC.dither = 0.3: TC.smooth = 0.5: TC.detail = 1: TC.allGl = 0
-    TC.adither = 0: TC.adetail = 1
-    TC.halves = TRUE: TC.shade1 = TRUE: TC.shade2 = TRUE: TC.shade3 = TRUE: TC.ice = FALSE
-    TC.purity = 1: TC.bgAuto = TRUE: TC.bg = 0
-    TC.aflags = TC_AF_COLOUR ' (printable ASCII only: 128-255 brings CP437's blocks)
+    TC_kind_defaults TC_ANSI: TC_kind_defaults TC_ASCII: TC_kind_defaults TC_PETSCII
+    TC_adjust_reset
+    TC_ZOOM = TC_Z_FIT: TC_AA = TRUE
     TC_INITED = TRUE
+END SUB
+
+''
+' One kind's own options as they start (tuned on Rick's pictures 2026-12-08).
+SUB TC_kind_defaults (kind AS INTEGER)
+    SELECT CASE kind
+        CASE TC_ANSI
+            TC.dither = 0.3: TC.smooth = 0.5: TC.detail = 1: TC.allGl = 0
+            TC.halves = TRUE: TC.shade1 = TRUE: TC.shade2 = TRUE: TC.shade3 = TRUE: TC.ice = FALSE
+        CASE TC_ASCII
+            TC.adither = 0: TC.adetail = 1
+            TC.aflags = TC_AF_COLOUR ' (printable ASCII only: 128-255 brings CP437's blocks)
+        CASE TC_PETSCII
+            TC.purity = 1: TC.bgAuto = TRUE: TC.bg = 0
+    END SELECT
+END SUB
+
+''
+' The adjustments as they start: the picture as it is.
+SUB TC_adjust_reset
+    TC.aBri = 0: TC.aCon = 0: TC.aGam = 1: TC.aSha = 0: TC.aHil = 0: TC.aPos = 0
+    TC.aInv = 0: TC.aHue = 0: TC.aSat = 0: TC.aVib = 0: TC.aShp = 0
+END SUB
+
+''
+' The slider table (TC_SL_*): once.
+SUB TC_sl_setup
+    IF TC_SLN > 0 THEN EXIT SUB
+    ' --- the kind's options (column 1) ---
+    TC_sl_add "COLUMNS", "COLUMNS", 4, TM_MAX_COLS, 1, 0, TC_F_INT, TC_K_ALL, 1
+    TC_sl_add "DITHER", "DITHER", 0, 1, 0.05, 0.3, TC_F_NUM, TC_K_ANSI, 1
+    TC_sl_add "DITHER", "DITHER", 0, 1, 0.05, 0, TC_F_NUM, TC_K_ASCII, 1
+    TC_sl_add "SMOOTH", "SMOOTH", 0, 3, 0.05, 0.5, TC_F_NUM, TC_K_ANSI, 1
+    TC_sl_add "DETAIL", "DETAIL", 0, 5, 0.1, 1, TC_F_NUM, TC_K_ANSI OR TC_K_ASCII, 1
+    TC_sl_add "GLYPHS", "ALL GLYPHS", 0, 1, 0.05, 0, TC_F_PCT, TC_K_ANSI, 1
+    TC_sl_add "GLYPHS", "ALL GLYPHS", 0, 1, 0.05, 1, TC_F_PCT, TC_K_PETSCII, 1
+    TC_sl_add "SCREEN", "SCREEN COLOUR", 0, 15, 1, 0, TC_F_INT, TC_K_PETSCII, 1
+    ' --- ADJUST (column 2): kaleidotron's adjustments, every kind ---
+    TC_sl_add "BRIGHTNESS", "BRIGHTNESS", -1, 1, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
+    TC_sl_add "CONTRAST", "CONTRAST", -1, 1, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
+    TC_sl_add "GAMMA", "GAMMA", 0.1, 3, 0.01, 1, TC_F_NUM, TC_K_ALL, 2
+    TC_sl_add "SHADOWS", "SHADOWS", -2, 2, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
+    TC_sl_add "HIGHLIGHTS", "HIGHLIGHTS", -2, 2, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
+    TC_sl_add "POSTERIZE", "POSTERIZE", 0, 16, 1, 0, TC_F_INT, TC_K_ALL, 2
+    TC_sl_add "HUE", "HUE", -1, 1, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
+    TC_sl_add "SATURATION", "SATURATION", -1, 3, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
+    TC_sl_add "VIBRANCE", "VIBRANCE", -1, 3, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
+    TC_sl_add "SHARPEN", "SHARPEN", 0, 4, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
+    TC_sl_add "INVERT", "INVERT", 0, 1, 0.01, 0, TC_F_NUM, TC_K_ALL, 2
+END SUB
+
+SUB TC_sl_add (k AS STRING, lbl AS STRING, lo AS SINGLE, hi AS SINGLE, st AS SINGLE, dv AS SINGLE, fmt AS INTEGER, kinds AS INTEGER, colN AS INTEGER)
+    IF TC_SLN >= TC_SL_MAX THEN EXIT SUB
+    TC_SLN = TC_SLN + 1
+    TC_SLK(TC_SLN) = k: TC_SLL(TC_SLN) = lbl
+    TC_SLLO(TC_SLN) = lo: TC_SLHI(TC_SLN) = hi: TC_SLST(TC_SLN) = st: TC_SLDEF(TC_SLN) = dv
+    TC_SLFMT(TC_SLN) = fmt: TC_SLKIND(TC_SLN) = kinds: TC_SLCOL(TC_SLN) = colN
+END SUB
+
+''
+' The kind's mask (TC_K_*).
+FUNCTION TC_kmask% (kind AS INTEGER)
+    SELECT CASE kind
+        CASE TC_ASCII: TC_kmask% = TC_K_ASCII
+        CASE TC_PETSCII: TC_kmask% = TC_K_PETSCII
+        CASE ELSE: TC_kmask% = TC_K_ANSI
+    END SELECT
+END FUNCTION
+
+''
+' Slider key k's row for the current kind (0 = none).
+FUNCTION TC_sl_find% (k AS STRING)
+    DIM i AS INTEGER, m AS INTEGER
+    m = TC_kmask%(TC.kind)
+    FOR i = 1 TO TC_SLN
+        IF TC_SLK(i) = k _ANDALSO (TC_SLKIND(i) AND m) <> 0 THEN TC_sl_find% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' An option's value by key, for the current kind: the sliders as shown (COLUMNS =
+' the columns now, SCREEN = the screen colour used), the switches -1 / 0.
+FUNCTION TC_get! (k AS STRING)
+    DIM r AS SINGLE
+    SELECT CASE k
+        CASE "COLUMNS": r = TC_COLS
+        CASE "DITHER": r = _IIF(TC.kind = TC_ASCII, TC.adither, TC.dither)
+        CASE "SMOOTH": r = TC.smooth
+        CASE "DETAIL": r = _IIF(TC.kind = TC_ASCII, TC.adetail, TC.detail)
+        CASE "GLYPHS": r = _IIF(TC.kind = TC_PETSCII, TC.purity, TC.allGl)
+        CASE "SCREEN": r = _IIF(TC.bgAuto, TC_BG, TC.bg)
+        CASE "BRIGHTNESS": r = TC.aBri
+        CASE "CONTRAST": r = TC.aCon
+        CASE "GAMMA": r = TC.aGam
+        CASE "SHADOWS": r = TC.aSha
+        CASE "HIGHLIGHTS": r = TC.aHil
+        CASE "POSTERIZE": r = TC.aPos
+        CASE "HUE": r = TC.aHue
+        CASE "SATURATION": r = TC.aSat
+        CASE "VIBRANCE": r = TC.aVib
+        CASE "SHARPEN": r = TC.aShp
+        CASE "INVERT": r = TC.aInv
+        CASE "FONT8": r = TC.font8
+        CASE "LOWER": r = TC.shifted
+        CASE "HALVES": r = TC.halves
+        CASE "LIGHT": r = TC.shade1
+        CASE "MEDIUM": r = TC.shade2
+        CASE "DARK": r = TC.shade3
+        CASE "ICE": r = TC.ice
+        CASE "AUTOSCREEN": r = TC.bgAuto
+        CASE "COLOUR": r = -((TC.aflags AND TC_AF_COLOUR) <> 0)
+        CASE "INVERTCH": r = -((TC.aflags AND TC_AF_INVERT) <> 0)
+        CASE "UPPER": r = -((TC.aflags AND TC_AF_UPPER) <> 0)
+        CASE "BLOCKS": r = -((TC.aflags AND TC_AF_BLOCKS) <> 0)
+        CASE "BOX": r = -((TC.aflags AND TC_AF_BOX) <> 0)
+        CASE "CONTROL": r = -((TC.aflags AND TC_AF_CONTROL) <> 0)
+    END SELECT
+    TC_get! = r
+END FUNCTION
+
+''
+' Set option k (the current kind's) to v, kept in its slider's range. COLUMNS
+' <= 0 = FIT; a switch is on for any v <> 0.
+SUB TC_put (k AS STRING, v AS SINGLE)
+    DIM i AS INTEGER, b AS INTEGER, f AS LONG
+    i = TC_sl_find%(k)
+    IF i > 0 _ANDALSO k <> "COLUMNS" THEN
+        IF v < TC_SLLO(i) THEN v = TC_SLLO(i)
+        IF v > TC_SLHI(i) THEN v = TC_SLHI(i)
+        IF TC_SLFMT(i) = TC_F_INT THEN v = CINT(v)
+    END IF
+    b = (v <> 0)
+    SELECT CASE k
+        CASE "COLUMNS": IF v <= 0 THEN TC.cols = 0 ELSE TC.cols = TM_clamp%(CINT(v), 4, TM_MAX_COLS)
+        CASE "DITHER": IF TC.kind = TC_ASCII THEN TC.adither = v ELSE TC.dither = v
+        CASE "SMOOTH": TC.smooth = v
+        CASE "DETAIL": IF TC.kind = TC_ASCII THEN TC.adetail = v ELSE TC.detail = v
+        CASE "GLYPHS": IF TC.kind = TC_PETSCII THEN TC.purity = v ELSE TC.allGl = v
+        CASE "SCREEN": TC.bg = CINT(v) AND 15
+        CASE "BRIGHTNESS": TC.aBri = v
+        CASE "CONTRAST": TC.aCon = v
+        CASE "GAMMA": TC.aGam = v
+        CASE "SHADOWS": TC.aSha = v
+        CASE "HIGHLIGHTS": TC.aHil = v
+        CASE "POSTERIZE": TC.aPos = v
+        CASE "HUE": TC.aHue = v
+        CASE "SATURATION": TC.aSat = v
+        CASE "VIBRANCE": TC.aVib = v
+        CASE "SHARPEN": TC.aShp = v
+        CASE "INVERT": TC.aInv = v
+        CASE "FONT8": TC.font8 = b
+        CASE "LOWER": TC.shifted = b
+        CASE "HALVES": TC.halves = b
+        CASE "LIGHT": TC.shade1 = b
+        CASE "MEDIUM": TC.shade2 = b
+        CASE "DARK": TC.shade3 = b
+        CASE "ICE": TC.ice = b
+        CASE "AUTOSCREEN": TC.bgAuto = b
+        CASE "COLOUR", "INVERTCH", "UPPER", "BLOCKS", "BOX", "CONTROL"
+            SELECT CASE k
+                CASE "COLOUR": f = TC_AF_COLOUR
+                CASE "INVERTCH": f = TC_AF_INVERT
+                CASE "UPPER": f = TC_AF_UPPER
+                CASE "BLOCKS": f = TC_AF_BLOCKS
+                CASE "BOX": f = TC_AF_BOX
+                CASE ELSE: f = TC_AF_CONTROL
+            END SELECT
+            IF b THEN TC.aflags = TC.aflags OR f ELSE TC.aflags = TC.aflags AND NOT f
+    END SELECT
+END SUB
+
+''
+' Slider row i's value v as shown.
+FUNCTION TC_sl_text$ (i AS INTEGER, v AS SINGLE)
+    SELECT CASE TC_SLFMT(i)
+        CASE TC_F_PCT: TC_sl_text$ = _TRIM$(STR$(CINT(v * 100))) + "%"
+        CASE TC_F_INT: TC_sl_text$ = _TRIM$(STR$(CLNG(v)))
+        CASE ELSE: TC_sl_text$ = TC_num$(v)
+    END SELECT
+END FUNCTION
+
+FUNCTION TC_num$ (v AS SINGLE)
+    DIM r AS STRING
+    r = _TRIM$(STR$(CINT(v * 100) / 100))
+    IF LEFT$(r, 1) = "." THEN r = "0" + r
+    IF LEFT$(r, 2) = "-." THEN r = "-0" + MID$(r, 2)
+    TC_num$ = r
+END FUNCTION
+
+''
+' Slider row i's value at dialog x mx on its track (tx, tw): on a step.
+FUNCTION TC_sl_at! (i AS INTEGER, mx AS INTEGER, tx AS INTEGER, tw AS INTEGER)
+    DIM f AS SINGLE, v AS SINGLE
+    f = (mx - tx) / _MAX(1, tw)
+    IF f < 0 THEN f = 0
+    IF f > 1 THEN f = 1
+    v = TC_SLLO(i) + f * (TC_SLHI(i) - TC_SLLO(i))
+    v = TC_SLLO(i) + CLNG((v - TC_SLLO(i)) / TC_SLST(i)) * TC_SLST(i)
+    TC_sl_at! = v
+END FUNCTION
+
+''
+' Set slider row i's option to v (rounded to the step): TRUE when it changed.
+FUNCTION TC_sl_set% (i AS INTEGER, v AS SINGLE)
+    DIM was AS SINGLE
+    IF TC_SLK(i) = "COLUMNS" THEN was = TC.cols ELSE was = TC_get!(TC_SLK(i))
+    IF TC_SLFMT(i) <> TC_F_INT THEN v = CLNG(v / TC_SLST(i)) * TC_SLST(i)
+    IF TC_SLK(i) = "SCREEN" THEN TC.bgAuto = FALSE
+    TC_put TC_SLK(i), v
+    IF TC_SLK(i) = "COLUMNS" THEN
+        TC_sl_set% = (TC.cols <> was)
+    ELSE
+        TC_sl_set% = (ABS(TC_get!(TC_SLK(i)) - was) > 0.0001)
+    END IF
+END FUNCTION
+
+''
+' Type slider row i's value (click on it): TRUE when it changed.
+FUNCTION TC_sl_type% (ctx AS DIALOG_CTX, i AS INTEGER)
+    DIM t AS STRING, v AS SINGLE, rng AS STRING, oldDest AS LONG
+    rng = TC_sl_text$(i, TC_SLLO(i)) + " TO " + TC_sl_text$(i, TC_SLHI(i))
+    IF TC_SLK(i) = "COLUMNS" THEN rng = rng + " (0 = FIT)"
+    oldDest = _DEST
+    t = DRAW_input_box_ex$("Enter Value", TC_SLL(i) + ": " + rng, TC_sl_text$(i, TC_get!(TC_SLK(i))), "", TRUE)
+    _DEST oldDest
+    ctx.inputArmed = FALSE
+    t = _TRIM$(t)
+    IF LEN(t) = 0 THEN EXIT FUNCTION
+    v = VAL(t)
+    IF TC_SLFMT(i) = TC_F_PCT THEN v = v / 100
+    IF TC_SLK(i) = "COLUMNS" _ANDALSO v <= 0 THEN TC_sl_type% = (TC.cols <> 0): TC.cols = 0: EXIT FUNCTION
+    TC_sl_type% = TC_sl_set%(i, v)
+END FUNCTION
+
+''
+' Slider row i back to its default: TRUE when it changed.
+FUNCTION TC_sl_reset% (i AS INTEGER)
+    IF TC_SLK(i) = "COLUMNS" THEN TC_sl_reset% = (TC.cols <> 0): TC.cols = 0: EXIT FUNCTION
+    IF TC_SLK(i) = "SCREEN" THEN TC_sl_reset% = (TC.bgAuto = 0): TC.bgAuto = TRUE: EXIT FUNCTION
+    TC_sl_reset% = TC_sl_set%(i, TC_SLDEF(i))
+END FUNCTION
+
+''
+' A slider row: the label, the track (control "S:" + key), the value (control
+' "V:" + key, click to type it), all of it "L:" + key for the wheel. lw = the
+' label's width; w the whole row's.
+SUB TC_slider (ctx AS DIALOG_CTX, k AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, lw AS INTEGER, dis AS INTEGER)
+    DIM i AS INTEGER, tx AS INTEGER, tw AS INTEGER, by AS INTEGER, v AS SINGLE, t AS STRING
+    DIM z AS INTEGER, f AS INTEGER, hov AS INTEGER, vx AS INTEGER, lo AS SINGLE, hi AS SINGLE
+    i = TC_sl_find%(k)
+    IF i = 0 THEN EXIT SUB
+    by = EXPL_by%(y)
+    tx = x + lw: tw = w - lw - 46
+    vx = tx + tw + 6
+    v = TC_get!(k)
+    lo = TC_SLLO(i): hi = TC_SLHI(i)
+    EXPL_reg "L:" + k, x, by, w, EXPL_BOX + 1, dis
+    COLOR _IIF(dis, THEME.DIALOG_button_disabled_fg~&, THEME.DIALOG_label_fg~&)
+    _UPRINTSTRING (x, EXPL_ty%(y)), UCASE$(TC_SLL(i))
+    ' the track, filled from 0 (or its low end) to the value
+    LINE (tx, by + 3)-(tx + tw, by + EXPL_BOX - 3), THEME.DIALOG_slider_track_bg~&, BF
+    IF hi > lo THEN
+        z = tx + CLNG((_MAX(lo, _MIN(hi, 0)) - lo) / (hi - lo) * tw)
+        f = tx + CLNG((_MAX(lo, _MIN(hi, v)) - lo) / (hi - lo) * tw)
+        IF dis = 0 _ANDALSO f <> z THEN LINE (_MIN(z, f), by + 3)-(_MAX(z, f), by + EXPL_BOX - 3), THEME.DIALOG_slider_fill~&, BF
+        LINE (f, by + 1)-(f, by + EXPL_BOX - 1), _IIF(dis, THEME.DIALOG_button_disabled_fg~&, THEME.DIALOG_slider_value_fg~&)
+    END IF
+    hov = (dis = 0 _ANDALSO (TC_DRAG = TC_DR_SLIDER + i _ORELSE DIALOG_point_in%(ctx, tx, by + 3, tw, EXPL_BOX - 6)))
+    LINE (tx, by + 3)-(tx + tw, by + EXPL_BOX - 3), _IIF(hov, THEME.DIALOG_checkbox_hover_border~&, THEME.DIALOG_slider_track_border~&), B
+    EXPL_reg "S:" + k, tx, by, tw + 1, EXPL_BOX + 1, dis
+    ' the value: a box to click
+    t = TC_sl_text$(i, v)
+    IF k = "SCREEN" _ANDALSO TC.bgAuto THEN t = "AUTO"
+    hov = (dis = 0 _ANDALSO DIALOG_point_in%(ctx, vx, by, 40, EXPL_BOX))
+    LINE (vx, by)-(vx + 40, by + EXPL_BOX), THEME.DIALOG_field_bg~&, BF
+    LINE (vx, by)-(vx + 40, by + EXPL_BOX), _IIF(hov, THEME.DIALOG_checkbox_hover_border~&, THEME.DIALOG_field_border~&), B
+    COLOR _IIF(dis, THEME.DIALOG_button_disabled_fg~&, THEME.DIALOG_slider_value_fg~&)
+    _UPRINTSTRING (vx + 41 - 3 - _UPRINTWIDTH(t), EXPL_ty%(y)), t
+    EXPL_reg "V:" + k, vx, by, 41, EXPL_BOX + 1, dis
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "SLIDER " + UCASE$(TC_SLL(i)), x, by, w, EXPL_BOX + 1, "@TC_slider"
 END SUB
 
 ''
@@ -108,9 +386,49 @@ SUB TC_palette
 END SUB
 
 ''
-' Convert the source with the options into TC_OUT, and draw the preview.
+' The adjustments' key ("" = none: the picture as it is).
+FUNCTION TC_adj_sig$
+    DIM r AS STRING
+    r = STR$(TC.aBri) + STR$(TC.aCon) + STR$(TC.aGam) + STR$(TC.aSha) + STR$(TC.aHil) + STR$(TC.aPos) + STR$(TC.aInv) + STR$(TC.aHue) + STR$(TC.aSat) + STR$(TC.aVib) + STR$(TC.aShp)
+    IF TC.aBri = 0 _ANDALSO TC.aCon = 0 _ANDALSO ABS(TC.aGam - 1) < 0.0001 _ANDALSO TC.aSha = 0 _ANDALSO TC.aHil = 0 _ANDALSO TC.aPos < 2 _ANDALSO TC.aInv = 0 _ANDALSO TC.aHue = 0 _ANDALSO TC.aSat = 0 _ANDALSO TC.aVib = 0 _ANDALSO TC.aShp = 0 THEN r = ""
+    TC_adj_sig$ = r
+END FUNCTION
+
+''
+' The source with the adjustments made (TC_ADJ, kept while they stay the same),
+' or the source itself when there are none.
+FUNCTION TC_adjusted&
+    DIM k AS STRING, m AS _MEM
+    DIM prm(0 TO 10) AS SINGLE
+    k = TC_adj_sig$
+    IF LEN(k) = 0 THEN TC_adjusted& = TC_SRC: EXIT FUNCTION
+    IF TC_ADJ < -1 _ANDALSO k = TC_ADJ_KEY THEN TC_adjusted& = TC_ADJ: EXIT FUNCTION
+    IF TC_ADJ < -1 THEN _FREEIMAGE TC_ADJ
+    TC_ADJ = _COPYIMAGE(TC_SRC, 32)
+    IF TC_ADJ >= -1 THEN TC_ADJ = -1: TC_ADJ_KEY = "": TC_adjusted& = TC_SRC: EXIT FUNCTION
+    prm(0) = TC.aBri: prm(1) = TC.aCon: prm(2) = TC.aGam: prm(3) = TC.aSha: prm(4) = TC.aHil: prm(5) = TC.aPos
+    prm(6) = TC.aInv: prm(7) = TC.aHue: prm(8) = TC.aSat: prm(9) = TC.aVib: prm(10) = TC.aShp
+    m = _MEMIMAGE(TC_ADJ)
+    gj_tc_adjust m.OFFSET, _WIDTH(TC_ADJ), _HEIGHT(TC_ADJ), _OFFSET(prm(0))
+    _MEMFREE m
+    TC_ADJ_KEY = k
+    TC_adjusted& = TC_ADJ
+END FUNCTION
+
+''
+' Drop the cached images (the dialog closes / a new source).
+SUB TC_free_images
+    IF TC_PREV < -1 THEN _FREEIMAGE TC_PREV
+    IF TC_FULL < -1 THEN _FREEIMAGE TC_FULL
+    IF TC_ADJ < -1 THEN _FREEIMAGE TC_ADJ
+    TC_PREV = -1: TC_FULL = -1: TC_ADJ = -1: TC_ADJ_KEY = "": TC_PREV_KEY = ""
+END SUB
+
+''
+' Convert the source with the options into TC_OUT, and draw the cells 1:1 into
+' TC_FULL (the preview shows it at its zoom).
 SUB TC_run
-    DIM a AS INTEGER, ms AS _MEM, mg AS _MEM, mp AS _MEM, md AS _MEM, n AS LONG, t AS DOUBLE, bgOut AS LONG, full AS LONG, sc AS DOUBLE, src AS LONG
+    DIM a AS INTEGER, ms AS _MEM, mg AS _MEM, mp AS _MEM, n AS LONG, t AS DOUBLE, bgOut AS LONG, src AS LONG
     DIM prm(0 TO 8) AS SINGLE
     IF TC_SRC >= -1 THEN EXIT SUB
     a = TC_atlas%
@@ -120,17 +438,7 @@ SUB TC_run
     n = CLNG(TC_COLS) * TC_ROWS
     REDIM TC_OUT(0 TO n - 1) AS LONG
     t = TIMER(0.001)
-    src = TC_SRC
-    IF TC.sat <> 1 _ORELSE TC.con <> 1 THEN
-        src = _COPYIMAGE(TC_SRC, 32)
-        IF src < -1 THEN
-            ms = _MEMIMAGE(src)
-            gj_tc_adjust ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC.sat, TC.con
-            _MEMFREE ms
-        ELSE
-            src = TC_SRC
-        END IF
-    END IF
+    src = TC_adjusted&
     ms = _MEMIMAGE(src)
     mg = _MEMNEW(LEN(TM_ATLAS_BITS(a)))
     _MEMPUT mg, mg.OFFSET, TM_ATLAS_BITS(a)
@@ -150,33 +458,376 @@ SUB TC_run
     END SELECT
     TC_MS = CLNG((TIMER(0.001) - t) * 1000)
     _MEMFREE ms
-    IF src <> TC_SRC THEN _FREEIMAGE src
 
-    ' the preview: the cells drawn at the font's size, then fit in the box -
-    ' whole times bigger, or area-averaged smaller
+    ' the cells at the font's size (the preview's 100%)
+    IF TC_FULL < -1 THEN _FREEIMAGE TC_FULL
     IF TC_PREV < -1 THEN _FREEIMAGE TC_PREV
-    TC_PREV = -1
-    full = _NEWIMAGE(CLNG(TC_COLS) * TC_GW, CLNG(TC_ROWS) * TC_GH, 32)
-    IF full < -1 THEN
-        mp = _MEMIMAGE(full)
-        gj_tc_render _OFFSET(TC_OUT(0)), TC_COLS, TC_ROWS, mg.OFFSET, TC_GW, TC_GH, _OFFSET(TC_PAL(0)), TC_PALN, mp.OFFSET, _WIDTH(full), _HEIGHT(full)
+    TC_PREV = -1: TC_PREV_KEY = ""
+    TC_FULL = _NEWIMAGE(CLNG(TC_COLS) * TC_GW, CLNG(TC_ROWS) * TC_GH, 32)
+    IF TC_FULL < -1 THEN
+        mp = _MEMIMAGE(TC_FULL)
+        gj_tc_render _OFFSET(TC_OUT(0)), TC_COLS, TC_ROWS, mg.OFFSET, TC_GW, TC_GH, _OFFSET(TC_PAL(0)), TC_PALN, mp.OFFSET, _WIDTH(TC_FULL), _HEIGHT(TC_FULL)
         _MEMFREE mp
-        sc = _MIN(TC_PV_W / _WIDTH(full), TC_PV_H / _HEIGHT(full))
-        IF sc >= 1 THEN
-            sc = INT(sc)
-            TC_PREV = _NEWIMAGE(_WIDTH(full) * sc, _HEIGHT(full) * sc, 32)
-            IF TC_PREV < -1 THEN _DONTBLEND TC_PREV: _PUTIMAGE , full, TC_PREV: _BLEND TC_PREV
-        ELSE
-            TC_PREV = _NEWIMAGE(_MAX(1, CLNG(_WIDTH(full) * sc)), _MAX(1, CLNG(_HEIGHT(full) * sc)), 32)
-            IF TC_PREV < -1 THEN
-                mp = _MEMIMAGE(full): md = _MEMIMAGE(TC_PREV)
-                gj_tc_shrink mp.OFFSET, _WIDTH(full), _HEIGHT(full), md.OFFSET, _WIDTH(TC_PREV), _HEIGHT(TC_PREV)
-                _MEMFREE mp: _MEMFREE md
-            END IF
-        END IF
-        _FREEIMAGE full
+    ELSE
+        TC_FULL = -1
     END IF
     _MEMFREE mg
+END SUB
+
+' -----------------------------------------------------------------------------
+' The preview: TC_FULL at the zoom, in the box (TC_PVX/Y/W/H), panned.
+' -----------------------------------------------------------------------------
+
+''
+' The zoom's scale and the picture's size at it.
+SUB TC_view_size (sc AS DOUBLE, zw AS LONG, zh AS LONG)
+    DIM fw AS LONG, fh AS LONG
+    sc = 1: zw = 1: zh = 1
+    IF TC_FULL >= -1 THEN EXIT SUB
+    fw = _WIDTH(TC_FULL): fh = _HEIGHT(TC_FULL)
+    SELECT CASE TC_ZOOM
+        CASE TC_Z_50: sc = 0.5
+        CASE TC_Z_100: sc = 1
+        CASE TC_Z_200: sc = 2
+        CASE ELSE
+            sc = _MIN(TC_PVW / fw, TC_PVH / fh)
+            IF sc >= 1 THEN sc = INT(sc) ' (whole times bigger: crisp)
+    END SELECT
+    zw = _MAX(1, CLNG(fw * sc)): zh = _MAX(1, CLNG(fh * sc))
+END SUB
+
+''
+' The part of the box the picture shows in (vw x vh: the box less the scrollbars
+' it needs - hb / vb).
+SUB TC_view_area (zw AS LONG, zh AS LONG, vw AS LONG, vh AS LONG, hb AS INTEGER, vb AS INTEGER)
+    hb = (zw > TC_PVW): vb = (zh > TC_PVH)
+    IF vb _ANDALSO zw > TC_PVW - TC_SB THEN hb = TRUE
+    IF hb _ANDALSO zh > TC_PVH - TC_SB THEN vb = TRUE
+    vw = TC_PVW - _IIF(vb, TC_SB, 0): vh = TC_PVH - _IIF(hb, TC_SB, 0)
+END SUB
+
+''
+' Keep the pan inside the picture.
+SUB TC_pan_clamp
+    DIM sc AS DOUBLE, zw AS LONG, zh AS LONG, vw AS LONG, vh AS LONG, hb AS INTEGER, vb AS INTEGER
+    TC_view_size sc, zw, zh
+    TC_view_area zw, zh, vw, vh, hb, vb
+    IF TC_PANX > zw - vw THEN TC_PANX = zw - vw
+    IF TC_PANY > zh - vh THEN TC_PANY = zh - vh
+    IF TC_PANX < 0 THEN TC_PANX = 0
+    IF TC_PANY < 0 THEN TC_PANY = 0
+END SUB
+
+''
+' A new zoom z, the same part of the picture in the middle of the box.
+SUB TC_set_zoom (z AS INTEGER)
+    DIM sc AS DOUBLE, zw AS LONG, zh AS LONG, vw AS LONG, vh AS LONG, hb AS INTEGER, vb AS INTEGER, cx AS DOUBLE, cy AS DOUBLE
+    IF z < TC_Z_FIT THEN z = TC_Z_FIT
+    IF z > TC_Z_200 THEN z = TC_Z_200
+    IF z = TC_ZOOM THEN EXIT SUB
+    TC_view_size sc, zw, zh
+    TC_view_area zw, zh, vw, vh, hb, vb
+    cx = (TC_PANX + _MIN(vw, zw) / 2) / sc: cy = (TC_PANY + _MIN(vh, zh) / 2) / sc ' (picture px)
+    TC_ZOOM = z
+    TC_view_size sc, zw, zh
+    TC_view_area zw, zh, vw, vh, hb, vb
+    TC_PANX = CLNG(cx * sc - vw / 2): TC_PANY = CLNG(cy * sc - vh / 2)
+    TC_pan_clamp
+END SUB
+
+''
+' The scrollbar thumb along a track of len px for a view of v px out of z, panned p.
+SUB TC_thumb (trackLen AS LONG, v AS LONG, z AS LONG, p AS LONG, t0 AS LONG, tl AS LONG)
+    tl = _MAX(16, CLNG(CDBL(trackLen) * v / _MAX(1, z)))
+    IF tl > trackLen THEN tl = trackLen
+    t0 = 0
+    IF z > v THEN t0 = CLNG(CDBL(trackLen - tl) * p / (z - v))
+END SUB
+
+''
+' Draw the preview box (controls "PV", "HBAR", "VBAR").
+SUB TC_preview_draw (ctx AS DIALOG_CTX)
+    DIM sc AS DOUBLE, zw AS LONG, zh AS LONG, vw AS LONG, vh AS LONG, hb AS INTEGER, vb AS INTEGER
+    DIM dx AS INTEGER, dy AS INTEGER, cw AS INTEGER, ch AS INTEGER, k AS STRING, m1 AS _MEM, m2 AS _MEM
+    DIM sx1 AS LONG, sy1 AS LONG, sx2 AS LONG, sy2 AS LONG, t0 AS LONG, tl AS LONG
+    LINE (TC_PVX - 1, TC_PVY - 1)-(TC_PVX + TC_PVW, TC_PVY + TC_PVH), THEME.DIALOG_list_bg~&, BF
+    EXPL_reg "PV", TC_PVX, TC_PVY, TC_PVW, TC_PVH, FALSE
+    IF TC_FULL < -1 THEN
+        TC_view_size sc, zw, zh
+        TC_view_area zw, zh, vw, vh, hb, vb
+        TC_pan_clamp
+        cw = _MIN(vw, zw): ch = _MIN(vh, zh)
+        dx = TC_PVX + _IIF(zw < vw, (vw - zw) \ 2, 0): dy = TC_PVY + _IIF(zh < vh, (vh - zh) \ 2, 0)
+        IF sc < 1 _ANDALSO TC_AA THEN
+            ' smaller, smooth: the area-averaged picture at this size (made once per size)
+            k = STR$(zw) + STR$(zh)
+            IF TC_PREV >= -1 _ORELSE k <> TC_PREV_KEY THEN
+                IF TC_PREV < -1 THEN _FREEIMAGE TC_PREV
+                TC_PREV = _NEWIMAGE(zw, zh, 32)
+                IF TC_PREV < -1 THEN
+                    m1 = _MEMIMAGE(TC_FULL): m2 = _MEMIMAGE(TC_PREV)
+                    gj_tc_shrink m1.OFFSET, _WIDTH(TC_FULL), _HEIGHT(TC_FULL), m2.OFFSET, zw, zh
+                    _MEMFREE m1: _MEMFREE m2
+                    TC_PREV_KEY = k
+                ELSE
+                    TC_PREV = -1
+                END IF
+            END IF
+            IF TC_PREV < -1 THEN _PUTIMAGE (dx, dy), TC_PREV, , (TC_PANX, TC_PANY)-(TC_PANX + cw - 1, TC_PANY + ch - 1)
+        ELSE
+            ' nearest: straight from the 1:1 cells
+            sx1 = CLNG(TC_PANX / sc): sy1 = CLNG(TC_PANY / sc)
+            sx2 = CLNG((TC_PANX + cw) / sc) - 1: sy2 = CLNG((TC_PANY + ch) / sc) - 1
+            IF sx2 >= _WIDTH(TC_FULL) THEN sx2 = _WIDTH(TC_FULL) - 1
+            IF sy2 >= _HEIGHT(TC_FULL) THEN sy2 = _HEIGHT(TC_FULL) - 1
+            _PUTIMAGE (dx, dy)-(dx + cw - 1, dy + ch - 1), TC_FULL, , (sx1, sy1)-(sx2, sy2)
+        END IF
+        ' the scrollbars
+        IF hb THEN
+            LINE (TC_PVX, TC_PVY + vh)-(TC_PVX + vw - 1, TC_PVY + TC_PVH - 1), THEME.DIALOG_slider_track_bg~&, BF
+            TC_thumb vw, vw, zw, TC_PANX, t0, tl
+            LINE (TC_PVX + t0 + 1, TC_PVY + vh + 2)-(TC_PVX + t0 + tl - 2, TC_PVY + TC_PVH - 3), _IIF(TC_DRAG = TC_DR_HBAR, THEME.DIALOG_slider_value_fg~&, THEME.DIALOG_slider_fill~&), BF
+            EXPL_reg "HBAR", TC_PVX, TC_PVY + vh, vw, TC_SB, FALSE
+        END IF
+        IF vb THEN
+            LINE (TC_PVX + vw, TC_PVY)-(TC_PVX + TC_PVW - 1, TC_PVY + vh - 1), THEME.DIALOG_slider_track_bg~&, BF
+            TC_thumb vh, vh, zh, TC_PANY, t0, tl
+            LINE (TC_PVX + vw + 2, TC_PVY + t0 + 1)-(TC_PVX + TC_PVW - 3, TC_PVY + t0 + tl - 2), _IIF(TC_DRAG = TC_DR_VBAR, THEME.DIALOG_slider_value_fg~&, THEME.DIALOG_slider_fill~&), BF
+            EXPL_reg "VBAR", TC_PVX + vw, TC_PVY, TC_SB, vh, FALSE
+        END IF
+    END IF
+    LINE (TC_PVX - 1, TC_PVY - 1)-(TC_PVX + TC_PVW, TC_PVY + TC_PVH), _IIF(TC_DRAG = TC_DR_PAN _ORELSE DIALOG_point_in%(ctx, TC_PVX, TC_PVY, TC_PVW - 1, TC_PVH - 1), THEME.DIALOG_checkbox_hover_border~&, THEME.DIALOG_list_border~&), B
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "PREVIEW", TC_PVX - 1, TC_PVY - 1, TC_PVW + 2, TC_PVH + 2, "@TC_preview_draw"
+END SUB
+
+''
+' A drag in the preview: the picture (pan), or a scrollbar thumb.
+SUB TC_drag_view (ctx AS DIALOG_CTX)
+    DIM sc AS DOUBLE, zw AS LONG, zh AS LONG, vw AS LONG, vh AS LONG, hb AS INTEGER, vb AS INTEGER, t0 AS LONG, tl AS LONG
+    TC_view_size sc, zw, zh
+    TC_view_area zw, zh, vw, vh, hb, vb
+    SELECT CASE TC_DRAG
+        CASE TC_DR_PAN
+            TC_PANX = TC_DRAG_PX - (ctx.mx - TC_DRAG_MX): TC_PANY = TC_DRAG_PY - (ctx.my - TC_DRAG_MY)
+        CASE TC_DR_HBAR
+            TC_thumb vw, vw, zw, TC_DRAG_PX, t0, tl
+            IF vw > tl THEN TC_PANX = TC_DRAG_PX + CLNG(CDBL(ctx.mx - TC_DRAG_MX) * (zw - vw) / (vw - tl))
+        CASE TC_DR_VBAR
+            TC_thumb vh, vh, zh, TC_DRAG_PY, t0, tl
+            IF vh > tl THEN TC_PANY = TC_DRAG_PY + CLNG(CDBL(ctx.my - TC_DRAG_MY) * (zh - vh) / (vh - tl))
+    END SELECT
+    TC_pan_clamp
+END SUB
+
+''
+' A click on a scrollbar (nm "HBAR" / "VBAR") off its thumb: the thumb jumps there.
+SUB TC_bar_jump (ctx AS DIALOG_CTX, nm AS STRING)
+    DIM sc AS DOUBLE, zw AS LONG, zh AS LONG, vw AS LONG, vh AS LONG, hb AS INTEGER, vb AS INTEGER, t0 AS LONG, tl AS LONG
+    TC_view_size sc, zw, zh
+    TC_view_area zw, zh, vw, vh, hb, vb
+    IF nm = "HBAR" THEN
+        TC_thumb vw, vw, zw, TC_PANX, t0, tl
+        IF ctx.mx < TC_PVX + t0 _ORELSE ctx.mx > TC_PVX + t0 + tl THEN
+            IF vw > tl THEN TC_PANX = CLNG(CDBL(ctx.mx - TC_PVX - tl / 2) * (zw - vw) / (vw - tl))
+        END IF
+    ELSE
+        TC_thumb vh, vh, zh, TC_PANY, t0, tl
+        IF ctx.my < TC_PVY + t0 _ORELSE ctx.my > TC_PVY + t0 + tl THEN
+            IF vh > tl THEN TC_PANY = CLNG(CDBL(ctx.my - TC_PVY - tl / 2) * (zh - vh) / (vh - tl))
+        END IF
+    END IF
+    TC_pan_clamp
+END SUB
+
+' -----------------------------------------------------------------------------
+' Presets: <data>/CONVERT-PRESETS/<KIND>/<name>.tcp (TCP_*).
+' -----------------------------------------------------------------------------
+
+''
+' The kind's presets folder (with a trailing separator), made on first use.
+FUNCTION TCP_dir$ (kind AS INTEGER)
+    DIM d AS STRING
+    d = PATHS_data$(TCP_DIRNAME)
+    IF _DIREXISTS(d) = 0 THEN PATHS_ensure_dir d
+    d = d + PATHS_sep$ + TC_kind_name$(kind)
+    IF _DIREXISTS(d) = 0 THEN PATHS_ensure_dir d
+    TCP_dir$ = d + PATHS_sep$
+END FUNCTION
+
+FUNCTION TCP_file$ (kind AS INTEGER, nm AS STRING)
+    TCP_file$ = TCP_dir$(kind) + nm + TCP_EXT
+END FUNCTION
+
+''
+' Copy the shipped presets of the kind the user does not have yet - once per
+' name, ever (the names copied go in TCP_SEEDED there): a deleted one stays
+' deleted, ones a later DRAW adds still arrive. Once a session per kind.
+SUB TCP_seed (kind AS INTEGER)
+    STATIC done(0 TO 2) AS INTEGER
+    DIM src AS STRING, d AS STRING, mk AS STRING, seen AS STRING, added AS STRING, entry AS STRING, nm AS STRING
+    DIM fh AS INTEGER, ln AS STRING, lf AS STRING, p AS LONG, q AS LONG
+    IF kind < 0 _ORELSE kind > 2 THEN EXIT SUB
+    IF done(kind) THEN EXIT SUB
+    done(kind) = TRUE
+    src = TCP_EXAMPLES_DIR + TC_kind_name$(kind) + "/"
+    IF _DIREXISTS(src) = 0 THEN EXIT SUB
+    lf = CHR$(10)
+    d = TCP_dir$(kind)
+    mk = d + TCP_SEEDED
+    seen = lf
+    IF _FILEEXISTS(mk) THEN
+        fh = FREEFILE
+        OPEN mk FOR INPUT AS #fh
+        DO WHILE NOT EOF(fh)
+            LINE INPUT #fh, ln
+            ln = _TRIM$(ln): IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+            IF LEN(ln) THEN seen = seen + LCASE$(ln) + lf
+        LOOP
+        CLOSE #fh
+    END IF
+    entry = _FILES$(src + "*" + TCP_EXT)
+    DO WHILE LEN(entry) > 0
+        IF LCASE$(RIGHT$(entry, LEN(TCP_EXT))) = TCP_EXT _ANDALSO LEN(entry) > LEN(TCP_EXT) THEN
+            nm = LEFT$(entry, LEN(entry) - LEN(TCP_EXT))
+            IF INSTR(seen, lf + LCASE$(nm) + lf) = 0 THEN added = added + nm + lf
+        END IF
+        entry = _FILES$
+    LOOP
+    IF LEN(added) = 0 THEN EXIT SUB
+    fh = FREEFILE
+    OPEN mk FOR APPEND AS #fh
+    p = 1
+    DO
+        q = INSTR(p, added, lf): IF q = 0 THEN EXIT DO
+        nm = MID$(added, p, q - p): p = q + 1
+        IF _FILEEXISTS(d + nm + TCP_EXT) = 0 THEN PATHS_copy_file src + nm + TCP_EXT, d + nm + TCP_EXT
+        PRINT #fh, nm
+    LOOP
+    CLOSE #fh
+END SUB
+
+''
+' The current kind's presets (A-Z, case-blind); their count.
+FUNCTION TCP_list% (names() AS STRING)
+    DIM d AS STRING, f AS STRING, n AS INTEGER, i AS INTEGER, j AS INTEGER, t AS STRING
+    TCP_seed TC.kind
+    d = TCP_dir$(TC.kind)
+    REDIM names(0 TO 0) AS STRING
+    f = _FILES$(d + "*" + TCP_EXT)
+    DO WHILE LEN(f)
+        IF LEFT$(f, 1) <> "." _ANDALSO LCASE$(RIGHT$(f, LEN(TCP_EXT))) = TCP_EXT _ANDALSO LEN(f) > LEN(TCP_EXT) THEN
+            n = n + 1
+            REDIM _PRESERVE names(0 TO n) AS STRING
+            names(n) = LEFT$(f, LEN(f) - LEN(TCP_EXT))
+        END IF
+        f = _FILES$
+    LOOP
+    FOR i = 2 TO n
+        t = names(i): j = i - 1
+        DO WHILE j >= 1
+            IF LCASE$(names(j)) <= LCASE$(t) THEN EXIT DO
+            names(j + 1) = names(j): j = j - 1
+        LOOP
+        names(j + 1) = t
+    NEXT i
+    TCP_list% = n
+END FUNCTION
+
+''
+' The keys a preset of the kind holds (space-separated).
+FUNCTION TCP_keys$ (kind AS INTEGER)
+    DIM r AS STRING
+    SELECT CASE kind
+        CASE TC_ASCII: r = "COLUMNS FONT8 DITHER DETAIL COLOUR INVERTCH UPPER BLOCKS BOX CONTROL"
+        CASE TC_PETSCII: r = "COLUMNS LOWER GLYPHS AUTOSCREEN SCREEN"
+        CASE ELSE: r = "COLUMNS FONT8 DITHER SMOOTH DETAIL GLYPHS LIGHT MEDIUM DARK HALVES ICE"
+    END SELECT
+    TCP_keys$ = r + " BRIGHTNESS CONTRAST GAMMA SHADOWS HIGHLIGHTS POSTERIZE HUE SATURATION VIBRANCE SHARPEN INVERT"
+END FUNCTION
+
+''
+' The current options as a preset file's text (KIND= then KEY=VALUE lines).
+FUNCTION TCP_text$
+    DIM ks AS STRING, k AS STRING, p AS INTEGER, q AS INTEGER, v AS SINGLE, r AS STRING, lf AS STRING
+    lf = CHR$(10)
+    r = "KIND=" + TC_kind_name$(TC.kind) + lf
+    ks = TCP_keys$(TC.kind) + " "
+    p = 1
+    DO
+        q = INSTR(p, ks, " "): IF q = 0 THEN EXIT DO
+        k = MID$(ks, p, q - p): p = q + 1
+        SELECT CASE k
+            CASE "COLUMNS": v = TC.cols ' (0 = FIT)
+            CASE "SCREEN": v = TC.bg
+            CASE ELSE: v = TC_get!(k)
+        END SELECT
+        r = r + k + "=" + TCP_num$(v) + lf
+    LOOP
+    TCP_text$ = r
+END FUNCTION
+
+''
+' A preset value: 4 decimals at most, a 0 before the point.
+FUNCTION TCP_num$ (v AS SINGLE)
+    DIM r AS STRING
+    r = _TRIM$(STR$(CLNG(v * 10000) / 10000))
+    IF LEFT$(r, 1) = "." THEN r = "0" + r
+    IF LEFT$(r, 2) = "-." THEN r = "-0" + MID$(r, 2)
+    TCP_num$ = r
+END FUNCTION
+
+''
+' Save the options as preset nm of the kind: TRUE when written.
+FUNCTION TCP_save% (nm AS STRING)
+    DIM fh AS INTEGER, f AS STRING
+    IF LEN(nm) = 0 _ORELSE LEFT$(nm, 1) = "." THEN EXIT FUNCTION
+    f = TCP_file$(TC.kind, nm)
+    fh = FREEFILE
+    OPEN f FOR OUTPUT AS #fh
+    PRINT #fh, TCP_text$;
+    CLOSE #fh
+    TCP_save% = _FILEEXISTS(f)
+END FUNCTION
+
+''
+' Load preset nm of the kind: the kind's options start as they do, then the
+' file's (an old or hand-made file need not have every key). TRUE = read.
+FUNCTION TCP_load% (nm AS STRING)
+    DIM fh AS INTEGER, f AS STRING, ln AS STRING, p AS INTEGER, k AS STRING, v AS STRING
+    f = TCP_file$(TC.kind, nm)
+    IF LEN(nm) = 0 _ORELSE _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    TC.cols = 0
+    IF TC.kind <> TC_PETSCII THEN TC.font8 = FALSE ELSE TC.shifted = FALSE
+    TC_kind_defaults TC.kind
+    TC_adjust_reset
+    fh = FREEFILE
+    OPEN f FOR INPUT AS #fh
+    DO WHILE NOT EOF(fh)
+        LINE INPUT #fh, ln
+        ln = _TRIM$(ln): IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+        p = INSTR(ln, "=")
+        IF p > 1 _ANDALSO LEFT$(ln, 1) <> "#" THEN
+            k = UCASE$(_TRIM$(LEFT$(ln, p - 1))): v = _TRIM$(MID$(ln, p + 1))
+            IF k <> "KIND" _ANDALSO INSTR(" " + TCP_keys$(TC.kind) + " ", " " + k + " ") > 0 THEN TC_put k, VAL(v)
+        END IF
+    LOOP
+    CLOSE #fh
+    TC_stamp_fix
+    TCP_load% = TRUE
+END FUNCTION
+
+FUNCTION TCP_delete% (nm AS STRING)
+    DIM f AS STRING
+    f = TCP_file$(TC.kind, nm)
+    IF LEN(nm) = 0 _ORELSE _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    KILL f
+    TCP_delete% = (_FILEEXISTS(f) = 0)
+END FUNCTION
+
+''
+' Show a message in the hint line for a moment.
+SUB TC_say (t AS STRING)
+    TC_FLASH = t: TC_FLASH_T = TIMER(0.001)
 END SUB
 
 ''
@@ -198,8 +849,11 @@ END FUNCTION
 ''
 ' The dialog. TRUE = CONVERT (the options in TC, the cells in TC_OUT).
 FUNCTION TC_dialog% (li AS INTEGER)
-    DIM ctx AS DIALOG_CTX, k AS LONG, hov AS INTEGER, nm AS STRING, oldDest AS LONG, hint AS STRING
-    DIM qa AS STRING, qaWas AS STRING, dirty AS INTEGER
+    DIM ctx AS DIALOG_CTX, k AS LONG, hov AS INTEGER, nm AS STRING, hint AS STRING
+    DIM qa AS STRING, qaWas AS STRING, dirty AS INTEGER, pass AS INTEGER, i AS INTEGER, c AS INTEGER
+    DIM listOpen AS INTEGER, listN AS INTEGER, listTop AS INTEGER, listX AS INTEGER, listY AS INTEGER, listW AS INTEGER, listRows AS INTEGER
+    DIM d AS INTEGER, ctrl AS INTEGER, shiftDown AS INTEGER, kWas AS INTEGER
+    REDIM names(0 TO 0) AS STRING
 
     TC_SRC_LAYER = li
     IF li > 0 THEN ' (0: TC_SRC is set already - a picture to stamp)
@@ -207,30 +861,58 @@ FUNCTION TC_dialog% (li AS INTEGER)
         TC_SRC = TC_source&(li)
     END IF
     IF TC_SRC >= -1 THEN EXIT FUNCTION
+    TC_ADJ_KEY = "" ' (a new source)
+    IF TC_ADJ < -1 THEN _FREEIMAGE TC_ADJ
+    TC_ADJ = -1
+    IF TC_STAMP THEN TC_stamp_fix
     TC_run
+    TC_PANX = 0: TC_PANY = 0: TC_DRAG = 0: TC_FLASH = ""
 
     TC_LAST_RESULT = 0
     POINTER_hide_for_dialog
-    DIALOG_init ctx, EXPL_W, 480
+    TC_W = TC_want_w%
+    DIALOG_init ctx, TC_W, 480
     TC_IS_OPEN = TRUE
-    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: TC_layout ctx, "": _DEST oldDest
-    IF TC_H <> ctx.h THEN
-        _FREEIMAGE ctx.imgHandle
-        ctx.h = TC_H
-        ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
-        ctx.y = (SCRN.h& - ctx.h) \ 2
-        IF ctx.y < 0 THEN ctx.y = 0
-        oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
-    END IF
+    kWas = TC.kind
 
     DO
         DIALOG_poll_mouse ctx
         dirty = FALSE
+        shiftDown = (_KEYDOWN(100303) <> 0 _ORELSE _KEYDOWN(100304) <> 0)
+        ctrl = (_KEYDOWN(100305) <> 0 _ORELSE _KEYDOWN(100306) <> 0)
+
+        ' ===== the open preset list owns the mouse =====
+        IF listOpen THEN
+            TC_list_box listN, listX, listY, listW, listRows
+            IF ctx.mwheel <> 0 THEN
+                listTop = listTop + SGN(ctx.mwheel)
+                IF listTop > listN - listRows THEN listTop = listN - listRows
+                IF listTop < 0 THEN listTop = 0
+            END IF
+            IF ctx.justClicked THEN
+                IF DIALOG_point_in%(ctx, listX, listY, listW - 1, listRows * EXPL_LROW - 1) THEN
+                    i = listTop + (ctx.my - listY) \ EXPL_LROW + 1
+                    IF i >= 1 _ANDALSO i <= listN THEN
+                        IF TCP_load%(names(i)) THEN
+                            TC_PRESET = names(i): TC_PRESET_MOD = FALSE: dirty = TRUE
+                            TC_say "LOADED " + UCASE$(names(i))
+                        END IF
+                    END IF
+                END IF
+                listOpen = FALSE
+                ctx.justClicked = FALSE
+            END IF
+            ctx.mwheel = 0: ctx.mtilt = 0: ctx.justMid = FALSE
+        END IF
 
         ' ===== keys =====
         DO
             k = _KEYHIT
             IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            IF listOpen THEN
+                IF k = 27 _ORELSE k = 13 THEN listOpen = FALSE
+                k = 0
+            END IF
             SELECT CASE k
                 CASE 13: ctx.done = TRUE: ctx.result = TRUE
                 CASE 27: ctx.done = TRUE: ctx.result = FALSE
@@ -241,30 +923,132 @@ FUNCTION TC_dialog% (li AS INTEGER)
         ' ===== mouse =====
         hov = EXPL_at%(ctx.mx, ctx.my)
         nm = "": IF hov THEN nm = EXPL_CNM(hov)
+        IF ctx.mb1raw = 0 THEN TC_DRAG = 0
         IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
-        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO ctx.done = 0 THEN
+
+        ' a drag going on
+        IF TC_DRAG >= TC_DR_SLIDER THEN
+            i = TC_DRAG - TC_DR_SLIDER
+            c = TC_ctl%("S:" + TC_SLK(i))
+            IF c > 0 THEN
+                IF TC_sl_set%(i, TC_sl_at!(i, ctx.mx, EXPL_CX(c), EXPL_CW(c) - 1)) THEN dirty = TRUE: TC_mod
+            END IF
+        ELSEIF TC_DRAG > 0 THEN
+            TC_drag_view ctx
+        END IF
+
+        ' a click
+        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO ctx.done = 0 _ANDALSO TC_DRAG = 0 THEN
             ctx.justClicked = FALSE
             IF EXPL_CDIS(hov) = 0 THEN
                 SELECT CASE nm
                     CASE "CONVERT": ctx.done = TRUE: ctx.result = TRUE
                     CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
-                    CASE ELSE: dirty = TC_click%(nm)
+                    CASE "PV"
+                        TC_DRAG = TC_DR_PAN: TC_DRAG_MX = ctx.mx: TC_DRAG_MY = ctx.my: TC_DRAG_PX = TC_PANX: TC_DRAG_PY = TC_PANY
+                    CASE "HBAR", "VBAR"
+                        TC_bar_jump ctx, nm
+                        TC_DRAG = _IIF(nm = "HBAR", TC_DR_HBAR, TC_DR_VBAR)
+                        TC_DRAG_MX = ctx.mx: TC_DRAG_MY = ctx.my: TC_DRAG_PX = TC_PANX: TC_DRAG_PY = TC_PANY
+                    CASE "P:LIST"
+                        listN = TCP_list%(names())
+                        IF listN > 0 THEN
+                            listOpen = TRUE: listTop = 0
+                            FOR i = 1 TO listN
+                                IF names(i) = TC_PRESET THEN listTop = _MAX(0, i - 6)
+                            NEXT i
+                            TC_list_box listN, listX, listY, listW, listRows
+                            IF listTop > listN - listRows THEN listTop = _MAX(0, listN - listRows)
+                        ELSE
+                            TC_say "NO " + TC_kind_name$(TC.kind) + " PRESETS YET: SAVE AS... MAKES ONE"
+                        END IF
+                    CASE "P:SAVE": d = TC_preset_save%(ctx, FALSE)
+                    CASE "P:SAVEAS": d = TC_preset_save%(ctx, TRUE)
+                    CASE "P:DELETE": TC_preset_delete ctx
+                    CASE ELSE
+                        IF LEFT$(nm, 2) = "S:" THEN
+                            i = TC_sl_find%(MID$(nm, 3))
+                            IF i > 0 THEN
+                                IF ctx.dblClick THEN
+                                    IF TC_sl_reset%(i) THEN dirty = TRUE: TC_mod
+                                ELSE
+                                    TC_DRAG = TC_DR_SLIDER + i
+                                    IF TC_sl_set%(i, TC_sl_at!(i, ctx.mx, EXPL_CX(hov), EXPL_CW(hov) - 1)) THEN dirty = TRUE: TC_mod
+                                END IF
+                            END IF
+                        ELSEIF LEFT$(nm, 2) = "V:" THEN
+                            i = TC_sl_find%(MID$(nm, 3))
+                            IF i > 0 THEN
+                                IF TC_sl_type%(ctx, i) THEN dirty = TRUE: TC_mod
+                            END IF
+                        ELSEIF LEFT$(nm, 2) = "Z:" THEN
+                            SELECT CASE MID$(nm, 3)
+                                CASE "50": TC_set_zoom TC_Z_50
+                                CASE "100": TC_set_zoom TC_Z_100
+                                CASE "200": TC_set_zoom TC_Z_200
+                                CASE ELSE: TC_set_zoom TC_Z_FIT
+                            END SELECT
+                        ELSEIF nm = "AA" THEN
+                            TC_AA = NOT TC_AA: TC_PREV_KEY = ""
+                        ELSE
+                            IF TC_click%(nm) THEN dirty = TRUE: IF LEFT$(nm, 2) <> "K:" THEN TC_mod
+                        END IF
                 END SELECT
             END IF
         END IF
+
+        ' middle-click on a slider: its default
+        IF ctx.justMid _ANDALSO hov > 0 _ANDALSO ctx.done = 0 THEN
+            IF TC_is_slider%(nm) _ANDALSO EXPL_CDIS(hov) = 0 THEN
+                i = TC_sl_find%(MID$(nm, 3))
+                IF i > 0 THEN
+                    IF TC_sl_reset%(i) THEN dirty = TRUE: TC_mod
+                END IF
+            END IF
+        END IF
+
+        ' the wheel: a slider +/- a step (Shift x 10); the preview scrolls (Shift:
+        ' sideways, Ctrl: zoom)
+        IF (ctx.mwheel <> 0 _ORELSE ctx.mtilt <> 0) _ANDALSO hov > 0 _ANDALSO ctx.done = 0 THEN
+            IF TC_is_slider%(nm) _ANDALSO EXPL_CDIS(hov) = 0 THEN
+                i = TC_sl_find%(MID$(nm, 3))
+                IF i > 0 _ANDALSO ctx.mwheel <> 0 THEN
+                    IF TC_sl_set%(i, TC_get!(TC_SLK(i)) - ctx.mwheel * TC_SLST(i) * DIALOG_wheel_mult%) THEN dirty = TRUE: TC_mod
+                END IF
+            ELSEIF nm = "PV" _ORELSE nm = "HBAR" _ORELSE nm = "VBAR" THEN
+                IF ctrl _ANDALSO ctx.mwheel <> 0 THEN
+                    TC_set_zoom TC_ZOOM - SGN(ctx.mwheel)
+                ELSE
+                    d = 48 * _IIF(TC_ZOOM = TC_Z_200, 2, 1)
+                    IF shiftDown _ORELSE nm = "HBAR" THEN TC_PANX = TC_PANX + ctx.mwheel * d ELSE TC_PANY = TC_PANY + ctx.mwheel * d
+                    TC_PANX = TC_PANX + ctx.mtilt * d
+                    TC_pan_clamp
+                END IF
+            END IF
+        END IF
+
+        IF TC.kind <> kWas THEN TC_PRESET = "": TC_PRESET_MOD = FALSE: kWas = TC.kind: listOpen = FALSE
         IF dirty THEN TC_run
 
         hint = TC_hint$(nm)
+        IF LEN(TC_FLASH) THEN
+            IF TIMER(0.001) - TC_FLASH_T < 2.5 _ANDALSO TIMER(0.001) >= TC_FLASH_T THEN hint = TC_FLASH ELSE TC_FLASH = ""
+        END IF
 
-        ' ===== draw =====
-        DIALOG_draw_frame ctx, _IIF(TC_STAMP, "IMPORT AS A STAMP: ", "CONVERT TO ") + TC_kind_name$(TC.kind)
-        _FONT ctx.fontH
-        DIALOG_draw_close ctx
-        TC_layout ctx, hint
+        ' ===== draw (twice when the layout wants another size) =====
+        FOR pass = 1 TO 2
+            DIALOG_draw_frame ctx, _IIF(TC_STAMP, "IMPORT AS A STAMP: ", "CONVERT TO ") + TC_kind_name$(TC.kind)
+            _FONT ctx.fontH
+            DIALOG_draw_close ctx
+            TC_layout ctx, hint
+            IF listOpen THEN TC_list_draw ctx, names(), listN, listTop
+            IF TC_H = ctx.h _ANDALSO TC_W = ctx.w THEN EXIT FOR
+            TC_resize ctx
+        NEXT pass
 
         ' --- QA (DOCK_DUMP): <dump>.tconv ---
         IF LEN(DOCK_DUMP_PATH) THEN
-            qa = TC_qa_lines$(ctx)
+            qa = TC_qa_lines$(ctx) + "TCL" + DOCK_n$(-(listOpen <> 0)) + DOCK_n$(ctx.x + listX) + DOCK_n$(ctx.y + listY) + DOCK_n$(listW) + DOCK_n$(EXPL_LROW) + DOCK_n$(listTop) + DOCK_n$(listN) + CHR$(10)
             IF qa <> qaWas THEN TC_qa_write qa: qaWas = qa
         END IF
 
@@ -274,16 +1058,149 @@ FUNCTION TC_dialog% (li AS INTEGER)
 
     TC_LAST_RESULT = _IIF(ctx.result, 1, 0)
     TC_IS_OPEN = FALSE
+    TC_DRAG = 0
     IF LEN(DOCK_DUMP_PATH) THEN TC_qa_write TC_qa_lines$(ctx)
     DIALOG_cleanup ctx
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog FALSE
-    IF TC_PREV < -1 THEN _FREEIMAGE TC_PREV
-    TC_PREV = -1
+    TC_free_images
     IF TC_SRC < -1 THEN _FREEIMAGE TC_SRC
     TC_SRC = -1
     TC_dialog% = ctx.result
 END FUNCTION
+
+''
+' The dialog's width for the window: wide enough for the two columns and a
+' preview, more preview on a wider window.
+FUNCTION TC_want_w%
+    TC_want_w% = _MAX(820, _MIN(SCRN.w& - 16, 1400))
+END FUNCTION
+
+''
+' A new size for the dialog (TC_W x TC_H), kept on the window.
+SUB TC_resize (ctx AS DIALOG_CTX)
+    DIM oldDest AS LONG
+    IF ctx.imgHandle < -1 THEN _FREEIMAGE ctx.imgHandle
+    ctx.w = TC_W: ctx.h = TC_H
+    ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
+    ctx.x = (SCRN.w& - ctx.w) \ 2: IF ctx.x < 0 THEN ctx.x = 0
+    ctx.y = (SCRN.h& - ctx.h) \ 2: IF ctx.y < 0 THEN ctx.y = 0
+    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+END SUB
+
+''
+' Is control nm part of a slider ("L:" / "S:" / "V:" + its key)?
+FUNCTION TC_is_slider% (nm AS STRING)
+    IF LEN(nm) > 2 THEN
+        SELECT CASE LEFT$(nm, 2)
+            CASE "L:", "S:", "V:": TC_is_slider% = TRUE
+        END SELECT
+    END IF
+END FUNCTION
+
+''
+' Control nm's index (0 = not drawn this frame).
+FUNCTION TC_ctl% (nm AS STRING)
+    DIM i AS INTEGER
+    FOR i = 1 TO EXPL_CN
+        IF EXPL_CNM(i) = nm THEN TC_ctl% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' The options changed by hand: the preset shown is not what is set any more.
+SUB TC_mod
+    IF LEN(TC_PRESET) THEN TC_PRESET_MOD = TRUE
+END SUB
+
+''
+' SAVE (asAs FALSE: over the current preset, asked first) or SAVE AS... (a name;
+' asked first when it is taken). TRUE = saved.
+FUNCTION TC_preset_save% (ctx AS DIALOG_CTX, asAs AS INTEGER)
+    DIM nm AS STRING, oldDest AS LONG, ok AS INTEGER
+    oldDest = _DEST
+    nm = TC_PRESET
+    IF asAs _ORELSE LEN(nm) = 0 THEN
+        nm = PENPR_clean$(DRAW_input_box_ex$("Save " + TC_kind_name$(TC.kind) + " Preset", "Name the preset:", TC_PRESET, "preset name", TRUE))
+        _DEST oldDest
+        ctx.inputArmed = FALSE
+        IF LEN(nm) = 0 _ORELSE LEFT$(nm, 1) = "." THEN EXIT FUNCTION
+        IF _FILEEXISTS(TCP_file$(TC.kind, nm)) THEN
+            ok = (DRAW_message_box%("Save Preset", "A " + TC_kind_name$(TC.kind) + " preset named " + CHR$(34) + nm + CHR$(34) + " exists. Overwrite it?", MB_BTN_YES_NO, MB_ICON_QUESTION) = MB_RESULT_1)
+            _DEST oldDest
+            ctx.inputArmed = FALSE
+            IF ok = 0 THEN EXIT FUNCTION
+        END IF
+    ELSE
+        ok = (DRAW_message_box%("Save Preset", "Overwrite the " + TC_kind_name$(TC.kind) + " preset " + CHR$(34) + nm + CHR$(34) + " with these settings?", MB_BTN_YES_NO, MB_ICON_QUESTION) = MB_RESULT_1)
+        _DEST oldDest
+        ctx.inputArmed = FALSE
+        IF ok = 0 THEN EXIT FUNCTION
+    END IF
+    IF TCP_save%(nm) THEN
+        TC_PRESET = nm: TC_PRESET_MOD = FALSE
+        TC_say "SAVED " + UCASE$(nm)
+        TC_preset_save% = TRUE
+    ELSE
+        TC_say "COULD NOT SAVE " + UCASE$(nm)
+    END IF
+END FUNCTION
+
+''
+' DELETE: the current preset, asked first.
+SUB TC_preset_delete (ctx AS DIALOG_CTX)
+    DIM oldDest AS LONG, ok AS INTEGER
+    IF LEN(TC_PRESET) = 0 THEN EXIT SUB
+    oldDest = _DEST
+    ok = (DRAW_message_box%("Delete Preset", "Delete the " + TC_kind_name$(TC.kind) + " preset " + CHR$(34) + TC_PRESET + CHR$(34) + "?", MB_BTN_YES_NO, MB_ICON_QUESTION) = MB_RESULT_1)
+    _DEST oldDest
+    ctx.inputArmed = FALSE
+    IF ok = 0 THEN EXIT SUB
+    IF TCP_delete%(TC_PRESET) THEN
+        TC_say "DELETED " + UCASE$(TC_PRESET)
+        TC_PRESET = "": TC_PRESET_MOD = FALSE
+    ELSE
+        TC_say "COULD NOT DELETE " + UCASE$(TC_PRESET)
+    END IF
+END SUB
+
+''
+' Where the open preset list goes (under its box) and how many rows show.
+SUB TC_list_box (n AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, rows AS INTEGER)
+    DIM bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, ok AS INTEGER
+    rows = _MIN(n, 14)
+    ok = EXPL_rect%("P:LIST", bx, by, bw, bh)
+    x = bx + 1: y = by + bh + 1: w = bw - 2
+END SUB
+
+''
+' The open preset list (the current one lit).
+SUB TC_list_draw (ctx AS DIALOG_CTX, names() AS STRING, n AS INTEGER, top AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, rows AS INTEGER, i AS INTEGER, r AS INTEGER, ty AS INTEGER, t0 AS INTEGER, tl AS INTEGER
+    TC_list_box n, x, y, w, rows
+    LINE (x - 1, y - 1)-(x + w, y + rows * EXPL_LROW), THEME.DIALOG_list_border~&, B
+    FOR i = 1 TO rows
+        r = top + i: ty = y + (i - 1) * EXPL_LROW
+        IF r > n THEN EXIT FOR
+        IF DIALOG_point_in%(ctx, x, ty, w - 1, EXPL_LROW - 1) THEN
+            LINE (x, ty)-(x + w - 1, ty + EXPL_LROW - 1), THEME.DIALOG_list_hover_bg~&, BF
+            COLOR THEME.DIALOG_list_hover_fg~&
+        ELSEIF names(r) = TC_PRESET THEN
+            LINE (x, ty)-(x + w - 1, ty + EXPL_LROW - 1), THEME.DIALOG_list_sel_bg~&, BF
+            COLOR THEME.DIALOG_list_sel_fg~&
+        ELSE
+            LINE (x, ty)-(x + w - 1, ty + EXPL_LROW - 1), THEME.DIALOG_list_bg~&, BF
+            COLOR THEME.DIALOG_list_fg~&
+        END IF
+        _UPRINTSTRING (DIALOG_ink_left%(x - 1), DIALOG_ink_y%(ty, EXPL_LROW)), NEWIMG_fit$(names(r), w - DIALOG_TEXT_PAD * 2) ' (a preset name keeps its case)
+    NEXT i
+    IF n > rows _ANDALSO rows > 0 THEN ' (more than show: where these are in the list)
+        tl = _MAX(8, rows * EXPL_LROW * rows \ n)
+        t0 = (rows * EXPL_LROW - tl) * top \ _MAX(1, n - rows)
+        LINE (x + w - 4, y + t0)-(x + w - 2, y + t0 + tl - 1), THEME.DIALOG_slider_fill~&, BF
+    END IF
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "LIST", x - 1, y - 1, w + 2, rows * EXPL_LROW + 1, "@TC_list_draw"
+END SUB
 
 FUNCTION TC_kind_name$ (kind AS INTEGER)
     SELECT CASE kind
@@ -294,209 +1211,269 @@ FUNCTION TC_kind_name$ (kind AS INTEGER)
 END FUNCTION
 
 ''
-' A click on control nm: TRUE when the options changed (convert again).
+' A click on a button / switch nm: TRUE when the options changed (convert again).
 FUNCTION TC_click% (nm AS STRING)
-    DIM r AS INTEGER, stepCols AS INTEGER
+    DIM r AS INTEGER, k AS STRING
     r = TRUE
-    stepCols = _IIF(TC_COLS >= 40, 4, 1)
     SELECT CASE nm
-        CASE "K:ANSI": TC.kind = TC_ANSI
-        CASE "K:ASCII": TC.kind = TC_ASCII
-        CASE "K:PETSCII": TC.kind = TC_PETSCII
-        CASE "COLS-": TC.cols = _MAX(4, TC_COLS - stepCols)
-        CASE "COLS+": TC.cols = _MIN(TM_MAX_COLS, TC_COLS + stepCols)
-        CASE "FIT": TC.cols = 0
+        CASE "K:ANSI": r = (TC.kind <> TC_ANSI): TC.kind = TC_ANSI
+        CASE "K:ASCII": r = (TC.kind <> TC_ASCII): TC.kind = TC_ASCII
+        CASE "K:PETSCII": r = (TC.kind <> TC_PETSCII): TC.kind = TC_PETSCII
+        CASE "FIT": r = (TC.cols <> 0): TC.cols = 0
         CASE "F:16": TC.font8 = FALSE
         CASE "F:8": TC.font8 = TRUE
         CASE "F:UP": TC.shifted = FALSE
         CASE "F:LO": TC.shifted = TRUE
-        CASE "SAT-": TC.sat = _MAX(0, TC.sat - 0.25)
-        CASE "SAT+": TC.sat = _MIN(3, TC.sat + 0.25)
-        CASE "CON-": TC.con = _MAX(0.5, CINT(TC.con * 10 - 1) / 10)
-        CASE "CON+": TC.con = _MIN(2, CINT(TC.con * 10 + 1) / 10)
-        CASE "DITH-": TC.dither = _MAX(0, CINT(TC.dither * 10 - 1) / 10)
-        CASE "DITH+": TC.dither = _MIN(1, CINT(TC.dither * 10 + 1) / 10)
-        CASE "ALLG-": TC.allGl = _MAX(0, CINT(TC.allGl * 10 - 1) / 10)
-        CASE "ALLG+": TC.allGl = _MIN(1, CINT(TC.allGl * 10 + 1) / 10)
-        CASE "ADITH-": TC.adither = _MAX(0, CINT(TC.adither * 10 - 1) / 10)
-        CASE "ADITH+": TC.adither = _MIN(1, CINT(TC.adither * 10 + 1) / 10)
-        CASE "ADET-": TC.adetail = _MAX(0, TC.adetail - 0.25)
-        CASE "ADET+": TC.adetail = _MIN(5, TC.adetail + 0.25)
-        CASE "SMOOTH-": TC.smooth = _MAX(0, TC.smooth - 0.25)
-        CASE "SMOOTH+": TC.smooth = _MIN(3, TC.smooth + 0.25)
-        CASE "DETAIL-": TC.detail = _MAX(0, TC.detail - 0.25)
-        CASE "DETAIL+": TC.detail = _MIN(5, TC.detail + 0.25)
-        CASE "HALVES": TC.halves = NOT TC.halves
-        CASE "SH1": TC.shade1 = NOT TC.shade1
-        CASE "SH2": TC.shade2 = NOT TC.shade2
-        CASE "SH3": TC.shade3 = NOT TC.shade3
-        CASE "ICE": TC.ice = NOT TC.ice
-        CASE "PURE-": TC.purity = _MAX(0, CINT(TC.purity * 10 - 1) / 10)
-        CASE "PURE+": TC.purity = _MIN(1, CINT(TC.purity * 10 + 1) / 10)
-        CASE "BGAUTO": TC.bgAuto = NOT TC.bgAuto: IF TC.bgAuto = 0 THEN TC.bg = TC_BG
-        CASE "BG-": TC.bg = (TC.bg + 15) MOD 16
-        CASE "BG+": TC.bg = (TC.bg + 1) MOD 16
-        CASE "A:COLOUR": TC.aflags = TC.aflags XOR TC_AF_COLOUR
-        CASE "A:INVERT": TC.aflags = TC.aflags XOR TC_AF_INVERT
-        CASE "A:UPPER": TC.aflags = TC.aflags XOR TC_AF_UPPER
-        CASE "A:BLOCKS": TC.aflags = TC.aflags XOR TC_AF_BLOCKS
-        CASE "A:BOX": TC.aflags = TC.aflags XOR TC_AF_BOX
-        CASE "A:CONTROL": TC.aflags = TC.aflags XOR TC_AF_CONTROL
-        CASE ELSE: r = FALSE
+        CASE "ARESET": TC_adjust_reset
+        CASE "BGAUTO"
+            TC.bgAuto = NOT TC.bgAuto
+            IF TC.bgAuto = 0 THEN TC.bg = TC_BG
+        CASE ELSE
+            k = TC_switch_key$(nm)
+            IF LEN(k) THEN TC_put k, -(TC_get!(k) = 0) ELSE r = FALSE
     END SELECT
     TC_click% = r
 END FUNCTION
 
 ''
-' A "LABEL  [-] value [+]" row; the buttons pre + "-" / pre + "+".
-SUB TC_stepper (ctx AS DIALOG_CTX, pre AS STRING, x AS INTEGER, y AS INTEGER, label AS STRING, v AS STRING, dis AS INTEGER)
-    DIM bx AS INTEGER
-    COLOR _IIF(dis, THEME.DIALOG_button_disabled_fg~&, THEME.DIALOG_label_fg~&)
-    _UPRINTSTRING (x, EXPL_ty%(y)), UCASE$(label)
-    bx = x + 110
-    EXPL_button ctx, pre + "-", bx, y, 22, "-", dis
-    COLOR _IIF(dis, THEME.DIALOG_button_disabled_fg~&, THEME.DIALOG_label_fg~&)
-    _UPRINTSTRING (bx + 28 + (44 - _UPRINTWIDTH(v)) \ 2, EXPL_ty%(y)), v
-    EXPL_button ctx, pre + "+", bx + 78, y, 22, "+", dis
-END SUB
-
-FUNCTION TC_num$ (v AS SINGLE)
+' A checkbox's option key (TC_get! / TC_put / the presets): "" = not a switch.
+FUNCTION TC_switch_key$ (nm AS STRING)
     DIM r AS STRING
-    r = _TRIM$(STR$(CINT(v * 100) / 100))
-    IF LEFT$(r, 1) = "." THEN r = "0" + r
-    TC_num$ = r
+    SELECT CASE nm
+        CASE "SH1": r = "LIGHT"
+        CASE "SH2": r = "MEDIUM"
+        CASE "SH3": r = "DARK"
+        CASE "HALVES": r = "HALVES"
+        CASE "ICE": r = "ICE"
+        CASE "A:COLOUR": r = "COLOUR"
+        CASE "A:INVERT": r = "INVERTCH"
+        CASE "A:UPPER": r = "UPPER"
+        CASE "A:BLOCKS": r = "BLOCKS"
+        CASE "A:BOX": r = "BOX"
+        CASE "A:CONTROL": r = "CONTROL"
+    END SELECT
+    TC_switch_key$ = r
 END FUNCTION
 
 ''
-' Draw the dialog's controls (registering them: EXPL_CN ...) and set TC_H.
+' Draw the dialog's controls (registering them: EXPL_CN ...); sets TC_W / TC_H to
+' the size it wants.
+'   header line
+'   [ANSI|ASCII|PETSCII]        PRESET [name          v] SAVE  SAVE AS...  DELETE
+'   column A: the kind's        column B: ADJUST        ZOOM [FIT|50%|100%|200%] [x] SMOOTH
+'   (COLUMNS, font, sliders,    (11 sliders)            the preview (as tall as the
+'    switches)                                           window lets it be)
+'   ---------------------------------------------------------------------------------
+'   hint
+'   n X n CELLS ... PREVIEW n MS                                     CONVERT  CANCEL
 SUB TC_layout (ctx AS DIALOG_CTX, hint AS STRING)
-    DIM x0 AS INTEGER, xr AS INTEGER, y AS INTEGER, yTop AS INTEGER, bw AS INTEGER, t AS STRING, w AS INTEGER
-    DIM ascii AS LONG
+    DIM x0 AS INTEGER, xr AS INTEGER, xB AS INTEGER, xP AS INTEGER, y AS INTEGER, yTop AS INTEGER, yA AS INTEGER, yB AS INTEGER
+    DIM bw AS INTEGER, t AS STRING, w AS INTEGER, i AS INTEGER, x AS INTEGER, pw AS INTEGER, pvBot AS INTEGER, extra AS INTEGER
+    DIM ascii AS LONG, dis AS INTEGER, bgc AS INTEGER
     EXPL_CN = 0
-    x0 = EXPL_X0: xr = EXPL_W - EXPL_X0
+    TC_W = TC_want_w%
+    x0 = EXPL_X0: xr = ctx.w - EXPL_X0
+    xB = x0 + TC_WA + 20: xP = xB + TC_WB + 20
     y = THEME.DIALOG_title_height% + 6
     COLOR THEME.DIALOG_label_fg~&
     IF TC_STAMP THEN
         t = CHR$(34) + TC_STAMP_NAME + CHR$(34) + " AS A STAMP ON " + CHR$(34) + RTRIM$(LAYERS(TM_slot_layer%(TC_STAMP)).label) + CHR$(34) + ": ITS FONT AND COLOURS"
-        _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), t ' (the file / layer names keep their case)
     ELSE
         t = "LAYER " + CHR$(34) + RTRIM$(LAYERS(TC_SRC_LAYER).label) + CHR$(34) + " BECOMES TEXT ART: A NEW TEXTMODE LAYER ABOVE IT"
-        _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), t
     END IF
+    _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), t ' (the file / layer names keep their case)
     y = y + EXPL_HEAD + 8
+
+    ' --- the kind | PRESET ---
+    w = EXPL_group%(ctx, "K:", x0, y, "ANSI|ASCII|PETSCII", "ANSI|ASCII|PETSCII", TC_kind_name$(TC.kind), _IIF(TC_STAMP, "111", "000"))
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (xB, EXPL_ty%(y)), "PRESET"
+    x = xB + TC_LWB
+    bw = EXPL_fit_w%("SAVE", 48) + EXPL_fit_w%("SAVE AS...", 72) + EXPL_fit_w%("DELETE", 56) + 18
+    pw = _MAX(120, _MIN(300, xr - x - bw - EXPL_BOX))
+    TC_combo ctx, x, y, pw
+    x = x + pw + EXPL_BOX + 8
+    EXPL_button ctx, "P:SAVE", x, y, EXPL_fit_w%("SAVE", 48), "SAVE", (LEN(TC_PRESET) = 0)
+    x = x + EXPL_fit_w%("SAVE", 48) + 6
+    EXPL_button ctx, "P:SAVEAS", x, y, EXPL_fit_w%("SAVE AS...", 72), "SAVE AS...", FALSE
+    x = x + EXPL_fit_w%("SAVE AS...", 72) + 6
+    EXPL_button ctx, "P:DELETE", x, y, EXPL_fit_w%("DELETE", 56), "DELETE", (LEN(TC_PRESET) = 0)
+    y = y + EXPL_ROW + 8
     yTop = y
 
-    ' --- the kind ---
-    w = EXPL_group%(ctx, "K:", x0, y, "ANSI|ASCII|PETSCII", "ANSI|ASCII|PETSCII", TC_kind_name$(TC.kind), _IIF(TC_STAMP, "111", "000"))
-    y = y + EXPL_ROW + 6
-
-    ' --- COLUMNS / the font ---
-    TC_stepper ctx, "COLS", x0, y, "COLUMNS", _TRIM$(STR$(TC_COLS)), FALSE
-    EXPL_button ctx, "FIT", x0 + 210, y, EXPL_fit_w%("FIT", 40), "FIT", (TC.cols = 0)
-    y = y + EXPL_ROW
+    ' --- column A: COLUMNS, the font, the kind's options ---
+    yA = yTop
+    TC_slider ctx, "COLUMNS", x0, yA, TC_WA, TC_LWA, FALSE: yA = yA + EXPL_ROW
     COLOR THEME.DIALOG_toggle_fg~&
-    t = _TRIM$(STR$(TC_COLS)) + " X" + STR$(TC_ROWS) + " CELLS, " + _TRIM$(STR$(CLNG(TC_COLS) * TC_GW)) + " X" + STR$(CLNG(TC_ROWS) * TC_GH) + " PX"
-    _UPRINTSTRING (x0, EXPL_ty%(y)), t
-    y = y + EXPL_ROW
+    t = _IIF(TC.cols = 0, "FIT: ", "") + _TRIM$(STR$(TC_COLS)) + " X" + STR$(TC_ROWS) + " CELLS, " + _TRIM$(STR$(CLNG(TC_COLS) * TC_GW)) + " X" + STR$(CLNG(TC_ROWS) * TC_GH) + " PX"
+    _UPRINTSTRING (x0, EXPL_ty%(yA)), t
+    bw = EXPL_fit_w%("FIT", 40)
+    EXPL_button ctx, "FIT", x0 + TC_WA - bw, yA, bw, "FIT", (TC.cols = 0)
+    yA = yA + EXPL_ROW
     COLOR THEME.DIALOG_label_fg~&
-    _UPRINTSTRING (x0, EXPL_ty%(y)), "FONT"
+    _UPRINTSTRING (x0, EXPL_ty%(yA)), "FONT"
     IF TC_STAMP THEN
         COLOR THEME.DIALOG_toggle_fg~&
-        _UPRINTSTRING (x0 + 110, EXPL_ty%(y)), TC_font_name$ ' (the layer's: a font name keeps its case)
+        _UPRINTSTRING (x0 + TC_LWA, EXPL_ty%(yA)), TC_font_name$ ' (the layer's: a font name keeps its case)
     ELSEIF TC.kind = TC_PETSCII THEN
-        w = EXPL_group%(ctx, "F:", x0 + 110, y, "UP|LO", "UPPER CASE|LOWER CASE", _IIF(TC.shifted, "LO", "UP"), "00")
+        w = EXPL_group%(ctx, "F:", x0 + TC_LWA, yA, "UP|LO", "UPPER CASE|LOWER CASE", _IIF(TC.shifted, "LO", "UP"), "00")
     ELSE
-        w = EXPL_group%(ctx, "F:", x0 + 110, y, "16|8", "8X16|8X8", _IIF(TC.font8, "8", "16"), "00")
+        w = EXPL_group%(ctx, "F:", x0 + TC_LWA, yA, "16|8", "8X16|8X8", _IIF(TC.font8, "8", "16"), "00")
     END IF
-    y = y + EXPL_ROW + 8
-    TC_stepper ctx, "SAT", x0, y, "SATURATION", TC_num$(TC.sat), FALSE: y = y + EXPL_ROW
-    TC_stepper ctx, "CON", x0, y, "CONTRAST", TC_num$(TC.con), FALSE: y = y + EXPL_ROW + 8
-
-    ' --- the kind's options ---
+    yA = yA + EXPL_ROW + 6
+    FOR i = 1 TO TC_SLN
+        IF TC_SLCOL(i) = 1 _ANDALSO TC_SLK(i) <> "COLUMNS" _ANDALSO TC_SLK(i) <> "SCREEN" _ANDALSO (TC_SLKIND(i) AND TC_kmask%(TC.kind)) <> 0 THEN
+            TC_slider ctx, TC_SLK(i), x0, yA, TC_WA, TC_LWA, FALSE: yA = yA + EXPL_ROW
+        END IF
+    NEXT i
     SELECT CASE TC.kind
         CASE TC_ANSI
-            TC_stepper ctx, "DITH", x0, y, "DITHER", TC_num$(TC.dither), FALSE: y = y + EXPL_ROW
-            TC_stepper ctx, "SMOOTH", x0, y, "SMOOTH", TC_num$(TC.smooth), FALSE: y = y + EXPL_ROW
-            TC_stepper ctx, "DETAIL", x0, y, "DETAIL", TC_num$(TC.detail), FALSE: y = y + EXPL_ROW
-            TC_stepper ctx, "ALLG", x0, y, "ALL GLYPHS", _TRIM$(STR$(CINT(TC.allGl * 100))) + "%", FALSE: y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "SH1", x0, y, "LIGHT SHADE", TC.shade1, FALSE): y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "SH2", x0, y, "MEDIUM SHADE", TC.shade2, FALSE): y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "SH3", x0, y, "DARK SHADE", TC.shade3, FALSE): y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "HALVES", x0, y, "HALF BLOCKS", TC.halves, FALSE): y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "ICE", x0, y, "ICE COLOURS (BRIGHT BACKGROUNDS)", TC.ice, TC_STAMP <> 0): y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "SH1", x0, yA, "LIGHT SHADE", TC.shade1, FALSE): yA = yA + EXPL_ROW
+            w = EXPL_check%(ctx, "SH2", x0, yA, "MEDIUM SHADE", TC.shade2, FALSE): yA = yA + EXPL_ROW
+            w = EXPL_check%(ctx, "SH3", x0, yA, "DARK SHADE", TC.shade3, FALSE): yA = yA + EXPL_ROW
+            w = EXPL_check%(ctx, "HALVES", x0, yA, "HALF BLOCKS", TC.halves, FALSE): yA = yA + EXPL_ROW
+            w = EXPL_check%(ctx, "ICE", x0, yA, "ICE COLOURS (BRIGHT BACKGROUNDS)", TC.ice, TC_STAMP <> 0): yA = yA + EXPL_ROW
         CASE TC_PETSCII
-            TC_stepper ctx, "PURE", x0, y, "ALL GLYPHS", _TRIM$(STR$(CINT(TC.purity * 100))) + "%", FALSE: y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "BGAUTO", x0, y, "PICK THE SCREEN COLOUR", TC.bgAuto, TC_stamp_one_bg%): y = y + EXPL_ROW
-            TC_stepper ctx, "BG", x0, y, "SCREEN COLOUR", _TRIM$(STR$(_IIF(TC.bgAuto, TC_BG, TC.bg))), TC.bgAuto _ORELSE TC_stamp_one_bg%
-            LINE (x0 + 216, EXPL_by%(y))-(x0 + 216 + EXPL_BOX, EXPL_by%(y) + EXPL_BOX), TC_PAL(_IIF(TC.bgAuto, TC_BG, TC.bg)), BF
-            LINE (x0 + 216, EXPL_by%(y))-(x0 + 216 + EXPL_BOX, EXPL_by%(y) + EXPL_BOX), THEME.DIALOG_field_border~&, B
-            y = y + EXPL_ROW
+            dis = TC_stamp_one_bg%
+            w = EXPL_check%(ctx, "BGAUTO", x0, yA, "PICK THE SCREEN COLOUR", TC.bgAuto, dis)
+            bgc = _IIF(TC.bgAuto, TC_BG, TC.bg) AND 15
+            LINE (x0 + w + 8, EXPL_by%(yA))-(x0 + w + 8 + EXPL_BOX, EXPL_by%(yA) + EXPL_BOX), TC_PAL(bgc), BF
+            LINE (x0 + w + 8, EXPL_by%(yA))-(x0 + w + 8 + EXPL_BOX, EXPL_by%(yA) + EXPL_BOX), THEME.DIALOG_field_border~&, B
+            yA = yA + EXPL_ROW
+            TC_slider ctx, "SCREEN", x0, yA, TC_WA, TC_LWA, dis: yA = yA + EXPL_ROW
         CASE ELSE
             ascii = TC.aflags
-            TC_stepper ctx, "ADITH", x0, y, "DITHER", TC_num$(TC.adither), FALSE: y = y + EXPL_ROW
-            TC_stepper ctx, "ADET", x0, y, "DETAIL", TC_num$(TC.adetail), FALSE: y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "A:COLOUR", x0, y, "COLOUR", (ascii AND TC_AF_COLOUR) <> 0, FALSE): y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "A:INVERT", x0, y, "INVERT", (ascii AND TC_AF_INVERT) <> 0, FALSE): y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "A:UPPER", x0, y, "CHARACTERS 128-255", (ascii AND TC_AF_UPPER) <> 0, FALSE): y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "A:BLOCKS", x0, y, "BLOCKS AND SHADES", (ascii AND TC_AF_BLOCKS) <> 0, FALSE): y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "A:BOX", x0, y, "BOX DRAWING", (ascii AND TC_AF_BOX) <> 0, FALSE): y = y + EXPL_ROW
-            w = EXPL_check%(ctx, "A:CONTROL", x0, y, "CONTROL CHARACTERS 0-31", (ascii AND TC_AF_CONTROL) <> 0, FALSE): y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "A:COLOUR", x0, yA, "COLOUR", (ascii AND TC_AF_COLOUR) <> 0, FALSE): yA = yA + EXPL_ROW
+            w = EXPL_check%(ctx, "A:INVERT", x0, yA, "INVERT CHARACTERS", (ascii AND TC_AF_INVERT) <> 0, FALSE): yA = yA + EXPL_ROW
+            w = EXPL_check%(ctx, "A:UPPER", x0, yA, "CHARACTERS 128-255", (ascii AND TC_AF_UPPER) <> 0, FALSE): yA = yA + EXPL_ROW
+            w = EXPL_check%(ctx, "A:BLOCKS", x0, yA, "BLOCKS AND SHADES", (ascii AND TC_AF_BLOCKS) <> 0, FALSE): yA = yA + EXPL_ROW
+            w = EXPL_check%(ctx, "A:BOX", x0, yA, "BOX DRAWING", (ascii AND TC_AF_BOX) <> 0, FALSE): yA = yA + EXPL_ROW
+            w = EXPL_check%(ctx, "A:CONTROL", x0, yA, "CONTROL CHARACTERS 0-31", (ascii AND TC_AF_CONTROL) <> 0, FALSE): yA = yA + EXPL_ROW
     END SELECT
 
-    ' --- the preview (right): the cells, fit in the box (TC_run) ---
-    LINE (TC_PV_X - 1, yTop - 1)-(TC_PV_X + TC_PV_W, yTop + TC_PV_H), THEME.DIALOG_list_bg~&, BF
-    IF TC_PREV < -1 THEN _PUTIMAGE (TC_PV_X + (TC_PV_W - _WIDTH(TC_PREV)) \ 2, yTop + (TC_PV_H - _HEIGHT(TC_PREV)) \ 2), TC_PREV
-    LINE (TC_PV_X - 1, yTop - 1)-(TC_PV_X + TC_PV_W, yTop + TC_PV_H), THEME.DIALOG_list_border~&, B
-    COLOR THEME.DIALOG_toggle_fg~&
-    t = "PREVIEW" + STR$(TC_MS) + " MS"
-    IF TC.kind = TC_PETSCII THEN t = t + ", SCREEN COLOUR" + STR$(TC_BG)
-    _UPRINTSTRING (TC_PV_X, EXPL_ty%(yTop + TC_PV_H + 4)), t
-    y = _MAX(y, yTop + TC_PV_H + 4 + EXPL_ROW) + 4
+    ' --- column B: ADJUST ---
+    yB = yTop
+    COLOR THEME.DIALOG_section_fg~&
+    _UPRINTSTRING (xB, EXPL_ty%(yB)), "ADJUST"
+    bw = EXPL_fit_w%("RESET", 48)
+    EXPL_button ctx, "ARESET", xB + TC_WB - bw, yB, bw, "RESET", (LEN(TC_adj_sig$) = 0)
+    LINE (xB + _UPRINTWIDTH("ADJUST") + 8, EXPL_by%(yB) + EXPL_BOX \ 2)-(xB + TC_WB - bw - 8, EXPL_by%(yB) + EXPL_BOX \ 2), THEME.DIALOG_divider~&
+    yB = yB + EXPL_ROW + 6
+    FOR i = 1 TO TC_SLN
+        IF TC_SLCOL(i) = 2 THEN TC_slider ctx, TC_SLK(i), xB, yB, TC_WB, TC_LWB, FALSE: yB = yB + EXPL_ROW
+    NEXT i
 
-    ' --- the hint + CONVERT / CANCEL ---
+    ' --- the preview: ZOOM, then the box ---
+    w = EXPL_group%(ctx, "Z:", xP, yTop, "FIT|50|100|200", "FIT|50%|100%|200%", _TRIM$(MID$("FIT 50  100 200", TC_ZOOM * 4 + 1, 3)), "0000")
+    w = EXPL_check%(ctx, "AA", xP + w + 12, yTop, "SMOOTH", TC_AA <> 0, FALSE)
+    TC_PVX = xP + 1: TC_PVY = yTop + EXPL_ROW + 7
+    TC_PVW = _MAX(120, xr - TC_PVX - 1)
+    pvBot = _MAX(_MAX(yA, yB), TC_PVY + 200)
+    extra = SCRN.h& - 16 - (pvBot + TC_FOOT) ' (as tall as the window lets it be)
+    IF extra > 0 THEN pvBot = pvBot + extra
+    TC_PVH = pvBot - TC_PVY - 2
+    TC_preview_draw ctx
+    y = pvBot + 4
+
+    ' --- the hint, the size + time, CONVERT / CANCEL ---
     LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
     y = y + 6
     COLOR THEME.DIALOG_toggle_fg~&
     _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(hint)
     y = y + EXPL_ROW
+    t = "PREVIEW" + STR$(TC_MS) + " MS"
+    IF TC.kind = TC_PETSCII THEN t = t + ", SCREEN COLOUR" + STR$(TC_BG)
+    _UPRINTSTRING (x0, EXPL_ty%(y)), t
     bw = EXPL_fit_w%("CONVERT", 72)
     EXPL_button ctx, "CANCEL", xr - bw, y, bw, "CANCEL", FALSE
     EXPL_button ctx, "CONVERT", xr - bw * 2 - 6, y, bw, _IIF(TC_STAMP, "STAMP", "CONVERT"), FALSE
     TC_H = y + EXPL_ROW + 8
 END SUB
 
+''
+' The preset box: the preset's name (" *" when changed since), click for the list.
+SUB TC_combo (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER)
+    DIM by AS INTEGER, hov AS INTEGER, t AS STRING
+    by = EXPL_by%(y)
+    hov = DIALOG_point_in%(ctx, x, by, w + EXPL_BOX, EXPL_BOX)
+    LINE (x, by)-(x + w + EXPL_BOX, by + EXPL_BOX), _IIF(hov, THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
+    LINE (x, by)-(x + w + EXPL_BOX, by + EXPL_BOX), THEME.DIALOG_field_border~&, B
+    LINE (x + w, by)-(x + w, by + EXPL_BOX), THEME.DIALOG_field_border~&
+    EXPL_arrow x + w, by, EXPL_BOX + 1, EXPL_BOX + 1, THEME.DIALOG_field_fg~&
+    IF LEN(TC_PRESET) THEN
+        COLOR THEME.DIALOG_field_fg~&
+        t = NEWIMG_fit$(TC_PRESET, w - DIALOG_TEXT_PAD * 2 - 12) + _IIF(TC_PRESET_MOD, " *", "") ' (a preset name keeps its case)
+    ELSE
+        COLOR THEME.DIALOG_button_disabled_fg~&
+        t = "(NONE)"
+    END IF
+    _UPRINTSTRING (DIALOG_ink_left%(x), EXPL_ty%(y)), t
+    EXPL_reg "P:LIST", x, by, w + EXPL_BOX + 1, EXPL_BOX + 1, FALSE
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "DROPDOWN PRESET", x, by, w + EXPL_BOX + 1, EXPL_BOX + 1, "@TC_combo"
+END SUB
+
 FUNCTION TC_hint$ (nm AS STRING)
-    DIM r AS STRING
+    DIM r AS STRING, k AS STRING
+    k = MID$(nm, 3)
+    IF TC_is_slider%(nm) THEN
+        SELECT CASE k
+            CASE "COLUMNS": r = "THE COLUMNS; THE ROWS KEEP THE PICTURE'S SHAPE"
+            CASE "DITHER": r = "HIGHER: EACH CELL'S LEFT-OVER COLOUR CARRIED TO THE NEXT (SMOOTHER BLENDS, MORE TEXTURE)"
+            CASE "SMOOTH": r = "HIGHER: FEWER SHADES THAT MIX TWO DIFFERENT HUES"
+            CASE "DETAIL": r = _IIF(TC.kind = TC_ASCII, "HIGHER: CHARACTERS FOLLOW EDGES BY THEIR SHAPE (LOWER: BY HOW MUCH INK)", "HIGHER: GLYPHS FOLLOW EDGES PIXEL FOR PIXEL (SHARPER, FEWER SHADES)")
+            CASE "GLYPHS": r = _IIF(TC.kind = TC_PETSCII, "0%: BLOCK GLYPHS ONLY; 100%: THE WHOLE SET ON EQUAL TERMS", "0%: BLOCKS AND SHADES ONLY; HIGHER: THE WHOLE FONT TOO (LETTERS, LINES) ON EDGES")
+            CASE "SCREEN": r = "THE SCREEN COLOUR (C=64 ORDER)"
+            CASE "BRIGHTNESS", "CONTRAST", "SHADOWS", "HIGHLIGHTS": r = LCASE$(k) + " before matching (0 = as it is)"
+            CASE "GAMMA": r = "GAMMA BEFORE MATCHING: HIGHER LIGHTENS THE MIDDLE TONES (1 = AS IT IS)"
+            CASE "POSTERIZE": r = "FEWER TONES BEFORE MATCHING: LEVELS A CHANNEL (0 = OFF)"
+            CASE "HUE": r = "TURN THE HUES (1 = HALF WAY ROUND)"
+            CASE "SATURATION": r = "MORE / LESS COLOUR: MUTED PICTURES REACH THE 16 COLOURS (0 = AS IT IS, -1 = GREY)"
+            CASE "VIBRANCE": r = "MORE COLOUR IN THE MUTED PARTS ONLY (0 = AS IT IS)"
+            CASE "SHARPEN": r = "SHARPER EDGES BEFORE MATCHING (0 = OFF)"
+            CASE "INVERT": r = "THE PICTURE INVERTED (1 = A NEGATIVE)"
+        END SELECT
+        r = r + " - WHEEL / SHIFT+WHEEL, DRAG, CLICK THE VALUE TO TYPE, MIDDLE-CLICK: RESET"
+        TC_hint$ = UCASE$(r)
+        EXIT FUNCTION
+    END IF
     SELECT CASE nm
         CASE "K:ANSI": r = "ANSI: SHADES AND HALF BLOCKS IN 16 COLOURS, A FOREGROUND AND BACKGROUND A CELL (TAB: NEXT KIND)"
         CASE "K:ASCII": r = "ASCII: CHARACTERS BY HOW MUCH INK THEY HAVE, IN THE PICTURE'S HUES (TAB: NEXT KIND)"
         CASE "K:PETSCII": r = "PETSCII: C=64 GLYPHS AND COLOURS ON ONE SCREEN COLOUR (TAB: NEXT KIND)"
-        CASE "COLS-", "COLS+": r = "FEWER / MORE COLUMNS; THE ROWS KEEP THE PICTURE'S SHAPE"
+        CASE "P:LIST": r = "THIS KIND'S PRESETS: PICK ONE TO LOAD IT (* = CHANGED SINCE)"
+        CASE "P:SAVE": r = "SAVE THESE SETTINGS OVER THE PRESET"
+        CASE "P:SAVEAS": r = "SAVE THESE SETTINGS AS A PRESET BY A NAME"
+        CASE "P:DELETE": r = "DELETE THE PRESET"
         CASE "FIT": r = _IIF(TC_STAMP, "THE PICTURE AT THE FONT'S SIZE, SMALLER WHEN IT IS BIGGER THAN THE LAYER", "AS MANY COLUMNS AS FIT THE CANVAS AT THE FONT'S SIZE")
         CASE "F:16", "F:8": r = "THE CELL: 8 X 16 (VGA) OR 8 X 8 (80 X 50)"
         CASE "F:UP", "F:LO": r = "THE C=64 SET: UPPER CASE + GRAPHICS, OR LOWER CASE"
-        CASE "SAT-", "SAT+": r = "MORE COLOUR BEFORE MATCHING: MUTED PICTURES REACH THE 16 COLOURS (1 = AS IT IS)"
-        CASE "CON-", "CON+": r = "MORE CONTRAST BEFORE MATCHING (1 = AS IT IS)"
-        CASE "DITH-", "DITH+", "ADITH-", "ADITH+": r = "HIGHER: EACH CELL'S LEFT-OVER COLOUR CARRIED TO THE NEXT (SMOOTHER BLENDS, MORE TEXTURE)"
-        CASE "SMOOTH-", "SMOOTH+": r = "HIGHER: FEWER SHADES THAT MIX TWO DIFFERENT HUES"
-        CASE "DETAIL-", "DETAIL+": r = "HIGHER: GLYPHS FOLLOW EDGES PIXEL FOR PIXEL (SHARPER, FEWER SHADES)"
-        CASE "ADET-", "ADET+": r = "HIGHER: CHARACTERS FOLLOW EDGES BY THEIR SHAPE (LOWER: BY HOW MUCH INK)"
-        CASE "ALLG-", "ALLG+": r = "0%: BLOCKS AND SHADES ONLY; HIGHER: THE WHOLE FONT TOO (LETTERS, LINES) ON EDGES"
+        CASE "ARESET": r = "EVERY ADJUSTMENT BACK TO THE PICTURE AS IT IS"
         CASE "SH1", "SH2", "SH3": r = "THE SHADE CHARACTERS THE CONVERTER MAY USE"
         CASE "HALVES": r = "UPPER / LOWER / LEFT / RIGHT HALF BLOCKS: TWO COLOURS A CELL"
         CASE "ICE": r = "ICE: BACKGROUNDS 8-15 TOO (ELSE ONLY 0-7, AS DOS SHOWS THEM)"
-        CASE "PURE-", "PURE+": r = "0%: BLOCK GLYPHS ONLY; 100%: THE WHOLE SET ON EQUAL TERMS"
         CASE "BGAUTO": r = "THE SCREEN COLOUR THAT FITS THE PICTURE BEST"
-        CASE "BG-", "BG+": r = "THE SCREEN COLOUR (C=64 ORDER)"
         CASE "A:COLOUR": r = "EACH CHARACTER IN ITS NEAREST COLOUR (ELSE ONE INK)"
         CASE "A:INVERT": r = "INVERSE: THE CHARACTER IN THE PAPER COLOUR ON A COLOURED CELL"
         CASE "A:UPPER", "A:BLOCKS", "A:BOX", "A:CONTROL": r = "MORE CHARACTERS TO CHOOSE FROM (MORE TONES)"
+        CASE "Z:FIT": r = "THE WHOLE RESULT IN THE BOX"
+        CASE "Z:50", "Z:100", "Z:200": r = "THE RESULT AT " + MID$(nm, 3) + "% - DRAG / WHEEL TO PAN, SHIFT+WHEEL SIDEWAYS, CTRL+WHEEL ZOOMS"
+        CASE "AA": r = "SMALLER THAN 100%: SMOOTH (AVERAGED) OR SHARP (EVERY OTHER PIXEL)"
+        CASE "PV", "HBAR", "VBAR": r = "DRAG / WHEEL TO PAN, SHIFT+WHEEL SIDEWAYS, CTRL+WHEEL ZOOMS"
         CASE "CONVERT": r = _IIF(TC_STAMP, "PLACE THE CELLS AS A STAMP: CLICK / DRAG / SPACE STAMPS, ENTER DONE (ENTER)", "MAKE THE TEXTMODE LAYER (ENTER)")
         CASE "CANCEL": r = _IIF(TC_STAMP, "IMPORT NOTHING (ESC)", "LEAVE THE LAYERS AS THEY ARE (ESC)")
         CASE ELSE: r = "THE PREVIEW FOLLOWS EVERY CHANGE"
     END SELECT
     TC_hint$ = r
 END FUNCTION
+
+''
+' A stamp: what the layer fixes (its iCE, its one screen colour) over what a
+' preset or the last convert left.
+SUB TC_stamp_fix
+    IF TC_STAMP = 0 THEN EXIT SUB
+    TC.ice = TM(TC_STAMP).ice
+    IF TC_stamp_one_bg% THEN TC.bgAuto = FALSE: TC.bg = ASC(TM(TC_STAMP).scrBg, 1) AND 15
+END SUB
 
 ''
 ' The new TEXTMODE layer from TC_OUT, above the source (one undo).
@@ -606,14 +1583,20 @@ END FUNCTION
 
 ''
 ' QA (DOCK_DUMP): <dump>.tconv -
-'   TCD open result kind cols rows gw gh bg ms sat con (kind TC_*; sat / con x 100)
+'   TCD open result kind cols rows gw gh bg ms sat con (kind TC_*; SATURATION / CONTRAST x 100)
 '   TCS cells glyphs clear                            (the result: cells, distinct glyphs, clear cells)
+'   TCV zoom aa panx pany pvw pvh fullw fullh         (the preview: TC_Z_*, AA -1/0, pan, box, 1:1 size)
+'   TCK key value                                     (every option of the kind + ADJUST, value x 100)
+'   TCP mod |name                                     (the preset shown, changed since -1/0)
+'   TCW x y w h screenw screenh                       (while open: the dialog on the window, viewport px)
 '   TCC name x y w h dis                              (every control, viewport px, while open)
+'   TCL listopen x y w rowh top n                     (while open: the preset list - viewport px, first row shown, names)
 FUNCTION TC_qa_lines$ (ctx AS DIALOG_CTX)
     DIM r AS STRING, lf AS STRING, i AS LONG, n AS LONG, nClear AS LONG, nGlyph AS INTEGER
+    DIM ks AS STRING, k AS STRING, p AS INTEGER, q AS INTEGER
     DIM seen(0 TO 255) AS INTEGER
     lf = CHR$(10)
-    r = "TCD" + DOCK_n$(-(TC_IS_OPEN <> 0)) + DOCK_n$(TC_LAST_RESULT) + DOCK_n$(TC.kind) + DOCK_n$(TC_COLS) + DOCK_n$(TC_ROWS) + DOCK_n$(TC_GW) + DOCK_n$(TC_GH) + DOCK_n$(TC_BG) + DOCK_n$(TC_MS) + DOCK_n$(CINT(TC.sat * 100)) + DOCK_n$(CINT(TC.con * 100)) + lf
+    r = "TCD" + DOCK_n$(-(TC_IS_OPEN <> 0)) + DOCK_n$(TC_LAST_RESULT) + DOCK_n$(TC.kind) + DOCK_n$(TC_COLS) + DOCK_n$(TC_ROWS) + DOCK_n$(TC_GW) + DOCK_n$(TC_GH) + DOCK_n$(TC_BG) + DOCK_n$(TC_MS) + DOCK_n$(CINT(TC.aSat * 100)) + DOCK_n$(CINT(TC.aCon * 100)) + lf
     n = CLNG(TC_COLS) * TC_ROWS
     IF n > 0 _ANDALSO UBOUND(TC_OUT) >= n - 1 THEN
         FOR i = 0 TO n - 1
@@ -625,7 +1608,18 @@ FUNCTION TC_qa_lines$ (ctx AS DIALOG_CTX)
         NEXT i
     END IF
     r = r + "TCS" + DOCK_n$(n) + DOCK_n$(nGlyph) + DOCK_n$(nClear) + lf
+    r = r + "TCV" + DOCK_n$(TC_ZOOM) + DOCK_n$(-(TC_AA <> 0)) + DOCK_n$(TC_PANX) + DOCK_n$(TC_PANY) + DOCK_n$(TC_PVW) + DOCK_n$(TC_PVH)
+    IF TC_FULL < -1 THEN r = r + DOCK_n$(_WIDTH(TC_FULL)) + DOCK_n$(_HEIGHT(TC_FULL)) + lf ELSE r = r + " 0 0" + lf
+    ks = TCP_keys$(TC.kind) + " "
+    p = 1
+    DO
+        q = INSTR(p, ks, " "): IF q = 0 THEN EXIT DO
+        k = MID$(ks, p, q - p): p = q + 1
+        r = r + "TCK " + k + DOCK_n$(CLNG(TC_get!(k) * 100)) + lf
+    LOOP
+    r = r + "TCP" + DOCK_n$(-(TC_PRESET_MOD <> 0)) + " |" + TC_PRESET + lf
     IF TC_IS_OPEN THEN
+        r = r + "TCW" + DOCK_n$(ctx.x) + DOCK_n$(ctx.y) + DOCK_n$(ctx.w) + DOCK_n$(ctx.h) + DOCK_n$(SCRN.w&) + DOCK_n$(SCRN.h&) + lf
         FOR i = 1 TO EXPL_CN
             r = r + "TCC " + EXPL_CNM(i) + DOCK_n$(ctx.x + EXPL_CX(i)) + DOCK_n$(ctx.y + EXPL_CY(i)) + DOCK_n$(EXPL_CW(i)) + DOCK_n$(EXPL_CH(i)) + DOCK_n$(-(EXPL_CDIS(i) <> 0)) + lf
         NEXT i
