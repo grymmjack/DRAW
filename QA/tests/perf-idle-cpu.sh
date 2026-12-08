@@ -25,16 +25,25 @@ tm_ctl() { local l x y w; l=$(grep -m1 "^TMBC $1 " "$DK_DUMP"); CX=""; [[ -n "$l
 cv_read() { read -r _ CR_X CR_Y CR_W CR_H <<< "$(grep -m1 '^CANVR ' "$DK_DUMP")"; }
 ticks() { awk '{ print $14 + $15 }' "/proc/$DRAW_PID/stat" 2>/dev/null; }
 HZ=$(getconf CLK_TCK)
+thread_ticks() { # tid:name ticks, one a line (the name's spaces as _)
+    local f
+    for f in /proc/$DRAW_PID/task/*/stat; do
+        sed -E 's/^([0-9]+) \((.*)\) (.*)$/\1 \2|\3/' "$f" 2>/dev/null | awk -F'|' '{ split($1, h, " "); nm = substr($1, length(h[1]) + 2); gsub(/ /, "_", nm); split($2, r, " "); print h[1] ":" nm, r[12] + r[13] }'
+    done
+}
 idle_cpu() { # LABEL: park on the canvas, wait, measure 6 s
     cv_read; hover $(( CR_X + CR_W * 3 / 4 )) $(( CR_Y + CR_H * 3 / 4 )); sleep 2
     local t0 t1 pct
-    t0=$(ticks); sleep 6; t1=$(ticks)
+    local th0 th1
+    th0=$(thread_ticks); t0=$(ticks); sleep 6; t1=$(ticks); th1=$(thread_ticks)
     pct=$(( (t1 - t0) * 100 / (HZ * 6) ))
-    info "CPU $1: ${pct}% of a core"
+    info "CPU $1: ${pct}% of a core - by thread: $(join -j1 <(sort <<< "$th0") <(sort <<< "$th1") | awk -v hz="$HZ" '{ d = $3 - $2; if (d > 0) { split($1, a, ":"); k = a[2]; if (k !~ /^llvmpipe/) k = k "#" a[1]; n[k] += d } } END { for (k in n) printf "%s %d%%  ", k, n[k] * 100 / (hz * 6) }')"
     echo "$1 $pct" >> "${PERF_OUT:-/dev/null}"
     LAST_PCT=$pct
 }
 
+# PERF_ARGS=--perf: DRAW's own section timings too (DRAW-perf.log in the DRAW root)
+if [[ -n "${PERF_ARGS:-}" ]]; then draw_quit; draw_settle; DRAW_EXTRA_ARGS="$PERF_ARGS"; draw_launch 15; wait_for 1.5 "relaunched"; DRAW_EXTRA_ARGS=""; fi
 dk_begin; dk_park; dk_settle
 [[ -n "$DRAW_PID" && -r "/proc/$DRAW_PID/stat" ]] && pass "DRAW's process ($DRAW_PID)" || { fail "no DRAW pid"; exit 0; }
 
