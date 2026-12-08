@@ -173,7 +173,7 @@ END SUB
 ' A column's RESET, at the right end of its first header.
 SUB NEWIMG_reset_btn (c AS INTEGER)
     DIM i AS INTEGER
-    i = NIC_put%(NIC_BUTTON, "RESET" + _TRIM$(STR$(c)), NIC_col_x%(c) + NEWIMG_COL_W - 8 - 40, NIC_ROW_Y, 40, 13, "RESET", "THIS COLUMN TO DRAW'S FACTORY DEFAULTS (OK APPLIES THEM). SHIFT+CLICK: ALL LEFT AS DRAW HAS THEM")
+    i = NIC_put%(NIC_BUTTON, "RESET" + _TRIM$(STR$(c)), NIC_col_x%(c) + NEWIMG_CW - 8 - 40, NIC_ROW_Y, 40, 13, "RESET", "THIS COLUMN TO DRAW'S FACTORY DEFAULTS (OK APPLIES THEM). SHIFT+CLICK: ALL LEFT AS DRAW HAS THEM")
 END SUB
 
 
@@ -1306,7 +1306,7 @@ SUB NEWIMG_list_box (kind AS INTEGER, n AS INTEGER, x AS INTEGER, y AS INTEGER, 
     rows = _MIN(n, 16)
     w = _MAX(bw, 170)
     x = bx
-    IF x + w > NEWIMG_W - 6 THEN x = NEWIMG_W - 6 - w
+    IF x + w > NEWIMG_DW - 6 THEN x = NEWIMG_DW - 6 - w
     y = by + bh + 1
     IF y + rows * NEWIMG_LIST_RH > NEWIMG_DH - 4 THEN
         IF by - rows * NEWIMG_LIST_RH - 2 >= NEWIMG_LY THEN
@@ -1381,12 +1381,10 @@ END SUB
 
 
 ''
-' The control table for spec s (NEW-IMAGE-OPTS): the three columns (scrolled
-' by NIC_SCROLL) and the PRESET bar. Puts the text fields where their boxes are.
-SUB NEWIMG_layout (s AS NEWIMG_SPEC)
-    DIM i AS INTEGER, f AS INTEGER, sheetW AS LONG, sheetH AS LONG, sh AS NEWIMG_SPEC, bx AS INTEGER, by AS INTEGER
-    NIC_clear
-    NIC_CONTENT_H = 0
+' The three option columns of spec s (NEWIMG_layout's first part; NEWIMG_fit_size
+' measures them).
+SUB NEWIMG_layout_cols (s AS NEWIMG_SPEC)
+    DIM i AS INTEGER, f AS INTEGER, sheetW AS LONG, sheetH AS LONG, sh AS NEWIMG_SPEC
 
     ' === column 1: CANVAS ===
     NIC_begin_col 1
@@ -1561,6 +1559,61 @@ SUB NEWIMG_layout (s AS NEWIMG_SPEC)
     NIC_row "TM BG"
     NIC_put_opt "TEXTMODE_BG", 0, ""
     NIC_end_col
+END SUB
+
+
+''
+' The dialog's size this time (R4-31, Rick 2026-12-07: "new image dialog needs
+' to be taller and wider"): every column as wide as the widest row in any of
+' them needs (a choice's buttons are as wide as their words, so it follows the
+' theme's font), the dialog as tall as the tallest column - each within the
+' window, past it the columns scroll. Lays the columns out once on a scratch
+' image in the dialog's font to measure them.
+SUB NEWIMG_fit_size (s AS NEWIMG_SPEC)
+    DIM img AS LONG, fnt AS LONG, oldDest AS LONG, i AS INTEGER, r AS INTEGER, most AS INTEGER
+    img = _NEWIMAGE(8, 8, 32)
+    fnt = _LOADFONT(THEME_font_path$(THEME.GLOBAL_FONT_FILE$), THEME.DIALOG_font_size%, "DONTBLEND")
+    oldDest = _DEST: _DEST img
+    IF fnt > 0 THEN _FONT fnt
+    NIC_SCROLL = 0: NEWIMG_DH = 32000
+    ' 1 the widest row: the columns laid out too wide to wrap a row
+    NEWIMG_CW = 4000
+    NIC_clear: NIC_CONTENT_H = 0
+    NEWIMG_layout_cols s
+    most = NEWIMG_COL_W
+    FOR i = 1 TO NIC_N ' (a header spans its column, a RESET sits at its right end: neither needs room)
+        IF NIC(i).col > 0 _ANDALSO NIC(i).kind <> NIC_HDR _ANDALSO LEFT$(NIC(i).nm, 5) <> "RESET" THEN
+            r = NIC(i).x + NIC(i).w - NIC_col_x%(NIC(i).col) + 8
+            IF r > most THEN most = r
+        END IF
+    NEXT i
+    NEWIMG_CW = most
+    ' ... within the window: narrower columns (to the least) when it is narrow - their long rows wrap
+    most = (SCRN.w& - 8 - NEWIMG_COL_X0 - 2 * NEWIMG_COL_GAP - NEWIMG_SB_LANE) \ 3
+    IF NEWIMG_CW > most THEN NEWIMG_CW = _MAX(NEWIMG_COL_W, most)
+    ' 2 the tallest column at that width
+    NIC_clear: NIC_CONTENT_H = 0
+    NEWIMG_layout_cols s
+    NEWIMG_DH = _MAX(NEWIMG_H, NIC_area_top% + NIC_CONTENT_H + 6 + NEWIMG_BAR_H + 4)
+    NIC_clear: NIC_CONTENT_H = 0
+    _FONT 16: _DEST oldDest
+    _FREEIMAGE img
+    IF fnt > 0 THEN _FREEFONT fnt
+    NEWIMG_DW = NIC_col_x%(3) + NEWIMG_CW + NEWIMG_SB_LANE
+    IF NEWIMG_DH > SCRN.h& - 8 THEN NEWIMG_DH = SCRN.h& - 8
+    IF NEWIMG_DH < 240 THEN NEWIMG_DH = 240
+    _LOGINFO "NEW IMAGE: " + _TRIM$(STR$(NEWIMG_DW)) + " x" + STR$(NEWIMG_DH) + ", columns" + STR$(NEWIMG_CW) + " wide"
+END SUB
+
+
+''
+' The control table for spec s (NEW-IMAGE-OPTS): the three columns (scrolled
+' by NIC_SCROLL) and the PRESET bar. Puts the text fields where their boxes are.
+SUB NEWIMG_layout (s AS NEWIMG_SPEC)
+    DIM i AS INTEGER, f AS INTEGER, bx AS INTEGER, by AS INTEGER
+    NIC_clear
+    NIC_CONTENT_H = 0
+    NEWIMG_layout_cols s
 
     ' === the PRESET bar (never scrolls) ===
     NIC_CUR_COL = 0
@@ -1576,9 +1629,9 @@ SUB NEWIMG_layout (s AS NEWIMG_SPEC)
     i = NIC_put%(NIC_BUTTON, "IMPORT", bx, by, 58, 13, "IMPORT...", "ADD A SHARED PRESET (.NIP) TO YOURS, WITH THE FILES BESIDE IT"): bx = bx + 62
     i = NIC_put%(NIC_BUTTON, "RESETALL", bx, by, 58, 13, "RESET ALL", "EVERYTHING TO DRAW'S FACTORY DEFAULTS (OK APPLIES THEM). SHIFT+CLICK: ALL LEFT AS DRAW HAS THEM"): bx = bx + 62
     NEWIMG_HINT_X = bx + 8
-    i = NIC_put%(NIC_BUTTON, "OK", NEWIMG_W - 54, NEWIMG_DH - NEWIMG_BAR_H + 4, 46, 19, "OK", "MAKE THE IMAGE (ENTER)")
+    i = NIC_put%(NIC_BUTTON, "OK", NEWIMG_DW - 54, NEWIMG_DH - NEWIMG_BAR_H + 4, 46, 19, "OK", "MAKE THE IMAGE (ENTER)")
     ' [x] SHOW ON STARTUP (Rick 2026-12-07): DRAW opens with this dialog (CFG.NEW_IMAGE_ON_STARTUP)
-    bx = NEWIMG_W - 54 - 10 - NEWIMG_checkbox_w%("SHOW ON STARTUP")
+    bx = NEWIMG_DW - 54 - 10 - NEWIMG_checkbox_w%("SHOW ON STARTUP")
     i = NIC_put%(NIC_CHECK, "STARTUP", bx, by, NEWIMG_checkbox_w%("SHOW ON STARTUP"), SW_CHECKBOX_SIZE, "SHOW ON STARTUP", "OPEN THIS DIALOG WHEN DRAW STARTS (SETTINGS > GENERAL TOO)")
     NEWIMG_HINT_R = bx - 8
 
@@ -1638,10 +1691,8 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
     palN = NEWIMG_palette_list%(pnames(), pidx())
     NEWIMG_LT_LIT = 0
 
-    ' --- the size: NEWIMG_H, or what the window has room for (the columns scroll) ---
-    NEWIMG_DH = NEWIMG_H
-    IF NEWIMG_DH > SCRN.h& - 8 THEN NEWIMG_DH = SCRN.h& - 8
-    IF NEWIMG_DH < 240 THEN NEWIMG_DH = 240
+    ' --- the size: what the columns need, or what the window has room for (the columns scroll) ---
+    NEWIMG_fit_size s
     NIC_SCROLL = 0: NIC_EDIT = 0: NIC_DRAG = 0
     IF NEWIMG_TAB <> NEWIMG_TAB_COMMON THEN NEWIMG_lt_build NEWIMG_TAB
 
@@ -1657,7 +1708,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
     NEXT i
 
     POINTER_hide_for_dialog
-    DIALOG_init ctx, NEWIMG_W, NEWIMG_DH
+    DIALOG_init ctx, NEWIMG_DW, NEWIMG_DH
     NEWIMG_OPEN = TRUE
     oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
 
@@ -2149,10 +2200,10 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
 
         ' --- the option columns ---
         FOR f = 1 TO 3
-            NEWIMG_panel NIC_col_x%(f), NEWIMG_LY, NEWIMG_COL_W, NIC_area_bottom% - NEWIMG_LY + 2, "COLUMN " + _TRIM$(STR$(f)), "NI:COL" + _TRIM$(STR$(f))
+            NEWIMG_panel NIC_col_x%(f), NEWIMG_LY, NEWIMG_CW, NIC_area_bottom% - NEWIMG_LY + 2, "COLUMN " + _TRIM$(STR$(f)), "NI:COL" + _TRIM$(STR$(f))
         NEXT f
-        IF NIC_max_scroll% > 0 THEN ' the columns' scroll bar, at the right edge
-            tx = NEWIMG_W - 10: ty = NIC_area_top%: th = NIC_area_bottom% - NIC_area_top%
+        IF NIC_max_scroll% > 0 THEN ' the columns' scroll bar, in its own lane right of the last column
+            tx = NIC_col_x%(3) + NEWIMG_CW + 4: ty = NIC_area_top%: th = NIC_area_bottom% - NIC_area_top%
             LINE (tx, ty)-(tx + 2, ty + th - 1), THEME.DIALOG_scrollbar_track~&, BF
             tw = th * th \ (NIC_CONTENT_H + 4)
             IF tw < 12 THEN tw = 12
@@ -2535,7 +2586,8 @@ END FUNCTION
 '   (row labels: LBL:<label, spaces as _> - right-click resets the row)
 '   (controls: TAB0-3; TILE1-13 on COMMON, LT<i> for the SYSTEMS / QB / USER tiles shown;
 '    the control table's, by name - WIDTH, BG, PALETTE, PX1, GTYPE0, OPT:<KEY>, OPT:<KEY>:<ITEM> ...)
-'   NEWIMGC <control> <x> <y> <w> <h>   (viewport px = dialog px + the dialog's place, as CTRLKEY)
+'   NEWIMGC <control> <x> <y> <w> <h>   (viewport px = dialog px + the dialog's place, as CTRLKEY;
+'    COL1-3 the option columns)
 '   NEWIMGL <kind> <top> <rows> |<name>|<name>...   (the open list's rows shown; kind 1 presets, 2 palettes, 3 an option's)
 '   NEWIMGP <count> |<name>|<name>...   (the saved presets)
 ' listOpen is the open list's kind (0 = none); rows() its names.
@@ -2583,6 +2635,9 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
             NEWIMG_tab_rect i, tx, ty, tw, th
             r = r + NEWIMG_qa_ctl$(ctx, "TAB" + _TRIM$(STR$(i)), tx, ty, tw, th)
         NEXT i
+        FOR i = 1 TO 3 ' the option columns (their visible area)
+            r = r + NEWIMG_qa_ctl$(ctx, "COL" + _TRIM$(STR$(i)), NIC_col_x%(i), NEWIMG_LY, NEWIMG_CW, NIC_area_bottom% - NEWIMG_LY + 2)
+        NEXT i
         IF NEWIMG_TAB = NEWIMG_TAB_COMMON THEN
             FOR i = 1 TO NEWIMG_TILE_COUNT
                 NEWIMG_tile_rect i, tx, ty, tw, th
@@ -2597,7 +2652,7 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
             IF NIC(i).shown _ANDALSO NIC(i).kind <> NIC_LABEL _ANDALSO NIC(i).kind <> NIC_HDR THEN r = r + NEWIMG_qa_ctl$(ctx, RTRIM$(NIC(i).nm), NIC(i).x, NIC(i).y, NIC(i).w, NIC(i).h)
             IF NIC(i).shown _ANDALSO NIC(i).kind = NIC_LABEL _ANDALSO NIC(i).col > 0 THEN r = r + NEWIMG_qa_ctl$(ctx, "LBL:" + NEWIMG_qa_name$(RTRIM$(NIC(i).lbl)), NIC(i).x, NIC(i).y, NIC(i).w, NIC(i).h)
         NEXT i
-        r = r + NEWIMG_qa_ctl$(ctx, "CLOSE", NEWIMG_W - 1 - THEME.DIALOG_title_height%, 1, THEME.DIALOG_title_height% - 1, THEME.DIALOG_title_height% - 1)
+        r = r + NEWIMG_qa_ctl$(ctx, "CLOSE", NEWIMG_DW - 1 - THEME.DIALOG_title_height%, 1, THEME.DIALOG_title_height% - 1, THEME.DIALOG_title_height% - 1)
         IF listOpen THEN
             NEWIMG_list_box listOpen, listN, lx, ly, lw, lr
             r = r + "NEWIMGL" + DOCK_n$(listOpen) + DOCK_n$(listTop) + DOCK_n$(lr) + " "
