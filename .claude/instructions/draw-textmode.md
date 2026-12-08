@@ -93,6 +93,10 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   are kept.
 - **Alt+X** flips a selected block or float, else swaps FG / BG (action 517). It is DRAW's EXIT
   everywhere else.
+- **Canvas recording (R4-39, Rick 2026-12-08).** A session's edits live on the Text tool's undo
+  stack (the global history gets one step at the end), so `TEXT_UNDO_SEQ` - bumped by every
+  `TEXT_UNDO_push` / `_undo` / `_redo` - is part of `CREC_sig$`: each settled edit is a frame,
+  labelled TEXTMODE (TEXT on an ordinary text layer). QA `textmode-timelapse.sh`.
 - **Block keys without Alt (R4-37, Rick 2026-12-08).** While `TMSEL.state` or `TMFLT.active`, a
   typed key goes to `TM_block_key` (from `TM_key`) instead of the grid: B / E / F / R / S / X / Y /
   U do what Alt+ does (a float's T / O / U blend comes first), Backspace erases a marked block,

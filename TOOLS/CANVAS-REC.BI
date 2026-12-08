@@ -2,7 +2,9 @@
 ' DRAW - TOOLS/CANVAS-REC.BI
 ' =============================================================================
 ' Canvas recording (time-lapse). Every committed change (a new history state:
-' a step, an undo, a redo) adds a frame: the rect of the flattened picture that
+' a step, an undo, a redo - and, while a text layer is edited, each step of the
+' Text tool's own undo stack, so TEXTMODE art records as it is typed: R4-39,
+' Rick 2026-12-08) adds a frame: the rect of the flattened picture that
 ' changed since the frame before, deflated. Frame 1 is the whole picture as the
 ' recording started; a canvas size change is a whole-picture frame too. The
 ' frames replay in order onto one image, so frame N is the picture after N.
@@ -38,6 +40,7 @@ TYPE CREC_OBJ
     omit     AS INTEGER ' the next save leaves the recording out (Save As asked)
     prevCur  AS INTEGER ' HISTORY.current at the last capture (UNDO / REDO labels)
     prevCnt  AS INTEGER ' HISTORY.count at the last capture
+    prevTxt  AS LONG    ' TEXT_UNDO_SEQ at the last capture (a text edit: TEXTMODE / TEXT)
     capMs    AS LONG    ' the last capture took (ms; QA dump CRECT)
     flatMs   AS LONG    ' ... of it the flatten
     diffMs   AS LONG    ' ... of it the compare

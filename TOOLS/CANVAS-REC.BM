@@ -48,7 +48,7 @@ SUB CREC_clear_frames ()
     REDIM CREC_FW(1 TO 1) AS LONG, CREC_FH(1 TO 1) AS LONG
     REDIM CREC_FD(1 TO 1) AS STRING, CREC_LB(1 TO 1) AS STRING
     CREC.pending = TRUE: CREC.pendingT = TIMER(.001) ' the picture as it is now is the new frame 1
-    CREC.prevCur = HISTORY.current: CREC.prevCnt = HISTORY.count
+    CREC.prevCur = HISTORY.current: CREC.prevCnt = HISTORY.count: CREC.prevTxt = TEXT_UNDO_SEQ
 END SUB
 
 ''
@@ -62,12 +62,13 @@ SUB CREC_reset ()
 END SUB
 
 ''
-' The history state, as HISTP_watch keys it (a step, an undo, a redo, a clear).
+' The history state, as HISTP_watch keys it (a step, an undo, a redo, a clear),
+' + the Text tool's own undo steps (R4-39).
 FUNCTION CREC_sig$ ()
     DIM c AS INTEGER
     c = HISTORY.count: IF c < 1 THEN c = 1
     IF c > HISTORY_MAX_RECORDS THEN c = HISTORY_MAX_RECORDS
-    CREC_sig$ = STR$(HISTORY.count) + STR$(HISTORY.current) + STR$(UNDO_SEQ) + STR$(HISTORY_RECORDS(1).sequence) + HISTORY_RECORDS(c).label + STR$(SCRN.canvasW&) + STR$(SCRN.canvasH&)
+    CREC_sig$ = STR$(HISTORY.count) + STR$(HISTORY.current) + STR$(UNDO_SEQ) + STR$(HISTORY_RECORDS(1).sequence) + HISTORY_RECORDS(c).label + STR$(SCRN.canvasW&) + STR$(SCRN.canvasH&) + STR$(TEXT_UNDO_SEQ)
 END FUNCTION
 
 ''
@@ -75,6 +76,9 @@ END FUNCTION
 FUNCTION CREC_label$ ()
     DIM c AS INTEGER, lb AS STRING
     IF CREC.n = 0 THEN CREC_label$ = "START": EXIT FUNCTION
+    IF TEXT_UNDO_SEQ <> CREC.prevTxt _ANDALSO HISTORY.count = CREC.prevCnt _ANDALSO HISTORY.current = CREC.prevCur THEN
+        CREC_label$ = _IIF(TM_edit_slot% > 0, "TEXTMODE", "TEXT"): EXIT FUNCTION ' (an edit on the Text tool's own stack)
+    END IF
     IF HISTORY.count = CREC.prevCnt _ANDALSO HISTORY.current < CREC.prevCur THEN CREC_label$ = "UNDO": EXIT FUNCTION
     IF HISTORY.count = CREC.prevCnt _ANDALSO HISTORY.current > CREC.prevCur THEN CREC_label$ = "REDO": EXIT FUNCTION
     c = HISTORY.current
@@ -176,7 +180,7 @@ SUB CREC_capture ()
         x1 = 0: y1 = 0: x2 = cw - 1: y2 = ch - 1
     ELSEIF CREC_diff%(CREC.last, flat, x1, y1, x2, y2) = 0 THEN
         SAFE_FREEIMAGE flat
-        CREC.prevCur = HISTORY.current: CREC.prevCnt = HISTORY.count
+        CREC.prevCur = HISTORY.current: CREC.prevCnt = HISTORY.count: CREC.prevTxt = TEXT_UNDO_SEQ
         EXIT SUB
     END IF
     t2 = TIMER(.001)
@@ -190,7 +194,7 @@ SUB CREC_capture ()
     CREC.bytes = CREC.bytes + LEN(CREC_FD(k))
     SAFE_FREEIMAGE CREC.last
     CREC.last = flat ' the picture after the last frame
-    CREC.prevCur = HISTORY.current: CREC.prevCnt = HISTORY.count
+    CREC.prevCur = HISTORY.current: CREC.prevCnt = HISTORY.count: CREC.prevTxt = TEXT_UNDO_SEQ
     IF CREC.bytes > CREC_cap& _ORELSE CREC.n > CREC_MAX_FRAMES THEN CREC_thin
     CREC.flatMs = CREC_ms&(t0, t1): CREC.diffMs = CREC_ms&(t1, t2): CREC.capMs = CREC_ms&(t0, TIMER(.001))
     IF LEN(DOCK_DUMP_PATH) THEN GUI_NEEDS_REDRAW% = TRUE ' (QA: the dump line is written with the layout)
@@ -343,7 +347,7 @@ SUB CREC_read_chunk (s AS STRING)
     img = 0
     FOR f = 1 TO CREC.n: CREC_step img, f: NEXT f
     CREC.last = img
-    CREC.prevCur = HISTORY.current: CREC.prevCnt = HISTORY.count
+    CREC.prevCur = HISTORY.current: CREC.prevCnt = HISTORY.count: CREC.prevTxt = TEXT_UNDO_SEQ
     _LOGINFO "CREC_read_chunk:" + STR$(CREC.n) + " frames," + STR$(CREC.bytes \ 1024) + " KB" + _IIF(CREC.paused, " (paused)", "")
 END SUB
 
