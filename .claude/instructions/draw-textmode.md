@@ -75,6 +75,12 @@ re-renders the screen. `TM_draw_cells`:
 - shows BG 8-15 as 0-7 without iCE (blink), **except on PETSCII**, where 8-15 are colours of their
   own.
 
+**iCE follows a bright BG (R4-35, Rick 2026-12-07).** On an ANSI layer, choosing a BG of 8-15 while
+iCE is off turns iCE on (`TM_ice_follow_bg`, called after `TM_color_keys` in `TM_keyboard%`; a status
+flash says so). It acts only when the BG *changes* to a bright one, so turning iCE off by hand with a
+bright BG chosen sticks until the next bright pick. ASCII and PETSCII layers are left alone. QA:
+`textmode-ice-auto.sh`.
+
 The cell size follows the font's atlas (`TM_img_ensure`). `TM_fit_canvas` sizes the canvas to the
 grid (at most `TM_CANVAS_MAX_PX` = 16384) and asks first when that would cut picture pixels.
 
