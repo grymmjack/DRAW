@@ -18,6 +18,7 @@
 #     loading one sets its options, a change marks it (*), SAVE overwrites (asked),
 #     SAVE AS makes one (asked again when the name is taken), DELETE removes it;
 #     another kind has its own list
+#   5 a shipped preset deleted stays deleted when DRAW starts again
 #
 # Presets go to a scratch XDG_DATA_HOME (QA sandboxes only the config folder).
 # Dumps: <dump>.tconv (TCD | TCK key value | TCV zoom aa panx pany pvw pvh fullw
@@ -159,6 +160,26 @@ key Escape; wait_for 0.8 "cancelled"; dk_park; dk_settle
 [[ "$(tcd | cut -d' ' -f1-2)" == "0 0" && $(nlayers) == "$N0" ]] && pass "Esc: no new layer" || fail "esc: TCD [$(tcd)] layers $(nlayers) (want $N0)"
 assert_no_crash
 assert_window_exists
+
+# 5 a shipped preset deleted stays deleted, after DRAW starts again (R4-58)
+cmd "Convert to ASCII"
+tc_click P:LIST
+read -r L_OPEN L_X L_Y L_W L_RH _ _ <<< "$(tcl)"
+click $(( L_X + L_W / 2 )) $(( L_Y + L_RH / 2 )); wait_for 1.0 "the first ASCII preset"
+tc_click P:DELETE; answer_yes
+[[ ! -f "$PDIR/ASCII/80 Columns.tcp" ]] && pass "ASCII: the shipped 80 Columns deleted" || fail "ascii delete: TCP [$(tcp)]"
+key Escape; wait_for 0.8 "cancelled"; dk_park
+draw_quit; draw_settle
+rm -f "$TC_F"
+DRAW_EXTRA_ARGS="$TC_DIR/pic.png"; draw_launch 15; DRAW_EXTRA_ARGS=""
+wait_for 1.5 "picture loaded"
+dk_begin
+cmd "Convert to ASCII"
+tc_click P:LIST
+read -r L_OPEN _ _ _ _ _ L_N <<< "$(tcl)"
+(( L_OPEN == 1 && L_N == NSHIP - 1 )) && [[ ! -f "$PDIR/ASCII/80 Columns.tcp" ]] && pass "DRAW again: still deleted ($L_N of $NSHIP; the shipped one is not copied back)" || fail "after restart: TCL [$(tcl)] $(command ls "$PDIR/ASCII" | grep -c '80 Columns')"
+key Escape; wait_for 0.5 "list closed"; key Escape; wait_for 0.8 "cancelled"; dk_park
+assert_no_crash
 
 draw_quit; draw_settle
 if [[ "$TC_OLD_XDG" == __unset__ ]]; then unset XDG_DATA_HOME; else export XDG_DATA_HOME="$TC_OLD_XDG"; fi

@@ -10,6 +10,7 @@
 #     (the kind buttons disabled, no font buttons), FIT = 6 x 2 cells of 8 x 16,
 #     the button STAMP; Enter -> its cells as a stamp
 #   3 the same dialog, Esc: nothing comes in
+#   4 a preset loaded in that dialog: its options, the layer's iCE and kind kept
 #
 # Dumps: TMG / TMR / TMSEL (while editing; TMSEL's last field = a float is up),
 # <dump>.tconv (TCD open result kind cols rows gw gh ..., TCC name x y w h dis).
@@ -28,6 +29,11 @@ cells = b''.join(bytes([ord(c), 0x4e]) for c in 'ABCDEFGHIJKL')  # yellow on red
 open(os.path.join(d, 'st.xb'), 'wb').write(b'XBIN\x1a' + struct.pack('<HHBB', 6, 2, 16, 0) + cells)
 PY
 magick -size 24x32 xc:'#ff0000' -size 24x32 xc:'#0000ff' +append "PNG32:$IS_DIR/pic.png"
+# presets (section 4) in a scratch data folder; one of ours sorts first
+IS_OLD_XDG="${XDG_DATA_HOME-__unset__}"
+export XDG_DATA_HOME="$IS_DIR/data"
+mkdir -p "$XDG_DATA_HOME/DRAW/CONVERT-PRESETS/ANSI"
+printf 'KIND=ANSI\nICE=-1\nBRIGHTNESS=0.5\n' > "$XDG_DATA_HOME/DRAW/CONVERT-PRESETS/ANSI/0 QA Ice.tcp"
 
 TC_F="$DK_DUMP.tconv"
 tcd() { grep -m1 '^TCD ' "$TC_F" 2>/dev/null | cut -d' ' -f2-; }
@@ -104,8 +110,26 @@ key Escape; wait_for 0.8 "cancel"; dk_park; dk_settle
 [[ "$(tcd | cut -d' ' -f1-2)" == "0 0" ]] && pass "Esc: the dialog closed, nothing converted" || fail "esc: TCD [$(tcd)]"
 editing && [[ "$(tsel | cut -d' ' -f6)" == "-1" ]] && fail "a float came up after Esc" || pass "no stamp after Esc"
 assert_no_crash
+
+# 4 a preset in the stamp's dialog: its options, but the layer's iCE stays (R4-59)
+tck() { awk -v k="$1" '$1=="TCK" && $2==k {print $3; exit}' "$TC_F" 2>/dev/null; }
+tcp() { grep -m1 '^TCP ' "$TC_F" 2>/dev/null | cut -d' ' -f2-; }
+import_file pic.png
+L_ICE=$(tck ICE)
+l=$(grep -m1 '^TCC P:LIST ' "$TC_F"); read -r _ _ px py pw ph _ <<< "$l"
+click $(( px + pw / 2 )) $(( py + ph / 2 )); wait_for 0.8 "the preset list"
+read -r _ lx ly lw lrh _ _ <<< "$(grep -m1 '^TCL ' "$TC_F" | cut -d' ' -f2-)"
+click $(( lx + lw / 2 )) $(( ly + lrh / 2 )); wait_for 1.0 "0 QA Ice"
+[[ "$(tcp)" == "0 |0 QA Ice" && "$(tck BRIGHTNESS)" == 50 ]] && pass "the stamp's dialog loads a preset (BRIGHTNESS 0.5)" || fail "stamp preset: TCP [$(tcp)] BRIGHTNESS $(tck BRIGHTNESS)"
+[[ -n "$L_ICE" && "$(tck ICE)" == "$L_ICE" ]] && pass "...but iCE stays the layer's ($L_ICE), not the preset's" || fail "stamp ice: $(tck ICE) (layer $L_ICE)"
+[[ "$(tcd | cut -d' ' -f3)" == 0 && "$(tcc_dis K:PETSCII)" == 1 ]] && pass "...and the kind the layer's" || fail "stamp kind: TCD [$(tcd)]"
+key Return; wait_for 1.0 "stamp"; dk_park; dk_settle
+editing && [[ "$(tsel | cut -d' ' -f6)" == "-1" ]] && pass "STAMP after the preset: the cells up as a stamp" || fail "stamp after preset: TMSEL [$(tsel)]"
+tkey Escape
+assert_no_crash
 assert_window_exists
 
 draw_quit; draw_settle
+if [[ "$IS_OLD_XDG" == __unset__ ]]; then unset XDG_DATA_HOME; else export XDG_DATA_HOME="$IS_OLD_XDG"; fi
 rm -rf "${IS_DIR:?}"
 info "=== IMPORT IMAGE onto a TEXTMODE layer done ==="
