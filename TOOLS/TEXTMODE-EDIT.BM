@@ -1848,10 +1848,17 @@ SUB TM_key (s AS INTEGER, k AS STRING)
                 IF TMFLT.stamp THEN TM_float_cancel s: EXIT SUB
         END SELECT
     END IF
-    ' typing, Tab, Backspace, the F-keys: the float goes down first
-    IF TMFLT.active _ANDALSO a <> 27 _ANDALSO a <> 13 _ANDALSO a <> 0 THEN TM_float_drop
-    IF TMFLT.active _ANDALSO a = 0 _ANDALSO LEN(k) > 1 THEN
-        IF ASC(k, 2) >= 59 _ANDALSO ASC(k, 2) <= 68 THEN TM_float_drop
+    ' a block marked or a float up: the block keys work without Alt, and no key
+    ' types (R4-37, Rick 2026-12-08: "when a block is selected and press any of
+    ' the operation keys it should operate without ALT ... they should not render
+    ' as drawn characters either"). Esc / Enter / the arrows / Home ... as ever.
+    IF TMSEL.state _ORELSE TMFLT.active THEN
+        IF a <> 0 _ANDALSO a <> 27 _ANDALSO a <> 13 THEN TM_block_key s, a: EXIT SUB
+        IF a = 0 _ANDALSO LEN(k) > 1 THEN
+            SELECT CASE ASC(k, 2)
+                CASE 59 TO 68, 133, 134: EXIT SUB ' (the F-keys type characters)
+            END SELECT
+        END IF
     END IF
     c = TM(s).curCol: r = TM(s).curRow
     IF a = 0 _ANDALSO LEN(k) > 1 THEN
@@ -1942,6 +1949,33 @@ SUB TM_key (s AS INTEGER, k AS STRING)
         CASE 32 TO 255
             SOUND_play SND_TEXT_CHAR
             TM_type s, a
+    END SELECT
+END SUB
+
+'
+' A key while a block is marked or a float is up (TM_key; R4-37): the block
+' keys bare, as with Alt - B block, E erase, F fill, R rotate, S stamp, X / Y
+' flip, U pick (a float's T / O / U blend: TM_key) - Backspace erases a marked
+' block. Anything else types nothing; the status bar says what does.
+SUB TM_block_key (s AS INTEGER, a AS INTEGER)
+    SELECT CASE a
+        CASE 98, 66 ' B
+            IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix ELSE TM_sel_start s, FALSE
+        CASE 101, 69: TM_block_clear s ' E
+        CASE 102, 70: TM_block_fill s ' F
+        CASE 114, 82: TM_block_xform s, 3 ' R
+        CASE 115, 83: TM_block_stamp s ' S
+        CASE 120, 88: TM_block_xform s, 1 ' X
+        CASE 121, 89: TM_block_xform s, 2 ' Y
+        CASE 117, 85: TM_pick_colors s ' U
+        CASE 8 ' Backspace
+            IF TMFLT.active = 0 THEN TM_block_clear s
+        CASE ELSE
+            IF TMFLT.active THEN
+                STATUS_flash "TEXTMODE BLOCK: R ROTATE, X / Y FLIP, S STAMP, T / O / U BLEND, ENTER / ESC ENDS"
+            ELSE
+                STATUS_flash "TEXTMODE BLOCK: R ROTATE, X / Y FLIP, S STAMP, F FILL, E ERASE, ESC TO TYPE"
+            END IF
     END SELECT
 END SUB
 

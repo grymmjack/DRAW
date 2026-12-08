@@ -93,6 +93,12 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   are kept.
 - **Alt+X** flips a selected block or float, else swaps FG / BG (action 517). It is DRAW's EXIT
   everywhere else.
+- **Block keys without Alt (R4-37, Rick 2026-12-08).** While `TMSEL.state` or `TMFLT.active`, a
+  typed key goes to `TM_block_key` (from `TM_key`) instead of the grid: B / E / F / R / S / X / Y /
+  U do what Alt+ does (a float's T / O / U blend comes first), Backspace erases a marked block,
+  anything else flashes the keys that work. F-keys type nothing either. Esc / Enter / arrows /
+  Home ... are unchanged. Before, a key dropped the float and typed - so a stamp float was lost to
+  a plain X, and the next Space typed a space. QA `textmode-block-keys.sh`.
 - **Stamp with the mouse (R4-34, Rick 2026-12-07: "let the mouse paint with the stamp like a
   custom brush").** The keyboard stamp still works, and the mouse can paint with a stamp float
   (Alt+S, Ctrl+Alt+V) too:
