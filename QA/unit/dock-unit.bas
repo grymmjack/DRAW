@@ -93,7 +93,7 @@ DOCK_CUSTOM = TRUE
 snap = DOCK_snapshot$
 CHECK INSTR(snap, "CUSTOM=1") = 1, "snapshot starts with CUSTOM"
 CHECK INSTR(snap, "LEFT.1=AUTO; toolbox | organizer") > 0 _ANDALSO INSTR(snap, "RIGHT.1=WIDTH:120;") > 0 _ANDALSO INSTR(snap, "FLOAT.pen=10,20,30,40") > 0, "snapshot lines, got [" + snap + "]"
-DOCK_clear: DPANEL(DP_PEN).fl = FALSE: DOCK_CUSTOM = FALSE
+CALL DOCK_clear: DPANEL(DP_PEN).fl = FALSE: DOCK_CUSTOM = FALSE
 DOCK_load_snapshot snap
 CHECK DOCK_CUSTOM, "loaded snapshot is custom"
 snap2 = DOCK_snapshot$

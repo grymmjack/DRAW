@@ -15,7 +15,7 @@ $INCLUDEONCE
 
 TYPE CLIPBOARD_OBJ
     IMAGE    AS LONG    ' Image buffer holding clipboard pixels
-    WIDTH    AS INTEGER ' Width of clipboard content
+    WIDE     AS INTEGER ' Width of clipboard content
     HEIGHT   AS INTEGER ' Height of clipboard content
     VALID    AS INTEGER ' Whether clipboard has valid content
     SOURCE_X AS INTEGER ' Original X position where content was copied from

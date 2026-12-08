@@ -164,7 +164,7 @@ TYPE HISTORY_MV_ENTRY
     opacityLock    AS INTEGER
     blendMode      AS INTEGER
     img            AS LONG
-    name           AS STRING * 64
+    label          AS STRING * 64
     parentGroupIdx AS INTEGER ' DEPRECATED (raw slot, BUG-20) — kept for struct stability; restore reads parentGroupId&
     parentGroupId  AS LONG    ' Parent group's stable historyId& (0 = top-level). Source of truth on restore.
     layerType      AS INTEGER

@@ -242,7 +242,7 @@ DIM SHARED TEXT_BAR_SIZES(0 TO TEXT_BAR_SIZE_COUNT - 1) AS INTEGER
 CONST TEXT_STYLE_MAX = 32
 
 TYPE TEXT_STYLE_OBJ
-    name       AS STRING * 32 ' Style name ("Heading 1", etc.)
+    label      AS STRING * 32 ' Style name ("Heading 1", etc.)
     used       AS INTEGER     ' TRUE if this slot is in use
     fontName   AS STRING * 64 ' Font name (portable, not index)
     fontSize   AS INTEGER

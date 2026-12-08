@@ -81,7 +81,7 @@ TYPE EXPL_ITEM
     bw         AS INTEGER
     bh         AS INTEGER
     mag        AS INTEGER        ' magnification %
-    key        AS STRING * 520   ' its name (no extension; with the group folders when they're on), unique in its magnification - the data files' frame name
+    keyStr     AS STRING * 520   ' its name (no extension; with the group folders when they're on), unique in its magnification - the data files' frame name
     file       AS STRING * 1024  ' the file it writes (full path), "" in a sheet
     rel        AS STRING * 520   ' that file relative to the destination (forward slashes)
     sx         AS INTEGER        ' its place in the sheet (scaled px)

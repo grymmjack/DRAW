@@ -14,7 +14,7 @@ END TYPE
 
 TYPE FILL_TOOL
     ACTIVE   AS INTEGER        ' Is the fill tool currently active?
-    COLOR    AS _UNSIGNED LONG ' Color to fill with
+    CLR      AS _UNSIGNED LONG ' Color to fill with
     BOUNDARY AS _UNSIGNED LONG ' Boundary color (0 = any different color)
 END TYPE
 

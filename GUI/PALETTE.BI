@@ -9,12 +9,12 @@
 $INCLUDEONCE
 
 TYPE COLOR_OBJ
-    name  AS STRING
+    label AS STRING
     value AS _UNSIGNED LONG
 END TYPE
 
 TYPE PAL_OBJ
-    name     AS STRING
+    label    AS STRING
     filename AS STRING
     author   AS STRING
     url      AS STRING 
