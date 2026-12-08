@@ -553,6 +553,8 @@ SUB TM_action (id AS INTEGER)
             TM_export_dialog
         CASE TM_ACT_SAUCE
             TM_sauce_dialog
+        CASE TM_ACT_FKEYS
+            TM_fkeys_dialog
         CASE TM_ACT_EDITOR
             TM_editor_click
         CASE TM_ACT_SETTINGS
@@ -1569,6 +1571,13 @@ FUNCTION TM_keyboard%
     IF TM_edge%(47, altOnly _ANDALSO (_KEYDOWN(114) _ORELSE _KEYDOWN(82))) THEN TM_block_xform s, 3 ' Alt+R: rotate 90
     IF TM_edge%(45, altOnly _ANDALSO (_KEYDOWN(115) _ORELSE _KEYDOWN(83))) THEN TM_block_stamp s ' Alt+S
     IF TM_edge%(44, MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% _ANDALSO MODIFIERS.shift% = 0 _ANDALSO (_KEYDOWN(118) _ORELSE _KEYDOWN(86))) THEN TM_block_paste s, TRUE ' Ctrl+Alt+V
+    ' Ctrl+S / Ctrl+Shift+S: File > Save / Save As while editing (the central
+    ' bindings stand down for text editing; R4-47 - a text-art document saves
+    ' back as text art). The editing goes on after.
+    IF TM_edge%(49, ctrlOnly _ANDALSO (_KEYDOWN(115) _ORELSE _KEYDOWN(83))) THEN CMD_execute_action 202 ' Ctrl+S
+    IF TM_edge%(50, MODIFIERS.ctrl% _ANDALSO MODIFIERS.shift% _ANDALSO MODIFIERS.alt% = 0 _ANDALSO (_KEYDOWN(115) _ORELSE _KEYDOWN(83))) THEN CMD_execute_action 204 ' Ctrl+Shift+S
+    s = TM_edit_slot%
+    IF s = 0 THEN EXIT FUNCTION
     ' INKEY$, like the Text tool: it keeps every press of a fast typist and the
     ' OS's auto repeat (one _KEYHIT a frame drops keys). Ctrl / Alt combos are
     ' _KEYDOWN's (later items), so with either held the buffer is only drained.
@@ -1582,17 +1591,15 @@ FUNCTION TM_keyboard%
 END FUNCTION
 
 ''
-' Ctrl+F1-F10: F-key set 0-9; Ctrl+F11 / F12: the previous / next set (the
-' char map row's among them once a row was picked).
+' Alt+F1-F12 (Rick 2026-12-08, as Icy Draw) or Ctrl+F1-F12 (where the desktop
+' keeps an Alt+F-key: KDE's Alt+F2 / F3 / F4): F-key set 1-12.
 SUB TM_fkey_set_keys ()
-    DIM ctrlOnly AS INTEGER, i AS INTEGER, n AS INTEGER
-    ctrlOnly = MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% = 0 _ANDALSO MODIFIERS.shift% = 0
-    FOR i = 0 TO 9
-        IF TM_edge%(32 + i, ctrlOnly _ANDALSO _KEYDOWN((59 + i) * 256)) THEN TM_fkey_set i
+    DIM pick AS INTEGER, i AS INTEGER, code AS LONG
+    pick = ((MODIFIERS.ctrl% <> 0) <> (MODIFIERS.alt% <> 0)) _ANDALSO MODIFIERS.shift% = 0
+    FOR i = 0 TO 11
+        IF i < 10 THEN code = (59 + i) * 256 ELSE code = 34048 + (i - 10) * 256
+        IF TM_edge%(32 + i, pick _ANDALSO (_KEYDOWN(code) _ORELSE (i >= 10 _ANDALSO _KEYDOWN(133120 + (i - 10) * 1024)))) THEN TM_fkey_set i
     NEXT i
-    n = TM_FKEY_ROWSET + 1
-    IF TM_edge%(42, ctrlOnly _ANDALSO (_KEYDOWN(34048) _ORELSE _KEYDOWN(133120))) THEN TM_fkey_set (CFG.TEXTMODE_FKEY_SET% + n - 1) MOD n
-    IF TM_edge%(43, ctrlOnly _ANDALSO (_KEYDOWN(34304) _ORELSE _KEYDOWN(134144))) THEN TM_fkey_set (CFG.TEXTMODE_FKEY_SET% + 1) MOD n
 END SUB
 
 ''
@@ -2293,18 +2300,55 @@ END SUB
 
 SUB TM_fkeys_init ()
     DIM t AS STRING, i AS INTEGER, k AS INTEGER
-    ' PabloDraw's DefaultCharacterSets 0-15, F1-F12 each (hex)
+    ' PabloDraw's DefaultCharacterSets 0-11 (Icy Draw's 1-12), F1-F12 each (hex)
     t = "dabfc0d9c4b3c3b4c1c22020" + "c9bbc8bccdbaccb9cacb2020" + "d5b8d4becdb3c6b5cfd12020" + "d6b7d3bdc4bac7b6d0d22020"
     t = t + "c5ced8d7e8e89b9c99ef2020" + "b0b1b2dbdfdcdddefefa2020" + "010203040506f00e0f202020" + "18191e1f1011121d14152020"
     t = t + "aeaff2f3a9aafdf6abac2020" + "e3f1f4f5ea9de4f8fbfc2020" + "e0e1e2e5e6e7ebecedee2020" + "8087a5a4989ff7f9ada82020"
-    t = t + "838485a0a6868e8f91922020" + "88898a82908c8b8da19e2020" + "939495a2a7968197a39a2020"
-    t = t + "2f5c28297b7d5b5d60272020"
-    FOR i = 0 TO 15
+    FOR i = 0 TO TM_FKEY_SETS - 1
         FOR k = 1 TO 12
-            TM_FKEYS(i, k) = VAL("&H" + MID$(t, (i * 12 + k - 1) * 2 + 1, 2))
+            TM_FKEYS_DEF(i, k) = VAL("&H" + MID$(t, (i * 12 + k - 1) * 2 + 1, 2))
+        NEXT k
+    NEXT i
+    TM_fkeys_from CFG.TEXTMODE_FKEYS$
+END SUB
+
+''
+' The sets from a TEXTMODE_FKEYS value: twelve groups of 24 hex digits (F1-F12,
+' a character each), split by commas. "" or anything else = the defaults; a
+' short / bad group keeps its default.
+SUB TM_fkeys_from (v AS STRING)
+    DIM i AS INTEGER, k AS INTEGER, g AS STRING, rest AS STRING, p AS INTEGER, j AS INTEGER, ok AS INTEGER
+    rest = _TRIM$(v)
+    FOR i = 0 TO TM_FKEY_SETS - 1
+        g = ""
+        IF LEN(rest) THEN
+            p = INSTR(rest, ","): IF p = 0 THEN p = LEN(rest) + 1
+            g = UCASE$(_TRIM$(LEFT$(rest, p - 1))): rest = MID$(rest, p + 1)
+        END IF
+        ok = (LEN(g) = 24)
+        FOR j = 1 TO LEN(g)
+            IF INSTR("0123456789ABCDEF", MID$(g, j, 1)) = 0 THEN ok = FALSE
+        NEXT j
+        FOR k = 1 TO 12
+            IF ok THEN TM_FKEYS(i, k) = VAL("&H" + MID$(g, (k - 1) * 2 + 1, 2)) ELSE TM_FKEYS(i, k) = TM_FKEYS_DEF(i, k)
         NEXT k
     NEXT i
 END SUB
+
+''
+' The TEXTMODE_FKEYS value of the sets in use ("" when they are the defaults).
+FUNCTION TM_fkeys_str$ ()
+    DIM i AS INTEGER, k AS INTEGER, t AS STRING, same AS INTEGER
+    same = TRUE
+    FOR i = 0 TO TM_FKEY_SETS - 1
+        IF i THEN t = t + ","
+        FOR k = 1 TO 12
+            t = t + RIGHT$("0" + HEX$(TM_FKEYS(i, k)), 2)
+            IF TM_FKEYS(i, k) <> TM_FKEYS_DEF(i, k) THEN same = FALSE
+        NEXT k
+    NEXT i
+    IF same THEN TM_fkeys_str$ = "" ELSE TM_fkeys_str$ = t
+END FUNCTION
 
 ''
 ' F<k>: its character typed at the cursor (overwriting, like any key).
@@ -2324,7 +2368,7 @@ FUNCTION TM_fkey_code% (k AS INTEGER)
     sn = CFG.TEXTMODE_FKEY_SET%
     IF sn = TM_FKEY_ROWSET THEN
         TM_fkey_code% = (CFG.TEXTMODE_FKEY_ROW% + k - 1) AND 255
-    ELSEIF sn >= 0 _ANDALSO sn <= 15 THEN
+    ELSEIF sn >= 0 _ANDALSO sn < TM_FKEY_SETS THEN
         TM_fkey_code% = TM_FKEYS(sn, k)
     ELSE
         TM_fkey_code% = 32
@@ -2342,12 +2386,16 @@ FUNCTION TM_fkey_of% (ch AS INTEGER)
 END FUNCTION
 
 ''
-' The F-key set to n (0-16; the char map row's only once a row was picked).
+' The F-key set to n (0-11, shown as 1-12; TM_FKEY_ROWSET = the char map row's).
 SUB TM_fkey_set (n AS INTEGER)
-    IF n < 0 _ORELSE n > TM_FKEY_ROWSET THEN EXIT SUB
+    IF n <> TM_FKEY_ROWSET _ANDALSO (n < 0 _ORELSE n >= TM_FKEY_SETS) THEN EXIT SUB
     CFG.TEXTMODE_FKEY_SET% = n
     CHARMAP_NEEDS_REDRAW% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
-    STATUS_flash "F-KEYS: SET" + STR$(n) + " " + TM_fkey_legend$
+    IF n = TM_FKEY_ROWSET THEN
+        STATUS_flash "F-KEYS: THE CHARACTER MAP ROW " + TM_fkey_legend$
+    ELSE
+        STATUS_flash "F-KEYS: SET" + STR$(n + 1) + " /" + STR$(TM_FKEY_SETS) + " " + TM_fkey_legend$
+    END IF
 END SUB
 
 ''

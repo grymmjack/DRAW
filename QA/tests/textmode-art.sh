@@ -212,7 +212,7 @@ read -r _ _ _ C_CH C_FG C_BG C_FL <<< "$(grep -m1 '^TMC ' "$DK_DUMP")"
 cell_click 0 3; tkey alt+u
 [[ "$K_FG $K_BG" == "15 -1" ]] && pass "Alt+U: the FG / BG of the cell under the cursor (its BG clear: transparent)" || fail "alt+u: FG $K_FG BG $K_BG"
 
-# --- F-key sets: F1-F12 type the set's characters; Ctrl+F1-F10 pick a set, Ctrl+F11 / F12 step ---
+# --- F-key sets: F1-F12 type the set's characters; Ctrl+F1-F12 pick set 1-12 (Alt+ too) ---
 tmf() { grep -m1 '^TMF ' "$DK_DUMP" | cut -d' ' -f2-; }
 tmc_ch() { grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4; }
 [[ "$(tmf)" == "5 176 176 177" ]] || fail "start F-key set: TMF $(tmf) (wanted 5 176 176 177)"
@@ -220,8 +220,8 @@ cell_click 0 6; tkey F1; K_A=$(tmc_ch); tkey F10; K_B=$(tmc_ch)
 [[ "$K_A $K_B" == "176 250" ]] && pass "F1 / F10 type set 5's ░ and ·" || fail "F1 F10 typed $K_A $K_B"
 tkey ctrl+F1; tkey F1
 [[ "$(tmf | cut -d' ' -f1) $(tmc_ch)" == "0 218" ]] && pass "Ctrl+F1: set 0 (single lines), F1 types ┌" || fail "ctrl+F1: TMF $(tmf) typed $(tmc_ch)"
-tkey ctrl+F12; K_A=$(tmf | cut -d' ' -f1); tkey ctrl+F11; tkey ctrl+F11; K_B=$(tmf | cut -d' ' -f1)
-[[ "$K_A $K_B" == "1 16" ]] && pass "Ctrl+F12 / F11 step the sets (0 back to 16, the char map row's)" || fail "ctrl+F12/F11: $K_A $K_B"
+tkey ctrl+F12; K_A=$(tmf | cut -d' ' -f1); tkey ctrl+F11; K_B=$(tmf | cut -d' ' -f1)
+[[ "$K_A $K_B" == "11 10" ]] && pass "Ctrl+F12 / F11 pick sets 12 / 11 (R4-48: Alt / Ctrl+F1-F12 = set 1-12)" || fail "ctrl+F12/F11: $K_A $K_B"
 tkey ctrl+F6
 
 # --- blocks: Alt+B start / end, Shift+arrows, mouse drag, Ctrl+A, Esc deselects -----------------

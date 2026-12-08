@@ -149,7 +149,12 @@ Click a TEXTMODE layer later to edit it again. `Esc` finishes; the whole editing
 - **Typing overwrites** the cell at the cursor with DRAW's FG / BG colours. The cursor steps right.
 - **Arrows** move anywhere. `Enter` goes to the next row and `Tab` to the next 8-column stop. `Alt+↑ / ↓` inserts or deletes a row, and `Alt+→ / ←` a column, at the cursor.
 - **Colours** follow VGA order: `Ctrl+0`–`7` sets the FG, `Alt+0`–`7` the BG; press again for the bright version (+8). `Ctrl+arrows` step through them, and `Alt+U` picks the colours of the cell under the cursor.
-- **F-keys** type the current character set: PabloDraw's sets, picked with `Ctrl+F1`–`F10` / `Ctrl+F11`–`F12`. Clicking a glyph in the Character Map types it *and* makes its row the F-key set.
+- **F-keys** type the current character set, one of twelve. `Alt+F1`–`F12` picks set 1–12, as in Icy Draw. `Ctrl+F1`–`F12` does the same, for when your desktop keeps an Alt+F-key for itself (KDE uses Alt+F2, F3 and F4). Clicking a glyph in the Character Map types it *and* makes its row the F-key set.
+- **`[FKEYS...]`** on the Text bar opens **F-KEY CHARACTER SETS**, where you change what the keys type:
+  - `<` `>` (or PgUp / PgDn) steps through the sets.
+  - Click a key, F1 to F12 (or move with Left / Right), then click a character in the grid to put it on that key. The next key is picked after, so you can click a row of characters in turn. **Del** empties the key.
+  - **RESET** puts all twelve sets back to the defaults (PabloDraw's and Icy Draw's sets).
+  - **OK** keeps the sets (saved in DRAW.cfg as `TEXTMODE_FKEYS`) and makes the set shown the one F1–F12 type. **CANCEL** or Esc leaves everything as it was.
 - **Blocks:** `Alt+B`, `Shift+arrows` or a mouse drag marks a rectangle. Then:
   - copy / cut / paste with `Ctrl+C / X / V`, delete it, or fill it with `Alt+F`;
   - flip it with `Alt+X` / `Alt+Y` or rotate it with `Alt+R` (box drawing and half blocks turn with it);
@@ -165,6 +170,7 @@ A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64
 ### Files
 
 - **File → Open** opens `.ans .xb .xbin .bin .tnd .asc .nfo .diz .txt` as a new document with one TEXTMODE layer (see *Opening text art* in File I/O).
+- **File → Save** (Ctrl+S, also while typing) writes it back as text art in the file's own format (`.ans .asc .bin .xb .txt .nfo .diz`), and **Save As** lists a TEXTMODE file type (see *Saving text art* in File I/O).
 - **`[IMPORT]`** opens text art as a new editable TEXTMODE layer:
   - ANSI `.ans`, ASCII `.asc .nfo .diz`, Binary Text `.bin`;
   - XBIN `.xb .xbin`, TundraDraw `.tnd`, ArtWorx `.adf`, iCEDraw `.idf`, PCBoard `.pcb` (its `@X` colour codes), and `.ice .cia .lit` (ANSI by another name);

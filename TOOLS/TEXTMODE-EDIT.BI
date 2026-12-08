@@ -52,6 +52,7 @@ CONST TM_ACT_SETTINGS = 2816 ' Settings, its TEXTMODE tab
 CONST TM_ACT_CANVAS_SIZE = 2817 ' [CANVAS...]: any COLUMNS X ROWS
 CONST TM_ACT_BGMODE = 2818 ' 2818-2820: PETSCII BG FREE / ONE / ECM (+ TM_BG_*)
 CONST TM_ACT_SCREEN = 2821 ' [SCREEN...]: the PETSCII screen colours ($D021-$D024)
+CONST TM_ACT_FKEYS = 2822 ' [FKEYS...]: the F-key character sets (GUI/TEXTMODE-FKEYS)
 
 TYPE TM_SET_OBJ
     want    AS INTEGER ' TEXTMODE is on: the Text tool makes / edits TEXTMODE layers
@@ -93,9 +94,12 @@ DIM SHARED TM_REP_WAS(0 TO 63) AS INTEGER
 DIM SHARED TM_REP_T(0 TO 63) AS DOUBLE
 DIM SHARED TM_REP_D(0 TO 63) AS DOUBLE
 
-' F1-F12 character sets: PabloDraw's sixteen (Source/Pablo/Formats/Character/
-' CharacterDocumentInfo.cs DefaultCharacterSets), set 16 = the char map row
+' F1-F12 character sets: twelve, 0-11 (shown as SET 1-12), edited in the FKEYS
+' dialog (GUI/TEXTMODE-FKEYS) and kept in CFG.TEXTMODE_FKEYS ("" = the defaults:
+' PabloDraw's DefaultCharacterSets 0-11, Source/Pablo/Formats/Character/
+' CharacterDocumentInfo.cs - Icy Draw's too). Set 16 = the char map row
 ' (CFG.TEXTMODE_FKEY_ROW onwards). CFG.TEXTMODE_FKEY_SET picks one.
+CONST TM_FKEY_SETS = 12
 CONST TM_FKEY_ROWSET = 16
 
 ' The block (one at a time, on the layer being edited): marked from an anchor
@@ -156,7 +160,8 @@ DIM SHARED TMFLT_BLK AS STRING  ' the lifted block (TM_block_make$)
 DIM SHARED TMFLT_BASE AS STRING ' the grid's cells without it
 DIM SHARED TM_CLIP AS STRING    ' Ctrl+C / Ctrl+X: the copied block
 DIM SHARED TM_CLIP_TEXT AS STRING ' ...and the text put on the OS clipboard with it
-DIM SHARED TM_FKEYS(0 TO 15, 1 TO 12) AS INTEGER
+DIM SHARED TM_FKEYS(0 TO TM_FKEY_SETS - 1, 1 TO 12) AS INTEGER     ' the sets in use
+DIM SHARED TM_FKEYS_DEF(0 TO TM_FKEY_SETS - 1, 1 TO 12) AS INTEGER ' ...and the defaults (RESET)
 DIM SHARED TM_SESSION_BEFORE AS STRING
 
 TM_atlas_reset

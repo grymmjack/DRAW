@@ -1,0 +1,281 @@
+''
+' DRAW - GUI/TEXTMODE-FKEYS.BM
+' =============================================================================
+' FKEYS (Rick 2026-12-08, Icy Draw's "F-Key Character Set"): the twelve F1-F12
+' character sets TEXTMODE types with. < > (or PgUp / PgDn) steps through the
+' sets; click a key (or Left / Right) to pick it, then a character in the grid
+' to put on it - the next key is picked after. Del empties the key (a space).
+' RESET puts all twelve sets back to the defaults. OK keeps them
+' (CFG.TEXTMODE_FKEYS, saved) and makes the set shown the one F1-F12 type;
+' CANCEL / Esc leaves everything as it was. TEXTMODE-FKEYS.BI.
+' =============================================================================
+$INCLUDEONCE
+
+SUB TM_fkeys_dialog
+    DIM ctx AS DIALOG_CTX, k AS LONG, i AS INTEGER, j AS INTEGER, hov AS INTEGER, nm AS STRING
+    DIM oldDest AS LONG, sheet AS LONG, gw AS INTEGER, gh AS INTEGER, sc AS INTEGER, hint AS STRING
+    DIM qa AS STRING, qaWas AS STRING, ch AS INTEGER, s AS INTEGER, fi AS INTEGER
+
+    ' the glyphs: the edited / current TEXTMODE layer's font, else QB64's 8x16
+    s = TM_io_slot%
+    IF s THEN fi = TM_font_idx%(s) ELSE fi = FONT_LIST_find_by_name%("QB64 8x16")
+    sheet = TMFK_sheet&(fi, gw, gh)
+    sc = 2
+    IF TMFK_GCOLS * (gw * 2 + 2) > TMFK_W - EXPL_X0 * 2 _ORELSE gh * 2 > 40 THEN sc = 1
+    TMFK_CW = gw * sc + 2: TMFK_CH = gh * sc + 2
+
+    FOR i = 0 TO 11
+        FOR j = 1 TO 12: TMFK_WORK(i, j) = TM_FKEYS(i, j): NEXT j
+    NEXT i
+    TMFK_SET = CFG.TEXTMODE_FKEY_SET%: IF TMFK_SET < 0 _ORELSE TMFK_SET > 11 THEN TMFK_SET = 0
+    TMFK_SEL = 1
+
+    TMFK_LAST_RESULT = 0
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, TMFK_W, 400
+    TMFK_IS_OPEN = TRUE
+    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: TMFK_layout ctx, sheet, gw, gh, sc, "": _DEST oldDest
+    IF TMFK_H <> ctx.h THEN
+        _FREEIMAGE ctx.imgHandle
+        ctx.h = TMFK_H
+        ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
+        ctx.y = (SCRN.h& - ctx.h) \ 2
+        IF ctx.y < 0 THEN ctx.y = 0
+        oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    END IF
+
+    DO
+        DIALOG_poll_mouse ctx
+
+        ' ===== keys =====
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            SELECT CASE k
+                CASE 13: ctx.done = TRUE: ctx.result = TRUE
+                CASE 27: ctx.done = TRUE: ctx.result = FALSE
+                CASE 19200: TMFK_SEL = (TMFK_SEL + 10) MOD 12 + 1 ' Left
+                CASE 19712: TMFK_SEL = TMFK_SEL MOD 12 + 1 ' Right
+                CASE 18688: TMFK_SET = (TMFK_SET + 11) MOD 12 ' PgUp
+                CASE 20736: TMFK_SET = (TMFK_SET + 1) MOD 12 ' PgDn
+                CASE 21248, 8: TMFK_WORK(TMFK_SET, TMFK_SEL) = 32 ' Del / Backspace: an empty key
+            END SELECT
+        LOOP
+
+        ' ===== mouse =====
+        hov = EXPL_at%(ctx.mx, ctx.my)
+        nm = "": IF hov THEN nm = EXPL_CNM(hov)
+        ch = -1
+        IF nm = "GRID" THEN ch = TMFK_grid_at%(ctx.mx, ctx.my)
+        IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
+        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO ctx.done = 0 THEN
+            ctx.justClicked = FALSE
+            SELECT CASE nm
+                CASE "PREV": TMFK_SET = (TMFK_SET + 11) MOD 12
+                CASE "NEXT": TMFK_SET = (TMFK_SET + 1) MOD 12
+                CASE "GRID"
+                    IF ch >= 0 THEN TMFK_WORK(TMFK_SET, TMFK_SEL) = ch: TMFK_SEL = TMFK_SEL MOD 12 + 1
+                CASE "RESET"
+                    FOR i = 0 TO 11
+                        FOR j = 1 TO 12: TMFK_WORK(i, j) = TM_FKEYS_DEF(i, j): NEXT j
+                    NEXT i
+                CASE "OK": ctx.done = TRUE: ctx.result = TRUE
+                CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                CASE ELSE
+                    IF LEFT$(nm, 2) = "F:" THEN TMFK_SEL = VAL(MID$(nm, 3))
+            END SELECT
+        END IF
+
+        ' ===== the hint line =====
+        hint = TMFK_hint$(nm, ch)
+
+        ' ===== draw =====
+        DIALOG_draw_frame ctx, "F-KEY CHARACTER SETS"
+        _FONT ctx.fontH
+        DIALOG_draw_close ctx
+        TMFK_layout ctx, sheet, gw, gh, sc, hint
+
+        ' --- QA (DOCK_DUMP): <dump>.fkeys ---
+        IF LEN(DOCK_DUMP_PATH) THEN
+            qa = TMFK_qa_lines$(ctx)
+            IF qa <> qaWas THEN TMFK_qa_write qa: qaWas = qa
+        END IF
+
+        DIALOG_blit ctx
+        _LIMIT CFG.FPS_DIALOG%
+    LOOP UNTIL ctx.done
+
+    IF ctx.result THEN
+        FOR i = 0 TO 11
+            FOR j = 1 TO 12: TM_FKEYS(i, j) = TMFK_WORK(i, j): NEXT j
+        NEXT i
+        CFG.TEXTMODE_FKEYS$ = TM_fkeys_str$
+        CONFIG_save
+        TM_fkey_set TMFK_SET
+    END IF
+    TMFK_LAST_RESULT = _IIF(ctx.result, 1, 0)
+    TMFK_IS_OPEN = FALSE
+    IF LEN(DOCK_DUMP_PATH) THEN TMFK_qa_write TMFK_qa_lines$(ctx)
+
+    IF sheet < -1 THEN _FREEIMAGE sheet
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+END SUB
+
+''
+' The 256 glyphs of font fi on one image, 16 a row, light ink on clear (the
+' TEXTMODE atlas: TM_atlas%). gw / gh get a glyph's size. -1 = none.
+FUNCTION TMFK_sheet& (fi AS INTEGER, gw AS INTEGER, gh AS INTEGER)
+    DIM a AS INTEGER, img AS LONG, ch AS INTEGER, px AS INTEGER, py AS INTEGER, n AS LONG, oldDest AS LONG, ink AS _UNSIGNED LONG
+    TMFK_sheet& = -1: gw = 8: gh = 16
+    a = TM_atlas%(fi)
+    IF a = 0 THEN EXIT FUNCTION
+    gw = TM_ATLAS_W(a): gh = TM_ATLAS_H(a): n = CLNG(gw) * gh
+    img = _NEWIMAGE(16 * gw, 16 * gh, 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    oldDest = _DEST: _DEST img
+    CLS , _RGBA32(0, 0, 0, 0)
+    ink = THEME.DIALOG_field_fg~&
+    FOR ch = 0 TO 255
+        FOR py = 0 TO gh - 1
+            FOR px = 0 TO gw - 1
+                IF ASC(TM_ATLAS_BITS(a), CLNG(ch) * n + CLNG(py) * gw + px + 1) THEN PSET ((ch MOD 16) * gw + px, (ch \ 16) * gh + py), ink
+            NEXT px
+        NEXT py
+    NEXT ch
+    _DEST oldDest
+    TMFK_sheet& = img
+END FUNCTION
+
+''
+' Glyph ch from the sheet at (x, y), sc times its size.
+SUB TMFK_glyph (sheet AS LONG, ch AS INTEGER, gw AS INTEGER, gh AS INTEGER, sc AS INTEGER, x AS INTEGER, y AS INTEGER)
+    DIM sx AS INTEGER, sy AS INTEGER
+    IF sheet >= -1 _ORELSE ch < 0 _ORELSE ch > 255 THEN EXIT SUB
+    sx = (ch MOD 16) * gw: sy = (ch \ 16) * gh
+    _PUTIMAGE (x, y)-(x + gw * sc - 1, y + gh * sc - 1), sheet, , (sx, sy)-(sx + gw - 1, sy + gh - 1)
+END SUB
+
+''
+' The character under dialog px (mx, my) in the grid, -1 = none.
+FUNCTION TMFK_grid_at% (mx AS INTEGER, my AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER
+    TMFK_grid_at% = -1
+    IF mx < TMFK_GX _ORELSE my < TMFK_GY THEN EXIT FUNCTION
+    c = (mx - TMFK_GX) \ TMFK_CW: r = (my - TMFK_GY) \ TMFK_CH
+    IF c < TMFK_GCOLS _ANDALSO r < TMFK_GROWS THEN TMFK_grid_at% = r * TMFK_GCOLS + c
+END FUNCTION
+
+''
+' Draw the dialog's controls (registering them: EXPL_CN ...) and set TMFK_H.
+SUB TMFK_layout (ctx AS DIALOG_CTX, sheet AS LONG, gw AS INTEGER, gh AS INTEGER, sc AS INTEGER, hint AS STRING)
+    DIM x0 AS INTEGER, xr AS INTEGER, y AS INTEGER, x AS INTEGER, i AS INTEGER, bw AS INTEGER, t AS STRING
+    DIM sw AS INTEGER, sh AS INTEGER, ch AS INTEGER, c AS INTEGER, r AS INTEGER, cx AS INTEGER, cy AS INTEGER, onKey AS INTEGER
+    EXPL_CN = 0
+    x0 = EXPL_X0: xr = TMFK_W - EXPL_X0
+    y = THEME.DIALOG_title_height% + 6
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), "WHAT F1-F12 TYPE IN TEXTMODE. ALT+F1-F12 (OR CTRL+F1-F12) PICKS A SET"
+    y = y + EXPL_HEAD + 6
+
+    ' --- < SET n / 12 > ---
+    EXPL_button ctx, "PREV", x0, y, 24, "<", FALSE
+    t = "SET" + STR$(TMFK_SET + 1) + " / 12"
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0 + 34, EXPL_ty%(y)), t
+    EXPL_button ctx, "NEXT", x0 + 34 + _UPRINTWIDTH("SET 12 / 12") + 10, y, 24, ">", FALSE
+    y = y + EXPL_ROW + 4
+
+    ' --- the set's keys ---
+    sw = gw * sc + 14: sh = gh * sc + 10
+    FOR i = 1 TO 12
+        x = x0 + (i - 1) * (sw + 8)
+        t = "F" + _TRIM$(STR$(i))
+        COLOR THEME.DIALOG_label_fg~&
+        _UPRINTSTRING (x + (sw - _UPRINTWIDTH(t)) \ 2, y), t
+        LINE (x, y + 14)-(x + sw - 1, y + 14 + sh - 1), _IIF(i = TMFK_SEL, THEME.DIALOG_field_active_bg~&, THEME.DIALOG_field_bg~&), BF
+        LINE (x, y + 14)-(x + sw - 1, y + 14 + sh - 1), _IIF(i = TMFK_SEL, THEME.DIALOG_field_active_border~&, THEME.DIALOG_field_border~&), B
+        ch = TMFK_WORK(TMFK_SET, i)
+        IF ch <> 32 _ANDALSO ch <> 0 THEN TMFK_glyph sheet, ch, gw, gh, sc, x + 7, y + 14 + 5
+        EXPL_reg "F:" + _TRIM$(STR$(i)), x, y, sw, sh + 14, FALSE
+    NEXT i
+    y = y + 14 + sh + 10
+
+    ' --- the characters: 32 x 8 ---
+    TMFK_GX = x0: TMFK_GY = y
+    LINE (x0 - 1, y - 1)-(x0 + TMFK_GCOLS * TMFK_CW, y + TMFK_GROWS * TMFK_CH), THEME.DIALOG_list_bg~&, BF
+    FOR ch = 0 TO 255
+        c = ch MOD TMFK_GCOLS: r = ch \ TMFK_GCOLS
+        cx = x0 + c * TMFK_CW: cy = y + r * TMFK_CH
+        onKey = FALSE
+        FOR i = 1 TO 12
+            IF TMFK_WORK(TMFK_SET, i) = ch _ANDALSO ch <> 32 THEN onKey = TRUE
+        NEXT i
+        IF onKey THEN LINE (cx, cy)-(cx + TMFK_CW - 1, cy + TMFK_CH - 1), THEME.DIALOG_list_sel_bg~&, BF
+        IF ch = TMFK_grid_at%(ctx.mx, ctx.my) THEN LINE (cx, cy)-(cx + TMFK_CW - 1, cy + TMFK_CH - 1), THEME.DIALOG_field_active_border~&, B
+        TMFK_glyph sheet, ch, gw, gh, sc, cx + 1, cy + 1
+    NEXT ch
+    LINE (x0 - 1, y - 1)-(x0 + TMFK_GCOLS * TMFK_CW, y + TMFK_GROWS * TMFK_CH), THEME.DIALOG_list_border~&, B
+    EXPL_reg "GRID", x0, y, TMFK_GCOLS * TMFK_CW, TMFK_GROWS * TMFK_CH, FALSE
+    y = y + TMFK_GROWS * TMFK_CH + 8
+
+    ' --- the hint + RESET / OK / CANCEL ---
+    LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
+    y = y + 6
+    COLOR THEME.DIALOG_toggle_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(hint)
+    y = y + EXPL_ROW
+    EXPL_button ctx, "RESET", x0, y, EXPL_fit_w%("RESET", 72), "RESET", FALSE
+    bw = EXPL_fit_w%("CANCEL", 72)
+    EXPL_button ctx, "CANCEL", xr - bw, y, bw, "CANCEL", FALSE
+    EXPL_button ctx, "OK", xr - bw * 2 - 6, y, bw, "OK", FALSE
+    TMFK_H = y + EXPL_ROW + 8
+END SUB
+
+FUNCTION TMFK_hint$ (nm AS STRING, ch AS INTEGER)
+    SELECT CASE nm
+        CASE "PREV", "NEXT": TMFK_hint$ = "THE PREVIOUS / NEXT SET (PGUP / PGDN)"
+        CASE "GRID"
+            IF ch >= 0 THEN TMFK_hint$ = "CHARACTER" + STR$(ch) + " (" + RIGHT$("0" + HEX$(ch), 2) + "): CLICK TO PUT IT ON F" + _TRIM$(STR$(TMFK_SEL))
+        CASE "RESET": TMFK_hint$ = "ALL 12 SETS BACK TO THE DEFAULTS"
+        CASE "OK": TMFK_hint$ = "KEEP THESE, AND F1-F12 TYPE SET" + STR$(TMFK_SET + 1) + " (ENTER)"
+        CASE "CANCEL": TMFK_hint$ = "LEAVE THE SETS AS THEY WERE (ESC)"
+        CASE ELSE
+            IF LEFT$(nm, 2) = "F:" THEN
+                TMFK_hint$ = "PICK F" + MID$(nm, 3) + ", THEN A CHARACTER BELOW (DEL EMPTIES IT)"
+            ELSE
+                TMFK_hint$ = "PICK A KEY (LEFT / RIGHT), THEN CLICK A CHARACTER TO PUT ON IT"
+            END IF
+    END SELECT
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.fkeys -
+'   FKD open result set sel                (set 0-11, sel 1-12)
+'   FKS c1 ... c12                          (the shown set's characters, decimal)
+'   FKC name x y w h                        (every control, viewport px, while open)
+'   FKG x y cw ch cols rows                 (the grid, viewport px)
+FUNCTION TMFK_qa_lines$ (ctx AS DIALOG_CTX)
+    DIM r AS STRING, lf AS STRING, i AS INTEGER
+    lf = CHR$(10)
+    r = "FKD" + DOCK_n$(-(TMFK_IS_OPEN <> 0)) + DOCK_n$(TMFK_LAST_RESULT) + DOCK_n$(TMFK_SET) + DOCK_n$(TMFK_SEL) + lf
+    r = r + "FKS"
+    FOR i = 1 TO 12: r = r + DOCK_n$(TMFK_WORK(TMFK_SET, i)): NEXT i
+    r = r + lf
+    IF TMFK_IS_OPEN THEN
+        FOR i = 1 TO EXPL_CN
+            r = r + "FKC " + EXPL_CNM(i) + DOCK_n$(ctx.x + EXPL_CX(i)) + DOCK_n$(ctx.y + EXPL_CY(i)) + DOCK_n$(EXPL_CW(i)) + DOCK_n$(EXPL_CH(i)) + lf
+        NEXT i
+        r = r + "FKG" + DOCK_n$(ctx.x + TMFK_GX) + DOCK_n$(ctx.y + TMFK_GY) + DOCK_n$(TMFK_CW) + DOCK_n$(TMFK_CH) + DOCK_n$(TMFK_GCOLS) + DOCK_n$(TMFK_GROWS) + lf
+    END IF
+    TMFK_qa_lines$ = r
+END FUNCTION
+
+SUB TMFK_qa_write (txt AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".fkeys" FOR OUTPUT AS #f
+    PRINT #f, txt;
+    CLOSE #f
+END SUB

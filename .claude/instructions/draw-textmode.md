@@ -60,6 +60,16 @@ Hooks elsewhere:
   dispatched bindings off keys TEXTMODE uses.
 - `INPUT/MOUSE.BM`: `TM_mouse_press%` / drag / release.
 - `GUI/CHARMAP.BM`: `TM_charmap_pick`. A click types the glyph and makes its row the F-key set.
+- `GUI/TEXTMODE-FKEYS.BI/BM` (R4-48, Rick 2026-12-08): the FKEYS dialog (`TM_fkeys_dialog`, action
+  `TM_ACT_FKEYS` 2822, the Text bar's `TMB_FKEYS`): Icy Draw's "F-Key Character Set" - `< SET n / 12 >`,
+  F1-F12 boxes, a 32 x 8 grid of the layer's glyphs (`TMFK_sheet&` from the atlas), RESET (all sets to
+  `TM_FKEYS_DEF`), OK = `TM_FKEYS` + `CFG.TEXTMODE_FKEYS` (`TM_fkeys_str$`: 12 x 24 hex, comma split;
+  "" = the defaults; read back by `TM_fkeys_from`) + `CONFIG_save` + the shown set picked. Edits a
+  copy (`TMFK_WORK`). EXPL_ controls (the grid is one control, hit by `TMFK_grid_at%`). Twelve sets
+  now (PabloDraw's 0-11 = Icy Draw's 1-12; a saved set 12-15 loads as 5). `TM_fkey_set_keys`:
+  Alt+F1-F12 or Ctrl+F1-F12 (exactly one of them held) pick 0-11 (edge slots 32-43). QA dump
+  `<dump>.fkeys`: `FKD open result set sel`, `FKS c1..c12`, `FKC name x y w h`, `FKG x y cw ch cols
+  rows`; `textmode-fkeys.sh`.
 - `TOOLS/DRW.BM`: the `.draw` **v31** TEXTMODE section (count + per layer `TM_serialize$`).
   `TM_reset_all` runs on every document load / new.
 - `GUI/COMMAND.BM`: `CASE 2800 TO 2829` → `TM_action`.
@@ -190,6 +200,17 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   has a TEXTMODE category, and ALL SUPPORTED lists the text-art types (FILE_DIALOG's
   `FD_FILTER_ENTRY.pattern` is 512 long since: at 128 the list was cut and `.nfo .diz .txt`
   vanished). A 300,000-line `.txt` opens capped (an alert says so).
+- **Save** (R4-47, Rick 2026-12-08): `SAVE_image` (Ctrl+S) on a document whose file is text art
+  (`TM_is_text_save_ext%`: `.ans .asc .bin .xb .xbin .seq .txt .nfo .diz`) with a TEXTMODE layer
+  (`TM_save_slot%`: edited / current, else the first) writes it back through `SAVE_text_write%`
+  → `TM_export_file%`, before the sidecar branch (the cells are the content). `.tnd` is not
+  written: Ctrl+S asks, prefilled `.ans`. Save / Save As dialogs: `SAVE_dialog_filters$` adds a
+  TEXTMODE type (first when `TM_io_slot%`, default ext `.ans`), and a typed text-art name goes
+  to `SAVE_text_write%` + `SAVE_set_document_file`. `.txt .nfo .diz` = `TM_asc_stream$`, SAUCE
+  only when `TM_SAUCE(s)` has a record. `.xb` = `TM_xbin_stream$` (palette as 6-bit DAC, the
+  atlas's font when 8 wide, uncompressed pairs, iCE flag 8; SAUCE DataType 6, TInfo 0). The
+  central Ctrl+S / Ctrl+Shift+S forbid `CTX_TEXT_ACTIVE`, so `TM_keyboard%` fires actions
+  202 / 204 itself (edge slots 49 / 50). QA: `textmode-save.sh`.
 - **Thumbnails + preview** (R4-45): the Browser and the file dialogs draw text art through
   FILE_DIALOG's host loader (`$LET FD_HAS_HOST_LOADER`, GUI/BROWSER.BI): `FD_HOST_is_image_ext%`
   / `FD_HOST_load_image&` (GUI/BROWSER.BM) parse at most the **top 100 rows**

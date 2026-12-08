@@ -331,15 +331,48 @@ FUNCTION TM_slot_layer% (s AS INTEGER)
 END FUNCTION
 
 ''
-' Write slot s to fn as .ans / .asc / .bin + SAUCE, or .seq / .bas (by its
-' extension; anything else is .ans). TRUE when written.
+' The TEXTMODE layer File > Save writes as text art: the one TM_io_slot% gives
+' (edited / current), else the first TEXTMODE layer in the document (0 = none).
+FUNCTION TM_save_slot%
+    DIM s AS INTEGER, li AS INTEGER
+    s = TM_io_slot%
+    IF s = 0 THEN
+        FOR li = 1 TO MAX_LAYERS
+            IF LAYERS(li).textDataIdx% >= 1 THEN
+                IF TM_ok%(LAYERS(li).textDataIdx%) THEN s = LAYERS(li).textDataIdx%: EXIT FOR
+            END IF
+        NEXT li
+    END IF
+    TM_save_slot% = s
+END FUNCTION
+
+''
+' TRUE when File > Save can write this name as text art (TM_export_file%):
+' .ans .asc .bin .xb .xbin .seq, and .txt / .nfo / .diz as plain text. (.tnd
+' opens, but is not written.)
+FUNCTION TM_is_text_save_ext% (fn AS STRING)
+    DIM i AS INTEGER
+    i = _INSTRREV(fn, ".")
+    IF i = 0 THEN EXIT FUNCTION
+    SELECT CASE LCASE$(MID$(fn, i))
+        CASE ".ans", ".asc", ".bin", ".xb", ".xbin", ".seq", ".txt", ".nfo", ".diz": TM_is_text_save_ext% = TRUE
+    END SELECT
+END FUNCTION
+
+''
+' Write slot s to fn as .ans / .asc / .bin + SAUCE, .txt / .nfo / .diz as plain
+' text, or .seq / .bas (by its extension; anything else is .ans). TRUE when written.
 FUNCTION TM_export_file% (s AS INTEGER, fn AS STRING)
     DIM body AS STRING, ext AS STRING, i AS INTEGER, ff AS INTEGER, dataType AS INTEGER, fileType AS INTEGER
     IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
     i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
     SELECT CASE ext
         CASE ".asc": body = TM_asc_stream$(s): dataType = 1: fileType = 0
+        CASE ".txt", ".nfo", ".diz" ' plain text: SAUCE only when the layer has a record (one came with the file, or EDIT SAUCE)
+            body = TM_asc_stream$(s): dataType = -1: fileType = 0
+            IF LEN(TM_SAUCE(s)) THEN dataType = 1
         CASE ".bin": body = TM_bin_stream$(s): dataType = 5: fileType = (TM(s).cols \ 2) AND 255
+        CASE ".xb", ".xbin": body = TM_xbin_stream$(s): dataType = 6: fileType = 0
         CASE ".seq": body = TM_seq_stream$(s): dataType = -1 ' (a C=64 would print a SAUCE record)
         CASE ".bas": body = TM_bas_stream$(s, TM_slot_layer%(s)): dataType = -1
         CASE ELSE: body = TM_ans_stream$(s): dataType = 1: fileType = 1
@@ -453,6 +486,47 @@ FUNCTION TM_bin_stream$ (s AS INTEGER)
 END FUNCTION
 
 ''
+' The grid as XBIN (R4-47): the 11-byte header (width, height, font height,
+' flags), the layer's 16 colours as 6-bit DAC values, its font when the glyphs
+' are 8 wide (256 glyphs, a byte a pixel row, left pixel = bit 7), then the
+' cells uncompressed as BIN's character + attribute pairs. Flags: 1 palette,
+' 2 font, 8 iCE (no blink).
+FUNCTION TM_xbin_stream$ (s AS INTEGER)
+    DIM o AS STRING, a AS INTEGER, gw AS INTEGER, gh AS INTEGER, fl AS INTEGER, i AS INTEGER
+    DIM ch AS INTEGER, py AS INTEGER, px AS INTEGER, b AS INTEGER, n AS LONG, rgb AS _UNSIGNED LONG
+    DIM pal AS STRING, fnt AS STRING
+    gh = TM(s).cellH: IF gh < 1 _ORELSE gh > 32 THEN gh = 16
+    IF TM(s).palN = 16 THEN
+        fl = fl OR 1
+        FOR i = 0 TO 15
+            rgb = TM_PAL(s, i)
+            pal = pal + CHR$(_RED32(rgb) \ 4) + CHR$(_GREEN32(rgb) \ 4) + CHR$(_BLUE32(rgb) \ 4)
+        NEXT i
+    END IF
+    a = TM_atlas%(TM_font_idx%(s))
+    IF a THEN
+        gw = TM_ATLAS_W(a)
+        IF gw = 8 _ANDALSO TM_ATLAS_H(a) >= 1 _ANDALSO TM_ATLAS_H(a) <= 32 THEN
+            gh = TM_ATLAS_H(a): n = CLNG(gw) * gh
+            fl = fl OR 2
+            fnt = SPACE$(256 * gh)
+            FOR ch = 0 TO 255
+                FOR py = 0 TO gh - 1
+                    b = 0
+                    FOR px = 0 TO 7
+                        IF ASC(TM_ATLAS_BITS(a), CLNG(ch) * n + CLNG(py) * gw + px + 1) THEN b = b OR _SHR(128, px)
+                    NEXT px
+                    ASC(fnt, ch * gh + py + 1) = b
+                NEXT py
+            NEXT ch
+        END IF
+    END IF
+    IF TM(s).ice THEN fl = fl OR 8
+    o = "XBIN" + CHR$(26) + MKI$(TM(s).cols) + MKI$(TM(s).rows) + CHR$(gh) + CHR$(fl)
+    TM_xbin_stream$ = o + pal + fnt + TM_bin_stream$(s)
+END FUNCTION
+
+''
 ' The COMNT block (when the layer has comments) + the 128-byte SAUCE record for
 ' a body of bodyLen bytes: the layer's TITLE / AUTHOR / GROUP / DATE (today when
 ' none) / comments, width x rows, TFlags = iCE + letter spacing (8 / 9 px) +
@@ -476,8 +550,8 @@ FUNCTION TM_sauce_build$ (s AS INTEGER, bodyLen AS LONG, dataType AS INTEGER, fi
     END IF
     rec = "SAUCE00" + TM_sauce_pad$(TM_sauce_get$(s, "TITLE"), 35, 32) + TM_sauce_pad$(TM_sauce_get$(s, "AUTHOR"), 20, 32)
     rec = rec + TM_sauce_pad$(TM_sauce_get$(s, "GROUP"), 20, 32) + dt + MKL$(bodyLen) + CHR$(dataType) + CHR$(fileType)
-    IF dataType = 5 THEN
-        rec = rec + MKI$(0) + MKI$(0) ' Binary Text: the width is in FileType
+    IF dataType = 5 _ORELSE dataType = 6 THEN
+        rec = rec + MKI$(0) + MKI$(0) ' Binary Text: the width is in FileType; XBin: in its own header
     ELSE
         rec = rec + MKI$(TM(s).cols) + MKI$(TM(s).rows)
     END IF

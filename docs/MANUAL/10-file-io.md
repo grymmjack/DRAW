@@ -122,7 +122,8 @@ Whatever way you open a file — File → Open, Recent Files, the command line (
 | `art.draw` | `art.draw` |
 | `art.png` | `art.png`, with your layers hidden inside (it is still a normal PNG everywhere else) |
 | `art.gif` / `.bmp` / `.jpg` / `.tga` / `.qoi` / `.ico` / `.hdr` | **Save .draw Beside Images** on (default): `art.draw` next to it, `art.gif` untouched.<br>Off: `art.gif` itself, flattened, in its own format (an animated GIF opened as frames is written back as an animated GIF). |
-| `art.psd` / `.aseprite` / `.lbm` / `.ans` | **on:** `art.draw` next to it. **Off:** asks where to save (DRAW cannot write these formats). |
+| `art.psd` / `.aseprite` / `.lbm` | **on:** `art.draw` next to it. **Off:** asks where to save (DRAW cannot write these formats). |
+| `art.ans` / `.asc` / `.bin` / `.xb` / `.txt` / `.nfo` / `.diz` (a TEXTMODE layer) | Either way: the text art itself (see *Saving text art*). |
 
 The setting is in **Settings → General → Saving**, or `SAVE_DRAW_SIDECAR=TRUE/FALSE` in `DRAW.cfg` (`--option SAVE_DRAW_SIDECAR=FALSE` for one run).
 
@@ -327,6 +328,19 @@ If an **XBIN** carries an embedded **font** or a custom **palette**, the dialog 
 **File → Open** opens `.ans` `.xb` `.xbin` `.bin` `.tnd` `.asc` `.nfo` `.diz` and `.txt` as **text**: a new document holding one editable TEXTMODE layer, sized to the art, instead of pixels. Choose the **TEXTMODE** filter in the dialog to list only these; **ALL SUPPORTED** lists them with the images. The same happens when you open one from the command line (`./DRAW.run artwork.xb`), drop one on DRAW, or open one from the Browser. A very long text file opens cut to the most rows a TEXTMODE layer holds, and DRAW says so.
 
 The Browser and the file dialogs show these files as **thumbnails**, and the preview pane shows them too. Each is drawn from the file's top 100 rows at most, so a 100,000-line `.txt` previews as fast as a short one. The pictures are shrunk smoothly (antialiased), so the text stays readable.
+
+### Saving text art (**File → Save**)
+
+A document opened from text art saves back as text art: **Ctrl+S** writes the TEXTMODE layer to the same file, in its format. This works while you are typing in the layer too. The **.draw sidecar** setting does not apply here, because the text file holds everything the layer has.
+
+- `.ans`: ANSI with a SAUCE record.
+- `.asc`: plain text with a SAUCE record.
+- `.bin`: Binary Text with a SAUCE record.
+- `.xb`: XBIN, with the layer's palette and its font (when the font is 8 pixels wide) and a SAUCE record.
+- `.txt`, `.nfo`, `.diz`: plain text. They get a SAUCE record only when the layer has one, because the file came with it or you used EDIT SAUCE.
+- `.tnd`: DRAW cannot write TundraDraw. Ctrl+S asks for a name, with `.ans` filled in.
+
+**Save As** lists a **TEXTMODE** file type when the document has a TEXTMODE layer, and lists it first when that layer is the current one. Type a name ending in one of the types above. If the document has other layers, they are not in the text file. The status line says so; save a `.draw` to keep them.
 
 To get text art as **pixels** instead, use **File → Import ANSI…** (above).
 

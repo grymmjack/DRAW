@@ -168,6 +168,13 @@ SUB SAVE_image ()
     DIM siPrefillDir  AS STRING
     DIM siPrefillName AS STRING
     IF CURRENT_FILENAME$ <> "" THEN
+        ' Text art (opened from .ans / .asc / .bin / .txt ...) with a TEXTMODE layer:
+        ' written back as text art, sidecar or not - the cells are the content (R4-47)
+        IF TM_is_text_save_ext%(CURRENT_FILENAME$) _ANDALSO TM_save_slot% > 0 THEN
+            IF SAVE_text_write%(CURRENT_FILENAME$) THEN CANVAS_DIRTY% = FALSE
+            MODIFIERS_force_release
+            EXIT SUB
+        END IF
         IF CFG.SAVE_DRAW_SIDECAR% THEN
             DIM siDerived AS STRING
             siDerived$ = SAVE_sidecar_path$(CURRENT_FILENAME$)
@@ -187,7 +194,7 @@ SUB SAVE_image ()
         ' DRAW cannot write this format (PSD, Aseprite, LBM, ANSI...): ask, starting
         ' beside the original with the same name.
         siPrefillDir$  = CONFIG_extract_dir$(CURRENT_FILENAME$)
-        siPrefillName$ = SAVE_base_name$(CURRENT_FILENAME$) + ".png"
+        siPrefillName$ = SAVE_base_name$(CURRENT_FILENAME$) + _IIF(TM_is_text_art%(CURRENT_FILENAME$) _ANDALSO TM_save_slot% > 0, ".ans", ".png")
     END IF
 
     ' No known filename — show save dialog
@@ -214,7 +221,9 @@ SUB SAVE_image ()
 
     ' Show save file dialog
     POINTER_hide_for_dialog
-    filename$ = DRAW_save_file$("Save Image", default_path$, "Image files|*.png|*.bmp|*.jpg|*.gif|*.tga|*.hdr|*.ico|*.qoi", 0, siPrefillName$, ".png")
+    DIM siExt AS STRING
+    siExt = _IIF(TM_io_slot% > 0, ".ans", ".png") ' (the TEXTMODE type is listed first then)
+    filename$ = DRAW_save_file$("Save Image", default_path$, SAVE_dialog_filters$, 0, siPrefillName$, siExt)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE ' Clear buffers and center mouse
 
@@ -228,11 +237,21 @@ SUB SAVE_image ()
 
         ' Ensure file has an extension
         IF NOT SAVE_has_basename_extension%(filename$) THEN
-            filename$ = filename$ + ".png"
+            filename$ = filename$ + siExt
         END IF
 
         ' Refuse unwritable targets before building a composite we cannot write
         IF NOT SAVE_target_writable%(filename$) THEN EXIT SUB
+
+        ' A text-art name (.ans .asc .bin .txt ...): the TsiExtMODE layer as text art
+        IF TM_is_text_save_ext%(filename$) THEN
+            IF SAVE_text_write%(filename$) THEN
+                SAVE_set_document_file filename$
+                RECENT_add_file filename$
+                CANVAS_DIRTY% = FALSE
+            END IF
+            EXIT SUB
+        END IF
 
         ' A .draw name is the project format: DRW_save, as SAVE_as does. _SAVEIMAGE
         ' has no .draw codec - it wrote "<name>.draw.png" and the check then failed
@@ -304,7 +323,9 @@ SUB SAVE_as ()
 
     ' Show save file dialog (no default filename - fresh save as)
     POINTER_hide_for_dialog
-    filename$ = DRAW_save_file$("Save Image As", default_path$, "Image files|*.png|*.bmp|*.jpg|*.gif|*.tga|*.hdr|*.ico|*.qoi", 0, "", ".png")
+    DIM saExt AS STRING
+    saExt = _IIF(TM_io_slot% > 0, ".ans", ".png") ' (the TEXTMODE type is listed first then)
+    filename$ = DRAW_save_file$("Save Image As", default_path$, SAVE_dialog_filters$, 0, "", saExt)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE ' Clear buffers and center mouse
 
@@ -318,11 +339,21 @@ SUB SAVE_as ()
 
         ' Ensure file has an extension
         IF NOT SAVE_has_basename_extension%(filename$) THEN
-            filename$ = filename$ + ".png"
+            filename$ = filename$ + saExt
         END IF
 
         ' Refuse unwritable targets before building a composite we cannot write
         IF NOT SAVE_target_writable%(filename$) THEN EXIT SUB
+
+        ' A text-art name (.ans .asc .bin .txt ...): the TsaExtMODE layer as text art
+        IF TM_is_text_save_ext%(filename$) THEN
+            IF SAVE_text_write%(filename$) THEN
+                SAVE_set_document_file filename$
+                RECENT_add_file filename$
+                CANVAS_DIRTY% = FALSE
+            END IF
+            EXIT SUB
+        END IF
 
         ' A .draw name is DRAW's project format, which _SAVEIMAGE cannot encode
         ' (it picks an image codec by extension and has none for .draw, so it
@@ -522,6 +553,55 @@ END SUB
 
 
 ''
+' File > Save / Save As's file types. With a TEXTMODE layer in the document a
+' TEXTMODE type is listed too: first when the current layer is one
+' (TM_io_slot%), else after the images.
+'
+FUNCTION SAVE_dialog_filters$
+    DIM img AS STRING, txt AS STRING
+    img = "Image files|*.png|*.bmp|*.jpg|*.gif|*.tga|*.hdr|*.ico|*.qoi"
+    txt = "TEXTMODE|*.ans|*.asc|*.bin|*.xb|*.txt|*.nfo|*.diz|*.seq"
+    IF TM_save_slot% = 0 THEN
+        SAVE_dialog_filters$ = img
+    ELSEIF TM_io_slot% > 0 THEN
+        SAVE_dialog_filters$ = txt + "|" + img
+    ELSE
+        SAVE_dialog_filters$ = img + "|" + txt
+    END IF
+END FUNCTION
+
+''
+' Write the document's TEXTMODE layer (TM_save_slot%) to filePath as text art,
+' by its extension (TM_export_file%). Says so when there is no TEXTMODE layer.
+' Other layers are not in a text file: the status line says so. TRUE when
+' written.
+'
+FUNCTION SAVE_text_write% (filePath AS STRING)
+    DIM f AS STRING, ts AS INTEGER, li AS INTEGER, others AS INTEGER
+    f$ = filePath$
+    ts% = TM_save_slot%
+    IF ts% = 0 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "SAVE", "There is no TEXTMODE layer to save as text art." + CHR$(10) + "Use PNG, BMP, JPG, GIF, TGA, HDR, ICO or QOI for pictures."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT FUNCTION
+    END IF
+    IF NOT SAVE_target_writable%(f$) THEN EXIT FUNCTION
+    IF TM_export_file%(ts%, f$) = 0 THEN EXIT FUNCTION
+    IF NOT SAVE_verify_written%(f$) THEN EXIT FUNCTION
+    TM_LAST_EXPORT(ts%) = f$
+    FOR li% = 1 TO LAYER_COUNT%
+        IF LAYERS(li%).textDataIdx% <> ts% THEN others% = others% + 1
+    NEXT li%
+    IF others% > 0 THEN
+        STATUS_flash "Saved " + RECENT_extract_filename$(f$) + " (text art from layer " + RTRIM$(LAYERS(TM_slot_layer%(ts%)).label) + "; other layers are not in it - a .draw keeps them)"
+    ELSE
+        STATUS_flash "Saved " + RECENT_extract_filename$(f$) + " (text art)"
+    END IF
+    SAVE_text_write% = TRUE
+END FUNCTION
+''
 ' Record which file the open document is. Every open and save path goes through
 ' here so the two names always agree:
 '   .draw            project file only (Ctrl+S writes it; nothing to flatten to)
@@ -529,6 +609,8 @@ END SUB
 '                    flatten target (Ctrl+Alt+Shift+S)
 '   anything else    image only: Ctrl+S writes a .draw beside it or the file
 '                    itself (CFG.SAVE_DRAW_SIDECAR); flatten writes the file
+'   text art         (.ans .asc .bin .xb .txt .nfo .diz .seq, with a TEXTMODE layer)
+'                    Ctrl+S writes the layer back as text art (SAVE_text_write%)
 '
 ' @param filePath STRING full path of the document's file ("" = untitled)
 '
