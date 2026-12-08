@@ -1,0 +1,550 @@
+''
+' DRAW - GUI/TEXTCONV.BM
+' =============================================================================
+' CONVERT TO > ANSI... / ASCII... / PETSCII... (R4-49): the dialog (the kind,
+' COLUMNS, the font, the kind's options, a live preview) and the new TEXTMODE
+' layer it makes above the source. TEXTCONV.BI.
+' =============================================================================
+$INCLUDEONCE
+
+SUB TC_defaults
+    TC.kind = TC_ANSI: TC.cols = 0: TC.font8 = FALSE: TC.shifted = FALSE
+    TC.sat = 1: TC.con = 1
+    ' (kaleidotron's defaults: shading 1, smooth 0.5, detail 0.3, all shades + halves)
+    TC.shading = 1: TC.smooth = 0.5: TC.detail = 0.3
+    TC.halves = TRUE: TC.shade1 = TRUE: TC.shade2 = TRUE: TC.shade3 = TRUE: TC.ice = FALSE
+    TC.purity = 1: TC.bgAuto = TRUE: TC.bg = 0
+    TC.aflags = TC_AF_COLOUR ' (printable ASCII only: 128-255 brings CP437's blocks)
+    TC_INITED = TRUE
+END SUB
+
+''
+' Can layer li be converted? (pixels, not already a TEXTMODE layer)
+FUNCTION TC_can_convert% (li AS INTEGER)
+    IF li < 1 _ORELSE li > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(li).imgHandle& >= -1 THEN EXIT FUNCTION
+    SELECT CASE LAYERS(li).layerType%
+        CASE LAYER_TYPE_GROUP, LAYER_TYPE_SYMBOL_CHILD: EXIT FUNCTION
+        CASE LAYER_TYPE_TEXT
+            IF TM_ok%(LAYERS(li).textDataIdx%) THEN EXIT FUNCTION
+    END SELECT
+    TC_can_convert% = TRUE
+END FUNCTION
+
+''
+' The action: CONVERT TO > kind for the current layer.
+SUB TC_action (kind AS INTEGER)
+    IF TC_can_convert%(CURRENT_LAYER%) = 0 THEN
+        STATUS_flash "CONVERT TO: PICK A PICTURE LAYER FIRST"
+        EXIT SUB
+    END IF
+    IF TEXT.ACTIVE THEN TEXT_commit
+    IF TC_INITED = 0 THEN TC_defaults
+    TC.kind = kind
+    IF TC_dialog%(CURRENT_LAYER%) THEN TC_make_layer
+END SUB
+
+''
+' The font for the options: its FONT_LIST name.
+FUNCTION TC_font_name$
+    SELECT CASE TC.kind
+        CASE TC_PETSCII: TC_font_name$ = _IIF(TC.shifted, "PETSCII shifted 8x8", "PETSCII unshifted 8x8")
+        CASE ELSE: TC_font_name$ = _IIF(TC.font8, "QB64 8x8", "QB64 8x16")
+    END SELECT
+END FUNCTION
+
+''
+' The font's atlas (TM_atlas%): 0 = none. Sets TC_GW / TC_GH.
+FUNCTION TC_atlas%
+    DIM fi AS INTEGER, a AS INTEGER
+    fi = FONT_LIST_find_by_name%(TC_font_name$)
+    IF fi < 0 THEN EXIT FUNCTION
+    a = TM_atlas%(fi)
+    IF a = 0 THEN EXIT FUNCTION
+    TC_GW = TM_ATLAS_W(a): TC_GH = TM_ATLAS_H(a)
+    TC_atlas% = a
+END FUNCTION
+
+''
+' The grid the options give for the source (TC_COLS x TC_ROWS): COLUMNS (0 = the
+' canvas width / the cell), the rows keeping the picture's shape.
+SUB TC_grid
+    DIM w AS LONG, h AS LONG
+    w = SCRN.canvasW&: h = SCRN.canvasH&
+    IF TC_GW < 1 _ORELSE TC_GH < 1 THEN TC_GW = 8: TC_GH = 16
+    IF TC.cols > 0 THEN TC_COLS = TC.cols ELSE TC_COLS = w \ TC_GW
+    TC_COLS = TM_clamp%(TC_COLS, 1, TM_MAX_COLS)
+    IF TC.cols > 0 THEN
+        TC_ROWS = CINT(CDBL(TC_COLS) * TC_GW * h / w / TC_GH)
+    ELSE
+        TC_ROWS = h \ TC_GH
+    END IF
+    TC_ROWS = TM_clamp%(TC_ROWS, 1, _MIN(TM_MAX_ROWS, TM_CANVAS_MAX_PX \ TC_GH))
+END SUB
+
+''
+' The palette a new layer of the kind gets (TM_pal_kind): EGA in VGA order, or
+' the C=64's.
+SUB TC_palette
+    DIM i AS INTEGER, hx AS STRING
+    hx = _IIF(TC.kind = TC_PETSCII, TM_HEX_C64, TM_HEX_EGA)
+    TC_PALN = 16
+    FOR i = 0 TO 15: TC_PAL(i) = TM_hex_rgb~&(hx, i): NEXT i
+END SUB
+
+''
+' Convert the source with the options into TC_OUT, and draw the preview.
+SUB TC_run
+    DIM a AS INTEGER, ms AS _MEM, mg AS _MEM, mp AS _MEM, md AS _MEM, n AS LONG, t AS DOUBLE, bgOut AS LONG, full AS LONG, sc AS DOUBLE, src AS LONG
+    DIM prm(0 TO 7) AS SINGLE
+    IF TC_SRC >= -1 THEN EXIT SUB
+    a = TC_atlas%
+    IF a = 0 THEN EXIT SUB
+    TC_grid
+    TC_palette
+    n = CLNG(TC_COLS) * TC_ROWS
+    REDIM TC_OUT(0 TO n - 1) AS LONG
+    t = TIMER(0.001)
+    src = TC_SRC
+    IF TC.sat <> 1 _ORELSE TC.con <> 1 THEN
+        src = _COPYIMAGE(TC_SRC, 32)
+        IF src < -1 THEN
+            ms = _MEMIMAGE(src)
+            gj_tc_adjust ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC.sat, TC.con
+            _MEMFREE ms
+        ELSE
+            src = TC_SRC
+        END IF
+    END IF
+    ms = _MEMIMAGE(src)
+    mg = _MEMNEW(LEN(TM_ATLAS_BITS(a)))
+    _MEMPUT mg, mg.OFFSET, TM_ATLAS_BITS(a)
+    SELECT CASE TC.kind
+        CASE TC_ANSI
+            prm(0) = TC.shading: prm(1) = TC.smooth: prm(2) = TC.detail: prm(3) = -(TC.ice <> 0)
+            prm(4) = -(TC.halves <> 0): prm(5) = -(TC.shade1 <> 0): prm(6) = -(TC.shade2 <> 0): prm(7) = -(TC.shade3 <> 0)
+            gj_tc_ansi ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, _OFFSET(TC_PAL(0)), TC_PALN, _OFFSET(prm(0)), 0, _OFFSET(TC_OUT(0))
+        CASE TC_PETSCII
+            bgOut = 0
+            gj_tc_petscii ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, _OFFSET(TC_PAL(0)), TC_PALN, TC.purity, _IIF(TC.bgAuto, -1, TC.bg), 0, _OFFSET(TC_OUT(0)), _OFFSET(bgOut)
+            TC_BG = bgOut
+        CASE ELSE
+            gj_tc_ascii ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, _OFFSET(TC_PAL(0)), TC_PALN, TC.aflags, -1, -1, 0, 0, 0, _OFFSET(TC_OUT(0))
+    END SELECT
+    TC_MS = CLNG((TIMER(0.001) - t) * 1000)
+    _MEMFREE ms
+    IF src <> TC_SRC THEN _FREEIMAGE src
+
+    ' the preview: the cells drawn at the font's size, then fit in the box -
+    ' whole times bigger, or area-averaged smaller
+    IF TC_PREV < -1 THEN _FREEIMAGE TC_PREV
+    TC_PREV = -1
+    full = _NEWIMAGE(CLNG(TC_COLS) * TC_GW, CLNG(TC_ROWS) * TC_GH, 32)
+    IF full < -1 THEN
+        mp = _MEMIMAGE(full)
+        gj_tc_render _OFFSET(TC_OUT(0)), TC_COLS, TC_ROWS, mg.OFFSET, TC_GW, TC_GH, _OFFSET(TC_PAL(0)), TC_PALN, mp.OFFSET, _WIDTH(full), _HEIGHT(full)
+        _MEMFREE mp
+        sc = _MIN(TC_PV_W / _WIDTH(full), TC_PV_H / _HEIGHT(full))
+        IF sc >= 1 THEN
+            sc = INT(sc)
+            TC_PREV = _NEWIMAGE(_WIDTH(full) * sc, _HEIGHT(full) * sc, 32)
+            IF TC_PREV < -1 THEN _DONTBLEND TC_PREV: _PUTIMAGE , full, TC_PREV: _BLEND TC_PREV
+        ELSE
+            TC_PREV = _NEWIMAGE(_MAX(1, CLNG(_WIDTH(full) * sc)), _MAX(1, CLNG(_HEIGHT(full) * sc)), 32)
+            IF TC_PREV < -1 THEN
+                mp = _MEMIMAGE(full): md = _MEMIMAGE(TC_PREV)
+                gj_tc_shrink mp.OFFSET, _WIDTH(full), _HEIGHT(full), md.OFFSET, _WIDTH(TC_PREV), _HEIGHT(TC_PREV)
+                _MEMFREE mp: _MEMFREE md
+            END IF
+        END IF
+        _FREEIMAGE full
+    END IF
+    _MEMFREE mg
+END SUB
+
+''
+' The source layer's pixels as the canvas shows them (its apron cut off).
+FUNCTION TC_source& (li AS INTEGER)
+    DIM img AS LONG, w AS LONG, h AS LONG, ax AS LONG, ay AS LONG
+    TC_source& = -1
+    w = SCRN.canvasW&: h = SCRN.canvasH&
+    IF w < 1 _ORELSE h < 1 _ORELSE LAYERS(li).imgHandle& >= -1 THEN EXIT FUNCTION
+    img = _NEWIMAGE(w, h, 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    ax = LAYERS(li).apronW%: ay = LAYERS(li).apronH%
+    _DONTBLEND img
+    _PUTIMAGE (0, 0), LAYERS(li).imgHandle&, img, (ax, ay)-(ax + w - 1, ay + h - 1)
+    _BLEND img
+    TC_source& = img
+END FUNCTION
+
+''
+' The dialog. TRUE = CONVERT (the options in TC, the cells in TC_OUT).
+FUNCTION TC_dialog% (li AS INTEGER)
+    DIM ctx AS DIALOG_CTX, k AS LONG, hov AS INTEGER, nm AS STRING, oldDest AS LONG, hint AS STRING
+    DIM qa AS STRING, qaWas AS STRING, dirty AS INTEGER
+
+    TC_SRC_LAYER = li
+    IF TC_SRC < -1 THEN _FREEIMAGE TC_SRC
+    TC_SRC = TC_source&(li)
+    IF TC_SRC >= -1 THEN EXIT FUNCTION
+    TC_run
+
+    TC_LAST_RESULT = 0
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, EXPL_W, 480
+    TC_IS_OPEN = TRUE
+    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: TC_layout ctx, "": _DEST oldDest
+    IF TC_H <> ctx.h THEN
+        _FREEIMAGE ctx.imgHandle
+        ctx.h = TC_H
+        ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
+        ctx.y = (SCRN.h& - ctx.h) \ 2
+        IF ctx.y < 0 THEN ctx.y = 0
+        oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    END IF
+
+    DO
+        DIALOG_poll_mouse ctx
+        dirty = FALSE
+
+        ' ===== keys =====
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            SELECT CASE k
+                CASE 13: ctx.done = TRUE: ctx.result = TRUE
+                CASE 27: ctx.done = TRUE: ctx.result = FALSE
+                CASE 9: TC.kind = (TC.kind + 1) MOD 3: dirty = TRUE ' Tab: the next kind
+            END SELECT
+        LOOP
+
+        ' ===== mouse =====
+        hov = EXPL_at%(ctx.mx, ctx.my)
+        nm = "": IF hov THEN nm = EXPL_CNM(hov)
+        IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
+        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO ctx.done = 0 THEN
+            ctx.justClicked = FALSE
+            IF EXPL_CDIS(hov) = 0 THEN
+                SELECT CASE nm
+                    CASE "CONVERT": ctx.done = TRUE: ctx.result = TRUE
+                    CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                    CASE ELSE: dirty = TC_click%(nm)
+                END SELECT
+            END IF
+        END IF
+        IF dirty THEN TC_run
+
+        hint = TC_hint$(nm)
+
+        ' ===== draw =====
+        DIALOG_draw_frame ctx, "CONVERT TO " + TC_kind_name$(TC.kind)
+        _FONT ctx.fontH
+        DIALOG_draw_close ctx
+        TC_layout ctx, hint
+
+        ' --- QA (DOCK_DUMP): <dump>.tconv ---
+        IF LEN(DOCK_DUMP_PATH) THEN
+            qa = TC_qa_lines$(ctx)
+            IF qa <> qaWas THEN TC_qa_write qa: qaWas = qa
+        END IF
+
+        DIALOG_blit ctx
+        _LIMIT CFG.FPS_DIALOG%
+    LOOP UNTIL ctx.done
+
+    TC_LAST_RESULT = _IIF(ctx.result, 1, 0)
+    TC_IS_OPEN = FALSE
+    IF LEN(DOCK_DUMP_PATH) THEN TC_qa_write TC_qa_lines$(ctx)
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    IF TC_PREV < -1 THEN _FREEIMAGE TC_PREV
+    TC_PREV = -1
+    IF TC_SRC < -1 THEN _FREEIMAGE TC_SRC
+    TC_SRC = -1
+    TC_dialog% = ctx.result
+END FUNCTION
+
+FUNCTION TC_kind_name$ (kind AS INTEGER)
+    SELECT CASE kind
+        CASE TC_ASCII: TC_kind_name$ = "ASCII"
+        CASE TC_PETSCII: TC_kind_name$ = "PETSCII"
+        CASE ELSE: TC_kind_name$ = "ANSI"
+    END SELECT
+END FUNCTION
+
+''
+' A click on control nm: TRUE when the options changed (convert again).
+FUNCTION TC_click% (nm AS STRING)
+    DIM r AS INTEGER, stepCols AS INTEGER
+    r = TRUE
+    stepCols = _IIF(TC_COLS >= 40, 4, 1)
+    SELECT CASE nm
+        CASE "K:ANSI": TC.kind = TC_ANSI
+        CASE "K:ASCII": TC.kind = TC_ASCII
+        CASE "K:PETSCII": TC.kind = TC_PETSCII
+        CASE "COLS-": TC.cols = _MAX(4, TC_COLS - stepCols)
+        CASE "COLS+": TC.cols = _MIN(TM_MAX_COLS, TC_COLS + stepCols)
+        CASE "FIT": TC.cols = 0
+        CASE "F:16": TC.font8 = FALSE
+        CASE "F:8": TC.font8 = TRUE
+        CASE "F:UP": TC.shifted = FALSE
+        CASE "F:LO": TC.shifted = TRUE
+        CASE "SAT-": TC.sat = _MAX(0, TC.sat - 0.25)
+        CASE "SAT+": TC.sat = _MIN(3, TC.sat + 0.25)
+        CASE "CON-": TC.con = _MAX(0.5, CINT(TC.con * 10 - 1) / 10)
+        CASE "CON+": TC.con = _MIN(2, CINT(TC.con * 10 + 1) / 10)
+        CASE "SHADE-": TC.shading = _MAX(0, TC.shading - 0.25)
+        CASE "SHADE+": TC.shading = _MIN(2, TC.shading + 0.25)
+        CASE "SMOOTH-": TC.smooth = _MAX(0, TC.smooth - 0.25)
+        CASE "SMOOTH+": TC.smooth = _MIN(3, TC.smooth + 0.25)
+        CASE "DETAIL-": TC.detail = _MAX(0, TC.detail - 0.25)
+        CASE "DETAIL+": TC.detail = _MIN(5, TC.detail + 0.25)
+        CASE "HALVES": TC.halves = NOT TC.halves
+        CASE "SH1": TC.shade1 = NOT TC.shade1
+        CASE "SH2": TC.shade2 = NOT TC.shade2
+        CASE "SH3": TC.shade3 = NOT TC.shade3
+        CASE "ICE": TC.ice = NOT TC.ice
+        CASE "PURE-": TC.purity = _MAX(0, CINT(TC.purity * 10 - 1) / 10)
+        CASE "PURE+": TC.purity = _MIN(1, CINT(TC.purity * 10 + 1) / 10)
+        CASE "BGAUTO": TC.bgAuto = NOT TC.bgAuto: IF TC.bgAuto = 0 THEN TC.bg = TC_BG
+        CASE "BG-": TC.bg = (TC.bg + 15) MOD 16
+        CASE "BG+": TC.bg = (TC.bg + 1) MOD 16
+        CASE "A:COLOUR": TC.aflags = TC.aflags XOR TC_AF_COLOUR
+        CASE "A:INVERT": TC.aflags = TC.aflags XOR TC_AF_INVERT
+        CASE "A:UPPER": TC.aflags = TC.aflags XOR TC_AF_UPPER
+        CASE "A:BLOCKS": TC.aflags = TC.aflags XOR TC_AF_BLOCKS
+        CASE "A:BOX": TC.aflags = TC.aflags XOR TC_AF_BOX
+        CASE "A:CONTROL": TC.aflags = TC.aflags XOR TC_AF_CONTROL
+        CASE ELSE: r = FALSE
+    END SELECT
+    TC_click% = r
+END FUNCTION
+
+''
+' A "LABEL  [-] value [+]" row; the buttons pre + "-" / pre + "+".
+SUB TC_stepper (ctx AS DIALOG_CTX, pre AS STRING, x AS INTEGER, y AS INTEGER, label AS STRING, v AS STRING, dis AS INTEGER)
+    DIM bx AS INTEGER
+    COLOR _IIF(dis, THEME.DIALOG_button_disabled_fg~&, THEME.DIALOG_label_fg~&)
+    _UPRINTSTRING (x, EXPL_ty%(y)), UCASE$(label)
+    bx = x + 110
+    EXPL_button ctx, pre + "-", bx, y, 22, "-", dis
+    COLOR _IIF(dis, THEME.DIALOG_button_disabled_fg~&, THEME.DIALOG_label_fg~&)
+    _UPRINTSTRING (bx + 28 + (44 - _UPRINTWIDTH(v)) \ 2, EXPL_ty%(y)), v
+    EXPL_button ctx, pre + "+", bx + 78, y, 22, "+", dis
+END SUB
+
+FUNCTION TC_num$ (v AS SINGLE)
+    DIM r AS STRING
+    r = _TRIM$(STR$(CINT(v * 100) / 100))
+    IF LEFT$(r, 1) = "." THEN r = "0" + r
+    TC_num$ = r
+END FUNCTION
+
+''
+' Draw the dialog's controls (registering them: EXPL_CN ...) and set TC_H.
+SUB TC_layout (ctx AS DIALOG_CTX, hint AS STRING)
+    DIM x0 AS INTEGER, xr AS INTEGER, y AS INTEGER, yTop AS INTEGER, bw AS INTEGER, t AS STRING, w AS INTEGER
+    DIM ascii AS LONG
+    EXPL_CN = 0
+    x0 = EXPL_X0: xr = EXPL_W - EXPL_X0
+    y = THEME.DIALOG_title_height% + 6
+    COLOR THEME.DIALOG_label_fg~&
+    t = "LAYER " + CHR$(34) + RTRIM$(LAYERS(TC_SRC_LAYER).label) + CHR$(34) + " BECOMES TEXT ART: A NEW TEXTMODE LAYER ABOVE IT"
+    _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), t
+    y = y + EXPL_HEAD + 8
+    yTop = y
+
+    ' --- the kind ---
+    w = EXPL_group%(ctx, "K:", x0, y, "ANSI|ASCII|PETSCII", "ANSI|ASCII|PETSCII", TC_kind_name$(TC.kind), "000")
+    y = y + EXPL_ROW + 6
+
+    ' --- COLUMNS / the font ---
+    TC_stepper ctx, "COLS", x0, y, "COLUMNS", _TRIM$(STR$(TC_COLS)), FALSE
+    EXPL_button ctx, "FIT", x0 + 210, y, EXPL_fit_w%("FIT", 40), "FIT", (TC.cols = 0)
+    y = y + EXPL_ROW
+    COLOR THEME.DIALOG_toggle_fg~&
+    t = _TRIM$(STR$(TC_COLS)) + " X" + STR$(TC_ROWS) + " CELLS, " + _TRIM$(STR$(CLNG(TC_COLS) * TC_GW)) + " X" + STR$(CLNG(TC_ROWS) * TC_GH) + " PX"
+    _UPRINTSTRING (x0, EXPL_ty%(y)), t
+    y = y + EXPL_ROW
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "FONT"
+    IF TC.kind = TC_PETSCII THEN
+        w = EXPL_group%(ctx, "F:", x0 + 110, y, "UP|LO", "UPPER CASE|LOWER CASE", _IIF(TC.shifted, "LO", "UP"), "00")
+    ELSE
+        w = EXPL_group%(ctx, "F:", x0 + 110, y, "16|8", "8X16|8X8", _IIF(TC.font8, "8", "16"), "00")
+    END IF
+    y = y + EXPL_ROW + 8
+    TC_stepper ctx, "SAT", x0, y, "SATURATION", TC_num$(TC.sat), FALSE: y = y + EXPL_ROW
+    TC_stepper ctx, "CON", x0, y, "CONTRAST", TC_num$(TC.con), FALSE: y = y + EXPL_ROW + 8
+
+    ' --- the kind's options ---
+    SELECT CASE TC.kind
+        CASE TC_ANSI
+            TC_stepper ctx, "SHADE", x0, y, "SHADING", TC_num$(TC.shading), FALSE: y = y + EXPL_ROW
+            TC_stepper ctx, "SMOOTH", x0, y, "SMOOTH", TC_num$(TC.smooth), FALSE: y = y + EXPL_ROW
+            TC_stepper ctx, "DETAIL", x0, y, "DETAIL", TC_num$(TC.detail), (TC.halves = 0): y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "SH1", x0, y, "LIGHT SHADE", TC.shade1, FALSE): y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "SH2", x0, y, "MEDIUM SHADE", TC.shade2, FALSE): y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "SH3", x0, y, "DARK SHADE", TC.shade3, FALSE): y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "HALVES", x0, y, "HALF BLOCKS", TC.halves, FALSE): y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "ICE", x0, y, "ICE COLOURS (BRIGHT BACKGROUNDS)", TC.ice, FALSE): y = y + EXPL_ROW
+        CASE TC_PETSCII
+            TC_stepper ctx, "PURE", x0, y, "ALL GLYPHS", _TRIM$(STR$(CINT(TC.purity * 100))) + "%", FALSE: y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "BGAUTO", x0, y, "PICK THE SCREEN COLOUR", TC.bgAuto, FALSE): y = y + EXPL_ROW
+            TC_stepper ctx, "BG", x0, y, "SCREEN COLOUR", _TRIM$(STR$(_IIF(TC.bgAuto, TC_BG, TC.bg))), TC.bgAuto
+            LINE (x0 + 216, EXPL_by%(y))-(x0 + 216 + EXPL_BOX, EXPL_by%(y) + EXPL_BOX), TC_PAL(_IIF(TC.bgAuto, TC_BG, TC.bg)), BF
+            LINE (x0 + 216, EXPL_by%(y))-(x0 + 216 + EXPL_BOX, EXPL_by%(y) + EXPL_BOX), THEME.DIALOG_field_border~&, B
+            y = y + EXPL_ROW
+        CASE ELSE
+            ascii = TC.aflags
+            w = EXPL_check%(ctx, "A:COLOUR", x0, y, "COLOUR", (ascii AND TC_AF_COLOUR) <> 0, FALSE): y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "A:INVERT", x0, y, "INVERT", (ascii AND TC_AF_INVERT) <> 0, FALSE): y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "A:UPPER", x0, y, "CHARACTERS 128-255", (ascii AND TC_AF_UPPER) <> 0, FALSE): y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "A:BLOCKS", x0, y, "BLOCKS AND SHADES", (ascii AND TC_AF_BLOCKS) <> 0, FALSE): y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "A:BOX", x0, y, "BOX DRAWING", (ascii AND TC_AF_BOX) <> 0, FALSE): y = y + EXPL_ROW
+            w = EXPL_check%(ctx, "A:CONTROL", x0, y, "CONTROL CHARACTERS 0-31", (ascii AND TC_AF_CONTROL) <> 0, FALSE): y = y + EXPL_ROW
+    END SELECT
+
+    ' --- the preview (right): the cells, fit in the box (TC_run) ---
+    LINE (TC_PV_X - 1, yTop - 1)-(TC_PV_X + TC_PV_W, yTop + TC_PV_H), THEME.DIALOG_list_bg~&, BF
+    IF TC_PREV < -1 THEN _PUTIMAGE (TC_PV_X + (TC_PV_W - _WIDTH(TC_PREV)) \ 2, yTop + (TC_PV_H - _HEIGHT(TC_PREV)) \ 2), TC_PREV
+    LINE (TC_PV_X - 1, yTop - 1)-(TC_PV_X + TC_PV_W, yTop + TC_PV_H), THEME.DIALOG_list_border~&, B
+    COLOR THEME.DIALOG_toggle_fg~&
+    t = "PREVIEW" + STR$(TC_MS) + " MS"
+    IF TC.kind = TC_PETSCII THEN t = t + ", SCREEN COLOUR" + STR$(TC_BG)
+    _UPRINTSTRING (TC_PV_X, EXPL_ty%(yTop + TC_PV_H + 4)), t
+    y = _MAX(y, yTop + TC_PV_H + 4 + EXPL_ROW) + 4
+
+    ' --- the hint + CONVERT / CANCEL ---
+    LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
+    y = y + 6
+    COLOR THEME.DIALOG_toggle_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(hint)
+    y = y + EXPL_ROW
+    bw = EXPL_fit_w%("CONVERT", 72)
+    EXPL_button ctx, "CANCEL", xr - bw, y, bw, "CANCEL", FALSE
+    EXPL_button ctx, "CONVERT", xr - bw * 2 - 6, y, bw, "CONVERT", FALSE
+    TC_H = y + EXPL_ROW + 8
+END SUB
+
+FUNCTION TC_hint$ (nm AS STRING)
+    DIM r AS STRING
+    SELECT CASE nm
+        CASE "K:ANSI": r = "ANSI: SHADES AND HALF BLOCKS IN 16 COLOURS, A FOREGROUND AND BACKGROUND A CELL (TAB: NEXT KIND)"
+        CASE "K:ASCII": r = "ASCII: CHARACTERS BY HOW MUCH INK THEY HAVE (TAB: NEXT KIND)"
+        CASE "K:PETSCII": r = "PETSCII: C=64 GLYPHS AND COLOURS ON ONE SCREEN COLOUR (TAB: NEXT KIND)"
+        CASE "COLS-", "COLS+": r = "FEWER / MORE COLUMNS; THE ROWS KEEP THE PICTURE'S SHAPE"
+        CASE "FIT": r = "AS MANY COLUMNS AS FIT THE CANVAS AT THE FONT'S SIZE"
+        CASE "F:16", "F:8": r = "THE CELL: 8 X 16 (VGA) OR 8 X 8 (80 X 50)"
+        CASE "F:UP", "F:LO": r = "THE C=64 SET: UPPER CASE + GRAPHICS, OR LOWER CASE"
+        CASE "SAT-", "SAT+": r = "MORE COLOUR BEFORE MATCHING: MUTED PICTURES REACH THE 16 COLOURS (1 = AS IT IS)"
+        CASE "CON-", "CON+": r = "MORE CONTRAST BEFORE MATCHING (1 = AS IT IS)"
+        CASE "SHADE-", "SHADE+": r = "0-1: HOW FAR FROM A SOLID COLOUR BEFORE A CELL IS SHADED; ABOVE 1 EVERYTHING IS TEXTURED"
+        CASE "SMOOTH-", "SMOOTH+": r = "HIGHER: FEWER SHADES THAT MIX TWO DIFFERENT HUES"
+        CASE "DETAIL-", "DETAIL+": r = "HIGHER: MORE HALF BLOCKS ON EDGES (SHARPER)"
+        CASE "SH1", "SH2", "SH3": r = "THE SHADE CHARACTERS THE CONVERTER MAY USE"
+        CASE "HALVES": r = "UPPER / LOWER / LEFT / RIGHT HALF BLOCKS: TWO COLOURS A CELL"
+        CASE "ICE": r = "ICE: BACKGROUNDS 8-15 TOO (ELSE ONLY 0-7, AS DOS SHOWS THEM)"
+        CASE "PURE-", "PURE+": r = "0%: BLOCK GLYPHS ONLY; 100%: THE WHOLE SET ON EQUAL TERMS"
+        CASE "BGAUTO": r = "THE SCREEN COLOUR THAT FITS THE PICTURE BEST"
+        CASE "BG-", "BG+": r = "THE SCREEN COLOUR (C=64 ORDER)"
+        CASE "A:COLOUR": r = "EACH CHARACTER IN ITS NEAREST COLOUR (ELSE ONE INK)"
+        CASE "A:INVERT": r = "INVERSE: THE CHARACTER IN THE PAPER COLOUR ON A COLOURED CELL"
+        CASE "A:UPPER", "A:BLOCKS", "A:BOX", "A:CONTROL": r = "MORE CHARACTERS TO CHOOSE FROM (MORE TONES)"
+        CASE "CONVERT": r = "MAKE THE TEXTMODE LAYER (ENTER)"
+        CASE "CANCEL": r = "LEAVE THE LAYERS AS THEY ARE (ESC)"
+        CASE ELSE: r = "THE PREVIEW FOLLOWS EVERY CHANGE"
+    END SELECT
+    TC_hint$ = r
+END FUNCTION
+
+''
+' The new TEXTMODE layer from TC_OUT, above the source (one undo).
+SUB TC_make_layer
+    DIM li AS INTEGER, s AS INTEGER, cells AS STRING, i AS LONG, n AS LONG, c AS LONG, p AS LONG
+    DIM bright AS INTEGER, fl AS INTEGER, kind AS INTEGER, bgc AS INTEGER, nm AS STRING
+    n = CLNG(TC_COLS) * TC_ROWS
+    IF n < 1 _ORELSE UBOUND(TC_OUT) < n - 1 THEN EXIT SUB
+    IF TC_SRC_LAYER >= 1 _ANDALSO TC_SRC_LAYER <= MAX_LAYERS THEN CURRENT_LAYER% = TC_SRC_LAYER ' (a new layer goes above the current one)
+    li = LAYERS_new_text%(0, 0)
+    IF li < 1 THEN STATUS_flash "CONVERT TO: NO ROOM FOR ANOTHER LAYER": EXIT SUB
+    s = LAYERS(li).textDataIdx%
+    SELECT CASE TC.kind
+        CASE TC_PETSCII: kind = TM_KIND_PETSCII
+        CASE TC_ASCII: kind = TM_KIND_ASCII
+        CASE ELSE: kind = TM_KIND_ANSI
+    END SELECT
+    nm = RTRIM$(LAYERS(TC_SRC_LAYER).label) + " " + TC_kind_name$(TC.kind)
+    LAYERS(li).label = LEFT$(nm, 64)
+    TM_on s, TC_COLS, TC_ROWS, TC_GW, TC_GH, kind
+    TM_FONT(s) = TC_font_name$: TM(s).fontIdx = -1
+    TM_pal_kind s
+    cells = SPACE$(n * TM_CELL_BYTES)
+    p = 1
+    FOR i = 0 TO n - 1
+        c = TC_OUT(i)
+        fl = 0: IF c AND TC_CELL_CLEAR THEN fl = TM_F_EMPTY
+        bgc = _SHR(c, 16) AND 255
+        IF fl = 0 _ANDALSO bgc >= 8 _ANDALSO kind = TM_KIND_ANSI THEN bright = TRUE
+        MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(c AND 255, _SHR(c, 8) AND 255, bgc, fl)
+        p = p + TM_CELL_BYTES
+    NEXT i
+    TM_CELLS(s) = cells
+    TM(s).ice = bright
+    IF kind = TM_KIND_PETSCII THEN
+        TM(s).bgMode = TM_BG_ONE
+        MID$(TM(s).scrBg, 1, 1) = CHR$(TC_BG)
+    END IF
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s
+    ' a grid bigger than the canvas: the canvas grows to it (asked first)
+    IF CLNG(TC_COLS) * TC_GW > SCRN.canvasW& _ORELSE CLNG(TC_ROWS) * TC_GH > SCRN.canvasH& THEN TM_fit_canvas s
+    HISTORY_record_layer_add LAYERS(li).historyId&, li, LAYERS(li).zIndex%, "Convert to " + TC_kind_name$(TC.kind)
+    LAYERS_select li
+    LAYERS(li).contentDirty% = TRUE
+    TEXT_LAYER_DATA(s).dirty = TRUE
+    TM_begin_edit li ' (as an opened text-art file: ready to touch up)
+    INVALIDATE_scene
+    SOUND_play SND_LAYER_OP
+    STATUS_flash "CONVERTED TO " + TC_kind_name$(TC.kind) + ":" + STR$(TC_COLS) + " X" + STR$(TC_ROWS) + " CELLS"
+    _LOGINFO "TC_make_layer: " + TC_kind_name$(TC.kind) + STR$(TC_COLS) + " x" + STR$(TC_ROWS) + " from layer" + STR$(TC_SRC_LAYER) + " -> layer" + STR$(li)
+END SUB
+
+''
+' QA (DOCK_DUMP): <dump>.tconv -
+'   TCD open result kind cols rows gw gh bg ms sat con (kind TC_*; sat / con x 100)
+'   TCS cells glyphs clear                            (the result: cells, distinct glyphs, clear cells)
+'   TCC name x y w h dis                              (every control, viewport px, while open)
+FUNCTION TC_qa_lines$ (ctx AS DIALOG_CTX)
+    DIM r AS STRING, lf AS STRING, i AS LONG, n AS LONG, nClear AS LONG, nGlyph AS INTEGER
+    DIM seen(0 TO 255) AS INTEGER
+    lf = CHR$(10)
+    r = "TCD" + DOCK_n$(-(TC_IS_OPEN <> 0)) + DOCK_n$(TC_LAST_RESULT) + DOCK_n$(TC.kind) + DOCK_n$(TC_COLS) + DOCK_n$(TC_ROWS) + DOCK_n$(TC_GW) + DOCK_n$(TC_GH) + DOCK_n$(TC_BG) + DOCK_n$(TC_MS) + DOCK_n$(CINT(TC.sat * 100)) + DOCK_n$(CINT(TC.con * 100)) + lf
+    n = CLNG(TC_COLS) * TC_ROWS
+    IF n > 0 _ANDALSO UBOUND(TC_OUT) >= n - 1 THEN
+        FOR i = 0 TO n - 1
+            IF TC_OUT(i) AND TC_CELL_CLEAR THEN
+                nClear = nClear + 1
+            ELSEIF seen(TC_OUT(i) AND 255) = 0 THEN
+                seen(TC_OUT(i) AND 255) = TRUE: nGlyph = nGlyph + 1
+            END IF
+        NEXT i
+    END IF
+    r = r + "TCS" + DOCK_n$(n) + DOCK_n$(nGlyph) + DOCK_n$(nClear) + lf
+    IF TC_IS_OPEN THEN
+        FOR i = 1 TO EXPL_CN
+            r = r + "TCC " + EXPL_CNM(i) + DOCK_n$(ctx.x + EXPL_CX(i)) + DOCK_n$(ctx.y + EXPL_CY(i)) + DOCK_n$(EXPL_CW(i)) + DOCK_n$(EXPL_CH(i)) + DOCK_n$(-(EXPL_CDIS(i) <> 0)) + lf
+        NEXT i
+    END IF
+    TC_qa_lines$ = r
+END FUNCTION
+
+SUB TC_qa_write (txt AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".tconv" FOR OUTPUT AS #f
+    PRINT #f, txt;
+    CLOSE #f
+END SUB

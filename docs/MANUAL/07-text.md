@@ -186,6 +186,33 @@ A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64
 
 TEXTMODE layers are saved in `.draw` files like any other layer.
 
+### Converting a picture to text art
+
+Any picture layer (an image, an AI layer, a pasted photo) can become text art: right-click it in the Layers panel and pick **CONVERT TO ANSI...**, **CONVERT TO ASCII...** or **CONVERT TO PETSCII...** (also **Layer → CONVERT TO**, or the command palette). It is the other way from **RASTERIZE TEXT**: the picture stays, and a new TEXTMODE layer is made above it, ready to edit. One Ctrl+Z takes it away again.
+
+The dialog shows a live preview of the result, redrawn after every change:
+
+- **ANSI / ASCII / PETSCII** (or Tab) picks the kind:
+  - **ANSI** matches each cell with a foreground, a background and a shade (░ ▒ ▓ █) or a half block (▀ ▄ ▌ ▐), in the 16 DOS colours;
+  - **ASCII** picks each cell's character by how much ink it has, light to dark;
+  - **PETSCII** picks one screen colour for the whole picture, then the best C=64 character and colour for each 8 × 8 cell.
+- **COLUMNS** sets how fine the text is. **FIT** (the start) gives as many columns as fit the canvas at the font's size, so the text covers the picture exactly. With more columns the rows follow the picture's shape, and the canvas grows to fit (DRAW asks first).
+- **FONT** is 8 × 16 or 8 × 8 for ANSI / ASCII, and upper case or lower case for PETSCII.
+- **SATURATION** and **CONTRAST** change the picture before matching. Muted or dark pictures (a lot of AI art) come out grey at 1: raise the saturation to reach the 16 colours.
+- **ANSI:**
+  - **SHADING:** from 0 to 1, how far a cell can be from a solid colour before it is shaded; above 1, everything is textured.
+  - **SMOOTH:** higher means fewer shades that mix two different colours.
+  - **DETAIL:** higher puts more half blocks on edges.
+  - Checkboxes for the shade characters, **HALF BLOCKS**, and **ICE COLOURS** (bright backgrounds).
+- **PETSCII:** **ALL GLYPHS** runs from 0% (block characters only, the chunky look) to 100% (the whole set), and the screen colour is picked for you unless you set it.
+- **ASCII:**
+  - **COLOUR** gives each character its nearest colour, and **INVERT** gives inverse video.
+  - By default only the printable characters are used. **CHARACTERS 128-255**, **BLOCKS AND SHADES**, **BOX DRAWING** and **CONTROL CHARACTERS** add more characters, and so more tones.
+
+See-through parts of the picture become empty cells, so whatever is under them still shows.
+
+The converters are ports of the ones in kaleidotron.
+
 > 🎨 **Try it — a BBS welcome screen**
 > 1. Text tool → `[TEXTMODE]` → ANSI, 80X25 → click the canvas.
 > 2. `Alt+1` (blue background), then `Alt+B` at the top left, arrow across and down, `Alt+B`, `Alt+F` to fill a banner.

@@ -1,0 +1,57 @@
+// DEV/textconv/unit.cpp - the picture -> text art matchers (native/textconv.h, R4-49) without DRAW:
+//   g++ -std=c++17 -O2 -Inative -o /tmp/tc-unit DEV/textconv/unit.cpp && /tmp/tc-unit
+// ANSI: a flat colour = a full block, a top / bottom split = a half block, see-through = clear,
+// a mid grey = a shade with a legal (0-7) background; PETSCII: the screen colour picked and a
+// half glyph; ASCII: dark -> light = sparse -> dense glyphs, white ink on black; adjust: saturation.
+#include "textconv.h"
+#include <cstdio>
+static uint32_t EGA[16]={0x000000,0x0000AA,0x00AA00,0x00AAAA,0xAA0000,0xAA00AA,0xAA5500,0xAAAAAA,0x555555,0x5555FF,0x55FF55,0x55FFFF,0xFF5555,0xFF55FF,0xFFFF55,0xFFFFFF};
+int fails=0;
+#define CHECK(c,msg) do{ if(!(c)){printf("FAIL %s\n",msg);fails++;} else printf("ok   %s\n",msg);}while(0)
+int main(){
+  const int W=64,H=64; std::vector<uint32_t> img(W*H);
+  // 1 solid red -> full block fg 4 (or space bg 4)
+  for(auto&p:img)p=0xFFAA0000;
+  float prm[8]={1,0.5f,0.3f,0,1,1,1,1}; std::vector<int32_t> out(8*4);
+  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
+  int c=out[0]; CHECK(((c&255)==219&&((c>>8)&255)==4)||((c&255)==32&&((c>>16)&255)==4),"ansi: solid red = red block");
+  // 2 top white / bottom black inside each cell row (16px cells) -> half block 223 or 220
+  for(int y=0;y<H;y++)for(int x=0;x<W;x++)img[y*W+x]=((y%16)<8)?0xFFFFFFFF:0xFF000000;
+  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
+  c=out[5]; CHECK((c&255)==223||(c&255)==220,"ansi: top/bottom split = half block");
+  // 3 transparent -> clear bit
+  for(auto&p:img)p=0;
+  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
+  CHECK(out[3]&(1<<24),"ansi: transparent = clear");
+  // 4 50% grey dither between black and white (non-ice) -> a shade or grey
+  for(auto&p:img)p=0xFF7F7F7F;
+  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
+  c=out[0]; printf("     grey cell: ch %d fg %d bg %d\n",c&255,(c>>8)&255,(c>>16)&255);
+  CHECK(((c>>16)&255)<8,"ansi: non-iCE bg in 0-7");
+  // synthetic 8x8 font: 32 space, 160 full, 98 lower half, 226 upper half? use own codes
+  std::vector<uint8_t> G(256*64,0);
+  for(int i=0;i<64;i++)G[160*64+i]=1;
+  for(int i=32;i<64;i++)G[98*64+i]=1;      // lower half
+  for(int i=0;i<64;i++)G[65*64+i]=((i%8)+(i/8))%2; // checker, non-block
+  // PETSCII: blue bg everywhere with red lower half cells
+  for(int y=0;y<H;y++)for(int x=0;x<W;x++)img[y*W+x]=((y%8)>=4)?0xFFAA0000:0xFF0000AA;
+  std::vector<int32_t> po(8*8); int32_t bg=-9;
+  gj_tc_petscii((intptr_t)img.data(),W,H,8,8,8,8,(intptr_t)G.data(),(intptr_t)EGA,16,1.0f,-1,0,(intptr_t)po.data(),(intptr_t)&bg);
+  c=po[9]; printf("     petscii bg %d cell ch %d fg %d\n",bg,c&255,(c>>8)&255);
+  CHECK((bg==1&&(c&255)==98&&((c>>8)&255)==4)||(bg==4),"petscii: blue bg, red lower half glyph");
+  // ASCII: gradient black->white across, flags colour off
+  std::vector<uint8_t> A(256*64,0);
+  for(int k=32;k<127;k++){int n=(k-32)*64/95; for(int i=0;i<n;i++)A[k*64+i]=1;}
+  for(int y=0;y<H;y++)for(int x=0;x<W;x++){int v=x*255/(W-1); img[y*W+x]=0xFF000000|(v<<16)|(v<<8)|v;}
+  std::vector<int32_t> ao(8*8);
+  gj_tc_ascii((intptr_t)img.data(),W,H,8,8,8,8,(intptr_t)A.data(),(intptr_t)EGA,16,0,-1,-1,0,0,0,(intptr_t)ao.data());
+  printf("     ascii row:"); for(int i=0;i<8;i++)printf(" %d",ao[i]&255); printf(" fg %d bg %d\n",(ao[7]>>8)&255,(ao[7]>>16)&255);
+  CHECK((ao[0]&255)<(ao[7]&255)&&((ao[7]>>8)&255)==15&&((ao[7]>>16)&255)==0,"ascii: dark->light = sparse->dense white on black");
+  // adjust: saturation 0 = grey, contrast 1 / saturation 1 = unchanged
+  uint32_t px2[2]={0xFFAA0000u,0x80336699u};
+  gj_tc_adjust((intptr_t)px2,2,1,1.0f,1.0f);
+  CHECK(px2[0]==0xFFAA0000u&&px2[1]==0x80336699u,"adjust: 1 / 1 leaves the pixels");
+  gj_tc_adjust((intptr_t)px2,2,1,0.0f,1.0f);
+  CHECK(((px2[0]>>16)&255)==((px2[0]>>8)&255)&&((px2[0]>>8)&255)==(px2[0]&255)&&(px2[1]>>24)==0x80,"adjust: saturation 0 = grey, alpha kept");
+  printf(fails?"FAILED %d\n":"ALL OK\n",fails); return fails;
+}

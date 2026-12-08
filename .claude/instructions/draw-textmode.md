@@ -200,6 +200,28 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   has a TEXTMODE category, and ALL SUPPORTED lists the text-art types (FILE_DIALOG's
   `FD_FILTER_ENTRY.pattern` is 512 long since: at 128 the list was cut and `.nfo .diz .txt`
   vanished). A 300,000-line `.txt` opens capped (an alert says so).
+- **CONVERT TO > ANSI / ASCII / PETSCII** (R4-49, Rick 2026-12-08: "right click on the AI layer,
+  convert to > ASCII, ANSI, PETSCII", like kaleidotron): `GUI/TEXTCONV.BI/BM` (`TC_`) + the matchers
+  in `native/textconv.h` (-O3, ported from kaleidotron's `src/thumb.rs`: `gj_tc_ansi` =
+  `ansi_shade_grid` - joint fg / bg / shade search, half blocks with the detail reward, chroma
+  penalty, bg 0-7 unless iCE; `gj_tc_petscii` = `petscii_grid` - one global bg (least block-only
+  error, or forced), per cell every glyph x nearest fg, non-block penalty from purity; `gj_tc_ascii`
+  = `ascii_grid` / `ascii_ramp` - coverage ramp from the font, one glyph per coverage count, scaled
+  to the ramp's range, light ink on dark paper; `gj_tc_adjust` saturation / contrast first;
+  `gj_tc_render` + `gj_tc_shrink` the preview). Each box-shrinks the layer (alpha weighted) to the
+  grid's pixels (cols * cellW x rows * cellH), so the glyph masks are the TEXTMODE atlas
+  (`TM_ATLAS_BITS`, copied into a `_MEMNEW` block). Out: int32 per cell `ch | fg << 8 | bg << 16`,
+  bit 24 = see-through (-> `TM_F_EMPTY`). Actions 2830-2832 (`TC_ACT_ANSI` + `TC_*`; command
+  palette "LAYER: Convert to ..."), the layer right-click menu (`TC_can_convert%`: pixels, not a
+  group / symbol child / TEXTMODE layer) and Layer > CONVERT TO flyout. `TC_dialog%` (EXPL_
+  controls; options in `TC` for the session, `TC_defaults` = kaleidotron's: shading 1, smooth 0.5,
+  detail 0.3, purity 1, ASCII printable + colour), `TC_make_layer`: `LAYERS_new_text%` above the
+  source (`CURRENT_LAYER%` = it first), `TM_on` + font + `TM_pal_kind`, cells, iCE when a bright
+  bg, PETSCII `TM_BG_ONE` + scrBg 0, `TM_fit_canvas` only when the grid is bigger than the canvas,
+  `HISTORY_record_layer_add` (one undo), `TM_begin_edit`. Grid: FIT = canvas \ cell (the picture
+  stretched by under a cell to fill it); COLUMNS n = rows from the picture's shape. QA dump
+  `<dump>.tconv`: `TCD open result kind cols rows gw gh bg ms sat con`, `TCS cells glyphs clear`,
+  `TCC name x y w h dis`. Tests: `DEV/textconv/unit.cpp`, `QA/tests/textmode-convert.sh`.
 - **Save** (R4-47, Rick 2026-12-08): `SAVE_image` (Ctrl+S) on a document whose file is text art
   (`TM_is_text_save_ext%`: `.ans .asc .bin .xb .xbin .seq .txt .nfo .diz`) with a TEXTMODE layer
   (`TM_save_slot%`: edited / current, else the first) writes it back through `SAVE_text_write%`
