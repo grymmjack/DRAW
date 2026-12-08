@@ -220,6 +220,42 @@ b = "TM01" + MID$(d, 5, 20) + MID$(d, 31)
 q = TM_deserialize&(3, b, 1)
 check "a TM01 block still reads (FREE)", STR$(q = LEN(b) + 1) + STR$(TM(3).bgMode) + STR$(TM_ch%(3, 1, 0)), STR$(TRUE) + STR$(TM_BG_FREE) + STR$(65)
 
+' --- half-blocks (R4-32): a cell as two pixels, Moebius's rules ---
+DIM hu AS INTEGER, hd AS INTEGER
+TM_on 4, 3, 2, 8, 16, TM_KIND_ANSI
+TM_hb_get 4, 0, 0, hu, hd
+check "hb: an empty cell is clear both halves", STR$(hu) + STR$(hd), STR$(TM_HB_CLEAR) + STR$(TM_HB_CLEAR)
+check "hb: paint the top half", STR$(TM_hb_set%(4, 0, 0, 12)), STR$(TRUE)
+check "hb: top only = 223 FG 12 on a clear BG", STR$(TM_ch%(4, 0, 0)) + STR$(TM_fg%(4, 0, 0)) + STR$(TM_flags%(4, 0, 0)), STR$(223) + STR$(12) + STR$(TM_F_CLEARBG)
+check "hb: the same again changes nothing", STR$(TM_hb_set%(4, 0, 0, 12)), STR$(FALSE)
+hu = TM_hb_set%(4, 0, 1, 1)
+check "hb: + bottom blue = 223 bright red on blue", STR$(TM_ch%(4, 0, 0)) + STR$(TM_fg%(4, 0, 0)) + STR$(TM_bg%(4, 0, 0)) + STR$(TM_flags%(4, 0, 0)), STR$(223) + STR$(12) + STR$(1) + STR$(0)
+TM_hb_get 4, 0, 0, hu, hd
+check "hb: reads back 12 / 1", STR$(hu) + STR$(hd), STR$(12) + STR$(1)
+hu = TM_hb_set%(4, 1, 0, 2): hu = TM_hb_set%(4, 1, 1, 14)
+check "hb: a bright bottom goes in FG (220 yellow on green)", STR$(TM_ch%(4, 1, 0)) + STR$(TM_fg%(4, 1, 0)) + STR$(TM_bg%(4, 1, 0)), STR$(220) + STR$(14) + STR$(2)
+hu = TM_hb_set%(4, 2, 0, 9): hu = TM_hb_set%(4, 2, 1, 14)
+check "hb: two brights, no iCE: the bottom dimmed", STR$(TM_ch%(4, 2, 0)) + STR$(TM_fg%(4, 2, 0)) + STR$(TM_bg%(4, 2, 0)), STR$(223) + STR$(9) + STR$(6)
+TM(4).ice = TRUE: hu = TM_hb_set%(4, 2, 1, 14)
+check "hb: iCE: a bright BG", STR$(TM_ch%(4, 2, 0)) + STR$(TM_fg%(4, 2, 0)) + STR$(TM_bg%(4, 2, 0)), STR$(223) + STR$(9) + STR$(14)
+TM(4).ice = FALSE
+hu = TM_hb_set%(4, 0, 1, 12)
+check "hb: both halves one colour = a full block", STR$(TM_ch%(4, 0, 0)) + STR$(TM_fg%(4, 0, 0)), STR$(219) + STR$(12)
+hu = TM_hb_set%(4, 0, 0, TM_HB_CLEAR)
+check "hb: top erased = 220 on a clear BG", STR$(TM_ch%(4, 0, 0)) + STR$(TM_fg%(4, 0, 0)) + STR$(TM_flags%(4, 0, 0)), STR$(220) + STR$(12) + STR$(TM_F_CLEARBG)
+hu = TM_hb_set%(4, 0, 1, TM_HB_CLEAR)
+check "hb: both erased = an empty cell", STR$(TM_flags%(4, 0, 0)), STR$(TM_F_EMPTY)
+TM_put 4, 0, 1, 65, 7, 4, 0 ' an A, grey on red
+hu = TM_hb_set%(4, 0, 2, 10)
+check "hb: a glyph cell: the other half is its BG", STR$(TM_ch%(4, 0, 1)) + STR$(TM_fg%(4, 0, 1)) + STR$(TM_bg%(4, 0, 1)), STR$(223) + STR$(10) + STR$(4)
+check "hb: off the grid does nothing", STR$(TM_hb_set%(4, 5, 0, 1)) + STR$(TM_hb_set%(4, 0, 4, 1)) + STR$(TM_hb_set%(4, 0, -1, 1)), STR$(FALSE) + STR$(FALSE) + STR$(FALSE)
+TM_put 4, 1, 1, 32, 7, 3, 0 ' a space on cyan
+TM_hb_get 4, 1, 1, hu, hd
+check "hb: a space = its BG both halves", STR$(hu) + STR$(hd), STR$(3) + STR$(3)
+TM_HB_G(4, TM_HB_UP) = 226: TM_HB_G(4, TM_HB_DN) = 98: TM_HB_G(4, TM_HB_FULL) = 160 ' (a C=64's screen codes)
+hu = TM_hb_set%(4, 2, 2, 5) ' (cell 2, 1: its top)
+check "hb: the slot's own glyphs (PETSCII)", STR$(TM_ch%(4, 2, 1)) + STR$(TM_fg%(4, 2, 1)), STR$(226) + STR$(5)
+
 PRINT "textmode-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1
 SYSTEM 0

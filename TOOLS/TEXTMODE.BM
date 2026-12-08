@@ -86,6 +86,7 @@ SUB TM_on (slot AS INTEGER, cols AS INTEGER, rows AS INTEGER, cellW AS INTEGER, 
     TM_FONT(slot) = ""
     TM_SAUCE(slot) = "": TM_LAST_EXPORT(slot) = ""
     TM_pal_kind slot
+    TM_HB_G(slot, TM_HB_UP) = 223: TM_HB_G(slot, TM_HB_DN) = 220: TM_HB_G(slot, TM_HB_FULL) = 219
     TM_CELLS(slot) = TM_fill_cells$(TM_blank_cell$, CLNG(TM(slot).cols) * TM(slot).rows)
 END SUB
 
@@ -737,4 +738,79 @@ SUB TM_bg_mode_set (slot AS INTEGER, m AS INTEGER)
     END IF
     TM(slot).bgMode = m
 END SUB
+
+
+' ---------------------------------------------------------------------------
+' Half-blocks (R4-32, Rick 2026-12-07: "use halfblock mode for the tools like
+' rect, circle, etc. like in moebius"): the drawing tools paint a cell's top or
+' bottom half. As Moebius's doc.get_half_block / set_half_block: a cell drawn
+' with a half-block glyph, a full block or a blank reads as its two colours;
+' any other glyph reads as its BG both halves (painting one half replaces it).
+' ---------------------------------------------------------------------------
+
+''
+' A BG cell colour i can be: 0-7, or any with iCE colours / PETSCII.
+FUNCTION TM_hb_bg_ok% (slot AS INTEGER, i AS INTEGER)
+    TM_hb_bg_ok% = (i >= 0 _ANDALSO i < 8) _ORELSE TM(slot).ice _ORELSE TM(slot).kind = TM_KIND_PETSCII
+END FUNCTION
+
+''
+' Cell (c, r)'s two halves: up, dn = palette indices, TM_HB_CLEAR for none.
+SUB TM_hb_get (slot AS INTEGER, c AS INTEGER, r AS INTEGER, up AS INTEGER, dn AS INTEGER)
+    DIM cell AS STRING, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER
+    up = TM_HB_CLEAR: dn = TM_HB_CLEAR
+    IF TM_in%(slot, c, r) = FALSE THEN EXIT SUB
+    cell = TM_cell$(slot, c, r)
+    ch = ASC(cell, 1): fg = ASC(cell, 2): bg = ASC(cell, 3): fl = ASC(cell, 4)
+    IF fl AND TM_F_EMPTY THEN EXIT SUB
+    IF fl AND TM_F_CLEARBG THEN bg = TM_HB_CLEAR
+    SELECT CASE ch
+        CASE TM_HB_G(slot, TM_HB_FULL): up = fg: dn = fg
+        CASE TM_HB_G(slot, TM_HB_UP): up = fg: dn = bg
+        CASE TM_HB_G(slot, TM_HB_DN): up = bg: dn = fg
+        CASE ELSE ' (a blank, or a glyph: its BG - a glyph in its BG colour is a solid cell)
+            up = bg: dn = bg
+            IF ch <> 32 _ANDALSO ch <> 0 _ANDALSO ch <> 255 _ANDALSO fg = bg THEN up = fg: dn = fg
+    END SELECT
+END SUB
+
+''
+' Cell (c, r) = halves up, dn (palette indices, TM_HB_CLEAR for none), in the
+' fewest glyphs: both clear = an empty cell, both one colour = a full block,
+' one clear = that half's glyph on a clear BG, two colours = a half glyph with
+' the one a BG can be as the BG (without iCE: 0-7; when neither can, the bottom
+' shows dimmed, as on a real screen).
+SUB TM_hb_put (slot AS INTEGER, c AS INTEGER, r AS INTEGER, up AS INTEGER, dn AS INTEGER)
+    IF TM_in%(slot, c, r) = FALSE THEN EXIT SUB
+    IF up < 0 _ANDALSO dn < 0 THEN
+        TM_put_cell slot, c, r, TM_blank_cell$
+    ELSEIF up = dn THEN
+        TM_put slot, c, r, TM_HB_G(slot, TM_HB_FULL), up, 0, 0
+    ELSEIF up < 0 THEN
+        TM_put slot, c, r, TM_HB_G(slot, TM_HB_DN), dn, 0, TM_F_CLEARBG
+    ELSEIF dn < 0 THEN
+        TM_put slot, c, r, TM_HB_G(slot, TM_HB_UP), up, 0, TM_F_CLEARBG
+    ELSEIF TM_hb_bg_ok%(slot, dn) THEN
+        TM_put slot, c, r, TM_HB_G(slot, TM_HB_UP), up, dn, 0
+    ELSEIF TM_hb_bg_ok%(slot, up) THEN
+        TM_put slot, c, r, TM_HB_G(slot, TM_HB_DN), dn, up, 0
+    ELSE
+        TM_put slot, c, r, TM_HB_G(slot, TM_HB_UP), up, dn AND 7, 0
+    END IF
+END SUB
+
+''
+' Paint half-block (x, y) - column x, half-row y (row y \ 2, the top half when
+' y is even) - colour col (TM_HB_CLEAR erases it). FALSE when it was that already.
+FUNCTION TM_hb_set% (slot AS INTEGER, x AS INTEGER, y AS INTEGER, col AS INTEGER)
+    DIM r AS INTEGER, up AS INTEGER, dn AS INTEGER, was AS STRING
+    IF y < 0 THEN EXIT FUNCTION
+    r = y \ 2
+    IF TM_in%(slot, x, r) = FALSE THEN EXIT FUNCTION
+    was = TM_cell$(slot, x, r)
+    TM_hb_get slot, x, r, up, dn
+    IF y MOD 2 = 0 THEN up = col ELSE dn = col
+    TM_hb_put slot, x, r, up, dn
+    TM_hb_set% = (TM_cell$(slot, x, r) <> was)
+END FUNCTION
 

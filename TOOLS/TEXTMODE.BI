@@ -67,6 +67,16 @@ DIM SHARED TM_FONT(1 TO TM_POOL) AS STRING   ' FONT_LIST display name ("QB64 8x1
 DIM SHARED TM_SAUCE(1 TO TM_POOL) AS STRING  ' the SAUCE record as fields (TM_sauce_get$ / _set)
 DIM SHARED TM_LAST_EXPORT(1 TO TM_POOL) AS STRING ' where [EXPORT] last wrote it: [EDITOR...] opens that file (TOOLS/TEXTMODE-IO)
 DIM SHARED TM_PAL(1 TO TM_POOL, 0 TO TM_PAL_N - 1) AS _UNSIGNED LONG
+' Half-blocks (R4-32, Moebius's half-block mode): a cell as two "pixels", top
+' and bottom. The glyphs that draw them: TM_HB_UP (top half inked), TM_HB_DN,
+' TM_HB_FULL - CP437 223 / 220 / 219 (TM_on); a PETSCII font's own codes are
+' found in its glyphs (TEXTMODE-HB's TM_hb_glyphs). A half's colour is a
+' palette index, TM_HB_CLEAR = nothing (the layers under it show).
+CONST TM_HB_UP = 0
+CONST TM_HB_DN = 1
+CONST TM_HB_FULL = 2
+CONST TM_HB_CLEAR = -1
+DIM SHARED TM_HB_G(1 TO TM_POOL, 0 TO 2) AS INTEGER
 
 ' CP437 glyph maps for flips / rotation (TM_glyph_maps_init): the glyph that looks
 ' like c mirrored left-right, top-bottom, or turned a quarter clockwise.
