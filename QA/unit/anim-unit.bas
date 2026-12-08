@@ -169,7 +169,7 @@ check "flags back, still no frames", STR$(r) + STR$(ANIM_LF_get%(7)) + STR$(ANIM
 ANIM_LF_set 7, 0
 check "flag 0 drops the entry", STR$(ANIM_LF_N) + STR$(ANIM_LF_get%(7)) + STR$(ANIM_LF_get%(9)), STR$(1) + STR$(0) + STR$(3)
 r = ANIM_set_layout%(16, 16, 0, 0): ANIM.count = 4: ANIM_set_hold 2, 3: s = ANIM_serialize$
-ANIM_reset: r = ANIM_deserialize%(s)
+CALL ANIM_reset: r = ANIM_deserialize%(s)
 check "with frames and holds", STR$(r) + STR$(ANIM.count) + STR$(ANIM_hold%(2)) + STR$(ANIM_LF_get%(9)), STR$(TRUE) + STR$(4) + STR$(3) + STR$(3)
 r = ANIM_deserialize%(LEFT$(s, LEN(s) - 3))
 check "truncated flags: frames load, the cut entry is left out", STR$(r) + STR$(ANIM.count) + STR$(ANIM_LF_N), STR$(TRUE) + STR$(4) + STR$(0)
@@ -234,7 +234,7 @@ check "never shorter than the canvas", STR$(ANIM_sheet_h&(1)), STR$(50)
 SCRN.canvasH = 32
 
 ' --- ANIM_apply_plan: holds follow their frames ---
-ANIM_reset: r = ANIM_set_layout%(16, 16, 0, 0): ANIM.count = 4: ANIM.wanted = 4: ANIM.current = 2
+CALL ANIM_reset: r = ANIM_set_layout%(16, 16, 0, 0): ANIM.count = 4: ANIM.wanted = 4: ANIM.current = 2
 ANIM_set_hold 1, 2: ANIM_set_hold 2, 3: ANIM_set_hold 3, 4: ANIM_set_hold 4, 5
 r = ANIM_plan%(ANIM_OP_DUPLICATE, pc, pcur): ANIM_apply_plan pc, pcur
 check "duplicate: count / wanted / current", STR$(ANIM.count) + STR$(ANIM.wanted) + STR$(ANIM.current), STR$(5) + STR$(5) + STR$(3)
@@ -322,7 +322,7 @@ check "the selection and holds go with their frames", sel$ + " h" + _TRIM$(STR$(
 ANIM_SEL_click 1, FALSE, FALSE
 r = ANIM_plan%(ANIM_OP_INSERT_BEFORE, pc, pcur): ANIM_apply_plan pc, pcur
 check "an inserted frame is not selected; the old one moves on", sel$, "2"
-ANIM_reset: check "a new document: nothing selected", STR$(ANIM_SEL_count%), STR$(0)
+CALL ANIM_reset: check "a new document: nothing selected", STR$(ANIM_SEL_count%), STR$(0)
 
 ' --- the lightbox's total (2.4) ---
 r = ANIM_set_layout%(16, 16, 0, 0): ANIM.count = 7: ANIM.wanted = 7: ANIM.current = 3
@@ -342,7 +342,7 @@ ANIM_SEL_click 6, FALSE, FALSE: ANIM_SEL_click 7, FALSE, TRUE
 check "6-7 cut: current is the last frame left", plan$(ANIM_OP_DELETE_SEL), "5 5:1 2 3 4 5"
 ANIM_SEL_click 1, FALSE, FALSE: ANIM_SEL_click 7, FALSE, TRUE
 check "all of them: refused", plan$(ANIM_OP_DELETE_SEL), "refused"
-ANIM_SEL_clear: ANIM.current = 3: ANIM_COUNT_TO = 2
+CALL ANIM_SEL_clear: ANIM.current = 3: ANIM_COUNT_TO = 2
 check "insert 2 after frame 3", plan$(ANIM_OP_INSERT_N), "9 4:1 2 3 0 0 4 5 6 7"
 ANIM.current = 7: ANIM_COUNT_TO = 1
 check "insert 1 after the last", plan$(ANIM_OP_INSERT_N), "8 8:1 2 3 4 5 6 7 0"
@@ -350,7 +350,7 @@ ANIM_COUNT_TO = 0: check "insert 0: refused", plan$(ANIM_OP_INSERT_N), "refused"
 ANIM_COUNT_TO = ANIM_MAX_FRAMES: check "insert past the most frames: refused", plan$(ANIM_OP_INSERT_N), "refused"
 
 ' --- tags (4.4) ---
-ANIM_reset: r = ANIM_set_layout%(16, 16, 0, 0): ANIM.count = 8: ANIM.wanted = 8: ANIM.current = 1
+CALL ANIM_reset: r = ANIM_set_layout%(16, 16, 0, 0): ANIM.count = 8: ANIM.wanted = 8: ANIM.current = 1
 r = ANIM_TG_put%("walk", 2, 4): check "tag walk 2-4", tags$, "walk 2 4"
 r = ANIM_TG_put%(" run ", 6, 5): check "tag run 6-5: trimmed, in order", tags$, "walk 2 4|run 5 6"
 r = ANIM_TG_put%("WALK", 3, 7): check "the same name (any case) moves it", tags$, "WALK 3 7|run 5 6"
@@ -365,7 +365,7 @@ ANIM_SEL_click 7, FALSE, TRUE: check "selection 5-7: no tag", STR$(ANIM_TG_selec
 s = ANIM_serialize$
 check "saved as v4", STR$(CVI(LEFT$(s, 2))), STR$(ANIM_CHUNK_VERSION_TAGS)
 r = ANIM_deserialize%(s): check "tags back after a load", tags$, "WALK 3 7|run 5 6"
-ANIM_SEL_clear: ANIM.current = 4
+CALL ANIM_SEL_clear: ANIM.current = 4
 r = ANIM_plan%(ANIM_OP_INSERT_BEFORE, pc, pcur): ANIM_apply_plan pc, pcur
 check "a frame put inside a tag joins it", tags$, "WALK 3 8|run 6 7"
 ANIM.current = 1: r = ANIM_plan%(ANIM_OP_DELETE, pc, pcur): ANIM_apply_plan pc, pcur
@@ -382,7 +382,7 @@ check "no tags: not v4", STR$(CVI(LEFT$(ANIM_serialize$, 2)) = ANIM_CHUNK_VERSIO
 ANIM_reset
 
 ' --- frame notes (4.5) ---
-ANIM_reset: r = ANIM_set_layout%(16, 16, 0, 0): ANIM.count = 6: ANIM.wanted = 6: ANIM.current = 1
+CALL ANIM_reset: r = ANIM_set_layout%(16, 16, 0, 0): ANIM.count = 6: ANIM.wanted = 6: ANIM.current = 1
 check "no notes: not v5", STR$(CVI(LEFT$(ANIM_serialize$, 2)) = ANIM_CHUNK_VERSION_NOTES), STR$(FALSE)
 ANIM_NT_set 2, "  foot " + CHR$(9) + "down  ": ANIM_NT_set 5, "ka-"
 check "notes set (trimmed, control characters dropped)", notes$, "2=foot down|5=ka-"
@@ -398,30 +398,30 @@ ANIM.current = 1: r = ANIM_plan%(ANIM_OP_REVERSE, pc, pcur): ANIM_apply_plan pc,
 check "reversed: the notes go with their frames", notes$, "2=ka-|6=foot down"
 ANIM.current = 2: r = ANIM_plan%(ANIM_OP_DELETE, pc, pcur): ANIM_apply_plan pc, pcur
 check "a frame deleted: its note goes", notes$, "5=foot down"
-ANIM_reset: check "a new document: no notes", STR$(LEN(ANIM_NOTE(5))), STR$(0)
+CALL ANIM_reset: check "a new document: no notes", STR$(LEN(ANIM_NOTE(5))), STR$(0)
 
 ' --- soundtrack (L.1) ---
-ANIM_reset: r = ANIM_set_layout%(16, 16, 0, 0): ANIM.count = 6: ANIM.wanted = 6: ANIM.current = 1
+CALL ANIM_reset: r = ANIM_set_layout%(16, 16, 0, 0): ANIM.count = 6: ANIM.wanted = 6: ANIM.current = 1
 r = ANIM_SC_add%("/tmp/a b/beat.ogg", 1, 0, 250, 0)
 s = ANIM_serialize$: check "a soundtrack: saved as v6", STR$(CVI(LEFT$(s, 2))), STR$(ANIM_CHUNK_VERSION_SOUND)
-ANIM_SC_clear: r = ANIM_deserialize%(s): check "the soundtrack back after a load", ANIM_SC_text$, "1:0+250~0 beat.ogg"
+CALL ANIM_SC_clear: r = ANIM_deserialize%(s): check "the soundtrack back after a load", ANIM_SC_text$, "1:0+250~0 beat.ogg"
 check "  its path whole", ANIM_SC_PATH(1), "/tmp/a b/beat.ogg"
 ANIM_NT_set 2, "hit": r = ANIM_TG_put%("go", 1, 3): s = ANIM_serialize$: r = ANIM_deserialize%(s)
 check "with notes and tags: all three back", ANIM_SC_text$ + " " + notes$ + " " + tags$, "1:0+250~0 beat.ogg 2=hit go 1 3"
-ANIM_reset: check "a new document: no soundtrack", "[" + ANIM_SC_text$ + "]" + STR$(ANIM_SC_N), "[] 0"
+CALL ANIM_reset: check "a new document: no soundtrack", "[" + ANIM_SC_text$ + "]" + STR$(ANIM_SC_N), "[] 0"
 
 ' --- sound clips and tracks (F6) ---
-ANIM_reset: r = ANIM_set_layout%(16, 16, 0, 0): ANIM.count = 6: ANIM.wanted = 6: ANIM.current = 1
+CALL ANIM_reset: r = ANIM_set_layout%(16, 16, 0, 0): ANIM.count = 6: ANIM.wanted = 6: ANIM.current = 1
 r = ANIM_SC_add%("/s/a.wav", 1, 0, 0, 0): ANIM_SC_FMS(1) = 1000
 r = ANIM_SC_add%("/s/b.wav", 2, 500, 100, 300)
 check "two clips on two tracks", ANIM_SC_text$ + STR$(ANIM_SC_track_n%), "1:0+0~0 a.wav 2:500+100~300 b.wav 2"
 check "  where they end", STR$(ANIM_SC_end&(1)) + STR$(ANIM_SC_end&(2)), " 1000 800"
 s = ANIM_serialize$: check "  saved as v7", STR$(CVI(LEFT$(s, 2))), STR$(ANIM_CHUNK_VERSION_SNDCLIPS)
-ANIM_SC_clear: r = ANIM_deserialize%(s): check "  both back after a load", ANIM_SC_text$, "1:0+0~0 a.wav 2:500+100~300 b.wav"
+CALL ANIM_SC_clear: r = ANIM_deserialize%(s): check "  both back after a load", ANIM_SC_text$, "1:0+0~0 a.wav 2:500+100~300 b.wav"
 ANIM_SC_FMS(1) = 1000
 r = ANIM_SC_split%(1, 400): check "split a.wav at 400", STR$(r) + " " + ANIM_SC_text$, " 3 1:0+0~400 a.wav 1:400+400~0 a.wav 2:500+100~300 b.wav"
 check "  not at its start", STR$(ANIM_SC_split%(1, 0)), " 0"
-ANIM_SC_clear: r = ANIM_SC_add%("/s/a.wav", 1, 0, 0, 0): ANIM_SC_FMS(1) = 1000
+CALL ANIM_SC_clear: r = ANIM_SC_add%("/s/a.wav", 1, 0, 0, 0): ANIM_SC_FMS(1) = 1000
 r = ANIM_SC_cut%(1, 200, 300): check "cut 200..300 out of a.wav: two pieces, nothing moves", STR$(r) + " " + ANIM_SC_text$, "-1 1:0+0~200 a.wav 1:300+300~0 a.wav"
 r = ANIM_SC_copy%(1, 100, 400): check "  copy 100..400: the two pieces, from the span start", STR$(r) + STR$(ANIM_SCB_SPAN) + STR$(ANIM_SCB_AT(1)) + STR$(ANIM_SCB_IN(1)) + STR$(ANIM_SCB_LEN(1)) + STR$(ANIM_SCB_AT(2)) + STR$(ANIM_SCB_IN(2)) + STR$(ANIM_SCB_LEN(2)), " 2 300 0 100 100 200 300 100"
 r = ANIM_SC_paste%(3, 900): check "  paste at 900 on track 3", STR$(r) + " " + ANIM_SC_text$, " 3 1:0+0~200 a.wav 1:300+300~0 a.wav 3:900+100~100 a.wav 3:1100+300~100 a.wav"
@@ -429,10 +429,10 @@ r = ANIM_SC_paste%(1, 0): check "  paste on track 1 at 0 writes over 0..300", ST
 r = ANIM_SC_cut%(3, 0, 5000): check "cut all of track 3", STR$(r) + " " + ANIM_SC_text$, "-1 1:0+100~100 a.wav 1:200+300~100 a.wav 1:300+300~0 a.wav"
 check "  nothing there: no change", STR$(ANIM_SC_cut%(3, 0, 5000)), " 0"
 ANIM_SC_copy_clip 1: check "copy a whole clip (to the end)", STR$(ANIM_SCB_N) + STR$(ANIM_SCB_SPAN) + STR$(ANIM_SCB_LEN(1)), " 1 700 0"
-ANIM_SC_clear: r = ANIM_SC_add%("/s/a.wav", 1, 0, 50, 0)
+CALL ANIM_SC_clear: r = ANIM_SC_add%("/s/a.wav", 1, 0, 50, 0)
 s = ANIM_serialize$: check "one clip from frame 1 to the end: still v6", STR$(CVI(LEFT$(s, 2))), STR$(ANIM_CHUNK_VERSION_SOUND)
 ANIM_SC_AT(1) = 40: s = ANIM_serialize$: check "  later than frame 1: v7", STR$(CVI(LEFT$(s, 2))), STR$(ANIM_CHUNK_VERSION_SNDCLIPS)
-ANIM_SC_clear: r = ANIM_deserialize%(s): check "  back at 40 ms", ANIM_SC_text$, "1:40+50~0 a.wav"
+CALL ANIM_SC_clear: r = ANIM_deserialize%(s): check "  back at 40 ms", ANIM_SC_text$, "1:40+50~0 a.wav"
 
 ' --- Detect Frames (5.3) ---
 check "4 sprites in 64 px: 16 wide, no gutter", dt$(sheet$(4, 16, 0, 0, 3, 10), sheet$(1, 16, 0, 0, 2, 12)), "16x16 g0 m0"

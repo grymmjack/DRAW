@@ -36,7 +36,7 @@ CONST CMD_CAT_IMAGE  = 15
 
 ' Command structure
 TYPE CMD_OBJ
-    name      AS STRING * 48 ' Display name
+    label     AS STRING * 48 ' Display name
     hotkey    AS STRING * 24 ' Hotkey display (e.g., "Ctrl+S")
     category  AS INTEGER     ' Category constant
     action_id AS INTEGER     ' Unique action ID for execution

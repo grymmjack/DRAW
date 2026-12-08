@@ -35,7 +35,7 @@ END TYPE
 
 ' A single active guide line to render
 TYPE SG_GUIDE_LINE
-    pos    AS INTEGER ' Canvas-pixel position of the guide line
+    at     AS INTEGER ' Canvas-pixel position of the guide line
     active AS INTEGER ' TRUE if this guide is active this frame
 END TYPE
 

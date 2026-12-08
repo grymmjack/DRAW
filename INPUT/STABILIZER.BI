@@ -92,7 +92,7 @@ TYPE PSPD_OBJ
     slowGain  AS SINGLE  ' gain at rest (0.1..1)
     fastGain  AS SINGLE  ' gain at fastSpeed and above (1..5)
     fastSpeed AS SINGLE  ' screen px / s where the gain reaches fastGain
-    smooth    AS SINGLE  ' 0..1: how much the speed is smoothed
+    smoothing AS SINGLE  ' 0..1: how much the speed is smoothed
     ' state
     speed     AS SINGLE  ' smoothed speed (screen px / s)
     gain      AS SINGLE  ' the gain at that speed

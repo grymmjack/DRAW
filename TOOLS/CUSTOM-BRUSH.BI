@@ -17,7 +17,7 @@ $INCLUDEONCE
 
 TYPE CUSTOM_BRUSH_OBJ
     ACTIVE                AS INTEGER        ' Whether a custom brush is loaded
-    WIDTH                 AS INTEGER        ' Current brush width in pixels
+    WIDE                  AS INTEGER        ' Current brush width in pixels
     HEIGHT                AS INTEGER        ' Current brush height in pixels
     ORIG_WIDTH            AS INTEGER        ' Original brush width (for reset)
     ORIG_HEIGHT           AS INTEGER        ' Original brush height (for reset)
@@ -40,7 +40,7 @@ DIM SHARED CUSTOM_BRUSH AS CUSTOM_BRUSH_OBJ
 ' Stashed custom brush state — saved when switching to non-brush paint modes
 TYPE CUSTOM_BRUSH_STASH_OBJ
     VALID            AS INTEGER ' Whether a stashed brush exists
-    WIDTH            AS INTEGER
+    WIDE             AS INTEGER
     HEIGHT           AS INTEGER
     ORIG_WIDTH       AS INTEGER
     ORIG_HEIGHT      AS INTEGER

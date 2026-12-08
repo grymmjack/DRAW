@@ -274,7 +274,7 @@ SUB UI_handle_keyboard
                 COACH.detectNoise     = chkNoise
 
                 statusMsg = "Analyzing..."
-                UI_render: _DISPLAY ' Show status before blocking analysis
+                CALL UI_render: _DISPLAY ' Show status before blocking analysis
                 COACH_run_analysis
                 IF COACH.issueCount = 0 THEN
                     statusMsg = "All clear! No issues found"

@@ -69,7 +69,7 @@ TYPE DRAW_LAYER
     visible           AS INTEGER     ' Visibility toggle
     isSelected        AS INTEGER     ' Currently selected layer
     lastSelected      AS INTEGER     ' Previous selection state
-    name              AS STRING * 64 ' Layer name (max controlled by CFG.LAYER_NAME_MAX_LEN%)
+    label             AS STRING * 64 ' Layer name (max controlled by CFG.LAYER_NAME_MAX_LEN%)
     opacity           AS INTEGER     ' Layer opacity (0-255, 255 = opaque)
     opacityLock       AS INTEGER     ' Opacity lock (draw only on non-transparent pixels)
     blendMode         AS INTEGER     ' Blend mode (see BLEND_* constants, default BLEND_NORMAL)
@@ -175,7 +175,7 @@ TYPE LAYER_PANEL_OBJ
     panelY1          AS INTEGER             ' Top of the panel's rect (set by the layout, SCREEN_compute_layout)
     slotW            AS INTEGER             ' width of the rect the layout gave it (0 = not laid out: use width)
     panelY2          AS INTEGER             ' Bottom of the panel's rect, inclusive (0 = not laid out yet)
-    width            AS INTEGER             ' Panel width in pixels (mirrors CFG.LAYER_PANEL_WIDTH)
+    wide             AS INTEGER             ' Panel width in pixels (mirrors CFG.LAYER_PANEL_WIDTH)
 END TYPE
 
 ' Global layer state
