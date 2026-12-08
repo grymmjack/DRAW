@@ -15,12 +15,13 @@
 #   5 Ellipse: an outline, its middle clear
 #   6 Brush: a stroke of halves; live while the button is down (R4-32d), one undo step
 #   7 a plain pixel layer: drawing there leaves the TEXTMODE cells alone
+#   8 MyPaint: live halves too (R4-32f), one undo step
 #
 # Dump: TMHG slot cols rows cellW cellH startX startY up dn full; TMHR row
 # |cells (2 chars a cell: top, bottom - 0-F, "." clear, "##" a glyph);
 # CANVAS w h; CANVR x y w h; HIST current count.
 # QA-TIMEOUT: 200
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_ANSI_FG=-1 TEXTMODE_ANSI_BG=-1
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_ANSI_FG=-1 TEXTMODE_ANSI_BG=-1 MYPAINT_BRUSH=ASSETS/BRUSHES/MYPAINT/classic/marker_fat.myb MYPAINT_SIZE=0 MYPAINT_SIZE_FROM_BRUSH=FALSE
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
@@ -187,6 +188,24 @@ if grep -q '^TMHG ' "$DK_DUMP"; then
 else
     fail "could not select the TEXTMODE layer again (layers panel at $P_X,$P_Y)"
 fi
+
+# 8 MyPaint, live too (last: its palette docks in and stays, moving the canvas) (R4-32f): halves while the button is down, one undo step
+dk_park; key question; wait_for 1.0 "command palette"; type_text "MyPaint Brush Tool"; wait_for 0.6 "filtered"; key Return; wait_for 1.0 "MyPaint"; dk_park; dk_settle
+geo # the MyPaint palette docks in and the canvas moves
+# the palette takes room and the canvas's left edge goes off-screen: start where it shows
+M0=0; while (( M0 < 60 )); do hxy "$M0" 17; (( VX >= 170 )) && break; M0=$(( M0 + 1 )); done
+M1=$(( M0 + 1 )); M5=$(( M0 + 5 )); M8=$(( M0 + 8 ))
+[[ "$(hb_run "$M0" "$M8" 17)" == "........." ]] || fail "MyPaint: half-row 17 at $M0..$M8 not empty to start [$(hb_run "$M0" "$M8" 17)]"
+hxy "$M0" 17; mouse_down "$VX" "$VY"; sleep 0.2
+for (( x = M1; x <= M8; x++ )); do hxy "$x" 17; hover "$VX" "$VY"; sleep 0.12; done
+sleep 0.4; dk_settle; screenshot "halfblock-mypaint-held"
+MLIVE=$(hb_run "$M1" "$M5" 17)
+mouse_up; wait_for 0.6 "let go"; dk_park; dk_settle
+[[ "$MLIVE" =~ ^[0-9A-F]{5}$ ]] && pass "MyPaint, button still down: the stroke shows as halves already [$MLIVE] ($M1..$M5)" || fail "MyPaint live: [$MLIVE] while held ($M1..$M5)"
+MDONE=$(hb_run "$M1" "$M5" 17)
+key ctrl+z; wait_for 0.6 "undo"; dk_park; dk_settle
+[[ "$MDONE" =~ ^[0-9A-F]{5}$ && "$(hb_run "$M0" "$M8" 17)" == "........." ]] && pass "... it lands [$MDONE] and one Ctrl+Z takes it all" || fail "MyPaint: landed [$MDONE], after undo [$(hb_run "$M0" "$M8" 17)]"
+key ctrl+y; wait_for 0.6 "redo"; dk_park; dk_settle
 assert_no_crash
 assert_window_exists
 draw_quit; draw_settle
