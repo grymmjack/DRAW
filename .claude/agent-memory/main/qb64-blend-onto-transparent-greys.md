@@ -74,3 +74,13 @@ was darker than the commit.
   repeated colours that are not layer pixels (palette / drawer data, e.g. a30000ff, so a
   shifted 0000ffa3) - assert on the run you expect, never on 'only these runs'.
 
+
+**Printed glyphs and `_MAPTRIANGLE` (R4-87 / R4-88, 2026-12-09, [Linux] probe):** a blended
+`_PRINTSTRING` / `_UPRINTSTRING` or `_MAPTRIANGLE` onto alpha-0 pixels mixes every soft
+(antialiased) pixel with the RGB under it - black on an empty pixel. No straight-over variant
+exists for these, so tint instead: before the blended draw, give the empty pixels in its box the
+colour at alpha 0 (`TL_tint_clear img, x1, y1, x2, y2, col`, GUI/TEXT-LAYER.BM), and afterwards put
+the ones still empty back to 0 (`TL_tint_reset img`: other code compares empty pixels with 0). A
+glyph mask printed into its own image: `CLS , col AND &HFFFFFF` instead of `CLS , 0`. Probe (red
+"O", DejaVu Sans 32, mask then map): 138 / 140 edge px dark untinted, 132 mask-only, 120
+layer-only, 0 with both. Blend rounding may give FE for FF.
