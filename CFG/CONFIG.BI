@@ -268,6 +268,7 @@ TYPE DRAW_CONFIG
     SCALE_RATIO_MIXER               AS SINGLE         ' color mixer chrome
     SCALE_RATIO_DIALOG              AS SINGLE         ' generic modal dialog chrome
     SCALE_RATIO_ABOUT               AS SINGLE         ' about dialog
+    SCALE_RATIO_NEW_IMAGE           AS SINGLE         ' File > New's NEW IMAGE dialog
     SCALE_RATIO_PALETTE_PICKER      AS SINGLE         ' palette picker dialog
     SCALE_RATIO_FD_FONT             AS SINGLE         ' modal file dialog font
     SCALE_RATIO_FD_ICON             AS SINGLE         ' modal file dialog icons

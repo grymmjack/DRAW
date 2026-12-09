@@ -38,6 +38,7 @@ TYPE SCALE_OBJ
     mixer         AS INTEGER ' color mixer chrome
     dialog        AS INTEGER ' generic modal dialog chrome
     about         AS INTEGER ' about dialog
+    newImage      AS INTEGER ' File > New's NEW IMAGE dialog
     palettePicker AS INTEGER ' palette picker dialog
     fdFont        AS INTEGER ' modal file dialog font
     fdIcon        AS INTEGER ' modal file dialog icons

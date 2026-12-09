@@ -59,6 +59,9 @@ else
         wait_for 0.5 "still saving"
     done
     wait_for 1.0 "saved"
+    # not saved in 120 s: show what is on screen (a prompt? the key lost?) - [Windows] 2026-12-09
+    [[ "$(python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" get "$CB_DIR/big.png" drRc 2>/dev/null)" =~ ^01 ]] \
+        || screenshot "canvas-recording-big-not-saved"
     info "saved after $w waits: chunks $(python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" types "$CB_DIR/big.png" 2>&1 | tr '\n' ' ' | cut -c1-200)"
     draw_quit
     draw_settle

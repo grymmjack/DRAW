@@ -15,6 +15,9 @@ OPTION _EXPLICITARRAY
 ' Set when a dialog absorbs a window-close request; DRAW.BAS acts on it once
 ' the modal loop has unwound.
 DIM SHARED DIALOG_EXIT_PENDING%
+' A window resize / maximize while a DIALOG_ modal is up (DIALOG_poll_mouse):
+' the target size and the time of its last _RESIZE, snapped once it settles
+DIM SHARED DLG_RS_PENDING%, DLG_RS_W&, DLG_RS_H&, DLG_RS_T#
 
 TYPE DIALOG_CTX
     imgHandle    AS LONG    ' Offscreen buffer (_NEWIMAGE)
@@ -23,6 +26,8 @@ TYPE DIALOG_CTX
     w            AS INTEGER ' Buffer dimensions
     h            AS INTEGER
     scale        AS INTEGER ' Copy of SCRN.displayScale%
+    want         AS INTEGER ' the scale the dialog asked for (DIALOG_init_scaled) - a resize fits it again from this
+    fs           AS SINGLE  ' window px per dialog px as drawn: scale, or less than 1 when even 1x is wider / taller than the window (DIALOG_fit_to_window)
     fontH        AS LONG    ' Loaded font handle
     mx           AS INTEGER ' Mouse X relative to dialog top-left
     my           AS INTEGER ' Mouse Y relative to dialog top-left
