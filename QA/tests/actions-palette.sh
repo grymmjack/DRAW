@@ -417,7 +417,10 @@ pick_scale 21
 grep -q '^ACTIONS_PANEL_SCALE=1\b' "$QA_CFG" && pass "ACTIONS_PANEL_SCALE=1 saved" || fail "saved '$(grep '^ACTIONS_PANEL_SCALE' "$QA_CFG")'"
 # (at display scale 1 - the Mac's QA pin - 1x IS the Auto size: no surface of its own, the
 # same title bar; 2026-12-09 these four checks failed there for that reason alone)
-if (( ${DISPLAY_SCALE:-2} > 1 )); then
+# (the harness's DISPLAY_SCALE is physical px per viewport px - 2 on the Mac too, cfg 1 x
+# Retina 2 - so DRAW's own scale comes from its config)
+AP_DS=$(_num_or "$(_cfg DISPLAY_SCALE)" 2)
+if (( AP_DS > 1 )); then
     surf "$DP_ACTIONS"
     [[ "$S_ON" == -1 && "$S_K" == 1 ]] && pass "Scale 1x: its own surface (k $S_K)" || fail "Scale 1x: PSURF '$(grep "^PSURF $DP_ACTIONS " "$DK_DUMP")'"
     ap_click 1 fold; ap_read
@@ -426,7 +429,7 @@ if (( ${DISPLAY_SCALE:-2} > 1 )); then
     screenshot "actions-palette-1x"
     title_h && (( P_HH < HH0 )) && pass "Scale 1x: its title bar scales with it ($HH0 -> $P_HH px)" || fail "Scale 1x: title bar $HH0 -> $P_HH px (tab w $P_TW)"
 else
-    info "display scale $DISPLAY_SCALE: 1x is the Auto size - the 1x surface / title bar checks do not apply"
+    info "DRAW display scale $AP_DS: 1x is the Auto size - the 1x surface / title bar checks do not apply"
 fi
 pick_scale 23
 title_h && (( P_HH > HH0 )) && pass "Scale 3x: so does its title bar ($HH0 -> $P_HH px)" || fail "Scale 3x: title bar $HH0 -> $P_HH px (tab w $P_TW)"
