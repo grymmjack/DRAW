@@ -9,6 +9,8 @@
 # a selection (RECT_draw_clipped_*) wrote raw canvas coords into the promoted buffer
 # (canvas (x, y) is buffer (x + apronW, y + apronH)), so they landed in the apron
 # border, off the canvas. They now offset by the apron (RECT_apron, LINE_OX / OY).
+# Also the 1 px ellipse RINGS and rect DIVIDER lines (modifier arrows while dragging), and
+# FILL ADJUST's writes (paint mode / custom brush tiles / dither: GUI/FILL-ADJ).
 # QA-OPTIONS: ANTIALIAS=FALSE
 # =============================================================================
 
@@ -122,6 +124,57 @@ snap_region $(( SX - 10 )) $(( SY - 6 )) 20 12 "apron-clipped-rect-after"
 assert_regions_differ "$BEFORE" "$SNAP_RESULT" "a filled rectangle inside a selection lands on the canvas after a Move promotes the apron"
 key ctrl+d
 wait_for 0.2 "Deselect"
+
+# -- Modifiers (arrows while dragging): 1 px rings / divider lines on the promoted layer.
+#    Drawn inside the earlier outlines; only the middle is snapped, where nothing but
+#    the inner rings / the divider can land.
+info "Ellipse with RINGS (Down while dragging) inside the rectangle outline"
+key c
+wait_for 0.3 "Ellipse tool"
+park_mouse
+snap_region $(( RX - 5 )) $(( RY - 4 )) 10 8 "apron-rings-before"
+BEFORE="$SNAP_RESULT"
+mouse_down $(( RX - 9 )) $(( RY - 7 ))
+hover $(( RX )) $(( RY )); hover $(( RX + 9 )) $(( RY + 7 )); wait_for 0.3 "dragging"
+key Down; key Down; wait_for 0.3 "2 rings"
+hover $(( RX + 9 )) $(( RY + 8 )); wait_for 0.2 "move"
+mouse_up; wait_for 0.6 "ellipse + rings committed"
+park_mouse
+snap_region $(( RX - 5 )) $(( RY - 4 )) 10 8 "apron-rings-after"
+assert_regions_differ "$BEFORE" "$SNAP_RESULT" "an ellipse's inner RINGS land on the canvas after a Move promotes the apron"
+assert_no_crash
+
+info "Rectangle with a DIVIDER (Right while dragging) across the ellipse outline"
+key r
+wait_for 0.3 "Rect tool"
+park_mouse
+snap_region $(( EX - 1 )) $(( EY - 4 )) 3 8 "apron-divider-before"
+BEFORE="$SNAP_RESULT"
+mouse_down $(( EX - 16 )) $(( EY - 12 ))
+hover $(( EX )) $(( EY )); hover $(( EX + 16 )) $(( EY + 12 )); wait_for 0.3 "dragging"
+key Right; wait_for 0.3 "1 divider"
+hover $(( EX + 16 )) $(( EY + 13 )); wait_for 0.2 "move"
+mouse_up; wait_for 0.6 "rect + divider committed"
+park_mouse
+snap_region $(( EX - 1 )) $(( EY - 4 )) 3 8 "apron-divider-after"
+assert_regions_differ "$BEFORE" "$SNAP_RESULT" "a rectangle's DIVIDER lines land on the canvas after a Move promotes the apron"
+assert_no_crash
+
+info "Gradient fill through FILL ADJUST (F2 gradient, F8 adjust, Enter) on the promoted layer"
+key F2; wait_for 0.3 "gradient paint mode"
+key F8; wait_for 0.3 "Fill Adjust on"
+key shift+r
+wait_for 0.3 "Filled rect tool"
+park_mouse
+snap_region $(( SX - 10 )) $(( SY - 6 )) 20 12 "apron-filladj-before"
+BEFORE="$SNAP_RESULT"
+drag $(( SX - 12 )) $(( SY - 8 )) $(( SX + 12 )) $(( SY + 8 ))
+wait_for 0.6 "adjusting"
+key Return; wait_for 0.6 "Fill Adjust committed"
+park_mouse
+snap_region $(( SX - 10 )) $(( SY - 6 )) 20 12 "apron-filladj-after"
+assert_regions_differ "$BEFORE" "$SNAP_RESULT" "a gradient fill through Fill Adjust lands on the canvas after a Move promotes the apron"
+assert_no_crash
 
 screenshot "apron-outline-after-move"
 assert_no_crash
