@@ -8,6 +8,7 @@
 #   1. dabs on the big canvas: one frame each, a few KB each, the capture under budget
 #   2. undo / redo: a frame each, same budget
 #   3. Ctrl+S, then --export-recording f.png: the last frame is the saved picture
+# QA-TIMEOUT: 900
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=TRUE CANVAS_RECORDING_MB=256
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -52,17 +53,18 @@ else
 
     key ctrl+s; wait_for 1.0 "saving"
     # (a 4096x4096 PNG with its layers inside takes a while: gyromite 28 polls, titan 56, the
-    # ThinkPad more than 60 - so a time limit, not a poll count; a python poll is slow on Windows)
+    # ThinkPad more than 60 - so a time limit, not a poll count; a python poll is slow on Windows;
+    # 2026-12-09 the ThinkPad ran out 120 s with nothing on screen but the canvas: 300 s)
     local_t0=$SECONDS
-    for (( w = 0; SECONDS - local_t0 < 120; w++ )); do
+    for (( w = 0; SECONDS - local_t0 < ${CB_SAVE_WAIT:-300}; w++ )); do
         [[ "$(python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" get "$CB_DIR/big.png" drRc 2>/dev/null)" =~ ^01 ]] && break
         wait_for 0.5 "still saving"
     done
     wait_for 1.0 "saved"
-    # not saved in 120 s: show what is on screen (a prompt? the key lost?) - [Windows] 2026-12-09
+    # not saved in time: show what is on screen (a prompt? the key lost?) - [Windows] 2026-12-09
     [[ "$(python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" get "$CB_DIR/big.png" drRc 2>/dev/null)" =~ ^01 ]] \
         || screenshot "canvas-recording-big-not-saved"
-    info "saved after $w waits: chunks $(python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" types "$CB_DIR/big.png" 2>&1 | tr '\n' ' ' | cut -c1-200)"
+    info "saved after $w waits ($(( SECONDS - local_t0 )) s): chunks $(python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" types "$CB_DIR/big.png" 2>&1 | tr '\n' ' ' | cut -c1-200)"
     draw_quit
     draw_settle
     mkdir -p "$CB_DIR/home" "$CB_DIR/seq"

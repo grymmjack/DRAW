@@ -18,7 +18,9 @@
 #      transparent half stays transparent, the last frame is the picture within the table
 # The time-lapse is kept beside the screenshots (canvas-recording-playback.apng / .gif).
 # Dump: CREC (see canvas-recording.sh), VIEW zoom offX offY tool.
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=TRUE CANVAS_RECORDING_MB=64
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE CANVAS_RECORDING=TRUE CANVAS_RECORDING_MB=64 PREVIEW_VISIBLE=0
+# (PREVIEW_VISIBLE=0: the Mac draws floating windows twice the size - QB64-PE #789 - and its
+# Preview covered the ground's first corner, so the ground was never drawn: 23 steps, 22 frames)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Canvas recording: draw a scene, play it back ==="
@@ -59,7 +61,7 @@ else
     info "zoom ${V_ZOOM}% offset $V_OX,$V_OY, canvas centre $CANVAS_CX,$CANVAS_CY"
 
     # --- 1. the drawing ------------------------------------------------------------------------
-    # (nothing is drawn under the floating Preview, bottom right of the canvas)
+    # (nothing is drawn under the floating Preview, bottom right of the canvas, should one show)
     key f; wait_for 0.3 "fill"
     fg 4; at 80 30; step                                  # sky
     key shift+r; wait_for 0.3 "filled rectangle"

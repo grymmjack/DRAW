@@ -34,6 +34,9 @@
 # lastRun lastSkip halted batchFail; ACTPK node slot key (an action's key); ACTPB b x y w; ACTPR row node depth on dlg open cmd name (its units).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ACTIONS_PANEL=TRUE HISTORY_PANEL=TRUE ANTIALIAS=FALSE ACTIONS_DIR=QA/.actions-qa
 # (ACTIONS_DIR: the sets go to a scratch folder, never the user's data folder)
+# QA-TIMEOUT: 1500
+#   (about 6.5 min here; the mac and the ThinkPad passed the 600 s default with sections
+#   left - 9 of 10 and 5 of 10 - 2026-12-09)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
