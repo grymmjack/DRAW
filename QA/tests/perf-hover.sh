@@ -38,8 +38,8 @@ sweep() {
     th0=$(thread_ticks); t0=$(ticks)
     local end=$(( SECONDS + 6 ))
     while (( SECONDS < end )); do
-        for (( x = x1; x <= x2; x += step )); do xdotool mousemove $(_abs "$x" "$y") 2>/dev/null; done
-        for (( x = x2; x >= x1; x -= step )); do xdotool mousemove $(_abs "$x" "$y") 2>/dev/null; done
+        for (( x = x1; x <= x2; x += step )); do raw_move $(_abs "$x" "$y") 2>/dev/null; done
+        for (( x = x2; x >= x1; x -= step )); do raw_move $(_abs "$x" "$y") 2>/dev/null; done
         pass=$(( pass + 1 ))
     done
     t1=$(ticks); th1=$(thread_ticks)
