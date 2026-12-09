@@ -140,6 +140,9 @@ SUB DRW_save_binary (filename AS STRING)
     DIM nameFixed  AS STRING * 64
     DIM magic      AS STRING * 4
     DIM version    AS INTEGER
+    DIM mImg       AS _MEM
+    DIM imgW       AS LONG
+    DIM rowBuf     AS STRING
 
     fh% = FREEFILE
     OPEN filename$ FOR BINARY AS #fh%
@@ -262,15 +265,30 @@ SUB DRW_save_binary (filename AS STRING)
                 DIM apOffX AS INTEGER, apOffY AS INTEGER
                 apOffX% = LAYERS(i%).apronW%
                 apOffY% = LAYERS(i%).apronH%
-                oldSrc& = _SOURCE
-                _SOURCE LAYERS(i%).imgHandle&
-                FOR y% = 0 TO SCRN.canvasH& - 1
-                    FOR x% = 0 TO SCRN.canvasW& - 1
-                        c~& = POINT(x% + apOffX%, y% + apOffY%)
-                        PUT #fh%, , c~&
-                    NEXT x%
-                NEXT y%
-                _SOURCE oldSrc&
+                imgW& = _WIDTH(LAYERS(i%).imgHandle&)
+                IF _PIXELSIZE(LAYERS(i%).imgHandle&) = 4 _ANDALSO imgW& >= SCRN.canvasW& + apOffX% _ANDALSO _HEIGHT(LAYERS(i%).imgHandle&) >= SCRN.canvasH& + apOffY% THEN
+                    ' a row at a time from the image memory: its BGRA bytes are what
+                    ' PUT wrote for each POINT ~& (little-endian), so the file is the
+                    ' same - the per-pixel POINT + PUT took minutes for a 4096x4096
+                    ' layer on Windows, where a 4-byte PUT is not buffered (2026-12-09)
+                    mImg = _MEMIMAGE(LAYERS(i%).imgHandle&)
+                    rowBuf$ = SPACE$(SCRN.canvasW& * 4)
+                    FOR y% = 0 TO SCRN.canvasH& - 1
+                        _MEMGET mImg, mImg.OFFSET + ((y% + apOffY%) * imgW& + apOffX%) * 4, rowBuf$
+                        PUT #fh%, , rowBuf$
+                    NEXT y%
+                    _MEMFREE mImg
+                ELSE
+                    oldSrc& = _SOURCE
+                    _SOURCE LAYERS(i%).imgHandle&
+                    FOR y% = 0 TO SCRN.canvasH& - 1
+                        FOR x% = 0 TO SCRN.canvasW& - 1
+                            c~& = POINT(x% + apOffX%, y% + apOffY%)
+                            PUT #fh%, , c~&
+                        NEXT x%
+                    NEXT y%
+                    _SOURCE oldSrc&
+                END IF
             END IF
         END IF
     NEXT i%
@@ -734,7 +752,9 @@ END SUB
 '
 SUB DRW_load_binary (filename AS STRING)
     DIM fh                 AS INTEGER
-    DIM i                  AS INTEGER, x AS INTEGER, y AS INTEGER
+    DIM i                  AS INTEGER, y AS INTEGER
+    DIM ldImg              AS _MEM
+    DIM ldRow              AS STRING
     DIM magic              AS STRING * 4
     DIM version            AS INTEGER
     DIM canvasW            AS LONG, canvasH AS LONG
@@ -1131,16 +1151,16 @@ SUB DRW_load_binary (filename AS STRING)
             LAYERS(layerIdx%).imgWidth%  = SCRN.canvasW&
             LAYERS(layerIdx%).imgHeight% = SCRN.canvasH&
 
-            ' Load pixel data
-            oldDest& = _DEST
-            _DEST LAYERS(layerIdx%).imgHandle&
+            ' Load pixel data: a row at a time into the image memory (the bytes as
+            ' saved - see DRW_save_binary; a GET + PSET a pixel took minutes for a
+            ' 4096x4096 layer on Windows, 2026-12-09)
+            ldImg = _MEMIMAGE(LAYERS(layerIdx%).imgHandle&)
+            ldRow$ = SPACE$(SCRN.canvasW& * 4)
             FOR y% = 0 TO SCRN.canvasH& - 1
-                FOR x% = 0 TO SCRN.canvasW& - 1
-                    GET #fh%, , c~&
-                    PSET (x%, y%), c~&
-                NEXT x%
+                GET #fh%, , ldRow$
+                _MEMPUT ldImg, ldImg.OFFSET + y% * SCRN.canvasW& * 4, ldRow$
             NEXT y%
-            _DEST oldDest&
+            _MEMFREE ldImg
         END IF
 
         LAYER_COUNT% = LAYER_COUNT% + 1
