@@ -123,7 +123,10 @@ EOF
         P=$(ls "$HOME/$CS_TAG-seq"_*.png 2>/dev/null | wc -l)
         (( P == N3 )) && pass "EXPORT PNGS...: $P files, one a frame" || fail "EXPORT PNGS...: $P files (want $N3)"
         screenshot "canvas-recording-save-viewer-after"
-        info "export files: $(find "$HOME" "$CS_DIR" "$DRAW_ROOT" /tmp -maxdepth 4 -name "$CS_TAG-anim*" -o -maxdepth 4 -name "$CS_TAG-seq*" 2>/dev/null | head -5 | tr '\n' ' ')"
+        # (not "$HOME": on the Mac a find there walks into ~/Pictures/Photos Library and macOS
+        # asks the QA runner for Photo Library access - the prompt swallowed the clicks of
+        # the next four tests, and the walk outlasted the 600 s limit - 2026-12-09)
+        info "export files: $(find "$CS_DIR" "$DRAW_ROOT" /tmp -maxdepth 4 -name "$CS_TAG-anim*" -o -maxdepth 4 -name "$CS_TAG-seq*" 2>/dev/null | head -5 | tr '\n' ' ')"
         vclose_held; dk_park
         assert_no_crash
         cs_read
