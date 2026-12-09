@@ -114,9 +114,13 @@ st_type ED1ENV 'QA_FOO=bar QA_BAZ="two words"'
 [[ "$S_EDS" == "ARGS|$ED_DIR/args.sh|--first %f --last|QA_FOO=bar QA_BAZ=\"two words\"" ]] && pass "ENV typed: NAME|PATH|ARGS|ENV" || fail "after ENV: [$S_EDS]"
 screenshot "textmode-editors-args-env"
 key Return; wait_for 1.2 "Settings OK"
+screenshot "textmode-editors-settings-ok"
 assert_no_crash
 rm -f "$ED_DIR/args.log"
-tm_ctl 10 && { click "$CX" "$CY"; wait_for 1.5 "opened in ARGS"; } || fail "no [EDITOR...]"
+# (Settings' OK drops the run's pinned DISPLAY_SCALE - the window redraws bigger and the
+# dump's button boxes no longer map; the command palette runs [EDITOR...]'s action instead)
+st_cmd "open in external editor"; wait_for 1.0 "opened in ARGS"
+screenshot "textmode-editors-args-launched"
 AL="$(cat "$ED_DIR/args.log" 2>/dev/null)"
 A1=$(sed -n 1p <<< "$AL"); A2=$(sed -n 2p <<< "$AL"); A3=$(sed -n 3p <<< "$AL")
 [[ "$A1" == "ARG:--first" && "$A2" == ARG:*/DRAW/TEXTMODE-EDIT/*.ans && "$A3" == "ARG:--last" ]] && pass "the editor got --first <the file> --last (the file at %f)" || fail "args: [$(tr '\n' ' ' <<< "$AL")]"
