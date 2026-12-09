@@ -173,7 +173,7 @@ paths beside `ANIM_reset` (gotcha 15). Test: `QA/tests/canvas-recording.sh` (dum
 | --------------- | ------ | ------- |
 | Header          | Magic `"DRW1"`, version(2), canvasW(4), canvasH(4) | v1+ |
 | Palette         | count(2), colors(4 each), fg_idx(2), bg_idx(2) | v1+ |
-| Layers          | count(2), current(2), per-layer: name(16), visible(2), opacity(2), zIndex(2), blendMode(2), opacityLock(2), pixel data (W×H×4) | v1+ |
+| Layers          | count(2), current(2), per-layer: name(16), visible(2), opacity(2), zIndex(2), blendMode(2), opacityLock(2), pixel data (W×H×4: the canvas region's BGRA rows - written and read a row at a time through `_MEMIMAGE`; never a POINT / PSET per pixel: PSET blends onto the new transparent image and darkened semi-transparent pixels, and a 4-byte PUT per pixel (layers + every undo-history image, `HISTORY_put_pixels` / `HISTORY_get_pixels`) stalled a 4096x4096 Ctrl+S for minutes on Windows - 3.0.0) | v1+ |
 | Tool State      | tool(2), brush_size(2), pixel_perfect(2), grid_visible(2), grid_size(2) | v1+ |
 | Palette Name    | name(64) | v3+ |
 | Reference Image | hasImage(2), filename(260), posX/Y(4), scaleW/H(4), visible(2), opacity(2) | v4+ |

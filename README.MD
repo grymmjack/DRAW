@@ -5,7 +5,7 @@ DRAW by Rick Christy <grymmjack@gmail.com>
 
 DRAW is a pixel art editor written in QB64PE that can export images as sourcecode
 
-Current release: v2.10.0
+Current release: v3.0.0
 
 ![DRAW GUI from v2.5.0](./GUI.png)
 
@@ -35,6 +35,11 @@ Text art: TEXTMODE layers for ANSI, ASCII and PETSCII in the Text tool, and a co
   - A font-list rescan keeps text layers on their fonts; text layers keep fonts by name.
   - Customize Controls no longer binds a bare Shift / Ctrl / Alt / Super.
   - The Windows package copes with `[ ]` in file names.
+  - Opening a `.draw` no longer darkens semi-transparent pixels; a big picture with undo history saves in seconds on Windows (it could take minutes).
+  - Typed text no longer sits on a black box when the BG colour is transparent.
+  - The command palette lists the best matches first.
+  - [macOS] Shift+wheel works in dialogs; the input box draws at the right size on Retina.
+- `DRAW_DATA_DIR=<folder>` (environment) moves DRAW's data folder on any OS.
 - **Heads-up**: projects saved by 3.0.0 use `.draw` format v32. DRAW 2.10.0 and older can't open them.
 
 ## New in 2.10.0
