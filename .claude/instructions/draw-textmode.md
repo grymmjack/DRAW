@@ -532,6 +532,16 @@ list + ADD EDITOR... (value 1000, only adds). `DRAW_MODAL_RPICK` makes the modal
 right-click on a row (`DRAW_MODAL_RIGHT`): a right-clicked editor gets "tmeditor" - EDIT EDITOR...
 (name, then path: input boxes) / DELETE. QA: `textmode-editors.sh` (fake editors that log their
 argument, a scratch `XDG_CACHE_HOME`).
+ARGS / ENV (R4-70, Rick 2026-12-08: like a KDE menu entry): an entry may be `NAME|PATH|ARGS|ENV`
+(`TM_edl_field$` 1-4; `TM_edl_put$` keeps an entry's args / env, `TM_edl_put_ex$` sets them; with
+both empty the entry is written `NAME|PATH` exactly as before). `TM_ed_launch pth, fn, args, envs`:
+`TM_ed_args_for$` puts the quoted file at `%f %F %u %U` (`%%` = %, other `%x` dropped; none: the
+file last, the old command), `TM_ed_env_prefix$` turns `NAME=VALUE` tokens (spaces apart, `""`
+around a value with spaces; a bad NAME is logged and left out) into `env 'N=V' ` (Linux / macOS),
+`--env 'N=V' ` after macOS `open` (an `.app`: the file via `open`, or in `--args` when ARGS place it)
+or `set "N=V"&& ` (Windows `start`). The command is `_LOGINFO`ged. Settings shows them as each
+editor's second row, ARGS / ENV boxes (`SETTINGS_tm_editor_more`, QA boxes `ED<k>ARGS` / `ED<k>ENV`;
+OK on an emptied box clears it, Cancel keeps it - `MB_STATE.result`). `textmode-editors.sh` 4.
 
 ## Settings > TEXTMODE tab (Rick 2026-12-07)
 
@@ -539,7 +549,7 @@ argument, a scratch `XDG_CACHE_HOME`).
 2816 `TM_ACT_SETTINGS` "TEXTMODE: Settings..." opens it). It edits the shadow `SETTINGS_CFG`:
 - DEFAULT SAUCE: `TEXTMODE_SAUCE_AUTHOR` / `_GROUP` (20 chars) - `TM_new_defaults` writes them into a
   new layer's SAUCE (`TM_start%`).
-- TEXTMODE EDITORS: one row per `TEXTMODE_EDITORS` entry (`SETTINGS_tm_editor_row`: NAME / PATH boxes
+- TEXTMODE EDITORS: two rows per `TEXTMODE_EDITORS` entry (`SETTINGS_tm_editor_row`: NAME / PATH boxes
   ask with input boxes, `...` a file dialog, `X` deletes - `TM_edl_put$` on the shadow string; the
   `TM_edl_*` helpers take the list as an argument so the tab and the button share them), `[ADD]`.
 - TEXTMODE DEFAULTS: what `[TEXTMODE]` on applies (`TM_on_defaults`, only from the toggle - New

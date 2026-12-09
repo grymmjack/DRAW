@@ -186,6 +186,13 @@ A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64
   - a **QB64 `.bas`** program that draws the screen again when you run it with QB64-PE.
 - **`[EDIT SAUCE]`** edits the title, author, group, date, font, comment lines, iCE colours, 8 / 9-pixel letter spacing and legacy aspect. The legacy aspect flag is kept and written out for other viewers (it asks them to stretch the picture as an old CRT did); DRAW shows the cells square either way.
 - **`[ICE COLOR]`** gives you 16 background colours instead of blink; **`[9PX]`** shows 9-pixel-wide cells as a VGA does. Both work on the TEXTMODE layer in front of you (the one you are editing, the selected layer, or else the topmost), so you can turn them on and off after you have drawn. The characters stay as they are; the canvas grows or shrinks to fit the wider or narrower cells, and the strip it gains is black when the picture under the text has a ground (a see-through canvas stays see-through). Turning 9PX off again trims that black away without asking.
+- **`[EDITOR...]`** opens the layer in another text-art editor (Moebius, PabloDraw, Petmate ...). DRAW saves the layer first: to the file `[EXPORT]` last wrote, or else to a file in DRAW's cache. Then it starts the editor on that file.
+  - The first click asks for the program. With one editor, a click opens the layer in it; with several, a click lists them.
+  - A right-click lists the editors plus **ADD EDITOR...**; right-click an editor in that list to **EDIT** or **DELETE** it.
+  - **Settings → TEXTMODE → TEXTMODE EDITORS** has two rows for each editor, set up the way a desktop menu entry is:
+    - **NAME** and **PATH**: a program, or a command on your PATH.
+    - **ARGS**: command-line arguments. `%f` or `%U` marks where the file goes; without one, the file goes last. Example: `--no-sandbox %U` for Petmate.
+    - **ENV**: environment variables as `NAME=VALUE` pairs, space apart; put a value with spaces in `"`. They are set for that editor only. Example: `GDK_DPI_SCALE=2.0` for Moebius on a HiDPI screen.
 
 TEXTMODE layers are saved in `.draw` files like any other layer.
 

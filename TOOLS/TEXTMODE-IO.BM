@@ -1311,6 +1311,11 @@ END FUNCTION
 ' CFG.TEXTMODE_EDITORS = "NAME|PATH;NAME|PATH" (a PATH may be a command on the
 ' PATH: moebius-xbin). The layer is exported (to where [EXPORT] last wrote it,
 ' else a cache file) and the editor started on that file.
+' An entry may go on: NAME|PATH|ARGS|ENV (R4-70, Rick 2026-12-08: like a KDE
+' menu entry - Petmate "--no-sandbox %U", MoebiusXBIN GDK_DPI_SCALE=2.0):
+' ARGS = command-line arguments, %f %F %u %U = the file (none: the file goes
+' last, as before); ENV = NAME=VALUE pairs (a VALUE with spaces in "") set for
+' the editor only. An entry without them is written NAME|PATH as before.
 ' ---------------------------------------------------------------------------
 
 ' The list's parts (t: a list string - CFG.TEXTMODE_EDITORS, or Settings'
@@ -1337,27 +1342,62 @@ FUNCTION TM_edl_entry$ (t AS STRING, k AS INTEGER)
     TM_edl_entry$ = MID$(t, p, q - p)
 END FUNCTION
 
+' Field f of editor k: 1 name, 2 path, 3 args, 4 env ("" none; an entry with
+' no | is both its name and its path).
+FUNCTION TM_edl_field$ (t AS STRING, k AS INTEGER, f AS INTEGER)
+    DIM e AS STRING, i AS INTEGER, p AS INTEGER, q AS INTEGER
+    e = TM_edl_entry$(t, k)
+    IF INSTR(e, "|") = 0 THEN
+        IF f <= 2 THEN TM_edl_field$ = e
+        EXIT FUNCTION
+    END IF
+    p = 1
+    FOR i = 1 TO f - 1
+        q = INSTR(p, e, "|"): IF q = 0 THEN EXIT FUNCTION
+        p = q + 1
+    NEXT i
+    q = INSTR(p, e, "|"): IF q = 0 THEN q = LEN(e) + 1
+    TM_edl_field$ = MID$(e, p, q - p)
+END FUNCTION
+
 FUNCTION TM_edl_name$ (t AS STRING, k AS INTEGER)
-    DIM e AS STRING, i AS INTEGER
-    e = TM_edl_entry$(t, k): i = INSTR(e, "|")
-    IF i THEN TM_edl_name$ = LEFT$(e, i - 1) ELSE TM_edl_name$ = e
+    TM_edl_name$ = TM_edl_field$(t, k, 1)
 END FUNCTION
 
 FUNCTION TM_edl_path$ (t AS STRING, k AS INTEGER)
-    DIM e AS STRING, i AS INTEGER
-    e = TM_edl_entry$(t, k): i = INSTR(e, "|")
-    IF i THEN TM_edl_path$ = MID$(e, i + 1) ELSE TM_edl_path$ = e
+    TM_edl_path$ = TM_edl_field$(t, k, 2)
+END FUNCTION
+
+FUNCTION TM_edl_args$ (t AS STRING, k AS INTEGER)
+    TM_edl_args$ = TM_edl_field$(t, k, 3)
+END FUNCTION
+
+FUNCTION TM_edl_env$ (t AS STRING, k AS INTEGER)
+    TM_edl_env$ = TM_edl_field$(t, k, 4)
 END FUNCTION
 
 ''
-' List t with editor k set (count + 1: added; an empty name or path: deleted).
+' List t with editor k's name and path set, its args / env kept (count + 1:
+' added; an empty name or path: deleted).
 FUNCTION TM_edl_put$ (t AS STRING, k AS INTEGER, nm AS STRING, pth AS STRING)
-    DIM n AS INTEGER, i AS INTEGER, r AS STRING, e AS STRING
+    TM_edl_put$ = TM_edl_put_ex$(t, k, nm, pth, TM_edl_args$(t, k), TM_edl_env$(t, k))
+END FUNCTION
+
+''
+' List t with editor k set, args and env too (written NAME|PATH when both are
+' empty, as before they existed).
+FUNCTION TM_edl_put_ex$ (t AS STRING, k AS INTEGER, nm AS STRING, pth AS STRING, args AS STRING, envs AS STRING)
+    DIM n AS INTEGER, i AS INTEGER, r AS STRING, e AS STRING, a AS STRING, v AS STRING
     n = TM_edl_count%(t)
+    a = TM_ed_clean$(args): v = TM_ed_clean$(envs)
     FOR i = 1 TO _MAX(n, k)
         e = ""
         IF i = k THEN
-            IF LEN(TM_ed_clean$(nm)) _ANDALSO LEN(TM_ed_clean$(pth)) THEN e = TM_ed_clean$(nm) + "|" + TM_ed_clean$(pth)
+            IF LEN(TM_ed_clean$(nm)) _ANDALSO LEN(TM_ed_clean$(pth)) THEN
+                e = TM_ed_clean$(nm) + "|" + TM_ed_clean$(pth)
+                IF LEN(a) _ORELSE LEN(v) THEN e = e + "|" + a
+                IF LEN(v) THEN e = e + "|" + v
+            END IF
         ELSEIF i <= n THEN
             e = TM_edl_entry$(t, i)
         END IF
@@ -1366,7 +1406,7 @@ FUNCTION TM_edl_put$ (t AS STRING, k AS INTEGER, nm AS STRING, pth AS STRING)
             r = r + e
         END IF
     NEXT i
-    TM_edl_put$ = r
+    TM_edl_put_ex$ = r
 END FUNCTION
 
 ' The same for DRAW's own list (CFG.TEXTMODE_EDITORS).
@@ -1380,6 +1420,14 @@ END FUNCTION
 
 FUNCTION TM_ed_path$ (k AS INTEGER)
     TM_ed_path$ = TM_edl_path$(CFG.TEXTMODE_EDITORS, k)
+END FUNCTION
+
+FUNCTION TM_ed_args$ (k AS INTEGER)
+    TM_ed_args$ = TM_edl_args$(CFG.TEXTMODE_EDITORS, k)
+END FUNCTION
+
+FUNCTION TM_ed_env$ (k AS INTEGER)
+    TM_ed_env$ = TM_edl_env$(CFG.TEXTMODE_EDITORS, k)
 END FUNCTION
 
 ' The list's separators out of a name / path.
@@ -1543,27 +1591,143 @@ SUB TM_ed_open (k AS INTEGER)
     END IF
     fn = TM_ed_file$(s)
     IF TM_export_file%(s, fn) = 0 THEN STATUS_flash "TEXTMODE: COULD NOT WRITE " + fn: EXIT SUB
-    TM_ed_launch TM_ed_path$(k), fn
+    TM_ed_launch TM_ed_path$(k), fn, TM_ed_args$(k), TM_ed_env$(k)
     STATUS_flash "TEXTMODE: OPENED IN " + TM_ed_name$(k) + " (" + fn + ")"
 END SUB
 
 ''
 ' Start program pth on file fn, not waiting for it (~/ is the home folder; a
-' macOS .app opens with open -a).
-SUB TM_ed_launch (pth AS STRING, fn AS STRING)
-    DIM q AS STRING, p AS STRING
+' macOS .app opens with open -a). args: its command-line arguments (%f %F %u
+' %U = the file; without one the file goes last); envs: NAME=VALUE pairs set
+' for it alone (R4-70).
+SUB TM_ed_launch (pth AS STRING, fn AS STRING, args AS STRING, envs AS STRING)
+    DIM q AS STRING, p AS STRING, a AS STRING, c AS STRING
     q = CHR$(34): p = pth
     IF LEFT$(p, 2) = "~/" THEN p = ENVIRON$("HOME") + MID$(p, 2)
-    _LOGINFO "TM_ed_launch: " + p + " " + fn
+    a = TM_ed_args_for$(args, fn)
     $IF WIN THEN
-        SHELL _DONTWAIT "start " + q + q + " " + q + p + q + " " + q + fn + q
+        c = TM_ed_env_prefix$(envs, 0) + "start " + q + q + " " + q + p + q + " " + a
     $ELSEIF MAC THEN
         IF LCASE$(RIGHT$(p, 4)) = ".app" THEN
-            SHELL _DONTWAIT "open -a " + q + p + q + " " + q + fn + q
+            ' open hands an .app the file itself; arguments go after --args
+            c = "open " + TM_ed_env_prefix$(envs, 1) + "-a " + q + p + q
+            IF TM_ed_args_have_file%(args) THEN
+                c = c + " --args " + a
+            ELSE
+                c = c + " " + q + fn + q
+                IF LEN(_TRIM$(args)) THEN c = c + " --args " + _TRIM$(args)
+            END IF
         ELSE
-            SHELL _DONTWAIT q + p + q + " " + q + fn + q + " >/dev/null 2>&1 &"
+            c = TM_ed_env_prefix$(envs, 0) + q + p + q + " " + a + " >/dev/null 2>&1 &"
         END IF
     $ELSE
-        SHELL _DONTWAIT q + p + q + " " + q + fn + q + " >/dev/null 2>&1 &"
+        c = TM_ed_env_prefix$(envs, 0) + q + p + q + " " + a + " >/dev/null 2>&1 &"
     $END IF
+    _LOGINFO "TM_ed_launch: " + c
+    SHELL _DONTWAIT c
 END SUB
+
+''
+' An editor's arguments with the file in: %f %F %u %U -> the file in quotes,
+' %% -> %, any other %x dropped (KDE's %i %c %k); no %f / %u: the file last.
+FUNCTION TM_ed_args_for$ (args AS STRING, fn AS STRING)
+    DIM r AS STRING, i AS INTEGER, ch AS STRING, q AS STRING
+    q = CHR$(34)
+    i = 1
+    DO WHILE i <= LEN(args)
+        ch = MID$(args, i, 1)
+        IF ch = "%" _ANDALSO i < LEN(args) THEN
+            i = i + 1: ch = MID$(args, i, 1)
+            IF INSTR("fFuU", ch) THEN
+                r = r + q + fn + q
+            ELSEIF ch = "%" THEN
+                r = r + "%"
+            END IF
+        ELSE
+            r = r + ch
+        END IF
+        i = i + 1
+    LOOP
+    r = _TRIM$(r)
+    IF TM_ed_args_have_file%(args) = 0 THEN
+        IF LEN(r) THEN r = r + " "
+        r = r + q + fn + q
+    END IF
+    TM_ed_args_for$ = r
+END FUNCTION
+
+' TRUE when the arguments say where the file goes (%f %F %u %U).
+FUNCTION TM_ed_args_have_file% (args AS STRING)
+    DIM i AS INTEGER
+    FOR i = 1 TO LEN(args) - 1
+        IF ASC(args, i) = 37 THEN
+            IF INSTR("fFuU", MID$(args, i + 1, 1)) THEN TM_ed_args_have_file% = TRUE: EXIT FUNCTION
+            i = i + 1 ' (%% is a %)
+        END IF
+    NEXT i
+END FUNCTION
+
+''
+' The environment part of an editor's command: envs = NAME=VALUE pairs, space
+' apart, a VALUE with spaces in "". Linux / macOS: env 'NAME=VALUE' ...
+' (mode 1, macOS open: --env NAME=VALUE ...); Windows: set "NAME=VALUE"&& ...
+' A pair whose NAME is not letters / digits / _ is left out ("" none at all).
+FUNCTION TM_ed_env_prefix$ (envs AS STRING, mode AS INTEGER)
+    DIM r AS STRING, tok AS STRING, i AS INTEGER, ch AS STRING, inQ AS INTEGER, done AS INTEGER
+    i = 1
+    DO
+        ' the next token: spaces / tabs outside "" end it, the quotes dropped
+        tok = "": done = FALSE
+        DO WHILE i <= LEN(envs) _ANDALSO (MID$(envs, i, 1) = " " _ORELSE MID$(envs, i, 1) = CHR$(9))
+            i = i + 1
+        LOOP
+        IF i > LEN(envs) THEN EXIT DO
+        inQ = FALSE
+        DO WHILE i <= LEN(envs) _ANDALSO done = FALSE
+            ch = MID$(envs, i, 1)
+            IF ch = CHR$(34) THEN
+                inQ = _NEGATE inQ
+            ELSEIF inQ = FALSE _ANDALSO (ch = " " _ORELSE ch = CHR$(9)) THEN
+                done = TRUE
+            ELSE
+                tok = tok + ch
+            END IF
+            i = i + 1
+        LOOP
+        IF TM_ed_env_ok%(tok) THEN r = r + TM_ed_env_one$(tok, mode)
+    LOOP
+    TM_ed_env_prefix$ = r
+END FUNCTION
+
+' TRUE when tok is NAME=VALUE with NAME letters / digits / _ (not first a digit).
+FUNCTION TM_ed_env_ok% (tok AS STRING)
+    DIM e AS INTEGER, i AS INTEGER, c AS INTEGER
+    e = INSTR(tok, "=")
+    IF e < 2 THEN
+        IF LEN(tok) THEN _LOGWARN "TM_ed_launch: not NAME=VALUE, left out: " + tok
+        EXIT FUNCTION
+    END IF
+    FOR i = 1 TO e - 1
+        c = ASC(tok, i)
+        IF (c >= 65 _ANDALSO c <= 90) _ORELSE (c >= 97 _ANDALSO c <= 122) _ORELSE c = 95 _ORELSE (i > 1 _ANDALSO c >= 48 _ANDALSO c <= 57) THEN
+        ELSE
+            _LOGWARN "TM_ed_launch: not a variable name, left out: " + tok
+            EXIT FUNCTION
+        END IF
+    NEXT i
+    TM_ed_env_ok% = TRUE
+END FUNCTION
+
+' One NAME=VALUE for the command (mode 1: macOS open --env).
+FUNCTION TM_ed_env_one$ (tok AS STRING, mode AS INTEGER)
+    $IF WIN THEN
+        TM_ed_env_one$ = "set " + CHR$(34) + tok + CHR$(34) + "&& " + LEFT$("", mode)
+    $ELSE
+        DIM sq AS STRING, i AS INTEGER, r AS STRING
+        sq = "'"
+        FOR i = 1 TO LEN(tok)
+            IF MID$(tok, i, 1) = sq THEN r = r + sq + "\" + sq + sq ELSE r = r + MID$(tok, i, 1)
+        NEXT i
+        IF mode = 1 THEN TM_ed_env_one$ = "--env " + sq + r + sq + " " ELSE TM_ed_env_one$ = "env " + sq + r + sq + " "
+    $END IF
+END FUNCTION
