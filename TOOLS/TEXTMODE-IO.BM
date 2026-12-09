@@ -19,7 +19,7 @@ SUB TM_import_dialog
         startDir = LAST_DIRECTORY$ + "/"
     END IF
     POINTER_hide_for_dialog
-    fn = DRAW_open_file$("IMPORT TEXTMODE", startDir, "ANSI Art|*.ans|*.asc|*.nfo|*.diz|*.bin|*.xb|*.xbin|*.tnd|*.adf|*.idf|*.pcb|*.ice|*.cia|*.lit|*.seq|PETSCII|*.seq|All Files|*.*", 0)
+    fn = DRAW_open_file$("IMPORT TEXTMODE", startDir, "ANSI Art|*.ans|*.asc|*.nfo|*.diz|*.bin|*.xb|*.xbin|*.tnd|*.adf|*.idf|*.pcb|*.ice|*.cia|*.lit|*.seq|*.petmate|PETSCII|*.seq|*.petmate|All Files|*.*", 0)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE
     IF fn = "" THEN EXIT SUB
@@ -44,6 +44,8 @@ END SUB
 FUNCTION TM_is_text_art% (fn AS STRING)
     IF ANS_is_ansi_ext%(fn) THEN TM_is_text_art% = TRUE: EXIT FUNCTION
     IF LCASE$(RIGHT$(fn, 4)) = ".txt" THEN TM_is_text_art% = TRUE
+    ' PETSCII: a .seq and a petmate workspace (R4-62)
+    IF LCASE$(RIGHT$(fn, 4)) = ".seq" _ORELSE LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN TM_is_text_art% = TRUE
 END FUNCTION
 
 ''
@@ -54,8 +56,20 @@ END FUNCTION
 ' it opened.
 FUNCTION TM_open_document% (fn AS STRING)
     DIM raw AS STRING, w AS LONG, h AS LONG, cellH AS INTEGER
+    DIM grid AS STRING, body AS STRING, cols AS INTEGER, rows AS INTEGER, bg AS INTEGER, oneBg AS INTEGER, shifted AS INTEGER, cutRows AS INTEGER
     raw = ANS_read_file$(fn)
-    IF LEN(raw) _ANDALSO ANS_parse_raw%(raw, fn) _ANDALSO ANS_GRID_COLS > 0 _ANDALSO ANS_GRID_ROWS > 0 THEN
+    IF LEN(raw) _ANDALSO (LCASE$(RIGHT$(fn, 4)) = ".seq" _ORELSE LCASE$(RIGHT$(fn, 8)) = ".petmate") THEN
+        ' PETSCII (R4-62): 8 x 8 cells, the size its screens print
+        IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN
+            grid = TM_seq_grid$(raw, body, rows, shifted, cutRows): cols = TM_SEQ_COLS
+        ELSE
+            grid = TM_petmate_grid$(raw, cols, rows, bg, oneBg, shifted)
+        END IF
+        IF LEN(grid) _ANDALSO cols > 0 _ANDALSO rows > 0 THEN
+            DRW_create_canvas_at_size CINT(_MIN(CLNG(cols) * 8, TM_CANVAS_MAX_PX)), CINT(_MIN(CLNG(rows) * 8, TM_CANVAS_MAX_PX))
+            IF TM_import_file%(fn) THEN TM_open_document% = TRUE: EXIT FUNCTION
+        END IF
+    ELSEIF LEN(raw) _ANDALSO ANS_parse_raw%(raw, fn) _ANDALSO ANS_GRID_COLS > 0 _ANDALSO ANS_GRID_ROWS > 0 THEN
         cellH = 16: IF ANS_IMPORT_FONT8X8 THEN cellH = 8
         w = CLNG(_MIN(ANS_GRID_COLS, TM_MAX_COLS)) * 8
         h = CLNG(_MIN(ANS_GRID_ROWS, _MIN(TM_MAX_ROWS, TM_CANVAS_MAX_PX \ cellH))) * cellH
@@ -85,6 +99,7 @@ FUNCTION TM_import_file% (fn AS STRING)
     raw = ANS_read_file$(fn)
     IF LEN(raw) = 0 THEN _LOGWARN "TM_import_file: empty / unreadable " + fn: EXIT FUNCTION
     IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN TM_import_file% = TM_import_seq%(fn, raw): EXIT FUNCTION
+    IF LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN TM_import_file% = TM_import_petmate%(fn, raw): EXIT FUNCTION
     IF ANS_parse_raw%(raw, fn) = 0 THEN _LOGWARN "TM_import_file: not ANSI art " + fn: EXIT FUNCTION
     IF ANS_GRID_COLS < 1 _ORELSE ANS_GRID_ROWS < 1 THEN EXIT FUNCTION
     cellH = 16: IF ANS_IMPORT_FONT8X8 THEN cellH = 8
@@ -301,7 +316,7 @@ SUB TM_export_dialog
     POINTER_hide_for_dialog
     flt = 0: defExt = ".ans"
     IF TM(s).kind = TM_KIND_PETSCII THEN flt = 3: defExt = ".seq"
-    fn = DRAW_save_file$("EXPORT TEXTMODE", startDir, "ANSI (*.ans)|*.ans|ASCII text (*.asc)|*.asc|Binary text (*.bin)|*.bin|PETSCII (*.seq)|*.seq|QB64 program (*.bas)|*.bas", flt, baseName, defExt)
+    fn = DRAW_save_file$("EXPORT TEXTMODE", startDir, "ANSI (*.ans)|*.ans|ASCII text (*.asc)|*.asc|Binary text (*.bin)|*.bin|PETSCII (*.seq)|*.seq|petmate (*.petmate)|*.petmate|QB64 program (*.bas)|*.bas", flt, baseName, defExt)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE
     IF fn = "" THEN EXIT SUB
@@ -311,7 +326,7 @@ SUB TM_export_dialog
     CONFIG_save
     i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
     SELECT CASE ext
-        CASE ".ans", ".asc", ".bin", ".seq", ".bas"
+        CASE ".ans", ".asc", ".bin", ".seq", ".petmate", ".bas"
         CASE ELSE: fn = fn + defExt
     END SELECT
     IF SAVE_target_writable%(fn) = 0 THEN EXIT SUB
@@ -355,7 +370,7 @@ FUNCTION TM_is_text_save_ext% (fn AS STRING)
     i = _INSTRREV(fn, ".")
     IF i = 0 THEN EXIT FUNCTION
     SELECT CASE LCASE$(MID$(fn, i))
-        CASE ".ans", ".asc", ".bin", ".xb", ".xbin", ".seq", ".txt", ".nfo", ".diz": TM_is_text_save_ext% = TRUE
+        CASE ".ans", ".asc", ".bin", ".xb", ".xbin", ".seq", ".petmate", ".txt", ".nfo", ".diz": TM_is_text_save_ext% = TRUE
     END SELECT
 END FUNCTION
 
@@ -374,6 +389,7 @@ FUNCTION TM_export_file% (s AS INTEGER, fn AS STRING)
         CASE ".bin": body = TM_bin_stream$(s): dataType = 5: fileType = (TM(s).cols \ 2) AND 255
         CASE ".xb", ".xbin": body = TM_xbin_stream$(s): dataType = 6: fileType = 0
         CASE ".seq": body = TM_seq_stream$(s): dataType = -1 ' (a C=64 would print a SAUCE record)
+        CASE ".petmate": body = TM_petmate_stream$(s): dataType = -1 ' (JSON: no SAUCE)
         CASE ".bas": body = TM_bas_stream$(s, TM_slot_layer%(s)): dataType = -1
         CASE ELSE: body = TM_ans_stream$(s): dataType = 1: fileType = 1
     END SELECT
@@ -761,14 +777,17 @@ END FUNCTION
 FUNCTION TM_stamp_file% (s AS INTEGER, fn AS STRING)
     DIM raw AS STRING, blk AS STRING, cols AS INTEGER, rows AS INTEGER, c AS INTEGER, r AS INTEGER
     DIM p AS LONG, q AS LONG, body AS STRING, shifted AS INTEGER, cutRows AS INTEGER, grid AS STRING, blankRow AS STRING
-    DIM map(0 TO 15) AS INTEGER, i AS INTEGER
+    DIM map(0 TO 15) AS INTEGER, i AS INTEGER, pmBg AS INTEGER, pmOne AS INTEGER
     IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
     raw = ANS_read_file$(fn)
     IF LEN(raw) = 0 THEN EXIT FUNCTION
-    IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN
-        grid = TM_seq_grid$(raw, body, rows, shifted, cutRows)
+    IF LCASE$(RIGHT$(fn, 4)) = ".seq" _ORELSE LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN
+        IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN
+            grid = TM_seq_grid$(raw, body, rows, shifted, cutRows): cols = TM_SEQ_COLS
+        ELSE
+            grid = TM_petmate_grid$(raw, cols, rows, pmBg, pmOne, shifted)
+        END IF
         IF LEN(grid) = 0 THEN EXIT FUNCTION
-        cols = TM_SEQ_COLS
         blankRow = TM_fill_cells$(TM_make_cell$(32, TM_SEQ_FG, TM_SEQ_BG, 0), cols)
         DO WHILE rows > 1 _ANDALSO MID$(grid, CLNG(rows - 1) * cols * TM_CELL_BYTES + 1, LEN(blankRow)) = blankRow
             rows = rows - 1
@@ -855,6 +874,326 @@ FUNCTION TM_seq_grid$ (raw AS STRING, body AS STRING, rows AS INTEGER, shifted A
     rows = _MAX(25, maxRow + 1)
     rows = _MIN(rows, TM_CANVAS_MAX_PX \ 8)
     TM_seq_grid$ = LEFT$(grid, CLNG(TM_SEQ_COLS) * rows * TM_CELL_BYTES)
+END FUNCTION
+
+' -----------------------------------------------------------------------------
+' petmate (R4-62, Rick 2026-12-08: "add .seq and .petmate (check ~/git/kaleidotron)
+' to open too"): nurpax/petmate's JSON workspace, read as kaleidotron's
+' decode/petmate.rs does and written as its petscii_grid_to_petmate:
+'   { "version", "screens": [framebuf indices], "framebufs": [ { "width",
+'     "height", "backgroundColor", "borderColor", "charset": "upper" | "lower",
+'     "framebuf": [ rows of { "code": screen code, "color": VIC-II 0-15 } ] } ] }
+' (petmate's flat .json - "screencodes" / "colors" arrays - is read too). The
+' screens are stacked top to bottom, as wide as the widest.
+' -----------------------------------------------------------------------------
+
+''
+' The first position at or after p that is not white space (LEN + 1 = none).
+FUNCTION TMJ_ws& (j AS STRING, p AS LONG)
+    DIM q AS LONG, b AS INTEGER
+    q = p: IF q < 1 THEN q = 1
+    DO WHILE q <= LEN(j)
+        b = ASC(j, q)
+        IF b <> 32 _ANDALSO b <> 9 _ANDALSO b <> 10 _ANDALSO b <> 13 THEN EXIT DO
+        q = q + 1
+    LOOP
+    TMJ_ws& = q
+END FUNCTION
+
+''
+' The position just after the JSON value starting at p: a string (escapes
+' skipped), an object / array (nested, strings inside skipped), or a bare word
+' / number.
+FUNCTION TMJ_end& (j AS STRING, p AS LONG)
+    DIM q AS LONG, b AS INTEGER, d AS LONG, inQuote AS INTEGER, n AS LONG
+    n = LEN(j): q = p
+    IF q > n THEN TMJ_end& = n + 1: EXIT FUNCTION
+    b = ASC(j, q)
+    IF b = 34 THEN ' "string"
+        q = q + 1
+        DO WHILE q <= n
+            b = ASC(j, q)
+            IF b = 34 THEN EXIT DO
+            IF b = 92 THEN q = q + 2 ELSE q = q + 1
+        LOOP
+        TMJ_end& = q + 1: EXIT FUNCTION
+    END IF
+    IF b = 123 _ORELSE b = 91 THEN ' { or [
+        DO WHILE q <= n
+            b = ASC(j, q)
+            IF inQuote THEN
+                SELECT CASE b
+                    CASE 92: q = q + 1
+                    CASE 34: inQuote = FALSE
+                END SELECT
+            ELSE
+                SELECT CASE b
+                    CASE 34: inQuote = TRUE
+                    CASE 123, 91: d = d + 1
+                    CASE 125, 93: d = d - 1: IF d = 0 THEN TMJ_end& = q + 1: EXIT FUNCTION
+                END SELECT
+            END IF
+            q = q + 1
+        LOOP
+        TMJ_end& = n + 1: EXIT FUNCTION
+    END IF
+    DO WHILE q <= n ' a number / true / false / null
+        b = ASC(j, q)
+        IF b = 44 _ORELSE b = 125 _ORELSE b = 93 _ORELSE b = 32 _ORELSE b = 9 _ORELSE b = 10 _ORELSE b = 13 THEN EXIT DO
+        q = q + 1
+    LOOP
+    TMJ_end& = q
+END FUNCTION
+
+''
+' Member k of the JSON object obj, as its text ("" = none; a string keeps its quotes).
+FUNCTION TMJ_get$ (obj AS STRING, k AS STRING)
+    DIM p AS LONG, ke AS LONG, ve AS LONG, memberName AS STRING
+    p = TMJ_ws&(obj, 1)
+    IF p > LEN(obj) THEN EXIT FUNCTION
+    IF ASC(obj, p) <> 123 THEN EXIT FUNCTION
+    p = p + 1
+    DO
+        p = TMJ_ws&(obj, p)
+        IF p > LEN(obj) THEN EXIT FUNCTION
+        IF ASC(obj, p) <> 34 THEN EXIT FUNCTION ' ("}" or not JSON)
+        ke = TMJ_end&(obj, p): memberName = MID$(obj, p + 1, ke - p - 2)
+        p = TMJ_ws&(obj, ke)
+        IF p > LEN(obj) THEN EXIT FUNCTION
+        IF ASC(obj, p) <> 58 THEN EXIT FUNCTION ' :
+        p = TMJ_ws&(obj, p + 1)
+        ve = TMJ_end&(obj, p)
+        IF memberName = k THEN TMJ_get$ = MID$(obj, p, ve - p): EXIT FUNCTION
+        p = TMJ_ws&(obj, ve)
+        IF p <= LEN(obj) THEN
+            IF ASC(obj, p) = 44 THEN p = p + 1
+        END IF
+    LOOP
+END FUNCTION
+
+''
+' The next item of JSON array arr from position p (0 = the first): its text,
+' p moved past it; "" with p = LEN + 1 at the end.
+FUNCTION TMJ_item$ (arr AS STRING, p AS LONG)
+    DIM ve AS LONG
+    IF p < 1 THEN
+        p = TMJ_ws&(arr, 1)
+        IF p > LEN(arr) THEN EXIT FUNCTION
+        IF ASC(arr, p) <> 91 THEN p = LEN(arr) + 1: EXIT FUNCTION
+        p = p + 1
+    END IF
+    p = TMJ_ws&(arr, p)
+    IF p > LEN(arr) THEN EXIT FUNCTION
+    IF ASC(arr, p) = 93 THEN p = LEN(arr) + 1: EXIT FUNCTION
+    ve = TMJ_end&(arr, p)
+    TMJ_item$ = MID$(arr, p, ve - p)
+    p = TMJ_ws&(arr, ve)
+    IF p <= LEN(arr) THEN
+        IF ASC(arr, p) = 44 THEN p = p + 1
+    END IF
+END FUNCTION
+
+''
+' A petmate workspace's screens as one grid (raw: the file's text): the cells
+' (C=64 colour order, screen codes), cols x rows (the widest screen; the
+' heights added, TM_MAX_ROWS at most), bg = the first screen's background,
+' oneBg = every screen has that one, shifted = the lower case set. "" = not a
+' petmate workspace.
+FUNCTION TM_petmate_grid$ (raw AS STRING, cols AS INTEGER, rows AS INTEGER, bg AS INTEGER, oneBg AS INTEGER, shifted AS INTEGER)
+    DIM fbs AS STRING, scr AS STRING, it AS STRING, p AS LONG, n AS INTEGER, i AS INTEGER
+    DIM fw AS INTEGER, fh AS INTEGER, fbg AS INTEGER, y0 AS INTEGER, grid AS STRING, blank AS STRING
+    DIM rowsArr AS STRING, rowTxt AS STRING, cellTxt AS STRING, c AS INTEGER, r AS INTEGER, rp AS LONG, cp AS LONG
+    DIM codes AS STRING, colrs AS STRING, code AS INTEGER, colr AS INTEGER, no AS INTEGER
+    cols = 0: rows = 0: bg = 0: oneBg = TRUE: shifted = FALSE
+    fbs = TMJ_get$(raw, "framebufs")
+    IF LEN(fbs) = 0 THEN EXIT FUNCTION
+    REDIM fb(0 TO 0) AS STRING
+    p = 0: n = 0
+    DO
+        it = TMJ_item$(fbs, p)
+        IF LEN(it) = 0 THEN EXIT DO
+        IF n > UBOUND(fb) THEN REDIM _PRESERVE fb(0 TO n * 2) AS STRING
+        fb(n) = it: n = n + 1
+    LOOP
+    IF n = 0 THEN EXIT FUNCTION
+    ' the order: "screens" (indices into framebufs), else every framebuf
+    REDIM ord(0 TO n - 1) AS INTEGER
+    scr = TMJ_get$(raw, "screens")
+    p = 0
+    DO WHILE LEN(scr) _ANDALSO no < n
+        it = TMJ_item$(scr, p)
+        IF LEN(it) = 0 THEN EXIT DO
+        i = VAL(it)
+        IF i >= 0 _ANDALSO i < n THEN ord(no) = i: no = no + 1
+    LOOP
+    IF no = 0 THEN
+        FOR i = 0 TO n - 1: ord(i) = i: NEXT i
+        no = n
+    END IF
+    ' the size; the first screen's background + character set
+    FOR i = 0 TO no - 1
+        fw = VAL(TMJ_get$(fb(ord(i)), "width")): fh = VAL(TMJ_get$(fb(ord(i)), "height"))
+        IF fw >= 1 _ANDALSO fh >= 1 THEN
+            fbg = VAL(TMJ_get$(fb(ord(i)), "backgroundColor")) AND 15
+            IF rows = 0 THEN
+                bg = fbg
+                shifted = (LCASE$(TMJ_get$(fb(ord(i)), "charset")) = CHR$(34) + "lower" + CHR$(34))
+            ELSEIF fbg <> bg THEN
+                oneBg = FALSE
+            END IF
+            IF fw > cols THEN cols = fw
+            rows = rows + fh
+        END IF
+    NEXT i
+    IF cols < 1 _ORELSE rows < 1 THEN EXIT FUNCTION
+    cols = _MIN(cols, TM_MAX_COLS): rows = _MIN(rows, TM_MAX_ROWS)
+    blank = TM_make_cell$(32, 14, bg, 0)
+    grid = TM_fill_cells$(blank, CLNG(cols) * rows)
+    y0 = 0
+    FOR i = 0 TO no - 1
+        IF y0 >= rows THEN EXIT FOR
+        fw = VAL(TMJ_get$(fb(ord(i)), "width")): fh = VAL(TMJ_get$(fb(ord(i)), "height"))
+        IF fw >= 1 _ANDALSO fh >= 1 THEN
+            fbg = VAL(TMJ_get$(fb(ord(i)), "backgroundColor")) AND 15
+            rowsArr = TMJ_get$(fb(ord(i)), "framebuf")
+            IF LEN(rowsArr) THEN ' rows of {code, color}
+                rp = 0
+                FOR r = 0 TO fh - 1
+                    rowTxt = TMJ_item$(rowsArr, rp)
+                    IF LEN(rowTxt) = 0 THEN EXIT FOR
+                    IF y0 + r < rows THEN
+                        cp = 0
+                        FOR c = 0 TO fw - 1
+                            cellTxt = TMJ_item$(rowTxt, cp)
+                            IF LEN(cellTxt) = 0 THEN EXIT FOR
+                            IF c < cols THEN
+                                code = 32: colr = 14
+                                it = TMJ_get$(cellTxt, "code"): IF LEN(it) THEN code = VAL(it) AND 255
+                                it = TMJ_get$(cellTxt, "color"): IF LEN(it) THEN colr = VAL(it) AND 15
+                                MID$(grid, (CLNG(y0 + r) * cols + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(code, colr, fbg, 0)
+                            END IF
+                        NEXT c
+                    END IF
+                NEXT r
+            ELSE ' petmate's flat .json: "screencodes" + "colors", width x height each
+                codes = TMJ_get$(fb(ord(i)), "screencodes"): colrs = TMJ_get$(fb(ord(i)), "colors")
+                rp = 0: cp = 0
+                FOR r = 0 TO fh - 1
+                    FOR c = 0 TO fw - 1
+                        it = TMJ_item$(codes, rp): IF LEN(it) THEN code = VAL(it) AND 255 ELSE code = 32
+                        it = TMJ_item$(colrs, cp): IF LEN(it) THEN colr = VAL(it) AND 15 ELSE colr = 14
+                        IF c < cols _ANDALSO y0 + r < rows THEN MID$(grid, (CLNG(y0 + r) * cols + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(code, colr, fbg, 0)
+                    NEXT c
+                NEXT r
+            END IF
+            y0 = y0 + fh
+        END IF
+    NEXT i
+    TM_petmate_grid$ = grid
+END FUNCTION
+
+''
+' Open petmate workspace fn (raw: its text) as a new PETSCII layer: the C=64
+' palette, the screens stacked, the upper / lower case set; one background for
+' them all = the PETSCII ONE mode on it, else each cell keeps its screen's.
+' Returns its layer (0 = not a petmate workspace).
+FUNCTION TM_import_petmate% (fn AS STRING, raw AS STRING)
+    DIM li AS INTEGER, s AS INTEGER, grid AS STRING, cols AS INTEGER, rows AS INTEGER, bg AS INTEGER, oneBg AS INTEGER, shifted AS INTEGER, t AS STRING
+    grid = TM_petmate_grid$(raw, cols, rows, bg, oneBg, shifted)
+    IF LEN(grid) = 0 THEN _LOGWARN "TM_import_petmate: not a petmate workspace " + fn: EXIT FUNCTION
+    IF TEXT.ACTIVE THEN TEXT_commit
+    li = LAYERS_new_text%(0, 0)
+    IF li < 1 THEN _LOGWARN "TM_import_petmate: no layer": EXIT FUNCTION
+    s = LAYERS(li).textDataIdx%
+    LAYERS(li).label = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
+    TM_on s, cols, rows, 8, 8, TM_KIND_PETSCII
+    IF shifted THEN TM_FONT(s) = "PETSCII shifted 8x8" ELSE TM_FONT(s) = "PETSCII unshifted 8x8"
+    TM(s).fontIdx = -1
+    TM_pal_c64 s
+    TM_CELLS(s) = grid
+    IF oneBg THEN
+        TM(s).bgMode = TM_BG_ONE
+        t = TM(s).scrBg: MID$(t, 1, 1) = CHR$(bg): TM(s).scrBg = t
+    END IF
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s
+    TM_fit_canvas s
+    TM_begin_edit li
+    TM_import_petmate% = li
+    _LOGINFO "TM_import_petmate: " + fn + " ->" + STR$(cols) + " x" + STR$(rows) + " layer" + STR$(li)
+END FUNCTION
+
+''
+' The grid as a petmate workspace (kaleidotron's petscii_grid_to_petmate): one
+' screen, its background the screen colour (TM_main_bg%), the character set from
+' the font. A cell on another background goes out reversed in that colour, as
+' a .seq does (a framebuf cell has no background of its own).
+FUNCTION TM_petmate_stream$ (s AS INTEGER)
+    DIM o AS STRING, c AS INTEGER, r AS INTEGER, scrBg AS INTEGER, cell AS STRING
+    DIM ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER
+    scrBg = TM_main_bg%(s, 6)
+    o = "{" + CHR$(34) + "version" + CHR$(34) + ":2," + CHR$(34) + "screens" + CHR$(34) + ":[0]," + CHR$(34) + "framebufs" + CHR$(34) + ":[{"
+    o = o + TM_jkv$("width", _TRIM$(STR$(TM(s).cols))) + "," + TM_jkv$("height", _TRIM$(STR$(TM(s).rows))) + ","
+    o = o + TM_jkv$("backgroundColor", _TRIM$(STR$(scrBg))) + "," + TM_jkv$("borderColor", _TRIM$(STR$(scrBg))) + ","
+    o = o + TM_jkv$("charset", CHR$(34) + _IIF(TM_seq_shifted%(s), "lower", "upper") + CHR$(34)) + ","
+    o = o + TM_jkv$("name", CHR$(34) + "DRAW" + CHR$(34)) + "," + CHR$(34) + "framebuf" + CHR$(34) + ":["
+    FOR r = 0 TO TM(s).rows - 1
+        IF r > 0 THEN o = o + ","
+        o = o + "["
+        FOR c = 0 TO TM(s).cols - 1
+            cell = TM_look_cell$(s, TM_cell$(s, c, r)) ' (as it shows: ONE / ECM's screen colours)
+            ch = ASC(cell, 1): fg = ASC(cell, 2) AND 15: bg = ASC(cell, 3) AND 15: fl = ASC(cell, 4)
+            IF fl AND TM_F_EMPTY THEN ch = 32
+            IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN bg = scrBg
+            IF bg <> scrBg THEN ch = ch XOR 128: fg = bg
+            IF c > 0 THEN o = o + ","
+            o = o + "{" + TM_jkv$("code", _TRIM$(STR$(ch))) + "," + TM_jkv$("color", _TRIM$(STR$(fg))) + "}"
+        NEXT c
+        o = o + "]"
+    NEXT r
+    TM_petmate_stream$ = o + "]}]}"
+END FUNCTION
+
+FUNCTION TM_jkv$ (k AS STRING, v AS STRING)
+    TM_jkv$ = CHR$(34) + k + CHR$(34) + ":" + v
+END FUNCTION
+
+''
+' A .seq / .petmate drawn as a picture (the Browser's thumbnails + preview):
+' the top `maxRows` rows of its cells in its PETSCII font and the C=64 palette.
+' -1 = not readable.
+FUNCTION TM_petscii_file_image& (fn AS STRING, maxRows AS INTEGER)
+    DIM raw AS STRING, grid AS STRING, cols AS INTEGER, rows AS INTEGER, bg AS INTEGER, oneBg AS INTEGER, shifted AS INTEGER
+    DIM body AS STRING, cutRows AS INTEGER, fi AS INTEGER, a AS INTEGER, img AS LONG, i AS LONG, n AS LONG
+    DIM mg AS _MEM, mp AS _MEM
+    TM_petscii_file_image& = -1
+    raw = ANS_read_file$(fn)
+    IF LEN(raw) = 0 THEN EXIT FUNCTION
+    IF LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN
+        grid = TM_petmate_grid$(raw, cols, rows, bg, oneBg, shifted)
+    ELSE
+        grid = TM_seq_grid$(raw, body, rows, shifted, cutRows): cols = TM_SEQ_COLS
+    END IF
+    IF LEN(grid) = 0 _ORELSE cols < 1 _ORELSE rows < 1 THEN EXIT FUNCTION
+    IF maxRows > 0 _ANDALSO rows > maxRows THEN rows = maxRows
+    fi = FONT_LIST_find_by_name%(_IIF(shifted, "PETSCII shifted 8x8", "PETSCII unshifted 8x8"))
+    IF fi < 0 THEN EXIT FUNCTION
+    a = TM_atlas%(fi)
+    IF a = 0 THEN EXIT FUNCTION
+    n = CLNG(cols) * rows
+    DIM cl(0 TO n - 1) AS LONG, pal(0 TO 15) AS _UNSIGNED LONG
+    FOR i = 0 TO n - 1
+        cl(i) = ASC(grid, i * TM_CELL_BYTES + 1) OR _SHL(ASC(grid, i * TM_CELL_BYTES + 2) AND 15, 8) OR _SHL(ASC(grid, i * TM_CELL_BYTES + 3) AND 15, 16)
+    NEXT i
+    FOR i = 0 TO 15: pal(i) = TM_hex_rgb~&(TM_HEX_C64, i): NEXT i
+    img = _NEWIMAGE(cols * TM_ATLAS_W(a), rows * TM_ATLAS_H(a), 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    mg = _MEMNEW(LEN(TM_ATLAS_BITS(a)))
+    _MEMPUT mg, mg.OFFSET, TM_ATLAS_BITS(a)
+    mp = _MEMIMAGE(img)
+    gj_tc_render _OFFSET(cl(0)), cols, rows, mg.OFFSET, TM_ATLAS_W(a), TM_ATLAS_H(a), _OFFSET(pal(0)), 16, mp.OFFSET, _WIDTH(img), _HEIGHT(img), 0
+    _MEMFREE mp: _MEMFREE mg
+    TM_petscii_file_image& = img
 END FUNCTION
 
 ''

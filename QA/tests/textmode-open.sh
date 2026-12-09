@@ -18,7 +18,7 @@
 #
 # Dumps: TMG slot cols rows cellW cellH kind ... | BROWSERSC ... loaded |
 # BROWSERPV ... picW picH name.
-# QA-TIMEOUT: 240
+# QA-TIMEOUT: 320
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -41,6 +41,18 @@ w('c-art.bin', (b'B\x1e' * 80) * 10)
 w('d-art.xb', b'XBIN\x1a' + struct.pack('<HHBB', 40, 12, 16, 0) + (b'X\x4f' * 40 * 12))
 # TundraDraw: white on blue from the first glyph, 80 x 30 cells
 w('i-art.tnd', b'\x18TUNDRA24' + bytes([6, 84, 0, 255, 255, 255, 0, 0, 0, 170]) + b'T' * (80 * 30 - 1))
+# an ANSI file whose SAUCE font is IBM VGA50 (80 x 50: _FONT 8)
+sau = (b'SAUCE00' + b'VGA50 QA'.ljust(35) + b''.ljust(20) + b''.ljust(20) + b'20261208' + struct.pack('<I', 0)
+       + bytes([1, 1]) + struct.pack('<HHHH', 80, 50, 0, 0) + bytes([0, 0]) + b'IBM VGA50'.ljust(22, b'\0'))
+w('j-vga50.ans', b''.join(b'\x1b[0;36mVGA50 row %02d\r\n' % i for i in range(50)) + b'\x1a' + sau)
+# PETSCII (R4-62): a .seq (CLR, white, HELLO, CR, RVS ON, A) and a petmate workspace of two
+# screens - 2 x 1 on blue then 3 x 2 on blue, the lower case set (flat .json form for the second)
+w('k-petscii.seq', b'\x93\x05HELLO\r\x12A')
+w('l-work.petmate', b'{"version":2,"screens":[0,1],"framebufs":['
+  b'{"width":2,"height":1,"backgroundColor":6,"borderColor":6,"charset":"lower","name":"a, {b}",'
+  b'"framebuf":[[{"code":1,"color":1},{"code":2,"color":7}]]},'
+  b'{"width":3,"height":2,"backgroundColor":6,"borderColor":6,"charset":"lower",'
+  b'"screencodes":[3,4,5,160,32,1],"colors":[2,3,4,5,6,7]}]}')
 # a long text file: 300,000 lines
 w('e-big.txt', b''.join(b'%06d the quick brown fox jumps over the lazy dog\n' % i for i in range(300000)))
 PY
@@ -74,6 +86,33 @@ expect d-art.xb 40 12 1
 expect i-art.tnd 80 30 1
 open_cli e-big.txt alert
 (( TG_C == 80 && TG_R >= 1000 && TG_R <= 2000 )) && pass "e-big.txt (300,000 lines): capped at ${TG_R} rows" || fail "e-big.txt: ${TG_C:-?} x ${TG_R:-?}"
+assert_no_crash
+
+# 1b the Text bar's font list (it drives the character map) follows the opened file's font
+#    (Rick 2026-12-08: "it's setting it on the textmode side, but not on the actual font ...
+#    they need to match"; PETSCII: textmode-art's kind PETSCII) - TMB fontSel: 0 _FONT 16, 1 _FONT 8, 2 PETSCII; TMBF |the list's font
+tbf() { local l; l=$(grep -m1 '^TMBF ' "$DK_DUMP"); BF_NAME=${l#*|}; read -r _ _ _ _ TB_FS _ <<< "$(grep -m1 '^TMB ' "$DK_DUMP")"; }
+open_cli j-vga50.ans; tbf
+[[ "$TG_CH $TB_FS|$BF_NAME" == "8 1|QB64 8x8" ]] && pass "j-vga50.ans (SAUCE IBM VGA50): _FONT 8 on the layer and QB64 8x8 on the font list" || fail "VGA50 open: cell h $TG_CH fontSel $TB_FS list [$BF_NAME]"
+open_cli k-petscii.seq; tbf
+[[ "$TG_K $TG_CW $TG_CH $TB_FS|$BF_NAME" == "2 8 8 2|C64 Pro v1.0 STYLE" ]] && pass "k-petscii.seq opens: a PETSCII layer of 8 x 8 and C64 Pro on the font list" || fail "seq open: kind $TG_K cell $TG_CW x $TG_CH fontSel $TB_FS list [$BF_NAME]"
+open_cli l-work.petmate; tbf
+TMGF=$(grep -m1 '^TMG ' "$DK_DUMP" | sed 's/^[^|]*|//')
+[[ "$TG_C $TG_R $TG_K $TB_FS|$TMGF" == "3 3 2 2|PETSCII shifted 8x8" ]] && pass "l-work.petmate opens: its two screens stacked, 3 x 3, the lower case set" || fail "petmate open: $TG_C x $TG_R kind $TG_K fontSel $TB_FS font [$TMGF]"
+PR0=$(grep -m1 '^TMR 0 ' "$DK_DUMP"); PR1=$(grep -m1 '^TMR 1 ' "$DK_DUMP")
+info "(petmate rows: [$PR0] [$PR1])"
+# File > Save writes it back as a petmate workspace
+key ctrl+s; wait_for 1.2 "saved"
+python3 - "$TO_DIR/l-work.petmate" <<'PYC' && pass "Ctrl+S wrote l-work.petmate back: one 3 x 3 screen, lower case, the cells kept" || fail "petmate write-back: $(head -c 200 "$TO_DIR/l-work.petmate")"
+import json, sys
+d = json.load(open(sys.argv[1]))
+f = d['framebufs'][0]
+cells = [(c['code'], c['color']) for row in f['framebuf'] for c in row]
+ok = (f['width'], f['height'], f['charset'], f['backgroundColor']) == (3, 3, 'lower', 6) and cells[:2] == [(1, 1), (2, 7)] and cells[3:6] == [(3, 2), (4, 3), (5, 4)]
+sys.exit(0 if ok else 1)
+PYC
+open_cli a-art.ans; tbf
+[[ "$TG_CH $TB_FS|$BF_NAME" == "16 0|QB64 8x16" ]] && pass "a-art.ans: _FONT 16 on the layer and QB64 8x16 on the font list" || fail "80x25 open: cell h $TG_CH fontSel $TB_FS list [$BF_NAME]"
 assert_no_crash
 
 # 2 File > Open: Ctrl+L, the folder, Enter; the file selected, Enter
@@ -115,7 +154,7 @@ for t in $(seq 1 20); do
     (( N > 0 && LOADED >= N )) && break
     wait_for 0.5 "thumbnails loading ($LOADED of $N)"
 done
-(( N == 9 && LOADED >= N )) && pass "the Browser: $LOADED thumbnails for the $N text-art files" || fail "the Browser: $LOADED thumbnails of $N entries"
+(( N == 12 && LOADED >= N )) && pass "the Browser: $LOADED thumbnails for the $N text-art files" || fail "the Browser: $LOADED thumbnails of $N entries"
 screenshot "textmode-open-thumbs"
 DRAW_TEST_OPTIONS=$SAVED_OPTS
 

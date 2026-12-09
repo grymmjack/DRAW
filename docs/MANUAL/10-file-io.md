@@ -325,7 +325,7 @@ If an **XBIN** carries an embedded **font** or a custom **palette**, the dialog 
 
 ### Opening text art (**File → Open**)
 
-**File → Open** opens `.ans` `.xb` `.xbin` `.bin` `.tnd` `.asc` `.nfo` `.diz` and `.txt` as **text**: a new document holding one editable TEXTMODE layer, sized to the art, instead of pixels. Choose the **TEXTMODE** filter in the dialog to list only these; **ALL SUPPORTED** lists them with the images. The same happens when you open one from the command line (`./DRAW.run artwork.xb`), drop one on DRAW, or open one from the Browser. A very long text file opens cut to the most rows a TEXTMODE layer holds, and DRAW says so.
+**File → Open** opens `.ans` `.xb` `.xbin` `.bin` `.tnd` `.asc` `.nfo` `.diz` and `.txt` as **text**: a new document holding one editable TEXTMODE layer, sized to the art, instead of pixels. C=64 **PETSCII** opens the same way: a `.seq` file (40 columns, as a C=64 prints it) and a **Petmate** `.petmate` file (its screens stacked one under the other, in its upper or lower case set) become a PETSCII layer in the C=64 font and colours. Choose the **TEXTMODE** filter in the dialog to list only these; **ALL SUPPORTED** lists them with the images. The same happens when you open one from the command line (`./DRAW.run artwork.xb`), drop one on DRAW, or open one from the Browser. A very long text file opens cut to the most rows a TEXTMODE layer holds, and DRAW says so.
 
 The Browser and the file dialogs show these files as **thumbnails**, and the preview pane shows them too. Each is drawn from the file's top 100 rows at most, so a 100,000-line `.txt` previews as fast as a short one. The pictures are shrunk smoothly (antialiased), so the text stays readable.
 
@@ -337,6 +337,8 @@ A document opened from text art saves back as text art: **Ctrl+S** writes the TE
 - `.asc`: plain text with a SAUCE record.
 - `.bin`: Binary Text with a SAUCE record.
 - `.xb`: XBIN, with the layer's palette and its font (when the font is 8 pixels wide) and a SAUCE record.
+- `.seq`: C=64 PETSCII, the codes a C=64 prints the screen with.
+- `.petmate`: a Petmate project with one screen, its character set and screen colour; cells on another background are written in reverse.
 - `.txt`, `.nfo`, `.diz`: plain text. They get a SAUCE record only when the layer has one, because the file came with it or you used EDIT SAUCE.
 - `.tnd`: DRAW cannot write TundraDraw. Ctrl+S asks for a name, with `.ans` filled in.
 
