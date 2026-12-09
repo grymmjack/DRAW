@@ -16,7 +16,8 @@
 # A scratch XDG_DATA_HOME keeps these fonts out of the user's own.
 # Dump: TXTFONT slot chars |first char's font|layer default font (GUI/DOCK).
 # QA-TIMEOUT: 360
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_ANSI_FG=-1 TEXTMODE_ANSI_BG=-1 TEXTMODE_PETSCII_FG=-1 TEXTMODE_PETSCII_BG=-1
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_ANSI_FG=-1 TEXTMODE_ANSI_BG=-1 TEXTMODE_PETSCII_FG=-1 TEXTMODE_PETSCII_BG=-1 CANVAS_RECORDING=FALSE
+# (CANVAS_RECORDING off: typed text is recorded since R4-39, and Save As would then ask to keep it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 

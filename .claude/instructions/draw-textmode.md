@@ -67,7 +67,23 @@ Hooks elsewhere:
   "" = the defaults; read back by `TM_fkeys_from`) + `CONFIG_save` + the shown set picked. Edits a
   copy (`TMFK_WORK`). EXPL_ controls (the grid is one control, hit by `TMFK_grid_at%`). Twelve sets
   now (PabloDraw's 0-11 = Icy Draw's 1-12; a saved set 12-15 loads as 5). `TM_fkey_set_keys`:
-  Alt+F1-F12 or Ctrl+F1-F12 (exactly one of them held) pick 0-11 (edge slots 32-43). QA dump
+  Alt+F1-F12 or Ctrl+F1-F12 (exactly one of them held) pick 0-11 (edge slots 32-43); with `CFG.TEXTMODE_ALT_FKEYS` (Settings > TEXTMODE > ALTERNATE FKEYS, R4-68) Ctrl+Alt+Shift+F1-F12 instead (`TM_fkey_set_name$` = the keys, for hints).
+- **Rebindable keys** (R4-67, Rick 2026-12-08): every TEXTMODE hotkey is key SLOT n = action
+  `TM_KEY_BASE` (2840) + n (`TM_KEYS` 66; the slot list in TEXTMODE-EDIT.BI - 0-51 are the old
+  edge / repeat ids, 52-53 undo / redo, 54-65 typing F1-F12). `TM_register_keys` (from
+  `INPUTS_register_all`) registers each as a QUERIED keyboard bind: `dispatched` FALSE (the
+  dispatcher never fires it) + `INPUT_BINDS.queried` TRUE, `requireCtx CTX_TEXTMODE_EDIT` (bit 18,
+  set while `TM_edit_slot%`), category `CAT_TEXTMODE` ("TEXTMODE" in Customize Controls). The
+  editing loop asks `TM_hot%(slot)`: any of the slot's binds (`TM_KB`, cached by `TM_keys_index`
+  - rebuilt when `BINDINGS_GEN` / the bind count changes) has its key down (`TM_key_down%`:
+  letters either case, F11 / F12 by both codes) with EXACTLY its Ctrl / Alt / Shift. The bindings
+  engine treats queried like dispatched for rebinding (`BINDINGS_apply` pass 1 / 3, the
+  keymap-wins pass among queried binds only, `BINDINGS_hotkey$`, `CTRL_bind_rebindable%`), and
+  `BINDINGS_find_conflict%` keeps TEXTMODE binds and DRAW's own apart (the ctx bit). `TM_owns_key%`
+  also owns any key a slot was moved to (`TM_key_bound%`). ALTERNATE FKEYS moves the F-key sets'
+  DEFAULT keys (`TM_fkey_binds_sync`: def* + live when not overridden; the Ctrl ones become none).
+  Menus show `TM_key_name$(slot)`. SHORTCUTS.md's index marks them `queried`. Test
+  `textmode-rebind.sh` (a DRAW.bindings in `$QA_CONFIG_DIR`). QA dump
   `<dump>.fkeys`: `FKD open result set sel`, `FKS c1..c12`, `FKC name x y w h`, `FKG x y cw ch cols
   rows`; `textmode-fkeys.sh`.
 - `TOOLS/DRW.BM`: the `.draw` **v31** TEXTMODE section (count + per layer `TM_serialize$`).
@@ -161,6 +177,13 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     typing stamps them.
   - The other way, KIND / CANVAS / FONT picks set the font list to the TEXTMODE font
     (`TM_bar_font_sync`, guarded by `TM_FONT_SYNC`), unless the list holds a TheDraw font.
+  - Everything else follows too (Rick 2026-12-08: "they need to match"): `TM_font_follow`, once a
+    frame from `LOOP_start`, keys on the edited layer's `TM_FONT` (else, TEXTMODE on, the next
+    layer's `TM_fontsel_name$`) against `TM_FONT_SEEN` and syncs on a change - an opened /
+    converted / imported file (SAUCE / XBIN font), an undo, another layer. A font TEXTMODE can't use
+    picked off the list (`TM_font_picked`, TrueType / colour bitmap) clears `TM_FONT_SEEN`, so the
+    list goes back next frame; the wheel on the font button steps only through `TM_font_usable%`
+    fonts (fixed-cell, TheDraw, C=64 TTF) while TEXTMODE is on.
   - PETSCII is the exception: the list shows `TM_PETSCII_TTF` ("C64 Pro v1.0 STYLE") at size 8,
     unless it already holds a C64 TTF (`TM_is_c64_ttf%`) or a PET bitmap font. Picking a C64 TTF
     off the list sets fontSel PETSCII (the layer itself always draws from the PETSCII bitmap fonts).
@@ -192,14 +215,25 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
 ## Files in and out
 
 - **Open** (R4-44, Rick 2026-12-08): File > Open, the command line, an OS drop (open here) and
-  the Browser (open / drop on the canvas) open `.ans .xb .bin .xbin .tnd .asc .nfo .diz .txt`
-  (`TM_is_text_art%`) as a new document holding one TEXTMODE layer: `TM_open_document%` parses
+  the Browser (open / drop on the canvas) open `.ans .xb .bin .xbin .tnd .asc .nfo .diz .txt`, and
+  (R4-62) PETSCII `.seq` / `.petmate` (`TM_is_text_art%`) as a new document holding one TEXTMODE layer: `TM_open_document%` parses
   first (`ANS_parse_raw%`), makes a canvas of the grid's size (`DRW_create_canvas_at_size`,
   capped by `TM_MAX_COLS` / `TM_MAX_ROWS` / `TM_CANVAS_MAX_PX`), then `TM_import_file%` - so the
   file is editable cells, not pixels. File > IMPORT ANSI still renders pixels. The Open filter
   has a TEXTMODE category, and ALL SUPPORTED lists the text-art types (FILE_DIALOG's
   `FD_FILTER_ENTRY.pattern` is 512 long since: at 128 the list was cut and `.nfo .diz .txt`
   vanished). A 300,000-line `.txt` opens capped (an alert says so).
+  - `.seq` / `.petmate` (R4-62, Rick: "add .seq and .petmate (check ~/git/kaleidotron) to open
+    too"): `TM_open_document%` sizes the canvas cols x 8 by rows x 8 first (`TM_seq_grid$` /
+    `TM_petmate_grid$`), then `TM_import_file%` (.petmate → `TM_import_petmate%`). `.petmate` =
+    kaleidotron's decode/petmate.rs format: JSON `{version, screens, framebufs:[{width, height,
+    backgroundColor, borderColor, charset "upper"|"lower", framebuf [[{code, color}]]}]}` (or the
+    flat `screencodes` / `colors` form); screens stack vertically, one screen colour (`TM_BG_ONE`)
+    when they share one. A small JSON reader lives beside it (`TMJ_ws&` / `TMJ_end&` /
+    `TMJ_get$` / `TMJ_item$`). Written back by `TM_petmate_stream$` (one screen; a cell on a BG
+    other than the screen colour goes out reversed: code XOR 128, FG = its BG) - Save / Ctrl+S /
+    EXPORT. Browser thumbnails: `TM_petscii_file_image&` (via `gj_tc_render`). QA
+    `textmode-open.sh` (`k-petscii.seq`, `l-work.petmate` two screens + write-back).
 - **CONVERT TO > ANSI / ASCII / PETSCII** (R4-49, Rick 2026-12-08: "right click on the AI layer,
   convert to > ASCII, ANSI, PETSCII", like kaleidotron): `GUI/TEXTCONV.BI/BM` (`TC_`) + the matchers
   in `native/textconv.h` (-O3). `gj_tc_petscii` = kaleidotron's `petscii_grid` (`src/thumb.rs`) - one
@@ -235,7 +269,7 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   `HISTORY_record_layer_add` (one undo), `TM_begin_edit`. Grid: FIT = canvas \ cell (the picture
   stretched by under a cell to fill it); COLUMNS n = rows from the picture's shape. QA dump
   `<dump>.tconv`: `TCD open result kind cols rows gw gh bg ms sat con` (SATURATION / CONTRAST x 100),
-  `TCS cells glyphs clear`, `TCV zoom aa panx pany pvw pvh fullw fullh`, `TCK key value` (x 100),
+  `TCS cells glyphs clear`, `TCV zoom aa panx pany pvw pvh fullw fullh split wB wA`, `TCN nine cellW`, `TCM view allowed hex`, `TCG x y cw ch`, `TCO |only`, `TCLK locks`, `TCK key value` (x 100),
   `TCP mod |name`, `TCW x y w h screenw screenh`, `TCL open x y w rowh top n`, `TCC name x y w h dis`
   (true = 1). Tests: `DEV/textconv/unit.cpp`, `QA/tests/textmode-convert.sh`,
   `QA/tests/textmode-convert-presets.sh` (scratch `XDG_DATA_HOME`).
@@ -264,6 +298,68 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     nearest `_PUTIMAGE` of the source rectangle. Scrollbars `HBAR` / `VBAR` (`TC_SB` thick,
     `TC_thumb`, `TC_bar_jump`), drags in `TC_DRAG` (`TC_DR_PAN` / `HBAR` / `VBAR` /
     `TC_DR_SLIDER` + row), ended when `mb1raw` lifts. `TC_free_images` at close.
+  - 9PX (Rick 2026-12-08: "a [x] 9px font width in this too above preview"): the `NINE` check after
+    SMOOTH, `TC.nine` (starts as `CFG.TEXTMODE_9PX`; dialog state, not in presets). `TC_nine_on%` =
+    ANSI / ASCII with it on (a stamp: the layer's `nineCol`, the box greyed; PETSCII never);
+    `TC_cw%` = the font's width + 1. The matchers still work on 8 px glyphs; FIT counts `TC_cw%`
+    cells and the rows keep the shape with it (`TC_grid`), `gj_tc_render(..., nine)` draws the
+    ninth column (192-223 repeat the eighth, else BG - as `TM_draw_cells`), `TC_make_layer` sets
+    `nineCol`. QA dump `TCN nine cellW`.
+  - kaleidotron's controls, ADDED (R4-64 / R4-65, Rick 2026-12-08: "i love what you have,
+    already, i just want to have more control. don't lose what we have but suplement it") - every
+    new option's default gives the old result exactly:
+    - ROWS (`TC.rows`, 0 = the picture's shape; slider "ROWS" beside COLUMNS, handled like it in
+      `TC_sl_set%` / `_type%` / `_reset%`): `TC_grid` - ROWS alone = the columns keep the shape,
+      both = that grid (stretched), FIT clears both. Size chips (`G:WxH`, `TC_chips%` wraps a
+      joined group into rows) set both.
+    - Column B's views (`TC_PICK`: 0 ADJUST, 1 BLOCKS, 2 CHARS; tabs `W:n`, RESET per view).
+      BLOCKS (ANSI): `TC_block_row` = checkbox `BK:<key>` (LIGHT / MEDIUM / DARK / SQUARE /
+      HB_UP / HB_DN / HB_LT / HB_RT, + `BK:HALVES`: the same options as column A's) + the glyph
+      (`TC_glyph` from the atlas) + a USE slider (`USE_*`, table column 3, drawn with lw 0).
+      Native `gj_tc_ansi` prm 9-16 = the uses: bias (0.5 - u) x 2400 x cell px on the candidate's
+      error (0.5 = none), 17 square on, 18-21 the halves, 22 swap (INVERT: FG / BG swapped; no
+      iCE → BG & 7). CHARS: `TC_MASK(code, kind)` (1 = allowed), passed to all three matchers as
+      `allowed` - only when < 256 allowed, so ALL is byte-for-byte the old path. The 16 x 16
+      grid (`TC_chars_view%`, sheet `TC_pick_sheet` via `gj_tc_render`, 8 x 8 fonts at 2x, cells
+      `TC_PK_CW` x `TC_PK_CH`), click / drag paints (`TC_DR_CHARS`, `TC_PICK_PAINT`), ALL / NONE
+      / INVERT. Empty sets are safe: ANSI falls back to 32, ASCII always has 32, PETSCII 32.
+    - ASCII USE ONLY (`TC_ONLY`, `TC_only_field` / `TC_only_type%`) → `gj_tc_ascii` onlyP / onlyN
+      (the four set switches greyed while set). PETSCII PALETTE (`TC.c64pal`, chips `PL:n`:
+      COLODORE = `TM_HEX_C64`, `TC_HEX_PEPTO` / `_PETMATE` / `_VICE` - kaleidotron's, VIC order);
+      `TC_make_layer` copies `TC_PAL` into the layer's `TM_PAL` when it is not Colodore.
+    - Presets: keys ROWS, SQUARE, HB_*, USE_*, SWAP, PALETTE; `CHARS=` 64 hex digits (bit 3 of a
+      digit = its first code) when not all, `ONLY=` hex; `TC_kind_defaults` resets them (mask all,
+      ONLY ""). `kaleidotron-presets.py` maps shade_half_on / _use (F5-F8), shade_invert,
+      shade_fit_rows / petscii_rows, petscii_palette (k 0-3 petmate / colodore / pepto / vice →
+      2 / 0 / 1 / 3), ascii_chars → ONLY; shade_f1-f3 are kaleidotron's tone levels, not uses.
+    - QA dump `TCM view allowed hex`, `TCG x y cw ch` (CHARS open), `TCO |hex`; test
+      `textmode-convert.sh` section 7.
+  - Round 4s (R4-66, Rick 2026-12-08 evening):
+    - B | A split preview (Photoshop's save-for-web): `TC_SPLIT` = A's share (1 = all text, the
+      start; the `SPLIT` slider's default 0.5 = middle-click), buttons `SPB` / `SPA`. `TC_panes`
+      gives `wB` / `wA`; one pan / zoom for both: the view is measured on the narrower pane
+      (`TC_pane_w%`), the hbar spans the box (`TC_hbar_len&`). B = `TC_SFULL` (the ADJUSTED source
+      at `TC_FULL`'s size, built once per `TC_RUN_N` by `TC_source_view`), its AA cache `TC_SPREV`;
+      `TC_pane_draw which`. Setting SPLIT never reconverts (`TC_sl_set%` returns FALSE).
+    - Presets: `[<] combo [>]` (`P:PREV` / `P:NEXT`) + the wheel over any of the three →
+      `TC_preset_step%(d)` (round the list; none loaded = first / last).
+    - Image menu (parent 8): `---` + 2830-2832, enabled by `TC_can_convert%(CURRENT_LAYER%)` in
+      `CASE 2830 TO 2832` (greys Layer > CONVERT TO too). QA dump `MENUX ids` = the open menu's
+      greyed rows (GUI/DOCK).
+    - Per kind: `TC_kind_to k` saves the old kind's `TC_KOPT` / `TC_KPRESET` / `TC_KMOD` /
+      `TC_KSEEN` and brings k's back (or its defaults); `nine` / `autoH` cross over. Every kind
+      switch (K:*, Tab, `TC_action`) goes through it, so a preset never shows under another kind.
+    - AUTO HEIGHT (`TC.autoH`, start TRUE, `AUTOH`): FIT with both cols and rows set → rows 0 (keeps
+      the columns); otherwise FIT → both 0 (the canvas fit).
+    - Slider text: `TC_dec$(v, places)` formats by integers (STR$ gave `-7.000000000000001D-02`);
+      `TC_num$` 2 places, `TCP_num$` 4.
+    - SQUARE (254) off by default (Rick: "not authentic"): `TC_kind_defaults`, BRESET, the python
+      DEFAULTS (shipped presets regenerated with `SQUARE=0`).
+    - BLOCKS locks: `TC_BLOCK_LOCK(0 TO TC_LOCKS)` (0 LIGHT 1 MEDIUM 2 DARK 3 SQUARE 4 HALVES
+      5-8 HB_UP DN LT RT; keys `TC_lock_key$(i, 0 on / 1 use)`), `TC_lock` draws the layer panel's
+      lock icons 2x (`LK:n`, `TC_LOCK_W` column); `LK:NONE` = UNLOCK ALL on the view's top row.
+      `TCP_load%` reads the locked values first and puts them back after the file (ANSI); not in
+      presets, kept for the session. QA dump `TCLK` 9 x 0/1. Test section 8.
   - Presets: `TCP_*`, `<data>/CONVERT-PRESETS/<KIND>/<name>.tcp`, `KIND=` then `KEY=VALUE`
     (`TCP_keys$(kind)`: the kind's keys + the 11 ADJUST; COLUMNS raw `TC.cols`, 0 = FIT; SCREEN raw
     `TC.bg`). `TCP_load%` starts from the kind's defaults + `TC_adjust_reset`, applies the keys it
@@ -275,7 +371,7 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     DETAIL 0.7 + shade_detail ...), palettes / post FX / pixelate not at all. `TC_PRESET` +
     `TC_PRESET_MOD` (`TC_mod` on any hand change; cleared when the kind changes), the list
     `TC_list_box` / `TC_list_draw` under `P:LIST`, `TC_preset_save%` / `TC_preset_delete` ask via
-    `DRAW_message_box%` / `DRAW_input_box_ex$`. The dialog registers ~80 controls: `EXPL_MAXC` 128.
+    `DRAW_message_box%` / `DRAW_input_box_ex$`. The dialog registers ~100 controls (BLOCKS view): `EXPL_MAXC` 192.
 - **Save** (R4-47, Rick 2026-12-08): `SAVE_image` (Ctrl+S) on a document whose file is text art
   (`TM_is_text_save_ext%`: `.ans .asc .bin .xb .xbin .seq .txt .nfo .diz`) with a TEXTMODE layer
   (`TM_save_slot%`: edited / current, else the first) writes it back through `SAVE_text_write%`

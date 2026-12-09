@@ -117,6 +117,16 @@ When converting `dispatched=FALSE` → `dispatched=TRUE`:
 3. Flip the `INPUT_register_*` call's last-but-one arg from `FALSE` to `TRUE`
 4. Run with `--developer` and verify no `[CONFLICT]` lines for the migrated binding
 
+### The third way: a QUERIED bind (a mode that polls its own keys)
+
+When a mode must keep polling its keys itself (TEXTMODE: Ctrl / Alt combos by `_KEYDOWN`, its own
+repeat / edges, only while editing), register them `dispatched=FALSE` and set
+`INPUT_BINDS(i).queried = TRUE`, then read the live key from the registry instead of a hard-coded
+code (TOOLS/TEXTMODE-EDIT `TM_hot%` / `TM_keys_index`, re-indexed on `BINDINGS_GEN`). Queried binds
+rebind exactly like dispatched ones (Customize Controls, DRAW.bindings, keymaps), are never fired by
+the dispatcher, and with a mode context bit in `requireCtx` (`CTX_TEXTMODE_EDIT`) they conflict
+only with each other (`BINDINGS_find_conflict%`). See draw-textmode.md "Rebindable keys".
+
 ### Migration hazard: a migrated key stealing a mode-local key
 
 Flipping a bare letter to `dispatched=TRUE` hands it to the central dispatcher, which

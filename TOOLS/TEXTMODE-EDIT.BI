@@ -69,6 +69,7 @@ DIM SHARED TMS AS TM_SET_OBJ
 TMS.kind = TM_KIND_ANSI
 DIM SHARED TMS_FONT AS STRING     ' TM_FONTSEL_OTHER's font (a FONT_LIST name)
 DIM SHARED TM_FONT_SYNC AS INTEGER ' TRUE while TEXTMODE sets the Text bar's font list itself
+DIM SHARED TM_FONT_SEEN AS STRING  ' the TEXTMODE font the Text bar's font list last followed (TM_font_follow)
 ' PETSCII on the Text bar's font list (Rick 2026-12-07): Style's C=64 TrueType font at 8 px, its
 ' PETSCII screen codes at U+EE00 (unshifted) / U+EF00 (shifted) - the character map's first
 ' Unicode page. The layer itself still draws with the PETSCII bitmap fonts.
@@ -89,10 +90,24 @@ DIM SHARED TM_TDFL_R(1 TO TM_TDFL_MAX) AS INTEGER
 DIM SHARED TM_TDFL_ADV(1 TO TM_TDFL_MAX) AS INTEGER   ' the cursor's step past it
 DIM SHARED TM_TDFL_UNDER(1 TO TM_TDFL_MAX) AS STRING  ' the cells it covered (a block; "" a space)
 DIM SHARED TM_TDFL_OVER(1 TO TM_TDFL_MAX) AS STRING   ' its cells as laid
-' held keys with repeat (TM_rep%): down last frame, when it last fired, the wait
-DIM SHARED TM_REP_WAS(0 TO 63) AS INTEGER
-DIM SHARED TM_REP_T(0 TO 63) AS DOUBLE
-DIM SHARED TM_REP_D(0 TO 63) AS DOUBLE
+' TEXTMODE's keys (R4-67, Rick 2026-12-08: "make all the textmode controls rebindable
+' in the customize controls"): key slot n = action TM_KEY_BASE + n, a QUERIED bind in
+' the registry (INPUT_BINDS .queried, category CAT_TEXTMODE; TM_register_keys) - the
+' editing loop asks TM_hot%(n) whether its live key is down. 0-3 rows / columns,
+' 4-7 FG / BG steps, 8-15 BG 0-7, 16-23 FG 0-7, 24 pick, 25 flip X / swap, 26 block,
+' 27 select all, 28 copy, 29 paste, 30 cut, 31 fill, 32-43 F-key sets, 44 paste as
+' stamp, 45 stamp, 46 flip Y, 47 rotate, 48 erase, 49 save, 50 save as, 51 export
+' selection, 52 undo, 53 redo, 54-65 type F1-F12.
+CONST TM_KEY_BASE = 2840
+CONST TM_KEYS = 66
+DIM SHARED TM_KB(0 TO TM_KEYS - 1, 0 TO 2) AS INTEGER ' each slot's binds (INPUT_BINDS indexes, 0 = none) - TM_keys_index
+DIM SHARED TM_KB_GEN AS LONG, TM_KB_N AS INTEGER, TM_KB_ALT AS INTEGER
+' held keys with repeat (TM_rep%) / edges (TM_edge%), by key slot: down last frame,
+' when it last fired, the wait
+DIM SHARED TM_REP_WAS(0 TO TM_KEYS - 1) AS INTEGER
+DIM SHARED TM_REP_T(0 TO TM_KEYS - 1) AS DOUBLE
+DIM SHARED TM_REP_D(0 TO TM_KEYS - 1) AS DOUBLE
+TM_KB_N = -1: TM_KB_ALT = -2
 
 ' F1-F12 character sets: twelve, 0-11 (shown as SET 1-12), edited in the FKEYS
 ' dialog (GUI/TEXTMODE-FKEYS) and kept in CFG.TEXTMODE_FKEYS ("" = the defaults:

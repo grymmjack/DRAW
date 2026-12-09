@@ -151,6 +151,8 @@ Every shortcut in DRAW is now **rebindable** — keyboard *and* mouse. Open **Ed
 3. Press the new key, click a **mouse button**, spin the **wheel**, or **tilt** the wheel left/right — whatever you press is captured. Toggle the Ctrl/Shift/Alt checkboxes to require modifiers.
 4. If the input is already bound elsewhere, DRAW **warns and steals** it (the old binding is unbound). Click **OK** to apply — changes take effect immediately.
 
+The **TEXTMODE** section holds the keys used while you edit a TEXTMODE layer (Chapter 7): the block keys, the colour keys, the F-key sets, typing the F-keys' characters, rows and columns, copy / paste / undo inside the grid. They only meet each other: a TEXTMODE key on Ctrl+C does not take Ctrl+C from DRAW's own Copy, because it only holds the key while you edit the text.
+
 Rows you've changed from the factory default show a marker and a "= changed from default" legend. **RESET ALL** restores every control to the shipped defaults instantly.
 
 **Mouse controls you can bind**

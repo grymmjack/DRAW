@@ -173,7 +173,8 @@ CONST CTX_PICKER_ACTIVE      = &H0000000000004000 ' bit 14 — the Picker in han
 CONST CTX_FILL_ACTIVE        = &H0000000000008000&& ' bit 15 (&&: unsuffixed, &H8000 is the INTEGER -32768 and sign-extends over bits 15-63) — the Fill tool in hand: W is held for an all-layers fill, a tap switches to the wand on release (FILL_hold_w)
 CONST CTX_FILL_ADJ_ACTIVE     = &H0000000000010000&& ' bit 16 — a fill being adjusted (F8): D is its dither key, not the Dot tool
 CONST CTX_FILL_ADJ_D_HELD     = &H0000000000020000&& ' bit 17 — ...with D held: the digits are its presets, not the opacity
-' bits 18-19 reserved
+CONST CTX_TEXTMODE_EDIT       = &H0000000000040000&& ' bit 18 — a TEXTMODE layer being edited: its own keys (TOOLS/TEXTMODE-EDIT TM_hot%)
+' bit 19 reserved
 
 ' Held-key chord initiators (set by INPUT_update_context from raw key state)
 CONST CTX_G_HELD      = &H0000000000100000          ' bit 20
@@ -235,6 +236,8 @@ CONST CAT_IMAGE     = 13                            ' image adjustments + effect
 CONST CAT_PANELS    = 14
 CONST CAT_AUDIO     = 15
 CONST CAT_MOUSE     = 16                            ' any mouse/wheel binding (assigned by device, not id)
+CONST CAT_TEXTMODE  = 17                            ' TEXTMODE editing keys (queried binds, 2840-2905)
+CONST CAT_LAST      = 17
 
 ' Rebindable MOUSE BEHAVIOR ids (3001-3099). These are metadata-only mouse binds
 ' (dispatched=FALSE): MOUSE.BM QUERIES them for which button drives each behavior,
@@ -280,6 +283,7 @@ TYPE INPUT_BIND
     defWheelDir    AS INTEGER              ' compiled-in default wheel direction (snapshot; for wheel/tilt-bind reset)
     defForbidCtx   AS _UNSIGNED _INTEGER64 ' compiled-in forbidCtx (a rebind onto a chord-initiator letter edits forbidCtx; reset restores it)
     cloned         AS INTEGER              ' TRUE = added by a keymap row (an action's extra key, or a key for an action with none); reset drops it
+    queried        AS INTEGER              ' TRUE = never dispatched, but its owner reads the live key (TEXTMODE: TM_hot%) - so it rebinds like a dispatched one
     label          AS STRING * 48          ' for cheatsheet / audit / inputs.log
 END TYPE
 

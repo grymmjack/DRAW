@@ -10,10 +10,11 @@
 #     (F4 picked next), Del empties F4; OK: F1-F12 type that set, F3 types A
 #   3 the dialog again, a change, Esc: nothing changes
 #   4 RESET + OK: the defaults back (F3 types the set's own character)
+#   5 ALTERNATE FKEYS (TEXTMODE_ALT_FKEYS): Ctrl+Alt+Shift+Fn picks a set, Alt / Ctrl+Fn don't
 #
 # Dumps: TMF set row f1 f2 | TMC col row ch fg bg flags | <dump>.fkeys:
 # FKD open result set sel, FKS c1..c12, FKC name x y w h, FKG x y cw ch cols rows.
-# QA-TIMEOUT: 150
+# QA-TIMEOUT: 220
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_FKEY_SET=5 TEXTMODE_FKEYS=
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -86,6 +87,28 @@ fk_click RESET
 fk_click OK; wait_for 0.6 "closed"; dk_park; dk_settle
 tkey F3
 [[ "$(tmc_ch)" == 200 ]] && pass "after RESET + OK, F3 types 200 again" || fail "F3 after reset typed $(tmc_ch)"
+assert_no_crash
+
+# 5 ALTERNATE FKEYS (R4-68, Rick 2026-12-08: KWin keeps Alt+F1 ...): Ctrl+Alt+Shift+Fn picks a
+#   set, Alt+Fn / Ctrl+Fn no longer do
+draw_quit; draw_settle
+DRAW_EXTRA_ARGS="--option TEXTMODE_ALT_FKEYS=TRUE"; draw_launch 15; DRAW_EXTRA_ARGS=""; wait_for 1.5 "fresh, ALTERNATE FKEYS on"; assert_no_crash
+dk_begin
+key t; wait_for 0.6 "text tool"; dk_park; dk_settle
+tm_ctl 1 && { click "$CX" "$CY"; wait_for 0.6 "TEXTMODE on"; dk_park; dk_settle; }
+cv_read; click $(( CR_X + 2 )) $(( CR_Y + 2 )); wait_for 0.8 "a TEXTMODE layer"; dk_settle; tg_read
+S0=$(tmf | cut -d' ' -f1)
+tkey alt+F3
+[[ "$(tmf | cut -d' ' -f1)" == "$S0" ]] && pass "ALTERNATE FKEYS: Alt+F3 picks no set (still $S0)" || fail "alt fkeys, Alt+F3: TMF $(tmf) (was $S0)"
+tkey ctrl+F12
+[[ "$(tmf | cut -d' ' -f1)" == "$S0" ]] && pass "... nor Ctrl+F12" || fail "alt fkeys, Ctrl+F12: TMF $(tmf) (was $S0)"
+tkey ctrl+alt+shift+F3
+[[ "$(tmf | cut -d' ' -f1,3)" == "2 213" ]] && pass "Ctrl+Alt+Shift+F3: set 3, F1 = 213" || fail "Ctrl+Alt+Shift+F3: TMF $(tmf)"
+tkey ctrl+alt+shift+F12
+[[ "$(tmf | cut -d' ' -f1,3)" == "11 128" ]] && pass "Ctrl+Alt+Shift+F12: set 12" || fail "Ctrl+Alt+Shift+F12: TMF $(tmf)"
+F2C=$(tmf | cut -d' ' -f4)
+tkey F2
+[[ -n "$F2C" && "$(tmc_ch)" == "$F2C" ]] && pass "F2 types set 12's F2 ($F2C)" || fail "F2 typed [$(tmc_ch)] (want $F2C)"
 assert_no_crash
 assert_window_exists
 info "=== TEXTMODE: F-key character sets done ==="

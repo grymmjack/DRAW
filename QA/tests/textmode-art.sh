@@ -119,12 +119,16 @@ while (( BF_N < 80 )); do
     scroll_down $(( BF_X + 8 )) $(( BF_Y + 6 )); dk_settle; tbf_read; BF_N=$(( BF_N + 1 ))
     [[ "$BF_FITS" == "-1" && "$BF_NAME" != "QB64 8x16" ]] && break # (the first one that fits: one undo step)
 done
+# (TEXTMODE on: the wheel steps only through fonts it can use, so the first step is one)
+(( BF_N == 1 )) && pass "the wheel on the font list skips fonts TEXTMODE can't use (one step to $BF_NAME)" || info "(the wheel took $BF_N steps to a fixed-cell font: TheDraw / C=64 fonts between?)"
 dk_park; dk_settle; tm_read; TMGF=$(grep -m1 '^TMG ' "$DK_DUMP" | sed 's/^[^|]*|//')
 BF_SEL=-1; [[ "$BF_NAME" == "QB64 8x8" ]] && BF_SEL=1; [[ "$BF_NAME" == PETSCII* ]] && BF_SEL=2
 [[ "$BF_FITS" == "-1" && "$TMGF" == "$BF_NAME" && "$TM_FONTSEL" == "$BF_SEL" ]] && pass "a font off the font list ($BF_NAME, $BF_N wheel steps) is the layer's font, $G_CW x $G_CH cells" || fail "font list pick: [$BF_NAME] fits $BF_FITS layer [$TMGF] fontSel $TM_FONTSEL"
 screenshot "textmode-font-list-pick"
 tkey ctrl+z; TMGF=$(grep -m1 '^TMG ' "$DK_DUMP" | sed 's/^[^|]*|//')
 [[ "$TMGF $G_CW $G_CH" == "QB64 8x16 8 16" ]] && pass "Ctrl+Z: back to QB64 8x16" || fail "undo font: [$TMGF] $G_CW x $G_CH"
+tbf_read
+[[ "$BF_NAME" == "QB64 8x16" ]] && pass "... and the font list follows the undo (Rick 2026-12-08: they need to match)" || fail "font list after undo: [$BF_NAME]"
 tm_pick 4 0; tbf_read
 [[ "$BF_NAME" == "QB64 8x16" ]] && pass "FONT _FONT 16: the font list follows" || fail "font list after _FONT 16: [$BF_NAME]"
 

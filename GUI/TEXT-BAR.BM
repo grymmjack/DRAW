@@ -2289,21 +2289,22 @@ FUNCTION TEXT_BAR_wheel_u% (rawX%, rawY%, wheel_delta%)
     IF rawX% >= TEXT_BAR.fontBtnX% AND rawX% < TEXT_BAR.fontBtnX% + TEXT_BAR.fontBtnW% THEN
         IF FONT_DD_COUNT% > 0 THEN
             ' Build expanded navigation: walk display list, expand folder entries
-            ' Pass 1: count total fonts and find current position
-            DIM navCurPos     AS INTEGER, navTotal AS INTEGER
-            DIM navDdI        AS INTEGER, navFi AS INTEGER
-            DIM navFolderName AS STRING
+            ' into one list in display order, and find the current position
+            DIM navList(0 TO FONT_LIST_COUNT% + FONT_DD_COUNT%) AS INTEGER
+            DIM navCurPos AS INTEGER, navTotal AS INTEGER
+            DIM navDdI    AS INTEGER, navFi AS INTEGER
             navCurPos% = -1
             navTotal%  = 0
             FOR navDdI% = 0 TO FONT_DD_COUNT% - 1
                 IF FONT_DD_TYPE(navDdI%) = FONT_DD_FONT THEN
                     IF FONT_DD_VALUE(navDdI%) = TEXT_BAR.selectedFontIdx% THEN navCurPos% = navTotal%
+                    navList(navTotal%) = FONT_DD_VALUE(navDdI%)
                     navTotal% = navTotal% + 1
                 ELSEIF FONT_DD_TYPE(navDdI%) = FONT_DD_FOLDER THEN
-                    navFolderName$ = RTRIM$(FONT_FOLDER_NAME(FONT_DD_VALUE(navDdI%)))
                     FOR navFi% = 0 TO FONT_LIST_COUNT% - 1
                         IF FONT_LIST_in_folder%(navFi%, FONT_DD_VALUE(navDdI%)) THEN
                             IF navFi% = TEXT_BAR.selectedFontIdx% THEN navCurPos% = navTotal%
+                            navList(navTotal%) = navFi%
                             navTotal% = navTotal% + 1
                         END IF
                     NEXT navFi%
@@ -2320,41 +2321,20 @@ FUNCTION TEXT_BAR_wheel_u% (rawX%, rawY%, wheel_delta%)
             ELSE
                 IF navStep% > 0 THEN navTargetPos% = 0 ELSE navTargetPos% = navTotal% - 1
             END IF
-            IF navTargetPos% < 0 THEN navTargetPos% = 0
-            IF navTargetPos% >= navTotal% THEN navTargetPos% = navTotal% - 1
+            ' TEXTMODE on: only the fonts it can use (the others would go straight
+            ' back to the TEXTMODE font - TM_font_follow)
+            IF TM_cur_on% THEN
+                DO WHILE navTargetPos% >= 0 _ANDALSO navTargetPos% < navTotal%
+                    IF TM_font_usable%(navList(navTargetPos%)) THEN EXIT DO
+                    navTargetPos% = navTargetPos% + navStep%
+                LOOP
+            END IF
 
-            ' Pass 2: walk to target position and get font index
-            DIM navWalkPos AS INTEGER, navResultIdx AS INTEGER
-            DIM navFound   AS INTEGER
-            navWalkPos%   = 0
-            navResultIdx% = TEXT_BAR.selectedFontIdx%
-            navFound%     = FALSE
-            FOR navDdI% = 0 TO FONT_DD_COUNT% - 1
-                IF navFound% THEN EXIT FOR
-                IF FONT_DD_TYPE(navDdI%) = FONT_DD_FONT THEN
-                    IF navWalkPos% = navTargetPos% THEN
-                        navResultIdx% = FONT_DD_VALUE(navDdI%)
-                        navFound%     = TRUE
-                    END IF
-                    navWalkPos% = navWalkPos% + 1
-                ELSEIF FONT_DD_TYPE(navDdI%) = FONT_DD_FOLDER THEN
-                    navFolderName$ = RTRIM$(FONT_FOLDER_NAME(FONT_DD_VALUE(navDdI%)))
-                    FOR navFi% = 0 TO FONT_LIST_COUNT% - 1
-                        IF FONT_LIST_in_folder%(navFi%, FONT_DD_VALUE(navDdI%)) THEN
-                            IF navWalkPos% = navTargetPos% THEN
-                                navResultIdx% = navFi%
-                                navFound%     = TRUE
-                                EXIT FOR
-                            END IF
-                            navWalkPos% = navWalkPos% + 1
-                        END IF
-                    NEXT navFi%
+            IF navTargetPos% >= 0 _ANDALSO navTargetPos% < navTotal% THEN
+                IF navList(navTargetPos%) <> TEXT_BAR.selectedFontIdx% THEN
+                    TEXT_BAR_select_font navList(navTargetPos%)
+                    FRAME_IDLE% = FALSE
                 END IF
-            NEXT navDdI%
-
-            IF navResultIdx% <> TEXT_BAR.selectedFontIdx% THEN
-                TEXT_BAR_select_font navResultIdx%
-                FRAME_IDLE% = FALSE
             END IF
         END IF
         TEXT_BAR_wheel_u% = TRUE
@@ -2849,6 +2829,9 @@ SUB TEXT_BAR_auto_update_line_height ()
     IF TEXT_BAR.editingLayerIdx% >= 1 THEN
         DIM auTd AS INTEGER
         auTd% = LAYERS(TEXT_BAR.editingLayerIdx%).textDataIdx%
+        ' (a TEXTMODE layer is a grid of cells: no leading - and writing it would make
+        ' its editing session look changed, an undo step of nothing - TM_session_end)
+        IF TM_ok%(auTd%) THEN EXIT SUB
         IF auTd% >= 1 _ANDALSO TEXT_LAYER_DATA(auTd%).used THEN
             DIM auI   AS INTEGER
             DIM auMax AS INTEGER

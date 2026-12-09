@@ -675,6 +675,7 @@ TYPE DRAW_CONFIG
     TEXTMODE_CHARMAP_PAGES          AS INTEGER        ' ... turns its PAGES on (every page stacked)
     TEXTMODE_CHAR_GRID              AS INTEGER        ' ... the character grid shown
     TEXTMODE_CHAR_SNAP              AS INTEGER        ' ... turns snapping to it on
+    TEXTMODE_ALT_FKEYS              AS INTEGER        ' F-key sets on Ctrl+Alt+Shift+F1-F12 (FALSE: Alt+ / Ctrl+F1-F12)
     TEXTMODE_9PX                    AS INTEGER        ' ... ASCII / ANSI layers 9 px cells (FALSE 8 px)
     TEXTMODE_ANSI_FG                AS INTEGER        ' a new ASCII / ANSI layer's FG / BG (EGA colours 0-15, VGA order; -1 keep DRAW's)
     TEXTMODE_ANSI_BG                AS INTEGER

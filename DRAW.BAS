@@ -1214,6 +1214,8 @@ SUB LOOP_start ()
     
     ' Update title bar when dirty/filename state changes
     TITLE_check
+    ' the Text bar's font list follows the TEXTMODE font (TOOLS/TEXTMODE-EDIT)
+    TM_font_follow
 END SUB
 
 

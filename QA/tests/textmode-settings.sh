@@ -14,7 +14,7 @@
 #
 # Dump: TMB on kind canvas fontSel ice nine ...; TMG slot cols rows cw ch ...;
 # TMK fg bg; TMSA |KEY=VALUE|...; CHARGRID w h show; <dump>.settings:
-# SETTINGS tab ..., SETTM author|group|charmap pages grid snap nine|
+# SETTINGS tab ..., SETTM author|group|charmap pages grid snap nine bgmode altfkeys|
 # aFg aBg pFg pBg|editors, SETTMB key x y w h (viewport px).
 # QA-TIMEOUT: 180
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_CHAR_GRID=TRUE TEXTMODE_9PX=TRUE TEXTMODE_SAUCE_AUTHOR=RICK TEXTMODE_SAUCE_GROUP=QA TEXTMODE_ANSI_FG=14 TEXTMODE_ANSI_BG=1 TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_PETSCII_FG=-1 TEXTMODE_PETSCII_BG=-1
@@ -76,9 +76,9 @@ st_read
 screenshot "textmode-settings-tab"
 [[ "$S_TAB" == 11 ]] && pass "TEXTMODE: Settings...: Settings on its TEXTMODE tab" || fail "settings tab: [$(head -3 <<< "$S")]"
 [[ "$S_AUTH|$S_GRP|$S_EDS" == "RICK|QA|ONE|/bin/true" ]] && pass "the tab shows the SAUCE + editor values" || fail "SETTM: [$SM]"
-read -r B_MAP B_PAGES B_GRID B_SNAP B_NINE B_BGM <<< "$S_BOOLS"
+read -r B_MAP B_PAGES B_GRID B_SNAP B_NINE B_BGM B_ALTF <<< "$S_BOOLS"
 read -r C_AFG C_ABG C_PFG C_PBG <<< "$S_COLS"
-[[ "$B_GRID $B_SNAP $B_NINE $C_AFG $C_ABG" == "-1 0 -1 14 1" ]] && pass "... the defaults (grid on, snap off, 9PX on, ANSI 14 / 1)" || fail "defaults: [$S_BOOLS] [$S_COLS]"
+[[ "$B_GRID $B_SNAP $B_NINE $B_ALTF $C_AFG $C_ABG" == "-1 0 -1 0 14 1" ]] && pass "... the defaults (grid on, snap off, 9PX on, ALTERNATE FKEYS off, ANSI 14 / 1)" || fail "defaults: [$S_BOOLS] [$S_COLS]"
 st_box CHARSNAP && { click "$BX" "$BY"; wait_for 0.5 "snap"; } || fail "no SNAP box"
 # the colours are below the fold: scroll the tab down (over its AUTHOR row), then their boxes again
 st_box AUTHOR; SX=$BX; SY=$BY
@@ -87,18 +87,27 @@ wait_for 0.6 "scrolled"; rm -f "$DK_DUMP.settings"; hover $(( SX + 2 )) $(( SY +
 screenshot "textmode-settings-colors"
 st_box PFG3 && { click "$BX" "$BY"; wait_for 0.5 "PETSCII FG 3"; } || fail "no PETSCII FG swatch 3 box"
 st_read
-read -r B_MAP B_PAGES B_GRID B_SNAP B_NINE B_BGM <<< "$S_BOOLS"
+read -r B_MAP B_PAGES B_GRID B_SNAP B_NINE B_BGM B_ALTF <<< "$S_BOOLS"
 read -r C_AFG C_ABG C_PFG C_PBG <<< "$S_COLS"
 [[ "$C_PFG" == 3 ]] && pass "a click on a PETSCII FG swatch picks it" || fail "PETSCII FG '$C_PFG' (want 3): [$SM]"
 [[ "$B_SNAP" == -1 ]] && pass "a click on SNAP TO CHARACTER GRID turns it on" || fail "snap '$B_SNAP': [$SM]"
 st_box PFGK && { click "$BX" "$BY"; wait_for 0.5 "KEEP"; st_read; read -r _ _ C_PFG _ <<< "$S_COLS"; [[ "$C_PFG" == -1 ]] && pass "KEEP: back to -1 (DRAW's own FG stays)" || fail "KEEP: '$C_PFG'"; }
 # PETSCII BG (R4-24): the button group's ECM
-st_box BGM2 && { click "$BX" "$BY"; wait_for 0.5 "ECM"; st_read; read -r _ _ _ _ _ B_BGM <<< "$S_BOOLS"; [[ "$B_BGM" == 2 ]] && pass "PETSCII BG: ECM picked (2)" || fail "PETSCII BG '$B_BGM' (want 2): [$SM]"; } || fail "no PETSCII BG boxes (SETTMB BGM2)"
+st_box BGM2 && { click "$BX" "$BY"; wait_for 0.5 "ECM"; st_read; read -r _ _ _ _ _ B_BGM _ <<< "$S_BOOLS"; [[ "$B_BGM" == 2 ]] && pass "PETSCII BG: ECM picked (2)" || fail "PETSCII BG '$B_BGM' (want 2): [$SM]"; } || fail "no PETSCII BG boxes (SETTMB BGM2)"
 # the Character Map section (R4-30: moved here from Panels / Text), further down
 for _ in 1 2 3 4 5 6 7 8 9 10; do scroll_down "$SX" "$SY"; sleep 0.05; done
 wait_for 0.6 "scrolled"; rm -f "$DK_DUMP.settings"; hover $(( SX + 2 )) $(( SY + 2 )); wait_for 0.4 "dump"; st_read
 read -r _ CM_VIS CM_COLS _ <<< "$(grep -m1 '^SETTMCM ' <<< "$S")"
 screenshot "textmode-settings-charmap"
+# TEXTMODE Keys (R4-68), just above the Character Map: ALTERNATE FKEYS
+if st_box ALTFKEYS; then
+    click "$BX" "$BY"; wait_for 0.5 "alternate fkeys"
+    rm -f "$DK_DUMP.settings"; hover $(( SX + 2 )) $(( SY + 2 )); wait_for 0.4 "dump"; st_read
+    read -r _ _ _ _ _ _ B_ALTF <<< "$S_BOOLS"
+    [[ "$B_ALTF" == -1 ]] && pass "a click on ALTERNATE FKEYS (CTRL+ALT+SHIFT + FN) turns it on" || fail "alt fkeys '$B_ALTF': [$SM]"
+else
+    fail "no ALTERNATE FKEYS box (SETTMB ALTFKEYS)"
+fi
 if st_box CMVIS && st_box CMCOLS; then
     pass "TEXTMODE tab: the Character Map section (visible $CM_VIS, $CM_COLS cells a row)"
     st_box CMVIS; click "$BX" "$BY"; wait_for 0.5 "visible"
@@ -121,8 +130,8 @@ assert_no_crash
 # Escape kept nothing: reopened, the editor is still there
 rm -f "$DK_DUMP.settings"
 st_cmd "textmode settings"
-st_read; read -r _ _ _ B_SNAP _ <<< "$S_BOOLS"
-[[ "$S_EDS" == "ONE|/bin/true" && "$B_SNAP" != -1 ]] && pass "Escape: nothing kept (the editor back, snap off)" || fail "after Escape: [$SM]"
+st_read; read -r _ _ _ B_SNAP _ _ B_ALTF <<< "$S_BOOLS"
+[[ "$S_EDS" == "ONE|/bin/true" && "$B_SNAP" != -1 && "$B_ALTF" == 0 ]] && pass "Escape: nothing kept (the editor back, snap off)" || fail "after Escape: [$SM]"
 key Escape; wait_for 1.0 "closed"
 assert_no_crash
 assert_window_exists

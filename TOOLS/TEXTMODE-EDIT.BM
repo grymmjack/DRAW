@@ -403,7 +403,12 @@ SUB TM_font_picked (fi AS INTEGER)
         TEXT_BAR.needsRedraw% = TRUE
         EXIT SUB
     END IF
-    IF TM_font_fits%(fi) = FALSE THEN STATUS_flash "TEXTMODE KEEPS ITS FONT: PICK A FIXED-CELL (BITMAP) FONT": EXIT SUB
+    IF TM_font_fits%(fi) = FALSE THEN
+        ' the list goes back to the TEXTMODE font next frame (TM_font_follow): the two always match
+        STATUS_flash "TEXTMODE KEEPS ITS FONT: PICK A FIXED-CELL (BITMAP) FONT"
+        TM_FONT_SEEN = ""
+        EXIT SUB
+    END IF
     nm = RTRIM$(FONT_LIST(fi).displayName)
     f = TM_FONTSEL_OTHER
     IF UCASE$(LEFT$(nm, 8)) = "PETSCII " THEN f = TM_FONTSEL_PETSCII
@@ -451,6 +456,41 @@ SUB TM_bar_font_sync
     TM_FONT_SYNC = TRUE
     TEXT_BAR_select_font fi
     TM_FONT_SYNC = FALSE
+END SUB
+
+''
+' A font TEXTMODE can use off the Text bar's list: a fixed-cell one (its
+' font), a TheDraw one (typing stamps it) or a C=64 TrueType one (PETSCII).
+FUNCTION TM_font_usable% (fi AS INTEGER)
+    IF fi < 0 _ORELSE fi >= FONT_LIST_COUNT% THEN EXIT FUNCTION
+    IF FONT_LIST(fi).isTdfFont _ORELSE TM_is_c64_ttf%(fi) _ORELSE TM_font_fits%(fi) THEN TM_font_usable% = TRUE
+END FUNCTION
+
+''
+' Once a frame (LOOP_start): when the TEXTMODE font changes - the edited
+' layer's (opened, converted, imported with its own font, undone, another
+' layer) or, with TEXTMODE on and nothing edited, the next layer's - the Text
+' bar's font list, and so the character map, follows it (Rick 2026-12-08:
+' "they need to match"). The bar's own picks sync at once (TM_action).
+SUB TM_font_follow
+    DIM s AS INTEGER, k AS STRING
+    s = TM_edit_slot%
+    IF s THEN
+        k = TM_FONT(s)
+    ELSEIF TMS.want THEN
+        k = TM_fontsel_name$(TMS.fontSel)
+    END IF
+    IF k = TM_FONT_SEEN THEN EXIT SUB
+    TM_FONT_SEEN = k
+    IF LEN(k) = 0 THEN EXIT SUB
+    IF s THEN
+        TMS.fontSel = TM_cur_fontsel%
+        IF TMS.fontSel = TM_FONTSEL_OTHER THEN TMS_FONT = k
+    END IF
+    TM_bar_font_sync
+    TEXT_BAR.needsRedraw% = TRUE
+    GUI_NEEDS_REDRAW% = TRUE
+    FRAME_IDLE% = FALSE
 END SUB
 
 ''
@@ -1534,7 +1574,177 @@ FUNCTION TM_owns_key% (keycode AS LONG, mods AS INTEGER)
     SELECT CASE k
         CASE 18432, 20480, 19200, 19712, 48 TO 57, 97, 99, 118, 120, 121, 122, 15104 TO 17408, 34048, 34304, 133120, 134144 ' (+ Ctrl+F1-F12: the F-key sets)
             TM_owns_key% = TRUE
+        CASE ELSE ' a key a TEXTMODE key slot was moved to (Customize Controls)
+            TM_owns_key% = TM_key_bound%(keycode, mods AND (MOD_CTRL OR MOD_ALT OR MOD_SHIFT))
     END SELECT
+END FUNCTION
+
+''
+' Is a TEXTMODE key slot on this key + modifiers?
+FUNCTION TM_key_bound% (keycode AS LONG, mods AS INTEGER)
+    DIM sl AS INTEGER, n AS INTEGER, b AS INTEGER
+    TM_keys_index
+    FOR sl = 0 TO TM_KEYS - 1
+        FOR n = 0 TO 2
+            b = TM_KB(sl, n)
+            IF b > 0 THEN
+                IF INPUT_BINDS(b).keycode > 0 _ANDALSO (INPUT_BINDS(b).requireMods AND (MOD_CTRL OR MOD_ALT OR MOD_SHIFT)) = mods _ANDALSO BINDINGS_same_key%(INPUT_BINDS(b).keycode, keycode) THEN TM_key_bound% = TRUE: EXIT FUNCTION
+            END IF
+        NEXT n
+    NEXT sl
+END FUNCTION
+
+''
+' TEXTMODE's keys into the registry (INPUTS_register_all): queried binds, one per
+' slot (the F-key sets two: Alt and Ctrl), only while a TEXTMODE layer is edited.
+SUB TM_register_keys ()
+    DIM i AS INTEGER, fc AS LONG
+    TM_reg_key 0, 18432, MOD_ALT, "Insert a row"
+    TM_reg_key 1, 20480, MOD_ALT, "Delete the row"
+    TM_reg_key 2, 19712, MOD_ALT, "Insert a column"
+    TM_reg_key 3, 19200, MOD_ALT, "Delete the column"
+    TM_reg_key 4, 18432, MOD_CTRL, "Previous FG colour"
+    TM_reg_key 5, 20480, MOD_CTRL, "Next FG colour"
+    TM_reg_key 6, 19200, MOD_CTRL, "Previous BG colour"
+    TM_reg_key 7, 19712, MOD_CTRL, "Next BG colour"
+    FOR i = 0 TO 7
+        TM_reg_key 8 + i, 48 + i, MOD_ALT, "BG colour" + STR$(i) + " (again:" + STR$(i + 8) + ")"
+    NEXT i
+    FOR i = 0 TO 7
+        TM_reg_key 16 + i, 48 + i, MOD_CTRL, "FG colour" + STR$(i) + " (again:" + STR$(i + 8) + ")"
+    NEXT i
+    TM_reg_key 24, 117, MOD_ALT, "Pick up the cell's colours"
+    TM_reg_key 25, 120, MOD_ALT, "Flip the block (X), else swap FG / BG"
+    TM_reg_key 26, 98, MOD_ALT, "Start / end a block"
+    TM_reg_key 27, 97, MOD_CTRL, "Select all"
+    TM_reg_key 28, 99, MOD_CTRL, "Copy the block"
+    TM_reg_key 29, 118, MOD_CTRL, "Paste"
+    TM_reg_key 30, 120, MOD_CTRL, "Cut the block"
+    TM_reg_key 31, 102, MOD_ALT, "Fill the block"
+    FOR i = 0 TO 11
+        fc = TM_fkey_keycode&(i)
+        TM_reg_key 32 + i, fc, MOD_ALT, "F-key set" + STR$(i + 1)
+        TM_reg_key 32 + i, fc, MOD_CTRL, "F-key set" + STR$(i + 1) ' (KDE keeps Alt+F2 ...)
+    NEXT i
+    TM_reg_key 44, 118, MOD_CTRL OR MOD_ALT, "Paste as stamp"
+    TM_reg_key 45, 115, MOD_ALT, "Stamp the block"
+    TM_reg_key 46, 121, MOD_ALT, "Flip the block (Y)"
+    TM_reg_key 47, 114, MOD_ALT, "Rotate the block"
+    TM_reg_key 48, 101, MOD_ALT, "Erase the block"
+    TM_reg_key 49, 115, MOD_CTRL, "Save"
+    TM_reg_key 50, 115, MOD_CTRL OR MOD_SHIFT, "Save as"
+    TM_reg_key 51, 115, MOD_CTRL OR MOD_ALT, "Export selection"
+    TM_reg_key 52, 122, MOD_CTRL, "Undo (the editing's own)"
+    TM_reg_key 53, 121, MOD_CTRL, "Redo (the editing's own)"
+    FOR i = 0 TO 11
+        TM_reg_key 54 + i, TM_fkey_keycode&(i), 0, "Type the F-key set's F" + _TRIM$(STR$(i + 1))
+    NEXT i
+END SUB
+
+''
+' F<i + 1>'s keycode (i 0-11).
+FUNCTION TM_fkey_keycode& (i AS INTEGER)
+    IF i < 10 THEN TM_fkey_keycode& = (59 + i) * 256 ELSE TM_fkey_keycode& = 34048 + (i - 10) * 256
+END FUNCTION
+
+''
+' One TEXTMODE key slot's bind (lb: Customize Controls' text, "TEXTMODE: " first).
+' A slot's first bind is the key menus show (TM_key_name$).
+SUB TM_reg_key (sl AS INTEGER, keycode AS LONG, mods AS INTEGER, lb AS STRING)
+    DIM r AS INTEGER
+    r = INPUT_register_key%(keycode, mods, (MOD_CTRL OR MOD_ALT OR MOD_SHIFT) AND NOT mods, CTX_TEXTMODE_EDIT, 0, TM_KEY_BASE + sl, FALSE, "TEXTMODE: " + lb)
+    IF r > 0 THEN INPUT_BINDS(r).queried = TRUE
+END SUB
+
+''
+' Each key slot's binds (TM_KB), found again after a rebind (BINDINGS_GEN) or when
+' ALTERNATE FKEYS changes (its defaults move first: TM_fkey_binds_sync).
+SUB TM_keys_index ()
+    DIM i AS INTEGER, sl AS INTEGER, n AS INTEGER
+    IF TM_KB_ALT <> CFG.TEXTMODE_ALT_FKEYS THEN TM_fkey_binds_sync
+    IF TM_KB_GEN = BINDINGS_GEN _ANDALSO TM_KB_N = INPUT_BIND_COUNT THEN EXIT SUB
+    FOR sl = 0 TO TM_KEYS - 1
+        FOR n = 0 TO 2: TM_KB(sl, n) = 0: NEXT n
+    NEXT sl
+    FOR i = 1 TO INPUT_BIND_COUNT
+        IF INPUT_BINDS(i).queried _ANDALSO INPUT_BINDS(i).device = DEVICE_KEYBOARD THEN
+            sl = INPUT_BINDS(i).actionId - TM_KEY_BASE
+            IF sl >= 0 _ANDALSO sl < TM_KEYS THEN
+                FOR n = 0 TO 2
+                    IF TM_KB(sl, n) = 0 THEN TM_KB(sl, n) = i: EXIT FOR
+                NEXT n
+            END IF
+        END IF
+    NEXT i
+    TM_KB_GEN = BINDINGS_GEN: TM_KB_N = INPUT_BIND_COUNT
+END SUB
+
+''
+' ALTERNATE FKEYS (Settings > TEXTMODE, CFG.TEXTMODE_ALT_FKEYS): the F-key sets'
+' DEFAULT keys are Ctrl+Alt+Shift+F1-F12 (the Ctrl+Fn ones none); off, Alt+Fn and
+' Ctrl+Fn. A key the user moved stays where it was put.
+SUB TM_fkey_binds_sync ()
+    DIM i AS INTEGER, sl AS INTEGER, nth(0 TO 11) AS INTEGER, m AS INTEGER, kc AS LONG
+    FOR i = 1 TO INPUT_BIND_COUNT
+        sl = INPUT_BINDS(i).actionId - TM_KEY_BASE - 32
+        IF INPUT_BINDS(i).queried _ANDALSO INPUT_BINDS(i).cloned = 0 _ANDALSO sl >= 0 _ANDALSO sl <= 11 THEN
+            kc = TM_fkey_keycode&(sl)
+            IF CFG.TEXTMODE_ALT_FKEYS THEN
+                m = MOD_CTRL OR MOD_ALT OR MOD_SHIFT
+                IF nth(sl) > 0 THEN kc = BIND_KEY_NONE: m = 0
+            ELSE
+                m = _IIF(nth(sl) = 0, MOD_ALT, MOD_CTRL)
+            END IF
+            INPUT_BINDS(i).defKeycode = kc: INPUT_BINDS(i).defRequireMods = m
+            INPUT_BINDS(i).defForbidMods = (MOD_CTRL OR MOD_ALT OR MOD_SHIFT) AND NOT m
+            IF INPUT_BINDS(i).userOverridden = 0 THEN
+                INPUT_BINDS(i).keycode = kc: INPUT_BINDS(i).requireMods = m: INPUT_BINDS(i).forbidMods = INPUT_BINDS(i).defForbidMods
+            END IF
+            nth(sl) = nth(sl) + 1
+        END IF
+    NEXT i
+    TM_KB_ALT = CFG.TEXTMODE_ALT_FKEYS
+END SUB
+
+''
+' Is key slot sl's key down now, with exactly its modifiers?
+FUNCTION TM_hot% (sl AS INTEGER)
+    DIM n AS INTEGER, b AS INTEGER, m AS INTEGER
+    TM_keys_index
+    m = _IIF(MODIFIERS.ctrl%, MOD_CTRL, 0) OR _IIF(MODIFIERS.alt%, MOD_ALT, 0) OR _IIF(MODIFIERS.shift%, MOD_SHIFT, 0)
+    FOR n = 0 TO 2
+        b = TM_KB(sl, n)
+        IF b > 0 THEN
+            IF INPUT_BINDS(b).keycode > 0 _ANDALSO (INPUT_BINDS(b).requireMods AND (MOD_CTRL OR MOD_ALT OR MOD_SHIFT)) = m THEN
+                IF TM_key_down%(INPUT_BINDS(b).keycode) THEN TM_hot% = TRUE: EXIT FUNCTION
+            END IF
+        END IF
+    NEXT n
+END FUNCTION
+
+''
+' Is this key down (a letter either case; F11 / F12 by either code)?
+FUNCTION TM_key_down% (k AS LONG)
+    DIM d AS INTEGER
+    d = _KEYDOWN(k)
+    IF k >= 97 _ANDALSO k <= 122 THEN d = d _ORELSE _KEYDOWN(k - 32)
+    IF k >= 65 _ANDALSO k <= 90 THEN d = d _ORELSE _KEYDOWN(k + 32)
+    IF k = 34048 THEN d = d _ORELSE _KEYDOWN(133120)
+    IF k = 34304 THEN d = d _ORELSE _KEYDOWN(134144)
+    TM_key_down% = d
+END FUNCTION
+
+''
+' Key slot sl's key as menus show it ("Alt+F"; "" when it has none).
+FUNCTION TM_key_name$ (sl AS INTEGER)
+    DIM n AS INTEGER, b AS INTEGER
+    TM_keys_index
+    FOR n = 0 TO 2
+        b = TM_KB(sl, n)
+        IF b > 0 THEN
+            IF INPUT_BINDS(b).keycode > 0 THEN TM_key_name$ = SHORTCUTS_modstr$(INPUT_BINDS(b).requireMods) + SHORTCUTS_keyname$(INPUT_BINDS(b).keycode): EXIT FUNCTION
+        END IF
+    NEXT n
 END FUNCTION
 
 ''
@@ -1557,10 +1767,7 @@ FUNCTION TM_keyboard%
     ' every edit pushed the layer, grid and cursor included)
     STATIC zWas AS INTEGER, yWas AS INTEGER
     DIM zNow AS INTEGER, yNow AS INTEGER
-    IF MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% = 0 _ANDALSO MODIFIERS.shift% = 0 THEN
-        zNow = _KEYDOWN(122) _ORELSE _KEYDOWN(90)
-        yNow = _KEYDOWN(121) _ORELSE _KEYDOWN(89)
-    END IF
+    zNow = TM_hot%(52): yNow = TM_hot%(53) ' (Ctrl+Z / Ctrl+Y: the keys can be moved, Customize Controls)
     ' (a float being moved goes down first; a stamp floats on over the grid the
     ' step brings back - TM_float_before_undo / _after_undo)
     IF (zNow _ANDALSO zWas = 0) _ORELSE (yNow _ANDALSO yWas = 0) THEN
@@ -1569,41 +1776,46 @@ FUNCTION TM_keyboard%
     IF zNow _ANDALSO zWas = 0 THEN TEXT_UNDO_undo
     IF yNow _ANDALSO yWas = 0 THEN TEXT_UNDO_redo
     zWas = zNow: yWas = yNow
+    ' The keys below are each a key slot's (TM_hot%: its live key, Customize
+    ' Controls > TEXTMODE); the defaults in TM_register_keys.
     ' Alt+Up / Down: insert / delete a row; Alt+Right / Left: a column (the
     ' cursor stays; held, they repeat)
-    DIM altOnly AS INTEGER
-    altOnly = MODIFIERS.alt% _ANDALSO MODIFIERS.ctrl% = 0 _ANDALSO MODIFIERS.shift% = 0
-    IF TM_rep%(0, altOnly _ANDALSO _KEYDOWN(18432)) THEN TM_rows_cols s, 1
-    IF TM_rep%(1, altOnly _ANDALSO _KEYDOWN(20480)) THEN TM_rows_cols s, 2
-    IF TM_rep%(2, altOnly _ANDALSO _KEYDOWN(19712)) THEN TM_rows_cols s, 3
-    IF TM_rep%(3, altOnly _ANDALSO _KEYDOWN(19200)) THEN TM_rows_cols s, 4
-    TM_color_keys s, altOnly
+    IF TM_rep%(0, TM_hot%(0)) THEN TM_rows_cols s, 1
+    IF TM_rep%(1, TM_hot%(1)) THEN TM_rows_cols s, 2
+    IF TM_rep%(2, TM_hot%(2)) THEN TM_rows_cols s, 3
+    IF TM_rep%(3, TM_hot%(3)) THEN TM_rows_cols s, 4
+    TM_color_keys s
     TM_ice_follow_bg s
     TM_fkey_set_keys
-    IF TM_edge%(26, altOnly _ANDALSO (_KEYDOWN(98) _ORELSE _KEYDOWN(66))) THEN ' Alt+B: start / end a block
+    IF TM_edge%(26, TM_hot%(26)) THEN ' Alt+B: start / end a block
         IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix ELSE TM_sel_start s, FALSE
     END IF
-    DIM ctrlOnly AS INTEGER
-    ctrlOnly = MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% = 0 _ANDALSO MODIFIERS.shift% = 0
-    IF TM_edge%(27, ctrlOnly _ANDALSO (_KEYDOWN(97) _ORELSE _KEYDOWN(65))) THEN TM_float_drop: TM_sel_all s ' Ctrl+A
-    IF TM_edge%(28, ctrlOnly _ANDALSO (_KEYDOWN(99) _ORELSE _KEYDOWN(67))) THEN TM_block_copy s, FALSE ' Ctrl+C
-    IF TM_edge%(30, ctrlOnly _ANDALSO (_KEYDOWN(120) _ORELSE _KEYDOWN(88))) THEN TM_block_copy s, TRUE ' Ctrl+X
-    IF TM_edge%(29, ctrlOnly _ANDALSO (_KEYDOWN(118) _ORELSE _KEYDOWN(86))) THEN TM_block_paste s, FALSE ' Ctrl+V
-    IF TM_edge%(31, altOnly _ANDALSO (_KEYDOWN(102) _ORELSE _KEYDOWN(70))) THEN TM_block_fill s ' Alt+F
-    IF TM_edge%(48, altOnly _ANDALSO (_KEYDOWN(101) _ORELSE _KEYDOWN(69))) THEN TM_block_clear s ' Alt+E: erase the block (null cells; Rick 2026-12-07)
-    IF TM_edge%(46, altOnly _ANDALSO (_KEYDOWN(121) _ORELSE _KEYDOWN(89))) THEN TM_block_xform s, 2 ' Alt+Y: flip Y
-    IF TM_edge%(47, altOnly _ANDALSO (_KEYDOWN(114) _ORELSE _KEYDOWN(82))) THEN TM_block_xform s, 3 ' Alt+R: rotate 90
-    IF TM_edge%(45, altOnly _ANDALSO (_KEYDOWN(115) _ORELSE _KEYDOWN(83))) THEN TM_block_stamp s ' Alt+S
-    IF TM_edge%(44, MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% _ANDALSO MODIFIERS.shift% = 0 _ANDALSO (_KEYDOWN(118) _ORELSE _KEYDOWN(86))) THEN TM_block_paste s, TRUE ' Ctrl+Alt+V
+    IF TM_edge%(27, TM_hot%(27)) THEN TM_float_drop: TM_sel_all s ' Ctrl+A
+    IF TM_edge%(28, TM_hot%(28)) THEN TM_block_copy s, FALSE ' Ctrl+C
+    IF TM_edge%(30, TM_hot%(30)) THEN TM_block_copy s, TRUE ' Ctrl+X
+    IF TM_edge%(29, TM_hot%(29)) THEN TM_block_paste s, FALSE ' Ctrl+V
+    IF TM_edge%(31, TM_hot%(31)) THEN TM_block_fill s ' Alt+F
+    IF TM_edge%(48, TM_hot%(48)) THEN TM_block_clear s ' Alt+E: erase the block (null cells; Rick 2026-12-07)
+    IF TM_edge%(46, TM_hot%(46)) THEN TM_block_xform s, 2 ' Alt+Y: flip Y
+    IF TM_edge%(47, TM_hot%(47)) THEN TM_block_xform s, 3 ' Alt+R: rotate 90
+    IF TM_edge%(45, TM_hot%(45)) THEN TM_block_stamp s ' Alt+S
+    IF TM_edge%(44, TM_hot%(44)) THEN TM_block_paste s, TRUE ' Ctrl+Alt+V
     ' Ctrl+S / Ctrl+Shift+S: File > Save / Save As while editing (the central
     ' bindings stand down for text editing; R4-47 - a text-art document saves
     ' back as text art). The editing goes on after.
-    IF TM_edge%(49, ctrlOnly _ANDALSO (_KEYDOWN(115) _ORELSE _KEYDOWN(83))) THEN CMD_execute_action 202 ' Ctrl+S
-    IF TM_edge%(50, MODIFIERS.ctrl% _ANDALSO MODIFIERS.shift% _ANDALSO MODIFIERS.alt% = 0 _ANDALSO (_KEYDOWN(115) _ORELSE _KEYDOWN(83))) THEN CMD_execute_action 204 ' Ctrl+Shift+S
+    IF TM_edge%(49, TM_hot%(49)) THEN CMD_execute_action 202 ' Ctrl+S
+    IF TM_edge%(50, TM_hot%(50)) THEN CMD_execute_action 204 ' Ctrl+Shift+S
     ' Ctrl+Alt+S: EXPORT SELECTION (the block as text art; R4-51)
-    IF TM_edge%(51, MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% _ANDALSO MODIFIERS.shift% = 0 _ANDALSO (_KEYDOWN(115) _ORELSE _KEYDOWN(83))) THEN CMD_execute_action 205
+    IF TM_edge%(51, TM_hot%(51)) THEN CMD_execute_action 205
     s = TM_edit_slot%
     IF s = 0 THEN EXIT FUNCTION
+    ' F1-F12: the F-key set's characters (held, they repeat; a block marked or a
+    ' float up: none, as the typed keys)
+    DIM fk AS INTEGER, fkDown AS INTEGER
+    FOR fk = 0 TO 11
+        fkDown = TM_rep%(54 + fk, TM_hot%(54 + fk))
+        IF fkDown _ANDALSO TMSEL.state = 0 _ANDALSO TMFLT.active = 0 THEN TM_fkey_type s, fk + 1
+    NEXT fk
     ' INKEY$, like the Text tool: it keeps every press of a fast typist and the
     ' OS's auto repeat (one _KEYHIT a frame drops keys). Ctrl / Alt combos are
     ' _KEYDOWN's (later items), so with either held the buffer is only drained.
@@ -1617,14 +1829,19 @@ FUNCTION TM_keyboard%
 END FUNCTION
 
 ''
+' The keys that pick an F-key set, for hints (Settings > TEXTMODE > ALTERNATE FKEYS).
+FUNCTION TM_fkey_set_name$
+    TM_fkey_set_name$ = _IIF(CFG.TEXTMODE_ALT_FKEYS, "CTRL+ALT+SHIFT+F1-F12", "ALT+F1-F12 (OR CTRL+F1-F12)")
+END FUNCTION
+
+''
 ' Alt+F1-F12 (Rick 2026-12-08, as Icy Draw) or Ctrl+F1-F12 (where the desktop
-' keeps an Alt+F-key: KDE's Alt+F2 / F3 / F4): F-key set 1-12.
+' keeps an Alt+F-key: KDE's Alt+F2 / F3 / F4): F-key set 1-12. ALTERNATE FKEYS
+' (CFG.TEXTMODE_ALT_FKEYS, Rick 2026-12-08: KWin owns Alt+F1 ...): Ctrl+Alt+Shift+F1-F12 instead.
 SUB TM_fkey_set_keys ()
-    DIM pick AS INTEGER, i AS INTEGER, code AS LONG
-    pick = ((MODIFIERS.ctrl% <> 0) <> (MODIFIERS.alt% <> 0)) _ANDALSO MODIFIERS.shift% = 0
-    FOR i = 0 TO 11
-        IF i < 10 THEN code = (59 + i) * 256 ELSE code = 34048 + (i - 10) * 256
-        IF TM_edge%(32 + i, pick _ANDALSO (_KEYDOWN(code) _ORELSE (i >= 10 _ANDALSO _KEYDOWN(133120 + (i - 10) * 1024)))) THEN TM_fkey_set i
+    DIM i AS INTEGER
+    FOR i = 0 TO 11 ' (the binds' keys follow ALTERNATE FKEYS: TM_fkey_binds_sync)
+        IF TM_edge%(32 + i, TM_hot%(32 + i)) THEN TM_fkey_set i
     NEXT i
 END SUB
 
@@ -1635,20 +1852,19 @@ END SUB
 ' n - again: n + 8, again: n (cycling) -, Alt+U the FG / BG of the cell under
 ' the cursor, Alt+X swap FG / BG. They set DRAW's own FG / BG (the palette
 ' strip shows them; typing takes them).
-SUB TM_color_keys (s AS INTEGER, altOnly AS INTEGER)
-    DIM ctrlOnly AS INTEGER, n AS INTEGER, cnt AS INTEGER
-    ctrlOnly = MODIFIERS.ctrl% _ANDALSO MODIFIERS.alt% = 0 _ANDALSO MODIFIERS.shift% = 0
+SUB TM_color_keys (s AS INTEGER)
+    DIM n AS INTEGER, cnt AS INTEGER
     cnt = TM(s).palN: IF cnt < 1 _ORELSE cnt > TM_PAL_N THEN cnt = TM_PAL_N
-    IF TM_rep%(4, ctrlOnly _ANDALSO _KEYDOWN(18432)) THEN TM_set_color s, (TM_fg_index%(s) + cnt - 1) MOD cnt, FALSE
-    IF TM_rep%(5, ctrlOnly _ANDALSO _KEYDOWN(20480)) THEN TM_set_color s, (TM_fg_index%(s) + 1) MOD cnt, FALSE
-    IF TM_rep%(6, ctrlOnly _ANDALSO _KEYDOWN(19200)) THEN TM_set_color s, (TM_cur_bg%(s) + cnt - 1) MOD cnt, TRUE
-    IF TM_rep%(7, ctrlOnly _ANDALSO _KEYDOWN(19712)) THEN TM_set_color s, (TM_cur_bg%(s) + 1) MOD cnt, TRUE
+    IF TM_rep%(4, TM_hot%(4)) THEN TM_set_color s, (TM_fg_index%(s) + cnt - 1) MOD cnt, FALSE
+    IF TM_rep%(5, TM_hot%(5)) THEN TM_set_color s, (TM_fg_index%(s) + 1) MOD cnt, FALSE
+    IF TM_rep%(6, TM_hot%(6)) THEN TM_set_color s, (TM_cur_bg%(s) + cnt - 1) MOD cnt, TRUE
+    IF TM_rep%(7, TM_hot%(7)) THEN TM_set_color s, (TM_cur_bg%(s) + 1) MOD cnt, TRUE
     FOR n = 0 TO 7
-        IF TM_edge%(8 + n, altOnly _ANDALSO _KEYDOWN(48 + n)) THEN TM_set_color s, TM_cycle%(TM_cur_bg%(s), n), TRUE
-        IF TM_edge%(16 + n, ctrlOnly _ANDALSO _KEYDOWN(48 + n)) THEN TM_set_color s, TM_cycle%(TM_fg_index%(s), n), FALSE
+        IF TM_edge%(8 + n, TM_hot%(8 + n)) THEN TM_set_color s, TM_cycle%(TM_cur_bg%(s), n), TRUE
+        IF TM_edge%(16 + n, TM_hot%(16 + n)) THEN TM_set_color s, TM_cycle%(TM_fg_index%(s), n), FALSE
     NEXT n
-    IF TM_edge%(24, altOnly _ANDALSO (_KEYDOWN(117) _ORELSE _KEYDOWN(85))) THEN TM_pick_colors s ' Alt+U: pick
-    IF TM_edge%(25, altOnly _ANDALSO (_KEYDOWN(120) _ORELSE _KEYDOWN(88))) THEN ' Alt+X: flip a block, else swap FG / BG
+    IF TM_edge%(24, TM_hot%(24)) THEN TM_pick_colors s ' Alt+U: pick
+    IF TM_edge%(25, TM_hot%(25)) THEN ' Alt+X: flip a block, else swap FG / BG
         IF TMSEL.state _ORELSE TMFLT.active THEN TM_block_xform s, 1 ELSE CMD_execute_action 517
     END IF
 END SUB
@@ -1684,20 +1900,20 @@ SUB TM_menu_build ()
     POPUP_MENU_set_item n, "TEXTMODE", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
     IF blk THEN
-        POPUP_MENU_set_item n, "COPY", "Ctrl+C", TMM_COPY, 0: n = n + 1
-        POPUP_MENU_set_item n, "CUT", "Ctrl+X", TMM_CUT, 0: n = n + 1
+        POPUP_MENU_set_item n, "COPY", TM_key_name$(28), TMM_COPY, 0: n = n + 1
+        POPUP_MENU_set_item n, "CUT", TM_key_name$(30), TMM_CUT, 0: n = n + 1
     END IF
-    POPUP_MENU_set_item n, "PASTE", "Ctrl+V", TMM_PASTE, 0: n = n + 1
-    POPUP_MENU_set_item n, "PASTE AS STAMP", "Ctrl+Alt+V", TMM_PASTE_STAMP, 0: n = n + 1
+    POPUP_MENU_set_item n, "PASTE", TM_key_name$(29), TMM_PASTE, 0: n = n + 1
+    POPUP_MENU_set_item n, "PASTE AS STAMP", TM_key_name$(44), TMM_PASTE_STAMP, 0: n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
     IF blk THEN
         POPUP_MENU_set_item n, "MOVE BLOCK", "Arrows", TMM_MOVE, _IIF(flt, POPUP_MENU_FLAG_DISABLED, 0): n = n + 1
-        POPUP_MENU_set_item n, "FILL", "Alt+F", TMM_FILL, 0: n = n + 1
-        POPUP_MENU_set_item n, "ERASE", "Alt+E", TMM_ERASE, 0: n = n + 1
-        POPUP_MENU_set_item n, "STAMP", "Alt+S", TMM_STAMP, 0: n = n + 1
-        POPUP_MENU_set_item n, "ROTATE", "Alt+R", TMM_ROT, 0: n = n + 1
-        POPUP_MENU_set_item n, "FLIP X", "Alt+X", TMM_FLIPX, 0: n = n + 1
-        POPUP_MENU_set_item n, "FLIP Y", "Alt+Y", TMM_FLIPY, 0: n = n + 1
+        POPUP_MENU_set_item n, "FILL", TM_key_name$(31), TMM_FILL, 0: n = n + 1
+        POPUP_MENU_set_item n, "ERASE", TM_key_name$(48), TMM_ERASE, 0: n = n + 1
+        POPUP_MENU_set_item n, "STAMP", TM_key_name$(45), TMM_STAMP, 0: n = n + 1
+        POPUP_MENU_set_item n, "ROTATE", TM_key_name$(47), TMM_ROT, 0: n = n + 1
+        POPUP_MENU_set_item n, "FLIP X", TM_key_name$(25), TMM_FLIPX, 0: n = n + 1
+        POPUP_MENU_set_item n, "FLIP Y", TM_key_name$(46), TMM_FLIPY, 0: n = n + 1
         dis = _IIF(flt, 0, POPUP_MENU_FLAG_DISABLED)
         POPUP_MENU_set_item n, "BLEND: TRANSPARENT", "T", TMM_BL_T, dis OR _IIF(flt _ANDALSO TMFLT.blend = TM_BLEND_TRANSPARENT, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
         POPUP_MENU_set_item n, "BLEND: OVER", "O", TMM_BL_O, dis OR _IIF(flt _ANDALSO TMFLT.blend = TM_BLEND_OVER, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
@@ -1706,18 +1922,18 @@ SUB TM_menu_build ()
         POPUP_MENU_set_item n, "DESELECT", "Esc", TMM_DESEL, 0: n = n + 1
     END IF
     POPUP_MENU_set_item n, _IIF(TMSEL.state = TM_SEL_MARKING, "END BLOCK", "START BLOCK"), "Alt+B", TMM_BLOCK, 0: n = n + 1
-    POPUP_MENU_set_item n, "SELECT ALL", "Ctrl+A", TMM_ALL, 0: n = n + 1
+    POPUP_MENU_set_item n, "SELECT ALL", TM_key_name$(27), TMM_ALL, 0: n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
-    POPUP_MENU_set_item n, "INSERT ROW", "Alt+Up", TMM_ROW_INS, 0: n = n + 1
-    POPUP_MENU_set_item n, "DELETE ROW", "Alt+Down", TMM_ROW_DEL, 0: n = n + 1
-    POPUP_MENU_set_item n, "INSERT COLUMN", "Alt+Right", TMM_COL_INS, 0: n = n + 1
-    POPUP_MENU_set_item n, "DELETE COLUMN", "Alt+Left", TMM_COL_DEL, 0: n = n + 1
+    POPUP_MENU_set_item n, "INSERT ROW", TM_key_name$(0), TMM_ROW_INS, 0: n = n + 1
+    POPUP_MENU_set_item n, "DELETE ROW", TM_key_name$(1), TMM_ROW_DEL, 0: n = n + 1
+    POPUP_MENU_set_item n, "INSERT COLUMN", TM_key_name$(2), TMM_COL_INS, 0: n = n + 1
+    POPUP_MENU_set_item n, "DELETE COLUMN", TM_key_name$(3), TMM_COL_DEL, 0: n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
-    POPUP_MENU_set_item n, "PREVIOUS FG", "Ctrl+Up", TMM_FG_PREV, 0: n = n + 1
-    POPUP_MENU_set_item n, "NEXT FG", "Ctrl+Down", TMM_FG_NEXT, 0: n = n + 1
-    POPUP_MENU_set_item n, "PREVIOUS BG", "Ctrl+Left", TMM_BG_PREV, 0: n = n + 1
-    POPUP_MENU_set_item n, "NEXT BG", "Ctrl+Right", TMM_BG_NEXT, 0: n = n + 1
-    POPUP_MENU_set_item n, "PICK UP COLORS", "Alt+U", TMM_PICK, 0: n = n + 1
+    POPUP_MENU_set_item n, "PREVIOUS FG", TM_key_name$(4), TMM_FG_PREV, 0: n = n + 1
+    POPUP_MENU_set_item n, "NEXT FG", TM_key_name$(5), TMM_FG_NEXT, 0: n = n + 1
+    POPUP_MENU_set_item n, "PREVIOUS BG", TM_key_name$(6), TMM_BG_PREV, 0: n = n + 1
+    POPUP_MENU_set_item n, "NEXT BG", TM_key_name$(7), TMM_BG_NEXT, 0: n = n + 1
+    POPUP_MENU_set_item n, "PICK UP COLORS", TM_key_name$(24), TMM_PICK, 0: n = n + 1
     POPUP_MENU_set_item n, "SWAP FG / BG", _IIF(blk, "", "Alt+X"), TMM_SWAP, 0: n = n + 1
     POPUP_MENU_set_item n, "FG CTRL+0-7 - BG ALT+0-7 (AGAIN: BRIGHT)", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
@@ -1928,8 +2144,7 @@ SUB TM_key (s AS INTEGER, k AS STRING)
                     CASE 73: TM_set_cursor s, c, r - TM_page_rows%(s) ' PgUp
                     CASE 81: TM_set_cursor s, c, r + TM_page_rows%(s) ' PgDn
                 END SELECT
-            CASE 59 TO 68: TM_fkey_type s, ASC(k, 2) - 58 ' F1-F10
-            CASE 133, 134: TM_fkey_type s, ASC(k, 2) - 122 ' F11, F12
+            ' (F1-F12 type their characters from the key slots 54-65: TM_hot%)
             CASE 83 ' Delete: clear the block, else the cell at the cursor goes and the row moves left
                 IF TMSEL.state THEN
                     TM_block_clear s
