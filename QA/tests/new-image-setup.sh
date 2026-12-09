@@ -17,6 +17,7 @@
 # NEWIMGO); after OK the dock dump's NEWSET line. Presets go to a scratch
 # XDG_DATA_HOME (QA sandboxes only the config folder).
 #
+# QA-TIMEOUT: 1500 (macOS ~1.4x, Windows ~1.5x Linux; every check passing at the 600 s cut, 2026-12-09)
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_ANSI_FG=-1 TEXTMODE_ANSI_BG=-1 TEXTMODE_PETSCII_FG=-1 TEXTMODE_PETSCII_BG=-1
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -313,6 +314,9 @@ ni_open; ni_click OPT:WORKSPACE; ni_pick "${NS_WS0:-default}"; ni_click OPT:TOOL
 
 # --- VIEW: REFERENCE image (loaded after the canvas: fit to it), SHOW, OPACITY; none clears it ---
 NS_REF="$NS_DIR/qa-ref.png"; cp "$DRAW_ROOT/ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/Amiga.png" "$NS_REF"
+# the path as DRAW reads it: an msys /tmp/... path means \tmp on the current drive to a
+# Windows DRAW (2026-12-09)
+command -v cygpath >/dev/null && NS_REF=$(cygpath -m "$NS_REF")
 printf "WIDTH=48\nHEIGHT=32\nREF_IMAGE=%s\nREF_SHOW=1\nREF_OPACITY=60\n" "$NS_REF" > "$NS_PRESETS/QA Ref.nip"
 ni_open
 [[ -n "$(ni_ctl OPT:REF_IMAGE)" && -n "$(ni_ctl OPT:REF_SHOW)" && -n "$(ni_ctl OPT:REF_OPACITY)" ]] && pass "VIEW: REFERENCE file, SHOW, OPACITY" || fail "ref controls: $(grep '^NEWIMGC .*REF' "$NI_F")"

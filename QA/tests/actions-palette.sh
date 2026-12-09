@@ -414,14 +414,20 @@ ap_find "QA Invert" 1 && (( $(steps_of "QA Invert") == 1 )) && pass "Reload: QA 
 title_h() { dk_p actions; (( P_TW == 0 && P_HH > 0 && P_HY == P_Y )); }
 title_h && HH0=$P_HH || fail "at Auto: no own title bar (handle h $P_HH, tab w $P_TW, y $P_HY vs $P_Y)"
 pick_scale 21
-surf "$DP_ACTIONS"
-[[ "$S_ON" == -1 && "$S_K" == 1 ]] && pass "Scale 1x: its own surface (k $S_K)" || fail "Scale 1x: PSURF '$(grep "^PSURF $DP_ACTIONS " "$DK_DUMP")'"
 grep -q '^ACTIONS_PANEL_SCALE=1\b' "$QA_CFG" && pass "ACTIONS_PANEL_SCALE=1 saved" || fail "saved '$(grep '^ACTIONS_PANEL_SCALE' "$QA_CFG")'"
-ap_click 1 fold; ap_read
-(( A_RA == 1 )) && pass "at 1x a click lands (folded)" || fail "at 1x: $A_RA rows"
-ap_click 1 fold
-screenshot "actions-palette-1x"
-title_h && (( P_HH < HH0 )) && pass "Scale 1x: its title bar scales with it ($HH0 -> $P_HH px)" || fail "Scale 1x: title bar $HH0 -> $P_HH px (tab w $P_TW)"
+# (at display scale 1 - the Mac's QA pin - 1x IS the Auto size: no surface of its own, the
+# same title bar; 2026-12-09 these four checks failed there for that reason alone)
+if (( ${DISPLAY_SCALE:-2} > 1 )); then
+    surf "$DP_ACTIONS"
+    [[ "$S_ON" == -1 && "$S_K" == 1 ]] && pass "Scale 1x: its own surface (k $S_K)" || fail "Scale 1x: PSURF '$(grep "^PSURF $DP_ACTIONS " "$DK_DUMP")'"
+    ap_click 1 fold; ap_read
+    (( A_RA == 1 )) && pass "at 1x a click lands (folded)" || fail "at 1x: $A_RA rows"
+    ap_click 1 fold
+    screenshot "actions-palette-1x"
+    title_h && (( P_HH < HH0 )) && pass "Scale 1x: its title bar scales with it ($HH0 -> $P_HH px)" || fail "Scale 1x: title bar $HH0 -> $P_HH px (tab w $P_TW)"
+else
+    info "display scale $DISPLAY_SCALE: 1x is the Auto size - the 1x surface / title bar checks do not apply"
+fi
 pick_scale 23
 title_h && (( P_HH > HH0 )) && pass "Scale 3x: so does its title bar ($HH0 -> $P_HH px)" || fail "Scale 3x: title bar $HH0 -> $P_HH px (tab w $P_TW)"
 screenshot "actions-palette-3x"
