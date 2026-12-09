@@ -1485,12 +1485,8 @@ END SUB
 ' @param canvasH LONG Canvas height in pixels (for image serialization)
 '
 SUB HISTORY_save_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG)
-    DIM i                     AS INTEGER, x AS LONG, y AS LONG
+    DIM i                     AS INTEGER
     DIM hasImage              AS INTEGER
-    DIM c                     AS _UNSIGNED LONG
-    DIM oldSrc                AS LONG
-    DIM payloadChar           AS STRING * 1
-    DIM payloadIndex          AS LONG
     DIM savedCount            AS INTEGER
     DIM savedCurrent          AS INTEGER
     DIM savedNextSeq          AS LONG
@@ -1521,6 +1517,7 @@ SUB HISTORY_save_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG)
     DIM savedPayloadOffset    AS LONG
     DIM savedPayloadLength    AS LONG
     DIM savedLabel            AS STRING * 32
+    DIM payloadStr            AS STRING
 
     PUT #fh%, , NEXT_LAYER_HISTORY_ID&
     savedCount%   = HISTORY.count%
@@ -1590,39 +1587,78 @@ SUB HISTORY_save_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG)
         hasImage% = (HISTORY_RECORDS(i%).img& < -1)
         PUT #fh%, , hasImage%
         IF hasImage% THEN
-            oldSrc& = _SOURCE
-            _SOURCE HISTORY_RECORDS(i%).img&
-            FOR y& = 0 TO canvasH& - 1
-                FOR x& = 0 TO canvasW& - 1
-                    c~& = POINT(x&, y&)
-                    PUT #fh%, , c~&
-                NEXT x&
-            NEXT y&
-            _SOURCE oldSrc&
+            HISTORY_put_pixels fh%, HISTORY_RECORDS(i%).img&, canvasW&, canvasH&
         END IF
 
         hasImage% = (HISTORY_RECORDS(i%).img2& < -1)
         PUT #fh%, , hasImage%
         IF hasImage% THEN
-            oldSrc& = _SOURCE
-            _SOURCE HISTORY_RECORDS(i%).img2&
-            FOR y& = 0 TO canvasH& - 1
-                FOR x& = 0 TO canvasW& - 1
-                    c~& = POINT(x&, y&)
-                    PUT #fh%, , c~&
-                NEXT x&
-            NEXT y&
-            _SOURCE oldSrc&
+            HISTORY_put_pixels fh%, HISTORY_RECORDS(i%).img2&, canvasW&, canvasH&
         END IF
 
         PUT #fh%, , savedPayloadLength&
         IF savedPayloadLength& > 0 THEN
-            FOR payloadIndex& = 1 TO savedPayloadLength&
-                payloadChar$ = MID$(HISTORY_PAYLOADS(i%), payloadIndex&, 1)
-                PUT #fh%, , payloadChar$
-            NEXT payloadIndex&
+            ' one PUT (was a byte a PUT); a payload shorter than its length is padded
+            ' with spaces, as the old STRING * 1 writes of "" were
+            payloadStr$ = LEFT$(HISTORY_PAYLOADS(i%), savedPayloadLength&)
+            IF LEN(payloadStr$) < savedPayloadLength& THEN payloadStr$ = payloadStr$ + SPACE$(savedPayloadLength& - LEN(payloadStr$))
+            PUT #fh%, , payloadStr$
         END IF
     NEXT i%
+END SUB
+
+''
+' Write canvasW x canvasH pixels of a history image to #fh, a row at a time from
+' its memory: the BGRA bytes are what POINT + PUT ~& wrote a pixel at a time - that
+' loop stalled Ctrl+S for minutes on a 4096x4096 picture on Windows, where a 4-byte
+' PUT is not buffered (2026-12-09). An image that is not 32-bit or is smaller than
+' the canvas still goes a pixel at a time (POINT decides what lies outside it).
+'
+SUB HISTORY_put_pixels (fh AS INTEGER, img AS LONG, canvasW AS LONG, canvasH AS LONG)
+    DIM m AS _MEM, rowBuf AS STRING, y AS LONG, x AS LONG
+    DIM c AS _UNSIGNED LONG, oldSrc AS LONG, rowBytes AS _INTEGER64
+    IF _PIXELSIZE(img) = 4 _ANDALSO _WIDTH(img) >= canvasW _ANDALSO _HEIGHT(img) >= canvasH THEN
+        m = _MEMIMAGE(img)
+        rowBytes = _WIDTH(img) * 4
+        rowBuf$ = SPACE$(canvasW * 4)
+        FOR y = 0 TO canvasH - 1
+            _MEMGET m, m.OFFSET + y * rowBytes, rowBuf$
+            PUT #fh, , rowBuf$
+        NEXT y
+        _MEMFREE m
+    ELSE
+        oldSrc = _SOURCE
+        _SOURCE img
+        FOR y = 0 TO canvasH - 1
+            FOR x = 0 TO canvasW - 1
+                c = POINT(x, y)
+                PUT #fh, , c
+            NEXT x
+        NEXT y
+        _SOURCE oldSrc
+    END IF
+END SUB
+
+''
+' Read canvasW x canvasH pixels from #fh into a history image made at that size
+' (img < -1), a row at a time into its memory - the bytes as saved (a PSET a pixel
+' blended them onto the new transparent image: semi-transparent pixels came back
+' darker). img 0 (the image could not be made): skip the bytes.
+'
+SUB HISTORY_get_pixels (fh AS INTEGER, img AS LONG, canvasW AS LONG, canvasH AS LONG)
+    DIM m AS _MEM, rowBuf AS STRING, y AS LONG, rowBytes AS _INTEGER64
+    rowBytes = canvasW * 4
+    IF img < -1 THEN
+        m = _MEMIMAGE(img)
+        rowBuf$ = SPACE$(rowBytes)
+        FOR y = 0 TO canvasH - 1
+            GET #fh, , rowBuf$
+            _MEMPUT m, m.OFFSET + y * rowBytes, rowBuf$
+        NEXT y
+        _MEMFREE m
+    ELSE
+        SEEK #fh, SEEK(fh) + rowBytes * canvasH
+    END IF
 END SUB
 
 ''
@@ -1636,15 +1672,11 @@ END SUB
 ' @param formatVersion INTEGER DRW format version (controls payload reading behavior)
 '
 SUB HISTORY_load_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG, formatVersion AS INTEGER)
-    DIM i                      AS INTEGER, x AS LONG, y AS LONG
+    DIM i                      AS INTEGER
     DIM savedCount             AS INTEGER
     DIM savedCurrent           AS INTEGER
     DIM savedNextSeq           AS LONG
     DIM hasImage               AS INTEGER
-    DIM c                      AS _UNSIGNED LONG
-    DIM oldDest                AS LONG
-    DIM payloadChar            AS STRING * 1
-    DIM payloadIndex           AS LONG
     DIM loadedKind             AS INTEGER
     DIM loadedExportKind       AS INTEGER
     DIM loadedSequence         AS LONG
@@ -1672,6 +1704,7 @@ SUB HISTORY_load_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG, format
     DIM loadedPayloadOffset    AS LONG
     DIM loadedPayloadLength    AS LONG
     DIM loadedLabel            AS STRING * 32
+    DIM payloadStr             AS STRING
 
     HISTORY_clear
 
@@ -1749,48 +1782,16 @@ SUB HISTORY_load_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG, format
         HISTORY_RECORDS(i%).img& = 0
         IF hasImage% THEN
             HISTORY_RECORDS(i%).img& = _NEWIMAGE(canvasW&, canvasH&, 32)
-            IF HISTORY_RECORDS(i%).img& < -1 THEN
-                oldDest& = _DEST
-                _DEST HISTORY_RECORDS(i%).img&
-                FOR y& = 0 TO canvasH& - 1
-                    FOR x& = 0 TO canvasW& - 1
-                        GET #fh%, , c~&
-                        PSET (x&, y&), c~&
-                    NEXT x&
-                NEXT y&
-                _DEST oldDest&
-            ELSE
-                HISTORY_RECORDS(i%).img& = 0
-                FOR y& = 0 TO canvasH& - 1
-                    FOR x& = 0 TO canvasW& - 1
-                        GET #fh%, , c~&
-                    NEXT x&
-                NEXT y&
-            END IF
+            IF HISTORY_RECORDS(i%).img& >= -1 THEN HISTORY_RECORDS(i%).img& = 0
+            HISTORY_get_pixels fh%, HISTORY_RECORDS(i%).img&, canvasW&, canvasH&
         END IF
 
         GET #fh%, , hasImage%
         HISTORY_RECORDS(i%).img2& = 0
         IF hasImage% THEN
             HISTORY_RECORDS(i%).img2& = _NEWIMAGE(canvasW&, canvasH&, 32)
-            IF HISTORY_RECORDS(i%).img2& < -1 THEN
-                oldDest& = _DEST
-                _DEST HISTORY_RECORDS(i%).img2&
-                FOR y& = 0 TO canvasH& - 1
-                    FOR x& = 0 TO canvasW& - 1
-                        GET #fh%, , c~&
-                        PSET (x&, y&), c~&
-                    NEXT x&
-                NEXT y&
-                _DEST oldDest&
-            ELSE
-                HISTORY_RECORDS(i%).img2& = 0
-                FOR y& = 0 TO canvasH& - 1
-                    FOR x& = 0 TO canvasW& - 1
-                        GET #fh%, , c~&
-                    NEXT x&
-                NEXT y&
-            END IF
+            IF HISTORY_RECORDS(i%).img2& >= -1 THEN HISTORY_RECORDS(i%).img2& = 0
+            HISTORY_get_pixels fh%, HISTORY_RECORDS(i%).img2&, canvasW&, canvasH&
         END IF
 
         HISTORY_PAYLOADS(i%) = ""
@@ -1798,11 +1799,9 @@ SUB HISTORY_load_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG, format
             GET #fh%, , loadedPayloadLength&
             HISTORY_RECORDS(i%).payloadLength = loadedPayloadLength&
             IF loadedPayloadLength& > 0 THEN
-                HISTORY_PAYLOADS(i%) = SPACE$(loadedPayloadLength&)
-                FOR payloadIndex& = 1 TO loadedPayloadLength&
-                    GET #fh%, , payloadChar$
-                    MID$(HISTORY_PAYLOADS(i%), payloadIndex&, 1) = payloadChar$
-                NEXT payloadIndex&
+                payloadStr$ = SPACE$(loadedPayloadLength&)
+                GET #fh%, , payloadStr$
+                HISTORY_PAYLOADS(i%) = payloadStr$
             END IF
         ELSE
             HISTORY_RECORDS(i%).payloadLength = 0
