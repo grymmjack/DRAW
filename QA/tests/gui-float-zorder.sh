@@ -48,7 +48,14 @@ snap_region $(( TFX + 1 )) "$TCY" $(( TFW - 2 )) $(( TFY + TFH - 1 - TCY )) "tb-
 
 # the layers' top-left onto the middle of the toolbox
 dk_p layers
-GX=$(( P_FX + P_FW / 2 )); GY=$(( P_FY + 2 ))
+# grab its title where no native window covers it: the stock layout floats the advanced picker /
+# mixer / preview over the right of the canvas, and the title's middle sat under the picker - the
+# press went to the picker and the layers never moved (2026-12-09; passed until 2026-11-15)
+GY=$(( P_FY + 2 )); GX=""
+for (( gx = P_FX + P_FW - 40; gx > P_FX + 8; gx -= 8 )); do
+    awk -v x="$gx" -v y="$GY" '$1 == "WIN" && x >= $3 && x < $3 + $5 && y >= $4 && y < $4 + $6 {hit = 1} END {exit hit}' "$DK_DUMP" && { GX=$gx; break; }
+done
+[[ -n "$GX" ]] || { info "every point of the layers' title is under a native window [$(grep '^WIN ' "$DK_DUMP" | tr '\n' '|')]"; GX=$(( P_FX + P_FW / 2 )); }
 dk_drag "$GX" "$GY" $(( GX + QX - P_FX )) $(( GY + QY - P_FY ))
 settle
 dk_p layers; LFX=$P_FX; LFY=$P_FY; LFW=$P_FW
