@@ -8,6 +8,8 @@
   png-chunk.py has-pixels IN RAW        -> "yes" when the drAw project data (inflated)
                                            holds RAW's bytes as they are (a layer's
                                            BGRA rows), else "no"
+  png-chunk.py runs IN [N]              -> the distinct BGRA pixels the drAw project
+                                           data holds N times in a row (default 16)
 """
 import struct
 import sys
@@ -49,6 +51,23 @@ def main(a):
                 print("yes" if raw in proj else "no")
                 return
         print("no")
+    elif a[0] == "runs":
+        n = int(a[2]) if len(a) > 2 else 16
+        for _, t, body in chunks(data):
+            if t == "drAw":
+                try:
+                    proj = zlib.decompress(body[6:])
+                except zlib.error:
+                    proj = zlib.decompress(body[6:], -15)
+                seen = []
+                for i in range(0, len(proj) - 4 * n):  # (layer data need not be 4-aligned)
+                    px = proj[i:i + 4]
+                    if px[3] and px != proj[i + 1:i + 5] and px == proj[i + 4:i + 8] \
+                            and px not in seen and proj[i:i + 4 * n] == px * n:
+                        seen.append(px)
+                print(" ".join(p.hex() for p in seen[:12]) or "none")
+                return
+        print("none")
     elif a[0] == "put":
         body = bytes.fromhex(a[4])
         t = a[3].encode("latin-1")

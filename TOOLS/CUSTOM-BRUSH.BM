@@ -194,6 +194,7 @@ SUB CUSTOM_BRUSH_capture_from_marquee ()
     
     _SOURCE LAYER_current_image& ' Use current layer, not SCRN.PAINTING
     _DEST CUSTOM_BRUSH.IMAGE&
+    _DONTBLEND CUSTOM_BRUSH.IMAGE& ' (a raw write: a blended PSET onto the transparent image darkens a semi-transparent colour by its alpha - 2026-12-09)
     ' APRON (gotcha #14): the selection is in canvas coords; a promoted layer's
     ' buffer pixel is (x + capAW, y + capAH)
     DIM capAW AS INTEGER, capAH AS INTEGER
@@ -249,6 +250,7 @@ SUB CUSTOM_BRUSH_capture_from_marquee ()
     CUSTOM_BRUSH.BG_COLOR~&        = PAINT_BG_COLOR~&
     
     _SOURCE old_source&
+    _BLEND CUSTOM_BRUSH.IMAGE&
     _DEST old_dest&
     
     ' Activate the brush
@@ -410,14 +412,15 @@ SUB CUSTOM_BRUSH_render (x AS INTEGER, y AS INTEGER, dest AS LONG)
             NEXT px%
         NEXT py%
     ELSE
-        ' Use _PUTIMAGE to render with transparency support and scaling
+        ' Scaled / flipped, then laid OVER the layer (straight alpha): a blended
+        ' _PUTIMAGE onto transparent pixels darkened a soft brush by its alpha
         DIM aaStamp AS LONG
         aaStamp& = CUSTOM_BRUSH_aa_scaled&(CUSTOM_BRUSH.IMAGE&)
         IF aaStamp& < -1 THEN
             CUSTOM_BRUSH_put_flipped aaStamp&, rx%, ry%, dest&
             _FREEIMAGE aaStamp&
         ELSE
-            _PUTIMAGE (rx%, ry%)-(rx% + dest_w% - 1, ry% + dest_h% - 1), CUSTOM_BRUSH.IMAGE&, dest&, (src_x1%, src_y1%)-(src_x2%, src_y2%)
+            CUSTOM_BRUSH_put_over CUSTOM_BRUSH.IMAGE&, src_x1%, src_y1%, src_x2%, src_y2%, dest_w%, dest_h%, rx%, ry%, dest&
         END IF
     END IF
     
@@ -781,6 +784,7 @@ SUB CUSTOM_BRUSH_render_scaled (x AS INTEGER, y AS INTEGER, dest AS LONG, zoom A
             DIM old_dest2   AS LONG
             old_dest2& = _DEST
             _DEST CUSTOM_BRUSH.PREVIEW_CACHE&
+            _DONTBLEND CUSTOM_BRUSH.PREVIEW_CACHE& ' (raw: a blended PSET onto transparent darkens a soft pixel)
             CLS , _RGBA32(0, 0, 0, 0)
             DIM px          AS INTEGER, py AS INTEGER
             DIM pixel_color AS _UNSIGNED LONG
@@ -799,6 +803,7 @@ SUB CUSTOM_BRUSH_render_scaled (x AS INTEGER, y AS INTEGER, dest AS LONG, zoom A
                     END IF
                 NEXT px%
             NEXT py%
+            _BLEND CUSTOM_BRUSH.PREVIEW_CACHE&
             _DEST old_dest2&
             CUSTOM_BRUSH.PREVIEW_CACHE_COLOR~&  = PAINT_COLOR~&
             CUSTOM_BRUSH.PREVIEW_CACHE_OPACITY% = PAINT_OPACITY%
@@ -848,7 +853,26 @@ SUB CUSTOM_BRUSH_put_flipped (img AS LONG, x AS INTEGER, y AS INTEGER, dest AS L
     fx1 = 0: fx2 = w - 1: fy1 = 0: fy2 = h - 1
     IF CUSTOM_BRUSH.FLIP_H% THEN SWAP fx1, fx2
     IF CUSTOM_BRUSH.FLIP_V% THEN SWAP fy1, fy2
-    _PUTIMAGE (x, y)-(x + w - 1, y + h - 1), img, dest, (fx1, fy1)-(fx2, fy2)
+    CUSTOM_BRUSH_put_over img, fx1, fy1, fx2, fy2, w, h, x, y, dest
+END SUB
+
+''
+' Lay the (sx1,sy1)-(sx2,sy2) part of img, scaled to w x h (a reversed corner
+' flips it), over dest at (x, y) with straight-alpha "over" (MOVE_image_over /
+' native gj_sel_over). QB64's _BLEND onto a pixel that is not opaque darkens the
+' colour by its alpha, so a soft brush stamped onto a transparent layer came out
+' darker than the pixels it was taken from (2026-12-09; memory
+' qb64-blend-onto-transparent-greys). The scale / flip is a raw copy first.
+'
+SUB CUSTOM_BRUSH_put_over (img AS LONG, sx1 AS INTEGER, sy1 AS INTEGER, sx2 AS INTEGER, sy2 AS INTEGER, w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, dest AS LONG)
+    DIM tmp AS LONG
+    IF w < 1 _ORELSE h < 1 _ORELSE img >= -1 _ORELSE dest >= -1 THEN EXIT SUB
+    tmp = _NEWIMAGE(w, h, 32)
+    IF tmp >= -1 THEN EXIT SUB
+    _DONTBLEND tmp
+    _PUTIMAGE (0, 0)-(w - 1, h - 1), img, tmp, (sx1, sy1)-(sx2, sy2)
+    MOVE_image_over dest, tmp, x, y
+    _FREEIMAGE tmp
 END SUB
 
 
@@ -974,6 +998,7 @@ SUB CUSTOM_BRUSH_apply_outline ()
     
     ' Copy original brush into center of expanded canvas (offset by 1,1)
     _DEST expanded_img&
+    _DONTBLEND expanded_img& ' (raw copy + outline: QB64's blend onto transparent darkens soft pixels)
     CLS , _RGBA32(0, 0, 0, 0)
     _PUTIMAGE (1, 1), CUSTOM_BRUSH.IMAGE&
     
@@ -1043,6 +1068,7 @@ SUB CUSTOM_BRUSH_apply_outline ()
         PSET (outline_x(i%), outline_y(i%)), outline_color~&
     NEXT i%
     
+    _BLEND expanded_img&
     ' Replace old brush image with expanded version
     SAFE_FREEIMAGE CUSTOM_BRUSH.IMAGE&
     CUSTOM_BRUSH.IMAGE& = expanded_img&
@@ -1097,6 +1123,7 @@ SUB CUSTOM_BRUSH_export_png (filepath AS STRING)
     old_dest& = _DEST
     
     _DEST temp_img&
+    _DONTBLEND temp_img& ' (a raw copy: QB64's blend onto transparent darkens soft pixels)
     CLS , _RGBA32(0, 0, 0, 0) ' Clear with transparency
     
     ' Copy brush to temp image (respecting flips)

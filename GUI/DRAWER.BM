@@ -139,6 +139,7 @@ FUNCTION DRAWER_create_gradient_sample& (slotIndex AS INTEGER)
     img&     = _NEWIMAGE(w%, h%, 32)
     oldDest& = _DEST
     _DEST img&
+    _DONTBLEND img& ' (a raw write: a blended PSET onto the transparent image darkens a semi-transparent colour by its alpha - 2026-12-09)
     CLS , _RGBA32(0, 0, 0, 0)
 
     FOR y% = 0 TO h% - 1
@@ -149,6 +150,7 @@ FUNCTION DRAWER_create_gradient_sample& (slotIndex AS INTEGER)
         NEXT x%
     NEXT y%
 
+    _BLEND img&
     _DEST oldDest&
     DRAWER_create_gradient_sample& = img&
 END FUNCTION
@@ -836,10 +838,8 @@ SUB GRAD_DEF_rebuild_preview (slotIndex AS INTEGER)
     DIM w       AS INTEGER
     DIM h       AS INTEGER
     DIM c       AS _UNSIGNED LONG
-    DIM oldSrc  AS LONG
 
     IF slotIndex% < 1 OR slotIndex% > DRAWER_SLOT_COUNT THEN EXIT SUB
-    oldSrc& = _SOURCE
 
     w% = 128
     h% = 128
@@ -849,6 +849,7 @@ SUB GRAD_DEF_rebuild_preview (slotIndex AS INTEGER)
 
     oldDest& = _DEST
     _DEST img&
+    _DONTBLEND img& ' (a raw write: a blended PSET onto the transparent image darkens a semi-transparent colour by its alpha - 2026-12-09)
     CLS , _RGBA32(0, 0, 0, 0)
 
     ' Not dithered: the colour depends on t alone, so each distinct t is worked
@@ -857,13 +858,13 @@ SUB GRAD_DEF_rebuild_preview (slotIndex AS INTEGER)
     ' fills) and its pixel written straight into the image. This runs on
     ' every FG / BG change for every slot that uses them: per pixel it took
     ' ~86 ms a frame while dragging in the Color Mixer (Rick 2026-11-17: "it is
-    ' kind of slow to interact with the color mixers"). The table holds what PSET
-    ' leaves on the cleared image (PSET blends a see-through colour onto it), so
-    ' the result is the same as before.
+    ' kind of slow to interact with the color mixers"). The table holds the colour
+    ' itself, as the raw (_DONTBLEND) PSET below writes it. (It used to hold what a
+    ' blended PSET left on a cleared pixel - a see-through stop's colour darkened by
+    ' its alpha, so a gradient's see-through part previewed darker than it paints.)
     IF GRAD_DEFS(slotIndex%).ditherMode% = DITHER_NONE _ORELSE GRAD_DEFS(slotIndex%).colorCount% < 2 THEN
         DIM lut(0 TO 32767) AS _UNSIGNED LONG, lutT(0 TO 32767) AS SINGLE, lutHas(0 TO 32767) AS _BYTE, q AS LONG
-        DIM px1 AS LONG, m AS _MEM, rowOff AS _OFFSET
-        px1& = _NEWIMAGE(1, 1, 32)
+        DIM m AS _MEM, rowOff AS _OFFSET
         m = _MEMIMAGE(img&)
         FOR y% = 0 TO h% - 1
             rowOff = m.OFFSET + CLNG(y%) * w% * 4
@@ -872,10 +873,7 @@ SUB GRAD_DEF_rebuild_preview (slotIndex AS INTEGER)
                 q& = INT(t! * 32767)
                 DO
                     IF lutHas(q&) = 0 THEN
-                        c~& = GRAD_with_stop_alpha~&(GRAD_DEF_eval_color~&(slotIndex%, t!), GRAD_DEF_eval_opacity%(slotIndex%, t!))
-                        _DEST px1&: CLS , _RGBA32(0, 0, 0, 0): PSET (0, 0), c~&
-                        _SOURCE px1&: lut(q&) = POINT(0, 0)
-                        _DEST img&
+                        lut(q&) = GRAD_with_stop_alpha~&(GRAD_DEF_eval_color~&(slotIndex%, t!), GRAD_DEF_eval_opacity%(slotIndex%, t!))
                         lutT(q&) = t!: lutHas(q&) = -1
                         EXIT DO
                     END IF
@@ -886,8 +884,6 @@ SUB GRAD_DEF_rebuild_preview (slotIndex AS INTEGER)
             NEXT x%
         NEXT y%
         _MEMFREE m
-        _FREEIMAGE px1&
-        _SOURCE oldSrc&
         GOTO gradPreviewDone
     END IF
 
@@ -947,6 +943,7 @@ SUB GRAD_DEF_rebuild_preview (slotIndex AS INTEGER)
         NEXT x%
     NEXT y%
     gradPreviewDone:
+    _BLEND img&
 
     _DEST oldDest&
 

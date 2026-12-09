@@ -42,3 +42,16 @@ was darker than the commit.
   checkerboard). Now a raw `_DONTBLEND` copy, then `LAYER_blend_composite` (the native layer kernel,
   which keeps the colour over alpha 0) for every layer. It also ignored the apron offset of a
   promoted layer (gotcha 14). Test `QA/tests/picker-loupe-alpha.sh` (LOUPE line carries alpha).
+- [Linux, 2026-12-09] Audit after the .draw loader darkened soft pixels (DRW_load_binary PSET,
+  now row `_MEMPUT`). Fixed the same way: custom brush capture / stamp / preview cache / outline /
+  PNG export (stamp = `CUSTOM_BRUSH_put_over` -> `MOVE_image_over`), TDF + CBF glyph rasters,
+  Drawer gradient sample + GRAD_DEF preview, Flip Canvas H / V (`CMD_ml_flip_h/_v`), and the
+  merged composites of Fill ALL LAYERS + both merged magic wands (`MOVE_image_over` at
+  `-apronW, -apronH` - the old `_PUTIMAGE , layer` also STRETCHED a promoted layer to the canvas).
+  Tests `custom-brush-alpha.sh`, `flip-canvas-alpha.sh`, `file-draw-alpha-roundtrip.sh` (read the
+  saved bytes with `QA/fixtures/png-chunk.py has-pixels / runs`). Scanners that found them: a
+  routine with `_NEWIMAGE(..32)` + PSET / `_PUTIMAGE` into it and no `_DONTBLEND`; POINT->PSET copy
+  loops. Left: painting with a SEMI-TRANSPARENT FG (picker can set one) - every tool's PSET / LINE
+  blends it (task R4-83). The remaining scanner hits are UI chrome or generated .bas code.
+- A held custom brush stamped once a FRAME at the same spot (and twice at each frame joint), so
+  a soft brush built up opacity with hold time - `BRUSH_custom_stamp_once` (AnimBrush exempt).

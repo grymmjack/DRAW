@@ -1763,8 +1763,10 @@ SUB MAGIC_WAND_select_merged (x AS INTEGER, y AS INTEGER, mode AS INTEGER)
     DIM targetImg  AS LONG : targetImg& = LAYER_current_image&
     IF targetImg& >= -1 THEN EXIT SUB
 
-    DIM w AS INTEGER : w% = _WIDTH(targetImg&)
-    DIM h AS INTEGER : h% = _HEIGHT(targetImg&)
+    ' the canvas, not the layer's buffer: a promoted (apron) layer is bigger, and the
+    ' mask + the merged picture are in canvas coords (gotcha #14)
+    DIM w AS INTEGER : w% = SCRN.canvasW&
+    DIM h AS INTEGER : h% = SCRN.canvasH&
     DIM bL AS INTEGER, bT AS INTEGER, bR AS INTEGER, bB AS INTEGER ' the flood's bounds: the canvas, in the lightbox the clicked frame's cell
     bL = 0: bT = 0: bR = w% - 1: bB = h% - 1
     ANIM_CV_fill_box x%, y%, bL, bT, bR, bB
@@ -1792,7 +1794,9 @@ SUB MAGIC_WAND_select_merged (x AS INTEGER, y AS INTEGER, mode AS INTEGER)
         FOR li% = 1 TO MAX_LAYERS
             IF LAYERS(li%).imgHandle& < -1 AND LAYERS(li%).visible AND LAYERS(li%).zIndex = zi% THEN
                 IF LAYERS(li%).opacity >= 255 THEN
-                    _PUTIMAGE , LAYERS(li%).imgHandle&
+                    ' straight-alpha over, at the canvas origin of a promoted (apron) buffer: a
+                    ' blended _PUTIMAGE darkened soft pixels and stretched an apron layer to the canvas
+                    MOVE_image_over mergedImg&, LAYERS(li%).imgHandle&, -LAYERS(li%).apronW%, -LAYERS(li%).apronH%
                 ELSE
                     tmpImg& = _COPYIMAGE(LAYERS(li%).imgHandle&, 32)
                     mvMem   = _MEMIMAGE(tmpImg&)
@@ -1805,7 +1809,7 @@ SUB MAGIC_WAND_select_merged (x AS INTEGER, y AS INTEGER, mode AS INTEGER)
                         END IF
                     NEXT mvOff
                     _MEMFREE mvMem
-                    _PUTIMAGE , tmpImg&
+                    MOVE_image_over mergedImg&, tmpImg&, -LAYERS(li%).apronW%, -LAYERS(li%).apronH%
                     SAFE_FREEIMAGE tmpImg&
                 END IF
                 EXIT FOR
@@ -2078,7 +2082,7 @@ SUB MAGIC_WAND_select_all_color (x AS INTEGER, y AS INTEGER, mode AS INTEGER, on
                 IF LAYERS(li%).imgHandle& < -1 AND LAYERS(li%).visible AND LAYERS(li%).zIndex = zi% THEN
                     mgAW% = LAYERS(li%).apronW%: mgAH% = LAYERS(li%).apronH%
                     IF LAYERS(li%).opacity >= 255 THEN
-                        _PUTIMAGE (0, 0), LAYERS(li%).imgHandle&, mergedImg&, (mgAW%, mgAH%)-(mgAW% + w% - 1, mgAH% + h% - 1)
+                        MOVE_image_over mergedImg&, LAYERS(li%).imgHandle&, -mgAW%, -mgAH% ' (straight alpha: a blend darkened soft pixels)
                     ELSE
                         tmpImg& = _COPYIMAGE(LAYERS(li%).imgHandle&, 32)
                         mvMem   = _MEMIMAGE(tmpImg&)
@@ -2091,7 +2095,7 @@ SUB MAGIC_WAND_select_all_color (x AS INTEGER, y AS INTEGER, mode AS INTEGER, on
                             END IF
                         NEXT mvOff
                         _MEMFREE mvMem
-                        _PUTIMAGE (0, 0), tmpImg&, mergedImg&, (mgAW%, mgAH%)-(mgAW% + w% - 1, mgAH% + h% - 1)
+                        MOVE_image_over mergedImg&, tmpImg&, -mgAW%, -mgAH%
                         SAFE_FREEIMAGE tmpImg&
                     END IF
                     EXIT FOR
