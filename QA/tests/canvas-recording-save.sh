@@ -45,6 +45,13 @@ vbtn() { local x y bw b2w by b2y
     click $(( x + 8 + (b2w + 4) * $1 + b2w / 2 )) $(( y + b2y + 10 )); wait_for 1.0 "viewer button $1"; }
 # a viewer export: button I, then the file dialog takes NAME
 # (the export dialog suggests the document's name: clear the field first)
+# CLOSE as a person clicks it: held ~0.3 s. The viewer closes on the press, so the release
+# comes after the dialog - it must not reach the canvas as a dab (titan 2026-12-09: a late
+# release after the 2 suppressed frames painted one, and the recording grew a frame)
+vclose_held() { local x y bw b2w by b2y
+    read -r _ x y _ bw b2w by b2y _ < "$DK_DUMP.crecv"
+    mouse_down $(( x + 8 + (b2w + 4) * 3 + b2w / 2 )) $(( y + b2y + 10 )); wait_for 0.3 "CLOSE held"
+    mouse_up; wait_for 1.0 "viewer closed"; }
 vexport() { local i; vbtn "$1"; for i in $(seq 1 48); do key BackSpace; done; wait_for 0.3 "cleared"
     type_text "$2"; wait_for 0.3 "typed"; key Return; wait_for 2.0 "exported"; }
 
@@ -117,10 +124,10 @@ EOF
         (( P == N3 )) && pass "EXPORT PNGS...: $P files, one a frame" || fail "EXPORT PNGS...: $P files (want $N3)"
         screenshot "canvas-recording-save-viewer-after"
         info "export files: $(find "$HOME" "$CS_DIR" "$DRAW_ROOT" /tmp -maxdepth 4 -name "$CS_TAG-anim*" -o -maxdepth 4 -name "$CS_TAG-seq*" 2>/dev/null | head -5 | tr '\n' ' ')"
-        vbtn 3; dk_park
+        vclose_held; dk_park
         assert_no_crash
         cs_read
-        (( C_N == N3 )) && pass "CLOSE closes it; the exports added nothing ($C_N frames)" || fail "after the viewer: $C_N frames (want $N3), dump stale?"
+        (( C_N == N3 )) && pass "CLOSE (held) closes it; the exports and the release added nothing ($C_N frames)" || fail "after the viewer: $C_N frames (want $N3), dump stale?"
     fi
 fi
 assert_no_crash
