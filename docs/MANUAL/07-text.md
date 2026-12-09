@@ -82,7 +82,7 @@ As you move the text cursor, the formatting toolbar now updates live to reflect 
 
 ### Text layers
 
-Once you commit a text-tool entry, it becomes a **text layer** — fully persisted in `.draw` files and re-editable forever. Click it again with the text tool to resume editing. From the Layer menu you can:
+Once you commit a text-tool entry, it becomes a **text layer** — fully persisted in `.draw` files and re-editable forever. A `.draw` remembers each text layer's fonts by name, so it opens with the right fonts on a machine with a different font set; a font that machine does not have shows as QB64 8x16. Click it again with the text tool to resume editing. From the Layer menu you can:
 
 - Rasterize a single text layer (bake it into pixels).
 - Rasterize all text layers (one-shot flatten of every text layer).
@@ -110,6 +110,10 @@ Open with `Ctrl+M` for a 16×16 grid of all 256 glyphs in the active font.
 - Click a glyph to insert it (or use it as a custom brush).
 - Dock the panel left or right.
 - Toggle Unicode / CP437 mapping from the **View menu → Charmap Unicode/CP437 Toggle** (or the command palette).
+- `Wheel` scrolls; `Ctrl+Wheel` zooms the cells (50%–400%).
+- **[x] PAGES** in the bottom bar shows the font's pages one under another, filling the panel (scroll with the wheel). Unchecked, the ◄ ► arrows step one page at a time.
+- Hovering a glyph shows it on the status bar: its code (decimal, hex and the character), its Unicode codepoint (for a C=64 font, the PETSCII screen code too), and the font's size, `_FONTHEIGHT`, `_FONTWIDTH`, advance and the glyph's ink box. A bitmap font shows its cell size instead.
+- A C=64 TrueType font (*C64 Pro … STYLE*) keeps its PETSCII pages in Unicode's private area: U+EE00 (unshifted) and U+EF00 (shifted) in the C64 Pro DRAW ships, U+E000 / U+E100 in later releases of the font. The map draws those pages from DRAW's PETSCII bitmap fonts so each glyph shows whole. QB64-PE clips a TrueType glyph to the font's line box, and these fonts draw their top row above it.
 
 > 📸 **Screenshot needed — Character Map panel**
 > - **Setup:** Switch to VGA font, enable Character Mode, open `Ctrl+M`.
@@ -122,6 +126,120 @@ Open with `Ctrl+M` for a 16×16 grid of all 256 glyphs in the active font.
 > 2. Pick the VGA font.
 > 3. Use `F1`–`F4` to lay block shading along the borders.
 > 4. Switch FG/BG colors per cell with `Alt+U` to match an existing color set.
+
+<div class="page-break"></div>
+
+## TEXTMODE ART — Cell-Grid Text Layers
+
+> 🎯 **Goal:** Draw ANSI, ASCII and PETSCII art the way a text-mode editor does, then hand it to a BBS, a C=64 or a QB64 program.
+
+Character Mode treats the canvas *like* a grid of cells. A **TEXTMODE layer** really is one: every cell holds a character, a foreground colour and a background colour from the layer's own 16-colour palette. That gives you a cursor that goes anywhere, typing that overwrites, row and column inserts, rectangular blocks, and exports that come out cell for cell.
+
+### Starting one
+
+1. Pick the Text tool (`T`) and click **`[TEXTMODE]`** on the Text bar. The rest of the TEXTMODE controls appear.
+2. Choose the kind: **ASCII**, **ANSI** (16 colours) or **PETSCII** (C=64 / PET, 40 × 25 of 8 × 8).
+3. Choose **CANVAS** (80X25, 80X50, 40X25). Each canvas brings its font: 80X25 gets _FONT 16, 80X50 gets _FONT 8, and PETSCII uses its own font. **FONT** (_FONT 16, _FONT 8, PETSCII) changes the font afterwards. Any fixed-cell (bitmap) font picked from the Text bar's font list works as well. The font list and the TEXTMODE font always match, so the Character Map shows the characters you are typing: opening a file, converting a picture, undoing or moving to another TEXTMODE layer sets the font list too. TrueType fonts can't draw cells, so picking one puts the list back to the TEXTMODE font, and the mouse wheel on the font list skips them while TEXTMODE is on.
+4. Click the canvas. A TEXTMODE layer is made at the top left, and the canvas is sized to the grid. DRAW asks first if that would cut pixels off your picture layers.
+
+Click a TEXTMODE layer later to edit it again. `Esc` finishes; the whole editing session is then one undo step.
+
+### Editing
+
+- **Typing overwrites** the cell at the cursor with DRAW's FG / BG colours. The cursor steps right.
+- **Arrows** move anywhere. `Enter` goes to the next row and `Tab` to the next 8-column stop. `Alt+↑ / ↓` inserts or deletes a row, and `Alt+→ / ←` a column, at the cursor.
+- **Colours** follow VGA order: `Ctrl+0`–`7` sets the FG, `Alt+0`–`7` the BG; press again for the bright version (+8). `Ctrl+arrows` step through them, and `Alt+U` picks the colours of the cell under the cursor.
+- **F-keys** type the current character set, one of twelve. `Alt+F1`–`F12` picks set 1–12, as in Icy Draw. `Ctrl+F1`–`F12` does the same, for when your desktop keeps an Alt+F-key for itself (KDE uses Alt+F2, F3 and F4). If your desktop takes those too, tick **Settings → TEXTMODE → ALTERNATE FKEYS**: then `Ctrl+Alt+Shift+F1`–`F12` picks the set instead. Clicking a glyph in the Character Map types it *and* makes its row the F-key set.
+- **Every TEXTMODE key can be moved:** **Edit → Customize Controls** lists them under **TEXTMODE**. The right-click menu shows the keys as they are now.
+- **`[FKEYS...]`** on the Text bar opens **F-KEY CHARACTER SETS**, where you change what the keys type:
+  - `<` `>` (or PgUp / PgDn) steps through the sets.
+  - Click a key, F1 to F12 (or move with Left / Right), then click a character in the grid to put it on that key. The next key is picked after, so you can click a row of characters in turn. **Del** empties the key.
+  - **RESET** puts all twelve sets back to the defaults (PabloDraw's and Icy Draw's sets).
+  - **OK** keeps the sets (saved in DRAW.cfg as `TEXTMODE_FKEYS`) and makes the set shown the one F1–F12 type. **CANCEL** or Esc leaves everything as it was.
+- **Blocks:** `Alt+B`, `Shift+arrows` or a mouse drag marks a rectangle. Then:
+  - copy / cut / paste with `Ctrl+C / X / V`, delete it, or fill it with `Alt+F`;
+  - flip it with `Alt+X` / `Alt+Y` or rotate it with `Alt+R` (box drawing and half blocks turn with it);
+  - lift a copy as a **stamp** with `Alt+S`, press `Space` to stamp it wherever you like, and choose with `T` / `O` / `U` whether it is laid transparent, over or under.
+- **TheDraw fonts:** pick a TDF font and each letter you type stamps its block of coloured cells, then moves past it.
+
+The full key list is in [`SHORTCUTS.md`](../../SHORTCUTS.md) under *TEXTMODE ART*.
+
+### PETSCII
+
+A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64's colour numbers (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8–15 orange … light grey). Letters you type become PETSCII screen codes. The reversed characters (128–255) are in the Character Map and on the F-keys. Start from the **PET PETSCII** system preset (File → New → SYSTEMS): a PETSCII layer made there uses the PET's font and its green-on-black instead.
+
+### Files
+
+- **File → Open** opens `.ans .xb .xbin .bin .tnd .asc .nfo .diz .txt` (and C=64 `.seq` / `.petmate`) as a new document with one TEXTMODE layer (see *Opening text art* in File I/O).
+- **File → Save** (Ctrl+S, also while typing) writes it back as text art in the file's own format (`.ans .asc .bin .xb .txt .nfo .diz`), and **Save As** lists a TEXTMODE file type (see *Saving text art* in File I/O).
+- **File → Import Image** on a TEXTMODE layer brings the file in as a **stamp** on it, the same as **PASTE AS STAMP** (click / drag / Space stamps, Enter done, Esc cancels): a text-art file (`.ans .xb .bin .asc .seq .txt ...`) brings its cells, in the layer's font and nearest colours; a picture opens the **CONVERT** dialog set to the layer — its kind, font and colours fixed, FIT = the picture at the font's size (smaller when it is bigger than the layer) — and **STAMP** puts the cells up.
+- **File → Export Selection** (Ctrl+Alt+S, also while typing) writes just the selected cells — the TEXTMODE block, or the cells under a marquee — as text art (`.ans .asc .bin .xb .txt ...`, the SAUCE sized to the selection), or as a picture of them if you give an image name.
+- **`[IMPORT]`** opens text art as a new editable TEXTMODE layer:
+  - ANSI `.ans`, ASCII `.asc .nfo .diz`, Binary Text `.bin`;
+  - XBIN `.xb .xbin`, TundraDraw `.tnd`, ArtWorx `.adf`, iCEDraw `.idf`, PCBoard `.pcb` (its `@X` colour codes), and `.ice .cia .lit` (ANSI by another name);
+  - a C=64 `.seq`.
+
+  The file's SAUCE record (title, author, group, date, comments, iCE, 9-pixel letters, font) is kept with the layer, and it sets the layer up: iCE colours, 9-pixel cells (for an IBM font) and the font. SAUCE's *IBM VGA* gives QB64 8x16, *IBM VGA50* / *EGA43* 8x8, *IBM EGA* 8x14, and the Amiga fonts (Topaz, P0T-NOoDLE, MicroKnight, mO'sOul) and C64 PETSCII their own. A file that carries its own font and palette (XBIN, ArtWorx, iCEDraw) brings them with it: the font is saved into your fonts (the *ANSI Imports* folder of DRAW's data folder, `DRAW --dir-data`) and becomes the layer's font, and the palette becomes the layer's. A 512-character XBIN font keeps its first 256 characters.
+- **`[EXPORT]`** writes the layer as:
+  - **ANSI** `.ans`, **ASCII** `.asc` or **Binary Text** `.bin`, each with SAUCE;
+  - a PETSCII **`.seq`** a C=64 can print;
+  - a **QB64 `.bas`** program that draws the screen again when you run it with QB64-PE.
+- **`[EDIT SAUCE]`** edits the title, author, group, date, font, comment lines, iCE colours, 8 / 9-pixel letter spacing and legacy aspect. The legacy aspect flag is kept and written out for other viewers (it asks them to stretch the picture as an old CRT did); DRAW shows the cells square either way.
+- **`[ICE COLOR]`** gives you 16 background colours instead of blink; **`[9PX]`** shows 9-pixel-wide cells as a VGA does. Both work on the TEXTMODE layer in front of you (the one you are editing, the selected layer, or else the topmost), so you can turn them on and off after you have drawn. The characters stay as they are; the canvas grows or shrinks to fit the wider or narrower cells, and the strip it gains is black when the picture under the text has a ground (a see-through canvas stays see-through). Turning 9PX off again trims that black away without asking.
+- **`[EDITOR...]`** opens the layer in another text-art editor (Moebius, PabloDraw, Petmate ...). DRAW saves the layer first: to the file `[EXPORT]` last wrote, or else to a file in DRAW's cache. Then it starts the editor on that file.
+  - The first click asks for the program. With one editor, a click opens the layer in it; with several, a click lists them.
+  - A right-click lists the editors plus **ADD EDITOR...**; right-click an editor in that list to **EDIT** or **DELETE** it.
+  - **Settings → TEXTMODE → TEXTMODE EDITORS** has two rows for each editor, set up the way a desktop menu entry is:
+    - **NAME** and **PATH**: a program, or a command on your PATH.
+    - **ARGS**: command-line arguments. `%f` or `%U` marks where the file goes; without one, the file goes last. Example: `--no-sandbox %U` for Petmate.
+    - **ENV**: environment variables as `NAME=VALUE` pairs, space apart; put a value with spaces in `"`. They are set for that editor only. Example: `GDK_DPI_SCALE=2.0` for Moebius on a HiDPI screen.
+
+TEXTMODE layers are saved in `.draw` files like any other layer.
+
+### Converting a picture to text art
+
+Any picture layer (an image, an AI layer, a pasted photo) can become text art: right-click it in the Layers panel and pick **CONVERT TO ANSI...**, **CONVERT TO ASCII...** or **CONVERT TO PETSCII...** (also **Layer → CONVERT TO**, the bottom of the **Image** menu, or the command palette; they are greyed on a layer that is already TEXTMODE). It is the other way from **RASTERIZE TEXT**: the picture stays, and a new TEXTMODE layer is made above it, ready to edit. One Ctrl+Z takes it away again.
+
+The dialog has the kind's options on the left, the picture's adjustments in the middle, and a live preview of the result on the right, redrawn after every change. It grows with DRAW's window: the preview is as tall as the window lets it be.
+
+Every number is a **slider**, worked the way they are everywhere in DRAW: drag the track, roll the **wheel** over it for one step (**Shift+wheel** for ten), **click the value** to type one, and **middle-click** (or double-click the track) to put it back to its start.
+
+
+- **ANSI / ASCII / PETSCII** (or Tab) picks the kind:
+  - **ANSI** matches each cell with a foreground, a background and a shade (░ ▒ ▓ █) or a half block (▀ ▄ ▌ ▐), in the 16 DOS colours. Every character's real shape is tried against the cell, and colours are compared the way the eye sees them, so dark browns stay brown rather than turning grey;
+  - **ASCII** picks each cell's character by how much ink it has, so bright parts of the picture get dense characters and dark parts sparse ones. The picture's own range of light and dark is stretched to fit, so the subject stands out from a dull background;
+  - **PETSCII** picks one screen colour for the whole picture, then the best C=64 character and colour for each 8 × 8 cell.
+- **COLUMNS** sets how fine the text is. **FIT** (the start) gives as many columns as fit the canvas at the font's size, so the text covers the picture exactly. With more columns the rows follow the picture's shape, and the canvas grows to fit (DRAW asks first).
+- **ROWS** sets the rows yourself. With ROWS alone the columns follow the picture's shape; with COLUMNS and ROWS both set, the picture is stretched to exactly that grid. The size buttons under them (**40X25**, **50X15**, **60X20**, **80X25**, **80X50**, **132X50**, **160X80**; PETSCII has **40X25**, a C=64 screen) set both at once, as kaleidotron's *Fit to chars* does. **FIT** puts both back. With **AUTO HEIGHT** ticked (the start), FIT keeps the columns you chose and only the rows follow the picture's shape (80X25 then FIT gives 80 columns, as many rows as the picture needs); press FIT again for the canvas fit.
+- **FONT** is 8 × 16 or 8 × 8 for ANSI / ASCII, and upper case or lower case for PETSCII.
+- The middle column has three views: **ADJUST**, **BLOCKS** (ANSI) and **CHARS**. **RESET** at its top puts the one you are looking at back.
+- **ADJUST** changes the picture before it is matched, as kaleidotron's adjustments do (they are the same maths): **BRIGHTNESS**, **CONTRAST**, **GAMMA**, **SHADOWS**, **HIGHLIGHTS**, **POSTERIZE**, **HUE**, **SATURATION**, **VIBRANCE**, **SHARPEN** and **INVERT**. All of them start at "as it is" (0, or 1 for gamma); **RESET** puts them all back. Muted or dark pictures (a lot of AI art) come out grey as they are: raise **SATURATION** or **VIBRANCE** to reach the 16 colours.
+- **BLOCKS** (ANSI, kaleidotron's F1–F8 rows) has a row for each block the converter draws with: the **LIGHT**, **MEDIUM** and **DARK** shades, the small **SQUARE** (■), and under **HALF BLOCKS** the **UPPER**, **LOWER**, **LEFT** and **RIGHT** halves. Untick one and it is never used. The small **SQUARE** starts off in every preset (it is not a block ANSI artists draw with); tick it to mix it in. Each has a slider for **how often** it is used: 50% is as the matcher sees it, higher picks it more, lower less. The shade and HALF BLOCKS boxes are the same options as the ones on the left. The **lock** at the right of a row keeps that block as it is (on or off, and its slider) when a preset loads, so you can step through presets with your block choices kept; **UNLOCK ALL** at the top lets presets set them all again. Locks are not saved in presets and last until DRAW closes.
+- **CHARS** shows all 256 characters of the font: click one to leave it out (it dims) or put it back, or drag across several. **ALL**, **NONE** and **INVERT** work on the whole set, and the count shows how many are in. This works for every kind, so you can, for example, convert to PETSCII with only a handful of graphics characters. Presets keep the choice.
+- **The preview** shows the whole result (**FIT**) or the cells as they will be drawn at **50%**, **100%** or **200%**. Drag it, or roll the wheel, to move around; **Shift+wheel** moves sideways, **Ctrl+wheel** zooms, and the scrollbars at its edges can be dragged or clicked. **SMOOTH** shows the smaller views averaged; untick it to see every other pixel, as a small screen would. The **B | A** slider above the preview shows the source picture (B, with the adjustments made) beside the result (A), one pan and zoom for both, as an export-for-web view does: drag it, click **B** or **A** for all of one, middle-click for half and half. It starts all A. **9PX** (ANSI and ASCII) makes the cells 9 pixels wide, as on a VGA screen: the line-drawing characters join across the gap, FIT counts 9-pixel columns, and the new layer is made with 9PX on.
+- **PRESET** keeps settings by name, separately for ANSI, ASCII and PETSCII. Pick one from the list to load it, or step through them with **<** and **>** on either side of it or the wheel over it; a **\*** after its name means something has changed since. **SAVE** writes the settings over the preset (DRAW asks first), **SAVE AS...** saves them under a new name (and asks before replacing one), and **DELETE** removes the preset (asked first). DRAW comes with some: Rick's own kaleidotron text-art presets (*80x25 RAD*, *DARK LEGIONS ANSI*, *PETSCII VAMPIRE*, *ASCII Newschool* and the rest) and a few of DRAW's (*DRAW Default*, *Blocks Only*, *Whole Font*, *80 Columns*, *C=64 Screen*...). A shipped preset you delete stays deleted. Each kind remembers its own preset and settings: an ASCII preset never shows up when you open CONVERT TO ANSI. The presets are files in DRAW's data folder, `CONVERT-PRESETS/ANSI`, `ASCII` and `PETSCII`.
+- **ANSI:**
+  - **DITHER:** from 0 to 1, how much of each cell's left-over colour is carried to the next cells. Higher gives smoother blends and more texture.
+  - **SMOOTH:** higher means fewer shades that mix two different colours.
+  - **DETAIL:** higher makes the characters follow edges pixel for pixel: sharper, with fewer shades.
+  - **ALL GLYPHS:** at 0% (the start) only blocks and shades are used. Higher lets the rest of the font (letters, lines) in where they fit an edge better.
+  - Checkboxes for the shade characters, **HALF BLOCKS**, **ICE COLOURS** (bright backgrounds), and **INVERT (SWAP FG / BG)**, which swaps every cell's foreground and background (kaleidotron's *Invert*).
+- **PETSCII:** **ALL GLYPHS** runs from 0% (block characters only, the chunky look) to 100% (the whole set), and the screen colour is picked for you unless you set it. **PALETTE** picks the C=64 colours it is matched in, and the new layer gets them: **COLODORE** (DRAW's own), **PEPTO**, **PETMATE** or **VICE**.
+- **ASCII:**
+  - **DITHER** works as for ANSI (0 at the start). **DETAIL** higher makes the characters follow edges by their shape; lower picks them by how much ink they have.
+  - **COLOUR** gives each character the picture's colour there, brightened, and **INVERT** gives inverse video.
+  - By default only the printable characters are used. **CHARACTERS 128-255**, **BLOCKS AND SHADES**, **BOX DRAWING** and **CONTROL CHARACTERS** add more characters, and so more tones.
+  - **USE ONLY** (click the box and type them) converts with just the characters you give, for example ` .:-=+*#%@`; a space is always in. The sets above are not used while it is filled; **CLEAR** goes back to them.
+
+See-through parts of the picture become empty cells, so whatever is under them still shows.
+
+The PETSCII converter is a port of the one in kaleidotron. The ANSI and ASCII converters are DRAW's own: they match each character's real shape.
+
+> 🎨 **Try it — a BBS welcome screen**
+> 1. Text tool → `[TEXTMODE]` → ANSI, 80X25 → click the canvas.
+> 2. `Alt+1` (blue background), then `Alt+B` at the top left, arrow across and down, `Alt+B`, `Alt+F` to fill a banner.
+> 3. Pick a TheDraw font and type your board's name into it.
+> 4. `[EDIT SAUCE]` → your handle and group → OK, then `[EXPORT]` → `welcome.ans`.
 
 ---
 

@@ -82,6 +82,11 @@ SUB SETTINGS_render_general (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw
     IF SW_checkbox_input%(ctx, cx%, y%, "Show Splash Screen", SETTINGS_CFG.SPLASH_ENABLED) THEN SETTINGS.pendingChanges = TRUE
     SETTINGS_row_advance y%, SW_ROW_H
 
+    SW_TOOLTIP$ = "Open the NEW IMAGE dialog when DRAW starts without a file (its SHOW ON STARTUP box)"
+    SW_draw_checkbox ctx, cx%, y%, "Show New Image on Startup", SETTINGS_CFG.NEW_IMAGE_ON_STARTUP
+    IF SW_checkbox_input%(ctx, cx%, y%, "Show New Image on Startup", SETTINGS_CFG.NEW_IMAGE_ON_STARTUP) THEN SETTINGS.pendingChanges = TRUE
+    SETTINGS_row_advance y%, SW_ROW_H
+
     ' The ONLY place AI is mentioned while disabled — deliberately so. Turning
     ' this off removes the AI menu and every AI command from the whole app.
     SW_TOOLTIP$ = "Enable AI image generation. When off, no AI menu or command appears anywhere."
@@ -753,41 +758,6 @@ SUB SETTINGS_render_panels (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw 
     IF SW_checkbox_input%(ctx, cx%, y%, "Visible at Startup", SETTINGS_CFG.IO_BAR) THEN SETTINGS.pendingChanges = TRUE
     SETTINGS_row_advance y%, SW_ROW_H
 
-    ' -- Character Map --
-    SETTINGS_section_advance y%
-    SW_draw_section_header ctx, cx%, y%, cw%, "Character Map"
-    SETTINGS_row_advance y%, SW_ROW_H
-
-    SW_TOOLTIP$ = "Show character map panel when DRAW starts"
-    SW_draw_checkbox ctx, cx%, y%, "Visible at Startup", SETTINGS_CFG.CHARMAP_VISIBLE
-    IF SW_checkbox_input%(ctx, cx%, y%, "Visible at Startup", SETTINGS_CFG.CHARMAP_VISIBLE) THEN SETTINGS.pendingChanges = TRUE
-    SETTINGS_row_advance y%, SW_ROW_H
-
-    SW_TOOLTIP$ = "Number of glyph columns in the character map"
-    SW_draw_spinner ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_CELLS_PER_ROW, "Cells per Row"
-    IF SW_spinner_input%(ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_CELLS_PER_ROW, 4, 16) THEN SETTINGS.pendingChanges = TRUE
-    SETTINGS_row_advance y%, SW_ROW_H
-
-    SW_TOOLTIP$ = "Width of each character cell in pixels"
-    SW_draw_spinner ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_CELL_W, "Cell Width"
-    IF SW_spinner_input%(ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_CELL_W, 4, 32) THEN SETTINGS.pendingChanges = TRUE
-    SETTINGS_row_advance y%, SW_ROW_H
-
-    SW_TOOLTIP$ = "Height of each character cell in pixels"
-    SW_draw_spinner ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_CELL_H, "Cell Height"
-    IF SW_spinner_input%(ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_CELL_H, 4, 32) THEN SETTINGS.pendingChanges = TRUE
-    SETTINGS_row_advance y%, SW_ROW_H
-
-    SW_TOOLTIP$ = "Space between character cells"
-    SW_draw_spinner ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_CELL_PADDING, "Cell Padding"
-    IF SW_spinner_input%(ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_CELL_PADDING, 0, 8) THEN SETTINGS.pendingChanges = TRUE
-    SETTINGS_row_advance y%, SW_ROW_H
-
-    SW_TOOLTIP$ = "Tab stop width in character cells"
-    SW_draw_spinner ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_TAB_CHARS, "Tab Width (chars)"
-    IF SW_spinner_input%(ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_TAB_CHARS, 1, 8) THEN SETTINGS.pendingChanges = TRUE
-    SETTINGS_row_advance y%, SW_ROW_H
-
     ' -- Lightbox Strip (animation) --
     SETTINGS_section_advance y%
     SETTINGS_jump_mark "Lightbox Strip", y% - startY%
@@ -1297,21 +1267,6 @@ SUB SETTINGS_render_fonts (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw A
     SW_TOOLTIP$ = "Default font size for the text tool"
     SW_draw_spinner ctx, cx%, y%, cw%, SETTINGS_CFG.FONT_DEFAULT_SIZE, "Default Size"
     IF SW_spinner_input%(ctx, cx%, y%, cw%, SETTINGS_CFG.FONT_DEFAULT_SIZE, 8, 128) THEN SETTINGS.pendingChanges = TRUE
-    SETTINGS_row_advance y%, SW_ROW_H
-
-    ' -- Character Map --
-    SETTINGS_section_advance y%
-    SW_draw_section_header ctx, cx%, y%, cw%, "Character Map Font"
-    SETTINGS_row_advance y%, SW_ROW_H
-
-    SW_TOOLTIP$ = "Smallest font size allowed in character map"
-    SW_draw_spinner ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_MIN_FONT_SIZE, "Min Font Size"
-    IF SW_spinner_input%(ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_MIN_FONT_SIZE, 4, 32) THEN SETTINGS.pendingChanges = TRUE
-    SETTINGS_row_advance y%, SW_ROW_H
-
-    SW_TOOLTIP$ = "Largest font size allowed in character map"
-    SW_draw_spinner ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_MAX_FONT_SIZE, "Max Font Size"
-    IF SW_spinner_input%(ctx, cx%, y%, cw%, SETTINGS_CFG.CHARMAP_MAX_FONT_SIZE, 4, 64) THEN SETTINGS.pendingChanges = TRUE
     SETTINGS_row_advance y%, SW_ROW_H
 
     ' -- Font Sources --
@@ -2209,3 +2164,351 @@ SUB SETTINGS_render_pen (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS 
 
     contentH% = y% - startY% + SW_ROW_H
 END SUB
+
+
+' =============================================================================
+' TAB 11: TEXTMODE (Rick 2026-12-07) - a new TEXTMODE layer's SAUCE, the
+' external editors (the Text bar's [EDITOR...], TOOLS/TEXTMODE-IO), what
+' [TEXTMODE] on sets up and a new layer's colours (TOOLS/TEXTMODE-EDIT
+' TM_on_defaults / TM_new_defaults).
+' =============================================================================
+
+SUB SETTINGS_render_textmode (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, contentH AS INTEGER)
+    DIM y AS INTEGER, startY AS INTEGER, k AS INTEGER, n AS INTEGER, bx AS INTEGER, by AS INTEGER, bw AS INTEGER
+    DIM fn AS STRING, savedDest AS LONG
+    y = cy: startY = cy
+    SETTINGS_QA_TMB = ""
+
+    ' -- Default SAUCE --
+    SW_draw_section_header ctx, cx, y, cw, "Default SAUCE"
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "A new TEXTMODE layer's SAUCE author (20 characters). EDIT SAUCE on the Text bar changes a layer's own."
+    SW_draw_text_field ctx, cx, y, cw, SETTINGS_CFG.TEXTMODE_SAUCE_AUTHOR, "Author"
+    IF SW_text_field_input%(ctx, cx, y, cw, SETTINGS_CFG.TEXTMODE_SAUCE_AUTHOR, "SAUCE AUTHOR", "A NEW TEXTMODE LAYER'S AUTHOR (20 CHARACTERS):", "") THEN
+        SETTINGS_CFG.TEXTMODE_SAUCE_AUTHOR = LEFT$(TM_ed_clean$(SETTINGS_CFG.TEXTMODE_SAUCE_AUTHOR), 20): SETTINGS.pendingChanges = TRUE
+    END IF
+    SETTINGS_tm_box "AUTHOR", cx + SW_LABEL_W, y, cw - SW_LABEL_W, SW_ROW_H
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "A new TEXTMODE layer's SAUCE group (20 characters)."
+    SW_draw_text_field ctx, cx, y, cw, SETTINGS_CFG.TEXTMODE_SAUCE_GROUP, "Group"
+    IF SW_text_field_input%(ctx, cx, y, cw, SETTINGS_CFG.TEXTMODE_SAUCE_GROUP, "SAUCE GROUP", "A NEW TEXTMODE LAYER'S GROUP (20 CHARACTERS):", "") THEN
+        SETTINGS_CFG.TEXTMODE_SAUCE_GROUP = LEFT$(TM_ed_clean$(SETTINGS_CFG.TEXTMODE_SAUCE_GROUP), 20): SETTINGS.pendingChanges = TRUE
+    END IF
+    SETTINGS_tm_box "GROUP", cx + SW_LABEL_W, y, cw - SW_LABEL_W, SW_ROW_H
+    SETTINGS_row_advance y, SW_ROW_H
+
+    ' -- TEXTMODE Editors --
+    SETTINGS_section_advance y
+    SW_draw_section_header ctx, cx, y, cw, "TEXTMODE Editors"
+    SETTINGS_row_advance y, SW_ROW_H
+    n = TM_edl_count%(SETTINGS_CFG.TEXTMODE_EDITORS)
+    FOR k = 1 TO n
+        SETTINGS_tm_editor_row ctx, cx, y, cw, k
+        SETTINGS_row_advance y, SW_ROW_H
+        SETTINGS_tm_editor_more ctx, cx, y, cw, k
+        SETTINGS_row_advance y, SW_ROW_H
+    NEXT k
+    IF n = 0 THEN
+        COLOR THEME.DIALOG_label_fg~&
+        _UPRINTSTRING (cx, SW_text_y%(y)), "NONE YET - ADD ONE (OR [EDITOR...] ON THE TEXT BAR)"
+        SETTINGS_row_advance y, SW_ROW_H
+    END IF
+    bw = _UPRINTWIDTH("ADD") + 16: bx = cx: by = y + (SW_ROW_H - SW_SPINNER_H) \ 2
+    SW_draw_path_button ctx, bx, by, bw, "ADD", TRUE
+    SETTINGS_tm_box "ADD", bx, by, bw, SW_SPINNER_H
+    IF ctx.justClicked _ANDALSO ctx.mx >= bx _ANDALSO ctx.mx <= bx + bw _ANDALSO ctx.my >= by _ANDALSO ctx.my <= by + SW_SPINNER_H THEN
+        savedDest = _DEST
+        fn = DRAW_open_file$("ADD TEXTMODE EDITOR", "", "All files (*)|*", 0)
+        SETTINGS_after_modal ctx, savedDest
+        IF LEN(_TRIM$(fn)) THEN
+            SETTINGS_CFG.TEXTMODE_EDITORS = TM_edl_put$(SETTINGS_CFG.TEXTMODE_EDITORS, n + 1, TM_ed_default_name$(fn), fn)
+            SETTINGS.pendingChanges = TRUE
+        END IF
+    END IF
+    SETTINGS_row_advance y, SW_ROW_H
+
+    ' -- TEXTMODE Defaults: what [TEXTMODE] on sets up --
+    SETTINGS_section_advance y
+    SW_draw_section_header ctx, cx, y, cw, "TEXTMODE Defaults"
+    SETTINGS_row_advance y, SW_ROW_H
+    SETTINGS_tm_check ctx, cx, y, "Show Character Map", SETTINGS_CFG.TEXTMODE_SHOW_CHARMAP, "CHARMAP", "Turning TEXTMODE on shows the Character Map (unticked: leaves it as it is)."
+    SETTINGS_tm_check ctx, cx, y, "Character Map Use Pages", SETTINGS_CFG.TEXTMODE_CHARMAP_PAGES, "PAGES", "Turning TEXTMODE on turns the Character Map's PAGES on: every page of the font stacked down the map (unticked: leaves it)."
+    SETTINGS_tm_check ctx, cx, y, "Show Character Grid", SETTINGS_CFG.TEXTMODE_CHAR_GRID, "CHARGRID", "Turning TEXTMODE on shows the character grid (unticked: leaves it as it is)."
+    SETTINGS_tm_check ctx, cx, y, "Snap to Character Grid", SETTINGS_CFG.TEXTMODE_CHAR_SNAP, "CHARSNAP", "Turning TEXTMODE on turns snapping to the character grid on (unticked: leaves it)."
+    SETTINGS_tm_check ctx, cx, y, "9PX Font Cell Width (ANSI)", SETTINGS_CFG.TEXTMODE_9PX, "NINE", "Turning TEXTMODE on makes ASCII / ANSI layers 9 px wide cells (VGA text: 80 columns = 720 px); unticked: 8 px."
+    ' PETSCII BG mode: a new PETSCII layer's (FREE / ONE / ECM)
+    DIM bgmW AS INTEGER, bgmK AS INTEGER
+    SW_TOOLTIP$ = "A new PETSCII layer's background. FREE: any BG per cell (illegal on a C=64). ONE: one screen colour behind everything ($D021). ECM: 4 screen colours ($D021-$D024), 64 characters."
+    SW_draw_btn_group ctx, cx, y, cw, SETTINGS_CFG.TEXTMODE_PETSCII_BG_MODE, "Free|One|ECM", "PETSCII BG"
+    IF SW_btn_group_input%(ctx, cx, y, cw, SETTINGS_CFG.TEXTMODE_PETSCII_BG_MODE, "Free|One|ECM") THEN SETTINGS.pendingChanges = TRUE
+    bgmW = _MAX(cw - SW_LABEL_W, 60) \ 3
+    FOR bgmK = 0 TO 2
+        SETTINGS_tm_box "BGM" + _TRIM$(STR$(bgmK)), cx + SW_LABEL_W + bgmK * bgmW, y + (SW_ROW_H - SW_SPINNER_H) \ 2, bgmW, SW_SPINNER_H
+    NEXT bgmK
+    SETTINGS_row_advance y, SW_ROW_H
+
+    ' -- Default Colors: a new layer's FG / BG --
+    SETTINGS_section_advance y
+    SW_draw_section_header ctx, cx, y, cw, "Default Colors"
+    SETTINGS_row_advance y, SW_ROW_H
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (cx, SW_text_y%(y)), "ANSI (EGA)"
+    SETTINGS_row_advance y, SW_ROW_H
+    SETTINGS_tm_colors ctx, cx, y, "Foreground", SETTINGS_CFG.TEXTMODE_ANSI_FG, TM_HEX_EGA, "AFG"
+    SETTINGS_tm_colors ctx, cx, y, "Background", SETTINGS_CFG.TEXTMODE_ANSI_BG, TM_HEX_EGA, "ABG"
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (cx, SW_text_y%(y)), "PETSCII (C64)"
+    SETTINGS_row_advance y, SW_ROW_H
+    SETTINGS_tm_colors ctx, cx, y, "Foreground", SETTINGS_CFG.TEXTMODE_PETSCII_FG, TM_HEX_C64, "PFG"
+    SETTINGS_tm_colors ctx, cx, y, "Background", SETTINGS_CFG.TEXTMODE_PETSCII_BG, TM_HEX_C64, "PBG"
+
+    ' -- TEXTMODE Keys (Rick 2026-12-08: KWin keeps Alt+F1 ...) --
+    SETTINGS_section_advance y
+    SW_draw_section_header ctx, cx, y, cw, "TEXTMODE Keys"
+    SETTINGS_row_advance y, SW_ROW_H
+    SETTINGS_tm_check ctx, cx, y, "Alternate FKeys: Ctrl+Alt+Shift + Fn", SETTINGS_CFG.TEXTMODE_ALT_FKEYS, "ALTFKEYS", "Pick an F-key set with Ctrl+Alt+Shift+F1-F12 instead of Alt+F1-F12 / Ctrl+F1-F12 - prevents conflicts with Linux desktops (KDE's KWin keeps Alt+F1, Alt+F2 ...), etc."
+
+    ' -- Character Map (Rick 2026-12-07: its settings live here, not in Panels / Text) --
+    SETTINGS_section_advance y
+    SW_draw_section_header ctx, cx, y, cw, "Character Map"
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "Show the character map panel when DRAW starts"
+    SW_draw_checkbox ctx, cx, y, "Visible at Startup", SETTINGS_CFG.CHARMAP_VISIBLE
+    IF SW_checkbox_input%(ctx, cx, y, "Visible at Startup", SETTINGS_CFG.CHARMAP_VISIBLE) THEN SETTINGS.pendingChanges = TRUE
+    SETTINGS_tm_box "CMVIS", cx, y, SW_ROW_H, SW_ROW_H
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "Cells a row it starts at. Docked, drag its column's edge and the cells flow into the width; floating, it keeps these columns and scrolls."
+    SW_draw_spinner ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_CELLS_PER_ROW, "Cells per Row"
+    IF SW_spinner_input%(ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_CELLS_PER_ROW, 4, 16) THEN SETTINGS.pendingChanges = TRUE
+    SETTINGS_tm_box "CMCOLS", cx + SW_LABEL_W, y, cw - SW_LABEL_W, SW_ROW_H
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "Narrowest character cell in pixels (a wider glyph widens it)"
+    SW_draw_spinner ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_CELL_W, "Cell Width"
+    IF SW_spinner_input%(ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_CELL_W, 4, 32) THEN SETTINGS.pendingChanges = TRUE
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "Shortest character cell in pixels (a taller glyph heightens it)"
+    SW_draw_spinner ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_CELL_H, "Cell Height"
+    IF SW_spinner_input%(ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_CELL_H, 4, 32) THEN SETTINGS.pendingChanges = TRUE
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "Space between character cells"
+    SW_draw_spinner ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_CELL_PADDING, "Cell Padding"
+    IF SW_spinner_input%(ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_CELL_PADDING, 0, 8) THEN SETTINGS.pendingChanges = TRUE
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "Tab stop width in character cells"
+    SW_draw_spinner ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_TAB_CHARS, "Tab Width (chars)"
+    IF SW_spinner_input%(ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_TAB_CHARS, 1, 8) THEN SETTINGS.pendingChanges = TRUE
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "Smallest font size the character map draws its glyphs at"
+    SW_draw_spinner ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_MIN_FONT_SIZE, "Min Font Size"
+    IF SW_spinner_input%(ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_MIN_FONT_SIZE, 4, 32) THEN SETTINGS.pendingChanges = TRUE
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "Largest font size the character map draws its glyphs at"
+    SW_draw_spinner ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_MAX_FONT_SIZE, "Max Font Size"
+    IF SW_spinner_input%(ctx, cx, y, cw, SETTINGS_CFG.CHARMAP_MAX_FONT_SIZE, 4, 64) THEN SETTINGS.pendingChanges = TRUE
+    SETTINGS_row_advance y, SW_ROW_H
+
+    ' (the editors last: they hold | themselves)
+    SETTINGS_QA_TM = "SETTM " + SETTINGS_CFG.TEXTMODE_SAUCE_AUTHOR + "|" + SETTINGS_CFG.TEXTMODE_SAUCE_GROUP + "|" + _
+        LTRIM$(DOCK_n$(SETTINGS_CFG.TEXTMODE_SHOW_CHARMAP) + DOCK_n$(SETTINGS_CFG.TEXTMODE_CHARMAP_PAGES) + DOCK_n$(SETTINGS_CFG.TEXTMODE_CHAR_GRID) + DOCK_n$(SETTINGS_CFG.TEXTMODE_CHAR_SNAP) + DOCK_n$(SETTINGS_CFG.TEXTMODE_9PX) + DOCK_n$(SETTINGS_CFG.TEXTMODE_PETSCII_BG_MODE) + DOCK_n$(SETTINGS_CFG.TEXTMODE_ALT_FKEYS)) + "|" + _
+        LTRIM$(DOCK_n$(SETTINGS_CFG.TEXTMODE_ANSI_FG) + DOCK_n$(SETTINGS_CFG.TEXTMODE_ANSI_BG) + DOCK_n$(SETTINGS_CFG.TEXTMODE_PETSCII_FG) + DOCK_n$(SETTINGS_CFG.TEXTMODE_PETSCII_BG)) + "|" + _
+        SETTINGS_CFG.TEXTMODE_EDITORS
+    contentH = y - startY + SW_ROW_H
+END SUB
+
+''
+' A checkbox row of the TEXTMODE tab (y moves past it).
+SUB SETTINGS_tm_check (ctx AS DIALOG_CTX, cx AS INTEGER, y AS INTEGER, label AS STRING, v AS INTEGER, qaKey AS STRING, tip AS STRING)
+    SW_TOOLTIP$ = tip
+    SW_draw_checkbox ctx, cx, y, label, v
+    IF SW_checkbox_input%(ctx, cx, y, label, v) THEN SETTINGS.pendingChanges = TRUE
+    SETTINGS_tm_box qaKey, cx, y, SW_ROW_H, SW_ROW_H
+    SETTINGS_row_advance y, SW_ROW_H
+END SUB
+
+''
+' An editor row: NAME [....] PATH [..........] [...] [X] - a click on a box
+' asks for it, [...] picks the program, [X] deletes the editor.
+SUB SETTINGS_tm_editor_row (ctx AS DIALOG_CTX, cx AS INTEGER, y AS INTEGER, cw AS INTEGER, k AS INTEGER)
+    DIM t AS STRING, nm AS STRING, pth AS STRING, r AS STRING, fy AS INTEGER, h AS INTEGER, kk AS STRING
+    DIM nx AS INTEGER, nw AS INTEGER, lx AS INTEGER, px AS INTEGER, pw AS INTEGER, bx AS INTEGER, dx AS INTEGER, savedDest AS LONG
+    t = SETTINGS_CFG.TEXTMODE_EDITORS
+    nm = TM_edl_name$(t, k): pth = TM_edl_path$(t, k)
+    IF LEN(nm) = 0 THEN EXIT SUB ' (deleted earlier this frame)
+    fy = y + (SW_ROW_H - SW_SPINNER_H) \ 2: h = SW_SPINNER_H
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (cx, SW_text_y%(y)), "NAME"
+    nx = cx + _UPRINTWIDTH("NAME") + 6: nw = 96
+    lx = nx + nw + 10
+    _UPRINTSTRING (lx, SW_text_y%(y)), "PATH"
+    px = lx + _UPRINTWIDTH("PATH") + 6
+    dx = cx + cw - 20
+    bx = dx - 4 - SW_BROWSE_BTN_W
+    pw = bx - 4 - px
+    SETTINGS_tm_field ctx, nx, fy, nw, h, nm
+    SETTINGS_tm_field ctx, px, fy, pw, h, pth
+    SW_draw_path_button ctx, bx, fy, SW_BROWSE_BTN_W, "...", TRUE
+    SW_draw_path_button ctx, dx, fy, 20, "X", TRUE
+    kk = "ED" + _TRIM$(STR$(k))
+    SETTINGS_tm_box kk + "NAME", nx, fy, nw, h: SETTINGS_tm_box kk + "PATH", px, fy, pw, h
+    SETTINGS_tm_box kk + "BROWSE", bx, fy, SW_BROWSE_BTN_W, h: SETTINGS_tm_box kk + "DEL", dx, fy, 20, h
+    IF ctx.justClicked = 0 _ORELSE ctx.my < fy _ORELSE ctx.my > fy + h THEN EXIT SUB
+    savedDest = _DEST
+    IF ctx.mx >= nx _ANDALSO ctx.mx <= nx + nw THEN
+        r = DRAW_input_box_ex$("EDITOR NAME", "THE EDITOR'S NAME (ON THE [EDITOR...] LIST):", nm, "MOEBIUS", -1)
+        SETTINGS_after_modal ctx, savedDest
+        IF LEN(TM_ed_clean$(r)) THEN nm = r ELSE EXIT SUB
+    ELSEIF ctx.mx >= px _ANDALSO ctx.mx <= px + pw THEN
+        r = DRAW_input_box_ex$("EDITOR PATH", "A PROGRAM, OR A COMMAND ON THE PATH:", pth, "moebius-xbin", -1)
+        SETTINGS_after_modal ctx, savedDest
+        IF LEN(TM_ed_clean$(r)) THEN pth = r ELSE EXIT SUB
+    ELSEIF ctx.mx >= bx _ANDALSO ctx.mx <= bx + SW_BROWSE_BTN_W THEN
+        r = DRAW_open_file$("CHOOSE THE EDITOR", "", "All files (*)|*", 0)
+        SETTINGS_after_modal ctx, savedDest
+        IF LEN(_TRIM$(r)) THEN pth = r ELSE EXIT SUB
+    ELSEIF ctx.mx >= dx _ANDALSO ctx.mx <= dx + 20 THEN
+        nm = "": ctx.justClicked = FALSE
+    ELSE
+        EXIT SUB
+    END IF
+    SETTINGS_CFG.TEXTMODE_EDITORS = TM_edl_put$(t, k, nm, pth)
+    SETTINGS.pendingChanges = TRUE: SETTINGS.needsRedraw = TRUE
+END SUB
+
+''
+' An editor's second row: ARGS [..........] ENV [..........] (R4-70, Rick
+' 2026-12-08: like a KDE menu entry's "Command-line arguments" / "Environment
+' variables"). A click on a box asks for it; OK with nothing typed clears it.
+SUB SETTINGS_tm_editor_more (ctx AS DIALOG_CTX, cx AS INTEGER, y AS INTEGER, cw AS INTEGER, k AS INTEGER)
+    DIM t AS STRING, a AS STRING, v AS STRING, r AS STRING, fy AS INTEGER, h AS INTEGER, kk AS STRING
+    DIM ax AS INTEGER, aw AS INTEGER, lx AS INTEGER, vx AS INTEGER, vw AS INTEGER, savedDest AS LONG
+    t = SETTINGS_CFG.TEXTMODE_EDITORS
+    IF LEN(TM_edl_name$(t, k)) = 0 THEN EXIT SUB ' (deleted this frame)
+    a = TM_edl_args$(t, k): v = TM_edl_env$(t, k)
+    fy = y + (SW_ROW_H - SW_SPINNER_H) \ 2: h = SW_SPINNER_H
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (cx, SW_text_y%(y)), "ARGS"
+    ax = cx + _MAX(_UPRINTWIDTH("ARGS"), _UPRINTWIDTH("NAME")) + 6
+    aw = (cx + cw - ax - 10 - _UPRINTWIDTH("ENV") - 6) \ 2
+    lx = ax + aw + 10
+    _UPRINTSTRING (lx, SW_text_y%(y)), "ENV"
+    vx = lx + _UPRINTWIDTH("ENV") + 6: vw = cx + cw - vx
+    SETTINGS_tm_field ctx, ax, fy, aw, h, a
+    SETTINGS_tm_field ctx, vx, fy, vw, h, v
+    kk = "ED" + _TRIM$(STR$(k))
+    SETTINGS_tm_box kk + "ARGS", ax, fy, aw, h: SETTINGS_tm_box kk + "ENV", vx, fy, vw, h
+    IF ctx.justClicked = 0 _ORELSE ctx.my < fy _ORELSE ctx.my > fy + h THEN EXIT SUB
+    savedDest = _DEST
+    IF ctx.mx >= ax _ANDALSO ctx.mx <= ax + aw THEN
+        r = DRAW_input_box_ex$("EDITOR ARGUMENTS", "COMMAND-LINE ARGUMENTS. %F OR %U = THE FILE (WITHOUT ONE IT GOES LAST):", a, "--no-sandbox %U", -1)
+        IF MB_STATE.result <> MB_RESULT_1 THEN SETTINGS_after_modal ctx, savedDest: EXIT SUB
+        SETTINGS_after_modal ctx, savedDest
+        a = r
+    ELSEIF ctx.mx >= vx _ANDALSO ctx.mx <= vx + vw THEN
+        r = DRAW_input_box_ex$("EDITOR ENVIRONMENT", "ENVIRONMENT VARIABLES FOR THE EDITOR ONLY: NAME=VALUE, SPACE APART (A VALUE WITH SPACES IN " + CHR$(34) + CHR$(34) + "):", v, "GDK_DPI_SCALE=2.0", -1)
+        IF MB_STATE.result <> MB_RESULT_1 THEN SETTINGS_after_modal ctx, savedDest: EXIT SUB
+        SETTINGS_after_modal ctx, savedDest
+        v = r
+    ELSE
+        EXIT SUB
+    END IF
+    SETTINGS_CFG.TEXTMODE_EDITORS = TM_edl_put_ex$(t, k, TM_edl_name$(t, k), TM_edl_path$(t, k), a, v)
+    SETTINGS.pendingChanges = TRUE: SETTINGS.needsRedraw = TRUE
+END SUB
+
+''
+' A value box (an editor row's name / path; the text cut to fit).
+SUB SETTINGS_tm_field (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, v AS STRING)
+    DIM d AS STRING, hov AS INTEGER
+    hov = (ctx.mx >= x _ANDALSO ctx.mx <= x + w _ANDALSO ctx.my >= y _ANDALSO ctx.my <= y + h)
+    LINE (x, y)-(x + w, y + h), _IIF(hov, THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
+    LINE (x, y)-(x + w, y + h), THEME.DIALOG_field_border~&, B
+    d = v
+    IF LEN(d) > 0 _ANDALSO _PRINTWIDTH(d) > w - 6 THEN
+        DO WHILE LEN(d) > 1 _ANDALSO _PRINTWIDTH(d + "...") > w - 6
+            d = LEFT$(d, LEN(d) - 1)
+        LOOP
+        d = d + "..."
+    END IF
+    COLOR THEME.DIALOG_field_fg~&
+    _UPRINTSTRING (DIALOG_ink_left%(x), DIALOG_ink_y%(y, h + 1)), d
+END SUB
+
+''
+' A colour row: LABEL [KEEP] + the palette's 16 swatches (hx: TM_HEX_EGA /
+' _C64), v the picked one (-1: KEEP - DRAW's own FG / BG stay). y moves past it.
+SUB SETTINGS_tm_colors (ctx AS DIALOG_CTX, cx AS INTEGER, y AS INTEGER, label AS STRING, v AS INTEGER, hx AS STRING, qaKey AS STRING)
+    DIM x0 AS INTEGER, sy AS INTEGER, i AS INTEGER, sx AS INTEGER, kw AS INTEGER, hov AS INTEGER
+    CONST SZ = 14
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (cx + 8, SW_text_y%(y)), UCASE$(label)
+    x0 = cx + SW_LABEL_W: sy = y + (SW_ROW_H - SZ) \ 2
+    kw = _UPRINTWIDTH("KEEP") + 8
+    hov = (ctx.mx >= x0 _ANDALSO ctx.mx <= x0 + kw _ANDALSO ctx.my >= sy _ANDALSO ctx.my <= sy + SZ)
+    LINE (x0, sy)-(x0 + kw, sy + SZ), _IIF(v < 0, THEME.DIALOG_button_hover_bg~&, THEME.DIALOG_button_bg~&), BF
+    LINE (x0, sy)-(x0 + kw, sy + SZ), _IIF(v < 0 _ORELSE hov, THEME.DIALOG_swatch_hover_border~&, THEME.DIALOG_button_border~&), B
+    COLOR THEME.DIALOG_button_fg~&
+    _UPRINTSTRING (x0 + 4, sy + (SZ - _UFONTHEIGHT) \ 2 + 1), "KEEP"
+    SETTINGS_tm_box qaKey + "K", x0, sy, kw, SZ
+    IF ctx.justClicked _ANDALSO hov THEN v = -1: SETTINGS.pendingChanges = TRUE
+    FOR i = 0 TO 15
+        sx = x0 + kw + 6 + i * (SZ + 2)
+        LINE (sx, sy)-(sx + SZ - 1, sy + SZ - 1), TM_hex_rgb~&(hx, i), BF
+        hov = (ctx.mx >= sx _ANDALSO ctx.mx < sx + SZ _ANDALSO ctx.my >= sy _ANDALSO ctx.my < sy + SZ)
+        IF i = v THEN
+            LINE (sx - 1, sy - 1)-(sx + SZ, sy + SZ), THEME.DIALOG_swatch_hover_border~&, B
+            LINE (sx - 2, sy - 2)-(sx + SZ + 1, sy + SZ + 1), THEME.DIALOG_swatch_hover_border~&, B
+        ELSE
+            LINE (sx, sy)-(sx + SZ - 1, sy + SZ - 1), _IIF(hov, THEME.DIALOG_swatch_hover_border~&, THEME.DIALOG_swatch_border~&), B
+        END IF
+        SETTINGS_tm_box qaKey + _TRIM$(STR$(i)), sx, sy, SZ, SZ
+        IF ctx.justClicked _ANDALSO hov THEN v = i: SETTINGS.pendingChanges = TRUE
+    NEXT i
+    SETTINGS_row_advance y, SW_ROW_H
+END SUB
+
+''
+' QA: note a clickable box of the TEXTMODE tab (content px).
+SUB SETTINGS_tm_box (k AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
+    SETTINGS_QA_TMB = SETTINGS_QA_TMB + k + " " + _TRIM$(STR$(x)) + " " + _TRIM$(STR$(y)) + " " + _TRIM$(STR$(w)) + " " + _TRIM$(STR$(h)) + CHR$(10)
+END SUB
+
+''
+' QA dump: SETTM author|group|charmap pages grid snap nine|aFg aBg pFg pBg|editors,
+' SETTMCM visible cellsPerRow (its Character Map section), then SETTMB key x y w
+' h per box (viewport px: + the content clip's origin).
+SUB SETTINGS_tm_qa_dump (qf AS INTEGER)
+    DIM t AS STRING, p AS LONG, e AS LONG, ln AS STRING, k AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, i AS INTEGER
+    PRINT #qf, SETTINGS_QA_TM
+    PRINT #qf, "SETTMCM" + DOCK_n$(SETTINGS_CFG.CHARMAP_VISIBLE <> 0) + DOCK_n$(SETTINGS_CFG.CHARMAP_CELLS_PER_ROW)
+    t = SETTINGS_QA_TMB: p = 1
+    DO
+        e = INSTR(p, t, CHR$(10)): IF e = 0 THEN EXIT DO
+        ln = MID$(t, p, e - p): p = e + 1
+        ' (one token at a time: VAL reads past spaces - VAL("115 30") is 11530)
+        i = INSTR(ln, " "): k = LEFT$(ln, i - 1): ln = MID$(ln, i + 1)
+        i = INSTR(ln, " "): x = VAL(LEFT$(ln, i - 1)): ln = MID$(ln, i + 1)
+        i = INSTR(ln, " "): y = VAL(LEFT$(ln, i - 1)): ln = MID$(ln, i + 1)
+        i = INSTR(ln, " "): w = VAL(LEFT$(ln, i - 1)): h = VAL(MID$(ln, i + 1))
+        PRINT #qf, "SETTMB " + k + DOCK_n$(x + SETTINGS_QA_CLIPX) + DOCK_n$(y + SETTINGS_QA_CLIPY) + DOCK_n$(w) + DOCK_n$(h)
+    LOOP
+END SUB
+
+''
+' After a modal from a Settings row: the held click drained, the row's drawing
+' put back (see SW_text_field_input%).
+SUB SETTINGS_after_modal (ctx AS DIALOG_CTX, savedDest AS LONG)
+    DO WHILE _MOUSEBUTTON(1) OR _MOUSEBUTTON(2) OR _MOUSEBUTTON(3)
+        DO WHILE _MOUSEINPUT: LOOP
+        _LIMIT 60
+    LOOP
+    DO WHILE _MOUSEINPUT: LOOP
+    _KEYCLEAR
+    ctx.mb1 = FALSE: ctx.omb1 = FALSE: ctx.justClicked = FALSE: ctx.mwheel = 0
+    _MOUSESHOW
+    _DEST savedDest
+    _FONT ctx.fontH
+    _PRINTMODE _KEEPBACKGROUND
+    SETTINGS.needsRedraw = TRUE
+END SUB
+

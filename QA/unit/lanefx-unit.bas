@@ -69,39 +69,39 @@ END FUNCTION
 IMG = _NEWIMAGE(8, 8, 32)
 
 ' --- pixelate ---
-fresh: run_px 1
+CALL fresh: run_px 1
 check "pixelate 1 = none", px$(0, 0) + px$(1, 1), "00000000FFC04040"
-fresh: run_px 4
+CALL fresh: run_px 4
 ' block (0..3, 0..3): 9 of 16 opaque -> alpha 9*255/16 = 143.4 -> 143 (8F); the colour stays C04040
 check "pixelate 4: block alpha", px$(0, 0), "8FC04040"
 check "pixelate 4: the whole block", px$(3, 3), "8FC04040"
 check "pixelate 4: an empty block stays empty", px$(4, 0) + px$(7, 7), "0000000000000000"
-fresh: put_px 1, 1, &HFF0000FF~&: run_px 2
+CALL fresh: put_px 1, 1, &HFF0000FF~&: run_px 2
 ' block (0..1, 0..1): one blue px, opaque -> alpha 255/4 = 63.75 -> 64 (40), colour 0000FF
 check "pixelate 2: one blue px", px$(0, 0), "400000FF"
 ' block (2..3, 2..3): (2,2),(3,2),(2,3),(3,3): 4 opaque C04040 -> unchanged
 check "pixelate 2: a full block", px$(2, 2), "FFC04040"
 
 ' --- invert ---
-fresh: run_inv 0
+CALL fresh: run_inv 0
 check "invert 0 = none", px$(1, 1), "FFC04040"
-fresh: run_inv 100
+CALL fresh: run_inv 100
 check "invert 100", px$(1, 1), "FF3FBFBF"
 check "invert keeps transparent", px$(0, 0), "00000000"
-fresh: run_inv 50
+CALL fresh: run_inv 50
 ' C0: 192 + (255-384)*50/100 = 192-64 = 128; 40: 64 + (255-128)*50/100 = 64+63 = 127
 check "invert 50", px$(1, 1), "FF807F7F"
 
 ' --- noise ---
 DIM a$, b$, c$
-fresh: run_noise 0, 1
+CALL fresh: run_noise 0, 1
 check "noise 0 = none", px$(1, 1), "FFC04040"
-fresh: run_noise 40, 7: a$ = all$
-fresh: run_noise 40, 7: b$ = all$
-fresh: run_noise 40, 8: c$ = all$
+CALL fresh: run_noise 40, 7: a$ = all$
+CALL fresh: run_noise 40, 7: b$ = all$
+CALL fresh: run_noise 40, 8: c$ = all$
 check "noise: the same seed, the same grain", STR$(a$ = b$), STR$(-1)
 check "noise: another seed, another grain", STR$(a$ <> c$), STR$(-1)
-fresh: run_noise 100, 3
+CALL fresh: run_noise 100, 3
 check "noise keeps transparent", px$(0, 0) + px$(7, 7), "0000000000000000"
 check "noise keeps alpha", LEFT$(px$(2, 2), 2), "FF"
 ' mono: the same delta on R, G, B (unless clamped) - (2,2) G and B equal

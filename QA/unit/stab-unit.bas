@@ -119,7 +119,7 @@ p = PPROC_step!(1, 0.016)
 check "EMA pressure moves part way", (p > 0.2 _ANDALSO p < 0.5), TRUE
 
 ' --- Speed scaling ---
-PSPD.slowGain = 0.26: PSPD.fastGain = 3.03: PSPD.fastSpeed = 750: PSPD.smooth = 0
+PSPD.slowGain = 0.26: PSPD.fastGain = 3.03: PSPD.fastSpeed = 750: PSPD.smoothing = 0
 check "speed scaling on", PSPD_on%, TRUE
 nearS "gain at rest = slow gain", PSPD_gain_at!(0), 0.26, 0.0001
 nearS "gain at fast speed = fast gain", PSPD_gain_at!(750), 3.03, 0.0001

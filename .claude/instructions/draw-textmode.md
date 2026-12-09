@@ -1,0 +1,626 @@
+# TEXTMODE ART — cell-grid text layers (implementation guide)
+
+Spec: `TEXTMODE ART.md` (Rick). Plan + decisions: `PLANS/TEXTMODE-ART.md`. States:
+`PLANS/diagrams/TOOLS/TEXTMODE-STATES.DOT`. QA: `QA/tests/textmode-art.sh`, unit
+`QA/unit/textmode-unit.bas`.
+
+A TEXTMODE layer works like PabloDraw / Moebius editing inside DRAW's Text tool. It is a grid of
+character cells with a free cursor; typing overwrites. You can insert and delete rows and columns,
+and rectangular blocks move, stamp, rotate and flip. Colour keys and F-key character sets are
+built in. ANSI / ASCII / BIN / PETSCII files come in and go out, with SAUCE.
+
+## Model: a text layer with a cell grid
+
+- A TEXTMODE layer is an ordinary **text layer**: `LAYERS(i).layerType = LAYER_TYPE_TEXT`, whose
+  `textDataIdx` points at a `TEXT_LAYER_DATA` slot. Moving, duplicating, deleting, history layer
+  payloads and the Layers panel all work as they do for any text layer. `TM(slot).active` marks the
+  slot as TEXTMODE.
+- `TM(slot)` (`TOOLS/TEXTMODE.BI`) holds:
+  - the grid size: `cols`, `rows`, `cellW`, `cellH`
+  - `nineCol` (9 px cells), `kind` (`TM_KIND_ASCII` / `_ANSI` / `_PETSCII`), `ice`
+  - `palN`, `fontIdx`, and the cursor `curCol` / `curRow`
+- Per-slot strings sit next to it:
+  - `TM_FONT(slot)`: the FONT_LIST display name, e.g. `QB64 8x16`, `PETSCII unshifted 8x8`.
+  - `TM_SAUCE(slot)`: SAUCE fields as `KEY=VALUE` lines (`TM_sauce_get$` / `TM_sauce_set`; setting
+    `""` removes a key).
+  - `TM_PAL(slot, 0..15)`: the layer's palette.
+- `TM_CELLS(slot)` is **one STRING with 4 bytes per cell**, row-major: char (CP437 or PETSCII
+  screen code), FG index, BG index, flags.
+  - `TM_F_CLEARBG` = 1: the BG shows through.
+  - `TM_F_EMPTY` = 2: a cell never written; nothing is drawn.
+  - Colours are **palette indices**, so iCE / bright / 16-colour export are lossless. A FG / BG
+    picked anywhere else maps to the nearest layer colour (`TM_nearest%`).
+- **The palette follows the kind** (`TM_pal_kind`). ASCII / ANSI use EGA in **VGA order** (0 black,
+  1 blue, 2 green, 3 cyan, 4 red, 5 magenta, 6 brown, 7 grey, +8 bright). PETSCII uses the
+  **C=64's 16 in its own order** (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue,
+  7 yellow, 8 orange ... 15 light grey). A PET font (`PETSCII PET 8x8`) gives the PET's two.
+  `TM_pal_switch` changes the palette and remaps every cell's FG / BG to the nearest new colour; a
+  kind change on the bar does this inside one undo step.
+- `TOOLS/TEXTMODE.BI/BM` is **pure**: it reads nothing of DRAW's but `TEXT_LAYER_POOL_SIZE`, so
+  the unit test runs it headless. Run unit binaries with `env -u DISPLAY -u WAYLAND_DISPLAY`: a
+  runtime error otherwise opens a dialog on the desktop.
+
+## Files
+
+| File | Role |
+|---|---|
+| `TOOLS/TEXTMODE.BI/BM` | `TM_` grid model: on / off, cells, resize, insert / delete rows + cols, rects, blocks (`TM_block_make$`, flip / rotate with CP437 glyph maps `TM_glyph_maps_init`), palettes, SAUCE fields, `TM01` serialize |
+| `TOOLS/TEXTMODE-EDIT.BI/BM` | glue: font atlas (`TM_atlas%`, 1 byte per pixel, 6 fonts kept), the grid image `TM_IMG(slot)` + partial redraw (`TM_changed`, `TM_draw_cells`), cursor, the bar's settings `TMS`, actions 2800-2829 (`TM_action`), start / re-edit (`TM_start%`, `TM_begin_edit`), canvas fit, keys (`TM_owns_key%`, `TM_keyboard%`, `TM_key`), colour keys, blocks / float / stamp (`TMSEL`, `TMFLT`), F-key sets, typing (`TM_type`: TDF face, PETSCII screen codes, `TM_put_char`), session undo |
+| `TOOLS/TEXTMODE-IO.BI/BM` | files: `TM_import_file%` (ANSI importer `ANS_parse_raw%` → cells, SAUCE `TM_sauce_read`), `TM_export_file%` (`.ans` / `.asc` / `.bin` + `TM_sauce_build$`), PETSCII `.seq` in / out (`TM_import_seq%`, `TM_seq_stream$`), `.bas` (`TM_bas_stream$`) |
+| `GUI/TEXTMODE-BAR.BI/BM` | the Text bar's controls `[TEXTMODE] [kind v] CANVAS FONT [IMPORT] [EXPORT] [ICE COLOR] [9PX] [EDIT SAUCE]`, its dropdown (`TMB.dd`), tooltips (39000+), QA dump lines (`TMB_dump$`) |
+| `GUI/TEXTMODE-SAUCE.BI/BM` | the EDIT SAUCE dialog (`TM_sauce_dialog`, Settings-styled; reuses the Export Layers control helpers `EXPL_reg` / `EXPL_at%` / ...) |
+
+Hooks elsewhere:
+- `GUI/TEXT-LAYER.BM`: `TEXT_LAYER_render` hands a TEXTMODE slot to `TM_render`.
+  `TEXT_LAYER_serialize$` / `deserialize` append / read the `TM01` block, so text undo, history
+  payloads and duplicate carry the grid.
+- `TOOLS/TEXT.BM`: `TM_session_end` on commit, giving one global `HISTORY_KIND_TEXTMODE` step per
+  editing session. The cursor is drawn through `TM_draw_cursor`.
+- `INPUT/KEYBOARD.BM`: `TM_keyboard%` goes first. `INPUT/INPUT.BM`: `TM_owns_key%` keeps
+  dispatched bindings off keys TEXTMODE uses.
+- `INPUT/MOUSE.BM`: `TM_mouse_press%` / drag / release.
+- `GUI/CHARMAP.BM`: `TM_charmap_pick`. A click types the glyph and makes its row the F-key set.
+- `GUI/TEXTMODE-FKEYS.BI/BM` (R4-48, Rick 2026-12-08): the FKEYS dialog (`TM_fkeys_dialog`, action
+  `TM_ACT_FKEYS` 2822, the Text bar's `TMB_FKEYS`): Icy Draw's "F-Key Character Set" - `< SET n / 12 >`,
+  F1-F12 boxes, a 32 x 8 grid of the layer's glyphs (`TMFK_sheet&` from the atlas), RESET (all sets to
+  `TM_FKEYS_DEF`), OK = `TM_FKEYS` + `CFG.TEXTMODE_FKEYS` (`TM_fkeys_str$`: 12 x 24 hex, comma split;
+  "" = the defaults; read back by `TM_fkeys_from`) + `CONFIG_save` + the shown set picked. Edits a
+  copy (`TMFK_WORK`). EXPL_ controls (the grid is one control, hit by `TMFK_grid_at%`). Twelve sets
+  now (PabloDraw's 0-11 = Icy Draw's 1-12; a saved set 12-15 loads as 5). `TM_fkey_set_keys`:
+  Alt+F1-F12 or Ctrl+F1-F12 (exactly one of them held) pick 0-11 (edge slots 32-43); with `CFG.TEXTMODE_ALT_FKEYS` (Settings > TEXTMODE > ALTERNATE FKEYS, R4-68) Ctrl+Alt+Shift+F1-F12 instead (`TM_fkey_set_name$` = the keys, for hints).
+- **Rebindable keys** (R4-67, Rick 2026-12-08): every TEXTMODE hotkey is key SLOT n = action
+  `TM_KEY_BASE` (2840) + n (`TM_KEYS` 66; the slot list in TEXTMODE-EDIT.BI - 0-51 are the old
+  edge / repeat ids, 52-53 undo / redo, 54-65 typing F1-F12). `TM_register_keys` (from
+  `INPUTS_register_all`) registers each as a QUERIED keyboard bind: `dispatched` FALSE (the
+  dispatcher never fires it) + `INPUT_BINDS.queried` TRUE, `requireCtx CTX_TEXTMODE_EDIT` (bit 18,
+  set while `TM_edit_slot%`), category `CAT_TEXTMODE` ("TEXTMODE" in Customize Controls). The
+  editing loop asks `TM_hot%(slot)`: any of the slot's binds (`TM_KB`, cached by `TM_keys_index`
+  - rebuilt when `BINDINGS_GEN` / the bind count changes) has its key down (`TM_key_down%`:
+  letters either case, F11 / F12 by both codes) with EXACTLY its Ctrl / Alt / Shift. The bindings
+  engine treats queried like dispatched for rebinding (`BINDINGS_apply` pass 1 / 3, the
+  keymap-wins pass among queried binds only, `BINDINGS_hotkey$`, `CTRL_bind_rebindable%`), and
+  `BINDINGS_find_conflict%` keeps TEXTMODE binds and DRAW's own apart (the ctx bit). `TM_owns_key%`
+  also owns any key a slot was moved to (`TM_key_bound%`). ALTERNATE FKEYS moves the F-key sets'
+  DEFAULT keys (`TM_fkey_binds_sync`: def* + live when not overridden; the Ctrl ones become none).
+  Menus show `TM_key_name$(slot)`. SHORTCUTS.md's index marks them `queried`. Test
+  `textmode-rebind.sh` (a DRAW.bindings in `$QA_CONFIG_DIR`). QA dump
+  `<dump>.fkeys`: `FKD open result set sel`, `FKS c1..c12`, `FKC name x y w h`, `FKG x y cw ch cols
+  rows`; `textmode-fkeys.sh`.
+- `TOOLS/DRW.BM`: the `.draw` **v31** TEXTMODE section (count + per layer `TM_serialize$`).
+  `TM_reset_all` runs on every document load / new.
+- `GUI/COMMAND.BM`: `CASE 2800 TO 2829` → `TM_action`.
+
+## Rendering
+
+Each slot keeps its grid as pixels in `TM_IMG(slot)`. An edit redraws only the cells it touched
+(`TM_changed s, c1, r1, c2, r2, FALSE`); a size / font / palette change passes `full = TRUE` and the
+next `TM_img_ensure` rebuilds it all. `TM_render` copies the image into the layer, so typing never
+re-renders the screen. `TM_draw_cells`:
+- draws the BG (none when clear / empty), then the glyph in FG;
+- for a 9 px cell, repeats the glyph's last column for C0-DF, as VGA does;
+- shows BG 8-15 as 0-7 without iCE (blink), **except on PETSCII**, where 8-15 are colours of their
+  own.
+
+**iCE follows a bright BG (R4-35, Rick 2026-12-07).** On an ANSI layer, choosing a BG of 8-15 while
+iCE is off turns iCE on (`TM_ice_follow_bg`, called after `TM_color_keys` in `TM_keyboard%`; a status
+flash says so). It acts only when the BG *changes* to a bright one, so turning iCE off by hand with a
+bright BG chosen sticks until the next bright pick. ASCII and PETSCII layers are left alone. QA:
+`textmode-ice-auto.sh`.
+
+The cell size follows the font's atlas (`TM_img_ensure`). `TM_fit_canvas` sizes the canvas to the
+grid (at most `TM_CANVAS_MAX_PX` = 16384) and asks first when that would cut picture pixels.
+
+## Editing
+
+States EDIT → BLOCK (marking / marked, `TMSEL`) → FLOAT (lifted block, `TMFLT`; stamp mode). Keys:
+SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
+- **Ctrl / Alt combos use `_KEYDOWN` edges** (`TM_edge%` / `TM_rep%` with ids 0-47), never
+  `_KEYHIT`. Plain typing drains `INKEY$`, like the Text tool, so fast typing and OS auto-repeat
+  are kept.
+- **Alt+X** flips a selected block or float, else swaps FG / BG (action 517). It is DRAW's EXIT
+  everywhere else.
+- **Canvas recording (R4-39, Rick 2026-12-08).** A session's edits live on the Text tool's undo
+  stack (the global history gets one step at the end), so `TEXT_UNDO_SEQ` - bumped by every
+  `TEXT_UNDO_push` / `_undo` / `_redo` - is part of `CREC_sig$`: each settled edit is a frame,
+  labelled TEXTMODE (TEXT on an ordinary text layer). QA `textmode-timelapse.sh`.
+- **Block keys without Alt (R4-37, Rick 2026-12-08).** While `TMSEL.state` or `TMFLT.active`, a
+  typed key goes to `TM_block_key` (from `TM_key`) instead of the grid: B / E / F / R / S / X / Y /
+  U do what Alt+ does (a float's T / O / U blend comes first), Backspace erases a marked block,
+  anything else flashes the keys that work. F-keys type nothing either. Esc / Enter / arrows /
+  Home ... are unchanged. Before, a key dropped the float and typed - so a stamp float was lost to
+  a plain X, and the next Space typed a space. QA `textmode-block-keys.sh`.
+- **Stamp with the mouse (R4-34, Rick 2026-12-07: "let the mouse paint with the stamp like a
+  custom brush").** The keyboard stamp still works, and the mouse can paint with a stamp float
+  (Alt+S, Ctrl+Alt+V) too:
+  - **Following:** the float follows the pointer, centred on its cell. `TM_mouse_hover` is called
+    from `MOUSE_dispatch_tool_release` on button-up frames with the Text tool. It only moves when
+    the pointer reaches another cell (`TMFLT.hc / hr`). `TM_stamp_hover_init` notes the pointer's
+    cell when stamping starts, so Alt+S with the mouse resting on the grid leaves the float where
+    the keys put it.
+  - **Stamping:** a press on the grid stamps (`TM_mouse_press%`: `TM_stamp_follow`,
+    `TM_stamp_undo`, `TM_float_stamp`; `TMSEL.drag = 3`). A drag stamps at every cell it enters.
+    Off the grid nothing happens. T / O / U blend as for any float.
+  - **Undo:** one step per press, and per Space. `TM_stamp_undo` pushes the grid without the
+    float. Ctrl+Z / Ctrl+Y no longer drop a stamp float. `TEXT_UNDO_undo` / `_redo` call
+    `TM_float_before_undo` (the float comes off the grid, so the redo copy has no float) and
+    `TM_float_after_undo` (a stamp floats on over the restored grid; a float being moved is
+    dropped, because the step already put the grid back).
+  - **Ending:** Esc cancels as before. Enter after the mouse has stamped (`TMFLT.mouse`) ends
+    like Esc, so no extra copy is left where the pointer happened to be. Without mouse stamps,
+    Enter puts the float down as before.
+  - QA: `textmode-stamp-mouse.sh`.
+- **Undo, two levels.** While editing, every edit calls `TEXT_UNDO_push` (the Text tool's stack:
+  the whole slot serialized, grid and cursor included), and Ctrl+Z / Ctrl+Y walk it. On commit,
+  `TM_session_end` records one global `HISTORY_record_textmode` step (before / after
+  `TM_content$`). Dialogs used outside an editing session (EDIT SAUCE) record their own
+  `HISTORY_record_textmode` step.
+- `TMS` (the bar's choices) is what the next TEXTMODE layer is made with. While a layer is being
+  edited, the bar shows and changes that layer, and `TM_begin_edit` syncs `TMS` from it.
+  `TM_apply_grid` mode 2 (CANVAS / kind) resizes and sets the font; mode 1 (FONT) sets only the
+  font; mode 3 (9PX) changes neither. All three then remap the palette and refit.
+- **ICE COLOR / 9PX act on the layer in front of you (Rick, 2026-12-07).** With nothing being
+  edited, `TM_action` first calls `TM_open_target%`: the current layer if it is TEXTMODE, else the
+  topmost TEXTMODE layer by zIndex, re-entered with `TM_re_edit` - so 9PX re-renders that layer,
+  never makes a new one. `TM_fit_canvas` grows / shrinks the canvas to the grid; `TM_black_grown`
+  fills the strips it gains on the bottom picture layer (`TM_bottom_pic%`: the lowest IMAGE / AI
+  layer) with opaque black - only when the old edge pixel there is opaque (a see-through canvas
+  stays see-through); never BG / FG / gray. `TM_pixels_outside%` ignores opaque black on that
+  layer, so 9PX off trims the strip without the "pixels outside" question. Characters are kept.
+- **Fonts (Rick, 2026-12-07):**
+  - A CANVAS pick brings its font (`TM_canvas_fontsel%`): 80X25 `_FONT 16`, 80X50 `_FONT 8`, and
+    PETSCII (any canvas) the PETSCII font. ANSI / ASCII 40X25 gets `_FONT 16`.
+  - A font picked off the Text bar's own font list while TEXTMODE is on (`TEXT_BAR_select_font` →
+    `TM_font_picked`) becomes the TEXTMODE font if `TM_font_fits%` (QB64's built-ins, bitmap
+    fonts): the edited layer's (mode 1, undoable), else the next one's. Anything else other than
+    QB64 8x16 / 8x8 / PETSCII is `TM_FONTSEL_OTHER` (-1), named in `TMS_FONT`. TrueType and colour
+    bitmap fonts flash a status hint and change nothing. TheDraw fonts are left alone, because
+    typing stamps them.
+  - The other way, KIND / CANVAS / FONT picks set the font list to the TEXTMODE font
+    (`TM_bar_font_sync`, guarded by `TM_FONT_SYNC`), unless the list holds a TheDraw font.
+  - Everything else follows too (Rick 2026-12-08: "they need to match"): `TM_font_follow`, once a
+    frame from `LOOP_start`, keys on the edited layer's `TM_FONT` (else, TEXTMODE on, the next
+    layer's `TM_fontsel_name$`) against `TM_FONT_SEEN` and syncs on a change - an opened /
+    converted / imported file (SAUCE / XBIN font), an undo, another layer. A font TEXTMODE can't use
+    picked off the list (`TM_font_picked`, TrueType / colour bitmap) clears `TM_FONT_SEEN`, so the
+    list goes back next frame; the wheel on the font button steps only through `TM_font_usable%`
+    fonts (fixed-cell, TheDraw, C=64 TTF) while TEXTMODE is on.
+  - PETSCII is the exception: the list shows `TM_PETSCII_TTF` ("C64 Pro v1.0 STYLE") at size 8,
+    unless it already holds a C64 TTF (`TM_is_c64_ttf%`) or a PET bitmap font. Picking a C64 TTF
+    off the list sets fontSel PETSCII (the layer itself always draws from the PETSCII bitmap fonts).
+    Both call `CHARMAP_want_unicode`, so the char map opens on its first Unicode page: Style's C=64 fonts put
+    screen code n at U+EE00 + n / U+EF00 + n (unshifted / shifted; v1.0, the one shipped) or
+    U+E000 + n / U+E100 + n (later releases) - `TM_c64_pua_set%` knows both. A click there types
+    `TM_cp_code%` (cp AND 255).
+  - [Linux, QB64-PE v4.6] QB64-PE clips every TrueType glyph to the font's line box, and C64 Pro
+    draws its top row above it, so canvas text in it loses that row at every size (probe:
+    sizes 8-12). The char map draws those cells of a C64 TTF from "PETSCII unshifted /
+    shifted 8x8" instead (`CHARMAP_petscii_cell%`). The TEXTMODE layer is unaffected.
+- **Typing:**
+  - A TheDraw face picked on the bar: `TM_tdf_type%` stamps the letter's cells, skipping blank
+    ones, and moves past it by width + gap + extra spacing. Enter steps down a letter's height
+    (`TM_line_rows%`).
+  - Each typed letter is noted (`TM_tdfl_push`: slot, cell, advance, the cells it covered,
+    its own cells; `TM_TDFL_*`). Backspace at the last letter's end lays the covered cells back
+    (`TM_tdf_back%`; letters overlap under a tight spacing, so clearing would bite the one
+    before) - only while its cells still match, else a plain Backspace and the list resets.
+    Left / Right step letter to letter (`TM_tdf_arrow%`). Typing anywhere but after the last
+    letter starts a new run. The TheDraw Fonts dialog opens on the face in use
+    (`TDFB_LAST_FACE`).
+  - A font / 9PX change resizes the cells: `TM_grids_follow` gives the character grid the new
+    cell (`CHARMAP_char_grid_update_size` reads the edited TEXTMODE layer's cell) and DRAW's
+    grid too while it matched the old cell. Alt+E erases a block (`TM_block_clear`).
+  - A PETSCII layer: typed ASCII becomes screen codes (`TM_ascii_sc%`).
+  - F-keys and the char map type the raw code (`TM_put_char`).
+
+## Files in and out
+
+- **Open** (R4-44, Rick 2026-12-08): File > Open, the command line, an OS drop (open here) and
+  the Browser (open / drop on the canvas) open `.ans .xb .bin .xbin .tnd .asc .nfo .diz .txt`, and
+  (R4-62) PETSCII `.seq` / `.petmate` (`TM_is_text_art%`) as a new document holding one TEXTMODE layer: `TM_open_document%` parses
+  first (`ANS_parse_raw%`), makes a canvas of the grid's size (`DRW_create_canvas_at_size`,
+  capped by `TM_MAX_COLS` / `TM_MAX_ROWS` / `TM_CANVAS_MAX_PX`), then `TM_import_file%` - so the
+  file is editable cells, not pixels. File > IMPORT ANSI still renders pixels. The Open filter
+  has a TEXTMODE category, and ALL SUPPORTED lists the text-art types (FILE_DIALOG's
+  `FD_FILTER_ENTRY.pattern` is 512 long since: at 128 the list was cut and `.nfo .diz .txt`
+  vanished). A 300,000-line `.txt` opens capped (an alert says so).
+  - `.seq` / `.petmate` (R4-62, Rick: "add .seq and .petmate (check ~/git/kaleidotron) to open
+    too"): `TM_open_document%` sizes the canvas cols x 8 by rows x 8 first (`TM_seq_grid$` /
+    `TM_petmate_grid$`), then `TM_import_file%` (.petmate → `TM_import_petmate%`). `.petmate` =
+    kaleidotron's decode/petmate.rs format: JSON `{version, screens, framebufs:[{width, height,
+    backgroundColor, borderColor, charset "upper"|"lower", framebuf [[{code, color}]]}]}` (or the
+    flat `screencodes` / `colors` form); screens stack vertically, one screen colour (`TM_BG_ONE`)
+    when they share one. A small JSON reader lives beside it (`TMJ_ws&` / `TMJ_end&` /
+    `TMJ_get$` / `TMJ_item$`). Written back by `TM_petmate_stream$` (one screen; a cell on a BG
+    other than the screen colour goes out reversed: code XOR 128, FG = its BG) - Save / Ctrl+S /
+    EXPORT. Browser thumbnails: `TM_petscii_file_image&` (via `gj_tc_render`). QA
+    `textmode-open.sh` (`k-petscii.seq`, `l-work.petmate` two screens + write-back).
+- **CONVERT TO > ANSI / ASCII / PETSCII** (R4-49, Rick 2026-12-08: "right click on the AI layer,
+  convert to > ASCII, ANSI, PETSCII", like kaleidotron): `GUI/TEXTCONV.BI/BM` (`TC_`) + the matchers
+  in `native/textconv.h` (-O3). `gj_tc_petscii` = kaleidotron's `petscii_grid` (`src/thumb.rs`) - one
+  global bg (least block-only error, or forced), per cell every glyph x nearest fg, non-block
+  penalty from purity. ANSI + ASCII were rewritten 2026-12-08 (Rick: "the ANSI conversion sucks
+  ... the petscii is AWESOME, the ASCII and ANSI is not good"; Icy Draw / Moebius / PabloDraw have
+  no picture converter to borrow from - Icy Draw pastes a picture as a Sixel layer) as one shape
+  matcher, `match_grid`: per glyph (its real bitmap, from the atlas) the cell is scored on
+  sub-block coverage (shades read as the mix they show) + pixel-exact (`pixW` = 0.15 x DETAIL) +
+  the cell's tone (`toneW`), the least-squares F*, B* solved per glyph and the 3 nearest allowed
+  palette colours of each tried exactly, a chroma penalty for two-hue shades (SMOOTH), glyph
+  penalties, cell Floyd-Steinberg error diffusion (DITHER, clamped +-96), all in OKLab x 255 with
+  the a / b tint weighed x2 (dark browns stay brown). `gj_tc_ansi(..., glyphs, pal, palN, prm[9])`:
+  space / 219 / the chosen shades (each + 30 x np: flat areas stay flat) / halves / 254; ALL GLYPHS
+  > 0 adds the rest of the font at (1 - all) x a penalty; bg 0-7 unless iCE; fg = bg cells come out
+  as 219 (black: a space). `gj_tc_ascii(..., prm[2] = dither, detail)`: lightness only (white ink
+  on black, inverted for INVERT), 1st..99th percentile stretch mixed 30% with histogram
+  equalisation, gamma 1.2, scaled to the set's densest glyph; coarse sub-blocks (gw/2 x gh/4: a
+  letter is picked by its ink, not its outline), toneW 3, a bonus for repeating the left / upper
+  cell's glyph (runs, not a jumble of look-alikes); then COLOUR = the palette entry (not paper)
+  nearest in OKLab to the cell's mean, brightened ^0.75, else the ink. Tuned by eye on Rick's AI
+  turkeys against chafa; `gj_tc_adjust` (kaleidotron's adjustment chain, below) first;
+  `gj_tc_render` + `gj_tc_shrink` the preview). Each box-shrinks the layer (alpha weighted) to the
+  grid's pixels (cols * cellW x rows * cellH), so the glyph masks are the TEXTMODE atlas
+  (`TM_ATLAS_BITS`, copied into a `_MEMNEW` block). Out: int32 per cell `ch | fg << 8 | bg << 16`,
+  bit 24 = see-through (-> `TM_F_EMPTY`). Actions 2830-2832 (`TC_ACT_ANSI` + `TC_*`; command
+  palette "LAYER: Convert to ..."), the layer right-click menu (`TC_can_convert%`: pixels, not a
+  group / symbol child / TEXTMODE layer) and Layer > CONVERT TO flyout. `TC_dialog%` (EXPL_
+  controls; options in `TC` for the session, `TC_defaults`: ANSI dither 0.3, smooth 0.5, detail 1,
+  all glyphs 0; ASCII dither 0, detail 1, printable + colour; PETSCII purity 1), `TC_make_layer`: `LAYERS_new_text%` above the
+  source (`CURRENT_LAYER%` = it first), `TM_on` + font + `TM_pal_kind`, cells, iCE when a bright
+  bg, PETSCII `TM_BG_ONE` + scrBg 0, `TM_fit_canvas` only when the grid is bigger than the canvas,
+  `HISTORY_record_layer_add` (one undo), `TM_begin_edit`. Grid: FIT = canvas \ cell (the picture
+  stretched by under a cell to fill it); COLUMNS n = rows from the picture's shape. QA dump
+  `<dump>.tconv`: `TCD open result kind cols rows gw gh bg ms sat con` (SATURATION / CONTRAST x 100),
+  `TCS cells glyphs clear`, `TCV zoom aa panx pany pvw pvh fullw fullh split wB wA`, `TCN nine cellW`, `TCM view allowed hex`, `TCG x y cw ch`, `TCO |only`, `TCLK locks`, `TCK key value` (x 100),
+  `TCP mod |name`, `TCW x y w h screenw screenh`, `TCL open x y w rowh top n`, `TCC name x y w h dis`
+  (true = 1). Tests: `DEV/textconv/unit.cpp`, `QA/tests/textmode-convert.sh`,
+  `QA/tests/textmode-convert-presets.sh` (scratch `XDG_DATA_HOME`).
+- **The CONVERT dialog, round 4r** (Rick 2026-12-08: the buttons fell off the bottom; "zoom in to
+  see the actual rendered ansi at 50% and 100% ... pan ... sliders with ... shift+wheel, wheel, and
+  click to edit ... presets ... saved, overwritten, and deleted"):
+  - Size: `TC_layout` sets `TC_W` (`TC_want_w%`: window - 16, 820..1400) and `TC_H` every frame;
+    the dialog loop draws twice when they differ from the ctx (`TC_resize`). The preview takes
+    the window's spare height (`TC_FOOT` below it). Layout consts `TC_WA/WB/LWA/LWB`.
+  - Sliders: one table `TC_SL*` (`TC_sl_setup`: key, label, range, step, default, `TC_F_*`
+    format, `TC_K_*` kinds mask, column). One row per key AND kind (DITHER is ANSI's and ASCII's,
+    each its own field). Every option is read / written by key: `TC_get!` / `TC_put` (also the
+    switches: FONT8 LOWER HALVES LIGHT MEDIUM DARK ICE AUTOSCREEN COLOUR INVERTCH UPPER BLOCKS BOX
+    CONTROL); sliders, presets and QA all go through them. `TC_slider` registers `L:key` (the row,
+    for the wheel), `S:key` (track: drag / double-click), `V:key` (value: click to type,
+    `TC_sl_type%`); middle-click any = `TC_sl_reset%`. COLUMNS shows `TC_COLS` (FIT = `TC.cols`
+    0), SCREEN shows the auto colour and setting it turns AUTOSCREEN off.
+  - ADJUST: `gj_tc_adjust(img, w, h, prm[11])` = kaleidotron's default op order (brightness,
+    contrast, gamma, shadows, highlights, posterize, invert, hue, saturation, vibrance, sharpen;
+    see-through pixels skipped), ranges = kaleidotron's. `TC_adjusted&` caches the adjusted
+    source in `TC_ADJ` keyed by `TC_adj_sig$` ("" = none: `TC_SRC` itself).
+  - Preview: `TC_run` renders the cells 1:1 into `TC_FULL`; `TC_preview_draw` shows it at
+    `TC_ZOOM` (`TC_Z_FIT/50/100/200`; FIT = whole times when >= 1) panned by `TC_PANX/Y` (zoomed
+    px; `TC_view_size` / `TC_view_area` / `TC_pan_clamp`; `TC_set_zoom` keeps the middle). Under
+    100% with `TC_AA` it uses `TC_PREV` = `gj_tc_shrink` at that size (`TC_PREV_KEY`), else a
+    nearest `_PUTIMAGE` of the source rectangle. Scrollbars `HBAR` / `VBAR` (`TC_SB` thick,
+    `TC_thumb`, `TC_bar_jump`), drags in `TC_DRAG` (`TC_DR_PAN` / `HBAR` / `VBAR` /
+    `TC_DR_SLIDER` + row), ended when `mb1raw` lifts. `TC_free_images` at close.
+  - 9PX (Rick 2026-12-08: "a [x] 9px font width in this too above preview"): the `NINE` check after
+    SMOOTH, `TC.nine` (starts as `CFG.TEXTMODE_9PX`; dialog state, not in presets). `TC_nine_on%` =
+    ANSI / ASCII with it on (a stamp: the layer's `nineCol`, the box greyed; PETSCII never);
+    `TC_cw%` = the font's width + 1. The matchers still work on 8 px glyphs; FIT counts `TC_cw%`
+    cells and the rows keep the shape with it (`TC_grid`), `gj_tc_render(..., nine)` draws the
+    ninth column (192-223 repeat the eighth, else BG - as `TM_draw_cells`), `TC_make_layer` sets
+    `nineCol`. QA dump `TCN nine cellW`.
+  - kaleidotron's controls, ADDED (R4-64 / R4-65, Rick 2026-12-08: "i love what you have,
+    already, i just want to have more control. don't lose what we have but suplement it") - every
+    new option's default gives the old result exactly:
+    - ROWS (`TC.rows`, 0 = the picture's shape; slider "ROWS" beside COLUMNS, handled like it in
+      `TC_sl_set%` / `_type%` / `_reset%`): `TC_grid` - ROWS alone = the columns keep the shape,
+      both = that grid (stretched), FIT clears both. Size chips (`G:WxH`, `TC_chips%` wraps a
+      joined group into rows) set both.
+    - Column B's views (`TC_PICK`: 0 ADJUST, 1 BLOCKS, 2 CHARS; tabs `W:n`, RESET per view).
+      BLOCKS (ANSI): `TC_block_row` = checkbox `BK:<key>` (LIGHT / MEDIUM / DARK / SQUARE /
+      HB_UP / HB_DN / HB_LT / HB_RT, + `BK:HALVES`: the same options as column A's) + the glyph
+      (`TC_glyph` from the atlas) + a USE slider (`USE_*`, table column 3, drawn with lw 0).
+      Native `gj_tc_ansi` prm 9-16 = the uses: bias (0.5 - u) x 2400 x cell px on the candidate's
+      error (0.5 = none), 17 square on, 18-21 the halves, 22 swap (INVERT: FG / BG swapped; no
+      iCE → BG & 7). CHARS: `TC_MASK(code, kind)` (1 = allowed), passed to all three matchers as
+      `allowed` - only when < 256 allowed, so ALL is byte-for-byte the old path. The 16 x 16
+      grid (`TC_chars_view%`, sheet `TC_pick_sheet` via `gj_tc_render`, 8 x 8 fonts at 2x, cells
+      `TC_PK_CW` x `TC_PK_CH`), click / drag paints (`TC_DR_CHARS`, `TC_PICK_PAINT`), ALL / NONE
+      / INVERT. Empty sets are safe: ANSI falls back to 32, ASCII always has 32, PETSCII 32.
+    - ASCII USE ONLY (`TC_ONLY`, `TC_only_field` / `TC_only_type%`) → `gj_tc_ascii` onlyP / onlyN
+      (the four set switches greyed while set). PETSCII PALETTE (`TC.c64pal`, chips `PL:n`:
+      COLODORE = `TM_HEX_C64`, `TC_HEX_PEPTO` / `_PETMATE` / `_VICE` - kaleidotron's, VIC order);
+      `TC_make_layer` copies `TC_PAL` into the layer's `TM_PAL` when it is not Colodore.
+    - Presets: keys ROWS, SQUARE, HB_*, USE_*, SWAP, PALETTE; `CHARS=` 64 hex digits (bit 3 of a
+      digit = its first code) when not all, `ONLY=` hex; `TC_kind_defaults` resets them (mask all,
+      ONLY ""). `kaleidotron-presets.py` maps shade_half_on / _use (F5-F8), shade_invert,
+      shade_fit_rows / petscii_rows, petscii_palette (k 0-3 petmate / colodore / pepto / vice →
+      2 / 0 / 1 / 3), ascii_chars → ONLY; shade_f1-f3 are kaleidotron's tone levels, not uses.
+    - QA dump `TCM view allowed hex`, `TCG x y cw ch` (CHARS open), `TCO |hex`; test
+      `textmode-convert.sh` section 7.
+  - Round 4s (R4-66, Rick 2026-12-08 evening):
+    - B | A split preview (Photoshop's save-for-web): `TC_SPLIT` = A's share (1 = all text, the
+      start; the `SPLIT` slider's default 0.5 = middle-click), buttons `SPB` / `SPA`. `TC_panes`
+      gives `wB` / `wA`; one pan / zoom for both: the view is measured on the narrower pane
+      (`TC_pane_w%`), the hbar spans the box (`TC_hbar_len&`). B = `TC_SFULL` (the ADJUSTED source
+      at `TC_FULL`'s size, built once per `TC_RUN_N` by `TC_source_view`), its AA cache `TC_SPREV`;
+      `TC_pane_draw which`. Setting SPLIT never reconverts (`TC_sl_set%` returns FALSE).
+    - Presets: `[<] combo [>]` (`P:PREV` / `P:NEXT`) + the wheel over any of the three →
+      `TC_preset_step%(d)` (round the list; none loaded = first / last).
+    - Image menu (parent 8): `---` + 2830-2832, enabled by `TC_can_convert%(CURRENT_LAYER%)` in
+      `CASE 2830 TO 2832` (greys Layer > CONVERT TO too). QA dump `MENUX ids` = the open menu's
+      greyed rows (GUI/DOCK).
+    - Per kind: `TC_kind_to k` saves the old kind's `TC_KOPT` / `TC_KPRESET` / `TC_KMOD` /
+      `TC_KSEEN` and brings k's back (or its defaults); `nine` / `autoH` cross over. Every kind
+      switch (K:*, Tab, `TC_action`) goes through it, so a preset never shows under another kind.
+    - AUTO HEIGHT (`TC.autoH`, start TRUE, `AUTOH`): FIT with both cols and rows set → rows 0 (keeps
+      the columns); otherwise FIT → both 0 (the canvas fit).
+    - Slider text: `TC_dec$(v, places)` formats by integers (STR$ gave `-7.000000000000001D-02`);
+      `TC_num$` 2 places, `TCP_num$` 4.
+    - SQUARE (254) off by default (Rick: "not authentic"): `TC_kind_defaults`, BRESET, the python
+      DEFAULTS (shipped presets regenerated with `SQUARE=0`).
+    - BLOCKS locks: `TC_BLOCK_LOCK(0 TO TC_LOCKS)` (0 LIGHT 1 MEDIUM 2 DARK 3 SQUARE 4 HALVES
+      5-8 HB_UP DN LT RT; keys `TC_lock_key$(i, 0 on / 1 use)`), `TC_lock` draws the layer panel's
+      lock icons 2x (`LK:n`, `TC_LOCK_W` column); `LK:NONE` = UNLOCK ALL on the view's top row.
+      `TCP_load%` reads the locked values first and puts them back after the file (ANSI); not in
+      presets, kept for the session. QA dump `TCLK` 9 x 0/1. Test section 8.
+  - Presets: `TCP_*`, `<data>/CONVERT-PRESETS/<KIND>/<name>.tcp`, `KIND=` then `KEY=VALUE`
+    (`TCP_keys$(kind)`: the kind's keys + the 11 ADJUST; COLUMNS raw `TC.cols`, 0 = FIT; SCREEN raw
+    `TC.bg`). `TCP_load%` starts from the kind's defaults + `TC_adjust_reset`, applies the keys it
+    knows, then `TC_stamp_fix` (a stamp keeps its layer's iCE / screen colour). Shipped presets
+    `ASSETS/PRESETS/CONVERT/<KIND>/`, copied by `TCP_seed` once per name ever (`.examples-copied`
+    there, as the Pen presets). They are made by `DEV/textconv/kaleidotron-presets.py` from Rick's
+    kaleidotron `app.ron` (`pixelfx`, convert_method 7 / 8 / 9) + DRAW's own (`DRAW_PRESETS`); the
+    adjustments transfer exactly, the ANSI / ASCII options by a mapping (DITHER 0.3 x shade_amount,
+    DETAIL 0.7 + shade_detail ...), palettes / post FX / pixelate not at all. `TC_PRESET` +
+    `TC_PRESET_MOD` (`TC_mod` on any hand change; cleared when the kind changes), the list
+    `TC_list_box` / `TC_list_draw` under `P:LIST`, `TC_preset_save%` / `TC_preset_delete` ask via
+    `DRAW_message_box%` / `DRAW_input_box_ex$`. The dialog registers ~100 controls (BLOCKS view): `EXPL_MAXC` 192.
+- **Save** (R4-47, Rick 2026-12-08): `SAVE_image` (Ctrl+S) on a document whose file is text art
+  (`TM_is_text_save_ext%`: `.ans .asc .bin .xb .xbin .seq .txt .nfo .diz`) with a TEXTMODE layer
+  (`TM_save_slot%`: edited / current, else the first) writes it back through `SAVE_text_write%`
+  → `TM_export_file%`, before the sidecar branch (the cells are the content). `.tnd` is not
+  written: Ctrl+S asks, prefilled `.ans`. Save / Save As dialogs: `SAVE_dialog_filters$` adds a
+  TEXTMODE type (first when `TM_io_slot%`, default ext `.ans`), and a typed text-art name goes
+  to `SAVE_text_write%` + `SAVE_set_document_file`. `.txt .nfo .diz` = `TM_asc_stream$`, SAUCE
+  only when `TM_SAUCE(s)` has a record. `.xb` = `TM_xbin_stream$` (palette as 6-bit DAC, the
+  atlas's font when 8 wide, uncompressed pairs, iCE flag 8; SAUCE DataType 6, TInfo 0). The
+  central Ctrl+S / Ctrl+Shift+S forbid `CTX_TEXT_ACTIVE`, so `TM_keyboard%` fires actions
+  202 / 204 itself (edge slots 49 / 50). QA: `textmode-save.sh`.
+- **Export Selection** (R4-51, Rick 2026-12-08): `SAVE_selection` (Ctrl+Alt+S, action 205) on a
+  TEXTMODE layer (`SAVE_tm_sel_cells%`: `TM_io_slot%`, the TEXTMODE block while it is edited,
+  else the cells under the marquee - a marquee off the grid gives none) lists TEXTMODE first,
+  default `.ans`; a text-art name goes to `TM_export_cells%` (TEXTMODE-IO: the grid cut to the
+  rectangle for the call, `TM_export_file%`, then put back - SAUCE gets the block's size), an
+  image name exports the block's pixels (with no marquee the box comes from the cells). With
+  neither, it arms the marquee as before. While editing `TM_keyboard%` fires 205 itself (edge
+  slot 51). QA: `textmode-export-selection.sh`.
+- **Import Image as a stamp** (R4-50, Rick 2026-12-08): `IMPORT_image` (action 208) with
+  `TM_io_slot%` set lists TEXTMODE types first; a text-art file (`TM_is_text_art%` or `.seq`) goes
+  to `TM_stamp_file%` (TEXTMODE-IO: `ANS_parse_raw%` cells, or `TM_seq_grid$` - the `.seq`
+  printer factored out of `TM_import_seq%`, its trailing blank rows dropped -, colours through
+  `TM_nearest%` into the layer's palette), a picture to `TC_stamp_picture%` (GUI/TEXTCONV: the
+  CONVERT dialog with `TC_STAMP` = the slot - kind / font (`TM_font_idx%`) / palette (`TM_PAL`)
+  / iCE / a PETSCII TM_BG_ONE screen colour are the layer's, FIT = the picture at the font's
+  size shrunk into the layer's grid, the button reads STAMP; `TC_dialog%(0)` takes the picture
+  already in `TC_SRC`; the fixed options go back to the user's after). Both end in
+  `TM_stamp_block` (TEXTMODE-EDIT: editing begun when it was not, then `TM_float_up` - the
+  paste's float, stamp = TRUE: one undo step). PSD / Aseprite still come in as layers. QA:
+  `textmode-import-stamp.sh`.
+- **Thumbnails + preview** (R4-45): the Browser and the file dialogs draw text art through
+  FILE_DIALOG's host loader (`$LET FD_HAS_HOST_LOADER`, GUI/BROWSER.BI): `FD_HOST_is_image_ext%`
+  / `FD_HOST_load_image&` (GUI/BROWSER.BM) parse at most the **top 100 rows**
+  (`ANS_PARSE_ROW_CAP`, honoured by the stream / BIN / Tundra parsers via `ANS_row_limit%`) and
+  render them with `ANS_render_cells_image&`. The library then shrinks them **smooth** (area
+  average, `native/box_shrink.h` `gj_box_shrink` via `FD_shrink_smooth&`): a thumbnail is the
+  top square, and the preview pane keeps a shrunk copy at the size shown (`FD_PV_SMALL`).
+  QA: `textmode-open.sh` (every format by CLI, File > Open, the Browser's thumbnails, the
+  preview's 100-row cap + an antialiasing colour count).
+- **Import** (`[IMPORT]`, action 2810): `.ans .asc .nfo .diz .bin .xb .xbin .tnd .adf .idf .pcb
+  .ice .cia .lit` go through the ANSI importer (`ANS_parse_raw%`, INPUT/FILE-ANS.BM) into a new
+  layer named after the file. kaleidotron's readings (`~/git/kaleidotron`), in INPUT/FILE-BINANSI.BM:
+  - `.adf` ArtWorx `ANS_parse_adf%`: version byte, 64 x 3 DAC (the 16 used: slots 0-5, 20, 7,
+    56-63), a 256 x 16 font, 80-column pairs, iCE.
+  - `.idf` iCEDraw (`ANS_is_idf%`: 0x04 "1.4" / "1.5") `ANS_parse_idf%`: width = x2 + 1 (header
+    byte 9), a 1 starts a run (count at +2, pair at +4 / +5), font + 6-bit palette at the end.
+  - PCBoard `@Xbf` codes (`ANS_is_pcb%`: three or more) become SGR in the ANSI branch
+    (`ANS_pcb_to_ansi$`; `@CLS@`, `@@`). `.ice .cia .lit` are ANSI.
+  - `ANS_body$` strips SAUCE + COMNT + the 0x1A from the binary formats first.
+  - The file's own palette is used when it has one (`ANS_IMPORT_HASPAL`).
+  - The file's own font (XBIN / ADF / IDF, `ANS_IMPORT_GLYPHS`) is written by
+    `ANS_import_font_to_user%` to `<data>/FONTS/ANSI Imports/<name>.Fhh` (`ANS_IMPORT_FONTPATH`),
+    the list rescanned, and `TM_font_at_path$` makes it the layer's font. 512 glyphs: the first 256.
+    A rescan re-sorts FONT_LIST (an imported bitmap font joins tier 2, ahead of every system TTF
+    and any later-named bitmap font), so `FONT_LIST_scan` keeps each old index's name + path
+    (`FONT_LIST_OLD_KEY`) and `FONT_LIST_remap` re-points every live holder: text layers'
+    `fontIdx` + `TL_FONT_IDX`, the Text bar's selected / picked font, the text clipboard,
+    `SS_TEXT`, and drops the handle + char map caches. `.draw` files carry a font name table
+    (v32, `TOOLS/DRW` - re-pointed by name on load; QA `draw-font-names.sh`). Undo payloads
+    (`TEXT_LAYER_serialize$`) end with a "TFN1" block of the same names, re-pointed in
+    `TEXT_LAYER_deserialize` (`TEXT_LAYER_font_names$` / `_apply`), so an undo past a rescan
+    restores the right font. QA dump `TXTFONT slot chars |first char's font|default`.
+  - Else the SAUCE font (TInfoS) picks one (`TM_sauce_font$`, by prefix, must `TM_font_fits%`):
+    IBM VGA50 / EGA43 → QB64 8x8, IBM EGA → 8x14, IBM VGA → 8x16, Amiga Topaz 1 / 2, P0T-NOoDLE,
+    MicroKnight, mOsOul, C64 PETSCII unshifted / shifted. None for ATASCII. Else 8x8 / 8x16 from
+    the file.
+  - `ice` = SAUCE TFlags bit 0 or any bright BG; `nineCol` = letter spacing `10b` with an IBM (or
+    no) SAUCE font - Amiga / C64 fonts are 8 wide. The aspect bits are only stored.
+  - QA: `textmode-import-formats.sh` (fixtures made by python; a scratch `XDG_DATA_HOME`, since the
+    XBIN font is written to the data folder).
+  - The **whole SAUCE record** is kept on the layer (TITLE, AUTHOR, GROUP, DATE, DATATYPE,
+    FILETYPE, TINFO1-4, TFLAGS, FONT, COMMENTS, COMMENT1..n).
+- **Export** (`[EXPORT]`, 2811), by extension:
+  - `.ans`: SGR only where the colour changes, VGA → SGR order, bright FG `;1`, bright BG `;5`.
+    CR LF only after a row shorter than the grid. Characters ANSI acts on (7 8 9 10 13 26 27) go
+    out as spaces.
+  - `.asc`: plain text.
+  - `.bin`: char + attribute pairs, DataType 5, FileType = cols / 2.
+  - Each of these is followed by EOF (26) and SAUCE: the layer's fields plus the grid size, iCE /
+    letter spacing / aspect flags, and the font (default `IBM VGA` / `IBM VGA50`).
+- **PETSCII** (`TOOLS/TEXTMODE-IO.BM`):
+  - `.seq` **out**:
+    - CLR, then the case set (142 upper / 14 lower), then the rows.
+    - Colour codes are written only where the colour changes, RVS ON / OFF around reversed cells.
+      A short row ends in CR (which ends RVS); a full 40-column row wraps. Trailing blank rows are
+      left off. No SAUCE: a C=64 would print it.
+    - One screen colour: the BG most cells have. A cell on another BG goes out reversed in that
+      colour (exact when its FG is the screen colour).
+  - `.seq` **in**: printed the way a C=64 prints it.
+    - Colour codes, RVS, CR / 141, cursor keys 17 / 145 / 29 / 157, HOME 19, CLR 147, DEL 20, and
+      the case switches 14 / 142 (which pick the shifted / unshifted font).
+    - 40 columns; as many rows as were printed, 25 at least; light blue on blue to start.
+  - Screen code ↔ PETSCII: `TM_sc_petscii%` / `TM_petscii_sc%`. Colour codes: `TM_c64_code%` /
+    `TM_c64_col%`.
+- **`.bas`** (any layer): a standalone QB64-PE program — `CONST`s, palette DATA, the used glyphs
+  as hex bit rows taken from the font atlas (a 9 px cell's ninth column included), one DATA line
+  per row (`ccfb`; `-` = clear BG, `----` = empty cell) — that redraws the grid and SLEEPs.
+- **EDIT SAUCE** (2814): TITLE 35, AUTHOR 20, GROUP 20, DATE 8 (TODAY), FONT 22, COMMENT1-5 (64);
+  ICE, LETTER SPACING 8 / 9 PX, LEGACY ASPECT. Comment lines past the fifth are kept but not shown.
+  OK writes the fields, rebuilds TFlags, and applies iCE / 9 px to the layer.
+
+## QA dumps (the dock dump, `TMB_dump$`)
+
+| Line | Fields |
+|---|---|
+| `TMB` | on kind canvas fontSel ice nine dd editSlot |
+| `TMBC` | id x y w |
+| `TMBDD` | x y w h |
+| `TMBF` | x y w fits \|name (the Text bar's font button and font; fits -1 = TEXTMODE can draw it) |
+| `TMG` | slot cols rows cellW cellH kind ice nine curCol curRow \|font |
+| `TMR` | row \|cells (`.` blank, 32-126 as is, `#` other) |
+| `TMC` | col row ch fg bg flags (the cell **left** of the cursor) |
+| `TMF` | set row f1 f2 |
+| `TMSEL` | state c1 r1 c2 r2 float |
+| `TMFL` | active stamp blend c r |
+| `TMK` | fg bg (DRAW's FG / BG as layer indices) |
+| `TMPAL` | n RRGGBB... |
+| `TMTDF` | face rows |
+| `TMSA` | \|KEY=V\|... |
+
+The SAUCE dialog writes `<dump>.sauce` (`SAUCED open result focus ice nine aspect`,
+`SAUCEC name x y w h`). Drive file dialogs with `--option LAST_DIR_IMPORT=DIR`: type the name and
+press Return. For save, BackSpace x40 and type the full path.
+
+## Gotchas met here
+
+- QB64 names ignore case: an array `NEWIMG_LT_TILE` clashes with a SUB `NEWIMG_lt_tile`. `base` is
+  reserved. A failed `make` deletes DRAW.run, and Rick builds from the same checkout: build each
+  new routine straight away.
+- A TEXT_INPUT `placeholder` is `STRING * 128`, NUL-filled when unset, and draws as boxes. Set it to
+  `""`.
+- Building a long cell string by appending is quadratic. Preallocate with `SPACE$` and fill with
+  `MID$`.
+- Generated `.bas` files use CRLF line endings; a `sed` matching `^SLEEP$` misses them.
+
+## View (Rick 2026-12-07)
+
+- Home / End (`TM_key`): onto the row's first / last non-blank cell (`TM_row_first%` / `TM_row_last%`); pressed
+  there again (or on a blank row) the left / right edge.
+- `TM_fit_canvas` resizing the canvas (CANVAS / FONT / 9PX) ends with `ZOOM_reset`: 100 %, and a canvas
+  bigger than the view shows its top / left (an axis that fits keeps offset 0, centred on the window).
+- New Image: `TEXTMODE_9PX` sets `TMS.nineCol` (the next layer's); ANSI presets start 9PX at 720 x 400.
+- [TEXTMODE] on calls `PREVIEW_textmode_view` (`TM_on_defaults`): follow pointer off and the Preview fitted to the whole picture, the PabloDraw / Moebius overview. The Preview's own options (right-click: zoom, SMOOTH ZOOMED OUT, transparency fill) are in `GUI/PREVIEW.BM`; smooth = a box filter over at most 6 x 6 source pixels (`PREVIEW_smooth_put`, cached in `PVAA_IMG` by `PVAA_KEY` + `PREVIEW_SRC_GEN`) - `_PUTIMAGE _SMOOTH` does not filter software images.
+
+## External editors (Rick 2026-12-07)
+
+The Text bar's `[EDITOR...]` (`TMB_EDITOR` 10, action 2815 `TM_ACT_EDITOR`; code at the end of
+`TOOLS/TEXTMODE-IO.BM`, `TM_ed_*`). The list is one cfg string, `CFG.TEXTMODE_EDITORS` =
+`NAME|PATH;NAME|PATH` (`TM_ed_count%` / `_name$` / `_path$`, `TM_ed_put` rewrites it and saves;
+`|` and `;` are stripped from names / paths). A PATH may be a command on the PATH; `~/` is the home
+folder; a macOS `.app` opens with `open -a`. The layer is exported first (`TM_ed_file$`: the
+last `[EXPORT]` file, `TM_LAST_EXPORT(slot)`, when it is .ans / .asc / .bin / .seq, else
+`<cache>/TEXTMODE-EDIT/<layer name>.ans` - `.seq` for PETSCII), then started with `SHELL _DONTWAIT`.
+Click: none - ADD (file dialog, named by the file name) then open; one - open; several - the list
+(`DRAW_modal_menu%` "tmeditors"). Right-click (MOUSE.BM, before the FG / BG swatch toggles): the
+list + ADD EDITOR... (value 1000, only adds). `DRAW_MODAL_RPICK` makes the modal menu report a
+right-click on a row (`DRAW_MODAL_RIGHT`): a right-clicked editor gets "tmeditor" - EDIT EDITOR...
+(name, then path: input boxes) / DELETE. QA: `textmode-editors.sh` (fake editors that log their
+argument, a scratch `XDG_CACHE_HOME`).
+ARGS / ENV (R4-70, Rick 2026-12-08: like a KDE menu entry): an entry may be `NAME|PATH|ARGS|ENV`
+(`TM_edl_field$` 1-4; `TM_edl_put$` keeps an entry's args / env, `TM_edl_put_ex$` sets them; with
+both empty the entry is written `NAME|PATH` exactly as before). `TM_ed_launch pth, fn, args, envs`:
+`TM_ed_args_for$` puts the quoted file at `%f %F %u %U` (`%%` = %, other `%x` dropped; none: the
+file last, the old command), `TM_ed_env_prefix$` turns `NAME=VALUE` tokens (spaces apart, `""`
+around a value with spaces; a bad NAME is logged and left out) into `env 'N=V' ` (Linux / macOS),
+`--env 'N=V' ` after macOS `open` (an `.app`: the file via `open`, or in `--args` when ARGS place it)
+or `set "N=V"&& ` (Windows `start`). The command is `_LOGINFO`ged. Settings shows them as each
+editor's second row, ARGS / ENV boxes (`SETTINGS_tm_editor_more`, QA boxes `ED<k>ARGS` / `ED<k>ENV`;
+OK on an emptied box clears it, Cancel keeps it - `MB_STATE.result`). `textmode-editors.sh` 4.
+
+## Settings > TEXTMODE tab (Rick 2026-12-07)
+
+`SETTINGS_TAB_TEXTMODE` = 11 (`SETTINGS_render_textmode`, end of `GUI/SETTINGS-TABS.BM`; action
+2816 `TM_ACT_SETTINGS` "TEXTMODE: Settings..." opens it). It edits the shadow `SETTINGS_CFG`:
+- DEFAULT SAUCE: `TEXTMODE_SAUCE_AUTHOR` / `_GROUP` (20 chars) - `TM_new_defaults` writes them into a
+  new layer's SAUCE (`TM_start%`).
+- TEXTMODE EDITORS: two rows per `TEXTMODE_EDITORS` entry (`SETTINGS_tm_editor_row`: NAME / PATH boxes
+  ask with input boxes, `...` a file dialog, `X` deletes - `TM_edl_put$` on the shadow string; the
+  `TM_edl_*` helpers take the list as an argument so the tab and the button share them), `[ADD]`.
+- TEXTMODE DEFAULTS: what `[TEXTMODE]` on applies (`TM_on_defaults`, only from the toggle - New
+  Image sets `TMS.want` itself): `TEXTMODE_SHOW_CHARMAP`, `_CHARMAP_PAGES`, `_CHAR_GRID`,
+  `_CHAR_SNAP` only turn things ON (FALSE leaves them); `_9PX` sets the next ASCII / ANSI layer's
+  cells either way.
+- DEFAULT COLORS: `TEXTMODE_ANSI_FG/BG`, `_PETSCII_FG/BG` - KEEP (-1: DRAW's FG / BG stay) or a
+  palette index, swatches from `TM_HEX_EGA` / `TM_HEX_C64` (`TM_hex_rgb~&`).
+- CHARACTER MAP (R4-30, moved here from Panels / Fonts + Text): `CHARMAP_VISIBLE`,
+  `_CELLS_PER_ROW` (where a docked map starts; it then flows into its column's width - R4-29),
+  `_CELL_W/H`, `_CELL_PADDING`, `_TAB_CHARS`, `_MIN/MAX_FONT_SIZE`. Its Panel Scale stays with the
+  other panel scales (Panels). Dump `SETTMCM visible cellsPerRow`, boxes `CMVIS` / `CMCOLS`.
+`QA/DRAW.qa.cfg` is rebuilt from DRAW.cfg.default by the harness every launch, so the TEXTMODE
+tests pin `TEXTMODE_9PX=FALSE TEXTMODE_SHOW_CHARMAP=FALSE` and the four colours `-1` in their own
+`QA-OPTIONS`. Dump: `<dump>.settings`
+`SETTM author|group|charmap pages grid snap nine bgMode|aFg aBg pFg pBg|editors` and `SETTMB key x y w h`
+per box (viewport px; keys AUTHOR GROUP EDnNAME/PATH/BROWSE/DEL ADD CHARMAP PAGES CHARGRID
+CHARSNAP NINE AFGK AFG0..15 ...). QA `textmode-settings.sh`.
+
+## Delete / INSERT / OVERTYPE (Rick 2026-12-07)
+
+`TM_row_shift slot, c, r, d` (pure, `TOOLS/TEXTMODE.BM`, unit-tested): d -1 cell c goes and the row
+closes up (a blank cell at the end), d 1 a blank cell at c and the last one drops off. Delete with
+no block uses it (-1). `TM_INSERT_MODE` (editor-wide, the Insert key, `ASC(k, 2) = 82` in
+`TM_keyboard%`): `TM_put_char` shifts right first (typed keys, F-keys, the char map); Backspace
+closes the row up. TheDraw letters still overtype. The status bar (`GUI/STATUS.BM`) shows
+`TEXTMODE COL:c ROW:r INS|OVR` while a TEXTMODE layer is edited. Dump `TMINS insert`.
+
+## [CANVAS...]: any size (Rick 2026-12-07)
+
+`TMB_CSIZE` 11 on the Text bar, action 2817 `TM_ACT_CANVAS_SIZE` -> `TM_canvas_size_dialog%` (one
+input box, "160X100", like DRAW's own Resize Canvas; clamped to `TM_MAX_COLS` 400 / `TM_MAX_ROWS`
+2000 / `TM_CANVAS_MAX_PX` 16384 px). The size lives in TMS as `TM_CANVAS_CUSTOM` (3) + `TMS.cols` /
+`.rows` (`TM_canvas_cols%` / `_rows%` read it), so the next layer gets it too. With a layer being
+edited `TM_apply_grid s, 4`: `TM_resize` (top left kept, cells past a new edge dropped, new cells
+blank), the font kept, the canvas refitted; one undo step. Re-editing a layer of an odd size sets
+TMS to CUSTOM at its size (`TM_begin_edit`). The CANVAS dropdown still lists the 3 presets and
+shows the layer's own size when it is none of them. QA `textmode-canvas-size.sh`.
+
+## PETSCII BG modes (R4-24, Rick 2026-12-07)
+
+`TM(s).bgMode` (`TM_BG_FREE` 0 / `_ONE` 1 / `_ECM` 2) + `TM(s).scrBg` (`STRING * 4`: the screen
+colours $D021-$D024, palette indices; `TM_scr_bg%` / `TM_scr_bg_set`; power-on 6 1 2 3). A **view +
+export rule**, PETSCII only (`TM_bg_mode%` is FREE for any other kind): the cells keep the BG they
+store, and `TM_look_cell$` gives the cell as it shows - ONE: BG = scrBg 0; ECM: BG = the screen
+colour matching the stored BG (`TM_ecm_reg%`, none -> 0) and glyph `AND 63`; on ONE / ECM an empty
+cell is a space on the screen colour (nothing clear: a C=64 screen has no transparency).
+`TM_draw_cells`, `.seq` (`TM_main_bg%` = scrBg 0 off FREE) and `.bas` read cells through it.
+`TM_c64_screen_code%` = the code a real C=64 holds (ECM: glyph + register in the top 2 bits).
+`TM_bg_mode_set`: from FREE the screen colours come from the most used BGs (`TM_top_bgs$`, ties
+to the lower index). ONE: `TM_set_color` for BG (Ctrl+Left / Right, Alt+digits, the menu) sets
+scrBg 0 too - POKE 53281 - one undo step (`TM_NEW_LAYER` skips it while `TM_new_defaults` sets a
+new layer's colours); ECM: a BG that is no screen colour flashes a warning. Text bar `TMB_BGMODE`
+12 (dropdown, PETSCII only) + `TMB_SCREEN` 13 (ONE / ECM; `TM_screen_menu`: modals `tmscreen` ->
+`tmscreencol`), actions 2818-2820 `TM_ACT_BGMODE + mode`, 2821 `TM_ACT_SCREEN`. New layers:
+`TMS.bgMode` (cfg `TEXTMODE_PETSCII_BG_MODE`, read by `TM_on_defaults`; New Image `TEXTMODE_BG`
+FREE|ONE|ECM - the C=64 + PET presets say ONE; Settings > TEXTMODE's PETSCII BG buttons, SETTMB
+`BGM0-2`, the 6th SETTM bool). `.draw` / undo: the `TM02` block = TM01 + bgMode + scrBg
+(`TM_deserialize&` reads both). Dump `TMBG mode bg0 bg1 bg2 bg3`. QA `textmode-petscii-bg.sh`,
+unit cases in `textmode-unit.bas`.
+
+## Drawing tools draw half-blocks (R4-32, Rick 2026-12-07)
+
+"when i am on a textmode layer i would like all the drawing tools to work in text mode ... use halfblock mode for the tools like rect, circle, etc. like in moebius". `TOOLS/TEXTMODE-HB` (`TM_hb_`) + the pure model's half-block calls in `TOOLS/TEXTMODE`.
+
+- **Model (pure, unit-tested):** a cell is two "pixels", top and bottom. `TM_hb_get` reads a cell's halves (palette index, `TM_HB_CLEAR` = -1). A half-block glyph, a full block or a blank reads as its colours; any other glyph reads as its BG both halves, or its FG when FG = BG. `TM_hb_put` writes them in the fewest glyphs: both clear = an empty cell; one colour = full block; one clear = the half glyph on a clear BG (`TM_F_CLEARBG`); two colours = the one a BG can be (`TM_hb_bg_ok%`: 0-7, any with iCE / PETSCII) as the BG; two brights without iCE = the bottom dimmed (`AND 7`). `TM_hb_set%(slot, x, halfY, col)` = Moebius's `set_half_block`. The glyphs are `TM_HB_G(slot, TM_HB_UP / _DN / _FULL)`: CP437 223 / 220 / 219 from `TM_on`, or a PETSCII font's own codes found in its atlas (`TM_hb_glyphs`: top half all ink and bottom none, the reverse, all ink - a C=64's 226 / 98 / 160).
+- **Every tool, unchanged:** each tool draws pixels on the layer's grid image as it would on any layer, so symmetry, selections, brushes, fills, gradients, opacity and MyPaint all work. Then the stroke becomes half-blocks at commit: the pixel record subs (`HISTORY_record_shape_common` (rect / ellipse), `_line`, `_polyline` (polygon, bezier), `_fill`, `_brush` (brush, dot, spray, eraser, smart shapes, MyPaint)) call `TM_hb_commit%(layerSlot, beforeImg, label)` first. For a TEXTMODE layer it does the work, frees `beforeImg` and returns TRUE, so the pixel record is skipped. Per half-cell, comparing `beforeImg` against the layer image (rows that did not change are skipped): the half is painted when a changed pixel lies on its middle row or column, so a 1 px line between half centres is Moebius's line at half-block resolution. It is also painted when `1 / TM_HB_AREA_DIV` of its pixels changed. The colour is the changed pixel's: alpha < 128 = clear (the eraser), else `TM_nearest%`. Then `TM_changed` on the cells' box, one `HISTORY_record_textmode` step (none when `TM_content$` did not change), and `dirty` - the re-render replaces the stroke's pixels with the grid, so a stroke off the grid leaves nothing. `HISTORY_record_transform` / `_rasterize` are not hooked.
+- **Guards lifted:** `MOUSE_dispatch_tool_hold` / `_release` no longer say "Cannot draw on text layer" on a TEXTMODE layer (`TM_hb_slot%` = 0 keeps the guard for plain text layers). `TEXT_char_mode_on_text_layer%` is FALSE on one, because its cells are not the `TL_` stream.
+- **Pointer snap (R4-32c):** `TM_hb_snap%` (first in `MOUSE_input_handler`'s snap block, before the char grid / grid snaps; Ctrl+Shift skips it). For the drawing tools on a TEXTMODE layer it moves `MOUSE.X/Y` (and `FX/FY`) to the middle of the half under the pointer. Strokes then step a half at a time and shapes' corners sit in half centres. Fill uses `UNSNAPPED_X/Y` as always.
+- **QA:** dump `TMHG slot cols rows cellW cellH startX startY up dn full` + `TMHR row |cells` (two characters a cell: 0-F / `.` clear / `##` a glyph) for the current layer when it is a TEXTMODE layer, any tool (`TM_hb_dump$`). Test `textmode-halfblock.sh`: rect + undo / redo, a 45° line with no staircase, a snapped line from off-centre points, fill, eraser, ellipse, brush, a pixel layer leaving the cells alone, the live brush (halves while held, one undo step), a rect's held preview = its result, then (last, because the MyPaint palette docks in and moves the canvas) MyPaint live + one undo step - the test re-reads the geometry and starts the stroke where the canvas shows. Unit tests in `textmode-unit.bas` ("hb:").
+- **Live look (R4-32d).** The stroke shows as half-blocks while the button is down:
+  - **Freehand tools (brush, eraser, dot, spray, MyPaint):** `TM_hb_live_tick` runs after `MOUSE_dispatch_tool_hold` on every frame B1 is held. It hands the tool's own press snapshot (`BRUSH_HISTORY_BEFORE_IMG` with `BRUSH_HISTORY_LAYER%`, `DOT.` / `SPRAY.HISTORY_BEFORE_IMG`, MyPaint's `MYPAINT.beforeImg` + `layerSlot` while `MYPAINT.active`; R4-32f) to `TM_hb_live`. That runs the same diff as the commit, `TM_hb_convert%` (the commit's diff, split out), writes the cells, and marks the layer dirty, so the frame shows the grid instead of the pixels. The tool keeps painting onto the redrawn grid, and later frames convert the same halves to the same cells. The cells as the stroke began are kept in `TM_HB_LIVE_BEFORE`, keyed by layer slot, history id and snapshot handle, and reset on the press frame. `TM_hb_commit%` uses them as the undo step's "before", so a live stroke is still one step.
+  - **Shapes, lines, polygons, bezier and smart shapes:** these draw their preview into `SCREEN_render`'s canvas-sized `shpImg`. `TM_hb_quantize` (called before `TRANSPARENCY_paint_marked`, not for Move Brush) redraws that overlay as the cells will draw. It uses the same half rule, the layer's nearest palette colour, whole cells for one colour, and the font's own ▀ / ▄ ink rows (`TM_hb_ink_rows%`), because a VGA font's half blocks are not exactly half the cell. Nothing off the grid stays. The held preview and the landed shape are pixel-identical (QA).
+  - **Not live:** MyPaint (its own surface), fill (one click).

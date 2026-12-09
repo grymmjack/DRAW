@@ -22,6 +22,10 @@ NS_PRESETS="$NS_DIR/data/DRAW/NEW-IMAGE-PRESETS"
 printf "GIMP Palette\nName: QA Share\nColumns: 4\n#\n255   0   0 Red\n  0 255   0 Green\n  0   0 255 Blue\n255 255 255 White\n" > "$NS_DIR/data/DRAW/PALETTES/QA Share (4).GPL"
 NS_OLD_XDG_DATA="${XDG_DATA_HOME-__unset__}"
 export XDG_DATA_HOME="$NS_DIR/data"
+# DRAW_DATA_DIR moves the data folder on every OS (CORE/PATHS) - XDG_DATA_HOME alone is
+# Linux-only: Windows wrote the presets to %APPDATA% and never read the test's (2026-12-09)
+export DRAW_DATA_DIR="$NS_DIR/data/DRAW"
+command -v cygpath >/dev/null && DRAW_DATA_DIR=$(cygpath -w "$DRAW_DATA_DIR")
 draw_quit; draw_settle
 draw_launch 15
 wait_for 1.2 "DRAW up with a scratch data folder"
@@ -73,7 +77,11 @@ ni_pick() { # NAME - click the open list's row of that name (wheeling the list u
 # --- Share: EXPORT... a .nip + the files it uses DRAW doesn't ship; IMPORT... it back as a USER preset ---
 NS_SH="$NS_DIR/share"; mkdir -p "$NS_SH"
 cp "$DRAW_ROOT/ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/Amiga.png" "$NS_DIR/qa-ref.png"
-printf "WIDTH=40\nHEIGHT=30\nPALETTE=QA Share (4)\nREF_IMAGE=%s\nREF_OPACITY=45\nTOOL=LINE\nFONT=QB64 8x8\n" "$NS_DIR/qa-ref.png" > "$NS_PRESETS/QA Share.nip"
+# paths as DRAW reads them: an msys /tmp/... path means \tmp on the current drive to a
+# Windows DRAW, so the reference was never found or copied (2026-12-09)
+ns_nat() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+ns_same() { [[ "$(printf '%s' "$1" | tr -d '\r' | tr '\\' '/' | tr 'A-Z' 'a-z')" == "$(ns_nat "$2" | tr 'A-Z' 'a-z')" ]]; } # DRAW's PATH, bash PATH
+printf "WIDTH=40\nHEIGHT=30\nPALETTE=QA Share (4)\nREF_IMAGE=%s\nREF_OPACITY=45\nTOOL=LINE\nFONT=QB64 8x8\n" "$(ns_nat "$NS_DIR/qa-ref.png")" > "$NS_PRESETS/QA Share.nip"
 ni_name() { grep -m1 '^NEWIMG ' "$NI_F" 2>/dev/null | sed 's/.*|//'; }
 fd_type() { # PATH - the save dialog: replace its file name with PATH, Enter
     key End; for _ in $(seq 1 40); do key BackSpace; done
@@ -105,7 +113,7 @@ mv "$NS_SH/QA Share (4).GPL" "$NS_SH/QA Moved (4).GPL"; sed -i 's/^PALETTE=.*/PA
 ni_click IMPORT; wait_for 1.0 "the open dialog"
 fd_pick "QA Shared.nip"
 NS_I="$NS_PRESETS/QA Shared.nip"
-if [[ -f "$NS_I" && -f "$NS_PRESETS/qa-ref.png" && -f "$NS_DIR/data/DRAW/PALETTES/QA Moved (4).GPL" ]] && grep -qF "REF_IMAGE=$NS_PRESETS/qa-ref.png" "$NS_I"; then
+if [[ -f "$NS_I" && -f "$NS_PRESETS/qa-ref.png" && -f "$NS_DIR/data/DRAW/PALETTES/QA Moved (4).GPL" ]] && ns_same "$(grep -m1 '^REF_IMAGE=' "$NS_I" | sed 's/^REF_IMAGE=//')" "$NS_PRESETS/qa-ref.png"; then
     pass "IMPORT: QA Shared in the USER presets, the reference image beside it (path made whole), the palette installed"
 else
     fail "import: [$(/bin/ls "$NS_PRESETS" | tr '\n' ',')] [$(/bin/ls "$NS_DIR/data/DRAW/PALETTES" | tr '\n' ',')] $(grep '^REF_IMAGE' "$NS_I" 2>/dev/null)"
@@ -119,7 +127,7 @@ screenshot "new-image-setup-import-clash"
 key Escape; wait_for 0.6 "No"; ni_read
 [[ "$NI_OPEN" == 1 && -f "$NS_I" && "$(stat -c %Y "$NS_I")" == "$NS_M0" ]] && pass "IMPORT again: the name is taken - it asks; No leaves the preset as it was" || fail "clash: open $NI_OPEN mtime $(stat -c %Y "$NS_I") / $NS_M0"
 ni_click OK
-[[ "$(ns_get REF_IMAGE) $(ns_get TOOL)" == "$NS_PRESETS/qa-ref.png LINE" ]] && pass "OK: the imported setup applied" || fail "import applied: $(ns_get REF_IMAGE) $(ns_get TOOL)"
+ns_same "$(ns_get REF_IMAGE)" "$NS_PRESETS/qa-ref.png" && [[ "$(ns_get TOOL)" == LINE ]] && pass "OK: the imported setup applied" || fail "import applied: $(ns_get REF_IMAGE) $(ns_get TOOL)"
 ni_open; ni_rclick OPT:REF_IMAGE; ni_click OPT:TOOL; ni_pick BRUSH; ni_click OK
 rm -f "$NS_PRESETS/QA Share.nip" "$NS_PRESETS/QA Shared.nip"
 
@@ -127,5 +135,6 @@ assert_no_crash
 
 draw_quit; draw_settle
 if [[ "$NS_OLD_XDG_DATA" == __unset__ ]]; then unset XDG_DATA_HOME; else export XDG_DATA_HOME="$NS_OLD_XDG_DATA"; fi
+unset DRAW_DATA_DIR
 rm -rf "$NS_DIR" "$NI_F"
 info "=== NEW IMAGE: share presets: done ==="

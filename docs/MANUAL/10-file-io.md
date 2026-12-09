@@ -10,13 +10,15 @@
 
 ### New image (File → New…, `Ctrl+N`)
 
-File → New first asks about unsaved changes, then opens the **NEW IMAGE** dialog. The tabs of tiles are on the left; on the right are the CANVAS settings and three columns that set up how you will draw (see *Setting up the drawing* below). A preset can hold all of it. If the dialog doesn't fit your window, the columns scroll.
+File → New first asks about unsaved changes, then opens the **NEW IMAGE** dialog. The tabs of tiles are on the left; on the right are the CANVAS settings and three columns that set up how you will draw (see *Setting up the drawing* below). A preset can hold all of it. If the dialog doesn't fit your window, the columns scroll. The tile list scrolls too: its last row peeks in at the edge to show there is more.
+
+The dialog opens by itself when DRAW starts (with no file to open). Untick **SHOW ON STARTUP**, beside OK, to start on a blank canvas instead; it is also in Settings → General (*Show New Image on Startup*, `NEW_IMAGE_ON_STARTUP` in DRAW.cfg).
 
 | Part | What it does |
 | --- | --- |
 | Tabs (left) | **COMMON**: the size tiles. **SYSTEMS**: set-ups for old computers and consoles. **QB**: the QBasic / QB64 `SCREEN` modes. **USER**: your saved presets. The dialog opens on the tab you used last. |
 | Size tiles (COMMON) | 16×16 up to 3840×2160. Click one to set WIDTH and HEIGHT; double-click to make the image straight away. The tile matching the size you have typed lights up. |
-| SYSTEMS | One tile per machine, a picture of it with its size under it (hover for its name): ANSI 80×25 / 80×50, Apple ][ lores / hires, Mac Classic, Atari 2600 / 400 / 800, Atari ST low / medium / high, Amiga lores (PAL, NTSC) and Workbench, BBC Micro, C=64 hires / multicolor, C=64 PETSCII, PET PETSCII, VIC-20, Teletext, ZX Spectrum, Amstrad CPC, CGA, EGA modes 1–4 (QBasic `SCREEN 7`–`10`), VGA, SVGA, Game Boy, NES, SNES, Genesis, MSX, PICO-8 and TIC-80. Clicking one sets the size, palette, pixel shape and grid it needs (the C=64 multicolor tile: 320×200, 2X1 wide pixels, the C=64 palette); the hint line says what it is. BG COLOR, # FRAMES and # LAYERS stay as you set them. Double-click to make the image straight away. Machines with no fixed palette (Amiga lores, SNES, Genesis) keep your current one. The text-mode ones (ANSI 80×25 / 80×50, C=64 PETSCII, PET PETSCII) also pick the Text tool in Character Mode with their font (QB64's 8×16 / 8×8, PETSCII, the PET's PETSCII), the character map and grid, and their colours: gray on EGA, light blue on C=64 blue, PET green on black. |
+| SYSTEMS | One tile per machine: a short name across the top (ANSI TEXT, APPLE ][ LO, C=64 PETSCII, EGA 1 …), a picture of it, and its size under it as `640x400` (hover for the full name; a machine with no picture yet shows its name instead): ANSI 80×25 / 80×50, Apple ][ lores / hires, Mac Classic, Atari 2600 / 400 / 800, Atari ST low / medium / high, Amiga lores (PAL, NTSC) and Workbench, BBC Micro, C=64 hires / multicolor, C=64 PETSCII, PET PETSCII, VIC-20, Teletext, ZX Spectrum, Amstrad CPC, CGA, EGA modes 1–4 (QBasic `SCREEN 7`–`10`), VGA, SVGA, Game Boy, NES, SNES, Genesis, MSX, PICO-8 and TIC-80. Clicking one sets the size, palette, pixel shape and grid it needs (the C=64 multicolor tile: 320×200, 2X1 wide pixels, the C=64 palette); the hint line says what it is. BG COLOR, # FRAMES and # LAYERS stay as you set them. Double-click to make the image straight away. Machines with no fixed palette (Amiga lores, SNES, Genesis) keep your current one. The text-mode ones (ANSI 80×25 / 80×50, C=64 PETSCII, PET PETSCII) also pick the Text tool with **TEXTMODE** on (ANSI 80×25 / 80×50 or PETSCII 40×25, so the first click on the canvas makes a cell-grid layer; see *TEXTMODE ART* in chapter 7), in Character Mode with their font (QB64's 8×16 / 8×8, PETSCII, the PET's PETSCII), the character map and grid, and their colours: gray on EGA, light blue on C=64 blue, PET green on black. |
 | QB | One tile per `SCREEN` mode QB64 has: `SCREEN 0` text (80×25, 40×25, 80×50), 1, 2, 7, 8, 9, 10, 11, 12 and 13. Each sets the mode's size and palette (`SCREEN 13`: 320×200, VGA's 256 colors), with the grid set to its character cell (8×8, 8×14 or 8×16; shown for the text modes) so text and `LOCATE` positions line up. Click to load, double-click to make. |
 | USER | Your saved presets as tiles: click to load one, double-click to make it. |
 | WIDTH / HEIGHT | 1 – 4096 pixels. The **chain** icon beside WIDTH links them: change one and the other follows the shape they had when you linked them. The **flip** icon beside HEIGHT swaps them (portrait ↔ landscape). |
@@ -34,7 +36,7 @@ File → New first asks about unsaved changes, then opens the **NEW IMAGE** dial
 
 **Number fields:** type in them, Tab / Shift+Tab to move between them, the wheel nudges by 1 (Shift: 10), and a middle-click puts a field back to the value it opened with. Values out of range are pulled into range when you leave the field.
 
-**Presets:** type a name in the PRESET field and click **SAVE** to keep every setting under that name: the canvas and the whole setup (every option in the three columns, as set or as DRAW has it now). The **▼** at the end of the name field lists your presets, and so does the **USER** tab: pick one to fill the dialog. Picking a SYSTEMS tile puts its name in the field, so SAVE keeps your own copy of it (with your BG, frames and layers). **DELETE** deletes the named preset (it asks first). A preset named **DEFAULT** is what the dialog opens with, so save your usual setup under DEFAULT to make it the starting point; delete it to go back to DRAW's own defaults (`DEFAULT_CANVAS_SIZE_W/H`, `DEFAULT_LAYER_BG_COLOR`). Presets are small text files in the `NEW-IMAGE-PRESETS` folder of DRAW's data folder (`DRAW --dir-data`). The SYSTEMS and QB tiles are the same kind of file, shipped in `ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/` and `.../QB/` (with a `NAME=` and a `NOTE=` line for the tile and its hint, and for SYSTEMS an `ICON=` line naming its picture in the theme's `IMAGES/NEW-IMAGE/SYSTEMS/` folder).
+**Presets:** type a name in the PRESET field and click **SAVE** to keep every setting under that name: the canvas and the whole setup (every option in the three columns, as set or as DRAW has it now). The **▼** at the end of the name field lists your presets, and so does the **USER** tab: pick one to fill the dialog. Picking a SYSTEMS tile puts its name in the field, so SAVE keeps your own copy of it (with your BG, frames and layers). **DELETE** deletes the named preset (it asks first). A preset named **DEFAULT** is what the dialog opens with, so save your usual setup under DEFAULT to make it the starting point; delete it to go back to DRAW's own defaults (`DEFAULT_CANVAS_SIZE_W/H`, `DEFAULT_LAYER_BG_COLOR`). Presets are small text files in the `NEW-IMAGE-PRESETS` folder of DRAW's data folder (`DRAW --dir-data`). The SYSTEMS and QB tiles are the same kind of file, shipped in `ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/` and `.../QB/` (with a `NAME=` and a `NOTE=` line for the tile and its hint, and for SYSTEMS a `SHORT=` line for the tile's caption and an `ICON=` line naming its picture in the theme's `IMAGES/NEW-IMAGE/SYSTEMS/` folder).
 
 The grid settings apply to the grid itself (as if you had set them from the Drawer or Settings) and are remembered; SHOW turns the grid on or off for the new image (View → Grid, `'`, still toggles it afterwards). A preset keeps all of it: palette (by its file name, e.g. `PALETTE=EGA (16)`), `PIXEL=1X1` / `2X1` and `GRID_SHOW=1` / `0` are lines of the preset file like the rest.
 
@@ -55,9 +57,9 @@ A small mark beside a row's name means OK will change something there (a value y
 | CHARACTERS | The character grid SHOW / SNAP and the Character Map SHOW, sized to the Text tool's font. |
 | TOOLS | **START WITH**: the tool the image starts with (any of 24, the marquee variants and smart shapes too). **BRUSH SIZE** (odd sizes, 1 – 101), **SHAPE** (round, square, /, \), **EDGES**: anti-aliased or pixel perfect (one or the other). |
 | PAINT | **MODE**: brush, pattern or gradient, with the Drawer's **BRUSH BIN**, **PATTERN** and **GRADIENT** to start on (a small picture of each beside its number; PATTERN has **TILE**, for images up to 512 × 512). **MYPAINT**: the MyPaint brush. **FILL**: Adjust and grid-cell fill. |
-| TEXT | The Text tool, ready for typing: **FONT** (or **RANDOM**, a different font each time), **SIZE** (TrueType fonts; bitmap fonts keep their own) and **AA**, **STYLE** B / I / U / S, **ALIGN**, **SPACING** (MONO, and **CHARACTERS**: Character Mode, which turns the character grid, snap and the map on with it), **OUTLINE** and **SHADOW** with their colors, size and offset. New text uses the FG / BG colors. |
+| TEXT | The Text tool, ready for typing: **FONT** (or **RANDOM**, a different font each time), **SIZE** (TrueType fonts; bitmap fonts keep their own) and **AA**, **STYLE** B / I / U / S, **ALIGN**, **SPACING** (MONO, and **CHARACTERS**: Character Mode, which turns the character grid, snap and the map on with it), **OUTLINE** and **SHADOW** with their colors, size and offset. **TEXTMODE** with its kind (ASCII / ANSI / PETSCII) and **TM CANVAS** (80X25 / 80X50 / 40X25): the Text bar's TEXTMODE controls, so a click on the canvas makes a cell-grid layer. New text uses the FG / BG colors. |
 
-The shipped setups use this. **ANSI 80×25 / 80×50** start on the Text tool in Character Mode, using the CP437 font *QB64 8x16* / *8x8*, with the Character Map open and the character grid shown and snapped, light grey on black. Each **QB** `SCREEN` mode sets its own font: *QB64 8x8*, *8x14* or *8x16*. A preset sets up only the options it names. Picking another preset starts again from DRAW's current state, so the ANSI setup never carries over into the next tile you click.
+The shipped setups use this. **ANSI 80×25 / 80×50** start on the Text tool in Character Mode, using the CP437 font *QB64 8x16* / *8x8*, with the Character Map open and the character grid shown and snapped, light grey on black. Each **QB** `SCREEN` mode sets its own font: *QB64 8x8*, *8x14* or *8x16*. A preset sets up only the options it names. Picking another preset starts again from DRAW's current state, so the ANSI setup never carries over into the next tile you click. The other SYSTEMS presets, and the QB graphics modes (`SCREEN 1`–`13`), turn Character Mode, the character grid, its snap and TEXTMODE off, so text-mode work doesn't leave a pixel-art canvas snapping to character cells. On COMMON, the four sprite squares (16, 32, 64, 128) start with only the pixel grid: no grid, no grid snap, no transparency checks, no character grid and no TEXTMODE.
 
 **Sharing presets:** **EXPORT…** (on the PRESET row) writes the dialog as a `.nip` file wherever you choose. It also copies the files the preset uses that DRAW doesn't ship (the reference image, your own palette, a font you installed yourself), so the folder works on another machine. **IMPORT…** adds such a `.nip` to your USER presets and loads it. It puts the files from beside it where DRAW looks for them (the reference image with your presets, the palette in your palettes, the font in your fonts). If you already have a preset of that name, it asks before replacing it.
 
@@ -75,7 +77,7 @@ The dialog's icons are their own black-and-white images in the theme's `IMAGES/N
 | Photoshop (`.psd`) | File → Open Photoshop |
 | DeluxePaint (`.lbm` / `.iff`, ILBM or PBM) with cycle ranges | `Ctrl+O`, or File → Color Cycling → Open DeluxePaint / GrafX2 File |
 | GrafX2 GIF with cycle ranges | `Ctrl+O` (the ranges come along automatically) |
-| Import Image (oversized, interactive placement) | File → Import Image |
+| Import Image (oversized, interactive placement) | File → Import Image (on a TEXTMODE layer: a stamp of cells — see *TEXTMODE art* in chapter 7) |
 | Drag a file onto the window | See *Drag and drop* below |
 | Command-line argument | `DRAW path/to/file.draw` |
 
@@ -105,7 +107,7 @@ Drag a file from your desktop or file manager onto DRAW. Where you let go decide
 | Save | `Ctrl+S` | Silent resave to current path. See *Saving an image you opened* below. |
 | Save As… | `Ctrl+Shift+S` | Prompt for new name and format. |
 | Flatten & Save | `Ctrl+Alt+Shift+S` | Write the merged image back to the file you opened (or last saved), in the same format — no layers kept, no `.draw`. Asks for a name only for an untitled document, a `.draw` project, or a format DRAW cannot write (PSD, Aseprite, LBM, ANSI). |
-| Export Selection | `Ctrl+Alt+S` | Save just the selected region. |
+| Export Selection | `Ctrl+Alt+S` | Save just the selected region. On a TEXTMODE layer the selected cells (the block, or the cells under the marquee) can go out as text art — `.ans` is the default. |
 | Export Layer as PNG | Layer menu | One-click per-layer PNG. |
 | Export Layers… | File menu | Every layer as its own file, named after the layer — see *Export Layers* below. |
 | Export Brush as PNG | `F12` | Current custom brush. |
@@ -120,7 +122,8 @@ Whatever way you open a file — File → Open, Recent Files, the command line (
 | `art.draw` | `art.draw` |
 | `art.png` | `art.png`, with your layers hidden inside (it is still a normal PNG everywhere else) |
 | `art.gif` / `.bmp` / `.jpg` / `.tga` / `.qoi` / `.ico` / `.hdr` | **Save .draw Beside Images** on (default): `art.draw` next to it, `art.gif` untouched.<br>Off: `art.gif` itself, flattened, in its own format (an animated GIF opened as frames is written back as an animated GIF). |
-| `art.psd` / `.aseprite` / `.lbm` / `.ans` | **on:** `art.draw` next to it. **Off:** asks where to save (DRAW cannot write these formats). |
+| `art.psd` / `.aseprite` / `.lbm` | **on:** `art.draw` next to it. **Off:** asks where to save (DRAW cannot write these formats). |
+| `art.ans` / `.asc` / `.bin` / `.xb` / `.txt` / `.nfo` / `.diz` (a TEXTMODE layer) | Either way: the text art itself (see *Saving text art*). |
 
 The setting is in **Settings → General → Saving**, or `SAVE_DRAW_SIDECAR=TRUE/FALSE` in `DRAW.cfg` (`--option SAVE_DRAW_SIDECAR=FALSE` for one run).
 
@@ -320,7 +323,28 @@ If an **XBIN** carries an embedded **font** or a custom **palette**, the dialog 
 - **Import font** writes the font to `FONTS/ANSI Imports/` so it appears as a bitmap font for the Text tool.
 - **Import palette** writes a `.GPL` into your user palettes and refreshes the picker.
 
-You can also open ANSI art straight from the command line: `./DRAW.run artwork.xb`.
+### Opening text art (**File → Open**)
+
+**File → Open** opens `.ans` `.xb` `.xbin` `.bin` `.tnd` `.asc` `.nfo` `.diz` and `.txt` as **text**: a new document holding one editable TEXTMODE layer, sized to the art, instead of pixels. C=64 **PETSCII** opens the same way: a `.seq` file (40 columns, as a C=64 prints it) and a **Petmate** `.petmate` file (its screens stacked one under the other, in its upper or lower case set) become a PETSCII layer in the C=64 font and colours. Choose the **TEXTMODE** filter in the dialog to list only these; **ALL SUPPORTED** lists them with the images. The same happens when you open one from the command line (`./DRAW.run artwork.xb`), drop one on DRAW, or open one from the Browser. A very long text file opens cut to the most rows a TEXTMODE layer holds, and DRAW says so.
+
+The Browser and the file dialogs show these files as **thumbnails**, and the preview pane shows them too. Each is drawn from the file's top 100 rows at most, so a 100,000-line `.txt` previews as fast as a short one. The pictures are shrunk smoothly (antialiased), so the text stays readable.
+
+### Saving text art (**File → Save**)
+
+A document opened from text art saves back as text art: **Ctrl+S** writes the TEXTMODE layer to the same file, in its format. This works while you are typing in the layer too. The **.draw sidecar** setting does not apply here, because the text file holds everything the layer has.
+
+- `.ans`: ANSI with a SAUCE record.
+- `.asc`: plain text with a SAUCE record.
+- `.bin`: Binary Text with a SAUCE record.
+- `.xb`: XBIN, with the layer's palette and its font (when the font is 8 pixels wide) and a SAUCE record.
+- `.seq`: C=64 PETSCII, the codes a C=64 prints the screen with.
+- `.petmate`: a Petmate project with one screen, its character set and screen colour; cells on another background are written in reverse.
+- `.txt`, `.nfo`, `.diz`: plain text. They get a SAUCE record only when the layer has one, because the file came with it or you used EDIT SAUCE.
+- `.tnd`: DRAW cannot write TundraDraw. Ctrl+S asks for a name, with `.ans` filled in.
+
+**Save As** lists a **TEXTMODE** file type when the document has a TEXTMODE layer, and lists it first when that layer is the current one. Type a name ending in one of the types above. If the document has other layers, they are not in the text file. The status line says so; save a `.draw` to keep them.
+
+To get text art as **pixels** instead, use **File → Import ANSI…** (above).
 
 ### Exporting ANSI (**File → Export ANSI…**)
 

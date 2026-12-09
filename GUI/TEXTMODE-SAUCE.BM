@@ -1,0 +1,374 @@
+''
+' DRAW - GUI/TEXTMODE-SAUCE.BM
+' =============================================================================
+' EDIT SAUCE (the Text bar's [EDIT SAUCE], action TM_ACT_SAUCE): a TEXTMODE
+' layer's SAUCE record - what an export writes after the art - in a dialog
+' styled as Settings (the Export Layers dialog's widgets: EXPL_check%,
+' EXPL_group%, EXPL_button, the field theme). Filled from the layer: an
+' imported file's own record, else empty. TEXTMODE-SAUCE.BI.
+' =============================================================================
+$INCLUDEONCE
+
+''
+' Edit the TEXTMODE layer's SAUCE (the one being edited, else the current
+' layer). OK writes the fields, iCE, 8 / 9 px and the aspect flag onto the
+' layer (one undo step); CANCEL / Esc leaves it as it was.
+SUB TM_sauce_dialog
+    DIM s AS INTEGER, li AS INTEGER, ctx AS DIALOG_CTX, k AS LONG, f AS INTEGER, i AS INTEGER, n AS INTEGER
+    DIM hov AS INTEGER, nm AS STRING, foc AS INTEGER, shiftDown AS INTEGER, oldDest AS LONG, oldFont AS LONG
+    DIM ice AS INTEGER, nine AS INTEGER, aspect AS INTEGER, tf AS INTEGER, before AS STRING, after AS STRING
+    DIM hint AS STRING, qa AS STRING, qaWas AS STRING, extra AS STRING, t AS STRING, editing AS INTEGER
+    s = TM_io_slot%
+    IF s = 0 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "EDIT SAUCE", "Edit a TEXTMODE layer (or pick one in the Layers panel) to edit its SAUCE."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    li = TM_slot_layer%(s)
+    editing = (TM_edit_slot% = s)
+    TM_float_drop
+    tf = VAL(TM_sauce_get$(s, "TFLAGS"))
+    ice = (TM(s).ice <> 0): nine = (TM(s).nineCol <> 0): aspect = ((tf \ 8) AND 3) = 1
+    n = VAL(TM_sauce_get$(s, "COMMENTS"))
+    FOR i = TMSD_C_SHOWN + 1 TO n ' lines past the shown ones are kept as they are
+        extra = extra + TM_sauce_get$(s, "COMMENT" + _TRIM$(STR$(i))) + CHR$(10)
+    NEXT i
+
+    TMSD_LAST_RESULT = 0
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, TMSD_W, 400
+    TMSD_IS_OPEN = TRUE
+    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+
+    ' --- the text fields (TEXT_INPUT) in DRAW's theme font, as Export Layers' ---
+    DIM tiOldId AS INTEGER, tiOldW AS INTEGER, tiOldH AS INTEGER, tiFont AS LONG, tiSize AS INTEGER, tiW AS INTEGER, tiH AS INTEGER, probe AS LONG
+    tiOldId = TI_fontID: tiOldW = TI_fontW: tiOldH = TI_fontH
+    tiSize = THEME.GLOBAL_FONT_SIZE%
+    IF tiSize < 1 THEN tiSize = 8
+    tiFont = _LOADFONT(THEME_font_path$(THEME.GLOBAL_FONT_FILE$), tiSize, "DONTBLEND")
+    IF tiFont > 0 THEN
+        probe = _FONT
+        _FONT tiFont
+        tiW = _PRINTWIDTH("n")
+        tiH = _FONTHEIGHT(tiFont)
+        IF probe > 0 THEN _FONT probe
+    END IF
+    IF tiFont <= 0 _ORELSE tiW < 1 _ORELSE tiH < 1 THEN
+        IF tiFont > 0 THEN _FREEFONT tiFont
+        tiFont = 8: tiW = 8: tiH = 8
+    END IF
+    TI_set_font 8, tiW, tiH
+    FOR f = 1 TO TMSD_F_COUNT
+        TMSD_FX(f) = -1000: TMSD_FY(f) = -1000: TMSD_FW(f) = 44
+        TMSD_TI(f) = TI_create%(TMSD_FX(f), TMSD_FY(f), TMSD_FW(f), EXPL_BOX + 1)
+        IF TMSD_TI(f) > 0 THEN
+            TI_inputs(TMSD_TI(f)).multiline = FALSE
+            TI_inputs(TMSD_TI(f)).proportional = TRUE
+            TI_inputs(TMSD_TI(f)).maxLen = TMSD_len%(f)
+            TI_inputs(TMSD_TI(f)).placeholder = "" ' (a STRING * 128: unset it is 128 NULs, drawn as boxes)
+            NEWIMG_field_theme TMSD_TI(f), tiFont, tiW, tiH
+            TI_set_text TMSD_TI(f), TM_sauce_get$(s, TMSD_key$(f))
+        END IF
+    NEXT f
+    IF TMSD_TI(TMSD_F_DATE) > 0 THEN TI_inputs(TMSD_TI(TMSD_F_DATE)).placeholder = "YYYYMMDD"
+    IF TMSD_TI(TMSD_F_FONT) > 0 THEN TI_inputs(TMSD_TI(TMSD_F_FONT)).placeholder = _IIF(TM(s).cellH = 8, "IBM VGA50", "IBM VGA")
+    IF TMSD_TI(TMSD_F_TITLE) > 0 THEN TI_set_focus TMSD_TI(TMSD_F_TITLE): TI_select_all TMSD_TI(TMSD_F_TITLE)
+
+    ' --- the size: the layout's own height (one draw to measure it) ---
+    oldDest = _DEST: _DEST ctx.imgHandle: TMSD_layout ctx, ice, nine, aspect, n, "": _DEST oldDest
+    IF TMSD_H <> ctx.h THEN
+        _FREEIMAGE ctx.imgHandle
+        ctx.h = TMSD_H
+        ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
+        ctx.y = (SCRN.h& - ctx.h) \ 2
+        IF ctx.y < 0 THEN ctx.y = 0
+        oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    END IF
+
+    DO
+        DIALOG_poll_mouse ctx
+        TI_tick
+        shiftDown = (_KEYDOWN(100303) <> 0 _ORELSE _KEYDOWN(100304) <> 0)
+
+        ' ===== keys =====
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            foc = TMSD_focused%
+            IF k = 9 _ORELSE k = 3840 THEN ' Tab / Shift+Tab: the next / previous field
+                IF shiftDown _ORELSE k = 3840 THEN f = foc - 1 ELSE f = foc + 1
+                IF f < 1 THEN f = TMSD_F_COUNT
+                IF f > TMSD_F_COUNT THEN f = 1
+                IF TMSD_TI(f) > 0 THEN TI_set_focus TMSD_TI(f): TI_select_all TMSD_TI(f)
+                k = 0
+            END IF
+            IF k = 13 THEN ctx.done = TRUE: ctx.result = TRUE: k = 0
+            IF k = 27 THEN ctx.done = TRUE: ctx.result = FALSE: k = 0
+            IF k <> 0 _ANDALSO foc > 0 THEN
+                IF foc = TMSD_F_DATE _ANDALSO k >= 32 _ANDALSO k <= 126 _ANDALSO (k < 48 _ORELSE k > 57) THEN k = 0 ' (digits only)
+                IF k <> 0 THEN i = TI_process_key%(k)
+            END IF
+        LOOP
+
+        ' ===== mouse =====
+        hov = EXPL_at%(ctx.mx, ctx.my)
+        nm = "": IF hov THEN nm = EXPL_CNM(hov)
+        TI_process_mouse ctx.mx, ctx.my, ctx.justClicked
+        IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
+        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO ctx.done = 0 THEN
+            ctx.justClicked = FALSE
+            SELECT CASE nm
+                CASE "ICE": ice = NOT ice
+                CASE "LS:8": nine = FALSE
+                CASE "LS:9": nine = TRUE
+                CASE "ASPECT": aspect = NOT aspect
+                CASE "TODAY"
+                    IF TMSD_TI(TMSD_F_DATE) > 0 THEN TI_set_text TMSD_TI(TMSD_F_DATE), MID$(DATE$, 7, 4) + LEFT$(DATE$, 2) + MID$(DATE$, 4, 2)
+                CASE "OK": ctx.done = TRUE: ctx.result = TRUE
+                CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+            END SELECT
+        END IF
+
+        ' ===== the hint line =====
+        hint = ""
+        IF hov > 0 THEN hint = TMSD_hint$(nm)
+
+        ' ===== draw =====
+        DIALOG_draw_frame ctx, "EDIT SAUCE"
+        _FONT ctx.fontH
+        DIALOG_draw_close ctx
+        TMSD_layout ctx, ice, nine, aspect, n, hint
+        oldFont = _FONT
+        _FONT tiFont
+        FOR f = 1 TO TMSD_F_COUNT
+            IF TMSD_TI(f) > 0 _ANDALSO TMSD_FX(f) >= 0 THEN TI_render TMSD_TI(f), 0, 0
+        NEXT f
+        _FONT oldFont
+
+        ' --- QA (DOCK_DUMP): <dump>.sauce ---
+        IF LEN(DOCK_DUMP_PATH) THEN
+            qa = TMSD_qa_lines$(ctx, ice, nine, aspect)
+            IF qa <> qaWas THEN TMSD_qa_write qa: qaWas = qa
+        END IF
+
+        DIALOG_blit ctx
+        _LIMIT CFG.FPS_DIALOG%
+    LOOP UNTIL ctx.done
+
+    IF ctx.result THEN
+        before = TM_content$(s)
+        IF editing THEN TEXT_UNDO_push
+        FOR f = 1 TO TMSD_F_COMMENT1 - 1
+            IF TMSD_TI(f) > 0 THEN TM_sauce_set s, TMSD_key$(f), _TRIM$(TI_get_text$(TMSD_TI(f)))
+        NEXT f
+        ' the comments: the shown lines + the kept ones, empty lines off the end
+        t = ""
+        FOR f = TMSD_F_COMMENT1 TO TMSD_F_COUNT
+            IF TMSD_TI(f) > 0 THEN t = t + RTRIM$(TI_get_text$(TMSD_TI(f))) + CHR$(10)
+        NEXT f
+        t = t + extra
+        FOR i = 1 TO _MAX(n, TMSD_C_SHOWN): TM_sauce_set s, "COMMENT" + _TRIM$(STR$(i)), "": NEXT i
+        n = 0: i = 0
+        DO WHILE LEN(t)
+            f = INSTR(t, CHR$(10)): IF f = 0 THEN f = LEN(t) + 1
+            i = i + 1
+            TM_sauce_set s, "COMMENT" + _TRIM$(STR$(i)), LEFT$(t, f - 1)
+            IF LEN(LEFT$(t, f - 1)) THEN n = i
+            t = MID$(t, f + 1)
+        LOOP
+        FOR f = n + 1 TO i: TM_sauce_set s, "COMMENT" + _TRIM$(STR$(f)), "": NEXT f
+        TM_sauce_set s, "COMMENTS", _IIF(n > 0, _TRIM$(STR$(n)), "")
+        ' the flags: iCE, letter spacing 8 / 9 px, legacy aspect (else what it was: none / square)
+        IF aspect THEN i = 8 ELSE i = _IIF(((tf \ 8) AND 3) = 2, 16, 0)
+        tf = (tf AND &HE0) OR _IIF(ice, 1, 0) OR _IIF(nine, 4, 2) OR i
+        TM_sauce_set s, "TFLAGS", _TRIM$(STR$(tf))
+        IF (TM(s).ice <> 0) <> ice THEN TM(s).ice = ice: TMS.ice = ice: TM_changed s, 0, 0, 0, 0, TRUE
+        IF (TM(s).nineCol <> 0) <> nine THEN
+            TM(s).nineCol = nine: TMS.nineCol = nine
+            TM_changed s, 0, 0, 0, 0, TRUE
+            TM_img_ensure s ' (the cells 8 / 9 px wide)
+            TM_fit_canvas s
+        END IF
+        after = TM_content$(s)
+        IF editing = 0 _ANDALSO after <> before _ANDALSO li > 0 THEN
+            HISTORY_record_textmode LAYERS(li).historyId&, li, before, after, "SAUCE"
+            HISTORY_saved_this_frame% = TRUE
+        END IF
+        TEXT_LAYER_DATA(s).dirty = TRUE
+        SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: TEXT_BAR.needsRedraw% = TRUE
+    END IF
+    TMSD_LAST_RESULT = _IIF(ctx.result, 1, 0)
+    TMSD_IS_OPEN = FALSE
+    IF LEN(DOCK_DUMP_PATH) THEN TMSD_qa_write TMSD_qa_lines$(ctx, ice, nine, aspect)
+
+    FOR f = 1 TO TMSD_F_COUNT
+        IF TMSD_TI(f) > 0 THEN TI_destroy TMSD_TI(f): TMSD_TI(f) = 0
+    NEXT f
+    TI_set_font tiOldId, tiOldW, tiOldH
+    IF tiFont > 16 THEN _FREEFONT tiFont
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+END SUB
+
+''
+' Field f's SAUCE key (TM_SAUCE) and its length in the record.
+FUNCTION TMSD_key$ (f AS INTEGER)
+    SELECT CASE f
+        CASE TMSD_F_TITLE: TMSD_key$ = "TITLE"
+        CASE TMSD_F_AUTHOR: TMSD_key$ = "AUTHOR"
+        CASE TMSD_F_GROUP: TMSD_key$ = "GROUP"
+        CASE TMSD_F_DATE: TMSD_key$ = "DATE"
+        CASE TMSD_F_FONT: TMSD_key$ = "FONT"
+        CASE ELSE: TMSD_key$ = "COMMENT" + _TRIM$(STR$(f - TMSD_F_COMMENT1 + 1))
+    END SELECT
+END FUNCTION
+
+FUNCTION TMSD_len% (f AS INTEGER)
+    SELECT CASE f
+        CASE TMSD_F_TITLE: TMSD_len% = 35
+        CASE TMSD_F_AUTHOR, TMSD_F_GROUP: TMSD_len% = 20
+        CASE TMSD_F_DATE: TMSD_len% = 8
+        CASE TMSD_F_FONT: TMSD_len% = 22
+        CASE ELSE: TMSD_len% = 64
+    END SELECT
+END FUNCTION
+
+FUNCTION TMSD_focused% ()
+    DIM f AS INTEGER
+    IF TI_focusedId < 1 THEN EXIT FUNCTION
+    FOR f = 1 TO TMSD_F_COUNT
+        IF TMSD_TI(f) = TI_focusedId THEN TMSD_focused% = f: EXIT FUNCTION
+    NEXT f
+END FUNCTION
+
+''
+' Field f in row y at x, w wide (moved only when its box changes: typing keeps
+' its caret), registered as control F:<key>.
+SUB TMSD_field (f AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
+    DIM by AS INTEGER
+    by = EXPL_by%(y)
+    IF TMSD_FX(f) <> x _ORELSE TMSD_FY(f) <> by _ORELSE TMSD_FW(f) <> w THEN
+        TMSD_FX(f) = x: TMSD_FY(f) = by: TMSD_FW(f) = w
+        IF TMSD_TI(f) > 0 THEN TI_set_geometry TMSD_TI(f), x, by, w, EXPL_BOX + 1
+    END IF
+    EXPL_reg "F:" + TMSD_key$(f), x, by, w, EXPL_BOX + 1, FALSE
+END SUB
+
+''
+' A section header as Settings': the title, a line from after it to the
+' dialog's right margin.
+SUB TMSD_header (x AS INTEGER, y AS INTEGER, t AS STRING)
+    DIM ty AS INTEGER, lx AS INTEGER, ly AS INTEGER, u AS STRING
+    u = UCASE$(t)
+    ty = DIALOG_ink_y%(y, EXPL_HEAD + 1)
+    COLOR THEME.DIALOG_section_fg~&
+    _UPRINTSTRING (x, ty), u
+    lx = x + _UPRINTWIDTH(u) + 6
+    ly = ty + DIALOG_INK_TOP + (DIALOG_INK_H - 1) \ 2
+    IF lx < TMSD_W - EXPL_X0 THEN LINE (lx, ly)-(TMSD_W - EXPL_X0, ly), THEME.DIALOG_divider~&
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "HEADER " + u, x, y, TMSD_W - EXPL_X0 - x, EXPL_HEAD + 1, "@TMSD_header"
+END SUB
+
+''
+' Draw the dialog's controls (registering them: EXPL_CN ...) and set TMSD_H.
+SUB TMSD_layout (ctx AS DIALOG_CTX, ice AS INTEGER, nine AS INTEGER, aspect AS INTEGER, n AS INTEGER, hint AS STRING)
+    DIM x0 AS INTEGER, xr AS INTEGER, fx AS INTEGER, y AS INTEGER, f AS INTEGER, w AS INTEGER, bw AS INTEGER, lb AS STRING
+    EXPL_CN = 0
+    x0 = EXPL_X0: xr = TMSD_W - EXPL_X0: fx = x0 + 64
+    y = THEME.DIALOG_title_height% + 6
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), "SAUCE: WHO MADE IT AND HOW TO SHOW IT, SAVED AFTER THE ART BY EXPORT"
+    y = y + EXPL_HEAD + 6
+
+    FOR f = TMSD_F_TITLE TO TMSD_F_FONT
+        SELECT CASE f
+            CASE TMSD_F_TITLE: lb = "TITLE"
+            CASE TMSD_F_AUTHOR: lb = "AUTHOR"
+            CASE TMSD_F_GROUP: lb = "GROUP"
+            CASE TMSD_F_DATE: lb = "DATE"
+            CASE TMSD_F_FONT: lb = "FONT"
+        END SELECT
+        COLOR THEME.DIALOG_label_fg~&
+        _UPRINTSTRING (x0, EXPL_ty%(y)), lb
+        w = _MIN(xr - fx, TMSD_len%(f) * 7 + 10)
+        TMSD_field f, fx, y, w
+        IF f = TMSD_F_DATE THEN EXPL_button ctx, "TODAY", fx + w + 6, y, 0, "TODAY", FALSE
+        y = y + EXPL_ROW
+    NEXT f
+
+    y = y + EXPL_GAP
+    TMSD_header x0, y, "FLAGS"
+    y = y + EXPL_HEAD + 4
+    w = EXPL_check%(ctx, "ICE", x0, y, "ICE COLORS", ice, FALSE)
+    fx = x0 + w + 24
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (fx, EXPL_ty%(y)), "LETTER SPACING"
+    fx = fx + _UPRINTWIDTH("LETTER SPACING") + 8
+    w = EXPL_group%(ctx, "LS:", fx, y, "8|9", "8 PX|9 PX", _IIF(nine, "9", "8"), "")
+    fx = fx + w + 24
+    w = EXPL_check%(ctx, "ASPECT", fx, y, "LEGACY ASPECT", aspect, FALSE)
+    y = y + EXPL_ROW + EXPL_GAP
+
+    TMSD_header x0, y, "COMMENTS"
+    y = y + EXPL_HEAD + 4
+    FOR f = TMSD_F_COMMENT1 TO TMSD_F_COUNT
+        TMSD_field f, x0, y, xr - x0
+        y = y + EXPL_ROW
+    NEXT f
+    IF n > TMSD_C_SHOWN THEN
+        COLOR THEME.DIALOG_toggle_fg~&
+        _UPRINTSTRING (x0, EXPL_ty%(y)), "+" + _TRIM$(STR$(n - TMSD_C_SHOWN)) + " MORE LINES, KEPT AS THEY ARE"
+        y = y + EXPL_ROW
+    END IF
+
+    ' --- the hint + OK / CANCEL ---
+    y = y + EXPL_GAP
+    LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
+    y = y + 6
+    COLOR THEME.DIALOG_toggle_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(hint)
+    bw = EXPL_fit_w%("CANCEL", 72)
+    EXPL_button ctx, "CANCEL", xr - bw, y, bw, "CANCEL", FALSE
+    EXPL_button ctx, "OK", xr - bw * 2 - 6, y, bw, "OK", FALSE
+    TMSD_H = y + EXPL_ROW + 8
+END SUB
+
+FUNCTION TMSD_hint$ (nm AS STRING)
+    SELECT CASE nm
+        CASE "ICE": TMSD_hint$ = "BACKGROUNDS 8-15 ARE BRIGHT, NOT BLINKING"
+        CASE "LS:8", "LS:9": TMSD_hint$ = "CELLS 8 OR 9 PX WIDE (VGA REPEATS THE 9TH COLUMN FOR LINE CHARACTERS)"
+        CASE "ASPECT": TMSD_hint$ = "SHOW IT STRETCHED AS A DOS SCREEN WAS"
+        CASE "TODAY": TMSD_hint$ = "TODAY'S DATE"
+        CASE "F:DATE": TMSD_hint$ = "YEAR, MONTH, DAY: 20261206"
+        CASE "F:FONT": TMSD_hint$ = "THE FONT A VIEWER SHOWS IT IN (EMPTY: IBM VGA / VGA50)"
+        CASE "OK": TMSD_hint$ = "KEEP THESE (ENTER)"
+        CASE "CANCEL": TMSD_hint$ = "LEAVE IT AS IT WAS (ESC)"
+        CASE ELSE: IF LEFT$(nm, 9) = "F:COMMENT" THEN TMSD_hint$ = "A COMMENT LINE, UP TO 64 CHARACTERS"
+    END SELECT
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.sauce - SAUCED open result focus ice nine aspect, and
+' SAUCEC name x y w h (viewport px) for every control while it is open.
+FUNCTION TMSD_qa_lines$ (ctx AS DIALOG_CTX, ice AS INTEGER, nine AS INTEGER, aspect AS INTEGER)
+    DIM r AS STRING, lf AS STRING, i AS INTEGER
+    lf = CHR$(10)
+    r = "SAUCED" + DOCK_n$(-(TMSD_IS_OPEN <> 0)) + DOCK_n$(TMSD_LAST_RESULT) + DOCK_n$(TMSD_focused%) + DOCK_n$(-(ice <> 0)) + DOCK_n$(-(nine <> 0)) + DOCK_n$(-(aspect <> 0)) + lf
+    IF TMSD_IS_OPEN THEN
+        FOR i = 1 TO EXPL_CN
+            r = r + "SAUCEC " + EXPL_CNM(i) + DOCK_n$(ctx.x + EXPL_CX(i)) + DOCK_n$(ctx.y + EXPL_CY(i)) + DOCK_n$(EXPL_CW(i)) + DOCK_n$(EXPL_CH(i)) + lf
+        NEXT i
+    END IF
+    TMSD_qa_lines$ = r
+END FUNCTION
+
+SUB TMSD_qa_write (txt AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".sauce" FOR OUTPUT AS #f
+    PRINT #f, txt;
+    CLOSE #f
+END SUB

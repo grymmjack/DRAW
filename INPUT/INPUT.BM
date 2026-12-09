@@ -709,6 +709,8 @@ SUB INPUTS_register_all ()
     FOR ak = 1 TO ACTP_KEY_SLOTS
         r% = INPUT_register_key%(BIND_KEY_NONE, 0, 0, 0, CTX_TEXT_ACTIVE, ACTP_ACT_KEY1 + ak - 1, TRUE, "Actions: key " + _TRIM$(STR$(ak)) + " (no action)")
     NEXT ak
+    ' TEXTMODE editing keys (R4-67): queried binds, rebindable in Customize Controls
+    TM_register_keys
 END SUB
 
 
@@ -753,6 +755,7 @@ FUNCTION INPUT_category_for% (actionId AS INTEGER)
         CASE 901 TO 911, 1001 TO 1003, 8007, 8008, 8101 TO 8105, 9001 TO 9013 : INPUT_category_for% = CAT_GRID
         CASE 2001 TO 2011, 2101 TO 2291, 2350 TO 2352                         : INPUT_category_for% = CAT_IMAGE  ' adjustments + effects
         CASE 1501 TO 1530, 2012 TO 2057                                       : INPUT_category_for% = CAT_PANELS ' reference / preview / charmap / mixer / browser
+        CASE TM_KEY_BASE TO TM_KEY_BASE + TM_KEYS - 1                         : INPUT_category_for% = CAT_TEXTMODE ' TOOLS/TEXTMODE-EDIT TM_register_keys
         CASE ELSE                                                             : INPUT_category_for% = CAT_GLOBAL
     END SELECT
 END FUNCTION
@@ -804,6 +807,7 @@ FUNCTION INPUT_register% ( _
     INPUT_BINDS(INPUT_BIND_COUNT).defWheelDir    = wheelDir%
     INPUT_BINDS(INPUT_BIND_COUNT).defForbidCtx   = forbidCtx
     INPUT_BINDS(INPUT_BIND_COUNT).cloned         = FALSE
+    INPUT_BINDS(INPUT_BIND_COUNT).queried        = FALSE
     INPUT_BINDS(INPUT_BIND_COUNT).label          = label$
 
     ' Infer device class from event type range
@@ -1025,6 +1029,7 @@ SUB INPUT_update_context ()
     IF REFIMG.REPOSITION THEN ctx = ctx OR CTX_REFIMG_REPOSITION
     ' Command palette visible
     IF CMD_PALETTE.visible% THEN ctx = ctx OR CTX_COMMAND_PALETTE_OPEN
+    IF TM_edit_slot% > 0 THEN ctx = ctx OR CTX_TEXTMODE_EDIT
 
     ' --- Held-key chord initiators ---
     ' G uses GRID_G_KEY_ARMED% (set when G transitions to down with NO mods,
@@ -1361,6 +1366,9 @@ SUB INPUT_dispatch_frame ()
         IF DETECTED_EVENTS(e).eventType = EVT_KEY_PRESS _ANDALSO ANIM_SC_FOCUS <> 0 THEN
             IF ANIM_SC_key%(DETECTED_EVENTS(e).keycode, modsNow%) THEN _CONTINUE
         END IF
+
+        ' A TEXTMODE layer being edited takes its keys (TOOLS/TEXTMODE-EDIT TM_keyboard%)
+        IF DETECTED_EVENTS(e).eventType = EVT_KEY_PRESS _ANDALSO TM_owns_key%(DETECTED_EVENTS(e).keycode, modsNow%) THEN _CONTINUE
 
         ' Find first matching dispatched binding (registration order = priority)
         FOR i = 1 TO INPUT_BIND_COUNT

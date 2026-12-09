@@ -401,6 +401,7 @@ THEME.PREVIEW_checkbox_border~&   = _RGB32(100, 100, 100)                   ' Ch
 THEME.PREVIEW_resize_handle_fg~&  = _RGB32(100, 100, 100)                   ' Resize handle color
 THEME.PREVIEW_content_border~&    = _RGB32(60, 60, 60)                      ' Preview image border
 THEME.PREVIEW_center_dot_color~&  = _RGB32(0, 255, 0)                       ' Center dot in follow mode
+THEME.PREVIEW_view_outline~&      = _RGB32(255, 0, 0)                       ' the canvas view's box (navigator); alpha 0 = none
 THEME.PREVIEW_title_height%       = 14                                      ' Title bar height px
 THEME.PREVIEW_border_width%       = 1                                       ' Border stroke width
 THEME.PREVIEW_resize_handle_size% = 6                                       ' Resize handle hit area

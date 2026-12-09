@@ -1,0 +1,816 @@
+''
+' DRAW - TOOLS/TEXTMODE.BM
+' =============================================================================
+' The TEXTMODE cell grid (TOOLS/TEXTMODE.BI): pure grid operations - no
+' images, no DRAW state - so QA/unit/textmode-unit.bas runs them headless.
+'
+' Cells are addressed 0-based (col 0..cols-1, row 0..rows-1). A "block" is a
+' rectangle of cells lifted out of a grid: MKI$(w) + MKI$(h) + w*h cells,
+' row-major (TM_copy_rect$, TM_paste_block, TM_block_*).
+' =============================================================================
+$INCLUDEONCE
+
+''
+' The glyph maps for flips / rotation: identity, then the CP437 shapes that
+' have a mirrored / turned twin (half blocks, box drawing, slashes, arrows).
+SUB TM_glyph_maps_init
+    DIM i AS INTEGER
+    FOR i = 0 TO 255: TM_MIRROR_X(i) = i: TM_MIRROR_Y(i) = i: TM_ROT_CW(i) = i: NEXT i
+    ' left <-> right
+    TM_pair_x 40, 41: TM_pair_x 91, 93: TM_pair_x 123, 125: TM_pair_x 60, 62
+    TM_pair_x 47, 92: TM_pair_x 221, 222: TM_pair_x 98, 100: TM_pair_x 112, 113
+    TM_pair_x 218, 191: TM_pair_x 192, 217: TM_pair_x 195, 180
+    TM_pair_x 201, 187: TM_pair_x 200, 188: TM_pair_x 204, 185
+    TM_pair_x 213, 184: TM_pair_x 212, 190: TM_pair_x 214, 183: TM_pair_x 211, 189
+    TM_pair_x 198, 181: TM_pair_x 199, 182
+    TM_pair_x 174, 175: TM_pair_x 16, 17: TM_pair_x 26, 27: TM_pair_x 169, 170
+    ' top <-> bottom
+    TM_pair_y 223, 220: TM_pair_y 47, 92: TM_pair_y 98, 112: TM_pair_y 100, 113
+    TM_pair_y 218, 192: TM_pair_y 191, 217: TM_pair_y 194, 193
+    TM_pair_y 201, 200: TM_pair_y 187, 188: TM_pair_y 203, 202
+    TM_pair_y 213, 212: TM_pair_y 184, 190: TM_pair_y 214, 211: TM_pair_y 183, 189
+    TM_pair_y 209, 207: TM_pair_y 210, 208
+    TM_pair_y 30, 31: TM_pair_y 24, 25
+    ' a quarter turn clockwise
+    TM_cycle_cw 223, 222, 220, 221               ' half blocks
+    TM_cycle_cw 196, 179, 196, 179               ' single lines
+    TM_cycle_cw 205, 186, 205, 186               ' double lines
+    TM_cycle_cw 45, 124, 45, 124                 ' - |
+    TM_cycle_cw 47, 92, 47, 92                   ' / \
+    TM_cycle_cw 218, 191, 217, 192               ' single corners
+    TM_cycle_cw 195, 194, 180, 193               ' single tees
+    TM_cycle_cw 201, 187, 188, 200               ' double corners
+    TM_cycle_cw 204, 203, 185, 202               ' double tees
+    TM_cycle_cw 213, 183, 190, 211               ' mixed corners
+    TM_cycle_cw 214, 184, 189, 212
+    TM_cycle_cw 198, 210, 181, 208               ' mixed tees
+    TM_cycle_cw 199, 209, 182, 207
+    TM_cycle_cw 215, 216, 215, 216               ' mixed crosses
+    TM_cycle_cw 24, 26, 25, 27                   ' arrows
+    TM_cycle_cw 30, 16, 31, 17                   ' triangles
+END SUB
+
+SUB TM_pair_x (a AS INTEGER, b AS INTEGER)
+    TM_MIRROR_X(a) = b: TM_MIRROR_X(b) = a
+END SUB
+
+SUB TM_pair_y (a AS INTEGER, b AS INTEGER)
+    TM_MIRROR_Y(a) = b: TM_MIRROR_Y(b) = a
+END SUB
+
+SUB TM_cycle_cw (a AS INTEGER, b AS INTEGER, c AS INTEGER, d AS INTEGER)
+    TM_ROT_CW(a) = b: TM_ROT_CW(b) = c: TM_ROT_CW(c) = d: TM_ROT_CW(d) = a
+END SUB
+
+' ---------------------------------------------------------------------------
+' Slots
+' ---------------------------------------------------------------------------
+
+''
+' Make slot a TEXTMODE grid of cols x rows empty cells of cellW x cellH px,
+' with the palette its kind calls for (TM_pal_kind) and no SAUCE.
+SUB TM_on (slot AS INTEGER, cols AS INTEGER, rows AS INTEGER, cellW AS INTEGER, cellH AS INTEGER, kind AS INTEGER)
+    IF slot < 1 _ORELSE slot > TM_POOL THEN EXIT SUB
+    TM(slot).active = TRUE
+    TM(slot).cols = TM_clamp%(cols, 1, TM_MAX_COLS)
+    TM(slot).rows = TM_clamp%(rows, 1, TM_MAX_ROWS)
+    TM(slot).cellW = TM_clamp%(cellW, 1, 64)
+    TM(slot).cellH = TM_clamp%(cellH, 1, 64)
+    TM(slot).nineCol = FALSE
+    TM(slot).kind = kind
+    TM(slot).ice = FALSE
+    TM(slot).fontIdx = 0
+    TM(slot).curCol = 0: TM(slot).curRow = 0
+    TM(slot).bgMode = TM_BG_FREE
+    TM(slot).scrBg = CHR$(6) + CHR$(1) + CHR$(2) + CHR$(3) ' a C=64's at power on: blue, white, red, cyan
+    TM_FONT(slot) = ""
+    TM_SAUCE(slot) = "": TM_LAST_EXPORT(slot) = ""
+    TM_pal_kind slot
+    TM_HB_G(slot, TM_HB_UP) = 223: TM_HB_G(slot, TM_HB_DN) = 220: TM_HB_G(slot, TM_HB_FULL) = 219
+    TM_CELLS(slot) = TM_fill_cells$(TM_blank_cell$, CLNG(TM(slot).cols) * TM(slot).rows)
+END SUB
+
+''
+' The slot is a plain text layer again (or free).
+SUB TM_off (slot AS INTEGER)
+    IF slot < 1 _ORELSE slot > TM_POOL THEN EXIT SUB
+    TM(slot).active = FALSE
+    TM(slot).cols = 0: TM(slot).rows = 0
+    TM_CELLS(slot) = "": TM_FONT(slot) = "": TM_SAUCE(slot) = "": TM_LAST_EXPORT(slot) = ""
+END SUB
+
+FUNCTION TM_ok% (slot AS INTEGER)
+    IF slot < 1 _ORELSE slot > TM_POOL THEN EXIT FUNCTION
+    TM_ok% = TM(slot).active
+END FUNCTION
+
+FUNCTION TM_in% (slot AS INTEGER, c AS INTEGER, r AS INTEGER)
+    IF TM_ok%(slot) = FALSE THEN EXIT FUNCTION
+    IF c < 0 _ORELSE r < 0 THEN EXIT FUNCTION
+    IF c >= TM(slot).cols _ORELSE r >= TM(slot).rows THEN EXIT FUNCTION
+    TM_in% = TRUE
+END FUNCTION
+
+FUNCTION TM_clamp% (v AS INTEGER, lo AS INTEGER, hi AS INTEGER)
+    TM_clamp% = _MIN(_MAX(v, lo), hi)
+END FUNCTION
+
+''
+' The byte position (1-based) of cell (c, r) in TM_CELLS(slot).
+FUNCTION TM_ofs& (slot AS INTEGER, c AS INTEGER, r AS INTEGER)
+    TM_ofs& = (CLNG(r) * TM(slot).cols + c) * TM_CELL_BYTES + 1
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Cells
+' ---------------------------------------------------------------------------
+
+FUNCTION TM_make_cell$ (ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, flags AS INTEGER)
+    TM_make_cell$ = CHR$(ch AND 255) + CHR$(fg AND 255) + CHR$(bg AND 255) + CHR$(flags AND 255)
+END FUNCTION
+
+''
+' A never-written cell: a space, grey on black, drawn as nothing.
+FUNCTION TM_blank_cell$
+    TM_blank_cell$ = TM_make_cell$(32, 7, 0, TM_F_EMPTY)
+END FUNCTION
+
+FUNCTION TM_fill_cells$ (cell AS STRING, n AS LONG)
+    DIM s AS STRING, have AS LONG, want AS LONG
+    want = n * TM_CELL_BYTES
+    IF want <= 0 THEN EXIT FUNCTION
+    s = cell: have = LEN(s)
+    DO WHILE have < want: s = s + s: have = have * 2: LOOP
+    TM_fill_cells$ = LEFT$(s, want)
+END FUNCTION
+
+FUNCTION TM_cell$ (slot AS INTEGER, c AS INTEGER, r AS INTEGER)
+    IF TM_in%(slot, c, r) = FALSE THEN TM_cell$ = TM_blank_cell$: EXIT FUNCTION
+    TM_cell$ = MID$(TM_CELLS(slot), TM_ofs&(slot, c, r), TM_CELL_BYTES)
+END FUNCTION
+
+FUNCTION TM_ch% (slot AS INTEGER, c AS INTEGER, r AS INTEGER)
+    TM_ch% = ASC(TM_cell$(slot, c, r), 1)
+END FUNCTION
+
+FUNCTION TM_fg% (slot AS INTEGER, c AS INTEGER, r AS INTEGER)
+    TM_fg% = ASC(TM_cell$(slot, c, r), 2)
+END FUNCTION
+
+FUNCTION TM_bg% (slot AS INTEGER, c AS INTEGER, r AS INTEGER)
+    TM_bg% = ASC(TM_cell$(slot, c, r), 3)
+END FUNCTION
+
+FUNCTION TM_flags% (slot AS INTEGER, c AS INTEGER, r AS INTEGER)
+    TM_flags% = ASC(TM_cell$(slot, c, r), 4)
+END FUNCTION
+
+SUB TM_put (slot AS INTEGER, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, flags AS INTEGER)
+    TM_put_cell slot, c, r, TM_make_cell$(ch, fg, bg, flags)
+END SUB
+
+SUB TM_put_cell (slot AS INTEGER, c AS INTEGER, r AS INTEGER, cell AS STRING)
+    IF TM_in%(slot, c, r) = FALSE _ORELSE LEN(cell) <> TM_CELL_BYTES THEN EXIT SUB
+    MID$(TM_CELLS(slot), TM_ofs&(slot, c, r), TM_CELL_BYTES) = cell
+END SUB
+
+''
+' Nothing would show: an empty cell, or a blank glyph (space / 0 / 255) whose
+' BG is clear or black. T(ransparent) skips these.
+FUNCTION TM_cell_blank% (cell AS STRING)
+    DIM ch AS INTEGER, fl AS INTEGER
+    IF LEN(cell) < TM_CELL_BYTES THEN TM_cell_blank% = TRUE: EXIT FUNCTION
+    fl = ASC(cell, 4)
+    IF fl AND TM_F_EMPTY THEN TM_cell_blank% = TRUE: EXIT FUNCTION
+    ch = ASC(cell, 1)
+    IF ch <> 32 _ANDALSO ch <> 0 _ANDALSO ch <> 255 THEN EXIT FUNCTION
+    IF (fl AND TM_F_CLEARBG) _ORELSE ASC(cell, 3) = 0 THEN TM_cell_blank% = TRUE
+END FUNCTION
+
+''
+' Every cell blank (TM_cell_blank%): the grid shows nothing.
+FUNCTION TM_is_blank% (slot AS INTEGER)
+    DIM p AS LONG, n AS LONG
+    IF TM_ok%(slot) = FALSE THEN TM_is_blank% = TRUE: EXIT FUNCTION
+    n = LEN(TM_CELLS(slot))
+    FOR p = 1 TO n STEP TM_CELL_BYTES
+        IF TM_cell_blank%(MID$(TM_CELLS(slot), p, TM_CELL_BYTES)) = FALSE THEN EXIT FUNCTION
+    NEXT p
+    TM_is_blank% = TRUE
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Whole-grid edits
+' ---------------------------------------------------------------------------
+
+SUB TM_clear (slot AS INTEGER)
+    IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    TM_CELLS(slot) = TM_fill_cells$(TM_blank_cell$, CLNG(TM(slot).cols) * TM(slot).rows)
+END SUB
+
+''
+' Change the grid size, keeping the cells that still fit (top left anchored).
+SUB TM_resize (slot AS INTEGER, cols AS INTEGER, rows AS INTEGER)
+    DIM nc AS INTEGER, nr AS INTEGER, r AS INTEGER, keepC AS INTEGER, s AS STRING, rowCells AS STRING
+    IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    nc = TM_clamp%(cols, 1, TM_MAX_COLS): nr = TM_clamp%(rows, 1, TM_MAX_ROWS)
+    keepC = _MIN(nc, TM(slot).cols)
+    FOR r = 0 TO nr - 1
+        IF r < TM(slot).rows THEN
+            rowCells = MID$(TM_CELLS(slot), TM_ofs&(slot, 0, r), keepC * TM_CELL_BYTES)
+            IF nc > keepC THEN rowCells = rowCells + TM_fill_cells$(TM_blank_cell$, nc - keepC)
+        ELSE
+            rowCells = TM_fill_cells$(TM_blank_cell$, nc)
+        END IF
+        s = s + rowCells
+    NEXT r
+    TM(slot).cols = nc: TM(slot).rows = nr
+    TM_CELLS(slot) = s
+    TM(slot).curCol = TM_clamp%(TM(slot).curCol, 0, nc - 1)
+    TM(slot).curRow = TM_clamp%(TM(slot).curRow, 0, nr - 1)
+END SUB
+
+''
+' Alt+Up: a blank row at r, the rows below move down (the last row drops off).
+SUB TM_insert_row (slot AS INTEGER, r AS INTEGER)
+    DIM at AS LONG, total AS LONG
+    IF TM_in%(slot, 0, r) = FALSE THEN EXIT SUB
+    at = TM_ofs&(slot, 0, r): total = LEN(TM_CELLS(slot))
+    TM_CELLS(slot) = LEFT$(LEFT$(TM_CELLS(slot), at - 1) + TM_fill_cells$(TM_blank_cell$, TM(slot).cols) + MID$(TM_CELLS(slot), at), total)
+END SUB
+
+''
+' Alt+Down: row r goes, the rows below move up, a blank row at the bottom.
+SUB TM_delete_row (slot AS INTEGER, r AS INTEGER)
+    DIM w AS LONG, at AS LONG
+    IF TM_in%(slot, 0, r) = FALSE THEN EXIT SUB
+    w = CLNG(TM(slot).cols) * TM_CELL_BYTES
+    at = TM_ofs&(slot, 0, r)
+    TM_CELLS(slot) = LEFT$(TM_CELLS(slot), at - 1) + MID$(TM_CELLS(slot), at + w) + TM_fill_cells$(TM_blank_cell$, TM(slot).cols)
+END SUB
+
+''
+' One row's cells from column c on: d = -1 cell c goes, the rest move left and
+' a blank cell comes in at the row's end (Delete); d = 1 a blank cell at c, the
+' rest move right and the last one drops off (typing in INSERT mode).
+SUB TM_row_shift (slot AS INTEGER, c AS INTEGER, r AS INTEGER, d AS INTEGER)
+    DIM at AS LONG, n AS LONG, tail AS STRING
+    IF TM_in%(slot, c, r) = FALSE THEN EXIT SUB
+    at = TM_ofs&(slot, c, r)
+    n = CLNG(TM(slot).cols - c) * TM_CELL_BYTES
+    tail = MID$(TM_CELLS(slot), at, n)
+    IF d < 0 THEN
+        tail = MID$(tail, TM_CELL_BYTES + 1) + TM_blank_cell$
+    ELSE
+        tail = LEFT$(TM_blank_cell$ + tail, n)
+    END IF
+    MID$(TM_CELLS(slot), at, n) = tail
+END SUB
+
+''
+' Alt+Right: a blank column at c, the cells right of it move right (the last
+' column drops off).
+SUB TM_insert_col (slot AS INTEGER, c AS INTEGER)
+    DIM r AS INTEGER, rowCells AS STRING, cut AS LONG, s AS STRING
+    IF TM_in%(slot, c, 0) = FALSE THEN EXIT SUB
+    cut = CLNG(c) * TM_CELL_BYTES
+    FOR r = 0 TO TM(slot).rows - 1
+        rowCells = MID$(TM_CELLS(slot), TM_ofs&(slot, 0, r), TM(slot).cols * TM_CELL_BYTES)
+        s = s + LEFT$(LEFT$(rowCells, cut) + TM_blank_cell$ + MID$(rowCells, cut + 1), TM(slot).cols * TM_CELL_BYTES)
+    NEXT r
+    TM_CELLS(slot) = s
+END SUB
+
+''
+' Alt+Left: column c goes, the cells right of it move left, a blank column at
+' the right edge.
+SUB TM_delete_col (slot AS INTEGER, c AS INTEGER)
+    DIM r AS INTEGER, rowCells AS STRING, cut AS LONG, s AS STRING
+    IF TM_in%(slot, c, 0) = FALSE THEN EXIT SUB
+    cut = CLNG(c) * TM_CELL_BYTES
+    FOR r = 0 TO TM(slot).rows - 1
+        rowCells = MID$(TM_CELLS(slot), TM_ofs&(slot, 0, r), TM(slot).cols * TM_CELL_BYTES)
+        s = s + LEFT$(rowCells, cut) + MID$(rowCells, cut + TM_CELL_BYTES + 1) + TM_blank_cell$
+    NEXT r
+    TM_CELLS(slot) = s
+END SUB
+
+''
+' Set what's chosen in a rectangle (inclusive, any corner order, clipped):
+' which = 1 char, 2 FG, 4 BG (OR them). A set cell is no longer empty.
+SUB TM_fill_rect (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, which AS INTEGER)
+    DIM l AS INTEGER, t AS INTEGER, rr AS INTEGER, b AS INTEGER, c AS INTEGER, r AS INTEGER, cell AS STRING
+    IF TM_rect_clip%(slot, c1, r1, c2, r2, l, t, rr, b) = FALSE THEN EXIT SUB
+    FOR r = t TO b
+        FOR c = l TO rr
+            cell = TM_cell$(slot, c, r)
+            IF which AND 1 THEN MID$(cell, 1, 1) = CHR$(ch AND 255)
+            IF which AND 2 THEN MID$(cell, 2, 1) = CHR$(fg AND 255)
+            IF which AND 4 THEN MID$(cell, 3, 1) = CHR$(bg AND 255): MID$(cell, 4, 1) = CHR$(ASC(cell, 4) AND (255 - TM_F_CLEARBG))
+            MID$(cell, 4, 1) = CHR$(ASC(cell, 4) AND (255 - TM_F_EMPTY))
+            TM_put_cell slot, c, r, cell
+        NEXT c
+    NEXT r
+END SUB
+
+''
+' Delete on a block: its cells become empty.
+SUB TM_clear_rect (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    DIM l AS INTEGER, t AS INTEGER, rr AS INTEGER, b AS INTEGER, r AS INTEGER
+    IF TM_rect_clip%(slot, c1, r1, c2, r2, l, t, rr, b) = FALSE THEN EXIT SUB
+    FOR r = t TO b
+        MID$(TM_CELLS(slot), TM_ofs&(slot, l, r), (rr - l + 1) * TM_CELL_BYTES) = TM_fill_cells$(TM_blank_cell$, rr - l + 1)
+    NEXT r
+END SUB
+
+''
+' Order and clip a rectangle to the grid -> l t r b; FALSE when nothing is left.
+FUNCTION TM_rect_clip% (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, l AS INTEGER, t AS INTEGER, rr AS INTEGER, b AS INTEGER)
+    IF TM_ok%(slot) = FALSE THEN EXIT FUNCTION
+    l = _MAX(_MIN(c1, c2), 0): rr = _MIN(_MAX(c1, c2), TM(slot).cols - 1)
+    t = _MAX(_MIN(r1, r2), 0): b = _MIN(_MAX(r1, r2), TM(slot).rows - 1)
+    IF l > rr _ORELSE t > b THEN EXIT FUNCTION
+    TM_rect_clip% = TRUE
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Blocks
+' ---------------------------------------------------------------------------
+
+FUNCTION TM_block_w% (blk AS STRING)
+    IF LEN(blk) >= 4 THEN TM_block_w% = CVI(LEFT$(blk, 2))
+END FUNCTION
+
+FUNCTION TM_block_h% (blk AS STRING)
+    IF LEN(blk) >= 4 THEN TM_block_h% = CVI(MID$(blk, 3, 2))
+END FUNCTION
+
+FUNCTION TM_block_cell$ (blk AS STRING, c AS INTEGER, r AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER
+    w = TM_block_w%(blk): h = TM_block_h%(blk)
+    IF c < 0 _ORELSE r < 0 _ORELSE c >= w _ORELSE r >= h THEN TM_block_cell$ = TM_blank_cell$: EXIT FUNCTION
+    TM_block_cell$ = MID$(blk, 5 + (CLNG(r) * w + c) * TM_CELL_BYTES, TM_CELL_BYTES)
+END FUNCTION
+
+''
+' A w x h block from cells (row-major, w * h * 4 bytes).
+FUNCTION TM_block_make$ (w AS INTEGER, h AS INTEGER, cells AS STRING)
+    TM_block_make$ = MKI$(w) + MKI$(h) + cells
+END FUNCTION
+
+''
+' The cells of a rectangle (inclusive, any corner order, clipped) as a block.
+FUNCTION TM_copy_rect$ (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    DIM l AS INTEGER, t AS INTEGER, rr AS INTEGER, b AS INTEGER, r AS INTEGER, s AS STRING
+    IF TM_rect_clip%(slot, c1, r1, c2, r2, l, t, rr, b) = FALSE THEN EXIT FUNCTION
+    FOR r = t TO b
+        s = s + MID$(TM_CELLS(slot), TM_ofs&(slot, l, r), (rr - l + 1) * TM_CELL_BYTES)
+    NEXT r
+    TM_copy_rect$ = TM_block_make$(rr - l + 1, b - t + 1, s)
+END FUNCTION
+
+''
+' Lay a block on the grid with its top left at (c, r), clipped at the edges.
+' blend: TM_BLEND_OVER replaces, TRANSPARENT skips blank block cells, UNDER
+' lands only on blank grid cells.
+SUB TM_paste_block (slot AS INTEGER, blk AS STRING, c AS INTEGER, r AS INTEGER, blend AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, cell AS STRING
+    IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    w = TM_block_w%(blk): h = TM_block_h%(blk)
+    FOR y = 0 TO h - 1
+        IF r + y >= 0 _ANDALSO r + y < TM(slot).rows THEN
+            FOR x = 0 TO w - 1
+                IF c + x >= 0 _ANDALSO c + x < TM(slot).cols THEN
+                    cell = TM_block_cell$(blk, x, y)
+                    SELECT CASE blend
+                        CASE TM_BLEND_TRANSPARENT
+                            IF TM_cell_blank%(cell) = FALSE THEN TM_put_cell slot, c + x, r + y, cell
+                        CASE TM_BLEND_UNDER
+                            IF TM_cell_blank%(TM_cell$(slot, c + x, r + y)) THEN TM_put_cell slot, c + x, r + y, cell
+                        CASE ELSE
+                            TM_put_cell slot, c + x, r + y, cell
+                    END SELECT
+                END IF
+            NEXT x
+        END IF
+    NEXT y
+END SUB
+
+''
+' Mirror a block left <-> right; glyphs% TRUE mirrors the CP437 shapes too.
+FUNCTION TM_block_flip_x$ (blk AS STRING, glyphs AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, s AS STRING, cell AS STRING
+    w = TM_block_w%(blk): h = TM_block_h%(blk)
+    FOR y = 0 TO h - 1
+        FOR x = w - 1 TO 0 STEP -1
+            cell = TM_block_cell$(blk, x, y)
+            IF glyphs THEN MID$(cell, 1, 1) = CHR$(TM_MIRROR_X(ASC(cell, 1)))
+            s = s + cell
+        NEXT x
+    NEXT y
+    TM_block_flip_x$ = TM_block_make$(w, h, s)
+END FUNCTION
+
+''
+' Mirror a block top <-> bottom.
+FUNCTION TM_block_flip_y$ (blk AS STRING, glyphs AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, s AS STRING, cell AS STRING
+    w = TM_block_w%(blk): h = TM_block_h%(blk)
+    FOR y = h - 1 TO 0 STEP -1
+        FOR x = 0 TO w - 1
+            cell = TM_block_cell$(blk, x, y)
+            IF glyphs THEN MID$(cell, 1, 1) = CHR$(TM_MIRROR_Y(ASC(cell, 1)))
+            s = s + cell
+        NEXT x
+    NEXT y
+    TM_block_flip_y$ = TM_block_make$(w, h, s)
+END FUNCTION
+
+''
+' Turn a block a quarter clockwise: w x h becomes h x w; old (c, r) lands on
+' new (h - 1 - r, c).
+FUNCTION TM_block_rot_cw$ (blk AS STRING, glyphs AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER, nx AS INTEGER, ny AS INTEGER, s AS STRING, cell AS STRING
+    w = TM_block_w%(blk): h = TM_block_h%(blk)
+    FOR ny = 0 TO w - 1
+        FOR nx = 0 TO h - 1
+            cell = TM_block_cell$(blk, ny, h - 1 - nx)
+            IF glyphs THEN MID$(cell, 1, 1) = CHR$(TM_ROT_CW(ASC(cell, 1)))
+            s = s + cell
+        NEXT nx
+    NEXT ny
+    TM_block_rot_cw$ = TM_block_make$(h, w, s)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Palette
+' ---------------------------------------------------------------------------
+
+''
+' The 16 EGA / VGA text colours in VGA order (0 black, 1 blue ... 7 grey, +8 bright).
+SUB TM_pal_ega (slot AS INTEGER)
+    TM_pal_hex slot, TM_HEX_EGA
+END SUB
+
+''
+' The C=64's 16 colours in its own order (0 black, 1 white, 2 red, 3 cyan,
+' 4 purple, 5 green, 6 blue, 7 yellow, 8 orange, 9 brown, 10 light red,
+' 11 dark grey, 12 grey, 13 light green, 14 light blue, 15 light grey) - the
+' numbers PETSCII's colour codes and the .seq / .bas exports use.
+SUB TM_pal_c64 (slot AS INTEGER)
+    TM_pal_hex slot, TM_HEX_C64
+END SUB
+
+''
+' The PET's two: black and its green phosphor.
+SUB TM_pal_pet (slot AS INTEGER)
+    TM_pal_hex slot, "000000 41FF00"
+END SUB
+
+''
+' Colour i (0-based) of a "RRGGBB RRGGBB ..." list.
+FUNCTION TM_hex_rgb~& (hx AS STRING, i AS INTEGER)
+    TM_hex_rgb~& = _RGB32(VAL("&H" + MID$(hx, i * 7 + 1, 2)), VAL("&H" + MID$(hx, i * 7 + 3, 2)), VAL("&H" + MID$(hx, i * 7 + 5, 2)))
+END FUNCTION
+
+''
+' Palette from "RRGGBB RRGGBB ..." (2 to 16 entries; the rest black).
+SUB TM_pal_hex (slot AS INTEGER, hx AS STRING)
+    DIM i AS INTEGER, n AS INTEGER
+    n = (LEN(hx) + 1) \ 7: IF n > TM_PAL_N THEN n = TM_PAL_N
+    FOR i = 0 TO TM_PAL_N - 1
+        IF i < n THEN
+            TM_PAL(slot, i) = _RGB32(VAL("&H" + MID$(hx, i * 7 + 1, 2)), VAL("&H" + MID$(hx, i * 7 + 3, 2)), VAL("&H" + MID$(hx, i * 7 + 5, 2)))
+        ELSE
+            TM_PAL(slot, i) = _RGB32(0, 0, 0)
+        END IF
+    NEXT i
+    TM(slot).palN = n
+END SUB
+
+''
+' The palette a slot's kind (and font) calls for: PETSCII the C=64's 16 - the
+' PET's 2 with a PET font -, ASCII / ANSI EGA.
+SUB TM_pal_kind (slot AS INTEGER)
+    IF TM(slot).kind <> TM_KIND_PETSCII THEN TM_pal_ega slot: EXIT SUB
+    IF INSTR(UCASE$(TM_FONT(slot)), "PET 8") THEN TM_pal_pet slot ELSE TM_pal_c64 slot
+END SUB
+
+''
+' Change the slot's palette to the one its kind / font calls for, each cell's
+' FG / BG moved to the nearest colour of the new one.
+SUB TM_pal_switch (slot AS INTEGER)
+    DIM old(0 TO TM_PAL_N - 1) AS _UNSIGNED LONG, map(0 TO TM_PAL_N - 1) AS INTEGER
+    DIM i AS INTEGER, k AS LONG, n AS LONG, p AS LONG, same AS INTEGER
+    IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    FOR i = 0 TO TM_PAL_N - 1: old(i) = TM_PAL(slot, i): NEXT i
+    n = TM(slot).palN
+    TM_pal_kind slot
+    same = (n = TM(slot).palN)
+    FOR i = 0 TO TM_PAL_N - 1
+        map(i) = TM_nearest%(slot, old(i))
+        IF map(i) <> i THEN same = FALSE
+    NEXT i
+    IF same THEN EXIT SUB
+    n = LEN(TM_CELLS(slot)) \ TM_CELL_BYTES
+    FOR k = 0 TO n - 1
+        p = k * TM_CELL_BYTES
+        ASC(TM_CELLS(slot), p + 2) = map(ASC(TM_CELLS(slot), p + 2) AND 15)
+        ASC(TM_CELLS(slot), p + 3) = map(ASC(TM_CELLS(slot), p + 3) AND 15)
+    NEXT k
+END SUB
+
+''
+' The layer colour nearest an RGB (a FG / BG picked outside the layer's palette).
+FUNCTION TM_nearest% (slot AS INTEGER, rgb AS _UNSIGNED LONG)
+    DIM i AS INTEGER, best AS INTEGER, d AS LONG, bestD AS LONG, n AS INTEGER
+    n = TM(slot).palN: IF n < 1 _ORELSE n > TM_PAL_N THEN n = TM_PAL_N
+    bestD = &H7FFFFFFF
+    FOR i = 0 TO n - 1
+        d = (_RED32(rgb) - _RED32(TM_PAL(slot, i))) ^ 2 + (_GREEN32(rgb) - _GREEN32(TM_PAL(slot, i))) ^ 2 + (_BLUE32(rgb) - _BLUE32(TM_PAL(slot, i))) ^ 2
+        IF d < bestD THEN bestD = d: best = i
+    NEXT i
+    TM_nearest% = best
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' SAUCE fields (KEY=VALUE lines; TM_SAUCE(slot))
+' ---------------------------------------------------------------------------
+
+FUNCTION TM_sauce_get$ (slot AS INTEGER, k AS STRING)
+    DIM s AS STRING, p AS LONG, e AS LONG
+    s = CHR$(10) + TM_SAUCE(slot)
+    p = INSTR(s, CHR$(10) + k + "=")
+    IF p = 0 THEN EXIT FUNCTION
+    p = p + LEN(k) + 2
+    e = INSTR(p, s, CHR$(10)): IF e = 0 THEN e = LEN(s) + 1
+    TM_sauce_get$ = MID$(s, p, e - p)
+END FUNCTION
+
+SUB TM_sauce_set (slot AS INTEGER, k AS STRING, v AS STRING)
+    DIM s AS STRING, p AS LONG, e AS LONG, vv AS STRING
+    vv = v: p = INSTR(vv, CHR$(10)): IF p THEN vv = LEFT$(vv, p - 1)
+    IF LEN(TM_SAUCE(slot)) THEN s = CHR$(10) + TM_SAUCE(slot) ' every entry led by a line feed
+    p = INSTR(s, CHR$(10) + k + "=")
+    IF p THEN
+        e = INSTR(p + 1, s, CHR$(10)): IF e = 0 THEN e = LEN(s) + 1
+        s = LEFT$(s, p - 1) + MID$(s, e)
+    END IF
+    IF LEN(vv) THEN s = s + CHR$(10) + k + "=" + vv
+    TM_SAUCE(slot) = MID$(s, 2)
+END SUB
+
+' ---------------------------------------------------------------------------
+' Serialization ("TM02" block, after a text layer's stream data)
+' ---------------------------------------------------------------------------
+
+''
+' The slot's grid + settings as a "TM02" block ("" when it is no TEXTMODE layer).
+FUNCTION TM_serialize$ (slot AS INTEGER)
+    DIM s AS STRING, i AS INTEGER
+    IF TM_ok%(slot) = FALSE THEN EXIT FUNCTION
+    s = "TM02" + MKI$(TM(slot).cols) + MKI$(TM(slot).rows) + MKI$(TM(slot).cellW) + MKI$(TM(slot).cellH)
+    s = s + MKI$(TM(slot).nineCol) + MKI$(TM(slot).kind) + MKI$(TM(slot).ice) + MKI$(TM(slot).palN)
+    s = s + MKI$(TM(slot).curCol) + MKI$(TM(slot).curRow)
+    s = s + MKI$(TM(slot).bgMode) + TM(slot).scrBg ' (TM02: the PETSCII BG mode + screen colours)
+    s = s + MKL$(LEN(TM_FONT(slot))) + TM_FONT(slot) + MKL$(LEN(TM_SAUCE(slot))) + TM_SAUCE(slot)
+    FOR i = 0 TO TM_PAL_N - 1: s = s + MKL$(TM_PAL(slot, i)): NEXT i
+    s = s + MKL$(LEN(TM_CELLS(slot))) + TM_CELLS(slot)
+    TM_serialize$ = s
+END FUNCTION
+
+''
+' Read a "TM01" / "TM02" block starting at byte p of d into slot. Returns the
+' byte after it, or 0 (slot left plain) when there is none / it is damaged.
+' TM02 = TM01 + the PETSCII BG mode (INTEGER) + the 4 screen colours.
+FUNCTION TM_deserialize& (slot AS INTEGER, d AS STRING, p AS LONG)
+    DIM q AS LONG, n AS LONG, i AS INTEGER, v(0 TO 9) AS INTEGER, fnt AS STRING, sau AS STRING
+    DIM ver AS INTEGER, bgm AS INTEGER, scr AS STRING
+    IF slot < 1 _ORELSE slot > TM_POOL THEN EXIT FUNCTION
+    TM_off slot
+    IF p < 1 THEN EXIT FUNCTION
+    SELECT CASE MID$(d, p, 4)
+        CASE "TM01": ver = 1
+        CASE "TM02": ver = 2
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
+    q = p + 4
+    IF q + 20 + 4 > LEN(d) + 1 THEN EXIT FUNCTION
+    FOR i = 0 TO 9: v(i) = CVI(MID$(d, q, 2)): q = q + 2: NEXT i
+    IF ver >= 2 THEN
+        IF q + 6 > LEN(d) + 1 THEN EXIT FUNCTION
+        bgm = CVI(MID$(d, q, 2)): scr = MID$(d, q + 2, 4): q = q + 6
+    END IF
+    n = CVL(MID$(d, q, 4)): q = q + 4: IF n < 0 _ORELSE q + n > LEN(d) + 1 THEN EXIT FUNCTION
+    fnt = MID$(d, q, n): q = q + n
+    n = CVL(MID$(d, q, 4)): q = q + 4: IF n < 0 _ORELSE q + n > LEN(d) + 1 THEN EXIT FUNCTION
+    sau = MID$(d, q, n): q = q + n
+    IF q + TM_PAL_N * 4 + 4 > LEN(d) + 1 THEN EXIT FUNCTION
+    IF v(0) < 1 _ORELSE v(0) > TM_MAX_COLS _ORELSE v(1) < 1 _ORELSE v(1) > TM_MAX_ROWS THEN EXIT FUNCTION
+    TM_on slot, v(0), v(1), v(2), v(3), v(5)
+    TM(slot).nineCol = v(4): TM(slot).ice = v(6): TM(slot).palN = v(7)
+    TM(slot).curCol = TM_clamp%(v(8), 0, v(0) - 1): TM(slot).curRow = TM_clamp%(v(9), 0, v(1) - 1)
+    TM_FONT(slot) = fnt: TM_SAUCE(slot) = sau
+    IF ver >= 2 THEN TM(slot).bgMode = TM_clamp%(bgm, TM_BG_FREE, TM_BG_ECM): TM(slot).scrBg = scr
+    FOR i = 0 TO TM_PAL_N - 1: TM_PAL(slot, i) = CVL(MID$(d, q, 4)): q = q + 4: NEXT i
+    n = CVL(MID$(d, q, 4)): q = q + 4
+    IF n <> CLNG(v(0)) * v(1) * TM_CELL_BYTES _ORELSE q + n > LEN(d) + 1 THEN TM_off slot: EXIT FUNCTION
+    TM_CELLS(slot) = MID$(d, q, n)
+    TM_deserialize& = q + n
+END FUNCTION
+
+''
+' Copy slot src's whole TEXTMODE state into dst (duplicate layer).
+SUB TM_copy_slot (src AS INTEGER, dst AS INTEGER)
+    DIM i AS INTEGER
+    IF dst < 1 _ORELSE dst > TM_POOL _ORELSE src < 1 _ORELSE src > TM_POOL THEN EXIT SUB
+    IF TM_ok%(src) = FALSE THEN TM_off dst: EXIT SUB
+    TM(dst) = TM(src)
+    TM_CELLS(dst) = TM_CELLS(src): TM_FONT(dst) = TM_FONT(src): TM_SAUCE(dst) = TM_SAUCE(src)
+    FOR i = 0 TO TM_PAL_N - 1: TM_PAL(dst, i) = TM_PAL(src, i): NEXT i
+END SUB
+
+' ---------------------------------------------------------------------------
+' PETSCII background modes (TM_OBJ.bgMode, Rick 2026-12-07). A view + export
+' rule - the cells keep the BG they store, so FREE -> ECM -> FREE loses nothing:
+'   FREE  every cell its own BG (what a C=64 cannot show - "illegal" PETSCII)
+'   ONE   the screen colour (scrBg 0, $D021) behind every cell
+'   ECM   Extended Background Colour: a cell's BG is the screen colour (scrBg
+'         0-3, $D021-$D024) it stores, else scrBg 0; only glyphs 0-63 (the
+'         code's top 2 bits pick the BG on the real machine)
+' On ONE / ECM nothing is clear: an empty cell is a space on the screen colour.
+' ---------------------------------------------------------------------------
+
+FUNCTION TM_scr_bg% (slot AS INTEGER, k AS INTEGER)
+    IF slot < 1 _ORELSE slot > TM_POOL _ORELSE k < 0 _ORELSE k > 3 THEN EXIT FUNCTION
+    TM_scr_bg% = ASC(TM(slot).scrBg, k + 1) AND 15
+END FUNCTION
+
+SUB TM_scr_bg_set (slot AS INTEGER, k AS INTEGER, v AS INTEGER)
+    DIM t AS STRING
+    IF slot < 1 _ORELSE slot > TM_POOL _ORELSE k < 0 _ORELSE k > 3 THEN EXIT SUB
+    t = TM(slot).scrBg: MID$(t, k + 1, 1) = CHR$(v AND 15): TM(slot).scrBg = t
+END SUB
+
+''
+' The mode that applies (FREE for anything but PETSCII).
+FUNCTION TM_bg_mode% (slot AS INTEGER)
+    IF TM_ok%(slot) = FALSE THEN EXIT FUNCTION
+    IF TM(slot).kind = TM_KIND_PETSCII THEN TM_bg_mode% = TM(slot).bgMode
+END FUNCTION
+
+''
+' The ECM register (0-3) showing colour bgi: the first screen colour that is
+' it, else 0.
+FUNCTION TM_ecm_reg% (slot AS INTEGER, bgi AS INTEGER)
+    DIM k AS INTEGER
+    FOR k = 0 TO 3
+        IF TM_scr_bg%(slot, k) = (bgi AND 15) THEN TM_ecm_reg% = k: EXIT FUNCTION
+    NEXT k
+END FUNCTION
+
+''
+' The cell as it shows under the slot's BG mode: glyph, FG, the BG it gets,
+' flags (FREE: the cell itself).
+FUNCTION TM_look_cell$ (slot AS INTEGER, cell AS STRING)
+    DIM m AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER
+    m = TM_bg_mode%(slot)
+    IF m = TM_BG_FREE THEN TM_look_cell$ = cell: EXIT FUNCTION
+    ch = ASC(cell, 1): fg = ASC(cell, 2): bg = ASC(cell, 3) AND 15: fl = ASC(cell, 4)
+    IF fl AND TM_F_EMPTY THEN ch = 32
+    IF m = TM_BG_ECM THEN
+        bg = TM_scr_bg%(slot, TM_ecm_reg%(slot, bg)): ch = ch AND 63
+    ELSE
+        bg = TM_scr_bg%(slot, 0)
+    END IF
+    TM_look_cell$ = TM_make_cell$(ch, fg, bg, 0)
+END FUNCTION
+
+''
+' The screen code a real C=64 holds for the cell: ECM = the glyph (0-63) +
+' the register in the top 2 bits; else the cell's own.
+FUNCTION TM_c64_screen_code% (slot AS INTEGER, cell AS STRING)
+    IF TM_bg_mode%(slot) = TM_BG_ECM THEN
+        TM_c64_screen_code% = (ASC(cell, 1) AND 63) OR (TM_ecm_reg%(slot, ASC(cell, 3)) * 64)
+    ELSE
+        TM_c64_screen_code% = ASC(cell, 1)
+    END IF
+END FUNCTION
+
+''
+' The n colours most cells have behind them (clear / empty aside), as palette
+' indices in a string, most used first; short when fewer are used.
+FUNCTION TM_top_bgs$ (slot AS INTEGER, n AS INTEGER)
+    DIM cnt(0 TO 15) AS LONG, k AS LONG, i AS INTEGER, j AS INTEGER, best AS INTEGER, fl AS INTEGER, o AS STRING
+    IF TM_ok%(slot) = FALSE THEN EXIT FUNCTION
+    FOR k = 0 TO LEN(TM_CELLS(slot)) \ TM_CELL_BYTES - 1
+        fl = ASC(TM_CELLS(slot), k * TM_CELL_BYTES + 4)
+        IF (fl AND (TM_F_CLEARBG OR TM_F_EMPTY)) = 0 THEN i = ASC(TM_CELLS(slot), k * TM_CELL_BYTES + 3) AND 15: cnt(i) = cnt(i) + 1
+    NEXT k
+    FOR j = 1 TO n
+        best = -1
+        FOR i = 0 TO 15
+            IF cnt(i) > 0 THEN
+                IF best < 0 THEN
+                    best = i
+                ELSEIF cnt(i) > cnt(best) THEN
+                    best = i
+                END IF
+            END IF
+        NEXT i
+        IF best < 0 THEN EXIT FOR
+        o = o + CHR$(best): cnt(best) = 0
+    NEXT j
+    TM_top_bgs$ = o
+END FUNCTION
+
+''
+' Switch the slot's BG mode. Into ONE / ECM from FREE the screen colours come
+' from the cells (the most used BGs first; the rest keep theirs), so the art
+' looks as close as it can; the cells are not touched.
+SUB TM_bg_mode_set (slot AS INTEGER, m AS INTEGER)
+    DIM t AS STRING, k AS INTEGER
+    IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    IF m < TM_BG_FREE _ORELSE m > TM_BG_ECM _ORELSE m = TM(slot).bgMode THEN EXIT SUB
+    IF TM(slot).bgMode = TM_BG_FREE THEN
+        t = TM_top_bgs$(slot, 4)
+        FOR k = 1 TO LEN(t): TM_scr_bg_set slot, k - 1, ASC(t, k): NEXT k
+    END IF
+    TM(slot).bgMode = m
+END SUB
+
+
+' ---------------------------------------------------------------------------
+' Half-blocks (R4-32, Rick 2026-12-07: "use halfblock mode for the tools like
+' rect, circle, etc. like in moebius"): the drawing tools paint a cell's top or
+' bottom half. As Moebius's doc.get_half_block / set_half_block: a cell drawn
+' with a half-block glyph, a full block or a blank reads as its two colours;
+' any other glyph reads as its BG both halves (painting one half replaces it).
+' ---------------------------------------------------------------------------
+
+''
+' A BG cell colour i can be: 0-7, or any with iCE colours / PETSCII.
+FUNCTION TM_hb_bg_ok% (slot AS INTEGER, i AS INTEGER)
+    TM_hb_bg_ok% = (i >= 0 _ANDALSO i < 8) _ORELSE TM(slot).ice _ORELSE TM(slot).kind = TM_KIND_PETSCII
+END FUNCTION
+
+''
+' Cell (c, r)'s two halves: up, dn = palette indices, TM_HB_CLEAR for none.
+SUB TM_hb_get (slot AS INTEGER, c AS INTEGER, r AS INTEGER, up AS INTEGER, dn AS INTEGER)
+    DIM cell AS STRING, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER
+    up = TM_HB_CLEAR: dn = TM_HB_CLEAR
+    IF TM_in%(slot, c, r) = FALSE THEN EXIT SUB
+    cell = TM_cell$(slot, c, r)
+    ch = ASC(cell, 1): fg = ASC(cell, 2): bg = ASC(cell, 3): fl = ASC(cell, 4)
+    IF fl AND TM_F_EMPTY THEN EXIT SUB
+    IF fl AND TM_F_CLEARBG THEN bg = TM_HB_CLEAR
+    SELECT CASE ch
+        CASE TM_HB_G(slot, TM_HB_FULL): up = fg: dn = fg
+        CASE TM_HB_G(slot, TM_HB_UP): up = fg: dn = bg
+        CASE TM_HB_G(slot, TM_HB_DN): up = bg: dn = fg
+        CASE ELSE ' (a blank, or a glyph: its BG - a glyph in its BG colour is a solid cell)
+            up = bg: dn = bg
+            IF ch <> 32 _ANDALSO ch <> 0 _ANDALSO ch <> 255 _ANDALSO fg = bg THEN up = fg: dn = fg
+    END SELECT
+END SUB
+
+''
+' Cell (c, r) = halves up, dn (palette indices, TM_HB_CLEAR for none), in the
+' fewest glyphs: both clear = an empty cell, both one colour = a full block,
+' one clear = that half's glyph on a clear BG, two colours = a half glyph with
+' the one a BG can be as the BG (without iCE: 0-7; when neither can, the bottom
+' shows dimmed, as on a real screen).
+SUB TM_hb_put (slot AS INTEGER, c AS INTEGER, r AS INTEGER, up AS INTEGER, dn AS INTEGER)
+    IF TM_in%(slot, c, r) = FALSE THEN EXIT SUB
+    IF up < 0 _ANDALSO dn < 0 THEN
+        TM_put_cell slot, c, r, TM_blank_cell$
+    ELSEIF up = dn THEN
+        TM_put slot, c, r, TM_HB_G(slot, TM_HB_FULL), up, 0, 0
+    ELSEIF up < 0 THEN
+        TM_put slot, c, r, TM_HB_G(slot, TM_HB_DN), dn, 0, TM_F_CLEARBG
+    ELSEIF dn < 0 THEN
+        TM_put slot, c, r, TM_HB_G(slot, TM_HB_UP), up, 0, TM_F_CLEARBG
+    ELSEIF TM_hb_bg_ok%(slot, dn) THEN
+        TM_put slot, c, r, TM_HB_G(slot, TM_HB_UP), up, dn, 0
+    ELSEIF TM_hb_bg_ok%(slot, up) THEN
+        TM_put slot, c, r, TM_HB_G(slot, TM_HB_DN), dn, up, 0
+    ELSE
+        TM_put slot, c, r, TM_HB_G(slot, TM_HB_UP), up, dn AND 7, 0
+    END IF
+END SUB
+
+''
+' Paint half-block (x, y) - column x, half-row y (row y \ 2, the top half when
+' y is even) - colour col (TM_HB_CLEAR erases it). FALSE when it was that already.
+FUNCTION TM_hb_set% (slot AS INTEGER, x AS INTEGER, y AS INTEGER, col AS INTEGER)
+    DIM r AS INTEGER, up AS INTEGER, dn AS INTEGER, was AS STRING
+    IF y < 0 THEN EXIT FUNCTION
+    r = y \ 2
+    IF TM_in%(slot, x, r) = FALSE THEN EXIT FUNCTION
+    was = TM_cell$(slot, x, r)
+    TM_hb_get slot, x, r, up, dn
+    IF y MOD 2 = 0 THEN up = col ELSE dn = col
+    TM_hb_put slot, x, r, up, dn
+    TM_hb_set% = (TM_cell$(slot, x, r) <> was)
+END FUNCTION
+

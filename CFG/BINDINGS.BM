@@ -178,7 +178,7 @@ SUB BINDINGS_apply ()
                 FOR i% = 1 TO INPUT_BIND_COUNT
                     IF INPUT_BINDS(i%).actionId = BINDING_OVERRIDES(o%).actionId _
                        AND INPUT_BINDS(i%).device = DEVICE_KEYBOARD _
-                       AND INPUT_BINDS(i%).dispatched THEN
+                       AND (INPUT_BINDS(i%).dispatched OR INPUT_BINDS(i%).queried) THEN
                         IF k% = nth% THEN tgt% = i% : EXIT FOR
                         k% = k% + 1
                     END IF
@@ -201,6 +201,22 @@ SUB BINDINGS_apply ()
         END IF
     NEXT o%
     ' The keymap's keys win: a default bind still on a key a row took is unbound
+    ' (queried binds - TEXTMODE's - among themselves: they hold their keys only while
+    ' a TEXTMODE layer is edited, so they never take a key from DRAW's own)
+    FOR i% = 1 TO INPUT_BIND_COUNT
+        IF INPUT_BINDS(i%).userOverridden _ANDALSO INPUT_BINDS(i%).queried _
+           _ANDALSO INPUT_BINDS(i%).device = DEVICE_KEYBOARD _ANDALSO INPUT_BINDS(i%).keycode > 0 THEN
+            FOR j% = 1 TO INPUT_BIND_COUNT
+                IF j% <> i% _ANDALSO INPUT_BINDS(j%).userOverridden = FALSE _ANDALSO INPUT_BINDS(j%).queried _
+                   _ANDALSO INPUT_BINDS(j%).device = DEVICE_KEYBOARD _ANDALSO INPUT_BINDS(j%).keycode > 0 _
+                   _ANDALSO INPUT_BINDS(j%).actionId <> INPUT_BINDS(i%).actionId _
+                   _ANDALSO INPUT_BINDS(j%).requireMods = INPUT_BINDS(i%).requireMods _
+                   _ANDALSO BINDINGS_same_key%(INPUT_BINDS(j%).keycode, INPUT_BINDS(i%).keycode) THEN
+                    INPUT_BINDS(j%).keycode = BIND_KEY_NONE : INPUT_BINDS(j%).requireMods = 0
+                END IF
+            NEXT j%
+        END IF
+    NEXT i%
     FOR i% = 1 TO INPUT_BIND_COUNT
         IF INPUT_BINDS(i%).userOverridden _ANDALSO INPUT_BINDS(i%).dispatched _
            _ANDALSO INPUT_BINDS(i%).device = DEVICE_KEYBOARD _ANDALSO INPUT_BINDS(i%).keycode > 0 THEN
@@ -218,7 +234,18 @@ SUB BINDINGS_apply ()
     NEXT i%
     BINDINGS_rebuild_skiplist
     INPUT_interesting_keys_build ' a rebound key must be watched by the dispatcher
+    BINDINGS_GEN = BINDINGS_GEN + 1
 END SUB
+
+''
+' One key, letters either case.
+FUNCTION BINDINGS_same_key% (a AS LONG, b AS LONG)
+    DIM x AS LONG, y AS LONG
+    x = a: y = b
+    IF x >= 65 _ANDALSO x <= 90 THEN x = x + 32
+    IF y >= 65 _ANDALSO y <= 90 THEN y = y + 32
+    BINDINGS_same_key% = (x = y)
+END FUNCTION
 
 ''
 ' A bind for an action that has none for this key (BINDINGS_apply pass 3): a copy
@@ -233,11 +260,12 @@ FUNCTION BINDINGS_add_bind% (actionId AS INTEGER)
     NEXT i%
     IF src% > 0 THEN
         lbl$ = RTRIM$(INPUT_BINDS(src%).label)
-        n% = INPUT_register%(EVT_KEY_PRESS, INPUT_BINDS(src%).region, 0, 0, 0, 0, 0, INPUT_BINDS(src%).requireCtx, INPUT_BINDS(src%).defForbidCtx, actionId%, TRUE, lbl$)
+        n% = INPUT_register%(EVT_KEY_PRESS, INPUT_BINDS(src%).region, 0, 0, 0, 0, 0, INPUT_BINDS(src%).requireCtx, INPUT_BINDS(src%).defForbidCtx, actionId%, INPUT_BINDS(src%).queried = 0, lbl$)
+        IF n% > 0 THEN INPUT_BINDS(n%).queried = INPUT_BINDS(src%).queried ' (a TEXTMODE key's extra key stays TEXTMODE's)
     ELSE
         lbl$ = "action " + _TRIM$(STR$(actionId%))
         FOR i% = 1 TO CMD_COUNT
-            IF CMD_LIST(i%).action_id = actionId% THEN lbl$ = RTRIM$(CMD_LIST(i%).name) : EXIT FOR
+            IF CMD_LIST(i%).action_id = actionId% THEN lbl$ = RTRIM$(CMD_LIST(i%).label) : EXIT FOR
         NEXT i%
         ' blocked while typing (and, a plain key, while a chord key is held: BINDINGS_chord_forbid)
         n% = INPUT_register%(EVT_KEY_PRESS, REGION_GLOBAL, 0, 0, 0, 0, 0, 0, CTX_TEXT_ACTIVE, actionId%, TRUE, lbl$)
@@ -353,7 +381,7 @@ FUNCTION BINDINGS_hotkey$ (actionId AS INTEGER, shown AS STRING)
         IF INPUT_BINDS(i%).actionId = actionId% _ANDALSO INPUT_BINDS(i%).device = DEVICE_KEYBOARD THEN
             IF INPUT_BINDS(i%).cloned _ORELSE INPUT_BINDS(i%).keycode <> INPUT_BINDS(i%).defKeycode _
                _ORELSE INPUT_BINDS(i%).requireMods <> INPUT_BINDS(i%).defRequireMods THEN moved% = TRUE
-            IF LEN(live$) = 0 _ANDALSO INPUT_BINDS(i%).keycode > 0 _ANDALSO INPUT_BINDS(i%).dispatched THEN
+            IF LEN(live$) = 0 _ANDALSO INPUT_BINDS(i%).keycode > 0 _ANDALSO (INPUT_BINDS(i%).dispatched _ORELSE INPUT_BINDS(i%).queried) THEN
                 live$ = SHORTCUTS_modstr$(INPUT_BINDS(i%).requireMods) + SHORTCUTS_keyname$(INPUT_BINDS(i%).keycode)
             END IF
         END IF
@@ -403,7 +431,9 @@ FUNCTION BINDINGS_find_conflict% (forActionId AS INTEGER, keycode AS LONG, requi
         IF INPUT_BINDS(i%).device = DEVICE_KEYBOARD _
            AND INPUT_BINDS(i%).actionId <> forActionId% _
            AND INPUT_BINDS(i%).keycode     = keycode& _
-           AND INPUT_BINDS(i%).requireMods = requireMods% THEN
+           AND INPUT_BINDS(i%).requireMods = requireMods% _
+           AND ((INPUT_BINDS(i%).requireCtx AND CTX_TEXTMODE_EDIT) <> 0) = ((requireCtx AND CTX_TEXTMODE_EDIT) <> 0) THEN
+            ' (TEXTMODE's keys only meet each other: they hold their keys while a TEXTMODE layer is edited)
             ' context overlap: the other's required ctx isn't forbidden by ours, and vice-versa
             IF (INPUT_BINDS(i%).requireCtx AND forbidCtx) = 0 _
                AND (requireCtx AND INPUT_BINDS(i%).forbidCtx) = 0 THEN

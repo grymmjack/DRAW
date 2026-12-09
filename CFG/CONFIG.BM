@@ -14,6 +14,7 @@ SUB CONFIG_set_defaults ()
     ' Default to windowed mode with auto-detected scale
     CFG.FULLSCREEN%            = FALSE
     CFG.SPLASH_ENABLED%        = TRUE                                                     ' Show splash screen on startup by default
+    CFG.NEW_IMAGE_ON_STARTUP%  = TRUE                                                     ' The NEW IMAGE dialog opens at startup (no file given)
     CFG.UI_SCALE%              = 0                                                        ' MASTER scale (0=auto). Drives display + chrome; dialog/browser derive from it
     CFG.HIDPI_AWARE%           = TRUE                                                     ' obsolete (QB64-PE #786 handles DPI) - read, ignored
     CFG.LAYOUT_LOCKED%         = FALSE                                                    ' unlocked: panels move / resize
@@ -43,6 +44,7 @@ SUB CONFIG_set_defaults ()
     CFG.SCALE_RATIO_MIXER!              = 0.5
     CFG.SCALE_RATIO_DIALOG!             = 1.0                                             ' generic/about/palette-picker historically track the canvas scale
     CFG.SCALE_RATIO_ABOUT!              = 1.0
+    CFG.SCALE_RATIO_NEW_IMAGE!          = 0.5                                             ' NEW IMAGE: the chrome's size (1.0 drew it twice the menus and panels, Rick 2026-12-09)
     CFG.SCALE_RATIO_PALETTE_PICKER!     = 1.0
     CFG.SCALE_RATIO_FD_FONT!            = 0.5
     CFG.SCALE_RATIO_FD_ICON!            = 0.75                                            ' icons a touch larger than text
@@ -56,8 +58,8 @@ SUB CONFIG_set_defaults ()
     CFG.MOUSE_TILT_AXIS%                = 1                                               ' Horizontal wheel-tilt = _MOUSEWHEEL axis 1 (0 = disable)
     CFG.NUM_LAYERS%                     = 1
     CFG.FPS_LIMIT%                      = 30
-    CFG.FPS_IDLE%                       = 15
-    CFG.FPS_CURSOR%                     = 30
+    CFG.FPS_IDLE%                       = 60 ' (R4-43, Rick 2026-12-08: idle input poll - no measurable CPU over 15)
+    CFG.FPS_CURSOR%                     = 60 ' (R4-43: hover redraws)
     CFG.FPS_DIALOG%                     = 30
     CFG.SCREEN_WIDTH%                   = 0                                               ' 0 = auto-detect desktop resolution
     CFG.SCREEN_HEIGHT%                  = 0                                               ' 0 = auto-detect desktop resolution
@@ -245,6 +247,10 @@ SUB CONFIG_set_defaults ()
     CFG.PREVIEW_PAN_Y!                   = 0.0                                            ' Pan Y default
     CFG.PREVIEW_MODE%                    = 0                                              ' 0=Follow, 1=Floating
     CFG.PREVIEW_COLOR_PICK%              = TRUE                                           ' Color picking enabled by default
+    CFG.PREVIEW_AA                       = FALSE                                          ' zoomed out: nearest-neighbour (TRUE: smooth)
+    CFG.PREVIEW_VIEW_BOX                 = TRUE                                           ' the canvas view outlined in the Preview
+    CFG.PREVIEW_FILL                     = 0                                              ' transparency shows the checks
+    CFG.PREVIEW_FILL_COLOR               = _RGB32(0, 0, 0)
     CFG.PREVIEW_BIN_QUICK_LOOK%          = TRUE                                           ' Bin Quick Look enabled by default
     CFG.PREVIEW_FLOAT_IMAGE_PATH$        = ""                                             ' No floating image by default
     CFG.PREVIEW_FLOAT_LAST_DIR$          = ""                                             ' No last dir by default
@@ -409,8 +415,26 @@ SUB CONFIG_set_defaults ()
     CFG.FONT_DEFAULT_FONT$       = ""                                                     ' Empty = use Tiny5 Regular (program default)
     CFG.FONT_DEFAULT_SIZE%       = 8                                                      ' 0 = use program default (8)
     CFG.TEXT_SYNC_STYLE%         = TRUE                                                   ' Auto-sync style bar on cursor movement (default on)
+    CFG.TEXTMODE_FKEY_SET%       = 5                                                      ' TEXTMODE F-keys: PabloDraw's shades + blocks set
+    CFG.TEXTMODE_FKEY_ROW%       = 176                                                    ' ...and the char map row set: the shades row
+    CFG.TEXTMODE_FKEYS$          = ""                                                     ' ...the 12 sets ("" = the defaults)
+    CFG.TEXTMODE_EDITORS$        = ""                                                     ' [EDITOR...]: none until one is picked
+    CFG.TEXTMODE_SAUCE_AUTHOR$   = ""                                                     ' Settings > TEXTMODE: a new layer's SAUCE
+    CFG.TEXTMODE_SAUCE_GROUP$    = ""
+    CFG.TEXTMODE_SHOW_CHARMAP%   = TRUE                                                   ' [TEXTMODE] on: the Character Map ...
+    CFG.TEXTMODE_CHARMAP_PAGES%  = FALSE
+    CFG.TEXTMODE_CHAR_GRID%      = FALSE                                                  ' ... no character grid (Rick: distracting)
+    CFG.TEXTMODE_CHAR_SNAP%      = FALSE
+    CFG.TEXTMODE_ALT_FKEYS%      = FALSE                                                  ' F-key sets: Alt+Fn (TRUE: Ctrl+Alt+Shift+Fn)
+    CFG.TEXTMODE_9PX%            = TRUE                                                   ' ... VGA's 9 px cells
+    CFG.TEXTMODE_ANSI_FG%        = 7                                                      ' light grey on black
+    CFG.TEXTMODE_ANSI_BG%        = 0
+    CFG.TEXTMODE_PETSCII_FG%     = 14                                                     ' the C=64's light blue on blue
+    CFG.TEXTMODE_PETSCII_BG%     = 6
+    CFG.TEXTMODE_PETSCII_BG_MODE% = 0                                                     ' FREE (today's: a BG per cell)
     CFG.CHARMAP_CELLS_PER_ROW%   = 16
     CFG.CHARMAP_ZOOM_LEVEL!      = 1.0
+    CFG.CHARMAP_SHOW_PAGES%      = FALSE
     CFG.CHARMAP_MIN_FONT_SIZE%   = 4
     CFG.CHARMAP_MAX_FONT_SIZE%   = 16
     CFG.CHARMAP_PANEL_DOCK_EDGE$ = "RIGHT"                                                ' Character map docks on right by default
@@ -762,12 +786,12 @@ SUB CFG_validate ()
         CFG.FPS_LIMIT% = 30
     END IF
     IF CFG.FPS_IDLE% < 1 OR CFG.FPS_IDLE% > 1000 THEN
-        ERR_warn "Config: FPS_IDLE out of range (" + _TRIM$(STR$(CFG.FPS_IDLE%)) + "), using default 15"
-        CFG.FPS_IDLE% = 15
+        ERR_warn "Config: FPS_IDLE out of range (" + _TRIM$(STR$(CFG.FPS_IDLE%)) + "), using default 60"
+        CFG.FPS_IDLE% = 60
     END IF
     IF CFG.FPS_CURSOR% < 1 OR CFG.FPS_CURSOR% > 1000 THEN
-        ERR_warn "Config: FPS_CURSOR out of range (" + _TRIM$(STR$(CFG.FPS_CURSOR%)) + "), using default 30"
-        CFG.FPS_CURSOR% = 30
+        ERR_warn "Config: FPS_CURSOR out of range (" + _TRIM$(STR$(CFG.FPS_CURSOR%)) + "), using default 60"
+        CFG.FPS_CURSOR% = 60
     END IF
     IF CFG.FPS_DIALOG% < 1 OR CFG.FPS_DIALOG% > 1000 THEN
         ERR_warn "Config: FPS_DIALOG out of range (" + _TRIM$(STR$(CFG.FPS_DIALOG%)) + "), using default 30"
@@ -1211,6 +1235,7 @@ SUB CONFIG_save ()
     PRINT #fh%, "WORKFLOW_BUTTONS=" + _IIF(LEN(CFG.WORKFLOW_BUTTONS$), CFG.WORKFLOW_BUTTONS$, "NONE")
     PRINT #fh%, "FULLSCREEN=" + _TRIM$(STR$(CFG.FULLSCREEN%))
     PRINT #fh%, "SPLASH_ENABLED=" + _TRIM$(STR$(CFG.SPLASH_ENABLED%))
+    PRINT #fh%, "NEW_IMAGE_ON_STARTUP=" + _IIF(CFG.NEW_IMAGE_ON_STARTUP%, "1", "0")
     ' Master UI scale: persist the user's choice verbatim (0 = auto-detect).
     PRINT #fh%, "UI_SCALE=" + _TRIM$(STR$(CFG.UI_SCALE%))
     ' [Windows] DPI awareness (1=on). No effect on Linux/macOS. -1 (TRUE) -> 1.
@@ -1269,6 +1294,7 @@ SUB CONFIG_save ()
     PRINT #fh%, "SCALE_RATIO_MIXER=" + _TRIM$(STR$(CFG.SCALE_RATIO_MIXER!))
     PRINT #fh%, "SCALE_RATIO_DIALOG=" + _TRIM$(STR$(CFG.SCALE_RATIO_DIALOG!))
     PRINT #fh%, "SCALE_RATIO_ABOUT=" + _TRIM$(STR$(CFG.SCALE_RATIO_ABOUT!))
+    PRINT #fh%, "SCALE_RATIO_NEW_IMAGE=" + _TRIM$(STR$(CFG.SCALE_RATIO_NEW_IMAGE!))
     PRINT #fh%, "SCALE_RATIO_PALETTE_PICKER=" + _TRIM$(STR$(CFG.SCALE_RATIO_PALETTE_PICKER!))
     PRINT #fh%, "SCALE_RATIO_FD_FONT=" + _TRIM$(STR$(CFG.SCALE_RATIO_FD_FONT!))
     PRINT #fh%, "SCALE_RATIO_FD_ICON=" + _TRIM$(STR$(CFG.SCALE_RATIO_FD_ICON!))
@@ -1963,6 +1989,10 @@ SUB CONFIG_save ()
     PRINT #fh%, "PREVIEW_PAN_Y=" + _TRIM$(STR$(CFG.PREVIEW_PAN_Y!))
     PRINT #fh%, "PREVIEW_MODE=" + _TRIM$(STR$(CFG.PREVIEW_MODE%))
     PRINT #fh%, "PREVIEW_COLOR_PICK=" + _TRIM$(STR$(CFG.PREVIEW_COLOR_PICK%))
+    PRINT #fh%, "PREVIEW_AA=" + _IIF(CFG.PREVIEW_AA, "TRUE", "FALSE")
+    PRINT #fh%, "PREVIEW_VIEW_BOX=" + _IIF(CFG.PREVIEW_VIEW_BOX, "TRUE", "FALSE")
+    PRINT #fh%, "PREVIEW_FILL=" + _TRIM$(STR$(CFG.PREVIEW_FILL))
+    PRINT #fh%, "PREVIEW_FILL_COLOR=" + RIGHT$("00000" + HEX$(CFG.PREVIEW_FILL_COLOR AND &HFFFFFF~&), 6)
     PRINT #fh%, "PREVIEW_BIN_QUICK_LOOK=" + _TRIM$(STR$(CFG.PREVIEW_BIN_QUICK_LOOK%))
     PRINT #fh%, "PREVIEW_FLOAT_IMAGE_PATH=" + CFG.PREVIEW_FLOAT_IMAGE_PATH$
     PRINT #fh%, "PREVIEW_FLOAT_LAST_DIR=" + CFG.PREVIEW_FLOAT_LAST_DIR$
@@ -2119,6 +2149,7 @@ SUB CONFIG_save ()
     PRINT #fh%, "CHARMAP_VISIBLE=" + _TRIM$(STR$(CFG.CHARMAP_VISIBLE%))
     PRINT #fh%, "CHARMAP_PANEL_DOCK_EDGE=" + _TRIM$(CFG.CHARMAP_PANEL_DOCK_EDGE$)
     PRINT #fh%, "CHARMAP_CELLS_PER_ROW=" + _TRIM$(STR$(CFG.CHARMAP_CELLS_PER_ROW%))
+    IF CFG.CHARMAP_SHOW_PAGES% THEN PRINT #fh%, "CHARMAP_SHOW_PAGES=TRUE" ELSE PRINT #fh%, "CHARMAP_SHOW_PAGES=FALSE"
     PRINT #fh%, "CHARMAP_ZOOM_LEVEL=" + _TRIM$(STR$(CFG.CHARMAP_ZOOM_LEVEL!))
     PRINT #fh%, "CHARMAP_CELL_W=" + _TRIM$(STR$(CFG.CHARMAP_CELL_W%))
     PRINT #fh%, "CHARMAP_CELL_H=" + _TRIM$(STR$(CFG.CHARMAP_CELL_H%))
@@ -2192,6 +2223,23 @@ SUB CONFIG_save ()
     ELSE
         PRINT #fh%, "TEXT_SYNC_STYLE=FALSE"
     END IF
+    PRINT #fh%, "TEXTMODE_FKEY_SET=" + _TRIM$(STR$(CFG.TEXTMODE_FKEY_SET%))
+    PRINT #fh%, "TEXTMODE_FKEY_ROW=" + _TRIM$(STR$(CFG.TEXTMODE_FKEY_ROW%))
+    PRINT #fh%, "TEXTMODE_FKEYS=" + CFG.TEXTMODE_FKEYS$
+    PRINT #fh%, "TEXTMODE_EDITORS=" + CFG.TEXTMODE_EDITORS$
+    PRINT #fh%, "TEXTMODE_SAUCE_AUTHOR=" + CFG.TEXTMODE_SAUCE_AUTHOR$
+    PRINT #fh%, "TEXTMODE_SAUCE_GROUP=" + CFG.TEXTMODE_SAUCE_GROUP$
+    IF CFG.TEXTMODE_SHOW_CHARMAP% THEN PRINT #fh%, "TEXTMODE_SHOW_CHARMAP=TRUE" ELSE PRINT #fh%, "TEXTMODE_SHOW_CHARMAP=FALSE"
+    IF CFG.TEXTMODE_CHARMAP_PAGES% THEN PRINT #fh%, "TEXTMODE_CHARMAP_PAGES=TRUE" ELSE PRINT #fh%, "TEXTMODE_CHARMAP_PAGES=FALSE"
+    IF CFG.TEXTMODE_CHAR_GRID% THEN PRINT #fh%, "TEXTMODE_CHAR_GRID=TRUE" ELSE PRINT #fh%, "TEXTMODE_CHAR_GRID=FALSE"
+    IF CFG.TEXTMODE_CHAR_SNAP% THEN PRINT #fh%, "TEXTMODE_CHAR_SNAP=TRUE" ELSE PRINT #fh%, "TEXTMODE_CHAR_SNAP=FALSE"
+    IF CFG.TEXTMODE_ALT_FKEYS% THEN PRINT #fh%, "TEXTMODE_ALT_FKEYS=TRUE" ELSE PRINT #fh%, "TEXTMODE_ALT_FKEYS=FALSE"
+    IF CFG.TEXTMODE_9PX% THEN PRINT #fh%, "TEXTMODE_9PX=TRUE" ELSE PRINT #fh%, "TEXTMODE_9PX=FALSE"
+    PRINT #fh%, "TEXTMODE_ANSI_FG=" + _TRIM$(STR$(CFG.TEXTMODE_ANSI_FG%))
+    PRINT #fh%, "TEXTMODE_ANSI_BG=" + _TRIM$(STR$(CFG.TEXTMODE_ANSI_BG%))
+    PRINT #fh%, "TEXTMODE_PETSCII_FG=" + _TRIM$(STR$(CFG.TEXTMODE_PETSCII_FG%))
+    PRINT #fh%, "TEXTMODE_PETSCII_BG=" + _TRIM$(STR$(CFG.TEXTMODE_PETSCII_BG%))
+    PRINT #fh%, "TEXTMODE_PETSCII_BG_MODE=" + _TRIM$(STR$(CFG.TEXTMODE_PETSCII_BG_MODE%))
     PRINT #fh%, ""
 
     PRINT #fh%, "[SMART_GUIDES]"
@@ -2671,6 +2719,8 @@ FUNCTION CONFIG_apply_key% (configKey$, configValue$)
                             CFG.FULLSCREEN% = VAL(configValue$)
                         CASE "SPLASH_ENABLED"
                             CFG.SPLASH_ENABLED% = VAL(configValue$)
+                        CASE "NEW_IMAGE_ON_STARTUP"
+                            CFG.NEW_IMAGE_ON_STARTUP% = (VAL(configValue$) <> 0 _ORELSE UCASE$(configValue$) = "TRUE")
                         CASE "UI_SCALE"
                             CFG.UI_SCALE% = VAL(configValue$)
                         CASE "HIDPI_AWARE"
@@ -2714,6 +2764,8 @@ FUNCTION CONFIG_apply_key% (configKey$, configValue$)
                             CFG.SCALE_RATIO_DIALOG! = VAL(configValue$)
                         CASE "SCALE_RATIO_ABOUT"
                             CFG.SCALE_RATIO_ABOUT! = VAL(configValue$)
+                        CASE "SCALE_RATIO_NEW_IMAGE"
+                            CFG.SCALE_RATIO_NEW_IMAGE! = VAL(configValue$)
                         CASE "SCALE_RATIO_PALETTE_PICKER"
                             CFG.SCALE_RATIO_PALETTE_PICKER! = VAL(configValue$)
                         CASE "SCALE_RATIO_FD_FONT"
@@ -3329,6 +3381,41 @@ FUNCTION CONFIG_apply_key% (configKey$, configValue$)
                             CFG.FONT_PREVIEW_SAMPLE$ = configValue$
                         CASE "TEXT_SYNC_STYLE"
                             CFG.TEXT_SYNC_STYLE% = (UCASE$(configValue$) = "TRUE" OR configValue$ = "1")
+                        CASE "TEXTMODE_FKEY_SET"
+                            CFG.TEXTMODE_FKEY_SET% = _MIN(_MAX(VAL(configValue$), 0), 16)
+                            IF CFG.TEXTMODE_FKEY_SET% >= 12 _ANDALSO CFG.TEXTMODE_FKEY_SET% < 16 THEN CFG.TEXTMODE_FKEY_SET% = 5 ' (sets 12-15 went: 12 sets now)
+                        CASE "TEXTMODE_FKEYS"
+                            CFG.TEXTMODE_FKEYS$ = _TRIM$(configValue$)
+                        CASE "TEXTMODE_FKEY_ROW"
+                            CFG.TEXTMODE_FKEY_ROW% = _MIN(_MAX(VAL(configValue$), 0), 255)
+                        CASE "TEXTMODE_EDITORS"
+                            CFG.TEXTMODE_EDITORS$ = _TRIM$(configValue$)
+                        CASE "TEXTMODE_SAUCE_AUTHOR"
+                            CFG.TEXTMODE_SAUCE_AUTHOR$ = LEFT$(_TRIM$(configValue$), 20)
+                        CASE "TEXTMODE_SAUCE_GROUP"
+                            CFG.TEXTMODE_SAUCE_GROUP$ = LEFT$(_TRIM$(configValue$), 20)
+                        CASE "TEXTMODE_SHOW_CHARMAP"
+                            CFG.TEXTMODE_SHOW_CHARMAP% = (UCASE$(configValue$) = "TRUE" OR configValue$ = "1")
+                        CASE "TEXTMODE_CHARMAP_PAGES"
+                            CFG.TEXTMODE_CHARMAP_PAGES% = (UCASE$(configValue$) = "TRUE" OR configValue$ = "1")
+                        CASE "TEXTMODE_CHAR_GRID"
+                            CFG.TEXTMODE_CHAR_GRID% = (UCASE$(configValue$) = "TRUE" OR configValue$ = "1")
+                        CASE "TEXTMODE_CHAR_SNAP"
+                            CFG.TEXTMODE_CHAR_SNAP% = (UCASE$(configValue$) = "TRUE" OR configValue$ = "1")
+                        CASE "TEXTMODE_ALT_FKEYS"
+                            CFG.TEXTMODE_ALT_FKEYS% = (UCASE$(configValue$) = "TRUE" OR configValue$ = "1")
+                        CASE "TEXTMODE_9PX"
+                            CFG.TEXTMODE_9PX% = (UCASE$(configValue$) = "TRUE" OR configValue$ = "1")
+                        CASE "TEXTMODE_ANSI_FG"
+                            CFG.TEXTMODE_ANSI_FG% = _MIN(_MAX(VAL(configValue$), -1), 15) ' (-1: keep DRAW's)
+                        CASE "TEXTMODE_ANSI_BG"
+                            CFG.TEXTMODE_ANSI_BG% = _MIN(_MAX(VAL(configValue$), -1), 15)
+                        CASE "TEXTMODE_PETSCII_FG"
+                            CFG.TEXTMODE_PETSCII_FG% = _MIN(_MAX(VAL(configValue$), -1), 15)
+                        CASE "TEXTMODE_PETSCII_BG"
+                            CFG.TEXTMODE_PETSCII_BG% = _MIN(_MAX(VAL(configValue$), -1), 15)
+                        CASE "TEXTMODE_PETSCII_BG_MODE"
+                            CFG.TEXTMODE_PETSCII_BG_MODE% = _MIN(_MAX(VAL(configValue$), 0), 2)
                         CASE "SOUNDS_ENABLED"
                             CFG.SOUNDS_ENABLED% = (UCASE$(configValue$) = "TRUE" OR configValue$ = "1")
                         CASE "SOUNDS_VOLUME"
@@ -3417,6 +3504,14 @@ FUNCTION CONFIG_apply_key% (configKey$, configValue$)
                             CFG.PREVIEW_MODE% = VAL(configValue$)
                         CASE "PREVIEW_COLOR_PICK"
                             CFG.PREVIEW_COLOR_PICK% = VAL(configValue$)
+                        CASE "PREVIEW_AA"
+                            CFG.PREVIEW_AA = (UCASE$(_TRIM$(configValue$)) = "TRUE" _ORELSE VAL(configValue$) <> 0)
+                        CASE "PREVIEW_VIEW_BOX"
+                            CFG.PREVIEW_VIEW_BOX = (UCASE$(_TRIM$(configValue$)) = "TRUE" _ORELSE VAL(configValue$) <> 0)
+                        CASE "PREVIEW_FILL"
+                            CFG.PREVIEW_FILL = _MAX(0, _MIN(3, VAL(configValue$)))
+                        CASE "PREVIEW_FILL_COLOR"
+                            CFG.PREVIEW_FILL_COLOR = _RGB32(VAL("&H" + LEFT$(configValue$, 2)), VAL("&H" + MID$(configValue$, 3, 2)), VAL("&H" + MID$(configValue$, 5, 2)))
                         CASE "PREVIEW_BIN_QUICK_LOOK"
                             CFG.PREVIEW_BIN_QUICK_LOOK% = VAL(configValue$)
                         CASE "PREVIEW_FLOAT_IMAGE_PATH"
@@ -3708,6 +3803,8 @@ FUNCTION CONFIG_apply_key% (configKey$, configValue$)
                             CFG.CHARMAP_CELLS_PER_ROW% = VAL(configValue$)
                         CASE "CHARMAP_ZOOM_LEVEL"
                             CFG.CHARMAP_ZOOM_LEVEL! = VAL(configValue$)
+                        CASE "CHARMAP_SHOW_PAGES"
+                            CFG.CHARMAP_SHOW_PAGES% = (UCASE$(configValue$) = "TRUE" OR configValue$ = "1")
                         CASE "CHARMAP_CELL_W"
                             CFG.CHARMAP_CELL_W% = VAL(configValue$)
                         CASE "CHARMAP_CELL_H"

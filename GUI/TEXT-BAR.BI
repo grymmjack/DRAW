@@ -221,6 +221,8 @@ TYPE TEXT_BAR_OBJ
 END TYPE
 
 DIM SHARED TEXT_BAR            AS TEXT_BAR_OBJ
+DIM SHARED TEXT_BAR_FONT_SUB_PHANTOM AS INTEGER ' pointer on the font folder flyout's invisible half row (set by hover, read by click)
+DIM SHARED TEXT_BAR_FONT_SUB_PHANTOM_X AS INTEGER, TEXT_BAR_FONT_SUB_PHANTOM_Y AS INTEGER ' where (a click elsewhere - the pointer left over the canvas, no hover since - is outside)
 ' The open dropdowns' boxes as last drawn (viewport px): POPUP_reblit_to_screen0
 ' puts them back over the docked panels, which draw on screen 0 after the GUI
 ' layer (Rick 2026-11-16: the font list went under a top dock row).
@@ -240,7 +242,7 @@ DIM SHARED TEXT_BAR_SIZES(0 TO TEXT_BAR_SIZE_COUNT - 1) AS INTEGER
 CONST TEXT_STYLE_MAX = 32
 
 TYPE TEXT_STYLE_OBJ
-    name       AS STRING * 32 ' Style name ("Heading 1", etc.)
+    label      AS STRING * 32 ' Style name ("Heading 1", etc.)
     used       AS INTEGER     ' TRUE if this slot is in use
     fontName   AS STRING * 64 ' Font name (portable, not index)
     fontSize   AS INTEGER

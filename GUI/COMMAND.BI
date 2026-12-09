@@ -16,6 +16,14 @@ CONST CMD_MAX_COMMANDS = 1024 ' headroom: CMD_init registers 530+ commands (2026
                               ' CMD_register drops the rest (logged) - 256, then 512, both did that
 CONST CMD_MAX_VISIBLE = 15
 CONST CMD_MAX_SEARCH  = 64
+' how well a palette query matched a name (CMD_match_tier%): results list best first
+CONST CMD_TIER_EXACT    = 0
+CONST CMD_TIER_PREFIX   = 1
+CONST CMD_TIER_WORD     = 2
+CONST CMD_TIER_INSIDE   = 3
+CONST CMD_TIER_INITIALS = 4
+CONST CMD_TIER_LOOSE    = 5
+CONST CMD_TIER_HOTKEY   = 6
 
 ' Command categories
 CONST CMD_CAT_TOOL   = 1
@@ -36,7 +44,7 @@ CONST CMD_CAT_IMAGE  = 15
 
 ' Command structure
 TYPE CMD_OBJ
-    name      AS STRING * 48 ' Display name
+    label     AS STRING * 48 ' Display name
     hotkey    AS STRING * 24 ' Hotkey display (e.g., "Ctrl+S")
     category  AS INTEGER     ' Category constant
     action_id AS INTEGER     ' Unique action ID for execution

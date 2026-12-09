@@ -79,7 +79,7 @@ TYPE TBED_OBJ
     panelW      AS INTEGER ' native size (TBED_layout)
     panelH      AS INTEGER
 
-    tab         AS INTEGER ' BL_TOOLBOX / BL_EDITBAR / BL_ADVBAR / BL_PANELSBAR / BL_IOBAR
+    tabNo       AS INTEGER ' BL_TOOLBOX / BL_EDITBAR / BL_ADVBAR / BL_PANELSBAR / BL_IOBAR
     hoverCtl    AS INTEGER
     hoverRow    AS INTEGER ' row under the pointer in the hovered list (-1 = none)
     closeHover  AS INTEGER

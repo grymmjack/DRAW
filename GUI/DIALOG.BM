@@ -8,6 +8,52 @@
 $INCLUDEONCE
 
 ''
+' The largest whole scale, at most `want`, at which a w x h dialog fits the
+' window (screen 0, window pixels) - 1 at the least. A dialog's scale follows
+' the UI scale, which knows nothing of the window: after Reset Defaults on a
+' big display NEW IMAGE came out wider than the window, and with the QA cfg's
+' TOOLBAR_SCALE=2 on a Retina Mac (screen 0 half the framebuffer) the input
+' box drew twice the size of everything else (Rick 2026-12-09).
+'
+' @param w    INTEGER Dialog width  (dialog pixels)
+' @param h    INTEGER Dialog height (dialog pixels)
+' @param want INTEGER The scale the dialog asks for
+' @return INTEGER - want, or less until it fits
+'
+FUNCTION DIALOG_fit_scale% (w AS INTEGER, h AS INTEGER, want AS INTEGER)
+    DIM s AS INTEGER
+    s = want: IF s < 1 THEN s = 1
+    DO WHILE s > 1 _ANDALSO (CLNG(w) * s > _WIDTH(0) _ORELSE CLNG(h) * s > _HEIGHT(0))
+        s = s - 1
+    LOOP
+    DIALOG_fit_scale% = s
+END FUNCTION
+
+
+''
+' Size an open dialog to the window and centre it: the UI's dialog scale, a
+' whole step lower while that does not fit (DIALOG_fit_scale%), and when even 1x
+' is wider or taller than the window, a fraction of 1 (ctx.fs) - the dialog is
+' drawn shrunk and the mouse mapped back through the same factor. ctx.x / y are
+' in dialog pixels; screen 0 is in window pixels.
+'
+' @param ctx DIALOG_CTX The dialog (w, h set)
+'
+SUB DIALOG_fit_to_window (ctx AS DIALOG_CTX)
+    DIM fw AS SINGLE, fh AS SINGLE
+    IF ctx.want < 1 THEN ctx.want = USCALE.dialog% ' a ctx set up without DIALOG_init
+    ctx.scale = DIALOG_fit_scale%(ctx.w, ctx.h, ctx.want)
+    ctx.fs = ctx.scale
+    IF ctx.w > _WIDTH(0) _ORELSE ctx.h > _HEIGHT(0) THEN
+        fw = _WIDTH(0) / ctx.w: fh = _HEIGHT(0) / ctx.h
+        ctx.fs = _MIN(fw, fh)
+        IF ctx.fs < .25 THEN ctx.fs = .25
+    END IF
+    ctx.x = INT((_WIDTH(0) / ctx.fs - ctx.w) / 2): IF ctx.x < 0 THEN ctx.x = 0
+    ctx.y = INT((_HEIGHT(0) / ctx.fs - ctx.h) / 2): IF ctx.y < 0 THEN ctx.y = 0
+END SUB
+
+''
 ' Initialise a modal dialog: load font, allocate offscreen buffer, centre on
 ' screen, save display scale, show mouse cursor.
 '
@@ -16,13 +62,23 @@ $INCLUDEONCE
 ' @param h    INTEGER      Buffer height (logical pixels)
 '
 SUB DIALOG_init (ctx AS DIALOG_CTX, w AS INTEGER, h AS INTEGER)
-    ctx.w     = w
-    ctx.h     = h
-    ctx.scale = USCALE.dialog%
-    IF ctx.scale < 1 THEN ctx.scale = 1
+    DIALOG_init_scaled ctx, w, h, USCALE.dialog%
+END SUB
 
-    ctx.x = (SCRN.w& - ctx.w) \ 2
-    ctx.y = (SCRN.h& - ctx.h) \ 2
+
+''
+' DIALOG_init at a scale of the dialog's own (NEW IMAGE: USCALE.newImage%).
+'
+' @param ctx  DIALOG_CTX Context to initialise
+' @param w    INTEGER    Buffer width  (logical pixels)
+' @param h    INTEGER    Buffer height (logical pixels)
+' @param want INTEGER    The scale it asks for - shrunk to fit the window
+'
+SUB DIALOG_init_scaled (ctx AS DIALOG_CTX, w AS INTEGER, h AS INTEGER, want AS INTEGER)
+    ctx.w     = w
+    ctx.want  = want
+    ctx.h     = h
+    DIALOG_fit_to_window ctx
 
     ctx.fontH = _LOADFONT(THEME_font_path$(THEME.GLOBAL_FONT_FILE$), THEME.DIALOG_font_size%, "DONTBLEND")
     IF ctx.fontH < 1 THEN ctx.fontH = 16
@@ -66,6 +122,30 @@ SUB DIALOG_init (ctx AS DIALOG_CTX, w AS INTEGER, h AS INTEGER)
     ctx.screenShot = _COPYIMAGE(0, 32)
 
     _MOUSESHOW "DEFAULT"
+END SUB
+
+
+''
+' The window changed size under an open dialog: snap screen 0 to it, draw DRAW
+' again for the dialog's background, and fit + centre the dialog on the new
+' window (its own size stays - its contents are laid out in dialog pixels).
+'
+' @param ctx DIALOG_CTX The open dialog
+'
+SUB DIALOG_relayout_to_window (ctx AS DIALOG_CTX)
+    DIM oldDest AS LONG, oldSrc AS LONG, oldScr AS LONG
+    oldDest = _DEST: oldSrc = _SOURCE: oldScr = _DISPLAY ' the snap replaces screen 0: a dest / source on it is 0 again after
+    SCREEN_snap_window_to_scale DLG_RS_W&, DLG_RS_H&
+    _DEST 0
+    GUI_NEEDS_REDRAW% = TRUE
+    INVALIDATE_scene
+    SCREEN_render
+    IF ctx.screenShot < -1 THEN SAFE_FREEIMAGE ctx.screenShot
+    ctx.screenShot = _COPYIMAGE(0, 32)
+    DIALOG_fit_to_window ctx
+    _MOUSESHOW "DEFAULT"
+    IF oldDest = oldScr THEN _DEST 0 ELSE _DEST oldDest
+    IF oldSrc = oldScr THEN _SOURCE 0 ELSE _SOURCE oldSrc
 END SUB
 
 
@@ -136,6 +216,27 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
         ctx.done             = TRUE
     END IF
 
+    ' Window resize / maximize while the dialog is up: the main loop's resize
+    ' handler is not running, so screen 0 kept its old size and the grown window
+    ' showed black right and bottom (Rick 2026-12-09, NEW IMAGE). The same
+    ' deferred snap as DRAW.BAS: absorb our own _NEWIMAGE echo, wait for the
+    ' drag to go quiet, then snap and lay the dialog out on the new window.
+    IF _RESIZE THEN
+        IF SCREEN_DEFERRED_RESIZE% > 0 _ANDALSO _RESIZEWIDTH = SCREEN_DEFERRED_W& _ANDALSO _RESIZEHEIGHT = SCREEN_DEFERRED_H& THEN
+            SCREEN_DEFERRED_RESIZE% = 0 ' our echo
+        ELSE
+            DLG_RS_W& = _RESIZEWIDTH: DLG_RS_H& = _RESIZEHEIGHT
+            DLG_RS_PENDING% = TRUE: DLG_RS_T# = TIMER(.001)
+        END IF
+    ELSEIF DLG_RS_PENDING% THEN
+        DIM dlgQuiet AS DOUBLE
+        dlgQuiet = TIMER(.001) - DLG_RS_T#
+        IF dlgQuiet < 0 _ORELSE dlgQuiet >= RESIZE_SETTLE_SECS! THEN
+            DLG_RS_PENDING% = FALSE
+            DIALOG_relayout_to_window ctx
+        END IF
+    END IF
+
     ' Edge detection must use the RAW physical button from last frame, NOT ctx.mb1 —
     ' widgets (e.g. the dropdown input gate) zero ctx.mb1 to swallow a click, and if omb1
     ' inherited that zero while the button was still physically held, the NEXT frame saw a
@@ -152,13 +253,21 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
     $IF MAC THEN
         ' macOS: Capture button presses during drain — trackpad tap-to-click
         ' can press+release within a single drain cycle.
-        DIM dlg_mac_b1 AS INTEGER
-        dlg_mac_b1% = FALSE
+        DIM dlg_mac_b1 AS INTEGER, dlg_mac_hx AS SINGLE
+        dlg_mac_b1% = FALSE: dlg_mac_hx! = 0
         DO WHILE _MOUSEINPUT
             ctx.mwheel = ctx.mwheel + _MOUSEWHEEL
+            dlg_mac_hx! = dlg_mac_hx! + _MOUSEWHEEL(1)
             IF MOUSE_TILT_AXIS% > 0 THEN ctx.mtilt = ctx.mtilt + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
             IF _MOUSEBUTTON(1) THEN dlg_mac_b1% = TRUE
         LOOP
+        ' [macOS] Shift+wheel arrives as a sideways scroll (as in MOUSE_input_handler):
+        ' take it as the wheel it came from, or a dialog's Shift+wheel (x10 steps on a
+        ' number box) did nothing on the Mac (QA new-image-dialog, 2026-12-09)
+        IF (_KEYDOWN(100304) _ORELSE _KEYDOWN(100303)) _ANDALSO ctx.mwheel = 0 _ANDALSO dlg_mac_hx! <> 0 THEN
+            ctx.mwheel = -SGN(dlg_mac_hx!)
+            ctx.mtilt = 0
+        END IF
     $ELSE
         DO WHILE _MOUSEINPUT
             ctx.mwheel = ctx.mwheel + _MOUSEWHEEL
@@ -169,8 +278,9 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
     ' it takes, the dialog does not see
     DIM dlgTE AS INTEGER
     dlgTE = THEMEED_dialog_input%(ctx.mwheel)
-    ctx.mx = (_MOUSEX \ ctx.scale) - ctx.x
-    ctx.my = (_MOUSEY \ ctx.scale) - ctx.y
+    IF ctx.fs <= 0 THEN ctx.fs = _MAX(1, ctx.scale) ' a ctx set up without DIALOG_init
+    ctx.mx = INT(_MOUSEX / ctx.fs) - ctx.x
+    ctx.my = INT(_MOUSEY / ctx.fs) - ctx.y
     $IF MAC THEN
         ctx.mb1 = dlg_mac_b1% OR _MOUSEBUTTON(1)
     $ELSE
@@ -224,15 +334,19 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
     ' ---- Sustain drags while button held ----
     IF ctx.mb1 THEN
         IF ctx.moveDrag THEN
-            ctx.x = (_MOUSEX \ ctx.scale) - ctx.moveDragOX
-            ctx.y = (_MOUSEY \ ctx.scale) - ctx.moveDragOY
+            ctx.x = INT(_MOUSEX / ctx.fs) - ctx.moveDragOX
+            ctx.y = INT(_MOUSEY / ctx.fs) - ctx.moveDragOY
             IF ctx.x < 0 THEN ctx.x = 0
             IF ctx.y < 0 THEN ctx.y = 0
-            IF ctx.x + ctx.w > SCRN.w& THEN ctx.x = SCRN.w& - ctx.w
-            IF ctx.y + ctx.h > SCRN.h& THEN ctx.y = SCRN.h& - ctx.h
+            ' (the window in dialog px - SCRN.w is viewport px, a different scale when
+            ' the dialog has its own, NEW IMAGE, or is shrunk to fit)
+            IF ctx.x + ctx.w > INT(_WIDTH(0) / ctx.fs) THEN ctx.x = INT(_WIDTH(0) / ctx.fs) - ctx.w
+            IF ctx.y + ctx.h > INT(_HEIGHT(0) / ctx.fs) THEN ctx.y = INT(_HEIGHT(0) / ctx.fs) - ctx.h
+            IF ctx.x < 0 THEN ctx.x = 0
+            IF ctx.y < 0 THEN ctx.y = 0
             ' Recompute dialog-relative mouse after reposition
-            ctx.mx         = (_MOUSEX \ ctx.scale) - ctx.x
-            ctx.my         = (_MOUSEY \ ctx.scale) - ctx.y
+            ctx.mx         = INT(_MOUSEX / ctx.fs) - ctx.x
+            ctx.my         = INT(_MOUSEY / ctx.fs) - ctx.y
             ctx.loupeDirty = TRUE ' dialog moved — loupe region needs recapture
         END IF
         IF ctx.splitDrag THEN
@@ -985,6 +1099,18 @@ END SUB
 
 
 ''
+' Draw the dialog's image on screen 0 at its place and size (ctx.fs window px
+' per dialog px - shrunk when the window is too small for it at 1x).
+'
+' @param ctx DIALOG_CTX The dialog
+'
+SUB DIALOG_put (ctx AS DIALOG_CTX)
+    IF ctx.fs <= 0 THEN ctx.fs = _MAX(1, ctx.scale) ' a ctx set up without DIALOG_init
+    _PUTIMAGE (CLNG(ctx.x * ctx.fs), CLNG(ctx.y * ctx.fs))-(CLNG((ctx.x + ctx.w) * ctx.fs) - 1, CLNG((ctx.y + ctx.h) * ctx.fs) - 1), ctx.imgHandle
+END SUB
+
+
+''
 ' Blit the completed dialog frame to the screen at the correct scaled position.
 ' Also calls _DISPLAY and _LIMIT CFG.FPS_DIALOG%.
 ' @param ctx DIALOG_CTX Dialog context with position, size, scale, imgHandle, and screenShot
@@ -997,8 +1123,8 @@ SUB DIALOG_blit (ctx AS DIALOG_CTX)
         _PUTIMAGE , ctx.screenShot
         _BLEND 0
     END IF
-    _PUTIMAGE (ctx.x * ctx.scale, ctx.y * ctx.scale)-((ctx.x + ctx.w) * ctx.scale - 1, (ctx.y + ctx.h) * ctx.scale - 1), ctx.imgHandle
-    THEMEED_dialog_present ctx.imgHandle, ctx.w, ctx.h, ctx.x * ctx.scale, ctx.y * ctx.scale, ctx.scale ' Theme Edit: inspector over the dialog
+    DIALOG_put ctx
+    THEMEED_dialog_present ctx.imgHandle, ctx.w, ctx.h, CLNG(ctx.x * ctx.fs), CLNG(ctx.y * ctx.fs), ctx.scale ' Theme Edit: inspector over the dialog
     _DISPLAY
     _LIMIT CFG.FPS_DIALOG%
 END SUB

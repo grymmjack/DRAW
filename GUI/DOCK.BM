@@ -101,10 +101,10 @@ FUNCTION DOCK_panel_w_units% (id AS INTEGER)
         CASE DP_DRAWER ' at least one bin; the toolbox's width in its column
             DOCK_panel_w_units% = DRAWER_min_w%
             IF DOCK_with_toolbox%(DP_DRAWER) THEN DOCK_panel_w_units% = _MAX(PSURF_u_of%(DP_DRAWER, DP_TOOLBOX, TOOLBOX_PANEL_W), DRAWER_min_w%)
-        CASE DP_LAYERS: DOCK_panel_w_units% = LAYERS_clamp_width%(LAYER_PANEL.width%) ' a saved width below the buttons' minimum too
+        CASE DP_LAYERS: DOCK_panel_w_units% = LAYERS_clamp_width%(LAYER_PANEL.wide%) ' a saved width below the buttons' minimum too
         CASE DP_EDITBAR: DOCK_panel_w_units% = EDITBAR_width%
         CASE DP_ADVBAR: DOCK_panel_w_units% = ADVBAR_width%
-        CASE DP_CHARMAP: DOCK_panel_w_units% = CHARMAP_panel_width%
+        CASE DP_CHARMAP: DOCK_panel_w_units% = CHARMAP_basis_w% ' (docked it stretches: its cells flow into the width, R4-29)
         CASE DP_TEXTBAR: DOCK_panel_w_units% = TEXT_BAR_COL_W ' (it stretches: in a column its controls wrap into lines)
         CASE DP_SELBAR: DOCK_panel_w_units% = SELBAR_COL_W
         CASE DP_MYPAINT: DOCK_panel_w_units% = MYPP_COL_W
@@ -184,6 +184,8 @@ SUB DOCK_panel_box (id AS INTEGER, axisH AS INTEGER, cross AS INTEGER, minS AS I
             minS = PSURF_v%(id, HISTP_MIN_W): stretchy = TRUE ' a list: any width
         CASE DP_ACTIONS
             minS = PSURF_v%(id, ACTP_MIN_W): stretchy = TRUE ' a tree: any width
+        CASE DP_CHARMAP ' its cells flow into the width: as narrow as a few of them (R4-29)
+            minS = PSURF_v%(id, CHARMAP_width_eff%(CHARMAP_MIN_CELLS_PER_ROW)): stretchy = TRUE
     END SELECT
 END SUB
 
@@ -296,6 +298,7 @@ FUNCTION DOCK_panel_max_w% (id AS INTEGER)
         CASE DP_SWATCH: DOCK_panel_max_w% = 1200 ' a wide band of swatches is fine
         CASE DP_MYPAINT, DP_BRUSHES: DOCK_panel_max_w% = 1200 ' (a wider grid)
         CASE DP_HISTORY, DP_ACTIONS: DOCK_panel_max_w% = 1200 ' (a wider list)
+        CASE DP_CHARMAP: DOCK_panel_max_w% = PSURF_v%(id, CHARMAP_width_eff%(CHARMAP_CELL_COUNT \ 4)) ' (64 cells a row)
         CASE DP_PANELSBAR, DP_IOBAR: DOCK_panel_max_w% = PSURF_v%(id, CBAR_max_w%(CBAR_of_dp%(id))) ' (wider: more icon columns - its column's edge)
         CASE DP_MYPSET: DOCK_panel_max_w% = 4000 ' (any width: its sliders go side by side)
         CASE DP_TEXTBAR, DP_SELBAR: DOCK_panel_max_w% = 4000 ' (any width: its lines follow)
@@ -2011,6 +2014,10 @@ SUB DOCK_float_clamp (id AS INTEGER, barY1 AS INTEGER, dockY2 AS INTEGER)
         CASE DP_HISTORY: minW = PSURF_v%(id, HISTP_MIN_W) + 2
         CASE DP_ACTIONS: minW = PSURF_v%(id, ACTP_MIN_W) + 2
         CASE DP_LAYERS: minW = PSURF_v%(id, LAYERS_min_width%) + 2 ' not the width it had docked
+        CASE DP_CHARMAP ' no wider / taller than its whole grid (no gap past it); narrower, it scrolls (R4-28)
+            IF DPANEL(id).fw > PSURF_v%(id, CHARMAP_full_w%) + 2 THEN DPANEL(id).fw = PSURF_v%(id, CHARMAP_full_w%) + 2
+            IF DPANEL(id).fh > PSURF_v%(id, CHARMAP_full_h%(PSURF_u%(id, DPANEL(id).fw - 2))) + DOCK_float_title_h%(id) + 1 THEN DPANEL(id).fh = PSURF_v%(id, CHARMAP_full_h%(PSURF_u%(id, DPANEL(id).fw - 2))) + DOCK_float_title_h%(id) + 1
+            minW = PSURF_v%(id, CHARMAP_MIN_FLOAT_W) + 2
         CASE ELSE: minW = DOCK_panel_w%(id) + 2
     END SELECT
     IF DPANEL(id).fw < minW THEN DPANEL(id).fw = minW
@@ -2514,6 +2521,7 @@ SUB DOCK_menu_build (id AS INTEGER)
     IF DOCK_UI.menuMyp THEN MYPP_menu_build: EXIT SUB ' the MyPaint group dropdown
     IF DOCK_UI.menuHist THEN HISTP_menu_build: EXIT SUB ' the History palette's right-click menu
     IF DOCK_UI.menuActs THEN ACTP_menu_build: EXIT SUB ' the Actions palette's
+    IF DOCK_UI.menuTm THEN TM_menu_build: EXIT SUB ' TEXTMODE's right-click menu
     POPUP_MENU_clear_items
     s = DPANEL(id).slot
     IF s > 0 THEN side = DOCK_COL(DOCK_SLOT(s).col).side
@@ -2580,7 +2588,7 @@ SUB DOCK_menu_add_scale (id AS INTEGER, n AS INTEGER)
     IF cur > topS THEN topS = cur
     IF topS > 8 THEN topS = 8
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
-    POPUP_MENU_set_item n, "Scale: Auto (" + _TRIM$(STR$(autoS)) + "x" + _IIF(id = DP_PREVIEW _ORELSE id = DP_BROWSER _ORELSE id < DP_PREVIEW, ")", ", the UI Scale)"), "", DOCK_ACT_SCALE, _IIF(cur = 0, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    POPUP_MENU_set_item n, "Scale: Auto (" + _TRIM$(STR$(autoS)) + "x" + _IIF(id = DP_PREVIEW _ORELSE id = DP_BROWSER _ORELSE id < DP_PREVIEW, "", SCALE_auto_why$(autoS)) + ")", "", DOCK_ACT_SCALE, _IIF(cur = 0, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
     FOR k = 1 TO topS
         POPUP_MENU_set_item n, "Scale: " + _TRIM$(STR$(k)) + "x", "", DOCK_ACT_SCALE + k, _IIF(cur = k, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
         ' the half step after it (Rick 2026-11-18: "1.5x 2.5x 3.5x ...")
@@ -2598,6 +2606,7 @@ SUB DOCK_menu_open (id AS INTEGER, mx AS INTEGER, my AS INTEGER)
     DOCK_UI.menuMyp = MYPP_MENU_NEXT: MYPP_MENU_NEXT = 0 ' (GUI/MYPAINT-PANEL sets it; its click comes after DOCK_handle_chrome: no menuJust)
     DOCK_UI.menuHist = HISTP_MENU_NEXT: HISTP_MENU_NEXT = 0 ' (GUI/HISTORY-PANEL: its right-click, after DOCK_handle_chrome too)
     DOCK_UI.menuActs = ACTP_MENU_NEXT: ACTP_MENU_NEXT = 0 ' (GUI/ACTIONS-PANEL)
+    DOCK_UI.menuTm = TM_MENU_NEXT: TM_MENU_NEXT = 0 ' (TOOLS/TEXTMODE-EDIT: a right-click on the canvas while editing)
     DOCK_menu_build id
     IF MENU_BAR.fontHandle& > 0 THEN font = MENU_BAR.fontHandle&
     DOCK_UI.menuW = POPUP_MENU_measure_width%(DOCK_UI.menuN, font)
@@ -2667,6 +2676,7 @@ SUB DOCK_menu_do (act AS INTEGER)
     IF DOCK_UI.menuMyp THEN DOCK_UI.menuMyp = FALSE: MYPP_menu_do act: EXIT SUB ' the MyPaint group dropdown
     IF DOCK_UI.menuHist THEN DOCK_UI.menuHist = FALSE: HISTP_menu_do act: EXIT SUB ' the History palette's menu
     IF DOCK_UI.menuActs THEN DOCK_UI.menuActs = FALSE: ACTP_menu_do act: EXIT SUB ' the Actions palette's menu
+    IF DOCK_UI.menuTm THEN DOCK_UI.menuTm = FALSE: TM_menu_do act: EXIT SUB ' TEXTMODE's right-click menu
     IF DOCK_UI.menuWf _ANDALSO act >= WF_MV_ADD THEN WF_menu_do DOCK_UI.menuWf, act: EXIT SUB ' (its Float / Scale rows: the panel's, below)
     id = DOCK_UI.menuPanel
     SELECT CASE act
@@ -3430,6 +3440,8 @@ SUB DOCK_dump_write (barY1 AS INTEGER, dockY2 AS INTEGER)
     ' TEXTBAR visible x y w h topbarH fontBtnX fontBtnW; SUBFLY active x y w h vertical btnW btnH
     d = d + "TEXTBAR" + DOCK_n$(TEXT_BAR.visible% <> 0) + DOCK_n$(TEXT_BAR.barX%) + DOCK_n$(TEXT_BAR.barY%) + DOCK_n$(TEXT_BAR.barW%) + DOCK_n$(TEXT_BAR.barH%) + DOCK_n$(DOCK_TOPBAR_H) + DOCK_n$(TEXT_BAR.fontBtnX%) + DOCK_n$(TEXT_BAR.fontBtnW%) + DOCK_n$(TEXT_BAR.lines%) + DOCK_n$(TEXT_BAR_BY(TEXT_BTN_FONT)) + DOCK_n$(TEXT_BAR_BY(TEXT_BTN_AA)) + DOCK_n$(TEXT_BAR.aaBtnX%) + lf ' (+ lines, the FONT / AA line tops, AA x: the controls wrap)
     d = d + SELBAR_dump$ ' SELBAR / SELBARC (GUI/SEL-BAR)
+    d = d + TMB_dump$ ' TMB / TMBC / TMBDD / TMG (GUI/TEXTMODE-BAR: the Text bar's TEXTMODE controls, the TEXTMODE layer)
+    d = d + TM_hb_dump$ ' TMHG / TMHR (TOOLS/TEXTMODE-HB: the current layer's cells as half-blocks)
     d = d + MYPP_dump$ + MYPAINT_dump$ ' MYPP / MYPPB (GUI/MYPAINT-PANEL), MYP (TOOLS/MYPAINT)
     d = d + MPS_dump$ + BSP_dump$ ' MPS / MPSS / MPSB (GUI/MYPAINT-SET), BSP / BSPC / BSPS (GUI/BRUSH-PANEL)
     d = d + HISTP_dump$ ' HISTP / HISTPB / HISTPR (GUI/HISTORY-PANEL)
@@ -3548,9 +3560,10 @@ SUB DOCK_dump_write (barY1 AS INTEGER, dockY2 AS INTEGER)
     IF DRAWER.gradientSelected% >= 1 _ANDALSO DRAWER.gradientSelected% <= DRAWER_SLOT_COUNT THEN d = d + "GRADSEL" + DOCK_n$(DRAWER.gradientSelected%) + DOCK_n$(GRAD_DEFS(DRAWER.gradientSelected%).colorCount%) + DOCK_n$(GRAD_DEFS(DRAWER.gradientSelected%).ditherMode%) + DOCK_n$(INT(GRAD_DEFS(DRAWER.gradientSelected%).ditherStrength! * 100! + 0.5)) + DOCK_n$(-(DRAWER_GRADIENT_CUSTOM(DRAWER.gradientSelected%) <> 0)) + lf
     ' GRID <w> <h> <originX> <originY> <show> <adjusting>: the grid (the visual adjust: R-click its button)
     d = d + "GRID" + DOCK_n$(GRID.gridWidth%) + DOCK_n$(GRID.gridHeight%) + DOCK_n$(GRID.xPos%) + DOCK_n$(GRID.yPos%) + DOCK_n$(-(GRID.SHOW% <> 0)) + DOCK_n$(-(GRID_ADJ.active <> 0)) + lf
-    d = d + "L1PX " + NEWIMG_layer1_px$ + lf ' L1PX RRGGBBAA: layer 1's top-left pixel (File > New's BG COLOR)
+    d = d + "L1PX " + NEWIMG_layer1_px$ + lf ' L1PX RRGGBBAA RRGGBBAA: layer 1's top-left pixel (File > New's BG COLOR), its top-right
+    d = d + "CHARGRID" + DOCK_n$(CHARMAP.charGridW%) + DOCK_n$(CHARMAP.charGridH%) + DOCK_n$(-(CHARMAP.charGridShow% <> 0)) + lf ' CHARGRID w h show (the character grid's cell)
     d = d + "GRIDM" + DOCK_n$(GRID.GRID_MODE%) + DOCK_n$(-(GRID.SNAP% <> 0)) + DOCK_n$(GRID.ALIGN_MODE%) + lf ' GRIDM mode snap align (File > New sets them)
-    d = d + "NEWDOC" + DOCK_n$(-(CUSTOM_BRUSH.ACTIVE% <> 0)) + DOCK_n$(CUSTOM_BRUSH.WIDTH%) + DOCK_n$(CUSTOM_BRUSH.HEIGHT%) + DOCK_n$(-(CUSTOM_BRUSH.RECOLOR_MODE% <> 0)) + DOCK_n$(CURRENT_TOOL%) + DOCK_n$(PAL_COLOR_COUNT%) + " |" + _IIF(PALETTE_EMBEDDED_ACTIVE%, "", RTRIM$(PALETTE_LIST(PALETTE_LOADER_CURRENT_IDX%).filename)) + lf ' NEWDOC brush(on w h recolor) tool palette(count |its file; "" = [DOCUMENT]) (File > New's PIXEL / PALETTE)
+    d = d + "NEWDOC" + DOCK_n$(-(CUSTOM_BRUSH.ACTIVE% <> 0)) + DOCK_n$(CUSTOM_BRUSH.WIDE%) + DOCK_n$(CUSTOM_BRUSH.HEIGHT%) + DOCK_n$(-(CUSTOM_BRUSH.RECOLOR_MODE% <> 0)) + DOCK_n$(CURRENT_TOOL%) + DOCK_n$(PAL_COLOR_COUNT%) + " |" + _IIF(PALETTE_EMBEDDED_ACTIVE%, "", RTRIM$(PALETTE_LIST(PALETTE_LOADER_CURRENT_IDX%).filename)) + lf ' NEWDOC brush(on w h recolor) tool palette(count |its file; "" = [DOCUMENT]) (File > New's PIXEL / PALETTE)
     d = d + "NEWSET " + NIO_live_line$ + lf ' NEWSET |KEY=VALUE|...: File > New's setup options, as they are live now (GUI/NEW-IMAGE-OPTS)
     ' CVORG <x> <y>: canvas px (0,0) in the viewport (no lightbox), as SCREEN_render places it
     d = d + "CVORG" + DOCK_n$((SCRN.w& - CLNG(SCRN.canvasW& * SCRN.zoom!)) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%) + DOCK_n$((SCRN.h& - CLNG(SCRN.canvasH& * SCRN.zoom!)) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%) + lf
@@ -3588,7 +3601,7 @@ SUB DOCK_dump_write (barY1 AS INTEGER, dockY2 AS INTEGER)
     ' to be in before Enter (typed keys are taken a frame at a time; a slow frame lags them)
     IF CMD_PALETTE.visible THEN
         d = d + "CMDPAL" + DOCK_n$(CMD_PALETTE.search_len) + DOCK_n$(CMD_PALETTE.result_count) + DOCK_n$(CMD_PALETTE.hover)
-        IF CMD_PALETTE.hover >= 0 _ANDALSO CMD_PALETTE.hover < CMD_PALETTE.result_count THEN d = d + " " + RTRIM$(CMD_LIST(CMD_RESULTS(CMD_PALETTE.hover)).name)
+        IF CMD_PALETTE.hover >= 0 _ANDALSO CMD_PALETTE.hover < CMD_PALETTE.result_count THEN d = d + " " + RTRIM$(CMD_LIST(CMD_RESULTS(CMD_PALETTE.hover)).label)
         d = d + lf
     END IF
     IF MENU_BAR.openMenu% >= 0 THEN
@@ -3597,6 +3610,12 @@ SUB DOCK_dump_write (barY1 AS INTEGER, dockY2 AS INTEGER)
         d = d + "MENUI"
         FOR t = 0 TO MENU_ITEM_COUNT% - 1
             IF MENU_ITEMS(t).parentIdx = MENU_BAR.openMenu% _ANDALSO MENU_ITEMS(t).subParent < 0 THEN d = d + DOCK_n$(_IIF(MENU_ITEMS(t).isDivider, 0, MENU_ITEMS(t).actionId))
+        NEXT t
+        d = d + lf
+        ' MENUX <action id>...: the open menu's greyed rows
+        d = d + "MENUX"
+        FOR t = 0 TO MENU_ITEM_COUNT% - 1
+            IF MENU_ITEMS(t).parentIdx = MENU_BAR.openMenu% _ANDALSO MENU_ITEMS(t).subParent < 0 _ANDALSO MENU_ITEMS(t).isDivider = 0 _ANDALSO MENU_ITEMS(t).enabled% = 0 THEN d = d + DOCK_n$(MENU_ITEMS(t).actionId)
         NEXT t
         d = d + lf
         ' MENUG x y w h <id>:<checked>...: the open flyout (a category row's children, 0 = a divider)
@@ -3698,7 +3717,7 @@ FUNCTION DOCK_anim_pixels$ ()
     s = s + STR$(MVB.active) + STR$(MVB.dragging) + STR$(MVB.hasPath) + STR$(MVB.fromF) + STR$(MVB.rx0) + STR$(MVB.ry0) + STR$(MVB.rx1) + STR$(MVB.ry1)
     s = s + STR$(MVB.nPts) + STR$(MVB.dur) + STR$(MVB.playing) + STR$(MVB_PATH) + STR$(MVB_EASE) + STR$(MVB_EVERY) + STR$(MVB_COUNT)
     FOR j = 1 TO MVB_BOXES: s = s + STR$(MVB_V(j)): NEXT j
-    s = s + STR$(AB.cur) + STR$(AB.n) + STR$(AB.w) + STR$(AB.h) + STR$(CUSTOM_BRUSH.ACTIVE%) + STR$(CUSTOM_BRUSH.WIDTH%) + STR$(CUSTOM_BRUSH.HEIGHT%) + STR$(PAINT_COLOR~&)
+    s = s + STR$(AB.cur) + STR$(AB.n) + STR$(AB.w) + STR$(AB.h) + STR$(CUSTOM_BRUSH.ACTIVE%) + STR$(CUSTOM_BRUSH.WIDE%) + STR$(CUSTOM_BRUSH.HEIGHT%) + STR$(PAINT_COLOR~&)
     IF s <> sig THEN sig = s: cached = ANIM_OPS_dump$ + MVB_dump$
     DOCK_anim_pixels$ = cached
 END FUNCTION
@@ -3722,11 +3741,30 @@ FUNCTION DOCK_dump_state$ ()
     d = d + DOCK_n$(CHARMAP_cell_h_effective% + CHARMAP_cell_padding_effective%) + DOCK_n$(CHARMAP.gridY%) + DOCK_n$(CHARMAP.panelY2%) + DOCK_n$(CHARMAP_PAGE_INDICATOR_H) + DOCK_n$(CHARMAP.hoverIdx%) + lf
     ' CMAPC cols cellW pad panelW(units) inRow: the grid's columns (a dock row: as many as fit)
     d = d + "CMAPC" + DOCK_n$(CHARMAP_cells_per_row%) + DOCK_n$(CHARMAP_cell_w_effective%) + DOCK_n$(CHARMAP_cell_padding_effective%) + DOCK_n$(CHARMAP.panelW%) + DOCK_n$(ABS(CHARMAP_in_row% <> 0)) + lf
+    ' CMAPU uni page pages cp65 glyphW65 glyphH65: Unicode mode, its page, cell 65's codepoint and cached glyph size
+    d = d + "CMAPU" + DOCK_n$(CHARMAP.unicodeMode% <> 0) + DOCK_n$(CHARMAP.unicodePage%) + DOCK_n$(CHARMAP.unicodePageCount%) + DOCK_n$(CHARMAP_CODEPOINT(65)) + DOCK_n$(CHARMAP_GLYPH_W(65)) + DOCK_n$(CHARMAP_GLYPH_H(65)) + lf
+    ' CMAPX <scrollX> <maxX> <scrollY> <maxY> <gridW> <gridH> <fullW> <fullH> (units); CMAPSB <axis> <x> <y> <w> <h>
+    ' <thumb> <len>: a scrollbar's track (viewport px) and thumb (units along it) - R4-28
+    d = d + "CMAPX" + DOCK_n$(CHARMAP.scrollX%) + DOCK_n$(CHARMAP_max_scroll_x%) + DOCK_n$(CHARMAP.scrollY%) + DOCK_n$(CHARMAP_max_scroll_y%)
+    d = d + DOCK_n$(CHARMAP_grid_w%) + DOCK_n$(CHARMAP_grid_h%) + DOCK_n$(CHARMAP_full_w%) + DOCK_n$(CHARMAP_full_h%(CHARMAP.panelW%)) + lf
+    DIM sbA AS INTEGER, sbX AS INTEGER, sbY AS INTEGER, sbW AS INTEGER, sbH AS INTEGER, sbP AS INTEGER, sbL AS INTEGER
+    FOR sbA = 1 TO 2
+        CHARMAP_sb_geom sbA, sbX, sbY, sbW, sbH, sbP, sbL
+        IF sbW > 0 THEN
+            PSURF_rect_to_view DP_CHARMAP, sbX, sbY, sbW, sbH
+            d = d + "CMAPSB" + DOCK_n$(sbA) + DOCK_n$(sbX) + DOCK_n$(sbY) + DOCK_n$(sbW) + DOCK_n$(sbH) + DOCK_n$(sbP) + DOCK_n$(sbL) + lf
+        END IF
+    NEXT sbA
+    ' CMAPS <n> <g65> <w65> <h65>: smooth zoomed glyphs (AA on + TrueType, R4-27) - their font size
+    ' (0 = none), cell 65's (0 not built, 1 none, else built) and its size
+    DIM smK AS SINGLE, smG AS LONG
+    smG = CHARMAP_SGLYPH(65): IF smG < -1 THEN smG = 2
+    d = d + "CMAPS" + DOCK_n$(CHARMAP_smooth_size%(CHARMAP_fit_scale! * CFG.CHARMAP_ZOOM_LEVEL!, smK)) + DOCK_n$(smG) + DOCK_n$(CHARMAP_SGLYPH_W(65)) + DOCK_n$(CHARMAP_SGLYPH_H(65)) + lf
     ' CMAPV <x> <y> <w> <h>: cell 65 ("A") as drawn, viewport px (GUI/PANEL-SURFACE)
     IF CHARMAP_cells_per_row% > 0 THEN
         DIM cvx AS INTEGER, cvy AS INTEGER, cvw AS INTEGER, cvh AS INTEGER
         cvw = CHARMAP_cell_w_effective%: cvh = CHARMAP_cell_h_effective%
-        cvx = CHARMAP.gridX% + (65 MOD CHARMAP_cells_per_row%) * (cvw + CHARMAP_cell_padding_effective%)
+        cvx = CHARMAP.gridX% + (65 MOD CHARMAP_cells_per_row%) * (cvw + CHARMAP_cell_padding_effective%) - CHARMAP.scrollX%
         cvy = CHARMAP.gridY% + (65 \ CHARMAP_cells_per_row%) * (cvh + CHARMAP_cell_padding_effective%) - CHARMAP.scrollY%
         PSURF_rect_to_view DP_CHARMAP, cvx, cvy, cvw, cvh
         d = d + "CMAPV" + DOCK_n$(cvx) + DOCK_n$(cvy) + DOCK_n$(cvw) + DOCK_n$(cvh) + lf
@@ -3753,6 +3791,14 @@ FUNCTION DOCK_dump_state$ ()
         d = d + lf
     END IF
     d = d + "DRAWERR" + DOCK_n$(DRAWER_ROW0) + DOCK_n$(DRAWER.mode%) + lf ' first bin row showing (Shift+wheel scroll), mode
+    ' Preview: visible x y w h (viewport px, as drawn), zoom %, smooth (AA), fill, follow, mode, docked, pan x y (canvas px)
+    d = d + "PVW" + DOCK_n$(-(PREVIEW.visible% <> 0)) + DOCK_n$(PREVIEW.x%) + DOCK_n$(PREVIEW.y%) + DOCK_n$(PREVIEW.dispW%) + DOCK_n$(PREVIEW.dispH%) + DOCK_n$(INT(PREVIEW.zoom! * 100 + 0.5)) + DOCK_n$(-(CFG.PREVIEW_AA <> 0)) + DOCK_n$(CFG.PREVIEW_FILL) + DOCK_n$(-(PREVIEW.followPointer% <> 0)) + DOCK_n$(PREVIEW.mode%) + DOCK_n$(-(PREVIEW.docked% <> 0)) + DOCK_n$(CINT(PREVIEW.panX!)) + DOCK_n$(CINT(PREVIEW.panY!)) + lf
+    ' the view box (R4-36): drawn, x1 y1 x2 y2 (viewport px), the view's canvas rect x1 y1 x2 y2 (0 = none), dragging, the cfg toggle
+    DIM pvbRS AS SINGLE, pvbX1 AS SINGLE, pvbY1 AS SINGLE, pvbX2 AS SINGLE, pvbY2 AS SINGLE
+    pvbRS = PREVIEW.renderScale!: IF pvbRS <= 0 THEN pvbRS = 1
+    d = d + "PVVB" + DOCK_n$(-(PREVIEW.vwOn <> 0)) + DOCK_n$(PREVIEW.x% + INT(PREVIEW.vwX1 * pvbRS)) + DOCK_n$(PREVIEW.y% + INT(PREVIEW.vwY1 * pvbRS)) + DOCK_n$(PREVIEW.x% + INT((PREVIEW.vwX2 + 1) * pvbRS) - 1) + DOCK_n$(PREVIEW.y% + INT((PREVIEW.vwY2 + 1) * pvbRS) - 1)
+    IF PREVIEW_view_rect%(pvbX1, pvbY1, pvbX2, pvbY2) = 0 THEN pvbX1 = 0: pvbY1 = 0: pvbX2 = 0: pvbY2 = 0
+    d = d + DOCK_n$(INT(pvbX1)) + DOCK_n$(INT(pvbY1)) + DOCK_n$(INT(pvbX2)) + DOCK_n$(INT(pvbY2)) + DOCK_n$(-(PREVIEW.navDrag <> 0)) + DOCK_n$(-(CFG.PREVIEW_VIEW_BOX <> 0)) + lf
     ' Bin Quick Look: showing, slot, mode, source w h, the brush's drawn w h, the pane's content w h
     d = d + "PVQL" + DOCK_n$(-(PREVIEW.binQuickLookActive% <> 0)) + DOCK_n$(PREVIEW.binQuickLookSlot%) + DOCK_n$(PREVIEW.binQuickLookMode%)
     IF PREVIEW.binQuickLookImg& < -1 THEN
@@ -3921,7 +3967,15 @@ FUNCTION DOCK_dump_state$ ()
         IF LAYERS(i).imgHandle& <> 0 THEN
             d = d + "LAYER" + DOCK_n$(i) + DOCK_n$(LAYERS(i).zIndex%) + DOCK_n$(LAYERS(i).parentGroupIdx%) + DOCK_n$(LAYERS(i).layerType%)
             d = d + DOCK_n$(LAYERS(i).collapsed% <> 0) + DOCK_n$(LAYERS(i).visible% <> 0) + DOCK_n$(LAYERS(i).opacity%) + DOCK_n$(MULTI_SELECT_LAYERS(i) <> 0) + lf
-            d = d + "LAYERN" + DOCK_n$(i) + DOCK_n$(i = CURRENT_LAYER%) + " " + RTRIM$(LAYERS(i).name) + lf ' LAYERN slot current name
+            d = d + "LAYERN" + DOCK_n$(i) + DOCK_n$(i = CURRENT_LAYER%) + " " + RTRIM$(LAYERS(i).label) + lf ' LAYERN slot current name
+            ' TXTFONT slot chars |font of the first character|the layer's default font (a text layer: names, so a re-sorted font list shows)
+            IF LAYERS(i).textDataIdx% >= 1 THEN
+                DIM dkTfd AS INTEGER
+                dkTfd = LAYERS(i).textDataIdx%
+                d = d + "TXTFONT" + DOCK_n$(i) + DOCK_n$(TEXT_LAYER_DATA(dkTfd).charCount) + " |"
+                IF TEXT_LAYER_DATA(dkTfd).charCount > 0 THEN d = d + DOCK_font_name$(TL_FONT_IDX(dkTfd, 0))
+                d = d + "|" + DOCK_font_name$(TEXT_LAYER_DATA(dkTfd).fontIdx) + lf
+            END IF
         END IF
     NEXT i
     DOCK_dump_state$ = d
@@ -5077,4 +5131,10 @@ FUNCTION DOCK_native_for_region% (rg AS INTEGER)
         CASE REGION_SWATCHES: DOCK_native_for_region% = DP_SWATCH
         CASE REGION_IMAGE_BROWSER: DOCK_native_for_region% = DP_BROWSER
     END SELECT
+END FUNCTION
+
+''
+' A font list index's name for the QA dumps ("?" when out of range).
+FUNCTION DOCK_font_name$ (fi AS INTEGER)
+    IF fi >= 0 _ANDALSO fi < FONT_LIST_COUNT% THEN DOCK_font_name$ = RTRIM$(FONT_LIST(fi).displayName) ELSE DOCK_font_name$ = "?"
 END FUNCTION

@@ -1,0 +1,1733 @@
+''
+' DRAW - TOOLS/TEXTMODE-IO.BM
+' =============================================================================
+' TEXTMODE layers in and out of files. See TEXTMODE-IO.BI.
+' =============================================================================
+$INCLUDEONCE
+
+' ---------------------------------------------------------------------------
+' Import
+' ---------------------------------------------------------------------------
+
+''
+' The Text bar's [IMPORT]: pick an ANSI art file, open it as a new TEXTMODE layer.
+SUB TM_import_dialog
+    DIM fn AS STRING, startDir AS STRING
+    IF CFG.LAST_DIR_IMPORT$ <> "" THEN
+        startDir = CFG.LAST_DIR_IMPORT$ + "/"
+    ELSEIF LAST_DIRECTORY$ <> "" THEN
+        startDir = LAST_DIRECTORY$ + "/"
+    END IF
+    POINTER_hide_for_dialog
+    fn = DRAW_open_file$("IMPORT TEXTMODE", startDir, "ANSI Art|*.ans|*.asc|*.nfo|*.diz|*.bin|*.xb|*.xbin|*.tnd|*.adf|*.idf|*.pcb|*.ice|*.cia|*.lit|*.seq|*.petmate|PETSCII|*.seq|*.petmate|All Files|*.*", 0)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF fn = "" THEN EXIT SUB
+    CFG.LAST_DIR_IMPORT$ = CONFIG_extract_dir$(fn)
+    LAST_DIRECTORY$ = CFG.LAST_DIR_IMPORT$
+    CONFIG_save
+    IF TM_import_file%(fn) = 0 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT TEXTMODE", "Could not read this file as ANSI art:" + CHR$(10) + fn
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+    ELSE
+        SOUND_play SND_NEW_FILE
+    END IF
+END SUB
+
+''
+' A text-art file File > Open (and the command line, the Browser, a drop that
+' opens) brings in as TEXTMODE: the ANSI family DRAW reads (ANS_is_ansi_ext%)
+' and plain .txt (R4-44, Rick 2026-12-08: "i would like to be able to open .ans,
+' .xb, .bin, .xbin, .tnd, .asc, .nfo, .diz, .txt files in draw as text").
+FUNCTION TM_is_text_art% (fn AS STRING)
+    IF ANS_is_ansi_ext%(fn) THEN TM_is_text_art% = TRUE: EXIT FUNCTION
+    IF LCASE$(RIGHT$(fn, 4)) = ".txt" THEN TM_is_text_art% = TRUE
+    ' PETSCII: a .seq and a petmate workspace (R4-62)
+    IF LCASE$(RIGHT$(fn, 4)) = ".seq" _ORELSE LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN TM_is_text_art% = TRUE
+END FUNCTION
+
+''
+' Open text-art file fn as a new document: a fresh canvas the size of its cells,
+' the file as a TEXTMODE layer on it (TM_import_file: font, palette, SAUCE, iCE,
+' 9 px), being edited. The file is read first, so an unreadable one leaves the
+' open document as it was. An alert says when it could not be read. TRUE when
+' it opened.
+FUNCTION TM_open_document% (fn AS STRING)
+    DIM raw AS STRING, w AS LONG, h AS LONG, cellH AS INTEGER
+    DIM grid AS STRING, body AS STRING, cols AS INTEGER, rows AS INTEGER, bg AS INTEGER, oneBg AS INTEGER, shifted AS INTEGER, cutRows AS INTEGER
+    raw = ANS_read_file$(fn)
+    IF LEN(raw) _ANDALSO (LCASE$(RIGHT$(fn, 4)) = ".seq" _ORELSE LCASE$(RIGHT$(fn, 8)) = ".petmate") THEN
+        ' PETSCII (R4-62): 8 x 8 cells, the size its screens print
+        IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN
+            grid = TM_seq_grid$(raw, body, rows, shifted, cutRows): cols = TM_SEQ_COLS
+        ELSE
+            grid = TM_petmate_grid$(raw, cols, rows, bg, oneBg, shifted)
+        END IF
+        IF LEN(grid) _ANDALSO cols > 0 _ANDALSO rows > 0 THEN
+            DRW_create_canvas_at_size CINT(_MIN(CLNG(cols) * 8, TM_CANVAS_MAX_PX)), CINT(_MIN(CLNG(rows) * 8, TM_CANVAS_MAX_PX))
+            IF TM_import_file%(fn) THEN TM_open_document% = TRUE: EXIT FUNCTION
+        END IF
+    ELSEIF LEN(raw) _ANDALSO ANS_parse_raw%(raw, fn) _ANDALSO ANS_GRID_COLS > 0 _ANDALSO ANS_GRID_ROWS > 0 THEN
+        cellH = 16: IF ANS_IMPORT_FONT8X8 THEN cellH = 8
+        w = CLNG(_MIN(ANS_GRID_COLS, TM_MAX_COLS)) * 8
+        h = CLNG(_MIN(ANS_GRID_ROWS, _MIN(TM_MAX_ROWS, TM_CANVAS_MAX_PX \ cellH))) * cellH
+        ' (TM_import_file fits the canvas again when the cells come out 9 px wide)
+        DRW_create_canvas_at_size CINT(_MIN(w, TM_CANVAS_MAX_PX)), CINT(_MIN(h, TM_CANVAS_MAX_PX))
+        IF TM_import_file%(fn) THEN TM_open_document% = TRUE: EXIT FUNCTION
+    END IF
+    _LOGWARN "TM_open_document: could not read " + fn
+    POINTER_hide_for_dialog
+    DRAW_alert "OPEN", "Could not read this file as text art:" + CHR$(10) + fn
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+END FUNCTION
+
+''
+' Open ANSI art file fn as a new TEXTMODE layer at the canvas's top left: its
+' cells (colours mapped into the layer's palette - the file's own when it
+' carries one, else VGA), 8x8 or 8x16 from the file / SAUCE font, iCE and 9 px
+' from SAUCE, the whole SAUCE record kept on the layer; the canvas sized to it
+' (asking first when that cuts pixels), and editing it. Returns its layer
+' (0 = the file could not be read).
+FUNCTION TM_import_file% (fn AS STRING)
+    DIM raw AS STRING, li AS INTEGER, s AS INTEGER, cols AS INTEGER, rows AS INTEGER, cellH AS INTEGER
+    DIM c AS INTEGER, r AS INTEGER, i AS INTEGER, cells AS STRING, fg AS INTEGER, bg AS INTEGER
+    DIM bright AS INTEGER, kind AS INTEGER, ext AS STRING, tf AS INTEGER, cutRows AS INTEGER, p AS LONG
+    DIM sf AS STRING, fnt AS STRING
+    raw = ANS_read_file$(fn)
+    IF LEN(raw) = 0 THEN _LOGWARN "TM_import_file: empty / unreadable " + fn: EXIT FUNCTION
+    IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN TM_import_file% = TM_import_seq%(fn, raw): EXIT FUNCTION
+    IF LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN TM_import_file% = TM_import_petmate%(fn, raw): EXIT FUNCTION
+    IF ANS_parse_raw%(raw, fn) = 0 THEN _LOGWARN "TM_import_file: not ANSI art " + fn: EXIT FUNCTION
+    IF ANS_GRID_COLS < 1 _ORELSE ANS_GRID_ROWS < 1 THEN EXIT FUNCTION
+    cellH = 16: IF ANS_IMPORT_FONT8X8 THEN cellH = 8
+    cols = _MIN(ANS_GRID_COLS, TM_MAX_COLS)
+    rows = _MIN(ANS_GRID_ROWS, _MIN(TM_MAX_ROWS, TM_CANVAS_MAX_PX \ cellH))
+    IF rows < ANS_GRID_ROWS THEN cutRows = ANS_GRID_ROWS
+    i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
+    kind = TM_KIND_ANSI
+    IF ext = ".asc" _ORELSE ext = ".nfo" _ORELSE ext = ".diz" _ORELSE ext = ".txt" THEN kind = TM_KIND_ASCII
+
+    IF TEXT.ACTIVE THEN TEXT_commit
+    li = LAYERS_new_text%(0, 0)
+    IF li < 1 THEN _LOGWARN "TM_import_file: no layer": EXIT FUNCTION
+    s = LAYERS(li).textDataIdx%
+    LAYERS(li).label = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
+    TM_on s, cols, rows, 8, cellH, kind
+    IF cellH = 8 THEN TM_FONT(s) = TM_fontsel_name$(TM_FONTSEL_8) ELSE TM_FONT(s) = TM_fontsel_name$(TM_FONTSEL_16)
+    TM(s).fontIdx = -1
+    IF ANS_IMPORT_HASPAL THEN
+        FOR i = 0 TO 15: TM_PAL(s, i) = ANS_IMPORT_PAL(i): NEXT i
+    END IF
+    ' the file's own font (XBIN): written to the user fonts (FONTS/ANSI Imports,
+    ' as the picture import does) and made the layer's - a 512-glyph font keeps
+    ' its first 256 (Rick 2026-12-07)
+    fnt = ""
+    IF ANS_IMPORT_GLYPHS > 0 THEN
+        ANS_IMPORT_FONTPATH = ""
+        IF ANS_import_font_to_user%(LAYERS(li).label) THEN fnt = TM_font_at_path$(ANS_IMPORT_FONTPATH)
+        IF LEN(fnt) THEN TM_FONT(s) = fnt: TM(s).fontIdx = -1
+    END IF
+    TM_sauce_read s, raw
+    tf = VAL(TM_sauce_get$(s, "TFLAGS"))
+    sf = TM_sauce_get$(s, "FONT")
+    IF LEN(fnt) = 0 THEN ' (SAUCE TInfoS: IBM VGA / EGA, the Amiga fonts, C64 PETSCII - when the file has no font of its own)
+        fnt = TM_sauce_font$(sf)
+        IF LEN(fnt) THEN TM_FONT(s) = fnt: TM(s).fontIdx = -1
+    END IF
+
+    cells = SPACE$(CLNG(cols) * rows * TM_CELL_BYTES) ' filled in place (appending is quadratic on a long file)
+    p = 1
+    FOR r = 0 TO rows - 1
+        FOR c = 0 TO cols - 1
+            fg = TM_nearest%(s, ANS_CELLS(c, r).fg)
+            bg = TM_nearest%(s, ANS_CELLS(c, r).bg)
+            IF bg >= 8 THEN bright = TRUE
+            MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(ANS_CELLS(c, r).ch AND 255, fg, bg, 0)
+            p = p + TM_CELL_BYTES
+        NEXT c
+    NEXT r
+    TM_CELLS(s) = cells
+    TM(s).ice = ((tf AND 1) <> 0) _ORELSE bright
+    ' SAUCE letter spacing 10b: 9 px - an IBM PC font's (VGA's 9th column); the
+    ' Amiga / C64 fonts are 8 wide whatever the flag says
+    TM(s).nineCol = ((tf \ 2) AND 3) = 2 _ANDALSO (LEN(sf) = 0 _ORELSE UCASE$(LEFT$(sf, 4)) = "IBM ")
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s ' (the cell size: 9 px wide when nineCol)
+    TM_fit_canvas s
+    TM_begin_edit li
+    TM_import_file% = li
+    _LOGINFO "TM_import_file: " + ANS_IMPORT_FMT + " " + fn + " ->" + STR$(cols) + " x" + STR$(rows) + " cells, layer" + STR$(li)
+    IF cutRows THEN
+        _LOGWARN "TM_import_file: cut at" + STR$(rows) + " of" + STR$(cutRows) + " rows"
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT TEXTMODE", "This file is" + STR$(cutRows) + " rows long; the first" + STR$(rows) + " came in."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+    END IF
+END FUNCTION
+
+''
+' The font list's name for the font file at path f ("" = not on the list, or
+' not a fixed-cell font a TEXTMODE layer can use).
+FUNCTION TM_font_at_path$ (f AS STRING)
+    DIM i AS INTEGER
+    IF LEN(f) = 0 THEN EXIT FUNCTION
+    FONT_LIST_scan
+    FOR i = 0 TO FONT_LIST_COUNT% - 1
+        IF RTRIM$(FONT_LIST(i).path) = f THEN
+            IF TM_font_fits%(i) THEN TM_font_at_path$ = RTRIM$(FONT_LIST(i).displayName)
+            EXIT FUNCTION
+        END IF
+    NEXT i
+    _LOGINFO "TM_font_at_path: " + f + " is not on the font list"
+END FUNCTION
+
+''
+' A SAUCE font name (TInfoS, "FontName" in the SAUCE spec) -> the font list's
+' font for it, "" = none we have (the file's own 8x8 / 8x16 choice stands).
+' IBM VGA / VGA50 / VGA25G / EGA / EGA43 (a code page after the name - "IBM VGA
+' 850" - is CP437 here), Amiga Topaz 1 / 2 (+), P0T-NOoDLE, MicroKnight (+),
+' mOsOul, C64 PETSCII unshifted / shifted. Atari ATASCII has no fixed-cell
+' font here.
+FUNCTION TM_sauce_font$ (sauceFont AS STRING)
+    DIM f AS STRING, want AS STRING, i AS INTEGER, nm AS STRING
+    f = UCASE$(_TRIM$(sauceFont))
+    IF LEN(f) = 0 THEN EXIT FUNCTION
+    IF LEFT$(f, 9) = "IBM VGA50" _ORELSE LEFT$(f, 9) = "IBM EGA43" THEN
+        want = "QB64 8X8"
+    ELSEIF LEFT$(f, 7) = "IBM EGA" THEN
+        want = "QB64 8X14"
+    ELSEIF LEFT$(f, 7) = "IBM VGA" THEN
+        want = "QB64 8X16" ' (VGA25G's 8 x 19 too: the nearest there is)
+    ELSEIF LEFT$(f, 13) = "AMIGA TOPAZ 1" THEN
+        want = "IDC TOPAZ1"
+    ELSEIF LEFT$(f, 13) = "AMIGA TOPAZ 2" THEN
+        want = "TOPAZ A1200"
+    ELSEIF LEFT$(f, 16) = "AMIGA P0T-NOODLE" THEN
+        want = "P0T NOODLE"
+    ELSEIF LEFT$(f, 17) = "AMIGA MICROKNIGHT" THEN
+        want = "MICROKNIGHT 8X16"
+    ELSEIF LEFT$(f, 12) = "AMIGA MOSOUL" THEN
+        want = "MO'SOUL"
+    ELSEIF LEFT$(f, 21) = "C64 PETSCII UNSHIFTED" THEN
+        want = "PETSCII UNSHIFTED"
+    ELSEIF LEFT$(f, 19) = "C64 PETSCII SHIFTED" THEN
+        want = "PETSCII SHIFTED"
+    END IF
+    IF LEN(want) = 0 THEN _LOGINFO "TM_sauce_font: no font for SAUCE '" + sauceFont + "'": EXIT FUNCTION
+    FONT_LIST_scan
+    FOR i = 0 TO FONT_LIST_COUNT% - 1
+        nm = RTRIM$(FONT_LIST(i).displayName)
+        IF LEFT$(UCASE$(nm), LEN(want)) = want THEN
+            IF TM_font_fits%(i) THEN TM_sauce_font$ = nm: EXIT FUNCTION
+        END IF
+    NEXT i
+    _LOGINFO "TM_sauce_font: SAUCE '" + sauceFont + "' -> " + want + " not on the font list"
+END FUNCTION
+
+''
+' raw's SAUCE record (and COMNT block) onto slot's fields (TM_SAUCE); nothing
+' when the file has none.
+SUB TM_sauce_read (s AS INTEGER, raw AS STRING)
+    DIM rec AS STRING, n AS INTEGER, i AS INTEGER, p AS LONG
+    IF LEN(raw) < 128 THEN EXIT SUB
+    rec = RIGHT$(raw, 128)
+    IF LEFT$(rec, 7) <> "SAUCE00" THEN EXIT SUB
+    TM_sauce_set s, "TITLE", TM_sauce_str$(MID$(rec, 8, 35))
+    TM_sauce_set s, "AUTHOR", TM_sauce_str$(MID$(rec, 43, 20))
+    TM_sauce_set s, "GROUP", TM_sauce_str$(MID$(rec, 63, 20))
+    TM_sauce_set s, "DATE", TM_sauce_str$(MID$(rec, 83, 8))
+    TM_sauce_set s, "DATATYPE", _TRIM$(STR$(ASC(rec, 95)))
+    TM_sauce_set s, "FILETYPE", _TRIM$(STR$(ASC(rec, 96)))
+    FOR i = 1 TO 4
+        TM_sauce_set s, "TINFO" + _TRIM$(STR$(i)), _TRIM$(STR$(ANS_rdu16&(rec, 95 + i * 2)))
+    NEXT i
+    TM_sauce_set s, "TFLAGS", _TRIM$(STR$(ASC(rec, 106)))
+    TM_sauce_set s, "FONT", TM_sauce_str$(MID$(rec, 107, 22))
+    n = ASC(rec, 105)
+    p = LEN(raw) - 128 - 5 - CLNG(n) * 64 + 1
+    IF n > 0 _ANDALSO p >= 1 THEN
+        IF MID$(raw, p, 5) = "COMNT" THEN
+            TM_sauce_set s, "COMMENTS", _TRIM$(STR$(n))
+            FOR i = 1 TO n
+                TM_sauce_set s, "COMMENT" + _TRIM$(STR$(i)), TM_sauce_str$(MID$(raw, p + 5 + (i - 1) * 64, 64))
+            NEXT i
+        END IF
+    END IF
+END SUB
+
+''
+' A SAUCE text field as text: up to its first NUL, trailing spaces off, control
+' characters (a line feed would end the field list) as spaces.
+FUNCTION TM_sauce_str$ (f AS STRING)
+    DIM t AS STRING, i AS INTEGER, z AS INTEGER
+    t = f
+    z = INSTR(t, CHR$(0)): IF z THEN t = LEFT$(t, z - 1)
+    FOR i = 1 TO LEN(t)
+        IF ASC(t, i) < 32 THEN MID$(t, i, 1) = " "
+    NEXT i
+    TM_sauce_str$ = RTRIM$(t)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Export
+' ---------------------------------------------------------------------------
+
+''
+' The TEXTMODE layer an export / the SAUCE editor works on: the one being
+' edited, else the current layer when it is one (0 = none).
+FUNCTION TM_io_slot%
+    DIM s AS INTEGER
+    s = TM_edit_slot%
+    IF s = 0 _ANDALSO CURRENT_LAYER% >= 1 _ANDALSO CURRENT_LAYER% <= MAX_LAYERS THEN
+        IF LAYERS(CURRENT_LAYER%).textDataIdx% >= 1 THEN
+            IF TM_ok%(LAYERS(CURRENT_LAYER%).textDataIdx%) THEN s = LAYERS(CURRENT_LAYER%).textDataIdx%
+        END IF
+    END IF
+    TM_io_slot% = s
+END FUNCTION
+
+''
+' The Text bar's [EXPORT]: save the TEXTMODE layer as .ans (16 colours / iCE),
+' .asc (plain text) or .bin (raw character + attribute pairs) - the name's
+' extension picks which - with a SAUCE record from the layer's fields.
+SUB TM_export_dialog
+    DIM s AS INTEGER, fn AS STRING, startDir AS STRING, baseName AS STRING, i AS INTEGER, ext AS STRING
+    DIM flt AS INTEGER, defExt AS STRING
+    s = TM_io_slot%
+    IF s = 0 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "EXPORT TEXTMODE", "Edit a TEXTMODE layer (or pick one in the Layers panel) to export it."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    IF CFG.LAST_DIR_SAVE$ <> "" THEN
+        startDir = CFG.LAST_DIR_SAVE$ + "/"
+    ELSEIF LAST_DIRECTORY$ <> "" THEN
+        startDir = LAST_DIRECTORY$ + "/"
+    END IF
+    baseName = RTRIM$(LAYERS(TM_slot_layer%(s)).label)
+    i = _INSTRREV(baseName, "."): IF i > 1 THEN baseName = LEFT$(baseName, i - 1)
+    IF baseName = "" _ORELSE UCASE$(baseName) = "TEXTMODE" THEN baseName = "textmode"
+    POINTER_hide_for_dialog
+    flt = 0: defExt = ".ans"
+    IF TM(s).kind = TM_KIND_PETSCII THEN flt = 3: defExt = ".seq"
+    fn = DRAW_save_file$("EXPORT TEXTMODE", startDir, "ANSI (*.ans)|*.ans|ASCII text (*.asc)|*.asc|Binary text (*.bin)|*.bin|PETSCII (*.seq)|*.seq|petmate (*.petmate)|*.petmate|QB64 program (*.bas)|*.bas", flt, baseName, defExt)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF fn = "" THEN EXIT SUB
+    fn = EXPORT_trim_trailing_dots_spaces$(fn)
+    CFG.LAST_DIR_SAVE$ = CONFIG_extract_dir$(fn)
+    LAST_DIRECTORY$ = CFG.LAST_DIR_SAVE$
+    CONFIG_save
+    i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
+    SELECT CASE ext
+        CASE ".ans", ".asc", ".bin", ".seq", ".petmate", ".bas"
+        CASE ELSE: fn = fn + defExt
+    END SELECT
+    IF SAVE_target_writable%(fn) = 0 THEN EXIT SUB
+    IF TM_export_file%(s, fn) THEN
+        IF SAVE_verify_written%(fn) THEN _LOGINFO "TM_export_dialog: written " + fn
+        TM_LAST_EXPORT(s) = fn
+    END IF
+END SUB
+
+''
+' The layer holding text slot s (0 = none).
+FUNCTION TM_slot_layer% (s AS INTEGER)
+    DIM li AS INTEGER
+    FOR li = 1 TO MAX_LAYERS
+        IF LAYERS(li).textDataIdx% = s _ANDALSO s > 0 THEN TM_slot_layer% = li: EXIT FUNCTION
+    NEXT li
+END FUNCTION
+
+''
+' The TEXTMODE layer File > Save writes as text art: the one TM_io_slot% gives
+' (edited / current), else the first TEXTMODE layer in the document (0 = none).
+FUNCTION TM_save_slot%
+    DIM s AS INTEGER, li AS INTEGER
+    s = TM_io_slot%
+    IF s = 0 THEN
+        FOR li = 1 TO MAX_LAYERS
+            IF LAYERS(li).textDataIdx% >= 1 THEN
+                IF TM_ok%(LAYERS(li).textDataIdx%) THEN s = LAYERS(li).textDataIdx%: EXIT FOR
+            END IF
+        NEXT li
+    END IF
+    TM_save_slot% = s
+END FUNCTION
+
+''
+' TRUE when File > Save can write this name as text art (TM_export_file%):
+' .ans .asc .bin .xb .xbin .seq, and .txt / .nfo / .diz as plain text. (.tnd
+' opens, but is not written.)
+FUNCTION TM_is_text_save_ext% (fn AS STRING)
+    DIM i AS INTEGER
+    i = _INSTRREV(fn, ".")
+    IF i = 0 THEN EXIT FUNCTION
+    SELECT CASE LCASE$(MID$(fn, i))
+        CASE ".ans", ".asc", ".bin", ".xb", ".xbin", ".seq", ".petmate", ".txt", ".nfo", ".diz": TM_is_text_save_ext% = TRUE
+    END SELECT
+END FUNCTION
+
+''
+' Write slot s to fn as .ans / .asc / .bin + SAUCE, .txt / .nfo / .diz as plain
+' text, or .seq / .bas (by its extension; anything else is .ans). TRUE when written.
+FUNCTION TM_export_file% (s AS INTEGER, fn AS STRING)
+    DIM body AS STRING, ext AS STRING, i AS INTEGER, ff AS INTEGER, dataType AS INTEGER, fileType AS INTEGER
+    IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
+    SELECT CASE ext
+        CASE ".asc": body = TM_asc_stream$(s): dataType = 1: fileType = 0
+        CASE ".txt", ".nfo", ".diz" ' plain text: SAUCE only when the layer has a record (one came with the file, or EDIT SAUCE)
+            body = TM_asc_stream$(s): dataType = -1: fileType = 0
+            IF LEN(TM_SAUCE(s)) THEN dataType = 1
+        CASE ".bin": body = TM_bin_stream$(s): dataType = 5: fileType = (TM(s).cols \ 2) AND 255
+        CASE ".xb", ".xbin": body = TM_xbin_stream$(s): dataType = 6: fileType = 0
+        CASE ".seq": body = TM_seq_stream$(s): dataType = -1 ' (a C=64 would print a SAUCE record)
+        CASE ".petmate": body = TM_petmate_stream$(s): dataType = -1 ' (JSON: no SAUCE)
+        CASE ".bas": body = TM_bas_stream$(s, TM_slot_layer%(s)): dataType = -1
+        CASE ELSE: body = TM_ans_stream$(s): dataType = 1: fileType = 1
+    END SELECT
+    IF dataType >= 0 THEN body = body + CHR$(26) + TM_sauce_build$(s, LEN(body), dataType, fileType)
+    ff = FREEFILE
+    OPEN fn FOR OUTPUT AS #ff: CLOSE #ff ' truncate
+    ff = FREEFILE
+    OPEN fn FOR BINARY AS #ff
+    PUT #ff, 1, body
+    CLOSE #ff
+    TM_export_file% = TRUE
+    _LOGINFO "TM_export_file: " + fn + STR$(LEN(body)) + " bytes"
+END FUNCTION
+
+''
+' Cells (c1, r1)-(c2, r2) of slot s written as text art to fn (as
+' TM_export_file%: the extension picks the format, SAUCE from the layer's
+' record, sized to the block): EXPORT SELECTION on a TEXTMODE layer (R4-51).
+' The slot shows the block for the export, then is put back as it was.
+FUNCTION TM_export_cells% (s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, fn AS STRING)
+    DIM keepT AS TM_OBJ, keepC AS STRING, blk AS STRING, r AS INTEGER, w AS LONG, p AS LONG
+    IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    IF c1 < 0 _ORELSE r1 < 0 _ORELSE c2 >= TM(s).cols _ORELSE r2 >= TM(s).rows _ORELSE c2 < c1 _ORELSE r2 < r1 THEN EXIT FUNCTION
+    keepT = TM(s): keepC = TM_CELLS(s)
+    w = CLNG(c2 - c1 + 1) * TM_CELL_BYTES
+    blk = SPACE$(w * (r2 - r1 + 1)): p = 1
+    FOR r = r1 TO r2
+        MID$(blk, p, w) = MID$(keepC, (CLNG(r) * TM(s).cols + c1) * TM_CELL_BYTES + 1, w)
+        p = p + w
+    NEXT r
+    TM(s).cols = c2 - c1 + 1: TM(s).rows = r2 - r1 + 1: TM_CELLS(s) = blk
+    TM_export_cells% = TM_export_file%(s, fn)
+    TM(s) = keepT: TM_CELLS(s) = keepC
+END FUNCTION
+
+''
+' A cell as what a file stores: character, FG, BG (an empty cell = a space on
+' black; a clear BG = black).
+SUB TM_io_cell (s AS INTEGER, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER)
+    DIM cell AS STRING, fl AS INTEGER
+    cell = TM_cell$(s, c, r)
+    fl = ASC(cell, 4)
+    ch = ASC(cell, 1): fg = ASC(cell, 2) AND 15: bg = ASC(cell, 3) AND 15
+    IF fl AND TM_F_EMPTY THEN ch = 32: fg = 7: bg = 0
+    IF fl AND TM_F_CLEARBG THEN bg = 0
+END SUB
+
+''
+' The last cell of row r that shows anything (-1: the row is blank).
+FUNCTION TM_io_row_end% (s AS INTEGER, r AS INTEGER)
+    DIM c AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER
+    TM_io_row_end% = -1
+    FOR c = TM(s).cols - 1 TO 0 STEP -1
+        TM_io_cell s, c, r, ch, fg, bg
+        IF bg <> 0 _ORELSE (ch <> 32 _ANDALSO ch <> 0 _ANDALSO ch <> 255) THEN TM_io_row_end% = c: EXIT FUNCTION
+    NEXT c
+END FUNCTION
+
+''
+' The grid as ANSI: SGR colour changes only where they change (the layer's VGA
+' order mapped to SGR's; bright FG = 1, a bright BG = 5, read as bright with
+' iCE), each row up to its last shown cell then CR LF - a full row ends on its
+' own (a viewer's auto-wrap; a CR LF too would skip a line). Characters ANSI
+' would act on (7 8 9 10 13 26 27) go out as spaces.
+FUNCTION TM_ans_stream$ (s AS INTEGER)
+    DIM o AS STRING, c AS INTEGER, r AS INTEGER, last AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER
+    DIM curFg AS INTEGER, curBg AS INTEGER, sgr AS STRING, vga2sgr AS STRING
+    vga2sgr = "04261537"
+    o = CHR$(27) + "[0m"
+    FOR r = 0 TO TM(s).rows - 1
+        last = TM_io_row_end%(s, r)
+        curFg = -1: curBg = -1
+        FOR c = 0 TO last
+            TM_io_cell s, c, r, ch, fg, bg
+            IF fg <> curFg _ORELSE bg <> curBg THEN
+                sgr = CHR$(27) + "[0"
+                IF fg >= 8 THEN sgr = sgr + ";1"
+                IF bg >= 8 THEN sgr = sgr + ";5"
+                sgr = sgr + ";3" + MID$(vga2sgr, (fg AND 7) + 1, 1) + ";4" + MID$(vga2sgr, (bg AND 7) + 1, 1) + "m"
+                o = o + sgr
+                curFg = fg: curBg = bg
+            END IF
+            SELECT CASE ch
+                CASE 7, 8, 9, 10, 13, 26, 27: ch = 32
+            END SELECT
+            o = o + CHR$(ch)
+        NEXT c
+        IF curFg <> -1 _ANDALSO (curFg <> 7 _ORELSE curBg <> 0) THEN o = o + CHR$(27) + "[0m"
+        IF last < TM(s).cols - 1 THEN o = o + CHR$(13) + CHR$(10)
+    NEXT r
+    TM_ans_stream$ = o
+END FUNCTION
+
+''
+' The grid as plain text: each row's characters up to its last shown one, CR LF.
+FUNCTION TM_asc_stream$ (s AS INTEGER)
+    DIM o AS STRING, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, last AS INTEGER
+    FOR r = 0 TO TM(s).rows - 1
+        last = -1
+        FOR c = TM(s).cols - 1 TO 0 STEP -1
+            TM_io_cell s, c, r, ch, fg, bg
+            IF ch <> 32 _ANDALSO ch <> 0 _ANDALSO ch <> 255 THEN last = c: EXIT FOR
+        NEXT c
+        FOR c = 0 TO last
+            TM_io_cell s, c, r, ch, fg, bg
+            SELECT CASE ch
+                CASE 0 TO 31: ch = 32
+            END SELECT
+            o = o + CHR$(ch)
+        NEXT c
+        o = o + CHR$(13) + CHR$(10)
+    NEXT r
+    TM_asc_stream$ = o
+END FUNCTION
+
+''
+' The grid as Binary Text: a character and a VGA attribute byte (FG + BG * 16;
+' BG 8-15 sets the blink / iCE bit) per cell, row after row.
+FUNCTION TM_bin_stream$ (s AS INTEGER)
+    DIM o AS STRING, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, p AS LONG
+    o = SPACE$(CLNG(TM(s).cols) * TM(s).rows * 2)
+    p = 1
+    FOR r = 0 TO TM(s).rows - 1
+        FOR c = 0 TO TM(s).cols - 1
+            TM_io_cell s, c, r, ch, fg, bg
+            MID$(o, p, 2) = CHR$(ch) + CHR$(fg + bg * 16)
+            p = p + 2
+        NEXT c
+    NEXT r
+    TM_bin_stream$ = o
+END FUNCTION
+
+''
+' The grid as XBIN (R4-47): the 11-byte header (width, height, font height,
+' flags), the layer's 16 colours as 6-bit DAC values, its font when the glyphs
+' are 8 wide (256 glyphs, a byte a pixel row, left pixel = bit 7), then the
+' cells uncompressed as BIN's character + attribute pairs. Flags: 1 palette,
+' 2 font, 8 iCE (no blink).
+FUNCTION TM_xbin_stream$ (s AS INTEGER)
+    DIM o AS STRING, a AS INTEGER, gw AS INTEGER, gh AS INTEGER, fl AS INTEGER, i AS INTEGER
+    DIM ch AS INTEGER, py AS INTEGER, px AS INTEGER, b AS INTEGER, n AS LONG, rgb AS _UNSIGNED LONG
+    DIM pal AS STRING, fnt AS STRING
+    gh = TM(s).cellH: IF gh < 1 _ORELSE gh > 32 THEN gh = 16
+    IF TM(s).palN = 16 THEN
+        fl = fl OR 1
+        FOR i = 0 TO 15
+            rgb = TM_PAL(s, i)
+            pal = pal + CHR$(_RED32(rgb) \ 4) + CHR$(_GREEN32(rgb) \ 4) + CHR$(_BLUE32(rgb) \ 4)
+        NEXT i
+    END IF
+    a = TM_atlas%(TM_font_idx%(s))
+    IF a THEN
+        gw = TM_ATLAS_W(a)
+        IF gw = 8 _ANDALSO TM_ATLAS_H(a) >= 1 _ANDALSO TM_ATLAS_H(a) <= 32 THEN
+            gh = TM_ATLAS_H(a): n = CLNG(gw) * gh
+            fl = fl OR 2
+            fnt = SPACE$(256 * gh)
+            FOR ch = 0 TO 255
+                FOR py = 0 TO gh - 1
+                    b = 0
+                    FOR px = 0 TO 7
+                        IF ASC(TM_ATLAS_BITS(a), CLNG(ch) * n + CLNG(py) * gw + px + 1) THEN b = b OR _SHR(128, px)
+                    NEXT px
+                    ASC(fnt, ch * gh + py + 1) = b
+                NEXT py
+            NEXT ch
+        END IF
+    END IF
+    IF TM(s).ice THEN fl = fl OR 8
+    o = "XBIN" + CHR$(26) + MKI$(TM(s).cols) + MKI$(TM(s).rows) + CHR$(gh) + CHR$(fl)
+    TM_xbin_stream$ = o + pal + fnt + TM_bin_stream$(s)
+END FUNCTION
+
+''
+' The COMNT block (when the layer has comments) + the 128-byte SAUCE record for
+' a body of bodyLen bytes: the layer's TITLE / AUTHOR / GROUP / DATE (today when
+' none) / comments, width x rows, TFlags = iCE + letter spacing (8 / 9 px) +
+' the imported aspect bits, the font (the imported name, else IBM VGA / VGA50).
+FUNCTION TM_sauce_build$ (s AS INTEGER, bodyLen AS LONG, dataType AS INTEGER, fileType AS INTEGER)
+    DIM rec AS STRING, cm AS STRING, n AS INTEGER, i AS INTEGER, tf AS INTEGER, dt AS STRING, fnt AS STRING
+    n = VAL(TM_sauce_get$(s, "COMMENTS"))
+    IF n > 255 THEN n = 255
+    FOR i = 1 TO n
+        cm = cm + TM_sauce_pad$(TM_sauce_get$(s, "COMMENT" + _TRIM$(STR$(i))), 64, 32)
+    NEXT i
+    IF n > 0 THEN cm = "COMNT" + cm
+    dt = TM_sauce_get$(s, "DATE")
+    IF LEN(dt) <> 8 THEN dt = MID$(DATE$, 7, 4) + LEFT$(DATE$, 2) + MID$(DATE$, 4, 2)
+    tf = VAL(TM_sauce_get$(s, "TFLAGS")) AND &H18 ' keep the aspect bits
+    IF TM(s).ice THEN tf = tf OR 1
+    IF TM(s).nineCol THEN tf = tf OR 4 ELSE tf = tf OR 2
+    fnt = TM_sauce_get$(s, "FONT")
+    IF fnt = "" THEN
+        IF TM(s).cellH = 8 THEN fnt = "IBM VGA50" ELSE fnt = "IBM VGA"
+    END IF
+    rec = "SAUCE00" + TM_sauce_pad$(TM_sauce_get$(s, "TITLE"), 35, 32) + TM_sauce_pad$(TM_sauce_get$(s, "AUTHOR"), 20, 32)
+    rec = rec + TM_sauce_pad$(TM_sauce_get$(s, "GROUP"), 20, 32) + dt + MKL$(bodyLen) + CHR$(dataType) + CHR$(fileType)
+    IF dataType = 5 _ORELSE dataType = 6 THEN
+        rec = rec + MKI$(0) + MKI$(0) ' Binary Text: the width is in FileType; XBin: in its own header
+    ELSE
+        rec = rec + MKI$(TM(s).cols) + MKI$(TM(s).rows)
+    END IF
+    rec = rec + MKI$(0) + MKI$(0) + CHR$(n) + CHR$(tf) + TM_sauce_pad$(fnt, 22, 0)
+    TM_sauce_build$ = cm + rec
+END FUNCTION
+
+''
+' t cut / padded to n bytes with byte pad.
+FUNCTION TM_sauce_pad$ (t AS STRING, n AS INTEGER, pad AS INTEGER)
+    IF LEN(t) >= n THEN TM_sauce_pad$ = LEFT$(t, n) ELSE TM_sauce_pad$ = t + STRING$(n - LEN(t), pad)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' PETSCII: .seq in / out, and a QB64 program that redraws any TEXTMODE grid
+' ---------------------------------------------------------------------------
+
+''
+' A C=64 colour (0-15) as its PETSCII colour code, and back (-1: not one).
+FUNCTION TM_c64_code% (col AS INTEGER)
+    TM_c64_code% = ASC(CHR$(144) + CHR$(5) + CHR$(28) + CHR$(159) + CHR$(156) + CHR$(30) + CHR$(31) + CHR$(158) + CHR$(129) + CHR$(149) + CHR$(150) + CHR$(151) + CHR$(152) + CHR$(153) + CHR$(154) + CHR$(155), (col AND 15) + 1)
+END FUNCTION
+
+FUNCTION TM_c64_col% (code AS INTEGER)
+    DIM i AS INTEGER
+    TM_c64_col% = -1
+    FOR i = 0 TO 15
+        IF TM_c64_code%(i) = code THEN TM_c64_col% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' A screen code (0-127) as the PETSCII byte that prints it, and a printable
+' PETSCII byte as its screen code (-1: a control code).
+FUNCTION TM_sc_petscii% (sc AS INTEGER)
+    SELECT CASE sc AND 127
+        CASE 0 TO 31: TM_sc_petscii% = (sc AND 127) + 64
+        CASE 32 TO 63: TM_sc_petscii% = sc AND 127
+        CASE 64 TO 95: TM_sc_petscii% = (sc AND 127) + 128
+        CASE ELSE: TM_sc_petscii% = (sc AND 127) + 64
+    END SELECT
+END FUNCTION
+
+FUNCTION TM_petscii_sc% (p AS INTEGER)
+    SELECT CASE p
+        CASE 32 TO 63: TM_petscii_sc% = p
+        CASE 64 TO 95: TM_petscii_sc% = p - 64
+        CASE 96 TO 127: TM_petscii_sc% = p - 32
+        CASE 160 TO 191: TM_petscii_sc% = p - 64
+        CASE 192 TO 254: TM_petscii_sc% = p - 128
+        CASE 255: TM_petscii_sc% = 94
+        CASE ELSE: TM_petscii_sc% = -1
+    END SELECT
+END FUNCTION
+
+''
+' The colour most cells have behind them (the screen's, on a C=64): clear /
+' empty cells aside; dflt when every cell is clear.
+FUNCTION TM_main_bg% (s AS INTEGER, dflt AS INTEGER)
+    DIM cnt(0 TO 15) AS LONG, k AS LONG, n AS LONG, i AS INTEGER, best AS INTEGER, fl AS INTEGER, bestN AS LONG
+    IF TM_bg_mode%(s) <> TM_BG_FREE THEN TM_main_bg% = TM_scr_bg%(s, 0): EXIT FUNCTION ' (ONE / ECM: the screen's own)
+    n = LEN(TM_CELLS(s)) \ TM_CELL_BYTES
+    FOR k = 0 TO n - 1
+        fl = ASC(TM_CELLS(s), k * TM_CELL_BYTES + 4)
+        IF (fl AND (TM_F_CLEARBG OR TM_F_EMPTY)) = 0 THEN i = ASC(TM_CELLS(s), k * TM_CELL_BYTES + 3) AND 15: cnt(i) = cnt(i) + 1
+    NEXT k
+    best = dflt
+    FOR i = 0 TO 15
+        IF cnt(i) > bestN THEN best = i: bestN = cnt(i)
+    NEXT i
+    TM_main_bg% = best
+END FUNCTION
+
+''
+' Is slot's PETSCII font the shifted (lower case) set?
+FUNCTION TM_seq_shifted% (s AS INTEGER)
+    DIM nm AS STRING
+    nm = UCASE$(TM_FONT(s))
+    TM_seq_shifted% = INSTR(nm, "SHIFTED") > 0 _ANDALSO INSTR(nm, "UNSHIFTED") = 0
+END FUNCTION
+
+''
+' The grid as a PETSCII .seq stream, the way a C=64 prints it: CLR, the
+' character set (upper case + graphics / lower case), then the rows - colour
+' codes where the colour changes, RVS ON / OFF around reverse cells, each row
+' up to its last shown cell (a CR after a shorter one; a full row wraps on its
+' own), the blank rows at the bottom left off. A C=64 has one screen colour
+' behind everything (the colour most cells have): a cell on another colour goes
+' out reversed in that colour, so its glyph shows in the screen colour (exact
+' when its FG is the screen colour, as in most PETSCII art). A PET palette
+' writes no colour codes.
+FUNCTION TM_seq_stream$ (s AS INTEGER)
+    DIM o AS STRING, c AS INTEGER, r AS INTEGER, last AS INTEGER, lastRow AS INTEGER, scrBg AS INTEGER
+    DIM cell AS STRING, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER, rvs AS INTEGER, col AS INTEGER
+    DIM curRvs AS INTEGER, curCol AS INTEGER, colours AS INTEGER
+    colours = (TM(s).palN > 2)
+    IF colours THEN scrBg = TM_main_bg%(s, 6) ELSE scrBg = TM_main_bg%(s, 0)
+    o = CHR$(147)
+    IF TM_seq_shifted%(s) THEN o = o + CHR$(14) ELSE o = o + CHR$(142)
+    lastRow = -1
+    FOR r = 0 TO TM(s).rows - 1
+        IF TM_seq_row_end%(s, r, scrBg) >= 0 THEN lastRow = r
+    NEXT r
+    curCol = -1
+    FOR r = 0 TO lastRow
+        last = TM_seq_row_end%(s, r, scrBg)
+        FOR c = 0 TO last
+            cell = TM_look_cell$(s, TM_cell$(s, c, r)) ' (as it shows: ONE / ECM's screen colours)
+            ch = ASC(cell, 1): fg = ASC(cell, 2) AND 15: bg = ASC(cell, 3) AND 15: fl = ASC(cell, 4)
+            IF fl AND TM_F_EMPTY THEN ch = 32
+            IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN bg = scrBg
+            rvs = (ch >= 128): ch = ch AND 127: col = fg
+            IF bg <> scrBg THEN rvs = NOT rvs: col = bg
+            IF rvs <> curRvs THEN
+                IF rvs THEN o = o + CHR$(18) ELSE o = o + CHR$(146)
+                curRvs = rvs
+            END IF
+            ' (a plain space shows no colour: no code for it)
+            IF colours _ANDALSO col <> curCol _ANDALSO (ch <> 32 _ORELSE rvs) THEN o = o + CHR$(TM_c64_code%(col)): curCol = col
+            o = o + CHR$(TM_sc_petscii%(ch))
+        NEXT c
+        IF last < TM(s).cols - 1 _ANDALSO r < lastRow THEN o = o + CHR$(13): curRvs = FALSE
+    NEXT r
+    TM_seq_stream$ = o
+END FUNCTION
+
+''
+' The last cell of row r a .seq has to print (-1: the row is blank): not a
+' space on the screen colour.
+FUNCTION TM_seq_row_end% (s AS INTEGER, r AS INTEGER, scrBg AS INTEGER)
+    DIM c AS INTEGER, cell AS STRING, fl AS INTEGER
+    TM_seq_row_end% = -1
+    FOR c = TM(s).cols - 1 TO 0 STEP -1
+        cell = TM_look_cell$(s, TM_cell$(s, c, r)): fl = ASC(cell, 4)
+        IF (fl AND TM_F_EMPTY) = 0 THEN
+            IF ASC(cell, 1) <> 32 THEN TM_seq_row_end% = c: EXIT FUNCTION
+            IF (fl AND TM_F_CLEARBG) = 0 _ANDALSO (ASC(cell, 3) AND 15) <> scrBg THEN TM_seq_row_end% = c: EXIT FUNCTION
+        END IF
+    NEXT c
+END FUNCTION
+
+''
+' Open PETSCII .seq file fn (raw: its bytes) as a new 40-column PETSCII layer,
+' printed the way a C=64 prints it: colour codes, RVS ON / OFF, CR (which ends
+' reverse too), the cursor keys, HOME, CLR, DEL, the character-set switches;
+' rows wrap at 40. The screen colour is the C=64's blue, the start colour its
+' light blue; as many rows as were printed (25 at least). A SAUCE record on the
+' end is kept on the layer. Returns its layer (0 = nothing printable).
+FUNCTION TM_import_seq% (fn AS STRING, raw AS STRING)
+    DIM body AS STRING, li AS INTEGER, s AS INTEGER, shifted AS INTEGER, grid AS STRING, rows AS INTEGER, cutRows AS INTEGER
+    grid = TM_seq_grid$(raw, body, rows, shifted, cutRows)
+    IF LEN(grid) = 0 THEN _LOGWARN "TM_import_seq: nothing printable in " + fn: EXIT FUNCTION
+
+    IF TEXT.ACTIVE THEN TEXT_commit
+    li = LAYERS_new_text%(0, 0)
+    IF li < 1 THEN _LOGWARN "TM_import_seq: no layer": EXIT FUNCTION
+    s = LAYERS(li).textDataIdx%
+    LAYERS(li).label = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
+    TM_on s, TM_SEQ_COLS, rows, 8, 8, TM_KIND_PETSCII
+    IF shifted THEN TM_FONT(s) = "PETSCII shifted 8x8" ELSE TM_FONT(s) = "PETSCII unshifted 8x8"
+    TM(s).fontIdx = -1
+    TM_pal_c64 s
+    TM_CELLS(s) = grid
+    IF LEN(body) < LEN(raw) THEN TM_sauce_read s, raw
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s
+    TM_fit_canvas s
+    TM_begin_edit li
+    TMS.kind = TM_KIND_PETSCII: TMS.fontSel = TM_FONTSEL_PETSCII
+    TM_import_seq% = li
+    _LOGINFO "TM_import_seq: " + fn + " ->" + STR$(rows) + " rows, layer" + STR$(li)
+    IF cutRows THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT TEXTMODE", "This file prints more than" + STR$(TM_MAX_ROWS) + " rows; the first" + STR$(TM_MAX_ROWS) + " came in."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+    END IF
+END FUNCTION
+
+''
+' File > IMPORT IMAGE... of text-art file fn onto TEXTMODE layer slot s (R4-50,
+' Rick 2026-12-08: "File -> Import Image - this should also support text mode -
+' import as a stamp mode"): its cells come in as a stamp (TM_stamp_block), the
+' colours mapped into the layer's palette, drawn in the layer's font. A .seq
+' stops at its last printed row. FALSE = it could not be read as text art.
+FUNCTION TM_stamp_file% (s AS INTEGER, fn AS STRING)
+    DIM raw AS STRING, blk AS STRING, cols AS INTEGER, rows AS INTEGER, c AS INTEGER, r AS INTEGER
+    DIM p AS LONG, q AS LONG, body AS STRING, shifted AS INTEGER, cutRows AS INTEGER, grid AS STRING, blankRow AS STRING
+    DIM map(0 TO 15) AS INTEGER, i AS INTEGER, pmBg AS INTEGER, pmOne AS INTEGER
+    IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    raw = ANS_read_file$(fn)
+    IF LEN(raw) = 0 THEN EXIT FUNCTION
+    IF LCASE$(RIGHT$(fn, 4)) = ".seq" _ORELSE LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN
+        IF LCASE$(RIGHT$(fn, 4)) = ".seq" THEN
+            grid = TM_seq_grid$(raw, body, rows, shifted, cutRows): cols = TM_SEQ_COLS
+        ELSE
+            grid = TM_petmate_grid$(raw, cols, rows, pmBg, pmOne, shifted)
+        END IF
+        IF LEN(grid) = 0 THEN EXIT FUNCTION
+        blankRow = TM_fill_cells$(TM_make_cell$(32, TM_SEQ_FG, TM_SEQ_BG, 0), cols)
+        DO WHILE rows > 1 _ANDALSO MID$(grid, CLNG(rows - 1) * cols * TM_CELL_BYTES + 1, LEN(blankRow)) = blankRow
+            rows = rows - 1
+        LOOP
+        FOR i = 0 TO 15: map(i) = TM_nearest%(s, TM_hex_rgb~&(TM_HEX_C64, i)): NEXT i
+        blk = MKI$(cols) + MKI$(rows) + SPACE$(CLNG(cols) * rows * TM_CELL_BYTES)
+        FOR q = 1 TO CLNG(cols) * rows * TM_CELL_BYTES STEP TM_CELL_BYTES
+            MID$(blk, q + 4, TM_CELL_BYTES) = TM_make_cell$(ASC(grid, q), map(ASC(grid, q + 1) AND 15), map(ASC(grid, q + 2) AND 15), ASC(grid, q + 3))
+        NEXT q
+    ELSE
+        IF ANS_parse_raw%(raw, fn) = 0 _ORELSE ANS_GRID_COLS < 1 _ORELSE ANS_GRID_ROWS < 1 THEN EXIT FUNCTION
+        cols = _MIN(ANS_GRID_COLS, TM_MAX_COLS): rows = _MIN(ANS_GRID_ROWS, TM_MAX_ROWS)
+        blk = MKI$(cols) + MKI$(rows) + SPACE$(CLNG(cols) * rows * TM_CELL_BYTES)
+        p = 5
+        FOR r = 0 TO rows - 1
+            FOR c = 0 TO cols - 1
+                MID$(blk, p, TM_CELL_BYTES) = TM_make_cell$(ANS_CELLS(c, r).ch AND 255, TM_nearest%(s, ANS_CELLS(c, r).fg), TM_nearest%(s, ANS_CELLS(c, r).bg), 0)
+                p = p + TM_CELL_BYTES
+            NEXT c
+        NEXT r
+    END IF
+    TM_stamp_file% = TRUE
+    _LOGINFO "TM_stamp_file: " + fn + " ->" + STR$(cols) + " x" + STR$(rows) + " cells as a stamp on slot" + STR$(s)
+    TM_stamp_block s, blk
+END FUNCTION
+
+''
+' A PETSCII .seq's bytes (raw) printed onto a 40-column C=64 screen, the way
+' TM_import_seq% describes: the cells (C=64 colour order), body = raw without
+' a SAUCE record, rows printed (25 at least), shifted = the lower case set,
+' cutRows > 0 = it printed past TM_MAX_ROWS. "" = nothing printable.
+FUNCTION TM_seq_grid$ (raw AS STRING, body AS STRING, rows AS INTEGER, shifted AS INTEGER, cutRows AS INTEGER)
+    DIM k AS LONG, b AS INTEGER, sc AS INTEGER, v AS INTEGER
+    DIM c AS INTEGER, r AS INTEGER, maxRow AS INTEGER, rvs AS INTEGER, col AS INTEGER
+    DIM grid AS STRING, blank AS STRING, printed AS LONG
+    rows = 0: shifted = FALSE: cutRows = 0
+    body = raw
+    IF LEN(raw) >= 128 THEN
+        IF MID$(raw, LEN(raw) - 127, 7) = "SAUCE00" THEN
+            k = _INSTRREV(LEN(raw) - 128, raw, CHR$(26)): IF k > 0 THEN body = LEFT$(raw, k - 1) ELSE body = LEFT$(raw, LEN(raw) - 128)
+        END IF
+    END IF
+    blank = TM_make_cell$(32, TM_SEQ_FG, TM_SEQ_BG, 0)
+    grid = TM_fill_cells$(blank, CLNG(TM_SEQ_COLS) * TM_MAX_ROWS)
+    col = TM_SEQ_FG
+    FOR k = 1 TO LEN(body)
+        b = ASC(body, k)
+        SELECT CASE b
+            CASE 13, 141: c = 0: r = r + 1: rvs = FALSE
+            CASE 18: rvs = TRUE
+            CASE 146: rvs = FALSE
+            CASE 147: grid = TM_fill_cells$(blank, CLNG(TM_SEQ_COLS) * TM_MAX_ROWS): c = 0: r = 0: maxRow = 0
+            CASE 19: c = 0: r = 0
+            CASE 17: r = r + 1
+            CASE 145: IF r > 0 THEN r = r - 1
+            CASE 29: c = c + 1: IF c >= TM_SEQ_COLS THEN c = 0: r = r + 1
+            CASE 157, 20 ' left / DEL (back one, a space there)
+                IF c > 0 THEN
+                    c = c - 1
+                ELSEIF r > 0 THEN
+                    c = TM_SEQ_COLS - 1: r = r - 1
+                END IF
+                IF b = 20 THEN MID$(grid, (CLNG(r) * TM_SEQ_COLS + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(32, col, TM_SEQ_BG, 0)
+            CASE 14: shifted = TRUE
+            CASE 142: shifted = FALSE
+            CASE ELSE
+                v = TM_c64_col%(b)
+                IF v >= 0 THEN
+                    col = v
+                ELSE
+                    sc = TM_petscii_sc%(b)
+                    IF sc >= 0 THEN
+                        IF rvs THEN sc = sc + 128
+                        MID$(grid, (CLNG(r) * TM_SEQ_COLS + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(sc, col, TM_SEQ_BG, 0)
+                        printed = printed + 1
+                        IF r > maxRow THEN maxRow = r
+                        c = c + 1: IF c >= TM_SEQ_COLS THEN c = 0: r = r + 1
+                    END IF
+                END IF
+        END SELECT
+        IF r >= TM_MAX_ROWS THEN cutRows = r + 1: EXIT FOR
+    NEXT k
+    IF printed = 0 THEN EXIT FUNCTION
+    rows = _MAX(25, maxRow + 1)
+    rows = _MIN(rows, TM_CANVAS_MAX_PX \ 8)
+    TM_seq_grid$ = LEFT$(grid, CLNG(TM_SEQ_COLS) * rows * TM_CELL_BYTES)
+END FUNCTION
+
+' -----------------------------------------------------------------------------
+' petmate (R4-62, Rick 2026-12-08: "add .seq and .petmate (check ~/git/kaleidotron)
+' to open too"): nurpax/petmate's JSON workspace, read as kaleidotron's
+' decode/petmate.rs does and written as its petscii_grid_to_petmate:
+'   { "version", "screens": [framebuf indices], "framebufs": [ { "width",
+'     "height", "backgroundColor", "borderColor", "charset": "upper" | "lower",
+'     "framebuf": [ rows of { "code": screen code, "color": VIC-II 0-15 } ] } ] }
+' (petmate's flat .json - "screencodes" / "colors" arrays - is read too). The
+' screens are stacked top to bottom, as wide as the widest.
+' -----------------------------------------------------------------------------
+
+''
+' The first position at or after p that is not white space (LEN + 1 = none).
+FUNCTION TMJ_ws& (j AS STRING, p AS LONG)
+    DIM q AS LONG, b AS INTEGER
+    q = p: IF q < 1 THEN q = 1
+    DO WHILE q <= LEN(j)
+        b = ASC(j, q)
+        IF b <> 32 _ANDALSO b <> 9 _ANDALSO b <> 10 _ANDALSO b <> 13 THEN EXIT DO
+        q = q + 1
+    LOOP
+    TMJ_ws& = q
+END FUNCTION
+
+''
+' The position just after the JSON value starting at p: a string (escapes
+' skipped), an object / array (nested, strings inside skipped), or a bare word
+' / number.
+FUNCTION TMJ_end& (j AS STRING, p AS LONG)
+    DIM q AS LONG, b AS INTEGER, d AS LONG, inQuote AS INTEGER, n AS LONG
+    n = LEN(j): q = p
+    IF q > n THEN TMJ_end& = n + 1: EXIT FUNCTION
+    b = ASC(j, q)
+    IF b = 34 THEN ' "string"
+        q = q + 1
+        DO WHILE q <= n
+            b = ASC(j, q)
+            IF b = 34 THEN EXIT DO
+            IF b = 92 THEN q = q + 2 ELSE q = q + 1
+        LOOP
+        TMJ_end& = q + 1: EXIT FUNCTION
+    END IF
+    IF b = 123 _ORELSE b = 91 THEN ' { or [
+        DO WHILE q <= n
+            b = ASC(j, q)
+            IF inQuote THEN
+                SELECT CASE b
+                    CASE 92: q = q + 1
+                    CASE 34: inQuote = FALSE
+                END SELECT
+            ELSE
+                SELECT CASE b
+                    CASE 34: inQuote = TRUE
+                    CASE 123, 91: d = d + 1
+                    CASE 125, 93: d = d - 1: IF d = 0 THEN TMJ_end& = q + 1: EXIT FUNCTION
+                END SELECT
+            END IF
+            q = q + 1
+        LOOP
+        TMJ_end& = n + 1: EXIT FUNCTION
+    END IF
+    DO WHILE q <= n ' a number / true / false / null
+        b = ASC(j, q)
+        IF b = 44 _ORELSE b = 125 _ORELSE b = 93 _ORELSE b = 32 _ORELSE b = 9 _ORELSE b = 10 _ORELSE b = 13 THEN EXIT DO
+        q = q + 1
+    LOOP
+    TMJ_end& = q
+END FUNCTION
+
+''
+' Member k of the JSON object obj, as its text ("" = none; a string keeps its quotes).
+FUNCTION TMJ_get$ (obj AS STRING, k AS STRING)
+    DIM p AS LONG, ke AS LONG, ve AS LONG, memberName AS STRING
+    p = TMJ_ws&(obj, 1)
+    IF p > LEN(obj) THEN EXIT FUNCTION
+    IF ASC(obj, p) <> 123 THEN EXIT FUNCTION
+    p = p + 1
+    DO
+        p = TMJ_ws&(obj, p)
+        IF p > LEN(obj) THEN EXIT FUNCTION
+        IF ASC(obj, p) <> 34 THEN EXIT FUNCTION ' ("}" or not JSON)
+        ke = TMJ_end&(obj, p): memberName = MID$(obj, p + 1, ke - p - 2)
+        p = TMJ_ws&(obj, ke)
+        IF p > LEN(obj) THEN EXIT FUNCTION
+        IF ASC(obj, p) <> 58 THEN EXIT FUNCTION ' :
+        p = TMJ_ws&(obj, p + 1)
+        ve = TMJ_end&(obj, p)
+        IF memberName = k THEN TMJ_get$ = MID$(obj, p, ve - p): EXIT FUNCTION
+        p = TMJ_ws&(obj, ve)
+        IF p <= LEN(obj) THEN
+            IF ASC(obj, p) = 44 THEN p = p + 1
+        END IF
+    LOOP
+END FUNCTION
+
+''
+' The next item of JSON array arr from position p (0 = the first): its text,
+' p moved past it; "" with p = LEN + 1 at the end.
+FUNCTION TMJ_item$ (arr AS STRING, p AS LONG)
+    DIM ve AS LONG
+    IF p < 1 THEN
+        p = TMJ_ws&(arr, 1)
+        IF p > LEN(arr) THEN EXIT FUNCTION
+        IF ASC(arr, p) <> 91 THEN p = LEN(arr) + 1: EXIT FUNCTION
+        p = p + 1
+    END IF
+    p = TMJ_ws&(arr, p)
+    IF p > LEN(arr) THEN EXIT FUNCTION
+    IF ASC(arr, p) = 93 THEN p = LEN(arr) + 1: EXIT FUNCTION
+    ve = TMJ_end&(arr, p)
+    TMJ_item$ = MID$(arr, p, ve - p)
+    p = TMJ_ws&(arr, ve)
+    IF p <= LEN(arr) THEN
+        IF ASC(arr, p) = 44 THEN p = p + 1
+    END IF
+END FUNCTION
+
+''
+' A petmate workspace's screens as one grid (raw: the file's text): the cells
+' (C=64 colour order, screen codes), cols x rows (the widest screen; the
+' heights added, TM_MAX_ROWS at most), bg = the first screen's background,
+' oneBg = every screen has that one, shifted = the lower case set. "" = not a
+' petmate workspace.
+FUNCTION TM_petmate_grid$ (raw AS STRING, cols AS INTEGER, rows AS INTEGER, bg AS INTEGER, oneBg AS INTEGER, shifted AS INTEGER)
+    DIM fbs AS STRING, scr AS STRING, it AS STRING, p AS LONG, n AS INTEGER, i AS INTEGER
+    DIM fw AS INTEGER, fh AS INTEGER, fbg AS INTEGER, y0 AS INTEGER, grid AS STRING, blank AS STRING
+    DIM rowsArr AS STRING, rowTxt AS STRING, cellTxt AS STRING, c AS INTEGER, r AS INTEGER, rp AS LONG, cp AS LONG
+    DIM codes AS STRING, colrs AS STRING, code AS INTEGER, colr AS INTEGER, no AS INTEGER
+    cols = 0: rows = 0: bg = 0: oneBg = TRUE: shifted = FALSE
+    fbs = TMJ_get$(raw, "framebufs")
+    IF LEN(fbs) = 0 THEN EXIT FUNCTION
+    REDIM fb(0 TO 0) AS STRING
+    p = 0: n = 0
+    DO
+        it = TMJ_item$(fbs, p)
+        IF LEN(it) = 0 THEN EXIT DO
+        IF n > UBOUND(fb) THEN REDIM _PRESERVE fb(0 TO n * 2) AS STRING
+        fb(n) = it: n = n + 1
+    LOOP
+    IF n = 0 THEN EXIT FUNCTION
+    ' the order: "screens" (indices into framebufs), else every framebuf
+    REDIM ord(0 TO n - 1) AS INTEGER
+    scr = TMJ_get$(raw, "screens")
+    p = 0
+    DO WHILE LEN(scr) _ANDALSO no < n
+        it = TMJ_item$(scr, p)
+        IF LEN(it) = 0 THEN EXIT DO
+        i = VAL(it)
+        IF i >= 0 _ANDALSO i < n THEN ord(no) = i: no = no + 1
+    LOOP
+    IF no = 0 THEN
+        FOR i = 0 TO n - 1: ord(i) = i: NEXT i
+        no = n
+    END IF
+    ' the size; the first screen's background + character set
+    FOR i = 0 TO no - 1
+        fw = VAL(TMJ_get$(fb(ord(i)), "width")): fh = VAL(TMJ_get$(fb(ord(i)), "height"))
+        IF fw >= 1 _ANDALSO fh >= 1 THEN
+            fbg = VAL(TMJ_get$(fb(ord(i)), "backgroundColor")) AND 15
+            IF rows = 0 THEN
+                bg = fbg
+                shifted = (LCASE$(TMJ_get$(fb(ord(i)), "charset")) = CHR$(34) + "lower" + CHR$(34))
+            ELSEIF fbg <> bg THEN
+                oneBg = FALSE
+            END IF
+            IF fw > cols THEN cols = fw
+            rows = rows + fh
+        END IF
+    NEXT i
+    IF cols < 1 _ORELSE rows < 1 THEN EXIT FUNCTION
+    cols = _MIN(cols, TM_MAX_COLS): rows = _MIN(rows, TM_MAX_ROWS)
+    blank = TM_make_cell$(32, 14, bg, 0)
+    grid = TM_fill_cells$(blank, CLNG(cols) * rows)
+    y0 = 0
+    FOR i = 0 TO no - 1
+        IF y0 >= rows THEN EXIT FOR
+        fw = VAL(TMJ_get$(fb(ord(i)), "width")): fh = VAL(TMJ_get$(fb(ord(i)), "height"))
+        IF fw >= 1 _ANDALSO fh >= 1 THEN
+            fbg = VAL(TMJ_get$(fb(ord(i)), "backgroundColor")) AND 15
+            rowsArr = TMJ_get$(fb(ord(i)), "framebuf")
+            IF LEN(rowsArr) THEN ' rows of {code, color}
+                rp = 0
+                FOR r = 0 TO fh - 1
+                    rowTxt = TMJ_item$(rowsArr, rp)
+                    IF LEN(rowTxt) = 0 THEN EXIT FOR
+                    IF y0 + r < rows THEN
+                        cp = 0
+                        FOR c = 0 TO fw - 1
+                            cellTxt = TMJ_item$(rowTxt, cp)
+                            IF LEN(cellTxt) = 0 THEN EXIT FOR
+                            IF c < cols THEN
+                                code = 32: colr = 14
+                                it = TMJ_get$(cellTxt, "code"): IF LEN(it) THEN code = VAL(it) AND 255
+                                it = TMJ_get$(cellTxt, "color"): IF LEN(it) THEN colr = VAL(it) AND 15
+                                MID$(grid, (CLNG(y0 + r) * cols + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(code, colr, fbg, 0)
+                            END IF
+                        NEXT c
+                    END IF
+                NEXT r
+            ELSE ' petmate's flat .json: "screencodes" + "colors", width x height each
+                codes = TMJ_get$(fb(ord(i)), "screencodes"): colrs = TMJ_get$(fb(ord(i)), "colors")
+                rp = 0: cp = 0
+                FOR r = 0 TO fh - 1
+                    FOR c = 0 TO fw - 1
+                        it = TMJ_item$(codes, rp): IF LEN(it) THEN code = VAL(it) AND 255 ELSE code = 32
+                        it = TMJ_item$(colrs, cp): IF LEN(it) THEN colr = VAL(it) AND 15 ELSE colr = 14
+                        IF c < cols _ANDALSO y0 + r < rows THEN MID$(grid, (CLNG(y0 + r) * cols + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(code, colr, fbg, 0)
+                    NEXT c
+                NEXT r
+            END IF
+            y0 = y0 + fh
+        END IF
+    NEXT i
+    TM_petmate_grid$ = grid
+END FUNCTION
+
+''
+' Open petmate workspace fn (raw: its text) as a new PETSCII layer: the C=64
+' palette, the screens stacked, the upper / lower case set; one background for
+' them all = the PETSCII ONE mode on it, else each cell keeps its screen's.
+' Returns its layer (0 = not a petmate workspace).
+FUNCTION TM_import_petmate% (fn AS STRING, raw AS STRING)
+    DIM li AS INTEGER, s AS INTEGER, grid AS STRING, cols AS INTEGER, rows AS INTEGER, bg AS INTEGER, oneBg AS INTEGER, shifted AS INTEGER, t AS STRING
+    grid = TM_petmate_grid$(raw, cols, rows, bg, oneBg, shifted)
+    IF LEN(grid) = 0 THEN _LOGWARN "TM_import_petmate: not a petmate workspace " + fn: EXIT FUNCTION
+    IF TEXT.ACTIVE THEN TEXT_commit
+    li = LAYERS_new_text%(0, 0)
+    IF li < 1 THEN _LOGWARN "TM_import_petmate: no layer": EXIT FUNCTION
+    s = LAYERS(li).textDataIdx%
+    LAYERS(li).label = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
+    TM_on s, cols, rows, 8, 8, TM_KIND_PETSCII
+    IF shifted THEN TM_FONT(s) = "PETSCII shifted 8x8" ELSE TM_FONT(s) = "PETSCII unshifted 8x8"
+    TM(s).fontIdx = -1
+    TM_pal_c64 s
+    TM_CELLS(s) = grid
+    IF oneBg THEN
+        TM(s).bgMode = TM_BG_ONE
+        t = TM(s).scrBg: MID$(t, 1, 1) = CHR$(bg): TM(s).scrBg = t
+    END IF
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s
+    TM_fit_canvas s
+    TM_begin_edit li
+    TM_import_petmate% = li
+    _LOGINFO "TM_import_petmate: " + fn + " ->" + STR$(cols) + " x" + STR$(rows) + " layer" + STR$(li)
+END FUNCTION
+
+''
+' The grid as a petmate workspace (kaleidotron's petscii_grid_to_petmate): one
+' screen, its background the screen colour (TM_main_bg%), the character set from
+' the font. A cell on another background goes out reversed in that colour, as
+' a .seq does (a framebuf cell has no background of its own).
+FUNCTION TM_petmate_stream$ (s AS INTEGER)
+    DIM o AS STRING, c AS INTEGER, r AS INTEGER, scrBg AS INTEGER, cell AS STRING
+    DIM ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER
+    scrBg = TM_main_bg%(s, 6)
+    o = "{" + CHR$(34) + "version" + CHR$(34) + ":2," + CHR$(34) + "screens" + CHR$(34) + ":[0]," + CHR$(34) + "framebufs" + CHR$(34) + ":[{"
+    o = o + TM_jkv$("width", _TRIM$(STR$(TM(s).cols))) + "," + TM_jkv$("height", _TRIM$(STR$(TM(s).rows))) + ","
+    o = o + TM_jkv$("backgroundColor", _TRIM$(STR$(scrBg))) + "," + TM_jkv$("borderColor", _TRIM$(STR$(scrBg))) + ","
+    o = o + TM_jkv$("charset", CHR$(34) + _IIF(TM_seq_shifted%(s), "lower", "upper") + CHR$(34)) + ","
+    o = o + TM_jkv$("name", CHR$(34) + "DRAW" + CHR$(34)) + "," + CHR$(34) + "framebuf" + CHR$(34) + ":["
+    FOR r = 0 TO TM(s).rows - 1
+        IF r > 0 THEN o = o + ","
+        o = o + "["
+        FOR c = 0 TO TM(s).cols - 1
+            cell = TM_look_cell$(s, TM_cell$(s, c, r)) ' (as it shows: ONE / ECM's screen colours)
+            ch = ASC(cell, 1): fg = ASC(cell, 2) AND 15: bg = ASC(cell, 3) AND 15: fl = ASC(cell, 4)
+            IF fl AND TM_F_EMPTY THEN ch = 32
+            IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN bg = scrBg
+            IF bg <> scrBg THEN ch = ch XOR 128: fg = bg
+            IF c > 0 THEN o = o + ","
+            o = o + "{" + TM_jkv$("code", _TRIM$(STR$(ch))) + "," + TM_jkv$("color", _TRIM$(STR$(fg))) + "}"
+        NEXT c
+        o = o + "]"
+    NEXT r
+    TM_petmate_stream$ = o + "]}]}"
+END FUNCTION
+
+FUNCTION TM_jkv$ (k AS STRING, v AS STRING)
+    TM_jkv$ = CHR$(34) + k + CHR$(34) + ":" + v
+END FUNCTION
+
+''
+' A .seq / .petmate drawn as a picture (the Browser's thumbnails + preview):
+' the top `maxRows` rows of its cells in its PETSCII font and the C=64 palette.
+' -1 = not readable.
+FUNCTION TM_petscii_file_image& (fn AS STRING, maxRows AS INTEGER)
+    DIM raw AS STRING, grid AS STRING, cols AS INTEGER, rows AS INTEGER, bg AS INTEGER, oneBg AS INTEGER, shifted AS INTEGER
+    DIM body AS STRING, cutRows AS INTEGER, fi AS INTEGER, a AS INTEGER, img AS LONG, i AS LONG, n AS LONG
+    DIM mg AS _MEM, mp AS _MEM
+    TM_petscii_file_image& = -1
+    raw = ANS_read_file$(fn)
+    IF LEN(raw) = 0 THEN EXIT FUNCTION
+    IF LCASE$(RIGHT$(fn, 8)) = ".petmate" THEN
+        grid = TM_petmate_grid$(raw, cols, rows, bg, oneBg, shifted)
+    ELSE
+        grid = TM_seq_grid$(raw, body, rows, shifted, cutRows): cols = TM_SEQ_COLS
+    END IF
+    IF LEN(grid) = 0 _ORELSE cols < 1 _ORELSE rows < 1 THEN EXIT FUNCTION
+    IF maxRows > 0 _ANDALSO rows > maxRows THEN rows = maxRows
+    fi = FONT_LIST_find_by_name%(_IIF(shifted, "PETSCII shifted 8x8", "PETSCII unshifted 8x8"))
+    IF fi < 0 THEN EXIT FUNCTION
+    a = TM_atlas%(fi)
+    IF a = 0 THEN EXIT FUNCTION
+    n = CLNG(cols) * rows
+    DIM cl(0 TO n - 1) AS LONG, pal(0 TO 15) AS _UNSIGNED LONG
+    FOR i = 0 TO n - 1
+        cl(i) = ASC(grid, i * TM_CELL_BYTES + 1) OR _SHL(ASC(grid, i * TM_CELL_BYTES + 2) AND 15, 8) OR _SHL(ASC(grid, i * TM_CELL_BYTES + 3) AND 15, 16)
+    NEXT i
+    FOR i = 0 TO 15: pal(i) = TM_hex_rgb~&(TM_HEX_C64, i): NEXT i
+    img = _NEWIMAGE(cols * TM_ATLAS_W(a), rows * TM_ATLAS_H(a), 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    mg = _MEMNEW(LEN(TM_ATLAS_BITS(a)))
+    _MEMPUT mg, mg.OFFSET, TM_ATLAS_BITS(a)
+    mp = _MEMIMAGE(img)
+    gj_tc_render _OFFSET(cl(0)), cols, rows, mg.OFFSET, TM_ATLAS_W(a), TM_ATLAS_H(a), _OFFSET(pal(0)), 16, mp.OFFSET, _WIDTH(img), _HEIGHT(img), 0
+    _MEMFREE mp: _MEMFREE mg
+    TM_petscii_file_image& = img
+END FUNCTION
+
+''
+' The grid as a QB64 program that draws it again (any TEXTMODE layer): its
+' palette, the glyphs it uses as bit rows from the font (a 9-pixel cell's
+' ninth column as the screen shows it), the cells as one DATA line a row
+' (character, FG, BG hex; "-" a clear BG, "----" an empty cell), on the colour
+' most cells have behind them. Layer li names it.
+FUNCTION TM_bas_stream$ (s AS INTEGER, li AS INTEGER)
+    DIM a AS INTEGER, gw AS INTEGER, gh AS INTEGER, cw AS INTEGER, nd AS INTEGER, n AS LONG
+    DIM used(0 TO 255) AS INTEGER, nUsed AS INTEGER, k AS LONG, ch AS INTEGER, fl AS INTEGER
+    DIM o AS STRING, nl AS STRING, ttl AS STRING, d AS STRING, c AS INTEGER, r AS INTEGER, py AS INTEGER, px AS INTEGER
+    DIM bits AS _INTEGER64, ink AS INTEGER, cell AS STRING, i AS INTEGER, hx AS STRING
+    a = TM_atlas%(TM_font_idx%(s))
+    IF a = 0 THEN EXIT FUNCTION
+    gw = TM_ATLAS_W(a): gh = TM_ATLAS_H(a): n = CLNG(gw) * gh
+    cw = gw: IF TM(s).nineCol THEN cw = gw + 1
+    nd = (cw + 3) \ 4
+    nl = CHR$(13) + CHR$(10)
+    FOR k = 0 TO LEN(TM_CELLS(s)) \ TM_CELL_BYTES - 1
+        cell = TM_look_cell$(s, MID$(TM_CELLS(s), k * TM_CELL_BYTES + 1, TM_CELL_BYTES)) ' (ECM: glyphs 0-63; ONE / ECM: no empty cells)
+        IF (ASC(cell, 4) AND TM_F_EMPTY) = 0 THEN
+            ch = ASC(cell, 1)
+            IF used(ch) = 0 THEN used(ch) = TRUE: nUsed = nUsed + 1
+        END IF
+    NEXT k
+    ttl = "TEXTMODE"
+    IF li > 0 THEN ttl = RTRIM$(LAYERS(li).label)
+    FOR i = 1 TO LEN(ttl)
+        IF ASC(ttl, i) < 32 _ORELSE ASC(ttl, i) = 34 _ORELSE ASC(ttl, i) > 126 THEN ASC(ttl, i) = 39
+    NEXT i
+    o = "' " + ttl + " - a TEXTMODE screen exported by DRAW " + APP_VERSION$ + nl
+    o = o + "'" + STR$(TM(s).cols) + " x" + STR$(TM(s).rows) + " cells of" + STR$(cw) + " x" + STR$(gh) + " (" + TM_FONT(s) + "). Run it with QB64-PE." + nl
+    o = o + "OPTION _EXPLICIT" + nl
+    o = o + "CONST COLS =" + STR$(TM(s).cols) + ", ROWS =" + STR$(TM(s).rows) + ", CW =" + STR$(cw) + ", CH =" + STR$(gh)
+    o = o + ", NPAL =" + STR$(TM(s).palN) + ", NGLYPH =" + STR$(nUsed) + ", ND =" + STR$(nd) + nl
+    o = o + "DIM pal(0 TO NPAL - 1) AS _UNSIGNED LONG, gly(0 TO 255, 0 TO CH - 1) AS _INTEGER64, msk(0 TO CW - 1) AS _INTEGER64" + nl
+    o = o + "DIM i AS INTEGER, j AS INTEGER, k AS INTEGER, c AS INTEGER, r AS INTEGER, g AS INTEGER" + nl
+    o = o + "DIM d AS STRING, cell AS STRING, x AS LONG, y AS LONG, fg AS _UNSIGNED LONG" + nl
+    o = o + "SCREEN _NEWIMAGE(COLS * CW, ROWS * CH, 32)" + nl
+    o = o + "_TITLE " + CHR$(34) + ttl + CHR$(34) + nl
+    o = o + "FOR i = 0 TO NPAL - 1: READ d: pal(i) = _RGB32(VAL(" + CHR$(34) + "&H" + CHR$(34) + " + MID$(d, 1, 2)), VAL(" + CHR$(34) + "&H" + CHR$(34) + " + MID$(d, 3, 2)), VAL(" + CHR$(34) + "&H" + CHR$(34) + " + MID$(d, 5, 2))): NEXT i" + nl
+    o = o + "FOR k = 0 TO CW - 1: msk(k) = 2 ^ (CW - 1 - k): NEXT k" + nl
+    o = o + "FOR i = 1 TO NGLYPH" + nl
+    o = o + "    READ d: g = VAL(" + CHR$(34) + "&H" + CHR$(34) + " + LEFT$(d, 2))" + nl
+    o = o + "    FOR j = 0 TO CH - 1: gly(g, j) = VAL(" + CHR$(34) + "&H" + CHR$(34) + " + MID$(d, 3 + j * ND, ND)): NEXT j" + nl
+    o = o + "NEXT i" + nl
+    o = o + "CLS , pal(" + _TRIM$(STR$(TM_main_bg%(s, 0))) + ")" + nl
+    o = o + "FOR r = 0 TO ROWS - 1" + nl
+    o = o + "    READ d" + nl
+    o = o + "    FOR c = 0 TO COLS - 1" + nl
+    o = o + "        cell = MID$(d, c * 4 + 1, 4)" + nl
+    o = o + "        IF cell <> " + CHR$(34) + "----" + CHR$(34) + " THEN" + nl
+    o = o + "            x = c * CW: y = r * CH" + nl
+    o = o + "            IF RIGHT$(cell, 1) <> " + CHR$(34) + "-" + CHR$(34) + " THEN LINE (x, y)-STEP(CW - 1, CH - 1), pal(VAL(" + CHR$(34) + "&H" + CHR$(34) + " + RIGHT$(cell, 1))), BF" + nl
+    o = o + "            g = VAL(" + CHR$(34) + "&H" + CHR$(34) + " + LEFT$(cell, 2)): fg = pal(VAL(" + CHR$(34) + "&H" + CHR$(34) + " + MID$(cell, 3, 1)))" + nl
+    o = o + "            FOR j = 0 TO CH - 1" + nl
+    o = o + "                IF gly(g, j) THEN" + nl
+    o = o + "                    FOR k = 0 TO CW - 1" + nl
+    o = o + "                        IF gly(g, j) AND msk(k) THEN PSET (x + k, y + j), fg" + nl
+    o = o + "                    NEXT k" + nl
+    o = o + "                END IF" + nl
+    o = o + "            NEXT j" + nl
+    o = o + "        END IF" + nl
+    o = o + "    NEXT c" + nl
+    o = o + "NEXT r" + nl
+    o = o + "SLEEP" + nl + "SYSTEM" + nl + nl
+    o = o + "' the palette (RRGGBB)" + nl + "DATA "
+    FOR i = 0 TO TM(s).palN - 1
+        IF i THEN o = o + ","
+        o = o + RIGHT$("00000" + HEX$(TM_PAL(s, i) AND &HFFFFFF~&), 6)
+    NEXT i
+    o = o + nl + "' the glyphs: character, then a bit row per pixel row" + nl
+    FOR ch = 0 TO 255
+        IF used(ch) THEN
+            d = RIGHT$("0" + HEX$(ch), 2)
+            FOR py = 0 TO gh - 1
+                bits = 0
+                FOR px = 0 TO cw - 1
+                    ink = 0
+                    IF px < gw THEN
+                        ink = ASC(TM_ATLAS_BITS(a), CLNG(ch) * n + CLNG(py) * gw + px + 1)
+                    ELSEIF ch >= 192 _ANDALSO ch <= 223 THEN
+                        ink = ASC(TM_ATLAS_BITS(a), CLNG(ch) * n + CLNG(py) * gw + gw)
+                    END IF
+                    bits = bits * 2 - (ink <> 0)
+                NEXT px
+                hx = HEX$(bits)
+                d = d + RIGHT$(STRING$(nd, "0") + hx, nd)
+            NEXT py
+            o = o + "DATA " + d + nl
+        END IF
+    NEXT ch
+    o = o + "' the cells: a row a line, character + FG + BG (hex; - a clear BG, ---- an empty cell)" + nl
+    FOR r = 0 TO TM(s).rows - 1
+        d = SPACE$(CLNG(TM(s).cols) * 4)
+        FOR c = 0 TO TM(s).cols - 1
+            cell = TM_look_cell$(s, TM_cell$(s, c, r)): fl = ASC(cell, 4)
+            IF fl AND TM_F_EMPTY THEN
+                hx = "----"
+            ELSE
+                hx = RIGHT$("0" + HEX$(ASC(cell, 1)), 2) + HEX$(ASC(cell, 2) AND 15)
+                IF fl AND TM_F_CLEARBG THEN hx = hx + "-" ELSE hx = hx + HEX$(ASC(cell, 3) AND 15)
+            END IF
+            MID$(d, c * 4 + 1, 4) = hx
+        NEXT c
+        o = o + "DATA " + d + nl
+    NEXT r
+    TM_bas_stream$ = o
+END FUNCTION
+
+
+' ---------------------------------------------------------------------------
+' External editors: the Text bar's [EDITOR...] (Rick 2026-12-07). The list is
+' CFG.TEXTMODE_EDITORS = "NAME|PATH;NAME|PATH" (a PATH may be a command on the
+' PATH: moebius-xbin). The layer is exported (to where [EXPORT] last wrote it,
+' else a cache file) and the editor started on that file.
+' An entry may go on: NAME|PATH|ARGS|ENV (R4-70, Rick 2026-12-08: like a KDE
+' menu entry - Petmate "--no-sandbox %U", MoebiusXBIN GDK_DPI_SCALE=2.0):
+' ARGS = command-line arguments, %f %F %u %U = the file (none: the file goes
+' last, as before); ENV = NAME=VALUE pairs (a VALUE with spaces in "") set for
+' the editor only. An entry without them is written NAME|PATH as before.
+' ---------------------------------------------------------------------------
+
+' The list's parts (t: a list string - CFG.TEXTMODE_EDITORS, or Settings'
+' copy): how many, editor k's "NAME|PATH" / name / path (1-based; "" none).
+FUNCTION TM_edl_count% (t AS STRING)
+    DIM i AS INTEGER, n AS INTEGER
+    IF LEN(t) = 0 THEN EXIT FUNCTION
+    n = 1
+    FOR i = 1 TO LEN(t)
+        IF ASC(t, i) = 59 THEN n = n + 1
+    NEXT i
+    TM_edl_count% = n
+END FUNCTION
+
+FUNCTION TM_edl_entry$ (t AS STRING, k AS INTEGER)
+    DIM i AS INTEGER, p AS INTEGER, q AS INTEGER
+    p = 1
+    IF k < 1 _ORELSE LEN(t) = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO k - 1
+        q = INSTR(p, t, ";"): IF q = 0 THEN EXIT FUNCTION
+        p = q + 1
+    NEXT i
+    q = INSTR(p, t, ";"): IF q = 0 THEN q = LEN(t) + 1
+    TM_edl_entry$ = MID$(t, p, q - p)
+END FUNCTION
+
+' Field f of editor k: 1 name, 2 path, 3 args, 4 env ("" none; an entry with
+' no | is both its name and its path).
+FUNCTION TM_edl_field$ (t AS STRING, k AS INTEGER, f AS INTEGER)
+    DIM e AS STRING, i AS INTEGER, p AS INTEGER, q AS INTEGER
+    e = TM_edl_entry$(t, k)
+    IF INSTR(e, "|") = 0 THEN
+        IF f <= 2 THEN TM_edl_field$ = e
+        EXIT FUNCTION
+    END IF
+    p = 1
+    FOR i = 1 TO f - 1
+        q = INSTR(p, e, "|"): IF q = 0 THEN EXIT FUNCTION
+        p = q + 1
+    NEXT i
+    q = INSTR(p, e, "|"): IF q = 0 THEN q = LEN(e) + 1
+    TM_edl_field$ = MID$(e, p, q - p)
+END FUNCTION
+
+FUNCTION TM_edl_name$ (t AS STRING, k AS INTEGER)
+    TM_edl_name$ = TM_edl_field$(t, k, 1)
+END FUNCTION
+
+FUNCTION TM_edl_path$ (t AS STRING, k AS INTEGER)
+    TM_edl_path$ = TM_edl_field$(t, k, 2)
+END FUNCTION
+
+FUNCTION TM_edl_args$ (t AS STRING, k AS INTEGER)
+    TM_edl_args$ = TM_edl_field$(t, k, 3)
+END FUNCTION
+
+FUNCTION TM_edl_env$ (t AS STRING, k AS INTEGER)
+    TM_edl_env$ = TM_edl_field$(t, k, 4)
+END FUNCTION
+
+''
+' List t with editor k's name and path set, its args / env kept (count + 1:
+' added; an empty name or path: deleted).
+FUNCTION TM_edl_put$ (t AS STRING, k AS INTEGER, nm AS STRING, pth AS STRING)
+    TM_edl_put$ = TM_edl_put_ex$(t, k, nm, pth, TM_edl_args$(t, k), TM_edl_env$(t, k))
+END FUNCTION
+
+''
+' List t with editor k set, args and env too (written NAME|PATH when both are
+' empty, as before they existed).
+FUNCTION TM_edl_put_ex$ (t AS STRING, k AS INTEGER, nm AS STRING, pth AS STRING, args AS STRING, envs AS STRING)
+    DIM n AS INTEGER, i AS INTEGER, r AS STRING, e AS STRING, a AS STRING, v AS STRING
+    n = TM_edl_count%(t)
+    a = TM_ed_clean$(args): v = TM_ed_clean$(envs)
+    FOR i = 1 TO _MAX(n, k)
+        e = ""
+        IF i = k THEN
+            IF LEN(TM_ed_clean$(nm)) _ANDALSO LEN(TM_ed_clean$(pth)) THEN
+                e = TM_ed_clean$(nm) + "|" + TM_ed_clean$(pth)
+                IF LEN(a) _ORELSE LEN(v) THEN e = e + "|" + a
+                IF LEN(v) THEN e = e + "|" + v
+            END IF
+        ELSEIF i <= n THEN
+            e = TM_edl_entry$(t, i)
+        END IF
+        IF LEN(e) THEN
+            IF LEN(r) THEN r = r + ";"
+            r = r + e
+        END IF
+    NEXT i
+    TM_edl_put_ex$ = r
+END FUNCTION
+
+' The same for DRAW's own list (CFG.TEXTMODE_EDITORS).
+FUNCTION TM_ed_count%
+    TM_ed_count% = TM_edl_count%(CFG.TEXTMODE_EDITORS)
+END FUNCTION
+
+FUNCTION TM_ed_name$ (k AS INTEGER)
+    TM_ed_name$ = TM_edl_name$(CFG.TEXTMODE_EDITORS, k)
+END FUNCTION
+
+FUNCTION TM_ed_path$ (k AS INTEGER)
+    TM_ed_path$ = TM_edl_path$(CFG.TEXTMODE_EDITORS, k)
+END FUNCTION
+
+FUNCTION TM_ed_args$ (k AS INTEGER)
+    TM_ed_args$ = TM_edl_args$(CFG.TEXTMODE_EDITORS, k)
+END FUNCTION
+
+FUNCTION TM_ed_env$ (k AS INTEGER)
+    TM_ed_env$ = TM_edl_env$(CFG.TEXTMODE_EDITORS, k)
+END FUNCTION
+
+' The list's separators out of a name / path.
+FUNCTION TM_ed_clean$ (t AS STRING)
+    DIM r AS STRING, i AS INTEGER
+    FOR i = 1 TO LEN(t)
+        IF ASC(t, i) <> 59 _ANDALSO ASC(t, i) <> 124 THEN r = r + MID$(t, i, 1)
+    NEXT i
+    TM_ed_clean$ = _TRIM$(r)
+END FUNCTION
+
+''
+' Set DRAW's editor k (count + 1: add one; an empty name: delete it), save DRAW.cfg.
+SUB TM_ed_put (k AS INTEGER, nm AS STRING, pth AS STRING)
+    DIM t AS STRING
+    t = CFG.TEXTMODE_EDITORS
+    CFG.TEXTMODE_EDITORS = TM_edl_put$(t, k, nm, pth)
+    CONFIG_save
+    TEXT_BAR.needsRedraw% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+' A name for a picked program: its file name without the extension.
+FUNCTION TM_ed_default_name$ (pth AS STRING)
+    DIM b AS STRING, i AS INTEGER
+    b = pth
+    i = _MAX(_INSTRREV(b, "/"), _INSTRREV(b, "\")): IF i THEN b = MID$(b, i + 1)
+    i = _INSTRREV(b, "."): IF i > 1 THEN b = LEFT$(b, i - 1)
+    b = TM_ed_clean$(b)
+    IF b = "" THEN b = "EDITOR"
+    TM_ed_default_name$ = b
+END FUNCTION
+
+''
+' [EDITOR...]: none yet - pick one (then open); one - open in it; several -
+' the list (a right-click on a name: edit / delete it).
+SUB TM_editor_click
+    DIM n AS INTEGER, k AS INTEGER
+    n = TM_ed_count%
+    IF n = 0 THEN
+        k = TM_ed_add%
+    ELSEIF n = 1 THEN
+        k = 1
+    ELSE
+        k = TM_ed_menu%(FALSE)
+    END IF
+    IF k >= 1 THEN TM_ed_open k
+END SUB
+
+''
+' A right-click on [EDITOR...]: every editor (a click opens in it), then ADD
+' EDITOR... (only adds it).
+SUB TM_editor_right
+    DIM k AS INTEGER
+    k = TM_ed_menu%(TRUE)
+    IF k >= 1 THEN TM_ed_open k
+END SUB
+
+''
+' The editors as a menu at the pointer (withAdd: + ADD EDITOR...): the editor
+' left-clicked (0 none). A right-click on one: its EDIT / DELETE menu.
+FUNCTION TM_ed_menu% (withAdd AS INTEGER)
+    DIM n AS INTEGER, i AS INTEGER, k AS INTEGER, v AS INTEGER
+    k = TM_ed_count%
+    POPUP_MENU_clear_items
+    FOR i = 1 TO k
+        POPUP_MENU_set_item n, TM_ed_name$(i), "", i, 0: n = n + 1
+    NEXT i
+    IF withAdd THEN
+        IF k THEN POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+        POPUP_MENU_set_item n, "ADD EDITOR...", "", 1000, 0: n = n + 1
+    END IF
+    DRAW_MODAL_RPICK = TRUE
+    v = DRAW_modal_menu%(n, _MOUSEX, _MOUSEY, "tmeditors")
+    DRAW_MODAL_RPICK = FALSE
+    MOUSE_cleanup_after_dialog TRUE
+    IF v = 1000 THEN
+        IF DRAW_MODAL_RIGHT = 0 THEN v = TM_ed_add%
+        EXIT FUNCTION
+    END IF
+    IF v < 1 _ORELSE v > k THEN EXIT FUNCTION
+    IF DRAW_MODAL_RIGHT THEN TM_ed_row_menu v: EXIT FUNCTION
+    TM_ed_menu% = v
+END FUNCTION
+
+''
+' A right-click on editor k in the list: EDIT EDITOR... / DELETE.
+SUB TM_ed_row_menu (k AS INTEGER)
+    DIM n AS INTEGER, v AS INTEGER
+    POPUP_MENU_clear_items
+    POPUP_MENU_set_item n, TM_ed_name$(k), "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "EDIT EDITOR...", "", 1, 0: n = n + 1
+    POPUP_MENU_set_item n, "DELETE", "", 2, 0: n = n + 1
+    v = DRAW_modal_menu%(n, _MOUSEX, _MOUSEY, "tmeditor")
+    MOUSE_cleanup_after_dialog TRUE
+    SELECT CASE v
+        CASE 1: TM_ed_edit k
+        CASE 2: STATUS_flash "TEXTMODE: EDITOR " + TM_ed_name$(k) + " DELETED": TM_ed_put k, "", ""
+    END SELECT
+END SUB
+
+''
+' EDIT EDITOR...: its name, then its path (a program, or a command on the PATH).
+SUB TM_ed_edit (k AS INTEGER)
+    DIM nm AS STRING, pth AS STRING
+    POINTER_hide_for_dialog
+    nm = DRAW_input_box$("EDIT EDITOR", "NAME:", TM_ed_name$(k), "MOEBIUS")
+    IF LEN(_TRIM$(nm)) THEN pth = DRAW_input_box$("EDIT EDITOR", "PATH - A PROGRAM, OR A COMMAND ON THE PATH:", TM_ed_path$(k), "moebius-xbin")
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF LEN(_TRIM$(nm)) = 0 _ORELSE LEN(_TRIM$(pth)) = 0 THEN EXIT SUB
+    TM_ed_put k, nm, pth
+END SUB
+
+''
+' ADD EDITOR...: pick the program; named by its file name (Settings > TEXTMODE
+' or EDIT EDITOR... renames it). Its number, 0 cancelled.
+FUNCTION TM_ed_add%
+    DIM fn AS STRING, n AS INTEGER
+    POINTER_hide_for_dialog
+    fn = DRAW_open_file$("ADD TEXTMODE EDITOR", "", "All files (*)|*", 0)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF LEN(_TRIM$(fn)) = 0 THEN EXIT FUNCTION
+    n = TM_ed_count% + 1
+    TM_ed_put n, TM_ed_default_name$(fn), fn
+    IF TM_ed_count% >= n THEN TM_ed_add% = n: STATUS_flash "TEXTMODE: EDITOR " + TM_ed_name$(n) + " ADDED"
+END FUNCTION
+
+''
+' Where the layer goes for an editor: [EXPORT]'s last file when it is one an
+' editor reads, else <cache>/TEXTMODE-EDIT/<layer name>.ans (.seq: PETSCII).
+FUNCTION TM_ed_file$ (s AS INTEGER)
+    DIM f AS STRING, ext AS STRING, i AS INTEGER, b AS STRING, d AS STRING, r AS STRING, c AS INTEGER
+    f = TM_LAST_EXPORT(s)
+    i = _INSTRREV(f, "."): IF i THEN ext = LCASE$(MID$(f, i))
+    IF ext = ".ans" _ORELSE ext = ".asc" _ORELSE ext = ".bin" _ORELSE ext = ".seq" THEN TM_ed_file$ = f: EXIT FUNCTION
+    b = RTRIM$(LAYERS(TM_slot_layer%(s)).label)
+    i = _INSTRREV(b, "."): IF i > 1 THEN b = LEFT$(b, i - 1)
+    FOR i = 1 TO LEN(b)
+        c = ASC(b, i)
+        IF (c >= 48 _ANDALSO c <= 57) _ORELSE (c >= 65 _ANDALSO c <= 90) _ORELSE (c >= 97 _ANDALSO c <= 122) _ORELSE c = 45 THEN r = r + CHR$(c) ELSE r = r + "_"
+    NEXT i
+    IF r = "" THEN r = "textmode"
+    d = PATHS_cache$("TEXTMODE-EDIT")
+    PATHS_ensure_dir d
+    TM_ed_file$ = d + "/" + r + _IIF(TM(s).kind = TM_KIND_PETSCII, ".seq", ".ans")
+END FUNCTION
+
+''
+' Export the layer and start editor k on the file.
+SUB TM_ed_open (k AS INTEGER)
+    DIM s AS INTEGER, fn AS STRING
+    s = TM_io_slot%
+    IF s = 0 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "OPEN IN EDITOR", "Edit a TEXTMODE layer (or pick one in the Layers panel) to open it in an editor."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    fn = TM_ed_file$(s)
+    IF TM_export_file%(s, fn) = 0 THEN STATUS_flash "TEXTMODE: COULD NOT WRITE " + fn: EXIT SUB
+    TM_ed_launch TM_ed_path$(k), fn, TM_ed_args$(k), TM_ed_env$(k)
+    STATUS_flash "TEXTMODE: OPENED IN " + TM_ed_name$(k) + " (" + fn + ")"
+END SUB
+
+''
+' Start program pth on file fn, not waiting for it (~/ is the home folder; a
+' macOS .app opens with open -a). args: its command-line arguments (%f %F %u
+' %U = the file; without one the file goes last); envs: NAME=VALUE pairs set
+' for it alone (R4-70).
+SUB TM_ed_launch (pth AS STRING, fn AS STRING, args AS STRING, envs AS STRING)
+    DIM q AS STRING, p AS STRING, a AS STRING, c AS STRING
+    q = CHR$(34): p = pth
+    IF LEFT$(p, 2) = "~/" THEN p = ENVIRON$("HOME") + MID$(p, 2)
+    a = TM_ed_args_for$(args, fn)
+    $IF WIN THEN
+        c = TM_ed_env_prefix$(envs, 0) + "start " + q + q + " " + q + p + q + " " + a
+    $ELSEIF MAC THEN
+        IF LCASE$(RIGHT$(p, 4)) = ".app" THEN
+            ' open hands an .app the file itself; arguments go after --args
+            c = "open " + TM_ed_env_prefix$(envs, 1) + "-a " + q + p + q
+            IF TM_ed_args_have_file%(args) THEN
+                c = c + " --args " + a
+            ELSE
+                c = c + " " + q + fn + q
+                IF LEN(_TRIM$(args)) THEN c = c + " --args " + _TRIM$(args)
+            END IF
+        ELSE
+            c = TM_ed_env_prefix$(envs, 0) + q + p + q + " " + a + " >/dev/null 2>&1 &"
+        END IF
+    $ELSE
+        c = TM_ed_env_prefix$(envs, 0) + q + p + q + " " + a + " >/dev/null 2>&1 &"
+    $END IF
+    _LOGINFO "TM_ed_launch: " + c
+    SHELL _DONTWAIT c
+END SUB
+
+''
+' An editor's arguments with the file in: %f %F %u %U -> the file in quotes,
+' %% -> %, any other %x dropped (KDE's %i %c %k); no %f / %u: the file last.
+FUNCTION TM_ed_args_for$ (args AS STRING, fn AS STRING)
+    DIM r AS STRING, i AS INTEGER, ch AS STRING, q AS STRING
+    q = CHR$(34)
+    i = 1
+    DO WHILE i <= LEN(args)
+        ch = MID$(args, i, 1)
+        IF ch = "%" _ANDALSO i < LEN(args) THEN
+            i = i + 1: ch = MID$(args, i, 1)
+            IF INSTR("fFuU", ch) THEN
+                r = r + q + fn + q
+            ELSEIF ch = "%" THEN
+                r = r + "%"
+            END IF
+        ELSE
+            r = r + ch
+        END IF
+        i = i + 1
+    LOOP
+    r = _TRIM$(r)
+    IF TM_ed_args_have_file%(args) = 0 THEN
+        IF LEN(r) THEN r = r + " "
+        r = r + q + fn + q
+    END IF
+    TM_ed_args_for$ = r
+END FUNCTION
+
+' TRUE when the arguments say where the file goes (%f %F %u %U).
+FUNCTION TM_ed_args_have_file% (args AS STRING)
+    DIM i AS INTEGER
+    FOR i = 1 TO LEN(args) - 1
+        IF ASC(args, i) = 37 THEN
+            IF INSTR("fFuU", MID$(args, i + 1, 1)) THEN TM_ed_args_have_file% = TRUE: EXIT FUNCTION
+            i = i + 1 ' (%% is a %)
+        END IF
+    NEXT i
+END FUNCTION
+
+''
+' The environment part of an editor's command: envs = NAME=VALUE pairs, space
+' apart, a VALUE with spaces in "". Linux / macOS: env 'NAME=VALUE' ...
+' (mode 1, macOS open: --env NAME=VALUE ...); Windows: set "NAME=VALUE"&& ...
+' A pair whose NAME is not letters / digits / _ is left out ("" none at all).
+FUNCTION TM_ed_env_prefix$ (envs AS STRING, mode AS INTEGER)
+    DIM r AS STRING, tok AS STRING, i AS INTEGER, ch AS STRING, inQ AS INTEGER, done AS INTEGER
+    i = 1
+    DO
+        ' the next token: spaces / tabs outside "" end it, the quotes dropped
+        tok = "": done = FALSE
+        DO WHILE i <= LEN(envs) _ANDALSO (MID$(envs, i, 1) = " " _ORELSE MID$(envs, i, 1) = CHR$(9))
+            i = i + 1
+        LOOP
+        IF i > LEN(envs) THEN EXIT DO
+        inQ = FALSE
+        DO WHILE i <= LEN(envs) _ANDALSO done = FALSE
+            ch = MID$(envs, i, 1)
+            IF ch = CHR$(34) THEN
+                inQ = _NEGATE inQ
+            ELSEIF inQ = FALSE _ANDALSO (ch = " " _ORELSE ch = CHR$(9)) THEN
+                done = TRUE
+            ELSE
+                tok = tok + ch
+            END IF
+            i = i + 1
+        LOOP
+        IF TM_ed_env_ok%(tok) THEN r = r + TM_ed_env_one$(tok, mode)
+    LOOP
+    TM_ed_env_prefix$ = r
+END FUNCTION
+
+' TRUE when tok is NAME=VALUE with NAME letters / digits / _ (not first a digit).
+FUNCTION TM_ed_env_ok% (tok AS STRING)
+    DIM e AS INTEGER, i AS INTEGER, c AS INTEGER
+    e = INSTR(tok, "=")
+    IF e < 2 THEN
+        IF LEN(tok) THEN _LOGWARN "TM_ed_launch: not NAME=VALUE, left out: " + tok
+        EXIT FUNCTION
+    END IF
+    FOR i = 1 TO e - 1
+        c = ASC(tok, i)
+        IF (c >= 65 _ANDALSO c <= 90) _ORELSE (c >= 97 _ANDALSO c <= 122) _ORELSE c = 95 _ORELSE (i > 1 _ANDALSO c >= 48 _ANDALSO c <= 57) THEN
+        ELSE
+            _LOGWARN "TM_ed_launch: not a variable name, left out: " + tok
+            EXIT FUNCTION
+        END IF
+    NEXT i
+    TM_ed_env_ok% = TRUE
+END FUNCTION
+
+' One NAME=VALUE for the command (mode 1: macOS open --env).
+FUNCTION TM_ed_env_one$ (tok AS STRING, mode AS INTEGER)
+    $IF WIN THEN
+        TM_ed_env_one$ = "set " + CHR$(34) + tok + CHR$(34) + "&& " + LEFT$("", mode)
+    $ELSE
+        DIM sq AS STRING, i AS INTEGER, r AS STRING
+        sq = "'"
+        FOR i = 1 TO LEN(tok)
+            IF MID$(tok, i, 1) = sq THEN r = r + sq + "\" + sq + sq ELSE r = r + MID$(tok, i, 1)
+        NEXT i
+        IF mode = 1 THEN TM_ed_env_one$ = "--env " + sq + r + sq + " " ELSE TM_ed_env_one$ = "env " + sq + r + sq + " "
+    $END IF
+END FUNCTION

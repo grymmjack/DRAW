@@ -65,7 +65,7 @@ TYPE MYPAINT_OBJ
     by2        AS LONG
     steps      AS LONG    ' stroke_to calls in the last stroke
     strokes    AS LONG    ' strokes painted this session (QA)
-    err        AS STRING  ' the last load / save error
+    errCode    AS STRING  ' the last load / save error
 END TYPE
 DIM SHARED MYPAINT AS MYPAINT_OBJ
 DIM SHARED MYPAINT_ID_RADIUS AS LONG, MYPAINT_ID_OPAQUE AS LONG ' setting ids (mp_setting_id)

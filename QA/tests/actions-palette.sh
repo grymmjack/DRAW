@@ -34,6 +34,9 @@
 # lastRun lastSkip halted batchFail; ACTPK node slot key (an action's key); ACTPB b x y w; ACTPR row node depth on dlg open cmd name (its units).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ACTIONS_PANEL=TRUE HISTORY_PANEL=TRUE ANTIALIAS=FALSE ACTIONS_DIR=QA/.actions-qa
 # (ACTIONS_DIR: the sets go to a scratch folder, never the user's data folder)
+# QA-TIMEOUT: 1500
+#   (about 6.5 min here; the mac and the ThinkPad passed the 600 s default with sections
+#   left - 9 of 10 and 5 of 10 - 2026-12-09)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
@@ -44,9 +47,11 @@ ap_read() { dk_settle; read -r _ A_VIS A_X A_Y A_W A_H A_RH A_RF A_RA A_SC A_SEL
 surf() { read -r _ _ S_ON S_K S_VX S_VY S_VW S_VH S_UW S_UH S_RDY <<< "$(grep "^PSURF $1 " "$DK_DUMP")"; }
 vx() { surf "$DP_ACTIONS"; if [[ "$S_ON" == -1 && "$S_UW" -gt 0 ]]; then echo $(( S_VX + ($1 - S_VX) * S_VW / S_UW )); else echo "$1"; fi; }
 vy() { surf "$DP_ACTIONS"; if [[ "$S_ON" == -1 && "$S_UH" -gt 0 ]]; then echo $(( S_VY + ($1 - S_VY) * S_VH / S_UH )); else echo "$1"; fi; }
+# (seven fields spelled out, not ( +[-0-9]+){7}: mawk before 1.3.4-20200717 - Debian 12 /
+# Ubuntu's awk - has no regex intervals, so the name never matched there)
 # ap_find NAME [DEPTH]: R_ROW / R_NODE / R_DEP / R_ON / R_DLG / R_OPEN / R_CMD of the first row named NAME
 ap_find() {
-    R_ROW=""; R_NODE=""; R_DEP=""; R_ON=x; R_DLG=x; R_OPEN=x; R_CMD=x; read -r _ R_ROW R_NODE R_DEP R_ON R_DLG R_OPEN R_CMD _ <<< "$(awk -v n="$1" -v d="${2:-}" '$1=="ACTPR" { nm=$0; sub(/^ACTPR( +[-0-9]+){7} /, "", nm); if (nm==n && (d=="" || $4==d)) { print; exit } }' "$DK_DUMP")"
+    R_ROW=""; R_NODE=""; R_DEP=""; R_ON=x; R_DLG=x; R_OPEN=x; R_CMD=x; read -r _ R_ROW R_NODE R_DEP R_ON R_DLG R_OPEN R_CMD _ <<< "$(awk -v n="$1" -v d="${2:-}" '$1=="ACTPR" { nm=$0; sub(/^ACTPR +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ /, "", nm); if (nm==n && (d=="" || $4==d)) { print; exit } }' "$DK_DUMP")"
     [[ -n "$R_ROW" ]]
 }
 # ap_reveal ROW: wheel the list until row ROW is on screen (the list follows the selection)
@@ -94,7 +99,7 @@ ap_menu() { # VALUE LABEL [ROW]: right-click (on row ROW, else the list's top) a
 ap_name() { wait_for 1.0 "the name box"; key ctrl+a; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "named"; dk_park; dk_settle; }
 setf() { tr -d '\r' < "$SETF"; } # (the file as text: QB64-PE's PRINT # may end lines CRLF)
 steps_of() { # NAME: the steps listed under action NAME
-    awk -v n="$1" '$1=="ACTPR" { nm=$0; sub(/^ACTPR( +[-0-9]+){7} /, "", nm); if ($4==1) { on=(nm==n) } else if ($4==2 && on) c++ ; if ($4==0) on=0 } END { print c+0 }' "$DK_DUMP"
+    awk -v n="$1" '$1=="ACTPR" { nm=$0; sub(/^ACTPR +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ /, "", nm); if ($4==1) { on=(nm==n) } else if ($4==2 && on) c++ ; if ($4==0) on=0 } END { print c+0 }' "$DK_DUMP"
 }
 pcmd() { dk_park; key question; wait_for 1.0 "command palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.0 "$1"; dk_park; dk_settle; }
 pick_scale() { # VALUE: the handle menu's Scale row (20 Auto, 20+k = kx)
@@ -409,14 +414,23 @@ ap_find "QA Invert" 1 && (( $(steps_of "QA Invert") == 1 )) && pass "Reload: QA 
 title_h() { dk_p actions; (( P_TW == 0 && P_HH > 0 && P_HY == P_Y )); }
 title_h && HH0=$P_HH || fail "at Auto: no own title bar (handle h $P_HH, tab w $P_TW, y $P_HY vs $P_Y)"
 pick_scale 21
-surf "$DP_ACTIONS"
-[[ "$S_ON" == -1 && "$S_K" == 1 ]] && pass "Scale 1x: its own surface (k $S_K)" || fail "Scale 1x: PSURF '$(grep "^PSURF $DP_ACTIONS " "$DK_DUMP")'"
 grep -q '^ACTIONS_PANEL_SCALE=1\b' "$QA_CFG" && pass "ACTIONS_PANEL_SCALE=1 saved" || fail "saved '$(grep '^ACTIONS_PANEL_SCALE' "$QA_CFG")'"
-ap_click 1 fold; ap_read
-(( A_RA == 1 )) && pass "at 1x a click lands (folded)" || fail "at 1x: $A_RA rows"
-ap_click 1 fold
-screenshot "actions-palette-1x"
-title_h && (( P_HH < HH0 )) && pass "Scale 1x: its title bar scales with it ($HH0 -> $P_HH px)" || fail "Scale 1x: title bar $HH0 -> $P_HH px (tab w $P_TW)"
+# (at display scale 1 - the Mac's QA pin - 1x IS the Auto size: no surface of its own, the
+# same title bar; 2026-12-09 these four checks failed there for that reason alone)
+# (the harness's DISPLAY_SCALE is physical px per viewport px - 2 on the Mac too, cfg 1 x
+# Retina 2 - so DRAW's own scale comes from its config)
+AP_DS=$(_num_or "$(_cfg DISPLAY_SCALE)" 2)
+if (( AP_DS > 1 )); then
+    surf "$DP_ACTIONS"
+    [[ "$S_ON" == -1 && "$S_K" == 1 ]] && pass "Scale 1x: its own surface (k $S_K)" || fail "Scale 1x: PSURF '$(grep "^PSURF $DP_ACTIONS " "$DK_DUMP")'"
+    ap_click 1 fold; ap_read
+    (( A_RA == 1 )) && pass "at 1x a click lands (folded)" || fail "at 1x: $A_RA rows"
+    ap_click 1 fold
+    screenshot "actions-palette-1x"
+    title_h && (( P_HH < HH0 )) && pass "Scale 1x: its title bar scales with it ($HH0 -> $P_HH px)" || fail "Scale 1x: title bar $HH0 -> $P_HH px (tab w $P_TW)"
+else
+    info "DRAW display scale $AP_DS: 1x is the Auto size - the 1x surface / title bar checks do not apply"
+fi
 pick_scale 23
 title_h && (( P_HH > HH0 )) && pass "Scale 3x: so does its title bar ($HH0 -> $P_HH px)" || fail "Scale 3x: title bar $HH0 -> $P_HH px (tab w $P_TW)"
 screenshot "actions-palette-3x"

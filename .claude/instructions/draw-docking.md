@@ -224,6 +224,22 @@ joins the end of the innermost row, else a new row).
     `CHARMAP_cells_per_row%` = as many whole cells as the slot's width holds (`CHARMAP_in_row%`; no
     side-column fit scale) - Rick: "extend to the right when i make room for it, snapping many
     cells". Dump `CMAPC cols cellW pad panelW inRow`. Test: `dock-row-charmap.sh`.
+  - **Character map floating** (R4-28, Rick 2026-12-07: "resize ... smaller than the columns and
+    height ... scroll on bottom/right side ... like a regular window"): no fit scale (cells keep
+    their zoom); `DOCK_float_clamp` caps the window at its whole grid (`CHARMAP_full_w%` /
+    `CHARMAP_full_h%`, no gap past the cells) and lets it shrink to `CHARMAP_MIN_FLOAT_W`.
+    Smaller than the grid it scrolls both ways: `CHARMAP_view` is the one viewport (render, hit
+    test, row count), `scrollX` whole columns (`CHARMAP_max_scroll_x%`, `Shift+Wheel`, the wheel
+    when only sideways scrolls), `CHARMAP_sb_geom` both scrollbars (draw + drag:
+    `CHARMAP_sb_press%` from the click, `CHARMAP.sbDrag%` held in INPUT/MOUSE). Dumps `CMAPX`,
+    `CMAPSB`. Test: `charmap-float-scroll.sh`.
+  - **Character map in a column** (R4-29, Rick: "i cannot re arrange/resize the docked character
+    map"): stretchy like in a row - `DOCK_panel_box` min = 4 cells (`CHARMAP_width_eff%`),
+    `DOCK_panel_w_units%` = `CHARMAP_basis_w%` (CHARMAP_CELLS_PER_ROW cells, capped at
+    `CHARMAP_MAX_PANEL_FRAC` of the screen), `DOCK_panel_max_w%` 64 cells; the column's own width
+    edge drives it and `CHARMAP_cells_per_row%` flows whole cells into the width whenever it is
+    docked (`CHARMAP_flows%`). `CHARMAP_fit_scale!` now shrinks cells only when 4 of them pass the
+    cap (a huge font). Test: `charmap-dock-resize.sh`.
   - **Zoom to fit** keeps the canvas between the rows: `ZOOM_viewport_rect` clips to `DOCK_ROWS_Y1/Y2`
     (it only knew the old Browser band). Dump `CANVR x y w h`. Test: `dock-row-zoomfit.sh`.
   - **Drawer zoom in a row:** Ctrl+wheel sets `CFG.DRAWER_ROW_BIN_ROWS` (bin rows in the row's height,

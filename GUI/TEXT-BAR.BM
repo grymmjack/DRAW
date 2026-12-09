@@ -697,6 +697,9 @@ SUB TEXT_BAR_render ()
     _UPRINTSTRING (cx% + 2, by% + 3), tdfLbl$
     cx% = cx% + TEXT_BAR.tdfBtnW% + 4
 
+    ' --- TEXTMODE: [TEXTMODE] [KIND v] and, while on, its controls (GUI/TEXTMODE-BAR) ---
+    TMB_render cx%, by%, bh%
+
     ' --- SYNC (Style Sync) toggle ---
     TEXT_BAR_wrap cx%, by%, _PRINTWIDTH("SYNC") + 8
     TEXT_BAR.syncBtnX% = cx%
@@ -728,7 +731,7 @@ SUB TEXT_BAR_render ()
 
     DIM styleName AS STRING
     IF TEXT_STYLE_SELECTED% >= 1 AND TEXT_STYLE_SELECTED% <= TEXT_STYLE_COUNT% THEN
-        styleName$ = RTRIM$(TEXT_STYLES(TEXT_STYLE_SELECTED%).name)
+        styleName$ = RTRIM$(TEXT_STYLES(TEXT_STYLE_SELECTED%).label)
         IF LEN(styleName$) = 0 THEN styleName$ = "DEFAULT"
     ELSE
         styleName$ = "DEFAULT"
@@ -1071,6 +1074,7 @@ SUB TEXT_BAR_render_dropdowns ()
     IF TEXT_BAR.fontDropdownOpen% THEN TEXT_BAR_render_font_dropdown
     IF TEXT_BAR.sizeDropdownOpen% THEN TEXT_BAR_render_size_dropdown
     IF TEXT_BAR.styleDropdownOpen% THEN TEXT_BAR_render_style_dropdown
+    IF TMB.dd THEN TMB_render_dropdown
     _DEST oldDest: _FONT oldFont
 END SUB
 
@@ -1189,7 +1193,7 @@ FUNCTION TEXT_BAR_lines_for% (w AS INTEGER)
     IF w < 16 THEN w = 16
     ' (what changes the controls' widths: the font / size names, the toggles
     ' that open more controls, the icons)
-    k = STR$(w) + STR$(TEXT_BAR.selectedFontIdx%) + STR$(TEXT_BAR.selectedSize%) + STR$(TEXT_BAR.shadowActive%) + STR$(TEXT_BAR.outlineActive%) + STR$(TEXT_BAR.iconsLoaded%) + STR$(TEXT_STYLE_SELECTED%) + STR$(TEXT_BAR.shadowOffsetX%) + STR$(TEXT_BAR.shadowOffsetY%) + STR$(TEXT_BAR.outlineSize%) + STR$(TEXT_BAR.autoLineHeight%) + STR$(TEXT_BAR_MEASURE_GEN) + STR$(MENU_BAR.fontHandle&) + STR$(THEME.BAR_row_height%)
+    k = STR$(w) + STR$(TEXT_BAR.selectedFontIdx%) + STR$(TEXT_BAR.selectedSize%) + STR$(TEXT_BAR.shadowActive%) + STR$(TEXT_BAR.outlineActive%) + STR$(TEXT_BAR.iconsLoaded%) + STR$(TEXT_STYLE_SELECTED%) + STR$(TEXT_BAR.shadowOffsetX%) + STR$(TEXT_BAR.shadowOffsetY%) + STR$(TEXT_BAR.outlineSize%) + STR$(TEXT_BAR.autoLineHeight%) + STR$(TEXT_BAR_MEASURE_GEN) + STR$(MENU_BAR.fontHandle&) + STR$(THEME.BAR_row_height%) + TMB_key$
     IF k = cacheKey _ANDALSO cacheLines > 0 THEN TEXT_BAR_lines_for% = cacheLines: EXIT FUNCTION
     IF scratch >= -1 THEN scratch = _NEWIMAGE(4, 4, 32)
     IF NOT TEXT_BAR.iconsLoaded% THEN TEXT_BAR_load_icons ' (for good: the render would load them into the copy thrown away)
@@ -1253,7 +1257,7 @@ END SUB
 ' Is any of the text bar's dropdowns open (and the bar showing)?
 FUNCTION TEXT_BAR_dd_open% ()
     IF TEXT_BAR.visible% = 0 THEN EXIT FUNCTION
-    TEXT_BAR_dd_open% = (TEXT_BAR.fontDropdownOpen% <> 0 _ORELSE TEXT_BAR.sizeDropdownOpen% <> 0 _ORELSE TEXT_BAR.styleDropdownOpen% <> 0)
+    TEXT_BAR_dd_open% = (TEXT_BAR.fontDropdownOpen% <> 0 _ORELSE TEXT_BAR.sizeDropdownOpen% <> 0 _ORELSE TEXT_BAR.styleDropdownOpen% <> 0 _ORELSE TMB.dd <> 0)
 END FUNCTION
 
 
@@ -1678,7 +1682,7 @@ SUB TEXT_BAR_render_style_dropdown ()
             COLOR THEME.BAR_dropdown_fg~&, _RGBA32(0, 0, 0, 0)
         END IF
         DIM sn AS STRING
-        sn$ = RTRIM$(TEXT_STYLES(si%).name)
+        sn$ = RTRIM$(TEXT_STYLES(si%).label)
         IF LEN(sn$) = 0 THEN sn$ = "STYLE " + _TRIM$(STR$(si%))
         _UPRINTSTRING (ddX% + 4, drawY% + 2), sn$
         drawY% = drawY% + itemH%
@@ -1754,6 +1758,9 @@ FUNCTION TEXT_BAR_click_u% (rawX%, rawY%)
     ' GUI clear + render pass cannot skip drawing when dropdown state changes.
     TEXT_BAR.needsRedraw% = TRUE
 
+    ' The TEXTMODE controls and their list (GUI/TEXTMODE-BAR)
+    IF TMB_click%(rawX%, rawY%) THEN TEXT_BAR_click_u% = TRUE: EXIT FUNCTION
+
     ' Close any open dropdown if clicking outside it
     IF TEXT_BAR.fontDropdownOpen% OR TEXT_BAR.sizeDropdownOpen% OR TEXT_BAR.styleDropdownOpen% THEN
         ' Check if click is inside a dropdown
@@ -1811,6 +1818,8 @@ FUNCTION TEXT_BAR_click_u% (rawX%, rawY%)
                     END IF
                 END IF
             END IF
+            ' the flyout's invisible half row: the click does nothing
+            IF NOT inDropdown% _ANDALSO TEXT_BAR.fontSubOpen% _ANDALSO TEXT_BAR_FONT_SUB_PHANTOM _ANDALSO rawX% = TEXT_BAR_FONT_SUB_PHANTOM_X _ANDALSO rawY% = TEXT_BAR_FONT_SUB_PHANTOM_Y THEN inDropdown% = TRUE
             IF NOT inDropdown% THEN
                 TEXT_BAR.fontDropdownOpen% = FALSE
                 TEXT_BAR.fontSubOpen%      = FALSE
@@ -2100,7 +2109,7 @@ FUNCTION TEXT_BAR_click_u% (rawX%, rawY%)
                 END IF
             NEXT si2%
             IF newSlot% > 0 THEN
-                TEXT_STYLES(newSlot%).name = LEFT$(_TRIM$(newStyleName$), 32)
+                TEXT_STYLES(newSlot%).label = LEFT$(_TRIM$(newStyleName$), 32)
                 TEXT_STYLE_capture_current newSlot%
                 TEXT_STYLE_SELECTED% = newSlot%
                 IF newSlot% > TEXT_STYLE_COUNT% THEN TEXT_STYLE_COUNT% = newSlot%
@@ -2120,11 +2129,11 @@ FUNCTION TEXT_BAR_click_u% (rawX%, rawY%)
         IF TEXT_STYLE_SELECTED% >= 1 AND TEXT_STYLE_SELECTED% <= TEXT_STYLE_COUNT% THEN
             DIM delConfirm AS INTEGER
             POINTER_hide_for_dialog
-            delConfirm% = DRAW_message_box%("Delete Style", "Delete style '" + RTRIM$(TEXT_STYLES(TEXT_STYLE_SELECTED%).name) + "'?", MB_BTN_YES_NO, MB_ICON_QUESTION)
+            delConfirm% = DRAW_message_box%("Delete Style", "Delete style '" + RTRIM$(TEXT_STYLES(TEXT_STYLE_SELECTED%).label) + "'?", MB_BTN_YES_NO, MB_ICON_QUESTION)
             POINTER_show_after_dialog
             IF delConfirm% = MB_RESULT_1 THEN
                 TEXT_STYLES(TEXT_STYLE_SELECTED%).used = FALSE
-                TEXT_STYLES(TEXT_STYLE_SELECTED%).name = ""
+                TEXT_STYLES(TEXT_STYLE_SELECTED%).label = ""
                 TEXT_STYLE_save_all
                 TEXT_STYLE_SELECTED% = 0
             END IF
@@ -2280,21 +2289,22 @@ FUNCTION TEXT_BAR_wheel_u% (rawX%, rawY%, wheel_delta%)
     IF rawX% >= TEXT_BAR.fontBtnX% AND rawX% < TEXT_BAR.fontBtnX% + TEXT_BAR.fontBtnW% THEN
         IF FONT_DD_COUNT% > 0 THEN
             ' Build expanded navigation: walk display list, expand folder entries
-            ' Pass 1: count total fonts and find current position
-            DIM navCurPos     AS INTEGER, navTotal AS INTEGER
-            DIM navDdI        AS INTEGER, navFi AS INTEGER
-            DIM navFolderName AS STRING
+            ' into one list in display order, and find the current position
+            DIM navList(0 TO FONT_LIST_COUNT% + FONT_DD_COUNT%) AS INTEGER
+            DIM navCurPos AS INTEGER, navTotal AS INTEGER
+            DIM navDdI    AS INTEGER, navFi AS INTEGER
             navCurPos% = -1
             navTotal%  = 0
             FOR navDdI% = 0 TO FONT_DD_COUNT% - 1
                 IF FONT_DD_TYPE(navDdI%) = FONT_DD_FONT THEN
                     IF FONT_DD_VALUE(navDdI%) = TEXT_BAR.selectedFontIdx% THEN navCurPos% = navTotal%
+                    navList(navTotal%) = FONT_DD_VALUE(navDdI%)
                     navTotal% = navTotal% + 1
                 ELSEIF FONT_DD_TYPE(navDdI%) = FONT_DD_FOLDER THEN
-                    navFolderName$ = RTRIM$(FONT_FOLDER_NAME(FONT_DD_VALUE(navDdI%)))
                     FOR navFi% = 0 TO FONT_LIST_COUNT% - 1
                         IF FONT_LIST_in_folder%(navFi%, FONT_DD_VALUE(navDdI%)) THEN
                             IF navFi% = TEXT_BAR.selectedFontIdx% THEN navCurPos% = navTotal%
+                            navList(navTotal%) = navFi%
                             navTotal% = navTotal% + 1
                         END IF
                     NEXT navFi%
@@ -2311,41 +2321,20 @@ FUNCTION TEXT_BAR_wheel_u% (rawX%, rawY%, wheel_delta%)
             ELSE
                 IF navStep% > 0 THEN navTargetPos% = 0 ELSE navTargetPos% = navTotal% - 1
             END IF
-            IF navTargetPos% < 0 THEN navTargetPos% = 0
-            IF navTargetPos% >= navTotal% THEN navTargetPos% = navTotal% - 1
+            ' TEXTMODE on: only the fonts it can use (the others would go straight
+            ' back to the TEXTMODE font - TM_font_follow)
+            IF TM_cur_on% THEN
+                DO WHILE navTargetPos% >= 0 _ANDALSO navTargetPos% < navTotal%
+                    IF TM_font_usable%(navList(navTargetPos%)) THEN EXIT DO
+                    navTargetPos% = navTargetPos% + navStep%
+                LOOP
+            END IF
 
-            ' Pass 2: walk to target position and get font index
-            DIM navWalkPos AS INTEGER, navResultIdx AS INTEGER
-            DIM navFound   AS INTEGER
-            navWalkPos%   = 0
-            navResultIdx% = TEXT_BAR.selectedFontIdx%
-            navFound%     = FALSE
-            FOR navDdI% = 0 TO FONT_DD_COUNT% - 1
-                IF navFound% THEN EXIT FOR
-                IF FONT_DD_TYPE(navDdI%) = FONT_DD_FONT THEN
-                    IF navWalkPos% = navTargetPos% THEN
-                        navResultIdx% = FONT_DD_VALUE(navDdI%)
-                        navFound%     = TRUE
-                    END IF
-                    navWalkPos% = navWalkPos% + 1
-                ELSEIF FONT_DD_TYPE(navDdI%) = FONT_DD_FOLDER THEN
-                    navFolderName$ = RTRIM$(FONT_FOLDER_NAME(FONT_DD_VALUE(navDdI%)))
-                    FOR navFi% = 0 TO FONT_LIST_COUNT% - 1
-                        IF FONT_LIST_in_folder%(navFi%, FONT_DD_VALUE(navDdI%)) THEN
-                            IF navWalkPos% = navTargetPos% THEN
-                                navResultIdx% = navFi%
-                                navFound%     = TRUE
-                                EXIT FOR
-                            END IF
-                            navWalkPos% = navWalkPos% + 1
-                        END IF
-                    NEXT navFi%
+            IF navTargetPos% >= 0 _ANDALSO navTargetPos% < navTotal% THEN
+                IF navList(navTargetPos%) <> TEXT_BAR.selectedFontIdx% THEN
+                    TEXT_BAR_select_font navList(navTargetPos%)
+                    FRAME_IDLE% = FALSE
                 END IF
-            NEXT navDdI%
-
-            IF navResultIdx% <> TEXT_BAR.selectedFontIdx% THEN
-                TEXT_BAR_select_font navResultIdx%
-                FRAME_IDLE% = FALSE
             END IF
         END IF
         TEXT_BAR_wheel_u% = TRUE
@@ -2481,14 +2470,15 @@ SUB TEXT_BAR_sync_paint_color ()
     END IF
 
     ' Check if BG color changed
-    IF PAINT_BG_COLOR~& <> TEXT_BAR.lastPaintBgColor~& THEN
-        TEXT_BAR.lastPaintBgColor~& = PAINT_BG_COLOR~&
+    ' (the cell BG: none while the BG swatch is transparent - TEXT_cell_bg)
+    IF TEXT_cell_bg~& <> TEXT_BAR.lastPaintBgColor~& THEN
+        TEXT_BAR.lastPaintBgColor~& = TEXT_cell_bg~&
         IF TEXT_has_selection% THEN
             ' Apply BG color only to selected characters
             DIM bgMin AS INTEGER, bgMax AS INTEGER
             bgMin% = TEXT.selStart%: bgMax% = TEXT.selEnd%
             IF bgMin% > bgMax% THEN SWAP bgMin%, bgMax%
-            TEXT_LAYER_set_selection_attr tdIdx%, bgMin%, bgMax% - 1, "BG", PAINT_BG_COLOR~&
+            TEXT_LAYER_set_selection_attr tdIdx%, bgMin%, bgMax% - 1, "BG", TEXT_cell_bg~&
             TEXT_LAYER_DATA(tdIdx%).dirty = TRUE
             SCENE_DIRTY%                  = TRUE
             FRAME_IDLE%                   = FALSE
@@ -2508,7 +2498,7 @@ FUNCTION TEXT_BAR_ui_in_u% (rawX%, rawY%)
     TEXT_BAR_ui_in_u% = FALSE
     IF NOT TEXT_BAR.visible% THEN EXIT FUNCTION
 
-    IF TEXT_BAR_in_u%(rawX%, rawY%) THEN
+    IF TEXT_BAR_in_u%(rawX%, rawY%) _ORELSE TMB_over_list%(rawX%, rawY%) THEN
         TEXT_BAR_ui_in_u% = TRUE
         EXIT FUNCTION
     END IF
@@ -2593,6 +2583,7 @@ SUB TEXT_BAR_close_dropdowns ()
     TEXT_BAR.fontSubOpen%       = FALSE
     TEXT_BAR.sizeDropdownOpen%  = FALSE
     TEXT_BAR.styleDropdownOpen% = FALSE
+    TMB.dd = 0: TMB.ddHover = -1
 END SUB
 
 
@@ -2665,6 +2656,7 @@ END SUB
 SUB TEXT_BAR_apply_aa ()
     DIM aaTd       AS INTEGER
     DIM aaLayerIdx AS INTEGER
+    GUI_NEEDS_REDRAW% = TRUE ' (the character map's zoomed glyphs follow AA: CHARMAP_smooth_size%)
     ' Use editing layer if active; fall back to current text layer.
     aaLayerIdx% = TEXT_BAR.editingLayerIdx%
     IF aaLayerIdx% < 1 THEN
@@ -2838,6 +2830,9 @@ SUB TEXT_BAR_auto_update_line_height ()
     IF TEXT_BAR.editingLayerIdx% >= 1 THEN
         DIM auTd AS INTEGER
         auTd% = LAYERS(TEXT_BAR.editingLayerIdx%).textDataIdx%
+        ' (a TEXTMODE layer is a grid of cells: no leading - and writing it would make
+        ' its editing session look changed, an undo step of nothing - TM_session_end)
+        IF TM_ok%(auTd%) THEN EXIT SUB
         IF auTd% >= 1 _ANDALSO TEXT_LAYER_DATA(auTd%).used THEN
             DIM auI   AS INTEGER
             DIM auMax AS INTEGER
@@ -3057,7 +3052,7 @@ SUB TEXT_STYLE_load ()
             IF curSlot% < TEXT_STYLE_MAX THEN
                 curSlot% = curSlot% + 1
                 TEXT_STYLES(curSlot%).used = TRUE
-                TEXT_STYLES(curSlot%).name = v$
+                TEXT_STYLES(curSlot%).label = v$
                 ' Set defaults for this slot
                 TEXT_STYLES(curSlot%).fontSize  = 8
                 TEXT_STYLES(curSlot%).antialias = FALSE
@@ -3110,7 +3105,7 @@ SUB TEXT_STYLE_write_one (fh AS INTEGER, idx AS INTEGER)
     IF NOT TEXT_STYLES(idx%).used THEN EXIT SUB
     DIM c AS _UNSIGNED LONG
     PRINT #fh%, "# DRAW Text Style"
-    PRINT #fh%, "NAME=" + RTRIM$(TEXT_STYLES(idx%).name)
+    PRINT #fh%, "NAME=" + RTRIM$(TEXT_STYLES(idx%).label)
     PRINT #fh%, "FONT=" + RTRIM$(TEXT_STYLES(idx%).fontName)
     PRINT #fh%, "SIZE=" + _TRIM$(STR$(TEXT_STYLES(idx%).fontSize))
     PRINT #fh%, "BOLD=" + _TRIM$(STR$(TEXT_STYLES(idx%).bold))
@@ -3377,8 +3372,8 @@ END SUB
 SUB TEXT_STYLE_capture_current (idx AS INTEGER)
     IF idx% < 1 OR idx% > TEXT_STYLE_MAX THEN EXIT SUB
     TEXT_STYLES(idx%).used = TRUE
-    IF LEN(RTRIM$(TEXT_STYLES(idx%).name)) = 0 THEN
-        TEXT_STYLES(idx%).name = "Style " + _TRIM$(STR$(idx%))
+    IF LEN(RTRIM$(TEXT_STYLES(idx%).label)) = 0 THEN
+        TEXT_STYLES(idx%).label = "Style " + _TRIM$(STR$(idx%))
     END IF
     IF TEXT_BAR.selectedFontIdx% >= 0 AND TEXT_BAR.selectedFontIdx% < FONT_LIST_COUNT% THEN
         TEXT_STYLES(idx%).fontName = RTRIM$(FONT_LIST(TEXT_BAR.selectedFontIdx%).displayName)
@@ -3472,7 +3467,7 @@ SUB TEXT_STYLE_import (path AS STRING)
             IF curSlot% < TEXT_STYLE_MAX THEN
                 curSlot% = curSlot% + 1
                 tmpStyles(curSlot%).used      = TRUE
-                tmpStyles(curSlot%).name      = v$
+                tmpStyles(curSlot%).label      = v$
                 tmpStyles(curSlot%).fontSize  = 8
                 tmpStyles(curSlot%).antialias = FALSE
                 tmpStyles(curSlot%).fgColor   = _RGB32(255, 255, 255)
@@ -3515,7 +3510,7 @@ SUB TEXT_STYLE_import (path AS STRING)
         isDup% = FALSE
         FOR mj% = 1 TO TEXT_STYLE_MAX
             IF TEXT_STYLES(mj%).used THEN
-                IF UCASE$(RTRIM$(TEXT_STYLES(mj%).name)) = UCASE$(RTRIM$(tmpStyles(mi%).name)) THEN
+                IF UCASE$(RTRIM$(TEXT_STYLES(mj%).label)) = UCASE$(RTRIM$(tmpStyles(mi%).label)) THEN
                     isDup% = TRUE
                     EXIT FOR
                 END IF
@@ -3535,7 +3530,7 @@ SUB TEXT_STYLE_import (path AS STRING)
                 TEXT_STYLES(freeSlot%) = tmpStyles(mi%)
                 IF freeSlot% > TEXT_STYLE_COUNT% THEN TEXT_STYLE_COUNT% = freeSlot%
             ELSE
-                _LOGWARN "TEXT_STYLE_import: No free style slots, skipping '" + RTRIM$(tmpStyles(mi%).name) + "'"
+                _LOGWARN "TEXT_STYLE_import: No free style slots, skipping '" + RTRIM$(tmpStyles(mi%).label) + "'"
             END IF
         END IF
     NEXT mi%
@@ -3551,9 +3546,11 @@ END SUB
 ' Call from MOUSE_handle_gui_panels every frame while TEXT_BAR is visible.
 '
 SUB TEXT_BAR_dd_hover_u (rawX AS INTEGER, rawY AS INTEGER)
+    TMB_dd_hover rawX, rawY ' (the TEXTMODE list)
     DIM itemH   AS INTEGER
     itemH% = TEXT_BAR_font_row_h%             ' SUBMENU rows (may be tall with previews); main dropdown is always 12
     DIM fsInSub AS INTEGER : fsInSub% = FALSE ' TRUE once we detect the mouse inside the open folder flyout
+    TEXT_BAR_FONT_SUB_PHANTOM = FALSE
 
     ' --- Font dropdown ---
     IF TEXT_BAR.fontDropdownOpen% THEN
@@ -3615,6 +3612,17 @@ SUB TEXT_BAR_dd_hover_u (rawX AS INTEGER, rawY AS INTEGER)
                     TEXT_BAR.needsRedraw% = TRUE
                     GUI_NEEDS_REDRAW%     = TRUE
                     FRAME_IDLE%           = FALSE
+                END IF
+            ELSEIF MENU_phantom%(rawX%, rawY%, sfhX%, sfhY%, sfhW%, sfhH%) THEN
+                ' Half a row above / below the flyout: keep it open, select nothing
+                fsInSub% = TRUE
+                TEXT_BAR_FONT_SUB_PHANTOM = TRUE
+                TEXT_BAR_FONT_SUB_PHANTOM_X = rawX%: TEXT_BAR_FONT_SUB_PHANTOM_Y = rawY%
+                IF TEXT_BAR.fontSubHoverRow% <> -1 THEN
+                    TEXT_BAR.fontSubHoverRow% = -1
+                    TEXT_BAR.needsRedraw%     = TRUE
+                    GUI_NEEDS_REDRAW%         = TRUE
+                    FRAME_IDLE%               = FALSE
                 END IF
             END IF
         END IF
@@ -3949,6 +3957,7 @@ SUB TEXT_BAR_select_font (fontIdx%)
         SCENE_DIRTY% = TRUE
     END IF
     TEXT_BAR_warn_limited_font fontIdx%
+    TM_font_picked fontIdx% ' (TEXTMODE on: a fixed-cell font becomes its font)
 END SUB
 
 

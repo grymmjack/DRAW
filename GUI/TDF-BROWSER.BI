@@ -69,6 +69,7 @@ TYPE TDFB_OBJ
     presetTop    AS INTEGER     ' scroll offset in the preset list
 END TYPE
 DIM SHARED TDFB AS TDFB_OBJ
+DIM SHARED TDFB_LAST_FACE AS INTEGER ' the face last chosen + 1 (0 none): the dialog opens on it
 
 ' Filtered face indices. Sized for the whole corpus so "no filter" is valid.
 DIM SHARED TDFB_MATCH(0 TO TDF_FACE_MAX - 1) AS INTEGER

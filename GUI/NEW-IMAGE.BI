@@ -38,6 +38,7 @@ CONST NEWIMG_DIRNAME = "NEW-IMAGE-PRESETS"
 CONST NEWIMG_EXT = ".nip"
 CONST NEWIMG_DEFAULT_NAME = "DEFAULT"
 CONST NEWIMG_TILE_COUNT = 13
+CONST NEWIMG_SPRITE_TILES = 4 ' the first tiles (16 / 32 / 64 / 128 squares): pixel-art sprites (NEWIMG_sprite_setup)
 CONST NEWIMG_ICON_DIR = "IMAGES/NEW-IMAGE/" ' the dialog's own icons (black / white), theme then DEFAULT
 CONST NEWIMG_LIST_PRESETS = 1               ' the open list (NEWIMG_dialog%): saved presets
 CONST NEWIMG_LIST_PALETTES = 2              ' ... or the palettes
@@ -60,7 +61,8 @@ CONST NEWIMG_LT_H = 13
 CONST NEWIMG_LT_Y0 = 45  ' the first row (NEWIMG_LY + NEWIMG_TAB_H + 8); a row every NEWIMG_LT_H + 2, as many as the pane holds
 CONST NEWIMG_LT_ICON_SZ = 32 ' a list with icons (ICON=, SYSTEMS): each picture centred in a 32 x 32 slot, the size under it,
 CONST NEWIMG_LT_IW = 56   ' the name a tooltip (Rick 2026-12-06: "the images are pretty obvious"); NEWIMG_LT_ICOLS tiles a row,
-CONST NEWIMG_LT_IH = 48   ' a row every NEWIMG_LT_IH + 2 (rows shown: as many as the pane holds, NEWIMG_lt_shown%)
+CONST NEWIMG_LT_IH = 60   ' a row every NEWIMG_LT_IH + 2 (rows shown: as many as the pane holds, NEWIMG_lt_shown%)
+CONST NEWIMG_LT_CAP_H = 10 ' the caption band over a picture tile's picture (SHORT=)
 CONST NEWIMG_LT_ICOLS = 4
 CONST NEWIMG_LT_IGAP = 4  ' between them
 CONST NEWIMG_SYS_ICON_DIR = "IMAGES/NEW-IMAGE/SYSTEMS/" ' ICON=<name>: <theme>/IMAGES/NEW-IMAGE/SYSTEMS/<name>.png, else DEFAULT's
@@ -69,6 +71,7 @@ DIM SHARED NEWIMG_LT_KIND AS INTEGER    ' the tab NEWIMG_LT_* were built for
 DIM SHARED NEWIMG_LT_N AS INTEGER       ' its tiles
 DIM SHARED NEWIMG_LT_SCROLL AS INTEGER  ' the first row shown
 DIM SHARED NEWIMG_LT_LIT AS INTEGER     ' the SYSTEMS / QB tile last loaded (0 = none)
+DIM SHARED NEWIMG_LT_BUF AS LONG        ' the tiles are drawn here, then their pane's rows copied over (a peeking row is cut at the pane's edge)
 REDIM SHARED NEWIMG_LT_NAME(0 TO 0) AS STRING ' shown name (SYSTEMS: NAME=, USER: the preset's name)
 REDIM SHARED NEWIMG_LT_FILE(0 TO 0) AS STRING ' its .nip
 REDIM SHARED NEWIMG_LT_NOTE(0 TO 0) AS STRING ' NOTE= (the hint)
@@ -76,6 +79,8 @@ REDIM SHARED NEWIMG_LT_W(0 TO 0) AS INTEGER   ' its size, for the lit tile and t
 REDIM SHARED NEWIMG_LT_H(0 TO 0) AS INTEGER
 REDIM SHARED NEWIMG_LT_ICON(0 TO 0) AS LONG    ' its ICON= image (0 = none)
 REDIM SHARED NEWIMG_LT_ICONF(0 TO 0) AS STRING ' ... and that name (Theme Edit)
+REDIM SHARED NEWIMG_LT_SIZETXT(0 TO 0) AS STRING  ' TILE= (the text under a picture: 80 X 25 cells), "" = its W X H
+REDIM SHARED NEWIMG_LT_SHORT(0 TO 0) AS STRING    ' SHORT= (the caption over a picture, one line - Rick 2026-12-07), "" = NAME
 DIM SHARED NEWIMG_LT_ICONS AS INTEGER          ' TRUE: some tile has an icon - the taller tiles
 
 ' The size tiles: the first four are squares drawn growing, the rest a 3 x 3 grid
@@ -85,22 +90,27 @@ DIM SHARED NEWIMG_TILE_H(1 TO NEWIMG_TILE_COUNT) AS INTEGER
 ' Layout (dialog px), round 5 (Rick 2026-12-05: "try to fit in one screen"):
 ' left the tiles pane; right three option columns (NEW-IMAGE-OPTS's control
 ' table lays them out); along the bottom the PRESET bar, the hint and OK. The
-' dialog is NEWIMG_H high when the window has room, else NEWIMG_DH and the
-' columns scroll.
-CONST NEWIMG_W = 904
-CONST NEWIMG_H = 404
+' dialog is NEWIMG_DW x NEWIMG_DH: as wide as its widest row needs and as tall
+' as its tallest column (NEWIMG_fit_size; R4-31), within the window - past it
+' the columns scroll.
+CONST NEWIMG_H = 404       ' the least height
+CONST NEWIMG_SB_LANE = 14  ' right of the last column: the columns' scroll bar + the margin
 CONST NEWIMG_LX = 6
 CONST NEWIMG_LY = 22
 CONST NEWIMG_LW = 262
 CONST NEWIMG_COL_X0 = 274  ' the first option column
-CONST NEWIMG_COL_W = 204
+CONST NEWIMG_COL_W = 204  ' a column's least width (NEWIMG_CW: this time's)
 CONST NEWIMG_COL_GAP = 6
 CONST NEWIMG_COL_FLDX = 72 ' a row's controls, from the column's left edge (its label at 14)
 CONST NEWIMG_ROW_H = 15
 CONST NEWIMG_BAR_H = 26    ' the PRESET bar along the bottom
 CONST NEWIMG_LIST_RH = 13  ' an open list's row (odd: the capitals in the middle)
 DIM SHARED NEWIMG_DH AS INTEGER ' the dialog's height this time (NEWIMG_H, less in a short window)
+DIM SHARED NEWIMG_DW AS INTEGER ' ... its width (the columns + NEWIMG_SB_LANE)
+DIM SHARED NEWIMG_CW AS INTEGER ' ... a column's width (each as wide as the widest row needs)
+NEWIMG_CW = NEWIMG_COL_W: NEWIMG_DW = NEWIMG_COL_X0 + 3 * NEWIMG_COL_W + 2 * NEWIMG_COL_GAP + NEWIMG_SB_LANE: NEWIMG_DH = NEWIMG_H
 DIM SHARED NEWIMG_HINT_X AS INTEGER ' the hint line's left edge in the PRESET bar
+DIM SHARED NEWIMG_HINT_R AS INTEGER ' ... and its right (the SHOW ON STARTUP box is past it)
 
 ' The text fields: 1 WIDTH, 2 HEIGHT, 3 # FRAMES, 4 # LAYERS, 5 GRID WIDTH,
 ' 6 GRID HEIGHT, 7 OFFSET X, 8 OFFSET Y (numbers), 9 the PRESET name, 10 the

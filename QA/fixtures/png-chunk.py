@@ -5,6 +5,9 @@
   png-chunk.py put IN OUT TYPE HEX      -> copy IN to OUT with a TYPE chunk
                                            (payload HEX) inserted before IEND
   png-chunk.py types IN                 -> chunk types in order
+  png-chunk.py has-pixels IN RAW        -> "yes" when the drAw project data (inflated)
+                                           holds RAW's bytes as they are (a layer's
+                                           BGRA rows), else "no"
 """
 import struct
 import sys
@@ -34,6 +37,18 @@ def main(a):
         print("none")
     elif a[0] == "types":
         print(" ".join(t for _, t, _ in chunks(data)))
+    elif a[0] == "has-pixels":
+        raw = open(a[2], "rb").read()
+        for _, t, body in chunks(data):
+            if t == "drAw":
+                # [2] chunk version [4] raw size [N] DEFLATE (zlib) of DRW_save_binary
+                try:
+                    proj = zlib.decompress(body[6:])
+                except zlib.error:
+                    proj = zlib.decompress(body[6:], -15)
+                print("yes" if raw in proj else "no")
+                return
+        print("no")
     elif a[0] == "put":
         body = bytes.fromhex(a[4])
         t = a[3].encode("latin-1")

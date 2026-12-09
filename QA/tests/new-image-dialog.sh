@@ -36,6 +36,10 @@ mkdir -p "$NI_DIR/data/DRAW/NEW-IMAGE-PRESETS"
 NI_PRESETS="$NI_DIR/data/DRAW/NEW-IMAGE-PRESETS"
 NI_OLD_XDG_DATA="${XDG_DATA_HOME-__unset__}"
 export XDG_DATA_HOME="$NI_DIR/data"
+# DRAW_DATA_DIR moves the data folder on every OS (CORE/PATHS) - XDG_DATA_HOME alone is
+# Linux-only: Windows wrote the presets to %APPDATA% and never read the test's (2026-12-09)
+export DRAW_DATA_DIR="$NI_DIR/data/DRAW"
+command -v cygpath >/dev/null && DRAW_DATA_DIR=$(cygpath -w "$DRAW_DATA_DIR")
 draw_quit; draw_settle
 draw_launch 15
 wait_for 1.2 "DRAW up with a scratch data folder"
@@ -259,9 +263,13 @@ nt_read() {
     NT_NAMES=$(grep -m1 '^NEWIMGT ' "$NI_F" 2>/dev/null | sed 's/^[^|]*//')
 }
 nt_idx() { echo "$NT_NAMES" | tr '|' '\n' | sed '1d' | grep -n -x -F "$1" | head -1 | cut -d: -f1; }
-nt_show() { # I - wheel the list (over its first tile shown) until tile I is in view
+nt_whole() { # I - tile I is shown whole (the list's peeking rows are cut, so shorter than the rest)
+    local h mx; h=$(grep -m1 "^NEWIMGC LT$1 " "$NI_F" | awk '{print $6}'); [[ -n "$h" ]] || return 1
+    mx=$(grep '^NEWIMGC LT[0-9]* ' "$NI_F" | awk '{print $6}' | sort -n | tail -1); (( h >= mx ))
+}
+nt_show() { # I - wheel the list (over its first tile shown) until tile I is in view, whole
     local k a; for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-        grep -q "^NEWIMGC LT$1 " "$NI_F" && return 0
+        nt_whole "$1" && return 0
         a=$(grep -m1 '^NEWIMGC LT[0-9]* ' "$NI_F" | awk '{print $2}')
         ni_xy "$a"; nt_read
         if (( $1 < ${a#LT} )); then scroll_up "$NX" "$NY"; else scroll_down "$NX" "$NY"; fi
@@ -315,5 +323,6 @@ assert_no_crash
 
 draw_quit; draw_settle
 if [[ "$NI_OLD_XDG_DATA" == __unset__ ]]; then unset XDG_DATA_HOME; else export XDG_DATA_HOME="$NI_OLD_XDG_DATA"; fi
+unset DRAW_DATA_DIR
 rm -rf "$NI_DIR" "$NI_F"
 info "=== NEW IMAGE dialog: done ==="

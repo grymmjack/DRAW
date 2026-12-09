@@ -10,6 +10,21 @@
 $INCLUDEONCE
 
 ''
+' The background a typed character takes: the BG colour, or none when the BG
+' swatch is transparent. PAINT_BG_COLOR keeps its colour while the swatch is
+' transparent (PAL_BG_IS_TRANSPARENT), so taking it as-is put an opaque box
+' behind every typed character under the default PALETTE_DEFAULT_BG_TRANSPARENT
+' (found 2026-12-09 taking the 1.0 release screenshots). Char mode's fill
+' (TEXT_char_mode_fill_cells) already did this.
+'
+' @return _UNSIGNED LONG - the cell's BG (_RGBA32(0, 0, 0, 0) for none)
+'
+FUNCTION TEXT_cell_bg~&
+    IF PAL_BG_IS_TRANSPARENT% THEN TEXT_cell_bg~& = _RGBA32(0, 0, 0, 0) ELSE TEXT_cell_bg~& = PAINT_BG_COLOR~&
+END FUNCTION
+
+
+''
 ' Initializes the text tool state.
 ' Preserves custom font settings across resets and loads the Tiny5 UI font if needed.
 '
@@ -143,6 +158,7 @@ SUB TEXT_UNDO_push ()
     ' Timestamp so TEXT_LAYER_set_selection_attr can coalesce a multi-attribute
     ' change (and the keyboard shortcuts' own push) into one undo step (BUG-E).
     TEXT_UNDO_LAST_PUSH_T# = TIMER
+    TEXT_UNDO_SEQ = TEXT_UNDO_SEQ + 1
 END SUB
 
 ''
@@ -156,7 +172,9 @@ END FUNCTION
 ' Returns TRUE if text redo is possible.
 '
 FUNCTION TEXT_UNDO_can_redo% ()
-    TEXT_UNDO_can_redo% = (TEXT_UNDO_POS% < TEXT_UNDO_COUNT% - 1)
+    ' After an undo the state on screen is STACK(POS + 1) (the undo restored it,
+    ' then stepped back), so there is something to redo while STACK(POS + 2) is.
+    TEXT_UNDO_can_redo% = (TEXT_UNDO_POS% + 2 <= TEXT_UNDO_COUNT% - 1)
 END FUNCTION
 
 ''
@@ -168,6 +186,7 @@ SUB TEXT_UNDO_undo ()
     DIM tdIdx AS INTEGER
     tdIdx% = TEXT_get_active_text_data_idx%
     IF tdIdx% < 1 THEN EXIT SUB
+    TM_float_before_undo tdIdx% ' (a TEXTMODE stamp float off the grid first: TOOLS/TEXTMODE-EDIT)
 
     ' If we're at the top with no redo above, save current state as redo target
     IF TEXT_UNDO_POS% = TEXT_UNDO_COUNT% - 1 THEN
@@ -194,6 +213,7 @@ SUB TEXT_UNDO_undo ()
     DIM uPos AS INTEGER
     uPos% = TEXT_UNDO_POS%
     TEXT_LAYER_deserialize tdIdx%, TEXT_UNDO_STACK(uPos%)
+    TM_float_after_undo tdIdx% ' (a stamp float floats on over it, a moved one is gone)
 
     ' Restore cursor and selection state
     TEXT.CURSOR_X     = TEXT_UNDO_CURSOR_X(uPos%)
@@ -212,6 +232,7 @@ SUB TEXT_UNDO_undo ()
 
     ' Move position back
     TEXT_UNDO_POS% = TEXT_UNDO_POS% - 1
+    TEXT_UNDO_SEQ = TEXT_UNDO_SEQ + 1
 
     TEXT_LAYER_DATA(tdIdx%).dirty = TRUE
     TEXT.CURSOR_BLINK             = 1: TEXT.BLINK_TIMER = TIMER
@@ -230,13 +251,16 @@ SUB TEXT_UNDO_redo ()
     tdIdx% = TEXT_get_active_text_data_idx%
     IF tdIdx% < 1 THEN EXIT SUB
 
-    ' Move position forward
+    ' The state after the one on screen (STACK(POS + 1) is on screen: was
+    ' POS + 1, which made the first Ctrl+Y after a Ctrl+Z do nothing)
     DIM rPos AS INTEGER
-    rPos% = TEXT_UNDO_POS% + 1
+    rPos% = TEXT_UNDO_POS% + 2
     IF rPos% >= TEXT_UNDO_COUNT% THEN EXIT SUB
 
     ' Restore the state
+    TM_float_before_undo tdIdx%
     TEXT_LAYER_deserialize tdIdx%, TEXT_UNDO_STACK(rPos%)
+    TM_float_after_undo tdIdx%
 
     ' Restore cursor and selection state
     TEXT.CURSOR_X     = TEXT_UNDO_CURSOR_X(rPos%)
@@ -250,7 +274,8 @@ SUB TEXT_UNDO_redo ()
     ' Re-sync the formatting bar to the restored data (BUG-E) — see TEXT_UNDO_undo.
     TEXT_sync_bar_to_cursor
 
-    TEXT_UNDO_POS% = rPos%
+    TEXT_UNDO_POS% = rPos% - 1
+    TEXT_UNDO_SEQ = TEXT_UNDO_SEQ + 1
 
     TEXT_LAYER_DATA(tdIdx%).dirty = TRUE
     TEXT.CURSOR_BLINK             = 1: TEXT.BLINK_TIMER = TIMER
@@ -315,7 +340,7 @@ SUB TEXT_start (x AS INTEGER, y AS INTEGER)
     ' Wire up text bar to this layer
     TEXT_BAR.editingLayerIdx%   = newLayerIdx%
     TEXT_BAR.lastPaintColor~&   = PAINT_COLOR~&
-    TEXT_BAR.lastPaintBgColor~& = PAINT_BG_COLOR~&
+    TEXT_BAR.lastPaintBgColor~& = TEXT_cell_bg~&
 
     ' Sync text bar with current font settings
     IF TEXT.USE_CUSTOM AND FONT_LIST_COUNT% > 0 THEN
@@ -836,7 +861,7 @@ SUB TEXT_char_mode_add_char (ch AS STRING)
             TL_SHADOW_X(tdIdx%, cellPos%)      = TEXT_BAR.shadowOffsetX%
             TL_SHADOW_Y(tdIdx%, cellPos%)      = TEXT_BAR.shadowOffsetY%
             TL_FG(tdIdx%, cellPos%)            = PAINT_COLOR~&
-            TL_BG(tdIdx%, cellPos%)            = PAINT_BG_COLOR~&
+            TL_BG(tdIdx%, cellPos%)            = TEXT_cell_bg~&
             TEXT_LAYER_DATA(tdIdx%).dirty      = TRUE
         ELSE
             TEXT_LAYER_add_char tdIdx%, ch$
@@ -845,7 +870,7 @@ SUB TEXT_char_mode_add_char (ch AS STRING)
             justPlaced% = TEXT_LAYER_DATA(tdIdx%).cursorPos - 1
             IF justPlaced% >= 0 AND justPlaced% < TEXT_LAYER_MAX_CHARS THEN
                 TL_FG(tdIdx%, justPlaced%)            = PAINT_COLOR~&
-                TL_BG(tdIdx%, justPlaced%)            = PAINT_BG_COLOR~&
+                TL_BG(tdIdx%, justPlaced%)            = TEXT_cell_bg~&
                 TL_FONT_IDX(tdIdx%, justPlaced%)      = TEXT_BAR.selectedFontIdx%
                 TL_FONT_SIZE(tdIdx%, justPlaced%)     = TEXT_BAR.selectedSize%
                 TL_BOLD(tdIdx%, justPlaced%)          = TEXT_BAR.boldActive%
@@ -868,7 +893,7 @@ SUB TEXT_char_mode_add_char (ch AS STRING)
         justPlaced2% = TEXT_LAYER_DATA(tdIdx%).cursorPos - 1
         IF justPlaced2% >= 0 AND justPlaced2% < TEXT_LAYER_MAX_CHARS THEN
             TL_FG(tdIdx%, justPlaced2%)            = PAINT_COLOR~&
-            TL_BG(tdIdx%, justPlaced2%)            = PAINT_BG_COLOR~&
+            TL_BG(tdIdx%, justPlaced2%)            = TEXT_cell_bg~&
             TL_FONT_IDX(tdIdx%, justPlaced2%)      = TEXT_BAR.selectedFontIdx%
             TL_FONT_SIZE(tdIdx%, justPlaced2%)     = TEXT_BAR.selectedSize%
             TL_BOLD(tdIdx%, justPlaced2%)          = TEXT_BAR.boldActive%
@@ -1095,6 +1120,9 @@ END SUB
 SUB TEXT_add_char (ch AS STRING)
     IF NOT TEXT.ACTIVE THEN EXIT SUB
     IF TEXT.editingTextLayer% < 1 THEN EXIT SUB
+    ' A TEXTMODE layer: the character goes in the cell at the cursor (the
+    ' character map, F-keys, paste ... - TOOLS/TEXTMODE-EDIT)
+    IF TM_edit_slot% _ANDALSO LEN(ch$) THEN TM_type TM_edit_slot%, ASC(ch$): EXIT SUB
 
     IF TEXT_char_mode_active% THEN
         TEXT_char_mode_add_char ch$
@@ -1131,7 +1159,7 @@ SUB TEXT_add_char (ch AS STRING)
         TL_SHADOW_X(tdIdx%, charIdx%)      = TEXT_BAR.shadowOffsetX%
         TL_SHADOW_Y(tdIdx%, charIdx%)      = TEXT_BAR.shadowOffsetY%
         TL_FG(tdIdx%, charIdx%)            = PAINT_COLOR~&
-        TL_BG(tdIdx%, charIdx%)            = PAINT_BG_COLOR~&
+        TL_BG(tdIdx%, charIdx%)            = TEXT_cell_bg~&
     END IF
 
     ' Also maintain legacy buffer for history compatibility
@@ -1399,7 +1427,7 @@ SUB TEXT_apply ()
 
     ' BUG-29: an empty text layer should be DELETED, not rasterized into a stray blank image
     ' layer (TEXT_commit and TEXT_cancel both do this; TEXT_apply/rasterize did not).
-    IF tdIdx% >= 1 _ANDALSO TEXT_LAYER_DATA(tdIdx%).charCount <= 0 THEN
+    IF tdIdx% >= 1 _ANDALSO TM_text_empty%(tdIdx%) THEN
         LAYERS_delete layerIdx%
         TEXT.ACTIVE               = FALSE
         TEXT.editingTextLayer%    = 0
@@ -1486,7 +1514,7 @@ SUB TEXT_commit ()
     IF layerIdx% >= 1 THEN
         DIM tdIdx AS INTEGER
         tdIdx% = LAYERS(layerIdx%).textDataIdx%
-        IF tdIdx% >= 1 _ANDALSO TEXT_LAYER_DATA(tdIdx%).charCount <= 0 THEN
+        IF tdIdx% >= 1 _ANDALSO TM_text_empty%(tdIdx%) THEN
             LAYERS_delete layerIdx%
             TEXT.ACTIVE               = FALSE
             TEXT.editingTextLayer%    = 0
@@ -1498,6 +1526,8 @@ SUB TEXT_commit ()
             EXIT SUB
         END IF
     END IF
+
+    TM_session_end layerIdx% ' a TEXTMODE layer: one global undo step for the session (TOOLS/TEXTMODE-EDIT)
 
     ' End editing mode but keep text layer intact
     TEXT.ACTIVE               = FALSE
@@ -1535,7 +1565,7 @@ SUB TEXT_cancel ()
     IF layerIdx% >= 1 THEN
         DIM tdIdx AS INTEGER
         tdIdx% = LAYERS(layerIdx%).textDataIdx%
-        IF tdIdx% >= 1 _ANDALSO TEXT_LAYER_DATA(tdIdx%).charCount <= 0 THEN
+        IF tdIdx% >= 1 _ANDALSO TM_text_empty%(tdIdx%) THEN
             ' Empty text layer — delete it
             LAYERS_delete layerIdx%
             TEXT.ACTIVE               = FALSE
@@ -1599,7 +1629,7 @@ SUB TEXT_re_edit (layerIdx AS INTEGER)
         TEXT_BAR.selectedSize%    = TEXT_LAYER_DATA(tdIdx%).fontSize
     END IF
     TEXT_BAR.lastPaintColor~&   = PAINT_COLOR~&
-    TEXT_BAR.lastPaintBgColor~& = PAINT_BG_COLOR~&
+    TEXT_BAR.lastPaintBgColor~& = TEXT_cell_bg~&
 
     ' Sync TEXT_BAR style toggles from character at cursor position
     TEXT_sync_bar_to_cursor
@@ -1690,6 +1720,11 @@ SUB TEXT_render_preview (dest AS LONG, dx AS LONG, dy AS LONG, zoom AS SINGLE)
     tdIdx% = TEXT_get_active_text_data_idx%
     IF tdIdx% < 1 THEN EXIT SUB
 
+    ' TEXTMODE: the layer is composited like any other (under the char / pixel
+    ' grids, at its opacity) - a second copy here covered the grid wherever its
+    ' cells have a BG (an imported .ans). Only the cell cursor + block go on top.
+    IF TM_ok%(tdIdx%) THEN TEXT_LAYER_DATA(tdIdx%).dirty = FALSE: TM_draw_cursor tdIdx%, dest, dx, dy, zoom: EXIT SUB
+
     _DEST dest
 
     DIM renderW AS INTEGER, renderH AS INTEGER
@@ -1733,6 +1768,9 @@ SUB TEXT_render_preview (dest AS LONG, dx AS LONG, dy AS LONG, zoom AS SINGLE)
     IF scaled_w% > 0 AND scaled_h% > 0 THEN
         _PUTIMAGE (screen_x%, screen_y%)-(screen_x% + scaled_w% - 1, screen_y% + scaled_h% - 1), TEXT_PREVIEW_CACHE&, dest
     END IF
+
+    ' TEXTMODE: a cell cursor, no caret / character selection
+    IF TM_ok%(tdIdx%) THEN TM_draw_cursor tdIdx%, dest, dx&, dy&, zoom!: EXIT SUB
 
     ' Draw selection highlights over selected characters
     IF TEXT_has_selection% THEN
@@ -2109,6 +2147,7 @@ FUNCTION TEXT_char_mode_on_text_layer%
     IF CURRENT_LAYER% < 1 OR CURRENT_LAYER% > LAYER_COUNT% THEN EXIT FUNCTION
     IF LAYERS(CURRENT_LAYER%).layerType% <> LAYER_TYPE_TEXT THEN EXIT FUNCTION
     IF LAYERS(CURRENT_LAYER%).textDataIdx% < 1 THEN EXIT FUNCTION
+    IF TM_hb_slot%(CURRENT_LAYER%) THEN EXIT FUNCTION ' (a TEXTMODE layer's cells are not the TL_ stream: its tools draw half-blocks)
     TEXT_char_mode_on_text_layer% = TRUE
 END FUNCTION
 

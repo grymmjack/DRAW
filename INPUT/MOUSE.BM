@@ -337,7 +337,9 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
     ' Apply snapping (Ctrl+Shift bypasses all snapping).
     ' Character-grid snap takes precedence so snaps don't stack.
     IF NOT MODIFIERS.ctrlShift% THEN
-        IF CHARMAP.charGridSnap% THEN
+        IF TM_hb_snap%(MOUSE.X%, MOUSE.Y%) THEN ' (a TEXTMODE layer: the middle of the half-block under the pointer)
+            MOUSE.FX = MOUSE.X% + 0.5#: MOUSE.FY = MOUSE.Y% + 0.5#
+        ELSEIF CHARMAP.charGridSnap% THEN
             CHARMAP_char_grid_snap_xy MOUSE.X%, MOUSE.Y%
         ELSE
             GRID_snap_xy MOUSE.X%, MOUSE.Y%
@@ -782,7 +784,7 @@ FUNCTION MOUSE_handle_image_import% ()
         MOUSE.OLD_B1% = FALSE
         MOUSE.OLD_B2% = FALSE
         MOUSE.OLD_B3% = FALSE
-        MOUSE.SUPPRESS_FRAMES% = MOUSE.SUPPRESS_FRAMES% - 1
+        MOUSE_suppress_tick
         MOUSE.OLD_X%               = MOUSE.X%
         MOUSE.OLD_Y%               = MOUSE.Y%
         MOUSE_handle_image_import% = TRUE
@@ -910,6 +912,15 @@ FUNCTION MOUSE_handle_menubar_click% (rawX AS INTEGER, rawY AS INTEGER)
 
     IF MENUBAR_in_bounds%(rawX%, rawY%) OR MENUBAR_submenu_in_bounds%(rawX%, rawY%) OR MENUBAR_recent_in_bounds%(rawX%, rawY%) OR MENUBAR_random_in_bounds%(rawX%, rawY%) OR MENUBAR_transform_in_bounds%(rawX%, rawY%) OR MENUBAR_overflow_in_bounds%(rawX%, rawY%) OR MENUBAR_pvw_in_bounds%(rawX%, rawY%) OR MENUBAR_pvw_recent_in_bounds%(rawX%, rawY%) OR MENUBAR_export_in_bounds%(rawX%, rawY%) OR MENUBAR_generic_in_bounds%(rawX%, rawY%) THEN
         MENUBAR_handle_click rawX%, rawY%
+        MOUSE.UI_CHROME_CLICKED%    = TRUE
+        MOUSE.OLD_B1%               = MOUSE.B1%
+        MOUSE.OLD_B2%               = MOUSE.B2%
+        MOUSE.OLD_B3%               = MOUSE.B3%
+        MOUSE.OLD_X%                = MOUSE.X%
+        MOUSE.OLD_Y%                = MOUSE.Y%
+        MOUSE_handle_menubar_click% = TRUE
+    ELSEIF MENU_BAR.openMenu% >= 0 _ANDALSO MENUBAR_flyout_phantom%(rawX%, rawY%) THEN
+        ' The half row just off an open flyout (hover forgiveness): eaten, nothing happens
         MOUSE.UI_CHROME_CLICKED%    = TRUE
         MOUSE.OLD_B1%               = MOUSE.B1%
         MOUSE.OLD_B2%               = MOUSE.B2%
@@ -1330,6 +1341,13 @@ SUB MOUSE_handle_toolbar_status_palette (rawX AS INTEGER, rawY AS INTEGER)
         END IF
     END IF
 
+    ' The character map's scrollbar thumb, held (CHARMAP_sb_press%): follows the
+    ' pointer anywhere until the button is let go
+    IF CHARMAP.sbDrag% THEN
+        IF MOUSE.B1% THEN CHARMAP_sb_drag rawX%, rawY% ELSE CHARMAP.sbDrag% = 0
+        MOUSE.UI_CHROME_CLICKED% = TRUE
+    END IF
+
     ' Check for right-click on palette strip or status bar (for background color)
     IF NOT SCRN.panning% AND MOUSE.B2% AND NOT MOUSE.OLD_B2% THEN
         IF SCRN.showStatus% AND rawY% >= (SCRN.h& - THEME.STATUS_height%) THEN
@@ -1360,6 +1378,10 @@ SUB MOUSE_handle_toolbar_status_palette (rawX AS INTEGER, rawY AS INTEGER)
         ' the History palette (GUI/HISTORY-PANEL): its menu
         IF HISTP_right%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE
         IF ACTP_right%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE ' the Actions palette (GUI/ACTIONS-PANEL): its menu
+        ' editing a TEXTMODE layer: a right-click on the canvas is its menu (TOOLS/TEXTMODE-EDIT)
+        IF MOUSE.UI_CHROME_CLICKED% = 0 _ANDALSO CURRENT_TOOL% = TOOL_TEXT _ANDALSO TM_edit_slot% <> 0 THEN
+            IF REGION_hit_test%(rawX%, rawY%) <= REGION_CANVAS THEN TM_menu_open rawX%, rawY%: MOUSE.UI_CHROME_CLICKED% = TRUE
+        END IF
         ' A right-click on the edit / advanced bar does nothing (it once switched the shared
         ' Edge-Mode button PP <-> AA) - but it is chrome, not the canvas
         IF SCRN.showEditBar% AND EDITBAR_is_over_area%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE
@@ -1464,10 +1486,7 @@ SUB MOUSE_handle_b3_dblclick_reset_zoom ()
         clickTime# = TIMER
         IF clickTime# - MOUSE.B3_CLICK_TIME# < 0.3 THEN ' 300ms double-click threshold
             ' Double-click detected - reset zoom and position
-            SCRN.zoom!           = 1.0
-            SCRN.offsetX%        = 0
-            SCRN.offsetY%        = 0
-            SCENE_DIRTY%         = TRUE  ' Force full scene rebuild with new zoom
+            ZOOM_reset                   ' (100 %; a canvas bigger than the view shows its top / left)
             FRAME_IDLE%          = FALSE ' Ensure render runs this frame
             MOUSE.B3_CLICK_TIME# = 0     ' Reset to prevent triple-click triggering
         ELSE
@@ -1779,7 +1798,7 @@ SUB MOUSE_tool_fill ()
         fill_recorded%       = FALSE
         fill_history_label$  = "Fill"
         SOUND_play SND_FILL
-        FILL.COLOR~& = DRAW_COLOR~&
+        FILL.CLR~& = DRAW_COLOR~&
         IF NOT HISTORY_IN_PROGRESS% AND LAYERS(CURRENT_LAYER%).historyId& > 0 AND LAYERS(CURRENT_LAYER%).imgHandle& < -1 THEN
             fill_history_before& = _COPYIMAGE(LAYERS(CURRENT_LAYER%).imgHandle&, 32)
             IF SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN fill_history_flags& = fill_history_flags& OR HISTORY_FLAG_CLIPPED
@@ -1796,9 +1815,9 @@ SUB MOUSE_tool_fill ()
         IF GRID.CELL_FILL% AND (GRID.SHOW% OR CHARMAP.charGridShow%) THEN
             fill_history_label$ = "Fill Cell"
             IF CHARMAP.charGridShow% THEN
-                CHARMAP_char_grid_fill_cell MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%, FILL.COLOR~&
+                CHARMAP_char_grid_fill_cell MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%, FILL.CLR~&
             ELSE
-                GRID_fill_cell MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%, FILL.COLOR~&
+                GRID_fill_cell MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%, FILL.CLR~&
             END IF
             ' Also fill symmetry-mirrored cells
             IF SYMMETRY.MODE% > 0 THEN
@@ -1807,9 +1826,9 @@ SUB MOUSE_tool_fill ()
                 DIM gfc_i AS INTEGER
                 FOR gfc_i% = 0 TO gfc_count% - 1
                     IF CHARMAP.charGridShow% THEN
-                        CHARMAP_char_grid_fill_cell gfc_mx%(gfc_i%), gfc_my%(gfc_i%), FILL.COLOR~&
+                        CHARMAP_char_grid_fill_cell gfc_mx%(gfc_i%), gfc_my%(gfc_i%), FILL.CLR~&
                     ELSE
-                        GRID_fill_cell gfc_mx%(gfc_i%), gfc_my%(gfc_i%), FILL.COLOR~&
+                        GRID_fill_cell gfc_mx%(gfc_i%), gfc_my%(gfc_i%), FILL.CLR~&
                     END IF
                 NEXT gfc_i%
             END IF
@@ -1882,7 +1901,7 @@ SUB MOUSE_tool_fill ()
         ' record when the layer actually changed; otherwise drop the snapshot.
         IF fill_history_before& < -1 THEN
             IF HISTORY_image_differs%(fill_history_before&, LAYERS(CURRENT_LAYER%).imgHandle&) THEN
-                HISTORY_record_fill LAYERS(CURRENT_LAYER%).historyId&, CURRENT_LAYER%, PAINT_apply_opacity~&(FILL.COLOR~&), fill_history_flags&, fill_history_before&, MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%, fill_history_label$
+                HISTORY_record_fill LAYERS(CURRENT_LAYER%).historyId&, CURRENT_LAYER%, PAINT_apply_opacity~&(FILL.CLR~&), fill_history_flags&, fill_history_before&, MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%, fill_history_label$
                 fill_recorded% = TRUE
             ELSE
                 SAFE_FREEIMAGE fill_history_before&
@@ -1947,6 +1966,13 @@ SUB MOUSE_tool_text ()
     STATIC mcCursorPos  AS INTEGER                      ' Cursor position from click 1 (stable for all multi-clicks)
     STATIC mcSelLocked  AS INTEGER                      ' TRUE when multi-click selection must not be overridden by drag
 
+    ' TEXTMODE first: its cells, its layers, a new one while it is on (TOOLS/TEXTMODE-EDIT)
+    IF MOUSE.B1% AND NOT MOUSE.OLD_B1% THEN
+        IF TM_mouse_press%(MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%) THEN mcClickCount% = 0: EXIT SUB
+    ELSEIF MOUSE.B1% _ANDALSO TM_edit_slot% THEN
+        TM_mouse_drag MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y% ' a block (no character-stream drag selection)
+        EXIT SUB
+    END IF
     IF MOUSE.B1% AND NOT MOUSE.OLD_B1% THEN
         mcSelLocked% = FALSE ' Reset drag lock on every fresh press
         ' --- Multi-click detection with spatial tolerance (RAW screen pixels) ---
@@ -4083,6 +4109,7 @@ SUB MOUSE_release_text ()
     IF TEXT.ACTIVE THEN
         HISTORY_saved_this_frame% = TRUE
     END IF
+    TM_mouse_release ' a TEXTMODE block dragged out is fixed (TOOLS/TEXTMODE-EDIT)
 END SUB
 
 
@@ -4609,7 +4636,15 @@ SUB MOUSE_handle_wheel (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS INTEGER
             MOUSE.SW% = 0    ' Consume — drawer interaction doesn't zoom
         ' Check if over charmap - scroll rows when the grid exceeds panel height
         ELSEIF SCRN.showCharMap% AND CHARMAP_is_over_area%(rawX%, rawY%) THEN
-            CHARMAP_scroll MOUSE.SW%
+            ' Ctrl+Wheel zooms the map (wheel up = in), Shift+Wheel scrolls it
+            ' sideways, the wheel scrolls its rows
+            IF MODIFIERS.ctrl% THEN
+                CHARMAP_zoom -SGN(MOUSE.SW%)
+            ELSEIF MODIFIERS.shift% THEN
+                CHARMAP_scroll_x MOUSE.SW%
+            ELSE
+                CHARMAP_scroll MOUSE.SW%
+            END IF
             MOUSE.SW% = 0    ' Consume — charmap scroll doesn't zoom
         ' Check if over status bar area (don't zoom when over status bar) - use RAW screen coords
         ELSEIF SCRN.showStatus% AND rawY% >= SCRN.h& - THEME.STATUS_height% - PALETTE_STRIP_get_height% THEN
@@ -4727,7 +4762,8 @@ SUB MOUSE_handle_wheel (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS INTEGER
             ' SHIFT+Wheel: vertical pan/scroll the canvas. Reaching here means no
             ' panel and no tool (smart-shape drag, CTRL brush-size, etc.) claimed
             ' the wheel — so the active tool's edit mode has no conflicting binding.
-            SCRN.offsetY% = SCRN.offsetY% + MOUSE.SW% * 40
+            ' (wheel up = -1 shows what is above: the canvas moves down - Rick 2026-12-07)
+            SCRN.offsetY% = SCRN.offsetY% - MOUSE.SW% * 40
             GUI_NEEDS_REDRAW% = TRUE
             SCENE_DIRTY%      = TRUE
             FRAME_IDLE%       = FALSE
@@ -4770,7 +4806,7 @@ END SUB
 SUB MOUSE_dispatch_tool_hold (rawX AS INTEGER, rawY AS INTEGER)
     ' --- Guard: block drawing tools on text layers ---
     IF CURRENT_LAYER% >= 1 AND CURRENT_LAYER% <= MAX_LAYERS THEN ' BUG-62b: CURRENT_LAYER% is a SLOT — <=LAYER_COUNT% skipped the text-layer guard for a high-slot layer
-        IF LAYERS(CURRENT_LAYER%).layerType% = LAYER_TYPE_TEXT THEN
+        IF LAYERS(CURRENT_LAYER%).layerType% = LAYER_TYPE_TEXT _ANDALSO TM_hb_slot%(CURRENT_LAYER%) = 0 THEN ' (a TEXTMODE layer: the tools draw half-blocks, TOOLS/TEXTMODE-HB)
             DIM cmToolAllowed AS INTEGER
             cmToolAllowed% = FALSE
             IF TEXT_char_mode_on_text_layer% THEN
@@ -5037,9 +5073,11 @@ END SUB
 ' @param rawY INTEGER Raw screen Y coordinate of the mouse cursor
 '
 SUB MOUSE_dispatch_tool_release (rawX AS INTEGER, rawY AS INTEGER)
+    ' a TEXTMODE stamp float follows the pointer (R4-34, TOOLS/TEXTMODE-EDIT)
+    IF CURRENT_TOOL% = TOOL_TEXT _ANDALSO MOUSE.B1% = 0 THEN TM_mouse_hover MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%
     ' --- Guard: block drawing tools on text layers ---
     IF CURRENT_LAYER% >= 1 AND CURRENT_LAYER% <= MAX_LAYERS THEN ' BUG-62b: CURRENT_LAYER% is a SLOT — <=LAYER_COUNT% skipped the text-layer guard for a high-slot layer
-        IF LAYERS(CURRENT_LAYER%).layerType% = LAYER_TYPE_TEXT THEN
+        IF LAYERS(CURRENT_LAYER%).layerType% = LAYER_TYPE_TEXT _ANDALSO TM_hb_slot%(CURRENT_LAYER%) = 0 THEN
             DIM cmRelAllowed AS INTEGER
             cmRelAllowed% = FALSE
             IF TEXT_char_mode_on_text_layer% THEN
@@ -5506,6 +5544,25 @@ END SUB
 
 
 ''
+' One suppressed frame after a dialog. The last one holds while a button is still
+' down: a dialog that closes on the PRESS (the Canvas Recording viewer's CLOSE ...)
+' returns before its release, and a release later than the 2 suppressed frames - any
+' human click, ~0.1 s - reached the canvas as a new press: a brush dab (titan
+' 2026-12-09, canvas-recording-save). Capped at 300 frames (~5 s) in case a release
+' never arrives.
+'
+SUB MOUSE_suppress_tick
+    STATIC held AS INTEGER
+    IF MOUSE.SUPPRESS_FRAMES% = 1 _ANDALSO held < 300 _ANDALSO (_MOUSEBUTTON(1) _ORELSE _MOUSEBUTTON(2) _ORELSE _MOUSEBUTTON(3)) THEN
+        held = held + 1
+    ELSE
+        held = 0
+        MOUSE.SUPPRESS_FRAMES% = MOUSE.SUPPRESS_FRAMES% - 1
+    END IF
+END SUB
+
+
+''
 ' Handles post-dialog mouse suppression frames.
 ' Returns TRUE when current frame input should be suppressed.
 '
@@ -5520,7 +5577,7 @@ FUNCTION MOUSE_handle_suppress_frames% ()
         MOUSE.OLD_B1% = FALSE
         MOUSE.OLD_B2% = FALSE
         MOUSE.OLD_B3% = FALSE
-        MOUSE.SUPPRESS_FRAMES% = MOUSE.SUPPRESS_FRAMES% - 1
+        MOUSE_suppress_tick
         MOUSE.OLD_X%                  = MOUSE.X%
         MOUSE.OLD_Y%                  = MOUSE.Y%
         MOUSE_handle_suppress_frames% = TRUE
@@ -5705,6 +5762,7 @@ SUB MOUSE_handle_tool_phase (rawX AS INTEGER, rawY AS INTEGER)
         END IF
         IF ACTS.recording THEN ACTS_tool_track ' (Actions: a brush stroke's points)
         MOUSE_dispatch_tool_hold rawX%, rawY%
+        IF MOUSE.B1% THEN TM_hb_live_tick ' (a stroke on a TEXTMODE layer shows as half-blocks as it goes: TOOLS/TEXTMODE-HB)
     ELSEIF NOT MOUSE.B1% THEN
         MOUSE_dispatch_tool_release rawX%, rawY%
         MOUSE.DRAG$  = ""
@@ -5776,7 +5834,7 @@ FUNCTION MOUSE_handle_gui_early% (rawX AS INTEGER, rawY AS INTEGER)
     ' must go to the menu, not the text bar. We still let the text bar handle clicks
     ' while one of ITS OWN dropdowns is open (to select/dismiss it).
     IF TEXT_BAR.visible% AND (MOUSE.B1% AND NOT MOUSE.OLD_B1%) THEN
-        IF (TEXT_BAR.fontDropdownOpen% OR TEXT_BAR.sizeDropdownOpen% OR TEXT_BAR.styleDropdownOpen%) OR (TEXT_BAR_ui_in_bounds%(rawX%, rawY%) AND NOT MENUBAR_is_open%) THEN
+        IF TEXT_BAR_dd_open% _ORELSE (TEXT_BAR_ui_in_bounds%(rawX%, rawY%) _ANDALSO MENUBAR_is_open% = 0) THEN ' (TEXT_BAR_dd_open%: the TEXTMODE lists too)
             IF TEXT_BAR_handle_click%(rawX%, rawY%) THEN
                 _LOGINFO "TEXTBAR press consumed: x=" + STR$(rawX%) + _
                     " y=" + STR$(rawY%) + _
@@ -5793,7 +5851,7 @@ FUNCTION MOUSE_handle_gui_early% (rawX AS INTEGER, rawY AS INTEGER)
             END IF
             ' Outside-click that closed a dropdown: force a scene rebuild so the
             ' dropdown/flyout region is cleared, then let the click pass through.
-            IF NOT (TEXT_BAR.fontDropdownOpen% OR TEXT_BAR.sizeDropdownOpen% OR TEXT_BAR.styleDropdownOpen%) THEN
+            IF TEXT_BAR_dd_open% = 0 THEN
                 SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
             END IF
         END IF
@@ -5803,6 +5861,20 @@ FUNCTION MOUSE_handle_gui_early% (rawX AS INTEGER, rawY AS INTEGER)
     IF MOUSE_handle_menubar_click%(rawX%, rawY%) THEN
         MOUSE_handle_gui_early% = TRUE
         EXIT FUNCTION
+    END IF
+
+    ' a right-click on TEXTMODE's [EDITOR...]: the editors + ADD / EDIT / DELETE (TOOLS/TEXTMODE-IO)
+    IF TEXT_BAR.visible% _ANDALSO MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 THEN
+        IF TEXT_BAR_reachable%(rawX%, rawY%) THEN
+            IF TMB_hit%(PSURF_mx%(DP_TEXTBAR, rawX%), PSURF_my%(DP_TEXTBAR, rawY%)) = TMB_EDITOR THEN
+                TM_editor_right
+                MOUSE.UI_CHROME_CLICKED% = TRUE
+                MOUSE.OLD_B1% = MOUSE.B1%: MOUSE.OLD_B2% = MOUSE.B2%: MOUSE.OLD_B3% = MOUSE.B3%
+                GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+                MOUSE_handle_gui_early% = TRUE
+                EXIT FUNCTION
+            END IF
+        END IF
     END IF
 
     ' Handle text bar right-click (FG/BG swatch transparent toggle)
@@ -6628,7 +6700,7 @@ END SUB
 SUB MOUSE_release_ss_pie_donut ()
     IF NOT SS_PIE_DONUT.DRAGGING THEN EXIT SUB
     IF SS_PIE_DONUT.RX < 1 OR SS_PIE_DONUT.RY < 1 THEN
-        SS_PIE_DONUT_reset: EXIT SUB
+        CALL SS_PIE_DONUT_reset: EXIT SUB
     END IF
     DIM commitColor AS _UNSIGNED LONG
     commitColor~& = PAINT_apply_opacity~&(DRAW_COLOR~&)
@@ -6677,7 +6749,7 @@ SUB MOUSE_release_ss_rounded_rect ()
     IF NOT SS_RR.DRAGGING THEN EXIT SUB
     DIM cc AS _UNSIGNED LONG: cc~& = PAINT_apply_opacity~&(DRAW_COLOR~&)
     SS_RR_commit cc~&
-    STROKE_commit: SOUND_play SND_DRAG_DROP: SS_RR_reset
+    CALL STROKE_commit: SOUND_play SND_DRAG_DROP: SS_RR_reset
 END SUB
 
 SUB MOUSE_tool_ss_tab ()
@@ -6712,7 +6784,7 @@ SUB MOUSE_release_ss_tab ()
     IF NOT SS_TAB.DRAGGING THEN EXIT SUB
     DIM cc AS _UNSIGNED LONG: cc~& = PAINT_apply_opacity~&(DRAW_COLOR~&)
     SS_TAB_commit cc~&
-    STROKE_commit: SOUND_play SND_DRAG_DROP: SS_TAB_reset
+    CALL STROKE_commit: SOUND_play SND_DRAG_DROP: SS_TAB_reset
 END SUB
 
 SUB MOUSE_tool_ss_pill ()
@@ -6740,7 +6812,7 @@ SUB MOUSE_release_ss_pill ()
     IF NOT SS_PILL.DRAGGING THEN EXIT SUB
     DIM cc AS _UNSIGNED LONG: cc~& = PAINT_apply_opacity~&(DRAW_COLOR~&)
     SS_PILL_commit cc~&
-    STROKE_commit: SOUND_play SND_DRAG_DROP: SS_PILL_reset
+    CALL STROKE_commit: SOUND_play SND_DRAG_DROP: SS_PILL_reset
 END SUB
 
 SUB MOUSE_tool_ss_pacman ()
@@ -6791,7 +6863,7 @@ SUB MOUSE_release_ss_pacman ()
     IF SS_PACMAN.RX < 1 OR SS_PACMAN.RY < 1 THEN SS_PACMAN_reset : EXIT SUB
     DIM cc AS _UNSIGNED LONG                                     : cc~& = PAINT_apply_opacity~&(DRAW_COLOR~&)
     SS_PACMAN_commit cc~&
-    STROKE_commit: SOUND_play SND_DRAG_DROP: SS_PACMAN_reset
+    CALL STROKE_commit: SOUND_play SND_DRAG_DROP: SS_PACMAN_reset
 END SUB
 
 SUB MOUSE_tool_ss_3d_cube ()
@@ -6831,7 +6903,7 @@ SUB MOUSE_release_ss_3d_cube ()
     IF SS_CUBE.FILLED THEN baseCol~& = PAINT_BG_COLOR~& ELSE baseCol~& = DRAW_COLOR~&
     DIM cc      AS _UNSIGNED LONG: cc~& = PAINT_apply_opacity~&(baseCol~&)
     SS_CUBE_commit cc~&
-    STROKE_commit: SOUND_play SND_DRAG_DROP: SS_CUBE_reset
+    CALL STROKE_commit: SOUND_play SND_DRAG_DROP: SS_CUBE_reset
 END SUB
 
 SUB MOUSE_tool_ss_bevel_rect ()
@@ -6866,7 +6938,7 @@ SUB MOUSE_release_ss_bevel_rect ()
     IF NOT SS_BEVEL.DRAGGING THEN EXIT SUB
     DIM cc AS _UNSIGNED LONG: cc~& = PAINT_apply_opacity~&(DRAW_COLOR~&)
     SS_BEVEL_commit cc~&
-    STROKE_commit: SOUND_play SND_DRAG_DROP: SS_BEVEL_reset
+    CALL STROKE_commit: SOUND_play SND_DRAG_DROP: SS_BEVEL_reset
 END SUB
 
 SUB MOUSE_tool_ss_arrow ()
@@ -6910,7 +6982,7 @@ SUB MOUSE_release_ss_arrow ()
     IF NOT SS_ARROW.DRAGGING THEN EXIT SUB
     DIM cc AS _UNSIGNED LONG: cc~& = PAINT_apply_opacity~&(DRAW_COLOR~&)
     SS_ARROW_commit cc~&
-    STROKE_commit: SOUND_play SND_DRAG_DROP: SS_ARROW_reset
+    CALL STROKE_commit: SOUND_play SND_DRAG_DROP: SS_ARROW_reset
 END SUB
 
 SUB MOUSE_tool_ss_3d_text ()
@@ -6993,7 +7065,7 @@ SUB MOUSE_release_ss_3d_text ()
     IF NOT SS_TEXT.DRAGGING THEN EXIT SUB
     DIM cc AS _UNSIGNED LONG: cc~& = PAINT_apply_opacity~&(DRAW_COLOR~&)
     SS_TEXT_commit cc~&
-    STROKE_commit: SOUND_play SND_DRAG_DROP
+    CALL STROKE_commit: SOUND_play SND_DRAG_DROP
     ' Keep text & mesh cached so user can stamp again until tool switch.
     SS_TEXT.DRAGGING = FALSE
 END SUB

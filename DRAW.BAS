@@ -565,12 +565,13 @@ DO
             FILE_PSD_load CMDLINE_PENDING_FILE$
             SOUND_play SND_NEW_FILE
             RECENT_add_file CMDLINE_PENDING_FILE$
-        ELSEIF ANS_is_ansi_ext%(CMDLINE_PENDING_FILE$) THEN
-            ' ANSI art (text or binary) -> render to a new document
-            ANS_load_file CMDLINE_PENDING_FILE$
-            SOUND_play SND_NEW_FILE
-            RECENT_add_file CMDLINE_PENDING_FILE$
-            SAVE_set_document_file CMDLINE_PENDING_FILE$
+        ELSEIF TM_is_text_art%(CMDLINE_PENDING_FILE$) THEN
+            ' text art (ANSI family, binary text, .txt) -> a TEXTMODE layer in a new document (R4-44)
+            IF TM_open_document%(CMDLINE_PENDING_FILE$) THEN
+                SOUND_play SND_NEW_FILE
+                RECENT_add_file CMDLINE_PENDING_FILE$
+                SAVE_set_document_file CMDLINE_PENDING_FILE$
+            END IF
         ELSE
             ' .draw projects and raster images both go through DRW_load (direct load).
             DRW_load CMDLINE_PENDING_FILE$
@@ -583,6 +584,9 @@ DO
         CMDLINE_PENDING_FILE$ = ""                                        ' Clear after loading
     ELSEIF CMDLINE_FIRST_FRAME% THEN
         CMDLINE_FIRST_FRAME% = FALSE
+        ' No file given: File > New's NEW IMAGE dialog (its SHOW ON STARTUP box,
+        ' Rick 2026-12-07) - not for a batch run, a screen capture or Theme Edit
+        IF NEWIMG_on_startup% THEN DRW_new_canvas
     END IF
     ' --palette: after the document, so it wins over any embedded palette.
     ' Runs once — the pending path is cleared whether or not the load succeeds.
@@ -924,17 +928,23 @@ DO
         IF TRANSFORM.GRABBED >= 0 OR TRANSFORM_PREVIEW_DIRTY THEN SCENE_CHANGED% = TRUE
     END IF
     IF CURRENT_TOOL% = TOOL_TEXT AND TEXT.ACTIVE THEN
-        ' Text editing must stay at full FPS so keyboard repeats are consumed
-        ' promptly — dropping to 15 FPS idle makes typing feel sluggish.
-        FRAME_IDLE% = FALSE
+        ' Text editing stays at full FPS while keys come (so OS repeats are
+        ' consumed promptly - 15 FPS idle makes typing feel sluggish), and for
+        ' 1.5 s after the last key / mouse activity. Then it idles like any
+        ' tool: a TEXTMODE session sits in the Text tool for minutes, and full
+        ' FPS all that time kept a core busy (R4-40, Rick 2026-12-08: "i hear
+        ' my CPU fan running constantly").
+        IF k& <> 0 OR mouseMoved% OR MOUSE.B1% OR MOUSE.B2% OR MOUSE.B3% OR TIMER < TEXT_BUSY_T THEN TEXT_BUSY_T = TIMER ' (TIMER < : past midnight)
+        IF TIMER - TEXT_BUSY_T < 1.5 THEN FRAME_IDLE% = FALSE
         ' Cursor blink: only dirty scene when cursor state actually toggles (every 0.5s)
-        IF TIMER - TEXT.BLINK_TIMER > 0.5 THEN
+        IF TIMER - TEXT.BLINK_TIMER > 0.5 _ORELSE TIMER < TEXT.BLINK_TIMER THEN
             TEXT.CURSOR_BLINK = 1 - TEXT.CURSOR_BLINK
             TEXT.BLINK_TIMER  = TIMER
             SCENE_CHANGED%    = TRUE
+            FRAME_IDLE%       = FALSE
         END IF
         ' Overflow flash animates every frame until countdown reaches 0
-        IF TEXT.OVERFLOW_FLASH > 0 THEN SCENE_CHANGED% = TRUE
+        IF TEXT.OVERFLOW_FLASH > 0 THEN SCENE_CHANGED% = TRUE: FRAME_IDLE% = FALSE
     END IF
     IF IMG_IMPORT.STATE > IMPORT_STATE_IDLE THEN
         FRAME_IDLE% = FALSE
@@ -1204,6 +1214,8 @@ SUB LOOP_start ()
     
     ' Update title bar when dirty/filename state changes
     TITLE_check
+    ' the Text bar's font list follows the TEXTMODE font (TOOLS/TEXTMODE-EDIT)
+    TM_font_follow
 END SUB
 
 

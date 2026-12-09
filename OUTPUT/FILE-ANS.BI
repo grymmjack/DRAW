@@ -104,6 +104,7 @@ END TYPE
 REDIM SHARED ANS_CELLS(0, 0) AS ANS_CELL
 DIM SHARED ANS_GRID_COLS      AS INTEGER
 DIM SHARED ANS_GRID_ROWS      AS INTEGER
+DIM SHARED ANS_PARSE_ROW_CAP  AS INTEGER ' > 0: parsers stop after this many rows (the file dialog's text-art thumbnails: 100 - R4-45); 0 = the whole file
 DIM SHARED ANS_IMPORT_FONT8X8 AS INTEGER             ' cell height from the last binary parse (TRUE = 8x8)
 DIM SHARED ANS_SRC_W          AS INTEGER             ' pixel dims of the last resolved export source (0 = use canvas)
 DIM SHARED ANS_SRC_H          AS INTEGER
@@ -115,6 +116,7 @@ DIM SHARED ANS_IMPORT_FONTH    AS INTEGER            ' embedded-font height in p
 DIM SHARED ANS_IMPORT_HASPAL   AS INTEGER            ' TRUE if a custom palette was embedded
 DIM SHARED ANS_IMPORT_PAL(0 TO 15) AS _UNSIGNED LONG ' embedded palette (when HASPAL)
 DIM SHARED ANS_IMPORT_FONTDATA AS STRING             ' raw embedded font bytes (glyphs*fontH), for font import
+DIM SHARED ANS_IMPORT_FONTPATH AS STRING             ' where ANS_import_font_to_user% last wrote it ("" = nowhere)
 DIM SHARED ANS_IMPORT_DO_FONT  AS INTEGER            ' import-dialog choice: install embedded font
 DIM SHARED ANS_IMPORT_DO_PAL   AS INTEGER            ' import-dialog choice: install custom palette
 

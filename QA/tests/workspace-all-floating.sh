@@ -45,7 +45,8 @@ wsa() { awk '$1=="WSA" {print $2}' "$DK_DUMP"; }
 # they see leaves it there too)
 # (2026-11-18: the same for the other panels hidden here - the Selection Bar (a selection
 # tool's), the MyPaint brushes / settings and the brush palette (View menu, off))
-HIDDEN='(textbar|selbar|mypaint|mypaintset|brushes)'
+# (2026-12-07: and the panels added since, off here - History / Actions, the I/O + PANELS bars)
+HIDDEN='(textbar|selbar|mypaint|mypaintset|brushes|history|actions|iobar|panelsbar)'
 tree_nt() { dk_tree | tr ';' '\n' | grep -vE "^ *[A-Z]+\.[0-9]+: $HIDDEN( [|] $HIDDEN)* *\$" | tr '\n' ';' | sed 's/;$//'; }
 state() { grep -E '^P |^WIN ' "$DK_DUMP" | grep -v '^P [a-z0-9]* 0 0 '; }
 snap() { dk_park; dk_settle; state > "$WSD/$1.txt"; info "--- $1: WSA $(wsa); TREE [$(dk_tree)]"; }

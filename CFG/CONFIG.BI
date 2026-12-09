@@ -239,6 +239,7 @@ TYPE DRAW_CONFIG
     WORKFLOW_BUTTONS                AS STRING         ' its buttons: workspace ids, comma list (max 8; "" / NONE = no strip)
     FULLSCREEN                      AS INTEGER        ' TRUE = fullscreen, FALSE = windowed
     SPLASH_ENABLED                  AS INTEGER        ' TRUE = show splash screen on startup (default TRUE)
+    NEW_IMAGE_ON_STARTUP            AS INTEGER        ' TRUE = File > New's NEW IMAGE dialog opens when DRAW starts with no file (default TRUE; Rick 2026-12-07)
     UI_SCALE                        AS INTEGER        ' MASTER scale (0 = auto, 1-8). Drives DISPLAY_SCALE + TOOLBAR_SCALE; dialog/browser scales derive from it.
     HIDPI_AWARE                     AS INTEGER        ' OBSOLETE (QB64-PE #786 handles DPI): read from old configs, ignored
     LAYOUT_LOCKED                   AS INTEGER        ' TRUE = panels / floating windows cannot be dragged or resized (View > Lock Layout, Ctrl+Shift+L)
@@ -267,6 +268,7 @@ TYPE DRAW_CONFIG
     SCALE_RATIO_MIXER               AS SINGLE         ' color mixer chrome
     SCALE_RATIO_DIALOG              AS SINGLE         ' generic modal dialog chrome
     SCALE_RATIO_ABOUT               AS SINGLE         ' about dialog
+    SCALE_RATIO_NEW_IMAGE           AS SINGLE         ' File > New's NEW IMAGE dialog
     SCALE_RATIO_PALETTE_PICKER      AS SINGLE         ' palette picker dialog
     SCALE_RATIO_FD_FONT             AS SINGLE         ' modal file dialog font
     SCALE_RATIO_FD_ICON             AS SINGLE         ' modal file dialog icons
@@ -288,9 +290,9 @@ TYPE DRAW_CONFIG
     NUDGE_N                         AS INTEGER        ' Multi-pixel nudge distance (default 10)
     MOUSE_TILT_AXIS                 AS INTEGER        ' _MOUSEWHEEL axis for horizontal wheel-tilt (default 1 = horizontal; 0 = disable tilt).
     NUM_LAYERS                      AS INTEGER        ' Initial number of layers on new file
-    FPS_LIMIT                       AS INTEGER        ' Maximum frames per second when active (default 60)
-    FPS_IDLE                        AS INTEGER        ' Reduced FPS when idle (default 15)
-    FPS_CURSOR                      AS INTEGER        ' Frame rate for cursor-only movement (default 60; hardware cursor makes high rates unnecessary)
+    FPS_LIMIT                       AS INTEGER        ' Maximum frames per second when active (default 30)
+    FPS_IDLE                        AS INTEGER        ' Reduced FPS when idle - also how often input is polled then (default 60)
+    FPS_CURSOR                      AS INTEGER        ' Frame rate for cursor-only movement / hover (default 60)
     FPS_DIALOG                      AS INTEGER        ' FPS for modal dialogs (default 60)
     SCREEN_WIDTH                    AS INTEGER        ' Viewport width in pixels (0 = auto-detect)
     SCREEN_HEIGHT                   AS INTEGER        ' Viewport height in pixels (0 = auto-detect)
@@ -471,6 +473,10 @@ TYPE DRAW_CONFIG
     PREVIEW_PAN_Y                   AS SINGLE         ' Independent preview pan Y (canvas pixels)
     PREVIEW_MODE                    AS INTEGER        ' 0 = Follow, 1 = Floating Image
     PREVIEW_COLOR_PICK              AS INTEGER        ' TRUE = allow color picking from preview
+    PREVIEW_AA                      AS INTEGER        ' TRUE = zoomed out, the Preview averages the pixels it shrinks (smooth), not nearest-neighbour
+    PREVIEW_VIEW_BOX                AS INTEGER        ' TRUE = the Preview outlines the part of the canvas the canvas view shows (THEME PREVIEW_VIEW_OUTLINE)
+    PREVIEW_FILL                    AS INTEGER        ' what shows through transparency: 0 checks, 1 black, 2 white, 3 PREVIEW_FILL_COLOR
+    PREVIEW_FILL_COLOR              AS _UNSIGNED LONG ' PREVIEW_FILL 3's colour
     PREVIEW_BIN_QUICK_LOOK          AS INTEGER        ' TRUE = enable Bin Quick Look hover preview
     PREVIEW_FLOAT_IMAGE_PATH        AS STRING         ' Last loaded floating image path
     PREVIEW_FLOAT_LAST_DIR          AS STRING         ' Last directory used for Load Image dialog
@@ -660,11 +666,29 @@ TYPE DRAW_CONFIG
     FONT_DEFAULT_FONT               AS STRING         ' Default font name for text tool (empty = use Tiny5 Regular)
     FONT_DEFAULT_SIZE               AS INTEGER        ' Default font size for text tool (4-128, 0 = use program default 8)
     TEXT_SYNC_STYLE                 AS INTEGER        ' TRUE = auto-sync TEXT_BAR style toggles when cursor moves
+    TEXTMODE_FKEY_SET               AS INTEGER        ' TEXTMODE F1-F12 set: 0-11 (SET 1-12), 16 = the char map row (TOOLS/TEXTMODE-EDIT)
+    TEXTMODE_FKEYS                  AS STRING         ' the 12 F-key sets: 12 x 24 hex, comma split ("" = the defaults; FKEYS dialog)
+    TEXTMODE_FKEY_ROW               AS INTEGER        ' the char map row set's first character (0-255)
+    TEXTMODE_EDITORS                AS STRING         ' external editors for [EDITOR...]: NAME|PATH[|ARGS|ENV];... (TOOLS/TEXTMODE-IO)
+    TEXTMODE_SAUCE_AUTHOR           AS STRING         ' a new TEXTMODE layer's SAUCE author (Settings > TEXTMODE)
+    TEXTMODE_SAUCE_GROUP            AS STRING         ' ... and group
+    TEXTMODE_SHOW_CHARMAP           AS INTEGER        ' [TEXTMODE] on: TRUE shows the Character Map (FALSE leaves it)
+    TEXTMODE_CHARMAP_PAGES          AS INTEGER        ' ... turns its PAGES on (every page stacked)
+    TEXTMODE_CHAR_GRID              AS INTEGER        ' ... the character grid shown
+    TEXTMODE_CHAR_SNAP              AS INTEGER        ' ... turns snapping to it on
+    TEXTMODE_ALT_FKEYS              AS INTEGER        ' F-key sets on Ctrl+Alt+Shift+F1-F12 (FALSE: Alt+ / Ctrl+F1-F12)
+    TEXTMODE_9PX                    AS INTEGER        ' ... ASCII / ANSI layers 9 px cells (FALSE 8 px)
+    TEXTMODE_ANSI_FG                AS INTEGER        ' a new ASCII / ANSI layer's FG / BG (EGA colours 0-15, VGA order; -1 keep DRAW's)
+    TEXTMODE_ANSI_BG                AS INTEGER
+    TEXTMODE_PETSCII_FG             AS INTEGER        ' a new PETSCII layer's FG / BG (the C=64's colours 0-15)
+    TEXTMODE_PETSCII_BG             AS INTEGER
+    TEXTMODE_PETSCII_BG_MODE        AS INTEGER        ' a new PETSCII layer's BG mode: 0 FREE (any BG per cell), 1 ONE screen colour, 2 ECM (4 screen colours)
     ' Character Map panel settings
     CHARMAP_VISIBLE                 AS INTEGER        ' TRUE = character map panel visible at startup
     CHARMAP_PANEL_DOCK_EDGE         AS STRING         ' "LEFT" or "RIGHT" (default: "LEFT")
     CHARMAP_CELLS_PER_ROW           AS INTEGER        ' Glyph cells per row (4-16, default 16)
     CHARMAP_ZOOM_LEVEL              AS SINGLE         ' Character map zoom multiplier (0.25-4.0, default 1.0)
+    CHARMAP_SHOW_PAGES              AS INTEGER        ' TRUE = every page the font has, stacked down the map (its bottom bar's PAGES box)
     CHARMAP_CELL_W                  AS INTEGER        ' Cell width in pixels (default 8)
     CHARMAP_CELL_H                  AS INTEGER        ' Cell height in pixels (default 8)
     CHARMAP_CELL_PADDING            AS INTEGER        ' Padding between cells (default 1)

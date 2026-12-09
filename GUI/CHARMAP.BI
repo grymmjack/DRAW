@@ -22,6 +22,11 @@ CONST CHARMAP_DOCK_RIGHT        = 1
 CONST CHARMAP_NO_SELECTION      = -1    ' No glyph selected
 CONST CHARMAP_MAX_UNICODE_CPS   = 16384 ' Max discoverable Unicode codepoints per font
 CONST CHARMAP_PAGE_INDICATOR_H  = 14    ' Height of page nav bar in pixels
+' SHOW PAGES (CFG.CHARMAP_SHOW_PAGES): the map is a list of cells - the CP437 page
+' (unless the map is in Unicode mode) then every Unicode page the font has, up to 16.
+CONST CHARMAP_MAX_PAGES         = 16
+CONST CHARMAP_MAX_CELLS         = 4352  ' 256 + CHARMAP_MAX_PAGES * 256
+CONST CHARMAP_PAGES_BOX_W       = 54    ' the bottom bar's [x] PAGES box (from its right end)
 
 ' Largest glyph metrics the character map will accept from a font. The map lays
 ' out 16 columns, so anything beyond this builds a panel wider than the screen.
@@ -34,6 +39,7 @@ CONST CHARMAP_MAX_CELL_H = 64
 ' e.g. a 160px Amiga ColorFont — are drawn scaled down to fit (CHARMAP_fit_scale!).
 CONST CHARMAP_MAX_PANEL_FRAC = 0.25
 CONST CHARMAP_MIN_PANEL_W    = 120
+CONST CHARMAP_MIN_FLOAT_W    = 80    ' a floating map's narrowest (the bottom bar's A + PAGES); smaller than its grid it scrolls (R4-28)
 CONST CHARMAP_MAX_CBF_CELL   = 512      ' colour fonts: sanity cap on reported glyph size (mono bitmap fonts keep the 64px backstop)
 
 TYPE CHARMAP_OBJ
@@ -50,7 +56,10 @@ TYPE CHARMAP_OBJ
     cellPadding      AS INTEGER ' Padding between cells in pixels
     selectedIdx      AS INTEGER ' Currently selected glyph index (0-255, -1 = none)
     hoverIdx         AS INTEGER ' Currently hovered glyph index (-1 = none)
-    scrollY          AS INTEGER ' Vertical scroll offset (for future use)
+    scrollY          AS INTEGER ' Vertical scroll offset (its units)
+    scrollX          AS INTEGER ' Horizontal scroll offset: a window narrower than the grid (R4-28)
+    sbDrag           AS INTEGER ' a scrollbar thumb held: 1 vertical, 2 horizontal, 0 none
+    sbGrab           AS INTEGER ' where on the thumb it was taken (units from its start)
     ' Glyph cache state
     cacheValid       AS INTEGER ' TRUE when cache matches current font settings
     cacheFontIdx     AS INTEGER ' Font index used to build cache
@@ -82,18 +91,40 @@ DIM SHARED CHARMAP AS CHARMAP_OBJ
 ' Glyph cache — one image handle per cell (0..255)
 ' Each handle is a pre-rendered glyph at current font/size.
 ' Valid handles are < -1. 0 = not yet rendered.
-DIM SHARED CHARMAP_GLYPH(0 TO CHARMAP_CELL_COUNT - 1) AS LONG
-DIM SHARED CHARMAP_GLYPH_W(0 TO CHARMAP_CELL_COUNT - 1) AS INTEGER    ' Actual glyph width
-DIM SHARED CHARMAP_GLYPH_H(0 TO CHARMAP_CELL_COUNT - 1) AS INTEGER    ' Actual glyph height
-DIM SHARED CHARMAP_GLYPH_YOFF(0 TO CHARMAP_CELL_COUNT - 1) AS INTEGER ' Y offset from font top (inkMinY)
+DIM SHARED CHARMAP_GLYPH(0 TO CHARMAP_MAX_CELLS - 1) AS LONG
+DIM SHARED CHARMAP_GLYPH_W(0 TO CHARMAP_MAX_CELLS - 1) AS INTEGER    ' Actual glyph width
+DIM SHARED CHARMAP_GLYPH_H(0 TO CHARMAP_MAX_CELLS - 1) AS INTEGER    ' Actual glyph height
+DIM SHARED CHARMAP_GLYPH_YOFF(0 TO CHARMAP_MAX_CELLS - 1) AS INTEGER ' Y offset from font top (inkMinY)
+
+' Smooth zoomed glyphs (R4-27): with the Text bar's AA on and a TrueType font,
+' a cell's glyph drawn from the font rendered at the zoomed size with AA (not
+' the 1x glyph blown up), tinted CHARMAP_FG; built when the cell is first drawn
+' (CHARMAP_smooth_build). 0 = not built yet, 1 = none (the 1x glyph is drawn).
+DIM SHARED CHARMAP_SGLYPH(0 TO CHARMAP_MAX_CELLS - 1) AS LONG
+DIM SHARED CHARMAP_SGLYPH_W(0 TO CHARMAP_MAX_CELLS - 1) AS INTEGER
+DIM SHARED CHARMAP_SGLYPH_H(0 TO CHARMAP_MAX_CELLS - 1) AS INTEGER
+DIM SHARED CHARMAP_SGLYPH_YOFF(0 TO CHARMAP_MAX_CELLS - 1) AS INTEGER
+DIM SHARED CHARMAP_SMOOTH_KEY AS STRING ' the render size + FG the cache was built for
 
 ' Unicode codepoint mapping — maps cell index (0..255) to actual codepoint.
 ' In CP437 mode: CHARMAP_CODEPOINT(i) = i.  In Unicode mode: actual Unicode CP.
-DIM SHARED CHARMAP_CODEPOINT(0 TO CHARMAP_CELL_COUNT - 1) AS LONG
+DIM SHARED CHARMAP_CODEPOINT(0 TO CHARMAP_MAX_CELLS - 1) AS LONG
+' The cells in the map now (256, or more with SHOW PAGES) and the first one that
+' is a Unicode codepoint (0 in Unicode mode, 256 = the CP437 page comes first).
+DIM SHARED CHARMAP_N AS INTEGER
+DIM SHARED CHARMAP_UNI_BASE AS INTEGER
+CHARMAP_N = CHARMAP_CELL_COUNT: CHARMAP_UNI_BASE = CHARMAP_CELL_COUNT
 
 ' Discovered Unicode codepoints for the current font (flat list, all pages).
 DIM SHARED CHARMAP_FOUND_CP(0 TO CHARMAP_MAX_UNICODE_CPS - 1) AS LONG
 DIM SHARED CHARMAP_FOUND_CP_COUNT AS LONG
+
+' TRUE: show the next font in Unicode mode, page 0 (TEXTMODE PETSCII's C64 Pro, whose
+' screen codes sit at U+EE00) - CHARMAP_rebuild_cache takes it after its font-change reset.
+DIM SHARED CHARMAP_UNI_PENDING AS INTEGER
+
+' The status bar's readout for the hovered cell (CHARMAP_hover_info$, set when the hover changes)
+DIM SHARED CHARMAP_HOVER_TEXT AS STRING
 
 ' Per-widget dirty flag
 DIM SHARED CHARMAP_NEEDS_REDRAW AS INTEGER

@@ -60,7 +60,7 @@ TYPE COACH_COMPONENT_T
     bboxY1       AS INTEGER
     bboxX2       AS INTEGER
     bboxY2       AS INTEGER
-    color        AS _UNSIGNED LONG
+    clr          AS _UNSIGNED LONG
     avgLum       AS SINGLE
     isBoundary   AS INTEGER '  TRUE if this component touches image edge
     perimeterLen AS LONG    '   Number of boundary pixels in this component

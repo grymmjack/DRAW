@@ -22,5 +22,6 @@ re-run this over icons that have been touched up:
 - `place.sh <icondir> <assetdir> <presetdir>` copies them to their names and writes the
   `ICON=` lines.
 
-Which picture each preset uses: CGA = IBM PC; EGA 1-4, VGA, SVGA = ibm-pc-at; Atari 400
-and 800 = Atari 800; the three Atari ST and three Amiga presets share theirs.
+Retired (Rick, 2026-12-07): DRAW ships only Rick's own hand-drawn pictures, so none of this
+set is used any more except `pico-8` and `tic-80` (Rick asked to keep those); a preset without one of his shows its name. Kept for the record - see
+`ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/README.md` for what each preset shows now.

@@ -19,8 +19,9 @@ dk_move toolbox float $(( CAN_LX + 450 )) $(( DOCK_TOP + 40 ))
 dk_expect_floating toolbox
 dk_check "toolbox floating (its column is gone)"
 # (the hidden MyPaint brushes + settings share a column of their own since 2026-11-18: that
-# stack is not the toolbox's)
-dk_expect_tree '^([^|]|mypaint [|] mypaintset)*$' "no stacked slots left on the right"
+# stack is not the toolbox's; RIGHT slots only - the stock left column stacks layers | history |
+# actions since the 2026-11-23 workspaces, and that stack is not the toolbox's either)
+dk_expect_tree '^([^R]|R[^I]|RI[^G]|RIGHT\.[0-9]+:(mypaint [|] mypaintset|[^|;])*(;|$))*$' "no stacked slots left on the right"
 screenshot "dock-float-all"
 
 # move a floating window by its title: it stays floating, saved at the new place

@@ -12,7 +12,7 @@
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Menu bar: no open sound over the empty bar Test ==="
 dk_begin
-mbar() { read -r _ MB_OPEN MB_HOVER MB_SND <<< "$(grep '^MBAR' "$DK_DUMP")"; }
+mbar() { read -r _ MB_OPEN MB_HOVER MB_SND _ <<< "$(grep '^MBAR' "$DK_DUMP")"; }
 root() { read -r _ R_I R_X R_W _ <<< "$(awk -v n="$1" '$1 == "ROOT" && $5 == n' "$DK_DUMP")"; }
 root HELP; HI=$R_I; HX=$R_X; HW=$R_W
 root EFFECTS; EI=$R_I; EX=$R_X

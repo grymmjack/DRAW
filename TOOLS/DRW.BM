@@ -140,6 +140,9 @@ SUB DRW_save_binary (filename AS STRING)
     DIM nameFixed  AS STRING * 64
     DIM magic      AS STRING * 4
     DIM version    AS INTEGER
+    DIM mImg       AS _MEM
+    DIM imgW       AS LONG
+    DIM rowBuf     AS STRING
 
     fh% = FREEFILE
     OPEN filename$ FOR BINARY AS #fh%
@@ -198,7 +201,7 @@ SUB DRW_save_binary (filename AS STRING)
     FOR i% = 1 TO MAX_LAYERS
         IF DRW_saves%(i%) THEN
             ' Layer properties
-            nameFixed$ = LAYERS(i%).name
+            nameFixed$ = LAYERS(i%).label
             PUT #fh%, , nameFixed$
             tmpInt% = LAYERS(i%).visible%
             IF DRW_ONLY_LAYER% <> 0 THEN tmpInt% = TRUE ' (alone, a hidden layer would open as an empty picture)
@@ -262,15 +265,30 @@ SUB DRW_save_binary (filename AS STRING)
                 DIM apOffX AS INTEGER, apOffY AS INTEGER
                 apOffX% = LAYERS(i%).apronW%
                 apOffY% = LAYERS(i%).apronH%
-                oldSrc& = _SOURCE
-                _SOURCE LAYERS(i%).imgHandle&
-                FOR y% = 0 TO SCRN.canvasH& - 1
-                    FOR x% = 0 TO SCRN.canvasW& - 1
-                        c~& = POINT(x% + apOffX%, y% + apOffY%)
-                        PUT #fh%, , c~&
-                    NEXT x%
-                NEXT y%
-                _SOURCE oldSrc&
+                imgW& = _WIDTH(LAYERS(i%).imgHandle&)
+                IF _PIXELSIZE(LAYERS(i%).imgHandle&) = 4 _ANDALSO imgW& >= SCRN.canvasW& + apOffX% _ANDALSO _HEIGHT(LAYERS(i%).imgHandle&) >= SCRN.canvasH& + apOffY% THEN
+                    ' a row at a time from the image memory: its BGRA bytes are what
+                    ' PUT wrote for each POINT ~& (little-endian), so the file is the
+                    ' same - the per-pixel POINT + PUT took minutes for a 4096x4096
+                    ' layer on Windows, where a 4-byte PUT is not buffered (2026-12-09)
+                    mImg = _MEMIMAGE(LAYERS(i%).imgHandle&)
+                    rowBuf$ = SPACE$(SCRN.canvasW& * 4)
+                    FOR y% = 0 TO SCRN.canvasH& - 1
+                        _MEMGET mImg, mImg.OFFSET + ((y% + apOffY%) * imgW& + apOffX%) * 4, rowBuf$
+                        PUT #fh%, , rowBuf$
+                    NEXT y%
+                    _MEMFREE mImg
+                ELSE
+                    oldSrc& = _SOURCE
+                    _SOURCE LAYERS(i%).imgHandle&
+                    FOR y% = 0 TO SCRN.canvasH& - 1
+                        FOR x% = 0 TO SCRN.canvasW& - 1
+                            c~& = POINT(x% + apOffX%, y% + apOffY%)
+                            PUT #fh%, , c~&
+                        NEXT x%
+                    NEXT y%
+                    _SOURCE oldSrc&
+                END IF
             END IF
         END IF
     NEXT i%
@@ -527,6 +545,34 @@ SUB DRW_save_binary (filename AS STRING)
         END IF
     NEXT tlSi%
 
+    ' === TEXT LAYER FONT NAMES (v32+) ===
+    ' The font indices above are FONT_LIST positions on this machine, and the
+    ' list is sorted by tier + name: another font set (an imported font, a
+    ' missing system font) shifts them. count(2), then per index a saved text
+    ' layer uses (its default + per character): idx(2), nameLen(2), the display
+    ' name. The loader maps each index back by name.
+    DIM fnUsed AS STRING, fnI AS INTEGER, fnPool AS INTEGER, fnC AS INTEGER, fnName AS STRING
+    FOR tlSi% = 1 TO MAX_LAYERS
+        IF DRW_saves%(tlSi%) = 0 THEN _CONTINUE
+        IF LAYERS(tlSi%).layerType% <> LAYER_TYPE_TEXT _ORELSE LAYERS(tlSi%).textDataIdx% < 1 THEN _CONTINUE
+        fnPool% = LAYERS(tlSi%).textDataIdx%
+        IF TEXT_LAYER_DATA(fnPool%).used = 0 THEN _CONTINUE
+        DRW_font_note fnUsed$, TEXT_LAYER_DATA(fnPool%).fontIdx
+        FOR fnC% = 0 TO TEXT_LAYER_DATA(fnPool%).charCount - 1
+            DRW_font_note fnUsed$, TL_FONT_IDX(fnPool%, fnC%)
+        NEXT fnC%
+    NEXT tlSi%
+    tmpInt% = LEN(fnUsed$) \ 2
+    PUT #fh%, , tmpInt%
+    FOR fnI% = 1 TO LEN(fnUsed$) STEP 2
+        tmpInt% = CVI(MID$(fnUsed$, fnI%, 2))
+        PUT #fh%, , tmpInt%
+        fnName$ = RTRIM$(FONT_LIST(tmpInt%).displayName)
+        tmpInt% = LEN(fnName$)
+        PUT #fh%, , tmpInt%
+        IF tmpInt% > 0 THEN PUT #fh%, , fnName$
+    NEXT fnI%
+
     ' === TEXT BAR FONT STATE (v17+) ===
     DIM tbFontName AS STRING * 64
     IF TEXT_BAR.selectedFontIdx% >= 0 AND TEXT_BAR.selectedFontIdx% < FONT_LIST_COUNT% THEN
@@ -659,6 +705,28 @@ SUB DRW_save_binary (filename AS STRING)
     PUT #fh%, , cycLen&
     IF cycLen& > 0 THEN PUT #fh%, , cycBlob$
 
+    ' === TEXTMODE LAYERS (v31+) ===
+    ' INTEGER count, then per TEXTMODE text layer: INTEGER layer index (the
+    ' sequential one, as above) + LONG byte length + TM_serialize$ (the "TM02"
+    ' grid block, TOOLS/TEXTMODE). The layer's own text data is saved above.
+    DIM tmSaveCount AS INTEGER, tmSi AS INTEGER, tmBlob AS STRING, tmLen AS LONG
+    FOR tmSi% = 1 TO MAX_LAYERS
+        IF DRW_saves%(tmSi%) = 0 THEN _CONTINUE
+        IF LAYERS(tmSi%).layerType% = LAYER_TYPE_TEXT _ANDALSO TM_ok%(LAYERS(tmSi%).textDataIdx%) THEN tmSaveCount% = tmSaveCount% + 1
+    NEXT tmSi%
+    PUT #fh%, , tmSaveCount%
+    FOR tmSi% = 1 TO MAX_LAYERS
+        IF DRW_saves%(tmSi%) = 0 THEN _CONTINUE
+        IF LAYERS(tmSi%).layerType% <> LAYER_TYPE_TEXT THEN _CONTINUE
+        IF TM_ok%(LAYERS(tmSi%).textDataIdx%) = FALSE THEN _CONTINUE
+        tmpInt% = slotToSeq%(tmSi%)
+        PUT #fh%, , tmpInt%
+        tmBlob$ = TM_serialize$(LAYERS(tmSi%).textDataIdx%)
+        tmLen& = LEN(tmBlob$)
+        PUT #fh%, , tmLen&
+        PUT #fh%, , tmBlob$
+    NEXT tmSi%
+
     ' === UNIFIED HISTORY (v7+) ===
     IF DRW_ONLY_LAYER% <> 0 THEN ' Export Layers' one-layer .draw: no undo (it belongs to the whole document)
         PUT #fh%, , NEXT_LAYER_HISTORY_ID&
@@ -684,7 +752,9 @@ END SUB
 '
 SUB DRW_load_binary (filename AS STRING)
     DIM fh                 AS INTEGER
-    DIM i                  AS INTEGER, x AS INTEGER, y AS INTEGER
+    DIM i                  AS INTEGER, y AS INTEGER
+    DIM ldImg              AS _MEM
+    DIM ldRow              AS STRING
     DIM magic              AS STRING * 4
     DIM version            AS INTEGER
     DIM canvasW            AS LONG, canvasH AS LONG
@@ -889,6 +959,7 @@ SUB DRW_load_binary (filename AS STRING)
         TEXT_LAYER_DATA(tlReset%).lineCount = 0
         TEXT_LAYER_DATA(tlReset%).dirty     = FALSE
     NEXT tlReset%
+    TM_reset_all ' TEXTMODE grids belong to the old document (TOOLS/TEXTMODE-EDIT)
     TEXT.editingTextLayer%    = 0
     TEXT_BAR.editingLayerIdx% = 0
 
@@ -906,7 +977,7 @@ SUB DRW_load_binary (filename AS STRING)
     FOR i% = 1 TO MAX_LAYERS
         SAFE_FREEIMAGE LAYERS(i%).imgHandle&       : LAYERS(i%).imgHandle& = 0
         SAFE_FREEIMAGE LAYERS(i%).opacityCacheImg& : LAYERS(i%).opacityCacheImg& = 0
-        LAYERS(i%).name               = ""
+        LAYERS(i%).label               = ""
         LAYERS(i%).visible%           = FALSE
         LAYERS(i%).opacity%           = 255
         LAYERS(i%).zIndex%            = 0
@@ -956,10 +1027,10 @@ SUB DRW_load_binary (filename AS STRING)
         ' v28+ uses 64-byte name field; v<=27 used 16-byte field.
         IF version% >= 28 THEN
             GET #fh%, , nameFixed$
-            LAYERS(layerIdx%).name = _TRIM$(nameFixed$)
+            LAYERS(layerIdx%).label = _TRIM$(nameFixed$)
         ELSE
             GET #fh%, , nameFixed16$
-            LAYERS(layerIdx%).name = _TRIM$(nameFixed16$)
+            LAYERS(layerIdx%).label = _TRIM$(nameFixed16$)
         END IF
         GET #fh%, , layerVisible%
         LAYERS(layerIdx%).visible% = layerVisible%
@@ -1080,16 +1151,16 @@ SUB DRW_load_binary (filename AS STRING)
             LAYERS(layerIdx%).imgWidth%  = SCRN.canvasW&
             LAYERS(layerIdx%).imgHeight% = SCRN.canvasH&
 
-            ' Load pixel data
-            oldDest& = _DEST
-            _DEST LAYERS(layerIdx%).imgHandle&
+            ' Load pixel data: a row at a time into the image memory (the bytes as
+            ' saved - see DRW_save_binary; a GET + PSET a pixel took minutes for a
+            ' 4096x4096 layer on Windows, 2026-12-09)
+            ldImg = _MEMIMAGE(LAYERS(layerIdx%).imgHandle&)
+            ldRow$ = SPACE$(SCRN.canvasW& * 4)
             FOR y% = 0 TO SCRN.canvasH& - 1
-                FOR x% = 0 TO SCRN.canvasW& - 1
-                    GET #fh%, , c~&
-                    PSET (x%, y%), c~&
-                NEXT x%
+                GET #fh%, , ldRow$
+                _MEMPUT ldImg, ldImg.OFFSET + y% * SCRN.canvasW& * 4, ldRow$
             NEXT y%
-            _DEST oldDest&
+            _MEMFREE ldImg
         END IF
 
         LAYER_COUNT% = LAYER_COUNT% + 1
@@ -1503,6 +1574,40 @@ SUB DRW_load_binary (filename AS STRING)
         NEXT tlLi%
     END IF
 
+    ' === TEXT LAYER FONT NAMES (v32+) ===
+    ' Map each saved font index to this machine's FONT_LIST by name (a font
+    ' that is not here: QB64 8x16), then re-point the text layers just loaded.
+    IF version% >= 32 THEN
+        DIM fnCount AS INTEGER, fnLi AS INTEGER, fnOld AS INTEGER, fnLen AS INTEGER
+        DIM fnNm AS STRING, fnMap AS STRING, fnNew AS INTEGER, fnFb AS INTEGER, fnL AS INTEGER, fnTd AS INTEGER, fnCi AS INTEGER
+        fnFb% = FONT_LIST_find_by_name%("QB64 8x16"): IF fnFb% < 0 THEN fnFb% = 0
+        GET #fh%, , fnCount%
+        FOR fnLi% = 1 TO fnCount%
+            GET #fh%, , fnOld%
+            GET #fh%, , fnLen%
+            IF fnLen% < 0 _ORELSE fnLen% > 255 THEN _LOGERROR "DRW_load_binary: bad font name table": EXIT FOR
+            fnNm$ = SPACE$(fnLen%)
+            IF fnLen% > 0 THEN GET #fh%, , fnNm$
+            fnNew% = FONT_LIST_find_by_name%(fnNm$)
+            IF fnNew% < 0 THEN
+                _LOGWARN "DRW_load_binary: font '" + fnNm$ + "' is not installed - its text uses QB64 8x16"
+                fnNew% = fnFb%
+            END IF
+            fnMap$ = fnMap$ + MKI$(fnOld%) + MKI$(fnNew%)
+        NEXT fnLi%
+        IF LEN(fnMap$) THEN
+            FOR fnL% = 1 TO LAYER_COUNT%
+                IF LAYERS(fnL%).layerType% <> LAYER_TYPE_TEXT THEN _CONTINUE
+                fnTd% = LAYERS(fnL%).textDataIdx%
+                IF fnTd% < 1 _ORELSE fnTd% > TEXT_LAYER_POOL_SIZE THEN _CONTINUE
+                TEXT_LAYER_DATA(fnTd%).fontIdx = DRW_font_mapped%(fnMap$, TEXT_LAYER_DATA(fnTd%).fontIdx)
+                FOR fnCi% = 0 TO _MIN(TEXT_LAYER_DATA(fnTd%).charCount, TEXT_LAYER_MAX_CHARS) - 1
+                    TL_FONT_IDX(fnTd%, fnCi%) = DRW_font_mapped%(fnMap$, TL_FONT_IDX(fnTd%, fnCi%))
+                NEXT fnCi%
+            NEXT fnL%
+        END IF
+    END IF
+
     ' === TEXT BAR FONT STATE (v17+) ===
     IF version% >= 17 THEN
         DIM tbFontNameLoad AS STRING * 64
@@ -1666,6 +1771,30 @@ SUB DRW_load_binary (filename AS STRING)
             cycLoad$ = SPACE$(cycLoadLen&)
             GET #fh%, , cycLoad$
         END IF
+    END IF
+
+    ' === TEXTMODE LAYERS (v31+) ===
+    ' Each grid onto its text layer (loaded above): a TEXTMODE layer again.
+    IF version% >= 31 THEN
+        DIM tmLoadCount AS INTEGER, tmLi AS INTEGER, tmLayer AS INTEGER, tmLoadLen AS LONG, tmLoad AS STRING, tmTd AS INTEGER
+        GET #fh%, , tmLoadCount%
+        FOR tmLi% = 1 TO tmLoadCount%
+            GET #fh%, , tmLayer%
+            GET #fh%, , tmLoadLen&
+            IF tmLoadLen& < 0 _ORELSE tmLoadLen& > 16777216 THEN _LOGERROR "DRW_load_binary: bad TEXTMODE block": EXIT FOR
+            tmLoad$ = SPACE$(tmLoadLen&)
+            IF tmLoadLen& > 0 THEN GET #fh%, , tmLoad$
+            IF tmLayer% >= 1 _ANDALSO tmLayer% <= LAYER_COUNT% THEN
+                IF LAYERS(tmLayer%).layerType% = LAYER_TYPE_TEXT THEN
+                    tmTd% = LAYERS(tmLayer%).textDataIdx%
+                    IF tmTd% >= 1 _ANDALSO tmTd% <= TEXT_LAYER_POOL_SIZE THEN
+                        IF TM_deserialize&(tmTd%, tmLoad$, 1) = 0 THEN _LOGWARN "DRW_load_binary: TEXTMODE grid of layer" + STR$(tmLayer%) + " unreadable"
+                        TM_changed tmTd%, 0, 0, 0, 0, TRUE
+                        LAYERS(tmLayer%).contentDirty% = TRUE
+                    END IF
+                END IF
+            END IF
+        NEXT tmLi%
     END IF
 
     IF version% >= 7 THEN
@@ -2348,7 +2477,7 @@ SUB DRW_load_from_png (filename AS STRING)
             FOR li% = 1 TO MAX_LAYERS
                 SAFE_FREEIMAGE LAYERS(li%).imgHandle&       : LAYERS(li%).imgHandle& = 0
                 SAFE_FREEIMAGE LAYERS(li%).opacityCacheImg& : LAYERS(li%).opacityCacheImg& = 0
-                LAYERS(li%).name             = ""
+                LAYERS(li%).label             = ""
                 LAYERS(li%).visible%         = FALSE
                 LAYERS(li%).opacity%         = 255
                 LAYERS(li%).zIndex%          = 0
@@ -2365,7 +2494,7 @@ SUB DRW_load_from_png (filename AS STRING)
             LAYERS(1).imgHandle&    = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
             LAYERS(1).imgWidth%     = SCRN.canvasW&
             LAYERS(1).imgHeight%    = SCRN.canvasH&
-            LAYERS(1).name          = "Layer 1"
+            LAYERS(1).label          = "Layer 1"
             LAYERS(1).visible%      = TRUE
             LAYERS(1).opacity%      = 255
             LAYERS(1).zIndex%       = 1
@@ -2565,7 +2694,7 @@ SUB DRW_open_dialog ()
 
     ' Show open file dialog
     POINTER_hide_for_dialog
-    filename$ = DRAW_open_file$("Open DRAW Project", default_path$, "All Supported|*.draw|*.ase|*.aseprite|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|*.lbm|*.iff|*.ilbm|DRAW Projects|*.draw|Aseprite|*.ase|*.aseprite|Images|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|DeluxePaint|*.lbm|*.iff|*.ilbm|All Files|*.*", 0)
+    filename$ = DRAW_open_file$("Open DRAW Project", default_path$, "All Supported|*.draw|*.ase|*.aseprite|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|*.lbm|*.iff|*.ilbm|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|DRAW Projects|*.draw|Aseprite|*.ase|*.aseprite|Images|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|DeluxePaint|*.lbm|*.iff|*.ilbm|TEXTMODE|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|All Files|*.*", 0)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE ' Clear buffers and center mouse
 
@@ -2588,6 +2717,16 @@ SUB DRW_open_dialog ()
             SOUND_play SND_NEW_FILE
             RECENT_add_file filename$
             CANVAS_DIRTY% = FALSE
+            MOUSE_cleanup_after_dialog TRUE
+        ELSEIF TM_is_text_art%(filename$) THEN
+            ' text art: a new document with the file as an editable TEXTMODE layer
+            ' (R4-44 did this for Ctrl+O's LOAD_image; the menu's File > OPEN...
+            ' is this dialog, which missed it - Rick 2026-12-08)
+            IF TM_open_document%(filename$) THEN
+                SOUND_play SND_NEW_FILE
+                RECENT_add_file filename$
+                SAVE_set_document_file filename$
+            END IF
             MOUSE_cleanup_after_dialog TRUE
         ELSE
             ' Load the project
@@ -2787,7 +2926,7 @@ SUB DRW_create_canvas_at_size (canvasW AS INTEGER, canvasH AS INTEGER)
     FOR nci% = 1 TO MAX_LAYERS
         SAFE_FREEIMAGE LAYERS(nci%).imgHandle&       : LAYERS(nci%).imgHandle& = 0
         SAFE_FREEIMAGE LAYERS(nci%).opacityCacheImg& : LAYERS(nci%).opacityCacheImg& = 0
-        LAYERS(nci%).name             = ""
+        LAYERS(nci%).label             = ""
         LAYERS(nci%).visible%         = FALSE
         LAYERS(nci%).opacity%         = 255
         LAYERS(nci%).zIndex%          = 0
@@ -2822,7 +2961,7 @@ SUB DRW_create_canvas_at_size (canvasW AS INTEGER, canvasH AS INTEGER)
     ' === CREATE BACKGROUND LAYER ===
     DIM ncLayer AS INTEGER
     ncLayer%              = LAYERS_new%
-    LAYERS(ncLayer%).name = "Background"
+    LAYERS(ncLayer%).label = "Background"
     ncOldDest&            = _DEST
     _DEST LAYERS(ncLayer%).imgHandle&
     CLS , CFG.DEFAULT_LAYER_BG_COLOR~&
@@ -2911,6 +3050,7 @@ SUB DRW_create_canvas_at_size (canvasW AS INTEGER, canvasH AS INTEGER)
         TEXT_LAYER_DATA(ncTlRi%).lineCount = 0
         TEXT_LAYER_DATA(ncTlRi%).dirty     = FALSE
     NEXT ncTlRi%
+    TM_reset_all ' TEXTMODE grids belong to the old document (TOOLS/TEXTMODE-EDIT)
     TEXT.editingTextLayer%    = 0
     TEXT_BAR.editingLayerIdx% = 0
 
@@ -2961,3 +3101,28 @@ SUB DRW_create_canvas_at_size (canvasW AS INTEGER, canvasH AS INTEGER)
     FRAME_IDLE%         = FALSE
 END SUB
 
+
+
+''
+' Add font index fi to the list s$ (2 bytes per index) once - the v32 font
+' name table holds the indices a saved text layer uses. Out of range: skipped.
+SUB DRW_font_note (s AS STRING, fi AS INTEGER)
+    DIM i AS INTEGER
+    IF fi < 0 _ORELSE fi >= FONT_LIST_COUNT% THEN EXIT SUB
+    FOR i = 1 TO LEN(s) STEP 2
+        IF CVI(MID$(s, i, 2)) = fi THEN EXIT SUB
+    NEXT i
+    s = s + MKI$(fi)
+END SUB
+
+
+''
+' The index this machine's FONT_LIST has for saved font index fi, from the
+' map m$ (old, new pairs of 2 bytes). An index the table did not name: as is.
+FUNCTION DRW_font_mapped% (m AS STRING, fi AS INTEGER)
+    DIM i AS INTEGER
+    DRW_font_mapped% = fi
+    FOR i = 1 TO LEN(m) STEP 4
+        IF CVI(MID$(m, i, 2)) = fi THEN DRW_font_mapped% = CVI(MID$(m, i + 2, 2)): EXIT FUNCTION
+    NEXT i
+END FUNCTION

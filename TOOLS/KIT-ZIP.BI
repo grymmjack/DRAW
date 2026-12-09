@@ -21,7 +21,7 @@ DIM SHARED ZIP_OFFSET&      ' current byte offset in the output file (0-based)
 
 ' A single entry read back out of an archive (see ZIP_read_open%).
 TYPE ZIP_DIR_ENTRY
-    name        AS STRING
+    label       AS STRING
     method      AS INTEGER ' 0 = STORE, 8 = DEFLATE
     crc32       AS _UNSIGNED LONG
     compSize    AS _UNSIGNED LONG

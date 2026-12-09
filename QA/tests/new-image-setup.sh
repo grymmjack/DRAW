@@ -17,7 +17,8 @@
 # NEWIMGO); after OK the dock dump's NEWSET line. Presets go to a scratch
 # XDG_DATA_HOME (QA sandboxes only the config folder).
 #
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
+# QA-TIMEOUT: 1500 (macOS ~1.4x, Windows ~1.5x Linux; every check passing at the 600 s cut, 2026-12-09)
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_ANSI_FG=-1 TEXTMODE_ANSI_BG=-1 TEXTMODE_PETSCII_FG=-1 TEXTMODE_PETSCII_BG=-1
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== NEW IMAGE: setup options ==="
@@ -27,6 +28,10 @@ mkdir -p "$NS_DIR/data/DRAW/NEW-IMAGE-PRESETS"
 NS_PRESETS="$NS_DIR/data/DRAW/NEW-IMAGE-PRESETS"
 NS_OLD_XDG_DATA="${XDG_DATA_HOME-__unset__}"
 export XDG_DATA_HOME="$NS_DIR/data"
+# DRAW_DATA_DIR moves the data folder on every OS (CORE/PATHS) - XDG_DATA_HOME alone is
+# Linux-only: Windows wrote the presets to %APPDATA% and never read the test's (2026-12-09)
+export DRAW_DATA_DIR="$NS_DIR/data/DRAW"
+command -v cygpath >/dev/null && DRAW_DATA_DIR=$(cygpath -w "$DRAW_DATA_DIR")
 draw_quit; draw_settle
 draw_launch 15
 wait_for 1.2 "DRAW up with a scratch data folder"
@@ -309,6 +314,9 @@ ni_open; ni_click OPT:WORKSPACE; ni_pick "${NS_WS0:-default}"; ni_click OPT:TOOL
 
 # --- VIEW: REFERENCE image (loaded after the canvas: fit to it), SHOW, OPACITY; none clears it ---
 NS_REF="$NS_DIR/qa-ref.png"; cp "$DRAW_ROOT/ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/Amiga.png" "$NS_REF"
+# the path as DRAW reads it: an msys /tmp/... path means \tmp on the current drive to a
+# Windows DRAW (2026-12-09)
+command -v cygpath >/dev/null && NS_REF=$(cygpath -m "$NS_REF")
 printf "WIDTH=48\nHEIGHT=32\nREF_IMAGE=%s\nREF_SHOW=1\nREF_OPACITY=60\n" "$NS_REF" > "$NS_PRESETS/QA Ref.nip"
 ni_open
 [[ -n "$(ni_ctl OPT:REF_IMAGE)" && -n "$(ni_ctl OPT:REF_SHOW)" && -n "$(ni_ctl OPT:REF_OPACITY)" ]] && pass "VIEW: REFERENCE file, SHOW, OPACITY" || fail "ref controls: $(grep '^NEWIMGC .*REF' "$NI_F")"
@@ -365,13 +373,16 @@ NS_TX0="$(ns_get TOOL)|$(ns_get FONT)|$(ns_get FG)|$(ns_get PAINT_BG)"
 ni_open; ni_click TAB1; nt_read
 I=$(nt_idx "ANSI 80X25"); ni_click "LT${I:-0}"
 NS_A="$(no_get TOOL)|$(no_get FONT)|$(no_get CHAR_MODE)|$(no_get CHARMAP)|$(no_get CHAR_GRID)|$(no_get CHAR_SNAP)|$(no_get FG)"
-[[ "$NS_A" == "TEXT|QB64 8x16|1|1|1|1|AAAAAAFF" ]] && pass "ANSI 80X25: the Text tool, QB64 8x16, Character Mode, char map, char grid + snap, light grey" || fail "ansi: $NS_A $(grep '^NEWIMGO' "$NI_F")"
+[[ "$NS_A" == "TEXT|QB64 8x16|1|1|0|1|AAAAAAFF" ]] && pass "ANSI 80X25: the Text tool, QB64 8x16, Character Mode, char map, char snap, no char grid (Rick 2026-12-07), light grey" || fail "ansi: $NS_A $(grep '^NEWIMGO' "$NI_F")"
 screenshot "new-image-setup-ansi"
 I=$(nt_idx "C=64 MULTICOLOR"); ni_click "LT${I:-0}"
-grep -m1 '^NEWIMGO ' "$NI_F" | grep -q '\*' && fail "C=64 after ANSI kept options: $(grep '^NEWIMGO' "$NI_F")" || pass "C=64 after ANSI: none of ANSI's options ride along"
+# C=64's own keys are only its text-mode offs (CHAR_MODE / CHAR_GRID / CHAR_SNAP / TEXTMODE = 0,
+# Rick 2026-12-07); anything else set is ANSI's riding along
+NS_KEPT=$(grep -m1 '^NEWIMGO ' "$NI_F" | tr '|' '\n' | grep '\*$' | grep -vxE '(CHAR_MODE|CHAR_GRID|CHAR_SNAP|TEXTMODE)=0\*' | tr '\n' ' ')
+[[ -z "$NS_KEPT" ]] && pass "C=64 after ANSI: none of ANSI's options ride along (only C=64's own text-mode offs)" || fail "C=64 after ANSI kept options: $NS_KEPT"
 I=$(nt_idx "ANSI 80X25"); ni_click "LT${I:-0}"; ni_click OK
 NS_A2="$(ns_get TOOL)|$(ns_get FONT)|$(ns_get CHAR_MODE)|$(ns_get CHARMAP)|$(ns_get CHAR_GRID)|$(ns_get CHAR_SNAP)"
-[[ "$NS_A2" == "TEXT|QB64 8x16|1|1|1|1" ]] && pass "OK: an ANSI canvas - type in cells straight away" || fail "ansi applied: $NS_A2"
+[[ "$NS_A2" == "TEXT|QB64 8x16|1|1|0|1" ]] && pass "OK: an ANSI canvas - type in cells straight away" || fail "ansi applied: $NS_A2"
 screenshot "new-image-setup-ansi-made"
 ni_open; ni_click TAB2; nt_read
 I=$(nt_idx "SCREEN 9"); ni_click "LT${I:-0}"
@@ -380,7 +391,11 @@ I=$(nt_idx "SCREEN 13"); ni_click "LT${I:-0}"
 [[ "$(no_get FONT)" == "QB64 8x8" ]] && pass "QB SCREEN 13: its 8 x 8 font" || fail "screen 13 font: $(grep '^NEWIMGO' "$NI_F")"
 ni_click TAB0
 read -r t0 f0 g0 b0 <<< "${NS_TX0//|/ }"
-ni_click OPT:CHAR_MODE; ni_click OPT:CHARMAP; ni_click OPT:TOOL; ni_pick "${t0:-BRUSH}"
+no_val() { grep -m1 '^NEWIMGO ' "$NI_F" 2>/dev/null | tr '|' '\n' | grep -m1 "^$1=" | sed "s/^$1=//; s/\*\$//"; } # KEY: the value shown, set or live
+# (SCREEN 13 turns Character Mode off itself now; toggle only what is still on)
+[[ "$(no_val CHAR_MODE)" == 1 ]] && ni_click OPT:CHAR_MODE
+[[ "$(no_val CHARMAP)" == 1 ]] && ni_click OPT:CHARMAP
+ni_click OPT:TOOL; ni_pick "${t0:-BRUSH}"
 ni_click OK
 [[ "$(ns_get CHAR_MODE) $(ns_get CHARMAP) $(ns_get TOOL)" == "0 0 ${t0:-BRUSH}" ]] && pass "and back: Character Mode and the map off, tool ${t0:-BRUSH}" || fail "ansi restore: $(ns_get CHAR_MODE) $(ns_get CHARMAP) $(ns_get TOOL)"
 
@@ -404,5 +419,6 @@ assert_no_crash
 
 draw_quit; draw_settle
 if [[ "$NS_OLD_XDG_DATA" == __unset__ ]]; then unset XDG_DATA_HOME; else export XDG_DATA_HOME="$NS_OLD_XDG_DATA"; fi
+unset DRAW_DATA_DIR
 rm -rf "$NS_DIR" "$NI_F"
 info "=== NEW IMAGE: setup options: done ==="

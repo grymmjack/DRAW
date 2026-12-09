@@ -1,0 +1,426 @@
+$INCLUDEONCE
+''
+' DRAW - TOOLS/TEXTMODE-HB.BM - the drawing tools on a TEXTMODE layer:
+' strokes become half-blocks (see TEXTMODE-HB.BI).
+' =============================================================================
+
+''
+' Layer li's TEXTMODE slot, or 0 when it is not a TEXTMODE layer.
+FUNCTION TM_hb_slot% (li AS INTEGER)
+    DIM s AS INTEGER
+    IF li < 1 _ORELSE li > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(li).layerType% <> LAYER_TYPE_TEXT THEN EXIT FUNCTION
+    s = LAYERS(li).textDataIdx%
+    IF TM_ok%(s) THEN TM_hb_slot% = s
+END FUNCTION
+
+''
+' The slot's half-block glyphs (TM_HB_G): CP437 223 / 220 / 219, or on a
+' PETSCII layer the font's own - the first glyph whose top half is all ink
+' and bottom none, the reverse, and all ink (a C=64's 226 / 98 / 160).
+SUB TM_hb_glyphs (slot AS INTEGER)
+    DIM a AS INTEGER, w AS INTEGER, h AS INTEGER, hh AS INTEGER, n AS LONG, ch AS INTEGER
+    DIM x AS INTEGER, y AS INTEGER, gBase AS LONG, topInk AS INTEGER, botInk AS INTEGER
+    DIM gUp AS INTEGER, gDn AS INTEGER, gFull AS INTEGER, topAll AS INTEGER, botAll AS INTEGER
+    TM_HB_G(slot, TM_HB_UP) = 223: TM_HB_G(slot, TM_HB_DN) = 220: TM_HB_G(slot, TM_HB_FULL) = 219
+    IF TM(slot).kind <> TM_KIND_PETSCII THEN EXIT SUB
+    a = TM_atlas%(TM_font_idx%(slot))
+    IF a = 0 THEN EXIT SUB
+    w = TM_ATLAS_W(a): h = TM_ATLAS_H(a): hh = h \ 2: n = CLNG(w) * h
+    IF hh < 1 THEN EXIT SUB
+    gUp = -1: gDn = -1: gFull = -1
+    FOR ch = 0 TO 255
+        gBase = CLNG(ch) * n
+        topInk = 0: botInk = 0
+        FOR y = 0 TO h - 1
+            FOR x = 0 TO w - 1
+                IF ASC(TM_ATLAS_BITS(a), gBase + CLNG(y) * w + x + 1) = 1 THEN
+                    IF y < hh THEN topInk = topInk + 1 ELSE botInk = botInk + 1
+                END IF
+            NEXT x
+        NEXT y
+        topAll = (topInk = hh * w): botAll = (botInk = (h - hh) * w)
+        IF gUp < 0 _ANDALSO topAll _ANDALSO botInk = 0 THEN gUp = ch
+        IF gDn < 0 _ANDALSO botAll _ANDALSO topInk = 0 THEN gDn = ch
+        IF gFull < 0 _ANDALSO topAll _ANDALSO botAll THEN gFull = ch
+    NEXT ch
+    IF gUp >= 0 _ANDALSO gDn >= 0 _ANDALSO gFull >= 0 THEN
+        TM_HB_G(slot, TM_HB_UP) = gUp: TM_HB_G(slot, TM_HB_DN) = gDn: TM_HB_G(slot, TM_HB_FULL) = gFull
+    END IF
+END SUB
+
+''
+' A tool finished on layer li (one of the pixel record subs, before it records):
+' when li is a TEXTMODE layer, its stroke - what changed from beforeImg to the
+' layer's image - becomes half-blocks in the cells, one TEXTMODE undo step
+' (none when no cell changed), the grid redrawn over the stroke's pixels, and
+' beforeImg freed. TRUE = done (the caller records nothing); FALSE = not a
+' TEXTMODE layer (beforeImg untouched).
+FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS INTEGER, cr AS INTEGER, cb AS INTEGER)
+    DIM s AS INTEGER, after AS LONG, mb AS _MEM, ma AS _MEM, iw AS LONG, ih AS LONG
+    DIM ox AS LONG, oy AS LONG, cw AS INTEGER, chh AS INTEGER, hh(0 TO 1) AS INTEGER, hy(0 TO 1) AS INTEGER
+    DIM c AS INTEGER, r AS INTEGER, h AS INTEGER, x AS LONG, y AS LONG, x0 AS LONG, y0 AS LONG
+    DIM rowDiff AS STRING, rb AS STRING, ra AS STRING, k AS LONG, anyRow AS INTEGER, hit AS INTEGER
+    DIM pb AS _UNSIGNED LONG, pa AS _UNSIGNED LONG, col AS _UNSIGNED LONG, got AS INTEGER, area AS LONG, nChg AS LONG
+    DIM idx AS INTEGER
+
+    cl = 32767: ct = 32767: cr = -1: cb = -1
+    s = TM_hb_slot%(li)
+    IF s = 0 THEN EXIT FUNCTION
+    after = LAYERS(li).imgHandle&
+    TM_img_ensure s
+    IF beforeImg >= -1 _ORELSE after >= -1 THEN GOTO tmHbDone
+    iw = _WIDTH(after): ih = _HEIGHT(after)
+    IF _WIDTH(beforeImg) <> iw _ORELSE _HEIGHT(beforeImg) <> ih THEN GOTO tmHbDone
+    TM_hb_glyphs s
+
+    ' the grid in the layer's image; a cell's two halves (an odd height: the bottom one taller)
+    ox = TEXT_LAYER_DATA(s).startX + LAYERS(li).apronW%: oy = TEXT_LAYER_DATA(s).startY + LAYERS(li).apronH%
+    cw = TM(s).cellW: chh = TM(s).cellH
+    hh(0) = chh \ 2: hh(1) = chh - hh(0): hy(0) = 0: hy(1) = hh(0)
+    IF cw < 1 _ORELSE hh(0) < 1 THEN GOTO tmHbDone
+
+    ' which pixel rows changed at all (most of a stroke's rows do not)
+    mb = _MEMIMAGE(beforeImg): ma = _MEMIMAGE(after)
+    rowDiff = STRING$(ih, 0): rb = SPACE$(iw * 4): ra = SPACE$(iw * 4)
+    FOR y = 0 TO ih - 1
+        _MEMGET mb, mb.OFFSET + y * iw * 4, rb
+        _MEMGET ma, ma.OFFSET + y * iw * 4, ra
+        IF rb <> ra THEN ASC(rowDiff, y + 1) = 1: anyRow = TRUE
+    NEXT y
+
+    IF anyRow THEN
+        FOR r = 0 TO TM(s).rows - 1
+            FOR h = 0 TO 1
+                y0 = oy + CLNG(r) * chh + hy(h)
+                ' (no changed row in this half-row: nothing to look at)
+                hit = FALSE
+                FOR y = _MAX(y0, 0) TO _MIN(y0 + hh(h) - 1, ih - 1)
+                    IF ASC(rowDiff, y + 1) THEN hit = TRUE: EXIT FOR
+                NEXT y
+                IF hit THEN
+                    FOR c = 0 TO TM(s).cols - 1
+                        x0 = ox + CLNG(c) * cw
+                        IF x0 + cw > 0 _ANDALSO x0 < iw THEN
+                            ' painted: a changed pixel on the middle row or column ...
+                            got = FALSE: col = 0
+                            y = y0 + hh(h) \ 2
+                            IF y >= 0 _ANDALSO y < ih THEN
+                                IF ASC(rowDiff, y + 1) THEN
+                                    FOR x = _MAX(x0, 0) TO _MIN(x0 + cw - 1, iw - 1)
+                                        k = (y * iw + x) * 4
+                                        pb = _MEMGET(mb, mb.OFFSET + k, _UNSIGNED LONG): pa = _MEMGET(ma, ma.OFFSET + k, _UNSIGNED LONG)
+                                        IF pa <> pb THEN got = TRUE: col = pa: IF x >= x0 + cw \ 2 THEN EXIT FOR
+                                    NEXT x
+                                END IF
+                            END IF
+                            x = x0 + cw \ 2
+                            IF got = FALSE _ANDALSO x >= 0 _ANDALSO x < iw THEN
+                                FOR y = _MAX(y0, 0) TO _MIN(y0 + hh(h) - 1, ih - 1)
+                                    IF ASC(rowDiff, y + 1) THEN
+                                        k = (y * iw + x) * 4
+                                        pb = _MEMGET(mb, mb.OFFSET + k, _UNSIGNED LONG): pa = _MEMGET(ma, ma.OFFSET + k, _UNSIGNED LONG)
+                                        IF pa <> pb THEN got = TRUE: col = pa: EXIT FOR
+                                    END IF
+                                NEXT y
+                            END IF
+                            ' ... or much of it (a stroke that covers the half off its middle)
+                            IF got = FALSE THEN
+                                area = CLNG(cw) * hh(h): nChg = 0
+                                FOR y = _MAX(y0, 0) TO _MIN(y0 + hh(h) - 1, ih - 1)
+                                    IF ASC(rowDiff, y + 1) THEN
+                                        FOR x = _MAX(x0, 0) TO _MIN(x0 + cw - 1, iw - 1)
+                                            k = (y * iw + x) * 4
+                                            pb = _MEMGET(mb, mb.OFFSET + k, _UNSIGNED LONG): pa = _MEMGET(ma, ma.OFFSET + k, _UNSIGNED LONG)
+                                            IF pa <> pb THEN nChg = nChg + 1: col = pa
+                                        NEXT x
+                                    END IF
+                                NEXT y
+                                got = (nChg * TM_HB_AREA_DIV >= area)
+                            END IF
+                            IF got THEN
+                                IF _ALPHA32(col) < 128 THEN idx = TM_HB_CLEAR ELSE idx = TM_nearest%(s, col)
+                                IF TM_hb_set%(s, c, r * 2 + h, idx) THEN
+                                    cl = _MIN(cl, c): cr = _MAX(cr, c): ct = _MIN(ct, r): cb = _MAX(cb, r)
+                                END IF
+                            END IF
+                        END IF
+                    NEXT c
+                END IF
+            NEXT h
+        NEXT r
+    END IF
+    _MEMFREE mb: _MEMFREE ma
+    TM_hb_convert% = (cr >= 0)
+    tmHbDone:
+END FUNCTION
+
+''
+' A stroke on a TEXTMODE layer is done (the pixel record subs - HISTORY_record_
+' brush / line / polyline / fill / shape_common): its pixels become half-blocks
+' and one TEXTMODE undo step is recorded (before: the cells as the stroke began,
+' kept by TM_hb_live when the stroke showed live). Frees beforeImg. FALSE for
+' any other layer (the caller records pixels as always).
+FUNCTION TM_hb_commit% (li AS INTEGER, beforeImg AS LONG, label AS STRING)
+    DIM s AS INTEGER, before AS STRING, afterSt AS STRING, cl AS INTEGER, ct AS INTEGER, cr AS INTEGER, cb AS INTEGER
+    s = TM_hb_slot%(li)
+    IF s = 0 THEN EXIT FUNCTION
+    TM_hb_commit% = TRUE
+    IF TM_HB_LIVE_LI = li _ANDALSO TM_HB_LIVE_ID = LAYERS(li).historyId& _ANDALSO TM_HB_LIVE_IMG = beforeImg THEN before = TM_HB_LIVE_BEFORE ELSE before = TM_content$(s)
+    TM_HB_LIVE_LI = 0: TM_HB_LIVE_BEFORE = ""
+    IF TM_hb_convert%(li, beforeImg, cl, ct, cr, cb) THEN TM_changed s, cl, ct, cr, cb, FALSE
+    afterSt = TM_content$(s)
+    IF LEN(before) _ANDALSO afterSt <> before _ANDALSO HISTORY_IN_PROGRESS% = 0 THEN
+        HISTORY_record_textmode LAYERS(li).historyId&, li, before, afterSt, label
+    END IF
+    ' the grid over the stroke's pixels (a stroke off the grid, or into no cell, leaves nothing)
+    TEXT_LAYER_DATA(s).dirty = TRUE
+    LAYERS(li).contentDirty% = TRUE
+    IF beforeImg < -1 THEN SAFE_FREEIMAGE beforeImg
+END FUNCTION
+
+''
+' The live look (R4-32d): while a freehand tool's button is down on a TEXTMODE
+' layer, the stroke so far becomes half-blocks each frame - the cells change and
+' the layer redraws from them, so the stroke shows as it will land. The cells as
+' the stroke began are kept for TM_hb_commit%'s undo step. beforeImg = the
+' tool's own snapshot from the press (not freed here).
+SUB TM_hb_live (li AS INTEGER, beforeImg AS LONG)
+    DIM s AS INTEGER, cl AS INTEGER, ct AS INTEGER, cr AS INTEGER, cb AS INTEGER
+    s = TM_hb_slot%(li)
+    IF s = 0 _ORELSE beforeImg >= -1 THEN EXIT SUB
+    IF TM_HB_LIVE_LI <> li _ORELSE TM_HB_LIVE_ID <> LAYERS(li).historyId& _ORELSE TM_HB_LIVE_IMG <> beforeImg THEN
+        TM_HB_LIVE_LI = li: TM_HB_LIVE_ID = LAYERS(li).historyId&: TM_HB_LIVE_IMG = beforeImg: TM_HB_LIVE_BEFORE = TM_content$(s)
+    END IF
+    IF TM_hb_convert%(li, beforeImg, cl, ct, cr, cb) THEN
+        TM_changed s, cl, ct, cr, cb, FALSE
+        TEXT_LAYER_DATA(s).dirty = TRUE
+        LAYERS(li).contentDirty% = TRUE
+        SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    END IF
+END SUB
+
+''
+' Each frame a button is held on the canvas (MOUSE, after the tool's hold): a
+' freehand tool (brush, eraser, dot, spray, MyPaint) on a TEXTMODE layer shows
+' its stroke live (TM_hb_live). Shapes
+' and lines draw their preview apart from the layer; they turn on release.
+SUB TM_hb_live_tick ()
+    DIM b AS LONG, li AS INTEGER
+    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN TM_HB_LIVE_LI = 0: TM_HB_LIVE_BEFORE = "" ' (a new stroke)
+    li = CURRENT_LAYER%
+    SELECT CASE CURRENT_TOOL%
+        CASE TOOL_BRUSH, TOOL_ERASER
+            b = BRUSH_HISTORY_BEFORE_IMG: li = BRUSH_HISTORY_LAYER%
+        CASE TOOL_DOT
+            b = DOT.HISTORY_BEFORE_IMG
+        CASE TOOL_SPRAY
+            b = SPRAY.HISTORY_BEFORE_IMG
+        CASE TOOL_MYPAINT ' (it paints straight into the layer's image: R4-32f)
+            IF MYPAINT.active = 0 THEN EXIT SUB
+            b = MYPAINT.beforeImg: li = MYPAINT.layerSlot
+        CASE ELSE
+            EXIT SUB
+    END SELECT
+    IF li < 1 _ORELSE li > MAX_LAYERS THEN EXIT SUB
+    IF TM_hb_slot%(li) = 0 THEN EXIT SUB
+    TM_hb_live li, b
+END SUB
+
+
+''
+' The pointer on a TEXTMODE layer, for a drawing tool: (x, y) canvas px moved
+' to the middle of the half-block under it (R4-32c) - a stroke steps a half at
+' a time, a shape's corners sit in half centres, as Moebius draws. FALSE (x, y
+' kept) for any other layer or tool. Ctrl+Shift skips it, as every snap.
+FUNCTION TM_hb_snap% (x AS INTEGER, y AS INTEGER)
+    DIM s AS INTEGER, cw AS INTEGER, chh AS INTEGER, hh AS INTEGER, c AS LONG, r AS LONG, w AS INTEGER
+    s = TM_hb_slot%(CURRENT_LAYER%)
+    IF s = 0 THEN EXIT FUNCTION
+    SELECT CASE CURRENT_TOOL%
+        CASE TOOL_BRUSH, TOOL_DOT, TOOL_SPRAY, TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_ERASER, TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_BEZIER, TOOL_MYPAINT
+        CASE TOOL_SS_POLYGON TO TOOL_SS_ARROW
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
+    cw = TM(s).cellW: chh = TM(s).cellH: hh = chh \ 2
+    IF cw < 1 _ORELSE hh < 1 THEN EXIT FUNCTION
+    c = INT((x - TEXT_LAYER_DATA(s).startX) / cw)
+    r = INT((y - TEXT_LAYER_DATA(s).startY) / chh)
+    w = (y - TEXT_LAYER_DATA(s).startY) - r * chh ' (within the cell: the top half above hh)
+    x = TEXT_LAYER_DATA(s).startX + c * cw + cw \ 2
+    IF w < hh THEN
+        y = TEXT_LAYER_DATA(s).startY + r * chh + hh \ 2
+    ELSE
+        y = TEXT_LAYER_DATA(s).startY + r * chh + hh + (chh - hh) \ 2
+    END IF
+    TM_hb_snap% = TRUE
+END FUNCTION
+
+
+''
+' QA lines for the current layer when it is a TEXTMODE layer (any tool):
+'   TMHG slot cols rows cellW cellH startX startY glyphUp glyphDn glyphFull
+'   TMHR row |cells   (rows 0-59: two characters a cell, its top and bottom half -
+'                     a palette index 0-F, "." clear; a cell that is not a
+'                     half-block, a full block or a blank shows "##")
+FUNCTION TM_hb_dump$
+    DIM s AS INTEGER, d AS STRING, r AS INTEGER, c AS INTEGER, up AS INTEGER, dn AS INTEGER, ch AS INTEGER, lf AS STRING
+    s = TM_hb_slot%(CURRENT_LAYER%)
+    IF s = 0 THEN EXIT FUNCTION
+    lf = CHR$(10)
+    d = "TMHG" + DOCK_n$(s) + DOCK_n$(TM(s).cols) + DOCK_n$(TM(s).rows) + DOCK_n$(TM(s).cellW) + DOCK_n$(TM(s).cellH)
+    d = d + DOCK_n$(TEXT_LAYER_DATA(s).startX) + DOCK_n$(TEXT_LAYER_DATA(s).startY)
+    d = d + DOCK_n$(TM_HB_G(s, TM_HB_UP)) + DOCK_n$(TM_HB_G(s, TM_HB_DN)) + DOCK_n$(TM_HB_G(s, TM_HB_FULL)) + lf
+    FOR r = 0 TO _MIN(TM(s).rows, 60) - 1
+        d = d + "TMHR" + DOCK_n$(r) + " |"
+        FOR c = 0 TO TM(s).cols - 1
+            ch = TM_ch%(s, c, r)
+            TM_hb_get s, c, r, up, dn
+            IF (TM_flags%(s, c, r) AND TM_F_EMPTY) = 0 _ANDALSO ch <> 32 _ANDALSO ch <> 0 _ANDALSO ch <> 255 _ANDALSO ch <> TM_HB_G(s, TM_HB_UP) _ANDALSO ch <> TM_HB_G(s, TM_HB_DN) _ANDALSO ch <> TM_HB_G(s, TM_HB_FULL) THEN
+                d = d + "##"
+            ELSE
+                d = d + TM_hb_dump_c$(up) + TM_hb_dump_c$(dn)
+            END IF
+        NEXT c
+        d = d + lf
+    NEXT r
+    TM_hb_dump$ = d
+END FUNCTION
+
+FUNCTION TM_hb_dump_c$ (i AS INTEGER)
+    IF i < 0 THEN TM_hb_dump_c$ = "." ELSE TM_hb_dump_c$ = HEX$(i AND 15)
+END FUNCTION
+
+
+''
+' The rows glyph ch of slot s's font inks (cell rows): y1..y2, FALSE when none
+' (the preview's halves are the glyphs' own - a VGA font's half blocks are not
+' exactly half the cell).
+FUNCTION TM_hb_ink_rows% (s AS INTEGER, ch AS INTEGER, y1 AS INTEGER, y2 AS INTEGER)
+    DIM a AS INTEGER, w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, gBase AS LONG
+    a = TM_atlas%(TM_font_idx%(s))
+    IF a = 0 _ORELSE ch < 0 _ORELSE ch > 255 THEN EXIT FUNCTION
+    w = TM_ATLAS_W(a): h = TM_ATLAS_H(a): gBase = CLNG(ch) * w * h
+    y1 = -1: y2 = -1
+    FOR y = 0 TO h - 1
+        FOR x = 0 TO w - 1
+            IF ASC(TM_ATLAS_BITS(a), gBase + CLNG(y) * w + x + 1) = 1 THEN
+                IF y1 < 0 THEN y1 = y
+                y2 = y: EXIT FOR
+            END IF
+        NEXT x
+    NEXT y
+    TM_hb_ink_rows% = (y1 >= 0)
+END FUNCTION
+
+''
+' A shape's preview as it will land on a TEXTMODE layer (R4-32d): the shape
+' tools draw their preview into a canvas-sized overlay (SCREEN_render's shpImg);
+' on a TEXTMODE layer that overlay becomes half-blocks - each half the same rule
+' TM_hb_convert% uses (a pixel on its middle row or column, or at least
+' 1 / TM_HB_AREA_DIV of it), in the layer colour nearest the shape's, drawn as
+' the font's own ▀ / ▄ rows. rawCol = keep the drawn colour (the erase mark,
+' which the caller turns into the checkerboard). Nothing off the grid stays.
+SUB TM_hb_quantize (img AS LONG, li AS INTEGER, rawCol AS INTEGER)
+    DIM s AS INTEGER, m AS _MEM, mo AS _MEM, qImg AS LONG, iw AS LONG, ih AS LONG, ox AS LONG, oy AS LONG
+    DIM cw AS INTEGER, chh AS INTEGER, hh(0 TO 1) AS INTEGER, hy(0 TO 1) AS INTEGER
+    DIM c AS INTEGER, r AS INTEGER, h AS INTEGER, x AS LONG, y AS LONG, x0 AS LONG, y0 AS LONG
+    DIM rowAny AS STRING, rb AS STRING, z AS STRING, hit AS INTEGER, got AS INTEGER
+    DIM p AS _UNSIGNED LONG, col AS _UNSIGNED LONG, area AS LONG, nPx AS LONG, oldDest AS LONG
+    DIM hGot(0 TO 1) AS INTEGER, hCol(0 TO 1) AS _UNSIGNED LONG, cy0 AS LONG
+    DIM uy1 AS INTEGER, uy2 AS INTEGER, dy1 AS INTEGER, dy2 AS INTEGER
+
+    s = TM_hb_slot%(li)
+    IF s = 0 _ORELSE img >= -1 THEN EXIT SUB
+    iw = _WIDTH(img): ih = _HEIGHT(img)
+    ox = TEXT_LAYER_DATA(s).startX: oy = TEXT_LAYER_DATA(s).startY
+    cw = TM(s).cellW: chh = TM(s).cellH
+    hh(0) = chh \ 2: hh(1) = chh - hh(0): hy(0) = 0: hy(1) = hh(0)
+    IF cw < 1 _ORELSE hh(0) < 1 THEN EXIT SUB
+    ' the rows the half glyphs ink (else exact halves)
+    TM_hb_glyphs s
+    IF TM_hb_ink_rows%(s, TM_HB_G(s, TM_HB_UP), uy1, uy2) = 0 THEN uy1 = 0: uy2 = hh(0) - 1
+    IF TM_hb_ink_rows%(s, TM_HB_G(s, TM_HB_DN), dy1, dy2) = 0 THEN dy1 = hh(0): dy2 = chh - 1
+    qImg = _NEWIMAGE(iw, ih, 32)
+    IF qImg >= -1 THEN EXIT SUB
+
+    ' the rows with anything drawn
+    m = _MEMIMAGE(img)
+    rowAny = STRING$(ih, 0): rb = SPACE$(iw * 4): z = STRING$(iw * 4, 0)
+    FOR y = 0 TO ih - 1
+        _MEMGET m, m.OFFSET + y * iw * 4, rb
+        IF rb <> z THEN ASC(rowAny, y + 1) = 1
+    NEXT y
+
+    oldDest = _DEST: _DEST qImg
+    FOR r = 0 TO TM(s).rows - 1
+        cy0 = oy + CLNG(r) * chh
+        hit = FALSE
+        FOR y = _MAX(cy0, 0) TO _MIN(cy0 + chh - 1, ih - 1)
+            IF ASC(rowAny, y + 1) THEN hit = TRUE: EXIT FOR
+        NEXT y
+        IF hit THEN
+            FOR c = 0 TO TM(s).cols - 1
+                x0 = ox + CLNG(c) * cw
+                IF x0 + cw > 0 _ANDALSO x0 < iw THEN
+                    FOR h = 0 TO 1
+                        y0 = cy0 + hy(h)
+                        got = FALSE: col = 0
+                        ' the middle row ...
+                        y = y0 + hh(h) \ 2
+                        IF y >= 0 _ANDALSO y < ih THEN
+                            IF ASC(rowAny, y + 1) THEN
+                                FOR x = _MAX(x0, 0) TO _MIN(x0 + cw - 1, iw - 1)
+                                    p = _MEMGET(m, m.OFFSET + (y * iw + x) * 4, _UNSIGNED LONG)
+                                    IF p THEN got = TRUE: col = p: IF x >= x0 + cw \ 2 THEN EXIT FOR
+                                NEXT x
+                            END IF
+                        END IF
+                        ' ... the middle column ...
+                        x = x0 + cw \ 2
+                        IF got = FALSE _ANDALSO x >= 0 _ANDALSO x < iw THEN
+                            FOR y = _MAX(y0, 0) TO _MIN(y0 + hh(h) - 1, ih - 1)
+                                IF ASC(rowAny, y + 1) THEN
+                                    p = _MEMGET(m, m.OFFSET + (y * iw + x) * 4, _UNSIGNED LONG)
+                                    IF p THEN got = TRUE: col = p: EXIT FOR
+                                END IF
+                            NEXT y
+                        END IF
+                        ' ... or much of it
+                        IF got = FALSE THEN
+                            area = CLNG(cw) * hh(h): nPx = 0
+                            FOR y = _MAX(y0, 0) TO _MIN(y0 + hh(h) - 1, ih - 1)
+                                IF ASC(rowAny, y + 1) THEN
+                                    FOR x = _MAX(x0, 0) TO _MIN(x0 + cw - 1, iw - 1)
+                                        p = _MEMGET(m, m.OFFSET + (y * iw + x) * 4, _UNSIGNED LONG)
+                                        IF p THEN nPx = nPx + 1: col = p
+                                    NEXT x
+                                END IF
+                            NEXT y
+                            got = (nPx * TM_HB_AREA_DIV >= area)
+                        END IF
+                        IF got _ANDALSO rawCol = 0 THEN col = TM_PAL(s, TM_nearest%(s, col)) OR &HFF000000~&
+                        hGot(h) = got _ANDALSO _ALPHA32(col) > 0: hCol(h) = col
+                    NEXT h
+                    ' drawn as the cell will draw: one colour = the whole cell; else the
+                    ' top in the ▀ rows, the bottom in the ▄ rows (two colours: the rest)
+                    IF hGot(0) _ANDALSO hGot(1) _ANDALSO hCol(0) = hCol(1) THEN
+                        LINE (x0, cy0)-(x0 + cw - 1, cy0 + chh - 1), hCol(0), BF
+                    ELSEIF hGot(0) _ANDALSO hGot(1) THEN
+                        LINE (x0, cy0)-(x0 + cw - 1, cy0 + chh - 1), hCol(1), BF
+                        LINE (x0, cy0 + uy1)-(x0 + cw - 1, cy0 + uy2), hCol(0), BF
+                    ELSEIF hGot(0) THEN
+                        LINE (x0, cy0 + uy1)-(x0 + cw - 1, cy0 + uy2), hCol(0), BF
+                    ELSEIF hGot(1) THEN
+                        LINE (x0, cy0 + dy1)-(x0 + cw - 1, cy0 + dy2), hCol(1), BF
+                    END IF
+                END IF
+            NEXT c
+        END IF
+    NEXT r
+    _DEST oldDest
+    mo = _MEMIMAGE(qImg)
+    _MEMCOPY mo, mo.OFFSET, mo.SIZE TO m, m.OFFSET
+    _MEMFREE mo: _MEMFREE m
+    _FREEIMAGE qImg
+END SUB

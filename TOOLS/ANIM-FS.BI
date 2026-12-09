@@ -22,7 +22,7 @@ CONST ANIM_ACT_FULLSCREEN = 2539 ' ANIM > Full-Screen Preview (Num .)
 CONST ANIM_FS_HUD_H = 30         ' logical px: the seek bar + the status line
 
 TYPE ANIM_FS_OBJ
-    open    AS INTEGER
+    isOpen  AS INTEGER
     k       AS INTEGER ' step in the play order (1..steps)
     steps   AS INTEGER
     playing AS INTEGER

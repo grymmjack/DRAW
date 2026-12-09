@@ -17,7 +17,7 @@ SUB TBED_init ()
     TBED.initialized = FALSE
     TBED.positioned = FALSE
     TBED.renderScale = 1
-    TBED.tab = BL_TOOLBOX
+    TBED.tabNo = BL_TOOLBOX
     TBED.avSel = -1
     TBED.lsSel = -1
     TBED.avDirty = TRUE
@@ -158,7 +158,7 @@ SUB TBED_toggle ()
     IF TBED.visible THEN
         TBED_close
     ELSE
-        TBED_open TBED.tab
+        TBED_open TBED.tabNo
     END IF
 END SUB
 
@@ -192,7 +192,7 @@ END SUB
 
 SUB TBED_set_tab (panel AS INTEGER)
     IF panel < BL_TOOLBOX _ORELSE panel > BL_PANELS THEN EXIT SUB
-    TBED.tab = panel
+    TBED.tabNo = panel
     TBED_list_load
     TBED.lsSel = -1
     TBED.lsTop = 0
@@ -206,7 +206,7 @@ END SUB
 ' The tab's list as the panel shows it now. The bars draw from their lists;
 ' the toolbox's is read back from its slots (TBED_tb_load).
 SUB TBED_list_load ()
-    IF TBED.tab = BL_TOOLBOX THEN TBED_tb_load ELSE BL_ensure TBED.tab
+    IF TBED.tabNo = BL_TOOLBOX THEN TBED_tb_load ELSE BL_ensure TBED.tabNo
 END SUB
 
 
@@ -298,7 +298,7 @@ SUB TBED_draw_icon (kind AS INTEGER, id AS INTEGER, x AS INTEGER, y AS INTEGER)
         CASE BL_TOOL
             BL_draw_tool_button id, x + 1, y
         CASE BL_CMD
-            IF TBED.tab = BL_TOOLBOX THEN
+            IF TBED.tabNo = BL_TOOLBOX THEN
                 ' as the toolbox draws it: its theme cell art (COMMANDS/TOOLBOX), the cell
                 ' frame, the pushed look of a toggle that is on (Rick 2026-11-18: the list
                 ' showed "non theme based toolbox images - just the symbols")
@@ -352,14 +352,14 @@ SUB TBED_av_build ()
     DIM i AS INTEGER, j AS INTEGER, slot AS INTEGER, btn AS INTEGER, cat AS INTEGER
     DIM hdr AS INTEGER, act AS INTEGER, dup AS INTEGER, nm AS STRING
     TBED.avN = 0
-    BL_ensure TBED.tab
+    BL_ensure TBED.tabNo
     ' tools (the toolbox's buttons, in their default order)
     hdr = TBED.avN
     TBED_av_push TBED_AV_HEADER, -1
     FOR slot = 0 TO TB_TOTAL - 1
         btn = TOOLBAR_DEF_ORDER(slot)
         IF btn >= 0 THEN
-            IF BL_find%(TBED.tab, BL_TOOL, btn) < 0 _ANDALSO TBED_av_match%(TBED_label$(BL_TOOL, btn)) THEN TBED_av_push BL_TOOL, btn
+            IF BL_find%(TBED.tabNo, BL_TOOL, btn) < 0 _ANDALSO TBED_av_match%(TBED_label$(BL_TOOL, btn)) THEN TBED_av_push BL_TOOL, btn
         END IF
     NEXT slot
     IF TBED.avN = hdr + 1 THEN TBED.avN = hdr ' nothing under it
@@ -369,8 +369,8 @@ SUB TBED_av_build ()
         TBED_av_push TBED_AV_HEADER, cat
         FOR i = 0 TO CMD_COUNT - 1
             act = CMD_LIST(i).action_id
-            IF CMD_LIST(i).category = cat _ANDALSO act > 0 THEN
-                nm = _TRIM$(CMD_LIST(i).name)
+            IF CMD_LIST(i).category = cat _ANDALSO act > 0 _ANDALSO CMD_hidden%(i) = 0 THEN ' (AI only while AI is on)
+                nm = _TRIM$(CMD_LIST(i).label)
                 ' once per action (the first name it was registered with)
                 dup = FALSE
                 FOR j = 0 TO i - 1
@@ -378,7 +378,7 @@ SUB TBED_av_build ()
                 NEXT j
                 IF INSTR(TBED_TOOL_ACTS$, "," + _TRIM$(STR$(act)) + ",") THEN dup = TRUE
                 IF dup = 0 _ANDALSO LEN(nm) > 0 THEN
-                    IF BL_find%(TBED.tab, BL_CMD, act) < 0 _ANDALSO TBED_av_match%(nm) THEN TBED_av_push BL_CMD, act
+                    IF BL_find%(TBED.tabNo, BL_CMD, act) < 0 _ANDALSO TBED_av_match%(nm) THEN TBED_av_push BL_CMD, act
                 END IF
             END IF
         NEXT i
@@ -396,7 +396,7 @@ SUB TBED_av_build ()
                 IF CMD_LIST(j).action_id = act THEN dup = TRUE: EXIT FOR
             NEXT j
             IF dup = 0 _ANDALSO BL_menu_item%(act) = i THEN
-                IF BL_find%(TBED.tab, BL_CMD, act) < 0 _ANDALSO TBED_av_match%(_TRIM$(MENU_ITEMS(i).label)) THEN TBED_av_push BL_CMD, act
+                IF BL_find%(TBED.tabNo, BL_CMD, act) < 0 _ANDALSO TBED_av_match%(_TRIM$(MENU_ITEMS(i).label)) THEN TBED_av_push BL_CMD, act
             END IF
         END IF
     NEXT i
@@ -412,9 +412,9 @@ END SUB
 ' A checksum of the tab's list.
 FUNCTION TBED_list_sig& ()
     DIM i AS INTEGER, h AS LONG
-    h = BL_N(TBED.tab) + TBED.tab * 7919
-    FOR i = 0 TO BL_N(TBED.tab) - 1
-        h = (h * 31 + BL(TBED.tab, i).kind * 4099 + BL(TBED.tab, i).id) AND &HFFFFFF
+    h = BL_N(TBED.tabNo) + TBED.tabNo * 7919
+    FOR i = 0 TO BL_N(TBED.tabNo) - 1
+        h = (h * 31 + BL(TBED.tabNo, i).kind * 4099 + BL(TBED.tabNo, i).id) AND &HFFFFFF
     NEXT i
     TBED_list_sig& = h
 END FUNCTION
@@ -434,7 +434,7 @@ SUB TBED_scroll_clamp ()
     mx = TBED.avN - TBED.rows: IF mx < 0 THEN mx = 0
     IF TBED.avTop > mx THEN TBED.avTop = mx
     IF TBED.avTop < 0 THEN TBED.avTop = 0
-    mx = BL_N(TBED.tab) - TBED.rows: IF mx < 0 THEN mx = 0
+    mx = BL_N(TBED.tabNo) - TBED.rows: IF mx < 0 THEN mx = 0
     IF TBED.lsTop > mx THEN TBED.lsTop = mx
     IF TBED.lsTop < 0 THEN TBED.lsTop = 0
 END SUB
@@ -659,7 +659,7 @@ SUB TBED_render ()
     IF TBED.positioned = 0 THEN TBED_auto_position
     TBED_clamp
     REGION_set_bounds REGION_TOOLBAR_EDITOR, TBED.dispX, TBED.dispY, TBED.dispW, TBED.dispH, ZORDER_FLOATING
-    IF TBED.tab = BL_TOOLBOX _ANDALSO TBED.itemDrag = 0 THEN TBED_list_load ' (the toolbox may have changed under it)
+    IF TBED.tabNo = BL_TOOLBOX _ANDALSO TBED.itemDrag = 0 THEN TBED_list_load ' (the toolbox may have changed under it)
     IF TBED_list_sig& <> TBED.sig THEN TBED.avDirty = TRUE ' (changed under the editor: a workspace switch ...)
     IF TBED.avDirty THEN TBED_av_build
 
@@ -681,12 +681,12 @@ SUB TBED_render ()
 
     ' tabs (the panel being edited)
     FOR p = BL_TOOLBOX TO BL_PANELS
-        FPANEL_chip TBED_tab_x%(p), TBED.yTabs, TBED_tab_w%(p), TBED.btnH, TBED_panel_title$(p), TBED.tab = p, TBED.hoverCtl = TBED_CTL_TAB + p - 1
+        FPANEL_chip TBED_tab_x%(p), TBED.yTabs, TBED_tab_w%(p), TBED.btnH, TBED_panel_title$(p), TBED.tabNo = p, TBED.hoverCtl = TBED_CTL_TAB + p - 1
     NEXT p
 
     ' captions
     FPANEL_text TBED.avX, TBED.yHead, "AVAILABLE", THEME.PANEL_section_fg~&
-    FPANEL_text TBED.lsX, TBED.yHead, "ON THE " + TBED_panel_name$(TBED.tab) + " (" + _TRIM$(STR$(BL_N(TBED.tab))) + ")", THEME.PANEL_section_fg~&
+    FPANEL_text TBED.lsX, TBED.yHead, "ON THE " + TBED_panel_name$(TBED.tabNo) + " (" + _TRIM$(STR$(BL_N(TBED.tabNo))) + ")", THEME.PANEL_section_fg~&
 
     ' search field
     x = TBED.avX: y = TBED.ySearch
@@ -731,12 +731,12 @@ SUB TBED_render ()
     TBED_draw_scrollbar TBED.avX + TBED.listW - 5, TBED.avN, TBED.avTop
 
     ' the panel's rows
-    n = BL_N(TBED.tab)
+    n = BL_N(TBED.tabNo)
     FOR i = 0 TO TBED.rows - 1
         r = TBED.lsTop + i
         IF r >= n THEN EXIT FOR
         y = TBED.yList + i * TBED.rowH
-        TBED_draw_row TBED.lsX + 1, y, BL(TBED.tab, r).kind, BL(TBED.tab, r).id, r = TBED.lsSel, TBED.hoverCtl = TBED_CTL_LIST _ANDALSO TBED.hoverRow = i, (TBED.itemDrag = 2 _ANDALSO TBED.itemMoved _ANDALSO TBED.itemPanel = TBED.tab _ANDALSO r = TBED.itemIdx)
+        TBED_draw_row TBED.lsX + 1, y, BL(TBED.tabNo, r).kind, BL(TBED.tabNo, r).id, r = TBED.lsSel, TBED.hoverCtl = TBED_CTL_LIST _ANDALSO TBED.hoverRow = i, (TBED.itemDrag = 2 _ANDALSO TBED.itemMoved _ANDALSO TBED.itemPanel = TBED.tabNo _ANDALSO r = TBED.itemIdx)
     NEXT i
     TBED_draw_scrollbar TBED.lsX + TBED.listW - 5, n, TBED.lsTop
     ' insertion line while an entry is dragged over the list
@@ -767,17 +767,17 @@ SUB TBED_render ()
     FPANEL_text TBED.avX, y + (TBED.btnH - FPANEL.fontH%) \ 2, "DIVIDER", THEME.PANEL_label_fg~&
     x = TBED_divsz_x%
     FPANEL_chip x, y, TBED.btnH, TBED.btnH, "-", FALSE, TBED.hoverCtl = TBED_CTL_DIVSZ_DN
-    IF BL_div_size%(TBED.tab) < 0 THEN t = "AUTO" ELSE t = _TRIM$(STR$(BL_div_size%(TBED.tab)))
+    IF BL_div_size%(TBED.tabNo) < 0 THEN t = "AUTO" ELSE t = _TRIM$(STR$(BL_div_size%(TBED.tabNo)))
     FPANEL_text x + TBED.btnH + (TBED_divsz_val_w% - FPANEL_text_w%(t)) \ 2, y + (TBED.btnH - FPANEL.fontH%) \ 2, t, THEME.PANEL_value_fg~&
     FPANEL_chip x + TBED.btnH + TBED_divsz_val_w%, y, TBED.btnH, TBED.btnH, "+", FALSE, TBED.hoverCtl = TBED_CTL_DIVSZ_UP
-    FPANEL_checkbox TBED_chk_x%(1), y + (TBED.btnH - FPANEL.fontH%) \ 2, BL_SHOWDIV(TBED.tab) <> 0, TBED_chk_label$(1), TRUE, TBED.hoverCtl = TBED_CTL_SHOWDIV
-    FPANEL_checkbox TBED_chk_x%(2), y + (TBED.btnH - FPANEL.fontH%) \ 2, BL_SHOWGAP(TBED.tab) <> 0, TBED_chk_label$(2), TRUE, TBED.hoverCtl = TBED_CTL_SHOWGAP
+    FPANEL_checkbox TBED_chk_x%(1), y + (TBED.btnH - FPANEL.fontH%) \ 2, BL_SHOWDIV(TBED.tabNo) <> 0, TBED_chk_label$(1), TRUE, TBED.hoverCtl = TBED_CTL_SHOWDIV
+    FPANEL_checkbox TBED_chk_x%(2), y + (TBED.btnH - FPANEL.fontH%) \ 2, BL_SHOWGAP(TBED.tabNo) <> 0, TBED_chk_label$(2), TRUE, TBED.hoverCtl = TBED_CTL_SHOWGAP
 
     ' columns + done
     y = TBED.yBottom
     FPANEL_text TBED.avX, y + (TBED.btnH - FPANEL.fontH%) \ 2, "COLUMNS", THEME.PANEL_label_fg~&
     x = TBED_cols_x%
-    cols = TBED_cols%(TBED.tab)
+    cols = TBED_cols%(TBED.tabNo)
     FPANEL_chip x, y, TBED.btnH, TBED.btnH, "-", FALSE, TBED.hoverCtl = TBED_CTL_COLS_DN
     t = _TRIM$(STR$(cols))
     FPANEL_text x + TBED.btnH + 9 - _UPRINTWIDTH(t) \ 2, y + (TBED.btnH - FPANEL.fontH%) \ 2, t, THEME.PANEL_value_fg~&
@@ -812,7 +812,7 @@ SUB TBED_draw_panel_marks (ds AS INTEGER)
     DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, kind AS INTEGER, id AS INTEGER
     DIM g AS LONG, gx AS LONG, gy AS LONG, oldD AS LONG
     IF TBED.lsSel >= 0 _ANDALSO (TBED.itemDrag = 0 _ORELSE TBED.itemMoved = 0) THEN
-        IF TBED_entry_rect%(TBED.tab, TBED.lsSel, x, y, w, h) THEN
+        IF TBED_entry_rect%(TBED.tabNo, TBED.lsSel, x, y, w, h) THEN
             LINE (CLNG(x - 1) * ds, CLNG(y - 1) * ds)-(CLNG(x + w + 1) * ds - 1, CLNG(y + h + 1) * ds - 1), THEME.TOOLBAR_EDITOR_sel_border~&, B
             LINE (CLNG(x - 1) * ds + 1, CLNG(y - 1) * ds + 1)-(CLNG(x + w + 1) * ds - 2, CLNG(y + h + 1) * ds - 2), THEME.TOOLBAR_EDITOR_sel_inner~&, B
         END IF
@@ -983,7 +983,7 @@ END SUB
 
 
 SUB TBED_commit (msg AS STRING)
-    TBED_commit_mask TBED_bit%(TBED.tab), msg
+    TBED_commit_mask TBED_bit%(TBED.tabNo), msg
 END SUB
 
 
@@ -996,9 +996,9 @@ SUB TBED_op_add (r AS INTEGER, atIdx AS INTEGER)
     IF TBED_AV_KIND(r) = TBED_AV_HEADER THEN EXIT SUB
     at = atIdx
     IF at < 0 THEN
-        IF TBED.lsSel >= 0 _ANDALSO TBED.lsSel < BL_N(TBED.tab) THEN at = TBED.lsSel + 1 ELSE at = BL_N(TBED.tab)
+        IF TBED.lsSel >= 0 _ANDALSO TBED.lsSel < BL_N(TBED.tabNo) THEN at = TBED.lsSel + 1 ELSE at = BL_N(TBED.tabNo)
     END IF
-    TBED_op_add_to TBED.tab, at, TBED_AV_KIND(r), TBED_AV_ID(r)
+    TBED_op_add_to TBED.tabNo, at, TBED_AV_KIND(r), TBED_AV_ID(r)
     ' the next Available row takes the selection, so -> -> -> adds a run
     IF TBED.avDirty THEN TBED_av_build
     IF TBED.avSel >= TBED.avN THEN TBED.avSel = TBED.avN - 1
@@ -1019,7 +1019,7 @@ SUB TBED_op_add_to (panel AS INTEGER, at AS INTEGER, kind AS INTEGER, id AS INTE
     IF a < 0 _ORELSE a > BL_N(p) THEN a = BL_N(p)
     TBED_begin
     ok = BL_insert%(p, a, k, v)
-    IF TBED.tab <> p THEN TBED_set_tab p
+    IF TBED.tabNo <> p THEN TBED_set_tab p
     TBED.lsSel = a
     TBED_show_row 2, a
     TBED_commit_mask TBED_bit%(p), TBED_label$(k, v) + " added to the " + LCASE$(TBED_panel_name$(p))
@@ -1035,7 +1035,7 @@ END FUNCTION
 
 
 SUB TBED_op_remove ()
-    TBED_op_remove_at TBED.tab, TBED.lsSel
+    TBED_op_remove_at TBED.tabNo, TBED.lsSel
 END SUB
 
 
@@ -1048,7 +1048,7 @@ SUB TBED_op_remove_at (panel AS INTEGER, idx AS INTEGER)
     kind = BL(p, i).kind: id = BL(p, i).id
     TBED_begin
     BL_remove p, i
-    IF TBED.tab = p THEN
+    IF TBED.tabNo = p THEN
         IF TBED.lsSel >= BL_N(p) THEN TBED.lsSel = BL_N(p) - 1
     END IF
     TBED_commit_mask TBED_bit%(p), TBED_label$(kind, id) + " removed from the " + LCASE$(TBED_panel_name$(p))
@@ -1061,11 +1061,11 @@ END SUB
 SUB TBED_op_move_to (i AS INTEGER, dest AS INTEGER)
     DIM d AS INTEGER, src AS INTEGER
     src = i: d = dest
-    IF src < 0 _ORELSE src >= BL_N(TBED.tab) THEN EXIT SUB
+    IF src < 0 _ORELSE src >= BL_N(TBED.tabNo) THEN EXIT SUB
     IF d < 0 THEN d = 0
-    IF d > BL_N(TBED.tab) - 1 THEN d = BL_N(TBED.tab) - 1
+    IF d > BL_N(TBED.tabNo) - 1 THEN d = BL_N(TBED.tabNo) - 1
     IF d = src THEN EXIT SUB
-    TBED_op_move TBED.tab, src, TBED.tab, d + _IIF(d > src, 1, 0)
+    TBED_op_move TBED.tabNo, src, TBED.tabNo, d + _IIF(d > src, 1, 0)
 END SUB
 
 
@@ -1092,7 +1092,7 @@ SUB TBED_op_move (srcPanel AS INTEGER, srcIdx AS INTEGER, dstPanel AS INTEGER, d
     IF da < 0 THEN da = 0
     IF da > BL_N(dp) THEN da = BL_N(dp)
     ok = BL_insert%(dp, da, kind, id)
-    IF TBED.tab <> dp THEN TBED_set_tab dp
+    IF TBED.tabNo <> dp THEN TBED_set_tab dp
     TBED.lsSel = da
     TBED_show_row 2, da
     IF sp = dp THEN
@@ -1105,32 +1105,32 @@ END SUB
 
 SUB TBED_op_insert (kind AS INTEGER)
     DIM at AS INTEGER
-    IF TBED.lsSel >= 0 _ANDALSO TBED.lsSel < BL_N(TBED.tab) THEN at = TBED.lsSel + 1 ELSE at = BL_N(TBED.tab)
-    TBED_op_add_to TBED.tab, at, kind, 0
+    IF TBED.lsSel >= 0 _ANDALSO TBED.lsSel < BL_N(TBED.tabNo) THEN at = TBED.lsSel + 1 ELSE at = BL_N(TBED.tabNo)
+    TBED_op_add_to TBED.tabNo, at, kind, 0
 END SUB
 
 
 SUB TBED_op_reset ()
     TBED_begin
-    BL_set_default TBED.tab
-    SELECT CASE TBED.tab
+    BL_set_default TBED.tabNo
+    SELECT CASE TBED.tabNo
         CASE BL_TOOLBOX: TB_WANT_COLS = CFG.TOOLBOX_COLUMNS%: IF TB_WANT_COLS < 1 _ORELSE TB_WANT_COLS > 8 THEN TB_WANT_COLS = TB_COLS
         CASE BL_EDITBAR: EDITBAR_NCOLS = 0
         CASE BL_ADVBAR: ADVBAR_NCOLS = 0
-        CASE BL_PANELSBAR, BL_IOBAR: CBAR_NCOLS(CBAR_of_bl%(TBED.tab)) = 0
+        CASE BL_PANELSBAR, BL_IOBAR: CBAR_NCOLS(CBAR_of_bl%(TBED.tabNo)) = 0
     END SELECT
-    BL_style_reset TBED.tab ' (its dividers / gaps too)
+    BL_style_reset TBED.tabNo ' (its dividers / gaps too)
     TBED.lsSel = -1: TBED.lsTop = 0
-    TBED_commit "The " + LCASE$(TBED_panel_title$(TBED.tab)) + " is back to its default buttons"
+    TBED_commit "The " + LCASE$(TBED_panel_title$(TBED.tabNo)) + " is back to its default buttons"
 END SUB
 
 
 SUB TBED_op_cols (delta AS INTEGER)
     DIM c AS INTEGER
-    c = TBED_cols%(TBED.tab) + delta
-    IF c < 1 _ORELSE c > TBED_cols_max%(TBED.tab) THEN EXIT SUB
+    c = TBED_cols%(TBED.tabNo) + delta
+    IF c < 1 _ORELSE c > TBED_cols_max%(TBED.tabNo) THEN EXIT SUB
     TBED_begin
-    TBED_set_cols TBED.tab, c
+    TBED_set_cols TBED.tabNo, c
     TBED_commit _TRIM$(STR$(c)) + " columns"
 END SUB
 
@@ -1140,12 +1140,12 @@ END SUB
 ' the default, it steps from the default's size).
 SUB TBED_op_divsz (delta AS INTEGER)
     DIM s AS INTEGER
-    s = BL_div_size%(TBED.tab)
-    IF s < 0 THEN s = BL_div_px%(TBED.tab)
+    s = BL_div_size%(TBED.tabNo)
+    IF s < 0 THEN s = BL_div_px%(TBED.tabNo)
     s = s + delta
     IF s < 0 _ORELSE s > BL_DIV_MAX THEN EXIT SUB
     TBED_begin
-    BL_div_size_set TBED.tab, s
+    BL_div_size_set TBED.tabNo, s
     TBED_commit "Dividers " + _TRIM$(STR$(s)) + " px"
 END SUB
 
@@ -1155,11 +1155,11 @@ END SUB
 SUB TBED_op_show (ctl AS INTEGER)
     TBED_begin
     IF ctl = TBED_CTL_SHOWDIV THEN
-        BL_SHOWDIV(TBED.tab) = _NEGATE BL_SHOWDIV(TBED.tab)
-        TBED_commit "Dividers " + _IIF(BL_SHOWDIV(TBED.tab), "shown", "hidden")
+        BL_SHOWDIV(TBED.tabNo) = _NEGATE BL_SHOWDIV(TBED.tabNo)
+        TBED_commit "Dividers " + _IIF(BL_SHOWDIV(TBED.tabNo), "shown", "hidden")
     ELSE
-        BL_SHOWGAP(TBED.tab) = _NEGATE BL_SHOWGAP(TBED.tab)
-        TBED_commit "Gaps " + _IIF(BL_SHOWGAP(TBED.tab), "shown", "hidden")
+        BL_SHOWGAP(TBED.tabNo) = _NEGATE BL_SHOWGAP(TBED.tabNo)
+        TBED_commit "Gaps " + _IIF(BL_SHOWGAP(TBED.tabNo), "shown", "hidden")
     END IF
 END SUB
 
@@ -1368,9 +1368,9 @@ SUB TBED_mouse_input (wheel AS INTEGER)
             END IF
         CASE TBED_CTL_LIST
             r = TBED.lsTop + TBED_row_at%(ny)
-            IF r >= 0 _ANDALSO r < BL_N(TBED.tab) THEN
+            IF r >= 0 _ANDALSO r < BL_N(TBED.tabNo) THEN
                 TBED.lsSel = r
-                TBED_item_press 2, TBED.tab, r, FALSE
+                TBED_item_press 2, TBED.tabNo, r, FALSE
             ELSE
                 TBED.lsSel = -1
             END IF
@@ -1537,7 +1537,7 @@ FUNCTION TBED_panel_press% (panel AS INTEGER, mx AS INTEGER, my AS INTEGER)
     NEXT i
     TOOLTIP_reset
     IF hit < 0 THEN EXIT FUNCTION
-    IF TBED.tab <> panel THEN TBED_set_tab panel
+    IF TBED.tabNo <> panel THEN TBED_set_tab panel
     TBED.lsSel = hit
     TBED_show_row 2, hit
     TBED.focus = TRUE
@@ -1555,7 +1555,7 @@ END FUNCTION
 '                        nowhere (dragged off a real panel): removed
 SUB TBED_item_drag (nx AS INTEGER, ny AS INTEGER)
     DIM r AS INTEGER, inList AS INTEGER, n AS INTEGER, inWin AS INTEGER, p AS INTEGER
-    n = BL_N(TBED.tab)
+    n = BL_N(TBED.tabNo)
     IF MOUSE.B1% THEN
         IF TBED.itemMoved = 0 THEN
             IF ABS(MOUSE.RAW_X% - TBED.itemPX) + ABS(MOUSE.RAW_Y% - TBED.itemPY) > 3 THEN TBED.itemMoved = TRUE
@@ -1595,7 +1595,7 @@ SUB TBED_item_drag (nx AS INTEGER, ny AS INTEGER)
             IF TBED.dropList = 3 THEN TBED_op_add_to TBED.dropPanel, TBED.dropAt, TBED_AV_KIND(TBED.itemIdx), TBED_AV_ID(TBED.itemIdx)
         ELSEIF TBED.itemDrag = 2 THEN
             SELECT CASE TBED.dropList
-                CASE 2: TBED_op_move TBED.itemPanel, TBED.itemIdx, TBED.tab, TBED.dropAt
+                CASE 2: TBED_op_move TBED.itemPanel, TBED.itemIdx, TBED.tabNo, TBED.dropAt
                 CASE 3: TBED_op_move TBED.itemPanel, TBED.itemIdx, TBED.dropPanel, TBED.dropAt
                 CASE 1: TBED_op_remove_at TBED.itemPanel, TBED.itemIdx
                 CASE ELSE: IF TBED.itemFromPanel THEN TBED_op_remove_at TBED.itemPanel, TBED.itemIdx
@@ -1723,7 +1723,7 @@ FUNCTION TBED_dump$ ()
     FOR p = BL_TOOLBOX TO BL_PANELS ' TBSTYLE panel dividerSize(-1 = default) dividerPx showDividers showGaps
         d = d + "TBSTYLE " + TBED_dump_panel$(p) + DOCK_n$(BL_div_size%(p)) + DOCK_n$(BL_div_px%(p)) + DOCK_n$(BL_SHOWDIV(p) <> 0) + DOCK_n$(BL_SHOWGAP(p) <> 0) + lf
     NEXT p
-    d = d + "TBED" + DOCK_n$(TBED_edit_mode% <> 0) + " " + TBED_dump_panel$(TBED.tab) + DOCK_n$(TBED.lsSel) + DOCK_n$(BL_N(TBED.tab)) + DOCK_n$(TBED.avN) + DOCK_n$(CURRENT_TOOL%) + " " + WS_ACTIVE_ID + lf
+    d = d + "TBED" + DOCK_n$(TBED_edit_mode% <> 0) + " " + TBED_dump_panel$(TBED.tabNo) + DOCK_n$(TBED.lsSel) + DOCK_n$(BL_N(TBED.tabNo)) + DOCK_n$(TBED.avN) + DOCK_n$(CURRENT_TOOL%) + " " + WS_ACTIVE_ID + lf
     IF TBED_edit_mode% = 0 _ORELSE TBED.initialized = 0 THEN TBED_dump$ = d: EXIT FUNCTION
     FOR p = BL_TOOLBOX TO BL_PANELS
         d = d + TBED_dump_ctl$("tab" + _TRIM$(STR$(p)), TBED_tab_x%(p), TBED.yTabs, TBED_tab_w%(p), TBED.btnH)

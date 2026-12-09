@@ -168,6 +168,13 @@ SUB SAVE_image ()
     DIM siPrefillDir  AS STRING
     DIM siPrefillName AS STRING
     IF CURRENT_FILENAME$ <> "" THEN
+        ' Text art (opened from .ans / .asc / .bin / .txt ...) with a TEXTMODE layer:
+        ' written back as text art, sidecar or not - the cells are the content (R4-47)
+        IF TM_is_text_save_ext%(CURRENT_FILENAME$) _ANDALSO TM_save_slot% > 0 THEN
+            IF SAVE_text_write%(CURRENT_FILENAME$) THEN CANVAS_DIRTY% = FALSE
+            MODIFIERS_force_release
+            EXIT SUB
+        END IF
         IF CFG.SAVE_DRAW_SIDECAR% THEN
             DIM siDerived AS STRING
             siDerived$ = SAVE_sidecar_path$(CURRENT_FILENAME$)
@@ -187,7 +194,7 @@ SUB SAVE_image ()
         ' DRAW cannot write this format (PSD, Aseprite, LBM, ANSI...): ask, starting
         ' beside the original with the same name.
         siPrefillDir$  = CONFIG_extract_dir$(CURRENT_FILENAME$)
-        siPrefillName$ = SAVE_base_name$(CURRENT_FILENAME$) + ".png"
+        siPrefillName$ = SAVE_base_name$(CURRENT_FILENAME$) + _IIF(TM_is_text_art%(CURRENT_FILENAME$) _ANDALSO TM_save_slot% > 0, ".ans", ".png")
     END IF
 
     ' No known filename — show save dialog
@@ -214,7 +221,9 @@ SUB SAVE_image ()
 
     ' Show save file dialog
     POINTER_hide_for_dialog
-    filename$ = DRAW_save_file$("Save Image", default_path$, "Image files|*.png|*.bmp|*.jpg|*.gif|*.tga|*.hdr|*.ico|*.qoi", 0, siPrefillName$, ".png")
+    DIM siExt AS STRING
+    siExt = _IIF(TM_io_slot% > 0, ".ans", ".png") ' (the TEXTMODE type is listed first then)
+    filename$ = DRAW_save_file$("Save Image", default_path$, SAVE_dialog_filters$, 0, siPrefillName$, siExt)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE ' Clear buffers and center mouse
 
@@ -228,11 +237,36 @@ SUB SAVE_image ()
 
         ' Ensure file has an extension
         IF NOT SAVE_has_basename_extension%(filename$) THEN
-            filename$ = filename$ + ".png"
+            filename$ = filename$ + siExt
         END IF
 
         ' Refuse unwritable targets before building a composite we cannot write
         IF NOT SAVE_target_writable%(filename$) THEN EXIT SUB
+
+        ' A text-art name (.ans .asc .bin .txt ...): the TsiExtMODE layer as text art
+        IF TM_is_text_save_ext%(filename$) THEN
+            IF SAVE_text_write%(filename$) THEN
+                SAVE_set_document_file filename$
+                RECENT_add_file filename$
+                CANVAS_DIRTY% = FALSE
+            END IF
+            EXIT SUB
+        END IF
+
+        ' A .draw name is the project format: DRW_save, as SAVE_as does. _SAVEIMAGE
+        ' has no .draw codec - it wrote "<name>.draw.png" and the check then failed
+        ' on "<name>.draw" (Rick 2026-12-07: SAVE FAILED on a first Ctrl+S).
+        IF LCASE$(RIGHT$(filename$, 5)) = ".draw" THEN
+            CREC_ask_keep ' keep the canvas recording in the new file? (TOOLS/CANVAS-REC)
+            DRW_save filename$
+            IF NOT SAVE_verify_written%(filename$) THEN EXIT SUB
+            SAVE_set_document_file filename$
+            RECENT_add_file filename$
+            CANVAS_DIRTY% = FALSE
+            EXIT SUB
+        END IF
+
+        IF NOT SAVE_format_ok%(filename$, "Save Image") THEN EXIT SUB
 
         ' Flatten all visible layers and save
         DIM flatImg AS LONG
@@ -289,7 +323,9 @@ SUB SAVE_as ()
 
     ' Show save file dialog (no default filename - fresh save as)
     POINTER_hide_for_dialog
-    filename$ = DRAW_save_file$("Save Image As", default_path$, "Image files|*.png|*.bmp|*.jpg|*.gif|*.tga|*.hdr|*.ico|*.qoi", 0, "", ".png")
+    DIM saExt AS STRING
+    saExt = _IIF(TM_io_slot% > 0, ".ans", ".png") ' (the TEXTMODE type is listed first then)
+    filename$ = DRAW_save_file$("Save Image As", default_path$, SAVE_dialog_filters$, 0, "", saExt)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE ' Clear buffers and center mouse
 
@@ -303,11 +339,21 @@ SUB SAVE_as ()
 
         ' Ensure file has an extension
         IF NOT SAVE_has_basename_extension%(filename$) THEN
-            filename$ = filename$ + ".png"
+            filename$ = filename$ + saExt
         END IF
 
         ' Refuse unwritable targets before building a composite we cannot write
         IF NOT SAVE_target_writable%(filename$) THEN EXIT SUB
+
+        ' A text-art name (.ans .asc .bin .txt ...): the TsaExtMODE layer as text art
+        IF TM_is_text_save_ext%(filename$) THEN
+            IF SAVE_text_write%(filename$) THEN
+                SAVE_set_document_file filename$
+                RECENT_add_file filename$
+                CANVAS_DIRTY% = FALSE
+            END IF
+            EXIT SUB
+        END IF
 
         ' A .draw name is DRAW's project format, which _SAVEIMAGE cannot encode
         ' (it picks an image codec by extension and has none for .draw, so it
@@ -325,6 +371,8 @@ SUB SAVE_as ()
             CANVAS_DIRTY% = FALSE
             EXIT SUB
         END IF
+
+        IF NOT SAVE_format_ok%(filename$, "Save Image As") THEN EXIT SUB
 
         ' Flatten all visible layers and save
         DIM flatImg2 AS LONG
@@ -380,10 +428,23 @@ END SUB
 ' This is CTRL-ALT-S behavior
 '
 SUB SAVE_selection ()
+    ' On a TEXTMODE layer (R4-51, Rick 2026-12-08: "export selection tool would
+    ' also export textmode if it is on textmode layer"): the selected cells - the
+    ' TEXTMODE block, else the cells under the marquee - can go out as text art.
+    DIM tmS AS INTEGER, tc1 AS INTEGER, tr1 AS INTEGER, tc2 AS INTEGER, tr2 AS INTEGER, haveTM AS INTEGER
+    DIM bx AS LONG, by AS LONG, bw AS LONG, bh AS LONG, haveBox AS INTEGER
+    haveBox = MARQUEE.ACTIVE _ANDALSO MARQUEE.INITIALIZED
+    IF haveBox THEN bx = MARQUEE.BOX.x: by = MARQUEE.BOX.y: bw = MARQUEE.BOX.w: bh = MARQUEE.BOX.h
+    haveTM = SAVE_tm_sel_cells%(tmS, tc1, tr1, tc2, tr2)
+    IF haveTM _ANDALSO haveBox = 0 THEN ' (the block alone: its pixels for an image export)
+        bx = TEXT_LAYER_DATA(tmS).startX + CLNG(tc1) * TM(tmS).cellW: bw = CLNG(tc2 - tc1 + 1) * TM(tmS).cellW
+        by = TEXT_LAYER_DATA(tmS).startY + CLNG(tr1) * TM(tmS).cellH: bh = CLNG(tr2 - tr1 + 1) * TM(tmS).cellH
+    END IF
+
     ' Check if we have an active marquee selection
     ' Nothing selected: pick the rectangle marquee and wait for one to be made -
     ' SAVE_selection_tick comes back here once it is (it used to just say no)
-    IF NOT MARQUEE.ACTIVE OR NOT MARQUEE.INITIALIZED THEN
+    IF (NOT MARQUEE.ACTIVE OR NOT MARQUEE.INITIALIZED) _ANDALSO haveTM = 0 THEN
         CMD_execute_action 112 ' the Marquee (rectangle)
         EXPORT_SEL_ARMED   = TRUE
         EXPORT_SEL_SIG     = AB_sel_sig$
@@ -415,7 +476,11 @@ SUB SAVE_selection ()
 
     ' Show save file dialog
     POINTER_hide_for_dialog
-    filename$ = DRAW_save_file$("Export Selection", default_path$, "Image files|*.png|*.bmp|*.jpg|*.gif|*.tga|*.hdr|*.ico|*.qoi", 0, "", ".png")
+    IF haveTM THEN
+        filename$ = DRAW_save_file$("Export Selection", default_path$, "TEXTMODE|*.ans|*.asc|*.bin|*.xb|*.txt|*.nfo|*.diz|*.seq|Image files|*.png|*.bmp|*.jpg|*.gif|*.tga|*.hdr|*.ico|*.qoi", 0, "", ".ans")
+    ELSE
+        filename$ = DRAW_save_file$("Export Selection", default_path$, "Image files|*.png|*.bmp|*.jpg|*.gif|*.tga|*.hdr|*.ico|*.qoi", 0, "", ".png")
+    END IF
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE ' Clear buffers and center mouse
     CURRENT_TOOL% = save_sel_prev_tool%
@@ -430,9 +495,23 @@ SUB SAVE_selection ()
 
         ' Ensure file has an extension
         IF NOT SAVE_has_basename_extension%(filename$) THEN
-            filename$ = filename$ + ".png"
+            filename$ = filename$ + _IIF(haveTM, ".ans", ".png")
         END IF
 
+        ' the cells as text art
+        IF haveTM _ANDALSO TM_is_text_save_ext%(filename$) THEN
+            IF NOT SAVE_target_writable%(filename$) THEN EXIT SUB
+            IF TM_export_cells%(tmS, tc1, tr1, tc2, tr2, filename$) = 0 THEN EXIT SUB
+            IF NOT SAVE_verify_written%(filename$) THEN EXIT SUB
+            POINTER_hide_for_dialog
+            DRAW_alert "Export Complete", "Selection exported to: " + filename$ + CHR$(10) + _
+                        "Size: " + _TRIM$(STR$(tc2 - tc1 + 1)) + "x" + _TRIM$(STR$(tr2 - tr1 + 1)) + " cells"
+            POINTER_show_after_dialog
+            MOUSE_cleanup_after_dialog TRUE
+            EXIT SUB
+        END IF
+
+        IF NOT SAVE_format_ok%(filename$, "Export Selection") THEN EXIT SUB
         ' Refuse unwritable targets before compositing the whole canvas twice
         IF NOT SAVE_target_writable%(filename$) THEN EXIT SUB
 
@@ -444,7 +523,7 @@ SUB SAVE_selection ()
         ' the content — and it only checked per-layer visible%, so a hidden GROUP
         ' with visible children still exported. Flatten handles apron offsets and
         ' group visibility / isolation / blend / opacity exactly like the renderer.
-        cropped_image& = _NEWIMAGE(MARQUEE.BOX.w, MARQUEE.BOX.h, 32)
+        cropped_image& = _NEWIMAGE(bw, bh, 32)
 
         DIM exportSrc AS LONG
         exportSrc& = LAYERS_flatten&
@@ -455,7 +534,7 @@ SUB SAVE_selection ()
         END IF
 
         ' If mask-based selection, only export masked pixels
-        IF MARQUEE.WAND_HAS_SELECTION AND MARQUEE.SELECTION_MASK < -1 THEN
+        IF haveBox _ANDALSO MARQUEE.WAND_HAS_SELECTION _ANDALSO MARQUEE.SELECTION_MASK < -1 THEN
             DIM exp_old_src    AS LONG, exp_old_dest AS LONG
             DIM exp_x          AS INTEGER, exp_y AS INTEGER
             DIM exp_cov        AS INTEGER, exp_px AS _UNSIGNED LONG
@@ -480,8 +559,7 @@ SUB SAVE_selection ()
             _DEST exp_old_dest&
         ELSE
             ' Rectangular selection: copy the box region from current layer
-            _PUTIMAGE (0, 0)-(MARQUEE.BOX.w - 1, MARQUEE.BOX.h - 1), exportSrc&, cropped_image&, _
-                      (MARQUEE.BOX.x, MARQUEE.BOX.y)-(MARQUEE.BOX.x + MARQUEE.BOX.w - 1, MARQUEE.BOX.y + MARQUEE.BOX.h - 1)
+            _PUTIMAGE (0, 0)-(bw - 1, bh - 1), exportSrc&, cropped_image&, (bx, by)-(bx + bw - 1, by + bh - 1)
         END IF
 
         ' Save the cropped image
@@ -496,13 +574,82 @@ SUB SAVE_selection ()
 
         POINTER_hide_for_dialog
         DRAW_alert "Export Complete", "Selection exported to: " + filename$ + CHR$(10) + _
-                    "Size: " + _TRIM$(STR$(MARQUEE.BOX.w)) + "x" + _TRIM$(STR$(MARQUEE.BOX.h)) + " pixels"
+                    "Size: " + _TRIM$(STR$(bw)) + "x" + _TRIM$(STR$(bh)) + " pixels"
         POINTER_show_after_dialog
         MOUSE_cleanup_after_dialog TRUE ' Clear buffers and center mouse
     END IF
 END SUB
 
 
+''
+' Export Selection's TEXTMODE cells (R4-51): the TEXTMODE layer in front
+' (TM_io_slot%) and its selected cells - the block while it is edited, else the
+' cells under the marquee. FALSE = not on a TEXTMODE layer, or nothing selected.
+FUNCTION SAVE_tm_sel_cells% (s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    s = TM_io_slot%
+    IF s = 0 THEN EXIT FUNCTION
+    IF TM_edit_slot% = s _ANDALSO TM_sel_rect%(s, c1, r1, c2, r2) THEN SAVE_tm_sel_cells% = TRUE: EXIT FUNCTION
+    IF MARQUEE.ACTIVE _ANDALSO MARQUEE.INITIALIZED _ANDALSO MARQUEE.BOX.w > 0 _ANDALSO MARQUEE.BOX.h > 0 THEN
+        DIM gx AS LONG, gy AS LONG ' (a marquee off the grid: no cells - the pixels go out)
+        gx = TEXT_LAYER_DATA(s).startX: gy = TEXT_LAYER_DATA(s).startY
+        IF MARQUEE.BOX.x >= gx + CLNG(TM(s).cols) * TM(s).cellW _ORELSE MARQUEE.BOX.x + MARQUEE.BOX.w <= gx THEN EXIT FUNCTION
+        IF MARQUEE.BOX.y >= gy + CLNG(TM(s).rows) * TM(s).cellH _ORELSE MARQUEE.BOX.y + MARQUEE.BOX.h <= gy THEN EXIT FUNCTION
+        TM_cell_at s, MARQUEE.BOX.x, MARQUEE.BOX.y, c1, r1
+        TM_cell_at s, MARQUEE.BOX.x + MARQUEE.BOX.w - 1, MARQUEE.BOX.y + MARQUEE.BOX.h - 1, c2, r2
+        SAVE_tm_sel_cells% = (c2 >= c1 _ANDALSO r2 >= r1)
+    END IF
+END FUNCTION
+
+
+''
+' File > Save / Save As's file types. With a TEXTMODE layer in the document a
+' TEXTMODE type is listed too: first when the current layer is one
+' (TM_io_slot%), else after the images.
+'
+FUNCTION SAVE_dialog_filters$
+    DIM img AS STRING, txt AS STRING
+    img = "Image files|*.png|*.bmp|*.jpg|*.gif|*.tga|*.hdr|*.ico|*.qoi"
+    txt = "TEXTMODE|*.ans|*.asc|*.bin|*.xb|*.txt|*.nfo|*.diz|*.seq"
+    IF TM_save_slot% = 0 THEN
+        SAVE_dialog_filters$ = img
+    ELSEIF TM_io_slot% > 0 THEN
+        SAVE_dialog_filters$ = txt + "|" + img
+    ELSE
+        SAVE_dialog_filters$ = img + "|" + txt
+    END IF
+END FUNCTION
+
+''
+' Write the document's TEXTMODE layer (TM_save_slot%) to filePath as text art,
+' by its extension (TM_export_file%). Says so when there is no TEXTMODE layer.
+' Other layers are not in a text file: the status line says so. TRUE when
+' written.
+'
+FUNCTION SAVE_text_write% (filePath AS STRING)
+    DIM f AS STRING, ts AS INTEGER, li AS INTEGER, others AS INTEGER
+    f$ = filePath$
+    ts% = TM_save_slot%
+    IF ts% = 0 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "SAVE", "There is no TEXTMODE layer to save as text art." + CHR$(10) + "Use PNG, BMP, JPG, GIF, TGA, HDR, ICO or QOI for pictures."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT FUNCTION
+    END IF
+    IF NOT SAVE_target_writable%(f$) THEN EXIT FUNCTION
+    IF TM_export_file%(ts%, f$) = 0 THEN EXIT FUNCTION
+    IF NOT SAVE_verify_written%(f$) THEN EXIT FUNCTION
+    TM_LAST_EXPORT(ts%) = f$
+    FOR li% = 1 TO LAYER_COUNT%
+        IF LAYERS(li%).textDataIdx% <> ts% THEN others% = others% + 1
+    NEXT li%
+    IF others% > 0 THEN
+        STATUS_flash "Saved " + RECENT_extract_filename$(f$) + " (text art from layer " + RTRIM$(LAYERS(TM_slot_layer%(ts%)).label) + "; other layers are not in it - a .draw keeps them)"
+    ELSE
+        STATUS_flash "Saved " + RECENT_extract_filename$(f$) + " (text art)"
+    END IF
+    SAVE_text_write% = TRUE
+END FUNCTION
 ''
 ' Record which file the open document is. Every open and save path goes through
 ' here so the two names always agree:
@@ -511,6 +658,8 @@ END SUB
 '                    flatten target (Ctrl+Alt+Shift+S)
 '   anything else    image only: Ctrl+S writes a .draw beside it or the file
 '                    itself (CFG.SAVE_DRAW_SIDECAR); flatten writes the file
+'   text art         (.ans .asc .bin .xb .txt .nfo .diz .seq, with a TEXTMODE layer)
+'                    Ctrl+S writes the layer back as text art (SAVE_text_write%)
 '
 ' @param filePath STRING full path of the document's file ("" = untitled)
 '
@@ -580,6 +729,22 @@ FUNCTION SAVE_can_write_format% (filePath AS STRING)
         CASE ELSE
             SAVE_can_write_format% = FALSE
     END SELECT
+END FUNCTION
+
+
+''
+' A typed image name's format, checked before writing: FALSE (after saying so)
+' when _SAVEIMAGE has no codec for it - it would write "<name>.<ext>.png" and the
+' written-check would then report SAVE FAILED for "<name>.<ext>" (Rick
+' 2026-12-07). Flatten & Save says the same thing.
+'
+FUNCTION SAVE_format_ok% (filePath AS STRING, what AS STRING)
+    IF SAVE_can_write_format%(filePath$) THEN SAVE_format_ok% = TRUE: EXIT FUNCTION
+    POINTER_hide_for_dialog
+    DRAW_alert what$, "DRAW cannot write ." + SAVE_extension$(filePath$) + " files here. Use PNG, BMP, JPG, GIF, TGA, HDR, ICO or QOI" + _
+        _IIF(LCASE$(SAVE_extension$(filePath$)) = "draw", " (a .draw project: File > Save As).", ".")
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
 END FUNCTION
 
 

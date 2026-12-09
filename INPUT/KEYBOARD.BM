@@ -2127,7 +2127,7 @@ FUNCTION KEYBOARD_handle_text_tool% (keypress AS STRING)
             CASE 27        ' ESC - close dropdowns first, or cancel text entry
                 IF TEXT_BAR.fontDropdownOpen% OR TEXT_BAR.sizeDropdownOpen% THEN
                     TEXT_BAR_close_dropdowns
-                    SCENE_invalidate: GUI_NEEDS_REDRAW% = TRUE
+                    CALL SCENE_invalidate: GUI_NEEDS_REDRAW% = TRUE
                 ELSE
                     TEXT_cancel
                 END IF
@@ -3254,9 +3254,9 @@ SUB KEYBOARD_input_handler ()
     ' the text bar's font / size / style lists (with no text box being edited
     ' the text tool's own Esc never ran, so the list stayed open and ate the
     ' next click - dock-textbar.sh)
-    IF (TEXT_BAR.fontDropdownOpen% _ORELSE TEXT_BAR.sizeDropdownOpen% _ORELSE TEXT_BAR.styleDropdownOpen%) _ANDALSO _KEYDOWN(27) THEN
+    IF TEXT_BAR_dd_open% _ANDALSO _KEYDOWN(27) THEN ' (the TEXTMODE list too: GUI/TEXTMODE-BAR)
         TEXT_BAR_close_dropdowns
-        SCENE_invalidate: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        CALL SCENE_invalidate: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
         EXIT SUB
     END IF
     IF ANIM_LB.menuOpen _ANDALSO _KEYDOWN(27) THEN ' the lightbox's menus (loop, strip, X-sheet rows): Esc closes them too
@@ -3329,6 +3329,10 @@ SUB KEYBOARD_input_handler ()
     ' INKEY$ even though the real shortcut handling below uses _KEYDOWN(). Drain the
     ' keyboard buffer before any INKEY$-driven tool/color handlers so modifier presses
     ' cannot masquerade as ESC/Z/Y/etc. when the user is only holding modifiers.
+    ' TEXTMODE: a TEXTMODE layer being edited takes the keys - its Alt+X is not
+    ' EXIT (Rick 2026-12-06), Alt+arrows are not kerning (TOOLS/TEXTMODE-EDIT)
+    IF TM_keyboard% THEN EXIT SUB
+
     IF MODIFIERS.ctrl% OR MODIFIERS.alt% THEN
         ' === ALT+O / ALT+X: Open .DRAW project file / Exit ===
         ' Check BEFORE draining _KEYHIT — on macOS, quick Alt+key taps release
@@ -3703,11 +3707,12 @@ SUB KEYBOARD_input_handler_loop ()
         MENU_BAR.altWasDown% = FALSE
     END IF
     
-    ' ALT+X (no CTRL): Exit application
+    ' ALT+X (no CTRL): Exit application - not while a TEXTMODE layer is edited,
+    ' where Alt+X flips the block / swaps FG and BG (Rick 2026-12-06)
     STATIC DRW_KEY_X_LAST AS INTEGER
     DIM drwKeyXNow        AS INTEGER
     drwKeyXNow% = _KEYDOWN(120) OR _KEYDOWN(88) ' lowercase x or uppercase X
-    IF drwIsAlt% AND NOT drwIsCtrl% AND drwKeyXNow% AND NOT DRW_KEY_X_LAST% THEN
+    IF drwIsAlt% AND NOT drwIsCtrl% AND drwKeyXNow% AND NOT DRW_KEY_X_LAST% _ANDALSO TM_edit_slot% = 0 THEN
         CMD_execute_action 212
         MENU_BAR.altTapped%  = FALSE
         MENU_BAR.altWasDown% = FALSE

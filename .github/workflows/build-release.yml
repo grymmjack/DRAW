@@ -255,7 +255,7 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path "DRAW.exe")) { Write-Error "DRAW.exe was not produced"; exit 1 }
-          $packageDir = "DRAW-package"
+          $packageDir = Join-Path $PWD.Path "DRAW-package"   # absolute: the .NET copies below resolve against the process cwd, not $PWD
           New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
 
           # Base excludes + .qb64pe-ignore (skip # comments / blanks). Mirrors the
@@ -288,12 +288,13 @@ jobs:
               $relativePath = $_.FullName.Substring($PWD.Path.Length + 1)
               if (-not (Test-ShouldExclude $relativePath $_.Name $excludePatterns)) {
                 $destPath = Join-Path $packageDir $relativePath
+                # .NET calls, not Test-Path / New-Item / Copy-Item: those read [ ] in a
+                # file name ("Apple ][e.png") as a wildcard and fail the whole step
                 if ($_.PSIsContainer) {
-                  if (-not (Test-Path $destPath)) { New-Item -ItemType Directory -Force -Path $destPath | Out-Null }
+                  [System.IO.Directory]::CreateDirectory($destPath) | Out-Null
                 } else {
-                  $destDir = Split-Path $destPath -Parent
-                  if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Force -Path $destDir | Out-Null }
-                  Copy-Item $_.FullName -Destination $destPath -Force
+                  [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($destPath)) | Out-Null
+                  [System.IO.File]::Copy($_.FullName, $destPath, $true)
                 }
               }
             }
@@ -301,9 +302,12 @@ jobs:
           Copy-Item "DRAW.exe" -Destination "$packageDir/" -Force
           # Drop empty dirs left behind by the exclusions
           Get-ChildItem -Path $packageDir -Recurse -Directory |
-            Where-Object { (Get-ChildItem $_.FullName -Force | Measure-Object).Count -eq 0 } |
-            Sort-Object -Property FullName -Descending | Remove-Item -Force
-          Compress-Archive -Path "$packageDir\*" -DestinationPath "DRAW-win-x64.zip" -Force
+            Where-Object { (Get-ChildItem -LiteralPath $_.FullName -Force | Measure-Object).Count -eq 0 } |
+            Sort-Object -Property FullName -Descending | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+          # Compress-Archive treats [ ] in file names as wildcards too: zip with .NET instead
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          if (Test-Path "DRAW-win-x64.zip") { Remove-Item "DRAW-win-x64.zip" -Force }
+          [System.IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $packageDir).Path, (Join-Path $PWD.Path "DRAW-win-x64.zip"))
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

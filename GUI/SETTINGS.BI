@@ -25,7 +25,8 @@ CONST SETTINGS_TAB_DIRS       = 7
 CONST SETTINGS_TAB_BROWSER    = 8
 CONST SETTINGS_TAB_ANIMATION  = 9
 CONST SETTINGS_TAB_PEN        = 10 ' Pen Tablet + Pen Control (moved out of General 2026-11-17)
-CONST SETTINGS_TAB_COUNT      = 11
+CONST SETTINGS_TAB_TEXTMODE   = 11 ' TEXTMODE ART: SAUCE, external editors, defaults (2026-12-07)
+CONST SETTINGS_TAB_COUNT      = 12
 
 ' --- Layout Constants --------------------------------------------------------
 
@@ -62,6 +63,7 @@ TYPE SETTINGS_CTX
     tabScrollY8    AS INTEGER    ' Browser
     tabScrollY9    AS INTEGER    ' Animation
     tabScrollY10   AS INTEGER    ' Pen Control
+    tabScrollY11   AS INTEGER    ' TEXTMODE
     contentH       AS INTEGER    ' Total content height for active tab
     viewportH      AS INTEGER    ' Visible content viewport height
     contentX       AS INTEGER    ' Content area left X in dialog coords
@@ -90,6 +92,8 @@ DIM SHARED SETTINGS_QA_SECTION   AS STRING  ' QA: the last section marked, and i
 DIM SHARED SETTINGS_QA_SECTION_Y AS INTEGER
 DIM SHARED SETTINGS_QA_ANIM      AS STRING  ' QA: the Animation tab's shadow values (SETANIM line)
 DIM SHARED SETTINGS_QA_PSCALE    AS STRING  ' QA: Panel Scale's SET ALL box + every panel's Scale (SETPS line)
+DIM SHARED SETTINGS_QA_TM        AS STRING  ' QA: the TEXTMODE tab's values (SETTM line)
+DIM SHARED SETTINGS_QA_TMB       AS STRING  ' QA: its clickable boxes, content px (SETTMB key x y w h lines, made window px in the dump)
 DIM SHARED SETTINGS_QA_CLIPX     AS INTEGER ' QA: the content clip's origin in the window (SETPS box -> window px)
 DIM SHARED SETTINGS_QA_CLIPY     AS INTEGER
 CONST SETTINGS_PSCALE_N = 25                ' Panel Scale's panels (SETTINGS_pscale! / SETTINGS_pscale_put)

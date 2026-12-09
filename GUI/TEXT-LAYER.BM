@@ -31,6 +31,7 @@ FUNCTION TEXT_LAYER_alloc% ()
             TEXT_LAYER_DATA(i%).outlineCharCount = 0
             TEXT_LAYER_DATA(i%).shadowCharCount  = 0
             TL_LINE_BREAK(i%, 0)                 = 0     ' First line starts at char 0
+            TM_img_free i%: TM_off i%                    ' a plain text layer until made TEXTMODE
             TEXT_LAYER_alloc%                    = i%
             EXIT FUNCTION
         END IF
@@ -46,6 +47,7 @@ SUB TEXT_LAYER_free (idx%)
     IF idx% < 1 OR idx% > TEXT_LAYER_POOL_SIZE THEN EXIT SUB
     IF NOT TEXT_LAYER_DATA(idx%).used THEN EXIT SUB
 
+    TM_img_free idx%: TM_off idx% ' no longer a TEXTMODE grid
     TEXT_LAYER_DATA(idx%).used             = FALSE
     TEXT_LAYER_DATA(idx%).charCount        = 0
     TEXT_LAYER_DATA(idx%).lineCount        = 0
@@ -403,6 +405,9 @@ SUB TEXT_LAYER_render (idx%, destImg&, apOffX%, apOffY%)
     clrMem = _MEMIMAGE(destImg&)
     _MEMFILL clrMem, clrMem.OFFSET, clrMem.SIZE, 0 AS _UNSIGNED LONG
     _MEMFREE clrMem
+
+    ' A TEXTMODE layer is its cell grid (TOOLS/TEXTMODE-EDIT.BM)
+    IF TM_ok%(idx%) THEN TM_render idx%, destImg&, apOffX%, apOffY%: _DEST oldDest&: EXIT SUB
 
     ' Nothing to draw if no characters, but destination was already cleared above
     IF TEXT_LAYER_DATA(idx%).charCount = 0 THEN _DEST oldDest&: EXIT SUB
@@ -1973,6 +1978,8 @@ FUNCTION TEXT_LAYER_serialize$ (tdIdx%)
         d$ = d$ + MKI$(TL_LINE_BREAK(tdIdx%, ln%))
         d$ = d$ + MKI$(TL_LEADING(tdIdx%, ln%))
     NEXT ln%
+    d$ = d$ + TM_serialize$(tdIdx%) ' a TEXTMODE layer's grid ("TM02", TOOLS/TEXTMODE; "" for any other)
+    d$ = d$ + TEXT_LAYER_font_names$(tdIdx%) ' "TFN1": the names of the font indices above
 
     TEXT_LAYER_serialize$ = d$
 END FUNCTION
@@ -2068,4 +2075,57 @@ SUB TEXT_LAYER_deserialize (tdIdx%, d$)
         TL_LINE_BREAK(tdIdx%, ln%) = CVI(MID$(d$, dPos&, 2)) : dPos& = dPos& + 2
         TL_LEADING(tdIdx%, ln%)    = CVI(MID$(d$, dPos&, 2)) : dPos& = dPos& + 2
     NEXT ln%
+
+    ' TEXTMODE: the grid block after the stream (none: the slot is plain text)
+    DIM tmNext AS LONG
+    tmNext& = TM_deserialize&(tdIdx%, d$, dPos&)
+    IF tmNext& = 0 THEN TM_img_free tdIdx%: tmNext& = dPos&
+    TEXT_LAYER_font_names_apply tdIdx%, d$, tmNext&
+    TM_changed tdIdx%, 0, 0, 0, 0, TRUE
+END SUB
+
+
+''
+' The "TFN1" block that ends a TEXT_LAYER_serialize$ payload: count(2), then
+' per font index the slot uses (default + per character) idx(2), nameLen(2),
+' the display name. An undo kept across a font list rescan (an imported font
+' re-sorts FONT_LIST) then restores the font by name, not by a stale index.
+FUNCTION TEXT_LAYER_font_names$ (tdIdx%)
+    DIM u AS STRING, c AS INTEGER, i AS INTEGER, o AS STRING, nm AS STRING
+    DRW_font_note u, TEXT_LAYER_DATA(tdIdx%).fontIdx
+    FOR c = 0 TO _MIN(TEXT_LAYER_DATA(tdIdx%).charCount, TEXT_LAYER_MAX_CHARS) - 1
+        DRW_font_note u, TL_FONT_IDX(tdIdx%, c)
+    NEXT c
+    o = "TFN1" + MKI$(LEN(u) \ 2)
+    FOR i = 1 TO LEN(u) STEP 2
+        nm = RTRIM$(FONT_LIST(CVI(MID$(u, i, 2))).displayName)
+        o = o + MID$(u, i, 2) + MKI$(LEN(nm)) + nm
+    NEXT i
+    TEXT_LAYER_font_names$ = o
+END FUNCTION
+
+
+''
+' Read a "TFN1" block at position p of d$ (none there: nothing to do) and
+' re-point slot tdIdx%'s font indices by name (a font that is gone: QB64 8x16).
+SUB TEXT_LAYER_font_names_apply (tdIdx%, d$, p AS LONG)
+    DIM q AS LONG, n AS INTEGER, i AS INTEGER, old AS INTEGER, ln AS INTEGER, nw AS INTEGER, fb AS INTEGER, m AS STRING, c AS INTEGER
+    IF p < 1 _ORELSE MID$(d$, p, 4) <> "TFN1" THEN EXIT SUB
+    q = p + 4
+    IF q + 2 > LEN(d$) + 1 THEN EXIT SUB
+    n = CVI(MID$(d$, q, 2)): q = q + 2
+    fb = FONT_LIST_find_by_name%("QB64 8x16"): IF fb < 0 THEN fb = 0
+    FOR i = 1 TO n
+        IF q + 4 > LEN(d$) + 1 THEN EXIT SUB
+        old = CVI(MID$(d$, q, 2)): ln = CVI(MID$(d$, q + 2, 2)): q = q + 4
+        IF ln < 0 _ORELSE q + ln > LEN(d$) + 1 THEN EXIT SUB
+        nw = FONT_LIST_find_by_name%(MID$(d$, q, ln)): q = q + ln
+        IF nw < 0 THEN nw = fb
+        IF nw <> old THEN m = m + MKI$(old) + MKI$(nw)
+    NEXT i
+    IF LEN(m) = 0 THEN EXIT SUB
+    TEXT_LAYER_DATA(tdIdx%).fontIdx = DRW_font_mapped%(m, TEXT_LAYER_DATA(tdIdx%).fontIdx)
+    FOR c = 0 TO _MIN(TEXT_LAYER_DATA(tdIdx%).charCount, TEXT_LAYER_MAX_CHARS) - 1
+        TL_FONT_IDX(tdIdx%, c) = DRW_font_mapped%(m, TL_FONT_IDX(tdIdx%, c))
+    NEXT c
 END SUB

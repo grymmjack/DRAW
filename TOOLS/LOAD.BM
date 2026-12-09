@@ -33,7 +33,8 @@ SUB LOAD_image ()
     
     ' Show open file dialog
     POINTER_hide_for_dialog
-    filename$ = DRAW_open_file$("Open Image", default_path$, "All Supported|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|*.ase|*.aseprite|*.lbm|*.iff|*.ilbm|Images|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|Aseprite|*.ase|*.aseprite|DeluxePaint|*.lbm|*.iff|*.ilbm|All Files|*.*", 0)
+    ' (TEXTMODE: text art opens as an editable TEXTMODE layer - R4-44)
+    filename$ = DRAW_open_file$("Open Image", default_path$, "All Supported|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|*.ase|*.aseprite|*.lbm|*.iff|*.ilbm|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|Images|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|Aseprite|*.ase|*.aseprite|DeluxePaint|*.lbm|*.iff|*.ilbm|TEXTMODE|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|All Files|*.*", 0)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE ' Clear buffers and center mouse
     
@@ -62,12 +63,15 @@ SUB LOAD_image ()
             EXIT SUB
         END IF
 
-        ' Check for ANSI art (text or binary) by extension — render to a new document
-        IF ANS_is_ansi_ext%(filename$) THEN
-            ANS_load_file filename$
-            SOUND_play SND_NEW_FILE
-            RECENT_add_file filename$
-            SAVE_set_document_file filename$
+        ' Text art (ANSI family, binary text, .txt): a new document with the file
+        ' as an editable TEXTMODE layer (R4-44; File > Import ANSI still renders
+        ' it to pixels)
+        IF TM_is_text_art%(filename$) THEN
+            IF TM_open_document%(filename$) THEN
+                SOUND_play SND_NEW_FILE
+                RECENT_add_file filename$
+                SAVE_set_document_file filename$
+            END IF
             MOUSE_cleanup_after_dialog TRUE
             EXIT SUB
         END IF
@@ -91,7 +95,10 @@ END SUB
 ' Unlike LOAD_image, this doesn't clear the canvas first
 '
 SUB IMPORT_image ()
-    DIM filename AS STRING
+    DIM filename AS STRING, tmS AS INTEGER, filt AS STRING
+    ' onto a TEXTMODE layer (the edited one, else the current): a stamp of cells
+    ' (R4-50) - a text-art file's own, or a picture converted for the layer
+    tmS = TM_io_slot%
     
     ' Use per-operation last dir, then legacy fallbacks
     DIM default_path AS STRING
@@ -107,7 +114,13 @@ SUB IMPORT_image ()
     
     ' Show open file dialog
     POINTER_hide_for_dialog
-    filename$ = DRAW_open_file$("Import Image", default_path$, "All Supported|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|*.ase|*.aseprite|Images|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|Aseprite|*.ase|*.aseprite|All Files|*.*", 0)
+    IF tmS THEN
+        filt = "All Supported|*.ans|*.asc|*.bin|*.xb|*.xbin|*.tnd|*.adf|*.idf|*.pcb|*.ice|*.nfo|*.diz|*.txt|*.seq|*.petmate|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.tga|*.qoi|*.hdr|" + _
+               "TEXTMODE|*.ans|*.asc|*.bin|*.xb|*.xbin|*.tnd|*.adf|*.idf|*.pcb|*.ice|*.nfo|*.diz|*.txt|*.seq|*.petmate|Images|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.tga|*.qoi|*.hdr|All Files|*.*"
+    ELSE
+        filt = "All Supported|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|*.ase|*.aseprite|Images|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|Aseprite|*.ase|*.aseprite|All Files|*.*"
+    END IF
+    filename$ = DRAW_open_file$("Import Image", default_path$, filt, 0)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE ' Clear buffers and center mouse
     
@@ -118,6 +131,21 @@ SUB IMPORT_image ()
         LAST_DIRECTORY$      = CFG.LAST_DIR_IMPORT$
         CONFIG_save
         
+        ' a TEXTMODE layer: the cells as a stamp on it (R4-50)
+        IF tmS _ANDALSO TM_ok%(tmS) THEN
+            IF TM_is_text_art%(filename$) _ORELSE LCASE$(RIGHT$(filename$, 4)) = ".seq" THEN
+                IF TM_stamp_file%(tmS, filename$) = 0 THEN
+                    POINTER_hide_for_dialog
+                    DRAW_error "Import Error", "Could not read this file as text art: " + filename$
+                    POINTER_show_after_dialog
+                    MOUSE_cleanup_after_dialog TRUE
+                END IF
+                EXIT SUB
+            END IF
+            IF TC_stamp_picture%(tmS, filename$) THEN EXIT SUB
+            ' (not a picture _LOADIMAGE reads: PSD / Aseprite go on as before - new layers)
+        END IF
+
         ' Force placement mode for import (even for small images)
         ' Check for Aseprite files first — they need the custom loader
         IF FILE_ASE_is_aseprite_file%(filename$) THEN

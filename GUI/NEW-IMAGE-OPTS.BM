@@ -86,6 +86,11 @@ SUB NIO_init ()
     NIO_add "TEXT_SHADOW_COLOR", NIO_COLOR, 0, 0, "", "THE SHADOW'S COLOR. CLICK: PICK"
     NIO_add "TEXT_SHADOW_X", NIO_NUM, -10, 10, "", "THE SHADOW'S OFFSET X, -10 - 10 PX"
     NIO_add "TEXT_SHADOW_Y", NIO_NUM, -10, 10, "", "THE SHADOW'S OFFSET Y, -10 - 10 PX"
+    NIO_add "TEXTMODE", NIO_BOOL, 0, 1, "", "TEXTMODE: THE TEXT TOOL MAKES CELL-GRID TEXT LAYERS (ANSI / PETSCII ART)"
+    NIO_add "TEXTMODE_KIND", NIO_CHOICE, 0, 0, "ASCII|ANSI|PETSCII", "WHAT A TEXTMODE LAYER IS: PLAIN ASCII, ANSI (16 COLORS), OR PETSCII"
+    NIO_add "TEXTMODE_CANVAS", NIO_CHOICE, 0, 0, "80X25|80X50|40X25", "A TEXTMODE LAYER'S CELLS: COLUMNS X ROWS"
+    NIO_add "TEXTMODE_9PX", NIO_BOOL, 0, 1, "", "9PX: A TEXTMODE LAYER'S CELLS ARE 9 PIXELS WIDE (VGA TEXT: 80 COLUMNS = 720 PX)"
+    NIO_add "TEXTMODE_BG", NIO_CHOICE, 0, 0, "FREE|ONE|ECM", "PETSCII BG: FREE (ANY BG PER CELL), ONE (ONE SCREEN COLOR, $D021) OR ECM (4 SCREEN COLORS, 64 CHARACTERS)"
     ' VIEW (DRAW.cfg)
     NIO_add "WORKSPACE", NIO_LIST, 0, 0, "", "THE WORKSPACE TO SWITCH TO: PANELS, TOOLBOX, MENUS, KEYS (CTRL+SHIFT+W)"
     NIO_add "REF_IMAGE", NIO_FILE, 0, 0, "", "A REFERENCE IMAGE TO TRACE, FIT TO THE NEW CANVAS. CLICK: PICK. RIGHT-CLICK: NONE (CLEARS IT)"
@@ -93,6 +98,13 @@ SUB NIO_init ()
     NIO_add "REF_OPACITY", NIO_SLIDER, REFIMG_OPACITY_MIN%, REFIMG_OPACITY_MAX%, "", "THE REFERENCE IMAGE'S OPACITY, 5 - 100 %"
     NIO_add "CRT", NIO_BOOL, 0, 1, "", "THE CRT EFFECT: SCANLINES, PHOSPHOR, VIGNETTE, TINT (VIEW ONLY - NOT IN THE IMAGE)"
     NIO_add "CRT_SETTINGS", NIO_TEXT, 0, 0, "", "" ' (NIO_crt_get$: SETTINGS... sets it)
+    ' the Preview window (Rick 2026-12-07: a PabloDraw / Moebius view pane)
+    NIO_add "PREVIEW", NIO_BOOL, 0, 1, "", "SHOW THE PREVIEW WINDOW: THE WHOLE PICTURE BESIDE THE CANVAS (LIKE PABLODRAW / MOEBIUS)"
+    NIO_add "PREVIEW_DOCK", NIO_CHOICE, 0, 0, "DOCKED|FLOATING", "THE PREVIEW DOCKED (IN THE PANELS) OR A FLOATING WINDOW"
+    NIO_add "PREVIEW_ZOOM", NIO_CHOICE, 0, 0, "FIT|25%|50%|100%|200%|400%|800%", "THE PREVIEW'S ZOOM: FIT (THE WHOLE PICTURE) OR A LEVEL, CENTRED"
+    NIO_add "PREVIEW_FILL", NIO_CHOICE, 0, 0, "CHECKS|BLACK|WHITE", "WHAT SHOWS THROUGH TRANSPARENCY IN THE PREVIEW (BLACK FOR TEXTMODE)"
+    NIO_add "PREVIEW_AA", NIO_BOOL, 0, 1, "", "SMOOTH: ZOOMED OUT, THE PREVIEW AVERAGES THE PIXELS (ANSI SHADING STAYS READABLE)"
+    NIO_add "PREVIEW_FP", NIO_BOOL, 0, 1, "", "FOLLOW POINTER: THE PREVIEW MAGNIFIES WHERE THE POINTER IS (TEXTMODE TURNS IT OFF)"
 END SUB
 
 
@@ -250,12 +262,23 @@ FUNCTION NIO_live$ (k AS STRING)
         CASE "TEXT_SHADOW_COLOR": NIO_live$ = NEWIMG_hex8$(TEXT_BAR.shadowColor~&)
         CASE "TEXT_SHADOW_X": NIO_live$ = _TRIM$(STR$(TEXT_BAR.shadowOffsetX%))
         CASE "TEXT_SHADOW_Y": NIO_live$ = _TRIM$(STR$(TEXT_BAR.shadowOffsetY%))
+        CASE "TEXTMODE": NIO_live$ = _IIF(TMS.want, "1", "0")
+        CASE "TEXTMODE_KIND": NIO_live$ = NIO_tm_kind$(TMS.kind)
+        CASE "TEXTMODE_CANVAS": NIO_live$ = NIO_tm_canvas$(TMS.canvas)
+        CASE "TEXTMODE_9PX": NIO_live$ = _IIF(TMS.nineCol, "1", "0")
+        CASE "TEXTMODE_BG": NIO_live$ = TM_bgmode_label$(TMS.bgMode)
         CASE "WORKSPACE": NIO_live$ = LCASE$(WS_ACTIVE_ID)
         CASE "REF_IMAGE": IF REFIMG.IMAGE < -1 THEN NIO_live$ = REFIMG.FILENAME
         CASE "REF_SHOW": NIO_live$ = _IIF(REFIMG.IMAGE < -1 _ANDALSO REFIMG.VISIBLE <> 0, "1", "0")
         CASE "REF_OPACITY": NIO_live$ = _TRIM$(STR$(REFIMG.OPACITY))
         CASE "CRT": NIO_live$ = _IIF(CFG.CRT_ENABLED%, "1", "0")
         CASE "CRT_SETTINGS": NIO_live$ = NIO_crt_get$
+        CASE "PREVIEW": NIO_live$ = _IIF(PREVIEW.visible%, "1", "0")
+        CASE "PREVIEW_DOCK": NIO_live$ = _IIF(PREVIEW.docked%, "DOCKED", "FLOATING")
+        CASE "PREVIEW_ZOOM": NIO_live$ = NIO_pv_zoom$(PREVIEW.zoom!)
+        CASE "PREVIEW_FILL": NIO_live$ = NIO_pv_fill$(CFG.PREVIEW_FILL)
+        CASE "PREVIEW_AA": NIO_live$ = _IIF(CFG.PREVIEW_AA, "1", "0")
+        CASE "PREVIEW_FP": NIO_live$ = _IIF(PREVIEW.followPointer%, "1", "0")
         CASE ELSE: NIO_live$ = ""
     END SELECT
 END FUNCTION
@@ -305,6 +328,9 @@ FUNCTION NIO_factory$ (k AS STRING)
             IF i >= 0 _ANDALSO i < FONT_LIST_COUNT% THEN v = RTRIM$(FONT_LIST(i).displayName)
         CASE "FONT_SIZE": v = NIO_num_s$(_IIF(DLG_DEF_CFG.FONT_DEFAULT_SIZE% >= 4 _ANDALSO DLG_DEF_CFG.FONT_DEFAULT_SIZE% <= 128, DLG_DEF_CFG.FONT_DEFAULT_SIZE%, 8))
         CASE "TEXT_ALIGN": v = "LEFT"
+        CASE "TEXTMODE_KIND": v = "ANSI"
+        CASE "TEXTMODE_CANVAS": v = "80X25"
+        CASE "TEXTMODE_BG": v = "FREE"
         CASE "TEXT_OUTLINE_COLOR", "TEXT_SHADOW_COLOR": v = "000000FF"
         CASE "TEXT_OUTLINE_SIZE": v = "1"
         CASE "TEXT_SHADOW_X", "TEXT_SHADOW_Y": v = "2"
@@ -313,6 +339,12 @@ FUNCTION NIO_factory$ (k AS STRING)
         CASE "REF_OPACITY": v = NIO_num_s$(REFIMG_OPACITY_DEFAULT%)
         CASE "CRT": v = _IIF(DLG_DEF_CFG.CRT_ENABLED%, "1", "0")
         CASE "CRT_SETTINGS": v = NIO_crt_csv$(DLG_DEF_CFG)
+        CASE "PREVIEW": v = _IIF(DLG_DEF_CFG.PREVIEW_VISIBLE%, "1", "0")
+        CASE "PREVIEW_DOCK": v = NIO_live$("PREVIEW_DOCK") ' (the workspace's: left as it is)
+        CASE "PREVIEW_ZOOM": v = NIO_pv_zoom$(DLG_DEF_CFG.PREVIEW_ZOOM!)
+        CASE "PREVIEW_FILL": v = NIO_pv_fill$(DLG_DEF_CFG.PREVIEW_FILL)
+        CASE "PREVIEW_AA": v = _IIF(DLG_DEF_CFG.PREVIEW_AA, "1", "0")
+        CASE "PREVIEW_FP": v = _IIF(DLG_DEF_CFG.PREVIEW_FOLLOW%, "1", "0")
         CASE ELSE: v = "0" ' (LINK, PIXEL_PERFECT, the pattern tile, fill adjust, the char grid / snap / map, Character Mode, every text style, REF_SHOW: off)
     END SELECT
     NIO_factory$ = v
@@ -501,7 +533,7 @@ SUB NIO_apply (s AS NEWIMG_SPEC)
         IF (NIO_get_num%(s, "CHAR_GRID") <> 0) <> (CHARMAP.charGridShow% <> 0) THEN
             CHARMAP_char_grid_toggle
         ELSEIF CHARMAP.charGridShow% THEN
-            CHARMAP_char_grid_update_size: CHARMAP_char_grid_draw
+            CALL CHARMAP_char_grid_update_size: CHARMAP_char_grid_draw
         END IF
     END IF
     IF NIO_is_set%(s, "CHAR_SNAP") THEN CHARMAP.charGridSnap% = (NIO_get_num%(s, "CHAR_SNAP") <> 0)
@@ -512,9 +544,64 @@ SUB NIO_apply (s AS NEWIMG_SPEC)
     IF gridDirty _ANDALSO GRID.imgHandle& < -1 THEN GRID_draw ' (the grid image holds its colour and opacity)
     IF chkDirty THEN TRANSPARENCY_invalidate
 
+    ' --- the Preview window (last: FIT needs the new canvas) ---
+    IF NIO_apply_preview%(s) THEN cfgDirty = TRUE
+
     IF cfgDirty THEN CONFIG_save
     GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE
 END SUB
+
+''
+' The Preview part of NIO_apply (Rick 2026-12-07): shown, docked / floating,
+' zoom (FIT or a level, centred), transparency fill, SMOOTH, FOLLOW POINTER - a
+' TEXTMODE setup turns FOLLOW POINTER off unless the preset says. TRUE when
+' DRAW.cfg changed.
+FUNCTION NIO_apply_preview% (s AS NEWIMG_SPEC)
+    DIM v AS STRING, ch AS INTEGER, i AS INTEGER
+    IF NIO_is_set%(s, "PREVIEW") THEN
+        IF (NIO_get_num%(s, "PREVIEW") <> 0) <> (PREVIEW.visible% <> 0) THEN PREVIEW_toggle
+        ch = TRUE
+    END IF
+    IF NIO_is_set%(s, "PREVIEW_DOCK") THEN
+        v = UCASE$(NIO_get$(s, "PREVIEW_DOCK"))
+        IF v = "DOCKED" _ANDALSO PREVIEW.docked% = 0 THEN DOCK_dock_back DP_PREVIEW
+        IF v = "FLOATING" _ANDALSO PREVIEW.docked% THEN DOCK_native_undock DP_PREVIEW, DOCK_LX + 40, 60
+        ch = TRUE
+    END IF
+    IF NIO_is_set%(s, "PREVIEW_FP") THEN
+        PREVIEW.followPointer% = (NIO_get_num%(s, "PREVIEW_FP") <> 0): CFG.PREVIEW_FOLLOW% = PREVIEW.followPointer%: ch = TRUE
+    ELSEIF TMS.want _ANDALSO PREVIEW.followPointer% THEN
+        PREVIEW.followPointer% = FALSE: CFG.PREVIEW_FOLLOW% = FALSE: ch = TRUE ' (TEXTMODE: the whole page, not a magnifier)
+    END IF
+    IF NIO_is_set%(s, "PREVIEW_FILL") THEN
+        v = UCASE$(NIO_get$(s, "PREVIEW_FILL"))
+        FOR i = 0 TO 2
+            IF v = NIO_pv_fill$(i) THEN CFG.PREVIEW_FILL = i: ch = TRUE
+        NEXT i
+    END IF
+    IF NIO_is_set%(s, "PREVIEW_AA") THEN CFG.PREVIEW_AA = (NIO_get_num%(s, "PREVIEW_AA") <> 0): ch = TRUE
+    IF NIO_is_set%(s, "PREVIEW_ZOOM") THEN
+        v = UCASE$(NIO_get$(s, "PREVIEW_ZOOM"))
+        IF v = "FIT" THEN PREVIEW_fit ELSE PREVIEW_center_at VAL(v) / 100
+        ch = TRUE
+    END IF
+    IF ch THEN PVAA_KEY = "": GUI_NEEDS_REDRAW% = TRUE
+    NIO_apply_preview% = ch
+END FUNCTION
+
+' The Preview's zoom / fill as the option's choice text.
+FUNCTION NIO_pv_zoom$ (z AS SINGLE)
+    DIM p AS INTEGER
+    p = INT(z * 100 + 0.5)
+    SELECT CASE p
+        CASE 25, 50, 100, 200, 400, 800: NIO_pv_zoom$ = _TRIM$(STR$(p)) + "%"
+        CASE ELSE: NIO_pv_zoom$ = "FIT"
+    END SELECT
+END FUNCTION
+
+FUNCTION NIO_pv_fill$ (f AS INTEGER)
+    NIO_pv_fill$ = _TRIM$(MID$("CHECKSBLACK WHITE ", _MAX(0, _MIN(2, f)) * 6 + 1, 6))
+END FUNCTION
 
 
 ''
@@ -569,7 +656,7 @@ SUB NIO_apply_tools (s AS NEWIMG_SPEC)
         v = NIO_mypaint_path$(NIO_get$(s, "MYPAINT_BRUSH"))
         IF LEN(v) THEN
             MYPAINT_init
-            IF MYPAINT_load%(v, TRUE) = 0 THEN _LOGWARN "NEW: MyPaint brush " + v + ": " + MYPAINT.err
+            IF MYPAINT_load%(v, TRUE) = 0 THEN _LOGWARN "NEW: MyPaint brush " + v + ": " + MYPAINT.errCode
         END IF
     END IF
     IF NIO_is_set%(s, "BRUSH_SIZE") THEN BRUSH_SIZE_set (NIO_get_num%(s, "BRUSH_SIZE") - 1) \ 2 + 1 ' (1, 3, 5 .. 101)
@@ -657,8 +744,39 @@ SUB NIO_apply_text (s AS NEWIMG_SPEC)
     IF NIO_is_set%(s, "CHAR_MODE") THEN
         IF (NIO_get_num%(s, "CHAR_MODE") <> 0) <> (CHARMAP.useChars% <> 0) THEN TEXT_BAR_toggle_char_mode
     END IF
+    ' TEXTMODE (after the font: on PETSCII the bar keeps a PET font, else shows C64 Pro)
+    DIM tmSet AS INTEGER, i AS INTEGER
+    IF NIO_is_set%(s, "TEXTMODE_KIND") THEN
+        FOR i = TM_KIND_ASCII TO TM_KIND_PETSCII
+            IF UCASE$(NIO_get$(s, "TEXTMODE_KIND")) = NIO_tm_kind$(i) THEN TMS.kind = i: tmSet = TRUE
+        NEXT i
+    END IF
+    IF NIO_is_set%(s, "TEXTMODE_CANVAS") THEN
+        FOR i = TM_CANVAS_80X25 TO TM_CANVAS_40X25
+            IF UCASE$(NIO_get$(s, "TEXTMODE_CANVAS")) = NIO_tm_canvas$(i) THEN TMS.canvas = i: tmSet = TRUE
+        NEXT i
+    END IF
+    IF tmSet THEN TMS.fontSel = TM_canvas_fontsel%(TMS.canvas)
+    IF NIO_is_set%(s, "TEXTMODE_9PX") THEN TMS.nineCol = (NIO_get_num%(s, "TEXTMODE_9PX") <> 0): tmSet = TRUE
+    IF NIO_is_set%(s, "TEXTMODE_BG") THEN
+        FOR i = TM_BG_FREE TO TM_BG_ECM
+            IF UCASE$(NIO_get$(s, "TEXTMODE_BG")) = TM_bgmode_label$(i) THEN TMS.bgMode = i
+        NEXT i
+    END IF
+    IF NIO_is_set%(s, "TEXTMODE") THEN TMS.want = (NIO_get_num%(s, "TEXTMODE") <> 0): tmSet = TRUE
+    IF tmSet _ANDALSO TMS.want THEN TM_bar_font_sync
     TEXT_BAR.needsRedraw% = TRUE
 END SUB
+
+''
+' TEXTMODE kind / canvas as the New Image option's choice text.
+FUNCTION NIO_tm_kind$ (k AS INTEGER)
+    NIO_tm_kind$ = _TRIM$(MID$("ASCII  ANSI   PETSCII", _MAX(0, _MIN(2, k)) * 7 + 1, 7))
+END FUNCTION
+
+FUNCTION NIO_tm_canvas$ (c AS INTEGER)
+    NIO_tm_canvas$ = MID$("80X2580X5040X25", _MAX(0, _MIN(2, c)) * 5 + 1, 5)
+END FUNCTION
 
 ''
 ' A font of the list picked at random (FONT: RANDOM; no TheDraw faces) - its
@@ -882,7 +1000,7 @@ END FUNCTION
 ' -----------------------------------------------------------------------------
 
 FUNCTION NIC_col_x% (c AS INTEGER)
-    NIC_col_x% = NEWIMG_COL_X0 + (c - 1) * (NEWIMG_COL_W + NEWIMG_COL_GAP)
+    NIC_col_x% = NEWIMG_COL_X0 + (c - 1) * (NEWIMG_CW + NEWIMG_COL_GAP)
 END FUNCTION
 
 ' the columns' visible area (dialog px)
@@ -941,7 +1059,7 @@ SUB NIC_header (t AS STRING)
     DIM i AS INTEGER
     IF NIC_CUR_Y > NEWIMG_LY + 6 - NIC_SCROLL THEN NIC_CUR_Y = NIC_CUR_Y + 5 ' (a gap before every header but the first)
     NIC_CUR_ROW = 0 ' (a control on the header line belongs to no row)
-    i = NIC_put%(NIC_HDR, "HDR:" + t, NIC_col_x%(NIC_CUR_COL) + 8, NIC_CUR_Y, NEWIMG_COL_W - 16, 13, t, "")
+    i = NIC_put%(NIC_HDR, "HDR:" + t, NIC_col_x%(NIC_CUR_COL) + 8, NIC_CUR_Y, NEWIMG_CW - 16, 13, t, "")
     NIC_ROW_Y = NIC_CUR_Y
     NIC_CUR_X = NIC_col_x%(NIC_CUR_COL) + NEWIMG_COL_FLDX
     NIC_CUR_Y = NIC_CUR_Y + 14
@@ -971,7 +1089,11 @@ END SUB
 ''
 ' Put a control on the current row, h px high, centred on the row; the next goes 4 px to its right.
 FUNCTION NIC_add% (kind AS INTEGER, nm AS STRING, w AS INTEGER, h AS INTEGER, lbl AS STRING, hint AS STRING)
-    DIM i AS INTEGER
+    DIM i AS INTEGER, ww AS INTEGER
+    ' past the column's right edge (a window too narrow for the columns to be as wide as
+    ' their rows, NEWIMG_fit_size): this and the rest of the row go on the next line
+    ww = w: IF kind = NIC_BUTTON _ANDALSO LEN(lbl) > 0 THEN ww = NIC_fit_w%(lbl, w)
+    IF NIC_CUR_COL > 0 _ANDALSO NIC_CUR_X > NIC_col_x%(NIC_CUR_COL) + NEWIMG_COL_FLDX _ANDALSO NIC_CUR_X + ww > NIC_col_x%(NIC_CUR_COL) + NEWIMG_CW - 8 THEN NIC_row ""
     i = NIC_put%(kind, nm, NIC_CUR_X, NIC_ROW_Y + (13 - h) \ 2, w, h, lbl, hint)
     IF i THEN NIC_CUR_X = NIC_CUR_X + NIC(i).w + 4 ELSE NIC_CUR_X = NIC_CUR_X + w + 4
     NIC_add% = i

@@ -628,6 +628,21 @@ SUB HISTORY_record_layer_lanes (layerId AS LONG, slot AS INTEGER, beforeSt AS ST
 END SUB
 
 ''
+' A TEXTMODE layer's editing session (TOOLS/TEXTMODE-EDIT): its text data
+' (TEXT_LAYER_serialize$ with the TM01 grid) before + after.
+SUB HISTORY_record_textmode (layerId AS LONG, slot AS INTEGER, beforeSt AS STRING, afterSt AS STRING, label AS STRING)
+    IF HISTORY_IN_PROGRESS% THEN EXIT SUB
+    DIM idx AS INTEGER
+    idx% = HISTORY_begin_record%(HISTORY_KIND_TEXTMODE, HISTORY_EXPORT_RASTER, label$)
+    IF idx% = 0 THEN EXIT SUB
+    HISTORY_RECORDS(idx%).primaryLayerId& = layerId&
+    HISTORY_RECORDS(idx%).slotIndex%      = slot%
+    HISTORY_PAYLOADS(idx%)               = MKL$(LEN(beforeSt$)) + beforeSt$ + afterSt$
+    HISTORY_RECORDS(idx%).payloadLength& = LEN(HISTORY_PAYLOADS(idx%))
+    HISTORY_commit_record idx%
+END SUB
+
+''
 ' Internal helper that records a shape operation (line, rect, or ellipse).
 ' Creates a history record with before/after images and shape coordinates.
 ' @param kind INTEGER Record kind (HISTORY_KIND_LINE, _RECT, or _ELLIPSE)
@@ -644,6 +659,7 @@ END SUB
 '
 SUB HISTORY_record_shape_common (kind AS INTEGER, layerId AS LONG, layerSlot AS INTEGER, x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS INTEGER, drawColor AS _UNSIGNED LONG, flags AS LONG, beforeImg AS LONG, label AS STRING)
     DIM idx AS INTEGER
+    IF TM_hb_commit%(layerSlot%, beforeImg&, label$) THEN EXIT SUB ' (a TEXTMODE layer: the stroke becomes half-blocks, TOOLS/TEXTMODE-HB)
 
     idx% = HISTORY_begin_record%(kind%, HISTORY_EXPORT_DIRECT, label$)
     IF idx% = 0 THEN
@@ -722,7 +738,7 @@ SUB HISTORY_capture_layer_payload (recordIndex AS INTEGER, layerSlot AS INTEGER)
     IF layerSlot% < 1 OR layerSlot% > MAX_LAYERS THEN EXIT SUB
     IF LAYERS(layerSlot%).imgHandle& = 0 THEN EXIT SUB
 
-    HISTORY_RECORDS(recordIndex%).oldName$        = LAYERS(layerSlot%).name$
+    HISTORY_RECORDS(recordIndex%).oldName$        = LAYERS(layerSlot%).label$
     HISTORY_RECORDS(recordIndex%).oldOpacity%     = LAYERS(layerSlot%).opacity%
     HISTORY_RECORDS(recordIndex%).oldVisible%     = LAYERS(layerSlot%).visible%
     HISTORY_RECORDS(recordIndex%).oldOpacityLock% = LAYERS(layerSlot%).opacityLock%
@@ -802,7 +818,7 @@ FUNCTION HISTORY_create_layer_from_record% (recordIndex AS INTEGER, targetZ AS I
     LAYERS(slotIndex%).visible%        = HISTORY_RECORDS(recordIndex%).oldVisible%
     LAYERS(slotIndex%).isSelected%     = FALSE
     LAYERS(slotIndex%).lastSelected%   = FALSE
-    LAYERS(slotIndex%).name$           = HISTORY_RECORDS(recordIndex%).oldName$
+    LAYERS(slotIndex%).label$           = HISTORY_RECORDS(recordIndex%).oldName$
     LAYERS(slotIndex%).opacity%        = HISTORY_RECORDS(recordIndex%).oldOpacity%
     LAYERS(slotIndex%).opacityLock%    = HISTORY_RECORDS(recordIndex%).oldOpacityLock%
     LAYERS(slotIndex%).blendMode%      = HISTORY_RECORDS(recordIndex%).oldBlendMode%
@@ -894,7 +910,7 @@ SUB HISTORY_delete_layer_by_slot (layerIndex AS INTEGER)
     LAYERS(layerIndex%).visible%         = FALSE
     LAYERS(layerIndex%).isSelected%      = FALSE
     LAYERS(layerIndex%).lastSelected%    = FALSE
-    LAYERS(layerIndex%).name$            = ""
+    LAYERS(layerIndex%).label$            = ""
     LAYERS(layerIndex%).opacity%         = 255
     LAYERS(layerIndex%).opacityLock%     = FALSE
     LAYERS(layerIndex%).blendMode%       = BLEND_NORMAL
@@ -1148,6 +1164,7 @@ END SUB
 '
 SUB HISTORY_record_line (layerId AS LONG, layerSlot AS INTEGER, x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS INTEGER, drawColor AS _UNSIGNED LONG, flags AS LONG, beforeImg AS LONG, label AS STRING, brushHw AS INTEGER)
     DIM idx AS INTEGER
+    IF TM_hb_commit%(layerSlot%, beforeImg&, label$) THEN EXIT SUB ' (a TEXTMODE layer: the stroke becomes half-blocks, TOOLS/TEXTMODE-HB)
     idx% = HISTORY_begin_record%(HISTORY_KIND_LINE, HISTORY_EXPORT_DIRECT, label$)
     IF idx% = 0 THEN
         SAFE_FREEIMAGE beforeImg&
@@ -1217,6 +1234,7 @@ END SUB
 '
 SUB HISTORY_record_polyline (layerId AS LONG, layerSlot AS INTEGER, drawColor AS _UNSIGNED LONG, flags AS LONG, beforeImg AS LONG, pointCount AS INTEGER, pointsX() AS INTEGER, pointsY() AS INTEGER, label AS STRING)
     DIM idx AS INTEGER
+    IF TM_hb_commit%(layerSlot%, beforeImg&, label$) THEN EXIT SUB ' (a TEXTMODE layer: the stroke becomes half-blocks, TOOLS/TEXTMODE-HB)
 
     idx% = HISTORY_begin_record%(HISTORY_KIND_POLYLINE, HISTORY_EXPORT_EXPANDED, label$)
     IF idx% = 0 THEN
@@ -1254,6 +1272,7 @@ END SUB
 '
 SUB HISTORY_record_fill (layerId AS LONG, layerSlot AS INTEGER, drawColor AS _UNSIGNED LONG, flags AS LONG, beforeImg AS LONG, seedX AS INTEGER, seedY AS INTEGER, label AS STRING)
     DIM idx AS INTEGER
+    IF TM_hb_commit%(layerSlot%, beforeImg&, label$) THEN EXIT SUB ' (a TEXTMODE layer: the stroke becomes half-blocks, TOOLS/TEXTMODE-HB)
 
     idx% = HISTORY_begin_record%(HISTORY_KIND_FILL, HISTORY_EXPORT_EXPANDED, label$)
     IF idx% = 0 THEN
@@ -1285,6 +1304,7 @@ END SUB
 '
 SUB HISTORY_record_brush (layerId AS LONG, layerSlot AS INTEGER, drawColor AS _UNSIGNED LONG, flags AS LONG, beforeImg AS LONG, label AS STRING)
     DIM idx AS INTEGER
+    IF TM_hb_commit%(layerSlot%, beforeImg&, label$) THEN EXIT SUB ' (a TEXTMODE layer: the stroke becomes half-blocks, TOOLS/TEXTMODE-HB)
 
     idx% = HISTORY_begin_record%(HISTORY_KIND_BRUSH, HISTORY_EXPORT_EXPANDED, label$)
     IF idx% = 0 THEN
@@ -1465,12 +1485,8 @@ END SUB
 ' @param canvasH LONG Canvas height in pixels (for image serialization)
 '
 SUB HISTORY_save_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG)
-    DIM i                     AS INTEGER, x AS LONG, y AS LONG
+    DIM i                     AS INTEGER
     DIM hasImage              AS INTEGER
-    DIM c                     AS _UNSIGNED LONG
-    DIM oldSrc                AS LONG
-    DIM payloadChar           AS STRING * 1
-    DIM payloadIndex          AS LONG
     DIM savedCount            AS INTEGER
     DIM savedCurrent          AS INTEGER
     DIM savedNextSeq          AS LONG
@@ -1501,6 +1517,7 @@ SUB HISTORY_save_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG)
     DIM savedPayloadOffset    AS LONG
     DIM savedPayloadLength    AS LONG
     DIM savedLabel            AS STRING * 32
+    DIM payloadStr            AS STRING
 
     PUT #fh%, , NEXT_LAYER_HISTORY_ID&
     savedCount%   = HISTORY.count%
@@ -1570,39 +1587,78 @@ SUB HISTORY_save_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG)
         hasImage% = (HISTORY_RECORDS(i%).img& < -1)
         PUT #fh%, , hasImage%
         IF hasImage% THEN
-            oldSrc& = _SOURCE
-            _SOURCE HISTORY_RECORDS(i%).img&
-            FOR y& = 0 TO canvasH& - 1
-                FOR x& = 0 TO canvasW& - 1
-                    c~& = POINT(x&, y&)
-                    PUT #fh%, , c~&
-                NEXT x&
-            NEXT y&
-            _SOURCE oldSrc&
+            HISTORY_put_pixels fh%, HISTORY_RECORDS(i%).img&, canvasW&, canvasH&
         END IF
 
         hasImage% = (HISTORY_RECORDS(i%).img2& < -1)
         PUT #fh%, , hasImage%
         IF hasImage% THEN
-            oldSrc& = _SOURCE
-            _SOURCE HISTORY_RECORDS(i%).img2&
-            FOR y& = 0 TO canvasH& - 1
-                FOR x& = 0 TO canvasW& - 1
-                    c~& = POINT(x&, y&)
-                    PUT #fh%, , c~&
-                NEXT x&
-            NEXT y&
-            _SOURCE oldSrc&
+            HISTORY_put_pixels fh%, HISTORY_RECORDS(i%).img2&, canvasW&, canvasH&
         END IF
 
         PUT #fh%, , savedPayloadLength&
         IF savedPayloadLength& > 0 THEN
-            FOR payloadIndex& = 1 TO savedPayloadLength&
-                payloadChar$ = MID$(HISTORY_PAYLOADS(i%), payloadIndex&, 1)
-                PUT #fh%, , payloadChar$
-            NEXT payloadIndex&
+            ' one PUT (was a byte a PUT); a payload shorter than its length is padded
+            ' with spaces, as the old STRING * 1 writes of "" were
+            payloadStr$ = LEFT$(HISTORY_PAYLOADS(i%), savedPayloadLength&)
+            IF LEN(payloadStr$) < savedPayloadLength& THEN payloadStr$ = payloadStr$ + SPACE$(savedPayloadLength& - LEN(payloadStr$))
+            PUT #fh%, , payloadStr$
         END IF
     NEXT i%
+END SUB
+
+''
+' Write canvasW x canvasH pixels of a history image to #fh, a row at a time from
+' its memory: the BGRA bytes are what POINT + PUT ~& wrote a pixel at a time - that
+' loop stalled Ctrl+S for minutes on a 4096x4096 picture on Windows, where a 4-byte
+' PUT is not buffered (2026-12-09). An image that is not 32-bit or is smaller than
+' the canvas still goes a pixel at a time (POINT decides what lies outside it).
+'
+SUB HISTORY_put_pixels (fh AS INTEGER, img AS LONG, canvasW AS LONG, canvasH AS LONG)
+    DIM m AS _MEM, rowBuf AS STRING, y AS LONG, x AS LONG
+    DIM c AS _UNSIGNED LONG, oldSrc AS LONG, rowBytes AS _INTEGER64
+    IF _PIXELSIZE(img) = 4 _ANDALSO _WIDTH(img) >= canvasW _ANDALSO _HEIGHT(img) >= canvasH THEN
+        m = _MEMIMAGE(img)
+        rowBytes = _WIDTH(img) * 4
+        rowBuf$ = SPACE$(canvasW * 4)
+        FOR y = 0 TO canvasH - 1
+            _MEMGET m, m.OFFSET + y * rowBytes, rowBuf$
+            PUT #fh, , rowBuf$
+        NEXT y
+        _MEMFREE m
+    ELSE
+        oldSrc = _SOURCE
+        _SOURCE img
+        FOR y = 0 TO canvasH - 1
+            FOR x = 0 TO canvasW - 1
+                c = POINT(x, y)
+                PUT #fh, , c
+            NEXT x
+        NEXT y
+        _SOURCE oldSrc
+    END IF
+END SUB
+
+''
+' Read canvasW x canvasH pixels from #fh into a history image made at that size
+' (img < -1), a row at a time into its memory - the bytes as saved (a PSET a pixel
+' blended them onto the new transparent image: semi-transparent pixels came back
+' darker). img 0 (the image could not be made): skip the bytes.
+'
+SUB HISTORY_get_pixels (fh AS INTEGER, img AS LONG, canvasW AS LONG, canvasH AS LONG)
+    DIM m AS _MEM, rowBuf AS STRING, y AS LONG, rowBytes AS _INTEGER64
+    rowBytes = canvasW * 4
+    IF img < -1 THEN
+        m = _MEMIMAGE(img)
+        rowBuf$ = SPACE$(rowBytes)
+        FOR y = 0 TO canvasH - 1
+            GET #fh, , rowBuf$
+            _MEMPUT m, m.OFFSET + y * rowBytes, rowBuf$
+        NEXT y
+        _MEMFREE m
+    ELSE
+        SEEK #fh, SEEK(fh) + rowBytes * canvasH
+    END IF
 END SUB
 
 ''
@@ -1616,15 +1672,11 @@ END SUB
 ' @param formatVersion INTEGER DRW format version (controls payload reading behavior)
 '
 SUB HISTORY_load_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG, formatVersion AS INTEGER)
-    DIM i                      AS INTEGER, x AS LONG, y AS LONG
+    DIM i                      AS INTEGER
     DIM savedCount             AS INTEGER
     DIM savedCurrent           AS INTEGER
     DIM savedNextSeq           AS LONG
     DIM hasImage               AS INTEGER
-    DIM c                      AS _UNSIGNED LONG
-    DIM oldDest                AS LONG
-    DIM payloadChar            AS STRING * 1
-    DIM payloadIndex           AS LONG
     DIM loadedKind             AS INTEGER
     DIM loadedExportKind       AS INTEGER
     DIM loadedSequence         AS LONG
@@ -1652,6 +1704,7 @@ SUB HISTORY_load_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG, format
     DIM loadedPayloadOffset    AS LONG
     DIM loadedPayloadLength    AS LONG
     DIM loadedLabel            AS STRING * 32
+    DIM payloadStr             AS STRING
 
     HISTORY_clear
 
@@ -1729,48 +1782,16 @@ SUB HISTORY_load_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG, format
         HISTORY_RECORDS(i%).img& = 0
         IF hasImage% THEN
             HISTORY_RECORDS(i%).img& = _NEWIMAGE(canvasW&, canvasH&, 32)
-            IF HISTORY_RECORDS(i%).img& < -1 THEN
-                oldDest& = _DEST
-                _DEST HISTORY_RECORDS(i%).img&
-                FOR y& = 0 TO canvasH& - 1
-                    FOR x& = 0 TO canvasW& - 1
-                        GET #fh%, , c~&
-                        PSET (x&, y&), c~&
-                    NEXT x&
-                NEXT y&
-                _DEST oldDest&
-            ELSE
-                HISTORY_RECORDS(i%).img& = 0
-                FOR y& = 0 TO canvasH& - 1
-                    FOR x& = 0 TO canvasW& - 1
-                        GET #fh%, , c~&
-                    NEXT x&
-                NEXT y&
-            END IF
+            IF HISTORY_RECORDS(i%).img& >= -1 THEN HISTORY_RECORDS(i%).img& = 0
+            HISTORY_get_pixels fh%, HISTORY_RECORDS(i%).img&, canvasW&, canvasH&
         END IF
 
         GET #fh%, , hasImage%
         HISTORY_RECORDS(i%).img2& = 0
         IF hasImage% THEN
             HISTORY_RECORDS(i%).img2& = _NEWIMAGE(canvasW&, canvasH&, 32)
-            IF HISTORY_RECORDS(i%).img2& < -1 THEN
-                oldDest& = _DEST
-                _DEST HISTORY_RECORDS(i%).img2&
-                FOR y& = 0 TO canvasH& - 1
-                    FOR x& = 0 TO canvasW& - 1
-                        GET #fh%, , c~&
-                        PSET (x&, y&), c~&
-                    NEXT x&
-                NEXT y&
-                _DEST oldDest&
-            ELSE
-                HISTORY_RECORDS(i%).img2& = 0
-                FOR y& = 0 TO canvasH& - 1
-                    FOR x& = 0 TO canvasW& - 1
-                        GET #fh%, , c~&
-                    NEXT x&
-                NEXT y&
-            END IF
+            IF HISTORY_RECORDS(i%).img2& >= -1 THEN HISTORY_RECORDS(i%).img2& = 0
+            HISTORY_get_pixels fh%, HISTORY_RECORDS(i%).img2&, canvasW&, canvasH&
         END IF
 
         HISTORY_PAYLOADS(i%) = ""
@@ -1778,11 +1799,9 @@ SUB HISTORY_load_binary (fh AS INTEGER, canvasW AS LONG, canvasH AS LONG, format
             GET #fh%, , loadedPayloadLength&
             HISTORY_RECORDS(i%).payloadLength = loadedPayloadLength&
             IF loadedPayloadLength& > 0 THEN
-                HISTORY_PAYLOADS(i%) = SPACE$(loadedPayloadLength&)
-                FOR payloadIndex& = 1 TO loadedPayloadLength&
-                    GET #fh%, , payloadChar$
-                    MID$(HISTORY_PAYLOADS(i%), payloadIndex&, 1) = payloadChar$
-                NEXT payloadIndex&
+                payloadStr$ = SPACE$(loadedPayloadLength&)
+                GET #fh%, , payloadStr$
+                HISTORY_PAYLOADS(i%) = payloadStr$
             END IF
         ELSE
             HISTORY_RECORDS(i%).payloadLength = 0
@@ -2157,7 +2176,7 @@ FUNCTION HISTORY_create_layer_at_slot% (slotIndex AS INTEGER, targetZ AS INTEGER
     LAYERS(slotIndex%).visible%         = TRUE
     LAYERS(slotIndex%).isSelected%      = FALSE
     LAYERS(slotIndex%).lastSelected%    = FALSE
-    LAYERS(slotIndex%).name$            = ""
+    LAYERS(slotIndex%).label$            = ""
     LAYERS(slotIndex%).opacity%         = 255
     LAYERS(slotIndex%).opacityLock%     = FALSE
     LAYERS(slotIndex%).blendMode%       = BLEND_NORMAL
@@ -2190,7 +2209,7 @@ SUB HISTORY_record_layer_merge (topIndex AS INTEGER, bottomIndex AS INTEGER)
     HISTORY_RECORDS(recIdx%).secondaryLayerId& = LAYERS(bottomIndex%).historyId&
     HISTORY_RECORDS(recIdx%).slotIndex%        = topIndex%
     HISTORY_RECORDS(recIdx%).oldZIndex%        = LAYERS(topIndex%).zIndex%
-    HISTORY_RECORDS(recIdx%).oldName$          = LAYERS(topIndex%).name$
+    HISTORY_RECORDS(recIdx%).oldName$          = LAYERS(topIndex%).label$
     HISTORY_RECORDS(recIdx%).oldOpacity%       = LAYERS(topIndex%).opacity%
     HISTORY_RECORDS(recIdx%).oldVisible%       = LAYERS(topIndex%).visible%
     HISTORY_RECORDS(recIdx%).oldOpacityLock%   = LAYERS(topIndex%).opacityLock%
@@ -2246,7 +2265,7 @@ SUB HISTORY_record_layer_merge_visible (sortedLayers() AS INTEGER, sortCount AS 
         HISTORY_MV_DATA(mvSlot%, si%).visible%     = LAYERS(srcIdx%).visible%
         HISTORY_MV_DATA(mvSlot%, si%).opacityLock% = LAYERS(srcIdx%).opacityLock%
         HISTORY_MV_DATA(mvSlot%, si%).blendMode%   = LAYERS(srcIdx%).blendMode%
-        HISTORY_MV_DATA(mvSlot%, si%).name$        = LAYERS(srcIdx%).name$
+        HISTORY_MV_DATA(mvSlot%, si%).label$        = LAYERS(srcIdx%).label$
         IF LAYERS(srcIdx%).imgHandle& < -1 THEN
             HISTORY_MV_DATA(mvSlot%, si%).img& = _COPYIMAGE(LAYERS(srcIdx%).imgHandle&, 32)
         ELSE
@@ -2303,7 +2322,7 @@ SUB HISTORY_record_merge_group (groupIdx AS INTEGER, childBuf() AS INTEGER, chil
         HISTORY_MV_DATA(mgMvSlot%, mgI%).visible%        = LAYERS(mgSrcIdx%).visible%
         HISTORY_MV_DATA(mgMvSlot%, mgI%).opacityLock%    = LAYERS(mgSrcIdx%).opacityLock%
         HISTORY_MV_DATA(mgMvSlot%, mgI%).blendMode%      = LAYERS(mgSrcIdx%).blendMode%
-        HISTORY_MV_DATA(mgMvSlot%, mgI%).name$           = LAYERS(mgSrcIdx%).name$
+        HISTORY_MV_DATA(mgMvSlot%, mgI%).label$           = LAYERS(mgSrcIdx%).label$
         HISTORY_MV_DATA(mgMvSlot%, mgI%).parentGroupIdx% = LAYERS(mgSrcIdx%).parentGroupIdx%
         HISTORY_MV_DATA(mgMvSlot%, mgI%).parentGroupId&  = HISTORY_parent_slot_to_id&(LAYERS(mgSrcIdx%).parentGroupIdx%)
         HISTORY_MV_DATA(mgMvSlot%, mgI%).layerType%      = LAYERS(mgSrcIdx%).layerType%
@@ -2324,7 +2343,7 @@ SUB HISTORY_record_merge_group (groupIdx AS INTEGER, childBuf() AS INTEGER, chil
     HISTORY_MV_DATA(mgMvSlot%, mgTotal%).visible%        = LAYERS(groupIdx%).visible%
     HISTORY_MV_DATA(mgMvSlot%, mgTotal%).opacityLock%    = LAYERS(groupIdx%).opacityLock%
     HISTORY_MV_DATA(mgMvSlot%, mgTotal%).blendMode%      = LAYERS(groupIdx%).blendMode%
-    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).name$           = LAYERS(groupIdx%).name$
+    HISTORY_MV_DATA(mgMvSlot%, mgTotal%).label$           = LAYERS(groupIdx%).label$
     HISTORY_MV_DATA(mgMvSlot%, mgTotal%).parentGroupIdx% = LAYERS(groupIdx%).parentGroupIdx%
     HISTORY_MV_DATA(mgMvSlot%, mgTotal%).parentGroupId&  = HISTORY_parent_slot_to_id&(LAYERS(groupIdx%).parentGroupIdx%)
     HISTORY_MV_DATA(mgMvSlot%, mgTotal%).layerType%      = LAYERS(groupIdx%).layerType%
@@ -2431,7 +2450,7 @@ SUB HISTORY_undo ()
                 END IF
             CASE HISTORY_KIND_LAYER_RENAME
                 layerIndex% = HISTORY_find_layer_slot_by_id%(HISTORY_RECORDS(idx%).primaryLayerId&)
-                IF layerIndex% > 0 THEN LAYERS(layerIndex%).name$ = HISTORY_RECORDS(idx%).oldName$
+                IF layerIndex% > 0 THEN LAYERS(layerIndex%).label$ = HISTORY_RECORDS(idx%).oldName$
             CASE HISTORY_KIND_LINE, HISTORY_KIND_RECT, HISTORY_KIND_ELLIPSE, HISTORY_KIND_POLYLINE, HISTORY_KIND_FILL, HISTORY_KIND_BRUSH, HISTORY_KIND_TRANSFORM
                 HISTORY_apply_layer_snapshot HISTORY_RECORDS(idx%).primaryLayerId&, HISTORY_RECORDS(idx%).img&
                 ' "Symbol Move" records also carry old/new symbolOffset in x1/y1/x2/y2
@@ -2476,7 +2495,7 @@ SUB HISTORY_undo ()
                 DIM mergeUndoTopSlot  AS INTEGER
                 mergeUndoTopSlot% = HISTORY_create_layer_from_record%(idx%, HISTORY_RECORDS(idx%).oldZIndex%)
                 IF mergeUndoTopSlot% > 0 THEN
-                    LAYERS(mergeUndoTopSlot%).name$        = HISTORY_RECORDS(idx%).oldName$
+                    LAYERS(mergeUndoTopSlot%).label$        = HISTORY_RECORDS(idx%).oldName$
                     LAYERS(mergeUndoTopSlot%).opacity%     = HISTORY_RECORDS(idx%).oldOpacity%
                     LAYERS(mergeUndoTopSlot%).visible%     = HISTORY_RECORDS(idx%).oldVisible%
                     LAYERS(mergeUndoTopSlot%).opacityLock% = HISTORY_RECORDS(idx%).oldOpacityLock%
@@ -2501,7 +2520,7 @@ SUB HISTORY_undo ()
                         LAYERS(mvUndoResultIdx%).zIndex%          = 0
                         LAYERS(mvUndoResultIdx%).visible%         = FALSE
                         LAYERS(mvUndoResultIdx%).isSelected%      = FALSE
-                        LAYERS(mvUndoResultIdx%).name$            = ""
+                        LAYERS(mvUndoResultIdx%).label$            = ""
                         LAYERS(mvUndoResultIdx%).opacity%         = 255
                         LAYERS(mvUndoResultIdx%).opacityLock%     = FALSE
                         LAYERS(mvUndoResultIdx%).opacityCacheImg& = 0
@@ -2515,7 +2534,7 @@ SUB HISTORY_undo ()
                     mvUndoRestoreSlot% = HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).slotIndex%
                     mvUndoRestoreSlot% = HISTORY_create_layer_at_slot%(mvUndoRestoreSlot%, HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).zIndex%)
                     IF mvUndoRestoreSlot% >= 1 THEN
-                        LAYERS(mvUndoRestoreSlot%).name$         = HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).name$
+                        LAYERS(mvUndoRestoreSlot%).label$         = HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).label$
                         LAYERS(mvUndoRestoreSlot%).zIndex%       = HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).zIndex%
                         LAYERS(mvUndoRestoreSlot%).opacity%      = HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).opacity%
                         LAYERS(mvUndoRestoreSlot%).visible%      = HISTORY_MV_DATA(mvUndoSlot%, mvUndoI%).visible%
@@ -2554,7 +2573,7 @@ SUB HISTORY_undo ()
                         LAYERS(mgUndoResultIdx%).zIndex%          = 0
                         LAYERS(mgUndoResultIdx%).visible%         = FALSE
                         LAYERS(mgUndoResultIdx%).isSelected%      = FALSE
-                        LAYERS(mgUndoResultIdx%).name$            = ""
+                        LAYERS(mgUndoResultIdx%).label$            = ""
                         LAYERS(mgUndoResultIdx%).opacity%         = 255
                         LAYERS(mgUndoResultIdx%).opacityLock%     = FALSE
                         LAYERS(mgUndoResultIdx%).opacityCacheImg& = 0
@@ -2575,7 +2594,7 @@ SUB HISTORY_undo ()
                     mgUndoRestoreSlot% = HISTORY_create_layer_at_slot%(mgUndoRestoreSlot%, HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).zIndex%)
                     IF mgUndoRestoreSlot% >= 1 THEN
                         LAYERS(mgUndoRestoreSlot%).historyId&   = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).layerId&
-                        LAYERS(mgUndoRestoreSlot%).name$        = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).name$
+                        LAYERS(mgUndoRestoreSlot%).label$        = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).label$
                         LAYERS(mgUndoRestoreSlot%).zIndex%      = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).zIndex%
                         LAYERS(mgUndoRestoreSlot%).opacity%     = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).opacity%
                         LAYERS(mgUndoRestoreSlot%).visible%     = HISTORY_MV_DATA(mgUndoMvSlot%, mgUndoI%).visible%
@@ -2664,6 +2683,11 @@ SUB HISTORY_undo ()
                 ' Undo: the layer's lanes before (first framed half).
                 IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN
                     LL_history_apply HISTORY_RECORDS(idx%).primaryLayerId&, MID$(HISTORY_PAYLOADS(idx%), 5, CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
+                END IF
+            CASE HISTORY_KIND_TEXTMODE
+                ' Undo: the TEXTMODE layer's text data before the session (first framed half).
+                IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN
+                    TM_history_apply HISTORY_RECORDS(idx%).primaryLayerId&, MID$(HISTORY_PAYLOADS(idx%), 5, CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
                 END IF
             CASE HISTORY_KIND_PALETTE
                 ' Undo: restore the BEFORE palette (first framed half of the payload).
@@ -2774,7 +2798,7 @@ SUB HISTORY_redo ()
                 END IF
             CASE HISTORY_KIND_LAYER_RENAME
                 layerIndex% = HISTORY_find_layer_slot_by_id%(HISTORY_RECORDS(idx%).primaryLayerId&)
-                IF layerIndex% > 0 THEN LAYERS(layerIndex%).name$ = HISTORY_RECORDS(idx%).newName$
+                IF layerIndex% > 0 THEN LAYERS(layerIndex%).label$ = HISTORY_RECORDS(idx%).newName$
             CASE HISTORY_KIND_LINE, HISTORY_KIND_RECT, HISTORY_KIND_ELLIPSE, HISTORY_KIND_POLYLINE, HISTORY_KIND_FILL, HISTORY_KIND_BRUSH, HISTORY_KIND_TRANSFORM
                 HISTORY_apply_layer_snapshot HISTORY_RECORDS(idx%).primaryLayerId&, HISTORY_RECORDS(idx%).img2&
                 ' "Symbol Move" records also carry old/new symbolOffset in x1/y1/x2/y2
@@ -2857,6 +2881,11 @@ SUB HISTORY_redo ()
                 ' Redo: the layer's lanes after (second framed half).
                 IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN
                     LL_history_apply HISTORY_RECORDS(idx%).primaryLayerId&, MID$(HISTORY_PAYLOADS(idx%), 5 + CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
+                END IF
+            CASE HISTORY_KIND_TEXTMODE
+                ' Redo: the TEXTMODE layer's text data after the session (second framed half).
+                IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN
+                    TM_history_apply HISTORY_RECORDS(idx%).primaryLayerId&, MID$(HISTORY_PAYLOADS(idx%), 5 + CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
                 END IF
             CASE HISTORY_KIND_PALETTE
                 ' Redo: restore the AFTER palette (second framed half of the payload).

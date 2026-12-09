@@ -94,10 +94,10 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Ctrl+N` | New image — the NEW IMAGE dialog: size, background, palette, pixel shape (1×1 / 2×1), frames, layers, grid, the drawing setup (colors, overlays, snapping, starting tool, paint, text, workspace, reference image, CRT), presets and old-system set-ups (asks about unsaved changes first) |
 | `Ctrl+O` | Open / import image (PNG, BMP, JPG, GIF) |
 | `Alt+O` | Open DRAW project (`.draw`) |
-| `Ctrl+S` | Save (silent if previously saved; dialog if new). A `.png` saves back into itself with the layers inside; a GIF/BMP/JPG… writes a `.draw` beside it, or overwrites itself flattened when Settings → General → *Save .draw Beside Images* is off |
+| `Ctrl+S` | Save (silent if previously saved; dialog if new). A `.png` saves back into itself with the layers inside; a GIF/BMP/JPG… writes a `.draw` beside it, or overwrites itself flattened when Settings → General → *Save .draw Beside Images* is off. Text art (`.ans .asc .bin .xb .txt .nfo .diz`) with a TEXTMODE layer saves back as text art either way - also while typing in it |
 | `Ctrl+Shift+S` | Save As (always prompts) |
 | `Ctrl+Alt+Shift+S` | Flatten & Save — write the merged image back to the document's own file, in its own format, no `.draw` (asks for a name only when there is no image file to write) |
-| `Ctrl+Alt+S` | Export selection as cropped image (nothing selected: the marquee is picked, and the next selection made is exported; `Esc` cancels) |
+| `Ctrl+Alt+S` | Export selection as cropped image (nothing selected: the marquee is picked, and the next selection made is exported; `Esc` cancels). On a TEXTMODE layer the selected cells - the block, also while typing, or the cells under the marquee - export as text art (`.ans` default) |
 | `Ctrl+Shift+Q` | QB64 Code Export — re-export to last project path (no dialog) |
 | `Ctrl+Shift+E` | Export Again — repeat the last File → Export As (same format + file, no dialog) |
 | `Ctrl+Shift+P` | Capture Screen — grab the screen, pick a region, annotate it (also `DRAW --capture`) |
@@ -229,7 +229,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Wheel` | Zoom in/out at cursor (not while drawing a stroke with Pen Control's MOUSE tab on WHEEL: then it turns the stroke's pressure) |
 | `Hold Z + 1…9` | Zoom preset 100 / 200 / 300 / 400 / 500 / 600 / 700 / 800 / 1600% |
 | `Hold Z + 0` | Zoom 3200% |
-| `Shift+Wheel` | Vertical pan |
+| `Shift+Wheel` | Vertical pan (wheel up shows what is above) |
 | `Shift+Arrows` (no selection, not the Move tool) | Pan viewport |
 | `M-Click + Drag` | Pan canvas |
 | `Space + L-Drag` | Pan canvas |
@@ -474,7 +474,41 @@ View → Smart Guides (visibility) · Edit → Snap Smart Guides (snap).
 Outside an active edit, `Alt+U` picks up the style at the cursor and `Alt+V` pastes it.
 
 ### Character Map (`Ctrl+M`)
-`L-Click cell` select glyph · CHAR button toggles Character Mode · `Alt+U` pick FG+BG from glyph under cursor. In Character Mode: arrows move a *virtual cursor*; F1–F12 insert ANSI block chars (░▒▓█▀▄▌▐■·); DOT/RECT tools fill cells with the glyph.
+`L-Click cell` select glyph · `Wheel` scroll · `Shift+Wheel` scroll sideways · `Ctrl+Wheel` zoom (50%–400%; with the Text bar's AA on, a TrueType font is drawn at the zoomed size, smoothed) · docked, drag its column's edge: the cells flow into the width (Settings > TEXTMODE > CHARACTER MAP > Cells per Row is only where it starts) · floating, it resizes like a window: down to a few cells with scrollbars under and right of the grid (drag their thumbs), and no bigger than its whole grid · `L-Click [x] PAGES` (bottom bar) stacks the font's pages to fill the panel, or one page with ◄ ► · hover a cell: code / codepoint / font metrics on the status bar · CHAR button toggles Character Mode · `Alt+U` pick FG+BG from glyph under cursor. In Character Mode: arrows move a *virtual cursor*; F1–F12 insert ANSI block chars (░▒▓█▀▄▌▐■·); DOT/RECT tools fill cells with the glyph.
+
+### TEXTMODE ART (while editing a TEXTMODE layer)
+Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid layer (ASCII / ANSI / PETSCII), or click an existing one to edit it. Typing **overwrites** the cell at the cursor, using DRAW's FG / BG (or, in INSERT mode, pushes the rest of the row right). On a PETSCII layer, letters become screen codes. With a TheDraw font picked, each letter stamps its block of cells. Colour numbers are VGA order (0 black 1 blue 2 green 3 cyan 4 red 5 magenta 6 brown 7 grey, +8 bright); PETSCII uses the C=64's own (0 black 1 white 2 red 3 cyan 4 purple 5 green 6 blue 7 yellow, 8-15 orange … light grey).
+
+| Keys | Action |
+|------|--------|
+| `←`/`→`/`↑`/`↓` | Move the cursor anywhere on the grid; with a block marked or floating, move it |
+| `Home` / `End` / `PgUp` / `PgDn` | Onto the row's first / last character, pressed again the left / right edge / a page up / down |
+| `Shift+`arrows · `Alt+B` · `Drag` | Mark a block (`Alt+B` starts, then ends it) |
+| `L-Click` | Cursor to that cell (a click on another TEXTMODE layer edits that one) |
+| `Enter` / `Tab` / `Backspace` | Next row (a TheDraw letter's height) / next 8-column tab stop / clear the cell to the left, in INSERT mode closing the row up (a TheDraw letter just typed: the whole letter, what it covered comes back) |
+| `←` / `→` (TheDraw font) | Over a typed TheDraw letter: its start / end |
+| `Delete` | Delete the cell at the cursor, the rest of the row moving left (with a marked block: clear the block) |
+| `Insert` | INSERT / OVERTYPE: in INSERT, typing pushes the rest of the row right. The status bar shows `INS` / `OVR` beside the cursor's `COL:` / `ROW:` |
+| `Alt+↑` / `Alt+↓` | Insert / delete a row at the cursor (held: repeats) |
+| `Alt+→` / `Alt+←` | Insert / delete a column at the cursor |
+| `Ctrl+0`…`7` / `Alt+0`…`7` | FG / BG colour n; press again for n + 8 |
+| `Ctrl+↑`/`↓` · `Ctrl+←`/`→` | Previous / next FG · previous / next BG |
+| `Alt+U` | Pick the FG / BG of the cell under the cursor |
+| `Alt+X` | Flip the block / float left-right; with nothing marked, swap FG / BG (DRAW's EXIT is off while editing) |
+| `Alt+Y` / `Alt+R` | Flip the block / float top-bottom / rotate it 90° (CP437 shapes turn with it) |
+| `F1`…`F12` | Type the current F-key set's character |
+| `Alt+F1`…`F12` · `Ctrl+F1`…`F12` | Pick F-key set 1–12 (Ctrl for when the desktop keeps an Alt+F-key: KDE's Alt+F2 / F3 / F4). With Settings > TEXTMODE > ALTERNATE FKEYS ticked it is `Ctrl+Alt+Shift+F1`…`F12` instead. The Text bar's `[FKEYS...]` edits the twelve sets. A character-map click makes its row the set |
+| `Ctrl+A` · `Esc` | Mark the whole grid · put a float down / deselect / finish editing |
+| `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut the block; paste at the cursor as a float |
+| `Ctrl+Alt+V` · `Alt+S` | Paste as a stamp · float a copy of the block as a stamp |
+| `Space` (stamp) · `T` / `O` / `U` | Stamp a copy here · float blend: transparent / over / under |
+| Mouse (stamp) | The stamp follows the pointer · `L-Click` stamps it there · `L-Drag` stamps at every cell it passes (one undo step per press) · `Enter` / `Esc` done |
+| `Alt+F` | Fill the block with the character and FG / BG |
+| `Alt+E` | Erase the block (null cells - black) |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo within the editing session (afterwards the whole session is one undo step) |
+| **A block marked or floating** | The block keys work **without Alt**: `B` block · `E` erase · `F` fill · `R` rotate · `S` stamp · `X` / `Y` flip · `U` pick (a float: `T` / `O` / `U` blend) · `Backspace` erases a marked block. No other key types a character (the status bar says which keys work); `Enter` / `Esc` / a click end the block, then typing works again |
+
+`Ctrl+S` / `Ctrl+Shift+S` work while typing: File > Save / Save As (a text-art document saves back as text art). Bar: `[IMPORT]` .ans .asc .nfo .diz .bin .xb .tnd .seq · `[EXPORT]` .ans .asc .bin (with SAUCE), PETSCII .seq, a QB64 .bas that redraws the screen · `[EDITOR...]` opens the layer in an external editor (Moebius, PabloDraw ...: exported to the last `[EXPORT]` file, else a cache file; none set up yet: pick the program; several: pick from the list; right-click: the editors + ADD EDITOR..., right-click an editor: EDIT EDITOR... / DELETE; DRAW.cfg `TEXTMODE_EDITORS`) · `[EDIT SAUCE]` title / author / group / date / font / comments + iCE, 8 / 9 px, aspect · `CANVAS` 80X25 / 80X50 / 40X25 (each brings its font: _FONT 16 / _FONT 8, PETSCII its own) · `[CANVAS...]` any COLUMNS X ROWS (e.g. 160X100 for an XBIN, up to 400 x 2000), resized from the top left - cells past a new edge go, new ones are blank, the font is kept · `FONT` _FONT 16 / _FONT 8 / PETSCII, or any bitmap font from the font list · `[ICE COLOR]` · `[9PX]` · PETSCII `BG:` FREE (any BG per cell - illegal on a C=64) / ONE (one screen colour, $D021: picking a BG sets it) / ECM (4 screen colours $D021-$D024, 64 characters); the cells keep their own BG, so back to FREE loses nothing · `[SCREEN...]` (ONE / ECM) sets the screen colours.
 
 ### Fonts
 Middle-click the Text toolbar icon → load TTF/OTF. **TheDraw (TDF)** fonts: `[TDF]` text-bar button / Tools → TheDraw Font / palette `tdf`. Browser keys: type filter · `Tab` cycle focus · `↑/↓` move · `PgUp/PgDn` page · `Home/End` first/last · `F2` favorite · `Enter` use · `Esc` cancel. **CBF** (color bitmap) fonts chosen from the font dropdown.
@@ -598,7 +632,7 @@ Edits the toolbox, edit bar, advanced bar, PANELS bar and I/O bar: any tool or c
 | **While the window is open:** `L-Drag` a toolbox / bar button | Move it (same panel or another); drop it off every panel to remove it |
 
 ### Preview window (`F4`)
-Follow / Floating-Image modes (View → Preview Window). `Alt+Click` pick FG (CP enabled) · `Alt+R-Click` pick BG · `Wheel` zoom preview · drag title move · drag handle resize.
+Follow / Floating-Image modes (View → Preview Window). `Alt+Click` pick FG (CP enabled) · `Alt+R-Click` pick BG · `Wheel` zoom preview · drag title move · drag handle resize. The title shows the zoom (`PREVIEW 50%`). `R-Click` the picture → ZOOM 25-800% / FIT, SMOOTH ZOOMED OUT (the pixels averaged, not dropped), FOLLOW POINTER, TRANSPARENCY CHECKS / BLACK / WHITE / COLOR… (saved: `PREVIEW_AA`, `PREVIEW_FILL`, `PREVIEW_FILL_COLOR`). File → New sets it up per document (PREVIEW: show, docked / floating, zoom, fill, smooth, FP); [TEXTMODE] on turns FP off and fits the picture. **View box** (a navigator): a red box shows the part of the canvas the canvas view shows (none when the whole canvas is in view); `L-Drag` the box moves the canvas view. `R-Click` → VIEW BOX turns it off (`PREVIEW_VIEW_BOX`); its colour is the theme's `PREVIEW_VIEW_OUTLINE` (alpha 0 = none).
 
 ### Sliders and value boxes (everywhere)
 One way to set a number in every panel, bar and Settings tab that has a slider or a value box (Pen Control, Tool Options, Layers opacity, Organizer, the lightbox / X-sheet boxes, MyPaint Brush Settings, Brush Palette, Settings):
@@ -1078,7 +1112,7 @@ Everything else is in the **Audio** menu: Sound FX toggle/volume/mute, Music tog
 ## Menu Bar · Command Palette
 
 ### Menu bar
-`Alt` (tap) open/close · `Ctrl+F11` toggle · `←`/`→` navigate menus · `↑`/`↓` items · `Enter` execute · `Esc` close. Each item shows its hotkey; toggles show checkmarks.
+`Alt` (tap) open/close · `Ctrl+F11` toggle · `←`/`→` navigate menus · `↑`/`↓` items · `Enter` execute · `Esc` close. Each item shows its hotkey; toggles show checkmarks. A flyout (`>` / `<` item: the menu bar's, the palette strip's size menu, the Text bar's font folders) has an invisible half row above its first item and below its last: slipping onto it keeps the flyout open but selects nothing, and a click there does nothing.
 
 ### Command Palette (`?`)
 Type to filter (subsequence/fuzzy) · `↑`/`↓` navigate · `Enter` execute · `Esc` close · `Backspace` delete char. **Smart case:** a lowercase query is case-insensitive; an ALL-CAPS query is a case-sensitive acronym match (e.g. `TDF` → the one TheDraw command).
@@ -1265,9 +1299,13 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 > (regenerate with `DEV/tools/gen-shortcuts.sh`). Everything between the `BINDINGS` markers
 > is machine-written — to change it, edit the registry (`INPUT/INPUT.BM` → `INPUTS_register_all`),
 > not this file. The curated sections above stay hand-authored (the "augment" model).
+>
+> **Dispatch:** `central` = fired by the input dispatcher; `queried` = read live by its owner
+> (TEXTMODE's keys: `TM_hot%`) - both rebind in Customize Controls; `legacy` = a hard-wired
+> handler still owns the key (shown for reference).
 
 <!-- BINDINGS:START -->
-<!-- GENERATED by `DRAW --dump-shortcuts` from the input registry (254 bindings).
+<!-- GENERATED by `DRAW --dump-shortcuts` from the input registry (385 bindings).
      Do not hand-edit between the BINDINGS markers in SHORTCUTS.md; edit the registry (INPUTS_register_all) instead. -->
 
 ### Global / Application
@@ -1276,6 +1314,9 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 |---------|--------|----------|
 | `Ctrl+F11` | Toggle menubar | central |
 | `Alt+,` | Previous frame (Alt+,) | central |
+| `Alt+[` | AnimBrush previous cel (Alt+[) | central |
+| `Alt+]` | AnimBrush next cel (Alt+]) | central |
+| `Alt+\` | AnimBrush first cel (Alt+\) | central |
 | `Alt+.` | Next frame (Alt+.) | central |
 | `Alt+Home` | First frame (Alt+Home) | central |
 | `Alt+End` | Last frame (Alt+End) | central |
@@ -1285,6 +1326,26 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `Ctrl+,` | Settings dialog | legacy |
 | `F12` | F12 dev debug dump | central |
 | `Ctrl+Alt+O` | Toggle CRT Effect | legacy |
+| `(unbound)` | Actions: key 1 (no action) | central |
+| `(unbound)` | Actions: key 2 (no action) | central |
+| `(unbound)` | Actions: key 3 (no action) | central |
+| `(unbound)` | Actions: key 4 (no action) | central |
+| `(unbound)` | Actions: key 5 (no action) | central |
+| `(unbound)` | Actions: key 6 (no action) | central |
+| `(unbound)` | Actions: key 7 (no action) | central |
+| `(unbound)` | Actions: key 8 (no action) | central |
+| `(unbound)` | Actions: key 9 (no action) | central |
+| `(unbound)` | Actions: key 10 (no action) | central |
+| `(unbound)` | Actions: key 11 (no action) | central |
+| `(unbound)` | Actions: key 12 (no action) | central |
+| `(unbound)` | Actions: key 13 (no action) | central |
+| `(unbound)` | Actions: key 14 (no action) | central |
+| `(unbound)` | Actions: key 15 (no action) | central |
+| `(unbound)` | Actions: key 16 (no action) | central |
+| `(unbound)` | Actions: key 17 (no action) | central |
+| `(unbound)` | Actions: key 18 (no action) | central |
+| `(unbound)` | Actions: key 19 (no action) | central |
+| `(unbound)` | Actions: key 20 (no action) | central |
 
 ### File
 
@@ -1355,6 +1416,7 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `Ctrl+Shift+F5` | Ctrl+Shift+F5 - Reload theme | central |
 | `F10` | F10 - toggle status bar | central |
 | `F11` | F11 - toggle all UI | central |
+| `Shift+F11` | Workspace: show what it hid | central |
 | `Tab` | Tab - toggle toolbar | central |
 | `Ctrl+L` | Toggle Layer Panel | central |
 | `Ctrl+Shift+W` | Workspace switcher | central |
@@ -1503,9 +1565,9 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 
 | Trigger | Action | Dispatch |
 |---------|--------|----------|
-| `key#123` | Prev music track | central |
-| `key#125` | Next music track | central |
-| `key#42` | Random music track | central |
+| `{` | Prev music track | central |
+| `}` | Next music track | central |
+| `*` | Random music track | central |
 
 ### Mouse
 
@@ -1566,6 +1628,14 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `Hover enter` | Edit bar: hover (tooltip) | legacy |
 | `L-Click` | Adv bar: click (invoke action) | legacy |
 | `Hover enter` | Adv bar: hover (tooltip) | legacy |
+| `L-Click` | PANELS bar: click (show / hide a panel) | legacy |
+| `Hover enter` | PANELS bar: hover (tooltip) | legacy |
+| `Wheel Up` | PANELS bar: wheel up (scroll) | legacy |
+| `Wheel Down` | PANELS bar: wheel down (scroll) | legacy |
+| `L-Click` | I/O bar: click (new / open / import / save / exp | legacy |
+| `Hover enter` | I/O bar: hover (tooltip) | legacy |
+| `Wheel Up` | I/O bar: wheel up (scroll) | legacy |
+| `Wheel Down` | I/O bar: wheel down (scroll) | legacy |
 | `L-Click` | Status bar: click (e.g. toggle indicator) | legacy |
 | `L-Click` | Drawer: click (select bin) | legacy |
 | `Dbl L-Click` | Drawer: double-click | legacy |
@@ -1576,6 +1646,8 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `L-Click` | Organizer: click | legacy |
 | `Wheel Up` | Organizer: wheel up (cycle state) | legacy |
 | `Wheel Down` | Organizer: wheel down (cycle state) | legacy |
+| `L-Click` | Workflow buttons: click (switch workspace) | legacy |
+| `R-Click` | Workflow buttons: right-click (button / panel me | legacy |
 | `L-Click` | Preview: click (button) | legacy |
 | `L-Drag` | Preview: drag begin (move/resize) | legacy |
 | `L-Drag` | Preview: drag continue | legacy |
@@ -1594,7 +1666,107 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `L-Click` | Subtool flyout: click (select sub-tool) | legacy |
 | `Move` | Subtool flyout: cursor track | legacy |
 | `L-Click` | Text bar: click (button or dropdown) | legacy |
+| `L-Click` | Selection bar: click (chip, toggle, slider, butt | legacy |
+| `L-Click` | MyPaint brushes: click (pick a brush, group, loa | legacy |
+| `Wheel Up` | MyPaint brushes: wheel up (scroll / group) | legacy |
+| `Wheel Down` | MyPaint brushes: wheel down (scroll / group) | legacy |
+| `L-Click` | MyPaint brush settings: click (slider, RESET, SA | legacy |
+| `Wheel Up` | MyPaint brush settings: wheel up (the slider +1, | legacy |
+| `Wheel Down` | MyPaint brush settings: wheel down (the slider - | legacy |
+| `L-Click` | Brush palette: click (shape, size, slider) | legacy |
+| `Wheel Up` | Brush palette: wheel up (slider / shape / scroll | legacy |
+| `Wheel Down` | Brush palette: wheel down (slider / shape / scro | legacy |
+| `L-Click` | History: click (go to a state, UNDO / REDO / CLE | legacy |
+| `R-Click` | History: right-click (step backward / forward, c | legacy |
+| `Wheel Up` | History: wheel up (scroll a row, Shift 10) | legacy |
+| `Wheel Down` | History: wheel down (scroll a row, Shift 10) | legacy |
+| `L-Click` | Actions: click (select, on / dialog boxes, fold, | legacy |
+| `R-Click` | Actions: right-click (play, record, new, rename, | legacy |
+| `Wheel Up` | Actions: wheel up (scroll a row, Shift 10) | legacy |
+| `Wheel Down` | Actions: wheel down (scroll a row, Shift 10) | legacy |
 
+### TEXTMODE (while editing a TEXTMODE layer)
+
+| Trigger | Action | Dispatch |
+|---------|--------|----------|
+| `Alt+Up` | TEXTMODE: Insert a row | queried |
+| `Alt+Down` | TEXTMODE: Delete the row | queried |
+| `Alt+Right` | TEXTMODE: Insert a column | queried |
+| `Alt+Left` | TEXTMODE: Delete the column | queried |
+| `Ctrl+Up` | TEXTMODE: Previous FG colour | queried |
+| `Ctrl+Down` | TEXTMODE: Next FG colour | queried |
+| `Ctrl+Left` | TEXTMODE: Previous BG colour | queried |
+| `Ctrl+Right` | TEXTMODE: Next BG colour | queried |
+| `Alt+0` | TEXTMODE: BG colour 0 (again: 8) | queried |
+| `Alt+1` | TEXTMODE: BG colour 1 (again: 9) | queried |
+| `Alt+2` | TEXTMODE: BG colour 2 (again: 10) | queried |
+| `Alt+3` | TEXTMODE: BG colour 3 (again: 11) | queried |
+| `Alt+4` | TEXTMODE: BG colour 4 (again: 12) | queried |
+| `Alt+5` | TEXTMODE: BG colour 5 (again: 13) | queried |
+| `Alt+6` | TEXTMODE: BG colour 6 (again: 14) | queried |
+| `Alt+7` | TEXTMODE: BG colour 7 (again: 15) | queried |
+| `Ctrl+0` | TEXTMODE: FG colour 0 (again: 8) | queried |
+| `Ctrl+1` | TEXTMODE: FG colour 1 (again: 9) | queried |
+| `Ctrl+2` | TEXTMODE: FG colour 2 (again: 10) | queried |
+| `Ctrl+3` | TEXTMODE: FG colour 3 (again: 11) | queried |
+| `Ctrl+4` | TEXTMODE: FG colour 4 (again: 12) | queried |
+| `Ctrl+5` | TEXTMODE: FG colour 5 (again: 13) | queried |
+| `Ctrl+6` | TEXTMODE: FG colour 6 (again: 14) | queried |
+| `Ctrl+7` | TEXTMODE: FG colour 7 (again: 15) | queried |
+| `Alt+U` | TEXTMODE: Pick up the cell's colours | queried |
+| `Alt+X` | TEXTMODE: Flip the block (X), else swap FG / BG | queried |
+| `Alt+B` | TEXTMODE: Start / end a block | queried |
+| `Ctrl+A` | TEXTMODE: Select all | queried |
+| `Ctrl+C` | TEXTMODE: Copy the block | queried |
+| `Ctrl+V` | TEXTMODE: Paste | queried |
+| `Ctrl+X` | TEXTMODE: Cut the block | queried |
+| `Alt+F` | TEXTMODE: Fill the block | queried |
+| `Alt+F1` | TEXTMODE: F-key set 1 | queried |
+| `Ctrl+F1` | TEXTMODE: F-key set 1 | queried |
+| `Alt+F2` | TEXTMODE: F-key set 2 | queried |
+| `Ctrl+F2` | TEXTMODE: F-key set 2 | queried |
+| `Alt+F3` | TEXTMODE: F-key set 3 | queried |
+| `Ctrl+F3` | TEXTMODE: F-key set 3 | queried |
+| `Alt+F4` | TEXTMODE: F-key set 4 | queried |
+| `Ctrl+F4` | TEXTMODE: F-key set 4 | queried |
+| `Alt+F5` | TEXTMODE: F-key set 5 | queried |
+| `Ctrl+F5` | TEXTMODE: F-key set 5 | queried |
+| `Alt+F6` | TEXTMODE: F-key set 6 | queried |
+| `Ctrl+F6` | TEXTMODE: F-key set 6 | queried |
+| `Alt+F7` | TEXTMODE: F-key set 7 | queried |
+| `Ctrl+F7` | TEXTMODE: F-key set 7 | queried |
+| `Alt+F8` | TEXTMODE: F-key set 8 | queried |
+| `Ctrl+F8` | TEXTMODE: F-key set 8 | queried |
+| `Alt+F9` | TEXTMODE: F-key set 9 | queried |
+| `Ctrl+F9` | TEXTMODE: F-key set 9 | queried |
+| `Alt+F10` | TEXTMODE: F-key set 10 | queried |
+| `Ctrl+F10` | TEXTMODE: F-key set 10 | queried |
+| `Alt+F11` | TEXTMODE: F-key set 11 | queried |
+| `Ctrl+F11` | TEXTMODE: F-key set 11 | queried |
+| `Alt+F12` | TEXTMODE: F-key set 12 | queried |
+| `Ctrl+F12` | TEXTMODE: F-key set 12 | queried |
+| `Ctrl+Alt+V` | TEXTMODE: Paste as stamp | queried |
+| `Alt+S` | TEXTMODE: Stamp the block | queried |
+| `Alt+Y` | TEXTMODE: Flip the block (Y) | queried |
+| `Alt+R` | TEXTMODE: Rotate the block | queried |
+| `Alt+E` | TEXTMODE: Erase the block | queried |
+| `Ctrl+S` | TEXTMODE: Save | queried |
+| `Ctrl+Shift+S` | TEXTMODE: Save as | queried |
+| `Ctrl+Alt+S` | TEXTMODE: Export selection | queried |
+| `Ctrl+Z` | TEXTMODE: Undo (the editing's own) | queried |
+| `Ctrl+Y` | TEXTMODE: Redo (the editing's own) | queried |
+| `F1` | TEXTMODE: Type the F-key set's F1 | queried |
+| `F2` | TEXTMODE: Type the F-key set's F2 | queried |
+| `F3` | TEXTMODE: Type the F-key set's F3 | queried |
+| `F4` | TEXTMODE: Type the F-key set's F4 | queried |
+| `F5` | TEXTMODE: Type the F-key set's F5 | queried |
+| `F6` | TEXTMODE: Type the F-key set's F6 | queried |
+| `F7` | TEXTMODE: Type the F-key set's F7 | queried |
+| `F8` | TEXTMODE: Type the F-key set's F8 | queried |
+| `F9` | TEXTMODE: Type the F-key set's F9 | queried |
+| `F10` | TEXTMODE: Type the F-key set's F10 | queried |
+| `F11` | TEXTMODE: Type the F-key set's F11 | queried |
+| `F12` | TEXTMODE: Type the F-key set's F12 | queried |
 
 <!-- BINDINGS:END -->
 

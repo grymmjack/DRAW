@@ -47,3 +47,8 @@ QA Runner.app - `pkill -f draw-qa.sh` misses it; kill job.sh's tree by pid (`pki
 remote login shell is zsh, so wrap in `bash -c`). [Windows] `schtasks /End /TN qa-runner` leaves
 the Git Bash children running - `ps -ef` in Git Bash, kill job.sh / bin/qa pids, `taskkill /F /IM DRAW.exe`.
 A run still going writes into a results dir you just recreated (status total N/606 is the tell).
+
+Sixth time 2026-12-09 [Linux driver, mac + Windows farm]: `DEV/farm-check.sh qa HOST REF '^(a|b)$'` -
+farm-check's REGEX is `grep -E`'d against FILE names (`a.sh`), so the `$` anchor matched nothing,
+the remote list was empty, and both hosts started the FULL 706-test suite. Write `'^(a|b)\.sh$'`.
+farm-check now refuses a REGEX that matches no local test file (exit 2) instead of running all.

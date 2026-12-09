@@ -1,0 +1,40 @@
+''
+' DRAW - GUI/TEXTMODE-BAR.BI
+' =============================================================================
+' The Text bar's TEXTMODE controls (TEXTMODE ART, PLANS/TEXTMODE-ART.md):
+'   [TEXTMODE] [ANSI v]  CANVAS: [80X25 v] [CANVAS...]  FONT: [_FONT 16 v]
+'   [IMPORT] [EXPORT] [EDITOR...] [ICE COLOR] [9PX] [EDIT SAUCE]
+'   PETSCII: BG: [ONE v] [SCREEN...] in place of ICE COLOR / 9PX
+' The toggle and the kind always show; the rest only while TEXTMODE is on.
+' Drawn inside TEXT_BAR_render (wrapping with the bar), hit tested from
+' TEXT_BAR_click_u%, one dropdown list of their own (TMB.dd).
+' =============================================================================
+$INCLUDEONCE
+
+CONST TMB_TOGGLE = 1
+CONST TMB_KIND = 2
+CONST TMB_CANVAS = 3
+CONST TMB_FONT = 4
+CONST TMB_IMPORT = 5
+CONST TMB_EXPORT = 6
+CONST TMB_ICE = 7
+CONST TMB_NINE = 8
+CONST TMB_SAUCE = 9
+CONST TMB_EDITOR = 10
+CONST TMB_CSIZE = 11 ' [CANVAS...]: any COLUMNS X ROWS
+CONST TMB_BGMODE = 12 ' PETSCII BG: [FREE / ONE / ECM v]
+CONST TMB_SCREEN = 13 ' PETSCII [SCREEN...]: the screen colours (ONE / ECM)
+CONST TMB_FKEYS = 14 ' [FKEYS...]: the F-key character sets (GUI/TEXTMODE-FKEYS)
+CONST TMB_N = 14
+CONST TMB_ROW_H = 12      ' a list row
+CONST TMB_TIP_BASE = 39000 ' tooltip ids (GUI/TOOLTIP.BM; the PANELS / I/O bars use 30000 + 1000 per bar)
+
+TYPE TMB_OBJ
+    dd      AS INTEGER ' the control whose list is open (TMB_KIND / _CANVAS / _FONT), 0 = none
+    ddHover AS INTEGER ' the list row under the pointer (-1 none)
+END TYPE
+DIM SHARED TMB AS TMB_OBJ
+DIM SHARED TMB_X(1 TO TMB_N) AS INTEGER ' each control's box this frame (bar units; W 0 = not shown)
+DIM SHARED TMB_Y(1 TO TMB_N) AS INTEGER
+DIM SHARED TMB_W(1 TO TMB_N) AS INTEGER
+TMB.ddHover = -1
