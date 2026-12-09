@@ -121,6 +121,12 @@ do_qa() {
     local host=$QA_HOST
     if host_line "${1:-}" >/dev/null; then host=$1; shift; fi
     local ref=${1:-$REF_DEFAULT} re=${2:-.} line type dir comp rdir probe=""
+    # the REGEX is matched against FILE names (foo.sh): one that matches none left the
+    # remote test list empty, and the harness ran the WHOLE suite (2026-12-09: '^(a|b)$'
+    # started 706 tests on mac + thinkpad) - check it against the local tests first
+    if [[ "$re" != "." ]] && ! command ls "$(dirname "$0")/../QA/tests" | grep -qE "$re"; then
+        echo "farm-check: no test file matches '$re' (names end in .sh: '^(a|b)\\.sh\$')" >&2; return 2
+    fi
     do_build "$host" "$ref" || return 1
     line=$(host_line "$host"); IFS='|' read -r _ type dir comp <<< "$line"
     rdir="${dir}-fstest/QA/.farm-results"
