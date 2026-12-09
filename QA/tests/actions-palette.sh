@@ -44,9 +44,11 @@ ap_read() { dk_settle; read -r _ A_VIS A_X A_Y A_W A_H A_RH A_RF A_RA A_SC A_SEL
 surf() { read -r _ _ S_ON S_K S_VX S_VY S_VW S_VH S_UW S_UH S_RDY <<< "$(grep "^PSURF $1 " "$DK_DUMP")"; }
 vx() { surf "$DP_ACTIONS"; if [[ "$S_ON" == -1 && "$S_UW" -gt 0 ]]; then echo $(( S_VX + ($1 - S_VX) * S_VW / S_UW )); else echo "$1"; fi; }
 vy() { surf "$DP_ACTIONS"; if [[ "$S_ON" == -1 && "$S_UH" -gt 0 ]]; then echo $(( S_VY + ($1 - S_VY) * S_VH / S_UH )); else echo "$1"; fi; }
+# (seven fields spelled out, not ( +[-0-9]+){7}: mawk before 1.3.4-20200717 - Debian 12 /
+# Ubuntu's awk - has no regex intervals, so the name never matched there)
 # ap_find NAME [DEPTH]: R_ROW / R_NODE / R_DEP / R_ON / R_DLG / R_OPEN / R_CMD of the first row named NAME
 ap_find() {
-    R_ROW=""; R_NODE=""; R_DEP=""; R_ON=x; R_DLG=x; R_OPEN=x; R_CMD=x; read -r _ R_ROW R_NODE R_DEP R_ON R_DLG R_OPEN R_CMD _ <<< "$(awk -v n="$1" -v d="${2:-}" '$1=="ACTPR" { nm=$0; sub(/^ACTPR( +[-0-9]+){7} /, "", nm); if (nm==n && (d=="" || $4==d)) { print; exit } }' "$DK_DUMP")"
+    R_ROW=""; R_NODE=""; R_DEP=""; R_ON=x; R_DLG=x; R_OPEN=x; R_CMD=x; read -r _ R_ROW R_NODE R_DEP R_ON R_DLG R_OPEN R_CMD _ <<< "$(awk -v n="$1" -v d="${2:-}" '$1=="ACTPR" { nm=$0; sub(/^ACTPR +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ /, "", nm); if (nm==n && (d=="" || $4==d)) { print; exit } }' "$DK_DUMP")"
     [[ -n "$R_ROW" ]]
 }
 # ap_reveal ROW: wheel the list until row ROW is on screen (the list follows the selection)
@@ -94,7 +96,7 @@ ap_menu() { # VALUE LABEL [ROW]: right-click (on row ROW, else the list's top) a
 ap_name() { wait_for 1.0 "the name box"; key ctrl+a; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "named"; dk_park; dk_settle; }
 setf() { tr -d '\r' < "$SETF"; } # (the file as text: QB64-PE's PRINT # may end lines CRLF)
 steps_of() { # NAME: the steps listed under action NAME
-    awk -v n="$1" '$1=="ACTPR" { nm=$0; sub(/^ACTPR( +[-0-9]+){7} /, "", nm); if ($4==1) { on=(nm==n) } else if ($4==2 && on) c++ ; if ($4==0) on=0 } END { print c+0 }' "$DK_DUMP"
+    awk -v n="$1" '$1=="ACTPR" { nm=$0; sub(/^ACTPR +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ +[-0-9]+ /, "", nm); if ($4==1) { on=(nm==n) } else if ($4==2 && on) c++ ; if ($4==0) on=0 } END { print c+0 }' "$DK_DUMP"
 }
 pcmd() { dk_park; key question; wait_for 1.0 "command palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.0 "$1"; dk_park; dk_settle; }
 pick_scale() { # VALUE: the handle menu's Scale row (20 Auto, 20+k = kx)
