@@ -51,7 +51,16 @@ was darker than the commit.
   Tests `custom-brush-alpha.sh`, `flip-canvas-alpha.sh`, `file-draw-alpha-roundtrip.sh` (read the
   saved bytes with `QA/fixtures/png-chunk.py has-pixels / runs`). Scanners that found them: a
   routine with `_NEWIMAGE(..32)` + PSET / `_PUTIMAGE` into it and no `_DONTBLEND`; POINT->PSET copy
-  loops. Left: painting with a SEMI-TRANSPARENT FG (picker can set one) - every tool's PSET / LINE
-  blends it (task R4-83). The remaining scanner hits are UI chrome or generated .bas code.
+  loops. The remaining scanner hits are UI chrome or generated .bas code.
+- [Linux, 2026-12-09] PAINT OPACITY was applied TWICE by the brush / smart shapes / clipped
+  rect: `DRAWER_resolve_paint_color` -> `PAINT_apply_opacity` folds it into the colour AND the
+  stroke buffer (`STROKE_begin` .. `STROKE_commit`, or the pen-opacity mask `TABLET.opStroke`)
+  lerps it again - a 50 % brush with Antialias off left red `80 00 00 3F` (25 %, darkened).
+  Rule now: while a stroke buffer is up `PAINT_apply_opacity` returns the colour unchanged.
+  Smart shapes recorded their undo step before `STROKE_commit` (redo = full strength):
+  `SS_history_finalize` commits first. A see-through FG (the picker takes alpha) goes through
+  `PAINT_put_px` / `PAINT_put_box` / `SEL_put_px` in straight alpha. Test `soft-fg-paint.sh`
+  (opacity / picked soft FG x rect / brush / fill / Stroke Selection, read from the saved bytes).
+  A test that picks a colour must leave the Picker before tool keys: it takes R itself.
 - A held custom brush stamped once a FRAME at the same spot (and twice at each frame joint), so
   a soft brush built up opacity with hold time - `BRUSH_custom_stamp_once` (AnimBrush exempt).

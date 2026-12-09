@@ -2601,6 +2601,7 @@ SUB MOUSE_tool_poly ()
             ' Check if drawing with transparent color
             poly_is_transparent% = (_ALPHA32(PAINT_COLOR~&) = 0)
             IF poly_is_transparent% THEN _DONTBLEND poly_target&
+            RECT_apron LINE_OX, LINE_OY ' the 1px edge writes go at + the apron (gotcha #14)
 
             ' Set gradient context for this segment's bounds
             GRAD_CTX_set POLY_LINE.LAST_X, POLY_LINE.LAST_Y, poly_x%, poly_y%
@@ -2611,7 +2612,7 @@ SUB MOUSE_tool_poly ()
             ELSEIF BRUSH_SIZE_pixels% > 1 THEN
                 ' Thick brush line - stamp brush shapes along the path
                 LINE_draw_brushed POLY_LINE.LAST_X, POLY_LINE.LAST_Y, poly_x%, poly_y%, PAINT_COLOR~&
-            ELSEIF DRAWER_has_paint_mode% OR SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% OR CFG.ANTIALIAS% THEN
+            ELSEIF DRAWER_has_paint_mode% OR SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% OR CFG.ANTIALIAS% OR PAINT_soft%(PAINT_COLOR~&) THEN
                 ' Use clipped line drawing when selection is active or opacity lock is on
                 IF SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
                     LINE_draw_clipped POLY_LINE.LAST_X, POLY_LINE.LAST_Y, poly_x%, poly_y%, PAINT_COLOR~&
@@ -2620,8 +2621,9 @@ SUB MOUSE_tool_poly ()
                 END IF
             ELSE
                 ' Normal line drawing
-                LINE (POLY_LINE.LAST_X, POLY_LINE.LAST_Y)-(poly_x%, poly_y%), PAINT_COLOR~&
+                LINE (POLY_LINE.LAST_X + LINE_OX, POLY_LINE.LAST_Y + LINE_OY)-(poly_x% + LINE_OX, poly_y% + LINE_OY), PAINT_COLOR~&
             END IF
+            LINE_OX = 0 : LINE_OY = 0
 
             IF poly_is_transparent% THEN _BLEND poly_target&
             GRAD_CTX_clear
@@ -3495,7 +3497,7 @@ SUB MOUSE_release_line ()
             ' Thick brush line - stamp brush shapes along the path
             ' Symmetry handled internally by PAINT_stamp_brush
             LINE_draw_brushed LINE_TOOL.START_X, LINE_TOOL.START_Y, LINE_TOOL.END_X, LINE_TOOL.END_Y, DRAW_COLOR~&
-        ELSEIF line_use_drawer_paint% OR SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
+        ELSEIF line_use_drawer_paint% OR SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% OR PAINT_soft%(DRAW_COLOR~&) THEN
             ' Use clipped line drawing when selection is active or opacity lock is on
             IF SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
                 LINE_draw_clipped LINE_TOOL.START_X, LINE_TOOL.START_Y, LINE_TOOL.END_X, LINE_TOOL.END_Y, DRAW_COLOR~&
@@ -3716,8 +3718,9 @@ SUB MOUSE_release_rect ()
                     HISTORY_saved_this_frame% = TRUE
                     EXIT SUB
                 END IF
-                IF rect_use_drawer_paint% OR rect_has_selection% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
+                IF rect_use_drawer_paint% OR rect_has_selection% OR LAYERS(CURRENT_LAYER%).opacityLock% OR PAINT_soft%(DRAW_COLOR~&) THEN
                     ' Use clipped filled rect when selection is active or opacity lock is on
+                    ' (or a see-through colour: its pixels go over in straight alpha, SEL_put_px)
                     RECT_draw_clipped_filled RECT_TOOL.START_X, RECT_TOOL.START_Y, RECT_TOOL.END_X, RECT_TOOL.END_Y, DRAW_COLOR~&
 
                     ' Draw clipped symmetry rectangles
@@ -3755,8 +3758,8 @@ SUB MOUSE_release_rect ()
                         NEXT rect_fi%
                     END IF
                 END IF
-            ELSEIF rect_use_drawer_paint% OR rect_has_selection% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
-                ' Use clipped outline when selection is active or opacity lock is on
+            ELSEIF rect_use_drawer_paint% OR rect_has_selection% OR LAYERS(CURRENT_LAYER%).opacityLock% OR PAINT_soft%(DRAW_COLOR~&) THEN
+                ' Use clipped outline when selection is active or opacity lock is on (or a see-through colour)
                 RECT_draw_clipped_outline RECT_TOOL.START_X, RECT_TOOL.START_Y, RECT_TOOL.END_X, RECT_TOOL.END_Y, DRAW_COLOR~&
 
                 ' Draw clipped symmetry rectangles
@@ -3769,8 +3772,10 @@ SUB MOUSE_release_rect ()
                     NEXT rect_fi%
                 END IF
             ELSE
-                ' Outline - draw master rectangle
-                LINE (RECT_TOOL.START_X, RECT_TOOL.START_Y)-(RECT_TOOL.END_X, RECT_TOOL.END_Y), DRAW_COLOR~&, B
+                ' Outline - draw master rectangle (APRON, gotcha #14: offset like the fill)
+                DIM rectOAW AS INTEGER, rectOAH AS INTEGER
+                RECT_apron rectOAW%, rectOAH%
+                LINE (RECT_TOOL.START_X + rectOAW%, RECT_TOOL.START_Y + rectOAH%)-(RECT_TOOL.END_X + rectOAW%, RECT_TOOL.END_Y + rectOAH%), DRAW_COLOR~&, B
 
                 ' Draw symmetry rectangles
                 IF SYMMETRY.MODE > 0 THEN
@@ -3778,7 +3783,7 @@ SUB MOUSE_release_rect ()
                     SYMMETRY_get_mirrored_points RECT_TOOL.END_X, RECT_TOOL.END_Y, rect_fex%(), rect_fey%(), rect_fcount%
 
                     FOR rect_fi% = 0 TO rect_fcount% - 1
-                        LINE (rect_fsx%(rect_fi%), rect_fsy%(rect_fi%))-(rect_fex%(rect_fi%), rect_fey%(rect_fi%)), DRAW_COLOR~&, B
+                        LINE (rect_fsx%(rect_fi%) + rectOAW%, rect_fsy%(rect_fi%) + rectOAH%)-(rect_fex%(rect_fi%) + rectOAW%, rect_fey%(rect_fi%) + rectOAH%), DRAW_COLOR~&, B
                     NEXT rect_fi%
                 END IF
             END IF
@@ -3924,6 +3929,8 @@ SUB MOUSE_release_ellip ()
                     END IF
                 ELSEIF ell_use_drawer_paint% OR ell_has_selection% OR LAYERS(CURRENT_LAYER%).opacityLock% OR CFG.ANTIALIAS% THEN
                     ' Use clipped ellipse outline when selection is active or opacity lock is on
+                    ' (ELLIPSE_plot_px writes at + LINE_OX / OY: the apron, gotcha #14)
+                    RECT_apron LINE_OX, LINE_OY
                     ELLIPSE_draw_clipped_outline ecx%, ecy%, erx!, ery!, DRAW_COLOR~&
 
                     ' Draw clipped symmetry ellipses
@@ -3934,8 +3941,10 @@ SUB MOUSE_release_ellip ()
                             ELLIPSE_draw_clipped_outline ell_fcsx%(ell_fi%), ell_fcsy%(ell_fi%), erx!, ery!, DRAW_COLOR~&
                         NEXT ell_fi%
                     END IF
+                    LINE_OX = 0 : LINE_OY = 0
                 ELSE
-                    ' Draw ellipse outline
+                    ' Draw ellipse outline (+ LINE_OX / OY: the apron, gotcha #14)
+                    RECT_apron LINE_OX, LINE_OY
                     ELLIPSE_plot_outline ecx%, ecy%, erx!, ery!, DRAW_COLOR~&, ELLIPSE_PLOT_PSET
 
                     ' Draw symmetry ellipses
@@ -3946,6 +3955,7 @@ SUB MOUSE_release_ellip ()
                             ELLIPSE_plot_outline ell_fcsx%(ell_fi%), ell_fcsy%(ell_fi%), erx!, ery!, DRAW_COLOR~&, ELLIPSE_PLOT_PSET
                         NEXT ell_fi%
                     END IF
+                    LINE_OX = 0 : LINE_OY = 0
                 END IF
             END IF
         END IF
@@ -4326,6 +4336,7 @@ SUB MOUSE_handle_right_click ()
             ' Check if drawing with transparent color
             polyfill_is_transparent% = (_ALPHA32(PAINT_COLOR~&) = 0)
             IF polyfill_is_transparent% THEN _DONTBLEND polyfill_target&
+            RECT_apron LINE_OX, LINE_OY ' the closing edge's 1px writes go at + the apron (gotcha #14)
 
             ' Set gradient context for entire polygon bounding box
             DIM polyMinX AS INTEGER, polyMinY AS INTEGER
@@ -4347,7 +4358,7 @@ SUB MOUSE_handle_right_click ()
             ELSEIF BRUSH_SIZE_pixels% > 1 THEN
                 ' Thick brush line for closing line
                 LINE_draw_brushed POLY_LINE.LAST_X, POLY_LINE.LAST_Y, POLY_LINE.FIRST_X, POLY_LINE.FIRST_Y, PAINT_COLOR~&
-            ELSEIF DRAWER_has_paint_mode% OR SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% OR CFG.ANTIALIAS% THEN
+            ELSEIF DRAWER_has_paint_mode% OR SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% OR CFG.ANTIALIAS% OR PAINT_soft%(PAINT_COLOR~&) THEN
                 ' Use clipped line drawing for closing line when selection is active or opacity lock is on
                 IF SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
                     LINE_draw_clipped POLY_LINE.LAST_X, POLY_LINE.LAST_Y, POLY_LINE.FIRST_X, POLY_LINE.FIRST_Y, PAINT_COLOR~&
@@ -4356,8 +4367,9 @@ SUB MOUSE_handle_right_click ()
                 END IF
             ELSE
                 ' Normal line drawing
-                LINE (POLY_LINE.LAST_X, POLY_LINE.LAST_Y)-(POLY_LINE.FIRST_X, POLY_LINE.FIRST_Y), PAINT_COLOR~&
+                LINE (POLY_LINE.LAST_X + LINE_OX, POLY_LINE.LAST_Y + LINE_OY)-(POLY_LINE.FIRST_X + LINE_OX, POLY_LINE.FIRST_Y + LINE_OY), PAINT_COLOR~&
             END IF
+            LINE_OX = 0 : LINE_OY = 0
             ' Use scanline fill algorithm for proper polygon filling
             IF CUSTOM_BRUSH_is_active% OR (FILL_ADJ.ENABLED% AND DRAWER_has_paint_mode%) THEN
                 IF FILL_ADJ.ENABLED% AND NOT FILL_ADJ.ACTIVE% AND SYMMETRY.MODE = 0 THEN

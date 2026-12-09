@@ -84,7 +84,7 @@ SUB PAINT_pset_with_symmetry (x AS INTEGER, y AS INTEGER, col AS _UNSIGNED LONG,
         IF TABLET.opStroke THEN
             PEN_op_write x% + apW%, y% + apH%, resolvedCol~&, 1
         ELSE
-            PSET (x% + apW%, y% + apH%), resolvedCol~&
+            PAINT_put_px x% + apW%, y% + apH%, resolvedCol~&, targetImg&
         END IF
     END IF
     
@@ -103,7 +103,7 @@ SUB PAINT_pset_with_symmetry (x AS INTEGER, y AS INTEGER, col AS _UNSIGNED LONG,
                 IF TABLET.opStroke THEN
                     PEN_op_write mx%(i%) + apW%, my%(i%) + apH%, resolvedCol~&, 1
                 ELSE
-                    PSET (mx%(i%) + apW%, my%(i%) + apH%), resolvedCol~&
+                    PAINT_put_px mx%(i%) + apW%, my%(i%) + apH%, resolvedCol~&, targetImg&
                 END IF
             END IF
         NEXT i%
@@ -113,6 +113,52 @@ SUB PAINT_pset_with_symmetry (x AS INTEGER, y AS INTEGER, col AS _UNSIGNED LONG,
     IF is_transparent% THEN _BLEND targetImg&
 
     _DEST oldDest&
+END SUB
+
+''
+' TRUE for a see-through colour (alpha 1..254). The shape tools send one down their
+' per-pixel path (PAINT_put_px) instead of a blended LINE, which would darken it.
+'
+FUNCTION PAINT_soft% (col AS _UNSIGNED LONG)
+    PAINT_soft% = (_ALPHA32(col) > 0 _ANDALSO _ALPHA32(col) < 255)
+END FUNCTION
+
+''
+' A hard paint write of col at buffer pixel (bx, by) of img (the current _DEST). A
+' see-through colour (alpha 1..254: the picker took the FG from a soft pixel) goes
+' over the pixel in straight alpha (PAINT_cover_over): QB64's blended PSET onto an
+' empty pixel stores the colour times its alpha - a picked 50 % red painted as
+' 50 % dark red (2026-12-09, soft-fg-paint.sh). Opaque / transparent: a plain PSET
+' (the transparent eraser colour runs under _DONTBLEND).
+'
+SUB PAINT_put_px (bx AS LONG, by AS LONG, col AS _UNSIGNED LONG, img AS LONG)
+    DIM a AS LONG
+    a = _ALPHA32(col~&)
+    IF a > 0 _ANDALSO a < 255 _ANDALSO _BLEND(img&) THEN
+        PAINT_cover_over bx&, by&, col~&, 1!, img&
+    ELSE
+        PSET (bx&, by&), col~&
+    END IF
+END SUB
+
+''
+' A filled box (x1, y1)-(x2, y2) of col on img (the current _DEST), buffer coords: LINE BF,
+' or for a see-through colour each pixel through PAINT_put_px (straight alpha).
+'
+SUB PAINT_put_box (x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, col AS _UNSIGNED LONG, img AS LONG)
+    DIM a AS LONG, x AS LONG, y AS LONG, xa AS LONG, xb AS LONG, ya AS LONG, yb AS LONG
+    a = _ALPHA32(col~&)
+    IF a > 0 _ANDALSO a < 255 _ANDALSO _BLEND(img&) THEN
+        xa = _MIN(x1&, x2&): xb = _MAX(x1&, x2&): ya = _MIN(y1&, y2&): yb = _MAX(y1&, y2&)
+        xa = _MAX(xa, 0): ya = _MAX(ya, 0): xb = _MIN(xb, _WIDTH(img&) - 1): yb = _MIN(yb, _HEIGHT(img&) - 1)
+        FOR y = ya TO yb
+            FOR x = xa TO xb
+                PAINT_put_px x, y, col~&, img&
+            NEXT x
+        NEXT y
+    ELSE
+        LINE (x1&, y1&)-(x2&, y2&), col~&, BF
+    END IF
 END SUB
 
 ''
@@ -199,8 +245,8 @@ SUB PAINT_blend_pixel (x AS INTEGER, y AS INTEGER, col AS _UNSIGNED LONG, covera
             ' A soft stamp: the strongest coverage this frame wins (PAINT_aam_write).
             PAINT_aam_write x% + apW%, y% + apH%, resolvedCol~&, cov!, targetImg&
         ELSEIF cov! >= 1.0 THEN
-            ' Full coverage — verbatim original write (byte-identical to PSET path).
-            PSET (x% + apW%, y% + apH%), resolvedCol~&
+            ' Full coverage — the same write as the PSET path (PAINT_put_px).
+            PAINT_put_px x% + apW%, y% + apH%, resolvedCol~&, targetImg&
         ELSEIF NOT is_transparent% THEN
             ' Partial coverage — straight-alpha source-over (PAINT_cover_over).
             PAINT_cover_over x% + apW%, y% + apH%, resolvedCol~&, cov!, targetImg&
