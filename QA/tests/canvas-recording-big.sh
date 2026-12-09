@@ -51,7 +51,10 @@ else
     (( WORST <= CB_BUDGET )) && pass "the slowest capture: $WORST ms (budget $CB_BUDGET)" || fail "a capture took $WORST ms (budget $CB_BUDGET)"
 
     key ctrl+s; wait_for 1.0 "saving"
-    for (( w = 0; w < 60; w++ )); do # (a 4096x4096 PNG with its layers inside takes a while)
+    # (a 4096x4096 PNG with its layers inside takes a while: gyromite 28 polls, titan 56, the
+    # ThinkPad more than 60 - so a time limit, not a poll count; a python poll is slow on Windows)
+    local_t0=$SECONDS
+    for (( w = 0; SECONDS - local_t0 < 120; w++ )); do
         [[ "$(python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" get "$CB_DIR/big.png" drRc 2>/dev/null)" =~ ^01 ]] && break
         wait_for 0.5 "still saving"
     done
