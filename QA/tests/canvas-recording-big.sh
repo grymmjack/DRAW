@@ -70,8 +70,12 @@ else
     done
     wait_for 1.0 "saved"
     # not saved in time: show what is on screen (a prompt? the key lost?) - [Windows] 2026-12-09
-    [[ "$(python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" get "$CB_DIR/big.png" drRc 2>/dev/null)" =~ ^01 ]] \
-        || screenshot "canvas-recording-big-not-saved"
+    if ! [[ "$(python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" get "$CB_DIR/big.png" drRc 2>/dev/null)" =~ ^01 ]]; then
+        screenshot "canvas-recording-big-not-saved"
+        # how far the save got (run with QB64PE_LOG_HANDLERS=console QB64PE_LOG_LEVEL=Information
+        # QB64PE_LOG_SCOPES=QB64 for DRW_ / SAVE_ lines with their times)
+        info "console: $(grep -aE 'DRW_|SAVE|CREC|rror' "$DRAW_CONSOLE_LOG" 2>/dev/null | tail -12 | cut -c1-220 | tr '\n' '|')"
+    fi
     info "saved after $w waits ($(( SECONDS - local_t0 )) s, mtime $CB_M0 -> $(stat -c %Y "$CB_DIR/big.png")${CB_RESENT:+, Ctrl+S sent twice}): chunks $(python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" types "$CB_DIR/big.png" 2>&1 | tr '\n' ' ' | cut -c1-200)"
     draw_quit
     draw_settle
