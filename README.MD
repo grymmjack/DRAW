@@ -9,6 +9,34 @@ Current release: v2.10.0
 
 ![DRAW GUI from v2.5.0](./GUI.png)
 
+## New in 3.0.0
+
+Text art: TEXTMODE layers for ANSI, ASCII and PETSCII in the Text tool, and a converter that turns any picture into text art. Plus a NEW IMAGE dialog, Export Layers, and dialogs that fit the window. A walkthrough with screenshots, and everything new since 2.0.0: [docs/VERSION-3.0.0.html](docs/VERSION-3.0.0.html).
+
+- **TEXTMODE ART** (Text tool): a TEXTMODE layer is a grid of character cells, each a character with a foreground and background colour.
+  - **ANSI** (EGA colours, 9-pixel VGA cells, iCE colours), **ASCII**, and **PETSCII** (C=64 and PET palettes, screen-code typing, FREE / ONE / ECM backgrounds). Canvas presets 80x25, 80x50 and 40x25, or any size.
+  - Type with a free cursor, insert or overtype. `Ctrl` / `Alt` + `0`-`7` set FG / BG (again for bright), `Ctrl`+arrows step through colours, `F1`-`F12` type the current character set ([FKEYS...] edits the sets).
+  - Blocks: `Alt+B`, `Shift`+arrows or the mouse; copy, cut, paste, fill, erase, rotate, flip, paste as stamp. Insert / delete rows and columns.
+  - Brushes, shapes, fill, gradients and MyPaint draw half-block characters on a TEXTMODE layer; TheDraw fonts stamp whole letters.
+  - Opens `.ans .asc .nfo .diz .txt .bin`, XBIN, TundraDraw, ArtWorx, iCEDraw, PCBoard, C=64 `.seq` and Petmate `.petmate` as documents, with Browser thumbnails. Save writes the file's own format; EDIT SAUCE edits its SAUCE record; Export Selection writes the marked cells; PETSCII exports a QB64 `.bas` that redraws the screen.
+  - [EDITOR...] hands the layer to an outside editor (Moebius, PabloDraw, Petmate...), with per-editor arguments (`%f` / `%U`) and environment variables.
+  - Every TEXTMODE key is rebindable. Settings > TEXTMODE > ALTERNATE FKEYS moves the set keys to `Ctrl+Alt+Shift+Fn` for desktops that keep `Alt+Fn` (KDE's KWin).
+- **CONVERT TO ANSI / ASCII / PETSCII** (Image or Layer menu): a picture becomes a TEXTMODE layer. OKLab shape matching for ANSI / ASCII, kaleidotron's matcher for PETSCII; live preview with zoom, pan and a B|A split; brightness, contrast, gamma, posterize, hue, saturation, sharpen; which blocks and characters to use; 62 shipped presets including Rick's kaleidotron set.
+- **NEW IMAGE dialog** (File > New, `Ctrl+N`): COMMON sizes, SYSTEMS (a picture of each machine; sets its resolution, palette and wide pixels), QB `SCREEN` modes, and your own presets. It sets frames, layers, the grid, colours, the starting tool and brush, the Text tool, a workspace, a reference image and CRT too. New zooms to fit. Its own scale, `SCALE_RATIO_NEW_IMAGE` (default 0.5).
+- **File > EXPORT LAYERS...**: every layer as its own trimmed file named after the layer, group folders, layers as seen (blend modes), sprite sheets with JSON / CSV / BAS data, presets, and `--export-layers` on the command line.
+- **Drag + Drop settings** (Settings > General): what a dropped file does on each target.
+- **Palette > Generate Golden Ratio Colors from FG.**
+- **Interactive keyboard cheatsheet** on GitHub Pages (`docs/cheatsheet.html`).
+- **Dialogs fit the window**: a dialog too big for the window shrinks to fit, and re-fits when the window is resized or maximized while it is open (it used to leave black bands). Message and input boxes too.
+- Lower idle CPU and smoother rendering (native canvas upscale; cursor and idle frame rates default to 60). The Preview window has a draggable view box.
+- **Fixes**:
+  - Save / Save As / Export Selection refuse a format DRAW cannot write, in the dialog.
+  - A `.draw` name typed in the first `Ctrl+S` dialog saves the project.
+  - A font-list rescan keeps text layers on their fonts; text layers keep fonts by name.
+  - Customize Controls no longer binds a bare Shift / Ctrl / Alt / Super.
+  - The Windows package copes with `[ ]` in file names.
+- **Heads-up**: projects saved by 3.0.0 use `.draw` format v32. DRAW 2.10.0 and older can't open them.
+
 ## New in 2.10.0
 
 A live theme editor, History and Actions palettes, canvas time-lapse recording, two new icon bars and a tidier View menu.
