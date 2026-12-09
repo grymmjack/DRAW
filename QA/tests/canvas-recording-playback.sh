@@ -91,6 +91,10 @@ else
     # --- 2. saved --------------------------------------------------------------------------------
     key ctrl+s; wait_for 1.5 "saved"
     CP_HEX=$(python3 "$CP_PY" get "$CP_DIR/pic.png" drRc 2>/dev/null | cut -c1-4)
+    CP_T0=$SECONDS # (the ThinkPad's save outlasted the 1.5 s: poll for it, up to 30 s)
+    while [[ "$CP_HEX" != 0100 ]] && (( SECONDS - CP_T0 < 30 )); do
+        wait_for 0.5 "still saving"; CP_HEX=$(python3 "$CP_PY" get "$CP_DIR/pic.png" drRc 2>/dev/null | cut -c1-4)
+    done
     [[ "$CP_HEX" == 0100 ]] && pass "Ctrl+S: the recording is in the PNG (drRc v1)" || fail "no drRc chunk ('$CP_HEX')"
     draw_quit
     draw_settle
