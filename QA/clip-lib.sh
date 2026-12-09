@@ -141,7 +141,7 @@ cl_setup() {
     mouse_down "$(cl_px 6)" "$(cl_py 6)"; hover "$(cl_px 8)" "$(cl_py 8)"; sleep 0.2; hover "$(cl_px 9)" "$(cl_py 9)"; sleep 0.3
     mouse_up; wait_for 0.6 "marquee"
     cl_cmd "animbrush: pick up (the"; cl_read
-    [[ "$AB_N" == 4 && "$AB_W" == 4 && "$AB_H" == 4 ]] || { fail "pick up: n $AB_N ${AB_W}x$AB_H"; return 1; }
+    [[ "$AB_N" == 4 && "$AB_W" == 4 && "$AB_H" == 4 ]] || { fail "pick up: n $AB_N ${AB_W}x$AB_H"; screenshot "clip-pickup-fail"; return 1; }
     cl_key ctrl+d
     cl_strip 2; cl_read
     cl_cmd "clip layer: place"; cl_read
