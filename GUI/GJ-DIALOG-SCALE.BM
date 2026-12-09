@@ -193,7 +193,7 @@ SUB DRAW_pick_scale_menu (mx AS INTEGER, my AS INTEGER, scaleSet AS SINGLE, fitM
     POPUP_MENU_clear_items
     POPUP_MENU_set_item n, "Color Picker + Color Mixer", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
-    POPUP_MENU_set_item n, "Scale: Auto (" + _TRIM$(STR$(autoS)) + "x, the UI Scale)", "", 100, _IIF(cur = 0, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    POPUP_MENU_set_item n, "Scale: Auto (" + _TRIM$(STR$(autoS)) + "x" + SCALE_auto_why$(autoS) + ")", "", 100, _IIF(cur = 0, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
     FOR k = 1 TO topS
         POPUP_MENU_set_item n, "Scale: " + _TRIM$(STR$(k)) + "x" + _IIF(k > fitMax, " (too big for the window)", ""), "", 100 + k, _IIF(cur = k, POPUP_MENU_FLAG_CHECKED, 0) OR _IIF(k > fitMax, POPUP_MENU_FLAG_DISABLED, 0): n = n + 1
     NEXT k
@@ -304,6 +304,7 @@ END FUNCTION
 FUNCTION DRAW_message_box_ex% (title AS STRING, message AS STRING, buttons AS INTEGER, icon AS INTEGER, labels AS STRING)
     DIM lb AS STRING, k AS INTEGER, bn AS INTEGER
     BROWSER_suspend_for_modal
+    DRAW_mb_clean_backdrop
     MB_init MB_MODE_MESSAGE, title, message, buttons, icon, "", ""
     IF LEN(labels) THEN
         lb = labels: bn = 0
@@ -384,6 +385,7 @@ END FUNCTION
 FUNCTION DRAW_input_box_ex$ (title AS STRING, message AS STRING, defaultText AS STRING, placeholder AS STRING, autoSelect AS INTEGER)
     BROWSER_suspend_for_modal
     MB_STATE.autoSelectText = autoSelect
+    DRAW_mb_clean_backdrop
     MB_init MB_MODE_INPUT, title, message, MB_BTN_OK_CANCEL, MB_ICON_NONE, defaultText, placeholder
     ' Apply configured font after init (init zeros state then sets defaults)
     IF CFG.FD_FONT% = 8 THEN
@@ -432,6 +434,7 @@ END FUNCTION
 FUNCTION DRAW_input_box_multiline$ (title AS STRING, message AS STRING, defaultText AS STRING, placeholder AS STRING)
     BROWSER_suspend_for_modal
     MB_STATE.autoSelectText = 0
+    DRAW_mb_clean_backdrop
     MB_init MB_MODE_INPUT, title, message, MB_BTN_OK_CANCEL, MB_ICON_NONE, defaultText, placeholder
     IF CFG.FD_FONT% = 8 THEN
         MB_STATE.fontID     = 8: MB_STATE.fontW = 8: MB_STATE.fontH = 8
@@ -1084,4 +1087,26 @@ SUB DRAW_mb_fit_window
         MB_STATE.scale = fitS
         MB_layout_calculate
     END IF
+END SUB
+
+
+''
+' Draw DRAW once more before a message / input box copies screen 0 as its
+' backdrop: the menu that opened the box is closed in state but still on
+' screen until the next frame, so it showed behind the box (AI > NEW AI LAYER
+' with no generator, 2026-12-09). DIALOG_init does the same for its dialogs.
+' Not before the first frame (no scene yet), and not from a box opened while
+' this render runs.
+'
+SUB DRAW_mb_clean_backdrop
+    STATIC busy AS INTEGER
+    IF busy _ORELSE SCENE_CACHE >= -1 THEN EXIT SUB
+    busy = TRUE
+    DIM oldDest AS LONG
+    oldDest = _DEST
+    _DEST 0
+    GUI_NEEDS_REDRAW% = TRUE
+    SCREEN_render
+    _DEST oldDest
+    busy = FALSE
 END SUB
