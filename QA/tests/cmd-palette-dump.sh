@@ -36,4 +36,14 @@ read -r _ CP_LEN2 _ <<< "$(cp_line)"
 key Escape; wait_for 0.5 "clear"; dk_settle
 if [[ -n "$(cp_line)" ]]; then key Escape; wait_for 0.5 "close"; dk_settle; fi
 [[ -z "$(cp_line)" ]] && pass "Escape: the line is gone" || fail "after Escape [$(cp_line)]"
+
+# ranking (2026-12-09): best matches first - "crt" listed BEVEL RECT OUTER STYLE
+# (c..r..t loose) above the CRT commands; a name starting with the query wins
+park_mouse; key question; wait_for 1.0 "Command palette"; dk_settle
+for q in c r t; do type_text "$q"; done
+wait_for 1.0 "typed crt"; dk_settle
+read -r _ _ _ _ CP_NAME <<< "$(cp_line)"
+[[ "$CP_NAME" == CRT* ]] && pass "\"crt\": a CRT command first ($CP_NAME)" || fail "\"crt\": first is [$(cp_line)]"
+key Escape; wait_for 0.5 "clear"; dk_settle
+if [[ -n "$(cp_line)" ]]; then key Escape; wait_for 0.5 "close"; dk_settle; fi
 assert_no_crash

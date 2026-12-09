@@ -253,6 +253,15 @@ SUB CMD_init ()
     CMD_register "Toggle Canvas Border", "#", CMD_CAT_VIEW, 441
     CMD_register "Toggle Fullscreen", "Alt+Enter", CMD_CAT_VIEW, 453
     CMD_register "Toggle CRT Effect", "Ctrl+Alt+O", CMD_CAT_VIEW, 950
+    ' AI (Rick's AI menu, 1820-1828): listed only while AI is on (CMD_hidden%)
+    CMD_register "AI: New AI Layer...", "", CMD_CAT_LAYER, 1820
+    CMD_register "AI: Regenerate Layer", "", CMD_CAT_LAYER, 1821
+    CMD_register "AI: Cancel Generation", "Ctrl+Alt+K", CMD_CAT_LAYER, 1822
+    CMD_register "AI: Edit Layer Prompt...", "", CMD_CAT_LAYER, 1826
+    CMD_register "AI: Tools...", "", CMD_CAT_LAYER, 1823
+    CMD_register "AI: Style Editor...", "", CMD_CAT_LAYER, 1827
+    CMD_register "AI: Prompt Editor...", "", CMD_CAT_LAYER, 1828
+    CMD_register "AI: New from AI...", "", CMD_CAT_FILE, 1825
     CMD_register "CRT Effect Settings...", "", CMD_CAT_VIEW, 951
     CMD_register "Toggle CRT Scanlines", "", CMD_CAT_VIEW, 952
     CMD_register "Toggle CRT Phosphor Mask", "", CMD_CAT_VIEW, 953
@@ -795,6 +804,7 @@ END SUB
 ' @param dest LONG - Image handle to draw the palette UI onto
 '
 SUB CMD_render (dest AS LONG)
+    DIM nameRoom AS INTEGER
     IF NOT CMD_PALETTE.visible THEN EXIT SUB
     
     DIM oldDest       AS LONG
@@ -906,13 +916,22 @@ SUB CMD_render (dest AS LONG)
         COLOR THEME.CMD_PALETTE_category_fg~&, _RGBA32(0, 0, 0, 0)
         _UPRINTSTRING (cat_col%, item_y% + 2), UCASE$(LEFT$(cat_name$, 8))
         
-        ' Draw command name
-        name_str$ = RTRIM$(CMD_LIST(idx%).label)
+        ' Draw command name - fitted to the room left of the hotkey, "..." when
+        ' cut (long names ran into the hotkey column, cut mid-word - 2026-12-09)
+        hotkey_str$ = BINDINGS_hotkey$(CMD_LIST(idx%).action_id, RTRIM$(CMD_LIST(idx%).hotkey))
+        name_str$ = UCASE$(RTRIM$(CMD_LIST(idx%).label)) ' UI caps at draw only - CMD_LIST names stay as registered
+        nameRoom% = CMD_PALETTE_X + CMD_PALETTE_W - 10 - name_col%
+        IF LEN(hotkey_str$) > 0 THEN nameRoom% = hotkey_col% - _PRINTWIDTH(UCASE$(hotkey_str$), dest&) - 8 - name_col%
+        IF _PRINTWIDTH(name_str$, dest&) > nameRoom% THEN
+            DO WHILE LEN(name_str$) > 1 _ANDALSO _PRINTWIDTH(name_str$ + "...", dest&) > nameRoom%
+                name_str$ = LEFT$(name_str$, LEN(name_str$) - 1)
+            LOOP
+            name_str$ = RTRIM$(name_str$) + "..."
+        END IF
         COLOR THEME.CMD_PALETTE_name_fg~&, _RGBA32(0, 0, 0, 0)
-        _UPRINTSTRING (name_col%, item_y% + 2), UCASE$(name_str$) ' UI caps at draw only - CMD_LIST names stay as registered
+        _UPRINTSTRING (name_col%, item_y% + 2), name_str$
         
         ' Draw hotkey on right side (right-aligned)
-        hotkey_str$ = BINDINGS_hotkey$(CMD_LIST(idx%).action_id, RTRIM$(CMD_LIST(idx%).hotkey))
         IF LEN(hotkey_str$) > 0 THEN
             COLOR THEME.CMD_PALETTE_hotkey_fg~&, _RGBA32(0, 0, 0, 0)
             _UPRINTSTRING (hotkey_col% - _PRINTWIDTH(UCASE$(hotkey_str$), dest&), item_y% + 2), UCASE$(hotkey_str$)
@@ -6204,7 +6223,8 @@ SUB CMD_update_search ()
     ' what they see ("PEN") gets a case-sensitive query that the Title Case
     ' names never match: an all-caps query that finds nothing is tried again
     ' ignoring case.
-    DIM caseSensitive AS INTEGER, pass AS INTEGER
+    DIM caseSensitive AS INTEGER, pass AS INTEGER, mTier AS INTEGER
+    DIM resTier(0 TO CMD_MAX_COMMANDS) AS INTEGER
     caseSensitive% = CMD_query_is_all_caps%(search_str$)
     IF NOT caseSensitive% THEN search_str$ = UCASE$(search_str$)
 
@@ -6215,7 +6235,9 @@ SUB CMD_update_search ()
     END IF
     FOR i% = 0 TO CMD_COUNT - 1
         ' If no search, show all
-        IF CMD_PALETTE.search_len = 0 THEN
+        IF CMD_hidden%(i%) THEN
+            ' (not offered right now: AI commands while AI is off)
+        ELSEIF CMD_PALETTE.search_len = 0 THEN
             CMD_RESULTS(CMD_PALETTE.result_count) = i%
             CMD_PALETTE.result_count = CMD_PALETTE.result_count + 1
         ELSE
@@ -6226,32 +6248,34 @@ SUB CMD_update_search ()
                 hotkey_str$ = UCASE$(hotkey_str$)
             END IF
 
-            ' Check for fuzzy match in name or hotkey
-            IF CMD_fuzzy_match%(search_str$, name_str$) THEN
+            ' Check for fuzzy match in name or hotkey; how well it matched
+            ' ranks it below (CMD_match_tier%)
+            mTier% = CMD_match_tier%(search_str$, name_str$)
+            IF mTier% < 0 _ANDALSO INSTR(hotkey_str$, search_str$) > 0 THEN mTier% = CMD_TIER_HOTKEY
+            IF mTier% >= 0 THEN
                 CMD_RESULTS(CMD_PALETTE.result_count) = i%
-                CMD_PALETTE.result_count = CMD_PALETTE.result_count + 1
-            ELSEIF INSTR(hotkey_str$, search_str$) > 0 THEN
-                CMD_RESULTS(CMD_PALETTE.result_count) = i%
+                resTier(CMD_PALETTE.result_count) = mTier%
                 CMD_PALETTE.result_count = CMD_PALETTE.result_count + 1
             END IF
         END IF
     NEXT i%
     NEXT pass%
 
-    ' A name that IS the query goes first (2026-11-22: "Invert" listed Invert Selection,
-    ' registered earlier, above Invert itself - Enter ran the wrong one)
-    DIM exactAt AS INTEGER, exactIdx AS INTEGER
-    IF CMD_PALETTE.search_len > 0 THEN
-        FOR exactAt% = 1 TO CMD_PALETTE.result_count - 1
-            IF UCASE$(RTRIM$(CMD_LIST(CMD_RESULTS(exactAt%)).label)) = UCASE$(search_str$) THEN
-                exactIdx% = CMD_RESULTS(exactAt%)
-                FOR i% = exactAt% TO 1 STEP -1
-                    CMD_RESULTS(i%) = CMD_RESULTS(i% - 1)
-                NEXT i%
-                CMD_RESULTS(0) = exactIdx%
-                EXIT FOR
-            END IF
-        NEXT exactAt%
+    ' Best matches first, registration order within a tier (a stable sort by
+    ' tier): the name that IS the query (2026-11-22: "Invert" listed Invert
+    ' Selection, registered earlier, above Invert itself - Enter ran the wrong
+    ' one), then names that start with it, a word that starts with it, the
+    ' query anywhere in the name, word initials, and loose letters in order last
+    ' (2026-12-09: "crt" listed BEVEL RECT OUTER STYLE above the CRT commands)
+    IF CMD_PALETTE.search_len > 0 _ANDALSO CMD_PALETTE.result_count > 1 THEN
+        DIM sorted(0 TO CMD_MAX_COMMANDS) AS INTEGER, tierAt AS INTEGER, nSorted AS INTEGER
+        nSorted% = 0
+        FOR tierAt% = 0 TO CMD_TIER_HOTKEY
+            FOR i% = 0 TO CMD_PALETTE.result_count - 1
+                IF resTier(i%) = tierAt% THEN sorted(nSorted%) = CMD_RESULTS(i%): nSorted% = nSorted% + 1
+            NEXT i%
+        NEXT tierAt%
+        FOR i% = 0 TO nSorted% - 1: CMD_RESULTS(i%) = sorted(i%): NEXT i%
     END IF
 
     ' Reset hover and scroll
@@ -6280,6 +6304,75 @@ FUNCTION CMD_query_is_all_caps% (queryStr AS STRING)
     NEXT qi%
 
     CMD_query_is_all_caps% = hasUpper%
+END FUNCTION
+
+
+''
+' TRUE when the palette leaves command i out: the AI commands while AI is off
+' (Settings > AI). They are registered either way - CMD_init can run before the
+' config is read - and their actions re-check CFG.AI_ENABLED too.
+'
+FUNCTION CMD_hidden% (i AS INTEGER)
+    DIM a AS INTEGER
+    a = CMD_LIST(i).action_id
+    CMD_hidden% = (a >= 1820 _ANDALSO a <= 1828 _ANDALSO CFG.AI_ENABLED% = 0)
+END FUNCTION
+
+
+''
+' How well a palette query matches a command name - 0 best, -1 no match (both
+' already in the case the search compares in): CMD_TIER_EXACT the name is the
+' query, _PREFIX the name starts with it, _WORD a word of the name starts with
+' it, _INSIDE it is in the name, _INITIALS its letters start words in order
+' ("ns" = New Swatch...), _LOOSE its letters are in the name in order.
+'
+' @param q STRING - the query
+' @param nm STRING - the command name
+' @return INTEGER - CMD_TIER_EXACT .. CMD_TIER_LOOSE, or -1
+'
+FUNCTION CMD_match_tier% (q AS STRING, nm AS STRING)
+    DIM at AS INTEGER, qi AS INTEGER, ni AS INTEGER, wordStart AS INTEGER, r AS INTEGER
+    r = -1
+    IF nm = q THEN
+        r = CMD_TIER_EXACT
+    ELSEIF LEFT$(nm, LEN(q)) = q THEN
+        r = CMD_TIER_PREFIX
+    ELSE
+        at = INSTR(nm, q)
+        IF at > 0 THEN
+            r = CMD_TIER_INSIDE
+            DO WHILE at > 0
+                IF CMD_word_start%(nm, at) THEN r = CMD_TIER_WORD: EXIT DO
+                at = INSTR(at + 1, nm, q)
+            LOOP
+        ELSE
+            ' word initials: each query letter starts a word, in order
+            qi = 1
+            FOR ni = 1 TO LEN(nm)
+                IF qi > LEN(q) THEN EXIT FOR
+                wordStart = CMD_word_start%(nm, ni)
+                IF wordStart _ANDALSO MID$(nm, ni, 1) = MID$(q, qi, 1) THEN qi = qi + 1
+            NEXT ni
+            IF qi > LEN(q) THEN
+                r = CMD_TIER_INITIALS
+            ELSEIF CMD_fuzzy_match%(q, nm) THEN
+                r = CMD_TIER_LOOSE
+            END IF
+        END IF
+    END IF
+    CMD_match_tier% = r
+END FUNCTION
+
+
+''
+' TRUE when position at of s starts a word (the first character, or one after
+' a space or punctuation).
+'
+FUNCTION CMD_word_start% (s AS STRING, at AS INTEGER)
+    DIM c AS INTEGER
+    IF at <= 1 THEN CMD_word_start% = TRUE: EXIT FUNCTION
+    c = ASC(s, at - 1)
+    CMD_word_start% = (c = 32 _ORELSE c = 40 _ORELSE c = 45 _ORELSE c = 47 _ORELSE c = 58 _ORELSE c = 62 _ORELSE c = 91 _ORELSE c = 95)
 END FUNCTION
 
 
