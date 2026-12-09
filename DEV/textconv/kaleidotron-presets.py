@@ -13,12 +13,17 @@ RON list of FxPreset in a JSON string. The text-art ones are convert_method
                [pixelate - no], sharpen, invert) - DRAW's gj_tc_adjust is a port
   ANSI         DITHER = 0.3 x shade_amount, SMOOTH = shade_smooth,
                DETAIL = 0.7 + shade_detail, the shades / halves / iCE,
-               COLUMNS = shade_fit_cols (with shade_fit_chars, else FIT),
-               FONT8 = shade_vga50
-  ASCII        the character set switches + colour / invert, COLUMNS as ANSI
+               COLUMNS / ROWS = shade_fit_cols / rows (with shade_fit_chars, else FIT),
+               FONT8 = shade_vga50, the half blocks (shade_half_on / _use: F5-F8
+               = HB_UP / DN / LT / RT + USE_UP / DN / LT / RT), SWAP = shade_invert
+  ASCII        the character set switches + colour / invert, COLUMNS / ROWS as
+               ANSI, ONLY = ascii_chars (as hex)
   PETSCII      GLYPHS = petscii_purity, AUTOSCREEN / SCREEN, LOWER = petscii_page,
-               COLUMNS = petscii_cols
-  not at all   palettes (DRAW's layers are EGA / C=64), post FX, pixelate, the
+               COLUMNS / ROWS = petscii_cols / rows, PALETTE = petscii_palette
+               (kaleidotron's petmate / colodore / pepto / vice -> DRAW's 2 / 0 / 1 / 3)
+  not at all   ANSI's palette (DRAW's ANSI layers are EGA), shade_f1-f3 (tone
+               levels kaleidotron's matcher uses; DRAW's measures the glyphs), the
+               glyph masks (empty in every preset so far), post FX, pixelate, the
                operation order (DRAW's is kaleidotron's default)
 
 DRAW's ANSI / ASCII matchers are not kaleidotron's, so a preset's look is close,
@@ -68,12 +73,16 @@ DRAW_PRESETS = {
     },
 }
 DEFAULTS = {
-    "ANSI": {"COLUMNS": 0, "FONT8": 0, "DITHER": 0.3, "SMOOTH": 0.5, "DETAIL": 1, "GLYPHS": 0,
-             "LIGHT": -1, "MEDIUM": -1, "DARK": -1, "HALVES": -1, "ICE": 0},
-    "ASCII": {"COLUMNS": 0, "FONT8": 0, "DITHER": 0, "DETAIL": 1, "COLOUR": -1, "INVERTCH": 0,
+    "ANSI": {"COLUMNS": 0, "ROWS": 0, "FONT8": 0, "DITHER": 0.3, "SMOOTH": 0.5, "DETAIL": 1, "GLYPHS": 0,
+             "LIGHT": -1, "MEDIUM": -1, "DARK": -1, "HALVES": -1, "ICE": 0, "SWAP": 0,
+             "SQUARE": 0, "HB_UP": -1, "HB_DN": -1, "HB_LT": -1, "HB_RT": -1,
+             "USE_LIGHT": 0.5, "USE_MEDIUM": 0.5, "USE_DARK": 0.5, "USE_SQUARE": 0.5,
+             "USE_UP": 0.5, "USE_DN": 0.5, "USE_LT": 0.5, "USE_RT": 0.5},
+    "ASCII": {"COLUMNS": 0, "ROWS": 0, "FONT8": 0, "DITHER": 0, "DETAIL": 1, "COLOUR": -1, "INVERTCH": 0,
               "UPPER": 0, "BLOCKS": 0, "BOX": 0, "CONTROL": 0},
-    "PETSCII": {"COLUMNS": 0, "LOWER": 0, "GLYPHS": 1, "AUTOSCREEN": -1, "SCREEN": 0},
+    "PETSCII": {"COLUMNS": 0, "ROWS": 0, "LOWER": 0, "GLYPHS": 1, "AUTOSCREEN": -1, "SCREEN": 0, "PALETTE": 0},
 }
+K_PAL = {0: 2, 1: 0, 2: 1, 3: 3}  # kaleidotron petmate / colodore / pepto / vice -> DRAW's PALETTE
 
 
 def clean(nm):
@@ -92,7 +101,7 @@ def num(v):
 def text(kind, vals):
     lines = ["KIND=" + kind]
     for k, v in vals.items():
-        lines.append("%s=%s" % (k, num(v)))
+        lines.append("%s=%s" % (k, v if isinstance(v, str) else num(v)))
     return "\n".join(lines) + "\n"
 
 
@@ -118,6 +127,15 @@ def f(chunk, k, d=0.0):
         return float(x)
     except (TypeError, ValueError):
         return d
+
+
+def tup(chunk, k, n, d):
+    x = field(chunk, k)
+    try:
+        t = [s.strip() for s in x.strip("()").split(",")]
+        return t if len(t) == n else [d] * n
+    except AttributeError:
+        return [d] * n
 
 
 def clamp(v, lo, hi):
@@ -154,8 +172,14 @@ def from_kaleidotron(ron_path):
                 "DETAIL": clamp(0.7 + f(chunk, "shade_detail", 0.3), 0, 5),
                 "LIGHT": b(chunk, "shade_f1_on"), "MEDIUM": b(chunk, "shade_f2_on"),
                 "DARK": b(chunk, "shade_f3_on"), "HALVES": b(chunk, "shade_half"),
-                "ICE": b(chunk, "shade_ice"),
+                "ICE": b(chunk, "shade_ice"), "SWAP": b(chunk, "shade_invert"),
+                "ROWS": int(f(chunk, "shade_fit_rows", 25)) if fit else 0,
             })
+            on = tup(chunk, "shade_half_on", 4, "true")
+            use = tup(chunk, "shade_half_use", 4, "0.5")
+            for i, k in enumerate(["UP", "DN", "LT", "RT"]):
+                over["HB_" + k] = -1 if on[i] == "true" else 0
+                over["USE_" + k] = clamp(float(use[i]), 0, 1)
         elif kind == "ASCII":
             over.update({
                 "COLUMNS": int(f(chunk, "shade_fit_cols", 80)) if fit else 0,
@@ -163,7 +187,11 @@ def from_kaleidotron(ron_path):
                 "COLOUR": b(chunk, "ascii_color"), "INVERTCH": b(chunk, "ascii_invert"),
                 "UPPER": b(chunk, "ascii_high"), "BLOCKS": b(chunk, "ascii_blocks"),
                 "BOX": b(chunk, "ascii_box"), "CONTROL": b(chunk, "ascii_control"),
+                "ROWS": int(f(chunk, "shade_fit_rows", 25)) if fit else 0,
             })
+            only = json.loads(field(chunk, "ascii_chars") or '""')
+            if only:
+                over["ONLY"] = "".join("%02X" % (ord(c) & 255) for c in only)
         else:
             over.update({
                 "COLUMNS": int(f(chunk, "petscii_cols", 40)),
@@ -171,6 +199,8 @@ def from_kaleidotron(ron_path):
                 "GLYPHS": clamp(f(chunk, "petscii_purity", 1), 0, 1),
                 "AUTOSCREEN": b(chunk, "petscii_bg_auto"),
                 "SCREEN": int(f(chunk, "petscii_bg")) & 15,
+                "ROWS": int(f(chunk, "petscii_rows", 25)),
+                "PALETTE": K_PAL.get(int(f(chunk, "petscii_palette")), 0),
             })
         out.append((kind, name, full(kind, over)))
     return out

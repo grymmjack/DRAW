@@ -25,7 +25,7 @@ DECLARE LIBRARY "../native/textconv"
     SUB gj_tc_ascii (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL glyphs AS _OFFSET, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL flags AS LONG, BYVAL ink AS LONG, BYVAL paper AS LONG, BYVAL onlyP AS _OFFSET, BYVAL onlyN AS LONG, BYVAL prm AS _OFFSET, BYVAL allowed AS _OFFSET, BYVAL outP AS _OFFSET)
     SUB gj_tc_adjust (BYVAL img AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL prm AS _OFFSET)
     SUB gj_tc_shrink (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG)
-    SUB gj_tc_render (BYVAL cells AS _OFFSET, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL glyphs AS _OFFSET, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG)
+    SUB gj_tc_render (BYVAL cells AS _OFFSET, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL glyphs AS _OFFSET, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG, BYVAL nine AS LONG)
 END DECLARE
 
 CONST TC_ANSI = 0
@@ -74,13 +74,65 @@ TYPE TC_OPTS
     shade2  AS INTEGER
     shade3  AS INTEGER
     ice     AS INTEGER ' ANSI: BG 8-15 too
+    nine    AS INTEGER ' ANSI / ASCII: 9 px cells (VGA's ninth column; a stamp: the layer's) - not in presets
+    ' kaleidotron's controls, ADDED to the ones above (Rick 2026-12-08: "don't lose what we
+    ' have but suplement it") - their defaults give today's results exactly
+    rows    AS INTEGER ' 0 = the rows keep the picture's shape (COLUMNS' partner)
+    sqOn    AS INTEGER ' ANSI: the small square 254 (on)
+    hbUp    AS INTEGER ' ANSI: each half block, under HALF BLOCKS (on)
+    hbDn    AS INTEGER
+    hbLt    AS INTEGER
+    hbRt    AS INTEGER
+    uLight  AS SINGLE  ' ANSI: how often each shade / half block is used, 0..1 (0.5 = as it is)
+    uMedium AS SINGLE
+    uDark   AS SINGLE
+    uSquare AS SINGLE
+    uUp     AS SINGLE
+    uDn     AS SINGLE
+    uLt     AS SINGLE
+    uRt     AS SINGLE
+    autoH   AS INTEGER ' FIT's AUTO HEIGHT: FIT keeps the columns chosen, the rows to the picture's shape (dialog state)
+    swap    AS INTEGER ' ANSI: INVERT - FG / BG swapped in every cell (kaleidotron's shade_invert)
+    c64pal  AS INTEGER ' PETSCII: TC_PAL_C64 / PEPTO / PETMATE / VICE (kaleidotron's palettes)
     purity  AS SINGLE  ' PETSCII 0 (block glyphs) - 1 (the whole set)
     bgAuto  AS INTEGER ' PETSCII: the screen colour picked
     bg      AS INTEGER ' PETSCII: ...else this one (C=64 order)
     aflags  AS LONG    ' ASCII: TC_AF_*
 END TYPE
 DIM SHARED TC AS TC_OPTS
+DIM SHARED TC_ONLY AS STRING ' ASCII: USE ONLY these characters ("" = the switches' sets) - kaleidotron's "Use only chars"
+' CHARACTERS (R4-64): which glyphs each kind may use, 1 = allowed (kaleidotron's glyph picker);
+' TC_MASK(code, kind) - every one allowed = as before
+DIM SHARED TC_MASK(0 TO 255, 0 TO 2) AS _UNSIGNED _BYTE
+DIM SHARED TC_PICK AS INTEGER     ' column B's view: 0 ADJUST, 1 BLOCKS (ANSI: each block on + its USE), 2 CHARS (the grid)
+DIM SHARED TC_PICK_HOT AS INTEGER ' the code under the pointer on the grid last frame (-1 = none)
+' BLOCKS locks (Rick 2026-12-08): a locked block keeps its on / off and USE when a
+' preset loads, so presets can be stepped through with the block choices kept.
+' 0 LIGHT, 1 MEDIUM, 2 DARK, 3 SQUARE, 4 HALVES, 5-8 the half blocks UP DN LT RT.
+' Not saved in presets; kept for the session.
+CONST TC_LOCKS = 8
+CONST TC_LOCK_W = 22 ' a lock's column at the right of the BLOCKS rows
+DIM SHARED TC_BLOCK_LOCK(0 TO TC_LOCKS) AS INTEGER
+DIM SHARED TC_PICK_IMG AS LONG    ' ...its 16 x 16 glyph sheet, for TC_PICK_KEY
+DIM SHARED TC_PICK_KEY AS STRING
+DIM SHARED TC_PICK_PAINT AS INTEGER ' a drag over it sets this (1 allow / 0 leave out)
+DIM SHARED TC_PGX AS INTEGER      ' the grid this frame: top left (dialog px; a cell is TC_PK_CW x TC_PK_CH)
+DIM SHARED TC_PGY AS INTEGER
+CONST TC_PAL_C64 = 0              ' PETSCII palettes, VIC-II order (kaleidotron's .GPL files)
+CONST TC_PAL_PEPTO = 1
+CONST TC_PAL_PETMATE = 2
+CONST TC_PAL_VICE = 3
+CONST TC_HEX_PEPTO = "000000 FFFFFF 67372D 73A3B1 6E3E83 5B8D48 362976 B7C576 6C4F2A 423908 98675B 444444 6C6C6C 9DD28A 6D5FB0 959595"
+CONST TC_HEX_PETMATE = "000000 FFFFFF 924A40 84C5CC 9351B6 72B14B 483AA4 D5DF7C 99692D 675201 C08178 606060 8A8A8A B2EC91 867ADE AEAEAE"
+CONST TC_HEX_VICE = "000000 FFFFFF B96A54 ACF3FE BE73F8 9AE35B 695AF1 FFFD84 C5913C 8C7817 F3AB98 818181 B6B6B6 DCFEA3 B1A0FC E0E0E0"
 DIM SHARED TC_INITED AS INTEGER
+' Each kind keeps its own options and preset (Rick 2026-12-08: "it should use the last used preset
+' or the default for each type, never a ASCII preset for ANSI"): TC_kind_to saves the kind left
+' and brings back the one switched to (its defaults the first time)
+DIM SHARED TC_KOPT(0 TO 2) AS TC_OPTS
+DIM SHARED TC_KPRESET(0 TO 2) AS STRING
+DIM SHARED TC_KMOD(0 TO 2) AS INTEGER
+DIM SHARED TC_KSEEN(0 TO 2) AS INTEGER
 
 DIM SHARED TC_IS_OPEN AS INTEGER     ' TRUE while the dialog is up
 DIM SHARED TC_LAST_RESULT AS INTEGER ' 1 = the last one converted (QA)
@@ -99,6 +151,18 @@ DIM SHARED TC_ADJ AS LONG            ' the source after the adjustments (cached:
 DIM SHARED TC_ADJ_KEY AS STRING
 DIM SHARED TC_PREV_KEY AS STRING     ' what TC_PREV was made for
 DIM SHARED TC_W AS INTEGER           ' the dialog's width (from the window)
+' Before / after (Rick 2026-12-08: "a raster pixel preview toggle to see them side by side, and
+' one or the other ... [B] [-----|------][A] ... side by side with linked panning like photoshop
+' export jpeg, save for web"): the preview box split into B (the source as it is matched - the
+' adjustments made - at the cells' size) on the left and A (the cells) on the right, one pan
+' and zoom for both. TC_SPLIT = A's share: 1 = all A (as before), 0 = all B. Dialog state.
+DIM SHARED TC_SPLIT AS SINGLE
+DIM SHARED TC_SFULL AS LONG          ' the source at TC_FULL's size (-1 = none), for run TC_SFULL_N
+DIM SHARED TC_SFULL_N AS LONG
+DIM SHARED TC_SPREV AS LONG          ' ...shrunk smooth for the zoom (as TC_PREV), for TC_SPREV_KEY
+DIM SHARED TC_SPREV_KEY AS STRING
+DIM SHARED TC_RUN_N AS LONG          ' conversions so far (TC_run)
+CONST TC_SPLIT_DIV = 3               ' the line between the two panes (px)
 
 ' The preview (R4-53, Rick 2026-12-08: "a way to zoom in to see the actual rendered
 ' ansi at 50% and 100% with the ability to pan that preview, and scroll it
@@ -127,6 +191,9 @@ CONST TC_FOOT = 62                   ' the divider, the hint and the buttons und
 CONST TC_DR_PAN = 1
 CONST TC_DR_HBAR = 2
 CONST TC_DR_VBAR = 3
+CONST TC_DR_CHARS = 4              ' (painting the CHARACTERS grid)
+CONST TC_PK_CW = 16                  ' a CHARS grid cell (dialog px): 16 x 16 of them
+CONST TC_PK_CH = 18
 CONST TC_DR_SLIDER = 100
 DIM SHARED TC_DRAG AS INTEGER
 DIM SHARED TC_DRAG_MX AS INTEGER     ' where it started (dialog px) and the pan then
@@ -139,7 +206,7 @@ DIM SHARED TC_DRAG_PY AS LONG
 ' edit"): drag the track, wheel +/- a step (Shift x 10), click the value to type it,
 ' middle-click / double-click the track = its default. One row per key AND kind
 ' (DITHER is ANSI's and ASCII's, each its own value and default).
-CONST TC_SL_MAX = 24
+CONST TC_SL_MAX = 40
 CONST TC_K_ANSI = 1                  ' kinds masks
 CONST TC_K_ASCII = 2
 CONST TC_K_PETSCII = 4
@@ -179,4 +246,4 @@ DIM SHARED TC_STAMP AS INTEGER       ' the layer's TEXTMODE slot (0 = CONVERT TO
 DIM SHARED TC_STAMP_NAME AS STRING   ' ...the picture's file name
 DIM SHARED TC_PALN AS INTEGER
 REDIM SHARED TC_OUT(0) AS LONG       ' the cells (native out)
-TC_PREV = -1: TC_SRC = -1: TC_FULL = -1: TC_ADJ = -1: TC_AA = TRUE
+TC_PREV = -1: TC_SRC = -1: TC_FULL = -1: TC_ADJ = -1: TC_AA = TRUE: TC_PICK_IMG = -1: TC_PICK_HOT = -1: TC_SFULL = -1: TC_SPREV = -1: TC_SPLIT = 1

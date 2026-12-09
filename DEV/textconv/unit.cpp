@@ -21,7 +21,7 @@ int main(){
     at(176)=(x%2==0&&y%2==0); at(177)=((x+y)%2==0); at(178)=!(x%2==1&&y%2==1);
     at(254)=(y>=4&&y<12&&x>=1&&x<7);
   }
-  float prm[9]={0.3f,0.5f,1,0,1,1,1,1,0}; std::vector<int32_t> out(8*4);
+  float prm[23]={0.3f,0.5f,1,0,1,1,1,1,0, .5f,.5f,.5f,.5f,.5f,.5f,.5f,.5f, 1, 1,1,1,1, 0}; std::vector<int32_t> out(8*4);
   gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
   int c=out[0]; CHECK(((c&255)==219&&((c>>8)&255)==4)||((c&255)==32&&((c>>16)&255)==4),"ansi: solid red = red block");
   // 2 top white / bottom black inside each cell row (16px cells) -> half block 223 or 220
@@ -37,6 +37,40 @@ int main(){
   gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
   c=out[0]; printf("     grey cell: ch %d fg %d bg %d\n",c&255,(c>>8)&255,(c>>16)&255);
   CHECK(((c>>16)&255)<8,"ansi: non-iCE bg in 0-7");
+  // 5 the supplements (R4-64 / R4-65): a white square in the middle of each cell on black
+  for(int y=0;y<H;y++)for(int x=0;x<W;x++){int cx=x%8,cy=y%16; img[y*W+x]=(cy>=4&&cy<12&&cx>=1&&cx<7)?0xFFFFFFFF:0xFF000000;}
+  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
+  CHECK((out[0]&255)==254,"ansi: a centred square = the small square (254) by default");
+  prm[17]=0;
+  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
+  {bool any=false; for(int v:out) any|=((v&255)==254); CHECK(!any,"ansi: SMALL SQUARE off = no 254 anywhere");}
+  prm[17]=1;
+  std::vector<uint8_t> al(256,1); al[254]=0;
+  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,(intptr_t)al.data(),(intptr_t)out.data());
+  {bool any=false; for(int v:out) any|=((v&255)==254); CHECK(!any,"ansi: CHARACTERS without 254 = no 254 anywhere");}
+  // swap: solid red block -> its colours swapped (fg 0? bg 4) - a red cell stays red to the eye
+  for(auto&p:img)p=0xFFAA0000;
+  prm[22]=1;
+  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data());
+  prm[22]=0;
+  c=out[0]; printf("     swapped red: ch %d fg %d bg %d\n",c&255,(c>>8)&255,(c>>16)&255);
+  CHECK(((c&255)==219&&((c>>16)&255)==4)||((c&255)==32&&((c>>8)&255)==4),"ansi: INVERT swaps FG and BG");
+  // use: a dark grey the medium shade fits - nothing else fits, so it stays at any USE
+  for(auto&p:img)p=0xFF1A1A1A;
+  int n0=0,n1=0;
+  prm[10]=0; gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data()); for(int v:out) n0+=((v&255)==177);
+  prm[10]=1; gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data()); for(int v:out) n1+=((v&255)==177);
+  prm[10]=.5f;
+  printf("     medium shade cells: use 0 -> %d, use 1 -> %d\n",n0,n1);
+  CHECK(n1>=n0&&n1>0,"ansi: USE 1 keeps the medium shade at least as often as USE 0");
+  // and on the 2A grey (dark shade by default) a medium USE of 1 wins it over
+  for(auto&p:img)p=0xFF2A2A2A;
+  n0=0; n1=0;
+  gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data()); for(int v:out) n0+=((v&255)==177);
+  prm[10]=1; gj_tc_ansi((intptr_t)img.data(),W,H,8,4,8,16,(intptr_t)F.data(),(intptr_t)EGA,16,(intptr_t)prm,0,(intptr_t)out.data()); for(int v:out) n1+=((v&255)==177);
+  prm[10]=.5f;
+  printf("     2A grey medium cells: use .5 -> %d, use 1 -> %d\n",n0,n1);
+  CHECK(n1>n0,"ansi: a medium USE of 1 takes cells from the dark shade");
   // synthetic 8x8 font: 32 space, 160 full, 98 lower half, 226 upper half? use own codes
   std::vector<uint8_t> G(256*64,0);
   for(int i=0;i<64;i++)G[160*64+i]=1;
@@ -70,5 +104,15 @@ int main(){
   CHECK(px3[0]==0xFFEFDFCFu,"adjust: invert 1 = the negative");
   px3[0]=0xFF10F030u; adj[5]=2; gj_tc_adjust((intptr_t)px3,1,1,(intptr_t)adj); adj[5]=0;
   CHECK(px3[0]==0xFF00FF00u,"adjust: posterize 2 = 0 or 255");
+  // render, 9 px cells: char 196 (a line character) repeats its 8th column, 'A' gets BG there
+  {
+    std::vector<uint8_t> F(256*8*2,0);
+    for(int y=0;y<2;y++)for(int x=0;x<8;x++){F[196*16+y*8+x]=1; F[65*16+y*8+x]=1;}
+    int32_t cl[2]={196|(15<<8)|(1<<16), 65|(15<<8)|(1<<16)};
+    std::vector<uint32_t> d9(18*2,0), d8(16*2,0);
+    gj_tc_render((intptr_t)cl,2,1,(intptr_t)F.data(),8,2,(intptr_t)EGA,16,(intptr_t)d9.data(),18,2,1);
+    gj_tc_render((intptr_t)cl,2,1,(intptr_t)F.data(),8,2,(intptr_t)EGA,16,(intptr_t)d8.data(),16,2,0);
+    CHECK(d9[8]==0xFFFFFFFFu&&d9[17]==0xFF0000AAu&&d9[9]==0xFFFFFFFFu&&d8[8]==0xFFFFFFFFu,"render: 9 px cells - line char joins, 'A' gets BG, the next cell starts at 9");
+  }
   printf(fails?"FAILED %d\n":"ALL OK\n",fails); return fails;
 }

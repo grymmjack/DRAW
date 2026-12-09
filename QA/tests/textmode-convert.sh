@@ -19,11 +19,14 @@
 #     the wheel on SATURATION / CONTRAST, middle-click resets, Esc cancels
 #     (more of the dialog - sliders, the preview's zoom, presets:
 #     textmode-convert-presets.sh)
+#   6 9PX; 7 kaleidotron's controls (ROWS / sizes, AUTO HEIGHT, BLOCKS, CHARS, INVERT,
+#     USE ONLY, PETSCII's PALETTE); 8 the B | A split, preset < > / wheel, each kind's
+#     own preset, BLOCKS locks, Image > CONVERT TO
 #
 # Dumps: <dump>.tconv (TCD open result kind cols rows gw gh bg ms sat con | TCS cells
 # glyphs clear | TCK key value | TCC name x y w h dis), TMG / TMR / TMC / TMPAL / TMBG, LAYERN,
 # LPMENU / LPMENUR.
-# QA-TIMEOUT: 240
+# QA-TIMEOUT: 540
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -155,6 +158,183 @@ read -r mx my <<< "$(tc_mid S:CONTRAST)"; middle_click "$mx" "$my"; wait_for 0.6
 [[ "$(tcd | cut -d' ' -f10-11)" == "0 0" ]] && pass "middle-click: back to 0" || fail "middle-click: TCD [$(tcd)]"
 key Escape; wait_for 0.8 "cancelled"; dk_park; dk_settle
 [[ "$(tcd | cut -d' ' -f1-2)" == "0 0" && $(nlayers) == "$N1" ]] && pass "Esc: no new layer" || fail "esc: TCD [$(tcd)] layers $(nlayers) (want $N1)"
+
+# 6 [x] 9PX above the preview (Rick 2026-12-08: "can we have a [x] 9px font width in this too"):
+#   TCN nine cellW; FIT counts 9 px cells (320 px: 35 columns, the rows keep the shape),
+#   the preview is 9 px a cell, PETSCII has none, the layer is made with 9PX on
+tcn() { grep -m1 '^TCN ' "$TC_F" 2>/dev/null | cut -d' ' -f2-; }
+N1=$(nlayers); rm -f "$TC_F"
+cmd "Convert to ANSI"
+[[ "$(tcn)" == "0 8" ]] && pass "9PX starts off (Settings: TEXTMODE_9PX FALSE), 8 px cells" || fail "9px start: TCN [$(tcn)]"
+tc_click NINE
+TCVW=$(grep -m1 '^TCV ' "$TC_F" | cut -d' ' -f8)
+[[ "$(tcn)|$(tcd | cut -d' ' -f4-5)|$TCVW" == "1 9|35 12|315" ]] && pass "9PX on: 9 px cells, FIT 35 x 12, the preview 315 px wide" || fail "9px on: TCN [$(tcn)] TCD [$(tcd)] preview w $TCVW"
+key Tab; key Tab; wait_for 0.6 "Tab Tab (PETSCII)"
+[[ "$(tcd | cut -d' ' -f3)|$(tcn)" == "2|0 8" ]] && pass "PETSCII: no 9 px cells" || fail "petscii 9px: TCD [$(tcd)] TCN [$(tcn)]"
+key Tab; wait_for 0.6 "Tab (ANSI)"
+[[ "$(tcd | cut -d' ' -f3)|$(tcn)" == "0|1 9" ]] && pass "back on ANSI: 9PX still on" || fail "ansi 9px kept: TCD [$(tcd)] TCN [$(tcn)]"
+screenshot "textmode-convert-9px"
+tc_click CONVERT; wait_for 1.0 "converted"; dk_park; dk_settle; tg_read
+G_NINE=$(grep -m1 '^TMG ' "$DK_DUMP" | cut -d' ' -f9)
+[[ "$G_COLS $G_ROWS $G_CW $G_CH $G_NINE" == "35 12 9 16 -1" ]] && pass "the layer: 35 x 12 cells of 9 x 16, 9PX on" || fail "9px layer: $(grep -m1 '^TMG ' "$DK_DUMP")"
+key Escape; wait_for 0.5 "editing ends"; dk_park; key ctrl+z; wait_for 1.0 "undo"; dk_park; dk_settle
+(( $(nlayers) == N1 )) && pass "Ctrl+Z: the 9 px layer goes" || fail "9px undo: $(nlayers) layers (want $N1)"
+
+# 7 kaleidotron's controls, ADDED (R4-64 / R4-65, Rick 2026-12-08: "i love what you have,
+#   already, i just want to have more control. don't lose what we have but suplement it"):
+#   ROWS + the grid sizes, column B's BLOCKS view (each block on / off + its USE), the
+#   CHARS grid (NONE, one glyph, ALL), INVERT (swap FG / BG), ASCII's USE ONLY, PETSCII's
+#   PALETTE (the layer gets it). TCM view allowed hex | TCG x y cw ch | TCO |only-hex
+tcm() { grep -m1 '^TCM ' "$TC_F" 2>/dev/null | cut -d' ' -f2-; }
+tco() { grep -m1 '^TCO ' "$TC_F" 2>/dev/null | sed 's/^TCO |//'; }
+tcdis() { awk -v n="$1" '$1=="TCC" && $2==n {print $7; exit}' "$TC_F"; } # CONTROL: 1 = greyed
+N1=$(nlayers); rm -f "$TC_F"
+cmd "Convert to ANSI"
+[[ "$(tcn)" == "1 9" ]] && tc_click NINE # (9PX from section 6: off again, 8 px cells)
+[[ "$(tcd | cut -d' ' -f4-5)" == "40 12" ]] && pass "ANSI: FIT 40 x 12 (9PX off)" || fail "added: start TCD [$(tcd)]"
+tc_click G:80X25
+[[ "$(tcd | cut -d' ' -f4-5)|$(tck ROWS)" == "80 25|2500" ]] && pass "the 80X25 chip: 80 x 25 cells, ROWS 25" || fail "80x25 chip: TCD [$(tcd)] ROWS [$(tck ROWS)]"
+tc_click FIT
+[[ "$(tcd | cut -d' ' -f4-5)" == "80 24" ]] && pass "AUTO HEIGHT: FIT keeps the 80 columns, the rows the picture's shape (24)" || fail "autoh fit: TCD [$(tcd)] (want 80 24)"
+tc_click FIT
+[[ "$(tcd | cut -d' ' -f4-5)" == "40 12" ]] && pass "FIT again: the canvas, 40 x 12" || fail "fit again: TCD [$(tcd)]"
+read -r mx my <<< "$(tc_mid V:ROWS)"; shift_scroll_up "$mx" "$my"; wait_for 0.8 "Shift+wheel ROWS"
+[[ "$(tcd | cut -d' ' -f4-5)" == "73 22" ]] && pass "ROWS alone (+10: 22): the columns keep the picture's shape (73)" || fail "rows alone: TCD [$(tcd)]"
+read -r mx my <<< "$(tc_mid S:ROWS)"; middle_click "$mx" "$my"; wait_for 0.6 "middle-click ROWS"
+[[ "$(tcd | cut -d' ' -f4-5)|$(tck ROWS)" == "40 12|1200" ]] && pass "middle-click ROWS: FIT again, 40 x 12" || fail "rows reset: TCD [$(tcd)] ROWS [$(tck ROWS)]"
+GL0=$(tcs | cut -d' ' -f2)
+tc_click W:1
+[[ "$(tcm | cut -d' ' -f1)" == 1 && -n "$(tcdis BK:SQUARE)" && -n "$(tcdis S:USE_RT)" ]] && pass "BLOCKS: each block's checkbox and USE slider" || fail "blocks view: TCM [$(tcm)]"
+screenshot "textmode-convert-blocks"
+tc_click BK:HALVES
+[[ "$(tck HALVES)|$(tcdis BK:HB_UP)|$(tcdis S:USE_UP)" == "0|1|1" ]] && pass "HALF BLOCKS off: the four halves greyed (the same option as column A's)" || fail "halves off: HALVES [$(tck HALVES)] dis [$(tcdis BK:HB_UP) $(tcdis S:USE_UP)]"
+tc_click BK:HALVES
+tc_click BK:HB_DN
+[[ "$(tck HB_DN)|$(tcdis S:USE_DN)" == "0|1" ]] && pass "LOWER off: its USE greyed" || fail "hb_dn off: [$(tck HB_DN)] dis [$(tcdis S:USE_DN)]"
+read -r mx my <<< "$(tc_mid S:USE_DARK)"; scroll_up "$mx" "$my"; wait_for 0.8 "wheel USE_DARK"
+[[ "$(tck USE_DARK)" == 55 ]] && pass "the wheel on DARK's USE: 50% -> 55%" || fail "use_dark: [$(tck USE_DARK)]"
+tc_click BRESET
+[[ "$(tck HB_DN)|$(tck USE_DARK)|$(tcs | cut -d' ' -f2)" == "-100|50|$GL0" ]] && pass "RESET: every block on at 50%, the result as before ($GL0 glyphs)" || fail "blocks reset: HB_DN [$(tck HB_DN)] USE_DARK [$(tck USE_DARK)] glyphs [$(tcs)] (want $GL0)"
+tc_click SWAP
+[[ "$(tck SWAP)" == -100 ]] && pass "INVERT (SWAP FG / BG) on" || fail "swap: [$(tck SWAP)]"
+tc_click SWAP
+tc_click W:2
+read -r _ PG_X PG_Y PG_W PG_H <<< "$(grep -m1 '^TCG ' "$TC_F")"
+[[ "$(tcm | cut -d' ' -f1-2)" == "2 256" && -n "$PG_H" ]] && pass "CHARS: the grid, every character allowed" || fail "chars view: TCM [$(tcm)] TCG [$PG_X $PG_Y $PG_W $PG_H]"
+screenshot "textmode-convert-chars"
+tc_click PK:NONE
+[[ "$(tcm | cut -d' ' -f2)" == 0 && "$(tcs | cut -d' ' -f2)" == 1 ]] && pass "NONE: no characters - every cell a space" || fail "none: TCM [$(tcm)] TCS [$(tcs)]"
+click $(( PG_X + 11 * PG_W + PG_W / 2 )) $(( PG_Y + 13 * PG_H + PG_H / 2 )); wait_for 0.8 "click code 219 on the grid"
+M_HEX=$(tcm | cut -d' ' -f3)
+[[ "$(tcm | cut -d' ' -f2)|${M_HEX:54:1}" == "1|1" ]] && pass "a click on the grid: the full block (219) allowed" || fail "grid click: TCM [$(tcm)]"
+GL=$(tcs | cut -d' ' -f2); (( GL >= 1 && GL <= 2 )) && pass "the result: full blocks / spaces only ($GL glyphs)" || fail "219 only: TCS [$(tcs)]"
+tc_click PK:ALL
+[[ "$(tcm | cut -d' ' -f2)|$(tcs | cut -d' ' -f2)" == "256|$GL0" ]] && pass "ALL: every character, the result as before" || fail "all: TCM [$(tcm)] TCS [$(tcs)] (want $GL0 glyphs)"
+key Tab; wait_for 0.6 "Tab (ASCII)"
+[[ "$(tcdis W:1)" == 1 ]] && pass "ASCII: BLOCKS is ANSI's (greyed)" || fail "ascii W:1 dis [$(tcdis W:1)]"
+tc_click ONLY; wait_for 0.8 "the USE ONLY box"
+type_text "#."; wait_for 0.3 "typed"; key Return; wait_for 1.0 "USE ONLY"
+[[ "$(tco)|$(tcdis A:BLOCKS)" == "232E|1" ]] && pass "USE ONLY '#.': kept, the character sets greyed" || fail "use only: TCO [$(tco)] A:BLOCKS dis [$(tcdis A:BLOCKS)]"
+GL=$(tcs | cut -d' ' -f2); (( GL >= 1 && GL <= 3 )) && pass "the result: '#', '.' and spaces ($GL glyphs)" || fail "use only result: TCS [$(tcs)]"
+tc_click ONLYX
+[[ -z "$(tco)" ]] && pass "CLEAR: the sets again" || fail "clear: TCO [$(tco)]"
+key Tab; wait_for 0.6 "Tab (PETSCII)"
+tc_click G:40X25
+tc_click PL:1
+[[ "$(tcd | cut -d' ' -f3-5)|$(tck PALETTE)" == "2 40 25|100" ]] && pass "PETSCII: 40X25, the PEPTO palette" || fail "petscii pepto: TCD [$(tcd)] PALETTE [$(tck PALETTE)]"
+screenshot "textmode-convert-petscii-pepto"
+tc_click CONVERT; wait_for 1.5 "converted"; dk_park; dk_settle; tg_read
+[[ "$G_COLS $G_ROWS|$(grep -m1 '^TMPAL ' "$DK_DUMP" | cut -d' ' -f2-5)" == "40 25|16 000000 FFFFFF 67372D" ]] && pass "the layer: 40 x 25 in PEPTO's colours" || fail "pepto layer: TMG $(grep -m1 '^TMG ' "$DK_DUMP") TMPAL $(grep -m1 '^TMPAL ' "$DK_DUMP")"
+key Escape; wait_for 0.5 "editing ends"; dk_park; key ctrl+z; wait_for 1.0 "undo"; dk_park; dk_settle
+(( $(nlayers) == N1 )) && pass "Ctrl+Z: the PETSCII layer goes" || fail "pepto undo: $(nlayers) layers (want $N1)"
+assert_no_crash
+
+# 8 round 4s (Rick 2026-12-08 evening): the B | A split preview, the preset < > and the
+#   wheel on it, each kind its own preset (an ASCII one never shows for ANSI), AUTO HEIGHT
+#   off, the BLOCKS locks (a preset leaves a locked block as it is), Image > CONVERT TO
+#   (greyed on a TEXTMODE layer). TCV ... split wB wA | TCP mod |name | TCLK 9 x 0/1 | MENUX greyed ids
+tcv() { grep -m1 '^TCV ' "$TC_F" 2>/dev/null | cut -d' ' -f10-12; }
+tcp() { grep -m1 '^TCP ' "$TC_F" 2>/dev/null | sed 's/^TCP [-0-9]* |//'; }
+tclk() { grep -m1 '^TCLK ' "$TC_F" 2>/dev/null | cut -d' ' -f2; }
+pkey() { local v; v=$(grep -m1 "^$2=" "$DRAW_ROOT/ASSETS/PRESETS/CONVERT/ANSI/$1.tcp" | cut -d= -f2 | tr -d '\r'); awk -v v="$v" 'BEGIN{printf "%d", v * 100}'; } # PRESET KEY: x 100
+N1=$(nlayers); rm -f "$TC_F"
+cmd "Convert to ANSI"
+read -r SP WB WA <<< "$(tcv)"
+[[ "$SP" == 100 && "$WB" == 0 ]] && pass "the preview starts all A (the text): split 100" || fail "split start: TCV [$(tcv)]"
+tc_click SPB; read -r SP WB WA <<< "$(tcv)"
+[[ "$SP" == 0 && "$WA" == 0 && "$WB" -gt 0 ]] && pass "B: all source ($WB px)" || fail "B: TCV [$(tcv)]"
+read -r mx my <<< "$(tc_mid S:SPLIT)"; middle_click "$mx" "$my"; wait_for 0.6 "middle-click SPLIT"; read -r SP WB WA <<< "$(tcv)"
+[[ "$SP" == 50 && "$WB" -gt 0 && "$WA" -gt 0 ]] && pass "middle-click SPLIT: side by side ($WB | $WA px)" || fail "split 50: TCV [$(tcv)]"
+screenshot "textmode-convert-split"
+tc_click SPA; read -r SP WB WA <<< "$(tcv)"
+[[ "$SP" == 100 && "$WB" == 0 ]] && pass "A: all text again" || fail "A: TCV [$(tcv)]"
+tc_click AUTOH
+tc_click G:80X25; tc_click FIT
+[[ "$(tcd | cut -d' ' -f4-5)" == "40 12" ]] && pass "AUTO HEIGHT off: FIT is the canvas fit at once" || fail "autoh off fit: TCD [$(tcd)]"
+tc_click AUTOH
+tc_click P:NEXT; P1=$(tcp)
+tc_click P:NEXT; P2=$(tcp)
+[[ -n "$P1" && -n "$P2" && "$P1" != "$P2" ]] && pass "> : the next preset ($P1, then $P2)" || fail "next: [$P1] [$P2]"
+tc_click P:PREV
+[[ "$(tcp)" == "$P1" ]] && pass "< : back to $P1" || fail "prev: [$(tcp)] (want $P1)"
+read -r mx my <<< "$(tc_mid P:LIST)"; scroll_down "$mx" "$my"; wait_for 0.8 "wheel down on the preset"
+[[ "$(tcp)" == "$P2" ]] && pass "the wheel on the preset: the next one ($P2)" || fail "preset wheel: [$(tcp)] (want $P2)"
+# the locks
+tc_click W:1
+[[ "$(tclk)" == 000000000 && -n "$(tcdis LK:2)" ]] && pass "BLOCKS: a lock per block, none locked" || fail "locks: TCLK [$(tclk)] LK:2 [$(tcdis LK:2)]"
+[[ "$(tcdis LK:NONE)" == 1 ]] && pass "UNLOCK ALL greyed (nothing locked)" || fail "unlock all dis [$(tcdis LK:NONE)]"
+read -r mx my <<< "$(tc_mid S:USE_DARK)"; scroll_up "$mx" "$my"; wait_for 0.6 "wheel USE_DARK"
+tc_click BK:DARK
+tc_click BK:HB_UP
+tc_click LK:2
+[[ "$(tclk)|$(tck DARK)|$(tck USE_DARK)|$(tcdis LK:NONE)" == "001000000|0|55|0" ]] && pass "DARK off at 55%, locked" || fail "lock dark: TCLK [$(tclk)] DARK [$(tck DARK)] USE [$(tck USE_DARK)]"
+screenshot "textmode-convert-locks"
+tc_click P:NEXT; P3=$(tcp)
+[[ "$(tck DARK)|$(tck USE_DARK)|$(tck HB_UP)" == "0|55|-100" ]] && pass "preset $P3: DARK kept (locked), UPPER back on (not locked)" || fail "lock kept: DARK [$(tck DARK)] USE [$(tck USE_DARK)] HB_UP [$(tck HB_UP)] ($P3)"
+tc_click LK:NONE
+tc_click P:PREV; P4=$(tcp)
+[[ "$(tclk)|$(tck DARK)|$(tck USE_DARK)" == "000000000|$(pkey "$P4" DARK)|$(pkey "$P4" USE_DARK)" ]] && pass "UNLOCK ALL: preset $P4 sets DARK again" || fail "unlocked: TCLK [$(tclk)] DARK [$(tck DARK)] USE [$(tck USE_DARK)] ($P4: $(pkey "$P4" DARK) $(pkey "$P4" USE_DARK))"
+tc_click LK:2
+key Escape; wait_for 0.8 "cancelled"; dk_park; dk_settle
+# each kind its own preset
+rm -f "$TC_F"; cmd "Convert to ASCII"
+[[ "$(tcd | cut -d' ' -f3)" == 1 && "$(tcp)" != "$P4" ]] && pass "ASCII: not the ANSI preset ([$(tcp)])" || fail "ascii preset: kind [$(tcd | cut -d' ' -f3)] TCP [$(tcp)]"
+tc_click P:NEXT; A1=$(tcp)
+key Escape; wait_for 0.8 "cancelled"; dk_park; dk_settle
+rm -f "$TC_F"; cmd "Convert to ANSI"
+[[ "$(tcp)|$(tclk)" == "$P4|001000000" ]] && pass "ANSI again: its own last preset ($P4, not ASCII's $A1), the lock kept" || fail "ansi preset back: TCP [$(tcp)] TCLK [$(tclk)] (want $P4)"
+tc_click W:1; tc_click LK:NONE
+key Escape; wait_for 0.8 "cancelled"; dk_park; dk_settle
+# Image > CONVERT TO
+img_menu() { # -> IM_IDS IM_GREY (the Image menu open)
+    local ix iw; read -r _ _ ix iw <<< "$(grep -m1 '^MROOT image ' "$DK_DUMP")"
+    click $(( ix + iw / 2 )) 6; wait_for 0.6 "image menu"; dk_settle
+    IM_IDS=" $(grep -m1 '^MENUI' "$DK_DUMP" | cut -d' ' -f2-) "; IM_GREY=" $(grep -m1 '^MENUX' "$DK_DUMP" | cut -d' ' -f2-) "
+}
+img_row() { # ID: click its row in the open Image menu
+    local mx my mw mh rowy id; read -r _ mx my mw mh <<< "$(grep -m1 '^MENU ' "$DK_DUMP")"; rowy=$(( my + 2 ))
+    for id in $IM_IDS; do
+        if [[ "$id" == 0 ]]; then rowy=$(( rowy + 5 )); continue; fi
+        [[ "$id" == "$1" ]] && { click $(( mx + mw / 2 )) $(( rowy + 6 )); return 0; }
+        rowy=$(( rowy + 12 ))
+    done
+    return 1
+}
+img_menu
+if [[ "$IM_IDS" == *" 0 2830 2831 2832 "* && "$IM_GREY" != *" 2830 "* ]]; then pass "Image menu: --- CONVERT TO ANSI / ASCII / PETSCII, lit on a picture"; else fail "image menu: MENUI [$IM_IDS] MENUX [$IM_GREY]"; fi
+rm -f "$TC_F"
+img_row 2831 && wait_for 1.5 "Image > CONVERT TO ASCII" || { fail "no 2831 row"; key Escape; }
+[[ "$(tcd | cut -d' ' -f1,3)" == "1 1" ]] && pass "Image > CONVERT TO ASCII...: the dialog on ASCII" || fail "image menu ascii: TCD [$(tcd)]"
+key Tab; key Tab; wait_for 0.6 "Tab Tab (ANSI)"
+tc_click CONVERT; wait_for 1.5 "converted"; dk_park; dk_settle
+key Escape; wait_for 0.5 "editing ends"; dk_park; dk_settle
+img_menu
+if [[ "$IM_GREY" == *" 2830 2831 2832 "* ]]; then pass "on the TEXTMODE layer: CONVERT TO greyed"; else fail "image menu on textmode: MENUX [$IM_GREY]"; fi
+screenshot "textmode-convert-image-menu"
+key Escape; wait_for 0.5 "menu closed"; dk_park; key ctrl+z; wait_for 1.0 "undo"; dk_park; dk_settle
+(( $(nlayers) == N1 )) && pass "Ctrl+Z: the layer goes" || fail "image menu undo: $(nlayers) layers (want $N1)"
+assert_no_crash
+
 assert_no_crash
 assert_window_exists
 rm -rf "${TC_DIR:?}"

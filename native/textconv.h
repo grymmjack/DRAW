@@ -308,6 +308,11 @@ static void match_grid(const std::vector<Px> &px, int cols, int rows, int gw, in
 //   3 iCE (0 / 1): backgrounds 8-15 allowed (else only 0-7)
 //   4 half blocks (0 / 1)   5 light shade (0 / 1)   6 medium   7 dark
 //   8 all glyphs 0..1
+//   9-16 use 0..1 (0.5 = as it is) of light / medium / dark shade, the small square, the upper /
+//        lower / left / right half block: lower = used less, higher = more (kaleidotron's F1-F8)
+//   17 the small square 254 (0 / 1)   18-21 the upper / lower / left / right half (0 / 1, under 4)
+//   22 swap (0 / 1): FG and BG swapped in every cell (kaleidotron's inverse video)
+// allowed (256 bytes, 0 = never; null = all): the CHARACTERS picker.
 // -----------------------------------------------------------------------------
 extern "C" void gj_tc_ansi(intptr_t src, int32_t sw, int32_t sh, int32_t cols, int32_t rows,
                            int32_t gw, int32_t gh, intptr_t glyphsP, intptr_t pal, int32_t palN, intptr_t prm,
@@ -323,11 +328,18 @@ extern "C" void gj_tc_ansi(intptr_t src, int32_t sw, int32_t sh, int32_t cols, i
     auto add = [&](int c, float pen) { if (ok_glyph(allowed, c)) { codes.push_back(c); pens.push_back(pen); } };
     add(32, 0); add(219, 0);
     const float shp = 30.0f * gw * gh; // (a shade costs a little: flat areas stay flat)
-    if (pr[5] != 0) add(176, shp);
-    if (pr[6] != 0) add(177, shp);
-    if (pr[7] != 0) add(178, shp);
-    if (pr[4] != 0) { add(223, 0); add(220, 0); add(221, 0); add(222, 0); }
-    add(254, 0);
+    // use: 0.5 = no change; 0 costs 600 per pixel, 1 pays 600 per pixel
+    auto bias = [&](int i) { const float u = std::min(1.0f, std::max(0.0f, pr[9 + i])); return (0.5f - u) * 2400.0f * gw * gh; };
+    if (pr[5] != 0) add(176, shp + bias(0));
+    if (pr[6] != 0) add(177, shp + bias(1));
+    if (pr[7] != 0) add(178, shp + bias(2));
+    if (pr[4] != 0) {
+        if (pr[18] != 0) add(223, bias(4));
+        if (pr[19] != 0) add(220, bias(5));
+        if (pr[20] != 0) add(221, bias(6));
+        if (pr[21] != 0) add(222, bias(7));
+    }
+    if (pr[17] != 0) add(254, bias(3));
     if (all > 0) {
         const float pen = (1.0f - all) * gw * gh * 2500.0f;
         for (int c = 1; c < 256; ++c) {
@@ -335,6 +347,7 @@ extern "C" void gj_tc_ansi(intptr_t src, int32_t sw, int32_t sh, int32_t cols, i
             add(c, pen);
         }
     }
+    if (codes.empty()) { codes.push_back(32); pens.push_back(0); } // (every one left out: spaces)
     MOpts o;
     o.sbw = std::max(1, gw / 4); o.sbh = std::max(1, gh / 8);
     o.dither = std::min(1.0f, std::max(0.0f, pr[0]));
@@ -351,7 +364,17 @@ extern "C" void gj_tc_ansi(intptr_t src, int32_t sw, int32_t sh, int32_t cols, i
     for (size_t i = 0, n = (size_t)cols * rows; i < n; ++i) {
         const int32_t c = out[i];
         const int f = (c >> 8) & 255, b = (c >> 16) & 255;
-        if ((c & (1 << 24)) == 0 && f == b) out[i] = b == 0 ? cell(32, 0, 0, false) : cell(219, f, b, false);
+        if ((c & (1 << 24)) == 0 && f == b) out[i] = (b == 0 || !ok_glyph(allowed, 219)) ? cell(32, f, b, false) : cell(219, f, b, false);
+    }
+    if (pr[22] != 0) { // swap: the glyph's ink becomes its paper (a bright BG needs iCE: else its dark half)
+        for (size_t i = 0, n = (size_t)cols * rows; i < n; ++i) {
+            const int32_t c = out[i];
+            if (c & (1 << 24)) continue;
+            int f = (c >> 8) & 255, b = (c >> 16) & 255;
+            std::swap(f, b);
+            if (pr[3] == 0 && b >= 8 && pf.size() >= 16) b &= 7;
+            out[i] = cell(c & 255, f, b, false);
+        }
     }
 }
 
@@ -577,29 +600,37 @@ extern "C" void gj_tc_ascii(intptr_t src, int32_t sw, int32_t sh, int32_t cols, 
 // cols * gw x rows * gh): glyph ink in the fg colour, the rest in the bg; a clear
 // cell (bit 24) is see-through (0).
 // -----------------------------------------------------------------------------
+// nine: 9 px cells (VGA): a ninth column, the eighth repeated for the line-drawing
+// characters 192-223, else the background - as DRAW's TEXTMODE layers draw them.
 extern "C" void gj_tc_render(intptr_t cellsP, int32_t cols, int32_t rows, intptr_t glyphsP, int32_t gw, int32_t gh,
-                             intptr_t pal, int32_t palN, intptr_t dstP, int32_t dw, int32_t dh) {
+                             intptr_t pal, int32_t palN, intptr_t dstP, int32_t dw, int32_t dh, int32_t nine) {
     if (!cellsP || !glyphsP || !pal || !dstP || palN < 1 || gw < 1 || gh < 1) return;
     const int32_t *cells = (const int32_t *)cellsP;
     const uint8_t *G = (const uint8_t *)glyphsP;
     const uint32_t *P = (const uint32_t *)pal;
     uint32_t *d = (uint32_t *)dstP;
     const int np = gw * gh;
+    const int cw = nine ? gw + 1 : gw;
     for (int32_t cy = 0; cy < rows; ++cy) {
         for (int32_t cx = 0; cx < cols; ++cx) {
             const int32_t c = cells[(size_t)cy * cols + cx];
-            const uint8_t *m = G + (size_t)(c & 255) * np;
+            const int ch = c & 255;
+            const uint8_t *m = G + (size_t)ch * np;
             const int fi = (c >> 8) & 255, bi = (c >> 16) & 255;
             const uint32_t fg = 0xFF000000u | (P[fi < palN ? fi : 0] & 0xFFFFFFu);
             const uint32_t bg = (c & (1 << 24)) ? 0u : (0xFF000000u | (P[bi < palN ? bi : 0] & 0xFFFFFFu));
+            const bool line = ch >= 192 && ch <= 223;
             for (int y = 0; y < gh; ++y) {
                 const int32_t py = cy * gh + y;
                 if (py >= dh) break;
                 uint32_t *row = d + (size_t)py * dw;
-                for (int x = 0; x < gw; ++x) {
-                    const int32_t px = cx * gw + x;
+                for (int x = 0; x < cw; ++x) {
+                    const int32_t px = cx * cw + x;
                     if (px >= dw) break;
-                    row[px] = (c & (1 << 24)) ? 0u : (m[y * gw + x] ? fg : bg);
+                    bool ink;
+                    if (x < gw) ink = m[y * gw + x] != 0;
+                    else ink = line && m[y * gw + gw - 1] != 0;
+                    row[px] = (c & (1 << 24)) ? 0u : (ink ? fg : bg);
                 }
             }
         }
