@@ -64,3 +64,13 @@ was darker than the commit.
   A test that picks a colour must leave the Picker before tool keys: it takes R itself.
 - A held custom brush stamped once a FRAME at the same spot (and twice at each frame joint), so
   a soft brush built up opacity with hold time - `BRUSH_custom_stamp_once` (AnimBrush exempt).
+- [Linux, 2026-12-09] Same sweep, more blended writes of a soft colour: the custom brush's
+  per-pixel tile fills only run under FILL ADJUST (F8) - without it a filled shape tiles with
+  stamps - so a test of those paths must turn F8 on (custom-brush-fill-alpha.sh). 1 px shape
+  paths with Antialias off (rect outline LINE B, clipped rect, ellipse outline + rings,
+  polygon / bezier edges, Fill Adjust) also ignored the apron: `RECT_apron` + LINE_OX / OY
+  (apron-outline-after-move.sh; set the brush back to 1 px - the thick path was already right).
+- `png-chunk.py runs` scans the project bytes at every offset: a GUI-saved .draw also holds
+  repeated colours that are not layer pixels (palette / drawer data, e.g. a30000ff, so a
+  shifted 0000ffa3) - assert on the run you expect, never on 'only these runs'.
+
