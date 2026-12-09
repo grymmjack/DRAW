@@ -22,6 +22,10 @@ NS_PRESETS="$NS_DIR/data/DRAW/NEW-IMAGE-PRESETS"
 printf "GIMP Palette\nName: QA Share\nColumns: 4\n#\n255   0   0 Red\n  0 255   0 Green\n  0   0 255 Blue\n255 255 255 White\n" > "$NS_DIR/data/DRAW/PALETTES/QA Share (4).GPL"
 NS_OLD_XDG_DATA="${XDG_DATA_HOME-__unset__}"
 export XDG_DATA_HOME="$NS_DIR/data"
+# DRAW_DATA_DIR moves the data folder on every OS (CORE/PATHS) - XDG_DATA_HOME alone is
+# Linux-only: Windows wrote the presets to %APPDATA% and never read the test's (2026-12-09)
+export DRAW_DATA_DIR="$NS_DIR/data/DRAW"
+command -v cygpath >/dev/null && DRAW_DATA_DIR=$(cygpath -w "$DRAW_DATA_DIR")
 draw_quit; draw_settle
 draw_launch 15
 wait_for 1.2 "DRAW up with a scratch data folder"
@@ -127,5 +131,6 @@ assert_no_crash
 
 draw_quit; draw_settle
 if [[ "$NS_OLD_XDG_DATA" == __unset__ ]]; then unset XDG_DATA_HOME; else export XDG_DATA_HOME="$NS_OLD_XDG_DATA"; fi
+unset DRAW_DATA_DIR
 rm -rf "$NS_DIR" "$NI_F"
 info "=== NEW IMAGE: share presets: done ==="
