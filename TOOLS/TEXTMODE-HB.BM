@@ -62,7 +62,7 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
     DIM c AS INTEGER, r AS INTEGER, h AS INTEGER, x AS LONG, y AS LONG, x0 AS LONG, y0 AS LONG
     DIM rowDiff AS STRING, rb AS STRING, ra AS STRING, k AS LONG, anyRow AS INTEGER, hit AS INTEGER
     DIM pb AS _UNSIGNED LONG, pa AS _UNSIGNED LONG, col AS _UNSIGNED LONG, got AS INTEGER, area AS LONG, nChg AS LONG
-    DIM idx AS INTEGER
+    DIM idx AS INTEGER, baseImg AS LONG
 
     cl = 32767: ct = 32767: cr = -1: cb = -1
     s = TM_hb_slot%(li)
@@ -80,8 +80,22 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
     hh(0) = chh \ 2: hh(1) = chh - hh(0): hy(0) = 0: hy(1) = hh(0)
     IF cw < 1 _ORELSE hh(0) < 1 THEN GOTO tmHbDone
 
+    ' Compared against the snapshot with the cells as they are now drawn over it
+    ' (R4-102): while a stroke shows live, the layer redraws its grid from the
+    ' cells already converted, and those glyphs' pixels are not the stroke. A
+    ' VGA font's half block is not exactly half its cell (8x16: the lower one
+    ' inks a row of the top half), so diffing the bare snapshot read that row as
+    ' paint and filled the other half too - a 1 px brush drew full blocks.
+    ' Not MyPaint: it writes its own stroke surface over the layer, a surface
+    ' that began as the press snapshot - its pixels replace the redrawn glyphs,
+    ' so the bare snapshot is its "before" (against the cells, a soft edge over a
+    ' half already painted read as an erase).
+    baseImg = _COPYIMAGE(beforeImg, 32)
+    IF baseImg >= -1 THEN GOTO tmHbDone
+    IF CURRENT_TOOL% <> TOOL_MYPAINT THEN TM_render s, baseImg, LAYERS(li).apronW%, LAYERS(li).apronH%
+
     ' which pixel rows changed at all (most of a stroke's rows do not)
-    mb = _MEMIMAGE(beforeImg): ma = _MEMIMAGE(after)
+    mb = _MEMIMAGE(baseImg): ma = _MEMIMAGE(after)
     rowDiff = STRING$(ih, 0): rb = SPACE$(iw * 4): ra = SPACE$(iw * 4)
     FOR y = 0 TO ih - 1
         _MEMGET mb, mb.OFFSET + y * iw * 4, rb
@@ -153,6 +167,7 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
     _MEMFREE mb: _MEMFREE ma
     TM_hb_convert% = (cr >= 0)
     tmHbDone:
+    IF baseImg < -1 THEN SAFE_FREEIMAGE baseImg
 END FUNCTION
 
 ''

@@ -1190,8 +1190,13 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
     ' a fresh pool slot (layerType returns to TEXT). Only wrap the single-current-layer
     ' case; a multi-layer effect opens its own group, so there we rasterize un-grouped
     ' (its own undo covers the pixels; a second Ctrl+Z brings the text back).
+    ' R4-101: only the effects themselves - this was every id 2001-2281, which took in
+    ' the Character Map / Char Grid / Color Mixer / Pen Control / Preview toggles, so
+    ' showing a panel on a text layer baked it to pixels. A TEXTMODE layer refuses an
+    ' effect instead (TM_keeps_cells%).
     DIM fxTextGroup AS INTEGER : fxTextGroup% = FALSE
-    IF action_id% >= 2001 AND action_id% <= 2281 THEN
+    IF CMD_is_effect%(action_id%) THEN
+        IF TM_keeps_cells%(CURRENT_LAYER%, "AN EFFECT") THEN EXIT SUB
         IF CURRENT_LAYER% >= 1 AND CURRENT_LAYER% <= MAX_LAYERS THEN
             IF LAYERS(CURRENT_LAYER%).layerType% = LAYER_TYPE_TEXT THEN
                 IF TEXT.ACTIVE AND TEXT.editingTextLayer% = CURRENT_LAYER% THEN TEXT_commit
@@ -3592,7 +3597,8 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
                     END IF
                 END IF
             END IF
-            ' Bake a live text layer to pixels before scaling (see CASE 318).
+            ' Bake a live text layer to pixels before scaling (see CASE 318) - not a TEXTMODE one (R4-101).
+            IF CUSTOM_BRUSH_is_active% = 0 _ANDALSO TM_keeps_cells%(CURRENT_LAYER%, "SCALE") THEN EXIT SELECT
             IF CURRENT_LAYER% >= 1 _ANDALSO CURRENT_LAYER% <= MAX_LAYERS _ANDALSO LAYERS(CURRENT_LAYER%).layerType% = LAYER_TYPE_TEXT THEN TEXT_LAYER_rasterize CURRENT_LAYER%
             DIM grpExp317 AS INTEGER
             grpExp317% = CMD_group_expand_for_op%
@@ -3763,6 +3769,8 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             ' longer match the stored text metadata (font size / box / baseline),
             ' so re-editing, save/reload and the bounding box all revert. Bake the
             ' text to a pixel layer FIRST, then scale the pixels destructively.
+            ' A TEXTMODE layer is refused instead (R4-101).
+            IF CUSTOM_BRUSH_is_active% = 0 _ANDALSO TM_keeps_cells%(CURRENT_LAYER%, "SCALE") THEN EXIT SELECT
             IF CURRENT_LAYER% >= 1 _ANDALSO CURRENT_LAYER% <= MAX_LAYERS _ANDALSO LAYERS(CURRENT_LAYER%).layerType% = LAYER_TYPE_TEXT THEN TEXT_LAYER_rasterize CURRENT_LAYER%
             DIM grpExp318 AS INTEGER
             grpExp318% = CMD_group_expand_for_op%
@@ -6898,5 +6906,16 @@ FUNCTION CMD_category_name$ (cat AS INTEGER)
         CASE CMD_CAT_SELECT : CMD_category_name$ = "Select"
         CASE CMD_CAT_HELP   : CMD_category_name$ = "Help"
         CASE ELSE           : CMD_category_name$ = "Other"
+    END SELECT
+END FUNCTION
+
+''
+' The image effects / adjustments (Image + Effects menus): the actions that
+' rewrite the current layer's pixels, so a live text layer is baked first
+' (CMD_execute_action_run) and a TEXTMODE layer refuses them (R4-101).
+FUNCTION CMD_is_effect% (id AS INTEGER)
+    SELECT CASE id
+        CASE 2001 TO 2011, 2101 TO 2113, 2120 TO 2133, 2140 TO 2145, 2150 TO 2153, 2160 TO 2162, 2170, 2171, 2230 TO 2242, 2270 TO 2281, 2350 TO 2352
+            CMD_is_effect% = TRUE
     END SELECT
 END FUNCTION

@@ -3107,7 +3107,7 @@ SUB MOUSE_tool_brush ()
             MOUSE_brush_samples ' the frame's in-between pointer positions first
             PENC_stroke_step bsX, bsY
             IF PENC_stab_stroke% THEN
-                PEN_aa_target STAB.x, STAB.y
+                IF MOUSE_hb_pt%(bsX, bsY) THEN PEN_aa_target bsX + 0.5#, bsY + 0.5# ELSE PEN_aa_target STAB.x, STAB.y
                 MOUSE_brush_paint_to bsX, bsY
             ELSE
                 PEN_aa_target PENC_fx#, PENC_fy#
@@ -3135,6 +3135,16 @@ SUB MOUSE_brush_paint_to (sx AS INTEGER, sy AS INTEGER)
 END SUB
 
 ''
+' A stroke point on a TEXTMODE layer: the middle of its half-block, as the
+' pointer is (TM_hb_snap% in MOUSE_input_handler) - the frame's in-between
+' samples and the smoothed points too, so a stroke stays on the halves' middle
+' rows / columns and lands as whole half-blocks (R4-102). TRUE when snapped.
+FUNCTION MOUSE_hb_pt% (x AS INTEGER, y AS INTEGER)
+    IF MODIFIERS.ctrlShift% THEN EXIT FUNCTION
+    MOUSE_hb_pt% = TM_hb_snap%(x, y)
+END FUNCTION
+
+''
 ' Draw a brush stroke through this frame's in-between pointer positions
 ' (MOUSE_SMP_*) - a fast stroke follows the pen instead of cutting straight
 ' from frame to frame. Smoothing gets each one at a time spread over the
@@ -3142,7 +3152,7 @@ END SUB
 ' PEN_segment_begin). Leaves MOUSE.OLD at the last piece's end for the
 ' caller's final segment to the pointer.
 SUB MOUSE_brush_samples ()
-    DIM n AS INTEGER, k AS INTEGER, sx AS INTEGER, sy AS INTEGER, t0 AS DOUBLE, t1 AS DOUBLE, z AS SINGLE
+    DIM n AS INTEGER, k AS INTEGER, sx AS INTEGER, sy AS INTEGER, t0 AS DOUBLE, t1 AS DOUBLE, z AS SINGLE, hb AS INTEGER
     n = MOUSE_SMP_N: MOUSE_SMP_N = 0
     TABLET.subN = 0
     IF n < 1 THEN EXIT SUB
@@ -3159,8 +3169,15 @@ SUB MOUSE_brush_samples ()
         ELSE
             sx = MOUSE_SMP_X(k): sy = MOUSE_SMP_Y(k)
         END IF
+        hb = MOUSE_hb_pt%(sx, sy)
         IF sx <> TABLET.stabDX _ORELSE sy <> TABLET.stabDY THEN
-            IF TABLET.stabOn THEN PEN_aa_target STAB.x, STAB.y ELSE PEN_aa_target MOUSE_SMP_FX(k), MOUSE_SMP_FY(k)
+            IF hb THEN
+                PEN_aa_target sx + 0.5#, sy + 0.5#
+            ELSEIF TABLET.stabOn THEN
+                PEN_aa_target STAB.x, STAB.y
+            ELSE
+                PEN_aa_target MOUSE_SMP_FX(k), MOUSE_SMP_FY(k)
+            END IF
             MOUSE_brush_paint_to sx, sy
         END IF
     NEXT k
@@ -3179,7 +3196,11 @@ SUB MOUSE_brush_catch_up ()
     FOR i = 1 TO STAB_CATCH_MAX
         IF STAB_catch_step% = 0 THEN EXIT FOR
         sx = INT(STAB.x): sy = INT(STAB.y)
-        IF sx <> TABLET.stabDX _ORELSE sy <> TABLET.stabDY THEN PEN_aa_target STAB.x, STAB.y: MOUSE_brush_paint_to sx, sy
+        IF MOUSE_hb_pt%(sx, sy) THEN
+            IF sx <> TABLET.stabDX _ORELSE sy <> TABLET.stabDY THEN PEN_aa_target sx + 0.5#, sy + 0.5#: MOUSE_brush_paint_to sx, sy
+        ELSEIF sx <> TABLET.stabDX _ORELSE sy <> TABLET.stabDY THEN
+            PEN_aa_target STAB.x, STAB.y: MOUSE_brush_paint_to sx, sy
+        END IF
     NEXT i
     ' the last pixel: the pointer's own
     IF MOUSE.X% <> TABLET.stabDX _ORELSE MOUSE.Y% <> TABLET.stabDY THEN
