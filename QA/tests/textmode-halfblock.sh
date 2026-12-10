@@ -72,7 +72,7 @@ tm_ctl 1 && { click "$CX" "$CY"; wait_for 0.6 "TEXTMODE on"; dk_park; dk_settle;
 dd_pick 2 1 # KIND: ANSI
 read -r _ CR_X CR_Y _ <<< "$(grep -m1 '^CANVR ' "$DK_DUMP")"
 click $(( CR_X + 1 )) $(( CR_Y + 1 )); wait_for 0.8 "an ANSI layer"
-type_text "X"; wait_for 0.4 "an X in cell 0, 0 (a blank layer is dropped when editing ends)"
+type_text "X"; wait_for 0.4 "an X in cell 0, 0 (a glyph: the ## check below)"
 key Escape; wait_for 0.5 "done editing"
 key r; wait_for 0.6 "Rect tool"; dk_park; dk_settle; geo
 info "grid ${HG_COLS}x$HG_ROWS cells of ${HG_CW}x$HG_CH at $HG_X0,$HG_Y0; canvas ${CAN_W}x$CAN_H on screen at $CV_X,$CV_Y ${CV_W}x$CV_H"
