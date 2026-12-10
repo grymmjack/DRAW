@@ -205,6 +205,7 @@ An animation drawn on TEXTMODE layers can be exported as one animated ANSI file,
 1. Make the canvas a sprite sheet of frames (**ANIM → Frames → Create Frames from Grid**, or **File → New Animation**). Each frame must be a whole number of cells, at most **80 × 50**.
 2. Draw the frames on TEXTMODE layers (ANSI or ASCII; PETSCII is not supported). Each frame is what you see: every visible TEXTMODE layer, stacked as in **What you see is what you save** above. Frame holds from the X-sheet are kept.
 3. **ANIM → EXPORT → ANSIMATION (TEXTMODE)...** (or the command palette: *Export ANSIMATION*). The dialog has:
+   - **FRAMES**: **ALL**, or **TAG**: just the frames of the tag selected on the X-sheet (it starts on TAG when one is selected).
    - **FORMAT**
      - **.ANS**: a single ANSI stream. Frame 1 is drawn on a cleared screen; after that, each frame writes only the cells that changed, moving the cursor the shortest way.
      - **.CAST**: an asciinema recording with real timings, for a modern terminal (`asciinema play`) or a web page.
@@ -217,7 +218,7 @@ An animation drawn on TEXTMODE layers can be exported as one animated ANSI file,
 
 Frames taller than 25 rows play on an 80 × 50 screen. The screen's bottom-right cell is never written (writing it would scroll an ANSI screen), and the summary says when a frame changes it.
 
-From the command line: `DRAW art.draw --export-ansim out.ans` (or `.cast` / `.bas`). It uses the saved options; change them for one run with `--option ANSIMATION_BAUD=0` and the like.
+From the command line: `DRAW art.draw --export-ansim out.ans` (or `.cast` / `.bas`). Add `--tag NAME` for just that tag's frames. It uses the saved options; change them for one run with `--option ANSIMATION_BAUD=0` and the like.
 
 ### Converting a picture to text art
 

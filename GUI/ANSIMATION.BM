@@ -11,6 +11,11 @@ $INCLUDEONCE
 FUNCTION ANSMD_dialog% (s AS INTEGER)
     DIM ctx AS DIALOG_CTX, k AS LONG, hov AS INTEGER, nm AS STRING, oldDest AS LONG, hint AS STRING
     DIM fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER, was AS STRING, qa AS STRING, qaWas AS STRING
+    DIM rng AS STRING
+    ' FRAMES: the selected tag's (ANIM_EXPORT_action set ANIM_EXP_A / B / TAG for
+    ' a tag of 2+ frames) or ALL; ANSMD_TAG remembers the tag to switch back to
+    ANSMD_TAG = ANIM_EXPORT_TAG
+    rng = _IIF(ANSMD_TAG > 0, "TAG", "ALL")
     fmt = CFG.ANSIMATION_FORMAT$: baud = CFG.ANSIMATION_BAUD&: hide = (CFG.ANSIMATION_HIDE_CURSOR% <> 0): lp = (CFG.ANSIMATION_LOOP% <> 0)
     IF fmt <> "CAST" _ANDALSO fmt <> "BAS" THEN fmt = "ANS"
     ANSMD_LAST_RESULT = 0
@@ -18,10 +23,10 @@ FUNCTION ANSMD_dialog% (s AS INTEGER)
     DIALOG_init ctx, ANSMD_W, 300
     ANSMD_IS_OPEN = TRUE
     oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
-    ANSMD_measure s, fmt, baud, hide, lp: was = fmt + STR$(baud) + STR$(hide) + STR$(lp)
+    ANSMD_measure s, fmt, baud, hide, lp: was = rng + fmt + STR$(baud) + STR$(hide) + STR$(lp)
 
     ' --- the size: the layout's own height (one draw to measure it) ---
-    oldDest = _DEST: _DEST ctx.imgHandle: ANSMD_layout ctx, fmt, baud, hide, lp, "": _DEST oldDest
+    oldDest = _DEST: _DEST ctx.imgHandle: ANSMD_layout ctx, rng, fmt, baud, hide, lp, "": _DEST oldDest
     IF ANSMD_H <> ctx.h THEN
         _FREEIMAGE ctx.imgHandle
         ctx.h = ANSMD_H
@@ -47,6 +52,8 @@ FUNCTION ANSMD_dialog% (s AS INTEGER)
             ctx.justClicked = FALSE
             IF EXPL_CDIS(hov) = 0 THEN
                 SELECT CASE nm
+                    CASE "R:ALL", "R:TAG"
+                        IF ANSMD_range%(s, MID$(nm, 3)) THEN rng = MID$(nm, 3)
                     CASE "F:ANS": fmt = "ANS"
                     CASE "F:CAST": fmt = "CAST"
                     CASE "F:BAS": fmt = "BAS"
@@ -58,8 +65,8 @@ FUNCTION ANSMD_dialog% (s AS INTEGER)
                 END SELECT
             END IF
         END IF
-        IF fmt + STR$(baud) + STR$(hide) + STR$(lp) <> was THEN
-            ANSMD_measure s, fmt, baud, hide, lp: was = fmt + STR$(baud) + STR$(hide) + STR$(lp)
+        IF rng + fmt + STR$(baud) + STR$(hide) + STR$(lp) <> was THEN
+            ANSMD_measure s, fmt, baud, hide, lp: was = rng + fmt + STR$(baud) + STR$(hide) + STR$(lp)
         END IF
 
         hint = ""
@@ -67,10 +74,10 @@ FUNCTION ANSMD_dialog% (s AS INTEGER)
         DIALOG_draw_frame ctx, "EXPORT ANSIMATION"
         _FONT ctx.fontH
         DIALOG_draw_close ctx
-        ANSMD_layout ctx, fmt, baud, hide, lp, hint
+        ANSMD_layout ctx, rng, fmt, baud, hide, lp, hint
 
         IF LEN(DOCK_DUMP_PATH) THEN ' --- QA: <dump>.ansim ---
-            qa = ANSMD_qa_lines$(ctx, fmt, baud, hide, lp)
+            qa = ANSMD_qa_lines$(ctx, rng, fmt, baud, hide, lp)
             IF qa <> qaWas THEN ANSMD_qa_write qa: qaWas = qa
         END IF
         DIALOG_blit ctx
@@ -84,11 +91,35 @@ FUNCTION ANSMD_dialog% (s AS INTEGER)
     END IF
     ANSMD_LAST_RESULT = _IIF(ctx.result, 1, 0)
     ANSMD_IS_OPEN = FALSE
-    IF LEN(DOCK_DUMP_PATH) THEN ANSMD_qa_write ANSMD_qa_lines$(ctx, fmt, baud, hide, lp)
+    IF LEN(DOCK_DUMP_PATH) THEN ANSMD_qa_write ANSMD_qa_lines$(ctx, rng, fmt, baud, hide, lp)
     DIALOG_cleanup ctx
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog FALSE
     ANSMD_dialog% = ctx.result
+END FUNCTION
+
+''
+' FRAMES: "ALL" or "TAG" (ANSMD_TAG's frames): the export range set
+' (ANIM_EXP_A / B / ANIM_EXPORT_TAG, which ANIM_EXPORT_action clears after)
+' and slot s's frames loaded again. FALSE (the range as it was) when they
+' cannot be loaded.
+FUNCTION ANSMD_range% (s AS INTEGER, rng AS STRING)
+    DIM a AS INTEGER, b AS INTEGER, tg AS INTEGER, why AS STRING
+    a = ANIM_EXP_A: b = ANIM_EXP_B: tg = ANIM_EXPORT_TAG
+    IF rng = "TAG" THEN
+        IF ANSMD_TAG < 1 _ORELSE ANSMD_TAG > ANIM_TG_N THEN EXIT FUNCTION
+        ANIM_EXP_A = ANIM_TG_A(ANSMD_TAG): ANIM_EXP_B = ANIM_TG_B(ANSMD_TAG): ANIM_EXPORT_TAG = ANSMD_TAG
+    ELSE
+        ANIM_EXP_A = 0: ANIM_EXP_B = 0: ANIM_EXPORT_TAG = 0
+    END IF
+    why = ANSMX_frames$(s)
+    IF LEN(why) THEN
+        _LOGWARN "ANSMD_range: " + rng + ": " + why
+        ANIM_EXP_A = a: ANIM_EXP_B = b: ANIM_EXPORT_TAG = tg
+        why = ANSMX_frames$(s)
+        EXIT FUNCTION
+    END IF
+    ANSMD_range% = TRUE
 END FUNCTION
 
 ''
@@ -125,7 +156,7 @@ END SUB
 
 ''
 ' Draw the controls (registering them: EXPL_CN ...) and set ANSMD_H.
-SUB ANSMD_layout (ctx AS DIALOG_CTX, fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER, hint AS STRING)
+SUB ANSMD_layout (ctx AS DIALOG_CTX, rng AS STRING, fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER, hint AS STRING)
     DIM x0 AS INTEGER, xr AS INTEGER, fx AS INTEGER, y AS INTEGER, w AS INTEGER, bw AS INTEGER, i AS INTEGER, dis AS STRING
     EXPL_CN = 0
     x0 = EXPL_X0: xr = ANSMD_W - EXPL_X0: fx = x0 + 64
@@ -133,6 +164,17 @@ SUB ANSMD_layout (ctx AS DIALOG_CTX, fmt AS STRING, baud AS LONG, hide AS INTEGE
     COLOR THEME.DIALOG_label_fg~&
     _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), "THE FRAMES AS ONE STREAM: ONLY WHAT CHANGES IS WRITTEN"
     y = y + EXPL_HEAD + 6
+
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "FRAMES"
+    w = EXPL_group%(ctx, "R:", fx, y, "ALL|TAG", "ALL|TAG", rng, _IIF(ANSMD_TAG > 0, "", "01"))
+    COLOR THEME.DIALOG_label_fg~&
+    IF ANSMD_TAG > 0 _ANDALSO ANSMD_TAG <= ANIM_TG_N THEN ' (the tag's name as typed: user data keeps its case)
+        _UPRINTSTRING (fx + w + 12, EXPL_ty%(y)), ANIM_TG_NAME(ANSMD_TAG) + " (" + _TRIM$(STR$(ANIM_TG_A(ANSMD_TAG))) + "-" + _TRIM$(STR$(ANIM_TG_B(ANSMD_TAG))) + ")"
+    ELSE
+        _UPRINTSTRING (fx + w + 12, EXPL_ty%(y)), "(SELECT A TAG ON THE X-SHEET FOR PART)"
+    END IF
+    y = y + EXPL_ROW
 
     COLOR THEME.DIALOG_label_fg~&
     _UPRINTSTRING (x0, EXPL_ty%(y)), "FORMAT"
@@ -169,6 +211,8 @@ END SUB
 
 FUNCTION ANSMD_hint$ (nm AS STRING)
     SELECT CASE nm
+        CASE "R:ALL": ANSMD_hint$ = "EVERY FRAME, IN PLAY ORDER"
+        CASE "R:TAG": ANSMD_hint$ = "JUST THE SELECTED TAG'S FRAMES"
         CASE "F:ANS": ANSMD_hint$ = "FOR ANSI VIEWERS AND BBSES; SAUCE FROM THE LAYER"
         CASE "F:CAST": ANSMD_hint$ = "AN ASCIINEMA RECORDING: PLAYS IN A TERMINAL OR A WEB PAGE"
         CASE "F:BAS": ANSMD_hint$ = "A QB64 PROGRAM THAT PLAYS IT: READABLE DATA, EDIT AND RUN"
@@ -182,12 +226,14 @@ FUNCTION ANSMD_hint$ (nm AS STRING)
 END FUNCTION
 
 ''
-' QA (DOCK_DUMP): <dump>.ansim - ANSMD open result fmt baud hide loop, ANSMDS
+' QA (DOCK_DUMP): <dump>.ansim - ANSMD open result fmt baud hide loop, ANSMDR
+' frames (ALL / TAG) tag n,  ANSMDS
 ' the summary lines, ANSMDC name x y w h (viewport px) for every control.
-FUNCTION ANSMD_qa_lines$ (ctx AS DIALOG_CTX, fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER)
+FUNCTION ANSMD_qa_lines$ (ctx AS DIALOG_CTX, rng AS STRING, fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER)
     DIM r AS STRING, lf AS STRING, i AS INTEGER
     lf = CHR$(10)
     r = "ANSMD" + DOCK_n$(-(ANSMD_IS_OPEN <> 0)) + DOCK_n$(ANSMD_LAST_RESULT) + " " + fmt + DOCK_n$(baud) + DOCK_n$(-(hide <> 0)) + DOCK_n$(-(lp <> 0)) + lf
+    r = r + "ANSMDR " + rng + DOCK_n$(ANSMD_TAG) + DOCK_n$(ANSM.n) + lf
     IF ANSMD_IS_OPEN THEN
         FOR i = 1 TO 4: r = r + "ANSMDS" + STR$(i) + " " + ANSMD_SUM(i) + lf: NEXT i
         FOR i = 1 TO EXPL_CN

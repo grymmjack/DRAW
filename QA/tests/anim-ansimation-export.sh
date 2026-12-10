@@ -97,7 +97,7 @@ def check(path, ends):
     ends = [int(e) for e in ends.split()]
     bad = []
     for k, e in enumerate(ends, 1):
-        scr = play(data, e); g = frame_cells(k)
+        scr = play(data, e); g = frame_cells(k + base)
         for r in range(3):
             for c in range(20):
                 w, s = g[r][c], scr[r][c]
@@ -106,7 +106,7 @@ def check(path, ends):
                 if not ok: bad.append("f%d(%d,%d) want %s got %s" % (k, c, r, w, s))
     print("OK" if not bad else " ".join(bad[:4]) + (" ... %d bad" % len(bad)))
 if sys.argv[1] == "fixture": fixture(sys.argv[2])
-else: check(sys.argv[2], sys.argv[3])
+else: base = int(sys.argv[4]) if len(sys.argv) > 4 else 0; check(sys.argv[2], sys.argv[3])
 PY
 python3 "$AX_DIR/ax.py" fixture "$AX_DIR/art.ans"
 
@@ -168,6 +168,39 @@ R=$(python3 "$AX_DIR/ax.py" check "$AX_DIR/out.ans" "$X_ENDS")
 [[ "$R" == OK ]] && pass "every frame, played by an ANSI.SYS player up to its end, shows that frame" || fail "played: $R"
 assert_no_crash
 
+# --- FRAMES: just a tag's (AN-13) ---
+xs_line() { grep -m1 "^$1 " "$DK_DUMP" 2>/dev/null; }
+xs_read() { # XS_ON XY1 XRH XTW XF[], TG_N TG_SEL TG_LIST
+    { hover 300 250; wait_for 0.15 "render"; hover 305 252; wait_for 0.25 "render"; } >&2
+    read -r _ _ XS_ON _ XY1 _ _ _ XRH XTW _ <<< "$(xs_line ANIMXS)"
+    XF=($(xs_line ANIMXSF))
+    TG_N=""; TG_SEL=""; TG_LIST=""
+    read -r _ TG_N TG_SEL TG_LIST <<< "$(xs_line ANIMTG)"; TG_LIST="${TG_LIST% _}"
+}
+xs_hx() { echo $(( ${XF[$(( 3 * $1 - 1 ))]:-0} + ${XTW:-0} / 2 )); }
+xs_hy() { echo $(( ${XY1:-0} + 1 + ${XRH:-0} / 2 )); }
+wake_draw; xs_read
+[[ "$XS_ON" == -1 ]] || { park_mouse; key KP_8; wait_for 0.6 "the X-sheet"; xs_read; }
+click "$(xs_hx 2)" "$(xs_hy)"; wait_for 0.4 "frame 2"
+with_mods shift click "$(xs_hx 4)" "$(xs_hy)"; wait_for 0.4 "shift+click frame 4"
+pal_cmd "tag frames"; type_text walk; wait_for 0.3 "typed"; key Return; wait_for 0.8 "tagged"; xs_read
+[[ "$TG_N $TG_SEL $TG_LIST" == "1 1 walk 2 4" ]] && pass "X-sheet: frames 2-4 tagged 'walk', selected" || fail "tag: [$TG_N $TG_SEL $TG_LIST] x-sheet on $XS_ON"
+pal_cmd "export ansimation"; settle "the dialog"
+[[ "$(grep -m1 '^ANSMDR ' "$AX_D" | cut -d' ' -f2-)" == "TAG 1 3" && "$(sumline 1)" == "3 FRAMES OF 20 X 3 "* ]] && pass "FRAMES: the selected tag by default (3 frames)" || fail "ANSMDR: [$(grep -m1 '^ANSMDR ' "$AX_D")] [$(sumline 1)]"
+ctl_click R:ALL
+[[ "$(grep -m1 '^ANSMDR ' "$AX_D" | cut -d' ' -f2-)" == "ALL 1 8" && "$(sumline 1)" == "8 FRAMES OF "* ]] && pass "FRAMES > ALL: 8 frames, measured again" || fail "ALL: [$(grep -m1 '^ANSMDR ' "$AX_D")] [$(sumline 1)]"
+ctl_click R:TAG
+[[ "$(grep -m1 '^ANSMDR ' "$AX_D" | cut -d' ' -f2-)" == "TAG 1 3" ]] && pass "FRAMES > TAG: back to 3" || fail "TAG: [$(grep -m1 '^ANSMDR ' "$AX_D")]"
+screenshot "anim-ansimation-tag"
+ctl_click EXPORT; wait_for 1.0 "the save dialog"
+for (( i = 0; i < 40; i++ )); do key BackSpace; done
+type_text "$AX_DIR/tag.ans"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "exported"; settle "exported"
+read -r _ X_FMT X_N _ <<< "$(grep -m1 '^ANSMX ' "$AX_X")"
+X_ENDS=$(grep -m1 '^ANSMXE' "$AX_X" | cut -d' ' -f2-)
+R=$(python3 "$AX_DIR/ax.py" check "$AX_DIR/tag.ans" "$X_ENDS" 1)
+[[ -s "$AX_DIR/tag.ans" && "$X_FMT $X_N" == "ANS 3" && "$R" == OK ]] && pass "tag.ans: frames 2-4 only, each played back as that frame" || fail "tag.ans: [$(grep -m1 '^ANSMX ' "$AX_X")] played: $R"
+assert_no_crash
+
 # --- the CLI: Save As .draw, --export-ansim ---
 wake_draw; key ctrl+shift+s; wait_for 1.2 "Save As"
 for (( i = 0; i < 40; i++ )); do key BackSpace; done
@@ -187,6 +220,9 @@ t = [round(e[0], 4) for e in ev]
 print(h["version"], h["width"], h["height"], len(ev), all(e[1] == "o" for e in ev), t == [round(k / fps, 4) for k in range(len(ev))], "█" in "".join(e[2] for e in ev))
 PY
 )
+( cd "$DRAW_ROOT" && HOME="$AX_DIR/home" XDG_CONFIG_HOME="$AX_DIR/home/.config" XDG_DATA_HOME="$AX_DIR/home/.local/share" XDG_CACHE_HOME="$AX_DIR/home/.cache" \
+  timeout --foreground -k 5 60 "$DRAW_BIN" "$AX_DIR/anim.draw" --tag walk --export-ansim "$AX_DIR/t.cast" </dev/null > "$AX_DIR/cli2.txt" 2>&1 ); AX_RC=$?
+[[ $AX_RC == 0 && "$(( $(wc -l < "$AX_DIR/t.cast") - 1 ))" == 4 ]] && grep -q 'tag walk' "$AX_DIR/cli2.txt" && pass "--tag walk --export-ansim: 3 frames (+ the end event), the report names the tag" || fail "--tag: exit $AX_RC, $(wc -l < "$AX_DIR/t.cast" 2>/dev/null) lines: $(tr '\n' ' ' < "$AX_DIR/cli2.txt" | tail -c 200)"
 [[ "$CAST" == "2 80 25 9 True True True" ]] && pass ".cast: asciinema v2, 80 x 25, 9 events (8 frames + the end) a hold apart, blocks as UTF-8" || fail ".cast: [$CAST]"
 grep -q $'\e\\[s\e\\[u' "$AX_DIR/b0.ans" && fail "b0.ans (BAUD 0) is padded" || pass "--option ANSIMATION_BAUD=0: the .ans has no padding"
 grep -q "CONST FPS = ${AX_FPS:-x}, LOOPS = 1" "$AX_DIR/b.bas" && grep -q '^DATA 2, 3, 14, 1, 1, "DBDB"' "$AX_DIR/b.bas" \
