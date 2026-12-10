@@ -724,6 +724,10 @@ SUB DRW_save_binary (filename AS STRING)
         tmpInt% = slotToSeq%(tmSi%)
         PUT #fh%, , tmpInt%
         tmBlob$ = TM_serialize$(LAYERS(tmSi%).textDataIdx%) + TAKE_serialize$(LAYERS(tmSi%).textDataIdx%)
+        IF LEN(tmBlob$) > DRW_TM_BLOB_MAX THEN ' (a build that reads it skips the layer: the grid alone, the take not saved)
+            _LOGWARN "DRW_save_binary: layer" + STR$(tmSi%) + "'s take is too big to save with it (" + _TRIM$(STR$(LEN(tmBlob$))) + " bytes)"
+            tmBlob$ = TM_serialize$(LAYERS(tmSi%).textDataIdx%)
+        END IF
         tmLen& = LEN(tmBlob$)
         PUT #fh%, , tmLen&
         PUT #fh%, , tmBlob$
@@ -1783,7 +1787,12 @@ SUB DRW_load_binary (filename AS STRING)
         FOR tmLi% = 1 TO tmLoadCount%
             GET #fh%, , tmLayer%
             GET #fh%, , tmLoadLen&
-            IF tmLoadLen& < 0 _ORELSE tmLoadLen& > 16777216 THEN _LOGERROR "DRW_load_binary: bad TEXTMODE block": EXIT FOR
+            IF tmLoadLen& < 0 THEN _LOGERROR "DRW_load_binary: bad TEXTMODE block": EXIT FOR
+            IF tmLoadLen& > DRW_TM_BLOB_MAX THEN ' (skipped, not the end: the blocks after it and the undo history still read)
+                _LOGERROR "DRW_load_binary: TEXTMODE block of layer" + STR$(tmLayer%) + " too big (" + _TRIM$(STR$(tmLoadLen&)) + " bytes), skipped"
+                SEEK #fh%, SEEK(fh%) + tmLoadLen&
+                _CONTINUE
+            END IF
             tmLoad$ = SPACE$(tmLoadLen&)
             IF tmLoadLen& > 0 THEN GET #fh%, , tmLoad$
             IF tmLayer% >= 1 _ANDALSO tmLayer% <= LAYER_COUNT% THEN

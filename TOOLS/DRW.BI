@@ -33,6 +33,7 @@ CONST DRW_VERSION% = 32
 ' PNG drAw chunk format version
 CONST DRW_CHUNK_VERSION% = 1
 
+CONST DRW_TM_BLOB_MAX = 16777216 ' a TEXTMODE layer's block in the file (grid + RECORD TAKE) at most: a v31+ build skips a bigger one
 DIM SHARED DRW_ONLY_LAYER AS INTEGER ' Export Layers: the one layer slot DRW_save writes (0 = the whole document; DRW_save_layer)
 
 ' Declare public API

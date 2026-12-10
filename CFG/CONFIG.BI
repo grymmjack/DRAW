@@ -688,6 +688,7 @@ TYPE DRAW_CONFIG
     TAKE_EVEN                       AS SINGLE         ' ... EVEN: seconds a change
     TAKE_SPEED                      AS SINGLE         ' ... played this many times as fast
     TAKE_FPS                        AS INTEGER        ' ... ticks a second (changes in one tick are one frame)
+    TAKE_MAX_KB                     AS LONG           ' ... the most a take keeps (its start + changes); full = recording stops
     TEXTMODE_9PX                    AS INTEGER        ' ... ASCII / ANSI layers 9 px cells (FALSE 8 px)
     TEXTMODE_ANSI_FG                AS INTEGER        ' a new ASCII / ANSI layer's FG / BG (EGA colours 0-15, VGA order; -1 keep DRAW's)
     TEXTMODE_ANSI_BG                AS INTEGER

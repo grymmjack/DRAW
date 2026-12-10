@@ -44,6 +44,10 @@ SUB TAKE_toggle
     END IF
     ' a take recorded on another grid size cannot go on: a new one
     IF TAKE(s).n > 0 _ANDALSO (TAKE(s).cols <> TM(s).cols _ORELSE TAKE(s).rows <> TM(s).rows) THEN TM_take_clear s
+    IF TAKE_full%(s, ANSM_TAKE_HEAD) THEN ' (not room for one more event)
+        STATUS_flash "The take is full (" + TAKE_info$(s) + "): EXPORT TAKE or TAKE TO FRAMES it, or DELETE TAKE for a new one"
+        EXIT SUB
+    END IF
     IF LEN(TAKE_START(s)) = 0 THEN
         TAKE_START(s) = TM_CELLS(s): TAKE_SHADOW(s) = TM_CELLS(s)
         TAKE(s).cols = TM(s).cols: TAKE(s).rows = TM(s).rows
@@ -92,7 +96,7 @@ SUB TAKE_tick
         IF TM_CELLS(s) <> TAKE_SHADOW(s) THEN
             ch = ANSM_cells_diff$(TAKE_SHADOW(s), TM_CELLS(s), CLNG(TM(s).cols) * TM_CELL_BYTES, n)
             TAKE_log s, n, ch
-            TAKE_SHADOW(s) = TM_CELLS(s)
+            IF TAKE(s).rec THEN TAKE_SHADOW(s) = TM_CELLS(s) ' (full: not logged, so the shadow stays where the take ends)
         ELSEIF CFG.TAKE_CURSOR_MOVES% _ANDALSO (TM(s).curCol <> TAKE(s).curC _ORELSE TM(s).curRow <> TAKE(s).curR) THEN
             TAKE_log s, 0, ""
         END IF
@@ -105,6 +109,13 @@ SUB TAKE_log (s AS INTEGER, n AS LONG, changes AS STRING)
     DIM e AS STRING, need AS LONG
     TAKE(s).curC = TM(s).curCol: TAKE(s).curR = TM(s).curRow
     e = ANSM_take_event$(TAKE_now_ms&(s), TAKE(s).curC, TAKE(s).curR, n, changes)
+    IF TAKE_full%(s, LEN(e)) THEN ' (full: recording stops; the change is not in the take)
+        TAKE(s).ms = TAKE_now_ms&(s): TAKE(s).rec = FALSE
+        STATUS_flash "The take is full (" + TAKE_info$(s) + "): recording stopped"
+        _LOGWARN "TAKE_log: slot" + STR$(s) + " full at" + STR$(TAKE(s).bytes) + " bytes of events"
+        TAKE_changed s
+        EXIT SUB
+    END IF
     need = TAKE(s).bytes + LEN(e)
     IF need > LEN(TAKE_EV(s)) THEN TAKE_EV(s) = TAKE_EV(s) + SPACE$(_MAX(need - LEN(TAKE_EV(s)), _MAX(4096, LEN(TAKE_EV(s)))))
     MID$(TAKE_EV(s), TAKE(s).bytes + 1, LEN(e)) = e
@@ -153,7 +164,8 @@ END FUNCTION
 ''
 ' QA (DOCK_DUMP): <dump>.take - TAKE slot rec events bytes ms cols rows, and
 ' TAKEC the cells the take shows at its end (replayed from its start) =
-' the layer's now: 1 / 0.
+' the layer's now: 1 / 0; TAKES ... = the shadow (where recording got to:
+' a take that filled up ends there, the layer goes on).
 SUB TAKE_qa_write (s AS INTEGER)
     DIM f AS INTEGER, cells AS STRING, ok AS INTEGER, same AS INTEGER
     cells = ANSM_take_end$(TAKE_START(s), TAKE_EV(s), TAKE(s).bytes, ok)
@@ -162,6 +174,7 @@ SUB TAKE_qa_write (s AS INTEGER)
     OPEN DOCK_DUMP_PATH + ".take" FOR OUTPUT AS #f
     PRINT #f, "TAKE" + DOCK_n$(s) + DOCK_n$(-(TAKE(s).rec <> 0)) + DOCK_n$(TAKE(s).n) + DOCK_n$(TAKE(s).bytes) + DOCK_n$(TAKE(s).ms) + DOCK_n$(TAKE(s).cols) + DOCK_n$(TAKE(s).rows)
     PRINT #f, "TAKEC" + DOCK_n$(-(same <> 0))
+    PRINT #f, "TAKES" + DOCK_n$(-((ok _ANDALSO LEN(cells) > 0 _ANDALSO cells = TAKE_SHADOW(s)) <> 0))
     CLOSE #f
 END SUB
 
@@ -400,3 +413,11 @@ SUB TAKEF_qa_built
     PRINT #f, "TAKEFB" + DOCK_n$(ANSM.n) + DOCK_n$(ANSM.cols) + DOCK_n$(ANSM.rows) + DOCK_n$(ANSM_TUSED) + DOCK_n$(-(ANSM_TCUT <> 0))
     CLOSE #f
 END SUB
+
+' (slot s's take could not keep extra more bytes: its start + events + extra
+' over CFG.TAKE_MAX_KB)
+FUNCTION TAKE_full% (s AS INTEGER, extra AS LONG)
+    DIM st AS LONG
+    st = LEN(TAKE_START(s)): IF st = 0 THEN st = LEN(TM_CELLS(s))
+    TAKE_full% = (CDBL(st) + TAKE(s).bytes + extra > CDBL(CFG.TAKE_MAX_KB&) * 1024)
+END FUNCTION
