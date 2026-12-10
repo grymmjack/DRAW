@@ -18,6 +18,8 @@
 '   DRAW art.draw --export-ansim art.ans   (ANSIMATION: a TEXTMODE layer's frames, only what changes;
 '                                          .cast = asciinema, .bas = QB64 player; --option ANSIMATION_BAUD=N
 '                                          / ANSIMATION_HIDE_CURSOR / ANSIMATION_LOOP)
+'   DRAW art.draw --export-take art.ans    (the TEXTMODE layer's RECORD TAKE, each change as it was made;
+'                                          --option TAKE_TIMING=REAL|CAPPED|EVEN / TAKE_SPEED / TAKE_FPS ...)
 '   DRAW art.draw --export-recording art.apng (the canvas recording, a time-lapse: animated PNG; .gif = GIF;
 '                                          .png = a PNG sequence; --recording-fps N, --recording-scale N)
 '
@@ -51,6 +53,7 @@ $INCLUDEONCE
 DIM SHARED BATCH_EXPORT_PATH      AS STRING ' --export paths, CHR$(0)-separated
 DIM SHARED BATCH_EXPORT_ANIM_PATH AS STRING ' --export-anim paths, CHR$(0)-separated
 DIM SHARED BATCH_EXPORT_ANSIM_PATH AS STRING ' --export-ansim paths: a TEXTMODE layer's frames as .ans / .cast / .bas (TOOLS/ANSIMATE-IO)
+DIM SHARED BATCH_EXPORT_TAKE_PATH AS STRING  ' --export-take paths: a TEXTMODE layer's RECORD TAKE as .ans / .cast / .bas (TOOLS/TAKE)
 DIM SHARED BATCH_CYCLE_SPECS      AS STRING ' --cycle specs, CHR$(0)-separated
 DIM SHARED BATCH_TAG              AS STRING ' --tag NAME: the animated exports write just that tag's frames (4.4)
 DIM SHARED BATCH_EXPORT_REC_PATH  AS STRING ' --export-recording paths, CHR$(0)-separated (TOOLS/CANVAS-REC)

@@ -233,6 +233,9 @@ kev = "x"
 tp = ANSM_take_unpack&(ANSM_take_pack$(4, 2, 0, 0, ta, "", 0), 1, kc, kr, kms, kn, kst, kev) ' (kev read after: QB64's order)
 check "TK01: an empty take", STR$(tp > 0) + STR$(LEN(kev)), STR$(TRUE) + STR$(0)
 
+' --- seconds for the summaries ---
+check "secs: 8.8 (not 8.800000000000001), 2, 0.5, 0.05 rounds", ANSM_secs_str$(88 / 10) + ANSM_secs_str$(2) + ANSM_secs_str$(0.5) + ANSM_secs_str$(0.05) + ANSM_secs_str$(123.44), " 8.8 2 0.5 0.1 123.4"
+
 ' --- EXPORT TAKE: a take as frames (ANSM_take_frames&) ---
 ' 4 x 2: A at 0 ms, B at 40 (the same tick), C at 2940, a cursor move at 2960, D at 5000
 DIM tf AS STRING, tfn AS LONG, wide AS STRING
@@ -259,6 +262,22 @@ tf = ANSM_take_event$(100, 0, 0, 1, MKL$(0) + TM_make_cell$(65, 7, 0, 0)) + ANSM
 tfn = ANSM_take_frames&(wide, tf, LEN(tf), 82, 1, ANSM_TIME_REAL, 0, 0, 1, 0, 0, 10, 1000)
 check "take frames: the top left 80 columns, a change off them no frame", STR$(tfn) + STR$(ANSM.cols) + STR$(LEN(ANSM_F(2))), STR$(2) + STR$(80) + STR$(80 * TM_CELL_BYTES)
 check "take frames: a broken take", STR$(ANSM_take_frames&(LEFT$(ta, 8), tf, LEN(tf), 4, 2, 0, 0, 0, 1, 0, 0, 10, 1000)), STR$(0)
+
+' --- TAKE TO FRAMES: key screens (ANSM_take_keys&) ---
+' A 0, B 40, C 2940, (cursor) 2960, D 5000 on 4 x 2
+tf = ANSM_take_event$(0, 0, 0, 1, MKL$(0) + TM_make_cell$(65, 7, 0, 0)) + ANSM_take_event$(40, 1, 0, 1, MKL$(1) + TM_make_cell$(66, 7, 0, 0))
+tf = tf + ANSM_take_event$(2940, 2, 0, 1, MKL$(2) + TM_make_cell$(67, 7, 0, 0)) + ANSM_take_event$(2960, 3, 0, 0, "")
+tf = tf + ANSM_take_event$(5000, 3, 0, 1, MKL$(3) + TM_make_cell$(68, 7, 0, 0))
+tfn = ANSM_take_keys&(ta, tf, LEN(tf), 4, 2, TRUE, 1000, 0, 100)
+check "keys at pauses > 1 s: start, AB, ABC, ABCD (the cursor move no frame)", STR$(tfn) + take_row$ + holds$(tfn) + STR$(ANSM.cols) + STR$(ANSM.rows), STR$(4) + " |    |AB  |ABC |ABCD|" + " 1 1 1 1" + STR$(4) + STR$(2)
+tfn = ANSM_take_keys&(ta, tf, LEN(tf), 4, 2, TRUE, 3000, 0, 100)
+check "keys at pauses > 3 s: start, the end", STR$(tfn) + take_row$, STR$(2) + " |    |ABCD|"
+tfn = ANSM_take_keys&(ta, tf, LEN(tf), 4, 2, FALSE, 0, 2, 100)
+check "keys every 2 events: start, AB, ABC (4th: the cursor, the same), ABCD", STR$(tfn) + take_row$, STR$(4) + " |    |AB  |ABC |ABCD|"
+tfn = ANSM_take_keys&(ta, tf, LEN(tf), 4, 2, FALSE, 0, 1, 3)
+check "keys: at most 3", STR$(tfn) + take_row$ + STR$(ANSM_TCUT) + STR$(ANSM_TUSED), STR$(3) + " |    |A   |AB  |" + STR$(TRUE) + STR$(2)
+tfn = ANSM_take_keys&(wide, ANSM_take_event$(5, 0, 0, 1, MKL$(81) + TM_make_cell$(66, 7, 0, 0)), 20, 82, 1, TRUE, 1000, 0, 100)
+check "keys: the whole grid (82 wide)", STR$(tfn) + STR$(ANSM.cols) + STR$(LEN(ANSM_F(2))), STR$(2) + STR$(82) + STR$(82 * TM_CELL_BYTES)
 
 PRINT "ansimate-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1

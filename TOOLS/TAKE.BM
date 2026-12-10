@@ -23,6 +23,10 @@ SUB TAKE_command (act AS INTEGER)
             TM_take_clear s
             STATUS_flash "Take deleted"
             TAKE_changed s
+        CASE TAKE_ACT_EXPORT
+            TAKEX_action
+        CASE TAKE_ACT_FRAMES
+            TAKEF_action
     END SELECT
 END SUB
 
@@ -208,4 +212,191 @@ SUB TAKE_deserialize (s AS INTEGER, d AS STRING, p AS LONG)
     TAKE_SHADOW(s) = ANSM_take_end$(st, ev, LEN(ev), ok)
     TAKE(s).curC = TM(s).curCol: TAKE(s).curR = TM(s).curRow
     TAKE_changed s
+END SUB
+
+' -----------------------------------------------------------------------------
+' EXPORT TAKE (AN-17): the take played back through the ANSIMATION encoder -
+' each change a frame on the timing's ticks (ANSM_take_frames&), written by
+' the frames export's writer (ANSMX_write%: .ans / .cast / .bas).
+' -----------------------------------------------------------------------------
+
+''
+' ANIM > TAKE (TEXTMODE) > EXPORT TAKE...: the TEXTMODE layer in front's take
+' (stopped first when it is recording), the dialog, then the file.
+SUB TAKEX_action
+    DIM s AS INTEGER, why AS STRING, fmt AS STRING, f AS STRING, ok AS INTEGER
+    s = TM_io_slot%
+    IF s > 0 THEN
+        IF TAKE(s).rec THEN TAKE_stop s
+    END IF
+    TAKED_FROM = 0: TAKED_TO = 0
+    why = TAKEX_frames$(s, CFG.TAKE_TIMING$, CFG.TAKE_IDLE_CAP!, CFG.TAKE_EVEN!, CFG.TAKE_SPEED!, CFG.TAKE_FPS%, 0, 0)
+    IF LEN(why) THEN
+        _LOGWARN "TAKEX_action: " + why
+        POINTER_hide_for_dialog
+        DRAW_alert "EXPORT TAKE", why
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    IF TAKED_dialog%(s) = FALSE THEN EXIT SUB
+    fmt = CFG.ANSIMATION_FORMAT$
+    SELECT CASE fmt
+        CASE "CAST": f = CYCX_save_dialog$("Export Take (asciinema)", "asciinema (*.cast)|*.cast", ".cast")
+        CASE "BAS": f = CYCX_save_dialog$("Export Take (QB64 player)", "QB64 (*.bas)|*.bas", ".bas")
+        CASE ELSE: f = CYCX_save_dialog$("Export Take (.ans)", "ANSI (*.ans)|*.ans", ".ans")
+    END SELECT
+    IF f = "" THEN EXIT SUB
+    ok = ANSMX_write%(s, f, fmt)
+    CYCX_report ok, "TAKE (" + ANSMX_INFO + TAKEX_note$ + ")", f
+END SUB
+
+''
+' Load the encoder with slot s's take as frames: timing REAL / CAPPED / EVEN,
+' cap and even in seconds, speed (x), fps, trim fromMs .. toMs (0 = the end).
+' "" = ready, else why not (for the user). ANSMX_NOTE cleared (one layer).
+FUNCTION TAKEX_frames$ (s AS INTEGER, timing AS STRING, cap AS SINGLE, even AS SINGLE, speed AS SINGLE, fps AS INTEGER, fromMs AS LONG, toMs AS LONG)
+    DIM tm AS INTEGER, capMs AS LONG, evenMs AS LONG, sp AS DOUBLE, rate AS INTEGER, maxF AS LONG, fb AS LONG, n AS LONG
+    DIM a AS LONG, b AS LONG
+    ANSMX_NOTE = ""
+    IF s < 1 _ORELSE TM_ok%(s) = FALSE THEN TAKEX_frames$ = "A take is a TEXTMODE layer's: pick a TEXTMODE layer (or edit one) first.": EXIT FUNCTION
+    IF TM(s).kind = TM_KIND_PETSCII THEN TAKEX_frames$ = "A PETSCII layer: an ANSIMATION is ANSI (an ASCII or ANSI TEXTMODE layer).": EXIT FUNCTION
+    IF TAKE(s).n = 0 THEN TAKEX_frames$ = "This layer has no take: ANIM > TAKE (TEXTMODE) > RECORD TAKE, then draw.": EXIT FUNCTION
+    SELECT CASE timing
+        CASE "REAL": tm = ANSM_TIME_REAL
+        CASE "EVEN": tm = ANSM_TIME_EVEN
+        CASE ELSE: tm = ANSM_TIME_CAPPED
+    END SELECT
+    capMs = CLNG(cap * 1000): evenMs = CLNG(even * 1000): sp = speed: rate = _MAX(1, fps)
+    a = fromMs: b = toMs
+    fb = CLNG(_MIN(TAKE(s).cols, ANSM_SCR_W)) * _MIN(TAKE(s).rows, 50) * TM_CELL_BYTES
+    maxF = _MIN(32767, TAKEX_MEM_MAX \ fb)
+    n = ANSM_take_frames&(TAKE_START(s), TAKE_EV(s), TAKE(s).bytes, TAKE(s).cols, TAKE(s).rows, tm, capMs, evenMs, sp, a, b, rate, maxF)
+    IF n < 1 THEN TAKEX_frames$ = "The take could not be read (" + TAKE_info$(s) + ").": EXIT FUNCTION
+END FUNCTION
+
+' (after TAKEX_frames$: "; 120 of the take's 300 changes" when not all, a cut)
+FUNCTION TAKEX_note$
+    DIM s AS INTEGER
+    s = TM_io_slot%
+    IF s < 1 THEN EXIT FUNCTION
+    IF ANSM_TUSED < TAKE(s).n THEN TAKEX_note$ = ";" + STR$(ANSM_TUSED) + " of the take's" + STR$(TAKE(s).n) + " changes"
+    IF ANSM_TCUT THEN TAKEX_note$ = TAKEX_note$ + " (cut: at most" + STR$(ANSM.n) + " frames)"
+END FUNCTION
+
+''
+' --export-take PATH (OUTPUT/BATCH): the current layer's take (else the
+' topmost visible TEXTMODE layer with one) by PATH's extension, with the
+' saved options (--option TAKE_TIMING=EVEN ...). TRUE when written.
+FUNCTION TAKEX_batch% (path AS STRING)
+    DIM s AS INTEGER, z AS INTEGER, li AS INTEGER, why AS STRING, fmt AS STRING, ext AS STRING, d AS INTEGER, td AS INTEGER
+    CYCX_LAST_ERROR$ = "": ANSMX_INFO = ""
+    s = TM_io_slot%
+    IF s > 0 THEN
+        IF TAKE(s).n = 0 THEN s = 0
+    END IF
+    FOR z = LAYER_COUNT% TO 1 STEP -1
+        IF s > 0 THEN EXIT FOR
+        FOR li = 1 TO MAX_LAYERS
+            IF LAYERS(li).imgHandle& <> 0 _ANDALSO LAYERS(li).zIndex% = z THEN EXIT FOR
+        NEXT li
+        IF li > MAX_LAYERS THEN _CONTINUE
+        IF LAYERS(li).layerType% <> LAYER_TYPE_TEXT _ORELSE LAYERS(li).visible% = 0 THEN _CONTINUE
+        td = LAYERS(li).textDataIdx%
+        IF TM_ok%(td) = FALSE THEN _CONTINUE
+        IF TAKE(td).n > 0 THEN s = td
+    NEXT z
+    IF s = 0 THEN CYCX_LAST_ERROR$ = "the document has no TEXTMODE layer with a take": EXIT FUNCTION
+    why = TAKEX_frames$(s, CFG.TAKE_TIMING$, CFG.TAKE_IDLE_CAP!, CFG.TAKE_EVEN!, CFG.TAKE_SPEED!, CFG.TAKE_FPS%, 0, 0)
+    IF LEN(why) THEN CYCX_LAST_ERROR$ = why: EXIT FUNCTION
+    d = _INSTRREV(path, "."): IF d > 0 THEN ext = LCASE$(MID$(path, d + 1))
+    SELECT CASE ext
+        CASE "cast": fmt = "CAST"
+        CASE "bas": fmt = "BAS"
+        CASE ELSE: fmt = "ANS"
+    END SELECT
+    TAKEX_batch% = ANSMX_write%(s, path, fmt)
+END FUNCTION
+
+' -----------------------------------------------------------------------------
+' TAKE TO FRAMES (AN-18): the take's key screens - at its pauses, or every n
+' changes (ANSM_take_keys&) - as a new document's frames (ANSMI_sheet%, the
+' sheet IMPORT ANSIMATION makes), to retime and touch up in the lightbox.
+' -----------------------------------------------------------------------------
+
+''
+' ANIM > TAKE (TEXTMODE) > TAKE TO FRAMES...: the take (stopped first), the
+' dialog, the unsaved-changes question, then the new document.
+SUB TAKEF_action
+    DIM s AS INTEGER, why AS STRING, ans AS LONG, kind AS INTEGER, cellH AS INTEGER, ice AS INTEGER, fnt AS STRING, sau AS STRING
+    s = TM_io_slot%
+    IF s > 0 THEN
+        IF TAKE(s).rec THEN TAKE_stop s
+    END IF
+    why = TAKEF_frames$(s)
+    IF LEN(why) THEN
+        _LOGWARN "TAKEF_action: " + why
+        POINTER_hide_for_dialog
+        DRAW_alert "TAKE TO FRAMES", why
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    IF TAKEF_dialog%(s) = FALSE THEN EXIT SUB
+    IF CANVAS_DIRTY% THEN
+        POINTER_hide_for_dialog
+        ans = DRAW_message_box%("Take to Frames", "The frames are a new document. You have unsaved changes here (a take is kept when the .draw is saved). Continue without saving?", MB_BTN_YES_NO, MB_ICON_WARNING)
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog FALSE
+        IF ans <> MB_RESULT_1 THEN EXIT SUB
+    END IF
+    ' (the source layer goes with this document: what the sheet needs, first)
+    kind = TM(s).kind: cellH = TM(s).cellH: ice = TM(s).ice: fnt = TM_FONT(s): sau = TM_SAUCE(s)
+    IF ANSMI_sheet%(ANSM.n, ANSM.cols, ANSM.rows, cellH, TAKEF_FPS, "TAKE", FALSE, kind, ice, fnt, sau) = FALSE THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "TAKE TO FRAMES", "The frames could not be made (" + _TRIM$(STR$(ANSM.n)) + " of" + STR$(ANSM.cols) + " x" + STR$(ANSM.rows) + " characters)."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    STATUS_flash "Take to frames:" + STR$(ANSM.n) + " frames of" + STR$(ANSM.cols) + " x" + STR$(ANSM.rows) + _IIF(ANSM_TCUT, " (the first that fit a sheet)", "")
+    IF LEN(DOCK_DUMP_PATH) THEN TAKEF_qa_built
+    SOUND_play SND_NEW_FILE
+END SUB
+
+''
+' Load ANSM_F with slot s's key screens for the dialog's choice (TAKEF_BYPAUSE
+' / _PAUSE / _EVERY), at most a sheet of them. "" = ready, else why not.
+FUNCTION TAKEF_frames$ (s AS INTEGER)
+    DIM n AS LONG, cap AS LONG, pms AS LONG, ev AS LONG
+    IF s < 1 _ORELSE TM_ok%(s) = FALSE THEN TAKEF_frames$ = "A take is a TEXTMODE layer's: pick a TEXTMODE layer (or edit one) first.": EXIT FUNCTION
+    IF TAKE(s).n = 0 THEN TAKEF_frames$ = "This layer has no take: ANIM > TAKE (TEXTMODE) > RECORD TAKE, then draw.": EXIT FUNCTION
+    cap = TAKEF_cap&(TAKE(s).cols, TAKE(s).rows, TM(s).cellH)
+    IF cap < 1 THEN TAKEF_frames$ = "The layer's grid (" + _TRIM$(STR$(TAKE(s).cols)) + " x" + STR$(TAKE(s).rows) + ") is too big for a frame of a sheet (" + _TRIM$(STR$(ANSMI_SHEET_MAX)) + " px).": EXIT FUNCTION
+    IF TAKEF_PAUSE <= 0 THEN TAKEF_PAUSE = 1
+    IF TAKEF_EVERY < 1 THEN TAKEF_EVERY = 10
+    IF TAKEF_FPS < 1 THEN TAKEF_FPS = 4
+    pms = CLNG(TAKEF_PAUSE * 1000): ev = TAKEF_EVERY
+    n = ANSM_take_keys&(TAKE_START(s), TAKE_EV(s), TAKE(s).bytes, TAKE(s).cols, TAKE(s).rows, TAKEF_BYPAUSE, pms, ev, cap)
+    IF n < 1 THEN TAKEF_frames$ = "The take could not be read (" + TAKE_info$(s) + ").": EXIT FUNCTION
+END FUNCTION
+
+' (frames of fc x fr characters a sheet holds: ANSMI_SHEET_MAX px square, the
+' TEXTMODE grid's limits, ANIM_MAX_FRAMES)
+FUNCTION TAKEF_cap& (fc AS INTEGER, fr AS INTEGER, cellH AS INTEGER)
+    DIM sc AS LONG, sr AS LONG
+    IF fc < 1 _ORELSE fr < 1 _ORELSE cellH < 1 THEN EXIT FUNCTION
+    sc = _MIN(TM_MAX_COLS \ fc, ANSMI_SHEET_MAX \ (CLNG(fc) * 8))
+    sr = _MIN(TM_MAX_ROWS \ fr, ANSMI_SHEET_MAX \ (CLNG(fr) * cellH))
+    TAKEF_cap& = _MIN(sc * sr, ANIM_MAX_FRAMES)
+END FUNCTION
+
+' QA (DOCK_DUMP): <dump>.takefb - TAKEFB frames cols rows used cut (the new
+' document made).
+SUB TAKEF_qa_built
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".takefb" FOR OUTPUT AS #f
+    PRINT #f, "TAKEFB" + DOCK_n$(ANSM.n) + DOCK_n$(ANSM.cols) + DOCK_n$(ANSM.rows) + DOCK_n$(ANSM_TUSED) + DOCK_n$(-(ANSM_TCUT <> 0))
+    CLOSE #f
 END SUB

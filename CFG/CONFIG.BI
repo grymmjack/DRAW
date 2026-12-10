@@ -683,7 +683,11 @@ TYPE DRAW_CONFIG
     ANSIMATION_HIDE_CURSOR          AS INTEGER        ' ... ESC[?25l while it plays (modern viewers)
     ANSIMATION_LOOP                 AS INTEGER        ' ... the .bas player loops (FALSE: plays once)
     TAKE_CURSOR_MOVES               AS INTEGER        ' RECORD TAKE (TEXTMODE): a cursor move that changes nothing is in the take too
-    TAKE_IDLE_CAP                   AS SINGLE         ' ... EXPORT TAKE's REAL timing shortens a pause to this many seconds (0 = never)
+    TAKE_IDLE_CAP                   AS SINGLE         ' ... EXPORT TAKE's CAPPED timing shortens a pause to this many seconds (0 = never)
+    TAKE_TIMING                     AS STRING         ' ... EXPORT TAKE's timing: REAL / CAPPED / EVEN
+    TAKE_EVEN                       AS SINGLE         ' ... EVEN: seconds a change
+    TAKE_SPEED                      AS SINGLE         ' ... played this many times as fast
+    TAKE_FPS                        AS INTEGER        ' ... ticks a second (changes in one tick are one frame)
     TEXTMODE_9PX                    AS INTEGER        ' ... ASCII / ANSI layers 9 px cells (FALSE 8 px)
     TEXTMODE_ANSI_FG                AS INTEGER        ' a new ASCII / ANSI layer's FG / BG (EGA colours 0-15, VGA order; -1 keep DRAW's)
     TEXTMODE_ANSI_BG                AS INTEGER

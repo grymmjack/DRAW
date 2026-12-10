@@ -226,7 +226,17 @@ From the command line: `DRAW art.draw --export-ansim out.ans` (or `.cast` / `.ba
 - **EVERY TICK** makes a frame each tick, as the file looked arriving over a modem at that **BAUD**. Use it for a file with no pauses.
 - **BAUD** and **FPS** turn bytes into time. A screen that stays the same for several ticks becomes one frame with a longer hold. The summary shows the frames and the play time before you import. A sheet holds only so many frames (50 at 80 × 25); for a long file, a lower FPS fits more of it.
 
-**ANIM → TAKE (TEXTMODE) → RECORD TAKE** records a TEXTMODE layer as you draw on it: every change, with its time - letters as you type them, a block, an erase, an undo. A **TAKE** badge on the status bar shows the count (a red dot while recording); click it to stop, and again to go on with the same take. The take is saved with the layer in a `.draw` file, so you can stop, save, come back another day and go on with it. **DELETE TAKE** throws the take away. A take is for playing your drawing back as an animated `.ans`, the way the old BBS art was watched arriving.
+**ANIM → TAKE (TEXTMODE) → RECORD TAKE** records a TEXTMODE layer as you draw on it: every change, with its time - letters as you type them, a block, an erase, an undo. A **TAKE** badge on the status bar shows the count (a red dot while recording); click it to stop, and again to go on with the same take. The take is saved with the layer in a `.draw` file, so you can stop, save, come back another day and go on with it. **DELETE TAKE** throws the take away.
+
+**EXPORT TAKE...** plays the take back as an animated ANSI - each change a frame, at the time you made it - and writes it as `.ans`, `.cast` or `.bas`, like the frames export above:
+
+- **TIMING**: **AS RECORDED**; **PAUSES CAPPED** (the default: a pause longer than the **CAP**, 2 seconds unless you change it, is shortened to it - so a coffee break does not become a long blank stretch); or **EVEN** (every change the same time apart).
+- **SPEED** plays it faster or slower; **FPS** is the clock (changes in one tick show as one frame).
+- **TRIM** starts it later (what was drawn before is the first screen) or stops it earlier, a second a click.
+
+From the command line: `DRAW art.draw --export-take art.ans` (or `.cast` / `.bas`), with the saved options; `--option TAKE_TIMING=EVEN` and the like change them for one run.
+
+**TAKE TO FRAMES...** turns the take into frames you can retime and touch up: a frame wherever you stopped for a moment (**CUT AT ITS PAUSES**, a stop longer than **PAUSE**) or every so many changes (**EVERY N CHANGES**), plus the screen you started from. They come in as a new document - one TEXTMODE layer with the frames on a sheet, at the **FPS** you pick - ready for the X-sheet and ANIM → EXPORT → ANSIMATION. Save first if you want to keep the take: it stays with the document it was recorded in. A take is for playing your drawing back as an animated `.ans`, the way the old BBS art was watched arriving.
 
 ### Converting a picture to text art
 

@@ -92,9 +92,10 @@ END FUNCTION
 ''
 ' Seconds with one decimal, for the report ("1.7").
 FUNCTION ANSM_secs_str$ (t AS DOUBLE)
-    DIM s AS STRING
-    s = LTRIM$(STR$(INT(t * 10 + 0.5) / 10))
-    IF LEFT$(s, 1) = "." THEN s = "0" + s
+    DIM d AS LONG, s AS STRING
+    d = INT(t * 10 + 0.5) ' (whole tenths: STR$ of a DOUBLE 8.8 is "8.800000000000001")
+    s = _TRIM$(STR$(d \ 10))
+    IF d MOD 10 <> 0 THEN s = s + "." + _TRIM$(STR$(d MOD 10))
     ANSM_secs_str$ = " " + s
 END FUNCTION
 
@@ -816,4 +817,47 @@ FUNCTION ANSM_take_crop$ (cells AS STRING, cols AS INTEGER, fc AS INTEGER, fr AS
         MID$(o, r * w + 1, w) = MID$(cells, r * CLNG(cols) * TM_CELL_BYTES + 1, w)
     NEXT r
     ANSM_take_crop$ = o
+END FUNCTION
+
+''
+' TAKE TO FRAMES: load ANSM_F (hold 1 each; ANSM.cols / rows = the take's
+' whole grid, any size - these are a sheet's frames, not a screen) with a
+' take's key screens: the screen as it began, then the screen at each cut -
+' byPause: after an event that the next one follows more than pauseMs later;
+' else after every everyN events - and the screen at the end. A screen the
+' same as the frame before is not another frame. At most maxFrames
+' (ANSM_TCUT); ANSM_TUSED = the events up to the last frame. Returns the
+' frames (0: the take is broken).
+FUNCTION ANSM_take_keys& (start AS STRING, ev AS STRING, evLen AS LONG, cols AS INTEGER, rows AS INTEGER, byPause AS INTEGER, pauseMs AS LONG, everyN AS LONG, maxFrames AS LONG)
+    DIM cells AS STRING, last AS STRING, p AS LONG, q AS LONG, k AS LONG, n AS LONG, pass AS INTEGER, cut AS INTEGER, used AS LONG
+    ANSM_TCUT = FALSE: ANSM_TUSED = 0
+    IF cols < 1 _ORELSE rows < 1 _ORELSE LEN(start) <> CLNG(cols) * rows * TM_CELL_BYTES _ORELSE maxFrames < 1 THEN EXIT FUNCTION
+    FOR pass = 1 TO 2
+        cells = start: last = start: p = 1: k = 0: n = 1: used = 0
+        IF pass = 2 THEN ANSM_F(1) = start
+        DO WHILE p <= evLen
+            q = ANSM_take_apply&(cells, ev, evLen, p): IF q = 0 THEN EXIT FUNCTION
+            k = k + 1
+            IF q > evLen THEN
+                cut = TRUE
+            ELSEIF byPause THEN
+                cut = (ANSM_take_ms&(ev, q) - ANSM_take_ms&(ev, p) > pauseMs)
+            ELSE
+                cut = (everyN < 1 _ORELSE k MOD everyN = 0)
+            END IF
+            p = q
+            IF cut _ANDALSO cells <> last THEN
+                IF n >= maxFrames THEN ANSM_TCUT = TRUE: EXIT DO
+                n = n + 1: last = cells: used = k
+                IF pass = 2 THEN ANSM_F(n) = cells
+            END IF
+        LOOP
+        IF pass = 1 THEN
+            ANSM.cols = cols: ANSM.rows = rows: ANSM.n = n
+            REDIM ANSM_F(1 TO n) AS STRING, ANSM_HOLD(1 TO n) AS INTEGER
+            FOR k = 1 TO n: ANSM_HOLD(k) = 1: NEXT k
+        END IF
+    NEXT pass
+    ANSM_TUSED = used
+    ANSM_take_keys& = n
 END FUNCTION
