@@ -54,9 +54,12 @@ tg_read
 [[ "${G_SLOT:-0}" -gt 0 ]] && pass "art.ans: a TEXTMODE layer, being edited (slot $G_SLOT, ${G_COLS}x${G_ROWS})" || fail "no TMG: [$(grep -m1 '^TMB ' "$DK_DUMP")]"
 key Escape; settle "editing done"
 
-# --- RECORD TAKE on ---
-pal_cmd "record take"; settle "recording"; take
-[[ "$TK_REC $TK_N" == "1 0" ]] && pass "RECORD TAKE: recording, no events yet" || fail "start: $(tk_s)"
+# --- RECORD TAKE on: the Text bar's REC TAKE ---
+key t; settle "the Text tool"
+read -r _ _ RB_X RB_Y RB_W _ <<< "$(grep -m1 '^TMBC 15 ' "$DK_DUMP")"
+[[ -n "$RB_W" ]] && { click $(( RB_X + RB_W / 2 )) $(( RB_Y + 6 )); settle "REC TAKE"; } || fail "no REC TAKE on the Text bar: [$(grep '^TMBC' "$DK_DUMP" | tr '\n' ' ')]"
+take
+[[ "$TK_REC $TK_N" == "1 0" ]] && pass "REC TAKE (the Text bar): recording, no events yet" || fail "start: $(tk_s)"
 key t; wait_for 0.4 "text tool"; edit_at 0 1
 type_text "A"; wait_for 0.4 "A"; type_text "B"; settle "typed"; take # (apart: changes in one pass are one event)
 [[ "$TK_REC" == 1 && "$TK_N" -ge 2 && "$TK_SAME" == 1 ]] && pass "typed AB: $TK_N events, the take replays to the layer" || fail "typed: $(tk_s)"
