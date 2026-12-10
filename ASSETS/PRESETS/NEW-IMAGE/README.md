@@ -1,0 +1,222 @@
+# NEW IMAGE presets (`.nip`)
+
+The tiles on the **SYSTEMS** and **QB** tabs of File > New are the `.nip` files in this folder:
+
+| Folder | Tab |
+|--------|-----|
+| `SYSTEMS/` | SYSTEMS: old computers and consoles |
+| `QB/` | QB: one per QBasic / QB64 `SCREEN` mode |
+
+Presets you SAVE in the dialog go to the **USER** tab instead. They are kept in your data folder (`~/.local/share/DRAW/NEW-IMAGE-PRESETS/` on Linux; `./DRAW --dirs` lists it) and use the same keys. A USER preset named `DEFAULT` opens first.
+
+DRAW only reads this folder. It reads it again every time you switch to the tab, so an edit shows up without restarting DRAW.
+
+- **Order:** tiles appear in file-name order, so the number prefix (`03-APPLE-II-LORES.nip`) sets the position.
+- **Adding and removing:** a new file adds a tile; deleting a file removes its tile.
+- **Updates:** an installed release replaces `ASSETS/` on update. For changes of your own, save a USER preset instead.
+
+> **Maintainers:** keep this file in step with the code. The canvas keys are read in `NEWIMG_nip_read%` (`GUI/NEW-IMAGE.BM`). The setup keys are the `NIO_add` lines in `NIO_init` (`GUI/NEW-IMAGE-OPTS.BM`): when you add one there, add it here too.
+
+---
+
+## The file format
+
+```
+' a comment: any line starting with an apostrophe
+NAME=APPLE ][ LORES
+WIDTH=80
+HEIGHT=48
+PIXEL_GRID=0
+```
+
+- One `KEY=VALUE` per line. Keys are not case-sensitive, and spaces around the key and the value are trimmed.
+- **On / off** values are `1` (on) or `0` (off).
+- **Colours** are `RRGGBBAA` hex: `FF0000FF` is opaque red and `00000000` is clear. `#RRGGBB` and `RRGGBB` (opaque) work too.
+- A key DRAW doesn't know is ignored, so a preset from a newer DRAW still loads.
+- The easiest way to write one: set things up in the dialog, then use **EXPORT...**, and copy the lines you want from the file it writes.
+
+### What happens to keys a preset leaves out
+
+This difference matters when you edit a preset by hand:
+
+- **Canvas keys** (the first table below): a missing key keeps whatever the dialog shows at the moment.
+- **Setup keys** (every table after that): a missing key means *leave DRAW as it is*. Only the keys the file names are changed.
+- A USER preset saved from the dialog writes every setup key, so loading it sets all of them. A preset written by hand, like the SYSTEMS and QB files, sets only the keys it names.
+
+> **Some setup keys are saved to DRAW.cfg.** When a preset sets one of these, the change stays after the new image is made. It stays until you change it back, or until another preset sets that key. Keys marked **cfg** below work this way.
+>
+> Example: `CHECKER=0` in the Apple ][ presets turns the transparency checks off. They stay off for every picture afterwards, until you turn them back on or a preset with `CHECKER=1` is loaded.
+>
+> `PIXEL_GRID` is not a cfg key: it lasts for the session only.
+
+---
+
+## Tile keys (the SYSTEMS / QB tabs only)
+
+| Key | What it does | Example |
+|-----|--------------|---------|
+| `NAME` | The tile's name, shown on hover and in the list. Without it, the file name is used. | `NAME=C=64 HIRES` |
+| `SHORT` | A shorter label drawn on the tile itself (defaults to `NAME`) | `SHORT=APPLE ][ LO` |
+| `NOTE` | The hint line shown when you hover the tile | `NOTE=40 X 48 BLOCKS, 16 COLORS` |
+| `ICON` | The tile's picture: `ASSETS/THEMES/<theme>/IMAGES/NEW-IMAGE/SYSTEMS/<ICON>.png`. DRAW looks in the current theme first, then `DEFAULT`. | `ICON=Apple ][e` |
+| `TILE` | The size text on the tile, in place of `W X H` pixels. Use it for text-mode systems, which count cells. | `TILE=80 X 25` |
+
+## Canvas keys
+
+| Key | Values | What it does |
+|-----|--------|--------------|
+| `WIDTH` | 1 - 4096 | Canvas width in pixels (one frame's width when `FRAMES` > 1) |
+| `HEIGHT` | 1 - 4096 | Canvas height in pixels |
+| `BG` | colour | The background layer's colour. `00000000` = transparent. |
+| `FRAMES` | 1 - 4096 | Animation frames. More than 1 makes a sprite sheet of `WIDTH` x `HEIGHT` cells. |
+| `LAYERS` | 1 - the layer limit | How many layers to start with |
+| `PIXEL` | `1X1` / `2X1` | Pixel shape. `2X1` gives wide pixels (Apple ][, C=64 multicolor): a 2x1 brush on a 2x1 snapped grid. |
+| `PALETTE` | palette name | The palette, as the PALETTE drop-down lists it (the `.gpl` file name without `.gpl`, e.g. `EGA (16)`). Empty = keep the current palette. `*RANDOM*` = a different one each time. |
+| `GRID_SHOW` | `1` / `0` | Show the grid (the `GRID_W` x `GRID_H` one, **not** the pixel grid) |
+| `GRID_MODE` | `0` / `1` / `2` / `3` | Grid type: 0 square, 1 diagonal, 2 isometric, 3 hex |
+| `GRID_W` | 1 - 512 | Grid cell width in pixels |
+| `GRID_H` | 1 - 512 | Grid cell height in pixels |
+| `GRID_SNAP` | `1` / `0` | Snap drawing to the grid |
+| `GRID_ALIGN` | `EDGE` / `CENTER` | Snap to cell edges or cell centres |
+| `GRID_OFFSET_X` | -4096 - 4096 | Shift the grid right (pixels) |
+| `GRID_OFFSET_Y` | -4096 - 4096 | Shift the grid down (pixels) |
+
+## Setup keys
+
+### Colours
+
+| Key | Values | What it does |
+|-----|--------|--------------|
+| `FG` | colour | The paint (foreground) colour |
+| `PAINT_BG` | colour | The paint background colour (right-click painting). This is not the layer colour: that's `BG`. |
+
+### Grid, pixel grid and transparency checks
+
+| Key | Values | cfg | What it does |
+|-----|--------|-----|--------------|
+| `PIXEL_GRID` | `1` / `0` | | **The pixel grid**: the 1-pixel lines that appear from 400% zoom. `0` = off. |
+| `PIXEL_GRID_OPACITY` | 0 - 255 | cfg | Pixel grid opacity (0 = the theme's) |
+| `GRID_COLOR` | colour | cfg | Grid line colour (empty = the theme's) |
+| `GRID_OPACITY` | 0 - 255 | cfg | Grid line opacity (0 = the theme's) |
+| `CHECKER` | `1` / `0` | cfg | **The transparency checks**. `0` = one flat tone instead of the checkerboard. |
+| `CHECKER_OPACITY` | 0 - 255 | cfg | Check strength: 255 = the colours as set, 0 = one flat tone |
+| `CHECKER_COLOR1` | colour | cfg | Light checks (DRAW's default: `707070FF`) |
+| `CHECKER_COLOR2` | colour | cfg | Dark checks (DRAW's default: `4C4C4CFF`) |
+
+### Snapping
+
+| Key | Values | cfg | What it does |
+|-----|--------|-----|--------------|
+| `ANGLE_SNAP` | `15` / `30` / `45` / `90` / `PX` | cfg | The angle Ctrl+Shift lines snap to. `PX` = pixel-art slopes (1:1, 1:2, 2:1 ...). |
+| `SMART_GUIDES` | `1` / `0` | cfg | Smart guides: line up with edges and centres while moving |
+| `SMART_GUIDES_SNAP` | `1` / `0` | cfg | Snap to the smart guides |
+
+### Characters
+
+| Key | Values | cfg | What it does |
+|-----|--------|-----|--------------|
+| `CHAR_MODE` | `1` / `0` | | Character mode: paint with CP437 characters (ANSI / text art) |
+| `CHAR_GRID` | `1` / `0` | | The character grid: cells the size of the text font |
+| `CHAR_SNAP` | `1` / `0` | | Snap to the character grid |
+| `CHARMAP` | `1` / `0` | cfg | The Character Map panel |
+
+### Tools
+
+| Key | Values | cfg | What it does |
+|-----|--------|-----|--------------|
+| `TOOL` | see below | | The tool the new image starts with |
+| `BRUSH_SIZE` | 1 - 101 | | Brush size in pixels (round brushes use odd sizes) |
+| `BRUSH_SHAPE` | `ROUND` / `SQUARE` / `/` / `\` | | Brush shape (the last two are slanted nibs) |
+| `ANTIALIAS` | `1` / `0` | cfg | Anti-aliased edges (turns pixel perfect off) |
+| `PIXEL_PERFECT` | `1` / `0` | | Pixel-perfect lines: no doubled corner pixels (turns anti-aliasing off) |
+| `FILL_ADJUST` | `1` / `0` | | Fill adjust (F8): a filled shape stays adjustable until Enter |
+| `FILL_CELL` | `1` / `0` | | The Fill tool fills the grid cell you click |
+
+`TOOL` values: `BRUSH`, `DOT`, `FILL`, `PICKER`, `LINE`, `POLYGON`, `POLYGON FILLED`, `RECT`, `RECT FILLED`, `ELLIPSE`, `ELLIPSE FILLED`, `MARQUEE`, `MARQUEE POLY`, `MARQUEE ELLIPSE`, `LASSO`, `WAND`, `MOVE`, `TEXT`, `ERASER`, `BEZIER`, `SPRAY`, `SMART SHAPES`, `ZOOM`, `MYPAINT`.
+
+### Paint (the Drawer's bins)
+
+| Key | Values | What it does |
+|-----|--------|--------------|
+| `PAINT_MODE` | `BRUSH` / `PATTERN` / `GRADIENT` | What the tools paint with |
+| `BRUSH_SLOT` | 0 - 96 | The Drawer brush bin to use (0 = the plain brush) |
+| `PATTERN_SLOT` | 1 - 96 | The Drawer pattern bin |
+| `GRADIENT_SLOT` | 1 - 96 | The Drawer gradient bin |
+| `PATTERN_TILE` | `1` / `0` | Pattern tile view: the canvas shown 3 x 3, for drawing seamless tiles (up to 512 x 512) |
+| `MYPAINT_BRUSH` | `set/brush` | The MyPaint brush, as a path under `ASSETS/BRUSHES/MYPAINT/` without `.myb` (e.g. `classic/pencil`) |
+
+Slot numbers are counted in the bins as they are loaded, so they depend on what is in your Drawer.
+
+### Text tool
+
+| Key | Values | What it does |
+|-----|--------|--------------|
+| `FONT` | font name | The text font, by its name in the Text bar's list (e.g. `QB64 8x16`). `*RANDOM*` = a new one each time. |
+| `FONT_SIZE` | 4 - 128 | Text size in pixels (bitmap fonts keep their own size) |
+| `TEXT_AA` | `1` / `0` | Anti-aliased text |
+| `TEXT_BOLD` | `1` / `0` | Bold |
+| `TEXT_ITALIC` | `1` / `0` | Italic |
+| `TEXT_UNDERLINE` | `1` / `0` | Underline |
+| `TEXT_STRIKE` | `1` / `0` | Strikethrough |
+| `TEXT_ALIGN` | `LEFT` / `CENTER` / `RIGHT` | Alignment |
+| `TEXT_MONO` | `1` / `0` | Monospaced: every character the same width |
+| `TEXT_OUTLINE` | `1` / `0` | Outlined text |
+| `TEXT_OUTLINE_COLOR` | colour | Outline colour |
+| `TEXT_OUTLINE_SIZE` | 1 - 10 | Outline size in pixels |
+| `TEXT_SHADOW` | `1` / `0` | Drop shadow |
+| `TEXT_SHADOW_COLOR` | colour | Shadow colour |
+| `TEXT_SHADOW_X` | -10 - 10 | Shadow offset X in pixels |
+| `TEXT_SHADOW_Y` | -10 - 10 | Shadow offset Y in pixels |
+
+### TEXTMODE (cell-grid text layers: ANSI / ASCII / PETSCII art)
+
+| Key | Values | What it does |
+|-----|--------|--------------|
+| `TEXTMODE` | `1` / `0` | The Text tool makes TEXTMODE layers |
+| `TEXTMODE_KIND` | `ASCII` / `ANSI` / `PETSCII` | What a TEXTMODE layer is |
+| `TEXTMODE_CANVAS` | `80X25` / `80X50` / `40X25` | Columns x rows |
+| `TEXTMODE_9PX` | `1` / `0` | 9-pixel-wide cells (VGA text: 80 columns = 720 px) |
+| `TEXTMODE_BG` | `FREE` / `ONE` / `ECM` | PETSCII background: FREE = any per cell, ONE = one screen colour, ECM = 4 screen colours with 64 characters |
+
+### View
+
+| Key | Values | cfg | What it does |
+|-----|--------|-----|--------------|
+| `WORKSPACE` | workspace id | cfg | The workspace to switch to (panels, toolbox, menus, keys), e.g. `default`, `annotate` (`./DRAW --workspaces` lists them) |
+| `REF_IMAGE` | file path | | A reference image to trace, fitted to the new canvas. An empty value clears the current one. |
+| `REF_SHOW` | `1` / `0` | | Show the reference image |
+| `REF_OPACITY` | 5 - 100 | | Reference image opacity, % |
+| `CRT` | `1` / `0` | cfg | The CRT effect (view only, never in the picture) |
+| `CRT_SETTINGS` | 13 values, comma-separated | cfg | The CRT dialog's settings, normally written by the dialog's SETTINGS... button. In order: intensity, scanlines 1/0, phosphor 1/0, vignette 1/0, tint (0 none, 1 amber, 2 green, 3 cool, 4 custom), tint amount, custom tint `RRGGBB`, scanline `RRGGBB`, vignette amount, vignette `RRGGBB`, scanline thickness, scanline gap, vertical scanlines 1/0 |
+
+### Preview window
+
+| Key | Values | cfg | What it does |
+|-----|--------|-----|--------------|
+| `PREVIEW` | `1` / `0` | cfg | Show the Preview window (the whole picture beside the canvas) |
+| `PREVIEW_DOCK` | `DOCKED` / `FLOATING` | cfg | Docked in the panels or floating |
+| `PREVIEW_ZOOM` | `FIT` / `25%` / `50%` / `100%` / `200%` / `400%` / `800%` | | The Preview's zoom |
+| `PREVIEW_FILL` | `CHECKS` / `BLACK` / `WHITE` | cfg | What shows through transparency in the Preview |
+| `PREVIEW_AA` | `1` / `0` | cfg | Smooth: when zoomed out, average the pixels |
+| `PREVIEW_FP` | `1` / `0` | cfg | Follow pointer: magnify where the pointer is (TEXTMODE presets turn it off unless they set it) |
+
+### The dialog itself
+
+| Key | Values | What it does |
+|-----|--------|--------------|
+| `LINK` | `1` / `0` | The dialog's link between width and height. It is kept in the preset and changes nothing in DRAW. |
+
+---
+
+## Example: an Apple ][ tile without the pixel grid or the checks
+
+```
+NAME=APPLE ][ LORES
+...
+PALETTE=APPLE2-LORES (16)
+' the setup it starts with
+PIXEL_GRID=0
+CHECKER=0
+```
+
+`CHECKER` is a cfg key (see above). To keep the checks off **only** for Apple ][ pictures, add `CHECKER=1` to the presets where you want them back. DRAW's own File > New with no preset doesn't turn them back on.

@@ -1,6 +1,6 @@
 # File > New: the NEW IMAGE dialog
 
-Design and behaviour: `PLANS/NEW-IMAGE-DIALOG.md`. User docs: manual ch. 10 "New image". Keys: SHORTCUTS.md "NEW IMAGE dialog".
+Design and behaviour: `PLANS/NEW-IMAGE-DIALOG.md`. Every `.nip` key documented: `ASSETS/PRESETS/NEW-IMAGE/README.md` (add a row there when you add a key to `NEWIMG_nip_read%` or `NIO_init`). User docs: manual ch. 10 "New image". Keys: SHORTCUTS.md "NEW IMAGE dialog".
 
 ## Code
 
