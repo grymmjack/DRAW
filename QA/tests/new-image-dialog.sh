@@ -175,7 +175,10 @@ ni_xy BG; right_click "$NX" "$NY"; wait_for 0.3 "right-click BG"; ni_read
 # right-click on the picker is its Scale menu, after which it opens again at
 # the new Scale; Enter there = OK (white: the colour a clear BG starts from)
 MD="$DK_DUMP.modal"; rm -f "$MD"
-ni_xy BG; click "$NX" "$NY"; wait_for 1.5 "the picker"
+ni_xy BG; click "$NX" "$NY"; wait_for 0.6 "the palette's chips"
+# (R4-99: a palette in the dialog - CURRENT here - opens its chips first; MORE... is the picker)
+grep -q '^NEWIMGK 1 BG ' "$NI_F" && pass "click BG COLOR: the palette's chips" || fail "no chips: $(grep -m1 '^NEWIMGK ' "$NI_F")"
+ni_xy MORE; click "$NX" "$NY"; wait_for 1.5 "MORE...: the picker"
 grep -q '^MODAL picker ' "$MD" && pass "click BG COLOR: the picker opens ($(head -1 "$MD"))" || fail "no picker: $(cat "$MD" 2>/dev/null)"
 right_click $(( VP_W / 2 )) $(( VP_H / 2 )); wait_for 1.0 "the picker's menu"
 grep -q '^MODAL pickmenu ' "$MD" && grep -q '^ROW 101 ' "$MD" && pass "right-click the picker: its Scale menu" || fail "no menu: $(cat "$MD" 2>/dev/null)"

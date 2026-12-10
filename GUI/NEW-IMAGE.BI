@@ -44,6 +44,7 @@ CONST NEWIMG_LIST_PRESETS = 1               ' the open list (NEWIMG_dialog%): sa
 CONST NEWIMG_LIST_PALETTES = 2              ' ... or the palettes
 CONST NEWIMG_RANDOM = "*RANDOM*"            ' PALETTE / FONT: a new pick each time an image is made
 CONST NEWIMG_LIST_OPT = 3                   ' ... or a NIO_LIST option's items (NIO_list_items%)
+CONST NEWIMG_LIST_CHIPS = 4                 ' ... or the chosen palette's chips for a colour (R4-99: NEWIMG_chips_*)
 CONST NEWIMG_SYS_DIR = "ASSETS/PRESETS/NEW-IMAGE/SYSTEMS/" ' the SYSTEMS tab's presets (shipped, never written): .nip + NAME= / NOTE=, in file-name order
 CONST NEWIMG_QB_DIR = "ASSETS/PRESETS/NEW-IMAGE/QB/"       ' the QB tab's: one per QBasic / QB64 SCREEN mode, the same kind of file
 
@@ -137,6 +138,20 @@ DIM SHARED NEWIMG_LAST AS NEWIMG_SPEC
 DIM SHARED NEWIMG_LAST_RESULT AS INTEGER ' 1 = OK, 0 = cancelled, -1 = never opened
 DIM SHARED NEWIMG_OPEN AS INTEGER        ' the dialog is up
 DIM SHARED NEWIMG_PRESET_NAME AS STRING  ' the PRESET field (live while open)
+DIM SHARED NEWIMG_SRC_FILE AS STRING     ' the SYSTEMS / QB tile loaded ("" = none): SAVE can write over it (R4-98)
+DIM SHARED NEWIMG_SRC_NAME AS STRING     ' ... the PRESET name it gave (another name = a USER preset)
+DIM SHARED NEWIMG_SRC_SPEC AS NEWIMG_SPEC ' ... the spec as it loaded (a canvas key its file lacks is written only when changed)
+CONST NEWIMG_CANVAS_KEYS = 15            ' NEWIMG_canvas_key$: the canvas keys of a .nip file
+' A colour of the picture (the layer BG, FG / PAINT_BG, the text outline / shadow) is picked
+' from the chosen palette's chips (R4-99, Rick 2026-12-09); MORE... is the full picker
+DIM SHARED NEWIMG_CHIP_KEY AS STRING     ' the colour being picked: "BG" (the layer) or an option's key
+DIM SHARED NEWIMG_CHIP_ANCHOR AS STRING  ' the control the chips opened from (an NIC name)
+DIM SHARED NEWIMG_CHIP_WANT AS INTEGER   ' NEWIMG_opt_click asks the dialog loop to open them
+DIM SHARED NEWIMG_CHIP_N AS INTEGER
+DIM SHARED NEWIMG_CHIP_PAL AS STRING     ' the palette's name (shown beside MORE...)
+REDIM SHARED NEWIMG_CHIP_C(0) AS _UNSIGNED LONG
+CONST NEWIMG_CHIP_SZ = 10                ' a chip, dialog px
+CONST NEWIMG_CHIP_FOOT = 17              ' the MORE... row under the chips
 DIM SHARED NEWIMG_SHARE_LAST AS STRING   ' the folder EXPORT... / IMPORT... used last (this session)
 
 NEWIMG_LAST_RESULT = -1

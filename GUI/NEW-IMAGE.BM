@@ -291,29 +291,146 @@ END FUNCTION
 ' one (as set, else as DRAW has it now) when all is TRUE (SAVE / EXPORT), else
 ' only the set ones (IMPORT keeps a preset's own keys). FALSE when f can't be written.
 FUNCTION NEWIMG_nip_write% (f AS STRING, s AS NEWIMG_SPEC, all AS INTEGER)
-    DIM fh AS INTEGER
+    DIM fh AS INTEGER, i AS INTEGER
     IF PATHS_can_write_file%(f) = 0 THEN EXIT FUNCTION
     fh = FREEFILE
     OPEN f FOR OUTPUT AS #fh
     PRINT #fh, "' DRAW NEW IMAGE preset"
-    PRINT #fh, "WIDTH=" + _TRIM$(STR$(s.w))
-    PRINT #fh, "HEIGHT=" + _TRIM$(STR$(s.h))
-    PRINT #fh, "BG=" + NEWIMG_hex8$(s.bg)
-    PRINT #fh, "FRAMES=" + _TRIM$(STR$(s.nFrames))
-    PRINT #fh, "LAYERS=" + _TRIM$(STR$(s.nLayers))
-    PRINT #fh, "GRID_MODE=" + _TRIM$(STR$(s.gridMode))
-    PRINT #fh, "GRID_W=" + _TRIM$(STR$(s.gridW))
-    PRINT #fh, "GRID_H=" + _TRIM$(STR$(s.gridH))
-    PRINT #fh, "GRID_SNAP=" + _IIF(s.gridSnap, "1", "0")
-    PRINT #fh, "GRID_ALIGN=" + _IIF(s.gridAlign = GRID_ALIGN_CENTER, "CENTER", "EDGE")
-    PRINT #fh, "GRID_OFFSET_X=" + _TRIM$(STR$(s.gridOffX))
-    PRINT #fh, "GRID_OFFSET_Y=" + _TRIM$(STR$(s.gridOffY))
-    PRINT #fh, "GRID_SHOW=" + _IIF(s.gridShow, "1", "0")
-    PRINT #fh, "PIXEL=" + _IIF(s.pxW = 2, "2X1", "1X1")
-    PRINT #fh, "PALETTE=" + _TRIM$(s.palName)
+    FOR i = 1 TO NEWIMG_CANVAS_KEYS
+        PRINT #fh, NEWIMG_canvas_key$(i) + "=" + NEWIMG_canvas_val$(s, NEWIMG_canvas_key$(i))
+    NEXT i
     PRINT #fh, NIO_nip_lines$(s, all); ' (all: the whole setup - options not set are saved as they are now)
     CLOSE #fh
     NEWIMG_nip_write% = TRUE
+END FUNCTION
+
+
+''
+' SAVE with a SYSTEMS / QB tile loaded and its name left as it is (R4-98): ask,
+' then write over the tile's own file. 0 = not that case (a USER preset save);
+' 1 = saved over; 2 = cancelled or the file can't be written (flash says); 3 =
+' SAVE AS MINE (a USER preset save, after the question).
+FUNCTION NEWIMG_save_over% (s AS NEWIMG_SPEC, flash AS STRING)
+    DIM r AS INTEGER, nm AS STRING, tabNm AS STRING
+    IF NEWIMG_save_over_ok% = 0 THEN EXIT FUNCTION
+    tabNm = _IIF(INSTR(NEWIMG_SRC_FILE, NEWIMG_QB_DIR) > 0, "QB", "SYSTEMS")
+    nm = NEWIMG_nip_text$(NEWIMG_SRC_FILE, "NAME"): IF LEN(nm) = 0 THEN nm = NEWIMG_SRC_NAME
+    r = DRAW_message_box_ex%("Save Over a " + tabNm + " Preset", "Save these settings over the " + tabNm + " preset " + CHR$(34) + nm + CHR$(34) + "?" + CHR$(10) + CHR$(10) + "This rewrites" + CHR$(10) + NEWIMG_SRC_FILE + CHR$(10) + "(its name, icon and notes stay). A DRAW update puts the shipped one back." + CHR$(10) + CHR$(10) + "SAVE AS MINE keeps them in your USER presets instead.", MB_BTN_YES_NO_CANCEL, MB_ICON_WARNING, "Save Over|Save as Mine|Cancel")
+    SELECT CASE r
+        CASE MB_RESULT_1
+            IF NEWIMG_nip_overwrite%(NEWIMG_SRC_FILE, s, NEWIMG_SRC_SPEC) THEN
+                NEWIMG_SRC_SPEC = s: flash = "SAVED OVER " + UCASE$(nm): r = 1
+            ELSE
+                flash = "CAN'T WRITE THE " + tabNm + " PRESET - SAVE AS MINE INSTEAD": r = 2
+            END IF
+        CASE MB_RESULT_2: r = 3
+        CASE ELSE: flash = "": r = 2
+    END SELECT
+    NEWIMG_save_over% = r
+END FUNCTION
+
+' A SYSTEMS / QB tile is loaded and the PRESET name is still its own.
+FUNCTION NEWIMG_save_over_ok% ()
+    IF LEN(NEWIMG_SRC_FILE) = 0 _ORELSE NEWIMG_PRESET_NAME <> NEWIMG_SRC_NAME THEN EXIT FUNCTION
+    NEWIMG_save_over_ok% = (_FILEEXISTS(NEWIMG_SRC_FILE) <> 0)
+END FUNCTION
+
+
+''
+' The canvas keys of a .nip file, in the order DRAW writes them (1 ..
+' NEWIMG_CANVAS_KEYS), and spec s's value of one as the file has it.
+FUNCTION NEWIMG_canvas_key$ (i AS INTEGER)
+    NEWIMG_canvas_key$ = _TRIM$(MID$("WIDTH        HEIGHT       BG           FRAMES       LAYERS       GRID_MODE    GRID_W       GRID_H       GRID_SNAP    GRID_ALIGN   GRID_OFFSET_XGRID_OFFSET_YGRID_SHOW    PIXEL        PALETTE      ", (i - 1) * 13 + 1, 13))
+END FUNCTION
+
+FUNCTION NEWIMG_canvas_val$ (s AS NEWIMG_SPEC, k AS STRING)
+    DIM r AS STRING
+    SELECT CASE UCASE$(k)
+        CASE "WIDTH": r = _TRIM$(STR$(s.w))
+        CASE "HEIGHT": r = _TRIM$(STR$(s.h))
+        CASE "BG": r = NEWIMG_hex8$(s.bg)
+        CASE "FRAMES": r = _TRIM$(STR$(s.nFrames))
+        CASE "LAYERS": r = _TRIM$(STR$(s.nLayers))
+        CASE "GRID_MODE": r = _TRIM$(STR$(s.gridMode))
+        CASE "GRID_W": r = _TRIM$(STR$(s.gridW))
+        CASE "GRID_H": r = _TRIM$(STR$(s.gridH))
+        CASE "GRID_SNAP": r = _IIF(s.gridSnap, "1", "0")
+        CASE "GRID_ALIGN": r = _IIF(s.gridAlign = GRID_ALIGN_CENTER, "CENTER", "EDGE")
+        CASE "GRID_OFFSET_X": r = _TRIM$(STR$(s.gridOffX))
+        CASE "GRID_OFFSET_Y": r = _TRIM$(STR$(s.gridOffY))
+        CASE "GRID_SHOW": r = _IIF(s.gridShow, "1", "0")
+        CASE "PIXEL": r = _IIF(s.pxW = 2, "2X1", "1X1")
+        CASE "PALETTE": r = _TRIM$(s.palName)
+    END SELECT
+    NEWIMG_canvas_val$ = r
+END FUNCTION
+
+
+''
+' SAVE over a SYSTEMS / QB tile (R4-98, Rick 2026-12-09): rewrite the shipped
+' .nip f with spec s, the file as it was otherwise - NAME / SHORT / NOTE / ICON /
+' TILE, comments, keys this DRAW does not know and the line order stay. A canvas
+' key gets s's value (one the file lacked only when it differs from what the tile
+' loaded as, was0); the setup is exactly the options s sets (the file's own, plus
+' the ones changed in the dialog; one cleared is dropped). FALSE when f can't be
+' written.
+FUNCTION NEWIMG_nip_overwrite% (f AS STRING, s AS NEWIMG_SPEC, was0 AS NEWIMG_SPEC)
+    DIM t AS STRING, outT AS STRING, ln AS STRING, k AS STRING, v AS STRING, nl AS STRING, addC AS STRING, addO AS STRING
+    DIM p AS LONG, e AS LONG, eq AS LONG, i AS INTEGER, fh AS INTEGER, ci AS INTEGER, lastC AS LONG, f2 AS INTEGER
+    IF _FILEEXISTS(f) = 0 _ORELSE PATHS_can_write_file%(f) = 0 THEN EXIT FUNCTION
+    t = _READFILE$(f)
+    nl = CHR$(10): IF INSTR(t, CHR$(13) + CHR$(10)) THEN nl = CHR$(13) + CHR$(10)
+    DIM seenC(1 TO NEWIMG_CANVAS_KEYS) AS INTEGER
+    REDIM seenO(1 TO NIO_N) AS INTEGER
+    p = 1
+    DO WHILE p <= LEN(t)
+        e = INSTR(p, t, CHR$(10)): IF e = 0 THEN e = LEN(t) + 1
+        ln = MID$(t, p, e - p): p = e + 1
+        IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+        eq = INSTR(ln, "=")
+        IF eq > 1 _ANDALSO LEFT$(_TRIM$(ln), 1) <> "'" THEN
+            k = UCASE$(_TRIM$(LEFT$(ln, eq - 1)))
+            ci = 0
+            FOR i = 1 TO NEWIMG_CANVAS_KEYS
+                IF NEWIMG_canvas_key$(i) = k THEN ci = i: EXIT FOR
+            NEXT i
+            IF ci THEN
+                seenC(ci) = TRUE
+                ln = k + "=" + NEWIMG_canvas_val$(s, k)
+                outT = outT + ln + nl: lastC = LEN(outT)
+                ln = CHR$(0)
+            ELSEIF NIO_find%(k) THEN
+                seenO(NIO_find%(k)) = TRUE
+                v = NIO_blob_get$(s, k, f2)
+                IF f2 THEN ln = k + "=" + v ELSE ln = CHR$(0) ' (cleared in the dialog: the tile leaves it alone)
+            END IF
+        END IF
+        IF ln <> CHR$(0) THEN outT = outT + ln + nl
+    LOOP
+    ' canvas keys the file lacked: only one changed since the tile loaded (else it keeps the live value, as before)
+    FOR i = 1 TO NEWIMG_CANVAS_KEYS
+        IF seenC(i) = 0 _ANDALSO NEWIMG_canvas_val$(s, NEWIMG_canvas_key$(i)) <> NEWIMG_canvas_val$(was0, NEWIMG_canvas_key$(i)) THEN
+            addC = addC + NEWIMG_canvas_key$(i) + "=" + NEWIMG_canvas_val$(s, NEWIMG_canvas_key$(i)) + nl
+        END IF
+    NEXT i
+    IF LEN(addC) THEN
+        IF lastC = 0 THEN lastC = LEN(outT)
+        outT = LEFT$(outT, lastC) + addC + MID$(outT, lastC + 1)
+    END IF
+    ' options set in the dialog that the file did not have
+    FOR i = 1 TO NIO_N
+        IF seenO(i) = 0 _ANDALSO NIO_KEY(i) <> "LINK" THEN
+            v = NIO_blob_get$(s, NIO_KEY(i), f2)
+            IF f2 THEN addO = addO + NIO_KEY(i) + "=" + v + nl
+        END IF
+    NEXT i
+    outT = outT + addO
+    fh = FREEFILE
+    OPEN f FOR OUTPUT AS #fh
+    PRINT #fh, outT;
+    CLOSE #fh
+    _LOGINFO "NEW IMAGE: saved over " + f
+    NEWIMG_nip_overwrite% = TRUE
 END FUNCTION
 
 
@@ -1623,7 +1740,7 @@ SUB NEWIMG_layout (s AS NEWIMG_SPEC)
     i = NIC_put%(NIC_FIELD, "NAME", bx, by, 100, 13, "", "SAVE: KEEP THESE SETTINGS. DEFAULT OPENS FIRST"): IF i THEN NIC(i).item = NEWIMG_F_NAME
     i = NIC_put%(NIC_COMBO, "LIST", bx + 99, by, 13, 13, "", "THE SAVED PRESETS: CLICK ONE TO LOAD IT")
     bx = bx + 118
-    i = NIC_put%(NIC_BUTTON, "SAVE", bx, by, 34, 13, "SAVE", "SAVE THESE SETTINGS UNDER THE NAME"): bx = bx + 38
+    i = NIC_put%(NIC_BUTTON, "SAVE", bx, by, 34, 13, "SAVE", _IIF(NEWIMG_save_over_ok%, "SAVE OVER THIS SHIPPED PRESET (ASKS FIRST), OR TYPE A NEW NAME TO SAVE IT AS YOURS", "SAVE THESE SETTINGS UNDER THE NAME")): bx = bx + 38
     i = NIC_put%(NIC_BUTTON, "DELETE", bx, by, 42, 13, "DELETE", "DELETE THE PRESET OF THIS NAME"): bx = bx + 46
     i = NIC_put%(NIC_BUTTON, "EXPORT", bx, by, 58, 13, "EXPORT...", "SHARE THESE SETTINGS: A .NIP FILE, AND COPIES OF THE FILES THEY USE BESIDE IT"): bx = bx + 62
     i = NIC_put%(NIC_BUTTON, "IMPORT", bx, by, 58, 13, "IMPORT...", "ADD A SHARED PRESET (.NIP) TO YOURS, WITH THE FILES BESIDE IT"): bx = bx + 62
@@ -1687,7 +1804,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
     IF NEWIMG_preset_load%(NEWIMG_DEFAULT_NAME, s) THEN
         _LOGINFO "NEW IMAGE: opened with the DEFAULT preset"
     END IF
-    NEWIMG_PRESET_NAME = NEWIMG_DEFAULT_NAME
+    NEWIMG_PRESET_NAME = NEWIMG_DEFAULT_NAME: NEWIMG_SRC_FILE = ""
     palN = NEWIMG_palette_list%(pnames(), pidx())
     NEWIMG_LT_LIT = 0
 
@@ -1759,8 +1876,23 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         palRow = NEWIMG_palette_row%(s, pidx(), palN)
         oldDest = _DEST: _DEST ctx.imgHandle: NEWIMG_layout s: _DEST oldDest
 
-        ' ===== an open list (presets / palettes / an option's items) owns the mouse and Esc =====
-        IF listOpen THEN
+        ' ===== an open list (presets / palettes / an option's items / palette chips) owns the mouse and Esc =====
+        IF listOpen = NEWIMG_LIST_CHIPS THEN
+            IF ctx.justClicked THEN
+                i = NEWIMG_chip_at%(ctx.mx, ctx.my)
+                IF i > 0 THEN
+                    NEWIMG_chip_set s, NEWIMG_CHIP_C(i)
+                    listOpen = 0
+                ELSEIF NEWIMG_chips_more_hit%(ctx.mx, ctx.my) THEN
+                    listOpen = 0
+                    NEWIMG_pick_full ctx, s, NEWIMG_CHIP_KEY
+                ELSE
+                    listOpen = 0
+                END IF
+                ctx.justClicked = FALSE
+            END IF
+            ctx.mwheel = 0
+        ELSEIF listOpen THEN
             NEWIMG_list_box listOpen, listN, listX, listY, listW, listRows
             IF ctx.mwheel <> 0 THEN
                 listTop = listTop + SGN(ctx.mwheel) * _IIF(listN > 40, 4, 1) ' (long lists - fonts, brushes - 4 rows a notch)
@@ -1772,7 +1904,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                     i = listTop + (ctx.my - listY) \ NEWIMG_LIST_RH + 1
                     IF listOpen = NEWIMG_LIST_PRESETS _ANDALSO i >= 1 _ANDALSO i <= listN THEN
                         IF NEWIMG_preset_load%(names(i), s) THEN
-                            NEWIMG_PRESET_NAME = names(i)
+                            NEWIMG_PRESET_NAME = names(i): NEWIMG_SRC_FILE = ""
                             flash = "LOADED " + UCASE$(names(i)): flashT = TIMER
                         END IF
                         NEWIMG_fields_show s
@@ -1942,9 +2074,11 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                         IF ch < th THEN NEWIMG_LT_SCROLL = _MAX(0, _MIN(NEWIMG_lt_max_scroll%, NEWIMG_LT_SCROLL + _IIF(ty < NEWIMG_LT_Y0, -1, 1)))
                         IF NEWIMG_nip_read%(NEWIMG_LT_FILE(i), s) THEN
                             IF NEWIMG_TAB = NEWIMG_TAB_USER THEN
-                                NEWIMG_PRESET_NAME = NEWIMG_LT_NAME(i)
+                                NEWIMG_PRESET_NAME = NEWIMG_LT_NAME(i): NEWIMG_SRC_FILE = ""
                             ELSE
                                 NEWIMG_PRESET_NAME = PENPR_clean$(NEWIMG_LT_NAME(i)): NEWIMG_LT_LIT = i
+                                ' (SAVE can write over it: NEWIMG_save_over%)
+                                NEWIMG_SRC_FILE = NEWIMG_LT_FILE(i): NEWIMG_SRC_NAME = NEWIMG_PRESET_NAME: NEWIMG_SRC_SPEC = s
                             END IF
                             flash = "LOADED " + UCASE$(NEWIMG_LT_NAME(i)): flashT = TIMER
                             IF ctx.dblClick THEN ctx.done = TRUE: ctx.result = TRUE
@@ -1982,11 +2116,13 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         ' --- clicks on the controls ---
         IF ctx.justClicked _ANDALSO hov > 0 THEN
             SELECT CASE NIC(hov).kind
-                CASE NIC_SWATCH ' FILL: the colour picker
+                CASE NIC_SWATCH ' FILL: the chosen palette's chips, else the colour picker
                     ctx.justClicked = FALSE
-                    v = DRAW_pick_color&("Background Color", _IIF(_ALPHA32(s.bg) = 0, _RGB32(255, 255, 255), s.bg))
-                    IF CP_STATE.result = CP_RESULT_OK THEN s.bg = _RGB32(_RED32(v), _GREEN32(v), _BLUE32(v))
-                    ctx.inputArmed = FALSE ' (the picker's closing click is not ours)
+                    IF NEWIMG_chips_open%(s, "BG", "BG") THEN
+                        listOpen = NEWIMG_LIST_CHIPS: listN = 0
+                    ELSE
+                        NEWIMG_pick_full ctx, s, "BG"
+                    END IF
                 CASE NIC_DROP ' PALETTE: the list
                     ctx.justClicked = FALSE
                     listOpen = NEWIMG_LIST_PALETTES: listN = palN
@@ -2039,7 +2175,12 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                         CASE "OK": ctx.done = TRUE: ctx.result = TRUE
                         CASE "SAVE"
                             NEWIMG_clamp s: NEWIMG_fields_show s
-                            IF NEWIMG_preset_save%(NEWIMG_PRESET_NAME, s) THEN
+                            i = NEWIMG_save_over%(s, flash)
+                            IF i = 3 THEN ctx.inputArmed = FALSE: i = 0 ' (SAVE AS MINE: a USER preset, below)
+                            IF i THEN
+                                flashT = TIMER: ctx.inputArmed = FALSE
+                                IF i = 1 _ANDALSO NEWIMG_TAB <> NEWIMG_TAB_COMMON THEN NEWIMG_lt_build NEWIMG_TAB
+                            ELSEIF NEWIMG_preset_save%(NEWIMG_PRESET_NAME, s) THEN
                                 NEWIMG_PRESET_NAME = PENPR_clean$(NEWIMG_PRESET_NAME): NEWIMG_fields_show s
                                 flash = "SAVED " + UCASE$(NEWIMG_PRESET_NAME): flashT = TIMER
                                 IF NEWIMG_TAB = NEWIMG_TAB_USER THEN NEWIMG_lt_build NEWIMG_TAB_USER
@@ -2091,6 +2232,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                             NIO_set s, NIO_KEY(o), _TRIM$(STR$(NIC_slider_value%(hov, ctx.mx)))
                         CASE ELSE
                             NEWIMG_opt_click ctx, s, o, NIC(hov).item
+                            IF NEWIMG_CHIP_WANT THEN NEWIMG_CHIP_WANT = FALSE: listOpen = NEWIMG_LIST_CHIPS: listN = 0
                     END SELECT
             END SELECT
         END IF
@@ -2229,6 +2371,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         IF listOpen = NEWIMG_LIST_PRESETS THEN NEWIMG_list_draw ctx, listOpen, names(), pidx(), listN, listTop, 0
         IF listOpen = NEWIMG_LIST_PALETTES THEN NEWIMG_list_draw ctx, listOpen, pnames(), pidx(), listN, listTop, palRow
         IF listOpen = NEWIMG_LIST_OPT THEN NEWIMG_list_draw ctx, listOpen, onames(), oidx(), listN, listTop, listSel
+        IF listOpen = NEWIMG_LIST_CHIPS THEN NEWIMG_chips_draw ctx, s
         ' --- a SYSTEMS tile's name (over everything; not over an open list) ---
         IF listOpen THEN SW_TIP.active = FALSE ELSE SW_draw_tooltip ctx
 
@@ -2407,7 +2550,7 @@ END SUB
 ''
 ' A click on option o's control (a checkbox, a choice's item, a colour, a file).
 SUB NEWIMG_opt_click (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, o AS INTEGER, item AS INTEGER)
-    DIM v AS STRING, c AS _UNSIGNED LONG, ok AS INTEGER, p AS LONG, f AS STRING, items AS STRING, j AS INTEGER, q AS INTEGER
+    DIM v AS STRING, f AS STRING, items AS STRING, j AS INTEGER, q AS INTEGER
     v = NIO_get$(s, NIO_KEY(o))
     SELECT CASE NIO_KIND(o)
         CASE NIO_BOOL
@@ -2422,12 +2565,8 @@ SUB NEWIMG_opt_click (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, o AS INTEGER, item AS
                 IF j = item THEN NIO_set s, NIO_KEY(o), LEFT$(items, q - 1)
                 items = MID$(items, q + 1)
             NEXT j
-        CASE NIO_COLOR
-            c = NIO_to_color~&(v, ok)
-            IF ok = 0 _ORELSE _ALPHA32(c) = 0 THEN c = _RGB32(255, 255, 255)
-            p = DRAW_pick_color&(NIO_KEY(o), c)
-            IF CP_STATE.result = CP_RESULT_OK THEN NIO_set s, NIO_KEY(o), NEWIMG_hex8$(_RGB32(_RED32(p), _GREEN32(p), _BLUE32(p)))
-            ctx.inputArmed = FALSE ' (the picker's closing click is not ours)
+        CASE NIO_COLOR ' (a colour of the picture: the chosen palette's chips - the loop opens them)
+            IF NEWIMG_chips_open%(s, NIO_KEY(o), "OPT:" + NIO_KEY(o)) THEN NEWIMG_CHIP_WANT = TRUE ELSE NEWIMG_pick_full ctx, s, NIO_KEY(o)
         CASE NIO_FILE
             f = NEWIMG_pick_file$(NIO_KEY(o), v)
             IF LEN(f) THEN NIO_set s, NIO_KEY(o), f
@@ -2581,6 +2720,7 @@ END FUNCTION
 '   NEWIMG <open> <result> <w> <h> <bg RRGGBBAA> <frames> <layers> <gridMode> <gridW> <gridH> <snap> <align> <offX> <offY> <tile> <focus> <listOpen> |<preset>
 '   NEWIMGX <gridShow> <pxW> |<palette>   (blank = keep the current one)
 '   NEWIMGT <tab> <scroll> <maxScroll> <litSystem> <count> <icons> |<name>|<name>...   (the SYSTEMS / USER tiles last built; icons = ICON= images loaded)
+'   NEWIMGK <open> [<key> <count> |RRGGBBAA|...]   (the palette chips for a colour, R4-99; controls CHIP<i> / MORE)
 '   NEWIMGO <scroll> <maxScroll> <dialogH> <editing> |KEY=VALUE|KEY=VALUE*...   (every option's value; * = set, else the live one)
 '   NEWIMGM |<label>|<label>...   (the marked rows: OK changes something on them)
 '   (row labels: LBL:<label, spaces as _> - right-click resets the row)
@@ -2614,6 +2754,20 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
     r = r + "NEWIMGW" + DOCK_n$(_WIDTH(0)) + DOCK_n$(_HEIGHT(0)) + DOCK_n$(CLNG(ctx.want)) + DOCK_n$(CLNG(ctx.scale)) + DOCK_n$(CINT(ctx.fs * 100))
     r = r + DOCK_n$(CLNG(ctx.x * ctx.fs)) + DOCK_n$(CLNG(ctx.y * ctx.fs)) + DOCK_n$(CLNG(ctx.w * ctx.fs)) + DOCK_n$(CLNG(ctx.h * ctx.fs)) + lf
     r = r + "NEWIMGX" + DOCK_n$(-(s.gridShow <> 0)) + DOCK_n$(s.pxW) + " |" + _TRIM$(s.palName) + lf
+    ' NEWIMGK: the palette chips (R4-99) - open, the colour picked, count |colours; each chip a
+    ' control CHIP<i>, the full picker's button MORE (NEWIMGC lines, viewport px)
+    IF listOpen = NEWIMG_LIST_CHIPS THEN
+        NEWIMG_chips_box lx, ly, lw, lr, j, n
+        r = r + "NEWIMGK 1 " + NEWIMG_CHIP_KEY + DOCK_n$(NEWIMG_CHIP_N) + " "
+        FOR i = 1 TO NEWIMG_CHIP_N: r = r + "|" + NEWIMG_hex8$(NEWIMG_CHIP_C(i)): NEXT i
+        r = r + lf
+        FOR i = 1 TO NEWIMG_CHIP_N
+            r = r + NEWIMG_qa_ctl$(ctx, "CHIP" + _TRIM$(STR$(i)), lx + 3 + ((i - 1) MOD j) * NEWIMG_CHIP_SZ, ly + 3 + ((i - 1) \ j) * NEWIMG_CHIP_SZ, NEWIMG_CHIP_SZ - 1, NEWIMG_CHIP_SZ - 1)
+        NEXT i
+        r = r + NEWIMG_qa_ctl$(ctx, "MORE", lx + 3, ly + lr - NEWIMG_CHIP_FOOT + 3, 50, 12)
+    ELSE
+        r = r + "NEWIMGK 0" + lf
+    END IF
     j = 0
     FOR i = 1 TO NEWIMG_LT_N
         IF NEWIMG_LT_ICON(i) < -1 THEN j = j + 1
@@ -2689,4 +2843,167 @@ SUB NEWIMG_qa_write (txt AS STRING)
     OPEN DOCK_DUMP_PATH + ".newimg" FOR OUTPUT AS #f
     PRINT #f, txt;
     CLOSE #f
+END SUB
+
+
+' -----------------------------------------------------------------------------
+' Palette chips for a colour of the picture (R4-99, Rick 2026-12-09: "if there is
+' a palette choice in the system, i'd like to be able to pick from the colors in
+' the palette. not just an arbitrary color picker")
+' -----------------------------------------------------------------------------
+
+''
+' Open the chips for colour k ("BG" = the layer, else an option) from control
+' anchor: the spec's palette (none chosen: the one in use). FALSE when k is not a
+' colour of the picture or there are no chips (RANDOM: no palette yet) - the full
+' picker then.
+FUNCTION NEWIMG_chips_open% (s AS NEWIMG_SPEC, k AS STRING, anchor AS STRING)
+    SELECT CASE UCASE$(k)
+        CASE "BG", "FG", "PAINT_BG", "TEXT_OUTLINE_COLOR", "TEXT_SHADOW_COLOR"
+        CASE ELSE: EXIT FUNCTION ' (grid / check colours: UI colours, any colour)
+    END SELECT
+    IF NEWIMG_chips_load%(s) = 0 THEN EXIT FUNCTION
+    NEWIMG_CHIP_KEY = UCASE$(k): NEWIMG_CHIP_ANCHOR = anchor
+    NEWIMG_chips_open% = TRUE
+END FUNCTION
+
+''
+' The spec's palette into NEWIMG_CHIP_C(1 .. NEWIMG_CHIP_N): its .gpl read here
+' (DRAW's own palette is left alone), the palette in use when none is chosen.
+FUNCTION NEWIMG_chips_load% (s AS NEWIMG_SPEC)
+    DIM pn AS STRING, idx AS INTEGER, f AS STRING, fh AS INTEGER, ln AS STRING, i AS INTEGER, n AS INTEGER
+    DIM v(1 TO 3) AS INTEGER, k AS INTEGER, w AS STRING
+    NEWIMG_CHIP_N = 0
+    pn = _TRIM$(s.palName)
+    IF UCASE$(pn) = NEWIMG_RANDOM THEN EXIT FUNCTION
+    IF LEN(pn) = 0 THEN
+        REDIM NEWIMG_CHIP_C(1 TO _MAX(1, PAL_COLOR_COUNT)) AS _UNSIGNED LONG
+        FOR i = 0 TO PAL_COLOR_COUNT - 1
+            n = n + 1: NEWIMG_CHIP_C(n) = PAL(i).value
+        NEXT i
+        NEWIMG_CHIP_PAL = PALETTE_LOADER_get_name$
+    ELSE
+        idx = NEWIMG_palette_index%(pn)
+        IF idx < 0 THEN EXIT FUNCTION
+        f = RTRIM$(PALETTE_LIST(idx).filename)
+        IF LEFT$(f, 1) <> "/" _ANDALSO LEFT$(f, 2) <> "./" _ANDALSO LEFT$(f, 2) <> ".\" _ANDALSO MID$(f, 2, 2) <> ":\" _ANDALSO MID$(f, 2, 2) <> ":/" THEN f = "./ASSETS/PALETTES/" + f
+        IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+        REDIM NEWIMG_CHIP_C(1 TO 256) AS _UNSIGNED LONG
+        fh = FREEFILE
+        OPEN f FOR INPUT AS #fh
+        DO WHILE NOT EOF(fh) _ANDALSO n < 256
+            LINE INPUT #fh, ln
+            ln = _TRIM$(ln)
+            IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+            IF LEN(ln) _ANDALSO INSTR("0123456789", LEFT$(ln, 1)) THEN ' (an "R G B name" line; headers, comments skipped)
+                ln = ln + " "
+                FOR k = 1 TO 3
+                    DO WHILE LEFT$(ln, 1) = " " _ORELSE LEFT$(ln, 1) = CHR$(9): ln = MID$(ln, 2): LOOP
+                    w = ""
+                    DO WHILE LEN(ln) _ANDALSO INSTR("0123456789", LEFT$(ln, 1)): w = w + LEFT$(ln, 1): ln = MID$(ln, 2): LOOP
+                    v(k) = VAL(w)
+                NEXT k
+                n = n + 1: NEWIMG_CHIP_C(n) = _RGB32(v(1), v(2), v(3))
+            END IF
+        LOOP
+        CLOSE #fh
+        NEWIMG_CHIP_PAL = NEWIMG_palette_label$(pn)
+    END IF
+    NEWIMG_CHIP_N = n
+    NEWIMG_chips_load% = (n > 0)
+END FUNCTION
+
+''
+' Where the chips are (dialog px): x, y, the whole box w x h, cols across, rows -
+' under the control they opened from (above it when there is no room).
+SUB NEWIMG_chips_box (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, cols AS INTEGER, rows AS INTEGER)
+    DIM bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, ok AS INTEGER
+    cols = _MIN(16, _MAX(1, NEWIMG_CHIP_N))
+    rows = (NEWIMG_CHIP_N + cols - 1) \ cols
+    w = _MAX(cols * NEWIMG_CHIP_SZ + 6, 150)
+    h = rows * NEWIMG_CHIP_SZ + 6 + NEWIMG_CHIP_FOOT
+    ok = NIC_rect%(NEWIMG_CHIP_ANCHOR, bx, by, bw, bh)
+    IF ok = 0 THEN bx = (NEWIMG_DW - w) \ 2: by = (NEWIMG_DH - h) \ 2: bh = 0
+    x = bx
+    IF x + w > NEWIMG_DW - 6 THEN x = NEWIMG_DW - 6 - w
+    IF x < 4 THEN x = 4
+    y = by + bh + 1
+    IF y + h > NEWIMG_DH - 4 THEN y = by - h - 2
+    IF y < 4 THEN y = 4
+END SUB
+
+' The chip at dialog px (mx, my), 1-based; 0 = none.
+FUNCTION NEWIMG_chip_at% (mx AS INTEGER, my AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, cols AS INTEGER, rows AS INTEGER, c AS INTEGER, r AS INTEGER, i AS INTEGER
+    NEWIMG_chips_box x, y, w, h, cols, rows
+    IF mx < x + 3 _ORELSE my < y + 3 THEN EXIT FUNCTION
+    c = (mx - x - 3) \ NEWIMG_CHIP_SZ: r = (my - y - 3) \ NEWIMG_CHIP_SZ
+    IF c >= cols _ORELSE r >= rows THEN EXIT FUNCTION
+    i = r * cols + c + 1
+    IF i <= NEWIMG_CHIP_N THEN NEWIMG_chip_at% = i
+END FUNCTION
+
+' The MORE... button under the chips (the full picker).
+FUNCTION NEWIMG_chips_more_hit% (mx AS INTEGER, my AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, cols AS INTEGER, rows AS INTEGER
+    NEWIMG_chips_box x, y, w, h, cols, rows
+    NEWIMG_chips_more_hit% = (mx >= x + 3 _ANDALSO mx < x + 53 _ANDALSO my >= y + h - NEWIMG_CHIP_FOOT + 3 _ANDALSO my < y + h - NEWIMG_CHIP_FOOT + 15)
+END FUNCTION
+
+' The colour being picked gets chip colour c.
+SUB NEWIMG_chip_set (s AS NEWIMG_SPEC, c AS _UNSIGNED LONG)
+    IF NEWIMG_CHIP_KEY = "BG" THEN
+        s.bg = _RGB32(_RED32(c), _GREEN32(c), _BLUE32(c))
+    ELSE
+        NIO_set s, NEWIMG_CHIP_KEY, NEWIMG_hex8$(_RGB32(_RED32(c), _GREEN32(c), _BLUE32(c)))
+    END IF
+END SUB
+
+''
+' The full colour picker for colour k ("BG" = the layer, else an option).
+SUB NEWIMG_pick_full (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, k AS STRING)
+    DIM c AS _UNSIGNED LONG, p AS _UNSIGNED LONG, ok AS INTEGER
+    IF k = "BG" THEN
+        p = DRAW_pick_color&("Background Color", _IIF(_ALPHA32(s.bg) = 0, _RGB32(255, 255, 255), s.bg))
+        IF CP_STATE.result = CP_RESULT_OK THEN s.bg = _RGB32(_RED32(p), _GREEN32(p), _BLUE32(p))
+    ELSE
+        c = NIO_to_color~&(NIO_value$(s, k), ok)
+        IF ok = 0 _ORELSE _ALPHA32(c) = 0 THEN c = _RGB32(255, 255, 255)
+        p = DRAW_pick_color&(k, c)
+        IF CP_STATE.result = CP_RESULT_OK THEN NIO_set s, k, NEWIMG_hex8$(_RGB32(_RED32(p), _GREEN32(p), _BLUE32(p)))
+    END IF
+    ctx.inputArmed = FALSE ' (the picker's closing click is not ours)
+END SUB
+
+''
+' The chips: the colour in use outlined, the one under the pointer lit; MORE...
+' and the palette's name under them.
+SUB NEWIMG_chips_draw (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC)
+    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, cols AS INTEGER, rows AS INTEGER, i AS INTEGER
+    DIM cx AS INTEGER, cy AS INTEGER, cur AS _UNSIGNED LONG, ok AS INTEGER, hv AS INTEGER, my AS INTEGER, mh AS INTEGER
+    NEWIMG_chips_box x, y, w, h, cols, rows
+    IF NEWIMG_CHIP_KEY = "BG" THEN cur = s.bg ELSE cur = NIO_to_color~&(NIO_value$(s, NEWIMG_CHIP_KEY), ok)
+    cur = _RGB32(_RED32(cur), _GREEN32(cur), _BLUE32(cur))
+    LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_list_bg~&, BF
+    LINE (x - 1, y - 1)-(x + w, y + h), THEME.DIALOG_list_border~&, B
+    hv = NEWIMG_chip_at%(ctx.mx, ctx.my)
+    FOR i = 1 TO NEWIMG_CHIP_N
+        cx = x + 3 + ((i - 1) MOD cols) * NEWIMG_CHIP_SZ: cy = y + 3 + ((i - 1) \ cols) * NEWIMG_CHIP_SZ
+        LINE (cx, cy)-(cx + NEWIMG_CHIP_SZ - 2, cy + NEWIMG_CHIP_SZ - 2), _RGB32(_RED32(NEWIMG_CHIP_C(i)), _GREEN32(NEWIMG_CHIP_C(i)), _BLUE32(NEWIMG_CHIP_C(i))), BF
+        IF i = hv THEN
+            LINE (cx - 1, cy - 1)-(cx + NEWIMG_CHIP_SZ - 1, cy + NEWIMG_CHIP_SZ - 1), THEME.DIALOG_list_hover_fg~&, B
+        ELSEIF _RGB32(_RED32(NEWIMG_CHIP_C(i)), _GREEN32(NEWIMG_CHIP_C(i)), _BLUE32(NEWIMG_CHIP_C(i))) = cur THEN
+            LINE (cx - 1, cy - 1)-(cx + NEWIMG_CHIP_SZ - 1, cy + NEWIMG_CHIP_SZ - 1), THEME.DIALOG_list_sel_fg~&, B
+        END IF
+    NEXT i
+    my = y + h - NEWIMG_CHIP_FOOT + 3: mh = 12
+    IF NEWIMG_chips_more_hit%(ctx.mx, ctx.my) THEN
+        LINE (x + 3, my)-(x + 52, my + mh - 1), THEME.DIALOG_list_hover_bg~&, BF: COLOR THEME.DIALOG_list_hover_fg~&
+    ELSE
+        LINE (x + 3, my)-(x + 52, my + mh - 1), THEME.DIALOG_list_sel_bg~&, BF: COLOR THEME.DIALOG_list_sel_fg~&
+    END IF
+    _UPRINTSTRING (x + 3 + (50 - _UPRINTWIDTH("MORE...")) \ 2, DIALOG_ink_y%(my, mh)), "MORE..."
+    COLOR THEME.DIALOG_list_fg~&
+    _UPRINTSTRING (x + 58, DIALOG_ink_y%(my, mh)), NEWIMG_fit$(UCASE$(NEWIMG_CHIP_PAL), w - 62)
+    IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", "", "PALETTE CHIPS", x - 1, y - 1, w + 2, h + 2, "@NEWIMG_chips_draw"
 END SUB

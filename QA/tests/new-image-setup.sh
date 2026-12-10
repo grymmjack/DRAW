@@ -75,7 +75,8 @@ ni_rclick OPT:FG
 ni_mclick OPT:FG
 [[ -z "$(no_get FG)" ]] && pass "middle-click FG: as it is now again" || fail "fg middle: $(grep '^NEWIMGO' "$NI_F")"
 ni_rclick OPT:FG
-ni_xy OPT:PAINT_BG; click "$NX" "$NY"; wait_for 1.5 "the picker"
+ni_xy OPT:PAINT_BG; click "$NX" "$NY"; wait_for 0.6 "the palette's chips"
+ni_xy MORE; click "$NX" "$NY"; wait_for 1.5 "MORE...: the picker" # (R4-99: the chips first)
 key Return; wait_for 1.0 "picker OK"; ni_read
 [[ "$NI_OPEN" == 1 && "$(no_get PAINT_BG)" == FFFFFFFF ]] && pass "click BG: the picker; OK = white" || fail "bg pick: open $NI_OPEN $(grep '^NEWIMGO' "$NI_F")"
 ni_click OK

@@ -9,11 +9,18 @@ The tiles on the **SYSTEMS** and **QB** tabs of File > New are the `.nip` files 
 
 Presets you SAVE in the dialog go to the **USER** tab instead. They are kept in your data folder (`~/.local/share/DRAW/NEW-IMAGE-PRESETS/` on Linux; `./DRAW --dirs` lists it) and use the same keys. A USER preset named `DEFAULT` opens first.
 
-DRAW only reads this folder. It reads it again every time you switch to the tab, so an edit shows up without restarting DRAW.
+DRAW reads this folder again every time you switch to the tab, so an edit shows up without restarting DRAW.
+
+**Changing a tile from the dialog:** click the tile, change what you want, and press **SAVE** without changing the name. DRAW asks first:
+- **SAVE OVER** rewrites the tile's `.nip` file here. Its name, icon, notes, comments and line order stay. Only the values change, plus any setup option you set that the file didn't have.
+- **SAVE AS MINE** keeps the changes as a USER preset instead.
+- **CANCEL** leaves everything alone.
+
+Type a different name before SAVE and it is saved as a USER preset, with no question.
 
 - **Order:** tiles appear in file-name order, so the number prefix (`03-APPLE-II-LORES.nip`) sets the position.
 - **Adding and removing:** a new file adds a tile; deleting a file removes its tile.
-- **Updates:** an installed release replaces `ASSETS/` on update. For changes of your own, save a USER preset instead.
+- **Updates:** an installed release replaces `ASSETS/` on update, so SAVE OVER is lost then. For changes of your own, use SAVE AS MINE.
 
 > **Maintainers:** keep this file in step with the code. The canvas keys are read in `NEWIMG_nip_read%` (`GUI/NEW-IMAGE.BM`). The setup keys are the `NIO_add` lines in `NIO_init` (`GUI/NEW-IMAGE-OPTS.BM`): when you add one there, add it here too.
 
@@ -43,11 +50,13 @@ This difference matters when you edit a preset by hand:
 - **Setup keys** (every table after that): a missing key means *leave DRAW as it is*. Only the keys the file names are changed.
 - A USER preset saved from the dialog writes every setup key, so loading it sets all of them. A preset written by hand, like the SYSTEMS and QB files, sets only the keys it names.
 
-> **Some setup keys are saved to DRAW.cfg.** When a preset sets one of these, the change stays after the new image is made. It stays until you change it back, or until another preset sets that key. Keys marked **cfg** below work this way.
->
-> Example: `CHECKER=0` in the Apple ][ presets turns the transparency checks off. They stay off for every picture afterwards, until you turn them back on or a preset with `CHECKER=1` is loaded.
->
-> `PIXEL_GRID` is not a cfg key: it lasts for the session only.
+### A preset's setup is for that picture only
+
+The setup keys last while the picture made with them is open:
+- DRAW.cfg keeps your own values the whole time, so quitting DRAW never saves a preset's setup.
+- The next picture you make or open puts each setting back the way it was.
+- A setting you changed yourself while the picture was open stays as you set it.
+- Revert, or opening the same file again, keeps the picture's setup.
 
 ---
 
@@ -85,6 +94,8 @@ This difference matters when you edit a preset by hand:
 
 ### Colours
 
+In the dialog, the picture's colours (FILL = `BG`, `FG`, `PAINT_BG`, `TEXT_OUTLINE_COLOR` and `TEXT_SHADOW_COLOR`) are picked from the chips of the chosen PALETTE, or of the palette in use when none is chosen. MORE... under the chips opens the full colour picker. The grid and check colours always use the full picker.
+
 | Key | Values | What it does |
 |-----|--------|--------------|
 | `FG` | colour | The paint (foreground) colour |
@@ -92,45 +103,45 @@ This difference matters when you edit a preset by hand:
 
 ### Grid, pixel grid and transparency checks
 
-| Key | Values | cfg | What it does |
-|-----|--------|-----|--------------|
-| `PIXEL_GRID` | `1` / `0` | | **The pixel grid**: the 1-pixel lines that appear from 400% zoom. `0` = off. |
-| `PIXEL_GRID_OPACITY` | 0 - 255 | cfg | Pixel grid opacity (0 = the theme's) |
-| `GRID_COLOR` | colour | cfg | Grid line colour (empty = the theme's) |
-| `GRID_OPACITY` | 0 - 255 | cfg | Grid line opacity (0 = the theme's) |
-| `CHECKER` | `1` / `0` | cfg | **The transparency checks**. `0` = one flat tone instead of the checkerboard. |
-| `CHECKER_OPACITY` | 0 - 255 | cfg | Check strength: 255 = the colours as set, 0 = one flat tone |
-| `CHECKER_COLOR1` | colour | cfg | Light checks (DRAW's default: `707070FF`) |
-| `CHECKER_COLOR2` | colour | cfg | Dark checks (DRAW's default: `4C4C4CFF`) |
+| Key | Values | What it does |
+|-----|--------|--------------|
+| `PIXEL_GRID` | `1` / `0` | **The pixel grid**: the 1-pixel lines that appear from 400% zoom. `0` = off. |
+| `PIXEL_GRID_OPACITY` | 0 - 255 | Pixel grid opacity (0 = the theme's) |
+| `GRID_COLOR` | colour | Grid line colour (empty = the theme's) |
+| `GRID_OPACITY` | 0 - 255 | Grid line opacity (0 = the theme's) |
+| `CHECKER` | `1` / `0` | **The transparency checks**. `0` = one flat tone instead of the checkerboard. |
+| `CHECKER_OPACITY` | 0 - 255 | Check strength: 255 = the colours as set, 0 = one flat tone |
+| `CHECKER_COLOR1` | colour | Light checks (DRAW's default: `707070FF`) |
+| `CHECKER_COLOR2` | colour | Dark checks (DRAW's default: `4C4C4CFF`) |
 
 ### Snapping
 
-| Key | Values | cfg | What it does |
-|-----|--------|-----|--------------|
-| `ANGLE_SNAP` | `15` / `30` / `45` / `90` / `PX` | cfg | The angle Ctrl+Shift lines snap to. `PX` = pixel-art slopes (1:1, 1:2, 2:1 ...). |
-| `SMART_GUIDES` | `1` / `0` | cfg | Smart guides: line up with edges and centres while moving |
-| `SMART_GUIDES_SNAP` | `1` / `0` | cfg | Snap to the smart guides |
+| Key | Values | What it does |
+|-----|--------|--------------|
+| `ANGLE_SNAP` | `15` / `30` / `45` / `90` / `PX` | The angle Ctrl+Shift lines snap to. `PX` = pixel-art slopes (1:1, 1:2, 2:1 ...). |
+| `SMART_GUIDES` | `1` / `0` | Smart guides: line up with edges and centres while moving |
+| `SMART_GUIDES_SNAP` | `1` / `0` | Snap to the smart guides |
 
 ### Characters
 
-| Key | Values | cfg | What it does |
-|-----|--------|-----|--------------|
-| `CHAR_MODE` | `1` / `0` | | Character mode: paint with CP437 characters (ANSI / text art) |
-| `CHAR_GRID` | `1` / `0` | | The character grid: cells the size of the text font |
-| `CHAR_SNAP` | `1` / `0` | | Snap to the character grid |
-| `CHARMAP` | `1` / `0` | cfg | The Character Map panel |
+| Key | Values | What it does |
+|-----|--------|--------------|
+| `CHAR_MODE` | `1` / `0` | Character mode: paint with CP437 characters (ANSI / text art) |
+| `CHAR_GRID` | `1` / `0` | The character grid: cells the size of the text font |
+| `CHAR_SNAP` | `1` / `0` | Snap to the character grid |
+| `CHARMAP` | `1` / `0` | The Character Map panel |
 
 ### Tools
 
-| Key | Values | cfg | What it does |
-|-----|--------|-----|--------------|
-| `TOOL` | see below | | The tool the new image starts with |
-| `BRUSH_SIZE` | 1 - 101 | | Brush size in pixels (round brushes use odd sizes) |
-| `BRUSH_SHAPE` | `ROUND` / `SQUARE` / `/` / `\` | | Brush shape (the last two are slanted nibs) |
-| `ANTIALIAS` | `1` / `0` | cfg | Anti-aliased edges (turns pixel perfect off) |
-| `PIXEL_PERFECT` | `1` / `0` | | Pixel-perfect lines: no doubled corner pixels (turns anti-aliasing off) |
-| `FILL_ADJUST` | `1` / `0` | | Fill adjust (F8): a filled shape stays adjustable until Enter |
-| `FILL_CELL` | `1` / `0` | | The Fill tool fills the grid cell you click |
+| Key | Values | What it does |
+|-----|--------|--------------|
+| `TOOL` | see below | The tool the new image starts with |
+| `BRUSH_SIZE` | 1 - 101 | Brush size in pixels (round brushes use odd sizes) |
+| `BRUSH_SHAPE` | `ROUND` / `SQUARE` / `/` / `\` | Brush shape (the last two are slanted nibs) |
+| `ANTIALIAS` | `1` / `0` | Anti-aliased edges (turns pixel perfect off) |
+| `PIXEL_PERFECT` | `1` / `0` | Pixel-perfect lines: no doubled corner pixels (turns anti-aliasing off) |
+| `FILL_ADJUST` | `1` / `0` | Fill adjust (F8): a filled shape stays adjustable until Enter |
+| `FILL_CELL` | `1` / `0` | The Fill tool fills the grid cell you click |
 
 `TOOL` values: `BRUSH`, `DOT`, `FILL`, `PICKER`, `LINE`, `POLYGON`, `POLYGON FILLED`, `RECT`, `RECT FILLED`, `ELLIPSE`, `ELLIPSE FILLED`, `MARQUEE`, `MARQUEE POLY`, `MARQUEE ELLIPSE`, `LASSO`, `WAND`, `MOVE`, `TEXT`, `ERASER`, `BEZIER`, `SPRAY`, `SMART SHAPES`, `ZOOM`, `MYPAINT`.
 
@@ -180,25 +191,25 @@ Slot numbers are counted in the bins as they are loaded, so they depend on what 
 
 ### View
 
-| Key | Values | cfg | What it does |
-|-----|--------|-----|--------------|
-| `WORKSPACE` | workspace id | cfg | The workspace to switch to (panels, toolbox, menus, keys), e.g. `default`, `annotate` (`./DRAW --workspaces` lists them) |
-| `REF_IMAGE` | file path | | A reference image to trace, fitted to the new canvas. An empty value clears the current one. |
-| `REF_SHOW` | `1` / `0` | | Show the reference image |
-| `REF_OPACITY` | 5 - 100 | | Reference image opacity, % |
-| `CRT` | `1` / `0` | cfg | The CRT effect (view only, never in the picture) |
-| `CRT_SETTINGS` | 13 values, comma-separated | cfg | The CRT dialog's settings, normally written by the dialog's SETTINGS... button. In order: intensity, scanlines 1/0, phosphor 1/0, vignette 1/0, tint (0 none, 1 amber, 2 green, 3 cool, 4 custom), tint amount, custom tint `RRGGBB`, scanline `RRGGBB`, vignette amount, vignette `RRGGBB`, scanline thickness, scanline gap, vertical scanlines 1/0 |
+| Key | Values | What it does |
+|-----|--------|--------------|
+| `WORKSPACE` | workspace id | The workspace to switch to (panels, toolbox, menus, keys), e.g. `default`, `annotate` (`./DRAW --workspaces` lists them) |
+| `REF_IMAGE` | file path | A reference image to trace, fitted to the new canvas. An empty value clears the current one. |
+| `REF_SHOW` | `1` / `0` | Show the reference image |
+| `REF_OPACITY` | 5 - 100 | Reference image opacity, % |
+| `CRT` | `1` / `0` | The CRT effect (view only, never in the picture) |
+| `CRT_SETTINGS` | 13 values, comma-separated | The CRT dialog's settings, normally written by the dialog's SETTINGS... button. In order: intensity, scanlines 1/0, phosphor 1/0, vignette 1/0, tint (0 none, 1 amber, 2 green, 3 cool, 4 custom), tint amount, custom tint `RRGGBB`, scanline `RRGGBB`, vignette amount, vignette `RRGGBB`, scanline thickness, scanline gap, vertical scanlines 1/0 |
 
 ### Preview window
 
-| Key | Values | cfg | What it does |
-|-----|--------|-----|--------------|
-| `PREVIEW` | `1` / `0` | cfg | Show the Preview window (the whole picture beside the canvas) |
-| `PREVIEW_DOCK` | `DOCKED` / `FLOATING` | cfg | Docked in the panels or floating |
-| `PREVIEW_ZOOM` | `FIT` / `25%` / `50%` / `100%` / `200%` / `400%` / `800%` | | The Preview's zoom |
-| `PREVIEW_FILL` | `CHECKS` / `BLACK` / `WHITE` | cfg | What shows through transparency in the Preview |
-| `PREVIEW_AA` | `1` / `0` | cfg | Smooth: when zoomed out, average the pixels |
-| `PREVIEW_FP` | `1` / `0` | cfg | Follow pointer: magnify where the pointer is (TEXTMODE presets turn it off unless they set it) |
+| Key | Values | What it does |
+|-----|--------|--------------|
+| `PREVIEW` | `1` / `0` | Show the Preview window (the whole picture beside the canvas) |
+| `PREVIEW_DOCK` | `DOCKED` / `FLOATING` | Docked in the panels or floating |
+| `PREVIEW_ZOOM` | `FIT` / `25%` / `50%` / `100%` / `200%` / `400%` / `800%` | The Preview's zoom |
+| `PREVIEW_FILL` | `CHECKS` / `BLACK` / `WHITE` | What shows through transparency in the Preview |
+| `PREVIEW_AA` | `1` / `0` | Smooth: when zoomed out, average the pixels |
+| `PREVIEW_FP` | `1` / `0` | Follow pointer: magnify where the pointer is (TEXTMODE presets turn it off unless they set it) |
 
 ### The dialog itself
 
@@ -219,4 +230,4 @@ PIXEL_GRID=0
 CHECKER=0
 ```
 
-`CHECKER` is a cfg key (see above). To keep the checks off **only** for Apple ][ pictures, add `CHECKER=1` to the presets where you want them back. DRAW's own File > New with no preset doesn't turn them back on.
+Or in the dialog: click the APPLE ][ LORES tile, untick PIXEL GRID and CHECKS, then SAVE > SAVE OVER. The checks and the pixel grid are off for that picture and back on for the next one.

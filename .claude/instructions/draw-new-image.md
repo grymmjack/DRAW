@@ -1,6 +1,10 @@
 # File > New: the NEW IMAGE dialog
 
-Design and behaviour: `PLANS/NEW-IMAGE-DIALOG.md`. Every `.nip` key documented: `ASSETS/PRESETS/NEW-IMAGE/README.md` (add a row there when you add a key to `NEWIMG_nip_read%` or `NIO_init`). User docs: manual ch. 10 "New image". Keys: SHORTCUTS.md "NEW IMAGE dialog".
+Design and behaviour: `PLANS/NEW-IMAGE-DIALOG.md`. Every `.nip` key documented: `ASSETS/PRESETS/NEW-IMAGE/README.md` (add a row there when you add a key to `NEWIMG_nip_read%` or `NIO_init`).
+
+**A setup is for its picture only (R4-97, Rick 2026-12-09).** `DRW_new_document` wraps `NIO_apply` in `NIO_ovl_begin` / `NIO_ovl_commit`: each set option's live value before / after, and DRAW.cfg as text before / after (`NIO_cfg_text$` = `CONFIG_save` into the cache, `NIO_OVL_CAPTURE`; `NIO_cfg_norm$` = `SECTION/KEY=VALUE` lines) -> the changed lines. While the picture is open `CONFIG_save` ends with `NIO_ovl_cfg_fix`: a changed line the user has not changed since gets the user's own value back (added lines dropped, removed ones put back). `NIO_ovl_leave` (top of `DRW_create_canvas_at_size`, `DRW_load` - not for the open picture's own file: Revert -, `FILE_ASE_load`, `FILE_PSD_load`; `NIO_OVL_HOLD` over the Actions batch) -> `NIO_ovl_end`: `NIO_apply` of the old values for each option still as the setup left it. A new place that opens / makes a document must call `NIO_ovl_leave`. QA `new-image-picture-only.sh`.
+
+**SAVE over a SYSTEMS / QB tile (R4-98).** Clicking a SYSTEMS / QB tile sets `NEWIMG_SRC_FILE` / `_NAME` / `_SPEC` (cleared by a USER tile, a list preset, the dialog opening). SAVE with the name unchanged -> `NEWIMG_save_over%` asks SAVE OVER / SAVE AS MINE / CANCEL; `NEWIMG_nip_overwrite%` rewrites the file in place (tile keys, comments, unknown keys, order kept; canvas keys from `NEWIMG_canvas_key$` / `_val$` - one the file lacked only when changed since the load; options = exactly the set ones). QA `new-image-save-over.sh` (backs up + restores `03-APPLE-II-LORES.nip`). User docs: manual ch. 10 "New image". Keys: SHORTCUTS.md "NEW IMAGE dialog".
 
 ## Code
 
