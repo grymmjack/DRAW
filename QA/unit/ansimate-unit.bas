@@ -310,6 +310,14 @@ s = ANSM_encode$
 lpn = ANSM_decode&(s, TRUE, 2400, 10, 1000, 80, 25, FALSE)
 check "2400 baud, 1-tick holds: every frame overruns, each still its own frame on import", STR$(ANSM.overruns >= 3) + STR$(lpn), STR$(TRUE) + STR$(5)
 
+' a capped decode stops reading at the cap (AN-25): the frames up to it, the cut flagged
+lp = CHR$(27) + "[2J"
+FOR lpn = 1 TO 40: lp = lp + CHR$(64 + (lpn MOD 26) + 1) + CHR$(27) + "[s" + CHR$(27) + "[u": NEXT lpn
+lpn = ANSM_decode&(lp, TRUE, 0, 10, 5, 80, 25, FALSE)
+check "decode capped at 5 of 40: 5 frames, cut, the 5th = A..E typed", STR$(lpn) + STR$(ANSM_DCUT) + STR$(ANS_SNAP_STOP), STR$(5) + STR$(TRUE) + STR$(TRUE)
+lpn = ANSM_decode&(lp, TRUE, 0, 10, 0, 80, 25, FALSE)
+check "... uncapped: 40", STR$(lpn) + STR$(ANSM_DCUT) + STR$(ANS_SNAP_STOP), STR$(40) + STR$(FALSE) + STR$(FALSE)
+
 ' --- the interpreter on hostile streams (a crafted .ans through IMPORT ANSIMATION) ---
 ANS_PARSE_CLEAR = FALSE
 ON ERROR GOTO uerr

@@ -174,12 +174,14 @@ FUNCTION ANS_parse_stream% (ansData AS STRING, wrapWidth AS INTEGER, iceDefault 
     utf8 = ANS_is_utf8%(ansData) ' UTF-8 block/box art -> decode to CP437 glyphs
     i    = 1
     snapK = 1: ANS_SNAP_COUNT = 0: ANS_SNAP_ROWS = 0
+    ANS_SNAP_LAST = "": ANS_SNAP_LO = 0: ANS_SNAP_HI = 32767: ANS_SNAP_STOP = FALSE
     DO WHILE i <= n
         DO WHILE snapK <= ANS_SNAP_N ' (snapshots: every cut read past)
             IF i <= ANS_SNAP_AT(snapK) THEN EXIT DO
             ANS_snap_take snapK, wrap, curRows
             snapK = snapK + 1
         LOOP
+        IF ANS_SNAP_STOP THEN EXIT DO ' (a sheet's worth of screens: the decode stops at this cut anyway)
         c = ASC(ansData, i)
 
         IF c = 27 THEN ' ESC
@@ -218,7 +220,7 @@ FUNCTION ANS_parse_stream% (ansData AS STRING, wrapWidth AS INTEGER, iceDefault 
                     CASE 74      ' 'J' erase: ESC[2J clears + homes (ANSI.SYS) - only with ANS_PARSE_CLEAR
                         IF ANS_PARSE_CLEAR _ANDALSO pcount > 0 _ANDALSO prm(0) = 2 THEN
                             REDIM ANS_CELLS(0 TO wrap - 1, 0 TO curRows - 1) AS ANS_CELL
-                            x = 0: y = 0
+                            x = 0: y = 0: ANS_SNAP_LO = 0: ANS_SNAP_HI = 32767 ' (every row new)
                         END IF
                     CASE ELSE
                         ' s/u/K and others: ignored for a static raster render
@@ -273,13 +275,15 @@ FUNCTION ANS_parse_stream% (ansData AS STRING, wrapWidth AS INTEGER, iceDefault 
                 ANS_CELLS(x, y).ch = c
                 ANS_CELLS(x, y).fg = outFg
                 ANS_CELLS(x, y).bg = outBg
+                IF y < ANS_SNAP_LO THEN ANS_SNAP_LO = y
+                IF y > ANS_SNAP_HI THEN ANS_SNAP_HI = y
             END IF
             IF y > maxY THEN maxY = y
             x = x + 1
             i = i + adv
         END IF
     LOOP
-    DO WHILE snapK <= ANS_SNAP_N ' (cuts past the end: the last screen)
+    DO WHILE snapK <= ANS_SNAP_N _ANDALSO ANS_SNAP_STOP = FALSE ' (cuts past the end: the last screen)
         ANS_snap_take snapK, wrap, curRows
         snapK = snapK + 1
     LOOP
@@ -295,10 +299,24 @@ END FUNCTION
 ' wrap x curRows; outside it, never written), kept when it differs from the
 ' last screen kept (see ANS-PARSE.BI).
 SUB ANS_snap_take (k AS LONG, wrap AS INTEGER, curRows AS INTEGER)
-    DIM sc AS STRING, c AS INTEGER, r AS INTEGER, p AS LONG, low AS INTEGER
-    sc = STRING$(CLNG(ANS_SNAP_W) * ANS_SNAP_H * ANS_SNAP_CELL, 0)
-    FOR r = 0 TO _MIN(ANS_SNAP_H, curRows) - 1
-        p = CLNG(r) * ANS_SNAP_W * ANS_SNAP_CELL + 1
+    DIM sc AS STRING, c AS INTEGER, r AS LONG, p AS LONG, low AS INTEGER, r0 AS LONG, r1 AS LONG, rowB AS LONG
+    IF k > UBOUND(ANS_SNAP_OF) THEN REDIM _PRESERVE ANS_SNAP_OF(1 TO ANS_SNAP_N) AS LONG
+    ' only the rows written since the last snapshot are read again (every tick of
+    ' a long file: a whole-screen read a cut took 45 s for 200 KB)
+    IF LEN(ANS_SNAP_LAST) > 0 _ANDALSO ANS_SNAP_HI < ANS_SNAP_LO _ANDALSO ANS_SNAP_COUNT > 0 THEN
+        ANS_SNAP_OF(k) = ANS_SNAP_OF(k - 1) ' (nothing written: the screen before)
+        EXIT SUB
+    END IF
+    rowB = CLNG(ANS_SNAP_W) * ANS_SNAP_CELL
+    IF LEN(ANS_SNAP_LAST) = 0 THEN
+        sc = STRING$(rowB * ANS_SNAP_H, 0): r0 = 0: r1 = ANS_SNAP_H - 1
+    ELSE
+        sc = ANS_SNAP_LAST: r0 = _MAX(0, ANS_SNAP_LO): r1 = _MIN(ANS_SNAP_H - 1, ANS_SNAP_HI)
+    END IF
+    r1 = _MIN(r1, curRows - 1)
+    FOR r = r0 TO r1
+        p = r * rowB + 1
+        MID$(sc, p, rowB) = STRING$(rowB, 0)
         FOR c = 0 TO _MIN(ANS_SNAP_W, wrap) - 1
             IF ANS_CELLS(c, r).ch <> 0 _ORELSE ANS_CELLS(c, r).bg <> 0 THEN
                 MID$(sc, p, ANS_SNAP_CELL) = CHR$(ANS_CELLS(c, r).ch AND 255) + _MK$(_UNSIGNED LONG, ANS_CELLS(c, r).fg) + _MK$(_UNSIGNED LONG, ANS_CELLS(c, r).bg)
@@ -307,11 +325,11 @@ SUB ANS_snap_take (k AS LONG, wrap AS INTEGER, curRows AS INTEGER)
             p = p + ANS_SNAP_CELL
         NEXT c
     NEXT r
-    IF k > UBOUND(ANS_SNAP_OF) THEN REDIM _PRESERVE ANS_SNAP_OF(1 TO ANS_SNAP_N) AS LONG
+    ANS_SNAP_LAST = sc: ANS_SNAP_LO = 32767: ANS_SNAP_HI = -1
     IF ANS_SNAP_COUNT > 0 THEN
         IF ANS_SNAP(ANS_SNAP_COUNT) = sc THEN ANS_SNAP_OF(k) = ANS_SNAP_COUNT: EXIT SUB
     END IF
-    IF ANS_SNAP_MAX > 0 _ANDALSO ANS_SNAP_COUNT >= ANS_SNAP_MAX THEN ANS_SNAP_OF(k) = 0: EXIT SUB
+    IF ANS_SNAP_MAX > 0 _ANDALSO ANS_SNAP_COUNT >= ANS_SNAP_MAX THEN ANS_SNAP_OF(k) = 0: ANS_SNAP_STOP = TRUE: EXIT SUB
     ANS_SNAP_COUNT = ANS_SNAP_COUNT + 1
     IF ANS_SNAP_COUNT > UBOUND(ANS_SNAP) THEN REDIM _PRESERVE ANS_SNAP(1 TO ANS_SNAP_COUNT * 2) AS STRING
     ANS_SNAP(ANS_SNAP_COUNT) = sc

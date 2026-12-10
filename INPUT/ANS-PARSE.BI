@@ -54,5 +54,8 @@ DIM SHARED ANS_SNAP_H AS INTEGER  ' ... and rows
 DIM SHARED ANS_SNAP_MAX AS LONG   ' keep at most this many screens (0 = no cap)
 DIM SHARED ANS_SNAP_COUNT AS LONG ' screens kept
 DIM SHARED ANS_SNAP_ROWS AS INTEGER ' rows down to the lowest written cell in any kept screen
+DIM SHARED ANS_SNAP_LAST AS STRING  ' (the last snapshot taken: the next one = it + the rows written since)
+DIM SHARED ANS_SNAP_LO AS LONG, ANS_SNAP_HI AS LONG ' ... rows written since it (HI < LO: none)
+DIM SHARED ANS_SNAP_STOP AS INTEGER ' (ANS_SNAP_MAX screens kept and a new one: the rest of the stream cannot count)
 
 ANS_palette_init
