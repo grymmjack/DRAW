@@ -1217,6 +1217,8 @@ SUB LOOP_start ()
     TITLE_check
     ' the Text bar's font list follows the TEXTMODE font (TOOLS/TEXTMODE-EDIT)
     TM_font_follow
+    ' stacked TEXTMODE layers: which lie under which (TM_BELOW - a clear cell draws the stack)
+    TM_stack_follow
 END SUB
 
 

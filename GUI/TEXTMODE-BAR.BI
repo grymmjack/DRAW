@@ -26,7 +26,8 @@ CONST TMB_BGMODE = 12 ' PETSCII BG: [FREE / ONE / ECM v]
 CONST TMB_SCREEN = 13 ' PETSCII [SCREEN...]: the screen colours (ONE / ECM)
 CONST TMB_FKEYS = 14 ' [FKEYS...]: the F-key character sets (GUI/TEXTMODE-FKEYS)
 CONST TMB_REC = 15 ' [REC TAKE]: RECORD TAKE on / off (TOOLS/TAKE)
-CONST TMB_N = 15
+CONST TMB_NEWLAYER = 16 ' [+ LAYER]: NEW TEXTMODE LAYER - an empty one on the same grid (TM_add_layer%)
+CONST TMB_N = 16
 CONST TMB_ROW_H = 12      ' a list row
 CONST TMB_TIP_BASE = 39000 ' tooltip ids (GUI/TOOLTIP.BM; the PANELS / I/O bars use 30000 + 1000 per bar)
 

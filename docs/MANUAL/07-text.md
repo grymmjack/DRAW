@@ -144,6 +144,18 @@ Character Mode treats the canvas *like* a grid of cells. A **TEXTMODE layer** re
 
 Click a TEXTMODE layer later to edit it again. `Esc` finishes; the whole editing session is then one undo step.
 
+The text systems in **File → New → SYSTEMS** (ANSI 80X25 / 80X50, C=64 and PET PETSCII) skip these steps: the new picture is a background layer with a TEXTMODE layer over it, already being edited, so you can start typing.
+
+### More than one TEXTMODE layer
+
+**Layer → NEW TEXTMODE LAYER** (or **`[+ LAYER]`** on the Text bar, or **Layer → NEW TEXT LAYER** while TEXTMODE is on) adds an empty TEXTMODE layer above the current layer. It is on the same grid as the TEXTMODE layer you have: the same kind, size, font, 9PX, iCE colours, palette and SAUCE. The layer under it shows through every empty cell.
+
+A click on the grid types on the **current** layer (the one picked in the Layers panel) when it is a TEXTMODE layer; otherwise it types on the topmost TEXTMODE layer under the pointer.
+
+A cell can only hold one character, one foreground and one background, and the canvas never shows more than that. A character with no background on an upper layer takes **one** background colour from the layers under it: the colour of the lower half of the cell there (the same rule Icy Draw uses). So a shade (`F1`-`F3`) drawn over a half block shows a single colour through its holes, not both halves. Half blocks (`▀ ▄`) on different layers combine half by half, as one cell can.
+
+Without iCE colours, a background can only be one of the 8 dark colours. A cell asking for a bright background is shown, and saved, as the same picture made legally where there is a way: a blank becomes a full block, a half block swaps for the other half, a shade swaps for its opposite (light and dark); anything else shows its background dimmed, as a real screen would. What the canvas shows is what the file gets.
+
 ### Editing
 
 - **Typing overwrites** the cell at the cursor with DRAW's FG / BG colours. The cursor steps right.

@@ -1326,7 +1326,7 @@ SUB INPUT_dispatch_frame ()
     END IF
     INPUT_CONTEXT_PREV = INPUT_CONTEXT
 
-    DIM e AS INTEGER, i AS INTEGER, modsNow AS INTEGER
+    DIM e AS INTEGER, i AS INTEGER, modsNow AS INTEGER, ctxKeep AS _UNSIGNED _INTEGER64
     modsNow% = MODS_NOW%
 
     FOR e = 1 TO DETECTED_EVENT_COUNT
@@ -1370,6 +1370,14 @@ SUB INPUT_dispatch_frame ()
         ' A TEXTMODE layer being edited takes its keys (TOOLS/TEXTMODE-EDIT TM_keyboard%)
         IF DETECTED_EVENTS(e).eventType = EVT_KEY_PRESS _ANDALSO TM_owns_key%(DETECTED_EVENTS(e).keycode, modsNow%) THEN _CONTINUE
 
+        ' A Ctrl key a TEXTMODE layer being edited does not take (it took its own
+        ' above) is DRAW's - Ctrl+S / N / O / Shift+D ...: typing on the grid is not
+        ' text in a box, so the text-active block is off for it (Rick 2026-12-10:
+        ' the text systems open being edited, and Ctrl+S did nothing)
+        ctxKeep = INPUT_CONTEXT
+        IF DETECTED_EVENTS(e).eventType = EVT_KEY_PRESS _ANDALSO (modsNow% AND MOD_CTRL) <> 0 THEN
+            IF TM_edit_slot% THEN INPUT_CONTEXT = INPUT_CONTEXT AND NOT CTX_TEXT_ACTIVE
+        END IF
         ' Find first matching dispatched binding (registration order = priority)
         FOR i = 1 TO INPUT_BIND_COUNT
             IF INPUT_BINDS(i).dispatched THEN
@@ -1380,11 +1388,13 @@ SUB INPUT_dispatch_frame ()
                                    " action=" + _TRIM$(STR$(INPUT_BINDS(i).actionId)) + _
                                    " label=" + RTRIM$(INPUT_BINDS(i).label)
                     END IF
+                    INPUT_CONTEXT = ctxKeep
                     CMD_execute_action INPUT_BINDS(i).actionId
                     EXIT FOR
                 END IF
             END IF
         NEXT i
+        INPUT_CONTEXT = ctxKeep
     NEXT e
 
     DETECTED_EVENT_COUNT = 0

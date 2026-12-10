@@ -287,7 +287,33 @@ TM_composite_into 3, MKI$(3) + MKI$(4)
 check "composite: a clear-BG A over a red full block: on red (was black)", STR$(TM_ch%(3, 0, 0)) + STR$(TM_fg%(3, 0, 0)) + STR$(TM_bg%(3, 0, 0)) + STR$(TM_flags%(3, 0, 0)), STR$(65) + STR$(14) + STR$(4) + STR$(0)
 check "composite: ... over a green lower half: on green", STR$(TM_bg%(3, 1, 0)) + STR$(TM_flags%(3, 1, 0)), STR$(2) + STR$(0)
 check "composite: ... over a solid magenta cell: on magenta", STR$(TM_bg%(3, 2, 0)), STR$(5)
-TM_off 3: TM_off 4
+' Icy Draw's rule: the BG is the LOWER half's colour below; a clear lower half: on down
+TM_on 3, 2, 1, 8, 16, TM_KIND_ANSI: TM_on 4, 2, 1, 8, 16, TM_KIND_ANSI: TM_on 2, 2, 1, 8, 16, TM_KIND_ANSI
+TM_put 3, 0, 0, 176, 12, 0, TM_F_CLEARBG: TM_put 4, 0, 0, 223, 7, 0, TM_F_CLEARBG: TM_put 2, 0, 0, 32, 7, 1, 0 ' shade over an upper half (clear below) over blue
+TM_put 3, 1, 0, 176, 12, 0, TM_F_CLEARBG: TM_put 4, 1, 0, 220, 7, 0, TM_F_CLEARBG ' shade over a grey lower half
+check "composite cell: a shade over an upper half: the lower half shows - blue below (Icy)", TM_comp_cell$(3, MKI$(3) + MKI$(4) + MKI$(2), 0, 0), TM_make_cell$(176, 12, 1, 0)
+check "composite cell: a shade over a lower half: its colour", TM_comp_cell$(3, MKI$(3) + MKI$(4) + MKI$(2), 1, 0), TM_make_cell$(176, 12, 7, 0)
+check "composite cell: ... an upper half alone below: stays clear", TM_comp_cell$(3, MKI$(3) + MKI$(4), 0, 0), TM_make_cell$(176, 12, 0, TM_F_CLEARBG)
+TM_off 2: TM_off 3: TM_off 4
+
+' --- legal cells (Rick 2026-12-10: never an illegal export): no bright BG without iCE ---
+TM_on 3, 2, 1, 8, 16, TM_KIND_ANSI
+check "legal: a blank on bright red = a bright red full block", TM_legal_cell$(3, TM_make_cell$(32, 7, 12, 0)), TM_make_cell$(219, 12, 0, 0)
+check "legal: a full block drops its BG", TM_legal_cell$(3, TM_make_cell$(219, 5, 9, 0)), TM_make_cell$(219, 5, 0, 0)
+check "legal: an upper half on a bright BG = the lower half swapped", TM_legal_cell$(3, TM_make_cell$(223, 2, 12, 0)), TM_make_cell$(220, 12, 2, 0)
+check "legal: a light shade on yellow = a dark shade swapped", TM_legal_cell$(3, TM_make_cell$(176, 1, 14, 0)), TM_make_cell$(178, 14, 1, 0)
+check "legal: a medium shade swaps its colours", TM_legal_cell$(3, TM_make_cell$(177, 1, 14, 0)), TM_make_cell$(177, 14, 1, 0)
+check "legal: a bright FG half block on a bright BG: the BG dims", TM_legal_cell$(3, TM_make_cell$(223, 10, 12, 0)), TM_make_cell$(223, 10, 4, 0)
+check "legal: a glyph on a bright BG: the BG dims (as a screen shows it)", TM_legal_cell$(3, TM_make_cell$(65, 15, 12, 0)), TM_make_cell$(65, 15, 4, 0)
+check "legal: a glyph in its BG colour = a full block", TM_legal_cell$(3, TM_make_cell$(65, 12, 12, 0)), TM_make_cell$(219, 12, 0, 0)
+check "legal: a dark BG as it is", TM_legal_cell$(3, TM_make_cell$(65, 15, 4, 0)), TM_make_cell$(65, 15, 4, 0)
+check "legal: a clear BG / empty cell as it is", TM_legal_cell$(3, TM_make_cell$(65, 15, 12, TM_F_CLEARBG)) + TM_legal_cell$(3, TM_blank_cell$), TM_make_cell$(65, 15, 12, TM_F_CLEARBG) + TM_blank_cell$
+check "legal: a block of cells", TM_legal_block$(3, TM_make_cell$(32, 7, 12, 0) + TM_make_cell$(65, 15, 4, 0)), TM_make_cell$(219, 12, 0, 0) + TM_make_cell$(65, 15, 4, 0)
+TM(3).ice = TRUE
+check "legal: iCE: a bright BG is fine", TM_legal_cell$(3, TM_make_cell$(65, 15, 12, 0)), TM_make_cell$(65, 15, 12, 0)
+TM_on 3, 2, 1, 8, 8, TM_KIND_PETSCII
+check "legal: PETSCII: colours 8-15 are its own", TM_legal_cell$(3, TM_make_cell$(65, 15, 12, 0)), TM_make_cell$(65, 15, 12, 0)
+TM_off 3
 
 PRINT "textmode-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1

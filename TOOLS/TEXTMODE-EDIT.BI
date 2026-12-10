@@ -24,6 +24,12 @@ DIM SHARED TM_ATLAS_NEXT AS INTEGER                ' next slot to reuse (round r
 
 DIM SHARED TM_IMG(1 TO TM_POOL) AS LONG     ' the grid as pixels (0 = not built)
 DIM SHARED TM_IMG_OK(1 TO TM_POOL) AS INTEGER ' FALSE: rebuild it all before the next copy
+' The visible TEXTMODE layers under each one on its grid (TM_stack_follow, once
+' a frame): MKI$ slots, the nearest first. A cell with a clear part is drawn as
+' the stack shows it - one legal cell (TM_comp_cell$), what EXPORT writes.
+DIM SHARED TM_BELOW(1 TO TM_POOL) AS STRING
+DIM SHARED TM_STACK_SIG AS STRING  ' the layers TM_BELOW was made from
+DIM SHARED TM_STACK_N AS INTEGER   ' slots with a TM_BELOW (0: no stack, nothing to do)
 
 ' The TEXTMODE choices on the Text bar (GUI/TEXTMODE-BAR) when no TEXTMODE
 ' layer is being edited - what the next one is made with. While one is being
@@ -53,6 +59,7 @@ CONST TM_ACT_CANVAS_SIZE = 2817 ' [CANVAS...]: any COLUMNS X ROWS
 CONST TM_ACT_BGMODE = 2818 ' 2818-2820: PETSCII BG FREE / ONE / ECM (+ TM_BG_*)
 CONST TM_ACT_SCREEN = 2821 ' [SCREEN...]: the PETSCII screen colours ($D021-$D024)
 CONST TM_ACT_FKEYS = 2822 ' [FKEYS...]: the F-key character sets (GUI/TEXTMODE-FKEYS)
+CONST TM_ACT_NEW_LAYER = 2823 ' Layer > NEW TEXTMODE LAYER: an empty one on the same grid, above the current layer (TM_add_layer%)
 
 TYPE TM_SET_OBJ
     want    AS INTEGER ' TEXTMODE is on: the Text tool makes / edits TEXTMODE layers
