@@ -81,4 +81,26 @@ DIM SHARED NIC_LIST_NM AS STRING     ' ... and its control's name (where the lis
 DIM SHARED NIC_CUR_COL AS INTEGER, NIC_CUR_Y AS INTEGER, NIC_CUR_X AS INTEGER, NIC_ROW_Y AS INTEGER
 DIM SHARED NIC_CUR_ROW AS INTEGER ' the label of the row being laid out (NIC_OBJ.row)
 
+' --- the open picture's preset setup (R4-97, Rick 2026-12-09: "make the preset
+' settings apply only to that picture"). NIO_ovl_begin / NIO_ovl_commit round
+' NIO_apply: each set option's value before and after, and DRAW.cfg as text
+' before and after (the lines the setup changed). While the picture is open
+' CONFIG_save writes the user's own values for those lines (NIO_ovl_cfg_fix);
+' the next document made or opened puts the options back (NIO_ovl_end) - each
+' one the user has not changed since.
+DIM SHARED NIO_OVL_ON AS INTEGER      ' the open picture holds a preset's setup
+DIM SHARED NIO_OVL_HOLD AS INTEGER    ' > 0: loads are the same picture again (the Actions batch)
+DIM SHARED NIO_OVL_CAPTURE AS INTEGER ' CONFIG_save writing a capture (NIO_cfg_text$): no fix
+DIM SHARED NIO_OVL_N AS INTEGER
+DIM SHARED NIO_OVL_KEY(1 TO NIO_MAX) AS STRING ' an option the setup set
+DIM SHARED NIO_OVL_WAS(1 TO NIO_MAX) AS STRING ' ... as it was before
+DIM SHARED NIO_OVL_NOW(1 TO NIO_MAX) AS STRING ' ... and right after
+DIM SHARED NIO_OVL_CFG0 AS STRING              ' DRAW.cfg before the setup (NIO_cfg_norm$)
+DIM SHARED NIO_OVC_N AS INTEGER                ' the DRAW.cfg lines the setup changed:
+REDIM SHARED NIO_OVC_ID(0) AS STRING           '   SECTION/KEY
+REDIM SHARED NIO_OVC_HAD0(0) AS INTEGER        '   in DRAW.cfg before?
+REDIM SHARED NIO_OVC_V0(0) AS STRING           '   ... its value then
+REDIM SHARED NIO_OVC_HAD1(0) AS INTEGER        '   after?
+REDIM SHARED NIO_OVC_V1(0) AS STRING           '   ... its value then
+
 NIO_init
