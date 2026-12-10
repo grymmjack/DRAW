@@ -66,15 +66,16 @@ FUNCTION ANSM_encode$
         IF bps > 0 THEN
             budget = hold * bps + carry
             IF used <= budget THEN
-                k = INT((budget - used) / 6)
+                k = _MAX(1, INT((budget - used) / 6)) ' (one pair at least: the pause marks the frame's end for IMPORT ANSIMATION)
                 o = o + ANSM_pad$(k)
-                carry = budget - used - 6 * k
+                carry = _MAX(0, budget - used - 6 * k) ' (the forced pair is not paid back by the next frame)
                 ANSM.secs = ANSM.secs + hold
             ELSE
                 ANSM.overruns = ANSM.overruns + 1
                 ANSM_REPORT = ANSM_REPORT + "frame" + STR$(f) + ":" + STR$(used) + " bytes =" + ANSM_secs_str$(used / bps) + " s at" + STR$(ANSM.baud) + " baud, its hold is" + ANSM_secs_str$(hold) + " s" + CHR$(10)
+                o = o + ANSM_pad$(1) ' (its end marked all the same)
                 carry = 0
-                ANSM.secs = ANSM.secs + used / bps
+                ANSM.secs = ANSM.secs + (used + 6) / bps
             END IF
         ELSE
             ANSM.secs = ANSM.secs + hold
@@ -462,7 +463,8 @@ FUNCTION ANSM_bas$ (nm AS STRING, loops AS INTEGER)
     FOR f = 1 TO ANSM.n
         ANSM.secs = ANSM.secs + ANSM_hold_of%(f) / _MAX(1, ANSM.fps)
         d = ANSM_bas_frame$(f, runs)
-        o = o + "DATA " + _TRIM$(STR$(ANSM_hold_of%(f))) + ", " + _TRIM$(STR$(runs)) + " ' frame " + _TRIM$(STR$(f)) + lf + d
+        o = o + "' frame " + _TRIM$(STR$(f)) + lf ' (its own line: after DATA a ' is data - READ hold, runs got ERR 2)
+        o = o + "DATA " + _TRIM$(STR$(ANSM_hold_of%(f))) + ", " + _TRIM$(STR$(runs)) + lf + d
     NEXT f
     ANSM.bytes = LEN(o)
     ANSM_bas$ = o
@@ -561,6 +563,10 @@ FUNCTION ANSM_decode& (st AS STRING, byPause AS INTEGER, baud AS LONG, fps AS IN
         DO WHILE h > 0 ' a new frame (or the same screen again past the longest hold)
             IF ANSM_DN >= maxFrames _ANDALSO maxFrames > 0 THEN ANSM_DCUT = TRUE: EXIT FOR
             ANSM_DN = ANSM_DN + 1
+            IF ANSM_DN > UBOUND(ANSM_DS) THEN ' (a long pause is more than one frame: more frames than cuts)
+                REDIM _PRESERVE ANSM_DS(1 TO ANSM_DN * 2) AS LONG
+                REDIM _PRESERVE ANSM_DH(1 TO ANSM_DN * 2) AS INTEGER
+            END IF
             ANSM_DS(ANSM_DN) = sc
             ANSM_DH(ANSM_DN) = _MIN(h, ANSM_HOLD_MAX)
             h = h - ANSM_DH(ANSM_DN)

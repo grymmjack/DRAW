@@ -16,6 +16,8 @@
 #     source's frame k (1, 2, 3, 5).
 #  3. typed.ans: no pauses - the dialog starts on EVERY TICK; at 2400 baud /
 #     10 fps (24 bytes a tick) its 50 bytes are 3 frames, each a tick.
+#  4. narrow.ans: SAUCE 40 x 3 - 45 A's wrap at column 40 (the stream used to
+#     wrap at 80), a pause, B: 2 frames.
 #
 # Dumps: <dump>.ansid (ANSID open result pause baud fps frames, ANSIDS, ANSIDC
 # name x y w h), <dump>.ansimi (ANSMI frames cols rows cellH cut, ANSMIH holds),
@@ -58,6 +60,13 @@ def paused(path, bpt):
         pairs = max(1, (t * bpt - len(out)) // 6)
         out += b"\x1b[s\x1b[u" * pairs
     open(path, "wb").write(out)
+def narrow(path):  # 40 x 3 by SAUCE: 45 A's wrap onto row 2 at 40, a pause, B
+    body = b"\x1b[0m\x1b[2J" + b"A" * 45 + b"\x1b[s\x1b[u" * 4 + b"B" + b"\x1b[s\x1b[u" * 4
+    rec = bytearray(b"SAUCE00" + b" " * 121)
+    rec[90:94] = len(body).to_bytes(4, "little"); rec[94] = 1; rec[95] = 1  # file size; Character / ANSi
+    rec[96:98] = (40).to_bytes(2, "little"); rec[98:100] = (3).to_bytes(2, "little")  # TInfo1 x TInfo2 = 40 x 3
+    rec[100:106] = bytes(6)  # TInfo3 / 4, no comments, no flags
+    open(path, "wb").write(body + b"\x1a" + bytes(rec))
 def typed(path):
     open(path, "wb").write(b"\x1b[2J" + b"HELLO, THIS IS TYPED IN ONE LETTER AT A TIME.")
 def play(data, cut):  # an ANSI.SYS screen: wraps at once, 2J clears + homes
@@ -111,11 +120,13 @@ def check(path, ends, want):
     print("OK" if not bad else " ".join(bad[:4]) + (" ... %d bad" % len(bad)))
 if sys.argv[1] == "paused": paused(sys.argv[2], int(sys.argv[3]))
 elif sys.argv[1] == "typed": typed(sys.argv[2])
+elif sys.argv[1] == "narrow": narrow(sys.argv[2])
 else: check(sys.argv[2], sys.argv[3], sys.argv[4])
 PY
-mkdir -p "$AI_DIR/p" "$AI_DIR/t" # (one file a folder: the open dialog picks it with Home)
+mkdir -p "$AI_DIR/p" "$AI_DIR/t" "$AI_DIR/n" # (one file a folder: the open dialog picks it with Home)
 python3 "$AI_DIR/ai.py" paused "$AI_DIR/p/paused.ans" 192   # 28800 baud / 10 / 15 fps
 python3 "$AI_DIR/ai.py" typed "$AI_DIR/t/typed.ans"
+python3 "$AI_DIR/ai.py" narrow "$AI_DIR/n/narrow.ans"
 
 AI_D="$DK_DUMP.ansid"; AI_M="$DK_DUMP.ansimi"; AI_X="$DK_DUMP.ansimx"
 settle() { wait_for 0.5 "$1"; dk_park; dk_settle; }
@@ -168,6 +179,19 @@ key Return; settle "imported"
 read -r _ M_N _ <<< "$(grep -m1 '^ANSMI ' "$AI_M" | tr -d '\r')"
 M_HOLDS=$(grep -m1 '^ANSMIH' "$AI_M" | tr -d '\r' | cut -d' ' -f2-)
 [[ "$M_N" == 3 && "$M_HOLDS" == "1 1 1" ]] && pass "Enter imports: 3 frames, a tick each" || fail "ANSMI: [$(grep -m1 '^ANSMI ' "$AI_M")] holds [$M_HOLDS]"
+assert_no_crash
+
+# --- 4: SAUCE 40 columns: the stream wraps at 40, as the ANSI importer does (it wrapped at 80) ---
+open_ansim "$AI_DIR/n"
+key Return; settle "imported"
+read -r _ M_N M_C M_R _ <<< "$(grep -m1 '^ANSMI ' "$AI_M" | tr -d '\r')"
+[[ "$M_N $M_C $M_R" == "2 40 3" ]] && pass "narrow.ans (SAUCE 40 x 3): 2 frames of 40 x 3" || fail "ANSMI: [$(grep -m1 '^ANSMI ' "$AI_M")]"
+key t; settle "the Text tool"
+read -r _ CAN_W CAN_H _ <<< "$(grep -m1 '^CANVAS ' "$DK_DUMP")"; read -r _ CV_X CV_Y CV_W CV_H _ <<< "$(grep -m1 '^CANVR ' "$DK_DUMP")"
+click $(( CV_X + 4 * CV_W / ${CAN_W:-1} )) $(( CV_Y + 40 * CV_H / ${CAN_H:-1} )); settle "editing"
+N_ROW=$(grep -m1 '^TMR 1 ' "$DK_DUMP" | tr -d '\r' | sed 's/^[^|]*|//')
+[[ "${N_ROW:0:6}" == "AAAAA." && "${N_ROW:40:6}" == "AAAAAB" ]] && pass "45 A's wrap at 40: row 2 starts AAAAA (frame 2: AAAAAB)" || fail "row 2: [${N_ROW:0:8}] [${N_ROW:40:8}]"
+key Escape; settle "editing done"
 assert_no_crash
 
 rm -rf -- "${AI_DIR:?}"

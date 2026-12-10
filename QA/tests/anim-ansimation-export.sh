@@ -229,6 +229,24 @@ grep -q "CONST FPS = ${AX_FPS:-x}, LOOPS = 1" "$AX_DIR/b.bas" && grep -q '^DATA 
     && pass ".bas: LOOPS = 1 (--option ANSIMATION_LOOP=FALSE), the frames as DATA runs (frame 2's blocks)" || fail ".bas: $(grep -m3 'CONST\|^DATA 2, ' "$AX_DIR/b.bas" | tr '\n' '|')"
 if [[ -x "$AX_QB" ]]; then
     ( cd "$AX_DIR" && "$AX_QB" -x -w b.bas -o b.run > qb.log 2>&1 ) && [[ -x "$AX_DIR/b.run" ]] && pass "the .bas player compiles" || fail "b.bas does not compile: $(tail -3 "$AX_DIR/qb.log" | tr '\n' ' ')"
+    # ... and plays: the same program on the console (each run printed, no window, no waits) - every frame's runs READ
+    sed -e 's/^SCREEN 0: WIDTH .*/$CONSOLE:ONLY\nON ERROR GOTO oops/' -e '/^_TITLE /d' -e '/^LOCATE , , 0/d' -e 's/COLOR 7, 0: CLS/PRINT "PLAY"/' \
+        -e '/^ *COLOR fg, bg$/d' -e 's/_PRINTSTRING (c, r), txt/PRINT "RUN"; r; c; fg; bg; txt/' -e '/_LIMIT FPS/d' -e '/_KEYHIT = 27/d' \
+        -e 's/^SLEEP .*/PRINT "END": SYSTEM\noops: PRINT "ERR"; ERR; _ERRORLINE: RESUME NEXT/' <(tr -d '\r' < "$AX_DIR/b.bas") > "$AX_DIR/bc.bas"
+    ( cd "$AX_DIR" && "$AX_QB" -x -w bc.bas -o bc.run > qbc.log 2>&1 && timeout 20 ./bc.run > bc.txt 2>&1 )
+    BC_ERR=$(grep -c '^ERR' "$AX_DIR/bc.txt" 2>/dev/null); BC_RUNS=$(grep -c '^RUN' "$AX_DIR/bc.txt" 2>/dev/null)
+    BC_DATA=$(python3 - "$AX_DIR/b.bas" <<'PY'
+import sys
+L = [l for l in open(sys.argv[1]) if l.startswith("DATA ")]
+n = int(L[0].split()[1]); i, runs = 1, 0
+for f in range(n):
+    h, r = (int(x) for x in L[i][5:].split(",")[:2]); runs += r; i += 1 + r
+print(runs)
+PY
+)
+    [[ "${BC_ERR:-1} ${BC_RUNS:-0}" == "0 $BC_DATA" ]] && grep -q '^END' "$AX_DIR/bc.txt" && grep -aq '^RUN 2  3  14  1 ' "$AX_DIR/bc.txt" \
+        && pass "the .bas player plays: every frame's $BC_DATA runs READ and drawn, no error (a ' after a DATA line was data: ERR 2 on every frame)" \
+        || fail "the .bas played: ${BC_ERR:-?} errors, ${BC_RUNS:-?} of $BC_DATA runs: $(grep -m3 '^ERR\|^RUN 2 ' "$AX_DIR/bc.txt" | tr '\n' '|') $(tail -2 "$AX_DIR/qbc.log" | tr '\n' ' ')"
 else
     info "qb64pe not found at $AX_QB: the .bas is not compiled"
 fi

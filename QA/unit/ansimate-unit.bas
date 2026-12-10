@@ -12,7 +12,7 @@ $CONSOLE:ONLY
 OPTION _EXPLICIT
 CONST TRUE = -1, FALSE = 0
 CONST TEXT_LAYER_POOL_SIZE = 4
-DIM SHARED FAILS AS INTEGER, PASSES AS INTEGER, ASCII_ONLY AS INTEGER
+DIM SHARED FAILS AS INTEGER, PASSES AS INTEGER, ASCII_ONLY AS INTEGER, UERRS AS LONG, UERR_AT AS STRING
 CONST ANSM_BAS_OUT = "ansimate-unit-player.bas" ' (compile it: the player the .bas export writes)
 '$INCLUDE:'../../TOOLS/TEXTMODE.BI'
 '$INCLUDE:'../../INPUT/ANS-PARSE.BI'
@@ -156,12 +156,20 @@ blank_all
 setc 1, 3, 1, 72, 14, 1: setc 1, 4, 1, 73, 14, 1: setc 1, 5, 1, 219, 14, 1: setc 1, 6, 1, 33, 12, 1
 ANSM_F(2) = ANSM_F(1): setc 2, 4, 1, 32, 7, 0
 s = ANSM_bas$("TEST", 0)
-check "bas: frame 1 runs - HI + a block (hex: not plain text) in yellow on blue, ! in red", STR$(INSTR(s, "DATA 1, 2 ' frame 1" + CHR$(13) + CHR$(10) + "DATA 2, 4, 14, 1, 1, " + qq$("4849DB") + CHR$(13) + CHR$(10) + "DATA 2, 7, 12, 1, 0, " + qq$("!")) > 0), STR$(TRUE)
-check "bas: frame 2 = the one cell blanked", STR$(INSTR(s, "DATA 1, 1 ' frame 2" + CHR$(13) + CHR$(10) + "DATA 2, 5, 7, 0, 0, " + qq$(" ")) > 0), STR$(TRUE)
+check "bas: frame 1 runs - HI + a block (hex: not plain text) in yellow on blue, ! in red", STR$(INSTR(s, "' frame 1" + CHR$(13) + CHR$(10) + "DATA 1, 2" + CHR$(13) + CHR$(10) + "DATA 2, 4, 14, 1, 1, " + qq$("4849DB") + CHR$(13) + CHR$(10) + "DATA 2, 7, 12, 1, 0, " + qq$("!")) > 0), STR$(TRUE)
+check "bas: frame 2 = the one cell blanked", STR$(INSTR(s, "' frame 2" + CHR$(13) + CHR$(10) + "DATA 1, 1" + CHR$(13) + CHR$(10) + "DATA 2, 5, 7, 0, 0, " + qq$(" ")) > 0), STR$(TRUE)
 check "bas: FPS + LOOPS + 25 rows", STR$(INSTR(s, "CONST FPS = 10, LOOPS = 0") > 0 _ANDALSO INSTR(s, "WIDTH 80, 25") > 0), STR$(TRUE)
+check "bas: no DATA line has a ' outside its quotes (READ would take it as data)", data_quote_ok$(s), "OK"
 OPEN ANSM_BAS_OUT FOR OUTPUT AS #1: PRINT #1, s;: CLOSE #1
 
 ' --- IMPORT ANSIMATION: the decoder ---
+' a pause longer than the longest hold: more frames than cuts (ANSM_DS / ANSM_DH grow - were ERR 9)
+DIM lp AS STRING, lpn AS LONG
+lp = "A"
+FOR lpn = 1 TO 1000: lp = lp + CHR$(27) + "[s" + CHR$(27) + "[u": NEXT lpn
+lp = lp + "B" + CHR$(27) + "[s" + CHR$(27) + "[u"
+lpn = ANSM_decode&(lp, TRUE, 2400, 10, 1000, 80, 25, FALSE)
+check "decode: a 250-tick pause (99 + 99 + 52 ticks of A), then B", STR$(lpn) + STR$(ANSM_DH(1)) + STR$(ANSM_DH(2)) + STR$(ANSM_DH(3)) + STR$(ANSM_DS(1) = ANSM_DS(3)) + STR$(ANSM_DS(3) <> ANSM_DS(4)), STR$(4) + STR$(99) + STR$(99) + STR$(52) + STR$(TRUE) + STR$(TRUE)
 check "20x5 x6 decode", STR$(ANSM_begin%(20, 5, 6)), STR$(TRUE)
 random_frames 12
 ANSM.fps = 10: ANSM.baud = 57600
@@ -294,9 +302,34 @@ check "sheet: 51 over the cap: refused", STR$(gok), STR$(FALSE)
 gok = ANSM_sheet_grid%(30, 3, 20, gsc, gsr)
 check "sheet: wide frames, 3 across at most: 3 x 10", STR$(gok) + STR$(gsc) + STR$(gsr), STR$(TRUE) + STR$(3) + STR$(10)
 
+' (last: random_frames moves RND on for the checks after it) frames that overrun their hold (or leave under 6 bytes) still end in a pause: cut apart on import (were merged into one)
+check "20x5 x5 overrun", STR$(ANSM_begin%(20, 5, 5)), STR$(TRUE)
+random_frames 5
+ANSM.fps = 10: ANSM.baud = 2400
+s = ANSM_encode$
+lpn = ANSM_decode&(s, TRUE, 2400, 10, 1000, 80, 25, FALSE)
+check "2400 baud, 1-tick holds: every frame overruns, each still its own frame on import", STR$(ANSM.overruns >= 3) + STR$(lpn), STR$(TRUE) + STR$(5)
+
+' --- the interpreter on hostile streams (a crafted .ans through IMPORT ANSIMATION) ---
+ANS_PARSE_CLEAR = FALSE
+ON ERROR GOTO uerr
+UERRS = 0: UERR_AT = "": lpn = ANS_parse_stream%("AB" + CHR$(27), 80, FALSE)
+check "parse: a lone ESC at the end (was ERR 5)", STR$(UERRS) + STR$(lpn <> 0), STR$(0) + STR$(TRUE)
+UERRS = 0: UERR_AT = "": lpn = ANS_parse_stream%(CHR$(27) + "[32767B" + CHR$(27) + "[32767B" + CHR$(27) + "[32767C" + CHR$(27) + "[32767C" + "X", 80, FALSE)
+check "parse: ESC[32767B twice, ESC[32767C twice, then a glyph (y / x wrapped negative: ERR 9)", STR$(UERRS) + UERR_AT, STR$(0)
+UERRS = 0: UERR_AT = "": lpn = ANS_parse_stream%(STRING$(32800, 10) + "X", 80, FALSE)
+check "parse: 32800 line feeds, then a glyph (y wrapped negative: ERR 9)", STR$(UERRS) + UERR_AT, STR$(0)
+UERRS = 0: UERR_AT = "": lpn = ANS_parse_stream%(STRING$(4200, 9) + "X", 80, FALSE)
+check "parse: 4200 tabs, then a glyph (x overflowed)", STR$(UERRS) + UERR_AT, STR$(0)
+ON ERROR GOTO 0
+
 PRINT "ansimate-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1
 SYSTEM 0
+
+uerr:
+UERRS = UERRS + 1: UERR_AT = " ERR" + STR$(ERR) + " at" + STR$(_ERRORLINE)
+RESUME NEXT
 
 SUB check (label AS STRING, got AS STRING, want AS STRING)
     IF got = want THEN
@@ -479,4 +512,23 @@ FUNCTION holds$ (n AS LONG)
     DIM o AS STRING, f AS LONG
     FOR f = 1 TO n: o = o + STR$(ANSM_HOLD(f)): NEXT f
     holds$ = o
+END FUNCTION
+
+' "OK" when no DATA line of program text p has a ' outside double quotes; else the line
+FUNCTION data_quote_ok$ (p AS STRING)
+    DIM a AS LONG, b AS LONG, l AS STRING, k AS LONG, inq AS INTEGER
+    data_quote_ok$ = "OK"
+    a = 1
+    DO WHILE a <= LEN(p)
+        b = INSTR(a, p, CHR$(10)): IF b = 0 THEN b = LEN(p) + 1
+        l = MID$(p, a, b - a)
+        IF LEFT$(l, 5) = "DATA " THEN
+            inq = FALSE
+            FOR k = 1 TO LEN(l)
+                IF ASC(l, k) = 34 THEN inq = NOT inq
+                IF ASC(l, k) = 39 _ANDALSO inq = FALSE THEN data_quote_ok$ = l: EXIT FUNCTION
+            NEXT k
+        END IF
+        a = b + 1
+    LOOP
 END FUNCTION

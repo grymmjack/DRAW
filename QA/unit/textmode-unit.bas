@@ -278,6 +278,16 @@ TM_on 3, 7, 1, 8, 16, TM_KIND_ANSI
 TM_put 3, 0, 0, 88, 15, 0, 0
 TM_composite_into 3, MKI$(2)
 check "composite: into a slot not in the stack (its own cells replaced)", STR$(TM_ch%(3, 0, 0)) + STR$(TM_ch%(3, 1, 0)), STR$(66) + STR$(32)
+' a clear-BG glyph takes the colour that SHOWS below (a full block's FG; its BG byte is 0)
+TM_on 3, 3, 1, 8, 16, TM_KIND_ANSI: TM_on 4, 3, 1, 8, 16, TM_KIND_ANSI ' (the unit's pool: 4 slots)
+TM_put 3, 0, 0, 65, 14, 0, TM_F_CLEARBG: TM_put 4, 0, 0, 219, 4, 0, 0            ' 0: A over a red full block
+TM_put 3, 1, 0, 65, 14, 0, TM_F_CLEARBG: TM_put 4, 1, 0, 220, 2, 0, TM_F_CLEARBG ' 1: A over a green lower half (clear above)
+TM_put 3, 2, 0, 65, 14, 0, TM_F_CLEARBG: TM_put 4, 2, 0, 66, 5, 5, 0             ' 2: A over a B in its BG colour (a solid magenta cell)
+TM_composite_into 3, MKI$(3) + MKI$(4)
+check "composite: a clear-BG A over a red full block: on red (was black)", STR$(TM_ch%(3, 0, 0)) + STR$(TM_fg%(3, 0, 0)) + STR$(TM_bg%(3, 0, 0)) + STR$(TM_flags%(3, 0, 0)), STR$(65) + STR$(14) + STR$(4) + STR$(0)
+check "composite: ... over a green lower half: on green", STR$(TM_bg%(3, 1, 0)) + STR$(TM_flags%(3, 1, 0)), STR$(2) + STR$(0)
+check "composite: ... over a solid magenta cell: on magenta", STR$(TM_bg%(3, 2, 0)), STR$(5)
+TM_off 3: TM_off 4
 
 PRINT "textmode-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1

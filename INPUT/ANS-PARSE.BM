@@ -183,7 +183,7 @@ FUNCTION ANS_parse_stream% (ansData AS STRING, wrapWidth AS INTEGER, iceDefault 
         c = ASC(ansData, i)
 
         IF c = 27 THEN ' ESC
-            IF i + 1 <= n AND ASC(ansData, i + 1) = 91 THEN ' CSI  ESC[
+            IF i + 1 <= n _ANDALSO ASC(ansData, i + 1) = 91 THEN ' (_ANDALSO: a lone ESC at the end must not read past it - ERR 5) ' CSI  ESC[
                 ' collect parameter/intermediate bytes until a final 0x40-0x7E
                 params = ""
                 j      = i + 2
@@ -203,9 +203,9 @@ FUNCTION ANS_parse_stream% (ansData AS STRING, wrapWidth AS INTEGER, iceDefault 
                     CASE 65      ' 'A' up
                         y = y - ANS_param_or1%(prm(), pcount, 0): IF y < 0 THEN y = 0
                     CASE 66      ' 'B' down
-                        y = y + ANS_param_or1%(prm(), pcount, 0): IF y > 8191 THEN y = 8191 ' BUG-67: clamp to prevent INTEGER overflow on a runaway cursor move
+                        y = _MIN(CLNG(y) + ANS_param_or1%(prm(), pcount, 0), 8191) ' BUG-67: clamped in a LONG (y + 32767 overflowed INTEGER before the clamp)
                     CASE 67      ' 'C' right
-                        x = x + ANS_param_or1%(prm(), pcount, 0): IF x > 8191 THEN x = 8191 ' BUG-67
+                        x = _MIN(CLNG(x) + ANS_param_or1%(prm(), pcount, 0), 8191) ' BUG-67 (as y)
                     CASE 68      ' 'D' left
                         x = x - ANS_param_or1%(prm(), pcount, 0): IF x < 0 THEN x = 0
                     CASE 71      ' 'G' column absolute (1-based)
@@ -228,11 +228,13 @@ FUNCTION ANS_parse_stream% (ansData AS STRING, wrapWidth AS INTEGER, iceDefault 
                 i = i + 1 ' bare/unknown ESC: swallow
             END IF
         ELSEIF c = 10 THEN ' LF
-            y = y + 1: x = 0: i = i + 1
+            IF y < 8191 THEN y = y + 1 ' (32768 line feeds wrapped y negative)
+            x = 0: i = i + 1
         ELSEIF c = 13 THEN ' CR
             x = 0: i = i + 1
         ELSEIF c = 9 THEN ' TAB -> next 8-col stop
-            x = (x \ 8 + 1) * 8: i = i + 1
+            IF x < 8184 THEN x = (x \ 8 + 1) * 8 ' (4096 tabs overflowed INTEGER)
+            i = i + 1
         ELSEIF c = 26 THEN ' SUB = DOS EOF
             EXIT DO
         ELSE ' printable glyph
