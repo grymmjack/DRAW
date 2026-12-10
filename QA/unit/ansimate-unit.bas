@@ -161,6 +161,39 @@ check "bas: frame 2 = the one cell blanked", STR$(INSTR(s, "DATA 1, 1 ' frame 2"
 check "bas: FPS + LOOPS + 25 rows", STR$(INSTR(s, "CONST FPS = 10, LOOPS = 0") > 0 _ANDALSO INSTR(s, "WIDTH 80, 25") > 0), STR$(TRUE)
 OPEN ANSM_BAS_OUT FOR OUTPUT AS #1: PRINT #1, s;: CLOSE #1
 
+' --- IMPORT ANSIMATION: the decoder ---
+check "20x5 x6 decode", STR$(ANSM_begin%(20, 5, 6)), STR$(TRUE)
+random_frames 12
+ANSM.fps = 10: ANSM.baud = 57600
+s = ANSM_encode$
+check "20x5 at 57600: no overruns", STR$(ANSM.overruns), STR$(0)
+decode_check "pauses, 57600 baud", s, TRUE, 57600, 10
+check "80x25 x10 decode", STR$(ANSM_begin%(80, 25, 10)), STR$(TRUE)
+random_frames 6
+FOR i = 1 TO 10: ANSM_HOLD(i) = 3 + INT(RND * 4): NEXT i
+ANSM.fps = 5: ANSM.baud = 115200: ANSM.hideCursor = TRUE
+s = ANSM_encode$
+ANSM.hideCursor = FALSE
+check "80x25 at 115200 / 5 fps: no overruns", STR$(ANSM.overruns), STR$(0)
+decode_check "pauses, 80x25, hidden cursor", s, TRUE, 115200, 5
+n = ANSM_decode&(s, TRUE, 115200, 5, 4, 80, 50, TRUE)
+check "decode: at most 4 frames", STR$(n) + STR$(ANSM_DCUT), STR$(4) + STR$(TRUE)
+' ticks: a frame every 4 bytes (40 baud, 1 fps)
+n = ANSM_decode&("abcdefghij", FALSE, 40, 1, 0, 80, 25, FALSE)
+check "ticks: 3 frames", STR$(n) + STR$(ANSM_DH(1)) + STR$(ANSM_DH(3)), STR$(3) + STR$(1) + STR$(1)
+check "ticks: frame 1 = abcd", CHR$(ASC(ANS_SNAP(ANSM_DS(1)), 3 * ANS_SNAP_CELL + 1)) + STR$(ASC(ANS_SNAP(ANSM_DS(1)), 4 * ANS_SNAP_CELL + 1)), "d 0"
+check "ticks: frame 3 = abcdefghij", CHR$(ASC(ANS_SNAP(ANSM_DS(3)), 9 * ANS_SNAP_CELL + 1)), "j"
+part = "ab" + e + "s" + e + "u" + e + "s" + e + "u" + "c"
+n = ANSM_decode&(part, FALSE, 40, 1, 0, 80, 25, FALSE)
+check "ticks: the same screen held (ab x3, abc)", STR$(n) + STR$(ANSM_DH(1)) + STR$(ANSM_DH(2)), STR$(2) + STR$(3) + STR$(1)
+n = ANSM_decode&(part, TRUE, 40, 1, 0, 80, 25, FALSE)
+check "pauses: ab until the run ends, then abc", STR$(n) + STR$(ANSM_DH(1)) + STR$(ANSM_DH(2)), STR$(2) + STR$(4) + STR$(1)
+n = ANSM_decode&("ab" + e + "2Jcd", TRUE, 0, 0, 0, 80, 25, FALSE)
+check "pauses: a clear after a drawing cuts", STR$(n) + " " + CHR$(ASC(ANS_SNAP(ANSM_DS(2)), 1)) + STR$(ASC(ANS_SNAP(ANSM_DS(2)), 2 * ANS_SNAP_CELL + 1)), STR$(2) + " c 0"
+check "rows used", STR$(ANS_SNAP_ROWS), STR$(1)
+n = ANSM_decode&(e + "0m" + e + "2J" + e + "s" + e + "u", TRUE, 0, 0, 0, 80, 25, FALSE)
+check "nothing drawn: no frames", STR$(n), STR$(0)
+
 PRINT "ansimate-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1
 SYSTEM 0
@@ -229,39 +262,83 @@ END SUB
 ' through the interpreter: the screen must show the frame (blanks by their BG
 ' only; the screen's last cell left out).
 SUB roundtrip (label AS STRING, s AS STRING)
-    DIM f AS INTEGER, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, bad AS LONG, k AS INTEGER
-    DIM gch AS INTEGER, cut AS LONG, firstBad AS STRING
+    DIM f AS INTEGER, bad AS LONG, k AS INTEGER, cut AS LONG, firstBad AS STRING
     ANS_PARSE_CLEAR = TRUE
     FOR f = 1 TO ANSM.n
         FOR k = 1 TO 2
             IF k = 1 THEN cut = ANSM_DRAWN(f) ELSE cut = ANSM_END(f)
             bad = 0
             IF ANS_parse_stream%(LEFT$(s, cut), ANSM_SCR_W, TRUE) = 0 THEN bad = 1
-            FOR r = 0 TO ANSM.rows - 1
-                FOR c = 0 TO ANSM.cols - 1
-                    IF c = ANSM_SCR_W - 1 _ANDALSO r = ANSM.scrRows - 1 THEN _CONTINUE
-                    ANSM_target f, c, r, ch, fg, bg
-                    IF r > UBOUND(ANS_CELLS, 2) THEN
-                        IF bg <> 0 _ORELSE ANSM_blank_ch%(ch) = 0 THEN bad = bad + 1
-                        _CONTINUE
-                    END IF
-                    gch = ANS_CELLS(c, r).ch: IF gch = 0 THEN gch = 32
-                    IF (ANS_CELLS(c, r).bg AND &HFFFFFF) <> (ANS_PAL(sgr_idx%(bg)) AND &HFFFFFF) THEN
-                        bad = bad + 1
-                    ELSEIF ANSM_blank_ch%(ch) THEN
-                        IF ANSM_blank_ch%(gch) = 0 THEN bad = bad + 1
-                    ELSEIF gch <> ch _ORELSE (ANS_CELLS(c, r).fg AND &HFFFFFF) <> (ANS_PAL(sgr_idx%(fg)) AND &HFFFFFF) THEN
-                        bad = bad + 1
-                    END IF
-                    IF bad = 1 _ANDALSO LEN(firstBad) = 0 THEN firstBad = "frame" + STR$(f) + " cell" + STR$(c) + "," + STR$(r) + " want" + STR$(ch) + STR$(fg) + STR$(bg) + " got" + STR$(gch) + " " + HEX$(ANS_CELLS(c, r).fg AND &HFFFFFF) + " " + HEX$(ANS_CELLS(c, r).bg AND &HFFFFFF)
-                NEXT c
-            NEXT r
+            bad = bad + screen_bad&(f, firstBad)
             IF bad THEN EXIT FOR
         NEXT k
         IF bad THEN EXIT FOR
     NEXT f
     ANS_PARSE_CLEAR = FALSE
     check "round trip " + label + " (" + firstBad + ")", STR$(bad), STR$(0)
+END SUB
+
+''
+' The cells of ANS_CELLS that differ from frame f's (blanks by their BG only;
+' the screen's last cell left out); the first one described in firstBad.
+FUNCTION screen_bad& (f AS INTEGER, firstBad AS STRING)
+    DIM c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, bad AS LONG, gch AS INTEGER
+    FOR r = 0 TO ANSM.rows - 1
+        FOR c = 0 TO ANSM.cols - 1
+            IF c = ANSM_SCR_W - 1 _ANDALSO r = ANSM.scrRows - 1 THEN _CONTINUE
+            ANSM_target f, c, r, ch, fg, bg
+            IF r > UBOUND(ANS_CELLS, 2) THEN
+                IF bg <> 0 _ORELSE ANSM_blank_ch%(ch) = 0 THEN bad = bad + 1
+                _CONTINUE
+            END IF
+            gch = ANS_CELLS(c, r).ch: IF gch = 0 THEN gch = 32
+            IF (ANS_CELLS(c, r).bg AND &HFFFFFF) <> (ANS_PAL(sgr_idx%(bg)) AND &HFFFFFF) THEN
+                bad = bad + 1
+            ELSEIF ANSM_blank_ch%(ch) THEN
+                IF ANSM_blank_ch%(gch) = 0 THEN bad = bad + 1
+            ELSEIF gch <> ch _ORELSE (ANS_CELLS(c, r).fg AND &HFFFFFF) <> (ANS_PAL(sgr_idx%(fg)) AND &HFFFFFF) THEN
+                bad = bad + 1
+            END IF
+            IF bad = 1 _ANDALSO LEN(firstBad) = 0 THEN firstBad = "frame" + STR$(f) + " cell" + STR$(c) + "," + STR$(r) + " want" + STR$(ch) + STR$(fg) + STR$(bg) + " got" + STR$(gch) + " " + HEX$(ANS_CELLS(c, r).fg AND &HFFFFFF) + " " + HEX$(ANS_CELLS(c, r).bg AND &HFFFFFF)
+        NEXT c
+    NEXT r
+    screen_bad& = bad
+END FUNCTION
+
+''
+' Decoded screen i (ANS_SNAP, 80 x 50) into ANS_CELLS.
+SUB load_snap (i AS LONG)
+    DIM c AS INTEGER, r AS INTEGER, p AS LONG
+    REDIM ANS_CELLS(0 TO ANS_SNAP_W - 1, 0 TO ANS_SNAP_H - 1) AS ANS_CELL
+    p = 1
+    FOR r = 0 TO ANS_SNAP_H - 1
+        FOR c = 0 TO ANS_SNAP_W - 1
+            ANS_CELLS(c, r).ch = ASC(ANS_SNAP(i), p)
+            ANS_CELLS(c, r).fg = _CV(_UNSIGNED LONG, MID$(ANS_SNAP(i), p + 1, 4))
+            ANS_CELLS(c, r).bg = _CV(_UNSIGNED LONG, MID$(ANS_SNAP(i), p + 5, 4))
+            p = p + ANS_SNAP_CELL
+        NEXT c
+    NEXT r
+END SUB
+
+''
+' IMPORT ANSIMATION: stream s (the frames loaded in ANSM_F / ANSM_HOLD) decoded
+' must show, tick by tick, the frame the encoder held there.
+SUB decode_check (label AS STRING, s AS STRING, byPause AS INTEGER, baud AS LONG, fps AS INTEGER)
+    DIM f AS INTEGER, d AS LONG, t AS LONG, tf AS LONG, td AS LONG, bad AS LONG, firstBad AS STRING, origT AS LONG, decT AS LONG
+    IF ANSM_decode&(s, byPause, baud, fps, 0, 80, 50, TRUE) < 1 THEN check "decode " + label, "no frames", "frames": EXIT SUB
+    FOR f = 1 TO ANSM.n: origT = origT + _MAX(1, ANSM_HOLD(f)): NEXT f
+    FOR d = 1 TO ANSM_DN: decT = decT + ANSM_DH(d): NEXT d
+    check "decode " + label + ": ticks", STR$(decT), STR$(origT)
+    f = 1: d = 1: tf = 0: td = 0
+    FOR t = 1 TO _MIN(origT, decT)
+        IF t > tf + _MAX(1, ANSM_HOLD(f)) THEN tf = tf + _MAX(1, ANSM_HOLD(f)): f = f + 1
+        IF t > td + ANSM_DH(d) THEN td = td + ANSM_DH(d): d = d + 1
+        load_snap ANSM_DS(d)
+        bad = bad + screen_bad&(f, firstBad)
+        IF bad THEN firstBad = "tick" + STR$(t) + ": " + firstBad: EXIT FOR
+    NEXT t
+    check "decode " + label + " (" + firstBad + ")", STR$(bad), STR$(0)
 END SUB
 
 FUNCTION qq$ (t AS STRING)

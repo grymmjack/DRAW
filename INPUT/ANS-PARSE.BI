@@ -37,4 +37,22 @@ DIM SHARED ANS_PARSE_ROW_CAP  AS INTEGER ' > 0: parsers stop after this many row
 ' as before); on to read a stream up to a point - the ansimation round trip.
 DIM SHARED ANS_PARSE_CLEAR    AS INTEGER
 
+' Snapshots (IMPORT ANSIMATION, TOOLS/ANSIMATE ANSM_decode%): with ANS_SNAP_N > 0
+' the screen's top ANS_SNAP_W x ANS_SNAP_H cells are recorded once the stream
+' has been read past each cut ANS_SNAP_AT(k) (byte offsets, ascending; a cut
+' inside an escape sequence takes the screen after it). A screen is kept only
+' when it differs from the last one kept: ANS_SNAP_OF(k) = cut k's screen in
+' ANS_SNAP (0 = past ANS_SNAP_MAX). A screen is ANS_SNAP_CELL bytes a cell:
+' the glyph (0 = never written), fg, bg (_MK$(_UNSIGNED LONG): RGB, as ANS_CELLS).
+CONST ANS_SNAP_CELL = 9
+REDIM SHARED ANS_SNAP_AT(1 TO 1) AS LONG
+REDIM SHARED ANS_SNAP_OF(1 TO 1) AS LONG
+REDIM SHARED ANS_SNAP(1 TO 1) AS STRING
+DIM SHARED ANS_SNAP_N AS LONG     ' cuts (0 = no snapshots: a plain parse)
+DIM SHARED ANS_SNAP_W AS INTEGER  ' the screen recorded: columns ...
+DIM SHARED ANS_SNAP_H AS INTEGER  ' ... and rows
+DIM SHARED ANS_SNAP_MAX AS LONG   ' keep at most this many screens (0 = no cap)
+DIM SHARED ANS_SNAP_COUNT AS LONG ' screens kept
+DIM SHARED ANS_SNAP_ROWS AS INTEGER ' rows down to the lowest written cell in any kept screen
+
 ANS_palette_init

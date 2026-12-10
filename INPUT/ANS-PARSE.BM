@@ -158,6 +158,7 @@ FUNCTION ANS_parse_stream% (ansData AS STRING, wrapWidth AS INTEGER, iceDefault 
     DIM params   AS STRING
     REDIM prm(0 TO 31) AS INTEGER
     DIM pcount   AS INTEGER
+    DIM snapK    AS LONG
 
     wrap = wrapWidth
     IF wrap < 1 THEN wrap = 80
@@ -172,7 +173,13 @@ FUNCTION ANS_parse_stream% (ansData AS STRING, wrapWidth AS INTEGER, iceDefault 
     n    = LEN(ansData)
     utf8 = ANS_is_utf8%(ansData) ' UTF-8 block/box art -> decode to CP437 glyphs
     i    = 1
+    snapK = 1: ANS_SNAP_COUNT = 0: ANS_SNAP_ROWS = 0
     DO WHILE i <= n
+        DO WHILE snapK <= ANS_SNAP_N ' (snapshots: every cut read past)
+            IF i <= ANS_SNAP_AT(snapK) THEN EXIT DO
+            ANS_snap_take snapK, wrap, curRows
+            snapK = snapK + 1
+        LOOP
         c = ASC(ansData, i)
 
         IF c = 27 THEN ' ESC
@@ -270,12 +277,45 @@ FUNCTION ANS_parse_stream% (ansData AS STRING, wrapWidth AS INTEGER, iceDefault 
             i = i + adv
         END IF
     LOOP
+    DO WHILE snapK <= ANS_SNAP_N ' (cuts past the end: the last screen)
+        ANS_snap_take snapK, wrap, curRows
+        snapK = snapK + 1
+    LOOP
 
     ANS_GRID_COLS = wrap
     ANS_GRID_ROWS = maxY + 1
     IF ANS_GRID_ROWS < 1 THEN ANS_GRID_ROWS = 1
     ANS_parse_stream% = -1
 END FUNCTION
+
+''
+' Snapshot cut k: the screen's top ANS_SNAP_W x ANS_SNAP_H cells (the grid is
+' wrap x curRows; outside it, never written), kept when it differs from the
+' last screen kept (see ANS-PARSE.BI).
+SUB ANS_snap_take (k AS LONG, wrap AS INTEGER, curRows AS INTEGER)
+    DIM sc AS STRING, c AS INTEGER, r AS INTEGER, p AS LONG, low AS INTEGER
+    sc = STRING$(CLNG(ANS_SNAP_W) * ANS_SNAP_H * ANS_SNAP_CELL, 0)
+    FOR r = 0 TO _MIN(ANS_SNAP_H, curRows) - 1
+        p = CLNG(r) * ANS_SNAP_W * ANS_SNAP_CELL + 1
+        FOR c = 0 TO _MIN(ANS_SNAP_W, wrap) - 1
+            IF ANS_CELLS(c, r).ch <> 0 _ORELSE ANS_CELLS(c, r).bg <> 0 THEN
+                MID$(sc, p, ANS_SNAP_CELL) = CHR$(ANS_CELLS(c, r).ch AND 255) + _MK$(_UNSIGNED LONG, ANS_CELLS(c, r).fg) + _MK$(_UNSIGNED LONG, ANS_CELLS(c, r).bg)
+                IF ANS_CELLS(c, r).ch <> 0 THEN low = r + 1
+            END IF
+            p = p + ANS_SNAP_CELL
+        NEXT c
+    NEXT r
+    IF k > UBOUND(ANS_SNAP_OF) THEN REDIM _PRESERVE ANS_SNAP_OF(1 TO ANS_SNAP_N) AS LONG
+    IF ANS_SNAP_COUNT > 0 THEN
+        IF ANS_SNAP(ANS_SNAP_COUNT) = sc THEN ANS_SNAP_OF(k) = ANS_SNAP_COUNT: EXIT SUB
+    END IF
+    IF ANS_SNAP_MAX > 0 _ANDALSO ANS_SNAP_COUNT >= ANS_SNAP_MAX THEN ANS_SNAP_OF(k) = 0: EXIT SUB
+    ANS_SNAP_COUNT = ANS_SNAP_COUNT + 1
+    IF ANS_SNAP_COUNT > UBOUND(ANS_SNAP) THEN REDIM _PRESERVE ANS_SNAP(1 TO ANS_SNAP_COUNT * 2) AS STRING
+    ANS_SNAP(ANS_SNAP_COUNT) = sc
+    ANS_SNAP_OF(k) = ANS_SNAP_COUNT
+    IF low > ANS_SNAP_ROWS THEN ANS_SNAP_ROWS = low
+END SUB
 
 ''
 ' Split a CSI parameter string ("1;31;40") into integers. Empty params = 0.

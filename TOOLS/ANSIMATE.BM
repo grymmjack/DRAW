@@ -518,3 +518,125 @@ FUNCTION ANSM_bas_frame$ (f AS INTEGER, runs AS LONG)
     NEXT r
     ANSM_bas_frame$ = o
 END FUNCTION
+
+''
+' IMPORT ANSIMATION: stream st (SAUCE and anything after its EOF dropped) cut
+' into frames, as ANSM_DS / ANSM_DH / ANSM_DN with the screens in ANS_SNAP
+' (scrW columns x scrH rows from the top left; ANS_SNAP_ROWS = the rows used).
+' byPause: cut at the pauses (ANSM_cuts&), timed by the bytes at baud / fps when
+' baud > 0 (else a tick a frame); else a frame every tick at baud / fps. At most
+' maxFrames frames (ANSM_DCUT when there were more). iceDefault: blink = a
+' bright BG (SAUCE iCE). Returns the frames (0 = nothing drawn).
+FUNCTION ANSM_decode& (st AS STRING, byPause AS INTEGER, baud AS LONG, fps AS INTEGER, maxFrames AS LONG, scrW AS INTEGER, scrH AS INTEGER, iceDefault AS INTEGER)
+    DIM body AS STRING, bpt AS DOUBLE, n AS LONG, k AS LONG, h AS LONG, prev AS LONG, sc AS LONG, e AS LONG
+    ANSM_DN = 0: ANSM_DCUT = FALSE
+    e = INSTR(st, CHR$(26))
+    IF e > 0 THEN body = LEFT$(st, e - 1) ELSE body = st
+    IF baud > 0 _ANDALSO fps > 0 THEN bpt = baud / 10# / fps
+    IF byPause = FALSE _ANDALSO bpt <= 0 THEN EXIT FUNCTION
+    n = ANSM_cuts&(body, byPause, bpt)
+    IF n < 1 THEN EXIT FUNCTION
+    ANS_SNAP_N = n: ANS_SNAP_W = scrW: ANS_SNAP_H = scrH: ANS_SNAP_MAX = maxFrames
+    REDIM ANS_SNAP_OF(1 TO n) AS LONG
+    REDIM ANS_SNAP(1 TO 16) AS STRING
+    ANS_PARSE_CLEAR = TRUE
+    IF ANS_parse_stream%(body, scrW, iceDefault) = 0 THEN n = 0
+    ANS_PARSE_CLEAR = FALSE: ANS_SNAP_N = 0: ANS_SNAP_MAX = 0
+    REDIM ANSM_DS(1 TO _MAX(1, n)) AS LONG
+    REDIM ANSM_DH(1 TO _MAX(1, n)) AS INTEGER
+    FOR k = 1 TO n
+        sc = ANS_SNAP_OF(k)
+        IF sc = 0 THEN ANSM_DCUT = TRUE: EXIT FOR
+        h = ANSM_CT(k) - prev
+        IF h < 1 THEN h = 1
+        prev = prev + h
+        IF ANSM_DN > 0 THEN ' the same screen as the last frame: held longer
+            IF ANSM_DS(ANSM_DN) = sc THEN
+                DO WHILE h > 0 _ANDALSO ANSM_DH(ANSM_DN) < ANSM_HOLD_MAX
+                    ANSM_DH(ANSM_DN) = ANSM_DH(ANSM_DN) + 1: h = h - 1
+                LOOP
+            END IF
+        END IF
+        DO WHILE h > 0 ' a new frame (or the same screen again past the longest hold)
+            IF ANSM_DN >= maxFrames _ANDALSO maxFrames > 0 THEN ANSM_DCUT = TRUE: EXIT FOR
+            ANSM_DN = ANSM_DN + 1
+            ANSM_DS(ANSM_DN) = sc
+            ANSM_DH(ANSM_DN) = _MIN(h, ANSM_HOLD_MAX)
+            h = h - ANSM_DH(ANSM_DN)
+        LOOP
+    NEXT k
+    ANSM_decode& = ANSM_DN
+END FUNCTION
+
+''
+' Where to cut stream body into frames: ANS_SNAP_AT(k) (the byte a frame's
+' screen is read up to) and ANSM_CT(k) (its end in ticks). byPause: after each
+' ESC[s / ESC[u padding run that follows something printed (a run with nothing
+' printed since makes the last frame longer), and before an ESC[2J that follows
+' something printed; ticks = the bytes up to the run's end / bpt (bpt = 0: one
+' a frame). Else every bpt bytes, a tick each. Returns the cuts.
+FUNCTION ANSM_cuts& (body AS STRING, byPause AS INTEGER, bpt AS DOUBLE)
+    DIM nb AS LONG, i AS LONG, j AS LONG, c AS INTEGER, fb AS INTEGER, cnt AS LONG, printed AS INTEGER, sq AS STRING, t AS LONG
+    nb = LEN(body)
+    REDIM ANS_SNAP_AT(1 TO 64) AS LONG
+    REDIM ANSM_CT(1 TO 64) AS LONG
+    IF byPause = FALSE THEN
+        IF bpt <= 0 THEN EXIT FUNCTION
+        DO
+            t = t + 1
+            j = CLNG(t * bpt)
+            IF j > nb THEN j = nb
+            ANSM_cut_add cnt, j, t
+            IF j >= nb THEN EXIT DO
+        LOOP
+        ANSM_cuts& = cnt
+        EXIT FUNCTION
+    END IF
+    i = 1
+    DO WHILE i <= nb
+        c = ASC(body, i)
+        IF c = 27 THEN
+            IF i < nb _ANDALSO ASC(body, i + 1) = 91 THEN ' CSI: its parameters and final byte
+                j = i + 2
+                DO WHILE j <= nb
+                    fb = ASC(body, j)
+                    IF fb >= 64 _ANDALSO fb <= 126 THEN EXIT DO
+                    j = j + 1
+                LOOP
+                IF j > nb THEN EXIT DO
+                sq = MID$(body, i + 2, j - i - 1)
+                IF sq = "s" _ORELSE sq = "u" THEN
+                    IF printed THEN
+                        ANSM_cut_add cnt, j, ANSM_tick&(j, bpt, cnt + 1): printed = FALSE
+                    ELSEIF cnt > 0 THEN ' nothing new: the last frame stays up longer
+                        ANS_SNAP_AT(cnt) = j: ANSM_CT(cnt) = ANSM_tick&(j, bpt, cnt)
+                    END IF
+                ELSEIF sq = "2J" _ANDALSO printed THEN
+                    ANSM_cut_add cnt, i - 1, ANSM_tick&(i - 1, bpt, cnt + 1): printed = FALSE
+                END IF
+                i = j + 1
+            ELSE
+                i = i + 1
+            END IF
+        ELSE
+            IF c >= 32 THEN printed = TRUE
+            i = i + 1
+        END IF
+    LOOP
+    IF printed THEN ANSM_cut_add cnt, nb, ANSM_tick&(nb, bpt, cnt + 1)
+    ANSM_cuts& = cnt
+END FUNCTION
+
+' (a cut's time: bytes / bpt, rounded; no bpt: the cut's number)
+FUNCTION ANSM_tick& (b AS LONG, bpt AS DOUBLE, k AS LONG)
+    IF bpt > 0 THEN ANSM_tick& = CLNG(b / bpt) ELSE ANSM_tick& = k
+END FUNCTION
+
+SUB ANSM_cut_add (cnt AS LONG, at AS LONG, t AS LONG)
+    cnt = cnt + 1
+    IF cnt > UBOUND(ANS_SNAP_AT) THEN
+        REDIM _PRESERVE ANS_SNAP_AT(1 TO cnt * 2) AS LONG
+        REDIM _PRESERVE ANSM_CT(1 TO cnt * 2) AS LONG
+    END IF
+    ANS_SNAP_AT(cnt) = at: ANSM_CT(cnt) = t
+END SUB

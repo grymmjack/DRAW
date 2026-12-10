@@ -197,3 +197,175 @@ FUNCTION ANSMX_batch% (path AS STRING)
     END SELECT
     ANSMX_batch% = ANSMX_write%(s, path, fmt)
 END FUNCTION
+
+''
+' ANIM > IMPORT ANSIMATION...: the unsaved-changes question, a file, the
+' dialog (how to cut it), then a new document of its frames.
+SUB ANSMI_action
+    DIM fn AS STRING, default_path AS STRING, ans AS LONG
+    IF CANVAS_DIRTY% THEN
+        POINTER_hide_for_dialog
+        ans = DRAW_message_box%("Import ANSIMATION", "You have unsaved changes. Continue without saving?", MB_BTN_YES_NO, MB_ICON_WARNING)
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog FALSE
+        IF ans <> MB_RESULT_1 THEN EXIT SUB
+    END IF
+    IF CFG.LAST_DIR_OPEN$ <> "" THEN
+        default_path = CFG.LAST_DIR_OPEN$ + "/"
+    ELSEIF LAST_DIRECTORY$ <> "" THEN
+        default_path = LAST_DIRECTORY$ + "/"
+    END IF
+    POINTER_hide_for_dialog
+    fn = DRAW_open_file$("Import ANSIMATION (an animated .ans)", default_path, "ANSI|*.ans|*.ice|*.asc|*.txt|All Files|*.*", 0)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF fn = "" THEN EXIT SUB
+    CFG.LAST_DIR_OPEN$ = CONFIG_extract_dir$(fn)
+    LAST_DIRECTORY$ = CFG.LAST_DIR_OPEN$
+    CONFIG_save
+    IF ANSMI_load%(fn) = FALSE THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT ANSIMATION", "Could not read this file:" + CHR$(10) + fn
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    IF ANSID_dialog% = FALSE THEN EXIT SUB
+    IF ANSMI_decode&(ANSID_PAUSE, ANSID_BAUD, ANSID_FPS) < 1 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT ANSIMATION", "Nothing is drawn in this file."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    IF ANSMI_build%(ANSID_FPS) THEN SOUND_play SND_NEW_FILE
+END SUB
+
+''
+' Read fn into ANSMI (the stream, its SAUCE: size, iCE, 8x8 font). FALSE =
+' empty / unreadable.
+FUNCTION ANSMI_load% (fn AS STRING)
+    DIM raw AS STRING, content AS STRING, w AS INTEGER, ice AS INTEGER, f8 AS INTEGER, rec AS STRING
+    raw = ANS_read_file$(fn)
+    IF LEN(raw) = 0 THEN EXIT FUNCTION
+    ANS_read_sauce raw, content, w, ice, f8
+    ANSMI.path = fn: ANSMI.content = content
+    ANSMI.ice = (ice <> 0): ANSMI.cellH = _IIF(f8, 8, 16)
+    ANSMI.sCols = 0: ANSMI.sRows = 0
+    IF LEN(raw) >= 128 THEN
+        rec = RIGHT$(raw, 128)
+        IF LEFT$(rec, 7) = "SAUCE00" THEN ANSMI.sCols = CVI(MID$(rec, 97, 2)): ANSMI.sRows = CVI(MID$(rec, 99, 2))
+    END IF
+    ANSMI.hasPads = INSTR(content, CHR$(27) + "[s") > 0 _ORELSE INSTR(content, CHR$(27) + "[u") > 0
+    ANSMI.n = 0
+    ANSMI_load% = TRUE
+END FUNCTION
+
+''
+' How many fc x fr character frames a sheet holds (ANSMI_SHEET_MAX px square,
+' the TEXTMODE grid's columns / rows, ANIM_MAX_FRAMES).
+FUNCTION ANSMI_cap& (fc AS INTEGER, fr AS INTEGER)
+    DIM sc AS LONG, sr AS LONG
+    sc = _MIN(TM_MAX_COLS \ fc, ANSMI_SHEET_MAX \ (fc * 8))
+    sr = _MIN(TM_MAX_ROWS \ fr, ANSMI_SHEET_MAX \ (fr * ANSMI.cellH))
+    ANSMI_cap& = _MIN(sc * sr, ANIM_MAX_FRAMES)
+END FUNCTION
+
+''
+' Decode the loaded stream (ANSM_decode%): the frame size (SAUCE's when it fits
+' a screen, else 80 columns x 25 rows - 50 when it draws below row 25), at most
+' a sheet of frames. Sets ANSMI.fc / fr / n / cap / secs; returns the frames.
+FUNCTION ANSMI_decode& (byPause AS INTEGER, baud AS LONG, fps AS INTEGER)
+    DIM n AS LONG, k AS LONG, ticks AS LONG
+    ANSMI.fc = 80: IF ANSMI.sCols >= 1 _ANDALSO ANSMI.sCols <= 80 THEN ANSMI.fc = ANSMI.sCols
+    ANSMI.fr = 25: IF ANSMI.sRows >= 1 _ANDALSO ANSMI.sRows <= 50 THEN ANSMI.fr = ANSMI.sRows
+    ANSMI.cap = ANSMI_cap&(ANSMI.fc, ANSMI.fr)
+    n = ANSM_decode&(ANSMI.content, byPause, baud, fps, ANSMI.cap, 80, 50, ANSMI.ice)
+    IF n > 0 _ANDALSO (ANSMI.sRows < 1 _ORELSE ANSMI.sRows > 50) _ANDALSO ANS_SNAP_ROWS > 25 THEN
+        ANSMI.fr = 50: ANSMI.cap = ANSMI_cap&(ANSMI.fc, ANSMI.fr)
+        IF n > ANSMI.cap THEN n = ANSM_decode&(ANSMI.content, byPause, baud, fps, ANSMI.cap, 80, 50, ANSMI.ice)
+    END IF
+    FOR k = 1 TO n: ticks = ticks + ANSM_DH(k): NEXT k
+    ANSMI.n = n
+    ANSMI.secs = 0: IF fps > 0 THEN ANSMI.secs = ticks / fps
+    ANSMI_decode& = n
+END FUNCTION
+
+''
+' The decoded frames as a new document: a sheet of them on one TEXTMODE layer
+' (as close to square as fits), the frames + holds + fps. TRUE when made.
+FUNCTION ANSMI_build% (fps AS INTEGER)
+    DIM fc AS INTEGER, fr AS INTEGER, fw AS LONG, fh AS LONG, sc AS LONG, sr AS LONG, n AS LONG, k AS LONG
+    DIM li AS INTEGER, s AS INTEGER, cells AS STRING, sn AS STRING, c AS INTEGER, r AS INTEGER, p AS LONG, q AS LONG
+    DIM gc AS LONG, gr AS LONG, fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, bgI AS INTEGER, bright AS INTEGER, nm AS STRING
+    n = ANSMI.n: fc = ANSMI.fc: fr = ANSMI.fr
+    IF n < 1 THEN EXIT FUNCTION
+    fw = CLNG(fc) * 8: fh = CLNG(fr) * ANSMI.cellH
+    sc = INT(SQR(n) + .999999)
+    sc = _MIN(sc, _MIN(TM_MAX_COLS \ fc, ANSMI_SHEET_MAX \ fw))
+    IF sc < 1 THEN sc = 1
+    sr = (n + sc - 1) \ sc
+    IF sr * fh > ANSMI_SHEET_MAX _ORELSE sr * fr > TM_MAX_ROWS THEN EXIT FUNCTION ' (ANSMI_cap& kept n inside)
+    IF TEXT.ACTIVE THEN TEXT_commit
+    DRW_create_canvas_at_size CINT(sc * fw), CINT(sr * fh)
+    li = LAYERS_new_text%(0, 0)
+    IF li < 1 THEN _LOGWARN "ANSMI_build: no layer": EXIT FUNCTION
+    s = LAYERS(li).textDataIdx%
+    nm = MID$(ANSMI.path, _MAX(_INSTRREV(ANSMI.path, "/"), _INSTRREV(ANSMI.path, "\")) + 1)
+    LAYERS(li).label = nm
+    TM_on s, CINT(sc * fc), CINT(sr * fr), 8, ANSMI.cellH, TM_KIND_ANSI
+    IF ANSMI.cellH = 8 THEN TM_FONT(s) = TM_fontsel_name$(TM_FONTSEL_8) ELSE TM_FONT(s) = TM_fontsel_name$(TM_FONTSEL_16)
+    TM(s).fontIdx = -1
+    TM_sauce_read s, ANS_read_file$(ANSMI.path)
+    gc = sc * fc: gr = sr * fr
+    cells = SPACE$(gc * gr * TM_CELL_BYTES)
+    FOR p = 1 TO LEN(cells) STEP TM_CELL_BYTES: MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(32, 7, 0, 0): NEXT p
+    FOR k = 1 TO n
+        sn = ANS_SNAP(ANSM_DS(k))
+        FOR r = 0 TO fr - 1
+            q = (CLNG(r) * ANS_SNAP_W) * ANS_SNAP_CELL + 1
+            p = (((((k - 1) \ sc) * fr + r) * gc) + ((k - 1) MOD sc) * fc) * TM_CELL_BYTES + 1
+            FOR c = 0 TO fc - 1
+                fg = _CV(_UNSIGNED LONG, MID$(sn, q + 1, 4)): bg = _CV(_UNSIGNED LONG, MID$(sn, q + 5, 4))
+                bgI = TM_nearest%(s, bg): IF bgI >= 8 THEN bright = TRUE
+                MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(ASC(sn, q), TM_nearest%(s, fg), bgI, 0)
+                p = p + TM_CELL_BYTES: q = q + ANS_SNAP_CELL
+            NEXT c
+        NEXT r
+    NEXT k
+    TM_CELLS(s) = cells
+    TM(s).ice = ANSMI.ice _ORELSE bright
+    TM(s).nineCol = FALSE ' (frames are whole 8 px cells)
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s
+    IF ANIM_set_layout%(CINT(fw), CINT(fh), 0, 0) = FALSE THEN _LOGWARN "ANSMI_build: the frames do not fit": EXIT FUNCTION
+    ANIM.count = n: ANIM.wanted = n: ANIM.current = 1
+    ANIM_set_fps _MAX(1, fps)
+    FOR k = 1 TO n: ANIM_set_hold CINT(k), ANSM_DH(k): NEXT k
+    CANVAS_DIRTY% = FALSE
+    BLEND_invalidate_cache
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+    STATUS_flash "Import ANSIMATION:" + STR$(n) + " frames of" + STR$(fc) + " x" + STR$(fr) + " at" + STR$(ANIM.fps) + " FPS" + _IIF(ANSM_DCUT, " (the first that fit a sheet)", "")
+    _LOGINFO "ANSMI_build: " + ANSMI.path + " ->" + STR$(n) + " frames of" + STR$(fc) + " x" + STR$(fr) + ", sheet" + STR$(sc) + " x" + STR$(sr) + _IIF(ANSM_DCUT, " (cut)", "")
+    IF LEN(DOCK_DUMP_PATH) THEN ANSMI_qa_write
+    IF ANSM_DCUT THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT ANSIMATION", "The file has more frames than a sheet holds: the first" + STR$(n) + " (" + ANSM_secs_str$(ANSMI.secs) + " s) came in. A lower FPS fits more of it."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+    END IF
+    ANSMI_build% = TRUE
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.ansimi - ANSMI frames cols rows cellH cut, ANSMIH the
+' holds.
+SUB ANSMI_qa_write
+    DIM f AS INTEGER, k AS LONG, h AS STRING
+    FOR k = 1 TO ANSMI.n: h = h + STR$(ANSM_DH(k)): NEXT k
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".ansimi" FOR OUTPUT AS #f
+    PRINT #f, "ANSMI" + DOCK_n$(ANSMI.n) + DOCK_n$(ANSMI.fc) + DOCK_n$(ANSMI.fr) + DOCK_n$(ANSMI.cellH) + DOCK_n$(-(ANSM_DCUT <> 0))
+    PRINT #f, "ANSMIH" + h
+    CLOSE #f
+END SUB
