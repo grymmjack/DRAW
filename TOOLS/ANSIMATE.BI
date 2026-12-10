@@ -74,3 +74,10 @@ REDIM SHARED ANSM_DH(1 TO 1) AS INTEGER  ' ... and its hold in ticks (<= ANSM_HO
 DIM SHARED ANSM_DN AS LONG               ' decoded frames
 DIM SHARED ANSM_DCUT AS INTEGER          ' TRUE: the stream had more frames than asked for
 CONST ANSM_HOLD_MAX = 99                 ' a frame's longest hold (ANIM_HOLD_MAX); longer = the same screen again
+CONST ANSM_TAKE_HEAD = 12                ' a take event's head: ms, cursor col / row, changes (TOOLS/TEXTMODE.BI TAKE_*)
+CONST ANSM_TAKE_CH = 4 + TM_CELL_BYTES   ' a take change: the cell index + the new cell
+CONST ANSM_TIME_REAL = 0                 ' EXPORT TAKE timing: the recorded gaps
+CONST ANSM_TIME_CAPPED = 1               ' ... a gap longer than the cap is the cap
+CONST ANSM_TIME_EVEN = 2                 ' ... the same time for every event
+DIM SHARED ANSM_TCUT AS INTEGER          ' ANSM_take_frames&: the take had more frames than asked for
+DIM SHARED ANSM_TUSED AS LONG            ' ... the events in the frames

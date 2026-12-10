@@ -67,6 +67,25 @@ DIM SHARED TM_FONT(1 TO TM_POOL) AS STRING   ' FONT_LIST display name ("QB64 8x1
 DIM SHARED TM_SAUCE(1 TO TM_POOL) AS STRING  ' the SAUCE record as fields (TM_sauce_get$ / _set)
 DIM SHARED TM_LAST_EXPORT(1 TO TM_POOL) AS STRING ' where [EXPORT] last wrote it: [EDITOR...] opens that file (TOOLS/TEXTMODE-IO)
 DIM SHARED TM_PAL(1 TO TM_POOL, 0 TO TM_PAL_N - 1) AS _UNSIGNED LONG
+' RECORD TAKE (TOOLS/TAKE, PLANS/ANSIMATION.md part 3): the layer's edits logged
+' with their times. Kept with the grid (TM_on / TM_off clear it). An event in
+' TAKE_EV: MKL$ ms, MKI$ cursor col, MKI$ row, MKL$ cells changed, then each
+' change MKL$ cell index (from 0, row-major) + the new cell (TM_CELL_BYTES).
+TYPE TAKE_OBJ
+    rec  AS INTEGER ' recording now
+    t0   AS DOUBLE  ' TIMER(.001) its clock counts from (less the time already in it)
+    ms   AS LONG    ' its length (ms) when it last stopped
+    cols AS INTEGER ' the grid it was recorded on (another size ends it)
+    rows AS INTEGER
+    n    AS LONG    ' events
+    bytes AS LONG   ' TAKE_EV's length in use (it grows in steps)
+    curC AS INTEGER ' the cursor last logged
+    curR AS INTEGER
+END TYPE
+DIM SHARED TAKE(1 TO TM_POOL) AS TAKE_OBJ
+DIM SHARED TAKE_START(1 TO TM_POOL) AS STRING  ' the cells when the take began
+DIM SHARED TAKE_EV(1 TO TM_POOL) AS STRING     ' its events (LEFT$(.., TAKE(s).bytes))
+DIM SHARED TAKE_SHADOW(1 TO TM_POOL) AS STRING ' the cells as last logged (while recording)
 ' Half-blocks (R4-32, Moebius's half-block mode): a cell as two "pixels", top
 ' and bottom. The glyphs that draw them: TM_HB_UP (top half inked), TM_HB_DN,
 ' TM_HB_FULL - CP437 223 / 220 / 219 (TM_on); a PETSCII font's own codes are

@@ -640,3 +640,180 @@ SUB ANSM_cut_add (cnt AS LONG, at AS LONG, t AS LONG)
     END IF
     ANS_SNAP_AT(cnt) = at: ANSM_CT(cnt) = t
 END SUB
+
+' -----------------------------------------------------------------------------
+' RECORD TAKE (PLANS/ANSIMATION.md part 3): a take is the cells when it began
+' plus events (TOOLS/TEXTMODE.BI TAKE_*: MKL$ ms, MKI$ cursor col / row, MKL$
+' changes, then MKL$ cell index + the new cell for each). Pure helpers.
+' -----------------------------------------------------------------------------
+
+''
+' The cells of b that differ from a (TM cells, both the same size; rowBytes a
+' row - whole rows are compared first) as take changes; n = how many.
+FUNCTION ANSM_cells_diff$ (a AS STRING, b AS STRING, rowBytes AS LONG, n AS LONG)
+    DIM acc AS STRING, r AS LONG, rows AS LONG, p AS LONG, q AS LONG
+    n = 0
+    IF LEN(a) <> LEN(b) _ORELSE rowBytes < TM_CELL_BYTES THEN EXIT FUNCTION
+    rows = LEN(b) \ rowBytes
+    FOR r = 0 TO rows - 1
+        p = r * rowBytes + 1
+        IF MID$(a, p, rowBytes) <> MID$(b, p, rowBytes) THEN
+            FOR q = p TO p + rowBytes - 1 STEP TM_CELL_BYTES
+                IF MID$(a, q, TM_CELL_BYTES) <> MID$(b, q, TM_CELL_BYTES) THEN
+                    acc = acc + MKL$((q - 1) \ TM_CELL_BYTES) + MID$(b, q, TM_CELL_BYTES)
+                    n = n + 1
+                END IF
+            NEXT q
+        END IF
+    NEXT r
+    ANSM_cells_diff$ = acc
+END FUNCTION
+
+''
+' One take event: at ms, the cursor at (c, r), n changes (ANSM_cells_diff$).
+FUNCTION ANSM_take_event$ (ms AS LONG, c AS INTEGER, r AS INTEGER, n AS LONG, changes AS STRING)
+    ANSM_take_event$ = MKL$(ms) + MKI$(c) + MKI$(r) + MKL$(n) + changes
+END FUNCTION
+
+' (the event at byte p of ev: its time)
+FUNCTION ANSM_take_ms& (ev AS STRING, p AS LONG)
+    ANSM_take_ms& = CVL(MID$(ev, p, 4))
+END FUNCTION
+
+''
+' Apply the event at byte p of ev (used up to evLen) to cells; returns the
+' next event's byte (> evLen: none left; 0: ev is broken there).
+FUNCTION ANSM_take_apply& (cells AS STRING, ev AS STRING, evLen AS LONG, p AS LONG)
+    DIM n AS LONG, k AS LONG, q AS LONG, idx AS LONG
+    IF p < 1 _ORELSE p + ANSM_TAKE_HEAD - 1 > evLen THEN EXIT FUNCTION
+    n = CVL(MID$(ev, p + 8, 4))
+    q = p + ANSM_TAKE_HEAD
+    IF n < 0 _ORELSE q + n * ANSM_TAKE_CH - 1 > evLen THEN EXIT FUNCTION
+    FOR k = 1 TO n
+        idx = CVL(MID$(ev, q, 4))
+        IF idx >= 0 _ANDALSO (idx + 1) * TM_CELL_BYTES <= LEN(cells) THEN MID$(cells, idx * TM_CELL_BYTES + 1, TM_CELL_BYTES) = MID$(ev, q + 4, TM_CELL_BYTES)
+        q = q + ANSM_TAKE_CH
+    NEXT k
+    ANSM_take_apply& = q
+END FUNCTION
+
+''
+' The cells a take shows at its end: start with every event applied. ok =
+' FALSE when the events are broken (the cells as far as they went).
+FUNCTION ANSM_take_end$ (start AS STRING, ev AS STRING, evLen AS LONG, ok AS INTEGER)
+    DIM cells AS STRING, p AS LONG
+    cells = start: p = 1: ok = TRUE
+    DO WHILE p <= evLen
+        p = ANSM_take_apply&(cells, ev, evLen, p)
+        IF p = 0 THEN ok = FALSE: EXIT DO
+    LOOP
+    ANSM_take_end$ = cells
+END FUNCTION
+
+''
+' A take as a "TK01" block (saved after its layer's TM02 grid in a .draw):
+' MKI$ cols, rows, MKL$ ms, events, start length + start, events length +
+' events (the first evLen bytes of ev).
+FUNCTION ANSM_take_pack$ (cols AS INTEGER, rows AS INTEGER, ms AS LONG, n AS LONG, start AS STRING, ev AS STRING, evLen AS LONG)
+    ANSM_take_pack$ = "TK01" + MKI$(cols) + MKI$(rows) + MKL$(ms) + MKL$(n) + MKL$(LEN(start)) + start + MKL$(evLen) + LEFT$(ev, evLen)
+END FUNCTION
+
+''
+' Read a "TK01" block at byte p of d. Returns the byte after it, or 0 (none
+' there, or damaged: a start that is not cols x rows cells, an event cut
+' short, a count that does not match).
+FUNCTION ANSM_take_unpack& (d AS STRING, p AS LONG, cols AS INTEGER, rows AS INTEGER, ms AS LONG, n AS LONG, start AS STRING, ev AS STRING)
+    DIM q AS LONG, ln AS LONG, k AS LONG, e AS LONG, noCells AS STRING
+    IF p < 1 _ORELSE p + 4 + 12 + 4 > LEN(d) + 1 THEN EXIT FUNCTION
+    IF MID$(d, p, 4) <> "TK01" THEN EXIT FUNCTION
+    q = p + 4
+    cols = CVI(MID$(d, q, 2)): rows = CVI(MID$(d, q + 2, 2)): ms = CVL(MID$(d, q + 4, 4)): n = CVL(MID$(d, q + 8, 4)): q = q + 12
+    IF cols < 1 _ORELSE rows < 1 _ORELSE ms < 0 _ORELSE n < 0 THEN EXIT FUNCTION
+    ln = CVL(MID$(d, q, 4)): q = q + 4
+    IF ln <> CLNG(cols) * rows * TM_CELL_BYTES _ORELSE q + ln + 4 > LEN(d) + 1 THEN EXIT FUNCTION
+    start = MID$(d, q, ln): q = q + ln
+    ln = CVL(MID$(d, q, 4)): q = q + 4
+    IF ln < 0 _ORELSE q + ln > LEN(d) + 1 THEN EXIT FUNCTION
+    ev = MID$(d, q, ln): q = q + ln
+    ' (every event whole, and n of them: applied to no cells)
+    e = 1: k = 0
+    DO WHILE e <= ln
+        e = ANSM_take_apply&(noCells, ev, ln, e)
+        IF e = 0 THEN EXIT FUNCTION
+        k = k + 1
+    LOOP
+    IF k <> n THEN EXIT FUNCTION
+    ANSM_take_unpack& = q
+END FUNCTION
+
+''
+' EXPORT TAKE: load the encoder (ANSM_begin% + ANSM_F / ANSM_HOLD / ANSM.fps)
+' with a take's frames: the screen (its top left, at most 80 x 50) after each
+' event, on fps ticks. timing: ANSM_TIME_REAL (the recorded gaps), _CAPPED (a
+' gap longer than capMs is capMs), _EVEN (evenMs each); then / speed. trim:
+' events before fromMs make the first frame's screen, events after toMs (> 0)
+' are left out. Events on one tick make one frame; a screen that looks the
+' same as the frame before (an event off the frame, a cursor move) only makes
+' that frame longer. Frame 1 is the screen as the take began (or at fromMs),
+' the last holds a second. At most maxFrames (ANSM_TCUT: there were more).
+' Returns the frames (0: nothing, or the take is broken); ANSM_TUSED = the
+' events in them.
+FUNCTION ANSM_take_frames& (start AS STRING, ev AS STRING, evLen AS LONG, cols AS INTEGER, rows AS INTEGER, timing AS INTEGER, capMs AS LONG, evenMs AS LONG, speed AS DOUBLE, fromMs AS LONG, toMs AS LONG, fps AS INTEGER, maxFrames AS LONG)
+    DIM cells AS STRING, img AS STRING, last AS STRING, p AS LONG, q AS LONG, t AS LONG, tPrev AS LONG
+    DIM gap AS DOUBLE, tt AS DOUBLE, sp AS DOUBLE, tick AS LONG, cur AS LONG, n AS LONG, pass AS INTEGER
+    DIM fc AS INTEGER, fr AS INTEGER, rate AS INTEGER
+    ANSM_TCUT = FALSE: ANSM_TUSED = 0
+    IF cols < 1 _ORELSE rows < 1 _ORELSE LEN(start) <> CLNG(cols) * rows * TM_CELL_BYTES THEN EXIT FUNCTION
+    fc = _MIN(cols, ANSM_SCR_W): fr = _MIN(rows, 50)
+    rate = _MAX(1, fps): sp = speed: IF sp <= 0 THEN sp = 1
+    FOR pass = 1 TO 2
+        cells = start: p = 1: ANSM_TUSED = 0
+        DO WHILE p <= evLen ' (before the trim: the first frame's screen)
+            IF ANSM_take_ms&(ev, p) >= fromMs THEN EXIT DO
+            p = ANSM_take_apply&(cells, ev, evLen, p): IF p = 0 THEN EXIT FUNCTION
+        LOOP
+        img = ANSM_take_crop$(cells, cols, fc, fr)
+        n = 1: cur = 0: last = img: tPrev = fromMs: tt = 0
+        IF pass = 2 THEN ANSM_F(1) = img
+        DO WHILE p <= evLen
+            t = ANSM_take_ms&(ev, p)
+            IF toMs > 0 _ANDALSO t > toMs THEN EXIT DO
+            q = ANSM_take_apply&(cells, ev, evLen, p): IF q = 0 THEN EXIT DO
+            p = q: ANSM_TUSED = ANSM_TUSED + 1
+            gap = t - tPrev: IF gap < 0 THEN gap = 0
+            tPrev = t
+            IF timing = ANSM_TIME_CAPPED _ANDALSO capMs > 0 _ANDALSO gap > capMs THEN gap = capMs
+            IF timing = ANSM_TIME_EVEN THEN gap = _MAX(0, evenMs)
+            tt = tt + gap / sp
+            img = ANSM_take_crop$(cells, cols, fc, fr)
+            IF img = last THEN _CONTINUE
+            tick = CLNG(tt * rate / 1000#): IF tick < 1 THEN tick = 1
+            IF tick > cur THEN
+                IF n >= maxFrames THEN ANSM_TCUT = TRUE: ANSM_TUSED = ANSM_TUSED - 1: EXIT DO
+                IF pass = 2 THEN ANSM_HOLD(n) = _MIN(tick - cur, 32767)
+                n = n + 1: cur = tick
+            END IF
+            IF pass = 2 THEN ANSM_F(n) = img
+            last = img
+        LOOP
+        IF pass = 1 THEN
+            IF n > 32767 THEN EXIT FUNCTION
+            IF ANSM_begin%(fc, fr, CINT(n)) = FALSE THEN EXIT FUNCTION
+        END IF
+    NEXT pass
+    ANSM_HOLD(n) = rate
+    ANSM.fps = rate
+    ANSM_take_frames& = n
+END FUNCTION
+
+' (the top left fc x fr cells of a grid cols wide)
+FUNCTION ANSM_take_crop$ (cells AS STRING, cols AS INTEGER, fc AS INTEGER, fr AS INTEGER)
+    DIM o AS STRING, r AS LONG, w AS LONG
+    IF fc = cols _ANDALSO CLNG(fc) * fr * TM_CELL_BYTES = LEN(cells) THEN ANSM_take_crop$ = cells: EXIT FUNCTION
+    w = CLNG(fc) * TM_CELL_BYTES
+    o = SPACE$(w * fr)
+    FOR r = 0 TO fr - 1
+        MID$(o, r * w + 1, w) = MID$(cells, r * CLNG(cols) * TM_CELL_BYTES + 1, w)
+    NEXT r
+    ANSM_take_crop$ = o
+END FUNCTION

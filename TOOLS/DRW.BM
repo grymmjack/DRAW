@@ -708,7 +708,9 @@ SUB DRW_save_binary (filename AS STRING)
     ' === TEXTMODE LAYERS (v31+) ===
     ' INTEGER count, then per TEXTMODE text layer: INTEGER layer index (the
     ' sequential one, as above) + LONG byte length + TM_serialize$ (the "TM02"
-    ' grid block, TOOLS/TEXTMODE). The layer's own text data is saved above.
+    ' grid block, TOOLS/TEXTMODE) + its RECORD TAKE, if it has one (TAKE_serialize$:
+    ' a "TK01" block after the grid; a build without takes reads the grid and
+    ' skips the rest). The layer's own text data is saved above.
     DIM tmSaveCount AS INTEGER, tmSi AS INTEGER, tmBlob AS STRING, tmLen AS LONG
     FOR tmSi% = 1 TO MAX_LAYERS
         IF DRW_saves%(tmSi%) = 0 THEN _CONTINUE
@@ -721,7 +723,7 @@ SUB DRW_save_binary (filename AS STRING)
         IF TM_ok%(LAYERS(tmSi%).textDataIdx%) = FALSE THEN _CONTINUE
         tmpInt% = slotToSeq%(tmSi%)
         PUT #fh%, , tmpInt%
-        tmBlob$ = TM_serialize$(LAYERS(tmSi%).textDataIdx%)
+        tmBlob$ = TM_serialize$(LAYERS(tmSi%).textDataIdx%) + TAKE_serialize$(LAYERS(tmSi%).textDataIdx%)
         tmLen& = LEN(tmBlob$)
         PUT #fh%, , tmLen&
         PUT #fh%, , tmBlob$
@@ -1776,7 +1778,7 @@ SUB DRW_load_binary (filename AS STRING)
     ' === TEXTMODE LAYERS (v31+) ===
     ' Each grid onto its text layer (loaded above): a TEXTMODE layer again.
     IF version% >= 31 THEN
-        DIM tmLoadCount AS INTEGER, tmLi AS INTEGER, tmLayer AS INTEGER, tmLoadLen AS LONG, tmLoad AS STRING, tmTd AS INTEGER
+        DIM tmLoadCount AS INTEGER, tmLi AS INTEGER, tmLayer AS INTEGER, tmLoadLen AS LONG, tmLoad AS STRING, tmTd AS INTEGER, tmNextP AS LONG
         GET #fh%, , tmLoadCount%
         FOR tmLi% = 1 TO tmLoadCount%
             GET #fh%, , tmLayer%
@@ -1788,7 +1790,9 @@ SUB DRW_load_binary (filename AS STRING)
                 IF LAYERS(tmLayer%).layerType% = LAYER_TYPE_TEXT THEN
                     tmTd% = LAYERS(tmLayer%).textDataIdx%
                     IF tmTd% >= 1 _ANDALSO tmTd% <= TEXT_LAYER_POOL_SIZE THEN
-                        IF TM_deserialize&(tmTd%, tmLoad$, 1) = 0 THEN _LOGWARN "DRW_load_binary: TEXTMODE grid of layer" + STR$(tmLayer%) + " unreadable"
+                        tmNextP& = TM_deserialize&(tmTd%, tmLoad$, 1)
+                        IF tmNextP& = 0 THEN _LOGWARN "DRW_load_binary: TEXTMODE grid of layer" + STR$(tmLayer%) + " unreadable"
+                        IF tmNextP& > 0 THEN TAKE_deserialize tmTd%, tmLoad$, tmNextP& ' its RECORD TAKE (none: no TK01 after the grid)
                         TM_changed tmTd%, 0, 0, 0, 0, TRUE
                         LAYERS(tmLayer%).contentDirty% = TRUE
                     END IF

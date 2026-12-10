@@ -226,6 +226,8 @@ From the command line: `DRAW art.draw --export-ansim out.ans` (or `.cast` / `.ba
 - **EVERY TICK** makes a frame each tick, as the file looked arriving over a modem at that **BAUD**. Use it for a file with no pauses.
 - **BAUD** and **FPS** turn bytes into time. A screen that stays the same for several ticks becomes one frame with a longer hold. The summary shows the frames and the play time before you import. A sheet holds only so many frames (50 at 80 × 25); for a long file, a lower FPS fits more of it.
 
+**ANIM → TAKE (TEXTMODE) → RECORD TAKE** records a TEXTMODE layer as you draw on it: every change, with its time - letters as you type them, a block, an erase, an undo. A **TAKE** badge on the status bar shows the count (a red dot while recording); click it to stop, and again to go on with the same take. The take is saved with the layer in a `.draw` file, so you can stop, save, come back another day and go on with it. **DELETE TAKE** throws the take away. A take is for playing your drawing back as an animated `.ans`, the way the old BBS art was watched arriving.
+
 ### Converting a picture to text art
 
 Any picture layer (an image, an AI layer, a pasted photo) can become text art: right-click it in the Layers panel and pick **CONVERT TO ANSI...**, **CONVERT TO ASCII...** or **CONVERT TO PETSCII...** (also **Layer → CONVERT TO**, the bottom of the **Image** menu, or the command palette; they are greyed on a layer that is already TEXTMODE). It is the other way from **RASTERIZE TEXT**: the picture stays, and a new TEXTMODE layer is made above it, ready to edit. One Ctrl+Z takes it away again.

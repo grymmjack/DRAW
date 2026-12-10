@@ -194,6 +194,72 @@ check "rows used", STR$(ANS_SNAP_ROWS), STR$(1)
 n = ANSM_decode&(e + "0m" + e + "2J" + e + "s" + e + "u", TRUE, 0, 0, 0, 80, 25, FALSE)
 check "nothing drawn: no frames", STR$(n), STR$(0)
 
+' --- RECORD TAKE: cell diffs as events, replayed ---
+DIM ta AS STRING, tb AS STRING, tc AS STRING, tev AS STRING, tn AS LONG, tp AS LONG, tok AS INTEGER
+ta = TM_fill_cells$(TM_blank_cell$, 8) ' 4 x 2
+tb = ta
+MID$(tb, 1 * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(65, 14, 1, 0)
+MID$(tb, 6 * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(66, 4, 0, 0)
+part = ANSM_cells_diff$(ta, tb, 4 * TM_CELL_BYTES, tn)
+check "take diff: 2 cells", STR$(tn) + STR$(LEN(part)), STR$(2) + STR$(2 * ANSM_TAKE_CH)
+part = ANSM_cells_diff$(tb, tb, 4 * TM_CELL_BYTES, tn) ' (tn read after the call: QB64 may evaluate it first in one expression)
+check "take diff: none", STR$(LEN(part)) + STR$(tn), STR$(0) + STR$(0)
+part = ANSM_cells_diff$(ta, tb, 4 * TM_CELL_BYTES, tn)
+tev = ANSM_take_event$(1234, 1, 0, 2, part) + ANSM_take_event$(2000, 2, 1, 0, "")
+tc = ta
+tp = ANSM_take_apply&(tc, tev, LEN(tev), 1)
+check "take apply: the cells", STR$(tc = tb), STR$(TRUE)
+check "take: the event's time, the next one", STR$(ANSM_take_ms&(tev, 1)) + STR$(ANSM_take_ms&(tev, tp)), STR$(1234) + STR$(2000)
+tp = ANSM_take_apply&(tc, tev, LEN(tev), tp)
+check "take: a cursor-only event changes nothing, then the end", STR$(tc = tb) + STR$(tp > LEN(tev)), STR$(TRUE) + STR$(TRUE)
+check "take: a cut-off event", STR$(ANSM_take_apply&(tc, LEFT$(tev, 20), 20, 1)), STR$(0)
+tok = FALSE
+tc = ANSM_take_end$(ta, tev, LEN(tev), tok)
+check "take end: replayed", STR$(tc = tb) + STR$(tok), STR$(TRUE) + STR$(TRUE)
+tc = ANSM_take_end$(ta, LEFT$(tev, 20), 20, tok)
+check "take end: broken events", STR$(tok), STR$(FALSE)
+
+' --- the take in a .draw: TK01 ---
+DIM tk AS STRING, kc AS INTEGER, kr AS INTEGER, kms AS LONG, kn AS LONG, kst AS STRING, kev AS STRING
+tk = "TM02" + ANSM_take_pack$(4, 2, 5678, 2, ta, tev + "junk", LEN(tev)) + "after"
+tp = ANSM_take_unpack&(tk, 5, kc, kr, kms, kn, kst, kev)
+check "TK01: read back", STR$(kc) + STR$(kr) + STR$(kms) + STR$(kn) + STR$(kst = ta) + STR$(kev = tev), STR$(4) + STR$(2) + STR$(5678) + STR$(2) + STR$(TRUE) + STR$(TRUE)
+check "TK01: the byte after it", MID$(tk, tp), "after"
+check "TK01: none there", STR$(ANSM_take_unpack&(tk, 1, kc, kr, kms, kn, kst, kev)), STR$(0)
+check "TK01: cut short", STR$(ANSM_take_unpack&(LEFT$(tk, LEN(tk) - 10), 5, kc, kr, kms, kn, kst, kev)), STR$(0)
+check "TK01: a wrong count", STR$(ANSM_take_unpack&("TM02" + ANSM_take_pack$(4, 2, 1, 3, ta, tev, LEN(tev)), 5, kc, kr, kms, kn, kst, kev)), STR$(0)
+check "TK01: a start of another size", STR$(ANSM_take_unpack&("TM02" + ANSM_take_pack$(4, 3, 1, 2, ta, tev, LEN(tev)), 5, kc, kr, kms, kn, kst, kev)), STR$(0)
+kev = "x"
+tp = ANSM_take_unpack&(ANSM_take_pack$(4, 2, 0, 0, ta, "", 0), 1, kc, kr, kms, kn, kst, kev) ' (kev read after: QB64's order)
+check "TK01: an empty take", STR$(tp > 0) + STR$(LEN(kev)), STR$(TRUE) + STR$(0)
+
+' --- EXPORT TAKE: a take as frames (ANSM_take_frames&) ---
+' 4 x 2: A at 0 ms, B at 40 (the same tick), C at 2940, a cursor move at 2960, D at 5000
+DIM tf AS STRING, tfn AS LONG, wide AS STRING
+tf = ANSM_take_event$(0, 0, 0, 1, MKL$(0) + TM_make_cell$(65, 7, 0, 0)) + ANSM_take_event$(40, 1, 0, 1, MKL$(1) + TM_make_cell$(66, 7, 0, 0))
+tf = tf + ANSM_take_event$(2940, 2, 0, 1, MKL$(2) + TM_make_cell$(67, 7, 0, 0)) + ANSM_take_event$(2960, 3, 0, 0, "")
+tf = tf + ANSM_take_event$(5000, 3, 0, 1, MKL$(3) + TM_make_cell$(68, 7, 0, 0))
+tfn = ANSM_take_frames&(ta, tf, LEN(tf), 4, 2, ANSM_TIME_REAL, 0, 0, 1, 0, 0, 10, 1000)
+check "take frames REAL: start, AB, ABC, ABCD; holds", STR$(tfn) + take_row$ + holds$(tfn), STR$(4) + " |    |AB  |ABC |ABCD|" + " 1 28 21 10"
+check "... events used, fps, size", STR$(ANSM_TUSED) + STR$(ANSM.fps) + STR$(ANSM.cols) + STR$(ANSM.rows) + STR$(ANSM_TCUT), STR$(5) + STR$(10) + STR$(4) + STR$(2) + STR$(FALSE)
+tfn = ANSM_take_frames&(ta, tf, LEN(tf), 4, 2, ANSM_TIME_CAPPED, 1000, 0, 1, 0, 0, 10, 1000)
+check "take frames CAPPED 1 s: the long gaps shortened", STR$(tfn) + holds$(tfn), STR$(4) + " 1 9 11 10"
+tfn = ANSM_take_frames&(ta, tf, LEN(tf), 4, 2, ANSM_TIME_EVEN, 0, 200, 1, 0, 0, 10, 1000)
+check "take frames EVEN 0.2 s: every change a frame", STR$(tfn) + take_row$ + holds$(tfn), STR$(5) + " |    |A   |AB  |ABC |ABCD|" + " 2 2 2 4 10"
+tfn = ANSM_take_frames&(ta, tf, LEN(tf), 4, 2, ANSM_TIME_REAL, 0, 0, 2, 0, 0, 10, 1000)
+check "take frames x2", STR$(tfn) + holds$(tfn), STR$(4) + " 1 14 10 10"
+tfn = ANSM_take_frames&(ta, tf, LEN(tf), 4, 2, ANSM_TIME_REAL, 0, 0, 1, 1000, 0, 10, 1000)
+check "take frames TRIM from 1 s: AB is the first screen", STR$(tfn) + take_row$ + holds$(tfn), STR$(3) + " |AB  |ABC |ABCD|" + " 19 21 10"
+tfn = ANSM_take_frames&(ta, tf, LEN(tf), 4, 2, ANSM_TIME_REAL, 0, 0, 1, 0, 3000, 10, 1000)
+check "take frames TRIM to 3 s", STR$(tfn) + take_row$ + STR$(ANSM_TUSED), STR$(3) + " |    |AB  |ABC |" + STR$(4)
+tfn = ANSM_take_frames&(ta, tf, LEN(tf), 4, 2, ANSM_TIME_REAL, 0, 0, 1, 0, 0, 10, 2)
+check "take frames: at most 2", STR$(tfn) + STR$(ANSM_TCUT) + STR$(ANSM_TUSED), STR$(2) + STR$(TRUE) + STR$(2)
+wide = TM_fill_cells$(TM_blank_cell$, 82)
+tf = ANSM_take_event$(100, 0, 0, 1, MKL$(0) + TM_make_cell$(65, 7, 0, 0)) + ANSM_take_event$(200, 0, 0, 1, MKL$(81) + TM_make_cell$(66, 7, 0, 0))
+tfn = ANSM_take_frames&(wide, tf, LEN(tf), 82, 1, ANSM_TIME_REAL, 0, 0, 1, 0, 0, 10, 1000)
+check "take frames: the top left 80 columns, a change off them no frame", STR$(tfn) + STR$(ANSM.cols) + STR$(LEN(ANSM_F(2))), STR$(2) + STR$(80) + STR$(80 * TM_CELL_BYTES)
+check "take frames: a broken take", STR$(ANSM_take_frames&(LEFT$(ta, 8), tf, LEN(tf), 4, 2, 0, 0, 0, 1, 0, 0, 10, 1000)), STR$(0)
+
 PRINT "ansimate-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1
 SYSTEM 0
@@ -359,3 +425,24 @@ END FUNCTION
 '$INCLUDE:'../../TOOLS/TEXTMODE.BM'
 '$INCLUDE:'../../INPUT/ANS-PARSE.BM'
 '$INCLUDE:'../../TOOLS/ANSIMATE.BM'
+
+' (each loaded frame's first row as text: "|AB  |ABC |")
+FUNCTION take_row$
+    DIM o AS STRING, f AS INTEGER, c AS INTEGER, ch AS INTEGER
+    o = " |"
+    FOR f = 1 TO ANSM.n
+        FOR c = 0 TO ANSM.cols - 1
+            ch = ASC(ANSM_F(f), c * TM_CELL_BYTES + 1)
+            IF ch < 33 THEN o = o + " " ELSE o = o + CHR$(ch)
+        NEXT c
+        o = o + "|"
+    NEXT f
+    take_row$ = o
+END FUNCTION
+
+' (the loaded holds: " 1 28 21 10")
+FUNCTION holds$ (n AS LONG)
+    DIM o AS STRING, f AS LONG
+    FOR f = 1 TO n: o = o + STR$(ANSM_HOLD(f)): NEXT f
+    holds$ = o
+END FUNCTION

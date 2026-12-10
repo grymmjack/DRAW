@@ -1,0 +1,211 @@
+''
+' DRAW - TOOLS/TAKE.BM
+' =============================================================================
+' RECORD TAKE. See TAKE.BI.
+' =============================================================================
+$INCLUDEONCE
+
+''
+' The commands (TAKE_ACT_*).
+SUB TAKE_command (act AS INTEGER)
+    DIM s AS INTEGER, ans AS LONG
+    SELECT CASE act
+        CASE TAKE_ACT_REC
+            TAKE_toggle
+        CASE TAKE_ACT_DELETE
+            s = TM_io_slot%
+            IF s = 0 _ORELSE (TAKE(s).n = 0 _ANDALSO TAKE(s).rec = FALSE) THEN STATUS_flash "This layer has no take": EXIT SUB
+            POINTER_hide_for_dialog
+            ans = DRAW_message_box%("Delete Take", "Delete this layer's take (" + TAKE_info$(s) + ")? This can't be undone.", MB_BTN_YES_NO, MB_ICON_WARNING)
+            POINTER_show_after_dialog
+            MOUSE_cleanup_after_dialog FALSE
+            IF ans <> MB_RESULT_1 THEN EXIT SUB
+            TM_take_clear s
+            STATUS_flash "Take deleted"
+            TAKE_changed s
+    END SELECT
+END SUB
+
+''
+' RECORD TAKE on / off for the TEXTMODE layer in front (the one being edited,
+' else the current layer).
+SUB TAKE_toggle
+    DIM s AS INTEGER
+    s = TM_io_slot%
+    IF s = 0 THEN STATUS_flash "RECORD TAKE records a TEXTMODE layer: pick (or edit) one first": EXIT SUB
+    IF TAKE(s).rec THEN
+        TAKE_stop s
+        STATUS_flash "Take stopped: " + TAKE_info$(s) + " (RECORD TAKE again goes on with it)"
+        EXIT SUB
+    END IF
+    ' a take recorded on another grid size cannot go on: a new one
+    IF TAKE(s).n > 0 _ANDALSO (TAKE(s).cols <> TM(s).cols _ORELSE TAKE(s).rows <> TM(s).rows) THEN TM_take_clear s
+    IF LEN(TAKE_START(s)) = 0 THEN
+        TAKE_START(s) = TM_CELLS(s): TAKE_SHADOW(s) = TM_CELLS(s)
+        TAKE(s).cols = TM(s).cols: TAKE(s).rows = TM(s).rows
+        TAKE(s).ms = 0: TAKE(s).n = 0: TAKE(s).bytes = 0: TAKE_EV(s) = ""
+    END IF
+    ' (going on: what changed while it was stopped is one event, now)
+    TAKE(s).t0 = TIMER(.001) - TAKE(s).ms / 1000#
+    TAKE(s).curC = TM(s).curCol: TAKE(s).curR = TM(s).curRow
+    TAKE(s).rec = TRUE: TAKE_ANY = TRUE
+    STATUS_flash "Recording a take: every change to the layer, as you make it (RECORD TAKE again stops)"
+    TAKE_changed s
+END SUB
+
+SUB TAKE_stop (s AS INTEGER)
+    TAKE_tick ' (the last change, if any)
+    TAKE(s).ms = TAKE_now_ms&(s)
+    TAKE(s).rec = FALSE
+    TAKE_changed s
+END SUB
+
+' (the take's clock now, ms: TIMER wraps at midnight)
+FUNCTION TAKE_now_ms& (s AS INTEGER)
+    DIM t AS DOUBLE
+    t = TIMER(.001) - TAKE(s).t0
+    IF t < 0 THEN t = t + 86400#: TAKE(s).t0 = TAKE(s).t0 - 86400#
+    TAKE_now_ms& = CLNG(t * 1000#)
+END FUNCTION
+
+''
+' Each pass of the main loop: a recording layer whose cells changed since the
+' last event gets a new one (with CFG.TAKE_CURSOR_MOVES, a cursor move alone
+' too). A layer that is gone stops; a grid that changed size stops the take.
+SUB TAKE_tick
+    DIM s AS INTEGER, live AS INTEGER, n AS LONG, ch AS STRING
+    IF TAKE_ANY = FALSE THEN EXIT SUB
+    FOR s = 1 TO TM_POOL
+        IF TAKE(s).rec = FALSE THEN _CONTINUE
+        IF TM_ok%(s) = FALSE THEN TAKE(s).rec = FALSE: _CONTINUE
+        IF TM(s).cols <> TAKE(s).cols _ORELSE TM(s).rows <> TAKE(s).rows THEN
+            TAKE(s).ms = TAKE_now_ms&(s): TAKE(s).rec = FALSE
+            STATUS_flash "Take stopped: the grid changed size (" + TAKE_info$(s) + ")"
+            TAKE_changed s
+            _CONTINUE
+        END IF
+        live = TRUE
+        IF TM_CELLS(s) <> TAKE_SHADOW(s) THEN
+            ch = ANSM_cells_diff$(TAKE_SHADOW(s), TM_CELLS(s), CLNG(TM(s).cols) * TM_CELL_BYTES, n)
+            TAKE_log s, n, ch
+            TAKE_SHADOW(s) = TM_CELLS(s)
+        ELSEIF CFG.TAKE_CURSOR_MOVES% _ANDALSO (TM(s).curCol <> TAKE(s).curC _ORELSE TM(s).curRow <> TAKE(s).curR) THEN
+            TAKE_log s, 0, ""
+        END IF
+    NEXT s
+    TAKE_ANY = live
+END SUB
+
+' (one event: now, the cursor, n changes; TAKE_EV grows in steps)
+SUB TAKE_log (s AS INTEGER, n AS LONG, changes AS STRING)
+    DIM e AS STRING, need AS LONG
+    TAKE(s).curC = TM(s).curCol: TAKE(s).curR = TM(s).curRow
+    e = ANSM_take_event$(TAKE_now_ms&(s), TAKE(s).curC, TAKE(s).curR, n, changes)
+    need = TAKE(s).bytes + LEN(e)
+    IF need > LEN(TAKE_EV(s)) THEN TAKE_EV(s) = TAKE_EV(s) + SPACE$(_MAX(need - LEN(TAKE_EV(s)), _MAX(4096, LEN(TAKE_EV(s)))))
+    MID$(TAKE_EV(s), TAKE(s).bytes + 1, LEN(e)) = e
+    TAKE(s).bytes = need
+    TAKE(s).n = TAKE(s).n + 1
+    TAKE_changed s
+END SUB
+
+' (the status bar badge follows; QA: <dump>.take)
+SUB TAKE_changed (s AS INTEGER)
+    GUI_NEEDS_REDRAW% = TRUE
+    IF LEN(DOCK_DUMP_PATH) THEN TAKE_qa_write s
+END SUB
+
+''
+' "12 changes, 3.4 s" (a stopped take's length; a running one's so far).
+FUNCTION TAKE_info$ (s AS INTEGER)
+    DIM ms AS LONG
+    ms = TAKE(s).ms: IF TAKE(s).rec THEN ms = TAKE_now_ms&(s)
+    TAKE_info$ = _TRIM$(STR$(TAKE(s).n)) + " change" + _IIF(TAKE(s).n = 1, "", "s") + "," + ANSM_secs_str$(ms / 1000#) + " s"
+END FUNCTION
+
+''
+' The status bar badge for the TEXTMODE layer in front: "TAKE n" while it
+' records (a red dot), "TAKE n" dim when it has a stopped take; nothing
+' otherwise. Right-aligned before xRight; sets TAKE_BADGE_X1 / X2. Returns
+' the x left of it (xRight when none).
+FUNCTION TAKE_badge_draw% (xRight AS INTEGER, py AS INTEGER, ph AS INTEGER, fg AS _UNSIGNED LONG)
+    DIM s AS INTEGER, t AS STRING, x AS INTEGER, cy AS INTEGER, dot AS _UNSIGNED LONG
+    TAKE_BADGE_X1 = 0: TAKE_BADGE_X2 = -1
+    TAKE_badge_draw% = xRight
+    s = TM_io_slot%
+    IF s = 0 THEN EXIT FUNCTION
+    IF TAKE(s).rec = FALSE _ANDALSO TAKE(s).n = 0 THEN EXIT FUNCTION
+    t = "TAKE" + STR$(TAKE(s).n)
+    x = xRight - _PRINTWIDTH(t) - 8
+    TAKE_BADGE_X1 = x - 1: TAKE_BADGE_X2 = xRight
+    cy = py + ph \ 2 - 1
+    IF TAKE(s).rec THEN dot = _RGB32(230, 50, 50) ELSE dot = _RGB32(120, 120, 120)
+    CIRCLE (x + 2, cy), 2, dot: PAINT (x + 2, cy), dot, dot
+    COLOR fg, _RGBA32(0, 0, 0, 0)
+    _UPRINTSTRING (x + 7, py), t
+    TAKE_badge_draw% = x - 10
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.take - TAKE slot rec events bytes ms cols rows, and
+' TAKEC the cells the take shows at its end (replayed from its start) =
+' the layer's now: 1 / 0.
+SUB TAKE_qa_write (s AS INTEGER)
+    DIM f AS INTEGER, cells AS STRING, ok AS INTEGER, same AS INTEGER
+    cells = ANSM_take_end$(TAKE_START(s), TAKE_EV(s), TAKE(s).bytes, ok)
+    same = (ok _ANDALSO LEN(cells) > 0 _ANDALSO cells = TM_CELLS(s))
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".take" FOR OUTPUT AS #f
+    PRINT #f, "TAKE" + DOCK_n$(s) + DOCK_n$(-(TAKE(s).rec <> 0)) + DOCK_n$(TAKE(s).n) + DOCK_n$(TAKE(s).bytes) + DOCK_n$(TAKE(s).ms) + DOCK_n$(TAKE(s).cols) + DOCK_n$(TAKE(s).rows)
+    PRINT #f, "TAKEC" + DOCK_n$(-(same <> 0))
+    CLOSE #f
+END SUB
+
+' (the TEXTMODE layer in front is recording: the menu's check)
+FUNCTION TAKE_recording%
+    DIM s AS INTEGER
+    s = TM_io_slot%
+    IF s > 0 THEN TAKE_recording% = (TAKE(s).rec <> 0)
+END FUNCTION
+
+''
+' QA (the dock dump): TAKEB badge x1 x2 (x2 < x1: none) status y1 y2, then
+' the TEXTMODE layer in front's take: recording events.
+FUNCTION TAKE_dump$
+    DIM s AS INTEGER, d AS STRING
+    d = "TAKEB" + DOCK_n$(TAKE_BADGE_X1) + DOCK_n$(TAKE_BADGE_X2) + DOCK_n$(SCRN.h& - THEME.STATUS_height%) + DOCK_n$(SCRN.h& - 1)
+    s = TM_io_slot%
+    IF s > 0 THEN d = d + DOCK_n$(-(TAKE(s).rec <> 0)) + DOCK_n$(TAKE(s).n) ELSE d = d + " 0 0"
+    TAKE_dump$ = d
+END FUNCTION
+
+''
+' The slot's take as a .draw block (DRW_save_binary puts it after the layer's
+' TM02 grid, in the same length-prefixed blob: a DRAW without takes skips it).
+' "" when there is none. A take being recorded is saved as it is so far.
+FUNCTION TAKE_serialize$ (s AS INTEGER)
+    DIM ms AS LONG
+    IF s < 1 _ORELSE s > TM_POOL THEN EXIT FUNCTION
+    IF TAKE(s).n = 0 _ORELSE LEN(TAKE_START(s)) = 0 THEN EXIT FUNCTION
+    ms = TAKE(s).ms: IF TAKE(s).rec THEN ms = TAKE_now_ms&(s)
+    TAKE_serialize$ = ANSM_take_pack$(TAKE(s).cols, TAKE(s).rows, ms, TAKE(s).n, TAKE_START(s), TAKE_EV(s), TAKE(s).bytes)
+END FUNCTION
+
+''
+' A .draw's take block at byte p of d onto slot s (its grid already loaded):
+' stopped, the shadow rebuilt by replaying it, so RECORD goes on with it and
+' what changed since it was last logged is one event. A block that is damaged
+' or for another grid size is dropped (logged). Nothing there: no take.
+SUB TAKE_deserialize (s AS INTEGER, d AS STRING, p AS LONG)
+    DIM cols AS INTEGER, rows AS INTEGER, ms AS LONG, n AS LONG, st AS STRING, ev AS STRING, ok AS INTEGER
+    IF s < 1 _ORELSE s > TM_POOL THEN EXIT SUB
+    TM_take_clear s
+    IF p < 1 _ORELSE p > LEN(d) THEN EXIT SUB
+    IF ANSM_take_unpack&(d, p, cols, rows, ms, n, st, ev) = 0 THEN _LOGWARN "TAKE_deserialize: a damaged take, dropped": EXIT SUB
+    IF cols <> TM(s).cols _ORELSE rows <> TM(s).rows THEN _LOGWARN "TAKE_deserialize: a take for another grid size, dropped": EXIT SUB
+    TAKE(s).cols = cols: TAKE(s).rows = rows: TAKE(s).ms = ms: TAKE(s).n = n
+    TAKE_START(s) = st: TAKE_EV(s) = ev: TAKE(s).bytes = LEN(ev)
+    TAKE_SHADOW(s) = ANSM_take_end$(st, ev, LEN(ev), ok)
+    TAKE(s).curC = TM(s).curCol: TAKE(s).curR = TM(s).curRow
+    TAKE_changed s
+END SUB
