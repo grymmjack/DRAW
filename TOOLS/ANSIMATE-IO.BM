@@ -1,0 +1,199 @@
+''
+' DRAW - TOOLS/ANSIMATE-IO.BM
+' =============================================================================
+' ANSIMATION export glue. See ANSIMATE-IO.BI.
+' =============================================================================
+$INCLUDEONCE
+
+''
+' ANIM > EXPORT > ANSIMATION...: the TEXTMODE layer (the one being edited,
+' else the current layer) checked, the dialog, then the file.
+SUB ANSMX_action
+    DIM s AS INTEGER, why AS STRING, fmt AS STRING, f AS STRING, ok AS INTEGER
+    s = TM_io_slot%
+    IF ANIM_has_frames% = FALSE THEN why = ANIM_NO_FRAMES$
+    IF LEN(why) = 0 _ANDALSO s = 0 THEN why = "An ANSIMATION is made of TEXTMODE cells: pick a TEXTMODE layer (or edit one) first."
+    IF LEN(why) = 0 THEN why = ANSMX_frames$(s)
+    IF LEN(why) THEN
+        _LOGWARN "ANSMX_action: " + why
+        POINTER_hide_for_dialog
+        DRAW_alert "EXPORT ANSIMATION", why
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    IF ANSMD_dialog%(s) = FALSE THEN EXIT SUB
+    fmt = CFG.ANSIMATION_FORMAT$
+    SELECT CASE fmt
+        CASE "CAST": f = CYCX_save_dialog$("Export ANSIMATION (asciinema)", "asciinema (*.cast)|*.cast", ".cast")
+        CASE "BAS": f = CYCX_save_dialog$("Export ANSIMATION (QB64 player)", "QB64 (*.bas)|*.bas", ".bas")
+        CASE ELSE: f = CYCX_save_dialog$("Export ANSIMATION (.ans)", "ANSI (*.ans)|*.ans", ".ans")
+    END SELECT
+    IF f = "" THEN EXIT SUB
+    ok = ANSMX_write%(s, f, fmt)
+    CYCX_report ok, "ANSIMATION (" + ANSMX_INFO + ")", f
+END SUB
+
+''
+' Load the encoder (ANSM_begin% + ANSM_F / ANSM_HOLD / ANSM.fps) with the frames
+' that play (ANIM_play_order%: a selected tag's, ping-pong written out), each
+' the cells of slot s's grid inside that frame's cell - the visible TEXTMODE
+' layers stacked as EXPORT writes them (TM_export_order$ / TM_composite_into;
+' Settings > TEXTMODE EXPORT ALL VISIBLE LAYERS off: s alone). Cells off the
+' grid are empty. "" = ready, else why not (for the user).
+FUNCTION ANSMX_frames$ (s AS INTEGER)
+    DIM n AS INTEGER, k AS INTEGER, f AS INTEGER, x AS LONG, y AS LONG, w AS LONG, h AS LONG
+    DIM cw AS INTEGER, chh AS INTEGER, fc AS INTEGER, fr AS INTEGER, c0 AS LONG, r0 AS LONG, c AS LONG, r AS LONG
+    DIM cc AS INTEGER, rr AS INTEGER, keepC AS STRING, src AS STRING, order AS STRING, blk AS STRING, blank AS STRING
+    ANSMX_NOTE = ""
+    IF TM_ok%(s) = FALSE THEN ANSMX_frames$ = "Not a TEXTMODE layer.": EXIT FUNCTION
+    IF TM(s).kind = TM_KIND_PETSCII THEN ANSMX_frames$ = "A PETSCII layer: an ANSIMATION is ANSI (an ASCII or ANSI TEXTMODE layer).": EXIT FUNCTION
+    cw = TM(s).cellW: chh = TM(s).cellH
+    IF cw < 1 _ORELSE chh < 1 THEN EXIT FUNCTION
+    IF ANIM.frameW MOD cw <> 0 _ORELSE ANIM.frameH MOD chh <> 0 THEN
+        ANSMX_frames$ = "A frame is" + STR$(ANIM.frameW) + " x" + STR$(ANIM.frameH) + " px: not whole" + STR$(cw) + " x" + STR$(chh) + " character cells (ANIM > SET UP: the frame size)."
+        EXIT FUNCTION
+    END IF
+    fc = ANIM.frameW \ cw: fr = ANIM.frameH \ chh
+    n = ANIM_play_order%
+    IF n < 1 THEN ANSMX_frames$ = ANIM_NO_FRAMES$: EXIT FUNCTION
+    IF ANSM_begin%(fc, fr, n) = FALSE THEN
+        ANSMX_frames$ = "A frame is" + STR$(fc) + " x" + STR$(fr) + " characters: an ANSIMATION frame fits a screen, at most 80 x 50."
+        EXIT FUNCTION
+    END IF
+    keepC = TM_CELLS(s)
+    order = TM_export_order$(s)
+    IF LEN(order) THEN TM_composite_into s, order
+    src = TM_CELLS(s)
+    TM_CELLS(s) = keepC
+    ANSMX_NOTE = TM_EXPORT_NOTE
+    blank = TM_blank_cell$
+    FOR k = 1 TO n
+        f = ANIM_ORDER(k)
+        IF ANIM_cell_rect%(f, x, y, w, h) = FALSE THEN ANSMX_frames$ = "Frame" + STR$(f) + " is not on the sheet.": EXIT FUNCTION
+        x = x - TEXT_LAYER_DATA(s).startX: y = y - TEXT_LAYER_DATA(s).startY
+        IF x MOD cw <> 0 _ORELSE y MOD chh <> 0 THEN
+            ANSMX_frames$ = "Frame" + STR$(f) + " does not start on a character cell of the layer's grid (the gutter / margin, or the layer's place, is not whole cells)."
+            EXIT FUNCTION
+        END IF
+        c0 = x \ cw: r0 = y \ chh
+        blk = SPACE$(CLNG(fc) * fr * TM_CELL_BYTES)
+        FOR rr = 0 TO fr - 1
+            r = r0 + rr
+            FOR cc = 0 TO fc - 1
+                c = c0 + cc
+                IF c >= 0 _ANDALSO c < TM(s).cols _ANDALSO r >= 0 _ANDALSO r < TM(s).rows THEN
+                    MID$(blk, (CLNG(rr) * fc + cc) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = MID$(src, (r * TM(s).cols + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES)
+                ELSE
+                    MID$(blk, (CLNG(rr) * fc + cc) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = blank
+                END IF
+            NEXT cc
+        NEXT rr
+        ANSM_F(k) = blk
+        ANSM_HOLD(k) = ANIM_hold%(f)
+    NEXT k
+    ANSM.fps = _MAX(1, ANIM.fps)
+END FUNCTION
+
+''
+' The encoder's options from Settings (the dialog writes them there).
+SUB ANSMX_options (fmt AS STRING)
+    ANSM.baud = 0
+    IF fmt = "ANS" THEN ANSM.baud = CFG.ANSIMATION_BAUD&
+    ANSM.hideCursor = (CFG.ANSIMATION_HIDE_CURSOR% <> 0)
+    ANSM.clearWhenSmaller = TRUE
+    ANSM.modern = FALSE: ANSM.utf8 = FALSE
+END SUB
+
+''
+' The file's body for fmt (ANS / CAST / BAS) from the loaded frames: .ans gets
+' SAUCE from slot s's record (the frame's size, iCE when a bright BG is used).
+FUNCTION ANSMX_body$ (s AS INTEGER, fmt AS STRING, nm AS STRING)
+    DIM b AS STRING, keepT AS TM_OBJ
+    ANSMX_options fmt
+    SELECT CASE fmt
+        CASE "CAST": b = ANSM_cast$(nm, 0)
+        CASE "BAS": b = ANSM_bas$(ANIM_bas_name$(nm), _IIF(CFG.ANSIMATION_LOOP%, 0, 1))
+        CASE ELSE
+            b = ANSM_encode$
+            keepT = TM(s)
+            TM(s).cols = ANSM.cols: TM(s).rows = ANSM.rows
+            IF ANSM.ice THEN TM(s).ice = TRUE
+            b = b + CHR$(26) + TM_sauce_build$(s, LEN(b), 1, 1)
+            TM(s) = keepT
+    END SELECT
+    ANSMX_body$ = b
+END FUNCTION
+
+''
+' The frames (ANSMX_frames$ already run) written to fn as fmt. TRUE when written;
+' ANSMX_INFO says what (frames, size, bytes, play time, overruns).
+FUNCTION ANSMX_write% (s AS INTEGER, fn AS STRING, fmt AS STRING)
+    DIM b AS STRING, nm AS STRING, i AS INTEGER, ends AS STRING
+    CYCX_LAST_ERROR$ = ""
+    nm = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
+    i = _INSTRREV(nm, "."): IF i > 1 THEN nm = LEFT$(nm, i - 1)
+    b = ANSMX_body$(s, fmt, nm)
+    IF LEN(b) = 0 THEN CYCX_LAST_ERROR$ = "nothing to write": EXIT FUNCTION
+    IF ANIM_write_text%(fn, b) = FALSE THEN CYCX_LAST_ERROR$ = "could not write " + fn: EXIT FUNCTION
+    ANSMX_INFO = ANSMX_summary$(fmt, LEN(b))
+    FOR i = 1 TO ANSM.n: ends = ends + STR$(ANSM_END(i)): NEXT i
+    _LOGINFO "ANSMX_write: " + fmt + " " + fn + " - " + ANSMX_INFO + "; frame ends" + ends
+    IF LEN(DOCK_DUMP_PATH) THEN ANSMX_qa_write fmt, LEN(b), ends
+    ANSMX_write% = TRUE
+END FUNCTION
+
+''
+' One line: frames, size, bytes, play time, overruns (after an encode).
+FUNCTION ANSMX_summary$ (fmt AS STRING, bytes AS LONG)
+    DIM t AS STRING
+    t = _TRIM$(STR$(ANSM.n)) + " frames of" + STR$(ANSM.cols) + " x" + STR$(ANSM.rows) + ", " + _TRIM$(STR$(bytes)) + " bytes,"
+    t = t + ANSM_secs_str$(ANSM.secs) + " s"
+    IF fmt = "ANS" _ANDALSO ANSM.baud > 0 THEN t = t + " at" + STR$(ANSM.baud) + " baud"
+    IF fmt = "ANS" _ANDALSO ANSM.overruns > 0 THEN t = t + ";" + STR$(ANSM.overruns) + " frame" + _IIF(ANSM.overruns > 1, "s", "") + " run long"
+    ANSMX_summary$ = t
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.ansimx - ANSMX fmt frames cols rows bytes overruns
+' lastCellSkipped ice, ANSMXE the frame end offsets, ANSMXN the layers note.
+SUB ANSMX_qa_write (fmt AS STRING, bytes AS LONG, ends AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".ansimx" FOR OUTPUT AS #f
+    PRINT #f, "ANSMX " + fmt + DOCK_n$(ANSM.n) + DOCK_n$(ANSM.cols) + DOCK_n$(ANSM.rows) + DOCK_n$(bytes) + DOCK_n$(ANSM.overruns) + DOCK_n$(-(ANSM.lastCellSkipped <> 0)) + DOCK_n$(-(ANSM.ice <> 0))
+    PRINT #f, "ANSMXE" + ends
+    PRINT #f, "ANSMXN " + ANSMX_NOTE
+    CLOSE #f
+END SUB
+
+''
+' --export-ansim PATH (OUTPUT/BATCH): the frames written by PATH's extension
+' (.cast = asciinema, .bas = QB64 player, else .ans), options from Settings
+' (--option ANSIMATION_BAUD=N ...). The TEXTMODE layer: the current one, else
+' the topmost visible one. TRUE when written (else CYCX_LAST_ERROR$ says why).
+FUNCTION ANSMX_batch% (path AS STRING)
+    DIM s AS INTEGER, z AS INTEGER, li AS INTEGER, why AS STRING, fmt AS STRING, ext AS STRING, d AS INTEGER
+    CYCX_LAST_ERROR$ = "": ANSMX_INFO = ""
+    s = TM_io_slot%
+    FOR z = LAYER_COUNT% TO 1 STEP -1
+        IF s > 0 THEN EXIT FOR
+        FOR li = 1 TO MAX_LAYERS
+            IF LAYERS(li).imgHandle& <> 0 _ANDALSO LAYERS(li).zIndex% = z THEN EXIT FOR
+        NEXT li
+        IF li > MAX_LAYERS THEN _CONTINUE
+        IF LAYERS(li).layerType% <> LAYER_TYPE_TEXT _ORELSE LAYERS(li).visible% = 0 THEN _CONTINUE
+        IF TM_ok%(LAYERS(li).textDataIdx%) THEN s = LAYERS(li).textDataIdx%
+    NEXT z
+    IF ANIM_has_frames% = FALSE THEN why = "the document has no frames"
+    IF LEN(why) = 0 _ANDALSO s = 0 THEN why = "the document has no TEXTMODE layer"
+    IF LEN(why) = 0 THEN why = ANSMX_frames$(s)
+    IF LEN(why) THEN CYCX_LAST_ERROR$ = why: EXIT FUNCTION
+    d = _INSTRREV(path, "."): IF d > 0 THEN ext = LCASE$(MID$(path, d + 1))
+    SELECT CASE ext
+        CASE "cast": fmt = "CAST"
+        CASE "bas": fmt = "BAS"
+        CASE ELSE: fmt = "ANS"
+    END SELECT
+    ANSMX_batch% = ANSMX_write%(s, path, fmt)
+END FUNCTION

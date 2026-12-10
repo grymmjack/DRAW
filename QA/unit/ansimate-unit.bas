@@ -1,0 +1,284 @@
+' =============================================================================
+' QA/unit/ansimate-unit.bas - headless unit test for TOOLS/ANSIMATE.BM, the
+' ANSIMATION encoder (PLANS/ANSIMATION.md part 2): limits, the cheapest cursor
+' move, minimal SGR, the screen's last cell, the wrap rule, baud padding and
+' overruns - and the ROUND TRIP: each frame's stream prefix played through
+' DRAW's own ANSI interpreter (INPUT/ANS-PARSE.BM, ESC[2J honoured) must show
+' that frame. Build + run:
+'   ~/git/qb64pe/qb64pe -w -x -o ansimate-unit.run ansimate-unit.bas && ./ansimate-unit.run
+' Exit code 0 = all pass.
+' =============================================================================
+$CONSOLE:ONLY
+OPTION _EXPLICIT
+CONST TRUE = -1, FALSE = 0
+CONST TEXT_LAYER_POOL_SIZE = 4
+DIM SHARED FAILS AS INTEGER, PASSES AS INTEGER, ASCII_ONLY AS INTEGER
+CONST ANSM_BAS_OUT = "ansimate-unit-player.bas" ' (compile it: the player the .bas export writes)
+'$INCLUDE:'../../TOOLS/TEXTMODE.BI'
+'$INCLUDE:'../../INPUT/ANS-PARSE.BI'
+'$INCLUDE:'../../TOOLS/ANSIMATE.BI'
+
+DIM s AS STRING, e AS STRING, part AS STRING, i AS INTEGER, n AS LONG
+e = CHR$(27) + "["
+
+' --- limits ---
+check "too wide", STR$(ANSM_begin%(81, 25, 1)), STR$(FALSE)
+check "too tall", STR$(ANSM_begin%(80, 51, 1)), STR$(FALSE)
+check "80x26", STR$(ANSM_begin%(80, 26, 2)), STR$(TRUE)
+check "26 rows: a 50-line screen", STR$(ANSM.scrRows), STR$(50)
+check "80x25", STR$(ANSM_begin%(80, 25, 2)), STR$(TRUE)
+check "25 rows: a 25-line screen", STR$(ANSM.scrRows), STR$(25)
+
+' --- one cell: an absolute move, the colours, the glyph ---
+check "40x10 x3", STR$(ANSM_begin%(40, 10, 3)), STR$(TRUE)
+blank_all
+setc 2, 20, 5, 65, 14, 1: setc 2, 21, 5, 67, 14, 1: setc 2, 22, 5, 65, 14, 1
+setc 3, 20, 5, 88, 14, 1: setc 3, 21, 5, 67, 14, 1: setc 3, 22, 5, 89, 14, 1
+s = ANSM_encode$
+check "frame 1 (blank): the clear only", vis$(LEFT$(s, ANSM_END(1))), vis$(e + "0m" + e + "2J")
+part = MID$(s, ANSM_END(1) + 1, ANSM_DRAWN(2) - ANSM_END(1))
+check "frame 2: absolute move, bright yellow on blue, ACA", vis$(part), vis$(e + "6;21H" + e + "1;33;44mACA")
+part = MID$(s, ANSM_END(2) + 1, ANSM_DRAWN(3) - ANSM_END(2))
+check "frame 3: 3 left, X, the unchanged C re-printed (1 byte < ESC[C), Y", vis$(part), vis$(e + "3DXCY")
+check "no padding at baud 0", STR$(ANSM_END(3) - ANSM_DRAWN(3)), STR$(0)
+check "the end: reset + parked below the art", vis$(MID$(s, ANSM_END(3) + 1)), vis$(e + "0m" + e + "11H")
+check "secs = holds / fps", STR$(INT(ANSM.secs * 10 + 0.5)), STR$(3)
+roundtrip "one cell", s
+
+' --- a gap of blanks on another colour: ESC[nC beats re-printing ---
+check "40x10 x2", STR$(ANSM_begin%(40, 10, 2)), STR$(TRUE)
+blank_all
+setc 1, 2, 1, 72, 15, 4: setc 1, 9, 1, 73, 15, 4
+s = ANSM_encode$
+check "a gap of 6 blanks on black: ESC[6C", STR$(INSTR(s, "H" + e + "6CI") > 0), STR$(TRUE)
+ANSM_F(2) = ANSM_F(1): setc 2, 0, 2, 74, 15, 4
+s = ANSM_encode$
+part = MID$(s, ANSM_END(1) + 1, ANSM_DRAWN(2) - ANSM_END(1))
+check "next row, column 0: CR LF (2 bytes)", vis$(part), vis$(CHR$(13) + CHR$(10) + "J")
+
+' --- colours: bright off needs a reset; blanks keep the cheaper FG ---
+check "40x10 x1", STR$(ANSM_begin%(40, 10, 1)), STR$(TRUE)
+blank_all
+setc 1, 0, 0, 65, 12, 0: setc 1, 1, 0, 66, 4, 0: setc 1, 2, 0, 66, 4, 9
+s = ANSM_encode$
+check "bright red, red (reset), bright blue BG (blink)", STR$(INSTR(s, e + "H" + e + "1;31mA" + e + "0;31mB" + e + "5;44mB") > 0), STR$(TRUE)
+check "a bright BG sets ice", STR$(ANSM.ice), STR$(TRUE)
+roundtrip "colours", s
+
+' --- 80 x 25: the screen's last cell, the wrap rule ---
+check "80x25 x2", STR$(ANSM_begin%(80, 25, 2)), STR$(TRUE)
+blank_all
+setc 1, 79, 3, 80, 2, 0: setc 1, 0, 4, 81, 2, 0
+setc 2, 79, 3, 80, 2, 0: setc 2, 0, 4, 81, 2, 0: setc 2, 79, 24, 90, 2, 0
+s = ANSM_encode$
+check "after the last column: an absolute move (no trust in the wrap)", STR$(INSTR(s, "P" + e + "5HQ") > 0), STR$(TRUE)
+check "the last cell (80, 25) is never written", STR$(INSTR(s, "Z")), STR$(0)
+check "... and reported", STR$(ANSM.lastCellSkipped), STR$(TRUE)
+roundtrip "80x25 edges", s
+
+' --- padding: bytes are time ---
+check "40x10 x3 padded", STR$(ANSM_begin%(40, 10, 3)), STR$(TRUE)
+blank_all
+setc 1, 1, 1, 65, 7, 0: setc 2, 2, 2, 66, 7, 0: setc 3, 3, 3, 67, 7, 0
+ANSM_HOLD(2) = 2: ANSM.baud = 9600: ANSM.fps = 10
+s = ANSM_encode$
+check "frame 1 = 96 bytes (0.1 s at 960 B/s), within one pad", STR$(ANSM_END(1) > 90 _ANDALSO ANSM_END(1) <= 96), STR$(TRUE)
+check "frames 1-2 = 288 bytes, within one pad", STR$(ANSM_END(2) > 282 _ANDALSO ANSM_END(2) <= 288), STR$(TRUE)
+check "frames 1-3 = 384 bytes, within one pad", STR$(ANSM_END(3) > 378 _ANDALSO ANSM_END(3) <= 384), STR$(TRUE)
+check "the padding is ESC[s ESC[u pairs", STR$(INSTR(MID$(s, ANSM_DRAWN(2) + 1, 6), e + "s" + e + "u")), STR$(1)
+check "no overruns", STR$(ANSM.overruns), STR$(0)
+check "play time 0.4 s", STR$(INT(ANSM.secs * 10 + 0.5)), STR$(4)
+roundtrip "padded", s
+ANSM.baud = 2400
+FOR i = 0 TO 39: setc 2, i, 5, 35, 14, 1: NEXT i
+s = ANSM_encode$
+check "2400 baud: frame 2 (40 cells) overruns its 0.2 s", STR$(ANSM.overruns), STR$(1)
+check "... the report names it", STR$(INSTR(ANSM_REPORT, "frame 2:") = 1), STR$(TRUE)
+
+' --- the round trip: random frames, every frame as the interpreter sees it ---
+RANDOMIZE USING 7
+check "80x25 x10", STR$(ANSM_begin%(80, 25, 10)), STR$(TRUE)
+random_frames 40
+ANSM.hideCursor = TRUE: ANSM.baud = 14400
+s = ANSM_encode$
+roundtrip "80x25 random, hidden cursor, 14400", s
+check "hide / show the cursor", STR$(LEFT$(s, 6) = e + "?25l" _ANDALSO INSTR(s, e + "?25h") > 0), STR$(TRUE)
+check "80x50 x6", STR$(ANSM_begin%(80, 50, 6)), STR$(TRUE)
+random_frames 120
+s = ANSM_encode$
+roundtrip "80x50 random", s
+check "33x7 x8", STR$(ANSM_begin%(33, 7, 8)), STR$(TRUE)
+random_frames 25
+ANSM.clearWhenSmaller = FALSE
+s = ANSM_encode$
+n = LEN(s)
+roundtrip "33x7 random, no clears", s
+ANSM.clearWhenSmaller = TRUE
+s = ANSM_encode$
+check "a cut to a new picture: clearing is not longer", STR$(LEN(s) <= n), STR$(TRUE)
+roundtrip "33x7 random, clears", s
+
+' --- terminal colours + UTF-8 (.cast) ---
+check "40x10 x1 modern", STR$(ANSM_begin%(40, 10, 1)), STR$(TRUE)
+blank_all
+setc 1, 0, 0, 219, 14, 1: setc 1, 1, 0, 65, 4, 1
+ANSM.modern = TRUE: ANSM.utf8 = TRUE
+s = ANSM_encode$
+check "modern SGR: 93;44 (bright FG 9x, no bold), then 31 alone", vis$(MID$(s, 9, 20)), vis$(e + "H" + e + "93;44m" + CHR$(&HE2) + CHR$(&H96) + CHR$(&H88) + e + "31mA")
+check "CP437 1 = U+263A, 127 = U+2302, 255 = U+00A0", HEX$(ANSM_cp437_u&(1)) + " " + HEX$(ANSM_cp437_u&(127)) + " " + HEX$(ANSM_cp437_u&(255)), "263A 2302 A0"
+check "json escapes", ANSM_json$(e + CHR$(34) + "\" + CHR$(13) + CHR$(10) + "x"), "\u001b[\" + CHR$(34) + "\\\r\nx"
+check "time 6 decimals", ANSM_time$(0.1#) + " " + ANSM_time$(2.5#) + " " + ANSM_time$(0), "0.100000 2.500000 0.000000"
+
+RANDOMIZE USING 11
+check "80x25 x6 modern", STR$(ANSM_begin%(80, 25, 6)), STR$(TRUE)
+ASCII_ONLY = TRUE: random_frames 30: ASCII_ONLY = FALSE
+ANSM.modern = TRUE: ANSM.utf8 = TRUE
+s = ANSM_encode$
+roundtrip "80x25 modern + UTF-8 (block / ASCII glyphs)", s
+
+' --- .cast ---
+check "40x10 x3 cast", STR$(ANSM_begin%(40, 10, 3)), STR$(TRUE)
+blank_all
+setc 1, 1, 1, 65, 7, 0: setc 2, 2, 2, 66, 7, 0: setc 3, 3, 3, 219, 7, 0
+ANSM_HOLD(2) = 3: ANSM.fps = 10
+s = ANSM_cast$("T " + CHR$(34) + "Q" + CHR$(34), 0)
+check "cast: header", LEFT$(s, INSTR(s, CHR$(10)) - 1), "{" + qq$("version") + ": 2, " + qq$("width") + ": 80, " + qq$("height") + ": 25, " + qq$("title") + ": " + qq$("T \" + CHR$(34) + "Q\" + CHR$(34)) + ", " + qq$("env") + ": {" + qq$("TERM") + ": " + qq$("xterm-256color") + "}}"
+check "cast: n + 2 lines", STR$(count_lines&(s)), STR$(5)
+check "cast: frame 1 at 0, the clear first", STR$(INSTR(s, "[0.000000, " + qq$("o") + ", " + CHR$(34) + "\u001b[0m\u001b[2J") > 0), STR$(TRUE)
+check "cast: frame 3 at 0.4 s (holds 1 + 3), its block in UTF-8", STR$(INSTR(s, "[0.400000, ") > 0 _ANDALSO INSTR(s, CHR$(&HE2) + CHR$(&H96) + CHR$(&H88)) > 0), STR$(TRUE)
+check "cast: the end at 0.5 s", STR$(INSTR(s, "[0.500000, ") > 0), STR$(TRUE)
+check "cast: secs", STR$(INT(ANSM.secs * 10 + 0.5)), STR$(5)
+check "cast: options put back", STR$(ANSM.modern) + STR$(ANSM.utf8) + STR$(ANSM.baud), STR$(FALSE) + STR$(FALSE) + STR$(0)
+
+' --- .bas ---
+check "40x10 x2 bas", STR$(ANSM_begin%(40, 10, 2)), STR$(TRUE)
+blank_all
+setc 1, 3, 1, 72, 14, 1: setc 1, 4, 1, 73, 14, 1: setc 1, 5, 1, 219, 14, 1: setc 1, 6, 1, 33, 12, 1
+ANSM_F(2) = ANSM_F(1): setc 2, 4, 1, 32, 7, 0
+s = ANSM_bas$("TEST", 0)
+check "bas: frame 1 runs - HI + a block (hex: not plain text) in yellow on blue, ! in red", STR$(INSTR(s, "DATA 1, 2 ' frame 1" + CHR$(13) + CHR$(10) + "DATA 2, 4, 14, 1, 1, " + qq$("4849DB") + CHR$(13) + CHR$(10) + "DATA 2, 7, 12, 1, 0, " + qq$("!")) > 0), STR$(TRUE)
+check "bas: frame 2 = the one cell blanked", STR$(INSTR(s, "DATA 1, 1 ' frame 2" + CHR$(13) + CHR$(10) + "DATA 2, 5, 7, 0, 0, " + qq$(" ")) > 0), STR$(TRUE)
+check "bas: FPS + LOOPS + 25 rows", STR$(INSTR(s, "CONST FPS = 10, LOOPS = 0") > 0 _ANDALSO INSTR(s, "WIDTH 80, 25") > 0), STR$(TRUE)
+OPEN ANSM_BAS_OUT FOR OUTPUT AS #1: PRINT #1, s;: CLOSE #1
+
+PRINT "ansimate-unit:"; PASSES; "passed,"; FAILS; "failed"
+IF FAILS THEN SYSTEM 1
+SYSTEM 0
+
+SUB check (label AS STRING, got AS STRING, want AS STRING)
+    IF got = want THEN
+        PASSES = PASSES + 1
+    ELSE
+        FAILS = FAILS + 1
+        PRINT "FAIL "; label; ": got ["; got; "] want ["; want; "]"
+    END IF
+END SUB
+
+''
+' Bytes shown readably: ESC = ^, CR LF = <CR><LF>.
+FUNCTION vis$ (t AS STRING)
+    DIM o AS STRING, k AS LONG, ch AS INTEGER
+    FOR k = 1 TO LEN(t)
+        ch = ASC(t, k)
+        SELECT CASE ch
+            CASE 27: o = o + "^"
+            CASE 13: o = o + "<CR>"
+            CASE 10: o = o + "<LF>"
+            CASE IS < 32, IS > 126: o = o + "<" + LTRIM$(STR$(ch)) + ">"
+            CASE ELSE: o = o + CHR$(ch)
+        END SELECT
+    NEXT k
+    vis$ = o
+END FUNCTION
+
+SUB blank_all
+    DIM f AS INTEGER, k AS LONG, o AS STRING
+    o = SPACE$(CLNG(ANSM.cols) * ANSM.rows * TM_CELL_BYTES)
+    FOR k = 0 TO CLNG(ANSM.cols) * ANSM.rows - 1: MID$(o, k * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_blank_cell$: NEXT k
+    FOR f = 1 TO ANSM.n: ANSM_F(f) = o: NEXT f
+END SUB
+
+SUB setc (f AS INTEGER, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER)
+    MID$(ANSM_F(f), (CLNG(r) * ANSM.cols + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(ch, fg, bg, 0)
+END SUB
+
+''
+' Frame 1 random everywhere; each frame after it = the one before with k cells
+' changed (glyphs, colours, empties, clear BGs); frame 3 a new picture (a cut).
+SUB random_frames (k AS INTEGER)
+    DIM f AS INTEGER, j AS INTEGER, c AS INTEGER, r AS INTEGER, cells AS LONG, fl AS INTEGER, m AS LONG, ch AS INTEGER
+    cells = CLNG(ANSM.cols) * ANSM.rows
+    blank_all
+    FOR f = 1 TO ANSM.n
+        IF f > 1 _ANDALSO f <> 3 THEN ANSM_F(f) = ANSM_F(f - 1)
+        m = k: IF f = 1 _ORELSE f = 3 THEN m = cells \ 2
+        FOR j = 1 TO m
+            c = INT(RND * ANSM.cols): r = INT(RND * ANSM.rows)
+            fl = 0
+            IF RND < 0.1 THEN fl = TM_F_EMPTY ELSE IF RND < 0.1 THEN fl = TM_F_CLEARBG
+            ch = INT(RND * 256)
+            IF ASCII_ONLY THEN ch = 32 + INT(RND * 95): IF RND < 0.3 THEN ch = 219 + INT(RND * 5)
+            MID$(ANSM_F(f), (CLNG(r) * ANSM.cols + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = TM_make_cell$(ch, INT(RND * 16), INT(RND * 16), fl)
+        NEXT j
+        ANSM_HOLD(f) = 1 + INT(RND * 3)
+    NEXT f
+END SUB
+
+''
+' Every frame's stream prefix (up to its padded end, and up to its changes)
+' through the interpreter: the screen must show the frame (blanks by their BG
+' only; the screen's last cell left out).
+SUB roundtrip (label AS STRING, s AS STRING)
+    DIM f AS INTEGER, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, bad AS LONG, k AS INTEGER
+    DIM gch AS INTEGER, cut AS LONG, firstBad AS STRING
+    ANS_PARSE_CLEAR = TRUE
+    FOR f = 1 TO ANSM.n
+        FOR k = 1 TO 2
+            IF k = 1 THEN cut = ANSM_DRAWN(f) ELSE cut = ANSM_END(f)
+            bad = 0
+            IF ANS_parse_stream%(LEFT$(s, cut), ANSM_SCR_W, TRUE) = 0 THEN bad = 1
+            FOR r = 0 TO ANSM.rows - 1
+                FOR c = 0 TO ANSM.cols - 1
+                    IF c = ANSM_SCR_W - 1 _ANDALSO r = ANSM.scrRows - 1 THEN _CONTINUE
+                    ANSM_target f, c, r, ch, fg, bg
+                    IF r > UBOUND(ANS_CELLS, 2) THEN
+                        IF bg <> 0 _ORELSE ANSM_blank_ch%(ch) = 0 THEN bad = bad + 1
+                        _CONTINUE
+                    END IF
+                    gch = ANS_CELLS(c, r).ch: IF gch = 0 THEN gch = 32
+                    IF (ANS_CELLS(c, r).bg AND &HFFFFFF) <> (ANS_PAL(sgr_idx%(bg)) AND &HFFFFFF) THEN
+                        bad = bad + 1
+                    ELSEIF ANSM_blank_ch%(ch) THEN
+                        IF ANSM_blank_ch%(gch) = 0 THEN bad = bad + 1
+                    ELSEIF gch <> ch _ORELSE (ANS_CELLS(c, r).fg AND &HFFFFFF) <> (ANS_PAL(sgr_idx%(fg)) AND &HFFFFFF) THEN
+                        bad = bad + 1
+                    END IF
+                    IF bad = 1 _ANDALSO LEN(firstBad) = 0 THEN firstBad = "frame" + STR$(f) + " cell" + STR$(c) + "," + STR$(r) + " want" + STR$(ch) + STR$(fg) + STR$(bg) + " got" + STR$(gch) + " " + HEX$(ANS_CELLS(c, r).fg AND &HFFFFFF) + " " + HEX$(ANS_CELLS(c, r).bg AND &HFFFFFF)
+                NEXT c
+            NEXT r
+            IF bad THEN EXIT FOR
+        NEXT k
+        IF bad THEN EXIT FOR
+    NEXT f
+    ANS_PARSE_CLEAR = FALSE
+    check "round trip " + label + " (" + firstBad + ")", STR$(bad), STR$(0)
+END SUB
+
+FUNCTION qq$ (t AS STRING)
+    qq$ = CHR$(34) + t + CHR$(34)
+END FUNCTION
+
+FUNCTION count_lines& (t AS STRING)
+    DIM k AS LONG, n AS LONG
+    FOR k = 1 TO LEN(t): IF ASC(t, k) = 10 THEN n = n + 1
+    NEXT k
+    count_lines& = n
+END FUNCTION
+
+FUNCTION sgr_idx% (vga AS INTEGER)
+    sgr_idx% = VAL(MID$("04261537", (vga AND 7) + 1, 1)) + (vga AND 8)
+END FUNCTION
+
+'$INCLUDE:'../../TOOLS/TEXTMODE.BM'
+'$INCLUDE:'../../INPUT/ANS-PARSE.BM'
+'$INCLUDE:'../../TOOLS/ANSIMATE.BM'

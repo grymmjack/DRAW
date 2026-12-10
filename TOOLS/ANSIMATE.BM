@@ -1,0 +1,520 @@
+''
+' DRAW - TOOLS/ANSIMATE.BM
+' =============================================================================
+' The ANSIMATION encoder (see ANSIMATE.BI). Pure: ANSM names + TEXTMODE cell
+' constants only.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' A new encode: n frames of cols x rows cells, all blank, hold 1, 10 FPS, no
+' padding. FALSE when the frame does not fit a screen (80 columns, 50 rows):
+' positions are absolute, a taller frame would scroll.
+FUNCTION ANSM_begin% (cols AS INTEGER, rows AS INTEGER, n AS INTEGER)
+    DIM i AS INTEGER
+    IF cols < 1 _ORELSE rows < 1 _ORELSE n < 1 THEN EXIT FUNCTION
+    IF cols > ANSM_SCR_W _ORELSE rows > 50 THEN EXIT FUNCTION
+    ANSM.cols = cols: ANSM.rows = rows: ANSM.n = n
+    ANSM.scrRows = 25: IF rows > 25 THEN ANSM.scrRows = 50
+    ANSM.fps = 10: ANSM.baud = 0: ANSM.hideCursor = FALSE: ANSM.clearWhenSmaller = TRUE
+    ANSM.modern = FALSE: ANSM.utf8 = FALSE
+    REDIM ANSM_F(1 TO n) AS STRING, ANSM_HOLD(1 TO n) AS INTEGER
+    REDIM ANSM_DRAWN(1 TO n) AS LONG, ANSM_END(1 TO n) AS LONG
+    FOR i = 1 TO n: ANSM_HOLD(i) = 1: NEXT i
+    ANSM_REPORT = ""
+    ANSM_begin% = TRUE
+END FUNCTION
+
+''
+' The whole stream (no SAUCE: the exporter adds it). See ANSIMATE.BI.
+FUNCTION ANSM_encode$
+    DIM o AS STRING, model AS STRING, m2 AS STRING, d AS STRING, d2 AS STRING
+    DIM st AS ANSM_ST, st2 AS ANSM_ST, f AS INTEGER, n0 AS LONG, used AS LONG, k AS LONG
+    DIM bps AS DOUBLE, hold AS DOUBLE, budget AS DOUBLE, carry AS DOUBLE, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER
+    DIM e AS STRING
+    e = CHR$(27) + "["
+    ANSM.bytes = 0: ANSM.secs = 0: ANSM.overruns = 0: ANSM.lastCellSkipped = FALSE: ANSM.ice = FALSE
+    ANSM_REPORT = ""
+    IF ANSM.n < 1 _ORELSE ANSM.cols < 1 THEN EXIT FUNCTION
+    IF ANSM.fps < 1 THEN ANSM.fps = 1
+    REDIM ANSM_DRAWN(1 TO ANSM.n) AS LONG, ANSM_END(1 TO ANSM.n) AS LONG
+    bps = ANSM.baud / 10 ' 8N1: ten bits a byte
+
+    IF ANSM.hideCursor THEN o = e + "?25l"
+    o = o + e + "0m" + e + "2J"
+    model = ANSM_blank$
+    ANSM_st_clear st
+    FOR f = 1 TO ANSM.n
+        n0 = LEN(o): IF f = 1 THEN n0 = 0 ' (frame 1's time includes the clear)
+        d = ANSM_frame$(f, model, st)
+        IF f > 1 _ANDALSO ANSM.clearWhenSmaller _ANDALSO LEN(d) > 8 THEN
+            m2 = ANSM_blank$: ANSM_st_clear st2
+            d2 = e + "0m" + e + "2J" + ANSM_frame$(f, m2, st2)
+            IF LEN(d2) < LEN(d) THEN d = d2: model = m2: st = st2
+        END IF
+        o = o + d
+        ANSM_DRAWN(f) = LEN(o)
+        ' the screen's last cell is never written: left as it was
+        IF ANSM.cols = ANSM_SCR_W _ANDALSO ANSM.rows = ANSM.scrRows THEN
+            ANSM_target f, ANSM_SCR_W - 1, ANSM.rows - 1, ch, fg, bg
+            IF ANSM_same%(model, ANSM_SCR_W - 1, ANSM.rows - 1, ch, fg, bg) = FALSE THEN ANSM.lastCellSkipped = TRUE
+        END IF
+        hold = ANSM_hold_of%(f) / ANSM.fps
+        used = LEN(o) - n0
+        IF bps > 0 THEN
+            budget = hold * bps + carry
+            IF used <= budget THEN
+                k = INT((budget - used) / 6)
+                o = o + ANSM_pad$(k)
+                carry = budget - used - 6 * k
+                ANSM.secs = ANSM.secs + hold
+            ELSE
+                ANSM.overruns = ANSM.overruns + 1
+                ANSM_REPORT = ANSM_REPORT + "frame" + STR$(f) + ":" + STR$(used) + " bytes =" + ANSM_secs_str$(used / bps) + " s at" + STR$(ANSM.baud) + " baud, its hold is" + ANSM_secs_str$(hold) + " s" + CHR$(10)
+                carry = 0
+                ANSM.secs = ANSM.secs + used / bps
+            END IF
+        ELSE
+            ANSM.secs = ANSM.secs + hold
+        END IF
+        ANSM_END(f) = LEN(o)
+    NEXT f
+    ' the end: plain colours, the cursor back, parked below the art
+    o = o + e + "0m"
+    IF ANSM.hideCursor THEN o = o + e + "?25h"
+    o = o + ANSM_cup$(0, _MIN(ANSM.rows, ANSM.scrRows - 1))
+    ANSM.bytes = LEN(o)
+    ANSM_encode$ = o
+END FUNCTION
+
+''
+' Seconds with one decimal, for the report ("1.7").
+FUNCTION ANSM_secs_str$ (t AS DOUBLE)
+    DIM s AS STRING
+    s = LTRIM$(STR$(INT(t * 10 + 0.5) / 10))
+    IF LEFT$(s, 1) = "." THEN s = "0" + s
+    ANSM_secs_str$ = " " + s
+END FUNCTION
+
+FUNCTION ANSM_hold_of% (f AS INTEGER)
+    DIM h AS INTEGER
+    h = ANSM_HOLD(f): IF h < 1 THEN h = 1
+    ANSM_hold_of% = h
+END FUNCTION
+
+''
+' k pairs of ESC[s ESC[u: save + restore the cursor, six bytes that show nothing.
+FUNCTION ANSM_pad$ (k AS LONG)
+    DIM p AS STRING, o AS STRING, n AS LONG
+    IF k < 1 THEN EXIT FUNCTION
+    p = CHR$(27) + "[s" + CHR$(27) + "[u"
+    o = SPACE$(k * 6)
+    FOR n = 0 TO k - 1: MID$(o, n * 6 + 1, 6) = p: NEXT n
+    ANSM_pad$ = o
+END FUNCTION
+
+''
+' The screen after ESC[0m ESC[2J: blank cells, plain colours, the cursor not
+' trusted (ANSI.SYS homes it, a VT100 doesn't).
+SUB ANSM_st_clear (st AS ANSM_ST)
+    st.known = FALSE: st.cx = 0: st.cy = 0: st.afg = 7: st.abg = 0
+END SUB
+
+''
+' The model of a cleared screen: three bytes a cell (character, FG, BG).
+FUNCTION ANSM_blank$
+    DIM o AS STRING, n AS LONG, i AS LONG
+    n = CLNG(ANSM.cols) * ANSM.rows
+    o = SPACE$(n * 3)
+    FOR i = 0 TO n - 1: MID$(o, i * 3 + 2, 2) = CHR$(7) + CHR$(0): NEXT i
+    ANSM_blank$ = o
+END FUNCTION
+
+''
+' Frame f's cell (c, r) as written: character, FG, BG. An empty cell is a space
+' on black, a clear BG is black (as TM_io_cell); characters a terminal would
+' act on (0 7 8 9 10 13 26 27) are spaces (as TM_ans_stream$).
+SUB ANSM_target (f AS INTEGER, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER)
+    ANSM_cell f, c, r, ch, fg, bg
+    SELECT CASE ch
+        CASE 0, 7, 8, 9, 10, 13, 26, 27: ch = 32
+    END SELECT
+END SUB
+
+''
+' Frame f's cell (c, r) as the canvas shows it (frame 0: a cleared screen);
+' only NUL is a space - a player that prints glyphs keeps the rest.
+SUB ANSM_cell (f AS INTEGER, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER)
+    DIM p AS LONG, fl AS INTEGER
+    ch = 32: fg = 7: bg = 0
+    IF f < 1 _ORELSE f > ANSM.n THEN EXIT SUB
+    p = (CLNG(r) * ANSM.cols + c) * TM_CELL_BYTES + 1
+    IF p + TM_CELL_BYTES - 1 > LEN(ANSM_F(f)) THEN EXIT SUB
+    ch = ASC(ANSM_F(f), p): fg = ASC(ANSM_F(f), p + 1) AND 15: bg = ASC(ANSM_F(f), p + 2) AND 15
+    fl = ASC(ANSM_F(f), p + 3)
+    IF fl AND TM_F_EMPTY THEN ch = 32: fg = 7: bg = 0
+    IF fl AND TM_F_CLEARBG THEN bg = 0
+    IF ch = 0 THEN ch = 32
+END SUB
+
+FUNCTION ANSM_blank_ch% (ch AS INTEGER)
+    ANSM_blank_ch% = (ch = 32 _ORELSE ch = 255)
+END FUNCTION
+
+''
+' Does the screen already show (ch, fg, bg) at (c, r)? A blank shows no FG.
+FUNCTION ANSM_same% (model AS STRING, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER)
+    DIM p AS LONG, mch AS INTEGER
+    p = (CLNG(r) * ANSM.cols + c) * 3 + 1
+    IF ASC(model, p + 2) <> bg THEN EXIT FUNCTION
+    mch = ASC(model, p)
+    IF ANSM_blank_ch%(mch) _ANDALSO ANSM_blank_ch%(ch) THEN ANSM_same% = TRUE: EXIT FUNCTION
+    ANSM_same% = (mch = ch _ANDALSO ASC(model, p + 1) = fg)
+END FUNCTION
+
+''
+' One frame's changes against the screen (model + st, both brought up to date).
+FUNCTION ANSM_frame$ (f AS INTEGER, model AS STRING, st AS ANSM_ST)
+    DIM o AS STRING, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER
+    FOR r = 0 TO ANSM.rows - 1
+        FOR c = 0 TO ANSM.cols - 1
+            ANSM_target f, c, r, ch, fg, bg
+            IF ANSM_same%(model, c, r, ch, fg, bg) THEN _CONTINUE
+            ' never the screen's last cell: writing it scrolls many terminals
+            IF c = ANSM_SCR_W - 1 _ANDALSO r = ANSM.scrRows - 1 THEN _CONTINUE
+            o = o + ANSM_move$(model, st, c, r, ch, fg, bg)
+            o = o + ANSM_put$(model, st, c, r, ch, fg, bg)
+        NEXT c
+    NEXT r
+    ANSM_frame$ = o
+END FUNCTION
+
+''
+' Write (ch, fg, bg) where the cursor is (c, r): colours first if they change.
+FUNCTION ANSM_put$ (model AS STRING, st AS ANSM_ST, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER)
+    DIM s AS STRING, p AS LONG
+    s = ANSM_sgr$(st, ch, fg, bg) + ANSM_glyph$(ch)
+    p = (CLNG(r) * ANSM.cols + c) * 3 + 1
+    MID$(model, p, 3) = CHR$(ch) + CHR$(st.afg) + CHR$(bg)
+    IF bg >= 8 THEN ANSM.ice = TRUE
+    st.cx = c + 1: st.cy = r
+    IF st.cx >= ANSM_SCR_W THEN st.known = FALSE ' past the last column: wrapped or about to be
+    ANSM_put$ = s
+END FUNCTION
+
+''
+' The SGR that turns the current colours (st) into fg / bg (st updated): ""
+' when they already are. A blank cell keeps whichever FG is cheaper. Turning
+' bright / blink off needs a reset (ANSI.SYS has no 22 / 25), so the shorter of
+' the changes alone and a reset + the full set is written.
+FUNCTION ANSM_sgr$ (st AS ANSM_ST, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER)
+    DIM a AS STRING, b AS STRING
+    IF ANSM_blank_ch%(ch) THEN
+        a = ANSM_sgr_to$(st.afg, st.abg, st.afg, bg)
+        b = ANSM_sgr_to$(st.afg, st.abg, 7, bg)
+        IF LEN(b) < LEN(a) THEN ANSM_sgr$ = b: st.afg = 7 ELSE ANSM_sgr$ = a
+        st.abg = bg
+        EXIT FUNCTION
+    END IF
+    ANSM_sgr$ = ANSM_sgr_to$(st.afg, st.abg, fg, bg)
+    st.afg = fg: st.abg = bg
+END FUNCTION
+
+FUNCTION ANSM_sgr_to$ (afg AS INTEGER, abg AS INTEGER, fg AS INTEGER, bg AS INTEGER)
+    DIM full AS STRING, inc AS STRING, v AS STRING
+    v = "04261537" ' VGA order -> SGR colour digit
+    IF afg = fg _ANDALSO abg = bg THEN EXIT FUNCTION
+    IF ANSM.modern THEN ' 30-37 / 90-97, 40-47 / 100-107: each colour set on its own
+        IF fg <> afg THEN inc = inc + ";" + _IIF(fg >= 8, "9", "3") + MID$(v, (fg AND 7) + 1, 1)
+        IF bg <> abg THEN inc = inc + ";" + _IIF(bg >= 8, "10", "4") + MID$(v, (bg AND 7) + 1, 1)
+        ANSM_sgr_to$ = CHR$(27) + "[" + MID$(inc, 2) + "m"
+        EXIT FUNCTION
+    END IF
+    full = "0"
+    IF fg >= 8 THEN full = full + ";1"
+    IF bg >= 8 THEN full = full + ";5"
+    IF (fg AND 7) <> 7 THEN full = full + ";3" + MID$(v, (fg AND 7) + 1, 1)
+    IF (bg AND 7) <> 0 THEN full = full + ";4" + MID$(v, (bg AND 7) + 1, 1)
+    full = CHR$(27) + "[" + full + "m"
+    IF (afg >= 8 _ANDALSO fg < 8) _ORELSE (abg >= 8 _ANDALSO bg < 8) THEN ANSM_sgr_to$ = full: EXIT FUNCTION
+    IF fg >= 8 _ANDALSO afg < 8 THEN inc = inc + ";1"
+    IF bg >= 8 _ANDALSO abg < 8 THEN inc = inc + ";5"
+    IF (fg AND 7) <> (afg AND 7) THEN inc = inc + ";3" + MID$(v, (fg AND 7) + 1, 1)
+    IF (bg AND 7) <> (abg AND 7) THEN inc = inc + ";4" + MID$(v, (bg AND 7) + 1, 1)
+    inc = CHR$(27) + "[" + MID$(inc, 2) + "m"
+    IF LEN(inc) <= LEN(full) THEN ANSM_sgr_to$ = inc ELSE ANSM_sgr_to$ = full
+END FUNCTION
+
+''
+' Absolute cursor position (0-based c, r): ESC[H / ESC[rH / ESC[r;cH.
+FUNCTION ANSM_cup$ (c AS INTEGER, r AS INTEGER)
+    IF c = 0 _ANDALSO r = 0 THEN ANSM_cup$ = CHR$(27) + "[H": EXIT FUNCTION
+    IF c = 0 THEN ANSM_cup$ = CHR$(27) + "[" + LTRIM$(STR$(r + 1)) + "H": EXIT FUNCTION
+    ANSM_cup$ = CHR$(27) + "[" + LTRIM$(STR$(r + 1)) + ";" + LTRIM$(STR$(c + 1)) + "H"
+END FUNCTION
+
+''
+' A relative move: ESC[nX, ESC[X for 1.
+FUNCTION ANSM_rel$ (n AS INTEGER, dirCh AS STRING)
+    IF n = 1 THEN ANSM_rel$ = CHR$(27) + "[" + dirCh ELSE ANSM_rel$ = CHR$(27) + "[" + LTRIM$(STR$(n)) + dirCh
+END FUNCTION
+
+''
+' The cheapest way from the cursor to (c, r), counting the colour change the
+' cell then needs (re-printing a gap can change the colours): an absolute
+' move, or (cursor known) a row step - none, CR, ESC[nA / ESC[nB, CR + LFs -
+' then a column step - none, ESC[nC / ESC[nD, or re-printing the cells in
+' between as the screen shows them. st is moved there.
+FUNCTION ANSM_move$ (model AS STRING, st AS ANSM_ST, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER)
+    DIM best AS STRING, bestSt AS ANSM_ST, bestCost AS LONG
+    DIM pre AS STRING, x0 AS INTEGER, ro AS INTEGER, ho AS INTEGER, h AS STRING, ok AS INTEGER
+    DIM t AS ANSM_ST, u AS ANSM_ST, cost AS LONG
+    IF st.known _ANDALSO st.cx = c _ANDALSO st.cy = r THEN EXIT FUNCTION
+    best = ANSM_cup$(c, r)
+    bestSt = st: bestSt.cx = c: bestSt.cy = r: bestSt.known = TRUE
+    u = bestSt
+    bestCost = LEN(best) + LEN(ANSM_sgr$(u, ch, fg, bg))
+    IF st.known THEN
+        FOR ro = 1 TO 4 ' the row step
+            ok = FALSE
+            SELECT CASE ro
+                CASE 1: IF st.cy = r THEN pre = "": x0 = st.cx: ok = TRUE
+                CASE 2: IF st.cy = r _ANDALSO st.cx > 0 THEN pre = CHR$(13): x0 = 0: ok = TRUE
+                CASE 3
+                    IF r < st.cy THEN pre = ANSM_rel$(st.cy - r, "A"): x0 = st.cx: ok = TRUE
+                    IF r > st.cy THEN pre = ANSM_rel$(r - st.cy, "B"): x0 = st.cx: ok = TRUE
+                CASE 4: IF r > st.cy _ANDALSO r - st.cy <= 4 THEN pre = CHR$(13) + STRING$(r - st.cy, 10): x0 = 0: ok = TRUE
+            END SELECT
+            IF ok = FALSE THEN _CONTINUE
+            FOR ho = 1 TO 2 ' the column step
+                t = st: t.cx = c: t.cy = r
+                ok = FALSE
+                IF ho = 1 THEN
+                    IF c = x0 THEN h = "": ok = TRUE
+                    IF c > x0 THEN h = ANSM_rel$(c - x0, "C"): ok = TRUE
+                    IF c < x0 THEN h = ANSM_rel$(x0 - c, "D"): ok = TRUE
+                ELSEIF c > x0 _ANDALSO c - x0 <= ANSM_REPRINT_MAX THEN
+                    h = ANSM_reprint$(model, t, r, x0, c): ok = TRUE
+                END IF
+                IF ok = FALSE THEN _CONTINUE
+                u = t
+                cost = LEN(pre) + LEN(h) + LEN(ANSM_sgr$(u, ch, fg, bg))
+                IF cost < bestCost THEN bestCost = cost: best = pre + h: bestSt = t
+            NEXT ho
+        NEXT ro
+    END IF
+    st = bestSt
+    ANSM_move$ = best
+END FUNCTION
+
+''
+' Cells x0 .. c - 1 of row r written again as the screen shows them (the
+' cursor walks over them); t's colours follow.
+FUNCTION ANSM_reprint$ (model AS STRING, t AS ANSM_ST, r AS INTEGER, x0 AS INTEGER, c AS INTEGER)
+    DIM o AS STRING, x AS INTEGER, p AS LONG, ch AS INTEGER
+    FOR x = x0 TO c - 1
+        p = (CLNG(r) * ANSM.cols + x) * 3 + 1
+        ch = ASC(model, p)
+        o = o + ANSM_sgr$(t, ch, ASC(model, p + 1), ASC(model, p + 2)) + ANSM_glyph$(ch)
+    NEXT x
+    ANSM_reprint$ = o
+END FUNCTION
+
+''
+' A glyph as the stream writes it: its byte, or (ANSM.utf8) CP437's character
+' for it in UTF-8 (1 = U+263A ...).
+FUNCTION ANSM_glyph$ (ch AS INTEGER)
+    IF ANSM.utf8 = 0 _ORELSE (ch >= 32 _ANDALSO ch < 127) THEN ANSM_glyph$ = CHR$(ch): EXIT FUNCTION
+    ANSM_glyph$ = ANSM_utf8_of$(ANSM_cp437_u&(ch))
+END FUNCTION
+
+''
+' CP437 code -> its Unicode code point (0 -> space; 1-31 the PC's glyphs ☺ ☻ ...).
+FUNCTION ANSM_cp437_u& (ch AS INTEGER)
+    STATIC t AS STRING
+    IF LEN(t) = 0 THEN
+        t = t + "0020263A263B2665266626632660202225D825CB25D926422640266A266B263C25BA25C42195203C00B600A725AC21A82191219321922190221F219425B225BC0020002100220023002400250026002700280029002A002B002C002D002E002F0030003100320033003400350036003700380039003A003B003C003D003E003F"
+        t = t + "0040004100420043004400450046004700480049004A004B004C004D004E004F0050005100520053005400550056005700580059005A005B005C005D005E005F0060006100620063006400650066006700680069006A006B006C006D006E006F0070007100720073007400750076007700780079007A007B007C007D007E2302"
+        t = t + "00C700FC00E900E200E400E000E500E700EA00EB00E800EF00EE00EC00C400C500C900E600C600F400F600F200FB00F900FF00D600DC00A200A300A520A7019200E100ED00F300FA00F100D100AA00BA00BF231000AC00BD00BC00A100AB00BB259125922593250225242561256225562555256325512557255D255C255B2510"
+        t = t + "25142534252C251C2500253C255E255F255A25542569256625602550256C25672568256425652559255825522553256B256A2518250C25882584258C2590258003B100DF039303C003A303C300B503C403A6039803A903B4221E03C603B52229226100B1226522642320232100F7224800B0221900B7221A207F00B225A000A0"
+    END IF
+    ANSM_cp437_u& = VAL("&H" + MID$(t, (ch AND 255) * 4 + 1, 4))
+END FUNCTION
+
+FUNCTION ANSM_utf8_of$ (cp AS LONG)
+    IF cp < &H80 THEN ANSM_utf8_of$ = CHR$(cp): EXIT FUNCTION
+    IF cp < &H800 THEN ANSM_utf8_of$ = CHR$(&HC0 OR (cp \ 64)) + CHR$(&H80 OR (cp AND 63)): EXIT FUNCTION
+    ANSM_utf8_of$ = CHR$(&HE0 OR (cp \ 4096)) + CHR$(&H80 OR ((cp \ 64) AND 63)) + CHR$(&H80 OR (cp AND 63))
+END FUNCTION
+
+''
+' t as a JSON string's insides: \" \\ and control bytes escaped (\r \n
+' \u001b ...); UTF-8 bytes pass as they are.
+FUNCTION ANSM_json$ (t AS STRING)
+    DIM o AS STRING, k AS LONG, ch AS INTEGER
+    FOR k = 1 TO LEN(t)
+        ch = ASC(t, k)
+        SELECT CASE ch
+            CASE 34: o = o + "\" + CHR$(34)
+            CASE 92: o = o + "\\"
+            CASE 13: o = o + "\r"
+            CASE 10: o = o + "\n"
+            CASE IS < 32, 127: o = o + "\u00" + LCASE$(RIGHT$("0" + HEX$(ch), 2))
+            CASE ELSE: o = o + CHR$(ch)
+        END SELECT
+    NEXT k
+    ANSM_json$ = o
+END FUNCTION
+
+''
+' The frames as an asciinema v2 recording (.cast): a JSON header, then one
+' [time, "o", bytes] line per frame - its changes, written when its hold
+' starts - and the end at the last hold's end. Timing is exact, so no
+' padding; colours and glyphs for a terminal (ANSM.modern / .utf8, set here).
+' stamp = the header's Unix time (0 = none).
+FUNCTION ANSM_cast$ (title AS STRING, stamp AS _INTEGER64)
+    DIM s AS STRING, o AS STRING, f AS INTEGER, a AS LONG, t AS DOUBLE, lf AS STRING, q AS STRING
+    DIM keepBaud AS LONG, keepModern AS INTEGER, keepUtf AS INTEGER
+    lf = CHR$(10): q = CHR$(34)
+    keepBaud = ANSM.baud: keepModern = ANSM.modern: keepUtf = ANSM.utf8
+    ANSM.baud = 0: ANSM.modern = TRUE: ANSM.utf8 = TRUE
+    s = ANSM_encode$
+    ANSM.baud = keepBaud: ANSM.modern = keepModern: ANSM.utf8 = keepUtf
+    IF LEN(s) = 0 THEN EXIT FUNCTION
+    o = "{" + q + "version" + q + ": 2, " + q + "width" + q + ": " + _TRIM$(STR$(ANSM_SCR_W)) + ", " + q + "height" + q + ": " + _TRIM$(STR$(ANSM.scrRows))
+    IF stamp > 0 THEN o = o + ", " + q + "timestamp" + q + ": " + _TRIM$(STR$(stamp))
+    IF LEN(title) THEN o = o + ", " + q + "title" + q + ": " + q + ANSM_json$(title) + q
+    o = o + ", " + q + "env" + q + ": {" + q + "TERM" + q + ": " + q + "xterm-256color" + q + "}}" + lf
+    a = 0
+    FOR f = 1 TO ANSM.n
+        o = o + "[" + ANSM_time$(t) + ", " + q + "o" + q + ", " + q + ANSM_json$(MID$(s, a + 1, ANSM_END(f) - a)) + q + "]" + lf
+        a = ANSM_END(f)
+        t = t + ANSM_hold_of%(f) / ANSM.fps
+    NEXT f
+    o = o + "[" + ANSM_time$(t) + ", " + q + "o" + q + ", " + q + ANSM_json$(MID$(s, a + 1)) + q + "]" + lf
+    ANSM.secs = t
+    ANSM_cast$ = o
+END FUNCTION
+
+''
+' Seconds for the .cast: 6 decimals, no exponent ("0.100000").
+FUNCTION ANSM_time$ (t AS DOUBLE)
+    DIM us AS _INTEGER64, w AS STRING
+    us = _ROUND(t * 1000000#)
+    w = RIGHT$("000000" + _TRIM$(STR$(us MOD 1000000)), 6)
+    ANSM_time$ = _TRIM$(STR$(us \ 1000000)) + "." + w
+END FUNCTION
+
+''
+' The frames as a QB64 program that plays them (.bas): each frame is the runs
+' of cells that changed since the frame before it, in DATA lines a person can
+' read - row, column, FG, BG, kind (0 = the text, 1 = hex codes), text - and
+' a player that draws them with _PRINTSTRING (never scrolls, prints every
+' glyph), holds each frame its ticks at FPS, loops (forever = loops 0) and
+' quits on Esc. nm = the program's name (its title).
+FUNCTION ANSM_bas$ (nm AS STRING, loops AS INTEGER)
+    DIM o AS STRING, lf AS STRING, q AS STRING, f AS INTEGER, runs AS LONG, d AS STRING
+    lf = CHR$(13) + CHR$(10): q = CHR$(34)
+    o = "' " + nm + ".bas - an ANSIMATION made in DRAW: " + _TRIM$(STR$(ANSM.n)) + " frames of " + _TRIM$(STR$(ANSM.cols)) + " x " + _TRIM$(STR$(ANSM.rows)) + " characters at " + _TRIM$(STR$(ANSM.fps)) + " FPS." + lf
+    o = o + "' Each frame is the cells that changed since the frame before it: runs of" + lf
+    o = o + "' characters on one row in one colour. Esc quits. LOOPS = 0 plays forever." + lf
+    o = o + "'" + lf
+    o = o + "' The DATA, per frame: hold (ticks at FPS), runs" + lf
+    o = o + "'           per run:   row, column (from 1), FG, BG (0-15, VGA order), kind (0 = text, 1 = hex codes), text" + lf
+    o = o + "OPTION _EXPLICIT" + lf
+    o = o + "CONST FPS = " + _TRIM$(STR$(ANSM.fps)) + ", LOOPS = " + _TRIM$(STR$(loops)) + lf
+    o = o + "DIM frames AS INTEGER, f AS INTEGER, k AS INTEGER, runs AS INTEGER, hold AS INTEGER, t AS INTEGER, played AS LONG" + lf
+    o = o + "DIM r AS INTEGER, c AS INTEGER, fg AS INTEGER, bg AS INTEGER, kind AS INTEGER, txt AS STRING, i AS INTEGER, s AS STRING" + lf
+    o = o + "SCREEN 0: WIDTH 80, " + _TRIM$(STR$(ANSM.scrRows)) + ": _BLINK OFF ' backgrounds 8-15 bright, not blinking (iCE)" + lf
+    o = o + "_TITLE " + q + nm + q + lf
+    o = o + "LOCATE , , 0 ' no cursor" + lf
+    o = o + "DO" + lf
+    o = o + "    COLOR 7, 0: CLS" + lf
+    o = o + "    RESTORE ansimation" + lf
+    o = o + "    READ frames" + lf
+    o = o + "    FOR f = 1 TO frames" + lf
+    o = o + "        READ hold, runs" + lf
+    o = o + "        FOR k = 1 TO runs" + lf
+    o = o + "            READ r, c, fg, bg, kind, txt" + lf
+    o = o + "            IF kind = 1 THEN" + lf
+    o = o + "                s = " + q + q + lf
+    o = o + "                FOR i = 1 TO LEN(txt) STEP 2: s = s + CHR$(VAL(" + q + "&H" + q + " + MID$(txt, i, 2))): NEXT i" + lf
+    o = o + "                txt = s" + lf
+    o = o + "            END IF" + lf
+    o = o + "            COLOR fg, bg" + lf
+    o = o + "            _PRINTSTRING (c, r), txt" + lf
+    o = o + "        NEXT k" + lf
+    o = o + "        FOR t = 1 TO hold" + lf
+    o = o + "            _LIMIT FPS" + lf
+    o = o + "            IF _KEYHIT = 27 THEN SYSTEM" + lf
+    o = o + "        NEXT t" + lf
+    o = o + "    NEXT f" + lf
+    o = o + "    played = played + 1" + lf
+    o = o + "LOOP UNTIL LOOPS > 0 AND played >= LOOPS" + lf
+    o = o + "SLEEP ' (the last frame stays until a key)" + lf
+    o = o + "SYSTEM" + lf + lf
+    o = o + "ansimation:" + lf
+    o = o + "DATA " + _TRIM$(STR$(ANSM.n)) + lf
+    ANSM.secs = 0: ANSM.overruns = 0: ANSM.lastCellSkipped = FALSE: ANSM.ice = FALSE: ANSM_REPORT = ""
+    FOR f = 1 TO ANSM.n
+        ANSM.secs = ANSM.secs + ANSM_hold_of%(f) / _MAX(1, ANSM.fps)
+        d = ANSM_bas_frame$(f, runs)
+        o = o + "DATA " + _TRIM$(STR$(ANSM_hold_of%(f))) + ", " + _TRIM$(STR$(runs)) + " ' frame " + _TRIM$(STR$(f)) + lf + d
+    NEXT f
+    ANSM.bytes = LEN(o)
+    ANSM_bas$ = o
+END FUNCTION
+
+''
+' Frame f's DATA lines: the runs of cells that changed since frame f - 1 (frame
+' 1: since a cleared screen), one DATA line each; runs = how many.
+FUNCTION ANSM_bas_frame$ (f AS INTEGER, runs AS LONG)
+    DIM o AS STRING, r AS INTEGER, c AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER
+    DIM pch AS INTEGER, pfg AS INTEGER, pbg AS INTEGER, txt AS STRING, rfg AS INTEGER, rbg AS INTEGER, c0 AS INTEGER
+    DIM hex AS INTEGER, k AS INTEGER, lf AS STRING, q AS STRING, same AS INTEGER, joins AS INTEGER
+    lf = CHR$(13) + CHR$(10): q = CHR$(34)
+    runs = 0
+    FOR r = 0 TO ANSM.rows - 1
+        txt = "": c0 = -1
+        FOR c = 0 TO ANSM.cols
+            same = TRUE: joins = FALSE
+            IF c < ANSM.cols THEN
+                ANSM_cell f, c, r, ch, fg, bg
+                ANSM_cell f - 1, c, r, pch, pfg, pbg
+                same = (pbg = bg _ANDALSO ((ANSM_blank_ch%(ch) _ANDALSO ANSM_blank_ch%(pch)) _ORELSE (ch = pch _ANDALSO fg = pfg)))
+                IF same = 0 _ANDALSO c0 >= 0 _ANDALSO bg = rbg THEN
+                    IF ANSM_blank_ch%(ch) THEN
+                        joins = TRUE
+                    ELSEIF rfg < 0 _ORELSE fg = rfg THEN
+                        joins = TRUE
+                    END IF
+                END IF
+            END IF
+            IF c0 >= 0 _ANDALSO joins = 0 THEN ' the run ends: its line
+                IF rfg < 0 THEN rfg = 7
+                hex = FALSE
+                FOR k = 1 TO LEN(txt)
+                    IF ASC(txt, k) < 32 _ORELSE ASC(txt, k) > 126 _ORELSE ASC(txt, k) = 34 THEN hex = TRUE: EXIT FOR
+                NEXT k
+                o = o + "DATA " + _TRIM$(STR$(r + 1)) + ", " + _TRIM$(STR$(c0 + 1)) + ", " + _TRIM$(STR$(rfg)) + ", " + _TRIM$(STR$(rbg)) + ", "
+                IF hex THEN
+                    o = o + "1, " + q
+                    FOR k = 1 TO LEN(txt): o = o + RIGHT$("0" + HEX$(ASC(txt, k)), 2): NEXT k
+                    o = o + q + lf
+                ELSE
+                    o = o + "0, " + q + txt + q + lf
+                END IF
+                runs = runs + 1
+                txt = "": c0 = -1
+            END IF
+            IF c < ANSM.cols _ANDALSO same = 0 THEN
+                IF c0 < 0 THEN c0 = c: rbg = bg: rfg = -1
+                IF ANSM_blank_ch%(ch) = 0 THEN rfg = fg
+                txt = txt + CHR$(ch)
+            END IF
+        NEXT c
+    NEXT r
+    ANSM_bas_frame$ = o
+END FUNCTION

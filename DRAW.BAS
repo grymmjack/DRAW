@@ -221,7 +221,7 @@ $IF MAC THEN
                    LCASE$(macArgVal$) = "--version" OR LCASE$(macArgVal$) = "-v" THEN
                 macArgIdx% = macArgIdx% + 1 ' Defensive: HELP.BI should have exited already
             ELSEIF LCASE$(macArgVal$) = "--option" OR LCASE$(macArgVal$) = "--instance" OR LCASE$(macArgVal$) = "--palette" OR _
-                   LCASE$(macArgVal$) = "--export" OR LCASE$(macArgVal$) = "--export-anim" OR LCASE$(macArgVal$) = "--cycle" OR LCASE$(macArgVal$) = "--tag" OR _
+                   LCASE$(macArgVal$) = "--export" OR LCASE$(macArgVal$) = "--export-anim" OR LCASE$(macArgVal$) = "--export-ansim" OR LCASE$(macArgVal$) = "--cycle" OR LCASE$(macArgVal$) = "--tag" OR _
                    LCASE$(macArgVal$) = "--export-qb64" OR LCASE$(macArgVal$) = "--export-recording" OR LCASE$(macArgVal$) = "--recording-fps" OR LCASE$(macArgVal$) = "--recording-scale" OR _
                    LCASE$(macArgVal$) = "--action" OR LCASE$(macArgVal$) = "--batch-in" OR LCASE$(macArgVal$) = "--batch-out" OR LCASE$(macArgVal$) = "--batch-format" OR LCASE$(macArgVal$) = "--export-layers" OR LCASE$(macArgVal$) = "--export-layers-preset" OR LCASE$(macArgVal$) = "--export-layers-set" THEN
                 macArgIdx% = macArgIdx% + 2 ' BUG-53: 2-token flag (flag + value) — skip both
@@ -262,7 +262,7 @@ $ELSE
         ELSEIF LCASE$(argVal$) = "--option" OR LCASE$(argVal$) = "--instance" OR LCASE$(argVal$) = "--palette" OR LCASE$(argVal$) = "--workspace" THEN
             argIdx% = argIdx% + 2 ' BUG-53: 2-token flag (flag + its value) — skip both
         ELSEIF LCASE$(argVal$) = "--export-qb64" OR LCASE$(argVal$) = "--export" OR _
-               LCASE$(argVal$) = "--export-anim" OR LCASE$(argVal$) = "--cycle" OR LCASE$(argVal$) = "--tag" OR _
+               LCASE$(argVal$) = "--export-anim" OR LCASE$(argVal$) = "--export-ansim" OR LCASE$(argVal$) = "--cycle" OR LCASE$(argVal$) = "--tag" OR _
                LCASE$(argVal$) = "--export-recording" OR LCASE$(argVal$) = "--recording-fps" OR LCASE$(argVal$) = "--recording-scale" OR _
                LCASE$(argVal$) = "--action" OR LCASE$(argVal$) = "--batch-in" OR LCASE$(argVal$) = "--batch-out" OR LCASE$(argVal$) = "--batch-format" OR LCASE$(argVal$) = "--export-layers" OR LCASE$(argVal$) = "--export-layers-preset" OR LCASE$(argVal$) = "--export-layers-set" THEN
             argIdx% = argIdx% + 2 ' 2-token flag (flag + output path) — skip both so the path is not mistaken for the input file

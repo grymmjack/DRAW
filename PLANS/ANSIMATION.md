@@ -1,6 +1,7 @@
 # ANSIMATION — animated ANSI from TEXTMODE layers
 
-Status: **part 1 built** (2026-12-09, Rick: "go ahead and work on the multiple layer ansi stuff, then ... the ansimation plan"); parts 2 / 3 planned.
+Status: **parts 1 and 2 built** (2026-12-09, Rick: "go ahead and work on the multiple layer ansi stuff, then ... the ansimation plan"): phases 1-4 of 2.10. Park markers (phase 5) and RECORD (part 3) not started.
+Part 2 took open questions 3-6 as proposed: frames up to 80x25, or 80x50 for a frame taller than 25 rows; default 14400 baud; "sequencer" = the lightbox frames + X-sheet holds; no park markers yet (HIDE CURSOR instead). The dialog has no FRAMES or FPS choice yet: all frames in play order, at the animation's FPS.
 Open questions 1 and 2 taken as proposed: EXPORT writes VISIBLE LAYERS (Settings > TEXTMODE > EXPORT ALL VISIBLE LAYERS turns it off); a CLEARBG glyph over nothing keeps "no BG".
 Builds on TEXTMODE ART (`PLANS/TEXTMODE-ART.md`, `.claude/instructions/draw-textmode.md`) and
 the animation work (`PLANS/ANIMATION.md`, `.claude/instructions/draw-animation.md`).

@@ -678,6 +678,10 @@ TYPE DRAW_CONFIG
     TEXTMODE_CHAR_SNAP              AS INTEGER        ' ... turns snapping to it on
     TEXTMODE_ALT_FKEYS              AS INTEGER        ' F-key sets on Ctrl+Alt+Shift+F1-F12 (FALSE: Alt+ / Ctrl+F1-F12)
     TEXTMODE_EXPORT_VISIBLE         AS INTEGER        ' EXPORT / Save as text art writes every visible TEXTMODE layer stacked (FALSE: the current layer)
+    ANSIMATION_FORMAT               AS STRING         ' ANIM > EXPORT > ANSIMATION...: ANS / CAST / BAS
+    ANSIMATION_BAUD                 AS LONG           ' ... .ans padded to this modem speed (0 = no padding)
+    ANSIMATION_HIDE_CURSOR          AS INTEGER        ' ... ESC[?25l while it plays (modern viewers)
+    ANSIMATION_LOOP                 AS INTEGER        ' ... the .bas player loops (FALSE: plays once)
     TEXTMODE_9PX                    AS INTEGER        ' ... ASCII / ANSI layers 9 px cells (FALSE 8 px)
     TEXTMODE_ANSI_FG                AS INTEGER        ' a new ASCII / ANSI layer's FG / BG (EGA colours 0-15, VGA order; -1 keep DRAW's)
     TEXTMODE_ANSI_BG                AS INTEGER

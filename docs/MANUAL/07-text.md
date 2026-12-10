@@ -198,6 +198,27 @@ A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64
 
 TEXTMODE layers are saved in `.draw` files like any other layer.
 
+### Animated ANSI (ANSIMATION)
+
+An animation drawn on TEXTMODE layers can be exported as one animated ANSI file, as BBS ansimations were: a viewer plays it by printing it.
+
+1. Make the canvas a sprite sheet of frames (**ANIM → Frames → Create Frames from Grid**, or **File → New Animation**). Each frame must be a whole number of cells, at most **80 × 50**.
+2. Draw the frames on TEXTMODE layers (ANSI or ASCII; PETSCII is not supported). Each frame is what you see: every visible TEXTMODE layer, stacked as in **What you see is what you save** above. Frame holds from the X-sheet are kept.
+3. **ANIM → EXPORT → ANSIMATION (TEXTMODE)...** (or the command palette: *Export ANSIMATION*). The dialog has:
+   - **FORMAT**
+     - **.ANS**: a single ANSI stream. Frame 1 is drawn on a cleared screen; after that, each frame writes only the cells that changed, moving the cursor the shortest way.
+     - **.CAST**: an asciinema recording with real timings, for a modern terminal (`asciinema play`) or a web page.
+     - **.BAS**: a QB64 program that plays the animation in a text screen. Run it with QB64-PE.
+   - **BAUD** (.ANS only): an ANSI file has no clock. The modem was the clock, so DRAW pads each frame to its hold time at this speed. **NONE** writes only the changes, which play as fast as the viewer prints. If a frame changes more than fits in its hold at that speed, the summary lists it as running long.
+   - **HIDE CURSOR**: hides the cursor while the animation plays, in terminals that support it (not in .BAS).
+   - **LOOP** (.BAS only): plays the animation until you press Esc; when off, it plays once.
+   - The summary shows the frames, the size in bytes and the play time, worked out for the options you have picked.
+4. **EXPORT** asks where to save. Enter exports and Esc cancels.
+
+Frames taller than 25 rows play on an 80 × 50 screen. The screen's bottom-right cell is never written (writing it would scroll an ANSI screen), and the summary says when a frame changes it.
+
+From the command line: `DRAW art.draw --export-ansim out.ans` (or `.cast` / `.bas`). It uses the saved options; change them for one run with `--option ANSIMATION_BAUD=0` and the like.
+
 ### Converting a picture to text art
 
 Any picture layer (an image, an AI layer, a pasted photo) can become text art: right-click it in the Layers panel and pick **CONVERT TO ANSI...**, **CONVERT TO ASCII...** or **CONVERT TO PETSCII...** (also **Layer → CONVERT TO**, the bottom of the **Image** menu, or the command palette; they are greyed on a layer that is already TEXTMODE). It is the other way from **RASTERIZE TEXT**: the picture stays, and a new TEXTMODE layer is made above it, ready to edit. One Ctrl+Z takes it away again.

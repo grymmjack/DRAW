@@ -1,0 +1,206 @@
+''
+' DRAW - GUI/ANSIMATION.BM
+' =============================================================================
+' ANIM > EXPORT > ANSIMATION...'s dialog. See ANSIMATION.BI.
+' =============================================================================
+$INCLUDEONCE
+
+''
+' The options for the frames ANSMX_frames$ loaded from slot s; EXPORT (Enter)
+' keeps them in Settings and returns TRUE, CANCEL / Esc FALSE.
+FUNCTION ANSMD_dialog% (s AS INTEGER)
+    DIM ctx AS DIALOG_CTX, k AS LONG, hov AS INTEGER, nm AS STRING, oldDest AS LONG, hint AS STRING
+    DIM fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER, was AS STRING, qa AS STRING, qaWas AS STRING
+    fmt = CFG.ANSIMATION_FORMAT$: baud = CFG.ANSIMATION_BAUD&: hide = (CFG.ANSIMATION_HIDE_CURSOR% <> 0): lp = (CFG.ANSIMATION_LOOP% <> 0)
+    IF fmt <> "CAST" _ANDALSO fmt <> "BAS" THEN fmt = "ANS"
+    ANSMD_LAST_RESULT = 0
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, ANSMD_W, 300
+    ANSMD_IS_OPEN = TRUE
+    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    ANSMD_measure s, fmt, baud, hide, lp: was = fmt + STR$(baud) + STR$(hide) + STR$(lp)
+
+    ' --- the size: the layout's own height (one draw to measure it) ---
+    oldDest = _DEST: _DEST ctx.imgHandle: ANSMD_layout ctx, fmt, baud, hide, lp, "": _DEST oldDest
+    IF ANSMD_H <> ctx.h THEN
+        _FREEIMAGE ctx.imgHandle
+        ctx.h = ANSMD_H
+        ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
+        ctx.y = (SCRN.h& - ctx.h) \ 2
+        IF ctx.y < 0 THEN ctx.y = 0
+        oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    END IF
+
+    DO
+        DIALOG_poll_mouse ctx
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            IF k = 13 THEN ctx.done = TRUE: ctx.result = TRUE
+            IF k = 27 THEN ctx.done = TRUE: ctx.result = FALSE
+        LOOP
+
+        hov = EXPL_at%(ctx.mx, ctx.my)
+        nm = "": IF hov THEN nm = EXPL_CNM(hov)
+        IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
+        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO ctx.done = 0 THEN
+            ctx.justClicked = FALSE
+            IF EXPL_CDIS(hov) = 0 THEN
+                SELECT CASE nm
+                    CASE "F:ANS": fmt = "ANS"
+                    CASE "F:CAST": fmt = "CAST"
+                    CASE "F:BAS": fmt = "BAS"
+                    CASE "HIDE": hide = NOT hide
+                    CASE "LOOP": lp = NOT lp
+                    CASE "EXPORT": ctx.done = TRUE: ctx.result = TRUE
+                    CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                    CASE ELSE: IF LEFT$(nm, 2) = "B:" THEN baud = VAL(MID$(nm, 3))
+                END SELECT
+            END IF
+        END IF
+        IF fmt + STR$(baud) + STR$(hide) + STR$(lp) <> was THEN
+            ANSMD_measure s, fmt, baud, hide, lp: was = fmt + STR$(baud) + STR$(hide) + STR$(lp)
+        END IF
+
+        hint = ""
+        IF hov > 0 THEN hint = ANSMD_hint$(nm)
+        DIALOG_draw_frame ctx, "EXPORT ANSIMATION"
+        _FONT ctx.fontH
+        DIALOG_draw_close ctx
+        ANSMD_layout ctx, fmt, baud, hide, lp, hint
+
+        IF LEN(DOCK_DUMP_PATH) THEN ' --- QA: <dump>.ansim ---
+            qa = ANSMD_qa_lines$(ctx, fmt, baud, hide, lp)
+            IF qa <> qaWas THEN ANSMD_qa_write qa: qaWas = qa
+        END IF
+        DIALOG_blit ctx
+        _LIMIT CFG.FPS_DIALOG%
+    LOOP UNTIL ctx.done
+
+    IF ctx.result THEN
+        CFG.ANSIMATION_FORMAT$ = fmt: CFG.ANSIMATION_BAUD& = baud
+        CFG.ANSIMATION_HIDE_CURSOR% = hide: CFG.ANSIMATION_LOOP% = lp
+        CONFIG_save
+    END IF
+    ANSMD_LAST_RESULT = _IIF(ctx.result, 1, 0)
+    ANSMD_IS_OPEN = FALSE
+    IF LEN(DOCK_DUMP_PATH) THEN ANSMD_qa_write ANSMD_qa_lines$(ctx, fmt, baud, hide, lp)
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    ANSMD_dialog% = ctx.result
+END FUNCTION
+
+''
+' The summary for these options: the real encode (frames as loaded), measured.
+SUB ANSMD_measure (s AS INTEGER, fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER)
+    DIM keepF AS STRING, keepB AS LONG, keepH AS INTEGER, keepL AS INTEGER, b AS STRING, t AS STRING, n AS INTEGER, p AS LONG, q AS LONG
+    keepF = CFG.ANSIMATION_FORMAT$: keepB = CFG.ANSIMATION_BAUD&: keepH = CFG.ANSIMATION_HIDE_CURSOR%: keepL = CFG.ANSIMATION_LOOP%
+    CFG.ANSIMATION_FORMAT$ = fmt: CFG.ANSIMATION_BAUD& = baud: CFG.ANSIMATION_HIDE_CURSOR% = hide: CFG.ANSIMATION_LOOP% = lp
+    b = ANSMX_body$(s, fmt, "ANSIMATION")
+    CFG.ANSIMATION_FORMAT$ = keepF: CFG.ANSIMATION_BAUD& = keepB: CFG.ANSIMATION_HIDE_CURSOR% = keepH: CFG.ANSIMATION_LOOP% = keepL
+    ANSMD_SUM(1) = _TRIM$(STR$(ANSM.n)) + " FRAMES OF" + STR$(ANSM.cols) + " X" + STR$(ANSM.rows) + " CHARACTERS AT" + STR$(ANSM.fps) + " FPS" + _IIF(LEN(ANSMX_NOTE), " (" + ANSMX_NOTE + ")", "")
+    SELECT CASE fmt
+        CASE "CAST": t = _TRIM$(STR$(LEN(b))) + " BYTES; PLAYS" + ANSM_secs_str$(ANSM.secs) + " S, EXACT TIMES (ASCIINEMA PLAY / THE WEB PLAYER)"
+        CASE "BAS": t = _TRIM$(STR$(LEN(b))) + " BYTES OF QB64 SOURCE; PLAYS" + ANSM_secs_str$(ANSM.secs) + " S" + _IIF(lp, ", THEN AGAIN (ESC QUITS)", " ONCE")
+        CASE ELSE
+            t = _TRIM$(STR$(LEN(b))) + " BYTES"
+            IF baud > 0 THEN t = t + "; PLAYS" + ANSM_secs_str$(ANSM.secs) + " S AT" + STR$(baud) + " BAUD" ELSE t = t + ", NO PADDING (THE VIEWER SETS THE SPEED)"
+    END SELECT
+    ANSMD_SUM(2) = t
+    t = ""
+    IF fmt = "ANS" _ANDALSO ANSM.overruns > 0 THEN ' the first two named
+        t = _TRIM$(STR$(ANSM.overruns)) + " FRAME" + _IIF(ANSM.overruns > 1, "S", "") + " RUN LONG AT THIS BAUD: "
+        p = 1
+        FOR n = 1 TO 2
+            q = INSTR(p, ANSM_REPORT, CHR$(10)): IF q = 0 THEN EXIT FOR
+            t = t + _IIF(n > 1, "; ", "") + UCASE$(MID$(ANSM_REPORT, p, q - p))
+            p = q + 1
+        NEXT n
+    END IF
+    ANSMD_SUM(3) = t
+    ANSMD_SUM(4) = ""
+    IF ANSM.lastCellSkipped THEN ANSMD_SUM(4) = "THE SCREEN'S LAST CELL (" + _TRIM$(STR$(ANSM_SCR_W)) + "," + STR$(ANSM.scrRows) + ") CHANGES: LEFT AS IT IS (WRITING IT SCROLLS)"
+END SUB
+
+''
+' Draw the controls (registering them: EXPL_CN ...) and set ANSMD_H.
+SUB ANSMD_layout (ctx AS DIALOG_CTX, fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER, hint AS STRING)
+    DIM x0 AS INTEGER, xr AS INTEGER, fx AS INTEGER, y AS INTEGER, w AS INTEGER, bw AS INTEGER, i AS INTEGER, dis AS STRING
+    EXPL_CN = 0
+    x0 = EXPL_X0: xr = ANSMD_W - EXPL_X0: fx = x0 + 64
+    y = THEME.DIALOG_title_height% + 6
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), "THE FRAMES AS ONE STREAM: ONLY WHAT CHANGES IS WRITTEN"
+    y = y + EXPL_HEAD + 6
+
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "FORMAT"
+    w = EXPL_group%(ctx, "F:", fx, y, "ANS|CAST|BAS", ".ANS|.CAST (ASCIINEMA)|.BAS (QB64 PLAYER)", fmt, "")
+    y = y + EXPL_ROW
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "BAUD"
+    IF fmt <> "ANS" THEN dis = "1111111"
+    w = EXPL_group%(ctx, "B:", fx, y, "0|2400|9600|14400|28800|57600|115200", "NONE|2400|9600|14400|28800|57600|115200", _TRIM$(STR$(baud)), dis)
+    y = y + EXPL_ROW
+    w = EXPL_check%(ctx, "HIDE", fx, y, "HIDE THE CURSOR", hide, fmt = "BAS")
+    w = EXPL_check%(ctx, "LOOP", fx + w + 24, y, "LOOP", lp, fmt <> "BAS")
+    y = y + EXPL_ROW + EXPL_GAP
+
+    TMSD_header x0, y, "WHAT IT WRITES"
+    y = y + EXPL_HEAD + 4
+    FOR i = 1 TO 4
+        IF LEN(ANSMD_SUM(i)) = 0 THEN _CONTINUE
+        COLOR _IIF(i >= 3, THEME.DIALOG_toggle_fg~&, THEME.DIALOG_label_fg~&)
+        _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(ANSMD_SUM(i))
+        y = y + EXPL_ROW - 6
+    NEXT i
+
+    y = y + EXPL_GAP + 6
+    LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
+    y = y + 6
+    COLOR THEME.DIALOG_toggle_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(hint)
+    bw = EXPL_fit_w%("EXPORT...", 72)
+    EXPL_button ctx, "CANCEL", xr - bw, y, bw, "CANCEL", FALSE
+    EXPL_button ctx, "EXPORT", xr - bw * 2 - 6, y, bw, "EXPORT...", FALSE
+    ANSMD_H = y + EXPL_ROW + 8
+END SUB
+
+FUNCTION ANSMD_hint$ (nm AS STRING)
+    SELECT CASE nm
+        CASE "F:ANS": ANSMD_hint$ = "FOR ANSI VIEWERS AND BBSES; SAUCE FROM THE LAYER"
+        CASE "F:CAST": ANSMD_hint$ = "AN ASCIINEMA RECORDING: PLAYS IN A TERMINAL OR A WEB PAGE"
+        CASE "F:BAS": ANSMD_hint$ = "A QB64 PROGRAM THAT PLAYS IT: READABLE DATA, EDIT AND RUN"
+        CASE "HIDE": ANSMD_hint$ = "NO BLINKING CURSOR WHILE IT PLAYS (ANSI.SYS SHOWS IT ANYWAY)"
+        CASE "LOOP": ANSMD_hint$ = "THE PLAYER STARTS OVER AFTER THE LAST FRAME"
+        CASE "EXPORT": ANSMD_hint$ = "CHOOSE WHERE (ENTER)"
+        CASE "CANCEL": ANSMD_hint$ = "NOTHING WRITTEN (ESC)"
+        CASE ELSE
+            IF nm = "B:0" THEN ANSMD_hint$ = "NO PADDING: AS FAST AS THE VIEWER DRAWS" ELSE IF LEFT$(nm, 2) = "B:" THEN ANSMD_hint$ = "PADDED SO A VIEWER AT THIS MODEM SPEED PLAYS IT AT THE HOLDS"
+    END SELECT
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.ansim - ANSMD open result fmt baud hide loop, ANSMDS
+' the summary lines, ANSMDC name x y w h (viewport px) for every control.
+FUNCTION ANSMD_qa_lines$ (ctx AS DIALOG_CTX, fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER)
+    DIM r AS STRING, lf AS STRING, i AS INTEGER
+    lf = CHR$(10)
+    r = "ANSMD" + DOCK_n$(-(ANSMD_IS_OPEN <> 0)) + DOCK_n$(ANSMD_LAST_RESULT) + " " + fmt + DOCK_n$(baud) + DOCK_n$(-(hide <> 0)) + DOCK_n$(-(lp <> 0)) + lf
+    IF ANSMD_IS_OPEN THEN
+        FOR i = 1 TO 4: r = r + "ANSMDS" + STR$(i) + " " + ANSMD_SUM(i) + lf: NEXT i
+        FOR i = 1 TO EXPL_CN
+            r = r + "ANSMDC " + EXPL_CNM(i) + DOCK_n$(ctx.x + EXPL_CX(i)) + DOCK_n$(ctx.y + EXPL_CY(i)) + DOCK_n$(EXPL_CW(i)) + DOCK_n$(EXPL_CH(i)) + lf
+        NEXT i
+    END IF
+    ANSMD_qa_lines$ = r
+END FUNCTION
+
+SUB ANSMD_qa_write (txt AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".ansim" FOR OUTPUT AS #f
+    PRINT #f, txt;
+    CLOSE #f
+END SUB
