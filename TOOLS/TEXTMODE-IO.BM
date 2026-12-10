@@ -333,6 +333,7 @@ SUB TM_export_dialog
     IF TM_export_file%(s, fn) THEN
         IF SAVE_verify_written%(fn) THEN _LOGINFO "TM_export_dialog: written " + fn
         TM_LAST_EXPORT(s) = fn
+        IF LEN(TM_EXPORT_NOTE) THEN STATUS_flash "EXPORTED " + RECENT_extract_filename$(fn) + " (" + TM_EXPORT_NOTE + ")"
     END IF
 END SUB
 
@@ -375,9 +376,66 @@ FUNCTION TM_is_text_save_ext% (fn AS STRING)
 END FUNCTION
 
 ''
-' Write slot s to fn as .ans / .asc / .bin + SAUCE, .txt / .nfo / .diz as plain
-' text, or .seq / .bas (by its extension; anything else is .ans). TRUE when written.
+' The TEXTMODE layers an export of slot s writes, top first, as MKI$ slots
+' (PLANS/ANSIMATION.md part 1: what you see is what you save): every visible one
+' (its eye and its groups') on s's grid - kind, cell size, columns, rows and
+' place the same. "" = s alone: Settings > TEXTMODE EXPORT ALL VISIBLE LAYERS
+' off, s the only one visible, or none (a hidden s with one other visible: that one). Sets TM_EXPORT_NOTE / TM_EXPORT_NLAYERS.
+FUNCTION TM_export_order$ (s AS INTEGER)
+    DIM z AS INTEGER, li AS INTEGER, sl AS INTEGER, o AS STRING, n AS INTEGER, others AS INTEGER
+    TM_EXPORT_NOTE = "": TM_EXPORT_NLAYERS = 1
+    IF TM_ok%(s) = FALSE _ORELSE CFG.TEXTMODE_EXPORT_VISIBLE = 0 THEN EXIT FUNCTION
+    FOR z = LAYER_COUNT% TO 1 STEP -1
+        FOR li = 1 TO MAX_LAYERS
+            IF LAYERS(li).imgHandle& <> 0 _ANDALSO LAYERS(li).zIndex% = z THEN EXIT FOR
+        NEXT li
+        IF li > MAX_LAYERS THEN _CONTINUE
+        IF LAYERS(li).layerType% = LAYER_TYPE_GROUP THEN _CONTINUE
+        IF LAYERS(li).visible% = 0 _ORELSE LAYERS_groups_shown%(li) = 0 THEN _CONTINUE
+        sl = 0
+        IF LAYERS(li).layerType% = LAYER_TYPE_TEXT THEN sl = LAYERS(li).textDataIdx%
+        IF TM_ok%(sl) _ANDALSO TM_same_grid%(sl, s) THEN
+            o = o + MKI$(sl): n = n + 1
+        ELSE
+            others = others + 1
+        END IF
+    NEXT z
+    ' (none visible: s as it is; s the only one: nothing to stack)
+    IF n = 0 _ORELSE (n = 1 _ANDALSO CVI(o) = s) THEN EXIT FUNCTION
+    TM_export_order$ = o: TM_EXPORT_NLAYERS = n
+    TM_EXPORT_NOTE = _TRIM$(STR$(n)) + " TEXTMODE LAYER" + _IIF(n > 1, "S", "") + " AS SEEN"
+    IF others THEN TM_EXPORT_NOTE = TM_EXPORT_NOTE + "; " + _TRIM$(STR$(others)) + " OTHER LAYER" + _IIF(others > 1, "S", "") + " LEFT OUT"
+END FUNCTION
+
+''
+' Slots a and b lay their cells on one grid (the composite needs it).
+FUNCTION TM_same_grid% (a AS INTEGER, b AS INTEGER)
+    IF TM(a).kind <> TM(b).kind _ORELSE TM(a).cellW <> TM(b).cellW _ORELSE TM(a).cellH <> TM(b).cellH THEN EXIT FUNCTION
+    IF TM(a).cols <> TM(b).cols _ORELSE TM(a).rows <> TM(b).rows THEN EXIT FUNCTION
+    IF TEXT_LAYER_DATA(a).startX <> TEXT_LAYER_DATA(b).startX _ORELSE TEXT_LAYER_DATA(a).startY <> TEXT_LAYER_DATA(b).startY THEN EXIT FUNCTION
+    TM_same_grid% = TRUE
+END FUNCTION
+
+''
+' Write slot s to fn as text art - the visible TEXTMODE layers stacked on its
+' grid (TM_export_order$ / TM_composite_into), else s alone; the palette, font
+' and SAUCE are s's. TRUE when written.
 FUNCTION TM_export_file% (s AS INTEGER, fn AS STRING)
+    DIM order AS STRING, keepC AS STRING
+    IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    order = TM_export_order$(s)
+    IF LEN(order) = 0 THEN TM_export_file% = TM_export_slot%(s, fn): EXIT FUNCTION
+    keepC = TM_CELLS(s)
+    TM_composite_into s, order
+    TM_export_file% = TM_export_slot%(s, fn)
+    TM_CELLS(s) = keepC
+END FUNCTION
+
+''
+' Write slot s's cells as they are to fn as .ans / .asc / .bin + SAUCE, .txt /
+' .nfo / .diz as plain text, or .seq / .bas (by its extension; anything else is
+' .ans). TRUE when written.
+FUNCTION TM_export_slot% (s AS INTEGER, fn AS STRING)
     DIM body AS STRING, ext AS STRING, i AS INTEGER, ff AS INTEGER, dataType AS INTEGER, fileType AS INTEGER
     IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
     i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
@@ -400,28 +458,32 @@ FUNCTION TM_export_file% (s AS INTEGER, fn AS STRING)
     OPEN fn FOR BINARY AS #ff
     PUT #ff, 1, body
     CLOSE #ff
-    TM_export_file% = TRUE
-    _LOGINFO "TM_export_file: " + fn + STR$(LEN(body)) + " bytes"
+    TM_export_slot% = TRUE
+    _LOGINFO "TM_export_slot: " + fn + STR$(LEN(body)) + " bytes " + TM_EXPORT_NOTE
 END FUNCTION
 
 ''
 ' Cells (c1, r1)-(c2, r2) of slot s written as text art to fn (as
 ' TM_export_file%: the extension picks the format, SAUCE from the layer's
 ' record, sized to the block): EXPORT SELECTION on a TEXTMODE layer (R4-51).
-' The slot shows the block for the export, then is put back as it was.
+' The slot shows the block for the export, then is put back as it was. The
+' visible TEXTMODE layers are stacked first, as TM_export_file% does.
 FUNCTION TM_export_cells% (s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, fn AS STRING)
-    DIM keepT AS TM_OBJ, keepC AS STRING, blk AS STRING, r AS INTEGER, w AS LONG, p AS LONG
+    DIM keepT AS TM_OBJ, keepC AS STRING, blk AS STRING, r AS INTEGER, w AS LONG, p AS LONG, order AS STRING, src AS STRING
     IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
     IF c1 < 0 _ORELSE r1 < 0 _ORELSE c2 >= TM(s).cols _ORELSE r2 >= TM(s).rows _ORELSE c2 < c1 _ORELSE r2 < r1 THEN EXIT FUNCTION
     keepT = TM(s): keepC = TM_CELLS(s)
+    order = TM_export_order$(s)
+    IF LEN(order) THEN TM_composite_into s, order
+    src = TM_CELLS(s)
     w = CLNG(c2 - c1 + 1) * TM_CELL_BYTES
     blk = SPACE$(w * (r2 - r1 + 1)): p = 1
     FOR r = r1 TO r2
-        MID$(blk, p, w) = MID$(keepC, (CLNG(r) * TM(s).cols + c1) * TM_CELL_BYTES + 1, w)
+        MID$(blk, p, w) = MID$(src, (CLNG(r) * TM(s).cols + c1) * TM_CELL_BYTES + 1, w)
         p = p + w
     NEXT r
     TM(s).cols = c2 - c1 + 1: TM(s).rows = r2 - r1 + 1: TM_CELLS(s) = blk
-    TM_export_cells% = TM_export_file%(s, fn)
+    TM_export_cells% = TM_export_slot%(s, fn)
     TM(s) = keepT: TM_CELLS(s) = keepC
 END FUNCTION
 

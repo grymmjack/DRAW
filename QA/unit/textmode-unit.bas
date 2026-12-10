@@ -256,6 +256,29 @@ TM_HB_G(4, TM_HB_UP) = 226: TM_HB_G(4, TM_HB_DN) = 98: TM_HB_G(4, TM_HB_FULL) = 
 hu = TM_hb_set%(4, 2, 2, 5) ' (cell 2, 1: its top)
 check "hb: the slot's own glyphs (PETSCII)", STR$(TM_ch%(4, 2, 1)) + STR$(TM_fg%(4, 2, 1)), STR$(226) + STR$(5)
 
+' --- layer composite (PLANS/ANSIMATION.md part 1): slot 1 over slot 2, into slot 1 ---
+TM_on 1, 7, 1, 8, 16, TM_KIND_ANSI: TM_on 2, 7, 1, 8, 16, TM_KIND_ANSI
+TM_put 2, 0, 0, 66, 7, 1, 0                    ' 0: top empty, B grey on blue below
+TM_put 1, 1, 0, 65, 14, 0, TM_F_CLEARBG        ' 1: A yellow on a clear BG ...
+TM_put 2, 1, 0, 32, 7, 4, 0                    '    ... over a space on red
+TM_put 1, 2, 0, 65, 14, 2, 0: TM_put 2, 2, 0, 66, 7, 1, 0 ' 2: an opaque A over B
+TM_put 1, 3, 0, 223, 12, 0, TM_F_CLEARBG       ' 3: upper half red ...
+TM_put 2, 3, 0, 220, 2, 0, TM_F_CLEARBG        '    ... over lower half green
+TM_put 1, 5, 0, 65, 14, 0, TM_F_CLEARBG        ' 5: A on a clear BG over nothing (4: both empty)
+TM_put 2, 6, 0, 220, 3, 0, TM_F_CLEARBG        ' 6: top empty, a lower half alone below
+TM_composite_into 1, MKI$(1) + MKI$(2)
+check "composite: an empty cell falls through", STR$(TM_ch%(1, 0, 0)) + STR$(TM_fg%(1, 0, 0)) + STR$(TM_bg%(1, 0, 0)) + STR$(TM_flags%(1, 0, 0)), STR$(66) + STR$(7) + STR$(1) + STR$(0)
+check "composite: a glyph on a clear BG takes the BG below", STR$(TM_ch%(1, 1, 0)) + STR$(TM_fg%(1, 1, 0)) + STR$(TM_bg%(1, 1, 0)) + STR$(TM_flags%(1, 1, 0)), STR$(65) + STR$(14) + STR$(4) + STR$(0)
+check "composite: an opaque cell wins", STR$(TM_ch%(1, 2, 0)) + STR$(TM_bg%(1, 2, 0)), STR$(65) + STR$(2)
+check "composite: half-blocks combine (upper red over lower green)", STR$(TM_ch%(1, 3, 0)) + STR$(TM_fg%(1, 3, 0)) + STR$(TM_bg%(1, 3, 0)) + STR$(TM_flags%(1, 3, 0)), STR$(223) + STR$(12) + STR$(2) + STR$(0)
+check "composite: every layer empty = empty", STR$(TM_flags%(1, 4, 0)), STR$(TM_F_EMPTY)
+check "composite: a clear BG over nothing stays clear", STR$(TM_ch%(1, 5, 0)) + STR$(TM_flags%(1, 5, 0)), STR$(65) + STR$(TM_F_CLEARBG)
+check "composite: one layer's cell kept as it is", STR$(TM_ch%(1, 6, 0)) + STR$(TM_fg%(1, 6, 0)) + STR$(TM_flags%(1, 6, 0)), STR$(220) + STR$(3) + STR$(TM_F_CLEARBG)
+TM_on 3, 7, 1, 8, 16, TM_KIND_ANSI
+TM_put 3, 0, 0, 88, 15, 0, 0
+TM_composite_into 3, MKI$(2)
+check "composite: into a slot not in the stack (its own cells replaced)", STR$(TM_ch%(3, 0, 0)) + STR$(TM_ch%(3, 1, 0)), STR$(66) + STR$(32)
+
 PRINT "textmode-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1
 SYSTEM 0

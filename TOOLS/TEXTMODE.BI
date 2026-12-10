@@ -76,6 +76,7 @@ CONST TM_HB_UP = 0
 CONST TM_HB_DN = 1
 CONST TM_HB_FULL = 2
 CONST TM_HB_CLEAR = -1
+CONST TM_HB_UNSET = -2 ' (TM_composite_into: a half no layer has set yet)
 DIM SHARED TM_HB_G(1 TO TM_POOL, 0 TO 2) AS INTEGER
 
 ' CP437 glyph maps for flips / rotation (TM_glyph_maps_init): the glyph that looks

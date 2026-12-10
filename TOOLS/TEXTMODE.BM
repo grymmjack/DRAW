@@ -801,6 +801,82 @@ SUB TM_hb_put (slot AS INTEGER, c AS INTEGER, r AS INTEGER, up AS INTEGER, dn AS
 END SUB
 
 ''
+' Glyph ch of slot reads as two half colours (TM_hb_get): a half-block glyph,
+' a full block or a blank. Any other glyph is a picture of its own.
+FUNCTION TM_hb_readable% (slot AS INTEGER, ch AS INTEGER)
+    SELECT CASE ch
+        CASE 0, 32, 255, TM_HB_G(slot, TM_HB_UP), TM_HB_G(slot, TM_HB_DN), TM_HB_G(slot, TM_HB_FULL): TM_hb_readable% = TRUE
+    END SELECT
+END FUNCTION
+
+''
+' Layer composite (PLANS/ANSIMATION.md part 1, Rick 2026-12-09: "render/save on
+' EXPORT what i am seeing"): slot s's cells become the stack of TEXTMODE slots
+' in order$ (MKI$ slot numbers, the top first; s among them or not), all on
+' s's grid. Per cell, from the top down - no blend modes, a cell is there or not:
+'   - an EMPTY cell: the next one down
+'   - half-blocks (a half-block glyph, a full block, a blank): each half is the
+'     topmost colour there, clear halves fall through - stacked half-block
+'     drawings combine as they show (TM_hb_put writes the result)
+'   - a glyph on a clear BG (CLEARBG): the glyph and its FG, the BG from the
+'     first cell below with one; none: it keeps its clear BG
+'   - any other cell: it wins
+'   - a glyph under half-blocks already set: its BG fills the halves still clear
+' Every cell empty: an empty cell. A cell from one layer alone is kept as it is.
+SUB TM_composite_into (s AS INTEGER, order AS STRING)
+    DIM n AS INTEGER, k AS INTEGER, sl AS INTEGER, c AS INTEGER, r AS INTEGER
+    DIM cell AS STRING, pend AS STRING, res AS STRING, solo AS STRING
+    DIM ch AS INTEGER, fl AS INTEGER, u AS INTEGER, d AS INTEGER, upC AS INTEGER, dnC AS INTEGER, nHalf AS INTEGER
+    IF TM_ok%(s) = FALSE THEN EXIT SUB
+    n = LEN(order) \ 2
+    IF n < 1 THEN EXIT SUB
+    FOR r = 0 TO TM(s).rows - 1
+        FOR c = 0 TO TM(s).cols - 1
+            pend = "": res = "": solo = "": upC = TM_HB_UNSET: dnC = TM_HB_UNSET: nHalf = 0
+            FOR k = 1 TO n
+                sl = CVI(MID$(order, k * 2 - 1, 2))
+                IF TM_in%(sl, c, r) = FALSE THEN _CONTINUE
+                cell = TM_cell$(sl, c, r)
+                ch = ASC(cell, 1): fl = ASC(cell, 4)
+                IF fl AND TM_F_EMPTY THEN _CONTINUE
+                IF LEN(pend) THEN ' a glyph above, looking for its BG
+                    IF (fl AND TM_F_CLEARBG) = 0 THEN
+                        res = pend: ASC(res, 3) = ASC(cell, 3): ASC(res, 4) = ASC(pend, 4) AND NOT TM_F_CLEARBG
+                        EXIT FOR
+                    END IF
+                    _CONTINUE
+                END IF
+                IF TM_hb_readable%(sl, ch) _ORELSE upC <> TM_HB_UNSET _ORELSE dnC <> TM_HB_UNSET THEN
+                    TM_hb_get sl, c, r, u, d
+                    IF nHalf = 0 THEN solo = cell
+                    nHalf = nHalf + 1
+                    IF upC = TM_HB_UNSET _ANDALSO u <> TM_HB_CLEAR THEN upC = u
+                    IF dnC = TM_HB_UNSET _ANDALSO d <> TM_HB_CLEAR THEN dnC = d
+                    IF upC <> TM_HB_UNSET _ANDALSO dnC <> TM_HB_UNSET THEN EXIT FOR
+                    _CONTINUE
+                END IF
+                IF fl AND TM_F_CLEARBG THEN pend = cell: _CONTINUE
+                res = cell
+                EXIT FOR
+            NEXT k
+            IF LEN(res) THEN
+                TM_put_cell s, c, r, res
+            ELSEIF LEN(pend) THEN
+                TM_put_cell s, c, r, pend
+            ELSEIF nHalf = 1 _ANDALSO LEN(solo) THEN
+                TM_put_cell s, c, r, solo ' (one layer's cell: as it is, not rewritten as half-blocks)
+            ELSEIF nHalf > 1 THEN
+                IF upC = TM_HB_UNSET THEN upC = TM_HB_CLEAR
+                IF dnC = TM_HB_UNSET THEN dnC = TM_HB_CLEAR
+                TM_hb_put s, c, r, upC, dnC
+            ELSE
+                TM_put_cell s, c, r, TM_blank_cell$
+            END IF
+        NEXT c
+    NEXT r
+END SUB
+
+''
 ' Paint half-block (x, y) - column x, half-row y (row y \ 2, the top half when
 ' y is even) - colour col (TM_HB_CLEAR erases it). FALSE when it was that already.
 FUNCTION TM_hb_set% (slot AS INTEGER, x AS INTEGER, y AS INTEGER, col AS INTEGER)

@@ -1,6 +1,7 @@
 # ANSIMATION — animated ANSI from TEXTMODE layers
 
-Status: **plan** (Rick 2026-12-09: "yes write everything down in ANSIMATION plan"). Nothing built yet.
+Status: **part 1 built** (2026-12-09, Rick: "go ahead and work on the multiple layer ansi stuff, then ... the ansimation plan"); parts 2 / 3 planned.
+Open questions 1 and 2 taken as proposed: EXPORT writes VISIBLE LAYERS (Settings > TEXTMODE > EXPORT ALL VISIBLE LAYERS turns it off); a CLEARBG glyph over nothing keeps "no BG".
 Builds on TEXTMODE ART (`PLANS/TEXTMODE-ART.md`, `.claude/instructions/draw-textmode.md`) and
 the animation work (`PLANS/ANIMATION.md`, `.claude/instructions/draw-animation.md`).
 
@@ -72,6 +73,7 @@ format (4 bytes, palette indices), so no colour matching is needed.
 
 ### How (sketch)
 
+- Built as `TM_composite_into s, order$` (writes into the current slot, put back after) + `TM_export_order$`. Beyond the sketch: stacked **half-block** cells combine per half (a red upper half over a green lower half = one cell), as the canvas shows them.
 - `TM_composite_slot% (s)`: builds a temporary slot the size of slot `s` from the layer stack. It is
   pure cell work on `TM_CELLS()` strings, layers top-down.
 - `TM_export_file%` exports that slot instead of `s` when more than one TEXTMODE layer is visible.
