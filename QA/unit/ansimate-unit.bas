@@ -279,6 +279,21 @@ check "keys: at most 3", STR$(tfn) + take_row$ + STR$(ANSM_TCUT) + STR$(ANSM_TUS
 tfn = ANSM_take_keys&(wide, ANSM_take_event$(5, 0, 0, 1, MKL$(81) + TM_make_cell$(66, 7, 0, 0)), 20, 82, 1, TRUE, 1000, 0, 100)
 check "keys: the whole grid (82 wide)", STR$(tfn) + STR$(ANSM.cols) + STR$(LEN(ANSM_F(2))), STR$(2) + STR$(82) + STR$(82 * TM_CELL_BYTES)
 
+' --- the sheet for n frames (ANSMI_sheet%): about square, tall frames go wider (AN-22) ---
+DIM gsc AS LONG, gsr AS LONG, gok AS INTEGER
+gok = ANSM_sheet_grid%(25, 5, 5, gsc, gsr)
+check "sheet: 25 in 5 x 5", STR$(gok) + STR$(gsc) + STR$(gsr), STR$(TRUE) + STR$(5) + STR$(5)
+gok = ANSM_sheet_grid%(10, 5, 10, gsc, gsr)
+check "sheet: 10 about square (4 x 3)", STR$(gok) + STR$(gsc) + STR$(gsr), STR$(TRUE) + STR$(4) + STR$(3)
+gok = ANSM_sheet_grid%(31, 10, 5, gsc, gsr) ' (40 x 50 cells of 8 x 16: 320 x 800 px frames, 10 across, 5 down)
+check "sheet: 31 tall frames, 5 rows at most: 7 x 5 (was refused: 6 x 6)", STR$(gok) + STR$(gsc) + STR$(gsr), STR$(TRUE) + STR$(7) + STR$(5)
+gok = ANSM_sheet_grid%(50, 10, 5, gsc, gsr)
+check "sheet: 50 = the cap: 10 x 5", STR$(gok) + STR$(gsc) + STR$(gsr), STR$(TRUE) + STR$(10) + STR$(5)
+gok = ANSM_sheet_grid%(51, 10, 5, gsc, gsr)
+check "sheet: 51 over the cap: refused", STR$(gok), STR$(FALSE)
+gok = ANSM_sheet_grid%(30, 3, 20, gsc, gsr)
+check "sheet: wide frames, 3 across at most: 3 x 10", STR$(gok) + STR$(gsc) + STR$(gsr), STR$(TRUE) + STR$(3) + STR$(10)
+
 PRINT "ansimate-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1
 SYSTEM 0

@@ -31,6 +31,7 @@ DIM SHARED TAKE_BADGE_X1 AS INTEGER, TAKE_BADGE_X2 AS INTEGER ' the status bar b
 
 ' EXPORT TAKE (AN-17): TAKEX_ glue, the dialog TAKED_ in GUI/ANSIMATION
 CONST TAKEX_MEM_MAX = 67108864 ' the frames' cells at most (64 MB: 8000+ frames of 80 x 25)
+DIM SHARED TAKEX_BATCH_SLOT AS INTEGER ' (--export-take: the slot TAKEX_batch% exported, for its note)
 DIM SHARED TAKED_FROM AS LONG, TAKED_TO AS LONG ' TRIM: ms from the take's start (TO 0 = its end)
 CONST TAKED_STEP_MS = 1000 ' a TRIM click moves a second
 DIM SHARED TAKED_IS_OPEN AS INTEGER

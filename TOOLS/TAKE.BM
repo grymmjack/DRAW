@@ -42,8 +42,10 @@ SUB TAKE_toggle
         STATUS_flash "Take stopped: " + TAKE_info$(s) + " (RECORD TAKE again goes on with it)"
         EXIT SUB
     END IF
-    ' a take recorded on another grid size cannot go on: a new one
-    IF TAKE(s).n > 0 _ANDALSO (TAKE(s).cols <> TM(s).cols _ORELSE TAKE(s).rows <> TM(s).rows) THEN TM_take_clear s
+    ' a take recorded on another grid size cannot go on: a new one (also one
+    ' with no changes yet: its start is the old size, and DELETE TAKE cannot
+    ' reach it - RECORD would stop again at once, every time)
+    IF LEN(TAKE_START(s)) > 0 _ANDALSO (TAKE(s).cols <> TM(s).cols _ORELSE TAKE(s).rows <> TM(s).rows) THEN TM_take_clear s
     IF TAKE_full%(s, ANSM_TAKE_HEAD) THEN ' (not room for one more event)
         STATUS_flash "The take is full (" + TAKE_info$(s) + "): EXPORT TAKE or TAKE TO FRAMES it, or DELETE TAKE for a new one"
         EXIT SUB
@@ -261,7 +263,7 @@ SUB TAKEX_action
     END SELECT
     IF f = "" THEN EXIT SUB
     ok = ANSMX_write%(s, f, fmt)
-    CYCX_report ok, "TAKE (" + ANSMX_INFO + TAKEX_note$ + ")", f
+    CYCX_report ok, "TAKE (" + ANSMX_INFO + TAKEX_note$(s) + ")", f
 END SUB
 
 ''
@@ -289,12 +291,12 @@ FUNCTION TAKEX_frames$ (s AS INTEGER, timing AS STRING, cap AS SINGLE, even AS S
 END FUNCTION
 
 ' (after TAKEX_frames$: "; 120 of the take's 300 changes" when not all, a cut)
-FUNCTION TAKEX_note$
-    DIM s AS INTEGER
-    s = TM_io_slot%
+FUNCTION TAKEX_note$ (s AS INTEGER)
+    DIM t AS STRING ' (a local: TAKEX_note$ read in here would call itself)
     IF s < 1 THEN EXIT FUNCTION
-    IF ANSM_TUSED < TAKE(s).n THEN TAKEX_note$ = ";" + STR$(ANSM_TUSED) + " of the take's" + STR$(TAKE(s).n) + " changes"
-    IF ANSM_TCUT THEN TAKEX_note$ = TAKEX_note$ + " (cut: at most" + STR$(ANSM.n) + " frames)"
+    IF ANSM_TUSED < TAKE(s).n THEN t = ";" + STR$(ANSM_TUSED) + " of the take's" + STR$(TAKE(s).n) + " changes"
+    IF ANSM_TCUT THEN t = t + " (cut: at most" + STR$(ANSM.n) + " frames)"
+    TAKEX_note$ = t
 END FUNCTION
 
 ''
@@ -320,6 +322,7 @@ FUNCTION TAKEX_batch% (path AS STRING)
         IF TAKE(td).n > 0 THEN s = td
     NEXT z
     IF s = 0 THEN CYCX_LAST_ERROR$ = "the document has no TEXTMODE layer with a take": EXIT FUNCTION
+    TAKEX_BATCH_SLOT = s
     why = TAKEX_frames$(s, CFG.TAKE_TIMING$, CFG.TAKE_IDLE_CAP!, CFG.TAKE_EVEN!, CFG.TAKE_SPEED!, CFG.TAKE_FPS%, 0, 0)
     IF LEN(why) THEN CYCX_LAST_ERROR$ = why: EXIT FUNCTION
     d = _INSTRREV(path, "."): IF d > 0 THEN ext = LCASE$(MID$(path, d + 1))
