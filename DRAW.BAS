@@ -1226,7 +1226,14 @@ END SUB
 ' Runs at the end of the loop just before next iteration
 ' 
 SUB LOOP_end ()
+    STATIC reapAt AS DOUBLE
     DOCK_dump_refresh ' QA only (DOCK_DUMP=): state lines for hovers / tooltips
+    ' [Linux / macOS] each SHELL _DONTWAIT (an external editor, xdg-open ...) leaves a
+    ' <defunct> child QB64-PE never waits for: collect the ended ones (native/proc_alive.h)
+    IF TIMER < reapAt _ORELSE TIMER - reapAt >= 1 THEN
+        reapAt = TIMER
+        IF gj_reap_children& > 0 _ANDALSO CFG.DEVELOPER_MODE% THEN _LOGINFO "LOOP_end: reaped ended SHELL children"
+    END IF
 END SUB
 
 
