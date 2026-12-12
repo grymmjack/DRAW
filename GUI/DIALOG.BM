@@ -98,6 +98,8 @@ SUB DIALOG_init_scaled (ctx AS DIALOG_CTX, w AS INTEGER, h AS INTEGER, want AS I
     ctx.justClicked = FALSE
     ctx.done        = FALSE
     ctx.result      = FALSE
+    ctx.closed      = FALSE
+    ctx.noClose     = FALSE
     ctx.mb3raw = FALSE: ctx.omb3 = TRUE: ctx.justMid = FALSE ' (omb3 TRUE: a middle button held at open is no click)
     ctx.dblClick = FALSE: ctx.lastClickT = 0
     DLG_VAL_N = 0
@@ -161,6 +163,7 @@ END SUB
 ' @param ctx DIALOG_CTX Context to clean up
 '
 SUB DIALOG_cleanup (ctx AS DIALOG_CTX)
+    IF LEN(DOCK_DUMP_PATH) THEN DIALOG_qa_dump ctx, FALSE
     IF ctx.origThumb < -1    THEN SAFE_FREEIMAGE ctx.origThumb    : ctx.origThumb = 0
     IF ctx.previewThumb < -1 THEN SAFE_FREEIMAGE ctx.previewThumb : ctx.previewThumb = 0
     IF ctx.screenShot < -1   THEN SAFE_FREEIMAGE ctx.screenShot   : ctx.screenShot = 0
@@ -320,8 +323,11 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
 
     ' ---- Start drag on this frame's click? ----
     IF ctx.justClicked THEN
-        ' Title bar grab → move dialog
-        IF DIALOG_over_title%(ctx) THEN
+        ' the title bar's [x] (DIALOG_draw_frame draws it): as Esc - done, Cancel (Rick 2026-12-12:
+        ' "add a close button to the settings dialog? and any dialog that exists without one")
+        IF ctx.noClose = 0 _ANDALSO DIALOG_close_hit%(ctx) THEN
+            ctx.closed = TRUE: ctx.done = TRUE: ctx.result = FALSE
+        ELSEIF DIALOG_over_title%(ctx) THEN ' Title bar grab → move dialog
             ctx.moveDrag   = TRUE
             ctx.moveDragOX = ctx.mx
             ctx.moveDragOY = ctx.my
@@ -667,13 +673,14 @@ SUB DIALOG_draw_frame (ctx AS DIALOG_CTX, title AS STRING)
         THEMEED_seen ctx.imgHandle, "OVER", "DLG", "DIALOG " + UCASE$(title), 0, 0, ctx.w, ctx.h, "@DIALOG_draw_frame"
         THEMEED_seen ctx.imgHandle, "DLG", "DLG:TITLE", "TITLE BAR", 1, 1, ctx.w - 2, THEME.DIALOG_title_height%, "@DIALOG_draw_frame"
     END IF
+    IF ctx.noClose = 0 THEN DIALOG_draw_close ctx ' (every dialog: its click is DIALOG_poll_mouse's)
 END SUB
 
 
 ''
 ' The close box at the title bar's right end: a drawn cross (as the floating
-' windows' FPANEL_close_icon), a box behind it under the pointer. Pair it with
-' DIALOG_close_hit%. Call after DIALOG_draw_frame.
+' windows' FPANEL_close_icon), a box behind it under the pointer. DIALOG_draw_frame
+' draws it (unless ctx.noClose) and DIALOG_poll_mouse handles its click.
 '
 SUB DIALOG_draw_close (ctx AS DIALOG_CTX)
     DIM th AS INTEGER, bx AS INTEGER, cx AS INTEGER, cy AS INTEGER, a AS INTEGER, c AS _UNSIGNED LONG
@@ -1112,6 +1119,29 @@ END SUB
 SUB DIALOG_put (ctx AS DIALOG_CTX)
     IF ctx.fs <= 0 THEN ctx.fs = _MAX(1, ctx.scale) ' a ctx set up without DIALOG_init
     _PUTIMAGE (CLNG(ctx.x * ctx.fs), CLNG(ctx.y * ctx.fs))-(CLNG((ctx.x + ctx.w) * ctx.fs) - 1, CLNG((ctx.y + ctx.h) * ctx.fs) - 1), ctx.imgHandle
+    IF LEN(DOCK_DUMP_PATH) THEN DIALOG_qa_dump ctx, TRUE
+END SUB
+
+
+''
+' QA (DOCK_DUMP): <dump>.dialog - the dialog on screen, in viewport px, written when it changes:
+'   DLG 1 x y w h titleH noClose      (open: DIALOG_put)
+'   DLG 0 closed result               (gone: DIALOG_cleanup; closed -1 = its [x])
+SUB DIALOG_qa_dump (ctx AS DIALOG_CTX, isOpen AS INTEGER)
+    STATIC last AS STRING
+    DIM d AS STRING, qf AS INTEGER, k AS SINGLE
+    IF isOpen THEN
+        k = ctx.fs / _MAX(1, SCRN.displayScale%) ' (window px over the display scale = viewport px)
+        d = "DLG 1" + DOCK_n$(INT(ctx.x * k)) + DOCK_n$(INT(ctx.y * k)) + DOCK_n$(INT(ctx.w * k)) + DOCK_n$(INT(ctx.h * k)) + DOCK_n$(INT(THEME.DIALOG_title_height% * k)) + DOCK_n$(ctx.noClose)
+    ELSE
+        d = "DLG 0" + DOCK_n$(ctx.closed) + DOCK_n$(ctx.result)
+    END IF
+    IF d = last THEN EXIT SUB
+    last = d
+    qf = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".dialog" FOR OUTPUT AS #qf
+    PRINT #qf, d
+    CLOSE #qf
 END SUB
 
 

@@ -8,7 +8,7 @@
 
 > 🎯 **Goal:** Understand what DRAW is and why it exists.
 
-DRAW is a pixel art editor written entirely in [QB64-PE](https://github.com/QB64-Phoenix-Edition/QB64pe) — a modern reimagining of Microsoft's QuickBASIC compiler. That alone would make it a curiosity. What makes it genuinely different is its signature party trick: **DRAW can export your pixel art as runnable QB64 source code**. Open the resulting `.bas` file in any text editor, hit compile, and your sprite is reborn as a self-contained BASIC program that draws itself pixel by pixel.
+DRAW is an art editor written entirely in [QB64-PE](https://github.com/QB64-Phoenix-Edition/QB64pe) — a modern reimagining of Microsoft's QuickBASIC compiler. That alone would make it a curiosity. What makes it genuinely different is its signature party trick: **DRAW can export your pixel art as runnable QB64 source code**. Open the resulting `.bas` file in any text editor, hit compile, and your sprite is reborn as a self-contained BASIC program that draws itself pixel by pixel.
 
 The project takes its inspiration from the legends of the genre — BR0DERBUND's **DazzleDraw** (on the Apple ][), Electronic Arts' **Deluxe Paint** (DPaint DP2 enhanced for DOS), **Grafx2** by Sunset Design, Cosmigo's **ProMotion**, a little **Inkscape**, a little **GIMP**, and of course Adobe **Photoshop**, as well as the other DP spiritual heirs that followed including **DPaint.js**, etc. If you grew up with Amiga art, DOS demoscene tools, or the modern Aseprite, or LibreSprite, DRAW will feel familiar within seconds.
 

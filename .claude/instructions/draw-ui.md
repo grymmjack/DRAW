@@ -312,6 +312,18 @@ in an odd box - it is a row off; redraw it an odd number of pixels tall to fix t
 means "not set" (CURRENT, NONE, CLEAR) uses `DIALOG_toggle_fg`, never `DIALOG_field_hint_fg`
 (Rick: "purple, I can barely see it").
 
+## Dialog title bar [x] (`GUI/DIALOG`, Rick 2026-12-12)
+
+Every `DIALOG_` dialog has a close box: `DIALOG_draw_frame` draws it (`DIALOG_draw_close`,
+the floating windows' drawn cross, red box on hover) and `DIALOG_poll_mouse` takes its
+click as Esc - `ctx.closed = TRUE: ctx.done = TRUE: ctx.result = FALSE` - before the
+title-bar drag starts. Dialogs need nothing of their own; one whose Esc means more than
+Cancel reads `ctx.closed` (Save Your Workspace: skip). A frame whose loop reads no mouse
+(the EXTRACTING... progress) sets `ctx.noClose` around its `DIALOG_draw_frame`.
+QA: `<dump>.dialog` (`DLG 1 x y w h titleH noClose` / `DLG 0 closed result`, viewport px;
+`DIALOG_qa_dump`), test `dialog-close-x.sh`. The QB64_GJ_LIB dialogs (file dialog,
+message box, color picker) have their own [x].
+
 ## Settings Dialog (`GUI/SETTINGS.BI` / `GUI/SETTINGS.BM` / `GUI/SETTINGS-TABS.BM` / `GUI/SETTINGS-WIDGETS.BM`)
 
 GIMP-style tabbed settings dialog opened with `Ctrl+,` (action ID `ACTION_SETTINGS = 2100`). Modal dialog with left sidebar tabs and scrollable right content area.

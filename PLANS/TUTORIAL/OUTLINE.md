@@ -6,7 +6,7 @@
 
 ### 🎯 Goal: Understand what DRAW is and why it exists
 
-### Pixel art editor written in QB64-PE (BASIC!)
+### Art editor written in QB64-PE (BASIC!)
 
 ### Unique feature: exports artwork as QB64 source code
 

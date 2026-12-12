@@ -34,7 +34,7 @@ echo Set oLink = oShell.CreateShortcut("%SHORTCUT_DIR%\DRAW.lnk"^)
 echo oLink.TargetPath = "%DRAW_DIR%\DRAW.exe"
 echo oLink.WorkingDirectory = "%DRAW_DIR%"
 echo oLink.IconLocation = "%DRAW_DIR%\ASSETS\ICONS\icon.ico"
-echo oLink.Description = "DRAW - Pixel Art Editor"
+echo oLink.Description = "DRAW - Art Editor"
 echo oLink.Save
 ) > "%VBS_TEMP%"
 cscript //nologo "%VBS_TEMP%"

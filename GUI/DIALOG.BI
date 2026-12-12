@@ -50,6 +50,8 @@ TYPE DIALOG_CTX
     moveDrag     AS INTEGER ' TRUE while user is dragging dialog via title bar
     moveDragOX   AS INTEGER ' Mouse-to-dialog-left offset at drag start
     moveDragOY   AS INTEGER ' Mouse-to-dialog-top offset at drag start
+    closed       AS INTEGER ' TRUE: its title bar's [x] ended it (DIALOG_poll_mouse: done, result FALSE - as Esc)
+    noClose      AS INTEGER ' TRUE: no [x] (a progress frame that reads no mouse); set after DIALOG_init
     splitDrag    AS INTEGER ' TRUE while user is dragging the split bar
     screenShot   AS LONG    ' Copy of screen at dialog open — restored each frame as bg
     inputArmed   AS INTEGER ' FALSE until mb1 is seen released once — swallows a button

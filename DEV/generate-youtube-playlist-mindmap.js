@@ -2,7 +2,7 @@
  * DRAW YouTube Tutorial Playlist Mind Map Generator (.xmind format)
  *
  * Creates a multi-sheet mind map organizing a complete YouTube tutorial series
- * for DRAW — the QB64-PE pixel art editor by grymmjack.
+ * for DRAW — the QB64-PE art editor by grymmjack.
  *
  * Usage: node generate-youtube-playlist-mindmap.js [output-dir]
  * Default output: ../PLANS/diagrams/DRAW-youtube-playlist.xmind
@@ -29,7 +29,7 @@ const playlistTree = [
                 title: 'EP01: What Is DRAW? — Overview & Philosophy',
                 children: [
                     { title: '🎯 Goal: Understand what DRAW is and why it exists' },
-                    { title: 'Pixel art editor written in QB64-PE (BASIC!)' },
+                    { title: 'Art editor written in QB64-PE (BASIC!)' },
                     { title: 'Unique feature: exports artwork as QB64 source code' },
                     { title: 'Open source — GitHub repo walkthrough' },
                     { title: 'Inspired by classic DPaint / ProMotion / Deluxe Paint' },

@@ -47,7 +47,7 @@ SUCCESS: /home/grymmjack/git/DRAW/PLANS/diagrams/DRAW-feature-mindmap.xmind
 
 A **multi-sheet** XMind mind map with:
 
-- **1 Overview sheet** — central topic "DRAW — Pixel Art Editor v0.31.0" with 19 child nodes
+- **1 Overview sheet** — central topic "DRAW — Art Editor v0.31.0" with 19 child nodes
 - **19 sub-sheets** — one per major feature category, each containing the full subtree for that category
 - **Cross-sheet hyperlinks** — click any overview node to jump to its detail sheet
 - **Back-links** — click any sub-sheet's root topic to return to the Overview
