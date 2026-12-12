@@ -209,7 +209,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `F11` | Toggle ALL UI: hides every panel and window (menu bar, toolbox, layers, bars, status / color strip, Preview, Color Mixer, Advanced Color Picker, 3D Color Space, Pen Control, Animation, Swatches, Browser, Customize Toolbars); F11 again puts back exactly what was showing. Works the same inside a workspace |
 | `Shift+F11` | Inside a workspace that hides things: show what it hid / hide it again |
 | `Ctrl+Shift+W` | Workspace switcher (command palette filtered to `Workspace:`) |
-| *(a workspace's `HOTKEY=`)* | Switch to that workspace; pressed again, back to the one you came from (set in Configure Workspaces > Options; none by default) |
+| *(a workspace's `HOTKEY=`)* | Switch to that workspace; pressed again, back to the one you came from (set in Configure Workspaces > Options; the built-in TEXTMODE workspace has `Ctrl+Shift+F12`, the others none) |
 | `L-Drag` a docked panel's inner edge | Resize it: toolbox columns (1–8), edit / advanced / PANELS / I/O bar columns (1–4), layers width (60–400 px). Saved to the active workspace, or `DRAW.cfg` in Default. **View → Workspace → Save Current Layout As…** saves the whole arrangement as a workspace |
 | `Alt+Enter` | Toggle fullscreen (also **View → Fullscreen** / command palette; live, no restart, persists across launches) |
 | `Ctrl+F11` | Toggle menu bar |

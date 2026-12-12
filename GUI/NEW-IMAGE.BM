@@ -586,7 +586,7 @@ END FUNCTION
 ' the file's: the ones it lacks go back to "not set" (live), so one preset's
 ' TOOL / CHAR_MODE ... never ride along into the next. FALSE when there is no such file.
 FUNCTION NEWIMG_nip_read% (f AS STRING, s AS NEWIMG_SPEC)
-    DIM fh AS INTEGER, ln AS STRING, k AS STRING, v AS STRING, eq AS INTEGER, n AS LONG
+    DIM fh AS INTEGER, ln AS STRING, eq AS INTEGER, n AS INTEGER
     IF LEN(f) = 0 _ORELSE _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
     s.opts = ""
     fh = FREEFILE
@@ -596,35 +596,44 @@ FUNCTION NEWIMG_nip_read% (f AS STRING, s AS NEWIMG_SPEC)
         ln = _TRIM$(ln)
         IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
         eq = INSTR(ln, "=")
-        IF eq > 1 _ANDALSO LEFT$(ln, 1) <> "'" THEN
-            k = UCASE$(_TRIM$(LEFT$(ln, eq - 1))): v = _TRIM$(MID$(ln, eq + 1))
-            n = VAL(v)
-            IF n < -32000 THEN n = -32000
-            IF n > 32000 THEN n = 32000
-            SELECT CASE k
-                CASE "WIDTH": s.w = n
-                CASE "HEIGHT": s.h = n
-                CASE "BG"
-                    IF LEN(v) = 8 THEN s.bg = _RGBA32(VAL("&H" + MID$(v, 1, 2)), VAL("&H" + MID$(v, 3, 2)), VAL("&H" + MID$(v, 5, 2)), VAL("&H" + MID$(v, 7, 2)))
-                CASE "FRAMES": s.nFrames = n
-                CASE "LAYERS": s.nLayers = n
-                CASE "GRID_MODE": s.gridMode = n
-                CASE "GRID_W": s.gridW = n
-                CASE "GRID_H": s.gridH = n
-                CASE "GRID_SNAP": s.gridSnap = (n <> 0)
-                CASE "GRID_ALIGN": s.gridAlign = _IIF(UCASE$(v) = "CENTER", GRID_ALIGN_CENTER, GRID_ALIGN_CORNER)
-                CASE "GRID_OFFSET_X": s.gridOffX = n
-                CASE "GRID_OFFSET_Y": s.gridOffY = n
-                CASE "GRID_SHOW": s.gridShow = (n <> 0)
-                CASE "PIXEL": s.pxW = _IIF(UCASE$(v) = "2X1", 2, 1)
-                CASE "PALETTE": s.palName = v
-                CASE ELSE: n = NIO_nip_read%(s, k, v) ' (a setup option, else a key this DRAW does not know)
-            END SELECT
-        END IF
+        IF eq > 1 _ANDALSO LEFT$(ln, 1) <> "'" THEN n = NEWIMG_nip_key%(s, LEFT$(ln, eq - 1), MID$(ln, eq + 1))
     LOOP
     CLOSE #fh
     NEWIMG_clamp s
     NEWIMG_nip_read% = TRUE
+END FUNCTION
+
+
+''
+' One .nip key k = v into s (a canvas key, else a setup option: NIO_nip_read%).
+' FALSE for a key this DRAW does not know. (Also --new-set KEY=VALUE.)
+FUNCTION NEWIMG_nip_key% (s AS NEWIMG_SPEC, key0 AS STRING, val0 AS STRING)
+    DIM k AS STRING, v AS STRING, n AS LONG
+    k = UCASE$(_TRIM$(key0)): v = _TRIM$(val0)
+    n = VAL(v)
+    IF n < -32000 THEN n = -32000
+    IF n > 32000 THEN n = 32000
+    NEWIMG_nip_key% = TRUE
+    SELECT CASE k
+        CASE "WIDTH": s.w = n
+        CASE "HEIGHT": s.h = n
+        CASE "BG"
+            IF LEN(v) = 8 THEN s.bg = _RGBA32(VAL("&H" + MID$(v, 1, 2)), VAL("&H" + MID$(v, 3, 2)), VAL("&H" + MID$(v, 5, 2)), VAL("&H" + MID$(v, 7, 2)))
+        CASE "FRAMES": s.nFrames = n
+        CASE "LAYERS": s.nLayers = n
+        CASE "GRID_MODE": s.gridMode = n
+        CASE "GRID_W": s.gridW = n
+        CASE "GRID_H": s.gridH = n
+        CASE "GRID_SNAP": s.gridSnap = (n <> 0)
+        CASE "GRID_ALIGN": s.gridAlign = _IIF(UCASE$(v) = "CENTER", GRID_ALIGN_CENTER, GRID_ALIGN_CORNER)
+        CASE "GRID_OFFSET_X": s.gridOffX = n
+        CASE "GRID_OFFSET_Y": s.gridOffY = n
+        CASE "GRID_SHOW": s.gridShow = (n <> 0)
+        CASE "PIXEL": s.pxW = _IIF(UCASE$(v) = "2X1", 2, 1)
+        CASE "PALETTE": s.palName = v
+        CASE "NAME", "SHORT", "NOTE", "ICON", "TILE" ' (the SYSTEMS tab's text: nothing to set)
+        CASE ELSE: NEWIMG_nip_key% = NIO_nip_read%(s, k, v) ' (a setup option, else a key this DRAW does not know)
+    END SELECT
 END FUNCTION
 
 
@@ -1241,6 +1250,174 @@ FUNCTION NEWIMG_on_startup% ()
     IF LEN(ENVIRON$("DRAW_HEADLESS")) THEN EXIT FUNCTION
     NEWIMG_on_startup% = TRUE
 END FUNCTION
+
+''
+' --new [PRESET] / --new-set KEY=VALUE / --textmode [KIND] (Rick 2026-12-12, TXC):
+' the first frame makes the document they describe, with no NEW IMAGE dialog.
+' PRESET: a .nip file, a saved preset, or a SYSTEMS / QB one by its NAME, SHORT
+' or file name (case, spaces and punctuation ignored; else the first that starts
+' so: "ansi" = ANSI 80X25). No PRESET: DEFAULT, else the factory values.
+' --textmode alone picks its kind's SYSTEMS preset (and, in WS_startup, the
+' textmode workspace). FALSE when none of them was given, or the preset was
+' not found (a warning; File > New's dialog then opens as usual).
+FUNCTION NEWIMG_cli_start% ()
+    DIM i AS INTEGER, a AS STRING, nm AS STRING, kind AS STRING, f AS STRING, sets AS STRING
+    DIM s AS NEWIMG_SPEC, kv AS STRING, eq AS INTEGER, p AS INTEGER, given AS INTEGER, bad AS STRING
+    FOR i = 1 TO _COMMANDCOUNT
+        a = LCASE$(_TRIM$(COMMAND$(i)))
+        SELECT CASE a
+            CASE "--new"
+                given = TRUE
+                IF NEWIMG_cli_takes%(i) = 2 THEN nm = _TRIM$(COMMAND$(i + 1))
+            CASE "--new-set"
+                given = TRUE
+                IF i < _COMMANDCOUNT THEN sets = sets + _TRIM$(COMMAND$(i + 1)) + CHR$(10)
+            CASE "--textmode"
+                given = TRUE
+                kind = "ansi"
+                IF NEWIMG_cli_takes%(i) = 2 THEN kind = LCASE$(_TRIM$(COMMAND$(i + 1)))
+        END SELECT
+    NEXT i
+    IF given = 0 THEN EXIT FUNCTION
+
+    NEWIMG_factory s
+    IF LEN(nm) = 0 _ANDALSO LEN(kind) THEN
+        SELECT CASE kind
+            CASE "petscii", "c64": nm = "C=64 PETSCII"
+            CASE "pet": nm = "PET PETSCII"
+            CASE ELSE: nm = "ANSI 80X25"
+        END SELECT
+        IF kind = "ascii" THEN sets = "TEXTMODE_KIND=ASCII" + CHR$(10) + sets
+    END IF
+    IF LEN(nm) THEN
+        f = NEWIMG_find_preset$(nm)
+        IF LEN(f) = 0 _ORELSE NEWIMG_nip_read%(f, s) = 0 THEN
+            NEWIMG_cli_warn "--new: no NEW IMAGE preset '" + nm + "' (a .nip file, a saved preset, or a SYSTEMS / QB one: ANSI 80X25, C=64 PETSCII, VGA ...)"
+            EXIT FUNCTION
+        END IF
+    ELSE
+        IF NEWIMG_preset_load%(NEWIMG_DEFAULT_NAME, s) = 0 THEN NEWIMG_factory s
+    END IF
+
+    ' --new-set KEY=VALUE, in order, over the preset (the .nip keys)
+    p = 1
+    DO WHILE p <= LEN(sets)
+        eq = INSTR(p, sets, CHR$(10))
+        kv = MID$(sets, p, eq - p): p = eq + 1
+        eq = INSTR(kv, "=")
+        IF eq < 2 THEN
+            bad = bad + " " + kv
+        ELSEIF NEWIMG_nip_key%(s, LEFT$(kv, eq - 1), MID$(kv, eq + 1)) = 0 THEN
+            bad = bad + " " + kv
+        END IF
+    LOOP
+    IF LEN(bad) THEN NEWIMG_cli_warn "--new-set: not a NEW IMAGE key (KEY=VALUE as in a .nip file):" + bad
+    NEWIMG_clamp s
+
+    _LOGINFO "NEW from the command line: " + _IIF(LEN(f), f, "(default)") + " " + _TRIM$(STR$(s.w)) + "x" + _TRIM$(STR$(s.h))
+    DRW_new_document s
+    NEWIMG_cli_start% = TRUE
+END FUNCTION
+
+
+''
+' How many arguments the flag at COMMAND$(i) uses: 2 when it takes the next
+' one, else 1. --new takes the next unless it is another flag; --textmode only
+' a kind it knows (so DRAW --textmode art.ans opens art.ans in the workspace).
+FUNCTION NEWIMG_cli_takes% (i AS INTEGER)
+    DIM a AS STRING, nx AS STRING
+    NEWIMG_cli_takes% = 1
+    IF i >= _COMMANDCOUNT THEN EXIT FUNCTION
+    a = LCASE$(_TRIM$(COMMAND$(i))): nx = LCASE$(_TRIM$(COMMAND$(i + 1)))
+    SELECT CASE a
+        CASE "--new"
+            IF LEFT$(nx, 1) <> "-" THEN NEWIMG_cli_takes% = 2
+        CASE "--new-set"
+            NEWIMG_cli_takes% = 2
+        CASE "--textmode"
+            SELECT CASE nx
+                CASE "ansi", "ascii", "petscii", "c64", "pet": NEWIMG_cli_takes% = 2
+            END SELECT
+    END SELECT
+END FUNCTION
+
+
+''
+' Upper case, letters and digits only: "C=64 PETSCII" -> "C64PETSCII".
+FUNCTION NEWIMG_norm$ (t AS STRING)
+    DIM i AS INTEGER, c AS STRING, r AS STRING, u AS STRING
+    u = UCASE$(t)
+    FOR i = 1 TO LEN(u)
+        c = MID$(u, i, 1)
+        IF (c >= "A" _ANDALSO c <= "Z") _ORELSE (c >= "0" _ANDALSO c <= "9") THEN r = r + c
+    NEXT i
+    NEWIMG_norm$ = r
+END FUNCTION
+
+
+''
+' The .nip file the name q means (NEWIMG_cli_start%): q itself when it is a file,
+' a saved preset, else a SYSTEMS / QB preset whose NAME, SHORT or file name
+' (without its "NN-" order prefix) is q, else the first one that starts with q.
+' "" when none.
+FUNCTION NEWIMG_find_preset$ (q AS STRING)
+    DIM n AS STRING, d AS STRING, entry AS STRING, f AS STRING, first AS STRING, pass AS INTEGER
+    DIM stem AS STRING, c1 AS STRING, c2 AS STRING, c3 AS STRING, cnt AS INTEGER, i AS INTEGER
+    IF _FILEEXISTS(q) THEN NEWIMG_find_preset$ = q: EXIT FUNCTION
+    n = NEWIMG_norm$(q)
+    IF LEN(n) = 0 THEN EXIT FUNCTION
+    IF _FILEEXISTS(NEWIMG_file$(PENPR_clean$(q))) THEN NEWIMG_find_preset$ = NEWIMG_file$(PENPR_clean$(q)): EXIT FUNCTION
+    FOR pass = 1 TO 2
+        d = _IIF(pass = 1, NEWIMG_SYS_DIR, NEWIMG_QB_DIR)
+        REDIM nm(0 TO 0) AS STRING
+        cnt = 0
+        entry = _FILES$(d + "*" + NEWIMG_EXT)
+        DO WHILE LEN(entry) > 0
+            IF LCASE$(RIGHT$(entry, LEN(NEWIMG_EXT))) = NEWIMG_EXT THEN
+                cnt = cnt + 1: REDIM _PRESERVE nm(0 TO cnt) AS STRING: nm(cnt) = entry
+            END IF
+            entry = _FILES$
+        LOOP
+        NEWIMG_sort_names nm(), cnt
+        FOR i = 1 TO cnt
+            f = d + nm(i)
+            stem = LEFT$(nm(i), LEN(nm(i)) - LEN(NEWIMG_EXT))
+            IF INSTR(stem, "-") > 1 _ANDALSO VAL(LEFT$(stem, INSTR(stem, "-") - 1)) > 0 THEN stem = MID$(stem, INSTR(stem, "-") + 1)
+            c1 = NEWIMG_norm$(NEWIMG_nip_text$(f, "NAME")): c2 = NEWIMG_norm$(NEWIMG_nip_text$(f, "SHORT")): c3 = NEWIMG_norm$(stem)
+            IF n = c1 _ORELSE n = c2 _ORELSE n = c3 THEN NEWIMG_find_preset$ = f: EXIT FUNCTION
+            IF LEN(first) = 0 THEN
+                IF LEFT$(c1, LEN(n)) = n _ORELSE LEFT$(c2, LEN(n)) = n _ORELSE LEFT$(c3, LEN(n)) = n THEN first = f
+            END IF
+        NEXT i
+    NEXT pass
+    NEWIMG_find_preset$ = first
+END FUNCTION
+
+
+''
+' names(1 TO n), sorted (case ignored).
+SUB NEWIMG_sort_names (names() AS STRING, n AS INTEGER)
+    DIM i AS INTEGER, j AS INTEGER, t AS STRING
+    FOR i = 2 TO n
+        t = names(i): j = i - 1
+        DO WHILE j >= 1
+            IF UCASE$(names(j)) <= UCASE$(t) THEN EXIT DO
+            names(j + 1) = names(j): j = j - 1
+        LOOP
+        names(j + 1) = t
+    NEXT i
+END SUB
+
+
+''
+' A command line problem: the console (_ECHO - no _DEST change), the log and
+' the status bar.
+SUB NEWIMG_cli_warn (msg AS STRING)
+    _ECHO "DRAW: " + msg
+    _LOGWARN msg
+    STATUS_flash UCASE$(msg)
+END SUB
+
 
 ''
 ' A tile's size as WxH: "80 X 25" / "320X200" -> "80x25" / "320x200".
@@ -2285,7 +2462,6 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         ' ===== draw =====
         DIALOG_draw_frame ctx, "NEW IMAGE"
         _FONT ctx.fontH
-        DIALOG_draw_close ctx
 
         ' --- the tiles ---
         NEWIMG_panel NEWIMG_LX, NEWIMG_LY, NEWIMG_LW, NEWIMG_lt_bottom% - NEWIMG_LY + 2, "SIZES", "NI:SIZES"

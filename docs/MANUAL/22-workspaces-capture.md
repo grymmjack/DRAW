@@ -53,6 +53,7 @@ only remembers *which* workspace you were in, so it reopens there.
 | **Command palette** (`Ctrl+P` / `?`) | Type `Workspace:` |
 | **`[WS: name]` badge** | At the right end of the status bar; click it to open the switcher |
 | `DRAW --workspace annotate shot.png` | Start in a workspace **for this run only** (not remembered) |
+| `DRAW --textmode petscii` | A new text-art page (`ansi`, `ascii`, `petscii` or `pet`) in the **TEXTMODE** workspace (TEXTMODE panel, character map, layers, Preview; `Ctrl+Shift+F12` switches to it and back) |
 | `DRAW --workspaces` | List the workspaces (the remembered one is starred) and exit |
 | **Workflow buttons** | The labelled buttons above the toolbox (below) |
 

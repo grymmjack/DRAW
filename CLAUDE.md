@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-DRAW is a pixel art editor written in **QB64-PE** (QB64 Phoenix Edition). Single executable, no runtime dependencies. Its distinguishing feature is the ability to export artwork as QB64 source code. Version constant lives in `_COMMON.BI` as `APP_VERSION$`.
+DRAW is an art editor written in **QB64-PE** (QB64 Phoenix Edition). Single executable, no runtime dependencies. Its distinguishing feature is the ability to export artwork as QB64 source code. Version constant lives in `_COMMON.BI` as `APP_VERSION$`.
 
 ## Build & Run
 
@@ -45,6 +45,8 @@ qb64pe -w -x -o DRAW.run DRAW.BAS
 ./DRAW.run --cfg                   # path of the config in use (vim $(./DRAW.run --cfg))
 ./DRAW.run --dirs                  # every DRAW directory; --dir-NAME prints one bare path
 ./DRAW.run --workspace annotate    # start in a workspace (this run only); --workspaces lists them
+./DRAW.run --textmode petscii      # a new text-art page (ansi|ascii|petscii|pet) in the TEXTMODE workspace
+./DRAW.run --new vga --new-set WIDTH=160   # a new document from a NEW IMAGE preset, no dialog
 ./DRAW.run --capture               # grab the screen -> region -> Annotate (hands off to a running DRAW)
 ```
 

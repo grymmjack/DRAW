@@ -701,3 +701,10 @@ Scale), docks in a column or a top / bottom row, floats and resizes, workspace k
   `TXPC i x y w h vis on dis kind code |label` (units; PSURF maps to the viewport).
   The QA config pins `TEXTMODE_PANEL=FALSE` (qa-harness DRAW adapter) so the older tests keep
   the full Text bar; `textmode-panel.sh` turns it on.
+
+## Starting in TEXTMODE from the command line (TXC, Rick 2026-12-12)
+
+- `--textmode [ansi|ascii|petscii|pet]` = a new page from the SYSTEMS preset (`ANSI 80X25`; ascii = that + `TEXTMODE_KIND=ASCII`; `C=64 PETSCII`; `PET PETSCII`) **and** the built-in `textmode` workspace (`ASSETS/WORKSPACES/textmode.workspace`: TEXTMODE panel, char map, layers, Preview, a trimmed toolbox, `HOTKEY=Ctrl+Shift+F12`). The kind word is taken only when it is one of those, so `--textmode art.ans` opens the file in the workspace. `--workspace NAME` beats the textmode workspace (`WS_startup`).
+- `--new [PRESET]` + repeatable `--new-set KEY=VALUE`: `NEWIMG_cli_start%` (GUI/NEW-IMAGE.BM) runs on the first frame in place of the startup NEW IMAGE dialog and calls `DRW_new_document`. `NEWIMG_find_preset$`: a file, a saved preset, then SYSTEMS / QB by NAME / SHORT / file stem without its `NN-` (case, spaces, punctuation ignored - `NEWIMG_norm$`), else the first that starts so. No PRESET: DEFAULT, else factory. `--new-set` goes through `NEWIMG_nip_key%` - the same per-key reader as a `.nip` file. A preset not found or a bad key: `NEWIMG_cli_warn` (`_ECHO` to the console, never `_DEST _CONSOLE`; the log; a status flash), and the dialog opens as usual. A FILE on the command line wins over `--new`.
+- The file-argument skippers in DRAW.BAS ask `NEWIMG_cli_takes%` how many arguments each of the three flags uses.
+- QA: `textmode-cli.sh` (`DRAW_EXTRA_ARGS`, TMG / CANVAS / TBED / TXP from the dock dump).

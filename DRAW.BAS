@@ -225,6 +225,8 @@ $IF MAC THEN
                    LCASE$(macArgVal$) = "--export-qb64" OR LCASE$(macArgVal$) = "--export-recording" OR LCASE$(macArgVal$) = "--recording-fps" OR LCASE$(macArgVal$) = "--recording-scale" OR _
                    LCASE$(macArgVal$) = "--action" OR LCASE$(macArgVal$) = "--batch-in" OR LCASE$(macArgVal$) = "--batch-out" OR LCASE$(macArgVal$) = "--batch-format" OR LCASE$(macArgVal$) = "--export-layers" OR LCASE$(macArgVal$) = "--export-layers-preset" OR LCASE$(macArgVal$) = "--export-layers-set" THEN
                 macArgIdx% = macArgIdx% + 2 ' BUG-53: 2-token flag (flag + value) — skip both
+            ELSEIF LCASE$(macArgVal$) = "--new" OR LCASE$(macArgVal$) = "--new-set" OR LCASE$(macArgVal$) = "--textmode" THEN
+                macArgIdx% = macArgIdx% + NEWIMG_cli_takes%(macArgIdx%) ' (its value, when it takes one)
             ELSEIF THEMEED_flag_takes_value%(macArgVal$) THEN
                 macArgIdx% = macArgIdx% + 2 ' --theme-name X etc. (CFG/THEME-EDIT)
             ELSEIF LEFT$(macArgVal$, 1) = "-" THEN
@@ -266,6 +268,8 @@ $ELSE
                LCASE$(argVal$) = "--export-recording" OR LCASE$(argVal$) = "--recording-fps" OR LCASE$(argVal$) = "--recording-scale" OR _
                LCASE$(argVal$) = "--action" OR LCASE$(argVal$) = "--batch-in" OR LCASE$(argVal$) = "--batch-out" OR LCASE$(argVal$) = "--batch-format" OR LCASE$(argVal$) = "--export-layers" OR LCASE$(argVal$) = "--export-layers-preset" OR LCASE$(argVal$) = "--export-layers-set" THEN
             argIdx% = argIdx% + 2 ' 2-token flag (flag + output path) — skip both so the path is not mistaken for the input file
+        ELSEIF LCASE$(argVal$) = "--new" OR LCASE$(argVal$) = "--new-set" OR LCASE$(argVal$) = "--textmode" THEN
+            argIdx% = argIdx% + NEWIMG_cli_takes%(argIdx%) ' (its value, when it takes one)
         ELSEIF THEMEED_flag_takes_value%(argVal$) THEN
             argIdx% = argIdx% + 2 ' --theme-name X etc. (CFG/THEME-EDIT)
         ELSEIF LEFT$(argVal$, 1) = "-" THEN
@@ -586,7 +590,10 @@ DO
         CMDLINE_FIRST_FRAME% = FALSE
         ' No file given: File > New's NEW IMAGE dialog (its SHOW ON STARTUP box,
         ' Rick 2026-12-07) - not for a batch run, a screen capture or Theme Edit
-        IF NEWIMG_on_startup% THEN DRW_new_canvas
+        ' --new / --new-set / --textmode (TXC): that document, no dialog
+        IF NEWIMG_cli_start% = 0 THEN
+            IF NEWIMG_on_startup% THEN DRW_new_canvas
+        END IF
     END IF
     ' --palette: after the document, so it wins over any embedded palette.
     ' Runs once — the pending path is cleared whether or not the load succeeds.

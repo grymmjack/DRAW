@@ -3,7 +3,7 @@ DRAW by Rick Christy <grymmjack@gmail.com>
 
 ![DRAW](DEV/DRAW-logo-hd.png)
 
-DRAW is a pixel art editor written in QB64PE that can export images as sourcecode
+DRAW is an art editor written in QB64PE that can export images as sourcecode
 
 Current release: v3.0.0
 
@@ -702,6 +702,8 @@ Supported formats:
 | `--option KEY=VALUE` | Override any config option for this run only (repeatable, never saved) |
 | `--options-list` | List every config option with its default, then exit |
 | `--workspace NAME` | Start in a workspace for this run (e.g. `--workspace annotate shot.png`) |
+| `--textmode [ansi\|ascii\|petscii\|pet]` | Start on a new text-art page (ANSI 80x25 / ASCII / C=64 / PET) in the TEXTMODE workspace; with a file, open it there |
+| `--new [PRESET]` · `--new-set KEY=VALUE` | Start with a new document from a NEW IMAGE preset (a SYSTEMS / QB one by name, your saved one, or a `.nip` file), no dialog; `--new-set` changes any `.nip` key (repeatable) |
 | `--workspaces` | List the workspaces, then exit |
 | `--capture` | Grab the screen into a new document in the Annotate workspace (hands off to a running DRAW; bind it to a desktop shortcut) |
 | `--cycle LO-HI[:SPS[:fwd\|rev\|ping]]` | Add a color cycling range (repeatable) |
