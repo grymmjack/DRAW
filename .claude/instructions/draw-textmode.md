@@ -515,7 +515,7 @@ press Return. For save, BackSpace x40 and type the full path.
 - `TM_fit_canvas` resizing the canvas (CANVAS / FONT / 9PX) ends with `ZOOM_reset`: 100 %, and a canvas
   bigger than the view shows its top / left (an axis that fits keeps offset 0, centred on the window).
 - New Image: `TEXTMODE_9PX` sets `TMS.nineCol` (the next layer's); ANSI presets start 9PX at 720 x 400.
-- [TEXTMODE] on calls `PREVIEW_textmode_view` (`TM_on_defaults`): follow pointer off and the Preview fitted to the whole picture, the PabloDraw / Moebius overview. The Preview's own options (right-click: zoom, SMOOTH ZOOMED OUT, transparency fill) are in `GUI/PREVIEW.BM`; smooth = a box filter over at most 6 x 6 source pixels (`PREVIEW_smooth_put`, cached in `PVAA_IMG` by `PVAA_KEY` + `PREVIEW_SRC_GEN`) - `_PUTIMAGE _SMOOTH` does not filter software images.
+- [TEXTMODE] on calls `PREVIEW_textmode_view` (`TM_on_defaults`): follow pointer off and the Preview fitted to the whole picture, the PabloDraw / Moebius overview. The Preview's own options (right-click: zoom, SMOOTH (AA), transparency fill) are in `GUI/PREVIEW.BM`; smooth = a box filter over at most 6 x 6 source pixels zoomed out, and at an in-between zoom in (132%) the coverage of the one or two source pixels under each output pixel (`PREVIEW_aa_taps`, R4-109) - a whole-number zoom in stays hard (`PREVIEW_smooth_put`, cached in `PVAA_IMG` by `PVAA_KEY` + `PREVIEW_SRC_GEN`) - `_PUTIMAGE _SMOOTH` does not filter software images.
 
 ## External editors (Rick 2026-12-07)
 

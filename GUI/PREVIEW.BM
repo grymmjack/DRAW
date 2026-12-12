@@ -747,8 +747,11 @@ SUB PREVIEW_render ()
                     NEXT tvI%
                 END IF
             NEXT tvJ%
-        ELSEIF CFG.PREVIEW_AA _ANDALSO (srcX2! - srcX1! + 1 > contentW% + 0.5 _ORELSE srcY2! - srcY1! + 1 > contentH% + 0.5) THEN
-            ' zoomed out with SMOOTH on: the pixels averaged, not every Nth one (Rick: ANSI shading unreadable)
+        ELSEIF CFG.PREVIEW_AA _ANDALSO (srcX2! - srcX1! + 1 > contentW% + 0.5 _ORELSE srcY2! - srcY1! + 1 > contentH% + 0.5 _ORELSE ABS(PREVIEW.zoom! - INT(PREVIEW.zoom! + 0.5)) > 0.01) THEN
+            ' SMOOTH on, zoomed out: the pixels averaged, not every Nth one (Rick: ANSI
+            ' shading unreadable); at an in-between zoom (132%: 8px cells 10 or 11 px
+            ' wide) each pixel the share of the ones it covers - even widths (R4-109).
+            ' A whole-number zoom in stays hard pixels.
             PREVIEW_smooth_put pvSrcImg&, cx1%, cy1%, cx2%, cy2%, srcX1!, srcY1!, srcX2!, srcY2!
         ELSE
             _PUTIMAGE (cx1%, cy1%)-(cx2%, cy2%), pvSrcImg&, PREVIEW.imgHandle&, (srcX1!, srcY1!)-(srcX2!, srcY2!)
@@ -2175,20 +2178,22 @@ FUNCTION PREVIEW_fill_color~&
 END FUNCTION
 
 ' ---------------------------------------------------------------------------
-' PREVIEW_smooth_put - the source rect (sx1, sy1)-(sx2, sy2) of src shrunk into
-' the content rect (dx1, dy1)-(dx2, dy2) of the Preview by AVERAGING: each
-' output pixel is the mean of the source pixels it covers (alpha-weighted;
-' outside the source counts as clear), at most 6 x 6 samples spread over a
-' bigger box so a long scroll stays quick. _PUTIMAGE's _SMOOTH does nothing for
+' PREVIEW_smooth_put - the source rect (sx1, sy1)-(sx2, sy2) of src put into the
+' content rect (dx1, dy1)-(dx2, dy2) of the Preview by AVERAGING: each output
+' pixel is the mean of the source pixels it covers (alpha-weighted; outside the
+' source counts as clear). Shrunk: at most 6 x 6 samples spread over a bigger box
+' so a long scroll stays quick. Grown by an in-between factor (R4-109): an output
+' pixel covers part of one or two source pixels, weighted by how much of each -
+' sharp pixels, every one the same width, a blend only on the seams. _PUTIMAGE's _SMOOTH does nothing for
 ' software images (probed 2026-12-07), so DRAW does it. Cached in PVAA_IMG until
 ' the scene (PREVIEW_SRC_GEN), the source or the view change.
 ' ---------------------------------------------------------------------------
 SUB PREVIEW_smooth_put (src AS LONG, dx1 AS INTEGER, dy1 AS INTEGER, dx2 AS INTEGER, dy2 AS INTEGER, sx1 AS SINGLE, sy1 AS SINGLE, sx2 AS SINGLE, sy2 AS SINGLE)
     DIM dw AS LONG, dh AS LONG, sw AS LONG, sh AS LONG, k AS STRING
     DIM ms AS _MEM, md AS _MEM, x AS LONG, y AS LONG, fx AS SINGLE, fy AS SINGLE
-    DIM bx1 AS LONG, bx2 AS LONG, by1 AS LONG, by2 AS LONG, stx AS SINGLE, sty AS SINGLE
-    DIM nx AS LONG, ny AS LONG, i AS LONG, j AS LONG, px AS LONG, py AS LONG
-    DIM c AS _UNSIGNED LONG, a AS LONG, sa AS DOUBLE, sr AS DOUBLE, sg AS DOUBLE, sb AS DOUBLE, n AS LONG
+    DIM nx AS LONG, ny AS LONG, i AS LONG, j AS LONG, px AS LONG, py AS LONG, wt AS SINGLE
+    DIM xi(0 TO 5) AS LONG, xw(0 TO 5) AS SINGLE, yi(0 TO 5) AS LONG, yw(0 TO 5) AS SINGLE
+    DIM c AS _UNSIGNED LONG, a AS LONG, sa AS DOUBLE, sr AS DOUBLE, sg AS DOUBLE, sb AS DOUBLE
     dw = dx2 - dx1 + 1: dh = dy2 - dy1 + 1
     IF dw < 1 _ORELSE dh < 1 _ORELSE src >= -1 THEN EXIT SUB
     sw = _WIDTH(src): sh = _HEIGHT(src)
@@ -2201,28 +2206,26 @@ SUB PREVIEW_smooth_put (src AS LONG, dx1 AS INTEGER, dy1 AS INTEGER, dx2 AS INTE
         ms = _MEMIMAGE(src): md = _MEMIMAGE(PVAA_IMG)
         fx = (sx2 - sx1 + 1) / dw: fy = (sy2 - sy1 + 1) / dh
         FOR y = 0 TO dh - 1
-            by1 = INT(sy1 + y * fy): by2 = INT(sy1 + (y + 1) * fy - 0.0001)
-            IF by2 < by1 THEN by2 = by1
-            ny = _MIN(6, by2 - by1 + 1): sty = (by2 - by1 + 1) / ny
+            PREVIEW_aa_taps sy1 + y * fy, fy, yi(), yw(), ny
             FOR x = 0 TO dw - 1
-                bx1 = INT(sx1 + x * fx): bx2 = INT(sx1 + (x + 1) * fx - 0.0001)
-                IF bx2 < bx1 THEN bx2 = bx1
-                nx = _MIN(6, bx2 - bx1 + 1): stx = (bx2 - bx1 + 1) / nx
-                sa = 0: sr = 0: sg = 0: sb = 0: n = 0
+                PREVIEW_aa_taps sx1 + x * fx, fx, xi(), xw(), nx
+                sa = 0: sr = 0: sg = 0: sb = 0
                 FOR j = 0 TO ny - 1
-                    py = by1 + INT(j * sty)
+                    py = yi(j)
                     FOR i = 0 TO nx - 1
-                        px = bx1 + INT(i * stx)
-                        n = n + 1
+                        px = xi(i)
                         IF px >= 0 _ANDALSO py >= 0 _ANDALSO px < sw _ANDALSO py < sh THEN
                             c = _MEMGET(ms, ms.OFFSET + (py * sw + px) * 4, _UNSIGNED LONG)
                             a = _ALPHA32(c)
-                            IF a THEN sa = sa + a: sr = sr + _RED32(c) * a: sg = sg + _GREEN32(c) * a: sb = sb + _BLUE32(c) * a
+                            IF a THEN
+                                wt = xw(i) * yw(j) * a
+                                sa = sa + wt: sr = sr + _RED32(c) * wt: sg = sg + _GREEN32(c) * wt: sb = sb + _BLUE32(c) * wt
+                            END IF
                         END IF
                     NEXT i
                 NEXT j
                 IF sa > 0 THEN
-                    c = _RGBA32(sr / sa, sg / sa, sb / sa, sa / n)
+                    c = _RGBA32(sr / sa, sg / sa, sb / sa, sa) ' (the weights add up to 1: sa is the alpha)
                 ELSE
                     c = 0
                 END IF
@@ -2233,6 +2236,28 @@ SUB PREVIEW_smooth_put (src AS LONG, dx1 AS INTEGER, dy1 AS INTEGER, dx2 AS INTE
         PVAA_KEY = k
     END IF
     _PUTIMAGE (dx1, dy1), PVAA_IMG, PREVIEW.imgHandle
+END SUB
+
+' The source pixels one output pixel takes along an axis, and their weights (adding
+' up to 1): it starts at s0 and covers f source pixels. f < 1 (grown): the one or
+' two pixels under it, by how much of each it covers. Else (shrunk): at most 6
+' evenly spread over the span, equal weights.
+SUB PREVIEW_aa_taps (s0 AS SINGLE, f AS SINGLE, idx() AS LONG, w() AS SINGLE, n AS LONG)
+    DIM b1 AS LONG, b2 AS LONG, st AS SINGLE, t AS LONG
+    b1 = INT(s0): b2 = INT(s0 + f - 0.0001)
+    IF b2 < b1 THEN b2 = b1
+    IF f < 1 THEN
+        IF b2 = b1 THEN
+            n = 1: idx(0) = b1: w(0) = 1
+        ELSE
+            n = 2: idx(0) = b1: w(0) = (b1 + 1 - s0) / f: idx(1) = b2: w(1) = 1 - w(0)
+        END IF
+    ELSE
+        n = _MIN(6, b2 - b1 + 1): st = (b2 - b1 + 1) / n
+        FOR t = 0 TO n - 1
+            idx(t) = b1 + INT(t * st): w(t) = 1 / n
+        NEXT t
+    END IF
 END SUB
 
 ' ---------------------------------------------------------------------------
@@ -2328,7 +2353,7 @@ END SUB
 
 ' ---------------------------------------------------------------------------
 ' PREVIEW_menu - a right-click on the content (Rick 2026-12-07): ZOOM 25% ..
-' 800% + FIT, SMOOTH ZOOMED OUT (CFG.PREVIEW_AA), FOLLOW POINTER, and what
+' 800% + FIT, SMOOTH (AA) (CFG.PREVIEW_AA), FOLLOW POINTER, and what
 ' shows through transparency (CHECKS / BLACK / WHITE / COLOR...). Modal
 ' "preview" (QA: the .modal dump).
 ' ---------------------------------------------------------------------------
@@ -2344,7 +2369,7 @@ SUB PREVIEW_menu
     NEXT i
     POPUP_MENU_set_item n, "FIT", "DBL-CLICK", 1, 0: n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
-    POPUP_MENU_set_item n, "SMOOTH ZOOMED OUT (AA)", "", 2, _IIF(CFG.PREVIEW_AA, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    POPUP_MENU_set_item n, "SMOOTH (AA)", "", 2, _IIF(CFG.PREVIEW_AA, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
     IF PREVIEW.mode% = PREVIEW_MODE_FOLLOW THEN POPUP_MENU_set_item n, "VIEW BOX", "", 4, _IIF(CFG.PREVIEW_VIEW_BOX, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
     IF PREVIEW.mode% = PREVIEW_MODE_FOLLOW THEN POPUP_MENU_set_item n, "FOLLOW POINTER (FP)", "", 3, _IIF(PREVIEW.followPointer%, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
