@@ -75,6 +75,7 @@ txp_read
 
 # --- 1. a TEXTMODE layer --------------------------------------------------------------------
 key t; wait_for 0.6 "text tool"; dk_park; dk_settle
+dk_p textbar; TB_H0=$P_H
 l=$(grep -m1 '^TMBC 1 ' "$DK_DUMP"); read -r _ _ bx by bw <<< "$l"
 [[ -n "$l" ]] && { click $(( bx + bw / 2 )) $(( by + 6 )); wait_for 0.6 "TEXTMODE on"; dk_park; dk_settle; } || fail "no TEXTMODE toggle on the Text bar"
 read -r _ CR_X CR_Y _ <<< "$(grep -m1 '^CANVR ' "$DK_DUMP")"
@@ -86,6 +87,11 @@ dk_docked textmode && pass "docked (slot $P_SLOT)" || fail "not docked [$(grep -
 dk_p textmode
 (( P_TW == 0 && P_HH > 0 && P_HY == P_Y )) && pass "its own title bar ($P_HH px)" || fail "title bar: handle h $P_HH y $P_HY vs $P_Y, tab w $P_TW"
 [[ "$(tm_ids)" == "1 2 " ]] && pass "the Text bar keeps only TEXTMODE + KIND" || fail "the Text bar's TEXTMODE controls: $(tm_ids)"
+# Rick 2026-12-12 ("clicking textmode in the text bar does nothing? aside from show a blank
+# row"): the dock measured the bar with every TEXTMODE control while it drew only two - a
+# blank row. Slimmed, it is no taller than with TEXTMODE off.
+dk_p textbar
+(( P_H > 0 && P_H <= TB_H0 )) && pass "the slim Text bar has no blank row (${P_H} px; ${TB_H0} px with TEXTMODE off)" || fail "the Text bar grew from $TB_H0 to $P_H px with TEXTMODE on (a blank row?)"
 screenshot "textmode-panel"
 
 # --- 2. a section -------------------------------------------------------------------------------
