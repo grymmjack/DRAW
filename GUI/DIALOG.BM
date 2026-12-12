@@ -255,16 +255,19 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
     ' queue. Accumulate BOTH the vertical wheel and the horizontal tilt here so the
     ' rebind capture modal (CONTROLS.BM) can read a tilt/scroll gesture from ctx.* rather
     ' than draining again (which is why wheel/tilt rebind captured nothing before).
+    ' Button 1 latched during the drain, on every OS: a press + release inside one
+    ' drain (a macOS trackpad tap, or any click during a slow frame - R4-96) reads
+    ' up after it.
+    DIM dlg_b1 AS INTEGER
+    dlg_b1% = FALSE
     $IF MAC THEN
-        ' macOS: Capture button presses during drain — trackpad tap-to-click
-        ' can press+release within a single drain cycle.
-        DIM dlg_mac_b1 AS INTEGER, dlg_mac_hx AS SINGLE
-        dlg_mac_b1% = FALSE: dlg_mac_hx! = 0
+        DIM dlg_mac_hx AS SINGLE
+        dlg_mac_hx! = 0
         DO WHILE _MOUSEINPUT
             ctx.mwheel = ctx.mwheel + _MOUSEWHEEL
             dlg_mac_hx! = dlg_mac_hx! + _MOUSEWHEEL(1)
             IF MOUSE_TILT_AXIS% > 0 THEN ctx.mtilt = ctx.mtilt + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
-            IF _MOUSEBUTTON(1) THEN dlg_mac_b1% = TRUE
+            IF _MOUSEBUTTON(1) THEN dlg_b1% = TRUE
         LOOP
         ' [macOS] Shift+wheel arrives as a sideways scroll (as in MOUSE_input_handler):
         ' take it as the wheel it came from, or a dialog's Shift+wheel (x10 steps on a
@@ -277,6 +280,7 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
         DO WHILE _MOUSEINPUT
             ctx.mwheel = ctx.mwheel + _MOUSEWHEEL
             IF MOUSE_TILT_AXIS% > 0 THEN ctx.mtilt = ctx.mtilt + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
+            IF _MOUSEBUTTON(1) THEN dlg_b1% = TRUE
         LOOP
     $END IF
     ' Theme Edit mode: the inspector (and picking) works over a dialog too - what
@@ -286,11 +290,7 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
     IF ctx.fs <= 0 THEN ctx.fs = _MAX(1, ctx.scale) ' a ctx set up without DIALOG_init
     ctx.mx = INT(_MOUSEX / ctx.fs) - ctx.x
     ctx.my = INT(_MOUSEY / ctx.fs) - ctx.y
-    $IF MAC THEN
-        ctx.mb1 = dlg_mac_b1% OR _MOUSEBUTTON(1)
-    $ELSE
-        ctx.mb1 = _MOUSEBUTTON(1)
-    $END IF
+    ctx.mb1 = dlg_b1% OR _MOUSEBUTTON(1)
     ctx.mb1raw = ctx.mb1 ' snapshot the RAW button BEFORE inputArmed/widget swallows touch mb1
     IF dlgTE THEN ctx.mb1 = FALSE: ctx.mwheel = 0: ctx.mtilt = 0
     ' Until the button has been released once, treat it as up: a click that opened

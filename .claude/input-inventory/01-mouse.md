@@ -180,8 +180,10 @@ the canvas screen rect) has the **same** consume-and-reset lifecycle, except
 - Apron whitelist (`MOUSE_tool_allowed_in_apron%`, `19–41`): brush/dot/line/rect/
   ellipse/polygon/spray/bezier/eraser/marquee/all selects/move/all smart-shapes.
   Fill, picker, zoom, crop, text, pan stay clamped.
-- macOS trackpad tap-to-click: button state OR-captured during the drain
-  (`57–68, 178–187`).
+- Buttons 1-3 OR-captured during the drain, on every OS since R4-96 (2026-12-11; was
+  macOS-only, for the trackpad tap): a click whose press + release land in one drain - a
+  macOS tap, any click during a slow frame - is not lost (`MOUSE_drain_update_state`;
+  QA `mouse-click-one-drain.sh`).
 
 ---
 

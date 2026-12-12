@@ -132,47 +132,45 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
     MOUSE_TILT%       = 0
     MOUSE_FRAME_EVTS% = 0 ' events consumed by this frame's drain (see INPUT.BI)
 
+    ' Buttons 1-3 are latched DURING the drain, on every OS (R4-96, Rick
+    ' 2026-12-11): a click whose press AND release are both consumed by this
+    ' loop leaves the post-loop _MOUSEBUTTON reading the button as up, because
+    ' by then it IS up - structural to drain-then-read, no backend can fix it.
+    ' Measured under GLFW on 2026-09-11 with DEV/probe-tap-click.bas, counting
+    ' clicks the latch RESCUED (seen in-drain, missed by the post-loop read):
+    '
+    '   macOS trackpad tap ..... 21 / 22 taps   (a tap is a SUB-FRAME pulse)
+    '   macOS mouse button .....  0 / 11 clicks
+    '   Linux mouse button .....  0 / 27 clicks
+    '   Windows trackpad tap ...  0 / 27 taps   (ThinkPad, tap-to-click on)
+    '
+    ' At normal frame rates only the macOS tap needs it (a Linux / Windows press
+    ' and release are ~150-200 ms apart, separate drains), so it was Mac-only.
+    ' But a SLOW frame (a heavy redraw, a big file loading) puts any click in one
+    ' drain on any OS, and the click was lost: now latched everywhere. Buttons 4+
+    ' were always latched everywhere (MOUSE_XB_LATCH).
+    DIM drainB1 AS INTEGER, drainB2 AS INTEGER, drainB3 AS INTEGER
+    drainB1% = FALSE: drainB2% = FALSE: drainB3% = FALSE
     $IF MAC THEN
-        ' macOS: capture button states DURING the drain so a trackpad tap-to-click
-        ' is not lost. NOT an SDL2 quirk (the comment used to say so) — it is
-        ' structural to drain-then-read: a tap whose press AND release are both
-        ' consumed by this loop leaves the post-loop _MOUSEBUTTON reading the
-        ' button as up, because by then it IS up. No backend can fix that.
-        ' Measured under GLFW on 2026-09-11 with DEV/probe-tap-click.bas, four
-        ' configurations, counting clicks this capture RESCUED (seen in-drain,
-        ' missed by the post-loop read):
-        '
-        '   macOS trackpad tap ..... 21 / 22 taps   -> ESSENTIAL
-        '   macOS mouse button .....  0 / 11 clicks
-        '   Linux mouse button .....  0 / 27 clicks
-        '   Windows trackpad tap ...  0 / 27 taps   (ThinkPad, tap-to-click on)
-        '
-        ' Note what that is NOT: it is not "trackpads trip it, mice do not". The
-        ' Windows trackpad taps behaved exactly like mouse buttons — press and
-        ' release 8-13 frames apart (~150-200ms), landing in separate drains. It
-        ' is macOS specifically that synthesizes a tap as a SUB-FRAME pulse: one
-        ' drain consumes both the press and the release (evts=2), and the read
-        ' after the loop sees the button already up.
-        '
-        ' So $IF MAC is the correct guard, not a proxy for trackpad hardware,
-        ' and this does NOT want to be unconditional. Without it macOS would
-        ' drop roughly 21 of every 22 trackpad taps.
-        DIM mac_b1 AS INTEGER, mac_b2 AS INTEGER, mac_b3 AS INTEGER
         DIM mac_hx AS SINGLE
-        mac_b1% = FALSE: mac_b2% = FALSE: mac_b3% = FALSE: mac_hx! = 0
-        DO WHILE _MOUSEINPUT
-            MOUSE_FRAME_EVTS% = MOUSE_FRAME_EVTS% + 1
-            MOUSE_smp_add _MOUSEX, _MOUSEY
-            wheel_delta% = wheel_delta% + _MOUSEWHEEL
+        mac_hx! = 0
+    $END IF
+    DO WHILE _MOUSEINPUT
+        MOUSE_FRAME_EVTS% = MOUSE_FRAME_EVTS% + 1
+        MOUSE_smp_add _MOUSEX, _MOUSEY
+        wheel_delta% = wheel_delta% + _MOUSEWHEEL
+        $IF MAC THEN
             mac_hx! = mac_hx! + _MOUSEWHEEL(1)
-            IF MOUSE_TILT_AXIS% > 0 THEN tilt_accum% = tilt_accum% + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
-            ' Capture any button presses during the drain
-            IF _MOUSEBUTTON(1) THEN mac_b1% = TRUE
-            IF _MOUSEBUTTON(2) THEN mac_b2% = TRUE
-            IF _MOUSEBUTTON(3) THEN mac_b3% = TRUE
-            FOR xbLatch% = 4 TO MOUSE_BTN_AVAIL%: IF _MOUSEBUTTON(xbLatch%) THEN MOUSE_XB_LATCH(xbLatch%) = TRUE
-            NEXT
-        LOOP
+        $END IF
+        IF MOUSE_TILT_AXIS% > 0 THEN tilt_accum% = tilt_accum% + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
+        IF _MOUSEBUTTON(1) THEN drainB1% = TRUE
+        IF _MOUSEBUTTON(2) THEN drainB2% = TRUE
+        IF _MOUSEBUTTON(3) THEN drainB3% = TRUE
+        ' a thumb button clicked within one frame: the same (MOUSE_BTN below)
+        FOR xbLatch% = 4 TO MOUSE_BTN_AVAIL%: IF _MOUSEBUTTON(xbLatch%) THEN MOUSE_XB_LATCH(xbLatch%) = TRUE
+        NEXT
+    LOOP
+    $IF MAC THEN
         ' [macOS] Shift+wheel arrives as a HORIZONTAL scroll (macOS turns a Shift-held
         ' wheel sideways), so DRAW's Shift+wheel bindings (pan, brush size ...) never
         ' saw it. With Shift down and no vertical scroll, take the sideways one as the
@@ -182,17 +180,6 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
             wheel_delta% = -SGN(mac_hx!)
             tilt_accum% = 0
         END IF
-    $ELSE
-        DO WHILE _MOUSEINPUT
-            MOUSE_FRAME_EVTS% = MOUSE_FRAME_EVTS% + 1
-            MOUSE_smp_add _MOUSEX, _MOUSEY
-            wheel_delta% = wheel_delta% + _MOUSEWHEEL
-            IF MOUSE_TILT_AXIS% > 0 THEN tilt_accum% = tilt_accum% + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
-            ' a thumb button clicked within one frame (down and up before the drain
-            ' ends) would read up after it: catch the press (MOUSE_BTN below)
-            FOR xbLatch% = 4 TO MOUSE_BTN_AVAIL%: IF _MOUSEBUTTON(xbLatch%) THEN MOUSE_XB_LATCH(xbLatch%) = TRUE
-            NEXT
-        LOOP
     $END IF
     MOUSE_TILT% = SGN(tilt_accum%)
     IF MOUSE_TILT% <> 0 AND CFG.DEVELOPER_MODE% THEN _LOGINFO "mouse-tilt: dir=" + _TRIM$(STR$(MOUSE_TILT%)) + " (axis=" + _TRIM$(STR$(MOUSE_TILT_AXIS%)) + ")"
@@ -368,17 +355,10 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
     ' This frame's in-between pointer positions, as canvas points (the brush draws through them)
     MOUSE_smp_map dx%, dy%, rawX%, rawY%
 
-    ' Update button states from hardware
-    $IF MAC THEN
-        ' macOS: Use captured states OR current hardware state (whichever shows pressed)
-        MOUSE.B1% = mac_b1% OR _MOUSEBUTTON(1)
-        MOUSE.B2% = mac_b2% OR _MOUSEBUTTON(2)
-        MOUSE.B3% = mac_b3% OR _MOUSEBUTTON(3)
-    $ELSE
-        MOUSE.B1% = _MOUSEBUTTON(1)
-        MOUSE.B2% = _MOUSEBUTTON(2)
-        MOUSE.B3% = _MOUSEBUTTON(3)
-    $END IF
+    ' Update button states: pressed during the drain OR pressed now (R4-96)
+    MOUSE.B1% = drainB1% OR _MOUSEBUTTON(1)
+    MOUSE.B2% = drainB2% OR _MOUSEBUTTON(2)
+    MOUSE.B3% = drainB3% OR _MOUSEBUTTON(3)
 
     ' Mirror buttons 1-3 into MOUSE_BTN() and sample any EXTRA buttons (back /
     ' forward / etc.) so the central dispatcher can drive bound actions off them.
@@ -628,8 +608,10 @@ FUNCTION MOUSE_handle_refimg_reposition% ()
     DIM wheel_delta AS INTEGER
     DIM rawX        AS INTEGER, rawY AS INTEGER
     wheel_delta% = 0
+    DIM b1 AS INTEGER ' (pressed during the drain OR now: a click inside one slow frame, R4-96)
     DO WHILE _MOUSEINPUT
         wheel_delta% = wheel_delta% + _MOUSEWHEEL
+        IF _MOUSEBUTTON(1) THEN b1% = TRUE
     LOOP
     rawX% = _MOUSEX \ SCRN.displayScale%
     rawY% = _MOUSEY \ SCRN.displayScale%
@@ -645,8 +627,7 @@ FUNCTION MOUSE_handle_refimg_reposition% ()
     canvasY% = INT((rawY% - dy%) / SCRN.zoom!)
     
     ' Button states
-    DIM b1 AS INTEGER
-    b1% = _MOUSEBUTTON(1)
+    b1% = b1% OR _MOUSEBUTTON(1)
     
     ' Mouse wheel: resize reference image; Ctrl+Alt+Shift+wheel: its opacity
     ' (Advanced bar REF ADJUST / Image > Reposition Reference - BUGS.md 2026-11-15)
@@ -688,45 +669,15 @@ FUNCTION MOUSE_handle_image_import% ()
     ' Accumulate wheel delta while clearing buffered input
     DIM wheel_delta AS INTEGER
     wheel_delta% = 0
-    $IF MAC THEN
-        ' macOS: capture button states DURING the drain so a trackpad tap-to-click
-        ' is not lost. NOT an SDL2 quirk (the comment used to say so) — it is
-        ' structural to drain-then-read: a tap whose press AND release are both
-        ' consumed by this loop leaves the post-loop _MOUSEBUTTON reading the
-        ' button as up, because by then it IS up. No backend can fix that.
-        ' Measured under GLFW on 2026-09-11 with DEV/probe-tap-click.bas, four
-        ' configurations, counting clicks this capture RESCUED (seen in-drain,
-        ' missed by the post-loop read):
-        '
-        '   macOS trackpad tap ..... 21 / 22 taps   -> ESSENTIAL
-        '   macOS mouse button .....  0 / 11 clicks
-        '   Linux mouse button .....  0 / 27 clicks
-        '   Windows trackpad tap ...  0 / 27 taps   (ThinkPad, tap-to-click on)
-        '
-        ' Note what that is NOT: it is not "trackpads trip it, mice do not". The
-        ' Windows trackpad taps behaved exactly like mouse buttons — press and
-        ' release 8-13 frames apart (~150-200ms), landing in separate drains. It
-        ' is macOS specifically that synthesizes a tap as a SUB-FRAME pulse: one
-        ' drain consumes both the press and the release (evts=2), and the read
-        ' after the loop sees the button already up.
-        '
-        ' So $IF MAC is the correct guard, not a proxy for trackpad hardware,
-        ' and this does NOT want to be unconditional. Without it macOS would
-        ' drop roughly 21 of every 22 trackpad taps.
-        DIM mac_b1 AS INTEGER, mac_b2 AS INTEGER, mac_b3 AS INTEGER
-        mac_b1% = FALSE: mac_b2% = FALSE: mac_b3% = FALSE
-        DO WHILE _MOUSEINPUT
-            wheel_delta% = wheel_delta% + _MOUSEWHEEL
-            ' Capture any button presses during the drain
-            IF _MOUSEBUTTON(1) THEN mac_b1% = TRUE
-            IF _MOUSEBUTTON(2) THEN mac_b2% = TRUE
-            IF _MOUSEBUTTON(3) THEN mac_b3% = TRUE
-        LOOP
-    $ELSE
-        DO WHILE _MOUSEINPUT
-            wheel_delta% = wheel_delta% + _MOUSEWHEEL
-        LOOP
-    $END IF
+    ' buttons 1-3 latched during the drain on every OS (R4-96: see MOUSE_drain_update_state)
+    DIM drainB1 AS INTEGER, drainB2 AS INTEGER, drainB3 AS INTEGER
+    drainB1% = FALSE: drainB2% = FALSE: drainB3% = FALSE
+    DO WHILE _MOUSEINPUT
+        wheel_delta% = wheel_delta% + _MOUSEWHEEL
+        IF _MOUSEBUTTON(1) THEN drainB1% = TRUE
+        IF _MOUSEBUTTON(2) THEN drainB2% = TRUE
+        IF _MOUSEBUTTON(3) THEN drainB3% = TRUE
+    LOOP
 
     ' Get current mouse state directly (not buffered)
     DIM imp_rawX AS INTEGER, imp_rawY AS INTEGER
@@ -763,17 +714,10 @@ FUNCTION MOUSE_handle_image_import% ()
         IF MOUSE.Y% >= SCRN.canvasH& THEN MOUSE.Y% = SCRN.canvasH& - 1
     END IF
 
-    ' Get button states
-    $IF MAC THEN
-        ' macOS: Use captured states OR current hardware state (whichever shows pressed)
-        MOUSE.B1% = mac_b1% OR _MOUSEBUTTON(1)
-        MOUSE.B2% = mac_b2% OR _MOUSEBUTTON(2)
-        MOUSE.B3% = mac_b3% OR _MOUSEBUTTON(3)
-    $ELSE
-        MOUSE.B1% = _MOUSEBUTTON(1)
-        MOUSE.B2% = _MOUSEBUTTON(2)
-        MOUSE.B3% = _MOUSEBUTTON(3)
-    $END IF
+    ' Get button states: pressed during the drain OR pressed now
+    MOUSE.B1% = drainB1% OR _MOUSEBUTTON(1)
+    MOUSE.B2% = drainB2% OR _MOUSEBUTTON(2)
+    MOUSE.B3% = drainB3% OR _MOUSEBUTTON(3)
 
     ' Suppress button input after native dialogs (same as normal mode)
     IF MOUSE.SUPPRESS_FRAMES% > 0 THEN
