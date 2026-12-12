@@ -20,7 +20,7 @@ the status bar and color strip are always at the bottom.
 
 ## Model
 
-- **Panel** (`DP_*`, 19): TOOLBOX, ORGANIZER, DRAWER, LAYERS, EDITBAR, ADVBAR, CHARMAP, WORKFLOW, TEXTBAR, SELBAR, MYPAINT (dock panels, ids 1-11) and PREVIEW, MIXER, ADVCP, CS3D, PEN, BROWSER, ANIM, SWATCH (native floating windows, ids 12-19: `id < DP_PREVIEW` = a dock panel, and loops over the windows run `DP_PREVIEW TO DP_COUNT`). A panel added later is missing from older saved trees: `DOCK_adopt_new_panels` (in `DOCK_layout`) places it - see the workflow buttons in `draw-workspaces.md`. `DPANEL(id)`: name, title, `hmode` (`DP_H_FIXED` own height / `DP_H_FLEX` shares), `tall` (makes its column full height), `bordered`, `floats` (has its own window), `slot` (0 = not docked), float rect, dock-back memory (`hside/hcol/hslot/halone`), and this frame's rect (`rVis, rx..rh`).
+- **Panel** (`DP_*`, 26): TOOLBOX, ORGANIZER, DRAWER, LAYERS, EDITBAR, ADVBAR, CHARMAP, WORKFLOW, TEXTBAR, SELBAR, MYPAINT, MYPSET, BRUSHES, HISTORY, ACTIONS, PANELSBAR, IOBAR, TEXTMODE (dock panels, ids 1-18; read them from `GUI/DOCK.BI`) and PREVIEW, MIXER, ADVCP, CS3D, PEN, BROWSER, ANIM, SWATCH (native floating windows, ids 19-26 since `DP_TEXTMODE` = 18, 2026-12-12: `id < DP_PREVIEW` = a dock panel, and loops over the windows run `DP_PREVIEW TO DP_COUNT`). A panel added later is missing from older saved trees: `DOCK_adopt_new_panels` (in `DOCK_layout`) places it - see the workflow buttons in `draw-workspaces.md`. `DPANEL(id)`: name, title, `hmode` (`DP_H_FIXED` own height / `DP_H_FLEX` shares), `tall` (makes its column full height), `bordered`, `floats` (has its own window), `slot` (0 = not docked), float rect, dock-back memory (`hside/hcol/hslot/halone`), and this frame's rect (`rVis, rx..rh`).
 - **Column** `DOCK_COL`: `side` (`DOCK_LEFT` 1 / `DOCK_RIGHT` 2 / `DOCK_TOP` 3 / `DOCK_BOTTOM` 4 - sides 3 / 4 are ROWS: `DOCK_is_row%(c)`, `DOCK_side_is_row%`, `DOCK_in_row%(id)`), `ord` (1 = outermost), `wpx` (0 = the panels' own width; a row's height). `DOCK_MAX_COLS` = 16 holds both.
 - **Slot** `DOCK_SLOT`: `col`, `ord` (1 = top), `share`, `collapsed`, `ntabs`, `act`. `autoc` = collapsed by the layout this frame (not saved).
 - **Default tree:** while `DOCK_CUSTOM = FALSE`, `DOCK_build_default` rebuilds the tree **every layout** from the old side keys (`TOOLBOX_DOCK_EDGE`, `LAYERS_PANEL_DOCK_EDGE`, edit/adv bar and charmap `dockSide`). Any user arrangement sets `DOCK_CUSTOM` (`DOCK_change_begin`) — otherwise a live drag is undone the next frame.
@@ -277,6 +277,12 @@ joins the end of the innermost row, else a new row).
   `CFG.MYPAINT_PANEL` (not under F11); a flex panel (a grid that scrolls), stretchy width like the
   Swatches; no slot in an older tree -> `DOCK_mypaint_place` (a column of its own, innermost on the
   right). See `draw-mypaint.md`.
+- **TEXTMODE** (`DP_TEXTMODE` = 18, 2026-12-12, the last dock panel: PREVIEW 19 ... SWATCH 26,
+  `DP_COUNT` 26, `WZ_TBED` / `WZ_COUNT` 27, `PSURF_N` 18, `REGION_TEXTMODE_PANEL` 43).
+  `GUI/TEXTMODE-PANEL` (`TXP_`): `DP_H_FLEX`, own header like History / Actions, shown =
+  `TXP_wanted%`; placed above the char map by `DOCK_textmode_place` (build_default + adopt);
+  in a row its sections lay out side by side (row basis `TXP_COL_W * 3`, max_w 1400). See
+  `draw-textmode.md` "The TEXTMODE panel".
 - **Tool Options** (was the Selection Bar; `DP_SELBAR` = 10, 2026-11-18, grown into Tool Options
   2026-11-19 - PLANS/TOOL-OPTIONS-BAR.md; cfg keys `SELECTION_BAR*`, dock id `selbar` and the dump
   names kept). `GUI/SEL-BAR`: shown = `SELBAR_wanted%` (`CFG.SELECTION_BAR`, the current tool has

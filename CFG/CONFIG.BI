@@ -678,6 +678,9 @@ TYPE DRAW_CONFIG
     TEXTMODE_CHAR_SNAP              AS INTEGER        ' ... turns snapping to it on
     TEXTMODE_ALT_FKEYS              AS INTEGER        ' F-key sets on Ctrl+Alt+Shift+F1-F12 (FALSE: Alt+ / Ctrl+F1-F12)
     TEXTMODE_EXPORT_VISIBLE         AS INTEGER        ' EXPORT / Save as text art writes every visible TEXTMODE layer stacked (FALSE: the current layer)
+    TEXTMODE_PANEL                  AS INTEGER        ' TRUE = View > TEXTMODE: the panel shows with a TEXTMODE layer (GUI/TEXTMODE-PANEL)
+    TEXTMODE_PANEL_SCALE            AS SINGLE         ' its own Scale (0 = the UI Scale)
+    TEXTMODE_PANEL_OPEN             AS STRING         ' its open sections: GRID,COLORS,KEYS,BLOCK,TAKE,FILE (comma joined; NONE = all closed)
     ANSIMATION_FORMAT               AS STRING         ' ANIM > EXPORT > ANSIMATION...: ANS / CAST / BAS
     ANSIMATION_BAUD                 AS LONG           ' ... .ans padded to this modem speed (0 = no padding)
     ANSIMATION_HIDE_CURSOR          AS INTEGER        ' ... ESC[?25l while it plays (modern viewers)

@@ -48,6 +48,7 @@ built in. ANSI / ASCII / BIN / PETSCII files come in and go out, with SAUCE.
 | `TOOLS/TEXTMODE-EDIT.BI/BM` | glue: font atlas (`TM_atlas%`, 1 byte per pixel, 6 fonts kept), the grid image `TM_IMG(slot)` + partial redraw (`TM_changed`, `TM_draw_cells`), cursor, the bar's settings `TMS`, actions 2800-2829 (`TM_action`), start / re-edit (`TM_start%`, `TM_begin_edit`), canvas fit, keys (`TM_owns_key%`, `TM_keyboard%`, `TM_key`), colour keys, blocks / float / stamp (`TMSEL`, `TMFLT`), F-key sets, typing (`TM_type`: TDF face, PETSCII screen codes, `TM_put_char`), session undo |
 | `TOOLS/TEXTMODE-IO.BI/BM` | files: `TM_import_file%` (ANSI importer `ANS_parse_raw%` → cells, SAUCE `TM_sauce_read`), `TM_export_file%` (`.ans` / `.asc` / `.bin` + `TM_sauce_build$`), PETSCII `.seq` in / out (`TM_import_seq%`, `TM_seq_stream$`), `.bas` (`TM_bas_stream$`) |
 | `GUI/TEXTMODE-BAR.BI/BM` | the Text bar's controls `[TEXTMODE] [kind v] CANVAS FONT [IMPORT] [EXPORT] [ICE COLOR] [9PX] [EDIT SAUCE]`, its dropdown (`TMB.dd`), tooltips (39000+), QA dump lines (`TMB_dump$`) |
+| `GUI/TEXTMODE-PANEL.BI/BM` | the TEXTMODE dock panel (`TXP_`, `DP_TEXTMODE`): every TEXTMODE control in collapsible sections; see "The TEXTMODE panel" below |
 | `GUI/TEXTMODE-SAUCE.BI/BM` | the EDIT SAUCE dialog (`TM_sauce_dialog`, Settings-styled; reuses the Export Layers control helpers `EXPL_reg` / `EXPL_at%` / ...) |
 
 Hooks elsewhere:
@@ -673,3 +674,30 @@ ANIM > TAKE (TEXTMODE) > RECORD TAKE (`TAKE_ACT_REC` 2911, a checkbox; also the 
 - **EXPORT TAKE** (AN-17, `TAKE_ACT_EXPORT` 2913 → `TAKEX_action`; CLI `--export-take PATH`): `ANSM_take_frames&` (pure) turns the take into encoder frames - the screen (top left, <= 80 x 50, `ANSM_take_crop$`) after each event on `fps` ticks: timing `ANSM_TIME_REAL` / `_CAPPED` (a gap over the cap is the cap) / `_EVEN` (one step a change), then / speed; TRIM fromMs (earlier events make the first screen) / toMs (later ones left out); events on one tick are one frame, a screen that looks the same only makes the frame before longer; frame 1 = the screen as the take began, the last holds a second; at most `TAKEX_MEM_MAX` (64 MB) of cells / 32767 frames (`ANSM_TCUT`, `ANSM_TUSED` = events in them). Then the frames export's own writer (`ANSMX_body$` / `ANSMX_write%`: .ans + SAUCE / .cast / .bas, `ANSIMATION_*` options shared). Dialog `TAKED_dialog%` (GUI/ANSIMATION: TIMING, CAP, EVEN, SPEED, FPS, TRIM -/+ a second, FORMAT, BAUD, HIDE, LOOP, the summary measured by `ANSMD_measure`); EXPORT saves `TAKE_TIMING$` / `TAKE_IDLE_CAP!` / `TAKE_EVEN!` / `TAKE_SPEED!` / `TAKE_FPS%`; TRIM is not saved. A recording take is stopped first. QA dump `<dump>.taked` (`TAKED open result timing cap even speed fps from to fmt baud frames used cut`, `TAKEDS`, `TAKEDC`); test `anim-take-export.sh`.
 - **TAKE TO FRAMES** (AN-18, `TAKE_ACT_FRAMES` 2914 → `TAKEF_action`): `ANSM_take_keys&` (pure) picks the take's key screens - the screen as it began, then the screen after an event the next one follows more than `pauseMs` later (CUT AT ITS PAUSES) or after every `everyN` events, and the end; a screen the same as the frame before is skipped; frames are the whole grid (not cropped to a screen), hold 1. `ANSMI_sheet%` (TOOLS/ANSIMATE-IO, split out of IMPORT ANSIMATION's builder: frames from the decoded snapshots or from TM cell strings) makes the new document - one TEXTMODE layer of the source's kind / font / SAUCE / iCE, the frames on a sheet (`TAKEF_cap&`: <= 4096 px, the grid limits). Dialog `TAKEF_dialog%` (CUT AT, PAUSE, EVERY, FPS, summary; the choice lasts the session: `TAKEF_BYPAUSE` / `_PAUSE` / `_EVERY` / `_FPS`), then the unsaved-changes question (the take stays in the old document). QA dumps `<dump>.takef` (`TAKEF open result bypause pause every fps frames used cut`, `TAKEFS`, `TAKEFC`), `<dump>.takefb` (`TAKEFB frames cols rows used cut`); test `anim-take-frames.sh`.
 - QA: `<dump>.take` (`TAKE slot rec events bytes ms cols rows`, `TAKEC same` = the take replayed from its start equals the layer), dock dump `TAKEB x1 x2 y1 y2 rec events`. Unit "take" checks in `QA/unit/ansimate-unit.bas`; GUI `anim-take-record.sh`.
+
+## The TEXTMODE panel (TXP, Rick 2026-12-12)
+
+"the crowdedness of the text tool options is a problem" -> a dock panel, `GUI/TEXTMODE-PANEL`
+(`TXP_`), `DP_TEXTMODE` 18, View > Panels > TEXTMODE / the PANELS bar / "View: TEXTMODE Panel"
+(`TXP_ACT_PANEL` 2824, in `TM_action`'s range → `TXP_toggle`). A full dock panel: own header
+(twirl + [x], History's pattern), Scale (`TEXTMODE_PANEL_SCALE`, handle menu + Settings Panel
+Scale), docks in a column or a top / bottom row, floats and resizes, workspace keys.
+- **Shows** (`TXP_wanted%`) while `CFG.TEXTMODE_PANEL` and a TEXTMODE layer is edited or current
+  (`TM_io_slot%`) or the Text tool is in TEXTMODE (`TMS.want`); not while F11 hides the chrome.
+  Placed above the char map in its column (`DOCK_textmode_place`), else under Layers.
+- **While it shows, the Text bar keeps only TEXTMODE + KIND** (`TXP_slims_bar%`; `TMB_render`
+  stops after them, `TMB_key$` includes it). With the panel off the bar is as before.
+- **Sections** TOP (no disclosure) / GRID / COLORS / KEYS / BLOCK / TAKE / FILE; open ones in
+  `CFG.TEXTMODE_PANEL_OPEN` (comma list, "NONE" = all closed; default COLORS,KEYS), saved on
+  each toggle. Built by `TXP_section%` as a flow of controls (`TXP_add%`: chip / label / text /
+  disclosure / swatch / FG-BG pair / F-key glyph) into `TXP_C()`; `TXP_layout` packs sections
+  into masonry columns `TXP_COL_W` (200 units) wide - one in a side column, several in a row -
+  and scrolls (wheel, Shift = page, the strip at the right).
+- **Controls reuse existing actions** (`TM_ACT_*`, `TC_ACT_*`, `TAKE_ACT_*`, 2050 / 2053 / 2054 /
+  205 / 517 / 1530) or `TM_menu_do(TMM_*)`; palette chips: click FG, right-click BG
+  (`TM_set_color` while editing, else DRAW's FG / BG from `TM_PAL`); F-key chips type
+  (`TM_fkey_type`); disabled ones say "(EDIT THE LAYER FIRST: TEXT TOOL, CLICK IT)".
+- QA dump (dock dump): `TXP vis x y w h scroll contentH viewY viewH cols hover |open`,
+  `TXPC i x y w h vis on dis kind code |label` (units; PSURF maps to the viewport).
+  The QA config pins `TEXTMODE_PANEL=FALSE` (qa-harness DRAW adapter) so the older tests keep
+  the full Text bar; `textmode-panel.sh` turns it on.

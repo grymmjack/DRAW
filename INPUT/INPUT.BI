@@ -129,7 +129,8 @@ CONST REGION_HISTORY              = 39              ' History palette dock panel
 CONST REGION_ACTIONS              = 40              ' Actions palette dock panel (GUI/ACTIONS-PANEL)
 CONST REGION_PANELS_BAR           = 41              ' PANELS bar dock panel (GUI/CMDBARS)
 CONST REGION_IO_BAR               = 42              ' I/O bar dock panel (GUI/CMDBARS)
-' --- 43-63 reserved ---
+CONST REGION_TEXTMODE_PANEL       = 43              ' TEXTMODE dock panel (GUI/TEXTMODE-PANEL)
+' --- 44-63 reserved ---
 
 CONST REGION_TABLE_SIZE = 64                        ' max regions; bumps require type fitness check
 
