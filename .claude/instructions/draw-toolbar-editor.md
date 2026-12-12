@@ -40,7 +40,7 @@ Entry kinds: `BL_TOOL` (id = `TB_*` toolbox button), `BL_CMD` (id = action id), 
 
 ### Names in workspace files
 
-Existing names stay (`move`, `undo`, `preview`, …); any other command is `cmd:<action id>` (a bare number also works); `|` divider; `-` gap. Bar names (`undo`, …) are valid in `[TOOLBOX] BUTTONS=` too (`BL_bar_cmd_by_name%`). `[EDIT_BAR]/[ADVANCED_BAR]/[PANELS_BAR]/[IO_BAR] ORDER=` is an ordered list; the legacy `BUTTONS=` is a visibility filter over the default order (`WS_apply_bar_list%`).
+Existing names stay (`move`, `undo`, `preview`, …); any other command is `cmd:<action id>` (a bare number also works), except a workspace switch, which is `ws:<workspace id>` (2026-12-12, WS-2: its action is `WS_ACT_SLOT0` + its place in the list, so `cmd:24xx` re-pointed when a workspace file came or went; `WS_cmd_name$` / `WS_cmd_from_name%`, a gone workspace's button is left out; a rescan that moves the list sets `WS_ORDER_MOVED` and `WS_tick` re-applies the buttons, not while Customize Toolbars is open; QA `workspace-button-by-name.sh`); `|` divider; `-` gap. Bar names (`undo`, …) are valid in `[TOOLBOX] BUTTONS=` too (`BL_bar_cmd_by_name%`). `[EDIT_BAR]/[ADVANCED_BAR]/[PANELS_BAR]/[IO_BAR] ORDER=` is an ordered list; the legacy `BUTTONS=` is a visibility filter over the default order (`WS_apply_bar_list%`).
 
 ## Customize Toolbars (`GUI/TOOLBAR-EDITOR.BI/BM`, prefix `TBED_`)
 

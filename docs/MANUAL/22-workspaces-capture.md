@@ -437,7 +437,8 @@ HIDE_ITEMS=209,NEW WINDOW ; action ids or labels
 
 [EDIT_BAR]
 ORDER=undo,redo,|,brush,eraser,cmd:701   ; the buttons in this order: bar names, toolbox
-                          ; names (tools), cmd:<action id> (any command), | divider, - gap
+                          ; names (tools), cmd:<action id> (any command),
+                          ; ws:<workspace id> (switch to a workspace), | divider, - gap
 COLUMNS=2                 ; icon columns, 1-4
 DIVIDER_SIZE=6            ; px a divider takes, 0-16 (left out: the theme's size; the toolbox: none)
 SHOW_DIVIDERS=TRUE        ; a line in each divider's space

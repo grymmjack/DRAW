@@ -39,6 +39,7 @@ want() { # WANT WHAT
 info "=== workspace HOTKEY= ==="
 dk_begin
 pal "reload workspaces"
+wait_for 1.0 "the reload's slow frames (a key tap inside one frame is never seen down)"; dk_park; dk_settle
 want default "starts in Default"
 
 # 1. on and off from Default

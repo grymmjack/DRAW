@@ -175,7 +175,7 @@ CONST WS_ACT_LEAVE     = 2404 ' Back to Default
 CONST WS_ACT_SAVE_AS   = 2405 ' Save Current Layout As... (new workspace from what is on screen)
 CONST WS_ACT_UPDATE    = 2406 ' Update the active workspace from the current layout
 CONST WS_ACT_REVEAL    = 2407 ' Shift+F11: show what the workspace hid / hide it again (WS_f11%)
-CONST WS_ACT_SLOT0     = 2409 ' + n = switch to WS_LIST(n), n = 1..WS_MAX (2410-2441)
+CONST WS_ACT_SLOT0     = WS_SLOT_BASE ' (2409) + n = switch to WS_LIST(n), n = 1..WS_MAX (2410-2441)
 CONST WS_CMD_PREFIX$   = "Workspace: "
 
 DIM SHARED WS_PREV_ID AS STRING ' the workspace before the last switch (its HOTKEY pressed again goes back there: WS_hotkey_fire)

@@ -41,6 +41,7 @@ CONST WS_DEFAULT_ID$ = "default"
 CONST WS_HOME_ID$    = "default-2"
 CONST WS_CURRENT_ID$ = "current" ' always listed under Default: where changes made in Default go (no file until the first one)
 CONST WS_EXT$        = ".workspace"
+CONST WS_SLOT_BASE   = 2409 ' action WS_SLOT_BASE + n switches to WS_LIST(n) (= WS_ACT_SLOT0, GUI/WORKSPACE-APPLY.BI)
 
 TYPE WS_INFO
     id       AS STRING  ' lowercase file stem ("annotate")
@@ -74,5 +75,10 @@ DIM SHARED WS_RES_VAL(1 TO WS_MAX_KV) AS STRING
 ' HOTKEY= keys (GUI/WORKSPACE-APPLY WS_detect_hotkeys / WS_hotkey_at%)
 DIM SHARED WS_HK_N AS INTEGER                    ' workspaces with a working hotkey
 DIM SHARED WS_HK_DOWN(1 TO WS_MAX) AS INTEGER    ' edge state per WS_LIST index
+' A workspace's command (switch to it) is action WS_ACT_SLOT0 + its place in WS_LIST, so
+' buttons save it by name (ws:<id>, WS_cmd_name$) and a rescan that moves the list
+' raises WS_ORDER_MOVED: GUI/WORKSPACE-APPLY WS_tick re-applies the buttons.
+DIM SHARED WS_ORDER_SIG AS STRING
+DIM SHARED WS_ORDER_MOVED AS INTEGER
 
 DIM SHARED WS_LAST_ERROR AS STRING ' why the last WS_resolve% failed ("" = ok)
