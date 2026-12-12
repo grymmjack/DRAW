@@ -11,6 +11,8 @@
 '   user      <data dir>/WORKSPACES/<id>.workspace   (same id = user wins)
 '
 '   [WORKSPACE]  NAME / DESCRIPTION / BASED_ON (inherit, then override)
+'                HOTKEY=ctrl+shift+f12: switches to it from anywhere, pressed
+'                again goes back (its own, never inherited: WS_hotkeys_build)
 '   [CHROME]     <PANEL>=SHOW|HIDE|KEEP, TOOLBOX_DOCK=LEFT|RIGHT ...
 '   [TOOLBOX]    COLUMNS, BUTTONS (comma list), ICON.<button>
 '   [MENUS]      ROOTS, HIDE_ITEMS
@@ -49,6 +51,9 @@ TYPE WS_INFO
     fpath    AS STRING  ' the file that wins ("" = virtual default)
     builtin  AS INTEGER ' a built-in with this id exists (Reset is possible)
     userFile AS INTEGER ' a user file with this id exists (it wins)
+    hotkey   AS STRING  ' [WORKSPACE] HOTKEY as written ("ctrl+shift+f12"; "" = none)
+    hkCode   AS LONG    ' its keycode (0 = none, or refused: WS_hotkeys_build logs why)
+    hkMods   AS INTEGER ' its MOD_CTRL / MOD_SHIFT / MOD_ALT
 END TYPE
 
 DIM SHARED WS_LIST(1 TO WS_MAX) AS WS_INFO
@@ -65,5 +70,9 @@ DIM SHARED WS_RES_ID AS STRING
 DIM SHARED WS_RES_N  AS INTEGER
 DIM SHARED WS_RES_KEY(1 TO WS_MAX_KV) AS STRING
 DIM SHARED WS_RES_VAL(1 TO WS_MAX_KV) AS STRING
+
+' HOTKEY= keys (GUI/WORKSPACE-APPLY WS_detect_hotkeys / WS_hotkey_at%)
+DIM SHARED WS_HK_N AS INTEGER                    ' workspaces with a working hotkey
+DIM SHARED WS_HK_DOWN(1 TO WS_MAX) AS INTEGER    ' edge state per WS_LIST index
 
 DIM SHARED WS_LAST_ERROR AS STRING ' why the last WS_resolve% failed ("" = ok)

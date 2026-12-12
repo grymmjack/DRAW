@@ -15,6 +15,13 @@ Plan + decisions: `PLANS/_/WORKSPACES-AND-CAPTURE-PLAN.md`; review notes:
 | `GUI/ANNOTATE.BI/BM` | `ANN_` | Arrow / highlighter / redact / callout / quick save / Done; actions 2451-2457; armed modes polled by `ANN_tick`. Also holds the capture stash vars (`CAP_STASH_*`). |
 | `GUI/WORKFLOW.BI/BM` | `WF_` | Workflow buttons (PLANS/PERSONAS.md, 2026-11-12): the labelled strip at the top of the toolbox, one button per id in `CFG.WORKFLOW_BUTTONS` (global, DRAW.cfg; `CFG.WORKFLOW_BAR` shows it). See below. |
 
+## Workspace hotkeys (`[WORKSPACE] HOTKEY=`, 2026-12-12)
+
+- **File layer** (`CFG/WORKSPACE`, pure, `QA/unit/ws-unit.bas`): `WS_read_header` reads `HOTKEY` into `WS_INFO.hotkey`; `WS_hotkeys_build` (end of `WS_scan`, so indices are final) parses each with `WS_hotkey_parse$` into `hkCode` / `hkMods` - `ctrl` / `shift` / `alt` + a key named as `WS_key_name$` names it (= `SHORTCUTS_keyname$` for those codes); needs Ctrl / Alt or an F-key; a duplicate key goes to the first in the list. Never inherited: `WS_resolve%` sets `WORKSPACE.HOTKEY` (and `SHORT`) to the workspace's own.
+- **Overlay** (`GUI/WORKSPACE-APPLY`): `WS_detect_hotkeys` (INPUT's edge detection, like `WS_detect_keys`: a key with no binding still gets an event) -> `INPUT_dispatch_frame` asks `WS_hotkey_at%` FIRST, before the `[KEYS]` overlay and `TM_owns_key%` (works while a TEXTMODE layer is edited; not in a text box, dialog, menu, palette, stroke, transform) -> `WS_hotkey_fire`: switch, or in it already, back to `WS_PREV_ID` (set by every `WS_apply%`), home when that is gone. A key DRAW's table binds too: the workspace wins, `WS_hotkeys_log_clashes` logs it (startup, reload).
+- Labels: View > Workspace rows and the palette's `Workspace:` entries (`WS_hotkey_label$`). Configure Workspaces > Options > HOTKEY (`WSC_hotkey_note`: what it reads as / why refused / FREE / ALSO ... (THIS WINS)); `WSC_save%` writes `SHORT=` and `HOTKEY=` (it dropped `SHORT` before).
+- QA: `workspace-hotkey.sh`.
+
 ## The overlay contract (`WS_apply%` / `WS_restore`)
 
 - **Snapshot → apply → restore.** Only elements the workspace names (`SHOW`/`HIDE`, dock `LEFT`/`RIGHT`, `[OPTIONS]` keys) are touched; `KEEP`/absent = untouched. Restore puts back the snapshot (visibility, `ManuallyHidden`, CFG `*_VISIBLE`, dock CFG + `dockSide`, option values).

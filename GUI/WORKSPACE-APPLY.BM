@@ -382,6 +382,7 @@ FUNCTION WS_apply% (idOrTitle AS STRING)
     IF UIALL_HIDDEN THEN UIALL_show ' (a workspace snapshots what is showing: not F11's hidden UI)
 
     wantId = WS_LIST(idx).id
+    IF wantId <> WS_ACTIVE_ID THEN WS_PREV_ID = WS_ACTIVE_ID ' (a HOTKEY pressed again comes back here)
     WS_restore
     idx = WS_find%(wantId) ' (leaving may have saved a panel change: the list was scanned again)
     IF idx = 0 THEN EXIT FUNCTION
@@ -703,6 +704,7 @@ SUB WS_startup ()
         IF ok = 0 THEN CFG.WORKSPACE$ = WS_DEFAULT_ID$
     END IF
     WS_AT_STARTUP = FALSE
+    WS_hotkeys_log_clashes
     WS_sync_commands
     MENUBAR_rebuild
 END SUB
@@ -726,7 +728,7 @@ SUB WS_sync_commands ()
         IF WS_LIST(i).id = WS_ACTIVE_ID THEN
             CMD_register WS_CMD_PREFIX$ + WS_LIST(i).title, "active", CMD_CAT_VIEW, WS_ACT_SLOT0 + i
         ELSE
-            CMD_register WS_CMD_PREFIX$ + WS_LIST(i).title, "", CMD_CAT_VIEW, WS_ACT_SLOT0 + i
+            CMD_register WS_CMD_PREFIX$ + WS_LIST(i).title, WS_hotkey_label$(i), CMD_CAT_VIEW, WS_ACT_SLOT0 + i
         END IF
     NEXT i
 END SUB
@@ -758,6 +760,7 @@ SUB WS_reload ()
     activeId = WS_ACTIVE_ID
     WS_scan
     IF WS_ACTIVE _ANDALSO WS_find%(activeId) = 0 THEN WS_restore
+    WS_hotkeys_log_clashes
     WS_sync_commands
     MENUBAR_rebuild
     STATUS_flash "Workspaces reloaded:" + STR$(WS_COUNT)
@@ -1414,6 +1417,105 @@ SUB WS_detect_keys ()
         END IF
         WS_KEY_DOWN_LAST(i) = down
     NEXT i
+END SUB
+
+
+''
+' What DRAW's key table does with this key + modifiers ("" = nothing): the
+' label of the first dispatched binding that would fire on it.
+FUNCTION WS_hotkey_clash$ (kc AS LONG, mods AS INTEGER)
+    DIM b AS INTEGER, bk AS LONG, k AS LONG
+    k = kc
+    IF k >= 65 _ANDALSO k <= 90 THEN k = k + 32
+    FOR b = 1 TO INPUT_BIND_COUNT
+        IF INPUT_BINDS(b).eventType <> EVT_KEY_PRESS _ORELSE INPUT_BINDS(b).dispatched = 0 THEN _CONTINUE
+        bk = INPUT_BINDS(b).keycode
+        IF bk >= 65 _ANDALSO bk <= 90 THEN bk = bk + 32
+        IF bk <> k THEN _CONTINUE
+        IF (mods AND INPUT_BINDS(b).requireMods) <> INPUT_BINDS(b).requireMods THEN _CONTINUE
+        IF (mods AND INPUT_BINDS(b).forbidMods) <> 0 THEN _CONTINUE
+        WS_hotkey_clash$ = _TRIM$(INPUT_BINDS(b).label)
+        EXIT FUNCTION
+    NEXT b
+END FUNCTION
+
+
+''
+' Log the hotkeys DRAW's own key table binds too (the workspace wins).
+SUB WS_hotkeys_log_clashes ()
+    DIM i AS INTEGER, clash AS STRING
+    FOR i = 1 TO WS_COUNT
+        IF WS_LIST(i).hkCode = 0 THEN _CONTINUE
+        clash = WS_hotkey_clash$(WS_LIST(i).hkCode, WS_LIST(i).hkMods)
+        IF LEN(clash) THEN _LOGWARN "WORKSPACE: " + WS_LIST(i).id + " HOTKEY " + WS_hotkey_label$(i) + " is also " + clash + " - the workspace wins"
+    NEXT i
+END SUB
+
+
+''
+' HOTKEY= keys (CFG/WORKSPACE WS_hotkeys_build), from INPUT's key edge
+' detection: like WS_detect_keys, a hotkey whose key has no binding of its own
+' (Ctrl+Shift+F9 ...) must still produce an event.
+SUB WS_detect_hotkeys ()
+    DIM i AS INTEGER, kc AS LONG, down AS INTEGER
+    FOR i = 1 TO WS_COUNT
+        kc = WS_LIST(i).hkCode
+        IF kc = 0 THEN _CONTINUE
+        down = (_KEYDOWN(kc) <> 0)
+        IF kc >= 97 _ANDALSO kc <= 122 THEN
+            IF _KEYDOWN(kc - 32) THEN down = TRUE
+        END IF
+        IF down _ANDALSO WS_HK_DOWN(i) = 0 _ANDALSO CMD_PALETTE.visible% = 0 _ANDALSO KEYBOARD_SUPPRESS_FRAMES% <= 0 THEN
+            IF INPUT_KC_ENQUEUED(kc) <> INPUT_KC_FRAME THEN
+                INPUT_enqueue_event EVT_KEY_PRESS, REGION_GLOBAL, kc, 0, 0, MOUSE.RAW_X%, MOUSE.RAW_Y%, MOUSE.X%, MOUSE.Y%, 0.0, 0.0, DEVICE_KEYBOARD, 0
+                INPUT_KC_ENQUEUED(kc) = INPUT_KC_FRAME
+            END IF
+        END IF
+        WS_HK_DOWN(i) = down
+    NEXT i
+END SUB
+
+
+''
+' The workspace whose HOTKEY this key press is (its WS_LIST index), or 0.
+' Works in any workspace; not while a dialog / menu / palette has the keys, a
+' stroke or transform is under way, or text is typed in a box (a TEXTMODE
+' layer being edited is fine: its keys are cells, and the hotkey has Ctrl / Alt
+' or is an F-key).
+FUNCTION WS_hotkey_at% (keycode AS LONG, mods AS INTEGER, ctx AS _UNSIGNED _INTEGER64)
+    DIM i AS INTEGER, kc AS LONG, m AS INTEGER
+    IF WS_HK_N = 0 THEN EXIT FUNCTION
+    IF (ctx AND (CTX_FILE_DIALOG_OPEN OR CTX_SETTINGS_OPEN OR CTX_POPUP_MENU_OPEN OR CTX_COMMAND_PALETTE_OPEN OR CTX_TRANSFORM_ACTIVE OR CTX_DRAWING_IN_PROGRESS OR CTX_OVER_DIALOG)) <> 0 THEN EXIT FUNCTION
+    IF (ctx AND CTX_TEXT_ACTIVE) <> 0 _ANDALSO TM_edit_slot% = 0 THEN EXIT FUNCTION
+    IF MENU_BAR.openMenu% >= 0 THEN EXIT FUNCTION
+    IF MOUSE.B1% _ORELSE MOUSE.B2% THEN EXIT FUNCTION
+    kc = keycode
+    IF kc >= 65 _ANDALSO kc <= 90 THEN kc = kc + 32
+    m = mods AND (MOD_CTRL OR MOD_SHIFT OR MOD_ALT)
+    FOR i = 1 TO WS_COUNT
+        IF WS_LIST(i).hkCode = kc _ANDALSO WS_LIST(i).hkMods = m THEN WS_hotkey_at% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+
+''
+' A workspace's HOTKEY was pressed: switch to it, or - already in it - back to
+' the workspace it came from (home when that is gone): one key toggles a
+' workspace on and off (Rick 2026-12-12: "press CTRL+SHIFT+F12 to toggle text mode").
+SUB WS_hotkey_fire (i AS INTEGER)
+    DIM target AS STRING, ok AS INTEGER, here AS STRING
+    IF i < 1 _ORELSE i > WS_COUNT THEN EXIT SUB
+    here = WS_ACTIVE_ID
+    IF WS_ACTIVE = 0 THEN here = WS_DEFAULT_ID$
+    target = WS_LIST(i).id
+    IF here = target THEN
+        target = WS_PREV_ID
+        IF LEN(target) = 0 _ORELSE WS_find%(target) = 0 _ORELSE WS_find%(target) = i THEN target = WS_home_ws$
+        IF WS_find%(target) = i THEN EXIT SUB ' (home's own hotkey, pressed at home: nowhere to go back to)
+    END IF
+    _LOGINFO "WORKSPACE: hotkey " + WS_hotkey_label$(i) + " -> " + target
+    ok = WS_apply%(target)
+    WS_sync_commands
 END SUB
 
 

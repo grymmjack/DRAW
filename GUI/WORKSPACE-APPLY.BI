@@ -178,5 +178,6 @@ CONST WS_ACT_REVEAL    = 2407 ' Shift+F11: show what the workspace hid / hide it
 CONST WS_ACT_SLOT0     = 2409 ' + n = switch to WS_LIST(n), n = 1..WS_MAX (2410-2441)
 CONST WS_CMD_PREFIX$   = "Workspace: "
 
+DIM SHARED WS_PREV_ID AS STRING ' the workspace before the last switch (its HOTKEY pressed again goes back there: WS_hotkey_fire)
 DIM SHARED WS_NO_REMEMBER AS INTEGER ' --workspace NAME: apply without changing CFG.WORKSPACE
 DIM SHARED WS_CLI_NAME    AS STRING  ' --workspace NAME from the command line ("" = none)

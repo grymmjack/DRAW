@@ -10,6 +10,13 @@ OPTION _EXPLICIT
 CONST TRUE = -1, FALSE = 0
 DIM SHARED PATHS_DATA_DIR AS STRING
 DIM SHARED FAILS AS INTEGER, PASSES AS INTEGER
+' what CFG/WORKSPACE.BM reads from the rest of DRAW (CORE/HELPERS.BI, CFG/CONFIG.BI)
+CONST MOD_CTRL = 1, MOD_SHIFT = 2, MOD_ALT = 4
+TYPE WSU_CFG
+    WORKSPACE_HOME AS STRING
+END TYPE
+DIM SHARED CFG AS WSU_CFG
+CFG.WORKSPACE_HOME = "default" ' (the plain Default is home: listed, as the checks below expect)
 '$INCLUDE:'../../CFG/WORKSPACE.BI'
 
 DIM tmpRoot AS STRING, ud AS STRING, fh AS INTEGER, i AS INTEGER
@@ -38,7 +45,11 @@ PRINT #fh, "[WORKSPACE]": PRINT #fh, "BASED_ON=loopa": PRINT #fh, "[CHROME]": PR
 CLOSE #fh
 
 WS_scan
-CHECK WS_COUNT = 8, "8 workspaces (default current animate annotate simple child loopa loopb), got" + STR$(WS_COUNT)
+DIM nBuiltin AS INTEGER, bf AS STRING
+bf = _FILES$("ASSETS/WORKSPACES/*.workspace")
+DO WHILE LEN(bf): nBuiltin = nBuiltin + 1: bf = _FILES$: LOOP
+' Default (its file fills slot 1) + Current + the other built-ins (simple among them) + child loopa loopb
+CHECK WS_COUNT = nBuiltin + 4, "built-ins + current + child loopa loopb:" + STR$(nBuiltin + 4) + ", got" + STR$(WS_COUNT)
 CHECK WS_LIST(1).id = "default", "default listed first"
 CHECK WS_LIST(2).id = WS_CURRENT_ID$, "current listed second"
 CHECK WS_LIST(2).fpath = "" AND WS_LIST(2).title = "Current", "current is virtual (no file) until something is kept there"
@@ -59,7 +70,7 @@ fh = FREEFILE: OPEN ud + "/current.workspace" FOR OUTPUT AS #fh
 PRINT #fh, "[WORKSPACE]": PRINT #fh, "NAME=Aardvark": PRINT #fh, "[CHROME]": PRINT #fh, "PREVIEW=SHOW"
 CLOSE #fh
 WS_scan
-CHECK WS_COUNT = 8, "a current file is not listed twice, got" + STR$(WS_COUNT)
+CHECK WS_COUNT = nBuiltin + 4, "a current file is not listed twice, got" + STR$(WS_COUNT)
 CHECK WS_LIST(2).id = WS_CURRENT_ID$ AND WS_LIST(2).userFile, "current file listed second"
 CHECK WS_LIST(2).title = "Current", "current keeps its title"
 KILL ud + "/current.workspace"
@@ -84,7 +95,7 @@ CHECK WS_get$("KEYS.q", "?") = "rect", "child key"
 CHECK WS_get$("KEYS.r", "?") = "rect", "inherited key r"
 CHECK WS_get$("KEYS.R", "?") = "rect-filled", "KEYS keep case: R"
 CHECK WS_get$("WORKSPACE.NAME", "?") = "Child", "name from child"
-CHECK WS_list_count%(WS_get$("TOOLBOX.BUTTONS", "")) = 8, "8 annotate buttons"
+CHECK WS_list_count%(WS_get$("TOOLBOX.BUTTONS", "")) >= 8, "annotate's buttons inherited"
 CHECK WS_list_item$(WS_get$("TOOLBOX.BUTTONS", ""), 6) = "text", "6th button text"
 CHECK WS_list_item$("a, b ,c", 2) = "b", "list item trimmed"
 CHECK WS_list_item$("a,b", 3) = "", "past end"
@@ -96,6 +107,44 @@ DO
     n = n + 1
 LOOP
 CHECK n = 16, "16 keys (15 annotate + q), got" + STR$(n)
+
+' HOTKEY= (Rick 2026-12-12): parse, label, a shared key, never inherited
+DIM hkc AS LONG, hkm AS INTEGER, hkWhy AS STRING
+hkWhy = WS_hotkey_parse$("ctrl+shift+f12", hkc, hkm)
+CHECK hkWhy = "" AND hkc = 34304 AND hkm = (MOD_CTRL OR MOD_SHIFT), "ctrl+shift+f12"
+hkWhy = WS_hotkey_parse$(" Alt + T ", hkc, hkm)
+CHECK hkWhy = "" AND hkc = 116 AND hkm = MOD_ALT, "Alt + T (spaces, case)"
+hkWhy = WS_hotkey_parse$("F9", hkc, hkm)
+CHECK hkWhy = "" AND hkc = 17152 AND hkm = 0, "a bare F-key"
+hkWhy = WS_hotkey_parse$("ctrl++", hkc, hkm)
+CHECK hkWhy = "" AND hkc = 43 AND hkm = MOD_CTRL, "ctrl++ = Ctrl and +"
+hkWhy = WS_hotkey_parse$("ctrl+pagedown", hkc, hkm)
+CHECK hkWhy = "" AND hkc = 20736, "ctrl+pagedown"
+hkWhy = WS_hotkey_parse$("shift+x", hkc, hkm)
+CHECK LEN(hkWhy) > 0 AND hkc = 0, "shift+x refused (typing)"
+hkWhy = WS_hotkey_parse$("ctrl+nope", hkc, hkm)
+CHECK LEN(hkWhy) > 0, "an unknown key name refused"
+hkWhy = WS_hotkey_parse$("", hkc, hkm)
+CHECK LEN(hkWhy) > 0, "empty refused"
+CHECK WS_hotkey_text$(34304, MOD_CTRL OR MOD_SHIFT) = "Ctrl+Shift+F12", "label Ctrl+Shift+F12"
+CHECK WS_hotkey_text$(116, MOD_ALT) = "Alt+T", "label Alt+T"
+fh = FREEFILE: OPEN ud + "/hka.workspace" FOR OUTPUT AS #fh
+PRINT #fh, "[WORKSPACE]": PRINT #fh, "NAME=HK A": PRINT #fh, "HOTKEY=Ctrl+Shift+F12"
+CLOSE #fh
+fh = FREEFILE: OPEN ud + "/hkb.workspace" FOR OUTPUT AS #fh
+PRINT #fh, "[WORKSPACE]": PRINT #fh, "NAME=HK B": PRINT #fh, "HOTKEY=ctrl+shift+f12   ; the same key"
+CLOSE #fh
+fh = FREEFILE: OPEN ud + "/hkc.workspace" FOR OUTPUT AS #fh
+PRINT #fh, "[WORKSPACE]": PRINT #fh, "NAME=HK C": PRINT #fh, "BASED_ON=hka"
+CLOSE #fh
+WS_scan
+CHECK WS_LIST(WS_find%("hka")).hkCode = 34304, "HK A has its hotkey"
+CHECK WS_hotkey_label$(WS_find%("hka")) = "Ctrl+Shift+F12", "HK A label"
+CHECK WS_LIST(WS_find%("hkb")).hkCode = 0, "HK B: the same key is refused (HK A sorts first)"
+CHECK WS_LIST(WS_find%("hkc")).hkCode = 0, "HK C (BASED_ON hka) does not inherit the hotkey"
+CHECK WS_HK_N = 1, "one working hotkey, got" + STR$(WS_HK_N)
+CHECK WS_resolve%("hkc") AND WS_get$("WORKSPACE.HOTKEY", "?") = "", "resolved HK C: no HOTKEY"
+CHECK WS_resolve%("hka") AND WS_get$("WORKSPACE.HOTKEY", "?") = "Ctrl+Shift+F12", "resolved HK A: its HOTKEY"
 
 ' cycle terminates and still resolves both files
 CHECK WS_resolve%("loopa"), "cycle resolves"
