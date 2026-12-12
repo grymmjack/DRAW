@@ -32,4 +32,26 @@ if [[ ! -x "$QA_HARNESS/bin/qa" ]]; then
     exit 2
 fi
 
+# Test-scope guard - for Claude only (CLAUDECODE is set in Claude Code's shells; Rick's own
+# runs are untouched). Rick's rule, broken six times (2026-10-08 .. 2026-12-11, memory
+# feedback-test-scope): run ONLY the tests that touch the change. A run with no test files
+# (= the whole suite) or more than 5 of them is refused unless QA_BROAD_OK=1 - which Claude
+# sets only after asking Rick (the count + an ETA) and hearing yes.
+if [[ -n "${CLAUDECODE:-}" && "${QA_BROAD_OK:-}" != 1 ]]; then
+    qaRun=1; qaFiles=0
+    for a in "$@"; do
+        case "$a" in
+            --list|--status|--calibrate|--pick|--report|--stop|--help|-h) qaRun=0 ;;
+            *.sh) qaFiles=$((qaFiles + 1)) ;;
+        esac
+    done
+    if (( qaRun && (qaFiles == 0 || qaFiles > 5) )); then
+        echo "draw-qa: REFUSED - $( ((qaFiles)) && echo "$qaFiles test files" || echo "no test files = the WHOLE suite")." >&2
+        echo "  Rick's rule: run only the tests that touch the change (the new test + its seams, <= 5)." >&2
+        echo "  A broader run needs Rick's yes first: tell him the count and an ETA and ask." >&2
+        echo "  Only after he agrees: QA_BROAD_OK=1 ./draw-qa.sh ..." >&2
+        exit 3
+    fi
+fi
+
 exec "$QA_HARNESS/bin/qa" --adapter "$QA_HARNESS/adapters/draw" "$@"
