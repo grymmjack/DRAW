@@ -1,6 +1,6 @@
 #!/bin/bash
 # =============================================================================
-# textmode-cli.sh — QA test: starting DRAW straight into a new document from the
+# textmode-cli.sh — QA test: starting DRAW'straight into a new document from the
 # command line (TXC, Rick 2026-12-12: "./DRAW.run --textmode ansi --new ...
 # shows the normal draw startup, with new dialog, and nothing setup").
 #   - --textmode           : an ANSI 80x25 TEXTMODE layer, the textmode workspace
@@ -9,6 +9,8 @@
 #   - --new vga --new-set WIDTH=160 : the VGA preset with its width changed
 #   - --new no-such-preset : a warning, no crash, no document from it
 #   - --textmode FILE      : the file opens (the kind word is optional)
+#   - an unknown flag (--texmode) is named on the console (CLI-UNK); --tag walk
+#     (a flag of DRAW's and its value) is not
 # Dump: TMG slot cols rows cellW cellH kind(0 ASCII 1 ANSI 2 PETSCII) ...;
 # CANVAS w h; TBED ... <active workspace id>; TXP vis ...
 # QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
@@ -16,7 +18,7 @@
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
-start() { # ARGS... - DRAW started fresh with these arguments
+start() { # ARGS... - DRAW'started fresh with these arguments
     draw_quit; draw_settle
     rm -f "$DK_DUMP"
     DRAW_EXTRA_ARGS="$*"
@@ -74,6 +76,12 @@ start --textmode "$F"
 [[ -n "$G_SLOT" ]] && pass "the file opened as a TEXTMODE layer (kind $G_KIND)" || fail "no TEXTMODE layer from $F"
 is "${WS,,}" textmode "the textmode workspace"
 rm -f "$F"
+assert_no_crash
+
+info "=== an unknown flag is named, and a flag's value is never the file ==="
+start --texmode --tag walk
+if grep -q 'unknown option(s): --texmode' "$DRAW_CONSOLE_LOG" 2>/dev/null; then pass "--texmode (a typo): named on the console"; else fail "no warning for --texmode: $(tail -3 "$DRAW_CONSOLE_LOG" 2>/dev/null | tr '\n' ' ')"; fi
+if grep -qE 'unknown option\(s\):.*(--tag|walk)' "$DRAW_CONSOLE_LOG" 2>/dev/null; then fail "--tag or its value named as unknown"; else pass "--tag walk: a flag of DRAW's and its value, not named"; fi
 assert_no_crash
 
 DRAW_EXTRA_ARGS=""

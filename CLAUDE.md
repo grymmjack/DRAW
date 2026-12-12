@@ -52,6 +52,7 @@ qb64pe -w -x -o DRAW.run DRAW.BAS
 
 Path queries (`--cfg/--dirs/--dir-*`, CFG/CLI-QUERY.BI) and `--help` exit at include
 time — no window, work headless — and query runs never claim a multi-instance slot.
+Every flag DRAW reads is listed in `CLI_flag_args%` (CORE/CLI.BM: 1 = alone, 2 = takes a value): the file-argument loops in DRAW.BAS skip by it and `CLI_warn_unknown_flags` names anything else on the console - **a new flag goes there**, or startup calls it unknown and its value is taken for the file.
 Colored console output lives in `CORE/CLI.BM` (NO_COLOR / --no-color / non-tty → plain;
 `isatty` via `native/cli_tty.h`); `ASSETS/DRAW.ans` (if present) is printed above `--help`.
 

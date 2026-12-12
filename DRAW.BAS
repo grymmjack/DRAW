@@ -197,40 +197,17 @@ $IF MAC THEN
     cmdArg$ = _TRIM$(ENVIRON$("DRAW_OPEN_FILE"))
     IF cmdArg$ = "" THEN
         ' Fallback: check COMMAND$ for direct terminal launch
-        ' Skip --config / -c and its value, and --config-upgrade when looking for file args
-        DIM macArgIdx%
+        ' The first argument that is no flag and no flag's value is the file
+        DIM macArgIdx%, macArgN%
         macArgIdx% = 1
         DO WHILE macArgIdx% <= _COMMANDCOUNT
             DIM macArgVal$
             macArgVal$ = _TRIM$(COMMAND$(macArgIdx%))
-            IF LCASE$(macArgVal$) = "--config" OR LCASE$(macArgVal$) = "-c" THEN
-                macArgIdx% = macArgIdx% + 2 ' Skip flag + value
-            ELSEIF LCASE$(macArgVal$) = "--config-upgrade" THEN
-                macArgIdx% = macArgIdx% + 1 ' Skip flag only
-            ELSEIF LCASE$(macArgVal$) = "--canvas-size" THEN
-                macArgIdx% = macArgIdx% + 2 ' Skip flag + value
-            ELSEIF LCASE$(macArgVal$) = "--portable" THEN
-                macArgIdx% = macArgIdx% + 1 ' Skip flag only
-            ELSEIF LCASE$(macArgVal$) = "--reset-defaults" THEN
-                macArgIdx% = macArgIdx% + 1 ' Skip flag only
-            ELSEIF LCASE$(macArgVal$) = "--perf" THEN
-                macArgIdx% = macArgIdx% + 1 ' Skip flag only (consumed by PERF.BI)
-            ELSEIF LCASE$(macArgVal$) = "--help" OR LCASE$(macArgVal$) = "-h" OR _
-                   LCASE$(macArgVal$) = "/?" OR LCASE$(macArgVal$) = "-?" OR _
-                   LCASE$(macArgVal$) = "/h" OR LCASE$(macArgVal$) = "/help" OR _
-                   LCASE$(macArgVal$) = "--version" OR LCASE$(macArgVal$) = "-v" THEN
-                macArgIdx% = macArgIdx% + 1 ' Defensive: HELP.BI should have exited already
-            ELSEIF LCASE$(macArgVal$) = "--option" OR LCASE$(macArgVal$) = "--instance" OR LCASE$(macArgVal$) = "--palette" OR _
-                   LCASE$(macArgVal$) = "--export" OR LCASE$(macArgVal$) = "--export-anim" OR LCASE$(macArgVal$) = "--export-ansim" OR LCASE$(macArgVal$) = "--export-take" OR LCASE$(macArgVal$) = "--cycle" OR LCASE$(macArgVal$) = "--tag" OR _
-                   LCASE$(macArgVal$) = "--export-qb64" OR LCASE$(macArgVal$) = "--export-recording" OR LCASE$(macArgVal$) = "--recording-fps" OR LCASE$(macArgVal$) = "--recording-scale" OR _
-                   LCASE$(macArgVal$) = "--action" OR LCASE$(macArgVal$) = "--batch-in" OR LCASE$(macArgVal$) = "--batch-out" OR LCASE$(macArgVal$) = "--batch-format" OR LCASE$(macArgVal$) = "--export-layers" OR LCASE$(macArgVal$) = "--export-layers-preset" OR LCASE$(macArgVal$) = "--export-layers-set" THEN
-                macArgIdx% = macArgIdx% + 2 ' BUG-53: 2-token flag (flag + value) — skip both
-            ELSEIF LCASE$(macArgVal$) = "--new" OR LCASE$(macArgVal$) = "--new-set" OR LCASE$(macArgVal$) = "--textmode" THEN
-                macArgIdx% = macArgIdx% + NEWIMG_cli_takes%(macArgIdx%) ' (its value, when it takes one)
-            ELSEIF THEMEED_flag_takes_value%(macArgVal$) THEN
-                macArgIdx% = macArgIdx% + 2 ' --theme-name X etc. (CFG/THEME-EDIT)
+            macArgN% = CLI_flag_args%(macArgIdx%) ' (CORE/CLI.BM: every flag DRAW reads, and its value)
+            IF macArgN% > 0 THEN
+                macArgIdx% = macArgIdx% + macArgN%
             ELSEIF LEFT$(macArgVal$, 1) = "-" THEN
-                macArgIdx% = macArgIdx% + 1 ' BUG-53: any other unrecognized flag — skip, don't treat as the file
+                macArgIdx% = macArgIdx% + 1 ' BUG-53: an unknown flag - skip it, don't treat it as the file (CLI_warn_unknown_flags names it)
             ELSE
                 cmdArg$ = macArgVal$
                 EXIT DO
@@ -238,48 +215,24 @@ $IF MAC THEN
         LOOP
     END IF
 $ELSE
-    ' Skip --config / -c and its value, andh --config-upgrade when looking for file args
-    DIM argIdx%
+    ' The first argument that is no flag and no flag's value is the file
+    DIM argIdx%, argN%
     argIdx% = 1
     DO WHILE argIdx% <= _COMMANDCOUNT
         DIM argVal$
         argVal$ = _TRIM$(COMMAND$(argIdx%))
-        IF LCASE$(argVal$) = "--config" OR LCASE$(argVal$) = "-c" THEN
-            argIdx% = argIdx% + 2 ' Skip flag + value
-        ELSEIF LCASE$(argVal$) = "--config-upgrade" THEN
-            argIdx% = argIdx% + 1 ' Skip flag only
-        ELSEIF LCASE$(argVal$) = "--canvas-size" THEN
-            argIdx% = argIdx% + 2 ' Skip flag + valueh
-        ELSEIF LCASE$(argVal$) = "--portable" THEN
-            argIdx% = argIdx% + 1 ' Skip flag only
-        ELSEIF LCASE$(argVal$) = "--reset-defaults" THEN
-            argIdx% = argIdx% + 1 ' Skip flag only
-        ELSEIF LCASE$(argVal$) = "--perf" THEN
-            argIdx% = argIdx% + 1 ' Skip flag only (consumed by PERF.BI)
-        ELSEIF LCASE$(argVal$) = "--help" OR LCASE$(argVal$) = "-h" OR _
-               LCASE$(argVal$) = "/?" OR LCASE$(argVal$) = "-?" OR _
-               LCASE$(argVal$) = "/h" OR LCASE$(argVal$) = "/help" OR _
-               LCASE$(argVal$) = "--version" OR LCASE$(argVal$) = "-v" THEN
-            argIdx% = argIdx% + 1 ' Defensive: HELP.BI should have exited already
-        ELSEIF LCASE$(argVal$) = "--option" OR LCASE$(argVal$) = "--instance" OR LCASE$(argVal$) = "--palette" OR LCASE$(argVal$) = "--workspace" THEN
-            argIdx% = argIdx% + 2 ' BUG-53: 2-token flag (flag + its value) — skip both
-        ELSEIF LCASE$(argVal$) = "--export-qb64" OR LCASE$(argVal$) = "--export" OR _
-               LCASE$(argVal$) = "--export-anim" OR LCASE$(argVal$) = "--export-ansim" OR LCASE$(argVal$) = "--export-take" OR LCASE$(argVal$) = "--cycle" OR LCASE$(argVal$) = "--tag" OR _
-               LCASE$(argVal$) = "--export-recording" OR LCASE$(argVal$) = "--recording-fps" OR LCASE$(argVal$) = "--recording-scale" OR _
-               LCASE$(argVal$) = "--action" OR LCASE$(argVal$) = "--batch-in" OR LCASE$(argVal$) = "--batch-out" OR LCASE$(argVal$) = "--batch-format" OR LCASE$(argVal$) = "--export-layers" OR LCASE$(argVal$) = "--export-layers-preset" OR LCASE$(argVal$) = "--export-layers-set" THEN
-            argIdx% = argIdx% + 2 ' 2-token flag (flag + output path) — skip both so the path is not mistaken for the input file
-        ELSEIF LCASE$(argVal$) = "--new" OR LCASE$(argVal$) = "--new-set" OR LCASE$(argVal$) = "--textmode" THEN
-            argIdx% = argIdx% + NEWIMG_cli_takes%(argIdx%) ' (its value, when it takes one)
-        ELSEIF THEMEED_flag_takes_value%(argVal$) THEN
-            argIdx% = argIdx% + 2 ' --theme-name X etc. (CFG/THEME-EDIT)
+        argN% = CLI_flag_args%(argIdx%) ' (CORE/CLI.BM: every flag DRAW reads, and its value)
+        IF argN% > 0 THEN
+            argIdx% = argIdx% + argN% ' (a flag's value - a path, a name - is never the file)
         ELSEIF LEFT$(argVal$, 1) = "-" THEN
-            argIdx% = argIdx% + 1 ' BUG-53: any other unrecognized flag (--developer/--dev/...) — skip it, don't treat it as the file
+            argIdx% = argIdx% + 1 ' BUG-53: an unknown flag - skip it, don't treat it as the file (CLI_warn_unknown_flags names it)
         ELSE
             cmdArg$ = argVal$
             EXIT DO
         END IF
     LOOP
 $END IF
+CLI_warn_unknown_flags ' (a typo'd flag used to do nothing without a word)
 
 ' ESC no longer exits the program - use File > Quit or OS close button
 
