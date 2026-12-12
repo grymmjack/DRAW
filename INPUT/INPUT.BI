@@ -362,6 +362,25 @@ DIM SHARED INPUT_CONTEXT_PREV   AS _UNSIGNED _INTEGER64
 DIM SHARED DETECTED_EVENTS(1 TO INPUT_MAX_EVENTS)    AS DETECTED_EVENT
 DIM SHARED DETECTED_EVENT_COUNT AS INTEGER
 
+' Key taps one slow frame would lose (R4-110, 2026-12-12): the edge detection polls
+' _KEYDOWN once a frame, so a key pressed AND released between two polls (a frame
+' longer than the tap - xdotool's taps, a quick finger in a heavy frame) was never
+' seen down. The main loop's _KEYHIT reads (DRAW.BAS, the KEYBOARD drains) note each
+' press with the Ctrl / Shift / Alt / Cmd held at that point of the sequence
+' (INPUT_keyhit_note); the next edge detection turns a noted key that is not down
+' into an EVT_KEY_PRESS of its own (deviceIdx KEY_TAP_IDX, value = those modifiers),
+' and INPUT_dispatch_frame dispatches it with them (MODIFIERS_force).
+CONST INPUT_MAX_TAPS = 16
+CONST KEY_TAP_IDX = -77 ' DETECTED_EVENT.deviceIdx of a remembered tap
+CONST KEY_TAP_CMD = 16  ' Cmd / Super in a tap's modifier bits (MOD_CTRL / SHIFT / ALT + this)
+DIM SHARED KEY_PEND_N AS INTEGER
+DIM SHARED KEY_PEND_KC(1 TO INPUT_MAX_TAPS) AS LONG
+DIM SHARED KEY_PEND_MODS(1 TO INPUT_MAX_TAPS) AS INTEGER
+DIM SHARED KEY_TAP_SEQ_MODS AS INTEGER ' modifiers down so far in the _KEYHIT sequence
+DIM SHARED KEY_POLLED_DOWN(0 TO 65535) AS _BYTE ' the key was down at the last edge detection (auto-repeat is not a tap)
+DIM SHARED KEY_HELD_N AS INTEGER ' noted keys found held (no binding watches them): KEY_POLLED_DOWN kept up to date
+DIM SHARED KEY_HELD_KC(1 TO INPUT_MAX_TAPS) AS LONG
+
 ' Edge-detection state for keys (indexed by binding index)
 DIM SHARED KEY_DOWN_LAST(1 TO INPUT_MAX_BINDS)       AS INTEGER
 ' Held-key repeat (INPUT_action_repeats%): when the binding's key went down, and its last repeat

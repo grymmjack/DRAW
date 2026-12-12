@@ -707,6 +707,7 @@ DO
         IF ANIM_numpad_code%(k&, 1) THEN k& = 0
     END IF
     LAST_KEYHIT_RAW& = k&
+    IF k& <> 0 THEN INPUT_keyhit_note k& ' (a tap inside one slow frame: INPUT/INPUT.BM, R4-110; one event - the drains sync the modifiers)
     
     ' Build INKEY$-compatible fallback from _KEYHIT for handlers that need it
     IF k& >= 32 AND k& <= 126 THEN
