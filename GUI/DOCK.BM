@@ -302,7 +302,7 @@ FUNCTION DOCK_panel_max_w% (id AS INTEGER)
         CASE DP_SWATCH: DOCK_panel_max_w% = 1200 ' a wide band of swatches is fine
         CASE DP_MYPAINT, DP_BRUSHES: DOCK_panel_max_w% = 1200 ' (a wider grid)
         CASE DP_HISTORY, DP_ACTIONS: DOCK_panel_max_w% = 1200 ' (a wider list)
-        CASE DP_TEXTMODE: DOCK_panel_max_w% = 1400 ' (its sections side by side)
+        CASE DP_TEXTMODE: DOCK_panel_max_w% = PSURF_v%(id, TXP_COL_W * 2 + 8 + TXP_SB_W) ' two of its section columns (a row lays out its own width; Rick 2026-12-12: a row's 807 px carried into a column hid it)
         CASE DP_CHARMAP: DOCK_panel_max_w% = PSURF_v%(id, CHARMAP_width_eff%(CHARMAP_CELL_COUNT \ 4)) ' (64 cells a row)
         CASE DP_PANELSBAR, DP_IOBAR: DOCK_panel_max_w% = PSURF_v%(id, CBAR_max_w%(CBAR_of_dp%(id))) ' (wider: more icon columns - its column's edge)
         CASE DP_MYPSET: DOCK_panel_max_w% = 4000 ' (any width: its sliders go side by side)
@@ -4100,7 +4100,10 @@ END FUNCTION
 ' DOCK_MIN_CANVAS_W), hide the outermost column of the wider side - the
 ' toolbox's column last, without it there are no tools (this frame only; the
 ' arrangement is not changed). Which one goes next depends on what is left,
-' so each is dropped by hand and the line solved again.
+' so each is dropped by hand and the line solved again. Before any is hidden, a
+' column set wider than its natural width (a dragged edge, a width kept from a
+' float) gives that back (Rick 2026-12-12: an 807 px TEXTMODE column was hidden
+' whole, and nothing brought the panel back).
 SUB DOCK_row_solve ()
     DIM side AS INTEGER, o AS INTEGER, c AS INTEGER, l AS LONG, cv AS LONG, hid AS INTEGER
     DIM wl AS INTEGER, wr AS INTEGER, rx AS INTEGER, over AS LONG
@@ -4111,13 +4114,13 @@ SUB DOCK_row_solve ()
     FOR o = 1 TO DOCK_MAX_COLS
         c = DOCK_col_at%(DOCK_LEFT, o)
         IF c = 0 THEN EXIT FOR
-        IF DOCK_COL(c).used _ANDALSO DOCK_COL(c).vis THEN it(c) = LAY_add_fixed&(l, DOCK_COL(c).w)
+        IF DOCK_COL(c).used _ANDALSO DOCK_COL(c).vis THEN it(c) = DOCK_row_item&(l, c)
     NEXT o
     cv = LAY_add&(l, DOCK_MIN_CANVAS_W, 0, 0, 1, 0)
     FOR o = DOCK_MAX_COLS TO 1 STEP -1
         c = DOCK_col_at%(DOCK_RIGHT, o)
         IF c THEN
-            IF DOCK_COL(c).used _ANDALSO DOCK_COL(c).vis THEN it(c) = LAY_add_fixed&(l, DOCK_COL(c).w)
+            IF DOCK_COL(c).used _ANDALSO DOCK_COL(c).vis THEN it(c) = DOCK_row_item&(l, c)
         END IF
     NEXT o
     DO
@@ -4146,7 +4149,11 @@ SUB DOCK_row_solve ()
         NEXT c
     LOOP
     FOR c = 1 TO DOCK_MAX_COLS
-        IF DOCK_COL(c).autoh THEN DOCK_COL(c).vis = FALSE
+        IF DOCK_COL(c).autoh THEN
+            DOCK_COL(c).vis = FALSE
+        ELSEIF it(c) THEN
+            IF LAY_ITEMS(it(c)).dropped = 0 _ANDALSO LAY_ITEMS(it(c)).size > 0 THEN DOCK_COL(c).w = LAY_ITEMS(it(c)).size ' (a wide column given back)
+        END IF
     NEXT c
     ' x: from the line - but while it still overflows (no room even with every
     ' column hidden that may be), the right columns stay on the right edge
@@ -4180,6 +4187,20 @@ FUNCTION DOCK_live% (id AS INTEGER)
     DOCK_live% = DPANEL(id).rVis
 END FUNCTION
 
+
+
+''
+' Column c in the screen row (DOCK_row_solve): fixed at its width, or - wider
+' than its natural width - giving that back first when the row is short.
+FUNCTION DOCK_row_item& (l AS LONG, c AS INTEGER)
+    DIM nat AS INTEGER
+    nat = DOCK_col_natural_w%(c)
+    IF nat > 0 _ANDALSO DOCK_COL(c).w > nat THEN
+        DOCK_row_item& = LAY_add&(l, nat, DOCK_COL(c).w, DOCK_COL(c).w, 0, 1)
+    ELSE
+        DOCK_row_item& = LAY_add_fixed&(l, DOCK_COL(c).w)
+    END IF
+END FUNCTION
 
 
 ''

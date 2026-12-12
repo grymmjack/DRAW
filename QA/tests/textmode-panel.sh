@@ -11,7 +11,8 @@
 #      an F-key chip types its character
 #   4. every section open: the wheel scrolls the panel
 #   5. Scale 1x from the handle menu: its own surface, saved; a chip click still lands
-#   6. floated: its corner resizes it; docked along the top it lays out in columns;
+#   6. floated: its corner resizes it; docked along the top it lays out in columns; from the
+#      bottom row floated and docked left it still shows (Rick 2026-12-12);
 #      its [x] closes it (the Text bar has its controls back); View: TEXTMODE brings it back
 # Dump: TXP vis x y w h scroll contentH viewY viewH cols hover |open sections;
 # TXPC i x y w h vis on dis kind code |label - its units (PSURF maps them to the viewport).
@@ -157,6 +158,18 @@ dk_move_expect textmode band-top
 txp_read
 (( T_COLS > 1 )) && pass "docked along the top: $T_COLS columns (${T_W}x$T_H)" || fail "along the top: $T_COLS column(s), ${T_W}x$T_H"
 screenshot "textmode-panel-row"
+
+# Rick 2026-12-12: "docked the textmode panel to the bottom, then dragged it up, and chose
+# dock to left side and it disappeared" - the row's width went with it into an 807 px column,
+# which the layout hid whole
+dk_move_expect textmode band-bottom
+dk_move_expect textmode float
+dk_p textmode; info "floated from the bottom row: ${P_FW}x$P_FH"
+dk_move_expect textmode edge-left
+txp_read; dk_p textmode
+(( P_LIVE != 0 && T_VIS != 0 && P_W > 0 )) && pass "from the bottom row to the left edge: it shows (${P_W}x$P_H)" || fail "left edge: live $P_LIVE vis $T_VIS w $P_W [$(grep -m1 '^P textmode ' "$DK_DUMP")]"
+(( T_COLS <= 2 )) && pass "a side column: at most two section columns ($T_COLS)" || fail "side column: $T_COLS section columns, ${P_W} px"
+screenshot "textmode-panel-left"
 
 dk_move_expect textmode float
 dk_p textmode

@@ -10,6 +10,13 @@ OPTION _EXPLICIT
 CONST TRUE = -1, FALSE = 0
 DIM SHARED PATHS_DATA_DIR AS STRING
 DIM SHARED FAILS AS INTEGER, PASSES AS INTEGER
+' what CFG/WORKSPACE.BM reads from the rest of DRAW (CORE/HELPERS.BI, CFG/CONFIG.BI) - as ws-unit.bas
+CONST MOD_CTRL = 1, MOD_SHIFT = 2, MOD_ALT = 4
+TYPE DKU_CFG
+    WORKSPACE_HOME AS STRING
+END TYPE
+DIM SHARED CFG AS DKU_CFG
+CFG.WORKSPACE_HOME = "default"
 '$INCLUDE:'../../CFG/WORKSPACE.BI'
 '$INCLUDE:'../../GUI/DOCK.BI'
 
@@ -217,3 +224,10 @@ END FUNCTION
 
 '$INCLUDE:'../../CFG/WORKSPACE.BM'
 '$INCLUDE:'../../GUI/DOCK-TREE.BM'
+
+' GUI/DOCK.BM's panel sizes (DOCK_move_to_new_col% asks whether a floated panel stretches): none
+' here, so a docked float keeps its column at AUTO
+SUB DOCK_panel_box (id AS INTEGER, axisH AS INTEGER, cross AS INTEGER, minS AS INTEGER, basisS AS INTEGER, stretchy AS INTEGER)
+    minS = 0: basisS = 0: stretchy = FALSE
+    IF id = 0 _ANDALSO axisH _ANDALSO cross THEN stretchy = FALSE ' (the parameters are the real one's)
+END SUB
