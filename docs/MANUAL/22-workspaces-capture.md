@@ -77,7 +77,7 @@ while you are in it. Click the lit one again to go back to Default.
 Like any panel you can drag it by its handle to another column or edge, float
 it, or give it its own **Scale**. The buttons fill the width they get: as many
 labelled columns as fit, and in a column one button wide each button shows
-only its workspace's first letter. It hides with the toolbox (Tab).
+only its workspace's first letter - rest the pointer on a button and its tooltip names the workspace, its hotkey and what it is for. It hides with the toolbox (Tab).
 
 Right-click a button to change the buttons:
 - pick the workspace it opens (every workspace is listed, yours too);

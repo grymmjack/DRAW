@@ -1,0 +1,540 @@
+''
+' DRAW - TOOLS/TEXTMODE-BLOCKS.BM
+' =============================================================================
+' TEXTMODE blocks in bins: sets of cell blocks per kind, their files and
+' thumbnails (TOOLS/TEXTMODE-BLOCKS.BI). The TEXTMODE panel's BLOCKS section
+' (GUI/TEXTMODE-PANEL) lays the bins out and calls in here.
+'
+$INCLUDEONCE
+
+FUNCTION TMBK_kind_name$ (kind AS INTEGER)
+    SELECT CASE kind
+        CASE TM_KIND_ASCII: TMBK_kind_name$ = "ASCII"
+        CASE TM_KIND_PETSCII: TMBK_kind_name$ = "PETSCII"
+        CASE ELSE: TMBK_kind_name$ = "ANSI"
+    END SELECT
+END FUNCTION
+
+''
+' <data>/TEXTMODE-BLOCKS/<KIND>/ (made when missing).
+FUNCTION TMBK_dir$ (kind AS INTEGER)
+    DIM d AS STRING
+    d = PATHS_data$(TMBK_DIRNAME)
+    IF _DIREXISTS(d) = 0 THEN PATHS_ensure_dir d
+    d = d + PATHS_sep$ + TMBK_kind_name$(kind)
+    IF _DIREXISTS(d) = 0 THEN PATHS_ensure_dir d
+    TMBK_dir$ = d + PATHS_sep$
+END FUNCTION
+
+FUNCTION TMBK_file$ (kind AS INTEGER, nm AS STRING)
+    TMBK_file$ = TMBK_dir$(kind) + nm + TMBK_EXT
+END FUNCTION
+
+''
+' The starter sets of a kind copied in, once per name ever (TMBK_SEEDED lists the
+' names copied): a deleted one stays deleted, ones a later DRAW adds still arrive.
+' Once a session per kind.
+SUB TMBK_seed (kind AS INTEGER)
+    STATIC done(0 TO 2) AS INTEGER
+    DIM src AS STRING, d AS STRING, mk AS STRING, seen AS STRING, added AS STRING, entry AS STRING, nm AS STRING
+    DIM fh AS INTEGER, ln AS STRING, lf AS STRING, p AS LONG, q AS LONG
+    IF kind < 0 _ORELSE kind > 2 THEN EXIT SUB
+    IF done(kind) THEN EXIT SUB
+    done(kind) = TRUE
+    src = TMBK_EXAMPLES_DIR + TMBK_kind_name$(kind) + "/"
+    IF _DIREXISTS(src) = 0 THEN EXIT SUB
+    lf = CHR$(10)
+    d = TMBK_dir$(kind)
+    mk = d + TMBK_SEEDED
+    seen = lf
+    IF _FILEEXISTS(mk) THEN
+        fh = FREEFILE
+        OPEN mk FOR INPUT AS #fh
+        DO WHILE NOT EOF(fh)
+            LINE INPUT #fh, ln
+            ln = _TRIM$(ln): IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+            IF LEN(ln) THEN seen = seen + LCASE$(ln) + lf
+        LOOP
+        CLOSE #fh
+    END IF
+    entry = _FILES$(src + "*" + TMBK_EXT)
+    DO WHILE LEN(entry) > 0
+        IF LCASE$(RIGHT$(entry, LEN(TMBK_EXT))) = TMBK_EXT _ANDALSO LEN(entry) > LEN(TMBK_EXT) THEN
+            nm = LEFT$(entry, LEN(entry) - LEN(TMBK_EXT))
+            IF INSTR(seen, lf + LCASE$(nm) + lf) = 0 THEN added = added + nm + lf
+        END IF
+        entry = _FILES$
+    LOOP
+    IF LEN(added) = 0 THEN EXIT SUB
+    fh = FREEFILE
+    OPEN mk FOR APPEND AS #fh
+    p = 1
+    DO
+        q = INSTR(p, added, lf): IF q = 0 THEN EXIT DO
+        nm = MID$(added, p, q - p): p = q + 1
+        IF _FILEEXISTS(d + nm + TMBK_EXT) = 0 THEN PATHS_copy_file src + nm + TMBK_EXT, d + nm + TMBK_EXT
+        PRINT #fh, nm
+    LOOP
+    CLOSE #fh
+END SUB
+
+''
+' The sets of a kind (A-Z, case-blind) into names(1..); their count.
+FUNCTION TMBK_list% (kind AS INTEGER, names() AS STRING)
+    DIM d AS STRING, f AS STRING, n AS INTEGER, i AS INTEGER, j AS INTEGER, t AS STRING
+    TMBK_seed kind
+    d = TMBK_dir$(kind)
+    REDIM names(0 TO 0) AS STRING
+    f = _FILES$(d + "*" + TMBK_EXT)
+    DO WHILE LEN(f)
+        IF LEFT$(f, 1) <> "." _ANDALSO LCASE$(RIGHT$(f, LEN(TMBK_EXT))) = TMBK_EXT _ANDALSO LEN(f) > LEN(TMBK_EXT) THEN
+            n = n + 1
+            REDIM _PRESERVE names(0 TO n) AS STRING
+            names(n) = LEFT$(f, LEN(f) - LEN(TMBK_EXT))
+        END IF
+        f = _FILES$
+    LOOP
+    FOR i = 2 TO n
+        t = names(i): j = i - 1
+        DO WHILE j >= 1
+            IF LCASE$(names(j)) <= LCASE$(t) THEN EXIT DO
+            names(j + 1) = names(j): j = j - 1
+        LOOP
+        names(j + 1) = t
+    NEXT i
+    TMBK_list% = n
+END FUNCTION
+
+''
+' Set nm of kind into the bins (TRUE = read). A file it cannot read leaves the
+' bins empty under that name.
+FUNCTION TMBK_load% (kind AS INTEGER, nm AS STRING)
+    DIM f AS STRING, fh AS INTEGER, raw AS STRING, p AS LONG, n AS INTEGER, i AS INTEGER, ln AS LONG, b AS STRING
+    TMBK_free_thumbs
+    TMBK.kind = kind: TMBK.setName = nm: TMBK.n = 0
+    FOR i = 1 TO TMBK_MAX: TMBK_BLK(i) = "": NEXT i
+    f = TMBK_file$(kind, nm)
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    fh = FREEFILE
+    OPEN f FOR BINARY ACCESS READ AS #fh
+    raw = SPACE$(LOF(fh))
+    IF LEN(raw) THEN GET #fh, 1, raw
+    CLOSE #fh
+    IF LEFT$(raw, 4) <> TMBK_MAGIC _ORELSE LEN(raw) < 10 THEN _LOGWARN "TMBK_load: not a block set: " + f: EXIT FUNCTION
+    n = CVI(MID$(raw, 9, 2))
+    p = 11
+    FOR i = 1 TO n
+        IF p + 4 > LEN(raw) + 1 _ORELSE TMBK.n >= TMBK_MAX THEN EXIT FOR
+        ln = CVL(MID$(raw, p, 4)): p = p + 4
+        IF ln < 4 _ORELSE p + ln > LEN(raw) + 1 THEN EXIT FOR
+        b = MID$(raw, p, ln): p = p + ln
+        IF TMBK_valid%(b) THEN TMBK.n = TMBK.n + 1: TMBK_BLK(TMBK.n) = b
+    NEXT i
+    TMBK_load% = TRUE
+END FUNCTION
+
+''
+' A block that holds its w x h cells.
+FUNCTION TMBK_valid% (b AS STRING)
+    DIM w AS INTEGER, h AS INTEGER
+    w = TM_block_w%(b): h = TM_block_h%(b)
+    IF w < 1 _ORELSE h < 1 _ORELSE w > TM_MAX_COLS _ORELSE h > TM_MAX_ROWS THEN EXIT FUNCTION
+    TMBK_valid% = (LEN(b) = 4 + CLNG(w) * h * TM_CELL_BYTES)
+END FUNCTION
+
+''
+' The bins written to their set's file (TRUE = written).
+FUNCTION TMBK_save% ()
+    DIM f AS STRING, fh AS INTEGER, s AS STRING, i AS INTEGER
+    IF TMBK.kind < 0 _ORELSE LEN(TMBK.setName) = 0 THEN EXIT FUNCTION
+    s = TMBK_MAGIC + MKI$(TMBK_VERSION) + MKI$(TMBK.kind) + MKI$(TMBK.n)
+    FOR i = 1 TO TMBK.n
+        s = s + MKL$(LEN(TMBK_BLK(i))) + TMBK_BLK(i)
+    NEXT i
+    f = TMBK_file$(TMBK.kind, TMBK.setName)
+    IF _FILEEXISTS(f) THEN KILL f
+    fh = FREEFILE
+    OPEN f FOR BINARY AS #fh
+    PUT #fh, 1, s
+    CLOSE #fh
+    TMBK_save% = _FILEEXISTS(f)
+END FUNCTION
+
+''
+' Remember set nm as the one shown for its kind.
+SUB TMBK_remember ()
+    DIM fh AS INTEGER, f AS STRING
+    IF TMBK.kind < 0 _ORELSE LEN(TMBK.setName) = 0 THEN EXIT SUB
+    f = TMBK_dir$(TMBK.kind) + TMBK_LAST
+    fh = FREEFILE
+    OPEN f FOR OUTPUT AS #fh
+    PRINT #fh, TMBK.setName
+    CLOSE #fh
+END SUB
+
+''
+' The bins show kind's set (called as the panel lays out): when the edited
+' layer's kind is not the one loaded, the set last shown for that kind, else
+' its first (A-Z), else none yet ("MY BLOCKS" once + ADD makes it).
+SUB TMBK_ensure (kind AS INTEGER)
+    DIM nm AS STRING, f AS STRING, fh AS INTEGER, n AS INTEGER, i AS INTEGER, ok AS INTEGER
+    IF kind < 0 _ORELSE kind > 2 THEN EXIT SUB
+    IF kind = TMBK.kind THEN EXIT SUB
+    REDIM names(0 TO 0) AS STRING
+    n = TMBK_list%(kind, names())
+    f = TMBK_dir$(kind) + TMBK_LAST
+    IF _FILEEXISTS(f) THEN
+        fh = FREEFILE
+        OPEN f FOR INPUT AS #fh
+        IF NOT EOF(fh) THEN LINE INPUT #fh, nm
+        CLOSE #fh
+        nm = _TRIM$(nm)
+    END IF
+    FOR i = 1 TO n
+        IF LCASE$(names(i)) = LCASE$(nm) THEN ok = TRUE: nm = names(i)
+    NEXT i
+    IF ok = 0 THEN
+        IF n THEN nm = names(1) ELSE nm = ""
+    END IF
+    i = TMBK_load%(kind, nm)
+    IF n = 0 THEN TMBK.setName = ""
+END SUB
+
+''
+' The previous / next set of the kind shown (d -1 / +1).
+SUB TMBK_step (d AS INTEGER)
+    DIM n AS INTEGER, i AS INTEGER, cur AS INTEGER, kind AS INTEGER
+    kind = TMBK.kind: IF kind < 0 THEN EXIT SUB
+    REDIM names(0 TO 0) AS STRING
+    n = TMBK_list%(kind, names())
+    IF n < 1 THEN STATUS_flash "NO " + TMBK_kind_name$(kind) + " BLOCK SETS YET: + ADD MAKES ONE": EXIT SUB
+    FOR i = 1 TO n
+        IF LCASE$(names(i)) = LCASE$(TMBK.setName) THEN cur = i
+    NEXT i
+    IF cur = 0 THEN cur = _IIF(d > 0, 1, n) ELSE cur = ((cur - 1 + d) MOD n + n) MOD n + 1
+    i = TMBK_load%(kind, names(cur))
+    TMBK_remember
+    STATUS_flash "BLOCKS: " + UCASE$(names(cur)) + " (" + _TRIM$(STR$(cur)) + " OF" + STR$(n) + ")"
+END SUB
+
+''
+' NEW SET...: a name, then an empty set of the kind shown.
+SUB TMBK_new_set ()
+    DIM nm AS STRING, kind AS INTEGER, i AS INTEGER
+    kind = TMBK.kind: IF kind < 0 THEN kind = TM_cur_kind%
+    POINTER_hide_for_dialog
+    nm = PENPR_clean$(DRAW_input_box_ex$("New " + TMBK_kind_name$(kind) + " Block Set", "Name the set:", "", "set name", TRUE))
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF LEN(nm) = 0 _ORELSE LEFT$(nm, 1) = "." THEN EXIT SUB
+    IF _FILEEXISTS(TMBK_file$(kind, nm)) THEN
+        i = TMBK_load%(kind, nm)
+    ELSE
+        i = TMBK_load%(kind, nm)
+        i = TMBK_save%
+    END IF
+    TMBK_remember
+    STATUS_flash "BLOCKS: " + UCASE$(nm)
+END SUB
+
+''
+' Block b into a new bin at the end of the set shown (MY BLOCKS when there is
+' none). TRUE = kept.
+FUNCTION TMBK_add% (b AS STRING)
+    DIM i AS INTEGER
+    IF TMBK_valid%(b) = 0 THEN EXIT FUNCTION
+    IF TMBK.kind < 0 THEN EXIT FUNCTION
+    IF LEN(TMBK.setName) = 0 THEN
+        i = TMBK_load%(TMBK.kind, TMBK_MY): TMBK_remember
+    END IF
+    IF TMBK.n >= TMBK_MAX THEN STATUS_flash "BLOCKS: THIS SET IS FULL (" + _TRIM$(STR$(TMBK_MAX)) + ")": EXIT FUNCTION
+    TMBK.n = TMBK.n + 1: TMBK_BLK(TMBK.n) = b
+    IF TMBK_IMG(TMBK.n) < -1 THEN _FREEIMAGE TMBK_IMG(TMBK.n)
+    TMBK_IMG(TMBK.n) = 0
+    TMBK_add% = TMBK_save%
+    STATUS_flash "BLOCKS: ADDED TO " + UCASE$(TMBK.setName) + " (" + _TRIM$(STR$(TMBK.n)) + ")"
+    SOUND_play SND_MENU_SELECT
+END FUNCTION
+
+''
+' + ADD: the lifted block (a float), else the marked one, into a bin.
+SUB TMBK_add_marked ()
+    DIM s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, b AS STRING, k AS INTEGER
+    s = TM_edit_slot%: IF s = 0 THEN EXIT SUB
+    IF TMFLT.active THEN
+        b = TMFLT_BLK
+    ELSEIF TM_sel_rect%(s, c1, r1, c2, r2) THEN
+        b = TM_copy_rect$(s, c1, r1, c2, r2)
+    END IF
+    IF LEN(b) = 0 THEN STATUS_flash "BLOCKS: MARK A BLOCK FIRST (ALT+B, SHIFT+ARROWS OR A DRAG)": EXIT SUB
+    TMBK_ensure TM(s).kind
+    k = TMBK_add%(b)
+END SUB
+
+''
+' + FILE...: a text-art file (.ans / .asc / .bin / .xb / .seq ...) into a bin,
+' its colours matched to the edited layer's palette.
+SUB TMBK_add_file ()
+    DIM s AS INTEGER, fn AS STRING, startDir AS STRING, b AS STRING, k AS INTEGER
+    s = TM_io_slot%: IF s = 0 THEN EXIT SUB
+    IF CFG.LAST_DIR_IMPORT$ <> "" THEN
+        startDir = CFG.LAST_DIR_IMPORT$ + "/"
+    ELSEIF LAST_DIRECTORY$ <> "" THEN
+        startDir = LAST_DIRECTORY$ + "/"
+    END IF
+    POINTER_hide_for_dialog
+    fn = DRAW_open_file$("ADD A FILE TO THE BLOCKS", startDir, "Text Art|*.ans|*.asc|*.nfo|*.diz|*.bin|*.xb|*.xbin|*.tnd|*.adf|*.idf|*.pcb|*.ice|*.cia|*.lit|*.seq|*.petmate|All Files|*.*", 0)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF fn = "" THEN EXIT SUB
+    CFG.LAST_DIR_IMPORT$ = CONFIG_extract_dir$(fn)
+    CONFIG_save
+    b = TM_file_block$(s, fn)
+    IF LEN(b) = 0 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "ADD A FILE TO THE BLOCKS", "Could not read this file as text art:" + CHR$(10) + fn
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    TMBK_ensure TM(s).kind
+    k = TMBK_add%(b)
+END SUB
+
+''
+' Bin i clicked: its block as a stamp on the TEXTMODE layer (opened for editing
+' first when it is not): a click / drag stamps it, Enter / Esc done.
+SUB TMBK_stamp (i AS INTEGER)
+    DIM s AS INTEGER
+    IF i < 1 _ORELSE i > TMBK.n THEN EXIT SUB
+    s = TM_io_slot%: IF s = 0 THEN EXIT SUB
+    TM_stamp_block s, TMBK_BLK(i)
+END SUB
+
+''
+' The right-click menu of bin i (viewport px: where it opens).
+SUB TMBK_menu_open (i AS INTEGER, x AS INTEGER, y AS INTEGER)
+    IF i < 1 _ORELSE i > TMBK.n THEN EXIT SUB
+    TMBK.menuBin = i
+    TMBK_MENU_NEXT = TRUE
+    DOCK_menu_open 0, x, y
+END SUB
+
+SUB TMBK_menu_build ()
+    DIM n AS INTEGER, i AS INTEGER
+    i = TMBK.menuBin
+    POPUP_MENU_clear_items
+    POPUP_MENU_set_item n, "BLOCK" + STR$(i) + " (" + _TRIM$(STR$(TM_block_w%(TMBK_BLK(i)))) + " X" + STR$(TM_block_h%(TMBK_BLK(i))) + ")", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "STAMP", "Click", TMBK_M_STAMP, 0: n = n + 1
+    POPUP_MENU_set_item n, "MOVE LEFT", "", TMBK_M_LEFT, _IIF(i > 1, 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    POPUP_MENU_set_item n, "MOVE RIGHT", "", TMBK_M_RIGHT, _IIF(i < TMBK.n, 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "DELETE", "", TMBK_M_DELETE, 0: n = n + 1
+    IF LEN(TMBK.undoBlk) _ANDALSO TMBK.undoSet = TMBK.setName THEN POPUP_MENU_set_item n, "UNDO DELETE", "", TMBK_M_UNDO, 0: n = n + 1
+    DOCK_UI.menuN = n
+END SUB
+
+SUB TMBK_menu_do (act AS INTEGER)
+    DIM i AS INTEGER, k AS INTEGER, t AS STRING
+    i = TMBK.menuBin
+    IF i < 1 _ORELSE i > TMBK.n THEN EXIT SUB
+    SELECT CASE act
+        CASE TMBK_M_STAMP
+            TMBK_stamp i
+        CASE TMBK_M_LEFT, TMBK_M_RIGHT
+            k = i + _IIF(act = TMBK_M_LEFT, -1, 1)
+            IF k < 1 _ORELSE k > TMBK.n THEN EXIT SUB
+            t = TMBK_BLK(i): TMBK_BLK(i) = TMBK_BLK(k): TMBK_BLK(k) = t
+            SWAP TMBK_IMG(i), TMBK_IMG(k)
+            k = TMBK_save%
+        CASE TMBK_M_DELETE
+            TMBK.undoBlk = TMBK_BLK(i): TMBK.undoAt = i: TMBK.undoSet = TMBK.setName
+            IF TMBK_IMG(i) < -1 THEN _FREEIMAGE TMBK_IMG(i)
+            FOR k = i TO TMBK.n - 1
+                TMBK_BLK(k) = TMBK_BLK(k + 1): TMBK_IMG(k) = TMBK_IMG(k + 1)
+            NEXT k
+            TMBK_BLK(TMBK.n) = "": TMBK_IMG(TMBK.n) = 0
+            TMBK.n = TMBK.n - 1
+            k = TMBK_save%
+            STATUS_flash "BLOCKS: DELETED (RIGHT-CLICK A BIN > UNDO DELETE)"
+        CASE TMBK_M_UNDO
+            TMBK_undo_delete
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The block last deleted back in its place.
+SUB TMBK_undo_delete ()
+    DIM k AS INTEGER, at AS INTEGER
+    IF LEN(TMBK.undoBlk) = 0 _ORELSE TMBK.undoSet <> TMBK.setName _ORELSE TMBK.n >= TMBK_MAX THEN EXIT SUB
+    at = TMBK.undoAt: IF at < 1 _ORELSE at > TMBK.n + 1 THEN at = TMBK.n + 1
+    FOR k = TMBK.n TO at STEP -1
+        TMBK_BLK(k + 1) = TMBK_BLK(k): TMBK_IMG(k + 1) = TMBK_IMG(k)
+    NEXT k
+    TMBK_BLK(at) = TMBK.undoBlk: TMBK_IMG(at) = 0
+    TMBK.n = TMBK.n + 1
+    TMBK.undoBlk = ""
+    k = TMBK_save%
+END SUB
+
+
+' ---------------------------------------------------------------------------
+' Thumbnails: each block drawn once in the edited layer's font and colours
+' ---------------------------------------------------------------------------
+
+SUB TMBK_free_thumbs ()
+    DIM i AS INTEGER
+    FOR i = 1 TO TMBK_MAX
+        IF TMBK_IMG(i) < -1 THEN _FREEIMAGE TMBK_IMG(i)
+        TMBK_IMG(i) = 0
+    NEXT i
+END SUB
+
+''
+' What a thumbnail is drawn with on slot s: a change draws them all again.
+FUNCTION TMBK_look_key$ (s AS INTEGER)
+    DIM k AS STRING, i AS INTEGER
+    k = STR$(s) + STR$(TM_font_idx%(s)) + STR$(TM(s).nineCol) + STR$(TM(s).ice) + STR$(TM(s).bgMode) + STR$(TM(s).palN)
+    FOR i = 0 TO 15: k = k + MKL$(TM_PAL(s, i)): NEXT i
+    TMBK_look_key$ = k
+END FUNCTION
+
+''
+' Bin i's picture for slot s: the block at 1:1 (made when missing; -1 none).
+FUNCTION TMBK_thumb& (s AS INTEGER, i AS INTEGER)
+    DIM k AS STRING, a AS INTEGER, cw AS INTEGER, img AS LONG
+    TMBK_thumb& = -1
+    IF i < 1 _ORELSE i > TMBK.n _ORELSE TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    k = TMBK_look_key$(s)
+    IF k <> TMBK.thumbKey THEN TMBK_free_thumbs: TMBK.thumbKey = k
+    IF TMBK_IMG(i) < -1 THEN TMBK_thumb& = TMBK_IMG(i): EXIT FUNCTION
+    a = TM_atlas%(TM_font_idx%(s))
+    IF a = 0 THEN EXIT FUNCTION
+    cw = TM_ATLAS_W(a): IF TM(s).nineCol THEN cw = cw + 1
+    img = _NEWIMAGE(TM_block_w%(TMBK_BLK(i)) * cw, TM_block_h%(TMBK_BLK(i)) * TM_ATLAS_H(a), 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    TMBK_draw_block s, TMBK_BLK(i), img
+    ' too big for a bin: shrunk once here, by area (a 1 px line in a glyph keeps
+    ' its share; _PUTIMAGE's _SMOOTH samples two rows and can skip it whole)
+    DIM sc AS SINGLE, sm AS LONG
+    sc = _MIN((TMBK_BIN_W - 6) / _WIDTH(img), (TMBK_BIN_H - 6) / _HEIGHT(img))
+    IF sc < 1 THEN
+        sm = TMBK_shrink&(img, _MAX(1, INT(_WIDTH(img) * sc)), _MAX(1, INT(_HEIGHT(img) * sc)))
+        IF sm < -1 THEN _FREEIMAGE img: img = sm
+    END IF
+    TMBK_IMG(i) = img
+    TMBK_thumb& = img
+END FUNCTION
+
+''
+' src shrunk to dw x dh: each pixel the average of the source pixels it covers
+' (alpha-weighted, so a clear cell does not darken its neighbours).
+FUNCTION TMBK_shrink& (src AS LONG, dw AS INTEGER, dh AS INTEGER)
+    DIM dst AS LONG, ms AS _MEM, md AS _MEM, sw AS LONG, sh AS LONG
+    DIM x AS LONG, y AS LONG, sx AS LONG, sy AS LONG, x0 AS LONG, x1 AS LONG, y0 AS LONG, y1 AS LONG
+    DIM p AS _UNSIGNED LONG, a AS LONG, sa AS DOUBLE, sr AS DOUBLE, sg AS DOUBLE, sb AS DOUBLE, cnt AS LONG
+    TMBK_shrink& = -1
+    sw = _WIDTH(src): sh = _HEIGHT(src)
+    dst = _NEWIMAGE(dw, dh, 32)
+    IF dst >= -1 THEN EXIT FUNCTION
+    ms = _MEMIMAGE(src): md = _MEMIMAGE(dst)
+    FOR y = 0 TO dh - 1
+        y0 = y * sh \ dh: y1 = _MAX(y0 + 1, (y + 1) * sh \ dh)
+        FOR x = 0 TO dw - 1
+            x0 = x * sw \ dw: x1 = _MAX(x0 + 1, (x + 1) * sw \ dw)
+            sa = 0: sr = 0: sg = 0: sb = 0: cnt = 0
+            FOR sy = y0 TO y1 - 1
+                FOR sx = x0 TO x1 - 1
+                    p = _MEMGET(ms, ms.OFFSET + (sy * sw + sx) * 4, _UNSIGNED LONG)
+                    a = _ALPHA32(p)
+                    sa = sa + a: sr = sr + _RED32(p) * a: sg = sg + _GREEN32(p) * a: sb = sb + _BLUE32(p) * a
+                    cnt = cnt + 1
+                NEXT sx
+            NEXT sy
+            IF sa > 0 THEN p = _RGBA32(sr / sa, sg / sa, sb / sa, sa / cnt) ELSE p = 0
+            _MEMPUT md, md.OFFSET + (y * dw + x) * 4, p
+        NEXT x
+    NEXT y
+    _MEMFREE ms: _MEMFREE md
+    TMBK_shrink& = dst
+END FUNCTION
+
+''
+' Block b drawn into img (its top left) in slot s's font and palette - as
+' TM_draw_cells draws the grid; an EMPTY / CLEARBG cell left clear.
+SUB TMBK_draw_block (s AS INTEGER, b AS STRING, img AS LONG)
+    DIM a AS INTEGER, gw AS INTEGER, gh AS INTEGER, cw AS INTEGER, n AS LONG, w AS INTEGER, h AS INTEGER
+    DIM m AS _MEM, iw AS LONG, ih AS LONG, x0 AS LONG, y0 AS LONG, x AS LONG, y AS LONG, c AS INTEGER, r AS INTEGER
+    DIM px AS INTEGER, py AS INTEGER, cell AS STRING, ch AS INTEGER, fl AS INTEGER, bgi AS INTEGER, ink AS INTEGER
+    DIM fgC AS _UNSIGNED LONG, bgC AS _UNSIGNED LONG, col AS _UNSIGNED LONG, gBase AS LONG, rowOff AS _OFFSET
+    a = TM_atlas%(TM_font_idx%(s))
+    IF a = 0 _ORELSE img >= -1 THEN EXIT SUB
+    gw = TM_ATLAS_W(a): gh = TM_ATLAS_H(a): n = CLNG(gw) * gh
+    cw = gw: IF TM(s).nineCol THEN cw = gw + 1
+    w = TM_block_w%(b): h = TM_block_h%(b)
+    iw = _WIDTH(img): ih = _HEIGHT(img)
+    m = _MEMIMAGE(img)
+    FOR r = 0 TO h - 1
+        FOR c = 0 TO w - 1
+            cell = TM_look_cell$(s, TM_legal_cell$(s, TM_block_cell$(b, c, r)))
+            ch = ASC(cell, 1): fl = ASC(cell, 4)
+            fgC = TM_PAL(s, ASC(cell, 2) AND 15) OR &HFF000000~&
+            bgi = ASC(cell, 3) AND 15: IF TM(s).ice = FALSE _ANDALSO TM(s).kind <> TM_KIND_PETSCII THEN bgi = bgi AND 7
+            bgC = TM_PAL(s, bgi) OR &HFF000000~&
+            IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN bgC = 0
+            gBase = CLNG(ch) * n
+            x0 = CLNG(c) * cw: y0 = CLNG(r) * gh
+            FOR py = 0 TO gh - 1
+                y = y0 + py
+                IF y < ih THEN
+                    rowOff = m.OFFSET + y * iw * 4
+                    FOR px = 0 TO cw - 1
+                        x = x0 + px
+                        IF x < iw THEN
+                            ink = 0
+                            IF (fl AND TM_F_EMPTY) = 0 THEN
+                                IF px < gw THEN
+                                    ink = ASC(TM_ATLAS_BITS(a), gBase + CLNG(py) * gw + px + 1)
+                                ELSEIF ch >= 192 _ANDALSO ch <= 223 THEN
+                                    ink = ASC(TM_ATLAS_BITS(a), gBase + CLNG(py) * gw + gw)
+                                END IF
+                            END IF
+                            IF ink THEN col = fgC ELSE col = bgC
+                            _MEMPUT m, rowOff + x * 4, col
+                        END IF
+                    NEXT px
+                END IF
+            NEXT py
+        NEXT c
+    NEXT r
+    _MEMFREE m
+END SUB
+
+''
+' Bin i drawn in the box (x, y, w, h) on the current _DEST: its picture scaled
+' to fit (whole steps up, smoothed down), centred.
+SUB TMBK_draw_bin (s AS INTEGER, i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    DIM img AS LONG, iw AS LONG, ih AS LONG, sc AS SINGLE, dw AS INTEGER, dh AS INTEGER, dx AS INTEGER, dy AS INTEGER
+    img = TMBK_thumb&(s, i)
+    IF img >= -1 THEN EXIT SUB
+    iw = _WIDTH(img): ih = _HEIGHT(img)
+    sc = _MIN((w - 4) / iw, (h - 4) / ih)
+    IF sc > 1 THEN sc = INT(sc) ' (whole steps up: crisp)
+    dw = _MAX(1, INT(iw * sc)): dh = _MAX(1, INT(ih * sc))
+    dx = x + (w - dw) \ 2: dy = y + (h - dh) \ 2
+    _PUTIMAGE (dx, dy)-(dx + dw - 1, dy + dh - 1), img, , (0, 0)-(iw - 1, ih - 1) ' (TMBK_thumb& shrank a big one already)
+END SUB
+
+''
+' QA dump lines: TMBK kind n bin w h |set; TMBKB i w h len (one per bin).
+FUNCTION TMBK_dump$ ()
+    DIM d AS STRING, i AS INTEGER, lf AS STRING
+    lf = CHR$(10)
+    d = "TMBK" + STR$(TMBK.kind) + STR$(TMBK.n) + STR$(TMBK_BIN_W) + STR$(TMBK_BIN_H) + " |" + TMBK.setName + lf
+    FOR i = 1 TO TMBK.n
+        d = d + "TMBKB" + STR$(i) + STR$(TM_block_w%(TMBK_BLK(i))) + STR$(TM_block_h%(TMBK_BLK(i))) + STR$(LEN(TMBK_BLK(i))) + lf
+    NEXT i
+    TMBK_dump$ = d
+END FUNCTION

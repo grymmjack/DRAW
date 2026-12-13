@@ -1231,7 +1231,7 @@ A workspace's `[KEYS]` can remap any of these; menus and the command palette sho
 A panel of labelled buttons, one per workspace - by default docked above the
 toolbox, at its width. Default: **SPRITE · ANIMATE · SCENE · ANNOTATE**. It
 docks, floats and scales like any panel; one button wide, each button shows
-only its workspace's first letter.
+only its workspace's first letter (its tooltip names the workspace and its hotkey).
 
 | Input | Action |
 |-------|--------|

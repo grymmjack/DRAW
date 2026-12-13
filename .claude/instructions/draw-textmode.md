@@ -687,8 +687,8 @@ Scale), docks in a column or a top / bottom row, floats and resizes, workspace k
   Placed above the char map in its column (`DOCK_textmode_place`), else under Layers.
 - **While it shows, the Text bar keeps only TEXTMODE + KIND** (`TXP_slims_bar%`; `TMB_render`
   stops after them, `TMB_key$` includes it). With the panel off the bar is as before.
-- **Sections** TOP (no disclosure) / GRID / COLORS / KEYS / BLOCK / TAKE / FILE; open ones in
-  `CFG.TEXTMODE_PANEL_OPEN` (comma list, "NONE" = all closed; default COLORS,KEYS), saved on
+- **Sections** TOP (no disclosure) / GRID / COLORS / KEYS / BLOCK / BLOCKS / TAKE / FILE; open ones in
+  `CFG.TEXTMODE_PANEL_OPEN` (comma list by NAME, "NONE" = all closed; default COLORS,KEYS,BLOCKS), saved on
   each toggle. Built by `TXP_section%` as a flow of controls (`TXP_add%`: chip / label / text /
   disclosure / swatch / FG-BG pair / F-key glyph) into `TXP_C()`; `TXP_layout` packs sections
   into masonry columns `TXP_COL_W` (200 units) wide - one in a side column, several in a row -
@@ -697,6 +697,29 @@ Scale), docks in a column or a top / bottom row, floats and resizes, workspace k
   205 / 517 / 1530) or `TM_menu_do(TMM_*)`; palette chips: click FG, right-click BG
   (`TM_set_color` while editing, else DRAW's FG / BG from `TM_PAL`); F-key chips type
   (`TM_fkey_type`); disabled ones say "(EDIT THE LAYER FIRST: TEXT TOOL, CLICK IT)".
+- **Tooltips name the keys** (TXP-TIP, Rick 2026-12-12: "for every button or function that has a
+  supporting hotkey shortcut, that should show up as tooltips"): a TEXTMODE key slot through
+  `TXP_k$(slot)` / `TXP_k2$` (" (KEY)" as bound now, "" when unbound - never a fixed "ALT+B"),
+  a DRAW action's key added on hover by `TXP_tip_at%` via `TXP_act_key$` when the first line names
+  none (plain character keys and binds the current `INPUT_CONTEXT` rules out are skipped: Ctrl+M
+  is off while text is edited). The canvas right-click menu reads the same slots. The dock dump's
+  `TIP` line ends `|text` for a TOOLTIP_SRC_SEL_BAR tip (lines joined by " / "). QA
+  `textmode-panel-tips.sh`.
+- **BLOCKS** (BLK, Rick 2026-12-12: "TEXTMODE panel BLOCKS section, matching kind only,
+  automatic"): `TOOLS/TEXTMODE-BLOCKS` (`TMBK_`): sets of blocks (`TM_copy_rect$` format) in
+  `<data>/TEXTMODE-BLOCKS/<ASCII|ANSI|PETSCII>/<set>.tmbk` ("TMBK" + MKI$ version, kind, count, then
+  MKL$ len + block each); `TMBK_ensure kind` (from the section's layout) loads the set last shown
+  for the edited layer's kind (`.last-set`), so a kind never sees another's blocks. Starter sets
+  `ASSETS/PRESETS/TEXTMODE-BLOCKS/<KIND>/STARTER.tmbk` (written by `DEV/textmode/blocks-starter.py`,
+  seeded once per name: `.examples-copied`). Bins (`TXPK_BIN`, `TMBK_BIN_W` x `_H` units) draw the
+  block 1:1 in the layer's font / palette (`TMBK_draw_block`, cached per look `TMBK_look_key$`),
+  a big one shrunk once by area (`TMBK_shrink&` - `_PUTIMAGE ... _SMOOTH` samples two rows and
+  dropped the 1 px lines of box glyphs whole). Click = `TM_stamp_block` (opens the layer for editing first); right-click =
+  the dock menu (`DOCK_UI.menuTmbk`, `TMBK_MENU_NEXT`): STAMP / MOVE LEFT / RIGHT / DELETE / UNDO
+  DELETE (one step); + ADD (`TMBK_add_marked`: the float, else the marked block), + FILE...
+  (`TM_file_block$`, split out of `TM_stamp_file%`), < / > sets, NEW SET... (a name). Each change
+  writes the set file at once. Dump `TMBK kind n binW binH |set`, `TMBKB i w h len`. QA
+  `textmode-blocks.sh` (a scratch `DRAW_DATA_DIR`).
 - QA dump (dock dump): `TXP vis x y w h scroll contentH viewY viewH cols hover |open`,
   `TXPC i x y w h vis on dis kind code |label` (units; PSURF maps to the viewport).
   The QA config pins `TEXTMODE_PANEL=FALSE` (qa-harness DRAW adapter) so the older tests keep

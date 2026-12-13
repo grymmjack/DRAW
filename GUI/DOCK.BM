@@ -361,7 +361,22 @@ END SUB
 ' its window when it floats, else a column of their own on the left.
 ' A tree saved since always has them (docked or floating), so this runs once.
 SUB DOCK_adopt_new_panels ()
-    DIM s AS INTEGER, c AS INTEGER, h AS INTEGER, col AS INTEGER, ord AS INTEGER
+    DIM s AS INTEGER, c AS INTEGER, h AS INTEGER, col AS INTEGER, ord AS INTEGER, p AS INTEGER
+    ' the classic panels (2026-12-12, TXW-1): a tree may leave one out too - the TEXTMODE
+    ' workspace had no organizer / drawer, so View > Organizer / Drawer showed nothing.
+    ' The toolbox a column of its own on its side, the organizer under it, the drawer
+    ' under the organizer; layers / edit bar / advanced bar / char map a column of
+    ' their own on their side (their *_DOCK key), the innermost.
+    FOR p = DP_TOOLBOX TO DP_CHARMAP
+        IF DPANEL(p).slot = 0 _ANDALSO DPANEL(p).fl = 0 THEN
+            SELECT CASE p
+                CASE DP_ORGANIZER: DOCK_adopt_under p, DP_TOOLBOX
+                CASE DP_DRAWER: DOCK_adopt_under p, DP_ORGANIZER
+                CASE ELSE: c = DOCK_move_to_new_col%(p, DOCK_key_side%(p), DOCK_MAX_COLS + 1)
+            END SELECT
+            IF WS_ACTIVE = 0 _ANDALSO CFG.STOCK_DEFAULT_LAYOUT% = 0 THEN DOCK_ADOPT_SAVE = TRUE
+        END IF
+    NEXT p
     ' the text bar (2026-11-16: a dock panel, was a strip under the menu bar):
     ' a top row of its own, the outermost - where it was
     IF DPANEL(DP_TEXTBAR).slot = 0 _ANDALSO DPANEL(DP_TEXTBAR).fl = 0 THEN
@@ -431,6 +446,24 @@ SUB DOCK_adopt_new_panels ()
     ' says what is on screen; a workspace's [DOCK] is left as it is (applying
     ' a workspace never writes its file) and adopts it again each time
     IF WS_ACTIVE = 0 _ANDALSO CFG.STOCK_DEFAULT_LAYOUT% = 0 THEN DOCK_ADOPT_SAVE = TRUE
+END SUB
+
+
+''
+' A panel missing from the tree (DOCK_adopt_new_panels) goes just under panel `under`
+' in its column; when that one is not in a column (a row, floating, missing), a
+' column of its own on the toolbox's side, the innermost.
+SUB DOCK_adopt_under (id AS INTEGER, under AS INTEGER)
+    DIM s AS INTEGER, c AS INTEGER, ord AS INTEGER
+    s = DPANEL(under).slot
+    IF s > 0 THEN
+        c = DOCK_SLOT(s).col: ord = DOCK_SLOT(s).ord ' (copies: DOCK_insert_slot% renumbers)
+        IF DOCK_is_row%(c) = 0 THEN
+            s = DOCK_move_to_slot%(id, c, ord + 1)
+            IF s > 0 THEN EXIT SUB
+        END IF
+    END IF
+    c = DOCK_move_to_new_col%(id, DOCK_key_side%(DP_TOOLBOX), DOCK_MAX_COLS + 1)
 END SUB
 
 
@@ -2571,6 +2604,7 @@ SUB DOCK_menu_build (id AS INTEGER)
     IF DOCK_UI.menuHist THEN HISTP_menu_build: EXIT SUB ' the History palette's right-click menu
     IF DOCK_UI.menuActs THEN ACTP_menu_build: EXIT SUB ' the Actions palette's
     IF DOCK_UI.menuTm THEN TM_menu_build: EXIT SUB ' TEXTMODE's right-click menu
+    IF DOCK_UI.menuTmbk THEN TMBK_menu_build: EXIT SUB ' a TEXTMODE block bin's menu
     POPUP_MENU_clear_items
     s = DPANEL(id).slot
     IF s > 0 THEN side = DOCK_COL(DOCK_SLOT(s).col).side
@@ -2656,6 +2690,7 @@ SUB DOCK_menu_open (id AS INTEGER, mx AS INTEGER, my AS INTEGER)
     DOCK_UI.menuHist = HISTP_MENU_NEXT: HISTP_MENU_NEXT = 0 ' (GUI/HISTORY-PANEL: its right-click, after DOCK_handle_chrome too)
     DOCK_UI.menuActs = ACTP_MENU_NEXT: ACTP_MENU_NEXT = 0 ' (GUI/ACTIONS-PANEL)
     DOCK_UI.menuTm = TM_MENU_NEXT: TM_MENU_NEXT = 0 ' (TOOLS/TEXTMODE-EDIT: a right-click on the canvas while editing)
+    DOCK_UI.menuTmbk = TMBK_MENU_NEXT: TMBK_MENU_NEXT = 0 ' (TOOLS/TEXTMODE-BLOCKS: a right-click on a block bin)
     DOCK_menu_build id
     IF MENU_BAR.fontHandle& > 0 THEN font = MENU_BAR.fontHandle&
     DOCK_UI.menuW = POPUP_MENU_measure_width%(DOCK_UI.menuN, font)
@@ -2726,6 +2761,7 @@ SUB DOCK_menu_do (act AS INTEGER)
     IF DOCK_UI.menuHist THEN DOCK_UI.menuHist = FALSE: HISTP_menu_do act: EXIT SUB ' the History palette's menu
     IF DOCK_UI.menuActs THEN DOCK_UI.menuActs = FALSE: ACTP_menu_do act: EXIT SUB ' the Actions palette's menu
     IF DOCK_UI.menuTm THEN DOCK_UI.menuTm = FALSE: TM_menu_do act: EXIT SUB ' TEXTMODE's right-click menu
+    IF DOCK_UI.menuTmbk THEN DOCK_UI.menuTmbk = FALSE: TMBK_menu_do act: EXIT SUB ' a TEXTMODE block bin's menu
     IF DOCK_UI.menuWf _ANDALSO act >= WF_MV_ADD THEN WF_menu_do DOCK_UI.menuWf, act: EXIT SUB ' (its Float / Scale rows: the panel's, below)
     id = DOCK_UI.menuPanel
     SELECT CASE act
@@ -3813,7 +3849,16 @@ END FUNCTION
 FUNCTION DOCK_dump_state$ ()
     DIM d AS STRING, lf AS STRING, i AS INTEGER
     lf = CHR$(10)
-    d = "TIP" + DOCK_n$(TOOLTIP.ACTIVE <> 0) + DOCK_n$(TOOLTIP.HOVER_SOURCE) + DOCK_n$(TOOLTIP.HOVER_BTN_IDX) + lf
+    d = "TIP" + DOCK_n$(TOOLTIP.ACTIVE <> 0) + DOCK_n$(TOOLTIP.HOVER_SOURCE) + DOCK_n$(TOOLTIP.HOVER_BTN_IDX)
+    IF TOOLTIP.HOVER_SOURCE = TOOLTIP_SRC_SEL_BAR _ANDALSO LEN(TOOLTIP.DYNAMIC_TEXT) THEN ' its text, its lines joined by " / "
+        DIM tt AS STRING, tp AS INTEGER
+        tt = TOOLTIP.DYNAMIC_TEXT
+        DO: tp = INSTR(tt, CHR$(10)): IF tp = 0 THEN EXIT DO
+            tt = LEFT$(tt, tp - 1) + " / " + MID$(tt, tp + 1)
+        LOOP
+        d = d + " |" + tt
+    END IF
+    d = d + lf
     d = d + "CURSOR" + DOCK_n$(POINTER.CURSOR_ID) + DOCK_n$(POINTER.CURSOR_FLIP) + lf
     d = d + "BARS" + DOCK_n$(EDIT_BAR.scrollOffset%) + DOCK_n$(EDIT_BAR.contentH%) + DOCK_n$(ADV_BAR.scrollOffset%) + DOCK_n$(ADV_BAR.contentH%) + lf
     d = d + CBAR_dump$ ' the PANELS / I/O bars (GUI/CMDBARS)

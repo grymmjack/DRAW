@@ -98,7 +98,7 @@ Full guide: `.claude/instructions/draw-docking.md`.
   `DOCK_apply_rect` → `WF_place x, y, uw, uh` (its units, GUI/PANEL-SURFACE); width units =
   `WF_min_w%` (one square letter button + frame) or the toolbox's width in its column;
   `WF_max_w%` = every button in one row (`WF_LBL_MAX` 48). `WF_cols%(w)`: labelled columns of
-  at least `WF_LBL_W` 24 units, rows balanced; **one column = first letters** (`WF_shown_label$`).
+  at least `WF_LBL_W` 24 units, rows balanced; **one column = first letters** (`WF_shown_label$`); the tooltip names it (`WF_tip_at%`, ids 8000 + n: title, HOTKEY, DESCRIPTION).
   `WF_height%(w)` = rows x (button + 1) + 1. `TOOLBAR_reflow` counts its height / min width
   while it is in the toolbox's column (`DOCK_with_toolbox%`). Scale: `WORKFLOW_PANEL_SCALE`
   (Auto = the display scale), Settings > Panels > Panel Scale.

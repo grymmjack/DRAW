@@ -43,6 +43,7 @@ FUNCTION TXP_sec_name$ (sec AS INTEGER)
         CASE TXP_SEC_COLOURS: TXP_sec_name$ = "COLORS"
         CASE TXP_SEC_KEYS: TXP_sec_name$ = "KEYS"
         CASE TXP_SEC_BLOCK: TXP_sec_name$ = "BLOCK"
+        CASE TXP_SEC_BLOCKS: TXP_sec_name$ = "BLOCKS"
         CASE TXP_SEC_TAKE: TXP_sec_name$ = "TAKE"
         CASE TXP_SEC_FILE: TXP_sec_name$ = "FILE"
     END SELECT
@@ -157,6 +158,45 @@ SUB TXP_tip (i AS INTEGER, t AS STRING)
 END SUB
 
 ''
+' " (KEY)" of TEXTMODE key slot sl as it is bound now (Customize Controls rebinds
+' follow), "" when nothing is bound - every key a tooltip names comes from here
+' or TXP_act_key$ (Rick 2026-12-12: "for every button or function that has a
+' supporting hotkey shortcut, that should show up as tooltips").
+FUNCTION TXP_k$ (sl AS INTEGER)
+    DIM k AS STRING
+    k = TM_key_name$(sl)
+    IF LEN(k) THEN TXP_k$ = " (" + UCASE$(k) + ")"
+END FUNCTION
+
+''
+' The same with " TWICE" inside the brackets when twice is TRUE (Ctrl / Alt + a
+' digit pressed again gives the bright colour, n + 8).
+FUNCTION TXP_k2$ (sl AS INTEGER, twice AS INTEGER)
+    DIM k AS STRING
+    k = TM_key_name$(sl)
+    IF LEN(k) THEN TXP_k2$ = " (" + UCASE$(k) + _IIF(twice, " TWICE", "") + ")"
+END FUNCTION
+
+''
+' The key a DRAW action is bound to now ("" = none). Left out: a plain character
+' key (while a TEXTMODE layer is edited it types) and a bind the context rules
+' out right now (Ctrl+M is off while text is being edited) - the key shown works.
+FUNCTION TXP_act_key$ (act AS INTEGER)
+    DIM b AS INTEGER, m AS INTEGER
+    IF act <= 0 THEN EXIT FUNCTION
+    FOR b = 1 TO INPUT_BIND_COUNT
+        IF INPUT_BINDS(b).actionId = act _ANDALSO INPUT_BINDS(b).device = DEVICE_KEYBOARD _ANDALSO INPUT_BINDS(b).keycode > 0 _
+           _ANDALSO (INPUT_BINDS(b).forbidCtx AND INPUT_CONTEXT) = 0 _ANDALSO (INPUT_BINDS(b).requireCtx AND NOT INPUT_CONTEXT) = 0 THEN
+            m = INPUT_BINDS(b).requireMods AND (MOD_CTRL OR MOD_ALT)
+            IF m <> 0 _ORELSE INPUT_BINDS(b).keycode >= 256 THEN
+                TXP_act_key$ = UCASE$(SHORTCUTS_modstr$(INPUT_BINDS(b).requireMods) + SHORTCUTS_keyname$(INPUT_BINDS(b).keycode))
+                EXIT FUNCTION
+            END IF
+        END IF
+    NEXT b
+END FUNCTION
+
+''
 ' Start section sec at (x, y) in a column w wide: its header when it has one.
 ' Returns FALSE when it is closed (only the header).
 FUNCTION TXP_sec_begin% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
@@ -230,20 +270,20 @@ FUNCTION TXP_section% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
             TXP_tip i, "CHAR MAP" + CHR$(10) + "THE CHARACTER MAP: A CLICK TYPES THE GLYPH AND MAKES ITS ROW THE F-KEYS"
             i = TXP_label%("ROWS", TRUE)
             i = TXP_chip%("+ ROW", "ROWINS", 0, TXPO_MENU, TMM_ROW_INS, 0, (ed = 0), FALSE)
-            TXP_tip i, "+ ROW" + CHR$(10) + "INSERT A ROW AT THE CURSOR (" + UCASE$(TM_key_name$(0)) + ")"
+            TXP_tip i, "+ ROW" + CHR$(10) + "INSERT A ROW AT THE CURSOR" + TXP_k$(0)
             i = TXP_chip%("- ROW", "ROWDEL", 0, TXPO_MENU, TMM_ROW_DEL, 0, (ed = 0), FALSE)
-            TXP_tip i, "- ROW" + CHR$(10) + "DELETE THE CURSOR'S ROW (" + UCASE$(TM_key_name$(1)) + ")"
+            TXP_tip i, "- ROW" + CHR$(10) + "DELETE THE CURSOR'S ROW" + TXP_k$(1)
             i = TXP_chip%("+ COL", "COLINS", 0, TXPO_MENU, TMM_COL_INS, 0, (ed = 0), FALSE)
-            TXP_tip i, "+ COL" + CHR$(10) + "INSERT A COLUMN AT THE CURSOR (" + UCASE$(TM_key_name$(2)) + ")"
+            TXP_tip i, "+ COL" + CHR$(10) + "INSERT A COLUMN AT THE CURSOR" + TXP_k$(2)
             i = TXP_chip%("- COL", "COLDEL", 0, TXPO_MENU, TMM_COL_DEL, 0, (ed = 0), FALSE)
-            TXP_tip i, "- COL" + CHR$(10) + "DELETE THE CURSOR'S COLUMN (" + UCASE$(TM_key_name$(3)) + ")"
+            TXP_tip i, "- COL" + CHR$(10) + "DELETE THE CURSOR'S COLUMN" + TXP_k$(3)
         CASE TXP_SEC_COLOURS
             i = TXP_add%(TXPK_FGBG, "", "FGBG", 517, 0, 0, 0, 0, rh * 2 - 2, rh * 2 - 2, TRUE)
-            TXP_tip i, "FG / BG" + CHR$(10) + "WHAT TYPING WRITES. CLICK: SWAP THEM (ALT+X)"
+            TXP_tip i, "FG / BG" + TXP_k$(25) + CHR$(10) + "WHAT TYPING WRITES. CLICK: SWAP THEM"
             i = TXP_chip%("SWAP", "SWAP", 517, 0, 0, 0, 0, FALSE)
-            TXP_tip i, "SWAP" + CHR$(10) + "SWAP FG AND BG"
+            TXP_tip i, "SWAP" + TXP_k$(25) + CHR$(10) + "SWAP FG AND BG (WITH A BLOCK MARKED THE KEY FLIPS IT)"
             i = TXP_chip%("PICK UP", "PICK", 0, TXPO_MENU, TMM_PICK, 0, (ed = 0), FALSE)
-            TXP_tip i, "PICK UP" + CHR$(10) + "THE FG / BG OF THE CELL UNDER THE CURSOR (" + UCASE$(TM_key_name$(24)) + ")"
+            TXP_tip i, "PICK UP" + CHR$(10) + "THE FG / BG OF THE CELL UNDER THE CURSOR" + TXP_k$(24)
             IF s THEN
                 n = TM(s).palN: IF n < 1 _ORELSE n > TM_PAL_N THEN n = TM_PAL_N
                 fgI = TM_fg_index%(s): bgI = TM_cur_bg%(s)
@@ -252,20 +292,20 @@ FUNCTION TXP_section% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
                     i = TXP_add%(TXPK_SWATCH, "", "PAL" + _TRIM$(STR$(k)), 0, TXPO_COLOR, k, 0, 0, cell, cell, (k = 0 _ORELSE (k = 8 _ANDALSO n = 16 _ANDALSO TXP_FW >= 8 * (cell + 2) _ANDALSO TXP_FW < 16 * (cell + 2))))
                     IF i THEN
                         TXP_C(i).isOn = _IIF(k = fgI, 1, 0) + _IIF(k = bgI, 2, 0) ' (1 FG, 2 BG: the marks drawn)
-                        TXP_tip i, TM_color_name$(s, k) + " (" + _TRIM$(STR$(k)) + ")" + CHR$(10) + "LEFT CLICK: FG - RIGHT CLICK: BG"
+                        TXP_tip i, TM_color_name$(s, k) + " (" + _TRIM$(STR$(k)) + ")" + CHR$(10) + "LEFT CLICK: FG" + TXP_k2$(16 + (k AND 7), k > 7) + " - RIGHT CLICK: BG" + TXP_k2$(8 + (k AND 7), k > 7)
                     END IF
                 NEXT k
             END IF
             i = TXP_label%("FG", TRUE)
             i = TXP_chip%("<", "FGPREV", 0, TXPO_MENU, TMM_FG_PREV, 0, (ed = 0), FALSE)
-            TXP_tip i, "PREVIOUS FG (" + UCASE$(TM_key_name$(4)) + ")"
+            TXP_tip i, "PREVIOUS FG" + TXP_k$(4)
             i = TXP_chip%(">", "FGNEXT", 0, TXPO_MENU, TMM_FG_NEXT, 0, (ed = 0), FALSE)
-            TXP_tip i, "NEXT FG (" + UCASE$(TM_key_name$(5)) + ")"
+            TXP_tip i, "NEXT FG" + TXP_k$(5)
             i = TXP_label%("BG", FALSE)
             i = TXP_chip%("<", "BGPREV", 0, TXPO_MENU, TMM_BG_PREV, 0, (ed = 0), FALSE)
-            TXP_tip i, "PREVIOUS BG (" + UCASE$(TM_key_name$(6)) + ")"
+            TXP_tip i, "PREVIOUS BG" + TXP_k$(6)
             i = TXP_chip%(">", "BGNEXT", 0, TXPO_MENU, TMM_BG_NEXT, 0, (ed = 0), FALSE)
-            TXP_tip i, "NEXT BG (" + UCASE$(TM_key_name$(7)) + ")"
+            TXP_tip i, "NEXT BG" + TXP_k$(7)
             IF kind = TM_KIND_ANSI THEN
                 i = TXP_chip%("ICE COLOR", "ICE", TM_ACT_ICE, 0, 0, TM_cur_ice%, 0, TRUE)
                 TXP_tip i, "ICE COLOR" + CHR$(10) + "BRIGHT BACKGROUNDS (8-15) INSTEAD OF BLINK"
@@ -293,7 +333,7 @@ FUNCTION TXP_section% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
             TXP_sheet_ensure s
             FOR k = 1 TO 12
                 i = TXP_add%(TXPK_FKEY, "F" + _TRIM$(STR$(k)), "FKEY" + _TRIM$(STR$(k)), 0, TXPO_FKEY, k, 0, (ed = 0), TXP.sheetGW + 4, TXP.sheetGH + 4, (k = 1))
-                TXP_tip i, "F" + _TRIM$(STR$(k)) + ": CHARACTER" + STR$(TM_fkey_code%(k)) + CHR$(10) + "CLICK: TYPE IT AT THE CURSOR"
+                TXP_tip i, "F" + _TRIM$(STR$(k)) + ": CHARACTER" + STR$(TM_fkey_code%(k)) + TXP_k$(53 + k) + CHR$(10) + "CLICK OR THE KEY: TYPE IT AT THE CURSOR"
             NEXT k
             i = TXP_chip%("INSERT", "INSERT", 0, TXPO_INSERT, 0, TM_INSERT_MODE, 0, TRUE)
             TXP_tip i, "INSERT" + CHR$(10) + "ON: TYPING MOVES THE ROW RIGHT - OFF: OVERTYPE (THE INSERT KEY)"
@@ -301,33 +341,33 @@ FUNCTION TXP_section% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
             TXP_tip i, "THEDRAW FONTS..." + CHR$(10) + "BROWSE THEDRAW .TDF FONTS: PICKED, TYPING STAMPS ITS LETTERS"
         CASE TXP_SEC_BLOCK
             i = TXP_chip%(_IIF(TMSEL.state = TM_SEL_MARKING, "END BLOCK", "START BLOCK"), "BLOCK", 0, TXPO_MENU, TMM_BLOCK, (TMSEL.state = TM_SEL_MARKING), (ed = 0), TRUE)
-            TXP_tip i, "START / END BLOCK (ALT+B)" + CHR$(10) + "MARK A BLOCK OF CELLS FROM THE CURSOR - OR SHIFT+ARROWS, OR DRAG"
+            TXP_tip i, "START / END BLOCK" + TXP_k$(26) + CHR$(10) + "MARK A BLOCK OF CELLS FROM THE CURSOR - OR SHIFT+ARROWS, OR DRAG"
             i = TXP_chip%("SELECT ALL", "ALL", 0, TXPO_MENU, TMM_ALL, 0, (ed = 0), FALSE)
-            TXP_tip i, "SELECT ALL (" + UCASE$(TM_key_name$(27)) + ")"
+            TXP_tip i, "SELECT ALL" + TXP_k$(27)
             i = TXP_chip%("DESELECT", "DESEL", 0, TXPO_MENU, TMM_DESEL, 0, (blk = 0), FALSE)
             TXP_tip i, "DESELECT (ESC)"
             i = TXP_chip%("COPY", "COPY", 0, TXPO_MENU, TMM_COPY, 0, (blk = 0), TRUE)
-            TXP_tip i, "COPY (" + UCASE$(TM_key_name$(28)) + ")"
+            TXP_tip i, "COPY" + TXP_k$(28)
             i = TXP_chip%("CUT", "CUT", 0, TXPO_MENU, TMM_CUT, 0, (blk = 0), FALSE)
-            TXP_tip i, "CUT (" + UCASE$(TM_key_name$(30)) + ")"
+            TXP_tip i, "CUT" + TXP_k$(30)
             i = TXP_chip%("PASTE", "PASTE", 0, TXPO_MENU, TMM_PASTE, 0, (ed = 0), FALSE)
-            TXP_tip i, "PASTE (" + UCASE$(TM_key_name$(29)) + ")" + CHR$(10) + "LIFTED: THE ARROWS / A DRAG MOVE IT, ENTER PUTS IT DOWN"
+            TXP_tip i, "PASTE" + TXP_k$(29) + CHR$(10) + "LIFTED: THE ARROWS / A DRAG MOVE IT, ENTER PUTS IT DOWN"
             i = TXP_chip%("AS STAMP", "PASTESTAMP", 0, TXPO_MENU, TMM_PASTE_STAMP, 0, (ed = 0), FALSE)
-            TXP_tip i, "PASTE AS STAMP (" + UCASE$(TM_key_name$(44)) + ")" + CHR$(10) + "EVERY CLICK / ENTER STAMPS A COPY"
+            TXP_tip i, "PASTE AS STAMP" + TXP_k$(44) + CHR$(10) + "EVERY CLICK / ENTER STAMPS A COPY"
             i = TXP_chip%("MOVE", "MOVE", 0, TXPO_MENU, TMM_MOVE, 0, (blk = 0 _ORELSE flt), TRUE)
             TXP_tip i, "MOVE BLOCK" + CHR$(10) + "LIFT IT: THE ARROWS / A DRAG MOVE IT, ENTER PUTS IT DOWN"
             i = TXP_chip%("FILL", "FILL", 0, TXPO_MENU, TMM_FILL, 0, (blk = 0), FALSE)
-            TXP_tip i, "FILL (" + UCASE$(TM_key_name$(31)) + ")" + CHR$(10) + "THE BLOCK WITH THE FG / BG AND THE CHARACTER UNDER THE CURSOR"
+            TXP_tip i, "FILL" + TXP_k$(31) + CHR$(10) + "THE BLOCK WITH THE FG / BG AND THE CHARACTER UNDER THE CURSOR"
             i = TXP_chip%("ERASE", "ERASE", 0, TXPO_MENU, TMM_ERASE, 0, (blk = 0), FALSE)
-            TXP_tip i, "ERASE (" + UCASE$(TM_key_name$(48)) + ")"
+            TXP_tip i, "ERASE" + TXP_k$(48)
             i = TXP_chip%("STAMP", "STAMP", 0, TXPO_MENU, TMM_STAMP, 0, (blk = 0), FALSE)
-            TXP_tip i, "STAMP (" + UCASE$(TM_key_name$(45)) + ")"
+            TXP_tip i, "STAMP" + TXP_k$(45)
             i = TXP_chip%("ROTATE", "ROT", 0, TXPO_MENU, TMM_ROT, 0, (blk = 0), TRUE)
-            TXP_tip i, "ROTATE (" + UCASE$(TM_key_name$(47)) + ")"
+            TXP_tip i, "ROTATE" + TXP_k$(47)
             i = TXP_chip%("FLIP X", "FLIPX", 0, TXPO_MENU, TMM_FLIPX, 0, (blk = 0), FALSE)
-            TXP_tip i, "FLIP X (" + UCASE$(TM_key_name$(25)) + ")"
+            TXP_tip i, "FLIP X" + TXP_k$(25)
             i = TXP_chip%("FLIP Y", "FLIPY", 0, TXPO_MENU, TMM_FLIPY, 0, (blk = 0), FALSE)
-            TXP_tip i, "FLIP Y (" + UCASE$(TM_key_name$(46)) + ")"
+            TXP_tip i, "FLIP Y" + TXP_k$(46)
             i = TXP_label%("BLEND", TRUE)
             i = TXP_chip%("TRANSP", "BLENDT", 0, TXPO_MENU, TMM_BL_T, (flt _ANDALSO TMFLT.blend = TM_BLEND_TRANSPARENT), (flt = 0), FALSE)
             TXP_tip i, "BLEND: TRANSPARENT (T)" + CHR$(10) + "THE LIFTED BLOCK'S EMPTY CELLS LET THE GRID SHOW"
@@ -335,6 +375,28 @@ FUNCTION TXP_section% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
             TXP_tip i, "BLEND: OVER (O)" + CHR$(10) + "THE LIFTED BLOCK COVERS THE GRID"
             i = TXP_chip%("UNDER", "BLENDU", 0, TXPO_MENU, TMM_BL_U, (flt _ANDALSO TMFLT.blend = TM_BLEND_UNDER), (flt = 0), FALSE)
             TXP_tip i, "BLEND: UNDER (U)" + CHR$(10) + "THE LIFTED BLOCK SHOWS ONLY WHERE THE GRID IS EMPTY"
+        CASE TXP_SEC_BLOCKS
+            IF s THEN TMBK_ensure TM(s).kind ELSE TMBK_ensure kind
+            i = TXP_label%("SET", TRUE)
+            i = TXP_chip%("<", "BSETPREV", 0, TXPO_BINSET, -1, 0, 0, FALSE)
+            TXP_tip i, "THE PREVIOUS " + TMBK_kind_name$(TMBK.kind) + " BLOCK SET"
+            t = TMBK.setName: IF LEN(t) = 0 THEN t = "(NONE)"
+            i = TXP_add%(TXPK_LABEL, t, "BSET", 0, 0, 0, 0, 0, _MIN(PSL_tw%(UCASE$(t)) + 4, TXP_FW \ 2), rh, FALSE)
+            i = TXP_chip%(">", "BSETNEXT", 0, TXPO_BINSET, 1, 0, 0, FALSE)
+            TXP_tip i, "THE NEXT " + TMBK_kind_name$(TMBK.kind) + " BLOCK SET"
+            i = TXP_chip%("NEW SET...", "BSETNEW", 0, TXPO_BINNEW, 0, 0, 0, FALSE)
+            TXP_tip i, "NEW SET..." + CHR$(10) + "A NEW, EMPTY SET OF " + TMBK_kind_name$(TMBK.kind) + " BLOCKS"
+            i = TXP_chip%("+ ADD", "BADD", 0, TXPO_BINADD, 0, 0, (blk = 0), TRUE)
+            TXP_tip i, "+ ADD" + CHR$(10) + "THE MARKED BLOCK (OR THE LIFTED ONE) INTO A NEW BIN" + CHR$(10) + "ONLY " + TMBK_kind_name$(TMBK.kind) + " LAYERS SEE THESE BLOCKS"
+            i = TXP_chip%("+ FILE...", "BFILE", 0, TXPO_BINFILE, 0, 0, (s = 0), FALSE)
+            TXP_tip i, "+ FILE..." + CHR$(10) + "A TEXT-ART FILE (.ANS / .ASC / .BIN / .XB / .SEQ ...) INTO A NEW BIN"
+            IF TMBK.n = 0 THEN
+                i = TXP_add%(TXPK_TEXT, "NO BLOCKS YET: MARK ONE, + ADD", "BNONE", 0, 0, 0, 0, TRUE, -1, rh, TRUE)
+            END IF
+            FOR k = 1 TO TMBK.n
+                i = TXP_add%(TXPK_BIN, "", "BIN" + _TRIM$(STR$(k)), 0, TXPO_BIN, k, 0, (s = 0), TMBK_BIN_W, TMBK_BIN_H, (k = 1))
+                TXP_tip i, "BLOCK" + STR$(k) + ":" + STR$(TM_block_w%(TMBK_BLK(k))) + " X" + STR$(TM_block_h%(TMBK_BLK(k))) + " CELLS" + CHR$(10) + "CLICK: STAMP IT (A CLICK / DRAG STAMPS, ENTER DONE)" + CHR$(10) + "RIGHT-CLICK: MOVE / DELETE"
+            NEXT k
         CASE TXP_SEC_TAKE
             i = TXP_chip%("REC TAKE", "REC", TAKE_ACT_REC, 0, 0, TAKE_recording%, (s = 0), TRUE)
             TXP_tip i, "REC TAKE" + CHR$(10) + "RECORD EVERY CHANGE TO THIS LAYER, TIMED (A TAKE)"
@@ -353,7 +415,7 @@ FUNCTION TXP_section% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
             i = TXP_chip%("EXPORT...", "EXPORT", TM_ACT_EXPORT, 0, 0, 0, (s = 0), FALSE)
             TXP_tip i, "EXPORT..." + CHR$(10) + "SAVE THIS TEXTMODE LAYER AS .ANS / .ASC / .BIN / .SEQ / .BAS"
             i = TXP_chip%("EXPORT SELECTION...", "EXPSEL", 205, 0, 0, 0, (ed = 0 _ORELSE TMSEL.state <> TM_SEL_MARKED), TRUE)
-            TXP_tip i, "EXPORT SELECTION..." + CHR$(10) + "SAVE THE MARKED BLOCK'S CELLS AS A FILE"
+            TXP_tip i, "EXPORT SELECTION..." + TXP_k$(51) + CHR$(10) + "SAVE THE MARKED BLOCK'S CELLS AS A FILE"
             i = TXP_chip%("EDITOR...", "EDITOR", TM_ACT_EDITOR, 0, 0, 0, (s = 0), FALSE)
             TXP_tip i, "EDITOR..." + CHR$(10) + "OPEN THIS LAYER IN AN EXTERNAL EDITOR (MOEBIUS, PABLODRAW ...)"
             IF s THEN
@@ -525,6 +587,10 @@ SUB TXP_render ()
                 LINE (TXP_C(i).x, TXP_C(i).y)-(TXP_C(i).x + TXP_C(i).w - 1, TXP_C(i).y + TXP_C(i).h - 1), _IIF(hov, THEME.PANEL_button_hover_bg~&, THEME.PANEL_list_bg~&), BF
                 LINE (TXP_C(i).x, TXP_C(i).y)-(TXP_C(i).x + TXP_C(i).w - 1, TXP_C(i).y + TXP_C(i).h - 1), THEME.PANEL_button_border~&, B
                 IF TXP.sheet < -1 THEN TMFK_glyph TXP.sheet, TM_fkey_code%(TXP_C(i).arg), TXP.sheetGW, TXP.sheetGH, 1, TXP_C(i).x + 2, TXP_C(i).y + 2
+            CASE TXPK_BIN ' a block bin: its block in the layer's font and colours
+                LINE (TXP_C(i).x, TXP_C(i).y)-(TXP_C(i).x + TXP_C(i).w - 1, TXP_C(i).y + TXP_C(i).h - 1), _IIF(hov, THEME.PANEL_button_hover_bg~&, THEME.PANEL_list_bg~&), BF
+                IF s THEN TMBK_draw_bin s, TXP_C(i).arg, TXP_C(i).x + 1, TXP_C(i).y + 1, TXP_C(i).w - 2, TXP_C(i).h - 2
+                LINE (TXP_C(i).x, TXP_C(i).y)-(TXP_C(i).x + TXP_C(i).w - 1, TXP_C(i).y + TXP_C(i).h - 1), _IIF(hov, THEME.PANEL_button_hover_bg~&, THEME.PANEL_button_border~&), B
         END SELECT
     NEXT i
     ' a row cut by the view's edges: cover what is outside it (above: the header, drawn again)
@@ -631,6 +697,16 @@ SUB TXP_do (i AS INTEGER, bg AS INTEGER)
                 n = (n + TXP_C(i).arg + TM_FKEY_SETS) MOD TM_FKEY_SETS
             END IF
             TM_fkey_set n
+        CASE TXPO_BIN
+            TMBK_stamp TXP_C(i).arg
+        CASE TXPO_BINSET
+            TMBK_step TXP_C(i).arg
+        CASE TXPO_BINADD
+            TMBK_add_marked
+        CASE TXPO_BINFILE
+            TMBK_add_file
+        CASE TXPO_BINNEW
+            TMBK_new_set
         CASE TXPO_INSERT
             TM_INSERT_MODE = _NEGATE TM_INSERT_MODE
             STATUS_flash _IIF(TM_INSERT_MODE, "TEXTMODE: INSERT (TYPING MOVES THE ROW RIGHT)", "TEXTMODE: OVERTYPE")
@@ -654,7 +730,7 @@ FUNCTION TXP_click% (inX AS INTEGER, inY AS INTEGER)
 END FUNCTION
 
 ''
-' A right click: a palette colour as the BG. TRUE = taken.
+' A right click: a palette colour as the BG, a block bin's menu. TRUE = taken.
 FUNCTION TXP_right% (inX AS INTEGER, inY AS INTEGER)
     DIM i AS INTEGER
     IF TXP_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
@@ -662,6 +738,7 @@ FUNCTION TXP_right% (inX AS INTEGER, inY AS INTEGER)
     i = TXP_hit%(PSURF_mx%(DP_TEXTMODE, inX), PSURF_my%(DP_TEXTMODE, inY))
     IF i = 0 THEN EXIT FUNCTION
     IF TXP_C(i).op = TXPO_COLOR THEN TXP_do i, TRUE
+    IF TXP_C(i).op = TXPO_BIN THEN TMBK_menu_open TXP_C(i).arg, inX, inY
 END FUNCTION
 
 ''
@@ -698,6 +775,7 @@ SUB TXP_watch ()
     k = k + STR$(CFG.TEXTMODE_FKEY_SET%) + STR$(CFG.TEXTMODE_FKEY_ROW%) + STR$(TM_INSERT_MODE) + STR$(TMSEL.state) + STR$(TMFLT.active) + STR$(TMFLT.blend)
     k = k + STR$(PAINT_COLOR~&) + STR$(PAINT_BG_COLOR~&) + STR$(PAL_BG_IS_TRANSPARENT%) + STR$(CHARMAP.charGridShow%) + STR$(CHARMAP.charGridSnap%) + STR$(SCRN.showCharMap%)
     IF s THEN k = k + STR$(TAKE(s).n) + STR$(TAKE(s).rec) + STR$(TM(s).palN) + TM_SAUCE(s)
+    k = k + STR$(TMBK.kind) + STR$(TMBK.n) + TMBK.setName + STR$(TM_cur_kind%) ' (the block bins)
     IF k = TXP.seen THEN EXIT SUB
     TXP.seen = k
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
@@ -723,6 +801,14 @@ FUNCTION TXP_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
     IF i = 0 THEN EXIT FUNCTION
     txt = TXP_C(i).tip
     IF LEN(txt) = 0 THEN EXIT FUNCTION
+    ' a button that runs a DRAW action shows that action's key too, on its first
+    ' line, unless that line already names one
+    DIM lf AS INTEGER, k AS STRING
+    lf = INSTR(txt, CHR$(10)): IF lf = 0 THEN lf = LEN(txt) + 1
+    IF INSTR(LEFT$(txt, lf - 1), "(") = 0 THEN
+        k = TXP_act_key$(TXP_C(i).act)
+        IF LEN(k) THEN txt = LEFT$(txt, lf - 1) + " (" + k + ")" + MID$(txt, lf)
+    END IF
     IF TXP_C(i).dis THEN
         IF TXP_C(i).op = TXPO_MENU _ORELSE TXP_C(i).op = TXPO_FKEY THEN txt = txt + CHR$(10) + "(EDIT THE LAYER FIRST: TEXT TOOL, CLICK IT)"
     END IF
@@ -743,5 +829,5 @@ FUNCTION TXP_dump$ ()
         d = d + "TXPC" + DOCK_n$(i) + DOCK_n$(TXP_C(i).x) + DOCK_n$(TXP_C(i).y) + DOCK_n$(TXP_C(i).w) + DOCK_n$(TXP_C(i).h)
         d = d + DOCK_n$(TXP_C(i).vis) + DOCK_n$(TXP_C(i).isOn) + DOCK_n$(TXP_C(i).dis) + DOCK_n$(TXP_C(i).kind) + " " + _IIF(LEN(TXP_C(i).code), TXP_C(i).code, "-") + " |" + TXP_C(i).lbl + lf
     NEXT i
-    TXP_dump$ = d
+    TXP_dump$ = d + TMBK_dump$ ' (the block bins: TMBK / TMBKB)
 END FUNCTION

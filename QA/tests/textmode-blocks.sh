@@ -1,0 +1,126 @@
+#!/bin/bash
+# =============================================================================
+# textmode-blocks.sh — QA test: TEXTMODE blocks in bins (BLK, Rick 2026-12-12:
+# "can we support having TEXTMODE snippets/blocks in our bins? ... TEXTMODE panel
+# BLOCKS section, matching kind only, automatic"). TOOLS/TEXTMODE-BLOCKS (TMBK_),
+# GUI/TEXTMODE-PANEL's BLOCKS section.
+#   1. an ANSI layer: the BLOCKS section shows the ANSI starter set (seeded once)
+#   2. a bin clicked = its block as a stamp; a click on the grid stamps it there
+#   3. + ADD keeps the marked block in a new bin, written to the set's file
+#   4. a bin's right-click menu: DELETE, then UNDO DELETE
+#   5. a PETSCII layer: the PETSCII set instead (matching kind only)
+# Dump: TMBK kind n binW binH |set; TMBKB i w h len; TXPC ... code; TMFL; TMR row |cells.
+# Sets go to a scratch data folder (DRAW_DATA_DIR).
+# QA-TIMEOUT: 200
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_OPEN=BLOCKS ANTIALIAS=FALSE
+# =============================================================================
+source "$DRAW_ROOT/QA/dock-lib.sh"
+info "=== TEXTMODE blocks in bins ==="
+
+BK_DIR="/tmp/draw-qa-tmbk-$$"
+mkdir -p "$BK_DIR/data/DRAW"
+BK_OLD_XDG_DATA="${XDG_DATA_HOME-__unset__}"
+export XDG_DATA_HOME="$BK_DIR/data"
+export DRAW_DATA_DIR="$BK_DIR/data/DRAW"
+command -v cygpath >/dev/null && DRAW_DATA_DIR=$(cygpath -w "$DRAW_DATA_DIR")
+draw_quit; draw_settle
+draw_launch 15
+wait_for 1.2 "DRAW up with a scratch data folder"
+
+DP_TEXTMODE=$(awk '$1=="CONST" && $2=="DP_TEXTMODE" {print $4; exit}' "$DRAW_ROOT/GUI/DOCK.BI")
+txp_read() { dk_settle; read -r _ T_VIS T_X T_Y T_W T_H T_SC T_CH T_VY T_VH T_COLS T_HOV T_OPEN <<< "$(grep -m1 '^TXP ' "$DK_DUMP")"; }
+surf() { read -r _ _ S_ON S_K S_VX S_VY S_VW S_VH S_UW S_UH S_RDY <<< "$(grep "^PSURF $1 " "$DK_DUMP")"; }
+vx() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UW" -gt 0 ]]; then echo $(( S_VX + ($1 - S_VX) * S_VW / S_UW )); else echo "$1"; fi; }
+vy() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UH" -gt 0 ]]; then echo $(( S_VY + ($1 - S_VY) * S_VH / S_UH )); else echo "$1"; fi; }
+txc() { local l; l=$(awk -v c="$1" '$1=="TXPC" && $11==c {print; exit}' "$DK_DUMP"); [[ -n "$l" ]] || return 1; read -r _ _ C_X C_Y C_W C_H C_VIS C_ON C_DIS _ <<< "$l"; }
+txp_at() { # CODE -> PX PY (scrolled into view)
+    txp_read; txc "$1" || return 1
+    local n=0 dir
+    while [[ "$C_VIS" != -1 && $n -lt 30 ]]; do
+        if (( C_Y > T_VY )); then dir=down; else dir=up; fi
+        "scroll_$dir" "$(vx $(( T_X + T_W / 2 )))" "$(vy $(( T_VY + T_VH / 2 )))"; sleep 0.25; txp_read; txc "$1"; n=$(( n + 1 ))
+    done
+    [[ "$C_VIS" == -1 ]] || return 1
+    PX=$(vx $(( C_X + C_W / 2 ))); PY=$(vy $(( C_Y + C_H / 2 )))
+}
+txp_click() { # CODE [right]
+    if ! txp_at "$1"; then fail "no control $1 in view"; return 1; fi
+    if [[ "${2:-}" == right ]]; then right_click "$PX" "$PY"; else click "$PX" "$PY"; fi
+    wait_for 0.6 "click $1"; dk_settle
+}
+bk() { read -r _ BK_KIND BK_N _ _ BK_SET <<< "$(grep -m1 '^TMBK ' "$DK_DUMP")"; BK_SET=${BK_SET#|}; }
+menu_pick() { # VALUE: a row of the open dock menu
+    local ry rh
+    read -r _ MO _ _ MX _ <<< "$(grep -m1 '^DMENU ' "$DK_DUMP")"
+    if [[ "$MO" != -1 ]]; then fail "no menu open"; return 1; fi
+    read -r ry rh _ <<< "$(awk -v v="$1" '$1=="DMENUR" && $3==v {print $4" "$5; exit}' "$DK_DUMP")"
+    if [[ -z "$ry" ]]; then fail "no menu row $1"; key Escape; return 1; fi
+    click $(( MX + 12 )) $(( ry + rh / 2 )); wait_for 0.6 "menu row $1"; dk_park; dk_settle
+}
+hashes() { grep '^TMR ' "$DK_DUMP" | sed 's/.*|//' | tr -cd '#' | wc -c; }
+
+dk_begin
+# --- 1. an ANSI layer ----------------------------------------------------------------------
+key t; wait_for 0.6 "text tool"; dk_park; dk_settle
+l=$(grep -m1 '^TMBC 1 ' "$DK_DUMP"); read -r _ _ bx by bw <<< "$l"
+[[ -n "$l" ]] && { click $(( bx + bw / 2 )) $(( by + 6 )); wait_for 0.6 "TEXTMODE on"; dk_park; dk_settle; } || fail "no TEXTMODE toggle on the Text bar"
+read -r _ CR_X CR_Y _ <<< "$(grep -m1 '^CANVR ' "$DK_DUMP")"
+click $(( CR_X + 2 )) $(( CR_Y + 2 )); wait_for 0.8 "a TEXTMODE layer"; dk_park; dk_settle
+read -r _ _ TG_COLS TG_ROWS _ _ TG_KIND _ <<< "$(grep -m1 '^TMG ' "$DK_DUMP")"
+[[ "$TG_KIND" == 1 ]] && pass "an ANSI layer is being edited" || { fail "no ANSI layer (TMG kind '$TG_KIND')"; exit 0; }
+bk
+[[ "$BK_KIND" == 1 && "$BK_SET" == STARTER && "$BK_N" -ge 10 ]] && pass "BLOCKS: the ANSI starter set ($BK_N blocks)" || fail "TMBK kind '$BK_KIND' n '$BK_N' set '$BK_SET'"
+[[ -f "$BK_DIR/data/DRAW/TEXTMODE-BLOCKS/ANSI/STARTER.tmbk" ]] && pass "seeded into the data folder" || fail "no ANSI/STARTER.tmbk in $BK_DIR/data/DRAW/TEXTMODE-BLOCKS"
+txc BIN1 && pass "bin 1 is in the panel (${C_W}x$C_H)" || fail "no BIN1 control"
+screenshot "textmode-blocks-ansi"
+
+# --- 2. a bin = a stamp ---------------------------------------------------------------------
+H0=$(hashes)
+txp_click BIN1
+read -r _ FL_ON FL_STAMP _ <<< "$(grep -m1 '^TMFL ' "$DK_DUMP")"
+[[ "$FL_ON" == -1 && "$FL_STAMP" == -1 ]] && pass "bin 1 clicked: its block floats as a stamp" || fail "TMFL '$FL_ON $FL_STAMP' (want -1 -1: TRUE)"
+click $(( CR_X + 60 )) $(( CR_Y + 40 )); wait_for 0.6 "stamp" # (well inside the 80 x 25 page); dk_park; dk_settle
+key Return; wait_for 0.5 "done"; dk_settle
+H1=$(hashes)
+(( H1 > H0 )) && pass "a click stamped the box onto the grid (box cells $H0 -> $H1)" || fail "no box cells stamped ($H0 -> $H1)"
+
+# --- 3. + ADD -------------------------------------------------------------------------------
+bk; N0=$BK_N
+key ctrl+a; wait_for 0.5 "select all"; dk_settle
+txp_click BADD
+bk
+(( BK_N == N0 + 1 )) && pass "+ ADD: a new bin ($N0 -> $BK_N)" || fail "+ ADD: $N0 -> $BK_N"
+read -r _ _ BW BH _ <<< "$(awk -v n="$BK_N" '$1=="TMBKB" && $2==n {print; exit}' "$DK_DUMP")"
+[[ "$BW" == "$TG_COLS" && "$BH" == "$TG_ROWS" ]] && pass "it holds the marked block (${BW}x$BH cells)" || fail "bin $BK_N is ${BW}x$BH (want ${TG_COLS}x$TG_ROWS)"
+SZ=$(stat -c %s "$BK_DIR/data/DRAW/TEXTMODE-BLOCKS/ANSI/STARTER.tmbk" 2>/dev/null)
+(( SZ > TG_COLS * TG_ROWS * 4 )) && pass "written to the set's file ($SZ bytes)" || fail "the set's file is $SZ bytes"
+key Escape; wait_for 0.4 "deselect"; dk_settle
+
+# --- 4. delete + undo -----------------------------------------------------------------------
+bk; N0=$BK_N
+txp_click "BIN$N0" right
+menu_pick 4 # TMBK_M_DELETE
+bk
+(( BK_N == N0 - 1 )) && pass "right-click > DELETE removes the bin ($N0 -> $BK_N)" || fail "DELETE: $N0 -> $BK_N"
+txp_click BIN1 right
+menu_pick 5 # TMBK_M_UNDO
+bk
+(( BK_N == N0 )) && pass "right-click > UNDO DELETE puts it back ($BK_N)" || fail "UNDO DELETE: $BK_N (want $N0)"
+
+# --- 5. matching kind only ------------------------------------------------------------------
+txp_click KIND2
+wait_for 0.8 "PETSCII"; dk_settle
+read -r _ _ _ _ _ _ TG_KIND _ <<< "$(grep -m1 '^TMG ' "$DK_DUMP")"
+bk
+if [[ "$TG_KIND" == 2 ]]; then
+    [[ "$BK_KIND" == 2 && "$BK_SET" == STARTER ]] && pass "a PETSCII layer: the PETSCII set ($BK_N blocks)" || fail "PETSCII layer: TMBK kind '$BK_KIND' set '$BK_SET'"
+    screenshot "textmode-blocks-petscii"
+else
+    fail "KIND PETSCII did not make the layer PETSCII (TMG kind '$TG_KIND')"
+fi
+
+assert_no_crash
+draw_quit
+if [[ "$BK_OLD_XDG_DATA" == __unset__ ]]; then unset XDG_DATA_HOME; else export XDG_DATA_HOME="$BK_OLD_XDG_DATA"; fi
+unset DRAW_DATA_DIR
+rm -rf "$BK_DIR"

@@ -37,7 +37,7 @@ CONST TXP_COL_W = 200  ' the width it asks of a column, and a section column's
 CONST TXP_SB_W = 4     ' the scroll strip at the right
 CONST TXP_MAXC = 160   ' controls laid out at once
 CONST TXP_ACT_PANEL = 2824 ' View > TEXTMODE (in TEXTMODE's 2800-2829: GUI/COMMAND.BM -> TM_action; 2824 checked free 2026-12-12)
-CONST TXP_TIP_BASE = 39200 ' tooltip ids (the Text bar's TEXTMODE controls use 39000 +)
+CONST TXP_TIP_BASE = 7000 ' tooltip ids (an INTEGER: 39200 wrapped negative = no tip; the Text bar's TEXTMODE controls use 6000 +)
 
 ' sections
 CONST TXP_SEC_TOP = 0
@@ -45,9 +45,10 @@ CONST TXP_SEC_GRID = 1
 CONST TXP_SEC_COLOURS = 2
 CONST TXP_SEC_KEYS = 3
 CONST TXP_SEC_BLOCK = 4
-CONST TXP_SEC_TAKE = 5
-CONST TXP_SEC_FILE = 6
-CONST TXP_SECS = 6
+CONST TXP_SEC_BLOCKS = 5 ' the block bins (TOOLS/TEXTMODE-BLOCKS)
+CONST TXP_SEC_TAKE = 6
+CONST TXP_SEC_FILE = 7
+CONST TXP_SECS = 7
 
 ' control kinds
 CONST TXPK_CHIP = 1   ' a button (a toggle when isOn is shown)
@@ -57,6 +58,7 @@ CONST TXPK_DISC = 4   ' a section's header: opens / closes it
 CONST TXPK_SWATCH = 5 ' a palette colour: left FG, right BG
 CONST TXPK_FGBG = 6   ' the FG / BG pair (a click swaps)
 CONST TXPK_FKEY = 7   ' F1-F12: the character it types
+CONST TXPK_BIN = 8    ' a block bin (arg: its index in TMBK_BLK)
 
 ' what a click does besides an action
 CONST TXPO_NONE = 0
@@ -66,6 +68,11 @@ CONST TXPO_COLOR = 3  ' arg: the palette index
 CONST TXPO_FKEY = 4   ' arg: 1-12
 CONST TXPO_FSET = 5   ' arg: -1 / +1
 CONST TXPO_INSERT = 6 ' INSERT / OVERTYPE
+CONST TXPO_BIN = 7    ' arg: the bin - its block as a stamp (right click: its menu)
+CONST TXPO_BINSET = 8 ' arg: -1 / +1 - the previous / next block set
+CONST TXPO_BINADD = 9 ' + ADD: the marked block / the float into a bin
+CONST TXPO_BINFILE = 10 ' + FILE...: a text-art file into a bin
+CONST TXPO_BINNEW = 11 ' NEW SET...
 
 TYPE TXP_CTL
     kind AS INTEGER ' TXPK_*

@@ -177,6 +177,7 @@ TYPE DOCK_UI_OBJ
     menuHist  AS INTEGER ' TRUE: the History palette's right-click menu instead (GUI/HISTORY-PANEL)
     menuActs  AS INTEGER ' TRUE: the Actions palette's right-click menu instead (GUI/ACTIONS-PANEL)
     menuTm    AS INTEGER ' TRUE: TEXTMODE's right-click menu on the canvas instead (TOOLS/TEXTMODE-EDIT)
+    menuTmbk  AS INTEGER ' TRUE: a TEXTMODE block bin's menu instead (TOOLS/TEXTMODE-BLOCKS)
     menuJust  AS INTEGER ' opened this frame: the press that opened it is not a pick
     menuX     AS INTEGER
     menuY     AS INTEGER

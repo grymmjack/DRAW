@@ -173,6 +173,8 @@ Without iCE colours, a background can only be one of the 8 dark colours. A cell 
   - flip it with `Alt+X` / `Alt+Y` or rotate it with `Alt+R` (box drawing and half blocks turn with it);
   - lift a copy as a **stamp** with `Alt+S`, press `Space` to stamp it wherever you like, and choose with `T` / `O` / `U` whether it is laid transparent, over or under.
 - **TheDraw fonts:** pick a TDF font and each letter you type stamps its block of coloured cells, then moves past it.
+- **Block bins:** the TEXTMODE panel's **BLOCKS** section keeps blocks to use again: boxes, frames, shading, your own logos. Click a bin and its block becomes a stamp (click or drag to stamp it, `Enter` done, `Esc` cancels). **+ ADD** keeps the block you marked (or the one you lifted) in a new bin; **+ FILE...** adds a whole text-art file. Right-click a bin to move it or delete it (and **UNDO DELETE**). Bins come in sets: **<** / **>** step through them, **NEW SET...** starts one. Each kind has its own sets, so an ANSI page shows ANSI blocks and a PETSCII page PETSCII ones; a **STARTER** set comes with each kind. Sets are files in DRAW's data folder, `TEXTMODE-BLOCKS/<ANSI|ASCII|PETSCII>/`.
+- **Tooltips name the keys:** resting the pointer on a TEXTMODE panel button shows what it does and the key that does the same, as you have it bound in Customize Controls.
 
 The full key list is in [`SHORTCUTS.md`](../../SHORTCUTS.md) under *TEXTMODE ART*.
 
