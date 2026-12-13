@@ -2155,6 +2155,10 @@ SUB DRW_embed_chunk_in_png (pngFilePath AS STRING)
     DIM drAbRaw AS STRING
     drAbRaw$ = AB_drab$
     IF LEN(drAbRaw$) THEN drAwChunk$ = drAwChunk$ + PNG_make_chunk$("drAb", MKL$(LEN(drAbRaw$)) + _DEFLATE$(drAbRaw$, 9))
+    ' Pattern bins' ink roles ride in "drPr" (an older DRAW skips it: those patterns paint their colours)
+    DIM drPrRaw AS STRING
+    drPrRaw$ = DRAWER_pattern_drpr$
+    IF LEN(drPrRaw$) THEN drAwChunk$ = drAwChunk$ + PNG_make_chunk$("drPr", MKL$(LEN(drPrRaw$)) + _DEFLATE$(drPrRaw$, 9))
     ' Clip layers' clips ride in "drCl" (an older DRAW skips it: the clips stay as their pixels)
     DIM drClRaw AS STRING
     drClRaw$ = CLIP_chunk$
@@ -2277,6 +2281,7 @@ SUB DRW_load (filename AS STRING)
     ' (Revert keeps it - see CMD_execute_action 207.)
     EXPORT_forget_last
     NIO_ovl_leave filename$ ' (and a New preset's setup ends - not on Revert: GUI/NEW-IMAGE-OPTS)
+    PATED_leave ' (a pattern being edited: its session ends - GUI/PATTERN-EDIT)
 
     ' Read first 8 bytes to detect format
     fh% = FREEFILE
@@ -2347,6 +2352,7 @@ SUB DRW_load_from_png (filename AS STRING)
     DIM animBlob     AS STRING
     DIM drAxBlob     AS STRING ' drawer slots past the classic 30
     DIM drAbBlob     AS STRING ' AnimBrush bins' cels
+    DIM drPrBlob     AS STRING ' pattern bins' ink roles
     DIM drClBlob     AS STRING ' clip layers' clips (TOOLS/CLIP)
     DIM drLLBlob     AS STRING ' layers' keyframe lanes (TOOLS/LAYER-LANES)
     DIM drRcBlob     AS STRING ' the canvas recording (TOOLS/CANVAS-REC)
@@ -2393,6 +2399,8 @@ SUB DRW_load_from_png (filename AS STRING)
             drAxBlob$ = MID$(pngData$, scanPos& + 8, chunkLen~&)
         ELSEIF chunkType$ = "drAb" THEN
             drAbBlob$ = MID$(pngData$, scanPos& + 8, chunkLen~&)
+        ELSEIF chunkType$ = "drPr" THEN
+            drPrBlob$ = MID$(pngData$, scanPos& + 8, chunkLen~&)
         ELSEIF chunkType$ = "drCl" THEN
             drClBlob$ = MID$(pngData$, scanPos& + 8, chunkLen~&)
         ELSEIF chunkType$ = "drLL" THEN
@@ -2446,6 +2454,7 @@ SUB DRW_load_from_png (filename AS STRING)
         DRAWER_PENDING_CUSTOM = FALSE
         ' AnimBrush bins' cels (after drAx: a bin past 30 needs its picture first)
         IF LEN(drAbBlob$) > 4 THEN AB_read_drab _INFLATE$(MID$(drAbBlob$, 5), CVL(LEFT$(drAbBlob$, 4)))
+        IF LEN(drPrBlob$) > 4 THEN DRAWER_pattern_read_drpr _INFLATE$(MID$(drPrBlob$, 5), CVL(LEFT$(drPrBlob$, 4))) ' the patterns' ink roles
         ' clip layers: the layers named in drCl become clips again (TOOLS/CLIP)
         IF LEN(drClBlob$) > 4 THEN CLIP_read_chunk drClBlob$
         IF LEN(drLLBlob$) > 4 THEN LL_read_chunk drLLBlob$ ' the layers' lanes (TOOLS/LAYER-LANES)
@@ -2954,14 +2963,17 @@ SUB DRW_create_canvas_at_size (canvasW AS INTEGER, canvasH AS INTEGER)
 
     ' The picture closing held a New preset's setup: put it back (GUI/NEW-IMAGE-OPTS)
     NIO_ovl_leave ""
+    PATED_leave
 
     ' Cancel any active image import
     IF IMG_IMPORT.STATE > IMPORT_STATE_IDLE THEN IMAGE_IMPORT_cancel
 
     ' Deactivate custom brush
     IF CUSTOM_BRUSH_is_active% THEN CUSTOM_BRUSH_reset
-    DRAWER_reset
-    DRAWER_reset_all_dirty_state
+    IF PATED_BUSY = 0 THEN ' (EDIT PATTERN's page keeps your drawer: GUI/PATTERN-EDIT)
+        DRAWER_reset
+        DRAWER_reset_all_dirty_state
+    END IF
 
     ' === CLEAR ALL LAYERS ===
     DIM nci AS INTEGER

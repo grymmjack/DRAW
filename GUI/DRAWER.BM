@@ -72,7 +72,7 @@ SUB DRAWER_free_samples ()
         DRAWER_BRUSH_SLOTS(i%).H   = 0
 
         IF DRAWER_PATTERN_SLOTS(i%) < -1 THEN SAFE_FREEIMAGE DRAWER_PATTERN_SLOTS(i%)
-        DRAWER_PATTERN_SLOTS(i%)       = 0
+        DRAWER_PATTERN_SLOTS(i%)       = 0 : DRAWER_pattern_roles_drop i%
         DRAWER_PATTERN_HAS(i%)         = FALSE
         DRAWER_PATTERN_1BIT(i%)        = FALSE
         DRAWER_PATTERN_1BIT_FG(i%)     = 0
@@ -1354,7 +1354,7 @@ SUB DRAWER_ensure_samples ()
         IF NOT loadedPatterns% THEN
             imgH& = DRAWER_load_theme_image&("IMAGES/PATTERNS", "pattern-" + _TRIM$(STR$(i% - 1)) + ".png")
             IF imgH& < -1 THEN
-                DRAWER_PATTERN_SLOTS(i%) = imgH&
+                DRAWER_PATTERN_SLOTS(i%) = imgH& : DRAWER_pattern_roles_drop i%
                 DRAWER_PATTERN_HAS(i%)   = TRUE
             END IF
         END IF
@@ -1548,7 +1548,7 @@ SUB DRAWER_run_deferred_action ()
                 DRAWER_load_brush_slot_to_custom DRAWER_DEFERRED_IMPORT_SLOT%
             CASE DRAWER_MODE_PATTERN
                 IF DRAWER_PATTERN_SLOTS(DRAWER_DEFERRED_IMPORT_SLOT%) < -1 THEN SAFE_FREEIMAGE DRAWER_PATTERN_SLOTS(DRAWER_DEFERRED_IMPORT_SLOT%)
-                DRAWER_PATTERN_SLOTS(DRAWER_DEFERRED_IMPORT_SLOT%) = loadedImg&
+                DRAWER_PATTERN_SLOTS(DRAWER_DEFERRED_IMPORT_SLOT%) = loadedImg& : DRAWER_pattern_roles_drop DRAWER_DEFERRED_IMPORT_SLOT%
                 DRAWER_PATTERN_HAS(DRAWER_DEFERRED_IMPORT_SLOT%)   = TRUE
                 DRAWER_analyze_1bit DRAWER_DEFERRED_IMPORT_SLOT%
                 DRAWER.patternSelected% = DRAWER_DEFERRED_IMPORT_SLOT%
@@ -1642,7 +1642,7 @@ SUB DRAWER_import_file_to_slot (filename AS STRING, slotIndex AS INTEGER, mode A
             DRAWER_load_brush_slot_to_custom localSlot%
         CASE DRAWER_MODE_PATTERN
             IF DRAWER_PATTERN_SLOTS(localSlot%) < -1 THEN SAFE_FREEIMAGE DRAWER_PATTERN_SLOTS(localSlot%)
-            DRAWER_PATTERN_SLOTS(localSlot%) = loadedImg&
+            DRAWER_PATTERN_SLOTS(localSlot%) = loadedImg& : DRAWER_pattern_roles_drop localSlot%
             DRAWER_PATTERN_HAS(localSlot%)   = TRUE
             DRAWER_analyze_1bit localSlot%
             DRAWER.patternSelected% = localSlot%
@@ -1808,31 +1808,14 @@ FUNCTION DRAWER_resolve_paint_color~& (x AS INTEGER, y AS INTEGER, baseColor AS 
     sampleColor~& = POINT(srcX%, srcY%)
     _SOURCE oldSource&
 
-    ' 1-bit pattern auto-remap: FG pixels → baseColor, BG/transparent → PAINT_BG_COLOR
-    ' Always takes priority (even over RECOLOR_MODE) since 1-bit patterns need
-    ' both FG and BG mapped — RECOLOR_MODE would collapse them to one color.
+    ' A pattern with inks (a role map, or a 1-bit pattern): FG ink -> baseColor,
+    ' BG ink -> PAINT_BG_COLOR (clear while the BG is transparent), its own colours
+    ' as they are. Always takes priority (even over RECOLOR_MODE), which would
+    ' collapse the inks to one colour.
     IF DRAWER.paintMode% = 3 THEN
-        IF DRAWER.patternSelected% >= 1 AND DRAWER.patternSelected% <= DRAWER_SLOT_COUNT THEN
-            IF DRAWER_PATTERN_1BIT(DRAWER.patternSelected%) THEN
-                DIM sampleRGB AS _UNSIGNED LONG
-                sampleRGB~& = _RGB32(_RED32(sampleColor~&), _GREEN32(sampleColor~&), _BLUE32(sampleColor~&))
-                IF _ALPHA32(sampleColor~&) > 0 AND sampleRGB~& = DRAWER_PATTERN_1BIT_FG(DRAWER.patternSelected%) THEN
-                    ' FG pixel → draw with current paint color
-                    DRAWER_resolve_paint_color~& = PAINT_apply_opacity~&(baseColor~&)
-                ELSEIF _ALPHA32(sampleColor~&) = 0 THEN
-                    ' Truly transparent pixel → always transparent
-                    ' (pattern is FG-on-transparent; no opaque BG exists)
-                    DRAWER_resolve_paint_color~& = _RGBA32(0, 0, 0, 0)
-                ELSE
-                    ' Opaque BG pixel (2-color 1-bit pattern) → use BG color or transparent
-                    IF PAL_BG_IS_TRANSPARENT% THEN
-                        DRAWER_resolve_paint_color~& = _RGBA32(0, 0, 0, 0)
-                    ELSE
-                        DRAWER_resolve_paint_color~& = PAINT_apply_opacity~&(PAINT_BG_COLOR~&)
-                    END IF
-                END IF
-                EXIT FUNCTION
-            END IF
+        IF DRAWER_pattern_inks%(DRAWER.patternSelected%) THEN
+            DRAWER_resolve_paint_color~& = DRAWER_pattern_ink~&(DRAWER.patternSelected%, srcX%, srcY%, sampleColor~&, baseColor~&)
+            EXIT FUNCTION
         END IF
     END IF
 
@@ -2383,13 +2366,6 @@ SUB DRAWER_render ()
     DIM sourceH      AS INTEGER
     DIM checkerSize  AS INTEGER
     DIM remapImg     AS LONG
-    DIM remapOldDest AS LONG
-    DIM remapOldSrc  AS LONG
-    DIM remapX       AS INTEGER
-    DIM remapY       AS INTEGER
-    DIM remapC       AS _UNSIGNED LONG
-    DIM remapA       AS _UNSIGNED LONG
-    DIM remapOrigFG  AS _UNSIGNED LONG
     DIM sigilS       AS INTEGER
     DIM sigilGW      AS INTEGER
     DIM sigilGH      AS INTEGER
@@ -2537,48 +2513,9 @@ SUB DRAWER_render ()
             IF slotImg& < -1 THEN
                 SELECT CASE DRAWER.mode%
                     CASE DRAWER_MODE_PATTERN
-                        ' For 1-bit patterns, create a remapped temp image
+                        ' A pattern with inks: shown in today's FG / BG
                         remapImg& = 0
-                        IF slotIndex% >= 1 AND slotIndex% <= DRAWER_SLOT_COUNT THEN
-                            IF DRAWER_PATTERN_1BIT(slotIndex%) THEN
-                                remapOrigFG~& = DRAWER_PATTERN_1BIT_FG(slotIndex%)
-                                remapImg&     = _COPYIMAGE(slotImg&, 32)
-                                IF remapImg& < -1 THEN
-                                    remapOldDest& = _DEST
-                                    remapOldSrc&  = _SOURCE
-                                    _SOURCE remapImg&
-                                    _DEST remapImg&
-                                    ' raw writes: a blended PSET of the transparent BG is a no-op (the old
-                                    ' BG stayed) and a see-through FG mixed with the pixel under it
-                                    _DONTBLEND remapImg&
-                                    FOR remapY% = 0 TO _HEIGHT(remapImg&) - 1
-                                        FOR remapX% = 0 TO _WIDTH(remapImg&) - 1
-                                            remapC~& = POINT(remapX%, remapY%)
-                                            remapA~& = _ALPHA32(remapC~&)
-                                            IF remapA~& > 0 THEN
-                                                ' Strip alpha for comparison
-                                                IF _RGB32(_RED32(remapC~&), _GREEN32(remapC~&), _BLUE32(remapC~&)) = remapOrigFG~& THEN
-                                                    PSET (remapX%, remapY%), PAINT_COLOR~&
-                                                ELSE
-                                                    ' Opaque BG pixel (2-color pattern)
-                                                    IF PAL_BG_IS_TRANSPARENT% THEN
-                                                        PSET (remapX%, remapY%), _RGBA32(0, 0, 0, 0)
-                                                    ELSE
-                                                        PSET (remapX%, remapY%), PAINT_BG_COLOR~&
-                                                    END IF
-                                                END IF
-                                            ELSE
-                                                ' Transparent pixel → stays transparent
-                                                PSET (remapX%, remapY%), _RGBA32(0, 0, 0, 0)
-                                            END IF
-                                        NEXT remapX%
-                                    NEXT remapY%
-                                    _BLEND remapImg&
-                                    _DEST remapOldDest&
-                                    _SOURCE remapOldSrc&
-                                END IF
-                            END IF
-                        END IF
+                        IF slotIndex% >= 1 AND slotIndex% <= DRAWER_SLOT_COUNT THEN remapImg& = DRAWER_pattern_inked_copy&(slotIndex%)
 
                         DIM tileImg AS LONG
                         IF remapImg& < -1 THEN tileImg& = remapImg& ELSE tileImg& = slotImg&
@@ -2614,7 +2551,7 @@ SUB DRAWER_render ()
 
                         ' Draw tiny "1" sigil badge on 1-bit pattern bins
                         IF slotIndex% >= 1 AND slotIndex% <= DRAWER_SLOT_COUNT THEN
-                            IF DRAWER_PATTERN_1BIT(slotIndex%) THEN
+                            IF DRAWER_pattern_inks%(slotIndex%) THEN
                                 ' Each glyph "pixel" is 1x1 (no scaling)
                                 sigilS% = 1
                                 ' 3x3 pixel art "1":
@@ -2864,7 +2801,7 @@ SUB DRAWER_store_to_slot (slotIndex AS INTEGER)
             END IF
             IF srcImg& < -1 THEN
                 IF DRAWER_PATTERN_SLOTS(slotIndex%) < -1 THEN SAFE_FREEIMAGE DRAWER_PATTERN_SLOTS(slotIndex%)
-                DRAWER_PATTERN_SLOTS(slotIndex%) = _COPYIMAGE(srcImg&, 32)
+                DRAWER_PATTERN_SLOTS(slotIndex%) = _COPYIMAGE(srcImg&, 32) : DRAWER_pattern_roles_drop slotIndex%
                 DRAWER_PATTERN_HAS(slotIndex%)   = TRUE
                 DRAWER_analyze_1bit slotIndex%
                 DRAWER.patternSelected% = slotIndex%
@@ -2967,7 +2904,7 @@ SUB DRAWER_clear_slot (slotIndex AS INTEGER)
             DRAWER_BRUSH_SLOTS(slotIndex%).H   = 0
         CASE DRAWER_MODE_PATTERN
             IF DRAWER_PATTERN_SLOTS(slotIndex%) < -1 THEN SAFE_FREEIMAGE DRAWER_PATTERN_SLOTS(slotIndex%)
-            DRAWER_PATTERN_SLOTS(slotIndex%)       = 0
+            DRAWER_PATTERN_SLOTS(slotIndex%)       = 0 : DRAWER_pattern_roles_drop slotIndex%
             DRAWER_PATTERN_HAS(slotIndex%)         = FALSE
             DRAWER_PATTERN_1BIT(slotIndex%)        = FALSE
             DRAWER_PATTERN_1BIT_FG(slotIndex%)     = 0
@@ -3097,6 +3034,7 @@ SUB DRAWER_swap_slots (slotA AS INTEGER, slotB AS INTEGER)
             tmpImg&                      = DRAWER_PATTERN_SLOTS(slotA%)
             DRAWER_PATTERN_SLOTS(slotA%) = DRAWER_PATTERN_SLOTS(slotB%)
             DRAWER_PATTERN_SLOTS(slotB%) = tmpImg&
+            DRAWER_pattern_roles_swap slotA%, slotB%
             tmpHas%                      = DRAWER_PATTERN_HAS(slotA%)
             DRAWER_PATTERN_HAS(slotA%)   = DRAWER_PATTERN_HAS(slotB%)
             DRAWER_PATTERN_HAS(slotB%)   = tmpHas%
@@ -3755,6 +3693,12 @@ SUB DRAWER_context_menu_activate (actionValue AS INTEGER)
             DRAWER_explore_context_folder
         CASE DRAWER_CONTEXT_EDIT_GRADIENT
             GRADIENT_editor_dialog
+        CASE DRAWER_CONTEXT_EDIT_PATTERN
+            PATED_start savedSlot%
+        CASE DRAWER_CONTEXT_PATTERN_DONE
+            PATED_done
+        CASE DRAWER_CONTEXT_PATTERN_CANCEL
+            PATED_cancel
         CASE DRAWER_CONTEXT_LOAD_IMAGES
             DRAWER_load_images_into_slots savedSlot%
         CASE DRAWER_CONTEXT_FILTER TO DRAWER_CONTEXT_FILTER + 3
@@ -3927,12 +3871,16 @@ FUNCTION DRAWER_menu_value_y% (popupY AS INTEGER, n AS INTEGER, v AS INTEGER)
 END FUNCTION
 
 ' QA: the context menu's geometry - "DRAWERFM menuX menuW yAny yFgBg setsX setsW ySet2
-' menuY setsY setsTop setsRows yMoreUp yMoreDown" (the SHOW ANY COLORS / SHOW FG + BG
+' menuY setsY setsTop setsRows yMoreUp yMoreDown yEdit yDone yCancel" (the SHOW ANY COLORS / SHOW FG + BG
 ' rows, the SETS column's second set - -1 while it is scrolled out -, its MORE rows).
 FUNCTION DRAWER_menu_dump$ ()
     DIM yA AS INTEGER, yB AS INTEGER, yS AS INTEGER, n AS INTEGER, yU AS INTEGER, yD AS INTEGER
+    DIM yE AS INTEGER, yDo AS INTEGER, yCa AS INTEGER
     IF DRAWER.contextMenuOpen% = 0 THEN EXIT FUNCTION
     DRAWER_context_menu_build n
+    yE = DRAWER_menu_value_y%(DRAWER.contextMenuY%, n, DRAWER_CONTEXT_EDIT_PATTERN)
+    yDo = DRAWER_menu_value_y%(DRAWER.contextMenuY%, n, DRAWER_CONTEXT_PATTERN_DONE)
+    yCa = DRAWER_menu_value_y%(DRAWER.contextMenuY%, n, DRAWER_CONTEXT_PATTERN_CANCEL)
     yA = DRAWER_menu_value_y%(DRAWER.contextMenuY%, n, DRAWER_CONTEXT_FILTER)
     yB = DRAWER_menu_value_y%(DRAWER.contextMenuY%, n, DRAWER_CONTEXT_FILTER + 3)
     yS = -1: yU = -1: yD = -1
@@ -3944,7 +3892,8 @@ FUNCTION DRAWER_menu_dump$ ()
         DRAWER_context_menu_build n
     END IF
     DRAWER_menu_dump$ = "DRAWERFM" + DOCK_n$(DRAWER.contextMenuX%) + DOCK_n$(DRAWER.contextMenuW%) + DOCK_n$(yA) + DOCK_n$(yB) + DOCK_n$(DRAWER_SETS_X) + DOCK_n$(DRAWER_SETS_W) + DOCK_n$(yS) _
-        + DOCK_n$(DRAWER.contextMenuY%) + DOCK_n$(DRAWER_SETS_Y) + DOCK_n$(DRAWER_SETS_TOP) + DOCK_n$(DRAWER_SETS_ROWS) + DOCK_n$(yU) + DOCK_n$(yD) + CHR$(10)
+        + DOCK_n$(DRAWER.contextMenuY%) + DOCK_n$(DRAWER_SETS_Y) + DOCK_n$(DRAWER_SETS_TOP) + DOCK_n$(DRAWER_SETS_ROWS) + DOCK_n$(yU) + DOCK_n$(yD) _
+        + DOCK_n$(yE) + DOCK_n$(yDo) + DOCK_n$(yCa) + CHR$(10)
 END FUNCTION
 
 ''
@@ -4007,6 +3956,20 @@ SUB DRAWER_context_menu_build (itemCount AS INTEGER)
 
     SELECT CASE DRAWER.mode%
         CASE DRAWER_MODE_PATTERN
+            ' EDIT PATTERN (GUI/PATTERN-EDIT): the bin's pattern as a page of its own
+            IF PATED_ON THEN
+                POPUP_MENU_set_item itemCount%, "DONE EDITING PATTERN", "CTRL+ENTER", DRAWER_CONTEXT_PATTERN_DONE, 0
+                itemCount% = itemCount% + 1
+                POPUP_MENU_set_item itemCount%, "CANCEL EDITING PATTERN", "", DRAWER_CONTEXT_PATTERN_CANCEL, 0
+                itemCount% = itemCount% + 1
+            ELSEIF DRAWER.contextMenuSlot% >= 1 THEN
+                IF DRAWER_PATTERN_HAS(DRAWER.contextMenuSlot%) THEN
+                    POPUP_MENU_set_item itemCount%, "EDIT PATTERN...", "", DRAWER_CONTEXT_EDIT_PATTERN, 0
+                ELSE
+                    POPUP_MENU_set_item itemCount%, "NEW PATTERN...", "", DRAWER_CONTEXT_EDIT_PATTERN, 0
+                END IF
+                itemCount% = itemCount% + 1
+            END IF
             POPUP_MENU_set_item itemCount%, "SOURCE = CLIPBOARD", "", -1, POPUP_MENU_FLAG_DISABLED
             itemCount% = itemCount% + 1
             POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER
@@ -4709,7 +4672,7 @@ SUB DRAWER_load_state_binary (fh AS INTEGER)
 
     FOR i% = 1 TO DRAWER_FILE_SLOTS
         loadedImg&               = DRAWER_load_slot_image&(fh%)
-        DRAWER_PATTERN_SLOTS(i%) = loadedImg&
+        DRAWER_PATTERN_SLOTS(i%) = loadedImg& : DRAWER_pattern_roles_drop i%
         DRAWER_PATTERN_HAS(i%)   = (loadedImg& < -1)
     NEXT i%
 
@@ -4868,7 +4831,7 @@ SUB DRAWER_clear_active_set ()
         CASE DRAWER_MODE_PATTERN
             FOR i% = 1 TO DRAWER_SLOT_COUNT
                 IF DRAWER_PATTERN_SLOTS(i%) < -1 THEN SAFE_FREEIMAGE DRAWER_PATTERN_SLOTS(i%)
-                DRAWER_PATTERN_SLOTS(i%) = 0
+                DRAWER_PATTERN_SLOTS(i%) = 0 : DRAWER_pattern_roles_drop i%
                 DRAWER_PATTERN_HAS(i%)   = FALSE
             NEXT i%
             DRAWER.patternSelected% = 1
@@ -5023,6 +4986,7 @@ SUB DRAWER_save_set_to_file (savePath$)
         NEXT i%
     END IF
     IF DRAWER.mode% = DRAWER_MODE_BRUSH THEN AB_slots_write_dset fh% ' AnimBrush bins: their cels (TOOLS/ANIM-BRUSH)
+    IF DRAWER.mode% = DRAWER_MODE_PATTERN THEN DRAWER_pattern_roles_write_dset fh% ' the patterns' ink roles
     CLOSE #fh%
 
     DRAWER_clear_set_dirty DRAWER.mode%
@@ -5194,7 +5158,7 @@ SUB DRAWER_load_images_into_slots (startSlot AS INTEGER)
                 DRAWER_BRUSH_SLOTS(slotIdx%).H   = _HEIGHT(loadedImg&)
             CASE DRAWER_MODE_PATTERN
                 IF DRAWER_PATTERN_SLOTS(slotIdx%) < -1 THEN SAFE_FREEIMAGE DRAWER_PATTERN_SLOTS(slotIdx%)
-                DRAWER_PATTERN_SLOTS(slotIdx%) = loadedImg&
+                DRAWER_PATTERN_SLOTS(slotIdx%) = loadedImg& : DRAWER_pattern_roles_drop slotIdx%
                 DRAWER_PATTERN_HAS(slotIdx%)   = TRUE
                 DRAWER_analyze_1bit slotIdx%
         END SELECT
@@ -5952,6 +5916,218 @@ SUB DRAWER_analyze_all_1bit ()
 END SUB
 
 ' =============================================================================
+' Ink roles (PLANS/PATTERN-EDITOR.md)
+' -----------------------------------------------------------------------------
+' A pattern's pixel paints as its own colour, the FG ink (the current FG) or the
+' BG ink (the current BG, clear while the BG is transparent). A pattern with a
+' role map (DRAWER_PATTERN_ROLES, made by EDIT PATTERN) says so per pixel; one
+' without it is read by the 1-bit guess (DRAWER_analyze_1bit): its FG colour is
+' the FG ink, its other opaque colour the BG ink. Any other pattern: its colours.
+' =============================================================================
+
+' TRUE when slot's role map belongs to the picture in it now
+FUNCTION DRAWER_pattern_roles_ok% (slot AS INTEGER)
+    DIM img AS LONG
+    IF slot < 1 _ORELSE slot > DRAWER_SLOT_COUNT THEN EXIT FUNCTION
+    img = DRAWER_PATTERN_SLOTS(slot)
+    IF img >= -1 _ORELSE DRAWER_PATTERN_ROLES_IMG(slot) <> img THEN EXIT FUNCTION
+    DRAWER_pattern_roles_ok% = (LEN(DRAWER_PATTERN_ROLES(slot)) = CLNG(_WIDTH(img)) * _HEIGHT(img))
+END FUNCTION
+
+SUB DRAWER_pattern_roles_drop (slot AS INTEGER)
+    IF slot < 1 _ORELSE slot > DRAWER_SLOT_COUNT THEN EXIT SUB
+    DRAWER_PATTERN_ROLES(slot) = "": DRAWER_PATTERN_ROLES_IMG(slot) = 0
+END SUB
+
+' Give slot's picture the role map r (w * h bytes, row by row)
+SUB DRAWER_pattern_roles_set (slot AS INTEGER, r AS STRING)
+    IF slot < 1 _ORELSE slot > DRAWER_SLOT_COUNT THEN EXIT SUB
+    DRAWER_PATTERN_ROLES(slot) = r: DRAWER_PATTERN_ROLES_IMG(slot) = DRAWER_PATTERN_SLOTS(slot)
+    IF DRAWER_pattern_roles_ok%(slot) = 0 THEN DRAWER_pattern_roles_drop slot: EXIT SUB
+    DRAWER_PATTERN_ROLES_K(slot) = DRAWER_pattern_roles_kind%(slot)
+END SUB
+
+' Two bins traded places (their pictures went with them)
+SUB DRAWER_pattern_roles_swap (a AS INTEGER, b AS INTEGER)
+    DIM t AS STRING, h AS LONG
+    IF a < 1 _ORELSE a > DRAWER_SLOT_COUNT _ORELSE b < 1 _ORELSE b > DRAWER_SLOT_COUNT THEN EXIT SUB
+    t = DRAWER_PATTERN_ROLES(a): DRAWER_PATTERN_ROLES(a) = DRAWER_PATTERN_ROLES(b): DRAWER_PATTERN_ROLES(b) = t
+    h = DRAWER_PATTERN_ROLES_IMG(a): DRAWER_PATTERN_ROLES_IMG(a) = DRAWER_PATTERN_ROLES_IMG(b): DRAWER_PATTERN_ROLES_IMG(b) = h
+    SWAP DRAWER_PATTERN_ROLES_K(a), DRAWER_PATTERN_ROLES_K(b)
+END SUB
+
+' TRUE when slot's pattern paints with inks (a role map, or the 1-bit guess)
+FUNCTION DRAWER_pattern_inks% (slot AS INTEGER)
+    IF slot < 1 _ORELSE slot > DRAWER_SLOT_COUNT THEN EXIT FUNCTION
+    IF DRAWER_pattern_roles_ok%(slot) THEN DRAWER_pattern_inks% = -1: EXIT FUNCTION
+    DRAWER_pattern_inks% = (DRAWER_PATTERN_1BIT(slot) <> 0)
+END FUNCTION
+
+' The role of slot's pixel (sx, sy), whose colour is c
+FUNCTION DRAWER_pattern_role% (slot AS INTEGER, sx AS INTEGER, sy AS INTEGER, c AS _UNSIGNED LONG)
+    DIM img AS LONG
+    IF slot < 1 _ORELSE slot > DRAWER_SLOT_COUNT THEN EXIT FUNCTION
+    IF DRAWER_pattern_roles_ok%(slot) THEN
+        img = DRAWER_PATTERN_SLOTS(slot)
+        IF sx < 0 _ORELSE sy < 0 _ORELSE sx >= _WIDTH(img) _ORELSE sy >= _HEIGHT(img) THEN EXIT FUNCTION
+        DRAWER_pattern_role% = ASC(DRAWER_PATTERN_ROLES(slot), CLNG(sy) * _WIDTH(img) + sx + 1)
+    ELSEIF DRAWER_PATTERN_1BIT(slot) THEN
+        IF _ALPHA32(c) = 0 THEN EXIT FUNCTION
+        IF (c AND &H00FFFFFF~&) = (DRAWER_PATTERN_1BIT_FG(slot) AND &H00FFFFFF~&) THEN DRAWER_pattern_role% = DRAWER_ROLE_FG ELSE DRAWER_pattern_role% = DRAWER_ROLE_BG
+    END IF
+END FUNCTION
+
+' What slot's pixel (sx, sy) of colour c paints, the FG being fg (the tool's
+' colour) - the paint opacity applied. A clear pixel paints clear.
+FUNCTION DRAWER_pattern_ink~& (slot AS INTEGER, sx AS INTEGER, sy AS INTEGER, c AS _UNSIGNED LONG, fg AS _UNSIGNED LONG)
+    SELECT CASE DRAWER_pattern_role%(slot, sx, sy, c)
+        CASE DRAWER_ROLE_FG
+            DRAWER_pattern_ink~& = PAINT_apply_opacity~&(fg)
+        CASE DRAWER_ROLE_BG
+            IF PAL_BG_IS_TRANSPARENT% = 0 THEN DRAWER_pattern_ink~& = PAINT_apply_opacity~&(PAINT_BG_COLOR~&)
+        CASE ELSE
+            IF _ALPHA32(c) > 0 THEN DRAWER_pattern_ink~& = PAINT_apply_opacity~&(c)
+    END SELECT
+END FUNCTION
+
+' slot's pattern in today's FG / BG (a new image the caller frees), for the
+' bin's picture; 0 when it paints its own colours
+FUNCTION DRAWER_pattern_inked_copy& (slot AS INTEGER)
+    DIM img AS LONG, w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER
+    DIM m AS _MEM, o AS _OFFSET, c AS _UNSIGNED LONG, r AS INTEGER
+    IF DRAWER_pattern_inks%(slot) = 0 THEN EXIT FUNCTION
+    img = _COPYIMAGE(DRAWER_PATTERN_SLOTS(slot), 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    w = _WIDTH(img): h = _HEIGHT(img)
+    m = _MEMIMAGE(img)
+    FOR y = 0 TO h - 1
+        FOR x = 0 TO w - 1
+            o = m.OFFSET + (CLNG(y) * w + x) * 4
+            c = _MEMGET(m, o, _UNSIGNED LONG)
+            r = DRAWER_pattern_role%(slot, x, y, c)
+            IF r = DRAWER_ROLE_FG THEN
+                c = PAINT_COLOR~&
+            ELSEIF r = DRAWER_ROLE_BG THEN
+                IF PAL_BG_IS_TRANSPARENT% THEN c = 0 ELSE c = PAINT_BG_COLOR~&
+            ELSEIF _ALPHA32(c) = 0 THEN
+                c = 0
+            END IF
+            _MEMPUT m, o, c
+        NEXT x
+    NEXT y
+    _MEMFREE m
+    DRAWER_pattern_inked_copy& = img
+END FUNCTION
+
+' The filter's kind of a pattern with a role map: ANY when it has a colour of
+' its own; else FG + BG (and FG + transparent when it has clear pixels too), or
+' FG + transparent.
+FUNCTION DRAWER_pattern_roles_kind% (slot AS INTEGER)
+    DIM img AS LONG, m AS _MEM, n AS LONG, j AS LONG, r AS INTEGER, c AS _UNSIGNED LONG
+    DIM fg AS INTEGER, bg AS INTEGER, clr AS INTEGER, k AS INTEGER
+    img = DRAWER_PATTERN_SLOTS(slot)
+    m = _MEMIMAGE(img)
+    n = LEN(DRAWER_PATTERN_ROLES(slot))
+    FOR j = 1 TO n
+        r = ASC(DRAWER_PATTERN_ROLES(slot), j)
+        IF r = DRAWER_ROLE_FG THEN
+            fg = -1
+        ELSEIF r = DRAWER_ROLE_BG THEN
+            bg = -1
+        ELSE
+            c = _MEMGET(m, m.OFFSET + (j - 1) * 4, _UNSIGNED LONG)
+            IF _ALPHA32(c) > 0 THEN k = DRAWER_FLT_ANY: EXIT FOR
+            clr = -1
+        END IF
+    NEXT j
+    _MEMFREE m
+    IF k = 0 THEN
+        IF fg _ANDALSO bg THEN
+            k = DRAWER_FLT_FG_BG
+            IF clr THEN k = k OR DRAWER_FLT_FG_CLEAR
+        ELSE
+            k = DRAWER_FLT_FG_CLEAR
+        END IF
+    END IF
+    DRAWER_pattern_roles_kind% = k
+END FUNCTION
+
+' The role maps of the pattern bins, for a .dset / the .draw: count, then per
+' bin: slot, w, h, its w * h bytes. "" when no bin has one.
+FUNCTION DRAWER_pattern_roles_blob$ ()
+    DIM i AS INTEGER, c AS INTEGER, s AS STRING, img AS LONG
+    FOR i = 1 TO DRAWER_SLOT_COUNT
+        IF DRAWER_pattern_roles_ok%(i) THEN
+            img = DRAWER_PATTERN_SLOTS(i)
+            c = c + 1
+            s = s + MKI$(i) + MKI$(_WIDTH(img)) + MKI$(_HEIGHT(img)) + DRAWER_PATTERN_ROLES(i)
+        END IF
+    NEXT i
+    IF c THEN DRAWER_pattern_roles_blob$ = MKI$(c) + s
+END FUNCTION
+
+' Read DRAWER_pattern_roles_blob$ from b at p (after the bins' pictures are in;
+' a map whose size is not its bin's picture's is skipped)
+SUB DRAWER_pattern_roles_from_blob (b AS STRING, p AS LONG)
+    DIM c AS INTEGER, j AS INTEGER, i AS INTEGER, w AS INTEGER, h AS INTEGER, sz AS LONG, img AS LONG
+    IF p + 1 > LEN(b) THEN EXIT SUB
+    c = CVI(MID$(b, p, 2)): p = p + 2
+    FOR j = 1 TO c
+        IF p + 5 > LEN(b) THEN EXIT FOR
+        i = CVI(MID$(b, p, 2)): w = CVI(MID$(b, p + 2, 2)): h = CVI(MID$(b, p + 4, 2)): p = p + 6
+        IF w < 1 _ORELSE h < 1 THEN EXIT FOR
+        sz = CLNG(w) * h
+        IF p + sz - 1 > LEN(b) THEN EXIT FOR
+        IF i >= 1 _ANDALSO i <= DRAWER_SLOT_COUNT THEN
+            img = DRAWER_PATTERN_SLOTS(i)
+            IF img < -1 THEN
+                IF _WIDTH(img) = w _ANDALSO _HEIGHT(img) = h THEN DRAWER_pattern_roles_set i, MID$(b, p, sz)
+            END IF
+        END IF
+        p = p + sz
+    NEXT j
+END SUB
+
+' .dset (pattern mode): the role maps after the slots (and the DSX1 block)
+SUB DRAWER_pattern_roles_write_dset (fh AS INTEGER)
+    DIM b AS STRING, mg AS STRING * 4
+    b = DRAWER_pattern_roles_blob$
+    IF LEN(b) = 0 THEN EXIT SUB
+    mg = DRAWER_ROLES_MAGIC$
+    PUT #fh, , mg
+    PUT #fh, , b
+END SUB
+
+' .dset: read the role maps (their magic already read)
+SUB DRAWER_pattern_roles_read_dset (fh AS INTEGER)
+    DIM b AS STRING, p AS LONG
+    IF SEEK(fh) > LOF(fh) THEN EXIT SUB
+    b = SPACE$(LOF(fh) - SEEK(fh) + 1)
+    GET #fh, , b
+    p = 1
+    DRAWER_pattern_roles_from_blob b, p
+END SUB
+
+' The .draw's "drPr" chunk data: version, then the blob ("" = none)
+FUNCTION DRAWER_pattern_drpr$ ()
+    DIM b AS STRING
+    b = DRAWER_pattern_roles_blob$
+    IF LEN(b) THEN DRAWER_pattern_drpr$ = MKI$(DRAWER_DRPR_VERSION) + b
+END FUNCTION
+
+' Read a .draw's drPr chunk (after the drawer's pictures are in)
+SUB DRAWER_pattern_read_drpr (raw AS STRING)
+    DIM p AS LONG
+    IF LEN(raw) < 4 THEN EXIT SUB
+    IF CVI(LEFT$(raw, 2)) < 1 _ORELSE CVI(LEFT$(raw, 2)) > DRAWER_DRPR_VERSION THEN
+        _LOGWARN "DRAWER: drPr chunk version" + STR$(CVI(LEFT$(raw, 2))) + " is newer than this DRAW - the patterns keep their colours"
+        EXIT SUB
+    END IF
+    p = 3
+    DRAWER_pattern_roles_from_blob raw, p
+END SUB
+
+' =============================================================================
 ' Slots past the classic 30 (2.8: DRAWER_SLOT_COUNT bins per mode)
 ' -----------------------------------------------------------------------------
 ' Both file formats keep their first DRAWER_FILE_SLOTS slots exactly where
@@ -6010,7 +6186,9 @@ FUNCTION DRAWER_slot_kind% (mode AS INTEGER, i AS INTEGER)
         CASE DRAWER_MODE_BRUSH
             IF AB_slot_has%(i) THEN DRAWER_slot_kind% = DRAWER_FLT_ANIM ELSE DRAWER_slot_kind% = DRAWER_FLT_STATIC
         CASE DRAWER_MODE_PATTERN
-            IF DRAWER_PATTERN_1BIT(i) = 0 THEN
+            IF DRAWER_pattern_roles_ok%(i) THEN
+                DRAWER_slot_kind% = DRAWER_PATTERN_ROLES_K(i)
+            ELSEIF DRAWER_PATTERN_1BIT(i) = 0 THEN
                 DRAWER_slot_kind% = DRAWER_FLT_ANY
             ELSEIF DRAWER_PATTERN_1BIT_HAS_BG(i) THEN
                 k = DRAWER_FLT_FG_BG
@@ -6131,7 +6309,7 @@ SUB DRAWER_slot_clear (mode AS INTEGER, i AS INTEGER)
             DRAWER_BRUSH_SLOTS(i).IMG = 0: DRAWER_BRUSH_SLOTS(i).W = 0: DRAWER_BRUSH_SLOTS(i).H = 0
         CASE DRAWER_MODE_PATTERN
             IF DRAWER_PATTERN_SLOTS(i) < -1 THEN SAFE_FREEIMAGE DRAWER_PATTERN_SLOTS(i)
-            DRAWER_PATTERN_SLOTS(i) = 0: DRAWER_PATTERN_HAS(i) = FALSE
+            DRAWER_PATTERN_SLOTS(i) = 0: DRAWER_PATTERN_HAS(i) = FALSE : DRAWER_pattern_roles_drop i
             DRAWER_PATTERN_1BIT(i) = FALSE: DRAWER_PATTERN_1BIT_FG(i) = 0: DRAWER_PATTERN_1BIT_HAS_BG(i) = FALSE
         CASE DRAWER_MODE_GRADIENT
             IF DRAWER_GRADIENT_SLOTS(i) < -1 THEN SAFE_FREEIMAGE DRAWER_GRADIENT_SLOTS(i)
@@ -6156,7 +6334,7 @@ SUB DRAWER_slot_store (mode AS INTEGER, i AS INTEGER, img AS LONG)
         CASE DRAWER_MODE_BRUSH
             DRAWER_BRUSH_SLOTS(i).IMG = h: DRAWER_BRUSH_SLOTS(i).W = _WIDTH(h): DRAWER_BRUSH_SLOTS(i).H = _HEIGHT(h)
         CASE DRAWER_MODE_PATTERN
-            DRAWER_PATTERN_SLOTS(i) = h: DRAWER_PATTERN_HAS(i) = TRUE
+            DRAWER_PATTERN_SLOTS(i) = h: DRAWER_PATTERN_HAS(i) = TRUE : DRAWER_pattern_roles_drop i
             DRAWER_analyze_1bit i
         CASE DRAWER_MODE_GRADIENT
             DRAWER_GRADIENT_SLOTS(i) = h: DRAWER_GRADIENT_HAS(i) = TRUE: DRAWER_GRADIENT_CUSTOM(i) = TRUE
@@ -6283,6 +6461,8 @@ SUB DRAWER_read_dset_slots (fh AS INTEGER, version AS INTEGER, fileMode AS INTEG
         END IF
         ' AnimBrush bins' cels (an older DRAW stops before this)
         IF mg = AB_DSET_MAGIC$ _ANDALSO fileMode = DRAWER_MODE_BRUSH _ANDALSO srcMode = DRAWER_MODE_BRUSH THEN AB_slots_read_dset fh
+        ' the patterns' ink roles (likewise)
+        IF mg = DRAWER_ROLES_MAGIC$ _ANDALSO fileMode = DRAWER_MODE_PATTERN _ANDALSO srcMode = DRAWER_MODE_PATTERN THEN DRAWER_pattern_roles_read_dset fh
     END IF
     IF hasDefs _ANDALSO keepDefs THEN DRAWER_rebuild_grad_previews 1, lastSlot
 END SUB

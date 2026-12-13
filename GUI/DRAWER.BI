@@ -191,6 +191,20 @@ DIM SHARED DRAWER_PATTERN_1BIT(1 TO DRAWER_SLOT_COUNT) AS INTEGER           ' TR
 DIM SHARED DRAWER_PATTERN_1BIT_FG(1 TO DRAWER_SLOT_COUNT) AS _UNSIGNED LONG ' Original opaque color in 1-bit pattern
 DIM SHARED DRAWER_PATTERN_1BIT_HAS_BG(1 TO DRAWER_SLOT_COUNT) AS INTEGER    ' TRUE if 1-bit pattern has opaque BG (2 colors, not just FG+transparent)
 DIM SHARED DRAWER_PATTERN_HAS_CLEAR(1 TO DRAWER_SLOT_COUNT) AS INTEGER      ' TRUE if the pattern has fully transparent pixels (DRAWER_analyze_1bit)
+' Ink roles (PLANS/PATTERN-EDITOR.md): a pattern's pixels can each be its own
+' colour (DRAWER_ROLE_COLOUR), the FG ink or the BG ink. One byte a pixel, row by
+' row, for the image handle DRAWER_PATTERN_ROLES_IMG; "" = none (a pattern
+' without roles is read by the 1-bit guess, DRAWER_analyze_1bit). Dropped
+' wherever a slot gets another picture. Files: the .dset block DRAWER_ROLES_MAGIC$
+' after the slots, the .draw chunk "drPr".
+CONST DRAWER_ROLE_COLOUR = 0
+CONST DRAWER_ROLE_FG     = 1
+CONST DRAWER_ROLE_BG     = 2
+CONST DRAWER_ROLES_MAGIC$ = "DSP1"
+CONST DRAWER_DRPR_VERSION = 1
+DIM SHARED DRAWER_PATTERN_ROLES(1 TO DRAWER_SLOT_COUNT) AS STRING
+DIM SHARED DRAWER_PATTERN_ROLES_IMG(1 TO DRAWER_SLOT_COUNT) AS LONG
+DIM SHARED DRAWER_PATTERN_ROLES_K(1 TO DRAWER_SLOT_COUNT) AS INTEGER ' its filter kind (DRAWER_pattern_roles_kind%), worked out when the map is set
 ' The bins the filter shows, in order: DRAWER_SHOWN(position) = slot, 1 .. DRAWER_SHOWN_N
 ' (every slot, in order, when the mode's filter shows everything) - DRAWER_filter_build
 DIM SHARED DRAWER_SHOWN(1 TO DRAWER_SLOT_COUNT) AS INTEGER
@@ -230,6 +244,9 @@ CONST DRAWER_CONTEXT_CLEAR_SET      = 3
 CONST DRAWER_CONTEXT_EXPLORE_FOLDER = 4
 CONST DRAWER_CONTEXT_EDIT_GRADIENT  = 5
 CONST DRAWER_CONTEXT_LOAD_IMAGES    = 6
+CONST DRAWER_CONTEXT_EDIT_PATTERN   = 10 ' EDIT PATTERN... / NEW PATTERN... (GUI/PATTERN-EDIT)
+CONST DRAWER_CONTEXT_PATTERN_DONE   = 11 ' while one is edited: DONE
+CONST DRAWER_CONTEXT_PATTERN_CANCEL = 12 ' ... CANCEL
 
 ' Forward declarations for internal helpers
 

@@ -613,11 +613,23 @@ set its columns in a workspace):
 - **See a bin big:** hover it and the Preview panel shows it enlarged (Bin Quick Look, see Chapter 11).
 - **Zoom:** **`Ctrl`+wheel** over the bins zooms them: wheel up gives fewer, bigger bins per row (down to 1), wheel down gives more, smaller ones (up to 12). DRAW remembers the zoom (`DRAWER_BIN_COLS` in DRAW.cfg). To go back to the automatic size, right-click a bin and choose **Bin Size: Auto**. Docked in a row along the top or bottom, the bins run across the row instead, so there `Ctrl`+wheel sets how many rows of bins fit the row's height: wheel down gives 2, 3… rows of smaller bins (up to 6), wheel up goes back to one row as tall as the row (`DRAWER_ROW_BIN_ROWS`). For bigger bins than that, drag the row's edge to make it taller.
 - **Show only some kinds of bin:** right-click a bin. Under **Show** you can tick which kinds of bin the drawer shows. Patterns and gradients: **Any Colors** (colours of their own), **FG + Transparent**, **BG + Transparent** and **FG + BG** (opaque FG and BG). Brushes: **Static Brushes** and **Anim Brushes**. The menu stays open, so you can tick several in a row. A pattern with FG, BG and transparent pixels shows only while both FG + BG and FG + Transparent are ticked, so FG + BG on its own gives only fully opaque patterns. DRAW paints a one-colour pattern in the FG colour, so patterns never have the BG + Transparent kind (it's greyed out). While bins are hidden, dragging bins to reorder them is off. DRAW remembers the choice for each mode (`DRAWER_FILTER_BRUSHES` / `_PATTERNS` / `_GRADIENTS` in DRAW.cfg).
-- **Jump to a set:** the same menu has a second column listing every set for the mode (the ones the wheel steps through), with a tick on the loaded one. Click one to load it; the menu stays open, so you can try one after another.
+- **Jump to a set:** the same menu has a second column listing every set for the mode (the ones the wheel steps through), with a tick on the loaded one. It sits beside the menu, its top level with the menu's top and no taller than the menu; when there are more sets than fit, scroll it with the wheel or the **- More Above -** / **- More Below -** rows. It opens scrolled to the loaded set. Click one to load it; the menu stays open, so you can try one after another.
+
+### Editing a pattern
+
+Right-click a pattern bin and choose **Edit Pattern…** (**New Pattern…** on an empty bin, which starts an 8×8 pattern). The pattern opens as a page of its own, zoomed in, with Tile Preview on, so you see it repeat and can paint across the edges. Every tool works on it. The picture you were working on is put aside and comes back when you finish, though its undo history does not come back with it.
+
+- **Inks:** the FG and BG colours when you start are the pattern's two *inks*. Pixels painted in exactly those colours are FG ink and BG ink: when you later paint or fill with the pattern, FG ink takes the FG colour of the moment and BG ink the BG colour (or stays clear while the BG is transparent). Any other colour stays as it is, so a pattern can mix inks with fixed colours. Clear pixels stay clear.
+- **The menu bar** shows the session's chips: **Pattern W×H** · **Inks** (the two ink colours; click to make them the FG and BG again after painting with another colour) · **Auto Inks** (for a pasted two-colour tile: its less used colour becomes the FG ink, the other the BG ink) · **Tile** (Tile Preview on / off) · **Done** · **Cancel**.
+- **Done** (`Ctrl+Enter`, the chip, or the bin's right-click menu): the page's visible layers become the pattern, and your picture comes back. **Cancel** brings the picture back and leaves the bin as it was.
+- To make patterns from a sheet of tiles: copy one tile, start a **New Pattern…**, paste it, crop the page to the tile with the Crop tool, then **Auto Inks** and **Done**.
+- Opening or making another document during the session ends it; DRAW asks first if the picture you put aside had unsaved changes.
+
+The inks are saved with the pattern in `.dset` sets and `.draw` files. An older DRAW reads such a pattern in the colours it was edited in.
 
 ### 1-bit patterns
 
-Patterns can be stored with **opaque backgrounds** (1-bit black/white) so that flooding with a 1-bit pattern under a colored FG produces classic Aldus PageMaker / DPaint dither patterns.
+Patterns can be stored with **opaque backgrounds** (1-bit black/white) so that flooding with a 1-bit pattern under a colored FG produces classic Aldus PageMaker / DPaint dither patterns. A pattern of one colour on clear, or of two colours, without inks of its own (see *Editing a pattern*) is read this way: its less used colour paints as the FG, the other as the BG.
 
 ### Paint modes
 

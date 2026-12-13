@@ -1,0 +1,409 @@
+''
+' DRAW - GUI/PATTERN-EDIT.BM
+' =============================================================================
+' EDIT PATTERN: a drawer pattern edited as a page of its own (GUI/PATTERN-EDIT.BI,
+' PLANS/PATTERN-EDITOR.md).
+' =============================================================================
+$INCLUDEONCE
+
+''
+' TRUE when c (opaque) is one of slot's pattern's own colours (not an ink);
+' src = the pattern's picture.
+FUNCTION PATED_is_own% (src AS LONG, slot AS INTEGER, c AS _UNSIGNED LONG)
+    DIM m AS _MEM, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, p AS _UNSIGNED LONG, got AS INTEGER
+    IF src >= -1 THEN EXIT FUNCTION
+    w = _WIDTH(src): h = _HEIGHT(src)
+    m = _MEMIMAGE(src)
+    FOR y = 0 TO h - 1
+        FOR x = 0 TO w - 1
+            p = _MEMGET(m, m.OFFSET + (CLNG(y) * w + x) * 4, _UNSIGNED LONG)
+            IF _ALPHA32(p) > 0 _ANDALSO (p AND &H00FFFFFF~&) = (c AND &H00FFFFFF~&) THEN
+                IF DRAWER_pattern_role%(slot, x, y, p) = DRAWER_ROLE_COLOUR THEN got = -1: EXIT FOR
+            END IF
+        NEXT x
+        IF got THEN EXIT FOR
+    NEXT y
+    _MEMFREE m
+    PATED_is_own% = got
+END FUNCTION
+
+''
+' An ink colour from want: opaque, not one of the pattern's own colours and not
+' other (the other ink) - one step of blue at a time until it is free.
+FUNCTION PATED_free_ink~& (want AS _UNSIGNED LONG, other AS _UNSIGNED LONG, src AS LONG, slot AS INTEGER)
+    DIM c AS _UNSIGNED LONG, b AS INTEGER, k AS INTEGER, stp AS INTEGER
+    c = want OR &HFF000000~&
+    b = _BLUE32(c): stp = 1
+    IF b > 127 THEN stp = -1
+    FOR k = 0 TO 255
+        IF (c AND &H00FFFFFF~&) <> (other AND &H00FFFFFF~&) _ANDALSO PATED_is_own%(src, slot, c) = 0 THEN EXIT FOR
+        b = b + stp
+        IF b < 0 _ORELSE b > 255 THEN EXIT FOR
+        c = _RGB32(_RED32(c), _GREEN32(c), b)
+    NEXT k
+    PATED_free_ink~& = c
+END FUNCTION
+
+''
+' EDIT PATTERN... on bin slot (NEW PATTERN... on an empty one): the picture is
+' put aside and the pattern opens as a page of its own.
+SUB PATED_start (slot AS INTEGER)
+    DIM src AS LONG, w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, r AS INTEGER
+    DIM m AS _MEM, o AS _OFFSET, c AS _UNSIGNED LONG, ok AS INTEGER, has AS INTEGER
+    DIM fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG
+    IF PATED_ON THEN STATUS_flash "A pattern is being edited: DONE or CANCEL it first": EXIT SUB
+    IF slot < 1 _ORELSE slot > DRAWER_SLOT_COUNT THEN EXIT SUB
+    has = (DRAWER_PATTERN_HAS(slot) <> 0 _ANDALSO DRAWER_PATTERN_SLOTS(slot) < -1)
+    IF has THEN
+        src = _COPYIMAGE(DRAWER_PATTERN_SLOTS(slot), 32)
+    ELSE
+        src = _NEWIMAGE(PATED_NEW_W, PATED_NEW_H, 32) ' (clear)
+    END IF
+    IF src >= -1 THEN EXIT SUB
+    w = _WIDTH(src): h = _HEIGHT(src)
+    ' the inks: today's FG and BG, opaque, apart from the pattern's own colours
+    IF has THEN
+        fg = PATED_free_ink~&(PAINT_COLOR~&, PAINT_COLOR~& XOR &H00FFFFFF~&, src, slot) ' (other: never it)
+        bg = PATED_free_ink~&(PAINT_BG_COLOR~&, fg, src, slot)
+    ELSE
+        fg = PAINT_COLOR~& OR &HFF000000~&
+        bg = PATED_free_ink~&(PAINT_BG_COLOR~&, fg, 0, slot)
+    END IF
+    ' the page: the inks in their colours, clear pixels clear
+    IF has THEN
+        m = _MEMIMAGE(src)
+        FOR y = 0 TO h - 1
+            FOR x = 0 TO w - 1
+                o = m.OFFSET + (CLNG(y) * w + x) * 4
+                c = _MEMGET(m, o, _UNSIGNED LONG)
+                r = DRAWER_pattern_role%(slot, x, y, c)
+                IF r = DRAWER_ROLE_FG THEN
+                    c = fg
+                ELSEIF r = DRAWER_ROLE_BG THEN
+                    c = bg
+                ELSEIF _ALPHA32(c) = 0 THEN
+                    c = 0
+                END IF
+                _MEMPUT m, o, c
+            NEXT x
+        NEXT y
+        _MEMFREE m
+    END IF
+    ' the picture you are on, put aside (even an untitled one: it comes back at its size)
+    PATED_STASH = PATHS_cache$("pattern-edit-previous.draw")
+    PATED_ST_NAME = CURRENT_FILENAME$: PATED_ST_DRW = CURRENT_DRW_FILENAME$
+    PATED_ST_DIRTY = CANVAS_DIRTY%
+    PATED_ST_ZOOM = SCRN.zoom!: PATED_ST_OX = SCRN.offsetX%: PATED_ST_OY = SCRN.offsetY%
+    PATED_ST_TILE = SCRN.patternTileMode%
+    PATED_ST_FGT = PAL_FG_IS_TRANSPARENT%: PATED_ST_BGT = PAL_BG_IS_TRANSPARENT%
+    IF _FILEEXISTS(PATED_STASH) THEN KILL PATED_STASH
+    PATED_BUSY = TRUE
+    DRW_save PATED_STASH
+    PATED_BUSY = FALSE
+    IF _FILEEXISTS(PATED_STASH) = 0 THEN
+        SAFE_FREEIMAGE src
+        STATUS_flash "EDIT PATTERN: could not put the picture aside (" + PATED_STASH + ")"
+        EXIT SUB
+    END IF
+    CANVAS_DIRTY% = FALSE ' (it is in the cache: no "unsaved changes" question for the page)
+    PATED_BUSY = TRUE
+    ok = DRW_new_from_image%(src, "Edit Pattern")
+    PATED_BUSY = FALSE
+    SAFE_FREEIMAGE src
+    IF ok = 0 THEN
+        CANVAS_DIRTY% = PATED_ST_DIRTY
+        KILL PATED_STASH
+        EXIT SUB
+    END IF
+    CURRENT_FILENAME$ = "": CURRENT_DRW_FILENAME$ = ""
+    ' the page has the picture's changed flag: opening another document or quitting
+    ' asks about unsaved changes when the put-aside picture had some
+    CANVAS_DIRTY% = PATED_ST_DIRTY
+    PATED_ON = TRUE: PATED_SLOT = slot
+    PATED_INK_FG = fg: PATED_INK_BG = bg
+    PAINT_COLOR~& = fg: PAINT_BG_COLOR~& = bg
+    PAL_FG_IS_TRANSPARENT% = FALSE: PAL_BG_IS_TRANSPARENT% = FALSE
+    POINTER.C~& = PAINT_COLOR~&
+    IF SCREEN_pattern_tile_allowed% THEN SCRN.patternTileMode% = TRUE
+    SCREEN_compute_layout
+    ZOOM_fit_canvas
+    INVALIDATE_scene
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    _LOGINFO "PATED: editing pattern bin" + STR$(slot) + "," + STR$(w) + "x" + _TRIM$(STR$(h))
+    STATUS_flash "EDIT PATTERN" + STR$(w) + "x" + _TRIM$(STR$(h)) + ": the FG and BG colours are the inks   Ctrl+Enter: DONE"
+END SUB
+
+''
+' The put-aside picture back, and the settings the session changed.
+SUB PATED_restore ()
+    PATED_BUSY = TRUE
+    IF LEN(PATED_STASH) _ANDALSO _FILEEXISTS(PATED_STASH) THEN
+        DRW_load PATED_STASH
+        CURRENT_FILENAME$ = PATED_ST_NAME
+        CURRENT_DRW_FILENAME$ = PATED_ST_DRW
+        CANVAS_DIRTY% = PATED_ST_DIRTY
+        IF PATED_ST_ZOOM > 0 THEN
+            SCRN.zoom! = PATED_ST_ZOOM
+            SCRN.offsetX% = PATED_ST_OX
+            SCRN.offsetY% = PATED_ST_OY
+        END IF
+        KILL PATED_STASH
+    END IF
+    PATED_BUSY = FALSE
+    PATED_end_state
+END SUB
+
+' The session's own settings put back (Tile Preview, the transparent FG / BG)
+SUB PATED_end_state ()
+    PATED_ON = FALSE
+    SCRN.patternTileMode% = PATED_ST_TILE
+    SCREEN_pattern_tile_force_off
+    PAL_FG_IS_TRANSPARENT% = PATED_ST_FGT: PAL_BG_IS_TRANSPARENT% = PATED_ST_BGT
+    INVALIDATE_scene
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' DONE: the page (its visible layers, flattened) becomes the pattern, the ink
+' colours its role map; the picture comes back.
+SUB PATED_done ()
+    DIM flat AS LONG, w AS INTEGER, h AS INTEGER, j AS LONG, n AS LONG, r AS INTEGER
+    DIM m AS _MEM, o AS _OFFSET, c AS _UNSIGNED LONG, roles AS STRING, slot AS INTEGER, nInk AS LONG
+    IF PATED_ON = 0 THEN EXIT SUB
+    LAYERS_FLAT_TOP_Z = 0: LAYERS_FLAT_FORCE = 0
+    flat = LAYERS_flatten&
+    IF flat >= -1 THEN STATUS_flash "EDIT PATTERN: could not read the page": EXIT SUB
+    w = _WIDTH(flat): h = _HEIGHT(flat)
+    n = CLNG(w) * h
+    roles = STRING$(n, CHR$(DRAWER_ROLE_COLOUR))
+    m = _MEMIMAGE(flat)
+    FOR j = 0 TO n - 1
+        o = m.OFFSET + j * 4
+        c = _MEMGET(m, o, _UNSIGNED LONG)
+        r = DRAWER_ROLE_COLOUR
+        IF _ALPHA32(c) = 0 THEN
+            c = 0
+        ELSEIF (c AND &H00FFFFFF~&) = (PATED_INK_FG AND &H00FFFFFF~&) THEN
+            r = DRAWER_ROLE_FG: c = PATED_INK_FG
+        ELSEIF (c AND &H00FFFFFF~&) = (PATED_INK_BG AND &H00FFFFFF~&) THEN
+            r = DRAWER_ROLE_BG: c = PATED_INK_BG
+        END IF
+        IF r <> DRAWER_ROLE_COLOUR THEN nInk = nInk + 1: ASC(roles, j + 1) = r
+        _MEMPUT m, o, c
+    NEXT j
+    _MEMFREE m
+    slot = PATED_SLOT
+    PATED_restore ' (its .draw brings back the drawer as it was: the pattern goes in after)
+    IF DRAWER_PATTERN_SLOTS(slot) < -1 THEN SAFE_FREEIMAGE DRAWER_PATTERN_SLOTS(slot)
+    DRAWER_PATTERN_SLOTS(slot) = flat: DRAWER_PATTERN_HAS(slot) = TRUE: DRAWER_pattern_roles_drop slot
+    DRAWER_analyze_1bit slot
+    ' always a map, even with no ink: a two-colour pattern of its own colours must
+    ' not be read as a 1-bit one (whose colours become the FG and BG)
+    DRAWER_pattern_roles_set slot, roles
+    DRAWER.patternSetDirty% = TRUE
+    DRAWER.patternSelected% = slot
+    _LOGINFO "PATED: pattern bin" + STR$(slot) + " saved," + STR$(w) + "x" + _TRIM$(STR$(h)) + "," + STR$(nInk) + " ink pixels"
+    STATUS_flash "Pattern saved in its bin (" + _TRIM$(STR$(w)) + "x" + _TRIM$(STR$(h)) + ")"
+END SUB
+
+''
+' CANCEL: the picture comes back, the bin is as it was.
+SUB PATED_cancel ()
+    IF PATED_ON = 0 THEN EXIT SUB
+    PATED_restore
+    STATUS_flash "Pattern editing cancelled"
+END SUB
+
+''
+' Another document is being opened or made (beside NIO_ovl_leave): the session
+' ends. Those paths asked about unsaved changes already (the page carries the
+' put-aside picture's changed flag), so the put-aside picture is let go.
+SUB PATED_leave ()
+    IF PATED_ON = 0 _ORELSE PATED_BUSY THEN EXIT SUB
+    IF LEN(PATED_STASH) _ANDALSO _FILEEXISTS(PATED_STASH) THEN KILL PATED_STASH
+    PATED_end_state
+    _LOGINFO "PATED: another document - the pattern session ended"
+END SUB
+
+''
+' Ctrl+Enter: DONE (KEYBOARD_input_handler). TRUE when it took the key.
+FUNCTION PATED_keys% ()
+    STATIC was AS INTEGER
+    DIM now AS INTEGER
+    IF PATED_ON = 0 THEN was = 0: EXIT FUNCTION
+    now = (MODIFIERS.ctrl% <> 0 _ANDALSO (_KEYDOWN(13) <> 0 _ORELSE _KEYDOWN(10) <> 0))
+    IF now _ANDALSO was = 0 THEN
+        was = -1
+        PATED_done
+        PATED_keys% = -1
+        EXIT FUNCTION
+    END IF
+    was = now
+END FUNCTION
+
+''
+' The commands (CMD_execute_action)
+SUB PATED_action (act AS INTEGER)
+    SELECT CASE act
+        CASE PATED_ACT_DONE: PATED_done
+        CASE PATED_ACT_CANCEL: PATED_cancel
+        CASE PATED_ACT_TILE: CMD_execute_action 440
+        CASE PATED_ACT_INKS: PATED_auto_inks
+    END SELECT
+END SUB
+
+''
+' INKS: the FG and BG back to the two inks
+SUB PATED_use_inks ()
+    IF PATED_ON = 0 THEN EXIT SUB
+    PAINT_COLOR~& = PATED_INK_FG: PAINT_BG_COLOR~& = PATED_INK_BG
+    PAL_FG_IS_TRANSPARENT% = FALSE: PAL_BG_IS_TRANSPARENT% = FALSE
+    POINTER.C~& = PAINT_COLOR~&
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    STATUS_flash "Painting with the inks: FG = FG ink, BG = BG ink"
+END SUB
+
+''
+' AUTO INKS: a page of two colours (a pasted black and white tile) - its less
+' used colour becomes the FG ink, the other the BG ink (one colour: the FG ink).
+' Only the inks change, not a pixel.
+SUB PATED_auto_inks ()
+    DIM flat AS LONG, m AS _MEM, j AS LONG, n AS LONG, c AS _UNSIGNED LONG
+    DIM c1 AS _UNSIGNED LONG, c2 AS _UNSIGNED LONG, n1 AS LONG, n2 AS LONG, k AS INTEGER
+    IF PATED_ON = 0 THEN EXIT SUB
+    LAYERS_FLAT_TOP_Z = 0: LAYERS_FLAT_FORCE = 0
+    flat = LAYERS_flatten&
+    IF flat >= -1 THEN EXIT SUB
+    n = CLNG(_WIDTH(flat)) * _HEIGHT(flat)
+    m = _MEMIMAGE(flat)
+    FOR j = 0 TO n - 1
+        c = _MEMGET(m, m.OFFSET + j * 4, _UNSIGNED LONG)
+        IF _ALPHA32(c) = 0 THEN _CONTINUE
+        c = c OR &HFF000000~&
+        IF k = 0 THEN
+            c1 = c: n1 = 1: k = 1
+        ELSEIF c = c1 THEN
+            n1 = n1 + 1
+        ELSEIF k = 1 THEN
+            c2 = c: n2 = 1: k = 2
+        ELSEIF c = c2 THEN
+            n2 = n2 + 1
+        ELSE
+            k = 3: EXIT FOR
+        END IF
+    NEXT j
+    _MEMFREE m
+    SAFE_FREEIMAGE flat
+    SELECT CASE k
+        CASE 0: STATUS_flash "AUTO INKS: the page is empty": EXIT SUB
+        CASE 3: STATUS_flash "AUTO INKS: the page has more than two colours": EXIT SUB
+        CASE 1: PATED_INK_FG = c1: PATED_INK_BG = PATED_free_ink~&(PATED_INK_BG, c1, 0, 0)
+        CASE 2
+            IF n1 <= n2 THEN PATED_INK_FG = c1: PATED_INK_BG = c2 ELSE PATED_INK_FG = c2: PATED_INK_BG = c1
+    END SELECT
+    PATED_use_inks
+    STATUS_flash "AUTO INKS: FG ink #" + RIGHT$("00000" + HEX$(PATED_INK_FG AND &H00FFFFFF~&), 6) + ", BG ink #" + RIGHT$("00000" + HEX$(PATED_INK_BG AND &H00FFFFFF~&), 6)
+END SUB
+
+' ---------------------------------------------------------------------------
+' The menu bar chips (MENUBAR_update_bar_geometry places them beside the SYSTEM chip)
+' ---------------------------------------------------------------------------
+
+FUNCTION PATED_seg_text$ (i AS INTEGER)
+    SELECT CASE i
+        CASE 1: PATED_seg_text$ = "PATTERN " + _TRIM$(STR$(SCRN.canvasW&)) + "X" + _TRIM$(STR$(SCRN.canvasH&))
+        CASE 2: PATED_seg_text$ = "INKS"
+        CASE 3: PATED_seg_text$ = "AUTO INKS"
+        CASE 4: PATED_seg_text$ = "TILE"
+        CASE 5: PATED_seg_text$ = "DONE"
+        CASE 6: PATED_seg_text$ = "CANCEL"
+    END SELECT
+END FUNCTION
+
+' The chips' width in the current font (and each chip's, from x0); 0 when no session.
+FUNCTION PATED_chip_width% (x0 AS INTEGER, barH AS INTEGER)
+    DIM i AS INTEGER, x AS INTEGER, w AS INTEGER
+    IF PATED_ON = 0 THEN EXIT FUNCTION
+    x = x0
+    FOR i = 1 TO PATED_SEGS
+        w = _PRINTWIDTH(PATED_seg_text$(i)) + 6
+        IF i = 2 THEN w = w + 2 * (barH - 6) + 3 ' (the two ink squares)
+        PATED_SEG_X(i) = x: PATED_SEG_W(i) = w
+        x = x + w + 2
+    NEXT i
+    PATED_chip_width% = x - x0 - 2
+END FUNCTION
+
+SUB PATED_chip_draw (barY AS INTEGER, barH AS INTEGER, selBg AS _UNSIGNED LONG, selFg AS _UNSIGNED LONG, fg AS _UNSIGNED LONG)
+    DIM i AS INTEGER, x AS INTEGER, q AS INTEGER, dummy AS INTEGER
+    IF PATED_CHIP_W < 1 THEN EXIT SUB
+    dummy = PATED_chip_width%(PATED_CHIP_X, barH)
+    q = barH - 6
+    FOR i = 1 TO PATED_SEGS
+        x = PATED_SEG_X(i)
+        IF i = 1 _ORELSE (i = 4 _ANDALSO SCRN.patternTileMode% <> 0) THEN
+            LINE (x, barY)-(x + PATED_SEG_W(i) - 1, barY + barH - 2), selBg, BF
+            COLOR selFg, _RGBA32(0, 0, 0, 0)
+        ELSE
+            LINE (x, barY)-(x + PATED_SEG_W(i) - 1, barY + barH - 2), fg, B
+            COLOR fg, _RGBA32(0, 0, 0, 0)
+        END IF
+        IF i = 2 THEN
+            LINE (x + 3, barY + 2)-(x + 3 + q - 1, barY + 2 + q - 1), PATED_INK_FG, BF
+            LINE (x + 3, barY + 2)-(x + 3 + q - 1, barY + 2 + q - 1), fg, B
+            LINE (x + 4 + q, barY + 2)-(x + 4 + 2 * q - 1, barY + 2 + q - 1), PATED_INK_BG, BF
+            LINE (x + 4 + q, barY + 2)-(x + 4 + 2 * q - 1, barY + 2 + q - 1), fg, B
+            _UPRINTSTRING (x + 3 + 2 * q + 3, barY + 2), PATED_seg_text$(i)
+        ELSE
+            _UPRINTSTRING (x + 3, barY + 2), PATED_seg_text$(i)
+        END IF
+    NEXT i
+END SUB
+
+' The chip at screen point (x, y): 1 .. PATED_SEGS, 0 = none
+FUNCTION PATED_chip_hit% (x AS INTEGER, y AS INTEGER)
+    DIM i AS INTEGER
+    IF PATED_CHIP_W < 1 _ORELSE MENU_BAR.visible% = 0 THEN EXIT FUNCTION
+    IF y < MENU_BAR.barY% _ORELSE y >= MENU_BAR.barY% + MENU_BAR.barH% THEN EXIT FUNCTION
+    FOR i = 1 TO PATED_SEGS
+        IF x >= PATED_SEG_X(i) _ANDALSO x < PATED_SEG_X(i) + PATED_SEG_W(i) THEN PATED_chip_hit% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+SUB PATED_chip_click (i AS INTEGER)
+    SELECT CASE i
+        CASE 2: PATED_use_inks
+        CASE 3: PATED_auto_inks
+        CASE 4: CMD_execute_action 440
+        CASE 5: CMD_execute_action PATED_ACT_DONE
+        CASE 6: CMD_execute_action PATED_ACT_CANCEL
+    END SELECT
+END SUB
+
+''
+' QA dump: "PATED on slot inkFG inkBG w h tile x1..x6" (x = the menu bar chips'
+' centres: PATTERN INKS AUTO TILE DONE CANCEL) and the role maps
+' "DRAWERPR slot:w:h:nFG:nBG ..."
+FUNCTION PATED_dump$ ()
+    DIM d AS STRING, i AS INTEGER, j AS LONG, nf AS LONG, nb AS LONG, img AS LONG
+    d = "PATED" + DOCK_n$(ABS(PATED_ON <> 0)) + DOCK_n$(PATED_SLOT) + " " + HEX$(PATED_INK_FG AND &H00FFFFFF~&) + " " + HEX$(PATED_INK_BG AND &H00FFFFFF~&)
+    d = d + DOCK_n$(SCRN.canvasW&) + DOCK_n$(SCRN.canvasH&) + DOCK_n$(ABS(SCRN.patternTileMode% <> 0))
+    FOR i = 1 TO PATED_SEGS ' the menu bar chips' centres (0 = not shown)
+        IF PATED_CHIP_W > 0 THEN d = d + DOCK_n$(PATED_SEG_X(i) + PATED_SEG_W(i) \ 2) ELSE d = d + " 0"
+    NEXT i
+    d = d + CHR$(10)
+    d = d + "DRAWERPR"
+    FOR i = 1 TO DRAWER_SLOT_COUNT
+        IF DRAWER_pattern_roles_ok%(i) THEN
+            img = DRAWER_PATTERN_SLOTS(i): nf = 0: nb = 0
+            FOR j = 1 TO LEN(DRAWER_PATTERN_ROLES(i))
+                SELECT CASE ASC(DRAWER_PATTERN_ROLES(i), j)
+                    CASE DRAWER_ROLE_FG: nf = nf + 1
+                    CASE DRAWER_ROLE_BG: nb = nb + 1
+                END SELECT
+            NEXT j
+            d = d + " " + _TRIM$(STR$(i)) + ":" + _TRIM$(STR$(_WIDTH(img))) + ":" + _TRIM$(STR$(_HEIGHT(img))) + ":" + _TRIM$(STR$(nf)) + ":" + _TRIM$(STR$(nb))
+        END IF
+    NEXT i
+    PATED_dump$ = d + CHR$(10)
+END FUNCTION
