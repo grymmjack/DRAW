@@ -441,11 +441,11 @@ END FUNCTION
 ' QA: the viewer's geometry (it is modal: the dock dump is not written while it is
 ' up) - DOCK_DUMP_PATH + ".crecv": "CRECV x y scale bw b2w btnY btn2Y frame top pw ph",
 ' dialog px from the dialog's top left; the dialog at (x, y) x scale viewport px.
-SUB CREC_view_qa (ctx AS DIALOG_CTX, bw AS INTEGER, b2w AS INTEGER, btnY AS INTEGER, btn2Y AS INTEGER, fi AS INTEGER, top AS INTEGER, pw AS INTEGER, ph AS INTEGER, fps AS INTEGER, fpsEdit AS INTEGER)
+SUB CREC_view_qa (ctx AS DIALOG_CTX, bw AS INTEGER, b2w AS INTEGER, btnY AS INTEGER, btn2Y AS INTEGER, fi AS INTEGER, top AS INTEGER, pw AS INTEGER, ph AS INTEGER, fps AS INTEGER, fpsEdit AS INTEGER, cbX AS INTEGER)
     DIM ff AS INTEGER, ln AS STRING
     STATIC lastLn AS STRING
     IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
-    ln = "CRECV" + STR$(ctx.x) + STR$(ctx.y) + STR$(ctx.scale) + STR$(bw) + STR$(b2w) + STR$(btnY) + STR$(btn2Y) + STR$(fi) + STR$(top) + STR$(pw) + STR$(ph) + STR$(fps) + STR$(ABS(fpsEdit))
+    ln = "CRECV" + STR$(ctx.x) + STR$(ctx.y) + STR$(ctx.scale) + STR$(bw) + STR$(b2w) + STR$(btnY) + STR$(btn2Y) + STR$(fi) + STR$(top) + STR$(pw) + STR$(ph) + STR$(fps) + STR$(ABS(fpsEdit)) + STR$(ABS(CFG.CANVAS_RECORDING_OPEN_EXPORT%)) + STR$(cbX)
     IF ln = lastLn _ANDALSO _FILEEXISTS(DOCK_DUMP_PATH + ".crecv") THEN EXIT SUB ' (a test that removed it gets it again)
     lastLn = ln
     ff = FREEFILE
@@ -669,17 +669,42 @@ END FUNCTION
 
 ''
 ' The recording as name_0001.png ... (every frame whole), scaled sc x.
+''
+' File f of the PNG sequence written for path: name_0001.png ... (4 digits, more when
+' the recording has more frames).
+FUNCTION CREC_png_name$ (path AS STRING, f AS LONG)
+    DIM digits AS INTEGER
+    digits = _MAX(4, LEN(_TRIM$(STR$(CREC.n))))
+    CREC_png_name$ = ANIM_path_base$(path) + "_" + RIGHT$(STRING$(digits, "0") + _TRIM$(STR$(f)), digits) + ".png"
+END FUNCTION
+
+''
+' The viewer's OPEN AFTER EXPORT: what was just written, in the app the OS opens it
+' with. A QA run (DOCK_DUMP) only writes the path to DOCK_DUMP + ".crecopen".
+SUB CREC_open_export (path AS STRING)
+    DIM ff AS INTEGER
+    IF CFG.CANVAS_RECORDING_OPEN_EXPORT% = 0 _ORELSE _FILEEXISTS(path) = 0 THEN EXIT SUB
+    _LOGINFO "CREC_open_export: " + path
+    IF LEN(DOCK_DUMP_PATH) THEN
+        ff = FREEFILE
+        OPEN DOCK_DUMP_PATH + ".crecopen" FOR APPEND AS #ff
+        PRINT #ff, path
+        CLOSE #ff
+        EXIT SUB
+    END IF
+    FD_INPUT_open_with_default_os path
+END SUB
+
 FUNCTION CREC_export_pngs% (path AS STRING, sc AS INTEGER)
-    DIM f AS LONG, img AS LONG, sImg AS LONG, baseP AS STRING, nm AS STRING, digits AS INTEGER
+    DIM f AS LONG, img AS LONG, sImg AS LONG, baseP AS STRING, nm AS STRING
     CREC_export_pngs% = FALSE
     CYCX_LAST_ERROR$ = ""
     IF CREC.n < 1 THEN CYCX_LAST_ERROR$ = "nothing is recorded": EXIT FUNCTION
     baseP = ANIM_path_base$(path)
-    digits = _MAX(4, LEN(_TRIM$(STR$(CREC.n))))
     img = 0
     FOR f = 1 TO CREC.n
         CREC_step img, f
-        nm = baseP + "_" + RIGHT$(STRING$(digits, "0") + _TRIM$(STR$(f)), digits) + ".png"
+        nm = CREC_png_name$(path, f)
         IF ANIM_is_document%(nm) THEN CYCX_LAST_ERROR$ = MID$(nm, _INSTRREV(nm, "/") + 1) + " is the open document": EXIT FOR
         IF sc > 1 THEN
             sImg = CREC_scaled&(img, sc)
@@ -813,7 +838,7 @@ SUB CREC_view_dialog ()
     DIM ctx AS DIALOG_CTX, dw AS INTEGER, pw AS INTEGER, ph AS INTEGER, top AS INTEGER, dh AS INTEGER
     DIM img AS LONG, cur AS LONG, fi AS INTEGER, k AS LONG, playing AS INTEGER, lastT AS DOUBLE, acc AS DOUBLE, t AS DOUBLE
     DIM fps AS INTEGER, sc AS INTEGER, snapK AS LONG, nSnap AS LONG, per AS DOUBLE, i AS LONG
-    DIM fpsEdit AS INTEGER, fpsBuf AS STRING, fpsFresh AS INTEGER, fx AS INTEGER, overFps AS INTEGER
+    DIM fpsEdit AS INTEGER, fpsBuf AS STRING, fpsFresh AS INTEGER, fx AS INTEGER, overFps AS INTEGER, cbX AS INTEGER
     STATIC keepFps AS INTEGER ' (the rate the viewer had when it last closed, this run)
     DIM sliderY AS INTEGER, btnY AS INTEGER, btn2Y AS INTEGER, bw AS INTEGER, info AS STRING, fpath AS STRING, ok AS INTEGER
     DIM b2w AS INTEGER, ovl AS LONG, ovlKey AS STRING, vbw AS LONG, vbh AS LONG
@@ -894,6 +919,13 @@ SUB CREC_view_dialog ()
         END IF
         IF DIALOG_hit%(ctx, 8 + (bw + 4) * 2, btnY, bw, 20) THEN playing = FALSE: fi = CREC.n
         IF DIALOG_hit%(ctx, 8 + (bw + 4) * 4, btnY, bw, 20) THEN sc = sc * 2: IF sc > 8 THEN sc = 1
+        ' OPEN AFTER EXPORT (Rick 2026-12-13), on the info row's right; kept in DRAW.cfg
+        IF cbX > 0 THEN
+            IF SW_checkbox_input%(ctx, cbX, top + ph + 1, CREC_OPEN_LABEL, CFG.CANVAS_RECORDING_OPEN_EXPORT%) THEN
+                ctx.justClicked = FALSE
+                CONFIG_save
+            END IF
+        END IF
         keepFps = fps
 
         IF DIALOG_hit%(ctx, 8, btn2Y, b2w, 20) THEN
@@ -902,6 +934,7 @@ SUB CREC_view_dialog ()
             IF fpath <> "" THEN
                 ok = CREC_export_apng%(fpath, fps, sc)
                 CYCX_report ok, "recording (" + _TRIM$(STR$(CREC.n)) + " frames, " + _TRIM$(STR$(fps)) + " fps)", fpath
+                IF ok THEN CREC_open_export fpath
             END IF
             lastT = TIMER(.001)
         END IF
@@ -911,6 +944,7 @@ SUB CREC_view_dialog ()
             IF fpath <> "" THEN
                 ok = CREC_export_gif%(fpath, fps, sc)
                 CYCX_report ok, "recording GIF (" + _TRIM$(STR$(CREC.n)) + " frames, " + _TRIM$(STR$(_MIN(fps, 50))) + " fps, " + CREC_GIF_INFO + ")", fpath
+                IF ok THEN CREC_open_export fpath
             END IF
             lastT = TIMER(.001)
         END IF
@@ -920,6 +954,7 @@ SUB CREC_view_dialog ()
             IF fpath <> "" THEN
                 ok = CREC_export_pngs%(fpath, sc)
                 CYCX_report ok, "recording PNG sequence (" + _TRIM$(STR$(CREC.n)) + " files)", fpath
+                IF ok THEN CREC_open_export CREC_png_name$(fpath, 1)
             END IF
             lastT = TIMER(.001)
         END IF
@@ -938,7 +973,7 @@ SUB CREC_view_dialog ()
         IF fi < 1 THEN fi = 1
         IF fi > CREC.n THEN fi = CREC.n
         CREC_seek img, cur, CLNG(fi), snapImg(), snapK
-        CREC_view_qa ctx, bw, b2w, btnY, btn2Y, fi, top, pw, ph, fps, fpsEdit
+        CREC_view_qa ctx, bw, b2w, btnY, btn2Y, fi, top, pw, ph, fps, fpsEdit, cbX
 
         ' ===== RENDER =====
         _DEST ctx.imgHandle
@@ -954,6 +989,8 @@ SUB CREC_view_dialog ()
         info = "FRAME " + _TRIM$(STR$(fi)) + " / " + _TRIM$(STR$(CREC.n)) + "  " + UCASE$(CREC_LB(fi))
         IF CREC.thinned > 0 THEN info = info + "  (" + _TRIM$(STR$(CREC.thinned)) + " MERGED)"
         DIALOG_draw_label_raw ctx, 8, top + ph + 6, info
+        cbX = dw - 8 - (SW_CHECKBOX_SIZE + 6 + _UPRINTWIDTH(CREC_OPEN_LABEL))
+        SW_draw_checkbox ctx, cbX, top + ph + 1, CREC_OPEN_LABEL, CFG.CANVAS_RECORDING_OPEN_EXPORT%
         DIALOG_draw_slider ctx, 8, sliderY, pw, fi, 1, CREC.n, "", ""
         DIALOG_draw_button_role ctx, 8, btnY, bw, 20, "|<", DLG_BTN_PLAIN
         DIALOG_draw_button_role ctx, 8 + (bw + 4), btnY, bw, 20, _IIF(playing, "PAUSE", "PLAY"), DLG_BTN_PRIMARY

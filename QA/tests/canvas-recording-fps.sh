@@ -23,7 +23,7 @@ pcmd() { dk_park; key question; wait_for 1.0 "command palette"; type_text "$1"; 
 # the field's centre (FX FY), the rate (V_FPS) and whether it is being typed in (V_TYPE)
 fp_read() { local x y bw by top pw ph
     hover 5 $(( VIEWPORT_H / 2 )); wait_for 0.2 "render"; hover 7 $(( VIEWPORT_H / 2 )); wait_for 0.3 "render"
-    read -r _ x y _ bw _ by _ _ top pw ph V_FPS V_TYPE <<< "$(tr -d '\r' < "$DK_DUMP.crecv" 2>/dev/null)"
+    read -r _ x y _ bw _ by _ _ top pw ph V_FPS V_TYPE _ <<< "$(tr -d '\r' < "$DK_DUMP.crecv" 2>/dev/null)"
     FX=$(( x + 8 + (bw + 4) * 3 + bw / 2 )); FY=$(( y + by + 10 ))
     PX=$(( x + 8 + pw / 2 )); PY=$(( y + top + ph / 2 )); }
 want() { [[ "$V_FPS" == "$1" && "$V_TYPE" == "$2" ]] && pass "$3: $V_FPS fps" || fail "$3: fps [$V_FPS] typing [$V_TYPE], wanted $1 / $2"; }

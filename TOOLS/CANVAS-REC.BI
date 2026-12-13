@@ -24,6 +24,7 @@ CONST CREC_CHUNK_VERSION = 1
 CONST CREC_MAX_FRAMES    = 30000 ' INTEGER slider range in the viewer; thinned past it
 CONST CREC_SETTLE        = 0.15  ' seconds a new state waits before it is captured (off the stroke's frame)
 CONST CREC_FPS_DEFAULT   = 10    ' the viewer's playback / export rate (as --recording-fps)
+CONST CREC_OPEN_LABEL    = "OPEN AFTER EXPORT" ' the viewer's checkbox (CFG.CANVAS_RECORDING_OPEN_EXPORT)
 CONST CREC_FPS_MAX       = 240   ' the most the viewer's FPS field takes (a GIF still tops out at 50)
 
 CONST CREC_ACT_VIEW   = 2710 ' View > Canvas Recording...
