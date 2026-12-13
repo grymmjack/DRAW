@@ -439,13 +439,13 @@ END FUNCTION
 
 ''
 ' QA: the viewer's geometry (it is modal: the dock dump is not written while it is
-' up) - DOCK_DUMP_PATH + ".crecv": "CRECV x y scale bw b2w btnY btn2Y frame",
+' up) - DOCK_DUMP_PATH + ".crecv": "CRECV x y scale bw b2w btnY btn2Y frame top pw ph",
 ' dialog px from the dialog's top left; the dialog at (x, y) x scale viewport px.
-SUB CREC_view_qa (ctx AS DIALOG_CTX, bw AS INTEGER, b2w AS INTEGER, btnY AS INTEGER, btn2Y AS INTEGER, fi AS INTEGER)
+SUB CREC_view_qa (ctx AS DIALOG_CTX, bw AS INTEGER, b2w AS INTEGER, btnY AS INTEGER, btn2Y AS INTEGER, fi AS INTEGER, top AS INTEGER, pw AS INTEGER, ph AS INTEGER)
     DIM ff AS INTEGER, ln AS STRING
     STATIC lastLn AS STRING
     IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
-    ln = "CRECV" + STR$(ctx.x) + STR$(ctx.y) + STR$(ctx.scale) + STR$(bw) + STR$(b2w) + STR$(btnY) + STR$(btn2Y) + STR$(fi)
+    ln = "CRECV" + STR$(ctx.x) + STR$(ctx.y) + STR$(ctx.scale) + STR$(bw) + STR$(b2w) + STR$(btnY) + STR$(btn2Y) + STR$(fi) + STR$(top) + STR$(pw) + STR$(ph)
     IF ln = lastLn THEN EXIT SUB
     lastLn = ln
     ff = FREEFILE
@@ -732,13 +732,72 @@ END SUB
 
 ''
 ' Play / scrub / export the recording (modal).
+' The preview of frame src at window resolution (Rick 2026-12-13: it was drawn at the
+' dialog's size and the dialog scaled up, so a big canvas came out chunky and its
+' characters broken). ovl (bw x bh window px, made / resized here) = the preview box:
+' bg around the picture, fitted and centred, each pixel the average of the source
+' pixels it covers (PREVIEW_aa_taps, as the Preview's SMOOTH - _PUTIMAGE's _SMOOTH
+' does nothing for software images) over a checkerboard of ck px.
+SUB CREC_view_paint (src AS LONG, ovl AS LONG, bw AS LONG, bh AS LONG, bg AS _UNSIGNED LONG, ck AS LONG)
+    DIM sw AS LONG, sh AS LONG, iw AS LONG, ih AS LONG, ox AS LONG, oy AS LONG, sc AS DOUBLE
+    DIM ms AS _MEM, md AS _MEM, x AS LONG, y AS LONG, fx AS SINGLE, fy AS SINGLE
+    DIM nx AS LONG, ny AS LONG, i AS LONG, j AS LONG, px AS LONG, py AS LONG, wt AS SINGLE
+    DIM xi(0 TO 5) AS LONG, xw(0 TO 5) AS SINGLE, yi(0 TO 5) AS LONG, yw(0 TO 5) AS SINGLE
+    DIM c AS _UNSIGNED LONG, a AS LONG, sa AS DOUBLE, sr AS DOUBLE, sg AS DOUBLE, sb AS DOUBLE
+    DIM ckc AS _UNSIGNED LONG, oldDest AS LONG
+    IF bw < 1 _ORELSE bh < 1 THEN EXIT SUB
+    IF ovl < -1 THEN
+        IF _WIDTH(ovl) <> bw _ORELSE _HEIGHT(ovl) <> bh THEN _FREEIMAGE ovl: ovl = 0
+    END IF
+    IF ovl >= -1 THEN ovl = _NEWIMAGE(bw, bh, 32)
+    oldDest = _DEST: _DEST ovl: CLS , bg: _DEST oldDest
+    IF src >= -1 THEN EXIT SUB
+    sw = _WIDTH(src): sh = _HEIGHT(src)
+    sc = _MIN(bw / sw, bh / sh)
+    iw = _MAX(1, INT(sw * sc + 0.0001)): ih = _MAX(1, INT(sh * sc + 0.0001))
+    ox = (bw - iw) \ 2: oy = (bh - ih) \ 2
+    IF ck < 1 THEN ck = 1
+    ms = _MEMIMAGE(src): md = _MEMIMAGE(ovl)
+    fx = sw / iw: fy = sh / ih
+    FOR y = 0 TO ih - 1
+        PREVIEW_aa_taps y * fy, fy, yi(), yw(), ny
+        FOR x = 0 TO iw - 1
+            PREVIEW_aa_taps x * fx, fx, xi(), xw(), nx
+            sa = 0: sr = 0: sg = 0: sb = 0
+            FOR j = 0 TO ny - 1
+                py = yi(j)
+                FOR i = 0 TO nx - 1
+                    px = xi(i)
+                    IF px >= 0 _ANDALSO py >= 0 _ANDALSO px < sw _ANDALSO py < sh THEN
+                        c = _MEMGET(ms, ms.OFFSET + (py * sw + px) * 4, _UNSIGNED LONG)
+                        a = _ALPHA32(c)
+                        IF a THEN
+                            wt = xw(i) * yw(j) * a
+                            sa = sa + wt: sr = sr + _RED32(c) * wt: sg = sg + _GREEN32(c) * wt: sb = sb + _BLUE32(c) * wt
+                        END IF
+                    END IF
+                NEXT i
+            NEXT j
+            ' over the checkerboard: sa is the alpha (the weights add up to 1)
+            ckc = _IIF(((x \ ck) + (y \ ck)) MOD 2 = 0, 204, 153)
+            IF sa > 0 THEN
+                c = _RGB32((sr + ckc * (255 - sa)) / 255, (sg + ckc * (255 - sa)) / 255, (sb + ckc * (255 - sa)) / 255)
+            ELSE
+                c = _RGB32(ckc, ckc, ckc)
+            END IF
+            _MEMPUT md, md.OFFSET + ((oy + y) * bw + ox + x) * 4, c
+        NEXT x
+    NEXT y
+    _MEMFREE ms: _MEMFREE md
+END SUB
+
 SUB CREC_view_dialog ()
     DIM ctx AS DIALOG_CTX, dw AS INTEGER, pw AS INTEGER, ph AS INTEGER, top AS INTEGER, dh AS INTEGER
     DIM img AS LONG, cur AS LONG, fi AS INTEGER, k AS LONG, playing AS INTEGER, lastT AS DOUBLE, acc AS DOUBLE, t AS DOUBLE
     DIM fpsIdx AS INTEGER, fps AS INTEGER, sc AS INTEGER, snapK AS LONG, nSnap AS LONG, per AS DOUBLE
-    DIM fpsList(1 TO 6) AS INTEGER, i AS LONG, s AS SINGLE, iw AS INTEGER, ih AS INTEGER, px AS INTEGER, py AS INTEGER
+    DIM fpsList(1 TO 6) AS INTEGER, i AS LONG
     DIM sliderY AS INTEGER, btnY AS INTEGER, btn2Y AS INTEGER, bw AS INTEGER, info AS STRING, fpath AS STRING, ok AS INTEGER
-    DIM cx AS INTEGER, cy AS INTEGER, ckA AS _UNSIGNED LONG, ckB AS _UNSIGNED LONG, b2w AS INTEGER
+    DIM b2w AS INTEGER, ovl AS LONG, ovlKey AS STRING, vbw AS LONG, vbh AS LONG
     fpsList(1) = 5: fpsList(2) = 10: fpsList(3) = 20: fpsList(4) = 40: fpsList(5) = 80: fpsList(6) = 160
     fpsIdx = 2: sc = 1
 
@@ -833,25 +892,18 @@ SUB CREC_view_dialog ()
         IF fi < 1 THEN fi = 1
         IF fi > CREC.n THEN fi = CREC.n
         CREC_seek img, cur, CLNG(fi), snapImg(), snapK
-        CREC_view_qa ctx, bw, b2w, btnY, btn2Y, fi
+        CREC_view_qa ctx, bw, b2w, btnY, btn2Y, fi, top, pw, ph
 
         ' ===== RENDER =====
         _DEST ctx.imgHandle
         DIALOG_draw_frame ctx, "CANVAS RECORDING"
         LINE (8, top)-(8 + pw - 1, top + ph - 1), THEME.DIALOG_preview_bg~&, BF
-        IF img < -1 THEN
-            iw = _WIDTH(img): ih = _HEIGHT(img)
-            s = _MIN(pw / iw, ph / ih)
-            IF s >= 1 THEN s = INT(s)
-            iw = _MAX(1, INT(iw * s)): ih = _MAX(1, INT(ih * s))
-            px = 8 + (pw - iw) \ 2: py = top + (ph - ih) \ 2
-            ckA = _RGB32(204, 204, 204): ckB = _RGB32(153, 153, 153)
-            FOR cy = 0 TO ih - 1 STEP 8
-                FOR cx = 0 TO iw - 1 STEP 8
-                    LINE (px + cx, py + cy)-(px + _MIN(cx + 7, iw - 1), py + _MIN(cy + 7, ih - 1)), _IIF(((cx \ 8) + (cy \ 8)) MOD 2 = 0, ckA, ckB), BF
-                NEXT cx
-            NEXT cy
-            _PUTIMAGE (px, py)-(px + iw - 1, py + ih - 1), img, ctx.imgHandle
+        ' the picture itself at window resolution, put over the dialog by DIALOG_blit_over
+        vbw = CLNG((ctx.x + 8 + pw) * ctx.fs) - CLNG((ctx.x + 8) * ctx.fs)
+        vbh = CLNG((ctx.y + top + ph) * ctx.fs) - CLNG((ctx.y + top) * ctx.fs)
+        IF ovlKey <> STR$(cur) + STR$(img) + STR$(vbw) + STR$(vbh) THEN
+            CREC_view_paint img, ovl, vbw, vbh, THEME.DIALOG_preview_bg~&, CLNG(8 * ctx.fs)
+            ovlKey = STR$(cur) + STR$(img) + STR$(vbw) + STR$(vbh)
         END IF
         info = "FRAME " + _TRIM$(STR$(fi)) + " / " + _TRIM$(STR$(CREC.n)) + "  " + UCASE$(CREC_LB(fi))
         IF CREC.thinned > 0 THEN info = info + "  (" + _TRIM$(STR$(CREC.thinned)) + " MERGED)"
@@ -866,10 +918,11 @@ SUB CREC_view_dialog ()
         DIALOG_draw_button_role ctx, 8 + (b2w + 4), btn2Y, b2w, 20, "EXPORT GIF...", DLG_BTN_ACCENT
         DIALOG_draw_button_role ctx, 8 + (b2w + 4) * 2, btn2Y, b2w, 20, "EXPORT PNGS...", DLG_BTN_ACCENT
         DIALOG_draw_button_role ctx, 8 + (b2w + 4) * 3, btn2Y, b2w, 20, "CLOSE", DLG_BTN_CANCEL
-        DIALOG_blit ctx
+        DIALOG_blit_over ctx, ovl, 8, top
     LOOP UNTIL ctx.done
 
     SAFE_FREEIMAGE img
+    SAFE_FREEIMAGE ovl
     FOR i = 1 TO UBOUND(snapImg): SAFE_FREEIMAGE snapImg(i): NEXT i
     DIALOG_cleanup ctx
     GUI_NEEDS_REDRAW% = TRUE
