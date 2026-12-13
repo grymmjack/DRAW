@@ -75,6 +75,16 @@ DIM SHARED SCALE_FACTOR_LAYER   AS SINGLE                    ' Cumulative scale 
 ' pristine original + cumulative factor so scaling down then up restores it losslessly.
 DIM SHARED SCALE_ORIGINAL_IMAGE_L(1 TO MAX_LAYERS) AS LONG   ' per-layer original backup
 DIM SHARED SCALE_FACTOR_LAYER_L(1 TO MAX_LAYERS)   AS SINGLE ' per-layer cumulative factor
+' Whole-layer flip / scale / rotate turn about the centre of the content (Rick
+' 2026-12-13: scaled art drifted off the canvas when it turned about the buffer's
+' centre). CMD_xf_union finds the box of the non-transparent pixels of the
+' layers the op takes (the current one + the multi-selected), canvas px;
+' CMD_xf_apply does the op to that box of one layer and puts it back centred
+' where it was. CMD_XF_ON: the CMD_ml_* helpers do the same (Flip Canvas does not).
+CONST CMD_XF_FLIP_H = 1, CMD_XF_FLIP_V = 2, CMD_XF_SCALE = 3, CMD_XF_ROT_CW = 4, CMD_XF_ROT_CCW = 5
+DIM SHARED CMD_XF_ON AS INTEGER
+DIM SHARED CMD_XF_BX AS LONG, CMD_XF_BY AS LONG, CMD_XF_BW AS LONG, CMD_XF_BH AS LONG
+DIM SHARED SCALE_XF_BX AS LONG, SCALE_XF_BY AS LONG, SCALE_XF_BW AS LONG, SCALE_XF_BH AS LONG ' a scale session's box (from the originals: it does not move between steps)
 SCALE_ORIGINAL_IMAGE = 0
 SCALE_ORIGINAL_LAYER = 0
 SCALE_FACTOR_LAYER   = 1.0
