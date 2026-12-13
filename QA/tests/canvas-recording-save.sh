@@ -37,7 +37,7 @@ save_as() { wake_draw; key ctrl+shift+s; wait_for 1.2 "Save As"; type_text "$1";
     if [[ "$2" == no ]]; then key Tab; wait_for 0.3 "No"; fi
     key Return; wait_for 1.5 "saved"; dk_park; }
 rc_hex() { python3 "$CS_PY" get "$1" drRc 2>/dev/null; }
-# the viewer's second-row button I (0 APNG, 1 GIF, 2 PNGS, 3 CLOSE): click it
+# the viewer's second-row button I (0 APNG, 1 GIF, 2 PNGS, 3 START HERE, 4 CLOSE): click it
 vbtn() { local x y bw b2w by b2y
     read -r _ x y _ bw b2w by b2y _ < "$DK_DUMP.crecv"
     # (dialog px x scale = window px; the dialog's scale is the display scale here, so a
@@ -50,7 +50,7 @@ vbtn() { local x y bw b2w by b2y
 # release after the 2 suppressed frames painted one, and the recording grew a frame)
 vclose_held() { local x y bw b2w by b2y
     read -r _ x y _ bw b2w by b2y _ < "$DK_DUMP.crecv"
-    mouse_down $(( x + 8 + (b2w + 4) * 3 + b2w / 2 )) $(( y + b2y + 10 )); wait_for 0.3 "CLOSE held"
+    mouse_down $(( x + 8 + (b2w + 4) * 4 + b2w / 2 )) $(( y + b2y + 10 )); wait_for 0.3 "CLOSE held"
     mouse_up; wait_for 1.0 "viewer closed"; }
 vexport() { local i; vbtn "$1"; for i in $(seq 1 48); do key BackSpace; done; wait_for 0.3 "cleared"
     type_text "$2"; wait_for 0.3 "typed"; key Return; wait_for 2.0 "exported"; }

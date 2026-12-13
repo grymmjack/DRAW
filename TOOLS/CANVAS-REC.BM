@@ -62,6 +62,45 @@ SUB CREC_reset ()
 END SUB
 
 ''
+' Start the recording over: frame 1 is the picture now (captured at once, paused
+' or not - a paused recording stays paused).
+SUB CREC_restart_here ()
+    CREC_clear_frames
+    CREC_capture
+    CANVAS_DIRTY = TRUE ' (the .draw's recording changed)
+END SUB
+
+''
+' The viewer's START HERE: frames before f are dropped - the picture after frame f
+' becomes frame 1, whole; the frames after it follow as they were.
+SUB CREC_trim_before (f AS LONG)
+    DIM img AS LONG, i AS LONG, j AS LONG, nb AS LONG
+    IF f <= 1 _ORELSE f > CREC.n THEN EXIT SUB
+    img = 0
+    FOR i = 1 TO f: CREC_step img, i: NEXT i
+    CREC_CW(1) = _WIDTH(img): CREC_CH(1) = _HEIGHT(img)
+    CREC_FX(1) = 0: CREC_FY(1) = 0: CREC_FW(1) = CREC_CW(1): CREC_FH(1) = CREC_CH(1)
+    CREC_FD(1) = _DEFLATE$(CREC_rect_raw$(img, 0, 0, CREC_CW(1), CREC_CH(1)))
+    CREC_LB(1) = CREC_LB(f)
+    SAFE_FREEIMAGE img
+    j = 1
+    FOR i = f + 1 TO CREC.n
+        j = j + 1
+        CREC_CW(j) = CREC_CW(i): CREC_CH(j) = CREC_CH(i)
+        CREC_FX(j) = CREC_FX(i): CREC_FY(j) = CREC_FY(i): CREC_FW(j) = CREC_FW(i): CREC_FH(j) = CREC_FH(i)
+        CREC_FD(j) = CREC_FD(i): CREC_LB(j) = CREC_LB(i)
+    NEXT i
+    FOR i = j + 1 TO CREC.n: CREC_FD(i) = "": CREC_LB(i) = "": NEXT i
+    CREC.n = j
+    CREC.thinned = 0 ' (the merged frames were the oldest: gone with them)
+    nb = 0
+    FOR i = 1 TO CREC.n: nb = nb + LEN(CREC_FD(i)): NEXT i
+    CREC.bytes = nb
+    CANVAS_DIRTY = TRUE
+    _LOGINFO "CREC_trim_before: frame" + STR$(f) + " is frame 1 -" + STR$(CREC.n) + " frames"
+END SUB
+
+''
 ' The history state, as HISTP_watch keys it (a step, an undo, a redo, a clear),
 ' + the Text tool's own undo steps (R4-39).
 FUNCTION CREC_sig$ ()
@@ -401,8 +440,18 @@ SUB CREC_command (act AS INTEGER)
             IF DRAW_confirm%("Delete Recording", "Delete this document's canvas recording (" + _TRIM$(STR$(CREC.n)) + " frames)? It cannot be undone.") THEN
                 CREC_clear_frames
                 IF CFG.CANVAS_RECORDING% = 0 THEN CREC.pending = FALSE
+                CANVAS_DIRTY = TRUE ' (the .draw's recording changed)
                 STATUS_flash "Canvas recording deleted"
             END IF
+        CASE CREC_ACT_RESTART
+            ' Rick 2026-12-13: draw the pieces with the recording on, then start the
+            ' time-lapse over once they are assembled - frame 1 is the picture now
+            IF CFG.CANVAS_RECORDING% = 0 THEN STATUS_flash "Canvas recording is off (Edit > Record Canvas)": EXIT SUB
+            IF CREC.n > 1 THEN
+                IF DRAW_confirm%("Restart Recording", "Start this document's canvas recording over from the picture as it is now? Its " + _TRIM$(STR$(CREC.n)) + " frames so far are dropped. It cannot be undone.") = 0 THEN EXIT SUB
+            END IF
+            CREC_restart_here
+            STATUS_flash "Canvas recording restarted: frame 1 is the picture now" + _IIF(CREC.paused, " (still paused)", "")
         CASE CREC_ACT_VIEW
             IF CREC.pending _ANDALSO CREC_live% THEN CREC_capture ' (a change still settling is in)
             IF CREC.n < 1 THEN STATUS_flash _IIF(CFG.CANVAS_RECORDING%, "Nothing recorded yet - draw something", "Canvas recording is off"): EXIT SUB
@@ -910,7 +959,7 @@ SUB CREC_view_dialog ()
     dh = btn2Y + 30
     DIALOG_init ctx, dw, dh
     bw = (dw - 16 - 4 * 4) \ 5
-    b2w = (dw - 16 - 3 * 4) \ 4 ' (the second row: APNG / GIF / PNGS / CLOSE)
+    b2w = (dw - 16 - 4 * 4) \ 5 ' (the second row: APNG / GIF / PNGS / START HERE / CLOSE)
     fx = 8 + (bw + 4) * 3 ' (the FPS field)
     ' the LOOP row (Rick 2026-12-13): [x] LOOP [n] TIMES | FOREVER
     lcW = SW_CHECKBOX_SIZE + 6 + _UPRINTWIDTH(CREC_LOOP_LABEL)
@@ -1017,7 +1066,21 @@ SUB CREC_view_dialog ()
             END IF
             lastT = TIMER(.001)
         END IF
-        IF DIALOG_hit%(ctx, 8 + (b2w + 4) * 3, btn2Y, b2w, 20) THEN ctx.done = TRUE
+        ' START HERE (Rick 2026-12-13): the frames before the one shown are dropped
+        IF DIALOG_hit%(ctx, 8 + (b2w + 4) * 3, btn2Y, b2w, 20) THEN
+            playing = FALSE
+            IF fi <= 1 THEN
+                STATUS_flash "Frame 1 already starts the recording"
+            ELSEIF DRAW_confirm%("Start Recording Here", "Drop the " + _TRIM$(STR$(fi - 1)) + " frames before frame " + _TRIM$(STR$(fi)) + "? Frame " + _TRIM$(STR$(fi)) + " becomes frame 1. It cannot be undone.") THEN
+                CREC_trim_before CLNG(fi)
+                ' the scrub snapshots were of the old frames
+                FOR i = 1 TO UBOUND(snapImg): SAFE_FREEIMAGE snapImg(i): snapImg(i) = 0: NEXT i
+                SAFE_FREEIMAGE img: img = 0: cur = 0: fi = 1: ovlKey = ""
+                CREC_seek img, cur, 1, snapImg(), snapK
+            END IF
+            lastT = TIMER(.001)
+        END IF
+        IF DIALOG_hit%(ctx, 8 + (b2w + 4) * 4, btn2Y, b2w, 20) THEN ctx.done = TRUE
 
         ' playback: fps frames a second; at the last it stops, or with LOOP on holds it
         ' CREC_LOOP_HOLD s (as the exports do) and starts again - forever or LOOP's count
@@ -1074,7 +1137,8 @@ SUB CREC_view_dialog ()
         DIALOG_draw_button_role ctx, 8, btn2Y, b2w, 20, "EXPORT APNG...", DLG_BTN_ACCENT
         DIALOG_draw_button_role ctx, 8 + (b2w + 4), btn2Y, b2w, 20, "EXPORT GIF...", DLG_BTN_ACCENT
         DIALOG_draw_button_role ctx, 8 + (b2w + 4) * 2, btn2Y, b2w, 20, "EXPORT PNGS...", DLG_BTN_ACCENT
-        DIALOG_draw_button_role ctx, 8 + (b2w + 4) * 3, btn2Y, b2w, 20, "CLOSE", DLG_BTN_CANCEL
+        DIALOG_draw_button_role ctx, 8 + (b2w + 4) * 3, btn2Y, b2w, 20, "START HERE", DLG_BTN_WARN
+        DIALOG_draw_button_role ctx, 8 + (b2w + 4) * 4, btn2Y, b2w, 20, "CLOSE", DLG_BTN_CANCEL
         DIALOG_blit_over ctx, ovl, 8, top
     LOOP UNTIL ctx.done
 

@@ -35,6 +35,7 @@ CONST CREC_ACT_VIEW   = 2710 ' View > Canvas Recording...
 CONST CREC_ACT_PAUSE  = 2711 ' Pause / Resume Recording (the status bar REC badge)
 CONST CREC_ACT_DELETE = 2712 ' Delete Recording...
 CONST CREC_ACT_TOGGLE = 2713 ' Canvas Recording on / off (the setting)
+CONST CREC_ACT_RESTART = 2714 ' Restart Canvas Recording Here... (frame 1 = the picture now; asks)
 
 TYPE CREC_OBJ
     n        AS LONG    ' frames
