@@ -1,0 +1,433 @@
+''
+' DRAW - CORE/SEASONS-MUSIC.BM - seasonal music, its menu rows and the menu
+' bar's emoji (see SEASONS-MUSIC.BI)
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' The seasons music folder, ending in "/".
+FUNCTION SEAS_root$ ()
+    DIM r AS STRING
+    r = _TRIM$(CFG.SEASONAL_MUSIC_DIR$)
+    IF LEN(r) = 0 THEN r = "./ASSETS/MUSIC/SEASONS"
+    IF RIGHT$(r, 1) <> "/" _ANDALSO RIGHT$(r, 1) <> "\" THEN r = r + "/"
+    SEAS_root$ = r
+END FUNCTION
+
+''
+' Today (DRAW_TODAY=YYYY-MM-DD in the environment stands in for it: QA).
+SUB SEAS_today (y AS LONG, m AS LONG, d AS LONG)
+    IF SEAS_parse_date%(ENVIRON$("DRAW_TODAY"), y, m, d) THEN EXIT SUB
+    IF SEAS_parse_date%(DATE$, y, m, d) = 0 THEN y = 2000: m = 1: d = 1
+END SUB
+
+''
+' TRUE for a file DRAW plays as music.
+FUNCTION SEAS_is_music% (f AS STRING)
+    DIM e AS STRING, p AS LONG
+    p = _INSTRREV(f, ".")
+    IF p = 0 THEN EXIT FUNCTION
+    e = " " + LCASE$(MID$(f, p + 1)) + " "
+    SEAS_is_music% = INSTR(" wav aif aiff ogg mp3 flac qoa mod s3m xm it mtm rad mid midi rmi ", e) > 0
+END FUNCTION
+
+''
+' The folders in folder d (names without the slash), sorted; descending = newest
+' year first. Returns how many.
+FUNCTION SEAS_dirs% (d AS STRING, names() AS STRING, descending AS INTEGER)
+    DIM f AS STRING, n AS INTEGER, i AS INTEGER, j AS INTEGER, t AS STRING
+    IF _DIREXISTS(d) = 0 THEN EXIT FUNCTION
+    f = _FILES$(d)
+    DO WHILE LEN(f)
+        IF RIGHT$(f, 1) = "/" _ORELSE RIGHT$(f, 1) = "\" THEN
+            f = LEFT$(f, LEN(f) - 1)
+            IF f <> "." _ANDALSO f <> ".." _ANDALSO LEFT$(f, 1) <> "." _ANDALSO n < UBOUND(names) THEN n = n + 1: names(n) = f
+        END IF
+        f = _FILES$
+    LOOP
+    FOR i = 1 TO n - 1
+        FOR j = i + 1 TO n
+            IF (UCASE$(names(j)) < UCASE$(names(i))) XOR (descending <> 0) THEN t = names(i): names(i) = names(j): names(j) = t
+        NEXT j
+    NEXT i
+    SEAS_dirs% = n
+END FUNCTION
+
+''
+' The music files in folder d (full paths) added to fl(), n counting them.
+SUB SEAS_files (d AS STRING, fl() AS STRING, n AS LONG)
+    DIM f AS STRING
+    IF _DIREXISTS(d) = 0 THEN EXIT SUB
+    f = _FILES$(d)
+    DO WHILE LEN(f)
+        IF RIGHT$(f, 1) <> "/" _ANDALSO RIGHT$(f, 1) <> "\" _ANDALSO SEAS_is_music%(f) THEN
+            n = n + 1
+            IF n > UBOUND(fl) THEN REDIM _PRESERVE fl(1 TO n * 2) AS STRING
+            fl(n) = d + f
+        END IF
+        f = _FILES$
+    LOOP
+END SUB
+
+''
+' Read the seasons folder: a row per holiday's year - the five known holidays in
+' their order, then any other folder (A - Z), each one's years newest first.
+SUB SEAS_scan ()
+    DIM hols(1 TO 40) AS STRING, yrs(1 TO 40) AS STRING, nh AS INTEGER, ny AS INTEGER
+    DIM order(1 TO 40) AS STRING, no AS INTEGER, i AS INTEGER, j AS INTEGER, w AS STRING
+    DIM cnt(1 TO 1) AS STRING, n AS LONG, root AS STRING
+    SEAS_N = 0
+    root = SEAS_root$
+    nh = SEAS_dirs%(root, hols(), 0)
+    i = 1
+    DO ' the known ones first, in their order
+        w = SEAS_word$(SEAS_KNOWN, i): IF LEN(w) = 0 THEN EXIT DO
+        FOR j = 1 TO nh
+            IF UCASE$(hols(j)) = w THEN no = no + 1: order(no) = hols(j): hols(j) = ""
+        NEXT j
+        i = i + 1
+    LOOP
+    FOR j = 1 TO nh
+        IF LEN(hols(j)) THEN no = no + 1: order(no) = hols(j)
+    NEXT j
+    FOR i = 1 TO no
+        ny = SEAS_dirs%(root + order(i) + "/", yrs(), -1)
+        FOR j = 1 TO ny
+            IF SEAS_N >= SEAS_MAX THEN EXIT FOR
+            SEAS_N = SEAS_N + 1
+            SEAS(SEAS_N).hol = UCASE$(order(i)): SEAS(SEAS_N).yr = yrs(j)
+            SEAS(SEAS_N).path = root + order(i) + "/" + yrs(j) + "/"
+            n = 0: SEAS_files SEAS(SEAS_N).path, cnt(), n
+            SEAS(SEAS_N).files = n
+        NEXT j
+    NEXT i
+    _LOGINFO "SEAS_scan: " + root + " -" + STR$(SEAS_N) + " holiday years"
+END SUB
+
+''
+' Row i's playlist key ("CHRISTMAS/2026").
+FUNCTION SEAS_key$ (i AS INTEGER)
+    SEAS_key$ = SEAS(i).hol + "/" + UCASE$(SEAS(i).yr)
+END FUNCTION
+
+''
+' TRUE when row i is ticked in the playlist.
+FUNCTION SEAS_ticked% (i AS INTEGER)
+    IF i < 1 _ORELSE i > SEAS_N THEN EXIT FUNCTION
+    SEAS_ticked% = INSTR("," + UCASE$(CFG.SEASONAL_MUSIC_PLAYLIST$) + ",", "," + SEAS_key$(i) + ",") > 0
+END FUNCTION
+
+''
+' Tick / untick row i (saved).
+SUB SEAS_tick (i AS INTEGER)
+    DIM s AS STRING, k AS STRING, p AS LONG
+    IF i < 1 _ORELSE i > SEAS_N THEN EXIT SUB
+    s = "," + UCASE$(CFG.SEASONAL_MUSIC_PLAYLIST$) + ","
+    k = "," + SEAS_key$(i) + ","
+    p = INSTR(s, k)
+    IF p THEN s = LEFT$(s, p) + MID$(s, p + LEN(k)) ELSE s = s + MID$(k, 2)
+    DO WHILE LEFT$(s, 1) = ",": s = MID$(s, 2): LOOP
+    DO WHILE RIGHT$(s, 1) = ",": s = LEFT$(s, LEN(s) - 1): LOOP
+    CFG.SEASONAL_MUSIC_PLAYLIST$ = s
+    CONFIG_save
+END SUB
+
+''
+' The holiday in season today ("" = none).
+FUNCTION SEAS_now$ ()
+    DIM y AS LONG, m AS LONG, d AS LONG
+    SEAS_today y, m, d
+    SEAS_now$ = SEAS_current$(y, m, d)
+END FUNCTION
+
+''
+' This season's key for CFG.SEASONAL_MUSIC_SKIP ("CHRISTMAS 2026"; "" = none in season).
+FUNCTION SEAS_season_key$ ()
+    DIM y AS LONG, m AS LONG, d AS LONG, h AS STRING
+    SEAS_today y, m, d
+    h = SEAS_current$(y, m, d)
+    IF LEN(h) THEN SEAS_season_key$ = h + " " + _TRIM$(STR$(y))
+END FUNCTION
+
+''
+' TRUE when the season plays by itself: CFG.SEASONAL_MUSIC_AUTO, music on, a
+' holiday in season, and not turned off for this season.
+FUNCTION SEAS_auto_on% ()
+    DIM k AS STRING
+    IF CFG.SEASONAL_MUSIC_AUTO% = 0 _ORELSE CFG.MUSIC_ENABLED% = 0 THEN EXIT FUNCTION
+    k = SEAS_season_key$
+    IF LEN(k) = 0 _ORELSE UCASE$(_TRIM$(CFG.SEASONAL_MUSIC_SKIP$)) = k THEN EXIT FUNCTION
+    SEAS_auto_on% = -1
+END FUNCTION
+
+''
+' TRUE while seasonal music stands in for the theme's: turned on, or in season.
+FUNCTION SEAS_active% ()
+    IF CFG.SEASONAL_MUSIC% THEN SEAS_active% = -1 ELSE SEAS_active% = SEAS_auto_on%
+END FUNCTION
+
+''
+' TRUE when row i plays. Turned on: the ticked rows - with none ticked, the
+' holiday in season (or, out of season, the next one). In season by itself: the
+' holiday in season - its ticked years if any are ticked, else all of them.
+FUNCTION SEAS_row_plays% (i AS INTEGER)
+    DIM j AS INTEGER, anyTicked AS INTEGER, y AS LONG, m AS LONG, d AS LONG, h AS STRING
+    SEAS_today y, m, d
+    h = SEAS_current$(y, m, d)
+    IF CFG.SEASONAL_MUSIC% THEN
+        FOR j = 1 TO SEAS_N
+            IF SEAS_ticked%(j) THEN anyTicked = -1: EXIT FOR
+        NEXT j
+        IF anyTicked THEN SEAS_row_plays% = SEAS_ticked%(i): EXIT FUNCTION
+        IF LEN(h) = 0 THEN h = SEAS_next$(y, m, d)
+        SEAS_row_plays% = (SEAS(i).hol = h)
+        EXIT FUNCTION
+    END IF
+    IF SEAS(i).hol <> h _ORELSE LEN(h) = 0 THEN EXIT FUNCTION
+    FOR j = 1 TO SEAS_N
+        IF SEAS(j).hol = h _ANDALSO SEAS_ticked%(j) THEN anyTicked = -1: EXIT FOR
+    NEXT j
+    IF anyTicked THEN SEAS_row_plays% = SEAS_ticked%(i) ELSE SEAS_row_plays% = -1
+END FUNCTION
+
+''
+' Pick a seasonal track (never the one just played when there is another) and
+' play it. FALSE when the playlist has no music - the theme's music plays then.
+FUNCTION SEAS_play_random% ()
+    DIM fl(1 TO 64) AS STRING, n AS LONG, i AS INTEGER, pick AS LONG, tries AS INTEGER
+    IF SEAS_active% = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO SEAS_N
+        IF SEAS_row_plays%(i) THEN SEAS_files SEAS(i).path, fl(), n
+    NEXT i
+    IF n = 0 THEN EXIT FUNCTION
+    pick = INT(RND * n) + 1
+    DO WHILE fl(pick) = SEAS_CUR_PATH _ANDALSO n > 1 _ANDALSO tries < 10
+        pick = INT(RND * n) + 1: tries = tries + 1
+    LOOP
+    SEAS_play_random% = SEAS_play_path%(fl(pick))
+END FUNCTION
+
+''
+' Play seasonal track p in place of whatever plays. FALSE when it does not open.
+FUNCTION SEAS_play_path% (p AS STRING)
+    DIM mh AS LONG, v AS SINGLE, s AS LONG
+    IF MUSIC_HANDLE > 0 THEN
+        _SNDSTOP MUSIC_HANDLE
+        _SNDCLOSE MUSIC_HANDLE
+        MUSIC_HANDLE = 0
+    END IF
+    MUSIC_apply_midi_soundbank
+    mh = _SNDOPEN(p)
+    IF mh <= 0 THEN _LOGWARN "SEAS_play_path: failed to load " + p: EXIT FUNCTION
+    MUSIC_HANDLE = mh
+    IF CFG.MUSIC_MUTED% THEN v = 0 ELSE v = CFG.MUSIC_VOLUME% / 100.0
+    _SNDVOL MUSIC_HANDLE, v
+    IF CFG.MUSIC_ENABLED% THEN _SNDPLAY MUSIC_HANDLE
+    MUSIC_PREV_FILE$ = MUSIC_CURRENT_FILE$
+    s = _INSTRREV(p, "/"): IF _INSTRREV(p, "\") > s THEN s = _INSTRREV(p, "\")
+    MUSIC_CURRENT_FILE$ = MID$(p, s + 1)
+    IF SEAS_CUR_PATH <> p THEN SEAS_PREV_PATH = SEAS_CUR_PATH
+    SEAS_CUR_PATH = p
+    _LOGINFO "SEAS_play_path: " + p
+    IF LEN(DOCK_DUMP_PATH) THEN GUI_NEEDS_REDRAW% = TRUE ' (QA: the SEAS dump line)
+    SEAS_play_path% = -1
+END FUNCTION
+
+''
+' PREV TRACK while seasonal music plays: the seasonal track before. FALSE = none.
+FUNCTION SEAS_prev% ()
+    DIM p AS STRING
+    IF SEAS_active% = 0 _ORELSE LEN(SEAS_PREV_PATH) = 0 THEN EXIT FUNCTION
+    IF _FILEEXISTS(SEAS_PREV_PATH) = 0 THEN EXIT FUNCTION
+    p = SEAS_PREV_PATH
+    SEAS_prev% = SEAS_play_path%(p)
+END FUNCTION
+
+''
+' Which holiday the menu bar shows, and its emoji for this run (picked once a
+' holiday, at random from those drawn in ASSETS/EMOJI). Cheap: called as the
+' menu bar lays out.
+SUB SEAS_chip_update ()
+    DIM y AS LONG, m AS LONG, d AS LONG, i AS INTEGER, w AS STRING, have AS STRING, nh AS INTEGER
+    SEAS_today y, m, d
+    SELECT CASE CFG.SEASONAL_EMOJI%
+        CASE SEAS_EMOJI_NEVER: SEAS_CHIP_HOL = ""
+        CASE SEAS_EMOJI_ALWAYS: SEAS_CHIP_HOL = SEAS_next$(y, m, d)
+        CASE ELSE: SEAS_CHIP_HOL = SEAS_current$(y, m, d)
+    END SELECT
+    IF SEAS_CHIP_HOL = SEAS_CHIP_PICKED THEN EXIT SUB
+    SEAS_CHIP_PICKED = SEAS_CHIP_HOL: SEAS_CHIP_EMOJI = ""
+    IF LEN(SEAS_CHIP_HOL) = 0 THEN EXIT SUB
+    IF SEAS_EMOJI_READ = 0 THEN
+        SEAS_EMOJI_READ = -1
+        IF EMOJI_load_dir&(SEAS_EMOJI_DIR) = 0 THEN _LOGINFO "SEAS_chip_update: no emoji pictures in " + SEAS_EMOJI_DIR
+    END IF
+    i = 1
+    DO
+        w = SEAS_word$(SEAS_emoji_list$(SEAS_CHIP_HOL), i): IF LEN(w) = 0 THEN EXIT DO
+        IF EMOJI_image&(EMOJI_find&(w)) THEN have = have + " " + w: nh = nh + 1
+        i = i + 1
+    LOOP
+    IF nh THEN SEAS_CHIP_EMOJI = SEAS_word$(have, INT(RND * nh) + 1)
+END SUB
+
+''
+' The chip's width in the menu bar (the menu font is the current font).
+FUNCTION SEAS_chip_width% ()
+    IF LEN(SEAS_CHIP_HOL) = 0 THEN EXIT FUNCTION
+    IF LEN(SEAS_CHIP_EMOJI) THEN
+        SEAS_chip_width% = EMOJI_width%(SEAS_CHIP_EMOJI, SEAS_EMOJI_H) + 4
+    ELSE
+        SEAS_chip_width% = _PRINTWIDTH(SEAS_short$(SEAS_CHIP_HOL)) + 4
+    END IF
+END FUNCTION
+
+''
+' Draw the chip at (SEAS_CHIP_X, barY): highlighted while seasonal music is on.
+SUB SEAS_chip_draw (barY AS INTEGER, barH AS INTEGER, fg AS _UNSIGNED LONG, selBg AS _UNSIGNED LONG, selFg AS _UNSIGNED LONG)
+    DIM w AS INTEGER, lit AS INTEGER
+    IF SEAS_CHIP_W < 1 THEN EXIT SUB
+    lit = SEAS_active%
+    IF lit THEN LINE (SEAS_CHIP_X, barY)-(SEAS_CHIP_X + SEAS_CHIP_W - 1, barY + barH - 2), selBg, BF
+    IF LEN(SEAS_CHIP_EMOJI) THEN
+        w = EMOJI_draw%(SEAS_CHIP_EMOJI, SEAS_CHIP_X + 2, barY + (barH - 1 - SEAS_EMOJI_H) \ 2, SEAS_EMOJI_H)
+    ELSE
+        IF lit THEN COLOR selFg, _RGBA32(0, 0, 0, 0) ELSE COLOR fg, _RGBA32(0, 0, 0, 0)
+        _UPRINTSTRING (SEAS_CHIP_X + 2, barY + 2), SEAS_short$(SEAS_CHIP_HOL)
+    END IF
+END SUB
+
+''
+' AUDIO menu rows: SEASONAL MUSIC, and the SEASONS flyout - a row per holiday's
+' year (ticked = in the playlist), the emoji choice, the folder.
+SUB SEAS_menu_register (audioRoot AS INTEGER)
+    DIM flyIdx AS INTEGER, i AS INTEGER, lbl AS STRING
+    SEAS_scan
+    MENUBAR_register_item "SEASONAL MUSIC", "", audioRoot, SEAS_ACT_TOGGLE, TRUE, FALSE
+    flyIdx = MENUBAR_register_submenu_parent%("SEASONS", audioRoot)
+    FOR i = 1 TO SEAS_N
+        IF i > 1 THEN
+            IF SEAS(i).hol <> SEAS(i - 1).hol THEN MENUBAR_register_submenu_divider audioRoot, flyIdx
+        END IF
+        lbl = SEAS_label$(SEAS(i).hol) + " " + UCASE$(SEAS(i).yr)
+        IF SEAS(i).files = 0 THEN lbl = lbl + " (EMPTY)" ELSE lbl = lbl + " (" + _TRIM$(STR$(SEAS(i).files)) + ")"
+        MENUBAR_register_submenu_child lbl, "", audioRoot, SEAS_ACT_ITEM0 + i - 1, flyIdx
+        MENUBAR_last_checkbox SEAS_ACT_ITEM0 + i - 1
+    NEXT i
+    IF SEAS_N > 0 THEN MENUBAR_register_submenu_divider audioRoot, flyIdx
+    MENUBAR_register_submenu_child "PLAY IN SEASON (WHEN MUSIC IS ON)", "", audioRoot, SEAS_ACT_AUTO, flyIdx
+    MENUBAR_last_checkbox SEAS_ACT_AUTO
+    MENUBAR_register_submenu_divider audioRoot, flyIdx
+    MENUBAR_register_submenu_child "EMOJI IN SEASON", "", audioRoot, SEAS_ACT_EMOJI_SEASON, flyIdx
+    MENUBAR_last_checkbox SEAS_ACT_EMOJI_SEASON
+    MENUBAR_register_submenu_child "EMOJI ALWAYS", "", audioRoot, SEAS_ACT_EMOJI_ALWAYS, flyIdx
+    MENUBAR_last_checkbox SEAS_ACT_EMOJI_ALWAYS
+    MENUBAR_register_submenu_child "NO EMOJI", "", audioRoot, SEAS_ACT_EMOJI_NEVER, flyIdx
+    MENUBAR_last_checkbox SEAS_ACT_EMOJI_NEVER
+    MENUBAR_register_submenu_divider audioRoot, flyIdx
+    MENUBAR_register_submenu_child "OPEN SEASONS FOLDER", "", audioRoot, SEAS_ACT_FOLDER, flyIdx
+END SUB
+
+''
+' A seasonal menu row's tick (MENUBAR_update_checkboxes).
+FUNCTION SEAS_menu_checked% (act AS INTEGER)
+    SELECT CASE act
+        CASE SEAS_ACT_TOGGLE: SEAS_menu_checked% = SEAS_active%
+        CASE SEAS_ACT_AUTO: SEAS_menu_checked% = CFG.SEASONAL_MUSIC_AUTO%
+        CASE SEAS_ACT_EMOJI_SEASON: SEAS_menu_checked% = (CFG.SEASONAL_EMOJI% = SEAS_EMOJI_SEASON)
+        CASE SEAS_ACT_EMOJI_ALWAYS: SEAS_menu_checked% = (CFG.SEASONAL_EMOJI% = SEAS_EMOJI_ALWAYS)
+        CASE SEAS_ACT_EMOJI_NEVER: SEAS_menu_checked% = (CFG.SEASONAL_EMOJI% = SEAS_EMOJI_NEVER)
+        CASE SEAS_ACT_ITEM0 TO SEAS_ACT_ITEM0 + SEAS_MAX - 1: SEAS_menu_checked% = SEAS_ticked%(act - SEAS_ACT_ITEM0 + 1)
+    END SELECT
+END FUNCTION
+
+''
+' The seasonal actions (2920 - 2999).
+SUB SEAS_command (act AS INTEGER)
+    DIM i AS INTEGER, p AS STRING, was AS INTEGER
+    SELECT CASE act
+        CASE SEAS_ACT_TOGGLE
+            IF SEAS_active% THEN
+                IF CFG.SEASONAL_MUSIC% THEN
+                    CFG.SEASONAL_MUSIC% = 0
+                    IF SEAS_MUSIC_WAS = 0 THEN CFG.MUSIC_ENABLED% = 0: MUSIC_stop
+                    SEAS_MUSIC_WAS = -2
+                END IF
+                ' playing by itself in season: off until the next season
+                IF SEAS_auto_on% THEN CFG.SEASONAL_MUSIC_SKIP$ = SEAS_season_key$
+                IF CFG.MUSIC_ENABLED% THEN MUSIC_play_random ' (back to the theme's music)
+                STATUS_flash "Seasonal music off"
+            ELSE
+                IF UCASE$(_TRIM$(CFG.SEASONAL_MUSIC_SKIP$)) = SEAS_season_key$ THEN CFG.SEASONAL_MUSIC_SKIP$ = ""
+                IF SEAS_auto_on% = 0 THEN ' (else the season plays by itself again)
+                    CFG.SEASONAL_MUSIC% = -1
+                    SEAS_MUSIC_WAS = CFG.MUSIC_ENABLED%
+                    CFG.MUSIC_ENABLED% = -1
+                END IF
+                IF SEAS_play_random% THEN
+                    STATUS_flash "Seasonal music on: " + MUSIC_CURRENT_FILE$
+                ELSE
+                    MUSIC_play_random
+                    STATUS_flash "Seasonal music on - but no music for it yet: put some in " + SEAS_root$ + _IIF(LEN(SEAS_CHIP_HOL), SEAS_CHIP_HOL + "/<YEAR>/", "<HOLIDAY>/<YEAR>/")
+                END IF
+            END IF
+            CONFIG_save
+        CASE SEAS_ACT_AUTO
+            was = SEAS_active%
+            CFG.SEASONAL_MUSIC_AUTO% = _IIF(CFG.SEASONAL_MUSIC_AUTO%, 0, -1)
+            CONFIG_save
+            IF SEAS_active% <> was _ANDALSO CFG.MUSIC_ENABLED% THEN MUSIC_play_random
+            STATUS_flash _IIF(CFG.SEASONAL_MUSIC_AUTO%, "Seasonal music plays in season while music is on", "Seasonal music plays only when turned on")
+        CASE SEAS_ACT_EMOJI_SEASON: CFG.SEASONAL_EMOJI% = SEAS_EMOJI_SEASON: CONFIG_save
+        CASE SEAS_ACT_EMOJI_ALWAYS: CFG.SEASONAL_EMOJI% = SEAS_EMOJI_ALWAYS: CONFIG_save
+        CASE SEAS_ACT_EMOJI_NEVER: CFG.SEASONAL_EMOJI% = SEAS_EMOJI_NEVER: CONFIG_save
+        CASE SEAS_ACT_FOLDER
+            p = SEAS_root$
+            IF _DIREXISTS(p) = 0 THEN SEAS_mkdirs p
+            IF LEFT$(p, 2) = "./" THEN p = _CWD$ + MID$(p, 2)
+            IF LEN(DOCK_DUMP_PATH) = 0 THEN FD_INPUT_open_with_default_os p
+        CASE SEAS_ACT_ITEM0 TO SEAS_ACT_ITEM0 + SEAS_MAX - 1
+            i = act - SEAS_ACT_ITEM0 + 1
+            IF i > SEAS_N THEN EXIT SUB
+            SEAS_tick i
+            STATUS_flash SEAS_label$(SEAS(i).hol) + " " + SEAS(i).yr + _IIF(SEAS_ticked%(i), " is in the seasonal playlist", " is out of the seasonal playlist")
+            ' playing seasonal music from a row just taken out: the next track
+            IF SEAS_active% _ANDALSO CFG.MUSIC_ENABLED% _ANDALSO LEN(SEAS_CUR_PATH) THEN
+                IF LEFT$(SEAS_CUR_PATH, LEN(SEAS(i).path)) = SEAS(i).path _ANDALSO SEAS_row_plays%(i) = 0 THEN MUSIC_play_random
+            END IF
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' Make folder p and the ones above it.
+SUB SEAS_mkdirs (p AS STRING)
+    DIM i AS LONG, part AS STRING
+    FOR i = 1 TO LEN(p)
+        IF MID$(p, i, 1) = "/" _ORELSE MID$(p, i, 1) = "\" _ORELSE i = LEN(p) THEN
+            part = LEFT$(p, i)
+            IF LEN(part) > 2 _ANDALSO _DIREXISTS(part) = 0 THEN MKDIR part
+        END IF
+    NEXT i
+END SUB
+
+''
+' QA dump line: SEAS active on auto skip|- emojiMode holiday|- emoji|- chipX chipW
+' rows playlist|- now|-   (skip with its space as "_": CHRISTMAS_2026)
+FUNCTION SEAS_dump$ ()
+    DIM s AS STRING, k AS STRING, p AS LONG
+    k = _TRIM$(CFG.SEASONAL_MUSIC_SKIP$)
+    IF LEN(k) = 0 THEN k = "-"
+    DO: p = INSTR(k, " "): IF p = 0 THEN EXIT DO
+        MID$(k, p, 1) = "_"
+    LOOP
+    s = "SEAS " + _TRIM$(STR$(ABS(SEAS_active%))) + " " + _TRIM$(STR$(ABS(CFG.SEASONAL_MUSIC%))) + " " + _TRIM$(STR$(ABS(CFG.SEASONAL_MUSIC_AUTO%)))
+    s = s + " " + k + " " + _TRIM$(STR$(CFG.SEASONAL_EMOJI%))
+    s = s + " " + _IIF(LEN(SEAS_CHIP_HOL), SEAS_CHIP_HOL, "-") + " " + _IIF(LEN(SEAS_CHIP_EMOJI), SEAS_CHIP_EMOJI, "-")
+    s = s + " " + _TRIM$(STR$(SEAS_CHIP_X)) + " " + _TRIM$(STR$(SEAS_CHIP_W)) + " " + _TRIM$(STR$(SEAS_N))
+    s = s + " " + _IIF(LEN(CFG.SEASONAL_MUSIC_PLAYLIST$), CFG.SEASONAL_MUSIC_PLAYLIST$, "-")
+    s = s + " " + _IIF(LEN(SEAS_CUR_PATH) _ANDALSO SEAS_active% <> 0, SEAS_CUR_PATH, "-")
+    SEAS_dump$ = s
+END FUNCTION

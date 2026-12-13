@@ -429,6 +429,12 @@ TYPE DRAW_CONFIG
     MUSIC_VOLUME                    AS INTEGER        ' Volume percent 0-100 for music (default 35)
     MUSIC_MUTED                     AS INTEGER        ' TRUE = -1 / FALSE = 0 (mute music without stopping)
     MIDI_SF2_FILE                   AS STRING * 256   ' Optional SoundFont2 path for MIDI playback; empty = built-in OPL3
+    SEASONAL_MUSIC                  AS INTEGER        ' TRUE = the seasonal playlist plays in place of the theme's music (CORE/SEASONS-MUSIC)
+    SEASONAL_MUSIC_PLAYLIST         AS STRING         ' its ticked holiday years, "CHRISTMAS/2026,HALLOWEEN/2026" (none = the holiday in season)
+    SEASONAL_MUSIC_DIR              AS STRING         ' the seasons music folder ("" = ASSETS/MUSIC/SEASONS)
+    SEASONAL_EMOJI                  AS INTEGER        ' the menu bar's holiday emoji: 0 in season, 1 always, 2 never
+    SEASONAL_MUSIC_AUTO             AS INTEGER        ' TRUE = a holiday in season plays its music by itself while music is on
+    SEASONAL_MUSIC_SKIP             AS STRING         ' the season turned off from the emoji ("CHRISTMAS 2026"): no auto music in it
     ' Default startup settings
     DEFAULT_TOOL                    AS INTEGER        ' Default tool on startup (1 = brush, 2 = fill, 3 = dot, etc.)
     DEFAULT_BRUSH_SIZE              AS INTEGER        ' Default brush size index (1-BRUSH_SIZE_COUNT = 1..101 px)

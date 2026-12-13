@@ -46,6 +46,36 @@ The **Audio** menu (rightmost in the menu bar) hosts:
 
 All audio settings persist in `DRAW.cfg`.
 
+### Seasonal music
+
+Holiday music packs live in `ASSETS/MUSIC/SEASONS/<HOLIDAY>/<YEAR>/` (shared by every
+theme), for example `SEASONS/CHRISTMAS/2026/`. Any music format DRAW plays works there,
+including `.wav`, `.ogg`, `.mp3` and `.flac`.
+
+| Holiday folder | In season |
+| --- | --- |
+| `CHRISTMAS` | December |
+| `EASTER` | the two weeks before Easter Sunday, and the Monday after |
+| `VALENTINES` | February 1 - 14 |
+| `JULY4TH` | June 28 - July 5 |
+| `HALLOWEEN` | October |
+
+- **Plays by itself in season** — while a holiday is in season and music is on, its
+  music plays in place of the theme's (**AUDIO > SEASONS > PLAY IN SEASON**, on by default).
+- **The holiday emoji** — left of **AUDIO** in the menu bar. Click it to turn seasonal
+  music on or off. If the holiday's music started by itself, a click turns it off for
+  the rest of that season. The emoji is chosen at random for each run. A holiday with no
+  emoji drawn yet shows its short name instead (`XMAS`, `BOO`, ...).
+- **AUDIO > SEASONAL MUSIC** — turns seasonal music on or off at any time of year. It
+  turns music on with it.
+- **AUDIO > SEASONS** — a row for each holiday's year (`CHRISTMAS 2026 (12)`). Tick rows
+  to make a playlist. With none ticked, the holiday in season plays (out of season, the
+  next holiday). Below the rows: the emoji choice (in season, always, never) and
+  **OPEN SEASONS FOLDER**.
+
+Settings > Audio > Music has the same switches. The emoji pictures are 10 x 10 PNGs in
+`ASSETS/EMOJI/`, named by codepoint (`1F384 christmas tree.png`).
+
 ---
 
 ## MIDI Playback & SoundFont Configuration

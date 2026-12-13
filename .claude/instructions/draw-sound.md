@@ -109,3 +109,17 @@ All sound filenames live in `ASSETS/THEMES/DEFAULT/THEME.CFG` (`THEME.SOUND_*_FI
 - **Marquee tools**: `SND_POINT` on click/vertex, `SOUND_loop SND_SELECTION` per frame while dragging, `SND_POINT` + `SND_DRAG_DROP` on finish (all 5 variants)
 - **Opacity slider**: `SOUND_play SND_SLIDER` on drag release + wheel (layers panel + mouse handler)
 - **Organizer widget**: `SOUND_play SND_ORGANIZER` on left/right/middle-click + wheel
+
+## Seasonal music (2026-12-13)
+
+`CORE/SEASONS` (pure: holiday windows, Easter date, emoji lists, `QA/unit/seasons-unit.bas`)
++ `CORE/SEASONS-MUSIC` (glue, `SEAS_`). Packs in `ASSETS/MUSIC/SEASONS/<HOLIDAY>/<YEAR>/`
+(`SEASONAL_MUSIC_DIR` moves it). `SEAS_active%` = `SEASONAL_MUSIC` (turned on) or
+`SEAS_auto_on%` (`SEASONAL_MUSIC_AUTO`, `MUSIC_ENABLED`, a holiday in season, not
+`SEASONAL_MUSIC_SKIP` = "CHRISTMAS 2026"). Hooks: `MUSIC_play_random` and `MUSIC_prev_track`
+try `SEAS_play_random%` / `SEAS_prev%` first. The menu bar chip (`SEAS_CHIP_X/W`, laid out in
+`MENUBAR_update_bar_geometry` left of the last root, drawn by `SEAS_chip_draw`, clicked in
+`MENUBAR_handle_click`) shows an emoji from `ASSETS/EMOJI` (`QB64_GJ_LIB/EMOJI`) or the short
+name. Actions 2920-2925 + rows 2930-2999 (`SEAS_command`). AUDIO > SEASONS is one flyout:
+the menus have one flyout level, so the rows are "HOLIDAY YEAR". Dump line `SEAS`;
+DRAW_TODAY=YYYY-MM-DD fakes the date. QA `seasonal-music.sh`.

@@ -1,0 +1,155 @@
+''
+' DRAW - CORE/SEASONS.BM - the holidays' dates, labels and emoji (see SEASONS.BI)
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' A day number for comparing dates (days since 1 March of year 0; only the
+' differences matter).
+FUNCTION SEAS_day& (y AS LONG, m AS LONG, d AS LONG)
+    DIM yy AS LONG, mm AS LONG
+    yy = y: mm = m
+    IF mm <= 2 THEN yy = yy - 1: mm = mm + 12
+    SEAS_day& = 365 * yy + yy \ 4 - yy \ 100 + yy \ 400 + (153 * (mm - 3) + 2) \ 5 + d - 1
+END FUNCTION
+
+''
+' Easter Sunday of year y (Gregorian, the anonymous algorithm) as month * 100 + day.
+FUNCTION SEAS_easter& (y AS LONG)
+    DIM a AS LONG, b AS LONG, c AS LONG, d AS LONG, e AS LONG, f AS LONG, g AS LONG
+    DIM h AS LONG, i AS LONG, k AS LONG, l AS LONG, m AS LONG, mo AS LONG, dy AS LONG
+    a = y MOD 19: b = y \ 100: c = y MOD 100
+    d = b \ 4: e = b MOD 4: f = (b + 8) \ 25: g = (b - f + 1) \ 3
+    h = (19 * a + b - d - g + 15) MOD 30
+    i = c \ 4: k = c MOD 4
+    l = (32 + 2 * e + 2 * i - h - k) MOD 7
+    m = (a + 11 * h + 22 * l) \ 451
+    mo = (h + l - 7 * m + 114) \ 31
+    dy = ((h + l - 7 * m + 114) MOD 31) + 1
+    SEAS_easter& = mo * 100 + dy
+END FUNCTION
+
+''
+' Holiday hol's season in year y as day numbers d1 - d2 (SEAS_day&). FALSE for a
+' holiday with no dates.
+FUNCTION SEAS_window% (hol AS STRING, y AS LONG, d1 AS LONG, d2 AS LONG)
+    DIM e AS LONG
+    SEAS_window% = -1
+    SELECT CASE UCASE$(hol)
+        CASE "CHRISTMAS": d1 = SEAS_day&(y, 12, 1): d2 = SEAS_day&(y, 12, 31)
+        CASE "EASTER"
+            e = SEAS_easter&(y)
+            d2 = SEAS_day&(y, e \ 100, e MOD 100)
+            d1 = d2 - 14: d2 = d2 + 1
+        CASE "VALENTINES": d1 = SEAS_day&(y, 2, 1): d2 = SEAS_day&(y, 2, 14)
+        CASE "JULY4TH": d1 = SEAS_day&(y, 6, 28): d2 = SEAS_day&(y, 7, 5)
+        CASE "HALLOWEEN": d1 = SEAS_day&(y, 10, 1): d2 = SEAS_day&(y, 10, 31)
+        CASE ELSE: SEAS_window% = 0
+    END SELECT
+END FUNCTION
+
+''
+' TRUE when the date is in holiday hol's season.
+FUNCTION SEAS_in_season% (hol AS STRING, y AS LONG, m AS LONG, d AS LONG)
+    DIM d1 AS LONG, d2 AS LONG, t AS LONG
+    IF SEAS_window%(hol, y, d1, d2) = 0 THEN EXIT FUNCTION
+    t = SEAS_day&(y, m, d)
+    SEAS_in_season% = (t >= d1 _ANDALSO t <= d2)
+END FUNCTION
+
+''
+' Word n (1-based) of the space-separated list s; "" past the end.
+FUNCTION SEAS_word$ (s AS STRING, n AS INTEGER)
+    DIM p AS LONG, q AS LONG, i AS INTEGER
+    p = 1
+    FOR i = 1 TO n
+        DO WHILE MID$(s, p, 1) = " ": p = p + 1: LOOP
+        IF p > LEN(s) THEN EXIT FUNCTION
+        q = INSTR(p, s, " "): IF q = 0 THEN q = LEN(s) + 1
+        IF i = n THEN SEAS_word$ = MID$(s, p, q - p): EXIT FUNCTION
+        p = q
+    NEXT i
+END FUNCTION
+
+''
+' The holiday in season on the date, "" for none.
+FUNCTION SEAS_current$ (y AS LONG, m AS LONG, d AS LONG)
+    DIM i AS INTEGER, h AS STRING
+    DO
+        i = i + 1: h = SEAS_word$(SEAS_KNOWN, i)
+        IF LEN(h) = 0 THEN EXIT DO
+        IF SEAS_in_season%(h, y, m, d) THEN SEAS_current$ = h: EXIT FUNCTION
+    LOOP
+END FUNCTION
+
+''
+' The holiday in season on the date, or else the next one to start.
+FUNCTION SEAS_next$ (y AS LONG, m AS LONG, d AS LONG)
+    DIM i AS INTEGER, h AS STRING, best AS STRING, bestD AS LONG, d1 AS LONG, d2 AS LONG, t AS LONG, yy AS LONG
+    best = SEAS_current$(y, m, d)
+    IF LEN(best) THEN SEAS_next$ = best: EXIT FUNCTION
+    t = SEAS_day&(y, m, d): bestD = t + 9999
+    DO
+        i = i + 1: h = SEAS_word$(SEAS_KNOWN, i)
+        IF LEN(h) = 0 THEN EXIT DO
+        FOR yy = y TO y + 1
+            IF SEAS_window%(h, yy, d1, d2) THEN
+                IF d1 > t _ANDALSO d1 < bestD THEN bestD = d1: best = h
+            END IF
+        NEXT yy
+    LOOP
+    SEAS_next$ = best
+END FUNCTION
+
+''
+' How holiday hol is named in the menus ("JULY4TH" -> "JULY 4TH").
+FUNCTION SEAS_label$ (hol AS STRING)
+    SELECT CASE UCASE$(hol)
+        CASE "JULY4TH": SEAS_label$ = "JULY 4TH"
+        CASE "VALENTINES": SEAS_label$ = "VALENTINE'S DAY"
+        CASE ELSE: SEAS_label$ = UCASE$(hol)
+    END SELECT
+END FUNCTION
+
+''
+' The menu bar's text for holiday hol when none of its emoji has a picture.
+FUNCTION SEAS_short$ (hol AS STRING)
+    SELECT CASE UCASE$(hol)
+        CASE "CHRISTMAS": SEAS_short$ = "XMAS"
+        CASE "VALENTINES": SEAS_short$ = "VDAY"
+        CASE "JULY4TH": SEAS_short$ = "JULY 4"
+        CASE "HALLOWEEN": SEAS_short$ = "BOO"
+        CASE ELSE: SEAS_short$ = UCASE$(hol)
+    END SELECT
+END FUNCTION
+
+''
+' Holiday hol's emoji, space-separated codepoint keys (QB64_GJ_LIB/EMOJI): the
+' menu bar shows one of them at random.
+FUNCTION SEAS_emoji_list$ (hol AS STRING)
+    SELECT CASE UCASE$(hol)
+        CASE "CHRISTMAS": SEAS_emoji_list$ = "1F384 26C4 2744 1F385 1F381" '   tree snowman snowflake santa gift
+        CASE "EASTER": SEAS_emoji_list$ = "1F423 1F95A 1F430 1F337" '          chick egg rabbit tulip
+        CASE "VALENTINES": SEAS_emoji_list$ = "2764 1F498 1F49D 1F339" '      heart heart+arrow heart+ribbon rose
+        CASE "JULY4TH": SEAS_emoji_list$ = "1F386 1F387 1F1FA-1F1F8 1F5FD" '   fireworks sparkler flag liberty
+        CASE "HALLOWEEN": SEAS_emoji_list$ = "1F383 1F47B 1F987 1F577" '       pumpkin ghost bat spider
+    END SELECT
+END FUNCTION
+
+''
+' The date "YYYY-MM-DD" (or DATE$'s "MM-DD-YYYY") as y, m, d. FALSE when it is not one.
+FUNCTION SEAS_parse_date% (s AS STRING, y AS LONG, m AS LONG, d AS LONG)
+    DIM t AS STRING
+    t = _TRIM$(s)
+    IF LEN(t) <> 10 THEN EXIT FUNCTION
+    IF MID$(t, 5, 1) = "-" _ANDALSO MID$(t, 8, 1) = "-" THEN
+        y = VAL(LEFT$(t, 4)): m = VAL(MID$(t, 6, 2)): d = VAL(RIGHT$(t, 2))
+    ELSEIF MID$(t, 3, 1) = "-" _ANDALSO MID$(t, 6, 1) = "-" THEN
+        m = VAL(LEFT$(t, 2)): d = VAL(MID$(t, 4, 2)): y = VAL(RIGHT$(t, 4))
+    ELSE
+        EXIT FUNCTION
+    END IF
+    SEAS_parse_date% = (y > 0 _ANDALSO m >= 1 _ANDALSO m <= 12 _ANDALSO d >= 1 _ANDALSO d <= 31)
+END FUNCTION

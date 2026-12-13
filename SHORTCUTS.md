@@ -1092,7 +1092,7 @@ PERIOD, PHASE / SEED. Actions 2620-2658; Move Brush → Apply as Clip 2594.
 | `{` | Previous track |
 | `*` | Play a random track |
 
-Everything else is in the **Audio** menu: Sound FX toggle/volume/mute, Music toggle/volume/mute, Random Track (per format), Explore Music, Now Playing. MIDI plays via OPL3 FM or a custom `.sf2` (Settings → Audio → MIDI Soundfont).
+Everything else is in the **Audio** menu: Sound FX toggle/volume/mute, Music toggle/volume/mute, Seasonal Music + the SEASONS playlist, Random Track (per format), Explore Music, Now Playing. A click on the holiday emoji left of **Audio** in the menu bar turns seasonal music on / off. MIDI plays via OPL3 FM or a custom `.sf2` (Settings → Audio → MIDI Soundfont).
 
 ---
 
