@@ -35,6 +35,9 @@ DIM SHARED SYSE_FIX_W AS LONG, SYSE_FIX_H AS LONG
 REDIM SHARED SYSE_FIXF(0) AS _BYTE
 REDIM SHARED SYSE_FIXV(0) AS _UNSIGNED LONG
 
+' the layers under the stroke's layer as they look, kept for the stroke (SYSE_behind&)
+DIM SHARED SYSE_BEH_IMG AS LONG, SYSE_BEH_KEY AS LONG, SYSE_BEH_LI AS INTEGER, SYSE_BEH_OK AS INTEGER
+
 ' SHOW CLASHES: the cells (index = row * cols + col) of the composite that break
 ' the rules; stale after the scene was redrawn
 DIM SHARED SYSE_CLASH_N AS LONG, SYSE_CLASH_COLS AS LONG

@@ -10,6 +10,12 @@
 #   3. --new zx with the rules ON: the same three strokes - each stroke's cells
 #      are fixed up as it lands, so nothing clashes.
 #   4. View > SYSTEM CLASHES off: the count drops to 0 and the config says so.
+#   5. a config background the ZX lacks (DEFAULT_LAYER_BG_COLOR, Rick's dark blue):
+#      the new page starts on the palette's nearest colour, so a blank page has no
+#      clash (it had every cell); strokes on it count that paper as a colour; on a
+#      new layer above it the clear pixels show the paper and still count.
+#   6. a palette chip dragged onto the apron: the border (BORDER_PEN) of a system
+#      picture; the apron colour (CANVAS_APRON_COLOR) of any other picture.
 # Dumps: SYSC clashes stale show (CORE/SYSRULES-EDIT); SYSD ... (CORE/SYSRULES-DOC).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
@@ -68,6 +74,41 @@ dk_park; se_read
 key question; wait_for 0.5 "Command palette"; type_text "System Clashes"; wait_for 0.3 "Filter"; key Return; wait_for 0.6 "toggled back"
 dk_park; se_read
 [[ "$C_SHOW" == 1 && "${C_N:-0}" -gt 0 ]] && pass "SYSTEM CLASHES on again: $C_N cells" || fail "clashes on again: $(se_s)"
+assert_no_crash
+
+# -- 5. an opaque background the system lacks ------------------------------------------------
+se_launch --new zx --option DEFAULT_LAYER_BG_COLOR=2D2A96FF
+[[ "$C_N" == 0 ]] && pass "a blank ZX page on a config BG the ZX lacks: no clash (the fill is snapped)" || fail "blank page: $(se_s)"
+three_strokes
+[[ "$C_N" == 0 ]] && pass "strokes on the paper keep the rules (paper + ink in a cell)" || fail "on the paper: $(se_s)"
+key question; wait_for 0.5 "Command palette"; type_text "New Layer"; wait_for 0.3 "Filter"; key Return; wait_for 0.6 "new layer"
+dk_park
+canvas_focus b; wait_for 0.3 "Brush"
+chip 6; drag $(( CANVAS_CX - 60 )) $(( CANVAS_CY + 20 )) $(( CANVAS_CX + 60 )) $(( CANVAS_CY + 20 )); wait_for 0.4 "stroke on the new layer"
+chip 3; drag $(( CANVAS_CX - 60 )) $(( CANVAS_CY + 22 )) $(( CANVAS_CX + 60 )) $(( CANVAS_CY + 22 )); wait_for 0.4 "second colour on the new layer"
+dk_park; se_read
+[[ "$C_N" == 0 ]] && pass "on a layer above: two inks over the paper behind - kept to the rules" || fail "layer above: $(se_s)"
+screenshot "system-rules-layer-above"
+assert_no_crash
+
+# -- 6. a palette chip dropped on the apron -------------------------------------------------------
+# zoomed out, the apron is all round the canvas: 16 px left of its left edge
+apron_x() { local z; read -r _ z _ <<< "$(grep -m1 '^VIEW ' "$DK_DUMP")"; AX=$(( CANVAS_CX - 256 * ${z:-100} / 200 - 16 )); }
+drop_chip() { local cx=$(( 16 + $1 * (PAL_CHIP_W + 1) + PAL_CHIP_W / 2 )) cy=$(( PAL_STRIP_Y + 1 + PAL_CHIP_H / 2 ))
+    drag $cx $cy $AX $CANVAS_CY; wait_for 0.6 "chip $1 on the apron"; dk_park; se_read
+    read -r _ _ _ _ _ _ Y_BORDER Y_APRON _ <<< "$(grep -m1 '^SYSD ' "$DK_DUMP")"; }
+se_launch --new zx
+key ctrl+minus; wait_for 0.4 "zoom out"; key ctrl+minus; wait_for 0.4 "zoom out"; dk_park; se_read; apron_x
+drop_chip 2
+[[ "$Y_BORDER" == 2 ]] && pass "a chip dropped on the apron: the ZX border = entry 2 (apron #$Y_APRON)" || fail "border after the drop: pen '$Y_BORDER' apron '$Y_APRON' (dropped at x $AX)"
+screenshot "system-rules-border-drop"
+se_launch --new vga
+key ctrl+minus; wait_for 0.4 "zoom out"; key ctrl+minus; wait_for 0.4 "zoom out"; dk_park; se_read
+read -r _ _ _ _ _ _ _ A0 _ <<< "$(grep -m1 '^SYSD ' "$DK_DUMP")"
+read -r _ z _ <<< "$(grep -m1 '^VIEW ' "$DK_DUMP")"; read -r _ cw _ <<< "$(grep -m1 '^CANVAS ' "$DK_DUMP")"
+AX=$(( CANVAS_CX - ${cw:-320} * ${z:-100} / 200 - 16 ))
+drop_chip 4
+[[ -n "$Y_APRON" && "$Y_APRON" != "$A0" ]] && pass "on a picture without a system: the apron colour changes ($A0 -> $Y_APRON)" || fail "apron after the drop: '$A0' -> '$Y_APRON' (dropped at x $AX)"
 assert_no_crash
 
 draw_quit; draw_settle

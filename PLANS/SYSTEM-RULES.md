@@ -353,9 +353,19 @@ The field kit (an artifact with screenshots) asks these; the numbering matches i
    layers after the scene was redrawn (at most 4x a second while a button is held) and
    outlines the cells with a colour the palette lacks or that break the rule, in
    `PANEL_warning_fg`, after the scene cache, clipped to the work area. QA
-   `system-rules-enforce.sh`, dump line `SYSC clashes stale show`. Not yet: transparent
-   pixels count as no colour (a real ZX cell always has its paper) - MAKE LEGAL (step 4)
-   is where a blank cell would take the BG pen.
+   `system-rules-enforce.sh`, dump line `SYSC clashes stale show`.
+   **Clear pixels (Rick 2026-12-13, "go with what you suggested"):** a cell counts the
+   colours you see. A clear pixel of a layer shows what is behind it (the layers under it,
+   kept for the stroke in `SYSE_behind&`, else the paper = `BG_PEN`, else no colour) and
+   that colour counts, but it is never copied up: the fix-up recolours only the layer's own
+   pixels and the colours behind go to the engine as stroke pixels (never the one
+   replaced). A half-clear pixel (soft edge, gradient to clear) is blended over what is
+   behind and snapped. SHOW CLASHES counts clear-all-the-way-down as the paper. NEW IMAGE:
+   a system document's background fill is the `BG_PEN`, else the palette's nearest to the
+   fill asked for (`SYSE_new_doc_bg` - a config BG the ZX lacks made every cell a clash).
+   The apron colour by drag + drop: a palette strip chip dropped on the apron sets
+   `BORDER_PEN` (system picture) or `CANVAS_APRON_COLOR` (any other; saved) -
+   `SYSE_strip_drag_tick`, named in the chip's tooltip.
 4. MAKE LEGAL dialog (on import, on turning rules on with clashes, Image menu).
 5. PALETTE systems: CPC, Atari ST, Amiga, Game Boy (colour counts, hardware levels).
 6. SUBPAL systems: NES, Genesis.
