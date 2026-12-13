@@ -9,8 +9,11 @@ picture shows as text instead (its name, or the holiday's short name in the menu
     1F384 christmas tree.png
     1F1FA-1F1F8 flag usa.png      (a sequence: codepoints joined by "-")
 
-**Size:** the menu bar draws them 10 x 10 (draw them at 10 x 10; larger pictures
-are scaled down to fit). Transparent background.
+**Size:** up to 10 x 10, transparent background. The menu bar draws each at its own
+pixel size, centred in a 10 px box (a 10 x 8 flag stays 10 x 8); only a picture
+taller than 10 is scaled down to fit.
+
+`SEASONAL-EMOJIS.DRAW` is the source drawing they were exported from.
 
 ## The holiday emoji (the menu bar picks one at random each run)
 
