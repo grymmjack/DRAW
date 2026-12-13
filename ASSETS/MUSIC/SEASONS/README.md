@@ -26,3 +26,15 @@ Any music DRAW plays works: wav, ogg, mp3, flac, qoa, mod / s3m / xm / it, mid.
 
 Settings > Audio has the same switches. `SEASONAL_MUSIC_DIR` in DRAW.cfg moves
 the folder.
+
+## Making a pack
+
+Each year's folder has its own README listing what is in it. The packs so far
+were made with [soundmon](https://github.com/grymmjack/soundmon)'s season tool:
+public-domain carols arranged anew, chip music, original songs and
+instrumentals, rated in a browser page, and the picks copied here:
+
+    tools/season.py christmas --year 2026 --server <gpu box> all promote
+
+Another holiday is another recipe (`seasons/<holiday>.json` in soundmon); see
+soundmon's README, *Holiday music packs*.
