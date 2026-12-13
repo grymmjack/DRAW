@@ -302,6 +302,36 @@ The field kit (an artifact with screenshots) asks these; the numbering matches i
   (click = rules on / off), the system in the title, and FOLLOW THE RULES + the rules
   in words in the NEW IMAGE dialog (5.3a).
 
+## 8a. Rick's answers (2026-12-13)
+
+| | Answer |
+|---|---|
+| D1 | **Both:** the `[SYSTEM]` chip turns the rules on / off per document; on = fix up as you draw, and SHOW CLASHES outlines what breaks them |
+| D2 | **Least colour error** for making a cell legal |
+| D3 | **Enforce per layer, check the composite**; export makes it legal |
+| D4 | **Anti-aliasing off, snap the rest** (opacity, blends, effects) to the palette |
+| D5 | **All of them:** ZX, C=64 hires + multi, MSX, VIC-20, CPC, Amiga, NES, Atari ST, Game Boy, Genesis, Apple ][ hires |
+| D6 | **Ask, with a preview** (the MAKE LEGAL dialog) |
+| D7 | **On the canvas:** "just change the apron color for the border" - the system's border colour is the apron (`CFG.CANVAS_APRON_COLOR`'s area) while the document shows; aspect in the Preview |
+| D8 | **All:** ZX .scr + .tap, C=64 Koala + Art Studio + .prg, MSX .sc2, Atari ST .pi1, CPC .scr |
+| D9 | **Menu bar chip** (+ the title + NEW IMAGE, 5.3a) |
+
+## 8b. Build order
+
+1. `CORE/SYSRULES` pure (`SYSR_`): rule keys, cell check, stroke fix-up (5.2), make
+   legal by least error; unit test `QA/unit/sysrules-unit.bas`. CELL systems first: ZX,
+   C=64 hires / multi, MSX, VIC-20.
+2. Document state: the system + rules on / off + BG / BORDER / AUX, kept in the `.draw`;
+   the `.nip` rule keys; the `[SYSTEM]` chip, the title, the apron as border; NEW IMAGE's
+   rules text + FOLLOW THE RULES.
+3. Enforcement at the stroke's commit + live; anti-aliasing off and colours snapped;
+   SHOW CLASHES on the composite.
+4. MAKE LEGAL dialog (on import, on turning rules on with clashes, Image menu).
+5. PALETTE systems: CPC, Atari ST, Amiga, Game Boy (colour counts, hardware levels).
+6. SUBPAL systems: NES, Genesis.
+7. Apple ][ hires (byte palette bit, fringing).
+8. Exports: ZX .scr / .tap, C=64 Koala / Art Studio / .prg, MSX .sc2, ST .pi1, CPC .scr.
+
 ## 9. Prototype (2026-12-13)
 
 A Python prototype of the CELL rule and make-legal (scratch, not DRAW code) ran on

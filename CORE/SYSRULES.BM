@@ -1,0 +1,446 @@
+''
+' DRAW - CORE/SYSRULES.BM - see CORE/SYSRULES.BI. Pure: no DRAW globals.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' -----------------------------------------------------------------------------
+' Masks: 256 characters, "1" = palette entry in the set
+' -----------------------------------------------------------------------------
+
+FUNCTION SYSR_mask_all$ ()
+    SYSR_mask_all$ = STRING$(256, "1")
+END FUNCTION
+
+FUNCTION SYSR_mask_none$ ()
+    SYSR_mask_none$ = STRING$(256, "0")
+END FUNCTION
+
+FUNCTION SYSR_in_mask% (m AS STRING, c AS INTEGER)
+    IF c >= 0 _ANDALSO c < 256 _ANDALSO c < LEN(m) THEN SYSR_in_mask% = (MID$(m, c + 1, 1) = "1")
+END FUNCTION
+
+SUB SYSR_mask_set (m AS STRING, c AS INTEGER, onOff AS INTEGER)
+    IF c < 0 _ORELSE c > 255 _ORELSE c >= LEN(m) THEN EXIT SUB
+    MID$(m, c + 1, 1) = _IIF(onOff, "1", "0")
+END SUB
+
+''
+' "0-7", "1-15", "0,2,4-6" -> a mask. Blank = all.
+FUNCTION SYSR_mask_list$ (v AS STRING)
+    DIM m AS STRING, t AS STRING, part AS STRING, p AS LONG, q AS LONG, d AS LONG
+    DIM a AS INTEGER, b AS INTEGER, i AS INTEGER
+    t = _TRIM$(v)
+    IF LEN(t) = 0 THEN SYSR_mask_list$ = SYSR_mask_all$: EXIT FUNCTION
+    m = SYSR_mask_none$
+    p = 1
+    DO WHILE p <= LEN(t)
+        q = INSTR(p, t, ","): IF q = 0 THEN q = LEN(t) + 1
+        part = _TRIM$(MID$(t, p, q - p))
+        d = INSTR(part, "-")
+        IF LEN(part) THEN
+            IF d > 1 THEN
+                a = VAL(LEFT$(part, d - 1)): b = VAL(MID$(part, d + 1))
+            ELSE
+                a = VAL(part): b = a
+            END IF
+            IF a > b THEN SWAP a, b
+            FOR i = _MAX(a, 0) TO _MIN(b, 255): SYSR_mask_set m, i, -1: NEXT i
+        END IF
+        p = q + 1
+    LOOP
+    SYSR_mask_list$ = m
+END FUNCTION
+
+''
+' A mask as a list: "0-7", "1-15", "0, 2, 4-6". "" = none.
+FUNCTION SYSR_mask_text$ (m AS STRING)
+    DIM i AS INTEGER, j AS INTEGER, r AS STRING
+    i = 0
+    DO WHILE i < 256
+        IF SYSR_in_mask%(m, i) THEN
+            j = i
+            DO WHILE j < 255 _ANDALSO SYSR_in_mask%(m, j + 1): j = j + 1: LOOP
+            IF LEN(r) THEN r = r + ", "
+            r = r + _TRIM$(STR$(i))
+            IF j > i THEN r = r + "-" + _TRIM$(STR$(j))
+            i = j + 1
+        ELSE
+            i = i + 1
+        END IF
+    LOOP
+    SYSR_mask_text$ = r
+END FUNCTION
+
+' -----------------------------------------------------------------------------
+' Rule sets
+' -----------------------------------------------------------------------------
+
+SUB SYSR_rules_clear (r AS SYSR_RULES)
+    r.kind = SYSR_KIND_NONE
+    r.cellW = 8: r.cellH = 8: r.own = 2
+    r.pens = SYSR_mask_all$
+    r.bright = 0
+    r.sharedList = ""
+END SUB
+
+''
+' One preset key into r. TRUE when the key is a rule key.
+FUNCTION SYSR_rules_key% (r AS SYSR_RULES, k AS STRING, v AS STRING)
+    DIM t AS STRING, x AS LONG
+    t = UCASE$(_TRIM$(v))
+    SYSR_rules_key% = -1
+    SELECT CASE UCASE$(_TRIM$(k))
+        CASE "CELL"
+            x = INSTR(t, "X")
+            IF x > 1 THEN
+                r.cellW = _MAX(1, VAL(LEFT$(t, x - 1))): r.cellH = _MAX(1, VAL(MID$(t, x + 1)))
+                r.kind = SYSR_KIND_CELL
+            END IF
+        CASE "CELL_COLORS": r.own = _MAX(0, VAL(t))
+        CASE "CELL_PENS": r.pens = SYSR_mask_list$(t)
+        CASE "BRIGHT": r.bright = _MAX(0, VAL(t))
+        CASE "SHARED": r.sharedList = t
+        CASE ELSE: SYSR_rules_key% = 0
+    END SELECT
+END FUNCTION
+
+''
+' TRUE when the rule set has screen-wide colour nm ("BG", "BORDER", "AUX").
+FUNCTION SYSR_has_shared% (r AS SYSR_RULES, nm AS STRING)
+    SYSR_has_shared% = INSTR("," + _TRIM$(r.sharedList) + ",", "," + UCASE$(nm) + ",") > 0
+END FUNCTION
+
+''
+' The rules in words (sentence case - the draw site uppercases), for the NEW
+' IMAGE dialog and the chip's tooltip.
+FUNCTION SYSR_rules_text$ (r AS SYSR_RULES)
+    DIM s AS STRING, pl AS STRING
+    IF r.kind = SYSR_KIND_NONE THEN SYSR_rules_text$ = "No colour rules.": EXIT FUNCTION
+    s = _TRIM$(STR$(r.cellW)) + " x " + _TRIM$(STR$(r.cellH)) + " cells, "
+    s = s + _TRIM$(STR$(r.own)) + " color" + _IIF(r.own = 1, "", "s") + " each"
+    pl = SYSR_mask_text$(r.pens)
+    IF r.pens <> SYSR_mask_all$ THEN s = s + " (colors " + pl + ")"
+    s = s + "."
+    IF r.bright THEN s = s + " A cell's colors are all bright or all not (black is either)."
+    IF LEN(_TRIM$(r.sharedList)) THEN s = s + " Every cell may also use the screen's " + SYSR_shared_words$(r.sharedList) + "."
+    SYSR_rules_text$ = s
+END FUNCTION
+
+FUNCTION SYSR_shared_words$ (sh AS STRING)
+    DIM t AS STRING, w AS STRING, p AS LONG, q AS LONG, n AS INTEGER, r AS STRING, parts AS STRING
+    t = _TRIM$(sh)
+    p = 1
+    DO WHILE p <= LEN(t)
+        q = INSTR(p, t, ","): IF q = 0 THEN q = LEN(t) + 1
+        w = _TRIM$(MID$(t, p, q - p))
+        SELECT CASE w
+            CASE "BG": w = "background"
+            CASE "BORDER": w = "border color"
+            CASE "AUX": w = "auxiliary color"
+            CASE ELSE: w = LCASE$(w)
+        END SELECT
+        IF LEN(w) THEN n = n + 1: parts = parts + CHR$(0) + w
+        p = q + 1
+    LOOP
+    ' "a", "a and b", "a, b and c"
+    DIM i AS INTEGER, k AS LONG, k2 AS LONG
+    k = 1
+    FOR i = 1 TO n
+        k2 = INSTR(k + 1, parts, CHR$(0)): IF k2 = 0 THEN k2 = LEN(parts) + 1
+        w = MID$(parts, k + 1, k2 - k - 1)
+        IF i = 1 THEN
+            r = w
+        ELSEIF i = n THEN
+            r = r + " and " + w
+        ELSE
+            r = r + ", " + w
+        END IF
+        k = k2
+    NEXT i
+    SYSR_shared_words$ = r
+END FUNCTION
+
+' -----------------------------------------------------------------------------
+' Colours
+' -----------------------------------------------------------------------------
+
+''
+' The entry that counts for c: with BRIGHT pairing, bright black is black.
+FUNCTION SYSR_canon% (r AS SYSR_RULES, c AS INTEGER)
+    IF r.bright > 0 _ANDALSO c = r.bright THEN SYSR_canon% = 0 ELSE SYSR_canon% = c
+END FUNCTION
+
+FUNCTION SYSR_is_bright% (r AS SYSR_RULES, c AS INTEGER)
+    IF r.bright > 0 THEN SYSR_is_bright% = (c >= r.bright)
+END FUNCTION
+
+''
+' c at the other brightness (n <-> n + BRIGHT).
+FUNCTION SYSR_flip% (r AS SYSR_RULES, c AS INTEGER)
+    IF r.bright <= 0 THEN SYSR_flip% = c: EXIT FUNCTION
+    IF c >= r.bright THEN SYSR_flip% = c - r.bright ELSE SYSR_flip% = c + r.bright
+END FUNCTION
+
+''
+' How far apart two colours look (weighted RGB, squared).
+FUNCTION SYSR_err& (a AS _UNSIGNED LONG, b AS _UNSIGNED LONG)
+    DIM dr AS LONG, dg AS LONG, db AS LONG
+    dr = _RED32(a) - _RED32(b): dg = _GREEN32(a) - _GREEN32(b): db = _BLUE32(a) - _BLUE32(b)
+    SYSR_err& = dr * dr * 3 + dg * dg * 4 + db * db * 2
+END FUNCTION
+
+''
+' The entry of pal(0 .. palN - 1) in mask m nearest colour col; -1 when none.
+FUNCTION SYSR_nearest% (col AS _UNSIGNED LONG, pal() AS _UNSIGNED LONG, palN AS INTEGER, m AS STRING)
+    DIM i AS INTEGER, best AS INTEGER, e AS LONG, be AS LONG
+    best = -1
+    FOR i = 0 TO palN - 1
+        IF SYSR_in_mask%(m, i) THEN
+            e = SYSR_err&(col, pal(i))
+            IF best < 0 _ORELSE e < be THEN best = i: be = e
+        END IF
+    NEXT i
+    SYSR_nearest% = best
+END FUNCTION
+
+' -----------------------------------------------------------------------------
+' Cells: cel(0 .. n - 1) palette indices, -1 = transparent; freeM = the
+' screen-wide colours' entries (always allowed, never counted)
+' -----------------------------------------------------------------------------
+
+''
+' The cell's own colours (canonical entries) as a mask; returns how many.
+FUNCTION SYSR_cell_own% (r AS SYSR_RULES, cel() AS INTEGER, n AS INTEGER, freeM AS STRING, seen AS STRING)
+    DIM i AS INTEGER, c AS INTEGER, k AS INTEGER
+    seen = SYSR_mask_none$
+    FOR i = 0 TO n - 1
+        c = SYSR_canon%(r, cel(i))
+        IF c >= 0 _ANDALSO SYSR_in_mask%(freeM, cel(i)) = 0 _ANDALSO SYSR_in_mask%(freeM, c) = 0 THEN
+            IF SYSR_in_mask%(seen, c) = 0 THEN SYSR_mask_set seen, c, -1: k = k + 1
+        END IF
+    NEXT i
+    SYSR_cell_own% = k
+END FUNCTION
+
+''
+' TRUE when the cell keeps the rules: few enough own colours, each a pen, and
+' (BRIGHT) one brightness.
+FUNCTION SYSR_cell_ok% (r AS SYSR_RULES, cel() AS INTEGER, n AS INTEGER, freeM AS STRING)
+    DIM seen AS STRING, k AS INTEGER, c AS INTEGER, br AS INTEGER
+    IF r.kind <> SYSR_KIND_CELL THEN SYSR_cell_ok% = -1: EXIT FUNCTION
+    k = SYSR_cell_own%(r, cel(), n, freeM, seen)
+    IF k > r.own THEN EXIT FUNCTION
+    br = -1
+    FOR c = 0 TO 255
+        IF SYSR_in_mask%(seen, c) THEN
+            IF SYSR_in_mask%(r.pens, c) = 0 THEN EXIT FUNCTION
+            IF r.bright > 0 _ANDALSO c > 0 THEN
+                IF br = -1 THEN
+                    br = _IIF(SYSR_is_bright%(r, c), 1, 0)
+                ELSEIF br <> _IIF(SYSR_is_bright%(r, c), 1, 0) THEN
+                    EXIT FUNCTION
+                END IF
+            END IF
+        END IF
+    NEXT c
+    SYSR_cell_ok% = -1
+END FUNCTION
+
+''
+' Make the cell keep the rules with the least visible change: of the cell's own
+' colours (or every pen when none qualifies), the set of at most r.own - with
+' one brightness - whose nearest-colour mapping changes the pixels least; every
+' pixel then takes its nearest of that set and the free colours. (Rick
+' 2026-12-13, D2: least colour error, not Multipaint's most common colours.)
+SUB SYSR_cell_legal (r AS SYSR_RULES, cel() AS INTEGER, n AS INTEGER, freeM AS STRING, pal() AS _UNSIGNED LONG, palN AS INTEGER)
+    DIM seen AS STRING, cand(255) AS INTEGER, nc AS INTEGER, c AS INTEGER, i AS INTEGER
+    DIM hist(255) AS LONG, k AS INTEGER, kk AS INTEGER, j AS INTEGER
+    DIM pick(15) AS INTEGER, best(15) AS INTEGER, nb AS INTEGER, bestE AS DOUBLE, e AS DOUBLE
+    DIM found AS INTEGER, keepM AS STRING, okB AS INTEGER, br AS INTEGER, me AS LONG, m2 AS LONG
+    IF r.kind <> SYSR_KIND_CELL THEN EXIT SUB
+    FOR i = 0 TO n - 1
+        IF cel(i) >= 0 _ANDALSO cel(i) < palN THEN hist(cel(i)) = hist(cel(i)) + 1
+    NEXT i
+    c = SYSR_cell_own%(r, cel(), n, freeM, seen)
+    FOR c = 0 TO palN - 1
+        IF SYSR_in_mask%(seen, c) _ANDALSO SYSR_in_mask%(r.pens, c) THEN cand(nc) = c: nc = nc + 1
+    NEXT c
+    IF nc = 0 THEN ' nothing of its own qualifies: any pen
+        FOR c = 0 TO palN - 1
+            IF SYSR_in_mask%(r.pens, c) _ANDALSO SYSR_in_mask%(freeM, c) = 0 _ANDALSO SYSR_canon%(r, c) = c THEN cand(nc) = c: nc = nc + 1
+        NEXT c
+    END IF
+    k = _MIN(r.own, _MIN(nc, 16))
+    ' try sets of k, then fewer, until one keeps the brightness rule
+    FOR kk = k TO 1 STEP -1
+        FOR j = 0 TO kk - 1: pick(j) = j: NEXT j
+        DO
+            okB = -1: br = -1
+            IF r.bright > 0 THEN
+                FOR j = 0 TO kk - 1
+                    c = cand(pick(j))
+                    IF c > 0 THEN
+                        IF br = -1 THEN
+                            br = _IIF(SYSR_is_bright%(r, c), 1, 0)
+                        ELSEIF br <> _IIF(SYSR_is_bright%(r, c), 1, 0) THEN
+                            okB = 0
+                        END IF
+                    END IF
+                NEXT j
+            END IF
+            IF okB THEN
+                e = 0
+                FOR c = 0 TO palN - 1
+                    IF hist(c) THEN
+                        me = -1
+                        FOR j = 0 TO kk - 1
+                            m2 = SYSR_err&(pal(c), pal(cand(pick(j))))
+                            IF me < 0 _ORELSE m2 < me THEN me = m2
+                        NEXT j
+                        FOR i = 0 TO palN - 1
+                            IF SYSR_in_mask%(freeM, i) THEN
+                                m2 = SYSR_err&(pal(c), pal(i))
+                                IF me < 0 _ORELSE m2 < me THEN me = m2
+                            END IF
+                        NEXT i
+                        e = e + hist(c) * me
+                    END IF
+                NEXT c
+                IF found = 0 _ORELSE e < bestE THEN
+                    found = -1: bestE = e: nb = kk
+                    FOR j = 0 TO kk - 1: best(j) = cand(pick(j)): NEXT j
+                END IF
+            END IF
+            ' next combination of kk out of nc
+            j = kk - 1
+            DO WHILE j >= 0 _ANDALSO pick(j) = nc - kk + j: j = j - 1: LOOP
+            IF j < 0 THEN EXIT DO
+            pick(j) = pick(j) + 1
+            FOR i = j + 1 TO kk - 1: pick(i) = pick(i - 1) + 1: NEXT i
+        LOOP
+        IF found THEN EXIT FOR
+    NEXT kk
+    keepM = freeM
+    FOR j = 0 TO nb - 1: SYSR_mask_set keepM, best(j), -1: NEXT j
+    FOR i = 0 TO n - 1
+        c = cel(i)
+        IF c >= 0 THEN
+            IF SYSR_in_mask%(keepM, c) = 0 _ANDALSO SYSR_in_mask%(keepM, SYSR_canon%(r, c)) = 0 THEN
+                IF c < palN THEN cel(i) = SYSR_nearest%(pal(c), pal(), palN, keepM)
+            END IF
+        END IF
+    NEXT i
+END SUB
+
+''
+' A stroke has just changed the cell: cur = after, bef = before, chg = TRUE
+' where the stroke wrote. Make the cell keep the rules the way Multipaint and
+' GrafX2 do (PLANS/SYSTEM-RULES.md 5.2): the stroke's colours win, and the
+' colour the stroke painted over is replaced by the stroke's colour across the
+' cell (the one it covered most first). Returns TRUE when it changed pixels the
+' stroke did not.
+FUNCTION SYSR_cell_fix% (r AS SYSR_RULES, cur() AS INTEGER, bef() AS INTEGER, chg() AS INTEGER, n AS INTEGER, freeM AS STRING, pal() AS _UNSIGNED LONG, palN AS INTEGER)
+    DIM i AS INTEGER, c AS INTEGER, tb AS INTEGER, guard AS INTEGER, k AS INTEGER
+    DIM seen AS STRING, strokeM AS STRING, cov(255) AS LONG, used(255) AS LONG
+    DIM victim AS INTEGER, repl AS INTEGER, bv AS LONG, by(255) AS LONG, othersN AS INTEGER
+    DIM keepM AS STRING, changed AS INTEGER, orig(255) AS INTEGER
+    IF r.kind <> SYSR_KIND_CELL _ORELSE n < 1 THEN EXIT FUNCTION
+    IF n > 256 THEN EXIT FUNCTION ' (cells are small; orig() holds 256)
+    FOR i = 0 TO n - 1: orig(i) = cur(i): NEXT i
+
+    ' 1. a colour that cannot be a cell's own (and is not screen-wide): its nearest pen
+    FOR i = 0 TO n - 1
+        c = cur(i)
+        IF chg(i) _ANDALSO c >= 0 _ANDALSO c < palN THEN
+            IF SYSR_in_mask%(freeM, c) = 0 _ANDALSO SYSR_in_mask%(r.pens, SYSR_canon%(r, c)) = 0 THEN
+                k = SYSR_nearest%(pal(c), pal(), palN, r.pens)
+                IF k >= 0 THEN cur(i) = k
+            END IF
+        END IF
+    NEXT i
+
+    ' 2. BRIGHT: the cell takes the stroke's brightness (black is either)
+    IF r.bright > 0 THEN
+        tb = -1
+        FOR i = 0 TO n - 1
+            c = SYSR_canon%(r, cur(i))
+            IF chg(i) _ANDALSO c > 0 _ANDALSO SYSR_in_mask%(freeM, cur(i)) = 0 THEN tb = _IIF(SYSR_is_bright%(r, c), 1, 0): EXIT FOR
+        NEXT i
+        IF tb >= 0 THEN
+            FOR i = 0 TO n - 1
+                c = SYSR_canon%(r, cur(i))
+                IF c > 0 _ANDALSO SYSR_in_mask%(freeM, cur(i)) = 0 THEN
+                    IF _IIF(SYSR_is_bright%(r, c), 1, 0) <> tb THEN cur(i) = SYSR_flip%(r, c)
+                END IF
+            NEXT i
+        END IF
+    END IF
+
+    ' 3. too many colours: replace the colour the stroke covered (most), else the
+    '    least used, until it fits
+    DO WHILE guard < 32
+        guard = guard + 1
+        IF SYSR_cell_own%(r, cur(), n, freeM, seen) <= r.own THEN EXIT DO
+        strokeM = SYSR_mask_none$
+        FOR c = 0 TO 255: cov(c) = 0: used(c) = 0: NEXT c
+        FOR i = 0 TO n - 1
+            c = SYSR_canon%(r, cur(i))
+            IF c >= 0 THEN used(c) = used(c) + 1
+            IF chg(i) _ANDALSO c >= 0 _ANDALSO SYSR_in_mask%(freeM, cur(i)) = 0 THEN SYSR_mask_set strokeM, c, -1
+        NEXT i
+        FOR i = 0 TO n - 1
+            IF chg(i) _ANDALSO bef(i) >= 0 THEN
+                c = SYSR_canon%(r, bef(i))
+                IF SYSR_in_mask%(strokeM, SYSR_canon%(r, cur(i))) THEN cov(c) = cov(c) + 1
+            END IF
+        NEXT i
+        victim = -1: bv = 0: othersN = 0
+        FOR c = 0 TO 255
+            IF SYSR_in_mask%(seen, c) _ANDALSO SYSR_in_mask%(strokeM, c) = 0 THEN
+                othersN = othersN + 1
+                IF cov(c) > bv THEN victim = c: bv = cov(c)
+            END IF
+        NEXT c
+        IF othersN = 0 THEN EXIT DO ' the stroke alone brought too many: below
+        IF victim < 0 THEN ' covered none: the least used
+            FOR c = 0 TO 255
+                IF SYSR_in_mask%(seen, c) _ANDALSO SYSR_in_mask%(strokeM, c) = 0 THEN
+                    IF victim < 0 _ORELSE used(c) < used(victim) THEN victim = c
+                END IF
+            NEXT c
+        END IF
+        ' its replacement: the stroke colour painted over it most, else its nearest kept colour
+        repl = -1
+        IF bv > 0 THEN
+            FOR c = 0 TO 255: by(c) = 0: NEXT c
+            FOR i = 0 TO n - 1
+                IF chg(i) _ANDALSO bef(i) >= 0 _ANDALSO cur(i) >= 0 THEN
+                    IF SYSR_canon%(r, bef(i)) = victim _ANDALSO SYSR_in_mask%(strokeM, SYSR_canon%(r, cur(i))) THEN by(SYSR_canon%(r, cur(i))) = by(SYSR_canon%(r, cur(i))) + 1
+                END IF
+            NEXT i
+            bv = 0
+            FOR c = 0 TO 255
+                IF by(c) > bv THEN repl = c: bv = by(c)
+            NEXT c
+        END IF
+        IF repl < 0 THEN
+            keepM = seen
+            SYSR_mask_set keepM, victim, 0
+            IF victim < palN THEN repl = SYSR_nearest%(pal(victim), pal(), palN, keepM)
+        END IF
+        IF repl < 0 THEN EXIT DO
+        FOR i = 0 TO n - 1
+            IF cur(i) >= 0 THEN
+                IF SYSR_canon%(r, cur(i)) = victim THEN cur(i) = repl
+            END IF
+        NEXT i
+    LOOP
+
+    IF SYSR_cell_ok%(r, cur(), n, freeM) = 0 THEN SYSR_cell_legal r, cur(), n, freeM, pal(), palN
+    FOR i = 0 TO n - 1
+        IF chg(i) = 0 _ANDALSO cur(i) <> orig(i) THEN changed = -1
+    NEXT i
+    SYSR_cell_fix% = changed
+END FUNCTION
