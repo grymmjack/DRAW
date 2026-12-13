@@ -11,7 +11,7 @@ Current release: v3.0.0
 
 ## New in 3.0.0
 
-Text art: TEXTMODE layers for ANSI, ASCII and PETSCII in the Text tool, and a converter that turns any picture into text art. Plus a NEW IMAGE dialog, Export Layers, and dialogs that fit the window. A walkthrough with screenshots, and everything new since 2.0.0: [docs/VERSION-3.0.0.html](docs/VERSION-3.0.0.html).
+Text art: TEXTMODE layers for ANSI, ASCII and PETSCII in the Text tool, a TEXTMODE panel with block bins, ANSIMATION export / import with RECORD TAKE, and a converter that turns any picture into text art. Plus a NEW IMAGE dialog, Export Layers, and dialogs that fit the window. A walkthrough with screenshots, and everything new since 2.0.0: [docs/VERSION-3.0.0.html](docs/VERSION-3.0.0.html).
 
 - **TEXTMODE ART** (Text tool): a TEXTMODE layer is a grid of character cells, each a character with a foreground and background colour.
   - **ANSI** (EGA colours, 9-pixel VGA cells, iCE colours), **ASCII**, and **PETSCII** (C=64 and PET palettes, screen-code typing, FREE / ONE / ECM backgrounds). Canvas presets 80x25, 80x50 and 40x25, or any size.
@@ -21,6 +21,13 @@ Text art: TEXTMODE layers for ANSI, ASCII and PETSCII in the Text tool, and a co
   - Opens `.ans .asc .nfo .diz .txt .bin`, XBIN, TundraDraw, ArtWorx, iCEDraw, PCBoard, C=64 `.seq` and Petmate `.petmate` as documents, with Browser thumbnails. Save writes the file's own format; EDIT SAUCE edits its SAUCE record; Export Selection writes the marked cells; PETSCII exports a QB64 `.bas` that redraws the screen.
   - [EDITOR...] hands the layer to an outside editor (Moebius, PabloDraw, Petmate...), with per-editor arguments (`%f` / `%U`) and environment variables.
   - Every TEXTMODE key is rebindable. Settings > TEXTMODE > ALTERNATE FKEYS moves the set keys to `Ctrl+Alt+Shift+Fn` for desktops that keep `Alt+Fn` (KDE's KWin).
+- **TEXTMODE panel** (View > Panels > TEXTMODE): every TEXTMODE control in one dock panel, in collapsible sections (GRID / COLORS / KEYS / BLOCK / BLOCKS / TAKE / FILE). Each tooltip names the control's current key, so rebinds show.
+  - **Block bins** (BLOCKS): sets of cell blocks per kind, with starter sets. Click a bin and stamp its block; + ADD keeps the marked block, + FILE... adds a text-art file; IMPORT SET... / EXPORT SET... share `.tmbk` files.
+  - **Stamp colours** (`Alt+C`): MULTI-COLOR stamps the block's own colours, SINGLE COLOR stamps it in DRAW's FG / BG, like a brush.
+- **ANSIMATION** (ANIM menu): EXPORT > ANSIMATION writes TEXTMODE frames as one animated `.ans` (with a baud rate), an asciinema `.cast`, or a QB64 `.bas` player; IMPORT ANSIMATION brings an animated `.ans` in as frames.
+- **RECORD TAKE** (ANIM > TAKE, or the panel's TAKE section): records a layer's edits with their timing, kept in the `.draw`. EXPORT TAKE plays it back as an ANSIMATION (`--export-take` on the command line); TAKE TO FRAMES makes frames to retime and touch up.
+- **Start in TEXTMODE**: `--textmode [ansi|ascii|petscii|pet]` opens a new text-art page (or a file) in the built-in TEXTMODE workspace; `--new PRESET` and `--new-set KEY=VALUE` start any new document with no dialog.
+- **Workspace hotkeys**: a workspace's `HOTKEY=` switches to it and, pressed again, back (TEXTMODE: `Ctrl+Shift+F12`). Every dialog has a title-bar [x]; unknown command-line flags are named on the console.
 - **CONVERT TO ANSI / ASCII / PETSCII** (Image or Layer menu): a picture becomes a TEXTMODE layer. OKLab shape matching for ANSI / ASCII, kaleidotron's matcher for PETSCII; live preview with zoom, pan and a B|A split; brightness, contrast, gamma, posterize, hue, saturation, sharpen; which blocks and characters to use; 62 shipped presets including Rick's kaleidotron set.
 - **NEW IMAGE dialog** (File > New, `Ctrl+N`): COMMON sizes, SYSTEMS (a picture of each machine; sets its resolution, palette and wide pixels), QB `SCREEN` modes, and your own presets. It sets frames, layers, the grid, colours, the starting tool and brush, the Text tool, a workspace, a reference image and CRT too. New zooms to fit. Its own scale, `SCALE_RATIO_NEW_IMAGE` (default 0.5).
 - **File > EXPORT LAYERS...**: every layer as its own trimmed file named after the layer, group folders, layers as seen (blend modes), sprite sheets with JSON / CSV / BAS data, presets, and `--export-layers` on the command line.
@@ -39,6 +46,9 @@ Text art: TEXTMODE layers for ANSI, ASCII and PETSCII in the Text tool, and a co
   - Typed text no longer sits on a black box when the BG colour is transparent.
   - The command palette lists the best matches first.
   - [macOS] Shift+wheel works in dialogs; the input box draws at the right size on Retina.
+  - A click or a key tap inside one slow frame is no longer lost.
+  - Files you cannot write (read-only drives, root-owned files) open.
+  - Brushes, text, gradients and flips no longer darken soft (semi-transparent) pixels.
 - `DRAW_DATA_DIR=<folder>` (environment) moves DRAW's data folder on any OS.
 - **Heads-up**: projects saved by 3.0.0 use `.draw` format v32. DRAW 2.10.0 and older can't open them.
 
