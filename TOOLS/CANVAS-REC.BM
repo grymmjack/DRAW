@@ -439,13 +439,14 @@ END FUNCTION
 
 ''
 ' QA: the viewer's geometry (it is modal: the dock dump is not written while it is
-' up) - DOCK_DUMP_PATH + ".crecv": "CRECV x y scale bw b2w btnY btn2Y frame top pw ph",
+' up) - DOCK_DUMP_PATH + ".crecv": "CRECV x y scale bw b2w btnY btn2Y frame top pw ph fps
+' typing open cbX loopY loop count forever countTyping lfX lfW tX tW fvX fvW playing plays",
 ' dialog px from the dialog's top left; the dialog at (x, y) x scale viewport px.
-SUB CREC_view_qa (ctx AS DIALOG_CTX, bw AS INTEGER, b2w AS INTEGER, btnY AS INTEGER, btn2Y AS INTEGER, fi AS INTEGER, top AS INTEGER, pw AS INTEGER, ph AS INTEGER, fps AS INTEGER, fpsEdit AS INTEGER, cbX AS INTEGER)
+SUB CREC_view_qa (ctx AS DIALOG_CTX, bw AS INTEGER, b2w AS INTEGER, btnY AS INTEGER, btn2Y AS INTEGER, fi AS INTEGER, top AS INTEGER, pw AS INTEGER, ph AS INTEGER, fps AS INTEGER, fpsEdit AS INTEGER, cbX AS INTEGER, extra AS STRING)
     DIM ff AS INTEGER, ln AS STRING
     STATIC lastLn AS STRING
     IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
-    ln = "CRECV" + STR$(ctx.x) + STR$(ctx.y) + STR$(ctx.scale) + STR$(bw) + STR$(b2w) + STR$(btnY) + STR$(btn2Y) + STR$(fi) + STR$(top) + STR$(pw) + STR$(ph) + STR$(fps) + STR$(ABS(fpsEdit)) + STR$(ABS(CFG.CANVAS_RECORDING_OPEN_EXPORT%)) + STR$(cbX)
+    ln = "CRECV" + STR$(ctx.x) + STR$(ctx.y) + STR$(ctx.scale) + STR$(bw) + STR$(b2w) + STR$(btnY) + STR$(btn2Y) + STR$(fi) + STR$(top) + STR$(pw) + STR$(ph) + STR$(fps) + STR$(ABS(fpsEdit)) + STR$(ABS(CFG.CANVAS_RECORDING_OPEN_EXPORT%)) + STR$(cbX) + extra
     IF ln = lastLn _ANDALSO _FILEEXISTS(DOCK_DUMP_PATH + ".crecv") THEN EXIT SUB ' (a test that removed it gets it again)
     lastLn = ln
     ff = FREEFILE
@@ -483,7 +484,7 @@ END FUNCTION
 ' The recording as an animated PNG: one APNG frame per frame (its changed rect,
 ' replacing what was there), fps frames a second, the last held 2 s, played once.
 ' Scaled sc x. TRUE on success, else CYCX_LAST_ERROR$.
-FUNCTION CREC_export_apng% (path AS STRING, fps AS INTEGER, sc AS INTEGER)
+FUNCTION CREC_export_apng% (path AS STRING, fps AS INTEGER, sc AS INTEGER, plays AS LONG)
     DIM f AS LONG, mw AS LONG, mh AS LONG, sq AS LONG, ff AS INTEGER, img AS LONG, sImg AS LONG, full AS LONG
     DIM fc AS STRING, z AS STRING, piece AS STRING, x AS LONG, y AS LONG, od AS LONG, m AS _MEM, raw AS STRING, row AS STRING, j AS LONG
     CREC_export_apng% = FALSE
@@ -495,7 +496,7 @@ FUNCTION CREC_export_apng% (path AS STRING, fps AS INTEGER, sc AS INTEGER)
     OPEN path FOR BINARY AS #ff
     piece = CHR$(137) + "PNG" + CHR$(13) + CHR$(10) + CHR$(26) + CHR$(10)
     piece = piece + PNG_make_chunk$("IHDR", PNG_uint32_be$(mw * sc) + PNG_uint32_be$(mh * sc) + CHR$(8) + CHR$(6) + CHR$(0) + CHR$(0) + CHR$(0))
-    piece = piece + PNG_make_chunk$("acTL", PNG_uint32_be$(CREC.n) + PNG_uint32_be$(1))
+    piece = piece + PNG_make_chunk$("acTL", PNG_uint32_be$(CREC.n) + PNG_uint32_be$(plays)) ' (plays: 0 = forever)
     PUT #ff, , piece
     FOR f = 1 TO CREC.n
         IF f = 1 _ORELSE CREC_CW(f) <> CREC_CW(f - 1) _ORELSE CREC_CH(f) <> CREC_CH(f - 1) THEN
@@ -580,7 +581,7 @@ END FUNCTION
 ' frame by frame as their changed rects; a picture with transparent pixels goes
 ' whole each frame (a GIF rect cannot make a pixel transparent again). Scaled
 ' sc x. TRUE on success, else CYCX_LAST_ERROR$.
-FUNCTION CREC_export_gif% (path AS STRING, fps AS INTEGER, sc AS INTEGER)
+FUNCTION CREC_export_gif% (path AS STRING, fps AS INTEGER, sc AS INTEGER, plays AS LONG)
     DIM hist(0 TO 32767) AS LONG, sR(0 TO 32767) AS DOUBLE, sG(0 TO 32767) AS DOUBLE, sB(0 TO 32767) AS DOUBLE, mcMap(0 TO 32767) AS INTEGER
     DIM f AS LONG, mw AS LONG, mh AS LONG, img AS LONG, m AS _MEM, j AS LONG, i AS LONG, v AS _UNSIGNED LONG, b AS LONG
     DIM hasT AS INTEGER, exact AS INTEGER, nCol AS INTEGER, transIdx AS INTEGER, bits AS INTEGER, minCode AS INTEGER, e AS INTEGER
@@ -639,6 +640,8 @@ FUNCTION CREC_export_gif% (path AS STRING, fps AS INTEGER, sc AS INTEGER)
     ff = FREEFILE
     OPEN path FOR BINARY AS #ff
     piece = "GIF89a" + GIF_le16$(mw * sc) + GIF_le16$(mh * sc) + CHR$(&H80 OR &H70 OR (bits - 1)) + CHR$(_MAX(transIdx, 0)) + CHR$(0) + gct
+    ' the loop: NETSCAPE2.0's count is the plays AFTER the first (0 = forever); none = once
+    IF plays <> 1 THEN piece = piece + CHR$(&H21) + CHR$(&HFF) + CHR$(11) + "NETSCAPE2.0" + CHR$(3) + CHR$(1) + GIF_le16$(_IIF(plays < 1, 0, _MIN(plays - 1, 65535))) + CHR$(0)
     PUT #ff, , piece
     img = 0
     FOR f = 1 TO CREC.n
@@ -676,6 +679,19 @@ FUNCTION CREC_png_name$ (path AS STRING, f AS LONG)
     DIM digits AS INTEGER
     digits = _MAX(4, LEN(_TRIM$(STR$(CREC.n))))
     CREC_png_name$ = ANIM_path_base$(path) + "_" + RIGHT$(STRING$(digits, "0") + _TRIM$(STR$(f)), digits) + ".png"
+END FUNCTION
+
+''
+' How many times an exported APNG / GIF plays, from the viewer's LOOP row (DRAW.cfg):
+' 1 = once (LOOP off), 0 = forever, else LOOP's count.
+FUNCTION CREC_cfg_plays& ()
+    IF CFG.CANVAS_RECORDING_LOOP% = 0 THEN
+        CREC_cfg_plays& = 1
+    ELSEIF CFG.CANVAS_RECORDING_LOOP_FOREVER% THEN
+        CREC_cfg_plays& = 0
+    ELSE
+        CREC_cfg_plays& = _MAX(1, _MIN(CREC_LOOP_MAX, CFG.CANVAS_RECORDING_LOOP_COUNT%))
+    END IF
 END FUNCTION
 
 ''
@@ -818,27 +834,57 @@ END SUB
 
 ''
 ' fps kept to the viewer's range, 1 .. CREC_FPS_MAX.
-FUNCTION CREC_fps_clamp% (v AS LONG)
+FUNCTION CREC_num_clamp% (v AS LONG, maxV AS INTEGER)
     IF v < 1 THEN
-        CREC_fps_clamp% = 1
-    ELSEIF v > CREC_FPS_MAX THEN
-        CREC_fps_clamp% = CREC_FPS_MAX
+        CREC_num_clamp% = 1
+    ELSEIF v > maxV THEN
+        CREC_num_clamp% = maxV
     ELSE
-        CREC_fps_clamp% = v
+        CREC_num_clamp% = v
     END IF
 END FUNCTION
 
 ''
-' The rate typed into the FPS field (digits), kept to the range; was when nothing was typed.
-FUNCTION CREC_fps_typed% (typed AS STRING, was AS INTEGER)
-    IF LEN(typed) = 0 THEN CREC_fps_typed% = was ELSE CREC_fps_typed% = CREC_fps_clamp%(VAL(typed))
+' The number typed into a viewer field (digits), kept to 1 - maxV; was when nothing was typed.
+FUNCTION CREC_num_typed% (typed AS STRING, was AS INTEGER, maxV AS INTEGER)
+    IF LEN(typed) = 0 THEN CREC_num_typed% = was ELSE CREC_num_typed% = CREC_num_clamp%(VAL(typed), maxV)
 END FUNCTION
+
+''
+' A key for the viewer field being typed in (FPS / the LOOP count): digits (the first
+' replaces the number, 3 at most), Backspace, Enter takes it, Esc leaves it, Up / Down step.
+' v = the field's number, 1 - maxV; editing goes FALSE when Enter / Esc ends the typing.
+SUB CREC_field_key (k AS LONG, buf AS STRING, fresh AS INTEGER, v AS INTEGER, maxV AS INTEGER, editing AS INTEGER)
+    SELECT CASE k
+        CASE 48 TO 57
+            IF fresh THEN buf = "": fresh = FALSE
+            IF LEN(buf) < 3 THEN buf = buf + CHR$(k)
+        CASE 8: fresh = FALSE: IF LEN(buf) > 0 THEN buf = LEFT$(buf, LEN(buf) - 1)
+        CASE 13: v = CREC_num_typed%(buf, v, maxV): editing = FALSE
+        CASE 27: editing = FALSE
+        CASE 18432: v = CREC_num_clamp%(v + 1, maxV): buf = _TRIM$(STR$(v)): fresh = TRUE ' Up
+        CASE 20480: v = CREC_num_clamp%(v - 1, maxV): buf = _TRIM$(STR$(v)): fresh = TRUE ' Down
+    END SELECT
+END SUB
+
+''
+' A viewer field: its number, or what is being typed (+ the caret) in the field's active colours.
+SUB CREC_field_draw (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, v AS INTEGER, buf AS STRING, editing AS INTEGER, suffix AS STRING)
+    IF editing THEN
+        DIALOG_button_paint ctx, x, y, w, 20, buf + "_" + suffix, THEME.DIALOG_field_active_bg~&, THEME.DIALOG_field_active_bg~&, THEME.DIALOG_field_active_border~&, THEME.DIALOG_field_active_fg~&
+    ELSE
+        DIALOG_button_paint ctx, x, y, w, 20, _TRIM$(STR$(v)) + suffix, THEME.DIALOG_field_bg~&, THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_border~&, THEME.DIALOG_field_fg~&
+    END IF
+END SUB
 
 SUB CREC_view_dialog ()
     DIM ctx AS DIALOG_CTX, dw AS INTEGER, pw AS INTEGER, ph AS INTEGER, top AS INTEGER, dh AS INTEGER
     DIM img AS LONG, cur AS LONG, fi AS INTEGER, k AS LONG, playing AS INTEGER, lastT AS DOUBLE, acc AS DOUBLE, t AS DOUBLE
     DIM fps AS INTEGER, sc AS INTEGER, snapK AS LONG, nSnap AS LONG, per AS DOUBLE, i AS LONG
     DIM fpsEdit AS INTEGER, fpsBuf AS STRING, fpsFresh AS INTEGER, fx AS INTEGER, overFps AS INTEGER, cbX AS INTEGER
+    DIM loopY AS INTEGER, lcW AS INTEGER, lfX AS INTEGER, lfW AS INTEGER, tX AS INTEGER, tW AS INTEGER, fvX AS INTEGER, fvW AS INTEGER
+    DIM lnEdit AS INTEGER, lnBuf AS STRING, lnFresh AS INTEGER, overLn AS INTEGER, lnV AS INTEGER, lnWas AS INTEGER
+    DIM playsDone AS LONG, holding AS INTEGER, holdT AS DOUBLE, plays AS LONG
     STATIC keepFps AS INTEGER ' (the rate the viewer had when it last closed, this run)
     DIM sliderY AS INTEGER, btnY AS INTEGER, btn2Y AS INTEGER, bw AS INTEGER, info AS STRING, fpath AS STRING, ok AS INTEGER
     DIM b2w AS INTEGER, ovl AS LONG, ovlKey AS STRING, vbw AS LONG, vbh AS LONG
@@ -859,12 +905,18 @@ SUB CREC_view_dialog ()
     top = THEME.DIALOG_title_height% + 6
     sliderY = top + ph + 26
     btnY = sliderY + 22
-    btn2Y = btnY + 24
+    loopY = btnY + 24 ' (LOOP [n] TIMES | FOREVER: the APNG / GIF exports)
+    btn2Y = loopY + 24
     dh = btn2Y + 30
     DIALOG_init ctx, dw, dh
     bw = (dw - 16 - 4 * 4) \ 5
     b2w = (dw - 16 - 3 * 4) \ 4 ' (the second row: APNG / GIF / PNGS / CLOSE)
     fx = 8 + (bw + 4) * 3 ' (the FPS field)
+    ' the LOOP row (Rick 2026-12-13): [x] LOOP [n] TIMES | FOREVER
+    lcW = SW_CHECKBOX_SIZE + 6 + _UPRINTWIDTH(CREC_LOOP_LABEL)
+    lfX = 8 + lcW + 10: lfW = 44
+    tX = lfX + lfW + 4: tW = _UPRINTWIDTH("TIMES") + 16
+    fvX = tX + tW + 4: fvW = _UPRINTWIDTH("FOREVER") + 16
 
     fi = 1: cur = 0: img = 0
     CREC_seek img, cur, 1, snapImg(), snapK
@@ -875,23 +927,30 @@ SUB CREC_view_dialog ()
         ' the FPS field (Rick 2026-12-13): click it and type a rate - Enter or a click
         ' elsewhere takes it, Esc leaves it as it was; the wheel steps it (Shift: 10),
         ' a middle-click gives the default. While typing it has every key.
-        IF fpsEdit _ANDALSO k > 0 THEN
-            SELECT CASE k
-                CASE 48 TO 57
-                    IF fpsFresh THEN fpsBuf = "": fpsFresh = FALSE
-                    IF LEN(fpsBuf) < 3 THEN fpsBuf = fpsBuf + CHR$(k)
-                CASE 8: fpsFresh = FALSE: IF LEN(fpsBuf) > 0 THEN fpsBuf = LEFT$(fpsBuf, LEN(fpsBuf) - 1)
-                CASE 13: fps = CREC_fps_typed%(fpsBuf, fps): fpsEdit = FALSE
-                CASE 27: fpsEdit = FALSE
-                CASE 18432: fps = CREC_fps_clamp%(fps + 1): fpsBuf = _TRIM$(STR$(fps)): fpsFresh = TRUE ' Up
-                CASE 20480: fps = CREC_fps_clamp%(fps - 1): fpsBuf = _TRIM$(STR$(fps)): fpsFresh = TRUE ' Down
-            END SELECT
-            k = 0
-        END IF
+        IF fpsEdit _ANDALSO k > 0 THEN CREC_field_key k, fpsBuf, fpsFresh, fps, CREC_FPS_MAX, fpsEdit: k = 0
+        ' the LOOP count: the same field, in DRAW.cfg (saved when it changes)
+        lnV = CFG.CANVAS_RECORDING_LOOP_COUNT%: lnWas = lnV
+        IF lnEdit _ANDALSO k > 0 THEN CREC_field_key k, lnBuf, lnFresh, lnV, CREC_LOOP_MAX, lnEdit: k = 0
         overFps = DIALOG_point_in%(ctx, fx, btnY, bw, 20)
-        IF fpsEdit _ANDALSO ctx.justClicked _ANDALSO overFps = 0 THEN fps = CREC_fps_typed%(fpsBuf, fps): fpsEdit = FALSE
+        overLn = DIALOG_point_in%(ctx, lfX, loopY, lfW, 20)
+        IF fpsEdit _ANDALSO ctx.justClicked _ANDALSO overFps = 0 THEN fps = CREC_num_typed%(fpsBuf, fps, CREC_FPS_MAX): fpsEdit = FALSE
+        IF lnEdit _ANDALSO ctx.justClicked _ANDALSO overLn = 0 THEN lnV = CREC_num_typed%(lnBuf, lnV, CREC_LOOP_MAX): lnEdit = FALSE
+        IF overLn _ANDALSO ctx.mwheel <> 0 THEN
+            lnV = CREC_num_clamp%(lnV - ctx.mwheel * DIALOG_wheel_mult%, CREC_LOOP_MAX)
+            ctx.mwheel = 0
+            IF lnEdit THEN lnBuf = _TRIM$(STR$(lnV)): lnFresh = TRUE
+        END IF
+        IF overLn _ANDALSO ctx.justMid THEN lnV = CREC_LOOP_DEFAULT: lnEdit = FALSE
+        IF DIALOG_hit%(ctx, lfX, loopY, lfW, 20) THEN
+            IF lnEdit = 0 THEN lnEdit = TRUE: lnBuf = _TRIM$(STR$(lnV)): lnFresh = TRUE
+            CFG.CANVAS_RECORDING_LOOP% = TRUE: CFG.CANVAS_RECORDING_LOOP_FOREVER% = FALSE: CONFIG_save
+        END IF
+        IF lnV <> lnWas THEN CFG.CANVAS_RECORDING_LOOP_COUNT% = lnV: CONFIG_save
+        IF DIALOG_hit%(ctx, 8, loopY, lcW, 20) THEN CFG.CANVAS_RECORDING_LOOP% = _NEGATE CFG.CANVAS_RECORDING_LOOP%: CONFIG_save
+        IF DIALOG_hit%(ctx, tX, loopY, tW, 20) THEN CFG.CANVAS_RECORDING_LOOP% = TRUE: CFG.CANVAS_RECORDING_LOOP_FOREVER% = FALSE: CONFIG_save
+        IF DIALOG_hit%(ctx, fvX, loopY, fvW, 20) THEN CFG.CANVAS_RECORDING_LOOP% = TRUE: CFG.CANVAS_RECORDING_LOOP_FOREVER% = TRUE: lnEdit = FALSE: CONFIG_save
         IF overFps _ANDALSO ctx.mwheel <> 0 THEN
-            fps = CREC_fps_clamp%(fps - ctx.mwheel * DIALOG_wheel_mult%)
+            fps = CREC_num_clamp%(fps - ctx.mwheel * DIALOG_wheel_mult%, CREC_FPS_MAX)
             ctx.mwheel = 0
             IF fpsEdit THEN fpsBuf = _TRIM$(STR$(fps)): fpsFresh = TRUE
         END IF
@@ -901,7 +960,7 @@ SUB CREC_view_dialog ()
         END IF
         SELECT CASE k
             CASE 27: ctx.done = TRUE
-            CASE 32: playing = _NEGATE playing: IF playing _ANDALSO fi >= CREC.n THEN fi = 1
+            CASE 32: playing = _NEGATE playing: playsDone = 1: IF playing _ANDALSO fi >= CREC.n THEN fi = 1
             CASE 19200: playing = FALSE: fi = fi - 1 ' Left
             CASE 19712: playing = FALSE: fi = fi + 1 ' Right
             CASE 18176: playing = FALSE: fi = 1 ' Home
@@ -914,7 +973,7 @@ SUB CREC_view_dialog ()
 
         IF DIALOG_hit%(ctx, 8, btnY, bw, 20) THEN playing = FALSE: fi = 1
         IF DIALOG_hit%(ctx, 8 + (bw + 4), btnY, bw, 20) THEN
-            playing = _NEGATE playing
+            playing = _NEGATE playing: playsDone = 1
             IF playing _ANDALSO fi >= CREC.n THEN fi = 1
         END IF
         IF DIALOG_hit%(ctx, 8 + (bw + 4) * 2, btnY, bw, 20) THEN playing = FALSE: fi = CREC.n
@@ -932,7 +991,7 @@ SUB CREC_view_dialog ()
             playing = FALSE
             fpath = CYCX_save_dialog$("Export Recording as Animated PNG (APNG)", "APNG (*.png;*.apng)|*.png;*.apng", ".png")
             IF fpath <> "" THEN
-                ok = CREC_export_apng%(fpath, fps, sc)
+                ok = CREC_export_apng%(fpath, fps, sc, CREC_cfg_plays&)
                 CYCX_report ok, "recording (" + _TRIM$(STR$(CREC.n)) + " frames, " + _TRIM$(STR$(fps)) + " fps)", fpath
                 IF ok THEN CREC_open_export fpath
             END IF
@@ -942,7 +1001,7 @@ SUB CREC_view_dialog ()
             playing = FALSE
             fpath = CYCX_save_dialog$("Export Recording as Animated GIF", "GIF (*.gif)|*.gif", ".gif")
             IF fpath <> "" THEN
-                ok = CREC_export_gif%(fpath, fps, sc)
+                ok = CREC_export_gif%(fpath, fps, sc, CREC_cfg_plays&)
                 CYCX_report ok, "recording GIF (" + _TRIM$(STR$(CREC.n)) + " frames, " + _TRIM$(STR$(_MIN(fps, 50))) + " fps, " + CREC_GIF_INFO + ")", fpath
                 IF ok THEN CREC_open_export fpath
             END IF
@@ -960,20 +1019,30 @@ SUB CREC_view_dialog ()
         END IF
         IF DIALOG_hit%(ctx, 8 + (b2w + 4) * 3, btn2Y, b2w, 20) THEN ctx.done = TRUE
 
-        ' playback: fps frames a second; it stops at the last
+        ' playback: fps frames a second; at the last it stops, or with LOOP on holds it
+        ' CREC_LOOP_HOLD s (as the exports do) and starts again - forever or LOOP's count
         t = TIMER(.001): IF t < lastT THEN lastT = t
+        IF t < holdT THEN holdT = t
         IF playing THEN
-            acc = acc + (t - lastT) * fps
-            IF acc >= 1 THEN fi = fi + INT(acc): acc = acc - INT(acc)
-            IF fi >= CREC.n THEN fi = CREC.n: playing = FALSE
+            IF holding THEN
+                IF t - holdT >= CREC_LOOP_HOLD THEN fi = 1: holding = FALSE: playsDone = playsDone + 1: acc = 0
+            ELSE
+                acc = acc + (t - lastT) * fps
+                IF acc >= 1 THEN fi = fi + INT(acc): acc = acc - INT(acc)
+                IF fi >= CREC.n THEN
+                    fi = CREC.n: acc = 0
+                    plays = CREC_cfg_plays&
+                    IF plays = 0 _ORELSE playsDone < plays THEN holding = TRUE: holdT = t ELSE playing = FALSE
+                END IF
+            END IF
         ELSE
-            acc = 0
+            acc = 0: holding = FALSE
         END IF
         lastT = t
         IF fi < 1 THEN fi = 1
         IF fi > CREC.n THEN fi = CREC.n
         CREC_seek img, cur, CLNG(fi), snapImg(), snapK
-        CREC_view_qa ctx, bw, b2w, btnY, btn2Y, fi, top, pw, ph, fps, fpsEdit, cbX
+        CREC_view_qa ctx, bw, b2w, btnY, btn2Y, fi, top, pw, ph, fps, fpsEdit, cbX, STR$(loopY) + STR$(ABS(CFG.CANVAS_RECORDING_LOOP%)) + STR$(CFG.CANVAS_RECORDING_LOOP_COUNT%) + STR$(ABS(CFG.CANVAS_RECORDING_LOOP_FOREVER%)) + STR$(ABS(lnEdit)) + STR$(lfX) + STR$(lfW) + STR$(tX) + STR$(tW) + STR$(fvX) + STR$(fvW) + STR$(ABS(playing)) + STR$(playsDone)
 
         ' ===== RENDER =====
         _DEST ctx.imgHandle
@@ -995,12 +1064,13 @@ SUB CREC_view_dialog ()
         DIALOG_draw_button_role ctx, 8, btnY, bw, 20, "|<", DLG_BTN_PLAIN
         DIALOG_draw_button_role ctx, 8 + (bw + 4), btnY, bw, 20, _IIF(playing, "PAUSE", "PLAY"), DLG_BTN_PRIMARY
         DIALOG_draw_button_role ctx, 8 + (bw + 4) * 2, btnY, bw, 20, ">|", DLG_BTN_PLAIN
-        IF fpsEdit THEN
-            DIALOG_button_paint ctx, fx, btnY, bw, 20, fpsBuf + "_ FPS", THEME.DIALOG_field_active_bg~&, THEME.DIALOG_field_active_bg~&, THEME.DIALOG_field_active_border~&, THEME.DIALOG_field_active_fg~&
-        ELSE
-            DIALOG_button_paint ctx, fx, btnY, bw, 20, _TRIM$(STR$(fps)) + " FPS", THEME.DIALOG_field_bg~&, THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_border~&, THEME.DIALOG_field_fg~&
-        END IF
+        CREC_field_draw ctx, fx, btnY, bw, fps, fpsBuf, fpsEdit, " FPS"
         DIALOG_draw_button_role ctx, 8 + (bw + 4) * 4, btnY, bw, 20, "EXPORT " + _TRIM$(STR$(sc)) + "X", DLG_BTN_PLAIN
+        SW_draw_checkbox ctx, 8, loopY - 1, CREC_LOOP_LABEL, CFG.CANVAS_RECORDING_LOOP%
+        CREC_field_draw ctx, lfX, loopY, lfW, CFG.CANVAS_RECORDING_LOOP_COUNT%, lnBuf, lnEdit, ""
+        DIALOG_draw_toggle tX, loopY, tW - 1, 19, "TIMES", CFG.CANVAS_RECORDING_LOOP% _ANDALSO CFG.CANVAS_RECORDING_LOOP_FOREVER% = 0
+        DIALOG_draw_toggle fvX, loopY, fvW - 1, 19, "FOREVER", CFG.CANVAS_RECORDING_LOOP% _ANDALSO CFG.CANVAS_RECORDING_LOOP_FOREVER%
+        DIALOG_draw_label ctx, dw - 8 - _UPRINTWIDTH("APNG + GIF"), SW_text_y%(loopY - 1), "APNG + GIF" ' (level with LOOP)
         DIALOG_draw_button_role ctx, 8, btn2Y, b2w, 20, "EXPORT APNG...", DLG_BTN_ACCENT
         DIALOG_draw_button_role ctx, 8 + (b2w + 4), btn2Y, b2w, 20, "EXPORT GIF...", DLG_BTN_ACCENT
         DIALOG_draw_button_role ctx, 8 + (b2w + 4) * 2, btn2Y, b2w, 20, "EXPORT PNGS...", DLG_BTN_ACCENT

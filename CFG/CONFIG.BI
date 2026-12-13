@@ -799,6 +799,9 @@ TYPE DRAW_CONFIG
     CANVAS_RECORDING                AS INTEGER        ' TRUE = every committed change adds a time-lapse frame (TOOLS/CANVAS-REC)
     CANVAS_RECORDING_MB             AS INTEGER        ' a document's recording above this many MB thins its oldest frames
     CANVAS_RECORDING_OPEN_EXPORT    AS INTEGER        ' TRUE = the viewer opens what it exported in the OS's default app
+    CANVAS_RECORDING_LOOP           AS INTEGER        ' TRUE = an exported APNG / GIF loops (FALSE = it plays once)
+    CANVAS_RECORDING_LOOP_COUNT     AS INTEGER        ' how many times it plays when it loops, not forever (1 - 999)
+    CANVAS_RECORDING_LOOP_FOREVER   AS INTEGER        ' TRUE = a looping export loops forever, not LOOP_COUNT times
     BRUSH_SOFT                      AS INTEGER        ' the brush's edge softness, % (0 = hard .. 100; round and slant brushes)
     ' CRT overlay effect settings (presentation-only, never written to canvas)
     CRT_ENABLED                     AS INTEGER        ' Master on/off

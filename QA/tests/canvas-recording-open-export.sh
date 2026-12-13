@@ -26,7 +26,7 @@ pcmd() { dk_park; key question; wait_for 1.0 "command palette"; type_text "$1"; 
 oe_read() { local l
     hover 5 $(( VIEWPORT_H / 2 )); wait_for 0.2 "render"; hover 7 $(( VIEWPORT_H / 2 )); wait_for 0.3 "render"
     l="$(tr -d '\r' < "$DK_DUMP.crecv" 2>/dev/null)"
-    read -r _ V_X V_Y _ V_BW V_B2W V_BY V_B2Y _ V_TOP _ V_PH _ _ V_OPEN V_CBX <<< "$l"; }
+    read -r _ V_X V_Y _ V_BW V_B2W V_BY V_B2Y _ V_TOP _ V_PH _ _ V_OPEN V_CBX _ <<< "$l"; }
 oe_box() { click $(( V_X + V_CBX + 6 )) $(( V_Y + V_TOP + V_PH + 1 + 11 )); wait_for 0.5 "checkbox"; }
 # a viewer export: second-row button I, then the file dialog takes NAME (cleared first)
 oe_export() { local i

@@ -26,6 +26,10 @@ CONST CREC_SETTLE        = 0.15  ' seconds a new state waits before it is captur
 CONST CREC_FPS_DEFAULT   = 10    ' the viewer's playback / export rate (as --recording-fps)
 CONST CREC_OPEN_LABEL    = "OPEN AFTER EXPORT" ' the viewer's checkbox (CFG.CANVAS_RECORDING_OPEN_EXPORT)
 CONST CREC_FPS_MAX       = 240   ' the most the viewer's FPS field takes (a GIF still tops out at 50)
+CONST CREC_LOOP_LABEL    = "LOOP" ' the viewer's LOOP [n] TIMES | FOREVER row (APNG + GIF exports)
+CONST CREC_LOOP_MAX      = 999   ' the most plays its TIMES field takes
+CONST CREC_LOOP_DEFAULT  = 3     ' its count by default (a middle-click on the field)
+CONST CREC_LOOP_HOLD     = 2     ' seconds the last frame shows before a loop starts again (as the exports)
 
 CONST CREC_ACT_VIEW   = 2710 ' View > Canvas Recording...
 CONST CREC_ACT_PAUSE  = 2711 ' Pause / Resume Recording (the status bar REC badge)
