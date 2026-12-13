@@ -11,6 +11,7 @@ OPTION _EXPLICITARRAY
 CONST POPUP_MENU_FLAG_DIVIDER  = 1
 CONST POPUP_MENU_FLAG_DISABLED = 2
 CONST POPUP_MENU_FLAG_CHECKED  = 4
+CONST POPUP_MENU_FLAG_RAW      = 8 ' the label is user data (a file name): shown in its own case
 
 CONST POPUP_MENU_MAX_ITEMS = 64 ' (the layer menu passed 40 with the record item - 2026-11-16)
 

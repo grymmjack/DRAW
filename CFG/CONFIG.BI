@@ -636,6 +636,9 @@ TYPE DRAW_CONFIG
     ADV_BAR_COLUMNS                 AS INTEGER        ' Advanced bar icon columns (1-4, default 1)
     ' Default drawer set files (path to .dset, empty = use built-in samples)
     DRAWER_BIN_COLS                 AS INTEGER        ' bins per row (Ctrl+wheel over the bins; 0 = as many as the theme's bin size fits)
+    DRAWER_FILTER_BRUSHES           AS INTEGER        ' bins the drawer shows (right-click > SHOW): DRAWER_FLT_STATIC / _ANIM bits
+    DRAWER_FILTER_PATTERNS          AS INTEGER        ' DRAWER_FLT_ANY / _FG_CLEAR / _BG_CLEAR / _FG_BG bits
+    DRAWER_FILTER_GRADIENTS         AS INTEGER        ' (the same bits)
     DRAWER_ROW_BIN_ROWS             AS INTEGER        ' docked in a top / bottom row: bin rows in its height (Ctrl+wheel there; 0 = 1, bins as tall as the row)
     DRAWER_MINI_PALETTE             AS INTEGER        ' TRUE = the Drawer shows its mini palette beside / under the bins (off = the bins take its space)
     DEFAULT_DSET_BRUSHES_FILE       AS STRING         ' Default brush drawer set (.dset)

@@ -2031,7 +2031,9 @@ SUB DRAWER_layout (contentX AS INTEGER, contentY AS INTEGER, binW AS INTEGER, bi
     binH% = binW%
     used% = cols% * binW% + (cols% - 1) * binGapX%
     IF used% < areaW% THEN contentX% = contentX% + (areaW% - used%) \ 2 ' the odd pixels, split
-    totalRows% = (DRAWER_SLOT_COUNT + cols% - 1) \ cols%
+    DRAWER_filter_build ' (the bins the filter shows: right-click > SHOW)
+    totalRows% = (DRAWER_SHOWN_N + cols% - 1) \ cols%
+    IF totalRows% < 1 THEN totalRows% = 1
     IF DRAWER_STACKED THEN
         ' the palette under the bins gets its own height (its image at the
         ' panel's width), at most a third; the bins get the rest - no empty
@@ -2241,12 +2243,12 @@ FUNCTION DRAWER_slot_at% (inX AS INTEGER, inY AS INTEGER)
 
     FOR row% = 0 TO slotRows% - 1
         FOR col% = 0 TO slotCols% - 1
-            slotIndex% = ((row% + DRAWER_ROW0) * slotCols%) + col% + 1
+            slotIndex% = ((row% + DRAWER_ROW0) * slotCols%) + col% + 1 ' (a position in the shown bins)
             slotX%     = contentX% + col% * (binW% + binGapX%)
             slotY%     = contentY% + row% * (binH% + binGapY%)
             IF mouseX% >= slotX% AND mouseX% <= slotX% + binW% - 1 AND mouseY% >= slotY% AND mouseY% <= slotY% + binH% - 1 THEN
-                IF slotIndex% > DRAWER_SLOT_COUNT THEN EXIT FUNCTION
-                DRAWER_slot_at% = slotIndex%
+                IF slotIndex% > DRAWER_SHOWN_N THEN EXIT FUNCTION
+                DRAWER_slot_at% = DRAWER_SHOWN(slotIndex%)
                 EXIT FUNCTION
             END IF
         NEXT col%
@@ -2420,7 +2422,7 @@ SUB DRAWER_render ()
 
     slotCols%   = DRAWER_COLS
     slotRows%   = DRAWER_VIS_ROWS
-    totalCells% = DRAWER_SLOT_COUNT
+    totalCells% = DRAWER_SHOWN_N ' (the bins the filter shows - DRAWER_layout)
 
     panelBg~& = THEME.BINS_BG_COLOR~&
     railBg~&  = THEME.BINS_BG_COLOR~&
@@ -2449,7 +2451,8 @@ SUB DRAWER_render ()
     IF selectedSlot% <> drawerLastSel THEN
         drawerLastSel = selectedSlot%
         IF selectedSlot% > 0 THEN
-            selRow% = (selectedSlot% - 1) \ slotCols%
+            selRow% = (DRAWER_slot_pos%(selectedSlot%) - 1) \ slotCols%
+            IF DRAWER_slot_pos%(selectedSlot%) = 0 THEN selRow% = DRAWER_ROW0 ' (hidden by the filter: no scroll)
             IF selRow% < DRAWER_ROW0 THEN DRAWER_ROW0 = selRow%
             IF selRow% >= DRAWER_ROW0 + slotRows% THEN DRAWER_ROW0 = selRow% - slotRows% + 1
         END IF
@@ -2463,8 +2466,8 @@ SUB DRAWER_render ()
     FOR row% = 0 TO slotRows% - 1
         FOR col% = 0 TO slotCols% - 1
             cellIndex% = cellIndex% + 1
-            slotIndex% = cellIndex%
             IF cellIndex% > totalCells% THEN EXIT FOR
+            slotIndex% = DRAWER_SHOWN(cellIndex%)
             slotX% = contentX% + col% * (binW% + binGapX%)
             slotY% = contentY% + row% * (binH% + binGapY%)
             IF THEMEED.started THEN THEMEED_seen _DEST, "", "DB:" + _TRIM$(STR$(slotIndex%)), UCASE$(DRAWER_set_mode_name$(DRAWER.mode%)) + " BIN " + _TRIM$(STR$(slotIndex%)), slotX%, slotY%, binW%, binH%, THEMEED_drawer_bin_file$(slotIndex%) ' Theme Edit (CFG/THEME-EDIT)
@@ -3022,6 +3025,7 @@ SUB DRAWER_handle_drag (rawX AS INTEGER, rawY AS INTEGER)
         dy% = ABS(rawY% - DRAWER.dragStartY%)
         IF dx% >= DRAG_THRESHOLD OR dy% >= DRAG_THRESHOLD THEN
             DRAWER.dragPending% = FALSE
+            IF DRAWER_filter_all%(DRAWER.mode%) = 0 THEN EXIT SUB ' (bins hidden by the filter: no reordering - a swap would land on slots you can't see)
             DRAWER.isDragging%  = TRUE
         ELSE
             EXIT SUB
@@ -3551,7 +3555,6 @@ END FUNCTION
 SUB DRAWER_handle_wheel (mouseX AS INTEGER, mouseY AS INTEGER, wheelDelta AS INTEGER)
     DIM curIdx    AS INTEGER
     DIM newIdx    AS INTEGER
-    DIM msgResult AS INTEGER
 
     IF NOT DRAWER_is_over_slot%(mouseX%, mouseY%) THEN EXIT SUB
     IF wheelDelta% = 0 THEN EXIT SUB
@@ -3605,24 +3608,6 @@ SUB DRAWER_handle_wheel (mouseX AS INTEGER, mouseY AS INTEGER, wheelDelta AS INT
         EXIT SUB
     END IF
 
-    ' --- Prompt to save if current set is dirty ---
-    IF DRAWER_is_set_dirty% THEN
-        POINTER_hide_for_dialog
-        msgResult% = DRAW_message_box%("Drawer Set Modified", _
-            "Current drawer set has been modified." + CHR$(10) + _
-            "Save before switching?", _
-            MB_BTN_YES_NO_CANCEL, MB_ICON_WARNING)
-        POINTER_show_after_dialog
-        MOUSE_cleanup_after_dialog FALSE
-        SELECT CASE msgResult%
-            CASE MB_RESULT_1                 ' Yes — save first
-                DRAWER_export_set_dialog
-            CASE MB_RESULT_3, MB_RESULT_NONE ' Cancel or X — abort wheel
-                EXIT SUB
-            ' MB_RESULT_2 = No — discard and continue
-        END SELECT
-    END IF
-
     ' --- Scan / use cached file list ---
     DRAWER_scan_dset_files
     IF DRAWER_DSET_COUNT% = 0 THEN EXIT SUB
@@ -3647,14 +3632,8 @@ SUB DRAWER_handle_wheel (mouseX AS INTEGER, mouseY AS INTEGER, wheelDelta AS INT
         END IF
     END IF
 
-    ' --- Load the new dset file ---
-    IF DRAWER_load_dset_file%(DRAWER_DSET_LIST$(newIdx%), 0) THEN
-        DRAWER_wheel_tooltip_show DRAWER_DSET_LIST$(newIdx%)
-        SOUND_play SND_ORGANIZER
-    END IF
-
-    GUI_NEEDS_REDRAW% = TRUE
-    FRAME_IDLE%       = FALSE
+    ' --- Load the new dset file (asks to save a changed set first) ---
+    IF DRAWER_jump_to_set%(newIdx%, TRUE) THEN EXIT SUB
 END SUB
 
 ''
@@ -3679,6 +3658,8 @@ SUB DRAWER_context_menu_show (slotIndex AS INTEGER, mouseX AS INTEGER, mouseY AS
     DRAWER.contextMenuOpen%  = TRUE
     DRAWER.contextMenuSlot%  = slotIndex%
     DRAWER.contextMenuHover% = -1
+    DRAWER_sets_menu_place ' (its SETS column)
+    DRAWER_context_menu_build itemCount% ' (the shared item list back to the menu's)
     GUI_NEEDS_REDRAW%        = TRUE
     FRAME_IDLE%              = FALSE
 END SUB
@@ -3687,6 +3668,7 @@ END SUB
 ' Close the drawer context menu and reset its state.
 '
 SUB DRAWER_context_menu_close ()
+    DRAWER_SETS_N = 0: DRAWER_SETS_HOVER = -1
     DRAWER.contextMenuOpen%  = FALSE
     DRAWER.contextMenuSlot%  = 0
     DRAWER.contextMenuHover% = -1
@@ -3705,8 +3687,19 @@ SUB DRAWER_context_menu_hover (mouseX AS INTEGER, mouseY AS INTEGER)
 
     IF NOT DRAWER.contextMenuOpen% THEN EXIT SUB
 
+    ' the SETS column (its own item list), then the menu's
+    IF DRAWER_SETS_N > 0 THEN
+        DIM prevSets AS INTEGER, setsN AS INTEGER
+        prevSets = DRAWER_SETS_HOVER
+        DRAWER_sets_menu_build setsN
+        DRAWER_SETS_HOVER = POPUP_MENU_hover_row%(DRAWER_SETS_X, DRAWER_SETS_Y, DRAWER_SETS_W, setsN, DRAWER_CONTEXT_ITEM_H, mouseX%, mouseY%)
+        IF DRAWER_SETS_HOVER <> prevSets THEN
+            IF DRAWER_SETS_HOVER > 0 THEN SOUND_play SND_MENU_HOVER
+            GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        END IF
+        DRAWER_context_menu_build DRAWER.contextMenuItems%
+    END IF
     prevHover% = DRAWER.contextMenuHover%
-    ' Items built once in _show; reused here (only one popup open at a time)
     DRAWER.contextMenuHover% = POPUP_MENU_hover_row%(DRAWER.contextMenuX%, DRAWER.contextMenuY%, DRAWER.contextMenuW%, DRAWER.contextMenuItems%, DRAWER_CONTEXT_ITEM_H, mouseX%, mouseY%)
     IF DRAWER.contextMenuHover% <> prevHover% AND DRAWER.contextMenuHover% > 0 THEN
         SOUND_play SND_MENU_HOVER
@@ -3730,8 +3723,14 @@ FUNCTION DRAWER_context_menu_hit% (mouseX AS INTEGER, mouseY AS INTEGER)
         EXIT FUNCTION
     END IF
 
-    ' Items built once in _show; reused here (only one popup open at a time)
-    DRAWER_context_menu_hit% = POPUP_MENU_hit_value%(DRAWER.contextMenuX%, DRAWER.contextMenuY%, DRAWER.contextMenuW%, DRAWER.contextMenuItems%, DRAWER_CONTEXT_ITEM_H, mouseX%, mouseY%)
+    DIM h AS INTEGER, setsN AS INTEGER
+    h = POPUP_MENU_hit_value%(DRAWER.contextMenuX%, DRAWER.contextMenuY%, DRAWER.contextMenuW%, DRAWER.contextMenuItems%, DRAWER_CONTEXT_ITEM_H, mouseX%, mouseY%)
+    IF h = -2 _ANDALSO DRAWER_SETS_N > 0 THEN ' outside the menu: its SETS column? (its own item list)
+        DRAWER_sets_menu_build setsN
+        h = POPUP_MENU_hit_value%(DRAWER_SETS_X, DRAWER_SETS_Y, DRAWER_SETS_W, setsN, DRAWER_CONTEXT_ITEM_H, mouseX%, mouseY%)
+        DRAWER_context_menu_build DRAWER.contextMenuItems%
+    END IF
+    DRAWER_context_menu_hit% = h
 END FUNCTION
 
 ''
@@ -3756,12 +3755,137 @@ SUB DRAWER_context_menu_activate (actionValue AS INTEGER)
             GRADIENT_editor_dialog
         CASE DRAWER_CONTEXT_LOAD_IMAGES
             DRAWER_load_images_into_slots savedSlot%
+        CASE DRAWER_CONTEXT_FILTER TO DRAWER_CONTEXT_FILTER + 3
+            DRAWER_filter_toggle _SHL(1, actionValue% - DRAWER_CONTEXT_FILTER)
+            DRAWER_menu_reopen savedSlot%
+        CASE IS > DRAWER_CONTEXT_SET
+            IF DRAWER_jump_to_set%(actionValue% - DRAWER_CONTEXT_SET, FALSE) THEN DRAWER_menu_reopen savedSlot%
         CASE DRAWER_CONTEXT_BIN_AUTO
             CFG.DRAWER_BIN_COLS% = 0
             IF DOCK_in_row%(DP_DRAWER) THEN CFG.DRAWER_ROW_BIN_ROWS% = 0
             CONFIG_save
             GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
     END SELECT
+END SUB
+
+''
+' The context menu's second column: the mode's sets (the files the wheel cycles
+' through, DRAWER_scan_dset_files), the loaded one checked; a click loads it
+' (DRAWER_jump_to_set%). Names keep their case (POPUP_MENU_FLAG_RAW). As many as
+' fit the window's height.
+SUB DRAWER_sets_menu_build (itemCount AS INTEGER)
+    DIM i AS INTEGER, cur AS INTEGER, nm AS STRING, p AS INTEGER, fit AS INTEGER
+    POPUP_MENU_clear_items
+    itemCount% = 0
+    IF DRAWER_DSET_COUNT% < 1 THEN EXIT SUB
+    POPUP_MENU_set_item itemCount%, UCASE$(DRAWER_set_mode_name$(DRAWER.mode%)) + " SETS", "", -1, POPUP_MENU_FLAG_DISABLED
+    itemCount% = itemCount% + 1
+    POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER
+    itemCount% = itemCount% + 1
+    cur = DRAWER_find_current_index%
+    fit = (SCRN.h - 8 - MENU_DIVIDER_HEIGHT) \ DRAWER_CONTEXT_ITEM_H - 1
+    FOR i = 1 TO DRAWER_DSET_COUNT%
+        IF itemCount% >= POPUP_MENU_MAX_ITEMS _ORELSE itemCount% - 1 >= fit THEN EXIT FOR
+        nm = DRAWER_DSET_LIST(i)
+        p = _INSTRREV(nm, "/")
+        IF p > 0 THEN nm = MID$(nm, p + 1)
+        IF LCASE$(RIGHT$(nm, 5)) = ".dset" THEN nm = LEFT$(nm, LEN(nm) - 5)
+        POPUP_MENU_set_item itemCount%, nm, "", DRAWER_CONTEXT_SET + i, POPUP_MENU_FLAG_RAW OR _IIF(i = cur, POPUP_MENU_FLAG_CHECKED, 0)
+        itemCount% = itemCount% + 1
+    NEXT i
+END SUB
+
+' Where the sets column goes: beside the menu (its left when the right has no room).
+SUB DRAWER_sets_menu_place ()
+    DIM n AS INTEGER, h AS INTEGER, ax AS INTEGER
+    DRAWER_SETS_N = 0: DRAWER_SETS_HOVER = -1
+    DRAWER_scan_dset_files
+    DRAWER_sets_menu_build n
+    IF n < 3 THEN EXIT SUB
+    DRAWER_SETS_W = POPUP_MENU_measure_width%(n, DRAWER_popup_font_handle&)
+    ax = DRAWER.contextMenuX% + DRAWER.contextMenuW% - 1
+    IF ax + DRAWER_SETS_W > SCRN.w THEN ax = DRAWER.contextMenuX% - DRAWER_SETS_W + 1
+    IF ax < 0 THEN ax = 0
+    POPUP_MENU_place ax, DRAWER.contextMenuY%, DRAWER_SETS_W, n, DRAWER_CONTEXT_ITEM_H, DRAWER_SETS_X, DRAWER_SETS_Y, h
+    DRAWER_SETS_N = n
+END SUB
+
+''
+' Load set idx of DRAWER_DSET_LIST (the wheel over the bins, the menu's SETS
+' column): asks to save a changed set first. FALSE when cancelled or not loaded.
+' showTip: the set's name under the bins (the wheel; the menu ticks the set instead).
+FUNCTION DRAWER_jump_to_set% (idx AS INTEGER, showTip AS INTEGER)
+    DIM msgResult AS INTEGER
+    IF idx < 1 _ORELSE idx > DRAWER_DSET_COUNT% THEN EXIT FUNCTION
+    IF DRAWER_is_set_dirty% THEN
+        POINTER_hide_for_dialog
+        msgResult% = DRAW_message_box%("Drawer Set Modified", _
+            "Current drawer set has been modified." + CHR$(10) + _
+            "Save before switching?", _
+            MB_BTN_YES_NO_CANCEL, MB_ICON_WARNING)
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog FALSE
+        SELECT CASE msgResult%
+            CASE MB_RESULT_1                 ' Yes — save first
+                DRAWER_export_set_dialog
+            CASE MB_RESULT_3, MB_RESULT_NONE ' Cancel or X
+                EXIT FUNCTION
+            ' MB_RESULT_2 = No — discard and continue
+        END SELECT
+    END IF
+    IF DRAWER_load_dset_file%(DRAWER_DSET_LIST$(idx), 0) THEN
+        IF showTip THEN DRAWER_wheel_tooltip_show DRAWER_DSET_LIST$(idx)
+        SOUND_play SND_ORGANIZER
+        DRAWER_ROW0 = 0
+        DRAWER_jump_to_set% = TRUE
+    END IF
+    GUI_NEEDS_REDRAW% = TRUE
+    FRAME_IDLE%       = FALSE
+END FUNCTION
+
+''
+' QA: the middle y of the row whose value is v in the popup item list as built
+' (rows from popupY + 2, POPUP_MENU's layout); -1 when none.
+FUNCTION DRAWER_menu_value_y% (popupY AS INTEGER, n AS INTEGER, v AS INTEGER)
+    DIM r AS INTEGER, y AS INTEGER, h AS INTEGER
+    DRAWER_menu_value_y% = -1
+    y = popupY + 2
+    FOR r = 0 TO n - 1
+        IF POPUP_MENU_FLAGS(r) AND POPUP_MENU_FLAG_DIVIDER THEN h = MENU_DIVIDER_HEIGHT ELSE h = DRAWER_CONTEXT_ITEM_H
+        IF (POPUP_MENU_FLAGS(r) AND POPUP_MENU_FLAG_DIVIDER) = 0 _ANDALSO POPUP_MENU_VALUES(r) = v THEN DRAWER_menu_value_y% = y + h \ 2: EXIT FUNCTION
+        y = y + h
+    NEXT r
+END FUNCTION
+
+' QA: the context menu's geometry - "DRAWERFM menuX menuW yAny yFgBg setsX setsW ySet2"
+' (the SHOW ANY COLORS / SHOW FG + BG rows, the SETS column's second set).
+FUNCTION DRAWER_menu_dump$ ()
+    DIM yA AS INTEGER, yB AS INTEGER, yS AS INTEGER, n AS INTEGER
+    IF DRAWER.contextMenuOpen% = 0 THEN EXIT FUNCTION
+    DRAWER_context_menu_build n
+    yA = DRAWER_menu_value_y%(DRAWER.contextMenuY%, n, DRAWER_CONTEXT_FILTER)
+    yB = DRAWER_menu_value_y%(DRAWER.contextMenuY%, n, DRAWER_CONTEXT_FILTER + 3)
+    yS = -1
+    IF DRAWER_SETS_N > 0 THEN
+        DRAWER_sets_menu_build n
+        yS = DRAWER_menu_value_y%(DRAWER_SETS_Y, n, DRAWER_CONTEXT_SET + 2)
+        DRAWER_context_menu_build n
+    END IF
+    DRAWER_menu_dump$ = "DRAWERFM" + DOCK_n$(DRAWER.contextMenuX%) + DOCK_n$(DRAWER.contextMenuW%) + DOCK_n$(yA) + DOCK_n$(yB) + DOCK_n$(DRAWER_SETS_X) + DOCK_n$(DRAWER_SETS_W) + DOCK_n$(yS) + CHR$(10)
+END FUNCTION
+
+''
+' After a filter kind or a set was picked: the menu stays open where it was, so
+' several can be tried in a row (the mouse handler then leaves it open).
+SUB DRAWER_menu_reopen (slotIndex AS INTEGER)
+    DIM n AS INTEGER
+    DRAWER.contextMenuOpen% = TRUE
+    DRAWER.contextMenuSlot% = slotIndex%
+    DRAWER_sets_menu_place
+    DRAWER_context_menu_build n
+    DRAWER.contextMenuItems% = n
+    DRAWER_MENU_STAY = TRUE
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
 ''
@@ -3776,6 +3900,12 @@ SUB DRAWER_context_menu_render ()
     DRAWER_context_menu_build DRAWER.contextMenuItems%
     popupFont& = DRAWER_popup_font_handle&
     POPUP_MENU_render SCRN.CANVAS&, DRAWER.contextMenuX%, DRAWER.contextMenuY%, DRAWER.contextMenuW%, DRAWER.contextMenuItems%, DRAWER_CONTEXT_ITEM_H, DRAWER.contextMenuHover%, popupFont&
+    IF DRAWER_SETS_N > 0 THEN ' the SETS column beside it
+        DIM setsN AS INTEGER
+        DRAWER_sets_menu_build setsN
+        POPUP_MENU_render SCRN.CANVAS&, DRAWER_SETS_X, DRAWER_SETS_Y, DRAWER_SETS_W, setsN, DRAWER_CONTEXT_ITEM_H, DRAWER_SETS_HOVER, popupFont&
+        DRAWER_context_menu_build DRAWER.contextMenuItems% ' (the shared item list back to the menu's)
+    END IF
 END SUB
 
 ''
@@ -3849,6 +3979,31 @@ SUB DRAWER_context_menu_build (itemCount AS INTEGER)
 
     POPUP_MENU_set_item itemCount%, "CLEAR DRAWER SET", "", DRAWER_CONTEXT_CLEAR_SET, 0
     itemCount% = itemCount% + 1
+
+    ' SHOW: the kinds of bin the drawer shows (Rick 2026-12-13; GUI/DRAWER.BI DRAWER_FLT_*)
+    DIM fm AS INTEGER, fk AS INTEGER
+    fm = DRAWER_filter_mask%(DRAWER.mode%): fk = DRAWER_filter_kinds%(DRAWER.mode%)
+    POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER
+    itemCount% = itemCount% + 1
+    IF DRAWER.mode% = DRAWER_MODE_BRUSH THEN
+        POPUP_MENU_set_item itemCount%, "SHOW STATIC BRUSHES", "", DRAWER_CONTEXT_FILTER, _IIF(fm AND DRAWER_FLT_STATIC, POPUP_MENU_FLAG_CHECKED, 0)
+        itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "SHOW ANIM BRUSHES", "", DRAWER_CONTEXT_FILTER + 1, _IIF(fm AND DRAWER_FLT_ANIM, POPUP_MENU_FLAG_CHECKED, 0)
+        itemCount% = itemCount% + 1
+    ELSE
+        POPUP_MENU_set_item itemCount%, "SHOW ANY COLORS", "", DRAWER_CONTEXT_FILTER, _IIF(fm AND DRAWER_FLT_ANY, POPUP_MENU_FLAG_CHECKED, 0)
+        itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "SHOW FG + TRANSPARENT", "", DRAWER_CONTEXT_FILTER + 1, _IIF(fm AND DRAWER_FLT_FG_CLEAR, POPUP_MENU_FLAG_CHECKED, 0)
+        itemCount% = itemCount% + 1
+        IF fk AND DRAWER_FLT_BG_CLEAR THEN
+            POPUP_MENU_set_item itemCount%, "SHOW BG + TRANSPARENT", "", DRAWER_CONTEXT_FILTER + 2, _IIF(fm AND DRAWER_FLT_BG_CLEAR, POPUP_MENU_FLAG_CHECKED, 0)
+        ELSE ' (a one-colour pattern paints in FG: there are none)
+            POPUP_MENU_set_item itemCount%, "SHOW BG + TRANSPARENT", "", -1, POPUP_MENU_FLAG_DISABLED
+        END IF
+        itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "SHOW FG + BG", "", DRAWER_CONTEXT_FILTER + 3, _IIF(fm AND DRAWER_FLT_FG_BG, POPUP_MENU_FLAG_CHECKED, 0)
+        itemCount% = itemCount% + 1
+    END IF
 
     POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER
     itemCount% = itemCount% + 1
@@ -5637,6 +5792,7 @@ SUB DRAWER_analyze_1bit (slotIndex AS INTEGER)
 
     DRAWER_PATTERN_1BIT(slotIndex%)    = FALSE
     DRAWER_PATTERN_1BIT_FG(slotIndex%) = 0
+    DRAWER_PATTERN_HAS_CLEAR(slotIndex%) = FALSE
 
     img& = DRAWER_PATTERN_SLOTS(slotIndex%)
     IF img& >= -1 THEN EXIT SUB
@@ -5658,7 +5814,7 @@ SUB DRAWER_analyze_1bit (slotIndex AS INTEGER)
         FOR px% = 0 TO imgW% - 1
             c~& = POINT(px%, py%)
             a~& = _ALPHA32(c~&)
-            IF a~& = 0 THEN _CONTINUE ' skip fully transparent pixels
+            IF a~& = 0 THEN DRAWER_PATTERN_HAS_CLEAR(slotIndex%) = TRUE: _CONTINUE ' skip fully transparent pixels (the filter's FG + transparent)
 
             ' Strip alpha channel for comparison (treat any opaque/semi-opaque as same color)
             c~& = _RGB32(_RED32(c~&), _GREEN32(c~&), _BLUE32(c~&))
@@ -5742,6 +5898,141 @@ FUNCTION DRAWER_slot_img& (mode AS INTEGER, i AS INTEGER)
         CASE DRAWER_MODE_GRADIENT: DRAWER_slot_img& = DRAWER_GRADIENT_SLOTS(i)
     END SELECT
 END FUNCTION
+
+''
+' The bins' filter (right-click > SHOW; GUI/DRAWER.BI DRAWER_FLT_*)
+' ---------------------------------------------------------------------------
+
+' The mode's filter: the kinds it shows.
+FUNCTION DRAWER_filter_mask% (mode AS INTEGER)
+    SELECT CASE mode
+        CASE DRAWER_MODE_BRUSH: DRAWER_filter_mask% = CFG.DRAWER_FILTER_BRUSHES%
+        CASE DRAWER_MODE_PATTERN: DRAWER_filter_mask% = CFG.DRAWER_FILTER_PATTERNS%
+        CASE DRAWER_MODE_GRADIENT: DRAWER_filter_mask% = CFG.DRAWER_FILTER_GRADIENTS%
+    END SELECT
+END FUNCTION
+
+' Every kind the mode has (a pattern is never BG + transparent: DRAW paints a
+' one-colour pattern in the FG colour, DRAWER_analyze_1bit).
+FUNCTION DRAWER_filter_kinds% (mode AS INTEGER)
+    SELECT CASE mode
+        CASE DRAWER_MODE_BRUSH: DRAWER_filter_kinds% = DRAWER_FLT_STATIC OR DRAWER_FLT_ANIM
+        CASE DRAWER_MODE_PATTERN: DRAWER_filter_kinds% = DRAWER_FLT_ANY OR DRAWER_FLT_FG_CLEAR OR DRAWER_FLT_FG_BG
+        CASE ELSE: DRAWER_filter_kinds% = DRAWER_FLT_ANY OR DRAWER_FLT_FG_CLEAR OR DRAWER_FLT_BG_CLEAR OR DRAWER_FLT_FG_BG
+    END SELECT
+END FUNCTION
+
+' TRUE when the mode's filter shows every bin (empty ones too, in slot order).
+FUNCTION DRAWER_filter_all% (mode AS INTEGER)
+    DIM k AS INTEGER
+    k = DRAWER_filter_kinds%(mode)
+    DRAWER_filter_all% = ((DRAWER_filter_mask%(mode) AND k) = k)
+END FUNCTION
+
+' What slot i of mode holds, as DRAWER_FLT_* bits; 0 = empty.
+FUNCTION DRAWER_slot_kind% (mode AS INTEGER, i AS INTEGER)
+    DIM j AS INTEGER, fg AS INTEGER, bg AS INTEGER, k AS INTEGER
+    IF DRAWER_slot_img&(mode, i) >= -1 THEN EXIT FUNCTION
+    SELECT CASE mode
+        CASE DRAWER_MODE_BRUSH
+            IF AB_slot_has%(i) THEN DRAWER_slot_kind% = DRAWER_FLT_ANIM ELSE DRAWER_slot_kind% = DRAWER_FLT_STATIC
+        CASE DRAWER_MODE_PATTERN
+            IF DRAWER_PATTERN_1BIT(i) = 0 THEN
+                DRAWER_slot_kind% = DRAWER_FLT_ANY
+            ELSEIF DRAWER_PATTERN_1BIT_HAS_BG(i) THEN
+                k = DRAWER_FLT_FG_BG
+                IF DRAWER_PATTERN_HAS_CLEAR(i) THEN k = k OR DRAWER_FLT_FG_CLEAR
+                DRAWER_slot_kind% = k
+            ELSE
+                DRAWER_slot_kind% = DRAWER_FLT_FG_CLEAR
+            END IF
+        CASE DRAWER_MODE_GRADIENT
+            ' its colour stops: any colour of its own = ANY (and a picture without a definition)
+            IF GRAD_DEFS(i).colorCount < 1 THEN DRAWER_slot_kind% = DRAWER_FLT_ANY: EXIT FUNCTION
+            FOR j = 1 TO _MIN(GRAD_DEFS(i).colorCount, GRADIENT_MAX_STOPS)
+                SELECT CASE GRAD_STOP_TYPES(i, j)
+                    CASE GRAD_STOP_FG: fg = -1
+                    CASE GRAD_STOP_BG: bg = -1
+                    CASE ELSE: DRAWER_slot_kind% = DRAWER_FLT_ANY: EXIT FUNCTION
+                END SELECT
+            NEXT j
+            IF fg _ANDALSO bg THEN
+                DRAWER_slot_kind% = DRAWER_FLT_FG_BG
+            ELSEIF bg THEN
+                DRAWER_slot_kind% = DRAWER_FLT_BG_CLEAR
+            ELSE
+                DRAWER_slot_kind% = DRAWER_FLT_FG_CLEAR
+            END IF
+    END SELECT
+END FUNCTION
+
+' The bins the current mode's filter shows, into DRAWER_SHOWN / DRAWER_SHOWN_N
+' (DRAWER_layout runs it, so every grid walk sees the same list).
+SUB DRAWER_filter_build ()
+    DIM i AS INTEGER, k AS INTEGER, m AS INTEGER, showAll AS INTEGER
+    showAll = DRAWER_filter_all%(DRAWER.mode%)
+    m = DRAWER_filter_mask%(DRAWER.mode%)
+    DRAWER_SHOWN_N = 0
+    FOR i = 1 TO DRAWER_SLOT_COUNT
+        IF showAll THEN
+            k = -1
+        ELSE
+            k = DRAWER_slot_kind%(DRAWER.mode%, i)
+            IF k <> 0 THEN k = ((k AND m) = k)
+        END IF
+        IF k THEN DRAWER_SHOWN_N = DRAWER_SHOWN_N + 1: DRAWER_SHOWN(DRAWER_SHOWN_N) = i
+    NEXT i
+END SUB
+
+' Where slot i sits in the shown bins (1 ..), 0 = hidden.
+FUNCTION DRAWER_slot_pos% (i AS INTEGER)
+    DIM p AS INTEGER
+    FOR p = 1 TO DRAWER_SHOWN_N
+        IF DRAWER_SHOWN(p) = i THEN DRAWER_slot_pos% = p: EXIT FUNCTION
+    NEXT p
+END FUNCTION
+
+' The mode's filter kinds as cfg words ("STATIC,ANIM", "ANY,FG_CLEAR,BG_CLEAR,FG_BG").
+FUNCTION DRAWER_filter_words$ (mode AS INTEGER, m AS INTEGER)
+    DIM w AS STRING
+    IF mode = DRAWER_MODE_BRUSH THEN
+        IF m AND DRAWER_FLT_STATIC THEN w = w + ",STATIC"
+        IF m AND DRAWER_FLT_ANIM THEN w = w + ",ANIM"
+    ELSE
+        IF m AND DRAWER_FLT_ANY THEN w = w + ",ANY"
+        IF m AND DRAWER_FLT_FG_CLEAR THEN w = w + ",FG_CLEAR"
+        IF m AND DRAWER_FLT_BG_CLEAR THEN w = w + ",BG_CLEAR"
+        IF m AND DRAWER_FLT_FG_BG THEN w = w + ",FG_BG"
+    END IF
+    DRAWER_filter_words$ = MID$(w, 2)
+END FUNCTION
+
+FUNCTION DRAWER_filter_parse% (mode AS INTEGER, v AS STRING)
+    DIM t AS STRING, m AS INTEGER
+    t = "," + UCASE$(_TRIM$(v)) + ","
+    IF mode = DRAWER_MODE_BRUSH THEN
+        IF INSTR(t, ",STATIC,") THEN m = m OR DRAWER_FLT_STATIC
+        IF INSTR(t, ",ANIM,") THEN m = m OR DRAWER_FLT_ANIM
+    ELSE
+        IF INSTR(t, ",ANY,") THEN m = m OR DRAWER_FLT_ANY
+        IF INSTR(t, ",FG_CLEAR,") THEN m = m OR DRAWER_FLT_FG_CLEAR
+        IF INSTR(t, ",BG_CLEAR,") THEN m = m OR DRAWER_FLT_BG_CLEAR
+        IF INSTR(t, ",FG_BG,") THEN m = m OR DRAWER_FLT_FG_BG
+    END IF
+    DRAWER_filter_parse% = m
+END FUNCTION
+
+' Turn one kind of the current mode's filter on / off (the context menu).
+SUB DRAWER_filter_toggle (bit AS INTEGER)
+    SELECT CASE DRAWER.mode%
+        CASE DRAWER_MODE_BRUSH: CFG.DRAWER_FILTER_BRUSHES% = CFG.DRAWER_FILTER_BRUSHES% XOR bit
+        CASE DRAWER_MODE_PATTERN: CFG.DRAWER_FILTER_PATTERNS% = CFG.DRAWER_FILTER_PATTERNS% XOR bit
+        CASE DRAWER_MODE_GRADIENT: CFG.DRAWER_FILTER_GRADIENTS% = CFG.DRAWER_FILTER_GRADIENTS% XOR bit
+    END SELECT
+    DRAWER_ROW0 = 0
+    CONFIG_save
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
 
 ''
 ' The highest slot holding something in mode (0 = any mode); 0 = all empty.

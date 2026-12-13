@@ -24,6 +24,25 @@ CONST DRAWER_MAX_COLS      = 6
 CONST DRAWER_ZOOM_MAX_ROWS = 6 ' Ctrl+wheel in a dock row: bin rows in its height, 1 .. this
 CONST DRAWER_ZOOM_MAX_COLS = 12 ' Ctrl+wheel: bins per row, 1 .. this
 CONST DRAWER_CONTEXT_BIN_AUTO = 7 ' context menu: Bin Size: Auto
+' The bins' filter (right-click > SHOW, Rick 2026-12-13): which kinds of bin the
+' drawer shows, per mode - CFG.DRAWER_FILTER_BRUSHES / _PATTERNS / _GRADIENTS.
+' Brushes: STATIC / ANIM. Patterns + gradients: ANY (colours of their own), FG +
+' transparent, BG + transparent, FG + BG (opaque). A bin shows when every kind it
+' is, is on (a pattern of FG, BG and clear pixels is FG_BG + FG_CLEAR).
+CONST DRAWER_FLT_STATIC   = 1
+CONST DRAWER_FLT_ANIM     = 2
+CONST DRAWER_FLT_ANY      = 1
+CONST DRAWER_FLT_FG_CLEAR = 2
+CONST DRAWER_FLT_BG_CLEAR = 4
+CONST DRAWER_FLT_FG_BG    = 8
+CONST DRAWER_CONTEXT_FILTER = 20 ' context menu: 20 + the kind's bit number (20 .. 23)
+CONST DRAWER_CONTEXT_SET = 100 ' context menu, its SETS column: 100 + the set's index in DRAWER_DSET_LIST
+' The context menu's second column, the mode's sets (DRAWER_sets_menu_build):
+' its box, item count, hovered row; DRAWER_MENU_STAY keeps the menu open after
+' a click (the filter's kinds, a set: try several in a row)
+DIM SHARED DRAWER_SETS_X AS INTEGER, DRAWER_SETS_Y AS INTEGER, DRAWER_SETS_W AS INTEGER
+DIM SHARED DRAWER_SETS_N AS INTEGER, DRAWER_SETS_HOVER AS INTEGER
+DIM SHARED DRAWER_MENU_STAY AS INTEGER
 ' Live bin grid (DRAWER_layout): columns, rows on screen, first row shown
 ' (Shift+wheel scrolls when the rows don't fit), and whether the mini palette
 ' sits UNDER the bins (panel too narrow for the side rail).
@@ -168,6 +187,11 @@ DIM SHARED DRAWER_PATTERN_HAS(1 TO DRAWER_SLOT_COUNT) AS INTEGER
 DIM SHARED DRAWER_PATTERN_1BIT(1 TO DRAWER_SLOT_COUNT) AS INTEGER           ' TRUE if pattern is 1-bit
 DIM SHARED DRAWER_PATTERN_1BIT_FG(1 TO DRAWER_SLOT_COUNT) AS _UNSIGNED LONG ' Original opaque color in 1-bit pattern
 DIM SHARED DRAWER_PATTERN_1BIT_HAS_BG(1 TO DRAWER_SLOT_COUNT) AS INTEGER    ' TRUE if 1-bit pattern has opaque BG (2 colors, not just FG+transparent)
+DIM SHARED DRAWER_PATTERN_HAS_CLEAR(1 TO DRAWER_SLOT_COUNT) AS INTEGER      ' TRUE if the pattern has fully transparent pixels (DRAWER_analyze_1bit)
+' The bins the filter shows, in order: DRAWER_SHOWN(position) = slot, 1 .. DRAWER_SHOWN_N
+' (every slot, in order, when the mode's filter shows everything) - DRAWER_filter_build
+DIM SHARED DRAWER_SHOWN(1 TO DRAWER_SLOT_COUNT) AS INTEGER
+DIM SHARED DRAWER_SHOWN_N AS INTEGER
 DIM SHARED DRAWER_GRADIENT_SLOTS(1 TO DRAWER_SLOT_COUNT) AS LONG
 DIM SHARED DRAWER_GRADIENT_HAS(1 TO DRAWER_SLOT_COUNT) AS INTEGER
 DIM SHARED DRAWER_GRADIENT_CUSTOM(1 TO DRAWER_SLOT_COUNT) AS INTEGER
