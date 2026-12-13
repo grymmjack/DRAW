@@ -36,11 +36,14 @@ CONST DRAWER_FLT_FG_CLEAR = 2
 CONST DRAWER_FLT_BG_CLEAR = 4
 CONST DRAWER_FLT_FG_BG    = 8
 CONST DRAWER_CONTEXT_FILTER = 20 ' context menu: 20 + the kind's bit number (20 .. 23)
+CONST DRAWER_CONTEXT_SETS_UP = 98 ' the SETS column's - MORE ABOVE - row (scrolls it)
+CONST DRAWER_CONTEXT_SETS_DOWN = 99 ' ... - MORE BELOW -
 CONST DRAWER_CONTEXT_SET = 100 ' context menu, its SETS column: 100 + the set's index in DRAWER_DSET_LIST
 ' The context menu's second column, the mode's sets (DRAWER_sets_menu_build):
 ' its box, item count, hovered row; DRAWER_MENU_STAY keeps the menu open after
 ' a click (the filter's kinds, a set: try several in a row)
 DIM SHARED DRAWER_SETS_X AS INTEGER, DRAWER_SETS_Y AS INTEGER, DRAWER_SETS_W AS INTEGER
+DIM SHARED DRAWER_SETS_TOP AS INTEGER, DRAWER_SETS_ROWS AS INTEGER, DRAWER_MENU_H AS INTEGER ' the SETS column's first set shown, its rows below the header (beside the menu, its height), the menu's height
 DIM SHARED DRAWER_SETS_N AS INTEGER, DRAWER_SETS_HOVER AS INTEGER
 DIM SHARED DRAWER_MENU_STAY AS INTEGER
 ' Live bin grid (DRAWER_layout): columns, rows on screen, first row shown

@@ -3655,6 +3655,8 @@ SUB DRAWER_context_menu_show (slotIndex AS INTEGER, mouseX AS INTEGER, mouseY AS
     popupFont&               = DRAWER_popup_font_handle&
     DRAWER.contextMenuW%     = POPUP_MENU_measure_width%(itemCount%, popupFont&)
     POPUP_MENU_place mouseX%, mouseY%, DRAWER.contextMenuW%, itemCount%, DRAWER_CONTEXT_ITEM_H, DRAWER.contextMenuX%, DRAWER.contextMenuY%, popupH%
+    DRAWER_MENU_H = popupH%
+    DRAWER_SETS_TOP = 0 ' (the SETS column scrolls to the loaded set)
     DRAWER.contextMenuOpen%  = TRUE
     DRAWER.contextMenuSlot%  = slotIndex%
     DRAWER.contextMenuHover% = -1
@@ -3758,6 +3760,9 @@ SUB DRAWER_context_menu_activate (actionValue AS INTEGER)
         CASE DRAWER_CONTEXT_FILTER TO DRAWER_CONTEXT_FILTER + 3
             DRAWER_filter_toggle _SHL(1, actionValue% - DRAWER_CONTEXT_FILTER)
             DRAWER_menu_reopen savedSlot%
+        CASE DRAWER_CONTEXT_SETS_UP, DRAWER_CONTEXT_SETS_DOWN ' the SETS column's MORE rows: a page on
+            DRAWER_menu_reopen savedSlot%
+            DRAWER_sets_scroll _IIF(actionValue% = DRAWER_CONTEXT_SETS_UP, -1, 1) * _MAX(1, DRAWER_SETS_ROWS - 3)
         CASE IS > DRAWER_CONTEXT_SET
             IF DRAWER_jump_to_set%(actionValue% - DRAWER_CONTEXT_SET, FALSE) THEN DRAWER_menu_reopen savedSlot%
         CASE DRAWER_CONTEXT_BIN_AUTO
@@ -3771,10 +3776,12 @@ END SUB
 ''
 ' The context menu's second column: the mode's sets (the files the wheel cycles
 ' through, DRAWER_scan_dset_files), the loaded one checked; a click loads it
-' (DRAWER_jump_to_set%). Names keep their case (POPUP_MENU_FLAG_RAW). As many as
-' fit the window's height.
+' (DRAWER_jump_to_set%). Names keep their case (POPUP_MENU_FLAG_RAW). Beside the
+' menu, its top on the menu's top (the header beside the header, the first set
+' beside the first item) and no taller than the menu (Rick 2026-12-13): more
+' sets than fit scroll - the wheel over it, or the - MORE ABOVE / BELOW - rows.
 SUB DRAWER_sets_menu_build (itemCount AS INTEGER)
-    DIM i AS INTEGER, cur AS INTEGER, nm AS STRING, p AS INTEGER, fit AS INTEGER
+    DIM i AS INTEGER, cur AS INTEGER, nm AS STRING, p AS INTEGER, up AS INTEGER, dn AS INTEGER, last AS INTEGER
     POPUP_MENU_clear_items
     itemCount% = 0
     IF DRAWER_DSET_COUNT% < 1 THEN EXIT SUB
@@ -3783,9 +3790,10 @@ SUB DRAWER_sets_menu_build (itemCount AS INTEGER)
     POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER
     itemCount% = itemCount% + 1
     cur = DRAWER_find_current_index%
-    fit = (SCRN.h - 8 - MENU_DIVIDER_HEIGHT) \ DRAWER_CONTEXT_ITEM_H - 1
-    FOR i = 1 TO DRAWER_DSET_COUNT%
-        IF itemCount% >= POPUP_MENU_MAX_ITEMS _ORELSE itemCount% - 1 >= fit THEN EXIT FOR
+    DRAWER_sets_window up, dn, last
+    IF up THEN POPUP_MENU_set_item itemCount%, "- MORE ABOVE -", "", DRAWER_CONTEXT_SETS_UP, 0: itemCount% = itemCount% + 1
+    FOR i = DRAWER_SETS_TOP TO last
+        IF itemCount% >= POPUP_MENU_MAX_ITEMS - 1 THEN EXIT FOR
         nm = DRAWER_DSET_LIST(i)
         p = _INSTRREV(nm, "/")
         IF p > 0 THEN nm = MID$(nm, p + 1)
@@ -3793,20 +3801,81 @@ SUB DRAWER_sets_menu_build (itemCount AS INTEGER)
         POPUP_MENU_set_item itemCount%, nm, "", DRAWER_CONTEXT_SET + i, POPUP_MENU_FLAG_RAW OR _IIF(i = cur, POPUP_MENU_FLAG_CHECKED, 0)
         itemCount% = itemCount% + 1
     NEXT i
+    IF dn THEN POPUP_MENU_set_item itemCount%, "- MORE BELOW -", "", DRAWER_CONTEXT_SETS_DOWN, 0: itemCount% = itemCount% + 1
 END SUB
 
-' Where the sets column goes: beside the menu (its left when the right has no room).
+''
+' The sets the column shows: DRAWER_SETS_TOP .. last, with a MORE ABOVE row (up)
+' and / or a MORE BELOW row (dn) when the rest do not fit DRAWER_SETS_ROWS.
+' TOP 0 = not scrolled yet: the loaded set in the middle.
+SUB DRAWER_sets_window (up AS INTEGER, dn AS INTEGER, last AS INTEGER)
+    DIM n AS INTEGER, k AS INTEGER, cur AS INTEGER, r AS INTEGER
+    n = DRAWER_DSET_COUNT%: k = _MAX(3, DRAWER_SETS_ROWS)
+    up = 0: dn = 0
+    IF n <= k THEN DRAWER_SETS_TOP = 1: last = n: EXIT SUB
+    IF DRAWER_SETS_TOP < 1 THEN
+        cur = DRAWER_find_current_index%
+        DRAWER_SETS_TOP = _MAX(1, cur - (k - 2) \ 2)
+    END IF
+    DRAWER_SETS_TOP = _MIN(DRAWER_SETS_TOP, n - (k - 1) + 1) ' (the end: MORE ABOVE + k - 1 sets)
+    DRAWER_SETS_TOP = _MAX(DRAWER_SETS_TOP, 1)
+    up = (DRAWER_SETS_TOP > 1)
+    r = k - ABS(up)
+    IF DRAWER_SETS_TOP + r - 1 < n THEN dn = -1: r = r - 1
+    last = DRAWER_SETS_TOP + r - 1
+END SUB
+
+' Scroll the SETS column by d sets (the wheel, the MORE rows).
+SUB DRAWER_sets_scroll (d AS INTEGER)
+    DIM up AS INTEGER, dn AS INTEGER, last AS INTEGER
+    IF DRAWER_SETS_N = 0 THEN EXIT SUB
+    DRAWER_sets_window up, dn, last
+    IF (d < 0 _ANDALSO up = 0) _ORELSE (d > 0 _ANDALSO dn = 0) THEN EXIT SUB
+    DRAWER_SETS_TOP = _MAX(1, DRAWER_SETS_TOP + d)
+    DRAWER_SETS_HOVER = -1
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+' TRUE over the SETS column.
+FUNCTION DRAWER_sets_over% (x AS INTEGER, y AS INTEGER)
+    DIM n AS INTEGER, h AS INTEGER
+    IF DRAWER.contextMenuOpen% = 0 _ORELSE DRAWER_SETS_N = 0 THEN EXIT FUNCTION
+    DRAWER_sets_menu_build n
+    h = POPUP_MENU_total_height%(n, DRAWER_CONTEXT_ITEM_H)
+    DRAWER_context_menu_build DRAWER.contextMenuItems%
+    DRAWER_sets_over% = (x >= DRAWER_SETS_X _ANDALSO x < DRAWER_SETS_X + DRAWER_SETS_W _ANDALSO y >= DRAWER_SETS_Y _ANDALSO y < DRAWER_SETS_Y + h)
+END FUNCTION
+
+' Where the sets column goes: beside the menu (its left when the right has no
+' room), its top on the menu's top, its rows as many as the menu's height holds.
 SUB DRAWER_sets_menu_place ()
-    DIM n AS INTEGER, h AS INTEGER, ax AS INTEGER
+    DIM n AS INTEGER, ax AS INTEGER, w AS INTEGER, keepTop AS INTEGER, t AS INTEGER
+    DIM up AS INTEGER, dn AS INTEGER, last AS INTEGER
     DRAWER_SETS_N = 0: DRAWER_SETS_HOVER = -1
     DRAWER_scan_dset_files
+    IF DRAWER_DSET_COUNT% < 1 THEN EXIT SUB
+    ' the rows below the header + divider that the menu's height holds
+    DRAWER_SETS_ROWS = (DRAWER_MENU_H - POPUP_MENU_total_height%(0, DRAWER_CONTEXT_ITEM_H) - DRAWER_CONTEXT_ITEM_H - MENU_DIVIDER_HEIGHT) \ DRAWER_CONTEXT_ITEM_H
+    DRAWER_SETS_ROWS = _MAX(DRAWER_SETS_ROWS, 4)
+    ' the width of every name, not only those shown (it does not jump as it scrolls)
+    keepTop = DRAWER_SETS_TOP
+    t = 1: DRAWER_SETS_W = 0
+    DO
+        DRAWER_SETS_TOP = t
+        DRAWER_sets_menu_build n
+        w = POPUP_MENU_measure_width%(n, DRAWER_popup_font_handle&)
+        IF w > DRAWER_SETS_W THEN DRAWER_SETS_W = w
+        DRAWER_sets_window up, dn, last
+        t = last + 1
+    LOOP WHILE dn
+    DRAWER_SETS_TOP = keepTop
     DRAWER_sets_menu_build n
     IF n < 3 THEN EXIT SUB
-    DRAWER_SETS_W = POPUP_MENU_measure_width%(n, DRAWER_popup_font_handle&)
     ax = DRAWER.contextMenuX% + DRAWER.contextMenuW% - 1
-    IF ax + DRAWER_SETS_W > SCRN.w THEN ax = DRAWER.contextMenuX% - DRAWER_SETS_W + 1
-    IF ax < 0 THEN ax = 0
-    POPUP_MENU_place ax, DRAWER.contextMenuY%, DRAWER_SETS_W, n, DRAWER_CONTEXT_ITEM_H, DRAWER_SETS_X, DRAWER_SETS_Y, h
+    IF ax + DRAWER_SETS_W + 1 > SCRN.w THEN ax = DRAWER.contextMenuX% - DRAWER_SETS_W + 1
+    IF ax < 1 THEN ax = 1
+    DRAWER_SETS_X = ax
+    DRAWER_SETS_Y = DRAWER.contextMenuY%
     DRAWER_SETS_N = n
 END SUB
 
@@ -3857,21 +3926,25 @@ FUNCTION DRAWER_menu_value_y% (popupY AS INTEGER, n AS INTEGER, v AS INTEGER)
     NEXT r
 END FUNCTION
 
-' QA: the context menu's geometry - "DRAWERFM menuX menuW yAny yFgBg setsX setsW ySet2"
-' (the SHOW ANY COLORS / SHOW FG + BG rows, the SETS column's second set).
+' QA: the context menu's geometry - "DRAWERFM menuX menuW yAny yFgBg setsX setsW ySet2
+' menuY setsY setsTop setsRows yMoreUp yMoreDown" (the SHOW ANY COLORS / SHOW FG + BG
+' rows, the SETS column's second set - -1 while it is scrolled out -, its MORE rows).
 FUNCTION DRAWER_menu_dump$ ()
-    DIM yA AS INTEGER, yB AS INTEGER, yS AS INTEGER, n AS INTEGER
+    DIM yA AS INTEGER, yB AS INTEGER, yS AS INTEGER, n AS INTEGER, yU AS INTEGER, yD AS INTEGER
     IF DRAWER.contextMenuOpen% = 0 THEN EXIT FUNCTION
     DRAWER_context_menu_build n
     yA = DRAWER_menu_value_y%(DRAWER.contextMenuY%, n, DRAWER_CONTEXT_FILTER)
     yB = DRAWER_menu_value_y%(DRAWER.contextMenuY%, n, DRAWER_CONTEXT_FILTER + 3)
-    yS = -1
+    yS = -1: yU = -1: yD = -1
     IF DRAWER_SETS_N > 0 THEN
         DRAWER_sets_menu_build n
         yS = DRAWER_menu_value_y%(DRAWER_SETS_Y, n, DRAWER_CONTEXT_SET + 2)
+        yU = DRAWER_menu_value_y%(DRAWER_SETS_Y, n, DRAWER_CONTEXT_SETS_UP)
+        yD = DRAWER_menu_value_y%(DRAWER_SETS_Y, n, DRAWER_CONTEXT_SETS_DOWN)
         DRAWER_context_menu_build n
     END IF
-    DRAWER_menu_dump$ = "DRAWERFM" + DOCK_n$(DRAWER.contextMenuX%) + DOCK_n$(DRAWER.contextMenuW%) + DOCK_n$(yA) + DOCK_n$(yB) + DOCK_n$(DRAWER_SETS_X) + DOCK_n$(DRAWER_SETS_W) + DOCK_n$(yS) + CHR$(10)
+    DRAWER_menu_dump$ = "DRAWERFM" + DOCK_n$(DRAWER.contextMenuX%) + DOCK_n$(DRAWER.contextMenuW%) + DOCK_n$(yA) + DOCK_n$(yB) + DOCK_n$(DRAWER_SETS_X) + DOCK_n$(DRAWER_SETS_W) + DOCK_n$(yS) _
+        + DOCK_n$(DRAWER.contextMenuY%) + DOCK_n$(DRAWER_SETS_Y) + DOCK_n$(DRAWER_SETS_TOP) + DOCK_n$(DRAWER_SETS_ROWS) + DOCK_n$(yU) + DOCK_n$(yD) + CHR$(10)
 END FUNCTION
 
 ''
