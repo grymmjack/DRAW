@@ -20,7 +20,7 @@ taller than 10 is scaled down to fit.
 | Holiday | Codepoints |
 |---------|------------|
 | Christmas  | 1F384 christmas tree, 26C4 snowman, 2744 snowflake, 1F385 santa, 1F381 gift |
-| Easter     | 1F423 hatching chick, 1F95A egg, 1F430 rabbit face, 1F337 tulip |
-| Valentines | 2764 red heart, 1F498 heart with arrow, 1F49D heart with ribbon, 1F339 rose |
-| July 4th   | 1F386 fireworks, 1F387 sparkler, 1F1FA-1F1F8 flag usa, 1F5FD statue of liberty |
+| Easter     | 1F95A egg, 1F430 rabbit face, 1F337 tulip |
+| Valentines | 2764 red heart, 1F498 heart with arrow, 1F339 rose |
+| July 4th   | 1F386 fireworks, 1F387 sparkler, 1F1FA-1F1F8 flag usa |
 | Halloween  | 1F383 jack-o-lantern, 1F47B ghost, 1F987 bat, 1F577 spider |
