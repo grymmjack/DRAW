@@ -620,6 +620,75 @@ SUB SCREEN_snap_window_to_scale (newW AS LONG, newH AS LONG)
     INVALIDATE_scene
 END SUB
 
+' ---------------------------------------------------------------------------
+' SPLASH_draw - one frame of the start-up splash on screen 0: the theme's splash
+' image scaled to the window height and centred, its version string, then veil~&
+' (an RGBA wash over the whole screen - the fade; alpha 0 = none). Laid out from
+' screen 0's size EVERY frame, after SPLASH_follow_window: the splash runs before
+' the main loop, and a window the OS opened bigger than asked (maximized) used to
+' leave the splash centred on the smaller screen 0 (Rick, 2026-12-13).
+' SPLASH_draw 0, 0 frees the version font.
+' ---------------------------------------------------------------------------
+SUB SPLASH_draw (img AS LONG, veil AS _UNSIGNED LONG)
+    STATIC verFont AS LONG, verSize AS INTEGER
+    DIM sc AS SINGLE, dw AS LONG, sx AS LONG, vs AS INTEGER, oldDest AS LONG
+    DIM wasCanvas AS LONG, wasGUI AS LONG
+
+    IF img& >= -1 THEN
+        IF verFont& > 0 THEN _FREEFONT verFont&
+        verFont& = 0: verSize% = 0
+        EXIT SUB
+    END IF
+    oldDest& = _DEST: wasCanvas& = SCRN.CANVAS&: wasGUI& = SCRN.GUI&
+    SPLASH_follow_window ' (a snap replaces SCRN.CANVAS& / SCRN.GUI&)
+    _DEST 0
+    sc! = _HEIGHT(0) / _HEIGHT(img&)
+    dw& = INT(_WIDTH(img&) * sc!)
+    sx& = (_WIDTH(0) - dw&) \ 2
+    CLS , THEME.SPLASH_BG_COLOR~&
+    _PUTIMAGE (sx&, 0)-(sx& + dw& - 1, _HEIGHT(0) - 1), img&, 0
+    IF THEME.SPLASH_VERSION_SHOW% THEN
+        ' The font at the scaled point size, drawn straight onto screen 0 (an
+        ' off-screen image + _PUTIMAGE scaling can corrupt small fonts)
+        vs% = INT(THEME.SPLASH_VERSION_FONT_SIZE% * sc!)
+        IF vs% < 1 THEN vs% = 1
+        IF vs% <> verSize% THEN
+            IF verFont& > 0 THEN _FREEFONT verFont&
+            verFont& = _LOADFONT(THEME_font_path$(THEME.SPLASH_VERSION_FONT$), vs%, "DONTBLEND")
+            verSize% = vs%
+            IF verFont& <= 0 THEN _LOGWARN "Splash: failed to load version font: " + THEME.SPLASH_VERSION_FONT$
+        END IF
+        IF verFont& > 0 THEN
+            _FONT verFont&
+            COLOR THEME.SPLASH_VERSION_COLOR~&, _RGBA32(0, 0, 0, 0)
+            _PRINTSTRING (sx& + INT(THEME.SPLASH_VERSION_X% * sc!), INT(THEME.SPLASH_VERSION_Y% * sc!)), _TRIM$(THEME.SPLASH_VERSION_PREFIX$) + APP_VERSION$
+            _FONT 16
+        END IF
+    END IF
+    IF _ALPHA32(veil~&) > 0 THEN LINE (0, 0)-(_WIDTH(0) - 1, _HEIGHT(0) - 1), veil~&, BF
+    _DISPLAY
+    IF oldDest& = wasCanvas& THEN oldDest& = SCRN.CANVAS&
+    IF oldDest& = wasGUI& THEN oldDest& = SCRN.GUI&
+    _DEST oldDest&
+END SUB
+
+' Before the main loop runs, take a window resize the way the main loop would
+' (DRAW.BAS: our own echo is swallowed, anything else snaps screen 0 to it).
+' Not while fullscreen - the main loop deals with that one.
+SUB SPLASH_follow_window ()
+    DIM fs AS INTEGER, rw AS LONG, rh AS LONG
+    fs% = _FULLSCREEN
+    IF fs% <> 0 THEN EXIT SUB
+    IF _RESIZE THEN
+        rw& = _RESIZEWIDTH: rh& = _RESIZEHEIGHT
+        IF SCREEN_DEFERRED_RESIZE% > 0 AND rw& = SCREEN_DEFERRED_W& AND rh& = SCREEN_DEFERRED_H& THEN
+            SCREEN_DEFERRED_RESIZE% = 0
+        ELSE
+            SCREEN_snap_window_to_scale rw&, rh&
+        END IF
+    END IF
+END SUB
+
 
 ''
 ' Initialize the screen and various images we will use

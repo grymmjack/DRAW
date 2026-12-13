@@ -110,80 +110,30 @@ IF appIcon& < -1 THEN _ICON appIcon&
 
 ' === Splash screen — show ASAP with fade-in while rest of startup loads ===
 DIM splashImg     AS LONG, splashStart AS DOUBLE
-DIM splashDstW    AS LONG, splashDstH AS LONG
-DIM splashX       AS LONG, splashY AS LONG
 DIM splashAlpha   AS INTEGER
-DIM splashBg      AS _UNSIGNED LONG, splashBgR AS INTEGER, splashBgG AS INTEGER, splashBgB AS INTEGER
+DIM splashBg      AS _UNSIGNED LONG
 ' Splash is gated on CFG.SPLASH_ENABLED% (Settings > General > Startup Defaults).
 ' When disabled, splashImg& stays 0 so the fade-in/hold/fade-out blocks below
 ' (all guarded by `splashImg& < -1`) are skipped entirely — no side effects.
-' Also skipped for DRAW --capture: a screenshot launch should get to the grab at once.
+' The splash is laid out and drawn by SPLASH_draw (OUTPUT/SCREEN.BM) every frame: it
+' follows a window the OS has already resized (opened maximized), so it stays centred.
+splashImg& = 0
 DIM splashArgI AS INTEGER, splashSkip AS INTEGER
 FOR splashArgI = 1 TO _COMMANDCOUNT
     IF LCASE$(_TRIM$(COMMAND$(splashArgI))) = "--capture" THEN splashSkip = -1
 NEXT splashArgI
 IF CFG.SPLASH_ENABLED% AND NOT splashSkip THEN splashImg& = _LOADIMAGE("ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/splash.png", 32)
-DIM splashVerFont AS LONG: splashVerFont& = 0
-DIM splashVerStr  AS STRING
-DIM splashVerDstX AS LONG, splashVerDstY AS LONG
 IF splashImg& < -1 THEN
     splashBg~& = THEME.SPLASH_BG_COLOR~&
-    splashBgR% = _RED32(splashBg~&): splashBgG% = _GREEN32(splashBg~&): splashBgB% = _BLUE32(splashBg~&)
-    DIM splashScale   AS SINGLE
-    splashScale! = _HEIGHT(0) / _HEIGHT(splashImg&)
-    splashDstW&  = INT(_WIDTH(splashImg&) * splashScale!)
-    splashDstH&  = _HEIGHT(0)
-    splashX&     = (_WIDTH(0) - splashDstW&) \ 2
-    splashY&     = 0
-    DIM splashOldDest AS LONG: splashOldDest& = _DEST
-
-    ' Load the version font at the scaled point size so we can draw it
-    ' directly onto screen 0 at the correct on-screen position. This avoids
-    ' off-screen image + _PUTIMAGE scaling (which can corrupt small fonts).
-    IF THEME.SPLASH_VERSION_SHOW% THEN
-        splashVerStr$ = _TRIM$(THEME.SPLASH_VERSION_PREFIX$) + APP_VERSION$
-        DIM splashVerSize AS INTEGER
-        splashVerSize% = INT(THEME.SPLASH_VERSION_FONT_SIZE% * splashScale!)
-        IF splashVerSize% < 1 THEN splashVerSize% = 1
-        splashVerFont& = _LOADFONT(THEME_font_path$(THEME.SPLASH_VERSION_FONT$), splashVerSize%, "DONTBLEND")
-        IF splashVerFont& > 0 THEN
-            splashVerDstX& = splashX& + INT(THEME.SPLASH_VERSION_X% * splashScale!)
-            splashVerDstY& = splashY& + INT(THEME.SPLASH_VERSION_Y% * splashScale!)
-        ELSE
-            _LOGWARN "Splash: failed to load version font: " + THEME.SPLASH_VERSION_FONT$
-        END IF
-    END IF
-
-    _DEST 0
     ' Fade in over ~0.4 seconds
     splashStart# = TIMER(.001)
     DO
         splashAlpha% = INT((TIMER(.001) - splashStart#) / 0.4 * 255)
         IF splashAlpha% > 255 THEN splashAlpha% = 255
-        CLS , splashBg~&
-        _PUTIMAGE (splashX&, splashY&)-(splashX& + splashDstW& - 1, splashY& + splashDstH& - 1), splashImg&, 0
-        IF splashVerFont& > 0 THEN
-            _FONT splashVerFont&
-            COLOR THEME.SPLASH_VERSION_COLOR~&, _RGBA32(0, 0, 0, 0)
-            _PRINTSTRING (splashVerDstX&, splashVerDstY&), splashVerStr$
-            _FONT 16
-        END IF
-        LINE (0, 0)-(_WIDTH(0) - 1, _HEIGHT(0) - 1), _RGBA32(splashBgR%, splashBgG%, splashBgB%, 255 - splashAlpha%), BF
-        _DISPLAY
+        SPLASH_draw splashImg&, _RGBA32(_RED32(splashBg~&), _GREEN32(splashBg~&), _BLUE32(splashBg~&), 255 - splashAlpha%)
         _LIMIT 60
     LOOP UNTIL splashAlpha% >= 255
-    ' Show fully opaque splash and record time for minimum-hold check
-    CLS , splashBg~&
-    _PUTIMAGE (splashX&, splashY&)-(splashX& + splashDstW& - 1, splashY& + splashDstH& - 1), splashImg&, 0
-    IF splashVerFont& > 0 THEN
-        _FONT splashVerFont&
-        COLOR THEME.SPLASH_VERSION_COLOR~&, _RGBA32(0, 0, 0, 0)
-        _PRINTSTRING (splashVerDstX&, splashVerDstY&), splashVerStr$
-        _FONT 16
-    END IF
-    _DISPLAY
     splashStart# = TIMER(.001) ' reset: hold starts after fade-in completes
-    _DEST splashOldDest&
 END IF
 
 ' Parse command line arguments (just store filename, load after first frame)
@@ -395,14 +345,11 @@ resizePending%           = FALSE
 
 ' === Dismiss splash screen with fade-out (after configurable hold) ===
 IF splashImg& < -1 THEN
-    DIM splashOldDest2 AS LONG: splashOldDest2& = _DEST
     DIM splashWinBg    AS _UNSIGNED LONG
     splashWinBg~& = THEME.WINDOW_BG_COLOR~&
-    DIM splashWinR     AS INTEGER, splashWinG AS INTEGER, splashWinB AS INTEGER
-    splashWinR% = _RED32(splashWinBg~&): splashWinG% = _GREEN32(splashWinBg~&): splashWinB% = _BLUE32(splashWinBg~&)
-    _DEST 0
-    ' Wait for configured hold time since fade-in completed
+    ' Wait for configured hold time since fade-in completed (redrawn: the window may still resize)
     DO WHILE TIMER(.001) - splashStart# < THEME.SPLASH_HOLD_TIME!
+        SPLASH_draw splashImg&, 0
         _LIMIT 60
     LOOP
     ' Fade out over ~0.4 seconds toward WINDOW_BG_COLOR
@@ -411,21 +358,11 @@ IF splashImg& < -1 THEN
     DO
         splashAlpha% = INT((TIMER(.001) - splashFadeOut#) / 0.4 * 255)
         IF splashAlpha% > 255 THEN splashAlpha% = 255
-        CLS , splashBg~&
-        _PUTIMAGE (splashX&, splashY&)-(splashX& + splashDstW& - 1, splashY& + splashDstH& - 1), splashImg&, 0
-        IF splashVerFont& > 0 THEN
-            _FONT splashVerFont&
-            COLOR THEME.SPLASH_VERSION_COLOR~&, _RGBA32(0, 0, 0, 0)
-            _PRINTSTRING (splashVerDstX&, splashVerDstY&), splashVerStr$
-            _FONT 16
-        END IF
-        LINE (0, 0)-(_WIDTH(0) - 1, _HEIGHT(0) - 1), _RGBA32(splashWinR%, splashWinG%, splashWinB%, splashAlpha%), BF
-        _DISPLAY
+        SPLASH_draw splashImg&, _RGBA32(_RED32(splashWinBg~&), _GREEN32(splashWinBg~&), _BLUE32(splashWinBg~&), splashAlpha%)
         _LIMIT 60
     LOOP UNTIL splashAlpha% >= 255
-    _DEST splashOldDest2&
+    SPLASH_draw 0, 0 ' frees its version font
     _FREEIMAGE splashImg&
-    IF splashVerFont& > 0 THEN _FREEFONT splashVerFont&
 END IF
 
 ' Dev: --kit-screenshots <dir> renders the KIT export/install dialogs to PNGs and exits.
