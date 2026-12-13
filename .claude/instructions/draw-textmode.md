@@ -149,6 +149,7 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   - **Ending:** Esc cancels as before. Enter after the mouse has stamped (`TMFLT.mouse`) ends
     like Esc, so no extra copy is left where the pointer happened to be. Without mouse stamps,
     Enter puts the float down as before.
+  - Ending a stamp leaves nothing marked (Rick 2026-12-12: Esc "maintains the selection block"): `TM_float_cancel` (only ever a stamp: Esc, Enter after mouse stamps, another bin picked) ends with `TM_sel_clear`, and so does Enter on a stamp put down with Space; a moved / pasted block stays marked after Enter as before. QA `textmode-blocks.sh` (`sel_none`).
   - QA: `textmode-stamp-mouse.sh`.
 - **Undo, two levels.** While editing, every edit calls `TEXT_UNDO_push` (the Text tool's stack:
   the whole slot serialized, grid and cursor included), and Ctrl+Z / Ctrl+Y walk it. On commit,

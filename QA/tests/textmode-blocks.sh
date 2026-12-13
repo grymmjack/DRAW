@@ -81,6 +81,8 @@ read -r _ FL_ON FL_STAMP _ <<< "$(grep -m1 '^TMFL ' "$DK_DUMP")"
 [[ "$FL_ON" == -1 && "$FL_STAMP" == -1 ]] && pass "bin 1 clicked: its block floats as a stamp" || fail "TMFL '$FL_ON $FL_STAMP' (want -1 -1: TRUE)"
 click $(( CR_X + 60 )) $(( CR_Y + 40 )); wait_for 0.6 "stamp" # (well inside the 80 x 25 page); dk_park; dk_settle
 key Return; wait_for 0.5 "done"; dk_settle
+sel_none() { local st; st=$(awk '$1=="TMSEL" {print $2; exit}' "$DK_DUMP"); [[ "$st" == 0 ]] && pass "$1: no block stays marked" || fail "$1: a block stays marked (TMSEL state '$st')"; }
+sel_none "Enter after stamping with the mouse"
 H1=$(hashes)
 (( H1 > H0 )) && pass "a click stamped the box onto the grid (box cells $H0 -> $H1)" || fail "no box cells stamped ($H0 -> $H1)"
 
@@ -102,6 +104,11 @@ click "$B2X" "$B2Y"; wait_for 0.6 "pick bin 2"
 N2=$(flb)
 [[ -n "$N1" && "$N1" == "$N2" ]] && pass "picking bin 2 while stamping stamps nothing more (cells under the float: $N1 -> $N2)" || fail "picking bin 2 stamped the old block (cells under the float: $N1 -> $N2)"
 key Escape; wait_for 0.4 "put bin 2 down"; dk_settle
+sel_none "Esc ends the stamp (Rick: \"it maintains the selection block\")"
+# --- 2d. a stamp put down with Space, then Enter: done, nothing marked
+txp_click BIN1
+key space; wait_for 0.4 "Space stamps"; key Return; wait_for 0.5 "done"; dk_settle
+sel_none "Space, then Enter"
 
 # --- 2c. the float keeps up with a pointer that never rests (Rick 2026-12-12, after BLK-2: "it's
 # very slow when i'm pasting now"): 2b's gate wanted the pointer exactly where the last render saw
