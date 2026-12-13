@@ -1609,6 +1609,72 @@ FUNCTION MOVE_get_preview_buffer& ()
 END FUNCTION
 
 ''
+' The renderer's check before it draws layer L through the Move preview buffer. That
+' buffer must be L's own size, and L must be the canvas plus twice its apron (gotcha 14);
+' otherwise the fit-to-canvas draw squeezes or shifts the float. Rick 2026-12-13: a
+' moved layer showed at 1/4 size anchored at the canvas origin until a tool switch,
+' after some undo - not reproduced. On a mismatch this writes the sizes, the Move
+' state, the undo position and the last actions to DRAW-move-mismatch.log beside the
+' crash logs (once per distinct mismatch), then rebuilds a wrong-sized preview buffer
+' at L's size so the float is drawn right.
+' @return TRUE when L's own geometry is off (the caller draws L's own pixels instead)
+FUNCTION MOVE_preview_mismatch% (L AS INTEGER)
+    STATIC seen AS STRING
+    DIM img AS LONG, pb AS LONG, iw AS LONG, ih AS LONG, pw AS LONG, ph AS LONG
+    DIM ew AS LONG, eh AS LONG, layerBad AS INTEGER, k AS STRING, f AS STRING
+    DIM fh AS INTEGER, i AS INTEGER, idx AS INTEGER, h AS INTEGER
+    MOVE_preview_mismatch% = FALSE
+    IF L < 1 _ORELSE L > MAX_LAYERS THEN EXIT FUNCTION
+    img = LAYERS(L).imgHandle&: pb = MOVE.PREVIEW_BUFFER
+    IF img >= -1 _ORELSE pb >= -1 THEN EXIT FUNCTION
+    iw = _WIDTH(img): ih = _HEIGHT(img): pw = _WIDTH(pb): ph = _HEIGHT(pb)
+    ew = SCRN.canvasW& + 2 * LAYERS(L).apronW%: eh = SCRN.canvasH& + 2 * LAYERS(L).apronH%
+    layerBad = (iw <> ew _ORELSE ih <> eh)
+    IF layerBad = 0 _ANDALSO pw = iw _ANDALSO ph = ih THEN EXIT FUNCTION
+
+    k = STR$(L) + STR$(iw) + STR$(ih) + STR$(pw) + STR$(ph) + STR$(LAYERS(L).apronW%) + STR$(LAYERS(L).apronH%) + STR$(SCRN.canvasW&) + STR$(SCRN.canvasH&)
+    IF k <> seen THEN
+        seen = k
+        _LOGWARN "MOVE: preview / layer size mismatch -" + k
+        f = CRASH_log_dir$
+        IF LEN(f) THEN
+            f = f + "DRAW-move-mismatch.log"
+            fh = FREEFILE
+            OPEN f FOR APPEND AS #fh
+            PRINT #fh, "=== " + DATE$ + " " + TIME$ + "  DRAW " + APP_VERSION$ + " - Move preview / layer size mismatch ==="
+            PRINT #fh, "layer" + STR$(L) + " '" + RTRIM$(LAYERS(L).label) + "'  image" + STR$(iw) + " x" + STR$(ih) + "  apron" + STR$(LAYERS(L).apronW%) + " x" + STR$(LAYERS(L).apronH%) + "  expected" + STR$(ew) + " x" + STR$(eh) + _IIF(layerBad, "  << LAYER GEOMETRY WRONG", "")
+            PRINT #fh, "canvas" + STR$(SCRN.canvasW&) + " x" + STR$(SCRN.canvasH&) + "  zoom" + STR$(SCRN.zoom!) + "  APRON_W/H" + STR$(APRON_W%) + STR$(APRON_H%)
+            PRINT #fh, "preview buffer" + STR$(pw) + " x" + STR$(ph) + _IIF(pw <> iw _ORELSE ph <> ih, "  << NOT THE LAYER'S SIZE (rebuilt)", "")
+            PRINT #fh, "move: captured" + STR$(MOVE.CAPTURED_LAYER) + " current" + STR$(CURRENT_LAYER%) + " whole" + STR$(MOVE.WHOLE_LAYER) + " paste" + STR$(MOVE.IS_PASTE) + " clone" + STR$(MOVE.CLONING) + " scale" + STR$(MOVE.SCALE_FACTOR) + " type" + STR$(MOVE.TRANSFORM_TYPE)
+            PRINT #fh, "  selection" + STR$(MOVE.SELECTION_X) + STR$(MOVE.SELECTION_Y) + STR$(MOVE.SELECTION_W) + STR$(MOVE.SELECTION_H) + "  original" + STR$(MOVE.ORIGINAL_X) + STR$(MOVE.ORIGINAL_Y) + STR$(MOVE.ORIGINAL_W) + STR$(MOVE.ORIGINAL_H) + "  current" + STR$(MOVE.CURRENT_X) + STR$(MOVE.CURRENT_Y) + STR$(MOVE.CURRENT_W) + STR$(MOVE.CURRENT_H)
+            IF MOVE.SELECTION_IMAGE < -1 THEN PRINT #fh, "  selection image" + STR$(_WIDTH(MOVE.SELECTION_IMAGE)) + " x" + STR$(_HEIGHT(MOVE.SELECTION_IMAGE))
+            PRINT #fh, "undo position" + STR$(HISTORY.current) + " of" + STR$(HISTORY.count) + " (records after it were undone):"
+            FOR h = HISTORY.current - 6 TO HISTORY.current + 3
+                IF h >= 1 _ANDALSO h <= HISTORY.count THEN PRINT #fh, _IIF(h = HISTORY.current, "  > ", "    ") + _TRIM$(STR$(h)) + "  " + RTRIM$(HISTORY_RECORDS(h).label)
+            NEXT h
+            PRINT #fh, "last actions (oldest first):"
+            FOR i = 0 TO CRASH.BC_COUNT% - 1
+                idx = (CRASH.BC_HEAD% - CRASH.BC_COUNT% + i + CRASH_MAX_BREADCRUMBS * 2) MOD CRASH_MAX_BREADCRUMBS
+                PRINT #fh, "  +" + CRASH_secs$(CRASH_BC_TIME(idx)) + "s  " + CRASH_BC_TEXT(idx)
+            NEXT i
+            PRINT #fh, ""
+            CLOSE #fh
+        END IF
+    END IF
+
+    IF pw <> iw _ORELSE ph <> ih THEN ' the buffer is redrawn every frame from the layer + float: rebuild it at the layer's size
+        DIM oldD AS LONG
+        oldD = _DEST
+        SAFE_FREEIMAGE MOVE.PREVIEW_BUFFER
+        MOVE.PREVIEW_BUFFER = _NEWIMAGE(iw, ih, 32)
+        MOVE_update_preview_buffer
+        _DEST oldD
+    END IF
+    MOVE_preview_mismatch% = layerBad
+END FUNCTION
+
+
+''
 ' Returns the real-time drag preview buffer for a multi-selected layer.
 ' Only available during active move (not scale/stretch) when not cloning.
 ' @param layerIdx INTEGER Layer index to get the preview for
