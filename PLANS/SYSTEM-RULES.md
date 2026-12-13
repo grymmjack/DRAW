@@ -205,6 +205,34 @@ slots, and a slot that ends up unused is freed.
 - **Border + aspect** in the Preview panel: the border colour around the picture and
   PAL / NTSC / square aspect.
 
+### 5.3a The system on screen, and the switch (Rick 2026-12-13)
+
+"we would also want to show constraints in the title and in the menu bar next to the
+last menu bar item ... [ZX SPECTRUM] [AMSTRAD CPC] [C64-MODE(whatever)] [BBC
+MICRO(whatever)] ... clicking that would toggle it on/off - so that the system could
+be used, but then deviated from also - the new image dialog should also explain the
+rules and constraints, as well as allow them to be ignored or followed."
+
+- **Menu bar chip** beside the last menu bar item (AUDIO; the seasonal emoji chip sits
+  just left of it - the two share that end of the bar, `MENUBAR` geometry already makes
+  room for one chip there, `SEAS_CHIP_W`). Text = the system and its mode:
+  `[ZX SPECTRUM]`, `[AMSTRAD CPC MODE 0]`, `[C=64 MULTICOLOR]`, `[BBC MICRO MODE 2]`.
+  Lit = the rules are on; dim = the document uses the system but the rules are off.
+  **Click toggles** the rules on / off for the document, so you can follow the machine,
+  step outside it, and come back (turning them back on with clashes present goes
+  through D6: convert / mark / ask). Hidden for a document with no system. Its tooltip
+  says the rules in words. A narrow window shortens it (`[ZX]`, `[CPC 0]`) before the
+  menu bar collapses items.
+- **Title bar:** `DRAW 3.x - picture.draw [ZX SPECTRUM]`, and `[ZX SPECTRUM - RULES OFF]`
+  when off (the title is set in `TITLE_check`).
+- **NEW IMAGE dialog, SYSTEMS tab:** the selected system's rules spelled out, written
+  from the preset's rule keys (e.g. "8 X 8 CELLS, 2 COLOURS EACH. INK AND PAPER SHARE
+  ONE BRIGHTNESS. BORDER: 8 COLOURS."), and a **FOLLOW THE RULES** checkbox (default
+  on). Off = the same canvas, palette and grid, with the rules off: the chip shows the
+  system, dim, and one click turns them on later. Kept in the preset as `RULES=1/0`.
+- This settles D9 (where the switch lives) and makes the switch ON / OFF per document;
+  D1 is then what ON means (fix up as you draw, or show clashes).
+
 ### 5.4 Making a picture legal
 
 **Image > MAKE LEGAL FOR <SYSTEM>** (and on import, and when a system is switched on
@@ -270,7 +298,9 @@ The field kit (an artifact with screenshots) asks these; the numbering matches i
   (GrafX2), or ask with a preview.
 - **D7 Border + aspect preview** - in the Preview panel, on the canvas too, or not.
 - **D8 Native file exports** - which formats, and the runnable PRG / TAP viewers.
-- **D9 Where the switch lives** - Image menu + status bar chip, a SYSTEM panel, both.
+- **D9 Where the switch lives** - **decided by Rick:** a `[SYSTEM]` chip in the menu bar
+  (click = rules on / off), the system in the title, and FOLLOW THE RULES + the rules
+  in words in the NEW IMAGE dialog (5.3a).
 
 ## 9. Prototype (2026-12-13)
 
