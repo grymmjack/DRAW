@@ -31,6 +31,13 @@ CONST KEY_CAPSLOCK& = 100301                               ' Not supported on Li
 ' Application version
 CONST APP_VERSION$ = "3.0.0"
 
+' The window's title from the first statement on (Rick 2026-12-13: a KDE window rule
+' that maximizes on the title "DRAW" only applies when the window maps with it). The
+' window is still hidden here ($SCREENHIDE); a _TITLE on the hidden window is kept when
+' it is shown ([Linux] probed under Xvfb). TITLE_update puts the full title (build,
+' file, dirty mark) on it once the main loop runs.
+_TITLE "DRAW v" + APP_VERSION$
+
 ' Canvas pan step (pixels) for the Pan actions (470-473) — matches Shift+Wheel pan.
 CONST CANVAS_PAN_STEP = 40
 
