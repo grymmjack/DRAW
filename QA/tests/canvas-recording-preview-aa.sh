@@ -7,7 +7,7 @@
 # each pixel the average of the canvas pixels it covers (CREC_view_paint).
 #   A 1200 x 800 picture of 1 px black / white stripes is shrunk into the preview: averaged,
 #   most of it is grey; the old drawing had no grey at all.
-# Dump: DOCK_DUMP + ".crecv" (CRECV x y scale bw b2w btnY btn2Y frame top pw ph); dialog px
+# Dump: DOCK_DUMP + ".crecv" (CRECV x y scale bw b2w btnY btn2Y frame top pw ph fps typing); dialog px
 # are viewport px here (the dialog's scale is the display scale).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE CANVAS_RECORDING=TRUE CANVAS_RECORDING_MB=64
 # =============================================================================
@@ -31,7 +31,7 @@ hover 5 $(( VIEWPORT_H / 2 )); wait_for 0.3 "render"; hover 7 $(( VIEWPORT_H / 2
 if [[ ! -s "$DK_DUMP.crecv" ]]; then
     fail "the viewer wrote no geometry ($DK_DUMP.crecv)"
 else
-    read -r _ V_X V_Y _ _ _ _ _ _ V_TOP V_PW V_PH <<< "$(tr -d '\r' < "$DK_DUMP.crecv")"
+    read -r _ V_X V_Y _ _ _ _ _ _ V_TOP V_PW V_PH _ <<< "$(tr -d '\r' < "$DK_DUMP.crecv")"
     # (a build before this fix dumps no box: its fixed one, 424 x 240 under a 17 px title)
     [[ -n "$V_PH" ]] || { V_TOP=23; V_PW=424; V_PH=240; info "no preview box in the dump: the old fixed box"; }
     if [[ -z "$V_X" ]]; then

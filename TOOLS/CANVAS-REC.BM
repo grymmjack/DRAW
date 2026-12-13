@@ -441,12 +441,12 @@ END FUNCTION
 ' QA: the viewer's geometry (it is modal: the dock dump is not written while it is
 ' up) - DOCK_DUMP_PATH + ".crecv": "CRECV x y scale bw b2w btnY btn2Y frame top pw ph",
 ' dialog px from the dialog's top left; the dialog at (x, y) x scale viewport px.
-SUB CREC_view_qa (ctx AS DIALOG_CTX, bw AS INTEGER, b2w AS INTEGER, btnY AS INTEGER, btn2Y AS INTEGER, fi AS INTEGER, top AS INTEGER, pw AS INTEGER, ph AS INTEGER)
+SUB CREC_view_qa (ctx AS DIALOG_CTX, bw AS INTEGER, b2w AS INTEGER, btnY AS INTEGER, btn2Y AS INTEGER, fi AS INTEGER, top AS INTEGER, pw AS INTEGER, ph AS INTEGER, fps AS INTEGER, fpsEdit AS INTEGER)
     DIM ff AS INTEGER, ln AS STRING
     STATIC lastLn AS STRING
     IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
-    ln = "CRECV" + STR$(ctx.x) + STR$(ctx.y) + STR$(ctx.scale) + STR$(bw) + STR$(b2w) + STR$(btnY) + STR$(btn2Y) + STR$(fi) + STR$(top) + STR$(pw) + STR$(ph)
-    IF ln = lastLn THEN EXIT SUB
+    ln = "CRECV" + STR$(ctx.x) + STR$(ctx.y) + STR$(ctx.scale) + STR$(bw) + STR$(b2w) + STR$(btnY) + STR$(btn2Y) + STR$(fi) + STR$(top) + STR$(pw) + STR$(ph) + STR$(fps) + STR$(ABS(fpsEdit))
+    IF ln = lastLn _ANDALSO _FILEEXISTS(DOCK_DUMP_PATH + ".crecv") THEN EXIT SUB ' (a test that removed it gets it again)
     lastLn = ln
     ff = FREEFILE
     OPEN DOCK_DUMP_PATH + ".crecv" FOR OUTPUT AS #ff
@@ -791,15 +791,34 @@ SUB CREC_view_paint (src AS LONG, ovl AS LONG, bw AS LONG, bh AS LONG, bg AS _UN
     _MEMFREE ms: _MEMFREE md
 END SUB
 
+''
+' fps kept to the viewer's range, 1 .. CREC_FPS_MAX.
+FUNCTION CREC_fps_clamp% (v AS LONG)
+    IF v < 1 THEN
+        CREC_fps_clamp% = 1
+    ELSEIF v > CREC_FPS_MAX THEN
+        CREC_fps_clamp% = CREC_FPS_MAX
+    ELSE
+        CREC_fps_clamp% = v
+    END IF
+END FUNCTION
+
+''
+' The rate typed into the FPS field (digits), kept to the range; was when nothing was typed.
+FUNCTION CREC_fps_typed% (typed AS STRING, was AS INTEGER)
+    IF LEN(typed) = 0 THEN CREC_fps_typed% = was ELSE CREC_fps_typed% = CREC_fps_clamp%(VAL(typed))
+END FUNCTION
+
 SUB CREC_view_dialog ()
     DIM ctx AS DIALOG_CTX, dw AS INTEGER, pw AS INTEGER, ph AS INTEGER, top AS INTEGER, dh AS INTEGER
     DIM img AS LONG, cur AS LONG, fi AS INTEGER, k AS LONG, playing AS INTEGER, lastT AS DOUBLE, acc AS DOUBLE, t AS DOUBLE
-    DIM fpsIdx AS INTEGER, fps AS INTEGER, sc AS INTEGER, snapK AS LONG, nSnap AS LONG, per AS DOUBLE
-    DIM fpsList(1 TO 6) AS INTEGER, i AS LONG
+    DIM fps AS INTEGER, sc AS INTEGER, snapK AS LONG, nSnap AS LONG, per AS DOUBLE, i AS LONG
+    DIM fpsEdit AS INTEGER, fpsBuf AS STRING, fpsFresh AS INTEGER, fx AS INTEGER, overFps AS INTEGER
+    STATIC keepFps AS INTEGER ' (the rate the viewer had when it last closed, this run)
     DIM sliderY AS INTEGER, btnY AS INTEGER, btn2Y AS INTEGER, bw AS INTEGER, info AS STRING, fpath AS STRING, ok AS INTEGER
     DIM b2w AS INTEGER, ovl AS LONG, ovlKey AS STRING, vbw AS LONG, vbh AS LONG
-    fpsList(1) = 5: fpsList(2) = 10: fpsList(3) = 20: fpsList(4) = 40: fpsList(5) = 80: fpsList(6) = 160
-    fpsIdx = 2: sc = 1
+    IF keepFps < 1 THEN keepFps = CREC_FPS_DEFAULT
+    fps = keepFps: sc = 1
 
     ' snapshots for scrubbing back: one every snapK frames, ~96 MB of them at most
     per = CREC_CW(CREC.n) * CREC_CH(CREC.n) * 4#
@@ -820,6 +839,7 @@ SUB CREC_view_dialog ()
     DIALOG_init ctx, dw, dh
     bw = (dw - 16 - 4 * 4) \ 5
     b2w = (dw - 16 - 3 * 4) \ 4 ' (the second row: APNG / GIF / PNGS / CLOSE)
+    fx = 8 + (bw + 4) * 3 ' (the FPS field)
 
     fi = 1: cur = 0: img = 0
     CREC_seek img, cur, 1, snapImg(), snapK
@@ -827,6 +847,33 @@ SUB CREC_view_dialog ()
     DO
         DIALOG_poll_mouse ctx
         k = _KEYHIT
+        ' the FPS field (Rick 2026-12-13): click it and type a rate - Enter or a click
+        ' elsewhere takes it, Esc leaves it as it was; the wheel steps it (Shift: 10),
+        ' a middle-click gives the default. While typing it has every key.
+        IF fpsEdit _ANDALSO k > 0 THEN
+            SELECT CASE k
+                CASE 48 TO 57
+                    IF fpsFresh THEN fpsBuf = "": fpsFresh = FALSE
+                    IF LEN(fpsBuf) < 3 THEN fpsBuf = fpsBuf + CHR$(k)
+                CASE 8: fpsFresh = FALSE: IF LEN(fpsBuf) > 0 THEN fpsBuf = LEFT$(fpsBuf, LEN(fpsBuf) - 1)
+                CASE 13: fps = CREC_fps_typed%(fpsBuf, fps): fpsEdit = FALSE
+                CASE 27: fpsEdit = FALSE
+                CASE 18432: fps = CREC_fps_clamp%(fps + 1): fpsBuf = _TRIM$(STR$(fps)): fpsFresh = TRUE ' Up
+                CASE 20480: fps = CREC_fps_clamp%(fps - 1): fpsBuf = _TRIM$(STR$(fps)): fpsFresh = TRUE ' Down
+            END SELECT
+            k = 0
+        END IF
+        overFps = DIALOG_point_in%(ctx, fx, btnY, bw, 20)
+        IF fpsEdit _ANDALSO ctx.justClicked _ANDALSO overFps = 0 THEN fps = CREC_fps_typed%(fpsBuf, fps): fpsEdit = FALSE
+        IF overFps _ANDALSO ctx.mwheel <> 0 THEN
+            fps = CREC_fps_clamp%(fps - ctx.mwheel * DIALOG_wheel_mult%)
+            ctx.mwheel = 0
+            IF fpsEdit THEN fpsBuf = _TRIM$(STR$(fps)): fpsFresh = TRUE
+        END IF
+        IF overFps _ANDALSO ctx.justMid THEN fps = CREC_FPS_DEFAULT: fpsEdit = FALSE
+        IF DIALOG_hit%(ctx, fx, btnY, bw, 20) THEN
+            IF fpsEdit = 0 THEN fpsEdit = TRUE: fpsBuf = _TRIM$(STR$(fps)): fpsFresh = TRUE
+        END IF
         SELECT CASE k
             CASE 27: ctx.done = TRUE
             CASE 32: playing = _NEGATE playing: IF playing _ANDALSO fi >= CREC.n THEN fi = 1
@@ -846,9 +893,8 @@ SUB CREC_view_dialog ()
             IF playing _ANDALSO fi >= CREC.n THEN fi = 1
         END IF
         IF DIALOG_hit%(ctx, 8 + (bw + 4) * 2, btnY, bw, 20) THEN playing = FALSE: fi = CREC.n
-        IF DIALOG_hit%(ctx, 8 + (bw + 4) * 3, btnY, bw, 20) THEN fpsIdx = fpsIdx MOD 6 + 1
         IF DIALOG_hit%(ctx, 8 + (bw + 4) * 4, btnY, bw, 20) THEN sc = sc * 2: IF sc > 8 THEN sc = 1
-        fps = fpsList(fpsIdx)
+        keepFps = fps
 
         IF DIALOG_hit%(ctx, 8, btn2Y, b2w, 20) THEN
             playing = FALSE
@@ -892,7 +938,7 @@ SUB CREC_view_dialog ()
         IF fi < 1 THEN fi = 1
         IF fi > CREC.n THEN fi = CREC.n
         CREC_seek img, cur, CLNG(fi), snapImg(), snapK
-        CREC_view_qa ctx, bw, b2w, btnY, btn2Y, fi, top, pw, ph
+        CREC_view_qa ctx, bw, b2w, btnY, btn2Y, fi, top, pw, ph, fps, fpsEdit
 
         ' ===== RENDER =====
         _DEST ctx.imgHandle
@@ -912,7 +958,11 @@ SUB CREC_view_dialog ()
         DIALOG_draw_button_role ctx, 8, btnY, bw, 20, "|<", DLG_BTN_PLAIN
         DIALOG_draw_button_role ctx, 8 + (bw + 4), btnY, bw, 20, _IIF(playing, "PAUSE", "PLAY"), DLG_BTN_PRIMARY
         DIALOG_draw_button_role ctx, 8 + (bw + 4) * 2, btnY, bw, 20, ">|", DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, 8 + (bw + 4) * 3, btnY, bw, 20, _TRIM$(STR$(fps)) + " FPS", DLG_BTN_PLAIN
+        IF fpsEdit THEN
+            DIALOG_button_paint ctx, fx, btnY, bw, 20, fpsBuf + "_ FPS", THEME.DIALOG_field_active_bg~&, THEME.DIALOG_field_active_bg~&, THEME.DIALOG_field_active_border~&, THEME.DIALOG_field_active_fg~&
+        ELSE
+            DIALOG_button_paint ctx, fx, btnY, bw, 20, _TRIM$(STR$(fps)) + " FPS", THEME.DIALOG_field_bg~&, THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_border~&, THEME.DIALOG_field_fg~&
+        END IF
         DIALOG_draw_button_role ctx, 8 + (bw + 4) * 4, btnY, bw, 20, "EXPORT " + _TRIM$(STR$(sc)) + "X", DLG_BTN_PLAIN
         DIALOG_draw_button_role ctx, 8, btn2Y, b2w, 20, "EXPORT APNG...", DLG_BTN_ACCENT
         DIALOG_draw_button_role ctx, 8 + (b2w + 4), btn2Y, b2w, 20, "EXPORT GIF...", DLG_BTN_ACCENT
