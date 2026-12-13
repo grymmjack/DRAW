@@ -109,6 +109,34 @@ sel_none "Esc ends the stamp (Rick: \"it maintains the selection block\")"
 txp_click BIN1
 key space; wait_for 0.4 "Space stamps"; key Return; wait_for 0.5 "done"; dk_settle
 sel_none "Space, then Enter"
+# --- 2e. a stamp loaded, then another control: nothing stamped (Rick 2026-12-12: "if i have a stamp
+# loaded and i click any other button ... it seems like it's stamping" - "i clicked 9px on the
+# textmode panel and it stamped it down"). Each path dropped the float, which left its cells. Now a
+# stamp float comes off the grid; a grid change (9PX) keeps it loaded.
+fl_on() { dk_settle; awk '$1=="TMFL" {print $2" "$3; exit}' "$DK_DUMP"; }
+stamp_wait() { txp_click BIN1; hover $(( CR_X + 200 )) $(( CR_Y + 150 )); wait_for 0.3 "over the grid"; hover $(( CR_X + 201 )) $(( CR_Y + 150 )); wait_for 0.4 "the stamp waits"; }
+txp_click "SEC:GRID"
+stamp_wait
+NB=$(flb)
+txp_click NINE; wait_for 0.6 "9PX"
+F9=$(fl_on); NA=$(flb)
+[[ "$F9" == "-1 -1" ]] && pass "9PX: the stamp stays loaded" || fail "9PX: TMFL '$F9' (want -1 -1)"
+[[ -n "$NB" && "$NA" == "$NB" ]] && pass "9PX stamps nothing (cells under the float: $NB -> $NA)" || fail "9PX stamped the block (cells under the float: $NB -> $NA)"
+txp_click NINE; wait_for 0.6 "9PX off"
+key Escape; wait_for 0.4 "stamp off"; dk_settle
+read -r TBX TBY TBW TBH <<< "$(awk '$1=="BTN" && $2=="toolbox" && $6=="zoom" {print $7" "$8" "$9" "$10; exit}' "$DK_DUMP")"
+if [[ -n "$TBX" ]]; then
+    stamp_wait
+    click $(( TBX + TBW / 2 )) $(( TBY + TBH / 2 )); wait_for 0.6 "the Zoom tool (the TEXTMODE session ends)"
+    key t; wait_for 0.6 "text tool"; dk_park
+    click $(( CR_X + 2 )) $(( CR_Y + 2 )); wait_for 0.8 "edit the layer again"; dk_park; dk_settle
+    stamp_wait
+    NT=$(flb)
+    [[ "$NT" == "$NB" ]] && pass "a toolbox button with a stamp loaded stamps nothing ($NB -> $NT)" || fail "a toolbox button stamped the block (cells under a new float: $NB -> $NT)"
+    key Escape; wait_for 0.4 "stamp off"; dk_settle
+else
+    fail "no zoom button in the toolbox dump"
+fi
 
 # --- 2c. the float keeps up with a pointer that never rests (Rick 2026-12-12, after BLK-2: "it's
 # very slow when i'm pasting now"): 2b's gate wanted the pointer exactly where the last render saw

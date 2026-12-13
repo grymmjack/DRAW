@@ -149,6 +149,7 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   - **Ending:** Esc cancels as before. Enter after the mouse has stamped (`TMFLT.mouse`) ends
     like Esc, so no extra copy is left where the pointer happened to be. Without mouse stamps,
     Enter puts the float down as before.
+  - A stamp float is a brush, never put down implicitly (Rick 2026-12-12: "i clicked 9px on the textmode panel and it stamped it down"): `TM_float_drop` takes a stamp float off its slot (`TMFLT.slot`, set in `TM_float_begin`) and clears the mark, so every implicit drop (`TM_apply_grid`, `TM_session_end` - now first, so the history step records the grid without it -, a click off the grid, SAUCE, Ctrl+A ...) stamps nothing. Only Space / click / drag (`TM_float_stamp`) and Enter with no mouse stamps (`TM_float_put`) leave its cells. `TM_apply_grid` floats the stamp again where it was (a grid / font change keeps it loaded). QA `textmode-blocks.sh` 2e.
   - Ending a stamp leaves nothing marked (Rick 2026-12-12: Esc "maintains the selection block"): `TM_float_cancel` (only ever a stamp: Esc, Enter after mouse stamps, another bin picked) ends with `TM_sel_clear`, and so does Enter on a stamp put down with Space; a moved / pasted block stays marked after Enter as before. QA `textmode-blocks.sh` (`sel_none`).
   - QA: `textmode-stamp-mouse.sh`.
 - **Undo, two levels.** While editing, every edit calls `TEXT_UNDO_push` (the Text tool's stack:

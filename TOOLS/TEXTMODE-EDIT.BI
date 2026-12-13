@@ -163,6 +163,7 @@ TYPE TM_FLOAT_OBJ
     hc     AS INTEGER ' the pointer's cell at the last follow (-1: none yet)
     hr     AS INTEGER
     mouse  AS INTEGER ' the mouse stamped with this float (Enter then ends it like Esc)
+    slot   AS INTEGER ' the TEXTMODE slot it floats on (TM_float_drop takes a stamp float off it)
 END TYPE
 DIM SHARED TMFLT AS TM_FLOAT_OBJ
 

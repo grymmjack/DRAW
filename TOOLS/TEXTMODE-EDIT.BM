@@ -918,8 +918,11 @@ END FUNCTION
 ' the grid resized, the font kept. Then the
 ' cell size and the canvas refitted (asking first when that would cut pixels).
 SUB TM_apply_grid (s AS INTEGER, mode AS INTEGER)
-    DIM ocw AS INTEGER, och AS INTEGER
+    DIM ocw AS INTEGER, och AS INTEGER, stampUp AS INTEGER, sc AS INTEGER, sr AS INTEGER
     ocw = TM(s).cellW: och = TM(s).cellH
+    ' a stamp loaded stays loaded (a brush): off the grid for the change, then
+    ' floated again where it was (Rick: "i clicked 9px ... and it stamped it down")
+    stampUp = (TMFLT.active _ANDALSO TMFLT.stamp _ANDALSO TMFLT.slot = s): sc = TMFLT.c: sr = TMFLT.r
     TM_float_drop
     TEXT_UNDO_push
     TM_sel_clear
@@ -931,6 +934,7 @@ SUB TM_apply_grid (s AS INTEGER, mode AS INTEGER)
     TM_img_ensure s
     TM_fit_canvas s
     TM_grids_follow s, ocw, och
+    IF stampUp THEN TM_float_begin s, sc, sr, TRUE
     SCENE_DIRTY% = TRUE
 END SUB
 
@@ -1197,7 +1201,7 @@ END SUB
 SUB TM_float_begin (s AS INTEGER, c AS INTEGER, r AS INTEGER, stamp AS INTEGER)
     TMFLT_BASE = TM_CELLS(s)
     TMFLT.active = TRUE: TMFLT.c = c: TMFLT.r = r: TMFLT.stamp = stamp
-    TMFLT.mouse = FALSE
+    TMFLT.mouse = FALSE: TMFLT.slot = s
     TM_stamp_hover_init s
     TM_float_place s
 END SUB
@@ -1404,10 +1408,8 @@ END SUB
 ' box was only where it would land). Every caller ends a stamp float.
 SUB TM_float_cancel (s AS INTEGER)
     IF TMFLT.active = 0 THEN EXIT SUB
-    TM_CELLS(s) = TMFLT_BASE
-    TM_changed s, 0, 0, 0, 0, TRUE
-    TM_float_drop
-    TM_sel_clear
+    IF TMFLT.stamp = 0 THEN TM_CELLS(s) = TMFLT_BASE: TM_changed s, 0, 0, 0, 0, TRUE ' (no caller does this today)
+    TM_float_drop ' (a stamp float comes off the grid there, nothing stays marked)
 END SUB
 
 ''
@@ -1420,12 +1422,37 @@ SUB TM_float_blend (s AS INTEGER, b AS INTEGER)
 END SUB
 
 ''
-' Put the float down where it is (the block stays marked over it).
+' Put the float down where it is (the block stays marked over it) - but a stamp
+' float is a brush, never put down by this: it comes off the grid and nothing
+' stays marked. Only Space / a click / a drag (TM_float_stamp) or Enter
+' (TM_float_put) leave its cells. (Rick 2026-12-12: "if i have a stamp loaded and
+' i click any other button ... it seems like it's stamping" - "i clicked 9px on the
+' textmode panel and it stamped it down": TM_apply_grid, TM_session_end, a click
+' off the grid ... each dropped the float, which left the stamp where it waited.)
 SUB TM_float_drop ()
     IF TMFLT.active = 0 THEN EXIT SUB
+    IF TMFLT.stamp THEN
+        IF TM_ok%(TMFLT.slot) _ANDALSO LEN(TMFLT_BASE) = LEN(TM_CELLS(TMFLT.slot)) THEN
+            TM_CELLS(TMFLT.slot) = TMFLT_BASE
+            TM_changed TMFLT.slot, 0, 0, 0, 0, TRUE
+        END IF
+        TMFLT.active = FALSE: TMFLT.stamp = FALSE: TMFLT_BASE = ""
+        TM_sel_clear
+        EXIT SUB
+    END IF
     TMFLT.active = FALSE: TMFLT.stamp = FALSE: TMFLT_BASE = ""
     IF TMSEL.drag = 2 THEN TMSEL.drag = 0
     SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Enter on a stamp nothing has stamped yet: it is put down where it is (a copy
+' there, as a moved block), then nothing stays marked.
+SUB TM_float_put ()
+    IF TMFLT.active = 0 THEN EXIT SUB
+    TMFLT.stamp = FALSE
+    TM_float_drop
+    TM_sel_clear
 END SUB
 
 ''
@@ -2390,7 +2417,7 @@ SUB TM_key (s AS INTEGER, k AS STRING)
             IF TMFLT.active _ANDALSO TMFLT.stamp _ANDALSO TMFLT.mouse THEN
                 TM_float_cancel s ' (stamped with the mouse: done, no stamp where the pointer left it)
             ELSEIF TMFLT.active THEN
-                IF TMFLT.stamp THEN TM_float_drop: TM_sel_clear ELSE TM_float_drop ' (a stamp is done: nothing stays marked; a moved / pasted block stays marked)
+                IF TMFLT.stamp THEN TM_float_put ELSE TM_float_drop ' (a stamp is put down there and nothing stays marked; a moved / pasted block stays marked)
             ELSE
                 SOUND_play SND_TEXT_ENTER
                 TM_set_cursor s, 0, r + TM_line_rows%
@@ -2707,6 +2734,7 @@ END FUNCTION
 ' grid changed since the editing began.
 SUB TM_session_end (li AS INTEGER)
     DIM s AS INTEGER, after AS STRING
+    TM_float_drop ' (first: a stamp float comes off the grid, so the step records the grid without it)
     IF li >= 1 _ANDALSO li <= MAX_LAYERS THEN
         s = LAYERS(li).textDataIdx%
         IF TM_ok%(s) _ANDALSO TM_SESSION_ID <> 0 _ANDALSO TM_SESSION_ID = LAYERS(li).historyId& THEN
@@ -2718,7 +2746,6 @@ SUB TM_session_end (li AS INTEGER)
         END IF
     END IF
     TM_SESSION_ID = 0: TM_SESSION_BEFORE = ""
-    TM_float_drop
     TM_sel_clear
 END SUB
 
