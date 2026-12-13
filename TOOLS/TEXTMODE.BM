@@ -91,6 +91,18 @@ SUB TM_on (slot AS INTEGER, cols AS INTEGER, rows AS INTEGER, cellW AS INTEGER, 
 END SUB
 
 ''
+' No take on the slot: the text slot made or freed (TEXT_LAYER_alloc / _free),
+' every slot on a document load (TM_reset_all), DELETE TAKE. Not in TM_on /
+' TM_off: an undo restores a layer through TM_deserialize& (TM_off + TM_on), and
+' that must keep the take (an undo is just more changes to it).
+SUB TM_take_clear (slot AS INTEGER)
+    DIM blank AS TAKE_OBJ
+    IF slot < 1 _ORELSE slot > TM_POOL THEN EXIT SUB
+    TAKE(slot) = blank
+    TAKE_START(slot) = "": TAKE_EV(slot) = "": TAKE_SHADOW(slot) = ""
+END SUB
+
+''
 ' The slot is a plain text layer again (or free).
 SUB TM_off (slot AS INTEGER)
     IF slot < 1 _ORELSE slot > TM_POOL THEN EXIT SUB
@@ -343,6 +355,23 @@ END FUNCTION
 
 FUNCTION TM_block_h% (blk AS STRING)
     IF LEN(blk) >= 4 THEN TM_block_h% = CVI(MID$(blk, 3, 2))
+END FUNCTION
+
+''
+' Block blk in one colour pair (a SINGLE COLOR stamp, BLK-3): every cell that is
+' not EMPTY takes FG fg and - unless keepBg or the cell is CLEARBG - BG bg; the
+' characters, the empty cells and the flags stay.
+FUNCTION TM_block_tint$ (blk AS STRING, fg AS INTEGER, bg AS INTEGER, keepBg AS INTEGER)
+    DIM b AS STRING, p AS LONG, fl AS INTEGER
+    b = blk
+    FOR p = 5 TO LEN(b) - 3 STEP 4 ' (after MKI$ w + MKI$ h: ch, fg, bg, flags)
+        fl = ASC(b, p + 3)
+        IF (fl AND TM_F_EMPTY) = 0 THEN
+            ASC(b, p + 1) = fg AND 255
+            IF keepBg = 0 _ANDALSO (fl AND TM_F_CLEARBG) = 0 THEN ASC(b, p + 2) = bg AND 255
+        END IF
+    NEXT p
+    TM_block_tint$ = b
 END FUNCTION
 
 FUNCTION TM_block_cell$ (blk AS STRING, c AS INTEGER, r AS INTEGER)
@@ -628,6 +657,7 @@ SUB TM_copy_slot (src AS INTEGER, dst AS INTEGER)
     TM(dst) = TM(src)
     TM_CELLS(dst) = TM_CELLS(src): TM_FONT(dst) = TM_FONT(src): TM_SAUCE(dst) = TM_SAUCE(src)
     FOR i = 0 TO TM_PAL_N - 1: TM_PAL(dst, i) = TM_PAL(src, i): NEXT i
+    TM_HB_G(dst, TM_HB_UP) = TM_HB_G(src, TM_HB_UP): TM_HB_G(dst, TM_HB_DN) = TM_HB_G(src, TM_HB_DN): TM_HB_G(dst, TM_HB_FULL) = TM_HB_G(src, TM_HB_FULL)
 END SUB
 
 ' ---------------------------------------------------------------------------
@@ -782,22 +812,170 @@ END SUB
 ' shows dimmed, as on a real screen).
 SUB TM_hb_put (slot AS INTEGER, c AS INTEGER, r AS INTEGER, up AS INTEGER, dn AS INTEGER)
     IF TM_in%(slot, c, r) = FALSE THEN EXIT SUB
-    IF up < 0 _ANDALSO dn < 0 THEN
-        TM_put_cell slot, c, r, TM_blank_cell$
-    ELSEIF up = dn THEN
-        TM_put slot, c, r, TM_HB_G(slot, TM_HB_FULL), up, 0, 0
-    ELSEIF up < 0 THEN
-        TM_put slot, c, r, TM_HB_G(slot, TM_HB_DN), dn, 0, TM_F_CLEARBG
-    ELSEIF dn < 0 THEN
-        TM_put slot, c, r, TM_HB_G(slot, TM_HB_UP), up, 0, TM_F_CLEARBG
-    ELSEIF TM_hb_bg_ok%(slot, dn) THEN
-        TM_put slot, c, r, TM_HB_G(slot, TM_HB_UP), up, dn, 0
-    ELSEIF TM_hb_bg_ok%(slot, up) THEN
-        TM_put slot, c, r, TM_HB_G(slot, TM_HB_DN), dn, up, 0
-    ELSE
-        TM_put slot, c, r, TM_HB_G(slot, TM_HB_UP), up, dn AND 7, 0
-    END IF
+    TM_put_cell slot, c, r, TM_hb_cell$(slot, up, dn)
 END SUB
+
+''
+' TM_hb_put's cell, for halves up, dn of slot's grid.
+FUNCTION TM_hb_cell$ (slot AS INTEGER, up AS INTEGER, dn AS INTEGER)
+    IF up < 0 _ANDALSO dn < 0 THEN
+        TM_hb_cell$ = TM_blank_cell$
+    ELSEIF up = dn THEN
+        TM_hb_cell$ = TM_make_cell$(TM_HB_G(slot, TM_HB_FULL), up, 0, 0)
+    ELSEIF up < 0 THEN
+        TM_hb_cell$ = TM_make_cell$(TM_HB_G(slot, TM_HB_DN), dn, 0, TM_F_CLEARBG)
+    ELSEIF dn < 0 THEN
+        TM_hb_cell$ = TM_make_cell$(TM_HB_G(slot, TM_HB_UP), up, 0, TM_F_CLEARBG)
+    ELSEIF TM_hb_bg_ok%(slot, dn) THEN
+        TM_hb_cell$ = TM_make_cell$(TM_HB_G(slot, TM_HB_UP), up, dn, 0)
+    ELSEIF TM_hb_bg_ok%(slot, up) THEN
+        TM_hb_cell$ = TM_make_cell$(TM_HB_G(slot, TM_HB_DN), dn, up, 0)
+    ELSE
+        TM_hb_cell$ = TM_make_cell$(TM_HB_G(slot, TM_HB_UP), up, dn AND 7, 0)
+    END IF
+END FUNCTION
+
+''
+' Cell as slot s's screen can show it and a file can hold it (Rick 2026-12-10:
+' "you should never create an illegal export"): without iCE an ANSI / ASCII BG
+' is 0-7 - 8-15 is the blink bit. A cell asking for a bright BG becomes the
+' same picture in a legal cell where there is one: a blank = a full block in
+' that colour, a full block needs no BG, a half block swaps for the other half
+' (FG <-> BG), a shade swaps for its inverse (light <-> dark, medium for
+' itself); else the BG shows dimmed (8-15 -> 0-7), as on a real screen. The
+' screen (TM_draw_cells) and every writer (TM_io_cell) go through it, so what
+' is seen is what is saved. iCE, PETSCII, empty and clear-BG cells: as they are.
+FUNCTION TM_legal_cell$ (s AS INTEGER, cell AS STRING)
+    DIM ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER
+    TM_legal_cell$ = cell
+    IF LEN(cell) <> TM_CELL_BYTES _ORELSE TM(s).ice _ORELSE TM(s).kind = TM_KIND_PETSCII THEN EXIT FUNCTION
+    fl = ASC(cell, 4)
+    IF fl AND (TM_F_EMPTY OR TM_F_CLEARBG) THEN EXIT FUNCTION
+    bg = ASC(cell, 3) AND 15
+    IF bg < 8 THEN EXIT FUNCTION
+    ch = ASC(cell, 1): fg = ASC(cell, 2) AND 15
+    SELECT CASE ch
+        CASE 0, 32, 255
+            ch = TM_HB_G(s, TM_HB_FULL): fg = bg: bg = 0
+        CASE TM_HB_G(s, TM_HB_FULL)
+            bg = 0
+        CASE TM_HB_G(s, TM_HB_UP), TM_HB_G(s, TM_HB_DN)
+            IF fg < 8 THEN
+                IF ch = TM_HB_G(s, TM_HB_UP) THEN ch = TM_HB_G(s, TM_HB_DN) ELSE ch = TM_HB_G(s, TM_HB_UP)
+                SWAP fg, bg
+            ELSE
+                bg = bg AND 7
+            END IF
+        CASE 176, 177, 178 ' light / medium / dark shade
+            IF fg < 8 THEN ch = 354 - ch: SWAP fg, bg ELSE bg = bg AND 7
+        CASE ELSE
+            IF fg = bg THEN ch = TM_HB_G(s, TM_HB_FULL): bg = 0 ELSE bg = bg AND 7 ' (a glyph in its BG colour is a solid cell)
+    END SELECT
+    TM_legal_cell$ = TM_make_cell$(ch, fg, bg, fl)
+END FUNCTION
+
+''
+' TM_legal_cell$ over a run of cells (a grid, an ANSIMATION frame) of slot s.
+FUNCTION TM_legal_block$ (s AS INTEGER, cells AS STRING)
+    DIM o AS STRING, p AS LONG
+    o = cells
+    IF TM(s).ice = FALSE _ANDALSO TM(s).kind <> TM_KIND_PETSCII THEN
+        FOR p = 1 TO LEN(o) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES
+            IF (ASC(o, p + 2) AND 15) >= 8 THEN MID$(o, p, TM_CELL_BYTES) = TM_legal_cell$(s, MID$(o, p, TM_CELL_BYTES))
+        NEXT p
+    END IF
+    TM_legal_block$ = o
+END FUNCTION
+
+''
+' Glyph ch of slot reads as two half colours (TM_hb_get): a half-block glyph,
+' a full block or a blank. Any other glyph is a picture of its own.
+FUNCTION TM_hb_readable% (slot AS INTEGER, ch AS INTEGER)
+    SELECT CASE ch
+        CASE 0, 32, 255, TM_HB_G(slot, TM_HB_UP), TM_HB_G(slot, TM_HB_DN), TM_HB_G(slot, TM_HB_FULL): TM_hb_readable% = TRUE
+    END SELECT
+END FUNCTION
+
+''
+' Layer composite (PLANS/ANSIMATION.md part 1, Rick 2026-12-09: "render/save on
+' EXPORT what i am seeing"): slot s's cells become the stack of TEXTMODE slots
+' in order$ (MKI$ slot numbers, the top first; s among them or not), all on
+' s's grid. Per cell, from the top down - no blend modes, a cell is there or not:
+'   - an EMPTY cell: the next one down
+'   - half-blocks (a half-block glyph, a full block, a blank): each half is the
+'     topmost colour there, clear halves fall through - stacked half-block
+'     drawings combine as they show (TM_hb_put writes the result)
+'   - a glyph on a clear BG (CLEARBG): the glyph and its FG, the BG = the colour
+'     that shows in the lower half of the first cell below with one there (a
+'     full block: its FG; a half-block: its lower half) - Icy Draw's rule; none:
+'     it keeps its clear BG
+'   - any other cell: it wins
+'   - a glyph under half-blocks already set: its BG fills the halves still clear
+' Every cell empty: an empty cell. A cell from one layer alone is kept as it is.
+SUB TM_composite_into (s AS INTEGER, order AS STRING)
+    DIM c AS INTEGER, r AS INTEGER
+    IF TM_ok%(s) = FALSE _ORELSE LEN(order) < 2 THEN EXIT SUB
+    FOR r = 0 TO TM(s).rows - 1
+        FOR c = 0 TO TM(s).cols - 1
+            TM_put_cell s, c, r, TM_comp_cell$(s, order, c, r)
+        NEXT c
+    NEXT r
+END SUB
+
+''
+' TM_composite_into's cell (c, r): the stack order$ (the top first) at that
+' cell, as one cell of s's grid. The screen draws a stacked cell with a clear
+' part this way too (TM_draw_cells), so the screen shows what EXPORT writes.
+FUNCTION TM_comp_cell$ (s AS INTEGER, order AS STRING, c AS INTEGER, r AS INTEGER)
+    DIM n AS INTEGER, k AS INTEGER, sl AS INTEGER
+    DIM cell AS STRING, pend AS STRING, res AS STRING, solo AS STRING
+    DIM ch AS INTEGER, fl AS INTEGER, u AS INTEGER, d AS INTEGER, upC AS INTEGER, dnC AS INTEGER, nHalf AS INTEGER
+    n = LEN(order) \ 2
+    upC = TM_HB_UNSET: dnC = TM_HB_UNSET
+    FOR k = 1 TO n
+        sl = CVI(MID$(order, k * 2 - 1, 2))
+        IF TM_in%(sl, c, r) = FALSE THEN _CONTINUE
+        cell = TM_cell$(sl, c, r)
+        ch = ASC(cell, 1): fl = ASC(cell, 4)
+        IF fl AND TM_F_EMPTY THEN _CONTINUE
+        IF LEN(pend) THEN ' a glyph above, looking for its BG
+            ' the colour that shows in the lower half there (TM_hb_get: a full
+            ' block's is its FG, not its BG byte), as Icy Draw takes it (its
+            ' make_solid_color: the lower block colour); a clear lower half: on down
+            TM_hb_get sl, c, r, u, d
+            IF d <> TM_HB_CLEAR THEN
+                res = pend: ASC(res, 3) = d: ASC(res, 4) = ASC(pend, 4) AND NOT TM_F_CLEARBG
+                EXIT FOR
+            END IF
+            _CONTINUE
+        END IF
+        IF TM_hb_readable%(sl, ch) _ORELSE upC <> TM_HB_UNSET _ORELSE dnC <> TM_HB_UNSET THEN
+            TM_hb_get sl, c, r, u, d
+            IF nHalf = 0 THEN solo = cell
+            nHalf = nHalf + 1
+            IF upC = TM_HB_UNSET _ANDALSO u <> TM_HB_CLEAR THEN upC = u
+            IF dnC = TM_HB_UNSET _ANDALSO d <> TM_HB_CLEAR THEN dnC = d
+            IF upC <> TM_HB_UNSET _ANDALSO dnC <> TM_HB_UNSET THEN EXIT FOR
+            _CONTINUE
+        END IF
+        IF fl AND TM_F_CLEARBG THEN pend = cell: _CONTINUE
+        res = cell
+        EXIT FOR
+    NEXT k
+    IF LEN(res) THEN
+        TM_comp_cell$ = res
+    ELSEIF LEN(pend) THEN
+        TM_comp_cell$ = pend
+    ELSEIF nHalf = 1 _ANDALSO LEN(solo) THEN
+        TM_comp_cell$ = solo ' (one layer's cell: as it is, not rewritten as half-blocks)
+    ELSEIF nHalf > 1 THEN
+        IF upC = TM_HB_UNSET THEN upC = TM_HB_CLEAR
+        IF dnC = TM_HB_UNSET THEN dnC = TM_HB_CLEAR
+        TM_comp_cell$ = TM_hb_cell$(s, upC, dnC)
+    ELSE
+        TM_comp_cell$ = TM_blank_cell$
+    END IF
+END FUNCTION
 
 ''
 ' Paint half-block (x, y) - column x, half-row y (row y \ 2, the top half when

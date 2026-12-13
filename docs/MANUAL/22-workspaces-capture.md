@@ -53,6 +53,7 @@ only remembers *which* workspace you were in, so it reopens there.
 | **Command palette** (`Ctrl+P` / `?`) | Type `Workspace:` |
 | **`[WS: name]` badge** | At the right end of the status bar; click it to open the switcher |
 | `DRAW --workspace annotate shot.png` | Start in a workspace **for this run only** (not remembered) |
+| `DRAW --textmode petscii` | A new text-art page (`ansi`, `ascii`, `petscii` or `pet`) in the **TEXTMODE** workspace (TEXTMODE panel, character map, layers, Preview; `Ctrl+Shift+F12` switches to it and back) |
 | `DRAW --workspaces` | List the workspaces (the remembered one is starred) and exit |
 | **Workflow buttons** | The labelled buttons above the toolbox (below) |
 
@@ -76,7 +77,7 @@ while you are in it. Click the lit one again to go back to Default.
 Like any panel you can drag it by its handle to another column or edge, float
 it, or give it its own **Scale**. The buttons fill the width they get: as many
 labelled columns as fit, and in a column one button wide each button shows
-only its workspace's first letter. It hides with the toolbox (Tab).
+only its workspace's first letter - rest the pointer on a button and its tooltip names the workspace, its hotkey and what it is for. It hides with the toolbox (Tab).
 
 Right-click a button to change the buttons:
 - pick the workspace it opens (every workspace is listed, yours too);
@@ -405,12 +406,14 @@ Workspaces are plain `.workspace` text files, INI style:
 - **Built-ins:** `ASSETS/WORKSPACES/`.
 - **Yours:** the folder `DRAW --dir-workspaces` prints, also reachable from View → Workspace → Open Workspaces Folder. A file of yours with a built-in's name replaces it.
 - After editing by hand, use **Reload Workspaces**.
+- **HOTKEY=** gives a workspace a key of its own: it switches to that workspace from any other one, and pressed again it goes back to the workspace you came from - one key toggles it on and off. It works while you type in a TEXTMODE layer too. Use Ctrl and / or Alt with a key (`ctrl+shift+f12`, `alt+t`, `ctrl+pagedown`), or an F-key alone (`f9`); a plain or Shift+ letter is refused (it is typing). The key shows beside the workspace in View > Workspace and the command palette. It is the workspace's own: a workspace BASED_ON it does not get it, and when two workspaces name the same key the first in the list keeps it. A key DRAW already uses goes to the workspace. Set it in Configure Workspaces > Options > HOTKEY, which says what the key reads as and what else uses it.
 
 ```ini
 [WORKSPACE]
 NAME=Annotate
 DESCRIPTION=Mark up screenshots
 SHORT=ANNOTATE           ; the workflow button's label (optional)
+HOTKEY=ctrl+shift+f12    ; switch to it from anywhere; pressed again goes back (optional)
 BASED_ON=default          ; inherit another workspace, override only what you list
 
 [CHROME]                  ; SHOW | HIDE | KEEP
@@ -435,7 +438,8 @@ HIDE_ITEMS=209,NEW WINDOW ; action ids or labels
 
 [EDIT_BAR]
 ORDER=undo,redo,|,brush,eraser,cmd:701   ; the buttons in this order: bar names, toolbox
-                          ; names (tools), cmd:<action id> (any command), | divider, - gap
+                          ; names (tools), cmd:<action id> (any command),
+                          ; ws:<workspace id> (switch to a workspace), | divider, - gap
 COLUMNS=2                 ; icon columns, 1-4
 DIVIDER_SIZE=6            ; px a divider takes, 0-16 (left out: the theme's size; the toolbox: none)
 SHOW_DIVIDERS=TRUE        ; a line in each divider's space

@@ -86,6 +86,12 @@ dropdown (row k centre = y + 9 + 12(k-1), dividers 5 px) - `anim-menu.sh` `am_fl
 | 2551 | Create Frames from Grid (`ANIM_GRID_frames_action`, `TOOLS/ANIM-IMPORT`, F8: frame = `GRID.gridWidth` x `gridHeight`, no gutter / margin, frames up to the last drawn cell; one undo step; `anim-frames-from-grid.sh`) |
 | 2540 | X-Sheet in the lightbox's top band (`ANIM_XS_toggle`, `TOOLS/ANIM-XS`, `CFG.XSHEET`, Num 8, chip `LB_CTL_XS`) |
 | 2510-2518 | Frame ops: op = id - `ANIM_ACT_OP0` (2509) = `ANIM_OP_APPEND` .. `ANIM_OP_REVERSE` (`ANIM_OPS_action`; Shift on Add = blank) |
+| 2599 | Export ANSIMATION (TEXTMODE)... (`ANSMX_action`, `TOOLS/ANSIMATE-IO`; dialog `GUI/ANSIMATION`): the frames as a diffed, baud-padded `.ans`, an asciinema `.cast` or a QB64 player `.bas`. See draw-textmode.md "ANSIMATION export" |
+| 2910 | Import ANSIMATION... (`ANSMI_action`, `TOOLS/ANSIMATE-IO`; dialog `ANSID_dialog%` in `GUI/ANSIMATION`): an animated .ans as a new document of TEXTMODE frames + holds (outside 2500-2599, which is full) |
+| 2911 | Record Take on / off (`TAKE_command`, `TOOLS/TAKE`): RECORD TAKE on the TEXTMODE layer in front; ANIM > TAKE (TEXTMODE) and the status bar's TAKE badge. See draw-textmode.md "RECORD TAKE" |
+| 2912 | Delete Take (asks first) |
+| 2913 | Export Take... (`TAKEX_action`, dialog `TAKED_dialog%`): the take as an ansimation (.ans / .cast / .bas), timing REAL / CAPPED / EVEN, SPEED, FPS, TRIM; CLI `--export-take` |
+| 2914 | Take to Frames... (`TAKEF_action`, dialog `TAKEF_dialog%`): the take's key screens (at its pauses / every n changes) as a new document of frames, built by `ANSMI_sheet%` (shared with Import ANSIMATION) |
 | 2620-2628 | Clip layers (`CLIP_action`, `TOOLS/CLIP`): Place AnimBrush as Clip / Bake Clip to Pixels / Mode Loop, Ping, Once, Hold, Rev (2622-2626) / Flip X / Flip Y - see "Clip layers" below |
 
 Grep before adding one (CLAUDE.md gotcha 17).

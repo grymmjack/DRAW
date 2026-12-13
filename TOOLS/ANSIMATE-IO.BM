@@ -1,0 +1,393 @@
+''
+' DRAW - TOOLS/ANSIMATE-IO.BM
+' =============================================================================
+' ANSIMATION export glue. See ANSIMATE-IO.BI.
+' =============================================================================
+$INCLUDEONCE
+
+''
+' ANIM > EXPORT > ANSIMATION...: the TEXTMODE layer (the one being edited,
+' else the current layer) checked, the dialog, then the file.
+SUB ANSMX_action
+    DIM s AS INTEGER, why AS STRING, fmt AS STRING, f AS STRING, ok AS INTEGER
+    s = TM_io_slot%
+    IF ANIM_has_frames% = FALSE THEN why = ANIM_NO_FRAMES$
+    IF LEN(why) = 0 _ANDALSO s = 0 THEN why = "An ANSIMATION is made of TEXTMODE cells: pick a TEXTMODE layer (or edit one) first."
+    IF LEN(why) = 0 THEN why = ANSMX_frames$(s)
+    IF LEN(why) THEN
+        _LOGWARN "ANSMX_action: " + why
+        POINTER_hide_for_dialog
+        DRAW_alert "EXPORT ANSIMATION", why
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    IF ANSMD_dialog%(s) = FALSE THEN EXIT SUB
+    fmt = CFG.ANSIMATION_FORMAT$
+    SELECT CASE fmt
+        CASE "CAST": f = CYCX_save_dialog$("Export ANSIMATION (asciinema)", "asciinema (*.cast)|*.cast", ".cast")
+        CASE "BAS": f = CYCX_save_dialog$("Export ANSIMATION (QB64 player)", "QB64 (*.bas)|*.bas", ".bas")
+        CASE ELSE: f = CYCX_save_dialog$("Export ANSIMATION (.ans)", "ANSI (*.ans)|*.ans", ".ans")
+    END SELECT
+    IF f = "" THEN EXIT SUB
+    ok = ANSMX_write%(s, f, fmt)
+    CYCX_report ok, "ANSIMATION (" + ANSMX_INFO + ANIM_EXPORT_note$ + ")", f
+END SUB
+
+''
+' Load the encoder (ANSM_begin% + ANSM_F / ANSM_HOLD / ANSM.fps) with the frames
+' that play (ANIM_play_order%: a selected tag's, ping-pong written out), each
+' the cells of slot s's grid inside that frame's cell - the visible TEXTMODE
+' layers stacked as EXPORT writes them (TM_export_order$ / TM_composite_into;
+' Settings > TEXTMODE EXPORT ALL VISIBLE LAYERS off: s alone). Cells off the
+' grid are empty. "" = ready, else why not (for the user).
+FUNCTION ANSMX_frames$ (s AS INTEGER)
+    DIM n AS INTEGER, k AS INTEGER, f AS INTEGER, x AS LONG, y AS LONG, w AS LONG, h AS LONG
+    DIM cw AS INTEGER, chh AS INTEGER, fc AS INTEGER, fr AS INTEGER, c0 AS LONG, r0 AS LONG, c AS LONG, r AS LONG
+    DIM cc AS INTEGER, rr AS INTEGER, keepC AS STRING, src AS STRING, order AS STRING, blk AS STRING, blank AS STRING
+    ANSMX_NOTE = ""
+    IF TM_ok%(s) = FALSE THEN ANSMX_frames$ = "Not a TEXTMODE layer.": EXIT FUNCTION
+    IF TM(s).kind = TM_KIND_PETSCII THEN ANSMX_frames$ = "A PETSCII layer: an ANSIMATION is ANSI (an ASCII or ANSI TEXTMODE layer).": EXIT FUNCTION
+    cw = TM(s).cellW: chh = TM(s).cellH
+    IF cw < 1 _ORELSE chh < 1 THEN EXIT FUNCTION
+    IF ANIM.frameW MOD cw <> 0 _ORELSE ANIM.frameH MOD chh <> 0 THEN
+        ANSMX_frames$ = "A frame is" + STR$(ANIM.frameW) + " x" + STR$(ANIM.frameH) + " px: not whole" + STR$(cw) + " x" + STR$(chh) + " character cells (ANIM > SET UP: the frame size)."
+        EXIT FUNCTION
+    END IF
+    fc = ANIM.frameW \ cw: fr = ANIM.frameH \ chh
+    n = ANIM_play_order%
+    IF n < 1 THEN ANSMX_frames$ = ANIM_NO_FRAMES$: EXIT FUNCTION
+    IF ANSM_begin%(fc, fr, n) = FALSE THEN
+        ANSMX_frames$ = "A frame is" + STR$(fc) + " x" + STR$(fr) + " characters: an ANSIMATION frame fits a screen, at most 80 x 50."
+        EXIT FUNCTION
+    END IF
+    keepC = TM_CELLS(s)
+    order = TM_export_order$(s)
+    IF LEN(order) THEN TM_composite_into s, order
+    src = TM_legal_block$(s, TM_CELLS(s)) ' (as the screen shows it: TM_legal_cell$)
+    TM_CELLS(s) = keepC
+    ANSMX_NOTE = TM_EXPORT_NOTE
+    blank = TM_blank_cell$
+    FOR k = 1 TO n
+        f = ANIM_ORDER(k)
+        IF ANIM_cell_rect%(f, x, y, w, h) = FALSE THEN ANSMX_frames$ = "Frame" + STR$(f) + " is not on the sheet.": EXIT FUNCTION
+        x = x - TEXT_LAYER_DATA(s).startX: y = y - TEXT_LAYER_DATA(s).startY
+        IF x MOD cw <> 0 _ORELSE y MOD chh <> 0 THEN
+            ANSMX_frames$ = "Frame" + STR$(f) + " does not start on a character cell of the layer's grid (the gutter / margin, or the layer's place, is not whole cells)."
+            EXIT FUNCTION
+        END IF
+        c0 = x \ cw: r0 = y \ chh
+        blk = SPACE$(CLNG(fc) * fr * TM_CELL_BYTES)
+        FOR rr = 0 TO fr - 1
+            r = r0 + rr
+            FOR cc = 0 TO fc - 1
+                c = c0 + cc
+                IF c >= 0 _ANDALSO c < TM(s).cols _ANDALSO r >= 0 _ANDALSO r < TM(s).rows THEN
+                    MID$(blk, (CLNG(rr) * fc + cc) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = MID$(src, (r * TM(s).cols + c) * TM_CELL_BYTES + 1, TM_CELL_BYTES)
+                ELSE
+                    MID$(blk, (CLNG(rr) * fc + cc) * TM_CELL_BYTES + 1, TM_CELL_BYTES) = blank
+                END IF
+            NEXT cc
+        NEXT rr
+        ANSM_F(k) = blk
+        ANSM_HOLD(k) = ANIM_hold%(f)
+    NEXT k
+    ANSM.fps = _MAX(1, ANIM.fps)
+END FUNCTION
+
+''
+' The encoder's options from Settings (the dialog writes them there).
+SUB ANSMX_options (fmt AS STRING)
+    ANSM.baud = 0
+    IF fmt = "ANS" THEN ANSM.baud = CFG.ANSIMATION_BAUD&
+    ANSM.hideCursor = (CFG.ANSIMATION_HIDE_CURSOR% <> 0)
+    ANSM.clearWhenSmaller = TRUE
+    ANSM.modern = FALSE: ANSM.utf8 = FALSE
+END SUB
+
+''
+' The file's body for fmt (ANS / CAST / BAS) from the loaded frames: .ans gets
+' SAUCE from slot s's record (the frame's size, iCE when a bright BG is used).
+FUNCTION ANSMX_body$ (s AS INTEGER, fmt AS STRING, nm AS STRING)
+    DIM b AS STRING, keepT AS TM_OBJ
+    ANSMX_options fmt
+    SELECT CASE fmt
+        CASE "CAST": b = ANSM_cast$(nm, 0)
+        CASE "BAS": b = ANSM_bas$(ANIM_bas_name$(nm), _IIF(CFG.ANSIMATION_LOOP%, 0, 1))
+        CASE ELSE
+            b = ANSM_encode$
+            keepT = TM(s)
+            TM(s).cols = ANSM.cols: TM(s).rows = ANSM.rows
+            IF ANSM.ice THEN TM(s).ice = TRUE
+            b = b + CHR$(26) + TM_sauce_build$(s, LEN(b), 1, 1)
+            TM(s) = keepT
+    END SELECT
+    ANSMX_body$ = b
+END FUNCTION
+
+''
+' The frames (ANSMX_frames$ already run) written to fn as fmt. TRUE when written;
+' ANSMX_INFO says what (frames, size, bytes, play time, overruns).
+FUNCTION ANSMX_write% (s AS INTEGER, fn AS STRING, fmt AS STRING)
+    DIM b AS STRING, nm AS STRING, i AS INTEGER, ends AS STRING
+    CYCX_LAST_ERROR$ = ""
+    nm = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
+    i = _INSTRREV(nm, "."): IF i > 1 THEN nm = LEFT$(nm, i - 1)
+    b = ANSMX_body$(s, fmt, nm)
+    IF LEN(b) = 0 THEN CYCX_LAST_ERROR$ = "nothing to write": EXIT FUNCTION
+    IF ANIM_write_text%(fn, b) = FALSE THEN CYCX_LAST_ERROR$ = "could not write " + fn: EXIT FUNCTION
+    ANSMX_INFO = ANSMX_summary$(fmt, LEN(b))
+    FOR i = 1 TO ANSM.n: ends = ends + STR$(ANSM_END(i)): NEXT i
+    _LOGINFO "ANSMX_write: " + fmt + " " + fn + " - " + ANSMX_INFO + "; frame ends" + ends
+    IF LEN(DOCK_DUMP_PATH) THEN ANSMX_qa_write fmt, LEN(b), ends
+    ANSMX_write% = TRUE
+END FUNCTION
+
+''
+' One line: frames, size, bytes, play time, overruns (after an encode).
+FUNCTION ANSMX_summary$ (fmt AS STRING, bytes AS LONG)
+    DIM t AS STRING
+    t = _TRIM$(STR$(ANSM.n)) + " frames of" + STR$(ANSM.cols) + " x" + STR$(ANSM.rows) + ", " + _TRIM$(STR$(bytes)) + " bytes,"
+    t = t + ANSM_secs_str$(ANSM.secs) + " s"
+    IF fmt = "ANS" _ANDALSO ANSM.baud > 0 THEN t = t + " at" + STR$(ANSM.baud) + " baud"
+    IF fmt = "ANS" _ANDALSO ANSM.overruns > 0 THEN t = t + ";" + STR$(ANSM.overruns) + " frame" + _IIF(ANSM.overruns > 1, "s", "") + " run long"
+    ANSMX_summary$ = t
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.ansimx - ANSMX fmt frames cols rows bytes overruns
+' lastCellSkipped ice, ANSMXE the frame end offsets, ANSMXN the layers note.
+SUB ANSMX_qa_write (fmt AS STRING, bytes AS LONG, ends AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".ansimx" FOR OUTPUT AS #f
+    PRINT #f, "ANSMX " + fmt + DOCK_n$(ANSM.n) + DOCK_n$(ANSM.cols) + DOCK_n$(ANSM.rows) + DOCK_n$(bytes) + DOCK_n$(ANSM.overruns) + DOCK_n$(-(ANSM.lastCellSkipped <> 0)) + DOCK_n$(-(ANSM.ice <> 0))
+    PRINT #f, "ANSMXE" + ends
+    PRINT #f, "ANSMXN " + ANSMX_NOTE
+    CLOSE #f
+END SUB
+
+''
+' --export-ansim PATH (OUTPUT/BATCH): the frames written by PATH's extension
+' (.cast = asciinema, .bas = QB64 player, else .ans), options from Settings
+' (--option ANSIMATION_BAUD=N ...). The TEXTMODE layer: the current one, else
+' the topmost visible one. TRUE when written (else CYCX_LAST_ERROR$ says why).
+FUNCTION ANSMX_batch% (path AS STRING)
+    DIM s AS INTEGER, z AS INTEGER, li AS INTEGER, why AS STRING, fmt AS STRING, ext AS STRING, d AS INTEGER
+    CYCX_LAST_ERROR$ = "": ANSMX_INFO = ""
+    s = TM_io_slot%
+    FOR z = LAYER_COUNT% TO 1 STEP -1
+        IF s > 0 THEN EXIT FOR
+        FOR li = 1 TO MAX_LAYERS
+            IF LAYERS(li).imgHandle& <> 0 _ANDALSO LAYERS(li).zIndex% = z THEN EXIT FOR
+        NEXT li
+        IF li > MAX_LAYERS THEN _CONTINUE
+        IF LAYERS(li).layerType% <> LAYER_TYPE_TEXT _ORELSE LAYERS(li).visible% = 0 THEN _CONTINUE
+        IF TM_ok%(LAYERS(li).textDataIdx%) THEN s = LAYERS(li).textDataIdx%
+    NEXT z
+    IF ANIM_has_frames% = FALSE THEN why = "the document has no frames"
+    IF LEN(why) = 0 _ANDALSO s = 0 THEN why = "the document has no TEXTMODE layer"
+    IF LEN(why) = 0 THEN why = ANSMX_frames$(s)
+    IF LEN(why) THEN CYCX_LAST_ERROR$ = why: EXIT FUNCTION
+    d = _INSTRREV(path, "."): IF d > 0 THEN ext = LCASE$(MID$(path, d + 1))
+    SELECT CASE ext
+        CASE "cast": fmt = "CAST"
+        CASE "bas": fmt = "BAS"
+        CASE ELSE: fmt = "ANS"
+    END SELECT
+    ANSMX_batch% = ANSMX_write%(s, path, fmt)
+END FUNCTION
+
+''
+' ANIM > IMPORT ANSIMATION...: the unsaved-changes question, a file, the
+' dialog (how to cut it), then a new document of its frames.
+SUB ANSMI_action
+    DIM fn AS STRING, default_path AS STRING, ans AS LONG
+    IF CANVAS_DIRTY% THEN
+        POINTER_hide_for_dialog
+        ans = DRAW_message_box%("Import ANSIMATION", "You have unsaved changes. Continue without saving?", MB_BTN_YES_NO, MB_ICON_WARNING)
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog FALSE
+        IF ans <> MB_RESULT_1 THEN EXIT SUB
+    END IF
+    IF CFG.LAST_DIR_OPEN$ <> "" THEN
+        default_path = CFG.LAST_DIR_OPEN$ + "/"
+    ELSEIF LAST_DIRECTORY$ <> "" THEN
+        default_path = LAST_DIRECTORY$ + "/"
+    END IF
+    POINTER_hide_for_dialog
+    fn = DRAW_open_file$("Import ANSIMATION (an animated .ans)", default_path, "ANSI|*.ans|*.ice|*.asc|*.txt|All Files|*.*", 0)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF fn = "" THEN EXIT SUB
+    CFG.LAST_DIR_OPEN$ = CONFIG_extract_dir$(fn)
+    LAST_DIRECTORY$ = CFG.LAST_DIR_OPEN$
+    CONFIG_save
+    IF ANSMI_load%(fn) = FALSE THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT ANSIMATION", "Could not read this file:" + CHR$(10) + fn
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    IF ANSID_dialog% = FALSE THEN EXIT SUB
+    IF ANSMI_decode&(ANSID_PAUSE, ANSID_BAUD, ANSID_FPS) < 1 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT ANSIMATION", "Nothing is drawn in this file."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    IF ANSMI_build%(ANSID_FPS) THEN SOUND_play SND_NEW_FILE
+END SUB
+
+''
+' Read fn into ANSMI (the stream, its SAUCE: size, iCE, 8x8 font). FALSE =
+' empty / unreadable.
+FUNCTION ANSMI_load% (fn AS STRING)
+    DIM raw AS STRING, content AS STRING, w AS INTEGER, ice AS INTEGER, f8 AS INTEGER, rec AS STRING
+    raw = ANS_read_file$(fn)
+    IF LEN(raw) = 0 THEN EXIT FUNCTION
+    ANS_read_sauce raw, content, w, ice, f8
+    ANSMI.path = fn: ANSMI.content = content
+    ANSMI.ice = (ice <> 0): ANSMI.cellH = _IIF(f8, 8, 16)
+    ANSMI.sCols = 0: ANSMI.sRows = 0
+    IF LEN(raw) >= 128 THEN
+        rec = RIGHT$(raw, 128)
+        IF LEFT$(rec, 7) = "SAUCE00" THEN ANSMI.sCols = CVI(MID$(rec, 97, 2)): ANSMI.sRows = CVI(MID$(rec, 99, 2))
+    END IF
+    ANSMI.hasPads = INSTR(content, CHR$(27) + "[s") > 0 _ORELSE INSTR(content, CHR$(27) + "[u") > 0
+    ANSMI.n = 0
+    ANSMI_load% = TRUE
+END FUNCTION
+
+''
+' How many fc x fr character frames a sheet holds (ANSMI_SHEET_MAX px square,
+' the TEXTMODE grid's columns / rows, ANIM_MAX_FRAMES).
+FUNCTION ANSMI_cap& (fc AS INTEGER, fr AS INTEGER)
+    DIM sc AS LONG, sr AS LONG
+    sc = _MIN(TM_MAX_COLS \ fc, ANSMI_SHEET_MAX \ (fc * 8))
+    sr = _MIN(TM_MAX_ROWS \ fr, ANSMI_SHEET_MAX \ (fr * ANSMI.cellH))
+    ANSMI_cap& = _MIN(sc * sr, ANIM_MAX_FRAMES)
+END FUNCTION
+
+''
+' Decode the loaded stream (ANSM_decode%): the frame size (SAUCE's when it fits
+' a screen, else 80 columns x 25 rows - 50 when it draws below row 25), at most
+' a sheet of frames. Sets ANSMI.fc / fr / n / cap / secs; returns the frames.
+FUNCTION ANSMI_decode& (byPause AS INTEGER, baud AS LONG, fps AS INTEGER)
+    DIM n AS LONG, k AS LONG, ticks AS LONG
+    ANSMI.fc = 80: IF ANSMI.sCols >= 1 _ANDALSO ANSMI.sCols <= 80 THEN ANSMI.fc = ANSMI.sCols
+    ANSMI.fr = 25: IF ANSMI.sRows >= 1 _ANDALSO ANSMI.sRows <= 50 THEN ANSMI.fr = ANSMI.sRows
+    ANSMI.cap = ANSMI_cap&(ANSMI.fc, ANSMI.fr)
+    n = ANSM_decode&(ANSMI.content, byPause, baud, fps, ANSMI.cap, ANSMI.fc, 50, ANSMI.ice) ' (wraps at the frame's width: SAUCE's, as the ANSI importer)
+    IF n > 0 _ANDALSO (ANSMI.sRows < 1 _ORELSE ANSMI.sRows > 50) _ANDALSO ANS_SNAP_ROWS > 25 THEN
+        ANSMI.fr = 50: ANSMI.cap = ANSMI_cap&(ANSMI.fc, ANSMI.fr)
+        IF n > ANSMI.cap THEN n = ANSM_decode&(ANSMI.content, byPause, baud, fps, ANSMI.cap, ANSMI.fc, 50, ANSMI.ice)
+    END IF
+    FOR k = 1 TO n: ticks = ticks + ANSM_DH(k): NEXT k
+    ANSMI.n = n
+    ANSMI.secs = 0: IF fps > 0 THEN ANSMI.secs = ticks / fps
+    ANSMI_decode& = n
+END FUNCTION
+
+''
+' The decoded frames as a new document (ANSMI_sheet%, from the snapshots).
+FUNCTION ANSMI_build% (fps AS INTEGER)
+    DIM nm AS STRING
+    nm = MID$(ANSMI.path, _MAX(_INSTRREV(ANSMI.path, "/"), _INSTRREV(ANSMI.path, "\")) + 1)
+    IF ANSMI_sheet%(ANSMI.n, ANSMI.fc, ANSMI.fr, ANSMI.cellH, fps, nm, TRUE, TM_KIND_ANSI, ANSMI.ice, "", ANS_read_file$(ANSMI.path)) = FALSE THEN EXIT FUNCTION
+    STATUS_flash "Import ANSIMATION:" + STR$(ANSMI.n) + " frames of" + STR$(ANSMI.fc) + " x" + STR$(ANSMI.fr) + " at" + STR$(ANIM.fps) + " FPS" + _IIF(ANSM_DCUT, " (the first that fit a sheet)", "")
+    _LOGINFO "ANSMI_build: " + ANSMI.path + " ->" + STR$(ANSMI.n) + " frames of" + STR$(ANSMI.fc) + " x" + STR$(ANSMI.fr) + _IIF(ANSM_DCUT, " (cut)", "")
+    IF LEN(DOCK_DUMP_PATH) THEN ANSMI_qa_write
+    IF ANSM_DCUT THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT ANSIMATION", "The file has more frames than a sheet holds: the first" + STR$(ANSMI.n) + " (" + ANSM_secs_str$(ANSMI.secs) + " s) came in. A lower FPS fits more of it."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+    END IF
+    ANSMI_build% = TRUE
+END FUNCTION
+
+''
+' n frames of fc x fr characters (cellH px tall) as a new document: a sheet of
+' them on one TEXTMODE layer of kind (as close to square as fits), the frames
+' + holds + fps. The frames come from the decoded snapshots (fromSnap: ANS_SNAP
+' / ANSM_DS, colours matched to the palette, holds ANSM_DH) or are TEXTMODE
+' cells already (ANSM_F, holds ANSM_HOLD). fontName "" = the font for cellH;
+' sauce = a SAUCE record's lines (TM_SAUCE) or, with fromSnap, the file it was
+' read from. TRUE when made.
+FUNCTION ANSMI_sheet% (n AS LONG, fc AS INTEGER, fr AS INTEGER, cellH AS INTEGER, fps AS INTEGER, nm AS STRING, fromSnap AS INTEGER, kind AS INTEGER, ice AS INTEGER, fontName AS STRING, sauce AS STRING)
+    DIM fw AS LONG, fh AS LONG, sc AS LONG, sr AS LONG, k AS LONG, li AS INTEGER, s AS INTEGER, cells AS STRING, sn AS STRING
+    DIM c AS INTEGER, r AS INTEGER, p AS LONG, q AS LONG, gc AS LONG, gr AS LONG, fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG
+    DIM bgI AS INTEGER, bright AS INTEGER, rowB AS LONG
+    IF n < 1 _ORELSE fc < 1 _ORELSE fr < 1 THEN EXIT FUNCTION
+    fw = CLNG(fc) * 8: fh = CLNG(fr) * cellH
+    IF ANSM_sheet_grid%(n, _MIN(TM_MAX_COLS \ fc, ANSMI_SHEET_MAX \ fw), _MIN(TM_MAX_ROWS \ fr, ANSMI_SHEET_MAX \ fh), sc, sr) = FALSE THEN EXIT FUNCTION ' (the caller's cap kept n inside)
+    IF TEXT.ACTIVE THEN TEXT_commit
+    DRW_create_canvas_at_size CINT(sc * fw), CINT(sr * fh)
+    li = LAYERS_new_text%(0, 0)
+    IF li < 1 THEN _LOGWARN "ANSMI_sheet: no layer": EXIT FUNCTION
+    s = LAYERS(li).textDataIdx%
+    LAYERS(li).label = nm
+    TM_on s, CINT(sc * fc), CINT(sr * fr), 8, cellH, kind
+    IF LEN(fontName) THEN
+        TM_FONT(s) = fontName
+    ELSEIF cellH = 8 THEN
+        TM_FONT(s) = TM_fontsel_name$(TM_FONTSEL_8)
+    ELSE
+        TM_FONT(s) = TM_fontsel_name$(TM_FONTSEL_16)
+    END IF
+    TM(s).fontIdx = -1
+    IF fromSnap THEN TM_sauce_read s, sauce ELSE TM_SAUCE(s) = sauce
+    gc = sc * fc: gr = sr * fr
+    cells = SPACE$(gc * gr * TM_CELL_BYTES)
+    FOR p = 1 TO LEN(cells) STEP TM_CELL_BYTES: MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(32, 7, 0, 0): NEXT p
+    rowB = CLNG(fc) * TM_CELL_BYTES
+    FOR k = 1 TO n
+        IF fromSnap THEN sn = ANS_SNAP(ANSM_DS(k)) ELSE sn = ANSM_F(k)
+        FOR r = 0 TO fr - 1
+            p = (((((k - 1) \ sc) * fr + r) * gc) + ((k - 1) MOD sc) * fc) * TM_CELL_BYTES + 1
+            IF fromSnap THEN
+                q = (CLNG(r) * ANS_SNAP_W) * ANS_SNAP_CELL + 1
+                FOR c = 0 TO fc - 1
+                    fg = _CV(_UNSIGNED LONG, MID$(sn, q + 1, 4)): bg = _CV(_UNSIGNED LONG, MID$(sn, q + 5, 4))
+                    bgI = TM_nearest%(s, bg): IF bgI >= 8 THEN bright = TRUE
+                    MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(ASC(sn, q), TM_nearest%(s, fg), bgI, 0)
+                    p = p + TM_CELL_BYTES: q = q + ANS_SNAP_CELL
+                NEXT c
+            ELSE
+                MID$(cells, p, rowB) = MID$(sn, CLNG(r) * rowB + 1, rowB)
+            END IF
+        NEXT r
+    NEXT k
+    TM_CELLS(s) = cells
+    TM(s).ice = ice _ORELSE bright
+    TM(s).nineCol = FALSE ' (frames are whole 8 px cells)
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s
+    IF ANIM_set_layout%(CINT(fw), CINT(fh), 0, 0) = FALSE THEN _LOGWARN "ANSMI_sheet: the frames do not fit": EXIT FUNCTION
+    ANIM.count = n: ANIM.wanted = n: ANIM.current = 1
+    ANIM_set_fps _MAX(1, fps)
+    FOR k = 1 TO n
+        IF fromSnap THEN ANIM_set_hold CINT(k), ANSM_DH(k) ELSE ANIM_set_hold CINT(k), ANSM_HOLD(k)
+    NEXT k
+    CANVAS_DIRTY% = FALSE
+    BLEND_invalidate_cache
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+    _LOGINFO "ANSMI_sheet: " + nm + " ->" + STR$(n) + " frames of" + STR$(fc) + " x" + STR$(fr) + ", sheet" + STR$(sc) + " x" + STR$(sr)
+    ANSMI_sheet% = TRUE
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.ansimi - ANSMI frames cols rows cellH cut, ANSMIH the
+' holds.
+SUB ANSMI_qa_write
+    DIM f AS INTEGER, k AS LONG, h AS STRING
+    FOR k = 1 TO ANSMI.n: h = h + STR$(ANSM_DH(k)): NEXT k
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".ansimi" FOR OUTPUT AS #f
+    PRINT #f, "ANSMI" + DOCK_n$(ANSMI.n) + DOCK_n$(ANSMI.fc) + DOCK_n$(ANSMI.fr) + DOCK_n$(ANSMI.cellH) + DOCK_n$(-(ANSM_DCUT <> 0))
+    PRINT #f, "ANSMIH" + h
+    CLOSE #f
+END SUB

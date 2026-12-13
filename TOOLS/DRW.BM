@@ -708,7 +708,9 @@ SUB DRW_save_binary (filename AS STRING)
     ' === TEXTMODE LAYERS (v31+) ===
     ' INTEGER count, then per TEXTMODE text layer: INTEGER layer index (the
     ' sequential one, as above) + LONG byte length + TM_serialize$ (the "TM02"
-    ' grid block, TOOLS/TEXTMODE). The layer's own text data is saved above.
+    ' grid block, TOOLS/TEXTMODE) + its RECORD TAKE, if it has one (TAKE_serialize$:
+    ' a "TK01" block after the grid; a build without takes reads the grid and
+    ' skips the rest). The layer's own text data is saved above.
     DIM tmSaveCount AS INTEGER, tmSi AS INTEGER, tmBlob AS STRING, tmLen AS LONG
     FOR tmSi% = 1 TO MAX_LAYERS
         IF DRW_saves%(tmSi%) = 0 THEN _CONTINUE
@@ -721,7 +723,11 @@ SUB DRW_save_binary (filename AS STRING)
         IF TM_ok%(LAYERS(tmSi%).textDataIdx%) = FALSE THEN _CONTINUE
         tmpInt% = slotToSeq%(tmSi%)
         PUT #fh%, , tmpInt%
-        tmBlob$ = TM_serialize$(LAYERS(tmSi%).textDataIdx%)
+        tmBlob$ = TM_serialize$(LAYERS(tmSi%).textDataIdx%) + TAKE_serialize$(LAYERS(tmSi%).textDataIdx%)
+        IF LEN(tmBlob$) > DRW_TM_BLOB_MAX THEN ' (a build that reads it skips the layer: the grid alone, the take not saved)
+            _LOGWARN "DRW_save_binary: layer" + STR$(tmSi%) + "'s take is too big to save with it (" + _TRIM$(STR$(LEN(tmBlob$))) + " bytes)"
+            tmBlob$ = TM_serialize$(LAYERS(tmSi%).textDataIdx%)
+        END IF
         tmLen& = LEN(tmBlob$)
         PUT #fh%, , tmLen&
         PUT #fh%, , tmBlob$
@@ -783,7 +789,7 @@ SUB DRW_load_binary (filename AS STRING)
     END IF
 
     fh% = FREEFILE
-    OPEN filename$ FOR BINARY AS #fh%
+    OPEN filename$ FOR BINARY ACCESS READ AS #fh%
 
     ' === HEADER ===
     GET #fh%, , magic$
@@ -1776,19 +1782,26 @@ SUB DRW_load_binary (filename AS STRING)
     ' === TEXTMODE LAYERS (v31+) ===
     ' Each grid onto its text layer (loaded above): a TEXTMODE layer again.
     IF version% >= 31 THEN
-        DIM tmLoadCount AS INTEGER, tmLi AS INTEGER, tmLayer AS INTEGER, tmLoadLen AS LONG, tmLoad AS STRING, tmTd AS INTEGER
+        DIM tmLoadCount AS INTEGER, tmLi AS INTEGER, tmLayer AS INTEGER, tmLoadLen AS LONG, tmLoad AS STRING, tmTd AS INTEGER, tmNextP AS LONG
         GET #fh%, , tmLoadCount%
         FOR tmLi% = 1 TO tmLoadCount%
             GET #fh%, , tmLayer%
             GET #fh%, , tmLoadLen&
-            IF tmLoadLen& < 0 _ORELSE tmLoadLen& > 16777216 THEN _LOGERROR "DRW_load_binary: bad TEXTMODE block": EXIT FOR
+            IF tmLoadLen& < 0 THEN _LOGERROR "DRW_load_binary: bad TEXTMODE block": EXIT FOR
+            IF tmLoadLen& > DRW_TM_BLOB_MAX THEN ' (skipped, not the end: the blocks after it and the undo history still read)
+                _LOGERROR "DRW_load_binary: TEXTMODE block of layer" + STR$(tmLayer%) + " too big (" + _TRIM$(STR$(tmLoadLen&)) + " bytes), skipped"
+                SEEK #fh%, SEEK(fh%) + tmLoadLen&
+                _CONTINUE
+            END IF
             tmLoad$ = SPACE$(tmLoadLen&)
             IF tmLoadLen& > 0 THEN GET #fh%, , tmLoad$
             IF tmLayer% >= 1 _ANDALSO tmLayer% <= LAYER_COUNT% THEN
                 IF LAYERS(tmLayer%).layerType% = LAYER_TYPE_TEXT THEN
                     tmTd% = LAYERS(tmLayer%).textDataIdx%
                     IF tmTd% >= 1 _ANDALSO tmTd% <= TEXT_LAYER_POOL_SIZE THEN
-                        IF TM_deserialize&(tmTd%, tmLoad$, 1) = 0 THEN _LOGWARN "DRW_load_binary: TEXTMODE grid of layer" + STR$(tmLayer%) + " unreadable"
+                        tmNextP& = TM_deserialize&(tmTd%, tmLoad$, 1)
+                        IF tmNextP& = 0 THEN _LOGWARN "DRW_load_binary: TEXTMODE grid of layer" + STR$(tmLayer%) + " unreadable"
+                        IF tmNextP& > 0 THEN TAKE_deserialize tmTd%, tmLoad$, tmNextP& ' its RECORD TAKE (none: no TK01 after the grid)
                         TM_changed tmTd%, 0, 0, 0, 0, TRUE
                         LAYERS(tmLayer%).contentDirty% = TRUE
                     END IF
@@ -2258,10 +2271,11 @@ SUB DRW_load (filename AS STRING)
     ' A different document: Ctrl+Shift+E must not overwrite the old one's export.
     ' (Revert keeps it - see CMD_execute_action 207.)
     EXPORT_forget_last
+    NIO_ovl_leave filename$ ' (and a New preset's setup ends - not on Revert: GUI/NEW-IMAGE-OPTS)
 
     ' Read first 8 bytes to detect format
     fh% = FREEFILE
-    OPEN filename$ FOR BINARY AS #fh%
+    OPEN filename$ FOR BINARY ACCESS READ AS #fh%
     header$ = SPACE$(8)
     GET #fh%, 1, header$
     CLOSE #fh%
@@ -2335,7 +2349,7 @@ SUB DRW_load_from_png (filename AS STRING)
 
     ' Read entire PNG file
     fh% = FREEFILE
-    OPEN filename$ FOR BINARY AS #fh%
+    OPEN filename$ FOR BINARY ACCESS READ AS #fh%
     pngData$ = SPACE$(LOF(fh%))
     GET #fh%, 1, pngData$
     CLOSE #fh%
@@ -2847,7 +2861,17 @@ SUB DRW_new_document (spec AS NEWIMG_SPEC)
     END IF
 
     ' === THE SETUP (NEW-IMAGE-OPTS): the options the preset / dialog set, after the canvas resets ===
+    ' (for this picture only: the next document made or opened puts them back - NIO_ovl_leave)
+    NIO_ovl_begin s
     NIO_apply s
+    NIO_ovl_commit
+
+    ' === TEXT SYSTEMS (a preset with TEXTMODE=1: ANSI, PETSCII ...): the BG layer and
+    ' a TEXTMODE layer over it, being edited - ready to type, no click to make it
+    ' (Rick 2026-12-10). Not an undo step: the document starts with it. ===
+    IF NIO_is_set%(s, "TEXTMODE") _ANDALSO TMS.want <> 0 THEN
+        IF TM_start% THEN HISTORY_clear
+    END IF
 
     ' === VIEW: zoom to fit, centred, as Open does (Rick 2026-12-04, review NI-11) ===
     SCREEN_compute_layout
@@ -2912,6 +2936,9 @@ SUB DRW_create_canvas_at_size (canvasW AS INTEGER, canvasH AS INTEGER)
     IF ncH% < 1 THEN ncH% = 1
     IF ncW% > 4096 THEN ncW% = 4096
     IF ncH% > 4096 THEN ncH% = 4096
+
+    ' The picture closing held a New preset's setup: put it back (GUI/NEW-IMAGE-OPTS)
+    NIO_ovl_leave ""
 
     ' Cancel any active image import
     IF IMG_IMPORT.STATE > IMPORT_STATE_IDLE THEN IMAGE_IMPORT_cancel

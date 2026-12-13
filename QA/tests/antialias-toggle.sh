@@ -46,7 +46,7 @@ else
     fail "ellipse AA helper or gate missing"
 fi
 # Phase 2b: poly-line/bezier thin-line guards route to AA; poly-fill feathers edges.
-if grep -q 'OR CFG.ANTIALIAS% THEN' "$DRAW_ROOT/TOOLS/BEZIER.BM" \
+if grep -qE 'OR CFG.ANTIALIAS%( OR [^ ]+)* THEN' "$DRAW_ROOT/TOOLS/BEZIER.BM" \
    && grep -q 'PAINT_wu_line POLY_POINTS_X' "$DRAW_ROOT/INPUT/MOUSE.BM"; then
     pass "phase 2b: bezier AA guard + poly-fill Wu-edge overlay present"
 else

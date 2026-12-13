@@ -1,0 +1,123 @@
+''
+' DRAW - GUI/TEXTMODE-PANEL.BI
+' =============================================================================
+' The TEXTMODE panel (Rick 2026-12-12: "the crowdedness of the text tool options
+' is a problem ... a panel like we have for animation"; design
+' https://claude.ai/artifact/UhFwxtzfUvukBG7w5fEAwu - "i like your design it can be
+' collapsed or expanded as needed, just make sure it has all the accoutrements of
+' the actual other panels too scale, dock, float, close button, horizontal or
+' vertical dock, resize when floated, etc."). A dock panel (DP_TEXTMODE, View >
+' TEXTMODE, CFG.TEXTMODE_PANEL): it shows while a TEXTMODE layer is current or
+' being edited, or the Text tool is set to make one ([TEXTMODE] on).
+'   TOP      TEXTMODE + ASCII / ANSI / PETSCII, what is edited, + LAYER, SETTINGS...
+'   GRID     CANVAS 80X25 / 80X50 / 40X25 / CUSTOM..., FONT, 9PX, CHAR GRID / SNAP /
+'            CHAR MAP, + ROW / - ROW / + COL / - COL
+'   COLORS   FG / BG + SWAP / PICK UP, the layer's palette (left FG, right BG),
+'            FG / BG previous / next, ICE COLOR (ANSI), BG FREE / ONE / ECM + SCREEN...
+'            (PETSCII)
+'   KEYS     the F-key set < n / 12 >, F1-F12 (a click types it), FKEYS..., INSERT,
+'            THEDRAW FONTS...
+'   BLOCK    the right-click menu's block commands as buttons
+'   TAKE     REC TAKE, what is recorded, EXPORT TAKE... / TO FRAMES... / DELETE
+'   FILE     IMPORT... / EXPORT... / EXPORT SELECTION... / EDITOR..., SAUCE +
+'            EDIT SAUCE..., CONVERT TO ANSI / ASCII / PETSCII (a picture layer)
+' Each section under TOP opens / closes on its header (CFG.TEXTMODE_PANEL_OPEN,
+' saved). The sections flow into columns when the panel is wide (a top / bottom
+' dock row, a wide float); what does not fit scrolls (the wheel). Every button
+' runs an action the Text bar, the menus or a key already has: the panel adds no
+' TEXTMODE behaviour of its own. While it shows, the Text bar keeps only its quick
+' controls (TEXT_BAR / TMB_render: TXP_slims_bar%).
+' Colours: the [PANEL] keys (PANEL_BUTTON_*, PANEL_LABEL_FG, PANEL_VALUE_FG,
+' PANEL_DISABLED_FG, PANEL_SECTION_*, PANEL_LIST_BG, PANEL_SCROLLBAR_*).
+'
+$INCLUDEONCE
+
+CONST TXP_MIN_W = 120  ' narrowest (its units)
+CONST TXP_COL_W = 200  ' the width it asks of a column, and a section column's
+CONST TXP_SB_W = 4     ' the scroll strip at the right
+CONST TXP_MAXC = 160   ' controls laid out at once
+CONST TXP_ACT_PANEL = 2824 ' View > TEXTMODE (in TEXTMODE's 2800-2829: GUI/COMMAND.BM -> TM_action; 2824 checked free 2026-12-12)
+CONST TXP_TIP_BASE = 7000 ' tooltip ids (an INTEGER: 39200 wrapped negative = no tip; the Text bar's TEXTMODE controls use 6000 +)
+
+' sections
+CONST TXP_SEC_TOP = 0
+CONST TXP_SEC_GRID = 1
+CONST TXP_SEC_COLOURS = 2
+CONST TXP_SEC_KEYS = 3
+CONST TXP_SEC_BLOCK = 4
+CONST TXP_SEC_BLOCKS = 5 ' the block bins (TOOLS/TEXTMODE-BLOCKS)
+CONST TXP_SEC_TAKE = 6
+CONST TXP_SEC_FILE = 7
+CONST TXP_SECS = 7
+
+' control kinds
+CONST TXPK_CHIP = 1   ' a button (a toggle when isOn is shown)
+CONST TXPK_LABEL = 2  ' a word before a group ("CANVAS")
+CONST TXPK_TEXT = 3   ' a line of information, the full width
+CONST TXPK_DISC = 4   ' a section's header: opens / closes it
+CONST TXPK_SWATCH = 5 ' a palette colour: left FG, right BG
+CONST TXPK_FGBG = 6   ' the FG / BG pair (a click swaps)
+CONST TXPK_FKEY = 7   ' F1-F12: the character it types
+CONST TXPK_BIN = 8    ' a block bin (arg: its index in TMBK_BLK)
+
+' what a click does besides an action
+CONST TXPO_NONE = 0
+CONST TXPO_SEC = 1    ' arg: the section
+CONST TXPO_MENU = 2   ' arg: TMM_* (TM_menu_do: needs the layer being edited)
+CONST TXPO_COLOR = 3  ' arg: the palette index
+CONST TXPO_FKEY = 4   ' arg: 1-12
+CONST TXPO_FSET = 5   ' arg: -1 / +1
+CONST TXPO_INSERT = 6 ' INSERT / OVERTYPE
+CONST TXPO_BIN = 7    ' arg: the bin - its block as a stamp (right click: its menu)
+CONST TXPO_BINSET = 8 ' arg: -1 / +1 - the previous / next block set
+CONST TXPO_BINADD = 9 ' + ADD: the marked block / the float into a bin
+CONST TXPO_BINFILE = 10 ' + FILE...: a text-art file into a bin
+CONST TXPO_BINNEW = 11 ' NEW SET...
+CONST TXPO_BINIMP = 12 ' IMPORT SET...: a .tmbk file in among its kind's sets
+CONST TXPO_BINEXP = 13 ' EXPORT SET...: the set shown to a .tmbk file
+
+TYPE TXP_CTL
+    kind AS INTEGER ' TXPK_*
+    x    AS INTEGER ' its box (its units, after the scroll)
+    y    AS INTEGER
+    w    AS INTEGER
+    h    AS INTEGER
+    vis  AS INTEGER ' inside the view (not scrolled out)
+    sec  AS INTEGER
+    act  AS INTEGER ' CMD_execute_action id, 0 = none
+    op   AS INTEGER ' TXPO_*
+    arg  AS INTEGER
+    isOn AS INTEGER
+    dis  AS INTEGER ' greyed: a click does nothing
+    lbl  AS STRING  ' stored case; drawn upper-cased (UI text) except TXPK_TEXT's user data
+    code AS STRING  ' QA's name for it ("KIND1", "SEC:GRID", "FKEY3" ...)
+    tip  AS STRING
+END TYPE
+
+TYPE TXP_OBJ
+    x        AS INTEGER ' the rect it was given (its units)
+    y        AS INTEGER
+    w        AS INTEGER
+    h        AS INTEGER
+    visible  AS INTEGER
+    hover    AS INTEGER ' the control under the pointer (0 none)
+    scroll   AS INTEGER ' units scrolled
+    contentH AS INTEGER ' its sections' height
+    viewY    AS INTEGER ' the scrolled area's top, height
+    viewH    AS INTEGER
+    cols     AS INTEGER ' section columns last laid out
+    sbDrag   AS INTEGER ' the scroll strip held
+    sheet    AS LONG    ' the F-key glyphs (TMFK_sheet&), its font, glyph size
+    sheetFi  AS INTEGER
+    sheetGW  AS INTEGER
+    sheetGH  AS INTEGER
+    seen     AS STRING  ' what it shows, last frame (TXP_watch): a change redraws it
+END TYPE
+DIM SHARED TXP AS TXP_OBJ
+DIM SHARED TXP_C(1 TO TXP_MAXC) AS TXP_CTL
+DIM SHARED TXP_N AS INTEGER
+DIM SHARED TXP_OPEN(0 TO TXP_SECS) AS INTEGER ' a section open (TOP always)
+DIM SHARED TXP_OPEN_READ AS STRING ' CFG.TEXTMODE_PANEL_OPEN as TXP_OPEN last read it
+' the flow pen of the section being laid out (TXP_add%)
+DIM SHARED TXP_FX0 AS INTEGER, TXP_FW AS INTEGER, TXP_PX AS INTEGER, TXP_PY AS INTEGER, TXP_LH AS INTEGER, TXP_SEC AS INTEGER
+TXP.sheetFi = -2

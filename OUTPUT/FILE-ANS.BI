@@ -73,11 +73,7 @@ TYPE ANS_EXPORT_SETTINGS
 END TYPE
 DIM SHARED ANS_EXPORT AS ANS_EXPORT_SETTINGS
 
-' -----------------------------------------------------------------------------
-' Standard 16-color ANSI palette, in SGR index order (0=black .. 15=white).
-' Index maps directly: fg SGR n (30-37) -> n-30; bright (90-97) -> n-90+8.
-' -----------------------------------------------------------------------------
-DIM SHARED ANS_PAL(0 TO 15) AS _UNSIGNED LONG
+' (ANS_PAL, the SGR-order palette: INPUT/ANS-PARSE.BI)
 
 ' VGA attribute-order palette (index = text-mode attribute nibble: 1=blue, 4=red).
 ' Used by the binary formats (BIN / XBIN) whose bytes store raw VGA attributes,
@@ -90,21 +86,8 @@ CONST ANS_FMT_BIN  = 1 ' raw char+attr binary (.bin)
 CONST ANS_FMT_XBIN = 2 ' XBIN (.xb/.xbin)
 CONST ANS_FMT_TND  = 3 ' TundraDraw 24-bit (.tnd)
 
-' -----------------------------------------------------------------------------
-' Cell grid — the intermediate representation shared by every export mode and
-' produced by ANS_build_cells. One cell = one CP437 character position.
-' -----------------------------------------------------------------------------
-TYPE ANS_CELL
-    ch    AS INTEGER        ' CP437 glyph: 223 ▀ (fg=top,bg=bottom) or 219 █ (solid)
-    fg    AS _UNSIGNED LONG ' foreground RGB (top half, or whole cell if solid)
-    bg    AS _UNSIGNED LONG ' background RGB (bottom half)
-    fgIdx AS INTEGER        ' nearest ANS_PAL index for fg (16/iCE modes)
-    bgIdx AS INTEGER        ' nearest ANS_PAL index for bg
-END TYPE
-REDIM SHARED ANS_CELLS(0, 0) AS ANS_CELL
-DIM SHARED ANS_GRID_COLS      AS INTEGER
-DIM SHARED ANS_GRID_ROWS      AS INTEGER
-DIM SHARED ANS_PARSE_ROW_CAP  AS INTEGER ' > 0: parsers stop after this many rows (the file dialog's text-art thumbnails: 100 - R4-45); 0 = the whole file
+' (the cell grid ANS_CELLS / ANS_GRID_COLS / ANS_GRID_ROWS / ANS_PARSE_ROW_CAP:
+' INPUT/ANS-PARSE.BI, with the interpreter that fills it)
 DIM SHARED ANS_IMPORT_FONT8X8 AS INTEGER             ' cell height from the last binary parse (TRUE = 8x8)
 DIM SHARED ANS_SRC_W          AS INTEGER             ' pixel dims of the last resolved export source (0 = use canvas)
 DIM SHARED ANS_SRC_H          AS INTEGER
@@ -140,5 +123,4 @@ DIM SHARED ANS_IMP_RGN_R1 AS INTEGER                 ' bottom row    (0-based, i
 
 ' Initialize the shared tables/settings (called from DRAW.BAS init chain).
 ANS_export_settings_defaults
-ANS_palette_init
 ANS_vga_palette_init

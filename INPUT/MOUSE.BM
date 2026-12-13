@@ -132,47 +132,45 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
     MOUSE_TILT%       = 0
     MOUSE_FRAME_EVTS% = 0 ' events consumed by this frame's drain (see INPUT.BI)
 
+    ' Buttons 1-3 are latched DURING the drain, on every OS (R4-96, Rick
+    ' 2026-12-11): a click whose press AND release are both consumed by this
+    ' loop leaves the post-loop _MOUSEBUTTON reading the button as up, because
+    ' by then it IS up - structural to drain-then-read, no backend can fix it.
+    ' Measured under GLFW on 2026-09-11 with DEV/probe-tap-click.bas, counting
+    ' clicks the latch RESCUED (seen in-drain, missed by the post-loop read):
+    '
+    '   macOS trackpad tap ..... 21 / 22 taps   (a tap is a SUB-FRAME pulse)
+    '   macOS mouse button .....  0 / 11 clicks
+    '   Linux mouse button .....  0 / 27 clicks
+    '   Windows trackpad tap ...  0 / 27 taps   (ThinkPad, tap-to-click on)
+    '
+    ' At normal frame rates only the macOS tap needs it (a Linux / Windows press
+    ' and release are ~150-200 ms apart, separate drains), so it was Mac-only.
+    ' But a SLOW frame (a heavy redraw, a big file loading) puts any click in one
+    ' drain on any OS, and the click was lost: now latched everywhere. Buttons 4+
+    ' were always latched everywhere (MOUSE_XB_LATCH).
+    DIM drainB1 AS INTEGER, drainB2 AS INTEGER, drainB3 AS INTEGER
+    drainB1% = FALSE: drainB2% = FALSE: drainB3% = FALSE
     $IF MAC THEN
-        ' macOS: capture button states DURING the drain so a trackpad tap-to-click
-        ' is not lost. NOT an SDL2 quirk (the comment used to say so) — it is
-        ' structural to drain-then-read: a tap whose press AND release are both
-        ' consumed by this loop leaves the post-loop _MOUSEBUTTON reading the
-        ' button as up, because by then it IS up. No backend can fix that.
-        ' Measured under GLFW on 2026-09-11 with DEV/probe-tap-click.bas, four
-        ' configurations, counting clicks this capture RESCUED (seen in-drain,
-        ' missed by the post-loop read):
-        '
-        '   macOS trackpad tap ..... 21 / 22 taps   -> ESSENTIAL
-        '   macOS mouse button .....  0 / 11 clicks
-        '   Linux mouse button .....  0 / 27 clicks
-        '   Windows trackpad tap ...  0 / 27 taps   (ThinkPad, tap-to-click on)
-        '
-        ' Note what that is NOT: it is not "trackpads trip it, mice do not". The
-        ' Windows trackpad taps behaved exactly like mouse buttons — press and
-        ' release 8-13 frames apart (~150-200ms), landing in separate drains. It
-        ' is macOS specifically that synthesizes a tap as a SUB-FRAME pulse: one
-        ' drain consumes both the press and the release (evts=2), and the read
-        ' after the loop sees the button already up.
-        '
-        ' So $IF MAC is the correct guard, not a proxy for trackpad hardware,
-        ' and this does NOT want to be unconditional. Without it macOS would
-        ' drop roughly 21 of every 22 trackpad taps.
-        DIM mac_b1 AS INTEGER, mac_b2 AS INTEGER, mac_b3 AS INTEGER
         DIM mac_hx AS SINGLE
-        mac_b1% = FALSE: mac_b2% = FALSE: mac_b3% = FALSE: mac_hx! = 0
-        DO WHILE _MOUSEINPUT
-            MOUSE_FRAME_EVTS% = MOUSE_FRAME_EVTS% + 1
-            MOUSE_smp_add _MOUSEX, _MOUSEY
-            wheel_delta% = wheel_delta% + _MOUSEWHEEL
+        mac_hx! = 0
+    $END IF
+    DO WHILE _MOUSEINPUT
+        MOUSE_FRAME_EVTS% = MOUSE_FRAME_EVTS% + 1
+        MOUSE_smp_add _MOUSEX, _MOUSEY
+        wheel_delta% = wheel_delta% + _MOUSEWHEEL
+        $IF MAC THEN
             mac_hx! = mac_hx! + _MOUSEWHEEL(1)
-            IF MOUSE_TILT_AXIS% > 0 THEN tilt_accum% = tilt_accum% + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
-            ' Capture any button presses during the drain
-            IF _MOUSEBUTTON(1) THEN mac_b1% = TRUE
-            IF _MOUSEBUTTON(2) THEN mac_b2% = TRUE
-            IF _MOUSEBUTTON(3) THEN mac_b3% = TRUE
-            FOR xbLatch% = 4 TO MOUSE_BTN_AVAIL%: IF _MOUSEBUTTON(xbLatch%) THEN MOUSE_XB_LATCH(xbLatch%) = TRUE
-            NEXT
-        LOOP
+        $END IF
+        IF MOUSE_TILT_AXIS% > 0 THEN tilt_accum% = tilt_accum% + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
+        IF _MOUSEBUTTON(1) THEN drainB1% = TRUE
+        IF _MOUSEBUTTON(2) THEN drainB2% = TRUE
+        IF _MOUSEBUTTON(3) THEN drainB3% = TRUE
+        ' a thumb button clicked within one frame: the same (MOUSE_BTN below)
+        FOR xbLatch% = 4 TO MOUSE_BTN_AVAIL%: IF _MOUSEBUTTON(xbLatch%) THEN MOUSE_XB_LATCH(xbLatch%) = TRUE
+        NEXT
+    LOOP
+    $IF MAC THEN
         ' [macOS] Shift+wheel arrives as a HORIZONTAL scroll (macOS turns a Shift-held
         ' wheel sideways), so DRAW's Shift+wheel bindings (pan, brush size ...) never
         ' saw it. With Shift down and no vertical scroll, take the sideways one as the
@@ -182,17 +180,6 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
             wheel_delta% = -SGN(mac_hx!)
             tilt_accum% = 0
         END IF
-    $ELSE
-        DO WHILE _MOUSEINPUT
-            MOUSE_FRAME_EVTS% = MOUSE_FRAME_EVTS% + 1
-            MOUSE_smp_add _MOUSEX, _MOUSEY
-            wheel_delta% = wheel_delta% + _MOUSEWHEEL
-            IF MOUSE_TILT_AXIS% > 0 THEN tilt_accum% = tilt_accum% + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
-            ' a thumb button clicked within one frame (down and up before the drain
-            ' ends) would read up after it: catch the press (MOUSE_BTN below)
-            FOR xbLatch% = 4 TO MOUSE_BTN_AVAIL%: IF _MOUSEBUTTON(xbLatch%) THEN MOUSE_XB_LATCH(xbLatch%) = TRUE
-            NEXT
-        LOOP
     $END IF
     MOUSE_TILT% = SGN(tilt_accum%)
     IF MOUSE_TILT% <> 0 AND CFG.DEVELOPER_MODE% THEN _LOGINFO "mouse-tilt: dir=" + _TRIM$(STR$(MOUSE_TILT%)) + " (axis=" + _TRIM$(STR$(MOUSE_TILT_AXIS%)) + ")"
@@ -368,17 +355,10 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
     ' This frame's in-between pointer positions, as canvas points (the brush draws through them)
     MOUSE_smp_map dx%, dy%, rawX%, rawY%
 
-    ' Update button states from hardware
-    $IF MAC THEN
-        ' macOS: Use captured states OR current hardware state (whichever shows pressed)
-        MOUSE.B1% = mac_b1% OR _MOUSEBUTTON(1)
-        MOUSE.B2% = mac_b2% OR _MOUSEBUTTON(2)
-        MOUSE.B3% = mac_b3% OR _MOUSEBUTTON(3)
-    $ELSE
-        MOUSE.B1% = _MOUSEBUTTON(1)
-        MOUSE.B2% = _MOUSEBUTTON(2)
-        MOUSE.B3% = _MOUSEBUTTON(3)
-    $END IF
+    ' Update button states: pressed during the drain OR pressed now (R4-96)
+    MOUSE.B1% = drainB1% OR _MOUSEBUTTON(1)
+    MOUSE.B2% = drainB2% OR _MOUSEBUTTON(2)
+    MOUSE.B3% = drainB3% OR _MOUSEBUTTON(3)
 
     ' Mirror buttons 1-3 into MOUSE_BTN() and sample any EXTRA buttons (back /
     ' forward / etc.) so the central dispatcher can drive bound actions off them.
@@ -628,8 +608,10 @@ FUNCTION MOUSE_handle_refimg_reposition% ()
     DIM wheel_delta AS INTEGER
     DIM rawX        AS INTEGER, rawY AS INTEGER
     wheel_delta% = 0
+    DIM b1 AS INTEGER ' (pressed during the drain OR now: a click inside one slow frame, R4-96)
     DO WHILE _MOUSEINPUT
         wheel_delta% = wheel_delta% + _MOUSEWHEEL
+        IF _MOUSEBUTTON(1) THEN b1% = TRUE
     LOOP
     rawX% = _MOUSEX \ SCRN.displayScale%
     rawY% = _MOUSEY \ SCRN.displayScale%
@@ -645,8 +627,7 @@ FUNCTION MOUSE_handle_refimg_reposition% ()
     canvasY% = INT((rawY% - dy%) / SCRN.zoom!)
     
     ' Button states
-    DIM b1 AS INTEGER
-    b1% = _MOUSEBUTTON(1)
+    b1% = b1% OR _MOUSEBUTTON(1)
     
     ' Mouse wheel: resize reference image; Ctrl+Alt+Shift+wheel: its opacity
     ' (Advanced bar REF ADJUST / Image > Reposition Reference - BUGS.md 2026-11-15)
@@ -688,45 +669,15 @@ FUNCTION MOUSE_handle_image_import% ()
     ' Accumulate wheel delta while clearing buffered input
     DIM wheel_delta AS INTEGER
     wheel_delta% = 0
-    $IF MAC THEN
-        ' macOS: capture button states DURING the drain so a trackpad tap-to-click
-        ' is not lost. NOT an SDL2 quirk (the comment used to say so) — it is
-        ' structural to drain-then-read: a tap whose press AND release are both
-        ' consumed by this loop leaves the post-loop _MOUSEBUTTON reading the
-        ' button as up, because by then it IS up. No backend can fix that.
-        ' Measured under GLFW on 2026-09-11 with DEV/probe-tap-click.bas, four
-        ' configurations, counting clicks this capture RESCUED (seen in-drain,
-        ' missed by the post-loop read):
-        '
-        '   macOS trackpad tap ..... 21 / 22 taps   -> ESSENTIAL
-        '   macOS mouse button .....  0 / 11 clicks
-        '   Linux mouse button .....  0 / 27 clicks
-        '   Windows trackpad tap ...  0 / 27 taps   (ThinkPad, tap-to-click on)
-        '
-        ' Note what that is NOT: it is not "trackpads trip it, mice do not". The
-        ' Windows trackpad taps behaved exactly like mouse buttons — press and
-        ' release 8-13 frames apart (~150-200ms), landing in separate drains. It
-        ' is macOS specifically that synthesizes a tap as a SUB-FRAME pulse: one
-        ' drain consumes both the press and the release (evts=2), and the read
-        ' after the loop sees the button already up.
-        '
-        ' So $IF MAC is the correct guard, not a proxy for trackpad hardware,
-        ' and this does NOT want to be unconditional. Without it macOS would
-        ' drop roughly 21 of every 22 trackpad taps.
-        DIM mac_b1 AS INTEGER, mac_b2 AS INTEGER, mac_b3 AS INTEGER
-        mac_b1% = FALSE: mac_b2% = FALSE: mac_b3% = FALSE
-        DO WHILE _MOUSEINPUT
-            wheel_delta% = wheel_delta% + _MOUSEWHEEL
-            ' Capture any button presses during the drain
-            IF _MOUSEBUTTON(1) THEN mac_b1% = TRUE
-            IF _MOUSEBUTTON(2) THEN mac_b2% = TRUE
-            IF _MOUSEBUTTON(3) THEN mac_b3% = TRUE
-        LOOP
-    $ELSE
-        DO WHILE _MOUSEINPUT
-            wheel_delta% = wheel_delta% + _MOUSEWHEEL
-        LOOP
-    $END IF
+    ' buttons 1-3 latched during the drain on every OS (R4-96: see MOUSE_drain_update_state)
+    DIM drainB1 AS INTEGER, drainB2 AS INTEGER, drainB3 AS INTEGER
+    drainB1% = FALSE: drainB2% = FALSE: drainB3% = FALSE
+    DO WHILE _MOUSEINPUT
+        wheel_delta% = wheel_delta% + _MOUSEWHEEL
+        IF _MOUSEBUTTON(1) THEN drainB1% = TRUE
+        IF _MOUSEBUTTON(2) THEN drainB2% = TRUE
+        IF _MOUSEBUTTON(3) THEN drainB3% = TRUE
+    LOOP
 
     ' Get current mouse state directly (not buffered)
     DIM imp_rawX AS INTEGER, imp_rawY AS INTEGER
@@ -763,17 +714,10 @@ FUNCTION MOUSE_handle_image_import% ()
         IF MOUSE.Y% >= SCRN.canvasH& THEN MOUSE.Y% = SCRN.canvasH& - 1
     END IF
 
-    ' Get button states
-    $IF MAC THEN
-        ' macOS: Use captured states OR current hardware state (whichever shows pressed)
-        MOUSE.B1% = mac_b1% OR _MOUSEBUTTON(1)
-        MOUSE.B2% = mac_b2% OR _MOUSEBUTTON(2)
-        MOUSE.B3% = mac_b3% OR _MOUSEBUTTON(3)
-    $ELSE
-        MOUSE.B1% = _MOUSEBUTTON(1)
-        MOUSE.B2% = _MOUSEBUTTON(2)
-        MOUSE.B3% = _MOUSEBUTTON(3)
-    $END IF
+    ' Get button states: pressed during the drain OR pressed now
+    MOUSE.B1% = drainB1% OR _MOUSEBUTTON(1)
+    MOUSE.B2% = drainB2% OR _MOUSEBUTTON(2)
+    MOUSE.B3% = drainB3% OR _MOUSEBUTTON(3)
 
     ' Suppress button input after native dialogs (same as normal mode)
     IF MOUSE.SUPPRESS_FRAMES% > 0 THEN
@@ -973,7 +917,7 @@ SUB MOUSE_autocommit_move_if_click_on_gui (rawX AS INTEGER, rawY AS INTEGER)
     IF WF_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
     IF SELBAR_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
     IF MYPP_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
-    IF MPS_is_over_area%(rawX%, rawY%) _ORELSE BSP_is_over_area%(rawX%, rawY%) _ORELSE HISTP_is_over_area%(rawX%, rawY%) _ORELSE ACTP_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
+    IF MPS_is_over_area%(rawX%, rawY%) _ORELSE BSP_is_over_area%(rawX%, rawY%) _ORELSE HISTP_is_over_area%(rawX%, rawY%) _ORELSE ACTP_is_over_area%(rawX%, rawY%) _ORELSE TXP_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
     IF SCRN.showEditBar% AND EDITBAR_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
     IF SCRN.showAdvBar% AND ADVBAR_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
     IF CBAR_over%(rawX%, rawY%) THEN clickOnGUI% = TRUE ' the PANELS / I/O bars (GUI/CMDBARS)
@@ -1279,6 +1223,7 @@ SUB MOUSE_handle_toolbar_status_palette (rawX AS INTEGER, rawY AS INTEGER)
         IF BSP_click%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE: EXIT SUB
         IF HISTP_click%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE: EXIT SUB ' the History palette (GUI/HISTORY-PANEL): a state, a button, the scroll strip
         IF ACTP_click%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE: EXIT SUB ' the Actions palette (GUI/ACTIONS-PANEL): a row part, a button, the scroll strip
+        IF TXP_click%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE: EXIT SUB ' the TEXTMODE panel (GUI/TEXTMODE-PANEL): a button, a section, a colour, an F-key, the scroll strip
         IF SCRN.showToolbar% AND DRAWER_is_over_area%(rawX%, rawY%) THEN
             IF DRAWER_handle_click%(rawX%, rawY%) THEN
                 SOUND_play SND_ORGANIZER
@@ -1378,6 +1323,7 @@ SUB MOUSE_handle_toolbar_status_palette (rawX AS INTEGER, rawY AS INTEGER)
         ' the History palette (GUI/HISTORY-PANEL): its menu
         IF HISTP_right%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE
         IF ACTP_right%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE ' the Actions palette (GUI/ACTIONS-PANEL): its menu
+        IF TXP_right%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE ' the TEXTMODE panel (GUI/TEXTMODE-PANEL): a colour as the BG
         ' editing a TEXTMODE layer: a right-click on the canvas is its menu (TOOLS/TEXTMODE-EDIT)
         IF MOUSE.UI_CHROME_CLICKED% = 0 _ANDALSO CURRENT_TOOL% = TOOL_TEXT _ANDALSO TM_edit_slot% <> 0 THEN
             IF REGION_hit_test%(rawX%, rawY%) <= REGION_CANVAS THEN TM_menu_open rawX%, rawY%: MOUSE.UI_CHROME_CLICKED% = TRUE
@@ -1455,7 +1401,7 @@ SUB MOUSE_handle_b3_dblclick_reset_zoom ()
     IF WF_is_over_area%(mx%, my%) THEN EXIT SUB
     IF SELBAR_is_over_area%(mx%, my%) THEN EXIT SUB
     IF MYPP_is_over_area%(mx%, my%) THEN EXIT SUB
-    IF MPS_is_over_area%(mx%, my%) _ORELSE BSP_is_over_area%(mx%, my%) _ORELSE HISTP_is_over_area%(mx%, my%) _ORELSE ACTP_is_over_area%(mx%, my%) THEN EXIT SUB
+    IF MPS_is_over_area%(mx%, my%) _ORELSE BSP_is_over_area%(mx%, my%) _ORELSE HISTP_is_over_area%(mx%, my%) _ORELSE ACTP_is_over_area%(mx%, my%) _ORELSE TXP_is_over_area%(mx%, my%) THEN EXIT SUB
     IF SCRN.showToolbar% AND DRAWER_is_over_area%(mx%, my%) THEN EXIT SUB
     IF LAYER_PANEL.visible% AND LAYER_PANEL_in_bounds%(mx%, my%) THEN EXIT SUB
     IF SCRN.showStatus% AND my% >= (SCRN.h& - THEME.STATUS_height%) THEN EXIT SUB
@@ -1708,7 +1654,7 @@ SUB MOUSE_handle_panning (rawX AS INTEGER, rawY AS INTEGER)
         IF WF_is_over_area%(rawX%, rawY%) THEN allowB3Pan% = FALSE
         IF SELBAR_is_over_area%(rawX%, rawY%) THEN allowB3Pan% = FALSE
         IF MYPP_is_over_area%(rawX%, rawY%) THEN allowB3Pan% = FALSE
-        IF MPS_is_over_area%(rawX%, rawY%) _ORELSE BSP_is_over_area%(rawX%, rawY%) _ORELSE HISTP_is_over_area%(rawX%, rawY%) _ORELSE ACTP_is_over_area%(rawX%, rawY%) _ORELSE CBAR_over%(rawX%, rawY%) THEN allowB3Pan% = FALSE
+        IF MPS_is_over_area%(rawX%, rawY%) _ORELSE BSP_is_over_area%(rawX%, rawY%) _ORELSE HISTP_is_over_area%(rawX%, rawY%) _ORELSE ACTP_is_over_area%(rawX%, rawY%) _ORELSE TXP_is_over_area%(rawX%, rawY%) _ORELSE CBAR_over%(rawX%, rawY%) THEN allowB3Pan% = FALSE
         IF LAYER_PANEL.visible% AND LAYER_PANEL_in_bounds%(rawX%, rawY%) THEN allowB3Pan% = FALSE
         IF SCRN.showStatus% AND rawY% >= (SCRN.h& - THEME.STATUS_height%) THEN allowB3Pan% = FALSE
         IF SCRN.showStatus% AND PALETTE_STRIP_in_bounds%(rawX%, rawY%) THEN allowB3Pan% = FALSE
@@ -1737,7 +1683,7 @@ SUB MOUSE_handle_panning (rawX AS INTEGER, rawY AS INTEGER)
         IF WF_is_over_area%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
         IF SELBAR_is_over_area%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
         IF MYPP_is_over_area%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
-        IF MPS_is_over_area%(rawX%, rawY%) _ORELSE BSP_is_over_area%(rawX%, rawY%) _ORELSE HISTP_is_over_area%(rawX%, rawY%) _ORELSE ACTP_is_over_area%(rawX%, rawY%) _ORELSE CBAR_over%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
+        IF MPS_is_over_area%(rawX%, rawY%) _ORELSE BSP_is_over_area%(rawX%, rawY%) _ORELSE HISTP_is_over_area%(rawX%, rawY%) _ORELSE ACTP_is_over_area%(rawX%, rawY%) _ORELSE TXP_is_over_area%(rawX%, rawY%) _ORELSE CBAR_over%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
         IF LAYER_PANEL.visible% AND LAYER_PANEL_in_bounds%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
         IF SCRN.showStatus% AND rawY% >= (SCRN.h& - THEME.STATUS_height%) THEN allowCanvasPan% = FALSE
         IF SCRN.showStatus% AND PALETTE_STRIP_in_bounds%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
@@ -2601,6 +2547,7 @@ SUB MOUSE_tool_poly ()
             ' Check if drawing with transparent color
             poly_is_transparent% = (_ALPHA32(PAINT_COLOR~&) = 0)
             IF poly_is_transparent% THEN _DONTBLEND poly_target&
+            RECT_apron LINE_OX, LINE_OY ' the 1px edge writes go at + the apron (gotcha #14)
 
             ' Set gradient context for this segment's bounds
             GRAD_CTX_set POLY_LINE.LAST_X, POLY_LINE.LAST_Y, poly_x%, poly_y%
@@ -2611,7 +2558,7 @@ SUB MOUSE_tool_poly ()
             ELSEIF BRUSH_SIZE_pixels% > 1 THEN
                 ' Thick brush line - stamp brush shapes along the path
                 LINE_draw_brushed POLY_LINE.LAST_X, POLY_LINE.LAST_Y, poly_x%, poly_y%, PAINT_COLOR~&
-            ELSEIF DRAWER_has_paint_mode% OR SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% OR CFG.ANTIALIAS% THEN
+            ELSEIF DRAWER_has_paint_mode% OR SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% OR CFG.ANTIALIAS% OR PAINT_soft%(PAINT_COLOR~&) THEN
                 ' Use clipped line drawing when selection is active or opacity lock is on
                 IF SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
                     LINE_draw_clipped POLY_LINE.LAST_X, POLY_LINE.LAST_Y, poly_x%, poly_y%, PAINT_COLOR~&
@@ -2620,8 +2567,9 @@ SUB MOUSE_tool_poly ()
                 END IF
             ELSE
                 ' Normal line drawing
-                LINE (POLY_LINE.LAST_X, POLY_LINE.LAST_Y)-(poly_x%, poly_y%), PAINT_COLOR~&
+                LINE (POLY_LINE.LAST_X + LINE_OX, POLY_LINE.LAST_Y + LINE_OY)-(poly_x% + LINE_OX, poly_y% + LINE_OY), PAINT_COLOR~&
             END IF
+            LINE_OX = 0 : LINE_OY = 0
 
             IF poly_is_transparent% THEN _BLEND poly_target&
             GRAD_CTX_clear
@@ -3105,7 +3053,7 @@ SUB MOUSE_tool_brush ()
             MOUSE_brush_samples ' the frame's in-between pointer positions first
             PENC_stroke_step bsX, bsY
             IF PENC_stab_stroke% THEN
-                PEN_aa_target STAB.x, STAB.y
+                IF MOUSE_hb_pt%(bsX, bsY) THEN PEN_aa_target bsX + 0.5#, bsY + 0.5# ELSE PEN_aa_target STAB.x, STAB.y
                 MOUSE_brush_paint_to bsX, bsY
             ELSE
                 PEN_aa_target PENC_fx#, PENC_fy#
@@ -3133,6 +3081,16 @@ SUB MOUSE_brush_paint_to (sx AS INTEGER, sy AS INTEGER)
 END SUB
 
 ''
+' A stroke point on a TEXTMODE layer: the middle of its half-block, as the
+' pointer is (TM_hb_snap% in MOUSE_input_handler) - the frame's in-between
+' samples and the smoothed points too, so a stroke stays on the halves' middle
+' rows / columns and lands as whole half-blocks (R4-102). TRUE when snapped.
+FUNCTION MOUSE_hb_pt% (x AS INTEGER, y AS INTEGER)
+    IF MODIFIERS.ctrlShift% THEN EXIT FUNCTION
+    MOUSE_hb_pt% = TM_hb_snap%(x, y)
+END FUNCTION
+
+''
 ' Draw a brush stroke through this frame's in-between pointer positions
 ' (MOUSE_SMP_*) - a fast stroke follows the pen instead of cutting straight
 ' from frame to frame. Smoothing gets each one at a time spread over the
@@ -3140,7 +3098,7 @@ END SUB
 ' PEN_segment_begin). Leaves MOUSE.OLD at the last piece's end for the
 ' caller's final segment to the pointer.
 SUB MOUSE_brush_samples ()
-    DIM n AS INTEGER, k AS INTEGER, sx AS INTEGER, sy AS INTEGER, t0 AS DOUBLE, t1 AS DOUBLE, z AS SINGLE
+    DIM n AS INTEGER, k AS INTEGER, sx AS INTEGER, sy AS INTEGER, t0 AS DOUBLE, t1 AS DOUBLE, z AS SINGLE, hb AS INTEGER
     n = MOUSE_SMP_N: MOUSE_SMP_N = 0
     TABLET.subN = 0
     IF n < 1 THEN EXIT SUB
@@ -3157,8 +3115,15 @@ SUB MOUSE_brush_samples ()
         ELSE
             sx = MOUSE_SMP_X(k): sy = MOUSE_SMP_Y(k)
         END IF
+        hb = MOUSE_hb_pt%(sx, sy)
         IF sx <> TABLET.stabDX _ORELSE sy <> TABLET.stabDY THEN
-            IF TABLET.stabOn THEN PEN_aa_target STAB.x, STAB.y ELSE PEN_aa_target MOUSE_SMP_FX(k), MOUSE_SMP_FY(k)
+            IF hb THEN
+                PEN_aa_target sx + 0.5#, sy + 0.5#
+            ELSEIF TABLET.stabOn THEN
+                PEN_aa_target STAB.x, STAB.y
+            ELSE
+                PEN_aa_target MOUSE_SMP_FX(k), MOUSE_SMP_FY(k)
+            END IF
             MOUSE_brush_paint_to sx, sy
         END IF
     NEXT k
@@ -3177,7 +3142,11 @@ SUB MOUSE_brush_catch_up ()
     FOR i = 1 TO STAB_CATCH_MAX
         IF STAB_catch_step% = 0 THEN EXIT FOR
         sx = INT(STAB.x): sy = INT(STAB.y)
-        IF sx <> TABLET.stabDX _ORELSE sy <> TABLET.stabDY THEN PEN_aa_target STAB.x, STAB.y: MOUSE_brush_paint_to sx, sy
+        IF MOUSE_hb_pt%(sx, sy) THEN
+            IF sx <> TABLET.stabDX _ORELSE sy <> TABLET.stabDY THEN PEN_aa_target sx + 0.5#, sy + 0.5#: MOUSE_brush_paint_to sx, sy
+        ELSEIF sx <> TABLET.stabDX _ORELSE sy <> TABLET.stabDY THEN
+            PEN_aa_target STAB.x, STAB.y: MOUSE_brush_paint_to sx, sy
+        END IF
     NEXT i
     ' the last pixel: the pointer's own
     IF MOUSE.X% <> TABLET.stabDX _ORELSE MOUSE.Y% <> TABLET.stabDY THEN
@@ -3495,7 +3464,7 @@ SUB MOUSE_release_line ()
             ' Thick brush line - stamp brush shapes along the path
             ' Symmetry handled internally by PAINT_stamp_brush
             LINE_draw_brushed LINE_TOOL.START_X, LINE_TOOL.START_Y, LINE_TOOL.END_X, LINE_TOOL.END_Y, DRAW_COLOR~&
-        ELSEIF line_use_drawer_paint% OR SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
+        ELSEIF line_use_drawer_paint% OR SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% OR PAINT_soft%(DRAW_COLOR~&) THEN
             ' Use clipped line drawing when selection is active or opacity lock is on
             IF SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
                 LINE_draw_clipped LINE_TOOL.START_X, LINE_TOOL.START_Y, LINE_TOOL.END_X, LINE_TOOL.END_Y, DRAW_COLOR~&
@@ -3716,8 +3685,9 @@ SUB MOUSE_release_rect ()
                     HISTORY_saved_this_frame% = TRUE
                     EXIT SUB
                 END IF
-                IF rect_use_drawer_paint% OR rect_has_selection% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
+                IF rect_use_drawer_paint% OR rect_has_selection% OR LAYERS(CURRENT_LAYER%).opacityLock% OR PAINT_soft%(DRAW_COLOR~&) THEN
                     ' Use clipped filled rect when selection is active or opacity lock is on
+                    ' (or a see-through colour: its pixels go over in straight alpha, SEL_put_px)
                     RECT_draw_clipped_filled RECT_TOOL.START_X, RECT_TOOL.START_Y, RECT_TOOL.END_X, RECT_TOOL.END_Y, DRAW_COLOR~&
 
                     ' Draw clipped symmetry rectangles
@@ -3755,8 +3725,8 @@ SUB MOUSE_release_rect ()
                         NEXT rect_fi%
                     END IF
                 END IF
-            ELSEIF rect_use_drawer_paint% OR rect_has_selection% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
-                ' Use clipped outline when selection is active or opacity lock is on
+            ELSEIF rect_use_drawer_paint% OR rect_has_selection% OR LAYERS(CURRENT_LAYER%).opacityLock% OR PAINT_soft%(DRAW_COLOR~&) THEN
+                ' Use clipped outline when selection is active or opacity lock is on (or a see-through colour)
                 RECT_draw_clipped_outline RECT_TOOL.START_X, RECT_TOOL.START_Y, RECT_TOOL.END_X, RECT_TOOL.END_Y, DRAW_COLOR~&
 
                 ' Draw clipped symmetry rectangles
@@ -3769,8 +3739,10 @@ SUB MOUSE_release_rect ()
                     NEXT rect_fi%
                 END IF
             ELSE
-                ' Outline - draw master rectangle
-                LINE (RECT_TOOL.START_X, RECT_TOOL.START_Y)-(RECT_TOOL.END_X, RECT_TOOL.END_Y), DRAW_COLOR~&, B
+                ' Outline - draw master rectangle (APRON, gotcha #14: offset like the fill)
+                DIM rectOAW AS INTEGER, rectOAH AS INTEGER
+                RECT_apron rectOAW%, rectOAH%
+                LINE (RECT_TOOL.START_X + rectOAW%, RECT_TOOL.START_Y + rectOAH%)-(RECT_TOOL.END_X + rectOAW%, RECT_TOOL.END_Y + rectOAH%), DRAW_COLOR~&, B
 
                 ' Draw symmetry rectangles
                 IF SYMMETRY.MODE > 0 THEN
@@ -3778,7 +3750,7 @@ SUB MOUSE_release_rect ()
                     SYMMETRY_get_mirrored_points RECT_TOOL.END_X, RECT_TOOL.END_Y, rect_fex%(), rect_fey%(), rect_fcount%
 
                     FOR rect_fi% = 0 TO rect_fcount% - 1
-                        LINE (rect_fsx%(rect_fi%), rect_fsy%(rect_fi%))-(rect_fex%(rect_fi%), rect_fey%(rect_fi%)), DRAW_COLOR~&, B
+                        LINE (rect_fsx%(rect_fi%) + rectOAW%, rect_fsy%(rect_fi%) + rectOAH%)-(rect_fex%(rect_fi%) + rectOAW%, rect_fey%(rect_fi%) + rectOAH%), DRAW_COLOR~&, B
                     NEXT rect_fi%
                 END IF
             END IF
@@ -3924,6 +3896,8 @@ SUB MOUSE_release_ellip ()
                     END IF
                 ELSEIF ell_use_drawer_paint% OR ell_has_selection% OR LAYERS(CURRENT_LAYER%).opacityLock% OR CFG.ANTIALIAS% THEN
                     ' Use clipped ellipse outline when selection is active or opacity lock is on
+                    ' (ELLIPSE_plot_px writes at + LINE_OX / OY: the apron, gotcha #14)
+                    RECT_apron LINE_OX, LINE_OY
                     ELLIPSE_draw_clipped_outline ecx%, ecy%, erx!, ery!, DRAW_COLOR~&
 
                     ' Draw clipped symmetry ellipses
@@ -3934,8 +3908,10 @@ SUB MOUSE_release_ellip ()
                             ELLIPSE_draw_clipped_outline ell_fcsx%(ell_fi%), ell_fcsy%(ell_fi%), erx!, ery!, DRAW_COLOR~&
                         NEXT ell_fi%
                     END IF
+                    LINE_OX = 0 : LINE_OY = 0
                 ELSE
-                    ' Draw ellipse outline
+                    ' Draw ellipse outline (+ LINE_OX / OY: the apron, gotcha #14)
+                    RECT_apron LINE_OX, LINE_OY
                     ELLIPSE_plot_outline ecx%, ecy%, erx!, ery!, DRAW_COLOR~&, ELLIPSE_PLOT_PSET
 
                     ' Draw symmetry ellipses
@@ -3946,6 +3922,7 @@ SUB MOUSE_release_ellip ()
                             ELLIPSE_plot_outline ell_fcsx%(ell_fi%), ell_fcsy%(ell_fi%), erx!, ery!, DRAW_COLOR~&, ELLIPSE_PLOT_PSET
                         NEXT ell_fi%
                     END IF
+                    LINE_OX = 0 : LINE_OY = 0
                 END IF
             END IF
         END IF
@@ -4326,6 +4303,7 @@ SUB MOUSE_handle_right_click ()
             ' Check if drawing with transparent color
             polyfill_is_transparent% = (_ALPHA32(PAINT_COLOR~&) = 0)
             IF polyfill_is_transparent% THEN _DONTBLEND polyfill_target&
+            RECT_apron LINE_OX, LINE_OY ' the closing edge's 1px writes go at + the apron (gotcha #14)
 
             ' Set gradient context for entire polygon bounding box
             DIM polyMinX AS INTEGER, polyMinY AS INTEGER
@@ -4347,7 +4325,7 @@ SUB MOUSE_handle_right_click ()
             ELSEIF BRUSH_SIZE_pixels% > 1 THEN
                 ' Thick brush line for closing line
                 LINE_draw_brushed POLY_LINE.LAST_X, POLY_LINE.LAST_Y, POLY_LINE.FIRST_X, POLY_LINE.FIRST_Y, PAINT_COLOR~&
-            ELSEIF DRAWER_has_paint_mode% OR SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% OR CFG.ANTIALIAS% THEN
+            ELSEIF DRAWER_has_paint_mode% OR SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% OR CFG.ANTIALIAS% OR PAINT_soft%(PAINT_COLOR~&) THEN
                 ' Use clipped line drawing for closing line when selection is active or opacity lock is on
                 IF SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN
                     LINE_draw_clipped POLY_LINE.LAST_X, POLY_LINE.LAST_Y, POLY_LINE.FIRST_X, POLY_LINE.FIRST_Y, PAINT_COLOR~&
@@ -4356,8 +4334,9 @@ SUB MOUSE_handle_right_click ()
                 END IF
             ELSE
                 ' Normal line drawing
-                LINE (POLY_LINE.LAST_X, POLY_LINE.LAST_Y)-(POLY_LINE.FIRST_X, POLY_LINE.FIRST_Y), PAINT_COLOR~&
+                LINE (POLY_LINE.LAST_X + LINE_OX, POLY_LINE.LAST_Y + LINE_OY)-(POLY_LINE.FIRST_X + LINE_OX, POLY_LINE.FIRST_Y + LINE_OY), PAINT_COLOR~&
             END IF
+            LINE_OX = 0 : LINE_OY = 0
             ' Use scanline fill algorithm for proper polygon filling
             IF CUSTOM_BRUSH_is_active% OR (FILL_ADJ.ENABLED% AND DRAWER_has_paint_mode%) THEN
                 IF FILL_ADJ.ENABLED% AND NOT FILL_ADJ.ACTIVE% AND SYMMETRY.MODE = 0 THEN
@@ -6268,7 +6247,7 @@ FUNCTION MOUSE_process_frame% (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS 
     ' because gui_early returns TRUE (blocking) when mouse is over an open dropdown,
     ' which would swallow the wheel event before the scroll handler runs.
     ' a Selection Bar slider held: it follows the pointer until the button is up
-    IF SELBAR_drag_frame%(rawX%, MOUSE.B1%) _ORELSE MPS_drag_frame%(rawX%, MOUSE.B1%) _ORELSE BSP_drag_frame%(rawX%, MOUSE.B1%) _ORELSE HISTP_drag_frame%(rawY%, MOUSE.B1%) _ORELSE ACTP_drag_frame%(rawY%, MOUSE.B1%) THEN
+    IF SELBAR_drag_frame%(rawX%, MOUSE.B1%) _ORELSE MPS_drag_frame%(rawX%, MOUSE.B1%) _ORELSE BSP_drag_frame%(rawX%, MOUSE.B1%) _ORELSE HISTP_drag_frame%(rawY%, MOUSE.B1%) _ORELSE ACTP_drag_frame%(rawY%, MOUSE.B1%) _ORELSE TXP_drag_frame%(rawY%, MOUSE.B1%) THEN
         MOUSE.UI_CHROME_CLICKED% = TRUE
         GUI_NEEDS_REDRAW%        = TRUE
         FRAME_IDLE%              = FALSE
@@ -6286,7 +6265,7 @@ FUNCTION MOUSE_process_frame% (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS 
         END IF
     END IF
     IF wheel_delta% <> 0 THEN
-        IF SELBAR_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE MYPP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE MPS_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE BSP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE HISTP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE ACTP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE CBAR_wheel%(rawX%, rawY%, wheel_delta%) THEN
+        IF SELBAR_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE MYPP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE MPS_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE BSP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE HISTP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE ACTP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE TXP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE CBAR_wheel%(rawX%, rawY%, wheel_delta%) THEN
             GUI_NEEDS_REDRAW%    = TRUE
             FRAME_IDLE%          = FALSE
             MOUSE_process_frame% = FALSE

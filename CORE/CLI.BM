@@ -110,7 +110,7 @@ SUB CLI_print_logo ()
     IF NOT CLI_color% THEN EXIT SUB
     IF NOT _FILEEXISTS(f$) THEN EXIT SUB
     ff% = FREEFILE
-    OPEN f$ FOR BINARY AS #ff%
+    OPEN f$ FOR BINARY ACCESS READ AS #ff%
     s$ = SPACE$(LOF(ff%))
     GET #ff%, 1, s$
     CLOSE #ff%
@@ -196,7 +196,7 @@ END SUB
 '
 SUB CLI_print_help ()
     CLI_print_logo
-    PRINT CLI_c$("1;96") + "DRAW " + CLI_reset$ + CLI_c$("1;33") + APP_version_full$ + CLI_reset$ + CLI_c$("2") + "  -  Pixel art editor (QB64-PE)" + CLI_reset$
+    PRINT CLI_c$("1;96") + "DRAW " + CLI_reset$ + CLI_c$("1;33") + APP_version_full$ + CLI_reset$ + CLI_c$("2") + "  -  Art editor (QB64-PE)" + CLI_reset$
     PRINT
     PRINT CLI_c$("1;35") + "Usage:" + CLI_reset$ + " " + CLI_c$("1;32") + "DRAW" + CLI_reset$ + " " + CLI_c$("33") + "[file]" + CLI_reset$ + " " + CLI_c$("36") + "[options]" + CLI_reset$
     CLI_help_section "File"
@@ -215,9 +215,16 @@ SUB CLI_print_help ()
     CLI_help_row "DRAW_DATA_DIR=", "<folder>", "(environment) Use this data folder - presets, swatches, palettes (--dir-data shows it)"
     CLI_help_row "--perf", "", "Render profiling (writes DRAW-perf.log)"
     CLI_help_row "--no-color", "", "Plain console output (also: NO_COLOR=1)"
+    CLI_help_section "New document (no NEW IMAGE dialog)"
+    CLI_help_row "--new", "[PRESET]", "Start with a new document from a NEW IMAGE preset: a SYSTEMS / QB one by name"
+    CLI_help_more "(ansi-80x25, c64-petscii, vga, screen-13 ...: case, spaces + punctuation ignored, else the first"
+    CLI_help_more "that starts so), your saved one, or a .nip file; no PRESET: your DEFAULT preset, else the factory size"
+    CLI_help_row "--new-set", "KEY=VALUE", "With --new (repeatable): any .nip key over the preset - WIDTH=160 LAYERS=3 TOOL=BRUSH ..."
+    CLI_help_row "--textmode", "[ansi|ascii|petscii|pet]", "Text art: a new ANSI 80x25 / ASCII / C=64 / PET page in the TEXTMODE workspace"
+    CLI_help_more "(with a FILE: open it in that workspace; with --new: that preset instead)"
     CLI_help_section "Workspaces"
     CLI_help_row "--workspace", "NAME", "Start in a workspace for this run (e.g. annotate)"
-    CLI_help_row "--workspaces", "", "List the workspaces, then exit"
+    CLI_help_row "--workspaces", "", "List the workspaces and their hotkeys (HOTKEY=), then exit"
     CLI_help_section "Theme editing"
     CLI_help_row "--theme-edit", "", "Theme Edit mode: inspector + live edits (Ctrl+Alt+` = inspect)"
     CLI_help_row "--theme-name", "NAME", "Theme to edit (created from the base when missing)"
@@ -240,6 +247,9 @@ SUB CLI_print_help ()
     CLI_help_row "--export-anim", "PATH", "The frames (or the color cycle) by extension (repeatable):"
     CLI_help_more ".gif .apng (animated) .png (PNG sequence) .json (sprite sheet + .json + .bi) .bas (player) .sheet.bas (+ .png)"
     CLI_help_row "--tag", "NAME", "With --export-anim: just that tag's frames (the sheet lists every tag)"
+    CLI_help_row "--export-ansim", "PATH", "A TEXTMODE layer's frames as ANSIMATION (only what changes): .ans .cast .bas"
+    CLI_help_row "--export-take", "PATH", "A TEXTMODE layer's RECORD TAKE as ANSIMATION (each change as made): .ans .cast .bas"
+    CLI_help_more "--option ANSIMATION_BAUD=N (.ans; 0 none) ANSIMATION_HIDE_CURSOR=TRUE ANSIMATION_LOOP=FALSE"
     CLI_help_row "--export-recording", "PATH", "The canvas recording (time-lapse): .apng / .gif (animated) .png (PNG sequence)"
     CLI_help_row "--recording-fps", "N", "With --export-recording: frames a second (default 10; a GIF tops out at 50)"
     CLI_help_row "--recording-scale", "N", "With --export-recording: 1 2 4 8 (pixel-sharp)"
@@ -276,6 +286,8 @@ SUB CLI_print_help ()
     CLI_help_example "DRAW myproject.draw", ""
     CLI_help_example "DRAW --canvas-size 64x64", ""
     CLI_help_example "DRAW --workspace annotate shot.png", "mark up a screenshot"
+    CLI_help_example "DRAW --textmode petscii", "a C=64 PETSCII page, ready to type"
+    CLI_help_example "DRAW --new ansi-80x50 --new-set LAYERS=2", "a new document from a preset, changed"
     CLI_help_example "DRAW art.png --palette art.gpl --cycle 16-31:8:ping --export art.draw", ""
     CLI_help_example "DRAW art.draw --export art.bas", "runnable color cycling program"
     CLI_help_example "vim $(DRAW --cfg)", "edit the config"
@@ -283,6 +295,74 @@ SUB CLI_print_help ()
     CLI_help_example "DRAW --theme-sync-from MINE --theme-sync-to DEFAULT", "copy your theme edits into DEFAULT"
     PRINT
     PRINT CLI_c$("2") + "Docs: " + CLI_reset$ + CLI_c$("4;94") + "https://github.com/grymmjack/DRAW" + CLI_reset$
+END SUB
+
+
+' =============================================================================
+' Every flag DRAW reads (CLI-UNK, 2026-12-12)
+' =============================================================================
+
+''
+' How many arguments the flag at COMMAND$(i) uses: 1 = the flag alone, 2 = the
+' flag and its value, 0 = not one of DRAW's flags (or COMMAND$(i) is no flag).
+' The one list the file-argument skippers (DRAW.BAS) and the unknown-flag
+' warning use - a new flag goes here, or the warning names it.
+FUNCTION CLI_flag_args% (i AS INTEGER)
+    DIM a AS STRING, nx AS STRING, r AS INTEGER
+    IF i < 1 _ORELSE i > _COMMANDCOUNT THEN EXIT FUNCTION
+    a = LCASE$(_TRIM$(COMMAND$(i)))
+    IF i < _COMMANDCOUNT THEN nx = _TRIM$(COMMAND$(i + 1))
+    SELECT CASE a
+        CASE "-h", "--help", "/?", "-?", "/h", "/help", "-v", "--version", "--config-upgrade", "--reset-defaults", _
+             "--portable", "--perf", "--options-list", "--list-options", "--no-color", "--workspaces", "--capture", _
+             "--sequence", "--developer", "--dev", "--dump-shortcuts", "--cfg", "--dirs", _
+             "--theme-edit", "--theme-edit-start-inspector", "--theme-edit-unattended", "--theme-sync-yes"
+            r = 1
+        CASE "-c", "--config", "--canvas-size", "--option", "--instance", "--palette", "--workspace", _
+             "--export", "--export-anim", "--export-ansim", "--export-take", "--export-qb64", "--export-recording", _
+             "--recording-fps", "--recording-scale", "--cycle", "--tag", "--action", "--batch-in", "--batch-out", _
+             "--batch-format", "--export-layers", "--export-layers-preset", "--export-layers-set", _
+             "--load-preset", "--main-shot", "--theme-switch-shot", "--theme-to", "--kit-export", "--kit-install", "--kit-screenshots"
+            r = 2
+        CASE "--new", "--new-set", "--textmode"
+            r = NEWIMG_cli_takes%(i)
+        CASE "--export-controls" ' (an optional folder)
+            r = 1: IF LEN(nx) _ANDALSO LEFT$(nx, 2) <> "--" THEN r = 2
+        CASE "--bench-render" ' (an optional layer count)
+            r = 1: IF VAL(nx) > 0 THEN r = 2
+        CASE ELSE
+            IF THEMEED_flag_takes_value%(a) THEN
+                r = 2
+            ELSEIF LEFT$(a, 6) = "--dir-" THEN
+                r = 1
+            ELSEIF LEFT$(a, 5) = "-psn_" THEN
+                r = 1 ' [macOS] the process serial number Finder hands an app it opens
+            END IF
+    END SELECT
+    IF r = 2 _ANDALSO i >= _COMMANDCOUNT THEN r = 1 ' (its value missing)
+    CLI_flag_args% = r
+END FUNCTION
+
+
+''
+' Startup: name each command-line flag DRAW does not know (a typo, or a flag of
+' a newer DRAW) on the console and in the log; DRAW starts anyway. Before this a
+' wrong flag did nothing at all, without a word.
+SUB CLI_warn_unknown_flags ()
+    DIM i AS INTEGER, n AS INTEGER, a AS STRING, bad AS STRING
+    i = 1
+    DO WHILE i <= _COMMANDCOUNT
+        a = _TRIM$(COMMAND$(i))
+        n = CLI_flag_args%(i)
+        IF n = 0 THEN
+            IF LEFT$(a, 1) = "-" _ANDALSO LEN(a) > 1 THEN bad = bad + " " + a
+            n = 1
+        END IF
+        i = i + n
+    LOOP
+    IF LEN(bad) = 0 THEN EXIT SUB
+    _ECHO "DRAW: unknown option(s):" + bad + " - ignored (DRAW --help lists them)"
+    _LOGWARN "unknown command-line option(s):" + bad
 END SUB
 
 
@@ -476,8 +556,9 @@ FUNCTION CLIQ_workspaces% ()
         ELSE
             src$ = "built-in"
         END IF
-        PRINT mark$ + CLI_c$("1;36") + LEFT$(WS_LIST(i%).id + SPACE$(14), 14) + CLI_reset$ + CLI_c$("1") + LEFT$(WS_LIST(i%).title + SPACE$(14), 14) + CLI_reset$ + WS_LIST(i%).desc + CLI_c$("2") + "  (" + src$ + ")" + CLI_reset$
+        PRINT mark$ + CLI_c$("1;36") + LEFT$(WS_LIST(i%).id + SPACE$(14), 14) + CLI_reset$ + CLI_c$("1") + LEFT$(WS_LIST(i%).title + SPACE$(14), 14) + CLI_reset$ + WS_LIST(i%).desc + CLI_c$("2") + "  (" + src$ + ")" + CLI_reset$ + _IIF(LEN(WS_LIST(i%).hotkey), CLI_c$("33") + "  " + UCASE$(WS_LIST(i%).hotkey) + CLI_reset$, "")
     NEXT i%
     PRINT CLI_c$("2") + "Start in one: DRAW --workspace NAME   Yours live in: " + CLIQ_abs$(WS_user_dir$) + CLI_reset$
+    PRINT CLI_c$("2") + "A key after one is its HOTKEY= (pressed: switch to it; again: back)" + CLI_reset$
     CLIQ_workspaces% = 0
 END FUNCTION

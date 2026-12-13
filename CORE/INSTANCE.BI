@@ -40,6 +40,7 @@ CONST INSTANCE_PID_STALE_SECS = 600 ' a slot whose owner's pid still exists stay
 DECLARE LIBRARY "../native/proc_alive"
     FUNCTION gj_getpid& ()
     FUNCTION gj_pid_alive& (BYVAL pid AS LONG)
+    FUNCTION gj_reap_children& () ' ended SHELL _DONTWAIT children (LOOP_end, once a second)
 END DECLARE
 CONST INSTANCE_MAILPOLL_SECS  = 1 ' poll our mailbox inbox this often (see LAYERXFER handoff)
 

@@ -38,16 +38,17 @@ CONST DP_BRUSHES   = 13 ' the brush palette (GUI/BRUSH-PANEL)
 CONST DP_HISTORY   = 14 ' the History palette (GUI/HISTORY-PANEL)
 CONST DP_ACTIONS   = 15 ' the Actions palette (GUI/ACTIONS-PANEL)
 CONST DP_PANELSBAR = 16 ' the PANELS bar (GUI/CMDBARS)
-CONST DP_IOBAR     = 17 ' the I/O bar (GUI/CMDBARS) - the last dock panel
-CONST DP_PREVIEW   = 18 ' the first native window: id < DP_PREVIEW = a dock panel
-CONST DP_MIXER     = 19
-CONST DP_ADVCP     = 20
-CONST DP_CS3D      = 21
-CONST DP_PEN       = 22
-CONST DP_BROWSER   = 23
-CONST DP_ANIM      = 24
-CONST DP_SWATCH    = 25
-CONST DP_COUNT     = 25
+CONST DP_IOBAR     = 17 ' the I/O bar (GUI/CMDBARS)
+CONST DP_TEXTMODE  = 18 ' the TEXTMODE panel (GUI/TEXTMODE-PANEL) - the last dock panel
+CONST DP_PREVIEW   = 19 ' the first native window: id < DP_PREVIEW = a dock panel
+CONST DP_MIXER     = 20
+CONST DP_ADVCP     = 21
+CONST DP_CS3D      = 22
+CONST DP_PEN       = 23
+CONST DP_BROWSER   = 24
+CONST DP_ANIM      = 25
+CONST DP_SWATCH    = 26
+CONST DP_COUNT     = 26
 
 ' how a panel's height is decided inside its column
 CONST DP_H_FIXED = 1 ' its own content height (toolbar rows, organizer)
@@ -176,6 +177,7 @@ TYPE DOCK_UI_OBJ
     menuHist  AS INTEGER ' TRUE: the History palette's right-click menu instead (GUI/HISTORY-PANEL)
     menuActs  AS INTEGER ' TRUE: the Actions palette's right-click menu instead (GUI/ACTIONS-PANEL)
     menuTm    AS INTEGER ' TRUE: TEXTMODE's right-click menu on the canvas instead (TOOLS/TEXTMODE-EDIT)
+    menuTmbk  AS INTEGER ' TRUE: a TEXTMODE block bin's menu instead (TOOLS/TEXTMODE-BLOCKS)
     menuJust  AS INTEGER ' opened this frame: the press that opened it is not a pick
     menuX     AS INTEGER
     menuY     AS INTEGER

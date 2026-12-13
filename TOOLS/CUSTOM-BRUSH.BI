@@ -33,6 +33,9 @@ TYPE CUSTOM_BRUSH_OBJ
     PREVIEW_CACHE_COLOR   AS _UNSIGNED LONG ' Paint color when cache was built
     PREVIEW_CACHE_OPACITY AS INTEGER        ' Paint opacity when cache was built
     PREVIEW_CACHE_RECOLOR AS INTEGER        ' Recolor mode when cache was built
+    LAST_X                AS INTEGER        ' Freehand: where this stroke stamped last (top-left)
+    LAST_Y                AS INTEGER
+    LAST_VALID            AS INTEGER        ' FALSE at each stroke's start (STROKE_begin)
 END TYPE
 
 DIM SHARED CUSTOM_BRUSH AS CUSTOM_BRUSH_OBJ

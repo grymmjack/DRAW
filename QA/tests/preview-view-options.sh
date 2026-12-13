@@ -2,7 +2,7 @@
 # =============================================================================
 # preview-view-options.sh — QA test: the Preview window's view options (Rick
 # 2026-12-07): its zoom in the title, a right-click menu (ZOOM 25-800% / FIT,
-# SMOOTH ZOOMED OUT, FOLLOW POINTER, TRANSPARENCY CHECKS / BLACK / WHITE /
+# SMOOTH (AA), FOLLOW POINTER, TRANSPARENCY CHECKS / BLACK / WHITE /
 # COLOR...), and SMOOTH = the pixels averaged when zoomed out.
 #
 # Fixture: a 320 x 200 one-pixel black / white checkerboard. At 50% the
@@ -59,7 +59,7 @@ screenshot "preview-50-nearest"
 # SMOOTH: averaged - grey
 pv_menu 2
 P2=$(pv_px "$CX" "$CY"); P2=${P2^^}; G=$(( 16#${P2:0:2} ))
-[[ "$PV_AA" == 1 && $G -ge 96 && $G -le 160 ]] && pass "SMOOTH ZOOMED OUT: the pixels averaged - grey ($P2)" || fail "smooth: aa $PV_AA pixel '$P2'"
+[[ "$PV_AA" == 1 && $G -ge 96 && $G -le 160 ]] && pass "SMOOTH (AA) zoomed out: the pixels averaged - grey ($P2)" || fail "smooth: aa $PV_AA pixel '$P2'"
 screenshot "preview-50-smooth"
 
 # TRANSPARENCY: BLACK, seen past the picture's edge at 25%

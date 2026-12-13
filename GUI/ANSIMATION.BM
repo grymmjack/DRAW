@@ -1,0 +1,870 @@
+''
+' DRAW - GUI/ANSIMATION.BM
+' =============================================================================
+' ANIM > EXPORT > ANSIMATION...'s dialog. See ANSIMATION.BI.
+' =============================================================================
+$INCLUDEONCE
+
+''
+' The options for the frames ANSMX_frames$ loaded from slot s; EXPORT (Enter)
+' keeps them in Settings and returns TRUE, CANCEL / Esc FALSE.
+FUNCTION ANSMD_dialog% (s AS INTEGER)
+    DIM ctx AS DIALOG_CTX, k AS LONG, hov AS INTEGER, nm AS STRING, oldDest AS LONG, hint AS STRING
+    DIM fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER, was AS STRING, qa AS STRING, qaWas AS STRING
+    DIM rng AS STRING
+    ' FRAMES: the selected tag's (ANIM_EXPORT_action set ANIM_EXP_A / B / TAG for
+    ' a tag of 2+ frames) or ALL; ANSMD_TAG remembers the tag to switch back to
+    ANSMD_TAG = ANIM_EXPORT_TAG
+    rng = _IIF(ANSMD_TAG > 0, "TAG", "ALL")
+    fmt = CFG.ANSIMATION_FORMAT$: baud = CFG.ANSIMATION_BAUD&: hide = (CFG.ANSIMATION_HIDE_CURSOR% <> 0): lp = (CFG.ANSIMATION_LOOP% <> 0)
+    IF fmt <> "CAST" _ANDALSO fmt <> "BAS" THEN fmt = "ANS"
+    ANSMD_LAST_RESULT = 0
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, ANSMD_W, 300
+    ANSMD_IS_OPEN = TRUE
+    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    ANSMD_measure s, fmt, baud, hide, lp: was = rng + fmt + STR$(baud) + STR$(hide) + STR$(lp)
+
+    ' --- the size: the layout's own height (one draw to measure it) ---
+    oldDest = _DEST: _DEST ctx.imgHandle: ANSMD_layout ctx, rng, fmt, baud, hide, lp, "": _DEST oldDest
+    IF ANSMD_H <> ctx.h THEN
+        _FREEIMAGE ctx.imgHandle
+        ctx.h = ANSMD_H
+        ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
+        DIALOG_fit_to_window ctx ' the new height: fit + centre again (window px; the scale may change)
+        oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    END IF
+
+    DO
+        DIALOG_poll_mouse ctx
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            IF k = 13 THEN ctx.done = TRUE: ctx.result = TRUE
+            IF k = 27 THEN ctx.done = TRUE: ctx.result = FALSE
+        LOOP
+
+        hov = EXPL_at%(ctx.mx, ctx.my)
+        nm = "": IF hov THEN nm = EXPL_CNM(hov)
+        IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
+        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO ctx.done = 0 THEN
+            ctx.justClicked = FALSE
+            IF EXPL_CDIS(hov) = 0 THEN
+                SELECT CASE nm
+                    CASE "R:ALL", "R:TAG"
+                        IF ANSMD_range%(s, MID$(nm, 3)) THEN rng = MID$(nm, 3)
+                    CASE "F:ANS": fmt = "ANS"
+                    CASE "F:CAST": fmt = "CAST"
+                    CASE "F:BAS": fmt = "BAS"
+                    CASE "HIDE": hide = NOT hide
+                    CASE "LOOP": lp = NOT lp
+                    CASE "EXPORT": ctx.done = TRUE: ctx.result = TRUE
+                    CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                    CASE ELSE: IF LEFT$(nm, 2) = "B:" THEN baud = VAL(MID$(nm, 3))
+                END SELECT
+            END IF
+        END IF
+        IF rng + fmt + STR$(baud) + STR$(hide) + STR$(lp) <> was THEN
+            ANSMD_measure s, fmt, baud, hide, lp: was = rng + fmt + STR$(baud) + STR$(hide) + STR$(lp)
+        END IF
+
+        hint = ""
+        IF hov > 0 THEN hint = ANSMD_hint$(nm)
+        DIALOG_draw_frame ctx, "EXPORT ANSIMATION"
+        _FONT ctx.fontH
+        ANSMD_layout ctx, rng, fmt, baud, hide, lp, hint
+
+        IF LEN(DOCK_DUMP_PATH) THEN ' --- QA: <dump>.ansim ---
+            qa = ANSMD_qa_lines$(ctx, rng, fmt, baud, hide, lp)
+            IF qa <> qaWas THEN ANSMD_qa_write qa: qaWas = qa
+        END IF
+        DIALOG_blit ctx
+        _LIMIT CFG.FPS_DIALOG%
+    LOOP UNTIL ctx.done
+
+    IF ctx.result THEN
+        CFG.ANSIMATION_FORMAT$ = fmt: CFG.ANSIMATION_BAUD& = baud
+        CFG.ANSIMATION_HIDE_CURSOR% = hide: CFG.ANSIMATION_LOOP% = lp
+        CONFIG_save
+    END IF
+    ANSMD_LAST_RESULT = _IIF(ctx.result, 1, 0)
+    ANSMD_IS_OPEN = FALSE
+    IF LEN(DOCK_DUMP_PATH) THEN ANSMD_qa_write ANSMD_qa_lines$(ctx, rng, fmt, baud, hide, lp)
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    ANSMD_dialog% = ctx.result
+END FUNCTION
+
+''
+' FRAMES: "ALL" or "TAG" (ANSMD_TAG's frames): the export range set
+' (ANIM_EXP_A / B / ANIM_EXPORT_TAG, which ANIM_EXPORT_action clears after)
+' and slot s's frames loaded again. FALSE (the range as it was) when they
+' cannot be loaded.
+FUNCTION ANSMD_range% (s AS INTEGER, rng AS STRING)
+    DIM a AS INTEGER, b AS INTEGER, tg AS INTEGER, why AS STRING
+    a = ANIM_EXP_A: b = ANIM_EXP_B: tg = ANIM_EXPORT_TAG
+    IF rng = "TAG" THEN
+        IF ANSMD_TAG < 1 _ORELSE ANSMD_TAG > ANIM_TG_N THEN EXIT FUNCTION
+        ANIM_EXP_A = ANIM_TG_A(ANSMD_TAG): ANIM_EXP_B = ANIM_TG_B(ANSMD_TAG): ANIM_EXPORT_TAG = ANSMD_TAG
+    ELSE
+        ANIM_EXP_A = 0: ANIM_EXP_B = 0: ANIM_EXPORT_TAG = 0
+    END IF
+    why = ANSMX_frames$(s)
+    IF LEN(why) THEN
+        _LOGWARN "ANSMD_range: " + rng + ": " + why
+        ANIM_EXP_A = a: ANIM_EXP_B = b: ANIM_EXPORT_TAG = tg
+        why = ANSMX_frames$(s)
+        EXIT FUNCTION
+    END IF
+    ANSMD_range% = TRUE
+END FUNCTION
+
+''
+' The summary for these options: the real encode (frames as loaded), measured.
+SUB ANSMD_measure (s AS INTEGER, fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER)
+    DIM keepF AS STRING, keepB AS LONG, keepH AS INTEGER, keepL AS INTEGER, b AS STRING, t AS STRING, n AS INTEGER, p AS LONG, q AS LONG
+    keepF = CFG.ANSIMATION_FORMAT$: keepB = CFG.ANSIMATION_BAUD&: keepH = CFG.ANSIMATION_HIDE_CURSOR%: keepL = CFG.ANSIMATION_LOOP%
+    CFG.ANSIMATION_FORMAT$ = fmt: CFG.ANSIMATION_BAUD& = baud: CFG.ANSIMATION_HIDE_CURSOR% = hide: CFG.ANSIMATION_LOOP% = lp
+    b = ANSMX_body$(s, fmt, "ANSIMATION")
+    CFG.ANSIMATION_FORMAT$ = keepF: CFG.ANSIMATION_BAUD& = keepB: CFG.ANSIMATION_HIDE_CURSOR% = keepH: CFG.ANSIMATION_LOOP% = keepL
+    ANSMD_SUM(1) = _TRIM$(STR$(ANSM.n)) + " FRAMES OF" + STR$(ANSM.cols) + " X" + STR$(ANSM.rows) + " CHARACTERS AT" + STR$(ANSM.fps) + " FPS" + _IIF(LEN(ANSMX_NOTE), " (" + ANSMX_NOTE + ")", "")
+    SELECT CASE fmt
+        CASE "CAST": t = _TRIM$(STR$(LEN(b))) + " BYTES; PLAYS" + ANSM_secs_str$(ANSM.secs) + " S, EXACT TIMES (ASCIINEMA PLAY / THE WEB PLAYER)"
+        CASE "BAS": t = _TRIM$(STR$(LEN(b))) + " BYTES OF QB64 SOURCE; PLAYS" + ANSM_secs_str$(ANSM.secs) + " S" + _IIF(lp, ", THEN AGAIN (ESC QUITS)", " ONCE")
+        CASE ELSE
+            t = _TRIM$(STR$(LEN(b))) + " BYTES"
+            IF baud > 0 THEN t = t + "; PLAYS" + ANSM_secs_str$(ANSM.secs) + " S AT" + STR$(baud) + " BAUD" ELSE t = t + ", NO PADDING (THE VIEWER SETS THE SPEED)"
+    END SELECT
+    ANSMD_SUM(2) = t
+    t = ""
+    IF fmt = "ANS" _ANDALSO ANSM.overruns > 0 THEN ' the first two named
+        t = _TRIM$(STR$(ANSM.overruns)) + " FRAME" + _IIF(ANSM.overruns > 1, "S", "") + " RUN LONG AT THIS BAUD: "
+        p = 1
+        FOR n = 1 TO 2
+            q = INSTR(p, ANSM_REPORT, CHR$(10)): IF q = 0 THEN EXIT FOR
+            t = t + _IIF(n > 1, "; ", "") + UCASE$(MID$(ANSM_REPORT, p, q - p))
+            p = q + 1
+        NEXT n
+    END IF
+    ANSMD_SUM(3) = t
+    ANSMD_SUM(4) = ""
+    IF ANSM.lastCellSkipped THEN ANSMD_SUM(4) = "THE SCREEN'S LAST CELL (" + _TRIM$(STR$(ANSM_SCR_W)) + "," + STR$(ANSM.scrRows) + ") CHANGES: LEFT AS IT IS (WRITING IT SCROLLS)"
+END SUB
+
+''
+' Draw the controls (registering them: EXPL_CN ...) and set ANSMD_H.
+SUB ANSMD_layout (ctx AS DIALOG_CTX, rng AS STRING, fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER, hint AS STRING)
+    DIM x0 AS INTEGER, xr AS INTEGER, fx AS INTEGER, y AS INTEGER, w AS INTEGER, bw AS INTEGER, i AS INTEGER, dis AS STRING
+    EXPL_CN = 0
+    x0 = EXPL_X0: xr = ANSMD_W - EXPL_X0: fx = x0 + 64
+    y = THEME.DIALOG_title_height% + 6
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), "THE FRAMES AS ONE STREAM: ONLY WHAT CHANGES IS WRITTEN"
+    y = y + EXPL_HEAD + 6
+
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "FRAMES"
+    w = EXPL_group%(ctx, "R:", fx, y, "ALL|TAG", "ALL|TAG", rng, _IIF(ANSMD_TAG > 0, "", "01"))
+    COLOR THEME.DIALOG_label_fg~&
+    IF ANSMD_TAG > 0 _ANDALSO ANSMD_TAG <= ANIM_TG_N THEN ' (the tag's name as typed: user data keeps its case)
+        _UPRINTSTRING (fx + w + 12, EXPL_ty%(y)), ANIM_TG_NAME(ANSMD_TAG) + " (" + _TRIM$(STR$(ANIM_TG_A(ANSMD_TAG))) + "-" + _TRIM$(STR$(ANIM_TG_B(ANSMD_TAG))) + ")"
+    ELSE
+        _UPRINTSTRING (fx + w + 12, EXPL_ty%(y)), "(SELECT A TAG ON THE X-SHEET FOR PART)"
+    END IF
+    y = y + EXPL_ROW
+
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "FORMAT"
+    w = EXPL_group%(ctx, "F:", fx, y, "ANS|CAST|BAS", ".ANS|.CAST (ASCIINEMA)|.BAS (QB64 PLAYER)", fmt, "")
+    y = y + EXPL_ROW
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "BAUD"
+    IF fmt <> "ANS" THEN dis = "1111111"
+    w = EXPL_group%(ctx, "B:", fx, y, "0|2400|9600|14400|28800|57600|115200", "NONE|2400|9600|14400|28800|57600|115200", _TRIM$(STR$(baud)), dis)
+    y = y + EXPL_ROW
+    w = EXPL_check%(ctx, "HIDE", fx, y, "HIDE THE CURSOR", hide, fmt = "BAS")
+    w = EXPL_check%(ctx, "LOOP", fx + w + 24, y, "LOOP", lp, fmt <> "BAS")
+    y = y + EXPL_ROW + EXPL_GAP
+
+    TMSD_header x0, y, "WHAT IT WRITES"
+    y = y + EXPL_HEAD + 4
+    FOR i = 1 TO 4
+        IF LEN(ANSMD_SUM(i)) = 0 THEN _CONTINUE
+        COLOR _IIF(i >= 3, THEME.DIALOG_toggle_fg~&, THEME.DIALOG_label_fg~&)
+        _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(ANSMD_SUM(i))
+        y = y + EXPL_ROW - 6
+    NEXT i
+
+    y = y + EXPL_GAP + 6
+    LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
+    y = y + 6
+    COLOR THEME.DIALOG_toggle_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(hint)
+    bw = EXPL_fit_w%("EXPORT...", 72)
+    EXPL_button ctx, "CANCEL", xr - bw, y, bw, "CANCEL", FALSE
+    EXPL_button ctx, "EXPORT", xr - bw * 2 - 6, y, bw, "EXPORT...", FALSE
+    ANSMD_H = y + EXPL_ROW + 8
+END SUB
+
+FUNCTION ANSMD_hint$ (nm AS STRING)
+    SELECT CASE nm
+        CASE "R:ALL": ANSMD_hint$ = "EVERY FRAME, IN PLAY ORDER"
+        CASE "R:TAG": ANSMD_hint$ = "JUST THE SELECTED TAG'S FRAMES"
+        CASE "F:ANS": ANSMD_hint$ = "FOR ANSI VIEWERS AND BBSES; SAUCE FROM THE LAYER"
+        CASE "F:CAST": ANSMD_hint$ = "AN ASCIINEMA RECORDING: PLAYS IN A TERMINAL OR A WEB PAGE"
+        CASE "F:BAS": ANSMD_hint$ = "A QB64 PROGRAM THAT PLAYS IT: READABLE DATA, EDIT AND RUN"
+        CASE "HIDE": ANSMD_hint$ = "NO BLINKING CURSOR WHILE IT PLAYS (ANSI.SYS SHOWS IT ANYWAY)"
+        CASE "LOOP": ANSMD_hint$ = "THE PLAYER STARTS OVER AFTER THE LAST FRAME"
+        CASE "EXPORT": ANSMD_hint$ = "CHOOSE WHERE (ENTER)"
+        CASE "CANCEL": ANSMD_hint$ = "NOTHING WRITTEN (ESC)"
+        CASE ELSE
+            IF nm = "B:0" THEN ANSMD_hint$ = "NO PADDING: AS FAST AS THE VIEWER DRAWS" ELSE IF LEFT$(nm, 2) = "B:" THEN ANSMD_hint$ = "PADDED SO A VIEWER AT THIS MODEM SPEED PLAYS IT AT THE HOLDS"
+    END SELECT
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.ansim - ANSMD open result fmt baud hide loop, ANSMDR
+' frames (ALL / TAG) tag n,  ANSMDS
+' the summary lines, ANSMDC name x y w h (viewport px) for every control.
+FUNCTION ANSMD_qa_lines$ (ctx AS DIALOG_CTX, rng AS STRING, fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER)
+    DIM r AS STRING, lf AS STRING, i AS INTEGER
+    lf = CHR$(10)
+    r = "ANSMD" + DOCK_n$(-(ANSMD_IS_OPEN <> 0)) + DOCK_n$(ANSMD_LAST_RESULT) + " " + fmt + DOCK_n$(baud) + DOCK_n$(-(hide <> 0)) + DOCK_n$(-(lp <> 0)) + lf
+    r = r + "ANSMDR " + rng + DOCK_n$(ANSMD_TAG) + DOCK_n$(ANSM.n) + lf
+    IF ANSMD_IS_OPEN THEN
+        FOR i = 1 TO 4: r = r + "ANSMDS" + STR$(i) + " " + ANSMD_SUM(i) + lf: NEXT i
+        FOR i = 1 TO EXPL_CN
+            r = r + "ANSMDC " + EXPL_CNM(i) + DOCK_n$(ctx.x + EXPL_CX(i)) + DOCK_n$(ctx.y + EXPL_CY(i)) + DOCK_n$(EXPL_CW(i)) + DOCK_n$(EXPL_CH(i)) + lf
+        NEXT i
+    END IF
+    ANSMD_qa_lines$ = r
+END FUNCTION
+
+SUB ANSMD_qa_write (txt AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".ansim" FOR OUTPUT AS #f
+    PRINT #f, txt;
+    CLOSE #f
+END SUB
+
+''
+' ANIM > IMPORT ANSIMATION...'s dialog for the stream ANSMI_load% read: CUT AT
+' (its pauses - the default when it has some - or every tick), BAUD, FPS, and
+' what comes in, decoded for real. IMPORT (Enter) leaves the choice in ANSID_
+' and returns TRUE; CANCEL / Esc FALSE.
+FUNCTION ANSID_dialog%
+    DIM ctx AS DIALOG_CTX, k AS LONG, hov AS INTEGER, nm AS STRING, oldDest AS LONG, hint AS STRING
+    DIM was AS STRING, qa AS STRING, qaWas AS STRING
+    ANSID_PAUSE = ANSMI.hasPads
+    IF ANSID_BAUD < 1 THEN ANSID_BAUD = CFG.ANSIMATION_BAUD&
+    IF ANSID_BAUD < 1 THEN ANSID_BAUD = 14400
+    IF ANSID_FPS < 1 THEN ANSID_FPS = ANIM_FPS_DEFAULT
+    ANSID_LAST_RESULT = 0
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, ANSMD_W, 300
+    ANSID_IS_OPEN = TRUE
+    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    ANSID_measure: was = STR$(ANSID_PAUSE) + STR$(ANSID_BAUD) + STR$(ANSID_FPS)
+    oldDest = _DEST: _DEST ctx.imgHandle: ANSID_layout ctx, "": _DEST oldDest
+    IF ANSID_H <> ctx.h THEN
+        _FREEIMAGE ctx.imgHandle
+        ctx.h = ANSID_H
+        ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
+        DIALOG_fit_to_window ctx ' the new height: fit + centre again (window px; the scale may change)
+        oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    END IF
+
+    DO
+        DIALOG_poll_mouse ctx
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            IF k = 13 THEN ctx.done = TRUE: ctx.result = TRUE
+            IF k = 27 THEN ctx.done = TRUE: ctx.result = FALSE
+        LOOP
+        hov = EXPL_at%(ctx.mx, ctx.my)
+        nm = "": IF hov THEN nm = EXPL_CNM(hov)
+        IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
+        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO ctx.done = 0 THEN
+            ctx.justClicked = FALSE
+            IF EXPL_CDIS(hov) = 0 THEN
+                SELECT CASE nm
+                    CASE "C:PAUSE": ANSID_PAUSE = TRUE
+                    CASE "C:TICK": ANSID_PAUSE = FALSE: IF ANSID_BAUD < 1 THEN ANSID_BAUD = 14400
+                    CASE "IMPORT": ctx.done = TRUE: ctx.result = TRUE
+                    CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                    CASE ELSE
+                        IF LEFT$(nm, 2) = "B:" THEN ANSID_BAUD = VAL(MID$(nm, 3))
+                        IF LEFT$(nm, 2) = "P:" THEN ANSID_FPS = VAL(MID$(nm, 3))
+                END SELECT
+            END IF
+        END IF
+        IF STR$(ANSID_PAUSE) + STR$(ANSID_BAUD) + STR$(ANSID_FPS) <> was THEN
+            ANSID_measure: was = STR$(ANSID_PAUSE) + STR$(ANSID_BAUD) + STR$(ANSID_FPS)
+        END IF
+        IF ANSMI.n < 1 _ANDALSO ctx.result _ANDALSO ctx.done THEN ctx.done = FALSE: ctx.result = FALSE ' (nothing to import)
+
+        hint = ""
+        IF hov > 0 THEN hint = ANSID_hint$(nm)
+        DIALOG_draw_frame ctx, "IMPORT ANSIMATION"
+        _FONT ctx.fontH
+        ANSID_layout ctx, hint
+        IF LEN(DOCK_DUMP_PATH) THEN ' --- QA: <dump>.ansid ---
+            qa = ANSID_qa_lines$(ctx)
+            IF qa <> qaWas THEN ANSID_qa_write qa: qaWas = qa
+        END IF
+        DIALOG_blit ctx
+        _LIMIT CFG.FPS_DIALOG%
+    LOOP UNTIL ctx.done
+
+    ANSID_LAST_RESULT = _IIF(ctx.result, 1, 0)
+    ANSID_IS_OPEN = FALSE
+    IF LEN(DOCK_DUMP_PATH) THEN ANSID_qa_write ANSID_qa_lines$(ctx)
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    ANSID_dialog% = ctx.result
+END FUNCTION
+
+''
+' The summary for the options: a real decode.
+SUB ANSID_measure
+    DIM n AS LONG
+    n = ANSMI_decode&(ANSID_PAUSE, ANSID_BAUD, ANSID_FPS)
+    IF n < 1 THEN
+        ANSID_SUM(1) = "NOTHING DRAWN AT THESE SETTINGS": ANSID_SUM(2) = "": ANSID_SUM(3) = ""
+        EXIT SUB
+    END IF
+    ANSID_SUM(1) = _TRIM$(STR$(n)) + " FRAME" + _IIF(n > 1, "S", "") + " OF" + STR$(ANSMI.fc) + " X" + STR$(ANSMI.fr) + " CHARACTERS AT" + STR$(ANSID_FPS) + " FPS, PLAYING" + ANSM_secs_str$(ANSMI.secs) + " S"
+    ANSID_SUM(2) = "A NEW DOCUMENT: ONE TEXTMODE LAYER, THE FRAMES ON A SHEET, HOLDS ON THE X-SHEET"
+    ANSID_SUM(3) = ""
+    IF ANSM_DCUT THEN ANSID_SUM(3) = "ONLY THE FIRST" + STR$(n) + " FIT A SHEET (" + ANSM_secs_str$(ANSMI.secs) + " S): A LOWER FPS FITS MORE"
+END SUB
+
+SUB ANSID_layout (ctx AS DIALOG_CTX, hint AS STRING)
+    DIM x0 AS INTEGER, xr AS INTEGER, fx AS INTEGER, y AS INTEGER, w AS INTEGER, bw AS INTEGER, i AS INTEGER, dis AS STRING
+    EXPL_CN = 0
+    x0 = EXPL_X0: xr = ANSMD_W - EXPL_X0: fx = x0 + 64
+    y = THEME.DIALOG_title_height% + 6
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), "AN ANIMATED ANSI FILE AS FRAMES: " + _IIF(ANSMI.hasPads, "IT HAS PAUSES", "IT HAS NO PAUSES (CUT IT BY TIME)")
+    y = y + EXPL_HEAD + 6
+
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "CUT AT"
+    w = EXPL_group%(ctx, "C:", fx, y, "PAUSE|TICK", "ITS PAUSES|EVERY TICK", _IIF(ANSID_PAUSE, "PAUSE", "TICK"), "")
+    y = y + EXPL_ROW
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "BAUD"
+    dis = "": IF ANSID_PAUSE = FALSE THEN dis = "1"
+    w = EXPL_group%(ctx, "B:", fx, y, "0|2400|9600|14400|28800|57600|115200", "NONE|2400|9600|14400|28800|57600|115200", _TRIM$(STR$(ANSID_BAUD)), dis)
+    y = y + EXPL_ROW
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "FPS"
+    w = EXPL_group%(ctx, "P:", fx, y, "5|8|10|12|15|20|25|30", "5|8|10|12|15|20|25|30", _TRIM$(STR$(ANSID_FPS)), "")
+    y = y + EXPL_ROW + EXPL_GAP
+
+    TMSD_header x0, y, "WHAT COMES IN"
+    y = y + EXPL_HEAD + 4
+    FOR i = 1 TO 3
+        IF LEN(ANSID_SUM(i)) = 0 THEN _CONTINUE
+        COLOR _IIF(i = 3, THEME.DIALOG_toggle_fg~&, THEME.DIALOG_label_fg~&)
+        _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(ANSID_SUM(i))
+        y = y + EXPL_ROW - 6
+    NEXT i
+
+    y = y + EXPL_GAP + 6
+    LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
+    y = y + 6
+    COLOR THEME.DIALOG_toggle_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(hint)
+    bw = EXPL_fit_w%("IMPORT", 72)
+    EXPL_button ctx, "CANCEL", xr - bw, y, bw, "CANCEL", FALSE
+    EXPL_button ctx, "IMPORT", xr - bw * 2 - 6, y, bw, "IMPORT", ANSMI.n < 1
+    ANSID_H = y + EXPL_ROW + 8
+END SUB
+
+FUNCTION ANSID_hint$ (nm AS STRING)
+    SELECT CASE nm
+        CASE "C:PAUSE": ANSID_hint$ = "A FRAME AT EACH ESC[S ESC[U PAUSE OR CLEAR (DRAW'S OWN EXPORTS)"
+        CASE "C:TICK": ANSID_hint$ = "A FRAME EVERY TICK AT THE BAUD: AS IT LOOKED ON THE LINE"
+        CASE "IMPORT": ANSID_hint$ = "A NEW DOCUMENT (ENTER)"
+        CASE "CANCEL": ANSID_hint$ = "NOTHING CHANGES (ESC)"
+        CASE ELSE
+            IF nm = "B:0" THEN
+                ANSID_hint$ = "NO SPEED: ONE TICK A PAUSE"
+            ELSEIF LEFT$(nm, 2) = "B:" THEN
+                ANSID_hint$ = "THE MODEM'S SPEED: ITS BYTES ARE THE TIME"
+            ELSEIF LEFT$(nm, 2) = "P:" THEN
+                ANSID_hint$ = "TICKS A SECOND: THE FRAMES' FPS (LOWER = FEWER FRAMES)"
+            END IF
+    END SELECT
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.ansid - ANSID open result pause baud fps frames,
+' ANSIDS the summary lines, ANSIDC name x y w h for every control.
+FUNCTION ANSID_qa_lines$ (ctx AS DIALOG_CTX)
+    DIM r AS STRING, lf AS STRING, i AS INTEGER
+    lf = CHR$(10)
+    r = "ANSID" + DOCK_n$(-(ANSID_IS_OPEN <> 0)) + DOCK_n$(ANSID_LAST_RESULT) + DOCK_n$(-(ANSID_PAUSE <> 0)) + DOCK_n$(ANSID_BAUD) + DOCK_n$(ANSID_FPS) + DOCK_n$(ANSMI.n) + lf
+    IF ANSID_IS_OPEN THEN
+        FOR i = 1 TO 3: r = r + "ANSIDS" + STR$(i) + " " + ANSID_SUM(i) + lf: NEXT i
+        FOR i = 1 TO EXPL_CN
+            r = r + "ANSIDC " + EXPL_CNM(i) + DOCK_n$(ctx.x + EXPL_CX(i)) + DOCK_n$(ctx.y + EXPL_CY(i)) + DOCK_n$(EXPL_CW(i)) + DOCK_n$(EXPL_CH(i)) + lf
+        NEXT i
+    END IF
+    ANSID_qa_lines$ = r
+END FUNCTION
+
+SUB ANSID_qa_write (txt AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".ansid" FOR OUTPUT AS #f
+    PRINT #f, txt;
+    CLOSE #f
+END SUB
+
+' =============================================================================
+' ANIM > TAKE (TEXTMODE) > EXPORT TAKE...'s dialog (TAKED_, AN-17): the take's
+' timing (REAL / CAPPED / EVEN, the cap, the even step), SPEED, FPS, TRIM,
+' then the frames export's FORMAT / BAUD / HIDE / LOOP and what it writes -
+' loaded (TAKEX_frames$) and measured (ANSMD_measure) when an option changes.
+' EXPORT (Enter) keeps the options in Settings and leaves the frames loaded.
+' =============================================================================
+FUNCTION TAKED_dialog% (s AS INTEGER)
+    DIM ctx AS DIALOG_CTX, k AS LONG, hov AS INTEGER, nm AS STRING, oldDest AS LONG, hint AS STRING
+    DIM timing AS STRING, cap AS SINGLE, even AS SINGLE, speed AS SINGLE, fps AS INTEGER
+    DIM fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER, was AS STRING, qa AS STRING, qaWas AS STRING
+    DIM toEff AS LONG, total AS LONG
+    timing = CFG.TAKE_TIMING$: cap = CFG.TAKE_IDLE_CAP!: even = CFG.TAKE_EVEN!: speed = CFG.TAKE_SPEED!: fps = CFG.TAKE_FPS%
+    fmt = CFG.ANSIMATION_FORMAT$: baud = CFG.ANSIMATION_BAUD&: hide = (CFG.ANSIMATION_HIDE_CURSOR% <> 0): lp = (CFG.ANSIMATION_LOOP% <> 0)
+    IF fmt <> "CAST" _ANDALSO fmt <> "BAS" THEN fmt = "ANS"
+    total = TAKE(s).ms
+    TAKED_LAST_RESULT = 0
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, ANSMD_W, 300
+    TAKED_IS_OPEN = TRUE
+    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    TAKED_measure s, timing, cap, even, speed, fps, fmt, baud, hide, lp
+    was = timing + STR$(cap) + STR$(even) + STR$(speed) + STR$(fps) + STR$(TAKED_FROM) + STR$(TAKED_TO) + fmt + STR$(baud) + STR$(hide) + STR$(lp)
+
+    ' --- the size: the layout's own height (one draw to measure it) ---
+    oldDest = _DEST: _DEST ctx.imgHandle: TAKED_layout ctx, s, timing, cap, even, speed, fps, fmt, baud, hide, lp, "": _DEST oldDest
+    IF TAKED_H <> ctx.h THEN
+        _FREEIMAGE ctx.imgHandle
+        ctx.h = TAKED_H
+        ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
+        DIALOG_fit_to_window ctx ' the new height: fit + centre again (window px; the scale may change)
+        oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    END IF
+
+    DO
+        DIALOG_poll_mouse ctx
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            IF k = 13 THEN ctx.done = TRUE: ctx.result = TRUE
+            IF k = 27 THEN ctx.done = TRUE: ctx.result = FALSE
+        LOOP
+        hov = EXPL_at%(ctx.mx, ctx.my)
+        nm = "": IF hov THEN nm = EXPL_CNM(hov)
+        IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
+        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO ctx.done = 0 THEN
+            ctx.justClicked = FALSE
+            IF EXPL_CDIS(hov) = 0 THEN
+                toEff = TAKED_TO: IF toEff = 0 THEN toEff = total
+                SELECT CASE nm
+                    CASE "FROM-": TAKED_FROM = _MAX(0, TAKED_FROM - TAKED_STEP_MS)
+                    CASE "FROM+": TAKED_FROM = _MIN(TAKED_FROM + TAKED_STEP_MS, toEff - 1)
+                    CASE "TO-": toEff = _MAX(TAKED_FROM + 1, toEff - TAKED_STEP_MS): TAKED_TO = toEff
+                    CASE "TO+": toEff = toEff + TAKED_STEP_MS: IF toEff >= total THEN TAKED_TO = 0 ELSE TAKED_TO = toEff
+                    CASE "F:ANS": fmt = "ANS"
+                    CASE "F:CAST": fmt = "CAST"
+                    CASE "F:BAS": fmt = "BAS"
+                    CASE "HIDE": hide = NOT hide
+                    CASE "LOOP": lp = NOT lp
+                    CASE "EXPORT": ctx.done = TRUE: ctx.result = TRUE
+                    CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                    CASE ELSE
+                        SELECT CASE LEFT$(nm, 2)
+                            CASE "T:": timing = MID$(nm, 3)
+                            CASE "I:": cap = VAL(MID$(nm, 3))
+                            CASE "E:": even = VAL(MID$(nm, 3))
+                            CASE "S:": speed = VAL(MID$(nm, 3))
+                            CASE "P:": fps = VAL(MID$(nm, 3))
+                            CASE "B:": baud = VAL(MID$(nm, 3))
+                        END SELECT
+                END SELECT
+            END IF
+        END IF
+        IF timing + STR$(cap) + STR$(even) + STR$(speed) + STR$(fps) + STR$(TAKED_FROM) + STR$(TAKED_TO) + fmt + STR$(baud) + STR$(hide) + STR$(lp) <> was THEN
+            TAKED_measure s, timing, cap, even, speed, fps, fmt, baud, hide, lp
+            was = timing + STR$(cap) + STR$(even) + STR$(speed) + STR$(fps) + STR$(TAKED_FROM) + STR$(TAKED_TO) + fmt + STR$(baud) + STR$(hide) + STR$(lp)
+        END IF
+        IF ANSM.n < 1 _ANDALSO ctx.result _ANDALSO ctx.done THEN ctx.done = FALSE: ctx.result = FALSE ' (nothing to export)
+
+        hint = ""
+        IF hov > 0 THEN hint = TAKED_hint$(nm)
+        DIALOG_draw_frame ctx, "EXPORT TAKE"
+        _FONT ctx.fontH
+        TAKED_layout ctx, s, timing, cap, even, speed, fps, fmt, baud, hide, lp, hint
+        IF LEN(DOCK_DUMP_PATH) THEN ' --- QA: <dump>.taked ---
+            qa = TAKED_qa_lines$(ctx, timing, cap, even, speed, fps, fmt, baud)
+            IF qa <> qaWas THEN TAKED_qa_write qa: qaWas = qa
+        END IF
+        DIALOG_blit ctx
+        _LIMIT CFG.FPS_DIALOG%
+    LOOP UNTIL ctx.done
+
+    IF ctx.result THEN
+        CFG.TAKE_TIMING$ = timing: CFG.TAKE_IDLE_CAP! = cap: CFG.TAKE_EVEN! = even: CFG.TAKE_SPEED! = speed: CFG.TAKE_FPS% = fps
+        CFG.ANSIMATION_FORMAT$ = fmt: CFG.ANSIMATION_BAUD& = baud
+        CFG.ANSIMATION_HIDE_CURSOR% = hide: CFG.ANSIMATION_LOOP% = lp
+        CONFIG_save
+    END IF
+    TAKED_LAST_RESULT = _IIF(ctx.result, 1, 0)
+    TAKED_IS_OPEN = FALSE
+    IF LEN(DOCK_DUMP_PATH) THEN TAKED_qa_write TAKED_qa_lines$(ctx, timing, cap, even, speed, fps, fmt, baud)
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    TAKED_dialog% = ctx.result
+END FUNCTION
+
+''
+' Load the take's frames for these options and measure what they write: the
+' frames export's summary (ANSMD_measure) + which part of the take it is.
+SUB TAKED_measure (s AS INTEGER, timing AS STRING, cap AS SINGLE, even AS SINGLE, speed AS SINGLE, fps AS INTEGER, fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER)
+    DIM why AS STRING, i AS INTEGER, t AS STRING
+    why = TAKEX_frames$(s, timing, cap, even, speed, fps, TAKED_FROM, TAKED_TO)
+    IF LEN(why) THEN
+        FOR i = 1 TO 5: TAKED_SUM(i) = "": NEXT i
+        TAKED_SUM(1) = UCASE$(why): ANSM.n = 0
+        EXIT SUB
+    END IF
+    ANSMD_measure s, fmt, baud, hide, lp
+    FOR i = 1 TO 4: TAKED_SUM(i) = ANSMD_SUM(i): NEXT i
+    TAKED_SUM(5) = ""
+    t = TAKEX_note$(s): IF LEFT$(t, 1) = ";" THEN t = MID$(t, 2)
+    TAKED_SUM(5) = UCASE$(LTRIM$(t))
+END SUB
+
+' (seconds as the groups name them: "0.5", "2")
+FUNCTION TAKED_num$ (v AS SINGLE)
+    DIM t AS STRING
+    t = _TRIM$(STR$(v))
+    IF LEFT$(t, 1) = "." THEN t = "0" + t
+    TAKED_num$ = t
+END FUNCTION
+
+SUB TAKED_layout (ctx AS DIALOG_CTX, s AS INTEGER, timing AS STRING, cap AS SINGLE, even AS SINGLE, speed AS SINGLE, fps AS INTEGER, fmt AS STRING, baud AS LONG, hide AS INTEGER, lp AS INTEGER, hint AS STRING)
+    DIM x0 AS INTEGER, xr AS INTEGER, fx AS INTEGER, y AS INTEGER, w AS INTEGER, bw AS INTEGER, i AS INTEGER, dis AS STRING, x AS INTEGER
+    DIM toEff AS LONG
+    EXPL_CN = 0
+    x0 = EXPL_X0: xr = ANSMD_W - EXPL_X0: fx = x0 + 64
+    y = THEME.DIALOG_title_height% + 6
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), "THE TAKE (" + UCASE$(TAKE_info$(s)) + ") PLAYED BACK: EACH CHANGE AS IT WAS MADE"
+    y = y + EXPL_HEAD + 6
+
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "TIMING"
+    w = EXPL_group%(ctx, "T:", fx, y, "REAL|CAPPED|EVEN", "AS RECORDED|PAUSES CAPPED|EVEN", timing, "")
+    y = y + EXPL_ROW
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "CAP"
+    dis = "": IF timing <> "CAPPED" THEN dis = "11111"
+    w = EXPL_group%(ctx, "I:", fx, y, "0.5|1|2|5|10", "0.5 S|1 S|2 S|5 S|10 S", TAKED_num$(cap), dis)
+    x = fx + w + 24
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x, EXPL_ty%(y)), "EVEN"
+    dis = "": IF timing <> "EVEN" THEN dis = "11111"
+    w = EXPL_group%(ctx, "E:", x + 44, y, "0.05|0.1|0.2|0.5|1", "0.05|0.1|0.2|0.5|1 S", TAKED_num$(even), dis)
+    y = y + EXPL_ROW
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "SPEED"
+    w = EXPL_group%(ctx, "S:", fx, y, "0.5|1|2|4", "X0.5|X1|X2|X4", TAKED_num$(speed), "")
+    x = fx + w + 24
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x, EXPL_ty%(y)), "FPS"
+    w = EXPL_group%(ctx, "P:", x + 44, y, "5|8|10|12|15|20|25|30", "5|8|10|12|15|20|25|30", _TRIM$(STR$(fps)), "")
+    y = y + EXPL_ROW
+    ' TRIM: from / to in the take's own seconds, a second a click
+    toEff = TAKED_TO: IF toEff = 0 THEN toEff = TAKE(s).ms
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "TRIM"
+    bw = EXPL_fit_w%("-", 20)
+    EXPL_button ctx, "FROM-", fx, y, bw, "-", TAKED_FROM = 0
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (fx + bw + 6, EXPL_ty%(y)), "FROM" + ANSM_secs_str$(TAKED_FROM / 1000#) + " S"
+    EXPL_button ctx, "FROM+", fx + bw + 96, y, bw, "+", TAKED_FROM >= toEff - 1
+    x = fx + bw * 2 + 120
+    EXPL_button ctx, "TO-", x, y, bw, "-", toEff <= TAKED_FROM + 1
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x + bw + 6, EXPL_ty%(y)), "TO" + ANSM_secs_str$(toEff / 1000#) + " S" + _IIF(TAKED_TO = 0, " (THE END)", "")
+    EXPL_button ctx, "TO+", x + bw + 170, y, bw, "+", TAKED_TO = 0
+    y = y + EXPL_ROW
+
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "FORMAT"
+    w = EXPL_group%(ctx, "F:", fx, y, "ANS|CAST|BAS", ".ANS|.CAST (ASCIINEMA)|.BAS (QB64 PLAYER)", fmt, "")
+    y = y + EXPL_ROW
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "BAUD"
+    dis = "": IF fmt <> "ANS" THEN dis = "1111111"
+    w = EXPL_group%(ctx, "B:", fx, y, "0|2400|9600|14400|28800|57600|115200", "NONE|2400|9600|14400|28800|57600|115200", _TRIM$(STR$(baud)), dis)
+    y = y + EXPL_ROW
+    w = EXPL_check%(ctx, "HIDE", fx, y, "HIDE THE CURSOR", hide, fmt = "BAS")
+    w = EXPL_check%(ctx, "LOOP", fx + w + 24, y, "LOOP", lp, fmt <> "BAS")
+    y = y + EXPL_ROW + EXPL_GAP
+
+    TMSD_header x0, y, "WHAT IT WRITES"
+    y = y + EXPL_HEAD + 4
+    FOR i = 1 TO 5
+        IF LEN(TAKED_SUM(i)) = 0 THEN _CONTINUE
+        COLOR _IIF(i >= 3, THEME.DIALOG_toggle_fg~&, THEME.DIALOG_label_fg~&)
+        _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(TAKED_SUM(i))
+        y = y + EXPL_ROW - 6
+    NEXT i
+
+    y = y + EXPL_GAP + 6
+    LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
+    y = y + 6
+    COLOR THEME.DIALOG_toggle_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(hint)
+    bw = EXPL_fit_w%("EXPORT...", 72)
+    EXPL_button ctx, "CANCEL", xr - bw, y, bw, "CANCEL", FALSE
+    EXPL_button ctx, "EXPORT", xr - bw * 2 - 6, y, bw, "EXPORT...", ANSM.n < 1
+    TAKED_H = y + EXPL_ROW + 8
+END SUB
+
+FUNCTION TAKED_hint$ (nm AS STRING)
+    SELECT CASE nm
+        CASE "T:REAL": TAKED_hint$ = "THE TIMES AS RECORDED, PAUSES AND ALL"
+        CASE "T:CAPPED": TAKED_hint$ = "AS RECORDED, BUT A LONGER PAUSE IS THE CAP"
+        CASE "T:EVEN": TAKED_hint$ = "EVERY CHANGE THE SAME TIME APART"
+        CASE "FROM-", "FROM+": TAKED_hint$ = "START LATER: WHAT WAS DRAWN BEFORE IS THE FIRST SCREEN"
+        CASE "TO-", "TO+": TAKED_hint$ = "STOP EARLIER: LATER CHANGES ARE LEFT OUT"
+        CASE "F:ANS": TAKED_hint$ = "FOR ANSI VIEWERS AND BBSES; SAUCE FROM THE LAYER"
+        CASE "F:CAST": TAKED_hint$ = "AN ASCIINEMA RECORDING: PLAYS IN A TERMINAL OR A WEB PAGE"
+        CASE "F:BAS": TAKED_hint$ = "A QB64 PROGRAM THAT PLAYS IT: READABLE DATA, EDIT AND RUN"
+        CASE "HIDE": TAKED_hint$ = "NO BLINKING CURSOR WHILE IT PLAYS (ANSI.SYS SHOWS IT ANYWAY)"
+        CASE "LOOP": TAKED_hint$ = "THE PLAYER STARTS OVER AFTER THE LAST FRAME"
+        CASE "EXPORT": TAKED_hint$ = "CHOOSE WHERE (ENTER)"
+        CASE "CANCEL": TAKED_hint$ = "NOTHING WRITTEN (ESC)"
+        CASE ELSE
+            SELECT CASE LEFT$(nm, 2)
+                CASE "I:": TAKED_hint$ = "THE LONGEST PAUSE IT KEEPS"
+                CASE "E:": TAKED_hint$ = "SECONDS FROM ONE CHANGE TO THE NEXT"
+                CASE "S:": TAKED_hint$ = "PLAYED THIS MANY TIMES AS FAST"
+                CASE "P:": TAKED_hint$ = "TICKS A SECOND: CHANGES IN ONE TICK ARE ONE FRAME"
+                CASE "B:": IF nm = "B:0" THEN TAKED_hint$ = "NO PADDING: AS FAST AS THE VIEWER DRAWS" ELSE TAKED_hint$ = "PADDED SO A VIEWER AT THIS MODEM SPEED PLAYS IT AT THE TIMES"
+            END SELECT
+    END SELECT
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.taked - TAKED open result timing cap even speed fps
+' from to fmt baud frames used cut, TAKEDS the summary lines, TAKEDC name x y w h.
+FUNCTION TAKED_qa_lines$ (ctx AS DIALOG_CTX, timing AS STRING, cap AS SINGLE, even AS SINGLE, speed AS SINGLE, fps AS INTEGER, fmt AS STRING, baud AS LONG)
+    DIM r AS STRING, lf AS STRING, i AS INTEGER
+    lf = CHR$(10)
+    r = "TAKED" + DOCK_n$(-(TAKED_IS_OPEN <> 0)) + DOCK_n$(TAKED_LAST_RESULT) + " " + timing + " " + TAKED_num$(cap) + " " + TAKED_num$(even) + " " + TAKED_num$(speed) + DOCK_n$(fps)
+    r = r + DOCK_n$(TAKED_FROM) + DOCK_n$(TAKED_TO) + " " + fmt + DOCK_n$(baud) + DOCK_n$(ANSM.n) + DOCK_n$(ANSM_TUSED) + DOCK_n$(-(ANSM_TCUT <> 0)) + lf
+    IF TAKED_IS_OPEN THEN
+        FOR i = 1 TO 5: r = r + "TAKEDS" + STR$(i) + " " + TAKED_SUM(i) + lf: NEXT i
+        FOR i = 1 TO EXPL_CN
+            r = r + "TAKEDC " + EXPL_CNM(i) + DOCK_n$(ctx.x + EXPL_CX(i)) + DOCK_n$(ctx.y + EXPL_CY(i)) + DOCK_n$(EXPL_CW(i)) + DOCK_n$(EXPL_CH(i)) + lf
+        NEXT i
+    END IF
+    TAKED_qa_lines$ = r
+END FUNCTION
+
+SUB TAKED_qa_write (txt AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".taked" FOR OUTPUT AS #f
+    PRINT #f, txt;
+    CLOSE #f
+END SUB
+
+' =============================================================================
+' ANIM > TAKE (TEXTMODE) > TAKE TO FRAMES...'s dialog (TAKEF_, AN-18): CUT AT
+' its pauses (longer than PAUSE) or EVERY n changes, the new document's FPS,
+' and what it makes - loaded (TAKEF_frames$) when an option changes. MAKE
+' FRAMES (Enter) returns TRUE with the frames loaded; the choice lasts the
+' session.
+' =============================================================================
+FUNCTION TAKEF_dialog% (s AS INTEGER)
+    DIM ctx AS DIALOG_CTX, k AS LONG, hov AS INTEGER, nm AS STRING, oldDest AS LONG, hint AS STRING
+    DIM was AS STRING, qa AS STRING, qaWas AS STRING
+    TAKEF_LAST_RESULT = 0
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, ANSMD_W, 300
+    TAKEF_IS_OPEN = TRUE
+    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    TAKEF_measure s: was = STR$(TAKEF_BYPAUSE) + STR$(TAKEF_PAUSE) + STR$(TAKEF_EVERY) + STR$(TAKEF_FPS)
+    oldDest = _DEST: _DEST ctx.imgHandle: TAKEF_layout ctx, s, "": _DEST oldDest
+    IF TAKEF_H <> ctx.h THEN
+        _FREEIMAGE ctx.imgHandle
+        ctx.h = TAKEF_H
+        ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
+        DIALOG_fit_to_window ctx ' the new height: fit + centre again (window px; the scale may change)
+        oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    END IF
+
+    DO
+        DIALOG_poll_mouse ctx
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            IF k = 13 THEN ctx.done = TRUE: ctx.result = TRUE
+            IF k = 27 THEN ctx.done = TRUE: ctx.result = FALSE
+        LOOP
+        hov = EXPL_at%(ctx.mx, ctx.my)
+        nm = "": IF hov THEN nm = EXPL_CNM(hov)
+        IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
+        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO ctx.done = 0 THEN
+            ctx.justClicked = FALSE
+            IF EXPL_CDIS(hov) = 0 THEN
+                SELECT CASE nm
+                    CASE "C:PAUSE": TAKEF_BYPAUSE = TRUE
+                    CASE "C:EVERY": TAKEF_BYPAUSE = FALSE
+                    CASE "MAKE": ctx.done = TRUE: ctx.result = TRUE
+                    CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                    CASE ELSE
+                        SELECT CASE LEFT$(nm, 2)
+                            CASE "Q:": TAKEF_PAUSE = VAL(MID$(nm, 3))
+                            CASE "N:": TAKEF_EVERY = VAL(MID$(nm, 3))
+                            CASE "P:": TAKEF_FPS = VAL(MID$(nm, 3))
+                        END SELECT
+                END SELECT
+            END IF
+        END IF
+        IF STR$(TAKEF_BYPAUSE) + STR$(TAKEF_PAUSE) + STR$(TAKEF_EVERY) + STR$(TAKEF_FPS) <> was THEN
+            TAKEF_measure s: was = STR$(TAKEF_BYPAUSE) + STR$(TAKEF_PAUSE) + STR$(TAKEF_EVERY) + STR$(TAKEF_FPS)
+        END IF
+        IF ANSM.n < 1 _ANDALSO ctx.result _ANDALSO ctx.done THEN ctx.done = FALSE: ctx.result = FALSE ' (nothing to make)
+
+        hint = ""
+        IF hov > 0 THEN hint = TAKEF_hint$(nm)
+        DIALOG_draw_frame ctx, "TAKE TO FRAMES"
+        _FONT ctx.fontH
+        TAKEF_layout ctx, s, hint
+        IF LEN(DOCK_DUMP_PATH) THEN ' --- QA: <dump>.takef ---
+            qa = TAKEF_qa_lines$(ctx)
+            IF qa <> qaWas THEN TAKEF_qa_write qa: qaWas = qa
+        END IF
+        DIALOG_blit ctx
+        _LIMIT CFG.FPS_DIALOG%
+    LOOP UNTIL ctx.done
+
+    TAKEF_LAST_RESULT = _IIF(ctx.result, 1, 0)
+    TAKEF_IS_OPEN = FALSE
+    IF LEN(DOCK_DUMP_PATH) THEN TAKEF_qa_write TAKEF_qa_lines$(ctx)
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    TAKEF_dialog% = ctx.result
+END FUNCTION
+
+SUB TAKEF_measure (s AS INTEGER)
+    DIM why AS STRING
+    TAKEF_SUM(1) = "": TAKEF_SUM(2) = "": TAKEF_SUM(3) = ""
+    why = TAKEF_frames$(s)
+    IF LEN(why) THEN TAKEF_SUM(1) = UCASE$(why): ANSM.n = 0: EXIT SUB
+    TAKEF_SUM(1) = _TRIM$(STR$(ANSM.n)) + " FRAME" + _IIF(ANSM.n > 1, "S", "") + " OF" + STR$(ANSM.cols) + " X" + STR$(ANSM.rows) + " CHARACTERS AT" + STR$(TAKEF_FPS) + " FPS, FROM" + STR$(ANSM_TUSED) + " OF THE TAKE'S" + STR$(TAKE(s).n) + " CHANGES"
+    TAKEF_SUM(2) = "A NEW DOCUMENT: ONE TEXTMODE LAYER, THE FRAMES ON A SHEET (THIS ONE STAYS AS SAVED)"
+    IF ANSM_TCUT THEN TAKEF_SUM(3) = "ONLY THE FIRST" + STR$(ANSM.n) + " FIT A SHEET: CUT AT LONGER PAUSES, OR EVERY MORE CHANGES"
+END SUB
+
+SUB TAKEF_layout (ctx AS DIALOG_CTX, s AS INTEGER, hint AS STRING)
+    DIM x0 AS INTEGER, xr AS INTEGER, fx AS INTEGER, y AS INTEGER, w AS INTEGER, bw AS INTEGER, i AS INTEGER, dis AS STRING
+    EXPL_CN = 0
+    x0 = EXPL_X0: xr = ANSMD_W - EXPL_X0: fx = x0 + 64
+    y = THEME.DIALOG_title_height% + 6
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), "THE TAKE (" + UCASE$(TAKE_info$(s)) + ") AS FRAMES TO RETIME AND TOUCH UP"
+    y = y + EXPL_HEAD + 6
+
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "CUT AT"
+    w = EXPL_group%(ctx, "C:", fx, y, "PAUSE|EVERY", "ITS PAUSES|EVERY N CHANGES", _IIF(TAKEF_BYPAUSE, "PAUSE", "EVERY"), "")
+    y = y + EXPL_ROW
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "PAUSE"
+    dis = "": IF TAKEF_BYPAUSE = FALSE THEN dis = "11111"
+    w = EXPL_group%(ctx, "Q:", fx, y, "0.5|1|2|5|10", "0.5 S|1 S|2 S|5 S|10 S", TAKED_num$(TAKEF_PAUSE), dis)
+    y = y + EXPL_ROW
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "EVERY"
+    dis = "": IF TAKEF_BYPAUSE THEN dis = "1111111"
+    w = EXPL_group%(ctx, "N:", fx, y, "1|2|5|10|20|50|100", "1|2|5|10|20|50|100", _TRIM$(STR$(TAKEF_EVERY)), dis)
+    y = y + EXPL_ROW
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "FPS"
+    w = EXPL_group%(ctx, "P:", fx, y, "1|2|4|6|8|12|15", "1|2|4|6|8|12|15", _TRIM$(STR$(TAKEF_FPS)), "")
+    y = y + EXPL_ROW + EXPL_GAP
+
+    TMSD_header x0, y, "WHAT IT MAKES"
+    y = y + EXPL_HEAD + 4
+    FOR i = 1 TO 3
+        IF LEN(TAKEF_SUM(i)) = 0 THEN _CONTINUE
+        COLOR _IIF(i = 3, THEME.DIALOG_toggle_fg~&, THEME.DIALOG_label_fg~&)
+        _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(TAKEF_SUM(i))
+        y = y + EXPL_ROW - 6
+    NEXT i
+
+    y = y + EXPL_GAP + 6
+    LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
+    y = y + 6
+    COLOR THEME.DIALOG_toggle_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(hint)
+    bw = EXPL_fit_w%("MAKE FRAMES", 72)
+    EXPL_button ctx, "CANCEL", xr - bw, y, bw, "CANCEL", FALSE
+    EXPL_button ctx, "MAKE", xr - bw * 2 - 6, y, bw, "MAKE FRAMES", ANSM.n < 1
+    TAKEF_H = y + EXPL_ROW + 8
+END SUB
+
+FUNCTION TAKEF_hint$ (nm AS STRING)
+    SELECT CASE nm
+        CASE "C:PAUSE": TAKEF_hint$ = "A FRAME WHEREVER YOU STOPPED FOR A MOMENT"
+        CASE "C:EVERY": TAKEF_hint$ = "A FRAME EVERY SO MANY CHANGES"
+        CASE "MAKE": TAKEF_hint$ = "A NEW DOCUMENT (ENTER)"
+        CASE "CANCEL": TAKEF_hint$ = "NOTHING CHANGES (ESC)"
+        CASE ELSE
+            SELECT CASE LEFT$(nm, 2)
+                CASE "Q:": TAKEF_hint$ = "A STOP LONGER THAN THIS MAKES A FRAME"
+                CASE "N:": TAKEF_hint$ = "CHANGES A FRAME"
+                CASE "P:": TAKEF_hint$ = "THE NEW DOCUMENT'S FRAMES A SECOND (RETIME ON THE X-SHEET)"
+            END SELECT
+    END SELECT
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.takef - TAKEF open result bypause pause every fps
+' frames used cut, TAKEFS the summary lines, TAKEFC name x y w h.
+FUNCTION TAKEF_qa_lines$ (ctx AS DIALOG_CTX)
+    DIM r AS STRING, lf AS STRING, i AS INTEGER
+    lf = CHR$(10)
+    r = "TAKEF" + DOCK_n$(-(TAKEF_IS_OPEN <> 0)) + DOCK_n$(TAKEF_LAST_RESULT) + DOCK_n$(-(TAKEF_BYPAUSE <> 0)) + " " + TAKED_num$(TAKEF_PAUSE) + DOCK_n$(TAKEF_EVERY) + DOCK_n$(TAKEF_FPS)
+    r = r + DOCK_n$(ANSM.n) + DOCK_n$(ANSM_TUSED) + DOCK_n$(-(ANSM_TCUT <> 0)) + lf
+    IF TAKEF_IS_OPEN THEN
+        FOR i = 1 TO 3: r = r + "TAKEFS" + STR$(i) + " " + TAKEF_SUM(i) + lf: NEXT i
+        FOR i = 1 TO EXPL_CN
+            r = r + "TAKEFC " + EXPL_CNM(i) + DOCK_n$(ctx.x + EXPL_CX(i)) + DOCK_n$(ctx.y + EXPL_CY(i)) + DOCK_n$(EXPL_CW(i)) + DOCK_n$(EXPL_CH(i)) + lf
+        NEXT i
+    END IF
+    TAKEF_qa_lines$ = r
+END FUNCTION
+
+SUB TAKEF_qa_write (txt AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".takef" FOR OUTPUT AS #f
+    PRINT #f, txt;
+    CLOSE #f
+END SUB

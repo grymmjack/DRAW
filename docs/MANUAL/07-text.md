@@ -144,6 +144,18 @@ Character Mode treats the canvas *like* a grid of cells. A **TEXTMODE layer** re
 
 Click a TEXTMODE layer later to edit it again. `Esc` finishes; the whole editing session is then one undo step.
 
+The text systems in **File → New → SYSTEMS** (ANSI 80X25 / 80X50, C=64 and PET PETSCII) skip these steps: the new picture is a background layer with a TEXTMODE layer over it, already being edited, so you can start typing.
+
+### More than one TEXTMODE layer
+
+**Layer → NEW TEXTMODE LAYER** (or **`[+ LAYER]`** on the Text bar, or **Layer → NEW TEXT LAYER** while TEXTMODE is on) adds an empty TEXTMODE layer above the current layer. It is on the same grid as the TEXTMODE layer you have: the same kind, size, font, 9PX, iCE colours, palette and SAUCE. The layer under it shows through every empty cell.
+
+A click on the grid types on the **current** layer (the one picked in the Layers panel) when it is a TEXTMODE layer; otherwise it types on the topmost TEXTMODE layer under the pointer.
+
+A cell can only hold one character, one foreground and one background, and the canvas never shows more than that. A character with no background on an upper layer takes **one** background colour from the layers under it: the colour of the lower half of the cell there (the same rule Icy Draw uses). So a shade (`F1`-`F3`) drawn over a half block shows a single colour through its holes, not both halves. Half blocks (`▀ ▄`) on different layers combine half by half, as one cell can.
+
+Without iCE colours, a background can only be one of the 8 dark colours. A cell asking for a bright background is shown, and saved, as the same picture made legally where there is a way: a blank becomes a full block, a half block swaps for the other half, a shade swaps for its opposite (light and dark); anything else shows its background dimmed, as a real screen would. What the canvas shows is what the file gets.
+
 ### Editing
 
 - **Typing overwrites** the cell at the cursor with DRAW's FG / BG colours. The cursor steps right.
@@ -161,6 +173,9 @@ Click a TEXTMODE layer later to edit it again. `Esc` finishes; the whole editing
   - flip it with `Alt+X` / `Alt+Y` or rotate it with `Alt+R` (box drawing and half blocks turn with it);
   - lift a copy as a **stamp** with `Alt+S`, press `Space` to stamp it wherever you like, and choose with `T` / `O` / `U` whether it is laid transparent, over or under.
 - **TheDraw fonts:** pick a TDF font and each letter you type stamps its block of coloured cells, then moves past it.
+- **Block bins:** the TEXTMODE panel's **BLOCKS** section keeps blocks to use again: boxes, frames, shading, your own logos. Click a bin and its block becomes a stamp (click or drag to stamp it, `Enter` done, `Esc` cancels). **+ ADD** keeps the block you marked (or the one you lifted) in a new bin; **+ FILE...** adds a whole text-art file. Right-click a bin to move it or delete it (and **UNDO DELETE**). Bins come in sets: **<** / **>** step through them, **NEW SET...** starts one. Each kind has its own sets, so an ANSI page shows ANSI blocks and a PETSCII page PETSCII ones; a **STARTER** set comes with each kind. Sets are files in DRAW's data folder, `TEXTMODE-BLOCKS/<ANSI|ASCII|PETSCII>/`. **EXPORT SET...** writes the set shown to a `.tmbk` file to share or keep; **IMPORT SET...** brings one in among the sets of its own kind (a PETSCII set imported while you edit an ANSI page waits for the next PETSCII page), renamed `NAME 2` when you already have a set of that name.
+- **Stamp colours:** a stamp is laid in the block's own colours (**MULTI-COLOR**, the default) or all in DRAW's FG / BG (**SINGLE COLOR**), like a brush in one colour. Switch with the **STAMP: MULTI-COLOR / SINGLE COLOR** chips in the panel's BLOCK and BLOCKS sections, the canvas right-click menu, or `Alt+C`. In SINGLE COLOR, change the FG / BG while stamping and the stamp takes the new colours; a transparent BG keeps each cell's own background.
+- **Tooltips name the keys:** resting the pointer on a TEXTMODE panel button shows what it does and the key that does the same, as you have it bound in Customize Controls.
 
 The full key list is in [`SHORTCUTS.md`](../../SHORTCUTS.md) under *TEXTMODE ART*.
 
@@ -184,6 +199,8 @@ A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64
   - **ANSI** `.ans`, **ASCII** `.asc` or **Binary Text** `.bin`, each with SAUCE;
   - a PETSCII **`.seq`** a C=64 can print;
   - a **QB64 `.bas`** program that draws the screen again when you run it with QB64-PE.
+
+  **What you see is what you save.** With more than one TEXTMODE layer, `[EXPORT]` (and Save / Save As to a text-art name, Export Selection, `[EDITOR...]`) writes every *visible* TEXTMODE layer stacked as the canvas shows it: an empty cell shows the layer below, a letter with no background takes the background under it, stacked half-blocks combine half by half. There are no blend modes, so a cell is either there or not. Hidden layers are left out, and so are pixel layers and TEXTMODE layers on another grid (another font size, kind or place); the status line says how many. The palette, font and SAUCE come from the current layer. To write only the current layer, untick **Settings → TEXTMODE → Export All Visible Layers**.
 - **`[EDIT SAUCE]`** edits the title, author, group, date, font, comment lines, iCE colours, 8 / 9-pixel letter spacing and legacy aspect. The legacy aspect flag is kept and written out for other viewers (it asks them to stretch the picture as an old CRT did); DRAW shows the cells square either way.
 - **`[ICE COLOR]`** gives you 16 background colours instead of blink; **`[9PX]`** shows 9-pixel-wide cells as a VGA does. Both work on the TEXTMODE layer in front of you (the one you are editing, the selected layer, or else the topmost), so you can turn them on and off after you have drawn. The characters stay as they are; the canvas grows or shrinks to fit the wider or narrower cells, and the strip it gains is black when the picture under the text has a ground (a see-through canvas stays see-through). Turning 9PX off again trims that black away without asking.
 - **`[EDITOR...]`** opens the layer in another text-art editor (Moebius, PabloDraw, Petmate ...). DRAW saves the layer first: to the file `[EXPORT]` last wrote, or else to a file in DRAW's cache. Then it starts the editor on that file.
@@ -195,6 +212,46 @@ A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64
     - **ENV**: environment variables as `NAME=VALUE` pairs, space apart; put a value with spaces in `"`. They are set for that editor only. Example: `GDK_DPI_SCALE=2.0` for Moebius on a HiDPI screen.
 
 TEXTMODE layers are saved in `.draw` files like any other layer.
+
+### Animated ANSI (ANSIMATION)
+
+An animation drawn on TEXTMODE layers can be exported as one animated ANSI file, as BBS ansimations were: a viewer plays it by printing it.
+
+1. Make the canvas a sprite sheet of frames (**ANIM → Frames → Create Frames from Grid**, or **File → New Animation**). Each frame must be a whole number of cells, at most **80 × 50**.
+2. Draw the frames on TEXTMODE layers (ANSI or ASCII; PETSCII is not supported). Each frame is what you see: every visible TEXTMODE layer, stacked as in **What you see is what you save** above. Frame holds from the X-sheet are kept.
+3. **ANIM → EXPORT → ANSIMATION (TEXTMODE)...** (or the command palette: *Export ANSIMATION*). The dialog has:
+   - **FRAMES**: **ALL**, or **TAG**: just the frames of the tag selected on the X-sheet (it starts on TAG when one is selected).
+   - **FORMAT**
+     - **.ANS**: a single ANSI stream. Frame 1 is drawn on a cleared screen; after that, each frame writes only the cells that changed, moving the cursor the shortest way.
+     - **.CAST**: an asciinema recording with real timings, for a modern terminal (`asciinema play`) or a web page.
+     - **.BAS**: a QB64 program that plays the animation in a text screen. Run it with QB64-PE.
+   - **BAUD** (.ANS only): an ANSI file has no clock. The modem was the clock, so DRAW pads each frame to its hold time at this speed. **NONE** writes only the changes, which play as fast as the viewer prints. If a frame changes more than fits in its hold at that speed, the summary lists it as running long.
+   - **HIDE CURSOR**: hides the cursor while the animation plays, in terminals that support it (not in .BAS).
+   - **LOOP** (.BAS only): plays the animation until you press Esc; when off, it plays once.
+   - The summary shows the frames, the size in bytes and the play time, worked out for the options you have picked.
+4. **EXPORT** asks where to save. Enter exports and Esc cancels.
+
+Frames taller than 25 rows play on an 80 × 50 screen. The screen's bottom-right cell is never written (writing it would scroll an ANSI screen), and the summary says when a frame changes it.
+
+From the command line: `DRAW art.draw --export-ansim out.ans` (or `.cast` / `.bas`). Add `--tag NAME` for just that tag's frames. It uses the saved options; change them for one run with `--option ANSIMATION_BAUD=0` and the like.
+
+**ANIM → IMPORT ANSIMATION...** goes the other way: it opens an animated `.ans` (one of DRAW's, or one from a BBS) as a new document of frames on one TEXTMODE layer, with the X-sheet holds from its timing.
+
+- **CUT AT ITS PAUSES** makes a frame at each pause (`ESC[s` `ESC[u` padding, or a clear after something was drawn). That is how DRAW and other ansimation tools write them. It starts on this when the file has pauses.
+- **EVERY TICK** makes a frame each tick, as the file looked arriving over a modem at that **BAUD**. Use it for a file with no pauses.
+- **BAUD** and **FPS** turn bytes into time. A screen that stays the same for several ticks becomes one frame with a longer hold. The summary shows the frames and the play time before you import. A sheet holds only so many frames (50 at 80 × 25); for a long file, a lower FPS fits more of it.
+
+**ANIM → TAKE (TEXTMODE) → RECORD TAKE** (or **REC TAKE** on the Text bar) records a TEXTMODE layer as you draw on it: every change, with its time - letters as you type them, a block, an erase, an undo. A **TAKE** badge on the status bar shows the count (a red dot while recording); click it to stop, and again to go on with the same take. The take is saved with the layer in a `.draw` file, so you can stop, save, come back another day and go on with it. **DELETE TAKE** throws the take away. A take holds up to 12 MB (hours of typing; `TAKE_MAX_KB` in DRAW.cfg sets less); when it is full, recording stops and the status line says so.
+
+**EXPORT TAKE...** plays the take back as an animated ANSI - each change a frame, at the time you made it - and writes it as `.ans`, `.cast` or `.bas`, like the frames export above:
+
+- **TIMING**: **AS RECORDED**; **PAUSES CAPPED** (the default: a pause longer than the **CAP**, 2 seconds unless you change it, is shortened to it - so a coffee break does not become a long blank stretch); or **EVEN** (every change the same time apart).
+- **SPEED** plays it faster or slower; **FPS** is the clock (changes in one tick show as one frame).
+- **TRIM** starts it later (what was drawn before is the first screen) or stops it earlier, a second a click.
+
+From the command line: `DRAW art.draw --export-take art.ans` (or `.cast` / `.bas`), with the saved options; `--option TAKE_TIMING=EVEN` and the like change them for one run.
+
+**TAKE TO FRAMES...** turns the take into frames you can retime and touch up: a frame wherever you stopped for a moment (**CUT AT ITS PAUSES**, a stop longer than **PAUSE**) or every so many changes (**EVERY N CHANGES**), plus the screen you started from. They come in as a new document - one TEXTMODE layer with the frames on a sheet, at the **FPS** you pick - ready for the X-sheet and ANIM → EXPORT → ANSIMATION. Save first if you want to keep the take: it stays with the document it was recorded in. A take is for playing your drawing back as an animated `.ans`, the way the old BBS art was watched arriving.
 
 ### Converting a picture to text art
 

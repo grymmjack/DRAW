@@ -703,6 +703,10 @@ SUB INPUTS_register_all ()
     r% = INPUT_register_mouse%(EVT_MOUSE_CLICK, REGION_ACTIONS, 2, 0, 0, 0, 0, 0, FALSE, "Actions: right-click (play, record, new, rename, duplicate, delete, reload)")
     r% = INPUT_register_wheel%(REGION_ACTIONS, -1, 0, 0, 0, 0, 0, FALSE, "Actions: wheel up (scroll a row, Shift 10)")
     r% = INPUT_register_wheel%(REGION_ACTIONS, 1, 0, 0, 0, 0, 0, FALSE, "Actions: wheel down (scroll a row, Shift 10)")
+    r% = INPUT_register_mouse%(EVT_MOUSE_CLICK, REGION_TEXTMODE_PANEL, 1, 0, 0, 0, 0, 0, FALSE, "TEXTMODE panel: click (a button, a section header, a colour as FG, an F-key types it, the scroll strip)")
+    r% = INPUT_register_mouse%(EVT_MOUSE_CLICK, REGION_TEXTMODE_PANEL, 2, 0, 0, 0, 0, 0, FALSE, "TEXTMODE panel: right-click (a colour as BG)")
+    r% = INPUT_register_wheel%(REGION_TEXTMODE_PANEL, -1, 0, 0, 0, 0, 0, FALSE, "TEXTMODE panel: wheel up (scroll, Shift a page)")
+    r% = INPUT_register_wheel%(REGION_TEXTMODE_PANEL, 1, 0, 0, 0, 0, 0, FALSE, "TEXTMODE panel: wheel down (scroll, Shift a page)")
     ' Action keys (GUI/ACTIONS-PANEL: Assign Key...): one unbound key per slot; a slot's
     ' key is a user override like any other (DRAW.bindings), its label the action's name
     DIM ak AS INTEGER
@@ -1088,6 +1092,7 @@ SUB INPUT_update_context ()
         CASE REGION_BRUSHES       : ctx = ctx OR CTX_OVER_TOOLBAR
         CASE REGION_HISTORY       : ctx = ctx OR CTX_OVER_TOOLBAR
         CASE REGION_ACTIONS       : ctx = ctx OR CTX_OVER_TOOLBAR
+        CASE REGION_TEXTMODE_PANEL: ctx = ctx OR CTX_OVER_TOOLBAR
         CASE REGION_PANELS_BAR, REGION_IO_BAR : ctx = ctx OR CTX_OVER_ADV_BAR
         CASE REGION_POPUP_MENU    : ctx = ctx OR CTX_OVER_POPUP_MENU
         CASE REGION_SETTINGS_DLG, REGION_FILE_DIALOG, REGION_DIALOG_GENERIC
@@ -1179,6 +1184,9 @@ SUB INPUT_detect_events ()
                 IF keyDown% THEN
                     IF ANIM_numpad_masks%(kc&) THEN keyDown% = 0
                 END IF
+                KEY_POLLED_DOWN(kc&) = keyDown%
+                IF kc& >= 97 AND kc& <= 122 THEN KEY_POLLED_DOWN(kc& - 32) = keyDown%
+                IF kc& >= 65 AND kc& <= 90 THEN KEY_POLLED_DOWN(kc& + 32) = keyDown%
             END IF
             ' BUG-40: while the Command Palette is open it captures free text via INKEY$; the
             ' central dispatcher must NOT also fire global key hotkeys (typing "line"/"50" would
@@ -1235,6 +1243,8 @@ SUB INPUT_detect_events ()
     NEXT i
     ' Workspace [KEYS] whose key has no binding of its own (Ctrl+Enter ...)
     IF WS_KEY_N > 0 THEN WS_detect_keys
+    IF WS_HK_N > 0 THEN WS_detect_hotkeys ' workspace HOTKEY= keys (any workspace)
+    IF KEY_PEND_N > 0 _ORELSE KEY_HELD_N > 0 THEN INPUT_detect_taps ' keys pressed and let go inside one frame (R4-110)
 
     ' --- Mouse buttons + click/dblclick/drag state machine ---
     region% = REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%)
@@ -1326,10 +1336,19 @@ SUB INPUT_dispatch_frame ()
     END IF
     INPUT_CONTEXT_PREV = INPUT_CONTEXT
 
-    DIM e AS INTEGER, i AS INTEGER, modsNow AS INTEGER
+    DIM e AS INTEGER, i AS INTEGER, modsNow AS INTEGER, ctxKeep AS _UNSIGNED _INTEGER64
     modsNow% = MODS_NOW%
 
+    DIM tapForced AS INTEGER, modsKeep AS MODIFIERS_OBJ
     FOR e = 1 TO DETECTED_EVENT_COUNT
+        ' a remembered tap (R4-110) runs with the modifiers held when it was pressed
+        IF tapForced THEN MODIFIERS = modsKeep: tapForced = FALSE: modsNow% = MODS_NOW%
+        IF DETECTED_EVENTS(e).deviceIdx = KEY_TAP_IDX _ANDALSO DETECTED_EVENTS(e).eventType = EVT_KEY_PRESS THEN
+            modsKeep = MODIFIERS: tapForced = TRUE
+            MODIFIERS_force INT(DETECTED_EVENTS(e).value)
+            modsNow% = MODS_NOW%
+            IF DEV_MODE% THEN INPUTS_log "[TAP] key=" + _TRIM$(STR$(DETECTED_EVENTS(e).keycode)) + " mods=" + _TRIM$(STR$(INT(DETECTED_EVENTS(e).value))) + " (pressed and let go inside one frame)"
+        END IF
         ' Populate INPUT_EVENT shared state for action handler context
         INPUT_EVENT.eventType = DETECTED_EVENTS(e).eventType
         INPUT_EVENT.region    = DETECTED_EVENTS(e).region
@@ -1347,6 +1366,16 @@ SUB INPUT_dispatch_frame ()
         INPUT_EVENT.mods      = modsNow%
         INPUT_EVENT.ctx       = INPUT_CONTEXT
 
+        ' A workspace's HOTKEY= switches to it / back, from anywhere (GUI/WORKSPACE-APPLY)
+        IF WS_HK_N > 0 _ANDALSO DETECTED_EVENTS(e).eventType = EVT_KEY_PRESS THEN
+            DIM wsHk AS INTEGER
+            wsHk = WS_hotkey_at%(DETECTED_EVENTS(e).keycode, modsNow%, INPUT_CONTEXT)
+            IF wsHk THEN
+                IF DEV_MODE% THEN INPUTS_log "[FIRE] workspace hotkey -> " + WS_LIST(wsHk).id
+                WS_hotkey_fire wsHk
+                _CONTINUE
+            END IF
+        END IF
         ' Workspace [KEYS] overlay wins over the table (GUI/WORKSPACE-APPLY)
         IF WS_KEY_N > 0 _ANDALSO DETECTED_EVENTS(e).eventType = EVT_KEY_PRESS THEN
             DIM wsAct AS INTEGER
@@ -1370,6 +1399,14 @@ SUB INPUT_dispatch_frame ()
         ' A TEXTMODE layer being edited takes its keys (TOOLS/TEXTMODE-EDIT TM_keyboard%)
         IF DETECTED_EVENTS(e).eventType = EVT_KEY_PRESS _ANDALSO TM_owns_key%(DETECTED_EVENTS(e).keycode, modsNow%) THEN _CONTINUE
 
+        ' A Ctrl key a TEXTMODE layer being edited does not take (it took its own
+        ' above) is DRAW's - Ctrl+S / N / O / Shift+D ...: typing on the grid is not
+        ' text in a box, so the text-active block is off for it (Rick 2026-12-10:
+        ' the text systems open being edited, and Ctrl+S did nothing)
+        ctxKeep = INPUT_CONTEXT
+        IF DETECTED_EVENTS(e).eventType = EVT_KEY_PRESS _ANDALSO (modsNow% AND MOD_CTRL) <> 0 THEN
+            IF TM_edit_slot% THEN INPUT_CONTEXT = INPUT_CONTEXT AND NOT CTX_TEXT_ACTIVE
+        END IF
         ' Find first matching dispatched binding (registration order = priority)
         FOR i = 1 TO INPUT_BIND_COUNT
             IF INPUT_BINDS(i).dispatched THEN
@@ -1380,14 +1417,102 @@ SUB INPUT_dispatch_frame ()
                                    " action=" + _TRIM$(STR$(INPUT_BINDS(i).actionId)) + _
                                    " label=" + RTRIM$(INPUT_BINDS(i).label)
                     END IF
+                    INPUT_CONTEXT = ctxKeep
                     CMD_execute_action INPUT_BINDS(i).actionId
                     EXIT FOR
                 END IF
             END IF
         NEXT i
+        INPUT_CONTEXT = ctxKeep
     NEXT e
+    IF tapForced THEN MODIFIERS = modsKeep
 
     DETECTED_EVENT_COUNT = 0
+END SUB
+
+
+''
+' Every key event the main loop takes from _KEYHIT (DRAW.BAS's read, the KEYBOARD
+' drains - never a modal dialog's own loop): a press is noted with the modifiers
+' held at that point of the sequence, for INPUT_detect_taps. A press of a key that
+' was down at the last edge detection is auto-repeat, not a tap.
+SUB INPUT_keyhit_note (k AS LONG)
+    DIM kc AS LONG, bit AS INTEGER, i AS INTEGER
+    kc = ABS(k)
+    SELECT CASE kc
+        CASE KEY_LSHIFT&, KEY_RSHIFT&: bit = MOD_SHIFT
+        CASE KEY_LCTRL&, KEY_RCTRL&: bit = MOD_CTRL
+        CASE KEY_LALT&, KEY_RALT&: bit = MOD_ALT
+        CASE KEY_LSUPER&, KEY_RSUPER&: bit = KEY_TAP_CMD
+    END SELECT
+    IF bit THEN
+        IF k > 0 THEN KEY_TAP_SEQ_MODS = KEY_TAP_SEQ_MODS OR bit ELSE KEY_TAP_SEQ_MODS = KEY_TAP_SEQ_MODS AND NOT bit
+        EXIT SUB
+    END IF
+    IF k <= 0 _ORELSE kc > 65535 THEN EXIT SUB
+    IF kc >= 65 _ANDALSO kc <= 90 THEN kc = kc + 32
+    IF KEY_POLLED_DOWN(kc) THEN EXIT SUB
+    FOR i = 1 TO KEY_PEND_N
+        IF KEY_PEND_KC(i) = kc THEN EXIT SUB
+    NEXT i
+    IF KEY_PEND_N >= INPUT_MAX_TAPS THEN EXIT SUB
+    KEY_PEND_N = KEY_PEND_N + 1
+    KEY_PEND_KC(KEY_PEND_N) = kc
+    KEY_PEND_MODS(KEY_PEND_N) = KEY_TAP_SEQ_MODS
+END SUB
+
+
+''
+' The end of a _KEYHIT read / drain: the modifiers come from the keys again, so a
+' modifier event lost to a dialog's own loop does not stick in KEY_TAP_SEQ_MODS.
+SUB INPUT_keyhit_sync
+    DIM m AS INTEGER
+    IF _KEYDOWN(KEY_LSHIFT&) _ORELSE _KEYDOWN(KEY_RSHIFT&) THEN m = m OR MOD_SHIFT
+    IF _KEYDOWN(KEY_LCTRL&) _ORELSE _KEYDOWN(KEY_RCTRL&) THEN m = m OR MOD_CTRL
+    IF _KEYDOWN(KEY_LALT&) _ORELSE _KEYDOWN(KEY_RALT&) THEN m = m OR MOD_ALT
+    IF _KEYDOWN(KEY_LSUPER&) _ORELSE _KEYDOWN(KEY_RSUPER&) THEN m = m OR KEY_TAP_CMD
+    KEY_TAP_SEQ_MODS = m
+END SUB
+
+
+''
+' Edge detection's last step: a noted press whose key is up now was pressed and
+' let go between two polls - an EVT_KEY_PRESS of its own, with its modifiers. A
+' key still down is the binding loop's (it sees the edge), and is watched until it
+' goes up (auto-repeat while it is held is not a tap).
+SUB INPUT_detect_taps
+    DIM i AS INTEGER, j AS INTEGER, kc AS LONG, down AS INTEGER
+    FOR i = KEY_HELD_N TO 1 STEP -1 ' held noted keys: up again?
+        kc = KEY_HELD_KC(i)
+        down = (_KEYDOWN(kc) <> 0)
+        IF kc >= 97 _ANDALSO kc <= 122 THEN
+            IF _KEYDOWN(kc - 32) THEN down = TRUE
+        END IF
+        IF down = 0 THEN
+            KEY_POLLED_DOWN(kc) = 0
+            IF kc >= 97 _ANDALSO kc <= 122 THEN KEY_POLLED_DOWN(kc - 32) = 0
+            FOR j = i TO KEY_HELD_N - 1: KEY_HELD_KC(j) = KEY_HELD_KC(j + 1): NEXT j
+            KEY_HELD_N = KEY_HELD_N - 1
+        END IF
+    NEXT i
+    FOR i = 1 TO KEY_PEND_N
+        kc = KEY_PEND_KC(i)
+        down = (_KEYDOWN(kc) <> 0)
+        IF kc >= 97 _ANDALSO kc <= 122 THEN
+            IF _KEYDOWN(kc - 32) THEN down = TRUE
+        END IF
+        IF down THEN
+            KEY_POLLED_DOWN(kc) = -1
+            IF kc >= 97 _ANDALSO kc <= 122 THEN KEY_POLLED_DOWN(kc - 32) = -1
+            IF KEY_HELD_N < INPUT_MAX_TAPS THEN KEY_HELD_N = KEY_HELD_N + 1: KEY_HELD_KC(KEY_HELD_N) = kc
+        ELSEIF INPUT_KC_ENQUEUED(kc) <> INPUT_KC_FRAME _ANDALSO CMD_PALETTE.visible% = 0 _ANDALSO KEYBOARD_SUPPRESS_FRAMES% <= 0 _ANDALSO TBED_typing% = 0 THEN
+            IF ANIM_numpad_masks%(kc) = 0 THEN
+                INPUT_enqueue_event EVT_KEY_PRESS, REGION_GLOBAL, kc, 0, 0, MOUSE.RAW_X%, MOUSE.RAW_Y%, MOUSE.X%, MOUSE.Y%, KEY_PEND_MODS(i), 0.0, DEVICE_KEYBOARD, KEY_TAP_IDX
+                INPUT_KC_ENQUEUED(kc) = INPUT_KC_FRAME
+            END IF
+        END IF
+    NEXT i
+    KEY_PEND_N = 0
 END SUB
 
 

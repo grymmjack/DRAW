@@ -6,7 +6,8 @@
 #   - each option shows the live value until it is set; click / right-click /
 #     middle-click (back to as it was) set it in the dialog (NEWIMGO line)
 #   - OK applies the set ones to DRAW (the dock dump's NEWSET line: every
-#     option's live value)
+#     option's live value) - for that picture only: DRAW.cfg keeps the user's
+#     own values (R4-97; the next picture puts them back: new-image-picture-only.sh)
 #   - a USER preset saves every option (.nip KEY=VALUE)
 #
 # Covered so far: FG / BG paint colours, PALETTE RANDOM, GRID colour / opacity,
@@ -74,7 +75,8 @@ ni_rclick OPT:FG
 ni_mclick OPT:FG
 [[ -z "$(no_get FG)" ]] && pass "middle-click FG: as it is now again" || fail "fg middle: $(grep '^NEWIMGO' "$NI_F")"
 ni_rclick OPT:FG
-ni_xy OPT:PAINT_BG; click "$NX" "$NY"; wait_for 1.5 "the picker"
+ni_xy OPT:PAINT_BG; click "$NX" "$NY"; wait_for 0.6 "the palette's chips"
+ni_xy MORE; click "$NX" "$NY"; wait_for 1.5 "MORE...: the picker" # (R4-99: the chips first)
 key Return; wait_for 1.0 "picker OK"; ni_read
 [[ "$NI_OPEN" == 1 && "$(no_get PAINT_BG)" == FFFFFFFF ]] && pass "click BG: the picker; OK = white" || fail "bg pick: open $NI_OPEN $(grep '^NEWIMGO' "$NI_F")"
 ni_click OK
@@ -101,6 +103,7 @@ ni_slide() { # SLIDER FRACTION(0..100): click that far along its track (track = 
     click $(( cx + (cw - 24) * $2 / 100 )) $(( cy + ch / 2 )); wait_for 0.35 "slide $1"; ni_read
 }
 nx_show() { read -r _ NX_SHOW _ <<< "$(grep -m1 '^NEWIMGX ' "$NI_F" 2>/dev/null)"; echo "$NX_SHOW"; }
+NS_CF_TS=$(grep -m1 '^TRANSPARENCY_SHOW=' "$QA_CFG" 2>/dev/null)
 ni_open
 NS_MISS=""
 for c in OPT:GRID_COLOR OPT:GRID_OPACITY ALL OPT:PIXEL_GRID OPT:PIXEL_GRID_OPACITY OPT:CHECKER OPT:CHECKER_OPACITY OPT:CHECKER_COLOR1 OPT:CHECKER_COLOR2; do
@@ -124,7 +127,7 @@ ni_rclick OPT:GRID_COLOR
 ni_click OK
 [[ "$(ns_get CHECKER) $(ns_get PIXEL_GRID) $(ns_get CHECKER_OPACITY) $(ns_get GRID_OPACITY) $(ns_get CHECKER_COLOR1) $(ns_get GRID_COLOR)" == "0 0 $NS_OP $NS_GOP 707070FF " ]] \
     && pass "OK: checks off, pixel grid off, opacities and colours applied" || fail "applied: $(grep '^NEWSET' "$DK_DUMP")"
-grep -q '^TRANSPARENCY_SHOW=FALSE' "$QA_CFG" 2>/dev/null && pass "... and saved to the config (TRANSPARENCY_SHOW=FALSE)" || fail "cfg: $(grep '^TRANSPARENCY_SHOW\|^TRANSPARENCY_OPACITY' "$QA_CFG" 2>/dev/null) [$QA_CFG]"
+[[ "$(grep -m1 '^TRANSPARENCY_SHOW=' "$QA_CFG" 2>/dev/null)" == "$NS_CF_TS" ]] && pass "... for this picture only: DRAW.cfg keeps $NS_CF_TS (R4-97)" || fail "cfg: $(grep '^TRANSPARENCY_SHOW\|^TRANSPARENCY_OPACITY' "$QA_CFG" 2>/dev/null), wanted $NS_CF_TS [$QA_CFG]"
 screenshot "new-image-setup-checks-off"
 # back as it was
 ni_open; ni_click ALL; ni_slide OPT:CHECKER_OPACITY 100; ni_slide OPT:GRID_OPACITY 0; ni_click OK
@@ -132,14 +135,15 @@ ni_open; ni_click ALL; ni_slide OPT:CHECKER_OPACITY 100; ni_slide OPT:GRID_OPACI
 
 # --- SNAPPING: ANGLE (15 / 30 / 45 / 90 / PX), smart guides SHOW / SNAP ---
 NS_SG0="$(ns_get SMART_GUIDES) $(ns_get SMART_GUIDES_SNAP) $(ns_get ANGLE_SNAP)"
+NS_CF_AS=$(grep -m1 '^ANGLE_SNAP_PIXEL_ART=' "$QA_CFG" 2>/dev/null)
 ni_open
 ni_click OPT:ANGLE_SNAP:PX; ni_click OPT:SMART_GUIDES; ni_click OPT:SMART_GUIDES_SNAP
 NS_SG1="$(no_get SMART_GUIDES) $(no_get SMART_GUIDES_SNAP) $(no_get ANGLE_SNAP)"
 read -r g0 n0 _ <<< "$NS_SG0"
 [[ "$NS_SG1" == "$(( 1 - g0 )) $(( 1 - n0 )) PX" ]] && pass "ANGLE PX, smart guides SHOW / SNAP toggled ($NS_SG0 -> $NS_SG1)" || fail "snapping: $NS_SG0 -> $NS_SG1"
 ni_click OK
-[[ "$(ns_get SMART_GUIDES) $(ns_get SMART_GUIDES_SNAP) $(ns_get ANGLE_SNAP)" == "$NS_SG1" ]] && grep -q '^ANGLE_SNAP_PIXEL_ART=TRUE' "$QA_CFG" \
-    && pass "OK: applied, pixel-art angles saved" || fail "snap applied: $(grep '^NEWSET' "$DK_DUMP") / $(grep '^ANGLE_SNAP' "$QA_CFG")"
+[[ "$(ns_get SMART_GUIDES) $(ns_get SMART_GUIDES_SNAP) $(ns_get ANGLE_SNAP)" == "$NS_SG1" && "$(grep -m1 '^ANGLE_SNAP_PIXEL_ART=' "$QA_CFG")" == "$NS_CF_AS" ]] \
+    && pass "OK: applied, for this picture only (DRAW.cfg keeps $NS_CF_AS)" || fail "snap applied: $(grep '^NEWSET' "$DK_DUMP") / $(grep '^ANGLE_SNAP' "$QA_CFG")"
 ni_open; ni_click OPT:ANGLE_SNAP:${NS_SG0##* }; ni_click OPT:SMART_GUIDES; ni_click OPT:SMART_GUIDES_SNAP; ni_click OK
 [[ "$(ns_get SMART_GUIDES) $(ns_get SMART_GUIDES_SNAP) $(ns_get ANGLE_SNAP)" == "$NS_SG0" ]] && pass "and back: $NS_SG0" || fail "snap restore: $(grep '^NEWSET' "$DK_DUMP")"
 
@@ -257,11 +261,11 @@ for t in 1 2 3; do
 done
 [[ "$NS_FONTS" != *"||"* && "$(echo "$NS_FONTS" | tr '|' '\n' | sed '/^$/d' | sort -u | wc -l)" -ge 2 ]] \
     && pass "RANDOM font: a font each time ($NS_FONTS)" || fail "random fonts: $NS_FONTS"
+NS_X3="$(ns_get TEXT_BOLD) $(ns_get TEXT_ALIGN) $(ns_get TEXT_OUTLINE) $(ns_get TEXT_SHADOW_X)"
+[[ "$NS_X3" == "$NS_X0" ]] && pass "the next pictures put the text styles back by themselves ($NS_X3 - a setup is for its picture only, R4-97)" || fail "text styles after the next New: $NS_X3, wanted $NS_X0"
 ni_open; ni_click OPT:CHAR_MODE; ni_click OK
 [[ "$(ns_get CHAR_MODE) $(ns_get CHARMAP) $(ns_get CHAR_GRID) $(ns_get CHAR_SNAP)" == "1 1 1 1" ]] && pass "CHARACTERS (Character Mode): the map, the char grid and snap with it" || fail "char mode: $(ns_get CHAR_MODE) $(ns_get CHARMAP) $(ns_get CHAR_GRID) $(ns_get CHAR_SNAP)"
 ni_open; ni_click OPT:CHAR_MODE; ni_click OPT:CHARMAP
-ni_click OPT:TEXT_BOLD; ni_click OPT:TEXT_OUTLINE
-read -r _ a0 _ x0 <<< "$NS_X0"; ni_click OPT:TEXT_ALIGN:$a0; ni_type OPT:TEXT_SHADOW_X "$x0"; key Tab; wait_for 0.3 "Tab"
 ni_click OK
 [[ "$(ns_get CHAR_MODE) $(ns_get CHARMAP) $(ns_get CHAR_GRID) $(ns_get TEXT_BOLD) $(ns_get TEXT_ALIGN) $(ns_get TEXT_OUTLINE) $(ns_get TEXT_SHADOW_X)" == "0 0 0 $NS_X0" ]] \
     && pass "and back: Character Mode off (char grid with it), map off, text styles as they were" || fail "text restore: $(ns_get CHAR_MODE) $(ns_get CHARMAP) $(ns_get CHAR_GRID) $(ns_get TEXT_BOLD) $(ns_get TEXT_ALIGN) $(ns_get TEXT_OUTLINE) $(ns_get TEXT_SHADOW_X)"
@@ -336,6 +340,7 @@ rm -f "$NS_PRESETS/QA Ref.nip"
 
 # --- VIEW: CRT on / off + SETTINGS... (the regular CRT dialog; its settings kept in the preset) ---
 NS_CRT0=$(ns_get CRT); NS_CRTS0=$(ns_get CRT_SETTINGS)
+NS_CF_CRT="$(grep -m1 '^CRT_ENABLED=' "$QA_CFG" 2>/dev/null) $(grep -m1 '^CRT_INTENSITY=' "$QA_CFG" 2>/dev/null)"
 ni_open
 [[ -n "$(ni_ctl OPT:CRT)" && -n "$(ni_ctl CRT_SET)" ]] && pass "VIEW: CRT ON and SETTINGS... are in the dialog" || fail "crt controls: $(grep '^NEWIMGC .*CRT' "$NI_F")"
 screenshot "new-image-setup-view"
@@ -356,7 +361,7 @@ ni_click "ROW${ROWN:-0}"
 [[ "$(no_get CRT) $(no_get CRT_SETTINGS)" == "1 $NS_CRTS1" ]] && pass "a preset file's CRT + CRT_SETTINGS load" || fail "crt preset: row [$ROWN] $(grep '^NEWIMGO' "$NI_F")"
 ni_click OK
 [[ "$(ns_get CRT) $(ns_get CRT_SETTINGS)" == "1 $NS_CRTS1" ]] && pass "OK: the CRT on, with the preset's settings" || fail "crt applied: $(ns_get CRT) $(ns_get CRT_SETTINGS)"
-grep -q '^CRT_ENABLED=TRUE' "$QA_CFG" 2>/dev/null && grep -q '^CRT_INTENSITY=60' "$QA_CFG" 2>/dev/null && pass "... and saved to the config" || fail "crt cfg: $(grep '^CRT_ENABLED\|^CRT_INTENSITY' "$QA_CFG" 2>/dev/null)"
+[[ "$(grep -m1 '^CRT_ENABLED=' "$QA_CFG" 2>/dev/null) $(grep -m1 '^CRT_INTENSITY=' "$QA_CFG" 2>/dev/null)" == "$NS_CF_CRT" ]] && pass "... for this picture only: DRAW.cfg keeps $NS_CF_CRT" || fail "crt cfg: $(grep '^CRT_ENABLED\|^CRT_INTENSITY' "$QA_CFG" 2>/dev/null), wanted $NS_CF_CRT"
 screenshot "new-image-setup-crt-on"
 printf "WIDTH=64\nHEIGHT=64\nCRT=%s\nCRT_SETTINGS=%s\n" "${NS_CRT0:-0}" "$NS_CRTS0" > "$NS_PRESETS/QA CRT.nip"
 ni_open; ni_click LIST; ni_click "ROW${ROWN:-0}"; ni_click OK

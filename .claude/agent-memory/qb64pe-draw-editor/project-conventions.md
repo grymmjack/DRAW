@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-DRAW is a QB64-PE pixel art editor. Build: `make` (Makefile auto-detects OS). Single binary, no runtime deps.
+DRAW is a QB64-PE art editor. Build: `make` (Makefile auto-detects OS). Single binary, no runtime deps.
 
 **Why:** Future-you should not relearn the project layout from scratch.
 

@@ -437,6 +437,7 @@ SUB MENUBAR_register_all ()
     MENUBAR_view_panel "ANIMATION PANEL", "", ANIMP_ACT_TOGGLE, catPn%
     MENUBAR_view_panel "HISTORY", "", HISTP_ACT_PANEL, catPn%
     MENUBAR_view_panel "ACTIONS", "", ACTP_ACT_PANEL, catPn%
+    MENUBAR_view_panel "TEXTMODE", "", TXP_ACT_PANEL, catPn% ' (GUI/TEXTMODE-PANEL: shows with a TEXTMODE layer)
     MENUBAR_view_panel "BROWSER", "", 2022, catPn%
     MENUBAR_register_item "PREVIEW WINDOW", CHR$(16), 2, 2012, FALSE, FALSE
     MENUBAR_register_item "CANVAS RECORDING...", "", 2, CREC_ACT_VIEW, FALSE, FALSE ' (not a panel: Rick 2026-11-23)
@@ -454,7 +455,7 @@ SUB MENUBAR_register_all ()
     FOR wsI% = 1 TO WS_COUNT
         IF WS_listed%(wsI%) = 0 THEN _CONTINUE ' (the plain Default while Default 2 stands in)
         wsRow% = MENU_ITEM_COUNT%
-        MENUBAR_register_submenu_child UCASE$(WS_LIST(wsI%).title), "", 2, WS_ACT_SLOT0 + wsI%, catWs%
+        MENUBAR_register_submenu_child UCASE$(WS_LIST(wsI%).title), WS_hotkey_label$(wsI%), 2, WS_ACT_SLOT0 + wsI%, catWs%
         MENU_ITEMS(wsRow%).hasCheckbox% = TRUE
         ' Default (or home, titled Default) + Current, then the named workspaces (WS_scan keeps
         ' those first, Current last of them)
@@ -632,6 +633,7 @@ SUB MENUBAR_register_all ()
     MENUBAR_register_item "DISTRIBUTE V", "", 6, 1908, FALSE, FALSE
     MENUBAR_register_item "---", "", 6, 0, FALSE, TRUE
     MENUBAR_register_item "NEW TEXT LAYER", "", 6, 712, FALSE, FALSE
+    MENUBAR_register_item "NEW TEXTMODE LAYER", "", 6, 2823, FALSE, FALSE
     IF aiOn% THEN MENUBAR_register_item "NEW FROM AI...", "", 6, 1820, FALSE, FALSE
     MENUBAR_register_item "RASTERIZE TEXT", "", 6, 713, FALSE, FALSE
     MENUBAR_register_item "RASTERIZE ALL TEXT", "", 6, 714, FALSE, FALSE
@@ -882,6 +884,7 @@ SUB MENUBAR_register_all ()
     MENUBAR_register_submenu_child "DETECT FRAMES", "", animRoot%, ANIM_ACT_DETECT_FRAMES, suMenu%
     MENUBAR_register_submenu_child "CREATE FRAMES FROM GRID", "", animRoot%, ANIM_ACT_FRAMES_FROM_GRID, suMenu%
     MENUBAR_register_submenu_child "IMPORT PNG SEQUENCE...", "", animRoot%, ANIM_ACT_IMPORT_SEQ, suMenu%
+    MENUBAR_register_submenu_child "IMPORT ANSIMATION...", "", animRoot%, ANSMI_ACT_IMPORT, suMenu%
     MENUBAR_register_submenu_divider animRoot%, suMenu%
     MENUBAR_register_submenu_child "REFERENCE LAYER", "", animRoot%, ANIM_ACT_REF_LAYER, suMenu%
     MENUBAR_last_checkbox ANIM_ACT_REF_LAYER
@@ -1018,7 +1021,16 @@ SUB MENUBAR_register_all ()
     MENUBAR_register_submenu_child "BAS PLAYER (DATA)...", "", animRoot%, ANIM_ACT_EXPORT_BAS, exMenu%
     MENUBAR_register_submenu_child "BAS PLAYER + SHEET PNG...", "", animRoot%, ANIM_ACT_EXPORT_BAS_SHEET, exMenu%
     MENUBAR_register_submenu_divider animRoot%, exMenu%
+    MENUBAR_register_submenu_child "ANSIMATION (TEXTMODE)...", "", animRoot%, ANIM_ACT_EXPORT_ANSI, exMenu%
+    MENUBAR_register_submenu_divider animRoot%, exMenu%
     MENUBAR_register_submenu_child "EXPORT SCALE: 1X (1X / 2X / 4X)", "", animRoot%, ANIM_ACT_EXPORT_SCALE, exMenu% ' label: the scale now (MENUBAR_update_states)
+    DIM tkMenu AS INTEGER ' RECORD TAKE (TOOLS/TAKE): a TEXTMODE layer's edits, timed
+    tkMenu% = MENUBAR_register_submenu_parent%("TAKE (TEXTMODE)", animRoot%)
+    MENUBAR_register_submenu_child "RECORD TAKE", "", animRoot%, TAKE_ACT_REC, tkMenu%
+    MENUBAR_last_checkbox TAKE_ACT_REC
+    MENUBAR_register_submenu_child "EXPORT TAKE...", "", animRoot%, TAKE_ACT_EXPORT, tkMenu%
+    MENUBAR_register_submenu_child "TAKE TO FRAMES...", "", animRoot%, TAKE_ACT_FRAMES, tkMenu%
+    MENUBAR_register_submenu_child "DELETE TAKE", "", animRoot%, TAKE_ACT_DELETE, tkMenu%
 
     ' ========== HELP MENU ==========
     MENUBAR_register_item "ABOUT DRAW", "", helpRoot%, 1601, FALSE, FALSE
@@ -1211,6 +1223,8 @@ SUB MENUBAR_update_checkboxes ()
             SELECT CASE MENU_ITEMS(i%).actionId%
                 CASE 2290 ' Effects: Clip to Selection
                     MENU_ITEMS(i%).checked% = EFFECT_CLIP_TO_SEL
+                CASE TAKE_ACT_REC ' ANIM > TAKE > RECORD TAKE: the TEXTMODE layer in front records
+                    MENU_ITEMS(i%).checked% = TAKE_recording%
                 CASE 2291 ' Effects: Selection as Shape
                     MENU_ITEMS(i%).checked% = EFFECT_SEL_AS_SHAPE
                 CASE 411  ' Menu Bar
@@ -1271,6 +1285,8 @@ SUB MENUBAR_update_checkboxes ()
                     MENU_ITEMS(i%).checked% = (CFG.HISTORY_PANEL% <> 0)
                 CASE ACTP_ACT_PANEL ' View > Actions
                     MENU_ITEMS(i%).checked% = (CFG.ACTIONS_PANEL% <> 0)
+                CASE TXP_ACT_PANEL ' View > TEXTMODE
+                    MENU_ITEMS(i%).checked% = (CFG.TEXTMODE_PANEL% <> 0)
                 CASE CBAR_ACT_PANELS ' View > PANELS Bar (GUI/CMDBARS)
                     MENU_ITEMS(i%).checked% = (CFG.PANELS_BAR% <> 0)
                 CASE CBAR_ACT_IO ' View > I/O Bar
@@ -1434,7 +1450,7 @@ SUB MENUBAR_update_checkboxes ()
             CASE ANIM_ACT_COPY_FRAMES TO ANIM_ACT_PASTE_FRAMES_OVER, ANIM_ACT_SWAP_FG_BG, ANIM_ACT_GRID, ANIM_ACT_PREVIEW_FRAME, _
                  ANIM_ACT_ONION_TINT, ANIM_ACT_CLIP_LB, ANIM_ACT_CLIP_SHEET, ANIM_ACT_REF_LAYER, ANIM_ACT_SAME_LAYER, _
                  ANIM_ACT_LINK_CELLS TO ANIM_ACT_CLEAR_NOTE, ANIM_ACT_HOLD_CELL, ANIM_ACT_RELEASE_HOLD, ANIM_ACT_ARM, ANIM_ACT_DISARM_ALL, ANIM_ACT_SOUNDTRACK, ANIM_ACT_SOUND_REMOVE, ANIM_ACT_FULLSCREEN, _
-                 ANIM_ACT_EXPORT_GIF TO ANIM_ACT_EXPORT_BAS_SHEET
+                 ANIM_ACT_EXPORT_GIF TO ANIM_ACT_EXPORT_BAS_SHEET, ANIM_ACT_EXPORT_ANSI
                 ' Frame commands and frame settings: greyed (settings shown unchecked) on a plain
                 ' picture (Rick, field kit T-3). Only the ways in stay: Animation Panel, Add Frame,
                 ' Add Blank Frame, Detect Frames, Create Frames from Grid, Import PNG Sequence.

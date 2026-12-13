@@ -92,5 +92,7 @@ DIM SHARED TEXT_LAYER_FAUX_ITALIC_SHEAR AS INTEGER
 ' Force tint mode: when TRUE, CBF fonts use fgColor tinting instead of original colors.
 ' Set by shadow/outline passes to ensure they render in the chosen shadow/outline color.
 DIM SHARED TEXT_LAYER_FORCE_TINT AS INTEGER
+' TL_tint_clear / TL_tint_reset: the box of empty pixels given a glyph colour this render
+DIM SHARED TL_TINT_X1 AS LONG, TL_TINT_Y1 AS LONG, TL_TINT_X2 AS LONG, TL_TINT_Y2 AS LONG
 
 ' Function declarations

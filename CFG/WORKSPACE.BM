@@ -101,6 +101,7 @@ SUB WS_read_header (fpath AS STRING, info AS WS_INFO)
             CASE "DESCRIPTION": info.desc = v
             CASE "SHORT":       info.short = v
             CASE "BASED_ON":    info.basedOn = LCASE$(v)
+            CASE "HOTKEY":      info.hotkey = v
         END SELECT
     LOOP
     CLOSE #fh
@@ -131,6 +132,7 @@ SUB WS_list_add (id AS STRING, fpath AS STRING, isUser AS INTEGER)
     WS_LIST(slot).desc = ""
     WS_LIST(slot).short = ""
     WS_LIST(slot).basedOn = ""
+    WS_LIST(slot).hotkey = ""
     WS_LIST(slot).fpath = fpath
     IF isUser THEN WS_LIST(slot).userFile = TRUE ELSE WS_LIST(slot).builtin = TRUE
     WS_read_header fpath, WS_LIST(slot)
@@ -165,6 +167,7 @@ SUB WS_scan ()
     WS_LIST(1).desc = "Everything, as you configured it"
     WS_LIST(1).short = ""
     WS_LIST(1).basedOn = ""
+    WS_LIST(1).hotkey = ""
     WS_LIST(1).fpath = ""
     WS_LIST(1).builtin = TRUE
     WS_LIST(1).userFile = FALSE
@@ -190,6 +193,7 @@ SUB WS_scan ()
         WS_LIST(j).short = ""
         WS_LIST(j).userFile = FALSE
         WS_LIST(j).basedOn = ""
+        WS_LIST(j).hotkey = ""
     END IF
     IF j > 0 THEN
         WS_LIST(j).title = "Current"
@@ -232,6 +236,13 @@ SUB WS_scan ()
     END IF
 
     WS_SCANNED = TRUE
+    WS_hotkeys_build
+    DIM sig AS STRING
+    FOR i = 1 TO WS_COUNT
+        sig = sig + WS_LIST(i).id + ","
+    NEXT i
+    IF LEN(WS_ORDER_SIG) _ANDALSO sig <> WS_ORDER_SIG THEN WS_ORDER_MOVED = TRUE
+    WS_ORDER_SIG = sig
     _LOGINFO "WORKSPACE: " + _TRIM$(STR$(WS_COUNT)) + " workspaces (built-in " + WS_builtin_dir$ + ", user " + WS_user_dir$ + ")"
 END SUB
 
@@ -384,6 +395,8 @@ FUNCTION WS_resolve% (idOrTitle AS STRING)
     WS_res_set "WORKSPACE.NAME", WS_LIST(idx).title
     WS_res_set "WORKSPACE.DESCRIPTION", WS_LIST(idx).desc
     WS_res_set "WORKSPACE.BASED_ON", WS_LIST(idx).basedOn
+    WS_res_set "WORKSPACE.SHORT", WS_LIST(idx).short   ' (its own: a parent's label / key is not this one's)
+    WS_res_set "WORKSPACE.HOTKEY", WS_LIST(idx).hotkey
     WS_resolve% = TRUE
 END FUNCTION
 
@@ -467,4 +480,173 @@ FUNCTION WS_list_count% (csv AS STRING)
         IF MID$(csv, i, 1) = "," THEN cnt = cnt + 1
     NEXT i
     WS_list_count% = cnt
+END FUNCTION
+
+
+''
+' Parse a HOTKEY value ("ctrl+shift+f12", "Alt+T", "F9") into a keycode and
+' MOD_* bits. Returns "" when it is usable, else why not. The key names are the
+' ones DRAW shows (WS_key_name$ = SHORTCUTS_keyname$ for these keys), so a label
+' reads back as the same key. Pure (QA/unit/ws-unit.bas).
+' A hotkey needs Ctrl or Alt, or is an F-key: a bare or Shift+ letter is typing.
+FUNCTION WS_hotkey_parse$ (spec AS STRING, kc AS LONG, mods AS INTEGER)
+    DIM t AS STRING, p AS INTEGER, tok AS STRING, nm AS STRING, c AS LONG, i AS INTEGER
+    DIM cands AS STRING
+    kc = 0: mods = 0
+    t = UCASE$(_TRIM$(spec))
+    IF LEN(t) = 0 THEN WS_hotkey_parse$ = "empty": EXIT FUNCTION
+    ' modifiers: every "+"-joined token but the last ("ctrl++" = Ctrl and the + key)
+    DO
+        p = INSTR(2, t, "+")
+        IF p = 0 THEN EXIT DO
+        tok = _TRIM$(LEFT$(t, p - 1))
+        SELECT CASE tok
+            CASE "CTRL", "CONTROL": mods = mods OR MOD_CTRL
+            CASE "SHIFT": mods = mods OR MOD_SHIFT
+            CASE "ALT": mods = mods OR MOD_ALT
+            CASE ELSE: EXIT DO
+        END SELECT
+        t = _TRIM$(MID$(t, p + 1))
+    LOOP
+    nm = t
+    SELECT CASE nm ' other spellings of the named keys
+        CASE "ESCAPE": nm = "ESC"
+        CASE "RETURN": nm = "ENTER"
+        CASE "DEL": nm = "DELETE"
+        CASE "INS": nm = "INSERT"
+        CASE "PAGEUP", "PGUP", "PAGE UP": nm = "PGUP"
+        CASE "PAGEDOWN", "PGDN", "PAGE DOWN": nm = "PGDN"
+        CASE "PLUS": nm = "+"
+    END SELECT
+    ' letters and digits first (a..z, not A..Z: the code the key sends), then the named keys
+    cands = "15104,15360,15616,15872,16128,16384,16640,16896,17152,17408,34048,34304,8,9,13,27,32,18432,20480,19200,19712,18176,20224,18688,20736,21248,20992"
+    FOR c = 97 TO 122
+        IF UCASE$(WS_key_name$(c)) = nm THEN kc = c: EXIT FOR
+    NEXT c
+    IF kc = 0 THEN
+        FOR i = 1 TO WS_list_count%(cands)
+            c = VAL(WS_list_item$(cands, i))
+            IF UCASE$(WS_key_name$(c)) = nm THEN kc = c: EXIT FOR
+        NEXT i
+    END IF
+    IF kc = 0 _ANDALSO LEN(nm) = 1 THEN
+        c = ASC(nm)
+        IF c >= 33 _ANDALSO c <= 126 THEN kc = c
+    END IF
+    IF kc = 0 THEN WS_hotkey_parse$ = "no key named '" + LCASE$(nm) + "'": EXIT FUNCTION
+    IF (mods AND (MOD_CTRL OR MOD_ALT)) = 0 THEN
+        IF WS_hotkey_is_fkey%(kc) = 0 THEN
+            kc = 0: mods = 0
+            WS_hotkey_parse$ = "needs Ctrl or Alt (or an F-key): a plain key is typing"
+            EXIT FUNCTION
+        END IF
+    END IF
+END FUNCTION
+
+
+''
+' A hotkey's key as menus show it - the names SHORTCUTS_keyname$ (OUTPUT/
+' SHORTCUTS-DUMP) gives these codes, kept here so the file layer stands alone.
+FUNCTION WS_key_name$ (kc AS LONG)
+    DIM r AS STRING
+    SELECT CASE kc
+        CASE 97 TO 122: r = CHR$(kc - 32)
+        CASE 8: r = "Backspace"
+        CASE 9: r = "Tab"
+        CASE 13: r = "Enter"
+        CASE 27: r = "Esc"
+        CASE 32: r = "Space"
+        CASE 18432: r = "Up"
+        CASE 20480: r = "Down"
+        CASE 19200: r = "Left"
+        CASE 19712: r = "Right"
+        CASE 18176: r = "Home"
+        CASE 20224: r = "End"
+        CASE 18688: r = "PgUp"
+        CASE 20736: r = "PgDn"
+        CASE 21248: r = "Delete"
+        CASE 20992: r = "Insert"
+        CASE 15104 TO 17408: IF (kc MOD 256) = 0 THEN r = "F" + _TRIM$(STR$((kc - 15104) \ 256 + 1))
+        CASE 34048: r = "F11"
+        CASE 34304: r = "F12"
+        CASE 33 TO 126: r = CHR$(kc)
+    END SELECT
+    WS_key_name$ = r
+END FUNCTION
+
+
+FUNCTION WS_hotkey_is_fkey% (kc AS LONG)
+    WS_hotkey_is_fkey% = ((kc >= 15104 _ANDALSO kc <= 17408 _ANDALSO (kc MOD 256) = 0) _ORELSE kc = 34048 _ORELSE kc = 34304)
+END FUNCTION
+
+
+''
+' A workspace's hotkey as menus show it ("Ctrl+Shift+F12"; "" = none).
+FUNCTION WS_hotkey_label$ (i AS INTEGER)
+    IF i < 1 _ORELSE i > WS_COUNT THEN EXIT FUNCTION
+    IF WS_LIST(i).hkCode = 0 THEN EXIT FUNCTION
+    WS_hotkey_label$ = WS_hotkey_text$(WS_LIST(i).hkCode, WS_LIST(i).hkMods)
+END FUNCTION
+
+
+FUNCTION WS_hotkey_text$ (kc AS LONG, mods AS INTEGER)
+    DIM p AS STRING
+    IF mods AND MOD_CTRL THEN p = p + "Ctrl+"
+    IF mods AND MOD_ALT THEN p = p + "Alt+"
+    IF mods AND MOD_SHIFT THEN p = p + "Shift+"
+    WS_hotkey_text$ = p + WS_key_name$(kc)
+END FUNCTION
+
+
+''
+' Parse every listed workspace's HOTKEY (after a scan: WS_LIST is in its final
+' order). A key two workspaces share goes to the first (logged). A key DRAW's
+' own table binds too stays the workspace's - it is dispatched first
+' (GUI/WORKSPACE-APPLY WS_hotkeys_log_clashes logs those).
+SUB WS_hotkeys_build ()
+    DIM i AS INTEGER, j AS INTEGER, why AS STRING, kc AS LONG, m AS INTEGER
+    WS_HK_N = 0
+    FOR i = 1 TO WS_COUNT
+        WS_LIST(i).hkCode = 0: WS_LIST(i).hkMods = 0
+        WS_HK_DOWN(i) = TRUE ' (a key held through a rescan is not a press)
+        IF LEN(_TRIM$(WS_LIST(i).hotkey)) = 0 _ORELSE WS_listed%(i) = 0 THEN _CONTINUE
+        why = WS_hotkey_parse$(WS_LIST(i).hotkey, kc, m)
+        IF LEN(why) THEN
+            _LOGWARN "WORKSPACE: " + WS_LIST(i).id + " HOTKEY=" + WS_LIST(i).hotkey + " - " + why
+            _CONTINUE
+        END IF
+        FOR j = 1 TO i - 1
+            IF WS_LIST(j).hkCode = kc _ANDALSO WS_LIST(j).hkMods = m THEN EXIT FOR
+        NEXT j
+        IF j < i THEN
+            _LOGWARN "WORKSPACE: " + WS_LIST(i).id + " HOTKEY=" + WS_LIST(i).hotkey + " - " + WS_LIST(j).id + " has it already"
+            _CONTINUE
+        END IF
+        WS_LIST(i).hkCode = kc: WS_LIST(i).hkMods = m
+        WS_HK_N = WS_HK_N + 1
+    NEXT i
+END SUB
+
+
+''
+' A command's name in a button list when it is a workspace switch: "ws:<id>"
+' ("" = not one). WS_ACT_SLOT0 lives in GUI/WORKSPACE-APPLY.BI; the slot range is
+' WS_SLOT_BASE + 1 .. + WS_MAX here, the same numbers.
+FUNCTION WS_cmd_name$ (act AS INTEGER)
+    DIM n AS INTEGER
+    n = act - WS_SLOT_BASE
+    IF n < 1 _ORELSE n > WS_COUNT THEN EXIT FUNCTION
+    WS_cmd_name$ = "ws:" + WS_LIST(n).id
+END FUNCTION
+
+
+''
+' "ws:<id>" -> the action that switches to it now; 0 = not a ws: name,
+' -1 = no such workspace (any more).
+FUNCTION WS_cmd_from_name% (nm AS STRING)
+    DIM n AS STRING, i AS INTEGER
+    n = LCASE$(_TRIM$(nm))
+    IF LEFT$(n, 3) <> "ws:" THEN EXIT FUNCTION
+    i = WS_find%(MID$(n, 4))
+    IF i = 0 THEN WS_cmd_from_name% = -1 ELSE WS_cmd_from_name% = WS_SLOT_BASE + i
 END FUNCTION

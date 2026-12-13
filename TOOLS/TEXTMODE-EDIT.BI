@@ -24,6 +24,12 @@ DIM SHARED TM_ATLAS_NEXT AS INTEGER                ' next slot to reuse (round r
 
 DIM SHARED TM_IMG(1 TO TM_POOL) AS LONG     ' the grid as pixels (0 = not built)
 DIM SHARED TM_IMG_OK(1 TO TM_POOL) AS INTEGER ' FALSE: rebuild it all before the next copy
+' The visible TEXTMODE layers under each one on its grid (TM_stack_follow, once
+' a frame): MKI$ slots, the nearest first. A cell with a clear part is drawn as
+' the stack shows it - one legal cell (TM_comp_cell$), what EXPORT writes.
+DIM SHARED TM_BELOW(1 TO TM_POOL) AS STRING
+DIM SHARED TM_STACK_SIG AS STRING  ' the layers TM_BELOW was made from
+DIM SHARED TM_STACK_N AS INTEGER   ' slots with a TM_BELOW (0: no stack, nothing to do)
 
 ' The TEXTMODE choices on the Text bar (GUI/TEXTMODE-BAR) when no TEXTMODE
 ' layer is being edited - what the next one is made with. While one is being
@@ -53,6 +59,7 @@ CONST TM_ACT_CANVAS_SIZE = 2817 ' [CANVAS...]: any COLUMNS X ROWS
 CONST TM_ACT_BGMODE = 2818 ' 2818-2820: PETSCII BG FREE / ONE / ECM (+ TM_BG_*)
 CONST TM_ACT_SCREEN = 2821 ' [SCREEN...]: the PETSCII screen colours ($D021-$D024)
 CONST TM_ACT_FKEYS = 2822 ' [FKEYS...]: the F-key character sets (GUI/TEXTMODE-FKEYS)
+CONST TM_ACT_NEW_LAYER = 2823 ' Layer > NEW TEXTMODE LAYER: an empty one on the same grid, above the current layer (TM_add_layer%)
 
 TYPE TM_SET_OBJ
     want    AS INTEGER ' TEXTMODE is on: the Text tool makes / edits TEXTMODE layers
@@ -97,9 +104,9 @@ DIM SHARED TM_TDFL_OVER(1 TO TM_TDFL_MAX) AS STRING   ' its cells as laid
 ' 4-7 FG / BG steps, 8-15 BG 0-7, 16-23 FG 0-7, 24 pick, 25 flip X / swap, 26 block,
 ' 27 select all, 28 copy, 29 paste, 30 cut, 31 fill, 32-43 F-key sets, 44 paste as
 ' stamp, 45 stamp, 46 flip Y, 47 rotate, 48 erase, 49 save, 50 save as, 51 export
-' selection, 52 undo, 53 redo, 54-65 type F1-F12.
+' selection, 52 undo, 53 redo, 54-65 type F1-F12, 66 stamp colours MULTI / SINGLE.
 CONST TM_KEY_BASE = 2840
-CONST TM_KEYS = 66
+CONST TM_KEYS = 67
 DIM SHARED TM_KB(0 TO TM_KEYS - 1, 0 TO 2) AS INTEGER ' each slot's binds (INPUT_BINDS indexes, 0 = none) - TM_keys_index
 DIM SHARED TM_KB_GEN AS LONG, TM_KB_N AS INTEGER, TM_KB_ALT AS INTEGER
 ' held keys with repeat (TM_rep%) / edges (TM_edge%), by key slot: down last frame,
@@ -156,6 +163,7 @@ TYPE TM_FLOAT_OBJ
     hc     AS INTEGER ' the pointer's cell at the last follow (-1: none yet)
     hr     AS INTEGER
     mouse  AS INTEGER ' the mouse stamped with this float (Enter then ends it like Esc)
+    slot   AS INTEGER ' the TEXTMODE slot it floats on (TM_float_drop takes a stamp float off it)
 END TYPE
 DIM SHARED TMFLT AS TM_FLOAT_OBJ
 
@@ -171,8 +179,10 @@ CONST TMM_FILL = 13, TMM_ERASE = 14, TMM_STAMP = 15, TMM_ROT = 16, TMM_FLIPX = 1
 CONST TMM_BL_T = 19, TMM_BL_O = 20, TMM_BL_U = 21
 CONST TMM_FG_PREV = 22, TMM_FG_NEXT = 23, TMM_BG_PREV = 24, TMM_BG_NEXT = 25, TMM_PICK = 26, TMM_SWAP = 27
 CONST TMM_TDF = 28
+CONST TMM_STAMP_MULTI = 29, TMM_STAMP_SINGLE = 30 ' stamps in the block's own colours / DRAW's FG + BG (BLK-3)
 DIM SHARED TMFLT_BLK AS STRING  ' the lifted block (TM_block_make$)
 DIM SHARED TMFLT_BASE AS STRING ' the grid's cells without it
+DIM SHARED TMFLT_TINT AS STRING ' the colours a SINGLE COLOR stamp float was placed in (TM_stamp_tint$; "" = its own)
 DIM SHARED TM_CLIP AS STRING    ' Ctrl+C / Ctrl+X: the copied block
 DIM SHARED TM_CLIP_TEXT AS STRING ' ...and the text put on the OS clipboard with it
 DIM SHARED TM_FKEYS(0 TO TM_FKEY_SETS - 1, 1 TO 12) AS INTEGER     ' the sets in use

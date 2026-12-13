@@ -199,6 +199,7 @@ SUB CMD_init ()
     CMD_register "TEXTMODE: Export ANSI Art...", "", CMD_CAT_TOOL, 2811
     CMD_register "TEXTMODE: Edit SAUCE...", "", CMD_CAT_TOOL, 2814
     CMD_register "TEXTMODE: F-Key Character Sets...", "", CMD_CAT_TOOL, 2822
+    CMD_register "TEXTMODE: New TEXTMODE Layer (same grid, above)", "", CMD_CAT_LAYER, 2823
     ' CONVERT TO > (GUI/TEXTCONV, R4-49): a picture layer -> a new TEXTMODE layer
     CMD_register "LAYER: Convert to ANSI...", "", CMD_CAT_LAYER, 2830
     CMD_register "LAYER: Convert to ASCII...", "", CMD_CAT_LAYER, 2831
@@ -410,6 +411,7 @@ SUB CMD_init ()
     CMD_register "View: History (show / hide)", "", CMD_CAT_VIEW, HISTP_ACT_PANEL
     CMD_register "Edit: Clear History", "", CMD_CAT_EDIT, HISTP_ACT_CLEAR
     CMD_register "View: Actions (show / hide)", "", CMD_CAT_VIEW, ACTP_ACT_PANEL
+    CMD_register "View: TEXTMODE Panel (show / hide)", "", CMD_CAT_VIEW, TXP_ACT_PANEL
     CMD_register "View: PANELS Bar (show / hide)", "", CMD_CAT_VIEW, CBAR_ACT_PANELS
     CMD_register "View: I/O Bar (show / hide)", "", CMD_CAT_VIEW, CBAR_ACT_IO
     CMD_register "Actions: Record", "", CMD_CAT_EDIT, ACTP_ACT_RECORD
@@ -637,6 +639,11 @@ SUB CMD_init ()
     CMD_register "AnimBrush Order: Ping-Pong", "", CMD_CAT_BRUSH, AB_ACT_ORD_PING
     CMD_register "AnimBrush Order: Once", "", CMD_CAT_BRUSH, AB_ACT_ORD_ONCE
     CMD_register "Import PNG Sequence... (animation: numbered files as frames)", "", CMD_CAT_FILE, ANIM_ACT_IMPORT_SEQ
+    CMD_register "Import ANSIMATION... (an animated .ans as TEXTMODE frames)", "", CMD_CAT_FILE, ANSMI_ACT_IMPORT
+    CMD_register "Record Take on / off (TEXTMODE: every change to the layer, timed, for an ansimation)", "", CMD_CAT_EDIT, TAKE_ACT_REC
+    CMD_register "Delete Take (TEXTMODE)", "", CMD_CAT_EDIT, TAKE_ACT_DELETE
+    CMD_register "Export Take... (TEXTMODE: the take as an ansimation, .ans / .cast / .bas)", "", CMD_CAT_FILE, TAKE_ACT_EXPORT
+    CMD_register "Take to Frames... (TEXTMODE: the take's key screens as a new animation)", "", CMD_CAT_EDIT, TAKE_ACT_FRAMES
     CMD_register "Soundtrack... (animation: sounds that play with the frames; with sound already, on a new track)", "", CMD_CAT_EDIT, ANIM_ACT_SOUNDTRACK
     CMD_register "Remove Soundtrack (animation)", "", CMD_CAT_EDIT, ANIM_ACT_SOUND_REMOVE
     CMD_register "Full-Screen Preview (the frames playing)", "Num .", CMD_CAT_VIEW, ANIM_ACT_FULLSCREEN
@@ -646,6 +653,7 @@ SUB CMD_init ()
     CMD_register "Export PNG Sequence... (the frames, one PNG per tick)", "", CMD_CAT_FILE, ANIM_ACT_EXPORT_PNGS
     CMD_register "Export BAS Animation Player... (QB64, frames in DATA)", "", CMD_CAT_FILE, ANIM_ACT_EXPORT_BAS
     CMD_register "Export BAS Animation Player + Sprite Sheet PNG...", "", CMD_CAT_FILE, ANIM_ACT_EXPORT_BAS_SHEET
+    CMD_register "Export ANSIMATION (TEXTMODE frames as .ans / .cast / .bas)...", "", CMD_CAT_FILE, ANIM_ACT_EXPORT_ANSI
     CMD_register "Export Sprite Sheet + Frame Data... (PNG + JSON + BI)", "", CMD_CAT_FILE, ANIM_ACT_EXPORT_SHEET
     CMD_register "Copy Frames (the selected frames)", "", CMD_CAT_EDIT, ANIM_ACT_COPY_FRAMES
     CMD_register "Cut Frames (the selected frames)", "", CMD_CAT_EDIT, ANIM_ACT_CUT_FRAMES
@@ -1190,8 +1198,13 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
     ' a fresh pool slot (layerType returns to TEXT). Only wrap the single-current-layer
     ' case; a multi-layer effect opens its own group, so there we rasterize un-grouped
     ' (its own undo covers the pixels; a second Ctrl+Z brings the text back).
+    ' R4-101: only the effects themselves - this was every id 2001-2281, which took in
+    ' the Character Map / Char Grid / Color Mixer / Pen Control / Preview toggles, so
+    ' showing a panel on a text layer baked it to pixels. A TEXTMODE layer refuses an
+    ' effect instead (TM_keeps_cells%).
     DIM fxTextGroup AS INTEGER : fxTextGroup% = FALSE
-    IF action_id% >= 2001 AND action_id% <= 2281 THEN
+    IF CMD_is_effect%(action_id%) THEN
+        IF TM_keeps_cells%(CURRENT_LAYER%, "AN EFFECT") THEN EXIT SUB
         IF CURRENT_LAYER% >= 1 AND CURRENT_LAYER% <= MAX_LAYERS THEN
             IF LAYERS(CURRENT_LAYER%).layerType% = LAYER_TYPE_TEXT THEN
                 IF TEXT.ACTIVE AND TEXT.editingTextLayer% = CURRENT_LAYER% THEN TEXT_commit
@@ -1797,11 +1810,15 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             GUI_NEEDS_REDRAW% = TRUE
         CASE 2548 ' ANIM > Import PNG Sequence... (TOOLS/ANIM-IMPORT, 5.4)
             ANIM_SEQ_action
+        CASE 2910 ' ANIM > IMPORT ANSIMATION... (ANSMI_ACT_IMPORT, TOOLS/ANSIMATE-IO)
+            ANSMI_action
+        CASE 2911 TO 2914 ' ANIM > TAKE (TEXTMODE): RECORD TAKE / DELETE / EXPORT / TO FRAMES (TAKE_ACT_*, TOOLS/TAKE)
+            TAKE_command action_id%
         CASE 2549, 2550, 2552 TO 2561 ' ANIM > Soundtrack... / Remove Soundtrack (TOOLS/ANIM-SOUND, L.1), the SOUND rows' commands (F6)
             ANIM_SND_action action_id%
         CASE 2539 ' ANIM > Full-Screen Preview (Num ., TOOLS/ANIM-FS)
             ANIM_FS_show
-        CASE 2532, 2533, 2534, 2535, 2536, 2537, 2538 ' ANIM > Export Animated GIF... / Export Scale / PNG Sequence... / Sprite Sheet... / APNG... (TOOLS/ANIM-EXPORT)
+        CASE 2532, 2533, 2534, 2535, 2536, 2537, 2538, 2599 ' ANIM > Export Animated GIF... / Export Scale / PNG Sequence... / Sprite Sheet... / APNG... / ANSIMATION... (TOOLS/ANIM-EXPORT)
             ANIM_EXPORT_action action_id%
         CASE 2053     ' Toggle Char Grid
             CHARMAP_char_grid_toggle
@@ -2473,7 +2490,13 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
 
         ' ========== TEXT LAYERS ==========
         CASE 712 ' New Text Layer
-            IF LAYER_COUNT% >= CFG.NUM_LAYERS% THEN
+            IF TMS.want _ANDALSO LAYER_COUNT% < CFG.NUM_LAYERS% THEN
+                ' TEXTMODE on: a TEXTMODE layer (a plain text box would vanish
+                ' again when left empty - Rick 2026-12-10)
+                SOUND_play SND_LAYER_OP
+                TM_action TM_ACT_NEW_LAYER
+                GUI_NEEDS_REDRAW% = TRUE
+            ELSEIF LAYER_COUNT% >= CFG.NUM_LAYERS% THEN
                 LAYERS_show_max_alert
             ELSE
                 SOUND_play SND_LAYER_OP
@@ -3184,7 +3207,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
                             fgFillM~& = POINT(fgFillX%, fgFillY%)
                             IF fgFillM~& = fgFillMaskColor~& THEN
                                 _DEST LAYERS(CURRENT_LAYER%).imgHandle&
-                                PSET (fgFillX% + fgFillAW%, fgFillY% + fgFillAH%), PAINT_COLOR~&
+                                PAINT_put_px fgFillX% + fgFillAW%, fgFillY% + fgFillAH%, PAINT_COLOR~&, LAYERS(CURRENT_LAYER%).imgHandle&
                             ELSEIF (fgFillM~& AND &HFFFFFF~&) = &HFFFFFF~& _ANDALSO _ALPHA32(fgFillM~&) > 0 THEN ' a soft selection's edge: laid over at its coverage
                                 _DEST LAYERS(CURRENT_LAYER%).imgHandle&
                                 PAINT_cover_over fgFillX% + fgFillAW%, fgFillY% + fgFillAH%, PAINT_COLOR~&, _ALPHA32(fgFillM~&) / 255!, LAYERS(CURRENT_LAYER%).imgHandle&
@@ -3195,7 +3218,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
                 ELSEIF MARQUEE.ACTIVE AND MARQUEE.USER_CREATED AND MARQUEE.INITIALIZED THEN
                     DIM fgBoxAW AS INTEGER, fgBoxAH AS INTEGER ' APRON: box is canvas coords
                     SELECTION_layer_apron LAYERS(CURRENT_LAYER%).imgHandle&, fgBoxAW%, fgBoxAH%
-                    LINE (MARQUEE.BOX.x + fgBoxAW%, MARQUEE.BOX.y + fgBoxAH%)-(MARQUEE.BOX.x + fgBoxAW% + MARQUEE.BOX.w - 1, MARQUEE.BOX.y + fgBoxAH% + MARQUEE.BOX.h - 1), PAINT_COLOR~&, BF
+                    PAINT_put_box MARQUEE.BOX.x + fgBoxAW%, MARQUEE.BOX.y + fgBoxAH%, MARQUEE.BOX.x + fgBoxAW% + MARQUEE.BOX.w - 1, MARQUEE.BOX.y + fgBoxAH% + MARQUEE.BOX.h - 1, PAINT_COLOR~&, LAYERS(CURRENT_LAYER%).imgHandle&
                 ELSE
                     ' Multi-select or opacity lock: fill only opaque pixels.
                     ' Single-layer with no lock: full CLS to fill entire layer.
@@ -3592,7 +3615,8 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
                     END IF
                 END IF
             END IF
-            ' Bake a live text layer to pixels before scaling (see CASE 318).
+            ' Bake a live text layer to pixels before scaling (see CASE 318) - not a TEXTMODE one (R4-101).
+            IF CUSTOM_BRUSH_is_active% = 0 _ANDALSO TM_keeps_cells%(CURRENT_LAYER%, "SCALE") THEN EXIT SELECT
             IF CURRENT_LAYER% >= 1 _ANDALSO CURRENT_LAYER% <= MAX_LAYERS _ANDALSO LAYERS(CURRENT_LAYER%).layerType% = LAYER_TYPE_TEXT THEN TEXT_LAYER_rasterize CURRENT_LAYER%
             DIM grpExp317 AS INTEGER
             grpExp317% = CMD_group_expand_for_op%
@@ -3763,6 +3787,8 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             ' longer match the stored text metadata (font size / box / baseline),
             ' so re-editing, save/reload and the bounding box all revert. Bake the
             ' text to a pixel layer FIRST, then scale the pixels destructively.
+            ' A TEXTMODE layer is refused instead (R4-101).
+            IF CUSTOM_BRUSH_is_active% = 0 _ANDALSO TM_keeps_cells%(CURRENT_LAYER%, "SCALE") THEN EXIT SELECT
             IF CURRENT_LAYER% >= 1 _ANDALSO CURRENT_LAYER% <= MAX_LAYERS _ANDALSO LAYERS(CURRENT_LAYER%).layerType% = LAYER_TYPE_TEXT THEN TEXT_LAYER_rasterize CURRENT_LAYER%
             DIM grpExp318 AS INTEGER
             grpExp318% = CMD_group_expand_for_op%
@@ -6599,6 +6625,7 @@ SUB CMD_ml_flip_h (layerIdx AS INTEGER, historyFlags AS LONG, historyLabel AS ST
     DIM mlFHW      AS LONG : mlFHW& = _WIDTH(mlFHSrc&)
     DIM mlFHH      AS LONG : mlFHH& = _HEIGHT(mlFHSrc&)
     DIM mlFHTmp    AS LONG : mlFHTmp& = _NEWIMAGE(mlFHW&, mlFHH&, 32)
+    _DONTBLEND mlFHTmp& ' (a raw mirror copy: QB64's blend onto the empty image darkened soft pixels)
     _PUTIMAGE (mlFHW& - 1, 0)-(0, mlFHH& - 1), mlFHSrc&, mlFHTmp&
     DIM mlFHOD     AS LONG : mlFHOD& = _DEST
     _DEST mlFHSrc&
@@ -6635,6 +6662,7 @@ SUB CMD_ml_flip_v (layerIdx AS INTEGER, historyFlags AS LONG, historyLabel AS ST
     DIM mlFVW      AS LONG : mlFVW& = _WIDTH(mlFVSrc&)
     DIM mlFVH      AS LONG : mlFVH& = _HEIGHT(mlFVSrc&)
     DIM mlFVTmp    AS LONG : mlFVTmp& = _NEWIMAGE(mlFVW&, mlFVH&, 32)
+    _DONTBLEND mlFVTmp& ' (a raw mirror copy: QB64's blend onto the empty image darkened soft pixels)
     _PUTIMAGE (0, mlFVH& - 1)-(mlFVW& - 1, 0), mlFVSrc&, mlFVTmp&
     DIM mlFVOD     AS LONG : mlFVOD& = _DEST
     _DEST mlFVSrc&
@@ -6896,5 +6924,16 @@ FUNCTION CMD_category_name$ (cat AS INTEGER)
         CASE CMD_CAT_SELECT : CMD_category_name$ = "Select"
         CASE CMD_CAT_HELP   : CMD_category_name$ = "Help"
         CASE ELSE           : CMD_category_name$ = "Other"
+    END SELECT
+END FUNCTION
+
+''
+' The image effects / adjustments (Image + Effects menus): the actions that
+' rewrite the current layer's pixels, so a live text layer is baked first
+' (CMD_execute_action_run) and a TEXTMODE layer refuses them (R4-101).
+FUNCTION CMD_is_effect% (id AS INTEGER)
+    SELECT CASE id
+        CASE 2001 TO 2011, 2101 TO 2113, 2120 TO 2133, 2140 TO 2145, 2150 TO 2153, 2160 TO 2162, 2170, 2171, 2230 TO 2242, 2270 TO 2281, 2350 TO 2352
+            CMD_is_effect% = TRUE
     END SELECT
 END FUNCTION

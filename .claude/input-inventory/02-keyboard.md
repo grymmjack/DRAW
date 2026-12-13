@@ -51,6 +51,22 @@ from the action body, depth > 0 so the switch actually runs.
   The modern path does the same via `KEY_DOWN_LAST()` per binding + a per-frame
   `INPUT_KC_ENQUEUED`/`INPUT_KC_FRAME` version-counter (`INPUT.BM:885-914`) so a key with
   multiple bindings (M + Ctrl+M on 109) enqueues at most one event.
+- **A tap inside one frame** (R4-110, 2026-12-12; the keyboard side of R4-96's mouse latch).
+  `_KEYDOWN` is polled once a frame, so a key pressed AND released between two polls (a slow
+  frame, xdotool's taps) was never seen down. `[Linux]` probe under Xvfb with 0.4 s frames:
+  `_KEYDOWN` reads 0, while `_KEYHIT` keeps the whole sequence in order (`+100306 +122 -100306
+  -122` for Ctrl+Z - the base code 122, not 26). So the main loop's `_KEYHIT` reads (DRAW.BAS's
+  one per frame, the two KEYBOARD drains - never a modal's own loop) call `INPUT_keyhit_note`:
+  each press is noted with the Ctrl / Shift / Alt / Cmd held at that point of the sequence
+  (`KEY_TAP_SEQ_MODS`, re-read from the keys after each full drain by `INPUT_keyhit_sync`).
+  `INPUT_detect_taps` (end of edge detection) turns a noted key that is up into an
+  `EVT_KEY_PRESS` with `deviceIdx = KEY_TAP_IDX`, `value` = those modifiers, and
+  `INPUT_dispatch_frame` runs it under `MODIFIERS_force` (then puts `MODIFIERS` back), so
+  the binding and the action see the tap's own modifiers (a fast Ctrl+Z is Undo, not the Z
+  key). A press of a key that was down at the last poll (`KEY_POLLED_DOWN`) is auto-repeat,
+  not a tap. Covers the dispatched table, `WS_` keys and hotkeys; legacy `_KEYDOWN` handlers
+  in KEYBOARD.BM do not get taps. QA `key-tap-one-frame.sh` (one-batch `xdotool keydown /
+  keyup`; also checks ONE Undo, not two).
 - **`KEYBOARD_SUPPRESS_FRAMES%`** (`KEYBOARD.BM:3214-3217`): after a native dialog closes,
   SDL2 reports stale `_KEYDOWN`; `MOUSE_cleanup_after_dialog` sets this to 3 and the
   handler `EXIT SUB`s until it drains (prevents a filename's letters triggering hotkeys).

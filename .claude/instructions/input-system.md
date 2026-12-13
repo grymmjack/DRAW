@@ -79,6 +79,7 @@ Bit layout:
 3. **Action handlers may read `INPUT_EVENT` shared state** during dispatch only.
 4. **First-match-wins via registration order** — register panels in z-order from top (modals → popups → panels → canvas) so the natural priority matches user expectation. Z-order also breaks ties when multiple regions overlap.
 5. **Event-type CONST ranges are reserved** (1-9 KB, 10-29 mouse, 30-39 gamepad, 40-49 MIDI, 50-59 tablet, 60-69 touch) — don't renumber.
+7. **A main-loop `_KEYHIT` read calls `INPUT_keyhit_note`** (and a full drain ends with `INPUT_keyhit_sync`): that is how a key pressed and let go inside one frame still fires (R4-110, `.claude/input-inventory/02-keyboard.md`). A new main-loop drain must do the same; a modal dialog's own loop must not.
 6. **Don't add `_KEYDOWN(<code>)` polling outside `INPUT_detect_events`** unless implementing a legacy state machine (paint stroke, eraser hold-vs-tap). All new chords should go through the table.
 
 ## Developer mode

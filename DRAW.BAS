@@ -197,38 +197,17 @@ $IF MAC THEN
     cmdArg$ = _TRIM$(ENVIRON$("DRAW_OPEN_FILE"))
     IF cmdArg$ = "" THEN
         ' Fallback: check COMMAND$ for direct terminal launch
-        ' Skip --config / -c and its value, and --config-upgrade when looking for file args
-        DIM macArgIdx%
+        ' The first argument that is no flag and no flag's value is the file
+        DIM macArgIdx%, macArgN%
         macArgIdx% = 1
         DO WHILE macArgIdx% <= _COMMANDCOUNT
             DIM macArgVal$
             macArgVal$ = _TRIM$(COMMAND$(macArgIdx%))
-            IF LCASE$(macArgVal$) = "--config" OR LCASE$(macArgVal$) = "-c" THEN
-                macArgIdx% = macArgIdx% + 2 ' Skip flag + value
-            ELSEIF LCASE$(macArgVal$) = "--config-upgrade" THEN
-                macArgIdx% = macArgIdx% + 1 ' Skip flag only
-            ELSEIF LCASE$(macArgVal$) = "--canvas-size" THEN
-                macArgIdx% = macArgIdx% + 2 ' Skip flag + value
-            ELSEIF LCASE$(macArgVal$) = "--portable" THEN
-                macArgIdx% = macArgIdx% + 1 ' Skip flag only
-            ELSEIF LCASE$(macArgVal$) = "--reset-defaults" THEN
-                macArgIdx% = macArgIdx% + 1 ' Skip flag only
-            ELSEIF LCASE$(macArgVal$) = "--perf" THEN
-                macArgIdx% = macArgIdx% + 1 ' Skip flag only (consumed by PERF.BI)
-            ELSEIF LCASE$(macArgVal$) = "--help" OR LCASE$(macArgVal$) = "-h" OR _
-                   LCASE$(macArgVal$) = "/?" OR LCASE$(macArgVal$) = "-?" OR _
-                   LCASE$(macArgVal$) = "/h" OR LCASE$(macArgVal$) = "/help" OR _
-                   LCASE$(macArgVal$) = "--version" OR LCASE$(macArgVal$) = "-v" THEN
-                macArgIdx% = macArgIdx% + 1 ' Defensive: HELP.BI should have exited already
-            ELSEIF LCASE$(macArgVal$) = "--option" OR LCASE$(macArgVal$) = "--instance" OR LCASE$(macArgVal$) = "--palette" OR _
-                   LCASE$(macArgVal$) = "--export" OR LCASE$(macArgVal$) = "--export-anim" OR LCASE$(macArgVal$) = "--cycle" OR LCASE$(macArgVal$) = "--tag" OR _
-                   LCASE$(macArgVal$) = "--export-qb64" OR LCASE$(macArgVal$) = "--export-recording" OR LCASE$(macArgVal$) = "--recording-fps" OR LCASE$(macArgVal$) = "--recording-scale" OR _
-                   LCASE$(macArgVal$) = "--action" OR LCASE$(macArgVal$) = "--batch-in" OR LCASE$(macArgVal$) = "--batch-out" OR LCASE$(macArgVal$) = "--batch-format" OR LCASE$(macArgVal$) = "--export-layers" OR LCASE$(macArgVal$) = "--export-layers-preset" OR LCASE$(macArgVal$) = "--export-layers-set" THEN
-                macArgIdx% = macArgIdx% + 2 ' BUG-53: 2-token flag (flag + value) — skip both
-            ELSEIF THEMEED_flag_takes_value%(macArgVal$) THEN
-                macArgIdx% = macArgIdx% + 2 ' --theme-name X etc. (CFG/THEME-EDIT)
+            macArgN% = CLI_flag_args%(macArgIdx%) ' (CORE/CLI.BM: every flag DRAW reads, and its value)
+            IF macArgN% > 0 THEN
+                macArgIdx% = macArgIdx% + macArgN%
             ELSEIF LEFT$(macArgVal$, 1) = "-" THEN
-                macArgIdx% = macArgIdx% + 1 ' BUG-53: any other unrecognized flag — skip, don't treat as the file
+                macArgIdx% = macArgIdx% + 1 ' BUG-53: an unknown flag - skip it, don't treat it as the file (CLI_warn_unknown_flags names it)
             ELSE
                 cmdArg$ = macArgVal$
                 EXIT DO
@@ -236,46 +215,24 @@ $IF MAC THEN
         LOOP
     END IF
 $ELSE
-    ' Skip --config / -c and its value, andh --config-upgrade when looking for file args
-    DIM argIdx%
+    ' The first argument that is no flag and no flag's value is the file
+    DIM argIdx%, argN%
     argIdx% = 1
     DO WHILE argIdx% <= _COMMANDCOUNT
         DIM argVal$
         argVal$ = _TRIM$(COMMAND$(argIdx%))
-        IF LCASE$(argVal$) = "--config" OR LCASE$(argVal$) = "-c" THEN
-            argIdx% = argIdx% + 2 ' Skip flag + value
-        ELSEIF LCASE$(argVal$) = "--config-upgrade" THEN
-            argIdx% = argIdx% + 1 ' Skip flag only
-        ELSEIF LCASE$(argVal$) = "--canvas-size" THEN
-            argIdx% = argIdx% + 2 ' Skip flag + valueh
-        ELSEIF LCASE$(argVal$) = "--portable" THEN
-            argIdx% = argIdx% + 1 ' Skip flag only
-        ELSEIF LCASE$(argVal$) = "--reset-defaults" THEN
-            argIdx% = argIdx% + 1 ' Skip flag only
-        ELSEIF LCASE$(argVal$) = "--perf" THEN
-            argIdx% = argIdx% + 1 ' Skip flag only (consumed by PERF.BI)
-        ELSEIF LCASE$(argVal$) = "--help" OR LCASE$(argVal$) = "-h" OR _
-               LCASE$(argVal$) = "/?" OR LCASE$(argVal$) = "-?" OR _
-               LCASE$(argVal$) = "/h" OR LCASE$(argVal$) = "/help" OR _
-               LCASE$(argVal$) = "--version" OR LCASE$(argVal$) = "-v" THEN
-            argIdx% = argIdx% + 1 ' Defensive: HELP.BI should have exited already
-        ELSEIF LCASE$(argVal$) = "--option" OR LCASE$(argVal$) = "--instance" OR LCASE$(argVal$) = "--palette" OR LCASE$(argVal$) = "--workspace" THEN
-            argIdx% = argIdx% + 2 ' BUG-53: 2-token flag (flag + its value) — skip both
-        ELSEIF LCASE$(argVal$) = "--export-qb64" OR LCASE$(argVal$) = "--export" OR _
-               LCASE$(argVal$) = "--export-anim" OR LCASE$(argVal$) = "--cycle" OR LCASE$(argVal$) = "--tag" OR _
-               LCASE$(argVal$) = "--export-recording" OR LCASE$(argVal$) = "--recording-fps" OR LCASE$(argVal$) = "--recording-scale" OR _
-               LCASE$(argVal$) = "--action" OR LCASE$(argVal$) = "--batch-in" OR LCASE$(argVal$) = "--batch-out" OR LCASE$(argVal$) = "--batch-format" OR LCASE$(argVal$) = "--export-layers" OR LCASE$(argVal$) = "--export-layers-preset" OR LCASE$(argVal$) = "--export-layers-set" THEN
-            argIdx% = argIdx% + 2 ' 2-token flag (flag + output path) — skip both so the path is not mistaken for the input file
-        ELSEIF THEMEED_flag_takes_value%(argVal$) THEN
-            argIdx% = argIdx% + 2 ' --theme-name X etc. (CFG/THEME-EDIT)
+        argN% = CLI_flag_args%(argIdx%) ' (CORE/CLI.BM: every flag DRAW reads, and its value)
+        IF argN% > 0 THEN
+            argIdx% = argIdx% + argN% ' (a flag's value - a path, a name - is never the file)
         ELSEIF LEFT$(argVal$, 1) = "-" THEN
-            argIdx% = argIdx% + 1 ' BUG-53: any other unrecognized flag (--developer/--dev/...) — skip it, don't treat it as the file
+            argIdx% = argIdx% + 1 ' BUG-53: an unknown flag - skip it, don't treat it as the file (CLI_warn_unknown_flags names it)
         ELSE
             cmdArg$ = argVal$
             EXIT DO
         END IF
     LOOP
 $END IF
+CLI_warn_unknown_flags ' (a typo'd flag used to do nothing without a word)
 
 ' ESC no longer exits the program - use File > Quit or OS close button
 
@@ -586,7 +543,10 @@ DO
         CMDLINE_FIRST_FRAME% = FALSE
         ' No file given: File > New's NEW IMAGE dialog (its SHOW ON STARTUP box,
         ' Rick 2026-12-07) - not for a batch run, a screen capture or Theme Edit
-        IF NEWIMG_on_startup% THEN DRW_new_canvas
+        ' --new / --new-set / --textmode (TXC): that document, no dialog
+        IF NEWIMG_cli_start% = 0 THEN
+            IF NEWIMG_on_startup% THEN DRW_new_canvas
+        END IF
     END IF
     ' --palette: after the document, so it wins over any embedded palette.
     ' Runs once — the pending path is cleared whether or not the load succeeds.
@@ -707,6 +667,7 @@ DO
         IF ANIM_numpad_code%(k&, 1) THEN k& = 0
     END IF
     LAST_KEYHIT_RAW& = k&
+    IF k& <> 0 THEN INPUT_keyhit_note k& ' (a tap inside one slow frame: INPUT/INPUT.BM, R4-110; one event - the drains sync the modifiers)
     
     ' Build INKEY$-compatible fallback from _KEYHIT for handlers that need it
     IF k& >= 32 AND k& <= 126 THEN
@@ -1110,6 +1071,7 @@ DO
     CAP_tick ' DRAW --capture, a few frames after startup
     ANN_tick ' annotate Redact/Callout modes (GUI/ANNOTATE)
     CREC_tick ' canvas recording: a settled new history state becomes a frame (TOOLS/CANVAS-REC)
+    TAKE_tick ' RECORD TAKE: a TEXTMODE layer's changed cells become an event (TOOLS/TAKE)
     PERF_stop PERF_POST_INPUT
     PERF_stop PERF_MAIN_LOOP_TOTAL
     PERF_frame_end
@@ -1216,6 +1178,8 @@ SUB LOOP_start ()
     TITLE_check
     ' the Text bar's font list follows the TEXTMODE font (TOOLS/TEXTMODE-EDIT)
     TM_font_follow
+    ' stacked TEXTMODE layers: which lie under which (TM_BELOW - a clear cell draws the stack)
+    TM_stack_follow
 END SUB
 
 
@@ -1223,7 +1187,14 @@ END SUB
 ' Runs at the end of the loop just before next iteration
 ' 
 SUB LOOP_end ()
+    STATIC reapAt AS DOUBLE
     DOCK_dump_refresh ' QA only (DOCK_DUMP=): state lines for hovers / tooltips
+    ' [Linux / macOS] each SHELL _DONTWAIT (an external editor, xdg-open ...) leaves a
+    ' <defunct> child QB64-PE never waits for: collect the ended ones (native/proc_alive.h)
+    IF TIMER < reapAt _ORELSE TIMER - reapAt >= 1 THEN
+        reapAt = TIMER
+        IF gj_reap_children& > 0 _ANDALSO CFG.DEVELOPER_MODE% THEN _LOGINFO "LOOP_end: reaped ended SHELL children"
+    END IF
 END SUB
 
 

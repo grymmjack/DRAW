@@ -14,15 +14,16 @@
 #     back at its own scale - not bigger
 #   - the controls still answer after the resizes (a tile click sets the size)
 #
-# [Linux] only: the window is resized with xdotool windowsize (Xvfb, no WM).
+# Needs the driver verb driver_window_resize (qa-harness: linux-x11 only today -
+# Xvfb, no WM); skipped where the driver has none.
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== NEW IMAGE: fit + window resize ==="
 
-if [[ "$(uname -s)" != Linux ]]; then
-    skip "the window is resized with xdotool (Linux only)"
+if ! declare -F driver_window_resize >/dev/null; then
+    skip "this platform's driver cannot resize the window (driver_window_resize)"
     return 0 2>/dev/null || exit 0
 fi
 
@@ -34,8 +35,8 @@ nw_read() { # NEWIMGW -> window W H, want / scale, fs x100, the dialog's rect (w
 nw_s() { echo "window ${NW_W}x$NW_H want $NW_WANT scale $NW_SC fs $NW_FS dialog @$NW_X,$NW_Y ${NW_DW}x$NW_DH (open $NI_OPEN ${NI_W}x$NI_H)"; }
 nw_inside() { (( NW_X >= 0 && NW_Y >= 0 && NW_X + NW_DW <= NW_W && NW_Y + NW_DH <= NW_H )); }
 nw_xwin() { # the X window's real size -> XW XH (DRAW keeps a minimum: a smaller request stops there)
-    eval "$(xdotool getwindowgeometry --shell "$DRAW_WID" 2>/dev/null | grep -E '^(WIDTH|HEIGHT)=')"
-    XW=${WIDTH:-0}; XH=${HEIGHT:-0}
+    read -r _ _ XW XH _ <<< "$(driver_window_bounds "$DRAW_WID")"
+    XW=${XW:-0}; XH=${XH:-0}
 }
 nw_wait_window() { # wait for screen 0 to follow the X window (deferred snap + a frame)
     local t
@@ -59,7 +60,7 @@ screenshot "new-image-resize-open"
 # take what the window really became; the QA dialog at its own scale is wider)
 S_W=$(( O_DW * 3 / 4 )); S_H=$(( O_H * 3 / 4 ))
 (( S_W < 400 )) && S_W=400
-xdotool windowsize "$DRAW_WID" "$S_W" "$S_H" 2>/dev/null
+driver_window_resize "$DRAW_WID" "$S_W" "$S_H"
 if nw_wait_window; then
     pass "screen 0 follows the smaller window (no black band): ${NW_W}x$NW_H"
 else
@@ -73,7 +74,7 @@ fi
 screenshot "new-image-resize-small"
 
 # --- grown again (maximize) ---
-xdotool windowsize "$DRAW_WID" "$O_W" "$O_H" 2>/dev/null
+driver_window_resize "$DRAW_WID" "$O_W" "$O_H"
 if nw_wait_window && (( NW_W == O_W && NW_H == O_H )); then
     pass "screen 0 follows the window grown back: ${NW_W}x$NW_H"
 else

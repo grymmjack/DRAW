@@ -103,7 +103,7 @@ SUB NIO_init ()
     NIO_add "PREVIEW_DOCK", NIO_CHOICE, 0, 0, "DOCKED|FLOATING", "THE PREVIEW DOCKED (IN THE PANELS) OR A FLOATING WINDOW"
     NIO_add "PREVIEW_ZOOM", NIO_CHOICE, 0, 0, "FIT|25%|50%|100%|200%|400%|800%", "THE PREVIEW'S ZOOM: FIT (THE WHOLE PICTURE) OR A LEVEL, CENTRED"
     NIO_add "PREVIEW_FILL", NIO_CHOICE, 0, 0, "CHECKS|BLACK|WHITE", "WHAT SHOWS THROUGH TRANSPARENCY IN THE PREVIEW (BLACK FOR TEXTMODE)"
-    NIO_add "PREVIEW_AA", NIO_BOOL, 0, 1, "", "SMOOTH: ZOOMED OUT, THE PREVIEW AVERAGES THE PIXELS (ANSI SHADING STAYS READABLE)"
+    NIO_add "PREVIEW_AA", NIO_BOOL, 0, 1, "", "SMOOTH: ZOOMED OUT OR AT AN IN-BETWEEN ZOOM, THE PREVIEW AVERAGES THE PIXELS (ANSI SHADING STAYS READABLE)"
     NIO_add "PREVIEW_FP", NIO_BOOL, 0, 1, "", "FOLLOW POINTER: THE PREVIEW MAGNIFIES WHERE THE POINTER IS (TEXTMODE TURNS IT OFF)"
 END SUB
 
@@ -1352,3 +1352,220 @@ SUB NIC_opt_draw (ctx AS DIALOG_CTX, i AS INTEGER, s AS NEWIMG_SPEC)
     END SELECT
     IF THEMEED.started THEN THEMEED_seen _DEST, "NI:OPTIONS", "", "OPTION " + NIO_KEY(o), x, y, w, h, "@NIC_opt_draw"
 END SUB
+
+
+' -----------------------------------------------------------------------------
+' The open picture's preset setup (R4-97): it lasts while that picture is open
+' -----------------------------------------------------------------------------
+
+''
+' Before NIO_apply s (DRW_new_document): the value of each option s sets, as it
+' is now, and DRAW.cfg as text. LINK is the dialog's own (applied to nothing).
+SUB NIO_ovl_begin (s AS NEWIMG_SPEC)
+    DIM i AS INTEGER, f AS INTEGER, v AS STRING
+    NIO_OVL_N = 0: NIO_OVC_N = 0: NIO_OVL_CFG0 = ""
+    IF LEN(RTRIM$(s.opts)) = 0 THEN EXIT SUB
+    FOR i = 1 TO NIO_N
+        v = NIO_blob_get$(s, NIO_KEY(i), f)
+        IF f _ANDALSO NIO_KEY(i) <> "LINK" THEN
+            NIO_OVL_N = NIO_OVL_N + 1
+            NIO_OVL_KEY(NIO_OVL_N) = NIO_KEY(i)
+            NIO_OVL_WAS(NIO_OVL_N) = NIO_live$(NIO_KEY(i))
+        END IF
+    NEXT i
+    IF NIO_OVL_N THEN NIO_OVL_CFG0 = NIO_cfg_norm$(NIO_cfg_text$)
+END SUB
+
+
+''
+' After NIO_apply: each option's new value and the DRAW.cfg lines the setup
+' changed; then DRAW.cfg is written again, with the user's own values for them
+' (NIO_apply saved the preset's).
+SUB NIO_ovl_commit ()
+    DIM i AS INTEGER, b1 AS STRING, ln AS STRING, p AS LONG, e AS LONG, eq AS LONG, id AS STRING, v AS STRING, v0 AS STRING, f AS INTEGER
+    IF NIO_OVL_N = 0 THEN EXIT SUB
+    FOR i = 1 TO NIO_OVL_N
+        NIO_OVL_NOW(i) = NIO_live$(NIO_OVL_KEY(i))
+    NEXT i
+    b1 = NIO_cfg_norm$(NIO_cfg_text$)
+    NIO_OVC_N = 0
+    ' lines there now that are new or different
+    p = 2
+    DO WHILE p <= LEN(b1)
+        e = INSTR(p, b1, CHR$(10)): IF e = 0 THEN e = LEN(b1) + 1
+        ln = MID$(b1, p, e - p): p = e + 1
+        eq = INSTR(ln, "=")
+        IF eq > 1 THEN
+            id = LEFT$(ln, eq - 1): v = MID$(ln, eq + 1)
+            v0 = NIO_cfg_get$(NIO_OVL_CFG0, id, f)
+            IF f = 0 _ORELSE v0 <> v THEN NIO_ovc_add id, f, v0, TRUE, v
+        END IF
+    LOOP
+    ' lines the setup took away
+    p = 2
+    DO WHILE p <= LEN(NIO_OVL_CFG0)
+        e = INSTR(p, NIO_OVL_CFG0, CHR$(10)): IF e = 0 THEN e = LEN(NIO_OVL_CFG0) + 1
+        ln = MID$(NIO_OVL_CFG0, p, e - p): p = e + 1
+        eq = INSTR(ln, "=")
+        IF eq > 1 THEN
+            id = LEFT$(ln, eq - 1)
+            v0 = NIO_cfg_get$(b1, id, f)
+            IF f = 0 THEN NIO_ovc_add id, TRUE, MID$(ln, eq + 1), FALSE, ""
+        END IF
+    LOOP
+    NIO_OVL_CFG0 = ""
+    NIO_OVL_ON = TRUE
+    _LOGINFO "NEW: the setup holds for this picture -" + STR$(NIO_OVL_N) + " options," + STR$(NIO_OVC_N) + " DRAW.cfg lines"
+    IF NIO_OVC_N THEN CONFIG_save
+END SUB
+
+SUB NIO_ovc_add (id AS STRING, had0 AS INTEGER, v0 AS STRING, had1 AS INTEGER, v1 AS STRING)
+    NIO_OVC_N = NIO_OVC_N + 1
+    IF NIO_OVC_N > UBOUND(NIO_OVC_ID) THEN
+        REDIM _PRESERVE NIO_OVC_ID(NIO_OVC_N + 15) AS STRING
+        REDIM _PRESERVE NIO_OVC_HAD0(NIO_OVC_N + 15) AS INTEGER
+        REDIM _PRESERVE NIO_OVC_V0(NIO_OVC_N + 15) AS STRING
+        REDIM _PRESERVE NIO_OVC_HAD1(NIO_OVC_N + 15) AS INTEGER
+        REDIM _PRESERVE NIO_OVC_V1(NIO_OVC_N + 15) AS STRING
+    END IF
+    NIO_OVC_ID(NIO_OVC_N) = id
+    NIO_OVC_HAD0(NIO_OVC_N) = had0: NIO_OVC_V0(NIO_OVC_N) = v0
+    NIO_OVC_HAD1(NIO_OVC_N) = had1: NIO_OVC_V1(NIO_OVC_N) = v1
+END SUB
+
+
+''
+' A document is being made or opened (DRW_create_canvas_at_size, DRW_load, the
+' Aseprite / PSD loads): the picture that held a setup is closing, so its
+' options go back to what they were - each one the user has not changed since.
+' f = the file being opened ("" = a new document): the open picture's own file
+' again (Revert, opened twice) keeps the setup.
+SUB NIO_ovl_leave (f AS STRING)
+    IF NIO_OVL_ON = 0 _ORELSE NIO_OVL_HOLD > 0 THEN EXIT SUB
+    IF LEN(f) THEN
+        IF f = CURRENT_DRW_FILENAME$ _ORELSE f = CURRENT_FILENAME$ THEN EXIT SUB
+    END IF
+    NIO_ovl_end
+END SUB
+
+SUB NIO_ovl_end ()
+    DIM r AS NEWIMG_SPEC, i AS INTEGER, n AS INTEGER
+    IF NIO_OVL_ON = 0 THEN EXIT SUB
+    NIO_OVL_ON = FALSE ' (first: CONFIG_save writes what is live from here on)
+    r.opts = ""
+    FOR i = 1 TO NIO_OVL_N
+        IF NIO_OVL_WAS(i) <> NIO_OVL_NOW(i) _ANDALSO NIO_live$(NIO_OVL_KEY(i)) = NIO_OVL_NOW(i) THEN
+            NIO_set r, NIO_OVL_KEY(i), NIO_OVL_WAS(i): n = n + 1
+        END IF
+    NEXT i
+    NIO_OVL_N = 0: NIO_OVC_N = 0
+    _LOGINFO "NEW: the picture's setup ends -" + STR$(n) + " options put back"
+    IF n THEN NIO_apply r
+END SUB
+
+
+''
+' CONFIG_save, after writing f: while a picture holds a setup, each DRAW.cfg
+' line the setup changed and the user has not changed since gets the user's own
+' value back (a line the setup added is left out, one it took away comes back).
+SUB NIO_ovl_cfg_fix (f AS STRING)
+    DIM t AS STRING, outT AS STRING, ln AS STRING, sec AS STRING, k AS STRING, id AS STRING
+    DIM p AS LONG, e AS LONG, eq AS LONG, i AS INTEGER, fh AS INTEGER, nl AS STRING
+    IF NIO_OVL_ON = 0 _ORELSE NIO_OVL_CAPTURE _ORELSE NIO_OVC_N = 0 THEN EXIT SUB
+    IF _FILEEXISTS(f) = 0 THEN EXIT SUB
+    t = _READFILE$(f)
+    nl = CHR$(10): IF INSTR(t, CHR$(13) + CHR$(10)) THEN nl = CHR$(13) + CHR$(10)
+    REDIM seen(1 TO NIO_OVC_N) AS INTEGER
+    p = 1
+    DO WHILE p <= LEN(t)
+        e = INSTR(p, t, CHR$(10)): IF e = 0 THEN e = LEN(t) + 1
+        ln = MID$(t, p, e - p): p = e + 1
+        IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+        IF LEFT$(_TRIM$(ln), 1) = "[" THEN
+            outT = outT + NIO_ovc_missing$(sec, seen(), nl) ' (lines the setup took from the section ending here)
+            sec = UCASE$(_TRIM$(ln))
+        ELSE
+            eq = INSTR(ln, "=")
+            IF eq > 1 _ANDALSO LEFT$(_TRIM$(ln), 1) <> "#" THEN
+                k = UCASE$(_TRIM$(LEFT$(ln, eq - 1))): id = sec + "/" + k
+                FOR i = 1 TO NIO_OVC_N
+                    IF NIO_OVC_ID(i) = id THEN
+                        seen(i) = TRUE
+                        IF NIO_OVC_HAD1(i) _ANDALSO MID$(ln, eq + 1) = NIO_OVC_V1(i) THEN
+                            IF NIO_OVC_HAD0(i) THEN ln = LEFT$(ln, eq) + NIO_OVC_V0(i) ELSE ln = CHR$(0)
+                        END IF
+                        EXIT FOR
+                    END IF
+                NEXT i
+            END IF
+        END IF
+        IF ln <> CHR$(0) THEN outT = outT + ln + nl
+    LOOP
+    outT = outT + NIO_ovc_missing$(sec, seen(), nl)
+    fh = FREEFILE
+    OPEN f FOR OUTPUT AS #fh
+    PRINT #fh, outT;
+    CLOSE #fh
+END SUB
+
+' The lines of section sec the setup took away that are still away (not seen).
+FUNCTION NIO_ovc_missing$ (sec AS STRING, seen() AS INTEGER, nl AS STRING)
+    DIM i AS INTEGER, r AS STRING, sl AS LONG
+    FOR i = 1 TO NIO_OVC_N
+        IF seen(i) = 0 _ANDALSO NIO_OVC_HAD0(i) _ANDALSO NIO_OVC_HAD1(i) = 0 THEN
+            sl = INSTR(NIO_OVC_ID(i), "/")
+            IF LEFT$(NIO_OVC_ID(i), sl - 1) = sec THEN r = r + MID$(NIO_OVC_ID(i), sl + 1) + "=" + NIO_OVC_V0(i) + nl: seen(i) = TRUE
+        END IF
+    NEXT i
+    NIO_ovc_missing$ = r
+END FUNCTION
+
+
+''
+' DRAW.cfg as CONFIG_save would write it now (a scratch copy in the cache).
+FUNCTION NIO_cfg_text$ ()
+    DIM keep AS STRING, f AS STRING
+    keep = CONFIG_FILE_PATH$
+    f = PATHS_cache$("new-image-cfg-capture.tmp")
+    NIO_OVL_CAPTURE = TRUE
+    CONFIG_FILE_PATH$ = f
+    CONFIG_save
+    CONFIG_FILE_PATH$ = keep
+    NIO_OVL_CAPTURE = FALSE
+    IF _FILEEXISTS(f) THEN
+        NIO_cfg_text$ = _READFILE$(f)
+        KILL f
+    END IF
+END FUNCTION
+
+''
+' DRAW.cfg text as LF + "SECTION/KEY=VALUE" lines (no comments, blanks or headers).
+FUNCTION NIO_cfg_norm$ (t AS STRING)
+    DIM r AS STRING, ln AS STRING, sec AS STRING, p AS LONG, e AS LONG, eq AS LONG
+    p = 1
+    DO WHILE p <= LEN(t)
+        e = INSTR(p, t, CHR$(10)): IF e = 0 THEN e = LEN(t) + 1
+        ln = MID$(t, p, e - p): p = e + 1
+        IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+        IF LEFT$(_TRIM$(ln), 1) = "[" THEN
+            sec = UCASE$(_TRIM$(ln))
+        ELSE
+            eq = INSTR(ln, "=")
+            IF eq > 1 _ANDALSO LEFT$(_TRIM$(ln), 1) <> "#" THEN r = r + CHR$(10) + sec + "/" + UCASE$(_TRIM$(LEFT$(ln, eq - 1))) + "=" + MID$(ln, eq + 1)
+        END IF
+    LOOP
+    NIO_cfg_norm$ = r
+END FUNCTION
+
+' Line id's value in a NIO_cfg_norm$ text b (found: it has one).
+FUNCTION NIO_cfg_get$ (b AS STRING, id AS STRING, found AS INTEGER)
+    DIM p AS LONG, e AS LONG, u AS STRING
+    found = FALSE
+    u = CHR$(10) + id + "="
+    p = INSTR(b, u)
+    IF p = 0 THEN EXIT FUNCTION
+    p = p + LEN(u)
+    e = INSTR(p, b, CHR$(10)): IF e = 0 THEN e = LEN(b) + 1
+    found = TRUE
+    NIO_cfg_get$ = MID$(b, p, e - p)
+END FUNCTION

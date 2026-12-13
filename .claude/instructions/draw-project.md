@@ -2,7 +2,7 @@
 
 **Always start sessions with `#qb64pe`** to activate the QB64-PE MCP server.
 
-**Project**: DRAW is a pixel art editor in QB64-PE by grymmjack (Rick Christy). Unique feature: exports artwork as QB64 source code. Build: `qb64pe -w -x -o DRAW.run DRAW.BAS`. Version: `APP_VERSION$` in `_COMMON.BI`.
+**Project**: DRAW is an art editor in QB64-PE by grymmjack (Rick Christy). Unique feature: exports artwork as QB64 source code. Build: `qb64pe -w -x -o DRAW.run DRAW.BAS`. Version: `APP_VERSION$` in `_COMMON.BI`.
 
 ---
 

@@ -67,6 +67,10 @@ ni_open() { # Ctrl+N, then wait for the dialog's first dump (a heavy font can ma
     for t in 1 2 3 4 5 6 7 8 9 10 11 12; do ni_read; [[ "$NI_OPEN" == 1 ]] && break; wait_for 0.5 "dialog dump"; done
     wait_for 0.2 "settle"; ni_read
 }
+ni_closed() { # after an accepting click: wait (up to 6 s) for the closing dump - the
+    # dialog makes the document before it writes it, slow under a full run's load
+    local t; for t in $(seq 1 24); do ni_read; [[ "$NI_OPEN" != 1 ]] && break; wait_for 0.25 "closing"; done
+}
 doc_read() {
     { hover 300 250; wait_for 0.15 "render"; hover 303 251; wait_for 0.25 "render"; } >&2
     read -r _ D_W D_H _ <<< "$(grep -m1 '^CANVAS ' "$DK_DUMP")"
@@ -175,7 +179,10 @@ ni_xy BG; right_click "$NX" "$NY"; wait_for 0.3 "right-click BG"; ni_read
 # right-click on the picker is its Scale menu, after which it opens again at
 # the new Scale; Enter there = OK (white: the colour a clear BG starts from)
 MD="$DK_DUMP.modal"; rm -f "$MD"
-ni_xy BG; click "$NX" "$NY"; wait_for 1.5 "the picker"
+ni_xy BG; click "$NX" "$NY"; wait_for 0.6 "the palette's chips"
+# (R4-99: a palette in the dialog - CURRENT here - opens its chips first; MORE... is the picker)
+grep -q '^NEWIMGK 1 BG ' "$NI_F" && pass "click BG COLOR: the palette's chips" || fail "no chips: $(grep -m1 '^NEWIMGK ' "$NI_F")"
+ni_xy MORE; click "$NX" "$NY"; wait_for 1.5 "MORE...: the picker"
 grep -q '^MODAL picker ' "$MD" && pass "click BG COLOR: the picker opens ($(head -1 "$MD"))" || fail "no picker: $(cat "$MD" 2>/dev/null)"
 right_click $(( VP_W / 2 )) $(( VP_H / 2 )); wait_for 1.0 "the picker's menu"
 grep -q '^MODAL pickmenu ' "$MD" && grep -q '^ROW 101 ' "$MD" && pass "right-click the picker: its Scale menu" || fail "no menu: $(cat "$MD" 2>/dev/null)"
@@ -191,7 +198,7 @@ ni_click OK; doc_read
 # --- double-click a tile makes the image at once; the close X cancels ---
 # (the document behind is the 8 x 8 one at 3200% - New zooms to fit: settle on
 # the tile first, a slow first dialog frame can drop one of the 60 ms presses)
-ni_open; ni_xy TILE6; hover "$NX" "$NY"; wait_for 0.5 "settle"; double_click "$NX" "$NY"; wait_for 0.8 "double-click"; ni_read; doc_read
+ni_open; ni_xy TILE6; hover "$NX" "$NY"; wait_for 0.5 "settle"; double_click "$NX" "$NY"; wait_for 0.8 "double-click"; ni_closed; doc_read
 [[ "$NI_OPEN $NI_RES $D_W $D_H" == "0 1 320 240" ]] && pass "double-click 320 x 240: made at once" || fail "dbl: $(ni_s) / $(doc_s)"
 ni_open; ni_click TILE1; ni_click CLOSE; doc_read
 [[ "$NI_OPEN $NI_RES $D_W $D_H" == "0 0 320 240" ]] && pass "the close X cancels" || fail "close: $(ni_s) / $(doc_s)"
@@ -296,7 +303,7 @@ I=$(nt_idx "ZX SPECTRUM"); nt_show "${I:-0}"; ni_click "LT${I:-0}"; nx_read
     && pass "ZX SPECTRUM: 256 x 192, 1X1, an 8 x 8 grid shown" || fail "zx: px $NX_PX show $NX_SHOW pal [$NX_PAL] $(ni_s)"
 I=$(nt_idx "TIC-80"); nt_show "${I:-0}"; nt_read; [[ "$NT_SCROLL" == "$NT_MAX" ]] && pass "the wheel scrolls to the last row ($NT_SCROLL)" || fail "scroll $NT_SCROLL / $NT_MAX"
 screenshot "new-image-systems-end"
-ni_xy "LT${I:-0}"; double_click "$NX" "$NY"; wait_for 0.9 "double-click TIC-80"; ni_read
+ni_xy "LT${I:-0}"; double_click "$NX" "$NY"; wait_for 0.9 "double-click TIC-80"; ni_closed
 for t in 1 2 3 4 5 6; do [[ "$NI_OPEN" == 0 ]] && break; wait_for 0.5 "dialog closing"; ni_read; done
 doc_read; nd_read
 [[ "$NI_OPEN $NI_RES $D_W $D_H" == "0 1 240 136" && "$ND_PAL" == "TIC-80 (16).GPL" ]] \

@@ -72,7 +72,7 @@ tm_ctl 1 && { click "$CX" "$CY"; wait_for 0.6 "TEXTMODE on"; dk_park; dk_settle;
 dd_pick 2 1 # KIND: ANSI
 read -r _ CR_X CR_Y _ <<< "$(grep -m1 '^CANVR ' "$DK_DUMP")"
 click $(( CR_X + 1 )) $(( CR_Y + 1 )); wait_for 0.8 "an ANSI layer"
-type_text "X"; wait_for 0.4 "an X in cell 0, 0 (a blank layer is dropped when editing ends)"
+type_text "X"; wait_for 0.4 "an X in cell 0, 0 (a glyph: the ## check below)"
 key Escape; wait_for 0.5 "done editing"
 key r; wait_for 0.6 "Rect tool"; dk_park; dk_settle; geo
 info "grid ${HG_COLS}x$HG_ROWS cells of ${HG_CW}x$HG_CH at $HG_X0,$HG_Y0; canvas ${CAN_W}x$CAN_H on screen at $CV_X,$CV_Y ${CV_W}x$CV_H"
@@ -199,7 +199,7 @@ M1=$(( M0 + 1 )); M5=$(( M0 + 5 )); M8=$(( M0 + 8 ))
 hxy "$M0" 17; mouse_down "$VX" "$VY"; sleep 0.2
 for (( x = M1; x <= M8; x++ )); do hxy "$x" 17; hover "$VX" "$VY"; sleep 0.12; done
 sleep 0.4; dk_settle; screenshot "halfblock-mypaint-held"
-MLIVE=$(hb_run "$M1" "$M5" 17)
+for (( i = 0; i < 6; i++ )); do MLIVE=$(hb_run "$M1" "$M5" 17); [[ "$MLIVE" =~ ^[0-9A-F]{5}$ ]] && break; sleep 0.2; dk_settle; done # (still held: MyPaint's last dabs can land a frame late in a busy batch)
 mouse_up; wait_for 0.6 "let go"; dk_park; dk_settle
 [[ "$MLIVE" =~ ^[0-9A-F]{5}$ ]] && pass "MyPaint, button still down: the stroke shows as halves already [$MLIVE] ($M1..$M5)" || fail "MyPaint live: [$MLIVE] while held ($M1..$M5)"
 MDONE=$(hb_run "$M1" "$M5" 17)

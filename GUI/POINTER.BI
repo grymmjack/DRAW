@@ -20,6 +20,8 @@ TYPE POINTER_OBJ
     PREV_DRAW_X          AS INTEGER        ' Previous frame pointer X (canvas coords) for dirty-rect
     PREV_DRAW_Y          AS INTEGER        ' Previous frame pointer Y (canvas coords) for dirty-rect
     DENIED_OVERLAY       AS INTEGER        ' TRUE = stamp CURSOR_DENIED_SMALL over the tool cursor this frame
+    CANVAS_X             AS INTEGER        ' where POINTER_build last found the pointer over the canvas, not chrome
+    CANVAS_Y             AS INTEGER        ' (viewport px; CANVAS_X -32768 = it was over chrome / not looked at)
     USING_SYSTEM_CURSOR  AS INTEGER        ' TRUE when OS system cursor is active this frame
     PREV_SYS_CURSOR      AS STRING * 24    ' Previous _MOUSESHOW string to skip redundant SDL calls
     PREV_HW_CURSOR_ID    AS INTEGER        ' Last cursor index set as an OS hardware cursor (-999 = none)

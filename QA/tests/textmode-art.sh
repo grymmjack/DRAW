@@ -273,7 +273,7 @@ cell_click 1 13; tkey shift+Right; tkey shift+Right; tkey alt+e
 tkey ctrl+z
 [[ "$(tr_row 13 | cut -c1-4)" == ".ABC" ]] && pass "... Ctrl+Z: back" || fail "undo alt+e: [$(tr_row 13 | cut -c1-4)]"
 cell_click 40 20 # (a plain click: no block - Escape with none would end editing)
-# the right-click menu (Rick 2026-12-07): without a block 22 rows, with one 36; its ERASE row = Alt+E
+# the right-click menu (Rick 2026-12-07): without a block 22 rows, with one 38 (+ STAMP: MULTI-COLOR / SINGLE COLOR, BLK-3); its ERASE row = Alt+E
 dmenu() { read -r _ DM_OPEN _ _ DM_X DM_Y DM_W DM_N <<< "$(grep -m1 '^DMENU ' "$DK_DUMP")"; }
 read -r MX MY <<< "$(cell_xy 40 20)"
 right_click $MX $MY; wait_for 0.5 "menu"; dk_park; dk_settle; dmenu
@@ -283,7 +283,7 @@ key Escape; wait_for 0.3 "menu closed"; dk_park; dk_settle; dmenu
 [[ "$DM_OPEN" == "0" ]] || fail "Esc left the menu open"
 cell_click 1 13; tkey shift+Right; tkey shift+Right
 right_click $MX $MY; wait_for 0.5 "menu"; dk_park; dk_settle; dmenu
-[[ "$DM_OPEN $DM_N" == "-1 36" ]] && pass "... with a block: its operations too (36 rows)" || fail "block menu: open $DM_OPEN rows $DM_N"
+[[ "$DM_OPEN $DM_N" == "-1 38" ]] && pass "... with a block: its operations too (38 rows)" || fail "block menu: open $DM_OPEN rows $DM_N"
 screenshot "textmode-menu-block"
 click $(( DM_X + DM_W / 2 )) $(( DM_Y + 102 )); wait_for 0.5 "ERASE"; dk_park; dk_settle; tm_read
 [[ "$(tr_row 13 | cut -c1-4)" == "...." ]] && pass "... its ERASE row erases the block" || fail "menu erase: [$(tr_row 13 | cut -c1-4)]"
@@ -319,7 +319,7 @@ K_A=$(tr_row 19 | cut -c1-3); tkey t; K_B=$(tr_row 19 | cut -c1-3); tkey u; K_C=
 [[ "$K_A $K_B $K_C $K_D" == "A.B AZB ZZZ A.B" ]] && pass "O over / T transparent / U under while it floats" || fail "blend: over [$K_A] T [$K_B] U [$K_C] O [$K_D]"
 tkey Return; cell_click 5 21; tkey ctrl+alt+v
 [[ "$(tfl | cut -d' ' -f1-2)" == "-1 -1" ]] && pass "Ctrl+Alt+V: pasted straight into a stamp" || fail "ctrl+alt+v: TMFL $(tfl)"
-tkey Escape; tkey Escape
+tkey Escape # (one: ending a stamp leaves nothing marked - a second Esc would end editing)
 
 # --- rotate / flip: Alt+X flip X, Alt+Y flip Y, Alt+R 90 degrees - the CP437 shapes too ---------
 cell_click 0 22; ttype "(/"; cell_click 0 22; tkey shift+Right; tkey alt+x

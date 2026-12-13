@@ -2012,9 +2012,13 @@ SUB CHARMAP_render ()
                 END IF
             END IF
             dw% = INT(gw% * fitS! + 0.5) : IF dw% < 1 THEN dw% = 1
-            dh% = INT(gh% * fitS! + 0.5) : IF dh% < 1 THEN dh% = 1
             gx% = cx% + (cw% - dw%) \ 2
+            ' Both edges from the font's own box (R4-108): the cached glyph is
+            ' cropped to its ink (gYoff, gh), and rounding its top and its height
+            ' apart put the bottoms of 'a' / 'c' and 'b' / 'd' a pixel apart at a
+            ' fractional zoom.
             gy% = cy% + INT(gYoff% * fitS! + 0.5)
+            dh% = cy% + INT((gYoff% + gh%) * fitS! + 0.5) - gy% : IF dh% < 1 THEN dh% = 1
             IF gx% < cx% THEN gx% = cx%
             IF gy% < cy% THEN gy% = cy%
 
@@ -2094,7 +2098,22 @@ SUB CHARMAP_render ()
                 IF srcX2% > gw% - 1 THEN srcX2% = gw% - 1
                 IF srcY2% > gh% - 1 THEN srcY2% = gh% - 1
 
-                IF vX1% <= vX2% AND vY1% <= vY2% AND srcX1% <= srcX2% AND srcY1% <= srcY2% THEN
+                ' Nearest neighbour at a fractional zoom: row by row, each font
+                ' row on the screen rows it owns in the font box - one stretched
+                ' blit has its own rounding per glyph, so a baseline came out 2px
+                ' thick in one glyph and 3px in the next (R4-108).
+                DIM rowR AS INTEGER, rowT AS INTEGER, rowB AS INTEGER
+                IF gSrc& = CHARMAP_GLYPH(idx%) _ANDALSO ABS(fitS! - INT(fitS! + 0.5)) > 0.001 THEN
+                    IF vX1% <= vX2% AND srcX1% <= srcX2% THEN
+                        FOR rowR% = 0 TO gh% - 1
+                            rowT% = cy% + INT((gYoff% + rowR%) * fitS! + 0.5)
+                            rowB% = cy% + INT((gYoff% + rowR% + 1) * fitS! + 0.5) - 1
+                            IF rowT% < clipY1% THEN rowT% = clipY1%
+                            IF rowB% > clipY2% THEN rowB% = clipY2%
+                            IF rowT% <= rowB% THEN _PUTIMAGE (vX1%, rowT%)-(vX2%, rowB%), glyphDest&, oldDest&, (srcX1%, rowR%)-(srcX2%, rowR%)
+                        NEXT rowR%
+                    END IF
+                ELSEIF vX1% <= vX2% AND vY1% <= vY2% AND srcX1% <= srcX2% AND srcY1% <= srcY2% THEN
                     _PUTIMAGE (vX1%, vY1%)-(vX2%, vY2%), glyphDest&, oldDest&, (srcX1%, srcY1%)-(srcX2%, srcY2%)
                 END IF
                 IF gdOwned% THEN SAFE_FREEIMAGE glyphDest&   ' (CBF and smooth glyphs blit the cache image itself — never free it here)

@@ -1,4 +1,4 @@
-# DRAW - Pixel Art Editor
+# DRAW - Art Editor
 # Makefile generated from .vscode/tasks.json
 #
 # Usage:

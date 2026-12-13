@@ -473,7 +473,7 @@ TYPE DRAW_CONFIG
     PREVIEW_PAN_Y                   AS SINGLE         ' Independent preview pan Y (canvas pixels)
     PREVIEW_MODE                    AS INTEGER        ' 0 = Follow, 1 = Floating Image
     PREVIEW_COLOR_PICK              AS INTEGER        ' TRUE = allow color picking from preview
-    PREVIEW_AA                      AS INTEGER        ' TRUE = zoomed out, the Preview averages the pixels it shrinks (smooth), not nearest-neighbour
+    PREVIEW_AA                      AS INTEGER        ' TRUE = zoomed out or at an in-between zoom (132%), the Preview averages the pixels (smooth), not nearest-neighbour
     PREVIEW_VIEW_BOX                AS INTEGER        ' TRUE = the Preview outlines the part of the canvas the canvas view shows (THEME PREVIEW_VIEW_OUTLINE)
     PREVIEW_FILL                    AS INTEGER        ' what shows through transparency: 0 checks, 1 black, 2 white, 3 PREVIEW_FILL_COLOR
     PREVIEW_FILL_COLOR              AS _UNSIGNED LONG ' PREVIEW_FILL 3's colour
@@ -677,6 +677,22 @@ TYPE DRAW_CONFIG
     TEXTMODE_CHAR_GRID              AS INTEGER        ' ... the character grid shown
     TEXTMODE_CHAR_SNAP              AS INTEGER        ' ... turns snapping to it on
     TEXTMODE_ALT_FKEYS              AS INTEGER        ' F-key sets on Ctrl+Alt+Shift+F1-F12 (FALSE: Alt+ / Ctrl+F1-F12)
+    TEXTMODE_STAMP_SINGLE           AS INTEGER        ' a stamp in DRAW's FG / BG (TEXTMODE_STAMP_COLORS=SINGLE; FALSE: MULTI, the block's own)
+    TEXTMODE_EXPORT_VISIBLE         AS INTEGER        ' EXPORT / Save as text art writes every visible TEXTMODE layer stacked (FALSE: the current layer)
+    TEXTMODE_PANEL                  AS INTEGER        ' TRUE = View > TEXTMODE: the panel shows with a TEXTMODE layer (GUI/TEXTMODE-PANEL)
+    TEXTMODE_PANEL_SCALE            AS SINGLE         ' its own Scale (0 = the UI Scale)
+    TEXTMODE_PANEL_OPEN             AS STRING         ' its open sections: GRID,COLORS,KEYS,BLOCK,TAKE,FILE (comma joined; NONE = all closed)
+    ANSIMATION_FORMAT               AS STRING         ' ANIM > EXPORT > ANSIMATION...: ANS / CAST / BAS
+    ANSIMATION_BAUD                 AS LONG           ' ... .ans padded to this modem speed (0 = no padding)
+    ANSIMATION_HIDE_CURSOR          AS INTEGER        ' ... ESC[?25l while it plays (modern viewers)
+    ANSIMATION_LOOP                 AS INTEGER        ' ... the .bas player loops (FALSE: plays once)
+    TAKE_CURSOR_MOVES               AS INTEGER        ' RECORD TAKE (TEXTMODE): a cursor move that changes nothing is in the take too
+    TAKE_IDLE_CAP                   AS SINGLE         ' ... EXPORT TAKE's CAPPED timing shortens a pause to this many seconds (0 = never)
+    TAKE_TIMING                     AS STRING         ' ... EXPORT TAKE's timing: REAL / CAPPED / EVEN
+    TAKE_EVEN                       AS SINGLE         ' ... EVEN: seconds a change
+    TAKE_SPEED                      AS SINGLE         ' ... played this many times as fast
+    TAKE_FPS                        AS INTEGER        ' ... ticks a second (changes in one tick are one frame)
+    TAKE_MAX_KB                     AS LONG           ' ... the most a take keeps (its start + changes); full = recording stops
     TEXTMODE_9PX                    AS INTEGER        ' ... ASCII / ANSI layers 9 px cells (FALSE 8 px)
     TEXTMODE_ANSI_FG                AS INTEGER        ' a new ASCII / ANSI layer's FG / BG (EGA colours 0-15, VGA order; -1 keep DRAW's)
     TEXTMODE_ANSI_BG                AS INTEGER

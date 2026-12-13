@@ -31,7 +31,7 @@ FUNCTION TEXT_LAYER_alloc% ()
             TEXT_LAYER_DATA(i%).outlineCharCount = 0
             TEXT_LAYER_DATA(i%).shadowCharCount  = 0
             TL_LINE_BREAK(i%, 0)                 = 0     ' First line starts at char 0
-            TM_img_free i%: TM_off i%                    ' a plain text layer until made TEXTMODE
+            TM_img_free i%: TM_off i%: TM_take_clear i% ' a plain text layer until made TEXTMODE
             TEXT_LAYER_alloc%                    = i%
             EXIT FUNCTION
         END IF
@@ -47,7 +47,7 @@ SUB TEXT_LAYER_free (idx%)
     IF idx% < 1 OR idx% > TEXT_LAYER_POOL_SIZE THEN EXIT SUB
     IF NOT TEXT_LAYER_DATA(idx%).used THEN EXIT SUB
 
-    TM_img_free idx%: TM_off idx% ' no longer a TEXTMODE grid
+    TM_img_free idx%: TM_off idx%: TM_take_clear idx% ' no longer a TEXTMODE grid (nor a take)
     TEXT_LAYER_DATA(idx%).used             = FALSE
     TEXT_LAYER_DATA(idx%).charCount        = 0
     TEXT_LAYER_DATA(idx%).lineCount        = 0
@@ -379,6 +379,65 @@ END SUB
 
 
 ''
+' Before a printed glyph pass: the EMPTY pixels (alpha 0) in the box take col's RGB, still
+' alpha 0. QB64 blends a glyph's antialiased edge with the RGB under it, and an empty pixel
+' is black - the edges of text on a transparent layer came out dark (a red "O" in DejaVu
+' Sans: 122 of its 126 soft edge pixels darker than red; 0 with the box tinted). The box
+' is remembered; TL_tint_reset puts the pixels still empty back to 0 after the render.
+'
+SUB TL_tint_clear (img AS LONG, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, col AS _UNSIGNED LONG)
+    DIM m AS _MEM, x AS LONG, y AS LONG, w AS LONG, h AS LONG, o AS _OFFSET, v AS _UNSIGNED LONG, rgb AS _UNSIGNED LONG
+    IF img >= -1 THEN EXIT SUB
+    w = _WIDTH(img): h = _HEIGHT(img)
+    IF x1 < 0 THEN x1 = 0
+    IF y1 < 0 THEN y1 = 0
+    IF x2 > w - 1 THEN x2 = w - 1
+    IF y2 > h - 1 THEN y2 = h - 1
+    IF x2 < x1 _ORELSE y2 < y1 THEN EXIT SUB
+    rgb = col AND &HFFFFFF~&
+    m = _MEMIMAGE(img)
+    FOR y = y1 TO y2
+        o = m.OFFSET + (y * w + x1) * 4
+        FOR x = x1 TO x2
+            v = _MEMGET(m, o, _UNSIGNED LONG)
+            IF (v AND &HFF000000~&) = 0 THEN _MEMPUT m, o, rgb
+            o = o + 4
+        NEXT x
+    NEXT y
+    _MEMFREE m
+    IF TL_TINT_X2 < TL_TINT_X1 THEN
+        TL_TINT_X1 = x1: TL_TINT_Y1 = y1: TL_TINT_X2 = x2: TL_TINT_Y2 = y2
+    ELSE
+        IF x1 < TL_TINT_X1 THEN TL_TINT_X1 = x1
+        IF y1 < TL_TINT_Y1 THEN TL_TINT_Y1 = y1
+        IF x2 > TL_TINT_X2 THEN TL_TINT_X2 = x2
+        IF y2 > TL_TINT_Y2 THEN TL_TINT_Y2 = y2
+    END IF
+END SUB
+
+''
+' After a render: the pixels TL_tint_clear coloured that stayed empty are plain 0 again
+' (code that looks for an empty pixel compares with 0).
+'
+SUB TL_tint_reset (img AS LONG)
+    DIM m AS _MEM, x AS LONG, y AS LONG, w AS LONG, o AS _OFFSET, v AS _UNSIGNED LONG
+    IF TL_TINT_X2 < TL_TINT_X1 _ORELSE img >= -1 THEN TL_TINT_X1 = 0: TL_TINT_X2 = -1: EXIT SUB
+    w = _WIDTH(img)
+    IF TL_TINT_X2 > w - 1 _ORELSE TL_TINT_Y2 > _HEIGHT(img) - 1 THEN TL_TINT_X1 = 0: TL_TINT_X2 = -1: EXIT SUB
+    m = _MEMIMAGE(img)
+    FOR y = TL_TINT_Y1 TO TL_TINT_Y2
+        o = m.OFFSET + (y * w + TL_TINT_X1) * 4
+        FOR x = TL_TINT_X1 TO TL_TINT_X2
+            v = _MEMGET(m, o, _UNSIGNED LONG)
+            IF v <> 0 _ANDALSO (v AND &HFF000000~&) = 0 THEN _MEMPUT m, o, 0 AS _UNSIGNED LONG
+            o = o + 4
+        NEXT x
+    NEXT y
+    _MEMFREE m
+    TL_TINT_X1 = 0: TL_TINT_X2 = -1
+END SUB
+
+''
 ' Render rich text to a destination image buffer.
 ' Handles per-char font, size, color, bold/italic synthesis, underline, strikethrough,
 ' kerning offsets, baseline shifts, and per-line leading.
@@ -405,6 +464,7 @@ SUB TEXT_LAYER_render (idx%, destImg&, apOffX%, apOffY%)
     clrMem = _MEMIMAGE(destImg&)
     _MEMFILL clrMem, clrMem.OFFSET, clrMem.SIZE, 0 AS _UNSIGNED LONG
     _MEMFREE clrMem
+    TL_TINT_X1 = 0: TL_TINT_X2 = -1 ' (no glyph box tinted yet: TL_tint_clear)
 
     ' A TEXTMODE layer is its cell grid (TOOLS/TEXTMODE-EDIT.BM)
     IF TM_ok%(idx%) THEN TM_render idx%, destImg&, apOffX%, apOffY%: _DEST oldDest&: EXIT SUB
@@ -422,6 +482,7 @@ SUB TEXT_LAYER_render (idx%, destImg&, apOffX%, apOffY%)
     DIM fHandle AS LONG
     DIM charW   AS INTEGER
     DIM charH   AS INTEGER
+    DIM tlMg    AS INTEGER ' margin round a glyph's cell for TL_tint_clear (overhang)
     DIM leading AS INTEGER
 
     ' --- Alignment pre-walk: compute per-line widths for L/C/R offset ---
@@ -597,9 +658,10 @@ SUB TEXT_LAYER_render (idx%, destImg&, apOffX%, apOffY%)
             END IF
         END IF
 
+        tlMg% = 2 + charH% \ 4 + fauxItalicShear%
         ' Draw background color if not transparent — extend by 1px for faux bold
         IF _ALPHA32(bgColor~&) > 0 THEN
-            LINE (drawX%, drawY%)-(drawX% + charW% - 1 + fauxBoldAdv%, drawY% + charH% - 1), bgColor~&, BF
+            PAINT_put_box drawX%, drawY%, drawX% + charW% - 1 + fauxBoldAdv%, drawY% + charH% - 1, bgColor~&, destImg& ' (a soft BG in straight alpha)
         END IF
 
         ' --- Shadow pass (drawn first, behind outline and glyph) ---
@@ -621,6 +683,7 @@ SUB TEXT_LAYER_render (idx%, destImg&, apOffX%, apOffY%)
                 COLOR shdColor~&
                 _PRINTMODE _KEEPBACKGROUND
                 _CONTROLCHR OFF
+                TL_tint_clear destImg&, shdX% - tlMg%, shdY% - tlMg%, shdX% + charW% + fauxBoldAdv% + tlMg%, shdY% + charH% + tlMg%, shdColor~&
                 IF isBuiltInFont% THEN
                     _PRINTSTRING (shdX%, shdY%), ch$
                     IF fauxBoldAdv% THEN _PRINTSTRING (shdX% + 1, shdY%), ch$
@@ -669,6 +732,7 @@ SUB TEXT_LAYER_render (idx%, destImg&, apOffX%, apOffY%)
                 COLOR outColor~&
                 _PRINTMODE _KEEPBACKGROUND
                 _CONTROLCHR OFF
+                TL_tint_clear destImg&, drawX% - outSize% - tlMg%, drawY% - outSize% - tlMg%, drawX% + charW% + fauxBoldAdv% + outSize% + tlMg%, drawY% + charH% + outSize% + tlMg%, outColor~&
                 IF outSize% = 1 THEN
                     _PRINTSTRING (drawX% - 1, drawY%), ch$
                     _PRINTSTRING (drawX% + 1, drawY%), ch$
@@ -697,6 +761,7 @@ SUB TEXT_LAYER_render (idx%, destImg&, apOffX%, apOffY%)
                 COLOR outColor~&
                 _PRINTMODE _KEEPBACKGROUND
                 _CONTROLCHR OFF
+                TL_tint_clear destImg&, drawX% - outSize% - tlMg%, drawY% - outSize% - tlMg%, drawX% + charW% + fauxBoldAdv% + outSize% + tlMg%, drawY% + charH% + outSize% + tlMg%, outColor~&
                 IF outSize% = 1 THEN
                     _UPRINTSTRING (drawX% - 1, drawY%), ch$
                     _UPRINTSTRING (drawX% + 1, drawY%), ch$
@@ -742,7 +807,7 @@ SUB TEXT_LAYER_render (idx%, destImg&, apOffX%, apOffY%)
                 DIM fiSaveSrc AS LONG
                 fiSaveSrc& = _SOURCE
                 _DEST fiTmp&
-                CLS , _RGBA32(0, 0, 0, 0)
+                CLS , fgColor~& AND &HFFFFFF~& ' (empty, in the glyph's colour: its soft edges blend toward it, not black)
                 _FONT fHandle&
                 COLOR fgColor~&
                 _PRINTMODE _KEEPBACKGROUND
@@ -786,7 +851,7 @@ SUB TEXT_LAYER_render (idx%, destImg&, apOffX%, apOffY%)
                                 IF fiFgTrans% THEN
                                     PSET (fiFX%, fiFY%), _RGBA32(0, 0, 0, 0)
                                 ELSE
-                                    PSET (fiFX%, fiFY%), fiPC~&
+                                    PAINT_put_px fiFX%, fiFY%, fiPC~&, destImg& ' (straight alpha: a blended PSET darkens a soft pixel)
                                 END IF
                             END IF
                         END IF
@@ -810,6 +875,7 @@ SUB TEXT_LAYER_render (idx%, destImg&, apOffX%, apOffY%)
             COLOR fgColor~&
             _PRINTMODE _KEEPBACKGROUND
             _CONTROLCHR OFF
+            IF NOT fgTransparent% THEN TL_tint_clear destImg&, drawX% - tlMg%, drawY% - tlMg%, drawX% + charW% + fauxBoldAdv% + tlMg%, drawY% + charH% + tlMg%, fgColor~&
             IF isBuiltInFont% THEN
                 _PRINTSTRING (drawX%, drawY%), ch$
                 IF fauxBoldAdv% THEN _PRINTSTRING (drawX% + 1, drawY%), ch$
@@ -833,19 +899,20 @@ SUB TEXT_LAYER_render (idx%, destImg&, apOffX%, apOffY%)
             DIM ulY AS INTEGER
             ulY% = drawY% + charH% - 1 - decoThick%
             IF ulY% < drawY% THEN ulY% = drawY%
-            LINE (drawX%, ulY%)-(drawX% + charW% - 1 + fauxBoldAdv%, ulY% + decoThick% - 1), fgColor~&, BF
+            PAINT_put_box drawX%, ulY%, drawX% + charW% - 1 + fauxBoldAdv%, ulY% + decoThick% - 1, fgColor~&, destImg&
         END IF
 
         ' Strikethrough — centered on the mid-line; extend by 1px for faux bold
         IF TL_STRIKE(idx%, c%) THEN
             DIM midY AS INTEGER
             midY% = drawY% + charH% \ 2 - decoThick% \ 2
-            LINE (drawX%, midY%)-(drawX% + charW% - 1 + fauxBoldAdv%, midY% + decoThick% - 1), fgColor~&, BF
+            PAINT_put_box drawX%, midY%, drawX% + charW% - 1 + fauxBoldAdv%, midY% + decoThick% - 1, fgColor~&, destImg&
         END IF
 
         curX% = curX% + charW% + TL_KERN(idx%, c%) + fauxBoldAdv%
     NEXT c%
 
+    TL_tint_reset destImg&
     _DEST oldDest&
 END SUB
 
@@ -1731,6 +1798,11 @@ SUB TEXT_LAYER_copy_data (srcIdx%, destIdx%)
     TEXT_LAYER_DATA(destIdx%).outlineCharCount = olCount%
     TEXT_LAYER_DATA(destIdx%).shadowCharCount  = shCount%
 
+    ' A TEXTMODE layer's grid goes with it (R4-101: a duplicate was a plain, empty
+    ' text layer - TM_copy_slot was written for this and never called)
+    TM_img_free destIdx%
+    TM_copy_slot srcIdx%, destIdx%
+    TM_changed destIdx%, 0, 0, 0, 0, TRUE
     TEXT_LAYER_DATA(destIdx%).dirty = TRUE
 END SUB
 

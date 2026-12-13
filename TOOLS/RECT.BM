@@ -20,6 +20,8 @@ $INCLUDEONCE
 SUB RECT_draw_clipped_outline (x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS INTEGER, col AS _UNSIGNED LONG)
     DIM minX AS INTEGER, maxX AS INTEGER, minY AS INTEGER, maxY AS INTEGER
     DIM x    AS INTEGER, y AS INTEGER
+    DIM apX  AS INTEGER, apY AS INTEGER ' APRON (gotcha #14): canvas (x, y) is buffer (x + apX, y + apY)
+    RECT_apron apX%, apY%
     
     minX% = x1%: maxX% = x2%
     IF minX% > maxX% THEN SWAP minX%, maxX%
@@ -28,14 +30,14 @@ SUB RECT_draw_clipped_outline (x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 A
     
     ' Draw top and bottom edges
     FOR x% = minX% TO maxX%
-        IF SELECTION_touches%(x%, minY%) _ANDALSO OPACITY_LOCK_allows_draw%(x%, minY%) THEN SEL_put_px x%, minY%, x%, minY%, DRAWER_resolve_paint_color~&(x%, minY%, col~&)
-        IF SELECTION_touches%(x%, maxY%) _ANDALSO OPACITY_LOCK_allows_draw%(x%, maxY%) THEN SEL_put_px x%, maxY%, x%, maxY%, DRAWER_resolve_paint_color~&(x%, maxY%, col~&)
+        IF SELECTION_touches%(x%, minY%) _ANDALSO OPACITY_LOCK_allows_draw%(x%, minY%) THEN SEL_put_px x%, minY%, x% + apX%, minY% + apY%, DRAWER_resolve_paint_color~&(x%, minY%, col~&)
+        IF SELECTION_touches%(x%, maxY%) _ANDALSO OPACITY_LOCK_allows_draw%(x%, maxY%) THEN SEL_put_px x%, maxY%, x% + apX%, maxY% + apY%, DRAWER_resolve_paint_color~&(x%, maxY%, col~&)
     NEXT x%
     
     ' Draw left and right edges (skip corners already drawn)
     FOR y% = minY% + 1 TO maxY% - 1
-        IF SELECTION_touches%(minX%, y%) _ANDALSO OPACITY_LOCK_allows_draw%(minX%, y%) THEN SEL_put_px minX%, y%, minX%, y%, DRAWER_resolve_paint_color~&(minX%, y%, col~&)
-        IF SELECTION_touches%(maxX%, y%) _ANDALSO OPACITY_LOCK_allows_draw%(maxX%, y%) THEN SEL_put_px maxX%, y%, maxX%, y%, DRAWER_resolve_paint_color~&(maxX%, y%, col~&)
+        IF SELECTION_touches%(minX%, y%) _ANDALSO OPACITY_LOCK_allows_draw%(minX%, y%) THEN SEL_put_px minX%, y%, minX% + apX%, y% + apY%, DRAWER_resolve_paint_color~&(minX%, y%, col~&)
+        IF SELECTION_touches%(maxX%, y%) _ANDALSO OPACITY_LOCK_allows_draw%(maxX%, y%) THEN SEL_put_px maxX%, y%, maxX% + apX%, y% + apY%, DRAWER_resolve_paint_color~&(maxX%, y%, col~&)
     NEXT y%
 END SUB
 
@@ -52,6 +54,8 @@ SUB RECT_draw_clipped_filled (x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS
     DIM minX AS INTEGER, maxX AS INTEGER, minY AS INTEGER, maxY AS INTEGER
     DIM x    AS INTEGER, y AS INTEGER
     DIM rc   AS _UNSIGNED LONG
+    DIM apX  AS INTEGER, apY AS INTEGER ' APRON (gotcha #14)
+    RECT_apron apX%, apY%
     
     minX% = x1%: maxX% = x2%
     IF minX% > maxX% THEN SWAP minX%, maxX%
@@ -62,10 +66,21 @@ SUB RECT_draw_clipped_filled (x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS
         FOR x% = minX% TO maxX%
             IF SELECTION_touches%(x%, y%) _ANDALSO OPACITY_LOCK_allows_draw%(x%, y%) THEN
                 rc~& = DRAWER_resolve_paint_color~&(x%, y%, col~&)
-                IF _ALPHA32(rc~&) > 0 THEN SEL_put_px x%, y%, x%, y%, rc~&
+                IF _ALPHA32(rc~&) > 0 THEN SEL_put_px x%, y%, x% + apX%, y% + apY%, rc~&
             END IF
         NEXT x%
     NEXT y%
+END SUB
+
+''
+' The current layer's apron (gotcha #14): a promoted layer's buffer pixel for canvas
+' (x, y) is (x + apX, y + apY). 0, 0 when there is none.
+'
+SUB RECT_apron (apX AS INTEGER, apY AS INTEGER)
+    apX% = 0: apY% = 0
+    IF CURRENT_LAYER% < 1 _ORELSE CURRENT_LAYER% > MAX_LAYERS THEN EXIT SUB
+    apX% = LAYERS(CURRENT_LAYER%).apronW%
+    apY% = LAYERS(CURRENT_LAYER%).apronH%
 END SUB
 
 ''
@@ -129,5 +144,13 @@ SUB RECT_division_line (x0 AS INTEGER, y0 AS INTEGER, x1 AS INTEGER, y1 AS INTEG
     IF LINE_modifier_brushed%(x0%, y0%, x1%, y1%, col~&) THEN EXIT SUB
     DIM apX AS INTEGER, apY AS INTEGER
     IF CURRENT_LAYER% >= 1 _ANDALSO CURRENT_LAYER% <= MAX_LAYERS THEN apX% = LAYERS(CURRENT_LAYER%).apronW%: apY% = LAYERS(CURRENT_LAYER%).apronH%
-    LINE (x0% + apX%, y0% + apY%)-(x1% + apX%, y1% + apY%), PAINT_apply_opacity~&(col~&)
+    DIM c AS _UNSIGNED LONG
+    c = PAINT_apply_opacity~&(col~&)
+    IF PAINT_soft%(c) THEN ' a see-through colour: per pixel in straight alpha (a blended LINE darkens it)
+        LINE_OX = apX%: LINE_OY = apY%
+        LINE_draw_resolved x0%, y0%, x1%, y1%, c
+        LINE_OX = 0: LINE_OY = 0
+    ELSE
+        LINE (x0% + apX%, y0% + apY%)-(x1% + apX%, y1% + apY%), c
+    END IF
 END SUB

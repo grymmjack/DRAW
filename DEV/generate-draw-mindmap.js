@@ -1149,7 +1149,7 @@ const featureTree = [
 
 // Step 1: Prepare sheet definitions — overview + one per branch
 const sheetDefs = [
-    { s: 'Overview', t: 'DRAW \u2014 Pixel Art Editor v0.31.0' },
+    { s: 'Overview', t: 'DRAW \u2014 Art Editor v0.31.0' },
 ];
 for (const branch of featureTree) {
     sheetDefs.push({ s: branch.title, t: branch.title });

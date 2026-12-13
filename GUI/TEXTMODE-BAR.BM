@@ -9,7 +9,7 @@ $INCLUDEONCE
 ''
 ' What the controls' widths depend on (TEXT_BAR_lines_for%'s cache key).
 FUNCTION TMB_key$
-    TMB_key$ = STR$(TM_cur_on%) + STR$(TM_cur_kind%) + TM_cur_canvas_label$ + TM_cur_font_label$ + STR$(TM_cur_bgmode%)
+    TMB_key$ = STR$(TM_cur_on%) + STR$(TM_cur_kind%) + TM_cur_canvas_label$ + TM_cur_font_label$ + STR$(TM_cur_bgmode%) + STR$(TXP_slims_bar%)
 END FUNCTION
 
 ''
@@ -23,6 +23,7 @@ SUB TMB_render (cx AS INTEGER, ly AS INTEGER, bh AS INTEGER)
     TMB_button TMB_TOGGLE, "TEXTMODE", onNow, cx, ly, bh
     TMB_dropdown TMB_KIND, "", TM_kind_label$(TM_cur_kind%), cx, ly, bh
     IF onNow = 0 THEN EXIT SUB
+    IF TXP_slims_bar% THEN EXIT SUB ' the TEXTMODE panel shows: the rest is there (GUI/TEXTMODE-PANEL)
     TMB_dropdown TMB_CANVAS, "CANVAS:", TM_cur_canvas_label$, cx, ly, bh
     TMB_button TMB_CSIZE, "CANVAS...", FALSE, cx, ly, bh
     TMB_dropdown TMB_FONT, "FONT:", TM_cur_font_label$, cx, ly, bh
@@ -37,6 +38,8 @@ SUB TMB_render (cx AS INTEGER, ly AS INTEGER, bh AS INTEGER)
     END IF
     TMB_button TMB_SAUCE, "EDIT SAUCE", FALSE, cx, ly, bh
     TMB_button TMB_FKEYS, "FKEYS...", FALSE, cx, ly, bh
+    TMB_button TMB_REC, "REC TAKE", TAKE_recording%, cx, ly, bh
+    TMB_button TMB_NEWLAYER, "+ LAYER", FALSE, cx, ly, bh
 END SUB
 
 ''
@@ -240,6 +243,8 @@ FUNCTION TMB_click% (x AS INTEGER, y AS INTEGER)
         CASE TMB_NINE: act = TM_ACT_NINE
         CASE TMB_SAUCE: act = TM_ACT_SAUCE
         CASE TMB_FKEYS: act = TM_ACT_FKEYS
+        CASE TMB_REC: act = TAKE_ACT_REC
+        CASE TMB_NEWLAYER: act = TM_ACT_NEW_LAYER
     END SELECT
     TMB.dd = 0: TMB.ddHover = -1
     CMD_execute_action act
@@ -277,6 +282,8 @@ FUNCTION TMB_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
         CASE TMB_NINE: txt = "9PX" + CHR$(10) + "9 PIXEL WIDE CELLS, AS VGA TEXT MODE DRAWS THEM"
         CASE TMB_SAUCE: txt = "EDIT SAUCE" + CHR$(10) + "TITLE, AUTHOR, GROUP, DATE, COMMENTS SAVED WITH THE FILE"
         CASE TMB_FKEYS: txt = "FKEYS..." + CHR$(10) + "THE 12 F-KEY CHARACTER SETS: WHAT F1-F12 TYPE" + CHR$(10) + TM_fkey_set_name$ + " PICKS A SET WHILE EDITING"
+        CASE TMB_REC: txt = "REC TAKE" + CHR$(10) + "RECORD EVERY CHANGE TO THIS LAYER, TIMED (A TAKE)" + CHR$(10) + "ANIM > TAKE (TEXTMODE): EXPORT IT AS AN ANSIMATION, OR AS FRAMES"
+        CASE TMB_NEWLAYER: txt = "+ LAYER" + CHR$(10) + "A NEW EMPTY TEXTMODE LAYER ON THIS GRID, ABOVE THE CURRENT LAYER" + CHR$(10) + "WHAT IS UNDER IT SHOWS WHERE IT IS EMPTY / HAS NO BG - EXPORT WRITES THEM STACKED" + CHR$(10) + "ALSO LAYER > NEW TEXTMODE LAYER"
     END SELECT
     TMB_tip_at% = TMB_TIP_BASE + id
 END FUNCTION
@@ -319,6 +326,23 @@ FUNCTION TMB_dump$
         d = d + "TMSEL" + TMB_num$(TMSEL.state) + TMB_num$(bc1) + TMB_num$(br1) + TMB_num$(bc2) + TMB_num$(br2) + TMB_num$(TMFLT.active <> 0) + lf
     END IF
     IF s THEN d = d + "TMFL" + TMB_num$(TMFLT.active <> 0) + TMB_num$(TMFLT.stamp <> 0) + TMB_num$(TMFLT.blend) + TMB_num$(TMFLT.c) + TMB_num$(TMFLT.r) + lf
+    IF s _ANDALSO TMFLT.active THEN ' the grid under the float (as stamped so far): its non-blank cells
+        DIM fbI AS LONG, fbN AS LONG
+        FOR fbI = 1 TO LEN(TMFLT_BASE) - 3 STEP 4
+            IF TM_cell_blank%(MID$(TMFLT_BASE, fbI, 4)) = 0 THEN fbN = fbN + 1
+        NEXT fbI
+        d = d + "TMFLB" + TMB_num$(fbN) + lf
+        ' The colours the float shows on the grid at its first non-empty cell (stamp colours test)
+        DIM fbC AS INTEGER, fbR AS INTEGER, fbCell AS STRING
+        fbCell = ""
+        FOR fbR = 0 TO TM_block_h%(TMFLT_BLK) - 1
+            FOR fbC = 0 TO TM_block_w%(TMFLT_BLK) - 1
+                IF (ASC(TM_block_cell$(TMFLT_BLK, fbC, fbR), 4) AND TM_F_EMPTY) = 0 THEN fbCell = TM_cell$(s, TMFLT.c + fbC, TMFLT.r + fbR): EXIT FOR
+            NEXT fbC
+            IF LEN(fbCell) THEN EXIT FOR
+        NEXT fbR
+        IF LEN(fbCell) THEN d = d + "TMFLC" + TMB_num$(ASC(fbCell, 2)) + TMB_num$(ASC(fbCell, 3)) + lf
+    END IF
     IF s THEN d = d + "TMK" + TMB_num$(TM_fg_index%(s)) + TMB_num$(TM_cur_bg%(s)) + lf
     IF s THEN
         d = d + "TMPAL" + TMB_num$(TM(s).palN)

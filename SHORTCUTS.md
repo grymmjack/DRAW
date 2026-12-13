@@ -181,6 +181,8 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 
 **Actions palette** (View → Panels → Actions): `Click` select · `Double-click` a set / action = rename · its triangle = fold · on box = play / skip · dialog box (steps) · `R-Click` Play / Record / Stop / New Set / New Action / Insert Stop / Assign Key / Clear Key / Batch / Rename / Duplicate / Delete / Reload (an action's key: its own bind, shown at the row's right and in Customize Controls; 20 action keys, actions 2740-2759) · `Wheel` scroll (`Shift` 10 rows) · STOP / REC / PLAY / NEW SET / NEW ACTION / DELETE buttons. Also in the command palette as *Actions: Record*, *Stop Recording*, *Play Selection*, *New Set*, *New Action*, *Delete Selection*, *Insert Stop...*.
 
+**TEXTMODE panel** (View → Panels → TEXTMODE; shows while a TEXTMODE layer is current or edited, or the Text tool is in TEXTMODE - the Text bar then keeps only TEXTMODE + KIND): every TEXTMODE control in sections GRID / COLORS / KEYS / BLOCK / TAKE / FILE · `Click` a section's triangle = open / close it (remembered) · palette chip: `Click` FG, `R-Click` BG · F-key chip types its character · `Wheel` scroll (`Shift` a page) · docks in a column or along the top / bottom (its sections side by side), floats and resizes, Scale from its handle menu, its [x] or the View item turns it off.
+
 **Canvas recording** (time-lapse, Edit → Record Canvas): `Click` the REC badge in the status bar = pause / resume · `R-Click` it = the viewer. **View → Canvas Recording...**: `Space` play / pause · `←` / `→` step a frame · `Home` / `End` first / last frame · drag the bar to scrub · the FPS button cycles 5–160 · EXPORT APNG / GIF / PNGS at 1–8x · `Esc` closes. Batch: `DRAW pic.draw --export-recording out.apng|out.gif|out.png [--recording-fps N] [--recording-scale 1|2|4|8]`.
 
 **Paste workflow:** select (`M`/`W`) → `Ctrl+C`/`Ctrl+X` → `Ctrl+V` (floats centered on the canvas, auto-engages Move) → drag to reposition (`Alt+drag` stamps copies) → `Enter` apply / `Esc` cancel. (`Ctrl+Z` removes a paste.)
@@ -207,6 +209,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `F11` | Toggle ALL UI: hides every panel and window (menu bar, toolbox, layers, bars, status / color strip, Preview, Color Mixer, Advanced Color Picker, 3D Color Space, Pen Control, Animation, Swatches, Browser, Customize Toolbars); F11 again puts back exactly what was showing. Works the same inside a workspace |
 | `Shift+F11` | Inside a workspace that hides things: show what it hid / hide it again |
 | `Ctrl+Shift+W` | Workspace switcher (command palette filtered to `Workspace:`) |
+| *(a workspace's `HOTKEY=`)* | Switch to that workspace; pressed again, back to the one you came from (set in Configure Workspaces > Options; the built-in TEXTMODE workspace has `Ctrl+Shift+F12`, the others none) |
 | `L-Drag` a docked panel's inner edge | Resize it: toolbox columns (1–8), edit / advanced / PANELS / I/O bar columns (1–4), layers width (60–400 px). Saved to the active workspace, or `DRAW.cfg` in Default. **View → Workspace → Save Current Layout As…** saves the whole arrangement as a workspace |
 | `Alt+Enter` | Toggle fullscreen (also **View → Fullscreen** / command palette; live, no restart, persists across launches) |
 | `Ctrl+F11` | Toggle menu bar |
@@ -502,6 +505,7 @@ Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid 
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut the block; paste at the cursor as a float |
 | `Ctrl+Alt+V` · `Alt+S` | Paste as a stamp · float a copy of the block as a stamp |
 | `Space` (stamp) · `T` / `O` / `U` | Stamp a copy here · float blend: transparent / over / under |
+| `Alt+C` | Stamp colours: MULTI-COLOR (the block's own) / SINGLE COLOR (DRAW's FG / BG) |
 | Mouse (stamp) | The stamp follows the pointer · `L-Click` stamps it there · `L-Drag` stamps at every cell it passes (one undo step per press) · `Enter` / `Esc` done |
 | `Alt+F` | Fill the block with the character and FG / BG |
 | `Alt+E` | Erase the block (null cells - black) |
@@ -632,7 +636,7 @@ Edits the toolbox, edit bar, advanced bar, PANELS bar and I/O bar: any tool or c
 | **While the window is open:** `L-Drag` a toolbox / bar button | Move it (same panel or another); drop it off every panel to remove it |
 
 ### Preview window (`F4`)
-Follow / Floating-Image modes (View → Preview Window). `Alt+Click` pick FG (CP enabled) · `Alt+R-Click` pick BG · `Wheel` zoom preview · drag title move · drag handle resize. The title shows the zoom (`PREVIEW 50%`). `R-Click` the picture → ZOOM 25-800% / FIT, SMOOTH ZOOMED OUT (the pixels averaged, not dropped), FOLLOW POINTER, TRANSPARENCY CHECKS / BLACK / WHITE / COLOR… (saved: `PREVIEW_AA`, `PREVIEW_FILL`, `PREVIEW_FILL_COLOR`). File → New sets it up per document (PREVIEW: show, docked / floating, zoom, fill, smooth, FP); [TEXTMODE] on turns FP off and fits the picture. **View box** (a navigator): a red box shows the part of the canvas the canvas view shows (none when the whole canvas is in view); `L-Drag` the box moves the canvas view. `R-Click` → VIEW BOX turns it off (`PREVIEW_VIEW_BOX`); its colour is the theme's `PREVIEW_VIEW_OUTLINE` (alpha 0 = none).
+Follow / Floating-Image modes (View → Preview Window). `Alt+Click` pick FG (CP enabled) · `Alt+R-Click` pick BG · `Wheel` zoom preview · drag title move · drag handle resize. The title shows the zoom (`PREVIEW 50%`). `R-Click` the picture → ZOOM 25-800% / FIT, SMOOTH (AA) (zoomed out: the pixels averaged, not dropped; at an in-between zoom like 132%: even pixel widths), FOLLOW POINTER, TRANSPARENCY CHECKS / BLACK / WHITE / COLOR… (saved: `PREVIEW_AA`, `PREVIEW_FILL`, `PREVIEW_FILL_COLOR`). File → New sets it up per document (PREVIEW: show, docked / floating, zoom, fill, smooth, FP); [TEXTMODE] on turns FP off and fits the picture. **View box** (a navigator): a red box shows the part of the canvas the canvas view shows (none when the whole canvas is in view); `L-Drag` the box moves the canvas view. `R-Click` → VIEW BOX turns it off (`PREVIEW_VIEW_BOX`); its colour is the theme's `PREVIEW_VIEW_OUTLINE` (alpha 0 = none).
 
 ### Sliders and value boxes (everywhere)
 One way to set a number in every panel, bar and Settings tab that has a slider or a value box (Pen Control, Tool Options, Layers opacity, Organizer, the lightbox / X-sheet boxes, MyPaint Brush Settings, Brush Palette, Settings):
@@ -1228,7 +1232,7 @@ A workspace's `[KEYS]` can remap any of these; menus and the command palette sho
 A panel of labelled buttons, one per workspace - by default docked above the
 toolbox, at its width. Default: **SPRITE · ANIMATE · SCENE · ANNOTATE**. It
 docks, floats and scales like any panel; one button wide, each button shows
-only its workspace's first letter.
+only its workspace's first letter (its tooltip names the workspace and its hotkey).
 
 | Input | Action |
 |-------|--------|
@@ -1747,6 +1751,7 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `Ctrl+F12` | TEXTMODE: F-key set 12 | queried |
 | `Ctrl+Alt+V` | TEXTMODE: Paste as stamp | queried |
 | `Alt+S` | TEXTMODE: Stamp the block | queried |
+| `Alt+C` | TEXTMODE: Stamp colours multi / single | queried |
 | `Alt+Y` | TEXTMODE: Flip the block (Y) | queried |
 | `Alt+R` | TEXTMODE: Rotate the block | queried |
 | `Alt+E` | TEXTMODE: Erase the block | queried |
