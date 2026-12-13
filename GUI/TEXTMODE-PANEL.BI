@@ -73,6 +73,8 @@ CONST TXPO_BINSET = 8 ' arg: -1 / +1 - the previous / next block set
 CONST TXPO_BINADD = 9 ' + ADD: the marked block / the float into a bin
 CONST TXPO_BINFILE = 10 ' + FILE...: a text-art file into a bin
 CONST TXPO_BINNEW = 11 ' NEW SET...
+CONST TXPO_BINIMP = 12 ' IMPORT SET...: a .tmbk file in among its kind's sets
+CONST TXPO_BINEXP = 13 ' EXPORT SET...: the set shown to a .tmbk file
 
 TYPE TXP_CTL
     kind AS INTEGER ' TXPK_*

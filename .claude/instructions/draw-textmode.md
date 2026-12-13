@@ -720,6 +720,27 @@ Scale), docks in a column or a top / bottom row, floats and resizes, workspace k
   (`TM_file_block$`, split out of `TM_stamp_file%`), < / > sets, NEW SET... (a name). Each change
   writes the set file at once. Dump `TMBK kind n binW binH |set`, `TMBKB i w h len`. QA
   `textmode-blocks.sh` (a scratch `DRAW_DATA_DIR`).
+  - Picking another bin while stamping (BLK-2, Rick: "the click to select the new one draws on
+    the canvas on the leftmost edge"): the float followed the pointer under the docked panel (the
+    grid runs on under it) and the pick's press stamped there. `TM_float_up` now cancels a stamp
+    float (puts the grid back) instead of dropping it, and the pointer drives the float only where
+    `POINTER_build` reached its tool cursors that frame (`POINTER.CANVAS_X/Y`, else -32768) - the
+    region table cannot tell, `REGION_clear_all` empties it on frames that do not redraw the GUI.
+    Dump `TMFLB n` = non-blank cells of the grid under the float.
+  - IMPORT SET... / EXPORT SET... (BLK-4, Rick: "a way to import and export block set!"): chips
+    `BSETIMP` / `BSETEXP` (`TXPO_BINIMP` / `_BINEXP`). `TMBK_export_set` writes `TMBK_bytes$` of the set
+    shown; `TMBK_import_set` -> `TMBK_import_file$` parses (`TMBK_parse%`: magic, version <= ours, kind
+    0-2, the valid blocks) and writes them anew into the file's own kind's folder - the name from the
+    file stem, "NAME 2" ... on a clash (case ignored). Same kind: shown; another kind: that kind's
+    `.last-set` (`TMBK_remember_as`). Not a set: `DRAW_alert`, nothing written. Both dialogs start in
+    `LAST_DIR_KIT` (shared with the DRAW Kit dialog). QA `textmode-blocks-share.sh`.
+  - Stamp colours (BLK-3, Rick: "a stamp mode: MULTI-COLOR | SINGLE COLOR"): `CFG.TEXTMODE_STAMP_SINGLE`
+    (cfg `TEXTMODE_STAMP_COLORS=MULTI|SINGLE`), chips in BLOCK and BLOCKS, canvas menu items
+    `TMM_STAMP_MULTI` / `_SINGLE`, Alt+C (key slot 66) = `TM_stamp_colors_set`. SINGLE: `TM_float_place`
+    lays `TM_block_tint$` (fg = DRAW's FG index, bg = BG unless the BG is transparent or the cell is
+    CLEARBG; EMPTY cells untouched) - the block itself keeps its colours. `TMFLT_TINT` = the tint
+    last laid; `TM_stamp_colors_watch` (each key pass) re-lays when FG / BG change. Dump `TMFLC fg bg`
+    = the grid's colours at the float's first non-empty cell. QA `textmode-stamp-colors.sh`.
 - QA dump (dock dump): `TXP vis x y w h scroll contentH viewY viewH cols hover |open`,
   `TXPC i x y w h vis on dis kind code |label` (units; PSURF maps to the viewport).
   The QA config pins `TEXTMODE_PANEL=FALSE` (qa-harness DRAW adapter) so the older tests keep

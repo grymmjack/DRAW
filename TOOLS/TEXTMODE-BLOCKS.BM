@@ -109,28 +109,75 @@ END FUNCTION
 ' Set nm of kind into the bins (TRUE = read). A file it cannot read leaves the
 ' bins empty under that name.
 FUNCTION TMBK_load% (kind AS INTEGER, nm AS STRING)
-    DIM f AS STRING, fh AS INTEGER, raw AS STRING, p AS LONG, n AS INTEGER, i AS INTEGER, ln AS LONG, b AS STRING
+    DIM f AS STRING, n AS INTEGER, i AS INTEGER, fk AS INTEGER
     TMBK_free_thumbs
     TMBK.kind = kind: TMBK.setName = nm: TMBK.n = 0
     FOR i = 1 TO TMBK_MAX: TMBK_BLK(i) = "": NEXT i
     f = TMBK_file$(kind, nm)
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    n = TMBK_parse%(TMBK_read$(f), fk, TMBK_BLK())
+    IF n < 0 THEN _LOGWARN "TMBK_load: not a block set: " + f: EXIT FUNCTION
+    TMBK.n = n
+    TMBK_load% = TRUE
+END FUNCTION
+
+''
+' File f's bytes ("" when it is missing).
+FUNCTION TMBK_read$ (f AS STRING)
+    DIM fh AS INTEGER, raw AS STRING
     IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
     fh = FREEFILE
     OPEN f FOR BINARY ACCESS READ AS #fh
     raw = SPACE$(LOF(fh))
     IF LEN(raw) THEN GET #fh, 1, raw
     CLOSE #fh
-    IF LEFT$(raw, 4) <> TMBK_MAGIC _ORELSE LEN(raw) < 10 THEN _LOGWARN "TMBK_load: not a block set: " + f: EXIT FUNCTION
+    TMBK_read$ = raw
+END FUNCTION
+
+''
+' The blocks of a set file's bytes into blks(1 ...), its kind into kind: the
+' count kept (the valid blocks, at most TMBK_MAX), -1 = not a block set (or one
+' a newer DRAW wrote).
+FUNCTION TMBK_parse% (raw AS STRING, kind AS INTEGER, blks() AS STRING)
+    DIM p AS LONG, n AS INTEGER, i AS INTEGER, ln AS LONG, b AS STRING, kept AS INTEGER
+    kind = -1
+    IF LEFT$(raw, 4) <> TMBK_MAGIC _ORELSE LEN(raw) < 10 THEN TMBK_parse% = -1: EXIT FUNCTION
+    IF CVI(MID$(raw, 5, 2)) < 1 _ORELSE CVI(MID$(raw, 5, 2)) > TMBK_VERSION THEN TMBK_parse% = -1: EXIT FUNCTION
+    kind = CVI(MID$(raw, 7, 2))
+    IF kind < 0 _ORELSE kind > 2 THEN kind = -1: TMBK_parse% = -1: EXIT FUNCTION
     n = CVI(MID$(raw, 9, 2))
     p = 11
     FOR i = 1 TO n
-        IF p + 4 > LEN(raw) + 1 _ORELSE TMBK.n >= TMBK_MAX THEN EXIT FOR
+        IF p + 4 > LEN(raw) + 1 _ORELSE kept >= TMBK_MAX THEN EXIT FOR
         ln = CVL(MID$(raw, p, 4)): p = p + 4
         IF ln < 4 _ORELSE p + ln > LEN(raw) + 1 THEN EXIT FOR
         b = MID$(raw, p, ln): p = p + ln
-        IF TMBK_valid%(b) THEN TMBK.n = TMBK.n + 1: TMBK_BLK(TMBK.n) = b
+        IF TMBK_valid%(b) THEN kept = kept + 1: blks(kept) = b
     NEXT i
-    TMBK_load% = TRUE
+    TMBK_parse% = kept
+END FUNCTION
+
+''
+' A set file's bytes: n blocks of kind from blks(1 ...).
+FUNCTION TMBK_bytes$ (kind AS INTEGER, blks() AS STRING, n AS INTEGER)
+    DIM s AS STRING, i AS INTEGER
+    s = TMBK_MAGIC + MKI$(TMBK_VERSION) + MKI$(kind) + MKI$(n)
+    FOR i = 1 TO n
+        s = s + MKL$(LEN(blks(i))) + blks(i)
+    NEXT i
+    TMBK_bytes$ = s
+END FUNCTION
+
+''
+' Bytes s into file f, in place of what was there (TRUE = written).
+FUNCTION TMBK_write% (f AS STRING, s AS STRING)
+    DIM fh AS INTEGER
+    IF _FILEEXISTS(f) THEN KILL f
+    fh = FREEFILE
+    OPEN f FOR BINARY AS #fh
+    PUT #fh, 1, s
+    CLOSE #fh
+    TMBK_write% = _FILEEXISTS(f)
 END FUNCTION
 
 ''
@@ -145,30 +192,24 @@ END FUNCTION
 ''
 ' The bins written to their set's file (TRUE = written).
 FUNCTION TMBK_save% ()
-    DIM f AS STRING, fh AS INTEGER, s AS STRING, i AS INTEGER
     IF TMBK.kind < 0 _ORELSE LEN(TMBK.setName) = 0 THEN EXIT FUNCTION
-    s = TMBK_MAGIC + MKI$(TMBK_VERSION) + MKI$(TMBK.kind) + MKI$(TMBK.n)
-    FOR i = 1 TO TMBK.n
-        s = s + MKL$(LEN(TMBK_BLK(i))) + TMBK_BLK(i)
-    NEXT i
-    f = TMBK_file$(TMBK.kind, TMBK.setName)
-    IF _FILEEXISTS(f) THEN KILL f
-    fh = FREEFILE
-    OPEN f FOR BINARY AS #fh
-    PUT #fh, 1, s
-    CLOSE #fh
-    TMBK_save% = _FILEEXISTS(f)
+    TMBK_save% = TMBK_write%(TMBK_file$(TMBK.kind, TMBK.setName), TMBK_bytes$(TMBK.kind, TMBK_BLK(), TMBK.n))
 END FUNCTION
 
 ''
-' Remember set nm as the one shown for its kind.
+' Remember the set shown as the one shown for its kind.
 SUB TMBK_remember ()
-    DIM fh AS INTEGER, f AS STRING
     IF TMBK.kind < 0 _ORELSE LEN(TMBK.setName) = 0 THEN EXIT SUB
-    f = TMBK_dir$(TMBK.kind) + TMBK_LAST
+    TMBK_remember_as TMBK.kind, TMBK.setName
+END SUB
+
+''
+' Set nm is the one a layer of kind shows next.
+SUB TMBK_remember_as (kind AS INTEGER, nm AS STRING)
+    DIM fh AS INTEGER
     fh = FREEFILE
-    OPEN f FOR OUTPUT AS #fh
-    PRINT #fh, TMBK.setName
+    OPEN TMBK_dir$(kind) + TMBK_LAST FOR OUTPUT AS #fh
+    PRINT #fh, nm
     CLOSE #fh
 END SUB
 
@@ -236,6 +277,102 @@ SUB TMBK_new_set ()
     TMBK_remember
     STATUS_flash "BLOCKS: " + UCASE$(nm)
 END SUB
+
+''
+' Where EXPORT SET... / IMPORT SET... start: the folder used last for either
+' (LAST_DIR_KIT, shared with the DRAW Kit dialog), else home.
+FUNCTION TMBK_share_dir$ ()
+    DIM d AS STRING
+    d = CFG.LAST_DIR_KIT$
+    IF LEN(d) = 0 _ORELSE _DIREXISTS(d) = 0 THEN d = ENVIRON$("HOME")
+    IF LEN(d) = 0 THEN d = ENVIRON$("USERPROFILE")
+    IF LEN(d) THEN d = d + "/"
+    TMBK_share_dir$ = d
+END FUNCTION
+
+''
+' EXPORT SET... (BLK-4, Rick 2026-12-12: "a way to import and export block
+' set!"): the set shown into a .tmbk file where the user picks.
+SUB TMBK_export_set ()
+    DIM f AS STRING
+    IF TMBK.kind < 0 _ORELSE LEN(TMBK.setName) = 0 THEN STATUS_flash "BLOCKS: NO SET TO EXPORT YET (+ ADD MAKES ONE)": EXIT SUB
+    POINTER_hide_for_dialog
+    f = DRAW_save_file$("Export Block Set", TMBK_share_dir$, "Block Sets|*" + TMBK_EXT, 0, TMBK.setName + TMBK_EXT, TMBK_EXT)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF LEN(f) = 0 THEN EXIT SUB
+    IF LCASE$(RIGHT$(f, LEN(TMBK_EXT))) <> TMBK_EXT THEN f = f + TMBK_EXT
+    CFG.LAST_DIR_KIT$ = CONFIG_extract_dir$(f): CONFIG_save
+    IF TMBK_write%(f, TMBK_bytes$(TMBK.kind, TMBK_BLK(), TMBK.n)) THEN
+        STATUS_flash "BLOCKS: EXPORTED " + UCASE$(TMBK.setName) + " (" + _TRIM$(STR$(TMBK.n)) + _IIF(TMBK.n = 1, " BLOCK)", " BLOCKS)")
+        SOUND_play SND_MENU_SELECT
+    ELSE
+        POINTER_hide_for_dialog
+        DRAW_alert "EXPORT BLOCK SET", "Could not write the set here:" + CHR$(10) + f
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+    END IF
+END SUB
+
+''
+' IMPORT SET...: a .tmbk file in among the sets of its own kind, named after
+' the file ("NAME 2" ... when that name is taken). A set of the kind shown is
+' shown; another kind's is the one a layer of that kind shows next.
+SUB TMBK_import_set ()
+    DIM f AS STRING, kind AS INTEGER, nm AS STRING, n AS INTEGER, i AS INTEGER
+    POINTER_hide_for_dialog
+    f = DRAW_open_file$("Import Block Set", TMBK_share_dir$, "Block Sets|*" + TMBK_EXT + "|All Files|*.*", 0)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF LEN(f) = 0 THEN EXIT SUB
+    CFG.LAST_DIR_KIT$ = CONFIG_extract_dir$(f): CONFIG_save
+    nm = TMBK_import_file$(f, kind, n)
+    IF LEN(nm) = 0 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT BLOCK SET", "This is not a DRAW block set (.tmbk):" + CHR$(10) + f
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    IF kind = TMBK.kind THEN
+        i = TMBK_load%(kind, nm)
+        TMBK_remember
+        STATUS_flash "BLOCKS: IMPORTED " + UCASE$(nm) + " (" + _TRIM$(STR$(n)) + _IIF(n = 1, " BLOCK)", " BLOCKS)")
+    ELSE
+        TMBK_remember_as kind, nm
+        STATUS_flash "BLOCKS: IMPORTED " + UCASE$(nm) + " INTO THE " + TMBK_kind_name$(kind) + " SETS (" + TMBK_kind_name$(kind) + " LAYERS SHOW IT)"
+    END IF
+    SOUND_play SND_MENU_SELECT
+END SUB
+
+''
+' Set file f copied in among its kind's sets (its valid blocks, written anew):
+' the name it got ("" = not a block set, nothing written), its kind and its
+' block count into kind / n.
+FUNCTION TMBK_import_file$ (f AS STRING, kind AS INTEGER, n AS INTEGER)
+    DIM nm AS STRING, stem AS STRING, k AS INTEGER, i AS INTEGER, cnt AS INTEGER, taken AS INTEGER
+    DIM blks(1 TO TMBK_MAX) AS STRING
+    n = TMBK_parse%(TMBK_read$(f), kind, blks())
+    IF n < 0 THEN EXIT FUNCTION
+    stem = NIC_file_name$(f)
+    IF LCASE$(RIGHT$(stem, LEN(TMBK_EXT))) = TMBK_EXT THEN stem = LEFT$(stem, LEN(stem) - LEN(TMBK_EXT))
+    stem = PENPR_clean$(stem)
+    DO WHILE LEFT$(stem, 1) = ".": stem = MID$(stem, 2): LOOP
+    IF LEN(stem) = 0 THEN stem = "IMPORTED"
+    REDIM names(0 TO 0) AS STRING
+    cnt = TMBK_list%(kind, names())
+    nm = stem: k = 1
+    DO
+        taken = FALSE
+        FOR i = 1 TO cnt
+            IF LCASE$(names(i)) = LCASE$(nm) THEN taken = TRUE: EXIT FOR
+        NEXT i
+        IF taken = FALSE THEN EXIT DO
+        k = k + 1: nm = stem + STR$(k)
+    LOOP
+    IF TMBK_write%(TMBK_file$(kind, nm), TMBK_bytes$(kind, blks(), n)) = 0 THEN EXIT FUNCTION
+    TMBK_import_file$ = nm
+END FUNCTION
 
 ''
 ' Block b into a new bin at the end of the set shown (MY BLOCKS when there is

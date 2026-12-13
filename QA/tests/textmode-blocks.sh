@@ -9,7 +9,7 @@
 #   3. + ADD keeps the marked block in a new bin, written to the set's file
 #   4. a bin's right-click menu: DELETE, then UNDO DELETE
 #   5. a PETSCII layer: the PETSCII set instead (matching kind only)
-# Dump: TMBK kind n binW binH |set; TMBKB i w h len; TXPC ... code; TMFL; TMR row |cells.
+# Dump: TMBK kind n binW binH |set; TMBKB i w h len; TXPC ... code; TMFL; TMFLB n (non-blank cells under the float); TMR row |cells.
 # Sets go to a scratch data folder (DRAW_DATA_DIR).
 # QA-TIMEOUT: 200
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_OPEN=BLOCKS ANTIALIAS=FALSE
@@ -83,6 +83,26 @@ click $(( CR_X + 60 )) $(( CR_Y + 40 )); wait_for 0.6 "stamp" # (well inside the
 key Return; wait_for 0.5 "done"; dk_settle
 H1=$(hashes)
 (( H1 > H0 )) && pass "a click stamped the box onto the grid (box cells $H0 -> $H1)" || fail "no box cells stamped ($H0 -> $H1)"
+
+# --- 2b. picking another bin while stamping (BLK-2, Rick 2026-12-12: "the click to select the
+# new one draws on the canvas on the leftmost edge"): the stamp float followed the pointer under
+# a panel docked over the grid's edge, and picking a bin put it down there (TM_float_up ->
+# TM_float_drop). Now: no follow where the canvas does not show; the float is replaced, not
+# stamped. TMFLB = the non-blank cells under the float (the grid as stamped so far).
+flb() { dk_settle; awk '$1=="TMFLB" {print $2; exit}' "$DK_DUMP"; }
+fl_at() { dk_settle; awk '$1=="TMFL" {print $5","$6; exit}' "$DK_DUMP"; }
+txp_at BIN2 || fail "no BIN2 control in view"; B2X=$PX; B2Y=$PY
+txp_click BIN1
+click $(( CR_X + 60 )) $(( CR_Y + 40 )); wait_for 0.6 "stamp"
+N1=$(flb); A1=$(fl_at)
+hover "$B2X" "$B2Y"; wait_for 0.3 "onto the panel"; hover $(( B2X + 1 )) "$B2Y"; wait_for 0.5 "rest on bin 2"
+A2=$(fl_at)
+[[ -n "$A1" && "$A1" == "$A2" ]] && pass "the stamp float stays put while the pointer is on the panel ($A1)" || fail "the stamp float followed the pointer onto the panel ($A1 -> $A2)"
+click "$B2X" "$B2Y"; wait_for 0.6 "pick bin 2"
+N2=$(flb)
+[[ -n "$N1" && "$N1" == "$N2" ]] && pass "picking bin 2 while stamping stamps nothing more (cells under the float: $N1 -> $N2)" || fail "picking bin 2 stamped the old block (cells under the float: $N1 -> $N2)"
+key Escape; wait_for 0.4 "put bin 2 down"; dk_settle
+H1=$(hashes)
 
 # --- 3. + ADD -------------------------------------------------------------------------------
 bk; N0=$BK_N

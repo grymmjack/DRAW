@@ -1073,8 +1073,8 @@ SUB TM_mouse_drag (x AS LONG, y AS LONG)
     DIM s AS INTEGER, c AS INTEGER, r AS INTEGER, mv AS INTEGER
     s = TM_edit_slot%
     IF s = 0 _ORELSE TMSEL.drag = 0 THEN EXIT SUB
-    IF TMSEL.drag = 3 THEN ' stamping: a stamp at each cell entered
-        IF TMFLT.active _ANDALSO TM_on_grid%(s, x, y) THEN
+    IF TMSEL.drag = 3 THEN ' stamping: a stamp at each cell entered (where the canvas shows - not under a panel)
+        IF TMFLT.active _ANDALSO TM_on_grid%(s, x, y) _ANDALSO POINTER.CANVAS_X <> -32768 THEN ' (the canvas showed under it last frame)
             TM_stamp_follow s, x, y, mv
             IF mv THEN TMFLT_BASE = TM_CELLS(s)
         END IF
@@ -1208,12 +1208,47 @@ SUB TM_float_place (s AS INTEGER)
     DIM w AS INTEGER, h AS INTEGER
     IF TMFLT.active = 0 _ORELSE TM_ok%(s) = FALSE THEN EXIT SUB
     TM_CELLS(s) = TMFLT_BASE
-    TM_paste_block s, TMFLT_BLK, TMFLT.c, TMFLT.r, TMFLT.blend
+    TMFLT_TINT = TM_stamp_tint$(s)
+    IF LEN(TMFLT_TINT) THEN ' SINGLE COLOR: the stamp in DRAW's FG / BG (the block keeps its own)
+        TM_paste_block s, TM_block_tint$(TMFLT_BLK, TM_fg_index%(s), TM_bg_index%(s), PAL_BG_IS_TRANSPARENT%), TMFLT.c, TMFLT.r, TMFLT.blend
+    ELSE
+        TM_paste_block s, TMFLT_BLK, TMFLT.c, TMFLT.r, TMFLT.blend
+    END IF
     TM_changed s, 0, 0, 0, 0, TRUE
     w = TM_block_w%(TMFLT_BLK): h = TM_block_h%(TMFLT_BLK)
     TMSEL.state = TM_SEL_MARKED: TMSEL.byShift = FALSE: TMSEL.byMouse = FALSE
     TMSEL.ac = TMFLT.c: TMSEL.ar = TMFLT.r: TMSEL.fc = TMFLT.c + w - 1: TMSEL.fr = TMFLT.r + h - 1
     SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The colours a stamp float is placed in (BLK-3): "" = its own (MULTI-COLOR, or not
+' a stamp), else DRAW's FG / BG as the layer's indices and whether the BG is
+' transparent - TM_stamp_colors_watch places it again when these change.
+FUNCTION TM_stamp_tint$ (s AS INTEGER)
+    IF TMFLT.stamp = 0 _ORELSE CFG.TEXTMODE_STAMP_SINGLE = 0 THEN EXIT FUNCTION
+    TM_stamp_tint$ = MKI$(TM_fg_index%(s)) + MKI$(TM_bg_index%(s)) + MKI$(PAL_BG_IS_TRANSPARENT%)
+END FUNCTION
+
+''
+' Each frame while editing: a SINGLE COLOR stamp float shows DRAW's FG / BG as
+' they are now (a colour picked between stamps takes the next one, as a brush).
+SUB TM_stamp_colors_watch (s AS INTEGER)
+    IF TMFLT.active = 0 _ORELSE TMFLT.stamp = 0 THEN EXIT SUB
+    IF TM_stamp_tint$(s) <> TMFLT_TINT THEN TM_float_place s
+END SUB
+
+''
+' Stamps in the block's own colours (wantSingle FALSE: MULTI-COLOR) or in DRAW's FG /
+' BG (SINGLE COLOR): the panel's chips, the canvas menu, Alt+C (key slot 66).
+SUB TM_stamp_colors_set (wantSingle AS INTEGER)
+    DIM s AS INTEGER
+    CFG.TEXTMODE_STAMP_SINGLE = _IIF(wantSingle, TRUE, FALSE)
+    CONFIG_save
+    s = TM_edit_slot%
+    IF s THEN TM_stamp_colors_watch s
+    STATUS_flash "TEXTMODE STAMPS: " + _IIF(wantSingle, "SINGLE COLOR (THE FG / BG)", "MULTI-COLOR (THE BLOCK'S OWN)")
+    GUI_NEEDS_REDRAW% = TRUE: TEXT_BAR.needsRedraw% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
 ''
@@ -1329,6 +1364,12 @@ SUB TM_mouse_hover (x AS LONG, y AS LONG)
     s = TM_edit_slot%
     IF s = 0 THEN EXIT SUB
     IF TM_on_grid%(s, x, y) = 0 THEN EXIT SUB
+    ' only where the canvas shows: a panel docked over the grid's edge is not the
+    ' grid (BLK-2: the float followed the pointer under the panel, and picking a
+    ' block there stamped it at the canvas's visible edge). POINTER_build found
+    ' the canvas at exactly this point (a frame behind; the region table only
+    ' holds panels on frames that redraw them)
+    IF MOUSE.RAW_X% <> POINTER.CANVAS_X _ORELSE MOUSE.RAW_Y% <> POINTER.CANVAS_Y THEN EXIT SUB
     TM_stamp_follow s, x, y, moved ' (TM_float_move redraws when it moves)
 END SUB
 
@@ -1433,7 +1474,11 @@ END SUB
 ' Block blk up as a float at the cursor (a paste; stamp = stamp mode), one undo
 ' step from here.
 SUB TM_float_up (s AS INTEGER, blk AS STRING, stamp AS INTEGER)
-    TM_float_drop
+    ' a stamp float is a brush, not cells: another block replaces it without a
+    ' stamp where it waits (BLK-2: picking a bin left the old one stamped at the
+    ' grid's edge, where the pointer had left it for the panel); a moved / pasted
+    ' block is put down as before
+    IF TMFLT.active _ANDALSO TMFLT.stamp _ANDALSO TM_edit_slot% = s THEN TM_float_cancel s ELSE TM_float_drop
     TEXT_UNDO_push
     TMFLT_BLK = blk
     TM_float_begin s, TM(s).curCol, TM(s).curRow, stamp
@@ -1797,6 +1842,7 @@ SUB TM_register_keys ()
     FOR i = 0 TO 11
         TM_reg_key 54 + i, TM_fkey_keycode&(i), 0, "Type the F-key set's F" + _TRIM$(STR$(i + 1))
     NEXT i
+    TM_reg_key 66, 99, MOD_ALT, "Stamp colours: multi-color / single color (FG / BG)"
 END SUB
 
 ''
@@ -1958,6 +2004,8 @@ FUNCTION TM_keyboard%
     IF TM_edge%(47, TM_hot%(47)) THEN TM_block_xform s, 3 ' Alt+R: rotate 90
     IF TM_edge%(45, TM_hot%(45)) THEN TM_block_stamp s ' Alt+S
     IF TM_edge%(44, TM_hot%(44)) THEN TM_block_paste s, TRUE ' Ctrl+Alt+V
+    IF TM_edge%(66, TM_hot%(66)) THEN TM_stamp_colors_set CFG.TEXTMODE_STAMP_SINGLE = 0 ' Alt+C: MULTI-COLOR <-> SINGLE COLOR
+    TM_stamp_colors_watch s
     ' Ctrl+S / Ctrl+Shift+S: File > Save / Save As while editing (the central
     ' bindings stand down for text editing; R4-47 - a text-art document saves
     ' back as text art). The editing goes on after.
@@ -2069,6 +2117,8 @@ SUB TM_menu_build ()
         POPUP_MENU_set_item n, "FILL", TM_key_name$(31), TMM_FILL, 0: n = n + 1
         POPUP_MENU_set_item n, "ERASE", TM_key_name$(48), TMM_ERASE, 0: n = n + 1
         POPUP_MENU_set_item n, "STAMP", TM_key_name$(45), TMM_STAMP, 0: n = n + 1
+        POPUP_MENU_set_item n, "STAMP: MULTI-COLOR", TM_key_name$(66), TMM_STAMP_MULTI, _IIF(CFG.TEXTMODE_STAMP_SINGLE, 0, POPUP_MENU_FLAG_CHECKED): n = n + 1
+        POPUP_MENU_set_item n, "STAMP: SINGLE COLOR", TM_key_name$(66), TMM_STAMP_SINGLE, _IIF(CFG.TEXTMODE_STAMP_SINGLE, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
         POPUP_MENU_set_item n, "ROTATE", TM_key_name$(47), TMM_ROT, 0: n = n + 1
         POPUP_MENU_set_item n, "FLIP X", TM_key_name$(25), TMM_FLIPX, 0: n = n + 1
         POPUP_MENU_set_item n, "FLIP Y", TM_key_name$(46), TMM_FLIPY, 0: n = n + 1
@@ -2124,6 +2174,8 @@ SUB TM_menu_do (act AS INTEGER)
         CASE TMM_FILL: TM_block_fill s
         CASE TMM_ERASE: TM_block_clear s
         CASE TMM_STAMP: TM_block_stamp s
+        CASE TMM_STAMP_MULTI: TM_stamp_colors_set FALSE
+        CASE TMM_STAMP_SINGLE: TM_stamp_colors_set TRUE
         CASE TMM_ROT: TM_block_xform s, 3
         CASE TMM_FLIPX: TM_block_xform s, 1
         CASE TMM_FLIPY: TM_block_xform s, 2

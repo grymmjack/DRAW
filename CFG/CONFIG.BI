@@ -677,6 +677,7 @@ TYPE DRAW_CONFIG
     TEXTMODE_CHAR_GRID              AS INTEGER        ' ... the character grid shown
     TEXTMODE_CHAR_SNAP              AS INTEGER        ' ... turns snapping to it on
     TEXTMODE_ALT_FKEYS              AS INTEGER        ' F-key sets on Ctrl+Alt+Shift+F1-F12 (FALSE: Alt+ / Ctrl+F1-F12)
+    TEXTMODE_STAMP_SINGLE           AS INTEGER        ' a stamp in DRAW's FG / BG (TEXTMODE_STAMP_COLORS=SINGLE; FALSE: MULTI, the block's own)
     TEXTMODE_EXPORT_VISIBLE         AS INTEGER        ' EXPORT / Save as text art writes every visible TEXTMODE layer stacked (FALSE: the current layer)
     TEXTMODE_PANEL                  AS INTEGER        ' TRUE = View > TEXTMODE: the panel shows with a TEXTMODE layer (GUI/TEXTMODE-PANEL)
     TEXTMODE_PANEL_SCALE            AS SINGLE         ' its own Scale (0 = the UI Scale)

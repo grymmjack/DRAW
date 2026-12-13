@@ -505,6 +505,7 @@ Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid 
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / cut the block; paste at the cursor as a float |
 | `Ctrl+Alt+V` · `Alt+S` | Paste as a stamp · float a copy of the block as a stamp |
 | `Space` (stamp) · `T` / `O` / `U` | Stamp a copy here · float blend: transparent / over / under |
+| `Alt+C` | Stamp colours: MULTI-COLOR (the block's own) / SINGLE COLOR (DRAW's FG / BG) |
 | Mouse (stamp) | The stamp follows the pointer · `L-Click` stamps it there · `L-Drag` stamps at every cell it passes (one undo step per press) · `Enter` / `Esc` done |
 | `Alt+F` | Fill the block with the character and FG / BG |
 | `Alt+E` | Erase the block (null cells - black) |
@@ -1750,6 +1751,7 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `Ctrl+F12` | TEXTMODE: F-key set 12 | queried |
 | `Ctrl+Alt+V` | TEXTMODE: Paste as stamp | queried |
 | `Alt+S` | TEXTMODE: Stamp the block | queried |
+| `Alt+C` | TEXTMODE: Stamp colours multi / single | queried |
 | `Alt+Y` | TEXTMODE: Flip the block (Y) | queried |
 | `Alt+R` | TEXTMODE: Rotate the block | queried |
 | `Alt+E` | TEXTMODE: Erase the block | queried |
