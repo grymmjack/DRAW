@@ -130,3 +130,20 @@ DIM SHARED CHARMAP_HOVER_TEXT AS STRING
 DIM SHARED CHARMAP_NEEDS_REDRAW AS INTEGER
 CHARMAP_NEEDS_REDRAW% = TRUE
 
+
+' The PETSCII view (Rick 2026-12-13, Petmate's character palette): while a PETSCII
+' TEXTMODE layer is edited the map is the layer's colours (rows of 8 swatches) over
+' its 256 screen codes 16 x 16, drawn in the FG on the BG with a 1 px gutter, and a
+' footer C:$xx/nnn + CHARSET (CHARMAP_pet_*). CMP_SHEET = the 256 glyphs drawn for
+' key CMP_KEY (font + FG + BG); CMP_SEL the code picked, CMP_HOV what the pointer is
+' on (0-255 a code, CMP_HIT_SW + i swatch i, CMP_HIT_CHARSET); the rest the layout.
+CONST CMP_HIT_SW = 256
+CONST CMP_HIT_CHARSET = 1000
+CONST CMP_HIT_BRUSH = 1001 ' the footer's BRUSH row: the character brush on / off (TOOLS/TEXTMODE-HB)
+DIM SHARED CMP_SHEET AS LONG, CMP_KEY AS STRING, CMP_GW AS INTEGER, CMP_GH AS INTEGER
+DIM SHARED CMP_SEL AS INTEGER, CMP_HOV AS INTEGER
+DIM SHARED CMP_GX AS INTEGER, CMP_GY AS INTEGER, CMP_CW AS INTEGER, CMP_CH AS INTEGER
+DIM SHARED CMP_SX AS INTEGER, CMP_SY AS INTEGER, CMP_SW AS INTEGER, CMP_SH AS INTEGER, CMP_SN AS INTEGER
+DIM SHARED CMP_FY AS INTEGER, CMP_CSX1 AS INTEGER, CMP_CSX2 AS INTEGER, CMP_BRX2 AS INTEGER
+DIM SHARED CMP_CSY AS INTEGER, CMP_BRY AS INTEGER, CMP_FROWS AS INTEGER ' the footer: CHARSET's row, BRUSH's, its rows (2, 3 when C: and CHARSET do not fit one)
+CMP_SEL = -1: CMP_HOV = -1

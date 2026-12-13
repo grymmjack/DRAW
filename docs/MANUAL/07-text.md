@@ -161,7 +161,7 @@ Without iCE colours, a background can only be one of the 8 dark colours. A cell 
 - **Typing overwrites** the cell at the cursor with DRAW's FG / BG colours. The cursor steps right.
 - **Arrows** move anywhere. `Enter` goes to the next row and `Tab` to the next 8-column stop. `Alt+↑ / ↓` inserts or deletes a row, and `Alt+→ / ←` a column, at the cursor.
 - **Colours** follow VGA order: `Ctrl+0`–`7` sets the FG, `Alt+0`–`7` the BG; press again for the bright version (+8). `Ctrl+arrows` step through them, and `Alt+U` picks the colours of the cell under the cursor.
-- **F-keys** type the current character set, one of twelve. `Alt+F1`–`F12` picks set 1–12, as in Icy Draw. `Ctrl+F1`–`F12` does the same, for when your desktop keeps an Alt+F-key for itself (KDE uses Alt+F2, F3 and F4). If your desktop takes those too, tick **Settings → TEXTMODE → ALTERNATE FKEYS**: then `Ctrl+Alt+Shift+F1`–`F12` picks the set instead. Clicking a glyph in the Character Map types it *and* makes its row the F-key set.
+- **F-keys** type the current character set, one of twelve. `Alt+F1`–`F12` picks set 1–12, as in Icy Draw. `Ctrl+F1`–`F12` does the same, for when your desktop keeps an Alt+F-key for itself (KDE uses Alt+F2, F3 and F4). If your desktop takes those too, tick **Settings → TEXTMODE → ALTERNATE FKEYS**: then `Ctrl+Alt+Shift+F1`–`F12` picks the set instead. Clicking a glyph in the Character Map types it *and* makes its row the F-key set. A PETSCII layer has twelve sets of its own (its characters are screen codes, not DOS ones): set 1 is a brush set (`.`, checker, quadrants, block, upper / lower half, left / right bar, ball, quarter, plus) and set 2 a line rising up the cell then a block growing up from the bottom.
 - **Every TEXTMODE key can be moved:** **Edit → Customize Controls** lists them under **TEXTMODE**. The right-click menu shows the keys as they are now.
 - **`[FKEYS...]`** on the Text bar opens **F-KEY CHARACTER SETS**, where you change what the keys type:
   - `<` `>` (or PgUp / PgDn) steps through the sets.
@@ -182,6 +182,10 @@ The full key list is in [`SHORTCUTS.md`](../../SHORTCUTS.md) under *TEXTMODE ART
 ### PETSCII
 
 A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64's colour numbers (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8–15 orange … light grey). Letters you type become PETSCII screen codes. The reversed characters (128–255) are in the Character Map and on the F-keys. Start from the **PET PETSCII** system preset (File → New → SYSTEMS): a PETSCII layer made there uses the PET's font and its green-on-black instead.
+
+On a PETSCII layer the **Character Map** looks like Petmate's: the layer's colours on top (click = FG, right-click = BG, which in BG: ONE mode is the screen colour), then all 256 characters in the FG on the BG. The footer shows the code under the pointer (`C:$A0/160`), **CHARSET** (click to switch the whole layer between upper case + graphics and lower + upper case, as the C=64 does) and **BRUSH**.
+
+**Painting with a character.** Pick a character in the Character Map and the drawing tools paint it: drag the brush over the layer and every cell you cross gets that character in the colour you paint with (the eraser empties cells). Lines, rectangles, ellipses and fills do the same. Clicking a character while typing also types it; right-click picks it without typing. Click **BRUSH** in the footer (or run *TEXTMODE: Character brush on / off* from the command palette) to go back to half blocks.
 
 ### Files
 

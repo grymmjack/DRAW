@@ -62,7 +62,7 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
     DIM c AS INTEGER, r AS INTEGER, h AS INTEGER, x AS LONG, y AS LONG, x0 AS LONG, y0 AS LONG
     DIM rowDiff AS STRING, rb AS STRING, ra AS STRING, k AS LONG, anyRow AS INTEGER, hit AS INTEGER
     DIM pb AS _UNSIGNED LONG, pa AS _UNSIGNED LONG, col AS _UNSIGNED LONG, got AS INTEGER, area AS LONG, nChg AS LONG
-    DIM idx AS INTEGER, baseImg AS LONG
+    DIM idx AS INTEGER, baseImg AS LONG, nH AS INTEGER, aDiv AS INTEGER, setIt AS INTEGER
 
     cl = 32767: ct = 32767: cr = -1: cb = -1
     s = TM_hb_slot%(li)
@@ -79,6 +79,9 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
     cw = TM(s).cellW: chh = TM(s).cellH
     hh(0) = chh \ 2: hh(1) = chh - hh(0): hy(0) = 0: hy(1) = hh(0)
     IF cw < 1 _ORELSE hh(0) < 1 THEN GOTO tmHbDone
+    ' the character brush: the whole cell is the one part looked at
+    nH = 2: aDiv = TM_HB_AREA_DIV
+    IF TM_CHAR_BRUSH >= 0 THEN nH = 1: hh(0) = chh: aDiv = TM_CB_AREA_DIV
 
     ' Compared against the snapshot with the cells as they are now drawn over it
     ' (R4-102): while a stroke shows live, the layer redraws its grid from the
@@ -105,7 +108,7 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
 
     IF anyRow THEN
         FOR r = 0 TO TM(s).rows - 1
-            FOR h = 0 TO 1
+            FOR h = 0 TO nH - 1
                 y0 = oy + CLNG(r) * chh + hy(h)
                 ' (no changed row in this half-row: nothing to look at)
                 hit = FALSE
@@ -150,11 +153,12 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
                                         NEXT x
                                     END IF
                                 NEXT y
-                                got = (nChg * TM_HB_AREA_DIV >= area)
+                                got = (nChg * aDiv >= area)
                             END IF
                             IF got THEN
                                 IF _ALPHA32(col) < 128 THEN idx = TM_HB_CLEAR ELSE idx = TM_nearest%(s, col)
-                                IF TM_hb_set%(s, c, r * 2 + h, idx) THEN
+                                IF nH = 1 THEN setIt = TM_cb_set%(s, c, r, idx) ELSE setIt = TM_hb_set%(s, c, r * 2 + h, idx)
+                                IF setIt THEN
                                     cl = _MIN(cl, c): cr = _MAX(cr, c): ct = _MIN(ct, r): cb = _MAX(cb, r)
                                 END IF
                             END IF
@@ -263,7 +267,9 @@ FUNCTION TM_hb_snap% (x AS INTEGER, y AS INTEGER)
     r = INT((y - TEXT_LAYER_DATA(s).startY) / chh)
     w = (y - TEXT_LAYER_DATA(s).startY) - r * chh ' (within the cell: the top half above hh)
     x = TEXT_LAYER_DATA(s).startX + c * cw + cw \ 2
-    IF w < hh THEN
+    IF TM_CHAR_BRUSH >= 0 THEN ' (the character brush: the cell's middle)
+        y = TEXT_LAYER_DATA(s).startY + r * chh + chh \ 2
+    ELSEIF w < hh THEN
         y = TEXT_LAYER_DATA(s).startY + r * chh + hh \ 2
     ELSE
         y = TEXT_LAYER_DATA(s).startY + r * chh + hh + (chh - hh) \ 2
@@ -343,7 +349,7 @@ SUB TM_hb_quantize (img AS LONG, li AS INTEGER, rawCol AS INTEGER)
     DIM rowAny AS STRING, rb AS STRING, z AS STRING, hit AS INTEGER, got AS INTEGER
     DIM p AS _UNSIGNED LONG, col AS _UNSIGNED LONG, area AS LONG, nPx AS LONG, oldDest AS LONG
     DIM hGot(0 TO 1) AS INTEGER, hCol(0 TO 1) AS _UNSIGNED LONG, cy0 AS LONG
-    DIM uy1 AS INTEGER, uy2 AS INTEGER, dy1 AS INTEGER, dy2 AS INTEGER
+    DIM uy1 AS INTEGER, uy2 AS INTEGER, dy1 AS INTEGER, dy2 AS INTEGER, nH AS INTEGER, aDiv AS INTEGER
 
     s = TM_hb_slot%(li)
     IF s = 0 _ORELSE img >= -1 THEN EXIT SUB
@@ -352,6 +358,8 @@ SUB TM_hb_quantize (img AS LONG, li AS INTEGER, rawCol AS INTEGER)
     cw = TM(s).cellW: chh = TM(s).cellH
     hh(0) = chh \ 2: hh(1) = chh - hh(0): hy(0) = 0: hy(1) = hh(0)
     IF cw < 1 _ORELSE hh(0) < 1 THEN EXIT SUB
+    nH = 2: aDiv = TM_HB_AREA_DIV
+    IF TM_CHAR_BRUSH >= 0 THEN nH = 1: hh(0) = chh: aDiv = TM_CB_AREA_DIV ' (the character brush: whole cells)
     ' the rows the half glyphs ink (else exact halves)
     TM_hb_glyphs s
     IF TM_hb_ink_rows%(s, TM_HB_G(s, TM_HB_UP), uy1, uy2) = 0 THEN uy1 = 0: uy2 = hh(0) - 1
@@ -378,7 +386,8 @@ SUB TM_hb_quantize (img AS LONG, li AS INTEGER, rawCol AS INTEGER)
             FOR c = 0 TO TM(s).cols - 1
                 x0 = ox + CLNG(c) * cw
                 IF x0 + cw > 0 _ANDALSO x0 < iw THEN
-                    FOR h = 0 TO 1
+                    hGot(1) = FALSE
+                    FOR h = 0 TO nH - 1
                         y0 = cy0 + hy(h)
                         got = FALSE: col = 0
                         ' the middle row ...
@@ -412,14 +421,19 @@ SUB TM_hb_quantize (img AS LONG, li AS INTEGER, rawCol AS INTEGER)
                                     NEXT x
                                 END IF
                             NEXT y
-                            got = (nPx * TM_HB_AREA_DIV >= area)
+                            got = (nPx * aDiv >= area)
                         END IF
                         IF got _ANDALSO rawCol = 0 THEN col = TM_PAL(s, TM_nearest%(s, col)) OR &HFF000000~&
                         hGot(h) = got _ANDALSO _ALPHA32(col) > 0: hCol(h) = col
                     NEXT h
                     ' drawn as the cell will draw: one colour = the whole cell; else the
                     ' top in the ▀ rows, the bottom in the ▄ rows (two colours: the rest)
-                    IF hGot(0) _ANDALSO hGot(1) _ANDALSO hCol(0) = hCol(1) THEN
+                    IF nH = 1 THEN
+                        ' the character brush: the glyph in its colour (the erase mark: the cell)
+                        IF hGot(0) THEN
+                            IF rawCol THEN LINE (x0, cy0)-(x0 + cw - 1, cy0 + chh - 1), hCol(0), BF ELSE TM_cb_glyph s, x0, cy0, hCol(0)
+                        END IF
+                    ELSEIF hGot(0) _ANDALSO hGot(1) _ANDALSO hCol(0) = hCol(1) THEN
                         LINE (x0, cy0)-(x0 + cw - 1, cy0 + chh - 1), hCol(0), BF
                     ELSEIF hGot(0) _ANDALSO hGot(1) THEN
                         LINE (x0, cy0)-(x0 + cw - 1, cy0 + chh - 1), hCol(1), BF
@@ -438,4 +452,65 @@ SUB TM_hb_quantize (img AS LONG, li AS INTEGER, rawCol AS INTEGER)
     _MEMCOPY mo, mo.OFFSET, mo.SIZE TO m, m.OFFSET
     _MEMFREE mo: _MEMFREE m
     _FREEIMAGE qImg
+END SUB
+
+
+' ---------------------------------------------------------------------------
+' The character brush (TEXTMODE-HB.BI)
+' ---------------------------------------------------------------------------
+
+''
+' Cell (c, r) painted by the character brush: the brush's code in colour idx on
+' the BG (typing it: TM_put_char), TM_HB_CLEAR = an empty cell. TRUE = it changed.
+FUNCTION TM_cb_set% (s AS INTEGER, c AS INTEGER, r AS INTEGER, idx AS INTEGER)
+    DIM was AS STRING, nw AS STRING, fl AS INTEGER
+    IF TM_in%(s, c, r) = FALSE THEN EXIT FUNCTION
+    was = TM_cell$(s, c, r)
+    IF idx = TM_HB_CLEAR THEN
+        nw = TM_blank_cell$
+    ELSE
+        IF PAL_BG_IS_TRANSPARENT% THEN fl = TM_F_CLEARBG
+        nw = TM_make_cell$(TM_CHAR_BRUSH, idx, TM_bg_index%(s), fl)
+    END IF
+    IF nw = was THEN EXIT FUNCTION
+    TM_put_cell s, c, r, nw
+    TM_cb_set% = TRUE
+END FUNCTION
+
+''
+' The brush's glyph at (x, y) of the current destination in col (a shape's
+' preview, TM_hb_quantize).
+SUB TM_cb_glyph (s AS INTEGER, x AS LONG, y AS LONG, col AS _UNSIGNED LONG)
+    DIM a AS INTEGER, w AS INTEGER, h AS INTEGER, gx AS INTEGER, gy AS INTEGER, gBase AS LONG
+    a = TM_atlas%(TM_font_idx%(s))
+    IF a = 0 _ORELSE TM_CHAR_BRUSH < 0 THEN EXIT SUB
+    w = TM_ATLAS_W(a): h = TM_ATLAS_H(a): gBase = CLNG(TM_CHAR_BRUSH) * w * h
+    FOR gy = 0 TO h - 1
+        FOR gx = 0 TO w - 1
+            IF ASC(TM_ATLAS_BITS(a), gBase + CLNG(gy) * w + gx + 1) = 1 THEN PSET (x + gx, y + gy), col
+        NEXT gx
+    NEXT gy
+END SUB
+
+''
+' The character brush to code ch (-1: half-blocks again).
+SUB TM_cb_pick (ch AS INTEGER)
+    IF ch > 255 THEN EXIT SUB
+    TM_CHAR_BRUSH = ch
+    IF ch >= 0 THEN TM_CHAR_BRUSH_LAST = ch
+    CHARMAP_NEEDS_REDRAW% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Action 2833: the character brush off (half-blocks) / on again with the last code.
+SUB TM_cb_toggle ()
+    IF TM_CHAR_BRUSH >= 0 THEN
+        TM_cb_pick -1
+        STATUS_flash "TEXTMODE BRUSH: HALF BLOCKS"
+    ELSEIF TM_CHAR_BRUSH_LAST >= 0 THEN
+        TM_cb_pick TM_CHAR_BRUSH_LAST
+        STATUS_flash "TEXTMODE BRUSH: CHARACTER $" + RIGHT$("0" + HEX$(TM_CHAR_BRUSH), 2)
+    ELSE
+        STATUS_flash "TEXTMODE BRUSH: PICK A CHARACTER IN THE CHARACTER MAP FIRST"
+    END IF
 END SUB

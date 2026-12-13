@@ -402,6 +402,7 @@ SUB CHARMAP_scroll (deltaRows AS INTEGER)
     DIM ch        AS INTEGER
     DIM cp        AS INTEGER
 
+    IF CHARMAP_pet_view% THEN EXIT SUB ' (the PETSCII view fits the panel: nothing to scroll)
     ch%      = CHARMAP_cell_h_effective%
     cp%      = CHARMAP_cell_padding_effective%
     rowStep% = ch% + cp%
@@ -1619,6 +1620,7 @@ END FUNCTION
 '
 SUB CHARMAP_update_hover (rawX AS INTEGER, rawY AS INTEGER)
     DIM newHover AS INTEGER
+    IF CHARMAP_pet_view% THEN CHARMAP_pet_hover rawX, rawY: EXIT SUB
     newHover% = CHARMAP_hit_test_cell%(rawX%, rawY%)
     IF newHover% <> CHARMAP.hoverIdx% THEN
         CHARMAP.hoverIdx% = newHover%
@@ -1700,6 +1702,7 @@ SUB CHARMAP_handle_click (inX AS INTEGER, inY AS INTEGER, btn AS INTEGER)
     DIM cellIdx AS INTEGER
     DIM rawX AS INTEGER, rawY AS INTEGER ' (in its units at its own Scale: GUI/PANEL-SURFACE)
     rawX = PSURF_mx%(DP_CHARMAP, inX): rawY = PSURF_my%(DP_CHARMAP, inY)
+    IF CHARMAP_pet_view% THEN CHARMAP_pet_click rawX, rawY, btn: EXIT SUB
     IF btn = 1 _ANDALSO CHARMAP_sb_press%(inX, inY) THEN EXIT SUB ' (a scrollbar: its thumb taken, INPUT/MOUSE drags it)
 
     ' Check bottom bar click (mode toggle + page nav)
@@ -1877,6 +1880,8 @@ SUB CHARMAP_render ()
     DIM bgBottom       AS INTEGER
 
     IF NOT CHARMAP.visible% THEN EXIT SUB
+    TM_fkeys_follow ' (the F-key outlines: the layer's table - TM_fkey_of%)
+    IF CHARMAP_pet_view% THEN CHARMAP_pet_render: EXIT SUB ' (a PETSCII layer: Petmate's look)
 
     ' Ensure cache is built
     IF NOT CHARMAP.cacheValid% THEN CHARMAP_rebuild_cache
@@ -2691,3 +2696,316 @@ SUB CHARMAP_fill_stub ()
     END IF
     _DEST oldDest&
 END SUB
+
+' =============================================================================
+' The PETSCII view (Rick 2026-12-13: "i'd like the PETSCII character map to look
+' like this (this is taken from petmate)"). CHARMAP.BI's CMP_ state.
+' =============================================================================
+
+''
+' TRUE: the map shows the PETSCII view (the current layer is a PETSCII TEXTMODE
+' layer - edited with the Text tool or drawn on with any tool).
+FUNCTION CHARMAP_pet_view% ()
+    DIM s AS INTEGER
+    s = TM_io_slot%
+    IF s THEN CHARMAP_pet_view% = (TM(s).kind = TM_KIND_PETSCII)
+END FUNCTION
+
+''
+' The colour the glyphs stand on: the screen's ($D021) in ONE BG mode, else the
+' BG (-1: none - the panel's own).
+FUNCTION CHARMAP_pet_bg% (s AS INTEGER)
+    IF TM_bg_mode%(s) = TM_BG_ONE THEN CHARMAP_pet_bg% = TM_scr_bg%(s, 0) ELSE CHARMAP_pet_bg% = TM_cur_bg%(s)
+END FUNCTION
+
+''
+' TRUE: the layer's font is one of the C=64's two sets (CHARSET can switch it).
+FUNCTION CHARMAP_pet_two_sets% (s AS INTEGER)
+    DIM nm AS STRING
+    nm = UCASE$(TM_FONT(s))
+    CHARMAP_pet_two_sets% = (nm = "PETSCII UNSHIFTED 8X8" _ORELSE nm = "PETSCII SHIFTED 8X8")
+END FUNCTION
+
+''
+' The layout in the panel box: the largest cell that fits (a whole multiple of
+' the glyph when that wastes little - crisp pixels), the swatches above the grid,
+' the footer under it, all centred.
+SUB CHARMAP_pet_layout (s AS INTEGER, gw AS INTEGER, gh AS INTEGER)
+    DIM pw AS INTEGER, ph AS INTEGER, cw AS INTEGER, k AS INTEGER, rows AS INTEGER
+    DIM gridW AS INTEGER, tot AS INTEGER, ch AS INTEGER, sw AS INTEGER, sh AS INTEGER
+    pw = CHARMAP.panelX2% - CHARMAP.panelX1% + 1
+    ph = CHARMAP.panelY2% - CHARMAP.panelY1% + 1
+    IF gw < 1 THEN gw = 8
+    IF gh < 1 THEN gh = 8
+    CMP_SN = TM(s).palN: IF CMP_SN < 1 THEN CMP_SN = 1
+    IF CMP_SN > 16 THEN CMP_SN = 16
+    rows = (CMP_SN + 7) \ 8
+    cw = (pw - 4 - 15) \ 16
+    k = cw \ gw
+    IF k >= 1 _ANDALSO cw - k * gw <= cw \ 6 THEN cw = k * gw
+    DO
+        IF cw < 4 THEN cw = 4: EXIT DO
+        ch = (cw * gh) \ gw
+        gridW = 16 * cw + 15
+        sw = (gridW - 7) \ 8: sh = (sw * 5) \ 8: IF sh < 6 THEN sh = 6
+        ' (the footer: C:$FF/255 + CHARSET on one row when they fit, then BRUSH)
+        IF 16 * cw + 15 >= 9 * 8 + 12 + 8 * 8 + 4 + 3 * gw + 8 THEN CMP_FROWS = 2 ELSE CMP_FROWS = 3
+        tot = 2 + rows * (sh + 1) + 3 + 16 * ch + 15 + 4 + 12 * CMP_FROWS
+        IF tot <= ph THEN EXIT DO
+        cw = cw - 1
+    LOOP
+    CMP_CW = cw: CMP_CH = (cw * gh) \ gw
+    gridW = 16 * CMP_CW + 15
+    CMP_SW = (gridW - 7) \ 8: CMP_SH = (CMP_SW * 5) \ 8: IF CMP_SH < 6 THEN CMP_SH = 6
+    CMP_GX = CHARMAP.panelX1% + (pw - gridW) \ 2: IF CMP_GX < CHARMAP.panelX1% + 2 THEN CMP_GX = CHARMAP.panelX1% + 2
+    CMP_SX = CMP_GX
+    CMP_SY = CHARMAP.panelY1% + 3
+    CMP_GY = CMP_SY + rows * (CMP_SH + 1) + 3
+    CMP_FY = CMP_GY + 16 * CMP_CH + 15 + 4
+    IF CMP_FROWS = 3 THEN CMP_CSY = CMP_FY + 12 ELSE CMP_CSY = CMP_FY
+    CMP_BRY = CMP_CSY + 12
+END SUB
+
+''
+' What is at (x, y) (its units): 0-255 a screen code, CMP_HIT_SW + i swatch i,
+' CMP_HIT_CHARSET the CHARSET switch, -1 nothing. The last drawn layout.
+FUNCTION CHARMAP_pet_hit% (x AS INTEGER, y AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, i AS INTEGER
+    CHARMAP_pet_hit% = -1
+    IF CMP_CW < 1 THEN EXIT FUNCTION
+    IF x >= CMP_GX _ANDALSO y >= CMP_GY THEN
+        c = (x - CMP_GX) \ (CMP_CW + 1): r = (y - CMP_GY) \ (CMP_CH + 1)
+        IF c < 16 _ANDALSO r < 16 THEN
+            IF (x - CMP_GX) MOD (CMP_CW + 1) < CMP_CW _ANDALSO (y - CMP_GY) MOD (CMP_CH + 1) < CMP_CH THEN CHARMAP_pet_hit% = r * 16 + c
+            EXIT FUNCTION
+        END IF
+    END IF
+    FOR i = 0 TO CMP_SN - 1
+        c = CMP_SX + (i MOD 8) * (CMP_SW + 1): r = CMP_SY + (i \ 8) * (CMP_SH + 1)
+        IF x >= c _ANDALSO x < c + CMP_SW _ANDALSO y >= r _ANDALSO y < r + CMP_SH THEN CHARMAP_pet_hit% = CMP_HIT_SW + i: EXIT FUNCTION
+    NEXT i
+    IF CMP_CSX2 > CMP_CSX1 _ANDALSO x >= CMP_CSX1 _ANDALSO x <= CMP_CSX2 _ANDALSO y >= CMP_CSY _ANDALSO y < CMP_CSY + 12 THEN CHARMAP_pet_hit% = CMP_HIT_CHARSET
+    IF CMP_BRX2 > CMP_GX _ANDALSO x >= CMP_GX _ANDALSO x <= CMP_BRX2 _ANDALSO y >= CMP_BRY _ANDALSO y < CMP_BRY + 12 THEN CHARMAP_pet_hit% = CMP_HIT_BRUSH
+END FUNCTION
+
+''
+' The 256 glyphs of font fi in fg on bg, 16 a row (CMP_SHEET), rebuilt when the
+' font or a colour changed.
+SUB CHARMAP_pet_sheet (fi AS INTEGER, fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG)
+    DIM shKey AS STRING, i AS INTEGER, oldDest AS LONG
+    shKey = STR$(fi) + STR$(fg) + STR$(bg)
+    IF shKey = CMP_KEY _ANDALSO CMP_SHEET < -1 THEN EXIT SUB
+    SAFE_FREEIMAGE CMP_SHEET
+    CMP_KEY = shKey
+    CMP_GW = 8: CMP_GH = 8
+    IF fi >= 0 _ANDALSO fi < FONT_LIST_COUNT% THEN
+        IF FONT_LIST(fi).bitmapGlyphW > 0 THEN CMP_GW = FONT_LIST(fi).bitmapGlyphW
+        IF FONT_LIST(fi).bitmapGlyphH > 0 THEN CMP_GH = FONT_LIST(fi).bitmapGlyphH
+    END IF
+    CMP_SHEET = _NEWIMAGE(16 * CMP_GW, 16 * CMP_GH, 32)
+    IF CMP_SHEET >= -1 THEN CMP_SHEET = 0: EXIT SUB
+    oldDest = _DEST
+    _DEST CMP_SHEET
+    LINE (0, 0)-(16 * CMP_GW - 1, 16 * CMP_GH - 1), bg, BF
+    _DEST oldDest
+    FOR i = 0 TO 255
+        TEXT_LAYER_draw_bitmap_char fi, CHR$(i), (i MOD 16) * CMP_GW, (i \ 16) * CMP_GH, fg, CMP_SHEET
+    NEXT i
+    _DEST oldDest
+END SUB
+
+''
+' The status bar's readout for what the pointer is on.
+FUNCTION CHARMAP_pet_info$ (h AS INTEGER)
+    DIM s AS INTEGER
+    s = TM_io_slot%
+    IF h >= 0 _ANDALSO h <= 255 THEN
+        CHARMAP_pet_info$ = "SCREEN CODE $" + RIGHT$("0" + HEX$(h), 2) + " /" + STR$(h) + " - CLICK: TYPE IT, RIGHT-CLICK: PICK IT"
+    ELSEIF h >= CMP_HIT_SW _ANDALSO h < CMP_HIT_SW + 16 _ANDALSO s > 0 THEN
+        CHARMAP_pet_info$ = "COLOR" + STR$(h - CMP_HIT_SW) + " " + TM_color_name$(s, h - CMP_HIT_SW) + " - CLICK: FG, RIGHT-CLICK: BG"
+    ELSEIF h = CMP_HIT_CHARSET THEN
+        CHARMAP_pet_info$ = "CHARSET: CLICK TO SWITCH UPPER CASE + GRAPHICS / LOWER + UPPER CASE (THE WHOLE LAYER)"
+    ELSEIF h = CMP_HIT_BRUSH THEN
+        CHARMAP_pet_info$ = "BRUSH: WHAT THE DRAWING TOOLS PAINT - THE CHARACTER PICKED, OR HALF BLOCKS (CLICK TO SWITCH)"
+    END IF
+END FUNCTION
+
+''
+' The pointer over the map (screen px) in the PETSCII view.
+SUB CHARMAP_pet_hover (rawX AS INTEGER, rawY AS INTEGER)
+    DIM h AS INTEGER
+    h = -1
+    IF CHARMAP_is_over_area%(rawX, rawY) THEN h = CHARMAP_pet_hit%(PSURF_mx%(DP_CHARMAP, rawX), PSURF_my%(DP_CHARMAP, rawY))
+    IF h = CMP_HOV THEN EXIT SUB
+    CMP_HOV = h
+    IF h >= 0 THEN SOUND_play SND_MENU_HOVER
+    CHARMAP_HOVER_TEXT = CHARMAP_pet_info$(h)
+    STATUS_NEEDS_REDRAW% = TRUE: CHARMAP_NEEDS_REDRAW% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' A click (its units) in the PETSCII view: a code typed at the cursor (left) or
+' only picked (right), a swatch DRAW's FG (left) / BG (right), CHARSET switched.
+SUB CHARMAP_pet_click (x AS INTEGER, y AS INTEGER, btn AS INTEGER)
+    DIM h AS INTEGER, s AS INTEGER, before AS STRING
+    s = TM_io_slot%
+    IF s = 0 THEN EXIT SUB
+    h = CHARMAP_pet_hit%(x, y)
+    IF h < 0 THEN EXIT SUB
+    ' (not edited with the Text tool: its own undo is off - a main undo step instead)
+    IF TM_edit_slot% <> s THEN before = TM_content$(s)
+    IF h <= 255 THEN
+        CMP_SEL = h
+        SOUND_play SND_FILL
+        IF btn = 1 _ANDALSO TM_edit_slot% = s THEN
+            TM_charmap_pick h, 16
+            CHARMAP_flash_glyph h
+        ELSEIF btn = 1 THEN
+            TM_cb_pick h ' (no cursor to type at: the brush)
+            STATUS_flash "BRUSH: CHARACTER $" + RIGHT$("0" + HEX$(h), 2) + " - THE DRAWING TOOLS PAINT IT"
+        ELSE
+            TM_cb_pick h ' (only the brush: nothing typed)
+            STATUS_flash "BRUSH: CHARACTER $" + RIGHT$("0" + HEX$(h), 2) + " - THE DRAWING TOOLS PAINT IT"
+        END IF
+    ELSEIF h = CMP_HIT_BRUSH THEN
+        TM_cb_toggle
+        SOUND_play SND_MENU_HOVER
+    ELSEIF h = CMP_HIT_CHARSET THEN
+        TM_charset_toggle s
+        SOUND_play SND_MENU_HOVER
+    ELSE
+        TM_set_color s, h - CMP_HIT_SW, (btn = 2)
+        SOUND_play SND_MENU_HOVER
+    END IF
+    IF LEN(before) THEN TM_undo_step s, before, "TEXTMODE " + _IIF(h = CMP_HIT_CHARSET, "CHARSET", "SCREEN COLOR")
+    CHARMAP_NEEDS_REDRAW% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Draw the PETSCII view into the panel box (the current destination).
+SUB CHARMAP_pet_render ()
+    DIM s AS INTEGER, fi AS INTEGER, fgI AS INTEGER, bgI AS INTEGER, i AS INTEGER
+    DIM fgC AS _UNSIGNED LONG, bgC AS _UNSIGNED LONG, x AS INTEGER, y AS INTEGER, sx AS INTEGER, sy AS INTEGER
+    DIM white AS _UNSIGNED LONG, prevFont AS LONG, t AS STRING, flashOn AS INTEGER, el AS SINGLE
+    s = TM_io_slot%
+    IF s = 0 THEN EXIT SUB
+    white = _RGB32(255, 255, 255)
+    fi = TM_font_idx%(s)
+    fgI = TM_fg_index%(s): bgI = CHARMAP_pet_bg%(s)
+    fgC = TM_PAL(s, fgI) OR &HFF000000~&
+    IF bgI >= 0 THEN bgC = TM_PAL(s, bgI) OR &HFF000000~& ELSE bgC = _RGB32(0, 0, 0)
+    CHARMAP_pet_sheet fi, fgC, bgC
+    CHARMAP_pet_layout s, CMP_GW, CMP_GH
+
+    LINE (CHARMAP.panelX1%, CHARMAP.panelY1%)-(CHARMAP.panelX2%, CHARMAP.panelY2%), THEME.CHARMAP_BG~&, BF
+
+    ' the colours: the FG framed white, the BG marked in its corner
+    FOR i = 0 TO CMP_SN - 1
+        x = CMP_SX + (i MOD 8) * (CMP_SW + 1): y = CMP_SY + (i \ 8) * (CMP_SH + 1)
+        LINE (x, y)-(x + CMP_SW - 1, y + CMP_SH - 1), TM_PAL(s, i) OR &HFF000000~&, BF
+        IF i = CMP_HOV - CMP_HIT_SW THEN LINE (x, y)-(x + CMP_SW - 1, y + CMP_SH - 1), THEME.CHARMAP_HOVER_BG~&, B
+        IF i = fgI THEN
+            LINE (x, y)-(x + CMP_SW - 1, y + CMP_SH - 1), white, B
+            LINE (x + 1, y + 1)-(x + CMP_SW - 2, y + CMP_SH - 2), _RGB32(0, 0, 0), B
+        END IF
+        IF i = bgI THEN
+            LINE (x + CMP_SW - 7, y + CMP_SH - 7)-(x + CMP_SW - 3, y + CMP_SH - 3), white, BF
+            LINE (x + CMP_SW - 7, y + CMP_SH - 7)-(x + CMP_SW - 3, y + CMP_SH - 3), _RGB32(0, 0, 0), B
+        END IF
+    NEXT i
+
+    ' the flash of a code just typed (TM_fkey_type, a click)
+    IF CHARMAP.flashIdx% >= 0 THEN
+        el = TIMER - CHARMAP.flashTimer!: IF el < 0 THEN el = el + 86400
+        IF el < 0.3 THEN
+            flashOn = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        ELSE
+            CHARMAP.flashIdx% = -1: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        END IF
+    END IF
+
+    ' the 256 screen codes
+    IF CMP_SHEET < -1 THEN
+        FOR i = 0 TO 255
+            x = CMP_GX + (i MOD 16) * (CMP_CW + 1): y = CMP_GY + (i \ 16) * (CMP_CH + 1)
+            sx = (i MOD 16) * CMP_GW: sy = (i \ 16) * CMP_GH
+            _PUTIMAGE (x, y)-(x + CMP_CW - 1, y + CMP_CH - 1), CMP_SHEET, , (sx, sy)-(sx + CMP_GW - 1, sy + CMP_GH - 1)
+            IF TM_fkey_of%(i) THEN LINE (x, y)-(x + CMP_CW - 1, y + CMP_CH - 1), THEME.CHARMAP_FLASH_FG~&, B
+        NEXT i
+    END IF
+    IF CMP_HOV >= 0 _ANDALSO CMP_HOV <= 255 THEN
+        x = CMP_GX + (CMP_HOV MOD 16) * (CMP_CW + 1): y = CMP_GY + (CMP_HOV \ 16) * (CMP_CH + 1)
+        LINE (x - 1, y - 1)-(x + CMP_CW, y + CMP_CH), THEME.CHARMAP_HOVER_BG~&, B
+    END IF
+    IF flashOn _ANDALSO CHARMAP.flashIdx% <= 255 THEN
+        x = CMP_GX + (CHARMAP.flashIdx% MOD 16) * (CMP_CW + 1): y = CMP_GY + (CHARMAP.flashIdx% \ 16) * (CMP_CH + 1)
+        LINE (x - 1, y - 1)-(x + CMP_CW, y + CMP_CH), THEME.CHARMAP_FLASH_FG~&, B
+    END IF
+    IF CMP_SEL >= 0 _ANDALSO CMP_SEL <= 255 THEN
+        x = CMP_GX + (CMP_SEL MOD 16) * (CMP_CW + 1): y = CMP_GY + (CMP_SEL \ 16) * (CMP_CH + 1)
+        LINE (x - 1, y - 1)-(x + CMP_CW, y + CMP_CH), white, B
+    END IF
+
+    ' the footer: C:$xx/nnn (the code pointed at, else the one picked) + CHARSET
+    prevFont = _FONT
+    _FONT 8
+    COLOR THEME.CHARMAP_FG~&, THEME.CHARMAP_BG~&
+    i = CMP_SEL: IF CMP_HOV >= 0 _ANDALSO CMP_HOV <= 255 THEN i = CMP_HOV
+    IF i >= 0 THEN t = "C:$" + RIGHT$("0" + HEX$(i), 2) + "/" + _TRIM$(STR$(i)) ELSE t = "C:-"
+    _UPRINTSTRING (CMP_GX, CMP_FY + 2), t
+    CMP_CSX1 = 0: CMP_CSX2 = 0
+    IF CHARMAP_pet_two_sets%(s) _ANDALSO CMP_SHEET < -1 THEN
+        ' CHARSET: then screen codes 1-3 as the set draws them - ABC or abc (Petmate's)
+        t = "CHARSET:"
+        IF CMP_FROWS = 3 THEN ' (stacked under C:, from the left)
+            CMP_CSX1 = CMP_GX: CMP_CSX2 = CMP_CSX1 + _PRINTWIDTH(t) + 4 + 3 * CMP_GW + 8
+        ELSE
+            CMP_CSX2 = CMP_GX + 16 * CMP_CW + 15 - 1
+            CMP_CSX1 = CMP_CSX2 - (_PRINTWIDTH(t) + 4 + 3 * CMP_GW + 8)
+        END IF
+        y = CMP_CSY
+        IF CMP_HOV = CMP_HIT_CHARSET THEN LINE (CMP_CSX1 - 2, y)-(CMP_CSX2, y + 11), THEME.CHARMAP_HOVER_BG~&, BF
+        IF CMP_HOV = CMP_HIT_CHARSET THEN COLOR THEME.CHARMAP_HOVER_FG~&, THEME.CHARMAP_HOVER_BG~&
+        _UPRINTSTRING (CMP_CSX1, y + 2), t
+        x = CMP_CSX1 + _PRINTWIDTH(t) + 4
+        _PUTIMAGE (x, y + 2)-(x + 3 * CMP_GW - 1, y + 1 + CMP_GH), CMP_SHEET, , (CMP_GW, 0)-(4 * CMP_GW - 1, CMP_GH - 1)
+        x = CMP_CSX2 - 6: y = CMP_CSY + 4
+        LINE (x, y)-(x + 4, y), THEME.CHARMAP_FG~&: LINE (x + 1, y + 1)-(x + 3, y + 1), THEME.CHARMAP_FG~&: PSET (x + 2, y + 2), THEME.CHARMAP_FG~&
+    END IF
+    ' BRUSH: the character the drawing tools paint, else HALF BLOCKS
+    y = CMP_BRY
+    t = "BRUSH: "
+    CMP_BRX2 = CMP_GX + _PRINTWIDTH(t) + 1
+    IF TM_CHAR_BRUSH >= 0 THEN CMP_BRX2 = CMP_BRX2 + CMP_GW + 4 + _PRINTWIDTH("$00") ELSE CMP_BRX2 = CMP_BRX2 + 2 * CMP_GW
+    IF CMP_HOV = CMP_HIT_BRUSH THEN
+        LINE (CMP_GX - 2, y)-(CMP_BRX2, y + 11), THEME.CHARMAP_HOVER_BG~&, BF
+        COLOR THEME.CHARMAP_HOVER_FG~&, THEME.CHARMAP_HOVER_BG~&
+    ELSE
+        COLOR THEME.CHARMAP_FG~&, THEME.CHARMAP_BG~&
+    END IF
+    _UPRINTSTRING (CMP_GX, y + 2), t
+    IF TM_CHAR_BRUSH >= 0 _ANDALSO CMP_SHEET < -1 THEN
+        x = CMP_GX + _PRINTWIDTH(t)
+        sx = (TM_CHAR_BRUSH MOD 16) * CMP_GW: sy = (TM_CHAR_BRUSH \ 16) * CMP_GH
+        _PUTIMAGE (x, y + 2)-(x + CMP_GW - 1, y + 1 + CMP_GH), CMP_SHEET, , (sx, sy)-(sx + CMP_GW - 1, sy + CMP_GH - 1)
+        _UPRINTSTRING (x + CMP_GW + 4, y + 2), "$" + RIGHT$("0" + HEX$(TM_CHAR_BRUSH), 2)
+    ELSEIF CMP_SHEET < -1 THEN
+        ' half blocks: the layer's own upper / lower half glyphs (TM_hb_glyphs)
+        TM_hb_glyphs s
+        x = CMP_GX + _PRINTWIDTH(t)
+        FOR i = 0 TO 1
+            sx = (TM_HB_G(s, i) MOD 16) * CMP_GW: sy = (TM_HB_G(s, i) \ 16) * CMP_GH
+            _PUTIMAGE (x + i * CMP_GW, y + 2)-(x + (i + 1) * CMP_GW - 1, y + 1 + CMP_GH), CMP_SHEET, , (sx, sy)-(sx + CMP_GW - 1, sy + CMP_GH - 1)
+        NEXT i
+    END IF
+    _FONT prevFont
+END SUB
+
+''
+' QA dump: the view's layout and state.
+FUNCTION CHARMAP_pet_dump$ ()
+    DIM s AS INTEGER
+    IF CHARMAP_pet_view% = 0 _ORELSE CHARMAP.visible% = 0 THEN EXIT FUNCTION
+    s = TM_io_slot%
+    CHARMAP_pet_dump$ = "CMPET" + DOCK_n$(CMP_GX) + DOCK_n$(CMP_GY) + DOCK_n$(CMP_CW) + DOCK_n$(CMP_CH) + DOCK_n$(CMP_SX) + DOCK_n$(CMP_SY) + DOCK_n$(CMP_SW) + DOCK_n$(CMP_SH) + DOCK_n$(CMP_SN) + DOCK_n$(CMP_FY) + DOCK_n$(CMP_CSX1) + DOCK_n$(CMP_CSX2) + DOCK_n$(CMP_CSY) + DOCK_n$(CMP_BRY) + DOCK_n$(CMP_SEL) + DOCK_n$(CMP_HOV) + DOCK_n$(CMP_BRX2) + DOCK_n$(TM_CHAR_BRUSH) + DOCK_n$(TM_fg_index%(s)) + DOCK_n$(CHARMAP_pet_bg%(s)) + " |" + TM_FONT(s) + CHR$(10)
+END FUNCTION

@@ -25,3 +25,16 @@ DIM SHARED TM_HB_LIVE_LI AS INTEGER
 DIM SHARED TM_HB_LIVE_ID AS LONG
 DIM SHARED TM_HB_LIVE_IMG AS LONG ' (the tool's snapshot: the same stroke)
 DIM SHARED TM_HB_LIVE_BEFORE AS STRING
+
+' The character brush (Rick 2026-12-13: "when i pick a character from the
+' character map, i should be able to paint with it if i drag around"): a code
+' picked in the char map (TM_charmap_pick, the PETSCII view's right-click) is
+' what the drawing tools paint - each cell a stroke crosses (a changed pixel on
+' its middle row or column, or 1 / TM_CB_AREA_DIV of it) gets the code in the
+' stroke's colour on the BG, as typing it there would; erased = an empty cell.
+' -1 = half-blocks. TM_CHAR_BRUSH_LAST = the last one (action 2833 toggles).
+CONST TM_CB_AREA_DIV = 4
+CONST TM_ACT_CHAR_BRUSH = 2833
+DIM SHARED TM_CHAR_BRUSH AS INTEGER
+DIM SHARED TM_CHAR_BRUSH_LAST AS INTEGER
+TM_CHAR_BRUSH = -1: TM_CHAR_BRUSH_LAST = -1

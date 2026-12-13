@@ -386,10 +386,15 @@ else
     read -r _ CU_UNI CU_PG _ CU_CP CU_GW CU_GH <<< "$(grep -m1 '^CMAPU ' "$DK_DUMP")"
     [[ "$BF_NAME|$CU_UNI $CU_PG $CU_CP" == "C64 Pro v1.0 STYLE|-1 0 60993" ]] && pass "kind PETSCII: C64 Pro on the font list, the char map on its screen-code page (cell 65 = U+EE41)" || fail "PETSCII font list [$BF_NAME] CMAPU $CU_UNI $CU_PG cp $CU_CP"
     [[ "$CU_GW $CU_GH" == "8 8" ]] && pass "... its glyphs whole 8 x 8 cells (the PETSCII bitmap font's)" || fail "glyph 65: $CU_GW x $CU_GH"
-    read -r _ CM_X CM_Y CM_W CM_H <<< "$(grep -m1 '^CMAPV ' "$DK_DUMP")"
+    # (a PETSCII layer's map is the PETSCII view - Petmate's - with code 65 at row 4 column 1: CMPET, GUI/CHARMAP)
     cell_click 1 1
-    click $(( CM_X + CM_W / 2 )) $(( CM_Y + CM_H / 2 )); wait_for 0.5 "click U+EE41"; dk_park; dk_settle; tm_read
-    [[ "$(tmc_ch) $G_KIND" == "65 2" ]] && pass "a click on U+EE41 types screen code 65 on the PETSCII layer" || fail "U+EE41 click: typed $(tmc_ch) kind $G_KIND"
+    read -r _ PG_X PG_Y PG_CW PG_CH _ <<< "$(grep -m1 '^CMPET ' "$DK_DUMP")"
+    if [[ -n "$PG_CW" ]]; then
+        click $(( PG_X + (PG_CW + 1) + PG_CW / 2 )) $(( PG_Y + 4 * (PG_CH + 1) + PG_CH / 2 )); wait_for 0.5 "click code 65"; dk_park; dk_settle; tm_read
+        [[ "$(tmc_ch) $G_KIND" == "65 2" ]] && pass "a click on screen code 65 in the PETSCII view types it on the PETSCII layer" || fail "code 65 click: typed $(tmc_ch) kind $G_KIND"
+    else
+        fail "no PETSCII view (CMPET) on the PETSCII layer"
+    fi
     screenshot "textmode-charmap-petscii"
 fi
 tkey Escape

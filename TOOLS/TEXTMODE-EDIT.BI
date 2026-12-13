@@ -187,6 +187,11 @@ DIM SHARED TM_CLIP AS STRING    ' Ctrl+C / Ctrl+X: the copied block
 DIM SHARED TM_CLIP_TEXT AS STRING ' ...and the text put on the OS clipboard with it
 DIM SHARED TM_FKEYS(0 TO TM_FKEY_SETS - 1, 1 TO 12) AS INTEGER     ' the sets in use
 DIM SHARED TM_FKEYS_DEF(0 TO TM_FKEY_SETS - 1, 1 TO 12) AS INTEGER ' ...and the defaults (RESET)
+' A PETSCII layer types screen codes, so it has sets of its own (Rick 2026-12-13):
+' TRUE while TM_FKEYS / TM_FKEYS_DEF / CFG.TEXTMODE_FKEY_SET hold the PETSCII ones
+' (TM_fkeys_follow swaps them); TM_FKEY_SET_OTHER keeps the other table's set.
+DIM SHARED TM_FKEYS_PET AS INTEGER
+DIM SHARED TM_FKEY_SET_OTHER AS INTEGER
 DIM SHARED TM_SESSION_BEFORE AS STRING
 
 TM_atlas_reset

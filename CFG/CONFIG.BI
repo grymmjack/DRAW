@@ -678,6 +678,8 @@ TYPE DRAW_CONFIG
     TEXT_SYNC_STYLE                 AS INTEGER        ' TRUE = auto-sync TEXT_BAR style toggles when cursor moves
     TEXTMODE_FKEY_SET               AS INTEGER        ' TEXTMODE F1-F12 set: 0-11 (SET 1-12), 16 = the char map row (TOOLS/TEXTMODE-EDIT)
     TEXTMODE_FKEYS                  AS STRING         ' the 12 F-key sets: 12 x 24 hex, comma split ("" = the defaults; FKEYS dialog)
+    TEXTMODE_PETSCII_FKEY_SET       AS INTEGER        ' ...a PETSCII layer's: its set (screen codes, TM_fkeys_follow)
+    TEXTMODE_PETSCII_FKEYS          AS STRING         ' ...and its 12 sets ("" = the defaults)
     TEXTMODE_FKEY_ROW               AS INTEGER        ' the char map row set's first character (0-255)
     TEXTMODE_EDITORS                AS STRING         ' external editors for [EDITOR...]: NAME|PATH[|ARGS|ENV];... (TOOLS/TEXTMODE-IO)
     TEXTMODE_SAUCE_AUTHOR           AS STRING         ' a new TEXTMODE layer's SAUCE author (Settings > TEXTMODE)
