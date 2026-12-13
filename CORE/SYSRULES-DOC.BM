@@ -1,0 +1,210 @@
+''
+' DRAW - CORE/SYSRULES-DOC.BM - see CORE/SYSRULES-DOC.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' No system: a document made or opened starts here (DRW_load_binary, the flat
+' PNG path, DRW_create_canvas_at_size - the three creation paths).
+SUB SYSD_reset ()
+    IF LEN(SYSD_KEYS) = 0 THEN EXIT SUB
+    SYSD_KEYS = ""
+    SYSR_rules_load SYSD_RULES, ""
+    SYSD_changed
+END SUB
+
+''
+' The document's system becomes key blob b (a .nip preset's, a .draw's); one
+' without SYSTEM= is no system.
+SUB SYSD_set_keys (b AS STRING)
+    DIM t AS STRING
+    t = SYSR_kv_put$(_TRIM$(b), "SYSTEM", SYSR_kv_get$(_TRIM$(b), "SYSTEM")) ' (tidy: one key a line)
+    IF LEN(SYSR_kv_get$(t, "SYSTEM")) = 0 THEN SYSD_reset: EXIT SUB
+    SYSD_KEYS = t
+    SYSR_rules_load SYSD_RULES, SYSD_KEYS
+    SYSD_changed
+    _LOGINFO "SYSD: " + SYSD_name$ + " - rules " + _IIF(SYSD_on%, "on", "off")
+END SUB
+
+' The menu bar, the title and the apron show the system: all of them redraw.
+SUB SYSD_changed ()
+    GUI_NEEDS_REDRAW% = TRUE
+    SCENE_DIRTY% = TRUE
+    FRAME_IDLE% = FALSE
+END SUB
+
+' TRUE when the document has a system.
+FUNCTION SYSD_active% ()
+    SYSD_active% = (LEN(SYSD_KEYS) > 0)
+END FUNCTION
+
+' TRUE when the document's system has its rules on (RULES= not 0).
+FUNCTION SYSD_on% ()
+    IF LEN(SYSD_KEYS) = 0 THEN EXIT FUNCTION
+    SYSD_on% = (SYSR_kv_get$(SYSD_KEYS, "RULES") <> "0")
+END FUNCTION
+
+FUNCTION SYSD_name$ ()
+    SYSD_name$ = UCASE$(SYSR_kv_get$(SYSD_KEYS, "SYSTEM"))
+END FUNCTION
+
+' The narrow chip's name: SYSTEM_SHORT, else the name.
+FUNCTION SYSD_short$ ()
+    DIM t AS STRING
+    t = SYSR_kv_get$(SYSD_KEYS, "SYSTEM_SHORT")
+    IF LEN(t) = 0 THEN t = SYSR_kv_get$(SYSD_KEYS, "SYSTEM")
+    SYSD_short$ = UCASE$(t)
+END FUNCTION
+
+''
+' The rules of key blob b in words (sentence case): the cell rule (SYSR_rules_text$),
+' then the screen-wide colours the blob sets. For the chip's tooltip and NEW IMAGE.
+FUNCTION SYSD_rules_words$ (b AS STRING)
+    DIM r AS SYSR_RULES, s AS STRING
+    SYSR_rules_load r, b
+    s = SYSR_rules_text$(r)
+    IF SYSR_kv_pen%(b, "BORDER_PEN") >= 0 _ANDALSO SYSR_has_shared%(r, "BORDER") = 0 THEN s = s + " The border is around the picture (the apron shows it)."
+    SYSD_rules_words$ = s
+END FUNCTION
+
+''
+' Rules on / off (the chip, the command). Changes the document: it is saved with it.
+SUB SYSD_toggle ()
+    IF SYSD_active% = 0 THEN
+        STATUS_flash "THIS PICTURE HAS NO SYSTEM - FILE > NEW, SYSTEMS TAB, MAKES ONE"
+        EXIT SUB
+    END IF
+    SYSD_KEYS = SYSR_kv_put$(SYSD_KEYS, "RULES", _IIF(SYSD_on%, "0", "1"))
+    CANVAS_DIRTY% = TRUE
+    SYSD_changed
+    STATUS_flash SYSD_name$ + " RULES " + _IIF(SYSD_on%, "ON", "OFF")
+END SUB
+
+''
+' A screen-wide colour (BG / BORDER / AUX) = the palette entry of the FG colour.
+SUB SYSD_set_pen (nm AS STRING)
+    DIM p AS INTEGER
+    IF SYSD_active% = 0 THEN
+        STATUS_flash "THIS PICTURE HAS NO SYSTEM - FILE > NEW, SYSTEMS TAB, MAKES ONE"
+        EXIT SUB
+    END IF
+    p = SYSD_fg_pen%
+    IF p < 0 THEN STATUS_flash "THE FG COLOR IS NOT IN THE PALETTE": EXIT SUB
+    SYSD_KEYS = SYSR_kv_put$(SYSD_KEYS, nm + "_PEN", _TRIM$(STR$(p)))
+    CANVAS_DIRTY% = TRUE
+    SYSD_changed
+    STATUS_flash SYSD_name$ + " " + _IIF(nm = "BG", "BACKGROUND", nm) + " = COLOR" + STR$(p)
+END SUB
+
+' The palette entry of the FG colour (its RGB); -1 when the palette lacks it.
+FUNCTION SYSD_fg_pen% ()
+    DIM i AS INTEGER, c AS _UNSIGNED LONG
+    c = PAINT_COLOR~& AND &HFFFFFF
+    IF PAL_FG_IDX% >= 0 _ANDALSO PAL_FG_IDX% < PAL_COLOR_COUNT% THEN
+        IF (PAL(PAL_FG_IDX%).value AND &HFFFFFF) = c THEN SYSD_fg_pen% = PAL_FG_IDX%: EXIT FUNCTION
+    END IF
+    FOR i = 0 TO PAL_COLOR_COUNT% - 1
+        IF (PAL(i).value AND &HFFFFFF) = c THEN SYSD_fg_pen% = i: EXIT FUNCTION
+    NEXT i
+    SYSD_fg_pen% = -1
+END FUNCTION
+
+''
+' The colour around the canvas: the system's border (palette entry BORDER_PEN,
+' Rick's D7), else the cfg's apron colour.
+FUNCTION SYSD_apron~& ()
+    DIM p AS INTEGER, v AS _UNSIGNED LONG
+    SYSD_apron~& = CFG.CANVAS_APRON_COLOR~&
+    IF LEN(SYSD_KEYS) = 0 THEN EXIT FUNCTION
+    p = SYSR_kv_pen%(SYSD_KEYS, "BORDER_PEN")
+    IF p < 0 _ORELSE p >= PAL_COLOR_COUNT% THEN EXIT FUNCTION
+    v = PAL(p).value
+    SYSD_apron~& = _RGB32(_RED32(v), _GREEN32(v), _BLUE32(v))
+END FUNCTION
+
+' The title's tag: " [ZX SPECTRUM]", " [ZX SPECTRUM - RULES OFF]", "" for none.
+FUNCTION SYSD_title$ ()
+    IF LEN(SYSD_KEYS) = 0 THEN EXIT FUNCTION
+    SYSD_title$ = " [" + SYSD_name$ + _IIF(SYSD_on%, "", " - RULES OFF") + "]"
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' The menu bar chip (MENUBAR_update_bar_geometry places it beside the last root)
+' ---------------------------------------------------------------------------
+
+FUNCTION SYSD_chip_text$ (short AS INTEGER)
+    IF LEN(SYSD_KEYS) = 0 THEN EXIT FUNCTION
+    SYSD_chip_text$ = "[" + _IIF(short, SYSD_short$, SYSD_name$) + "]"
+END FUNCTION
+
+' Its width in the current font; 0 without a system.
+FUNCTION SYSD_chip_width% (short AS INTEGER)
+    IF LEN(SYSD_KEYS) = 0 THEN EXIT FUNCTION
+    SYSD_chip_width% = _PRINTWIDTH(SYSD_chip_text$(short)) + 4
+END FUNCTION
+
+''
+' Draw it at (SYSD_CHIP_X, barY): lit while the rules are on, dim while off.
+SUB SYSD_chip_draw (barY AS INTEGER, barH AS INTEGER, selBg AS _UNSIGNED LONG, selFg AS _UNSIGNED LONG, dimFg AS _UNSIGNED LONG)
+    IF SYSD_CHIP_W < 1 THEN EXIT SUB
+    IF SYSD_on% THEN
+        LINE (SYSD_CHIP_X, barY)-(SYSD_CHIP_X + SYSD_CHIP_W - 1, barY + barH - 2), selBg, BF
+        COLOR selFg, _RGBA32(0, 0, 0, 0)
+    ELSE
+        COLOR dimFg, _RGBA32(0, 0, 0, 0)
+    END IF
+    _UPRINTSTRING (SYSD_CHIP_X + 2, barY + 2), SYSD_chip_text$(SYSD_CHIP_SHORT)
+END SUB
+
+' TRUE when screen point (x, y) is on the chip.
+FUNCTION SYSD_chip_hit% (x AS INTEGER, y AS INTEGER)
+    IF SYSD_CHIP_W < 1 _ORELSE MENU_BAR.visible% = 0 THEN EXIT FUNCTION
+    IF y < MENU_BAR.barY% _ORELSE y >= MENU_BAR.barY% + MENU_BAR.barH% THEN EXIT FUNCTION
+    SYSD_chip_hit% = (x >= SYSD_CHIP_X _ANDALSO x < SYSD_CHIP_X + SYSD_CHIP_W)
+END FUNCTION
+
+''
+' The chip's tooltip: the system, its rules in words, what a click does.
+' SYSD_TIP_ID when (x, y) is on the chip, else 0.
+FUNCTION SYSD_tip_at% (x AS INTEGER, y AS INTEGER, txt AS STRING)
+    IF SYSD_chip_hit%(x, y) = 0 THEN EXIT FUNCTION
+    txt = SYSD_name$ + " - rules " + _IIF(SYSD_on%, "on", "off") + CHR$(10) + SYSD_rules_words$(SYSD_KEYS) + CHR$(10) + "Click: rules " + _IIF(SYSD_on%, "off", "on")
+    SYSD_tip_at% = SYSD_TIP_ID
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Commands, the .draw chunk, the QA dump
+' ---------------------------------------------------------------------------
+
+SUB SYSD_action (id AS INTEGER)
+    SELECT CASE id
+        CASE SYSD_ACT_TOGGLE: SYSD_toggle
+        CASE SYSD_ACT_BORDER: SYSD_set_pen "BORDER"
+        CASE SYSD_ACT_BG: SYSD_set_pen "BG"
+        CASE SYSD_ACT_AUX: SYSD_set_pen "AUX"
+    END SELECT
+END SUB
+
+' The "drSy" chunk's data: "SY01" + the keys; "" without a system.
+FUNCTION SYSD_chunk$ ()
+    IF LEN(SYSD_KEYS) = 0 THEN EXIT FUNCTION
+    SYSD_chunk$ = "SY01" + SYSD_KEYS
+END FUNCTION
+
+' Read a saved system (after the document loaded, so after SYSD_reset).
+SUB SYSD_read_chunk (s AS STRING)
+    IF LEFT$(s, 4) <> "SY01" THEN _LOGWARN "SYSD_read_chunk: unknown drSy version - opened without its system": EXIT SUB
+    SYSD_set_keys MID$(s, 5)
+END SUB
+
+' QA dump line: SYSD active on chipX chipW short borderPen apronRGB name
+FUNCTION SYSD_dump$ ()
+    DIM nm AS STRING, p AS LONG
+    nm = SYSD_name$: IF LEN(nm) = 0 THEN nm = "-"
+    DO: p = INSTR(nm, " "): IF p = 0 THEN EXIT DO
+        MID$(nm, p, 1) = "_"
+    LOOP
+    SYSD_dump$ = "SYSD " + _TRIM$(STR$(ABS(SYSD_active%))) + " " + _TRIM$(STR$(ABS(SYSD_on%))) + " " + _TRIM$(STR$(SYSD_CHIP_X)) + " " + _TRIM$(STR$(SYSD_CHIP_W)) + " " + _TRIM$(STR$(ABS(SYSD_CHIP_SHORT))) + " " + _TRIM$(STR$(SYSR_kv_pen%(SYSD_KEYS, "BORDER_PEN"))) + " " + RIGHT$("00000" + HEX$(SYSD_apron~& AND &HFFFFFF), 6) + " " + nm
+END FUNCTION

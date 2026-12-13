@@ -324,6 +324,19 @@ The field kit (an artifact with screenshots) asks these; the numbering matches i
 2. Document state: the system + rules on / off + BG / BORDER / AUX, kept in the `.draw`;
    the `.nip` rule keys; the `[SYSTEM]` chip, the title, the apron as border; NEW IMAGE's
    rules text + FOLLOW THE RULES.
+   **Done (2026-12-13):** `CORE/SYSRULES-DOC` (`SYSD_`): the document's keys as a key blob
+   (`SYSR_kv_*`), the `drSy` chunk (`SY01` + the keys), reset in the three creation paths;
+   `.nip` keys `SYSTEM=` (the chip's name), `SYSTEM_SHORT=` (narrow bar), `RULES=1/0`,
+   `BG_PEN=` / `BORDER_PEN=` / `AUX_PEN=` (palette entries) and the rule keys, in
+   `NEWIMG_SPEC.sysKeys` (written / saved over like the canvas keys); ZX, C=64 hires /
+   multicolor, VIC-20 and MSX presets carry them. The chip sits right beside the last root
+   (the seasonal emoji left of it), lit = rules on, tooltip = the rules in words; the title
+   tag; the apron = `BORDER_PEN`'s colour; actions 3040-3043 (rules on / off, border /
+   background / aux = the FG colour's entry); NEW IMAGE: a section under CANVAS named for
+   the system with FOLLOW THE RULES and the rules in words. QA `system-rules.sh`, dump
+   lines `SYSD` and `NEWIMGS`. Not yet: chips for BG / BORDER / AUX in a bar (the commands
+   do it), the short preset key `SUBPAL TILE=` will need another name (`TILE=` is the
+   SYSTEMS tab's).
 3. Enforcement at the stroke's commit + live; anti-aliasing off and colours snapped;
    SHOW CLASHES on the composite.
 4. MAKE LEGAL dialog (on import, on turning rules on with clashes, Image menu).

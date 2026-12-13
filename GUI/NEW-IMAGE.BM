@@ -92,6 +92,7 @@ SUB NEWIMG_factory (s AS NEWIMG_SPEC)
     s.pxW = 1
     s.palName = ""
     s.opts = "" ' (no option set: each keeps its live value)
+    s.sysKeys = "" ' (no system)
     NEWIMG_clamp s
 END SUB
 
@@ -299,6 +300,7 @@ FUNCTION NEWIMG_nip_write% (f AS STRING, s AS NEWIMG_SPEC, all AS INTEGER)
     FOR i = 1 TO NEWIMG_CANVAS_KEYS
         PRINT #fh, NEWIMG_canvas_key$(i) + "=" + NEWIMG_canvas_val$(s, NEWIMG_canvas_key$(i))
     NEXT i
+    IF LEN(RTRIM$(s.sysKeys)) THEN PRINT #fh, NEWIMG_sys_lines$(s, "", NEWIMG_EOL$); ' (the system: SYSTEM=, RULES=, CELL= ...)
     PRINT #fh, NIO_nip_lines$(s, all); ' (all: the whole setup - options not set are saved as they are now)
     CLOSE #fh
     NEWIMG_nip_write% = TRUE
@@ -367,6 +369,33 @@ END FUNCTION
 
 
 ''
+' Spec s's system keys (s.sysKeys) as .nip lines, each ended by nl, but the keys
+' named in skip (" KEY KEY "). PRINT # ends a line with NEWIMG_EOL$.
+FUNCTION NEWIMG_sys_lines$ (s AS NEWIMG_SPEC, skip AS STRING, nl AS STRING)
+    DIM b AS STRING, p AS LONG, e AS LONG, ln AS STRING, eq AS LONG, r AS STRING
+    b = RTRIM$(s.sysKeys)
+    p = 1
+    DO WHILE p <= LEN(b)
+        e = INSTR(p, b, CHR$(10)): IF e = 0 THEN e = LEN(b) + 1
+        ln = _TRIM$(MID$(b, p, e - p)): p = e + 1
+        eq = INSTR(ln, "=")
+        IF eq > 1 THEN
+            IF INSTR(skip, " " + UCASE$(LEFT$(ln, eq - 1)) + " ") = 0 THEN r = r + ln + nl
+        END IF
+    LOOP
+    NEWIMG_sys_lines$ = r
+END FUNCTION
+
+FUNCTION NEWIMG_EOL$ ()
+    $IF WIN THEN
+        NEWIMG_EOL$ = CHR$(13) + CHR$(10)
+    $ELSE
+        NEWIMG_EOL$ = CHR$(10)
+    $END IF
+END FUNCTION
+
+
+''
 ' SAVE over a SYSTEMS / QB tile (R4-98, Rick 2026-12-09): rewrite the shipped
 ' .nip f with spec s, the file as it was otherwise - NAME / SHORT / NOTE / ICON /
 ' TILE, comments, keys this DRAW does not know and the line order stay. A canvas
@@ -375,7 +404,7 @@ END FUNCTION
 ' the ones changed in the dialog; one cleared is dropped). FALSE when f can't be
 ' written.
 FUNCTION NEWIMG_nip_overwrite% (f AS STRING, s AS NEWIMG_SPEC, was0 AS NEWIMG_SPEC)
-    DIM t AS STRING, outT AS STRING, ln AS STRING, k AS STRING, v AS STRING, nl AS STRING, addC AS STRING, addO AS STRING
+    DIM t AS STRING, outT AS STRING, ln AS STRING, k AS STRING, v AS STRING, nl AS STRING, addC AS STRING, addO AS STRING, seenS AS STRING
     DIM p AS LONG, e AS LONG, eq AS LONG, i AS INTEGER, fh AS INTEGER, ci AS INTEGER, lastC AS LONG, f2 AS INTEGER
     IF _FILEEXISTS(f) = 0 _ORELSE PATHS_can_write_file%(f) = 0 THEN EXIT FUNCTION
     t = _READFILE$(f)
@@ -399,6 +428,11 @@ FUNCTION NEWIMG_nip_overwrite% (f AS STRING, s AS NEWIMG_SPEC, was0 AS NEWIMG_SP
                 ln = k + "=" + NEWIMG_canvas_val$(s, k)
                 outT = outT + ln + nl: lastC = LEN(outT)
                 ln = CHR$(0)
+            ELSEIF SYSR_is_key%(k) THEN
+                ' a system key: s's value (FOLLOW THE RULES ...); one s lacks is dropped
+                seenS = seenS + " " + k + " "
+                v = SYSR_kv_get$(RTRIM$(s.sysKeys), k)
+                IF LEN(v) THEN ln = k + "=" + v ELSE ln = CHR$(0)
             ELSEIF NIO_find%(k) THEN
                 seenO(NIO_find%(k)) = TRUE
                 v = NIO_blob_get$(s, k, f2)
@@ -417,6 +451,8 @@ FUNCTION NEWIMG_nip_overwrite% (f AS STRING, s AS NEWIMG_SPEC, was0 AS NEWIMG_SP
         IF lastC = 0 THEN lastC = LEN(outT)
         outT = LEFT$(outT, lastC) + addC + MID$(outT, lastC + 1)
     END IF
+    ' system keys the file did not have
+    addO = NEWIMG_sys_lines$(s, seenS, nl)
     ' options set in the dialog that the file did not have
     FOR i = 1 TO NIO_N
         IF seenO(i) = 0 _ANDALSO NIO_KEY(i) <> "LINK" THEN
@@ -589,6 +625,7 @@ FUNCTION NEWIMG_nip_read% (f AS STRING, s AS NEWIMG_SPEC)
     DIM fh AS INTEGER, ln AS STRING, eq AS INTEGER, n AS INTEGER
     IF LEN(f) = 0 _ORELSE _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
     s.opts = ""
+    s.sysKeys = "" ' (a preset's system is exactly its keys too)
     fh = FREEFILE
     OPEN f FOR INPUT AS #fh
     DO WHILE NOT EOF(fh)
@@ -632,7 +669,12 @@ FUNCTION NEWIMG_nip_key% (s AS NEWIMG_SPEC, key0 AS STRING, val0 AS STRING)
         CASE "PIXEL": s.pxW = _IIF(UCASE$(v) = "2X1", 2, 1)
         CASE "PALETTE": s.palName = v
         CASE "NAME", "SHORT", "NOTE", "ICON", "TILE" ' (the SYSTEMS tab's text: nothing to set)
-        CASE ELSE: NEWIMG_nip_key% = NIO_nip_read%(s, k, v) ' (a setup option, else a key this DRAW does not know)
+        CASE ELSE
+            IF SYSR_is_key%(k) THEN
+                s.sysKeys = SYSR_kv_put$(RTRIM$(s.sysKeys), k, v) ' (the system's keys: CORE/SYSRULES-DOC)
+            ELSE
+                NEWIMG_nip_key% = NIO_nip_read%(s, k, v) ' (a setup option, else a key this DRAW does not know)
+            END IF
     END SELECT
 END FUNCTION
 
@@ -1675,6 +1717,41 @@ END SUB
 
 
 ''
+' A preset with a system (SYSTEM= / CELL= ... keys, CORE/SYSRULES-DOC): its name,
+' FOLLOW THE RULES (RULES=1 / 0) and the rules in words, a line each, under CANVAS.
+' Off = the same canvas, palette and grid with the rules off: the menu bar's
+' [SYSTEM] chip turns them on later (PLANS/SYSTEM-RULES.md 5.3a).
+SUB NEWIMG_layout_system (s AS NEWIMG_SPEC)
+    DIM b AS STRING, words AS STRING, ln AS STRING, w AS STRING, i AS INTEGER, n AS INTEGER, p AS LONG, q AS LONG, maxW AS INTEGER
+    b = RTRIM$(s.sysKeys)
+    IF LEN(SYSR_kv_get$(b, "SYSTEM")) = 0 THEN EXIT SUB
+    NIC_header UCASE$(SYSR_kv_get$(b, "SYSTEM"))
+    NIC_row_wide
+    i = NIC_add%(NIC_CHECK, "RULES", NEWIMG_checkbox_w%("FOLLOW THE RULES"), SW_CHECKBOX_SIZE, "FOLLOW THE RULES", "ON: DRAWING KEEPS TO THE MACHINE'S RULES. OFF: THE SAME CANVAS, RULES OFF - THE MENU BAR'S CHIP TURNS THEM ON")
+    words = UCASE$(SYSD_rules_words$(b)) + " "
+    maxW = NEWIMG_CW - 24
+    p = 1
+    DO WHILE p <= LEN(words)
+        q = INSTR(p, words, " "): IF q = 0 THEN q = LEN(words) + 1
+        w = MID$(words, p, q - p): p = q + 1
+        IF LEN(w) THEN
+            IF LEN(ln) _ANDALSO (_PRINTWIDTH(ln + " " + w) > maxW _ORELSE LEN(ln) + 1 + LEN(w) > LEN(NIC(1).lbl)) THEN ' (wide enough, and no longer than a control's text holds)
+                n = n + 1: NIC_row_wide
+                i = NIC_add%(NIC_TEXT, "SYSTXT" + _TRIM$(STR$(n)), maxW, 13, ln, "")
+                ln = w
+            ELSE
+                ln = ln + _IIF(LEN(ln), " ", "") + w
+            END IF
+        END IF
+    LOOP
+    IF LEN(ln) THEN
+        n = n + 1: NIC_row_wide
+        i = NIC_add%(NIC_TEXT, "SYSTXT" + _TRIM$(STR$(n)), maxW, 13, ln, "")
+    END IF
+END SUB
+
+
+''
 ' The three option columns of spec s (NEWIMG_layout's first part; NEWIMG_fit_size
 ' measures them).
 SUB NEWIMG_layout_cols (s AS NEWIMG_SPEC)
@@ -1710,6 +1787,8 @@ SUB NEWIMG_layout_cols (s AS NEWIMG_SPEC)
         NIC_row ""
         i = NIC_add%(NIC_TEXT, "SHEET", 120, 13, "SHEET " + _TRIM$(STR$(sheetW)) + " X " + _TRIM$(STR$(sheetH)) + ", " + _TRIM$(STR$(sh.nFrames)) + " FRAMES", "")
     END IF
+    NEWIMG_layout_system s
+
 
     NIC_header "VIEW"
     NIC_row "WORKSPACE"
@@ -2330,6 +2409,7 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                 CASE NIC_CHECK
                     IF nm = "SHOW" THEN s.gridShow = NOT s.gridShow
                     IF nm = "SNAP" THEN s.gridSnap = NOT s.gridSnap
+                    IF nm = "RULES" THEN s.sysKeys = SYSR_kv_put$(RTRIM$(s.sysKeys), "RULES", _IIF(SYSR_kv_get$(RTRIM$(s.sysKeys), "RULES") = "0", "1", "0")) ' (FOLLOW THE RULES: CORE/SYSRULES-DOC)
                     IF nm = "STARTUP" THEN CFG.NEW_IMAGE_ON_STARTUP% = _NEGATE CFG.NEW_IMAGE_ON_STARTUP%: CONFIG_save ' (DRAW's own setting, kept at once - not part of the image)
                     IF nm = "ALL" THEN ' (all on unless all are on already)
                         v = NOT NEWIMG_overlays_on%(s)
@@ -2642,6 +2722,7 @@ SUB NEWIMG_controls_draw (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, ico() AS LONG, ic
                 CASE NIC_CHECK
                     IF nm = "SHOW" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, s.gridShow, "SHOW", "NI:COL2"
                     IF nm = "SNAP" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, s.gridSnap, "", "NI:COL2"
+                    IF nm = "RULES" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, (SYSR_kv_get$(RTRIM$(s.sysKeys), "RULES") <> "0"), "FOLLOW THE RULES", "NI:COL1"
                     IF nm = "ALL" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, NEWIMG_overlays_on%(s), "ALL", "NI:COL2"
                     IF nm = "STARTUP" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, CFG.NEW_IMAGE_ON_STARTUP%, "SHOW ON STARTUP", "NI:PRESET"
                 CASE NIC_BUTTON
@@ -2930,6 +3011,12 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
     r = r + "NEWIMGW" + DOCK_n$(_WIDTH(0)) + DOCK_n$(_HEIGHT(0)) + DOCK_n$(CLNG(ctx.want)) + DOCK_n$(CLNG(ctx.scale)) + DOCK_n$(CINT(ctx.fs * 100))
     r = r + DOCK_n$(CLNG(ctx.x * ctx.fs)) + DOCK_n$(CLNG(ctx.y * ctx.fs)) + DOCK_n$(CLNG(ctx.w * ctx.fs)) + DOCK_n$(CLNG(ctx.h * ctx.fs)) + lf
     r = r + "NEWIMGX" + DOCK_n$(-(s.gridShow <> 0)) + DOCK_n$(s.pxW) + " |" + _TRIM$(s.palName) + lf
+    ' NEWIMGS: the system (CORE/SYSRULES-DOC) - rules on, |name|its keys, ; between
+    v = RTRIM$(s.sysKeys)
+    DO: j = INSTR(v, CHR$(10)): IF j = 0 THEN EXIT DO
+        MID$(v, j, 1) = ";"
+    LOOP
+    r = r + "NEWIMGS" + DOCK_n$(-(SYSR_kv_get$(RTRIM$(s.sysKeys), "RULES") <> "0")) + " |" + SYSR_kv_get$(RTRIM$(s.sysKeys), "SYSTEM") + "|" + v + lf
     ' NEWIMGK: the palette chips (R4-99) - open, the colour picked, count |colours; each chip a
     ' control CHIP<i>, the full picker's button MORE (NEWIMGC lines, viewport px)
     IF listOpen = NEWIMG_LIST_CHIPS THEN

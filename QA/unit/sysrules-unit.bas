@@ -134,6 +134,27 @@ FOR i = 0 TO 63: CUR(i) = _IIF(i MOD 3 = 0, 2, _IIF(i MOD 3 = 1, 4, 7)): NEXT i
 SYSR_cell_legal zx, CUR(), 64, fm, ZXP(), 16
 ok SYSR_cell_ok%(zx, CUR(), 64, fm), "legal: a 64-pixel cell of 3 colours ends legal"
 
+' -- key blobs (a .nip preset's / a .draw's system keys) --
+DIM kb AS STRING, kr AS SYSR_RULES
+kb = SYSR_kv_put$("", "system", "ZX SPECTRUM")
+kb = SYSR_kv_put$(kb, "CELL", "8X8")
+kb = SYSR_kv_put$(kb, "RULES", "1")
+kb = SYSR_kv_put$(kb, "BRIGHT", "8")
+ok kb = "SYSTEM=ZX SPECTRUM" + CHR$(10) + "CELL=8X8" + CHR$(10) + "RULES=1" + CHR$(10) + "BRIGHT=8" + CHR$(10), "kv: keys added in order, names uppercased"
+kb = SYSR_kv_put$(kb, "rules", "0")
+ok SYSR_kv_get$(kb, "RULES") = "0" _ANDALSO INSTR(kb, "RULES=0" + CHR$(10) + "BRIGHT") > 0, "kv: a key set again keeps its place"
+kb = SYSR_kv_put$(kb, "CELL", "")
+ok SYSR_kv_get$(kb, "CELL") = "" _ANDALSO INSTR(kb, "CELL") = 0, "kv: an empty value takes the key out"
+ok SYSR_kv_pen%(kb, "BORDER_PEN") = -1, "kv: an unset pen is -1"
+kb = SYSR_kv_put$(kb, "BORDER_PEN", "7")
+ok SYSR_kv_pen%(kb, "border_pen") = 7, "kv: a pen reads back"
+kb = SYSR_kv_put$(kb, "CELL", "8X8") + "CELL_COLORS=2" + CHR$(10) + "SHARED=BG" + CHR$(10)
+SYSR_rules_load kr, kb
+ok kr.kind = SYSR_KIND_CELL _ANDALSO kr.cellW = 8 _ANDALSO kr.bright = 8 _ANDALSO SYSR_has_shared%(kr, "BG"), "kv: rules load from a blob"
+ok SYSR_is_key%("cell_pens") _ANDALSO SYSR_is_key%("SYSTEM") _ANDALSO SYSR_is_key%("WIDTH") = 0, "kv: which keys are system keys"
+SYSR_rules_load kr, ""
+ok kr.kind = SYSR_KIND_NONE, "kv: an empty blob is no rules"
+
 PRINT: PRINT PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1 ELSE SYSTEM 0
 

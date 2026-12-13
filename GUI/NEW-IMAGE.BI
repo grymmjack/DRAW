@@ -30,6 +30,7 @@ TYPE NEWIMG_SPEC
     pxW       AS INTEGER        ' pixel shape: 1 = 1x1, 2 = 2x1 (wide pixels: a 2x1 brush on a 2x1 snapped grid)
     palName   AS STRING * 260   ' the palette to switch to (NEWIMG_palette_key$: its file, no .GPL); blank = keep the current one, *RANDOM* = a new pick each time
     opts      AS STRING * 6000  ' the setup options SET (NEW-IMAGE-OPTS: KEY=VALUE lines); one not here keeps the live value
+    sysKeys   AS STRING * 1000  ' the system's keys (SYSTEM=, RULES=, CELL= ...: CORE/SYSRULES SYSR_is_key%), a key blob; blank = no system
 END TYPE
 
 CONST NEWIMG_MAX_SIDE = 4096

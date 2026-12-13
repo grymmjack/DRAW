@@ -444,3 +444,77 @@ FUNCTION SYSR_cell_fix% (r AS SYSR_RULES, cur() AS INTEGER, bef() AS INTEGER, ch
     NEXT i
     SYSR_cell_fix% = changed
 END FUNCTION
+
+' -----------------------------------------------------------------------------
+' Key blobs: a system's keys as "KEY=VALUE" lines joined by CHR$(10) - what a
+' .nip preset and a .draw document carry (SYSR_is_key%), kept as text so keys a
+' later DRAW adds pass through an older one unchanged.
+' -----------------------------------------------------------------------------
+
+''
+' TRUE for a system key: the document keys (SYSTEM = the chip's name,
+' SYSTEM_SHORT = the narrow chip's, RULES = 1 on / 0 off, BG_PEN / BORDER_PEN /
+' AUX_PEN = the screen-wide colours' palette entries) and the rule keys
+' (SYSR_rules_key%).
+FUNCTION SYSR_is_key% (k AS STRING)
+    SYSR_is_key% = INSTR(" SYSTEM SYSTEM_SHORT RULES BG_PEN BORDER_PEN AUX_PEN CELL CELL_COLORS CELL_PENS BRIGHT SHARED ", " " + UCASE$(_TRIM$(k)) + " ") > 0
+END FUNCTION
+
+''
+' Key k's value in blob b; "" when it has none.
+FUNCTION SYSR_kv_get$ (b AS STRING, k AS STRING)
+    DIM p AS LONG, e AS LONG, ln AS STRING, eq AS LONG, kk AS STRING
+    kk = UCASE$(_TRIM$(k))
+    p = 1
+    DO WHILE p <= LEN(b)
+        e = INSTR(p, b, CHR$(10)): IF e = 0 THEN e = LEN(b) + 1
+        ln = MID$(b, p, e - p): p = e + 1
+        eq = INSTR(ln, "=")
+        IF eq > 1 THEN
+            IF UCASE$(_TRIM$(LEFT$(ln, eq - 1))) = kk THEN SYSR_kv_get$ = _TRIM$(MID$(ln, eq + 1)): EXIT FUNCTION
+        END IF
+    LOOP
+END FUNCTION
+
+''
+' Blob b with key k set to v (in its place, else added at the end); v "" takes k out.
+FUNCTION SYSR_kv_put$ (b AS STRING, k AS STRING, v AS STRING)
+    DIM p AS LONG, e AS LONG, ln AS STRING, eq AS LONG, kk AS STRING, r AS STRING, done AS INTEGER
+    kk = UCASE$(_TRIM$(k))
+    p = 1
+    DO WHILE p <= LEN(b)
+        e = INSTR(p, b, CHR$(10)): IF e = 0 THEN e = LEN(b) + 1
+        ln = MID$(b, p, e - p): p = e + 1
+        eq = INSTR(ln, "=")
+        IF eq > 1 _ANDALSO UCASE$(_TRIM$(LEFT$(ln, eq - 1))) = kk THEN
+            IF done = 0 _ANDALSO LEN(_TRIM$(v)) THEN r = r + kk + "=" + _TRIM$(v) + CHR$(10)
+            done = -1
+        ELSEIF LEN(_TRIM$(ln)) THEN
+            r = r + ln + CHR$(10)
+        END IF
+    LOOP
+    IF done = 0 _ANDALSO LEN(_TRIM$(v)) THEN r = r + kk + "=" + _TRIM$(v) + CHR$(10)
+    SYSR_kv_put$ = r
+END FUNCTION
+
+''
+' The rule set blob b describes (SYSR_rules_clear, then each of its keys).
+SUB SYSR_rules_load (r AS SYSR_RULES, b AS STRING)
+    DIM p AS LONG, e AS LONG, ln AS STRING, eq AS LONG, n AS INTEGER
+    SYSR_rules_clear r
+    p = 1
+    DO WHILE p <= LEN(b)
+        e = INSTR(p, b, CHR$(10)): IF e = 0 THEN e = LEN(b) + 1
+        ln = MID$(b, p, e - p): p = e + 1
+        eq = INSTR(ln, "=")
+        IF eq > 1 THEN n = SYSR_rules_key%(r, LEFT$(ln, eq - 1), MID$(ln, eq + 1))
+    LOOP
+END SUB
+
+''
+' A palette entry key of blob b (BG_PEN, BORDER_PEN, AUX_PEN); -1 when unset.
+FUNCTION SYSR_kv_pen% (b AS STRING, k AS STRING)
+    DIM v AS STRING
+    v = SYSR_kv_get$(b, k)
+    IF LEN(v) = 0 THEN SYSR_kv_pen% = -1 ELSE SYSR_kv_pen% = _MAX(0, _MIN(255, VAL(v)))
+END FUNCTION
