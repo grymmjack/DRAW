@@ -339,6 +339,23 @@ The field kit (an artifact with screenshots) asks these; the numbering matches i
    SYSTEMS tab's).
 3. Enforcement at the stroke's commit + live; anti-aliasing off and colours snapped;
    SHOW CLASHES on the composite.
+   **Done (2026-12-13):** `CORE/SYSRULES-EDIT` (`SYSE_`). `SYSE_commit` sits after the
+   TEXTMODE half-block hook in the five pixel record subs (`TOOLS/HISTORY`): it diffs the
+   layer against the tool's before-image, takes the cells the stroke touched and runs
+   `SYSR_cell_fix%` on each; every pixel of a touched cell snaps to the palette (alpha
+   under half = clear), so AA / opacity / soft edges add no colours (D4). One undo step
+   (the record stores the fixed-up image). Live: `SYSE_live_tick` beside `TM_hb_live_tick`
+   (brush / eraser / dot / spray / MyPaint) fixes the cells each frame, remembering the
+   pixels the fix wrote (`SYSE_FIXF` / `SYSE_FIXV`) so they don't count as the stroke;
+   canvases over 1M px fix at the commit only. Per layer: image / symbol parent / AI
+   layers (TEXTMODE layers are text). SHOW CLASHES: View > SYSTEM CLASHES (action 3044,
+   cfg `SYSTEM_SHOW_CLASHES`, default on, works with the rules off too) flattens the
+   layers after the scene was redrawn (at most 4x a second while a button is held) and
+   outlines the cells with a colour the palette lacks or that break the rule, in
+   `PANEL_warning_fg`, after the scene cache, clipped to the work area. QA
+   `system-rules-enforce.sh`, dump line `SYSC clashes stale show`. Not yet: transparent
+   pixels count as no colour (a real ZX cell always has its paper) - MAKE LEGAL (step 4)
+   is where a blank cell would take the BG pen.
 4. MAKE LEGAL dialog (on import, on turning rules on with clashes, Image menu).
 5. PALETTE systems: CPC, Atari ST, Amiga, Game Boy (colour counts, hardware levels).
 6. SUBPAL systems: NES, Genesis.
