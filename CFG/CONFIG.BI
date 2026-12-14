@@ -710,6 +710,7 @@ TYPE DRAW_CONFIG
     TEXTMODE_ANSI_BG                AS INTEGER
     TEXTMODE_PETSCII_FG             AS INTEGER        ' a new PETSCII layer's FG / BG (the C=64's colours 0-15)
     TEXTMODE_PETSCII_BG             AS INTEGER
+    TEXTMODE_PETSCII_ORDER          AS INTEGER        ' the PETSCII colours' order in the Character Map / TEXTMODE panel / colour keys: 0 the C=64's, 1 EGA (TM_ord_*; the cells keep C=64 numbers)
     TEXTMODE_PETSCII_BG_MODE        AS INTEGER        ' a new PETSCII layer's BG mode: 0 FREE (any BG per cell), 1 ONE screen colour, 2 ECM (4 screen colours)
     ' Character Map panel settings
     CHARMAP_VISIBLE                 AS INTEGER        ' TRUE = character map panel visible at startup
@@ -777,8 +778,8 @@ TYPE DRAW_CONFIG
     FILL_TOLERANCE                  AS INTEGER        ' 0..255: largest channel difference a filled pixel may have (layer / merged fills)
     FILL_CONTIGUOUS                 AS INTEGER        ' TRUE = only pixels joined to the clicked one (FALSE: every match)
     FILL_TEXTMODE_STOP              AS INTEGER        ' a fill on a TEXTMODE layer stops where 0 the CHARACTER, 1 the COLOR, 2 BOTH change (TM_fill%)
-    FILL_TEXTMODE_PUT               AS INTEGER        ' what a fill on a TEXTMODE layer writes: 0 the CHARACTER, 1 the COLOR (FG), 2 BOTH (TM_fill%)
-    PAINT_TEXTMODE_PUT              AS INTEGER        ' PAINT WITH: what the drawing tools write on a TEXTMODE layer: 0 the CHARACTER, 1 the COLOR, 2 BOTH (TM_paint_put%)
+    FILL_TEXTMODE_PUT               AS INTEGER        ' what a fill on a TEXTMODE layer writes: 0 the CHARACTER, 1 the COLOR (FG), 2 BOTH, 3 COLOR: FG, 4 COLOR: BG (TM_fill%)
+    PAINT_TEXTMODE_PUT              AS INTEGER        ' PAINT WITH: what the drawing tools write on a TEXTMODE layer: 0 the CHARACTER, 1 the COLOR, 2 BOTH, 3 COLOR: FG, 4 COLOR: BG (TM_paint_put%)
     WAND_TEXTMODE_BY                AS INTEGER        ' SELECT BY: the magic wand on a TEXTMODE layer takes cells with 0 its CHARACTER, 1 its COLORS, 2 BOTH (TM_wand_mask&)
     SPRAY_SPREAD                    AS INTEGER        ' % of the spray's radius (25..400; 100 = from the brush size, as before)
     SPRAY_DENSITY                   AS INTEGER        ' % of the dots / droplets a frame (10..400; 100 = as before)

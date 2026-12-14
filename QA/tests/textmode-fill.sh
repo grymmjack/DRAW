@@ -12,6 +12,10 @@
 #   4 FILL WITH CHARACTER, brush $66: a click on the box writes $66 into every
 #     box cell and keeps their (red) colour
 #   5 the Tool Options bar shows STOP AT + FILL WITH only on a TEXTMODE layer
+#   7 FILL WITH COLOR: FG / COLOR: BG (Rick 2026-12-13: "we need COLOR: FG
+#     COLOR:BG buttons too"): blanks inside the box; on BG ONE COLOR: BG leaves
+#     them (the screen colour is the BG); COLOR: FG gives them the FG swatch;
+#     BG FREE, COLOR: BG gives them the BG swatch - the box untouched each time
 #   6 ":" (Shift+;) toggles the character grid (CHARGRID w h show)
 #
 # Dump: TMCR row |cells (TOOLS/TEXTMODE-HB: four characters a cell - code, FG,
@@ -24,7 +28,7 @@ source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== TEXTMODE FILL: stop at / fill with ==="
 ROW_H=14 # THEME.TEXT_BAR_ROW_HEIGHT (the stock theme)
-ID_T0=175; ID_P0=179 # GUI/SEL-BAR.BI: SBC_FL_T0, SBC_FL_P0
+ID_T0=175; ID_P0=179; ID_FG=190; ID_BG=191 # GUI/SEL-BAR.BI: SBC_FL_T0, SBC_FL_P0, SBC_FL_FG, SBC_FL_BG
 tm_ctl() { local l x y w; l=$(grep -m1 "^TMBC $1 " "$DK_DUMP"); CX=""; [[ -n "$l" ]] || return 1; read -r _ _ x y w <<< "$l"; CX=$(( x + w / 2 )); CY=$(( y + 6 )); }
 dd_pick() { # CONTROL ROW: open that control's list, click the row
     local l x y w h
@@ -125,6 +129,44 @@ else
     fail "CHARACTER fill: row 4 [$C4] row 7 [$R7]"
 fi
 screenshot "textmode-fill-character"
+
+# 7 FILL WITH COLOR: FG / COLOR: BG - blanks ($20) inside the box first
+if sbc $ID_FG && sbc $ID_BG; then pass "FILL WITH COLOR: FG + COLOR: BG chips"; else fail "no COLOR: FG / BG chips: [$(grep '^SELBARC ' "$DK_DUMP" | awk '{print $2}' | tr '\n' ' ')]"; fi
+sb_click $(( ID_P0 + 2 )) "FILL WITH BOTH"
+code_xy 32; right_click "$CX" "$CY"; settle 0.5 "brush \$20"
+cell_px 6 7; click "$CX" "$CY"; settle 0.8 "blanks inside"
+R7=$(codes 7 3 9)
+[[ "$R7" == "$(rep 20 9)" ]] && pass "BOTH, brush \$20: blanks inside the box" || fail "blanks: row 7 [$R7]"
+sb_click $ID_BG "FILL WITH COLOR: BG"
+[[ "$F_PUT" == 4 ]] && pass "FILL WITH COLOR: BG chip: FILL_TEXTMODE_PUT 4" || fail "COLOR: BG chip: $F_PUT"
+I0=$(cells 7 3 9)
+cell_px 6 7; click "$CX" "$CY"; settle 0.8 "COLOR: BG on BG ONE"
+I1=$(cells 7 3 9)
+[[ -n "$I0" && "$I1" == "$I0" ]] && pass "BG ONE: COLOR: BG leaves the cells (the screen colour is the BG)" || fail "COLOR: BG on ONE: [$I0] -> [$I1]"
+sb_click $ID_FG "FILL WITH COLOR: FG"
+[[ "$F_PUT" == 3 ]] && pass "FILL WITH COLOR: FG chip: FILL_TEXTMODE_PUT 3" || fail "COLOR: FG chip: $F_PUT"
+sw_xy 5; click "$CX" "$CY"; settle 0.5 "FG green"
+cell_px 6 7; click "$CX" "$CY"; settle 0.8 "COLOR: FG fill"
+I2=$(cells 7 3 9); B7=$(cells 7 2 1)
+if [[ "$I2" =~ ^(205.){9}$ && "${I2:3:1}" == "${I0:3:1}" && "$B7" =~ ^662.$ ]]; then
+    pass "COLOR: FG: the blanks clicked (their BG) took the FG swatch as their FG, BG kept; the box untouched"
+else
+    fail "COLOR: FG fill: inside [$I2] (was [$I0]) box [$B7]"
+fi
+screenshot "textmode-fill-color-fg"
+key t; settle 0.5 "text tool"; dd_pick 12 0; key Escape; wait_for 0.6 "edit done"; key f; settle 0.5 "BG FREE, fill tool"
+sb_click $ID_BG "FILL WITH COLOR: BG"
+sw_xy 7; right_click "$CX" "$CY"; settle 0.5 "BG yellow (FREE: DRAW's BG)"
+cell_px 6 7; click "$CX" "$CY"; settle 0.8 "COLOR: BG fill"
+I3=$(cells 7 3 9); B7=$(cells 7 2 1)
+if [[ "$I3" =~ ^(2057){9}$ && "$B7" =~ ^662.$ ]]; then
+    pass "BG FREE, COLOR: BG: the blanks took the BG swatch (yellow) as their BG, FG kept; the box untouched"
+else
+    fail "COLOR: BG fill: inside [$I3] box [$B7]"
+fi
+screenshot "textmode-fill-color-bg"
+key ctrl+z; settle 0.6 "undo"
+[[ "$(cells 7 3 9)" == "$I2" ]] && pass "Ctrl+Z took the COLOR: BG fill back" || fail "undo COLOR: BG: [$(cells 7 3 9)] want [$I2]"
 
 # 6 ":" (Shift+;) toggles the character grid (any tool, not while typing)
 cg() { read -r _ _ _ CG_SHOW _ <<< "$(grep -m1 '^CHARGRID ' "$DK_DUMP")"; }

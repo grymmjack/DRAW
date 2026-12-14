@@ -442,9 +442,9 @@ A swatch *is* its pixels: changing a swatch recolors every pixel of that color.
 
 *Cell Fill (View → Grid Cell Fill): Fill tool fills grid cells per geometry.*
 
-*TEXTMODE Fill: on a TEXTMODE layer the Fill tool fills cells. Tool Options STOP AT CHARACTER / COLOR / BOTH (`FILL_TEXTMODE_STOP`) and FILL WITH CHARACTER / COLOR / BOTH (`FILL_TEXTMODE_PUT`); COLOR floods the pixels you see and recolours the cells it reaches, keeping their characters; the layer's alpha lock on = always COLOR.*
+*TEXTMODE Fill: on a TEXTMODE layer the Fill tool fills cells. Tool Options STOP AT CHARACTER / COLOR / BOTH (`FILL_TEXTMODE_STOP`) and FILL WITH CHARACTER / COLOR / COLOR: FG / COLOR: BG / BOTH (`FILL_TEXTMODE_PUT`); COLOR floods the pixels you see and recolours the cells it reaches, keeping their characters; COLOR: FG / COLOR: BG put the FG / BG swatch into the FG / BG of every cell reached; the layer's alpha lock on = always COLOR.*
 
-*TEXTMODE PAINT WITH / SELECT BY: the other drawing tools get PAINT WITH CHARACTER / COLOR / BOTH (`PAINT_TEXTMODE_PUT`; alpha lock on = COLOR), the Magic Wand SELECT BY CHARACTER / COLOR / BOTH (`WAND_TEXTMODE_BY`), whole cells.*
+*TEXTMODE PAINT WITH / SELECT BY: the other drawing tools get PAINT WITH CHARACTER / COLOR / COLOR: FG / COLOR: BG / BOTH (`PAINT_TEXTMODE_PUT`; alpha lock on = COLOR unless COLOR: FG / BG), the Magic Wand SELECT BY CHARACTER / COLOR / BOTH (`WAND_TEXTMODE_BY`), whole cells.*
 
 ### Symmetry
 | Keys | Action |
@@ -510,7 +510,7 @@ Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid 
 | `Insert` | INSERT / OVERTYPE: in INSERT, typing pushes the rest of the row right. The status bar shows `INS` / `OVR` beside the cursor's `COL:` / `ROW:` |
 | `Alt+↑` / `Alt+↓` | Insert / delete a row at the cursor (held: repeats) |
 | `Alt+→` / `Alt+←` | Insert / delete a column at the cursor |
-| `Ctrl+0`…`7` / `Alt+0`…`7` | FG / BG colour n; press again for n + 8 |
+| `Ctrl+0`…`7` / `Alt+0`…`7` | FG / BG colour n; press again for n + 8 (PETSCII: in the C=64's order, or EGA's with `TEXTMODE_PETSCII_ORDER=EGA`) |
 | `Ctrl+↑`/`↓` · `Ctrl+←`/`→` | Previous / next FG · previous / next BG |
 | `Alt+U` | Pick the FG / BG of the cell under the cursor |
 | `Alt+X` | Flip the block / float left-right; with nothing marked, swap FG / BG (DRAW's EXIT is off while editing) |

@@ -708,6 +708,10 @@ SUB TM_action (id AS INTEGER)
         CASE TM_ACT_SCREEN
             IF s = 0 THEN s = TM_open_target%
             IF s THEN TM_screen_menu s
+        CASE TM_ACT_ORDER TO TM_ACT_ORDER + 1 ' (only where the colours sit and what the keys pick: the cells keep theirs)
+            CFG.TEXTMODE_PETSCII_ORDER% = id - TM_ACT_ORDER: CONFIG_save
+            STATUS_flash "PETSCII COLORS: " + _IIF(id = TM_ACT_ORDER, "THE C=64'S ORDER", "EGA ORDER (AS ANSI: 0 BLACK 1 BLUE 2 GREEN 3 CYAN 4 RED ...)")
+            CHARMAP_NEEDS_REDRAW% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
         CASE TXP_ACT_PANEL ' View > TEXTMODE (GUI/TEXTMODE-PANEL)
             TXP_toggle
     END SELECT
@@ -2123,15 +2127,15 @@ END SUB
 ' the cursor, Alt+X swap FG / BG. They set DRAW's own FG / BG (the palette
 ' strip shows them; typing takes them).
 SUB TM_color_keys (s AS INTEGER)
-    DIM n AS INTEGER, cnt AS INTEGER
-    cnt = TM(s).palN: IF cnt < 1 _ORELSE cnt > TM_PAL_N THEN cnt = TM_PAL_N
-    IF TM_rep%(4, TM_hot%(4)) THEN TM_set_color s, (TM_fg_index%(s) + cnt - 1) MOD cnt, FALSE
-    IF TM_rep%(5, TM_hot%(5)) THEN TM_set_color s, (TM_fg_index%(s) + 1) MOD cnt, FALSE
-    IF TM_rep%(6, TM_hot%(6)) THEN TM_set_color s, (TM_cur_bg%(s) + cnt - 1) MOD cnt, TRUE
-    IF TM_rep%(7, TM_hot%(7)) THEN TM_set_color s, (TM_cur_bg%(s) + 1) MOD cnt, TRUE
+    DIM n AS INTEGER
+    ' (in the colour order: TM_ord_*)
+    IF TM_rep%(4, TM_hot%(4)) THEN TM_set_color s, TM_ord_step%(s, TM_fg_index%(s), -1), FALSE
+    IF TM_rep%(5, TM_hot%(5)) THEN TM_set_color s, TM_ord_step%(s, TM_fg_index%(s), 1), FALSE
+    IF TM_rep%(6, TM_hot%(6)) THEN TM_set_color s, TM_ord_step%(s, TM_cur_bg%(s), -1), TRUE
+    IF TM_rep%(7, TM_hot%(7)) THEN TM_set_color s, TM_ord_step%(s, TM_cur_bg%(s), 1), TRUE
     FOR n = 0 TO 7
-        IF TM_edge%(8 + n, TM_hot%(8 + n)) THEN TM_set_color s, TM_cycle%(TM_cur_bg%(s), n), TRUE
-        IF TM_edge%(16 + n, TM_hot%(16 + n)) THEN TM_set_color s, TM_cycle%(TM_fg_index%(s), n), FALSE
+        IF TM_edge%(8 + n, TM_hot%(8 + n)) THEN TM_set_color s, TM_ord_key%(s, TM_cur_bg%(s), n), TRUE
+        IF TM_edge%(16 + n, TM_hot%(16 + n)) THEN TM_set_color s, TM_ord_key%(s, TM_fg_index%(s), n), FALSE
     NEXT n
     IF TM_edge%(24, TM_hot%(24)) THEN TM_pick_colors s ' Alt+U: pick
     IF TM_edge%(25, TM_hot%(25)) THEN ' Alt+X: flip a block, else swap FG / BG
@@ -2216,10 +2220,9 @@ END SUB
 ''
 ' A row of it was picked.
 SUB TM_menu_do (act AS INTEGER)
-    DIM s AS INTEGER, cnt AS INTEGER
+    DIM s AS INTEGER
     s = TM_edit_slot%
     IF s = 0 THEN EXIT SUB
-    cnt = TM(s).palN: IF cnt < 1 _ORELSE cnt > TM_PAL_N THEN cnt = TM_PAL_N
     SELECT CASE act
         CASE TMM_ROW_INS: TM_rows_cols s, 1
         CASE TMM_ROW_DEL: TM_rows_cols s, 2
@@ -2246,10 +2249,10 @@ SUB TM_menu_do (act AS INTEGER)
         CASE TMM_BL_T: TM_float_blend s, TM_BLEND_TRANSPARENT
         CASE TMM_BL_O: TM_float_blend s, TM_BLEND_OVER
         CASE TMM_BL_U: TM_float_blend s, TM_BLEND_UNDER
-        CASE TMM_FG_PREV: TM_set_color s, (TM_fg_index%(s) + cnt - 1) MOD cnt, FALSE
-        CASE TMM_FG_NEXT: TM_set_color s, (TM_fg_index%(s) + 1) MOD cnt, FALSE
-        CASE TMM_BG_PREV: TM_set_color s, (TM_cur_bg%(s) + cnt - 1) MOD cnt, TRUE
-        CASE TMM_BG_NEXT: TM_set_color s, (TM_cur_bg%(s) + 1) MOD cnt, TRUE
+        CASE TMM_FG_PREV: TM_set_color s, TM_ord_step%(s, TM_fg_index%(s), -1), FALSE
+        CASE TMM_FG_NEXT: TM_set_color s, TM_ord_step%(s, TM_fg_index%(s), 1), FALSE
+        CASE TMM_BG_PREV: TM_set_color s, TM_ord_step%(s, TM_cur_bg%(s), -1), TRUE
+        CASE TMM_BG_NEXT: TM_set_color s, TM_ord_step%(s, TM_cur_bg%(s), 1), TRUE
         CASE TMM_PICK: TM_pick_colors s
         CASE TMM_SWAP: CMD_execute_action 517
         CASE TMM_TDF: CMD_execute_action 1530
@@ -2261,6 +2264,67 @@ END SUB
 ' Alt / Ctrl + n: colour n, or n + 8 when n is the current one (and back).
 FUNCTION TM_cycle% (cur AS INTEGER, n AS INTEGER)
     IF cur = n THEN TM_cycle% = n + 8 ELSE TM_cycle% = n
+END FUNCTION
+
+''
+' The colour ORDER (Rick 2026-12-13: "an option for the PETSCII colors to use
+' this EGA-ish setup ... it's just the way they are applied/arranged for an
+' ANSI artist"): where the Character Map, the TEXTMODE panel and the colour keys
+' put a layer's colours. CFG.TEXTMODE_PETSCII_ORDER 1 on a C=64 PETSCII layer
+' (16 colours) = EGA's (Rick's table): 0 black 1 blue 2 green 3 cyan 4 red
+' 5 purple 6 brown 7 grey 8 dark grey 9 light blue 10 light green 11 light
+' grey 12 light red 13 orange 14 yellow 15 white; else the palette's own
+' order. Only the arrangement: cells keep the C=64's numbers.
+' How many slots.
+FUNCTION TM_ord_n% (s AS INTEGER)
+    DIM n AS INTEGER
+    n = TM(s).palN: IF n < 1 _ORELSE n > TM_PAL_N THEN n = TM_PAL_N
+    TM_ord_n% = n
+END FUNCTION
+
+''
+' TRUE: layer slot s shows its colours in the EGA order.
+FUNCTION TM_ord_ega% (s AS INTEGER)
+    IF CFG.TEXTMODE_PETSCII_ORDER = 1 _ANDALSO TM(s).kind = TM_KIND_PETSCII _ANDALSO TM(s).palN = 16 THEN TM_ord_ega% = TRUE
+END FUNCTION
+
+''
+' The palette index in slot k.
+FUNCTION TM_ord_idx% (s AS INTEGER, k AS INTEGER)
+    IF TM_ord_ega%(s) _ANDALSO k >= 0 _ANDALSO k <= 15 THEN
+        TM_ord_idx% = VAL(MID$("00060503020409121114131510080701", k * 2 + 1, 2))
+    ELSE
+        TM_ord_idx% = k
+    END IF
+END FUNCTION
+
+''
+' The (first) slot that holds palette index idx (-1 stays -1).
+FUNCTION TM_ord_slot% (s AS INTEGER, idx AS INTEGER)
+    DIM k AS INTEGER
+    TM_ord_slot% = idx
+    IF idx < 0 _ORELSE TM_ord_ega%(s) = 0 THEN EXIT FUNCTION
+    FOR k = 0 TO 15
+        IF TM_ord_idx%(s, k) = idx THEN TM_ord_slot% = k: EXIT FUNCTION
+    NEXT k
+END FUNCTION
+
+''
+' The colour d (+1 / -1) slots on from palette index idx, in the order (idx -1:
+' from slot 0's side).
+FUNCTION TM_ord_step% (s AS INTEGER, idx AS INTEGER, d AS INTEGER)
+    DIM n AS INTEGER, k AS INTEGER
+    n = TM_ord_n%(s)
+    k = TM_ord_slot%(s, idx)
+    IF k < 0 THEN k = _IIF(d > 0, n - 1, 0)
+    k = (k + d + n) MOD n
+    TM_ord_step% = TM_ord_idx%(s, k)
+END FUNCTION
+
+''
+' Colour key n (Ctrl / Alt + 0-7): slot n, again: slot n + 8 - as palette indices.
+FUNCTION TM_ord_key% (s AS INTEGER, cur AS INTEGER, n AS INTEGER)
+    TM_ord_key% = TM_ord_idx%(s, TM_cycle%(TM_ord_slot%(s, cur), n))
 END FUNCTION
 
 ''

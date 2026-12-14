@@ -160,7 +160,7 @@ Without iCE colours, a background can only be one of the 8 dark colours. A cell 
 
 - **Typing overwrites** the cell at the cursor with DRAW's FG / BG colours. The cursor steps right.
 - **Arrows** move anywhere. `Enter` goes to the next row and `Tab` to the next 8-column stop. `Alt+↑ / ↓` inserts or deletes a row, and `Alt+→ / ←` a column, at the cursor.
-- **Colours** follow VGA order: `Ctrl+0`–`7` sets the FG, `Alt+0`–`7` the BG; press again for the bright version (+8). `Ctrl+arrows` step through them, and `Alt+U` picks the colours of the cell under the cursor.
+- **Colours** follow VGA order: `Ctrl+0`–`7` sets the FG, `Alt+0`–`7` the BG; press again for the bright version (+8). `Ctrl+arrows` step through them, and `Alt+U` picks the colours of the cell under the cursor. On a PETSCII layer they follow the C=64's own order (0 black, 1 white, 2 red …) — or, with **PETSCII colors: EGA** (Settings > TEXTMODE, the ORDER chips in the TEXTMODE panel, or the command palette's *TEXTMODE: PETSCII Color Order*), the order an ANSI artist knows: 0 black, 1 blue, 2 green, 3 cyan, 4 red, 5 purple, 6 brown, 7 grey, 8 dark grey, 9 light blue, 10 light green, 11 light grey (the C=64 has no light cyan), 12 light red, 13 orange, 14 yellow, 15 white. The Character Map and the TEXTMODE panel show the swatches in that order too. Only the arrangement changes: the cells and files keep the C=64's colours.
 - **F-keys** type the current character set, one of twelve. `Alt+F1`–`F12` picks set 1–12, as in Icy Draw. `Ctrl+F1`–`F12` does the same, for when your desktop keeps an Alt+F-key for itself (KDE uses Alt+F2, F3 and F4). If your desktop takes those too, tick **Settings → TEXTMODE → ALTERNATE FKEYS**: then `Ctrl+Alt+Shift+F1`–`F12` picks the set instead. Clicking a glyph in the Character Map types it *and* makes its row the F-key set. A PETSCII layer has twelve sets of its own (its characters are screen codes, not DOS ones): set 1 is a brush set (`.`, checker, quadrants, block, upper / lower half, left / right bar, ball, quarter, plus) and set 2 a line rising up the cell then a block growing up from the bottom.
 - **Every TEXTMODE key can be moved:** **Edit → Customize Controls** lists them under **TEXTMODE**. The right-click menu shows the keys as they are now.
 - **`[FKEYS...]`** on the Text bar opens **F-KEY CHARACTER SETS**, where you change what the keys type:
@@ -196,18 +196,22 @@ On a TEXTMODE layer the **Fill** tool (F) fills cells, not pixels. Its Tool Opti
   - **BOTH**: the brush character in the colour you paint with (no character brush: a full block; with no character brush, a click on half blocks fills half blocks);
   - **CHARACTER**: the brush character, and each cell keeps its colours;
   - **COLOR**: the colour, and each cell keeps its character. This one follows what you *see*: it floods the pixels of the colour you click, and they join wherever they touch, edge to edge — across cells and through the gaps inside characters. A cell whose letter it reaches gets the new FG; a cell whose background it reaches gets the new BG (not on a PETSCII layer in BG ONE or ECM mode, where the screen colour is the background). With STOP AT CHARACTER or BOTH the flood also stays in cells of the clicked character (blanks and half blocks count as one).
+  - **COLOR: FG**: the same flood, but every cell it reaches takes the **FG** colour as its FG — letter or background clicked — and keeps its character and BG. Empty cells stay empty.
+  - **COLOR: BG**: the same flood, and every cell it reaches takes the **BG** colour (the BG swatch) as its background; characters and FG stay. An empty cell becomes a blank in the BG colour; a transparent BG clears the backgrounds. Not on a PETSCII layer in BG ONE or ECM mode, where the screen colour is the background.
 
-With the layer's **alpha lock** on, the fill always fills with COLOR, and leaves what is clear clear. CONTIGUOUS off fills every match on the layer; a selection limits the fill to the cells it covers. Gradient and pattern fills are plain colour on a TEXTMODE layer. One Ctrl+Z takes a fill back.
+With the layer's **alpha lock** on, the fill always fills with COLOR (or COLOR: FG / COLOR: BG when one is picked), and leaves what is clear clear. CONTIGUOUS off fills every match on the layer; a selection limits the fill to the cells it covers. Gradient and pattern fills are plain colour on a TEXTMODE layer. One Ctrl+Z takes a fill back.
 
 ### PAINT WITH and SELECT BY
 
-The other drawing tools (brush, dot, line, rectangle, ellipse, polygon, spray, the shapes, MyPaint) get a **PAINT WITH** row on a TEXTMODE layer, the same three choices:
+The other drawing tools (brush, dot, line, rectangle, ellipse, polygon, spray, the shapes, MyPaint) get a **PAINT WITH** row on a TEXTMODE layer, the same five choices:
 
 - **BOTH** (the default): the brush character in the colour you paint with — or half blocks when no character brush is picked.
 - **CHARACTER**: the brush character (no character brush: a full block), and each cell keeps its colours. Erasing empties a cell's character and leaves its colours.
 - **COLOR**: only the colour — the character never changes. The part you paint takes the colour it shows: the FG where the character has ink (a letter, a full block, the inked half of a half block), the BG where it has none (a blank, the other half) — not on a PETSCII layer in BG ONE or ECM mode. The eraser clears the background. Empty cells are left alone.
+- **COLOR: FG**: every cell you paint takes the **FG** colour as its FG; its character and BG stay. Empty cells are left alone.
+- **COLOR: BG**: every cell you paint takes the **BG** colour (the BG swatch) as its background; its character and FG stay. An empty cell becomes a blank in the BG colour; the eraser (or a transparent BG) clears the background. Not on a PETSCII layer in BG ONE or ECM mode.
 
-With the layer's **alpha lock** on, painting is always COLOR, and nothing clear is filled or cleared.
+With the layer's **alpha lock** on, painting is always COLOR (or COLOR: FG / COLOR: BG when one is picked), and nothing clear is filled or cleared.
 
 The **Magic Wand** gets **SELECT BY** on a TEXTMODE layer: it selects whole cells that match the cell you click — by **CHARACTER**, by **COLOR** (FG and BG) or by **BOTH**. CONTIGUOUS off, or holding **W** while you click, takes every matching cell on the layer; the selection modes add and take away as usual.
 

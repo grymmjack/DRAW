@@ -7,6 +7,10 @@
 #   - BOTH: the brush character in the FG; COLOR: only the FG, the character
 #     kept, empty cells left; CHARACTER: only the character, the colours kept
 #   - the Magic Wand gets SELECT BY CHARACTER / COLOR / BOTH: whole cells
+#   - COLOR: FG / COLOR: BG (Rick 2026-12-13: "add the same COLOR: FG / BG to
+#     PAINT WITH too"): the FG swatch into the painted cells' FG (empty cells
+#     left), the BG swatch into their BG (BG ONE: nothing; FREE: empty cells
+#     become blanks)
 #
 # Dump: TMCR row |cells (four characters a cell - code, FG, BG in hex, "...."
 # never written); CMPET (GUI/CHARMAP); SELBARF / SELBARC (GUI/SEL-BAR; PAINT
@@ -18,7 +22,7 @@ source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== TEXTMODE PAINT WITH / SELECT BY ==="
 ROW_H=14 # THEME.TEXT_BAR_ROW_HEIGHT (the stock theme)
-ID_P0=183; ID_W0=187 # GUI/SEL-BAR.BI: SBC_PT_P0, SBC_WD_B0
+ID_P0=183; ID_W0=187; ID_PFG=192; ID_PBG=193 # GUI/SEL-BAR.BI: SBC_PT_P0, SBC_WD_B0, SBC_PT_FG, SBC_PT_BG
 tm_ctl() { local l x y w; l=$(grep -m1 "^TMBC $1 " "$DK_DUMP"); CX=""; [[ -n "$l" ]] || return 1; read -r _ _ x y w <<< "$l"; CX=$(( x + w / 2 )); CY=$(( y + 6 )); }
 dd_pick() { # CONTROL ROW: open that control's list, click the row
     local l x y w h
@@ -125,6 +129,40 @@ key Escape; settle 0.5 "deselect"
 sb_click $(( ID_W0 + 2 )) "SELECT BY BOTH"
 cell_px 5 4; click "$CX" "$CY"; settle 0.8 "wand by both"; marq
 [[ "$M_SEL $M_X $M_Y $M_W $M_H" == "-1 32 32 16 8" ]] && pass "SELECT BY BOTH: the red \$A0 cells (cols 4-5)" || fail "by both: sel $M_SEL box $M_X $M_Y $M_W $M_H (want 32 32 16 8)"
+key Escape; settle 0.5 "deselect"
+
+# 5 COLOR: FG / COLOR: BG (row 4: \$66 red x2, \$A0 red x2, \$A0 white x3)
+key b; settle 0.5 "brush tool"
+if sbc $ID_PFG && sbc $ID_PBG; then pass "PAINT WITH COLOR: FG + COLOR: BG chips"; else fail "no COLOR: FG / BG chips: [$(grep '^SELBARC ' "$DK_DUMP" | awk '{print $2}' | tr '\n' ' ')]"; fi
+sb_click $ID_PFG "PAINT WITH COLOR: FG"
+[[ "$F_PAINT" == 3 ]] && pass "PAINT WITH COLOR: FG chip: PAINT_TEXTMODE_PUT 3" || fail "COLOR: FG chip: $F_PAINT"
+sw_xy 7; click "$CX" "$CY"; settle 0.5 "FG yellow"
+stroke 2 4 4 4
+stroke 2 6 3 6
+C4=$(cells 4 2 7); R6=$(codes 6 2 2)
+if [[ "$C4" =~ ^(667.){2}A07.A02.(A01.){3}$ && "$R6" == ".. .." ]]; then
+    pass "COLOR: FG: cols 2-4 yellow FG, characters kept; the empty cells left"
+else
+    fail "COLOR: FG stroke: row 4 [$C4] row 6 [$R6]"
+fi
+sb_click $ID_PBG "PAINT WITH COLOR: BG"
+[[ "$F_PAINT" == 4 ]] && pass "PAINT WITH COLOR: BG chip: PAINT_TEXTMODE_PUT 4" || fail "COLOR: BG chip: $F_PAINT"
+stroke 6 4 8 4
+C4B=$(cells 4 2 7)
+[[ "$C4B" == "$C4" ]] && pass "BG ONE: COLOR: BG leaves the cells" || fail "COLOR: BG on ONE: [$C4] -> [$C4B]"
+key t; settle 0.5 "text tool"; dd_pick 12 0; key Escape; wait_for 0.6 "edit done"; key b; settle 0.5 "BG FREE, brush"
+sw_xy 4; right_click "$CX" "$CY"; settle 0.5 "BG purple"
+stroke 6 4 8 4
+stroke 2 6 3 6
+C4=$(cells 4 6 3); C6=$(cells 6 2 2)
+if [[ "$C4" =~ ^(A014){3}$ && "$C6" == "20742074" ]]; then
+    pass "BG FREE, COLOR: BG: cols 6-8 purple BG, \$A0 + white kept; empty cells became blanks (yellow on purple)"
+else
+    fail "COLOR: BG stroke: row 4 cols 6-8 [$C4] row 6 [$C6]"
+fi
+screenshot "textmode-paint-with-color-bg"
+key ctrl+z; settle 0.6 "undo"
+[[ "$(codes 6 2 2)" == ".. .." ]] && pass "Ctrl+Z took the COLOR: BG stroke back" || fail "undo: row 6 [$(cells 6 2 2)]"
 
 assert_no_crash
 draw_quit

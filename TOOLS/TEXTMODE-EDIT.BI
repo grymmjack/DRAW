@@ -59,6 +59,7 @@ CONST TM_ACT_CANVAS_SIZE = 2817 ' [CANVAS...]: any COLUMNS X ROWS
 CONST TM_ACT_BGMODE = 2818 ' 2818-2820: PETSCII BG FREE / ONE / ECM (+ TM_BG_*)
 CONST TM_ACT_SCREEN = 2821 ' [SCREEN...]: the PETSCII screen colours ($D021-$D024)
 CONST TM_ACT_FKEYS = 2822 ' [FKEYS...]: the F-key character sets (GUI/TEXTMODE-FKEYS)
+CONST TM_ACT_ORDER = 2825 ' 2825-2826: the PETSCII colours' order C64 / EGA (CFG.TEXTMODE_PETSCII_ORDER, TM_ord_*; 2825-2826 checked free 2026-12-13)
 CONST TM_ACT_NEW_LAYER = 2823 ' Layer > NEW TEXTMODE LAYER: an empty one on the same grid, above the current layer (TM_add_layer%)
 
 TYPE TM_SET_OBJ
