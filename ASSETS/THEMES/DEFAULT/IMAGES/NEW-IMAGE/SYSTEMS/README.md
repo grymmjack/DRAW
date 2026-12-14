@@ -7,6 +7,7 @@ Every picture here is Rick's own, drawn by hand (2026-12-06 / 07): `Amiga`, `Ams
 `ANSI`, `Apple ][e`, `Apple Mac`, `Atari 800`, `Atari 2600`, `Atari ST`, `BBC Micro`, `C=64`,
 `C=64 PETSCII`, `Gameboy`, `IBM PC` (CGA), `IBM PC-AT` (EGA 1-4), `MSX`, `NES`, `PET`,
 `SEGA Genesis`, `SNES`, `SVGA`, `Teletext`, `VGA`, `VIC=20`, `ZX Spectrum`.
+`Commander X16` followed on 2026-12-13.
 
 Rick, 2026-12-07: use only his pictures; a preset with no picture of his has no `ICON=` line
 and its tile shows its name until he draws one. The one exception he asked to keep: `pico-8`

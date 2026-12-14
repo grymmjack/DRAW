@@ -18,7 +18,7 @@
 #     carries them; OK: the palette, a 2 x 1 FG brush on the Brush tool, the grid shown
 #   - New zooms to fit, as Open does (an 8 x 8 image comes up big)
 #   - the tabs: SYSTEMS loads a shipped preset (C=64 MULTICOLOR: 320 x 200, 2X1,
-#     C=64 palette), double-click makes one (TIC-80); USER lists the saved presets
+#     C=64 palette), double-click makes one (COMMANDER X16); USER lists the saved presets
 #     and loads one; QB has the SCREEN modes (SCREEN 13: 320 x 200, VGA); COMMON
 #     shows the size tiles again
 #
@@ -301,13 +301,13 @@ I=$(nt_idx "C=64 MULTICOLOR"); ni_click "LT${I:-0}"; nx_read; nt_read
 I=$(nt_idx "ZX SPECTRUM"); nt_show "${I:-0}"; ni_click "LT${I:-0}"; nx_read
 [[ "$NI_W $NI_H $NX_PX $NX_SHOW $NI_GW $NI_GH" == "256 192 1 1 8 8" && "$NX_PAL" == "ZXSPECTRUM (16)" ]] \
     && pass "ZX SPECTRUM: 256 x 192, 1X1, an 8 x 8 grid shown" || fail "zx: px $NX_PX show $NX_SHOW pal [$NX_PAL] $(ni_s)"
-I=$(nt_idx "TIC-80"); nt_show "${I:-0}"; nt_read; [[ "$NT_SCROLL" == "$NT_MAX" ]] && pass "the wheel scrolls to the last row ($NT_SCROLL)" || fail "scroll $NT_SCROLL / $NT_MAX"
+I=$(nt_idx "COMMANDER X16"); nt_show "${I:-0}"; nt_read; [[ "$NT_SCROLL" == "$NT_MAX" ]] && pass "the wheel scrolls to the last row ($NT_SCROLL)" || fail "scroll $NT_SCROLL / $NT_MAX"
 screenshot "new-image-systems-end"
-ni_xy "LT${I:-0}"; double_click "$NX" "$NY"; wait_for 0.9 "double-click TIC-80"; ni_closed
+ni_xy "LT${I:-0}"; double_click "$NX" "$NY"; wait_for 0.9 "double-click COMMANDER X16"; ni_closed
 for t in 1 2 3 4 5 6; do [[ "$NI_OPEN" == 0 ]] && break; wait_for 0.5 "dialog closing"; ni_read; done
 doc_read; nd_read
-[[ "$NI_OPEN $NI_RES $D_W $D_H" == "0 1 240 136" && "$ND_PAL" == "TIC-80 (16).GPL" ]] \
-    && pass "double-click TIC-80: made at once, 240 x 136, the TIC-80 palette" || fail "tic80: $(ni_s) / $(doc_s) / pal [$ND_PAL]"
+[[ "$NI_OPEN $NI_RES $D_W $D_H" == "0 1 320 240" && "$ND_PAL" == "COMMANDER-X16 (256).GPL" ]] \
+    && pass "double-click COMMANDER X16: made at once, 320 x 240, its 256-colour palette" || fail "x16: $(ni_s) / $(doc_s) / pal [$ND_PAL]"
 ni_open; nt_read
 [[ "$NT_TAB" == 1 ]] && pass "the dialog opens on the tab last shown" || fail "tab kept: $NT_TAB"
 ni_click TAB2; nt_read
