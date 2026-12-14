@@ -21,6 +21,11 @@ DIM SHARED TM_ATLAS_W(1 TO TM_ATLAS_N) AS INTEGER
 DIM SHARED TM_ATLAS_H(1 TO TM_ATLAS_N) AS INTEGER
 DIM SHARED TM_ATLAS_BITS(1 TO TM_ATLAS_N) AS STRING ' 256 glyphs * h * w bytes, CHR$(1) = ink
 DIM SHARED TM_ATLAS_NEXT AS INTEGER                ' next slot to reuse (round robin)
+' A PETSCII layer's flips / turns, from its own font (TM_font_maps): TM_FMAP(op, c) =
+' the code that shows c mirrored left-right (op 1), top-bottom (2) or turned a
+' quarter clockwise (3). TM_FMAP_KEY = the font (+ ECM) they were built for.
+DIM SHARED TM_FMAP(1 TO 3, 0 TO 255) AS INTEGER
+DIM SHARED TM_FMAP_KEY AS STRING
 
 DIM SHARED TM_IMG(1 TO TM_POOL) AS LONG     ' the grid as pixels (0 = not built)
 DIM SHARED TM_IMG_OK(1 TO TM_POOL) AS INTEGER ' FALSE: rebuild it all before the next copy
@@ -113,6 +118,9 @@ DIM SHARED TM_KB_GEN AS LONG, TM_KB_N AS INTEGER, TM_KB_ALT AS INTEGER
 ' held keys with repeat (TM_rep%) / edges (TM_edge%), by key slot: down last frame,
 ' when it last fired, the wait
 DIM SHARED TM_REP_WAS(0 TO TM_KEYS - 1) AS INTEGER
+' F-keys that just picked a set (Alt+F<n>): F<n> types nothing until it is let go -
+' Alt often comes up a frame before the F-key, and that frame saw a bare F<n>.
+DIM SHARED TM_FK_EAT(0 TO 11) AS INTEGER
 DIM SHARED TM_REP_T(0 TO TM_KEYS - 1) AS DOUBLE
 DIM SHARED TM_REP_D(0 TO TM_KEYS - 1) AS DOUBLE
 TM_KB_N = -1: TM_KB_ALT = -2

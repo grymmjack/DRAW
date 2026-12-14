@@ -514,7 +514,7 @@ Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid 
 | `Ctrl+↑`/`↓` · `Ctrl+←`/`→` | Previous / next FG · previous / next BG |
 | `Alt+U` | Pick the FG / BG of the cell under the cursor |
 | `Alt+X` | Flip the block / float left-right; with nothing marked, swap FG / BG (DRAW's EXIT is off while editing) |
-| `Alt+Y` / `Alt+R` | Flip the block / float top-bottom / rotate it 90° (CP437 shapes turn with it) |
+| `Alt+Y` / `Alt+R` | Flip the block / float top-bottom / rotate it 90° (CP437 shapes turn with it; on PETSCII the font's own mirrored / turned glyphs, reversed ones included) |
 | `F1`…`F12` | Type the current F-key set's character |
 | `Alt+F1`…`F12` · `Ctrl+F1`…`F12` | Pick F-key set 1–12 (Ctrl for when the desktop keeps an Alt+F-key: KDE's Alt+F2 / F3 / F4). With Settings > TEXTMODE > ALTERNATE FKEYS ticked it is `Ctrl+Alt+Shift+F1`…`F12` instead. The Text bar's `[FKEYS...]` edits the twelve sets. A character-map click makes its row the set |
 | `Ctrl+A` · `Esc` | Mark the whole grid · put a float down / deselect / finish editing |

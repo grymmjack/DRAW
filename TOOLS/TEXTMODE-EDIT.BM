@@ -1308,8 +1308,11 @@ END SUB
 ' Alt+X / Alt+Y / Alt+R on a block: flip it left-right (op 1), top-bottom (2)
 ' or turn it 90 degrees clockwise (3), the CP437 shapes with it (half blocks,
 ' slashes, box drawing, arrows). A marked block is lifted first: it floats,
-' turned, where it was (arrows / Enter as for any float).
+' turned, where it was (arrows / Enter as for any float). A PETSCII layer's
+' screen codes are not CP437: its glyphs map by its own font (TM_font_maps).
 SUB TM_block_xform (s AS INTEGER, op AS INTEGER)
+    DIM cp AS INTEGER
+    cp = (TM(s).kind <> TM_KIND_PETSCII)
     IF TMFLT.active = 0 THEN
         IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix
         IF TMSEL.state <> TM_SEL_MARKED THEN STATUS_flash "TEXTMODE: MARK A BLOCK FIRST (ALT+B)": EXIT SUB
@@ -1317,13 +1320,96 @@ SUB TM_block_xform (s AS INTEGER, op AS INTEGER)
         IF TMFLT.active = 0 THEN EXIT SUB
     END IF
     SELECT CASE op
-        CASE 1: TMFLT_BLK = TM_block_flip_x$(TMFLT_BLK, TRUE)
-        CASE 2: TMFLT_BLK = TM_block_flip_y$(TMFLT_BLK, TRUE)
-        CASE 3: TMFLT_BLK = TM_block_rot_cw$(TMFLT_BLK, TRUE)
+        CASE 1: TMFLT_BLK = TM_block_flip_x$(TMFLT_BLK, cp)
+        CASE 2: TMFLT_BLK = TM_block_flip_y$(TMFLT_BLK, cp)
+        CASE 3: TMFLT_BLK = TM_block_rot_cw$(TMFLT_BLK, cp)
     END SELECT
+    IF cp = FALSE THEN TM_font_maps s: TMFLT_BLK = TM_block_remap$(TMFLT_BLK, op)
     TM_float_place s
     SOUND_play SND_MENU_SELECT
 END SUB
+
+''
+' TM_FMAP for slot s's font: for each code, the glyph whose pixels are the code's
+' mirrored / turned - the code itself when it looks the same, else an exact twin
+' (the same half first: unshifted before reversed - the C=64 font's reversed
+' glyphs give most graphics one, e.g. the checker), else the nearest within an
+' eighth of the cell (a triangle's reversed twin, off by its 1 px diagonal);
+' anything further (no right / upper half checker exists; the suits, letters)
+' stays as it is. ECM shows only glyphs 0-63: the twin comes from those, the
+' code keeps its top bits. Cached by font.
+SUB TM_font_maps (s AS INTEGER)
+    DIM fi AS INTEGER, a AS INTEGER, w AS INTEGER, h AS INTEGER, n AS LONG, fkey AS STRING
+    DIM op AS INTEGER, c AS INTEGER, k AS INTEGER, x AS INTEGER, y AS INTEGER, last AS INTEGER
+    DIM t AS STRING, d AS LONG, bestD AS LONG, best AS INTEGER, p AS LONG, ecm AS INTEGER
+    DIM src AS INTEGER, lo AS INTEGER, hi AS INTEGER
+    DIM g(0 TO 255) AS STRING
+    fi = TM_font_idx%(s): a = TM_atlas%(fi)
+    ecm = (TM_bg_mode%(s) = TM_BG_ECM)
+    IF a THEN fkey = TM_ATLAS_PATH(a) + _IIF(ecm, "|ECM", "")
+    IF a <> 0 _ANDALSO fkey = TM_FMAP_KEY THEN EXIT SUB
+    FOR c = 0 TO 255: TM_FMAP(1, c) = c: TM_FMAP(2, c) = c: TM_FMAP(3, c) = c: NEXT c
+    TM_FMAP_KEY = fkey
+    IF a = 0 THEN EXIT SUB
+    w = TM_ATLAS_W(a): h = TM_ATLAS_H(a): n = CLNG(w) * h
+    FOR c = 0 TO 255: g(c) = MID$(TM_ATLAS_BITS(a), CLNG(c) * n + 1, n): NEXT c
+    last = _IIF(ecm, 63, 255)
+    FOR op = 1 TO 3
+        IF op = 3 _ANDALSO w <> h THEN EXIT FOR ' (a quarter turn needs a square cell)
+        FOR c = 0 TO 255
+            src = c AND last
+            t = SPACE$(n)
+            FOR y = 0 TO h - 1
+                FOR x = 0 TO w - 1
+                    SELECT CASE op
+                        CASE 1: p = CLNG(y) * w + (w - 1 - x)
+                        CASE 2: p = CLNG(h - 1 - y) * w + x
+                        CASE ELSE: p = CLNG(w - 1 - x) * w + y
+                    END SELECT
+                    ASC(t, CLNG(y) * w + x + 1) = ASC(g(src), p + 1)
+                NEXT x
+            NEXT y
+            IF t <> g(src) THEN
+                best = -1
+                lo = src AND 128: hi = _IIF(last = 255, lo + 127, last)
+                FOR k = lo TO hi ' the same half first
+                    IF t = g(k) THEN best = k: EXIT FOR
+                NEXT k
+                IF best < 0 THEN
+                    FOR k = 0 TO last
+                        IF t = g(k) THEN best = k: EXIT FOR
+                    NEXT k
+                END IF
+                IF best < 0 THEN
+                    bestD = n \ 8 + 1
+                    FOR k = 0 TO last
+                        d = 0
+                        FOR p = 1 TO n
+                            IF ASC(t, p) <> ASC(g(k), p) THEN d = d + 1
+                            IF d >= bestD THEN EXIT FOR
+                        NEXT p
+                        IF d < bestD THEN bestD = d: best = k
+                    NEXT k
+                END IF
+                IF best >= 0 THEN TM_FMAP(op, c) = best OR (c AND (255 - last))
+            END IF
+        NEXT c
+    NEXT op
+END SUB
+
+''
+' A block with each glyph swapped for its TM_FMAP twin (op 1-3).
+FUNCTION TM_block_remap$ (blk AS STRING, op AS INTEGER)
+    DIM b AS STRING, i AS LONG, n AS LONG, o AS LONG
+    b = blk
+    n = CLNG(TM_block_w%(b)) * TM_block_h%(b)
+    FOR i = 0 TO n - 1
+        o = 5 + i * TM_CELL_BYTES
+        IF o + TM_CELL_BYTES - 1 > LEN(b) THEN EXIT FOR
+        IF (ASC(b, o + 3) AND TM_F_EMPTY) = 0 THEN ASC(b, o) = TM_FMAP(op, ASC(b, o))
+    NEXT i
+    TM_block_remap$ = b
+END FUNCTION
 
 ''
 ' Space in stamp mode: the float is laid down here, a copy floats on.
@@ -2088,6 +2174,9 @@ FUNCTION TM_keyboard%
     DIM fk AS INTEGER, fkDown AS INTEGER
     FOR fk = 0 TO 11
         fkDown = TM_rep%(54 + fk, TM_hot%(54 + fk))
+        IF TM_FK_EAT(fk) THEN ' (it picked the set: TM_fkey_set_keys)
+            IF TM_slot_key_down%(32 + fk) _ORELSE TM_slot_key_down%(54 + fk) THEN fkDown = FALSE ELSE TM_FK_EAT(fk) = FALSE
+        END IF
         IF fkDown _ANDALSO TMSEL.state = 0 _ANDALSO TMFLT.active = 0 THEN TM_fkey_type s, fk + 1
     NEXT fk
     ' INKEY$, like the Text tool: it keeps every press of a fast typist and the
@@ -2115,9 +2204,22 @@ END FUNCTION
 SUB TM_fkey_set_keys ()
     DIM i AS INTEGER
     FOR i = 0 TO 11 ' (the binds' keys follow ALTERNATE FKEYS: TM_fkey_binds_sync)
-        IF TM_edge%(32 + i, TM_hot%(32 + i)) THEN TM_fkey_set i
+        IF TM_edge%(32 + i, TM_hot%(32 + i)) THEN TM_fkey_set i: TM_FK_EAT(i) = TRUE
     NEXT i
 END SUB
+
+''
+' Is any key bound to slot sl down, whatever the modifiers?
+FUNCTION TM_slot_key_down% (sl AS INTEGER)
+    DIM n AS INTEGER, b AS INTEGER
+    TM_keys_index
+    FOR n = 0 TO 2
+        b = TM_KB(sl, n)
+        IF b > 0 THEN
+            IF INPUT_BINDS(b).keycode > 0 _ANDALSO TM_key_down%(INPUT_BINDS(b).keycode) THEN TM_slot_key_down% = TRUE: EXIT FUNCTION
+        END IF
+    NEXT n
+END FUNCTION
 
 ''
 ' The colour keys (VGA order: 0 black 1 blue 2 green 3 cyan 4 red 5 magenta
