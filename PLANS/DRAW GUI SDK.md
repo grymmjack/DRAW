@@ -122,7 +122,7 @@ A dialog: `IF UX_run%("OPTIONS.html") = UX_OK THEN gain# = UX_num#("GAIN")`.
    native/ux_rml (C++)          RmlUi: parse, cascade, layout (block / flex / positioned),
                  |              scrolling, controls, events, data binding, animation
                  |              + our render interface (triangles -> a QB64 image's pixels),
-                 |              system interface (time, log), font engine (FreeType)
+                 |              system interface (time, log), font engine (glyph atlases)
                  v
    UX_ API (BASIC)              UX_load%, UX_frame, UX_poll%, UX_num# / UX_get$ / UX_set,
                  |              UX_run%; input forwarded from the program's loop
@@ -147,7 +147,7 @@ reports a change (or an animation runs), so idle frames cost nothing (DRAW's idl
 | `UX-WINDOWS` | Floating windows for standalone programs: `<dialog>`, `<panel>` (float only), `<menu>` popups, tooltips; z-ladder. |
 | `UX-GEN` | The `.BI` generator (also a CLI `ux-gen FORM.html > FORM.BI`; `--html` turns `'$UX:INPUT` lines into an HTML page): the typed TYPE, and the form's text as string data. |
 | `UX-HOST-DEFAULT.BM` | A ready host for standalone programs (2.2), on GJ_LIB's COLOR_PICKER, FILE_DIALOG. |
-| `native/ux_rml.h` + `libux_rml.a` | The C++ side: RmlUi + FreeType built in, the render / system / font interfaces, a C API (`uxr_*`) for BASIC. Prebuilt per OS by `native/build.sh` (Linux / macOS / Windows MinGW - the compilers QB64-PE uses); RmlUi vendored at a pinned release by a script (like DRAW's `DEV/mypaint/vendor.sh`). |
+| `native/ux_rml.h` + `libux_link.a` | The C++ side: RmlUi built in, the render / system / font interfaces, a C API (`uxr_*`) for BASIC. No FreeType: the font engine draws glyph atlases the BASIC side renders with QB64-PE's own fonts (open question 9). Built per OS by `native/build.sh`, which also writes `ux_link.bi` (the archive by absolute path) (Linux / macOS / Windows MinGW - the compilers QB64-PE uses); RmlUi vendored at a pinned release by a script (like DRAW's `DEV/mypaint/vendor.sh`). |
 | `BROWSER-KIT/` | `ux.css`, `ux.js`, `ux-check` (section 2.6). |
 | `UX-TEST.BAS` | Headless tests: conversion golden files, values / events through scripted input, rendered-form pixel checks. |
 
@@ -1024,7 +1024,7 @@ and, in DRAW, QA scripts on Xvfb.
 | M | Scope | Done when |
 |---|-------|-----------|
 | **M0** | This plan agreed; the markup + CSS subset written as a spec page (`docs/UX.md`), each property marked native in RmlUi / converted / UX-drawn / not supported; 10 sample forms (code-layer, effect, settings-like, app), designed in a browser; the browser kit's first cut (`ux.css`, `ux.js`: expressions, values panel). | Rick signs off the spec and the samples look right in a browser. |
-| **M1** | The engine in the library: RmlUi vendored at a pinned release; `native/build.sh` makes `libux_rml.a` on Linux, macOS and Windows (MinGW) with FreeType built without png / brotli / bzip2; the render interface (software, into a QB64 image), input, values and events through `uxr_*`; the `UX_` API skeleton; `UX-CONVERT` + `UX-SHEET` + the expression translator; `ux-check`. | The M0 samples load from HTML, draw close to the browser, take scripted input and report values, on all three OSes (farm builds); `UX-TEST.BAS` passes. |
+| **M1** | The engine in the library: RmlUi vendored at a pinned release; `native/build.sh` makes the archive on Linux, macOS and Windows (MinGW), no FreeType (fonts from QB64-PE); the render interface (software, into a QB64 image), input, values and events through `uxr_*`; the `UX_` API skeleton; `UX-CONVERT` + `UX-SHEET` + the expression translator; `ux-check`. | The M0 samples load from HTML, draw close to the browser, take scripted input and report values, on all three OSes (farm builds); `UX-TEST.BAS` passes. |
 | **M2** | **Code-layer inputs**: `'$UX:INPUT` / `'$UX:FORM` (read by the library) + sidecar, the DRAW adapter (host functions, theme vars), the LAYER PROPERTIES panel, values -> vars, live debounced re-run, `drCd` values, presets, undo. Samples get inputs (PLASMA, SUNSET). | `code-layer-inputs.sh` QA: change a slider -> the layer re-renders with the value; save / reopen keeps it; preset round trip. |
 | **M3** | The widgets RmlUi lacks (`UX-WIDGETS`): COLOR, FILE, FOLDER, KEYBIND, TABLE, TREE, CANVAS, BROWSER; the custom elements (TABS, SWITCH, SEGMENTED, PANEL, DIALOG); tooltips and popup menus. | Each has a gallery form + test; QA on the gallery in DRAW. |
 | **M4** | Standalone apps: `UX_run%`, `UX-WINDOWS` (dialogs, floating panels), `UX-GEN` + generated `.BI`, the default host, `DRAW-LAYER.BI` standalone form. | A sample app and a standalone code-layer run with forms. |
@@ -1058,13 +1058,22 @@ and, in DRAW, QA scripts on Xvfb.
 8. **Drawing path**: software into a QB64 image (the spike: ~2.4 ms per full redraw of
    400x420; a large dialog redrawn whole every change may need dirty rectangles) or RmlUi's
    OpenGL backend inside QB64-PE's `_GL` - measure in M1 with a full-size Settings-like form.
-9. **Fonts**: FreeType (anti-aliased; crisp for pixel fonts at their size) vs a font
-   engine on stb_truetype (no static dependencies), and how QB64's built-in `_FONT 8 / 16`
-   and DRAW's bitmap fonts get in (a custom RmlUi font engine can draw any bitmap font).
-10. **Licences**: RmlUi (MIT) and FreeType (FTL - needs a credit in the docs / About)
-    notices shipped with the library and with DRAW.
-11. **Building**: prebuilt `lib*.a` per OS in the library (a QB64 user needs no C++ step)
-    vs compiled at first build from a unity header (no binaries in git, a slower first build).
+9. **Fonts** - DECIDED in M1 (2026-12-14): neither. UX's own RmlUi font engine draws
+   glyph atlases that the BASIC side renders with QB64-PE's fonts (`_LOADFONT` TTF / OTF,
+   the built-in `_FONT 8 / 14 / 16`, and through the host any font the program has - DRAW's
+   bitmap fonts). The engine asks the host for a face it lacks (family, size, weight,
+   style) and lays the text out on the next update. Why: QB64-PE links its own FreeType
+   only when a program loads fonts, so a second, vendored FreeType would clash at link
+   time; QB64's fonts are what a QB64 program already uses; pixel fonts stay crisp at 1x.
+   Cost: one atlas per (family, size, weight, style), built in BASIC (~ms each).
+10. **Licences**: RmlUi (MIT) notices shipped with the library and with DRAW (FreeType is
+    QB64-PE's own, already credited by QB64-PE; UX adds none).
+11. **Building** - DECIDED in M1 (2026-12-14): `native/build.sh` once per checkout and OS
+    (RmlUi's 195 sources: ~17 s at -j16 on gyromite, a 7.6 MB archive). A unity header fails
+    on RmlUi's duplicate file-static names and would recompile RmlUi in every program
+    build. The archive is linked through a generated `ux_link.bi` that names it by
+    absolute path, because QB64-PE looks for a static library relative to its own
+    folder (only `./` means the source folder), not the including file.
 
 ---
 
@@ -1107,8 +1116,10 @@ Findings:
 - **Costs of either**: C++ inside QB64_GJ_LIB (prebuilt `lib*.a` per OS, built by a script /
   CI, or compiled from a unity header at first build), and FreeType's static dependencies
   (or a FreeType built without png / brotli / bzip2, or RmlUi's font interface on stb_truetype).
-- QB64-PE notes: on Linux a static library must be named `lib<name>.a` beside the
-  `DECLARE LIBRARY` header; pass `_OFFSET` as `intptr_t` in the header.
+- QB64-PE notes: on Linux / macOS a static library must be named `lib<name>.a` (Windows:
+  `<name>.a`); pass `_OFFSET` as `intptr_t` in the header. A header is found beside the
+  file that includes it (a fallback in `qb64pe.bas`), a static archive is not - see open
+  question 11.
 
 ## Appendix: Rick's original notes (2026-12-14)
 
