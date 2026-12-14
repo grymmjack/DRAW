@@ -416,6 +416,7 @@ A swatch *is* its pixels: changing a swatch recolors every pixel of that color.
 | `'` | Toggle grid |
 | `Shift+'` | Toggle pixel grid (400%+) |
 | `;` | Toggle snap-to-grid |
+| `:` (Shift+;) | Toggle the character grid |
 | `Ctrl+'` | Cycle geometry (Square → Diagonal → Isometric → Hex) |
 | `.` / `,` | Grid size +1 / −1 (uniform, 2–50px) |
 | `/` | Toggle alignment (Corner ↔ Center) |
@@ -1531,6 +1532,7 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `"` | Shift+apostrophe Toggle pixel grid | central |
 | `Ctrl+'` | Ctrl+' Cycle grid mode | central |
 | `;` | ; Toggle snap-to-grid | central |
+| `:` | : (Shift+;) Toggle char grid | central |
 | `/` | / Toggle grid alignment mode | central |
 | `.` | . Increase grid size (uniform) | central |
 | `,` | , Decrease grid size (uniform) | central |

@@ -12,6 +12,7 @@
 #   4 FILL WITH CHARACTER, brush $66: a click on the box writes $66 into every
 #     box cell and keeps their (red) colour
 #   5 the Tool Options bar shows STOP AT + FILL WITH only on a TEXTMODE layer
+#   6 ":" (Shift+;) toggles the character grid (CHARGRID w h show)
 #
 # Dump: TMCR row |cells (TOOLS/TEXTMODE-HB: four characters a cell - code, FG,
 # BG in hex, "...." never written); CMPET (GUI/CHARMAP); SELBARF / SELBARC
@@ -124,6 +125,13 @@ else
     fail "CHARACTER fill: row 4 [$C4] row 7 [$R7]"
 fi
 screenshot "textmode-fill-character"
+
+# 6 ":" (Shift+;) toggles the character grid (any tool, not while typing)
+cg() { read -r _ _ _ CG_SHOW _ <<< "$(grep -m1 '^CHARGRID ' "$DK_DUMP")"; }
+cg; CG0=$CG_SHOW
+key colon; settle 0.5 "colon"; cg; CG1=$CG_SHOW
+key colon; settle 0.5 "colon again"; cg; CG2=$CG_SHOW
+[[ -n "$CG0" && "$CG1" != "$CG0" && "$CG2" == "$CG0" ]] && pass "':' toggles the character grid ($CG0 -> $CG1 -> $CG2)" || fail "':' char grid: $CG0 -> $CG1 -> $CG2"
 
 assert_no_crash
 draw_quit
