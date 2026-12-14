@@ -2533,9 +2533,16 @@ END SUB
 ' SETTMCM visible cellsPerRow (its Character Map section), then SETTMB key x y w
 ' h per box (viewport px: + the content clip's origin).
 SUB SETTINGS_tm_qa_dump (qf AS INTEGER)
-    DIM t AS STRING, p AS LONG, e AS LONG, ln AS STRING, k AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, i AS INTEGER
     PRINT #qf, SETTINGS_QA_TM
     PRINT #qf, "SETTMCM" + DOCK_n$(SETTINGS_CFG.CHARMAP_VISIBLE <> 0) + DOCK_n$(SETTINGS_CFG.CHARMAP_CELLS_PER_ROW)
+    SETTINGS_qa_boxes qf
+END SUB
+
+''
+' QA dump: the tab's clickable boxes (SETTINGS_tm_box), SETTMB key x y w h each
+' (viewport px: + the content clip's origin).
+SUB SETTINGS_qa_boxes (qf AS INTEGER)
+    DIM t AS STRING, p AS LONG, e AS LONG, ln AS STRING, k AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, i AS INTEGER
     t = SETTINGS_QA_TMB: p = 1
     DO
         e = INSTR(p, t, CHR$(10)): IF e = 0 THEN EXIT DO
@@ -2567,3 +2574,137 @@ SUB SETTINGS_after_modal (ctx AS DIALOG_CTX, savedDest AS LONG)
     SETTINGS.needsRedraw = TRUE
 END SUB
 
+
+
+' =============================================================================
+' TAB 12: CODE (code layers - TOOLS/CODE-LAYER-RUN, PLANS/CODE-LAYER.md):
+' when a code layer re-renders, when its source goes into the .draw, the
+' QB64-PE compiler and its arguments, the run arguments, the editor, and the
+' VARS a program can read (DRAW_<VAR> in its environment, @VAR@ in the ARGS).
+' =============================================================================
+SUB SETTINGS_render_code (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, contentH AS INTEGER)
+    DIM y AS INTEGER, startY AS INTEGER, v AS INTEGER, kb AS INTEGER, i AS INTEGER
+    DIM nm AS STRING, found AS STRING, hy AS INTEGER
+    y = cy: startY = cy
+    SETTINGS_QA_TMB = ""
+
+    ' -- Refresh --
+    SW_draw_section_header ctx, cx, y, cw, "Refresh"
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "When a code layer re-renders. MANUAL: only when its code button is clicked. AUTO: when its .DRAW.BAS changes. EVERY: every few seconds (a visible layer). A file's '$DRAW:REFRESH beats this."
+    SW_draw_btn_group ctx, cx, y, cw, SETTINGS_CFG.CODE_REFRESH, "Manual|Auto|Every", "Refresh"
+    IF SW_btn_group_input%(ctx, cx, y, cw, SETTINGS_CFG.CODE_REFRESH, "Manual|Auto|Every") THEN SETTINGS.pendingChanges = TRUE
+    SETTINGS_code_boxes cx, y, cw, 3, "REF"
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "EVERY's seconds."
+    SW_draw_spinner ctx, cx, y, cw, SETTINGS_CFG.CODE_REFRESH_SECS, "Every (seconds)"
+    IF SW_spinner_input%(ctx, cx, y, cw, SETTINGS_CFG.CODE_REFRESH_SECS, 1, 32767) THEN SETTINGS.pendingChanges = TRUE
+    SETTINGS_tm_box "SECS", cx + SW_LABEL_W, y, cw - SW_LABEL_W, SW_ROW_H
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "A compile or run taking longer than this is stopped (the layer shows its error icon)."
+    SW_draw_spinner ctx, cx, y, cw, SETTINGS_CFG.CODE_TIMEOUT, "Time Limit (s)"
+    IF SW_spinner_input%(ctx, cx, y, cw, SETTINGS_CFG.CODE_TIMEOUT, 5, 3600) THEN SETTINGS.pendingChanges = TRUE
+    SETTINGS_tm_box "TIMEOUT", cx + SW_LABEL_W, y, cw - SW_LABEL_W, SW_ROW_H
+    SETTINGS_row_advance y, SW_ROW_H
+
+    ' -- Embedding: when the source goes into the .draw --
+    SETTINGS_section_advance y
+    SW_draw_section_header ctx, cx, y, cw, "Embed Source in the .draw"
+    SETTINGS_row_advance y, SW_ROW_H
+    v = _IIF(SETTINGS_CFG.CODE_EMBED = CODEL_EM_MANUAL, 0, 1)
+    SW_TOOLTIP$ = "AUTO: a code layer's source is saved in the .draw (so it opens anywhere) unless a rule below says no. MANUAL: only a layer whose EMBED SOURCE is ticked (right-click it). A file's '$DRAW:EMBED beats this."
+    SW_draw_btn_group ctx, cx, y, cw, v, "Manual|Auto", "Embed"
+    IF SW_btn_group_input%(ctx, cx, y, cw, v, "Manual|Auto") THEN
+        SETTINGS_CFG.CODE_EMBED = _IIF(v = 0, CODEL_EM_MANUAL, CODEL_EM_AUTO): SETTINGS.pendingChanges = TRUE
+    END IF
+    SETTINGS_code_boxes cx, y, cw, 2, "EMB"
+    SETTINGS_row_advance y, SW_ROW_H
+    SETTINGS_tm_check ctx, cx, y, "Not When Larger Than the Limit", SETTINGS_CFG.CODE_EMBED_SIZE, "SIZE", "AUTO leaves out a source larger than the limit below (the .draw keeps its path only)."
+    kb = _MIN(SETTINGS_CFG.CODE_EMBED_KB, 32767)
+    SW_TOOLTIP$ = "The size limit, in kB."
+    SW_draw_spinner ctx, cx, y, cw, kb, "Limit (kB)"
+    IF SW_spinner_input%(ctx, cx, y, cw, kb, 1, 32767) THEN SETTINGS_CFG.CODE_EMBED_KB = kb: SETTINGS.pendingChanges = TRUE
+    SETTINGS_tm_box "KB", cx + SW_LABEL_W, y, cw - SW_LABEL_W, SW_ROW_H
+    SETTINGS_row_advance y, SW_ROW_H
+    SETTINGS_tm_check ctx, cx, y, "Always When on a Network Drive", SETTINGS_CFG.CODE_EMBED_NETWORK, "NET", "A source on a network drive (NFS, SMB, ...) is always saved in the .draw, MANUAL or AUTO: whoever opens the .draw may not have the share."
+
+    ' -- Compiler --
+    SETTINGS_section_advance y
+    SW_draw_section_header ctx, cx, y, cw, "QB64-PE Compiler"
+    SETTINGS_row_advance y, SW_ROW_H
+    found = CLAY_qb64pe$
+    SW_TOOLTIP$ = "The qb64pe program. Empty: DRAW looks on the PATH and in the usual places" + _IIF(LEN(found), " (now: " + found + ")", " (none found)") + "."
+    SW_draw_file_picker ctx, cx, y, cw, SETTINGS_CFG.CODE_QB64PE, "Compiler"
+    IF SW_file_picker_file_input%(ctx, cx, y, cw, SETTINGS_CFG.CODE_QB64PE, "CHOOSE QB64PE", "*", "All files") THEN
+        SETTINGS_CFG.CODE_QB64PE = _TRIM$(SETTINGS_CFG.CODE_QB64PE): CLAY_QB64PE_FOUND = "": SETTINGS.pendingChanges = TRUE
+    END IF
+    SETTINGS_tm_box "QB64PE", cx + SW_LABEL_W, y, cw - SW_LABEL_W, SW_ROW_H
+    SETTINGS_row_advance y, SW_ROW_H
+    IF LEN(SETTINGS_CFG.CODE_QB64PE) = 0 THEN
+        COLOR THEME.DIALOG_label_fg~&
+        _UPRINTSTRING (cx + SW_LABEL_W, SW_text_y%(y)), _IIF(LEN(found), "FOUND: ", "NOT FOUND - INSTALL QB64-PE OR CHOOSE IT ABOVE")
+        IF LEN(found) THEN _UPRINTSTRING (cx + SW_LABEL_W + _UPRINTWIDTH("FOUND: "), SW_text_y%(y)), found
+        SETTINGS_row_advance y, SW_ROW_H
+    END IF
+    SETTINGS_code_field ctx, cx, y, cw, SETTINGS_CFG.CODE_COMPILER_ENV, "Environment", "CENV", "COMPILER ENVIRONMENT", "NAME=VALUE PAIRS FOR THE COMPILE, ; BETWEEN (@VAR@ ALLOWED):", "TMPDIR=/tmp", _
+        "Set for the compile only: NAME=VALUE pairs, ; between. @VAR@ is replaced (see VARS)."
+    SETTINGS_code_field ctx, cx, y, cw, SETTINGS_CFG.CODE_COMPILER_ARGS, "Arguments", "CARGS", "COMPILER ARGUMENTS", "MORE QB64PE ARGUMENTS (AFTER -w -x -m; @VAR@ ALLOWED):", "-f:OptimizeCppProgram=true", _
+        "More qb64pe arguments, after -w -x -m and before the source. @VAR@ is replaced."
+
+    ' -- Running --
+    SETTINGS_section_advance y
+    SW_draw_section_header ctx, cx, y, cw, "Running"
+    SETTINGS_row_advance y, SW_ROW_H
+    SETTINGS_code_field ctx, cx, y, cw, SETTINGS_CFG.CODE_RUN_ARGS, "Run Arguments", "RARGS", "RUN ARGUMENTS", "THE PROGRAM'S COMMAND LINE (@VAR@ ALLOWED):", CHR$(34) + "@OUTPUT@" + CHR$(34) + " @DO_CW@ @DO_CH@", _
+        "The program's command line: COMMAND$(1), (2) ... The default hands it the PNG to write and the canvas size. Every VAR is in its environment too, as DRAW_<VAR>."
+    SETTINGS_code_field ctx, cx, y, cw, SETTINGS_CFG.CODE_EDITOR, "Editor", "EDITOR", "CODE EDITOR", "THE PROGRAM EDIT SOURCE OPENS (%f = THE FILE; EMPTY = THE SYSTEM'S):", "code %f", _
+        "What EDIT SOURCE runs: a program or command, %f is the .DRAW.BAS (else it goes on the end). Empty: the system's opener."
+
+    ' -- VARS (a reference, collapsed) --
+    SETTINGS_section_advance y
+    SW_draw_section_header ctx, cx, y, cw, "Vars"
+    SETTINGS_row_advance y, SW_ROW_H
+    hy = y
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (cx, SW_text_y%(y)), _IIF(SETTINGS_SHOW_VARS, "[-] ", "[+] ") + "WHAT A CODE LAYER CAN READ (DRAW_<VAR> / @VAR@)"
+    SETTINGS_tm_box "VARS", cx, y, cw, SW_ROW_H
+    IF ctx.justClicked _ANDALSO ctx.mx >= cx _ANDALSO ctx.mx <= cx + cw _ANDALSO ctx.my >= hy _ANDALSO ctx.my < hy + SW_ROW_H THEN
+        SETTINGS_SHOW_VARS = NOT SETTINGS_SHOW_VARS: SETTINGS.needsRedraw = TRUE
+    END IF
+    SETTINGS_row_advance y, SW_ROW_H
+    IF SETTINGS_SHOW_VARS THEN
+        DO
+            i = i + 1: nm = CODEL_tok$(CLAY_VAR_NAMES, i)
+            IF LEN(nm) = 0 THEN EXIT DO
+            COLOR THEME.DIALOG_label_fg~&
+            _UPRINTSTRING (cx + 8, SW_text_y%(y)), nm
+            _UPRINTSTRING (cx + 8 + _UPRINTWIDTH("DO_NUMLAY") + 12, SW_text_y%(y)), UCASE$(CLAY_var_desc$(nm))
+            SETTINGS_row_advance y, SW_ROW_H
+        LOOP
+    END IF
+
+    SETTINGS_QA_CODE = "SETCODE" + DOCK_n$(SETTINGS_CFG.CODE_REFRESH) + DOCK_n$(SETTINGS_CFG.CODE_REFRESH_SECS) + DOCK_n$(SETTINGS_CFG.CODE_TIMEOUT) + _
+        DOCK_n$(SETTINGS_CFG.CODE_EMBED) + DOCK_n$(SETTINGS_CFG.CODE_EMBED_SIZE <> 0) + DOCK_n$(SETTINGS_CFG.CODE_EMBED_KB) + DOCK_n$(SETTINGS_CFG.CODE_EMBED_NETWORK <> 0) + DOCK_n$(SETTINGS_SHOW_VARS <> 0) + _
+        "|" + SETTINGS_CFG.CODE_QB64PE + "|" + SETTINGS_CFG.CODE_COMPILER_ENV + "|" + SETTINGS_CFG.CODE_COMPILER_ARGS + "|" + SETTINGS_CFG.CODE_RUN_ARGS + "|" + SETTINGS_CFG.CODE_EDITOR
+    contentH = y - startY + SW_ROW_H
+END SUB
+
+''
+' QA boxes for a button group's n buttons (key + 0, 1 ...).
+SUB SETTINGS_code_boxes (cx AS INTEGER, y AS INTEGER, cw AS INTEGER, n AS INTEGER, k AS STRING)
+    DIM bw AS INTEGER, i AS INTEGER
+    bw = _MAX(cw - SW_LABEL_W, 60) \ n
+    FOR i = 0 TO n - 1
+        SETTINGS_tm_box k + _TRIM$(STR$(i)), cx + SW_LABEL_W + i * bw, y + (SW_ROW_H - SW_SPINNER_H) \ 2, bw, SW_SPINNER_H
+    NEXT i
+END SUB
+
+''
+' A text field row of the CODE tab (y moves past it).
+SUB SETTINGS_code_field (ctx AS DIALOG_CTX, cx AS INTEGER, y AS INTEGER, cw AS INTEGER, v AS STRING, label AS STRING, qaKey AS STRING, title AS STRING, msg AS STRING, placeholder AS STRING, tip AS STRING)
+    SW_TOOLTIP$ = tip
+    SW_draw_text_field ctx, cx, y, cw, v, label
+    IF SW_text_field_input%(ctx, cx, y, cw, v, title, msg, placeholder) THEN v = _TRIM$(v): SETTINGS.pendingChanges = TRUE
+    SETTINGS_tm_box qaKey, cx + SW_LABEL_W, y, cw - SW_LABEL_W, SW_ROW_H
+    SETTINGS_row_advance y, SW_ROW_H
+END SUB

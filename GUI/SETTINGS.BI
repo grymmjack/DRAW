@@ -26,7 +26,8 @@ CONST SETTINGS_TAB_BROWSER    = 8
 CONST SETTINGS_TAB_ANIMATION  = 9
 CONST SETTINGS_TAB_PEN        = 10 ' Pen Tablet + Pen Control (moved out of General 2026-11-17)
 CONST SETTINGS_TAB_TEXTMODE   = 11 ' TEXTMODE ART: SAUCE, external editors, defaults (2026-12-07)
-CONST SETTINGS_TAB_COUNT      = 12
+CONST SETTINGS_TAB_CODE       = 12 ' code layers: refresh, embedding, compiler, editor, VARS (TOOLS/CODE-LAYER-RUN, 2026-12-14)
+CONST SETTINGS_TAB_COUNT      = 13
 
 ' --- Layout Constants --------------------------------------------------------
 
@@ -93,6 +94,8 @@ DIM SHARED SETTINGS_QA_SECTION_Y AS INTEGER
 DIM SHARED SETTINGS_QA_ANIM      AS STRING  ' QA: the Animation tab's shadow values (SETANIM line)
 DIM SHARED SETTINGS_QA_PSCALE    AS STRING  ' QA: Panel Scale's SET ALL box + every panel's Scale (SETPS line)
 DIM SHARED SETTINGS_QA_TM        AS STRING  ' QA: the TEXTMODE tab's values (SETTM line)
+DIM SHARED SETTINGS_QA_CODE      AS STRING  ' QA: the CODE tab's values (SETCODE line)
+DIM SHARED SETTINGS_SHOW_VARS    AS INTEGER ' the CODE tab's VARS reference is open
 DIM SHARED SETTINGS_QA_TMB       AS STRING  ' QA: its clickable boxes, content px (SETTMB key x y w h lines, made window px in the dump)
 DIM SHARED SETTINGS_QA_CLIPX     AS INTEGER ' QA: the content clip's origin in the window (SETPS box -> window px)
 DIM SHARED SETTINGS_QA_CLIPY     AS INTEGER

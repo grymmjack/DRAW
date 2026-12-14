@@ -335,21 +335,36 @@ END FUNCTION
 ''
 ' Every var into DRAW's own environment as DRAW_<NAME> (the child inherits it),
 ' then extra = NAME=VALUE;NAME=VALUE (@VAR@ substituted) on top.
-SUB CLAY_env_export (extra AS STRING)
-    DIM i AS INTEGER, e AS STRING, p AS LONG, q AS LONG, kv AS STRING
+SUB CLAY_env_export ()
+    DIM i AS INTEGER
     FOR i = 1 TO CLAY_VN
         ENVIRON "DRAW_" + CLAY_VNAME(i) + "=" + CLAY_VVAL(i)
     NEXT i
+END SUB
+
+''
+' Settings > CODE's compiler ENVIRONMENT (NAME=VALUE;NAME=VALUE, @VAR@ replaced)
+' as a prefix for the compile command only - DRAW's own environment is left alone.
+FUNCTION CLAY_env_prefix$ (extra AS STRING)
+    DIM e AS STRING, p AS LONG, q AS LONG, kv AS STRING, o AS STRING, eq AS LONG
     e = CLAY_subst$(extra)
     p = 1
     DO WHILE p <= LEN(e)
         q = INSTR(p, e, ";")
         IF q = 0 THEN q = LEN(e) + 1
         kv = _TRIM$(MID$(e, p, q - p))
-        IF INSTR(kv, "=") > 1 THEN ENVIRON kv
+        eq = INSTR(kv, "=")
+        IF eq > 1 THEN
+            $IF WIN THEN
+                o = o + "set " + CHR$(34) + kv + CHR$(34) + " && "
+            $ELSE
+                o = o + "export " + LEFT$(kv, eq - 1) + "=" + CLAY_shq$(MID$(kv, eq + 1)) + "; "
+            $END IF
+        END IF
         p = q + 1
     LOOP
-END SUB
+    CLAY_env_prefix$ = o
+END FUNCTION
 
 ''
 ' TRUE when path lives on a network file system (native/fs_remote.h).
@@ -593,6 +608,8 @@ SUB CLAY_job_launch (script AS STRING, logName AS STRING)
         cmd = "sh -c '" + AI_sh_sq$(cmd) + "'"
     $END IF
     _LOGINFO "CLAY_job_launch: " + cmd
+    ' (the whole command beside its log: the log cuts long lines)
+    IF NOT CLAY_write_file%(d + _IIF(logName = "_compile.log", "_compile.cmd", "_run.cmd"), cmd + CHR$(10)) THEN _LOGWARN "CLAY_job_launch: cannot write the command file in " + d
     CLAY_JOB.startT = TIMER
     CLAY_JOB.lastPoll = TIMER
     SHELL _DONTWAIT _HIDE cmd
@@ -607,11 +624,11 @@ SUB CLAY_job_compile ()
     IF LEN(qb) = 0 THEN CLAY_job_fail "QB64PE NOT FOUND - SET ITS PATH IN SETTINGS > CODE", "": EXIT SUB
     IF _FILEEXISTS(CLAY_JOB_BIN) THEN KILL CLAY_JOB_BIN ' a failed compile must not leave the old program
     extra = CLAY_subst$(CFG.CODE_COMPILER_ARGS)
-    CLAY_env_export CFG.CODE_COMPILER_ENV
+    CLAY_env_export
     $IF WIN THEN
-        script = CHR$(34) + qb + CHR$(34) + " -w -x -m " + extra + " " + CHR$(34) + CLAY_JOB_SRC + CHR$(34) + " -o " + CHR$(34) + CLAY_JOB_BIN + CHR$(34)
+        script = CLAY_env_prefix$(CFG.CODE_COMPILER_ENV) + CHR$(34) + qb + CHR$(34) + " -w -x -m " + extra + " " + CHR$(34) + CLAY_JOB_SRC + CHR$(34) + " -o " + CHR$(34) + CLAY_JOB_BIN + CHR$(34)
     $ELSE
-        script = CLAY_shq$(qb) + " -w -x -m " + extra + " " + CLAY_shq$(CLAY_JOB_SRC) + " -o " + CLAY_shq$(CLAY_JOB_BIN)
+        script = CLAY_env_prefix$(CFG.CODE_COMPILER_ENV) + CLAY_shq$(qb) + " -w -x -m " + extra + " " + CLAY_shq$(CLAY_JOB_SRC) + " -o " + CLAY_shq$(CLAY_JOB_BIN)
     $END IF
     CLAY_status_busy
     CLAY_job_launch script, "_compile.log"
@@ -623,7 +640,7 @@ SUB CLAY_job_run ()
     DIM script AS STRING
     CLAY_JOB.state = CLAY_JS_RUN
     IF _FILEEXISTS(CLAY_JOB_OUT) THEN KILL CLAY_JOB_OUT
-    CLAY_env_export ""
+    CLAY_env_export
     $IF WIN THEN
         script = CHR$(34) + CLAY_JOB_BIN + CHR$(34) + " " + CLAY_subst$(CFG.CODE_RUN_ARGS)
     $ELSE
@@ -1467,3 +1484,57 @@ SUB CLAY_schedule ()
         END IF
     NEXT i
 END SUB
+
+''
+' What a VAR holds (Settings > CODE's VARS reference; PLANS/CODE-LAYER.md).
+FUNCTION CLAY_var_desc$ (nm AS STRING)
+    DIM d AS STRING
+    SELECT CASE nm
+        CASE "OUTPUT": d = "the PNG the program writes (RGBA, canvas size)"
+        CASE "S_FQPN": d = "the .DRAW.BAS, full path"
+        CASE "S_PN": d = "the .DRAW.BAS's folder"
+        CASE "S_FN": d = "the .DRAW.BAS's file name"
+        CASE "D_FQPN": d = "DRAW's program, full path"
+        CASE "D_PN": d = "DRAW's folder"
+        CASE "D_FN": d = "DRAW's program file name"
+        CASE "DO_CW": d = "canvas width"
+        CASE "DO_CH": d = "canvas height"
+        CASE "DO_LGN": d = "the layer's group's name"
+        CASE "DO_NUMLAY": d = "number of layers"
+        CASE "DO_C_G": d = "grid colour (RGBA)"
+        CASE "DO_C_PG": d = "pixel grid colour (RGBA)"
+        CASE "DO_C_CG": d = "character grid colour (RGBA)"
+        CASE "DO_C_T1": d = "transparency checker colour 1 (RGBA)"
+        CASE "DO_C_T2": d = "transparency checker colour 2 (RGBA)"
+        CASE "DO_C_APR": d = "apron colour (RGBA)"
+        CASE "DO_HAS_TM": d = "1 = the document has a TEXTMODE layer"
+        CASE "DO_HAS_RI": d = "1 = a reference image is shown"
+        CASE "DO_ZOOM": d = "canvas zoom"
+        CASE "DO_OP_OVR": d = "grid / checker opacity override, 0-1"
+        CASE "DO_RI_O": d = "reference image opacity, 0-1"
+        CASE "DO_RI_X": d = "reference image x"
+        CASE "DO_RI_Y": d = "reference image y"
+        CASE "DO_RI_S": d = "reference image scale"
+        CASE "DO_RI_IMG": d = "reference image file"
+        CASE "DO_GRD": d = "1 = grid shown"
+        CASE "DO_GRD_W": d = "grid cell width"
+        CASE "DO_GRD_H": d = "grid cell height"
+        CASE "DO_GRD_O": d = "grid opacity, 0-1"
+        CASE "DO_GRD_P": d = "1 = pixel grid shown"
+        CASE "DO_GRD_C": d = "1 = character grid shown"
+        CASE "DL_NAME": d = "the layer's name"
+        CASE "DL_INGRP": d = "1 = the layer is in a group"
+        CASE "DL_VIS": d = "1 = the layer is visible"
+        CASE "DL_ALOCK": d = "1 = alpha lock on"
+        CASE "DL_BMODE": d = "blend mode (0 = normal)"
+        CASE "DL_OPAC": d = "layer opacity, 0-1"
+        CASE "DL_ZINDEX": d = "the layer's z-index"
+        CASE "DL_XPOS": d = "x position (0)"
+        CASE "DL_YPOS": d = "y position (0)"
+        CASE "DL_IMG_A": d = "the layer's cache PNG (RGBA)"
+        CASE "DL_IMG_P": d = "the layer's cache PNG (pixels)"
+        CASE "DL_CACHED": d = "1 = the layer has rendered before"
+        CASE "DL_CTIME": d = "when it last rendered (Unix time)"
+    END SELECT
+    CLAY_var_desc$ = d
+END FUNCTION
