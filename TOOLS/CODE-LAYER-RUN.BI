@@ -87,6 +87,16 @@ DIM SHARED CLAY_JOB_CWD AS STRING  ' the program runs here (the source's folder)
 DIM SHARED CLAY_JOB_HASH AS STRING
 DIM SHARED CLAY_QB64PE_FOUND AS STRING ' CLAY_qb64pe$'s last answer ("" = look again)
 
+' Trust (PLANS/CODE-LAYER.md DECISIONS 2): a document opened with code layers whose
+' sources this machine has not trusted asks once [RUN] [NOT NOW]. The trusted
+' list is <data>/CODE-LAYERS/TRUSTED.txt (one source MD5 a line): what was run
+' with RUN, added as a layer, or saved in a trusted document.
+DIM SHARED CLAY_DOC_TRUST AS INTEGER   ' TRUE: this document's code layers may run
+DIM SHARED CLAY_LOADED_PENDING AS INTEGER ' a .draw with code layers just loaded: frames until CLAY_load_check
+DIM SHARED CLAY_TRUST_LIST AS STRING   ' LF + hash + LF ... (loaded once)
+DIM SHARED CLAY_TRUST_READ AS INTEGER
+CLAY_DOC_TRUST = -1
+
 ' The layer row's code button (GUI/LAYERS.BM): CLAY_ST_* x 4 quarter turns (the
 ' busy button turns a quarter every CLAY_POLL). Loaded with the panel's icons.
 DIM SHARED CLAY_ICON(0 TO 2, 0 TO 3) AS LONG
