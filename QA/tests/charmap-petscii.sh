@@ -5,8 +5,8 @@
 #
 #   1 a PETSCII layer: the map is 16 swatches (rows of 8) over the 256 screen
 #     codes 16 x 16 (CMPET), with the footer's CHARSET + BRUSH
-#   2 F-keys: PETSCII's own sets - set 1 F1 = $2E (.), F5 = $E2 (upper half);
-#     Alt+F2 = set 2, F1 = $52 (a line low in the cell)
+#   2 F-keys: PETSCII's own sets, laid out like ANSI's - set 1 F1 = $70 (box corner),
+#     F5 = $40 (line); Alt+F6 = set 6, F1 = $5C (light shade), F4 = $A0 (block)
 #   3 a click on a code types it at the cursor (TMC) and makes it the brush
 #   4 a right-click only picks it as the brush (nothing typed)
 #   5 the brush tool, dragged along a row, paints that character in each cell
@@ -68,13 +68,13 @@ screenshot "charmap-petscii-view"
 
 # 2 F-keys: PETSCII's own sets
 key F1; settle 0.4 "F1"; tmc
-[[ "$C_CODE" == 46 ]] && pass "set 1, F1 = \$2E (.)" || fail "set 1 F1 typed $C_CODE (want 46)"
+[[ "$C_CODE" == 112 ]] && pass "set 1, F1 = \$70 (box corner)" || fail "set 1 F1 typed $C_CODE (want 112)"
 key F5; settle 0.4 "F5"; tmc
-[[ "$C_CODE" == 226 ]] && pass "set 1, F5 = \$E2 (upper half)" || fail "set 1 F5 typed $C_CODE (want 226)"
-key alt+F2; settle 0.4 "set 2"; key F1; settle 0.4 "F1"; tmc
-[[ "$C_CODE" == 82 ]] && pass "set 2, F1 = \$52 (a low line)" || fail "set 2 F1 typed $C_CODE (want 82)"
-key F12; settle 0.4 "F12"; tmc
-[[ "$C_CODE" == 160 ]] && pass "set 2, F12 = \$A0 (full block)" || fail "set 2 F12 typed $C_CODE (want 160)"
+[[ "$C_CODE" == 64 ]] && pass "set 1, F5 = \$40 (line)" || fail "set 1 F5 typed $C_CODE (want 64)"
+key alt+F6; settle 0.4 "set 6"; key F1; settle 0.4 "F1"; tmc
+[[ "$C_CODE" == 92 ]] && pass "set 6, F1 = \$5C (light shade)" || fail "set 6 F1 typed $C_CODE (want 92)"
+key F4; settle 0.4 "F4"; tmc
+[[ "$C_CODE" == 160 ]] && pass "set 6, F4 = \$A0 (full block)" || fail "set 6 F4 typed $C_CODE (want 160)"
 
 # 3 a click types the code and makes it the brush
 code_xy 81; click "$CX" "$CY"; settle 0.6 "click \$51"; tmc
