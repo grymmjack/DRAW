@@ -1,7 +1,7 @@
 - [QA build must be in the repo](qa-draw-bin-in-repo.md) — a test build in the scratchpad dies at startup (no ASSETS), QA says window 0x0
 - [Work on main](work-on-main.md) — since 2026-11-23 commit / push straight to main; theme-edit retired (PR #161)
 - **[NEVER an error dialog - PERMANENT](feedback-no-error-dialogs.md) — every program traps its errors (ON ERROR); untrappable runtime alerts are prevented by guarding first; never cause them (don't kill a display a run still uses) (2026-10-11)**
-- **[Test scope - HARD RULE](feedback-test-scope.md) — run ONLY tests that materially touch the change, overnight too (2026-11-17: no full suites unless asked); >5 files = count + ETA and ASK**
+- **[Test scope - HARD RULE, ENFORCED](feedback-test-scope.md) — run ONLY tests that materially touch the change (new test + seams, <= 5); QA/draw-qa.sh refuses Claude runs > 5 files without QA_BROAD_OK=1, set only after Rick says yes to count + ETA (6th reminder 2026-12-11)**
 - **[Overnight / at-work QA lanes](feedback-overnight-qa-resources.md) — "going to bed" / "going to work" = his screen + farm: onscreen + offscreen + farm hosts at once; suites sharded 5-6 lanes when asked; queue in background, never idle-wait (2026-11-17)**
 - [zsh: test list is ONE arg](feedback-zsh-test-list-splitting.md) — unquoted `$FILES` in zsh = one arg; the full-suite fallback ran 5 times (11-09 … 11-17); qa-harness runner now aborts on "No such test file"; zsh arrays / `${=VAR}`; how to stop farm runs on mac / thinkpad
 - **[Test with Rick's own profile](feedback-test-with-user-profile.md) — also run bug tests with HIS cfg/workspace/scale: `QA_USER_PROFILE=1 QA_USER_SCREEN=1152x712@3 QA_XVFB_RES=3840x2400` (literal, not via `env $P` in zsh) before saying "can't reproduce" (2026-11-06)**
@@ -9,6 +9,7 @@
 - [DRAW compile convention](feedback_draw_compile_convention.md) — build qb64pe in FOREGROUND, 600000ms timeout, never background
 - [DRAW observability logs](reference_draw_activity_log.md) — `.claude/activity.log` (every Bash/Agent) + `~/.claude/make.log` (compile output)
 - [qb64pe sandbox limitation](reference_qb64pe_sandbox_limitation.md) — sandbox silent-fails qb64pe ("Press enter"); retry `dangerouslyDisableSandbox:true`
+- [False UDT fixed-size error](qb64pe-false-udt-fixed-size.md) — [Linux] a new TYPE early in _ALL.BI broke an unrelated PUT; move the include later, check with -z
 - [qb64pe compile output capture](feedback_qb64pe_compile_output_capture.md) — CLI compile masks errors; verify via `DRAW.run` existence, SIGTERM≠failure
 - [VSCode task for DRAW build](feedback_vscode_task_for_draw_build.md) — canonical build = VSCode F5 "EXECUTE: Run"; never inspect `qb64pe/internal/temp/`
 - [Sandbox dotfile pollution](feedback_sandbox_dotfile_pollution.md) — sandboxed Bash spews husk dotfiles in cwd; prefix `cd "$TMPDIR" &&` + absolute paths (gitignore rejected)
@@ -39,6 +40,7 @@
 - [config-upgrade MAX_KEYS cap](draw-config-upgrade-maxkeys-cap.md) — `CONFIG_upgrade` MAX_KEYS bumped 200→1024 (was re-appending keys); new keys get defaults via CONFIG_set_defaults
 - [Modal cursor before first render](draw-modal-cursor-before-first-render.md) — modals need OS cursor already shown; `DRAW_message_box%` does `_MOUSESHOW` before loop + re-sync
 - [QB64-PE reserved words](qb64pe-reserved-words.md) — pos/palette/screen/color/scale/step/timer/off fail as identifiers; prefix; probe with 6-line file
+- [Rick builds from the same checkout](feedback-rick-builds-same-checkout.md) — keep the tree compiling during long runs (his make deleted DRAW.run on my half-written code 2026-12-06); his icons live as layers in DRAW Systems Icons.draw
 - [Effects: selection-as-shape](effects-selection-as-shape.md) — edge effects radiate from marquee via `IMGADJ_edge_shape_source&`; new edge effects add the same 3-line branch
 - [Effect dialog shared widgets](effect-dialog-shared-widgets.md) — reuse DIALOG_dropdown/IMGDLG_angle_handle/IMGADJ_center_pick_pane/MOSAIC_SHAPE/BLEND_ch before rolling your own
 - [Effects: Redo/Recall/Blend + menu geometry](effects-last-effect-and-menu-geometry.md) — Last-effect Ctrl+F/Alt+F/Shift+F ids 2350-2352; grep the number in OUTPUT/*.BI for const clashes; QA open_effect top=41
@@ -46,6 +48,8 @@
 - [Shared dynamic UDT array](qb64pe-shared-dynamic-udt-array.md) — share via `REDIM SHARED name(0,0) AS TYPE` in .BI, not `DIM SHARED name() AS TYPE`
 - [Command palette needs CMD_register](draw-command-palette-registration.md) — a MENUBAR action needs `CMD_register` in `CMD_init` to reach the `?` palette / be QA-testable
 - [qa-harness toolkit](qa-harness-toolkit.md) — QA harness extracted to `~/git/qa-harness` (core/driver/adapter seam); `draw-qa.sh` = reference wrapper; linux-x11 / macos / windows drivers (mac: Cmd+Tab after launch + one `qa-io serve`; win: Scheduled Task from C:\qa-runner)
+- [QA offscreen: WM keys reach DRAW](qa-offscreen-wm-keys.md) — [Linux] openbox rc must bind every WM key the harness sends (Meta+Home flipped the canvas -> 'unsaved changes' at File > New; qa-harness 8c022fb)
+- [No `while pgrep -f` wait loops](feedback-wait-loops-self-match.md) — [Linux] the pattern matches the loop's own shell, so it never ends (12 ran for up to 2 h, Rick 2026-12-12); use run_in_background + the notification, or kill -0 PID
 - [QB64-PE GLFW shrinks Windows windows](qb64pe-glfw-windows-window-shrink.md) — [Windows] window = image / content scale (250%: 800x600 -> 320x240); glut-emu ToPixelCoords; QA works around it; fixed in open PR #786 (a740g various-fixes) - verify, expect to remove DRAW DPI code when it lands
 - [Display-scale system](draw-display-scale-system.md) — unified `UI_SCALE`; chrome=0.5×display; fit checks must use `SCREEN_effective_chrome_scale%` not an estimate; relaxed floor for explicit scale (v2.3.2)
 - [Tooltip container-wrap](draw-tooltip-container-wrap.md) — 2 DRAW tooltip renderers + 1 in the lib; all wrap to their CONTAINER via `TOOLTIP_wrap_line`; char-based cap (v2.3.2)
@@ -56,7 +60,7 @@
 - [Effect action-ID collisions](draw-effect-action-id-collisions.md) — effect IDs dodge ACTION_SETTINGS=2100, EXPORT 2201-2216; first CASE wins; SHAPE effects 2230-2260
 - [HW cursor = OS plane, not a QB64PE layer](hw-cursor-os-plane.md) — `_MOUSECURSOR` composites above all layers; icon cursors OK OS-only, zoom rings/loupe stay software
 - [Verify HW cursor via XFixes](verify-hw-cursor-xfixes.md) — screenshots never show the OS cursor; `.claude/tools/curprobe.c` reads it (size / visible px / name)
-- [Remote Mac/Windows testing](reference-remote-mac-windows-testing.md) — mac (Retina) + thinkpad (Win11) over SSH; whole farm on qb64pe tag v4.7.0-GLFW, OPTIMIZED self-host (2026-10-09; pull the tag, not main); Win DPI needs interactive/console session; drive via scp'd `.ps1`
+- [Remote Mac/Windows testing](reference-remote-mac-windows-testing.md) — mac (Retina) + thinkpad (Win11) over SSH; whole farm + CI on qb64pe tag v4.8.0, OPTIMIZED self-host (2026-12-13; pull the tag, not main); Win DPI needs interactive/console session; drive via scp'd `.ps1`
 - [Keep remote dashboard updated](feedback-keep-remote-dashboard-updated.md) — update remote-test dashboard NEXT notes each iteration (`uv run DEV/remote-dash.py --set <host> "note"`)
 - [Farm test builds via DRAW-fstest worktree](farm-test-worktrees-invisible-to-dash.md) — build branches in a `DRAW-fstest` worktree (init submodules!); `remote-dash.py` now shows them in a TEST BUILD column; state exact per-host binary paths
 - [Farm build recipes per host](farm-build-recipes-per-host.md) — exact qb64pe paths (titan=capital QB64pe, case-sensitive!); Windows builds over SSH call `qb64pe.exe -w -x` DIRECTLY (no make); daw needs full-path `/mnt/c/Windows/System32/cmd.exe`; qb64pe link "Permission denied" = stale qb64pe.exe locking itself (taskkill); force submodule to pinned sha or DRAW builds against wrong lib
@@ -126,7 +130,8 @@
 - [Wait for a QA run by PID](wait-for-qa-run-by-pid.md) — [Linux] pgrep "draw-qa.sh" never matches (execs into bin/qa) and \| is literal in ERE: wait on the xvfb-run PID or chain runs in one script
 - [Private build in the DRAW root](private-binary-in-draw-root.md) — [Linux] DRAW chdirs to its exe dir: test builds go to ~/git/DRAW/DRAW-*.run, never the scratchpad
 - [WINZ capture vs drop queries](winz-capture-blocks-own-hit-tests.md) — a capturing window's own drop-target hit tests read FALSE; lift WZ_CAP for the query (TBED fix 11-20)
-- [One local QA run per checkout](one-local-qa-run-per-checkout.md) — two runs share QA/.dock-dump.txt: each reads the other DRAW's state; chain runs, never parallel (11-20)
+- [One local QA run at a time](one-local-qa-run-per-checkout.md) — same checkout shares QA/.dock-dump.txt; other checkouts share the instance registry + qa-harness results: check ps for any draw-qa run first, chain, never parallel (11-20, 12-08)
+- [QA runs outside the VS Code workspace](qa-runs-outside-vscode-workspace.md) — [Linux] a run rewrites QA/.dock-dump.txt ~20x/s in the open workspace; suspected VS Code hangs: long suites from DRAW-rerun (12-11)
 - [farm-mac-harness-rsync](farm-mac-harness-rsync.md) — farm-check rsyncs local qa-harness to mac/thinkpad (dirty git status is normal); rebuild drivers with setup.sh; [macOS] key-code driver lessons
 - [Theme Edit = UIKIT seed](theme-edit-uikit.md) — theme editor is phase 1 of a reusable QB64PE UI library; GUI/UIKIT must read no DRAW global (11-21)
 - [Theme Edit: everything editable](theme-edit-everything-editable.md) — Rick's rule: anything on screen must be pickable + editable (custom slots, fallback art too); add tree nodes, EDIT makes missing art (11-21)
@@ -136,4 +141,14 @@
 - [QB64-PE PRINT # writes CRLF](qb64pe-print-file-crlf.md) — [Linux] DRAW's text files end CRLF; QA greps need tr -d '\r' (11-22)
 - [QA screenshot overwrites SNAP_RESULT](qa-screenshot-overwrites-snap-result.md) — `screenshot` resets SNAP_RESULT; copy the snap or assert first (2026-11-22)
 - [QA: Settings OK clears the pinned DISPLAY_SCALE](qa-settings-ok-clears-display-scale.md) — window rescales after OK; click before OK, read dumps after [Linux] (2026-11-22)
+- [QBX64 trial](qbx64-trial.md) — building DRAW with a740g's qbc: worktrees, patches, blockers, silent semantic diffs [Linux] (2026-12-06)
 - [Dialogs look like Settings](feedback-dialogs-look-like-settings.md) — Settings' parts + colours, no purple hint text; box text centred by ink, symmetric (2026-12-06)
+- [Headless + error trap for everything I run](feedback-unit-runs-no-display.md) — unit tests, repros, qbx64 probes: DISPLAY unset or Xvfb, ON ERROR trap -> SYSTEM 1; never Rick's desktop (2026-12-06, again 12-08)
+- [Only Rick's pictures](feedback-only-ricks-pictures.md) — New Image SYSTEMS tiles: his art only, missing ones show their name; no generated stand-ins
+- [Never pause the task loop](feedback-task-loop-never-pause.md) — Rick 2026-12-07: keep `▶️ LOOP RUNNING` when the list empties; queue verifiable follow-ups, `loop:off` only when he asks
+- [Test the cross-section](feedback-test-the-cross-section.md) — QA only what changed + its seams; run QA/builds in the background, keep working
+- [Supplement, do not replace](feedback-supplement-dont-replace.md) — more control = new controls beside the old ones, defaults unchanged (Rick 2026-12-08)
+- [Picker swallows Shift+R](picker-r-swallows-shift-r.md) — R / Shift+R = sample the reference while picking; Rick keeps it (2026-12-09)
+- [Mute test DRAWs](feedback-mute-test-draw.md) — a repro with Rick's cfg plays his music; add --option MUSIC_ENABLED=FALSE --option SOUNDS_ENABLED=FALSE
+- [Move mismatch log](move-preview-mismatch-log.md) — DRAW-move-mismatch.log in the crash dir (~/Desktop on Linux, QA too); QA counts it as a crash
+- [QA cfg pins live in the harness](qa-cfg-pins-live-in-harness.md) — QA/DRAW.qa.cfg is generated + gitignored; pin new cfg keys in qa-harness adapters/draw/manifest.sh `_qa_cfg_overrides`
