@@ -375,13 +375,20 @@ END FUNCTION
 ''
 ' The canvas choice shown: TM_CANVAS_*, or -1 for a grid of another size.
 FUNCTION TM_cur_canvas%
-    DIM s AS INTEGER, i AS INTEGER
+    DIM s AS INTEGER
     s = TM_edit_slot%
-    IF s = 0 THEN TM_cur_canvas% = TMS.canvas: EXIT FUNCTION
-    TM_cur_canvas% = -1
+    IF s = 0 THEN TM_cur_canvas% = TMS.canvas ELSE TM_cur_canvas% = TM_slot_canvas%(s)
+END FUNCTION
+
+''
+' Slot s's grid as a TM_CANVAS_* (-1: another size).
+FUNCTION TM_slot_canvas% (s AS INTEGER)
+    DIM i AS INTEGER, r AS INTEGER
+    r = -1
     FOR i = TM_CANVAS_80X25 TO TM_CANVAS_40X25
-        IF TM(s).cols = TM_canvas_cols%(i) _ANDALSO TM(s).rows = TM_canvas_rows%(i) THEN TM_cur_canvas% = i
+        IF TM(s).cols = TM_canvas_cols%(i) _ANDALSO TM(s).rows = TM_canvas_rows%(i) THEN r = i
     NEXT i
+    TM_slot_canvas% = r
 END FUNCTION
 
 FUNCTION TM_cur_canvas_label$
@@ -395,15 +402,25 @@ END FUNCTION
 ''
 ' The font choice shown: TM_FONTSEL_*, or -1 for another font.
 FUNCTION TM_cur_fontsel%
-    DIM s AS INTEGER, i AS INTEGER, nm AS STRING
+    DIM s AS INTEGER
     s = TM_edit_slot%
-    IF s = 0 THEN TM_cur_fontsel% = TMS.fontSel: EXIT FUNCTION
+    IF s = 0 THEN TM_cur_fontsel% = TMS.fontSel ELSE TM_cur_fontsel% = TM_slot_fontsel%(s)
+END FUNCTION
+
+''
+' Slot s's font as a TM_FONTSEL_* (-1: another font).
+FUNCTION TM_slot_fontsel% (s AS INTEGER)
+    DIM i AS INTEGER, nm AS STRING, r AS INTEGER
     nm = UCASE$(TM_FONT(s))
-    TM_cur_fontsel% = -1
-    IF LEFT$(nm, 8) = "PETSCII " THEN TM_cur_fontsel% = TM_FONTSEL_PETSCII: EXIT FUNCTION
-    FOR i = TM_FONTSEL_16 TO TM_FONTSEL_8
-        IF nm = UCASE$(TM_fontsel_name$(i)) THEN TM_cur_fontsel% = i
-    NEXT i
+    r = -1
+    IF LEFT$(nm, 8) = "PETSCII " THEN
+        r = TM_FONTSEL_PETSCII
+    ELSE
+        FOR i = TM_FONTSEL_16 TO TM_FONTSEL_8
+            IF nm = UCASE$(TM_fontsel_name$(i)) THEN r = i
+        NEXT i
+    END IF
+    TM_slot_fontsel% = r
 END FUNCTION
 
 FUNCTION TM_cur_font_label$
@@ -1664,7 +1681,7 @@ END SUB
 ' The Text tool's editing state on TEXTMODE layer li (TEXT_re_edit without the
 ' character stream: the bar's own font / size are left alone).
 SUB TM_begin_edit (li AS INTEGER)
-    DIM s AS INTEGER, v AS INTEGER
+    DIM s AS INTEGER
     s = LAYERS(li).textDataIdx%
     IF TM_ok%(s) = FALSE THEN EXIT SUB
     IF CURRENT_TOOL% <> TOOL_TEXT THEN CURRENT_TOOL% = TOOL_TEXT
@@ -1676,19 +1693,32 @@ SUB TM_begin_edit (li AS INTEGER)
     TEXT_BAR.editingLayerIdx% = li
     TEXT_BAR.lastPaintColor~& = PAINT_COLOR~&
     TEXT_BAR.lastPaintBgColor~& = PAINT_BG_COLOR~&
-    TMS.want = TRUE: TMS.kind = TM(s).kind: TMS.ice = TM(s).ice: TMS.nineCol = TM(s).nineCol
+    TMS.want = TRUE
     CURRENT_LAYER% = li
     TEXT_LAYER_DATA(s).dirty = TRUE
     TEXT_UNDO_reset
     TMFLT.active = FALSE: TMFLT_BASE = ""
     TM_SESSION_ID = LAYERS(li).historyId&: TM_SESSION_BEFORE = TM_content$(s)
     TM_sel_clear
-    ' the bar's FONT / CANVAS from the layer, so a 9PX / FONT change keeps the rest
-    TMS.fontSel = TM_cur_fontsel%: IF TMS.fontSel = TM_FONTSEL_OTHER THEN TMS_FONT = TM_FONT(s)
-    v = TM_cur_canvas%
-    IF v >= 0 THEN TMS.canvas = v ELSE TMS.canvas = TM_CANVAS_CUSTOM: TMS.cols = TM(s).cols: TMS.rows = TM(s).rows
+    TM_adopt_settings s
     TEXT_BAR.needsRedraw% = TRUE
     FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' The bar / panel settings (TMS) from slot s's layer: its KIND, ICE, 9PX,
+' FONT and CANVAS (so a 9PX / FONT change keeps the rest), and its PETSCII BG
+' mode. Editing a layer does it; so does opening a .draw (DRW_load_binary),
+' where the panel showed the cfg's next-layer kind - ANSI on a PETSCII picture.
+SUB TM_adopt_settings (s AS INTEGER)
+    DIM v AS INTEGER
+    IF TM_ok%(s) = FALSE THEN EXIT SUB
+    TMS.kind = TM(s).kind: TMS.ice = TM(s).ice: TMS.nineCol = TM(s).nineCol
+    IF TM(s).kind = TM_KIND_PETSCII THEN TMS.bgMode = TM(s).bgMode
+    TMS.fontSel = TM_slot_fontsel%(s): IF TMS.fontSel = TM_FONTSEL_OTHER THEN TMS_FONT = TM_FONT(s)
+    v = TM_slot_canvas%(s)
+    IF v >= 0 THEN TMS.canvas = v ELSE TMS.canvas = TM_CANVAS_CUSTOM: TMS.cols = TM(s).cols: TMS.rows = TM(s).rows
+    TEXT_BAR.needsRedraw% = TRUE: GUI_NEEDS_REDRAW% = TRUE
 END SUB
 
 ''

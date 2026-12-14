@@ -199,6 +199,18 @@ On a TEXTMODE layer the **Fill** tool (F) fills cells, not pixels. Its Tool Opti
 
 With the layer's **alpha lock** on, the fill always fills with COLOR, and leaves what is clear clear. CONTIGUOUS off fills every match on the layer; a selection limits the fill to the cells it covers. Gradient and pattern fills are plain colour on a TEXTMODE layer. One Ctrl+Z takes a fill back.
 
+### PAINT WITH and SELECT BY
+
+The other drawing tools (brush, dot, line, rectangle, ellipse, polygon, spray, the shapes, MyPaint) get a **PAINT WITH** row on a TEXTMODE layer, the same three choices:
+
+- **BOTH** (the default): the brush character in the colour you paint with — or half blocks when no character brush is picked.
+- **CHARACTER**: the brush character (no character brush: a full block), and each cell keeps its colours. Erasing empties a cell's character and leaves its colours.
+- **COLOR**: only the colour — the character never changes. The part you paint takes the colour it shows: the FG where the character has ink (a letter, a full block, the inked half of a half block), the BG where it has none (a blank, the other half) — not on a PETSCII layer in BG ONE or ECM mode. The eraser clears the background. Empty cells are left alone.
+
+With the layer's **alpha lock** on, painting is always COLOR, and nothing clear is filled or cleared.
+
+The **Magic Wand** gets **SELECT BY** on a TEXTMODE layer: it selects whole cells that match the cell you click — by **CHARACTER**, by **COLOR** (FG and BG) or by **BOTH**. CONTIGUOUS off, or holding **W** while you click, takes every matching cell on the layer; the selection modes add and take away as usual.
+
 ### Files
 
 - **File → Open** opens `.ans .xb .xbin .bin .tnd .asc .nfo .diz .txt` (and C=64 `.seq` / `.petmate`) as a new document with one TEXTMODE layer (see *Opening text art* in File I/O).

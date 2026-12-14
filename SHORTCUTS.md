@@ -444,6 +444,8 @@ A swatch *is* its pixels: changing a swatch recolors every pixel of that color.
 
 *TEXTMODE Fill: on a TEXTMODE layer the Fill tool fills cells. Tool Options STOP AT CHARACTER / COLOR / BOTH (`FILL_TEXTMODE_STOP`) and FILL WITH CHARACTER / COLOR / BOTH (`FILL_TEXTMODE_PUT`); COLOR floods the pixels you see and recolours the cells it reaches, keeping their characters; the layer's alpha lock on = always COLOR.*
 
+*TEXTMODE PAINT WITH / SELECT BY: the other drawing tools get PAINT WITH CHARACTER / COLOR / BOTH (`PAINT_TEXTMODE_PUT`; alpha lock on = COLOR), the Magic Wand SELECT BY CHARACTER / COLOR / BOTH (`WAND_TEXTMODE_BY`), whole cells.*
+
 ### Symmetry
 | Keys | Action |
 |------|--------|

@@ -778,6 +778,8 @@ TYPE DRAW_CONFIG
     FILL_CONTIGUOUS                 AS INTEGER        ' TRUE = only pixels joined to the clicked one (FALSE: every match)
     FILL_TEXTMODE_STOP              AS INTEGER        ' a fill on a TEXTMODE layer stops where 0 the CHARACTER, 1 the COLOR, 2 BOTH change (TM_fill%)
     FILL_TEXTMODE_PUT               AS INTEGER        ' what a fill on a TEXTMODE layer writes: 0 the CHARACTER, 1 the COLOR (FG), 2 BOTH (TM_fill%)
+    PAINT_TEXTMODE_PUT              AS INTEGER        ' PAINT WITH: what the drawing tools write on a TEXTMODE layer: 0 the CHARACTER, 1 the COLOR, 2 BOTH (TM_paint_put%)
+    WAND_TEXTMODE_BY                AS INTEGER        ' SELECT BY: the magic wand on a TEXTMODE layer takes cells with 0 its CHARACTER, 1 its COLORS, 2 BOTH (TM_wand_mask&)
     SPRAY_SPREAD                    AS INTEGER        ' % of the spray's radius (25..400; 100 = from the brush size, as before)
     SPRAY_DENSITY                   AS INTEGER        ' % of the dots / droplets a frame (10..400; 100 = as before)
     SPRAY_FLOW                      AS INTEGER        ' % of the paint each airbrush droplet leaves (10..400; 100 = as before)

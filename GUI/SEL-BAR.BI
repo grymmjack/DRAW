@@ -175,7 +175,11 @@ CONST SBC_L_TMSTOP    = 174 ' a label: STOP AT (the fill on a TEXTMODE layer)
 CONST SBC_FL_T0       = 175 ' chips: CFG.FILL_TEXTMODE_STOP 0-2 = CHARACTER / COLOR / BOTH (175-177)
 CONST SBC_L_TMPUT     = 178 ' a label: FILL WITH (the fill on a TEXTMODE layer)
 CONST SBC_FL_P0       = 179 ' chips: CFG.FILL_TEXTMODE_PUT 0-2 = CHARACTER / COLOR / BOTH (179-181)
-CONST SBC_LAST        = 181
+CONST SBC_L_TMPAINT   = 182 ' a label: PAINT WITH (the drawing tools on a TEXTMODE layer)
+CONST SBC_PT_P0       = 183 ' chips: CFG.PAINT_TEXTMODE_PUT 0-2 = CHARACTER / COLOR / BOTH (183-185)
+CONST SBC_L_TMWAND    = 186 ' a label: SELECT BY (the magic wand on a TEXTMODE layer)
+CONST SBC_WD_B0       = 187 ' chips: CFG.WAND_TEXTMODE_BY 0-2 = CHARACTER / COLOR / BOTH (187-189)
+CONST SBC_LAST        = 189
 CONST SELBAR_MAX_CTL  = 80 ' entries (controls + group breaks) one tool's bar can hold
 
 ' its actions (GUI/COMMAND.BM; free range checked 2026-11-18)
