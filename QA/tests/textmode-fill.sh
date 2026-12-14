@@ -16,6 +16,7 @@
 #     COLOR:BG buttons too"): blanks inside the box; on BG ONE COLOR: BG leaves
 #     them (the screen colour is the BG); COLOR: FG gives them the FG swatch;
 #     BG FREE, COLOR: BG gives them the BG swatch - the box untouched each time
+#   8 BG FREE, FILL WITH COLOR: the blanks take the FG and the BG swatches
 #   6 ":" (Shift+;) toggles the character grid (CHARGRID w h show)
 #
 # Dump: TMCR row |cells (TOOLS/TEXTMODE-HB: four characters a cell - code, FG,
@@ -167,6 +168,18 @@ fi
 screenshot "textmode-fill-color-bg"
 key ctrl+z; settle 0.6 "undo"
 [[ "$(cells 7 3 9)" == "$I2" ]] && pass "Ctrl+Z took the COLOR: BG fill back" || fail "undo COLOR: BG: [$(cells 7 3 9)] want [$I2]"
+
+# 8 BG FREE, FILL WITH COLOR: every cell reached takes DRAW's FG and BG (Rick
+#   2026-12-13: "yes" - the same as PAINT WITH COLOR)
+sb_click $(( ID_P0 + 1 )) "FILL WITH COLOR"
+sw_xy 2; click "$CX" "$CY"; settle 0.5 "FG red"
+cell_px 6 7; click "$CX" "$CY"; settle 0.8 "COLOR fill"
+I4=$(cells 7 3 9); B7=$(cells 7 2 1)
+if [[ "$I4" =~ ^(2027){9}$ && "$B7" =~ ^662.$ ]]; then
+    pass "BG FREE, COLOR: the blanks took the FG (red) and the BG (yellow); the box untouched"
+else
+    fail "COLOR fill FG + BG: inside [$I4] (was [$I2]) box [$B7]"
+fi
 
 # 6 ":" (Shift+;) toggles the character grid (any tool, not while typing)
 cg() { read -r _ _ _ CG_SHOW _ <<< "$(grep -m1 '^CHARGRID ' "$DK_DUMP")"; }

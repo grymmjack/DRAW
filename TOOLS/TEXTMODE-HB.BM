@@ -673,8 +673,11 @@ END FUNCTION
 ' and blanks count as one, so half-block art floods like pixels). Each cell it
 ' reaches takes idx as its FG (an ink pixel reached) and / or its BG (a BG pixel
 ' reached - not with PETSCII ONE / ECM, where the screen holds it); characters
-' stay. lockA (the layer's opacity lock): what is clear stays clear and what
-' shows stays shown - a clear BG is not filled, and nothing is cleared. part
+' stay. Painted, part 0 gives every cell reached DRAW's FG and BG instead, as
+' PAINT WITH COLOR does (TM_paint_part%; Rick 2026-12-13: "yes" - the two tools
+' match); erasing still clears only the BG pixels reached. lockA (the layer's
+' opacity lock): what is clear stays clear and what shows stays shown - a clear
+' BG is not filled, and nothing is cleared. part
 ' (Rick 2026-12-13: "COLOR: FG / COLOR: BG"): 0 as above; 1 every cell reached
 ' takes idx as its FG (COLOR: FG); 2 every cell reached takes idx as its BG
 ' (COLOR: BG - the caller passes the BG colour). One main undo step.
@@ -683,7 +686,7 @@ SUB TM_fill_color (s AS INTEGER, c0 AS INTEGER, r0 AS INTEGER, lx AS INTEGER, ly
     DIM c AS INTEGER, r AS INTEGER, cell AS STRING, ch AS INTEGER, fl AS INTEGER, k AS LONG, bgi AS INTEGER, nineCol AS INTEGER
     DIM u AS LONG, head AS LONG, tail AS LONG, px AS LONG, py AS LONG, gx AS INTEGER, gy AS INTEGER, d AS INTEGER, nx AS LONG, ny AS LONG, nxt AS LONG
     DIM key0 AS INTEGER, cls0 AS INTEGER, ki AS INTEGER, kv AS INTEGER, ok AS INTEGER, bgFree AS INTEGER, before AS STRING, nw AS STRING
-    DIM cl AS INTEGER, ct AS INTEGER, cr AS INTEGER, cb AS INTEGER, seen AS STRING, sx AS LONG, sy AS LONG
+    DIM cl AS INTEGER, ct AS INTEGER, cr AS INTEGER, cb AS INTEGER, seen AS STRING, sx AS LONG, sy AS LONG, bgSet AS INTEGER
     a = TM_atlas%(TM_font_idx%(s))
     IF a = 0 THEN EXIT SUB
     gw = TM_ATLAS_W(a): gh = TM_ATLAS_H(a): nineCol = (TM(s).nineCol <> 0)
@@ -755,7 +758,13 @@ SUB TM_fill_color (s AS INTEGER, c0 AS INTEGER, r0 AS INTEGER, lx AS INTEGER, ly
     FOR r = 0 TO rows - 1
         FOR c = 0 TO cols - 1
             k = CLNG(r) * cols + c
-            IF part = 1 THEN ' (COLOR: FG - every cell reached, not an empty one)
+            IF part = 0 _ANDALSO idx <> TM_HB_CLEAR THEN ' (COLOR: every cell reached takes DRAW's FG and BG)
+                IF hitFg(k) _ORELSE hitBg(k) THEN
+                    bgSet = TM_paint_part%(s, c, r, 4, idx, lockA)
+                    IF TM_paint_part%(s, c, r, 3, idx, lockA) _ORELSE bgSet THEN cl = _MIN(cl, c): cr = _MAX(cr, c): ct = _MIN(ct, r): cb = _MAX(cb, r)
+                END IF
+                hitFg(k) = FALSE: hitBg(k) = FALSE
+            ELSEIF part = 1 THEN ' (COLOR: FG - every cell reached, not an empty one)
                 hitFg(k) = (hitFg(k) _ORELSE hitBg(k)) _ANDALSO cEmpty(k) = 0: hitBg(k) = FALSE
             ELSEIF part = 2 THEN ' (COLOR: BG - every cell reached)
                 hitBg(k) = (hitFg(k) _ORELSE hitBg(k)): hitFg(k) = FALSE
