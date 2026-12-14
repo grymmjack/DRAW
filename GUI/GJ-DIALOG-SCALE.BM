@@ -440,6 +440,47 @@ FUNCTION DRAW_input_box_multiline$ (title AS STRING, message AS STRING, defaultT
     MB_STATE.autoSelectText = 0
     DRAW_mb_clean_backdrop
     MB_init MB_MODE_INPUT, title, message, MB_BTN_OK_CANCEL, MB_ICON_NONE, defaultText, placeholder
+    DRAW_mb_font_and_scale
+    ' Make the input a multi-line area and grow input + dialog by 5 extra rows.
+    DRAW_mb_grow_input MB_STATE.lineHeight * 5
+    MB_modal_loop
+    DIM result AS STRING
+    IF MB_STATE.result = MB_RESULT_1 AND MB_STATE.tiInputId > 0 THEN
+        result = TI_get_text$(MB_STATE.tiInputId)
+    ELSE
+        result = ""
+    END IF
+    MB_cleanup
+    BROWSER_resume_after_modal
+    DRAW_input_box_multiline$ = result
+END FUNCTION
+
+
+' --------------------------------------------------------------------------
+' DRAW_text_view — a read-only, scrolling text box with an OK button (a code
+' layer's compile log). As many rows as the window has room for, up to maxRows.
+' --------------------------------------------------------------------------
+SUB DRAW_text_view (title AS STRING, message AS STRING, text AS STRING, maxRows AS INTEGER)
+    DIM room AS INTEGER, want AS INTEGER
+    BROWSER_suspend_for_modal
+    MB_STATE.autoSelectText = 0
+    DRAW_mb_clean_backdrop
+    MB_init MB_MODE_INPUT, title, message, MB_BTN_OK, MB_ICON_NONE, text, ""
+    DRAW_mb_font_and_scale
+    want = MB_STATE.lineHeight * (maxRows - 1)
+    room = _HEIGHT(0) \ MB_STATE.scale - MB_STATE.dialogH - 16
+    IF want > room THEN want = room
+    IF want < 0 THEN want = 0
+    DRAW_mb_grow_input want
+    IF MB_STATE.tiInputId > 0 THEN TI_inputs(MB_STATE.tiInputId).readOnly = -1
+    MB_modal_loop
+    MB_cleanup
+    BROWSER_resume_after_modal
+END SUB
+
+
+' DRAW's dialog font (CFG.FD_FONT) and scale (the input box scale, fitted to the window).
+SUB DRAW_mb_font_and_scale
     IF CFG.FD_FONT% = 8 THEN
         MB_STATE.fontID     = 8: MB_STATE.fontW = 8: MB_STATE.fontH = 8
         MB_STATE.lineHeight = 10
@@ -455,11 +496,18 @@ FUNCTION DRAW_input_box_multiline$ (title AS STRING, message AS STRING, defaultT
     MB_STATE.scale = mbScale
     MB_layout_calculate
     DRAW_mb_fit_window
-    ' Make the input a multi-line area and grow input + dialog by 5 extra rows.
+END SUB
+
+
+' Make an input box's field a multi-line area `extra` px taller: the dialog grows,
+' its button bar moves down with it and it is centred again. Then its buffer.
+SUB DRAW_mb_grow_input (extra AS INTEGER)
     IF MB_STATE.tiInputId > 0 THEN
-        DIM mlExtra AS INTEGER : mlExtra = MB_STATE.lineHeight * 5
-        MB_STATE.inputH = MB_STATE.inputH + mlExtra
-        MB_STATE.dialogH = MB_STATE.dialogH + mlExtra
+        MB_STATE.inputH     = MB_STATE.inputH + extra
+        MB_STATE.dialogH    = MB_STATE.dialogH + extra
+        MB_STATE.buttonBarY = MB_STATE.buttonBarY + extra
+        MB_STATE.dialogY    = (_HEIGHT(0) \ MB_STATE.scale - MB_STATE.dialogH) \ 2
+        IF MB_STATE.dialogY < 0 THEN MB_STATE.dialogY = 0
         TI_inputs(MB_STATE.tiInputId).x         = MB_STATE.inputX
         TI_inputs(MB_STATE.tiInputId).y         = MB_STATE.inputY
         TI_inputs(MB_STATE.tiInputId).w         = MB_STATE.inputW
@@ -469,17 +517,7 @@ FUNCTION DRAW_input_box_multiline$ (title AS STRING, message AS STRING, defaultT
     IF MB_STATE.imgHandle < -1 THEN SAFE_FREEIMAGE MB_STATE.imgHandle
     MB_STATE.imgHandle = _NEWIMAGE(MB_STATE.dialogW, MB_STATE.dialogH, 32)
     MB_STATE.dirty     = -1
-    MB_modal_loop
-    DIM result AS STRING
-    IF MB_STATE.result = MB_RESULT_1 AND MB_STATE.tiInputId > 0 THEN
-        result = TI_get_text$(MB_STATE.tiInputId)
-    ELSE
-        result = ""
-    END IF
-    MB_cleanup
-    BROWSER_resume_after_modal
-    DRAW_input_box_multiline$ = result
-END FUNCTION
+END SUB
 
 
 ' --------------------------------------------------------------------------

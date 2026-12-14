@@ -944,3 +944,184 @@ SUB CLAY_button_click (slot AS INTEGER)
     CLAY_refresh slot, -1
     SOUND_play SND_LAYER_OP
 END SUB
+
+' =============================================================================
+' ACTIONS (GUI/COMMAND.BM, the layer menu, the layer's right-click menu)
+' =============================================================================
+
+''
+' The directives of entry k's source (as last read).
+SUB CLAY_directives (k AS INTEGER, d AS CODEL_DIRECTIVES)
+    DIM src AS STRING
+    IF k >= 1 _ANDALSO k <= CLAY_N THEN src = CLAY_SRC(k)
+    IF LEN(src) = 0 _ANDALSO k >= 1 _ANDALSO k <= CLAY_N THEN src = CLAY_read_file$(CLAY_PATH(k))
+    CODEL_parse src, d
+END SUB
+
+''
+' TRUE when entry k's source goes into the .draw: the file's '$DRAW:EMBED, else
+' Settings > CODE; the layer's own EMBED SOURCE unless the file DENYs overrides.
+FUNCTION CLAY_embed_on% (k AS INTEGER)
+    DIM d AS CODEL_DIRECTIVES, rules AS INTEGER, kb AS LONG, tg AS INTEGER, n AS LONG
+    IF k < 1 _ORELSE k > CLAY_N THEN EXIT FUNCTION
+    CLAY_directives k, d
+    IF d.embedSet THEN
+        rules = d.embed: kb = d.embedKB
+    ELSE
+        rules = CFG.CODE_EMBED%
+        IF CFG.CODE_EMBED_SIZE% THEN rules = rules OR CODEL_EM_SIZE
+        IF CFG.CODE_EMBED_NETWORK% THEN rules = rules OR CODEL_EM_NETWORK
+        kb = CFG.CODE_EMBED_KB&
+    END IF
+    tg = CLAY(k).embedTgl
+    IF d.overrides = CODEL_OVR_DENY THEN tg = CLAY_EMB_FOLLOW
+    n = LEN(CLAY_SRC(k))
+    CLAY_embed_on% = CODEL_should_embed%(rules, kb, n, CLAY_is_network%(CLAY_PATH(k)), tg)
+END FUNCTION
+
+''
+' The layer a code layer action is for: the right-clicked row (ctx), else the current layer.
+FUNCTION CLAY_target% (ctx AS INTEGER)
+    IF ctx > 0 _ANDALSO CLAY_is_code%(ctx) THEN CLAY_target% = ctx: EXIT FUNCTION
+    IF CLAY_is_code%(CURRENT_LAYER%) THEN CLAY_target% = CURRENT_LAYER%
+END FUNCTION
+
+''
+' Run a CLAY_ACT_* (ctx = the right-clicked layer, 0 = the current layer).
+SUB CLAY_action (act AS INTEGER, ctx AS INTEGER)
+    DIM slot AS INTEGER, k AS INTEGER, before AS STRING, d AS CODEL_DIRECTIVES
+    IF act = CLAY_ACT_NEW THEN CLAY_new_from_picker: EXIT SUB
+    slot = CLAY_target%(ctx)
+    IF slot = 0 THEN STATUS_flash "NOT A CODE LAYER": EXIT SUB
+    k = CLAY_of%(slot)
+    SELECT CASE act
+        CASE CLAY_ACT_EDIT: CLAY_edit_source slot
+        CASE CLAY_ACT_REFRESH: CLAY_button_click slot
+        CASE CLAY_ACT_EMBED
+            CLAY_directives k, d
+            IF d.overrides = CODEL_OVR_DENY THEN STATUS_flash "EMBED SOURCE: THE FILE SAYS '$DRAW:OVERRIDES DENY": EXIT SUB
+            before = CLAY_state$(slot)
+            IF CLAY_embed_on%(k) THEN CLAY(k).embedTgl = CLAY_EMB_OFF ELSE CLAY(k).embedTgl = CLAY_EMB_ON
+            CLAY_record slot, before, "Embed Source"
+            STATUS_flash "EMBED SOURCE: " + _IIF(CLAY_embed_on%(k), "ON", "OFF") + " - " + RTRIM$(LAYERS(slot).label$)
+        CASE CLAY_ACT_LOG: CLAY_show_log slot
+        CASE CLAY_ACT_RASTERIZE: CLAY_rasterize slot
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' Menu item state: enabled (a code layer for the layer actions) / checked (EMBED SOURCE).
+FUNCTION CLAY_menu_enabled% (act AS INTEGER)
+    IF act = CLAY_ACT_NEW THEN CLAY_menu_enabled% = -1: EXIT FUNCTION
+    CLAY_menu_enabled% = (CLAY_target%(0) <> 0)
+END FUNCTION
+
+FUNCTION CLAY_menu_checked% (act AS INTEGER)
+    IF act <> CLAY_ACT_EMBED THEN EXIT FUNCTION
+    CLAY_menu_checked% = CLAY_embed_on%(CLAY_of%(CLAY_target%(0)))
+END FUNCTION
+
+''
+' Layer > NEW CODE LAYER...: pick a .DRAW.BAS. A name that is not there yet is made
+' from the template (ASSETS/CODE/NEW-CODE-LAYER.draw.bas) and opened for editing.
+SUB CLAY_new_from_picker ()
+    STATIC lastDir AS STRING
+    DIM f AS STRING, t AS STRING, made AS INTEGER
+    IF LEN(lastDir) = 0 THEN
+        lastDir = _STARTDIR$ + PATHS_sep$ + "SAMPLES" + PATHS_sep$ + "CODE-LAYERS"
+        IF NOT _DIREXISTS(lastDir) THEN lastDir = _STARTDIR$
+    END IF
+    f = DRAW_open_file$("NEW CODE LAYER", lastDir, "Code Layers|*.draw.bas|QB64 Source|*.bas|All Files|*.*", 0)
+    MOUSE_cleanup_after_dialog TRUE
+    IF LEN(f) = 0 THEN EXIT SUB
+    lastDir = CLAY_dir$(f)
+    IF NOT _FILEEXISTS(f) THEN
+        IF NOT CODEL_is_code_name%(f) THEN f = f + ".draw.bas"
+        t = CLAY_read_file$(_STARTDIR$ + PATHS_sep$ + "ASSETS" + PATHS_sep$ + "CODE" + PATHS_sep$ + "NEW-CODE-LAYER.draw.bas")
+        IF LEN(t) = 0 THEN t = CODEL_add_to_source$("")
+        IF NOT CLAY_write_file%(f, t) THEN DRAW_alert "NEW CODE LAYER", "Cannot write:" + CHR$(10) + f: EXIT SUB
+        made = -1
+    END IF
+    IF CLAY_add_layer%(f) > 0 THEN
+        SOUND_play SND_NEW_LAYER
+        IF made THEN CLAY_edit_source CURRENT_LAYER%
+    END IF
+END SUB
+
+''
+' EDIT SOURCE: the .DRAW.BAS in Settings > CODE's editor (else the OS opener). A
+' source known only from the .draw (its file gone) is written back first.
+SUB CLAY_edit_source (slot AS INTEGER)
+    DIM k AS INTEGER, p AS STRING, cmd AS STRING, q AS STRING
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    p = CLAY_PATH(k)
+    IF NOT _FILEEXISTS(p) THEN
+        IF LEN(CLAY_SRC(k)) = 0 THEN STATUS_flash "EDIT SOURCE: " + p + " IS GONE AND NOT EMBEDDED": EXIT SUB
+        IF LEN(CLAY_dir$(p)) = 0 _ORELSE NOT _DIREXISTS(CLAY_dir$(p)) THEN
+            p = PATHS_cache$("CODE" + PATHS_sep$ + CLAY_file_name$(p))
+            PATHS_ensure_dir PATHS_cache$("CODE" + PATHS_sep$)
+        END IF
+        IF NOT CLAY_write_file%(p, CLAY_SRC(k)) THEN STATUS_flash "EDIT SOURCE: CANNOT WRITE " + p: EXIT SUB
+        CLAY_PATH(k) = p
+        STATUS_flash "EDIT SOURCE: THE EMBEDDED SOURCE WRITTEN TO " + p
+    END IF
+    q = CHR$(34)
+    IF LEN(CFG.CODE_EDITOR) THEN
+        IF INSTR(CFG.CODE_EDITOR, "%f") THEN cmd = AI_replace$(CFG.CODE_EDITOR, "%f", q + p + q) ELSE cmd = CFG.CODE_EDITOR + " " + q + p + q
+        $IF WIN THEN
+            SHELL _DONTWAIT _HIDE "cmd /c " + q + cmd + q
+        $ELSE
+            SHELL _DONTWAIT _HIDE cmd + " >/dev/null 2>&1"
+        $END IF
+    ELSE
+        $IF WIN THEN
+            SHELL _DONTWAIT _HIDE "start " + q + q + " " + q + p + q
+        $ELSEIF MAC THEN
+            SHELL _DONTWAIT "open " + q + p + q
+        $ELSE
+            SHELL _DONTWAIT "xdg-open " + q + p + q + " >/dev/null 2>&1"
+        $END IF
+    END IF
+END SUB
+
+''
+' SHOW COMPILE LOG: the last compile's whole output (progress lines and colour
+' codes taken out) in a scrolling text box.
+SUB CLAY_show_log (slot AS INTEGER)
+    DIM k AS INTEGER, ln(0) AS STRING, n AS LONG, i AS LONG, t AS STRING, o AS STRING
+    DIM e AS LONG, j AS LONG
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    n = CODEL_split%(CLAY_LOG(k), ln())
+    FOR i = 1 TO n
+        t = ln(i)
+        DO WHILE INSTR(t, CHR$(27) + "[")
+            e = INSTR(t, CHR$(27) + "[")
+            j = e + 2
+            DO WHILE j <= LEN(t) _ANDALSO INSTR("0123456789;", MID$(t, j, 1)) > 0: j = j + 1: LOOP
+            t = LEFT$(t, e - 1) + MID$(t, j + 1)
+        LOOP
+        IF LEFT$(_TRIM$(t), 1) = "[" THEN _CONTINUE ' a progress line
+        IF LEN(_TRIM$(t)) = 0 _ANDALSO RIGHT$(o, 2) = CHR$(10) + CHR$(10) THEN _CONTINUE
+        o = o + t + CHR$(10)
+    NEXT i
+    IF LEN(CLAY_ERR(k)) THEN o = "LAST FAILURE: " + CLAY_ERR(k) + CHR$(10) + CHR$(10) + o
+    IF LEN(_TRIM$(o)) = 0 THEN o = "(no compile yet)"
+    DRAW_text_view "COMPILE LOG - " + RTRIM$(LAYERS(slot).label$), CLAY_PATH(k), o, 24
+    MOUSE_cleanup_after_dialog TRUE
+END SUB
+
+''
+' RASTERIZE: the code layer becomes a plain image layer (its pixels stay). Undoable.
+SUB CLAY_rasterize (slot AS INTEGER)
+    DIM before AS STRING
+    IF NOT CLAY_is_code%(slot) THEN EXIT SUB
+    IF CLAY_JOB.state <> CLAY_JS_IDLE _ANDALSO CLAY_JOB.layerId = LAYERS(slot).historyId& THEN CLAY_job_kill: CLAY_JOB.state = CLAY_JS_IDLE
+    CLAY(CLAY_of%(slot)).queued = 0
+    before = CLAY_state$(slot)
+    LAYERS(slot).layerType% = LAYER_TYPE_IMAGE
+    CLAY_record slot, before, "Rasterize Code Layer"
+    STATUS_flash "RASTERIZED: " + RTRIM$(LAYERS(slot).label$)
+END SUB
