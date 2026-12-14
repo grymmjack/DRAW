@@ -15,6 +15,7 @@ SUB CLAY_new_document ()
     NEXT i
     CLAY_N = 0
     CLAY_DOC_TRUST = -1: CLAY_LOADED_PENDING = 0
+    CLAY_SIZE_W = 0: CLAY_SIZE_H = 0
 END SUB
 
 ''
@@ -1184,6 +1185,7 @@ FUNCTION CLAY_cmd_filter% (act AS INTEGER)
         CASE 319, 320: what = "ROTATE"
         CASE 324: what = "STROKE SELECTION"
         CASE 325 TO 329: what = "TRANSFORM"
+        CASE 730: what = "CONVERT TO SYMBOL"
         CASE 2001 TO 2281
             IF MULTI_SELECT_has_any% THEN
                 FOR i = 1 TO MAX_LAYERS
@@ -1450,9 +1452,16 @@ SUB CLAY_schedule ()
     STATIC lastT AS DOUBLE
     DIM i AS INTEGER, slot AS INTEGER, d AS CODEL_DIRECTIVES, mode AS INTEGER, secs AS LONG
     DIM st AS _INTEGER64, s AS STRING
+    DIM resized AS INTEGER
     IF CLAY_N = 0 _ORELSE CLAY_FINISHING THEN EXIT SUB
     IF CLAY_since#(lastT) < 1 THEN EXIT SUB
     lastT = TIMER
+    ' the canvas changed size (Image > Canvas Size, Crop, Scale, an undo of one): every
+    ' code layer draws again at the new size
+    IF CLAY_SIZE_W <> SCRN.canvasW _ORELSE CLAY_SIZE_H <> SCRN.canvasH THEN
+        resized = (CLAY_SIZE_W <> 0)
+        CLAY_SIZE_W = SCRN.canvasW: CLAY_SIZE_H = SCRN.canvasH
+    END IF
     FOR i = 1 TO CLAY_N
         IF CLAY(i).layerId <> 0 _ANDALSO NOT CLAY_busy%(i) THEN
             slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
@@ -1464,7 +1473,10 @@ SUB CLAY_schedule ()
                     mode = CFG.CODE_REFRESH%: secs = CFG.CODE_REFRESH_SECS%
                 END IF
                 IF secs < 1 THEN secs = 1
+                IF resized THEN mode = -1
                 SELECT CASE mode
+                    CASE -1
+                        IF CLAY_may_run%(i) THEN CLAY_refresh slot, 0
                     CASE CODEL_RF_AUTO
                         st = gj_file_stamp&&(CLAY_PATH(i) + CHR$(0))
                         IF st <> 0 _ANDALSO st <> CLAY(i).stamp THEN
