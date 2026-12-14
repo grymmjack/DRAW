@@ -111,7 +111,8 @@ If either is missing, DRAW names the file and lists what is missing:
 
 ```
 MY-PROGRAM.draw.bas
-- is not a valid code layer (missing '$DRAW:LAYER magic comment directive)
+- is not a valid code layer
+  (missing '$DRAW:LAYER magic comment directive)
 - is missing OUTPUT$ RGBA 32bit image render file
 
 [ADD TO SOURCE]                                                        [OK]

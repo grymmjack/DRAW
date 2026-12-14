@@ -76,7 +76,7 @@ check "DRAW_OUTPUT (the include) counts", STR$(d.hasOutput), STR$(-1)
 ' --- validation ---
 CODEL_parse "PRINT 1" + nl, d
 check "problems: all", STR$(CODEL_problems%("a.bas", d)), STR$(CODEL_BAD_NAME OR CODEL_BAD_LAYER OR CODEL_BAD_OUTPUT)
-check "problem text", CODEL_problem_text$(CODEL_BAD_LAYER OR CODEL_BAD_OUTPUT), "- is not a valid code layer (missing '$DRAW:LAYER magic comment directive)" + nl + "- is missing OUTPUT$ RGBA 32bit image render file"
+check "problem text", CODEL_problem_text$(CODEL_BAD_LAYER OR CODEL_BAD_OUTPUT), "- is not a valid code layer" + nl + "  (missing '$DRAW:LAYER magic comment directive)" + nl + "- is missing OUTPUT$ RGBA 32bit image render file"
 CODEL_parse "'$DRAW:LAYER" + nl + "OUTPUT$ = COMMAND$(1)" + nl, d
 check "valid", STR$(CODEL_problems%("a.draw.bas", d)), STR$(0)
 
