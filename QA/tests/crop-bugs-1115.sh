@@ -32,7 +32,7 @@ assert_no_crash
 dk_begin
 CX=$CANVAS_CX; CY=$CANVAS_CY
 marq()   { read -r _ MQ_ACT MQ_USER MQ_X MQ_Y MQ_W MQ_H MQ_LIVE <<< "$(grep -m1 '^MARQ ' "$DK_DUMP")"; }
-canvas() { read -r _ C_W C_H C_CROP <<< "$(grep -m1 '^CANVAS ' "$DK_DUMP")"; }
+canvas() { read -r _ C_W C_H C_CROP _ <<< "$(grep -m1 '^CANVAS ' "$DK_DUMP")"; }
 btn()    { awk -v n="$1" '$1=="BTN" && $2=="toolbox" && $6==n {print $7+int($9/2)" "$8+int($10/2); exit}' "$DK_DUMP"; }
 read -r KX KY <<< "$(btn crop)"
 [[ -n "$KY" ]] || fail "no Crop button in the toolbox dump"

@@ -1310,38 +1310,48 @@ SUB SW_draw_tooltip (ctx AS DIALOG_CTX)
     capPx%  = avgCW% * TOOLTIP_MAX_CONTENT_CHARS
     budget% = destW% - 16 ' box padding (8) + a little breathing room
     IF budget% > capPx% THEN budget% = capPx%
+    ' never wider than two thirds of the dialog: a long tip wraps to a block
+    ' that fits beside the pointer instead of a strip as wide as the dialog
+    IF budget% > (destW% * 2) \ 3 THEN budget% = (destW% * 2) \ 3
     IF budget% < 40 THEN budget% = 40
 
     DIM tRows(1 TO 40) AS STRING, tBold(1 TO 40) AS INTEGER
-    DIM rc AS INTEGER : rc% = 0
-    ' a LF starts a new line (the Pen Control tips: what / how / TRY:)
+    DIM rc AS INTEGER, tries AS INTEGER
     DIM tNl AS INTEGER, tRest AS STRING
-    tRest$ = UCASE$(tipText$)
-    DO
-        tNl% = INSTR(tRest$, CHR$(10))
-        IF tNl% = 0 THEN TOOLTIP_wrap_line tRest$, 0, budget%, tRows(), tBold(), rc%: EXIT DO
-        TOOLTIP_wrap_line LEFT$(tRest$, tNl% - 1), 0, budget%, tRows(), tBold(), rc%
-        tRest$ = MID$(tRest$, tNl% + 1)
-    LOOP
-    IF rc% = 0 THEN SW_TIP.active = FALSE : EXIT SUB
-
-    ' Widest wrapped row → box width
     DIM maxW AS INTEGER, i AS INTEGER, ww AS INTEGER
-    maxW% = 0
-    FOR i% = 1 TO rc%
-        ww% = _PRINTWIDTH(tRows(i%))
-        IF ww% > maxW% THEN maxW% = ww%
-    NEXT i%
+    ' wrapping measures with _PRINTWIDTH, the rows are drawn with _UPRINTSTRING:
+    ' measure them as drawn, and wrap again narrower while one comes out wider
+    FOR tries% = 1 TO 4
+        rc% = 0
+        ' a LF starts a new line (the Pen Control tips: what / how / TRY:)
+        tRest$ = UCASE$(tipText$)
+        DO
+            tNl% = INSTR(tRest$, CHR$(10))
+            IF tNl% = 0 THEN TOOLTIP_wrap_line tRest$, 0, budget%, tRows(), tBold(), rc%: EXIT DO
+            TOOLTIP_wrap_line LEFT$(tRest$, tNl% - 1), 0, budget%, tRows(), tBold(), rc%
+            tRest$ = MID$(tRest$, tNl% + 1)
+        LOOP
+        IF rc% = 0 THEN SW_TIP.active = FALSE : EXIT SUB
+        maxW% = 0
+        FOR i% = 1 TO rc%
+            ww% = _UPRINTWIDTH(tRows(i%))
+            IF ww% > maxW% THEN maxW% = ww%
+        NEXT i%
+        IF maxW% <= budget% _ORELSE budget% <= 40 THEN EXIT FOR
+        budget% = budget% - (maxW% - budget%) - avgCW%
+        IF budget% < 40 THEN budget% = 40
+    NEXT tries%
 
     DIM tw AS INTEGER : tw% = maxW% + 8
     DIM th AS INTEGER : th% = fontH% * rc% + 6
     IF rc% > 1 THEN th% = th% + (rc% - 1)          ' 1px inter-line gap
-    DIM tx AS INTEGER : tx% = SW_TIP.x + 12
     DIM ty AS INTEGER : ty% = SW_TIP.y - th% - 4
 
-    ' Keep the (now multi-line) box inside the content area
-    IF tx% + tw% > destW% - 2 THEN tx% = destW% - tw% - 2
-    IF tx% < 2 THEN tx% = 2
+    ' Beside the pointer: to its right, else to its left, else at the left edge
+    ' with a margin - never pushed against the dialog's right edge
+    DIM tx AS INTEGER : tx% = SW_TIP.x + 12
+    IF tx% + tw% > destW% - 8 THEN tx% = SW_TIP.x - 12 - tw%
+    IF tx% < 8 THEN tx% = 8
     IF ty% < 2 THEN ty% = SW_TIP.y + 18            ' flip below the widget if no room above
     IF ty% + th% > destH% - 2 THEN ty% = destH% - th% - 2
     IF ty% < 2 THEN ty% = 2

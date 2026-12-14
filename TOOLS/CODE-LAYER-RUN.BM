@@ -1,0 +1,1830 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/CODE-LAYER-RUN.BM - code layers, DRAW's side (CLAY_). See its .BI.
+' =============================================================================
+
+''
+' A new document (every document path calls AB_new_document, which calls this):
+' no code layers. A job in flight is left to finish; its layer id is gone, so
+' its picture goes nowhere (CLAY_job_finish).
+SUB CLAY_new_document ()
+    DIM i AS INTEGER
+    FOR i = 1 TO CLAY_N
+        CLAY(i).layerId = 0: CLAY(i).queued = 0: CLAY(i).force = 0
+        CLAY_PATH(i) = "": CLAY_SRC(i) = "": CLAY_ERR(i) = "": CLAY_LOG(i) = ""
+    NEXT i
+    CLAY_N = 0
+    CLAY_DOC_TRUST = -1: CLAY_LOADED_PENDING = 0
+    CLAY_SIZE_W = 0: CLAY_SIZE_H = 0
+END SUB
+
+''
+' The entry of the layer with historyId id (0 = none).
+FUNCTION CLAY_by_id% (id AS LONG)
+    DIM i AS INTEGER
+    IF id = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO CLAY_N
+        IF CLAY(i).layerId = id THEN CLAY_by_id% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' TRUE when slot holds a code layer.
+FUNCTION CLAY_is_code% (slot AS INTEGER)
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(slot).imgHandle& >= -1 THEN EXIT FUNCTION
+    CLAY_is_code% = (LAYERS(slot).layerType% = LAYER_TYPE_CODE)
+END FUNCTION
+
+''
+' The entry of the code layer in slot (0 = not a code layer / no entry).
+FUNCTION CLAY_of% (slot AS INTEGER)
+    IF NOT CLAY_is_code%(slot) THEN EXIT FUNCTION
+    CLAY_of% = CLAY_by_id%(LAYERS(slot).historyId&)
+END FUNCTION
+
+''
+' The entry for id, made (blank) when there is none. 0 = no room.
+FUNCTION CLAY_alloc% (id AS LONG)
+    DIM i AS INTEGER
+    IF id = 0 THEN EXIT FUNCTION
+    i = CLAY_by_id%(id)
+    IF i = 0 THEN
+        FOR i = 1 TO CLAY_MAX
+            IF CLAY(i).layerId = 0 THEN EXIT FOR
+        NEXT i
+        IF i > CLAY_MAX THEN EXIT FUNCTION
+        CLAY(i).layerId = id
+        CLAY(i).state = CLAY_ST_NOCACHE: CLAY(i).embedTgl = CLAY_EMB_FOLLOW
+        CLAY(i).srcHash = "": CLAY(i).ctime = 0: CLAY(i).stamp = 0: CLAY(i).lastRun = 0
+        CLAY(i).queued = 0: CLAY(i).force = 0
+        CLAY_PATH(i) = "": CLAY_SRC(i) = "": CLAY_ERR(i) = "": CLAY_LOG(i) = ""
+        IF i > CLAY_N THEN CLAY_N = i
+    END IF
+    CLAY_alloc% = i
+END FUNCTION
+
+''
+' Turn slot into a code layer on the .DRAW.BAS at path (src = its text, "" =
+' not read yet). Returns the entry (0 = no room: the layer stays as it was).
+FUNCTION CLAY_make% (slot AS INTEGER, path AS STRING, src AS STRING)
+    DIM k AS INTEGER
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    k = CLAY_alloc%(LAYERS(slot).historyId&)
+    IF k = 0 THEN EXIT FUNCTION
+    CLAY_PATH(k) = path
+    CLAY_SRC(k) = src
+    LAYERS(slot).layerType% = LAYER_TYPE_CODE
+    CLAY_make% = k
+END FUNCTION
+
+''
+' A copy of code layer fromSlot in toSlot: the same source, its own entry.
+SUB CLAY_duplicate (fromSlot AS INTEGER, toSlot AS INTEGER)
+    DIM a AS INTEGER, b AS INTEGER
+    a = CLAY_by_id%(LAYERS(fromSlot).historyId&)
+    IF a = 0 THEN LAYERS(toSlot).layerType% = LAYER_TYPE_IMAGE: EXIT SUB
+    b = CLAY_alloc%(LAYERS(toSlot).historyId&)
+    IF b = 0 THEN LAYERS(toSlot).layerType% = LAYER_TYPE_IMAGE: EXIT SUB
+    CLAY(b) = CLAY(a)
+    CLAY(b).layerId = LAYERS(toSlot).historyId&
+    CLAY(b).queued = 0: CLAY(b).force = 0
+    CLAY_PATH(b) = CLAY_PATH(a): CLAY_SRC(b) = CLAY_SRC(a)
+    CLAY_ERR(b) = CLAY_ERR(a): CLAY_LOG(b) = CLAY_LOG(a)
+    LAYERS(toSlot).layerType% = LAYER_TYPE_CODE
+END SUB
+
+''
+' A length-prefixed string (for the state blobs and the drCd chunk).
+FUNCTION CLAY_lp$ (s AS STRING)
+    CLAY_lp$ = MKL$(LEN(s)) + s
+END FUNCTION
+
+''
+' Read a CLAY_lp$ string at p of b (p moves past it; "" when b is short).
+FUNCTION CLAY_lp_get$ (b AS STRING, p AS LONG)
+    DIM n AS LONG
+    IF p + 3 > LEN(b) THEN p = LEN(b) + 1: EXIT FUNCTION
+    n = CVL(MID$(b, p, 4))
+    IF n < 0 _ORELSE p + 3 + n > LEN(b) THEN p = LEN(b) + 1: EXIT FUNCTION
+    CLAY_lp_get$ = MID$(b, p + 4, n)
+    p = p + 4 + n
+END FUNCTION
+
+''
+' The undo state of slot: its type + its code layer data (none when it has none).
+FUNCTION CLAY_state$ (slot AS INTEGER)
+    DIM k AS INTEGER
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    k = CLAY_by_id%(LAYERS(slot).historyId&)
+    IF k = 0 THEN
+        CLAY_state$ = MKI$(LAYERS(slot).layerType%)
+        EXIT FUNCTION
+    END IF
+    CLAY_state$ = MKI$(LAYERS(slot).layerType%) + MKI$(CLAY(k).state) + MKI$(CLAY(k).embedTgl) + CLAY(k).srcHash + MKD$(CLAY(k).ctime) _
+        + CLAY_lp$(CLAY_PATH(k)) + CLAY_lp$(CLAY_SRC(k)) + CLAY_lp$(CLAY_ERR(k))
+END FUNCTION
+
+''
+' Undo / redo: put back a CLAY_state$ on the layer with historyId id.
+SUB CLAY_history_apply (id AS LONG, st AS STRING)
+    DIM slot AS INTEGER, k AS INTEGER, p AS LONG
+    IF LEN(st) < 2 THEN EXIT SUB
+    slot = HISTORY_find_layer_slot_by_id%(id)
+    IF slot = 0 THEN EXIT SUB
+    LAYERS(slot).layerType% = CVI(LEFT$(st, 2))
+    IF LEN(st) >= 2 + 2 + 2 + 32 + 8 THEN
+        k = CLAY_alloc%(id)
+        IF k > 0 THEN
+            CLAY(k).state = CVI(MID$(st, 3, 2))
+            CLAY(k).embedTgl = CVI(MID$(st, 5, 2))
+            CLAY(k).srcHash = MID$(st, 7, 32)
+            CLAY(k).ctime = CVD(MID$(st, 39, 8))
+            p = 47
+            CLAY_PATH(k) = CLAY_lp_get$(st, p)
+            CLAY_SRC(k) = CLAY_lp_get$(st, p)
+            CLAY_ERR(k) = CLAY_lp_get$(st, p)
+        END IF
+    END IF
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' Record a change to slot's code layer: call with CLAY_state$ from before it.
+SUB CLAY_record (slot AS INTEGER, before AS STRING, label AS STRING)
+    DIM after AS STRING
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT SUB
+    after = CLAY_state$(slot)
+    IF after = before THEN EXIT SUB
+    HISTORY_record_code LAYERS(slot).historyId&, slot, before, after, label
+    HISTORY_saved_this_frame% = TRUE
+END SUB
+
+' =============================================================================
+' VARS - the values handed to the program
+' =============================================================================
+
+''
+' Set var name to v (added when new).
+SUB CLAY_var_set (nm AS STRING, v AS STRING)
+    DIM i AS INTEGER
+    FOR i = 1 TO CLAY_VN
+        IF CLAY_VNAME(i) = nm THEN CLAY_VVAL(i) = v: EXIT SUB
+    NEXT i
+    IF CLAY_VN >= CLAY_VAR_MAX THEN EXIT SUB
+    CLAY_VN = CLAY_VN + 1
+    CLAY_VNAME(CLAY_VN) = nm: CLAY_VVAL(CLAY_VN) = v
+END SUB
+
+FUNCTION CLAY_var$ (nm AS STRING)
+    DIM i AS INTEGER
+    FOR i = 1 TO CLAY_VN
+        IF CLAY_VNAME(i) = nm THEN CLAY_var$ = CLAY_VVAL(i): EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION CLAY_num$ (v AS DOUBLE)
+    DIM n AS _INTEGER64, f AS STRING, r AS STRING
+    IF v = INT(v) THEN CLAY_num$ = _TRIM$(STR$(v)): EXIT FUNCTION ' (whole numbers, colours too, exact)
+    n = _ROUND(ABS(v) * 1000000) ' (else 6 decimals at most, built from integers: no 16-digit tails)
+    f = RIGHT$("000000" + _TRIM$(STR$(n MOD 1000000)), 6)
+    DO WHILE RIGHT$(f, 1) = "0": f = LEFT$(f, LEN(f) - 1): LOOP
+    r = _TRIM$(STR$(n \ 1000000))
+    IF LEN(f) THEN r = r + "." + f
+    IF v < 0 _ANDALSO r <> "0" THEN r = "-" + r
+    CLAY_num$ = r
+END FUNCTION
+
+FUNCTION CLAY_bit$ (v AS LONG)
+    IF v THEN CLAY_bit$ = "1" ELSE CLAY_bit$ = "0"
+END FUNCTION
+
+''
+' The file name of a path (after the last / or \).
+FUNCTION CLAY_file_name$ (p AS STRING)
+    DIM i AS LONG
+    FOR i = LEN(p) TO 1 STEP -1
+        IF MID$(p, i, 1) = "/" _ORELSE MID$(p, i, 1) = "\" THEN EXIT FOR
+    NEXT i
+    CLAY_file_name$ = MID$(p, i + 1)
+END FUNCTION
+
+''
+' The folder of a path, with its separator ("" when it has none).
+FUNCTION CLAY_dir$ (p AS STRING)
+    CLAY_dir$ = LEFT$(p, LEN(p) - LEN(CLAY_file_name$(p)))
+END FUNCTION
+
+''
+' p made absolute against _STARTDIR$ (DRAW never CHDIRs).
+FUNCTION CLAY_abs$ (p AS STRING)
+    DIM q AS STRING
+    q = p
+    IF LEFT$(q, 2) = "./" _ORELSE LEFT$(q, 2) = ".\" THEN q = MID$(q, 3)
+    IF LEFT$(q, 1) = "/" _ORELSE LEFT$(q, 1) = "\" _ORELSE MID$(q, 2, 1) = ":" THEN CLAY_abs$ = q: EXIT FUNCTION
+    CLAY_abs$ = _STARTDIR$ + PATHS_sep$ + q
+    IF RIGHT$(_STARTDIR$, 1) = "/" _ORELSE RIGHT$(_STARTDIR$, 1) = "\" THEN CLAY_abs$ = _STARTDIR$ + q
+END FUNCTION
+
+''
+' The UNIX time now (seconds since 1970, UTC-ish: local midnight-based is fine
+' for a stamp the program only compares).
+FUNCTION CLAY_unix_now~& ()
+    DIM d AS STRING, y AS LONG, m AS LONG, dd AS LONG, days AS DOUBLE
+    d = DATE$ ' mm-dd-yyyy
+    m = VAL(LEFT$(d, 2)): dd = VAL(MID$(d, 4, 2)): y = VAL(RIGHT$(d, 4))
+    ' days from 1970-01-01 (civil-from-days, Howard Hinnant)
+    IF m <= 2 THEN y = y - 1
+    DIM era AS LONG, yoe AS LONG, doy AS LONG, doe AS LONG
+    era = y \ 400
+    yoe = y - era * 400
+    doy = (153 * (m + _IIF(m > 2, -3, 9)) + 2) \ 5 + dd - 1
+    doe = yoe * 365 + yoe \ 4 - yoe \ 100 + doy
+    days = era * 146097# + doe - 719468
+    CLAY_unix_now~& = days * 86400# + INT(TIMER)
+END FUNCTION
+
+''
+' Every var for code layer slot, its picture going to outFile.
+SUB CLAY_vars_build (slot AS INTEGER, outFile AS STRING)
+    DIM k AS INTEGER, i AS INTEGER, n AS INTEGER, hasTm AS INTEGER, exe AS STRING, src AS STRING
+    DIM g AS INTEGER, cg AS _UNSIGNED LONG
+    CLAY_VN = 0
+    k = CLAY_by_id%(LAYERS(slot).historyId&)
+    IF k > 0 THEN src = CLAY_PATH(k)
+    exe = CLAY_abs$(COMMAND$(0))
+    CLAY_var_set "OUTPUT", outFile
+    CLAY_var_set "S_FQPN", src
+    CLAY_var_set "S_PN", CLAY_dir$(src)
+    CLAY_var_set "S_FN", CLAY_file_name$(src)
+    CLAY_var_set "D_FQPN", exe
+    CLAY_var_set "D_PN", CLAY_dir$(exe)
+    CLAY_var_set "D_FN", CLAY_file_name$(exe)
+    CLAY_var_set "DO_CW", CLAY_num$(SCRN.canvasW&)
+    CLAY_var_set "DO_CH", CLAY_num$(SCRN.canvasH&)
+    g = LAYERS(slot).parentGroupIdx%
+    IF g >= 1 _ANDALSO g <= MAX_LAYERS THEN CLAY_var_set "DO_LGN", RTRIM$(LAYERS(g).label$) ELSE CLAY_var_set "DO_LGN", ""
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& < -1 THEN
+            n = n + 1
+            IF LAYERS(i).layerType% = LAYER_TYPE_TEXT THEN
+                IF TM_ok%(LAYERS(i).textDataIdx%) THEN hasTm = -1
+            END IF
+        END IF
+    NEXT i
+    CLAY_var_set "DO_NUMLAY", CLAY_num$(n)
+    CLAY_var_set "DO_C_G", CLAY_num$(GRID.fgColor~&)
+    CLAY_var_set "DO_C_PG", CLAY_num$(PIXEL_GRID.color1~&)
+    cg = CFG.CHAR_GRID_COLOR_FG~&
+    IF cg = 0 THEN cg = THEME.CHAR_GRID_COLOR_FG~&
+    CLAY_var_set "DO_C_CG", CLAY_num$(cg)
+    CLAY_var_set "DO_C_T1", CLAY_num$(CFG.TRANSPARENCY_CHECK_COLOR1~&)
+    CLAY_var_set "DO_C_T2", CLAY_num$(CFG.TRANSPARENCY_CHECK_COLOR2~&)
+    CLAY_var_set "DO_C_APR", CLAY_num$(CFG.CANVAS_APRON_COLOR~&)
+    CLAY_var_set "DO_HAS_TM", CLAY_bit$(hasTm)
+    CLAY_var_set "DO_HAS_RI", CLAY_bit$(REFIMG.IMAGE < -1 _ANDALSO REFIMG.VISIBLE <> 0)
+    CLAY_var_set "DO_ZOOM", CLAY_num$(SCRN.zoom!)
+    CLAY_var_set "DO_OP_OVR", CLAY_num$(_MIN(_MAX(OVERLAY_FADE, 0), 255) / 255#)
+    CLAY_var_set "DO_RI_O", CLAY_num$(REFIMG.OPACITY / 100#)
+    CLAY_var_set "DO_RI_X", CLAY_num$(REFIMG.POS_X)
+    CLAY_var_set "DO_RI_Y", CLAY_num$(REFIMG.POS_Y)
+    IF REFIMG.IMAGE_W > 0 THEN CLAY_var_set "DO_RI_S", CLAY_num$(REFIMG.SCALE_W / REFIMG.IMAGE_W) ELSE CLAY_var_set "DO_RI_S", "0"
+    IF REFIMG.IMAGE < -1 THEN CLAY_var_set "DO_RI_IMG", REFIMG.FILENAME ELSE CLAY_var_set "DO_RI_IMG", ""
+    CLAY_var_set "DO_GRD", CLAY_bit$(GRID.SHOW%)
+    CLAY_var_set "DO_GRD_W", CLAY_num$(GRID.gridWidth%)
+    CLAY_var_set "DO_GRD_H", CLAY_num$(GRID.gridHeight%)
+    CLAY_var_set "DO_GRD_O", CLAY_num$(CFG.GRID_OPACITY% / 255#)
+    CLAY_var_set "DO_GRD_P", CLAY_bit$(PIXEL_GRID.SHOW%)
+    CLAY_var_set "DO_GRD_C", CLAY_bit$(CHARMAP.charGridShow)
+    CLAY_var_set "DL_NAME", RTRIM$(LAYERS(slot).label$)
+    CLAY_var_set "DL_INGRP", CLAY_bit$(g > 0)
+    CLAY_var_set "DL_VIS", CLAY_bit$(LAYERS(slot).visible%)
+    CLAY_var_set "DL_ALOCK", CLAY_bit$(LAYERS(slot).opacityLock%)
+    CLAY_var_set "DL_BMODE", CLAY_num$(LAYERS(slot).blendMode%)
+    CLAY_var_set "DL_OPAC", CLAY_num$(LAYERS(slot).opacity% / 255#)
+    CLAY_var_set "DL_ZINDEX", CLAY_num$(LAYERS(slot).zIndex%)
+    CLAY_var_set "DL_XPOS", "0"
+    CLAY_var_set "DL_YPOS", "0"
+    CLAY_var_set "DL_IMG_A", outFile
+    CLAY_var_set "DL_IMG_P", outFile
+    IF k > 0 THEN
+        CLAY_var_set "DL_CACHED", CLAY_bit$(CLAY(k).ctime > 0)
+        CLAY_var_set "DL_CTIME", CLAY_num$(CLAY(k).ctime)
+    ELSE
+        CLAY_var_set "DL_CACHED", "0": CLAY_var_set "DL_CTIME", "0"
+    END IF
+END SUB
+
+''
+' t with every @NAME@ replaced by its var (an unknown @NAME@ is left as it is).
+FUNCTION CLAY_subst$ (t AS STRING)
+    DIM o AS STRING, p AS LONG, q AS LONG, nm AS STRING, i AS INTEGER, hit AS INTEGER
+    p = 1
+    DO
+        q = INSTR(p, t, "@")
+        IF q = 0 THEN o = o + MID$(t, p): EXIT DO
+        o = o + MID$(t, p, q - p)
+        p = INSTR(q + 1, t, "@")
+        IF p = 0 THEN o = o + MID$(t, q): EXIT DO
+        nm = MID$(t, q + 1, p - q - 1)
+        hit = 0
+        FOR i = 1 TO CLAY_VN
+            IF CLAY_VNAME(i) = UCASE$(nm) THEN o = o + CLAY_VVAL(i): hit = -1: EXIT FOR
+        NEXT i
+        IF hit THEN
+            p = p + 1
+        ELSE
+            o = o + "@" ' not a var: keep this @; the next one may open a var
+            p = q + 1
+        END IF
+    LOOP
+    CLAY_subst$ = o
+END FUNCTION
+
+''
+' Every var into DRAW's own environment as DRAW_<NAME> (the child inherits it),
+' then extra = NAME=VALUE;NAME=VALUE (@VAR@ substituted) on top.
+SUB CLAY_env_export ()
+    DIM i AS INTEGER
+    FOR i = 1 TO CLAY_VN
+        ENVIRON "DRAW_" + CLAY_VNAME(i) + "=" + CLAY_VVAL(i)
+    NEXT i
+END SUB
+
+''
+' Settings > CODE's compiler ENVIRONMENT (NAME=VALUE;NAME=VALUE, @VAR@ replaced)
+' as a prefix for the compile command only - DRAW's own environment is left alone.
+FUNCTION CLAY_env_prefix$ (extra AS STRING)
+    DIM e AS STRING, p AS LONG, q AS LONG, kv AS STRING, o AS STRING, eq AS LONG
+    e = CLAY_subst$(extra)
+    p = 1
+    DO WHILE p <= LEN(e)
+        q = INSTR(p, e, ";")
+        IF q = 0 THEN q = LEN(e) + 1
+        kv = _TRIM$(MID$(e, p, q - p))
+        eq = INSTR(kv, "=")
+        IF eq > 1 THEN
+            $IF WIN THEN
+                o = o + "set " + CHR$(34) + kv + CHR$(34) + " && "
+            $ELSE
+                o = o + "export " + LEFT$(kv, eq - 1) + "=" + CLAY_shq$(MID$(kv, eq + 1)) + "; "
+            $END IF
+        END IF
+        p = q + 1
+    LOOP
+    CLAY_env_prefix$ = o
+END FUNCTION
+
+''
+' TRUE when path lives on a network file system (native/fs_remote.h).
+FUNCTION CLAY_is_network% (path AS STRING)
+    IF LEN(path) = 0 THEN EXIT FUNCTION
+    CLAY_is_network% = (gj_fs_remote%(path + CHR$(0)) <> 0)
+END FUNCTION
+
+' =============================================================================
+' THE JOB RUNNER
+' =============================================================================
+
+''
+' s escaped for inside "..." in sh.
+FUNCTION CLAY_shq$ (s AS STRING)
+    DIM r AS STRING, i AS LONG, c AS STRING
+    FOR i = 1 TO LEN(s)
+        c = MID$(s, i, 1)
+        IF c = "\" _ORELSE c = CHR$(34) _ORELSE c = "$" _ORELSE c = "`" THEN r = r + "\"
+        r = r + c
+    NEXT i
+    CLAY_shq$ = CHR$(34) + r + CHR$(34)
+END FUNCTION
+
+''
+' The whole of a text file ("" when missing / unreadable).
+FUNCTION CLAY_read_file$ (path AS STRING)
+    DIM fh AS INTEGER, s AS STRING
+    IF LEN(path) = 0 THEN EXIT FUNCTION
+    IF NOT _FILEEXISTS(path) THEN EXIT FUNCTION
+    fh = FREEFILE
+    OPEN path FOR BINARY ACCESS READ AS #fh
+    s = SPACE$(LOF(fh))
+    IF LEN(s) THEN GET #fh, 1, s
+    CLOSE #fh
+    CLAY_read_file$ = s
+END FUNCTION
+
+''
+' Write text to path (TRUE when written).
+FUNCTION CLAY_write_file% (path AS STRING, s AS STRING)
+    DIM fh AS INTEGER
+    IF _FILEEXISTS(path) THEN KILL path
+    fh = FREEFILE
+    OPEN path FOR BINARY AS #fh
+    IF LEN(s) THEN PUT #fh, 1, s
+    CLOSE #fh
+    CLAY_write_file% = _FILEEXISTS(path)
+END FUNCTION
+
+''
+' The qb64pe compiler: Settings > CODE's path, else the first found of the PATH
+' and the usual homes. "" = none.
+FUNCTION CLAY_qb64pe$ ()
+    DIM c AS STRING, p AS STRING, i AS LONG, j AS LONG, home AS STRING, exe AS STRING, sep AS STRING
+    IF LEN(CFG.CODE_QB64PE) THEN
+        IF _FILEEXISTS(CFG.CODE_QB64PE) THEN CLAY_qb64pe$ = CFG.CODE_QB64PE: EXIT FUNCTION
+    END IF
+    IF LEN(CLAY_QB64PE_FOUND) THEN
+        IF _FILEEXISTS(CLAY_QB64PE_FOUND) THEN CLAY_qb64pe$ = CLAY_QB64PE_FOUND: EXIT FUNCTION
+    END IF
+    $IF WIN THEN
+        exe = "qb64pe.exe": sep = ";"
+        home = ENVIRON$("USERPROFILE")
+        c = home + "\qb64pe\" + exe + "|C:\qb64pe\" + exe + "|C:\QB64pe\" + exe + "|" + home + "\git\qb64pe\" + exe
+    $ELSE
+        exe = "qb64pe": sep = ":"
+        home = ENVIRON$("HOME")
+        c = home + "/git/qb64pe/" + exe + "|" + home + "/qb64pe/" + exe + "|/opt/qb64pe/" + exe + "|/usr/local/bin/" + exe + "|/Applications/qb64pe/" + exe
+    $END IF
+    ' the PATH first
+    p = ENVIRON$("PATH")
+    i = 1
+    DO WHILE i <= LEN(p)
+        j = INSTR(i, p, sep)
+        IF j = 0 THEN j = LEN(p) + 1
+        IF j > i THEN
+            IF _FILEEXISTS(MID$(p, i, j - i) + PATHS_sep$ + exe) THEN CLAY_QB64PE_FOUND = MID$(p, i, j - i) + PATHS_sep$ + exe: CLAY_qb64pe$ = CLAY_QB64PE_FOUND: EXIT FUNCTION
+        END IF
+        i = j + 1
+    LOOP
+    i = 1
+    DO WHILE i <= LEN(c)
+        j = INSTR(i, c, "|")
+        IF j = 0 THEN j = LEN(c) + 1
+        IF _FILEEXISTS(MID$(c, i, j - i)) THEN CLAY_QB64PE_FOUND = MID$(c, i, j - i): CLAY_qb64pe$ = CLAY_QB64PE_FOUND: EXIT FUNCTION
+        i = j + 1
+    LOOP
+END FUNCTION
+
+''
+' Queue a refresh of slot's code layer (force = recompile even when the source
+' has not changed: the layer button, REFRESH CACHE).
+SUB CLAY_refresh (slot AS INTEGER, force AS INTEGER)
+    DIM k AS INTEGER
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    IF NOT CLAY_may_run%(k) THEN EXIT SUB ' (an untrusted document: CLAY_button_click asks)
+    CLAY(k).queued = -1
+    IF force THEN CLAY(k).force = -1
+    GUI_NEEDS_REDRAW% = TRUE
+    FRAME_IDLE% = FALSE
+END SUB
+
+''
+' TRUE while code layer entry k is queued or being worked (its button spins).
+FUNCTION CLAY_busy% (k AS INTEGER)
+    IF k < 1 _ORELSE k > CLAY_N THEN EXIT FUNCTION
+    IF CLAY(k).queued THEN CLAY_busy% = -1: EXIT FUNCTION
+    IF CLAY_JOB.state <> CLAY_JS_IDLE _ANDALSO CLAY_JOB.layerId = CLAY(k).layerId THEN CLAY_busy% = -1
+END FUNCTION
+
+''
+' Seconds since t (TIMER, across midnight).
+FUNCTION CLAY_since# (t AS DOUBLE)
+    DIM d AS DOUBLE
+    d = TIMER - t
+    IF d < 0 THEN d = d + 86400
+    CLAY_since# = d
+END FUNCTION
+
+''
+' Per frame (DRAW.BAS, by AI_JOB_tick): start the next queued refresh, poll the
+' one running. Cheap when idle.
+SUB CLAY_tick ()
+    DIM i AS INTEGER, slot AS INTEGER
+    IF CLAY_LOADED_PENDING > 0 THEN ' (a few frames on: the question shows over the loaded document)
+        CLAY_LOADED_PENDING = CLAY_LOADED_PENDING - 1
+        FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+        IF CLAY_LOADED_PENDING = 0 THEN CLAY_load_check
+    END IF
+    CLAY_schedule
+    IF CLAY_JOB.state = CLAY_JS_IDLE THEN
+        FOR i = 1 TO CLAY_N
+            IF CLAY(i).layerId <> 0 _ANDALSO CLAY(i).queued THEN
+                CLAY(i).queued = 0
+                slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
+                IF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
+                    CLAY_job_start i, slot
+                    EXIT FOR
+                END IF
+                CLAY(i).force = 0
+            END IF
+        NEXT i
+        EXIT SUB
+    END IF
+    IF CLAY_since#(CLAY_JOB.lastPoll) < CLAY_POLL THEN EXIT SUB
+    CLAY_JOB.lastPoll = TIMER
+    CLAY_JOB.spin = (CLAY_JOB.spin + 1) AND 3
+    GUI_NEEDS_REDRAW% = TRUE ' the button turns
+    FRAME_IDLE% = FALSE
+    CLAY_status_busy
+    IF CLAY_since#(CLAY_JOB.startT) > CFG.CODE_TIMEOUT% THEN
+        CLAY_job_kill
+        CLAY_job_fail "TIMED OUT AFTER " + _TRIM$(STR$(CFG.CODE_TIMEOUT%)) + " S", ""
+        EXIT SUB
+    END IF
+    IF NOT _FILEEXISTS(CLAY_JOB_DIR + "_done") THEN EXIT SUB
+    IF CLAY_JOB.state = CLAY_JS_COMPILE THEN CLAY_job_compiled ELSE CLAY_job_ran
+END SUB
+
+''
+' The status bar while a job runs: RENDERING CODE LAYER: name (file)...
+SUB CLAY_status_busy ()
+    DIM slot AS INTEGER, k AS INTEGER, nm AS STRING
+    slot = HISTORY_find_layer_slot_by_id%(CLAY_JOB.layerId)
+    k = CLAY_by_id%(CLAY_JOB.layerId)
+    IF slot > 0 THEN nm = RTRIM$(LAYERS(slot).label$)
+    IF k > 0 THEN nm = nm + " (" + CLAY_file_name$(CLAY_PATH(k)) + ")"
+    IF CLAY_JOB.state = CLAY_JS_COMPILE THEN
+        STATUS_flash "COMPILING CODE LAYER: " + nm + "..."
+    ELSE
+        STATUS_flash "RENDERING CODE LAYER: " + nm + "..."
+    END IF
+END SUB
+
+''
+' Start refreshing entry k (layer slot): read the source, compile it when it
+' changed (or forced) else run the program it already has.
+SUB CLAY_job_start (k AS INTEGER, slot AS INTEGER)
+    DIM src AS STRING, h AS STRING, embedded AS INTEGER
+    src = CLAY_read_file$(CLAY_PATH(k))
+    IF LEN(src) = 0 THEN
+        src = CLAY_SRC(k) ' the file is gone: the source saved in the .draw
+        embedded = -1
+    END IF
+    CLAY_JOB.kind = CLAY_JK_LAYER
+    CLAY_JOB.layerId = CLAY(k).layerId
+    CLAY_JOB.spin = 0
+    IF LEN(src) = 0 THEN
+        CLAY(k).force = 0
+        CLAY_JOB.state = CLAY_JS_RUN ' (for CLAY_job_fail's bookkeeping)
+        CLAY_job_fail "SOURCE NOT FOUND: " + CLAY_PATH(k), ""
+        EXIT SUB
+    END IF
+    CLAY_SRC(k) = src
+    CLAY(k).stamp = gj_file_stamp&&(CLAY_PATH(k) + CHR$(0))
+    CLAY(k).lastRun = TIMER
+    h = CODEL_hash$(src)
+    CLAY_JOB_HASH = h
+    CLAY_JOB_DIR = PATHS_cache$("CODE" + PATHS_sep$ + h + PATHS_sep$)
+    PATHS_ensure_dir CLAY_JOB_DIR
+    IF embedded THEN
+        CLAY_JOB_SRC = CLAY_JOB_DIR + CLAY_file_name$(CLAY_PATH(k))
+        IF CLAY_file_name$(CLAY_PATH(k)) = "" THEN CLAY_JOB_SRC = CLAY_JOB_DIR + "LAYER.DRAW.BAS"
+        IF NOT CLAY_write_file%(CLAY_JOB_SRC, src) THEN CLAY_job_fail "CANNOT WRITE " + CLAY_JOB_SRC, "": EXIT SUB
+        CLAY_JOB_CWD = CLAY_JOB_DIR
+    ELSE
+        CLAY_JOB_SRC = CLAY_PATH(k)
+        CLAY_JOB_CWD = CLAY_dir$(CLAY_PATH(k))
+    END IF
+    $IF WIN THEN
+        CLAY_JOB_BIN = CLAY_JOB_DIR + "layer.exe"
+    $ELSE
+        CLAY_JOB_BIN = CLAY_JOB_DIR + "layer.run"
+    $END IF
+    CLAY_JOB_OUT = CLAY_JOB_DIR + "out-" + _TRIM$(STR$(CLAY(k).layerId)) + ".png"
+    CLAY_vars_build slot, CLAY_JOB_OUT
+    IF CLAY(k).force _ORELSE NOT _FILEEXISTS(CLAY_JOB_BIN) THEN
+        CLAY(k).force = 0
+        CLAY_job_compile
+    ELSE
+        CLAY_job_run
+    END IF
+END SUB
+
+''
+' Launch cmd (a sh / cmd script) async with its PID in _pid, its output in log
+' and its exit code in _done when it ends.
+SUB CLAY_job_launch (script AS STRING, logName AS STRING)
+    DIM d AS STRING, cmd AS STRING, cmdFile AS STRING
+    d = CLAY_JOB_DIR
+    cmdFile = d + _IIF(logName = "_compile.log", "_compile.cmd", "_run.cmd")
+    IF _FILEEXISTS(d + "_done") THEN KILL d + "_done"
+    IF _FILEEXISTS(d + "_pid") THEN KILL d + "_pid"
+    $IF WIN THEN
+        ' [Windows] a batch file, not a cmd /c one-liner: a one-liner expands
+        ' %ERRORLEVEL% when the line is read - before the program has run. No _pid:
+        ' CLAY_job_kill finds the job's processes by this folder in their command line.
+        DIM q AS STRING, crlf AS STRING
+        q = CHR$(34): crlf = CHR$(13) + CHR$(10)
+        cmd = "@echo off" + crlf + "cd /d " + q + CLAY_JOB_CWD + q + crlf + _
+              script + " < NUL > " + q + d + logName + q + " 2>&1" + crlf + _
+              "> " + q + d + "_done" + q + " echo %ERRORLEVEL%" + crlf
+        IF NOT CLAY_write_file%(cmdFile, cmd) THEN CLAY_job_fail "CANNOT WRITE " + cmdFile, "": EXIT SUB
+        cmd = "cmd /c " + q + q + cmdFile + q + q
+    $ELSE
+        cmd = "echo $$ > " + CLAY_shq$(d + "_pid") + "; cd " + CLAY_shq$(CLAY_JOB_CWD) + " && " + script + _
+              " < /dev/null > " + CLAY_shq$(d + logName) + " 2>&1; echo $? > " + CLAY_shq$(d + "_done")
+        cmd = "sh -c '" + AI_sh_sq$(cmd) + "'"
+        ' (the whole command beside its log: the log cuts long lines)
+        IF NOT CLAY_write_file%(cmdFile, cmd + CHR$(10)) THEN _LOGWARN "CLAY_job_launch: cannot write the command file in " + d
+    $END IF
+    _LOGINFO "CLAY_job_launch: " + cmd
+    CLAY_JOB.startT = TIMER
+    CLAY_JOB.lastPoll = TIMER
+    SHELL _DONTWAIT _HIDE cmd
+END SUB
+
+''
+' Compile CLAY_JOB_SRC into CLAY_JOB_BIN.
+SUB CLAY_job_compile ()
+    DIM qb AS STRING, script AS STRING, extra AS STRING
+    qb = CLAY_qb64pe$
+    CLAY_JOB.state = CLAY_JS_COMPILE
+    IF LEN(qb) = 0 THEN CLAY_job_fail "QB64PE NOT FOUND - SET ITS PATH IN SETTINGS > CODE", "": EXIT SUB
+    IF _FILEEXISTS(CLAY_JOB_BIN) THEN KILL CLAY_JOB_BIN ' a failed compile must not leave the old program
+    extra = CLAY_subst$(CFG.CODE_COMPILER_ARGS)
+    CLAY_env_export
+    $IF WIN THEN
+        script = CLAY_env_prefix$(CFG.CODE_COMPILER_ENV) + CHR$(34) + qb + CHR$(34) + " -w -x -m " + extra + " " + CHR$(34) + CLAY_JOB_SRC + CHR$(34) + " -o " + CHR$(34) + CLAY_JOB_BIN + CHR$(34)
+    $ELSE
+        script = CLAY_env_prefix$(CFG.CODE_COMPILER_ENV) + CLAY_shq$(qb) + " -w -x -m " + extra + " " + CLAY_shq$(CLAY_JOB_SRC) + " -o " + CLAY_shq$(CLAY_JOB_BIN)
+    $END IF
+    CLAY_status_busy
+    CLAY_job_launch script, "_compile.log"
+END SUB
+
+''
+' Run CLAY_JOB_BIN: it writes CLAY_JOB_OUT.
+SUB CLAY_job_run ()
+    DIM script AS STRING
+    CLAY_JOB.state = CLAY_JS_RUN
+    IF _FILEEXISTS(CLAY_JOB_OUT) THEN KILL CLAY_JOB_OUT
+    CLAY_env_export
+    $IF WIN THEN
+        script = CHR$(34) + CLAY_JOB_BIN + CHR$(34) + " " + CLAY_subst$(CFG.CODE_RUN_ARGS)
+    $ELSE
+        script = CLAY_shq$(CLAY_JOB_BIN) + " " + CLAY_subst$(CFG.CODE_RUN_ARGS)
+    $END IF
+    CLAY_status_busy
+    CLAY_job_launch script, "_run.log"
+END SUB
+
+''
+' The exit code in _done (-1 = unreadable).
+FUNCTION CLAY_job_exit% ()
+    DIM s AS STRING
+    s = _TRIM$(CLAY_read_file$(CLAY_JOB_DIR + "_done"))
+    IF LEN(s) = 0 THEN CLAY_job_exit% = -1 ELSE CLAY_job_exit% = VAL(s)
+END FUNCTION
+
+''
+' The compile ended: run the program, or report the first error.
+SUB CLAY_job_compiled ()
+    DIM lg AS STRING, k AS INTEGER, ex AS INTEGER
+    lg = CLAY_read_file$(CLAY_JOB_DIR + "_compile.log")
+    k = CLAY_by_id%(CLAY_JOB.layerId)
+    IF k > 0 THEN CLAY_LOG(k) = lg
+    ex = CLAY_job_exit%
+    IF ex <> 0 _ORELSE NOT _FILEEXISTS(CLAY_JOB_BIN) THEN
+        CLAY_job_fail CODEL_first_error$(lg), lg
+        EXIT SUB
+    END IF
+    IF k > 0 THEN CLAY(k).srcHash = CLAY_JOB_HASH
+    CLAY_job_run
+END SUB
+
+''
+' The program's own output (what it PRINTed) goes under the compile's in the
+' layer's log, in place of the last run's: SHOW COMPILE LOG shows both.
+SUB CLAY_log_run (k AS INTEGER, rl AS STRING)
+    DIM mk AS STRING, p AS LONG, t AS STRING
+    IF k < 1 THEN EXIT SUB
+    mk = CHR$(10) + CLAY_LOG_RUN_MARK + CHR$(10)
+    p = INSTR(CLAY_LOG(k), mk)
+    IF p THEN CLAY_LOG(k) = LEFT$(CLAY_LOG(k), p - 1)
+    t = rl
+    IF LEN(t) > 65536 THEN t = "..." + RIGHT$(t, 65536) ' (a chatty program: its last 64 KB)
+    IF LEN(_TRIM$(t)) = 0 THEN t = "(it printed nothing)"
+    CLAY_LOG(k) = CLAY_LOG(k) + mk + t
+END SUB
+
+''
+' The program ended: its PNG becomes the layer.
+SUB CLAY_job_ran ()
+    DIM ex AS INTEGER, rl AS STRING, img AS LONG
+    ex = CLAY_job_exit%
+    rl = CLAY_read_file$(CLAY_JOB_DIR + "_run.log")
+    CLAY_log_run CLAY_by_id%(CLAY_JOB.layerId), rl
+    IF ex <> 0 THEN CLAY_job_fail "PROGRAM EXITED " + _TRIM$(STR$(ex)) + CLAY_last_line$(rl), "": EXIT SUB
+    IF NOT _FILEEXISTS(CLAY_JOB_OUT) THEN CLAY_job_fail "NO OUTPUT IMAGE (OUTPUT$ NOT WRITTEN)" + CLAY_last_line$(rl), "": EXIT SUB
+    img = _LOADIMAGE(CLAY_JOB_OUT, 32)
+    IF img >= -1 THEN CLAY_job_fail "CANNOT LOAD " + CLAY_JOB_OUT, "": EXIT SUB
+    CLAY_job_done img
+    _FREEIMAGE img
+END SUB
+
+''
+' ": " + the last non-blank line of a log ("" when none).
+FUNCTION CLAY_last_line$ (lg AS STRING)
+    DIM ln(0) AS STRING, n AS LONG, i AS LONG
+    n = CODEL_split%(lg, ln())
+    FOR i = n TO 1 STEP -1
+        IF LEN(_TRIM$(ln(i))) THEN CLAY_last_line$ = ": " + LEFT$(_TRIM$(ln(i)), 120): EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' The job's picture img goes on its layer: cleared, the picture at the canvas'
+' top left (apron-aware), cropped to the canvas.
+SUB CLAY_job_done (img AS LONG)
+    DIM slot AS INTEGER, k AS INTEGER, oldDest AS LONG, w AS LONG, h AS LONG, ax AS LONG, ay AS LONG
+    CLAY_JOB.state = CLAY_JS_IDLE
+    slot = HISTORY_find_layer_slot_by_id%(CLAY_JOB.layerId)
+    k = CLAY_by_id%(CLAY_JOB.layerId)
+    IF slot = 0 _ORELSE k = 0 _ORELSE NOT CLAY_is_code%(slot) THEN EXIT SUB ' the layer went meanwhile
+    w = _MIN(_WIDTH(img), SCRN.canvasW&): h = _MIN(_HEIGHT(img), SCRN.canvasH&)
+    ax = LAYERS(slot).apronW%: ay = LAYERS(slot).apronH%
+    oldDest = _DEST
+    _DEST LAYERS(slot).imgHandle&
+    _DONTBLEND LAYERS(slot).imgHandle&
+    CLS , _RGBA32(0, 0, 0, 0)
+    _PUTIMAGE (ax, ay), img, LAYERS(slot).imgHandle&, (0, 0)-(w - 1, h - 1)
+    _BLEND LAYERS(slot).imgHandle&
+    _DEST oldDest
+    LAYERS(slot).contentDirty% = TRUE
+    LAYERS(slot).apronCacheValid% = FALSE
+    BLEND_invalidate_cache
+    CANVAS_DIRTY% = TRUE
+    INVALIDATE_scene
+    CLAY(k).state = CLAY_ST_OK
+    CLAY(k).ctime = CLAY_unix_now~&
+    CLAY_ERR(k) = ""
+    CLAY_RENDERS = CLAY_RENDERS + 1
+    CLAY_RENDER_NAME = RTRIM$(LAYERS(slot).label$)
+    LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1 ' (the thumbnails crop to a box cached until a history step: a render is none)
+    STATUS_flash "CODE LAYER RENDERED: " + RTRIM$(LAYERS(slot).label$)
+END SUB
+
+''
+' The job failed: the layer keeps its pixels, its button shows the error.
+SUB CLAY_job_fail (msg AS STRING, lg AS STRING)
+    DIM slot AS INTEGER, k AS INTEGER, nm AS STRING
+    CLAY_JOB.state = CLAY_JS_IDLE
+    k = CLAY_by_id%(CLAY_JOB.layerId)
+    slot = HISTORY_find_layer_slot_by_id%(CLAY_JOB.layerId)
+    IF k > 0 THEN
+        CLAY(k).state = CLAY_ST_ERROR
+        CLAY_ERR(k) = msg
+        IF LEN(lg) THEN CLAY_LOG(k) = lg
+    END IF
+    IF slot > 0 THEN nm = RTRIM$(LAYERS(slot).label$)
+    STATUS_flash "CODE LAYER FAILED: " + nm + " - " + msg
+    _LOGWARN "CLAY_job_fail: " + nm + " - " + msg
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' Stop the running compile / program (its _pid, and its children).
+SUB CLAY_job_kill ()
+    $IF WIN THEN
+        ' [Windows] every process whose command line names this job's folder (its
+        ' batch file's cmd, qb64pe -o <dir>layer.exe, the program), each with its tree
+        DIM d AS STRING, i AS LONG
+        d = CLAY_JOB_DIR
+        DO: i = INSTR(d, "'"): IF i = 0 THEN EXIT DO
+            d = LEFT$(d, i - 1) + CHR$(1) + MID$(d, i + 1)
+        LOOP
+        DO: i = INSTR(d, CHR$(1)): IF i = 0 THEN EXIT DO
+            d = LEFT$(d, i - 1) + "''" + MID$(d, i + 1)
+        LOOP
+        IF LEN(d) = 0 THEN EXIT SUB
+        SHELL _DONTWAIT _HIDE "powershell -NoProfile -NonInteractive -Command " + CHR$(34) + _
+              "Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Contains('" + d + "') } | " + _
+              "ForEach-Object { taskkill /PID $_.ProcessId /T /F }" + CHR$(34)
+    $ELSE
+        DIM pidStr AS STRING
+        pidStr = _TRIM$(CLAY_read_file$(CLAY_JOB_DIR + "_pid"))
+        IF VAL(pidStr) <= 0 THEN EXIT SUB
+        SHELL _DONTWAIT _HIDE "sh -c 'for c in $(pgrep -P " + pidStr + " 2>/dev/null); do " + _
+              "for g in $(pgrep -P $c 2>/dev/null); do kill -TERM $g 2>/dev/null; done; " + _
+              "kill -TERM $c 2>/dev/null; done; kill -TERM " + pidStr + " 2>/dev/null'"
+    $END IF
+END SUB
+
+' =============================================================================
+' MAKING CODE LAYERS
+' =============================================================================
+
+''
+' A layer name from a .DRAW.BAS path: the file name without .draw.bas.
+FUNCTION CLAY_layer_name$ (path AS STRING)
+    DIM f AS STRING
+    f = CLAY_file_name$(path)
+    IF CODEL_is_code_name%(f) THEN f = LEFT$(f, LEN(f) - 9)
+    IF LEN(f) = 0 THEN f = "Code"
+    CLAY_layer_name$ = f
+END FUNCTION
+
+''
+' Check path is a code layer; when it is not, the alert ([ADD TO SOURCE] [OK]):
+' ADD TO SOURCE patches the file and says yes. Returns its (patched) source,
+' "" = not a code layer.
+FUNCTION CLAY_validate$ (path AS STRING)
+    DIM src AS STRING, d AS CODEL_DIRECTIVES, m AS INTEGER, r AS INTEGER, fixed AS STRING
+    src = CLAY_read_file$(path)
+    IF LEN(src) = 0 THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "CODE LAYER", "Cannot read:" + CHR$(10) + path
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT FUNCTION
+    END IF
+    CODEL_parse src, d
+    m = CODEL_problems%(path, d) AND (CODEL_BAD_LAYER OR CODEL_BAD_OUTPUT) ' (any name opens; the picker / drop decide by name)
+    IF m = 0 THEN CLAY_validate$ = src: EXIT FUNCTION
+    POINTER_hide_for_dialog
+    r = DRAW_message_box_ex%("CODE LAYER", path + CHR$(10) + CODEL_problem_text$(m), MB_BTN_CUSTOM, MB_ICON_WARNING, "ADD TO SOURCE|OK")
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF r <> MB_RESULT_1 THEN EXIT FUNCTION
+    fixed = CODEL_add_to_source$(src)
+    IF NOT CLAY_write_file%(path, fixed) THEN
+        DRAW_alert "CODE LAYER", "Cannot write:" + CHR$(10) + path
+        EXIT FUNCTION
+    END IF
+    STATUS_flash "CODE LAYER: ADDED TO " + CLAY_file_name$(path)
+    CLAY_validate$ = fixed
+END FUNCTION
+
+''
+' A new code layer on the .DRAW.BAS at path, above the current layer, queued for
+' its first render. Returns its slot (0 = not added: invalid, refused, no room).
+FUNCTION CLAY_add_layer% (path AS STRING)
+    DIM src AS STRING, li AS INTEGER, p AS STRING, before AS STRING
+    p = CLAY_abs$(path)
+    src = CLAY_validate$(p)
+    IF LEN(src) = 0 THEN EXIT FUNCTION
+    HISTORY_begin_group
+    li = LAYERS_new%
+    IF li < 1 THEN HISTORY_end_group: STATUS_flash "CODE LAYER: NO ROOM FOR ANOTHER LAYER": EXIT FUNCTION
+    LAYERS(li).label = CLAY_layer_name$(p)
+    before = CLAY_state$(li)
+    IF CLAY_make%(li, p, src) = 0 THEN
+        HISTORY_end_group
+        STATUS_flash "CODE LAYER: TOO MANY CODE LAYERS (" + _TRIM$(STR$(CLAY_MAX)) + ")"
+        EXIT FUNCTION
+    END IF
+    CLAY_record li, before, "Code Layer"
+    HISTORY_end_group
+    CLAY_trust_add CODEL_hash$(src) ' (the user picked it)
+    CLAY_refresh li, -1
+    GUI_NEEDS_REDRAW% = TRUE
+    CLAY_add_layer% = li
+END FUNCTION
+
+''
+' File > Open / the command line on a .DRAW.BAS: a new document ('$DRAW:SIZE, else
+' the NEW IMAGE default size) holding the code layer. TRUE when opened.
+FUNCTION CLAY_open_document% (path AS STRING)
+    DIM src AS STRING, d AS CODEL_DIRECTIVES, w AS LONG, h AS LONG, p AS STRING
+    p = CLAY_abs$(path)
+    src = CLAY_read_file$(p)
+    CODEL_parse src, d
+    w = d.sizeW: h = d.sizeH
+    IF w < 1 _ORELSE h < 1 THEN w = CFG.DEFAULT_CANVAS_SIZE_W%: h = CFG.DEFAULT_CANVAS_SIZE_H%
+    w = _MIN(w, 16384): h = _MIN(h, 16384)
+    DRW_create_canvas_at_size CINT(w), CINT(h)
+    IF CLAY_add_layer%(p) = 0 THEN EXIT FUNCTION
+    HISTORY_clear ' (the document starts with its code layer: not an undo step - like a TEXTMODE preset's layer)
+    CLAY_open_document% = -1
+END FUNCTION
+
+' =============================================================================
+' THE LAYER ROW'S BUTTON
+' =============================================================================
+
+''
+' A copy of img turned q quarter turns clockwise.
+FUNCTION CLAY_rot_image& (img AS LONG, q AS INTEGER)
+    DIM w AS LONG, h AS LONG, o AS LONG, x AS LONG, y AS LONG, c AS _UNSIGNED LONG
+    DIM oldS AS LONG, oldD AS LONG
+    IF img >= -1 THEN EXIT FUNCTION
+    w = _WIDTH(img): h = _HEIGHT(img)
+    IF q AND 1 THEN o = _NEWIMAGE(h, w, 32) ELSE o = _NEWIMAGE(w, h, 32)
+    oldS = _SOURCE: oldD = _DEST
+    _SOURCE img: _DEST o
+    _DONTBLEND o
+    FOR y = 0 TO h - 1
+        FOR x = 0 TO w - 1
+            c = POINT(x, y)
+            SELECT CASE q AND 3
+                CASE 0: PSET (x, y), c
+                CASE 1: PSET (h - 1 - y, x), c
+                CASE 2: PSET (w - 1 - x, h - 1 - y), c
+                CASE 3: PSET (y, w - 1 - x), c
+            END SELECT
+        NEXT x
+    NEXT y
+    _BLEND o
+    _SOURCE oldS: _DEST oldD
+    CLAY_rot_image& = o
+END FUNCTION
+
+''
+' Load the three button pictures (the theme's, else DEFAULT's) and their turns.
+SUB CLAY_load_icons (themeDir AS STRING)
+    DIM s AS INTEGER, q AS INTEGER, nm AS STRING, f AS STRING, baseImg AS LONG
+    CLAY_free_icons
+    FOR s = 0 TO 2
+        SELECT CASE s
+            CASE CLAY_ST_NOCACHE: nm = "layer-code-nocache.png"
+            CASE CLAY_ST_OK: nm = "layer-code-refresh.png"
+            CASE ELSE: nm = "layer-code-error.png"
+        END SELECT
+        f = themeDir + "IMAGES/LAYERS/" + nm
+        IF NOT _FILEEXISTS(f) THEN f = "ASSETS/THEMES/DEFAULT/IMAGES/LAYERS/" + nm
+        baseImg = 0
+        IF _FILEEXISTS(f) THEN baseImg = _LOADIMAGE(f, 32)
+        IF baseImg < -1 THEN
+            CLAY_ICON(s, 0) = baseImg
+            FOR q = 1 TO 3: CLAY_ICON(s, q) = CLAY_rot_image&(baseImg, q): NEXT q
+        END IF
+    NEXT s
+END SUB
+
+SUB CLAY_free_icons ()
+    DIM s AS INTEGER, q AS INTEGER
+    FOR s = 0 TO 2
+        FOR q = 0 TO 3
+            IF CLAY_ICON(s, q) < -1 THEN _FREEIMAGE CLAY_ICON(s, q)
+            CLAY_ICON(s, q) = 0
+        NEXT q
+    NEXT s
+END SUB
+
+''
+' Draw slot's code button on dest with its box's top left at (x, y) (8 x 9):
+' its state's picture, turning while it is busy.
+SUB CLAY_draw_button (slot AS INTEGER, dest AS LONG, x AS INTEGER, y AS INTEGER)
+    DIM k AS INTEGER, s AS INTEGER, q AS INTEGER, ic AS LONG, w AS INTEGER, h AS INTEGER
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    s = CLAY(k).state
+    IF s < 0 _ORELSE s > 2 THEN s = CLAY_ST_NOCACHE
+    IF CLAY_busy%(k) THEN q = CLAY_JOB.spin
+    ic = CLAY_ICON(s, q)
+    IF ic >= -1 THEN
+        LINE (x, y)-(x + 7, y + 8), _RGB32(255, 160, 0), B ' (no picture: a box)
+        EXIT SUB
+    END IF
+    w = _WIDTH(ic): h = _HEIGHT(ic)
+    ' turned 9 x 8 pictures keep the 8 x 9 box's centre
+    _PUTIMAGE (x + (8 - w) \ 2, y + (9 - h) \ 2), ic, dest
+END SUB
+
+''
+' TRUE when (localX, rowY) - un-indented panel x, y within the row's 20 px line -
+' is on a code layer's button.
+FUNCTION CLAY_button_hit% (slot AS INTEGER, localX AS INTEGER, rowY AS INTEGER, panelW AS INTEGER)
+    IF panelW < 80 _ORELSE NOT CLAY_is_code%(slot) THEN EXIT FUNCTION
+    IF localX < panelW - CLAY_BTN_RIGHT - 9 _ORELSE localX > panelW - CLAY_BTN_RIGHT THEN EXIT FUNCTION
+    IF rowY < 10 _ORELSE rowY > 20 THEN EXIT FUNCTION
+    CLAY_button_hit% = -1
+END FUNCTION
+
+''
+' The button's tooltip (two lines, LF between).
+FUNCTION CLAY_button_tip$ (slot AS INTEGER)
+    DIM k AS INTEGER, f AS STRING
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT FUNCTION
+    f = CLAY_file_name$(CLAY_PATH(k))
+    IF CLAY_busy%(k) THEN
+        CLAY_button_tip$ = "Code layer: rendering " + f + "..." + CHR$(10) + "Click: start over (recompile + render)"
+    ELSEIF CLAY(k).state = CLAY_ST_ERROR THEN
+        CLAY_button_tip$ = "Code layer failed: " + CLAY_ERR(k) + CHR$(10) + "Click: recompile + render " + f
+    ELSEIF CLAY(k).state = CLAY_ST_OK THEN
+        CLAY_button_tip$ = "Code layer: " + f + CHR$(10) + "Click: recompile + refresh the cache"
+    ELSE
+        CLAY_button_tip$ = "Code layer: no cache yet (" + f + ")" + CHR$(10) + "Click: compile + render"
+    END IF
+END FUNCTION
+
+''
+' The button clicked: whatever its state, recompile + refresh (PLANS/CODE-LAYER.md).
+' A job already running for this layer is stopped and started over.
+SUB CLAY_button_click (slot AS INTEGER)
+    IF NOT CLAY_is_code%(slot) THEN EXIT SUB
+    IF NOT CLAY_may_run%(CLAY_of%(slot)) THEN
+        IF NOT CLAY_ask_trust% THEN EXIT SUB
+    END IF
+    IF CLAY_JOB.state <> CLAY_JS_IDLE _ANDALSO CLAY_JOB.layerId = LAYERS(slot).historyId& THEN
+        CLAY_job_kill
+        CLAY_JOB.state = CLAY_JS_IDLE
+    END IF
+    CLAY_refresh slot, -1
+    SOUND_play SND_LAYER_OP
+END SUB
+
+' =============================================================================
+' ACTIONS (GUI/COMMAND.BM, the layer menu, the layer's right-click menu)
+' =============================================================================
+
+''
+' The directives of entry k's source (as last read).
+SUB CLAY_directives (k AS INTEGER, d AS CODEL_DIRECTIVES)
+    DIM src AS STRING
+    IF k >= 1 _ANDALSO k <= CLAY_N THEN src = CLAY_SRC(k)
+    IF LEN(src) = 0 _ANDALSO k >= 1 _ANDALSO k <= CLAY_N THEN src = CLAY_read_file$(CLAY_PATH(k))
+    CODEL_parse src, d
+END SUB
+
+''
+' TRUE when entry k's source goes into the .draw: the file's '$DRAW:EMBED, else
+' Settings > CODE; the layer's own EMBED SOURCE unless the file DENYs overrides.
+FUNCTION CLAY_embed_on% (k AS INTEGER)
+    DIM d AS CODEL_DIRECTIVES, rules AS INTEGER, kb AS LONG, tg AS INTEGER, n AS LONG
+    IF k < 1 _ORELSE k > CLAY_N THEN EXIT FUNCTION
+    CLAY_directives k, d
+    IF d.embedSet THEN
+        rules = d.embed: kb = d.embedKB
+    ELSE
+        rules = CFG.CODE_EMBED%
+        IF CFG.CODE_EMBED_SIZE% THEN rules = rules OR CODEL_EM_SIZE
+        IF CFG.CODE_EMBED_NETWORK% THEN rules = rules OR CODEL_EM_NETWORK
+        kb = CFG.CODE_EMBED_KB&
+    END IF
+    tg = CLAY(k).embedTgl
+    IF d.overrides = CODEL_OVR_DENY THEN tg = CLAY_EMB_FOLLOW
+    n = LEN(CLAY_SRC(k))
+    CLAY_embed_on% = CODEL_should_embed%(rules, kb, n, CLAY_is_network%(CLAY_PATH(k)), tg)
+END FUNCTION
+
+''
+' The layer a code layer action is for: the right-clicked row (ctx), else the current layer.
+FUNCTION CLAY_target% (ctx AS INTEGER)
+    IF ctx > 0 _ANDALSO CLAY_is_code%(ctx) THEN CLAY_target% = ctx: EXIT FUNCTION
+    IF CLAY_is_code%(CURRENT_LAYER%) THEN CLAY_target% = CURRENT_LAYER%
+END FUNCTION
+
+''
+' Run a CLAY_ACT_* (ctx = the right-clicked layer, 0 = the current layer).
+SUB CLAY_action (act AS INTEGER, ctx AS INTEGER)
+    DIM slot AS INTEGER, k AS INTEGER, before AS STRING, d AS CODEL_DIRECTIVES
+    IF act = CLAY_ACT_NEW THEN CLAY_new_from_picker: EXIT SUB
+    slot = CLAY_target%(ctx)
+    IF slot = 0 THEN STATUS_flash "NOT A CODE LAYER": EXIT SUB
+    k = CLAY_of%(slot)
+    SELECT CASE act
+        CASE CLAY_ACT_EDIT: CLAY_edit_source slot
+        CASE CLAY_ACT_REFRESH: CLAY_button_click slot
+        CASE CLAY_ACT_EMBED
+            CLAY_directives k, d
+            IF d.overrides = CODEL_OVR_DENY THEN STATUS_flash "EMBED SOURCE: THE FILE SAYS '$DRAW:OVERRIDES DENY": EXIT SUB
+            before = CLAY_state$(slot)
+            IF CLAY_embed_on%(k) THEN CLAY(k).embedTgl = CLAY_EMB_OFF ELSE CLAY(k).embedTgl = CLAY_EMB_ON
+            CLAY_record slot, before, "Embed Source"
+            STATUS_flash "EMBED SOURCE: " + _IIF(CLAY_embed_on%(k), "ON", "OFF") + " - " + RTRIM$(LAYERS(slot).label$)
+        CASE CLAY_ACT_LOG: CLAY_show_log slot
+        CASE CLAY_ACT_RASTERIZE: CLAY_rasterize slot
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' Menu item state: enabled (a code layer for the layer actions) / checked (EMBED SOURCE).
+FUNCTION CLAY_menu_enabled% (act AS INTEGER)
+    IF act = CLAY_ACT_NEW THEN CLAY_menu_enabled% = -1: EXIT FUNCTION
+    CLAY_menu_enabled% = (CLAY_target%(0) <> 0)
+END FUNCTION
+
+FUNCTION CLAY_menu_checked% (act AS INTEGER)
+    IF act <> CLAY_ACT_EMBED THEN EXIT FUNCTION
+    CLAY_menu_checked% = CLAY_embed_on%(CLAY_of%(CLAY_target%(0)))
+END FUNCTION
+
+''
+' Layer > NEW CODE LAYER...: pick a .DRAW.BAS. A name that is not there yet is made
+' from the template (ASSETS/CODE/NEW-CODE-LAYER.draw.bas) and opened for editing.
+SUB CLAY_new_from_picker ()
+    STATIC lastDir AS STRING
+    DIM f AS STRING, t AS STRING, made AS INTEGER
+    IF LEN(lastDir) = 0 THEN
+        lastDir = _STARTDIR$ + PATHS_sep$ + "SAMPLES" + PATHS_sep$ + "CODE-LAYERS"
+        IF NOT _DIREXISTS(lastDir) THEN lastDir = _STARTDIR$
+    END IF
+    f = DRAW_open_file$("NEW CODE LAYER", lastDir, "Code Layers|*.draw.bas|QB64 Source|*.bas|All Files|*.*", 0)
+    MOUSE_cleanup_after_dialog TRUE
+    IF LEN(f) = 0 THEN EXIT SUB
+    lastDir = CLAY_dir$(f)
+    IF NOT _FILEEXISTS(f) THEN
+        IF NOT CODEL_is_code_name%(f) THEN f = f + ".draw.bas"
+        t = CLAY_read_file$(_STARTDIR$ + PATHS_sep$ + "ASSETS" + PATHS_sep$ + "CODE" + PATHS_sep$ + "NEW-CODE-LAYER.draw.bas")
+        IF LEN(t) = 0 THEN t = CODEL_add_to_source$("")
+        IF NOT CLAY_write_file%(f, t) THEN DRAW_alert "NEW CODE LAYER", "Cannot write:" + CHR$(10) + f: EXIT SUB
+        made = -1
+    END IF
+    IF CLAY_add_layer%(f) > 0 THEN
+        SOUND_play SND_NEW_LAYER
+        IF made THEN CLAY_edit_source CURRENT_LAYER%
+    END IF
+END SUB
+
+''
+' EDIT SOURCE: the .DRAW.BAS in Settings > CODE's editor (else the OS opener). A
+' source known only from the .draw (its file gone) is written back first.
+SUB CLAY_edit_source (slot AS INTEGER)
+    DIM k AS INTEGER, p AS STRING, cmd AS STRING, q AS STRING, ed AS STRING, js AS INTEGER
+    DIM orig AS STRING, dr AS STRING
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    p = CLAY_PATH(k)
+    IF NOT _FILEEXISTS(p) THEN
+        ' The file is gone: write the embedded copy back out - never over a file with
+        ' other text, never again over a copy written before (it has the edits since:
+        ' the recovery list), never in the cache (Rick 2026-12-14). Its folder if it is
+        ' still there, else beside the .draw, else <data>/CODE-LAYERS/RECOVERED.
+        orig = p
+        p = CLAY_recovered_for$(orig)
+        IF LEN(p) THEN
+            STATUS_flash "EDIT SOURCE: " + orig + " IS GONE - ITS COPY " + p
+        ELSE
+            IF LEN(CLAY_SRC(k)) = 0 THEN STATUS_flash "EDIT SOURCE: " + orig + " IS GONE AND NOT EMBEDDED": EXIT SUB
+            dr = CLAY_dir$(orig)
+            IF LEN(dr) = 0 _ORELSE NOT _DIREXISTS(dr) THEN
+                dr = ""
+                IF LEN(CURRENT_DRW_FILENAME$) THEN dr = CLAY_dir$(CLAY_abs$(CURRENT_DRW_FILENAME$))
+                IF LEN(dr) = 0 _ORELSE NOT _DIREXISTS(dr) THEN
+                    dr = PATHS_data$("CODE-LAYERS" + PATHS_sep$ + "RECOVERED" + PATHS_sep$)
+                    PATHS_ensure_dir dr
+                END IF
+            END IF
+            p = CLAY_free_name$(dr, CLAY_file_name$(orig), CLAY_SRC(k))
+            IF NOT _FILEEXISTS(p) THEN
+                IF NOT CLAY_write_file%(p, CLAY_SRC(k)) THEN STATUS_flash "EDIT SOURCE: CANNOT WRITE " + p: EXIT SUB
+            END IF
+            CLAY_recovered_add orig, p
+            STATUS_flash "EDIT SOURCE: THE EMBEDDED SOURCE WRITTEN TO " + p
+        END IF
+        CLAY_PATH(k) = p
+        CLAY(k).stamp = gj_file_stamp&&(p + CHR$(0))
+        CANVAS_DIRTY% = TRUE ' (the layer's source moved: a save keeps the new path - closing asks)
+    END IF
+    q = CHR$(34)
+    IF LEN(CFG.CODE_EDITOR) = 0 THEN ' the OS opener
+        $IF WIN THEN
+            SHELL _DONTWAIT _HIDE "start " + q + q + " " + q + p + q
+        $ELSEIF MAC THEN
+            SHELL _DONTWAIT "open " + q + p + q
+        $ELSE
+            SHELL _DONTWAIT "xdg-open " + q + p + q + " >/dev/null 2>&1"
+        $END IF
+        EXIT SUB
+    END IF
+    IF INSTR(CFG.CODE_EDITOR, "%f") THEN ' (a DRAW.cfg from before EDITOR / ENVIRONMENT / ARGUMENTS: one command, %f = the file)
+        cmd = AI_replace$(CFG.CODE_EDITOR, "%f", q + p + q)
+    ELSE
+        ed = CLAY_editor$
+        IF LEN(ed) = 0 THEN STATUS_flash "EDIT SOURCE: EDITOR NOT FOUND: " + CFG.CODE_EDITOR + " (SETTINGS > CODE)": EXIT SUB
+        CLAY_vars_build slot, ""
+        $IF WIN THEN
+            cmd = CLAY_env_prefix$(CFG.CODE_EDITOR_ENV) + q + ed + q + " " + AI_replace$(CLAY_subst$(CFG.CODE_EDITOR_ARGS), "%f", q + p + q)
+        $ELSE
+            cmd = CLAY_env_prefix$(CFG.CODE_EDITOR_ENV) + CLAY_shq$(ed) + " " + AI_replace$(CLAY_subst$(CFG.CODE_EDITOR_ARGS), "%f", q + p + q)
+        $END IF
+        ' (a job between its compile and its run still needs its own layer's vars)
+        IF CLAY_JOB.state <> CLAY_JS_IDLE THEN
+            js = HISTORY_find_layer_slot_by_id%(CLAY_JOB.layerId)
+            IF js > 0 THEN CLAY_vars_build js, CLAY_JOB_OUT
+        END IF
+    END IF
+    _LOGINFO "CLAY_edit_source: " + cmd
+    $IF WIN THEN
+        SHELL _DONTWAIT _HIDE "cmd /c " + q + "cd /d " + q + CLAY_dir$(p) + q + " && " + cmd + q
+    $ELSE
+        SHELL _DONTWAIT _HIDE "sh -c '" + AI_sh_sq$("cd " + CLAY_shq$(CLAY_dir$(p)) + "; " + cmd + " < /dev/null > /dev/null 2>&1") + "'"
+    $END IF
+END SUB
+
+''
+' SHOW COMPILE LOG: the last compile's whole output (progress lines and colour
+' codes taken out) in a scrolling text box.
+SUB CLAY_show_log (slot AS INTEGER)
+    DIM k AS INTEGER, ln(0) AS STRING, n AS LONG, i AS LONG, t AS STRING, o AS STRING
+    DIM e AS LONG, j AS LONG, inRun AS INTEGER
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    n = CODEL_split%(CLAY_LOG(k), ln())
+    FOR i = 1 TO n
+        t = ln(i)
+        DO WHILE INSTR(t, CHR$(27) + "[")
+            e = INSTR(t, CHR$(27) + "[")
+            j = e + 2
+            DO WHILE j <= LEN(t) _ANDALSO INSTR("0123456789;", MID$(t, j, 1)) > 0: j = j + 1: LOOP
+            t = LEFT$(t, e - 1) + MID$(t, j + 1)
+        LOOP
+        IF t = CLAY_LOG_RUN_MARK THEN inRun = TRUE
+        IF inRun = 0 _ANDALSO LEFT$(_TRIM$(t), 1) = "[" THEN _CONTINUE ' a compiler progress line
+        IF LEN(_TRIM$(t)) = 0 _ANDALSO RIGHT$(o, 2) = CHR$(10) + CHR$(10) THEN _CONTINUE
+        o = o + t + CHR$(10)
+    NEXT i
+    IF LEN(CLAY_ERR(k)) THEN o = "LAST FAILURE: " + CLAY_ERR(k) + CHR$(10) + CHR$(10) + o
+    IF LEN(_TRIM$(o)) = 0 THEN o = "(no compile yet)"
+    TXV_show "COMPILE LOG - " + RTRIM$(LAYERS(slot).label$), CLAY_PATH(k), o
+    MOUSE_cleanup_after_dialog TRUE
+END SUB
+
+''
+' RASTERIZE: the code layer becomes a plain image layer (its pixels stay). Undoable.
+SUB CLAY_rasterize (slot AS INTEGER)
+    DIM before AS STRING
+    IF NOT CLAY_is_code%(slot) THEN EXIT SUB
+    IF CLAY_JOB.state <> CLAY_JS_IDLE _ANDALSO CLAY_JOB.layerId = LAYERS(slot).historyId& THEN CLAY_job_kill: CLAY_JOB.state = CLAY_JS_IDLE
+    CLAY(CLAY_of%(slot)).queued = 0
+    before = CLAY_state$(slot)
+    LAYERS(slot).layerType% = LAYER_TYPE_IMAGE
+    CLAY_record slot, before, "Rasterize Code Layer"
+    STATUS_flash "RASTERIZED: " + RTRIM$(LAYERS(slot).label$)
+END SUB
+
+' =============================================================================
+' READ-ONLY: a code layer's pixels come from its program. Painting, moving and
+' pixel commands are refused until it is rasterized.
+' =============================================================================
+
+''
+' TRUE (and the status bar says why) when the current layer is a code layer.
+FUNCTION CLAY_refuse% (what AS STRING)
+    IF NOT CLAY_is_code%(CURRENT_LAYER%) THEN EXIT FUNCTION
+    STATUS_flash what + ": '" + RTRIM$(LAYERS(CURRENT_LAYER%).label$) + "' IS A CODE LAYER - RASTERIZE TO PAINT (RIGHT-CLICK > RASTERIZE CODE LAYER)"
+    CLAY_refuse% = TRUE
+END FUNCTION
+
+''
+' CMD_execute_action, first: commands that would change a code layer's pixels
+' are refused. Effects still run when other (pixel) layers are selected too:
+' IMAGE_ADJ_collect_targets leaves code layers out. TRUE = refused.
+FUNCTION CLAY_cmd_filter% (act AS INTEGER)
+    DIM what AS STRING, i AS INTEGER, t AS INTEGER
+    IF NOT CLAY_is_code%(CURRENT_LAYER%) THEN EXIT FUNCTION
+    SELECT CASE act
+        CASE 315, 316: what = "FLIP"
+        CASE 304, 323: what = "CUT"
+        CASE 305, 312, 330: what = "PASTE"
+        CASE 308, 309: what = "CLEAR"
+        CASE 317, 318, 331, 333: what = "SCALE"
+        CASE 319, 320: what = "ROTATE"
+        CASE 324: what = "STROKE SELECTION"
+        CASE 325 TO 329: what = "TRANSFORM"
+        CASE 730: what = "CONVERT TO SYMBOL"
+        CASE ELSE
+            ' an image effect (never the other ids near them: Settings is 2100)
+            IF CMD_is_effect%(act) = 0 THEN EXIT FUNCTION
+            IF MULTI_SELECT_has_any% THEN
+                FOR i = 1 TO MAX_LAYERS
+                    IF MULTI_SELECT_LAYERS(i) _ANDALSO LAYERS(i).imgHandle& < -1 THEN
+                        t = LAYERS(i).layerType%
+                        IF t <> LAYER_TYPE_CLIP _ANDALSO t <> LAYER_TYPE_GROUP _ANDALSO t <> LAYER_TYPE_CODE THEN EXIT FUNCTION
+                    END IF
+                NEXT i
+            END IF
+            what = "EFFECTS"
+    END SELECT
+    CLAY_cmd_filter% = CLAY_refuse%(what)
+END FUNCTION
+
+' =============================================================================
+' .draw: the "drCd" chunk. The layer itself is saved as an image layer (an older
+' DRAW keeps its pixels); this chunk makes it a code layer again.
+'   MKL$(raw len) + _DEFLATE$(raw)
+'   raw = MKI$(version) + MKI$(n) + n x ( MKL$(historyId) + MKI$(state)
+'         + MKI$(embedTgl) + MKD$(ctime) + lp(hash) + lp(abs path)
+'         + lp(path relative to the .draw) + lp(source, "" = not embedded) + lp(error) )
+' =============================================================================
+
+''
+' target as a path relative to directory fromDir ("" when they share no root).
+FUNCTION CLAY_rel$ (target AS STRING, fromDir AS STRING)
+    DIM a AS STRING, b AS STRING, ta(0) AS STRING, fa(0) AS STRING, nt AS INTEGER, nf AS INTEGER
+    DIM i AS INTEGER, c AS INTEGER, r AS STRING, same AS INTEGER
+    a = CLAY_slashes$(target): b = CLAY_slashes$(fromDir)
+    IF RIGHT$(b, 1) = "/" THEN b = LEFT$(b, LEN(b) - 1)
+    nt = CLAY_split_path%(a, ta()): nf = CLAY_split_path%(b, fa())
+    DO WHILE c < nf _ANDALSO c < nt - 1
+        $IF WIN THEN
+            same = (LCASE$(ta(c + 1)) = LCASE$(fa(c + 1)))
+        $ELSE
+            same = (ta(c + 1) = fa(c + 1))
+        $END IF
+        IF NOT same THEN EXIT DO
+        c = c + 1
+    LOOP
+    IF c = 0 THEN EXIT FUNCTION
+    $IF WIN THEN
+        IF c = 1 _ANDALSO RIGHT$(ta(1), 1) = ":" THEN ' only the drive in common
+            IF nf > 1 THEN EXIT FUNCTION
+        END IF
+    $END IF
+    FOR i = c + 1 TO nf: r = r + ".." + PATHS_sep$: NEXT i
+    FOR i = c + 1 TO nt
+        r = r + ta(i)
+        IF i < nt THEN r = r + PATHS_sep$
+    NEXT i
+    CLAY_rel$ = r
+END FUNCTION
+
+FUNCTION CLAY_slashes$ (p AS STRING)
+    DIM s AS STRING, i AS LONG
+    s = p
+    FOR i = 1 TO LEN(s)
+        IF MID$(s, i, 1) = "\" THEN MID$(s, i, 1) = "/"
+    NEXT i
+    CLAY_slashes$ = s
+END FUNCTION
+
+FUNCTION CLAY_split_path% (p AS STRING, parts() AS STRING)
+    DIM n AS INTEGER, i AS LONG, j AS LONG
+    REDIM parts(0) AS STRING
+    i = 1
+    DO WHILE i <= LEN(p)
+        j = INSTR(i, p, "/")
+        IF j = 0 THEN j = LEN(p) + 1
+        IF j > i THEN n = n + 1: REDIM _PRESERVE parts(n) AS STRING: parts(n) = MID$(p, i, j - i)
+        i = j + 1
+    LOOP
+    CLAY_split_path% = n
+END FUNCTION
+
+''
+' The drCd chunk for the layers the .draw at drawPath holds ("" = no code layers).
+FUNCTION CLAY_chunk$ (drawPath AS STRING)
+    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, s AS STRING, src AS STRING, emb AS STRING
+    FOR i = 1 TO MAX_LAYERS
+        IF CLAY_is_code%(i) _ANDALSO DRW_saves%(i) THEN
+            k = CLAY_of%(i)
+            src = CLAY_read_file$(CLAY_PATH(k))
+            IF LEN(src) THEN CLAY_SRC(k) = src ' (what is embedded is what is on disk now)
+            emb = ""
+            IF CLAY_embed_on%(k) THEN emb = CLAY_SRC(k)
+            s = s + MKL$(CLAY(k).layerId) + MKI$(CLAY(k).state) + MKI$(CLAY(k).embedTgl) + MKD$(CLAY(k).ctime)
+            s = s + CLAY_lp$(CODEL_hash$(CLAY_SRC(k))) + CLAY_lp$(CLAY_PATH(k)) + CLAY_lp$(CLAY_rel$(CLAY_PATH(k), CLAY_dir$(CLAY_abs$(drawPath))))
+            s = s + CLAY_lp$(emb) + CLAY_lp$(CLAY_ERR(k))
+            IF CLAY_DOC_TRUST THEN CLAY_trust_add CODEL_hash$(CLAY_SRC(k)) ' (saved on this machine)
+            n = n + 1
+        END IF
+    NEXT i
+    IF n = 0 THEN EXIT FUNCTION
+    s = MKI$(1) + MKI$(n) + s
+    CLAY_chunk$ = MKL$(LEN(s)) + _DEFLATE$(s, 9)
+END FUNCTION
+
+''
+' Loading: the layers named in drCd become code layers again. The source is the
+' saved path, else the path relative to the .draw, else the embedded copy (then
+' the path stays as saved: EDIT SOURCE writes it back out).
+SUB CLAY_read_chunk (blob AS STRING, drawPath AS STRING)
+    DIM s AS STRING, p AS LONG, n AS INTEGER, i AS INTEGER, id AS LONG, slot AS INTEGER, k AS INTEGER
+    DIM st AS INTEGER, tg AS INTEGER, ct AS DOUBLE, h AS STRING, ab AS STRING, rl AS STRING, emb AS STRING, er AS STRING
+    DIM pth AS STRING, src AS STRING
+    IF LEN(blob) < 8 THEN EXIT SUB
+    s = _INFLATE$(MID$(blob, 5), CVL(LEFT$(blob, 4)))
+    IF LEN(s) < 4 THEN EXIT SUB
+    IF CVI(MID$(s, 1, 2)) < 1 THEN EXIT SUB
+    n = CVI(MID$(s, 3, 2)): p = 5
+    FOR i = 1 TO n
+        IF p + 15 > LEN(s) THEN EXIT SUB
+        id = CVL(MID$(s, p, 4)): st = CVI(MID$(s, p + 4, 2)): tg = CVI(MID$(s, p + 6, 2)): ct = CVD(MID$(s, p + 8, 8))
+        p = p + 16
+        h = CLAY_lp_get$(s, p): ab = CLAY_lp_get$(s, p): rl = CLAY_lp_get$(s, p): emb = CLAY_lp_get$(s, p): er = CLAY_lp_get$(s, p)
+        slot = HISTORY_find_layer_slot_by_id%(id)
+        IF slot > 0 THEN
+            pth = ab
+            IF NOT _FILEEXISTS(pth) _ANDALSO LEN(rl) THEN
+                rl = CLAY_dir$(CLAY_abs$(drawPath)) + rl
+                IF _FILEEXISTS(rl) THEN
+                    pth = rl
+                ELSEIF NOT _DIREXISTS(CLAY_dir$(ab)) _ANDALSO _DIREXISTS(CLAY_dir$(rl)) THEN
+                    pth = rl ' (the folder moved with the .draw: EDIT SOURCE writes it back there)
+                END IF
+            END IF
+            ' gone with its folder: a copy EDIT SOURCE wrote back out before has the edits since
+            IF NOT _FILEEXISTS(pth) THEN
+                rl = CLAY_recovered_for$(ab)
+                IF LEN(rl) THEN pth = rl
+            END IF
+            src = CLAY_read_file$(pth)
+            IF LEN(src) = 0 THEN src = emb
+            k = CLAY_make%(slot, pth, src)
+            IF k THEN
+                CLAY(k).state = st: CLAY(k).embedTgl = tg: CLAY(k).ctime = ct
+                CLAY(k).srcHash = h
+                CLAY_ERR(k) = er
+                IF _FILEEXISTS(pth) THEN CLAY(k).stamp = gj_file_stamp&&(pth + CHR$(0))
+                CLAY_DOC_TRUST = 0: CLAY_LOADED_PENDING = 3 ' (CLAY_load_check decides, once the document has drawn)
+            END IF
+        END IF
+    NEXT i
+END SUB
+
+' =============================================================================
+' TRUST
+' =============================================================================
+
+FUNCTION CLAY_trust_file$ ()
+    CLAY_trust_file$ = PATHS_data$("CODE-LAYERS" + PATHS_sep$ + "TRUSTED.txt")
+END FUNCTION
+
+SUB CLAY_trust_load ()
+    DIM t AS STRING, i AS LONG
+    IF CLAY_TRUST_READ THEN EXIT SUB
+    CLAY_TRUST_READ = -1
+    t = CLAY_read_file$(CLAY_trust_file$)
+    FOR i = 1 TO LEN(t)
+        IF MID$(t, i, 1) = CHR$(13) THEN MID$(t, i, 1) = CHR$(10)
+    NEXT i
+    CLAY_TRUST_LIST = CHR$(10) + LCASE$(t) + CHR$(10)
+END SUB
+
+FUNCTION CLAY_trusted% (h AS STRING)
+    IF LEN(h) <> 32 THEN EXIT FUNCTION
+    CLAY_trust_load
+    CLAY_trusted% = (INSTR(CLAY_TRUST_LIST, CHR$(10) + LCASE$(h) + CHR$(10)) > 0)
+END FUNCTION
+
+SUB CLAY_trust_add (h AS STRING)
+    DIM fh AS INTEGER
+    IF LEN(h) <> 32 _ORELSE CLAY_trusted%(h) THEN EXIT SUB
+    CLAY_TRUST_LIST = CLAY_TRUST_LIST + LCASE$(h) + CHR$(10)
+    PATHS_ensure_dir PATHS_data$("CODE-LAYERS" + PATHS_sep$)
+    fh = FREEFILE
+    OPEN CLAY_trust_file$ FOR APPEND AS #fh
+    PRINT #fh, LCASE$(h)
+    CLOSE #fh
+END SUB
+
+''
+' The recovery list, <data>/CODE-LAYERS/RECOVERED.txt: a line for each source EDIT
+' SOURCE wrote back out from its embedded copy - the path it was saved at, a TAB,
+' where it was written.
+FUNCTION CLAY_recover_list$ ()
+    CLAY_recover_list$ = PATHS_data$("CODE-LAYERS" + PATHS_sep$ + "RECOVERED.txt")
+END FUNCTION
+
+''
+' Where the source saved at orig was written back out ("" = never, or that file is
+' gone too).
+FUNCTION CLAY_recovered_for$ (orig AS STRING)
+    DIM ln(0) AS STRING, n AS LONG, i AS LONG, t AS LONG, r AS STRING
+    IF LEN(orig) = 0 THEN EXIT FUNCTION
+    n = CODEL_split%(CLAY_read_file$(CLAY_recover_list$), ln())
+    FOR i = 1 TO n
+        t = INSTR(ln(i), CHR$(9))
+        IF t > 1 THEN
+            IF LEFT$(ln(i), t - 1) = orig THEN r = MID$(ln(i), t + 1) ' (the last line for it)
+        END IF
+    NEXT i
+    IF RIGHT$(r, 1) = CHR$(13) THEN r = LEFT$(r, LEN(r) - 1)
+    IF LEN(r) _ANDALSO _FILEEXISTS(r) THEN CLAY_recovered_for$ = r
+END FUNCTION
+
+''
+' Note that the source saved at orig now lives at p (replaces its old line).
+SUB CLAY_recovered_add (orig AS STRING, p AS STRING)
+    DIM ln(0) AS STRING, n AS LONG, i AS LONG, s AS STRING
+    n = CODEL_split%(CLAY_read_file$(CLAY_recover_list$), ln())
+    FOR i = 1 TO n
+        IF LEN(ln(i)) _ANDALSO LEFT$(ln(i), LEN(orig) + 1) <> orig + CHR$(9) THEN s = s + ln(i) + CHR$(10)
+    NEXT i
+    s = s + orig + CHR$(9) + p + CHR$(10)
+    PATHS_ensure_dir PATHS_data$("CODE-LAYERS" + PATHS_sep$)
+    IF NOT CLAY_write_file%(CLAY_recover_list$, s) THEN _LOGWARN "CLAY_recovered_add: cannot write " + CLAY_recover_list$
+END SUB
+
+''
+' A path in folder dr for file name nm that is no other file: nm, else NAME-2.DRAW.BAS,
+' NAME-3... A file that holds exactly src is this source: it is used as it is.
+FUNCTION CLAY_free_name$ (dr AS STRING, nm AS STRING, src AS STRING)
+    DIM p AS STRING, stem AS STRING, ext AS STRING, i AS INTEGER
+    stem = nm: ext = ""
+    IF UCASE$(RIGHT$(nm, 9)) = ".DRAW.BAS" THEN stem = LEFT$(nm, LEN(nm) - 9): ext = RIGHT$(nm, 9)
+    p = dr + nm
+    FOR i = 2 TO 999
+        IF NOT _FILEEXISTS(p) THEN EXIT FOR
+        IF CLAY_read_file$(p) = src THEN EXIT FOR
+        p = dr + stem + "-" + _TRIM$(STR$(i)) + ext
+    NEXT i
+    CLAY_free_name$ = p
+END FUNCTION
+
+''
+' May entry k's program run without asking? The document is trusted, or its
+' source as it is now is.
+FUNCTION CLAY_may_run% (k AS INTEGER)
+    IF k < 1 _ORELSE k > CLAY_N THEN EXIT FUNCTION
+    IF CLAY_DOC_TRUST THEN CLAY_may_run% = -1: EXIT FUNCTION
+    CLAY_may_run% = CLAY_trusted%(CODEL_hash$(CLAY_src_now$(k)))
+END FUNCTION
+
+''
+' Entry k's source as it is now: the file, else the copy from the .draw.
+FUNCTION CLAY_src_now$ (k AS INTEGER)
+    DIM s AS STRING
+    s = CLAY_read_file$(CLAY_PATH(k))
+    IF LEN(s) = 0 THEN s = CLAY_SRC(k)
+    CLAY_src_now$ = s
+END FUNCTION
+
+''
+' The document's code layers that may not run yet: their count (names in nm).
+FUNCTION CLAY_untrusted% (nm AS STRING)
+    DIM i AS INTEGER, slot AS INTEGER, n AS INTEGER
+    nm = ""
+    FOR i = 1 TO CLAY_N
+        IF CLAY(i).layerId <> 0 THEN
+            slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
+            IF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
+                IF NOT CLAY_trusted%(CODEL_hash$(CLAY_src_now$(i))) THEN
+                    n = n + 1
+                    IF n <= 8 THEN nm = nm + CHR$(10) + "  " + CLAY_file_name$(CLAY_PATH(i))
+                END IF
+            END IF
+        END IF
+    NEXT i
+    IF n > 8 THEN nm = nm + CHR$(10) + "  ..."
+    CLAY_untrusted% = n
+END FUNCTION
+
+''
+' Ask whether this document's code layers may run. RUN trusts their sources.
+' No dialog in a batch run or headless (= NOT NOW).
+FUNCTION CLAY_ask_trust% ()
+    DIM n AS INTEGER, nm AS STRING, r AS INTEGER, i AS INTEGER
+    n = CLAY_untrusted%(nm)
+    IF n = 0 THEN CLAY_DOC_TRUST = -1: CLAY_ask_trust% = -1: EXIT FUNCTION
+    IF BATCH_pending% _ORELSE LEN(ENVIRON$("DRAW_HEADLESS")) THEN EXIT FUNCTION
+    r = DRAW_message_box_ex%("CODE LAYERS", _
+        "This file contains" + STR$(n) + _IIF(n = 1, " code layer that has", " code layers that have") + " not run on this computer:" + CHR$(10) + nm + CHR$(10) + CHR$(10) + _
+        "A code layer is a program: run it only if you trust where it came from. Not now keeps the pictures they were saved with.", _
+        MB_BTN_CUSTOM, MB_ICON_WARNING, "RUN|NOT NOW")
+    MOUSE_cleanup_after_dialog FALSE
+    IF r <> MB_RESULT_1 THEN STATUS_flash "CODE LAYERS NOT RUN - CLICK A LAYER'S CODE BUTTON TO RUN IT": EXIT FUNCTION
+    FOR i = 1 TO CLAY_N
+        IF CLAY(i).layerId <> 0 THEN CLAY_trust_add CODEL_hash$(CLAY_src_now$(i))
+    NEXT i
+    CLAY_DOC_TRUST = -1
+    CLAY_ask_trust% = -1
+END FUNCTION
+
+''
+' (CLAY_tick, the frame after a .draw with code layers loaded.) Ask if any is not
+' trusted; then refresh those whose source changed since the .draw was saved
+' (or that never rendered) - the rest keep their saved pixels.
+SUB CLAY_load_check ()
+    DIM i AS INTEGER, slot AS INTEGER, s AS STRING
+    IF NOT CLAY_ask_trust% THEN EXIT SUB
+    FOR i = 1 TO CLAY_N
+        IF CLAY(i).layerId <> 0 THEN
+            slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
+            IF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
+                s = CLAY_src_now$(i)
+                IF CLAY(i).state <> CLAY_ST_OK _ORELSE CODEL_hash$(s) <> CLAY(i).srcHash THEN CLAY_refresh slot, 0
+            END IF
+        END IF
+    NEXT i
+END SUB
+
+' =============================================================================
+' REFRESH SCHEDULING (CLAY_tick, about once a second): AUTO re-renders a code
+' layer when its source file changes, EVERY n s re-runs it, MANUAL only on a
+' click. A file's '$DRAW:REFRESH beats Settings > CODE. Nothing here wakes the
+' render unless a layer is queued (an idle DRAW stays idle).
+' =============================================================================
+SUB CLAY_schedule ()
+    STATIC lastT AS DOUBLE
+    DIM i AS INTEGER, slot AS INTEGER, d AS CODEL_DIRECTIVES, mode AS INTEGER, secs AS LONG
+    DIM st AS _INTEGER64, s AS STRING
+    DIM resized AS INTEGER
+    IF CLAY_N = 0 _ORELSE CLAY_FINISHING THEN EXIT SUB
+    IF CLAY_since#(lastT) < 1 THEN EXIT SUB
+    lastT = TIMER
+    ' the canvas changed size (Image > Canvas Size, Crop, Scale, an undo of one): every
+    ' code layer draws again at the new size
+    IF CLAY_SIZE_W <> SCRN.canvasW _ORELSE CLAY_SIZE_H <> SCRN.canvasH THEN
+        resized = (CLAY_SIZE_W <> 0)
+        CLAY_SIZE_W = SCRN.canvasW: CLAY_SIZE_H = SCRN.canvasH
+    END IF
+    FOR i = 1 TO CLAY_N
+        IF CLAY(i).layerId <> 0 _ANDALSO NOT CLAY_busy%(i) THEN
+            slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
+            IF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
+                CLAY_directives i, d
+                IF d.refreshSet THEN
+                    mode = d.refresh: secs = d.refreshSecs
+                ELSE
+                    mode = CFG.CODE_REFRESH%: secs = CFG.CODE_REFRESH_SECS%
+                END IF
+                IF secs < 1 THEN secs = 1
+                IF resized THEN mode = -1
+                SELECT CASE mode
+                    CASE -1
+                        IF CLAY_may_run%(i) THEN CLAY_refresh slot, 0
+                    CASE CODEL_RF_AUTO
+                        st = gj_file_stamp&&(CLAY_PATH(i) + CHR$(0))
+                        IF st <> 0 _ANDALSO st <> CLAY(i).stamp THEN
+                            CLAY(i).stamp = st
+                            s = CLAY_read_file$(CLAY_PATH(i))
+                            ' (touched but the same source: nothing to do)
+                            IF LEN(s) _ANDALSO (CODEL_hash$(s) <> CLAY(i).srcHash _ORELSE CLAY(i).state <> CLAY_ST_OK) THEN
+                                IF CLAY_may_run%(i) THEN CLAY_refresh slot, 0
+                            END IF
+                        END IF
+                    CASE CODEL_RF_EVERY
+                        IF LAYERS(slot).visible% _ANDALSO CLAY_since#(CLAY(i).lastRun) >= secs THEN
+                            IF CLAY_may_run%(i) THEN CLAY_refresh slot, 0
+                        END IF
+                END SELECT
+            END IF
+        END IF
+    NEXT i
+END SUB
+
+''
+' What a VAR holds (Settings > CODE's VARS reference; PLANS/CODE-LAYER.md).
+FUNCTION CLAY_var_desc$ (nm AS STRING)
+    DIM d AS STRING
+    SELECT CASE nm
+        CASE "OUTPUT": d = "the PNG to write (RGBA, canvas size)"
+        CASE "S_FQPN": d = "the .DRAW.BAS, full path"
+        CASE "S_PN": d = "the .DRAW.BAS's folder"
+        CASE "S_FN": d = "the .DRAW.BAS's file name"
+        CASE "D_FQPN": d = "DRAW's program, full path"
+        CASE "D_PN": d = "DRAW's folder"
+        CASE "D_FN": d = "DRAW's program file name"
+        CASE "DO_CW": d = "canvas width"
+        CASE "DO_CH": d = "canvas height"
+        CASE "DO_LGN": d = "the layer's group's name"
+        CASE "DO_NUMLAY": d = "number of layers"
+        CASE "DO_C_G": d = "grid colour"
+        CASE "DO_C_PG": d = "pixel grid colour"
+        CASE "DO_C_CG": d = "character grid colour"
+        CASE "DO_C_T1": d = "transparency checker colour 1"
+        CASE "DO_C_T2": d = "transparency checker colour 2"
+        CASE "DO_C_APR": d = "apron colour"
+        CASE "DO_HAS_TM": d = "1 = the document has a TEXTMODE layer"
+        CASE "DO_HAS_RI": d = "1 = a reference image is shown"
+        CASE "DO_ZOOM": d = "canvas zoom"
+        CASE "DO_OP_OVR": d = "grid / checker opacity override, 0-1"
+        CASE "DO_RI_O": d = "reference image opacity, 0-1"
+        CASE "DO_RI_X": d = "reference image x"
+        CASE "DO_RI_Y": d = "reference image y"
+        CASE "DO_RI_S": d = "reference image scale"
+        CASE "DO_RI_IMG": d = "reference image file"
+        CASE "DO_GRD": d = "1 = grid shown"
+        CASE "DO_GRD_W": d = "grid cell width"
+        CASE "DO_GRD_H": d = "grid cell height"
+        CASE "DO_GRD_O": d = "grid opacity, 0-1"
+        CASE "DO_GRD_P": d = "1 = pixel grid shown"
+        CASE "DO_GRD_C": d = "1 = character grid shown"
+        CASE "DL_NAME": d = "the layer's name"
+        CASE "DL_INGRP": d = "1 = the layer is in a group"
+        CASE "DL_VIS": d = "1 = the layer is visible"
+        CASE "DL_ALOCK": d = "1 = alpha lock on"
+        CASE "DL_BMODE": d = "blend mode (0 = normal)"
+        CASE "DL_OPAC": d = "layer opacity, 0-1"
+        CASE "DL_ZINDEX": d = "the layer's z-index"
+        CASE "DL_XPOS": d = "x position (0)"
+        CASE "DL_YPOS": d = "y position (0)"
+        CASE "DL_IMG_A": d = "the layer's cache PNG (RGBA)"
+        CASE "DL_IMG_P": d = "the layer's cache PNG (pixels)"
+        CASE "DL_CACHED": d = "1 = the layer has rendered before"
+        CASE "DL_CTIME": d = "when it last rendered (Unix time)"
+    END SELECT
+    CLAY_var_desc$ = d
+END FUNCTION
+
+''
+' Wait for every queued / running code layer to render (a batch export from the
+' command line writes the document after this). No scheduled refreshes meanwhile;
+' gives up after the time limit.
+SUB CLAY_finish_all ()
+    DIM t0 AS DOUBLE, i AS INTEGER, busy AS INTEGER
+    t0 = TIMER
+    CLAY_FINISHING = -1
+    DO
+        CLAY_tick
+        busy = (CLAY_LOADED_PENDING > 0 _ORELSE CLAY_JOB.state <> CLAY_JS_IDLE)
+        FOR i = 1 TO CLAY_N
+            IF CLAY(i).layerId <> 0 _ANDALSO CLAY(i).queued THEN busy = -1
+        NEXT i
+        IF NOT busy THEN EXIT DO
+        IF CLAY_since#(t0) > CFG.CODE_TIMEOUT% + 5 THEN _LOGWARN "CLAY_finish_all: gave up waiting": EXIT DO
+        _LIMIT 30
+    LOOP
+    CLAY_FINISHING = 0
+END SUB
+
+''
+' QA dump lines (GUI/DOCK DOCK_dump_state$):
+'   CLAYJ job renders trusted pending   (job = CLAY_JS_*, renders = successful renders so far)
+'   CLAY slot state busy embedOn W H file|error   (one per code layer, by layer slot)
+FUNCTION CLAY_dump$ ()
+    DIM i AS INTEGER, k AS INTEGER, s AS STRING, lf AS STRING
+    lf = CHR$(10)
+    s = "CLAYJ" + STR$(CLAY_JOB.state) + STR$(CLAY_RENDERS) + STR$(ABS(CLAY_DOC_TRUST <> 0)) + STR$(CLAY_LOADED_PENDING) + lf
+    FOR i = 1 TO MAX_LAYERS
+        k = CLAY_of%(i)
+        IF k THEN
+            s = s + "CLAY" + STR$(i) + STR$(CLAY(k).state) + STR$(ABS(CLAY_busy%(k) <> 0)) + STR$(ABS(CLAY_embed_on%(k) <> 0))
+            s = s + STR$(_WIDTH(LAYERS(i).imgHandle&)) + STR$(_HEIGHT(LAYERS(i).imgHandle&))
+            s = s + " " + CLAY_file_name$(CLAY_PATH(k)) + "|" + CLAY_ERR(k) + lf
+        END IF
+    NEXT i
+    CLAY_dump$ = s
+END FUNCTION
+
+''
+' The editor EDIT SOURCE runs (Settings > CODE > EDITOR): the file as given, else a
+' bare name looked up on the PATH ("code" also in VS Code's usual places). "" = not
+' found (or none set: the OS opener).
+FUNCTION CLAY_editor$ ()
+    CLAY_editor$ = CLAY_editor_of$(CFG.CODE_EDITOR)
+END FUNCTION
+
+FUNCTION CLAY_editor_of$ (editor AS STRING)
+    DIM e AS STRING, r AS STRING
+    e = _TRIM$(editor)
+    IF LEN(e) = 0 THEN EXIT FUNCTION
+    IF _FILEEXISTS(e) THEN CLAY_editor_of$ = e: EXIT FUNCTION
+    IF INSTR(e, "/") _ORELSE INSTR(e, "\") THEN EXIT FUNCTION ' a path that is not there
+    r = CLAY_which$(e)
+    IF LEN(r) = 0 _ANDALSO LCASE$(e) = "code" THEN r = CLAY_vscode$
+    CLAY_editor_of$ = r
+END FUNCTION
+
+''
+' A var's type, for Settings > CODE > VARS.
+FUNCTION CLAY_var_type$ (nm AS STRING)
+    DIM t AS STRING
+    SELECT CASE nm
+        CASE "DO_CW", "DO_CH": t = "LONG"
+        CASE "DO_NUMLAY", "DO_GRD_W", "DO_GRD_H", "DL_BMODE", "DL_ZINDEX": t = "INTEGER"
+        CASE "DO_C_G", "DO_C_PG", "DO_C_CG", "DO_C_T1", "DO_C_T2", "DO_C_APR": t = "RGBA ~&"
+        CASE "DO_HAS_TM", "DO_HAS_RI", "DO_GRD", "DO_GRD_P", "DO_GRD_C", "DL_INGRP", "DL_VIS", "DL_ALOCK", "DL_CACHED": t = "0|1"
+        CASE "DO_OP_OVR", "DO_RI_O", "DO_GRD_O", "DL_OPAC": t = "0.0-1.0"
+        CASE "DO_ZOOM", "DO_RI_X", "DO_RI_Y", "DO_RI_S", "DL_XPOS", "DL_YPOS": t = "SINGLE"
+        CASE "DL_CTIME": t = "UNIX ~&"
+        CASE ELSE: t = "STRING"
+    END SELECT
+    CLAY_var_type$ = t
+END FUNCTION
+
+''
+' nm on the PATH (Windows: nm.exe / .cmd / .bat too), full path; "" = not there.
+FUNCTION CLAY_which$ (nm AS STRING)
+    DIM p AS STRING, i AS LONG, j AS LONG, d AS STRING, sep AS STRING, exts AS STRING, a AS LONG, e AS LONG, f AS STRING
+    $IF WIN THEN
+        sep = ";": exts = "||.exe|.cmd|.bat|"
+    $ELSE
+        sep = ":": exts = "||"
+    $END IF
+    p = ENVIRON$("PATH")
+    i = 1
+    DO WHILE i <= LEN(p)
+        j = INSTR(i, p, sep)
+        IF j = 0 THEN j = LEN(p) + 1
+        d = MID$(p, i, j - i)
+        IF LEN(d) THEN
+            IF RIGHT$(d, 1) <> "/" _ANDALSO RIGHT$(d, 1) <> "\" THEN d = d + PATHS_sep$
+            a = 1
+            DO
+                e = INSTR(a + 1, exts, "|")
+                IF e = 0 THEN EXIT DO
+                f = d + nm + MID$(exts, a + 1, e - a - 1)
+                IF _FILEEXISTS(f) THEN CLAY_which$ = f: EXIT FUNCTION
+                a = e
+            LOOP
+        END IF
+        i = j + 1
+    LOOP
+END FUNCTION
+
+''
+' Visual Studio Code's command-line launcher ("" = not found).
+FUNCTION CLAY_vscode$ ()
+    DIM c AS STRING, i AS LONG, j AS LONG, f AS STRING
+    f = CLAY_which$("code")
+    IF LEN(f) THEN CLAY_vscode$ = f: EXIT FUNCTION
+    $IF WIN THEN
+        c = ENVIRON$("LOCALAPPDATA") + "\Programs\Microsoft VS Code\bin\code.cmd|" + ENVIRON$("ProgramFiles") + "\Microsoft VS Code\bin\code.cmd"
+    $ELSEIF MAC THEN
+        c = "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code|" + ENVIRON$("HOME") + "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code|/usr/local/bin/code|/opt/homebrew/bin/code"
+    $ELSE
+        c = "/usr/bin/code|/snap/bin/code|/usr/share/code/bin/code|" + ENVIRON$("HOME") + "/.local/bin/code|/var/lib/flatpak/exports/bin/com.visualstudio.code"
+    $END IF
+    i = 1
+    DO WHILE i <= LEN(c)
+        j = INSTR(i, c, "|")
+        IF j = 0 THEN j = LEN(c) + 1
+        IF _FILEEXISTS(MID$(c, i, j - i)) THEN CLAY_vscode$ = MID$(c, i, j - i): EXIT FUNCTION
+        i = j + 1
+    LOOP
+END FUNCTION

@@ -149,6 +149,58 @@ Create them via `Layer → New Symbol Layer` or `Layer → Convert to Symbol`.
   <img src="images/ch04-symbol-layers.png" alt="Chapter 4 - Symbol Layers" style="max-width: 6.0in; width: 90%; height: auto;" />
 </div>
 
+### Code Layers
+
+A **code layer** is a layer whose picture is drawn by a small QB64-PE program — a `.DRAW.BAS` file. DRAW compiles the program, runs it, and puts the PNG it writes on the layer. Change the program, save it, and the layer redraws itself. Plasma, starfields, fractals, mazes, clocks: anything you can program, you can layer.
+
+**Making one**
+
+- `Layer → New Code Layer...` — pick a `.draw.bas` file, or type a new name: DRAW writes a starter program from its template and opens it in your editor.
+- **Drag** a `.draw.bas` file onto the canvas — it becomes a code layer in the open picture.
+- `File → Open` a `.draw.bas` file — a new picture, sized by the file's `'$DRAW:SIZE` line (or your New Image default), with the code layer on it.
+- `File → Import Image` a `.draw.bas` file — a code layer in the open picture.
+
+DRAW ships a set of examples in `SAMPLES/CODE-LAYERS` — PLASMA, STARFIELD, MANDELBROT, MAZE, SUNSET, CLOCK and DRAW-VARS (which prints every value DRAW hands the program). Open one to see how they work.
+
+**The code button**
+
+A code layer has a button on its row. Click it to recompile and redraw. While the program runs the button turns; a red button means it failed — hover it for the first error. A third look means it has not been compiled on this computer yet (no cache) — the picture is the one saved with the file.
+
+**Right-click menu** (also in the `Layer` menu, for the current layer)
+
+- **Edit Source** — opens the program in your editor (Settings → CODE → Text Editor: the system's, VS Code, the QB64-PE IDE or any program).
+- **Refresh Cache** — recompile and redraw.
+- **Show Compile Log** — the compiler's and the program's output, the last failure on top, in a window you can move, resize and scroll.
+- **Rasterize Code Layer** — turn it into an ordinary picture layer you can paint on (undoable).
+- **Embed Source** — keep a copy of the program inside the `.draw` file, so the picture still works if the `.draw.bas` file is moved or lost.
+
+**What a program gets**
+
+The program's command line holds the PNG file to write and the canvas width and height. Every other DRAW value — grid size, colours, layer position, document name and more — is in an environment variable `DRAW_<NAME>`; the list, with a description of each, is in Settings → CODE → VARS, and `ASSETS/CODE/DRAW-LAYER.BI` reads them all for you.
+
+**Directives** — comment lines at the top of the program:
+
+| Line | Means |
+|------|-------|
+| `'$DRAW:LAYER` | Required: this file is a code layer. |
+| `'$DRAW:SIZE 320 200` | The canvas size when the file is opened on its own. |
+| `'$DRAW:REFRESH AUTO` | When to redraw: `MANUAL` (button only), `AUTO` (when the file changes), `EVERY 5` (every 5 seconds). |
+| `'$DRAW:EMBED AUTO` | Whether to keep a copy in the `.draw`: `MANUAL`, `AUTO`, `SIZE < 64 KB`, `NETWORK`. |
+| `'$DRAW:OVERRIDES DENY` | Also locks the layer's own Embed Source toggle (the default is `ALLOW`). |
+
+A file's own lines always beat Settings → CODE; settings fill in whatever the file leaves out.
+
+If a file is not a valid code layer, DRAW says what is missing and offers **Add to Source**, which adds the lines it needs.
+
+**Things to know**
+
+- **A code layer is read-only.** Brushes, moves, flips, effects and pastes leave it alone and the status bar says why. Rasterize it to paint on it.
+- **Trust.** A code layer is a program. When you open a `.draw` whose code layers have not run on this computer, DRAW asks once: **Run**, or **Not Now** (the pictures they were saved with stay, and nothing runs until you click a code button).
+- Resizing the canvas redraws every code layer at the new size.
+- You need QB64-PE installed. DRAW looks for it in the usual places; set it in Settings → CODE → Compiler if it says it cannot find it.
+
+The whole story — writing programs, every value DRAW passes, refresh, saving, editors, the compile log, troubleshooting — is in **[Chapter 23 — Code Layers](23-code-layers.md)**.
+
 ---
 
 ➡️ Next: [Chapter 5 — Selection & Clipboard](05-selection-clipboard.md)

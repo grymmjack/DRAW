@@ -25,3 +25,11 @@ workspaces dir).
 time per checkout. A second run in parallel needs a separate worktree. If a result looks impossible
 (dump disagrees with the screenshot), first check nothing else was running. Related:
 [[wait-for-qa-run-by-pid]], [[feedback-tests-in-background]].
+
+[Linux, 2026-12-09] **An isolated second run works** (verified beside a 704-test suite): a separate
+worktree (`~/git/DRAW-rerun`, own QA/.dock-dump.txt + inputs.log) AND `TMPDIR=<own dir>` (the
+harness's console log is `${TMPDIR:-/tmp}/draw-qa-console.log`) AND `QA_RESULTS_DIR=<own dir>`
+(screenshots, workspaces, and the per-launch `draw-cache` that holds the instance registry).
+Still shared: DRAW's crash-log folder (~/Desktop/DRAW-log/DRAW-crash-logs) - a crash in one run
+fails the other's "no runtime errors trapped" check, so match a crash report's time / command line.
+

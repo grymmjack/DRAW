@@ -223,6 +223,7 @@ SUB DRW_save_binary (filename AS STRING)
             ' v24: Group fields
             tmpInt% = LAYERS(i%).layerType%
             IF tmpInt% = LAYER_TYPE_CLIP THEN tmpInt% = LAYER_TYPE_IMAGE ' its pixels as a plain layer; the clip rides in drCl (TOOLS/CLIP)
+            IF tmpInt% = LAYER_TYPE_CODE THEN tmpInt% = LAYER_TYPE_IMAGE ' its pixels as a plain layer; the source rides in drCd (TOOLS/CODE-LAYER-RUN)
             IF DRW_ONLY_LAYER% <> 0 _ANDALSO (tmpInt% = LAYER_TYPE_SYMBOL_PARENT _ORELSE tmpInt% = LAYER_TYPE_SYMBOL_CHILD) THEN tmpInt% = LAYER_TYPE_IMAGE ' (alone: no symbol to link to)
             PUT #fh%, , tmpInt%
             ' Remap parentGroupIdx from sparse slot to sequential write index
@@ -2168,6 +2169,10 @@ SUB DRW_embed_chunk_in_png (pngFilePath AS STRING)
     drClRaw$ = CLIP_chunk$
     IF DRW_ONLY_LAYER% <> 0 THEN drClRaw$ = ""
     IF LEN(drClRaw$) THEN drAwChunk$ = drAwChunk$ + PNG_make_chunk$("drCl", drClRaw$)
+    ' Code layers' sources ride in "drCd" (an older DRAW skips it: they stay as their pixels)
+    DIM drCdRaw AS STRING
+    drCdRaw$ = CLAY_chunk$(pngFilePath$)
+    IF LEN(drCdRaw$) THEN drAwChunk$ = drAwChunk$ + PNG_make_chunk$("drCd", drCdRaw$)
     ' Pixel layers' / groups' keyframe lanes ride in "drLL" (TOOLS/LAYER-LANES; an older DRAW skips it)
     DIM drLLRaw AS STRING
     drLLRaw$ = LL_chunk$
@@ -2359,6 +2364,7 @@ SUB DRW_load_from_png (filename AS STRING)
     DIM drAbBlob     AS STRING ' AnimBrush bins' cels
     DIM drPrBlob     AS STRING ' pattern bins' ink roles
     DIM drClBlob     AS STRING ' clip layers' clips (TOOLS/CLIP)
+    DIM drCdBlob     AS STRING ' code layers' sources (TOOLS/CODE-LAYER-RUN)
     DIM drLLBlob     AS STRING ' layers' keyframe lanes (TOOLS/LAYER-LANES)
     DIM drRcBlob     AS STRING ' the canvas recording (TOOLS/CANVAS-REC)
     DIM drSyBlob     AS STRING ' the document's system (CORE/SYSRULES-DOC)
@@ -2408,6 +2414,8 @@ SUB DRW_load_from_png (filename AS STRING)
             drPrBlob$ = MID$(pngData$, scanPos& + 8, chunkLen~&)
         ELSEIF chunkType$ = "drCl" THEN
             drClBlob$ = MID$(pngData$, scanPos& + 8, chunkLen~&)
+        ELSEIF chunkType$ = "drCd" THEN
+            drCdBlob$ = MID$(pngData$, scanPos& + 8, chunkLen~&)
         ELSEIF chunkType$ = "drLL" THEN
             drLLBlob$ = MID$(pngData$, scanPos& + 8, chunkLen~&)
         ELSEIF chunkType$ = "drRc" THEN
@@ -2462,6 +2470,7 @@ SUB DRW_load_from_png (filename AS STRING)
         IF LEN(drPrBlob$) > 4 THEN DRAWER_pattern_read_drpr _INFLATE$(MID$(drPrBlob$, 5), CVL(LEFT$(drPrBlob$, 4))) ' the patterns' ink roles
         ' clip layers: the layers named in drCl become clips again (TOOLS/CLIP)
         IF LEN(drClBlob$) > 4 THEN CLIP_read_chunk drClBlob$
+        IF LEN(drCdBlob$) > 4 THEN CLAY_read_chunk drCdBlob$, filename$ ' code layers (TOOLS/CODE-LAYER-RUN)
         IF LEN(drLLBlob$) > 4 THEN LL_read_chunk drLLBlob$ ' the layers' lanes (TOOLS/LAYER-LANES)
         IF LEN(drRcBlob$) >= 12 THEN CREC_read_chunk drRcBlob$ ' the canvas recording (TOOLS/CANVAS-REC)
         IF LEN(drSyBlob$) >= 4 THEN SYSD_read_chunk drSyBlob$ ' the document's system (CORE/SYSRULES-DOC)
@@ -2732,7 +2741,7 @@ SUB DRW_open_dialog ()
 
     ' Show open file dialog
     POINTER_hide_for_dialog
-    filename$ = DRAW_open_file$("Open DRAW Project", default_path$, "All Supported|*.draw|*.ase|*.aseprite|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|*.lbm|*.iff|*.ilbm|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|DRAW Projects|*.draw|Aseprite|*.ase|*.aseprite|Images|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|DeluxePaint|*.lbm|*.iff|*.ilbm|TEXTMODE|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|All Files|*.*", 0)
+    filename$ = DRAW_open_file$("Open DRAW Project", default_path$, "All Supported|*.draw|*.ase|*.aseprite|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|*.lbm|*.iff|*.ilbm|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|*.draw.bas|DRAW Projects|*.draw|Aseprite|*.ase|*.aseprite|Images|*.bmp|*.png|*.jpg|*.jpeg|*.gif|*.psd|*.tga|*.qoi|*.hdr|DeluxePaint|*.lbm|*.iff|*.ilbm|TEXTMODE|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|Code Layers|*.draw.bas|All Files|*.*", 0)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog TRUE ' Clear buffers and center mouse
 
@@ -2755,6 +2764,10 @@ SUB DRW_open_dialog ()
             SOUND_play SND_NEW_FILE
             RECENT_add_file filename$
             CANVAS_DIRTY% = FALSE
+            MOUSE_cleanup_after_dialog TRUE
+        ELSEIF CODEL_is_code_name%(filename$) THEN
+            ' a .DRAW.BAS: a new document holding it as a code layer (TOOLS/CODE-LAYER-RUN)
+            IF CLAY_open_document%(filename$) THEN SOUND_play SND_NEW_FILE
             MOUSE_cleanup_after_dialog TRUE
         ELSEIF TM_is_text_art%(filename$) THEN
             ' text art: a new document with the file as an editable TEXTMODE layer

@@ -775,6 +775,9 @@ SUB LAYERS_duplicate (layerIndex AS INTEGER)
                 END IF
             END IF
 
+            ' a code layer's copy: its own entry on the same source (TOOLS/CODE-LAYER-RUN)
+            IF LAYERS(dSrc%).layerType% = LAYER_TYPE_CODE THEN CLAY_duplicate dSrc%, dDst%
+
             IF NOT HISTORY_IN_PROGRESS% THEN
                 HISTORY_record_layer_add LAYERS(dDst%).historyId&, dDst%, newZ%, "Dup Group Child:" + _TRIM$(STR$(LAYERS(dSrc%).historyId&))
             END IF
@@ -893,6 +896,8 @@ SUB LAYERS_duplicate (layerIndex AS INTEGER)
 
     ' A clip layer's copy is a second clip of the same cels (TOOLS/CLIP)
     IF LAYERS(layerIndex%).layerType% = LAYER_TYPE_CLIP THEN CLIP_duplicate layerIndex%, newIndex%
+    ' A code layer's copy is a second code layer on the same source (TOOLS/CODE-LAYER-RUN)
+    IF LAYERS(layerIndex%).layerType% = LAYER_TYPE_CODE THEN CLAY_duplicate layerIndex%, newIndex%
 
     IF NOT HISTORY_IN_PROGRESS% THEN
         HISTORY_record_layer_add LAYERS(newIndex%).historyId&, newIndex%, LAYERS(newIndex%).zIndex%, "Layer Duplicate:" + _TRIM$(STR$(LAYERS(layerIndex%).historyId&))
@@ -1911,6 +1916,10 @@ SUB LAYERS_merge_down (layerIndex AS INTEGER)
     IF targetIndex% = 0 THEN EXIT SUB
     IF LAYERS(targetIndex%).layerType% = LAYER_TYPE_CLIP THEN ' its pixels are rebuilt from its clip (TOOLS/CLIP)
         STATUS_flash "Merge Down: the layer below is a clip layer - ANIM > Clip Layer > Bake Clip to Pixels first"
+        EXIT SUB
+    END IF
+    IF LAYERS(targetIndex%).layerType% = LAYER_TYPE_CODE THEN ' its program draws it (TOOLS/CODE-LAYER-RUN)
+        STATUS_flash "MERGE DOWN: THE LAYER BELOW IS A CODE LAYER - RASTERIZE IT FIRST"
         EXIT SUB
     END IF
 
@@ -3158,6 +3167,13 @@ SUB LAYER_PANEL_render ()
                         END IF
                     END IF
 
+                    ' A code layer's button (TOOLS/CODE-LAYER-RUN): the group no-paint badge's
+                    ' spot - the second line, just left of the opacity bar. Click = refresh.
+                    IF panelW% >= 80 _ANDALSO CLAY_is_code%(layerIdx%) THEN
+                        CLAY_draw_button layerIdx%, oldDest&, panelX% + panelW% - CLAY_BTN_RIGHT - 8, drawY% + lrOff + 10
+                        IF THEMEED.started THEN THEMEED_seen oldDest&, lrKey, lrKey + ":CODE", "CODE LAYER BUTTON", panelX% + panelW% - CLAY_BTN_RIGHT - 8, drawY% + lrOff + 10, 8, 9, "@LAYER_PANEL_render"
+                    END IF
+
                     ' Opacity bar — vertical bar on right edge of each row
                     ' Fills bottom-to-top: top (drawY%+2) = fully opaque, bottom (drawY%+16) = transparent
                     ' Only show when panel is wide enough (>=80px)
@@ -3910,6 +3926,10 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                         ELSE
                             LAYERS_toggle_opacity_lock layerIdx%
                         END IF
+                    ' A code layer's button (second line, left of the opacity bar): recompile + refresh
+                    ELSEIF CLAY_button_hit%(layerIdx%, localX% + clickIndent%, clickY% - rowY% - (LAYER_ROW_H% - LAYER_ROW_HEIGHT_MIN) \ 2, panelW%) THEN
+                        CLAY_button_click layerIdx%
+                        GUI_NEEDS_REDRAW% = TRUE
                     ' The record dot (left of the opacity bar, un-indented): arm / disarm
                     ELSEIF LAYER_PANEL_rec_dot%(layerIdx%, panelW%) _ANDALSO localX% + clickIndent% >= panelW% - 17 - LAYER_REC_DOT_W _ANDALSO localX% + clickIndent% < panelW% - 17 THEN
                         ANIM_XL_arm_toggle layerIdx%
@@ -4954,6 +4974,9 @@ SUB LAYER_PANEL_load_icons ()
     LAYER_PANEL.iconBtnDelete& = _LOADIMAGE(themeDir$ + "IMAGES/LAYERS/layer-btn-delete.png", 32)
     LAYER_PANEL.iconBtnAdd&    = _LOADIMAGE(themeDir$ + "IMAGES/LAYERS/layer-btn-add.png", 32)
     LAYER_PANEL.iconBtnGroup&  = _LOADIMAGE(themeDir$ + "IMAGES/LAYERS/layer-btn-group.png", 32)
+
+    ' Code layers' button: refresh / error / no cache, and their quarter turns (TOOLS/CODE-LAYER-RUN)
+    CLAY_load_icons themeDir$
 END SUB
 
 
@@ -7297,6 +7320,20 @@ SUB LAYER_PANEL_ctx_menu_build (layerIdx AS INTEGER, itemCount AS INTEGER)
         itemCount% = itemCount% + 1
     END IF
 
+    ' Code layer (TOOLS/CODE-LAYER-RUN, PLANS/CODE-LAYER.md): its own items, high enough to stay on screen
+    IF CLAY_is_code%(layerIdx%) THEN
+        DIM ctxClK AS INTEGER, ctxClD AS CODEL_DIRECTIVES
+        ctxClK = CLAY_of%(layerIdx%)
+        CLAY_directives ctxClK, ctxClD
+        POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "EDIT SOURCE", "", CLAY_ACT_EDIT, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "REFRESH CACHE", "", CLAY_ACT_REFRESH, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "SHOW COMPILE LOG", "", CLAY_ACT_LOG, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "RASTERIZE CODE LAYER", "", CLAY_ACT_RASTERIZE, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "EMBED SOURCE", "", CLAY_ACT_EMBED, _IIF(CLAY_embed_on%(ctxClK), POPUP_MENU_FLAG_CHECKED, 0) OR _IIF(ctxClD.overrides = CODEL_OVR_DENY, POPUP_MENU_FLAG_DISABLED, 0): itemCount% = itemCount% + 1
+    END IF
+
     ' --- AI layer operations (omitted entirely when AI features are off) ---
     IF CFG.AI_ENABLED% <> 0 AND LAYERS(layerIdx%).layerType% = LAYER_TYPE_AI THEN
         POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER
@@ -7597,6 +7634,7 @@ SUB LAYER_PANEL_ctx_menu_activate (actionValue AS INTEGER)
     ctxL = LAYER_PANEL.ctxMenuLayer%
     LAYER_PANEL_ctx_menu_close
     IF actionValue% = ANIM_ACT_ARM _ANDALSO ctxL > 0 THEN ANIM_XL_arm_toggle ctxL: EXIT SUB ' the layer right-clicked, not just the current one
+    IF actionValue% >= CLAY_ACT_EDIT _ANDALSO actionValue% <= CLAY_ACT_RASTERIZE _ANDALSO ctxL > 0 THEN CLAY_action actionValue%, ctxL: EXIT SUB ' (the code layer right-clicked)
     IF actionValue% > 0 THEN
         CMD_execute_action actionValue%
     END IF

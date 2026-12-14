@@ -614,6 +614,21 @@ SUB HISTORY_record_clip (layerId AS LONG, slot AS INTEGER, beforeSt AS STRING, a
 END SUB
 
 ''
+' A code layer's type / data changed (TOOLS/CODE-LAYER-RUN): CLAY_state$ before +
+' after. Its pixels do not change, so none are stored.
+SUB HISTORY_record_code (layerId AS LONG, slot AS INTEGER, beforeSt AS STRING, afterSt AS STRING, label AS STRING)
+    IF HISTORY_IN_PROGRESS% THEN EXIT SUB
+    DIM idx AS INTEGER
+    idx% = HISTORY_begin_record%(HISTORY_KIND_CODE, HISTORY_EXPORT_RASTER, label$)
+    IF idx% = 0 THEN EXIT SUB
+    HISTORY_RECORDS(idx%).primaryLayerId& = layerId&
+    HISTORY_RECORDS(idx%).slotIndex%      = slot%
+    HISTORY_PAYLOADS(idx%)               = MKL$(LEN(beforeSt$)) + beforeSt$ + afterSt$
+    HISTORY_RECORDS(idx%).payloadLength& = LEN(HISTORY_PAYLOADS(idx%))
+    HISTORY_commit_record idx%
+END SUB
+
+''
 ' A layer's keyframe lanes edited (TOOLS/LAYER-LANES): LL_state$ before + after.
 SUB HISTORY_record_layer_lanes (layerId AS LONG, slot AS INTEGER, beforeSt AS STRING, afterSt AS STRING, label AS STRING)
     IF HISTORY_IN_PROGRESS% THEN EXIT SUB
@@ -2684,6 +2699,11 @@ SUB HISTORY_undo ()
                 IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN
                     CLIP_history_apply HISTORY_RECORDS(idx%).primaryLayerId&, MID$(HISTORY_PAYLOADS(idx%), 5, CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
                 END IF
+            CASE HISTORY_KIND_CODE
+                ' Undo: the code layer's type + data before (first framed half).
+                IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN
+                    CLAY_history_apply HISTORY_RECORDS(idx%).primaryLayerId&, MID$(HISTORY_PAYLOADS(idx%), 5, CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
+                END IF
             CASE HISTORY_KIND_LAYER_LANES
                 ' Undo: the layer's lanes before (first framed half).
                 IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN
@@ -2881,6 +2901,11 @@ SUB HISTORY_redo ()
                 ' Redo: the clip layer's type + settings after (second framed half).
                 IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN
                     CLIP_history_apply HISTORY_RECORDS(idx%).primaryLayerId&, MID$(HISTORY_PAYLOADS(idx%), 5 + CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
+                END IF
+            CASE HISTORY_KIND_CODE
+                ' Redo: the code layer's type + data after (second framed half).
+                IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN
+                    CLAY_history_apply HISTORY_RECORDS(idx%).primaryLayerId&, MID$(HISTORY_PAYLOADS(idx%), 5 + CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
                 END IF
             CASE HISTORY_KIND_LAYER_LANES
                 ' Redo: the layer's lanes after (second framed half).

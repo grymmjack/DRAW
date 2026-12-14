@@ -459,6 +459,10 @@ DO
             FILE_PSD_load CMDLINE_PENDING_FILE$
             SOUND_play SND_NEW_FILE
             RECENT_add_file CMDLINE_PENDING_FILE$
+        ELSEIF CODEL_is_code_name%(CMDLINE_PENDING_FILE$) THEN
+            ' a .DRAW.BAS -> a new document holding it as a code layer (TOOLS/CODE-LAYER-RUN);
+            ' the document is untitled: saving must never write over the program
+            IF CLAY_open_document%(CMDLINE_PENDING_FILE$) THEN SOUND_play SND_NEW_FILE
         ELSEIF TM_is_text_art%(CMDLINE_PENDING_FILE$) THEN
             ' text art (ANSI family, binary text, .txt) -> a TEXTMODE layer in a new document (R4-44)
             IF TM_open_document%(CMDLINE_PENDING_FILE$) THEN
@@ -506,6 +510,7 @@ DO
 
     ' --cycle / --export / --export-anim (OUTPUT/BATCH.BM): same timing as above.
     IF BATCH_pending% THEN
+        CLAY_finish_all ' (code layers render before anything is written: TOOLS/CODE-LAYER-RUN)
         DIM batchCode AS INTEGER
         batchCode% = BATCH_run%
         SYSTEM batchCode%
@@ -635,6 +640,7 @@ DO
     IF CRASH.PENDING% THEN CRASH_flush_pending
     MUSIC_tick
     AI_JOB_tick   ' Poll any in-flight AI generation (self-throttled, no-op when idle)
+    CLAY_tick     ' Code layers: the next queued refresh, the running compile / run (TOOLS/CODE-LAYER-RUN)
     INSTANCE_tick ' Multi-instance registry heartbeat (self-throttled, keeps our slot alive)
     THEMEED_tick  ' Theme Edit mode: inspector events, autosave, watched files (CFG/THEME-EDIT)
     IF LAYERXFER_poll_mailbox% > 0 THEN ' A peer instance sent us a layer — added; refresh

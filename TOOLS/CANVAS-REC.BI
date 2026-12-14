@@ -49,6 +49,7 @@ TYPE CREC_OBJ
     prevCur  AS INTEGER ' HISTORY.current at the last capture (UNDO / REDO labels)
     prevCnt  AS INTEGER ' HISTORY.count at the last capture
     prevTxt  AS LONG    ' TEXT_UNDO_SEQ at the last capture (a text edit: TEXTMODE / TEXT)
+    prevRen  AS LONG    ' CLAY_RENDERS at the last capture (a code layer drew itself: CODE LAYER)
     capMs    AS LONG    ' the last capture took (ms; QA dump CRECT)
     flatMs   AS LONG    ' ... of it the flatten
     diffMs   AS LONG    ' ... of it the compare

@@ -26,7 +26,8 @@ CONST SETTINGS_TAB_BROWSER    = 8
 CONST SETTINGS_TAB_ANIMATION  = 9
 CONST SETTINGS_TAB_PEN        = 10 ' Pen Tablet + Pen Control (moved out of General 2026-11-17)
 CONST SETTINGS_TAB_TEXTMODE   = 11 ' TEXTMODE ART: SAUCE, external editors, defaults (2026-12-07)
-CONST SETTINGS_TAB_COUNT      = 12
+CONST SETTINGS_TAB_CODE       = 12 ' code layers: refresh, embedding, compiler, editor, VARS (TOOLS/CODE-LAYER-RUN, 2026-12-14)
+CONST SETTINGS_TAB_COUNT      = 13
 
 ' --- Layout Constants --------------------------------------------------------
 
@@ -93,7 +94,16 @@ DIM SHARED SETTINGS_QA_SECTION_Y AS INTEGER
 DIM SHARED SETTINGS_QA_ANIM      AS STRING  ' QA: the Animation tab's shadow values (SETANIM line)
 DIM SHARED SETTINGS_QA_PSCALE    AS STRING  ' QA: Panel Scale's SET ALL box + every panel's Scale (SETPS line)
 DIM SHARED SETTINGS_QA_TM        AS STRING  ' QA: the TEXTMODE tab's values (SETTM line)
+DIM SHARED SETTINGS_QA_CODE      AS STRING  ' QA: the CODE tab's values (SETCODE line)
+DIM SHARED SETTINGS_SHOW_VARS    AS INTEGER ' the CODE tab's VARS reference is open
 DIM SHARED SETTINGS_QA_TMB       AS STRING  ' QA: its clickable boxes, content px (SETTMB key x y w h lines, made window px in the dump)
+' Settings > CODE > VARS: a box in the content (SETTINGS_code_vars) whose text is drawn in
+' window px, QB64's 8x16 font at 1x, over the dialog (SETTINGS_vars_overlay, Rick 2026-12-14)
+CONST SETTINGS_VARS_PADX = 6, SETTINGS_VARS_PADY = 5, SETTINGS_VARS_NW = 10, SETTINGS_VARS_TW = 9
+DIM SHARED SETTINGS_VARS_N AS INTEGER, SETTINGS_VARS_DW AS INTEGER ' lines this frame (0 = none), the WHAT column's width
+DIM SHARED SETTINGS_VARS_BX AS INTEGER, SETTINGS_VARS_BY AS INTEGER, SETTINGS_VARS_BW AS INTEGER, SETTINGS_VARS_BH AS INTEGER ' the box, content-clip px
+DIM SHARED SETTINGS_VARS_LN(1 TO 80) AS STRING, SETTINGS_VARS_KIND(1 TO 80) AS INTEGER
+DIM SHARED SETTINGS_VARS_OVL AS LONG, SETTINGS_VARS_OX AS INTEGER, SETTINGS_VARS_OY AS INTEGER ' the text image (window px) and where it goes (dialog px)
 DIM SHARED SETTINGS_QA_CLIPX     AS INTEGER ' QA: the content clip's origin in the window (SETPS box -> window px)
 DIM SHARED SETTINGS_QA_CLIPY     AS INTEGER
 DIM SHARED SETTINGS_QA_CLIPH     AS INTEGER ' QA: the content clip's height (SETCLIP: what scrolling shows)

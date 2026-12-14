@@ -25,6 +25,10 @@ WindowsApps). Invoke the compiler DIRECTLY — this compiles headless over SSH f
 - daw (WSL exec of the Windows exe): `cd /mnt/c/Users/grymm/git/DRAW && /mnt/c/Users/grymm/git/QB64pe/qb64pe.exe -w -x DRAW.BAS -o DRAW.exe`
 - git works over SSH on both (Git-for-Windows `git.exe`), cmd `&&`-chained on thinkpad.
 
+**[Windows/daw] run git from WSL, never Windows git over cmd:** the SSH login is Windows user `grymmjack` but the repos belong to `grymm`, so Windows `git.exe` stops with "detected dubious ownership" (2026-12-13). `cd /mnt/c/Users/grymm/git/QB64pe && git ...` in WSL works; only the build goes through cmd.exe. farm-check's daw recipe uses Windows git on purpose, so `safe.directory` entries for C:/Users/grymm/git/DRAW, DRAW-fstest and QB64pe were added to `grymmjack`'s global Windows git config on daw (2026-12-13); a new repo there needs one too.
+
+**[Windows/thinkpad] the DRAW submodule is owned by the desktop user `grymm`, not the SSH user** - `git submodule update` there stops with "dubious ownership" on `includes/QB64_GJ_LIB`; `safe.directory C:/Users/grymmjack.thinkpad/git/DRAW/includes/QB64_GJ_LIB` was added to `grymmjack`'s global git config (2026-12-14, syncing the farm to v3.0.0). Also over cmd: `find /c /v ""` exits 1 on a zero count, which stops an `&&` chain.
+
 **[WSL/daw] `cmd.exe` is NOT in the non-interactive SSH PATH** — use the full path
 `/mnt/c/Windows/System32/cmd.exe`, or a bare `cmd.exe` silently "command not found"
 (and a `2>/dev/null` hides it → step no-ops).

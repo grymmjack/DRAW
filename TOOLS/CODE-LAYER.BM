@@ -1,0 +1,374 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/CODE-LAYER.BM - code layers, the PURE part (CODEL_). See CODE-LAYER.BI.
+' =============================================================================
+
+' TRUE when the name ends in .draw.bas (any case) - the code layer's extension.
+FUNCTION CODEL_is_code_name% (fname AS STRING)
+    DIM u AS STRING
+    u = UCASE$(RTRIM$(fname))
+    CODEL_is_code_name% = (RIGHT$(u, 9) = ".DRAW.BAS")
+END FUNCTION
+
+' The newline a source uses (CRLF when it has any), so a patch keeps its style.
+FUNCTION CODEL_nl$ (src AS STRING)
+    IF INSTR(src, CHR$(13) + CHR$(10)) THEN CODEL_nl$ = CHR$(13) + CHR$(10) ELSE CODEL_nl$ = CHR$(10)
+END FUNCTION
+
+' Split src into lines (LF, a CR before it dropped). Returns the count; lines in
+' outLines(1..n), REDIMmed here.
+FUNCTION CODEL_split% (src AS STRING, outLines() AS STRING)
+    DIM n AS LONG, p AS LONG, q AS LONG, ln AS STRING
+    REDIM outLines(1 TO 64) AS STRING
+    p = 1
+    DO WHILE p <= LEN(src)
+        q = INSTR(p, src, CHR$(10))
+        IF q = 0 THEN q = LEN(src) + 1
+        ln = MID$(src, p, q - p)
+        IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+        n = n + 1
+        IF n > UBOUND(outLines) THEN REDIM _PRESERVE outLines(1 TO n * 2) AS STRING
+        outLines(n) = ln
+        p = q + 1
+    LOOP
+    CODEL_split% = n
+END FUNCTION
+
+' A code line with its string literals blanked and its trailing comment cut,
+' upper-cased - what the OUTPUT$ check reads. "" for a comment line.
+FUNCTION CODEL_code_part$ (ln AS STRING)
+    DIM i AS LONG, c AS STRING, inQ AS INTEGER, o AS STRING, t AS STRING
+    t = UCASE$(LTRIM$(ln))
+    IF LEFT$(t, 1) = "'" _ORELSE LEFT$(t, 4) = "REM " _ORELSE t = "REM" THEN EXIT FUNCTION
+    FOR i = 1 TO LEN(ln)
+        c = MID$(ln, i, 1)
+        IF c = CHR$(34) THEN
+            inQ = NOT inQ
+            o = o + c
+        ELSEIF inQ THEN
+            o = o + " "
+        ELSEIF c = "'" THEN
+            EXIT FOR
+        ELSE
+            o = o + c
+        END IF
+    NEXT
+    CODEL_code_part$ = UCASE$(o)
+END FUNCTION
+
+' A directive's arguments as space-separated upper-case tokens: quotes dropped
+' (the plan writes '$DRAW:REFRESH 'AUTO'), commas / semicolons / '<' split.
+FUNCTION CODEL_tokens$ (args AS STRING)
+    DIM i AS LONG, c AS STRING, o AS STRING
+    FOR i = 1 TO LEN(args)
+        c = MID$(args, i, 1)
+        SELECT CASE c
+            CASE "'", CHR$(34): ' dropped
+            CASE ",", ";", CHR$(9): o = o + " "
+            CASE "<": o = o + " < "
+            CASE ELSE: o = o + UCASE$(c)
+        END SELECT
+    NEXT
+    ' one space between tokens, none at the ends
+    DO WHILE INSTR(o, "  "): o = LEFT$(o, INSTR(o, "  ") - 1) + MID$(o, INSTR(o, "  ") + 1): LOOP
+    CODEL_tokens$ = _TRIM$(o)
+END FUNCTION
+
+' The n-th space-separated token of t ("" past the end).
+FUNCTION CODEL_tok$ (t AS STRING, n AS INTEGER)
+    DIM i AS INTEGER, p AS LONG, q AS LONG
+    p = 1
+    FOR i = 1 TO n
+        IF p > LEN(t) THEN EXIT FUNCTION
+        q = INSTR(p, t, " ")
+        IF q = 0 THEN q = LEN(t) + 1
+        IF i = n THEN CODEL_tok$ = MID$(t, p, q - p): EXIT FUNCTION
+        p = q + 1
+    NEXT
+END FUNCTION
+
+' The leading number of a token ("1024KB" -> 1024, "5S" -> 5, "X" -> 0).
+FUNCTION CODEL_num& (tk AS STRING)
+    DIM i AS INTEGER
+    FOR i = 1 TO LEN(tk)
+        IF INSTR("0123456789", MID$(tk, i, 1)) = 0 THEN EXIT FOR
+    NEXT
+    CODEL_num& = VAL(LEFT$(tk, i - 1))
+END FUNCTION
+
+' Read every directive and the OUTPUT$ check from a source.
+SUB CODEL_parse (src AS STRING, d AS CODEL_DIRECTIVES)
+    DIM lines(0) AS STRING, n AS LONG, i AS LONG, ln AS STRING, dKey AS STRING
+    DIM args AS STRING, t AS STRING, k AS INTEGER, tk AS STRING, sp AS LONG, cp AS STRING
+    d.isLayer = 0: d.hasOutput = 0: d.overrides = CODEL_OVR_ALLOW
+    d.refreshSet = 0: d.refresh = 0: d.refreshSecs = 0
+    d.embedSet = 0: d.embed = 0: d.embedKB = 0: d.sizeW = 0: d.sizeH = 0
+    n = CODEL_split%(src, lines())
+    FOR i = 1 TO n
+        ln = lines(i)
+        IF UCASE$(LEFT$(ln, 7)) = "'$DRAW:" THEN
+            ' the key runs to the first space / quote / end
+            sp = 8
+            DO WHILE sp <= LEN(ln)
+                IF INSTR(" '" + CHR$(9), MID$(ln, sp, 1)) THEN EXIT DO
+                sp = sp + 1
+            LOOP
+            dKey = UCASE$(MID$(ln, 8, sp - 8))
+            args = MID$(ln, sp)
+            t = CODEL_tokens$(args)
+            SELECT CASE dKey
+                CASE "LAYER"
+                    d.isLayer = -1
+                CASE "OVERRIDES"
+                    IF CODEL_tok$(t, 1) = "DENY" THEN d.overrides = CODEL_OVR_DENY ELSE d.overrides = CODEL_OVR_ALLOW
+                CASE "REFRESH"
+                    d.refreshSet = -1: d.refresh = 0
+                    k = 1
+                    DO
+                        tk = CODEL_tok$(t, k)
+                        IF tk = "" THEN EXIT DO
+                        SELECT CASE tk
+                            CASE "AUTO": d.refresh = d.refresh OR CODEL_RF_AUTO
+                            CASE "EVERY"
+                                IF CODEL_num&(CODEL_tok$(t, k + 1)) > 0 THEN
+                                    d.refresh = d.refresh OR CODEL_RF_EVERY
+                                    d.refreshSecs = CODEL_num&(CODEL_tok$(t, k + 1))
+                                    k = k + 1
+                                END IF
+                            CASE "MANUAL": ' 0 - the absence of AUTO / EVERY
+                        END SELECT
+                        k = k + 1
+                    LOOP
+                CASE "EMBED"
+                    d.embedSet = -1: d.embed = 0
+                    k = 1
+                    DO
+                        tk = CODEL_tok$(t, k)
+                        IF tk = "" THEN EXIT DO
+                        SELECT CASE tk
+                            CASE "MANUAL": d.embed = d.embed OR CODEL_EM_MANUAL
+                            CASE "AUTO": d.embed = d.embed OR CODEL_EM_AUTO
+                            CASE "NETWORK": d.embed = d.embed OR CODEL_EM_NETWORK
+                            CASE "SIZE"
+                                ' SIZE < 1024KB / SIZE 1024 KB / SIZE<1024
+                                IF CODEL_tok$(t, k + 1) = "<" THEN k = k + 1
+                                IF CODEL_num&(CODEL_tok$(t, k + 1)) > 0 THEN
+                                    d.embed = d.embed OR CODEL_EM_SIZE
+                                    d.embedKB = CODEL_num&(CODEL_tok$(t, k + 1))
+                                    k = k + 1
+                                    IF CODEL_tok$(t, k + 1) = "KB" THEN k = k + 1
+                                END IF
+                        END SELECT
+                        k = k + 1
+                    LOOP
+                CASE "SIZE"
+                    ' 320 200 or 320x200
+                    t = CODEL_tokens$(args)
+                    DO WHILE INSTR(t, "X"): MID$(t, INSTR(t, "X"), 1) = " ": LOOP
+                    t = CODEL_tokens$(t)
+                    IF CODEL_num&(CODEL_tok$(t, 1)) > 0 _ANDALSO CODEL_num&(CODEL_tok$(t, 2)) > 0 THEN
+                        d.sizeW = CODEL_num&(CODEL_tok$(t, 1))
+                        d.sizeH = CODEL_num&(CODEL_tok$(t, 2))
+                    END IF
+            END SELECT
+        ELSE
+            cp = CODEL_code_part$(ln)
+            IF LEN(cp) THEN
+                IF CODEL_has_output_assign%(cp) THEN d.hasOutput = -1
+                IF INSTR(cp, "DRAW_OUTPUT") THEN d.hasOutput = -1
+            END IF
+        END IF
+    NEXT
+END SUB
+
+' TRUE when an upper-cased code line assigns OUTPUT$ (OUTPUT$ followed by '=').
+FUNCTION CODEL_has_output_assign% (cp AS STRING)
+    DIM p AS LONG, q AS LONG, prev AS STRING
+    p = INSTR(cp, "OUTPUT$")
+    DO WHILE p
+        prev = ""
+        IF p > 1 THEN prev = MID$(cp, p - 1, 1)
+        ' not the tail of a longer name (MY_OUTPUT$)
+        IF INSTR("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.", prev) = 0 _ORELSE prev = "" THEN
+            q = p + 7
+            DO WHILE MID$(cp, q, 1) = " ": q = q + 1: LOOP
+            IF MID$(cp, q, 1) = "=" THEN CODEL_has_output_assign% = -1: EXIT FUNCTION
+        END IF
+        p = INSTR(p + 1, cp, "OUTPUT$")
+    LOOP
+END FUNCTION
+
+' The validation problems of a file (CODEL_BAD_* mask, 0 = a valid code layer).
+FUNCTION CODEL_problems% (fname AS STRING, d AS CODEL_DIRECTIVES)
+    DIM m AS INTEGER
+    IF NOT CODEL_is_code_name%(fname) THEN m = m OR CODEL_BAD_NAME
+    IF NOT d.isLayer THEN m = m OR CODEL_BAD_LAYER
+    IF NOT d.hasOutput THEN m = m OR CODEL_BAD_OUTPUT
+    CODEL_problems% = m
+END FUNCTION
+
+' The alert text for a problem mask (the lines under the file name, LF-separated).
+FUNCTION CODEL_problem_text$ (m AS INTEGER)
+    DIM o AS STRING
+    IF m AND CODEL_BAD_NAME THEN o = o + "- is not named *.DRAW.BAS" + CHR$(10)
+    IF m AND CODEL_BAD_LAYER THEN o = o + "- is not a valid code layer" + CHR$(10) + "  (missing '$DRAW:LAYER magic comment directive)" + CHR$(10)
+    IF m AND CODEL_BAD_OUTPUT THEN o = o + "- is missing OUTPUT$ RGBA 32bit image render file" + CHR$(10)
+    IF LEN(o) THEN o = LEFT$(o, LEN(o) - 1)
+    CODEL_problem_text$ = o
+END FUNCTION
+
+' The block ADD TO SOURCE puts before a program's code (and NEW CODE LAYER's
+' template uses): '$DRAW:LAYER, no window, OUTPUT$ / DO_CW& / DO_CH& read the way
+' DRAW passes them, an image to draw on as _DEST.
+FUNCTION CODEL_header$ (withLayer AS INTEGER, withConsole AS INTEGER, nl AS STRING)
+    DIM o AS STRING, bar AS STRING
+    bar = "'" + STRING$(78, "'")
+    o = bar + nl
+    IF withLayer THEN o = o + "'$DRAW:LAYER" + nl
+    IF withConsole THEN o = o + "$CONSOLE:ONLY" + nl
+    o = o + "DIM OUTPUT$, DO_CW&, DO_CH&, OUTPUT_IMAGE&" + nl
+    o = o + "OUTPUT$ = COMMAND$(1): IF OUTPUT$ = " + CHR$(34) + CHR$(34) + " THEN OUTPUT$ = " + CHR$(34) + "OUTPUT.PNG" + CHR$(34) + nl
+    o = o + "DO_CW& = VAL(COMMAND$(2)): IF DO_CW& < 1 THEN DO_CW& = 320" + nl
+    o = o + "DO_CH& = VAL(COMMAND$(3)): IF DO_CH& < 1 THEN DO_CH& = 200" + nl
+    o = o + "OUTPUT_IMAGE& = _NEWIMAGE(DO_CW&, DO_CH&, 32)" + nl
+    o = o + "_DEST OUTPUT_IMAGE&" + nl
+    o = o + "CLS , _RGBA32(0, 0, 0, 0)" + nl
+    o = o + bar + nl
+    CODEL_header$ = o
+END FUNCTION
+
+' The block that writes the picture and ends (after the program's main code).
+FUNCTION CODEL_footer$ (nl AS STRING)
+    DIM bar AS STRING
+    bar = "'" + STRING$(78, "'")
+    CODEL_footer$ = bar + nl + "_SAVEIMAGE OUTPUT$, OUTPUT_IMAGE&, " + CHR$(34) + "PNG" + CHR$(34) + nl + "SYSTEM 0" + nl + bar + nl
+END FUNCTION
+
+' ADD TO SOURCE: the source with what is missing added.
+'   - no '$DRAW:LAYER only: the directive goes on the first line
+'   - no OUTPUT$: the header after the leading comments / metacommands / OPTIONs
+'     and the footer before the first SUB / FUNCTION (and its comment block),
+'     or before a closing END / SYSTEM of the main code, or at the end
+FUNCTION CODEL_add_to_source$ (src AS STRING)
+    DIM d AS CODEL_DIRECTIVES, nl AS STRING, lines(0) AS STRING, n AS LONG
+    DIM i AS LONG, hdrAt AS LONG, ftrAt AS LONG, t AS STRING, o AS STRING, hasConsoleOnly AS INTEGER
+    CODEL_parse src, d
+    nl = CODEL_nl$(src)
+    IF d.hasOutput THEN
+        IF d.isLayer THEN CODEL_add_to_source$ = src: EXIT FUNCTION
+        CODEL_add_to_source$ = "'$DRAW:LAYER" + nl + src
+        EXIT FUNCTION
+    END IF
+    n = CODEL_split%(src, lines())
+    ' a trailing newline leaves an empty last "line" - not a line of the file
+    IF n > 0 _ANDALSO RIGHT$(src, 1) = CHR$(10) THEN
+        IF lines(n) = "" THEN n = n - 1
+    END IF
+    FOR i = 1 TO n
+        IF UCASE$(_TRIM$(lines(i))) = "$CONSOLE:ONLY" THEN hasConsoleOnly = -1
+    NEXT
+    ' header: after the leading run of blank / comment / $metacommand / OPTION lines
+    hdrAt = 1
+    DO WHILE hdrAt <= n
+        t = UCASE$(_TRIM$(lines(hdrAt)))
+        IF t = "" _ORELSE LEFT$(t, 1) = "'" _ORELSE LEFT$(t, 1) = "$" _ORELSE LEFT$(t, 4) = "REM " _ORELSE LEFT$(t, 7) = "OPTION " THEN
+            hdrAt = hdrAt + 1
+        ELSE
+            EXIT DO
+        END IF
+    LOOP
+    ' footer: before the first SUB / FUNCTION
+    ftrAt = n + 1
+    FOR i = hdrAt TO n
+        t = UCASE$(LTRIM$(lines(i)))
+        IF LEFT$(t, 4) = "SUB " _ORELSE LEFT$(t, 9) = "FUNCTION " THEN ftrAt = i: EXIT FOR
+    NEXT
+    ' ... and its comment block / blank lines above it
+    DO WHILE ftrAt - 1 >= hdrAt
+        t = UCASE$(_TRIM$(lines(ftrAt - 1)))
+        IF t = "" _ORELSE LEFT$(t, 1) = "'" _ORELSE LEFT$(t, 4) = "REM " THEN ftrAt = ftrAt - 1 ELSE EXIT DO
+    LOOP
+    ' ... and before a closing END / SYSTEM of the main code
+    IF ftrAt - 1 >= hdrAt THEN
+        t = UCASE$(CODEL_code_part$(lines(ftrAt - 1)))
+        t = _TRIM$(t)
+        IF t = "END" _ORELSE t = "SYSTEM" _ORELSE LEFT$(t, 7) = "SYSTEM " THEN ftrAt = ftrAt - 1
+    END IF
+    IF ftrAt < hdrAt THEN ftrAt = hdrAt
+    FOR i = 1 TO n + 1
+        IF i = hdrAt THEN o = o + CODEL_header$(NOT d.isLayer, NOT hasConsoleOnly, nl)
+        IF i = ftrAt THEN o = o + CODEL_footer$(nl)
+        IF i <= n THEN o = o + lines(i) + nl
+    NEXT
+    CODEL_add_to_source$ = o
+END FUNCTION
+
+' The source's hash: the compiled binary's cache key (and the trust key).
+FUNCTION CODEL_hash$ (src AS STRING)
+    CODEL_hash$ = LCASE$(_MD5$(src))
+END FUNCTION
+
+' The first error in qb64pe's output: "LINE n: message" for a QB64 error, the
+' first "error:" line for a C++ one, else the last line that is not progress.
+' Colour codes and progress lines ("[....] 40%") are skipped.
+FUNCTION CODEL_first_error$ (logText AS STRING)
+    DIM clean AS STRING, i AS LONG, c AS STRING, lines(0) AS STRING, n AS LONG
+    DIM began AS INTEGER, msg AS STRING, lastLn AS STRING, t AS STRING, j AS LONG
+    ' strip ESC [ ... letter
+    i = 1
+    DO WHILE i <= LEN(logText)
+        c = MID$(logText, i, 1)
+        IF c = CHR$(27) THEN
+            i = i + 1
+            IF MID$(logText, i, 1) = "[" THEN
+                DO
+                    i = i + 1
+                    IF i > LEN(logText) THEN EXIT DO
+                    c = MID$(logText, i, 1)
+                    IF (c >= "A" _ANDALSO c <= "Z") _ORELSE (c >= "a" _ANDALSO c <= "z") THEN EXIT DO
+                LOOP
+            END IF
+        ELSE
+            clean = clean + c
+        END IF
+        i = i + 1
+    LOOP
+    n = CODEL_split%(clean, lines())
+    FOR i = 1 TO n
+        t = _TRIM$(lines(i))
+        IF t = "" _ORELSE LEFT$(t, 1) = "[" THEN _CONTINUE
+        IF INSTR(t, "Beginning C++ output") THEN began = -1: _CONTINUE
+        IF LEFT$(t, 19) = "Compiling C++ code " _ORELSE LEFT$(t, 7) = "Output:" _ORELSE LEFT$(t, 17) = "QB64-PE Compiler " THEN _CONTINUE
+        IF INSTR(t, "error:") _ANDALSO msg = "" _ANDALSO NOT began THEN CODEL_first_error$ = t: EXIT FUNCTION
+        IF began _ANDALSO msg = "" THEN
+            msg = t
+            ' its LINE n: within the next few lines
+            FOR j = i + 1 TO i + 4
+                IF j > n THEN EXIT FOR
+                IF LEFT$(_TRIM$(lines(j)), 5) = "LINE " THEN
+                    t = _TRIM$(lines(j))
+                    CODEL_first_error$ = LEFT$(t, INSTR(t, ":")) + " " + msg
+                    EXIT FUNCTION
+                END IF
+            NEXT
+            IF INSTR(msg, "C++ compilation failed") = 0 THEN CODEL_first_error$ = msg: EXIT FUNCTION
+        END IF
+        IF INSTR(t, "error:") THEN CODEL_first_error$ = t: EXIT FUNCTION
+        lastLn = t
+    NEXT
+    IF LEN(msg) THEN CODEL_first_error$ = msg ELSE CODEL_first_error$ = lastLn
+END FUNCTION
+
+' Should the source be embedded in the .draw? rules = CODEL_EM_* mask (the file's
+' or Settings'), kb = the SIZE limit, srcBytes = the source's size, isNet = it
+' lives on a network file system, toggle = the layer's own EMBED SOURCE
+' (0 = follow the rules, 1 = on, 2 = off; pass 0 when the file DENYs overrides).
+FUNCTION CODEL_should_embed% (rules AS INTEGER, kb AS LONG, srcBytes AS LONG, isNet AS INTEGER, toggle AS INTEGER)
+    IF toggle = 1 THEN CODEL_should_embed% = -1: EXIT FUNCTION
+    IF toggle = 2 THEN EXIT FUNCTION
+    IF (rules AND CODEL_EM_NETWORK) <> 0 _ANDALSO isNet <> 0 THEN CODEL_should_embed% = -1: EXIT FUNCTION
+    IF rules AND CODEL_EM_AUTO THEN
+        IF (rules AND CODEL_EM_SIZE) <> 0 _ANDALSO kb > 0 _ANDALSO srcBytes >= kb * 1024& THEN EXIT FUNCTION
+        CODEL_should_embed% = -1
+    END IF
+END FUNCTION

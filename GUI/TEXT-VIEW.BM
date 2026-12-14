@@ -1,0 +1,393 @@
+''
+' DRAW - GUI/TEXT-VIEW.BM
+' =============================================================================
+' The read-only text viewer (TEXT-VIEW.BI): TXV_show opens it modal and returns
+' when it is closed (OK, Enter, Esc or the title bar's [x]).
+' Window: DIALOG_CTX (title bar drag + close box, window resize, scale). The
+' text: QB64's 8x16 VGA font (_FONT 16, the QB64-PE IDE's), kept in its own case.
+' =============================================================================
+$INCLUDEONCE
+
+''
+' Show text in the viewer until it is closed.
+'
+' @param title    STRING The title bar (shown in capitals)
+' @param subtitle STRING A line over the text (a file path: kept in its case)
+' @param text     STRING The text: LF (or CR LF) between lines, tabs become 4 spaces
+'
+SUB TXV_show (title AS STRING, subtitle AS STRING, text AS STRING)
+    DIM ctx AS DIALOG_CTX, k AS LONG, sc AS INTEGER
+    DIM w AS INTEGER, h AS INTEGER, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER
+    DIM shiftDn AS INTEGER, ctrlDn AS INTEGER, cDown AS INTEGER, cWas AS INTEGER, qa AS STRING, qaWas AS STRING
+    DIM curWant AS STRING, curNow AS STRING, maxW AS INTEGER, maxH AS INTEGER
+
+    TXV_split text
+    TXV.top = 0: TXV.lft = 0: TXV.drag = TXV_DRAG_NONE: TXV.copiedT = 0
+    ' the text is drawn in window pixels (TXV_draw), 8 x 16 a character: in dialog px that is / the scale
+    sc = _MAX(1, USCALE.dialog%)
+
+    ' a first size that shows the text if it is small, else a good part of it
+    maxW = _WIDTH(0) \ _MAX(1, USCALE.dialog%) - 16
+    maxH = _HEIGHT(0) \ _MAX(1, USCALE.dialog%) - 16
+    w = _MIN(TXV.maxLen, 110) * 8 \ sc + 16 + TXV_SB + 6
+    IF w < 400 THEN w = 400
+    IF w > maxW THEN w = maxW
+    h = THEME.DIALOG_title_height% + 22 + _MIN(_MAX(TXV.n, 8), 30) * 16 \ sc + 6 + TXV_SB + TXV_BTN_H + 16
+    IF h > maxH THEN h = maxH
+    IF w < TXV_MIN_W THEN w = TXV_MIN_W
+    IF h < TXV_MIN_H THEN h = TXV_MIN_H
+
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, w, h
+    curNow = "DEFAULT"
+
+    DO
+        DIALOG_poll_mouse ctx
+        TXV_area ctx, ax, ay, aw, ah
+        TXV_fit ctx, aw, ah
+
+        ' ===== keys =====
+        shiftDn = _KEYDOWN(100304) _ORELSE _KEYDOWN(100303)
+        ctrlDn = _KEYDOWN(100306) _ORELSE _KEYDOWN(100305)
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            SELECT CASE k
+                CASE 13, 27: ctx.done = TRUE: ctx.result = (k = 13)
+                CASE 18432: TXV.top = TXV.top - 1 ' Up
+                CASE 20480: TXV.top = TXV.top + 1 ' Down
+                CASE 19200: TXV.lft = TXV.lft - 4 ' Left
+                CASE 19712: TXV.lft = TXV.lft + 4 ' Right
+                CASE 18688: TXV.top = TXV.top - (TXV.rows - 1) ' PgUp
+                CASE 20736: TXV.top = TXV.top + (TXV.rows - 1) ' PgDn
+                CASE 18176: TXV.top = 0: TXV.lft = 0 ' Home
+                CASE 20224: TXV.top = TXV.n: TXV.lft = 0 ' End
+            END SELECT
+        LOOP
+        ' Ctrl+C copies (a _KEYDOWN edge: _KEYHIT misses Ctrl combos on Linux)
+        cDown = ctrlDn _ANDALSO (_KEYDOWN(99) _ORELSE _KEYDOWN(67))
+        IF cDown _ANDALSO cWas = 0 THEN TXV_copy
+        cWas = cDown
+
+        ' ===== wheel: down the text, Shift / tilt across it =====
+        IF ctx.mwheel <> 0 THEN
+            IF shiftDn THEN TXV.lft = TXV.lft + ctx.mwheel * 4 ELSE TXV.top = TXV.top + ctx.mwheel * 3
+        END IF
+        IF ctx.mtilt <> 0 THEN TXV.lft = TXV.lft + ctx.mtilt * 4
+
+        ' ===== mouse: bars, resize, buttons =====
+        IF ctx.done = 0 THEN TXV_mouse ctx, ax, ay, aw, ah
+        TXV_clamp
+
+        ' the pointer's shape over a resize edge (set only when it changes)
+        curWant = "DEFAULT"
+        SELECT CASE TXV_size_at%(ctx)
+            CASE TXV_DRAG_SIZE_XY: curWant = "TOPLEFT_BOTTOMRIGHT"
+            CASE TXV_DRAG_SIZE_X: curWant = "HORIZONTAL"
+            CASE TXV_DRAG_SIZE_Y: curWant = "VERTICAL"
+        END SELECT
+        SELECT CASE TXV.drag
+            CASE TXV_DRAG_SIZE_XY: curWant = "TOPLEFT_BOTTOMRIGHT"
+            CASE TXV_DRAG_SIZE_X: curWant = "HORIZONTAL"
+            CASE TXV_DRAG_SIZE_Y: curWant = "VERTICAL"
+        END SELECT
+        IF curWant <> curNow THEN _MOUSESHOW curWant: curNow = curWant
+
+        ' ===== draw =====
+        TXV_area ctx, ax, ay, aw, ah ' (a resize this frame)
+        DIALOG_draw_frame ctx, title
+        TXV_fit ctx, aw, ah
+        TXV_draw ctx, subtitle, ax, ay, aw, ah
+
+        ' --- QA (DOCK_DUMP): <dump>.textview ---
+        IF LEN(DOCK_DUMP_PATH) THEN
+            qa = TXV_qa_line$(ctx)
+            IF qa <> qaWas THEN TXV_qa_write qa: qaWas = qa
+        END IF
+
+        DIALOG_blit_over ctx, TXV.ovl, ax + 1, ay + 1 ' (the text: window px over the box)
+    LOOP UNTIL ctx.done
+
+    IF LEN(DOCK_DUMP_PATH) THEN TXV_qa_write "TXV 0"
+    REDIM TXV_LN(0) AS STRING
+    TXV.n = 0
+    IF TXV.ovl < -1 THEN SAFE_FREEIMAGE TXV.ovl
+    TXV.ovl = 0
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+END SUB
+
+
+''
+' The text into TXV_LN: one entry a line, CR dropped, tabs as 4 spaces, the
+' empty lines at the end left off. TXV.maxLen = the longest.
+'
+SUB TXV_split (text AS STRING)
+    DIM t AS STRING, p AS LONG, q AS LONG, n AS LONG, s AS STRING
+    t = text
+    DO WHILE INSTR(t, CHR$(13))
+        p = INSTR(t, CHR$(13))
+        t = LEFT$(t, p - 1) + MID$(t, p + 1)
+    LOOP
+    DO WHILE INSTR(t, CHR$(9))
+        p = INSTR(t, CHR$(9))
+        t = LEFT$(t, p - 1) + "    " + MID$(t, p + 1)
+    LOOP
+    DO WHILE RIGHT$(t, 1) = CHR$(10): t = LEFT$(t, LEN(t) - 1): LOOP
+    n = 1
+    FOR p = 1 TO LEN(t)
+        IF ASC(t, p) = 10 THEN n = n + 1
+    NEXT p
+    REDIM TXV_LN(1 TO n) AS STRING
+    TXV.maxLen = 0
+    p = 1: n = 0
+    DO
+        q = INSTR(p, t, CHR$(10))
+        IF q = 0 THEN s = MID$(t, p) ELSE s = MID$(t, p, q - p)
+        n = n + 1: TXV_LN(n) = s
+        IF LEN(s) > TXV.maxLen THEN TXV.maxLen = LEN(s)
+        IF q = 0 THEN EXIT DO
+        p = q + 1
+    LOOP
+    TXV.n = n
+END SUB
+
+
+''
+' The text box in dialog px (the bars go right of it and under it).
+'
+SUB TXV_area (ctx AS DIALOG_CTX, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER)
+    ax = 8
+    ay = THEME.DIALOG_title_height% + 20
+    aw = ctx.w - 16 - TXV_SB - 1
+    ah = ctx.h - ay - 8 - TXV_BTN_H - 8 - TXV_SB - 1
+    IF aw < 20 THEN aw = 20
+    IF ah < 20 THEN ah = 20
+END SUB
+
+
+''
+' Lines and columns the box shows: its inside in window px (ctx.fs a dialog px)
+' over QB64's 8 x 16 font.
+SUB TXV_fit (ctx AS DIALOG_CTX, aw AS INTEGER, ah AS INTEGER)
+    TXV.rows = (INT((ah - 1) * ctx.fs) - 4) \ 16: IF TXV.rows < 1 THEN TXV.rows = 1
+    TXV.cols = (INT((aw - 1) * ctx.fs) - 4) \ 8: IF TXV.cols < 1 THEN TXV.cols = 1
+END SUB
+
+''
+' Keep the scroll position inside the text.
+'
+SUB TXV_clamp
+    IF TXV.top > TXV.n - TXV.rows THEN TXV.top = TXV.n - TXV.rows
+    IF TXV.top < 0 THEN TXV.top = 0
+    IF TXV.lft > TXV.maxLen - TXV.cols THEN TXV.lft = TXV.maxLen - TXV.cols
+    IF TXV.lft < 0 THEN TXV.lft = 0
+END SUB
+
+
+''
+' Which resize grab the pointer is on: TXV_DRAG_SIZE_XY (the bottom-right
+' corner), _X (the right edge), _Y (the bottom edge), else 0.
+'
+FUNCTION TXV_size_at% (ctx AS DIALOG_CTX)
+    DIM r AS INTEGER, onR AS INTEGER, onB AS INTEGER
+    IF ctx.mx < 0 _ORELSE ctx.my < 0 _ORELSE ctx.mx >= ctx.w _ORELSE ctx.my >= ctx.h THEN EXIT FUNCTION
+    onR = (ctx.mx >= ctx.w - TXV_EDGE _ANDALSO ctx.my > THEME.DIALOG_title_height%)
+    onB = (ctx.my >= ctx.h - TXV_EDGE)
+    IF ctx.mx >= ctx.w - 12 _ANDALSO ctx.my >= ctx.h - 12 THEN r = TXV_DRAG_SIZE_XY
+    IF r = 0 _ANDALSO onR THEN r = TXV_DRAG_SIZE_X
+    IF r = 0 _ANDALSO onB THEN r = TXV_DRAG_SIZE_Y
+    TXV_size_at% = r
+END FUNCTION
+
+
+''
+' A scrollbar's thumb: start and length along a track of len px, for a view of
+' vis out of total, scrolled to at.
+'
+SUB TXV_thumb (trackLen AS INTEGER, vis AS LONG, total AS LONG, at AS LONG, t0 AS INTEGER, tl AS INTEGER)
+    IF total <= vis _ORELSE total < 1 THEN t0 = 0: tl = trackLen: EXIT SUB
+    tl = CLNG(trackLen) * vis \ total
+    IF tl < 12 THEN tl = 12
+    IF tl > trackLen THEN tl = trackLen
+    t0 = CLNG(trackLen - tl) * at \ (total - vis)
+END SUB
+
+
+''
+' The pointer: grab / page the scrollbars, resize from an edge or the corner,
+' the COPY and OK buttons.
+'
+SUB TXV_mouse (ctx AS DIALOG_CTX, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER)
+    DIM vx AS INTEGER, hy AS INTEGER, t0 AS INTEGER, tl AS INTEGER, nw AS INTEGER, nh AS INTEGER
+    DIM bx AS INTEGER, by AS INTEGER, maxW AS INTEGER, maxH AS INTEGER, sz AS INTEGER
+    vx = ax + aw + 1: hy = ay + ah + 1
+
+    IF ctx.justClicked _ANDALSO ctx.moveDrag = 0 THEN
+        sz = TXV_size_at%(ctx)
+        IF sz THEN
+            TXV.drag = sz
+            TXV.dragX = ctx.mx + ctx.x: TXV.dragY = ctx.my + ctx.y
+            TXV.dragW = ctx.w: TXV.dragH = ctx.h
+        ELSEIF DIALOG_point_in%(ctx, vx, ay, TXV_SB, ah) THEN
+            TXV_thumb ah, TXV.rows, TXV.n, TXV.top, t0, tl
+            IF ctx.my < ay + t0 THEN
+                TXV.top = TXV.top - (TXV.rows - 1)
+            ELSEIF ctx.my > ay + t0 + tl THEN
+                TXV.top = TXV.top + (TXV.rows - 1)
+            ELSE
+                TXV.drag = TXV_DRAG_VTHUMB: TXV.dragOff = ctx.my - (ay + t0)
+            END IF
+        ELSEIF DIALOG_point_in%(ctx, ax, hy, aw, TXV_SB) THEN
+            TXV_thumb aw, TXV.cols, TXV.maxLen, TXV.lft, t0, tl
+            IF ctx.mx < ax + t0 THEN
+                TXV.lft = TXV.lft - (TXV.cols - 1)
+            ELSEIF ctx.mx > ax + t0 + tl THEN
+                TXV.lft = TXV.lft + (TXV.cols - 1)
+            ELSE
+                TXV.drag = TXV_DRAG_HTHUMB: TXV.dragOff = ctx.mx - (ax + t0)
+            END IF
+        ELSE
+            by = ctx.h - 8 - TXV_BTN_H
+            bx = 8
+            IF DIALOG_hit%(ctx, bx, by, 64, TXV_BTN_H) THEN TXV_copy
+            bx = ctx.w - 8 - 64
+            IF DIALOG_hit%(ctx, bx, by, 64, TXV_BTN_H) THEN ctx.done = TRUE: ctx.result = TRUE
+        END IF
+    END IF
+
+    IF ctx.mb1 = 0 THEN TXV.drag = TXV_DRAG_NONE: EXIT SUB
+    SELECT CASE TXV.drag
+        CASE TXV_DRAG_VTHUMB
+            TXV_thumb ah, TXV.rows, TXV.n, TXV.top, t0, tl
+            IF ah > tl THEN TXV.top = CLNG(ctx.my - TXV.dragOff - ay) * (TXV.n - TXV.rows) \ (ah - tl)
+        CASE TXV_DRAG_HTHUMB
+            TXV_thumb aw, TXV.cols, TXV.maxLen, TXV.lft, t0, tl
+            IF aw > tl THEN TXV.lft = CLNG(ctx.mx - TXV.dragOff - ax) * (TXV.maxLen - TXV.cols) \ (aw - tl)
+        CASE TXV_DRAG_SIZE_XY, TXV_DRAG_SIZE_X, TXV_DRAG_SIZE_Y
+            nw = ctx.w: nh = ctx.h
+            IF TXV.drag <> TXV_DRAG_SIZE_Y THEN nw = TXV.dragW + (ctx.mx + ctx.x - TXV.dragX)
+            IF TXV.drag <> TXV_DRAG_SIZE_X THEN nh = TXV.dragH + (ctx.my + ctx.y - TXV.dragY)
+            ' (the window in dialog px: as far as the window's right / bottom)
+            maxW = INT(_WIDTH(0) / ctx.fs) - ctx.x
+            maxH = INT(_HEIGHT(0) / ctx.fs) - ctx.y
+            IF nw > maxW THEN nw = maxW
+            IF nh > maxH THEN nh = maxH
+            IF nw < TXV_MIN_W THEN nw = TXV_MIN_W
+            IF nh < TXV_MIN_H THEN nh = TXV_MIN_H
+            IF nw <> ctx.w _ORELSE nh <> ctx.h THEN
+                IF ctx.imgHandle < -1 THEN SAFE_FREEIMAGE ctx.imgHandle
+                ctx.w = nw: ctx.h = nh
+                ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
+            END IF
+    END SELECT
+END SUB
+
+
+''
+' The whole text onto the clipboard.
+'
+SUB TXV_copy
+    DIM i AS LONG, s AS STRING
+    FOR i = 1 TO TXV.n
+        s = s + TXV_LN(i)
+        IF i < TXV.n THEN s = s + CHR$(10)
+    NEXT i
+    _CLIPBOARD$ = s
+    TXV.copiedT = TIMER(.001)
+END SUB
+
+
+''
+' One frame of the viewer under DIALOG_draw_frame: the subtitle, the text box
+' and its bars, the size grip, COPY / OK.
+'
+SUB TXV_draw (ctx AS DIALOG_CTX, subtitle AS STRING, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER)
+    DIM i AS LONG, r AS INTEGER, s AS STRING, vx AS INTEGER, hy AS INTEGER, t0 AS INTEGER, tl AS INTEGER
+    DIM bx AS INTEGER, by AS INTEGER, room AS INTEGER, note AS STRING, d AS DOUBLE, gx AS INTEGER, gy AS INTEGER
+
+    ' --- the subtitle (a path: its own case), cut from the left to fit ---
+    _FONT ctx.fontH
+    s = subtitle
+    room = aw + TXV_SB
+    IF _UPRINTWIDTH(s) > room THEN
+        DO WHILE LEN(s) > 1 _ANDALSO _UPRINTWIDTH("..." + s) > room: s = MID$(s, 2): LOOP
+        s = "..." + s
+    END IF
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (ax, DIALOG_ink_y%(THEME.DIALOG_title_height% + 3, 14)), s
+
+    ' --- the text ---
+    LINE (ax, ay)-(ax + aw, ay + ah), THEME.DIALOG_field_bg~&, BF
+    LINE (ax, ay)-(ax + aw, ay + ah), THEME.DIALOG_field_border~&, B
+    ' the text in window pixels, QB64's 8x16 VGA font at 1x (as the QB64-PE IDE): an
+    ' image the size of the box's inside on screen, put over the dialog by DIALOG_blit_over
+    DIM ow AS LONG, oh AS LONG, oldDest AS LONG
+    ow = INT((aw - 1) * ctx.fs): oh = INT((ah - 1) * ctx.fs)
+    IF ow < 8 THEN ow = 8
+    IF oh < 16 THEN oh = 16
+    IF TXV.ovl < -1 THEN
+        IF _WIDTH(TXV.ovl) <> ow _ORELSE _HEIGHT(TXV.ovl) <> oh THEN SAFE_FREEIMAGE TXV.ovl: TXV.ovl = 0
+    END IF
+    IF TXV.ovl >= -1 THEN TXV.ovl = _NEWIMAGE(ow, oh, 32)
+    oldDest = _DEST
+    _DEST TXV.ovl
+    CLS , THEME.DIALOG_field_bg~&
+    _FONT 16
+    _PRINTMODE _KEEPBACKGROUND
+    COLOR THEME.DIALOG_field_fg~&
+    FOR r = 0 TO TXV.rows - 1
+        i = TXV.top + 1 + r
+        IF i > TXV.n THEN EXIT FOR
+        s = MID$(TXV_LN(i), TXV.lft + 1, TXV.cols)
+        IF LEN(s) THEN _PRINTSTRING (2, 2 + r * 16), s
+    NEXT r
+    _DEST oldDest
+
+    ' --- the bars ---
+    vx = ax + aw + 1: hy = ay + ah + 1
+    LINE (vx, ay)-(vx + TXV_SB - 1, ay + ah), THEME.DIALOG_list_bg~&, BF
+    TXV_thumb ah, TXV.rows, TXV.n, TXV.top, t0, tl
+    IF TXV.n > TXV.rows THEN LINE (vx + 1, ay + t0 + 1)-(vx + TXV_SB - 2, ay + t0 + tl - 1), _IIF(TXV.drag = TXV_DRAG_VTHUMB, THEME.DIALOG_field_active_border~&, THEME.DIALOG_list_border~&), BF
+    LINE (ax, hy)-(ax + aw, hy + TXV_SB - 1), THEME.DIALOG_list_bg~&, BF
+    TXV_thumb aw, TXV.cols, TXV.maxLen, TXV.lft, t0, tl
+    IF TXV.maxLen > TXV.cols THEN LINE (ax + t0 + 1, hy + 1)-(ax + t0 + tl - 1, hy + TXV_SB - 2), _IIF(TXV.drag = TXV_DRAG_HTHUMB, THEME.DIALOG_field_active_border~&, THEME.DIALOG_list_border~&), BF
+
+    ' --- COPY / where you are / OK ---
+    _FONT ctx.fontH
+    by = ctx.h - 8 - TXV_BTN_H
+    DIALOG_draw_button_role ctx, 8, by, 64, TXV_BTN_H, "COPY", DLG_BTN_PLAIN
+    bx = ctx.w - 8 - 64
+    DIALOG_draw_button_role ctx, bx, by, 64, TXV_BTN_H, "OK", DLG_BTN_PRIMARY
+    d = TIMER(.001) - TXV.copiedT
+    IF TXV.copiedT > 0 _ANDALSO d >= 0 _ANDALSO d < 1.5 THEN
+        note = "COPIED TO THE CLIPBOARD"
+    ELSE
+        note = "LINES" + STR$(TXV.top + 1) + "-" + _TRIM$(STR$(_MIN(TXV.top + TXV.rows, TXV.n))) + " OF" + STR$(TXV.n)
+        IF TXV.lft > 0 THEN note = note + "  COLUMN" + STR$(TXV.lft + 1)
+    END IF
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (8 + 64 + 10, DIALOG_ink_y%(by, TXV_BTN_H + 1)), note
+
+    ' --- the size grip: three diagonals in the corner ---
+    gx = ctx.w - 3: gy = ctx.h - 3
+    FOR r = 0 TO 2
+        LINE (gx - 3 - r * 3, gy)-(gx, gy - 3 - r * 3), THEME.DIALOG_border_inner~&
+    NEXT r
+END SUB
+
+
+''
+' QA (DOCK_DUMP): <dump>.textview - TXV 1 lines longest top left rows cols w h.
+'
+FUNCTION TXV_qa_line$ (ctx AS DIALOG_CTX)
+    TXV_qa_line$ = "TXV 1" + DOCK_n$(TXV.n) + DOCK_n$(TXV.maxLen) + DOCK_n$(TXV.top) + DOCK_n$(TXV.lft) + DOCK_n$(TXV.rows) + DOCK_n$(TXV.cols) + DOCK_n$(ctx.w) + DOCK_n$(ctx.h)
+END FUNCTION
+
+SUB TXV_qa_write (t AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".textview" FOR OUTPUT AS #f
+    PRINT #f, t
+    CLOSE #f
+END SUB
