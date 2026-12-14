@@ -6,8 +6,10 @@
 ' the cells that break the document's system's rules outlined in each, and
 ' their count. LAYERS: CURRENT LAYER, or EACH LAYER (the visible pixel layers,
 ' bottom to top, each counting what is behind it). DITHER: NONE / ORDERED (a
-' colour the palette lacks is dithered before it snaps). OK changes the layers
-' (one undo); CANCEL leaves them. The engine is CORE/SYSRULES-EDIT
+' colour the palette lacks is dithered before it snaps). PALETTE (a PALETTE
+' system with LEVELS: Atari ST, Amiga): KEEP the strip, or NEW - a palette for
+' the picture at the hardware's levels. OK changes the layers (and the strip:
+' one undo); CANCEL leaves them. The engine is CORE/SYSRULES-EDIT
 ' (SYSE_legal_img&, SYSE_clashes&); the preview works on copies of the layers,
 ' swapped in while LAYERS_flatten& composites them.
 '
@@ -26,6 +28,12 @@ CONST SYSL_PANE_H = 240    ' the preview panes' most height
 
 DIM SHARED SYSL_MODE AS INTEGER    ' 0 CURRENT LAYER, 1 EACH LAYER
 DIM SHARED SYSL_DITHER AS INTEGER  ' 0 NONE, 1 ORDERED
+' a PALETTE system (COLORS / LEVELS): PALETTE KEEP (the strip's colours, at most
+' COLORS of them) or NEW (a palette from the picture at the hardware's levels -
+' only with LEVELS); the colours the AFTER uses; NEWPAL_N > 0 = OK writes them
+' to the strip
+DIM SHARED SYSL_PALNEW AS INTEGER, SYSL_NEWPAL_N AS INTEGER, SYSL_OVR_N AS INTEGER
+DIM SHARED SYSL_NEWPAL(255) AS _UNSIGNED LONG
 DIM SHARED SYSL_IS_OPEN AS INTEGER, SYSL_LAST_RESULT AS INTEGER, SYSL_H AS INTEGER
 DIM SHARED SYSL_WHY AS STRING      ' why it opened (a line under the title; "" = from the menu)
 ' the preview: the composite before / after, their clash cells (SYSE_clashes&), the pixels changed

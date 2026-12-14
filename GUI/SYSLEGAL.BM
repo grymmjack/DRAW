@@ -16,8 +16,28 @@ SUB SYSL_open (mode AS INTEGER, why AS STRING)
     END IF
     SYSL_MODE = _IIF(mode = 1, 1, 0)
     SYSL_WHY = why
+    SYSL_PALNEW = SYSL_pal_misfit%
     SYSL_dialog
 END SUB
+
+''
+' TRUE when the dialog offers PALETTE KEEP / NEW: a PALETTE system with LEVELS.
+FUNCTION SYSL_pal_choice% ()
+    SYSL_pal_choice% = (SYSD_RULES.kind = SYSR_KIND_PALETTE _ANDALSO SYSD_RULES.levels >= 2)
+END FUNCTION
+
+''
+' TRUE when the strip does not fit the system (more entries than COLORS, or one
+' off the hardware's levels): MAKE LEGAL starts on PALETTE NEW.
+FUNCTION SYSL_pal_misfit% ()
+    DIM i AS INTEGER, r AS INTEGER
+    IF SYSL_pal_choice% = 0 THEN EXIT FUNCTION
+    IF SYSD_RULES.colors > 0 _ANDALSO PAL_COLOR_COUNT% > SYSD_RULES.colors THEN r = -1
+    FOR i = 0 TO _MIN(PAL_COLOR_COUNT%, 256) - 1
+        IF SYSR_on_levels%(PAL(i).value, SYSD_RULES.levels) = 0 THEN r = -1
+    NEXT i
+    SYSL_pal_misfit% = r
+END FUNCTION
 
 ''
 ' The number of cells of what you see that break the rules now (0 = none, or
@@ -87,11 +107,21 @@ END SUB
 ' slot), the composite after (SYSL_AFTER) and its clash cells. The copies are
 ' swapped into the layers only while LAYERS_flatten& composites them.
 SUB SYSL_compute ()
-    DIM t AS INTEGER, li AS INTEGER, behind AS LONG, orig(1 TO MAX_LAYERS) AS LONG
+    DIM t AS INTEGER, li AS INTEGER, behind AS LONG, orig(1 TO MAX_LAYERS) AS LONG, n AS INTEGER
     SYSL_free_work
     SAFE_FREEIMAGE SYSL_AFTER: SYSL_AFTER = 0
     SYSL_CHANGED = 0
     SYSL_targets
+    ' a PALETTE system: the colours the picture keeps / gets (SYSE_palette% reads them while it works)
+    SYSE_PAL_OVR_N = 0: SYSL_NEWPAL_N = 0: SYSL_OVR_N = 0
+    IF SYSD_RULES.kind = SYSR_KIND_PALETTE THEN
+        n = SYSE_pal_choose%(SYSL_BEFORE, (SYSL_PALNEW <> 0 _ANDALSO SYSL_pal_choice%), SYSL_NEWPAL())
+        IF n > 0 THEN
+            FOR t = 0 TO n - 1: SYSE_PAL_OVR(t) = SYSL_NEWPAL(t): NEXT t
+            SYSE_PAL_OVR_N = n: SYSL_OVR_N = n
+            IF SYSL_PALNEW <> 0 _ANDALSO SYSL_pal_choice% THEN SYSL_NEWPAL_N = n
+        END IF
+    END IF
     FOR t = 1 TO SYSL_TN
         li = SYSL_TGT(t)
         SYSL_WORK(li) = _COPYIMAGE(LAYERS(li).imgHandle&, 32)
@@ -117,6 +147,7 @@ SUB SYSL_compute ()
         IF orig(li) <> 0 THEN LAYERS(li).imgHandle& = orig(li)
     NEXT t
     SYSL_AFTER_N = SYSE_clashes&(SYSL_AFTER, SYSL_AFTER_CELLS)
+    SYSE_PAL_OVR_N = 0
 END SUB
 
 ''
@@ -124,8 +155,9 @@ END SUB
 ' more than one layer).
 SUB SYSL_apply ()
     DIM t AS INTEGER, li AS INTEGER, snap AS LONG, ms AS _MEM, md AS _MEM, nRec AS INTEGER, grp AS INTEGER
-    grp = (SYSL_TN > 1)
+    grp = (SYSL_TN > 1 _ORELSE SYSL_NEWPAL_N > 0)
     IF grp THEN HISTORY_begin_group
+    IF SYSL_NEWPAL_N > 0 THEN SYSL_set_palette
     FOR t = 1 TO SYSL_TN
         li = SYSL_TGT(t)
         IF SYSL_WORK(li) < -1 _ANDALSO LAYERS(li).imgHandle& < -1 THEN
@@ -150,6 +182,27 @@ SUB SYSL_apply ()
         SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
     END IF
     STATUS_flash "MAKE LEGAL: " + _TRIM$(STR$(SYSL_CHANGED)) + " PIXEL" + _IIF(SYSL_CHANGED = 1, "", "S") + " CHANGED ON" + STR$(nRec) + " LAYER" + _IIF(nRec = 1, "", "S")
+END SUB
+
+''
+' OK with PALETTE NEW: the strip becomes the chosen colours (in the undo group).
+SUB SYSL_set_palette ()
+    DIM before AS STRING, i AS INTEGER, n AS INTEGER
+    n = SYSL_NEWPAL_N
+    IF n < 1 THEN EXIT SUB
+    before = PALETTE_snapshot$
+    FOR i = 0 TO n - 1
+        PAL(i).value = SYSL_NEWPAL(i) OR &HFF000000~&: PAL(i).label = ""
+    NEXT i
+    PAL_COLOR_COUNT% = n
+    PCYC_validate
+    IF PAL_FG_IDX% >= n THEN PAL_FG_IDX% = n - 1
+    IF PAL_BG_IDX% >= n THEN PAL_BG_IDX% = 0
+    IF PAL_FG_IDX% >= 0 _ANDALSO PAL_FG_IS_TRANSPARENT% = 0 THEN PAINT_COLOR~& = PAL(PAL_FG_IDX%).value
+    IF PAL_BG_IDX% >= 0 _ANDALSO PAL_BG_IS_TRANSPARENT% = 0 THEN PAINT_BG_COLOR~& = PAL(PAL_BG_IDX%).value
+    HISTORY_record_palette before, PALETTE_snapshot$, "Make Legal Palette"
+    PALETTE_OPS_mark_document_palette
+    GUI_NEEDS_REDRAW% = TRUE
 END SUB
 
 SUB SYSL_dialog ()
@@ -199,6 +252,8 @@ SUB SYSL_dialog ()
                     CASE "L:EACH": IF SYSL_MODE <> 1 THEN SYSL_MODE = 1: dirty = TRUE
                     CASE "D:NONE": IF SYSL_DITHER <> 0 THEN SYSL_DITHER = 0: dirty = TRUE
                     CASE "D:ORDERED": IF SYSL_DITHER <> 1 THEN SYSL_DITHER = 1: dirty = TRUE
+                    CASE "P:KEEP": IF SYSL_PALNEW <> 0 THEN SYSL_PALNEW = 0: dirty = TRUE
+                    CASE "P:NEW": IF SYSL_PALNEW = 0 THEN SYSL_PALNEW = 1: dirty = TRUE
                     CASE "OK": ctx.done = TRUE: ctx.result = TRUE
                     CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
                 END SELECT
@@ -268,7 +323,7 @@ END SUB
 ' Draw the dialog's controls (registering them: EXPL_CN ...) and set SYSL_H.
 SUB SYSL_layout (ctx AS DIALOG_CTX, hint AS STRING)
     DIM x0 AS INTEGER, xr AS INTEGER, y AS INTEGER, pw AS INTEGER, ph AS INTEGER, t AS STRING, bw AS INTEGER, w AS INTEGER
-    DIM iw AS LONG, ih AS LONG, lx AS INTEGER
+    DIM iw AS LONG, ih AS LONG, lx AS INTEGER, sw AS INTEGER, i AS INTEGER
     EXPL_CN = 0
     x0 = EXPL_X0: xr = SYSL_W - EXPL_X0
     y = THEME.DIALOG_title_height% + 6
@@ -315,6 +370,22 @@ SUB SYSL_layout (ctx AS DIALOG_CTX, hint AS STRING)
     lx = lx + EXPL_group%(ctx, "D:", lx, y, "NONE|ORDERED", "NONE|ORDERED", _IIF(SYSL_DITHER = 0, "NONE", "ORDERED"), "")
     y = y + EXPL_ROW + 6
 
+    ' --- PALETTE (a PALETTE system with LEVELS): KEEP / NEW, the colours ---
+    IF SYSL_pal_choice% THEN
+        COLOR THEME.DIALOG_label_fg~&
+        _UPRINTSTRING (x0, EXPL_ty%(y)), "PALETTE"
+        lx = x0 + 70
+        lx = lx + EXPL_group%(ctx, "P:", lx, y, "KEEP|NEW", "KEEP|NEW FROM THE PICTURE", _IIF(SYSL_PALNEW = 0, "KEEP", "NEW"), "") + 12
+        IF SYSL_OVR_N > 0 THEN
+            sw = _MAX(4, _MIN(12, (xr - lx) \ SYSL_OVR_N - 1))
+            FOR i = 0 TO SYSL_OVR_N - 1
+                LINE (lx + i * (sw + 1), y + 2)-(lx + i * (sw + 1) + sw - 1, y + EXPL_ROW - 4), SYSL_NEWPAL(i) OR &HFF000000~&, BF
+            NEXT i
+            EXPL_reg "SWATCHES", lx, y + 2, SYSL_OVR_N * (sw + 1), EXPL_ROW - 6, FALSE
+        END IF
+        y = y + EXPL_ROW + 6
+    END IF
+
     ' --- the hint + OK / CANCEL ---
     LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
     y = y + 6
@@ -343,6 +414,9 @@ FUNCTION SYSL_hint$ (nm AS STRING)
         CASE "L:EACH": SYSL_hint$ = "EVERY VISIBLE PIXEL LAYER, BOTTOM TO TOP, EACH COUNTING WHAT IS BEHIND IT"
         CASE "D:NONE": SYSL_hint$ = "A COLOR THE PALETTE LACKS BECOMES ITS NEAREST"
         CASE "D:ORDERED": SYSL_hint$ = "A COLOR THE PALETTE LACKS IS DITHERED (4 X 4) FIRST - FOR PHOTOS AND GRADIENTS"
+        CASE "P:KEEP": SYSL_hint$ = "THE PALETTE STAYS: THE PICTURE TAKES AT MOST" + STR$(SYSD_RULES.colors) + " OF ITS COLORS (ON THE HARDWARE'S LEVELS)"
+        CASE "P:NEW": SYSL_hint$ = "A NEW PALETTE OF" + STR$(SYSD_RULES.colors) + " COLORS FOR THIS PICTURE, AT THE HARDWARE'S" + STR$(SYSD_RULES.levels) + " LEVELS A GUN"
+        CASE "SWATCHES": SYSL_hint$ = "THE COLORS THE PICTURE GETS" + _IIF(SYSL_NEWPAL_N > 0, " - OK MAKES THEM THE PALETTE", "")
         CASE "OK": SYSL_hint$ = "CHANGE THE LAYERS (ONE UNDO) (ENTER)"
         CASE "CANCEL": SYSL_hint$ = "LEAVE THE PICTURE AS IT IS (ESC)"
         CASE ELSE
@@ -357,12 +431,14 @@ END FUNCTION
 ''
 ' QA (DOCK_DUMP): <dump>.legal -
 '   SLD open result mode dither before after changed targets
+'   SLP palNew newPal colours               (PALETTE KEEP 0 / NEW 1, colours OK writes to the strip, colours the AFTER uses)
 '   SLC name x y w h                        (every control, viewport px, while open)
 FUNCTION SYSL_qa_lines$ (ctx AS DIALOG_CTX)
     DIM r AS STRING, lf AS STRING, i AS INTEGER
     lf = CHR$(10)
     r = "SLD" + DOCK_n$(-(SYSL_IS_OPEN <> 0)) + DOCK_n$(SYSL_LAST_RESULT) + DOCK_n$(SYSL_MODE) + DOCK_n$(SYSL_DITHER)
     r = r + DOCK_n$(SYSL_BEFORE_N) + DOCK_n$(SYSL_AFTER_N) + DOCK_n$(SYSL_CHANGED) + DOCK_n$(SYSL_TN) + lf
+    r = r + "SLP" + DOCK_n$(SYSL_PALNEW) + DOCK_n$(SYSL_NEWPAL_N) + DOCK_n$(SYSL_OVR_N) + lf
     IF SYSL_IS_OPEN THEN
         FOR i = 1 TO EXPL_CN
             r = r + "SLC " + EXPL_CNM(i) + DOCK_n$(ctx.x + EXPL_CX(i)) + DOCK_n$(ctx.y + EXPL_CY(i)) + DOCK_n$(EXPL_CW(i)) + DOCK_n$(EXPL_CH(i)) + lf

@@ -19,6 +19,11 @@
 '   SHARED=BG,AUX     screen-wide colours every cell may use on top of its own
 '                     (their values belong to the document; the pure calls take
 '                     them as a "free" mask)
+'   COLORS=16         (a PALETTE system: CPC, Atari ST, Amiga, Game Boy) at
+'                     most this many colours on screen at once
+'   LEVELS=8          the hardware's levels a gun (ST 8 = 512 colours, Amiga 16
+'                     = 4096): the palette's colours are at these levels;
+'                     unset = the palette is fixed (CPC: its 27, Game Boy: 4)
 '
 ' Cells are arrays of palette indices, -1 = transparent (no colour: it shows
 ' what is below). A "mask" is a 256-character string, "1" = in the set.
@@ -29,6 +34,7 @@ $INCLUDEONCE
 
 CONST SYSR_KIND_NONE = 0
 CONST SYSR_KIND_CELL = 1
+CONST SYSR_KIND_PALETTE = 2 ' COLORS / LEVELS without CELL: the whole screen counts
 CONST SYSR_LEGAL_CAND = 32 ' at most this many candidate colours for a cell (SYSR_cell_legal_fx: a photo's cell keeps its most used)
 
 TYPE SYSR_RULES
@@ -39,4 +45,6 @@ TYPE SYSR_RULES
     pens AS STRING * 256 ' "1" = may be a cell's own colour
     bright AS INTEGER ' 8 = the Spectrum's BRIGHT pairing, 0 = none
     sharedList AS STRING * 40 ' "BG,BORDER,AUX" - which screen-wide colours exist (SHARED is a keyword)
+    colors AS INTEGER ' COLORS: colours on screen at once (0 = no cap)
+    levels AS INTEGER ' LEVELS: the hardware's levels a gun (0 = a fixed palette)
 END TYPE

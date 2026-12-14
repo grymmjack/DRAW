@@ -170,6 +170,43 @@ ok SYSR_is_key%("cell_pens") _ANDALSO SYSR_is_key%("SYSTEM") _ANDALSO SYSR_is_ke
 SYSR_rules_load kr, ""
 ok kr.kind = SYSR_KIND_NONE, "kv: an empty blob is no rules"
 
+' -- PALETTE systems (COLORS / LEVELS) --
+DIM st AS SYSR_RULES, gb AS SYSR_RULES
+SYSR_rules_load st, "SYSTEM=ATARI ST LOW" + CHR$(10) + "COLORS=16" + CHR$(10) + "LEVELS=8" + CHR$(10)
+ok st.kind = SYSR_KIND_PALETTE _ANDALSO st.colors = 16 _ANDALSO st.levels = 8, "palette: COLORS + LEVELS make a PALETTE system"
+ok SYSR_rules_text$(st) = "Up to 16 colors on screen at once, out of 512 (8 levels each of red, green and blue).", "palette: ST in words [" + SYSR_rules_text$(st) + "]"
+SYSR_rules_load gb, "COLORS=4" + CHR$(10)
+ok gb.kind = SYSR_KIND_PALETTE _ANDALSO gb.levels = 0 _ANDALSO SYSR_rules_text$(gb) = "Up to 4 colors on screen at once, from the palette.", "palette: COLORS alone, a fixed palette [" + SYSR_rules_text$(gb) + "]"
+SYSR_rules_load kr, "COLORS=16" + CHR$(10) + "CELL=8X8" + CHR$(10)
+ok kr.kind = SYSR_KIND_CELL, "palette: CELL wins over COLORS"
+ok SYSR_is_key%("colors") _ANDALSO SYSR_is_key%("LEVELS"), "palette: COLORS / LEVELS are system keys"
+ok SYSR_level%(100, 8) = 109 _ANDALSO SYSR_level%(0, 8) = 0 _ANDALSO SYSR_level%(255, 8) = 255 _ANDALSO SYSR_level%(20, 8) = 36, "levels: 8 a gun (0 36 73 109 ... 255)"
+ok SYSR_level%(100, 16) = 102 _ANDALSO SYSR_level%(100, 3) = 128 _ANDALSO SYSR_level%(100, 0) = 100, "levels: 16 (steps of 17), 3 (0 128 255), none"
+ok SYSR_on_levels%(_RGB32(36, 255, 0), 8) _ANDALSO SYSR_on_levels%(_RGB32(37, 255, 0), 8) = 0, "levels: on / off the ST's"
+' keep 2 of 4 used entries: black 100, white 90, near-white 80, red 5 -> black + one of the whites
+DIM kp(3) AS _UNSIGNED LONG, kc(3) AS LONG, km AS STRING, nk AS INTEGER
+kp(0) = _RGB32(0, 0, 0): kp(1) = _RGB32(255, 255, 255): kp(2) = _RGB32(240, 240, 240): kp(3) = _RGB32(255, 0, 0)
+kc(0) = 100: kc(1) = 90: kc(2) = 80: kc(3) = 5
+km = SYSR_keep_colors$(kp(), 4, kc(), 2, SYSR_mask_all$, nk)
+ok nk = 2 _ANDALSO SYSR_in_mask%(km, 0) _ANDALSO (SYSR_in_mask%(km, 1) _ORELSE SYSR_in_mask%(km, 2)) _ANDALSO SYSR_in_mask%(km, 3) = 0, "keep: 2 of 4 by least error (black + a white) [" + LEFT$(km, 4) + "]"
+km = SYSR_keep_colors$(kp(), 4, kc(), 3, SYSR_mask_all$, nk)
+ok nk = 3 _ANDALSO SYSR_in_mask%(km, 3), "keep: 3 of 4 - red, far from the rest, beats the second white [" + LEFT$(km, 4) + "]"
+km = SYSR_keep_colors$(kp(), 4, kc(), 8, SYSR_mask_all$, nk)
+ok nk = 4, "keep: no more used than allowed - all kept"
+kc(3) = 0: km = SYSR_keep_colors$(kp(), 4, kc(), 8, SYSR_mask_list$("0-1"), nk)
+ok nk = 2 _ANDALSO SYSR_in_mask%(km, 2) = 0, "keep: only entries in the mask"
+' median cut: two clusters (reds, blues) into 2 colours at 8 levels
+DIM mc(5) AS _UNSIGNED LONG, mcn(5) AS LONG, mo(255) AS _UNSIGNED LONG, nmo AS INTEGER
+mc(0) = _RGB32(250, 10, 10): mc(1) = _RGB32(230, 20, 0): mc(2) = _RGB32(240, 0, 20)
+mc(3) = _RGB32(10, 10, 250): mc(4) = _RGB32(0, 20, 230): mc(5) = _RGB32(20, 0, 240)
+FOR i = 0 TO 5: mcn(i) = 10: NEXT i
+nmo = SYSR_median_cut%(mc(), mcn(), 6, 2, 8, mo())
+ok nmo = 2 _ANDALSO SYSR_on_levels%(mo(0), 8) _ANDALSO SYSR_on_levels%(mo(1), 8) _ANDALSO ((_RED32(mo(0)) > 200 _ANDALSO _BLUE32(mo(1)) > 200) _ORELSE (_BLUE32(mo(0)) > 200 _ANDALSO _RED32(mo(1)) > 200)), "median cut: a red and a blue, at the ST's levels [" + HEX$(mo(0)) + " " + HEX$(mo(1)) + "]"
+nmo = SYSR_median_cut%(mc(), mcn(), 6, 16, 8, mo())
+ok nmo >= 2 _ANDALSO nmo <= 6, "median cut: no more colours than the picture has, once each [" + STR$(nmo) + "]"
+nmo = SYSR_median_cut%(mc(), mcn(), 6, 1, 0, mo())
+ok nmo = 1 _ANDALSO _RED32(mo(0)) > 100 _ANDALSO _BLUE32(mo(0)) > 100, "median cut: one colour = the middle of them all [" + HEX$(mo(0)) + "]"
+
 PRINT: PRINT PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1 ELSE SYSTEM 0
 

@@ -17,6 +17,12 @@
 '   tool's button is held the touched cells are fixed each frame, so the stroke
 '   shows as it will land. Pixels the fix-up wrote (not the stroke) are kept in
 '   SYSE_FIXF / SYSE_FIXV so the next frame does not count them as the stroke.
+' - A PALETTE system (COLORS / LEVELS: CPC, Atari ST, Amiga, Game Boy) has no
+'   cells: the whole screen counts. A stroke's colour the picture does not show
+'   yet is taken while there is room (COLORS), else it becomes the nearest one it
+'   shows (SYSE_pal_fix%). SHOW CLASHES outlines 8 x 8 blocks holding a colour
+'   the palette lacks, a palette colour off the hardware's levels, or one of the
+'   colours past COLORS (the least used, by SYSR_keep_colors$).
 ' - Per layer (D3): each layer is kept legal on its own; SHOW CLASHES checks the
 '   composite (LAYERS_flatten&), recomputed after the scene changes and drawn
 '   after the scene cache (OUTPUT/SCREEN.BM, after SkipToPointer:).
@@ -37,6 +43,15 @@ REDIM SHARED SYSE_FIXV(0) AS _UNSIGNED LONG
 
 ' the layers under the stroke's layer as they look, kept for the stroke (SYSE_behind&)
 DIM SHARED SYSE_BEH_IMG AS LONG, SYSE_BEH_KEY AS LONG, SYSE_BEH_LI AS INTEGER, SYSE_BEH_OK AS INTEGER
+
+' a PALETTE system (COLORS / LEVELS, build step 5): the palette entries the picture
+' shows - before the stroke, plus what the stroke added - as a mask, kept for the
+' stroke (SYSE_pal_used); SYSE_PU_N = how many
+DIM SHARED SYSE_PU_MASK AS STRING, SYSE_PU_N AS INTEGER, SYSE_PU_LI AS INTEGER, SYSE_PU_KEY AS LONG, SYSE_PU_OK AS INTEGER
+' MAKE LEGAL's palette while it works (SYSE_palette% reads it in place of the
+' strip): the colours chosen for the picture; SYSE_PAL_OVR_N 0 = the strip
+DIM SHARED SYSE_PAL_OVR_N AS INTEGER
+DIM SHARED SYSE_PAL_OVR(255) AS _UNSIGNED LONG
 
 ' SHOW CLASHES: the cells (index = row * cols + col) of the composite that break
 ' the rules; stale after the scene was redrawn

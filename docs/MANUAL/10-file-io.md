@@ -75,6 +75,13 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 - **View → SYSTEM CLASHES** outlines the cells of what you see that break the rules, whether they are on or off.
 - **Image → MAKE LEGAL FOR <SYSTEM>…** makes a picture keep the rules with the least change you can see. The dialog shows the picture **BEFORE** and **AFTER**, the cells that break the rules outlined in each, and how many pixels change. **LAYERS**: **CURRENT LAYER**, or **EACH LAYER** (every visible pixel layer, bottom to top, each counting what is behind it). **DITHER**: **NONE** (a colour the palette lacks becomes its nearest) or **ORDERED** (it is dithered 4×4 first, for photos and gradients). **OK** changes the layers in one undo step; **CANCEL** (`Esc`) leaves them. It opens by itself when you turn the rules on for a picture that breaks them, and after **File → Import Image** into such a picture.
 
+**Palette systems.** The Amstrad CPC, Atari ST, Amiga and Game Boy presets have no cells: the whole screen counts. The CPC shows 16 of its 27 colours at once, the ST LOW 16 of 512 (8 levels each of red, green and blue), the ST MEDIUM 4, the Amiga LORES 32 of 4096 (16 levels), the Workbench 4, the Game Boy its 4 shades.
+
+- **With the rules on**, a colour the picture does not show yet is taken while there is room; once the picture shows as many as the machine allows, a new colour becomes the nearest one it already shows.
+- **SYSTEM CLASHES** outlines the 8×8 blocks holding a colour the palette lacks, a palette colour the hardware cannot show (off its levels), or one of the colours past the machine's count (the least used).
+- **MAKE LEGAL** keeps the most important colours (by least error) and moves the rest to them. On the ST and the Amiga it also offers **PALETTE**: **KEEP** (the palette stays) or **NEW FROM THE PICTURE** (a new palette for the picture at the hardware's levels, shown as swatches; **OK** makes it the palette, in the same undo step). It starts on NEW when the palette does not fit the machine.
+- **File → New** with the Amiga presets (which keep the palette you have) puts that palette on the Amiga's levels, at most 32 colours.
+
 ### Open / Import
 
 | Format | Shortcut / menu |

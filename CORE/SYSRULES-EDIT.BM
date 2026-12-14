@@ -9,6 +9,10 @@ $INCLUDEONCE
 ' The document's palette as the system sees it: spl(0 .. splN - 1), opaque.
 FUNCTION SYSE_palette% (spl() AS _UNSIGNED LONG)
     DIM i AS INTEGER, n AS INTEGER
+    IF SYSE_PAL_OVR_N > 0 THEN ' (MAKE LEGAL at work: the colours it chose)
+        FOR i = 0 TO SYSE_PAL_OVR_N - 1: spl(i) = SYSE_PAL_OVR(i) OR &HFF000000~&: NEXT i
+        SYSE_palette% = SYSE_PAL_OVR_N: EXIT FUNCTION
+    END IF
     n = _MIN(PAL_COLOR_COUNT%, 256)
     FOR i = 0 TO n - 1: spl(i) = PAL(i).value OR &HFF000000~&: NEXT i
     SYSE_palette% = n
@@ -52,12 +56,15 @@ END FUNCTION
 
 ''
 ' TRUE when the rules apply to layer li: the document's system has its rules
-' on, a CELL rule, and li is a pixel layer.
+' on, a CELL or PALETTE rule, and li is a pixel layer.
 FUNCTION SYSE_applies% (li AS INTEGER)
     IF li < 1 _ORELSE li > MAX_LAYERS THEN EXIT FUNCTION
     IF SYSD_on% = 0 THEN EXIT FUNCTION
-    IF SYSD_RULES.kind <> SYSR_KIND_CELL THEN EXIT FUNCTION
-    IF SYSD_RULES.cellW < 1 _ORELSE SYSD_RULES.cellH < 1 _ORELSE SYSD_RULES.cellW * SYSD_RULES.cellH > 256 THEN EXIT FUNCTION
+    IF SYSD_RULES.kind = SYSR_KIND_CELL THEN
+        IF SYSD_RULES.cellW < 1 _ORELSE SYSD_RULES.cellH < 1 _ORELSE SYSD_RULES.cellW * SYSD_RULES.cellH > 256 THEN EXIT FUNCTION
+    ELSEIF SYSD_RULES.kind <> SYSR_KIND_PALETTE THEN
+        EXIT FUNCTION
+    END IF
     IF LAYERS(li).imgHandle& >= -1 THEN EXIT FUNCTION
     SELECT CASE LAYERS(li).layerType%
         CASE LAYER_TYPE_IMAGE, LAYER_TYPE_SYMBOL_PARENT, LAYER_TYPE_AI
@@ -94,6 +101,7 @@ END FUNCTION
 SUB SYSE_behind_free ()
     SAFE_FREEIMAGE SYSE_BEH_IMG
     SYSE_BEH_IMG = 0: SYSE_BEH_LI = 0: SYSE_BEH_KEY = 0: SYSE_BEH_OK = 0
+    SYSE_PU_OK = 0: SYSE_PU_LI = 0: SYSE_PU_KEY = 0
 END SUB
 
 ''
@@ -119,6 +127,7 @@ FUNCTION SYSE_fix% (li AS INTEGER, beforeImg AS LONG, live AS INTEGER)
     DIM pass AS INTEGER, bh AS LONG, bk AS INTEGER, paper AS INTEGER, hc AS _UNSIGNED LONG, a AS LONG
     DIM want AS _UNSIGNED LONG, wrote AS INTEGER, useFix AS INTEGER, isChg AS INTEGER
     IF SYSE_applies%(li) = 0 THEN EXIT FUNCTION
+    IF SYSD_RULES.kind = SYSR_KIND_PALETTE THEN SYSE_fix% = SYSE_pal_fix%(li, beforeImg, live): EXIT FUNCTION
     img = LAYERS(li).imgHandle&
     IF beforeImg >= -1 THEN EXIT FUNCTION
     w = _WIDTH(img): h = _HEIGHT(img)
@@ -232,6 +241,126 @@ FUNCTION SYSE_fix% (li AS INTEGER, beforeImg AS LONG, live AS INTEGER)
 END FUNCTION
 
 ''
+' The palette entries the picture shows before the stroke on layer li that began
+' with beforeImg (li as it was, every visible layer composited; clear all the
+' way down = the paper), kept for the stroke in SYSE_PU_MASK / SYSE_PU_N. Past
+' COLORS (a picture already over), the ones SYSR_keep_colors$ keeps.
+SUB SYSE_pal_used (li AS INTEGER, beforeImg AS LONG, spl() AS _UNSIGNED LONG, splN AS INTEGER)
+    DIM keep AS LONG, flat AS LONG, cnt(255) AS LONG, nk AS INTEGER
+    IF SYSE_PU_OK _ANDALSO SYSE_PU_LI = li _ANDALSO SYSE_PU_KEY = beforeImg THEN EXIT SUB
+    SYSE_PU_OK = -1: SYSE_PU_LI = li: SYSE_PU_KEY = beforeImg
+    keep = LAYERS(li).imgHandle&: LAYERS(li).imgHandle& = beforeImg
+    flat = LAYERS_flatten&
+    LAYERS(li).imgHandle& = keep
+    SYSE_pal_count flat, spl(), splN, cnt()
+    SAFE_FREEIMAGE flat
+    SYSE_PU_MASK = SYSR_keep_colors$(spl(), splN, cnt(), _IIF(SYSD_RULES.colors > 0, SYSD_RULES.colors, 256), SYSR_mask_all$, nk)
+    SYSE_PU_N = nk
+    IF SYSD_RULES.colors <= 0 THEN SYSE_PU_MASK = SYSR_mask_all$: SYSE_PU_N = 256 ' (no cap)
+END SUB
+
+''
+' How many pixels of flat (canvas size: what you see) show each palette entry
+' into cnt(): the nearest entry; clear = the paper (none: not counted).
+SUB SYSE_pal_count (flat AS LONG, spl() AS _UNSIGNED LONG, splN AS INTEGER, cnt() AS LONG)
+    DIM m AS _MEM, o AS _OFFSET, oEnd AS _OFFSET, c AS _UNSIGNED LONG, lastC AS _UNSIGNED LONG
+    DIM lastI AS INTEGER, haveLast AS INTEGER, ex AS INTEGER, paper AS INTEGER, i AS INTEGER
+    FOR i = 0 TO 255: cnt(i) = 0: NEXT i
+    IF flat >= -1 THEN EXIT SUB
+    paper = SYSE_paper%
+    m = _MEMIMAGE(flat): o = m.OFFSET: oEnd = m.OFFSET + m.SIZE
+    DO WHILE o < oEnd
+        c = _MEMGET(m, o, _UNSIGNED LONG)
+        IF c <> lastC _ORELSE haveLast = 0 THEN lastI = SYSE_idx%(c, spl(), splN, ex): lastC = c: haveLast = -1
+        IF lastI >= 0 THEN
+            cnt(lastI) = cnt(lastI) + 1
+        ELSEIF paper >= 0 _ANDALSO paper < splN THEN
+            cnt(paper) = cnt(paper) + 1
+        END IF
+        o = o + 4
+    LOOP
+    _MEMFREE m
+END SUB
+
+''
+' SYSE_fix% for a PALETTE system: each pixel the stroke changed snaps to the
+' palette (a half-clear one blended over what is behind it, else all or
+' nothing); a colour the picture does not show yet is taken while there is
+' room (COLORS), else it becomes the nearest colour it shows.
+FUNCTION SYSE_pal_fix% (li AS INTEGER, beforeImg AS LONG, live AS INTEGER)
+    DIM img AS LONG, w AS LONG, h AS LONG, ax AS LONG, ay AS LONG, cvW AS LONG, cvH AS LONG
+    DIM m AS _MEM, mb AS _MEM, mh AS _MEM, x AS LONG, y AS LONG, p AS LONG, c AS _UNSIGNED LONG, b AS _UNSIGNED LONG
+    DIM spl(255) AS _UNSIGNED LONG, splN AS INTEGER, bh AS LONG, a AS LONG
+    DIM k AS INTEGER, ex AS INTEGER, want AS _UNSIGNED LONG, wrote AS INTEGER, useFix AS INTEGER, bk AS _UNSIGNED LONG
+    img = LAYERS(li).imgHandle&
+    IF beforeImg >= -1 THEN EXIT FUNCTION
+    w = _WIDTH(img): h = _HEIGHT(img)
+    IF _WIDTH(beforeImg) <> w _ORELSE _HEIGHT(beforeImg) <> h THEN EXIT FUNCTION
+    ax = LAYERS(li).apronW%: ay = LAYERS(li).apronH%
+    cvW = SCRN.canvasW&: cvH = SCRN.canvasH&
+    IF ax + cvW > w _ORELSE ay + cvH > h THEN EXIT FUNCTION
+    splN = SYSE_palette%(spl())
+    IF splN < 1 THEN EXIT FUNCTION
+    useFix = (live <> 0 _ANDALSO SYSE_FIX_W = w _ANDALSO SYSE_FIX_H = h)
+    SYSE_pal_used li, beforeImg, spl(), splN
+    bh = SYSE_behind&(li, beforeImg)
+    IF bh < -1 THEN mh = _MEMIMAGE(bh)
+    m = _MEMIMAGE(img): mb = _MEMIMAGE(beforeImg)
+    FOR y = 0 TO cvH - 1
+        FOR x = 0 TO cvW - 1
+            p = (y + ay) * w + ax + x
+            c = _MEMGET(m, m.OFFSET + p * 4, _UNSIGNED LONG)
+            b = _MEMGET(mb, mb.OFFSET + p * 4, _UNSIGNED LONG)
+            IF c <> b THEN
+                IF useFix = 0 _ORELSE SYSE_FIXF(p) = 0 _ORELSE SYSE_FIXV(p) <> c THEN
+                    a = _ALPHA32(c)
+                    want = c
+                    IF a > 0 THEN
+                        IF a < 255 THEN ' half-clear: over what is behind it, else all or nothing
+                            bk = 0
+                            IF bh < -1 THEN bk = _MEMGET(mh, mh.OFFSET + (y * cvW + x) * 4, _UNSIGNED LONG)
+                            IF _ALPHA32(bk) >= 128 THEN
+                                c = _RGB32((_RED32(c) * a + _RED32(bk) * (255 - a)) \ 255, (_GREEN32(c) * a + _GREEN32(bk) * (255 - a)) \ 255, (_BLUE32(c) * a + _BLUE32(bk) * (255 - a)) \ 255)
+                            ELSEIF a >= 128 THEN
+                                c = c OR &HFF000000~&
+                            ELSE
+                                c = 0
+                            END IF
+                        END IF
+                        IF _ALPHA32(c) THEN
+                            k = SYSE_idx%(c, spl(), splN, ex)
+                            IF SYSR_in_mask%(SYSE_PU_MASK, k) = 0 THEN
+                                IF SYSE_PU_N < SYSD_RULES.colors THEN
+                                    SYSR_mask_set SYSE_PU_MASK, k, -1: SYSE_PU_N = SYSE_PU_N + 1
+                                ELSE
+                                    k = SYSR_nearest%(spl(k), spl(), splN, SYSE_PU_MASK)
+                                END IF
+                            END IF
+                            IF k >= 0 THEN want = spl(k)
+                        ELSE
+                            want = 0
+                        END IF
+                    END IF
+                    IF want <> _MEMGET(m, m.OFFSET + p * 4, _UNSIGNED LONG) THEN
+                        _MEMPUT m, m.OFFSET + p * 4, want
+                        wrote = -1
+                        IF useFix THEN SYSE_FIXF(p) = 1: SYSE_FIXV(p) = want
+                    END IF
+                END IF
+            END IF
+        NEXT x
+    NEXT y
+    _MEMFREE mb: _MEMFREE m
+    IF bh < -1 THEN _MEMFREE mh
+    IF wrote THEN
+        LAYERS(li).contentDirty% = TRUE
+        SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+        SYSE_CLASH_STALE = -1
+    END IF
+    SYSE_pal_fix% = wrote
+END FUNCTION
+
+''
 ' A stroke is done (the pixel record subs, TOOLS/HISTORY, after TM_hb_commit%):
 ' its cells keep the rules before the record stores the after-image.
 SUB SYSE_commit (li AS INTEGER, beforeImg AS LONG)
@@ -293,14 +422,14 @@ END SUB
 ' palette lacks, or more than the cell may hold - into SYSE_CLASH_C. Whether the
 ' rules are on or off: off, it is how you check later.
 SUB SYSE_clash_refresh ()
-    DIM flat AS LONG, cvW AS LONG, cvH AS LONG, cells AS STRING, i AS LONG
+    DIM flat AS LONG, cvW AS LONG, cvH AS LONG, cells AS STRING, i AS LONG, cw AS INTEGER, chh AS INTEGER
     SYSE_CLASH_N = 0
     IF SYSD_active% = 0 _ORELSE CFG.SYSTEM_SHOW_CLASHES% = 0 THEN EXIT SUB
-    IF SYSD_RULES.kind <> SYSR_KIND_CELL THEN EXIT SUB
-    IF SYSD_RULES.cellW < 1 _ORELSE SYSD_RULES.cellH < 1 _ORELSE SYSD_RULES.cellW * SYSD_RULES.cellH > 256 THEN EXIT SUB
+    IF SYSD_RULES.kind <> SYSR_KIND_CELL _ANDALSO SYSD_RULES.kind <> SYSR_KIND_PALETTE THEN EXIT SUB
+    IF SYSE_cell_size%(cw, chh) = 0 THEN EXIT SUB
     cvW = SCRN.canvasW&: cvH = SCRN.canvasH&
     IF cvW < 1 _ORELSE cvH < 1 _ORELSE cvW * cvH > SYSE_LIVE_MAX_PX * 2 THEN EXIT SUB
-    SYSE_CLASH_COLS = (cvW + SYSD_RULES.cellW - 1) \ SYSD_RULES.cellW
+    SYSE_CLASH_COLS = (cvW + cw - 1) \ cw
     flat = LAYERS_flatten&
     IF flat >= -1 THEN EXIT SUB
     IF SYSE_clashes&(flat, cells) THEN
@@ -373,6 +502,35 @@ END SUB
 ' the BG_PEN when it has one, else the palette's nearest to the fill asked for
 ' (Rick 2026-12-13: a config BG the ZX lacks made every cell a clash). A clear
 ' fill stays clear.
+''
+' A new document of a PALETTE system with LEVELS (Atari ST, Amiga: "pick your
+' own palette") starts with the strip the machine can show: each colour at the
+' hardware's levels, once, at most COLORS of them. Its rules on or off: the
+' machine has no other colours. No undo (a new document has none).
+SUB SYSE_new_doc_palette ()
+    DIM i AS INTEGER, j AS INTEGER, n AS INTEGER, c AS _UNSIGNED LONG, dup AS INTEGER, lim AS INTEGER
+    IF SYSD_active% = 0 _ORELSE SYSD_RULES.kind <> SYSR_KIND_PALETTE _ORELSE SYSD_RULES.levels < 2 THEN EXIT SUB
+    lim = _IIF(SYSD_RULES.colors > 0, SYSD_RULES.colors, 256)
+    FOR i = 0 TO _MIN(PAL_COLOR_COUNT%, 256) - 1
+        IF n >= lim THEN EXIT FOR
+        c = SYSR_level_rgb~&(PAL(i).value, SYSD_RULES.levels)
+        dup = 0
+        FOR j = 0 TO n - 1
+            IF (PAL(j).value AND &HFFFFFF~&) = (c AND &HFFFFFF~&) THEN dup = -1: EXIT FOR
+        NEXT j
+        IF dup = 0 THEN PAL(n).value = c: PAL(n).label = PAL(i).label: n = n + 1
+    NEXT i
+    IF n < 2 THEN EXIT SUB ' (a palette of one colour: leave the count)
+    PAL_COLOR_COUNT% = n
+    PCYC_validate
+    IF PAL_FG_IDX% >= n THEN PAL_FG_IDX% = n - 1
+    IF PAL_BG_IDX% >= n THEN PAL_BG_IDX% = 0
+    IF PAL_FG_IDX% >= 0 _ANDALSO PAL_FG_IS_TRANSPARENT% = 0 THEN PAINT_COLOR~& = PAL(PAL_FG_IDX%).value
+    IF PAL_BG_IDX% >= 0 _ANDALSO PAL_BG_IS_TRANSPARENT% = 0 THEN PAINT_BG_COLOR~& = PAL(PAL_BG_IDX%).value
+    GUI_NEEDS_REDRAW% = TRUE
+    _LOGINFO "NEW: the palette at " + SYSD_name$ + "'s levels -" + STR$(n) + " colors"
+END SUB
+
 SUB SYSE_new_doc_bg (bg AS _UNSIGNED LONG)
     DIM spl(255) AS _UNSIGNED LONG, splN AS INTEGER, p AS INTEGER, ex AS INTEGER, oldDest AS LONG
     IF SYSD_active% = 0 _ORELSE _ALPHA32(bg) = 0 THEN EXIT SUB
@@ -451,7 +609,17 @@ END SUB
 
 ' QA: "SYSC clashes stale show"
 FUNCTION SYSE_dump$ ()
-    SYSE_dump$ = "SYSC" + DOCK_n$(SYSE_CLASH_N) + DOCK_n$(ABS(SYSE_CLASH_STALE <> 0)) + DOCK_n$(ABS(CFG.SYSTEM_SHOW_CLASHES% <> 0)) + CHR$(10)
+    DIM i AS INTEGER, nOff AS INTEGER, d AS STRING
+    d = "SYSC" + DOCK_n$(SYSE_CLASH_N) + DOCK_n$(ABS(SYSE_CLASH_STALE <> 0)) + DOCK_n$(ABS(CFG.SYSTEM_SHOW_CLASHES% <> 0)) + CHR$(10)
+    ' SYSP kind colors levels palN offLevels firstHex: a PALETTE system's rules and the strip
+    IF SYSD_RULES.levels >= 2 THEN
+        FOR i = 0 TO _MIN(PAL_COLOR_COUNT%, 256) - 1
+            IF SYSR_on_levels%(PAL(i).value, SYSD_RULES.levels) = 0 THEN nOff = nOff + 1
+        NEXT i
+    END IF
+    d = d + "SYSP" + DOCK_n$(SYSD_RULES.kind) + DOCK_n$(SYSD_RULES.colors) + DOCK_n$(SYSD_RULES.levels) + DOCK_n$(PAL_COLOR_COUNT%) + DOCK_n$(nOff)
+    d = d + " " + RIGHT$("00000" + HEX$(PAL(0).value AND &HFFFFFF~&), 6) + CHR$(10)
+    SYSE_dump$ = d
 END FUNCTION
 
 ' ---------------------------------------------------------------------------
@@ -493,7 +661,7 @@ FUNCTION SYSE_clashes& (flat AS LONG, cells AS STRING)
     DIM cols AS LONG, rows AS LONG, cel AS LONG, cx AS LONG, cy AS LONG, x AS LONG, y AS LONG
     DIM spl(255) AS _UNSIGNED LONG, splN AS INTEGER, freeM AS STRING, n AS INTEGER
     DIM cur(255) AS INTEGER, bad AS INTEGER, c AS _UNSIGNED LONG, lastC AS _UNSIGNED LONG
-    DIM lastI AS INTEGER, lastEx AS INTEGER, haveLast AS INTEGER, paper AS INTEGER
+    DIM lastI AS INTEGER, lastEx AS INTEGER, haveLast AS INTEGER, paper AS INTEGER, keep AS STRING
     cells = ""
     IF flat >= -1 THEN EXIT FUNCTION
     IF SYSE_cell_size%(cw, chh) = 0 THEN EXIT FUNCTION
@@ -504,6 +672,8 @@ FUNCTION SYSE_clashes& (flat AS LONG, cells AS STRING)
     paper = SYSE_paper%
     cols = (cvW + cw - 1) \ cw: rows = (cvH + chh - 1) \ chh
     cells = STRING$(cols * rows, 0)
+    keep = SYSR_mask_all$
+    IF SYSD_RULES.kind = SYSR_KIND_PALETTE THEN keep = SYSE_pal_keep$(flat, spl(), splN)
     m = _MEMIMAGE(flat)
     FOR cel = 0 TO cols * rows - 1
         cx = (cel MOD cols) * cw: cy = (cel \ cols) * chh
@@ -515,6 +685,7 @@ FUNCTION SYSE_clashes& (flat AS LONG, cells AS STRING)
                 cur(n) = lastI
                 IF lastI < 0 THEN cur(n) = paper ' (clear all the way down: the paper)
                 IF lastEx = 0 _ANDALSO lastI >= 0 THEN bad = -1
+                IF cur(n) >= 0 _ANDALSO SYSR_in_mask%(keep, cur(n)) = 0 THEN bad = -1 ' (PALETTE: a colour past COLORS / off the levels)
                 n = n + 1
             NEXT x
         NEXT y
@@ -523,6 +694,76 @@ FUNCTION SYSE_clashes& (flat AS LONG, cells AS STRING)
     NEXT cel
     _MEMFREE m
     SYSE_clashes& = nBad
+END FUNCTION
+
+''
+' A PALETTE system: the palette entries flat (what you see) may show - the ones
+' at the hardware's levels (LEVELS), at most COLORS of them (the used ones
+' SYSR_keep_colors$ keeps). A mask; an entry outside it is a clash.
+FUNCTION SYSE_pal_keep$ (flat AS LONG, spl() AS _UNSIGNED LONG, splN AS INTEGER)
+    DIM cnt(255) AS LONG, ok AS STRING, i AS INTEGER, nk AS INTEGER
+    ok = SYSR_mask_all$
+    IF SYSD_RULES.levels >= 2 THEN
+        FOR i = 0 TO splN - 1
+            IF SYSR_on_levels%(spl(i), SYSD_RULES.levels) = 0 THEN SYSR_mask_set ok, i, 0
+        NEXT i
+    END IF
+    IF SYSD_RULES.colors > 0 THEN
+        SYSE_pal_count flat, spl(), splN, cnt()
+        SYSE_pal_keep$ = SYSR_keep_colors$(spl(), splN, cnt(), SYSD_RULES.colors, ok, nk)
+    ELSE
+        SYSE_pal_keep$ = ok
+    END IF
+END FUNCTION
+
+''
+' MAKE LEGAL's palette for a PALETTE system, from flat (what you see), into
+' pOut(): newPal = TRUE (a system with LEVELS) - a new palette at the hardware's
+' levels from the picture's colours (SYSR_median_cut%: the CPC / ST / Amiga
+' palettes "chosen by histogram at the hardware's levels first"); FALSE - the
+' strip's entries to keep (on the levels, at most COLORS, by least error).
+' Returns how many (0 = the strip as it is).
+FUNCTION SYSE_pal_choose% (flat AS LONG, newPal AS INTEGER, pOut() AS _UNSIGNED LONG)
+    DIM spl(255) AS _UNSIGNED LONG, splN AS INTEGER, keep AS STRING, i AS INTEGER, n AS INTEGER
+    DIM lv AS INTEGER, lh AS LONG, nBin AS LONG, m AS _MEM, o AS _OFFSET, oEnd AS _OFFSET, c AS _UNSIGNED LONG
+    DIM bi AS LONG, nb AS LONG, paper AS INTEGER, pc AS _UNSIGNED LONG, k AS INTEGER
+    IF flat >= -1 _ORELSE SYSD_RULES.kind <> SYSR_KIND_PALETTE THEN EXIT FUNCTION
+    k = _IIF(SYSD_RULES.colors > 0, SYSD_RULES.colors, 256)
+    lv = SYSD_RULES.levels
+    IF newPal _ANDALSO lv >= 2 THEN
+        ' the picture's colours in bins at the levels (at most 32 a gun), each bin's middle
+        lh = _MIN(lv, 32): nBin = lh * lh * lh
+        REDIM bc(0 TO nBin - 1) AS LONG, br(0 TO nBin - 1) AS _INTEGER64, bg(0 TO nBin - 1) AS _INTEGER64, bb(0 TO nBin - 1) AS _INTEGER64
+        paper = SYSE_paper%: pc = 0
+        IF paper >= 0 _ANDALSO paper < PAL_COLOR_COUNT% THEN pc = PAL(paper).value OR &HFF000000~&
+        m = _MEMIMAGE(flat): o = m.OFFSET: oEnd = m.OFFSET + m.SIZE
+        DO WHILE o < oEnd
+            c = _MEMGET(m, o, _UNSIGNED LONG)
+            IF _ALPHA32(c) < 128 THEN c = pc
+            IF _ALPHA32(c) >= 128 THEN
+                bi = (CLNG(_RED32(c)) * (lh - 1) \ 255) * lh * lh + (CLNG(_GREEN32(c)) * (lh - 1) \ 255) * lh + CLNG(_BLUE32(c)) * (lh - 1) \ 255
+                bc(bi) = bc(bi) + 1: br(bi) = br(bi) + _RED32(c): bg(bi) = bg(bi) + _GREEN32(c): bb(bi) = bb(bi) + _BLUE32(c)
+            END IF
+            o = o + 4
+        LOOP
+        _MEMFREE m
+        REDIM hc(0 TO nBin - 1) AS _UNSIGNED LONG, hn(0 TO nBin - 1) AS LONG
+        FOR bi = 0 TO nBin - 1
+            IF bc(bi) > 0 THEN hc(nb) = _RGB32(br(bi) \ bc(bi), bg(bi) \ bc(bi), bb(bi) \ bc(bi)): hn(nb) = bc(bi): nb = nb + 1
+        NEXT bi
+        IF nb > 0 THEN n = SYSR_median_cut%(hc(), hn(), nb, k, lv, pOut())
+        SYSE_pal_choose% = n
+        EXIT FUNCTION
+    END IF
+    splN = SYSE_palette%(spl())
+    IF splN < 1 THEN EXIT FUNCTION
+    keep = SYSE_pal_keep$(flat, spl(), splN)
+    IF SYSD_RULES.colors <= 0 _ANDALSO keep = SYSR_mask_all$ THEN EXIT FUNCTION ' (nothing to leave out)
+    FOR i = 0 TO splN - 1
+        IF SYSR_in_mask%(keep, i) THEN pOut(n) = spl(i): n = n + 1
+    NEXT i
+    IF n = 0 THEN EXIT FUNCTION ' (none would do: the strip as it is)
+    SYSE_pal_choose% = n
 END FUNCTION
 
 ''

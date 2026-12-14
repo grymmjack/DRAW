@@ -83,6 +83,7 @@ SUB SYSR_rules_clear (r AS SYSR_RULES)
     r.pens = SYSR_mask_all$
     r.bright = 0
     r.sharedList = ""
+    r.colors = 0: r.levels = 0
 END SUB
 
 ''
@@ -102,6 +103,12 @@ FUNCTION SYSR_rules_key% (r AS SYSR_RULES, k AS STRING, v AS STRING)
         CASE "CELL_PENS": r.pens = SYSR_mask_list$(t)
         CASE "BRIGHT": r.bright = _MAX(0, VAL(t))
         CASE "SHARED": r.sharedList = t
+        CASE "COLORS"
+            r.colors = _MAX(0, _MIN(256, VAL(t)))
+            IF r.kind = SYSR_KIND_NONE THEN r.kind = SYSR_KIND_PALETTE
+        CASE "LEVELS"
+            r.levels = _MAX(0, _MIN(256, VAL(t))): IF r.levels = 1 THEN r.levels = 2
+            IF r.kind = SYSR_KIND_NONE THEN r.kind = SYSR_KIND_PALETTE
         CASE ELSE: SYSR_rules_key% = 0
     END SELECT
 END FUNCTION
@@ -118,6 +125,7 @@ END FUNCTION
 FUNCTION SYSR_rules_text$ (r AS SYSR_RULES)
     DIM s AS STRING, pl AS STRING
     IF r.kind = SYSR_KIND_NONE THEN SYSR_rules_text$ = "No colour rules.": EXIT FUNCTION
+    IF r.kind = SYSR_KIND_PALETTE THEN SYSR_rules_text$ = SYSR_palette_text$(r): EXIT FUNCTION
     s = _TRIM$(STR$(r.cellW)) + " x " + _TRIM$(STR$(r.cellH)) + " cells, "
     s = s + _TRIM$(STR$(r.own)) + " color" + _IIF(r.own = 1, "", "s") + " each"
     pl = SYSR_mask_text$(r.pens)
@@ -126,6 +134,24 @@ FUNCTION SYSR_rules_text$ (r AS SYSR_RULES)
     IF r.bright THEN s = s + " A cell's colors are all bright or all not (black is either)."
     IF LEN(_TRIM$(r.sharedList)) THEN s = s + " Every cell may also use the screen's " + SYSR_shared_words$(r.sharedList) + "."
     SYSR_rules_text$ = s
+END FUNCTION
+
+''
+' A PALETTE system's rules in words.
+FUNCTION SYSR_palette_text$ (r AS SYSR_RULES)
+    DIM s AS STRING, all AS LONG
+    IF r.colors > 0 THEN
+        s = "Up to " + _TRIM$(STR$(r.colors)) + " color" + _IIF(r.colors = 1, "", "s") + " on screen at once"
+    ELSE
+        s = "Any number of colors"
+    END IF
+    IF r.levels >= 2 THEN
+        all = CLNG(r.levels) * r.levels * r.levels
+        s = s + ", out of " + _TRIM$(STR$(all)) + " (" + _TRIM$(STR$(r.levels)) + " levels each of red, green and blue)."
+    ELSE
+        s = s + ", from the palette."
+    END IF
+    SYSR_palette_text$ = s
 END FUNCTION
 
 FUNCTION SYSR_shared_words$ (sh AS STRING)
@@ -506,7 +532,7 @@ END FUNCTION
 ' AUX_PEN = the screen-wide colours' palette entries) and the rule keys
 ' (SYSR_rules_key%).
 FUNCTION SYSR_is_key% (k AS STRING)
-    SYSR_is_key% = INSTR(" SYSTEM SYSTEM_SHORT RULES BG_PEN BORDER_PEN AUX_PEN CELL CELL_COLORS CELL_PENS BRIGHT SHARED ", " " + UCASE$(_TRIM$(k)) + " ") > 0
+    SYSR_is_key% = INSTR(" SYSTEM SYSTEM_SHORT RULES BG_PEN BORDER_PEN AUX_PEN CELL CELL_COLORS CELL_PENS BRIGHT SHARED COLORS LEVELS ", " " + UCASE$(_TRIM$(k)) + " ") > 0
 END FUNCTION
 
 ''
@@ -567,3 +593,204 @@ FUNCTION SYSR_kv_pen% (b AS STRING, k AS STRING)
     v = SYSR_kv_get$(b, k)
     IF LEN(v) = 0 THEN SYSR_kv_pen% = -1 ELSE SYSR_kv_pen% = _MAX(0, _MIN(255, VAL(v)))
 END FUNCTION
+
+' -----------------------------------------------------------------------------
+' PALETTE systems (COLORS / LEVELS): the whole screen counts
+' -----------------------------------------------------------------------------
+
+''
+' Channel value v (0 - 255) at the nearest of lv evenly spaced levels (lv < 2:
+' as it is). 8 levels: 0 36 73 109 146 182 219 255; 16: steps of 17.
+FUNCTION SYSR_level% (v AS LONG, lv AS INTEGER)
+    DIM k AS LONG
+    IF lv < 2 _ORELSE lv >= 256 THEN SYSR_level% = _MAX(0, _MIN(255, v)): EXIT FUNCTION
+    k = INT(_MAX(0, _MIN(255, v)) * (lv - 1) / 255 + 0.5)
+    SYSR_level% = INT(k * 255 / (lv - 1) + 0.5)
+END FUNCTION
+
+''
+' Colour c at the hardware's levels (opaque).
+FUNCTION SYSR_level_rgb~& (c AS _UNSIGNED LONG, lv AS INTEGER)
+    SYSR_level_rgb~& = _RGB32(SYSR_level%(_RED32(c), lv), SYSR_level%(_GREEN32(c), lv), SYSR_level%(_BLUE32(c), lv))
+END FUNCTION
+
+''
+' TRUE when colour c is one the hardware can show (each gun at a level).
+FUNCTION SYSR_on_levels% (c AS _UNSIGNED LONG, lv AS INTEGER)
+    SYSR_on_levels% = ((c AND &HFFFFFF~&) = (SYSR_level_rgb~&(c, lv) AND &HFFFFFF~&))
+END FUNCTION
+
+''
+' The k entries of pal(0 .. palN - 1) a picture should keep: cnt(i) = how many
+' pixels use entry i (0 = unused; an entry not in mask m is never kept). The
+' least total colour error (D2): the most used first, then each time the one
+' that brings the error down most. Returns the kept mask; nKept = how many.
+' Every used entry is kept when there are no more than k.
+FUNCTION SYSR_keep_colors$ (pal() AS _UNSIGNED LONG, palN AS INTEGER, cnt() AS LONG, k AS INTEGER, m AS STRING, nKept AS INTEGER)
+    DIM keep AS STRING, i AS INTEGER, j AS INTEGER, nUsed AS INTEGER, best AS INTEGER
+    DIM e AS _INTEGER64, gain AS _INTEGER64, bestGain AS _INTEGER64, cur(255) AS _INTEGER64
+    keep = SYSR_mask_none$: nKept = 0
+    FOR i = 0 TO palN - 1
+        IF cnt(i) > 0 _ANDALSO SYSR_in_mask%(m, i) THEN nUsed = nUsed + 1
+    NEXT i
+    IF nUsed <= k THEN
+        FOR i = 0 TO palN - 1
+            IF cnt(i) > 0 _ANDALSO SYSR_in_mask%(m, i) THEN SYSR_mask_set keep, i, -1: nKept = nKept + 1
+        NEXT i
+        SYSR_keep_colors$ = keep: EXIT FUNCTION
+    END IF
+    FOR j = 0 TO palN - 1: cur(j) = -1: NEXT j ' (-1: nothing kept yet - infinitely far)
+    DO WHILE nKept < k
+        best = -1: bestGain = -1
+        FOR i = 0 TO palN - 1
+            IF cnt(i) > 0 _ANDALSO SYSR_in_mask%(m, i) _ANDALSO SYSR_in_mask%(keep, i) = 0 THEN
+                gain = 0
+                FOR j = 0 TO palN - 1
+                    IF cnt(j) > 0 THEN
+                        e = SYSR_err&(pal(j), pal(i))
+                        IF cur(j) < 0 THEN
+                            gain = gain + cnt(j) * (1000000 - e) ' (the first pick: the most used, by its pull)
+                        ELSEIF e < cur(j) THEN
+                            gain = gain + cnt(j) * (cur(j) - e)
+                        END IF
+                    END IF
+                NEXT j
+                IF gain > bestGain THEN bestGain = gain: best = i
+            END IF
+        NEXT i
+        IF best < 0 THEN EXIT DO
+        SYSR_mask_set keep, best, -1: nKept = nKept + 1
+        FOR j = 0 TO palN - 1
+            IF cnt(j) > 0 THEN
+                e = SYSR_err&(pal(j), pal(best))
+                IF cur(j) < 0 _ORELSE e < cur(j) THEN cur(j) = e
+            END IF
+        NEXT j
+    LOOP
+    SYSR_keep_colors$ = keep
+END FUNCTION
+
+''
+' A palette of at most k colours for a picture whose colours are col(0 .. n - 1),
+' each used cnt(i) times: median cut, then a few rounds of moving each colour to
+' the middle of the ones nearest it (Lloyd), every colour at lv levels (lv < 2:
+' any). Into outP(0 ..), returns how many (fewer when the picture has fewer).
+FUNCTION SYSR_median_cut% (col() AS _UNSIGNED LONG, cnt() AS LONG, n AS LONG, k AS INTEGER, lv AS INTEGER, outP() AS _UNSIGNED LONG)
+    DIM ix(n) AS LONG, bLo(256) AS LONG, bHi(256) AS LONG, nB AS INTEGER, b AS INTEGER, i AS LONG, j AS LONG
+    DIM bestB AS INTEGER, bestS AS _INTEGER64, sc AS _INTEGER64, ch AS INTEGER, lo AS LONG, hi AS LONG
+    DIM mn(2) AS INTEGER, mx(2) AS INTEGER, wTot AS _INTEGER64, wAcc AS _INTEGER64, cut AS LONG
+    DIM sr AS _INTEGER64, sg AS _INTEGER64, sb AS _INTEGER64, sw AS _INTEGER64, c AS _UNSIGNED LONG
+    DIM tr(256) AS _INTEGER64, tg(256) AS _INTEGER64, tb(256) AS _INTEGER64, tw(256) AS _INTEGER64
+    DIM nOut AS INTEGER, it AS INTEGER, near AS INTEGER, e AS LONG, be AS LONG, dup AS INTEGER, nU AS LONG
+    IF k < 1 _ORELSE n < 1 THEN EXIT FUNCTION
+    IF k > 256 THEN k = 256
+    FOR i = 0 TO n - 1
+        IF cnt(i) > 0 THEN ix(nU) = i: nU = nU + 1
+    NEXT i
+    IF nU = 0 THEN EXIT FUNCTION
+    nB = 1: bLo(0) = 0: bHi(0) = nU ' (box b = ix(bLo .. bHi - 1))
+    DO WHILE nB < k
+        ' the box to cut: the widest range times its pixels
+        bestB = -1: bestS = 0
+        FOR b = 0 TO nB - 1
+            IF bHi(b) - bLo(b) > 1 THEN
+                SYSR_box_range col(), ix(), bLo(b), bHi(b), mn(), mx(), ch
+                sw = 0
+                FOR i = bLo(b) TO bHi(b) - 1: sw = sw + cnt(ix(i)): NEXT i
+                sc = (mx(ch) - mn(ch)) * sw
+                IF sc > bestS _ORELSE bestB < 0 THEN bestS = sc: bestB = b
+            END IF
+        NEXT b
+        IF bestB < 0 THEN EXIT DO
+        lo = bLo(bestB): hi = bHi(bestB)
+        SYSR_box_range col(), ix(), lo, hi, mn(), mx(), ch
+        IF mx(ch) = mn(ch) THEN EXIT DO
+        SYSR_box_sort col(), ix(), lo, hi, ch
+        ' cut at the weighted middle (each side keeps at least one colour)
+        wTot = 0
+        FOR i = lo TO hi - 1: wTot = wTot + cnt(ix(i)): NEXT i
+        wAcc = 0: cut = lo + 1
+        FOR i = lo TO hi - 2
+            wAcc = wAcc + cnt(ix(i))
+            IF wAcc * 2 >= wTot THEN cut = i + 1: EXIT FOR
+        NEXT i
+        bHi(bestB) = cut: bLo(nB) = cut: bHi(nB) = hi: nB = nB + 1
+    LOOP
+    ' each box's weighted middle
+    FOR b = 0 TO nB - 1
+        sr = 0: sg = 0: sb = 0: sw = 0
+        FOR i = bLo(b) TO bHi(b) - 1
+            j = ix(i): c = col(j)
+            sr = sr + _RED32(c) * CLNG(cnt(j)): sg = sg + _GREEN32(c) * CLNG(cnt(j)): sb = sb + _BLUE32(c) * CLNG(cnt(j)): sw = sw + cnt(j)
+        NEXT i
+        IF sw > 0 THEN outP(b) = SYSR_level_rgb~&(_RGB32(sr \ sw, sg \ sw, sb \ sw), lv)
+    NEXT b
+    nOut = nB
+    ' Lloyd: each colour to its nearest, each palette colour to their middle (at the levels)
+    FOR it = 1 TO 4
+        FOR b = 0 TO nOut - 1: tr(b) = 0: tg(b) = 0: tb(b) = 0: tw(b) = 0: NEXT b
+        FOR i = 0 TO nU - 1
+            j = ix(i): c = col(j): near = 0: be = -1
+            FOR b = 0 TO nOut - 1
+                e = SYSR_err&(c, outP(b))
+                IF be < 0 _ORELSE e < be THEN be = e: near = b
+            NEXT b
+            tr(near) = tr(near) + _RED32(c) * CLNG(cnt(j)): tg(near) = tg(near) + _GREEN32(c) * CLNG(cnt(j))
+            tb(near) = tb(near) + _BLUE32(c) * CLNG(cnt(j)): tw(near) = tw(near) + cnt(j)
+        NEXT i
+        FOR b = 0 TO nOut - 1
+            IF tw(b) > 0 THEN outP(b) = SYSR_level_rgb~&(_RGB32(tr(b) \ tw(b), tg(b) \ tw(b), tb(b) \ tw(b)), lv)
+        NEXT b
+    NEXT it
+    ' the same colour twice (two boxes snapped to one level): once
+    j = 0
+    FOR b = 0 TO nOut - 1
+        dup = 0
+        FOR i = 0 TO j - 1
+            IF outP(i) = outP(b) THEN dup = -1: EXIT FOR
+        NEXT i
+        IF dup = 0 THEN outP(j) = outP(b): j = j + 1
+    NEXT b
+    SYSR_median_cut% = j
+END FUNCTION
+
+''
+' The channel ranges of the colours ix(lo .. hi - 1) into mn() / mx() (0 red,
+' 1 green, 2 blue); ch = the widest.
+SUB SYSR_box_range (col() AS _UNSIGNED LONG, ix() AS LONG, lo AS LONG, hi AS LONG, mn() AS INTEGER, mx() AS INTEGER, ch AS INTEGER)
+    DIM i AS LONG, q AS INTEGER, v AS INTEGER, c AS _UNSIGNED LONG
+    FOR q = 0 TO 2: mn(q) = 255: mx(q) = 0: NEXT q
+    FOR i = lo TO hi - 1
+        c = col(ix(i))
+        FOR q = 0 TO 2
+            v = SYSR_chan%(c, q)
+            IF v < mn(q) THEN mn(q) = v
+            IF v > mx(q) THEN mx(q) = v
+        NEXT q
+    NEXT i
+    ch = 0
+    IF mx(1) - mn(1) > mx(ch) - mn(ch) THEN ch = 1
+    IF mx(2) - mn(2) > mx(ch) - mn(ch) THEN ch = 2
+END SUB
+
+FUNCTION SYSR_chan% (c AS _UNSIGNED LONG, q AS INTEGER)
+    SELECT CASE q
+        CASE 0: SYSR_chan% = _RED32(c)
+        CASE 1: SYSR_chan% = _GREEN32(c)
+        CASE ELSE: SYSR_chan% = _BLUE32(c)
+    END SELECT
+END FUNCTION
+
+''
+' ix(lo .. hi - 1) sorted by channel ch of their colours (a counting sort: the
+' values are 0 - 255).
+SUB SYSR_box_sort (col() AS _UNSIGNED LONG, ix() AS LONG, lo AS LONG, hi AS LONG, ch AS INTEGER)
+    DIM i AS LONG, v AS INTEGER, st(256) AS LONG, tmp(hi - lo) AS LONG, p AS LONG
+    FOR i = lo TO hi - 1: v = SYSR_chan%(col(ix(i)), ch): st(v + 1) = st(v + 1) + 1: NEXT i
+    FOR v = 1 TO 256: st(v) = st(v) + st(v - 1): NEXT v
+    FOR i = lo TO hi - 1
+        v = SYSR_chan%(col(ix(i)), ch)
+        p = st(v): tmp(p) = ix(i): st(v) = p + 1
+    NEXT i
+    FOR i = lo TO hi - 1: ix(i) = tmp(i - lo): NEXT i
+END SUB

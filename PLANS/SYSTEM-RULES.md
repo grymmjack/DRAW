@@ -378,6 +378,24 @@ The field kit (an artifact with screenshots) asks these; the numbering matches i
    itself after the [SYSTEM] chip turns the rules on over clashes, and after IMPORT IMAGE
    into a rules-on picture that now clashes. QA `system-rules-legal.sh`.
 5. PALETTE systems: CPC, Atari ST, Amiga, Game Boy (colour counts, hardware levels).
+   **Done 2026-12-13:** rule keys `COLORS=` (on screen at once) and `LEVELS=` (a gun's
+   levels; unset = a fixed palette) make `SYSR_KIND_PALETTE` (CELL wins when both);
+   pure `SYSR_level%` / `SYSR_level_rgb~&` / `SYSR_on_levels%`, `SYSR_keep_colors$` (the
+   k entries with the least total error: greedy, most used first) and
+   `SYSR_median_cut%` (median cut + 4 Lloyd rounds, at the levels). Presets: CPC
+   `COLORS=16` (its 27-colour strip is the master), ST LOW / MED `COLORS=16 / 4
+   LEVELS=8`, ST HIGH `COLORS=2`, Amiga LORES `COLORS=32 LEVELS=16`, Workbench
+   `COLORS=4 LEVELS=16`, Game Boy `COLORS=4`. Glue: `SYSE_pal_fix%` (the stroke: snap,
+   a new colour taken while the picture shows fewer than COLORS - counted on the
+   composite before the stroke, `SYSE_pal_used`, kept for the stroke - else the
+   nearest shown), `SYSE_pal_keep$` (SHOW CLASHES / MAKE LEGAL: entries on the levels,
+   at most COLORS, by least error; 8 x 8 blocks), `SYSE_pal_choose%` + `SYSE_PAL_OVR`
+   (MAKE LEGAL's palette, read by `SYSE_palette%` while it works), `SYSE_new_doc_palette`
+   (File > New: the strip at the levels, at most COLORS). MAKE LEGAL: PALETTE KEEP /
+   NEW FROM THE PICTURE for systems with LEVELS (`SYSL_PALNEW`, starts on NEW when the
+   strip misfits), swatches, OK writes the strip (`HISTORY_record_palette` in the
+   group). QA `system-rules-palette.sh`, dump lines `SYSP` and `SLP`; unit
+   `sysrules-unit.bas` 69.
 6. SUBPAL systems: NES, Genesis.
 7. Apple ][ hires (byte palette bit, fringing).
 8. Exports: ZX .scr / .tap, C=64 Koala / Art Studio / .prg, MSX .sc2, ST .pi1, CPC .scr.
