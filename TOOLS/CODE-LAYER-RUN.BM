@@ -1125,3 +1125,47 @@ SUB CLAY_rasterize (slot AS INTEGER)
     CLAY_record slot, before, "Rasterize Code Layer"
     STATUS_flash "RASTERIZED: " + RTRIM$(LAYERS(slot).label$)
 END SUB
+
+' =============================================================================
+' READ-ONLY: a code layer's pixels come from its program. Painting, moving and
+' pixel commands are refused until it is rasterized.
+' =============================================================================
+
+''
+' TRUE (and the status bar says why) when the current layer is a code layer.
+FUNCTION CLAY_refuse% (what AS STRING)
+    IF NOT CLAY_is_code%(CURRENT_LAYER%) THEN EXIT FUNCTION
+    STATUS_flash what + ": '" + RTRIM$(LAYERS(CURRENT_LAYER%).label$) + "' IS A CODE LAYER - RASTERIZE TO PAINT (RIGHT-CLICK > RASTERIZE CODE LAYER)"
+    CLAY_refuse% = TRUE
+END FUNCTION
+
+''
+' CMD_execute_action, first: commands that would change a code layer's pixels
+' are refused. Effects still run when other (pixel) layers are selected too:
+' IMAGE_ADJ_collect_targets leaves code layers out. TRUE = refused.
+FUNCTION CLAY_cmd_filter% (act AS INTEGER)
+    DIM what AS STRING, i AS INTEGER, t AS INTEGER
+    IF NOT CLAY_is_code%(CURRENT_LAYER%) THEN EXIT FUNCTION
+    SELECT CASE act
+        CASE 315, 316: what = "FLIP"
+        CASE 304, 323: what = "CUT"
+        CASE 305, 312, 330: what = "PASTE"
+        CASE 308, 309: what = "CLEAR"
+        CASE 317, 318, 331, 333: what = "SCALE"
+        CASE 319, 320: what = "ROTATE"
+        CASE 324: what = "STROKE SELECTION"
+        CASE 325 TO 329: what = "TRANSFORM"
+        CASE 2001 TO 2281
+            IF MULTI_SELECT_has_any% THEN
+                FOR i = 1 TO MAX_LAYERS
+                    IF MULTI_SELECT_LAYERS(i) _ANDALSO LAYERS(i).imgHandle& < -1 THEN
+                        t = LAYERS(i).layerType%
+                        IF t <> LAYER_TYPE_CLIP _ANDALSO t <> LAYER_TYPE_GROUP _ANDALSO t <> LAYER_TYPE_CODE THEN EXIT FUNCTION
+                    END IF
+                NEXT i
+            END IF
+            what = "EFFECTS"
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
+    CLAY_cmd_filter% = CLAY_refuse%(what)
+END FUNCTION
