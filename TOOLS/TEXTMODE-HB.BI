@@ -26,6 +26,17 @@ DIM SHARED TM_HB_LIVE_ID AS LONG
 DIM SHARED TM_HB_LIVE_IMG AS LONG ' (the tool's snapshot: the same stroke)
 DIM SHARED TM_HB_LIVE_BEFORE AS STRING
 
+' A stroke is found by the pixels it changed, so paint the colour a cell already
+' shows changed nothing there: white over a white block, a character brush
+' never landed (Rick 2026-12-13: "this seems to not let me paint to overtop the
+' skull with the checkers"). From a drawing tool's press on a TEXTMODE layer to
+' the frame after its release (TM_stroke_key / TM_stroke_unkey) the layer's grid
+' image draws every colour with its red's lowest bit flipped (TM_draw_cells) -
+' nothing to see, but no paint colour matches it. TM_KEY_SLOT = that layer's
+' text slot (0: none), TM_KEY_LI its layer.
+DIM SHARED TM_KEY_SLOT AS INTEGER
+DIM SHARED TM_KEY_LI AS INTEGER
+
 ' The character brush (Rick 2026-12-13: "when i pick a character from the
 ' character map, i should be able to paint with it if i drag around"): a code
 ' picked in the char map (TM_charmap_pick, the PETSCII view's right-click) is
