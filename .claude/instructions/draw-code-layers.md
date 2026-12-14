@@ -1,0 +1,88 @@
+# Code layers (TOOLS/CODE-LAYER, TOOLS/CODE-LAYER-RUN)
+
+Rick, 2026-12-14: a layer whose pixels come from a QB64-PE program, a `.DRAW.BAS`
+file. DRAW compiles it, runs it, and puts the PNG it writes on the layer. Spec,
+Rick's decisions (trust, vars, read-only, open size, errors, busy icon, recompile)
+and probe findings: `PLANS/CODE-LAYER.md`. Code layers are the start of the
+**Effects SDK** (next phase: a form toolkit for more arguments; an effect gets the
+canvas in and hands an image back) - keep the runner generic: source + vars
+(+ later an INPUT image) + arguments in, an OUTPUT image out.
+
+## Pieces
+
+| Piece | What |
+|---|---|
+| `TOOLS/CODE-LAYER.BI/BM` | `CODEL_` - pure, reads no DRAW global: the `'$DRAW:` directives (`CODEL_parse` into `CODEL_DIRECTIVES`), the validity check (`CODEL_problems%`: `'$DRAW:LAYER`, an `OUTPUT$` assignment), ADD TO SOURCE (`CODEL_add_to_source$`: the template's header after leading comments / `$` metas / `OPTION`s, its footer before the first SUB / FUNCTION or the closing `END` / `SYSTEM`), `CODEL_hash$` (MD5), `CODEL_first_error$` (qb64pe's log), `CODEL_should_embed%`. Unit test `QA/unit/code-layer-unit.bas` (58 checks) |
+| `TOOLS/CODE-LAYER-RUN.BI/BM` | `CLAY_` - DRAW glue: the per-layer data (`CLAY()`, keyed by the layer's `historyId`, like CLIP's), undo (`HISTORY_KIND_CODE` 25, `CLAY_state$` blobs), the VARS (`CLAY_vars_build`, `CLAY_subst$` for `@VAR@`, `DRAW_<VAR>` env), the async job (`CLAY_tick` from the main loop), the layer button, actions 2940-2945, read-only guards, the `drCd` chunk, trust, scheduling, Settings' var descriptions |
+| `ASSETS/CODE/NEW-CODE-LAYER.draw.bas` | The template (also what ADD TO SOURCE inserts, and NEW CODE LAYER... writes for a name that does not exist yet) |
+| `ASSETS/CODE/DRAW-LAYER.BI` | An include a program can copy beside itself: every VAR as `DRAW_<NAME>`, with fallbacks outside DRAW |
+| `ASSETS/THEMES/*/IMAGES/LAYERS/layer-code-{refresh,error,nocache}.png` | The row button's three states (8x9); turned in 90° steps while busy |
+| `native/fs_remote.h` | `gj_fs_remote%` - is a path on a network file system (EMBED's NETWORK rule) |
+| `SAMPLES/CODE-LAYERS/` | Fun samples: PLASMA (EVERY 2), STARFIELD, MANDELBROT, MAZE (DRAW's grid size), SUNSET, CLOCK (EVERY 5), DRAW-VARS |
+| `GUI/SETTINGS-TABS.BM` `SETTINGS_render_code` | Settings > CODE (tab 12); `[CODE]` keys in `CFG/CONFIG` + `DRAW.cfg.default` |
+
+## The job
+
+- **One job at a time** (`CLAY_JOB`), a queue flag per layer (`CLAY(k).queued`, `.force`).
+  `CLAY_job_start` reads the source (the file, else the copy from the .draw), hashes it,
+  works in `<cache>/CODE/<md5>/`: compile (`qb64pe -w -x -m <args> src -o layer.run|.exe`)
+  only when forced (the button / REFRESH CACHE) or the binary is missing, then run
+  (`CFG.CODE_RUN_ARGS`, default `"@OUTPUT@" @DO_CW@ @DO_CH@`) with cwd = the source's folder.
+- `CLAY_job_launch`: `SHELL _DONTWAIT _HIDE` `sh -c '...'` (Windows `cmd /c`) that writes
+  `_pid`, the log and `_done` (exit code). `CLAY_tick` polls every 0.15 s, spins the
+  icon, kills after `CFG.CODE_TIMEOUT` (`pgrep -P` tree / `taskkill /T`). The whole
+  command is written beside its log (`_compile.cmd`, `_run.cmd`) - the QB64 log cuts long lines.
+- The compiler ENVIRONMENT setting goes on the command (`CLAY_env_prefix$`), never into
+  DRAW's own environment; the `DRAW_<VAR>` values are `ENVIRON`ed (they only ever add names).
+- `CLAY_job_done`: the PNG cleared-then-put at the layer's apron offset, cropped to the
+  canvas; `contentDirty`, `BLEND_invalidate_cache`, scene invalidated. **A refresh is not
+  an undo step** (it is the program's output, not an edit).
+- `CLAY_finish_all` (before a command-line batch export) waits for every queued / running
+  layer.
+
+## Rules
+
+- **Read-only.** Paint tools + Move (MOUSE guard, `MOVE_capture_selection`), pixel commands
+  (`CLAY_cmd_filter` first in `CMD_execute_action`: cut / paste / clear / flip / scale /
+  rotate / stroke / transform / Convert to Symbol / effects), Merge Down onto one; effects on
+  a multi-selection skip it (`IMAGE_ADJ_collect_targets`), a linked move leaves it, frame ops
+  leave it put (`ANIM_OPS_moves%`), no lanes (`LL_can%`). RASTERIZE CODE LAYER makes it an
+  image layer (undoable). New pixel-changing commands: add them to `CLAY_cmd_filter`.
+- **Saved as an image layer** (`DRW.BM` maps type 7 → IMAGE) + the `drCd` chunk
+  (`CLAY_chunk$` / `CLAY_read_chunk`): state, embed toggle, ctime, hash, absolute path,
+  path relative to the .draw, the source when `CLAY_embed_on%`, the last error. An older
+  DRAW keeps the pixels. Loading looks for the source at its path, then beside the moved
+  .draw, then uses the embedded copy (EDIT SOURCE writes it back out).
+- **Trust** (`CLAY_DOC_TRUST`, `<data>/CODE-LAYERS/TRUSTED.txt` of source MD5s): a loaded
+  .draw whose sources are not all trusted asks once, a few frames after the load
+  (`CLAY_LOADED_PENDING`) so it shows over the document. RUN trusts them; NOT NOW keeps the
+  saved pixels and nothing runs until a code button is clicked (asks again). Adding a layer
+  and saving a trusted document trust their sources. Batch / headless never ask (= NOT NOW).
+  Every automatic run goes through `CLAY_may_run%`.
+- **Scheduling** (`CLAY_schedule`, ~1 Hz, cheap: a stat per layer): AUTO = the file's stamp
+  changed and its hash differs; EVERY n = a visible layer, n s after its last run; MANUAL =
+  clicks only; a file's `'$DRAW:REFRESH` beats Settings. A canvas size change re-renders all.
+  Nothing wakes the render unless a layer is queued (idle CPU measured equal with and without).
+- **Directives vs Settings**: a file's directive beats Settings > CODE;
+  `'$DRAW:OVERRIDES DENY` also locks the layer's own EMBED SOURCE toggle (greyed).
+- **Document paths**: `CLAY_new_document` runs from `AB_new_document`, which every
+  document-creation path calls (gotcha 15). Duplicate (single + group) copies the entry.
+- **UI text**: status `RENDERING CODE LAYER: name (file)...` / `CODE LAYER RENDERED: name` /
+  `CODE LAYER FAILED: name - first error`; tooltip on the button (`TOOLTIP_SRC_LAYER_CODE`);
+  SHOW COMPILE LOG = `DRAW_text_view` (read-only scrolling box, GUI/GJ-DIALOG-SCALE).
+
+## Entry points
+
+Layer > NEW CODE LAYER... (2940, a picker; a new name is made from the template and opened
+in the editor), File > Open (both dialogs) / the command line → a new document
+(`CLAY_open_document%`: `'$DRAW:SIZE` else the NEW IMAGE default size; stays untitled),
+File > Import Image and a drop (`DROP.BM`) → a layer in this document (a drop whose result is
+a new window opens it there). The right-click items act on the row clicked; the LAYER menu's
+on the current layer (greyed otherwise).
+
+## Testing
+
+- Unit: `cd QA/unit && ~/git/qb64pe/qb64pe -m -w -x -o code-layer-unit.run code-layer-unit.bas && ./code-layer-unit.run`.
+- A sample through DRAW without a GUI session: `./DRAW.run SAMPLES/CODE-LAYERS/PLASMA.draw.bas --export /tmp/p.png`
+  (under Xvfb; the export waits for the render).
+- GUI: `QA/tests/code-layer.sh`. Never run a test DRAW on the user's desktop - Xvfb, muted.
