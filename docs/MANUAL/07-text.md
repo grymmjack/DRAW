@@ -169,7 +169,7 @@ Without iCE colours, a background can only be one of the 8 dark colours. A cell 
   - **RESET** puts all twelve sets back to the defaults (PabloDraw's and Icy Draw's sets).
   - **OK** keeps the sets (saved in DRAW.cfg as `TEXTMODE_FKEYS`) and makes the set shown the one F1–F12 type. **CANCEL** or Esc leaves everything as it was.
 - **Blocks:** `Alt+B`, `Shift+arrows` or a mouse drag marks a rectangle. Then:
-  - copy / cut / paste with `Ctrl+C / X / V`, delete it, or fill it with `Alt+F`;
+  - copy / cut / paste with `Ctrl+C / X / V`, erase it (`Alt+E`, or `E` / `Backspace` while it is marked), or fill it with `Alt+F`. Erasing empties the cells; on a PETSCII layer in **FREE** BG mode it leaves spaces in your FG / BG instead, so the cells take the colours you are using;
   - flip it with `Alt+X` / `Alt+Y` or rotate it with `Alt+R` (box drawing and half blocks turn with it; on a PETSCII layer every character becomes the one that looks like it flipped, reversed characters included — a checker becomes its reversed twin, a triangle its reversed one; where the C=64 has no such character, such as a right-half checker, the character stays);
   - lift a copy as a **stamp** with `Alt+S`, press `Space` to stamp it wherever you like, and choose with `T` / `O` / `U` whether it is laid transparent, over or under.
 - **TheDraw fonts:** pick a TDF font and each letter you type stamps its block of coloured cells, then moves past it.

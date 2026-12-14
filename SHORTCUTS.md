@@ -524,7 +524,7 @@ Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid 
 | `Alt+C` | Stamp colours: MULTI-COLOR (the block's own) / SINGLE COLOR (DRAW's FG / BG) |
 | Mouse (stamp) | The stamp follows the pointer · `L-Click` stamps it there · `L-Drag` stamps at every cell it passes (one undo step per press) · `Enter` / `Esc` done |
 | `Alt+F` | Fill the block with the character and FG / BG |
-| `Alt+E` | Erase the block (null cells - black) |
+| `Alt+E` | Erase the block (null cells - black; PETSCII in FREE mode: spaces in your FG / BG) |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo within the editing session (afterwards the whole session is one undo step) |
 | **A block marked or floating** | The block keys work **without Alt**: `B` block · `E` erase · `F` fill · `R` rotate · `S` stamp · `X` / `Y` flip · `U` pick (a float: `T` / `O` / `U` blend) · `Backspace` erases a marked block. No other key types a character (the status bar says which keys work); `Enter` / `Esc` / a click end the block, then typing works again |
 
