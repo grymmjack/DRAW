@@ -157,22 +157,28 @@ QB64 has no function pointers, so the library calls functions **the host defines
 standalone program includes `UX-HOST-DEFAULT.BM`; DRAW defines its own.
 
 ```basic
-FUNCTION UX_host_font& (family$, sizePx%, style%)       ' a font handle (built-ins, TTF, DRAW's bitmap fonts)
+FUNCTION UX_host_font& (family$, file$, sizePx%, weight%, italic%) ' a font handle (built-ins, TTF, DRAW's bitmap fonts)
 FUNCTION UX_host_image& (src$)                         ' an image the library cannot load itself ("scheme:NAME")
-FUNCTION UX_host_var$ (name$, found%)                  ' a host variable for var() / expressions
+FUNCTION UX_host_var$ (name$, found%)                  ' var(--NAME) the form lacks, every --ux-* (theme), expression names
 FUNCTION UX_host_color~& (name$, found%)               ' a colour name the library does not know
 FUNCTION UX_host_value$ (name$)                        ' host-value="NAME": read a host setting
-SUB      UX_host_value_set (name$, v$)                 ' ... and write it back
-FUNCTION UX_host_palette$ ()                           ' the host's palette for COLOR source="palette"
-FUNCTION UX_host_eyedrop~& (found%)                    ' COLOR eyedropper: pick a colour from the host's screen
+SUB      UX_host_value_set (name$, v$)                 ' ... and write it back (CHANGE and live INPUT)
 SUB      UX_host_status (text$)                        ' STATUS_TEXT while hovered ("" = clear)
 SUB      UX_host_sound (name$)                         ' SOUND
+SUB      UX_host_action (action$, target$)             ' an action the library does not know
+' with the widgets (M3):
+FUNCTION UX_host_palette$ ()                           ' the host's palette for COLOR source="palette"
+FUNCTION UX_host_eyedrop~& (found%)                    ' COLOR eyedropper: pick a colour from the host's screen
 FUNCTION UX_host_pick_color~& (title$, c~&)            ' COLOR widget
 FUNCTION UX_host_open_file$ (title$, filter$, start$)  ' FILE widget
 FUNCTION UX_host_choose_folder$ (title$, start$)       ' FOLDER widget
-SUB      UX_host_action (action$, target$)             ' an action the library does not know
 FUNCTION UX_host_keyname$ (code&)                      ' KEYBIND widget's label for a key
 ```
+
+Built (UX-15): C++ cannot call BASIC, so a load lists what it could not resolve
+(`uxr_host_asks`), `UX_load%` asks the host and loads once more with the answers; answers
+are kept per name until `UX_host_forget`. The default host answers from the program's
+`UX_let` table, keeps the status text in `UX_STATUS`, plays `sound=` files and logs actions.
 
 ### 2.3 The DRAW adapter (`GUI/UX-DRAW.BI/BM`)
 

@@ -143,7 +143,7 @@
 - [QA: Settings OK clears the pinned DISPLAY_SCALE](qa-settings-ok-clears-display-scale.md) — window rescales after OK; click before OK, read dumps after [Linux] (2026-11-22)
 - [QBX64 trial](qbx64-trial.md) — building DRAW with a740g's qbc: worktrees, patches, blockers, silent semantic diffs [Linux] (2026-12-06)
 - [Dialogs look like Settings](feedback-dialogs-look-like-settings.md) — Settings' parts + colours, no purple hint text; box text centred by ink, symmetric (2026-12-06)
-- [Headless + error trap for everything I run](feedback-unit-runs-no-display.md) — unit tests, repros, qbx64 probes: DISPLAY unset or Xvfb, ON ERROR trap -> SYSTEM 1; never Rick's desktop (2026-12-06, again 12-08)
+- [Headless + error trap for everything I run](feedback-unit-runs-no-display.md) — unit tests, repros, qbx64 / QB64-PE probes: `env -u DISPLAY -u WAYLAND_DISPLAY` on EVERY run, ON ERROR trap -> SYSTEM 1; never Rick's desktop (2026-12-06, 12-08, 12-14: a probe without $CONSOLE:ONLY)
 - [Only Rick's pictures](feedback-only-ricks-pictures.md) — New Image SYSTEMS tiles: his art only, missing ones show their name; no generated stand-ins
 - [Never pause the task loop](feedback-task-loop-never-pause.md) — Rick 2026-12-07: keep `▶️ LOOP RUNNING` when the list empties; queue verifiable follow-ups, `loop:off` only when he asks
 - [Test the cross-section](feedback-test-the-cross-section.md) — QA only what changed + its seams; run QA/builds in the background, keep working
