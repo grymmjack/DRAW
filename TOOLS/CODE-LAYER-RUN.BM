@@ -1,0 +1,159 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/CODE-LAYER-RUN.BM - code layers, DRAW's side (CLAY_). See its .BI.
+' =============================================================================
+
+''
+' A new document (every document path calls AB_new_document, which calls this):
+' no code layers. A job in flight is left to finish; its layer id is gone, so
+' its picture goes nowhere (CLAY_job_finish).
+SUB CLAY_new_document ()
+    DIM i AS INTEGER
+    FOR i = 1 TO CLAY_N
+        CLAY(i).layerId = 0: CLAY(i).queued = 0: CLAY(i).force = 0
+        CLAY_PATH(i) = "": CLAY_SRC(i) = "": CLAY_ERR(i) = "": CLAY_LOG(i) = ""
+    NEXT i
+    CLAY_N = 0
+END SUB
+
+''
+' The entry of the layer with historyId id (0 = none).
+FUNCTION CLAY_by_id% (id AS LONG)
+    DIM i AS INTEGER
+    IF id = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO CLAY_N
+        IF CLAY(i).layerId = id THEN CLAY_by_id% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' TRUE when slot holds a code layer.
+FUNCTION CLAY_is_code% (slot AS INTEGER)
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(slot).imgHandle& >= -1 THEN EXIT FUNCTION
+    CLAY_is_code% = (LAYERS(slot).layerType% = LAYER_TYPE_CODE)
+END FUNCTION
+
+''
+' The entry of the code layer in slot (0 = not a code layer / no entry).
+FUNCTION CLAY_of% (slot AS INTEGER)
+    IF NOT CLAY_is_code%(slot) THEN EXIT FUNCTION
+    CLAY_of% = CLAY_by_id%(LAYERS(slot).historyId&)
+END FUNCTION
+
+''
+' The entry for id, made (blank) when there is none. 0 = no room.
+FUNCTION CLAY_alloc% (id AS LONG)
+    DIM i AS INTEGER
+    IF id = 0 THEN EXIT FUNCTION
+    i = CLAY_by_id%(id)
+    IF i = 0 THEN
+        FOR i = 1 TO CLAY_MAX
+            IF CLAY(i).layerId = 0 THEN EXIT FOR
+        NEXT i
+        IF i > CLAY_MAX THEN EXIT FUNCTION
+        CLAY(i).layerId = id
+        CLAY(i).state = CLAY_ST_NOCACHE: CLAY(i).embedTgl = CLAY_EMB_FOLLOW
+        CLAY(i).srcHash = "": CLAY(i).ctime = 0: CLAY(i).stamp = 0: CLAY(i).lastRun = 0
+        CLAY(i).queued = 0: CLAY(i).force = 0
+        CLAY_PATH(i) = "": CLAY_SRC(i) = "": CLAY_ERR(i) = "": CLAY_LOG(i) = ""
+        IF i > CLAY_N THEN CLAY_N = i
+    END IF
+    CLAY_alloc% = i
+END FUNCTION
+
+''
+' Turn slot into a code layer on the .DRAW.BAS at path (src = its text, "" =
+' not read yet). Returns the entry (0 = no room: the layer stays as it was).
+FUNCTION CLAY_make% (slot AS INTEGER, path AS STRING, src AS STRING)
+    DIM k AS INTEGER
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    k = CLAY_alloc%(LAYERS(slot).historyId&)
+    IF k = 0 THEN EXIT FUNCTION
+    CLAY_PATH(k) = path
+    CLAY_SRC(k) = src
+    LAYERS(slot).layerType% = LAYER_TYPE_CODE
+    CLAY_make% = k
+END FUNCTION
+
+''
+' A copy of code layer fromSlot in toSlot: the same source, its own entry.
+SUB CLAY_duplicate (fromSlot AS INTEGER, toSlot AS INTEGER)
+    DIM a AS INTEGER, b AS INTEGER
+    a = CLAY_by_id%(LAYERS(fromSlot).historyId&)
+    IF a = 0 THEN LAYERS(toSlot).layerType% = LAYER_TYPE_IMAGE: EXIT SUB
+    b = CLAY_alloc%(LAYERS(toSlot).historyId&)
+    IF b = 0 THEN LAYERS(toSlot).layerType% = LAYER_TYPE_IMAGE: EXIT SUB
+    CLAY(b) = CLAY(a)
+    CLAY(b).layerId = LAYERS(toSlot).historyId&
+    CLAY(b).queued = 0: CLAY(b).force = 0
+    CLAY_PATH(b) = CLAY_PATH(a): CLAY_SRC(b) = CLAY_SRC(a)
+    CLAY_ERR(b) = CLAY_ERR(a): CLAY_LOG(b) = CLAY_LOG(a)
+    LAYERS(toSlot).layerType% = LAYER_TYPE_CODE
+END SUB
+
+''
+' A length-prefixed string (for the state blobs and the drCd chunk).
+FUNCTION CLAY_lp$ (s AS STRING)
+    CLAY_lp$ = MKL$(LEN(s)) + s
+END FUNCTION
+
+''
+' Read a CLAY_lp$ string at p of b (p moves past it; "" when b is short).
+FUNCTION CLAY_lp_get$ (b AS STRING, p AS LONG)
+    DIM n AS LONG
+    IF p + 3 > LEN(b) THEN p = LEN(b) + 1: EXIT FUNCTION
+    n = CVL(MID$(b, p, 4))
+    IF n < 0 _ORELSE p + 3 + n > LEN(b) THEN p = LEN(b) + 1: EXIT FUNCTION
+    CLAY_lp_get$ = MID$(b, p + 4, n)
+    p = p + 4 + n
+END FUNCTION
+
+''
+' The undo state of slot: its type + its code layer data (none when it has none).
+FUNCTION CLAY_state$ (slot AS INTEGER)
+    DIM k AS INTEGER
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    k = CLAY_by_id%(LAYERS(slot).historyId&)
+    IF k = 0 THEN
+        CLAY_state$ = MKI$(LAYERS(slot).layerType%)
+        EXIT FUNCTION
+    END IF
+    CLAY_state$ = MKI$(LAYERS(slot).layerType%) + MKI$(CLAY(k).state) + MKI$(CLAY(k).embedTgl) + CLAY(k).srcHash + MKD$(CLAY(k).ctime) _
+        + CLAY_lp$(CLAY_PATH(k)) + CLAY_lp$(CLAY_SRC(k)) + CLAY_lp$(CLAY_ERR(k))
+END FUNCTION
+
+''
+' Undo / redo: put back a CLAY_state$ on the layer with historyId id.
+SUB CLAY_history_apply (id AS LONG, st AS STRING)
+    DIM slot AS INTEGER, k AS INTEGER, p AS LONG
+    IF LEN(st) < 2 THEN EXIT SUB
+    slot = HISTORY_find_layer_slot_by_id%(id)
+    IF slot = 0 THEN EXIT SUB
+    LAYERS(slot).layerType% = CVI(LEFT$(st, 2))
+    IF LEN(st) >= 2 + 2 + 2 + 32 + 8 THEN
+        k = CLAY_alloc%(id)
+        IF k > 0 THEN
+            CLAY(k).state = CVI(MID$(st, 3, 2))
+            CLAY(k).embedTgl = CVI(MID$(st, 5, 2))
+            CLAY(k).srcHash = MID$(st, 7, 32)
+            CLAY(k).ctime = CVD(MID$(st, 39, 8))
+            p = 47
+            CLAY_PATH(k) = CLAY_lp_get$(st, p)
+            CLAY_SRC(k) = CLAY_lp_get$(st, p)
+            CLAY_ERR(k) = CLAY_lp_get$(st, p)
+        END IF
+    END IF
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' Record a change to slot's code layer: call with CLAY_state$ from before it.
+SUB CLAY_record (slot AS INTEGER, before AS STRING, label AS STRING)
+    DIM after AS STRING
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT SUB
+    after = CLAY_state$(slot)
+    IF after = before THEN EXIT SUB
+    HISTORY_record_code LAYERS(slot).historyId&, slot, before, after, label
+    HISTORY_saved_this_frame% = TRUE
+END SUB
