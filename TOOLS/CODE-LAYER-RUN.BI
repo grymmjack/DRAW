@@ -61,3 +61,29 @@ DIM SHARED CLAY_VN AS INTEGER
 DECLARE LIBRARY "../native/fs_remote"
     FUNCTION gj_fs_remote% (p AS STRING)
 END DECLARE
+
+' The job runner: one compile / run at a time, async (SHELL _DONTWAIT + a sentinel
+' file with the exit code, polled by CLAY_tick from the main loop - like AI/AI-JOB).
+' Generic on purpose (PLANS/CODE-LAYER.md "EFFECTS SDK"): a job is a source, the vars
+' and a work dir in, a PNG out; only CLAY_job_done knows a code layer gets it.
+CONST CLAY_JS_IDLE    = 0
+CONST CLAY_JS_COMPILE = 1
+CONST CLAY_JS_RUN     = 2
+CONST CLAY_JK_LAYER    = 1 ' the PNG becomes a code layer's pixels (the Effects SDK adds its own kinds)
+CONST CLAY_POLL = 0.15     ' seconds between polls while a job runs (the button turns a quarter each)
+TYPE CLAY_JOB_OBJ
+    state    AS INTEGER ' CLAY_JOB_*
+    kind     AS INTEGER ' CLAY_JK_*
+    layerId  AS LONG    ' the code layer (re-resolved at the end: it may be gone)
+    startT   AS DOUBLE  ' TIMER at the start of this phase
+    lastPoll AS DOUBLE
+    spin     AS INTEGER ' the busy button's quarter turns (0-3)
+END TYPE
+DIM SHARED CLAY_JOB AS CLAY_JOB_OBJ
+DIM SHARED CLAY_JOB_DIR AS STRING  ' this source's cache dir (<cache>/CODE/<hash>/), with its separator
+DIM SHARED CLAY_JOB_SRC AS STRING  ' the file compiled (the .DRAW.BAS, or its embedded copy in the dir)
+DIM SHARED CLAY_JOB_BIN AS STRING  ' the compiled program
+DIM SHARED CLAY_JOB_OUT AS STRING  ' the PNG the program writes
+DIM SHARED CLAY_JOB_CWD AS STRING  ' the program runs here (the source's folder)
+DIM SHARED CLAY_JOB_HASH AS STRING
+DIM SHARED CLAY_QB64PE_FOUND AS STRING ' CLAY_qb64pe$'s last answer ("" = look again)
