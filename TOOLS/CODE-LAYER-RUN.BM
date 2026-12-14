@@ -157,3 +157,202 @@ SUB CLAY_record (slot AS INTEGER, before AS STRING, label AS STRING)
     HISTORY_record_code LAYERS(slot).historyId&, slot, before, after, label
     HISTORY_saved_this_frame% = TRUE
 END SUB
+
+' =============================================================================
+' VARS - the values handed to the program
+' =============================================================================
+
+''
+' Set var name to v (added when new).
+SUB CLAY_var_set (nm AS STRING, v AS STRING)
+    DIM i AS INTEGER
+    FOR i = 1 TO CLAY_VN
+        IF CLAY_VNAME(i) = nm THEN CLAY_VVAL(i) = v: EXIT SUB
+    NEXT i
+    IF CLAY_VN >= CLAY_VAR_MAX THEN EXIT SUB
+    CLAY_VN = CLAY_VN + 1
+    CLAY_VNAME(CLAY_VN) = nm: CLAY_VVAL(CLAY_VN) = v
+END SUB
+
+FUNCTION CLAY_var$ (nm AS STRING)
+    DIM i AS INTEGER
+    FOR i = 1 TO CLAY_VN
+        IF CLAY_VNAME(i) = nm THEN CLAY_var$ = CLAY_VVAL(i): EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION CLAY_num$ (v AS DOUBLE)
+    CLAY_num$ = _TRIM$(STR$(v))
+END FUNCTION
+
+FUNCTION CLAY_bit$ (v AS LONG)
+    IF v THEN CLAY_bit$ = "1" ELSE CLAY_bit$ = "0"
+END FUNCTION
+
+''
+' The file name of a path (after the last / or \).
+FUNCTION CLAY_file_name$ (p AS STRING)
+    DIM i AS LONG
+    FOR i = LEN(p) TO 1 STEP -1
+        IF MID$(p, i, 1) = "/" _ORELSE MID$(p, i, 1) = "\" THEN EXIT FOR
+    NEXT i
+    CLAY_file_name$ = MID$(p, i + 1)
+END FUNCTION
+
+''
+' The folder of a path, with its separator ("" when it has none).
+FUNCTION CLAY_dir$ (p AS STRING)
+    CLAY_dir$ = LEFT$(p, LEN(p) - LEN(CLAY_file_name$(p)))
+END FUNCTION
+
+''
+' p made absolute against _STARTDIR$ (DRAW never CHDIRs).
+FUNCTION CLAY_abs$ (p AS STRING)
+    DIM q AS STRING
+    q = p
+    IF LEFT$(q, 2) = "./" _ORELSE LEFT$(q, 2) = ".\" THEN q = MID$(q, 3)
+    IF LEFT$(q, 1) = "/" _ORELSE LEFT$(q, 1) = "\" _ORELSE MID$(q, 2, 1) = ":" THEN CLAY_abs$ = q: EXIT FUNCTION
+    CLAY_abs$ = _STARTDIR$ + PATHS_sep$ + q
+    IF RIGHT$(_STARTDIR$, 1) = "/" _ORELSE RIGHT$(_STARTDIR$, 1) = "\" THEN CLAY_abs$ = _STARTDIR$ + q
+END FUNCTION
+
+''
+' The UNIX time now (seconds since 1970, UTC-ish: local midnight-based is fine
+' for a stamp the program only compares).
+FUNCTION CLAY_unix_now~& ()
+    DIM d AS STRING, y AS LONG, m AS LONG, dd AS LONG, days AS DOUBLE
+    d = DATE$ ' mm-dd-yyyy
+    m = VAL(LEFT$(d, 2)): dd = VAL(MID$(d, 4, 2)): y = VAL(RIGHT$(d, 4))
+    ' days from 1970-01-01 (civil-from-days, Howard Hinnant)
+    IF m <= 2 THEN y = y - 1
+    DIM era AS LONG, yoe AS LONG, doy AS LONG, doe AS LONG
+    era = y \ 400
+    yoe = y - era * 400
+    doy = (153 * (m + _IIF(m > 2, -3, 9)) + 2) \ 5 + dd - 1
+    doe = yoe * 365 + yoe \ 4 - yoe \ 100 + doy
+    days = era * 146097# + doe - 719468
+    CLAY_unix_now~& = days * 86400# + INT(TIMER)
+END FUNCTION
+
+''
+' Every var for code layer slot, its picture going to outFile.
+SUB CLAY_vars_build (slot AS INTEGER, outFile AS STRING)
+    DIM k AS INTEGER, i AS INTEGER, n AS INTEGER, hasTm AS INTEGER, exe AS STRING, src AS STRING
+    DIM g AS INTEGER, cg AS _UNSIGNED LONG
+    CLAY_VN = 0
+    k = CLAY_by_id%(LAYERS(slot).historyId&)
+    IF k > 0 THEN src = CLAY_PATH(k)
+    exe = CLAY_abs$(COMMAND$(0))
+    CLAY_var_set "OUTPUT", outFile
+    CLAY_var_set "S_FQPN", src
+    CLAY_var_set "S_PN", CLAY_dir$(src)
+    CLAY_var_set "S_FN", CLAY_file_name$(src)
+    CLAY_var_set "D_FQPN", exe
+    CLAY_var_set "D_PN", CLAY_dir$(exe)
+    CLAY_var_set "D_FN", CLAY_file_name$(exe)
+    CLAY_var_set "DO_CW", CLAY_num$(SCRN.canvasW&)
+    CLAY_var_set "DO_CH", CLAY_num$(SCRN.canvasH&)
+    g = LAYERS(slot).parentGroupIdx%
+    IF g >= 1 _ANDALSO g <= MAX_LAYERS THEN CLAY_var_set "DO_LGN", RTRIM$(LAYERS(g).label$) ELSE CLAY_var_set "DO_LGN", ""
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& < -1 THEN
+            n = n + 1
+            IF LAYERS(i).layerType% = LAYER_TYPE_TEXT THEN
+                IF TM_ok%(LAYERS(i).textDataIdx%) THEN hasTm = -1
+            END IF
+        END IF
+    NEXT i
+    CLAY_var_set "DO_NUMLAY", CLAY_num$(n)
+    CLAY_var_set "DO_C_G", CLAY_num$(GRID.fgColor~&)
+    CLAY_var_set "DO_C_PG", CLAY_num$(PIXEL_GRID.color1~&)
+    cg = CFG.CHAR_GRID_COLOR_FG~&
+    IF cg = 0 THEN cg = THEME.CHAR_GRID_COLOR_FG~&
+    CLAY_var_set "DO_C_CG", CLAY_num$(cg)
+    CLAY_var_set "DO_C_T1", CLAY_num$(CFG.TRANSPARENCY_CHECK_COLOR1~&)
+    CLAY_var_set "DO_C_T2", CLAY_num$(CFG.TRANSPARENCY_CHECK_COLOR2~&)
+    CLAY_var_set "DO_C_APR", CLAY_num$(CFG.CANVAS_APRON_COLOR~&)
+    CLAY_var_set "DO_HAS_TM", CLAY_bit$(hasTm)
+    CLAY_var_set "DO_HAS_RI", CLAY_bit$(REFIMG.IMAGE < -1 _ANDALSO REFIMG.VISIBLE <> 0)
+    CLAY_var_set "DO_ZOOM", CLAY_num$(SCRN.zoom!)
+    CLAY_var_set "DO_OP_OVR", CLAY_num$(_MIN(_MAX(OVERLAY_FADE, 0), 255) / 255#)
+    CLAY_var_set "DO_RI_O", CLAY_num$(REFIMG.OPACITY / 100#)
+    CLAY_var_set "DO_RI_X", CLAY_num$(REFIMG.POS_X)
+    CLAY_var_set "DO_RI_Y", CLAY_num$(REFIMG.POS_Y)
+    IF REFIMG.IMAGE_W > 0 THEN CLAY_var_set "DO_RI_S", CLAY_num$(REFIMG.SCALE_W / REFIMG.IMAGE_W) ELSE CLAY_var_set "DO_RI_S", "0"
+    IF REFIMG.IMAGE < -1 THEN CLAY_var_set "DO_RI_IMG", REFIMG.FILENAME ELSE CLAY_var_set "DO_RI_IMG", ""
+    CLAY_var_set "DO_GRD", CLAY_bit$(GRID.SHOW%)
+    CLAY_var_set "DO_GRD_W", CLAY_num$(GRID.gridWidth%)
+    CLAY_var_set "DO_GRD_H", CLAY_num$(GRID.gridHeight%)
+    CLAY_var_set "DO_GRD_O", CLAY_num$(CFG.GRID_OPACITY% / 255#)
+    CLAY_var_set "DO_GRD_P", CLAY_bit$(PIXEL_GRID.SHOW%)
+    CLAY_var_set "DO_GRD_C", CLAY_bit$(CHARMAP.charGridShow)
+    CLAY_var_set "DL_NAME", RTRIM$(LAYERS(slot).label$)
+    CLAY_var_set "DL_INGRP", CLAY_bit$(g > 0)
+    CLAY_var_set "DL_VIS", CLAY_bit$(LAYERS(slot).visible%)
+    CLAY_var_set "DL_ALOCK", CLAY_bit$(LAYERS(slot).opacityLock%)
+    CLAY_var_set "DL_BMODE", CLAY_num$(LAYERS(slot).blendMode%)
+    CLAY_var_set "DL_OPAC", CLAY_num$(LAYERS(slot).opacity% / 255#)
+    CLAY_var_set "DL_ZINDEX", CLAY_num$(LAYERS(slot).zIndex%)
+    CLAY_var_set "DL_XPOS", "0"
+    CLAY_var_set "DL_YPOS", "0"
+    CLAY_var_set "DL_IMG_A", outFile
+    CLAY_var_set "DL_IMG_P", outFile
+    IF k > 0 THEN
+        CLAY_var_set "DL_CACHED", CLAY_bit$(CLAY(k).ctime > 0)
+        CLAY_var_set "DL_CTIME", CLAY_num$(CLAY(k).ctime)
+    ELSE
+        CLAY_var_set "DL_CACHED", "0": CLAY_var_set "DL_CTIME", "0"
+    END IF
+END SUB
+
+''
+' t with every @NAME@ replaced by its var (an unknown @NAME@ is left as it is).
+FUNCTION CLAY_subst$ (t AS STRING)
+    DIM o AS STRING, p AS LONG, q AS LONG, nm AS STRING, i AS INTEGER, hit AS INTEGER
+    p = 1
+    DO
+        q = INSTR(p, t, "@")
+        IF q = 0 THEN o = o + MID$(t, p): EXIT DO
+        o = o + MID$(t, p, q - p)
+        p = INSTR(q + 1, t, "@")
+        IF p = 0 THEN o = o + MID$(t, q): EXIT DO
+        nm = MID$(t, q + 1, p - q - 1)
+        hit = 0
+        FOR i = 1 TO CLAY_VN
+            IF CLAY_VNAME(i) = UCASE$(nm) THEN o = o + CLAY_VVAL(i): hit = -1: EXIT FOR
+        NEXT i
+        IF hit THEN
+            p = p + 1
+        ELSE
+            o = o + "@" ' not a var: keep this @; the next one may open a var
+            p = q + 1
+        END IF
+    LOOP
+    CLAY_subst$ = o
+END FUNCTION
+
+''
+' Every var into DRAW's own environment as DRAW_<NAME> (the child inherits it),
+' then extra = NAME=VALUE;NAME=VALUE (@VAR@ substituted) on top.
+SUB CLAY_env_export (extra AS STRING)
+    DIM i AS INTEGER, e AS STRING, p AS LONG, q AS LONG, kv AS STRING
+    FOR i = 1 TO CLAY_VN
+        ENVIRON "DRAW_" + CLAY_VNAME(i) + "=" + CLAY_VVAL(i)
+    NEXT i
+    e = CLAY_subst$(extra)
+    p = 1
+    DO WHILE p <= LEN(e)
+        q = INSTR(p, e, ";")
+        IF q = 0 THEN q = LEN(e) + 1
+        kv = _TRIM$(MID$(e, p, q - p))
+        IF INSTR(kv, "=") > 1 THEN ENVIRON kv
+        p = q + 1
+    LOOP
+END SUB
+
+''
+' TRUE when path lives on a network file system (native/fs_remote.h).
+FUNCTION CLAY_is_network% (path AS STRING)
+    IF LEN(path) = 0 THEN EXIT FUNCTION
+    CLAY_is_network% = (gj_fs_remote%(path + CHR$(0)) <> 0)
+END FUNCTION
