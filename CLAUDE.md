@@ -31,7 +31,8 @@ make clean          # remove binary + log
 # Override compiler path (defaults to $HOME/git/qb64pe/qb64pe)
 make QB64PE=/path/to/qb64pe
 
-# Manual invocation
+# Manual invocation - the UX library (GUI SDK, a C++ archive DRAW links) first; make does both
+includes/QB64_GJ_LIB/UX/native/build.sh     # incremental; Windows: QB64PE=<qb64pe folder> (its MinGW)
 qb64pe -w -x -o DRAW.run DRAW.BAS
 
 # Run with a project/image

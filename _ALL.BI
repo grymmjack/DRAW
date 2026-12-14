@@ -57,6 +57,9 @@ $INCLUDEONCE
 '$INCLUDE:'./includes/QB64_GJ_LIB/FILE_DIALOG/FD-ICONS.BI'
 '$INCLUDE:'./includes/QB64_GJ_LIB/FILE_DIALOG/FD-PLATFORM.BI'
 '$INCLUDE:'./includes/QB64_GJ_LIB/FILE_DIALOG/FD-THUMB.BI'
+' UX (the DRAW GUI SDK): HTML forms on RmlUi. Links native/libux_link.a, which make
+' builds first (includes/QB64_GJ_LIB/UX/native/build.sh); it knows nothing of DRAW.
+'$INCLUDE:'./includes/QB64_GJ_LIB/UX/UX.BI'
 ' DRAW's own UI text is all caps (memory feedback-ui-text-uppercase): the
 ' library dialogs (message / input box, color picker, file dialog) draw their
 ' words through GJ_UI_TEXT$ / GJ_UI_MSG$, opt-in by this flag (_GJ_LIB_COMMON.BI).
