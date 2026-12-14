@@ -59,6 +59,8 @@ only remembers *which* workspace you were in, so it reopens there.
 
 DRAW starts in the workspace you were last in, **except TEXTMODE**: DRAW opens on a picture, so after a session that ended in TEXTMODE it starts in the last workspace you used before it (or home). If the file DRAW opens at startup has a TEXTMODE layer (an `.ans`, a text-art `.draw` …), it goes back to TEXTMODE.
 
+Opening a file that lands on a TEXTMODE layer (File > Open, Open Recent, a drop, the command line) switches to the TEXTMODE workspace too, the one `Ctrl+Shift+F12` gives (or your own, if you used one based on it last). Press `Ctrl+Shift+F12` to go back to where you were. To keep the workspace as it is, set `WORKSPACE_TEXTMODE_ON_OPEN=0` in DRAW.cfg.
+
 **There is always a way back.** Whatever a workspace hides:
 - `Ctrl+Shift+W` and the command palette still work.
 - **`Shift+F11`** shows everything the workspace hid, and a second `Shift+F11` hides it again. **`F11`** hides all UI here as everywhere, and a second `F11` brings back exactly the workspace's layout.

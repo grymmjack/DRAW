@@ -1118,6 +1118,8 @@ SUB LOOP_start ()
     TM_font_follow
     ' stacked TEXTMODE layers: which lie under which (TM_BELOW - a clear cell draws the stack)
     TM_stack_follow
+    ' a document opened on a TEXTMODE layer: the TEXTMODE workspace (GUI/WORKSPACE-APPLY)
+    IF WS_DOC_OPENED THEN WS_after_open
     ' a stroke on a TEXTMODE layer is over: its grid drawn true again (TOOLS/TEXTMODE-HB)
     IF TM_KEY_SLOT _ANDALSO MOUSE.B1% = 0 _ANDALSO MOUSE.B2% = 0 THEN TM_stroke_unkey
 END SUB

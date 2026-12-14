@@ -235,6 +235,7 @@ TYPE DRAW_CONFIG
     WORKSPACE_PIXEL                 AS STRING         ' Last workspace that was not TEXTMODE: DRAW starts in it when left in TEXTMODE ("" = home)
     WORKSPACE_HOME                  AS STRING         ' Home workspace (Leave Workspace, a missing remembered one); not "default" = the plain Default is left out of the lists
     STOCK_DEFAULT_LAYOUT            AS INTEGER        ' TRUE = Default keeps the stock panel layout: moving / docking / resizing panels there goes into the CURRENT workspace
+    WORKSPACE_TEXTMODE_ON_OPEN      AS INTEGER        ' TRUE = a file opened on a TEXTMODE layer switches to the TEXTMODE workspace (Ctrl+Shift+F12)
     WORKSPACE_SAVE_PROMPT           AS INTEGER        ' TRUE = on exit in a modified CURRENT workspace, offer to save it under a name
     WORKFLOW_BAR                    AS INTEGER        ' TRUE = the workflow buttons strip at the top of the toolbox (GUI/WORKFLOW)
     WORKFLOW_BUTTONS                AS STRING         ' its buttons: workspace ids, comma list (max 8; "" / NONE = no strip)

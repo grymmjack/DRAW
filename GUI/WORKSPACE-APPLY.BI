@@ -87,6 +87,8 @@ WS_DK_NAME(WS_DK_CHARMAP) = "CHARMAP_DOCK"
 DIM SHARED WS_ACTIVE       AS INTEGER ' TRUE while a non-default workspace is applied
 DIM SHARED WS_AT_STARTUP   AS INTEGER ' TRUE while WS_startup applies the workspace DRAW starts in
 DIM SHARED WS_START_TM     AS STRING  ' the TEXTMODE workspace DRAW was left in and did not start in (WS_startup_doc: a text-art file opened at startup goes back to it)
+DIM SHARED WS_DOC_OPENED   AS INTEGER ' a document was opened (DRW_load / TM_open_document%): LOOP_start's WS_after_open looks at its layer
+DIM SHARED WS_LAST_TM      AS STRING  ' the TEXTMODE workspace used last (WS_tm_target$; "" = the built-in one)
 DIM SHARED WS_ACTIVE_ID    AS STRING  ' its id ("annotate"); "default" when none
 DIM SHARED WS_CURRENT_DIRTY AS INTEGER ' the CURRENT workspace was saved to this session (the exit prompt offers a name)
 DIM SHARED WS_ACTIVE_TITLE AS STRING  ' its display name ("Annotate")
