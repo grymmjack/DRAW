@@ -53,6 +53,10 @@ SRC DST /E` (exit 0-7 = success). Logged DRAW run: a `.bat` that sets
 `QB64PE_LOG_LEVEL=1`, `QB64PE_LOG_FILE_PATH=X.log` then launches the exe.
 
 ## Display / DPI probing MUST be interactive, not SSH
+**[Windows] UPDATE 2026-12-14: the GLFW DRAW.exe (QB64-PE v4.8.0) can't run over SSH at all** - no
+phantom desktop any more: it logs `runtime error 5 ... mb-render.bm:48` then `no window is up -- aborting`
+(even `--export` batch runs). To check DRAW logic on Windows over SSH, replay what it shells out instead
+(e.g. code layers: the `_compile.cmd` / `_run.cmd` batch files via `cmd /c ""file""`), or have Rick run it.
 A GUI app launched **over SSH** gets a **headless phantom desktop** (`_DESKTOPWIDTH`
 returns 0; `VirtualScreen`=1024×768) — NOT the real monitor. Real display/DPI values
 require the **interactive session**: physical console, or RDP. **RDP presents its own
