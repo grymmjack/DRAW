@@ -1,0 +1,606 @@
+# Code Layers
+
+A **code layer** is a layer whose picture is drawn by a small QB64-PE program, a
+`.DRAW.BAS` file. DRAW compiles the program, runs it, and puts the PNG it writes on
+the layer. Edit the program, save it, and the layer draws itself again.
+
+Plasma, starfields, fractals, mazes, a clock that keeps time: if you can program it,
+you can layer it. Paint over a code layer on other layers, blend it, fade it, group
+it, export it. It behaves like any other layer, except that its pixels come from its
+program.
+
+This folder holds samples to try. This page explains everything about code layers:
+how to make one, how a program talks to DRAW, when layers redraw, how they are saved,
+and what to do when something goes wrong.
+
+---
+
+## Contents
+
+1. [Quick start](#quick-start)
+2. [The samples](#the-samples)
+3. [What you need](#what-you-need)
+4. [Making a code layer](#making-a-code-layer)
+5. [Writing a code layer program](#writing-a-code-layer-program)
+6. [Directives: the `'$DRAW:` lines](#directives-the-draw-lines)
+7. [What DRAW tells your program](#what-draw-tells-your-program)
+8. [The layer in DRAW](#the-layer-in-draw)
+9. [When a code layer redraws](#when-a-code-layer-redraws)
+10. [Saving, moving and sharing](#saving-moving-and-sharing)
+11. [Trust: code layers are programs](#trust-code-layers-are-programs)
+12. [Settings > CODE](#settings--code)
+13. [Editing the source](#editing-the-source)
+14. [The compile log](#the-compile-log)
+15. [From the command line](#from-the-command-line)
+16. [Troubleshooting](#troubleshooting)
+17. [Platform notes](#platform-notes)
+18. [What comes next: the Effects SDK](#what-comes-next-the-effects-sdk)
+
+---
+
+## Quick start
+
+1. Start DRAW.
+2. **File > Open** and pick `SAMPLES/CODE-LAYERS/SUNSET.draw.bas`.
+3. DRAW opens a new 320 x 200 picture with one code layer, **SUNSET**. Its code
+   button (on the layer's row) turns while the program compiles and runs. A moment
+   later the sunset is on the layer.
+4. Right-click the layer and choose **EDIT SOURCE**. The program opens in your editor.
+   Change `SEED` near the top, save, and watch the hills change in DRAW.
+
+That's all there is to it. The program is ordinary QB64-PE: it draws on an image and
+saves that image as a PNG where DRAW asks.
+
+You can also **drag** any `.draw.bas` file from your file manager onto DRAW's canvas.
+It becomes a code layer in the open picture.
+
+---
+
+## The samples
+
+| File | What it draws | Redraws |
+|------|---------------|---------|
+| `PLASMA.draw.bas` | A classic sine plasma, in full colour. Its waves move with the clock, so each run is a little different. Add `'$DRAW:REFRESH EVERY 2` to watch it flow. | when saved |
+| `STARFIELD.draw.bas` | Twinkling stars on a **transparent** layer. Put it over your own sky. Click the code button to re-twinkle. | when saved |
+| `MANDELBROT.draw.bas` | The Mandelbrot set, smoothly coloured. Change `CX#`, `CY#` and `ZOOM#`, save, and it draws the new view. Opens at 480 x 320. | when saved |
+| `MAZE.draw.bas` | A new maze on every run. Its corridors are DRAW's **grid cells**: set the grid size first (it reads `DRAW_DO_GRD_W` / `DRAW_DO_GRD_H`). White walls, transparent floor. | `MANUAL`: click the button |
+| `SUNSET.draw.bas` | A gold-to-violet sky, a banded retro sun and three ranges of hills. Change `SEED` for other hills. Opens at 320 x 200. | when saved |
+| `CLOCK.draw.bas` | An analog clock showing the time now, on a transparent layer. | `EVERY 5` seconds |
+| `DRAW-VARS.draw.bas` | Prints every value DRAW gives a program (canvas size, grid, colours, layer state...). Run it to see what your own programs can read. Opens at 640 x 400. | when saved |
+
+"When saved" is the default (`AUTO`): the layer redraws when you save the
+`.draw.bas` file. You can change that in Settings > CODE or with a
+[`'$DRAW:REFRESH`](#directives-the-draw-lines) line in the file.
+
+---
+
+## What you need
+
+**QB64-PE**, the compiler that turns `.BAS` programs into programs your computer
+runs. Get it from <https://qb64phoenix.com>. DRAW looks for it on its own: on the
+`PATH`, in `~/git/qb64pe`, and in the usual install places for your system. If DRAW
+says `QB64PE NOT FOUND - SET ITS PATH IN SETTINGS > CODE`, point **Settings > CODE >
+COMPILER** at the `qb64pe` program (`qb64pe.exe` on Windows).
+
+Nothing else. DRAW does the compiling and running itself, in the background, while
+you keep drawing.
+
+---
+
+## Making a code layer
+
+There are four ways in.
+
+| Way | Result |
+|-----|--------|
+| **Layer > NEW CODE LAYER...** | A file picker for `.draw.bas` files. Pick one, or **type a new name**: DRAW writes a starter program there from its template, adds the layer, and opens the new file in your editor. |
+| **Drag** a `.draw.bas` file onto the canvas (or the layer panel) | A code layer in the open picture, at its canvas size. |
+| **File > Import Image** a `.draw.bas` file | The same: a code layer in the open picture. |
+| **File > Open** (`Ctrl+O`, or **OPEN...** `Alt+O`) a `.draw.bas` file, or name one on DRAW's command line | A **new picture** with the code layer on it. Its size comes from the file's `'$DRAW:SIZE` line, else from your NEW IMAGE default size. Opening one is not an undo step: the picture starts with a clean history. |
+
+The file name must end in `.draw.bas` (any case: `.DRAW.BAS` works too).
+
+### "Not a valid code layer"
+
+DRAW checks a file before it adds it. It needs two things:
+
+- the `'$DRAW:LAYER` line, so that no ordinary `.BAS` file ever runs by accident, and
+- an assignment to `OUTPUT$`, the name of the PNG it writes.
+
+If either is missing, DRAW names the file and lists what is missing:
+
+```
+MY-PROGRAM.draw.bas
+- is not a valid code layer (missing '$DRAW:LAYER magic comment directive)
+- is missing OUTPUT$ RGBA 32bit image render file
+
+[ADD TO SOURCE]                                                        [OK]
+```
+
+**ADD TO SOURCE** puts the missing pieces into the file: the header block (after any
+leading comments, `$` metacommands and `OPTION` lines) and the footer that saves the
+image (before the first `SUB` / `FUNCTION`, or before the closing `END` / `SYSTEM`).
+Then it adds the layer. Look over what it added: your program still has to draw on
+the image.
+
+---
+
+## Writing a code layer program
+
+Here is the template DRAW uses for a new code layer, in full:
+
+```vb
+'$DRAW:LAYER
+$CONSOLE:ONLY
+DIM OUTPUT$, DO_CW&, DO_CH&, OUTPUT_IMAGE&
+OUTPUT$ = COMMAND$(1): IF OUTPUT$ = "" THEN OUTPUT$ = "OUTPUT.PNG"
+DO_CW& = VAL(COMMAND$(2)): IF DO_CW& < 1 THEN DO_CW& = 320
+DO_CH& = VAL(COMMAND$(3)): IF DO_CH& < 1 THEN DO_CH& = 200
+OUTPUT_IMAGE& = _NEWIMAGE(DO_CW&, DO_CH&, 32)
+_DEST OUTPUT_IMAGE&
+CLS , _RGBA32(0, 0, 0, 0)
+
+' DRAW CODE LAYER processing here...
+LINE (0, 0)-(DO_CW& - 1, DO_CH& - 1), _RGB32(255, 255, 255), B
+
+_SAVEIMAGE OUTPUT$, OUTPUT_IMAGE&, "PNG"
+SYSTEM 0
+```
+
+Line by line:
+
+| Line | Why |
+|------|-----|
+| `'$DRAW:LAYER` | Marks the file as a code layer. Required. |
+| `$CONSOLE:ONLY` | No window. The program runs in the background and never pops up over DRAW. |
+| `OUTPUT$ = COMMAND$(1)` | The PNG DRAW wants. DRAW passes its path as the first argument. |
+| `DO_CW&`, `DO_CH&` | The canvas width and height, the second and third arguments. |
+| `_NEWIMAGE(DO_CW&, DO_CH&, 32)` | A 32-bit RGBA image the size of the canvas. Draw on this. |
+| `_DEST OUTPUT_IMAGE&` | `PSET`, `LINE`, `CIRCLE`, `PRINT`... all go to the image. |
+| `CLS , _RGBA32(0, 0, 0, 0)` | Start fully transparent, so the layers under it show through wherever you draw nothing. |
+| `_SAVEIMAGE OUTPUT$, OUTPUT_IMAGE&, "PNG"` | Hand the picture to DRAW. |
+| `SYSTEM 0` | Exit with code 0 = success. |
+
+The fallbacks (`OUTPUT.PNG`, 320 x 200) let you run the program yourself outside DRAW
+to test it: it writes `OUTPUT.PNG` beside itself.
+
+### The rules
+
+- **Draw on an image, never on a screen.** A `$CONSOLE:ONLY` program has no window, so
+  `SCREEN`, `_DISPLAY`, `_LIMIT`-driven animation loops and input statements have nothing to
+  work with. Make an image with `_NEWIMAGE`, set `_DEST` to it, draw, save.
+- **Write the PNG to `OUTPUT$`.** Nothing else is read. If the program ends without
+  writing it, the layer shows `NO OUTPUT IMAGE (OUTPUT$ NOT WRITTEN)`.
+- **Exit 0.** Any other exit code counts as a failure (`PROGRAM EXITED 3`), and the
+  layer keeps its old picture. You can use that on purpose: `SYSTEM 1` when your
+  program finds something wrong.
+- **Alpha counts.** The image is RGBA: transparent pixels let the layers below show
+  through, and partly transparent ones blend. Use `_RGBA32(r, g, b, a)` for
+  see-through colour.
+- **Size.** An image bigger than the canvas is cropped; a smaller one sits at the top
+  left. Use `DO_CW&` / `DO_CH&` and your layer will fit any canvas, including after
+  **Image > Canvas Size** (which redraws every code layer at the new size).
+- **Finish in time.** A compile or a run that takes longer than **Settings > CODE >
+  TIME LIMIT** (120 seconds by default) is stopped.
+- **Watch names.** QB64-PE reserves many words. `DIM OUTPUT AS STRING` fails with
+  `Name already in use` (`OUTPUT` is a keyword), which is why the template uses
+  `OUTPUT$`. The same goes for `pos`, `color`, `screen`, `width`, `timer` and friends.
+- **Where it runs.** The program's current folder is the folder the `.draw.bas` file
+  is in, so it can load its own images, fonts or data files with a relative path.
+
+### Using `DRAW-LAYER.BI`
+
+`ASSETS/CODE/DRAW-LAYER.BI` reads every value DRAW gives a program into a variable
+(see the [table below](#every-value)). Copy it next to your `.draw.bas` and include it:
+
+```vb
+'$DRAW:LAYER
+$CONSOLE:ONLY
+'$INCLUDE:'DRAW-LAYER.BI'
+
+DIM img&
+img& = _NEWIMAGE(DRAW_DO_CW, DRAW_DO_CH, 32)
+_DEST img&
+CLS , _RGBA32(0, 0, 0, 0)
+LINE (0, 0)-(DRAW_DO_GRD_W - 1, DRAW_DO_GRD_H - 1), DRAW_DO_C_G, B ' one grid cell, in the grid's colour
+OUTPUT$ = DRAW_OUTPUT
+_SAVEIMAGE OUTPUT$, img&, "PNG"
+SYSTEM 0
+```
+
+Keep the `OUTPUT$ = ...` line even when you use `DRAW_OUTPUT`: DRAW's validity
+check looks for an `OUTPUT$` assignment. Outside DRAW every value is empty or 0, the
+output falls back to `OUTPUT.PNG` and the canvas to 320 x 200.
+
+---
+
+## Directives: the `'$DRAW:` lines
+
+Directives are one-line comments that start in column 1. They can be anywhere in the
+file, but the top is the natural place.
+
+| Directive | Values | What it does |
+|-----------|--------|--------------|
+| `'$DRAW:LAYER` | (none) | **Required.** This file is a code layer. |
+| `'$DRAW:SIZE W H` | e.g. `'$DRAW:SIZE 320 200` | The canvas size when the file is **opened** on its own (File > Open, command line). Import and drop use the open picture's size. |
+| `'$DRAW:REFRESH` | `MANUAL`, `AUTO`, `EVERY n` | When the layer redraws by itself. `MANUAL`: only when you click its button. `AUTO`: when you save the file. `EVERY 5`: every 5 seconds while it is visible. |
+| `'$DRAW:EMBED` | `MANUAL`, `AUTO`, `SIZE < n KB`, `NETWORK` (combine them) | Whether a copy of the source is kept inside the `.draw` file. See [Saving](#saving-moving-and-sharing). |
+| `'$DRAW:OVERRIDES` | `ALLOW` (default), `DENY` | `DENY` also locks the layer's own **EMBED SOURCE** toggle, so the file's choice always stands. |
+
+A file's own directives always beat Settings > CODE. Settings fill in whatever a file
+leaves out.
+
+```vb
+'$DRAW:LAYER
+'$DRAW:SIZE 256 256
+'$DRAW:REFRESH EVERY 10
+'$DRAW:EMBED SIZE < 64 KB NETWORK
+'$DRAW:OVERRIDES DENY
+```
+
+---
+
+## What DRAW tells your program
+
+DRAW passes information three ways.
+
+### 1. The command line
+
+By default DRAW runs your program as:
+
+```
+program "@OUTPUT@" @DO_CW@ @DO_CH@
+```
+
+so `COMMAND$(1)` is the PNG path, `COMMAND$(2)` the canvas width and `COMMAND$(3)`
+the height. You can change this line in **Settings > CODE > RUN ARGUMENTS**. Any
+`@NAME@` in it is replaced with that value.
+
+### 2. The environment
+
+Every value is also set as an environment variable named `DRAW_<NAME>` while your
+program runs:
+
+```vb
+gridW& = VAL(ENVIRON$("DRAW_DO_GRD_W"))
+layerName$ = ENVIRON$("DRAW_DL_NAME")
+```
+
+`DRAW-LAYER.BI` does exactly this for all of them.
+
+### 3. `@NAME@` templates in Settings
+
+The compiler's ENVIRONMENT and ARGUMENTS, the RUN ARGUMENTS, and the editor's
+ENVIRONMENT and ARGUMENTS settings all replace `@NAME@` with the value. For example
+the editor's default arguments are `"@S_FQPN@"`: the `.draw.bas` file's full path.
+
+### Every value
+
+Settings > CODE > **VARS** shows the same list inside DRAW. The prefixes:
+**S** = the `.draw.bas` source, **D** = DRAW itself, **DO** = this document,
+**DL** = the code layer.
+
+| Name | Meaning | Type |
+|------|---------|------|
+| `OUTPUT` | The PNG to write (RGBA, canvas size) | STRING |
+| `S_FQPN` | The `.draw.bas` file, full path | STRING |
+| `S_PN` | The folder it is in | STRING |
+| `S_FN` | Its file name | STRING |
+| `D_FQPN` | DRAW's program, full path | STRING |
+| `D_PN` | DRAW's folder | STRING |
+| `D_FN` | DRAW's program file name | STRING |
+| `DO_CW` | Canvas width | LONG |
+| `DO_CH` | Canvas height | LONG |
+| `DO_LGN` | Name of the group the layer is in (empty = none) | STRING |
+| `DO_NUMLAY` | Number of layers | INTEGER |
+| `DO_C_G` | Grid colour | RGBA `~&` |
+| `DO_C_PG` | Pixel grid colour | RGBA `~&` |
+| `DO_C_CG` | Character grid colour | RGBA `~&` |
+| `DO_C_T1` | Transparency checker colour 1 | RGBA `~&` |
+| `DO_C_T2` | Transparency checker colour 2 | RGBA `~&` |
+| `DO_C_APR` | Apron / border colour | RGBA `~&` |
+| `DO_HAS_TM` | The document has a TEXTMODE layer | 0 / 1 |
+| `DO_HAS_RI` | A reference image is showing | 0 / 1 |
+| `DO_ZOOM` | Canvas zoom | SINGLE |
+| `DO_OP_OVR` | Overridden opacity for grids and checkers | 0.0 - 1.0 |
+| `DO_RI_O` | Reference image opacity | 0.0 - 1.0 |
+| `DO_RI_X` | Reference image X | SINGLE |
+| `DO_RI_Y` | Reference image Y | SINGLE |
+| `DO_RI_S` | Reference image scale | SINGLE |
+| `DO_RI_IMG` | Reference image file, full path | STRING |
+| `DO_GRD` | Grid on | 0 / 1 |
+| `DO_GRD_W` | Grid cell width | INTEGER |
+| `DO_GRD_H` | Grid cell height | INTEGER |
+| `DO_GRD_O` | Grid opacity | 0.0 - 1.0 |
+| `DO_GRD_P` | Pixel grid on | 0 / 1 |
+| `DO_GRD_C` | Character grid on | 0 / 1 |
+| `DL_NAME` | The layer's name | STRING |
+| `DL_INGRP` | The layer is in a group | 0 / 1 |
+| `DL_VIS` | The layer is visible | 0 / 1 |
+| `DL_ALOCK` | The layer's alpha lock | 0 / 1 |
+| `DL_BMODE` | Its blend mode (0 = NORMAL) | INTEGER |
+| `DL_OPAC` | Its opacity | 0.0 - 1.0 |
+| `DL_ZINDEX` | Its place in the stack (1 = bottom) | INTEGER |
+| `DL_XPOS` | Its X position (always 0) | SINGLE |
+| `DL_YPOS` | Its Y position (always 0) | SINGLE |
+| `DL_IMG_A` | Its cache image (alpha) | STRING |
+| `DL_IMG_P` | Its cache image (pixels) | STRING |
+| `DL_CACHED` | It has a cache | 0 / 1 |
+| `DL_CTIME` | When the cache was made (UNIX time) | UNIX `~&` |
+
+Colours are 32-bit RGBA numbers, the same as `_RGBA32` makes: store them in an
+`_UNSIGNED LONG` (`~&`). Decimal values (zoom, opacity) are rounded to a few places.
+
+Run `DRAW-VARS.draw.bas` to see the real values for your document.
+
+---
+
+## The layer in DRAW
+
+### The code button
+
+A code layer has a button at the right of its row in the layer panel.
+
+| Look | Means |
+|------|-------|
+| Refresh arrows | Compiled, last run fine. |
+| Turning in 90° steps | Compiling or running now. |
+| Red | It failed. **Hover** the button: the tooltip shows the file and the first error. |
+| "No cache" | Not compiled on this computer yet. The picture is the one saved with the file. |
+
+**Click** the button to recompile and run, whatever its state.
+
+The status bar says `RENDERING CODE LAYER: name (file)...` while it works, then
+`CODE LAYER RENDERED: name` or `CODE LAYER FAILED: name - first error`.
+
+### Right-click menu
+
+Right-click a code layer's row. The same items are in the **Layer** menu, for the
+current layer (greyed when the current layer is not a code layer).
+
+| Item | Does |
+|------|------|
+| **EDIT SOURCE** | Opens the program in your editor. See [Editing the source](#editing-the-source). |
+| **REFRESH CACHE** | Recompile and run (the same as clicking the button). |
+| **SHOW COMPILE LOG** | The compiler's and the program's output, the last failure on top. See [The compile log](#the-compile-log). |
+| **EMBED SOURCE** | Keep a copy of the program inside the `.draw` file. A tick shows it is on. |
+| **RASTERIZE CODE LAYER** | Turn it into an ordinary image layer you can paint on. Undoable with `Ctrl+Z`. |
+
+### A code layer is read-only
+
+Its pixels come from its program, so DRAW protects them. Brushes and every paint tool,
+Move, Cut, Paste into it, Clear, Flip, Rotate, Scale, Stroke, Transform, Convert to
+Symbol, Merge Down onto it, and the image effects all leave it alone. The status bar
+says why. With several layers selected, an effect skips the code layers and works on
+the rest.
+
+To paint on it, **RASTERIZE** it first. Or, usually better: paint on a new layer above
+it.
+
+Everything else works the same as any layer: name, visibility, opacity, blend mode,
+groups, reordering, duplicating (the copy is a code layer too), exporting.
+
+### Undo
+
+- **Adding** a code layer (NEW CODE LAYER, drop, Import) is one undo step.
+- **RASTERIZE** and the **EMBED SOURCE** toggle are undo steps.
+- A **redraw is not**. The picture is the program's output, not an edit, so `Ctrl+Z`
+  never steps back through renders.
+
+---
+
+## When a code layer redraws
+
+| Setting | Redraws |
+|---------|---------|
+| `AUTO` (default) | When you **save** the `.draw.bas` file. DRAW checks the file about once a second; it reruns only when the contents really changed. |
+| `EVERY n` | Every *n* seconds, while the layer is **visible**. Hide the layer and it stops. |
+| `MANUAL` | Only when you click its button or choose REFRESH CACHE. |
+| (any) | When the canvas size changes: every code layer redraws at the new size. |
+
+Set the default in Settings > CODE > REFRESH; a file's `'$DRAW:REFRESH` line
+beats it.
+
+### Compiling and running
+
+- **One job at a time.** Several code layers wanting a redraw wait their turn.
+- **Compiled once.** The program is compiled into DRAW's cache folder, under a name
+  made from a hash of its source (`~/.cache/DRAW/CODE/<hash>/` on Linux; run
+  `DRAW --dirs` for yours). `AUTO` and `EVERY` runs reuse it and compile again only when
+  the source changed. The button and REFRESH CACHE always recompile.
+- A small program compiles in a couple of seconds once QB64-PE has built its own
+  libraries (the very first compile after installing QB64-PE takes longer).
+- Nothing runs while DRAW is idle unless a layer is waiting, so code layers cost no CPU
+  when nothing changes.
+
+---
+
+## Saving, moving and sharing
+
+A `.draw` file stores a code layer as:
+
+- its **pixels**, as an ordinary image layer, so the picture always opens, even in an
+  older DRAW (which shows it as a plain image layer), and
+- a code-layer block: the source's full path, its path relative to the `.draw` file,
+  a hash of the source, the time of the last render, the last error, and (if
+  embedding is on) **a copy of the source**.
+
+When you open the `.draw` file, DRAW looks for the source at its full path, then at its
+relative path beside the `.draw` (so a folder you moved or copied as a whole still
+works), and finally uses the embedded copy. EDIT SOURCE writes an embedded copy back
+out to a file when the original is gone.
+
+### Embedding
+
+| Setting / directive | Embeds the source |
+|---------------------|-------------------|
+| `AUTO` (default) | Always. |
+| `MANUAL` | Only for layers whose **EMBED SOURCE** is ticked. |
+| `SIZE < n KB` | Only sources smaller than *n* KB. |
+| `NETWORK` | Always when the source is on a network drive (the drive might not be there next time). |
+
+Embed when you send a `.draw` to someone else, or keep it somewhere the `.draw.bas`
+files are not.
+
+---
+
+## Trust: code layers are programs
+
+A code layer runs a real program on your computer, with your permissions. A `.draw`
+file from someone else can contain one. So:
+
+- When you open a `.draw` whose code layers have **not run on this computer before**,
+  DRAW asks once for the whole document: **RUN** or **NOT NOW**.
+- **NOT NOW** keeps the pictures the layers were saved with. Nothing runs until you
+  click a code button (which asks again).
+- **RUN** trusts those sources. Trust is kept as a list of source hashes in
+  `TRUSTED.txt`, in the `CODE-LAYERS` folder of DRAW's data folder. Change the source
+  and it is a different program: it asks again.
+- Code you add yourself, and documents you save, are trusted automatically.
+- Batch and headless runs never ask; they never run untrusted code.
+
+Read a program before you trust it, the same as any program you download.
+
+---
+
+## Settings > CODE
+
+Settings > CODE has six sections.
+
+| Section | Setting | `DRAW.cfg` key | Default | What it does |
+|---------|---------|----------------|---------|--------------|
+| REFRESH | REFRESH | `CODE_REFRESH` | `AUTO` | When layers redraw: MANUAL, AUTO (when the file is saved), EVERY. |
+| | EVERY (SECONDS) | `CODE_REFRESH_SECS` | 10 | EVERY's seconds. |
+| | TIME LIMIT (S) | `CODE_TIMEOUT` | 120 | Seconds a compile or a run may take before DRAW stops it. |
+| EMBED SOURCE IN THE .DRAW | EMBED | `CODE_EMBED` | `AUTO` | AUTO: always; MANUAL: only layers whose EMBED SOURCE is ticked. |
+| | only under a size, LIMIT (KB) | `CODE_EMBED_SIZE`, `CODE_EMBED_KB` | off, 1024 | AUTO embeds only sources smaller than the limit. |
+| | always on a network drive | `CODE_EMBED_NETWORK` | off | Always embed a source on a network file system. |
+| QB64-PE COMPILER | COMPILER | `CODE_QB64PE` | (found on its own) | The `qb64pe` program. |
+| | ENVIRONMENT | `CODE_COMPILER_ENV` | (none) | `NAME=VALUE;NAME=VALUE` set for the compile only. |
+| | ARGUMENTS | `CODE_COMPILER_ARGS` | (none) | Extra `qb64pe` arguments. DRAW always passes `-w -x -m -o`. |
+| RUNNING | RUN ARGUMENTS | `CODE_RUN_ARGS` | `"@OUTPUT@" @DO_CW@ @DO_CH@` | The program's command line. |
+| TEXT EDITOR | OPEN WITH | (sets `CODE_EDITOR`) | SYSTEM | SYSTEM, VS CODE or QB64PE IDE. |
+| | EDITOR | `CODE_EDITOR` | (the system's opener) | The editor program. A bare name (`code`) is looked up on the `PATH`. |
+| | ENVIRONMENT | `CODE_EDITOR_ENV` | (none) | `NAME=VALUE;NAME=VALUE` set for the editor only. |
+| | ARGUMENTS | `CODE_EDITOR_ARGS` | `"@S_FQPN@"` | The editor's command line. |
+| VARS | | | | Every value DRAW gives a program, laid out like source. Click its line to open it. |
+
+`@NAME@` works in every ENVIRONMENT and ARGUMENTS field.
+
+---
+
+## Editing the source
+
+**EDIT SOURCE** opens the layer's `.draw.bas` in the editor Settings > CODE names:
+
+- **SYSTEM** (the default): whatever your computer opens `.bas` files with. If that is
+  the QB64-PE IDE and it shows an empty file, choose one of the other two.
+- **VS CODE**: DRAW finds VS Code (`code` on the `PATH`, or its usual install folder)
+  and fills in the path. `--reuse-window "@S_FQPN@"` in ARGUMENTS opens the file in your
+  open VS Code window rather than a new one.
+- **QB64PE IDE**: the `qb64pe` your compiler setting uses.
+
+Or put any editor in **EDITOR** and its command line in **ARGUMENTS**:
+
+| Editor | EDITOR | ARGUMENTS |
+|--------|--------|-----------|
+| VS Code, same window | `code` | `--reuse-window "@S_FQPN@"` |
+| VS Code, at a line | `code` | `--goto "@S_FQPN@":20` |
+| Kate | `kate` | `"@S_FQPN@"` |
+| Notepad++ | `C:\Program Files\Notepad++\notepad++.exe` | `"@S_FQPN@"` |
+| A terminal editor | `x-terminal-emulator` | `-e vim "@S_FQPN@"` |
+
+The editor starts in the `.draw.bas` file's folder. The status line under EDITOR says
+whether DRAW found it (`FOUND: /usr/bin/code`) or not (`NOT FOUND ON THIS COMPUTER`).
+
+Save in your editor, and with `AUTO` the layer redraws by itself.
+
+---
+
+## The compile log
+
+**SHOW COMPILE LOG** opens the last compile's and run's output in a viewer:
+
+- the last failure on top, then everything `qb64pe` printed, then, under
+  `--- THE PROGRAM'S OUTPUT ---`, what your program printed on its last run. That
+  makes `PRINT` an easy way to debug, but print to the console, not the image:
+  `_DEST _CONSOLE: PRINT "x ="; x: _DEST OUTPUT_IMAGE&`;
+- drag the title bar to move it; drag its **right edge**, **bottom edge** or the
+  **bottom-right corner** to resize it;
+- scroll with the scrollbars, the mouse wheel, `Shift`+wheel (sideways), the arrow keys,
+  `PgUp` / `PgDn`, `Home` / `End`;
+- **COPY** (or `Ctrl+C`) puts the whole log on the clipboard;
+- **OK**, `Enter` or `Esc` closes it.
+
+A compile error looks like:
+
+```
+LAST FAILURE: LINE 35: Syntax error
+
+QB64-PE Compiler V4.8.0
+Beginning C++ output from QB64 code...
+Syntax error
+Caused by (or after):THIS IS NOT BASIC (
+LINE 35:THIS IS NOT BASIC (
+```
+
+`LINE 35` is the line in your `.draw.bas`.
+
+---
+
+## From the command line
+
+```bash
+./DRAW.run SAMPLES/CODE-LAYERS/MANDELBROT.draw.bas               # open it as a new picture
+./DRAW.run SAMPLES/CODE-LAYERS/PLASMA.draw.bas --export plasma.png   # render and export
+./DRAW.run picture.draw --export picture.png                      # a .draw with code layers
+```
+
+A command-line export waits for every code layer to finish before it writes the file.
+Batch runs never ask about trust and never run untrusted code: the saved pixels are
+exported instead.
+
+---
+
+## Troubleshooting
+
+| You see | Do |
+|---------|----|
+| `QB64PE NOT FOUND - SET ITS PATH IN SETTINGS > CODE` | Install QB64-PE, or point Settings > CODE > COMPILER at it. |
+| Red button, `LINE n: ...` | A compile error on line *n*. Hover the button or open SHOW COMPILE LOG. |
+| `Name already in use (output)` | A reserved word as a name. Rename it (`OUTPUT$`, not `OUTPUT`). |
+| `PROGRAM EXITED n` | Your program ended with `SYSTEM n` (not 0), or crashed. The log has its last output line. |
+| `NO OUTPUT IMAGE (OUTPUT$ NOT WRITTEN)` | It finished without `_SAVEIMAGE OUTPUT$, ...`. Check that it reaches that line and saves to `OUTPUT$`. |
+| `TIMED OUT AFTER 120 S` | It took too long. Make it faster, or raise Settings > CODE > TIME LIMIT. A program waiting for input (`INPUT`, `SLEEP`, a key loop) never ends. |
+| `SOURCE NOT FOUND: ...` | The `.draw.bas` moved and there is no embedded copy. Put it back, or turn embedding on next time. |
+| The picture is old, nothing redraws | Check the refresh mode: `MANUAL` needs a click, `EVERY` needs the layer visible. NOT NOW at the trust question also stops it: click the button. |
+| A brush does nothing on the layer | It is read-only. Paint on a layer above, or RASTERIZE it. |
+| EDIT SOURCE opens an empty file in the QB64-PE IDE | Your system opener starts the IDE without the file. Settings > CODE > OPEN WITH: VS CODE (or your editor). |
+| `EDIT SOURCE: EDITOR NOT FOUND` | The EDITOR setting names a program DRAW cannot find. Give its full path. |
+| `SCREEN` / window statements fail | Code layers have no window. Draw on a `_NEWIMAGE` image. |
+
+---
+
+## Platform notes
+
+- **Linux / macOS:** compiles and runs go through `sh`. DRAW stops a timed-out job and
+  everything it started.
+- **Windows:** each compile and run is a small batch file in the job's cache folder
+  (`_compile.cmd`, `_run.cmd`), so you can run it yourself to see exactly what DRAW
+  did. A timed-out job is stopped with everything it started.
+- On every system the exact command DRAW ran is written beside its log in the cache
+  folder.
+
+---
+
+## What comes next: the Effects SDK
+
+Code layers are the first piece of DRAW's **Effects SDK**. Next: a form toolkit so a
+program can ask you for its own settings (sliders, colours, choices), and **effects**,
+programs that get the canvas as an input image and hand back a changed one. Programs
+you write for code layers today use the same parts.
+
+---
+
+Back to the [DRAW manual](../../docs/MANUAL.md) ·
+[Chapter 4 — Layers](../../docs/MANUAL/04-layers.md#code-layers)

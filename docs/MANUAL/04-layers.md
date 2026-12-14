@@ -168,9 +168,9 @@ A code layer has a button on its row. Click it to recompile and redraw. While th
 
 **Right-click menu** (also in the `Layer` menu, for the current layer)
 
-- **Edit Source** — opens the program in your editor (Settings → CODE → Editor, else the system's).
+- **Edit Source** — opens the program in your editor (Settings → CODE → Text Editor: the system's, VS Code, the QB64-PE IDE or any program).
 - **Refresh Cache** — recompile and redraw.
-- **Show Compile Log** — the compiler's and the program's output, the last failure on top.
+- **Show Compile Log** — the compiler's and the program's output, the last failure on top, in a window you can move, resize and scroll.
 - **Rasterize Code Layer** — turn it into an ordinary picture layer you can paint on (undoable).
 - **Embed Source** — keep a copy of the program inside the `.draw` file, so the picture still works if the `.draw.bas` file is moved or lost.
 
@@ -198,6 +198,8 @@ If a file is not a valid code layer, DRAW says what is missing and offers **Add 
 - **Trust.** A code layer is a program. When you open a `.draw` whose code layers have not run on this computer, DRAW asks once: **Run**, or **Not Now** (the pictures they were saved with stay, and nothing runs until you click a code button).
 - Resizing the canvas redraws every code layer at the new size.
 - You need QB64-PE installed. DRAW looks for it in the usual places; set it in Settings → CODE → Compiler if it says it cannot find it.
+
+The whole story — writing programs, every value DRAW passes, refresh, saving, editors, the compile log, troubleshooting — is in **[Chapter 23 — Code Layers](23-code-layers.md)**.
 
 ---
 

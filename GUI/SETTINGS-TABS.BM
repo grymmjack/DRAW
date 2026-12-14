@@ -2583,7 +2583,7 @@ END SUB
 ' VARS a program can read (DRAW_<VAR> in its environment, @VAR@ in the ARGS).
 ' =============================================================================
 SUB SETTINGS_render_code (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, contentH AS INTEGER)
-    DIM y AS INTEGER, startY AS INTEGER, v AS INTEGER, kb AS INTEGER, i AS INTEGER
+    DIM y AS INTEGER, startY AS INTEGER, v AS INTEGER, kb AS INTEGER
     DIM nm AS STRING, found AS STRING, hy AS INTEGER
     y = cy: startY = cy
     SETTINGS_QA_TMB = ""
@@ -2657,8 +2657,55 @@ SUB SETTINGS_render_code (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS
     SETTINGS_row_advance y, SW_ROW_H
     SETTINGS_code_field ctx, cx, y, cw, SETTINGS_CFG.CODE_RUN_ARGS, "Run Arguments", "RARGS", "RUN ARGUMENTS", "THE PROGRAM'S COMMAND LINE (@VAR@ ALLOWED):", CHR$(34) + "@OUTPUT@" + CHR$(34) + " @DO_CW@ @DO_CH@", _
         "The program's command line: COMMAND$(1), (2) ... The default hands it the PNG to write and the canvas size. Every VAR is in its environment too, as DRAW_<VAR>."
-    SETTINGS_code_field ctx, cx, y, cw, SETTINGS_CFG.CODE_EDITOR, "Editor", "EDITOR", "CODE EDITOR", "THE PROGRAM EDIT SOURCE OPENS (%f = THE FILE; EMPTY = THE SYSTEM'S):", "code %f", _
-        "What EDIT SOURCE runs: a program or command, %f is the .DRAW.BAS (else it goes on the end). Empty: the system's opener."
+
+    ' -- Text editor: what EDIT SOURCE opens the .DRAW.BAS in --
+    SETTINGS_section_advance y
+    SW_draw_section_header ctx, cx, y, cw, "Text Editor"
+    SETTINGS_row_advance y, SW_ROW_H
+    nm = LCASE$(CLAY_file_name$(SETTINGS_CFG.CODE_EDITOR))
+    v = -1 ' (another editor: no button lit)
+    IF LEN(SETTINGS_CFG.CODE_EDITOR) = 0 THEN
+        v = 0
+    ELSEIF LEFT$(nm, 4) = "code" _ORELSE INSTR(nm, "visualstudio.code") THEN
+        v = 1
+    ELSEIF LEFT$(nm, 6) = "qb64pe" THEN
+        v = 2
+    END IF
+    SW_TOOLTIP$ = "SYSTEM: the program your system opens .bas files with. VS CODE / QB64PE IDE: fills in the editor below (found on this computer). Any other editor: choose it below."
+    SW_draw_btn_group ctx, cx, y, cw, v, "System|VS Code|QB64PE IDE", "Open With"
+    IF SW_btn_group_input%(ctx, cx, y, cw, v, "System|VS Code|QB64PE IDE") THEN
+        SELECT CASE v
+            CASE 0: SETTINGS_CFG.CODE_EDITOR = ""
+            CASE 1: SETTINGS_CFG.CODE_EDITOR = CLAY_vscode$: IF LEN(SETTINGS_CFG.CODE_EDITOR) = 0 THEN SETTINGS_CFG.CODE_EDITOR = "code"
+            CASE 2: SETTINGS_CFG.CODE_EDITOR = SETTINGS_CFG.CODE_QB64PE: IF LEN(SETTINGS_CFG.CODE_EDITOR) = 0 THEN SETTINGS_CFG.CODE_EDITOR = found
+        END SELECT
+        IF v > 0 _ANDALSO LEN(SETTINGS_CFG.CODE_EDITOR_ARGS) = 0 THEN SETTINGS_CFG.CODE_EDITOR_ARGS = CHR$(34) + "@S_FQPN@" + CHR$(34)
+        SETTINGS.pendingChanges = TRUE
+    END IF
+    SETTINGS_code_boxes cx, y, cw, 3, "EDW"
+    SETTINGS_row_advance y, SW_ROW_H
+    SW_TOOLTIP$ = "The editor program. A bare name (code, kate, notepad++) is looked up on the PATH. Empty: the system's opener."
+    SW_draw_file_picker ctx, cx, y, cw, SETTINGS_CFG.CODE_EDITOR, "Editor"
+    IF SW_file_picker_file_input%(ctx, cx, y, cw, SETTINGS_CFG.CODE_EDITOR, "CHOOSE THE EDITOR", "*", "All files") THEN
+        SETTINGS_CFG.CODE_EDITOR = _TRIM$(SETTINGS_CFG.CODE_EDITOR): SETTINGS.pendingChanges = TRUE
+    END IF
+    SETTINGS_tm_box "EDITOR", cx + SW_LABEL_W, y, cw - SW_LABEL_W, SW_ROW_H
+    SETTINGS_row_advance y, SW_ROW_H
+    COLOR THEME.DIALOG_label_fg~&
+    IF LEN(SETTINGS_CFG.CODE_EDITOR) = 0 THEN
+        _UPRINTSTRING (cx + SW_LABEL_W, SW_text_y%(y)), "THE SYSTEM'S OPENER"
+    ELSEIF INSTR(SETTINGS_CFG.CODE_EDITOR, "%f") THEN
+        _UPRINTSTRING (cx + SW_LABEL_W, SW_text_y%(y)), "ONE COMMAND (%f = THE FILE): ENVIRONMENT + ARGUMENTS UNUSED"
+    ELSE
+        nm = CLAY_editor_of$(SETTINGS_CFG.CODE_EDITOR)
+        _UPRINTSTRING (cx + SW_LABEL_W, SW_text_y%(y)), _IIF(LEN(nm), "FOUND: ", "NOT FOUND ON THIS COMPUTER")
+        IF LEN(nm) THEN _UPRINTSTRING (cx + SW_LABEL_W + _UPRINTWIDTH("FOUND: "), SW_text_y%(y)), nm
+    END IF
+    SETTINGS_row_advance y, SW_ROW_H
+    SETTINGS_code_field ctx, cx, y, cw, SETTINGS_CFG.CODE_EDITOR_ENV, "Environment", "EENV", "EDITOR ENVIRONMENT", "NAME=VALUE PAIRS FOR THE EDITOR, ; BETWEEN (@VAR@ ALLOWED):", "GTK_THEME=Adwaita:dark", _
+        "Set for the editor only: NAME=VALUE pairs, ; between. @VAR@ is replaced (see VARS)."
+    SETTINGS_code_field ctx, cx, y, cw, SETTINGS_CFG.CODE_EDITOR_ARGS, "Arguments", "EARGS", "EDITOR ARGUMENTS", "THE EDITOR'S COMMAND LINE (@S_FQPN@ = THE .DRAW.BAS):", CHR$(34) + "@S_FQPN@" + CHR$(34), _
+        "The editor's command line. @S_FQPN@ is the .DRAW.BAS (VS Code: --reuse-window " + CHR$(34) + "@S_FQPN@" + CHR$(34) + " keeps one window). @VAR@ is replaced."
 
     ' -- VARS (a reference, collapsed) --
     SETTINGS_section_advance y
@@ -2672,21 +2719,64 @@ SUB SETTINGS_render_code (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS
         SETTINGS_SHOW_VARS = NOT SETTINGS_SHOW_VARS: SETTINGS.needsRedraw = TRUE
     END IF
     SETTINGS_row_advance y, SW_ROW_H
-    IF SETTINGS_SHOW_VARS THEN
-        DO
-            i = i + 1: nm = CODEL_tok$(CLAY_VAR_NAMES, i)
-            IF LEN(nm) = 0 THEN EXIT DO
-            COLOR THEME.DIALOG_label_fg~&
-            _UPRINTSTRING (cx + 8, SW_text_y%(y)), nm
-            _UPRINTSTRING (cx + 8 + _UPRINTWIDTH("DO_NUMLAY") + 12, SW_text_y%(y)), UCASE$(CLAY_var_desc$(nm))
-            SETTINGS_row_advance y, SW_ROW_H
-        LOOP
-    END IF
+    IF SETTINGS_SHOW_VARS THEN SETTINGS_code_vars cx, y, cw
 
     SETTINGS_QA_CODE = "SETCODE" + DOCK_n$(SETTINGS_CFG.CODE_REFRESH) + DOCK_n$(SETTINGS_CFG.CODE_REFRESH_SECS) + DOCK_n$(SETTINGS_CFG.CODE_TIMEOUT) + _
         DOCK_n$(SETTINGS_CFG.CODE_EMBED) + DOCK_n$(SETTINGS_CFG.CODE_EMBED_SIZE <> 0) + DOCK_n$(SETTINGS_CFG.CODE_EMBED_KB) + DOCK_n$(SETTINGS_CFG.CODE_EMBED_NETWORK <> 0) + DOCK_n$(SETTINGS_SHOW_VARS <> 0) + _
-        "|" + SETTINGS_CFG.CODE_QB64PE + "|" + SETTINGS_CFG.CODE_COMPILER_ENV + "|" + SETTINGS_CFG.CODE_COMPILER_ARGS + "|" + SETTINGS_CFG.CODE_RUN_ARGS + "|" + SETTINGS_CFG.CODE_EDITOR
+        "|" + SETTINGS_CFG.CODE_QB64PE + "|" + SETTINGS_CFG.CODE_COMPILER_ENV + "|" + SETTINGS_CFG.CODE_COMPILER_ARGS + "|" + SETTINGS_CFG.CODE_RUN_ARGS + "|" + SETTINGS_CFG.CODE_EDITOR + "|" + SETTINGS_CFG.CODE_EDITOR_ENV + "|" + SETTINGS_CFG.CODE_EDITOR_ARGS
     contentH = y - startY + SW_ROW_H
+END SUB
+
+''
+' VARS, as source: a listing in the 8x8 VGA font (fixed width, the columns line up)
+' on a code box - a comment header, then NAME  WHAT  TYPE, a blank line between groups.
+SUB SETTINGS_code_vars (cx AS INTEGER, y AS INTEGER, cw AS INTEGER)
+    CONST LH = 10, PADX = 6, PADY = 5, NW = 10, TW = 9
+    DIM oldFont AS LONG, cols AS INTEGER, dw AS INTEGER, n AS INTEGER, i AS INTEGER, k AS INTEGER
+    DIM nm AS STRING, grp AS STRING, lastGrp AS STRING, ln(1 TO 80) AS STRING, kind(1 TO 80) AS INTEGER
+    DIM bx AS INTEGER, ty AS INTEGER, d AS STRING
+    cols = (cw - 2 * PADX) \ 8
+    dw = cols - NW - TW - 1
+    IF dw < 12 THEN dw = 12
+    ' the lines (kind: 0 = comment, 1 = a var, 2 = blank)
+    n = n + 1: ln(n) = "' S = THE .DRAW.BAS  D = DRAW  DO = THIS DOCUMENT": kind(n) = 0
+    n = n + 1: ln(n) = "' DL = THE CODE LAYER": kind(n) = 0
+    n = n + 1: ln(n) = "' ARGS: @NAME@   PROGRAM: ENVIRON$(" + CHR$(34) + "DRAW_NAME" + CHR$(34) + ")": kind(n) = 0
+    DO
+        i = i + 1: nm = CODEL_tok$(CLAY_VAR_NAMES, i)
+        IF LEN(nm) = 0 _ORELSE n > 77 THEN EXIT DO
+        grp = LEFT$(nm, INSTR(nm + "_", "_"))
+        IF LEFT$(nm, 6) = "DO_RI_" _ORELSE LEFT$(nm, 6) = "DO_GRD" THEN grp = LEFT$(nm, 6)
+        IF LEFT$(nm, 5) = "DO_C_" THEN grp = "DO_C_"
+        IF grp <> lastGrp THEN n = n + 1: ln(n) = "": kind(n) = 2
+        lastGrp = grp
+        d = UCASE$(CLAY_var_desc$(nm))
+        IF LEN(d) > dw THEN d = LEFT$(d, dw - 2) + ".."
+        n = n + 1: ln(n) = nm: kind(n) = 1
+        ln(n) = LEFT$(nm + SPACE$(NW), NW) + LEFT$(d + SPACE$(dw), dw) + " " + CLAY_var_type$(nm)
+    LOOP
+    bx = cx
+    LINE (bx, y)-(bx + cw - 1, y + n * LH + 2 * PADY - 1), THEME.DIALOG_toggle_bg~&, BF
+    LINE (bx, y)-(bx + cw - 1, y + n * LH + 2 * PADY - 1), THEME.DIALOG_toggle_border~&, B
+    oldFont = _FONT
+    _FONT 8
+    FOR k = 1 TO n
+        ty = y + PADY + (k - 1) * LH
+        SELECT CASE kind(k)
+            CASE 0
+                COLOR THEME.DIALOG_button_disabled_fg~&
+                _PRINTSTRING (bx + PADX, ty), LEFT$(ln(k), cols)
+            CASE 1
+                COLOR THEME.DIALOG_title_fg~&
+                _PRINTSTRING (bx + PADX, ty), LEFT$(ln(k), NW)
+                COLOR THEME.DIALOG_label_fg~&
+                _PRINTSTRING (bx + PADX + NW * 8, ty), MID$(ln(k), NW + 1, dw)
+                COLOR THEME.DIALOG_toggle_sel_border~&
+                _PRINTSTRING (bx + PADX + (NW + dw + 1) * 8, ty), MID$(ln(k), NW + dw + 2, TW)
+        END SELECT
+    NEXT k
+    _FONT oldFont
+    SETTINGS_row_advance y, n * LH + 2 * PADY + 4
 END SUB
 
 ''

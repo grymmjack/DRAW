@@ -707,7 +707,9 @@ TYPE DRAW_CONFIG
     CODE_COMPILER_ENV               AS STRING         ' NAME=VALUE;NAME=VALUE set for the compiler (@VAR@ substituted)
     CODE_COMPILER_ARGS              AS STRING         ' extra qb64pe arguments (DRAW always passes -w -x -m -o)
     CODE_RUN_ARGS                   AS STRING         ' the program's command line (@VAR@ substituted)
-    CODE_EDITOR                     AS STRING         ' EDIT SOURCE's editor command ("" = the OS opener); %f = the file
+    CODE_EDITOR                     AS STRING         ' EDIT SOURCE's editor program ("" = the OS opener; a bare name is looked up on the PATH)
+    CODE_EDITOR_ENV                 AS STRING         ' NAME=VALUE;NAME=VALUE set for the editor (@VAR@ substituted)
+    CODE_EDITOR_ARGS                AS STRING         ' the editor's arguments (@VAR@ substituted; "@S_FQPN@" = the source)
     CODE_TIMEOUT                    AS INTEGER        ' seconds a compile / a run may take before it is stopped
     ANSIMATION_FORMAT               AS STRING         ' ANIM > EXPORT > ANSIMATION...: ANS / CAST / BAS
     ANSIMATION_BAUD                 AS LONG           ' ... .ans padded to this modem speed (0 = no padding)

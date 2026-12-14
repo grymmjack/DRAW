@@ -163,6 +163,30 @@ screenshot "code-layer-error"
 rm -f "$CD_DUMPF.drop"
 assert_no_crash
 
+# -- its COMPILE LOG: the text viewer (GUI/TEXT-VIEW: <dump>.textview
+#    TXV 1 lines longest top left rows cols w h), scrolled across, closed --
+rm -f "$CD_DUMPF.textview"
+cd_tv() { tr -d '\r' < "$CD_DUMPF.textview" 2>/dev/null; } # (PRINT # ends a line with CR LF)
+cd_cmd "code layer show compile log"; wait_for 0.8 "the compile log"
+read -r _ TO TN TL TT TLF TR TC TW TH _ <<< "$(cd_tv)"
+[[ "$TO" == 1 && "${TN:-0}" -ge 3 ]] && pass "SHOW COMPILE LOG: the viewer, $TN lines (longest $TL)" || fail "no viewer [$(cd_tv)]"
+screenshot "code-layer-compile-log"
+if (( ${TL:-0} > ${TC:-0} )); then
+    key Right; wait_for 0.4 "across"
+    read -r _ _ _ _ _ TLF2 _ <<< "$(cd_tv)"
+    (( ${TLF2:-0} > 0 )) && pass "Right: it scrolls across (column $(( TLF2 + 1 )))" || fail "Right did not scroll [$(cd_tv)]"
+fi
+key Escape
+for _ in 1 2 3 4 5 6; do wait_for 0.5 "closed"; [[ "$(cd_tv)" == "TXV 0" ]] && break; done
+[[ "$(cd_tv)" == "TXV 0" ]] && pass "Esc closes it" || fail "still open [$(cd_tv)]"
+
+# -- Settings opens with a code layer current (its filter once took 2100 for an effect) --
+rm -f "$CD_DUMPF.dialog"
+cd_cmd "settings"; wait_for 1.0 "Settings"
+[[ "$(cat "$CD_DUMPF.dialog" 2>/dev/null)" == "DLG 1 "* ]] && pass "Settings opens over a code layer" || fail "no Settings [$(cat "$CD_DUMPF.dialog" 2>/dev/null)] flash [$(cd_flash)]"
+key Escape; wait_for 0.8 "Settings closed"
+assert_no_crash
+
 # -- the file dialogs: File > Open (Ctrl+O), Import Image, OPEN... (Alt+O) --
 # (a folder with one program, '$DRAW:SIZE 48 32: Home picks it)
 mkdir -p "$CD_DIR/dlg"

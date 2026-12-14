@@ -76,7 +76,24 @@ canvas in and hands an image back) - keep the runner generic: source + vars
   document-creation path calls (gotcha 15). Duplicate (single + group) copies the entry.
 - **UI text**: status `RENDERING CODE LAYER: name (file)...` / `CODE LAYER RENDERED: name` /
   `CODE LAYER FAILED: name - first error`; tooltip on the button (`TOOLTIP_SRC_LAYER_CODE`);
-  SHOW COMPILE LOG = `DRAW_text_view` (read-only scrolling box, GUI/GJ-DIALOG-SCALE).
+  SHOW COMPILE LOG = `TXV_show` (GUI/TEXT-VIEW: a movable, resizable, two-way scrolling
+  read-only viewer on DIALOG_CTX, COPY / Ctrl+C, monospace 8x8 when scaled; QA dump
+  `<dump>.textview` `TXV 1 lines longest top left rows cols w h` / `TXV 0`). The log is the
+  compile's output, then the last run's under `CLAY_LOG_RUN_MARK` (`CLAY_log_run`: what the
+  program PRINTed, last 64 KB).
+- **The command filter** (`CLAY_cmd_filter%`, and CLIP's) refuses image effects by
+  `CMD_is_effect%` (GUI/COMMAND), never by an id range: 2001-2281 holds Settings (2100) and
+  other non-effects - a code / clip layer current once blocked Settings (Rick 2026-12-14).
+- **Thumbnails**: `CLAY_job_done` bumps `LAYER_THUMB_GEN` (the layer panel caches each
+  thumbnail's content box until a history step, and a render is none).
+- **EDIT SOURCE** (`CLAY_edit_source`): empty `CODE_EDITOR` = the OS opener; a legacy `%f`
+  in it = one command; else `CLAY_editor$` (a path, or a bare name via `CLAY_which$`; `code`
+  falls back to `CLAY_vscode$`'s install folders) + `CODE_EDITOR_ENV` (`CLAY_env_prefix$`) +
+  `CODE_EDITOR_ARGS` (`@VAR@`, default `"@S_FQPN@"`), started in the source's folder.
+  Settings > CODE > TEXT EDITOR: OPEN WITH System / VS Code / QB64PE IDE, EDITOR, ENVIRONMENT,
+  ARGUMENTS. VARS = `SETTINGS_code_vars` (a source-like box, 8x8, `CLAY_var_type$`).
+- **User docs**: `SAMPLES/CODE-LAYERS/README.md` = `docs/MANUAL/23-code-layers.md` (the same
+  text; the wiki is made from the manual by `DEV/wiki.sh`) - change both.
 
 ## Entry points
 

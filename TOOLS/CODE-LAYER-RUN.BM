@@ -693,11 +693,27 @@ SUB CLAY_job_compiled ()
 END SUB
 
 ''
+' The program's own output (what it PRINTed) goes under the compile's in the
+' layer's log, in place of the last run's: SHOW COMPILE LOG shows both.
+SUB CLAY_log_run (k AS INTEGER, rl AS STRING)
+    DIM mk AS STRING, p AS LONG, t AS STRING
+    IF k < 1 THEN EXIT SUB
+    mk = CHR$(10) + CLAY_LOG_RUN_MARK + CHR$(10)
+    p = INSTR(CLAY_LOG(k), mk)
+    IF p THEN CLAY_LOG(k) = LEFT$(CLAY_LOG(k), p - 1)
+    t = rl
+    IF LEN(t) > 65536 THEN t = "..." + RIGHT$(t, 65536) ' (a chatty program: its last 64 KB)
+    IF LEN(_TRIM$(t)) = 0 THEN t = "(it printed nothing)"
+    CLAY_LOG(k) = CLAY_LOG(k) + mk + t
+END SUB
+
+''
 ' The program ended: its PNG becomes the layer.
 SUB CLAY_job_ran ()
     DIM ex AS INTEGER, rl AS STRING, img AS LONG
     ex = CLAY_job_exit%
     rl = CLAY_read_file$(CLAY_JOB_DIR + "_run.log")
+    CLAY_log_run CLAY_by_id%(CLAY_JOB.layerId), rl
     IF ex <> 0 THEN CLAY_job_fail "PROGRAM EXITED " + _TRIM$(STR$(ex)) + CLAY_last_line$(rl), "": EXIT SUB
     IF NOT _FILEEXISTS(CLAY_JOB_OUT) THEN CLAY_job_fail "NO OUTPUT IMAGE (OUTPUT$ NOT WRITTEN)" + CLAY_last_line$(rl), "": EXIT SUB
     img = _LOADIMAGE(CLAY_JOB_OUT, 32)
@@ -743,6 +759,7 @@ SUB CLAY_job_done (img AS LONG)
     CLAY(k).ctime = CLAY_unix_now~&
     CLAY_ERR(k) = ""
     CLAY_RENDERS = CLAY_RENDERS + 1
+    LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1 ' (the thumbnails crop to a box cached until a history step: a render is none)
     STATUS_flash "CODE LAYER RENDERED: " + RTRIM$(LAYERS(slot).label$)
 END SUB
 
@@ -1115,7 +1132,7 @@ END SUB
 ' EDIT SOURCE: the .DRAW.BAS in Settings > CODE's editor (else the OS opener). A
 ' source known only from the .draw (its file gone) is written back first.
 SUB CLAY_edit_source (slot AS INTEGER)
-    DIM k AS INTEGER, p AS STRING, cmd AS STRING, q AS STRING
+    DIM k AS INTEGER, p AS STRING, cmd AS STRING, q AS STRING, ed AS STRING, js AS INTEGER
     k = CLAY_of%(slot)
     IF k = 0 THEN EXIT SUB
     p = CLAY_PATH(k)
@@ -1130,14 +1147,7 @@ SUB CLAY_edit_source (slot AS INTEGER)
         STATUS_flash "EDIT SOURCE: THE EMBEDDED SOURCE WRITTEN TO " + p
     END IF
     q = CHR$(34)
-    IF LEN(CFG.CODE_EDITOR) THEN
-        IF INSTR(CFG.CODE_EDITOR, "%f") THEN cmd = AI_replace$(CFG.CODE_EDITOR, "%f", q + p + q) ELSE cmd = CFG.CODE_EDITOR + " " + q + p + q
-        $IF WIN THEN
-            SHELL _DONTWAIT _HIDE "cmd /c " + q + cmd + q
-        $ELSE
-            SHELL _DONTWAIT _HIDE cmd + " >/dev/null 2>&1"
-        $END IF
-    ELSE
+    IF LEN(CFG.CODE_EDITOR) = 0 THEN ' the OS opener
         $IF WIN THEN
             SHELL _DONTWAIT _HIDE "start " + q + q + " " + q + p + q
         $ELSEIF MAC THEN
@@ -1145,7 +1155,31 @@ SUB CLAY_edit_source (slot AS INTEGER)
         $ELSE
             SHELL _DONTWAIT "xdg-open " + q + p + q + " >/dev/null 2>&1"
         $END IF
+        EXIT SUB
     END IF
+    IF INSTR(CFG.CODE_EDITOR, "%f") THEN ' (a DRAW.cfg from before EDITOR / ENVIRONMENT / ARGUMENTS: one command, %f = the file)
+        cmd = AI_replace$(CFG.CODE_EDITOR, "%f", q + p + q)
+    ELSE
+        ed = CLAY_editor$
+        IF LEN(ed) = 0 THEN STATUS_flash "EDIT SOURCE: EDITOR NOT FOUND: " + CFG.CODE_EDITOR + " (SETTINGS > CODE)": EXIT SUB
+        CLAY_vars_build slot, ""
+        $IF WIN THEN
+            cmd = CLAY_env_prefix$(CFG.CODE_EDITOR_ENV) + q + ed + q + " " + AI_replace$(CLAY_subst$(CFG.CODE_EDITOR_ARGS), "%f", q + p + q)
+        $ELSE
+            cmd = CLAY_env_prefix$(CFG.CODE_EDITOR_ENV) + CLAY_shq$(ed) + " " + AI_replace$(CLAY_subst$(CFG.CODE_EDITOR_ARGS), "%f", q + p + q)
+        $END IF
+        ' (a job between its compile and its run still needs its own layer's vars)
+        IF CLAY_JOB.state <> CLAY_JS_IDLE THEN
+            js = HISTORY_find_layer_slot_by_id%(CLAY_JOB.layerId)
+            IF js > 0 THEN CLAY_vars_build js, CLAY_JOB_OUT
+        END IF
+    END IF
+    _LOGINFO "CLAY_edit_source: " + cmd
+    $IF WIN THEN
+        SHELL _DONTWAIT _HIDE "cmd /c " + q + "cd /d " + q + CLAY_dir$(p) + q + " && " + cmd + q
+    $ELSE
+        SHELL _DONTWAIT _HIDE "sh -c '" + AI_sh_sq$("cd " + CLAY_shq$(CLAY_dir$(p)) + "; " + cmd + " < /dev/null > /dev/null 2>&1") + "'"
+    $END IF
 END SUB
 
 ''
@@ -1153,7 +1187,7 @@ END SUB
 ' codes taken out) in a scrolling text box.
 SUB CLAY_show_log (slot AS INTEGER)
     DIM k AS INTEGER, ln(0) AS STRING, n AS LONG, i AS LONG, t AS STRING, o AS STRING
-    DIM e AS LONG, j AS LONG
+    DIM e AS LONG, j AS LONG, inRun AS INTEGER
     k = CLAY_of%(slot)
     IF k = 0 THEN EXIT SUB
     n = CODEL_split%(CLAY_LOG(k), ln())
@@ -1165,13 +1199,14 @@ SUB CLAY_show_log (slot AS INTEGER)
             DO WHILE j <= LEN(t) _ANDALSO INSTR("0123456789;", MID$(t, j, 1)) > 0: j = j + 1: LOOP
             t = LEFT$(t, e - 1) + MID$(t, j + 1)
         LOOP
-        IF LEFT$(_TRIM$(t), 1) = "[" THEN _CONTINUE ' a progress line
+        IF t = CLAY_LOG_RUN_MARK THEN inRun = TRUE
+        IF inRun = 0 _ANDALSO LEFT$(_TRIM$(t), 1) = "[" THEN _CONTINUE ' a compiler progress line
         IF LEN(_TRIM$(t)) = 0 _ANDALSO RIGHT$(o, 2) = CHR$(10) + CHR$(10) THEN _CONTINUE
         o = o + t + CHR$(10)
     NEXT i
     IF LEN(CLAY_ERR(k)) THEN o = "LAST FAILURE: " + CLAY_ERR(k) + CHR$(10) + CHR$(10) + o
     IF LEN(_TRIM$(o)) = 0 THEN o = "(no compile yet)"
-    DRAW_text_view "COMPILE LOG - " + RTRIM$(LAYERS(slot).label$), CLAY_PATH(k), o, 24
+    TXV_show "COMPILE LOG - " + RTRIM$(LAYERS(slot).label$), CLAY_PATH(k), o
     MOUSE_cleanup_after_dialog TRUE
 END SUB
 
@@ -1218,7 +1253,9 @@ FUNCTION CLAY_cmd_filter% (act AS INTEGER)
         CASE 324: what = "STROKE SELECTION"
         CASE 325 TO 329: what = "TRANSFORM"
         CASE 730: what = "CONVERT TO SYMBOL"
-        CASE 2001 TO 2281
+        CASE ELSE
+            ' an image effect (never the other ids near them: Settings is 2100)
+            IF CMD_is_effect%(act) = 0 THEN EXIT FUNCTION
             IF MULTI_SELECT_has_any% THEN
                 FOR i = 1 TO MAX_LAYERS
                     IF MULTI_SELECT_LAYERS(i) _ANDALSO LAYERS(i).imgHandle& < -1 THEN
@@ -1228,7 +1265,6 @@ FUNCTION CLAY_cmd_filter% (act AS INTEGER)
                 NEXT i
             END IF
             what = "EFFECTS"
-        CASE ELSE: EXIT FUNCTION
     END SELECT
     CLAY_cmd_filter% = CLAY_refuse%(what)
 END FUNCTION
@@ -1534,7 +1570,7 @@ END SUB
 FUNCTION CLAY_var_desc$ (nm AS STRING)
     DIM d AS STRING
     SELECT CASE nm
-        CASE "OUTPUT": d = "the PNG the program writes (RGBA, canvas size)"
+        CASE "OUTPUT": d = "the PNG to write (RGBA, canvas size)"
         CASE "S_FQPN": d = "the .DRAW.BAS, full path"
         CASE "S_PN": d = "the .DRAW.BAS's folder"
         CASE "S_FN": d = "the .DRAW.BAS's file name"
@@ -1545,12 +1581,12 @@ FUNCTION CLAY_var_desc$ (nm AS STRING)
         CASE "DO_CH": d = "canvas height"
         CASE "DO_LGN": d = "the layer's group's name"
         CASE "DO_NUMLAY": d = "number of layers"
-        CASE "DO_C_G": d = "grid colour (RGBA)"
-        CASE "DO_C_PG": d = "pixel grid colour (RGBA)"
-        CASE "DO_C_CG": d = "character grid colour (RGBA)"
-        CASE "DO_C_T1": d = "transparency checker colour 1 (RGBA)"
-        CASE "DO_C_T2": d = "transparency checker colour 2 (RGBA)"
-        CASE "DO_C_APR": d = "apron colour (RGBA)"
+        CASE "DO_C_G": d = "grid colour"
+        CASE "DO_C_PG": d = "pixel grid colour"
+        CASE "DO_C_CG": d = "character grid colour"
+        CASE "DO_C_T1": d = "transparency checker colour 1"
+        CASE "DO_C_T2": d = "transparency checker colour 2"
+        CASE "DO_C_APR": d = "apron colour"
         CASE "DO_HAS_TM": d = "1 = the document has a TEXTMODE layer"
         CASE "DO_HAS_RI": d = "1 = a reference image is shown"
         CASE "DO_ZOOM": d = "canvas zoom"
@@ -1621,4 +1657,92 @@ FUNCTION CLAY_dump$ ()
         END IF
     NEXT i
     CLAY_dump$ = s
+END FUNCTION
+
+''
+' The editor EDIT SOURCE runs (Settings > CODE > EDITOR): the file as given, else a
+' bare name looked up on the PATH ("code" also in VS Code's usual places). "" = not
+' found (or none set: the OS opener).
+FUNCTION CLAY_editor$ ()
+    CLAY_editor$ = CLAY_editor_of$(CFG.CODE_EDITOR)
+END FUNCTION
+
+FUNCTION CLAY_editor_of$ (editor AS STRING)
+    DIM e AS STRING, r AS STRING
+    e = _TRIM$(editor)
+    IF LEN(e) = 0 THEN EXIT FUNCTION
+    IF _FILEEXISTS(e) THEN CLAY_editor_of$ = e: EXIT FUNCTION
+    IF INSTR(e, "/") _ORELSE INSTR(e, "\") THEN EXIT FUNCTION ' a path that is not there
+    r = CLAY_which$(e)
+    IF LEN(r) = 0 _ANDALSO LCASE$(e) = "code" THEN r = CLAY_vscode$
+    CLAY_editor_of$ = r
+END FUNCTION
+
+''
+' A var's type, for Settings > CODE > VARS.
+FUNCTION CLAY_var_type$ (nm AS STRING)
+    DIM t AS STRING
+    SELECT CASE nm
+        CASE "DO_CW", "DO_CH": t = "LONG"
+        CASE "DO_NUMLAY", "DO_GRD_W", "DO_GRD_H", "DL_BMODE", "DL_ZINDEX": t = "INTEGER"
+        CASE "DO_C_G", "DO_C_PG", "DO_C_CG", "DO_C_T1", "DO_C_T2", "DO_C_APR": t = "RGBA ~&"
+        CASE "DO_HAS_TM", "DO_HAS_RI", "DO_GRD", "DO_GRD_P", "DO_GRD_C", "DL_INGRP", "DL_VIS", "DL_ALOCK", "DL_CACHED": t = "0|1"
+        CASE "DO_OP_OVR", "DO_RI_O", "DO_GRD_O", "DL_OPAC": t = "0.0-1.0"
+        CASE "DO_ZOOM", "DO_RI_X", "DO_RI_Y", "DO_RI_S", "DL_XPOS", "DL_YPOS": t = "SINGLE"
+        CASE "DL_CTIME": t = "UNIX ~&"
+        CASE ELSE: t = "STRING"
+    END SELECT
+    CLAY_var_type$ = t
+END FUNCTION
+
+''
+' nm on the PATH (Windows: nm.exe / .cmd / .bat too), full path; "" = not there.
+FUNCTION CLAY_which$ (nm AS STRING)
+    DIM p AS STRING, i AS LONG, j AS LONG, d AS STRING, sep AS STRING, exts AS STRING, a AS LONG, e AS LONG, f AS STRING
+    $IF WIN THEN
+        sep = ";": exts = "||.exe|.cmd|.bat|"
+    $ELSE
+        sep = ":": exts = "||"
+    $END IF
+    p = ENVIRON$("PATH")
+    i = 1
+    DO WHILE i <= LEN(p)
+        j = INSTR(i, p, sep)
+        IF j = 0 THEN j = LEN(p) + 1
+        d = MID$(p, i, j - i)
+        IF LEN(d) THEN
+            IF RIGHT$(d, 1) <> "/" _ANDALSO RIGHT$(d, 1) <> "\" THEN d = d + PATHS_sep$
+            a = 1
+            DO
+                e = INSTR(a + 1, exts, "|")
+                IF e = 0 THEN EXIT DO
+                f = d + nm + MID$(exts, a + 1, e - a - 1)
+                IF _FILEEXISTS(f) THEN CLAY_which$ = f: EXIT FUNCTION
+                a = e
+            LOOP
+        END IF
+        i = j + 1
+    LOOP
+END FUNCTION
+
+''
+' Visual Studio Code's command-line launcher ("" = not found).
+FUNCTION CLAY_vscode$ ()
+    DIM c AS STRING, i AS LONG, j AS LONG, f AS STRING
+    f = CLAY_which$("code")
+    IF LEN(f) THEN CLAY_vscode$ = f: EXIT FUNCTION
+    $IF WIN THEN
+        c = ENVIRON$("LOCALAPPDATA") + "\Programs\Microsoft VS Code\bin\code.cmd|" + ENVIRON$("ProgramFiles") + "\Microsoft VS Code\bin\code.cmd"
+    $ELSEIF MAC THEN
+        c = "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code|" + ENVIRON$("HOME") + "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code|/usr/local/bin/code|/opt/homebrew/bin/code"
+    $ELSE
+        c = "/usr/bin/code|/snap/bin/code|/usr/share/code/bin/code|" + ENVIRON$("HOME") + "/.local/bin/code|/var/lib/flatpak/exports/bin/com.visualstudio.code"
+    $END IF
+    i = 1
+    DO WHILE i <= LEN(c)
+        j = INSTR(i, c, "|")
+        IF j = 0 THEN j = LEN(c) + 1
+        IF _FILEEXISTS(MID$(c, i, j - i)) THEN CLAY_vscode$ = MID$(c, i, j - i): EXIT FUNCTION
+        i = j + 1
+    LOOP
 END FUNCTION

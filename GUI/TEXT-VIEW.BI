@@ -1,0 +1,41 @@
+''
+' DRAW - GUI/TEXT-VIEW.BI
+' =============================================================================
+' A read-only text viewer: a modal window that can be moved (title bar),
+' resized (its edges and bottom-right corner) and scrolled both ways (bars,
+' wheel, Shift+wheel / tilt, arrow keys), in a monospace font. COPY puts the
+' text on the clipboard. The code layers' COMPILE LOG (Rick 2026-12-14: "the
+' compile log dialog/window to be resizable and support scrolling vertically
+' and horizontally"). TXV_show in TEXT-VIEW.BM.
+' =============================================================================
+$INCLUDEONCE
+
+TYPE TXV_OBJ
+    n       AS LONG    ' lines in TXV_LN (1..n)
+    maxLen  AS LONG    ' the longest line, in characters
+    top     AS LONG    ' the first line shown, 0-based
+    lft     AS LONG    ' the first column shown, 0-based
+    rows    AS INTEGER ' lines the text box shows (this frame's layout)
+    cols    AS INTEGER ' columns the text box shows
+    drag    AS INTEGER ' TXV_DRAG_*
+    dragOff AS INTEGER ' pointer to thumb start, at a thumb grab
+    dragX   AS INTEGER ' pointer (window, dialog px) at a resize grab
+    dragY   AS INTEGER
+    dragW   AS INTEGER ' dialog size at a resize grab
+    dragH   AS INTEGER
+    copiedT AS DOUBLE  ' TIMER of the last COPY (its "COPIED" note)
+END TYPE
+DIM SHARED TXV AS TXV_OBJ
+REDIM SHARED TXV_LN(0) AS STRING
+
+CONST TXV_SB = 10        ' scrollbar thickness, dialog px
+CONST TXV_EDGE = 5       ' resize grab band at the right / bottom edges
+CONST TXV_MIN_W = 260    ' smallest size a resize leaves
+CONST TXV_MIN_H = 150
+CONST TXV_BTN_H = 18
+CONST TXV_DRAG_NONE = 0
+CONST TXV_DRAG_VTHUMB = 1
+CONST TXV_DRAG_HTHUMB = 2
+CONST TXV_DRAG_SIZE_XY = 3
+CONST TXV_DRAG_SIZE_X = 4
+CONST TXV_DRAG_SIZE_Y = 5

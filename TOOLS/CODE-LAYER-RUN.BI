@@ -46,7 +46,8 @@ DIM SHARED CLAY_N AS INTEGER                    ' highest entry in use
 DIM SHARED CLAY_PATH(1 TO CLAY_MAX) AS STRING   ' the .DRAW.BAS (absolute)
 DIM SHARED CLAY_SRC(1 TO CLAY_MAX) AS STRING    ' its source as last read / loaded from the .draw ("" = not known)
 DIM SHARED CLAY_ERR(1 TO CLAY_MAX) AS STRING    ' the last failure's first line
-DIM SHARED CLAY_LOG(1 TO CLAY_MAX) AS STRING    ' the last compile's whole output
+DIM SHARED CLAY_LOG(1 TO CLAY_MAX) AS STRING    ' the last compile's whole output, then the last run's (after CLAY_LOG_RUN_MARK)
+CONST CLAY_LOG_RUN_MARK = "--- THE PROGRAM'S OUTPUT ---"
 
 ' The values a code layer's program gets (PLANS/CODE-LAYER.md VARS): @NAME@ in
 ' Settings > CODE's ARGS / ENVIRONMENT, DRAW_<NAME> in its environment
