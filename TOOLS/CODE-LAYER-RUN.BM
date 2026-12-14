@@ -1450,7 +1450,7 @@ SUB CLAY_schedule ()
     STATIC lastT AS DOUBLE
     DIM i AS INTEGER, slot AS INTEGER, d AS CODEL_DIRECTIVES, mode AS INTEGER, secs AS LONG
     DIM st AS _INTEGER64, s AS STRING
-    IF CLAY_N = 0 THEN EXIT SUB
+    IF CLAY_N = 0 _ORELSE CLAY_FINISHING THEN EXIT SUB
     IF CLAY_since#(lastT) < 1 THEN EXIT SUB
     lastT = TIMER
     FOR i = 1 TO CLAY_N
@@ -1538,3 +1538,24 @@ FUNCTION CLAY_var_desc$ (nm AS STRING)
     END SELECT
     CLAY_var_desc$ = d
 END FUNCTION
+
+''
+' Wait for every queued / running code layer to render (a batch export from the
+' command line writes the document after this). No scheduled refreshes meanwhile;
+' gives up after the time limit.
+SUB CLAY_finish_all ()
+    DIM t0 AS DOUBLE, i AS INTEGER, busy AS INTEGER
+    t0 = TIMER
+    CLAY_FINISHING = -1
+    DO
+        CLAY_tick
+        busy = (CLAY_LOADED_PENDING > 0 _ORELSE CLAY_JOB.state <> CLAY_JS_IDLE)
+        FOR i = 1 TO CLAY_N
+            IF CLAY(i).layerId <> 0 _ANDALSO CLAY(i).queued THEN busy = -1
+        NEXT i
+        IF NOT busy THEN EXIT DO
+        IF CLAY_since#(t0) > CFG.CODE_TIMEOUT% + 5 THEN _LOGWARN "CLAY_finish_all: gave up waiting": EXIT DO
+        _LIMIT 30
+    LOOP
+    CLAY_FINISHING = 0
+END SUB

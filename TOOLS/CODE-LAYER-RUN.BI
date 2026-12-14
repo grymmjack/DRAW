@@ -95,6 +95,7 @@ DIM SHARED CLAY_DOC_TRUST AS INTEGER   ' TRUE: this document's code layers may r
 DIM SHARED CLAY_LOADED_PENDING AS INTEGER ' a .draw with code layers just loaded: frames until CLAY_load_check
 DIM SHARED CLAY_TRUST_LIST AS STRING   ' LF + hash + LF ... (loaded once)
 DIM SHARED CLAY_TRUST_READ AS INTEGER
+DIM SHARED CLAY_FINISHING AS INTEGER ' CLAY_finish_all is waiting: no scheduled refreshes
 CLAY_DOC_TRUST = -1
 
 ' The layer row's code button (GUI/LAYERS.BM): CLAY_ST_* x 4 quarter turns (the

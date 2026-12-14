@@ -510,6 +510,7 @@ DO
 
     ' --cycle / --export / --export-anim (OUTPUT/BATCH.BM): same timing as above.
     IF BATCH_pending% THEN
+        CLAY_finish_all ' (code layers render before anything is written: TOOLS/CODE-LAYER-RUN)
         DIM batchCode AS INTEGER
         batchCode% = BATCH_run%
         SYSTEM batchCode%
