@@ -24,6 +24,8 @@ CONST TOOLTIP_SRC_ACP_HISTORY    = 12 ' Advanced Color Picker — history strip
 CONST TOOLTIP_SRC_ANIM_XS        = 13 ' X-sheet tag / frame note: its whole text (TOOLS/ANIM-XS, F7)
 CONST TOOLTIP_SRC_PEN_PANEL      = 14 ' Pen Control panel control: what it does + an example (PENP_tip$)
 CONST TOOLTIP_SRC_SEL_BAR        = 15 ' Selection Bar control: what it is + how it behaves (SELBAR_tip$)
+CONST TOOLTIP_SRC_LAYER_EYE      = 16 ' a layer row's eye: HIDE / SHOW THIS LAYER (its state now)
+CONST TOOLTIP_SRC_LAYER_LOCK     = 17 ' a layer row's alpha lock: ENABLE / DISABLE ALPHA LOCK
 
 ' Readability cap on tooltip line length, in CHARACTERS (converted to pixels through
 ' the current font, so it scales correctly whether the tooltip uses the fixed 8px

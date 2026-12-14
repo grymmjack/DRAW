@@ -284,6 +284,8 @@ END FUNCTION
 '   TMHR row |cells   (rows 0-59: two characters a cell, its top and bottom half -
 '                     a palette index 0-F, "." clear; a cell that is not a
 '                     half-block, a full block or a blank shows "##")
+'   TMCR row |cells   (rows 0-59: four characters a cell - its code, FG, BG in
+'                     hex; "...." a cell never written)
 FUNCTION TM_hb_dump$
     DIM s AS INTEGER, d AS STRING, r AS INTEGER, c AS INTEGER, up AS INTEGER, dn AS INTEGER, ch AS INTEGER, lf AS STRING
     s = TM_hb_slot%(CURRENT_LAYER%)
@@ -301,6 +303,18 @@ FUNCTION TM_hb_dump$
                 d = d + "##"
             ELSE
                 d = d + TM_hb_dump_c$(up) + TM_hb_dump_c$(dn)
+            END IF
+        NEXT c
+        d = d + lf
+    NEXT r
+    FOR r = 0 TO _MIN(TM(s).rows, 60) - 1
+        d = d + "TMCR" + DOCK_n$(r) + " |"
+        FOR c = 0 TO TM(s).cols - 1
+            IF TM_flags%(s, c, r) AND TM_F_EMPTY THEN
+                d = d + "...."
+            ELSE
+                ch = TM_ch%(s, c, r)
+                d = d + RIGHT$("0" + HEX$(ch), 2) + HEX$(TM_fg%(s, c, r) AND 15) + HEX$(TM_bg%(s, c, r) AND 15)
             END IF
         NEXT c
         d = d + lf
@@ -514,3 +528,347 @@ SUB TM_cb_toggle ()
         STATUS_flash "TEXTMODE BRUSH: PICK A CHARACTER IN THE CHARACTER MAP FIRST"
     END IF
 END SUB
+
+' ---------------------------------------------------------------------------
+' The fill on a TEXTMODE layer (Rick 2026-12-13: "make flood fill work to
+' recognize characters as boundaries in textmodes ... fill with character
+' boundary or color boundary in textmode, or both")
+' ---------------------------------------------------------------------------
+
+''
+' ink(ch) for slot s's font: 0 = no ink (a blank glyph), 2 = all ink (a block),
+' 1 = some.
+SUB TM_fill_inks (s AS INTEGER, ink() AS INTEGER)
+    DIM a AS INTEGER, w AS INTEGER, h AS INTEGER, ch AS INTEGER, k AS LONG, n AS LONG, gBase AS LONG, got AS LONG
+    FOR ch = 0 TO 255: ink(ch) = 1: NEXT ch
+    ink(32) = 0
+    a = TM_atlas%(TM_font_idx%(s))
+    IF a = 0 THEN EXIT SUB
+    w = TM_ATLAS_W(a): h = TM_ATLAS_H(a): n = CLNG(w) * h
+    FOR ch = 0 TO 255
+        gBase = CLNG(ch) * n: got = 0
+        FOR k = 1 TO n
+            IF ASC(TM_ATLAS_BITS(a), gBase + k) = 1 THEN got = got + 1
+        NEXT k
+        IF got = 0 THEN ink(ch) = 0 ELSE IF got = n THEN ink(ch) = 2 ELSE ink(ch) = 1
+    NEXT ch
+END SUB
+
+''
+' Cell (c, r) as the fill compares it: kch its character (-1 = a blank glyph or
+' an empty cell), kfg its FG (-1: it inks nothing), kbg its BG (-1 clear, -2
+' unseen - a block hides it, -3 the screen's - PETSCII ONE mode).
+SUB TM_fill_key (s AS INTEGER, c AS INTEGER, r AS INTEGER, ink() AS INTEGER, kch AS INTEGER, kfg AS INTEGER, kbg AS INTEGER)
+    DIM cell AS STRING, ch AS INTEGER, fl AS INTEGER
+    cell = TM_cell$(s, c, r): ch = ASC(cell, 1): fl = ASC(cell, 4)
+    IF (fl AND TM_F_EMPTY) _ORELSE ink(ch) = 0 THEN kch = -1: kfg = -1 ELSE kch = ch: kfg = ASC(cell, 2)
+    IF fl AND TM_F_EMPTY THEN
+        kbg = -1
+    ELSEIF ink(ch) = 2 THEN
+        kbg = -2
+    ELSEIF TM_bg_mode%(s) = TM_BG_ONE THEN
+        kbg = -3
+    ELSEIF fl AND TM_F_CLEARBG THEN
+        kbg = -1
+    ELSE
+        kbg = ASC(cell, 3)
+    END IF
+END SUB
+
+''
+' TRUE: cell (c, r) reads as half-blocks (a blank, a half or a full block).
+FUNCTION TM_fill_is_hb% (s AS INTEGER, c AS INTEGER, r AS INTEGER, ink() AS INTEGER)
+    DIM cell AS STRING, ch AS INTEGER
+    cell = TM_cell$(s, c, r): ch = ASC(cell, 1)
+    IF (ASC(cell, 4) AND TM_F_EMPTY) _ORELSE ink(ch) = 0 THEN TM_fill_is_hb% = TRUE: EXIT FUNCTION
+    TM_fill_is_hb% = (ch = TM_HB_G(s, TM_HB_UP) _ORELSE ch = TM_HB_G(s, TM_HB_DN) _ORELSE ch = TM_HB_G(s, TM_HB_FULL))
+END FUNCTION
+
+''
+' One cell of a TEXTMODE fill that writes only part of it (putMode 0: the brush
+' character - no brush, a full block - keeping the cell's colours; 1: the FG
+' idx, keeping its character). A never-written cell has no colours to keep:
+' CHARACTER writes it whole (as BOTH), COLOR leaves it. TRUE = it changed.
+FUNCTION TM_fill_put% (s AS INTEGER, c AS INTEGER, r AS INTEGER, idx AS INTEGER, putMode AS INTEGER)
+    DIM was AS STRING, nw AS STRING, ch AS INTEGER, fl AS INTEGER
+    was = TM_cell$(s, c, r)
+    IF putMode = 0 THEN
+        IF TM_CHAR_BRUSH >= 0 THEN ch = TM_CHAR_BRUSH ELSE ch = TM_HB_G(s, TM_HB_FULL)
+        IF ASC(was, 4) AND TM_F_EMPTY THEN
+            IF idx = TM_HB_CLEAR THEN EXIT FUNCTION
+            IF PAL_BG_IS_TRANSPARENT% THEN fl = TM_F_CLEARBG
+            nw = TM_make_cell$(ch, idx, TM_bg_index%(s), fl)
+        ELSE
+            nw = TM_make_cell$(ch, ASC(was, 2), ASC(was, 3), ASC(was, 4))
+        END IF
+    ELSE
+        IF idx = TM_HB_CLEAR _ORELSE (ASC(was, 4) AND TM_F_EMPTY) <> 0 THEN EXIT FUNCTION
+        nw = TM_make_cell$(ASC(was, 1), idx, ASC(was, 3), ASC(was, 4))
+    END IF
+    IF nw = was THEN EXIT FUNCTION
+    TM_put_cell s, c, r, nw
+    TM_fill_put% = TRUE
+END FUNCTION
+
+''
+' A COLOR-only fill (Rick 2026-12-13: "pixel adjacents visible adjacents"): a
+' flood over the layer's pixels as they show, from layer px (lx, ly) in cell
+' (c0, r0) - the joined pixels of the clicked one's colour. STOP AT CHARACTER
+' or BOTH also keeps to cells of the clicked one's character (half-block glyphs
+' and blanks count as one, so half-block art floods like pixels). Each cell it
+' reaches takes idx as its FG (an ink pixel reached) and / or its BG (a BG pixel
+' reached - not with PETSCII ONE / ECM, where the screen holds it); characters
+' stay. lockA (the layer's opacity lock): what is clear stays clear and what
+' shows stays shown - a clear BG is not filled, and nothing is cleared. One main
+' undo step.
+SUB TM_fill_color (s AS INTEGER, c0 AS INTEGER, r0 AS INTEGER, lx AS INTEGER, ly AS INTEGER, idx AS INTEGER, mode AS INTEGER, hasSel AS INTEGER, lockA AS INTEGER, ink() AS INTEGER)
+    DIM a AS INTEGER, gw AS INTEGER, gh AS INTEGER, cw AS INTEGER, cols AS INTEGER, rows AS INTEGER, w AS LONG, h AS LONG, nP AS LONG, nC AS LONG
+    DIM c AS INTEGER, r AS INTEGER, cell AS STRING, ch AS INTEGER, fl AS INTEGER, k AS LONG, bgi AS INTEGER, nineCol AS INTEGER
+    DIM u AS LONG, head AS LONG, tail AS LONG, px AS LONG, py AS LONG, gx AS INTEGER, gy AS INTEGER, d AS INTEGER, nx AS LONG, ny AS LONG, nxt AS LONG
+    DIM key0 AS INTEGER, cls0 AS INTEGER, ki AS INTEGER, kv AS INTEGER, ok AS INTEGER, bgFree AS INTEGER, before AS STRING, nw AS STRING
+    DIM cl AS INTEGER, ct AS INTEGER, cr AS INTEGER, cb AS INTEGER, seen AS STRING, sx AS LONG, sy AS LONG
+    a = TM_atlas%(TM_font_idx%(s))
+    IF a = 0 THEN EXIT SUB
+    gw = TM_ATLAS_W(a): gh = TM_ATLAS_H(a): nineCol = (TM(s).nineCol <> 0)
+    cw = gw: IF nineCol THEN cw = gw + 1
+    cols = TM(s).cols: rows = TM(s).rows
+    w = CLNG(cols) * cw: h = CLNG(rows) * gh: nP = w * h: nC = CLNG(cols) * rows
+    IF lx < 0 _ORELSE ly < 0 _ORELSE lx >= w _ORELSE ly >= h THEN EXIT SUB
+    IF lockA _ANDALSO idx = TM_HB_CLEAR THEN EXIT SUB
+    ' each cell as it shows: its character, FG key, BG key (-1 clear), class
+    DIM cCh(0 TO nC - 1) AS INTEGER, cFg(0 TO nC - 1) AS INTEGER, cBg(0 TO nC - 1) AS INTEGER, cCls(0 TO nC - 1) AS INTEGER
+    DIM cEmpty(0 TO nC - 1) AS INTEGER, hitFg(0 TO nC - 1) AS INTEGER, hitBg(0 TO nC - 1) AS INTEGER
+    FOR r = 0 TO rows - 1
+        FOR c = 0 TO cols - 1
+            k = CLNG(r) * cols + c
+            cell = TM_look_cell$(s, TM_legal_cell$(s, TM_cell$(s, c, r)))
+            ch = ASC(cell, 1): fl = ASC(cell, 4)
+            cCh(k) = ch: cFg(k) = ASC(cell, 2) AND 15
+            bgi = ASC(cell, 3) AND 15: IF TM(s).ice = FALSE _ANDALSO TM(s).kind <> TM_KIND_PETSCII THEN bgi = bgi AND 7
+            cBg(k) = bgi: IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN cBg(k) = -1
+            cEmpty(k) = ((fl AND TM_F_EMPTY) <> 0)
+            IF cEmpty(k) _ORELSE ink(ch) = 0 _ORELSE ch = TM_HB_G(s, TM_HB_UP) _ORELSE ch = TM_HB_G(s, TM_HB_DN) _ORELSE ch = TM_HB_G(s, TM_HB_FULL) THEN cCls(k) = -1 ELSE cCls(k) = ch
+        NEXT c
+    NEXT r
+    k = CLNG(r0) * cols + c0
+    key0 = TM_fill_px_key%(a, gw, gh, cw, cCh(), cFg(), cBg(), cEmpty(), cols, lx, ly)
+    cls0 = cCls(k)
+    DIM q(0 TO nP - 1) AS LONG
+    seen = STRING$(nP, 0)
+    IF CFG.FILL_CONTIGUOUS% THEN
+        q(0) = CLNG(ly) * w + lx: tail = 1: ASC(seen, q(0) + 1) = 1
+    ELSE
+        FOR u = 0 TO nP - 1: q(u) = u: NEXT u
+        tail = nP
+    END IF
+    sx = TEXT_LAYER_DATA(s).startX: sy = TEXT_LAYER_DATA(s).startY
+    DO WHILE head < tail
+        u = q(head): head = head + 1
+        px = u MOD w: py = u \ w
+        c = px \ cw: r = py \ gh: k = CLNG(r) * cols + c
+        ok = (TM_fill_px_key%(a, gw, gh, cw, cCh(), cFg(), cBg(), cEmpty(), cols, px, py) = key0)
+        IF ok _ANDALSO mode <> 1 THEN ok = (cCls(k) = cls0)
+        IF ok _ANDALSO hasSel THEN ok = SELECTION_touches%(sx + px, sy + py)
+        IF ok THEN
+            gx = px - CLNG(c) * cw: gy = py - CLNG(r) * gh
+            IF TM_fill_px_ink%(a, gw, cCh(k), cEmpty(k), gx, gy) THEN hitFg(k) = TRUE ELSE hitBg(k) = TRUE
+            IF CFG.FILL_CONTIGUOUS% THEN
+                FOR d = 0 TO 3
+                    nx = px: ny = py
+                    SELECT CASE d
+                        CASE 0: nx = px - 1
+                        CASE 1: nx = px + 1
+                        CASE 2: ny = py - 1
+                        CASE 3: ny = py + 1
+                    END SELECT
+                    IF nx >= 0 _ANDALSO nx < w _ANDALSO ny >= 0 _ANDALSO ny < h THEN
+                        nxt = ny * w + nx
+                        IF ASC(seen, nxt + 1) = 0 THEN ASC(seen, nxt + 1) = 1: q(tail) = nxt: tail = tail + 1
+                    END IF
+                NEXT d
+            END IF
+        END IF
+    LOOP
+    ' recolour the cells reached
+    before = TM_content$(s)
+    bgFree = (TM(s).kind <> TM_KIND_PETSCII _ORELSE TM_bg_mode%(s) = TM_BG_FREE)
+    cl = 32767: ct = 32767: cr = -1: cb = -1
+    FOR r = 0 TO rows - 1
+        FOR c = 0 TO cols - 1
+            k = CLNG(r) * cols + c
+            IF lockA _ANDALSO cBg(k) = -1 THEN hitBg(k) = FALSE
+            IF hitFg(k) _ORELSE (hitBg(k) _ANDALSO bgFree) THEN
+                cell = TM_cell$(s, c, r)
+                ch = ASC(cell, 1): ki = ASC(cell, 2): kv = ASC(cell, 3): fl = ASC(cell, 4)
+                IF hitFg(k) _ANDALSO idx <> TM_HB_CLEAR THEN ki = idx
+                IF hitBg(k) _ANDALSO bgFree THEN
+                    IF idx = TM_HB_CLEAR THEN
+                        IF (fl AND TM_F_EMPTY) = 0 THEN fl = fl OR TM_F_CLEARBG
+                    ELSE
+                        IF fl AND TM_F_EMPTY THEN ch = 32: ki = TM_nearest%(s, PAINT_COLOR~&)
+                        kv = idx: fl = fl AND NOT (TM_F_CLEARBG OR TM_F_EMPTY)
+                    END IF
+                END IF
+                nw = TM_make_cell$(ch, ki, kv, fl)
+                IF nw <> cell THEN
+                    TM_put_cell s, c, r, nw
+                    cl = _MIN(cl, c): cr = _MAX(cr, c): ct = _MIN(ct, r): cb = _MAX(cb, r)
+                END IF
+            END IF
+        NEXT c
+    NEXT r
+    IF cr >= 0 THEN
+        TM_changed s, cl, ct, cr, cb, FALSE
+        TM_undo_step s, before, "Fill"
+        SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    END IF
+END SUB
+
+''
+' TRUE: glyph px (gx, gy) of a cell showing ch is ink (the 9th column repeats
+' the 8th for C0-DF, as TM_draw_cells draws it).
+FUNCTION TM_fill_px_ink% (a AS INTEGER, gw AS INTEGER, ch AS INTEGER, isEmpty AS INTEGER, gx AS INTEGER, gy AS INTEGER)
+    DIM gBase AS LONG
+    IF isEmpty THEN EXIT FUNCTION
+    gBase = CLNG(ch) * gw * TM_ATLAS_H(a)
+    IF gx < gw THEN
+        TM_fill_px_ink% = (ASC(TM_ATLAS_BITS(a), gBase + CLNG(gy) * gw + gx + 1) = 1)
+    ELSEIF ch >= 192 _ANDALSO ch <= 223 THEN
+        TM_fill_px_ink% = (ASC(TM_ATLAS_BITS(a), gBase + CLNG(gy) * gw + gw) = 1)
+    END IF
+END FUNCTION
+
+''
+' The colour key layer px (px, py) shows: its cell's FG or BG index, -1 clear.
+FUNCTION TM_fill_px_key% (a AS INTEGER, gw AS INTEGER, gh AS INTEGER, cw AS INTEGER, cCh() AS INTEGER, cFg() AS INTEGER, cBg() AS INTEGER, cEmpty() AS INTEGER, cols AS INTEGER, px AS LONG, py AS LONG)
+    DIM c AS INTEGER, r AS INTEGER, k AS LONG
+    c = px \ cw: r = py \ gh: k = CLNG(r) * cols + c
+    IF TM_fill_px_ink%(a, gw, cCh(k), cEmpty(k), px - CLNG(c) * cw, py - CLNG(r) * gh) THEN TM_fill_px_key% = cFg(k) ELSE TM_fill_px_key% = cBg(k)
+END FUNCTION
+
+''
+' The Fill tool clicked at canvas px (x, y) on TEXTMODE layer li, in colour col:
+' a flood over its cells instead of its pixels. With the character brush on (or
+' a click on a character), cells: those joined to the clicked one that match it
+' - by character, by colours or both (CFG.FILL_TEXTMODE_STOP) - get the brush
+' character in col (no brush: a full block). Else half-blocks: the halves joined
+' to the clicked one in its colour (CHARACTER: any colour), a character cell a
+' wall (COLOR: no wall - its halves read as its BG). CFG.FILL_CONTIGUOUS off:
+' every match on the layer. A selection keeps the cells whose middle it covers.
+' CFG.FILL_TEXTMODE_PUT: what a cell gets - BOTH (above), only the CHARACTER
+' (always cells) or only the COLOR (TM_fill_color: a flood of what shows) -
+' always only the COLOR with the layer's opacity lock on.
+' One main undo step. FALSE = not a TEXTMODE layer.
+FUNCTION TM_fill% (li AS INTEGER, x AS INTEGER, y AS INTEGER, col AS _UNSIGNED LONG)
+    DIM s AS INTEGER, cw AS INTEGER, chh AS INTEGER, hh AS INTEGER, c0 AS INTEGER, r0 AS INTEGER, h0 AS INTEGER
+    DIM idx AS INTEGER, mode AS INTEGER, cellMode AS INTEGER, before AS STRING, nU AS LONG, cols AS INTEGER, rows AS INTEGER
+    DIM ink(0 TO 255) AS INTEGER, k0ch AS INTEGER, k0fg AS INTEGER, k0bg AS INTEGER, kch AS INTEGER, kfg AS INTEGER, kbg AS INTEGER
+    DIM v0 AS INTEGER, up AS INTEGER, dn AS INTEGER, v AS INTEGER, u AS LONG, c AS INTEGER, r AS INTEGER, h AS INTEGER
+    DIM seen AS STRING, head AS LONG, tail AS LONG, ok AS INTEGER, d AS INTEGER, nc AS INTEGER, nr AS INTEGER, nh AS INTEGER, nxt AS LONG
+    DIM cl AS INTEGER, ct AS INTEGER, cr AS INTEGER, cb AS INTEGER, hasSel AS INTEGER, px AS INTEGER, py AS INTEGER, chg AS INTEGER
+    DIM putMode AS INTEGER, lockA AS INTEGER
+    s = TM_hb_slot%(li)
+    IF s = 0 THEN EXIT FUNCTION
+    TM_fill% = TRUE
+    TM_img_ensure s
+    TM_hb_glyphs s
+    cw = TM(s).cellW: chh = TM(s).cellH: hh = chh \ 2
+    cols = TM(s).cols: rows = TM(s).rows
+    IF cw < 1 _ORELSE hh < 1 _ORELSE cols < 1 _ORELSE rows < 1 THEN EXIT FUNCTION
+    c0 = INT((x - TEXT_LAYER_DATA(s).startX) / cw): r0 = INT((y - TEXT_LAYER_DATA(s).startY) / chh)
+    IF TM_in%(s, c0, r0) = FALSE THEN EXIT FUNCTION
+    h0 = _IIF((y - TEXT_LAYER_DATA(s).startY) - r0 * chh < hh, 0, 1)
+    IF _ALPHA32(col) < 128 THEN idx = TM_HB_CLEAR ELSE idx = TM_nearest%(s, col)
+    mode = CFG.FILL_TEXTMODE_STOP%
+    hasSel = SELECTION_has_active%
+    TM_fill_inks s, ink()
+    putMode = CFG.FILL_TEXTMODE_PUT%
+    lockA = LAYERS(li).opacityLock% ' (Rick 2026-12-13: opacity lock on = fill with the colour, never a character)
+    IF putMode = 1 _ORELSE lockA THEN TM_fill_color s, c0, r0, x - TEXT_LAYER_DATA(s).startX, y - TEXT_LAYER_DATA(s).startY, idx, mode, hasSel, lockA, ink(): EXIT FUNCTION
+    cellMode = (TM_CHAR_BRUSH >= 0) _ORELSE (putMode = 0) _ORELSE TM_fill_is_hb%(s, c0, r0, ink()) = FALSE
+    before = TM_content$(s)
+    IF cellMode THEN
+        nU = CLNG(cols) * rows
+        TM_fill_key s, c0, r0, ink(), k0ch, k0fg, k0bg
+    ELSE
+        nU = CLNG(cols) * rows * 2
+        TM_hb_get s, c0, r0, up, dn: v0 = _IIF(h0 = 0, up, dn)
+    END IF
+    DIM q(0 TO nU - 1) AS LONG
+    seen = STRING$(nU, 0)
+    cl = 32767: ct = 32767: cr = -1: cb = -1
+    IF cellMode THEN u = CLNG(r0) * cols + c0 ELSE u = (CLNG(r0) * 2 + h0) * cols + c0
+    IF CFG.FILL_CONTIGUOUS% THEN
+        q(0) = u: tail = 1: ASC(seen, u + 1) = 1
+    ELSE ' (every match: every unit is a seed, checked as it comes)
+        FOR u = 0 TO nU - 1: q(u) = u: NEXT u
+        tail = nU
+    END IF
+    DO WHILE head < tail
+        u = q(head): head = head + 1
+        IF cellMode THEN
+            c = u MOD cols: r = u \ cols: h = 0
+        ELSE
+            c = u MOD cols: r = (u \ cols) \ 2: h = (u \ cols) MOD 2
+        END IF
+        ' does it match the clicked one?
+        IF cellMode THEN
+            TM_fill_key s, c, r, ink(), kch, kfg, kbg
+            SELECT CASE mode
+                CASE 0: ok = (kch = k0ch)
+                CASE 1: ok = (kfg = k0fg) _ANDALSO (kbg = k0bg _ORELSE kbg = -2 _ORELSE k0bg = -2)
+                CASE ELSE: ok = (kch = k0ch) _ANDALSO (kfg = k0fg) _ANDALSO (kbg = k0bg _ORELSE kbg = -2 _ORELSE k0bg = -2)
+            END SELECT
+        ELSE
+            ok = TRUE
+            IF mode <> 1 THEN ok = TM_fill_is_hb%(s, c, r, ink())
+            IF ok _ANDALSO mode <> 0 THEN
+                TM_hb_get s, c, r, up, dn: v = _IIF(h = 0, up, dn)
+                ok = (v = v0)
+            END IF
+        END IF
+        IF ok _ANDALSO hasSel THEN
+            px = TEXT_LAYER_DATA(s).startX + c * cw + cw \ 2
+            IF cellMode THEN py = TEXT_LAYER_DATA(s).startY + r * chh + chh \ 2 ELSE py = TEXT_LAYER_DATA(s).startY + r * chh + h * hh + hh \ 2
+            ok = SELECTION_touches%(px, py)
+        END IF
+        IF ok THEN
+            ' paint it ...
+            IF cellMode _ANDALSO putMode <> 2 THEN
+                chg = TM_fill_put%(s, c, r, idx, putMode)
+            ELSEIF cellMode THEN
+                IF TM_CHAR_BRUSH >= 0 THEN
+                    chg = TM_cb_set%(s, c, r, idx)
+                ELSE
+                    TM_hb_put s, c, r, idx, idx: chg = TRUE
+                END IF
+            ELSE
+                chg = TM_hb_set%(s, c, r * 2 + h, idx)
+            END IF
+            IF chg THEN cl = _MIN(cl, c): cr = _MAX(cr, c): ct = _MIN(ct, r): cb = _MAX(cb, r)
+            ' ... and its neighbours next
+            IF CFG.FILL_CONTIGUOUS% THEN
+                FOR d = 0 TO 3
+                    nc = c: nr = r: nh = h
+                    SELECT CASE d
+                        CASE 0: nc = c - 1
+                        CASE 1: nc = c + 1
+                        CASE 2 ' up: the half above / the row above
+                            IF cellMode THEN nr = r - 1 ELSE IF h = 1 THEN nh = 0 ELSE nh = 1: nr = r - 1
+                        CASE 3
+                            IF cellMode THEN nr = r + 1 ELSE IF h = 0 THEN nh = 1 ELSE nh = 0: nr = r + 1
+                    END SELECT
+                    IF nc >= 0 _ANDALSO nc < cols _ANDALSO nr >= 0 _ANDALSO nr < rows THEN
+                        IF cellMode THEN nxt = CLNG(nr) * cols + nc ELSE nxt = (CLNG(nr) * 2 + nh) * cols + nc
+                        IF ASC(seen, nxt + 1) = 0 THEN ASC(seen, nxt + 1) = 1: q(tail) = nxt: tail = tail + 1
+                    END IF
+                NEXT d
+            END IF
+        END IF
+    LOOP
+    IF cr >= 0 THEN
+        TM_changed s, cl, ct, cr, cb, FALSE
+        TM_undo_step s, before, "Fill"
+        SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    END IF
+END FUNCTION

@@ -427,10 +427,12 @@ A swatch *is* its pixels: changing a swatch recolors every pixel of that color.
 | `Hold G + Ctrl+R` | Reset offset + size |
 | `R-Click` the organizer's grid button | **Visual grid adjust** (Deluxe Paint style): the grid shows, `L-Drag` one cell on the canvas → its size is the grid's width / height, its corner the grid's origin (live while dragging; the release keeps it). `Esc` puts the grid back |
 | `Ctrl+Shift` (hold) | Temporarily bypass grid snap |
-| `Ctrl+Alt+Shift+Wheel` | Grid, pixel grid **and** transparency checks opacity together (up = stronger, down = fainter; the checks fade toward one flat tone). This session only |
+| `Ctrl+Alt+Shift+Wheel` | Grid, pixel grid, character grid **and** transparency checks opacity together (up = stronger, down = fainter; the checks fade toward one flat tone). This session only |
 | `Ctrl+Alt+Shift+M-Click` | Those three back to their configured opacity |
 
 *Cell Fill (View → Grid Cell Fill): Fill tool fills grid cells per geometry.*
+
+*TEXTMODE Fill: on a TEXTMODE layer the Fill tool fills cells. Tool Options STOP AT CHARACTER / COLOR / BOTH (`FILL_TEXTMODE_STOP`) and FILL WITH CHARACTER / COLOR / BOTH (`FILL_TEXTMODE_PUT`); COLOR floods the pixels you see and recolours the cells it reaches, keeping their characters; the layer's alpha lock on = always COLOR.*
 
 ### Symmetry
 | Keys | Action |

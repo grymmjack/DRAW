@@ -187,6 +187,18 @@ On a PETSCII layer the **Character Map** looks like Petmate's: the layer's colou
 
 **Painting with a character.** Pick a character in the Character Map and the drawing tools paint it: drag the brush over the layer and every cell you cross gets that character in the colour you paint with (the eraser empties cells). Lines, rectangles, ellipses and fills do the same. Clicking a character while typing also types it; right-click picks it without typing. Click **BRUSH** in the footer (or run *TEXTMODE: Character brush on / off* from the command palette) to go back to half blocks.
 
+### Fill on a TEXTMODE layer
+
+On a TEXTMODE layer the **Fill** tool (F) fills cells, not pixels. Its Tool Options bar gets two more rows:
+
+- **STOP AT** — what stops the fill: **CHARACTER** (cells with another character), **COLOR** (cells in other colours) or **BOTH** (either).
+- **FILL WITH** — what the cells it reaches get:
+  - **BOTH**: the brush character in the colour you paint with (no character brush: a full block; with no character brush, a click on half blocks fills half blocks);
+  - **CHARACTER**: the brush character, and each cell keeps its colours;
+  - **COLOR**: the colour, and each cell keeps its character. This one follows what you *see*: it floods the pixels of the colour you click, and they join wherever they touch, edge to edge — across cells and through the gaps inside characters. A cell whose letter it reaches gets the new FG; a cell whose background it reaches gets the new BG (not on a PETSCII layer in BG ONE or ECM mode, where the screen colour is the background). With STOP AT CHARACTER or BOTH the flood also stays in cells of the clicked character (blanks and half blocks count as one).
+
+With the layer's **alpha lock** on, the fill always fills with COLOR, and leaves what is clear clear. CONTIGUOUS off fills every match on the layer; a selection limits the fill to the cells it covers. Gradient and pattern fills are plain colour on a TEXTMODE layer. One Ctrl+Z takes a fill back.
+
 ### Files
 
 - **File → Open** opens `.ans .xb .xbin .bin .tnd .asc .nfo .diz .txt` (and C=64 `.seq` / `.petmate`) as a new document with one TEXTMODE layer (see *Opening text art* in File I/O).

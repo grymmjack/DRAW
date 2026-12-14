@@ -776,6 +776,8 @@ TYPE DRAW_CONFIG
     FILL_SAMPLE                     AS INTEGER        ' a plain fill click: 0 the layer, 1 merged (as Shift), 2 all layers (as F), 3 replace all (as Shift+F)
     FILL_TOLERANCE                  AS INTEGER        ' 0..255: largest channel difference a filled pixel may have (layer / merged fills)
     FILL_CONTIGUOUS                 AS INTEGER        ' TRUE = only pixels joined to the clicked one (FALSE: every match)
+    FILL_TEXTMODE_STOP              AS INTEGER        ' a fill on a TEXTMODE layer stops where 0 the CHARACTER, 1 the COLOR, 2 BOTH change (TM_fill%)
+    FILL_TEXTMODE_PUT               AS INTEGER        ' what a fill on a TEXTMODE layer writes: 0 the CHARACTER, 1 the COLOR (FG), 2 BOTH (TM_fill%)
     SPRAY_SPREAD                    AS INTEGER        ' % of the spray's radius (25..400; 100 = from the brush size, as before)
     SPRAY_DENSITY                   AS INTEGER        ' % of the dots / droplets a frame (10..400; 100 = as before)
     SPRAY_FLOW                      AS INTEGER        ' % of the paint each airbrush droplet leaves (10..400; 100 = as before)

@@ -171,7 +171,11 @@ CONST SBC_VW_IN       = 170
 CONST SBC_VW_100      = 171
 CONST SBC_VW_FIT      = 172
 CONST SBC_VW_CENTER   = 173
-CONST SBC_LAST        = 173
+CONST SBC_L_TMSTOP    = 174 ' a label: STOP AT (the fill on a TEXTMODE layer)
+CONST SBC_FL_T0       = 175 ' chips: CFG.FILL_TEXTMODE_STOP 0-2 = CHARACTER / COLOR / BOTH (175-177)
+CONST SBC_L_TMPUT     = 178 ' a label: FILL WITH (the fill on a TEXTMODE layer)
+CONST SBC_FL_P0       = 179 ' chips: CFG.FILL_TEXTMODE_PUT 0-2 = CHARACTER / COLOR / BOTH (179-181)
+CONST SBC_LAST        = 181
 CONST SELBAR_MAX_CTL  = 80 ' entries (controls + group breaks) one tool's bar can hold
 
 ' its actions (GUI/COMMAND.BM; free range checked 2026-11-18)
