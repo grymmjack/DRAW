@@ -391,6 +391,14 @@ groups, reordering, duplicating (the copy is a code layer too), exporting.
 - A **redraw is not**. The picture is the program's output, not an edit, so `Ctrl+Z`
   never steps back through renders.
 
+### Canvas Recording
+
+With **Canvas Recording** on, every redraw that changes the picture is a step in the
+recording, named `CODE LAYER: <layer name>`, so a time-lapse shows your code layers
+changing along with your painting. A layer on `EVERY n` adds a step each time it
+redraws; the recording's size limit thins the oldest steps as usual. Hide the layer,
+or use `MANUAL` / `AUTO`, to keep it from filling the recording.
+
 ---
 
 ## When a code layer redraws

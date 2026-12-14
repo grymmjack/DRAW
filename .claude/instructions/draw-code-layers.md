@@ -84,6 +84,9 @@ canvas in and hands an image back) - keep the runner generic: source + vars
 - **The command filter** (`CLAY_cmd_filter%`, and CLIP's) refuses image effects by
   `CMD_is_effect%` (GUI/COMMAND), never by an id range: 2001-2281 holds Settings (2100) and
   other non-effects - a code / clip layer current once blocked Settings (Rick 2026-12-14).
+- **Canvas Recording**: a render is a recording step though not an undo step - `CLAY_RENDERS`
+  is part of `CREC_sig$` (TOOLS/CANVAS-REC), the frame is named `CODE LAYER: <name>`
+  (`CLAY_RENDER_NAME`, `CREC.prevRen`); a frame still needs changed pixels (`CREC_diff%`).
 - **Thumbnails**: `CLAY_job_done` bumps `LAYER_THUMB_GEN` (the layer panel caches each
   thumbnail's content box until a history step, and a render is none).
 - **EDIT SOURCE** (`CLAY_edit_source`): empty `CODE_EDITOR` = the OS opener; a legacy `%f`

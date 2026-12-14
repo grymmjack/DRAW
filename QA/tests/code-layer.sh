@@ -12,6 +12,7 @@
 #   - a .DRAW.BAS that does not compile, dropped on the canvas: a code layer in
 #     the error state, its first error in the status bar and the dump
 #   - a trusted source: its hash is in <data>/CODE-LAYERS/TRUSTED.txt
+#   - Canvas Recording: a render is a step ("CODE LAYER: name"), though not an undo step
 #   - the file dialogs: File > Open (Ctrl+O) and OPEN... (Alt+O) open a .DRAW.BAS
 #     as a new picture; Import Image adds it to this one
 #
@@ -22,7 +23,7 @@
 # The OS drop is the QA stand-in: a path written to <DOCK_DUMP>.drop.
 # Data goes to a scratch folder (DRAW_DATA_DIR): the trust list is never the user's.
 #
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt CODE_REFRESH=MANUAL
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt CODE_REFRESH=MANUAL CANVAS_RECORDING=TRUE CANVAS_RECORDING_MB=16
 # =============================================================================
 info "=== Code layers ==="
 CD_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
@@ -129,6 +130,16 @@ screenshot "code-layer-tooltip"
 click "$BX" "$BY"; wait_for 0.5 "code button"
 cd_wait_idle 60
 (( J_RENDERS > R0 )) && pass "a click on the button renders again" || fail "button click: renders $J_RENDERS (was $R0) $(cd_s)"
+
+# -- Canvas Recording: a render is a step (a frame named CODE LAYER: <name>), though
+#    not an undo step. A frame needs changed pixels: the program draws red now. --
+sed -i 's/_RGB32(0, 160, 60), BF/_RGB32(200, 40, 40), BF/' "$CD_DIR/green.draw.bas"
+cd_read; read -r _ _ _ CN0 _ <<< "$(cd_line CREC)"
+click "$BX" "$BY"; wait_for 0.5 "code button"
+cd_wait_idle 60; wait_for 1.5 "the recording settles"; cd_settle
+read -r _ _ _ CN1 _ _ _ _ _ _ _ CLB <<< "$(cd_line CREC)"
+(( ${CN1:-0} > ${CN0:-0} )) && [[ "$CLB" == "CODE LAYER: "* ]] \
+    && pass "Canvas Recording: the render is a step [$CLB] (frames $CN0 -> $CN1)" || fail "recording: frames $CN0 -> $CN1, last [$CLB] $(cd_s)"
 
 # -- read-only: a brush stroke is refused --
 LT0=$(cd_ltype "$K_SLOT")
