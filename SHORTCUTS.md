@@ -144,6 +144,15 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Enter` | EXPORT (asks before replacing files that are there); in the PRESET name: SAVE |
 | `Esc` / CANCEL / the close cross | Close without writing (an open list closes first) |
 
+### MAKE LEGAL dialog (Image → Make Legal for <System>…)
+Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that breaks them, and after Import Image into such a picture.
+| Keys / mouse | Action |
+|------|--------|
+| Click CURRENT LAYER · EACH LAYER | Only the current layer · every visible pixel layer, bottom to top (the AFTER pane updates) |
+| Click DITHER NONE · ORDERED | A colour the palette lacks becomes its nearest · is dithered 4×4 first |
+| `Enter` / OK | Change the layers (one undo) |
+| `Esc` / CANCEL / the close cross | Leave the picture as it is |
+
 ### Reference image
 | Keys | Action |
 |------|--------|

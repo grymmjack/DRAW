@@ -5,8 +5,8 @@
 #   1. --new zx with the rules OFF: three colours stroked through the same 8x8
 #      cells break the ZX's two-colours-a-cell rule - SHOW CLASHES counts them
 #      (it checks whether the rules are on or off).
-#   2. the [SYSTEM] chip turns the rules on: what is there is not touched (that
-#      is MAKE LEGAL's job), so the clashes stay.
+#   2. the [SYSTEM] chip turns the rules on: what is there is not touched - MAKE
+#      LEGAL opens (system-rules-legal.sh) and CANCEL leaves it, so the clashes stay.
 #   3. --new zx with the rules ON: the same three strokes - each stroke's cells
 #      are fixed up as it lands, so nothing clashes.
 #   4. View > SYSTEM CLASHES off: the count drops to 0 and the config says so.
@@ -55,7 +55,8 @@ screenshot "system-rules-clashes"
 
 # -- 2. rules on: what is there stays ---------------------------------------------------
 N_OFF=$C_N
-click $(( Y_CX + Y_CW / 2 )) 6; wait_for 0.8 "the chip: rules on"; dk_park; se_read
+click $(( Y_CX + Y_CW / 2 )) 6; wait_for 1.2 "the chip: rules on, MAKE LEGAL opens"
+key Escape; wait_for 0.6 "MAKE LEGAL cancelled"; dk_park; se_read
 [[ "$Y_ON" == 1 && "$C_N" == "$N_OFF" ]] && pass "the chip turns the rules on; the picture is not touched ($C_N clashes)" || fail "chip on: $(se_s) (before: $N_OFF)"
 
 # -- 3. rules on from the start: each stroke keeps the rules ----------------------------------

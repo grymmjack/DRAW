@@ -293,44 +293,21 @@ END SUB
 ' palette lacks, or more than the cell may hold - into SYSE_CLASH_C. Whether the
 ' rules are on or off: off, it is how you check later.
 SUB SYSE_clash_refresh ()
-    DIM flat AS LONG, m AS _MEM, cvW AS LONG, cvH AS LONG, cw AS INTEGER, chh AS INTEGER
-    DIM cols AS LONG, rows AS LONG, cel AS LONG, cx AS LONG, cy AS LONG, x AS LONG, y AS LONG
-    DIM spl(255) AS _UNSIGNED LONG, splN AS INTEGER, freeM AS STRING, n AS INTEGER
-    DIM cur(255) AS INTEGER, bad AS INTEGER, c AS _UNSIGNED LONG, lastC AS _UNSIGNED LONG
-    DIM lastI AS INTEGER, lastEx AS INTEGER, haveLast AS INTEGER, paper AS INTEGER
+    DIM flat AS LONG, cvW AS LONG, cvH AS LONG, cells AS STRING, i AS LONG
     SYSE_CLASH_N = 0
     IF SYSD_active% = 0 _ORELSE CFG.SYSTEM_SHOW_CLASHES% = 0 THEN EXIT SUB
     IF SYSD_RULES.kind <> SYSR_KIND_CELL THEN EXIT SUB
-    cw = SYSD_RULES.cellW: chh = SYSD_RULES.cellH
-    IF cw < 1 _ORELSE chh < 1 _ORELSE cw * chh > 256 THEN EXIT SUB
+    IF SYSD_RULES.cellW < 1 _ORELSE SYSD_RULES.cellH < 1 _ORELSE SYSD_RULES.cellW * SYSD_RULES.cellH > 256 THEN EXIT SUB
     cvW = SCRN.canvasW&: cvH = SCRN.canvasH&
     IF cvW < 1 _ORELSE cvH < 1 _ORELSE cvW * cvH > SYSE_LIVE_MAX_PX * 2 THEN EXIT SUB
-    splN = SYSE_palette%(spl())
-    IF splN < 1 THEN EXIT SUB
-    freeM = SYSE_free_mask$
-    paper = SYSE_paper%
-    cols = (cvW + cw - 1) \ cw: rows = (cvH + chh - 1) \ chh
-    SYSE_CLASH_COLS = cols
+    SYSE_CLASH_COLS = (cvW + SYSD_RULES.cellW - 1) \ SYSD_RULES.cellW
     flat = LAYERS_flatten&
     IF flat >= -1 THEN EXIT SUB
-    m = _MEMIMAGE(flat)
-    FOR cel = 0 TO cols * rows - 1
-        cx = (cel MOD cols) * cw: cy = (cel \ cols) * chh
-        n = 0: bad = 0
-        FOR y = cy TO _MIN(cy + chh, cvH) - 1
-            FOR x = cx TO _MIN(cx + cw, cvW) - 1
-                c = _MEMGET(m, m.OFFSET + (y * cvW + x) * 4, _UNSIGNED LONG)
-                IF c <> lastC _ORELSE haveLast = 0 THEN lastI = SYSE_idx%(c, spl(), splN, lastEx): lastC = c: haveLast = -1 ' (runs of one colour: one palette search)
-                cur(n) = lastI
-                IF lastI < 0 THEN cur(n) = paper ' (clear all the way down: the paper)
-                IF lastEx = 0 _ANDALSO lastI >= 0 THEN bad = -1
-                n = n + 1
-            NEXT x
-        NEXT y
-        IF bad = 0 THEN bad = (SYSR_cell_ok%(SYSD_RULES, cur(), n, freeM) = 0)
-        IF bad _ANDALSO SYSE_CLASH_N < SYSE_CLASH_MAX THEN SYSE_CLASH_C(SYSE_CLASH_N) = cel: SYSE_CLASH_N = SYSE_CLASH_N + 1
-    NEXT cel
-    _MEMFREE m
+    IF SYSE_clashes&(flat, cells) THEN
+        FOR i = 1 TO LEN(cells)
+            IF ASC(cells, i) _ANDALSO SYSE_CLASH_N < SYSE_CLASH_MAX THEN SYSE_CLASH_C(SYSE_CLASH_N) = i - 1: SYSE_CLASH_N = SYSE_CLASH_N + 1
+        NEXT i
+    END IF
     SAFE_FREEIMAGE flat
 END SUB
 
@@ -475,4 +452,185 @@ END SUB
 ' QA: "SYSC clashes stale show"
 FUNCTION SYSE_dump$ ()
     SYSE_dump$ = "SYSC" + DOCK_n$(SYSE_CLASH_N) + DOCK_n$(ABS(SYSE_CLASH_STALE <> 0)) + DOCK_n$(ABS(CFG.SYSTEM_SHOW_CLASHES% <> 0)) + CHR$(10)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' MAKE LEGAL (PLANS/SYSTEM-RULES.md 5.4, build step 4)
+' ---------------------------------------------------------------------------
+
+''
+' TRUE when MAKE LEGAL can work on layer li: a pixel layer with an image. Unlike
+' SYSE_applies% the rules may be off (MAKE LEGAL is how a picture gets ready).
+FUNCTION SYSE_legal_layer% (li AS INTEGER)
+    IF li < 1 _ORELSE li > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(li).imgHandle& >= -1 THEN EXIT FUNCTION
+    SELECT CASE LAYERS(li).layerType%
+        CASE LAYER_TYPE_IMAGE, LAYER_TYPE_SYMBOL_PARENT, LAYER_TYPE_AI
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
+    SYSE_legal_layer% = -1
+END FUNCTION
+
+''
+' The cell size MAKE LEGAL and the clash count work in: the system's cell, or
+' 8 x 8 when it has no cell rule (then only the palette counts). FALSE when the
+' rule's cell is too big to check.
+FUNCTION SYSE_cell_size% (cw AS INTEGER, chh AS INTEGER)
+    cw = 8: chh = 8
+    IF SYSD_RULES.kind = SYSR_KIND_CELL THEN
+        cw = SYSD_RULES.cellW: chh = SYSD_RULES.cellH
+        IF cw < 1 _ORELSE chh < 1 _ORELSE cw * chh > 256 THEN EXIT FUNCTION
+    END IF
+    SYSE_cell_size% = -1
+END FUNCTION
+
+''
+' The cells of flat (a canvas-size picture: what you see) that break the rules -
+' a colour the palette lacks, or (a CELL rule) more than the cell may hold.
+' cells gets one byte a cell (row * cols + col): CHR$(1) = it breaks them.
+FUNCTION SYSE_clashes& (flat AS LONG, cells AS STRING)
+    DIM m AS _MEM, cvW AS LONG, cvH AS LONG, cw AS INTEGER, chh AS INTEGER, nBad AS LONG
+    DIM cols AS LONG, rows AS LONG, cel AS LONG, cx AS LONG, cy AS LONG, x AS LONG, y AS LONG
+    DIM spl(255) AS _UNSIGNED LONG, splN AS INTEGER, freeM AS STRING, n AS INTEGER
+    DIM cur(255) AS INTEGER, bad AS INTEGER, c AS _UNSIGNED LONG, lastC AS _UNSIGNED LONG
+    DIM lastI AS INTEGER, lastEx AS INTEGER, haveLast AS INTEGER, paper AS INTEGER
+    cells = ""
+    IF flat >= -1 THEN EXIT FUNCTION
+    IF SYSE_cell_size%(cw, chh) = 0 THEN EXIT FUNCTION
+    cvW = _WIDTH(flat): cvH = _HEIGHT(flat)
+    splN = SYSE_palette%(spl())
+    IF splN < 1 THEN EXIT FUNCTION
+    freeM = SYSE_free_mask$
+    paper = SYSE_paper%
+    cols = (cvW + cw - 1) \ cw: rows = (cvH + chh - 1) \ chh
+    cells = STRING$(cols * rows, 0)
+    m = _MEMIMAGE(flat)
+    FOR cel = 0 TO cols * rows - 1
+        cx = (cel MOD cols) * cw: cy = (cel \ cols) * chh
+        n = 0: bad = 0
+        FOR y = cy TO _MIN(cy + chh, cvH) - 1
+            FOR x = cx TO _MIN(cx + cw, cvW) - 1
+                c = _MEMGET(m, m.OFFSET + (y * cvW + x) * 4, _UNSIGNED LONG)
+                IF c <> lastC _ORELSE haveLast = 0 THEN lastI = SYSE_idx%(c, spl(), splN, lastEx): lastC = c: haveLast = -1 ' (runs of one colour: one palette search)
+                cur(n) = lastI
+                IF lastI < 0 THEN cur(n) = paper ' (clear all the way down: the paper)
+                IF lastEx = 0 _ANDALSO lastI >= 0 THEN bad = -1
+                n = n + 1
+            NEXT x
+        NEXT y
+        IF bad = 0 _ANDALSO SYSD_RULES.kind = SYSR_KIND_CELL THEN bad = (SYSR_cell_ok%(SYSD_RULES, cur(), n, freeM) = 0)
+        IF bad THEN ASC(cells, cel + 1) = 1: nBad = nBad + 1
+    NEXT cel
+    _MEMFREE m
+    SYSE_clashes& = nBad
+END FUNCTION
+
+''
+' Make img legal (MAKE LEGAL): its canvas area - (ax, ay) in the image, the
+' canvas's size - cell by cell. behind = the layers under it as they look
+' (canvas size; 0 = none: clear shows the paper). dither: 0 none, 1 ordered
+' (4 x 4 Bayer) before the palette snap. Returns how many pixels it changed.
+'
+' Like a stroke's fix-up (SYSE_fix%) a cell counts the colours you see: a clear
+' pixel shows what is behind it, that colour counts and is kept (the colours
+' chosen hold it when the rules allow), and only the layer's own pixels change;
+' a half-clear one is blended over what is behind it and snapped. Every pixel
+' snaps to the palette; a cell that then breaks the rule takes the set of
+' colours with the least error (SYSR_cell_legal_fx, D2).
+FUNCTION SYSE_legal_img& (img AS LONG, ax AS LONG, ay AS LONG, behind AS LONG, dither AS INTEGER)
+    DIM w AS LONG, h AS LONG, cvW AS LONG, cvH AS LONG, cw AS INTEGER, chh AS INTEGER
+    DIM cols AS LONG, rows AS LONG, cel AS LONG, cx AS LONG, cy AS LONG, x AS LONG, y AS LONG
+    DIM m AS _MEM, mh AS _MEM, p AS LONG, c AS _UNSIGNED LONG, hc AS _UNSIGNED LONG, want AS _UNSIGNED LONG
+    DIM spl(255) AS _UNSIGNED LONG, splN AS INTEGER, freeM AS STRING, paper AS INTEGER
+    DIM cur(255) AS INTEGER, fixd(255) AS INTEGER, own(255) AS INTEGER, po(255) AS LONG
+    DIM n AS INTEGER, k AS INTEGER, bk AS INTEGER, a AS LONG, ex AS INTEGER, allEx AS INTEGER
+    DIM lastC AS _UNSIGNED LONG, lastI AS INTEGER, lastEx AS INTEGER, haveLast AS INTEGER
+    DIM changed AS LONG, d AS LONG, spread AS LONG, rr AS LONG, gg AS LONG, bb AS LONG
+    IF img >= -1 THEN EXIT FUNCTION
+    IF SYSE_cell_size%(cw, chh) = 0 THEN EXIT FUNCTION
+    w = _WIDTH(img): h = _HEIGHT(img)
+    cvW = SCRN.canvasW&: cvH = SCRN.canvasH&
+    IF ax < 0 _ORELSE ay < 0 _ORELSE ax + cvW > w _ORELSE ay + cvH > h THEN EXIT FUNCTION
+    IF behind < -1 THEN
+        IF _WIDTH(behind) <> cvW _ORELSE _HEIGHT(behind) <> cvH THEN EXIT FUNCTION
+    END IF
+    splN = SYSE_palette%(spl())
+    IF splN < 1 THEN EXIT FUNCTION
+    freeM = SYSE_free_mask$
+    paper = SYSE_paper%
+    spread = _IIF(splN <= 4, 96, _IIF(splN <= 16, 64, 32)) ' (the dither's reach: fewer colours, wider steps)
+    cols = (cvW + cw - 1) \ cw: rows = (cvH + chh - 1) \ chh
+    m = _MEMIMAGE(img)
+    IF behind < -1 THEN mh = _MEMIMAGE(behind)
+    FOR cel = 0 TO cols * rows - 1
+        cx = (cel MOD cols) * cw: cy = (cel \ cols) * chh
+        n = 0: allEx = -1
+        FOR y = cy TO _MIN(cy + chh, cvH) - 1
+            FOR x = cx TO _MIN(cx + cw, cvW) - 1
+                p = (y + ay) * w + ax + x
+                c = _MEMGET(m, m.OFFSET + p * 4, _UNSIGNED LONG)
+                ' what is behind this pixel: the layers under it, else the paper
+                bk = paper
+                IF behind < -1 THEN
+                    hc = _MEMGET(mh, mh.OFFSET + (y * cvW + x) * 4, _UNSIGNED LONG)
+                    IF _ALPHA32(hc) >= 128 THEN bk = SYSE_idx%(hc, spl(), splN, ex)
+                END IF
+                a = _ALPHA32(c)
+                IF a > 0 _ANDALSO a < 255 THEN ' half-clear: over what is behind it, else all or nothing
+                    allEx = 0
+                    IF bk >= 0 THEN
+                        c = _RGB32((_RED32(c) * a + _RED32(spl(bk)) * (255 - a)) \ 255, (_GREEN32(c) * a + _GREEN32(spl(bk)) * (255 - a)) \ 255, (_BLUE32(c) * a + _BLUE32(spl(bk)) * (255 - a)) \ 255)
+                    ELSEIF a >= 128 THEN
+                        c = c OR &HFF000000~&
+                    ELSE
+                        c = 0
+                    END IF
+                END IF
+                po(n) = p
+                IF _ALPHA32(c) = 0 THEN ' clear: shows what is behind - counts, kept, never written
+                    cur(n) = bk: fixd(n) = -1: own(n) = 0
+                ELSE
+                    IF c <> lastC _ORELSE haveLast = 0 THEN lastI = SYSE_idx%(c, spl(), splN, lastEx): lastC = c: haveLast = -1 ' (runs of one colour: one palette search)
+                    cur(n) = lastI
+                    IF lastEx = 0 THEN
+                        allEx = 0
+                        IF dither THEN ' (only a colour the palette lacks is dithered)
+                            d = (SYSE_bayer%(x, y) * 2 - 15) * spread \ 32
+                            rr = _MAX(0, _MIN(255, _RED32(c) + d)): gg = _MAX(0, _MIN(255, _GREEN32(c) + d)): bb = _MAX(0, _MIN(255, _BLUE32(c) + d))
+                            cur(n) = SYSE_idx%(_RGB32(rr, gg, bb), spl(), splN, ex)
+                        END IF
+                    END IF
+                    fixd(n) = 0: own(n) = -1
+                END IF
+                n = n + 1
+            NEXT x
+        NEXT y
+        IF SYSD_RULES.kind = SYSR_KIND_CELL THEN
+            IF SYSR_cell_ok%(SYSD_RULES, cur(), n, freeM) = 0 THEN
+                SYSR_cell_legal_fx SYSD_RULES, cur(), fixd(), n, freeM, spl(), splN
+            ELSEIF allEx THEN
+                n = 0 ' (legal as it is: nothing to write)
+            END IF
+        ELSEIF allEx THEN
+            n = 0
+        END IF
+        FOR k = 0 TO n - 1
+            c = _MEMGET(m, m.OFFSET + po(k) * 4, _UNSIGNED LONG)
+            IF own(k) _ANDALSO cur(k) >= 0 THEN
+                want = spl(cur(k))
+            ELSE
+                want = 0 ' (a half-clear pixel that went clear)
+                IF _ALPHA32(c) = 0 THEN want = c
+            END IF
+            IF want <> c THEN _MEMPUT m, m.OFFSET + po(k) * 4, want: changed = changed + 1
+        NEXT k
+    NEXT cel
+    IF behind < -1 THEN _MEMFREE mh
+    _MEMFREE m
+    SYSE_legal_img& = changed
+END FUNCTION
+
+' The 4 x 4 ordered-dither threshold (0 - 15) at pixel (x, y).
+FUNCTION SYSE_bayer% (x AS LONG, y AS LONG)
+    SYSE_bayer% = INSTR("0123456789ABCDEF", MID$("082AC4E63B19F7D5", (y AND 3) * 4 + (x AND 3) + 1, 1)) - 1
 END FUNCTION

@@ -14,7 +14,7 @@ DIM SHARED FAILS AS INTEGER, PASSES AS INTEGER
 ON ERROR GOTO onErr
 
 DIM SHARED ZXP(15) AS _UNSIGNED LONG, C64P(15) AS _UNSIGNED LONG
-DIM SHARED CUR(255) AS INTEGER, BEF(255) AS INTEGER, CHG(255) AS INTEGER
+DIM SHARED CUR(255) AS INTEGER, BEF(255) AS INTEGER, CHG(255) AS INTEGER, FX(255) AS INTEGER
 DIM zx AS SYSR_RULES, c64 AS SYSR_RULES, c64m AS SYSR_RULES, msx AS SYSR_RULES, vic AS SYSR_RULES
 DIM fm AS STRING, i AS INTEGER, r AS INTEGER
 
@@ -134,6 +134,21 @@ FOR i = 0 TO 63: CUR(i) = _IIF(i MOD 3 = 0, 2, _IIF(i MOD 3 = 1, 4, 7)): NEXT i
 SYSR_cell_legal zx, CUR(), 64, fm, ZXP(), 16
 ok SYSR_cell_ok%(zx, CUR(), 64, fm), "legal: a 64-pixel cell of 3 colours ends legal"
 
+' -- MAKE LEGAL: fixed pixels (what shows from behind) count and stay --
+' blue behind half the cell; red, green, white on top: blue is kept, one more
+cellset "1 1 1 1 2 2 4 7": FOR i = 0 TO 7: FX(i) = (i < 4): NEXT i
+SYSR_cell_legal_fx zx, CUR(), FX(), 8, fm, ZXP(), 16
+ok LEFT$(cellget$(8), 7) = "1 1 1 1" _ANDALSO SYSR_cell_ok%(zx, CUR(), 8, fm), "legal fx: the blue behind stays, the cell keeps the rules (" + cellget$(8) + ")"
+' three colours behind already break it: they stay as they are, the rest goes least error
+cellset "1 2 4 0 7 7 7 7": FOR i = 0 TO 7: FX(i) = (i < 3): NEXT i
+SYSR_cell_legal_fx zx, CUR(), FX(), 8, fm, ZXP(), 16
+ok LEFT$(cellget$(8), 5) = "1 2 4", "legal fx: fixed pixels never change (" + cellget$(8) + ")"
+' a photo's cell: 64 pixels of 16 colours ends legal, fast
+FOR i = 0 TO 63: CUR(i) = i MOD 16: FX(i) = 0: NEXT i
+SYSR_cell_legal_fx zx, CUR(), FX(), 64, fm, ZXP(), 16
+ok SYSR_cell_ok%(zx, CUR(), 64, fm), "legal fx: a 16-colour cell ends legal (" + LEFT$(cellget$(16), 40) + ")"
+FOR i = 0 TO 255: FX(i) = 0: NEXT i
+
 ' -- key blobs (a .nip preset's / a .draw's system keys) --
 DIM kb AS STRING, kr AS SYSR_RULES
 kb = SYSR_kv_put$("", "system", "ZX SPECTRUM")
@@ -159,7 +174,7 @@ PRINT: PRINT PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1 ELSE SYSTEM 0
 
 onErr:
-PRINT "ERROR"; ERR; "at line"; _ERRORLINE; ": "; _ERRORMESSAGE$
+PRINT "ERROR"; ERR; "at line"; _ERRORLINE; ": "; _ERRORMESSAGE$; " ("; _INCLERRORFILE$; _INCLERRORLINE; ")"
 SYSTEM 1
 
 SUB ok (cond AS INTEGER, what AS STRING)

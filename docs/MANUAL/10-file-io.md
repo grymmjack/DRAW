@@ -67,6 +67,14 @@ The shipped setups use this. **ANSI 80×25 / 80×50** start on the Text tool in 
 
 The dialog's icons are their own black-and-white images in the theme's `IMAGES/NEW-IMAGE/` folder (DEFAULT's when a theme has none), so a theme can redraw them. In Theme Edit mode (``Ctrl+Alt+` ``) the dialog can be inspected like the rest of DRAW: open it from the inspector's **DIALOGS ▸ NEW IMAGE** and point at a tile, field, list or icon to see its theme colors and image file.
 
+### System rules and MAKE LEGAL
+
+Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules**: how many colours an 8×8 cell may hold, which ones share a brightness, the screen-wide background and border. Such a picture shows the system as a **[SYSTEM]** chip at the right of the menu bar (click it: the rules on / off; the title says *RULES OFF*), and the apron around the canvas shows the border colour.
+
+- **With the rules on**, every stroke keeps them as it lands: the colours you draw win, the colour you painted over is replaced across the cell, and anything the palette lacks (soft edges, opacity) snaps to it. Each layer is kept legal on its own; a clear pixel shows what is behind it, and that colour counts.
+- **View → SYSTEM CLASHES** outlines the cells of what you see that break the rules, whether they are on or off.
+- **Image → MAKE LEGAL FOR <SYSTEM>…** makes a picture keep the rules with the least change you can see. The dialog shows the picture **BEFORE** and **AFTER**, the cells that break the rules outlined in each, and how many pixels change. **LAYERS**: **CURRENT LAYER**, or **EACH LAYER** (every visible pixel layer, bottom to top, each counting what is behind it). **DITHER**: **NONE** (a colour the palette lacks becomes its nearest) or **ORDERED** (it is dithered 4×4 first, for photos and gradients). **OK** changes the layers in one undo step; **CANCEL** (`Esc`) leaves them. It opens by itself when you turn the rules on for a picture that breaks them, and after **File → Import Image** into such a picture.
+
 ### Open / Import
 
 | Format | Shortcut / menu |

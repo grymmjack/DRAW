@@ -255,59 +255,108 @@ END FUNCTION
 ' pixel then takes its nearest of that set and the free colours. (Rick
 ' 2026-12-13, D2: least colour error, not Multipaint's most common colours.)
 SUB SYSR_cell_legal (r AS SYSR_RULES, cel() AS INTEGER, n AS INTEGER, freeM AS STRING, pal() AS _UNSIGNED LONG, palN AS INTEGER)
+    DIM fixd(255) AS INTEGER
+    SYSR_cell_legal_fx r, cel(), fixd(), n, freeM, pal(), palN
+END SUB
+
+''
+' SYSR_cell_legal with fixed pixels: fx(i) TRUE = pixel i shows what is behind
+' the layer (MAKE LEGAL, Rick 2026-12-13: a cell counts the colours you see) -
+' its colour counts and is kept (the set chosen holds it when the rules allow),
+' and only the other pixels are recoloured. Candidates beyond SYSR_LEGAL_CAND
+' (a photo's cell) are the most used ones.
+SUB SYSR_cell_legal_fx (r AS SYSR_RULES, cel() AS INTEGER, fixd() AS INTEGER, n AS INTEGER, freeM AS STRING, pal() AS _UNSIGNED LONG, palN AS INTEGER)
     DIM seen AS STRING, cand(255) AS INTEGER, nc AS INTEGER, c AS INTEGER, i AS INTEGER
-    DIM hist(255) AS LONG, k AS INTEGER, kk AS INTEGER, j AS INTEGER
+    DIM hist(255) AS LONG, k AS INTEGER, kk AS INTEGER, j AS INTEGER, u AS INTEGER, nUsed AS INTEGER
     DIM pick(15) AS INTEGER, best(15) AS INTEGER, nb AS INTEGER, bestE AS DOUBLE, e AS DOUBLE
-    DIM found AS INTEGER, keepM AS STRING, okB AS INTEGER, br AS INTEGER, me AS LONG, m2 AS LONG
-    IF r.kind <> SYSR_KIND_CELL THEN EXIT SUB
+    DIM found AS INTEGER, keepM AS STRING, okB AS INTEGER, br AS INTEGER, me AS LONG
+    DIM reqM AS STRING, nReq AS INTEGER, hasReq AS INTEGER, rb AS INTEGER, t AS INTEGER
+    DIM used(255) AS INTEGER, freeE(255) AS LONG, errC(255, 31) AS LONG, inReq(31) AS INTEGER, got AS INTEGER
+    IF r.kind <> SYSR_KIND_CELL _ORELSE n < 1 THEN EXIT SUB
+    ' the colours to map: the pixels not fixed, by how many
     FOR i = 0 TO n - 1
-        IF cel(i) >= 0 _ANDALSO cel(i) < palN THEN hist(cel(i)) = hist(cel(i)) + 1
+        IF fixd(i) = 0 _ANDALSO cel(i) >= 0 _ANDALSO cel(i) < palN THEN
+            IF hist(cel(i)) = 0 THEN used(nUsed) = cel(i): nUsed = nUsed + 1
+            hist(cel(i)) = hist(cel(i)) + 1
+        END IF
     NEXT i
+    ' the colours the fixed pixels need kept (their own entries, not screen-wide)
+    reqM = SYSR_mask_none$: rb = -1: hasReq = -1
+    FOR i = 0 TO n - 1
+        IF fixd(i) _ANDALSO cel(i) >= 0 THEN
+            c = SYSR_canon%(r, cel(i))
+            IF SYSR_in_mask%(freeM, cel(i)) = 0 _ANDALSO SYSR_in_mask%(freeM, c) = 0 _ANDALSO SYSR_in_mask%(reqM, c) = 0 THEN
+                SYSR_mask_set reqM, c, -1: nReq = nReq + 1
+                IF SYSR_in_mask%(r.pens, c) = 0 THEN hasReq = 0
+                IF r.bright > 0 _ANDALSO c > 0 THEN
+                    t = _IIF(SYSR_is_bright%(r, c), 1, 0)
+                    IF rb = -1 THEN rb = t ELSE IF rb <> t THEN hasReq = 0
+                END IF
+            END IF
+        END IF
+    NEXT i
+    IF nReq > r.own _ORELSE nReq > 16 THEN hasReq = 0 ' (the fixed pixels already break the rules: least error for the rest)
+    IF hasReq = 0 THEN reqM = SYSR_mask_none$: nReq = 0
     c = SYSR_cell_own%(r, cel(), n, freeM, seen)
+    ' candidates: the required ones first, then the cell's own pens, most used first
     FOR c = 0 TO palN - 1
-        IF SYSR_in_mask%(seen, c) _ANDALSO SYSR_in_mask%(r.pens, c) THEN cand(nc) = c: nc = nc + 1
+        IF SYSR_in_mask%(reqM, c) THEN cand(nc) = c: nc = nc + 1
     NEXT c
+    DO
+        k = -1
+        FOR c = 0 TO palN - 1
+            IF SYSR_in_mask%(seen, c) _ANDALSO SYSR_in_mask%(r.pens, c) _ANDALSO SYSR_in_mask%(reqM, c) = 0 THEN
+                IF k < 0 _ORELSE hist(c) > hist(k) THEN k = c
+            END IF
+        NEXT c
+        IF k < 0 _ORELSE nc >= SYSR_LEGAL_CAND THEN EXIT DO
+        cand(nc) = k: nc = nc + 1: SYSR_mask_set seen, k, 0
+    LOOP
     IF nc = 0 THEN ' nothing of its own qualifies: any pen
         FOR c = 0 TO palN - 1
-            IF SYSR_in_mask%(r.pens, c) _ANDALSO SYSR_in_mask%(freeM, c) = 0 _ANDALSO SYSR_canon%(r, c) = c THEN cand(nc) = c: nc = nc + 1
+            IF nc < SYSR_LEGAL_CAND _ANDALSO SYSR_in_mask%(r.pens, c) _ANDALSO SYSR_in_mask%(freeM, c) = 0 _ANDALSO SYSR_canon%(r, c) = c THEN cand(nc) = c: nc = nc + 1
         NEXT c
     END IF
+    IF nc = 0 THEN EXIT SUB
+    ' the errors, once: each used colour to each candidate, and to its nearest free colour
+    FOR u = 0 TO nUsed - 1
+        c = used(u): freeE(c) = -1
+        FOR i = 0 TO palN - 1
+            IF SYSR_in_mask%(freeM, i) THEN
+                me = SYSR_err&(pal(c), pal(i))
+                IF freeE(c) < 0 _ORELSE me < freeE(c) THEN freeE(c) = me
+            END IF
+        NEXT i
+        FOR j = 0 TO nc - 1: errC(c, j) = SYSR_err&(pal(c), pal(cand(j))): NEXT j
+    NEXT u
+    FOR j = 0 TO nc - 1: inReq(j) = SYSR_in_mask%(reqM, cand(j)): NEXT j
     k = _MIN(r.own, _MIN(nc, 16))
-    ' try sets of k, then fewer, until one keeps the brightness rule
-    FOR kk = k TO 1 STEP -1
+    ' try sets of k, then fewer, until one keeps the brightness rule (and holds the required)
+    FOR kk = k TO _MAX(1, nReq) STEP -1
         FOR j = 0 TO kk - 1: pick(j) = j: NEXT j
         DO
-            okB = -1: br = -1
-            IF r.bright > 0 THEN
-                FOR j = 0 TO kk - 1
-                    c = cand(pick(j))
-                    IF c > 0 THEN
-                        IF br = -1 THEN
-                            br = _IIF(SYSR_is_bright%(r, c), 1, 0)
-                        ELSEIF br <> _IIF(SYSR_is_bright%(r, c), 1, 0) THEN
-                            okB = 0
-                        END IF
+            okB = -1: br = -1: got = 0
+            FOR j = 0 TO kk - 1
+                c = cand(pick(j))
+                IF inReq(pick(j)) THEN got = got + 1
+                IF r.bright > 0 _ANDALSO c > 0 THEN
+                    IF br = -1 THEN
+                        br = _IIF(SYSR_is_bright%(r, c), 1, 0)
+                    ELSEIF br <> _IIF(SYSR_is_bright%(r, c), 1, 0) THEN
+                        okB = 0
                     END IF
-                NEXT j
-            END IF
+                END IF
+            NEXT j
+            IF got < nReq THEN okB = 0
             IF okB THEN
                 e = 0
-                FOR c = 0 TO palN - 1
-                    IF hist(c) THEN
-                        me = -1
-                        FOR j = 0 TO kk - 1
-                            m2 = SYSR_err&(pal(c), pal(cand(pick(j))))
-                            IF me < 0 _ORELSE m2 < me THEN me = m2
-                        NEXT j
-                        FOR i = 0 TO palN - 1
-                            IF SYSR_in_mask%(freeM, i) THEN
-                                m2 = SYSR_err&(pal(c), pal(i))
-                                IF me < 0 _ORELSE m2 < me THEN me = m2
-                            END IF
-                        NEXT i
-                        e = e + hist(c) * me
-                    END IF
-                NEXT c
+                FOR u = 0 TO nUsed - 1
+                    c = used(u): me = freeE(c)
+                    FOR j = 0 TO kk - 1
+                        IF me < 0 _ORELSE errC(c, pick(j)) < me THEN me = errC(c, pick(j))
+                    NEXT j
+                    e = e + hist(c) * me
+                NEXT u
                 IF found = 0 _ORELSE e < bestE THEN
                     found = -1: bestE = e: nb = kk
                     FOR j = 0 TO kk - 1: best(j) = cand(pick(j)): NEXT j
@@ -326,7 +375,7 @@ SUB SYSR_cell_legal (r AS SYSR_RULES, cel() AS INTEGER, n AS INTEGER, freeM AS S
     FOR j = 0 TO nb - 1: SYSR_mask_set keepM, best(j), -1: NEXT j
     FOR i = 0 TO n - 1
         c = cel(i)
-        IF c >= 0 THEN
+        IF c >= 0 _ANDALSO fixd(i) = 0 THEN
             IF SYSR_in_mask%(keepM, c) = 0 _ANDALSO SYSR_in_mask%(keepM, SYSR_canon%(r, c)) = 0 THEN
                 IF c < palN THEN cel(i) = SYSR_nearest%(pal(c), pal(), palN, keepM)
             END IF

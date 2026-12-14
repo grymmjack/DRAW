@@ -29,6 +29,7 @@ $INCLUDEONCE
 
 CONST SYSR_KIND_NONE = 0
 CONST SYSR_KIND_CELL = 1
+CONST SYSR_LEGAL_CAND = 32 ' at most this many candidate colours for a cell (SYSR_cell_legal_fx: a photo's cell keeps its most used)
 
 TYPE SYSR_RULES
     kind AS INTEGER

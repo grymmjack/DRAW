@@ -366,7 +366,17 @@ The field kit (an artifact with screenshots) asks these; the numbering matches i
    The apron colour by drag + drop: a palette strip chip dropped on the apron sets
    `BORDER_PEN` (system picture) or `CANVAS_APRON_COLOR` (any other; saved) -
    `SYSE_strip_drag_tick`, named in the chip's tooltip.
-4. MAKE LEGAL dialog (on import, on turning rules on with clashes, Image menu).
+4. MAKE LEGAL dialog (on import, on turning rules on with clashes, Image menu). **Done
+   2026-12-13** (`GUI/SYSLEGAL`, action 3045): BEFORE / AFTER panes with the clash cells
+   outlined and counted (`SYSE_clashes&`, shared with SHOW CLASHES), CURRENT LAYER / EACH
+   LAYER (visible pixel layers bottom to top, each over what is behind it), DITHER NONE /
+   ORDERED (4x4 Bayer, only colours the palette lacks). The engine `SYSE_legal_img&`: clear
+   pixels show what is behind (kept, counted - `SYSR_cell_legal_fx` holds them in the set
+   when the rules allow), half-clear blended over it, every pixel snapped, a breaking cell
+   to the least-error set (D2). The preview works on copies swapped into the layers while
+   `LAYERS_flatten&` runs; OK copies them in, one undo (a group for 2+ layers). Opens by
+   itself after the [SYSTEM] chip turns the rules on over clashes, and after IMPORT IMAGE
+   into a rules-on picture that now clashes. QA `system-rules-legal.sh`.
 5. PALETTE systems: CPC, Atari ST, Amiga, Game Boy (colour counts, hardware levels).
 6. SUBPAL systems: NES, Genesis.
 7. Apple ][ hires (byte palette bit, fringing).

@@ -1,0 +1,380 @@
+''
+' DRAW - GUI/SYSLEGAL.BM - MAKE LEGAL FOR <SYSTEM>, see GUI/SYSLEGAL.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' Image > MAKE LEGAL FOR <SYSTEM> (and the other ways in): open the dialog -
+' mode 0 CURRENT LAYER / 1 EACH LAYER to start with, why = the line under the
+' title ("" from the menu).
+SUB SYSL_open (mode AS INTEGER, why AS STRING)
+    IF SYSD_active% = 0 THEN
+        STATUS_flash "THIS PICTURE HAS NO SYSTEM - FILE > NEW, SYSTEMS TAB, MAKES ONE"
+        EXIT SUB
+    END IF
+    SYSL_MODE = _IIF(mode = 1, 1, 0)
+    SYSL_WHY = why
+    SYSL_dialog
+END SUB
+
+''
+' The number of cells of what you see that break the rules now (0 = none, or
+' no system). For the ways in that ask only when there is something to fix.
+FUNCTION SYSL_clash_count& ()
+    DIM flat AS LONG, cells AS STRING
+    IF SYSD_active% = 0 THEN EXIT FUNCTION
+    flat = LAYERS_flatten&
+    IF flat >= -1 THEN EXIT FUNCTION
+    SYSL_clash_count& = SYSE_clashes&(flat, cells)
+    SAFE_FREEIMAGE flat
+END FUNCTION
+
+''
+' The system's rules were just switched on (SYSD_toggle): a picture that breaks
+' them is offered MAKE LEGAL (D6).
+SUB SYSL_after_rules_on ()
+    DIM n AS LONG
+    IF SYSD_on% = 0 THEN EXIT SUB
+    n = SYSL_clash_count&
+    IF n > 0 THEN SYSL_open 1, "THE PICTURE BREAKS THE RULES IN" + STR$(n) + " CELL" + _IIF(n = 1, "", "S") + ". MAKE IT LEGAL?"
+END SUB
+
+''
+' A picture was imported onto layer li (File > IMPORT IMAGE): in a picture with
+' its rules on that now breaks them, MAKE LEGAL for that layer is offered.
+SUB SYSL_after_import (li AS INTEGER)
+    DIM n AS LONG
+    IF SYSD_on% = 0 _ORELSE SYSE_legal_layer%(li) = 0 THEN EXIT SUB
+    n = SYSL_clash_count&
+    IF n > 0 _ANDALSO li = CURRENT_LAYER% THEN
+        SYSL_open 0, "THE IMPORTED PICTURE BREAKS THE RULES IN" + STR$(n) + " CELL" + _IIF(n = 1, "", "S") + ". MAKE IT LEGAL?"
+    END IF
+END SUB
+
+''
+' The layers MAKE LEGAL works on, bottom to top, into SYSL_TGT: the current
+' one, or every visible pixel layer.
+SUB SYSL_targets ()
+    DIM z AS INTEGER, i AS INTEGER
+    SYSL_TN = 0
+    IF SYSL_MODE = 0 THEN
+        IF SYSE_legal_layer%(CURRENT_LAYER%) THEN SYSL_TN = 1: SYSL_TGT(1) = CURRENT_LAYER%
+        EXIT SUB
+    END IF
+    FOR z = 1 TO LAYER_COUNT%
+        FOR i = 1 TO MAX_LAYERS
+            IF LAYERS(i).imgHandle& <> 0 _ANDALSO LAYERS(i).zIndex% = z THEN
+                IF SYSE_legal_layer%(i) _ANDALSO LAYERS(i).visible% <> 0 _ANDALSO LAYERS_groups_shown%(i) THEN
+                    SYSL_TN = SYSL_TN + 1: SYSL_TGT(SYSL_TN) = i
+                END IF
+                EXIT FOR
+            END IF
+        NEXT i
+    NEXT z
+END SUB
+
+SUB SYSL_free_work ()
+    DIM i AS INTEGER
+    FOR i = 1 TO MAX_LAYERS
+        SAFE_FREEIMAGE SYSL_WORK(i): SYSL_WORK(i) = 0
+    NEXT i
+END SUB
+
+''
+' Work it out: copies of the target layers made legal (SYSL_WORK, by layer
+' slot), the composite after (SYSL_AFTER) and its clash cells. The copies are
+' swapped into the layers only while LAYERS_flatten& composites them.
+SUB SYSL_compute ()
+    DIM t AS INTEGER, li AS INTEGER, behind AS LONG, orig(1 TO MAX_LAYERS) AS LONG
+    SYSL_free_work
+    SAFE_FREEIMAGE SYSL_AFTER: SYSL_AFTER = 0
+    SYSL_CHANGED = 0
+    SYSL_targets
+    FOR t = 1 TO SYSL_TN
+        li = SYSL_TGT(t)
+        SYSL_WORK(li) = _COPYIMAGE(LAYERS(li).imgHandle&, 32)
+        orig(li) = LAYERS(li).imgHandle&
+        IF SYSL_WORK(li) < -1 THEN LAYERS(li).imgHandle& = SYSL_WORK(li)
+    NEXT t
+    FOR t = 1 TO SYSL_TN
+        li = SYSL_TGT(t)
+        IF SYSL_WORK(li) < -1 THEN
+            behind = 0
+            IF LAYERS(li).zIndex% > 1 THEN
+                LAYERS_FLAT_TOP_Z% = LAYERS(li).zIndex% - 1
+                behind = LAYERS_flatten&
+                LAYERS_FLAT_TOP_Z% = 0
+            END IF
+            SYSL_CHANGED = SYSL_CHANGED + SYSE_legal_img&(SYSL_WORK(li), LAYERS(li).apronW%, LAYERS(li).apronH%, behind, SYSL_DITHER)
+            SAFE_FREEIMAGE behind
+        END IF
+    NEXT t
+    SYSL_AFTER = LAYERS_flatten&
+    FOR t = 1 TO SYSL_TN
+        li = SYSL_TGT(t)
+        IF orig(li) <> 0 THEN LAYERS(li).imgHandle& = orig(li)
+    NEXT t
+    SYSL_AFTER_N = SYSE_clashes&(SYSL_AFTER, SYSL_AFTER_CELLS)
+END SUB
+
+''
+' OK: the worked copies into the layers - one undo step (a group when it is
+' more than one layer).
+SUB SYSL_apply ()
+    DIM t AS INTEGER, li AS INTEGER, snap AS LONG, ms AS _MEM, md AS _MEM, nRec AS INTEGER, grp AS INTEGER
+    grp = (SYSL_TN > 1)
+    IF grp THEN HISTORY_begin_group
+    FOR t = 1 TO SYSL_TN
+        li = SYSL_TGT(t)
+        IF SYSL_WORK(li) < -1 _ANDALSO LAYERS(li).imgHandle& < -1 THEN
+            IF _WIDTH(SYSL_WORK(li)) = _WIDTH(LAYERS(li).imgHandle&) _ANDALSO _HEIGHT(SYSL_WORK(li)) = _HEIGHT(LAYERS(li).imgHandle&) THEN
+                IF HISTORY_image_differs%(SYSL_WORK(li), LAYERS(li).imgHandle&) THEN
+                    snap = _COPYIMAGE(LAYERS(li).imgHandle&, 32)
+                    ms = _MEMIMAGE(SYSL_WORK(li)): md = _MEMIMAGE(LAYERS(li).imgHandle&)
+                    _MEMCOPY ms, ms.OFFSET, ms.SIZE TO md, md.OFFSET
+                    _MEMFREE ms: _MEMFREE md
+                    HISTORY_record_transform LAYERS(li).historyId&, li, 0, snap, "Make Legal"
+                    LAYERS(li).contentDirty% = TRUE
+                    nRec = nRec + 1
+                END IF
+            END IF
+        END IF
+    NEXT t
+    IF grp THEN HISTORY_end_group
+    IF nRec THEN
+        HISTORY_saved_this_frame% = TRUE
+        INVALIDATE_layers
+        SYSE_CLASH_STALE = -1
+        SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    END IF
+    STATUS_flash "MAKE LEGAL: " + _TRIM$(STR$(SYSL_CHANGED)) + " PIXEL" + _IIF(SYSL_CHANGED = 1, "", "S") + " CHANGED ON" + STR$(nRec) + " LAYER" + _IIF(nRec = 1, "", "S")
+END SUB
+
+SUB SYSL_dialog ()
+    DIM ctx AS DIALOG_CTX, k AS LONG, hov AS INTEGER, nm AS STRING, oldDest AS LONG
+    DIM qa AS STRING, qaWas AS STRING, dirty AS INTEGER, hint AS STRING
+
+    SAFE_FREEIMAGE SYSL_BEFORE
+    SYSL_BEFORE = LAYERS_flatten&
+    SYSL_BEFORE_N = SYSE_clashes&(SYSL_BEFORE, SYSL_BEFORE_CELLS)
+    SYSL_compute
+
+    SYSL_LAST_RESULT = 0
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, SYSL_W, 400
+    SYSL_IS_OPEN = TRUE
+    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: SYSL_layout ctx, "": _DEST oldDest
+    IF SYSL_H <> ctx.h THEN
+        _FREEIMAGE ctx.imgHandle
+        ctx.h = SYSL_H
+        ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
+        DIALOG_fit_to_window ctx ' the new height: fit + centre again
+        oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
+    END IF
+
+    DO
+        DIALOG_poll_mouse ctx
+
+        ' ===== keys =====
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            SELECT CASE k
+                CASE 13: ctx.done = TRUE: ctx.result = TRUE
+                CASE 27: ctx.done = TRUE: ctx.result = FALSE
+            END SELECT
+        LOOP
+
+        ' ===== mouse =====
+        hov = EXPL_at%(ctx.mx, ctx.my)
+        nm = "": IF hov THEN nm = EXPL_CNM(hov)
+        IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
+        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO ctx.done = 0 THEN
+            ctx.justClicked = FALSE
+            IF EXPL_CDIS(hov) = 0 THEN
+                SELECT CASE nm
+                    CASE "L:CURRENT": IF SYSL_MODE <> 0 THEN SYSL_MODE = 0: dirty = TRUE
+                    CASE "L:EACH": IF SYSL_MODE <> 1 THEN SYSL_MODE = 1: dirty = TRUE
+                    CASE "D:NONE": IF SYSL_DITHER <> 0 THEN SYSL_DITHER = 0: dirty = TRUE
+                    CASE "D:ORDERED": IF SYSL_DITHER <> 1 THEN SYSL_DITHER = 1: dirty = TRUE
+                    CASE "OK": ctx.done = TRUE: ctx.result = TRUE
+                    CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                END SELECT
+            END IF
+        END IF
+        IF dirty THEN SYSL_compute: dirty = FALSE
+
+        hint = SYSL_hint$(nm)
+
+        ' ===== draw =====
+        DIALOG_draw_frame ctx, "MAKE LEGAL FOR " + SYSD_name$
+        _FONT ctx.fontH
+        SYSL_layout ctx, hint
+
+        ' --- QA (DOCK_DUMP): <dump>.legal ---
+        IF LEN(DOCK_DUMP_PATH) THEN
+            qa = SYSL_qa_lines$(ctx)
+            IF qa <> qaWas THEN SYSL_qa_write qa: qaWas = qa
+        END IF
+
+        DIALOG_blit ctx
+        _LIMIT CFG.FPS_DIALOG%
+    LOOP UNTIL ctx.done
+
+    IF ctx.result THEN SYSL_apply
+    SYSL_LAST_RESULT = _IIF(ctx.result, 1, 0)
+    SYSL_IS_OPEN = FALSE
+    IF LEN(DOCK_DUMP_PATH) THEN SYSL_qa_write SYSL_qa_lines$(ctx)
+
+    SYSL_free_work
+    SAFE_FREEIMAGE SYSL_BEFORE: SYSL_BEFORE = 0
+    SAFE_FREEIMAGE SYSL_AFTER: SYSL_AFTER = 0
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+END SUB
+
+''
+' One preview pane at (x, y), pw x ph: img scaled to fit (nearest), on the
+' dialog's list colour, its clash cells outlined.
+SUB SYSL_pane (img AS LONG, cells AS STRING, x AS INTEGER, y AS INTEGER, pw AS INTEGER, ph AS INTEGER)
+    DIM iw AS LONG, ih AS LONG, sc AS SINGLE, dw AS INTEGER, dh AS INTEGER, dx AS INTEGER, dy AS INTEGER
+    DIM cw AS INTEGER, chh AS INTEGER, cols AS LONG, i AS LONG, cx AS INTEGER, cy AS INTEGER, col AS _UNSIGNED LONG
+    LINE (x, y)-(x + pw - 1, y + ph - 1), THEME.DIALOG_list_bg~&, BF
+    IF img < -1 THEN
+        iw = _WIDTH(img): ih = _HEIGHT(img)
+        sc = _MIN(pw / iw, ph / ih)
+        IF sc >= 1 THEN sc = INT(sc) ' (whole steps when it grows: crisp pixels)
+        dw = _MAX(1, INT(iw * sc)): dh = _MAX(1, INT(ih * sc))
+        dx = x + (pw - dw) \ 2: dy = y + (ph - dh) \ 2
+        _PUTIMAGE (dx, dy)-(dx + dw - 1, dy + dh - 1), img
+        IF SYSE_cell_size%(cw, chh) _ANDALSO LEN(cells) THEN
+            cols = (iw + cw - 1) \ cw
+            col = THEME.PANEL_warning_fg~&
+            FOR i = 1 TO LEN(cells)
+                IF ASC(cells, i) THEN
+                    cx = dx + INT(((i - 1) MOD cols) * cw * sc): cy = dy + INT(((i - 1) \ cols) * chh * sc)
+                    LINE (cx, cy)-(_MIN(dx + dw - 1, cx + _MAX(1, INT(cw * sc)) - 1), _MIN(dy + dh - 1, cy + _MAX(1, INT(chh * sc)) - 1)), col, B
+                END IF
+            NEXT i
+        END IF
+    END IF
+    LINE (x - 1, y - 1)-(x + pw, y + ph), THEME.DIALOG_list_border~&, B
+END SUB
+
+''
+' Draw the dialog's controls (registering them: EXPL_CN ...) and set SYSL_H.
+SUB SYSL_layout (ctx AS DIALOG_CTX, hint AS STRING)
+    DIM x0 AS INTEGER, xr AS INTEGER, y AS INTEGER, pw AS INTEGER, ph AS INTEGER, t AS STRING, bw AS INTEGER, w AS INTEGER
+    DIM iw AS LONG, ih AS LONG, lx AS INTEGER
+    EXPL_CN = 0
+    x0 = EXPL_X0: xr = SYSL_W - EXPL_X0
+    y = THEME.DIALOG_title_height% + 6
+    COLOR THEME.DIALOG_label_fg~&
+    t = SYSL_WHY
+    IF LEN(t) = 0 THEN t = "EVERY CELL KEEPS THE RULES OF " + SYSD_name$ + ", WITH THE LEAST CHANGE YOU CAN SEE"
+    _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), UCASE$(t)
+    y = y + EXPL_HEAD + 8
+
+    ' --- BEFORE | AFTER ---
+    pw = (xr - x0 - 12) \ 2
+    ph = SYSL_PANE_H
+    IF SYSL_BEFORE < -1 THEN
+        iw = _WIDTH(SYSL_BEFORE): ih = _HEIGHT(SYSL_BEFORE)
+        ph = _MAX(80, _MIN(SYSL_PANE_H, INT(pw * ih / iw)))
+    END IF
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, y), "BEFORE"
+    _UPRINTSTRING (x0 + pw + 12, y), "AFTER"
+    y = y + 14
+    SYSL_PX(0) = x0: SYSL_PX(1) = x0 + pw + 12: SYSL_PY = y: SYSL_PW = pw: SYSL_PH = ph
+    SYSL_pane SYSL_BEFORE, SYSL_BEFORE_CELLS, x0, y, pw, ph
+    SYSL_pane SYSL_AFTER, SYSL_AFTER_CELLS, x0 + pw + 12, y, pw, ph
+    EXPL_reg "BEFORE", x0, y, pw, ph, FALSE
+    EXPL_reg "AFTER", x0 + pw + 12, y, pw, ph, FALSE
+    y = y + ph + 6
+    COLOR _IIF(SYSL_BEFORE_N > 0, THEME.PANEL_warning_fg~&, THEME.DIALOG_label_fg~&)
+    _UPRINTSTRING (x0, EXPL_ty%(y)), SYSL_cells_text$(SYSL_BEFORE_N)
+    COLOR _IIF(SYSL_AFTER_N > 0, THEME.PANEL_warning_fg~&, THEME.DIALOG_label_fg~&)
+    _UPRINTSTRING (x0 + pw + 12, EXPL_ty%(y)), SYSL_cells_text$(SYSL_AFTER_N) + " -" + STR$(SYSL_CHANGED) + " PIXEL" + _IIF(SYSL_CHANGED = 1, "", "S") + " CHANGE"
+    y = y + EXPL_ROW + 4
+
+    ' --- LAYERS / DITHER ---
+    LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
+    y = y + 8
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), "LAYERS"
+    lx = x0 + 70
+    w = EXPL_group%(ctx, "L:", lx, y, "CURRENT|EACH", "CURRENT LAYER|EACH LAYER", _IIF(SYSL_MODE = 0, "CURRENT", "EACH"), "")
+    lx = lx + w + 30
+    COLOR THEME.DIALOG_label_fg~&
+    _UPRINTSTRING (lx, EXPL_ty%(y)), "DITHER"
+    lx = lx + _UPRINTWIDTH("DITHER") + 10
+    lx = lx + EXPL_group%(ctx, "D:", lx, y, "NONE|ORDERED", "NONE|ORDERED", _IIF(SYSL_DITHER = 0, "NONE", "ORDERED"), "")
+    y = y + EXPL_ROW + 6
+
+    ' --- the hint + OK / CANCEL ---
+    LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
+    y = y + 6
+    COLOR THEME.DIALOG_toggle_fg~&
+    _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(hint)
+    y = y + EXPL_ROW
+    bw = EXPL_fit_w%("CANCEL", 72)
+    EXPL_button ctx, "CANCEL", xr - bw, y, bw, "CANCEL", FALSE
+    EXPL_button ctx, "OK", xr - bw * 2 - 6, y, bw, "OK", (SYSL_TN = 0)
+    SYSL_H = y + EXPL_ROW + 8
+END SUB
+
+FUNCTION SYSL_cells_text$ (n AS LONG)
+    IF n = 0 THEN
+        SYSL_cells_text$ = "NO CELL BREAKS THE RULES"
+    ELSE
+        SYSL_cells_text$ = _TRIM$(STR$(n)) + " CELL" + _IIF(n = 1, " BREAKS", "S BREAK") + " THE RULES"
+    END IF
+END FUNCTION
+
+FUNCTION SYSL_hint$ (nm AS STRING)
+    SELECT CASE nm
+        CASE "BEFORE": SYSL_hint$ = "THE PICTURE AS IT IS: THE CELLS THAT BREAK THE RULES ARE OUTLINED"
+        CASE "AFTER": SYSL_hint$ = "THE PICTURE MADE LEGAL"
+        CASE "L:CURRENT": SYSL_hint$ = "ONLY THE CURRENT LAYER CHANGES; WHAT IS BEHIND IT COUNTS AND STAYS"
+        CASE "L:EACH": SYSL_hint$ = "EVERY VISIBLE PIXEL LAYER, BOTTOM TO TOP, EACH COUNTING WHAT IS BEHIND IT"
+        CASE "D:NONE": SYSL_hint$ = "A COLOR THE PALETTE LACKS BECOMES ITS NEAREST"
+        CASE "D:ORDERED": SYSL_hint$ = "A COLOR THE PALETTE LACKS IS DITHERED (4 X 4) FIRST - FOR PHOTOS AND GRADIENTS"
+        CASE "OK": SYSL_hint$ = "CHANGE THE LAYERS (ONE UNDO) (ENTER)"
+        CASE "CANCEL": SYSL_hint$ = "LEAVE THE PICTURE AS IT IS (ESC)"
+        CASE ELSE
+            IF SYSL_TN = 0 THEN
+                SYSL_hint$ = "THE CURRENT LAYER IS NOT A PIXEL LAYER: PICK ONE, OR EACH LAYER"
+            ELSE
+                SYSL_hint$ = "PICK THE LAYERS AND THE DITHER, THEN OK"
+            END IF
+    END SELECT
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.legal -
+'   SLD open result mode dither before after changed targets
+'   SLC name x y w h                        (every control, viewport px, while open)
+FUNCTION SYSL_qa_lines$ (ctx AS DIALOG_CTX)
+    DIM r AS STRING, lf AS STRING, i AS INTEGER
+    lf = CHR$(10)
+    r = "SLD" + DOCK_n$(-(SYSL_IS_OPEN <> 0)) + DOCK_n$(SYSL_LAST_RESULT) + DOCK_n$(SYSL_MODE) + DOCK_n$(SYSL_DITHER)
+    r = r + DOCK_n$(SYSL_BEFORE_N) + DOCK_n$(SYSL_AFTER_N) + DOCK_n$(SYSL_CHANGED) + DOCK_n$(SYSL_TN) + lf
+    IF SYSL_IS_OPEN THEN
+        FOR i = 1 TO EXPL_CN
+            r = r + "SLC " + EXPL_CNM(i) + DOCK_n$(ctx.x + EXPL_CX(i)) + DOCK_n$(ctx.y + EXPL_CY(i)) + DOCK_n$(EXPL_CW(i)) + DOCK_n$(EXPL_CH(i)) + lf
+        NEXT i
+    END IF
+    SYSL_qa_lines$ = r
+END FUNCTION
+
+SUB SYSL_qa_write (txt AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".legal" FOR OUTPUT AS #f
+    PRINT #f, txt;
+    CLOSE #f
+END SUB
