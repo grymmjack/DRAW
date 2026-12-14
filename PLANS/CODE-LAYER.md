@@ -318,3 +318,12 @@ Simply populate the OUTPUT image as a rendered RGBA 32bit image on disk.
 - A small program compiles in ~2 s once qb64pe's libs are cached.
 - Shipped: `ASSETS/CODE/DRAW-LAYER.BI` (every var as `DRAW_<NAME>`, from the environment,
   falling back to COMMAND$ / 320 x 200 outside DRAW) and `ASSETS/CODE/NEW-CODE-LAYER.draw.bas`.
+
+### Next phase: the EFFECTS SDK (Rick, 2026-12-14)
+
+Code layers are the beginning of the Effects SDK. Next phase: a GUI form toolkit so a
+program can ask for more arguments; an effect is the same machinery, but DRAW passes the
+canvas (an INPUT image) in and expects an image back. So the CL job runner is generic
+from day one: source + vars + optional INPUT image + extra args -> OUTPUT image, and
+nothing in it assumes a layer beyond the caller that places the result. Samples that ship
+with DRAW: `SAMPLES/CODE-LAYERS/`.
