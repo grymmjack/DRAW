@@ -1169,3 +1169,129 @@ FUNCTION CLAY_cmd_filter% (act AS INTEGER)
     END SELECT
     CLAY_cmd_filter% = CLAY_refuse%(what)
 END FUNCTION
+
+' =============================================================================
+' .draw: the "drCd" chunk. The layer itself is saved as an image layer (an older
+' DRAW keeps its pixels); this chunk makes it a code layer again.
+'   MKL$(raw len) + _DEFLATE$(raw)
+'   raw = MKI$(version) + MKI$(n) + n x ( MKL$(historyId) + MKI$(state)
+'         + MKI$(embedTgl) + MKD$(ctime) + lp(hash) + lp(abs path)
+'         + lp(path relative to the .draw) + lp(source, "" = not embedded) + lp(error) )
+' =============================================================================
+
+''
+' target as a path relative to directory fromDir ("" when they share no root).
+FUNCTION CLAY_rel$ (target AS STRING, fromDir AS STRING)
+    DIM a AS STRING, b AS STRING, ta(0) AS STRING, fa(0) AS STRING, nt AS INTEGER, nf AS INTEGER
+    DIM i AS INTEGER, c AS INTEGER, r AS STRING, same AS INTEGER
+    a = CLAY_slashes$(target): b = CLAY_slashes$(fromDir)
+    IF RIGHT$(b, 1) = "/" THEN b = LEFT$(b, LEN(b) - 1)
+    nt = CLAY_split_path%(a, ta()): nf = CLAY_split_path%(b, fa())
+    DO WHILE c < nf _ANDALSO c < nt - 1
+        $IF WIN THEN
+            same = (LCASE$(ta(c + 1)) = LCASE$(fa(c + 1)))
+        $ELSE
+            same = (ta(c + 1) = fa(c + 1))
+        $END IF
+        IF NOT same THEN EXIT DO
+        c = c + 1
+    LOOP
+    IF c = 0 THEN EXIT FUNCTION
+    $IF WIN THEN
+        IF c = 1 _ANDALSO RIGHT$(ta(1), 1) = ":" THEN ' only the drive in common
+            IF nf > 1 THEN EXIT FUNCTION
+        END IF
+    $END IF
+    FOR i = c + 1 TO nf: r = r + ".." + PATHS_sep$: NEXT i
+    FOR i = c + 1 TO nt
+        r = r + ta(i)
+        IF i < nt THEN r = r + PATHS_sep$
+    NEXT i
+    CLAY_rel$ = r
+END FUNCTION
+
+FUNCTION CLAY_slashes$ (p AS STRING)
+    DIM s AS STRING, i AS LONG
+    s = p
+    FOR i = 1 TO LEN(s)
+        IF MID$(s, i, 1) = "\" THEN MID$(s, i, 1) = "/"
+    NEXT i
+    CLAY_slashes$ = s
+END FUNCTION
+
+FUNCTION CLAY_split_path% (p AS STRING, parts() AS STRING)
+    DIM n AS INTEGER, i AS LONG, j AS LONG
+    REDIM parts(0) AS STRING
+    i = 1
+    DO WHILE i <= LEN(p)
+        j = INSTR(i, p, "/")
+        IF j = 0 THEN j = LEN(p) + 1
+        IF j > i THEN n = n + 1: REDIM _PRESERVE parts(n) AS STRING: parts(n) = MID$(p, i, j - i)
+        i = j + 1
+    LOOP
+    CLAY_split_path% = n
+END FUNCTION
+
+''
+' The drCd chunk for the layers the .draw at drawPath holds ("" = no code layers).
+FUNCTION CLAY_chunk$ (drawPath AS STRING)
+    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, s AS STRING, src AS STRING, emb AS STRING
+    FOR i = 1 TO MAX_LAYERS
+        IF CLAY_is_code%(i) _ANDALSO DRW_saves%(i) THEN
+            k = CLAY_of%(i)
+            src = CLAY_read_file$(CLAY_PATH(k))
+            IF LEN(src) THEN CLAY_SRC(k) = src ' (what is embedded is what is on disk now)
+            emb = ""
+            IF CLAY_embed_on%(k) THEN emb = CLAY_SRC(k)
+            s = s + MKL$(CLAY(k).layerId) + MKI$(CLAY(k).state) + MKI$(CLAY(k).embedTgl) + MKD$(CLAY(k).ctime)
+            s = s + CLAY_lp$(CODEL_hash$(CLAY_SRC(k))) + CLAY_lp$(CLAY_PATH(k)) + CLAY_lp$(CLAY_rel$(CLAY_PATH(k), CLAY_dir$(CLAY_abs$(drawPath))))
+            s = s + CLAY_lp$(emb) + CLAY_lp$(CLAY_ERR(k))
+            n = n + 1
+        END IF
+    NEXT i
+    IF n = 0 THEN EXIT FUNCTION
+    s = MKI$(1) + MKI$(n) + s
+    CLAY_chunk$ = MKL$(LEN(s)) + _DEFLATE$(s, 9)
+END FUNCTION
+
+''
+' Loading: the layers named in drCd become code layers again. The source is the
+' saved path, else the path relative to the .draw, else the embedded copy (then
+' the path stays as saved: EDIT SOURCE writes it back out).
+SUB CLAY_read_chunk (blob AS STRING, drawPath AS STRING)
+    DIM s AS STRING, p AS LONG, n AS INTEGER, i AS INTEGER, id AS LONG, slot AS INTEGER, k AS INTEGER
+    DIM st AS INTEGER, tg AS INTEGER, ct AS DOUBLE, h AS STRING, ab AS STRING, rl AS STRING, emb AS STRING, er AS STRING
+    DIM pth AS STRING, src AS STRING
+    IF LEN(blob) < 8 THEN EXIT SUB
+    s = _INFLATE$(MID$(blob, 5), CVL(LEFT$(blob, 4)))
+    IF LEN(s) < 4 THEN EXIT SUB
+    IF CVI(MID$(s, 1, 2)) < 1 THEN EXIT SUB
+    n = CVI(MID$(s, 3, 2)): p = 5
+    FOR i = 1 TO n
+        IF p + 15 > LEN(s) THEN EXIT SUB
+        id = CVL(MID$(s, p, 4)): st = CVI(MID$(s, p + 4, 2)): tg = CVI(MID$(s, p + 6, 2)): ct = CVD(MID$(s, p + 8, 8))
+        p = p + 16
+        h = CLAY_lp_get$(s, p): ab = CLAY_lp_get$(s, p): rl = CLAY_lp_get$(s, p): emb = CLAY_lp_get$(s, p): er = CLAY_lp_get$(s, p)
+        slot = HISTORY_find_layer_slot_by_id%(id)
+        IF slot > 0 THEN
+            pth = ab
+            IF NOT _FILEEXISTS(pth) _ANDALSO LEN(rl) THEN
+                rl = CLAY_dir$(CLAY_abs$(drawPath)) + rl
+                IF _FILEEXISTS(rl) THEN
+                    pth = rl
+                ELSEIF NOT _DIREXISTS(CLAY_dir$(ab)) _ANDALSO _DIREXISTS(CLAY_dir$(rl)) THEN
+                    pth = rl ' (the folder moved with the .draw: EDIT SOURCE writes it back there)
+                END IF
+            END IF
+            src = CLAY_read_file$(pth)
+            IF LEN(src) = 0 THEN src = emb
+            k = CLAY_make%(slot, pth, src)
+            IF k THEN
+                CLAY(k).state = st: CLAY(k).embedTgl = tg: CLAY(k).ctime = ct
+                CLAY(k).srcHash = h
+                CLAY_ERR(k) = er
+                IF _FILEEXISTS(pth) THEN CLAY(k).stamp = gj_file_stamp&&(pth + CHR$(0))
+            END IF
+        END IF
+    NEXT i
+END SUB
