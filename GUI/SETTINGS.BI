@@ -96,6 +96,7 @@ DIM SHARED SETTINGS_QA_TM        AS STRING  ' QA: the TEXTMODE tab's values (SET
 DIM SHARED SETTINGS_QA_TMB       AS STRING  ' QA: its clickable boxes, content px (SETTMB key x y w h lines, made window px in the dump)
 DIM SHARED SETTINGS_QA_CLIPX     AS INTEGER ' QA: the content clip's origin in the window (SETPS box -> window px)
 DIM SHARED SETTINGS_QA_CLIPY     AS INTEGER
+DIM SHARED SETTINGS_QA_CLIPH     AS INTEGER ' QA: the content clip's height (SETCLIP: what scrolling shows)
 CONST SETTINGS_PSCALE_N = 26                ' Panel Scale's panels (SETTINGS_pscale! / SETTINGS_pscale_put)
 CONST SETTINGS_DD_PSCALE_ALL = 65           ' Panel Scale > SET ALL's dropdown id
 
