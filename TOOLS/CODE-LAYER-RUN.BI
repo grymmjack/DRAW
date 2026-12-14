@@ -97,6 +97,7 @@ DIM SHARED CLAY_TRUST_LIST AS STRING   ' LF + hash + LF ... (loaded once)
 DIM SHARED CLAY_TRUST_READ AS INTEGER
 DIM SHARED CLAY_FINISHING AS INTEGER ' CLAY_finish_all is waiting: no scheduled refreshes
 DIM SHARED CLAY_SIZE_W AS LONG, CLAY_SIZE_H AS LONG ' the canvas size the code layers last saw (0 = not yet)
+DIM SHARED CLAY_RENDERS AS LONG ' successful renders so far (the QA dump's CLAYJ)
 CLAY_DOC_TRUST = -1
 
 ' The layer row's code button (GUI/LAYERS.BM): CLAY_ST_* x 4 quarter turns (the

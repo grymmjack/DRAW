@@ -28,10 +28,15 @@ canvas in and hands an image back) - keep the runner generic: source + vars
   works in `<cache>/CODE/<md5>/`: compile (`qb64pe -w -x -m <args> src -o layer.run|.exe`)
   only when forced (the button / REFRESH CACHE) or the binary is missing, then run
   (`CFG.CODE_RUN_ARGS`, default `"@OUTPUT@" @DO_CW@ @DO_CH@`) with cwd = the source's folder.
-- `CLAY_job_launch`: `SHELL _DONTWAIT _HIDE` `sh -c '...'` (Windows `cmd /c`) that writes
-  `_pid`, the log and `_done` (exit code). `CLAY_tick` polls every 0.15 s, spins the
-  icon, kills after `CFG.CODE_TIMEOUT` (`pgrep -P` tree / `taskkill /T`). The whole
-  command is written beside its log (`_compile.cmd`, `_run.cmd`) - the QB64 log cuts long lines.
+- `CLAY_job_launch`: `SHELL _DONTWAIT _HIDE` `sh -c '...'` that writes `_pid`, the log and
+  `_done` (exit code); the whole command is written beside its log (`_compile.cmd`,
+  `_run.cmd`) - the QB64 log cuts long lines. `CLAY_tick` polls every 0.15 s, spins the
+  icon, kills after `CFG.CODE_TIMEOUT` (`pgrep -P` tree).
+  [Windows - written, not yet run there] `_compile.cmd` / `_run.cmd` ARE the job: a batch
+  file run by `cmd /c ""file""`, because a `cmd /c` one-liner expands `%ERRORLEVEL%` when
+  the line is read, before the program runs (AI/AI-JOB.BM still has that one-liner). No
+  `_pid`: `CLAY_job_kill` asks PowerShell for every process whose command line names the
+  job folder and `taskkill /T /F`s each.
 - The compiler ENVIRONMENT setting goes on the command (`CLAY_env_prefix$`), never into
   DRAW's own environment; the `DRAW_<VAR>` values are `ENVIRON`ed (they only ever add names).
 - `CLAY_job_done`: the PNG cleared-then-put at the layer's apron offset, cropped to the
@@ -65,6 +70,8 @@ canvas in and hands an image back) - keep the runner generic: source + vars
   Nothing wakes the render unless a layer is queued (idle CPU measured equal with and without).
 - **Directives vs Settings**: a file's directive beats Settings > CODE;
   `'$DRAW:OVERRIDES DENY` also locks the layer's own EMBED SOURCE toggle (greyed).
+- **Opening a `.DRAW.BAS` is not an undo step** (`CLAY_open_document%` clears the history
+  after adding the layer, like a TEXTMODE preset's layer); Import / drop / NEW CODE LAYER are.
 - **Document paths**: `CLAY_new_document` runs from `AB_new_document`, which every
   document-creation path calls (gotcha 15). Duplicate (single + group) copies the entry.
 - **UI text**: status `RENDERING CODE LAYER: name (file)...` / `CODE LAYER RENDERED: name` /
@@ -85,4 +92,8 @@ on the current layer (greyed otherwise).
 - Unit: `cd QA/unit && ~/git/qb64pe/qb64pe -m -w -x -o code-layer-unit.run code-layer-unit.bas && ./code-layer-unit.run`.
 - A sample through DRAW without a GUI session: `./DRAW.run SAMPLES/CODE-LAYERS/PLASMA.draw.bas --export /tmp/p.png`
   (under Xvfb; the export waits for the render).
-- GUI: `QA/tests/code-layer.sh`. Never run a test DRAW on the user's desktop - Xvfb, muted.
+- GUI: `QA/tests/code-layer.sh` (command line, button tooltip + click, refused stroke,
+  RASTERIZE + undo, a drop that does not compile, Ctrl+O / Import Image / Alt+O dialogs;
+  scratch `DRAW_DATA_DIR` so the trust list is never the user's). Dump lines (`CLAY_dump$`,
+  GUI/DOCK): `CLAYJ job renders trusted pending`, `CLAY slot state busy embedOn W H file|error`;
+  the TIP line carries the button's tooltip text (source 18). Never run a test DRAW on the user's desktop - Xvfb, muted.

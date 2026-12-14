@@ -604,21 +604,30 @@ END SUB
 ' Launch cmd (a sh / cmd script) async with its PID in _pid, its output in log
 ' and its exit code in _done when it ends.
 SUB CLAY_job_launch (script AS STRING, logName AS STRING)
-    DIM d AS STRING, cmd AS STRING
+    DIM d AS STRING, cmd AS STRING, cmdFile AS STRING
     d = CLAY_JOB_DIR
+    cmdFile = d + _IIF(logName = "_compile.log", "_compile.cmd", "_run.cmd")
     IF _FILEEXISTS(d + "_done") THEN KILL d + "_done"
     IF _FILEEXISTS(d + "_pid") THEN KILL d + "_pid"
     $IF WIN THEN
-        cmd = "cmd /c " + CHR$(34) + "cd /d " + CHR$(34) + CLAY_JOB_CWD + CHR$(34) + " & " + script + _
-              " < NUL > " + CHR$(34) + d + logName + CHR$(34) + " 2>&1 & echo %ERRORLEVEL% > " + CHR$(34) + d + "_done" + CHR$(34) + CHR$(34)
+        ' [Windows] a batch file, not a cmd /c one-liner: a one-liner expands
+        ' %ERRORLEVEL% when the line is read - before the program has run. No _pid:
+        ' CLAY_job_kill finds the job's processes by this folder in their command line.
+        DIM q AS STRING, crlf AS STRING
+        q = CHR$(34): crlf = CHR$(13) + CHR$(10)
+        cmd = "@echo off" + crlf + "cd /d " + q + CLAY_JOB_CWD + q + crlf + _
+              script + " < NUL > " + q + d + logName + q + " 2>&1" + crlf + _
+              "> " + q + d + "_done" + q + " echo %ERRORLEVEL%" + crlf
+        IF NOT CLAY_write_file%(cmdFile, cmd) THEN CLAY_job_fail "CANNOT WRITE " + cmdFile, "": EXIT SUB
+        cmd = "cmd /c " + q + q + cmdFile + q + q
     $ELSE
         cmd = "echo $$ > " + CLAY_shq$(d + "_pid") + "; cd " + CLAY_shq$(CLAY_JOB_CWD) + " && " + script + _
               " < /dev/null > " + CLAY_shq$(d + logName) + " 2>&1; echo $? > " + CLAY_shq$(d + "_done")
         cmd = "sh -c '" + AI_sh_sq$(cmd) + "'"
+        ' (the whole command beside its log: the log cuts long lines)
+        IF NOT CLAY_write_file%(cmdFile, cmd + CHR$(10)) THEN _LOGWARN "CLAY_job_launch: cannot write the command file in " + d
     $END IF
     _LOGINFO "CLAY_job_launch: " + cmd
-    ' (the whole command beside its log: the log cuts long lines)
-    IF NOT CLAY_write_file%(d + _IIF(logName = "_compile.log", "_compile.cmd", "_run.cmd"), cmd + CHR$(10)) THEN _LOGWARN "CLAY_job_launch: cannot write the command file in " + d
     CLAY_JOB.startT = TIMER
     CLAY_JOB.lastPoll = TIMER
     SHELL _DONTWAIT _HIDE cmd
@@ -733,6 +742,7 @@ SUB CLAY_job_done (img AS LONG)
     CLAY(k).state = CLAY_ST_OK
     CLAY(k).ctime = CLAY_unix_now~&
     CLAY_ERR(k) = ""
+    CLAY_RENDERS = CLAY_RENDERS + 1
     STATUS_flash "CODE LAYER RENDERED: " + RTRIM$(LAYERS(slot).label$)
 END SUB
 
@@ -757,12 +767,25 @@ END SUB
 ''
 ' Stop the running compile / program (its _pid, and its children).
 SUB CLAY_job_kill ()
-    DIM pidStr AS STRING
-    pidStr = _TRIM$(CLAY_read_file$(CLAY_JOB_DIR + "_pid"))
-    IF VAL(pidStr) <= 0 THEN EXIT SUB
     $IF WIN THEN
-        SHELL _DONTWAIT _HIDE "taskkill /PID " + pidStr + " /T /F"
+        ' [Windows] every process whose command line names this job's folder (its
+        ' batch file's cmd, qb64pe -o <dir>layer.exe, the program), each with its tree
+        DIM d AS STRING, i AS LONG
+        d = CLAY_JOB_DIR
+        DO: i = INSTR(d, "'"): IF i = 0 THEN EXIT DO
+            d = LEFT$(d, i - 1) + CHR$(1) + MID$(d, i + 1)
+        LOOP
+        DO: i = INSTR(d, CHR$(1)): IF i = 0 THEN EXIT DO
+            d = LEFT$(d, i - 1) + "''" + MID$(d, i + 1)
+        LOOP
+        IF LEN(d) = 0 THEN EXIT SUB
+        SHELL _DONTWAIT _HIDE "powershell -NoProfile -NonInteractive -Command " + CHR$(34) + _
+              "Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Contains('" + d + "') } | " + _
+              "ForEach-Object { taskkill /PID $_.ProcessId /T /F }" + CHR$(34)
     $ELSE
+        DIM pidStr AS STRING
+        pidStr = _TRIM$(CLAY_read_file$(CLAY_JOB_DIR + "_pid"))
+        IF VAL(pidStr) <= 0 THEN EXIT SUB
         SHELL _DONTWAIT _HIDE "sh -c 'for c in $(pgrep -P " + pidStr + " 2>/dev/null); do " + _
               "for g in $(pgrep -P $c 2>/dev/null); do kill -TERM $g 2>/dev/null; done; " + _
               "kill -TERM $c 2>/dev/null; done; kill -TERM " + pidStr + " 2>/dev/null'"
@@ -853,6 +876,7 @@ FUNCTION CLAY_open_document% (path AS STRING)
     w = _MIN(w, 16384): h = _MIN(h, 16384)
     DRW_create_canvas_at_size CINT(w), CINT(h)
     IF CLAY_add_layer%(p) = 0 THEN EXIT FUNCTION
+    HISTORY_clear ' (the document starts with its code layer: not an undo step - like a TEXTMODE preset's layer)
     CLAY_open_document% = -1
 END FUNCTION
 
@@ -1579,3 +1603,22 @@ SUB CLAY_finish_all ()
     LOOP
     CLAY_FINISHING = 0
 END SUB
+
+''
+' QA dump lines (GUI/DOCK DOCK_dump_state$):
+'   CLAYJ job renders trusted pending   (job = CLAY_JS_*, renders = successful renders so far)
+'   CLAY slot state busy embedOn W H file|error   (one per code layer, by layer slot)
+FUNCTION CLAY_dump$ ()
+    DIM i AS INTEGER, k AS INTEGER, s AS STRING, lf AS STRING
+    lf = CHR$(10)
+    s = "CLAYJ" + STR$(CLAY_JOB.state) + STR$(CLAY_RENDERS) + STR$(ABS(CLAY_DOC_TRUST <> 0)) + STR$(CLAY_LOADED_PENDING) + lf
+    FOR i = 1 TO MAX_LAYERS
+        k = CLAY_of%(i)
+        IF k THEN
+            s = s + "CLAY" + STR$(i) + STR$(CLAY(k).state) + STR$(ABS(CLAY_busy%(k) <> 0)) + STR$(ABS(CLAY_embed_on%(k) <> 0))
+            s = s + STR$(_WIDTH(LAYERS(i).imgHandle&)) + STR$(_HEIGHT(LAYERS(i).imgHandle&))
+            s = s + " " + CLAY_file_name$(CLAY_PATH(k)) + "|" + CLAY_ERR(k) + lf
+        END IF
+    NEXT i
+    CLAY_dump$ = s
+END FUNCTION
