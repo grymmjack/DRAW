@@ -29,7 +29,6 @@ CONST CLAY_ACT_REFRESH   = 2942 ' REFRESH CACHE (recompile + run)
 CONST CLAY_ACT_EMBED     = 2943 ' [x] EMBED SOURCE
 CONST CLAY_ACT_LOG       = 2944 ' SHOW COMPILE LOG
 CONST CLAY_ACT_RASTERIZE = 2945 ' RASTERIZE (a plain image layer)
-CONST CLAY_ACT_BUTTON    = 2946 ' the layer row's code button (refresh the clicked layer)
 
 TYPE CLAY_OBJ
     layerId   AS LONG          ' the code layer's historyId (0 = entry free)
@@ -87,3 +86,8 @@ DIM SHARED CLAY_JOB_OUT AS STRING  ' the PNG the program writes
 DIM SHARED CLAY_JOB_CWD AS STRING  ' the program runs here (the source's folder)
 DIM SHARED CLAY_JOB_HASH AS STRING
 DIM SHARED CLAY_QB64PE_FOUND AS STRING ' CLAY_qb64pe$'s last answer ("" = look again)
+
+' The layer row's code button (GUI/LAYERS.BM): CLAY_ST_* x 4 quarter turns (the
+' busy button turns a quarter every CLAY_POLL). Loaded with the panel's icons.
+DIM SHARED CLAY_ICON(0 TO 2, 0 TO 3) AS LONG
+CONST CLAY_BTN_RIGHT = 19 ' the button's right edge: panelW - this (the group's no-paint badge's spot)

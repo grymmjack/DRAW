@@ -26,6 +26,7 @@ CONST TOOLTIP_SRC_PEN_PANEL      = 14 ' Pen Control panel control: what it does 
 CONST TOOLTIP_SRC_SEL_BAR        = 15 ' Selection Bar control: what it is + how it behaves (SELBAR_tip$)
 CONST TOOLTIP_SRC_LAYER_EYE      = 16 ' a layer row's eye: HIDE / SHOW THIS LAYER (its state now)
 CONST TOOLTIP_SRC_LAYER_LOCK     = 17 ' a layer row's alpha lock: ENABLE / DISABLE ALPHA LOCK
+CONST TOOLTIP_SRC_LAYER_CODE     = 18 ' a code layer's button: its state / first error + what a click does (TOOLS/CODE-LAYER-RUN)
 
 ' Readability cap on tooltip line length, in CHARACTERS (converted to pixels through
 ' the current font, so it scales correctly whether the tooltip uses the fixed 8px

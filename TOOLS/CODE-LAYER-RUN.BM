@@ -820,3 +820,127 @@ FUNCTION CLAY_open_document% (path AS STRING)
     IF CLAY_add_layer%(p) = 0 THEN EXIT FUNCTION
     CLAY_open_document% = -1
 END FUNCTION
+
+' =============================================================================
+' THE LAYER ROW'S BUTTON
+' =============================================================================
+
+''
+' A copy of img turned q quarter turns clockwise.
+FUNCTION CLAY_rot_image& (img AS LONG, q AS INTEGER)
+    DIM w AS LONG, h AS LONG, o AS LONG, x AS LONG, y AS LONG, c AS _UNSIGNED LONG
+    DIM oldS AS LONG, oldD AS LONG
+    IF img >= -1 THEN EXIT FUNCTION
+    w = _WIDTH(img): h = _HEIGHT(img)
+    IF q AND 1 THEN o = _NEWIMAGE(h, w, 32) ELSE o = _NEWIMAGE(w, h, 32)
+    oldS = _SOURCE: oldD = _DEST
+    _SOURCE img: _DEST o
+    _DONTBLEND o
+    FOR y = 0 TO h - 1
+        FOR x = 0 TO w - 1
+            c = POINT(x, y)
+            SELECT CASE q AND 3
+                CASE 0: PSET (x, y), c
+                CASE 1: PSET (h - 1 - y, x), c
+                CASE 2: PSET (w - 1 - x, h - 1 - y), c
+                CASE 3: PSET (y, w - 1 - x), c
+            END SELECT
+        NEXT x
+    NEXT y
+    _BLEND o
+    _SOURCE oldS: _DEST oldD
+    CLAY_rot_image& = o
+END FUNCTION
+
+''
+' Load the three button pictures (the theme's, else DEFAULT's) and their turns.
+SUB CLAY_load_icons (themeDir AS STRING)
+    DIM s AS INTEGER, q AS INTEGER, nm AS STRING, f AS STRING, baseImg AS LONG
+    CLAY_free_icons
+    FOR s = 0 TO 2
+        SELECT CASE s
+            CASE CLAY_ST_NOCACHE: nm = "layer-code-nocache.png"
+            CASE CLAY_ST_OK: nm = "layer-code-refresh.png"
+            CASE ELSE: nm = "layer-code-error.png"
+        END SELECT
+        f = themeDir + "IMAGES/LAYERS/" + nm
+        IF NOT _FILEEXISTS(f) THEN f = "ASSETS/THEMES/DEFAULT/IMAGES/LAYERS/" + nm
+        baseImg = 0
+        IF _FILEEXISTS(f) THEN baseImg = _LOADIMAGE(f, 32)
+        IF baseImg < -1 THEN
+            CLAY_ICON(s, 0) = baseImg
+            FOR q = 1 TO 3: CLAY_ICON(s, q) = CLAY_rot_image&(baseImg, q): NEXT q
+        END IF
+    NEXT s
+END SUB
+
+SUB CLAY_free_icons ()
+    DIM s AS INTEGER, q AS INTEGER
+    FOR s = 0 TO 2
+        FOR q = 0 TO 3
+            IF CLAY_ICON(s, q) < -1 THEN _FREEIMAGE CLAY_ICON(s, q)
+            CLAY_ICON(s, q) = 0
+        NEXT q
+    NEXT s
+END SUB
+
+''
+' Draw slot's code button on dest with its box's top left at (x, y) (8 x 9):
+' its state's picture, turning while it is busy.
+SUB CLAY_draw_button (slot AS INTEGER, dest AS LONG, x AS INTEGER, y AS INTEGER)
+    DIM k AS INTEGER, s AS INTEGER, q AS INTEGER, ic AS LONG, w AS INTEGER, h AS INTEGER
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    s = CLAY(k).state
+    IF s < 0 _ORELSE s > 2 THEN s = CLAY_ST_NOCACHE
+    IF CLAY_busy%(k) THEN q = CLAY_JOB.spin
+    ic = CLAY_ICON(s, q)
+    IF ic >= -1 THEN
+        LINE (x, y)-(x + 7, y + 8), _RGB32(255, 160, 0), B ' (no picture: a box)
+        EXIT SUB
+    END IF
+    w = _WIDTH(ic): h = _HEIGHT(ic)
+    ' turned 9 x 8 pictures keep the 8 x 9 box's centre
+    _PUTIMAGE (x + (8 - w) \ 2, y + (9 - h) \ 2), ic, dest
+END SUB
+
+''
+' TRUE when (localX, rowY) - un-indented panel x, y within the row's 20 px line -
+' is on a code layer's button.
+FUNCTION CLAY_button_hit% (slot AS INTEGER, localX AS INTEGER, rowY AS INTEGER, panelW AS INTEGER)
+    IF panelW < 80 _ORELSE NOT CLAY_is_code%(slot) THEN EXIT FUNCTION
+    IF localX < panelW - CLAY_BTN_RIGHT - 9 _ORELSE localX > panelW - CLAY_BTN_RIGHT THEN EXIT FUNCTION
+    IF rowY < 10 _ORELSE rowY > 20 THEN EXIT FUNCTION
+    CLAY_button_hit% = -1
+END FUNCTION
+
+''
+' The button's tooltip (two lines, LF between).
+FUNCTION CLAY_button_tip$ (slot AS INTEGER)
+    DIM k AS INTEGER, f AS STRING
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT FUNCTION
+    f = CLAY_file_name$(CLAY_PATH(k))
+    IF CLAY_busy%(k) THEN
+        CLAY_button_tip$ = "Code layer: rendering " + f + "..." + CHR$(10) + "Click: start over (recompile + render)"
+    ELSEIF CLAY(k).state = CLAY_ST_ERROR THEN
+        CLAY_button_tip$ = "Code layer failed: " + CLAY_ERR(k) + CHR$(10) + "Click: recompile + render " + f
+    ELSEIF CLAY(k).state = CLAY_ST_OK THEN
+        CLAY_button_tip$ = "Code layer: " + f + CHR$(10) + "Click: recompile + refresh the cache"
+    ELSE
+        CLAY_button_tip$ = "Code layer: no cache yet (" + f + ")" + CHR$(10) + "Click: compile + render"
+    END IF
+END FUNCTION
+
+''
+' The button clicked: whatever its state, recompile + refresh (PLANS/CODE-LAYER.md).
+' A job already running for this layer is stopped and started over.
+SUB CLAY_button_click (slot AS INTEGER)
+    IF NOT CLAY_is_code%(slot) THEN EXIT SUB
+    IF CLAY_JOB.state <> CLAY_JS_IDLE _ANDALSO CLAY_JOB.layerId = LAYERS(slot).historyId& THEN
+        CLAY_job_kill
+        CLAY_JOB.state = CLAY_JS_IDLE
+    END IF
+    CLAY_refresh slot, -1
+    SOUND_play SND_LAYER_OP
+END SUB
