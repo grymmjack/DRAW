@@ -481,6 +481,7 @@ SUB CLAY_tick ()
         FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
         IF CLAY_LOADED_PENDING = 0 THEN CLAY_load_check
     END IF
+    CLAY_schedule
     IF CLAY_JOB.state = CLAY_JS_IDLE THEN
         FOR i = 1 TO CLAY_N
             IF CLAY(i).layerId <> 0 _ANDALSO CLAY(i).queued THEN
@@ -1417,6 +1418,51 @@ SUB CLAY_load_check ()
             IF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
                 s = CLAY_src_now$(i)
                 IF CLAY(i).state <> CLAY_ST_OK _ORELSE CODEL_hash$(s) <> CLAY(i).srcHash THEN CLAY_refresh slot, 0
+            END IF
+        END IF
+    NEXT i
+END SUB
+
+' =============================================================================
+' REFRESH SCHEDULING (CLAY_tick, about once a second): AUTO re-renders a code
+' layer when its source file changes, EVERY n s re-runs it, MANUAL only on a
+' click. A file's '$DRAW:REFRESH beats Settings > CODE. Nothing here wakes the
+' render unless a layer is queued (an idle DRAW stays idle).
+' =============================================================================
+SUB CLAY_schedule ()
+    STATIC lastT AS DOUBLE
+    DIM i AS INTEGER, slot AS INTEGER, d AS CODEL_DIRECTIVES, mode AS INTEGER, secs AS LONG
+    DIM st AS _INTEGER64, s AS STRING
+    IF CLAY_N = 0 THEN EXIT SUB
+    IF CLAY_since#(lastT) < 1 THEN EXIT SUB
+    lastT = TIMER
+    FOR i = 1 TO CLAY_N
+        IF CLAY(i).layerId <> 0 _ANDALSO NOT CLAY_busy%(i) THEN
+            slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
+            IF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
+                CLAY_directives i, d
+                IF d.refreshSet THEN
+                    mode = d.refresh: secs = d.refreshSecs
+                ELSE
+                    mode = CFG.CODE_REFRESH%: secs = CFG.CODE_REFRESH_SECS%
+                END IF
+                IF secs < 1 THEN secs = 1
+                SELECT CASE mode
+                    CASE CODEL_RF_AUTO
+                        st = gj_file_stamp&&(CLAY_PATH(i) + CHR$(0))
+                        IF st <> 0 _ANDALSO st <> CLAY(i).stamp THEN
+                            CLAY(i).stamp = st
+                            s = CLAY_read_file$(CLAY_PATH(i))
+                            ' (touched but the same source: nothing to do)
+                            IF LEN(s) _ANDALSO (CODEL_hash$(s) <> CLAY(i).srcHash _ORELSE CLAY(i).state <> CLAY_ST_OK) THEN
+                                IF CLAY_may_run%(i) THEN CLAY_refresh slot, 0
+                            END IF
+                        END IF
+                    CASE CODEL_RF_EVERY
+                        IF LAYERS(slot).visible% _ANDALSO CLAY_since#(CLAY(i).lastRun) >= secs THEN
+                            IF CLAY_may_run%(i) THEN CLAY_refresh slot, 0
+                        END IF
+                END SELECT
             END IF
         END IF
     NEXT i

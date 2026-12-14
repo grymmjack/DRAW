@@ -698,7 +698,7 @@ TYPE DRAW_CONFIG
     TEXTMODE_PANEL_OPEN             AS STRING         ' its open sections: GRID,COLORS,KEYS,BLOCK,TAKE,FILE (comma joined; NONE = all closed)
     ' CODE LAYERS (Settings > CODE, TOOLS/CODE-LAYER-RUN; PLANS/CODE-LAYER.md)
     CODE_REFRESH                    AS INTEGER        ' cache refresh: 0 MANUAL, CODEL_RF_AUTO (file modified), CODEL_RF_EVERY (every n s)
-    CODE_REFRESH_SECS               AS INTEGER        ' ... EVERY n seconds (1-86400)
+    CODE_REFRESH_SECS               AS INTEGER        ' ... EVERY n seconds (1-32767)
     CODE_EMBED                      AS INTEGER        ' source embedding: CODEL_EM_MANUAL or CODEL_EM_AUTO
     CODE_EMBED_SIZE                 AS INTEGER        ' ... AUTO only while the source is under CODE_EMBED_KB
     CODE_EMBED_KB                   AS LONG           ' ... that size, KB
