@@ -210,7 +210,7 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     letter starts a new run. The TheDraw Fonts dialog opens on the face in use
     (`TDFB_LAST_FACE`).
   - A font / 9PX change resizes the cells: `TM_grids_follow` gives the character grid the new
-    cell (`CHARMAP_char_grid_update_size` reads the edited TEXTMODE layer's cell) and DRAW's
+    cell (`CHARMAP_char_grid_update_size` reads the edited TEXTMODE layer's cell, else the current layer's (`TM_io_slot%`), else with TEXTMODE on and no layer `TMS.nineCol` makes an 8 wide font 9; `CHARMAP_char_grid_follow` in LOOP_start re-sizes it when the current layer / its cells change - Rick 2026-12-14 "rendering at 8px even when 9px is on", test `textmode-chargrid-9px.sh`) and DRAW's
     grid too while it matched the old cell. Alt+E erases a block (`TM_block_clear`).
   - A PETSCII layer: typed ASCII becomes screen codes (`TM_ascii_sc%`).
   - F-keys and the char map type the raw code (`TM_put_char`).

@@ -2276,14 +2276,21 @@ END SUB
 '
 SUB CHARMAP_char_grid_update_size ()
     DIM fIdx AS INTEGER
-    DIM gw   AS INTEGER, gh AS INTEGER
+    DIM gw   AS INTEGER, gh AS INTEGER, cgTm AS INTEGER
 
     'TEXT_BAR_ensure_char_mode_safe_font ' REMOVED: let user keep their chosen font
     fIdx% = TEXT_BAR.selectedFontIdx%
 
+    ' The TEXTMODE layer being edited, else the current layer when it is one:
+    ' its cells are the grid (its own font, 9PX), whatever the Text bar's font
+    ' measures - not only while the Text tool edits it (Rick 2026-12-14: "the
+    ' character grid is rendering at 8px even when 9px is on")
+    IF TEXT_BAR.editingLayerIdx% >= 1 _ANDALSO TEXT_BAR.editingLayerIdx% <= LAYER_COUNT% THEN cgTm% = LAYERS(TEXT_BAR.editingLayerIdx%).textDataIdx%
+    IF TM_ok%(cgTm%) = 0 THEN cgTm% = TM_io_slot%
+
     ' A TheDraw face's "glyph size" is a whole multi-cell letter (up to 152x176),
     ' which is meaningless as a character-grid cell — leave the grid alone.
-    IF fIdx% >= 0 _ANDALSO fIdx% < FONT_LIST_COUNT% THEN
+    IF fIdx% >= 0 _ANDALSO fIdx% < FONT_LIST_COUNT% _ANDALSO TM_ok%(cgTm%) = 0 THEN
         IF FONT_LIST(fIdx%).isTdfFont THEN EXIT SUB
     END IF
 
@@ -2340,12 +2347,10 @@ SUB CHARMAP_char_grid_update_size ()
     ' Config overrides auto-detect
     IF CFG.CHAR_GRID_WIDTH% > 0 THEN gw% = CFG.CHAR_GRID_WIDTH%
     IF CFG.CHAR_GRID_HEIGHT% > 0 THEN gh% = CFG.CHAR_GRID_HEIGHT%
-    ' A TEXTMODE layer being edited: its cells are the grid (its own font,
-    ' 9PX), whatever the Text bar's font measures
-    IF TEXT_BAR.editingLayerIdx% >= 1 _ANDALSO TEXT_BAR.editingLayerIdx% <= LAYER_COUNT% THEN
-        DIM cgTm AS INTEGER
-        cgTm% = LAYERS(TEXT_BAR.editingLayerIdx%).textDataIdx%
-        IF TM_ok%(cgTm%) THEN gw% = TM(cgTm%).cellW: gh% = TM(cgTm%).cellH
+    IF TM_ok%(cgTm%) THEN
+        gw% = TM(cgTm%).cellW: gh% = TM(cgTm%).cellH
+    ELSEIF TMS.want _ANDALSO TMS.nineCol _ANDALSO TMS.kind <> TM_KIND_PETSCII _ANDALSO gw% = 8 THEN
+        gw% = 9 ' (TEXTMODE on, no layer yet: the next one's 9 px cells)
     END IF
     IF gw% < 1 THEN gw% = 8
     IF gh% < 1 THEN gh% = 8
@@ -2425,6 +2430,30 @@ SUB CHARMAP_char_grid_draw ()
     _DEST oldDest&
 END SUB
 
+
+''
+' The current layer is a TEXTMODE layer whose cells are not the character
+' grid's (a layer picked, a file opened, 9PX turned on there): the grid takes
+' them. Called from LOOP_start while the grid shows.
+SUB CHARMAP_char_grid_follow
+    STATIC lastSig AS STRING
+    DIM s AS INTEGER, sig AS STRING, ow AS INTEGER, oh AS INTEGER
+    s = TM_io_slot%
+    ' (what the grid's size comes from: the layer's cells, else TEXTMODE's next
+    ' layer and the Text bar's font - worked out again only when it changes)
+    IF s THEN
+        sig = "L" + STR$(s) + STR$(TM(s).cellW) + STR$(TM(s).cellH)
+    ELSE
+        sig = "N" + STR$(TMS.want) + STR$(TMS.nineCol) + STR$(TMS.kind) + STR$(TEXT_BAR.selectedFontIdx%)
+    END IF
+    IF sig = lastSig THEN EXIT SUB
+    lastSig = sig
+    ow = CHARMAP.charGridW%: oh = CHARMAP.charGridH%
+    CHARMAP_char_grid_update_size
+    IF CHARMAP.charGridW% = ow _ANDALSO CHARMAP.charGridH% = oh THEN EXIT SUB
+    CHARMAP_char_grid_draw
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
 
 ''
 ' Toggle character grid visibility on canvas.

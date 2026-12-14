@@ -1120,6 +1120,7 @@ SUB LOOP_start ()
     TM_stack_follow
     ' a document opened on a TEXTMODE layer: the TEXTMODE workspace (GUI/WORKSPACE-APPLY)
     IF WS_DOC_OPENED THEN WS_after_open
+    IF CHARMAP.charGridShow% THEN CHARMAP_char_grid_follow ' (the grid takes a TEXTMODE layer's cells: 9PX)
     ' a stroke on a TEXTMODE layer is over: its grid drawn true again (TOOLS/TEXTMODE-HB)
     IF TM_KEY_SLOT _ANDALSO MOUSE.B1% = 0 _ANDALSO MOUSE.B2% = 0 THEN TM_stroke_unkey
 END SUB
