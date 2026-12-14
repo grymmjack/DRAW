@@ -7,7 +7,8 @@
 #     codes 16 x 16 (CMPET), with the footer's CHARSET + BRUSH
 #   2 F-keys: PETSCII's own sets, laid out like ANSI's - set 1 F1 = $70 (box corner),
 #     F5 = $40 (line); Alt+F6 = set 6, F1 = $5C (light shade), F4 = $A0 (block)
-#   3 a click on a code types it at the cursor (TMC) and makes it the brush
+#   3 a click on a code types it at the cursor (TMC) and makes it the brush;
+#     the picked code is drawn big under the footer (CMZ, Rick 2026-12-13)
 #   4 a right-click only picks it as the brush (nothing typed)
 #   5 the brush tool, dragged along a row, paints that character in each cell
 #   6 BRUSH (footer) off: the same drag paints half-blocks again
@@ -83,6 +84,8 @@ code_xy 81; click "$CX" "$CY"; settle 0.6 "click \$51"; tmc
 # 4 a right-click only picks it
 code_xy 83; right_click "$CX" "$CY"; settle 0.6 "right-click \$53"; tmc
 [[ "$C_CODE $P_SEL $P_BRUSH" == "81 83 83" ]] && pass "a right-click on \$53 only picked it (nothing typed)" || fail "right-click \$53: TMC $C_CODE sel $P_SEL brush $P_BRUSH"
+read -r _ Z_CODE _ Z_Y Z_K _ <<< "$(grep -m1 '^CMZ ' "$DK_DUMP")"
+[[ "$Z_CODE" == 83 && "${Z_K:-0}" -ge 2 && "${Z_Y:-0}" -gt "$P_BRY" ]] && pass "the picked \$53 drawn big under the footer (x$Z_K)" || fail "zoom: CMZ [$(grep -m1 '^CMZ ' "$DK_DUMP")] BRUSH row y $P_BRY"
 screenshot "charmap-petscii-picked"
 
 # 5 the brush paints the character (Esc ends the Text tool's edit; the map stays PETSCII)

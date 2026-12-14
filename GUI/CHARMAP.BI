@@ -145,5 +145,12 @@ DIM SHARED CMP_SEL AS INTEGER, CMP_HOV AS INTEGER
 DIM SHARED CMP_GX AS INTEGER, CMP_GY AS INTEGER, CMP_CW AS INTEGER, CMP_CH AS INTEGER
 DIM SHARED CMP_SX AS INTEGER, CMP_SY AS INTEGER, CMP_SW AS INTEGER, CMP_SH AS INTEGER, CMP_SN AS INTEGER
 DIM SHARED CMP_FY AS INTEGER, CMP_CSX1 AS INTEGER, CMP_CSX2 AS INTEGER, CMP_BRX2 AS INTEGER
+' On a TEXTMODE layer, the character hovered (else picked) drawn big under the
+' map (Rick 2026-12-13: "a bigger zoomed in version of the character under
+' here ... for all textmodes"): the ANSI / ASCII view gives it a strip above the
+' page bar at most CHARMAP_ZOOM_MAX_H tall (CHARMAP_zoom_h%), the PETSCII view
+' the room under its footer. The last drawn: code (-1 none), top left, scale (0 = none).
+CONST CHARMAP_ZOOM_MAX_H = 128
+DIM SHARED CMZ_CODE AS INTEGER, CMZ_X AS INTEGER, CMZ_Y AS INTEGER, CMZ_K AS INTEGER
 DIM SHARED CMP_CSY AS INTEGER, CMP_BRY AS INTEGER, CMP_FROWS AS INTEGER ' the footer: CHARSET's row, BRUSH's, its rows (2, 3 when C: and CHARSET do not fit one)
 CMP_SEL = -1: CMP_HOV = -1

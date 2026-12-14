@@ -447,7 +447,7 @@ SUB CHARMAP_view (vl AS INTEGER, vt AS INTEGER, vr AS INTEGER, vb AS INTEGER)
     vr = CHARMAP.panelX2% - 3 - CHARMAP_scroll_w%
     IF vr > vl + gw - 1 THEN vr = vl + gw - 1
     IF vr < vl THEN vr = vl
-    vb = CHARMAP.panelY2% - 1 - CHARMAP_PAGE_INDICATOR_H
+    vb = CHARMAP.panelY2% - 1 - CHARMAP_PAGE_INDICATOR_H - CHARMAP_zoom_h% ' (a TEXTMODE layer's zoomed character)
     IF gw > vr - vl + 1 THEN vb = vb - CHARMAP_scroll_w% - 1 ' (the horizontal scrollbar)
     IF vb < vt THEN vb = vt
 END SUB
@@ -463,7 +463,7 @@ END FUNCTION
 
 FUNCTION CHARMAP_full_h% (uw AS INTEGER)
     DIM h AS INTEGER
-    h = CHARMAP_grid_h% + CHARMAP_PAGE_INDICATOR_H + 3
+    h = CHARMAP_grid_h% + CHARMAP_PAGE_INDICATOR_H + 3 + CHARMAP_zoom_h%
     IF CHARMAP_grid_w% > uw - 5 - CHARMAP_scroll_w% THEN h = h + CHARMAP_scroll_w% + 1
     CHARMAP_full_h% = h
 END FUNCTION
@@ -2188,6 +2188,8 @@ SUB CHARMAP_render ()
     DIM modeLabel     AS STRING
     DIM modeBg        AS _UNSIGNED LONG
 
+    CHARMAP_zoom_draw ' (a TEXTMODE layer: the character big, above the page bar)
+
     navBarH% = CHARMAP_PAGE_INDICATOR_H
     navBarY% = CHARMAP.panelY2% - navBarH% + 1
 
@@ -3009,7 +3011,75 @@ SUB CHARMAP_pet_render ()
         NEXT i
     END IF
     _FONT prevFont
+    ' the character hovered (else picked), big in the room under the footer
+    CMZ_K = 0: CMZ_CODE = -1
+    i = CMP_SEL: IF CMP_HOV >= 0 _ANDALSO CMP_HOV <= 255 THEN i = CMP_HOV
+    y = CMP_BRY + 12 + 6
+    k = _MIN((16 * CMP_CW + 15) \ CMP_GW, (CHARMAP.panelY2% - 3 - y + 1) \ CMP_GH)
+    IF i >= 0 _ANDALSO i <= 255 _ANDALSO k >= 2 _ANDALSO CMP_SHEET < -1 THEN
+        x = CMP_GX + (16 * CMP_CW + 15 - k * CMP_GW) \ 2
+        sx = (i MOD 16) * CMP_GW: sy = (i \ 16) * CMP_GH
+        LINE (x - 1, y - 1)-(x + k * CMP_GW, y + k * CMP_GH), THEME.CHARMAP_GRID_FG~&, B
+        _PUTIMAGE (x, y)-(x + k * CMP_GW - 1, y + k * CMP_GH - 1), CMP_SHEET, , (sx, sy)-(sx + CMP_GW - 1, sy + CMP_GH - 1)
+        CMZ_CODE = i: CMZ_X = x: CMZ_Y = y: CMZ_K = k
+    END IF
 END SUB
+
+''
+' The ANSI / ASCII view's zoom strip height (its units; 0 = none): a TEXTMODE
+' layer current and the panel wide enough for the glyph at 2x or more.
+FUNCTION CHARMAP_zoom_h% ()
+    DIM s AS INTEGER, a AS INTEGER, k AS INTEGER
+    s = TM_io_slot%
+    IF s = 0 THEN EXIT FUNCTION
+    a = TM_atlas%(TM_font_idx%(s))
+    IF a = 0 THEN EXIT FUNCTION
+    k = _MIN((CHARMAP.panelX2% - CHARMAP.panelX1% + 1 - 8) \ TM_ATLAS_W(a), CHARMAP_ZOOM_MAX_H \ TM_ATLAS_H(a))
+    IF k >= 2 THEN CHARMAP_zoom_h% = k * TM_ATLAS_H(a) + 6
+END FUNCTION
+
+''
+' The ANSI / ASCII view's zoom strip (above the page bar): the character
+' hovered, else picked, in the layer's FG / BG (a transparent BG: black).
+SUB CHARMAP_zoom_draw ()
+    DIM zh AS INTEGER, s AS INTEGER, a AS INTEGER, gw AS INTEGER, gh AS INTEGER, k AS INTEGER
+    DIM idx AS INTEGER, code AS INTEGER, x0 AS INTEGER, y0 AS INTEGER, top AS INTEGER, bot AS INTEGER
+    DIM px AS INTEGER, py AS INTEGER, n AS LONG, b AS LONG, fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG
+    CMZ_K = 0: CMZ_CODE = -1
+    zh = CHARMAP_zoom_h%
+    IF zh = 0 THEN EXIT SUB
+    s = TM_io_slot%: a = TM_atlas%(TM_font_idx%(s))
+    gw = TM_ATLAS_W(a): gh = TM_ATLAS_H(a): k = (zh - 6) \ gh
+    bot = CHARMAP.panelY2% - CHARMAP_PAGE_INDICATOR_H: top = bot - zh + 1
+    LINE (CHARMAP.panelX1%, top)-(CHARMAP.panelX2%, bot), THEME.CHARMAP_BG~&, BF
+    idx = CHARMAP.hoverIdx%: IF idx < 0 THEN idx = CHARMAP.selectedIdx%
+    code = -1
+    IF idx >= 0 _ANDALSO idx < CHARMAP_UNI_BASE THEN
+        code = idx AND 255
+    ELSEIF idx >= CHARMAP_UNI_BASE THEN
+        code = TM_cp_code%(CHARMAP_CODEPOINT(idx))
+    END IF
+    IF code < 0 THEN EXIT SUB
+    x0 = CHARMAP.panelX1% + (CHARMAP.panelX2% - CHARMAP.panelX1% + 1 - k * gw) \ 2: y0 = top + 3
+    fg = TM_PAL(s, TM_fg_index%(s)) OR &HFF000000~&
+    IF PAL_BG_IS_TRANSPARENT% THEN bg = _RGB32(0, 0, 0) ELSE bg = TM_PAL(s, TM_bg_index%(s)) OR &HFF000000~&
+    LINE (x0 - 1, y0 - 1)-(x0 + k * gw, y0 + k * gh), THEME.CHARMAP_GRID_FG~&, B
+    LINE (x0, y0)-(x0 + k * gw - 1, y0 + k * gh - 1), bg, BF
+    n = CLNG(gw) * gh: b = CLNG(code) * n
+    FOR py = 0 TO gh - 1
+        FOR px = 0 TO gw - 1
+            IF ASC(TM_ATLAS_BITS(a), b + py * gw + px + 1) = 1 THEN LINE (x0 + px * k, y0 + py * k)-(x0 + px * k + k - 1, y0 + py * k + k - 1), fg, BF
+        NEXT px
+    NEXT py
+    CMZ_CODE = code: CMZ_X = x0: CMZ_Y = y0: CMZ_K = k
+END SUB
+
+''
+' QA dump: the zoomed character (CMZ code x y scale; none while not drawn).
+FUNCTION CHARMAP_zoom_dump$ ()
+    IF CHARMAP.visible% = 0 _ORELSE CMZ_K = 0 THEN EXIT FUNCTION
+    CHARMAP_zoom_dump$ = "CMZ" + DOCK_n$(CMZ_CODE) + DOCK_n$(CMZ_X) + DOCK_n$(CMZ_Y) + DOCK_n$(CMZ_K) + CHR$(10)
+END FUNCTION
 
 ''
 ' QA dump: the view's layout and state.
