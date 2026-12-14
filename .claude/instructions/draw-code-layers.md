@@ -77,7 +77,8 @@ canvas in and hands an image back) - keep the runner generic: source + vars
 - **UI text**: status `RENDERING CODE LAYER: name (file)...` / `CODE LAYER RENDERED: name` /
   `CODE LAYER FAILED: name - first error`; tooltip on the button (`TOOLTIP_SRC_LAYER_CODE`);
   SHOW COMPILE LOG = `TXV_show` (GUI/TEXT-VIEW: a movable, resizable, two-way scrolling
-  read-only viewer on DIALOG_CTX, COPY / Ctrl+C, monospace 8x8 when scaled; QA dump
+  read-only viewer on DIALOG_CTX, COPY / Ctrl+C; the text is `_FONT 16` (8x16, the QB64-PE IDE's font) drawn at 1x in
+  window px on an overlay image (`TXV.ovl`, `DIALOG_blit_over`), never scaled with the dialog; QA dump
   `<dump>.textview` `TXV 1 lines longest top left rows cols w h` / `TXV 0`). The log is the
   compile's output, then the last run's under `CLAY_LOG_RUN_MARK` (`CLAY_log_run`: what the
   program PRINTed, last 64 KB).
@@ -94,7 +95,9 @@ canvas in and hands an image back) - keep the runner generic: source + vars
   falls back to `CLAY_vscode$`'s install folders) + `CODE_EDITOR_ENV` (`CLAY_env_prefix$`) +
   `CODE_EDITOR_ARGS` (`@VAR@`, default `"@S_FQPN@"`), started in the source's folder.
   Settings > CODE > TEXT EDITOR: OPEN WITH System / VS Code / QB64PE IDE, EDITOR, ENVIRONMENT,
-  ARGUMENTS. VARS = `SETTINGS_code_vars` (a source-like box, 8x8, `CLAY_var_type$`).
+  ARGUMENTS. VARS = `SETTINGS_code_vars` (a source-like box drawn in the content; its `_FONT 16` text at 1x in window px by
+  `SETTINGS_vars_overlay`, clipped to the scrolled content, put by `DIALOG_blit_over` in
+  SETTINGS_show_dialog; `CLAY_var_type$`).
 - **User docs**: `SAMPLES/CODE-LAYERS/README.md` = `docs/MANUAL/23-code-layers.md` (the same
   text; the wiki is made from the manual by `DEV/wiki.sh`) - change both.
 

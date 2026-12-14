@@ -4,7 +4,7 @@
 ' The read-only text viewer (TEXT-VIEW.BI): TXV_show opens it modal and returns
 ' when it is closed (OK, Enter, Esc or the title bar's [x]).
 ' Window: DIALOG_CTX (title bar drag + close box, window resize, scale). The
-' text: DRAW's monospace 8x8 / 8x16 (CFG.FD_FONT), kept in its own case.
+' text: QB64's 8x16 VGA font (_FONT 16, the QB64-PE IDE's), kept in its own case.
 ' =============================================================================
 $INCLUDEONCE
 
@@ -16,37 +16,35 @@ $INCLUDEONCE
 ' @param text     STRING The text: LF (or CR LF) between lines, tabs become 4 spaces
 '
 SUB TXV_show (title AS STRING, subtitle AS STRING, text AS STRING)
-    DIM ctx AS DIALOG_CTX, k AS LONG, fnt AS INTEGER, cw AS INTEGER, lh AS INTEGER
+    DIM ctx AS DIALOG_CTX, k AS LONG, sc AS INTEGER
     DIM w AS INTEGER, h AS INTEGER, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER
     DIM shiftDn AS INTEGER, ctrlDn AS INTEGER, cDown AS INTEGER, cWas AS INTEGER, qa AS STRING, qaWas AS STRING
     DIM curWant AS STRING, curNow AS STRING, maxW AS INTEGER, maxH AS INTEGER
 
     TXV_split text
     TXV.top = 0: TXV.lft = 0: TXV.drag = TXV_DRAG_NONE: TXV.copiedT = 0
-    cw = 8: lh = 10 ' (the first size: 8x8 rows)
+    ' the text is drawn in window pixels (TXV_draw), 8 x 16 a character: in dialog px that is / the scale
+    sc = _MAX(1, USCALE.dialog%)
 
     ' a first size that shows the text if it is small, else a good part of it
     maxW = _WIDTH(0) \ _MAX(1, USCALE.dialog%) - 16
     maxH = _HEIGHT(0) \ _MAX(1, USCALE.dialog%) - 16
-    w = _MIN(TXV.maxLen, 100) * cw + 16 + TXV_SB + 6
+    w = _MIN(TXV.maxLen, 110) * 8 \ sc + 16 + TXV_SB + 6
     IF w < 400 THEN w = 400
     IF w > maxW THEN w = maxW
-    h = THEME.DIALOG_title_height% + 22 + _MIN(_MAX(TXV.n, 8), 30) * lh + 6 + TXV_SB + TXV_BTN_H + 16
+    h = THEME.DIALOG_title_height% + 22 + _MIN(_MAX(TXV.n, 8), 30) * 16 \ sc + 6 + TXV_SB + TXV_BTN_H + 16
     IF h > maxH THEN h = maxH
     IF w < TXV_MIN_W THEN w = TXV_MIN_W
     IF h < TXV_MIN_H THEN h = TXV_MIN_H
 
     POINTER_hide_for_dialog
     DIALOG_init ctx, w, h
-    ' 8x16 only at 1x (and when the dialog font asks for it): scaled up it is twice the UI's text
-    IF CFG.FD_FONT% = 16 _ANDALSO ctx.scale < 2 THEN fnt = 16: lh = 17 ELSE fnt = 8: lh = 10
     curNow = "DEFAULT"
 
     DO
         DIALOG_poll_mouse ctx
         TXV_area ctx, ax, ay, aw, ah
-        TXV.rows = (ah - 4) \ lh: IF TXV.rows < 1 THEN TXV.rows = 1
-        TXV.cols = (aw - 4) \ cw: IF TXV.cols < 1 THEN TXV.cols = 1
+        TXV_fit ctx, aw, ah
 
         ' ===== keys =====
         shiftDn = _KEYDOWN(100304) _ORELSE _KEYDOWN(100303)
@@ -98,7 +96,8 @@ SUB TXV_show (title AS STRING, subtitle AS STRING, text AS STRING)
         ' ===== draw =====
         TXV_area ctx, ax, ay, aw, ah ' (a resize this frame)
         DIALOG_draw_frame ctx, title
-        TXV_draw ctx, subtitle, ax, ay, aw, ah, fnt, lh
+        TXV_fit ctx, aw, ah
+        TXV_draw ctx, subtitle, ax, ay, aw, ah
 
         ' --- QA (DOCK_DUMP): <dump>.textview ---
         IF LEN(DOCK_DUMP_PATH) THEN
@@ -106,12 +105,14 @@ SUB TXV_show (title AS STRING, subtitle AS STRING, text AS STRING)
             IF qa <> qaWas THEN TXV_qa_write qa: qaWas = qa
         END IF
 
-        DIALOG_blit ctx
+        DIALOG_blit_over ctx, TXV.ovl, ax + 1, ay + 1 ' (the text: window px over the box)
     LOOP UNTIL ctx.done
 
     IF LEN(DOCK_DUMP_PATH) THEN TXV_qa_write "TXV 0"
     REDIM TXV_LN(0) AS STRING
     TXV.n = 0
+    IF TXV.ovl < -1 THEN SAFE_FREEIMAGE TXV.ovl
+    TXV.ovl = 0
     DIALOG_cleanup ctx
     POINTER_show_after_dialog
 END SUB
@@ -164,6 +165,14 @@ SUB TXV_area (ctx AS DIALOG_CTX, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah
     IF ah < 20 THEN ah = 20
 END SUB
 
+
+''
+' Lines and columns the box shows: its inside in window px (ctx.fs a dialog px)
+' over QB64's 8 x 16 font.
+SUB TXV_fit (ctx AS DIALOG_CTX, aw AS INTEGER, ah AS INTEGER)
+    TXV.rows = (INT((ah - 1) * ctx.fs) - 4) \ 16: IF TXV.rows < 1 THEN TXV.rows = 1
+    TXV.cols = (INT((aw - 1) * ctx.fs) - 4) \ 8: IF TXV.cols < 1 THEN TXV.cols = 1
+END SUB
 
 ''
 ' Keep the scroll position inside the text.
@@ -293,7 +302,7 @@ END SUB
 ' One frame of the viewer under DIALOG_draw_frame: the subtitle, the text box
 ' and its bars, the size grip, COPY / OK.
 '
-SUB TXV_draw (ctx AS DIALOG_CTX, subtitle AS STRING, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER, fnt AS INTEGER, lh AS INTEGER)
+SUB TXV_draw (ctx AS DIALOG_CTX, subtitle AS STRING, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER)
     DIM i AS LONG, r AS INTEGER, s AS STRING, vx AS INTEGER, hy AS INTEGER, t0 AS INTEGER, tl AS INTEGER
     DIM bx AS INTEGER, by AS INTEGER, room AS INTEGER, note AS STRING, d AS DOUBLE, gx AS INTEGER, gy AS INTEGER
 
@@ -311,14 +320,29 @@ SUB TXV_draw (ctx AS DIALOG_CTX, subtitle AS STRING, ax AS INTEGER, ay AS INTEGE
     ' --- the text ---
     LINE (ax, ay)-(ax + aw, ay + ah), THEME.DIALOG_field_bg~&, BF
     LINE (ax, ay)-(ax + aw, ay + ah), THEME.DIALOG_field_border~&, B
-    _FONT fnt
+    ' the text in window pixels, QB64's 8x16 VGA font at 1x (as the QB64-PE IDE): an
+    ' image the size of the box's inside on screen, put over the dialog by DIALOG_blit_over
+    DIM ow AS LONG, oh AS LONG, oldDest AS LONG
+    ow = INT((aw - 1) * ctx.fs): oh = INT((ah - 1) * ctx.fs)
+    IF ow < 8 THEN ow = 8
+    IF oh < 16 THEN oh = 16
+    IF TXV.ovl < -1 THEN
+        IF _WIDTH(TXV.ovl) <> ow _ORELSE _HEIGHT(TXV.ovl) <> oh THEN SAFE_FREEIMAGE TXV.ovl: TXV.ovl = 0
+    END IF
+    IF TXV.ovl >= -1 THEN TXV.ovl = _NEWIMAGE(ow, oh, 32)
+    oldDest = _DEST
+    _DEST TXV.ovl
+    CLS , THEME.DIALOG_field_bg~&
+    _FONT 16
+    _PRINTMODE _KEEPBACKGROUND
     COLOR THEME.DIALOG_field_fg~&
     FOR r = 0 TO TXV.rows - 1
         i = TXV.top + 1 + r
         IF i > TXV.n THEN EXIT FOR
         s = MID$(TXV_LN(i), TXV.lft + 1, TXV.cols)
-        IF LEN(s) THEN _PRINTSTRING (ax + 2, ay + 3 + r * lh), s
+        IF LEN(s) THEN _PRINTSTRING (2, 2 + r * 16), s
     NEXT r
+    _DEST oldDest
 
     ' --- the bars ---
     vx = ax + aw + 1: hy = ay + ah + 1

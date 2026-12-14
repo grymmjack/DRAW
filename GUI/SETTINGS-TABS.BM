@@ -2728,55 +2728,90 @@ SUB SETTINGS_render_code (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS
 END SUB
 
 ''
-' VARS, as source: a listing in the 8x8 VGA font (fixed width, the columns line up)
-' on a code box - a comment header, then NAME  WHAT  TYPE, a blank line between groups.
+' VARS, as source: a listing in QB64's 8x16 VGA font (fixed width, the columns line
+' up) on a code box - a comment header, then NAME  WHAT  TYPE, a blank line between
+' groups. The box is drawn here; its text in window px, at 1x, by SETTINGS_vars_overlay
+' (scaled with the dialog it was twice the size of the UI's text).
 SUB SETTINGS_code_vars (cx AS INTEGER, y AS INTEGER, cw AS INTEGER)
-    CONST LH = 10, PADX = 6, PADY = 5, NW = 10, TW = 9
-    DIM oldFont AS LONG, cols AS INTEGER, dw AS INTEGER, n AS INTEGER, i AS INTEGER, k AS INTEGER
-    DIM nm AS STRING, grp AS STRING, lastGrp AS STRING, ln(1 TO 80) AS STRING, kind(1 TO 80) AS INTEGER
-    DIM bx AS INTEGER, ty AS INTEGER, d AS STRING
-    cols = (cw - 2 * PADX) \ 8
-    dw = cols - NW - TW - 1
+    DIM cols AS INTEGER, dw AS INTEGER, n AS INTEGER, i AS INTEGER, bh AS INTEGER, fs AS SINGLE
+    DIM nm AS STRING, grp AS STRING, lastGrp AS STRING, d AS STRING
+    fs = SETTINGS.ctx.fs: IF fs <= 0 THEN fs = 1
+    cols = INT((cw - 2 * SETTINGS_VARS_PADX) * fs) \ 8
+    dw = cols - SETTINGS_VARS_NW - SETTINGS_VARS_TW - 1
     IF dw < 12 THEN dw = 12
     ' the lines (kind: 0 = comment, 1 = a var, 2 = blank)
-    n = n + 1: ln(n) = "' S = THE .DRAW.BAS  D = DRAW  DO = THIS DOCUMENT": kind(n) = 0
-    n = n + 1: ln(n) = "' DL = THE CODE LAYER": kind(n) = 0
-    n = n + 1: ln(n) = "' ARGS: @NAME@   PROGRAM: ENVIRON$(" + CHR$(34) + "DRAW_NAME" + CHR$(34) + ")": kind(n) = 0
+    n = n + 1: SETTINGS_VARS_LN(n) = "' S = THE .DRAW.BAS  D = DRAW  DO = THIS DOCUMENT  DL = THE CODE LAYER": SETTINGS_VARS_KIND(n) = 0
+    n = n + 1: SETTINGS_VARS_LN(n) = "' ARGS: @NAME@   PROGRAM: ENVIRON$(" + CHR$(34) + "DRAW_NAME" + CHR$(34) + ")": SETTINGS_VARS_KIND(n) = 0
     DO
         i = i + 1: nm = CODEL_tok$(CLAY_VAR_NAMES, i)
         IF LEN(nm) = 0 _ORELSE n > 77 THEN EXIT DO
         grp = LEFT$(nm, INSTR(nm + "_", "_"))
         IF LEFT$(nm, 6) = "DO_RI_" _ORELSE LEFT$(nm, 6) = "DO_GRD" THEN grp = LEFT$(nm, 6)
         IF LEFT$(nm, 5) = "DO_C_" THEN grp = "DO_C_"
-        IF grp <> lastGrp THEN n = n + 1: ln(n) = "": kind(n) = 2
+        IF grp <> lastGrp THEN n = n + 1: SETTINGS_VARS_LN(n) = "": SETTINGS_VARS_KIND(n) = 2
         lastGrp = grp
         d = UCASE$(CLAY_var_desc$(nm))
         IF LEN(d) > dw THEN d = LEFT$(d, dw - 2) + ".."
-        n = n + 1: ln(n) = nm: kind(n) = 1
-        ln(n) = LEFT$(nm + SPACE$(NW), NW) + LEFT$(d + SPACE$(dw), dw) + " " + CLAY_var_type$(nm)
+        n = n + 1: SETTINGS_VARS_KIND(n) = 1
+        SETTINGS_VARS_LN(n) = LEFT$(nm + SPACE$(SETTINGS_VARS_NW), SETTINGS_VARS_NW) + LEFT$(d + SPACE$(dw), dw) + " " + CLAY_var_type$(nm)
     LOOP
-    bx = cx
-    LINE (bx, y)-(bx + cw - 1, y + n * LH + 2 * PADY - 1), THEME.DIALOG_toggle_bg~&, BF
-    LINE (bx, y)-(bx + cw - 1, y + n * LH + 2 * PADY - 1), THEME.DIALOG_toggle_border~&, B
-    oldFont = _FONT
-    _FONT 8
-    FOR k = 1 TO n
-        ty = y + PADY + (k - 1) * LH
-        SELECT CASE kind(k)
+    bh = INT(n * 16 / fs + .999) + 2 * SETTINGS_VARS_PADY
+    LINE (cx, y)-(cx + cw - 1, y + bh - 1), THEME.DIALOG_toggle_bg~&, BF
+    LINE (cx, y)-(cx + cw - 1, y + bh - 1), THEME.DIALOG_toggle_border~&, B
+    SETTINGS_VARS_N = n: SETTINGS_VARS_DW = dw
+    SETTINGS_VARS_BX = cx: SETTINGS_VARS_BY = y: SETTINGS_VARS_BW = cw: SETTINGS_VARS_BH = bh
+    SETTINGS_row_advance y, bh + 4
+END SUB
+
+''
+' The VARS text (SETTINGS_code_vars' lines) in window px: an image of the part of
+' its box the content area shows, for DIALOG_blit_over. clipX1 / clipY1 / clipY2 =
+' the content clip in dialog px. None (freed) when the box is not drawn.
+SUB SETTINGS_vars_overlay (clipX1 AS INTEGER, clipY1 AS INTEGER, clipY2 AS INTEGER)
+    DIM fs AS SINGLE, dy AS INTEGER, vy1 AS INTEGER, vy2 AS INTEGER, ow AS LONG, oh AS LONG
+    DIM oldDest AS LONG, k AS INTEGER, ty AS LONG, tx AS LONG, ln AS STRING, nw AS INTEGER, dw AS INTEGER
+    IF SETTINGS_VARS_N > 0 THEN
+        dy = clipY1 + SETTINGS_VARS_BY
+        vy1 = _MAX(dy + 1, clipY1): vy2 = _MIN(dy + SETTINGS_VARS_BH - 1, clipY2)
+    END IF
+    IF SETTINGS_VARS_N = 0 _ORELSE vy2 <= vy1 THEN
+        IF SETTINGS_VARS_OVL < -1 THEN SAFE_FREEIMAGE SETTINGS_VARS_OVL
+        SETTINGS_VARS_OVL = 0
+        EXIT SUB
+    END IF
+    fs = SETTINGS.ctx.fs: IF fs <= 0 THEN fs = 1
+    ow = INT((SETTINGS_VARS_BW - 2) * fs): oh = INT((vy2 - vy1) * fs)
+    IF ow < 8 _ORELSE oh < 1 THEN EXIT SUB
+    IF SETTINGS_VARS_OVL < -1 THEN
+        IF _WIDTH(SETTINGS_VARS_OVL) <> ow _ORELSE _HEIGHT(SETTINGS_VARS_OVL) <> oh THEN SAFE_FREEIMAGE SETTINGS_VARS_OVL: SETTINGS_VARS_OVL = 0
+    END IF
+    IF SETTINGS_VARS_OVL >= -1 THEN SETTINGS_VARS_OVL = _NEWIMAGE(ow, oh, 32)
+    SETTINGS_VARS_OX = clipX1 + SETTINGS_VARS_BX + 1: SETTINGS_VARS_OY = vy1
+    oldDest = _DEST
+    _DEST SETTINGS_VARS_OVL
+    CLS , THEME.DIALOG_toggle_bg~&
+    _FONT 16 ' QB64's 8x16 VGA font, as the QB64-PE IDE (Rick 2026-12-14)
+    _PRINTMODE _KEEPBACKGROUND
+    nw = SETTINGS_VARS_NW: dw = SETTINGS_VARS_DW
+    tx = INT((SETTINGS_VARS_PADX - 1) * fs)
+    FOR k = 1 TO SETTINGS_VARS_N
+        ty = INT((dy + SETTINGS_VARS_PADY - vy1) * fs) + (k - 1) * 16
+        IF ty > oh _ORELSE ty < -16 THEN _CONTINUE
+        ln = SETTINGS_VARS_LN(k)
+        SELECT CASE SETTINGS_VARS_KIND(k)
             CASE 0
                 COLOR THEME.DIALOG_button_disabled_fg~&
-                _PRINTSTRING (bx + PADX, ty), LEFT$(ln(k), cols)
+                _PRINTSTRING (tx, ty), LEFT$(ln, (ow - tx) \ 8)
             CASE 1
                 COLOR THEME.DIALOG_title_fg~&
-                _PRINTSTRING (bx + PADX, ty), LEFT$(ln(k), NW)
+                _PRINTSTRING (tx, ty), LEFT$(ln, nw)
                 COLOR THEME.DIALOG_label_fg~&
-                _PRINTSTRING (bx + PADX + NW * 8, ty), MID$(ln(k), NW + 1, dw)
+                _PRINTSTRING (tx + nw * 8, ty), MID$(ln, nw + 1, dw)
                 COLOR THEME.DIALOG_toggle_sel_border~&
-                _PRINTSTRING (bx + PADX + (NW + dw + 1) * 8, ty), MID$(ln(k), NW + dw + 2, TW)
+                _PRINTSTRING (tx + (nw + dw + 1) * 8, ty), MID$(ln, nw + dw + 2, SETTINGS_VARS_TW)
         END SELECT
     NEXT k
-    _FONT oldFont
-    SETTINGS_row_advance y, n * LH + 2 * PADY + 4
+    _DEST oldDest
 END SUB
 
 ''

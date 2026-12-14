@@ -24,6 +24,7 @@ TYPE TXV_OBJ
     dragW   AS INTEGER ' dialog size at a resize grab
     dragH   AS INTEGER
     copiedT AS DOUBLE  ' TIMER of the last COPY (its "COPIED" note)
+    ovl     AS LONG    ' the text, drawn in window px (TXV_draw; DIALOG_blit_over)
 END TYPE
 DIM SHARED TXV AS TXV_OBJ
 REDIM SHARED TXV_LN(0) AS STRING
