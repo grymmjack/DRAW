@@ -696,6 +696,19 @@ TYPE DRAW_CONFIG
     TEXTMODE_PANEL                  AS INTEGER        ' TRUE = View > TEXTMODE: the panel shows with a TEXTMODE layer (GUI/TEXTMODE-PANEL)
     TEXTMODE_PANEL_SCALE            AS SINGLE         ' its own Scale (0 = the UI Scale)
     TEXTMODE_PANEL_OPEN             AS STRING         ' its open sections: GRID,COLORS,KEYS,BLOCK,TAKE,FILE (comma joined; NONE = all closed)
+    ' CODE LAYERS (Settings > CODE, TOOLS/CODE-LAYER-RUN; PLANS/CODE-LAYER.md)
+    CODE_REFRESH                    AS INTEGER        ' cache refresh: 0 MANUAL, CODEL_RF_AUTO (file modified), CODEL_RF_EVERY (every n s)
+    CODE_REFRESH_SECS               AS INTEGER        ' ... EVERY n seconds (1-86400)
+    CODE_EMBED                      AS INTEGER        ' source embedding: CODEL_EM_MANUAL or CODEL_EM_AUTO
+    CODE_EMBED_SIZE                 AS INTEGER        ' ... AUTO only while the source is under CODE_EMBED_KB
+    CODE_EMBED_KB                   AS LONG           ' ... that size, KB
+    CODE_EMBED_NETWORK              AS INTEGER        ' ... always embed a source on a network file system
+    CODE_QB64PE                     AS STRING         ' the qb64pe compiler ("" = found on its own: PATH, ~/git/qb64pe, ...)
+    CODE_COMPILER_ENV               AS STRING         ' NAME=VALUE;NAME=VALUE set for the compiler (@VAR@ substituted)
+    CODE_COMPILER_ARGS              AS STRING         ' extra qb64pe arguments (DRAW always passes -w -x -m -o)
+    CODE_RUN_ARGS                   AS STRING         ' the program's command line (@VAR@ substituted)
+    CODE_EDITOR                     AS STRING         ' EDIT SOURCE's editor command ("" = the OS opener); %f = the file
+    CODE_TIMEOUT                    AS INTEGER        ' seconds a compile / a run may take before it is stopped
     ANSIMATION_FORMAT               AS STRING         ' ANIM > EXPORT > ANSIMATION...: ANS / CAST / BAS
     ANSIMATION_BAUD                 AS LONG           ' ... .ans padded to this modem speed (0 = no padding)
     ANSIMATION_HIDE_CURSOR          AS INTEGER        ' ... ESC[?25l while it plays (modern viewers)

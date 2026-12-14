@@ -63,6 +63,8 @@ $INCLUDEONCE
 GJ_UI_UPPER = TRUE
 
 ' CONFIG ----------------------------------------------------------------------
+' CODE-LAYER.BI first: pure (no DRAW globals), and CONFIG's [CODE] keys use its CODEL_ constants.
+'$INCLUDE:'./TOOLS/CODE-LAYER.BI'
 '$INCLUDE:'./CFG/CONFIG.BI'
 ' WORKSPACE before CLI-QUERY: --workspaces runs at include time and needs its arrays.
 '$INCLUDE:'./CFG/WORKSPACE.BI'
