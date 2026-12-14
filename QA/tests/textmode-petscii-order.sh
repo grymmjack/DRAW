@@ -6,11 +6,11 @@
 # applied/arranged for an ANSI artist").
 #
 #   1 TEXTMODE_PETSCII_ORDER=EGA: the Character Map's 16 swatches in Rick's order
-#   2 swatch 1 = blue (C=64 6), 7 = grey (12), 9 = light blue (14), 11 = light
-#     grey (15)
-#   3 Ctrl+3 = cyan (3), again = light grey (15, slot 11); Ctrl+4 = red (2),
-#     again = light red (10); Ctrl+Down (next FG) = orange (8, slot 13)
-#   4 typing writes the C=64's number (8) into the cell
+#   2 swatch 1 = blue (C=64 6), 6 = orange (8), 7 = light grey (15), 9 = light
+#     blue (14), 11 = grey (12), 13 = brown (9)
+#   3 Ctrl+3 = cyan (3), again = grey (12, slot 11); Ctrl+4 = red (2), again =
+#     light red (10); Ctrl+Down (next FG) = brown (9, slot 13)
+#   4 typing writes the C=64's number (9) into the cell
 #   5 the command palette's PETSCII Color Order C64: swatch 1 = white
 #
 # Dump: CMPET (GUI/CHARMAP: field 9 the swatches, 19 the FG index); TMCR row
@@ -51,21 +51,23 @@ screenshot "petscii-order-ega"
 
 # 2 swatches by slot
 sw_fg 1 6 "blue"
-sw_fg 7 12 "grey"
+sw_fg 6 8 "orange"
+sw_fg 7 15 "light grey"
 sw_fg 9 14 "light blue"
-sw_fg 11 15 "light grey"
+sw_fg 11 12 "grey"
+sw_fg 13 9 "brown"
 
 # 3 the colour keys follow the order
 key_fg ctrl+3 3 "cyan"
-key_fg ctrl+3 15 "light grey, Ctrl+3 again"
+key_fg ctrl+3 12 "grey, Ctrl+3 again"
 key_fg ctrl+4 2 "red"
 key_fg ctrl+4 10 "light red, Ctrl+4 again"
-key_fg ctrl+Down 8 "orange, the next FG"
+key_fg ctrl+Down 9 "brown, the next FG"
 
 # 4 the cell keeps the C=64's number
 type_text "A"; settle 0.6 "typed"
 l=$(grep -m1 '^TMCR 0 ' "$DK_DUMP" | sed 's/^[^|]*|//')
-[[ "${l:2:1}" == 8 ]] && pass "typed in orange: the cell's FG is C=64 8 [${l:0:4}]" || fail "typed cell: [${l:0:4}] (want FG 8)"
+[[ "${l:2:1}" == 9 ]] && pass "typed in brown: the cell's FG is C=64 9 [${l:0:4}]" || fail "typed cell: [${l:0:4}] (want FG 9)"
 
 # 5 back to the C=64's order (the command palette)
 key Escape; wait_for 0.6 "edit done"; key b; wait_for 0.5 "brush tool"
