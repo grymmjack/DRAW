@@ -57,7 +57,15 @@ canvas in and hands an image back) - keep the runner generic: source + vars
   (`CLAY_chunk$` / `CLAY_read_chunk`): state, embed toggle, ctime, hash, absolute path,
   path relative to the .draw, the source when `CLAY_embed_on%`, the last error. An older
   DRAW keeps the pixels. Loading looks for the source at its path, then beside the moved
-  .draw, then uses the embedded copy (EDIT SOURCE writes it back out).
+  .draw, then a recovered copy (`CLAY_recovered_for$`), then uses the embedded copy.
+- **A source gone with its folder** (Rick 2026-12-14): EDIT SOURCE writes the embedded copy
+  to its folder if it still exists, else beside the .draw (`CURRENT_DRW_FILENAME$`), else
+  `<data>/CODE-LAYERS/RECOVERED/` - never the cache, never over a different file
+  (`CLAY_free_name$`: NAME-2.DRAW.BAS ...; a file with the same text is reused) - and notes
+  `<saved path> TAB <copy>` in `<data>/CODE-LAYERS/RECOVERED.txt` (`CLAY_recovered_add`).
+  A second EDIT SOURCE, and `CLAY_read_chunk` on the next open (saved or not), use that copy,
+  so the old embedded text never lands on the user's edits. It sets `CANVAS_DIRTY%` (the
+  layer's path changed: closing asks to save). QA `code-layer-recover.sh`.
 - **Trust** (`CLAY_DOC_TRUST`, `<data>/CODE-LAYERS/TRUSTED.txt` of source MD5s): a loaded
   .draw whose sources are not all trusted asks once, a few frames after the load
   (`CLAY_LOADED_PENDING`) so it shows over the document. RUN trusts them; NOT NOW keeps the
@@ -118,5 +126,5 @@ on the current layer (greyed otherwise).
 - GUI: `QA/tests/code-layer.sh` (command line, button tooltip + click, refused stroke,
   RASTERIZE + undo, a drop that does not compile, Ctrl+O / Import Image / Alt+O dialogs;
   scratch `DRAW_DATA_DIR` so the trust list is never the user's). Dump lines (`CLAY_dump$`,
-  GUI/DOCK): `CLAYJ job renders trusted pending`, `CLAY slot state busy embedOn W H file|error`;
+  GUI/DOCK): `CLAYJ job renders trusted pending`, `CANVAS w h crop unsaved`, `CLAY slot state busy embedOn W H file|error`;
   the TIP line carries the button's tooltip text (source 18). Never run a test DRAW on the user's desktop - Xvfb, muted.

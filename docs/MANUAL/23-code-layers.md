@@ -440,8 +440,27 @@ A `.draw` file stores a code layer as:
 
 When you open the `.draw` file, DRAW looks for the source at its full path, then at its
 relative path beside the `.draw` (so a folder you moved or copied as a whole still
-works), and finally uses the embedded copy. EDIT SOURCE writes an embedded copy back
-out to a file when the original is gone.
+works), then for a copy EDIT SOURCE wrote back out before (below), and finally uses
+the embedded copy.
+
+### When the source file is gone
+
+If the `.draw.bas` was deleted (or its whole folder was), the layer still renders from
+the embedded copy. **EDIT SOURCE** then writes that copy back out to a file so you can
+edit it:
+
+1. **Where:** in the source's own folder if that folder still exists; else **beside the
+   `.draw` file**; else (a picture not saved yet) in DRAW's data folder,
+   `CODE-LAYERS/RECOVERED/` (`~/.local/share/DRAW/CODE-LAYERS/RECOVERED/` on Linux).
+   The status bar names the file.
+2. **Never over another file.** If a different file of that name is already there, the
+   copy gets a free name: `PLASMA-2.DRAW.BAS`, `PLASMA-3.DRAW.BAS`, ...
+3. **Remembered.** DRAW notes the old path and the new file in
+   `CODE-LAYERS/RECOVERED.txt` in its data folder. EDIT SOURCE on that layer again opens
+   the same file, with your edits - it never writes the old embedded text over them -
+   and opening the `.draw` reads that file, even if you closed it without saving.
+4. **The picture has unsaved changes** (the layer's source moved). Save it, and the
+   `.draw` points at the new file from then on, with the edited source embedded.
 
 ### Embedding
 
@@ -586,6 +605,8 @@ exported instead.
 | `NO OUTPUT IMAGE (OUTPUT$ NOT WRITTEN)` | It finished without `_SAVEIMAGE OUTPUT$, ...`. Check that it reaches that line and saves to `OUTPUT$`. |
 | `TIMED OUT AFTER 120 S` | It took too long. Make it faster, or raise Settings > CODE > TIME LIMIT. A program waiting for input (`INPUT`, `SLEEP`, a key loop) never ends. |
 | `SOURCE NOT FOUND: ...` | The `.draw.bas` moved and there is no embedded copy. Put it back, or turn embedding on next time. |
+| `EDIT SOURCE: ... IS GONE AND NOT EMBEDDED` | The source was deleted and the `.draw` has no copy of it. Put the file back (or RASTERIZE the layer to keep its pixels). |
+| The layer reads `NAME-2.DRAW.BAS` | Its source was gone; EDIT SOURCE wrote the embedded copy there (see *When the source file is gone*). Save the picture to keep the new path. |
 | The picture is old, nothing redraws | Check the refresh mode: `MANUAL` needs a click, `EVERY` needs the layer visible. NOT NOW at the trust question also stops it: click the button. |
 | A brush does nothing on the layer | It is read-only. Paint on a layer above, or RASTERIZE it. |
 | EDIT SOURCE opens an empty file in the QB64-PE IDE | Your system opener starts the IDE without the file. Settings > CODE > OPEN WITH: VS CODE (or your editor). |

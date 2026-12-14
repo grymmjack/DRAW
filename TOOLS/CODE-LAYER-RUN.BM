@@ -1134,18 +1134,40 @@ END SUB
 ' source known only from the .draw (its file gone) is written back first.
 SUB CLAY_edit_source (slot AS INTEGER)
     DIM k AS INTEGER, p AS STRING, cmd AS STRING, q AS STRING, ed AS STRING, js AS INTEGER
+    DIM orig AS STRING, dr AS STRING
     k = CLAY_of%(slot)
     IF k = 0 THEN EXIT SUB
     p = CLAY_PATH(k)
     IF NOT _FILEEXISTS(p) THEN
-        IF LEN(CLAY_SRC(k)) = 0 THEN STATUS_flash "EDIT SOURCE: " + p + " IS GONE AND NOT EMBEDDED": EXIT SUB
-        IF LEN(CLAY_dir$(p)) = 0 _ORELSE NOT _DIREXISTS(CLAY_dir$(p)) THEN
-            p = PATHS_cache$("CODE" + PATHS_sep$ + CLAY_file_name$(p))
-            PATHS_ensure_dir PATHS_cache$("CODE" + PATHS_sep$)
+        ' The file is gone: write the embedded copy back out - never over a file with
+        ' other text, never again over a copy written before (it has the edits since:
+        ' the recovery list), never in the cache (Rick 2026-12-14). Its folder if it is
+        ' still there, else beside the .draw, else <data>/CODE-LAYERS/RECOVERED.
+        orig = p
+        p = CLAY_recovered_for$(orig)
+        IF LEN(p) THEN
+            STATUS_flash "EDIT SOURCE: " + orig + " IS GONE - ITS COPY " + p
+        ELSE
+            IF LEN(CLAY_SRC(k)) = 0 THEN STATUS_flash "EDIT SOURCE: " + orig + " IS GONE AND NOT EMBEDDED": EXIT SUB
+            dr = CLAY_dir$(orig)
+            IF LEN(dr) = 0 _ORELSE NOT _DIREXISTS(dr) THEN
+                dr = ""
+                IF LEN(CURRENT_DRW_FILENAME$) THEN dr = CLAY_dir$(CLAY_abs$(CURRENT_DRW_FILENAME$))
+                IF LEN(dr) = 0 _ORELSE NOT _DIREXISTS(dr) THEN
+                    dr = PATHS_data$("CODE-LAYERS" + PATHS_sep$ + "RECOVERED" + PATHS_sep$)
+                    PATHS_ensure_dir dr
+                END IF
+            END IF
+            p = CLAY_free_name$(dr, CLAY_file_name$(orig), CLAY_SRC(k))
+            IF NOT _FILEEXISTS(p) THEN
+                IF NOT CLAY_write_file%(p, CLAY_SRC(k)) THEN STATUS_flash "EDIT SOURCE: CANNOT WRITE " + p: EXIT SUB
+            END IF
+            CLAY_recovered_add orig, p
+            STATUS_flash "EDIT SOURCE: THE EMBEDDED SOURCE WRITTEN TO " + p
         END IF
-        IF NOT CLAY_write_file%(p, CLAY_SRC(k)) THEN STATUS_flash "EDIT SOURCE: CANNOT WRITE " + p: EXIT SUB
         CLAY_PATH(k) = p
-        STATUS_flash "EDIT SOURCE: THE EMBEDDED SOURCE WRITTEN TO " + p
+        CLAY(k).stamp = gj_file_stamp&&(p + CHR$(0))
+        CANVAS_DIRTY% = TRUE ' (the layer's source moved: a save keeps the new path - closing asks)
     END IF
     q = CHR$(34)
     IF LEN(CFG.CODE_EDITOR) = 0 THEN ' the OS opener
@@ -1384,6 +1406,11 @@ SUB CLAY_read_chunk (blob AS STRING, drawPath AS STRING)
                     pth = rl ' (the folder moved with the .draw: EDIT SOURCE writes it back there)
                 END IF
             END IF
+            ' gone with its folder: a copy EDIT SOURCE wrote back out before has the edits since
+            IF NOT _FILEEXISTS(pth) THEN
+                rl = CLAY_recovered_for$(ab)
+                IF LEN(rl) THEN pth = rl
+            END IF
             src = CLAY_read_file$(pth)
             IF LEN(src) = 0 THEN src = emb
             k = CLAY_make%(slot, pth, src)
@@ -1433,6 +1460,60 @@ SUB CLAY_trust_add (h AS STRING)
     PRINT #fh, LCASE$(h)
     CLOSE #fh
 END SUB
+
+''
+' The recovery list, <data>/CODE-LAYERS/RECOVERED.txt: a line for each source EDIT
+' SOURCE wrote back out from its embedded copy - the path it was saved at, a TAB,
+' where it was written.
+FUNCTION CLAY_recover_list$ ()
+    CLAY_recover_list$ = PATHS_data$("CODE-LAYERS" + PATHS_sep$ + "RECOVERED.txt")
+END FUNCTION
+
+''
+' Where the source saved at orig was written back out ("" = never, or that file is
+' gone too).
+FUNCTION CLAY_recovered_for$ (orig AS STRING)
+    DIM ln(0) AS STRING, n AS LONG, i AS LONG, t AS LONG, r AS STRING
+    IF LEN(orig) = 0 THEN EXIT FUNCTION
+    n = CODEL_split%(CLAY_read_file$(CLAY_recover_list$), ln())
+    FOR i = 1 TO n
+        t = INSTR(ln(i), CHR$(9))
+        IF t > 1 THEN
+            IF LEFT$(ln(i), t - 1) = orig THEN r = MID$(ln(i), t + 1) ' (the last line for it)
+        END IF
+    NEXT i
+    IF RIGHT$(r, 1) = CHR$(13) THEN r = LEFT$(r, LEN(r) - 1)
+    IF LEN(r) _ANDALSO _FILEEXISTS(r) THEN CLAY_recovered_for$ = r
+END FUNCTION
+
+''
+' Note that the source saved at orig now lives at p (replaces its old line).
+SUB CLAY_recovered_add (orig AS STRING, p AS STRING)
+    DIM ln(0) AS STRING, n AS LONG, i AS LONG, s AS STRING
+    n = CODEL_split%(CLAY_read_file$(CLAY_recover_list$), ln())
+    FOR i = 1 TO n
+        IF LEN(ln(i)) _ANDALSO LEFT$(ln(i), LEN(orig) + 1) <> orig + CHR$(9) THEN s = s + ln(i) + CHR$(10)
+    NEXT i
+    s = s + orig + CHR$(9) + p + CHR$(10)
+    PATHS_ensure_dir PATHS_data$("CODE-LAYERS" + PATHS_sep$)
+    IF NOT CLAY_write_file%(CLAY_recover_list$, s) THEN _LOGWARN "CLAY_recovered_add: cannot write " + CLAY_recover_list$
+END SUB
+
+''
+' A path in folder dr for file name nm that is no other file: nm, else NAME-2.DRAW.BAS,
+' NAME-3... A file that holds exactly src is this source: it is used as it is.
+FUNCTION CLAY_free_name$ (dr AS STRING, nm AS STRING, src AS STRING)
+    DIM p AS STRING, stem AS STRING, ext AS STRING, i AS INTEGER
+    stem = nm: ext = ""
+    IF UCASE$(RIGHT$(nm, 9)) = ".DRAW.BAS" THEN stem = LEFT$(nm, LEN(nm) - 9): ext = RIGHT$(nm, 9)
+    p = dr + nm
+    FOR i = 2 TO 999
+        IF NOT _FILEEXISTS(p) THEN EXIT FOR
+        IF CLAY_read_file$(p) = src THEN EXIT FOR
+        p = dr + stem + "-" + _TRIM$(STR$(i)) + ext
+    NEXT i
+    CLAY_free_name$ = p
+END FUNCTION
 
 ''
 ' May entry k's program run without asking? The document is trusted, or its
