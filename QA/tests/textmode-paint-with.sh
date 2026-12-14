@@ -4,8 +4,8 @@
 # (TOOLS/TEXTMODE-HB TM_paint_put% / TM_wand%, GUI/SEL-BAR).
 #
 #   - the brush's Tool Options get PAINT WITH CHARACTER / COLOR / BOTH
-#   - BOTH: the brush character in the FG; COLOR: only the FG, the character
-#     kept, empty cells left; CHARACTER: only the character, the colours kept
+#   - BOTH: the brush character in the FG; COLOR: the FG and the BG (BG ONE: only
+#     the FG), the character kept; CHARACTER: only the character, the colours kept
 #   - the Magic Wand gets SELECT BY CHARACTER / COLOR / BOTH: whole cells
 #   - COLOR: FG / COLOR: BG (Rick 2026-12-13: "add the same COLOR: FG / BG to
 #     PAINT WITH too"): the FG swatch into the painted cells' FG (empty cells
@@ -163,6 +163,18 @@ fi
 screenshot "textmode-paint-with-color-bg"
 key ctrl+z; settle 0.6 "undo"
 [[ "$(codes 6 2 2)" == ".. .." ]] && pass "Ctrl+Z took the COLOR: BG stroke back" || fail "undo: row 6 [$(cells 6 2 2)]"
+
+# 6 COLOR on BG FREE (Rick 2026-12-13: "this section here won't adopt my background and
+#   foreground color"): each painted cell keeps its character and takes the FG AND the BG
+sb_click $(( ID_P0 + 1 )) "PAINT WITH COLOR"
+stroke 2 4 3 4
+stroke 2 8 3 8
+C4=$(cells 4 2 3); C8=$(cells 8 2 2)
+if [[ "$C4" =~ ^66746674A07.$ && "$C8" == "20742074" ]]; then
+    pass "BG FREE, COLOR: cols 2-3 \$66 yellow on purple (FG and BG), col 4 left; empty cells became blanks"
+else
+    fail "COLOR on FREE: row 4 cols 2-4 [$C4] (want 6674 6674 A07.) row 8 [$C8] (want 20742074)"
+fi
 
 assert_no_crash
 draw_quit

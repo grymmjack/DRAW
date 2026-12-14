@@ -63,7 +63,7 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
     DIM rowDiff AS STRING, rb AS STRING, ra AS STRING, k AS LONG, anyRow AS INTEGER, hit AS INTEGER
     DIM pb AS _UNSIGNED LONG, pa AS _UNSIGNED LONG, col AS _UNSIGNED LONG, got AS INTEGER, area AS LONG, nChg AS LONG
     DIM idx AS INTEGER, baseImg AS LONG, nH AS INTEGER, aDiv AS INTEGER, setIt AS INTEGER
-    DIM pm AS INTEGER, lockA AS INTEGER, ink(0 TO 255) AS INTEGER
+    DIM pm AS INTEGER, lockA AS INTEGER
 
     cl = 32767: ct = 32767: cr = -1: cb = -1
     s = TM_hb_slot%(li)
@@ -83,10 +83,9 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
     ' PAINT WITH (TM_paint_mode%): CHARACTER and the character brush look at whole
     ' cells, COLOR and the half-blocks at halves
     pm = TM_paint_mode%(li): lockA = (LAYERS(li).opacityLock% <> 0)
-    IF pm = 1 THEN TM_fill_inks s, ink()
     IF pm = 4 _ANDALSO TM(s).kind = TM_KIND_PETSCII _ANDALSO TM_bg_mode%(s) <> TM_BG_FREE THEN STATUS_flash "PETSCII BG " + TM_bgmode_label$(TM_bg_mode%(s)) + ": THE BG IS THE SCREEN COLOR"
     nH = 2: aDiv = TM_HB_AREA_DIV
-    IF (TM_CHAR_BRUSH >= 0 _ANDALSO pm = 2) _ORELSE pm = 0 _ORELSE pm >= 3 THEN nH = 1: hh(0) = chh: aDiv = TM_CB_AREA_DIV
+    IF TM_CHAR_BRUSH >= 0 _ORELSE pm <> 2 THEN nH = 1: hh(0) = chh: aDiv = TM_CB_AREA_DIV
 
     ' Compared against the snapshot with the cells as they are now drawn over it
     ' (R4-102): while a stroke shows live, the layer redraws its grid from the
@@ -162,7 +161,7 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
                             END IF
                             IF got THEN
                                 IF _ALPHA32(col) < 128 THEN idx = TM_HB_CLEAR ELSE idx = TM_nearest%(s, col)
-                                setIt = TM_paint_put%(s, c, r, h, nH, idx, pm, lockA, ink())
+                                setIt = TM_paint_put%(s, c, r, h, nH, idx, pm, lockA)
                                 IF setIt THEN
                                     cl = _MIN(cl, c): cr = _MAX(cr, c): ct = _MIN(ct, r): cb = _MAX(cb, r)
                                 END IF
@@ -407,7 +406,7 @@ SUB TM_hb_quantize (img AS LONG, li AS INTEGER, rawCol AS INTEGER)
     DIM p AS _UNSIGNED LONG, col AS _UNSIGNED LONG, area AS LONG, nPx AS LONG, oldDest AS LONG
     DIM hGot(0 TO 1) AS INTEGER, hCol(0 TO 1) AS _UNSIGNED LONG, cy0 AS LONG
     DIM uy1 AS INTEGER, uy2 AS INTEGER, dy1 AS INTEGER, dy2 AS INTEGER, nH AS INTEGER, aDiv AS INTEGER
-    DIM pm AS INTEGER, lockA AS INTEGER, ink(0 TO 255) AS INTEGER, hIdx(0 TO 1) AS INTEGER, sv AS STRING, chg AS INTEGER
+    DIM pm AS INTEGER, lockA AS INTEGER, hIdx(0 TO 1) AS INTEGER, sv AS STRING, chg AS INTEGER
 
     s = TM_hb_slot%(li)
     IF s = 0 _ORELSE img >= -1 THEN EXIT SUB
@@ -420,10 +419,9 @@ SUB TM_hb_quantize (img AS LONG, li AS INTEGER, rawCol AS INTEGER)
     ' stroke will change them, drawn, and put back - the preview is the result
     pm = 2: IF rawCol = 0 THEN pm = TM_paint_mode%(li)
     lockA = (LAYERS(li).opacityLock% <> 0)
-    IF pm = 1 THEN TM_fill_inks s, ink()
     IF pm <> 2 THEN sv = TM_CELLS(s)
     nH = 2: aDiv = TM_HB_AREA_DIV
-    IF (TM_CHAR_BRUSH >= 0 _ANDALSO pm = 2) _ORELSE pm = 0 _ORELSE pm >= 3 THEN nH = 1: hh(0) = chh: aDiv = TM_CB_AREA_DIV ' (the character brush, CHARACTER, COLOR: FG / BG: whole cells)
+    IF TM_CHAR_BRUSH >= 0 _ORELSE pm <> 2 THEN nH = 1: hh(0) = chh: aDiv = TM_CB_AREA_DIV ' (the character brush, CHARACTER, COLOR, COLOR: FG / BG: whole cells)
     ' the rows the half glyphs ink (else exact halves)
     TM_hb_glyphs s
     IF TM_hb_ink_rows%(s, TM_HB_G(s, TM_HB_UP), uy1, uy2) = 0 THEN uy1 = 0: uy2 = hh(0) - 1
@@ -495,7 +493,7 @@ SUB TM_hb_quantize (img AS LONG, li AS INTEGER, rawCol AS INTEGER)
                     IF pm <> 2 THEN
                         chg = FALSE
                         FOR h = 0 TO nH - 1
-                            IF hGot(h) _ANDALSO TM_paint_put%(s, c, r, h, nH, hIdx(h), pm, lockA, ink()) THEN chg = TRUE
+                            IF hGot(h) _ANDALSO TM_paint_put%(s, c, r, h, nH, hIdx(h), pm, lockA) THEN chg = TRUE
                         NEXT h
                         IF chg THEN TM_draw_cells s, qImg, ox, oy, c, r, c, r
                     ELSEIF nH = 1 THEN
@@ -971,12 +969,14 @@ END FUNCTION
 ' Cell (c, r) - half h of nH - painted idx by a drawing tool, as PAINT WITH pm
 ' says. BOTH: half-blocks (nH 2) or the character brush (nH 1), as always.
 ' CHARACTER: the brush character (no brush: a full block) keeping the cell's
-' colours; erased = a space, colours kept. COLOR: the colour of the part
-' painted, the character kept (TM_paint_color%). COLOR: FG / COLOR: BG (3 / 4,
+' colours; erased = a space, colours kept. COLOR: each cell the stroke
+' crosses keeps its character and takes DRAW's FG and BG (Rick 2026-12-13:
+' "this section here won't adopt my background and foreground color") -
+' COLOR: BG then COLOR: FG; erased = a clear BG. COLOR: FG / COLOR: BG (3 / 4,
 ' Rick 2026-12-13: "add the same COLOR: FG / BG to PAINT WITH too"): the cell's
 ' FG / BG (TM_paint_part%). TRUE = it changed.
-FUNCTION TM_paint_put% (s AS INTEGER, c AS INTEGER, r AS INTEGER, h AS INTEGER, nH AS INTEGER, idx AS INTEGER, pm AS INTEGER, lockA AS INTEGER, ink() AS INTEGER)
-    DIM was AS STRING, nw AS STRING
+FUNCTION TM_paint_put% (s AS INTEGER, c AS INTEGER, r AS INTEGER, h AS INTEGER, nH AS INTEGER, idx AS INTEGER, pm AS INTEGER, lockA AS INTEGER)
+    DIM was AS STRING, nw AS STRING, bgSet AS INTEGER
     IF TM_in%(s, c, r) = FALSE THEN EXIT FUNCTION
     SELECT CASE pm
         CASE 0
@@ -990,8 +990,9 @@ FUNCTION TM_paint_put% (s AS INTEGER, c AS INTEGER, r AS INTEGER, h AS INTEGER, 
             ELSE
                 TM_paint_put% = TM_fill_put%(s, c, r, idx, 0)
             END IF
-        CASE 1
-            TM_paint_put% = TM_paint_color%(s, c, r, h, nH, idx, lockA, ink())
+        CASE 1 ' (BG first: an empty cell becomes a blank, then takes the FG)
+            bgSet = TM_paint_part%(s, c, r, 4, idx, lockA)
+            TM_paint_put% = TM_paint_part%(s, c, r, 3, idx, lockA) _ORELSE bgSet
         CASE 3, 4
             TM_paint_put% = TM_paint_part%(s, c, r, pm, idx, lockA)
         CASE ELSE
@@ -1032,48 +1033,6 @@ FUNCTION TM_paint_part% (s AS INTEGER, c AS INTEGER, r AS INTEGER, pm AS INTEGER
     TM_paint_part% = TRUE
 END FUNCTION
 
-''
-' PAINT WITH COLOR on cell (c, r): the character stays. The part painted - half
-' h of nH (0 the top, 1 the bottom; nH 1 the whole cell) - takes idx as the
-' colour it shows: the FG where the glyph has ink there (a letter, a full block,
-' the inked half of a half block), the BG where it has none (a blank, the other
-' half) - not on a PETSCII layer in BG ONE / ECM, where the screen holds it.
-' idx TM_HB_CLEAR (the eraser) clears the BG. An empty cell is left; lockA (the
-' layer's opacity lock): nothing is cleared and a clear BG stays clear.
-FUNCTION TM_paint_color% (s AS INTEGER, c AS INTEGER, r AS INTEGER, h AS INTEGER, nH AS INTEGER, idx AS INTEGER, lockA AS INTEGER, ink() AS INTEGER)
-    DIM was AS STRING, ch AS INTEGER, ki AS INTEGER, kv AS INTEGER, fl AS INTEGER, onInk AS INTEGER, nw AS STRING
-    was = TM_cell$(s, c, r)
-    ch = ASC(was, 1): ki = ASC(was, 2): kv = ASC(was, 3): fl = ASC(was, 4)
-    IF fl AND TM_F_EMPTY THEN EXIT FUNCTION
-    IF ink(ch) = 0 THEN
-        onInk = FALSE
-    ELSEIF nH = 2 _ANDALSO ch = TM_HB_G(s, TM_HB_UP) THEN
-        onInk = (h = 0)
-    ELSEIF nH = 2 _ANDALSO ch = TM_HB_G(s, TM_HB_DN) THEN
-        onInk = (h = 1)
-    ELSE
-        onInk = TRUE
-    END IF
-    IF idx = TM_HB_CLEAR THEN
-        IF lockA THEN EXIT FUNCTION
-        onInk = FALSE
-    END IF
-    IF onInk THEN
-        ki = idx
-    ELSE
-        IF TM(s).kind = TM_KIND_PETSCII _ANDALSO TM_bg_mode%(s) <> TM_BG_FREE THEN EXIT FUNCTION
-        IF idx = TM_HB_CLEAR THEN
-            fl = fl OR TM_F_CLEARBG
-        ELSE
-            IF lockA _ANDALSO (fl AND TM_F_CLEARBG) <> 0 THEN EXIT FUNCTION
-            kv = idx: fl = fl AND NOT TM_F_CLEARBG
-        END IF
-    END IF
-    nw = TM_make_cell$(ch, ki, kv, fl)
-    IF nw = was THEN EXIT FUNCTION
-    TM_put_cell s, c, r, nw
-    TM_paint_color% = TRUE
-END FUNCTION
 
 ''
 ' The magic wand on TEXTMODE layer li at canvas px (x, y): the cells like the

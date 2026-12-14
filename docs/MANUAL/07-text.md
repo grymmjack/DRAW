@@ -207,7 +207,7 @@ The other drawing tools (brush, dot, line, rectangle, ellipse, polygon, spray, t
 
 - **BOTH** (the default): the brush character in the colour you paint with — or half blocks when no character brush is picked.
 - **CHARACTER**: the brush character (no character brush: a full block), and each cell keeps its colours. Erasing empties a cell's character and leaves its colours.
-- **COLOR**: only the colour — the character never changes. The part you paint takes the colour it shows: the FG where the character has ink (a letter, a full block, the inked half of a half block), the BG where it has none (a blank, the other half) — not on a PETSCII layer in BG ONE or ECM mode. The eraser clears the background. Empty cells are left alone.
+- **COLOR**: only the colours — the character never changes. Every cell you paint takes your **FG** and **BG** colours (on a PETSCII layer in BG ONE or ECM mode only the FG: the screen colour is the background). An empty cell becomes a blank; the eraser (or a transparent BG) clears the background.
 - **COLOR: FG**: every cell you paint takes the **FG** colour as its FG; its character and BG stay. Empty cells are left alone.
 - **COLOR: BG**: every cell you paint takes the **BG** colour (the BG swatch) as its background; its character and FG stay. An empty cell becomes a blank in the BG colour; the eraser (or a transparent BG) clears the background. Not on a PETSCII layer in BG ONE or ECM mode.
 
