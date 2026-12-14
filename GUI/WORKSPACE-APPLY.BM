@@ -388,7 +388,7 @@ FUNCTION WS_apply% (idOrTitle AS STRING)
     IF idx = 0 THEN EXIT FUNCTION
 
     IF WS_is_default%(WS_LIST(idx).id) THEN
-        IF WS_NO_REMEMBER = 0 THEN CFG.WORKSPACE$ = WS_DEFAULT_ID$
+        IF WS_NO_REMEMBER = 0 THEN CFG.WORKSPACE$ = WS_DEFAULT_ID$: CFG.WORKSPACE_PIXEL$ = WS_DEFAULT_ID$
         CONFIG_save
         STATUS_flash "Workspace: Default"
         WS_apply% = TRUE
@@ -523,7 +523,10 @@ FUNCTION WS_apply% (idOrTitle AS STRING)
     WS_POLL_BASE = TRUE: WS_POLL_WANT = TRUE ' the first look records what is live now
     WS_START_PENDING = TRUE
 
-    IF WS_NO_REMEMBER = 0 THEN CFG.WORKSPACE$ = WS_ACTIVE_ID
+    IF WS_NO_REMEMBER = 0 THEN
+        CFG.WORKSPACE$ = WS_ACTIVE_ID
+        IF WS_is_textmode%(WS_ACTIVE_ID) = 0 THEN CFG.WORKSPACE_PIXEL$ = WS_ACTIVE_ID
+    END IF
     CONFIG_save
     _LOGINFO "WORKSPACE: applied '" + WS_ACTIVE_ID + "' (" + WS_ACTIVE_TITLE + ")"
     STATUS_flash "Workspace: " + WS_ACTIVE_TITLE + "   (Ctrl+Shift+W switch, F11 show all)"
@@ -702,6 +705,17 @@ SUB WS_startup ()
             IF LCASE$(_TRIM$(COMMAND$(i))) = "--textmode" THEN WS_CLI_NAME = "textmode"
         NEXT i
     END IF
+    ' Left in TEXTMODE (or a workspace based on it): start in the last other one -
+    ' DRAW opens on a pixel page (Rick 2026-12-13: "i'm having to leave TEXTMODE
+    ' workspace every time i start"). A file opened at startup with a TEXTMODE
+    ' layer goes back to it (WS_startup_doc).
+    WS_START_TM = ""
+    IF LEN(WS_CLI_NAME) = 0 _ANDALSO WS_is_textmode%(CFG.WORKSPACE$) THEN
+        WS_START_TM = LCASE$(_TRIM$(CFG.WORKSPACE$))
+        CFG.WORKSPACE$ = LCASE$(_TRIM$(CFG.WORKSPACE_PIXEL$))
+        IF LEN(CFG.WORKSPACE$) = 0 _ORELSE WS_is_textmode%(CFG.WORKSPACE$) THEN CFG.WORKSPACE$ = WS_home_ws$
+        _LOGINFO "WORKSPACE: left in '" + WS_START_TM + "' - starting in '" + CFG.WORKSPACE$ + "'"
+    END IF
     IF LEN(WS_CLI_NAME) THEN
         WS_NO_REMEMBER = TRUE
         ok = WS_apply%(WS_CLI_NAME)
@@ -721,6 +735,34 @@ SUB WS_startup ()
     MENUBAR_rebuild
 END SUB
 
+
+''
+' TRUE: workspace id is the TEXTMODE one, or based on it.
+FUNCTION WS_is_textmode% (id AS STRING)
+    DIM lid AS STRING, i AS INTEGER
+    lid = LCASE$(_TRIM$(id))
+    IF lid = "textmode" THEN WS_is_textmode% = TRUE: EXIT FUNCTION
+    IF LEN(lid) = 0 THEN EXIT FUNCTION
+    i = WS_find%(lid)
+    IF i > 0 THEN WS_is_textmode% = (LCASE$(_TRIM$(WS_LIST(i).basedOn)) = "textmode")
+END FUNCTION
+
+''
+' After the command-line file has loaded (DRAW.BAS, first frame): DRAW was left
+' in TEXTMODE and did not start there (WS_startup) - a document with a TEXTMODE
+' layer takes it back there.
+SUB WS_startup_doc ()
+    DIM li AS INTEGER, ok AS INTEGER
+    IF LEN(WS_START_TM) = 0 THEN EXIT SUB
+    FOR li = 1 TO MAX_LAYERS
+        IF LAYERS(li).imgHandle& < -1 _ANDALSO TM_hb_slot%(li) <> 0 THEN
+            ok = WS_apply%(WS_START_TM)
+            IF ok = 0 THEN _LOGWARN "WORKSPACE: could not go back to '" + WS_START_TM + "'"
+            EXIT FOR
+        END IF
+    NEXT li
+    WS_START_TM = ""
+END SUB
 
 ''
 ' Rebuild the command palette's "Workspace: <name>" entries from WS_LIST

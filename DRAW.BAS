@@ -476,6 +476,7 @@ DO
         END IF
         CANVAS_DIRTY%         = FALSE
         CMDLINE_PENDING_FILE$ = ""                                        ' Clear after loading
+        WS_startup_doc ' left in TEXTMODE and this file has a TEXTMODE layer: back to it
     ELSEIF CMDLINE_FIRST_FRAME% THEN
         CMDLINE_FIRST_FRAME% = FALSE
         ' No file given: File > New's NEW IMAGE dialog (its SHOW ON STARTUP box,
