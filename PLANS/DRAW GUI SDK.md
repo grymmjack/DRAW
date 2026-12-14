@@ -116,7 +116,7 @@ A dialog: `IF UX_run%("OPTIONS.html") = UX_OK THEN gain# = UX_num#("GAIN")`.
 ```
  FORM.html + FORM.css  /  '$UX:FORM  /  '$UX:INPUT        (what people write - section 3, 4)
                  |
-           UX-CONVERT  (BASIC)  HTML -> RML, CSS -> RCSS, the default sheet, BASIC expressions
+           UX-CONVERT  (C++)    HTML -> RML, CSS -> RCSS, the default sheet, BASIC expressions
                  |              -> RmlUi data expressions, name= -> data-value bindings
                  v
    native/ux_rml (C++)          RmlUi: parse, cascade, layout (block / flex / positioned),
@@ -139,7 +139,7 @@ reports a change (or an animation runs), so idle frames cost nothing (DRAW's idl
 |------|----------|
 | `UX.BI` / `UX.BM` | Leader: includes the parts in order; the QB64 API (`UX_load%`, `UX_frame`, `UX_poll%`, `UX_run%`, values, queries). |
 | `UX-SOURCE` | The `'$UX:` source reader (`UX_from_source%`: `'$UX:INPUT` lines and the `'$UX:FORM` block of any QB64 source) and the INPUT shorthand expander -> HTML. |
-| `UX-CONVERT` | HTML / CSS -> RML / RCSS: loose text in flex rows wrapped in spans, `<details>` / `<tabs>` / `<tree>` / `<panel>` / `<fieldset>` -> RML templates, `show-if` -> `data-if`, `enable-if` -> `data-attr-disabled`, `{expr}` -> `{{ }}`, `name=` -> `data-value` / `data-checked` bindings, `on-click` statements -> `data-event-click`; BASIC expressions -> RmlUi's; unsupported things reported (the same table as `ux-check`). |
+| `UX-CONVERT` | (`native/ux_convert.cpp` - built in C++ in M1, not BASIC: one forgiving HTML parser shared by forms, `ux-check` and tests through `uxr_convert`) HTML / CSS -> RML / RCSS: loose text in flex rows wrapped in spans, `<details>` / `<tabs>` / `<tree>` / `<panel>` / `<fieldset>` -> RML templates, `show-if` -> `data-if`, `enable-if` -> `data-attr-disabled`, `{expr}` -> `{{ }}`, `name=` -> `data-value` / `data-checked` bindings, `on-click` statements -> `data-event-click`; BASIC expressions -> RmlUi's; unsupported things reported (the same table as `ux-check`). |
 | `UX-SHEET` | The default stylesheet (RmlUi has none): HTML-like defaults + every control's parts, in `--ux-*` variables (RmlUi 6 has CSS variables? - checked in M1; else `UX-CONVERT` substitutes them). |
 | `UX-VALUES` | The value store (names -> typed values) behind RmlUi's data model (custom getters / setters per name, so names come from the form, not from a compiled struct), presets (`.uxp`). |
 | `UX-EVENTS` | The queue (`UX_EVENT`) fed from RmlUi events, `UX_poll%`, modal `UX_run%`, actions (`submit`, `cancel`, `reset`, `close`; any other -> `UX_host_action`). |
