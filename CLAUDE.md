@@ -83,6 +83,8 @@ Derive UI coordinates from the render constants rather than probing them — the
 
 **Watching runs:** `./DEV/qa-dash.sh` (live; `--once` for a snapshot; a wrapper over qa-harness's `bin/qa-dash`, which works for any adapter) shows every running suite - progress, current test, finish time from all past timings, which checkout / branch - plus failures with a verdict (NEW / flaky / failed before / known from `QA/known-failures.txt`) and the current target set (`--target TITLE PATTERN...`, `--plan PATTERN` for an estimate before a run). Keep `QA/known-failures.txt` and the target current when running suites.
 
+**Run history (2026-12-15):** every run lands in a local SQLite ledger (`~/.local/share/qa-harness/qa-stats.db`, qa-harness `bin/qa-stats`, added by the runner when a run ends). `./DEV/qa-stats.sh` lists runs (tests, failing, NEW, checks, time); `new` / `run ID` / `test NAME` / `flaky` / `trend`. NEW there is judged against the **same OS's** earlier runs - the dashboard's NEW for a mac / Windows farm run means "passes on Linux". `DEV/farm-check.sh stats [HOST]` copies the farm's results in (a farm `qa` start wipes its folder, so it copies the run before first). Answer "how many did we break?" from it, by **tests** - the dashboard's ✓ / ✗ count checks (assertions), ~16 per test.
+
 Manual QA plans live in `PLANS/TESTS/`. `draw-watch.sh` launches DRAW with a CPU-usage alert threshold (useful for catching idle-loop regressions).
 
 ## Architecture

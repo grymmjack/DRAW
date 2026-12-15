@@ -10,6 +10,7 @@
 #                                            # (default, offscreen Xvfb), mac or thinkpad (ONSCREEN -
 #                                            # they take over that machine's screen for ~2h)
 #   DEV/farm-check.sh status                 # the recorded states
+#   DEV/farm-check.sh stats [HOST...]        # copy the hosts' QA results into the local qa-stats ledger
 #   QA_FARM_ENV='QA_TEST_TIMEOUT=1200' DEV/farm-check.sh qa ...   # extra env for the remote suite
 #
 # REF defaults to origin/<current branch>. Builds happen in each host's DRAW-fstest
@@ -134,6 +135,7 @@ do_qa() {
     if [[ "$re" != "." ]] && ! command ls "$(dirname "$0")/../QA/tests" | grep -qE "$re"; then
         echo "farm-check: no test file matches '$re' (names end in .sh: '^(a|b)\\.sh\$')" >&2; return 2
     fi
+    do_stats "$host" >/dev/null 2>&1   # keep the run before (the start wipes its folder)
     do_build "$host" "$ref" || return 1
     line=$(host_line "$host"); IFS='|' read -r _ type dir comp <<< "$line"
     rdir="${dir}-fstest/QA/.farm-results"
@@ -171,7 +173,49 @@ REMOTE
     echo "$host: QA suite started (results in $rdir) - watch it on ./DEV/qa-dash.sh"
 }
 
+# stats [HOST...] - copy each host's QA results (the run-*.tsv / .json, status.json) to
+# ~/.cache/qa-harness/farm/<host>/ and add them to the local qa-stats ledger (SQLite,
+# qa-harness bin/qa-stats) under that host + OS, so its failures are judged against the
+# same OS's earlier runs. A farm run starts by wiping its results folder: do_qa runs
+# this first, so the run before is kept here. Logs are not copied (they are big).
+do_stats() {
+    local hosts=("$@") host rdir probe dst f
+    (( ${#hosts[@]} )) || for f in "$STATE"/*.json; do [[ -f "$f" ]] && hosts+=("$(basename "$f" .json)"); done
+    for host in "${hosts[@]}"; do
+        rdir=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('results',''))" "$STATE/$host.json" 2>/dev/null)
+        probe=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('probe',''))" "$STATE/$host.json" 2>/dev/null)
+        [[ -n "$rdir" ]] || continue
+        dst="${XDG_CACHE_HOME:-$HOME/.cache}/qa-harness/farm/$host"; mkdir -p "$dst"
+        local pull="cd $rdir 2>/dev/null && tar czf - \$(find . -maxdepth 1 -name 'run-*.tsv' -o -maxdepth 1 -name 'run-*.json' -o -maxdepth 1 -name status.json)"   # find: zsh (mac) refuses an unmatched glob
+        if [[ "$probe" == gitbash ]]; then
+            "${SSH[@]}" "$host" "\"C:\\Program Files\\Git\\bin\\bash.exe\" -lc \"$pull\"" 2>/dev/null | tar xzf - -C "$dst" 2>/dev/null
+        else
+            "${SSH[@]}" "$host" "$pull" 2>/dev/null | tar xzf - -C "$dst" 2>/dev/null
+        fi
+        # a run from a harness older than its run-<stamp>.json: status.json is that run's
+        # (the farm keeps one run per folder) - give it the farm's record of ref + commit
+        python3 - "$dst" "$STATE/$host.json" <<'PY'
+import json, sys
+from pathlib import Path
+d, st = Path(sys.argv[1]), json.load(open(sys.argv[2]))
+tsvs = sorted(d.glob("run-*.tsv"))
+if tsvs and (d / "status.json").exists():
+    own = tsvs[-1].with_suffix(".json")
+    m = json.loads((d / "status.json").read_text() or "{}")
+    if own.exists():
+        m = {**m, **json.loads(own.read_text() or "{}")}
+    m.setdefault("sha", st.get("sha", "")); m["sha"] = m["sha"] or st.get("sha", "")
+    m["branch"] = m.get("branch") or st.get("ref", "").replace("origin/", "")
+    if not Path(m.get("known_failures") or "/nonexistent").exists():   # the path is the host's
+        m["known_failures"] = st.get("known_failures", "")
+    own.write_text(json.dumps(m))
+PY
+        QA_STATS_DB=${QA_STATS_DB:-} "$HOME/git/qa-harness/bin/qa-stats" ingest "$dst" --host "$host" --os "$(host_os "$host" | cut -d' ' -f1)"
+    done
+}
+
 case "${1:-}" in
+  stats)     shift; do_stats "$@" ;;
   build)     shift; do_build "$@" ;;
   build-all) shift; for h in "${HOSTS[@]}"; do do_build "${h%%|*}" "${1:-$REF_DEFAULT}" & done; wait ;;
   qa)        shift; do_qa "$@" ;;
