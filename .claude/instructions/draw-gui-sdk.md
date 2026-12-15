@@ -158,6 +158,38 @@ made again (they are not saved). The hit test uses the tree's boxes (`UXI_at&`),
 Debugger is vendored and built but not used: it draws inside the form's own context, too small in
 a 236 px panel, and needs a font face DRAW's font engine does not give it.
 
+## Settings tabs in markup (M7)
+
+The first DRAW dialog on the SDK: **Settings > ANIMATION** is `ASSETS/UI/settings-animation.html`,
+drawn by `GUI/SETTINGS-UX` (`SETUX_`). `SETTINGS_render_animation` calls
+`SETUX_page%(ctx, cx, cy, cw, contentH, "animation")` first; FALSE (the page did not load - logged
+once per Settings open) falls through to the BASIC tab, which stays as the fallback.
+
+- **Binding = the input's name.** An input named for a DRAW.cfg key is bound; `SETUX_get$(key,
+  found)` gives its value as the form holds it (checkbox `-1` / `0`, numbers, `#RRGGBB`) and
+  `SETUX_put key, value` writes `SETTINGS_CFG` (clamped as the old widgets clamped). A new tab = a
+  page + one CASE per key in both. Inputs with other names are the page's own.
+- **Pull / push.** The form loads when the tab first draws in a Settings session (closed at open and
+  close, so it always starts from the shadow); `SETUX_pull` sets each bound value that differs
+  (exact compare: `#ff0000` would stay lowercase otherwise), `SETUX_push` writes back each that
+  differs (case-insensitive) and sets `pendingChanges`. `SETUX_sig$` (all bound values) catches a
+  change from elsewhere - a button, a reset - and pulls again. OK / CANCEL / APPLY are Settings' own.
+- **Buttons**: `UX_EV_CLICK` -> `SETUX_button` by id (`LANE_DEFAULTS`).
+- **Input.** The mouse in the content's px (`ctx.mx - cx`), fed while over the content or while a
+  press that began there is held (`mb1raw` and `inputArmed`). The wheel stays Settings' scroll.
+  Keys: `SETTINGS_handle_keyboard` asks `SETUX_key%` first - Esc in a typing field blurs it, Enter /
+  Esc otherwise stay OK / CANCEL. Settings idles when nothing moves, so the page asks for frames
+  (`needsRedraw`) while it redraws and 1.2 s after a move over it (a tooltip's wait).
+- **Height**: laid out at the content width and its own height (`form` box), which becomes the tab's
+  `contentH` - it scrolls like the others.
+- **Theme**: `--ux-*` plus any theme key as `--theme-<key>` (the headings use
+  `--theme-dialog-section-fg` / `--theme-dialog-divider` to look like `SW_draw_section_header`).
+  `body` / `form` transparent, so the dialog's own background shows.
+- **QA**: `SETANIM` as before (`SETTINGS_anim_qa`) plus `SETTMB key x y w h` per bound input (its
+  element id `c_<KEY>`) and button, viewport px. Settings' **OK clears the pinned DISPLAY_SCALE**
+  (`CFG.DISPLAY_SCALE% = 0`, Settings owns the scale), so under QA the window rescales after OK -
+  click everything before the one OK (found as "a click after reopening does nothing").
+
 ## Gotchas found building it
 
 - **The converter renames some tags**: `<output>` becomes `<span class="ux-output">`,
