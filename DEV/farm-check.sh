@@ -203,9 +203,12 @@ d, st = Path(sys.argv[1]), json.load(open(sys.argv[2]))
 tsvs = sorted(d.glob("run-*.tsv"))
 if tsvs and (d / "status.json").exists():
     own = tsvs[-1].with_suffix(".json")
-    m = json.loads((d / "status.json").read_text() or "{}")
-    if own.exists():
-        m = {**m, **json.loads(own.read_text() or "{}")}
+    o = json.loads(own.read_text() or "{}") if own.exists() else {}
+    if o and not o.get("derived"):
+        m = o                              # the host's harness wrote the run's own record
+    else:                                  # made here from status.json: remake it each time
+        m = json.loads((d / "status.json").read_text() or "{}")
+        m["derived"] = 1
     m.setdefault("sha", st.get("sha", "")); m["sha"] = m["sha"] or st.get("sha", "")
     m["branch"] = m.get("branch") or st.get("ref", "").replace("origin/", "")
     if not Path(m.get("known_failures") or "/nonexistent").exists():   # the path is the host's
