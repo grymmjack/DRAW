@@ -1,0 +1,930 @@
+''
+' DRAW - GUI/CODE-EFFECT.BM
+' =============================================================================
+' The Effect dialog (GUI/CODE-EFFECT.BI): the Effects SDK's front end.
+' =============================================================================
+$INCLUDEONCE
+
+' =============================================================================
+' The effects: shipped, the user's, opened
+' =============================================================================
+
+FUNCTION CFX_assets_dir$ ()
+    CFX_assets_dir$ = _STARTDIR$ + PATHS_sep$ + "ASSETS" + PATHS_sep$ + "EFFECTS" + PATHS_sep$
+END FUNCTION
+
+''
+' <data>/EFFECTS/ (made the first time, with a copy of DRAW-LAYER.BM for the effects
+' written there to '$INCLUDE:).
+FUNCTION CFX_user_dir$ ()
+    DIM d AS STRING, t AS STRING, r AS INTEGER
+    d = PATHS_data$("EFFECTS" + PATHS_sep$)
+    IF NOT _DIREXISTS(d) THEN PATHS_ensure_dir d
+    IF _DIREXISTS(d) _ANDALSO NOT _FILEEXISTS(d + "DRAW-LAYER.BM") THEN
+        t = CLAY_read_file$(_STARTDIR$ + PATHS_sep$ + "ASSETS" + PATHS_sep$ + "CODE" + PATHS_sep$ + "DRAW-LAYER.BM")
+        IF LEN(t) THEN r = CLAY_write_file%(d + "DRAW-LAYER.BM", t)
+        IF r = 0 THEN _LOGINFO "CFX_user_dir: no DRAW-LAYER.BM copied to " + d
+    END IF
+    CFX_user_dir$ = d
+END FUNCTION
+
+''
+' TRUE when the file is an effect ('$DRAW:EFFECT, OUTPUT$, *.draw.bas).
+FUNCTION CFX_is_effect% (path AS STRING)
+    DIM d AS CODEL_DIRECTIVES, src AS STRING
+    src = CLAY_read_file$(path)
+    IF LEN(src) = 0 THEN EXIT FUNCTION
+    CODEL_parse src, d
+    CFX_is_effect% = (CODEL_fx_problems%(CLAY_file_name$(path), d) = 0)
+END FUNCTION
+
+''
+' The effect at path in the list (its index; 0 = not there).
+FUNCTION CFX_find% (path AS STRING)
+    DIM i AS INTEGER
+    FOR i = 1 TO CFX_N
+        IF CFX_PATH(i) = path THEN CFX_find% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' Add the effects in folder d (A-Z), each once.
+SUB CFX_scan_dir (d AS STRING)
+    DIM entry AS STRING, i AS INTEGER, j AS INTEGER, n0 AS INTEGER, tp AS STRING, tn AS STRING
+    IF NOT _DIREXISTS(d) THEN EXIT SUB
+    n0 = CFX_N + 1
+    entry = _FILES$(d + "*")
+    DO WHILE LEN(entry) > 0 _ANDALSO CFX_N < CFX_MAX
+        IF CODEL_is_code_name%(entry) THEN
+            IF CFX_find%(d + entry) = 0 THEN
+                IF CFX_is_effect%(d + entry) THEN
+                    CFX_N = CFX_N + 1
+                    CFX_PATH(CFX_N) = d + entry
+                    CFX_NAME(CFX_N) = UCASE$(CLAY_layer_name$(entry))
+                END IF
+            END IF
+        END IF
+        entry = _FILES$
+    LOOP
+    FOR i = n0 + 1 TO CFX_N ' (insertion sort by name)
+        tp = CFX_PATH(i): tn = CFX_NAME(i): j = i - 1
+        DO WHILE j >= n0
+            IF CFX_NAME(j) <= tn THEN EXIT DO
+            CFX_PATH(j + 1) = CFX_PATH(j): CFX_NAME(j + 1) = CFX_NAME(j): j = j - 1
+        LOOP
+        CFX_PATH(j + 1) = tp: CFX_NAME(j + 1) = tn
+    NEXT i
+END SUB
+
+''
+' The list: shipped, the user's, then the ones opened this session.
+SUB CFX_scan ()
+    DIM p AS LONG, e AS LONG, f AS STRING
+    CFX_N = 0
+    CFX_scan_dir CFX_assets_dir$
+    CFX_scan_dir CFX_user_dir$
+    p = 2
+    DO WHILE p <= LEN(CFX_OPENED) _ANDALSO CFX_N < CFX_MAX
+        e = INSTR(p, CFX_OPENED, CHR$(10)): IF e = 0 THEN e = LEN(CFX_OPENED) + 1
+        f = MID$(CFX_OPENED, p, e - p)
+        IF LEN(f) _ANDALSO CFX_find%(f) = 0 THEN
+            IF CFX_is_effect%(f) THEN
+                CFX_N = CFX_N + 1
+                CFX_PATH(CFX_N) = f
+                CFX_NAME(CFX_N) = UCASE$(CLAY_layer_name$(f))
+            END IF
+        END IF
+        p = e + 1
+    LOOP
+END SUB
+
+' =============================================================================
+' Presets: <data>/EFFECTS/PRESETS/<form id>/
+' =============================================================================
+
+FUNCTION CFX_pr_dir$ ()
+    DIM d AS STRING
+    d = PATHS_data$("EFFECTS" + PATHS_sep$ + "PRESETS" + PATHS_sep$ + CFX.fxId)
+    IF _DIREXISTS(d) = 0 THEN PATHS_ensure_dir d
+    CFX_pr_dir$ = d + PATHS_sep$
+END FUNCTION
+
+FUNCTION CFX_pr_file$ (nm AS STRING)
+    CFX_pr_file$ = CFX_pr_dir$ + nm + CFX_PR_EXT
+END FUNCTION
+
+''
+' The effect's presets (DEFAULT first, then A-Z) and the one the values are.
+SUB CFX_pr_scan ()
+    DIM entry AS STRING, i AS INTEGER, j AS INTEGER, t AS STRING, v AS STRING
+    CFX_PR_N = 0: CFX.prCur = ""
+    IF CFX.fx <= 0 _ORELSE LEN(CFX.fxId) = 0 THEN EXIT SUB
+    entry = _FILES$(CFX_pr_dir$ + "*" + CFX_PR_EXT)
+    DO WHILE LEN(entry) > 0 _ANDALSO CFX_PR_N < CFX_PR_MAX
+        IF LCASE$(RIGHT$(entry, LEN(CFX_PR_EXT))) = CFX_PR_EXT _ANDALSO LEN(entry) > LEN(CFX_PR_EXT) THEN
+            CFX_PR_N = CFX_PR_N + 1
+            CFX_PR(CFX_PR_N) = LEFT$(entry, LEN(entry) - LEN(CFX_PR_EXT))
+        END IF
+        entry = _FILES$
+    LOOP
+    FOR i = 2 TO CFX_PR_N
+        t = CFX_PR(i): j = i - 1
+        DO WHILE j >= 1
+            IF LPPR_before%(CFX_PR(j), t) THEN EXIT DO
+            CFX_PR(j + 1) = CFX_PR(j): j = j - 1
+        LOOP
+        CFX_PR(j + 1) = t
+    NEXT i
+    v = CFX_vals$
+    FOR i = 1 TO CFX_PR_N
+        IF PENPR_matches%(UX_preset_read$(CFX_pr_file$(CFX_PR(i))), v) THEN CFX.prCur = CFX_PR(i): EXIT FOR
+    NEXT i
+END SUB
+
+''
+' The presets as the frame lists them (a change makes the frame again).
+FUNCTION CFX_pr_key$ ()
+    DIM i AS INTEGER, k AS STRING
+    k = CFX.fxId + "|"
+    FOR i = 1 TO CFX_PR_N: k = k + CFX_PR(i) + "|": NEXT i
+    CFX_pr_key$ = k
+END FUNCTION
+
+' =============================================================================
+' The forms
+' =============================================================================
+
+''
+' The effect's values now ("" = it has no form).
+FUNCTION CFX_vals$ ()
+    DIM keep AS LONG
+    IF CFX.fx <= 0 THEN EXIT FUNCTION
+    keep = UX_CUR
+    UX_use CFX.fx
+    CFX_vals$ = UX_values$
+    IF keep > 0 THEN UX_use keep
+END FUNCTION
+
+''
+' The frame's markup: the effects, the preview, the presets, the buttons.
+FUNCTION CFX_frame_html$ ()
+    DIM h AS STRING, i AS INTEGER, q AS STRING
+    q = CHR$(34)
+    h = "<style>body { margin: 0; height: 100%; }" + _
+        " form { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 6px; }" + _
+        " .main { display: flex; flex-direction: row; flex: 1 1 0; min-height: 0; }" + _
+        " .side { width: 132px; flex: 0 0 auto; display: flex; flex-direction: column; }" + _
+        " .side .ux-list { flex: 1 1 0; height: auto; }" + _
+        " .side .row { display: flex; flex-direction: row; margin-top: 4px; }" + _
+        " .side .row button { flex: 1 1 0; margin-right: 2px; padding: 1px 2px; }" + _
+        " .view { flex: 1 1 0; min-width: 0; display: flex; margin: 0 6px; }" + _
+        " .view .ux-canvas { flex: 1 1 0; min-width: 0; }" + _
+        " #FXBOX { width: 236px; flex: 0 0 auto; }" + _
+        " .bar { display: flex; flex-direction: row; align-items: center; margin-top: 6px; flex: 0 0 auto; }" + _
+        " .bar label { width: auto; margin-right: 4px; } .bar select { width: 120px; }" + _
+        " .bar button { margin-left: 3px; padding: 1px 6px; }" + _
+        " .msg { flex: 1 1 0; min-width: 0; margin: 0 6px; white-space: nowrap; overflow: hidden; }</style>"
+    h = h + "<form id='CFXDLG'><div class='main'><div class='side'>"
+    h = h + "<select name='EFFECT' size='12' status='THE EFFECTS: ASSETS/EFFECTS AND YOUR OWN (DATA FOLDER/EFFECTS)'>"
+    FOR i = 1 TO CFX_N
+        h = h + "<option value='" + _TRIM$(STR$(i)) + "'>" + CFX_NAME(i) + "</option>"
+    NEXT i
+    h = h + "</select>"
+    h = h + "<div class='row'><button id='OPEN' status='OPEN AN EFFECT FILE (A .DRAW.BAS WITH THE EFFECT DIRECTIVE)'>OPEN</button>" + _
+            "<button id='NEW' status='A NEW EFFECT OF YOUR OWN, FROM THE TEMPLATE, OPENED FOR EDITING'>NEW</button></div>"
+    h = h + "<div class='row'><button id='EDIT' status='EDIT THIS EFFECT IN YOUR TEXT EDITOR (SETTINGS > CODE) - SAVE AND IT RUNS AGAIN'>EDIT</button>" + _
+            "<button id='LOG' status='THE LAST RUN: THE COMPILER AND THE PROGRAM OUTPUT'>LOG</button></div></div>"
+    h = h + "<div class='view'><canvas name='PREVIEW' width='300' height='240' zoom pixelated style='width: auto; height: auto;'" + _
+            " status='THE PREVIEW: WHEEL ZOOMS, MIDDLE DRAG PANS, MIDDLE CLICK FITS'></canvas></div>"
+    h = h + "<div id='FXBOX'></div></div>"
+    h = h + "<div class='bar'><label>PRESET</label><select name='PRESET' status='PRESETS OF THIS EFFECT'><option value=''>(NONE)</option>"
+    FOR i = 1 TO CFX_PR_N
+        h = h + "<option value='" + CFX_PR(i) + "'>" + UCASE$(CFX_PR(i)) + "</option>"
+    NEXT i
+    h = h + "</select><button id='SAVE' status='SAVE THESE VALUES AS A PRESET (DEFAULT = THE EFFECT OPENS WITH THEM)'>SAVE</button>"
+    h = h + "<button id='DEL' enable-if=" + q + "PRESET <> ''" + q + " status='DELETE THIS PRESET'>DEL</button>"
+    h = h + "<label status='SHOW THE PICTURE WITHOUT THE EFFECT'><input type='checkbox' name='BEFORE'> BEFORE</label>"
+    h = h + "<span class='msg'>{STATUS}</span>"
+    h = h + "<button id='CANCEL' status='CLOSE, THE LAYER AS IT WAS (ESC)'>CANCEL</button>"
+    h = h + "<button id='OK' status='APPLY THE EFFECT TO THE LAYER - ONE UNDO STEP (ENTER)'>OK</button></div>"
+    h = h + "<input type='hidden' name='STATUS' value=''></form>"
+    CFX_frame_html$ = h
+END FUNCTION
+
+''
+' Make the frame form (the effects, the presets as they are now); the effect picked.
+SUB CFX_frame_make ()
+    DIM oldDest AS LONG, keep AS LONG, before AS STRING, hadKeys AS INTEGER
+    keep = UX_CUR
+    IF CFX.frm > 0 THEN
+        UX_use CFX.frm: before = UX_get$("BEFORE")
+        hadKeys = UX_typing% ' (the effects LIST had the keyboard: the new frame's has it too - Down Down Down walks on)
+        UX_free
+    END IF
+    CFX.frm = 0
+    oldDest = _DEST
+    _DEST 0
+    CFX.frm = UX_load_string%(CFX_frame_html$)
+    _DEST oldDest
+    CFX.prKey = CFX_pr_key$
+    CFX.shown = 0 ' (its canvas is new: put the picture again)
+    IF CFX.frm > 0 THEN
+        UX_use CFX.frm
+        UX_value_keys TRUE
+        IF CFX.cur > 0 THEN UX_set "EFFECT", _TRIM$(STR$(CFX.cur))
+        UX_set "PRESET", CFX.prCur
+        IF LEN(before) THEN UX_set "BEFORE", before
+        UX_set "STATUS", CFX.status
+        IF hadKeys THEN
+            IF UX_focus%("[data-list=EFFECT]") = 0 THEN _LOGTRACE "CODE EFFECT: the list did not take the keyboard"
+        END IF
+    ELSE
+        _LOGWARN "CODE EFFECT: the dialog's form did not load: " + UX_LAST_ERROR
+    END IF
+    IF keep > 0 THEN UX_use keep
+END SUB
+
+''
+' Effect i becomes the one shown: its form (values: the last ones it had, else its
+' DEFAULT preset, else the form's own), its presets, a preview queued.
+SUB CFX_pick (i AS INTEGER)
+    DIM oldDest AS LONG, keep AS LONG, f AS LONG, r AS INTEGER, lastV AS STRING
+    IF i < 1 _ORELSE i > CFX_N THEN EXIT SUB
+    keep = UX_CUR
+    IF CFX.fx > 0 THEN CFX_keep_last: UX_use CFX.fx: UX_free
+    CFX.fx = 0: CFX.msg = "": CFX.fxId = ""
+    CFX.cur = i
+    UXD_places CFX_PATH(i)
+    oldDest = _DEST
+    _DEST 0
+    f = UX_from_source%(CFX_PATH(i))
+    _DEST oldDest
+    IF f = 0 THEN
+        CFX.msg = UX_LAST_ERROR
+        IF LEN(CFX.msg) = 0 THEN CFX.msg = "NO SETTINGS"
+    ELSE
+        CFX.fx = f
+        UX_use f
+        UX_value_keys TRUE
+        CFX.fxId = PENPR_clean$(UX_form_id$)
+        IF LEN(CFX.fxId) = 0 THEN CFX.fxId = PENPR_clean$(CFX_NAME(i))
+        IF LEN(CFX.fxId) = 0 THEN CFX.fxId = "EFFECT"
+        IF CFX_PATH(i) = CFX_LAST _ANDALSO LEN(CFX_LAST_VALS) THEN lastV = CFX_LAST_VALS ELSE lastV = UX_preset_read$(CFX_pr_dir$ + ".last")
+        IF LEN(lastV) THEN
+            UX_use f: UX_set_values lastV
+        ELSE
+            r = UX_preset_load%(CFX_pr_file$("DEFAULT"))
+            IF r = 0 THEN _LOGINFO "CODE EFFECT: " + CFX_NAME(i) + " opens with its own values"
+        END IF
+        IF LEN(UX_SOURCE_NOTES) THEN _LOGINFO "CODE EFFECT: " + UX_SOURCE_NOTES
+    END IF
+    IF keep > 0 THEN UX_use keep
+    CFX_pr_scan
+    CFX.dirty = TRUE: CFX.changeT = TIMER - CFX_DEBOUNCE ' (the first preview runs at once)
+    IF CFX.pvOut < -1 THEN _FREEIMAGE CFX.pvOut
+    CFX.pvOut = 0: CFX.pvVals = "": CFX.pvPath = ""
+    CFX_set_status "", 0
+    CFX_frame_make
+END SUB
+
+''
+' The effect's values kept for the next time it opens (<presets>/.last).
+SUB CFX_keep_last ()
+    DIM v AS STRING, r AS INTEGER
+    IF CFX.fx <= 0 _ORELSE LEN(CFX.fxId) = 0 THEN EXIT SUB
+    v = CFX_vals$
+    IF LEN(v) = 0 THEN EXIT SUB
+    r = UX_preset_write%(CFX_pr_dir$ + ".last", "DRAW CODE EFFECT last values (" + CFX.fxId + ")", v)
+    IF r = 0 THEN _LOGINFO "CODE EFFECT: could not keep the last values of " + CFX.fxId
+END SUB
+
+''
+' The bar's line (t; err TRUE = a failure, kept until something else replaces it).
+SUB CFX_set_status (t AS STRING, isErr AS INTEGER)
+    DIM keep AS LONG
+    CFX.status = t
+    IF isErr THEN _LOGWARN "CODE EFFECT: " + t
+    IF CFX.frm <= 0 THEN EXIT SUB
+    keep = UX_CUR
+    UX_use CFX.frm
+    UX_set "STATUS", t
+    IF keep > 0 THEN UX_use keep
+END SUB
+
+' =============================================================================
+' The pictures
+' =============================================================================
+
+''
+' The INPUT: the current layer's pixels over the canvas, or the selection's box of
+' them. FALSE when the current layer has no pixels to give.
+FUNCTION CFX_input_make% ()
+    DIM L AS INTEGER, img AS LONG, ax AS LONG, ay AS LONG, x1 AS LONG, y1 AS LONG, t AS INTEGER, w AS LONG, h AS LONG
+    L = CURRENT_LAYER%
+    IF L < 1 _ORELSE L > MAX_LAYERS THEN EXIT FUNCTION
+    img = LAYERS(L).imgHandle&
+    IF img >= -1 THEN EXIT FUNCTION
+    t = LAYERS(L).layerType%
+    IF t = LAYER_TYPE_TEXT _ORELSE t = LAYER_TYPE_GROUP _ORELSE t = LAYER_TYPE_SYMBOL_CHILD _ORELSE t = LAYER_TYPE_CLIP _ORELSE t = LAYER_TYPE_CODE THEN EXIT FUNCTION
+    ax = LAYERS(L).apronW%: ay = LAYERS(L).apronH%
+    CFX.x0 = 0: CFX.y0 = 0: x1 = SCRN.canvasW& - 1: y1 = SCRN.canvasH& - 1
+    IF IMGADJ_sel_bbox%(CFX.x0, CFX.y0, x1, y1) THEN
+        IF CFX.x0 < 0 THEN CFX.x0 = 0
+        IF CFX.y0 < 0 THEN CFX.y0 = 0
+        IF x1 > SCRN.canvasW& - 1 THEN x1 = SCRN.canvasW& - 1
+        IF y1 > SCRN.canvasH& - 1 THEN y1 = SCRN.canvasH& - 1
+    END IF
+    w = x1 - CFX.x0 + 1: h = y1 - CFX.y0 + 1
+    IF w < 1 _ORELSE h < 1 THEN EXIT FUNCTION
+    CFX.inImg = _NEWIMAGE(w, h, 32)
+    _DONTBLEND CFX.inImg
+    _PUTIMAGE (0, 0), img, CFX.inImg, (ax + CFX.x0, ay + CFX.y0)-(ax + x1, ay + y1)
+    _BLEND CFX.inImg
+    ' the preview's: all of it when small enough, else a crop from its middle
+    IF w * h <= CFX_PV_MAX THEN
+        CFX.pvIn = CFX.inImg: CFX.pvFull = TRUE
+    ELSE
+        DIM cw AS LONG, ch AS LONG, cx AS LONG, cy AS LONG
+        cw = _MIN(w, CFX_PV_W): ch = _MIN(h, CFX_PV_H)
+        cx = (w - cw) \ 2: cy = (h - ch) \ 2
+        CFX.pvIn = _NEWIMAGE(cw, ch, 32)
+        _DONTBLEND CFX.pvIn
+        _PUTIMAGE (0, 0), CFX.inImg, CFX.pvIn, (cx, cy)-(cx + cw - 1, cy + ch - 1)
+        _BLEND CFX.pvIn
+        CFX.pvFull = FALSE
+    END IF
+    CFX_input_make% = TRUE
+END FUNCTION
+
+''
+' The canvas shows the picture it should: BEFORE = the INPUT, else the last preview.
+SUB CFX_show ()
+    DIM want AS LONG, keep AS LONG
+    IF CFX.frm <= 0 THEN EXIT SUB
+    keep = UX_CUR
+    UX_use CFX.frm
+    want = CFX.pvOut
+    IF want >= -1 _ORELSE UX_get$("BEFORE") = "-1" THEN want = CFX.pvIn
+    IF want <> CFX.shown _ANDALSO want < -1 THEN
+        CFX_checked want
+        UX_canvas "PREVIEW", CFX.pvShow: CFX.shown = want
+    END IF
+    IF keep > 0 THEN UX_use keep
+END SUB
+
+''
+' CFX.pvShow = picture img over DRAW's transparency checks (its colours and check size),
+' so a see-through result shows as one - on the form's dark ground it would look empty.
+SUB CFX_checked (img AS LONG)
+    DIM c1 AS _UNSIGNED LONG, c2 AS _UNSIGNED LONG, sx AS INTEGER, sy AS INTEGER
+    DIM w AS LONG, h AS LONG, x AS LONG, y AS LONG, oldDest AS LONG
+    w = _WIDTH(img): h = _HEIGHT(img)
+    IF CFX.pvShow < -1 _ANDALSO (_WIDTH(CFX.pvShow) <> w _ORELSE _HEIGHT(CFX.pvShow) <> h) THEN _FREEIMAGE CFX.pvShow: CFX.pvShow = 0
+    IF CFX.pvShow >= -1 THEN CFX.pvShow = _NEWIMAGE(w, h, 32)
+    TRANSPARENCY_fade_colors c1, c2
+    sx = CFG.TRANSPARENCY_CHECK_SIZE_X%: IF sx < 1 THEN sx = THEME.TRANSPARENCY_check_size_x%
+    sy = CFG.TRANSPARENCY_CHECK_SIZE_Y%: IF sy < 1 THEN sy = THEME.TRANSPARENCY_check_size_y%
+    IF sx < 1 THEN sx = 8
+    IF sy < 1 THEN sy = 8
+    oldDest = _DEST
+    _DEST CFX.pvShow
+    FOR y = 0 TO h - 1 STEP sy
+        FOR x = 0 TO w - 1 STEP sx
+            LINE (x, y)-(x + sx - 1, y + sy - 1), _IIF(((x \ sx) + (y \ sy)) MOD 2 = 0, c1, c2), BF
+        NEXT x
+    NEXT y
+    _DEST oldDest
+    _PUTIMAGE (0, 0), img, CFX.pvShow ' (blended: the picture over the checks)
+END SUB
+
+' =============================================================================
+' The runs
+' =============================================================================
+
+''
+' Each frame: the job's end; a preview when the values have rested; OK's wait.
+SUB CFX_tick ()
+    DIM v AS STRING, d AS DOUBLE
+    CLAY_job_poll
+    IF CFX.job <> CFX_JOB_NONE _ANDALSO CLAY_FX_STATE <> CLAY_FXS_BUSY THEN
+        d = CLAY_since#(CFX.jobT)
+        CFX.log = CLAY_FX_LOG
+        IF CLAY_FX_STATE = CLAY_FXS_DONE _ANDALSO CLAY_FX_IMG < -1 THEN
+            IF CFX.job = CFX_JOB_FULL THEN
+                CFX_apply CLAY_FX_IMG
+                _FREEIMAGE CLAY_FX_IMG: CLAY_FX_IMG = 0
+                CFX.applied = TRUE
+            ELSE
+                IF CFX.pvOut < -1 THEN _FREEIMAGE CFX.pvOut
+                CFX.pvOut = CLAY_FX_IMG: CLAY_FX_IMG = 0 ' (it is the dialog's now)
+                CFX.pvVals = CFX.jobVals: CFX.pvPath = CFX_PATH(CFX.cur)
+                CFX_set_status "PREVIEW " + LTRIM$(STR$(INT(d * 100 + 0.5) / 100)) + " S" + _IIF(CFX.pvFull, "", " (A CROP)"), 0
+            END IF
+        ELSE
+            CFX_set_status "FAILED: " + CLAY_FX_ERR, TRUE
+            CFX.okWait = FALSE
+        END IF
+        CLAY_FX_STATE = CLAY_FXS_IDLE
+        CFX.job = CFX_JOB_NONE
+    END IF
+    IF CFX.applied THEN EXIT SUB
+    IF CFX.job = CFX_JOB_NONE _ANDALSO CLAY_JOB.state = CLAY_JS_IDLE THEN
+        IF CFX.okWait THEN
+            CFX_ok_now
+        ELSEIF CFX.dirty _ANDALSO CLAY_since#(CFX.changeT) >= CFX_DEBOUNCE _ANDALSO CFX.cur > 0 THEN
+            v = CFX_vals$
+            CFX.dirty = FALSE
+            IF v <> CFX.pvVals _ORELSE CFX.pvPath <> CFX_PATH(CFX.cur) _ORELSE CFX.pvOut >= -1 THEN CFX_run CFX_JOB_PREVIEW, v
+        END IF
+    END IF
+    CFX_show
+END SUB
+
+''
+' Start a run (what = CFX_JOB_PREVIEW / CFX_JOB_FULL) with values v.
+SUB CFX_run (what AS INTEGER, v AS STRING)
+    DIM img AS LONG, bin AS STRING
+    IF what = CFX_JOB_FULL THEN img = CFX.inImg ELSE img = CFX.pvIn
+    IF CLAY_fx_start%(CFX_PATH(CFX.cur), v, img, (what = CFX_JOB_PREVIEW) _ANDALSO (CFX.pvFull = 0)) = 0 THEN EXIT SUB
+    CFX.job = what: CFX.jobVals = v: CFX.jobT = TIMER
+    IF CLAY_FX_STATE = CLAY_FXS_BUSY THEN
+        bin = _IIF(CLAY_JOB.state = CLAY_JS_COMPILE, "COMPILING " + CFX_NAME(CFX.cur) + "...", "RUNNING...")
+        IF what = CFX_JOB_FULL THEN bin = "APPLYING - " + bin
+        CFX_set_status bin, 0
+    END IF
+END SUB
+
+''
+' OK: the preview's picture when it is the whole result with these values, else a
+' run on the whole INPUT (the dialog waits for it).
+SUB CFX_ok ()
+    CFX.okWait = TRUE
+    IF CFX.job = CFX_JOB_NONE _ANDALSO CLAY_JOB.state = CLAY_JS_IDLE THEN CFX_ok_now
+END SUB
+
+SUB CFX_ok_now ()
+    DIM v AS STRING
+    CFX.okWait = FALSE
+    IF CFX.cur < 1 THEN EXIT SUB
+    v = CFX_vals$
+    IF CFX.pvFull _ANDALSO CFX.pvOut < -1 _ANDALSO CFX.pvVals = v _ANDALSO CFX.pvPath = CFX_PATH(CFX.cur) THEN
+        CFX_apply CFX.pvOut
+        CFX.applied = TRUE
+        EXIT SUB
+    END IF
+    CFX.okWait = TRUE
+    CFX_run CFX_JOB_FULL, v
+    IF CFX.job = CFX_JOB_NONE THEN CFX.okWait = TRUE ' (a code layer's job runs: OK waits for it)
+END SUB
+
+''
+' The effect's picture img onto the current layer where the INPUT came from - one
+' undo step (IMAGE_ADJ_apply_spatial: it also clips to the selection when Effects >
+' CLIP TO SELECTION is on).
+SUB CFX_apply (img AS LONG)
+    DIM L AS INTEGER, res AS LONG, w AS LONG, h AS LONG, ax AS LONG, ay AS LONG
+    L = CURRENT_LAYER%
+    IF L < 1 _ORELSE L > MAX_LAYERS _ORELSE img >= -1 THEN EXIT SUB
+    IF LAYERS(L).imgHandle& >= -1 _ORELSE CFX.inImg >= -1 THEN EXIT SUB
+    w = _MIN(_WIDTH(img), _WIDTH(CFX.inImg)): h = _MIN(_HEIGHT(img), _HEIGHT(CFX.inImg))
+    ax = LAYERS(L).apronW%: ay = LAYERS(L).apronH%
+    res = _COPYIMAGE(LAYERS(L).imgHandle&, 32)
+    _DONTBLEND res
+    _PUTIMAGE (ax + CFX.x0, ay + CFX.y0), img, res, (0, 0)-(w - 1, h - 1)
+    _BLEND res
+    CFX_LAST = CFX_PATH(CFX.cur): CFX_LAST_VALS = CFX_vals$
+    FX_PENDING_ACTION = CLAY_ACT_EFFECT ' (EFFECTS > REDO / RECALL LAST EFFECT)
+    IMAGE_ADJ_apply_spatial res, "Effect: " + CFX_NAME(CFX.cur)
+    CANVAS_DIRTY% = TRUE
+    BLEND_invalidate_cache
+    INVALIDATE_scene
+    STATUS_flash "EFFECT APPLIED: " + CFX_NAME(CFX.cur)
+END SUB
+
+' =============================================================================
+' The dialog
+' =============================================================================
+
+''
+' Effects > CODE EFFECT...: the dialog over the current layer.
+SUB CFX_open ()
+    DIM ctx AS DIALOG_CTX, k AS LONG, i AS INTEGER, th AS INTEGER, fw AS INTEGER, fh AS INTEGER
+    DIM mx AS INTEGER, my AS INTEGER, b AS INTEGER, pressed AS INTEGER, overFx AS INTEGER, over AS INTEGER
+    DIM keep AS LONG, typing AS INTEGER, ate AS INTEGER, title AS STRING
+    IF CLAY_JOB.kind = CLAY_JK_EFFECT _ANDALSO CLAY_JOB.state <> CLAY_JS_IDLE THEN CLAY_fx_cancel ' (a Ctrl+F still running)
+    CFX.inImg = 0: CFX.pvIn = 0: CFX.pvOut = 0: CFX.frm = 0: CFX.fx = 0: CFX.cur = 0
+    IF CFX_input_make% = 0 THEN STATUS_flash "CODE EFFECT: THE CURRENT LAYER IS NOT AN IMAGE LAYER": EXIT SUB
+    CFX_scan
+    IF CFX_N = 0 THEN
+        CFX_free_pictures
+        STATUS_flash "CODE EFFECT: NO EFFECTS FOUND IN " + CFX_assets_dir$
+        EXIT SUB
+    END IF
+    CFX.job = CFX_JOB_NONE: CFX.okWait = FALSE: CFX.applied = FALSE: CFX.held = 0: CFX.oldB = 0
+    CFX.status = "": CFX.log = "": CFX.qaWas = "": CFX.shown = 0
+    i = CFX_find%(CFX_LAST)
+    IF i = 0 THEN i = 1
+    CFX_pick i
+
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, CFX_W, CFX_H
+    th = THEME.DIALOG_title_height%
+    fw = ctx.w - 2: fh = ctx.h - th - 1
+    DO
+        DIALOG_poll_mouse ctx
+
+        ' ===== the frame's #FXBOX: where the effect's form goes =====
+        IF CFX.frm > 0 THEN
+            keep = UX_CUR
+            UX_use CFX.frm
+            CFX.bx = UX_box&("FXBOX", 0): CFX.by = UX_box&("FXBOX", 1)
+            CFX.bw = UX_box&("FXBOX", 2): CFX.bh = UX_box&("FXBOX", 3)
+            IF keep > 0 THEN UX_use keep
+        END IF
+
+        ' ===== the mouse: to the form under it (a press keeps it until let go) =====
+        b = 0
+        IF ctx.inputArmed _ANDALSO ctx.moveDrag = 0 THEN
+            IF ctx.mb1raw THEN b = b OR 1
+            IF _MOUSEBUTTON(2) THEN b = b OR 2
+            IF ctx.mb3raw THEN b = b OR 4
+        END IF
+        pressed = b AND (NOT CFX.oldB)
+        CFX.oldB = b
+        mx = ctx.mx - 1: my = ctx.my - th
+        over = (mx >= 0 _ANDALSO my >= 0 _ANDALSO mx < fw _ANDALSO my < fh)
+        overFx = over _ANDALSO CFX.fx > 0 _ANDALSO mx >= CFX.bx _ANDALSO my >= CFX.by _ANDALSO mx < CFX.bx + CFX.bw _ANDALSO my < CFX.by + CFX.bh
+        IF pressed <> 0 _ANDALSO CFX.held = 0 _ANDALSO over THEN
+            CFX.held = b: CFX.heldOn = _IIF(overFx, 2, 1)
+            keep = UX_CUR ' (a press on the other form ends its typing)
+            IF overFx THEN
+                UX_use CFX.frm: IF UX_typing% THEN UX_blur
+            ELSEIF CFX.fx > 0 THEN
+                UX_use CFX.fx: IF UX_typing% THEN UX_blur
+            END IF
+            IF keep > 0 THEN UX_use keep
+        END IF
+        IF CFX.held _ANDALSO CFX.heldOn = 2 THEN
+            UXD_mouse CFX.fx, mx - CFX.bx, my - CFX.by, b
+            UXD_mouse CFX.frm, -1, -1, 0
+        ELSEIF CFX.held THEN
+            UXD_mouse CFX.frm, mx, my, b
+            UXD_mouse CFX.fx, -1, -1, 0
+        ELSE
+            IF overFx THEN UXD_mouse CFX.fx, mx - CFX.bx, my - CFX.by, 0 ELSE UXD_mouse CFX.fx, -1, -1, 0
+            IF over _ANDALSO overFx = 0 THEN UXD_mouse CFX.frm, mx, my, 0 ELSE UXD_mouse CFX.frm, -1, -1, 0
+        END IF
+        IF CFX.held _ANDALSO b = 0 THEN CFX.held = 0: CFX.heldOn = 0
+        IF ctx.mwheel <> 0 _ANDALSO over THEN
+            IF overFx THEN UXD_wheel CFX.fx, ctx.mwheel ELSE UXD_wheel CFX.frm, ctx.mwheel
+        END IF
+
+        ' ===== keys: a field being typed in takes them; else Enter = OK, Esc = CANCEL =====
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            typing = 0: ate = 0
+            keep = UX_CUR
+            IF CFX.fx > 0 THEN UX_use CFX.fx: IF UX_typing% THEN typing = 2
+            IF typing = 0 _ANDALSO CFX.frm > 0 THEN UX_use CFX.frm: IF UX_typing% THEN typing = 1
+            IF keep > 0 THEN UX_use keep
+            ' (a form answers "taken" for any key while it has the keyboard: Enter / Esc are
+            ' decided here - in the effects LIST they are OK / CANCEL, in a field of the
+            ' effect's Esc lets go of the field first and the next one cancels)
+            IF typing = 2 THEN
+                IF k = 27 THEN
+                    keep = UX_CUR: UX_use CFX.fx: UX_blur: IF keep > 0 THEN UX_use keep
+                    ate = TRUE
+                ELSE
+                    ate = UXD_key%(CFX.fx, k)
+                END IF
+            ELSEIF typing = 1 _ANDALSO k <> 13 _ANDALSO k <> 27 THEN
+                ate = UXD_key%(CFX.frm, k) ' (the effects LIST counts as typing: its arrows, Home / End)
+            END IF
+            IF ate = 0 THEN ' (a key the focused field left: Enter = OK, Esc = CANCEL, else the form under the mouse)
+                IF k = 13 THEN
+                    CFX_ok: ate = TRUE
+                ELSEIF k = 27 THEN
+                    ctx.done = TRUE: ctx.result = FALSE: ate = TRUE
+                ELSEIF typing = 0 THEN
+                    IF overFx THEN ate = UXD_key%(CFX.fx, k) ELSE ate = UXD_key%(CFX.frm, k)
+                END IF
+            END IF
+            IF ate = 0 THEN _LOGTRACE "CODE EFFECT: key not taken" + STR$(k)
+        LOOP
+
+        ' ===== the forms' events, the runs =====
+        IF ctx.done = 0 THEN CFX_poll_fx
+        IF ctx.done = 0 THEN CFX_poll_frame ctx
+        IF CFX.frm > 0 _ANDALSO CFX.prKey <> CFX_pr_key$ THEN CFX_frame_make
+        CFX_tick
+        IF CFX.applied THEN ctx.done = TRUE: ctx.result = TRUE
+        IF ctx.closed THEN ctx.done = TRUE: ctx.result = FALSE
+
+        ' ===== draw =====
+        title = "CODE EFFECT"
+        IF CFX.cur > 0 THEN title = title + ": " + CFX_NAME(CFX.cur)
+        DIALOG_draw_frame ctx, title
+        IF UXD_update%(CFX.frm, fw, fh) THEN _LOGTRACE "CODE EFFECT: frame redrawn"
+        UXD_put CFX.frm, 1, th
+        IF CFX.fx > 0 _ANDALSO CFX.bw > 0 _ANDALSO CFX.bh > 0 THEN
+            IF UXD_update%(CFX.fx, CFX.bw, CFX.bh) THEN _LOGTRACE "CODE EFFECT: effect form redrawn"
+            UXD_put CFX.fx, 1 + CFX.bx, th + CFX.by
+        ELSEIF CFX.bw > 0 THEN
+            _FONT ctx.fontH
+            COLOR THEME.DIALOG_label_fg~&
+            _UPRINTSTRING (1 + CFX.bx + 4, th + CFX.by + 4), UCASE$(LEFT$(CFX.msg, 34))
+        END IF
+        IF LEN(DOCK_DUMP_PATH) THEN CFX_qa ctx, th
+        DIALOG_blit_over ctx, 0, 0, 0
+    LOOP UNTIL ctx.done
+
+    ' ===== close =====
+    IF CFX.applied = 0 THEN CLAY_fx_cancel
+    CFX_keep_last
+    IF CFX.fx > 0 THEN UX_use CFX.fx: UX_free
+    IF CFX.frm > 0 THEN UX_use CFX.frm: UX_free
+    CFX.fx = 0: CFX.frm = 0
+    CFX_free_pictures
+    IF LEN(DOCK_DUMP_PATH) THEN CFX_qa_write "CFX 0"
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+END SUB
+
+SUB CFX_free_pictures ()
+    IF CFX.pvIn < -1 _ANDALSO CFX.pvIn <> CFX.inImg THEN _FREEIMAGE CFX.pvIn
+    IF CFX.inImg < -1 THEN _FREEIMAGE CFX.inImg
+    IF CFX.pvOut < -1 THEN _FREEIMAGE CFX.pvOut
+    IF CFX.pvShow < -1 THEN _FREEIMAGE CFX.pvShow
+    CFX.pvIn = 0: CFX.inImg = 0: CFX.pvOut = 0: CFX.shown = 0: CFX.pvShow = 0
+END SUB
+
+''
+' The effect's form: a changed value queues a preview.
+SUB CFX_poll_fx ()
+    DIM keep AS LONG, ch AS INTEGER
+    IF CFX.fx <= 0 THEN EXIT SUB
+    keep = UX_CUR
+    UX_use CFX.fx
+    DO WHILE UX_poll%
+        IF UX_EVENT.kind = UX_EV_CHANGE _ORELSE UX_EVENT.kind = UX_EV_INPUT _ORELSE UX_EVENT.kind = UX_EV_RESET THEN ch = TRUE
+    LOOP
+    IF LEN(UX_changed$) THEN ch = TRUE
+    IF keep > 0 THEN UX_use keep
+    IF ch THEN
+        CFX.dirty = TRUE: CFX.changeT = TIMER
+        CFX_pr_mark
+    END IF
+END SUB
+
+''
+' The PRESET dropdown names the preset the values are now.
+SUB CFX_pr_mark ()
+    DIM i AS INTEGER, v AS STRING, nm AS STRING, keep AS LONG
+    v = CFX_vals$
+    FOR i = 1 TO CFX_PR_N
+        IF PENPR_matches%(UX_preset_read$(CFX_pr_file$(CFX_PR(i))), v) THEN nm = CFX_PR(i): EXIT FOR
+    NEXT i
+    IF nm = CFX.prCur THEN EXIT SUB
+    CFX.prCur = nm
+    IF CFX.frm <= 0 THEN EXIT SUB
+    keep = UX_CUR
+    UX_use CFX.frm
+    UX_set "PRESET", nm
+    IF keep > 0 THEN UX_use keep
+END SUB
+
+''
+' The frame's events: an effect picked, the buttons, a preset.
+SUB CFX_poll_frame (ctx AS DIALOG_CTX)
+    DIM kind AS INTEGER, tg AS STRING, v AS STRING, keep AS LONG, again AS INTEGER
+    IF CFX.frm <= 0 THEN EXIT SUB
+    keep = UX_CUR
+    UX_use CFX.frm
+    DO WHILE UX_poll%
+        kind = UX_EVENT.kind: tg = UCASE$(UX_EVENT.target): v = UX_EVENT.value
+        again = FALSE
+        IF kind = UX_EV_CHANGE _ANDALSO tg = "EFFECT" THEN
+            IF VAL(v) <> CFX.cur _ANDALSO VAL(v) >= 1 THEN CFX_pick VAL(v): again = TRUE
+        ELSEIF kind = UX_EV_CHANGE _ANDALSO tg = "PRESET" THEN
+            IF v <> CFX.prCur _ANDALSO LEN(v) THEN CFX_pr_apply v
+        ELSEIF kind = UX_EV_CLICK THEN
+            SELECT CASE tg
+                CASE "OK": CFX_ok
+                CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                CASE "SAVE": CFX_pr_save: again = TRUE
+                CASE "DEL": CFX_pr_delete: again = TRUE
+                CASE "OPEN": CFX_open_file: again = TRUE
+                CASE "NEW": CFX_new: again = TRUE
+                CASE "EDIT": CFX_edit
+                CASE "LOG": CFX_show_log
+            END SELECT
+        END IF
+        IF again _ORELSE CFX.frm <= 0 THEN EXIT DO ' (the frame was made again: its events went with it)
+        UX_use CFX.frm
+    LOOP
+    IF keep > 0 THEN UX_use keep
+END SUB
+
+' =============================================================================
+' The buttons
+' =============================================================================
+
+SUB CFX_pr_apply (nm AS STRING)
+    DIM v AS STRING, keep AS LONG
+    IF CFX.fx <= 0 THEN EXIT SUB
+    v = UX_preset_read$(CFX_pr_file$(nm))
+    IF LEN(v) = 0 THEN CFX_set_status "PRESET '" + nm + "' COULD NOT BE READ", TRUE: EXIT SUB
+    keep = UX_CUR
+    UX_use CFX.fx
+    UX_set_values v
+    IF keep > 0 THEN UX_use keep
+    CFX.prCur = nm
+    CFX.dirty = TRUE: CFX.changeT = TIMER - CFX_DEBOUNCE
+END SUB
+
+SUB CFX_pr_save ()
+    DIM nm AS STRING, dflt AS STRING, ok AS INTEGER
+    IF CFX.fx <= 0 THEN CFX_set_status "THIS EFFECT HAS NO SETTINGS", 0: EXIT SUB
+    IF LEN(CFX.prCur) THEN dflt = CFX.prCur ELSE dflt = "Preset" + STR$(CFX_PR_N + 1)
+    nm = PENPR_clean$(LPPR_prompt$("Save Preset", "Name (an existing name is replaced; DEFAULT = the effect opens with it):", dflt))
+    IF LEN(nm) = 0 THEN EXIT SUB
+    IF _FILEEXISTS(CFX_pr_file$(nm)) _ANDALSO LCASE$(nm) <> LCASE$(dflt) THEN
+        IF LPPR_confirm%("Replace Preset", "A preset named '" + nm + "' exists. Replace it?") = 0 THEN EXIT SUB
+    END IF
+    ok = UX_preset_write%(CFX_pr_file$(nm), "DRAW CODE EFFECT preset: " + nm + " (" + CFX.fxId + ")", CFX_vals$)
+    IF ok THEN CFX_set_status "PRESET SAVED: " + nm, 0 ELSE CFX_set_status "PRESET NOT SAVED (CAN'T WRITE " + CFX_pr_dir$ + ")", TRUE
+    CFX_pr_scan
+END SUB
+
+SUB CFX_pr_delete ()
+    DIM nm AS STRING
+    IF LEN(CFX.prCur) = 0 THEN EXIT SUB
+    nm = CFX.prCur
+    IF LPPR_confirm%("Delete Preset", "Delete the preset '" + nm + "'? (the values stay)") = 0 THEN EXIT SUB
+    IF _FILEEXISTS(CFX_pr_file$(nm)) THEN KILL CFX_pr_file$(nm)
+    CFX_set_status "PRESET DELETED: " + nm, 0
+    CFX_pr_scan
+END SUB
+
+''
+' OPEN: an effect file from anywhere (listed for the rest of this session).
+SUB CFX_open_file ()
+    DIM f AS STRING, i AS INTEGER, d AS CODEL_DIRECTIVES, m AS INTEGER
+    POINTER_hide_for_dialog
+    f = DRAW_open_file$("OPEN EFFECT", CFX_user_dir$, "Effects|*.draw.bas|All Files|*.*", 0)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    IF LEN(f) = 0 THEN EXIT SUB
+    f = CLAY_abs$(f)
+    CODEL_parse CLAY_read_file$(f), d
+    m = CODEL_fx_problems%(CLAY_file_name$(f), d)
+    IF m THEN CFX_set_status "NOT AN EFFECT: " + UCASE$(CLAY_file_name$(f)) + " " + UCASE$(_TRIM$(LEFT$(CODEL_problem_text$(m), 60))), TRUE: EXIT SUB
+    IF INSTR(CFX_OPENED + CHR$(10), CHR$(10) + f + CHR$(10)) = 0 THEN CFX_OPENED = CFX_OPENED + CHR$(10) + f
+    CFX_scan
+    i = CFX_find%(f)
+    IF i THEN CFX_pick i ELSE CFX_frame_make
+END SUB
+
+''
+' NEW: a new effect in <data>/EFFECTS from the template, opened for editing, picked.
+SUB CFX_new ()
+    DIM nm AS STRING, p AS STRING, t AS STRING, i AS INTEGER
+    nm = PENPR_clean$(LPPR_prompt$("New Effect", "Name of the new effect (a file in " + CFX_user_dir$ + "):", "MY-EFFECT"))
+    IF LEN(nm) = 0 THEN EXIT SUB
+    p = CFX_user_dir$ + UCASE$(nm) + ".draw.bas"
+    IF NOT _FILEEXISTS(p) THEN
+        t = CLAY_read_file$(_STARTDIR$ + PATHS_sep$ + "ASSETS" + PATHS_sep$ + "CODE" + PATHS_sep$ + "NEW-EFFECT.draw.bas")
+        IF LEN(t) = 0 THEN CFX_set_status "THE TEMPLATE ASSETS/CODE/NEW-EFFECT.DRAW.BAS IS MISSING", TRUE: EXIT SUB
+        IF NOT CLAY_write_file%(p, t) THEN CFX_set_status "CANNOT WRITE " + p, TRUE: EXIT SUB
+    END IF
+    CFX_scan
+    i = CFX_find%(p)
+    IF i THEN CFX_pick i ELSE CFX_frame_make
+    CLAY_edit_file p, CURRENT_LAYER%
+    CFX_set_status "NEW EFFECT: " + p, 0
+END SUB
+
+''
+' EDIT: the effect in the text editor. Saved, its source changes - its next run
+' compiles it again (the binary is cached by the source's hash).
+SUB CFX_edit ()
+    IF CFX.cur < 1 THEN EXIT SUB
+    CLAY_edit_file CFX_PATH(CFX.cur), CURRENT_LAYER%
+    CFX_set_status "EDITING " + CFX_NAME(CFX.cur) + " - SAVE IT, THEN CHANGE A VALUE (OR PICK IT AGAIN) TO RUN IT", 0
+    CFX.pvVals = "" ' (the next change runs, even with the same values)
+END SUB
+
+SUB CFX_show_log ()
+    DIM t AS STRING
+    t = CFX.log
+    IF LEN(t) = 0 THEN t = "(no run yet)"
+    POINTER_hide_for_dialog
+    TXV_show "EFFECT LOG", CFX_PATH(_MAX(1, CFX.cur)), t
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+END SUB
+
+' =============================================================================
+' EFFECTS > REDO LAST EFFECT (Ctrl+F): the last code effect again, no dialog
+' =============================================================================
+
+SUB CFX_repeat ()
+    DIM t0 AS DOUBLE, i AS INTEGER
+    IF LEN(CFX_LAST) = 0 THEN EXIT SUB
+    IF CLAY_JOB.state <> CLAY_JS_IDLE THEN STATUS_flash "CODE EFFECT: A CODE LAYER IS RENDERING - TRY AGAIN": EXIT SUB
+    CFX.inImg = 0: CFX.pvIn = 0: CFX.pvOut = 0
+    IF CFX_input_make% = 0 THEN STATUS_flash "CODE EFFECT: THE CURRENT LAYER IS NOT AN IMAGE LAYER": EXIT SUB
+    CFX_scan
+    i = CFX_find%(CFX_LAST)
+    IF i = 0 THEN CFX_free_pictures: STATUS_flash "CODE EFFECT: " + CFX_LAST + " IS GONE": EXIT SUB
+    CFX.cur = i
+    IF CLAY_fx_start%(CFX_LAST, CFX_LAST_VALS, CFX.inImg, FALSE) THEN
+        t0 = TIMER
+        DO WHILE CLAY_FX_STATE = CLAY_FXS_BUSY
+            CLAY_job_poll
+            _LIMIT 30
+            IF CLAY_since#(t0) > CFG.CODE_TIMEOUT% + 5 THEN CLAY_fx_cancel: EXIT DO
+        LOOP
+        IF CLAY_FX_STATE = CLAY_FXS_DONE _ANDALSO CLAY_FX_IMG < -1 THEN
+            CFX_apply CLAY_FX_IMG
+            _FREEIMAGE CLAY_FX_IMG: CLAY_FX_IMG = 0
+        ELSE
+            STATUS_flash "CODE EFFECT FAILED: " + CLAY_FX_ERR
+        END IF
+        CLAY_FX_STATE = CLAY_FXS_IDLE
+    END IF
+    CFX_free_pictures
+END SUB
+
+' =============================================================================
+' QA (DOCK_DUMP): <dump>.codefx - written when it changes
+' =============================================================================
+
+''
+' CFX 1 cur name / CFXJ job okWait / CFXS status / CFXV NAME=value (the effect's
+' values) / CFXB ID x y w h (the frame's buttons + the list + the effect's controls,
+' viewport px).
+SUB CFX_qa (ctx AS DIALOG_CTX, th AS INTEGER)
+    DIM t AS STRING, v AS STRING, p AS LONG, e AS LONG, nl AS STRING, ids AS STRING, i AS INTEGER, id AS STRING, keep AS LONG
+    nl = CHR$(10)
+    t = "CFX 1" + DOCK_n$(CFX.cur) + " " + _IIF(CFX.cur > 0, CFX_NAME(_MAX(1, CFX.cur)), "-") + DOCK_n$(CFX_N) + DOCK_n$(CFX.fx > 0) + nl
+    t = t + "CFXJ" + DOCK_n$(CFX.job) + DOCK_n$(CFX.okWait) + DOCK_n$(CFX.pvOut < -1) + DOCK_n$(CFX.pvFull) + nl
+    t = t + "CFXS " + CFX.status + nl
+    t = t + "CFXP " + CFX.prCur + DOCK_n$(CFX_PR_N) + nl
+    v = CFX_vals$
+    p = 1
+    DO WHILE p <= LEN(v)
+        e = INSTR(p, v, nl): IF e = 0 THEN e = LEN(v) + 1
+        IF e > p THEN t = t + "CFXV " + MID$(v, p, e - p) + nl
+        p = e + 1
+    LOOP
+    keep = UX_CUR
+    IF CFX.frm > 0 THEN
+        UX_use CFX.frm
+        ids = "OK CANCEL SAVE DEL OPEN NEW EDIT LOG EFFECT PRESET BEFORE PREVIEW"
+        i = 0
+        DO
+            i = i + 1: id = CODEL_tok$(ids, i)
+            IF LEN(id) = 0 THEN EXIT DO
+            t = t + CFX_qa_box$(ctx, id, 1, th) + nl
+        LOOP
+    END IF
+    IF CFX.fx > 0 THEN
+        UX_use CFX.fx
+        p = 1
+        DO WHILE p <= LEN(v)
+            e = INSTR(p, v, nl): IF e = 0 THEN e = LEN(v) + 1
+            id = MID$(v, p, e - p)
+            IF INSTR(id, "=") > 1 THEN t = t + CFX_qa_box$(ctx, LEFT$(id, INSTR(id, "=") - 1), 1 + CFX.bx, th + CFX.by) + nl
+            p = e + 1
+        LOOP
+    END IF
+    IF keep > 0 THEN UX_use keep
+    IF t <> CFX.qaWas THEN CFX_qa_write t: CFX.qaWas = t
+END SUB
+
+''
+' CFXB ID x y w h: an element of the current form (its id, else its name) in viewport px.
+FUNCTION CFX_qa_box$ (ctx AS DIALOG_CTX, id AS STRING, ox AS INTEGER, oy AS INTEGER)
+    DIM x AS LONG, sel AS STRING, k AS SINGLE
+    k = ctx.fs / _MAX(1, SCRN.displayScale%) ' viewport px: the dialog's draw factor over the display scale (NEWIMG_qa_ctl$)
+    sel = id
+    x = UX_box&(sel, 0)
+    IF x < 0 THEN
+        sel = "[name=" + id + "], [data-list=" + id + "], [data-canvas=" + id + "], [data-tree=" + id + "], [data-table=" + id + "], [data-browser=" + id + "]"
+        x = UX_box&(sel, 0)
+    END IF
+    IF x < 0 _ORELSE UX_box&(sel, 2) <= 0 THEN EXIT FUNCTION
+    CFX_qa_box$ = "CFXB " + id + DOCK_n$(CLNG((ctx.x + ox + x) * k)) + DOCK_n$(CLNG((ctx.y + oy + UX_box&(sel, 1)) * k)) + _
+                  DOCK_n$(CLNG(UX_box&(sel, 2) * k)) + DOCK_n$(CLNG(UX_box&(sel, 3) * k))
+END FUNCTION
+
+SUB CFX_qa_write (t AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".codefx" FOR OUTPUT AS #f
+    PRINT #f, t;
+    CLOSE #f
+END SUB

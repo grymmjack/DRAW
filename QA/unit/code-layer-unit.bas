@@ -80,6 +80,16 @@ check "problem text", CODEL_problem_text$(CODEL_BAD_LAYER OR CODEL_BAD_OUTPUT), 
 CODEL_parse "'$DRAW:LAYER" + nl + "OUTPUT$ = COMMAND$(1)" + nl, d
 check "valid", STR$(CODEL_problems%("a.draw.bas", d)), STR$(0)
 
+' --- effects ('$DRAW:EFFECT) ---
+CODEL_parse "'$DRAW:EFFECT" + nl + "OUTPUT$ = COMMAND$(1)" + nl, d
+check "effect seen", STR$(d.isEffect), STR$(-1)
+check "an effect is no layer", STR$(d.isLayer), STR$(0)
+check "valid effect", STR$(CODEL_fx_problems%("blur.draw.bas", d)), STR$(0)
+check "an effect: not a layer", STR$(CODEL_problems%("blur.draw.bas", d)), STR$(CODEL_BAD_LAYER)
+CODEL_parse "'$DRAW:LAYER" + nl + "OUTPUT$ = COMMAND$(1)" + nl, d
+check "a layer: not an effect", STR$(CODEL_fx_problems%("a.bas", d)), STR$(CODEL_BAD_NAME OR CODEL_BAD_EFFECT)
+check "effect problem text", CODEL_problem_text$(CODEL_BAD_EFFECT), "- is not an effect" + nl + "  (missing '$DRAW:EFFECT magic comment directive)"
+
 ' --- ADD TO SOURCE ---
 s = "OUTPUT$ = COMMAND$(1)" + nl + "PRINT 1" + nl
 p = CODEL_add_to_source$(s)

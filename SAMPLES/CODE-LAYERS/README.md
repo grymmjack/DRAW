@@ -35,7 +35,7 @@ and what to do when something goes wrong.
 16. [From the command line](#from-the-command-line)
 17. [Troubleshooting](#troubleshooting)
 18. [Platform notes](#platform-notes)
-19. [What comes next: the Effects SDK](#what-comes-next-the-effects-sdk)
+19. [Effects: programs that change a picture](#effects-programs-that-change-a-picture)
 
 ---
 
@@ -301,6 +301,8 @@ Settings > CODE > **VARS** shows the same list inside DRAW. The prefixes:
 | Name | Meaning | Type |
 |------|---------|------|
 | `OUTPUT` | The PNG to write (RGBA, `DO_CW` x `DO_CH`) | STRING |
+| `INPUT` | An effect's picture to work on (PNG, `DO_CW` x `DO_CH`; see [Effects](#effects-programs-that-change-a-picture)) | STRING |
+| `PREVIEW` | 1 = an effect's preview run (`INPUT` may be a crop) | 0 / 1 |
 | `FRAME` | The frame being drawn (0 = the whole canvas at once; see [Keyframes](#keyframes-values-that-change-over-the-frames)) | INTEGER |
 | `FRAMES` | Frames in the document (1 = none) | INTEGER |
 | `S_FQPN` | The `.draw.bas` file, full path | STRING |
@@ -822,13 +824,93 @@ exported instead.
 
 ---
 
-## What comes next: the Effects SDK
+## Effects: programs that change a picture
 
-Code layers are the first piece of DRAW's **Effects SDK**, and their
-[inputs](#inputs-the-layer-properties-panel) are the second: the same form toolkit
-(DRAW's GUI SDK) will give **effects** their dialogs - programs that get the canvas as
-an input image and hand back a changed one. Programs you write for code layers today
-use the same parts.
+An **effect** is the same kind of program as a code layer, with one difference: DRAW
+hands it a picture and it hands back a changed one. **EFFECTS > CODE EFFECT...** (or
+the command palette: *code effect*) opens a dialog that lists every effect, shows the
+picked one's controls, and previews it as you change them.
+
+The picture an effect works on is the **current layer**, or, with a selection, the
+**selection's box** of the current layer. Text layers, groups, symbol children, clip
+layers and code layers are refused: rasterize a text layer first. With
+EFFECTS > CLIP EFFECT TO SELECTION on, only the selected pixels change.
+
+### The dialog
+
+| Part | What it does |
+|------|--------------|
+| The effects list | Shipped effects (`ASSETS/EFFECTS`) first, then your own (`EFFECTS` in DRAW's data folder), A-Z. Arrow keys, Home and End move through it. |
+| OPEN | Run any `.draw.bas` effect file. |
+| NEW | A new effect of your own, copied from a template into your effects folder and opened in your text editor (Settings > CODE > TEXT EDITOR). |
+| EDIT | Open the picked effect in your text editor. Save it and the preview runs again. |
+| LOG | The last run's compile log and program output. |
+| Preview | The effect's result. The mouse wheel zooms, a middle-button drag pans, a middle click fits. **BEFORE** shows the picture without the effect. |
+| Controls (right) | The effect's own `'$UX:INPUT` form, the same controls as a code layer's [inputs](#inputs-the-layer-properties-panel). A change runs a new preview. |
+| PRESET, SAVE, DEL | The effect's presets. A preset named **DEFAULT** gives the values the effect opens with. |
+| OK (Enter) | Apply to the layer: one undo step. |
+| CANCEL (Esc) | Close, with the layer as it was. In a text field, the first Esc leaves the field. |
+
+The first run of an effect compiles it, which takes a few seconds. After that, the
+compiled program is reused until the source changes. A compile error or a crash shows
+**FAILED** with the first error; LOG shows the rest.
+
+An effect opens with the values you last used. **EFFECTS > REDO LAST EFFECT**
+(Ctrl+F) runs the last code effect again on the current layer with the same values,
+without the dialog.
+
+### Preview size
+
+A picture up to 640 x 480 pixels previews whole. For a bigger picture, the preview
+runs on a 480 x 360 crop from its middle, with `DRAW_PREVIEW` = 1, so the preview stays
+quick. OK then runs the effect on the whole picture (OK reuses the preview's result
+when the preview was already of the whole picture, with the same values).
+
+### Writing an effect
+
+Start with **NEW** in the dialog, or copy `ASSETS/CODE/NEW-EFFECT.draw.bas`. An effect
+is a code layer program with these changes:
+
+- The directive `'$DRAW:EFFECT` (in column 1) marks the file as an effect. Without
+  it, DRAW says the file *is not an effect*.
+- `DRAW_INPUT` names a PNG of the picture to work on. Load it, change it, and save a
+  PNG **of the same size** to `OUTPUT$` (`COMMAND$(1)`).
+- `DRAW_PREVIEW` is 1 for a preview run (the picture may be a crop), 0 for the run that
+  applies the effect.
+- `DRAW_DO_CW` and `DRAW_DO_CH` are the picture's size, not the canvas's.
+- `'$UX:INPUT` lines make the controls, read as `DRAW_<NAME>`, as in a code layer.
+
+Run by hand, the shipped effects and the template make a test picture, so you can try
+one without DRAW.
+
+```basic
+'$DRAW:EFFECT
+'$UX:INPUT AMOUNT RANGE 0 100 100 1 "AMOUNT"
+$CONSOLE:ONLY
+DIM OUTPUT$, SRC&
+OUTPUT$ = COMMAND$(1)
+SRC& = _LOADIMAGE(ENVIRON$("DRAW_INPUT"), 32)
+' ... change SRC&'s pixels, AMOUNT = VAL(ENVIRON$("DRAW_AMOUNT")) ...
+_SAVEIMAGE OUTPUT$, SRC&, "PNG"
+SYSTEM 0
+```
+
+### The shipped effects
+
+| Effect | What it does |
+|--------|--------------|
+| BLUR | A smooth box blur: radius, smoothness (passes), edges (clamp, wrap, clear), blur transparency too. |
+| DITHER | To a small palette (MONO, GAMEBOY, CGA, EGA, C64, SEPIA) by nearest colour, Bayer, Floyd-Steinberg or Atkinson. |
+| HALFTONE | A print screen of dots, squares or lines: cell size, angle, ink and paper colours. |
+| POSTERIZE | Fewer levels per channel, with an optional ordered dither and grayscale. |
+
+### Where effects and presets live
+
+| What | Where |
+|------|-------|
+| Shipped effects | `ASSETS/EFFECTS/*.draw.bas` |
+| Your effects | `EFFECTS/` in DRAW's data folder (`./DRAW.run --dir-data`); NEW puts them there |
+| Presets | `EFFECTS/PRESETS/<effect>/*.uxp` in the data folder (`.last` = the values last used) |
 
 ---
 

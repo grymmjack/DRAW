@@ -863,6 +863,14 @@ SUB CLAY_tick ()
         NEXT i
         EXIT SUB
     END IF
+    CLAY_job_poll
+END SUB
+
+''
+' The running job (any kind): every CLAY_POLL seconds see whether it ended; time it
+' out. CLAY_tick, and an effect's dialog while it waits (GUI/CODE-EFFECT).
+SUB CLAY_job_poll ()
+    IF CLAY_JOB.state = CLAY_JS_IDLE THEN EXIT SUB
     IF CLAY_since#(CLAY_JOB.lastPoll) < CLAY_POLL THEN EXIT SUB
     CLAY_JOB.lastPoll = TIMER
     CLAY_JOB.spin = (CLAY_JOB.spin + 1) AND 3
@@ -882,6 +890,11 @@ END SUB
 ' The status bar while a job runs: RENDERING CODE LAYER: name (file)...
 SUB CLAY_status_busy ()
     DIM slot AS INTEGER, k AS INTEGER, nm AS STRING
+    IF CLAY_JOB.kind = CLAY_JK_EFFECT THEN
+        nm = CLAY_layer_name$(CLAY_FX_PATH)
+        IF CLAY_JOB.state = CLAY_JS_COMPILE THEN STATUS_flash "COMPILING EFFECT: " + nm + "..." ELSE STATUS_flash "RUNNING EFFECT: " + nm + "..."
+        EXIT SUB
+    END IF
     slot = HISTORY_find_layer_slot_by_id%(CLAY_JOB.layerId)
     k = CLAY_by_id%(CLAY_JOB.layerId)
     IF slot > 0 THEN nm = RTRIM$(LAYERS(slot).label$)
@@ -1012,6 +1025,7 @@ SUB CLAY_job_run ()
     DIM script AS STRING
     CLAY_JOB.state = CLAY_JS_RUN
     IF _FILEEXISTS(CLAY_JOB_OUT) THEN KILL CLAY_JOB_OUT
+    IF CLAY_JOB.kind = CLAY_JK_EFFECT THEN CLAY_fx_vars ' (a code layer's may have been built since the start)
     CLAY_env_export
     $IF WIN THEN
         script = CHR$(34) + CLAY_JOB_BIN + CHR$(34) + " " + CLAY_subst$(CFG.CODE_RUN_ARGS)
@@ -1037,6 +1051,7 @@ SUB CLAY_job_compiled ()
     lg = CLAY_read_file$(CLAY_JOB_DIR + "_compile.log")
     k = CLAY_by_id%(CLAY_JOB.layerId)
     IF k > 0 THEN CLAY_LOG(k) = lg
+    IF CLAY_JOB.kind = CLAY_JK_EFFECT THEN CLAY_FX_LOG = lg
     ex = CLAY_job_exit%
     IF ex <> 0 _ORELSE NOT _FILEEXISTS(CLAY_JOB_BIN) THEN
         CLAY_job_fail CODEL_first_error$(lg), lg
@@ -1068,6 +1083,10 @@ SUB CLAY_job_ran ()
     ex = CLAY_job_exit%
     rl = CLAY_read_file$(CLAY_JOB_DIR + "_run.log")
     CLAY_log_run CLAY_by_id%(CLAY_JOB.layerId), rl
+    IF CLAY_JOB.kind = CLAY_JK_EFFECT THEN
+        IF LEN(_TRIM$(rl)) = 0 THEN rl = "(it printed nothing)"
+        CLAY_FX_LOG = CLAY_FX_LOG + CHR$(10) + CLAY_LOG_RUN_MARK + CHR$(10) + rl
+    END IF
     IF ex <> 0 THEN CLAY_job_fail "PROGRAM EXITED " + _TRIM$(STR$(ex)) + CLAY_last_line$(rl), "": EXIT SUB
     IF NOT _FILEEXISTS(CLAY_JOB_OUT) THEN CLAY_job_fail "NO OUTPUT IMAGE (OUTPUT$ NOT WRITTEN)" + CLAY_last_line$(rl), "": EXIT SUB
     img = _LOADIMAGE(CLAY_JOB_OUT, 32)
@@ -1093,6 +1112,12 @@ SUB CLAY_job_done (img AS LONG)
     DIM slot AS INTEGER, k AS INTEGER, oldDest AS LONG, w AS LONG, h AS LONG, ax AS LONG, ay AS LONG
     DIM cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, f AS INTEGER
     CLAY_JOB.state = CLAY_JS_IDLE
+    IF CLAY_JOB.kind = CLAY_JK_EFFECT THEN ' (the caller - the effect's dialog - takes the picture)
+        IF CLAY_FX_IMG < -1 THEN _FREEIMAGE CLAY_FX_IMG
+        CLAY_FX_IMG = _COPYIMAGE(img, 32)
+        CLAY_FX_STATE = CLAY_FXS_DONE
+        EXIT SUB
+    END IF
     slot = HISTORY_find_layer_slot_by_id%(CLAY_JOB.layerId)
     k = CLAY_by_id%(CLAY_JOB.layerId)
     IF slot = 0 _ORELSE k = 0 _ORELSE NOT CLAY_is_code%(slot) THEN EXIT SUB ' the layer went meanwhile
@@ -1145,6 +1170,13 @@ END SUB
 SUB CLAY_job_fail (msg AS STRING, lg AS STRING)
     DIM slot AS INTEGER, k AS INTEGER, nm AS STRING
     CLAY_JOB.state = CLAY_JS_IDLE
+    IF CLAY_JOB.kind = CLAY_JK_EFFECT THEN
+        CLAY_FX_STATE = CLAY_FXS_FAIL
+        CLAY_FX_ERR = msg
+        IF LEN(lg) THEN CLAY_FX_LOG = lg
+        _LOGWARN "CLAY_job_fail: effect " + CLAY_FX_PATH + " - " + msg
+        EXIT SUB
+    END IF
     k = CLAY_by_id%(CLAY_JOB.layerId)
     slot = HISTORY_find_layer_slot_by_id%(CLAY_JOB.layerId)
     IF k > 0 THEN
@@ -1184,6 +1216,84 @@ SUB CLAY_job_kill ()
               "for g in $(pgrep -P $c 2>/dev/null); do kill -TERM $g 2>/dev/null; done; " + _
               "kill -TERM $c 2>/dev/null; done; kill -TERM " + pidStr + " 2>/dev/null'"
     $END IF
+END SUB
+
+' =============================================================================
+' EFFECTS (the Effects SDK, PLANS/DRAW GUI SDK.md section 10): the same job, with an
+' INPUT picture in and the OUTPUT kept for the caller (GUI/CODE-EFFECT's dialog)
+' =============================================================================
+
+''
+' Start effect path$ on picture inImg& with the form's values vals$ (preview = a preview
+' run: PREVIEW = 1). FALSE when a job is running (poll it - CLAY_job_poll - and ask
+' again). TRUE when taken: it ends in CLAY_FX_STATE - CLAY_FXS_DONE with CLAY_FX_IMG,
+' or CLAY_FXS_FAIL with CLAY_FX_ERR (at once when it could not even start).
+FUNCTION CLAY_fx_start% (path AS STRING, vals AS STRING, inImg AS LONG, preview AS INTEGER)
+    DIM src AS STRING, tg AS STRING
+    IF CLAY_JOB.state <> CLAY_JS_IDLE THEN EXIT FUNCTION
+    IF CLAY_FX_IMG < -1 THEN _FREEIMAGE CLAY_FX_IMG
+    CLAY_FX_IMG = 0: CLAY_FX_ERR = "": CLAY_FX_LOG = ""
+    CLAY_FX_STATE = CLAY_FXS_BUSY
+    CLAY_FX_PATH = path: CLAY_FX_VALS = vals: CLAY_FX_PREVIEW = preview
+    CLAY_JOB.kind = CLAY_JK_EFFECT
+    CLAY_JOB.layerId = 0: CLAY_JOB.spin = 0
+    CLAY_JOB.frame = 0: CLAY_JOB.frames = 0: CLAY_JOB.nDone = 0
+    CLAY_fx_start% = TRUE
+    IF inImg >= -1 THEN CLAY_JOB.state = CLAY_JS_RUN: CLAY_job_fail "NO PICTURE", "": EXIT FUNCTION
+    src = CLAY_read_file$(path)
+    IF LEN(src) = 0 THEN CLAY_JOB.state = CLAY_JS_RUN: CLAY_job_fail "SOURCE NOT FOUND: " + path, "": EXIT FUNCTION
+    CLAY_JOB_HASH = CODEL_hash$(src)
+    CLAY_JOB_DIR = PATHS_cache$("CODE" + PATHS_sep$ + CLAY_JOB_HASH + PATHS_sep$)
+    PATHS_ensure_dir CLAY_JOB_DIR
+    CLAY_JOB_SRC = path
+    CLAY_JOB_CWD = CLAY_dir$(path)
+    $IF WIN THEN
+        CLAY_JOB_BIN = CLAY_JOB_DIR + "layer.exe"
+    $ELSE
+        CLAY_JOB_BIN = CLAY_JOB_DIR + "layer.run"
+    $END IF
+    tg = _IIF(preview, "p", "f")
+    CLAY_FX_IN = CLAY_JOB_DIR + "fx-in-" + tg + ".png"
+    CLAY_JOB_OUT = CLAY_JOB_DIR + "fx-out-" + tg + ".png"
+    CLAY_FX_W = _WIDTH(inImg): CLAY_FX_H = _HEIGHT(inImg)
+    IF _FILEEXISTS(CLAY_FX_IN) THEN KILL CLAY_FX_IN
+    _SAVEIMAGE CLAY_FX_IN, inImg, "PNG"
+    IF NOT _FILEEXISTS(CLAY_FX_IN) THEN CLAY_JOB.state = CLAY_JS_RUN: CLAY_job_fail "CANNOT WRITE " + CLAY_FX_IN, "": EXIT FUNCTION
+    CLAY_fx_vars
+    IF _FILEEXISTS(CLAY_JOB_BIN) THEN CLAY_job_run ELSE CLAY_job_compile
+END FUNCTION
+
+''
+' The running effect's vars: the document's (as the current layer's code layer would
+' get them), then its own - OUTPUT, INPUT, PREVIEW, DO_CW x DO_CH = INPUT's size, S_*
+' the effect's file - and its form's values.
+SUB CLAY_fx_vars ()
+    DIM slot AS INTEGER
+    slot = CURRENT_LAYER%
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN slot = 1
+    CLAY_vars_build_at slot, CLAY_JOB_OUT, 0
+    CLAY_var_set "OUTPUT", CLAY_JOB_OUT
+    CLAY_var_set "INPUT", CLAY_FX_IN
+    CLAY_var_set "PREVIEW", CLAY_bit$(CLAY_FX_PREVIEW)
+    CLAY_var_set "DO_CW", CLAY_num$(CLAY_FX_W)
+    CLAY_var_set "DO_CH", CLAY_num$(CLAY_FX_H)
+    CLAY_var_set "S_FQPN", CLAY_FX_PATH
+    CLAY_var_set "S_PN", CLAY_dir$(CLAY_FX_PATH)
+    CLAY_var_set "S_FN", CLAY_file_name$(CLAY_FX_PATH)
+    CLAY_vars_from_form CLAY_FX_VALS
+END SUB
+
+''
+' Stop the effect job, if one runs (its dialog was cancelled). The picture it may
+' still write is never read.
+SUB CLAY_fx_cancel ()
+    IF CLAY_JOB.kind <> CLAY_JK_EFFECT THEN EXIT SUB
+    IF CLAY_JOB.state <> CLAY_JS_IDLE THEN CLAY_job_kill
+    CLAY_JOB.state = CLAY_JS_IDLE
+    CLAY_JOB.kind = CLAY_JK_LAYER
+    CLAY_FX_STATE = CLAY_FXS_IDLE
+    IF CLAY_FX_IMG < -1 THEN _FREEIMAGE CLAY_FX_IMG
+    CLAY_FX_IMG = 0
 END SUB
 
 ' =============================================================================
@@ -1509,7 +1619,7 @@ END SUB
 ' EDIT SOURCE: the .DRAW.BAS in Settings > CODE's editor (else the OS opener). A
 ' source known only from the .draw (its file gone) is written back first.
 SUB CLAY_edit_source (slot AS INTEGER)
-    DIM k AS INTEGER, p AS STRING, cmd AS STRING, q AS STRING, ed AS STRING, js AS INTEGER
+    DIM k AS INTEGER, p AS STRING
     DIM orig AS STRING, dr AS STRING
     k = CLAY_of%(slot)
     IF k = 0 THEN EXIT SUB
@@ -1545,6 +1655,14 @@ SUB CLAY_edit_source (slot AS INTEGER)
         CLAY(k).stamp = gj_file_stamp&&(p + CHR$(0))
         CANVAS_DIRTY% = TRUE ' (the layer's source moved: a save keeps the new path - closing asks)
     END IF
+    CLAY_edit_file p, slot
+END SUB
+
+''
+' Open file p in the text editor (Settings > CODE: the EDITOR with its ENVIRONMENT and
+' ARGS - @VAR@ as layer slot's code layer would get them - else the OS opener).
+SUB CLAY_edit_file (p AS STRING, slot AS INTEGER)
+    DIM cmd AS STRING, q AS STRING, ed AS STRING, js AS INTEGER
     q = CHR$(34)
     IF LEN(CFG.CODE_EDITOR) = 0 THEN ' the OS opener
         $IF WIN THEN
@@ -1567,8 +1685,9 @@ SUB CLAY_edit_source (slot AS INTEGER)
         $ELSE
             cmd = CLAY_env_prefix$(CFG.CODE_EDITOR_ENV) + CLAY_shq$(ed) + " " + AI_replace$(CLAY_subst$(CFG.CODE_EDITOR_ARGS), "%f", q + p + q)
         $END IF
-        ' (a job between its compile and its run still needs its own layer's vars)
-        IF CLAY_JOB.state <> CLAY_JS_IDLE THEN
+        ' (a job between its compile and its run still needs its own layer's vars; an
+        ' effect's are built again when it runs: CLAY_fx_vars)
+        IF CLAY_JOB.state <> CLAY_JS_IDLE _ANDALSO CLAY_JOB.kind = CLAY_JK_LAYER THEN
             js = HISTORY_find_layer_slot_by_id%(CLAY_JOB.layerId)
             IF js > 0 THEN CLAY_vars_build_at js, CLAY_JOB_OUT, CLAY_JOB.frame
         END IF
@@ -2107,6 +2226,8 @@ FUNCTION CLAY_var_desc$ (nm AS STRING)
         CASE "DL_IMG_P": d = "the layer's cache PNG (pixels)"
         CASE "DL_CACHED": d = "1 = the layer has rendered before"
         CASE "DL_CTIME": d = "when it last rendered (Unix time)"
+        CASE "INPUT": d = "an effect's picture to work on (PNG, DO_CW x DO_CH)"
+        CASE "PREVIEW": d = "1 = an effect's preview run (INPUT may be a crop)"
     END SELECT
     CLAY_var_desc$ = d
 END FUNCTION
@@ -2182,6 +2303,7 @@ FUNCTION CLAY_var_type$ (nm AS STRING)
         CASE "DO_OP_OVR", "DO_RI_O", "DO_GRD_O", "DL_OPAC": t = "0.0-1.0"
         CASE "DO_ZOOM", "DO_RI_X", "DO_RI_Y", "DO_RI_S", "DL_XPOS", "DL_YPOS": t = "SINGLE"
         CASE "DL_CTIME": t = "UNIX ~&"
+        CASE "PREVIEW": t = "0|1"
         CASE ELSE: t = "STRING"
     END SELECT
     CLAY_var_type$ = t

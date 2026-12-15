@@ -6,7 +6,7 @@ $INCLUDEONCE
 ' compiles and runs; the program writes a PNG that becomes the layer
 ' (PLANS/CODE-LAYER.md). This module only reads and rewrites source text:
 '   - the .DRAW.BAS name rule
-'   - the magic comment directives ('$DRAW:LAYER / SIZE / REFRESH / EMBED /
+'   - the magic comment directives ('$DRAW:LAYER / EFFECT / SIZE / REFRESH / EMBED /
 '     OVERRIDES), one-line comments starting in column 1
 '   - validation (the LAYER directive, an OUTPUT$ assignment) and ADD TO SOURCE
 '   - the source hash (the compiled binary's cache key) and the compiler log's
@@ -33,9 +33,11 @@ CONST CODEL_OVR_DENY  = 1
 CONST CODEL_BAD_NAME   = 1 ' not *.draw.bas
 CONST CODEL_BAD_LAYER  = 2 ' no '$DRAW:LAYER
 CONST CODEL_BAD_OUTPUT = 4 ' no OUTPUT$ assignment (nor DRAW_OUTPUT)
+CONST CODEL_BAD_EFFECT = 8 ' no '$DRAW:EFFECT (CODEL_fx_problems%)
 
 TYPE CODEL_DIRECTIVES
     isLayer     AS INTEGER ' '$DRAW:LAYER seen
+    isEffect    AS INTEGER ' '$DRAW:EFFECT seen (an effect: it reads INPUT, writes OUTPUT - GUI/CODE-EFFECT)
     hasOutput   AS INTEGER ' OUTPUT$ = ... (or DRAW_OUTPUT used) in code
     overrides   AS INTEGER ' CODEL_OVR_*
     refreshSet  AS INTEGER ' TRUE = '$DRAW:REFRESH given (else inherit Settings)

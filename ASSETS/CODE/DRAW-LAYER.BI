@@ -64,6 +64,8 @@ DIM SHARED DRAW_DL_IMG_A  AS STRING         ' Cache image file (alpha)
 DIM SHARED DRAW_DL_IMG_P  AS STRING         ' Cache image file (pixels)
 DIM SHARED DRAW_DL_CACHED AS INTEGER        ' Code layer has a cache (0 / 1)
 DIM SHARED DRAW_DL_CTIME  AS _UNSIGNED LONG ' UNIX time the cache was made
+DIM SHARED DRAW_INPUT     AS STRING         ' An effect's picture to work on (PNG, DO_CW x DO_CH; empty for a code layer)
+DIM SHARED DRAW_PREVIEW   AS INTEGER        ' An effect's preview run (0 / 1: INPUT may be a crop)
 
 DRAW_OUTPUT    = ENVIRON$("DRAW_OUTPUT")
 DRAW_FRAME     = VAL(ENVIRON$("DRAW_FRAME"))
@@ -112,6 +114,8 @@ DRAW_DL_IMG_A  = ENVIRON$("DRAW_DL_IMG_A")
 DRAW_DL_IMG_P  = ENVIRON$("DRAW_DL_IMG_P")
 DRAW_DL_CACHED = VAL(ENVIRON$("DRAW_DL_CACHED"))
 DRAW_DL_CTIME  = VAL(ENVIRON$("DRAW_DL_CTIME"))
+DRAW_INPUT     = ENVIRON$("DRAW_INPUT")
+DRAW_PREVIEW   = VAL(ENVIRON$("DRAW_PREVIEW"))
 
 IF LEN(DRAW_OUTPUT) = 0 THEN DRAW_OUTPUT = COMMAND$(1) ' run by an older DRAW / by hand
 IF LEN(DRAW_OUTPUT) = 0 THEN DRAW_OUTPUT = "OUTPUT.PNG"

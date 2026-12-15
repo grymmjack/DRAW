@@ -29,6 +29,7 @@ CONST CLAY_ACT_REFRESH   = 2942 ' REFRESH CACHE (recompile + run)
 CONST CLAY_ACT_EMBED     = 2943 ' [x] EMBED SOURCE
 CONST CLAY_ACT_LOG       = 2944 ' SHOW COMPILE LOG
 CONST CLAY_ACT_RASTERIZE = 2945 ' RASTERIZE (a plain image layer)
+CONST CLAY_ACT_EFFECT    = 2947 ' Effects > CODE EFFECT... (GUI/CODE-EFFECT; 2946 is LAYER PROPERTIES)
 
 TYPE CLAY_OBJ
     layerId   AS LONG          ' the code layer's historyId (0 = entry free)
@@ -80,7 +81,7 @@ DIM SHARED CLAY_FRAMES_SEEN AS STRING ' the frame layout the animated code layer
 ' The values a code layer's program gets (PLANS/CODE-LAYER.md VARS): @NAME@ in
 ' Settings > CODE's ARGS / ENVIRONMENT, DRAW_<NAME> in its environment
 ' (ASSETS/CODE/DRAW-LAYER.BI reads them all). CLAY_vars_build fills them.
-CONST CLAY_VAR_NAMES = "OUTPUT FRAME FRAMES S_FQPN S_PN S_FN D_FQPN D_PN D_FN DO_CW DO_CH DO_LGN DO_NUMLAY DO_C_G DO_C_PG DO_C_CG DO_C_T1 DO_C_T2 DO_C_APR DO_HAS_TM DO_HAS_RI DO_ZOOM DO_OP_OVR DO_RI_O DO_RI_X DO_RI_Y DO_RI_S DO_RI_IMG DO_GRD DO_GRD_W DO_GRD_H DO_GRD_O DO_GRD_P DO_GRD_C DL_NAME DL_INGRP DL_VIS DL_ALOCK DL_BMODE DL_OPAC DL_ZINDEX DL_XPOS DL_YPOS DL_IMG_A DL_IMG_P DL_CACHED DL_CTIME"
+CONST CLAY_VAR_NAMES = "OUTPUT FRAME FRAMES S_FQPN S_PN S_FN D_FQPN D_PN D_FN DO_CW DO_CH DO_LGN DO_NUMLAY DO_C_G DO_C_PG DO_C_CG DO_C_T1 DO_C_T2 DO_C_APR DO_HAS_TM DO_HAS_RI DO_ZOOM DO_OP_OVR DO_RI_O DO_RI_X DO_RI_Y DO_RI_S DO_RI_IMG DO_GRD DO_GRD_W DO_GRD_H DO_GRD_O DO_GRD_P DO_GRD_C DL_NAME DL_INGRP DL_VIS DL_ALOCK DL_BMODE DL_OPAC DL_ZINDEX DL_XPOS DL_YPOS DL_IMG_A DL_IMG_P DL_CACHED DL_CTIME INPUT PREVIEW"
 CONST CLAY_VAR_MAX = 128 ' room for the form's values and the Effects SDK's own (INPUT ...)
 DIM SHARED CLAY_VNAME(1 TO CLAY_VAR_MAX) AS STRING
 DIM SHARED CLAY_VVAL(1 TO CLAY_VAR_MAX) AS STRING
@@ -97,7 +98,8 @@ END DECLARE
 CONST CLAY_JS_IDLE    = 0
 CONST CLAY_JS_COMPILE = 1
 CONST CLAY_JS_RUN     = 2
-CONST CLAY_JK_LAYER    = 1 ' the PNG becomes a code layer's pixels (the Effects SDK adds its own kinds)
+CONST CLAY_JK_LAYER    = 1 ' the PNG becomes a code layer's pixels
+CONST CLAY_JK_EFFECT   = 2 ' an effect (GUI/CODE-EFFECT): INPUT png in, the PNG out is kept in CLAY_FX_IMG
 CONST CLAY_POLL = 0.15     ' seconds between polls while a job runs (the button turns a quarter each)
 TYPE CLAY_JOB_OBJ
     state    AS INTEGER ' CLAY_JOB_*
@@ -117,6 +119,21 @@ DIM SHARED CLAY_JOB_BIN AS STRING  ' the compiled program
 DIM SHARED CLAY_JOB_OUT AS STRING  ' the PNG the program writes
 DIM SHARED CLAY_JOB_CWD AS STRING  ' the program runs here (the source's folder)
 DIM SHARED CLAY_JOB_HASH AS STRING
+' An effect job (CLAY_fx_start%): what it was started with (CLAY_job_run builds its vars
+' again from these - a code layer's vars may have been built in between) and how it ended.
+CONST CLAY_FXS_IDLE = 0
+CONST CLAY_FXS_BUSY = 1 ' compiling / running
+CONST CLAY_FXS_DONE = 2 ' CLAY_FX_IMG is its picture (the caller takes it: frees it, sets it 0)
+CONST CLAY_FXS_FAIL = 3 ' CLAY_FX_ERR says why, CLAY_FX_LOG has the output
+DIM SHARED CLAY_FX_STATE AS INTEGER
+DIM SHARED CLAY_FX_IMG AS LONG
+DIM SHARED CLAY_FX_ERR AS STRING
+DIM SHARED CLAY_FX_LOG AS STRING
+DIM SHARED CLAY_FX_PATH AS STRING   ' the effect's .DRAW.BAS
+DIM SHARED CLAY_FX_VALS AS STRING   ' its form's values (NAME=value lines)
+DIM SHARED CLAY_FX_IN AS STRING     ' the INPUT png
+DIM SHARED CLAY_FX_W AS LONG, CLAY_FX_H AS LONG ' its size (DO_CW x DO_CH)
+DIM SHARED CLAY_FX_PREVIEW AS INTEGER ' TRUE: a preview run (PREVIEW = 1: the INPUT may be a crop)
 DIM SHARED CLAY_QB64PE_FOUND AS STRING ' CLAY_qb64pe$'s last answer ("" = look again)
 
 ' Trust (PLANS/CODE-LAYER.md DECISIONS 2): a document opened with code layers whose

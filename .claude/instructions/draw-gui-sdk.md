@@ -155,6 +155,17 @@ and restore `UX_CUR`, so a panel never leaves another form current.
 - A param passed in from a shared value is by reference: copy before changing it
   (`UX_host_font&`'s size).
 - `DRAW_HEADLESS` set to **any** value (even `0`) forces headless.
+- **A focused form answers "taken" for every key** (`uxr_form_keyhit` returns
+  "focused"), so a host decides Enter / Esc itself before handing them to a focused LIST
+  (the CODE EFFECT dialog: OK / CANCEL). `UX_focus%(sel)` gives an element the keyboard -
+  needed after remaking a form (`UX_free` + `UX_load_string%`) the user was arrowing in.
+- **Two forms in one dialog** (CODE EFFECT: a frame + the effect's form in `#FXBOX`):
+  read the box with `UX_box&`, route the mouse to the form under it (a press holds it
+  until let go), draw the inner form at the box's offset. Each form keeps its own focus;
+  a press on one blurs the other.
+- `UX-TEST`'s widgets golden lists the real `SAMPLES/` folder in its BROWSER: a new
+  folder there changes the picture (regenerate: run `TEST/build/ux-test` with
+  `UX_TEST_UPDATE=1` - `run.sh` clears it - and look at the PNG).
 
 ## Testing it
 

@@ -4,15 +4,16 @@ Rick, 2026-12-14: a layer whose pixels come from a QB64-PE program, a `.DRAW.BAS
 file. DRAW compiles it, runs it, and puts the PNG it writes on the layer. Spec,
 Rick's decisions (trust, vars, read-only, open size, errors, busy icon, recompile)
 and probe findings: `PLANS/CODE-LAYER.md`. Code layers are the start of the
-**Effects SDK** (next phase: a form toolkit for more arguments; an effect gets the
-canvas in and hands an image back) - keep the runner generic: source + vars
-(+ later an INPUT image) + arguments in, an OUTPUT image out.
+**Effects SDK**: an effect (M5, 2026-12-15) is the same program with `'$DRAW:EFFECT`,
+an INPUT image in and OUTPUT out, run by the same job (`CLAY_JK_EFFECT`) from the
+dialog `GUI/CODE-EFFECT` - see "Effects" below. Keep the runner generic: source + vars
++ INPUT + arguments in, an OUTPUT image out.
 
 ## Pieces
 
 | Piece | What |
 |---|---|
-| `TOOLS/CODE-LAYER.BI/BM` | `CODEL_` - pure, reads no DRAW global: the `'$DRAW:` directives (`CODEL_parse` into `CODEL_DIRECTIVES`), the validity check (`CODEL_problems%`: `'$DRAW:LAYER`, an `OUTPUT$` assignment), ADD TO SOURCE (`CODEL_add_to_source$`: the template's header after leading comments / `$` metas / `OPTION`s, its footer before the first SUB / FUNCTION or the closing `END` / `SYSTEM`), `CODEL_hash$` (MD5), `CODEL_first_error$` (qb64pe's log), `CODEL_should_embed%`. Unit test `QA/unit/code-layer-unit.bas` (58 checks) |
+| `TOOLS/CODE-LAYER.BI/BM` | `CODEL_` - pure, reads no DRAW global: the `'$DRAW:` directives (`CODEL_parse` into `CODEL_DIRECTIVES`), the validity check (`CODEL_problems%`: `'$DRAW:LAYER`, an `OUTPUT$` assignment), ADD TO SOURCE (`CODEL_add_to_source$`: the template's header after leading comments / `$` metas / `OPTION`s, its footer before the first SUB / FUNCTION or the closing `END` / `SYSTEM`), `CODEL_hash$` (MD5), `CODEL_first_error$` (qb64pe's log), `CODEL_should_embed%`. Unit test `QA/unit/code-layer-unit.bas` (64 checks) |
 | `TOOLS/CODE-LAYER-RUN.BI/BM` | `CLAY_` - DRAW glue: the per-layer data (`CLAY()`, keyed by the layer's `historyId`, like CLIP's), undo (`HISTORY_KIND_CODE` 25, `CLAY_state$` blobs), the VARS (`CLAY_vars_build`, `CLAY_subst$` for `@VAR@`, `DRAW_<VAR>` env), the async job (`CLAY_tick` from the main loop), the layer button, actions 2940-2945, read-only guards, the `drCd` chunk, trust, scheduling, Settings' var descriptions |
 | `ASSETS/CODE/NEW-CODE-LAYER.draw.bas` | The template (also what ADD TO SOURCE inserts, and NEW CODE LAYER... writes for a name that does not exist yet) |
 | `ASSETS/CODE/DRAW-LAYER.BI` | An include a program can copy beside itself: every VAR as `DRAW_<NAME>`, with fallbacks outside DRAW |
@@ -115,6 +116,46 @@ canvas in and hands an image back) - keep the runner generic: source + vars
   SETTINGS_show_dialog; `CLAY_var_type$`).
 - **User docs**: `SAMPLES/CODE-LAYERS/README.md` = `docs/MANUAL/23-code-layers.md` (the same
   text; the wiki is made from the manual by `DEV/wiki.sh`) - change both.
+
+## Effects (GUI/CODE-EFFECT, `CFX_`; M5)
+
+- **An effect** = a `.draw.bas` with `'$DRAW:EFFECT` (`CODEL_DIRECTIVES.isEffect`;
+  `CODEL_fx_problems%`: name, the directive, an `OUTPUT$` - else "is not an effect",
+  `CODEL_BAD_EFFECT`). Shipped: `ASSETS/EFFECTS/` (BLUR, DITHER, HALFTONE, POSTERIZE -
+  each makes a test picture when run by hand); the user's: `<data>/EFFECTS/` (seeded with
+  a `DRAW-LAYER.BM` copy); NEW copies `ASSETS/CODE/NEW-EFFECT.draw.bas` there.
+- **The run**: `CLAY_fx_start%(path, vals, inImg, preview)` saves INPUT to
+  `<cache>/CODE/<hash>/fx-in-p|f.png`, OUTPUT `fx-out-p|f.png`, compiles when there is no
+  binary, runs. `CLAY_fx_vars`: the current layer's vars, then OUTPUT / INPUT / PREVIEW,
+  `DO_CW` / `DO_CH` = the INPUT's size, `S_*`, the form's values. One job at a time: an
+  effect job and a layer job share `CLAY_JOB`; `CLAY_job_poll` (split from `CLAY_tick`)
+  is what the modal dialog calls. Result: `CLAY_FX_STATE` DONE + `CLAY_FX_IMG`, or FAIL +
+  `CLAY_FX_ERR` / `CLAY_FX_LOG`. `CLAY_fx_cancel` kills it.
+- **The dialog** (action `CLAY_ACT_EFFECT` 2947, EFFECTS > CODE EFFECT..., last in the menu
+  so the QA row indexes stay): two UX forms - the frame (`CFX_frame_html$`, form id CFXDLG:
+  the effects LIST, OPEN / NEW / EDIT / LOG, the PREVIEW canvas, `#FXBOX`, PRESET / SAVE /
+  DEL / BEFORE, status, CANCEL / OK) and the effect's own `'$UX:INPUT` form drawn into
+  FXBOX's box. The mouse goes to the form under it (a press holds it); keys to the form
+  being typed in, except Enter / Esc in the LIST (OK / CANCEL) and Esc in an effect field
+  (lets go of it first) - a form answers "taken" for every key while focused.
+  The frame is remade when the preset list changes (`CFX_pr_key$`); `UX_focus%` keeps the
+  LIST's keyboard across that, or Down Down Down stops after one.
+- **INPUT**: the current layer (apron-aware) or the selection's box (`IMGADJ_sel_bbox%`);
+  TEXT / GROUP / SYMBOL_CHILD / CLIP / CODE layers refused. Preview: whole when <= 640x480
+  (`CFX_PV_MAX`), else a 480x360 centre crop with PREVIEW 1; debounced 0.15 s. OK reuses
+  the preview's output when it was whole with the same values, else a full run, then
+  `IMAGE_ADJ_apply_spatial` (one undo step, clip-to-selection, `FX_PENDING_ACTION`
+  -> REDO LAST EFFECT = `CFX_repeat`, a blocking run with the last values, no dialog).
+- **Presets**: `<data>/EFFECTS/PRESETS/<form id>/*.uxp` (DEFAULT first), `.last` = the
+  values last used (also kept in `CFX_LAST_VALS` for the session).
+- **QA**: `QA/tests/code-effect.sh` (scratch data dir with QAFILL + a BROKEN effect);
+  the dialog writes `<DOCK_DUMP>.codefx`: `CFX 1 cur NAME n hasfx`, `CFXJ job okWait
+  pvOut pvFull`, `CFXS status`, `CFXP preset count`, `CFXV NAME=val`, `CFXB ID x y w h`
+  (viewport px = `(ctx.x + x) * ctx.fs / displayScale`, as `NEWIMG_qa_ctl$`); `CFX 0` when shut.
+- **Action ids**: SEAS's seasonal rows took 2930-2999 and its CASE range
+  (`SEAS_ACT_TOGGLE TO SEAS_ACT_ITEM0 + SEAS_MAX - 1`) came before LAYER PROPERTIES'
+  (2946) and this one's in `CMD_execute_action`, so neither reached its own CASE; the rows moved to
+  3100-3169 (2026-12-15). The duplicate-CASE audit cannot see overlapping ranges.
 
 ## Entry points
 

@@ -120,6 +120,6 @@ All sound filenames live in `ASSETS/THEMES/DEFAULT/THEME.CFG` (`THEME.SOUND_*_FI
 try `SEAS_play_random%` / `SEAS_prev%` first. The menu bar chip (`SEAS_CHIP_X/W`, laid out in
 `MENUBAR_update_bar_geometry` left of the last root, drawn by `SEAS_chip_draw`, clicked in
 `MENUBAR_handle_click`) shows an emoji from `ASSETS/EMOJI` (`QB64_GJ_LIB/EMOJI`) or the short
-name. Actions 2920-2925 + rows 2930-2999 (`SEAS_command`). AUDIO > SEASONS is one flyout:
+name. Actions 2920-2925 + rows 3100-3169 (2930-2999 until 2026-12-15: it took the code layers' 2940-2947) (`SEAS_command`). AUDIO > SEASONS is one flyout:
 the menus have one flyout level, so the rows are "HOLIDAY YEAR". Dump line `SEAS`;
 DRAW_TODAY=YYYY-MM-DD fakes the date. QA `seasonal-music.sh`.

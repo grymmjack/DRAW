@@ -28,8 +28,9 @@ CONST SEAS_ACT_EMOJI_ALWAYS = 2922 ' ... EMOJI ALWAYS
 CONST SEAS_ACT_EMOJI_NEVER = 2923  ' ... NO EMOJI
 CONST SEAS_ACT_FOLDER = 2924       ' ... OPEN SEASONS FOLDER
 CONST SEAS_ACT_AUTO = 2925         ' ... PLAY IN SEASON (CFG.SEASONAL_MUSIC_AUTO)
-CONST SEAS_ACT_ITEM0 = 2930        ' + row - 1: a row (a holiday's year) in / out of the playlist
-CONST SEAS_MAX = 70                ' rows (2930 - 2999)
+CONST SEAS_ACT_ITEM0 = 3100        ' + row - 1: a row (a holiday's year) in / out of the playlist (was 2930: its 70 rows
+'                                     took the code layers' 2940-2947 - moved 2026-12-15)
+CONST SEAS_MAX = 70                ' rows (3100 - 3169)
 CONST SEAS_EMOJI_SEASON = 0, SEAS_EMOJI_ALWAYS = 1, SEAS_EMOJI_NEVER = 2 ' CFG.SEASONAL_EMOJI
 CONST SEAS_EMOJI_H = 10            ' the menu bar emoji's height (the bar is 12): draw them 10 x 10
 CONST SEAS_EMOJI_DIR = "./ASSETS/EMOJI"

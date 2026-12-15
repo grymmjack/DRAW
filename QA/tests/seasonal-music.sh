@@ -79,7 +79,7 @@ else
             if [[ -z "$gx" ]]; then
                 fail "the SEASONS flyout did not open"; key Escape
             else
-                [[ "$g1" == 2930:0 ]] && pass "the flyout's first row: CHRISTMAS 2026, not ticked" || fail "the flyout's first row: '$g1'"
+                [[ "$g1" == 3100:0 ]] && pass "the flyout's first row: CHRISTMAS 2026, not ticked" || fail "the flyout's first row: '$g1'"
                 hover $(( gx + 30 )) $(( gy + 8 )); wait_for 0.3 "row"
                 click $(( gx + 30 )) $(( gy + 8 )); wait_for 0.8 "ticked"; dk_park; sm_read
                 [[ "$S_PL" == CHRISTMAS/2026 ]] && pass "ticked: the playlist is CHRISTMAS/2026" || fail "playlist: '$S_PL'"
