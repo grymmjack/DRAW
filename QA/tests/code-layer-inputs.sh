@@ -177,6 +177,30 @@ else
     [[ "$H_N" == $(( H1 + 1 )) ]] && pass "applying a preset is one undo step" || fail "preset undo steps: HIST $H1 -> $H_N"
     screenshot "code-layer-inputs-preset"
 
+    # -- DRAW's value keys on the form: wheel +/-1 (Shift 10), middle-click = the
+    #    first value, double-click the value beside the slider = type one --
+    read -r _ _ SX SY SW SH <<< "$(ci_line 'LPPB LEVEL')"
+    MX=$(( SX + SW / 2 )); MY=$(( SY + SH / 2 ))
+    ci_read; H1=$H_N
+    hover $MX $MY; wait_for 0.3 "over LEVEL"
+    scroll_down $MX $MY; wait_for 0.5 "wheel down"
+    ci_seen 254 && [[ "$LEVEL" == 254 ]] && pass "wheel down over LEVEL: 254 (one step), rendered" || fail "after the wheel: $(ci_s)"
+    [[ "$H_N" == $(( H1 + 1 )) ]] && pass "a wheel notch is one undo step" || fail "wheel undo steps: HIST $H1 -> $H_N"
+    hover $MX $MY; wait_for 0.3 "over LEVEL"
+    shift_scroll_down $MX $MY; wait_for 0.5 "Shift+wheel down"
+    ci_seen 244 && [[ "$LEVEL" == 244 ]] && pass "Shift+wheel down: 244 (ten steps)" || fail "after Shift+wheel: $(ci_s)"
+    middle_click $MX $MY; wait_for 0.6 "middle-click"
+    ci_seen 60 && [[ "$LEVEL" == 60 ]] && pass "middle-click LEVEL: the form's 60" || fail "after the middle-click: $(ci_s)"
+    read -r _ _ OX OY OW OH <<< "$(ci_line 'LPPO LEVEL')"
+    if [[ -z "$OW" ]]; then
+        fail "no LPPO LEVEL line: the value beside the slider is unknown"
+    else
+        double_click $(( OX + OW / 2 )) $(( OY + OH / 2 )); wait_for 1.0 "Enter Value box"
+        type_text "123"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "entered"
+        ci_seen 123 && [[ "$LEVEL" == 123 ]] && pass "double-click the value, type 123: LEVEL=123, rendered" || fail "after typing a value: $(ci_s)"
+        screenshot "code-layer-inputs-typed"
+    fi
+
     # -- DEFAULT: a new layer of the program starts with its values --
     printf '; DEFAULT\nLEVEL=200\n' > "$PRESETS/DEFAULT.uxp"
     rm -f "$SEEN"

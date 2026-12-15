@@ -377,6 +377,18 @@ inputs after it.
 | `TEXT` | `["default text"]` | the text |
 | `FILE`, `FOLDER` | `[filter]` | a path |
 
+The controls work like DRAW's own:
+
+| Do | On | It |
+|----|----|----|
+| Mouse wheel | a slider, a number box, or the number beside a slider | one step up or down (`Shift` + wheel: ten steps) |
+| Mouse wheel | a dropdown | the choice above or below |
+| Middle-click | a slider, a number box, a dropdown | back to the form's own value (the default in its `'$UX:INPUT` line) |
+| Double-click | a slider | the same |
+| Double-click | the number beside a slider | type a value (it snaps to the slider's steps and stays inside its range) |
+
+Each is one undo step.
+
 ### Reading the values
 
 Each value is an environment variable named `DRAW_<NAME>` while your program runs (and

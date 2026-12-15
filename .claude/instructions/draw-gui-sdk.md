@@ -70,6 +70,16 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   mouse while a dock menu is open. `LPP_key%` (right after `_KEYHIT` in DRAW.BAS)
   drains every waiting key into a text field being edited; `KEYBOARD.BM` returns
   early and `INPUT.BM` reports `CTX_TEXT_ACTIVE` while `LPP_typing%`.
+- **Value keys** (Rick 2026-12-14: forms follow DRAW's universal value controls):
+  `LPP_make` calls `UX_value_keys TRUE`. The library does it (`ux_events.cpp`):
+  wheel over a range / number box / the `.ux-output` beside a range = +/-step (Shift
+  x10), over a select = the choice before / after (an open select list still scrolls);
+  middle-click = the binding's first value (`ux_model_default_text`, else `default=`),
+  a double-click on a range's track the same; a double-click on its `.ux-output` queues
+  `UX_EV_ASK` -> `UX_poll%` calls `UX_host_ask$(label, value)` (DRAW: the "Enter Value"
+  box) -> `uxr_form_answer` (clamped, snapped). Each is a CHANGE at once (so one undo
+  step). Double-clicks are timed in the capture phase on mousedown: a slider's track
+  takes the press, so RmlUi's own `dblclick` never fires there.
 - **Kept**:
   - `.draw`: `drCd` chunk **version 2** = the v1 entries + a trailer of
     `MKL$(layerId) + CLAY_lp$(vals)` per entry (a v1 reader stops before it).
@@ -85,7 +95,8 @@ and restore `UX_CUR`, so a panel never leaves another form current.
     DEFAULT lists first and seeds a new layer's values (then queues a render: the
     first one may have run without them).
 - **QA dump** (`DOCK_DUMP`): `LPP vis x y w h hasForm layerId`, `LPPP <presets folder>`,
-  `LPPV NAME=value`, `LPPB NAME x y w h` (viewport px - click targets), `LPPM` / `LPPN`.
+  `LPPV NAME=value`, `LPPB NAME x y w h` (viewport px - click targets), `LPPO NAME x y w h`
+  (the value beside a slider), `LPPM` / `LPPN`.
   The qa-harness pins `LAYER_PROPS_PANEL=FALSE` so older layouts stay put; a test
   that needs it passes `--option LAYER_PROPS_PANEL=TRUE`.
 
@@ -111,7 +122,7 @@ and restore `UX_CUR`, so a panel never leaves another form current.
 - DRAW: Xvfb on a display of its own, a scratch `--config` with the harness overrides
   plus `LAYER_PROPS_PANEL=TRUE`, `--option DOCK_DUMP=<file>`, then xdotool and the dump
   lines. A `.draw` with a code layer comes from `--export pic.draw` (needs a display
-  too). `QA/tests/code-layer-inputs.sh` covers slider -> render, save / reopen and
-  presets.
+  too). `QA/tests/code-layer-inputs.sh` covers slider -> render, save / reopen,
+  presets and the value keys (wheel, Shift+wheel, middle-click, double-click + type).
 - A form on its own: a few lines of BASIC around `UX_from_source%` + `_SAVEIMAGE
   UX_image&` render it to a PNG without a window.
