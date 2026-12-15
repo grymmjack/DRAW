@@ -1,0 +1,117 @@
+# DRAW GUI SDK (branch `draw-gui-sdk`)
+
+The plan, its 26 decisions and the milestone list are in `PLANS/DRAW GUI SDK.md`. This
+file is the working guide to what is built so far: M0 (spec, browser kit), M1 (the
+library) and M2 (code-layer inputs). Read the plan's section 2 (architecture) before
+changing the library / host split.
+
+## The pieces
+
+| Where | Prefix | What |
+|-------|--------|------|
+| `includes/QB64_GJ_LIB/UX/` (QB64_GJ_LIB branch `ux`) | `UX_` (BASIC), `uxr_` (C) | The library: forms written as HTML + CSS, converted on load to RmlUi's RML, drawn by RmlUi 6.3 into a QB64 image. **Nothing DRAW-specific** (decision 21) - paths, `.draw` chunks, theme keys and actions are the host's |
+| `UX/native/` | `uxr_` | C++: `ux_rml.cpp` (forms, render, input), `ux_convert.cpp` (HTML -> RML, the BASIC expression language), `ux_source.cpp` (`'$UX:` lines -> a default form), `ux_model.cpp` (values), `ux_events.cpp`, `ux_host.cpp` (asks), `ux_check.cpp`, `ux_sheet.cpp`. `rmlui/` is vendored from the fork `grymmjack/RmlUi` tag 6.3 (`vendor.sh`) - never hand-edit it |
+| `UX/UX.BI` / `UX.BM` | `UX_` | The BASIC API (table in `UX/README.md`) |
+| `UX/UX-HOST-DEFAULT.BM` | `UX_host_*` | The default host for a standalone program |
+| `GUI/UX-DRAW.BI/BM` | `UXD_` + `UX_host_*` | DRAW's host (the adapter): included **instead of** UX-HOST-DEFAULT.BM in `_ALL.BM` |
+| `GUI/LAYER-PROPS.BI/BM` | `LPP_`, `LPPR_` | The LAYER PROPERTIES dock panel (`DP_LAYERPROPS` 19): the current code layer's form |
+| `TOOLS/CODE-LAYER-RUN` | `CLAY_VALS(k)` | Each code layer's values (`NAME=value` lines), handed to its program |
+
+## Building
+
+`make` runs `includes/QB64_GJ_LIB/UX/native/build.sh` first (incremental; writes
+`native/libux_link.a` + `native/ux_link.bi`, neither in git). RmlUi's first build takes
+minutes ([macOS] ~220 s on the mac). Windows: `QB64PE=<qb64pe folder>` so it uses that
+MinGW. The library's own tests: `includes/QB64_GJ_LIB/UX/TEST/run.sh [NAME...]` -
+headless `$CONSOLE:ONLY` programs, exit code = failures; run them after any library
+change (they pass on Linux, macOS and Windows).
+
+## The host contract (why `UX_host_*` exist)
+
+C++ cannot call BASIC. A form load is first a dry run (`uxr_form_prepare`) that records
+**asks** - fonts, images, variables, colours, host values - which `UX_host_answer_asks`
+answers by calling the program's `UX_host_*` functions; the real load then uses the
+answers. Answers are cached until `UX_host_forget` (DRAW forgets everything when the
+theme changes: `UXD_theme_changed%`). Events (`UX_host_status`, `_sound`, `_action`,
+`_value_set`) are BASIC calls made while polling.
+
+DRAW's answers (`GUI/UX-DRAW.BM`):
+
+- fonts: `DRAW` = the menu font; `QB64 8/14/16` = the built-ins; a file = the theme's
+  FONTS folder or `THEME_font_path$` (bold / italic siblings by name)
+- images: `theme:NAME` = `ASSETS/THEMES/<theme>/IMAGES`, else DEFAULT's
+- vars: `ux-*` = the theme mapped onto the form's CSS variables (bg = PANEL_bg, fg =
+  PANEL_label_fg, field, border, button, accent = PANEL_slider_fill ...; the font and
+  row height from the menu font); `theme-<key>` = any theme key (`THEMEP_get$`); `DO_*` /
+  `DL_*` = the code layer vars (`CLAY_vars_build`)
+- colours: `fg`, `bg`, `pal-N`, theme colour keys; host values `FG` / `BG` (setting FG
+  updates `PAL_FG_IDX%` / `PAL_FG_IS_TRANSPARENT%`)
+- status -> `UX_STATUS` (the status bar shows it), sound -> `SOUND_play` by category,
+  action `cmd:N` / `cmd:NAME` -> `CMD_execute_action`
+
+Surface helpers `UXD_update%` / `UXD_put` / `UXD_mouse` / `UXD_wheel` / `UXD_key%` save
+and restore `UX_CUR`, so a panel never leaves another form current.
+
+## The LAYER PROPERTIES panel
+
+- **Shown** when `CFG.LAYER_PROPS_PANEL` (default TRUE, View > Panels) and the current
+  layer is a code layer. Placed under the Layers panel (`DOCK_layerprops_place`).
+- **The form** (`LPP_make`): `UX_from_source%` of the layer's source - its `'$UX:INPUT`
+  lines, its `'$UX:FORM` block, or a `NAME.html` / `.css` sidecar. An embedded source
+  with no file is written to `<cache>/CODE/FORMS/<layerId>/<its own name>` (the name
+  matters: a default form's id is the file name). `LPP_form_key$` = path + file stamps
+  of the source and sidecars: any edit makes the form again; so does a theme change.
+  Wrap `UX_from_source%` in `_DEST 0` (it draws).
+- **Values**: `CLAY_VALS(k)`. `CLAY_vars_build` adds them as `DRAW_<NAME>` env vars and
+  `@NAME@` (upper-cased; a built-in var's name is left out and the panel notes it).
+  A change -> `CLAY_refresh` (queued: no compile, the newest values run next).
+- **Input**: `LPP_frame` (DRAW.BAS, after `MOUSE_input_handler`) feeds the mouse while
+  over the form or while a press that began on it is held (`LPP.held`); ignores the
+  mouse while a dock menu is open. `LPP_key%` (right after `_KEYHIT` in DRAW.BAS)
+  drains every waiting key into a text field being edited; `KEYBOARD.BM` returns
+  early and `INPUT.BM` reports `CTX_TEXT_ACTIVE` while `LPP_typing%`.
+- **Kept**:
+  - `.draw`: `drCd` chunk **version 2** = the v1 entries + a trailer of
+    `MKL$(layerId) + CLAY_lp$(vals)` per entry (a v1 reader stops before it).
+  - undo: `CLAY_state$` ends with the values; `LPP_poll` takes the state before the
+    first change of a gesture (`LPP.before`), `LPP_commit` records one
+    `HISTORY_KIND_CODE` step when the gesture ends (mouse up and not typing, layer
+    change, preset). `CLAY_history_apply` re-renders when the values differ; `LPP_sync`
+    pushes `CLAY_VALS` into the form whenever it differs from `LPP.vals`.
+    `CLAY_new_document` calls `LPP_forget` (an edit in progress belonged to the old
+    document).
+  - presets: `<data>/CODE-LAYERS/PRESETS/<form id>/*.uxp` via `UX_preset_*`; the
+    right-click menu borrows the dock menu (`DOCK_UI.menuLpp`, `LPP_MENU_NEXT`);
+    DEFAULT lists first and seeds a new layer's values (then queues a render: the
+    first one may have run without them).
+- **QA dump** (`DOCK_DUMP`): `LPP vis x y w h hasForm layerId`, `LPPP <presets folder>`,
+  `LPPV NAME=value`, `LPPB NAME x y w h` (viewport px - click targets), `LPPM` / `LPPN`.
+  The qa-harness pins `LAYER_PROPS_PANEL=FALSE` so older layouts stay put; a test
+  that needs it passes `--option LAYER_PROPS_PANEL=TRUE`.
+
+## Gotchas found building it
+
+- **The converter renames some tags**: `<output>` becomes `<span class="ux-output">`,
+  `<canvas>` a `div.ux-canvas`, and so on. CSS that names the original tag
+  (`output { }`) matches nothing - write `.ux-output`. (The converter does not rewrite
+  selectors yet.)
+- **RmlUi does not blockify flex items**: an inline element in a flex row ignores
+  `width`. Give it `display: block`.
+- **RmlUi keeps flex items at their content size**: `flex: 0 1 8em` did not shrink. The
+  default form uses fixed shares instead (label 35% no-wrap, controls
+  `flex: 1 1 0; width: 1px`, value 4em).
+- QB64 reserved names hit here: `base`, `key` ("Name already in use").
+- A param passed in from a shared value is by reference: copy before changing it
+  (`UX_host_font&`'s size).
+- `DRAW_HEADLESS` set to **any** value (even `0`) forces headless.
+
+## Testing it
+
+- Library: `UX/TEST/run.sh` (headless).
+- DRAW: Xvfb on a display of its own, a scratch `--config` with the harness overrides
+  plus `LAYER_PROPS_PANEL=TRUE`, `--option DOCK_DUMP=<file>`, then xdotool and the dump
+  lines. A `.draw` with a code layer comes from `--export pic.draw` (needs a display
+  too). `QA/tests/code-layer-inputs.sh` covers slider -> render, save / reopen and
+  presets.
+- A form on its own: a few lines of BASIC around `UX_from_source%` + `_SAVEIMAGE
+  UX_image&` render it to a PNG without a window.

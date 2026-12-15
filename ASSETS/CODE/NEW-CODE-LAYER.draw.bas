@@ -9,6 +9,12 @@
 ''   '$DRAW:OVERRIDES ALLOW             ALLOW | DENY Settings > CODE overriding these
 ''
 '' Every DRAW value (canvas, grid, layer...) is in DRAW-LAYER.BI (ASSETS/CODE).
+''
+'' Inputs: each '$UX:INPUT line is a control in the LAYER PROPERTIES panel; change it
+'' and the layer redraws. The program reads it as DRAW_<NAME> (DRAW-LAYER.BM helps):
+''   '$UX:INPUT SIZE RANGE 1 100 50 1 "SIZE"    RANGE / NUMBER min max default step
+''   '$UX:INPUT FILL CHECK TRUE "FILLED"        CHECK / SWITCH, SELECT a|b|c, RADIO,
+''   '$UX:INPUT INK COLOR #FFFFFF "INK"         COLOR, TEXT, FILE, FOLDER
 
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
 '$DRAW:LAYER

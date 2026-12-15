@@ -16,9 +16,11 @@ canvas in and hands an image back) - keep the runner generic: source + vars
 | `TOOLS/CODE-LAYER-RUN.BI/BM` | `CLAY_` - DRAW glue: the per-layer data (`CLAY()`, keyed by the layer's `historyId`, like CLIP's), undo (`HISTORY_KIND_CODE` 25, `CLAY_state$` blobs), the VARS (`CLAY_vars_build`, `CLAY_subst$` for `@VAR@`, `DRAW_<VAR>` env), the async job (`CLAY_tick` from the main loop), the layer button, actions 2940-2945, read-only guards, the `drCd` chunk, trust, scheduling, Settings' var descriptions |
 | `ASSETS/CODE/NEW-CODE-LAYER.draw.bas` | The template (also what ADD TO SOURCE inserts, and NEW CODE LAYER... writes for a name that does not exist yet) |
 | `ASSETS/CODE/DRAW-LAYER.BI` | An include a program can copy beside itself: every VAR as `DRAW_<NAME>`, with fallbacks outside DRAW |
+| `ASSETS/CODE/DRAW-LAYER.BM` | `DRAW_IN$` / `DRAW_NUM#` (name, default): the program's own inputs (`'$UX:INPUT`, the LAYER PROPERTIES panel), included after `SYSTEM 0` |
+| `GUI/LAYER-PROPS` + `CLAY_VALS(k)` | The inputs: a code layer's form in the LAYER PROPERTIES panel, its values as `DRAW_<NAME>` - see `.claude/instructions/draw-gui-sdk.md` |
 | `ASSETS/THEMES/*/IMAGES/LAYERS/layer-code-{refresh,error,nocache}.png` | The row button's three states (8x9); turned in 90° steps while busy |
 | `native/fs_remote.h` | `gj_fs_remote%` - is a path on a network file system (EMBED's NETWORK rule) |
-| `SAMPLES/CODE-LAYERS/` | Fun samples: PLASMA (EVERY 2), STARFIELD, MANDELBROT, MAZE (DRAW's grid size), SUNSET, CLOCK (EVERY 5), DRAW-VARS |
+| `SAMPLES/CODE-LAYERS/` | Fun samples: PLASMA (inputs SPEED / WAVES / BANDS / COLORS), STARFIELD, MANDELBROT, MAZE (DRAW's grid size), SUNSET (inputs SUN / SUNSIZE / GAPS / HILLS), CLOCK (EVERY 5), DRAW-VARS |
 | `GUI/SETTINGS-TABS.BM` `SETTINGS_render_code` | Settings > CODE (tab 12); `[CODE]` keys in `CFG/CONFIG` + `DRAW.cfg.default` |
 
 ## The job
@@ -55,7 +57,8 @@ canvas in and hands an image back) - keep the runner generic: source + vars
   image layer (undoable). New pixel-changing commands: add them to `CLAY_cmd_filter`.
 - **Saved as an image layer** (`DRW.BM` maps type 7 → IMAGE) + the `drCd` chunk
   (`CLAY_chunk$` / `CLAY_read_chunk`): state, embed toggle, ctime, hash, absolute path,
-  path relative to the .draw, the source when `CLAY_embed_on%`, the last error. An older
+  path relative to the .draw, the source when `CLAY_embed_on%`, the last error; version 2
+  adds each layer's input values after the entries (`CLAY_VALS`). An older
   DRAW keeps the pixels. Loading looks for the source at its path, then beside the moved
   .draw, then a recovered copy (`CLAY_recovered_for$`), then uses the embedded copy.
 - **A source gone with its folder** (Rick 2026-12-14): EDIT SOURCE writes the embedded copy

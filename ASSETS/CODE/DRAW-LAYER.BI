@@ -9,6 +9,9 @@ $INCLUDEONCE
 ''
 '' Generated list - matches Settings > CODE > VARS. Outside DRAW every value is
 '' empty / 0, so DRAW_OUTPUT falls back to OUTPUT.PNG and the canvas to 320 x 200.
+''
+'' The program's own inputs ('$UX:INPUT lines, the LAYER PROPERTIES panel) come as
+'' DRAW_<NAME> too: DRAW-LAYER.BM reads them (DRAW_IN$ / DRAW_NUM#, with a default).
 
 DIM SHARED DRAW_OUTPUT    AS STRING         ' Path of the PNG this program must write (read by DRAW's cache)
 DIM SHARED DRAW_S_FQPN    AS STRING         ' Fully qualified path name of the .DRAW.BAS file

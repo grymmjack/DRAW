@@ -28,17 +28,18 @@ and what to do when something goes wrong.
 5. [Writing a code layer program](#writing-a-code-layer-program)
 6. [Directives: the `'$DRAW:` lines](#directives-the-draw-lines)
 7. [What DRAW tells your program](#what-draw-tells-your-program)
-8. [The layer in DRAW](#the-layer-in-draw)
-9. [When a code layer redraws](#when-a-code-layer-redraws)
-10. [Saving, moving and sharing](#saving-moving-and-sharing)
-11. [Trust: code layers are programs](#trust-code-layers-are-programs)
-12. [Settings > CODE](#settings--code)
-13. [Editing the source](#editing-the-source)
-14. [The compile log](#the-compile-log)
-15. [From the command line](#from-the-command-line)
-16. [Troubleshooting](#troubleshooting)
-17. [Platform notes](#platform-notes)
-18. [What comes next: the Effects SDK](#what-comes-next-the-effects-sdk)
+8. [Inputs: the LAYER PROPERTIES panel](#inputs-the-layer-properties-panel)
+9. [The layer in DRAW](#the-layer-in-draw)
+10. [When a code layer redraws](#when-a-code-layer-redraws)
+11. [Saving, moving and sharing](#saving-moving-and-sharing)
+12. [Trust: code layers are programs](#trust-code-layers-are-programs)
+13. [Settings > CODE](#settings--code)
+14. [Editing the source](#editing-the-source)
+15. [The compile log](#the-compile-log)
+16. [From the command line](#from-the-command-line)
+17. [Troubleshooting](#troubleshooting)
+18. [Platform notes](#platform-notes)
+19. [What comes next: the Effects SDK](#what-comes-next-the-effects-sdk)
 
 ---
 
@@ -49,7 +50,9 @@ and what to do when something goes wrong.
 3. DRAW opens a new 320 x 200 picture with one code layer, **SUNSET**. Its code
    button (on the layer's row) turns while the program compiles and runs. A moment
    later the sunset is on the layer.
-4. Right-click the layer and choose **EDIT SOURCE**. The program opens in your editor.
+4. Under the Layers panel, **LAYER PROPERTIES** shows SUNSET's inputs. Drag **SUN
+   HEIGHT** and the sun moves; untick **SUN GAPS**, set **HILLS** to 1.
+5. Right-click the layer and choose **EDIT SOURCE**. The program opens in your editor.
    Change `SEED` near the top, save, and watch the hills change in DRAW.
 
 That's all there is to it. The program is ordinary QB64-PE: it draws on an image and
@@ -64,11 +67,11 @@ It becomes a code layer in the open picture.
 
 | File | What it draws | Redraws |
 |------|---------------|---------|
-| `PLASMA.draw.bas` | A classic sine plasma, in full colour. Its waves move with the clock, so each run is a little different. Add `'$DRAW:REFRESH EVERY 2` to watch it flow. | when saved |
+| `PLASMA.draw.bas` | A classic sine plasma, in full colour. Its waves move with the clock, so each run is a little different. Add `'$DRAW:REFRESH EVERY 2` to watch it flow. **Inputs**: SPEED, WAVE SIZE, BANDS and COLORS (rainbow, fire, ice, mono). | when saved |
 | `STARFIELD.draw.bas` | Twinkling stars on a **transparent** layer. Put it over your own sky. Click the code button to re-twinkle. | when saved |
 | `MANDELBROT.draw.bas` | The Mandelbrot set, smoothly coloured. Change `CX#`, `CY#` and `ZOOM#`, save, and it draws the new view. Opens at 480 x 320. | when saved |
 | `MAZE.draw.bas` | A new maze on every run. Its corridors are DRAW's **grid cells**: set the grid size first (it reads `DRAW_DO_GRD_W` / `DRAW_DO_GRD_H`). White walls, transparent floor. | `MANUAL`: click the button |
-| `SUNSET.draw.bas` | A gold-to-violet sky, a banded retro sun and three ranges of hills. Change `SEED` for other hills. Opens at 320 x 200. | when saved |
+| `SUNSET.draw.bas` | A gold-to-violet sky, a banded retro sun and three ranges of hills. Change `SEED` for other hills. **Inputs**: SUN HEIGHT, SUN SIZE, SUN GAPS and HILLS. Opens at 320 x 200. | when saved |
 | `CLOCK.draw.bas` | An analog clock showing the time now, on a transparent layer. | `EVERY 5` seconds |
 | `DRAW-VARS.draw.bas` | Prints every value DRAW gives a program (canvas size, grid, colours, layer state...). Run it to see what your own programs can read. Opens at 640 x 400. | when saved |
 
@@ -340,6 +343,87 @@ Run `DRAW-VARS.draw.bas` to see the real values for your document.
 
 ---
 
+## Inputs: the LAYER PROPERTIES panel
+
+A program can ask for its own settings. Each `'$UX:INPUT` line in the file becomes a
+control in the **LAYER PROPERTIES** panel, which sits under the Layers panel while a
+code layer is the current layer (**View > Panels > LAYER PROPERTIES** turns it off and
+on). Move a slider, tick a box or pick a choice and the layer redraws with the new
+value. Nothing is compiled again: the program DRAW already built just runs with the new
+values. While a run is going, only the newest values wait for the next one.
+
+```vb
+'$DRAW:LAYER
+'$UX:INPUT SPEED RANGE 0 4 1 0.1 "SPEED"
+'$UX:INPUT COLORS SELECT RAINBOW|FIRE|ICE|MONO RAINBOW "COLORS"
+'$UX:INPUT SECTION "SUN"
+'$UX:INPUT GAPS CHECK TRUE "SUN GAPS"
+```
+
+Each line is `'$UX:INPUT NAME TYPE arguments "LABEL"`. The label is optional (the name
+is shown without one). `'$UX:INPUT SECTION "TITLE"` starts a heading that folds the
+inputs after it.
+
+| Type | Arguments | The value your program gets |
+|------|-----------|-----------------------------|
+| `RANGE` | `min max [default [step]]` | a slider, with its number beside it |
+| `NUMBER` | `min max [default [step]]` | a number box |
+| `CHECK`, `SWITCH` | `[TRUE \| FALSE]` | `-1` when on, `0` when off |
+| `SELECT` | `a\|b\|c [default]` | the choice, as text (a dropdown) |
+| `RADIO` | `a\|b\|c [default]` | the choice, as text (buttons) |
+| `COLOR` | `[#RRGGBB]` | `#RRGGBB` |
+| `TEXT` | `["default text"]` | the text |
+| `FILE`, `FOLDER` | `[filter]` | a path |
+
+### Reading the values
+
+Each value is an environment variable named `DRAW_<NAME>` while your program runs (and
+`@NAME@` works in the Settings > CODE command lines, like DRAW's own values). Keep a
+default for when it is not set, so the program still runs on its own:
+
+```vb
+speed = 1: IF LEN(ENVIRON$("DRAW_SPEED")) THEN speed = VAL(ENVIRON$("DRAW_SPEED"))
+pal$ = ENVIRON$("DRAW_COLORS"): IF pal$ = "" THEN pal$ = "RAINBOW"
+```
+
+`ASSETS/CODE/DRAW-LAYER.BM` does that for you. Copy it beside your `.draw.bas` and
+include it at the end of the program, after `SYSTEM 0`:
+
+```vb
+speed = DRAW_NUM#("SPEED", 1)
+pal$ = DRAW_IN$("COLORS", "RAINBOW")
+...
+SYSTEM 0
+'$INCLUDE:'DRAW-LAYER.BM'
+```
+
+An input may not use the name of one of DRAW's own values (`DO_CW`, `DL_NAME` ... see
+[Every value](#every-value)): the panel leaves it out and says so under the form.
+
+### Kept with the picture
+
+- The values are saved in the `.draw` file, per layer. Open it again and the layer
+  has the values you left it with.
+- **Undo**: each change is one undo step: a whole slider drag, or a text box from the
+  first key until you click away. `Ctrl+Z` puts the old value back and the layer
+  redraws.
+- **Presets**: right-click the panel. **SAVE PRESET...** keeps the values under a name;
+  pick a preset to use it again, on any layer of the same program. A preset named
+  **DEFAULT** gives a new layer of that program its first values. **RESET TO THE
+  FORM'S VALUES** goes back to the defaults in the file. Presets are `NAME=value` text
+  files (`.uxp`) in DRAW's data folder, under `CODE-LAYERS/PRESETS/<program name>/`
+  (**OPEN PRESETS FOLDER** shows it).
+
+### A form of your own
+
+For more than a list of controls, write the form in HTML between `'$UX:FORM` and
+`'$UX:END FORM` (each line a comment), or put it in a file beside the program named
+like it, `SUNSET.html` (with `SUNSET.css` if you like). Any element with a `name` is
+an input, the same as an `'$UX:INPUT` line. Edit the form and the panel shows the
+new one straight away.
+
+---
+
 ## The layer in DRAW
 
 ### The code button
@@ -389,6 +473,8 @@ groups, reordering, duplicating (the copy is a code layer too), exporting.
 
 - **Adding** a code layer (NEW CODE LAYER, drop, Import) is one undo step.
 - **RASTERIZE** and the **EMBED SOURCE** toggle are undo steps.
+- A change in **LAYER PROPERTIES** is an undo step (a whole slider drag is one), and so
+  is a preset or RESET. Undoing it redraws the layer with the old values.
 - A **redraw is not**. The picture is the program's output, not an edit, so `Ctrl+Z`
   never steps back through renders.
 
@@ -629,10 +715,11 @@ exported instead.
 
 ## What comes next: the Effects SDK
 
-Code layers are the first piece of DRAW's **Effects SDK**. Next: a form toolkit so a
-program can ask you for its own settings (sliders, colours, choices), and **effects**,
-programs that get the canvas as an input image and hand back a changed one. Programs
-you write for code layers today use the same parts.
+Code layers are the first piece of DRAW's **Effects SDK**, and their
+[inputs](#inputs-the-layer-properties-panel) are the second: the same form toolkit
+(DRAW's GUI SDK) will give **effects** their dialogs - programs that get the canvas as
+an input image and hand back a changed one. Programs you write for code layers today
+use the same parts.
 
 ---
 

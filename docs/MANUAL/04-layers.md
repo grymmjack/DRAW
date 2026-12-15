@@ -178,6 +178,10 @@ A code layer has a button on its row. Click it to recompile and redraw. While th
 
 The program's command line holds the PNG file to write and the canvas width and height. Every other DRAW value — grid size, colours, layer position, document name and more — is in an environment variable `DRAW_<NAME>`; the list, with a description of each, is in Settings → CODE → VARS, and `ASSETS/CODE/DRAW-LAYER.BI` reads them all for you.
 
+**Inputs — the Layer Properties panel**
+
+A program can ask for its own settings: each `'$UX:INPUT` line (`'$UX:INPUT SPEED RANGE 0 4 1 0.1 "SPEED"`) becomes a slider, check box, choice, colour or text box in the **Layer Properties** panel, under the Layers panel while a code layer is current (`View → Panels → Layer Properties`). Change one and the layer redraws with it, without compiling again; the program reads it as `DRAW_<NAME>`. The values are saved in the `.draw`, every change is one undo step, and right-clicking the panel saves and loads **presets** (one named DEFAULT gives a new layer its first values). PLASMA and SUNSET have inputs. Details: [Chapter 23 — Inputs](23-code-layers.md#inputs-the-layer-properties-panel).
+
 **Directives** — comment lines at the top of the program:
 
 | Line | Means |
