@@ -60,9 +60,9 @@ FUNCTION LPP_source_file$ (k AS INTEGER)
     IF LEN(p) _ANDALSO _FILEEXISTS(p) THEN LPP_source_file$ = p: EXIT FUNCTION
     IF LEN(CLAY_SRC(k)) = 0 THEN EXIT FUNCTION
     nm = CLAY_file_name$(p): IF LEN(nm) = 0 THEN nm = "LAYER.DRAW.BAS"
-    p = PATHS_cache$("CODE" + PATHS_sep$ + "FORMS" + PATHS_sep$)
+    p = PATHS_cache$("CODE" + PATHS_sep$ + "FORMS" + PATHS_sep$ + _TRIM$(STR$(CLAY(k).layerId)) + PATHS_sep$)
     PATHS_ensure_dir p
-    p = p + _TRIM$(STR$(CLAY(k).layerId)) + "-" + nm
+    p = p + nm ' (its own name: a '$UX:INPUT form's id, which names its presets, is the source's name)
     ff = FREEFILE
     OPEN p FOR OUTPUT AS #ff
     PRINT #ff, CLAY_SRC(k);
@@ -88,13 +88,20 @@ END FUNCTION
 ''
 ' Let go of the form.
 SUB LPP_drop ()
+    LPP_commit
     IF LPP.form > 0 THEN
         UX_use LPP.form
         UX_free
     END IF
     LPP.form = 0: LPP.held = 0: LPP.layerId = 0: LPP.fkey = ""
-    LPP.msg = "": LPP.note = ""
+    LPP.msg = "": LPP.note = "": LPP.vals = "": LPP.pkey = ""
     IF LEN(UX_STATUS) THEN UX_host_status ""
+END SUB
+
+''
+' A new document (CLAY_new_document): an edit in progress was the old one's - not recorded.
+SUB LPP_forget ()
+    LPP.before = "": LPP.beforeId = 0
 END SUB
 
 ''
@@ -111,7 +118,17 @@ SUB LPP_sync ()
     gen = LPP.themeGen
     IF UXD_theme_changed%(gen) THEN fk = "" ' (made again with the new answers)
     LPP.themeGen = gen
-    IF fk = LPP.fkey _ANDALSO CLAY(k).layerId = LPP.layerId THEN EXIT SUB
+    IF fk = LPP.fkey _ANDALSO CLAY(k).layerId = LPP.layerId THEN
+        ' the values changed under the form (undo / redo, a document loaded): it shows them
+        IF LPP.form > 0 _ANDALSO LEN(LPP.before) = 0 _ANDALSO CLAY_VALS(k) <> LPP.vals THEN
+            UX_use LPP.form
+            IF LEN(CLAY_VALS(k)) THEN UX_set_values CLAY_VALS(k) ELSE UX_reset
+            LPP.vals = UX_values$
+            CLAY_VALS(k) = LPP.vals
+            LPP_redraw
+        END IF
+        EXIT SUB
+    END IF
     LPP_make k
     LPP.fkey = LPP_form_key$(k)
 END SUB
@@ -120,7 +137,7 @@ END SUB
 ' Make code layer k's form; its values from the layer (the ones it has, the form's own
 ' for the rest), and the layer keeps the form's names.
 SUB LPP_make (k AS INTEGER)
-    DIM src AS STRING, oldDest AS LONG, f AS LONG, v AS STRING, p AS LONG, e AS LONG, l AS STRING, q AS LONG, nm AS STRING
+    DIM src AS STRING, oldDest AS LONG, f AS LONG, v AS STRING, p AS LONG, e AS LONG, l AS STRING, q AS LONG, nm AS STRING, r AS INTEGER
     LPP_drop
     LPP.layerId = CLAY(k).layerId
     src = LPP_source_file$(k)
@@ -137,9 +154,17 @@ SUB LPP_make (k AS INTEGER)
     END IF
     LPP.form = f
     UX_use f
-    IF LEN(CLAY_VALS(k)) THEN UX_set_values CLAY_VALS(k)
+    LPP.pkey = PENPR_clean$(UX_form_id$)
+    IF LEN(LPP.pkey) = 0 THEN LPP.pkey = PENPR_clean$(UCASE$(CLAY_layer_name$(CLAY_PATH(k))))
+    IF LEN(LPP.pkey) = 0 THEN LPP.pkey = "LAYER"
+    IF LEN(CLAY_VALS(k)) THEN
+        UX_set_values CLAY_VALS(k)
+    ELSE
+        r = UX_preset_load%(LPPR_file$("DEFAULT")) ' (a preset named DEFAULT: a layer's first values)
+    END IF
     v = UX_values$
-    CLAY_VALS(k) = v
+    CLAY_VALS(k) = v: LPP.vals = v
+    IF r THEN CLAY_refresh HISTORY_find_layer_slot_by_id%(LPP.layerId), FALSE ' (its first render may have had none)
     ' an input may not take a built-in var's name (the program would get DRAW's value)
     p = 1
     DO WHILE p <= LEN(v)
@@ -168,7 +193,7 @@ END SUB
 ' program it has, with the new values). Live (while a slider is dragged) and debounced:
 ' CLAY_refresh only queues it, a job running keeps it waiting, the newest values run.
 SUB LPP_poll ()
-    DIM k AS INTEGER, v AS STRING, changed AS INTEGER
+    DIM k AS INTEGER, v AS STRING, changed AS INTEGER, slot AS INTEGER
     IF LPP.form <= 0 THEN EXIT SUB
     UX_use LPP.form
     DO WHILE UX_poll%
@@ -180,8 +205,44 @@ SUB LPP_poll ()
     UX_use LPP.form
     v = UX_values$
     IF v = CLAY_VALS(k) THEN EXIT SUB
-    CLAY_VALS(k) = v
-    CLAY_refresh HISTORY_find_layer_slot_by_id%(LPP.layerId), FALSE
+    slot = HISTORY_find_layer_slot_by_id%(LPP.layerId)
+    IF slot = 0 THEN EXIT SUB
+    IF LEN(LPP.before) = 0 THEN LPP.before = CLAY_state$(slot): LPP.beforeId = LPP.layerId ' (LPP_commit records it)
+    CLAY_VALS(k) = v: LPP.vals = v
+    CLAY_refresh slot, FALSE
+END SUB
+
+''
+' The edit in progress ends (the mouse let go of the form, its text field let go of the
+' keyboard, the layer changes): one undo step, the document has changes.
+SUB LPP_commit ()
+    DIM slot AS INTEGER
+    IF LEN(LPP.before) = 0 THEN EXIT SUB
+    slot = HISTORY_find_layer_slot_by_id%(LPP.beforeId)
+    IF slot > 0 THEN CLAY_record slot, LPP.before, "Layer Properties": CANVAS_DIRTY% = TRUE
+    LPP.before = "": LPP.beforeId = 0
+END SUB
+
+''
+' The current layer's values set to v ("" = the form's own): one undo step, the layer
+' renders again (a preset, RESET).
+SUB LPP_apply_vals (v AS STRING, label AS STRING)
+    DIM k AS INTEGER, slot AS INTEGER, before AS STRING, nv AS STRING
+    IF LPP.form <= 0 THEN EXIT SUB
+    k = CLAY_by_id%(LPP.layerId): slot = HISTORY_find_layer_slot_by_id%(LPP.layerId)
+    IF k = 0 _ORELSE slot = 0 THEN EXIT SUB
+    LPP_commit
+    before = CLAY_state$(slot)
+    UX_use LPP.form
+    IF LEN(v) THEN UX_set_values v ELSE UX_reset
+    nv = UX_values$
+    LPP.vals = nv
+    IF nv = CLAY_VALS(k) THEN EXIT SUB
+    CLAY_VALS(k) = nv
+    CLAY_record slot, before, label
+    CANVAS_DIRTY% = TRUE
+    CLAY_refresh slot, FALSE
+    LPP_redraw
 END SUB
 
 ' =============================================================================
@@ -258,6 +319,7 @@ SUB LPP_frame ()
     mx = PSURF_mx%(DP_LAYERPROPS, MOUSE.RAW_X%) - LPP.fx
     my = PSURF_my%(DP_LAYERPROPS, MOUSE.RAW_Y%) - LPP.fy
     over = LPP_is_over_area%(MOUSE.RAW_X%, MOUSE.RAW_Y%)
+    IF DOCK_UI.menuOpen THEN over = FALSE ' (a menu over it has the mouse)
     IF over THEN over = (mx >= 0 _ANDALSO my >= 0 _ANDALSO mx < LPP.fw _ANDALSO my < LPP.fh)
     IF MOUSE.B1% THEN b = b OR 1
     IF MOUSE.B2% THEN b = b OR 2
@@ -279,6 +341,9 @@ SUB LPP_frame ()
     END IF
     IF UXD_update%(LPP.form, LPP.fw, LPP.fh) THEN LPP_redraw
     LPP_poll
+    IF LPP.held = 0 _ANDALSO LEN(LPP.before) THEN
+        IF LPP_typing% = 0 THEN LPP_commit ' (the gesture ended: one undo step)
+    END IF
 END SUB
 
 ''
@@ -295,6 +360,145 @@ END FUNCTION
 FUNCTION LPP_right% (inX AS INTEGER, inY AS INTEGER)
     IF LPP_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
     LPP_right% = TRUE
+    IF LPP.form <= 0 THEN EXIT FUNCTION
+    LPPR_scan
+    LPP_MENU_NEXT = TRUE
+    DOCK_menu_open DP_LAYERPROPS, inX, inY
+END FUNCTION
+
+' =============================================================================
+' Presets: <data>/CODE-LAYERS/PRESETS/<form id>/<name>.uxp (UX_preset_*)
+' =============================================================================
+
+''
+' The current form's presets folder (a trailing separator), made on first use.
+FUNCTION LPPR_dir$ ()
+    DIM d AS STRING
+    d = PATHS_data$("CODE-LAYERS" + PATHS_sep$ + "PRESETS" + PATHS_sep$ + LPP.pkey)
+    IF _DIREXISTS(d) = 0 THEN PATHS_ensure_dir d
+    LPPR_dir$ = d + PATHS_sep$
+END FUNCTION
+
+FUNCTION LPPR_file$ (nm AS STRING)
+    LPPR_file$ = LPPR_dir$ + nm + LPPR_EXT
+END FUNCTION
+
+''
+' List the form's presets (DEFAULT first, then A-Z) and find the one the values are now.
+SUB LPPR_scan ()
+    DIM entry AS STRING, i AS INTEGER, j AS INTEGER, t AS STRING, k AS INTEGER
+    LPPR_N = 0: LPPR_CUR = 0
+    IF LEN(LPP.pkey) = 0 THEN EXIT SUB
+    entry = _FILES$(LPPR_dir$ + "*" + LPPR_EXT)
+    DO WHILE LEN(entry) > 0 _ANDALSO LPPR_N < LPPR_MAX
+        IF LCASE$(RIGHT$(entry, LEN(LPPR_EXT))) = LPPR_EXT _ANDALSO LEN(entry) > LEN(LPPR_EXT) THEN
+            LPPR_N = LPPR_N + 1
+            LPPR_NAMES(LPPR_N) = LEFT$(entry, LEN(entry) - LEN(LPPR_EXT))
+        END IF
+        entry = _FILES$
+    LOOP
+    FOR i = 2 TO LPPR_N ' (insertion sort, case-blind; DEFAULT before the rest)
+        t = LPPR_NAMES(i): j = i - 1
+        DO WHILE j >= 1
+            IF LPPR_before%(LPPR_NAMES(j), t) THEN EXIT DO
+            LPPR_NAMES(j + 1) = LPPR_NAMES(j): j = j - 1
+        LOOP
+        LPPR_NAMES(j + 1) = t
+    NEXT i
+    k = CLAY_by_id%(LPP.layerId)
+    IF k = 0 THEN EXIT SUB
+    FOR i = 1 TO LPPR_N
+        IF PENPR_matches%(UX_preset_read$(LPPR_file$(LPPR_NAMES(i))), CLAY_VALS(k)) THEN LPPR_CUR = i: EXIT FOR
+    NEXT i
+END SUB
+
+''
+' TRUE when preset name a lists before b (DEFAULT first, then A-Z case-blind).
+FUNCTION LPPR_before% (a AS STRING, b AS STRING)
+    IF UCASE$(a) = "DEFAULT" THEN LPPR_before% = TRUE: EXIT FUNCTION
+    IF UCASE$(b) = "DEFAULT" THEN EXIT FUNCTION
+    LPPR_before% = (LCASE$(a) <= LCASE$(b))
+END FUNCTION
+
+''
+' DOCK_menu_build for the presets menu (every frame while open: no disk).
+SUB LPPR_menu_build ()
+    DIM n AS INTEGER, i AS INTEGER, fl AS INTEGER, curNm AS STRING
+    POPUP_MENU_clear_items
+    POPUP_MENU_set_item n, "Presets: " + LPP.pkey, "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    IF LPPR_N = 0 THEN
+        POPUP_MENU_set_item n, "(none yet - Save Preset...)", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    END IF
+    FOR i = 1 TO LPPR_N
+        IF n >= POPUP_MENU_MAX_ITEMS - 6 THEN EXIT FOR
+        fl = 0: IF i = LPPR_CUR THEN fl = POPUP_MENU_FLAG_CHECKED
+        POPUP_MENU_set_item n, LPPR_NAMES(i), "", LPPR_ACT_PRESET + i, fl: n = n + 1
+    NEXT i
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "Reset to the Form's Values", "", LPPR_ACT_RESET, 0: n = n + 1
+    POPUP_MENU_set_item n, "Save Preset...", "", LPPR_ACT_SAVE, 0: n = n + 1
+    IF LPPR_CUR THEN curNm = " '" + LPPR_NAMES(LPPR_CUR) + "'"
+    fl = 0: IF LPPR_CUR = 0 THEN fl = POPUP_MENU_FLAG_DISABLED
+    POPUP_MENU_set_item n, "Delete Preset" + curNm + "...", "", LPPR_ACT_DELETE, fl: n = n + 1
+    POPUP_MENU_set_item n, "Open Presets Folder", "", LPPR_ACT_OPEN, 0: n = n + 1
+    DOCK_UI.menuN = n
+END SUB
+
+''
+' A presets menu row was picked.
+SUB LPPR_menu_do (act AS INTEGER)
+    DIM nm AS STRING, dflt AS STRING, i AS INTEGER, k AS INTEGER, ok AS INTEGER
+    k = CLAY_by_id%(LPP.layerId)
+    IF k = 0 _ORELSE LPP.form <= 0 THEN EXIT SUB
+    SELECT CASE act
+        CASE LPPR_ACT_PRESET + 1 TO LPPR_ACT_PRESET + LPPR_MAX
+            i = act - LPPR_ACT_PRESET
+            IF i <= LPPR_N THEN
+                nm = UX_preset_read$(LPPR_file$(LPPR_NAMES(i)))
+                IF LEN(nm) = 0 THEN
+                    STATUS_flash "PRESET '" + LPPR_NAMES(i) + "' COULD NOT BE READ"
+                ELSE
+                    LPP_apply_vals nm, "Layer Properties Preset"
+                    STATUS_flash "PRESET: " + LPPR_NAMES(i)
+                END IF
+            END IF
+        CASE LPPR_ACT_RESET
+            LPP_apply_vals "", "Layer Properties Reset"
+        CASE LPPR_ACT_SAVE
+            IF LPPR_CUR THEN dflt = LPPR_NAMES(LPPR_CUR) ELSE dflt = "Preset" + STR$(LPPR_N + 1)
+            nm = PENPR_clean$(LPPR_prompt$("Save Preset", "Name (an existing name is replaced; DEFAULT = a new layer's values):", dflt))
+            IF LEN(nm) = 0 THEN EXIT SUB
+            IF _FILEEXISTS(LPPR_file$(nm)) _ANDALSO LCASE$(nm) <> LCASE$(dflt) THEN
+                IF LPPR_confirm%("Replace Preset", "A preset named '" + nm + "' exists. Replace it?") = 0 THEN EXIT SUB
+            END IF
+            LPP_commit
+            ok = UX_preset_write%(LPPR_file$(nm), "DRAW LAYER PROPERTIES preset: " + nm + " (" + LPP.pkey + ")", CLAY_VALS(k))
+            IF ok THEN STATUS_flash "PRESET SAVED: " + nm ELSE STATUS_flash "PRESET NOT SAVED (CAN'T WRITE " + LPPR_dir$ + ")"
+        CASE LPPR_ACT_DELETE
+            IF LPPR_CUR = 0 THEN EXIT SUB
+            nm = LPPR_NAMES(LPPR_CUR)
+            IF LPPR_confirm%("Delete Preset", "Delete the preset '" + nm + "'? (the layer's values stay)") = 0 THEN EXIT SUB
+            KILL LPPR_file$(nm)
+            STATUS_flash "PRESET DELETED: " + nm
+        CASE LPPR_ACT_OPEN
+            IF PATHS_open_in_file_manager%(LPPR_dir$) = 0 THEN STATUS_flash "COULDN'T OPEN " + LPPR_dir$
+    END SELECT
+    LPP_redraw
+END SUB
+
+FUNCTION LPPR_prompt$ (title AS STRING, msg AS STRING, dflt AS STRING)
+    POINTER_hide_for_dialog
+    LPPR_prompt$ = DRAW_input_box_ex$(title, msg, dflt, "Preset name", TRUE)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+END FUNCTION
+
+FUNCTION LPPR_confirm% (title AS STRING, msg AS STRING)
+    POINTER_hide_for_dialog
+    LPPR_confirm% = DRAW_confirm%(title, msg)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
 END FUNCTION
 
 ''
@@ -358,7 +562,7 @@ END SUB
 ''
 ' The dock dump's lines: LPP visible x y w h form layerId (its rect in viewport px),
 ' LPPV NAME=value (each), LPPB NAME x y w h (each input's box, viewport px), LPPN note /
-' LPPM message.
+' LPPM message, LPPP the presets folder's name.
 FUNCTION LPP_dump$ ()
     DIM d AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, v AS STRING
     DIM p AS LONG, e AS LONG, l AS STRING, q AS LONG, nm AS STRING, keep AS LONG
@@ -368,6 +572,7 @@ FUNCTION LPP_dump$ ()
     IF LEN(LPP.msg) THEN d = d + "LPPM " + LPP.msg + CHR$(10)
     IF LEN(LPP.note) THEN d = d + "LPPN " + LPP.note + CHR$(10)
     IF LPP.visible = 0 _ORELSE LPP.form <= 0 THEN LPP_dump$ = d: EXIT FUNCTION
+    d = d + "LPPP " + LPP.pkey + CHR$(10) ' (its presets folder: <data>/CODE-LAYERS/PRESETS/<this>)
     keep = UX_CUR
     UX_use LPP.form
     v = UX_values$

@@ -16,7 +16,13 @@
 '   input      the mouse while over the form or holding one of its controls (LPP_frame,
 '              each frame), the wheel, keys while one of its text fields is edited
 '              (LPP_key% from the main loop; DRAW's hotkeys stay off meanwhile)
-' QA: the dock dump's LPP / LPPV / LPPB lines (LPP_dump$).
+'   kept       in the .draw (the drCd chunk, CLAY_chunk$), in undo (CLAY_state$: one step
+'              per gesture - a slider drag, a text field edited until it lets go -
+'              LPP_commit) and as presets: right-click the panel (LPP_menu_*), NAME=value
+'              files (.uxp, UX_preset_*) in <data>/CODE-LAYERS/PRESETS/<form id>/, the
+'              form id = <form id> or the source's name. A preset named DEFAULT gives a
+'              layer its first values.
+' QA: the dock dump's LPP / LPPV / LPPB / LPPP lines (LPP_dump$).
 '
 $INCLUDEONCE
 
@@ -41,5 +47,22 @@ TYPE LPP_OBJ
     fw       AS INTEGER
     fh       AS INTEGER
     held     AS INTEGER ' mouse buttons pressed on the form: it has the mouse until they are up
+    vals     AS STRING  ' the values the form shows: CLAY_VALS changed elsewhere (undo, a load) -> shown
+    before   AS STRING  ' CLAY_state$ before the edit in progress ("" = none): LPP_commit records it
+    beforeId AS LONG    ' ... of the layer with this historyId
+    pkey     AS STRING  ' the presets folder's name (the form id)
 END TYPE
 DIM SHARED LPP AS LPP_OBJ
+
+' presets (right-click the panel; the menu borrows the dock's: DOCK_UI.menuLpp)
+CONST LPPR_MAX = 40
+CONST LPPR_EXT = ".uxp"
+CONST LPPR_ACT_RESET = 1   ' the form's own values
+CONST LPPR_ACT_SAVE = 2
+CONST LPPR_ACT_DELETE = 3
+CONST LPPR_ACT_OPEN = 4
+CONST LPPR_ACT_PRESET = 100 ' + 1..LPPR_MAX: apply that preset
+DIM SHARED LPPR_NAMES(1 TO LPPR_MAX) AS STRING ' DEFAULT first, then A-Z (LPPR_scan)
+DIM SHARED LPPR_N AS INTEGER
+DIM SHARED LPPR_CUR AS INTEGER ' the preset the values are now (0 = none)
+DIM SHARED LPP_MENU_NEXT AS INTEGER ' set before DOCK_menu_open: the next menu is the presets menu

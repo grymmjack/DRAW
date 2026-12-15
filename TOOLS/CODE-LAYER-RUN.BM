@@ -16,6 +16,7 @@ SUB CLAY_new_document ()
     CLAY_N = 0
     CLAY_DOC_TRUST = -1: CLAY_LOADED_PENDING = 0
     CLAY_SIZE_W = 0: CLAY_SIZE_H = 0
+    LPP_forget ' (a LAYER PROPERTIES edit in progress belonged to the old document)
 END SUB
 
 ''
@@ -122,13 +123,13 @@ FUNCTION CLAY_state$ (slot AS INTEGER)
         EXIT FUNCTION
     END IF
     CLAY_state$ = MKI$(LAYERS(slot).layerType%) + MKI$(CLAY(k).state) + MKI$(CLAY(k).embedTgl) + CLAY(k).srcHash + MKD$(CLAY(k).ctime) _
-        + CLAY_lp$(CLAY_PATH(k)) + CLAY_lp$(CLAY_SRC(k)) + CLAY_lp$(CLAY_ERR(k))
+        + CLAY_lp$(CLAY_PATH(k)) + CLAY_lp$(CLAY_SRC(k)) + CLAY_lp$(CLAY_ERR(k)) + CLAY_lp$(CLAY_VALS(k))
 END FUNCTION
 
 ''
 ' Undo / redo: put back a CLAY_state$ on the layer with historyId id.
 SUB CLAY_history_apply (id AS LONG, st AS STRING)
-    DIM slot AS INTEGER, k AS INTEGER, p AS LONG
+    DIM slot AS INTEGER, k AS INTEGER, p AS LONG, was AS STRING
     IF LEN(st) < 2 THEN EXIT SUB
     slot = HISTORY_find_layer_slot_by_id%(id)
     IF slot = 0 THEN EXIT SUB
@@ -144,6 +145,10 @@ SUB CLAY_history_apply (id AS LONG, st AS STRING)
             CLAY_PATH(k) = CLAY_lp_get$(st, p)
             CLAY_SRC(k) = CLAY_lp_get$(st, p)
             CLAY_ERR(k) = CLAY_lp_get$(st, p)
+            ' its input values (LAYER PROPERTIES; none in a state from before they were kept)
+            was = CLAY_VALS(k)
+            IF p <= LEN(st) THEN CLAY_VALS(k) = CLAY_lp_get$(st, p) ELSE CLAY_VALS(k) = ""
+            IF CLAY_VALS(k) <> was THEN CLAY_refresh slot, FALSE ' (the panel's form follows: LPP_sync)
         END IF
     END IF
     GUI_NEEDS_REDRAW% = TRUE
@@ -1382,7 +1387,7 @@ END FUNCTION
 ''
 ' The drCd chunk for the layers the .draw at drawPath holds ("" = no code layers).
 FUNCTION CLAY_chunk$ (drawPath AS STRING)
-    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, s AS STRING, src AS STRING, emb AS STRING
+    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, s AS STRING, src AS STRING, emb AS STRING, vt AS STRING
     FOR i = 1 TO MAX_LAYERS
         IF CLAY_is_code%(i) _ANDALSO DRW_saves%(i) THEN
             k = CLAY_of%(i)
@@ -1393,12 +1398,15 @@ FUNCTION CLAY_chunk$ (drawPath AS STRING)
             s = s + MKL$(CLAY(k).layerId) + MKI$(CLAY(k).state) + MKI$(CLAY(k).embedTgl) + MKD$(CLAY(k).ctime)
             s = s + CLAY_lp$(CODEL_hash$(CLAY_SRC(k))) + CLAY_lp$(CLAY_PATH(k)) + CLAY_lp$(CLAY_rel$(CLAY_PATH(k), CLAY_dir$(CLAY_abs$(drawPath))))
             s = s + CLAY_lp$(emb) + CLAY_lp$(CLAY_ERR(k))
+            vt = vt + MKL$(CLAY(k).layerId) + CLAY_lp$(CLAY_VALS(k))
             IF CLAY_DOC_TRUST THEN CLAY_trust_add CODEL_hash$(CLAY_SRC(k)) ' (saved on this machine)
             n = n + 1
         END IF
     NEXT i
     IF n = 0 THEN EXIT FUNCTION
-    s = MKI$(1) + MKI$(n) + s
+    ' version 2: the input values (LAYER PROPERTIES) after every entry - a version 1
+    ' reader stops after the entries, so an older DRAW still opens it
+    s = MKI$(2) + MKI$(n) + s + vt
     CLAY_chunk$ = MKL$(LEN(s)) + _DEFLATE$(s, 9)
 END FUNCTION
 
@@ -1409,11 +1417,12 @@ END FUNCTION
 SUB CLAY_read_chunk (blob AS STRING, drawPath AS STRING)
     DIM s AS STRING, p AS LONG, n AS INTEGER, i AS INTEGER, id AS LONG, slot AS INTEGER, k AS INTEGER
     DIM st AS INTEGER, tg AS INTEGER, ct AS DOUBLE, h AS STRING, ab AS STRING, rl AS STRING, emb AS STRING, er AS STRING
-    DIM pth AS STRING, src AS STRING
+    DIM pth AS STRING, src AS STRING, ver AS INTEGER
     IF LEN(blob) < 8 THEN EXIT SUB
     s = _INFLATE$(MID$(blob, 5), CVL(LEFT$(blob, 4)))
     IF LEN(s) < 4 THEN EXIT SUB
-    IF CVI(MID$(s, 1, 2)) < 1 THEN EXIT SUB
+    ver = CVI(MID$(s, 1, 2))
+    IF ver < 1 THEN EXIT SUB
     n = CVI(MID$(s, 3, 2)): p = 5
     FOR i = 1 TO n
         IF p + 15 > LEN(s) THEN EXIT SUB
@@ -1447,6 +1456,15 @@ SUB CLAY_read_chunk (blob AS STRING, drawPath AS STRING)
                 CLAY_DOC_TRUST = 0: CLAY_LOADED_PENDING = 3 ' (CLAY_load_check decides, once the document has drawn)
             END IF
         END IF
+    NEXT i
+    IF ver < 2 THEN EXIT SUB
+    ' the input values, by layer (CLAY_chunk$)
+    FOR i = 1 TO n
+        IF p + 3 > LEN(s) THEN EXIT SUB
+        id = CVL(MID$(s, p, 4)): p = p + 4
+        er = CLAY_lp_get$(s, p)
+        k = CLAY_by_id%(id)
+        IF k > 0 THEN CLAY_VALS(k) = er
     NEXT i
 END SUB
 
