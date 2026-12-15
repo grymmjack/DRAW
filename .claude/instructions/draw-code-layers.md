@@ -20,7 +20,7 @@ canvas in and hands an image back) - keep the runner generic: source + vars
 | `GUI/LAYER-PROPS` + `CLAY_VALS(k)` | The inputs: a code layer's form in the LAYER PROPERTIES panel, its values as `DRAW_<NAME>` - see `.claude/instructions/draw-gui-sdk.md` |
 | `ASSETS/THEMES/*/IMAGES/LAYERS/layer-code-{refresh,error,nocache}.png` | The row button's three states (8x9); turned in 90° steps while busy |
 | `native/fs_remote.h` | `gj_fs_remote%` - is a path on a network file system (EMBED's NETWORK rule) |
-| `SAMPLES/CODE-LAYERS/` | Fun samples: PLASMA (inputs SPEED / WAVES / BANDS / COLORS), STARFIELD, MANDELBROT, MAZE (DRAW's grid size), SUNSET (inputs SUN / SUNSIZE / GAPS / HILLS), CLOCK (EVERY 5), DRAW-VARS |
+| `SAMPLES/CODE-LAYERS/` | Fun samples: PLASMA (inputs SPEED / WAVES / BANDS / COLORS), STARFIELD, MANDELBROT, MAZE (DRAW's grid size), SUNSET (inputs SUN / SUNSIZE / GAPS / HILLS), RINGS (its own form `RINGS.html` + `.css`: segmented / show-if / enable-if / {expr} / status=; includes the copy `SAMPLES/CODE-LAYERS/DRAW-LAYER.BM` - keep it in step with `ASSETS/CODE/DRAW-LAYER.BM`), CLOCK (EVERY 5), DRAW-VARS |
 | `GUI/SETTINGS-TABS.BM` `SETTINGS_render_code` | Settings > CODE (tab 12); `[CODE]` keys in `CFG/CONFIG` + `DRAW.cfg.default` |
 
 ## The job

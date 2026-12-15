@@ -72,6 +72,7 @@ It becomes a code layer in the open picture.
 | `MANDELBROT.draw.bas` | The Mandelbrot set, smoothly coloured. Change `CX#`, `CY#` and `ZOOM#`, save, and it draws the new view. Opens at 480 x 320. | when saved |
 | `MAZE.draw.bas` | A new maze on every run. Its corridors are DRAW's **grid cells**: set the grid size first (it reads `DRAW_DO_GRD_W` / `DRAW_DO_GRD_H`). White walls, transparent floor. | `MANUAL`: click the button |
 | `SUNSET.draw.bas` | A gold-to-violet sky, a banded retro sun and three ranges of hills. Change `SEED` for other hills. **Inputs**: SUN HEIGHT, SUN SIZE, SUN GAPS and HILLS. Opens at 320 x 200. | when saved |
+| `RINGS.draw.bas` | Rings out from the middle: round, square or diamond, with a twist, a see-through gap and four palettes. Its form is **its own HTML file**, `RINGS.html` + `RINGS.css` beside it (see [A form of your own](#a-form-of-your-own)). It uses `DRAW-LAYER.BM`, a copy of which sits beside it. | when saved |
 | `CLOCK.draw.bas` | An analog clock showing the time now, on a transparent layer. | `EVERY 5` seconds |
 | `DRAW-VARS.draw.bas` | Prints every value DRAW gives a program (canvas size, grid, colours, layer state...). Run it to see what your own programs can read. Opens at 640 x 400. | when saved |
 
@@ -435,6 +436,23 @@ For more than a list of controls, write the form in HTML between `'$UX:FORM` and
 like it, `SUNSET.html` (with `SUNSET.css` if you like). Any element with a `name` is
 an input, the same as an `'$UX:INPUT` line. Edit the form and the panel shows the
 new one straight away.
+
+`RINGS.draw.bas` is the example: open `RINGS.html` and `RINGS.css` beside it. A form of
+your own can do what `'$UX:INPUT` lines can't:
+
+| Write | It |
+|-------|----|
+| `<div role="segmented" name="SHAPE"><button value="CIRCLE">...` | buttons that pick one value |
+| `show-if="SHAPE <> 'CIRCLE'"` | shows the element only while the expression is TRUE |
+| `enable-if="PALETTE <> 'MONO'"` | greys it out unless the expression is TRUE |
+| `{RINGS} {SHAPE} RINGS` in text | works the expression out again whenever a value changes |
+| `<output>{RINGS}</output>` after a slider | the number beside it (the wheel, middle-click and double-click work on it too) |
+| `status="..."` | the hint DRAW's status bar shows while the mouse is over it |
+| `<details open><summary>COLOR</summary>` | a section that folds |
+| `var(--ux-accent)`, `var(--ux-field)` ... in the CSS | DRAW's theme colours, so the form follows the theme |
+
+Expressions are BASIC: `= <> AND OR NOT`, `'text'`, `IIF`, `LCASE`, `MIN`, `MAX` and
+friends. The file opens in a web browser too.
 
 ---
 

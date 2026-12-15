@@ -80,6 +80,8 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   box) -> `uxr_form_answer` (clamped, snapped). Each is a CHANGE at once (so one undo
   step). Double-clicks are timed in the capture phase on mousedown: a slider's track
   takes the press, so RmlUi's own `dblclick` never fires there.
+- **Values the form sets itself** (a segmented button, an `on-click` statement) queue no
+  CHANGE event: `LPP_poll` also checks `UX_changed$` (the model's own list).
 - **Kept**:
   - `.draw`: `drCd` chunk **version 2** = the v1 entries + a trailer of
     `MKL$(layerId) + CLAY_lp$(vals)` per entry (a v1 reader stops before it).
@@ -123,6 +125,8 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   plus `LAYER_PROPS_PANEL=TRUE`, `--option DOCK_DUMP=<file>`, then xdotool and the dump
   lines. A `.draw` with a code layer comes from `--export pic.draw` (needs a display
   too). `QA/tests/code-layer-inputs.sh` covers slider -> render, save / reopen,
-  presets and the value keys (wheel, Shift+wheel, middle-click, double-click + type).
+  presets and the value keys (wheel, Shift+wheel, middle-click, double-click + type);
+  `QA/tests/code-layer-form-file.sh` a form of its own beside the program (NAME.html:
+  segmented, show-if, an edit while DRAW runs remakes the form, values kept).
 - A form on its own: a few lines of BASIC around `UX_from_source%` + `_SAVEIMAGE
   UX_image&` render it to a PNG without a window.
