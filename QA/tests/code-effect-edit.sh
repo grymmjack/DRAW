@@ -8,7 +8,7 @@
 #
 #   - CODE_EDITOR = a stub script that writes the arguments it was given to a file
 #   - the dialog over a new document (layer 1 is a plain layer), EDIT clicked: the stub
-#     got the effect's full path (ASSETS/EFFECTS/<NAME>.draw.bas) - not ""
+#     got the effect's full path (ASSETS/EFFECTS/<FOLDER>/<NAME>.draw.bas) - not ""
 #
 # [Linux / macOS] the stub is a shell script; skipped on Windows.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
@@ -55,9 +55,9 @@ if cee_xy EDIT; then
     got=$(head -1 "$CEE_GOT" 2>/dev/null)
     info "the editor was given: $got"
     [[ -s "$CEE_GOT" ]] && pass "EDIT ran the text editor" || fail "the editor never ran"
-    [[ "$got" == "["*"/EFFECTS/$CEE_NAME.draw.bas]" && -f "${got:1:${#got}-2}" ]] \
+    [[ "$got" == "["*"/EFFECTS/"*"$CEE_NAME.draw.bas]" && -f "${got:1:${#got}-2}" ]] \
         && pass "it was given the effect's own source ($CEE_NAME.draw.bas, a file that exists)" \
-        || fail "EDIT's file: $got (want .../EFFECTS/$CEE_NAME.draw.bas)"
+        || fail "EDIT's file: $got (want .../EFFECTS/.../$CEE_NAME.draw.bas)"
 else fail "no EDIT button in the dump"; fi
 key Escape; wait_for 0.5 "Esc"
 assert_no_crash

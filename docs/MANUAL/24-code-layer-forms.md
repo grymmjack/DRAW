@@ -773,7 +773,7 @@ SNOWFLAKE, DAISY, LUCKY, SPINNER) in `ASSETS/PRESETS/CODE-LAYERS/STAR/`.
 - `LEARN/` - eleven short lessons, from HELLO to ERRORS.
 - `UI/` - fourteen interface widgets drawn by code, each with a big form.
 - `GAMUT.draw.bas` - every control at once.
-- Add `DRAW-LAYER-FORM` to run your program on its own with its form (`MOIRE`, `GAMUT`).
+- Add `DRAW-LAYER-FORM` to run your program on its own with its form (`MOIRE`, `GAMUT`: switched on by `$LET STANDALONE = 1`).
 
 ---
 

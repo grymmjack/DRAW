@@ -36,6 +36,8 @@ DIM SHARED DRAW_DO_C_CG   AS _UNSIGNED LONG ' RGBA colour of the character grid
 DIM SHARED DRAW_DO_C_T1   AS _UNSIGNED LONG ' RGBA colour of transparency checker 1
 DIM SHARED DRAW_DO_C_T2   AS _UNSIGNED LONG ' RGBA colour of transparency checker 2
 DIM SHARED DRAW_DO_C_APR  AS _UNSIGNED LONG ' RGBA colour of the apron / border
+DIM SHARED DRAW_DO_FG     AS _UNSIGNED LONG ' RGBA foreground (paint) colour
+DIM SHARED DRAW_DO_BG     AS _UNSIGNED LONG ' RGBA background colour
 DIM SHARED DRAW_DO_HAS_TM AS INTEGER        ' Document has any TEXTMODE layer (0 / 1)
 DIM SHARED DRAW_DO_HAS_RI AS INTEGER        ' Reference image showing (0 / 1)
 DIM SHARED DRAW_DO_ZOOM   AS SINGLE         ' Zoom level of the canvas
@@ -86,6 +88,8 @@ DRAW_DO_C_CG   = VAL(ENVIRON$("DRAW_DO_C_CG"))
 DRAW_DO_C_T1   = VAL(ENVIRON$("DRAW_DO_C_T1"))
 DRAW_DO_C_T2   = VAL(ENVIRON$("DRAW_DO_C_T2"))
 DRAW_DO_C_APR  = VAL(ENVIRON$("DRAW_DO_C_APR"))
+DRAW_DO_FG     = VAL(ENVIRON$("DRAW_DO_FG"))
+DRAW_DO_BG     = VAL(ENVIRON$("DRAW_DO_BG"))
 DRAW_DO_HAS_TM = VAL(ENVIRON$("DRAW_DO_HAS_TM"))
 DRAW_DO_HAS_RI = VAL(ENVIRON$("DRAW_DO_HAS_RI"))
 DRAW_DO_ZOOM   = VAL(ENVIRON$("DRAW_DO_ZOOM"))

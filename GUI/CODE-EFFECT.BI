@@ -15,19 +15,28 @@ $INCLUDEONCE
 '
 ' Effects: ASSETS/EFFECTS (shipped) and <data>/EFFECTS (the user's: NEW makes one
 ' there from ASSETS/CODE/NEW-EFFECT.draw.bas), plus any opened with OPEN this session.
+' A sub-folder is a group (CFX_GROUP): a header in the list, a flyout in the EFFECTS
+' menu whose rows (CFX_ACT_ITEM0 + n) open the dialog on that one effect (CFX.alone:
+' no list). The user's own effects outside a folder are the group MY EFFECTS.
 ' Presets: <data>/EFFECTS/PRESETS/<form id>/*.uxp; each effect's last values:
 ' <data>/EFFECTS/PRESETS/<form id>/.last (read when it opens again).
 ' =============================================================================
 
-CONST CFX_MAX = 64          ' effects listed
+CONST CFX_MAX = 160         ' effects listed
 CONST CFX_PR_MAX = 40       ' presets listed
 CONST CFX_PR_EXT = ".uxp"
+CONST CFX_FACTORY_DIR = "ASSETS/PRESETS/EFFECTS/" ' + <effect id>/*.uxp: shipped presets, copied in once per name (CFX_pr_seed)
 CONST CFX_W = 680           ' the dialog (dialog px)
 CONST CFX_H = 400
+CONST CFX_SIDE_W = 138      ' the effects list's column (132 + its margin): a one-effect dialog is this much narrower
 CONST CFX_PV_MAX = 307200   ' a picture up to this many pixels (640 x 480) previews whole; a bigger one a crop:
 CONST CFX_PV_W = 480        ' ... this big, from its middle (PREVIEW = 1)
 CONST CFX_PV_H = 360
 CONST CFX_DEBOUNCE = 0.15   ' seconds a value must rest before its preview runs
+
+CONST CFX_ACT_ITEM0 = 3200  ' + n - 1: the EFFECTS menu's row for effect n of CFX_MENU_PATH (3200 - 3319; CFX_MENU_MAX in GUI/MENUBAR.BI)
+CONST CFX_MINE = "MY EFFECTS" ' the group of the user's effects outside a folder
+CONST CFX_OPENED_GRP = "OPENED" ' ... of those opened from elsewhere this session
 
 CONST CFX_JOB_NONE = 0
 CONST CFX_JOB_PREVIEW = 1
@@ -37,6 +46,7 @@ TYPE CFX_OBJ
     frm      AS LONG    ' the frame form
     fx       AS LONG    ' the effect's form (0 = none: no inputs, or it failed - msg says)
     cur      AS INTEGER ' the effect shown (1..CFX_N)
+    alone    AS INTEGER ' TRUE: opened from its menu row - this effect only, no list
     fxId     AS STRING  ' its presets' folder name (its form id, cleaned)
     msg      AS STRING  ' why it has no form
     inImg    AS LONG    ' the INPUT: the current layer's pixels (the canvas), or the selection's box of them
@@ -73,6 +83,7 @@ DIM SHARED CFX AS CFX_OBJ
 DIM SHARED CFX_N AS INTEGER
 DIM SHARED CFX_PATH(1 TO CFX_MAX) AS STRING
 DIM SHARED CFX_NAME(1 TO CFX_MAX) AS STRING
+DIM SHARED CFX_GROUP(1 TO CFX_MAX) AS STRING ' its folder's name ("" = the shipped top folder), CFX_MINE, CFX_OPENED_GRP
 DIM SHARED CFX_PR_N AS INTEGER
 DIM SHARED CFX_PR(1 TO CFX_PR_MAX) AS STRING
 DIM SHARED CFX_LAST AS STRING      ' the effect last applied (path) - the dialog opens on it, Ctrl+F runs it

@@ -170,6 +170,32 @@ SUB LPP_sync ()
 END SUB
 
 ''
+' Code layer k's first values when the panel has not made its form (hidden panel, a
+' batch export): the form's own, or the user's DEFAULT preset of it - so the program
+' gets its form's values either way. "" = it has no form.
+FUNCTION LPP_first_values$ (k AS INTEGER)
+    DIM src AS STRING, oldDest AS LONG, f AS LONG, keep AS LONG, pk AS STRING, df AS STRING, r AS INTEGER
+    src = LPP_source_file$(k)
+    IF LEN(src) = 0 THEN EXIT FUNCTION
+    keep = UX_CUR
+    oldDest = _DEST
+    _DEST 0
+    f = UX_from_source%(src)
+    _DEST oldDest
+    IF f > 0 THEN
+        UX_use f
+        pk = PENPR_clean$(UX_form_id$)
+        IF LEN(pk) = 0 THEN pk = PENPR_clean$(UCASE$(CLAY_layer_name$(CLAY_PATH(k))))
+        df = PATHS_data$("CODE-LAYERS" + PATHS_sep$ + "PRESETS" + PATHS_sep$ + pk + PATHS_sep$ + "DEFAULT" + LPPR_EXT)
+        IF LEN(pk) _ANDALSO _FILEEXISTS(df) THEN r = UX_preset_load%(df)
+        IF r = 0 THEN _LOGTRACE "LAYER PROPERTIES: first values of " + pk + " are the form's"
+        LPP_first_values$ = UX_values$
+        UX_free
+    END IF
+    IF keep > 0 THEN UX_use keep
+END FUNCTION
+
+''
 ' Make code layer k's form; its values from the layer (the ones it has, the form's own
 ' for the rest), and the layer keeps the form's names.
 SUB LPP_make (k AS INTEGER)
@@ -799,14 +825,21 @@ END FUNCTION
 ' ships still arrive. Once a session per form.
 SUB LPPR_seed ()
     STATIC done AS STRING
-    DIM src AS STRING, d AS STRING, mk AS STRING, seen AS STRING, added AS STRING, entry AS STRING, nm AS STRING
-    DIM fh AS INTEGER, ln AS STRING, lf AS STRING, p AS LONG, q AS LONG
+    DIM lf AS STRING
     lf = CHR$(10)
     IF INSTR(done, lf + LPP.pkey + lf) THEN EXIT SUB
     done = done + lf + LPP.pkey + lf
-    src = LPPR_FACTORY_DIR + LPP.pkey + "/"
-    IF _DIREXISTS(src) = 0 THEN EXIT SUB
-    d = LPPR_dir$
+    LPPR_seed_from LPPR_FACTORY_DIR + LPP.pkey + "/", LPPR_dir$
+END SUB
+
+''
+' The factory presets in folder src (*.uxp) copied into folder d (ends with a separator)
+' once per name: the names copied are kept in LPPR_SEEDED there. Also CODE EFFECT's.
+SUB LPPR_seed_from (src AS STRING, d AS STRING)
+    DIM mk AS STRING, seen AS STRING, added AS STRING, entry AS STRING, nm AS STRING
+    DIM fh AS INTEGER, ln AS STRING, lf AS STRING, p AS LONG, q AS LONG
+    lf = CHR$(10)
+    IF _DIREXISTS(src) = 0 _ORELSE LEN(d) = 0 THEN EXIT SUB
     mk = d + LPPR_SEEDED
     seen = lf
     IF _FILEEXISTS(mk) THEN
@@ -834,7 +867,7 @@ SUB LPPR_seed ()
     DO
         q = INSTR(p, added, lf): IF q = 0 THEN EXIT DO
         nm = MID$(added, p, q - p): p = q + 1
-        IF _FILEEXISTS(LPPR_file$(nm)) = 0 THEN PATHS_copy_file src + nm + LPPR_EXT, LPPR_file$(nm)
+        IF _FILEEXISTS(d + nm + LPPR_EXT) = 0 THEN PATHS_copy_file src + nm + LPPR_EXT, d + nm + LPPR_EXT
         PRINT #fh, nm
     LOOP
     CLOSE #fh

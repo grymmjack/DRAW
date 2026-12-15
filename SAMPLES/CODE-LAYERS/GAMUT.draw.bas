@@ -22,6 +22,7 @@
 '' An animated layer (ANIM frames) moves: the wave, the stars, the blinking, the march.
 ''
 '' It also runs ON ITS OWN, with the same form beside the picture (DRAW-LAYER-FORM.BI):
+'' set $Let STANDALONE = 1 below (it needs the QB64_GJ_LIB UX library from DRAW's source), then
 ''     qb64pe -x GAMUT.draw.bas  then  ./GAMUT.draw   (ESC quits, CTRL+S saves OUTPUT.PNG)
 '' The drawing uses the UI samples' kit (UI/UI-KIT.BI): boxes in a LOOK, icons, fonts.
 
@@ -30,8 +31,12 @@
 '$DRAW:SIZE 480 360
 $Console
 $ScreenHide
-'$INCLUDE:'../../includes/QB64_GJ_LIB/UX/UX.BI'
-'$INCLUDE:'DRAW-LAYER-FORM.BI'
+' STANDALONE 1 = it also runs ON ITS OWN with its form (needs the QB64_GJ_LIB UX library: DRAW's source)
+$Let STANDALONE = 0
+$If STANDALONE = 1 Then
+    '$INCLUDE:'../../includes/QB64_GJ_LIB/UX/UX.BI'
+    '$INCLUDE:'DRAW-LAYER-FORM.BI'
+$End If
 '$INCLUDE:'UI/UI-KIT.BI'
 Dim OUTPUT$, DO_CW&, DO_CH&, OUTPUT_IMAGE&
 Dim copyTo$
@@ -41,14 +46,16 @@ DO_CW& = Val(Command$(2)): If DO_CW& < 1 Then DO_CW& = 480
 DO_CH& = Val(Command$(3)): If DO_CH& < 1 Then DO_CH& = 360
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
 
-' run by hand: the window with the form, drawn again on each change
-If DRAW_FORM_standalone%(DO_CW&, DO_CH&) Then
-    OUTPUT_IMAGE& = _NewImage(DO_CW&, DO_CH&, 32)
-    Do
-        If DRAW_FORM_frame%(OUTPUT_IMAGE&) Then GamutDraw OUTPUT_IMAGE&
-    Loop Until DRAW_FORM_done%
-    System 0
-End If
+$If STANDALONE = 1 Then
+    ' run by hand: the window with the form, drawn again on each change
+    If DRAW_FORM_standalone%(DO_CW&, DO_CH&) Then
+        OUTPUT_IMAGE& = _NewImage(DO_CW&, DO_CH&, 32)
+        Do
+            If DRAW_FORM_frame%(OUTPUT_IMAGE&) Then GamutDraw OUTPUT_IMAGE&
+        Loop Until DRAW_FORM_done%
+        System 0
+    End If
+$End If
 
 ' run by DRAW (or with an output file): draw once
 OUTPUT_IMAGE& = _NewImage(DO_CW&, DO_CH&, 32)
@@ -756,7 +763,9 @@ Sub Glass (w As Single, h As Single)
 End Sub
 
 '$INCLUDE:'DRAW-LAYER.BM'
-'$INCLUDE:'DRAW-LAYER-FORM.BM'
 '$INCLUDE:'UI/UI-KIT.BM'
-'$INCLUDE:'../../includes/QB64_GJ_LIB/UX/UX.BM'
-'$INCLUDE:'../../includes/QB64_GJ_LIB/UX/UX-HOST-DEFAULT.BM'
+$If STANDALONE = 1 Then
+    '$INCLUDE:'DRAW-LAYER-FORM.BM'
+    '$INCLUDE:'../../includes/QB64_GJ_LIB/UX/UX.BM'
+    '$INCLUDE:'../../includes/QB64_GJ_LIB/UX/UX-HOST-DEFAULT.BM'
+$End If

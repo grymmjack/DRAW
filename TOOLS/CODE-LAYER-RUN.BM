@@ -597,6 +597,8 @@ SUB CLAY_vars_build_at (slot AS INTEGER, outFile AS STRING, f AS INTEGER)
     CLAY_var_set "DO_C_T1", CLAY_num$(CFG.TRANSPARENCY_CHECK_COLOR1~&)
     CLAY_var_set "DO_C_T2", CLAY_num$(CFG.TRANSPARENCY_CHECK_COLOR2~&)
     CLAY_var_set "DO_C_APR", CLAY_num$(CFG.CANVAS_APRON_COLOR~&)
+    CLAY_var_set "DO_FG", CLAY_num$(PAINT_COLOR~&)
+    CLAY_var_set "DO_BG", CLAY_num$(PAINT_BG_COLOR~&)
     CLAY_var_set "DO_HAS_TM", CLAY_bit$(hasTm)
     CLAY_var_set "DO_HAS_RI", CLAY_bit$(REFIMG.IMAGE < -1 _ANDALSO REFIMG.VISIBLE <> 0)
     CLAY_var_set "DO_ZOOM", CLAY_num$(SCRN.zoom!)
@@ -739,6 +741,42 @@ FUNCTION CLAY_shq$ (s AS STRING)
         r = r + c
     NEXT i
     CLAY_shq$ = CHR$(34) + r + CHR$(34)
+END FUNCTION
+
+''
+' The compiled binary's cache key: the source and the text of every file it
+' '$INCLUDEs (from its folder, and theirs from theirs, 4 deep) - an edited
+' DRAW-LAYER.BM or effects kit compiles the programs using it again.
+FUNCTION CLAY_build_hash$ (path AS STRING, src AS STRING)
+    CLAY_build_hash$ = CODEL_hash$(src + CLAY_inc_text$(CLAY_dir$(path), src, 0))
+END FUNCTION
+
+''
+' d.hasOutput also when an '$INCLUDE'd file sets OUTPUT$ (an effect on ASSETS/EFFECTS/
+' FX-KIT.BI): the directives themselves come from the program's own source only.
+SUB CLAY_output_in_includes (path AS STRING, src AS STRING, d AS CODEL_DIRECTIVES)
+    DIM di AS CODEL_DIRECTIVES, t AS STRING
+    IF d.hasOutput THEN EXIT SUB
+    t = CLAY_inc_text$(CLAY_dir$(path), src, 0)
+    IF LEN(t) = 0 THEN EXIT SUB
+    CODEL_parse t, di
+    IF di.hasOutput THEN d.hasOutput = -1
+END SUB
+
+FUNCTION CLAY_inc_text$ (dir AS STRING, src AS STRING, depth AS INTEGER)
+    DIM names AS STRING, p AS LONG, e AS LONG, nm AS STRING, f AS STRING, t AS STRING, r AS STRING
+    names = CODEL_includes$(src)
+    p = 1
+    DO WHILE p < LEN(names)
+        e = INSTR(p, names, CHR$(10))
+        nm = MID$(names, p, e - p)
+        IF LEFT$(nm, 1) = "/" _ORELSE LEFT$(nm, 1) = "\" _ORELSE MID$(nm, 2, 1) = ":" THEN f = nm ELSE f = dir + nm
+        t = CLAY_read_file$(f)
+        r = r + CHR$(0) + nm + CHR$(0) + t
+        IF depth < 4 _ANDALSO LEN(t) THEN r = r + CLAY_inc_text$(CLAY_dir$(f), t, depth + 1)
+        p = e + 1
+    LOOP
+    CLAY_inc_text$ = r
 END FUNCTION
 
 ''
@@ -912,7 +950,8 @@ END SUB
 ' Start refreshing entry k (layer slot): read the source, compile it when it
 ' changed (or forced) else run the program it already has.
 SUB CLAY_job_start (k AS INTEGER, slot AS INTEGER)
-    DIM src AS STRING, h AS STRING, embedded AS INTEGER
+    STATIC tried AS STRING ' (layer id:source hash of the ones whose form was asked for values)
+    DIM src AS STRING, h AS STRING, embedded AS INTEGER, tk AS STRING
     src = CLAY_read_file$(CLAY_PATH(k))
     IF LEN(src) = 0 THEN
         src = CLAY_SRC(k) ' the file is gone: the source saved in the .draw
@@ -930,7 +969,16 @@ SUB CLAY_job_start (k AS INTEGER, slot AS INTEGER)
     CLAY_SRC(k) = src
     CLAY(k).stamp = gj_file_stamp&&(CLAY_PATH(k) + CHR$(0))
     CLAY(k).lastRun = TIMER
-    h = CODEL_hash$(src)
+    ' no values yet (the LAYER PROPERTIES panel has not shown this layer): its form's -
+    ' once per layer and source, a program with no form is not parsed every run
+    IF LEN(CLAY_VALS(k)) = 0 _ANDALSO CLAY_LN_N(k) = 0 THEN
+        tk = CHR$(10) + _TRIM$(STR$(CLAY(k).layerId)) + ":" + CODEL_hash$(src) + CHR$(10)
+        IF INSTR(tried, tk) = 0 THEN
+            tried = tried + tk
+            CLAY_VALS(k) = LPP_first_values$(k)
+        END IF
+    END IF
+    h = CLAY_build_hash$(CLAY_PATH(k), src)
     CLAY_JOB_HASH = h
     CLAY_JOB_DIR = PATHS_cache$("CODE" + PATHS_sep$ + h + PATHS_sep$)
     PATHS_ensure_dir CLAY_JOB_DIR
@@ -1242,7 +1290,7 @@ FUNCTION CLAY_fx_start% (path AS STRING, vals AS STRING, inImg AS LONG, preview 
     IF inImg >= -1 THEN CLAY_JOB.state = CLAY_JS_RUN: CLAY_job_fail "NO PICTURE", "": EXIT FUNCTION
     src = CLAY_read_file$(path)
     IF LEN(src) = 0 THEN CLAY_JOB.state = CLAY_JS_RUN: CLAY_job_fail "SOURCE NOT FOUND: " + path, "": EXIT FUNCTION
-    CLAY_JOB_HASH = CODEL_hash$(src)
+    CLAY_JOB_HASH = CLAY_build_hash$(path, src)
     CLAY_JOB_DIR = PATHS_cache$("CODE" + PATHS_sep$ + CLAY_JOB_HASH + PATHS_sep$)
     PATHS_ensure_dir CLAY_JOB_DIR
     CLAY_JOB_SRC = path
@@ -1325,6 +1373,7 @@ FUNCTION CLAY_validate$ (path AS STRING)
         EXIT FUNCTION
     END IF
     CODEL_parse src, d
+    CLAY_output_in_includes path, src, d
     m = CODEL_problems%(path, d) AND (CODEL_BAD_LAYER OR CODEL_BAD_OUTPUT) ' (any name opens; the picker / drop decide by name)
     IF m = 0 THEN CLAY_validate$ = src: EXIT FUNCTION
     POINTER_hide_for_dialog
@@ -2111,7 +2160,7 @@ SUB CLAY_load_check ()
             slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
             IF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
                 s = CLAY_src_now$(i)
-                IF CLAY(i).state <> CLAY_ST_OK _ORELSE CODEL_hash$(s) <> CLAY(i).srcHash THEN CLAY_refresh slot, 0
+                IF CLAY(i).state <> CLAY_ST_OK _ORELSE CLAY_build_hash$(CLAY_PATH(i), s) <> CLAY(i).srcHash THEN CLAY_refresh slot, 0
             END IF
         END IF
     NEXT i
@@ -2166,7 +2215,7 @@ SUB CLAY_schedule ()
                             CLAY(i).stamp = st
                             s = CLAY_read_file$(CLAY_PATH(i))
                             ' (touched but the same source: nothing to do)
-                            IF LEN(s) _ANDALSO (CODEL_hash$(s) <> CLAY(i).srcHash _ORELSE CLAY(i).state <> CLAY_ST_OK) THEN
+                            IF LEN(s) _ANDALSO (CLAY_build_hash$(CLAY_PATH(i), s) <> CLAY(i).srcHash _ORELSE CLAY(i).state <> CLAY_ST_OK) THEN
                                 IF CLAY_may_run%(i) THEN CLAY_refresh slot, 0
                             END IF
                         END IF
@@ -2204,6 +2253,8 @@ FUNCTION CLAY_var_desc$ (nm AS STRING)
         CASE "DO_C_T1": d = "transparency checker colour 1"
         CASE "DO_C_T2": d = "transparency checker colour 2"
         CASE "DO_C_APR": d = "apron colour"
+        CASE "DO_FG": d = "the foreground (paint) colour"
+        CASE "DO_BG": d = "the background colour"
         CASE "DO_HAS_TM": d = "1 = the document has a TEXTMODE layer"
         CASE "DO_HAS_RI": d = "1 = a reference image is shown"
         CASE "DO_ZOOM": d = "canvas zoom"
@@ -2304,7 +2355,7 @@ FUNCTION CLAY_var_type$ (nm AS STRING)
     SELECT CASE nm
         CASE "DO_CW", "DO_CH": t = "LONG"
         CASE "FRAME", "FRAMES", "DO_NUMLAY", "DO_GRD_W", "DO_GRD_H", "DL_BMODE", "DL_ZINDEX": t = "INTEGER"
-        CASE "DO_C_G", "DO_C_PG", "DO_C_CG", "DO_C_T1", "DO_C_T2", "DO_C_APR": t = "RGBA ~&"
+        CASE "DO_C_G", "DO_C_PG", "DO_C_CG", "DO_C_T1", "DO_C_T2", "DO_C_APR", "DO_FG", "DO_BG": t = "RGBA ~&"
         CASE "DO_HAS_TM", "DO_HAS_RI", "DO_GRD", "DO_GRD_P", "DO_GRD_C", "DL_INGRP", "DL_VIS", "DL_ALOCK", "DL_CACHED": t = "0|1"
         CASE "DO_OP_OVR", "DO_RI_O", "DO_GRD_O", "DL_OPAC": t = "0.0-1.0"
         CASE "DO_ZOOM", "DO_RI_X", "DO_RI_Y", "DO_RI_S", "DL_XPOS", "DL_YPOS": t = "SINGLE"

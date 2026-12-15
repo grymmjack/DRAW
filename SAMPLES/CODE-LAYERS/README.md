@@ -79,8 +79,8 @@ It becomes a code layer in the open picture.
 | `WEAVE.draw.bas` | Woven cloth: warp and weft stripes in plain, twill, basket or satin - a tartan in a few stripes - rotated, shaded, fuzzy. Its form: WARP / WEFT / WEAVE **tabs**, colour fields, a segmented weave, a progress bar. | when saved |
 | `GRID.draw.bas` | A grid of any kind: square, graph paper, dots, brick, log paper, isometric (true or pixel 2:1), triangle, hex, polar, and a synthwave **perspective** floor (with a ceiling for a tunnel). Key SHIFT Y over the frames and the floor rolls. Its form: a **grouped KIND list**, controls that show only for their kind (`show-if`), colour fields. | when saved |
 | `VAPORWAVE.draw.bas` | A 1980s synthwave scene: a sunset or night sky with stars, a sun cut by bands, wireframe or solid mountains, palms, a glowing grid floor (grid, rays, rows or dots), **chrome lettering** and scanlines. Key SCROLL from 0 to the CELL size and the floor rolls. Its form: SKY / LAND / FLOOR / FX **tabs**, dropdowns, colour fields, a text field. | when saved |
-| `MOIRE.draw.bas` | Two sets of rings, stripes or squares laid over each other: a moire where they cross. It also **runs on its own with its form**: build it and run it with no arguments, and a window shows the picture beside the same form (see [On its own, with its form](#on-its-own-with-its-form)). **Inputs**: SHAPE, SPACING, SPREAD, TURN, INK, PAPER, SOFT EDGES. Opens at 320 x 200. | when saved |
-| `GAMUT.draw.bas` | An arcade game's **title screen**: a big title (11 fonts, 5 styles, a wave, glow), a synthwave grid or stars or your own picture, an emblem, a high score table with you in it, lives, PRESS [KEY] TO START, marching invaders, a coin-op corner, credits, scanlines and curved glass. Its form (`GAMUT.html` + `.css`) uses **every control there is** - the comment at its top says where each one is: tabs, a tree, two tables, a menu and a right-click menu, a picture browser, lists of one and of many, a key field, file / folder / save fields, a meter, an accordion and the rest. Animated over frames, it moves. It also runs on its own with its form. Opens at 480 x 360. | when saved |
+| `MOIRE.draw.bas` | Two sets of rings, stripes or squares laid over each other: a moire where they cross. It also **runs on its own with its form** (set `$LET STANDALONE = 1` at its top): build it and run it with no arguments, and a window shows the picture beside the same form (see [On its own, with its form](#on-its-own-with-its-form)). **Inputs**: SHAPE, SPACING, SPREAD, TURN, INK, PAPER, SOFT EDGES. Opens at 320 x 200. | when saved |
+| `GAMUT.draw.bas` | An arcade game's **title screen**: a big title (11 fonts, 5 styles, a wave, glow), a synthwave grid or stars or your own picture, an emblem, a high score table with you in it, lives, PRESS [KEY] TO START, marching invaders, a coin-op corner, credits, scanlines and curved glass. Its form (`GAMUT.html` + `.css`) uses **every control there is** - the comment at its top says where each one is: tabs, a tree, two tables, a menu and a right-click menu, a picture browser, lists of one and of many, a key field, file / folder / save fields, a meter, an accordion and the rest. Animated over frames, it moves. It also runs on its own with its form (`$LET STANDALONE = 1`). Opens at 480 x 360. | when saved |
 | `CLOCK.draw.bas` | An analog clock showing the time now, on a transparent layer. | `EVERY 5` seconds |
 | `DRAW-VARS.draw.bas` | Prints every value DRAW gives a program (canvas size, grid, colours, layer state...). Run it to see what your own programs can read. Opens at 640 x 400. | when saved |
 
@@ -335,6 +335,8 @@ Settings > CODE > **VARS** shows the same list inside DRAW. The prefixes:
 | `DO_C_T1` | Transparency checker colour 1 | RGBA `~&` |
 | `DO_C_T2` | Transparency checker colour 2 | RGBA `~&` |
 | `DO_C_APR` | Apron / border colour | RGBA `~&` |
+| `DO_FG` | The foreground (paint) colour | RGBA `~&` |
+| `DO_BG` | The background colour | RGBA `~&` |
 | `DO_HAS_TM` | The document has a TEXTMODE layer | 0 / 1 |
 | `DO_HAS_RI` | A reference image is showing | 0 / 1 |
 | `DO_ZOOM` | Canvas zoom | SINGLE |
@@ -560,6 +562,11 @@ The form comes from the source beside the program (`MOIRE.draw` reads `MOIRE.dra
 `DRAW_FORM_SOURCE` to name another), its size from `'$DRAW:SIZE`. Each value reaches the
 program as `DRAW_<NAME>`, exactly as in DRAW, so `DRAW_IN$` / `DRAW_NUM#` need no change.
 
+`MOIRE` and `GAMUT` ship with this switched off - `$LET STANDALONE = 0` at their top - so
+they need no library and DRAW can run them anywhere (the UX library is in DRAW's source, not
+in a release of DRAW). Set it to `1`, and point the two library paths at your copy of
+`QB64_GJ_LIB`, to build them to run on their own.
+
 What the program needs (see `MOIRE.draw.bas`):
 
 | Line | Why |
@@ -567,6 +574,7 @@ What the program needs (see `MOIRE.draw.bas`):
 | `$CONSOLE` and `$SCREENHIDE` (not `$CONSOLE:ONLY`) | A window it can show. In DRAW it stays hidden - but DRAW then needs a display to run the layer (a plain `$CONSOLE:ONLY` layer does not) |
 | `'$INCLUDE:'.../QB64_GJ_LIB/UX/UX.BI'` + `'$INCLUDE:'DRAW-LAYER-FORM.BI'` at the top | The UX library (in DRAW's source, `includes/QB64_GJ_LIB/UX`; set the path to your copy) and the form's state |
 | `IF DRAW_FORM_standalone%(DO_CW&, DO_CH&) THEN ... DO: IF DRAW_FORM_frame%(img&) THEN MyDraw img&: LOOP UNTIL DRAW_FORM_done%` | Run by hand: the window; `DRAW_FORM_frame%` is TRUE when the values changed |
+| `$LET STANDALONE = 0` / `1` and `$IF STANDALONE = 1 THEN ... $END IF` around the library parts (optional) | One file for both: without the library DRAW still runs it |
 | `DRAW-LAYER.BM`, `DRAW-LAYER-FORM.BM`, then `UX.BM` + `UX-HOST-DEFAULT.BM` at the end | The functions |
 
 Linking the UX library makes the first build of such a layer slower (RmlUi is a large
@@ -869,6 +877,13 @@ hands it a picture and it hands back a changed one. **EFFECTS > CODE EFFECT...**
 the command palette: *code effect*) opens a dialog that lists every effect, shows the
 picked one's controls, and previews it as you change them.
 
+Each effect also has a row of its own in the EFFECTS menu: **EFFECTS > FILTER >
+BLUR...** opens a dialog for that one effect, with no effects list. Each folder of
+effects is a submenu, and your own effects are under **MY EFFECTS**. In the command
+palette, type *effect: blur* (each effect is a command named *Effect: FILTER > BLUR...*).
+The menu is made when DRAW starts, so an effect you add shows there after a restart.
+The CODE EFFECT dialog lists it straight away.
+
 The picture an effect works on is the **current layer**, or, with a selection, the
 **selection's box** of the current layer. Text layers, groups, symbol children, clip
 layers and code layers are refused: rasterize a text layer first. With
@@ -878,7 +893,7 @@ EFFECTS > CLIP EFFECT TO SELECTION on, only the selected pixels change.
 
 | Part | What it does |
 |------|--------------|
-| The effects list | Shipped effects (`ASSETS/EFFECTS`) first, then your own (`EFFECTS` in DRAW's data folder), A-Z. Arrow keys, Home and End move through it. |
+| The effects list | Grouped by folder: the shipped effects (`ASSETS/EFFECTS/<FOLDER>/`, a heading per folder), then **MY EFFECTS** (`EFFECTS` in DRAW's data folder, its sub-folders as groups of their own), then **OPENED** (files run with OPEN). A-Z in each group. Arrow keys, Home and End move through it. |
 | OPEN | Run any `.draw.bas` effect file. |
 | NEW | A new effect of your own, copied from a template into your effects folder and opened in your text editor (Settings > CODE > TEXT EDITOR). |
 | EDIT | Open the picked effect in your text editor. Save it and the preview runs again. |
@@ -921,6 +936,42 @@ is a code layer program with these changes:
 Run by hand, the shipped effects and the template make a test picture, so you can try
 one without DRAW.
 
+#### The effects kit: FX-KIT.BI and FX-KIT.BM
+
+The shipped effects are written on a small kit, `ASSETS/EFFECTS/FX-KIT.BI` (the top of
+the program) and `FX-KIT.BM` (its routines). DRAW keeps a copy of both in your effects
+folder, so an effect of yours can use the kit too:
+
+```basic
+'$DRAW:EFFECT
+'$UX:INPUT AMOUNT RANGE 0 100 50 1 "AMOUNT"
+'$INCLUDE:'FX-KIT.BI'
+DIM i&, amount!
+amount! = FX_Num!("AMOUNT", 50) / 100
+FOR i& = 0 TO W& * H& - 1: PX(i&) = FX_Mix~&(PX(i&), FX_FG~&, amount!): NEXT i&
+FX_Done
+'$INCLUDE:'FX-KIT.BM'
+```
+
+(In a sub-folder of your effects folder, include `'../FX-KIT.BI'` and `'../FX-KIT.BM'`.)
+The kit loads the picture into `PX()` (`&HAARRGGBB`, `i = y * W& + x`), keeps the
+original in `FX_ORIG()`, and gives you DRAW's colours in `FX_FG~&` / `FX_BG~&`.
+`FX_Done` saves the result. Its routines:
+
+| Kind | Routines |
+|------|----------|
+| Inputs | `FX_In$`, `FX_Text$`, `FX_Num!`, `FX_On%`, `FX_Color~&` (`#RRGGBB`, `FG`, `BG`) |
+| Numbers | `FX_Clamp!`, `FX_Smooth!` (smoothstep), `FX_C255&`, `FX_Hex~&` |
+| Pixels | `FX_At~&` (the original, edges clamped), `FX_Sample~&` (smooth), `FX_Plot`, `FX_Put`, `FX_Dot`, `FX_LineAA` |
+| Colour | `FX_Mix~&`, `FX_Over~&`, `FX_Fade~&`, `FX_Lum!`, `FX_Shade~&`, `FX_Light~&`, `FX_Ramp~&` (a gradient through `"#hex #hex ..."`) |
+| Blending | `FX_Blend~&(under, over, mode$, amount)`: REPLACE, OVER, BEHIND, INSIDE, MULTIPLY, SCREEN, OVERLAY, DIFFERENCE, ADD, SOFT LIGHT |
+| Noise | `FX_SetSeed`, `FX_Rnd!`, `FX_Noise!`, `FX_Perlin!`, `FX_Fbm!`, `FX_Turb!`, `FX_Ridged!`, `FX_Worley!` |
+| Shape | `FX_Inside%`, `FX_Distances` (how far each pixel is from the shape's edge, inside and out), `FX_SDist!`, `FX_Normal` |
+| Blur | `FX_BlurMap` |
+
+The kit's copy in your folder is replaced when DRAW's changes. To change the kit,
+copy it under another name.
+
 ```basic
 '$DRAW:EFFECT
 '$UX:INPUT AMOUNT RANGE 0 100 100 1 "AMOUNT"
@@ -937,17 +988,19 @@ SYSTEM 0
 
 | Effect | What it does |
 |--------|--------------|
-| BLUR | A smooth box blur: radius, smoothness (passes), edges (clamp, wrap, clear), blur transparency too. |
-| DITHER | To a small palette (MONO, GAMEBOY, CGA, EGA, C64, SEPIA) by nearest colour, Bayer, Floyd-Steinberg or Atkinson. |
-| HALFTONE | A print screen of dots, squares or lines: cell size, angle, ink and paper colours. |
-| POSTERIZE | Fewer levels per channel, with an optional ordered dither and grayscale. |
+| FILTER > BLUR | A smooth box blur: radius, smoothness (passes), edges (clamp, wrap, clear), blur transparency too. |
+| FILTER > DITHER | To a small palette (MONO, GAMEBOY, CGA, EGA, C64, SEPIA) by nearest colour, Bayer, Floyd-Steinberg or Atkinson. |
+| FILTER > HALFTONE | A print screen of dots, squares or lines: cell size, angle, ink and paper colours. |
+| FILTER > POSTERIZE | Fewer levels per channel, with an optional ordered dither and grayscale. |
+| RENDER > CLOUDS | Soft fractal clouds between two colours (FG / BG, or SKY, SUNSET, SMOKE, GRAY...), smooth or TURBULENT, laid on the picture by MODE. Its preset DIFFERENCE CLOUDS is the classic. |
 
 ### Where effects and presets live
 
 | What | Where |
 |------|-------|
-| Shipped effects | `ASSETS/EFFECTS/*.draw.bas` |
-| Your effects | `EFFECTS/` in DRAW's data folder (`./DRAW.run --dir-data`); NEW puts them there |
+| Shipped effects | `ASSETS/EFFECTS/<FOLDER>/*.draw.bas` (a folder = a group + an EFFECTS submenu) |
+| The effects kit | `ASSETS/EFFECTS/FX-KIT.BI` + `FX-KIT.BM`, copied into your effects folder |
+| Your effects | `EFFECTS/` in DRAW's data folder (`./DRAW.run --dir-data`); NEW puts them there. Its sub-folders are groups too (one level). |
 | Presets | `EFFECTS/PRESETS/<effect>/*.uxp` in the data folder (`.last` = the values last used) |
 
 ---

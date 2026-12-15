@@ -25,8 +25,24 @@ FUNCTION CFX_user_dir$ ()
         IF LEN(t) THEN r = CLAY_write_file%(d + "DRAW-LAYER.BM", t)
         IF r = 0 THEN _LOGINFO "CFX_user_dir: no DRAW-LAYER.BM copied to " + d
     END IF
+    ' the effects kit (ASSETS/EFFECTS/FX-KIT.BI + .BM): kept the same as the shipped one,
+    ' so an effect of yours can '$INCLUDE:'FX-KIT.BI' (copy it under another name to change it)
+    IF _DIREXISTS(d) THEN
+        CFX_keep_copy CFX_assets_dir$ + "FX-KIT.BI", d + "FX-KIT.BI"
+        CFX_keep_copy CFX_assets_dir$ + "FX-KIT.BM", d + "FX-KIT.BM"
+    END IF
     CFX_user_dir$ = d
 END FUNCTION
+
+''
+' dst made the same as src (written only when they differ).
+SUB CFX_keep_copy (src AS STRING, dst AS STRING)
+    DIM t AS STRING
+    t = CLAY_read_file$(src)
+    IF LEN(t) = 0 THEN EXIT SUB
+    IF CLAY_read_file$(dst) = t THEN EXIT SUB
+    IF CLAY_write_file%(dst, t) = 0 THEN _LOGINFO "CFX_keep_copy: could not write " + dst
+END SUB
 
 ''
 ' TRUE when the file is an effect ('$DRAW:EFFECT, OUTPUT$, *.draw.bas).
@@ -35,67 +51,141 @@ FUNCTION CFX_is_effect% (path AS STRING)
     src = CLAY_read_file$(path)
     IF LEN(src) = 0 THEN EXIT FUNCTION
     CODEL_parse src, d
+    CLAY_output_in_includes path, src, d
     CFX_is_effect% = (CODEL_fx_problems%(CLAY_file_name$(path), d) = 0)
 END FUNCTION
 
 ''
 ' The effect at path in the list (its index; 0 = not there).
 FUNCTION CFX_find% (path AS STRING)
+    CFX_find% = CFX_find_in%(CFX_PATH(), CFX_N, path)
+END FUNCTION
+
+FUNCTION CFX_find_in% (pth() AS STRING, n AS INTEGER, path AS STRING)
     DIM i AS INTEGER
-    FOR i = 1 TO CFX_N
-        IF CFX_PATH(i) = path THEN CFX_find% = i: EXIT FUNCTION
+    FOR i = 1 TO n
+        IF pth(i) = path THEN CFX_find_in% = i: EXIT FUNCTION
     NEXT i
 END FUNCTION
 
 ''
-' Add the effects in folder d (A-Z), each once.
-SUB CFX_scan_dir (d AS STRING)
-    DIM entry AS STRING, i AS INTEGER, j AS INTEGER, n0 AS INTEGER, tp AS STRING, tn AS STRING
+' The effects (*.draw.bas with '$DRAW:EFFECT) in folder d, in group grp, each once;
+' with subs, those in its sub-folders too, each folder a group named for it (one
+' level: a folder in a folder is not looked in). PRESETS and .hidden folders are skipped.
+SUB CFX_collect_dir (d AS STRING, grp AS STRING, subs AS INTEGER, pth() AS STRING, nm() AS STRING, gr() AS STRING, n AS INTEGER)
+    DIM entry AS STRING, fileList AS STRING, dirList AS STRING, p AS LONG, e AS LONG, f AS STRING, lf AS STRING
     IF NOT _DIREXISTS(d) THEN EXIT SUB
-    n0 = CFX_N + 1
-    entry = _FILES$(d + "*")
-    DO WHILE LEN(entry) > 0 _ANDALSO CFX_N < CFX_MAX
-        IF CODEL_is_code_name%(entry) THEN
-            IF CFX_find%(d + entry) = 0 THEN
-                IF CFX_is_effect%(d + entry) THEN
-                    CFX_N = CFX_N + 1
-                    CFX_PATH(CFX_N) = d + entry
-                    CFX_NAME(CFX_N) = UCASE$(CLAY_layer_name$(entry))
-                END IF
-            END IF
+    lf = CHR$(10)
+    entry = _FILES$(d + "*") ' (all of it first: a _FILES$ in the loop would end this listing)
+    DO WHILE LEN(entry) > 0
+        IF RIGHT$(entry, 1) = "/" _ORELSE RIGHT$(entry, 1) = "\" THEN
+            IF subs _ANDALSO LEFT$(entry, 1) <> "." _ANDALSO UCASE$(LEFT$(entry, LEN(entry) - 1)) <> "PRESETS" THEN dirList = dirList + entry + lf
+        ELSEIF CODEL_is_code_name%(entry) THEN
+            fileList = fileList + entry + lf
         END IF
         entry = _FILES$
     LOOP
-    FOR i = n0 + 1 TO CFX_N ' (insertion sort by name)
-        tp = CFX_PATH(i): tn = CFX_NAME(i): j = i - 1
-        DO WHILE j >= n0
-            IF CFX_NAME(j) <= tn THEN EXIT DO
-            CFX_PATH(j + 1) = CFX_PATH(j): CFX_NAME(j + 1) = CFX_NAME(j): j = j - 1
+    p = 1
+    DO WHILE p < LEN(fileList) _ANDALSO n < UBOUND(pth)
+        e = INSTR(p, fileList, lf): f = MID$(fileList, p, e - p): p = e + 1
+        IF CFX_find_in%(pth(), n, d + f) = 0 THEN
+            IF CFX_is_effect%(d + f) THEN
+                n = n + 1
+                pth(n) = d + f: nm(n) = UCASE$(CLAY_layer_name$(f)): gr(n) = grp
+            END IF
+        END IF
+    LOOP
+    p = 1
+    DO WHILE p < LEN(dirList)
+        e = INSTR(p, dirList, lf): f = MID$(dirList, p, e - p): p = e + 1
+        CFX_collect_dir d + f, UCASE$(LEFT$(f, LEN(f) - 1)), FALSE, pth(), nm(), gr(), n
+    LOOP
+END SUB
+
+''
+' Where an effect sorts: the shipped top folder's, then the folders A-Z (shipped and
+' yours together), then yours outside a folder, then the ones opened; A-Z in each.
+FUNCTION CFX_sort_key$ (g AS STRING, nm AS STRING)
+    DIM r AS STRING
+    IF g = "" THEN
+        r = "0"
+    ELSEIF g = CFX_MINE THEN
+        r = "2"
+    ELSEIF g = CFX_OPENED_GRP THEN
+        r = "3"
+    ELSE
+        r = "1"
+    END IF
+    CFX_sort_key$ = r + g + CHR$(1) + nm
+END FUNCTION
+
+''
+' Every effect: shipped (ASSETS/EFFECTS and its folders), the user's (<data>/EFFECTS
+' and its folders), with opened the ones OPEN found this session - sorted, grouped.
+SUB CFX_collect (pth() AS STRING, nm() AS STRING, gr() AS STRING, n AS INTEGER, opened AS INTEGER)
+    DIM p AS LONG, e AS LONG, f AS STRING, i AS INTEGER, j AS INTEGER, tp AS STRING, tn AS STRING, tg AS STRING, tk AS STRING
+    n = 0
+    CFX_collect_dir CFX_assets_dir$, "", TRUE, pth(), nm(), gr(), n
+    CFX_collect_dir PATHS_data$("EFFECTS" + PATHS_sep$), CFX_MINE, TRUE, pth(), nm(), gr(), n
+    IF opened THEN
+        p = 2
+        DO WHILE p <= LEN(CFX_OPENED) _ANDALSO n < UBOUND(pth)
+            e = INSTR(p, CFX_OPENED, CHR$(10)): IF e = 0 THEN e = LEN(CFX_OPENED) + 1
+            f = MID$(CFX_OPENED, p, e - p)
+            IF LEN(f) _ANDALSO CFX_find_in%(pth(), n, f) = 0 THEN
+                IF CFX_is_effect%(f) THEN
+                    n = n + 1
+                    pth(n) = f: nm(n) = UCASE$(CLAY_layer_name$(f)): gr(n) = CFX_OPENED_GRP
+                END IF
+            END IF
+            p = e + 1
         LOOP
-        CFX_PATH(j + 1) = tp: CFX_NAME(j + 1) = tn
+    END IF
+    FOR i = 2 TO n ' (insertion sort: stable, a few dozen)
+        tp = pth(i): tn = nm(i): tg = gr(i): tk = CFX_sort_key$(tg, tn): j = i - 1
+        DO WHILE j >= 1
+            IF CFX_sort_key$(gr(j), nm(j)) <= tk THEN EXIT DO
+            pth(j + 1) = pth(j): nm(j + 1) = nm(j): gr(j + 1) = gr(j): j = j - 1
+        LOOP
+        pth(j + 1) = tp: nm(j + 1) = tn: gr(j + 1) = tg
     NEXT i
 END SUB
 
 ''
 ' The list: shipped, the user's, then the ones opened this session.
 SUB CFX_scan ()
-    DIM p AS LONG, e AS LONG, f AS STRING
-    CFX_N = 0
-    CFX_scan_dir CFX_assets_dir$
-    CFX_scan_dir CFX_user_dir$
-    p = 2
-    DO WHILE p <= LEN(CFX_OPENED) _ANDALSO CFX_N < CFX_MAX
-        e = INSTR(p, CFX_OPENED, CHR$(10)): IF e = 0 THEN e = LEN(CFX_OPENED) + 1
-        f = MID$(CFX_OPENED, p, e - p)
-        IF LEN(f) _ANDALSO CFX_find%(f) = 0 THEN
-            IF CFX_is_effect%(f) THEN
-                CFX_N = CFX_N + 1
-                CFX_PATH(CFX_N) = f
-                CFX_NAME(CFX_N) = UCASE$(CLAY_layer_name$(f))
-            END IF
+    DIM d AS STRING
+    d = CFX_user_dir$ ' (made the first time the dialog opens, with DRAW-LAYER.BM)
+    IF LEN(d) = 0 THEN _LOGINFO "CODE EFFECT: no folder for your effects"
+    CFX_collect CFX_PATH(), CFX_NAME(), CFX_GROUP(), CFX_N, TRUE
+END SUB
+
+''
+' The EFFECTS menu's rows (MENUBAR_init): a flyout per group, a row per effect in it
+' (CFX_ACT_ITEM0 + n - 1 -> CFX_MENU_PATH(n)); the shipped top folder's are rows of
+' the menu itself. Runs at include time the first time: no CFX_ arrays here.
+SUB CFX_menu_register (root AS INTEGER)
+    DIM pth(1 TO CFX_MAX) AS STRING, nm(1 TO CFX_MAX) AS STRING, gr(1 TO CFX_MAX) AS STRING
+    DIM n AS INTEGER, i AS INTEGER, cat AS INTEGER, lastG AS STRING, act AS INTEGER
+    CFX_collect pth(), nm(), gr(), n, FALSE
+    CFX_MENU_N = 0: lastG = CHR$(0): cat = -1
+    FOR i = 1 TO n
+        IF CFX_MENU_N >= CFX_MENU_MAX THEN _LOGWARN "CODE EFFECT: more effects than the menu has rows for": EXIT FOR
+        IF gr(i) <> lastG THEN
+            lastG = gr(i)
+            IF LEN(lastG) THEN cat = MENUBAR_register_submenu_parent%(lastG, root) ELSE cat = -1
         END IF
-        p = e + 1
-    LOOP
+        CFX_MENU_N = CFX_MENU_N + 1
+        CFX_MENU_PATH(CFX_MENU_N) = pth(i)
+        act = CFX_ACT_ITEM0 + CFX_MENU_N - 1
+        IF LEN(lastG) THEN
+            MENUBAR_register_submenu_child nm(i) + "...", "", root, act, cat
+            CMD_register "Effect: " + lastG + " > " + nm(i) + "...", "", CMD_CAT_IMAGE, act
+        ELSE
+            MENUBAR_register_item nm(i) + "...", "", root, act, FALSE, FALSE
+            CMD_register "Effect: " + nm(i) + "...", "", CMD_CAT_IMAGE, act
+        END IF
+    NEXT i
 END SUB
 
 ' =============================================================================
@@ -114,11 +204,24 @@ FUNCTION CFX_pr_file$ (nm AS STRING)
 END FUNCTION
 
 ''
+' The effect's factory presets (CFX_FACTORY_DIR + its id) copied into its presets folder,
+' once per name (LPPR_seed_from: a deleted one stays deleted). Once a session per effect.
+SUB CFX_pr_seed ()
+    STATIC done AS STRING
+    DIM lf AS STRING
+    lf = CHR$(10)
+    IF INSTR(done, lf + CFX.fxId + lf) THEN EXIT SUB
+    done = done + lf + CFX.fxId + lf
+    LPPR_seed_from CFX_FACTORY_DIR + CFX.fxId + "/", CFX_pr_dir$
+END SUB
+
+''
 ' The effect's presets (DEFAULT first, then A-Z) and the one the values are.
 SUB CFX_pr_scan ()
     DIM entry AS STRING, i AS INTEGER, j AS INTEGER, t AS STRING, v AS STRING
     CFX_PR_N = 0: CFX.prCur = ""
     IF CFX.fx <= 0 _ORELSE LEN(CFX.fxId) = 0 THEN EXIT SUB
+    CFX_pr_seed
     entry = _FILES$(CFX_pr_dir$ + "*" + CFX_PR_EXT)
     DO WHILE LEN(entry) > 0 _ANDALSO CFX_PR_N < CFX_PR_MAX
         IF LCASE$(RIGHT$(entry, LEN(CFX_PR_EXT))) = CFX_PR_EXT _ANDALSO LEN(entry) > LEN(CFX_PR_EXT) THEN
@@ -168,7 +271,7 @@ END FUNCTION
 ''
 ' The frame's markup: the effects, the preview, the presets, the buttons.
 FUNCTION CFX_frame_html$ ()
-    DIM h AS STRING, i AS INTEGER, q AS STRING
+    DIM h AS STRING, i AS INTEGER, q AS STRING, g AS STRING
     q = CHR$(34)
     h = "<style>body { margin: 0; height: 100%; }" + _
         " form { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 6px; }" + _
@@ -184,16 +287,24 @@ FUNCTION CFX_frame_html$ ()
         " .bar label { width: auto; margin-right: 4px; } .bar select { width: 120px; }" + _
         " .bar button { margin-left: 3px; padding: 1px 6px; }" + _
         " .msg { flex: 1 1 0; min-width: 0; margin: 0 6px; white-space: nowrap; overflow: hidden; }</style>"
-    h = h + "<form id='CFXDLG'><div class='main'><div class='side'>"
-    h = h + "<select name='EFFECT' size='12' status='THE EFFECTS: ASSETS/EFFECTS AND YOUR OWN (DATA FOLDER/EFFECTS)'>"
-    FOR i = 1 TO CFX_N
-        h = h + "<option value='" + _TRIM$(STR$(i)) + "'>" + CFX_NAME(i) + "</option>"
-    NEXT i
-    h = h + "</select>"
-    h = h + "<div class='row'><button id='OPEN' status='OPEN AN EFFECT FILE (A .DRAW.BAS WITH THE EFFECT DIRECTIVE)'>OPEN</button>" + _
-            "<button id='NEW' status='A NEW EFFECT OF YOUR OWN, FROM THE TEMPLATE, OPENED FOR EDITING'>NEW</button></div>"
-    h = h + "<div class='row'><button id='EDIT' status='EDIT THIS EFFECT IN YOUR TEXT EDITOR (SETTINGS > CODE) - SAVE AND IT RUNS AGAIN'>EDIT</button>" + _
-            "<button id='LOG' status='THE LAST RUN: THE COMPILER AND THE PROGRAM OUTPUT'>LOG</button></div></div>"
+    h = h + "<form id='CFXDLG'><div class='main'>"
+    IF CFX.alone = 0 THEN
+        h = h + "<div class='side'><select name='EFFECT' size='12' status='THE EFFECTS: ASSETS/EFFECTS AND YOUR OWN (DATA FOLDER/EFFECTS), A HEADER PER FOLDER'>"
+        g = CHR$(0)
+        FOR i = 1 TO CFX_N
+            IF CFX_GROUP(i) <> g THEN
+                IF LEN(g) _ANDALSO g <> CHR$(0) THEN h = h + "</optgroup>"
+                g = CFX_GROUP(i)
+                IF LEN(g) THEN h = h + "<optgroup label='" + g + "'>"
+            END IF
+            h = h + "<option value='" + _TRIM$(STR$(i)) + "'>" + CFX_NAME(i) + "</option>"
+        NEXT i
+        IF LEN(g) _ANDALSO g <> CHR$(0) THEN h = h + "</optgroup>"
+        h = h + "</select>"
+        h = h + "<div class='row'><button id='OPEN' status='OPEN AN EFFECT FILE (A .DRAW.BAS WITH THE EFFECT DIRECTIVE)'>OPEN</button>" + _
+                "<button id='NEW' status='A NEW EFFECT OF YOUR OWN, FROM THE TEMPLATE, OPENED FOR EDITING'>NEW</button></div>"
+        h = h + "<div class='row'>" + CFX_edit_log_html$ + "</div></div>"
+    END IF
     h = h + "<div class='view'><canvas name='PREVIEW' width='300' height='240' zoom pixelated style='width: auto; height: auto;'" + _
             " status='THE PREVIEW: WHEEL ZOOMS, MIDDLE DRAG PANS, MIDDLE CLICK FITS'></canvas></div>"
     h = h + "<div id='FXBOX'></div></div>"
@@ -204,11 +315,19 @@ FUNCTION CFX_frame_html$ ()
     h = h + "</select><button id='SAVE' status='SAVE THESE VALUES AS A PRESET (DEFAULT = THE EFFECT OPENS WITH THEM)'>SAVE</button>"
     h = h + "<button id='DEL' enable-if=" + q + "PRESET <> ''" + q + " status='DELETE THIS PRESET'>DEL</button>"
     h = h + "<label status='SHOW THE PICTURE WITHOUT THE EFFECT'><input type='checkbox' name='BEFORE'> BEFORE</label>"
+    IF CFX.alone THEN h = h + CFX_edit_log_html$ ' (no list: EDIT and LOG in the bar)
     h = h + "<span class='msg'>{STATUS}</span>"
     h = h + "<button id='CANCEL' status='CLOSE, THE LAYER AS IT WAS (ESC)'>CANCEL</button>"
     h = h + "<button id='OK' status='APPLY THE EFFECT TO THE LAYER - ONE UNDO STEP (ENTER)'>OK</button></div>"
     h = h + "<input type='hidden' name='STATUS' value=''></form>"
     CFX_frame_html$ = h
+END FUNCTION
+
+''
+' The EDIT and LOG buttons (beside the list, or in the bar when there is none).
+FUNCTION CFX_edit_log_html$ ()
+    CFX_edit_log_html$ = "<button id='EDIT' status='EDIT THIS EFFECT IN YOUR TEXT EDITOR (SETTINGS > CODE) - SAVE AND IT RUNS AGAIN'>EDIT</button>" + _
+            "<button id='LOG' status='THE LAST RUN: THE COMPILER AND THE PROGRAM OUTPUT'>LOG</button>"
 END FUNCTION
 
 ''
@@ -508,26 +627,52 @@ END SUB
 ''
 ' Effects > CODE EFFECT...: the dialog over the current layer.
 SUB CFX_open ()
+    CFX_open_path ""
+END SUB
+
+''
+' An effect's own row in the EFFECTS menu (n of CFX_MENU_PATH): the dialog on that
+' effect alone.
+SUB CFX_open_menu (n AS INTEGER)
+    IF n < 1 _ORELSE n > CFX_MENU_N THEN EXIT SUB
+    CFX_open_path CFX_MENU_PATH(n)
+END SUB
+
+''
+' The dialog: only = "" lists every effect (on the last one used), else that effect
+' alone - no list, EDIT and LOG in the bar, a narrower dialog.
+SUB CFX_open_path (only AS STRING)
     DIM ctx AS DIALOG_CTX, k AS LONG, i AS INTEGER, th AS INTEGER, fw AS INTEGER, fh AS INTEGER
     DIM mx AS INTEGER, my AS INTEGER, b AS INTEGER, pressed AS INTEGER, overFx AS INTEGER, over AS INTEGER
-    DIM keep AS LONG, typing AS INTEGER, ate AS INTEGER, title AS STRING
+    DIM keep AS LONG, typing AS INTEGER, ate AS INTEGER, title AS STRING, want AS STRING
+    want = only ' (a copy: the menu's path array is shared)
     IF CLAY_JOB.kind = CLAY_JK_EFFECT _ANDALSO CLAY_JOB.state <> CLAY_JS_IDLE THEN CLAY_fx_cancel ' (a Ctrl+F still running)
-    CFX.inImg = 0: CFX.pvIn = 0: CFX.pvOut = 0: CFX.frm = 0: CFX.fx = 0: CFX.cur = 0
+    CFX.inImg = 0: CFX.pvIn = 0: CFX.pvOut = 0: CFX.frm = 0: CFX.fx = 0: CFX.cur = 0: CFX.alone = 0
     IF CFX_input_make% = 0 THEN STATUS_flash "CODE EFFECT: THE CURRENT LAYER IS NOT AN IMAGE LAYER": EXIT SUB
     CFX_scan
-    IF CFX_N = 0 THEN
-        CFX_free_pictures
-        STATUS_flash "CODE EFFECT: NO EFFECTS FOUND IN " + CFX_assets_dir$
-        EXIT SUB
+    IF LEN(want) THEN
+        i = CFX_find%(want)
+        IF i = 0 THEN
+            CFX_free_pictures
+            STATUS_flash "CODE EFFECT: NOT FOUND (OR NOT AN EFFECT): " + want
+            EXIT SUB
+        END IF
+        CFX.alone = TRUE
+    ELSE
+        IF CFX_N = 0 THEN
+            CFX_free_pictures
+            STATUS_flash "CODE EFFECT: NO EFFECTS FOUND IN " + CFX_assets_dir$
+            EXIT SUB
+        END IF
+        i = CFX_find%(CFX_LAST)
+        IF i = 0 THEN i = 1
     END IF
     CFX.job = CFX_JOB_NONE: CFX.okWait = FALSE: CFX.applied = FALSE: CFX.held = 0: CFX.oldB = 0
     CFX.status = "": CFX.log = "": CFX.qaWas = "": CFX.shown = 0
-    i = CFX_find%(CFX_LAST)
-    IF i = 0 THEN i = 1
     CFX_pick i
 
     POINTER_hide_for_dialog
-    DIALOG_init ctx, CFX_W, CFX_H
+    DIALOG_init ctx, CFX_W - _IIF(CFX.alone, CFX_SIDE_W, 0), CFX_H
     th = THEME.DIALOG_title_height%
     fw = ctx.w - 2: fh = ctx.h - th - 1
     DO
@@ -627,7 +772,9 @@ SUB CFX_open ()
 
         ' ===== draw =====
         title = "CODE EFFECT"
-        IF CFX.cur > 0 THEN title = title + ": " + CFX_NAME(CFX.cur)
+        IF CFX.cur > 0 THEN
+            IF CFX.alone _ANDALSO LEN(CFX_GROUP(CFX.cur)) THEN title = CFX_GROUP(CFX.cur) + ": " + CFX_NAME(CFX.cur) ELSE title = title + ": " + CFX_NAME(CFX.cur)
+        END IF
         DIALOG_draw_frame ctx, title
         IF UXD_update%(CFX.frm, fw, fh) THEN _LOGTRACE "CODE EFFECT: frame redrawn"
         UXD_put CFX.frm, 1, th
@@ -775,14 +922,16 @@ END SUB
 ''
 ' OPEN: an effect file from anywhere (listed for the rest of this session).
 SUB CFX_open_file ()
-    DIM f AS STRING, i AS INTEGER, d AS CODEL_DIRECTIVES, m AS INTEGER
+    DIM f AS STRING, i AS INTEGER, d AS CODEL_DIRECTIVES, m AS INTEGER, src AS STRING
     POINTER_hide_for_dialog
     f = DRAW_open_file$("OPEN EFFECT", CFX_user_dir$, "Effects|*.draw.bas|All Files|*.*", 0)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog FALSE
     IF LEN(f) = 0 THEN EXIT SUB
     f = CLAY_abs$(f)
-    CODEL_parse CLAY_read_file$(f), d
+    src = CLAY_read_file$(f)
+    CODEL_parse src, d
+    CLAY_output_in_includes f, src, d
     m = CODEL_fx_problems%(CLAY_file_name$(f), d)
     IF m THEN CFX_set_status "NOT AN EFFECT: " + UCASE$(CLAY_file_name$(f)) + " " + UCASE$(_TRIM$(LEFT$(CODEL_problem_text$(m), 60))), TRUE: EXIT SUB
     IF INSTR(CFX_OPENED + CHR$(10), CHR$(10) + f + CHR$(10)) = 0 THEN CFX_OPENED = CFX_OPENED + CHR$(10) + f
@@ -874,6 +1023,7 @@ SUB CFX_qa (ctx AS DIALOG_CTX, th AS INTEGER)
     DIM t AS STRING, v AS STRING, p AS LONG, e AS LONG, nl AS STRING, ids AS STRING, i AS INTEGER, id AS STRING, keep AS LONG
     nl = CHR$(10)
     t = "CFX 1" + DOCK_n$(CFX.cur) + " " + _IIF(CFX.cur > 0, CFX_NAME(_MAX(1, CFX.cur)), "-") + DOCK_n$(CFX_N) + DOCK_n$(CFX.fx > 0) + nl
+    t = t + "CFXG" + DOCK_n$(CFX.alone) + " " + _IIF(CFX.cur > 0, CFX_GROUP(_MAX(1, CFX.cur)), "") + nl
     t = t + "CFXJ" + DOCK_n$(CFX.job) + DOCK_n$(CFX.okWait) + DOCK_n$(CFX.pvOut < -1) + DOCK_n$(CFX.pvFull) + nl
     t = t + "CFXS " + CFX.status + nl
     t = t + "CFXP " + CFX.prCur + DOCK_n$(CFX_PR_N) + nl

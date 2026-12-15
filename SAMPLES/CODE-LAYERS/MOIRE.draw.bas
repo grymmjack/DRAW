@@ -1,7 +1,9 @@
 '' MOIRE - two sets of rings (or stripes) laid over each other: where they cross, a
-'' moire pattern. A code layer that also runs ON ITS OWN: compile it and run it with no
-'' arguments, and it opens a window with the picture beside its form - the same form
-'' LAYER PROPERTIES shows in DRAW (DRAW-LAYER-FORM.BI, the QB64_GJ_LIB UX library).
+'' moire pattern. A code layer that also runs ON ITS OWN: set $Let STANDALONE = 1 below,
+'' compile it and run it with no arguments, and it opens a window with the picture beside
+'' its form - the same form LAYER PROPERTIES shows in DRAW (DRAW-LAYER-FORM.BI, the
+'' QB64_GJ_LIB UX library). With STANDALONE = 0 (as it ships) it needs no library: DRAW
+'' runs it anywhere, a release of DRAW included.
 ''
 ''     qb64pe -x MOIRE.draw.bas      (from this folder: the includes are relative)
 ''     ./MOIRE.draw                  the window: ESC quits, CTRL+S saves OUTPUT.PNG
@@ -25,8 +27,12 @@
 '$UX:INPUT SOFT    CHECK FALSE "SOFT EDGES"
 $Console
 $ScreenHide
-'$INCLUDE:'../../includes/QB64_GJ_LIB/UX/UX.BI'
-'$INCLUDE:'DRAW-LAYER-FORM.BI'
+' STANDALONE 1 = it also runs ON ITS OWN with its form (needs the QB64_GJ_LIB UX library: DRAW's source)
+$Let STANDALONE = 0
+$If STANDALONE = 1 Then
+    '$INCLUDE:'../../includes/QB64_GJ_LIB/UX/UX.BI'
+    '$INCLUDE:'DRAW-LAYER-FORM.BI'
+$End If
 Dim OUTPUT$, DO_CW&, DO_CH&, OUTPUT_IMAGE&
 On Error GoTo LayerFailed ' an error ends the run with its message (DRAW shows it on the layer)
 OUTPUT$ = Command$(1): If OUTPUT$ = "" Then OUTPUT$ = "OUTPUT.PNG"
@@ -34,14 +40,16 @@ DO_CW& = Val(Command$(2)): If DO_CW& < 1 Then DO_CW& = 320
 DO_CH& = Val(Command$(3)): If DO_CH& < 1 Then DO_CH& = 200
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
 
-' run by hand: the window with the form, drawn again on each change
-If DRAW_FORM_standalone%(DO_CW&, DO_CH&) Then
-    OUTPUT_IMAGE& = _NewImage(DO_CW&, DO_CH&, 32)
-    Do
-        If DRAW_FORM_frame%(OUTPUT_IMAGE&) Then MoireDraw OUTPUT_IMAGE&
-    Loop Until DRAW_FORM_done%
-    System 0
-End If
+$If STANDALONE = 1 Then
+    ' run by hand: the window with the form, drawn again on each change
+    If DRAW_FORM_standalone%(DO_CW&, DO_CH&) Then
+        OUTPUT_IMAGE& = _NewImage(DO_CW&, DO_CH&, 32)
+        Do
+            If DRAW_FORM_frame%(OUTPUT_IMAGE&) Then MoireDraw OUTPUT_IMAGE&
+        Loop Until DRAW_FORM_done%
+        System 0
+    End If
+$End If
 
 ' run by DRAW (or with an output file): draw once
 OUTPUT_IMAGE& = _NewImage(DO_CW&, DO_CH&, 32)
@@ -111,6 +119,8 @@ Function HexColor~& (h$, dflt As _Unsigned Long, ok As Integer)
 End Function
 
 '$INCLUDE:'DRAW-LAYER.BM' ' (a copy of ASSETS/CODE/DRAW-LAYER.BM: DRAW_IN$ / DRAW_NUM#)
-'$INCLUDE:'DRAW-LAYER-FORM.BM' ' (a copy of ASSETS/CODE/DRAW-LAYER-FORM.BM: the form run by hand)
-'$INCLUDE:'../../includes/QB64_GJ_LIB/UX/UX.BM'
-'$INCLUDE:'../../includes/QB64_GJ_LIB/UX/UX-HOST-DEFAULT.BM'
+$If STANDALONE = 1 Then
+    '$INCLUDE:'DRAW-LAYER-FORM.BM' ' (a copy of ASSETS/CODE/DRAW-LAYER-FORM.BM: the form run by hand)
+    '$INCLUDE:'../../includes/QB64_GJ_LIB/UX/UX.BM'
+    '$INCLUDE:'../../includes/QB64_GJ_LIB/UX/UX-HOST-DEFAULT.BM'
+$End If

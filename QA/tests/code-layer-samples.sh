@@ -11,7 +11,7 @@
 #     again (CLAYJ's render count goes up)
 #
 # The compiler: QB64-PE at ~/git/qb64pe/qb64pe (else on PATH); skipped when there
-# is none. Data goes to a scratch folder (DRAW_DATA_DIR).
+# is none. Data goes to a scratch folder (DRAW_DATA_DIR). CS_ONLY="GAMUT RINGS" = those.
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt LAYER_PROPS_PANEL=TRUE
 # =============================================================================
@@ -50,6 +50,7 @@ export DRAW_DATA_DIR="$CS_DIR/data/DRAW"
 CS_LIST=""
 for h in "$CS_DIR"/doc/*.html; do
     n=$(basename "$h" .html)
+    [[ -n "${CS_ONLY:-}" && " $CS_ONLY " != *" $n "* ]] && continue
     [[ -f "$CS_DIR/doc/$n.draw.bas" ]] && CS_LIST="$CS_LIST $n"
 done
 info "samples with forms:$CS_LIST"
@@ -98,7 +99,7 @@ for N in $CS_LIST; do
         scroll_down $(( SX + SW / 2 )) $(( SY + SH / 2 )); wait_for 0.5 "wheel"; cs_idle 60
         B1=$(sed -n "s/^LPPV $SL=//p" "$CS_DUMPF" | head -1)
         [[ "$B1" != "$B0" && "$CS_R" != "$R0" ]] && pass "$N: the wheel over $SL (at its top): $B0 -> $B1, rendered again" || fail "$N: the wheel over $SL: $B0 -> $B1, renders $R0 -> $CS_R"
-    else fail "$N: $SL $B0 -> $B1 but no new render ($R0 -> $CS_R)"; fi
+    else fail "$N: $SL $B0 -> $B1 but no new render ($R0 -> $CS_R) [$(cs_line CLAY)]"; fi
 done
 assert_no_crash
 

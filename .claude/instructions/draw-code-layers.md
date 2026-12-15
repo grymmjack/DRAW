@@ -126,9 +126,27 @@ dialog `GUI/CODE-EFFECT` - see "Effects" below. Keep the runner generic: source 
 
 - **An effect** = a `.draw.bas` with `'$DRAW:EFFECT` (`CODEL_DIRECTIVES.isEffect`;
   `CODEL_fx_problems%`: name, the directive, an `OUTPUT$` - else "is not an effect",
-  `CODEL_BAD_EFFECT`). Shipped: `ASSETS/EFFECTS/` (BLUR, DITHER, HALFTONE, POSTERIZE -
-  each makes a test picture when run by hand); the user's: `<data>/EFFECTS/` (seeded with
-  a `DRAW-LAYER.BM` copy); NEW copies `ASSETS/CODE/NEW-EFFECT.draw.bas` there.
+  `CODEL_BAD_EFFECT`). Shipped: `ASSETS/EFFECTS/<FOLDER>/` (FILTER: BLUR, DITHER,
+  HALFTONE, POSTERIZE; RENDER, SHAPE, TEXTURE: the WIP replacements - each makes a test
+  picture when run by hand); the user's: `<data>/EFFECTS/` (seeded with a `DRAW-LAYER.BM`
+  copy, and `FX-KIT.BI/.BM` kept equal to the shipped ones by `CFX_keep_copy`); NEW copies
+  `ASSETS/CODE/NEW-EFFECT.draw.bas` there.
+- **The kit** `ASSETS/EFFECTS/FX-KIT.BI` (top: `$CONSOLE:ONLY`, ON ERROR, INPUT -> `PX()` +
+  `FX_ORIG()`, `W&` / `H&`, `FX_FG~&` / `FX_BG~&` from `DRAW_DO_FG/BG`, a test picture by
+  hand, `GOTO FX_Start`) + `FX-KIT.BM` (inputs, colour / blend modes, seeded noise, EDT
+  distances, blur, AA drawing; `FX_Done` saves + `SYSTEM 0`). Effects include `'../FX-KIT.BI'`.
+  The compile cache key is `CLAY_build_hash$` = source + every `'$INCLUDE` it reaches
+  (`CODEL_includes$`, 4 deep), so editing the kit rebuilds its effects.
+  QB64 programs chdir to their own folder: run one by hand with an absolute output path.
+- **Groups** (`CFX_collect`, `CFX_GROUP()`): the assets top folder (group ""), its sub-folders
+  (one level; PRESETS and dot folders skipped), `MY EFFECTS` (the data folder, its sub-folders
+  as groups), `OPENED`; sorted by `CFX_sort_key$`. The list shows `<optgroup>` headings.
+- **Menu rows** (`CFX_menu_register 9` from MENUBAR_init, include time - local arrays only,
+  `CFX_MENU_PATH()` in MENUBAR.BI): a submenu per group, a row per effect, actions
+  `CFX_ACT_ITEM0` 3200 + n - 1 (up to `CFX_MENU_MAX` 120), each also a palette command
+  "Effect: GROUP > NAME...". A row -> `CFX_open_menu n` -> `CFX_open_path(path)`: the dialog
+  ALONE (`CFX.alone`: no side column, `CFX_SIDE_W` narrower, title "GROUP: NAME", LOG in the
+  bar). Rows are made at startup only.
 - **The run**: `CLAY_fx_start%(path, vals, inImg, preview)` saves INPUT to
   `<cache>/CODE/<hash>/fx-in-p|f.png`, OUTPUT `fx-out-p|f.png`, compiles when there is no
   binary, runs. `CLAY_fx_vars`: the current layer's vars, then OUTPUT / INPUT / PREVIEW,
@@ -153,8 +171,10 @@ dialog `GUI/CODE-EFFECT` - see "Effects" below. Keep the runner generic: source 
   -> REDO LAST EFFECT = `CFX_repeat`, a blocking run with the last values, no dialog).
 - **Presets**: `<data>/EFFECTS/PRESETS/<form id>/*.uxp` (DEFAULT first), `.last` = the
   values last used (also kept in `CFX_LAST_VALS` for the session).
-- **QA**: `QA/tests/code-effect.sh` (scratch data dir with QAFILL + a BROKEN effect);
-  the dialog writes `<DOCK_DUMP>.codefx`: `CFX 1 cur NAME n hasfx`, `CFXJ job okWait
+- **QA**: `QA/tests/code-effect.sh` (scratch data dir with QAFILL + a BROKEN effect),
+  `code-effect-menu.sh` (one effect alone through the palette, MY EFFECTS, the kit copy,
+  CLOUDS applied); the dialog writes `<DOCK_DUMP>.codefx`: `CFX 1 cur NAME n hasfx`,
+  `CFXG alone group`, `CFXJ job okWait
   pvOut pvFull`, `CFXS status`, `CFXP preset count`, `CFXV NAME=val`, `CFXB ID x y w h`
   (viewport px = `(ctx.x + x) * ctx.fs / displayScale`, as `NEWIMG_qa_ctl$`); `CFX 0` when shut.
 - **Action ids**: SEAS's seasonal rows took 2930-2999 and its CASE range

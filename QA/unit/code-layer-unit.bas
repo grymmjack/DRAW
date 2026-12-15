@@ -119,6 +119,9 @@ check "footer at the end", RIGHT$(p, 20), RIGHT$(CODEL_footer$(CHR$(13) + nl), 2
 
 ' --- hash ---
 check "hash", CODEL_hash$("abc"), "900150983cd24fb0d6963f7d28e17f72"
+s = "'$INCLUDE:'A.BM'" + nl + "  REM $INCLUDE: 'sub/B.BI'  " + CHR$(13) + nl + "PRINT 1 ' $INCLUDE:'NO.BM'" + nl + "'$include:'c.bm'"
+check "includes", CODEL_includes$(s), "A.BM" + nl + "sub/B.BI" + nl + "c.bm" + nl
+check "no includes", CODEL_includes$("PRINT 1" + nl + "' a comment"), ""
 
 ' --- compiler log ---
 s = "QB64-PE Compiler V4.8.0" + nl + nl + "Beginning C++ output from QB64 code... " + nl + "[....    ] 8%" + CHR$(27) + "[A" + nl + CHR$(27) + "[38;5;9mExpected variable/value after '+'" + nl + "Caused by (or after):PRINT A +" + nl + "LINE 4:PRINT a +" + nl
