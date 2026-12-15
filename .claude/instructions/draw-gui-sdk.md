@@ -140,6 +140,24 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   vars); the X-sheet shows the lanes (`CLAY_XL_BASE` ids, `ANIM_XL_*` dispatch on
   `CLAY_of%`). Dump `LPPK NAME state x y`. QA `code-layer-keys.sh`.
 
+## The UX INSPECTOR (M6)
+
+Devtools for a UX form shown in DRAW. The library's `UX-INSPECT` (`UXI_`, test `UX-INSPECT`)
+is the inspector form + its logic (elements from `UX_tree$`, styles from `UX_el_props$`, a
+style set with `UX_el_set%`); `GUI/UX-INSPECTOR` (`UXIN_`) is its modal window: the target
+form drawn left at its own size (capped 640 x 520), the inspector right (300 px). The pointer
+outlines the element under it (`THEME.DIALOG_inspect_hover`), a click picks it (outline
+`DIALOG_inspect_sel`); Enter in NAME / VALUE = SET (`UXI_key%` before the form's key); Esc
+lets go of a field, then shuts. Opened by **Inspect Form** (action `UXIN_ACT_OPEN` 2948, the
+command palette and the LAYER PROPERTIES right-click menu: `LPP.form`) and **F12** in the CODE
+EFFECT dialog (the form under the pointer). Styles set there stay on the live form until it is
+made again (they are not saved). The hit test uses the tree's boxes (`UXI_at&`), not RmlUi's
+`GetElementAtPoint` - that gave 0 inside DRAW (the library test found the element). QA:
+`QA/tests/ux-inspector.sh`; dump `<DOCK_DUMP>.uxi` (`UXI 1 n sel hover`, `UXIS`, `UXIA`, `UXIB`,
+`UXIF NAME`, `UXIE n x y w h label`, `UXIP name=value`, `UXIX status`; `UXI 0` shut). RmlUi's own
+Debugger is vendored and built but not used: it draws inside the form's own context, too small in
+a 236 px panel, and needs a font face DRAW's font engine does not give it.
+
 ## Gotchas found building it
 
 - **The converter renames some tags**: `<output>` becomes `<span class="ux-output">`,

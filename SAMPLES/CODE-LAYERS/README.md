@@ -509,6 +509,20 @@ friends. The file opens in a web browser too.
 
 ---
 
+### Inspecting a form
+
+While you write a form, **Inspect Form** (the command palette, or right-click the LAYER
+PROPERTIES panel) opens the **UX INSPECTOR** on it. In the CODE EFFECT dialog, **F12**
+inspects the form under the pointer.
+
+- The form is on the left. The pointer outlines the element under it; a click picks it.
+- **ELEMENTS** lists every element (`tag#id.class[name=...]`), indented by nesting.
+- **STYLES** lists the picked element's CSS: `*` = its own (a rule for it, or set on it),
+  `-` = the default (with **DEFAULTS TOO**), the rest inherited. Its box is above.
+- Type a property and a value and press Enter (or **SET**) to try a style on the live form;
+  **CLEAR** takes it away. Nothing is saved: copy what works into your HTML or CSS.
+- Esc leaves a field; Esc again closes the inspector.
+
 ### On its own, with its form
 
 A code layer runs in DRAW with its form in LAYER PROPERTIES. With `DRAW-LAYER-FORM.BI` /

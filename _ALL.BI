@@ -60,6 +60,7 @@ $INCLUDEONCE
 ' UX (the DRAW GUI SDK): HTML forms on RmlUi. Links native/libux_link.a, which make
 ' builds first (includes/QB64_GJ_LIB/UX/native/build.sh); it knows nothing of DRAW.
 '$INCLUDE:'./includes/QB64_GJ_LIB/UX/UX.BI'
+'$INCLUDE:'./includes/QB64_GJ_LIB/UX/UX-INSPECT.BI'
 '$INCLUDE:'./GUI/UX-DRAW.BI'
 ' DRAW's own UI text is all caps (memory feedback-ui-text-uppercase): the
 ' library dialogs (message / input box, color picker, file dialog) draw their
@@ -262,6 +263,7 @@ GJ_UI_UPPER = TRUE
 '$INCLUDE:'./TOOLS/CODE-LAYER-RUN.BI'
 '$INCLUDE:'./GUI/LAYER-PROPS.BI'
 '$INCLUDE:'./GUI/CODE-EFFECT.BI'
+'$INCLUDE:'./GUI/UX-INSPECTOR.BI'
 '$INCLUDE:'./TOOLS/ANIM-XLANE.BI'
 '$INCLUDE:'./TOOLS/LAYER-LANES.BI'
 '$INCLUDE:'./TOOLS/ANIM-XWIDGET.BI'

@@ -1,0 +1,192 @@
+$INCLUDEONCE
+' =============================================================================
+' UX INSPECTOR - see UX-INSPECTOR.BI. The inspector itself is the library's
+' (UX-INSPECT: UXI_); this is its window in DRAW.
+' =============================================================================
+
+''
+' View > INSPECT FORM: the LAYER PROPERTIES panel's form (the current code layer's).
+SUB UXIN_open_layer_form ()
+    IF LPP.form <= 0 THEN STATUS_flash "INSPECT FORM: NO FORM - PICK A CODE LAYER WITH INPUTS (VIEW > PANELS > LAYER PROPERTIES)": EXIT SUB
+    UXIN_open LPP.form, "LAYER PROPERTIES"
+    LPP_redraw ' (a style set there shows in the panel)
+END SUB
+
+''
+' Inspect UX form target (what in the title) until the dialog is shut.
+SUB UXIN_open (target AS LONG, what AS STRING)
+    DIM ctx AS DIALOG_CTX, k AS LONG, keep AS LONG, ttl AS INTEGER, ow AS LONG, oh AS LONG, r AS INTEGER
+    DIM mx AS INTEGER, my AS INTEGER, b AS INTEGER, pressed AS INTEGER, overT AS INTEGER, overI AS INTEGER
+    DIM title AS STRING, fid AS STRING
+    IF target <= 0 THEN EXIT SUB
+    keep = UX_CUR
+    UX_use target
+    IF UX_alive% = 0 THEN
+        IF keep > 0 THEN UX_use keep
+        EXIT SUB
+    END IF
+    ow = UX_FORMS(target).w: oh = UX_FORMS(target).h
+    fid = UX_form_id$
+    IF keep > 0 THEN UX_use keep
+    UXIN.tw = ow: UXIN.th = oh
+    IF UXIN.tw < 40 THEN UXIN.tw = 300
+    IF UXIN.th < 40 THEN UXIN.th = 300
+    IF UXIN.tw > UXIN_TW_MAX THEN UXIN.tw = UXIN_TW_MAX
+    IF UXIN.th > UXIN_TH_MAX THEN UXIN.th = UXIN_TH_MAX
+    UXIN.ih = _MAX(UXIN_IH, UXIN.th)
+    UXIN.hover = 0: UXIN.held = 0: UXIN.oldB = 0: UXIN.qaWas = ""
+    UXI_open target
+
+    title = "UX INSPECTOR: " + UCASE$(what)
+    IF LEN(fid) THEN title = title + " (" + fid + ")"
+    POINTER_hide_for_dialog
+    ttl = THEME.DIALOG_title_height%
+    DIALOG_init ctx, UXIN_PAD * 3 + UXIN.tw + UXIN_IW, ttl + UXIN_PAD * 2 + UXIN.ih
+    UXIN.tx = UXIN_PAD: UXIN.ty = ttl + UXIN_PAD
+    UXIN.ix = UXIN_PAD * 2 + UXIN.tw
+    DO
+        DIALOG_poll_mouse ctx
+        mx = ctx.mx: my = ctx.my
+        b = 0
+        IF ctx.inputArmed _ANDALSO ctx.moveDrag = 0 THEN
+            IF ctx.mb1raw THEN b = b OR 1
+            IF _MOUSEBUTTON(2) THEN b = b OR 2
+            IF ctx.mb3raw THEN b = b OR 4
+        END IF
+        pressed = b AND (NOT UXIN.oldB)
+        UXIN.oldB = b
+        overT = mx >= UXIN.tx _ANDALSO my >= UXIN.ty _ANDALSO mx < UXIN.tx + UXIN.tw _ANDALSO my < UXIN.ty + UXIN.th
+        overI = mx >= UXIN.ix _ANDALSO my >= UXIN.ty _ANDALSO mx < UXIN.ix + UXIN_IW _ANDALSO my < UXIN.ty + UXIN.ih
+
+        ' ===== the form: the pointer outlines, a click picks =====
+        UXIN.hover = 0
+        IF overT _ANDALSO UXIN.held = 0 THEN UXIN.hover = UXI_at&(mx - UXIN.tx, my - UXIN.ty)
+        IF (pressed AND 1) _ANDALSO overT THEN UXI_pick mx - UXIN.tx, my - UXIN.ty
+
+        ' ===== the inspector form =====
+        IF pressed <> 0 _ANDALSO overI THEN UXIN.held = b
+        IF UXIN.held _ORELSE overI THEN UXD_mouse UXI.frm, mx - UXIN.ix, my - UXIN.ty, _IIF(UXIN.held, b, 0) ELSE UXD_mouse UXI.frm, -1, -1, 0
+        IF UXIN.held _ANDALSO b = 0 THEN UXIN.held = 0
+        IF ctx.mwheel <> 0 _ANDALSO overI THEN UXD_wheel UXI.frm, ctx.mwheel
+
+        ' ===== keys: the inspector's; Esc lets go of a field, then shuts =====
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            IF k = 27 THEN
+                keep = UX_CUR
+                UX_use UXI.frm
+                IF UX_typing% THEN UX_blur ELSE ctx.done = TRUE: ctx.result = FALSE
+                IF keep > 0 THEN UX_use keep
+            ELSEIF UXI_key%(k) = 0 THEN
+                r = UXD_key%(UXI.frm, k)
+            END IF
+        LOOP
+        UXI_tick
+        IF ctx.closed THEN ctx.done = TRUE: ctx.result = FALSE
+
+        ' ===== draw =====
+        DIALOG_draw_frame ctx, title
+        r = UXD_update%(target, UXIN.tw, UXIN.th)
+        UXD_put target, UXIN.tx, UXIN.ty
+        UXIN_outline UXIN.hover, THEME.DIALOG_inspect_hover~&, 1
+        UXIN_outline UXI.sel, THEME.DIALOG_inspect_sel~&, 2
+        r = UXD_update%(UXI.frm, UXIN_IW, UXIN.ih)
+        UXD_put UXI.frm, UXIN.ix, UXIN.ty
+        IF LEN(DOCK_DUMP_PATH) THEN UXIN_qa ctx
+        DIALOG_blit_over ctx, 0, 0, 0
+    LOOP UNTIL ctx.done
+
+    UXI_close
+    keep = UX_CUR
+    UX_use target
+    IF UX_alive% _ANDALSO ow > 0 _ANDALSO oh > 0 THEN UX_size ow, oh ' (as its owner had it)
+    IF keep > 0 THEN UX_use keep
+    IF LEN(DOCK_DUMP_PATH) THEN UXIN_qa_write "UXI 0"
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+END SUB
+
+''
+' Element n's box outlined over the form (wide px thick), clipped to the form's area.
+SUB UXIN_outline (n AS LONG, c AS _UNSIGNED LONG, wide AS INTEGER)
+    DIM x AS LONG, y AS LONG, w AS LONG, h AS LONG, x1 AS LONG, y1 AS LONG, i AS INTEGER
+    IF n <= 0 _ORELSE UXI_box%(n, x, y, w, h) = 0 THEN EXIT SUB
+    x = x + UXIN.tx: y = y + UXIN.ty: x1 = x + w - 1: y1 = y + h - 1
+    IF x < UXIN.tx THEN x = UXIN.tx
+    IF y < UXIN.ty THEN y = UXIN.ty
+    IF x1 > UXIN.tx + UXIN.tw - 1 THEN x1 = UXIN.tx + UXIN.tw - 1
+    IF y1 > UXIN.ty + UXIN.th - 1 THEN y1 = UXIN.ty + UXIN.th - 1
+    IF x1 < x _ORELSE y1 < y THEN EXIT SUB
+    FOR i = 0 TO wide - 1
+        LINE (x + i, y + i)-(x1 - i, y1 - i), c, B
+    NEXT i
+END SUB
+
+' =============================================================================
+' QA: <DOCK_DUMP>.uxi while the dialog is up (viewport px = dialog px through
+' ctx.fs over the display scale, as NEWIMG_qa_ctl$)
+'   UXI 1 elements picked hovered        UXIS <the picked element's label>
+'   UXIA x y w h   the form's area       UXIB x y w h   the picked element's box
+'   UXIF NAME x y w h   the inspector's EL PROP ALL PNAME PVAL SET CLEAR
+'   UXIE n x y w h label   each element of the form (its box over the form)
+'   UXIP name=value   the picked element's styles as listed     UXIX <status>
+' =============================================================================
+
+FUNCTION UXIN_vp$ (ctx AS DIALOG_CTX, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    DIM k AS SINGLE
+    k = ctx.fs / _MAX(1, SCRN.displayScale%)
+    UXIN_vp$ = DOCK_n$(CLNG((ctx.x + x) * k)) + DOCK_n$(CLNG((ctx.y + y) * k)) + DOCK_n$(CLNG(w * k)) + DOCK_n$(CLNG(h * k))
+END FUNCTION
+
+SUB UXIN_qa (ctx AS DIALOG_CTX)
+    DIM t AS STRING, nl AS STRING, n AS LONG, ln AS STRING, x AS LONG, y AS LONG, w AS LONG, h AS LONG
+    DIM ids AS STRING, id AS STRING, i AS INTEGER, keep AS LONG, sel AS STRING
+    nl = CHR$(10)
+    n = 0
+    DO
+        IF LEN(UXI_line$(UXI.tree, n + 1)) = 0 THEN EXIT DO
+        n = n + 1
+    LOOP
+    t = "UXI 1" + DOCK_n$(n) + DOCK_n$(UXI.sel) + DOCK_n$(UXIN.hover) + nl
+    t = t + "UXIS " + UXI_label$(UXI.sel) + nl
+    t = t + "UXIA" + UXIN_vp$(ctx, UXIN.tx, UXIN.ty, UXIN.tw, UXIN.th) + nl
+    IF UXI_box%(UXI.sel, x, y, w, h) THEN t = t + "UXIB" + UXIN_vp$(ctx, UXIN.tx + x, UXIN.ty + y, w, h) + nl
+    keep = UX_CUR
+    IF UXI.frm > 0 THEN
+        UX_use UXI.frm
+        ids = "EL PROP ALL PNAME PVAL SET CLEAR"
+        i = 0
+        DO
+            i = i + 1: id = CODEL_tok$(ids, i)
+            IF LEN(id) = 0 THEN EXIT DO
+            sel = id
+            IF UX_box&(sel, 0) < 0 THEN sel = "[name=" + id + "], [data-list=" + id + "]"
+            IF UX_box&(sel, 0) >= 0 _ANDALSO UX_box&(sel, 2) > 0 THEN
+                t = t + "UXIF " + id + UXIN_vp$(ctx, UXIN.ix + UX_box&(sel, 0), UXIN.ty + UX_box&(sel, 1), UX_box&(sel, 2), UX_box&(sel, 3)) + nl
+            END IF
+        LOOP
+        t = t + "UXIX " + UX_get$("STATUS") + nl
+    END IF
+    IF keep > 0 THEN UX_use keep
+    FOR i = 1 TO n
+        ln = UXI_line$(UXI.tree, i)
+        t = t + "UXIE" + DOCK_n$(i) + UXIN_vp$(ctx, UXIN.tx + VAL(UXI_field$(ln, 4)), UXIN.ty + VAL(UXI_field$(ln, 5)), VAL(UXI_field$(ln, 6)), VAL(UXI_field$(ln, 7))) + " " + UXI_field$(ln, 3) + nl
+    NEXT i
+    i = 0
+    DO
+        i = i + 1: ln = UXI_line$(UXI.props, i)
+        IF LEN(ln) = 0 THEN EXIT DO
+        t = t + "UXIP " + UXI_field$(ln, 1) + "=" + UXI_field$(ln, 2) + nl
+    LOOP
+    IF t <> UXIN.qaWas THEN UXIN_qa_write t: UXIN.qaWas = t
+END SUB
+
+SUB UXIN_qa_write (t AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".uxi" FOR OUTPUT AS #f
+    PRINT #f, t;
+    CLOSE #f
+END SUB
