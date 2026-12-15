@@ -20,6 +20,7 @@
 '$DRAW:LAYER
 $CONSOLE:ONLY
 DIM OUTPUT$, DO_CW&, DO_CH&, OUTPUT_IMAGE&
+ON ERROR GOTO LayerFailed ' an error ends the run with its message (DRAW shows it on the layer)
 OUTPUT$ = COMMAND$(1): IF OUTPUT$ = "" THEN OUTPUT$ = "OUTPUT.PNG"
 DO_CW& = VAL(COMMAND$(2)): IF DO_CW& < 1 THEN DO_CW& = 320
 DO_CH& = VAL(COMMAND$(3)): IF DO_CH& < 1 THEN DO_CH& = 200
@@ -34,4 +35,8 @@ LINE (0, 0)-(DO_CW& - 1, DO_CH& - 1), _RGB32(255, 255, 255), B
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
 _SAVEIMAGE OUTPUT$, OUTPUT_IMAGE&, "PNG"
 SYSTEM 0
+LayerFailed:
+_DEST _CONSOLE ' the message to the console (DRAW's log), not into the picture
+PRINT "ERROR"; ERR; "ON LINE"; _ERRORLINE; ": "; _ERRORMESSAGE$
+SYSTEM 1
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''

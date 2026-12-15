@@ -39,6 +39,7 @@ canvas in and hands an image back) - keep the runner generic: source + vars
   the line is read, before the program runs (AI/AI-JOB.BM still has that one-liner). No
   `_pid`: `CLAY_job_kill` asks PowerShell for every process whose command line names the
   job folder and `taskkill /T /F`s each.
+- **No error dialog, ever** (UX-30, 2026-12-14 - a sample's "Unhandled error ... Continue?" box opened on Rick's desktop): the job's command sets `QB64PE_NOPROMPT=Y` (POSIX `export` in the sh line, Windows `set` in the .cmd) - QB64-PE then prints an untrapped runtime error to stderr (the log) and ends (`libqb/src/error_handle.cpp`). Only the job's environment, never DRAW's. The template and every sample also trap errors (`ON ERROR GOTO LayerFailed` -> `_DEST _CONSOLE` (or the message lands in the picture) -> `PRINT "ERROR"; ERR; "ON LINE"; _ERRORLINE` -> `SYSTEM 1`). QA: code-layer.sh's crash.draw.bas.
 - The compiler ENVIRONMENT setting goes on the command (`CLAY_env_prefix$`), never into
   DRAW's own environment; the `DRAW_<VAR>` values are `ENVIRON`ed (they only ever add names).
 - `CLAY_job_done`: the PNG cleared-then-put at the layer's apron offset, cropped to the

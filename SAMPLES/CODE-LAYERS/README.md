@@ -716,6 +716,7 @@ exported instead.
 | Red button, `LINE n: ...` | A compile error on line *n*. Hover the button or open SHOW COMPILE LOG. |
 | `Name already in use (output)` | A reserved word as a name. Rename it (`OUTPUT$`, not `OUTPUT`). |
 | `PROGRAM EXITED n` | Your program ended with `SYSTEM n` (not 0), or crashed. The log has its last output line. |
+| `... : Illegal function call` (or another runtime error) | Your program hit a runtime error. DRAW runs it with `QB64PE_NOPROMPT=Y`, so the error goes to the log and the layer turns red - never a dialog. The template traps errors itself (`ON ERROR GOTO LayerFailed`) and prints `ERROR n ON LINE n: ...`; keep that trap, and keep its `_DEST _CONSOLE`, or the message is drawn into your picture. |
 | `NO OUTPUT IMAGE (OUTPUT$ NOT WRITTEN)` | It finished without `_SAVEIMAGE OUTPUT$, ...`. Check that it reaches that line and saves to `OUTPUT$`. |
 | `TIMED OUT AFTER 120 S` | It took too long. Make it faster, or raise Settings > CODE > TIME LIMIT. A program waiting for input (`INPUT`, `SLEEP`, a key loop) never ends. |
 | `SOURCE NOT FOUND: ...` | The `.draw.bas` moved and there is no embedded copy. Put it back, or turn embedding on next time. |

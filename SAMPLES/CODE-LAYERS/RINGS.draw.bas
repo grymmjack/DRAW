@@ -7,6 +7,7 @@
 '$DRAW:LAYER
 $Console:Only
 Dim OUTPUT$, DO_CW&, DO_CH&, OUTPUT_IMAGE&
+On Error GoTo LayerFailed ' an error ends the run with its message (DRAW shows it on the layer)
 OUTPUT$ = Command$(1): If OUTPUT$ = "" Then OUTPUT$ = "OUTPUT.PNG"
 DO_CW& = Val(Command$(2)): If DO_CW& < 1 Then DO_CW& = 320
 DO_CH& = Val(Command$(3)): If DO_CH& < 1 Then DO_CH& = 200
@@ -58,6 +59,10 @@ Next y
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
 _SaveImage OUTPUT$, OUTPUT_IMAGE&, "PNG"
 System 0
+LayerFailed:
+_Dest _Console ' the message to the console (DRAW's log), not into the picture
+Print "ERROR"; Err; "ON LINE"; _ErrorLine; ": "; _ErrorMessage$
+System 1
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
 
 '' The colour at k (0 = the middle, 1 = the edge) of palette pal$, its hue turned hue degrees.
