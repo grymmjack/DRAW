@@ -19,7 +19,8 @@
 ''   FX_PREVIEW%    TRUE in the dialog's preview (a crop of a big picture: do less, if you like)
 ''   FX_FG~&, FX_BG~&  DRAW's foreground and background colours
 '' and the routines in FX-KIT.BM: reading inputs, colours and blending, seeded noise
-'' (value, Perlin, fBm, turbulence, ridged, Worley), the shape's distances (FX_Distances:
+'' (value, Perlin, fBm, turbulence, ridged, Worley), ramps as tables (FX_RampLut / FX_RampAt),
+'' blend modes resolved once (FX_ModeId% / FX_BlendId~&), the shape's distances (FX_Distances:
 '' how far each pixel is from the edge of what is drawn), blur, soft lines and dots.
 '' Run by hand (no DRAW_INPUT) it works on a test picture and writes OUTPUT.PNG.
 
@@ -28,6 +29,8 @@ DIM SHARED OUTPUT$, IN_FILE$, SRC&, W&, H&, FX_PREVIEW%, FX_FG~&, FX_BG~&
 DIM SHARED FX_PERM(0 TO 2047) AS LONG ' the noise's shuffled table (FX_SetSeed)
 DIM SHARED FX_W2!, FX_WID&, FX_WX!, FX_WY! ' FX_Worley's second distance, the nearest point's id and place
 DIM SHARED FX_HASCLEAR% ' TRUE when the picture has a see-through pixel (else its border is the shape's edge)
+DIM SHARED FX_GRADOK% ' FX_Grad's cos / sin table made
+REDIM SHARED FX_GCOS(0) AS SINGLE, FX_GSIN(0) AS SINGLE
 ON ERROR GOTO FX_Failed ' an error ends the run with its message (DRAW shows it)
 OUTPUT$ = COMMAND$(1): IF OUTPUT$ = "" THEN OUTPUT$ = "OUTPUT.PNG"
 IN_FILE$ = ENVIRON$("DRAW_INPUT") ' the picture to work on (the layer, or the selection's box of it)

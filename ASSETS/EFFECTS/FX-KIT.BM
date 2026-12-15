@@ -190,39 +190,82 @@ FUNCTION FX_Ramp~& (t!, ramp$)
     FX_Ramp~& = FX_Mix~&(FX_Hex~&(a$), FX_Hex~&(b$), u!)
 END FUNCTION
 
+'' A ramp as a table of 256 colours, for a loop: FX_RampLut ramp$, lut() once, then
+'' FX_RampAt~&(t!, lut()) per pixel (FX_Ramp~& reads the string every call).
+SUB FX_RampLut (ramp$, lut() AS _UNSIGNED LONG)
+    DIM i&
+    REDIM lut(0 TO 255) AS _UNSIGNED LONG
+    FOR i& = 0 TO 255: lut(i&) = FX_Ramp~&(i& / 255, ramp$): NEXT i&
+END SUB
+
+FUNCTION FX_RampAt~& (t!, lut() AS _UNSIGNED LONG)
+    DIM k&
+    k& = CLNG(t! * 255)
+    IF k& < 0 THEN k& = 0 ELSE IF k& > 255 THEN k& = 255
+    FX_RampAt~& = lut(k&)
+END FUNCTION
+
+'' A colour as "#RRGGBBAA" (for a ramp of FG / BG, say).
+FUNCTION FX_HexOf$ (c~&)
+    FX_HexOf$ = "#" + RIGHT$("0" + HEX$(_RED32(c~&)), 2) + RIGHT$("0" + HEX$(_GREEN32(c~&)), 2) + RIGHT$("0" + HEX$(_BLUE32(c~&)), 2) + RIGHT$("0" + HEX$(_ALPHA32(c~&)), 2)
+END FUNCTION
+
 '' src put on dst by mode$, amt (0..1) of the way:
 ''   REPLACE  src;  OVER  src over dst;  BEHIND  dst over src (only where dst is clear);
 ''   INSIDE   src where dst is drawn (dst's alpha);  MULTIPLY / SCREEN / OVERLAY /
 ''   DIFFERENCE / ADD / SOFT LIGHT  the colours mixed, dst's alpha kept.
+'' In a loop, resolve the mode once: id% = FX_ModeId%(mode$), then FX_BlendId~&.
 FUNCTION FX_Blend~& (dst~&, src~&, mode$, amt!)
-    DIM r!, g!, b!, res~&, m$
-    m$ = UCASE$(mode$)
-    SELECT CASE m$
-        CASE "REPLACE": res~& = src~&
-        CASE "OVER": res~& = FX_Over~&(dst~&, src~&)
-        CASE "BEHIND": res~& = FX_Over~&(src~&, dst~&)
-        CASE "INSIDE": res~& = _RGBA32(_RED32(src~&), _GREEN32(src~&), _BLUE32(src~&), _ALPHA32(dst~&) * _ALPHA32(src~&) / 255)
-        CASE ELSE
-            r! = FX_Mode!(_RED32(dst~&), _RED32(src~&), m$)
-            g! = FX_Mode!(_GREEN32(dst~&), _GREEN32(src~&), m$)
-            b! = FX_Mode!(_BLUE32(dst~&), _BLUE32(src~&), m$)
-            res~& = FX_Mix~&(dst~&, _RGBA32(r!, g!, b!, _ALPHA32(dst~&)), _ALPHA32(src~&) / 255)
-            IF _ALPHA32(dst~&) = 0 THEN res~& = dst~& ' (a colour mode needs something under it)
-    END SELECT
-    FX_Blend~& = FX_Mix~&(dst~&, res~&, amt!)
+    FX_Blend~& = FX_BlendId~&(dst~&, src~&, FX_ModeId%(mode$), amt!)
 END FUNCTION
 
-FUNCTION FX_Mode! (d!, s!, m$)
+'' A blend mode's number: 1 REPLACE 2 OVER 3 BEHIND 4 INSIDE 5 MULTIPLY 6 SCREEN
+'' 7 OVERLAY 8 DIFFERENCE 9 ADD 10 SOFT LIGHT (anything else: REPLACE).
+FUNCTION FX_ModeId% (mode$)
+    DIM r%
+    SELECT CASE UCASE$(_TRIM$(mode$))
+        CASE "OVER": r% = 2
+        CASE "BEHIND": r% = 3
+        CASE "INSIDE": r% = 4
+        CASE "MULTIPLY": r% = 5
+        CASE "SCREEN": r% = 6
+        CASE "OVERLAY": r% = 7
+        CASE "DIFFERENCE": r% = 8
+        CASE "ADD": r% = 9
+        CASE "SOFT LIGHT": r% = 10
+        CASE ELSE: r% = 1
+    END SELECT
+    FX_ModeId% = r%
+END FUNCTION
+
+FUNCTION FX_BlendId~& (dst~&, src~&, id%, amt!)
+    DIM r!, g!, b!, res~&
+    SELECT CASE id%
+        CASE 2: res~& = FX_Over~&(dst~&, src~&)
+        CASE 3: res~& = FX_Over~&(src~&, dst~&)
+        CASE 4: res~& = _RGBA32(_RED32(src~&), _GREEN32(src~&), _BLUE32(src~&), _ALPHA32(dst~&) * _ALPHA32(src~&) / 255)
+        CASE 5 TO 10
+            r! = FX_Mode!(_RED32(dst~&), _RED32(src~&), id%)
+            g! = FX_Mode!(_GREEN32(dst~&), _GREEN32(src~&), id%)
+            b! = FX_Mode!(_BLUE32(dst~&), _BLUE32(src~&), id%)
+            res~& = FX_Mix~&(dst~&, _RGBA32(r!, g!, b!, _ALPHA32(dst~&)), _ALPHA32(src~&) / 255)
+            IF _ALPHA32(dst~&) = 0 THEN res~& = dst~& ' (a colour mode needs something under it)
+        CASE ELSE: res~& = src~&
+    END SELECT
+    FX_BlendId~& = FX_Mix~&(dst~&, res~&, amt!)
+END FUNCTION
+
+FUNCTION FX_Mode! (d!, s!, id%)
     DIM a!, b!
     a! = d! / 255: b! = s! / 255
-    SELECT CASE m$
-        CASE "MULTIPLY": FX_Mode! = a! * b! * 255
-        CASE "SCREEN": FX_Mode! = (1 - (1 - a!) * (1 - b!)) * 255
-        CASE "OVERLAY"
+    SELECT CASE id%
+        CASE 5: FX_Mode! = a! * b! * 255
+        CASE 6: FX_Mode! = (1 - (1 - a!) * (1 - b!)) * 255
+        CASE 7
             IF a! < 0.5 THEN FX_Mode! = 2 * a! * b! * 255 ELSE FX_Mode! = (1 - 2 * (1 - a!) * (1 - b!)) * 255
-        CASE "DIFFERENCE": FX_Mode! = ABS(a! - b!) * 255
-        CASE "ADD": FX_Mode! = FX_Clamp!(a! + b!, 0, 1) * 255
-        CASE "SOFT LIGHT": FX_Mode! = ((1 - 2 * b!) * a! * a! + 2 * b! * a!) * 255
+        CASE 8: FX_Mode! = ABS(a! - b!) * 255
+        CASE 9: FX_Mode! = FX_Clamp!(a! + b!, 0, 1) * 255
+        CASE 10: FX_Mode! = ((1 - 2 * b!) * a! * a! + 2 * b! * a!) * 255
         CASE ELSE: FX_Mode! = s!
     END SELECT
 END FUNCTION
@@ -285,10 +328,22 @@ FUNCTION FX_Perlin! (x!, y!)
     FX_Perlin! = FX_Clamp!(0.5 + (nx0! + (nx1! - nx0!) * v!) * 0.7071, 0, 1)
 END FUNCTION
 
+'' (the corner's gradient from FX_Hash(ix, iy, 1): its cos / sin from a table made on
+'' the first call - the same numbers, without a COS and a SIN per corner)
 FUNCTION FX_Grad! (ix&, iy&, dx!, dy!)
-    DIM a!
-    a! = FX_Hash!(ix&, iy&, 1) * 6.2831853
-    FX_Grad! = COS(a!) * dx! + SIN(a!) * dy!
+    DIM a&, b&, i&, t!
+    IF FX_GRADOK% = 0 THEN
+        REDIM FX_GCOS(0 TO 1048575) AS SINGLE, FX_GSIN(0 TO 1048575) AS SINGLE
+        FOR i& = 0 TO 1048575
+            t! = (i& / 1048576!) * 6.2831853
+            FX_GCOS(i&) = COS(t!): FX_GSIN(i&) = SIN(t!)
+        NEXT i&
+        FX_GRADOK% = -1
+    END IF
+    a& = FX_PERM((FX_PERM((FX_PERM(ix& AND 1023) + (iy& AND 1023)) AND 1023) + 1) AND 1023)
+    b& = FX_PERM((a& + (ix& \ 1024 AND 1023) * 7 + (iy& \ 1024 AND 1023) * 13 + 517) AND 1023)
+    i& = a& * 1024 + b&
+    FX_Grad! = FX_GCOS(i&) * dx! + FX_GSIN(i&) * dy!
 END FUNCTION
 
 '' Fractal noise: oct octaves of Perlin noise, each twice as fine and gain as strong. 0..1.

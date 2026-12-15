@@ -405,6 +405,10 @@ inputs after it.
 | `TEXT` | `["default text"]` | the text |
 | `FILE`, `FOLDER` | `[filter]` | a path |
 
+A choice may contain spaces: `SELECT FG/BG|TWO COLOURS|GRAY TWO COLOURS "LOOK"` makes three
+choices with TWO COLOURS picked. The default is read as the words after the last choice that
+name a choice (else the last word). Quoting also works: `SELECT "A|B C" "B C" "LABEL"`.
+
 The controls work like DRAW's own:
 
 | Do | On | It |
@@ -963,8 +967,8 @@ original in `FX_ORIG()`, and gives you DRAW's colours in `FX_FG~&` / `FX_BG~&`.
 | Inputs | `FX_In$`, `FX_Text$`, `FX_Num!`, `FX_On%`, `FX_Color~&` (`#RRGGBB`, `FG`, `BG`) |
 | Numbers | `FX_Clamp!`, `FX_Smooth!` (smoothstep), `FX_C255&`, `FX_Hex~&` |
 | Pixels | `FX_At~&` (the original, edges clamped), `FX_Sample~&` (smooth), `FX_Plot`, `FX_Put`, `FX_Dot`, `FX_LineAA` |
-| Colour | `FX_Mix~&`, `FX_Over~&`, `FX_Fade~&`, `FX_Lum!`, `FX_Shade~&`, `FX_Light~&`, `FX_Ramp~&` (a gradient through `"#hex #hex ..."`) |
-| Blending | `FX_Blend~&(under, over, mode$, amount)`: REPLACE, OVER, BEHIND, INSIDE, MULTIPLY, SCREEN, OVERLAY, DIFFERENCE, ADD, SOFT LIGHT |
+| Colour | `FX_Mix~&`, `FX_Over~&`, `FX_Fade~&`, `FX_Lum!`, `FX_Shade~&`, `FX_Light~&`, `FX_Ramp~&` (a gradient through `"#hex #hex ..."`; in a loop make a table once with `FX_RampLut` and read it with `FX_RampAt~&`), `FX_HexOf$` |
+| Blending | `FX_Blend~&(under, over, mode$, amount)`: REPLACE, OVER, BEHIND, INSIDE, MULTIPLY, SCREEN, OVERLAY, DIFFERENCE, ADD, SOFT LIGHT (in a loop: `id% = FX_ModeId%(mode$)` once, then `FX_BlendId~&`) |
 | Noise | `FX_SetSeed`, `FX_Rnd!`, `FX_Noise!`, `FX_Perlin!`, `FX_Fbm!`, `FX_Turb!`, `FX_Ridged!`, `FX_Worley!` |
 | Shape | `FX_Inside%`, `FX_Distances` (how far each pixel is from the shape's edge, inside and out), `FX_SDist!`, `FX_Normal` |
 | Blur | `FX_BlurMap` |
@@ -986,6 +990,12 @@ SYSTEM 0
 
 ### The shipped effects
 
+Each one also has factory presets (PRESET in the dialog). RENDER, SHAPE and TEXTURE replace the
+native effects of the same names, still in the EFFECTS menu marked (WIP). SHAPE effects work on
+what is drawn on the layer: their glows, smoke, icicles... go into its see-through part.
+RENDER and TEXTURE effects end with MODE (how the result is laid on the picture: REPLACE,
+OVER, BEHIND, INSIDE, MULTIPLY, SCREEN, ...) and AMOUNT.
+
 | Effect | What it does |
 |--------|--------------|
 | FILTER > BLUR | A smooth box blur: radius, smoothness (passes), edges (clamp, wrap, clear), blur transparency too. |
@@ -993,6 +1003,35 @@ SYSTEM 0
 | FILTER > HALFTONE | A print screen of dots, squares or lines: cell size, angle, ink and paper colours. |
 | FILTER > POSTERIZE | Fewer levels per channel, with an optional ordered dither and grayscale. |
 | RENDER > CLOUDS | Soft fractal clouds between two colours (FG / BG, or SKY, SUNSET, SMOKE, GRAY...), smooth or TURBULENT, laid on the picture by MODE. Its preset DIFFERENCE CLOUDS is the classic. |
+| RENDER > GRID | A grid laid on the picture: square, dots, crosses, isometric, triangles, hex; graph paper, blueprint, synthwave; perspective floor, glow, fade. |
+| RENDER > LENS-FLARE | A camera lens flare: lens kinds (50MM, 35MM, 105MM, zoom, anamorphic, starburst), the light's place, rays, ghosts, tint. |
+| RENDER > SKY | A sky by time of day (day, morning, sunset, dusk, night, space, overcast, alien): clouds, sun, stars, haze. |
+| RENDER > TERRAIN | A lit fractal landscape map: earth, atlas, desert, arctic, volcanic, alien or a height map; sea level, mountains, islands, contours. |
+| SHAPE > BACKLIGHT | Light rays streaming out from behind what is drawn: ray length, count and contrast, halo, the light's place, rim light, silhouette. |
+| SHAPE > CORONA | Wispy streamers growing out of the shape's edge (solar flare, eclipse, plasma), with an optional gap and inner glow. |
+| SHAPE > CUTOUT | The shape becomes a hole: an inner shadow from a light angle, a floor (picture, darker, a colour, clear), a lit lip. |
+| SHAPE > DRIP | Paint, slime, honey... running down from the shape's lower edges, ending in drops, with a wet gloss. |
+| SHAPE > ELECTRIFY | Forked electric bolts and crackle around the edge, with a glow (electric, violet, toxic, fire, gold...). |
+| SHAPE > FIRE | Flames rising from the shape: height, tongue size, turbulence, wind, flames up the sides, glow, a scorched top. |
+| SHAPE > GLASS | The shape as bevelled glass: it bends what is drawn, a tint (clear, aqua, ruby, amber...), shine, flaws, streaks. |
+| SHAPE > ICICLES | Tapered icicles hanging from the downward edges, on a coat of ice. |
+| SHAPE > MOTION-TRAIL | A smear or ghost copies trailing behind the shape in any direction, fading, with speed streaks. |
+| SHAPE > RUST | Crusty rust patches, rust creeping in from the edges, pits and rain stains (or verdigris, tarnish). |
+| SHAPE > SMOKE | Smoke curling up from the shape (or every edge): plumes, curl, wisps, wind; smoke, soot, steam, toxic. |
+| SHAPE > SNOW | Lumpy snow settled on the shape's tops, sliding off steep sides, with shading, sparkle and falling flakes. |
+| SHAPE > WATER-DROPS | Water drops beaded on the shape (or everywhere) that refract what is under them, with rims, glints, shadows. |
+| TEXTURE > ANIMAL-FUR | Fur from strands: length, density, direction, curl; coats (tabby, tiger, leopard...) and markings; on a shape its edges go fuzzy. |
+| TEXTURE > BRICK-WALL | Bricks in six colours and six bonds (running, stack, Flemish, English, herringbone, basketweave), mortar, wear, relief. |
+| TEXTURE > BRUSHED-METAL | Brushed steel, aluminium, gold... - linear, circular, radial or engine-turned swirls, with sheen and scratches. |
+| TEXTURE > DIAMOND-PLATE | Tread plate in steel, aluminium, chrome, brass..., with bumps, brushing, grime and light. |
+| TEXTURE > LIGHTNING | Lightning bolts from one point to another, with forks, glow and an optional darkened sky. |
+| TEXTURE > MARBLE | Veined marble in eight stones (Carrara, Calacatta gold, Nero Marquina, verde...), cloudy, optionally in tiles. |
+| TEXTURE > REPTILE-SKIN | Lit scales: lizard, gecko, snake, crocodile, with blotches and gloss. |
+| TEXTURE > RIPPLES | Rings, rain, waves or a pond: bends the picture (DISPLACE), or lays a lit water surface on it. |
+| TEXTURE > STONE-WALL | Rubble, cobbles, flagstones, dry stone, ashlar or brick, lit as relief, in eight stones. |
+| TEXTURE > TEXTURE-NOISE | Film grain, colour noise, paper, canvas, stucco, speckle, brushed - added to the picture or blended on it. |
+| TEXTURE > WEAVE | Plain, basket, twill or herringbone weave in straw, wicker, linen, denim, tartan, or the picture's own colours. |
+| TEXTURE > WOOD | Wood grain in nine species: flat, quarter or end-grain cut, rings, fibres, knots, planks. |
 
 ### Where effects and presets live
 

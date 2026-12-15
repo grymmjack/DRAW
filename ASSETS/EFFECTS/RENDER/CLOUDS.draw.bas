@@ -18,7 +18,8 @@
 '$UX:INPUT AMOUNT RANGE 0 100 100 1 "AMOUNT"
 '$INCLUDE:'../FX-KIT.BI'
 
-DIM sc!, oct%, gain!, con!, turb%, ramp$, mode$, amt!, x&, y&, i&, t!, c~&, cols$
+DIM sc!, oct%, gain!, con!, turb%, ramp$, modeId%, amt!, x&, y&, i&, t!, cols$
+REDIM lut(0) AS _UNSIGNED LONG
 sc! = _MAX(1, FX_Num!("SCALE", 60))
 oct% = FX_Num!("DETAIL", 5)
 gain! = FX_Num!("ROUGH", 50) / 100
@@ -32,9 +33,10 @@ SELECT CASE cols$
     CASE "SKY": ramp$ = "#2A5CB8 #5E8FDA #A9C8F0 #FFFFFF"
     CASE "SUNSET": ramp$ = "#2A1640 #9C3060 #F07848 #FFD890"
     CASE "SMOKE": ramp$ = "#30303000 #60606080 #B0B0B0E0 #F0F0F0"
-    CASE ELSE: ramp$ = FX_RampOf$(FX_BG~&) + " " + FX_RampOf$(FX_FG~&)
+    CASE ELSE: ramp$ = FX_HexOf$(FX_BG~&) + " " + FX_HexOf$(FX_FG~&)
 END SELECT
-mode$ = FX_In$("MODE", "REPLACE")
+FX_RampLut ramp$, lut()
+modeId% = FX_ModeId%(FX_In$("MODE", "REPLACE"))
 amt! = FX_Num!("AMOUNT", 100) / 100
 
 FOR y& = 0 TO H& - 1
@@ -42,15 +44,9 @@ FOR y& = 0 TO H& - 1
         i& = y& * W& + x&
         IF turb% THEN t! = FX_Turb!(x& / sc!, y& / sc!, oct%, gain!) ELSE t! = FX_Fbm!(x& / sc!, y& / sc!, oct%, gain!)
         t! = FX_Clamp!(0.5 + (t! - 0.5) * con!, 0, 1)
-        c~& = FX_Ramp~&(t!, ramp$)
-        PX(i&) = FX_Blend~&(PX(i&), c~&, mode$, amt!)
+        PX(i&) = FX_BlendId~&(PX(i&), FX_RampAt~&(t!, lut()), modeId%, amt!)
     NEXT x&
 NEXT y&
 FX_Done
-
-'' A colour as "#RRGGBBAA" (for a ramp).
-FUNCTION FX_RampOf$ (c~&)
-    FX_RampOf$ = "#" + RIGHT$("0" + HEX$(_RED32(c~&)), 2) + RIGHT$("0" + HEX$(_GREEN32(c~&)), 2) + RIGHT$("0" + HEX$(_BLUE32(c~&)), 2) + RIGHT$("0" + HEX$(_ALPHA32(c~&)), 2)
-END FUNCTION
 
 '$INCLUDE:'../FX-KIT.BM'

@@ -8,7 +8,8 @@
 
 An EFFECT ('$DRAW:EFFECT, ASSETS/EFFECTS) works the same way: its presets go to
 ASSETS/PRESETS/EFFECTS/<ID> (DRAW seeds <data>/EFFECTS/PRESETS/<ID> from there), ID = its form
-id, else its file name (CLOUDS.draw.bas -> CLOUDS). render runs it on its own test picture,
+id, else its file name (CLOUDS.draw.bas -> CLOUDS). Its spec is preset-spec/EFFECTS/<ID>.txt
+(an effect may share a name with a code layer: WEAVE, GRID), named EFFECTS/<ID> on the command line. render runs it on its own test picture,
 or on the spec's  INPUT path/to/picture.png  (from the repo root).
 
 A spec is DEV/code-layers/preset-spec/<ID>.txt (ID = the form id, the presets folder DRAW
@@ -123,15 +124,23 @@ def form_defaults(src):
 
 
 def specs(args):
-    ids = args or sorted(f[:-4] for f in os.listdir(SPEC_DIR) if f.endswith('.txt'))
-    return ids
+    if args:
+        return args
+    fx = os.path.join(SPEC_DIR, 'EFFECTS')
+    return sorted(f[:-4] for f in os.listdir(SPEC_DIR) if f.endswith('.txt')) + \
+        (sorted('EFFECTS/' + f[:-4] for f in os.listdir(fx) if f.endswith('.txt')) if os.path.isdir(fx) else [])
+
+
+def base(sid):
+    """The form id of spec SID (EFFECTS/WEAVE -> WEAVE)."""
+    return sid.split('/')[-1]
 
 
 def expected(sid):
     """The files build writes for spec SID: {file name: text}."""
     src, _, presets = read_spec(sid)
     fid, dflt = form_defaults(src)
-    if fid != sid:
+    if fid != base(sid):
         sys.exit(f'{sid}.txt: the form id of {src} is {fid}')
     keys = [k for k, _ in dflt]
     files = {}
@@ -139,7 +148,7 @@ def expected(sid):
         bad = [k for k in vals if k not in keys]
         if bad:
             sys.exit(f'{sid} / {name}: no such value {bad} (the form has {keys})')
-        t = f'; DRAW factory preset - {sid}: {name}' + (f' - {note}' if note else '') + '\n'
+        t = f'; DRAW factory preset - {base(sid)}: {name}' + (f' - {note}' if note else '') + '\n'
         for k, v in dflt:
             t += f'{k}={vals.get(k, v)}\n'
         files[name + '.uxp'] = t
@@ -149,7 +158,7 @@ def expected(sid):
 def build(ids):
     for sid in specs(ids):
         files = expected(sid)
-        d = os.path.join(out_dir(read_spec(sid)[0]), sid)
+        d = os.path.join(out_dir(read_spec(sid)[0]), base(sid))
         os.makedirs(d, exist_ok=True)
         for old in os.listdir(d):
             if old.endswith('.uxp'):
@@ -165,7 +174,7 @@ def check(ids):
     bad = 0
     for sid in specs(ids):
         want = expected(sid)
-        d = os.path.join(out_dir(read_spec(sid)[0]), sid)
+        d = os.path.join(out_dir(read_spec(sid)[0]), base(sid))
         have = {f: open(os.path.join(d, f)).read() for f in os.listdir(d) if f.endswith('.uxp')} if os.path.isdir(d) else {}
         diff = sorted(f for f in set(want) | set(have) if want.get(f) != have.get(f))
         if diff:
@@ -174,7 +183,10 @@ def check(ids):
         else:
             print(f'{sid}: {len(want)} presets, up to date')
     if not ids:
-        orphans = sorted((set(os.listdir(OUT_DIR)) | set(os.listdir(FX_OUT_DIR) if os.path.isdir(FX_OUT_DIR) else [])) - set(specs([])))
+        all_ids = specs([])
+        orphans = sorted(set(os.listdir(OUT_DIR)) - {i for i in all_ids if '/' not in i})
+        if os.path.isdir(FX_OUT_DIR):
+            orphans += sorted('EFFECTS/' + o for o in set(os.listdir(FX_OUT_DIR)) - {base(i) for i in all_ids if '/' in i})
         for o in orphans:
             bad += 1
             print(f'{o}: a presets folder with no spec in preset-spec/')
@@ -238,6 +250,7 @@ def render(ids):
             else:
                 print(f'  {name}: no picture')
         sheet = os.path.join(WORK, sid + '-sheet.png')
+        os.makedirs(os.path.dirname(sheet), exist_ok=True)
         subprocess.run(['montage', '-background', '#202020', '-fill', 'white', '-font', FONT, '-pointsize', '11',
                         *tiles, '-geometry', '+4+4', '-tile', '4x', sheet], check=True)
         print(f'{sid}: {len(presets)} presets -> {sheet}')

@@ -127,14 +127,19 @@ dialog `GUI/CODE-EFFECT` - see "Effects" below. Keep the runner generic: source 
 - **An effect** = a `.draw.bas` with `'$DRAW:EFFECT` (`CODEL_DIRECTIVES.isEffect`;
   `CODEL_fx_problems%`: name, the directive, an `OUTPUT$` - else "is not an effect",
   `CODEL_BAD_EFFECT`). Shipped: `ASSETS/EFFECTS/<FOLDER>/` (FILTER: BLUR, DITHER,
-  HALFTONE, POSTERIZE; RENDER, SHAPE, TEXTURE: the WIP replacements - each makes a test
-  picture when run by hand); the user's: `<data>/EFFECTS/` (seeded with a `DRAW-LAYER.BM`
+  HALFTONE, POSTERIZE; RENDER 5, SHAPE 13, TEXTURE 12: code versions of the native (WIP)
+  effects, which stay in the menu - each makes a test picture when run by hand; factory
+  presets ASSETS/PRESETS/EFFECTS/<ID> from DEV/code-layers/preset-spec/EFFECTS/<ID>.txt
+  (`presets.py build EFFECTS/<ID>`: effect ids may equal code-layer ids - WEAVE, GRID)); the user's: `<data>/EFFECTS/` (seeded with a `DRAW-LAYER.BM`
   copy, and `FX-KIT.BI/.BM` kept equal to the shipped ones by `CFX_keep_copy`); NEW copies
   `ASSETS/CODE/NEW-EFFECT.draw.bas` there.
 - **The kit** `ASSETS/EFFECTS/FX-KIT.BI` (top: `$CONSOLE:ONLY`, ON ERROR, INPUT -> `PX()` +
   `FX_ORIG()`, `W&` / `H&`, `FX_FG~&` / `FX_BG~&` from `DRAW_DO_FG/BG`, a test picture by
   hand, `GOTO FX_Start`) + `FX-KIT.BM` (inputs, colour / blend modes, seeded noise, EDT
-  distances, blur, AA drawing; `FX_Done` saves + `SYSTEM 0`). Effects include `'../FX-KIT.BI'`.
+  distances, blur, AA drawing; `FX_Done` saves + `SYSTEM 0`). Per-pixel speed: `FX_RampLut` /
+  `FX_RampAt~&`, `FX_ModeId%` / `FX_BlendId~&`; `FX_Grad` reads a 1M cos / sin table made on
+  its first call (the same numbers as COS / SIN of FX_Hash). Budget: 640x480 in ~1.5 s
+  (the dialog previews every change). Effects include `'../FX-KIT.BI'`.
   The compile cache key is `CLAY_build_hash$` = source + every `'$INCLUDE` it reaches
   (`CODEL_includes$`, 4 deep), so editing the kit rebuilds its effects.
   QB64 programs chdir to their own folder: run one by hand with an absolute output path.
@@ -173,7 +178,8 @@ dialog `GUI/CODE-EFFECT` - see "Effects" below. Keep the runner generic: source 
   values last used (also kept in `CFX_LAST_VALS` for the session).
 - **QA**: `QA/tests/code-effect.sh` (scratch data dir with QAFILL + a BROKEN effect),
   `code-effect-menu.sh` (one effect alone through the palette, MY EFFECTS, the kit copy,
-  CLOUDS applied); the dialog writes `<DOCK_DUMP>.codefx`: `CFX 1 cur NAME n hasfx`,
+  CLOUDS applied), `code-effects-shipped.sh` (every shipped effect compiled 4 at a time + run
+  on a test picture, its form id + factory presets, WOOD / GLASS applied in DRAW); the dialog writes `<DOCK_DUMP>.codefx`: `CFX 1 cur NAME n hasfx`,
   `CFXG alone group`, `CFXJ job okWait
   pvOut pvFull`, `CFXS status`, `CFXP preset count`, `CFXV NAME=val`, `CFXB ID x y w h`
   (viewport px = `(ctx.x + x) * ctx.fs / displayScale`, as `NEWIMG_qa_ctl$`); `CFX 0` when shut.
