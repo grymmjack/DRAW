@@ -13,6 +13,13 @@ uses: <data>/CODE-LAYERS/PRESETS/<ID>, seeded from ASSETS by LAYER PROPERTIES):
     NEON TUNNEL : SHAPE=SQUARE RINGS=30 PALETTE=NEON   ; a note for the file's first line
     OLD TOWN    : STYLE="OLD TOWN" TIME=NIGHT
 
+Shared values (themes): DEFINE a name, use it as @NAME in a preset (values after it win);
+INCLUDE reads another file of DEFINEs from preset-spec/ (call it .inc: only .txt are specs):
+
+    INCLUDE UI-THEMES.inc
+    DEFINE WIN95 : LOOK=BEVEL FACE=#C0C0C0 INK=#000000
+    WIN95 CANCEL : @WIN95 LABEL=CANCEL
+
 Each preset holds EVERY value of the form (the defaults, with the spec's changed), in the order
 DRAW keeps them - LAYER PROPERTIES finds "the preset the values are now" by comparing lines.
 A value is written as the form holds it (a textarea's line breaks as \\n).
@@ -31,30 +38,51 @@ FONT = subprocess.run(['fc-match', '-f', '%{file}', 'DejaVu Sans'], capture_outp
 
 
 def read_spec(sid):
-    src, size, presets = None, None, []
-    for n, ln in enumerate(open(os.path.join(SPEC_DIR, sid + '.txt')), 1):
-        ln = ln.rstrip('\n')
-        if not ln.strip() or ln.lstrip().startswith('#'):
-            continue
-        if ln.startswith('SOURCE '):
-            src = os.path.join(ROOT, ln[7:].strip())
-        elif ln.startswith('SIZE '):
-            size = tuple(int(x) for x in ln[5:].split())
-        else:
-            note = ''
-            if ' ; ' in ln:
-                ln, note = ln.split(' ; ', 1)
-            name, _, rest = ln.partition(':')
-            name = name.strip()
-            if not name or not _:
-                sys.exit(f'{sid}.txt:{n}: want NAME : KEY=VALUE ...')
-            vals = {}
-            for tok in shlex.split(rest):
-                k, eq, v = tok.partition('=')
-                if not eq:
-                    sys.exit(f'{sid}.txt:{n}: {tok!r} is not KEY=VALUE')
-                vals[k.upper()] = v
-            presets.append((name, vals, note.strip()))
+    src, size, presets, defs = None, None, [], {}
+
+    def values(rest, where):
+        vals = {}
+        for tok in shlex.split(rest):
+            if tok.startswith('@'):
+                if tok[1:].upper() not in defs:
+                    sys.exit(f'{where}: no DEFINE {tok[1:]}')
+                vals.update(defs[tok[1:].upper()])
+                continue
+            k, eq, v = tok.partition('=')
+            if not eq:
+                sys.exit(f'{where}: {tok!r} is not KEY=VALUE')
+            vals[k.upper()] = v
+        return vals
+
+    def read(fn):
+        nonlocal src, size
+        for n, ln in enumerate(open(os.path.join(SPEC_DIR, fn)), 1):
+            ln = ln.rstrip('\n')
+            where = f'{fn}:{n}'
+            if not ln.strip() or ln.lstrip().startswith('#'):
+                continue
+            if ln.startswith('SOURCE '):
+                src = os.path.join(ROOT, ln[7:].strip())
+            elif ln.startswith('SIZE '):
+                size = tuple(int(x) for x in ln[5:].split())
+            elif ln.startswith('INCLUDE '):
+                read(ln[8:].strip())
+            elif ln.startswith('DEFINE '):
+                name, _, rest = ln[7:].partition(':')
+                if ' ; ' in rest:
+                    rest = rest.split(' ; ', 1)[0]
+                defs[name.strip().upper()] = values(rest, where)
+            else:
+                note = ''
+                if ' ; ' in ln:
+                    ln, note = ln.split(' ; ', 1)
+                name, _, rest = ln.partition(':')
+                name = name.strip()
+                if not name or not _:
+                    sys.exit(f'{where}: want NAME : KEY=VALUE ...')
+                presets.append((name, values(rest, where), note.strip()))
+
+    read(sid + '.txt')
     if not src:
         sys.exit(f'{sid}.txt: no SOURCE line')
     return src, size, presets
