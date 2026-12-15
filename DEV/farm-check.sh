@@ -153,6 +153,8 @@ REMOTE
         tar czf - -C "$HOME/git/qa-harness" --exclude=results --exclude=.git . | "${SSH[@]}" thinkpad 'tar -xzf - -C C:/qa-runner/qa-harness' || return 1
         "${SSH[@]}" thinkpad '"C:\Program Files\Git\bin\bash.exe" -s' <<REMOTE 2>&1 | tr -d '\r' | grep -v 'already awake'
 set -u
+# qa-io.exe from its source when the harness brought a newer one (the copy above does not build it)
+[ /c/qa-runner/qa-harness/drivers/windows/qa-io.cs -nt /c/qa-runner/bin/qa-io.exe ] && bash /c/qa-runner/qa-harness/drivers/windows/setup.sh >/dev/null 2>&1
 cd /c/qa-runner/DRAW || exit 1
 git fetch -q origin && git checkout -q --detach "$ref" && git submodule update -q --init --recursive --force || { echo "sync failed"; exit 1; }
 cp "\$(cygpath -u '${dir}')-fstest/DRAW.exe" DRAW.exe || exit 1
