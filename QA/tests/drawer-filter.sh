@@ -16,7 +16,7 @@ source "$DRAW_ROOT/QA/dock-lib.sh"
 df_read() {
     read -r _ DF_MASK DF_N DF_OPEN DF_SETS DF_CUR DF_COUNT _ <<< "$(grep '^DRAWERF ' "$DK_DUMP")"
     DF_FIRST="$(grep '^DRAWERF ' "$DK_DUMP" | sed 's/.*|//' | xargs)"
-    read -r _ FM_X FM_W FM_YANY FM_YFGBG FM_SX FM_SW FM_YSET2 FM_Y FM_SY FM_TOP FM_ROWS FM_YUP FM_YDN <<< "$(grep '^DRAWERFM ' "$DK_DUMP")"
+    read -r _ FM_X FM_W FM_YANY FM_YFGBG FM_SX FM_SW FM_YSET2 FM_Y FM_SY FM_TOP FM_ROWS FM_YUP FM_YDN _ <<< "$(grep '^DRAWERFM ' "$DK_DUMP")"
 }
 dl_read() { read -r _ DL_COLS _ _ _ _ _ DL_CX DL_CY DL_BW DL_BH _ <<< "$(grep '^DRAWERL ' "$DK_DUMP")"; }
 expect() { if [[ "$2" == "$3" ]]; then pass "$1 = $3"; else fail "$1 = '$2', want '$3'"; fi; }

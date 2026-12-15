@@ -9,14 +9,14 @@
 #   1. "Panel Scale Settings" (command palette) opens Settings on PANELS with the
 #      section in view; the run pins LAYER_PANEL_SCALE=3, so the panels differ: SET ALL
 #      shows MIXED
-#   2. SET ALL > 2: every one of the 25 panels' Scale is 2 x its Auto / the UI Scale (Rick:
+#   2. SET ALL > 2: every panel' Scale is 2 x its Auto / the UI Scale (Rick:
 #      "the toolbox and the preview and the browser and all those that are different than
 #      the universal scale for auto mode should still be honored"): Layers 2, the Toolbox
 #      (Auto = the display scale x the toolbar scale) more; the box shows 2
-#   3. SET ALL > AUTO: all 25 at Auto (0); > 2 again
-#   4. OK, Settings opened again: all 25 at 2 (the real config took them)
+#   3. SET ALL > AUTO: all at Auto (0); > 2 again
+#   4. OK, Settings opened again: all at 2 (the real config took them)
 #
-# Dump: <dump>.settings line SETPS <box x> <box y> <box w> <box h> <item h> <mixed> <sel> <25 scales> / <UI Scale> <25 Autos>
+# Dump: <dump>.settings line SETPS <box x> <box y> <box w> <box h> <item h> <mixed> <sel> <a scale per panel> / <UI Scale> <an Auto per panel> (25 panels then, 27 now)
 # (box in window px).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE LAYER_PANEL_SCALE=3
 # =============================================================================
@@ -49,9 +49,10 @@ pa_pick() { # ITEM_INDEX: open SET ALL, click that list row
     click $(( PS_X + 20 )) $(( PS_Y + PS_H + 1 + $1 * PS_IH + PS_IH / 2 )); wait_for 0.6 "picked"
     pa_settings
 }
-pa_all() { # VALUE: is every one of the 25 what SET ALL VALUE gives it?
+pa_all() { # VALUE: is every panel what SET ALL VALUE gives it? (25 when written; each new
+    # dock panel adds one - 26 with code layers, 27 with LAYER PROPERTIES: count the dump's)
     local i
-    (( ${#PS_V[@]} == 25 && ${#PS_A[@]} == 25 )) || return 1
+    (( ${#PS_V[@]} >= 25 && ${#PS_V[@]} == ${#PS_A[@]} )) || return 1
     for i in "${!PS_V[@]}"; do [[ "${PS_V[$i]}" == "$(pa_want "$i" "$1")" ]] || return 1; done
 }
 
@@ -75,7 +76,7 @@ else
     # --- 2. SET ALL > 2 (list: MIXED AUTO 1 1.5 2 ..) --------------------------------------------
     pa_pick 4
     screenshot "panel-scale-set-all-2"
-    pa_all 2 && (( PS_MIXED == 0 && PS_SEL == 3 )) && pass "SET ALL > 2: all 25 panels set (2 x their Auto / the UI Scale), the box shows 2" || fail "after SET ALL 2: mixed '$PS_MIXED' sel '$PS_SEL' [${PS_V[*]}] autos [${PS_A[*]}] / $PS_BASE"
+    pa_all 2 && (( PS_MIXED == 0 && PS_SEL == 3 )) && pass "SET ALL > 2: all ${#PS_V[@]} panels set (2 x their Auto / the UI Scale), the box shows 2" || fail "after SET ALL 2: mixed '$PS_MIXED' sel '$PS_SEL' [${PS_V[*]}] autos [${PS_A[*]}] / $PS_BASE"
     info "UI Scale $PS_BASE; Autos [${PS_A[*]}]; SET ALL 2 gave [${PS_V[*]}]"
     [[ "${PS_V[11]}" == 2 ]] && pass "Layers (Auto = the UI Scale): 2" || fail "Layers '${PS_V[11]}' (Auto ${PS_A[11]}, UI Scale $PS_BASE)"
     if [[ "${PS_A[8]}" != "$PS_BASE" ]]; then
@@ -86,7 +87,7 @@ else
 
     # --- 3. SET ALL > AUTO (no MIXED row now: AUTO 1 1.5 ..), then 2 again ---------------------
     pa_pick 0
-    pa_all 0 && (( PS_SEL == 0 && PS_MIXED == 0 )) && pass "SET ALL > AUTO: all 25 at Auto (0)" || fail "after SET ALL AUTO: mixed '$PS_MIXED' sel '$PS_SEL' [${PS_V[*]}]"
+    pa_all 0 && (( PS_SEL == 0 && PS_MIXED == 0 )) && pass "SET ALL > AUTO: all ${#PS_V[@]} at Auto (0)" || fail "after SET ALL AUTO: mixed '$PS_MIXED' sel '$PS_SEL' [${PS_V[*]}]"
     pa_pick 3
     pa_all 2 && (( PS_SEL == 3 )) && pass "SET ALL > 2 again" || fail "after SET ALL 2 (again): sel '$PS_SEL' [${PS_V[*]}]"
 
@@ -99,7 +100,7 @@ else
     pa_cmd "panel scale settings"
     pa_settings
     # (the Autos move with that scale change, so compare with what was set, not pa_all)
-    [[ "${PS_V[*]}" == "$PS_SET" ]] && pass "OK, Settings opened again: the 25 scales SET ALL 2 gave are kept (the config took them)" || fail "reopened: [${PS_V[*]}] (set [$PS_SET])"
+    [[ "${PS_V[*]}" == "$PS_SET" ]] && pass "OK, Settings opened again: the ${#PS_V[@]} scales SET ALL 2 gave are kept (the config took them)" || fail "reopened: [${PS_V[*]}] (set [$PS_SET])"
     key Escape; wait_for 1.0 "close"
 fi
 assert_no_crash

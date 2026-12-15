@@ -19,7 +19,7 @@ source "$DRAW_ROOT/QA/dock-lib.sh"
 pe_read() {
     read -r _ PE_ON PE_SLOT PE_FG PE_BG PE_W PE_H PE_TILE PC_LBL PC_INKS PC_AUTO PC_TILE PC_DONE PC_CANCEL <<< "$(grep -m1 '^PATED ' "$DK_DUMP")"
     PE_ROLES="$(grep -m1 '^DRAWERPR' "$DK_DUMP" | sed 's/^DRAWERPR//')"
-    read -r _ _ _ _ _ _ _ _ _ _ _ _ _ _ FM_YEDIT FM_YDONE FM_YCANCEL <<< "$(grep -m1 '^DRAWERFM ' "$DK_DUMP")"
+    read -r _ _ _ _ _ _ _ _ _ _ _ _ _ _ FM_YEDIT FM_YDONE FM_YCANCEL _ <<< "$(grep -m1 '^DRAWERFM ' "$DK_DUMP")"
     read -r _ FM_X _ <<< "$(grep -m1 '^DRAWERFM ' "$DK_DUMP")"
 }
 pe_s() { echo "PATED on $PE_ON slot $PE_SLOT ink $PE_FG/$PE_BG page ${PE_W}x$PE_H tile $PE_TILE | roles:$PE_ROLES"; }
