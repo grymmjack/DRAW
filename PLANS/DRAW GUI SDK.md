@@ -1050,10 +1050,14 @@ and, in DRAW, QA scripts on Xvfb.
 
 ## 16. Open questions
 
-1. **`$CONSOLE:ONLY` vs a standalone form**: code layers are `$CONSOLE:ONLY` (no window),
-   but a standalone run that shows a form needs one. Options: the template uses `$CONSOLE`
-   + `_SCREENHIDE` inside DRAW; or the form is shown by a tiny helper program; or standalone
-   forms are text-mode. To settle in M4.
+1. ~~**`$CONSOLE:ONLY` vs a standalone form**~~ - DECIDED in M4-3 (2026-12-15): opt-in per
+   program. A layer that wants its form on its own uses `$CONSOLE` + `$SCREENHIDE`, includes
+   the UX library and `ASSETS/CODE/DRAW-LAYER-FORM.BI/BM`; run with no arguments it opens a
+   window (picture + form, values as `DRAW_<NAME>` env so `DRAW_IN$` / `DRAW_NUM#` are
+   unchanged), run by DRAW / with an output file it draws once, window hidden. The template
+   stays `$CONSOLE:ONLY` (no display needed, a fast link). A helper program was dropped: it
+   would need the UX library on the user's machine just the same. Sample `MOIRE.draw.bas`,
+   QA `code-layer-standalone.sh`.
 2. **Name clashes**: should form values share the `DRAW_<NAME>` namespace (refusing built-in
    names - the plan's choice) or get their own (`DRAW_IN_<NAME>`)?
 3. ~~Margin collapsing~~ / 4. ~~HTML strictness~~ - RmlUi decides layout; `UX-CONVERT` reads

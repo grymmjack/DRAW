@@ -83,6 +83,7 @@ It becomes a code layer in the open picture.
 | `WEAVE.draw.bas` | Woven cloth: warp and weft stripes in plain, twill, basket or satin - a tartan in a few stripes - rotated, shaded, fuzzy. Its form: WARP / WEFT / WEAVE **tabs**, colour fields, a segmented weave, a progress bar. | when saved |
 | `GRID.draw.bas` | A grid of any kind: square, graph paper, dots, brick, log paper, isometric (true or pixel 2:1), triangle, hex, polar, and a synthwave **perspective** floor (with a ceiling for a tunnel). Key SHIFT Y over the frames and the floor rolls. Its form: a **grouped KIND list**, controls that show only for their kind (`show-if`), colour fields. | when saved |
 | `VAPORWAVE.draw.bas` | A 1980s synthwave scene: a sunset or night sky with stars, a sun cut by bands, wireframe or solid mountains, palms, a glowing grid floor (grid, rays, rows or dots), **chrome lettering** and scanlines. Key SCROLL from 0 to the CELL size and the floor rolls. Its form: SKY / LAND / FLOOR / FX **tabs**, dropdowns, colour fields, a text field. | when saved |
+| `MOIRE.draw.bas` | Two sets of rings, stripes or squares laid over each other: a moire where they cross. It also **runs on its own with its form**: build it and run it with no arguments, and a window shows the picture beside the same form (see [On its own, with its form](#on-its-own-with-its-form)). **Inputs**: SHAPE, SPACING, SPREAD, TURN, INK, PAPER, SOFT EDGES. Opens at 320 x 200. | when saved |
 | `CLOCK.draw.bas` | An analog clock showing the time now, on a transparent layer. | `EVERY 5` seconds |
 | `DRAW-VARS.draw.bas` | Prints every value DRAW gives a program (canvas size, grid, colours, layer state...). Run it to see what your own programs can read. Opens at 640 x 400. | when saved |
 
@@ -509,6 +510,31 @@ Expressions are BASIC: `= <> AND OR NOT`, `'text'`, `IIF`, `LCASE`, `MIN`, `MAX`
 friends. The file opens in a web browser too.
 
 ---
+
+### On its own, with its form
+
+A code layer runs in DRAW with its form in LAYER PROPERTIES. With `DRAW-LAYER-FORM.BI` /
+`.BM` (in `ASSETS/CODE`, copies beside `MOIRE.draw.bas`) the same program shows the same
+form **outside DRAW**: run it with no arguments and a window opens with the picture on the
+left and the form on the right; every change draws it again. ESC (or the window's close
+button) quits, CTRL+S saves the picture as `OUTPUT.PNG`. Run with an output file
+(`./MOIRE.draw out.png 640 400`) it draws once and opens nothing - what DRAW does.
+
+The form comes from the source beside the program (`MOIRE.draw` reads `MOIRE.draw.bas`; set
+`DRAW_FORM_SOURCE` to name another), its size from `'$DRAW:SIZE`. Each value reaches the
+program as `DRAW_<NAME>`, exactly as in DRAW, so `DRAW_IN$` / `DRAW_NUM#` need no change.
+
+What the program needs (see `MOIRE.draw.bas`):
+
+| Line | Why |
+|------|-----|
+| `$CONSOLE` and `$SCREENHIDE` (not `$CONSOLE:ONLY`) | A window it can show. In DRAW it stays hidden - but DRAW then needs a display to run the layer (a plain `$CONSOLE:ONLY` layer does not) |
+| `'$INCLUDE:'.../QB64_GJ_LIB/UX/UX.BI'` + `'$INCLUDE:'DRAW-LAYER-FORM.BI'` at the top | The UX library (in DRAW's source, `includes/QB64_GJ_LIB/UX`; set the path to your copy) and the form's state |
+| `IF DRAW_FORM_standalone%(DO_CW&, DO_CH&) THEN ... DO: IF DRAW_FORM_frame%(img&) THEN MyDraw img&: LOOP UNTIL DRAW_FORM_done%` | Run by hand: the window; `DRAW_FORM_frame%` is TRUE when the values changed |
+| `DRAW-LAYER.BM`, `DRAW-LAYER-FORM.BM`, then `UX.BM` + `UX-HOST-DEFAULT.BM` at the end | The functions |
+
+Linking the UX library makes the first build of such a layer slower (RmlUi is a large
+library); later runs reuse the program.
 
 ## The layer in DRAW
 
