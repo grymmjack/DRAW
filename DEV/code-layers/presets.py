@@ -134,6 +134,14 @@ def render(ids):
             for k, v in dflt:
                 env['DRAW_' + k] = unesc(vals.get(k, v))
             out = os.path.join(od, f'{i:02d}.png')
+            # what DRAW itself sets (samples find DRAW's fonts by D_PN)
+            env.update({'DRAW_OUTPUT': out, 'DRAW_FRAME': '0', 'DRAW_FRAMES': '1',
+                        'DRAW_DO_CW': str(size[0]), 'DRAW_DO_CH': str(size[1]),
+                        'DRAW_S_FQPN': src, 'DRAW_S_PN': os.path.dirname(src) + '/',
+                        'DRAW_S_FN': os.path.basename(src), 'DRAW_D_PN': ROOT + '/',
+                        'DRAW_D_FN': 'DRAW.run', 'DRAW_D_FQPN': os.path.join(ROOT, 'DRAW.run'),
+                        'DRAW_DL_NAME': name, 'DRAW_DO_NUMLAY': '1', 'DRAW_DL_ZINDEX': '1',
+                        'DRAW_DL_VIS': '1', 'DRAW_DL_OPAC': '1', 'DRAW_DO_ZOOM': '1'})
             try:
                 subprocess.run([exe, out, str(size[0]), str(size[1])], env=env, cwd=os.path.dirname(src),
                                capture_output=True, timeout=60)
