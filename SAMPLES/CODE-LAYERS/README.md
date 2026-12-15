@@ -88,6 +88,18 @@ It becomes a code layer in the open picture.
 `.draw.bas` file. You can change that in Settings > CODE or with a
 [`'$DRAW:REFRESH`](#directives-the-draw-lines) line in the file.
 
+### More samples, in folders
+
+| Folder | What is in it |
+|--------|---------------|
+| `TUTORIAL/` | **A code layer from scratch**, in six steps: a star drawn by a plain program (`STEP1`), then given inputs (`STEP2`), a form of its own (`STEP3`), CSS (`STEP4`), tabs, show-if and a palette list (`STEP5`) and motion over frames (`STEP6`). [Code layer forms](FORMS.md) walks through each step. |
+| `LEARN/` | Eleven short lessons, numbered: hello, inputs, layout, an HTML form, see-through pixels, fast pixels, text, pictures, random seeds, frames and errors. Each one is small enough to read in a minute. |
+| `DEBUG/` | Tools for while you work: rulers, a grid and guides (`DEBUG-RULER`); test cards for colour and alpha (`DEBUG-COLORS`); which frame is this and when was it drawn (`DEBUG-FRAMES`); every `DRAW_<NAME>` a run was given, on the layer (`DEBUG-VARS`). |
+| `UI/` | Fourteen pieces of user interface drawn by code, for mock-ups and game screens: a badge, button, checkbox, dialog, menu, panel, progress bar, scrollbar, slider, tabs, text field, toolbar, tooltip and window, each with its own form and presets. `UI/README.md` lists them. |
+
+Every sample with a form comes with **factory presets**: pick one from the presets
+bar on top of its form (see [Kept with the picture](#kept-with-the-picture)).
+
 ---
 
 ## What you need
@@ -514,6 +526,10 @@ your own can do what `'$UX:INPUT` lines can't:
 
 Expressions are BASIC: `= <> AND OR NOT`, `'text'`, `IIF`, `LCASE`, `MIN`, `MAX` and
 friends. The file opens in a web browser too.
+
+**[Code layer forms](FORMS.md)** is the whole story: every control and attribute,
+expressions, buttons, styling with CSS, how each value reaches your program and how
+to read it there, and a tutorial that builds one form from nothing.
 
 ---
 

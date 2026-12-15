@@ -114,8 +114,13 @@ dialog `GUI/CODE-EFFECT` - see "Effects" below. Keep the runner generic: source 
   ARGUMENTS. VARS = `SETTINGS_code_vars` (a source-like box drawn in the content; its `_FONT 16` text at 1x in window px by
   `SETTINGS_vars_overlay`, clipped to the scrolled content, put by `DIALOG_blit_over` in
   SETTINGS_show_dialog; `CLAY_var_type$`).
-- **User docs**: `SAMPLES/CODE-LAYERS/README.md` = `docs/MANUAL/23-code-layers.md` (the same
-  text; the wiki is made from the manual by `DEV/wiki.sh`) - change both.
+- **User docs**: `SAMPLES/CODE-LAYERS/README.md` -> `docs/MANUAL/23-code-layers.md` and
+  `SAMPLES/CODE-LAYERS/FORMS.md` (forms: controls, attributes, CSS, reading values, the
+  `TUTORIAL/` steps) -> `docs/MANUAL/24-code-layer-forms.md`. Edit the SAMPLES pages only,
+  then run `DEV/code-layers/sync-manual.py` (title, intro, footer and links swapped;
+  `--check` exits 1 when a chapter is stale). The wiki is made from the manual by `DEV/wiki.sh`.
+  Form pictures for the docs: `DEV/code-layers/form-shot LAYER.draw.bas OUT.png [W [H
+  [NAME=VALUE...]]]` (a form drawn headless, converter notes printed).
 
 ## Effects (GUI/CODE-EFFECT, `CFX_`; M5)
 

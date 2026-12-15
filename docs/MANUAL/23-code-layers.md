@@ -84,12 +84,25 @@ It becomes a code layer in the open picture.
 | `GRID.draw.bas` | A grid of any kind: square, graph paper, dots, brick, log paper, isometric (true or pixel 2:1), triangle, hex, polar, and a synthwave **perspective** floor (with a ceiling for a tunnel). Key SHIFT Y over the frames and the floor rolls. Its form: a **grouped KIND list**, controls that show only for their kind (`show-if`), colour fields. | when saved |
 | `VAPORWAVE.draw.bas` | A 1980s synthwave scene: a sunset or night sky with stars, a sun cut by bands, wireframe or solid mountains, palms, a glowing grid floor (grid, rays, rows or dots), **chrome lettering** and scanlines. Key SCROLL from 0 to the CELL size and the floor rolls. Its form: SKY / LAND / FLOOR / FX **tabs**, dropdowns, colour fields, a text field. | when saved |
 | `MOIRE.draw.bas` | Two sets of rings, stripes or squares laid over each other: a moire where they cross. It also **runs on its own with its form**: build it and run it with no arguments, and a window shows the picture beside the same form (see [On its own, with its form](#on-its-own-with-its-form)). **Inputs**: SHAPE, SPACING, SPREAD, TURN, INK, PAPER, SOFT EDGES. Opens at 320 x 200. | when saved |
+| `GAMUT.draw.bas` | An arcade game's **title screen**: a big title (11 fonts, 5 styles, a wave, glow), a synthwave grid or stars or your own picture, an emblem, a high score table with you in it, lives, PRESS [KEY] TO START, marching invaders, a coin-op corner, credits, scanlines and curved glass. Its form (`GAMUT.html` + `.css`) uses **every control there is** - the comment at its top says where each one is: tabs, a tree, two tables, a menu and a right-click menu, a picture browser, lists of one and of many, a key field, file / folder / save fields, a meter, an accordion and the rest. Animated over frames, it moves. It also runs on its own with its form. Opens at 480 x 360. | when saved |
 | `CLOCK.draw.bas` | An analog clock showing the time now, on a transparent layer. | `EVERY 5` seconds |
 | `DRAW-VARS.draw.bas` | Prints every value DRAW gives a program (canvas size, grid, colours, layer state...). Run it to see what your own programs can read. Opens at 640 x 400. | when saved |
 
 "When saved" is the default (`AUTO`): the layer redraws when you save the
 `.draw.bas` file. You can change that in Settings > CODE or with a
 [`'$DRAW:REFRESH`](#directives-the-draw-lines) line in the file.
+
+### More samples, in folders
+
+| Folder | What is in it |
+|--------|---------------|
+| `TUTORIAL/` | **A code layer from scratch**, in six steps: a star drawn by a plain program (`STEP1`), then given inputs (`STEP2`), a form of its own (`STEP3`), CSS (`STEP4`), tabs, show-if and a palette list (`STEP5`) and motion over frames (`STEP6`). [Code layer forms](24-code-layer-forms.md) walks through each step. |
+| `LEARN/` | Eleven short lessons, numbered: hello, inputs, layout, an HTML form, see-through pixels, fast pixels, text, pictures, random seeds, frames and errors. Each one is small enough to read in a minute. |
+| `DEBUG/` | Tools for while you work: rulers, a grid and guides (`DEBUG-RULER`); test cards for colour and alpha (`DEBUG-COLORS`); which frame is this and when was it drawn (`DEBUG-FRAMES`); every `DRAW_<NAME>` a run was given, on the layer (`DEBUG-VARS`). |
+| `UI/` | Fourteen pieces of user interface drawn by code, for mock-ups and game screens: a badge, button, checkbox, dialog, menu, panel, progress bar, scrollbar, slider, tabs, text field, toolbar, tooltip and window, each with its own form and presets. `UI/README.md` lists them. |
+
+Every sample with a form comes with **factory presets**: pick one from the presets
+bar on top of its form (see [Kept with the picture](#kept-with-the-picture)).
 
 ---
 
@@ -518,6 +531,10 @@ your own can do what `'$UX:INPUT` lines can't:
 Expressions are BASIC: `= <> AND OR NOT`, `'text'`, `IIF`, `LCASE`, `MIN`, `MAX` and
 friends. The file opens in a web browser too.
 
+**[Code layer forms](24-code-layer-forms.md)** is the whole story: every control and attribute,
+expressions, buttons, styling with CSS, how each value reaches your program and how
+to read it there, and a tutorial that builds one form from nothing.
+
 ---
 
 ### Inspecting a form
@@ -941,4 +958,4 @@ SYSTEM 0
 
 See also: [Chapter 4 — Layers](04-layers.md#code-layers) · [Chapter 12 — Settings](12-settings.md)
 
-➡️ Back to: [Chapter 1 — Introduction](01-introduction.md)
+➡️ Next: [Chapter 24 — Code Layer Forms](24-code-layer-forms.md)
