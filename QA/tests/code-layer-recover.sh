@@ -119,7 +119,8 @@ COPY="$CR_DIR/doc/green-2.draw.bas"
 [[ "$(md5sum < "$CR_DIR/doc/green.draw.bas")" == "$DECOY" ]] && pass "the other green.draw.bas there is untouched" || fail "the decoy was written over"
 [[ "$(cr_flash)" == *"WRITTEN TO"*"green-2.draw.bas"* ]] && pass "the status bar names the copy" || info "flash [$(cr_flash)]"
 RL=$(tr -d '\r' < "$CR_DIR/data/DRAW/CODE-LAYERS/RECOVERED.txt" 2>/dev/null)
-[[ "$RL" == *"$CR_DIR/gone/green.draw.bas"$'\t'"$COPY"* ]] && pass "RECOVERED.txt: the saved path -> the copy" || fail "RECOVERED.txt [$RL]"
+# DRAW writes native paths: on Windows C:/Users/.../Temp/..., not Git Bash's /tmp/...
+[[ "$RL" == *"$(native_path "$CR_DIR/gone/green.draw.bas")"$'\t'"$(native_path "$COPY")"* ]] && pass "RECOVERED.txt: the saved path -> the copy" || fail "RECOVERED.txt [$RL]"
 [[ "$K_FILE" == "green-2.draw.bas" && "$C_DIRTY" == -1 ]] && pass "the layer's source is the copy now, the document has unsaved changes" \
     || fail "after EDIT SOURCE: $(cr_s)"
 screenshot "code-layer-recover-edit"
