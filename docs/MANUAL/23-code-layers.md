@@ -73,6 +73,16 @@ It becomes a code layer in the open picture.
 | `MAZE.draw.bas` | A new maze on every run. Its corridors are DRAW's **grid cells**: set the grid size first (it reads `DRAW_DO_GRD_W` / `DRAW_DO_GRD_H`). White walls, transparent floor. | `MANUAL`: click the button |
 | `SUNSET.draw.bas` | A gold-to-violet sky, a banded retro sun and three ranges of hills. Change `SEED` for other hills. **Inputs**: SUN HEIGHT, SUN SIZE, SUN GAPS and HILLS. Opens at 320 x 200. | when saved |
 | `RINGS.draw.bas` | Rings out from the middle: round, square or diamond, with a twist, a see-through gap and four palettes. Its form is **its own HTML file**, `RINGS.html` + `RINGS.css` beside it (see [A form of your own](#a-form-of-your-own)). It uses `DRAW-LAYER.BM`, a copy of which sits beside it. | when saved |
+| `KALEIDO.draw.bas` | A kaleidoscope: random shapes thrown into one wedge, then turned and mirrored around the middle. Its form (`KALEIDO.html` + `.css`): **tabs**, a segmented row, a seed with a NEW SEED button, a switch. | when saved |
+| `LIFE.draw.bas` | Conway's Game of Life and its cousins, run some generations from a random start, drawn as cells (coloured by age or neighbours). Its form: a dropdown of **grouped rules**, a number box with buttons, a radio group, a RESEED button. | when saved |
+| `CITY.draw.bas` | A skyline: hazy far towers, lit windows, antennas, a billboard with **your own words**, a sky for the time of day, a river. Its form: **radio buttons** in fieldsets, a text field, a slider shown only when lights are on. | when saved |
+| `BANNER.draw.bas` | Big pixel lettering in QB64's 8x16 / 8x8 font: outline, shadow, wave, slant and fills (gradient, stripes, rainbow, chrome, LED). Its form: a **multi-line text box**, tabs, grouped fills, colour fields, toggle buttons. | when saved |
+| `ISLAND.draw.bas` | A map of an island from above: noise hills, beaches, a climate's colours, hill shading and contour lines. Its form: a seed + NEW ISLAND, a **grouped climate list**, a tide **progress bar**, sections, a RESET button. | when saved |
+| `SPIRO.draw.bas` | A spirograph (hypo- or epitrochoid) with a glow, dots, an even-odd fill and a gradient ink. Its form: gear sliders, **toggle buttons**, **colour fields**, a switch that greys INK2 (`enable-if`). | when saved |
+| `TILES.draw.bas` | Truchet tiles: arcs, mazes, bars, triangles, pies, dots, with a bias, two inks and a grid. Its form: the patterns are **pictures** (`<img>`, `TILES-IMAGES/`), a SHUFFLE button, grouped palettes. | when saved |
+| `WEAVE.draw.bas` | Woven cloth: warp and weft stripes in plain, twill, basket or satin - a tartan in a few stripes - rotated, shaded, fuzzy. Its form: WARP / WEFT / WEAVE **tabs**, colour fields, a segmented weave, a progress bar. | when saved |
+| `GRID.draw.bas` | A grid of any kind: square, graph paper, dots, brick, log paper, isometric (true or pixel 2:1), triangle, hex, polar, and a synthwave **perspective** floor (with a ceiling for a tunnel). Key SHIFT Y over the frames and the floor rolls. Its form: a **grouped KIND list**, controls that show only for their kind (`show-if`), colour fields. | when saved |
+| `VAPORWAVE.draw.bas` | A 1980s synthwave scene: a sunset or night sky with stars, a sun cut by bands, wireframe or solid mountains, palms, a glowing grid floor (grid, rays, rows or dots), **chrome lettering** and scanlines. Key SCROLL from 0 to the CELL size and the floor rolls. Its form: SKY / LAND / FLOOR / FX **tabs**, dropdowns, colour fields, a text field. | when saved |
 | `CLOCK.draw.bas` | An analog clock showing the time now, on a transparent layer. | `EVERY 5` seconds |
 | `DRAW-VARS.draw.bas` | Prints every value DRAW gives a program (canvas size, grid, colours, layer state...). Run it to see what your own programs can read. Opens at 640 x 400. | when saved |
 
@@ -293,15 +303,17 @@ Settings > CODE > **VARS** shows the same list inside DRAW. The prefixes:
 
 | Name | Meaning | Type |
 |------|---------|------|
-| `OUTPUT` | The PNG to write (RGBA, canvas size) | STRING |
+| `OUTPUT` | The PNG to write (RGBA, `DO_CW` x `DO_CH`) | STRING |
+| `FRAME` | The frame being drawn (0 = the whole canvas at once; see [Keyframes](#keyframes-values-that-change-over-the-frames)) | INTEGER |
+| `FRAMES` | Frames in the document (1 = none) | INTEGER |
 | `S_FQPN` | The `.draw.bas` file, full path | STRING |
 | `S_PN` | The folder it is in | STRING |
 | `S_FN` | Its file name | STRING |
 | `D_FQPN` | DRAW's program, full path | STRING |
 | `D_PN` | DRAW's folder | STRING |
 | `D_FN` | DRAW's program file name | STRING |
-| `DO_CW` | Canvas width | LONG |
-| `DO_CH` | Canvas height | LONG |
+| `DO_CW` | Canvas width (a frame's width when it draws frame by frame) | LONG |
+| `DO_CH` | Canvas height (a frame's height when it draws frame by frame) | LONG |
 | `DO_LGN` | Name of the group the layer is in (empty = none) | STRING |
 | `DO_NUMLAY` | Number of layers | INTEGER |
 | `DO_C_G` | Grid colour | RGBA `~&` |
@@ -422,12 +434,54 @@ An input may not use the name of one of DRAW's own values (`DO_CW`, `DL_NAME` ..
 - **Undo**: each change is one undo step: a whole slider drag, or a text box from the
   first key until you click away. `Ctrl+Z` puts the old value back and the layer
   redraws.
-- **Presets**: right-click the panel. **SAVE PRESET...** keeps the values under a name;
-  pick a preset to use it again, on any layer of the same program. A preset named
-  **DEFAULT** gives a new layer of that program its first values. **RESET TO THE
-  FORM'S VALUES** goes back to the defaults in the file. Presets are `NAME=value` text
-  files (`.uxp`) in DRAW's data folder, under `CODE-LAYERS/PRESETS/<program name>/`
-  (**OPEN PRESETS FOLDER** shows it).
+- **Presets**: the bar on top of every form. The dropdown lists the program's presets
+  and names the one the values are now (`(NONE)` when they match none): pick one,
+  or turn the mouse wheel over it, to use it. **SAVE** keeps the values under a name,
+  **REN** renames the preset shown, **DEL** deletes it (the values stay). A preset named
+  **DEFAULT** gives a new layer of that program its first values. Right-click the panel
+  for the same, plus **RESET TO THE FORM'S VALUES** (the defaults in the file) and
+  **OPEN PRESETS FOLDER**. Presets are `NAME=value` text files (`.uxp`) in DRAW's data
+  folder, under `CODE-LAYERS/PRESETS/<program name>/`; presets work on any layer of the
+  same program.
+- **RANDOM**: the bar's second row. **GO** moves every value toward a random one by
+  the **AMOUNT** (100% = anything, 20% = a nudge): sliders and number boxes stay within
+  their min / max on their steps, dropdowns, radio buttons and checkboxes change with
+  that chance, colours mix toward a random colour. Text is left alone, and so is a
+  control greyed out, or one marked `random="off"` (in your own HTML: on the control or
+  on a row around it - a SEED you want to keep, say). One undo step: `Ctrl+Z` takes it
+  back. DRAW remembers the AMOUNT (`LAYER_PROPS_RANDOM` in DRAW.cfg).
+
+### Keyframes: values that change over the frames
+
+When the document has frames (ANIM: a sprite sheet), the LAYER PROPERTIES panel
+shows a diamond left of each slider, number box, checkbox, dropdown and radio group -
+like After Effects'
+stopwatch:
+
+| Diamond | Means |
+|---------|-------|
+| dim outline | one value for every frame |
+| bright outline | the value changes over the frames; no key on this frame |
+| filled | a key on this frame |
+
+- **Click** a diamond: a key on the current frame with the value shown. Click a filled
+  one to take that key away (the last key gone: one value again, the one shown).
+- Once a value has a key, **changing it keys the frame you are on**: go to another
+  frame (`Num 5` / `Alt+.`), drag the slider, and that frame has a key. The form shows
+  each frame's values as you step through.
+- Between keys numbers go smoothly (linear; the X-sheet sets other eases), checkboxes,
+  dropdowns and radio groups hold until the next key (the X-sheet names the choice
+  over each span; right-click a frame there to pick one).
+- **The X-sheet**: the code layer's arrow opens a lane per keyed value - its curve and
+  its keys, the value on this frame beside the name. Drag a key (along = when, up /
+  down = the value), double-click to add one or type a value, right-click for eases,
+  Delete Key and Remove Lane. **+ LANE** lists the values that have no keys yet.
+- With keys the layer **draws once per frame**: DRAW runs the program for each frame
+  with that frame's values, `DRAW_FRAME` = 1, 2 ... (`DRAW_FRAMES` = how many) and
+  `DRAW_DO_CW` x `DRAW_DO_CH` = the frame's size, then puts each picture in its frame.
+  Draw `DO_CW` x `DO_CH` as always and the program needs nothing new. A layer without
+  keys draws once, the whole canvas, as before.
+- Keys are undoable and saved in the `.draw`.
 
 ### A form of your own
 

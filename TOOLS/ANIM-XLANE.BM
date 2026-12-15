@@ -16,7 +16,15 @@ $INCLUDEONCE
 FUNCTION ANIM_XL_can% (slot AS INTEGER)
     IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
     IF LAYERS(slot).imgHandle& = 0 THEN EXIT FUNCTION
-    ANIM_XL_can% = (CLIP_inst_of%(slot) > 0 _ORELSE LL_can%(slot) <> 0)
+    ANIM_XL_can% = (CLIP_inst_of%(slot) > 0 _ORELSE LL_can%(slot) <> 0 _ORELSE CLAY_of%(slot) > 0) ' (a code layer: its form values' keys - UX-35, CLAY_xl_*)
+END FUNCTION
+
+''
+' Lane id L is not one of layer slot's: neither 1..its lane count nor, on a code layer,
+' one of its value lanes (CLAY_xl_lane%).
+FUNCTION ANIM_XL_bad% (slot AS INTEGER, L AS INTEGER)
+    IF CLAY_of%(slot) THEN ANIM_XL_bad% = (CLAY_xl_lane%(slot, L) = 0): EXIT FUNCTION
+    ANIM_XL_bad% = (L < 1 _ORELSE L > ANIM_XL_nlanes%(slot))
 END FUNCTION
 
 ' ---------------------------------------------------------------------------
@@ -25,6 +33,9 @@ END FUNCTION
 ' ---------------------------------------------------------------------------
 
 FUNCTION ANIM_XL_nlanes% (slot AS INTEGER)
+    DIM k AS INTEGER
+    k = CLAY_of%(slot)
+    IF k THEN ANIM_XL_nlanes% = CLAY_LN_N(k): EXIT FUNCTION ' (a code layer: its keyed values)
     IF CLIP_inst_of%(slot) THEN ANIM_XL_nlanes% = CLIP_LANES ELSE ANIM_XL_nlanes% = LL_LANES
 END FUNCTION
 
@@ -32,7 +43,10 @@ END FUNCTION
 ' The lane shown i-th (1..ANIM_XL_nlanes%) - the X-sheet's rows, the Animation panel's,
 ' the + LANE menu: by id, but the BLUR lane's properties (BLUR TYPE / BLUR ANGLE, 17-18)
 ' right under BLUR (13).
-FUNCTION ANIM_XL_order% (i AS INTEGER)
+FUNCTION ANIM_XL_order% (slot AS INTEGER, i AS INTEGER)
+    DIM k AS INTEGER
+    k = CLAY_of%(slot)
+    IF k THEN ANIM_XL_order% = CLAY_xl_id%(k, i): EXIT FUNCTION ' (a code layer: its lanes as they were keyed)
     SELECT CASE i
         CASE CLIP_LANE_BLUR + 1 TO CLIP_LANE_BLUR + 2: ANIM_XL_order% = i - CLIP_LANE_BLUR - 1 + CLIP_LANE_BLURTYPE
         CASE CLIP_LANE_BLUR + 3 TO CLIP_LANE_LAST: ANIM_XL_order% = i - 2
@@ -42,18 +56,25 @@ END FUNCTION
 
 ''
 ' A stepped lane (every key a hold, a whole value from a list, no modulator): BLEND
-' (a BLEND_* mode) and BLUR TYPE (a CLIP_BLUR_*).
+' (a BLEND_* mode), BLUR TYPE (a CLIP_BLUR_*) and a code layer's choice (a dropdown's /
+' radio group's choices, UX-35).
 FUNCTION ANIM_XL_stepped% (L AS INTEGER)
+    DIM k AS INTEGER, i AS INTEGER
+    IF CLAY_xl_of%(L, k, i) THEN ANIM_XL_stepped% = (CLAY_LN_KIND(k, i) = CLAY_LK_CHOICE): EXIT FUNCTION
     ANIM_XL_stepped% = (L = CLIP_LANE_BLEND _ORELSE L = CLIP_LANE_BLURTYPE)
 END FUNCTION
 
 FUNCTION ANIM_XL_step_n% (L AS INTEGER)
+    DIM k AS INTEGER, i AS INTEGER
+    IF CLAY_xl_of%(L, k, i) THEN ANIM_XL_step_n% = _MIN(XL_CHOICES, CLAY_lane_opts_n%(k, i)): EXIT FUNCTION
     IF L = CLIP_LANE_BLURTYPE THEN ANIM_XL_step_n% = CLIP_BLUR_TYPES ELSE ANIM_XL_step_n% = BLEND_MODE_COUNT
 END FUNCTION
 
 ''
 ' Stepped lane L's value m by name (short: the X-sheet's lane row).
 FUNCTION ANIM_XL_step_name$ (L AS INTEGER, m AS INTEGER, short AS INTEGER)
+    DIM k AS INTEGER, i AS INTEGER
+    IF CLAY_xl_of%(L, k, i) THEN ANIM_XL_step_name$ = CLAY_lane_opt$(k, i, m): EXIT FUNCTION ' (short too: the program's own word)
     IF L = CLIP_LANE_BLURTYPE THEN
         IF short THEN
             ANIM_XL_step_name$ = _TRIM$(MID$("BOX   GAUSS MOTIONZOOM  SPIN  FOLLOW", _MAX(0, _MIN(5, m)) * 6 + 1, 6))
@@ -70,6 +91,7 @@ END FUNCTION
 ''
 ' The menu value base of stepped lane L's list (+ the value).
 FUNCTION ANIM_XL_step_v% (L AS INTEGER)
+    IF L >= CLAY_XL_BASE THEN ANIM_XL_step_v% = XL_V_CHOICE: EXIT FUNCTION
     IF L = CLIP_LANE_BLURTYPE THEN ANIM_XL_step_v% = XL_V_BTYPE ELSE ANIM_XL_step_v% = XL_V_BLEND
 END FUNCTION
 
@@ -95,7 +117,9 @@ FUNCTION ANIM_XL_keys$ (slot AS INTEGER, L AS INTEGER)
     DIM k AS INTEGER, e AS INTEGER, pl AS INTEGER, wh AS INTEGER
     pl = ANIM_XL_sub_of%(L, wh)
     IF pl THEN ANIM_XL_keys$ = CLIP_mod_sub$(ANIM_XL_mod$(slot, pl), wh): EXIT FUNCTION ' (a modulator sub-lane: in its pack)
-    IF L < 1 _ORELSE L > ANIM_XL_nlanes%(slot) THEN EXIT FUNCTION
+    k = CLAY_xl_lane%(slot, L)
+    IF k THEN ANIM_XL_keys$ = CLAY_LN_KEYS(CLAY_of%(slot), k): EXIT FUNCTION
+    IF ANIM_XL_bad%(slot, L) THEN EXIT FUNCTION
     k = CLIP_inst_of%(slot)
     IF k THEN ANIM_XL_keys$ = CLIP_LN_KEYS(k, L): EXIT FUNCTION
     e = LL_of%(slot)
@@ -110,7 +134,12 @@ SUB ANIM_XL_set_keys (slot AS INTEGER, L AS INTEGER, ks AS STRING)
         IF LEN(m) THEN ANIM_XL_set_mod slot, pl, CLIP_mod_with_sub$(m, wh, ks)
         EXIT SUB
     END IF
-    IF L < 1 _ORELSE L > ANIM_XL_nlanes%(slot) THEN EXIT SUB
+    k = CLAY_xl_lane%(slot, L)
+    IF k THEN
+        CLAY_LN_KEYS(CLAY_of%(slot), k) = ks ' (no keys left: CLAY_xl_prune drops the lane once the edit is done)
+        EXIT SUB
+    END IF
+    IF ANIM_XL_bad%(slot, L) THEN EXIT SUB
     k = CLIP_inst_of%(slot)
     IF k THEN CLIP_LN_KEYS(k, L) = ks: EXIT SUB
     IF LL_can%(slot) = 0 THEN EXIT SUB
@@ -120,7 +149,8 @@ END SUB
 
 FUNCTION ANIM_XL_mod$ (slot AS INTEGER, L AS INTEGER)
     DIM k AS INTEGER, e AS INTEGER
-    IF L < 1 _ORELSE L > ANIM_XL_nlanes%(slot) THEN EXIT FUNCTION
+    IF CLAY_of%(slot) THEN EXIT FUNCTION ' (a code layer's lanes have no modulator)
+    IF ANIM_XL_bad%(slot, L) THEN EXIT FUNCTION
     k = CLIP_inst_of%(slot)
     IF k THEN ANIM_XL_mod$ = CLIP_LN_MOD(k, L): EXIT FUNCTION
     e = LL_of%(slot)
@@ -129,7 +159,8 @@ END FUNCTION
 
 SUB ANIM_XL_set_mod (slot AS INTEGER, L AS INTEGER, m AS STRING)
     DIM k AS INTEGER, e AS INTEGER
-    IF L < 1 _ORELSE L > ANIM_XL_nlanes%(slot) THEN EXIT SUB
+    IF CLAY_of%(slot) THEN EXIT SUB
+    IF ANIM_XL_bad%(slot, L) THEN EXIT SUB
     k = CLIP_inst_of%(slot)
     IF k THEN CLIP_LN_MOD(k, L) = m: EXIT SUB
     IF LL_can%(slot) = 0 THEN EXIT SUB
@@ -162,6 +193,8 @@ FUNCTION ANIM_XL_dflt! (slot AS INTEGER, L AS INTEGER)
         IF wh = 1 THEN ANIM_XL_dflt! = period ELSE ANIM_XL_dflt! = amount
         EXIT FUNCTION
     END IF
+    k = CLAY_xl_lane%(slot, L)
+    IF k THEN ANIM_XL_dflt! = CLAY_lane_dflt!(CLAY_of%(slot), k): EXIT FUNCTION
     k = CLIP_inst_of%(slot)
     IF k THEN ANIM_XL_dflt! = CLIP_lane_default!(k, L) ELSE ANIM_XL_dflt! = LL_default!(L)
     IF k = 0 _ANDALSO L = CLIP_LANE_BLEND _ANDALSO slot >= 1 _ANDALSO slot <= MAX_LAYERS THEN ANIM_XL_dflt! = LAYERS(slot).blendMode% ' (the layer's own mode)
@@ -171,22 +204,26 @@ FUNCTION ANIM_XL_value! (slot AS INTEGER, L AS INTEGER, f AS INTEGER)
     DIM k AS INTEGER, pl AS INTEGER, wh AS INTEGER, r AS SINGLE
     pl = ANIM_XL_sub_of%(L, wh)
     IF pl THEN r = f - ANIM_XL_in%(slot): ANIM_XL_value! = CLIP_lane_keyed_at!(ANIM_XL_keys$(slot, L), r, ANIM_XL_dflt!(slot, L)): EXIT FUNCTION
+    IF CLAY_xl_lane%(slot, L) THEN ANIM_XL_value! = CLIP_lane_keyed!(ANIM_XL_keys$(slot, L), f - 1, ANIM_XL_dflt!(slot, L)): EXIT FUNCTION
     k = CLIP_inst_of%(slot)
     IF k THEN ANIM_XL_value! = CLIP_lane_value!(k, L, f) ELSE ANIM_XL_value! = LL_value!(LL_of%(slot), L, f)
     IF k = 0 _ANDALSO L = CLIP_LANE_BLEND THEN ANIM_XL_value! = LL_blend_at%(slot, f)
 END FUNCTION
 
 FUNCTION ANIM_XL_state$ (slot AS INTEGER)
+    IF CLAY_of%(slot) THEN ANIM_XL_state$ = CLAY_state$(slot): EXIT FUNCTION
     IF CLIP_inst_of%(slot) THEN ANIM_XL_state$ = CLIP_state$(slot) ELSE ANIM_XL_state$ = LL_state$(slot)
 END FUNCTION
 
 FUNCTION ANIM_XL_word$ (slot AS INTEGER) ' (undo labels)
+    IF CLAY_of%(slot) THEN ANIM_XL_word$ = "Keyframe": EXIT FUNCTION
     IF CLIP_inst_of%(slot) THEN ANIM_XL_word$ = "Clip" ELSE ANIM_XL_word$ = "Lane"
 END FUNCTION
 
 ''
 ' Show a lane change now: rebuild the clip / the layer's display.
 SUB ANIM_XL_apply (slot AS INTEGER)
+    IF CLAY_of%(slot) THEN CLAY_refresh slot, FALSE: EXIT SUB ' (the program runs again, frame by frame)
     IF CLIP_inst_of%(slot) THEN
         CLIP_rebuild slot
         BLEND_invalidate_cache
@@ -240,7 +277,8 @@ FUNCTION ANIM_XL_lane_ok% (slot AS INTEGER, L AS INTEGER)
     DIM k AS INTEGER, pl AS INTEGER, wh AS INTEGER
     pl = ANIM_XL_sub_of%(L, wh)
     IF pl THEN ANIM_XL_lane_ok% = (ANIM_XL_lane_ok%(slot, pl) <> 0 _ANDALSO LEN(ANIM_XL_mod$(slot, pl)) > 0): EXIT FUNCTION ' a sub-lane: its lane has a modulator
-    IF L < 1 _ORELSE L > ANIM_XL_nlanes%(slot) THEN EXIT FUNCTION
+    IF CLAY_of%(slot) THEN ANIM_XL_lane_ok% = (CLAY_xl_lane%(slot, L) > 0): EXIT FUNCTION
+    IF ANIM_XL_bad%(slot, L) THEN EXIT FUNCTION
     IF L = CLIP_LANE_VOL _ORELSE L = CLIP_LANE_PAN THEN
         k = CLIP_inst_of%(slot)
         IF k THEN ANIM_XL_lane_ok% = (CLIP_cues_of%(CLIP_INST(k).src) > 0)
@@ -281,7 +319,16 @@ END FUNCTION
 ' swing) with a margin, never narrower than a useful span.
 SUB ANIM_XL_range (slot AS INTEGER, L AS INTEGER, lo AS SINGLE, hi AS SINGLE)
     DIM ks AS STRING, i AS INTEGER, v AS SINGLE, a AS SINGLE, b AS SINGLE, span AS SINGLE, mid AS SINGLE, m AS STRING
-    DIM kind AS INTEGER, shape AS INTEGER, amount AS SINGLE, period AS SINGLE, phase AS SINGLE, seed AS LONG
+    DIM kind AS INTEGER, shape AS INTEGER, amount AS SINGLE, period AS SINGLE, phase AS SINGLE, seed AS LONG, ck AS INTEGER, ci AS INTEGER
+    IF CLAY_xl_of%(L, ck, ci) THEN ' a code layer's value: its control's range (a checkbox: off / on)
+        IF CLAY_LN_KIND(ck, ci) = CLAY_LK_CHECK THEN lo = -1.25: hi = 0.25: EXIT SUB
+        IF CLAY_LN_KIND(ck, ci) = CLAY_LK_CHOICE THEN lo = -1: hi = CLAY_lane_opts_n%(ck, ci): EXIT SUB
+        IF CLAY_LN_LO(ck, ci) < CLAY_LN_HI(ck, ci) THEN
+            span = (CLAY_LN_HI(ck, ci) - CLAY_LN_LO(ck, ci)) * 0.06
+            lo = CLAY_LN_LO(ck, ci) - span: hi = CLAY_LN_HI(ck, ci) + span
+            EXIT SUB
+        END IF
+    END IF
     SELECT CASE L
         CASE CLIP_LANE_OP, CLIP_LANE_TINT, CLIP_LANE_INVERT, CLIP_LANE_NOISE: lo = 0: hi = 100: EXIT SUB
         CASE CLIP_LANE_PAN: lo = -100: hi = 100: EXIT SUB
@@ -390,6 +437,17 @@ END FUNCTION
 ' Lane L's value v as the X-sheet / menus show it: a number, or on the BLEND
 ' lane the mode's short name.
 FUNCTION ANIM_XL_vtext$ (L AS INTEGER, v AS SINGLE)
+    DIM k AS INTEGER, i AS INTEGER
+    IF CLAY_xl_of%(L, k, i) THEN
+        IF CLAY_LN_KIND(k, i) = CLAY_LK_CHECK THEN
+            ANIM_XL_vtext$ = _IIF(v <> 0, "ON", "OFF")
+        ELSEIF CLAY_LN_KIND(k, i) = CLAY_LK_CHOICE THEN
+            ANIM_XL_vtext$ = CLAY_lane_opt$(k, i, CLAY_lane_clamp!(k, i, v))
+        ELSE
+            ANIM_XL_vtext$ = ANIM_XL_num$(v)
+        END IF
+        EXIT FUNCTION
+    END IF
     IF ANIM_XL_stepped%(L) THEN ANIM_XL_vtext$ = ANIM_XL_step_name$(L, CLIP_lane_clamp!(L, v), TRUE) ELSE ANIM_XL_vtext$ = ANIM_XL_num$(v)
 END FUNCTION
 
@@ -422,10 +480,10 @@ FUNCTION ANIM_XL_blend_parse% (L AS INTEGER, t AS STRING)
     DIM m AS INTEGER, u AS STRING
     u = UCASE$(_TRIM$(t))
     IF LEN(u) = 0 THEN ANIM_XL_blend_parse% = -1: EXIT FUNCTION
-    IF INSTR("0123456789", LEFT$(u, 1)) THEN ANIM_XL_blend_parse% = CLIP_lane_clamp!(L, VAL(u)): EXIT FUNCTION
-    FOR m = 0 TO ANIM_XL_step_n%(L) - 1
+    FOR m = 0 TO ANIM_XL_step_n%(L) - 1 ' (a name first: a code layer's choices can be numbers)
         IF u = UCASE$(ANIM_XL_step_name$(L, m, FALSE)) _ORELSE u = UCASE$(ANIM_XL_step_name$(L, m, TRUE)) THEN ANIM_XL_blend_parse% = m: EXIT FUNCTION
     NEXT m
+    IF INSTR("0123456789", LEFT$(u, 1)) THEN ANIM_XL_blend_parse% = CLIP_lane_clamp!(L, VAL(u)): EXIT FUNCTION
     FOR m = 0 TO ANIM_XL_step_n%(L) - 1 ' a start of a name will do ("mult")
         IF LEFT$(UCASE$(ANIM_XL_step_name$(L, m, FALSE)), LEN(u)) = u THEN ANIM_XL_blend_parse% = m: EXIT FUNCTION
     NEXT m
@@ -780,7 +838,9 @@ SUB ANIM_XL_drag (mx AS INTEGER, my AS INTEGER)
     ph = _MAX(1, ANIM_XS.layH - 5)
     dx = mx - ANIM_XS.dPressX: dy = ANIM_XS.dPressY - my
     nv = ANIM_XL.v0 + dy * (ANIM_XL.hi - ANIM_XL.lo) / ph
-    IF L = CLIP_LANE_SX _ORELSE L = CLIP_LANE_SY _ORELSE L = CLIP_LANE_ROT _ORELSE L = CLIP_LANE_OP _ORELSE L = CLIP_LANE_TINT _ORELSE L = CLIP_LANE_VOL _ORELSE L = CLIP_LANE_PAN _ORELSE L >= CLIP_LANE_BLEND _ORELSE L <= CLIP_LANE_Y THEN nv = CINT(nv)
+    IF CLAY_xl_lane%(slot, L) = 0 THEN ' (a code layer's value: on its control's step - CLIP_lane_clamp!)
+        IF L = CLIP_LANE_SX _ORELSE L = CLIP_LANE_SY _ORELSE L = CLIP_LANE_ROT _ORELSE L = CLIP_LANE_OP _ORELSE L = CLIP_LANE_TINT _ORELSE L = CLIP_LANE_VOL _ORELSE L = CLIP_LANE_PAN _ORELSE L >= CLIP_LANE_BLEND _ORELSE L <= CLIP_LANE_Y THEN nv = CINT(nv)
+    END IF
     IF ANIM_LB_shift% THEN
         IF ABS(dx) >= ABS(dy) THEN nv = ANIM_XL.v0 ELSE nr = ANIM_XL.rel0
     END IF
@@ -819,7 +879,12 @@ END SUB
 ''
 ' A lane edit on layer slot is done: show it, one undo step.
 SUB ANIM_XL_commit (slot AS INTEGER, before AS STRING, label AS STRING)
-    IF CLIP_inst_of%(slot) THEN
+    IF CLAY_of%(slot) THEN ' a code layer's value lanes: lanes left with no keys go, one undo step, it renders again
+        CLAY_xl_prune CLAY_of%(slot)
+        IF HISTORY_IN_PROGRESS% = 0 THEN CLAY_record slot, before, label
+        CANVAS_DIRTY% = TRUE
+        CLAY_refresh slot, FALSE
+    ELSEIF CLIP_inst_of%(slot) THEN
         CLIP_rebuild slot
         IF HISTORY_IN_PROGRESS% = 0 THEN
             HISTORY_record_clip LAYERS(slot).historyId&, slot, before, CLIP_state$(slot), label
@@ -862,12 +927,12 @@ SUB ANIM_XL_type_value (slot AS INTEGER, L AS INTEGER, rel AS INTEGER)
     ks = ANIM_XL_keys$(slot, L)
     v = CLIP_lane_keyed!(ks, rel, ANIM_XL_dflt!(slot, L))
     POINTER_hide_for_dialog
-    t = DRAW_input_box_ex$("Lane Value", CLIP_lane_name$(L) + " at frame" + STR$(ANIM_XL_in%(slot) + rel) + _IIF(L = CLIP_LANE_BLEND, " (a blend mode's name or number):", _IIF(L = CLIP_LANE_BLURTYPE, " (BOX, GAUSSIAN, MOTION, ZOOM, SPIN, FOLLOW MOVE or 0-5):", ":")), _IIF(ANIM_XL_stepped%(L), ANIM_XL_step_name$(L, CLIP_lane_clamp!(L, v), FALSE), ANIM_XL_num$(v)), "Value", TRUE)
+    t = DRAW_input_box_ex$("Lane Value", CLIP_lane_name$(L) + " at frame" + STR$(ANIM_XL_in%(slot) + rel) + _IIF(L = CLIP_LANE_BLEND, " (a blend mode's name or number):", _IIF(L = CLIP_LANE_BLURTYPE, " (BOX, GAUSSIAN, MOTION, ZOOM, SPIN, FOLLOW MOVE or 0-5):", _IIF(ANIM_XL_stepped%(L), " (a choice or its number from 0):", ":"))), _IIF(ANIM_XL_stepped%(L), ANIM_XL_step_name$(L, CLIP_lane_clamp!(L, v), FALSE), ANIM_XL_num$(v)), "Value", TRUE)
     POINTER_show_after_dialog
     MOUSE_cleanup_after_dialog FALSE
     IF _TRIM$(t) = "" THEN EXIT SUB
     IF ANIM_XL_stepped%(L) THEN
-        IF ANIM_XL_blend_parse%(L, t) < 0 THEN STATUS_flash CLIP_lane_name$(L) + ": no " + _IIF(L = CLIP_LANE_BLEND, "blend mode", "blur type") + " called " + CHR$(34) + _TRIM$(t) + CHR$(34): EXIT SUB
+        IF ANIM_XL_blend_parse%(L, t) < 0 THEN STATUS_flash CLIP_lane_name$(L) + ": no " + _IIF(L = CLIP_LANE_BLEND, "blend mode", _IIF(L = CLIP_LANE_BLURTYPE, "blur type", "choice")) + " called " + CHR$(34) + _TRIM$(t) + CHR$(34): EXIT SUB
         t = _TRIM$(STR$(ANIM_XL_blend_parse%(L, t)))
     END IF
     e = CLIP_EASE_LINEAR
@@ -1369,9 +1434,21 @@ SUB ANIM_XL_menu_build ()
     POPUP_MENU_clear_items
     slot = ANIM_XL.mSlot
     IF ANIM_XL_can%(slot) = 0 THEN POPUP_MENU_set_item 0, "No Lanes Here", "", -1, POPUP_MENU_FLAG_DISABLED: ANIM_LB.menuN = 1: EXIT SUB
+    IF ANIM_LB.menuKind = XL_MENU_ADD _ANDALSO CLAY_of%(slot) > 0 THEN ' a code layer: its form's values (LAYER PROPERTIES has its form)
+        IF LPP.form > 0 _ANDALSO LPP.layerId = LAYERS(slot).historyId& THEN
+            FOR i = 1 TO LPP.nk
+                IF CLAY_lane_of%(CLAY_of%(slot), LPP_KN(i)) = 0 THEN POPUP_MENU_set_item n, UCASE$(LPP_KN(i)), "", XL_V_CODE + i, 0: n = n + 1
+            NEXT i
+            IF n = 0 THEN POPUP_MENU_set_item 0, "Every Value Has Keys", "", -1, POPUP_MENU_FLAG_DISABLED: n = 1
+        ELSE
+            POPUP_MENU_set_item 0, "Its Values: Pick the Layer (Layer Properties)", "", -1, POPUP_MENU_FLAG_DISABLED: n = 1
+        END IF
+        ANIM_LB.menuN = n
+        EXIT SUB
+    END IF
     IF ANIM_LB.menuKind = XL_MENU_ADD THEN
         FOR i = 1 TO ANIM_XL_nlanes%(slot)
-            L = ANIM_XL_order%(i)
+            L = ANIM_XL_order%(slot, i)
             IF ANIM_XL_used%(slot, L) = 0 _ANDALSO ANIM_XL_lane_ok%(slot, L) THEN
                 IF L >= CLIP_LANE_BLUR _ANDALSO e = 0 _ANDALSO n > 0 THEN POPUP_MENU_set_item n, "", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1 ' (the effects below)
                 IF L >= CLIP_LANE_BLUR THEN e = 1
@@ -1415,7 +1492,7 @@ SUB ANIM_XL_menu_build ()
         POPUP_MENU_set_item n, "From This Key: Frozen Grain", "", XL_V_KFROZEN, _IIF(CLIP_lk_fl%(ks, i) AND CLIP_KF_FROZEN, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
     END IF
     POPUP_MENU_set_item n, "", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
-    IF ANIM_XL_sub_of%(L, mk) THEN ' a modulator's sub-lane: no modulator of its own
+    IF ANIM_XL_sub_of%(L, mk) _ORELSE CLAY_of%(slot) > 0 THEN ' a modulator's sub-lane (a code layer's value): no modulator of its own
         POPUP_MENU_set_item n, "Remove Lane", "", XL_V_REMOVE, 0: n = n + 1
         ANIM_LB.menuN = n
         EXIT SUB
@@ -1456,7 +1533,15 @@ SUB ANIM_XL_menu_pick (v AS INTEGER)
     slot = ANIM_XL.mSlot
     IF ANIM_XL_can%(slot) = 0 THEN EXIT SUB
     k = CLIP_inst_of%(slot): w = ANIM_XL_word$(slot)
-    IF v > XL_V_ADD _ANDALSO v <= XL_V_ADD + ANIM_XL_nlanes%(slot) THEN ' + LANE: a key at the current frame at the lane's value now
+    IF v > XL_V_CODE _ANDALSO v <= XL_V_CODE + LPP_KMAX THEN ' + LANE on a code layer: a key on the current frame at the value it has
+        IF CLAY_of%(slot) > 0 _ANDALSO LPP.layerId = LAYERS(slot).historyId& THEN
+            LPP_key_click v - XL_V_CODE
+            IF ANIM_XL_is_open%(slot) = 0 THEN ANIM_XL_toggle slot
+            ANIM_LB_changed
+        END IF
+        EXIT SUB
+    END IF
+    IF v > XL_V_ADD _ANDALSO v <= XL_V_ADD + ANIM_XL_nlanes%(slot) _ANDALSO CLAY_of%(slot) = 0 THEN ' + LANE: a key at the current frame at the lane's value now
         L = v - XL_V_ADD
         rel = _MAX(0, ANIM.current - ANIM_XL_in%(slot))
         before = ANIM_XL_state$(slot)
@@ -1472,12 +1557,12 @@ SUB ANIM_XL_menu_pick (v AS INTEGER)
         EXIT SUB
     END IF
     L = ANIM_XL.mL: rel = ANIM_XL.mRel: nm = CLIP_lane_name$(L)
-    IF (L < 1 _ORELSE L > ANIM_XL_nlanes%(slot)) _ANDALSO ANIM_XL_sub_of%(L, e) = 0 THEN EXIT SUB ' (a modulator's sub-lane is fine)
+    IF ANIM_XL_bad%(slot, L) _ANDALSO ANIM_XL_sub_of%(L, e) = 0 THEN EXIT SUB ' (a modulator's sub-lane is fine)
     ks = ANIM_XL_keys$(slot, L)
     SELECT CASE v
         CASE XL_V_VALUE: ANIM_XL_type_value slot, L, rel
         CASE XL_V_ADDKEY: ANIM_XL_add_key slot, L, rel
-        CASE XL_V_BLEND TO XL_V_BLEND + BLEND_MODE_COUNT - 1, XL_V_BTYPE TO XL_V_BTYPE + CLIP_BLUR_TYPES - 1 ' a stepped lane: this mode / type from this frame
+        CASE XL_V_BLEND TO XL_V_BLEND + BLEND_MODE_COUNT - 1, XL_V_BTYPE TO XL_V_BTYPE + CLIP_BLUR_TYPES - 1, XL_V_CHOICE TO XL_V_CHOICE + XL_CHOICES - 1 ' a stepped lane: this mode / type / choice from this frame
             IF rel < 0 _ORELSE ANIM_XL_stepped%(L) = 0 THEN EXIT SUB
             before = ANIM_XL_state$(slot)
             ANIM_XL_set_keys slot, L, CLIP_lks_put$(ks, rel, v - ANIM_XL_step_v%(L), CLIP_EASE_HOLD)
@@ -1745,7 +1830,7 @@ END SUB
 ' before it, so the curve keeps its shape), shown now; no undo step yet.
 SUB ANIM_XL_rec_set (slot AS INTEGER, L AS INTEGER, v AS SINGLE)
     DIM ks AS STRING, rel AS INTEGER, i AS INTEGER, e AS INTEGER
-    IF ANIM_XL_can%(slot) = 0 _ORELSE L < 1 _ORELSE L > ANIM_XL_nlanes%(slot) THEN EXIT SUB
+    IF ANIM_XL_can%(slot) = 0 _ORELSE ANIM_XL_bad%(slot, L) THEN EXIT SUB
     rel = ANIM.current - ANIM_XL_in%(slot)
     IF rel < 0 THEN EXIT SUB
     ks = ANIM_XL_keys$(slot, L)

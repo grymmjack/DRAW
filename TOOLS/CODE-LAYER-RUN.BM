@@ -12,8 +12,9 @@ SUB CLAY_new_document ()
     FOR i = 1 TO CLAY_N
         CLAY(i).layerId = 0: CLAY(i).queued = 0: CLAY(i).force = 0
         CLAY_PATH(i) = "": CLAY_SRC(i) = "": CLAY_ERR(i) = "": CLAY_LOG(i) = "": CLAY_VALS(i) = ""
+        CLAY_lanes_clear i
     NEXT i
-    CLAY_N = 0
+    CLAY_N = 0: CLAY_FRAMES_SEEN = ""
     CLAY_DOC_TRUST = -1: CLAY_LOADED_PENDING = 0
     CLAY_SIZE_W = 0: CLAY_SIZE_H = 0
     LPP_forget ' (a LAYER PROPERTIES edit in progress belonged to the old document)
@@ -58,8 +59,9 @@ FUNCTION CLAY_alloc% (id AS LONG)
         CLAY(i).layerId = id
         CLAY(i).state = CLAY_ST_NOCACHE: CLAY(i).embedTgl = CLAY_EMB_FOLLOW
         CLAY(i).srcHash = "": CLAY(i).ctime = 0: CLAY(i).stamp = 0: CLAY(i).lastRun = 0
-        CLAY(i).queued = 0: CLAY(i).force = 0
+        CLAY(i).queued = 0: CLAY(i).force = 0: CLAY(i).cells = 0
         CLAY_PATH(i) = "": CLAY_SRC(i) = "": CLAY_ERR(i) = "": CLAY_LOG(i) = "": CLAY_VALS(i) = ""
+        CLAY_lanes_clear i
         IF i > CLAY_N THEN CLAY_N = i
     END IF
     CLAY_alloc% = i
@@ -92,8 +94,304 @@ SUB CLAY_duplicate (fromSlot AS INTEGER, toSlot AS INTEGER)
     CLAY(b).queued = 0: CLAY(b).force = 0
     CLAY_PATH(b) = CLAY_PATH(a): CLAY_SRC(b) = CLAY_SRC(a)
     CLAY_ERR(b) = CLAY_ERR(a): CLAY_LOG(b) = CLAY_LOG(a): CLAY_VALS(b) = CLAY_VALS(a)
+    CLAY_lanes_put b, CLAY_lanes$(a)
     LAYERS(toSlot).layerType% = LAYER_TYPE_CODE
 END SUB
+
+' =============================================================================
+' Keyframes (UX-35): lanes of form values over the frames (see CODE-LAYER-RUN.BI)
+' =============================================================================
+
+SUB CLAY_lanes_clear (k AS INTEGER)
+    DIM i AS INTEGER
+    IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT SUB
+    FOR i = 1 TO CLAY_LN_MAX
+        CLAY_LN_NAME(k, i) = "": CLAY_LN_KEYS(k, i) = "": CLAY_LN_STEP(k, i) = 0: CLAY_LN_KIND(k, i) = 0: CLAY_LN_LO(k, i) = 0: CLAY_LN_HI(k, i) = 0: CLAY_LN_OPTS(k, i) = ""
+    NEXT i
+    CLAY_LN_N(k) = 0
+END SUB
+
+''
+' Entry k's lanes as one string (undo, the .draw): per lane lp(name) + MKS$(step) +
+' MKI$(kind) + MKS$(lo) + MKS$(hi) + lp(keys) + lp(choices).
+FUNCTION CLAY_lanes$ (k AS INTEGER)
+    DIM i AS INTEGER, s AS STRING
+    IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT FUNCTION
+    FOR i = 1 TO CLAY_LN_N(k)
+        s = s + CLAY_lp$(CLAY_LN_NAME(k, i)) + MKS$(CLAY_LN_STEP(k, i)) + MKI$(CLAY_LN_KIND(k, i)) + MKS$(CLAY_LN_LO(k, i)) + MKS$(CLAY_LN_HI(k, i)) + CLAY_lp$(CLAY_LN_KEYS(k, i)) + CLAY_lp$(CLAY_LN_OPTS(k, i))
+    NEXT i
+    CLAY_lanes$ = s
+END FUNCTION
+
+SUB CLAY_lanes_put (k AS INTEGER, b AS STRING)
+    DIM p AS LONG, n AS INTEGER, nm AS STRING, st AS SINGLE, kd AS INTEGER, ks AS STRING, lo AS SINGLE, hi AS SINGLE, op AS STRING
+    IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT SUB
+    CLAY_lanes_clear k
+    p = 1
+    DO WHILE p + 3 <= LEN(b) _ANDALSO n < CLAY_LN_MAX
+        nm = CLAY_lp_get$(b, p)
+        IF p + 13 > LEN(b) THEN EXIT DO
+        st = CVS(MID$(b, p, 4)): kd = CVI(MID$(b, p + 4, 2)): lo = CVS(MID$(b, p + 6, 4)): hi = CVS(MID$(b, p + 10, 4)): p = p + 14
+        ks = CLAY_lp_get$(b, p)
+        op = CLAY_lp_get$(b, p)
+        IF LEN(nm) _ANDALSO LEN(ks) >= 8 THEN
+            n = n + 1
+            CLAY_LN_NAME(k, n) = nm: CLAY_LN_STEP(k, n) = st: CLAY_LN_KIND(k, n) = kd: CLAY_LN_KEYS(k, n) = ks
+            CLAY_LN_LO(k, n) = lo: CLAY_LN_HI(k, n) = hi: CLAY_LN_OPTS(k, n) = op
+        END IF
+    LOOP
+    CLAY_LN_N(k) = n
+END SUB
+
+''
+' Entry k's lane for the value nm (case ignored): its index, 0 = none.
+FUNCTION CLAY_lane_of% (k AS INTEGER, nm AS STRING)
+    DIM i AS INTEGER
+    IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT FUNCTION
+    FOR i = 1 TO CLAY_LN_N(k)
+        IF UCASE$(CLAY_LN_NAME(k, i)) = UCASE$(nm) THEN CLAY_lane_of% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' A new lane for nm (its control's step, CLAY_LK_* kind, min / max, choices): its index, 0 = no room.
+FUNCTION CLAY_lane_add% (k AS INTEGER, nm AS STRING, stp AS SINGLE, kd AS INTEGER, lo AS SINGLE, hi AS SINGLE, opts AS STRING)
+    DIM i AS INTEGER
+    i = CLAY_lane_of%(k, nm)
+    IF i = 0 THEN
+        IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT FUNCTION
+        IF CLAY_LN_N(k) >= CLAY_LN_MAX THEN EXIT FUNCTION
+        CLAY_LN_N(k) = CLAY_LN_N(k) + 1: i = CLAY_LN_N(k)
+        CLAY_LN_NAME(k, i) = nm: CLAY_LN_KEYS(k, i) = ""
+    END IF
+    CLAY_LN_STEP(k, i) = stp: CLAY_LN_KIND(k, i) = kd: CLAY_LN_LO(k, i) = lo: CLAY_LN_HI(k, i) = hi: CLAY_LN_OPTS(k, i) = opts
+    CLAY_lane_add% = i
+END FUNCTION
+
+SUB CLAY_lane_drop (k AS INTEGER, i AS INTEGER)
+    DIM j AS INTEGER
+    IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT SUB
+    IF i < 1 _ORELSE i > CLAY_LN_N(k) THEN EXIT SUB
+    FOR j = i TO CLAY_LN_N(k) - 1
+        CLAY_LN_NAME(k, j) = CLAY_LN_NAME(k, j + 1): CLAY_LN_KEYS(k, j) = CLAY_LN_KEYS(k, j + 1)
+        CLAY_LN_STEP(k, j) = CLAY_LN_STEP(k, j + 1): CLAY_LN_KIND(k, j) = CLAY_LN_KIND(k, j + 1)
+        CLAY_LN_LO(k, j) = CLAY_LN_LO(k, j + 1): CLAY_LN_HI(k, j) = CLAY_LN_HI(k, j + 1): CLAY_LN_OPTS(k, j) = CLAY_LN_OPTS(k, j + 1)
+    NEXT j
+    j = CLAY_LN_N(k)
+    CLAY_LN_NAME(k, j) = "": CLAY_LN_KEYS(k, j) = "": CLAY_LN_STEP(k, j) = 0: CLAY_LN_KIND(k, j) = 0: CLAY_LN_LO(k, j) = 0: CLAY_LN_HI(k, j) = 0: CLAY_LN_OPTS(k, j) = ""
+    CLAY_LN_N(k) = j - 1
+END SUB
+
+''
+' Key lane i of entry k at frame f to value v (a new key: linear, a checkbox's held);
+' remove = take the key at f away (the last one gone: the lane goes).
+SUB CLAY_lane_key (k AS INTEGER, i AS INTEGER, f AS INTEGER, v AS SINGLE, remove AS INTEGER)
+    DIM e AS INTEGER
+    IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT SUB
+    IF i < 1 _ORELSE i > CLAY_LN_N(k) _ORELSE f < 1 THEN EXIT SUB
+    IF remove THEN
+        CLAY_LN_KEYS(k, i) = CLIP_lks_del$(CLAY_LN_KEYS(k, i), f - 1)
+        IF LEN(CLAY_LN_KEYS(k, i)) = 0 THEN CLAY_lane_drop k, i
+        EXIT SUB
+    END IF
+    IF CLAY_LN_KIND(k, i) <> CLAY_LK_NUM THEN e = 4 ' (a checkbox, a choice: held)
+    CLAY_LN_KEYS(k, i) = CLIP_lks_put$(CLAY_LN_KEYS(k, i), f - 1, v, e)
+END SUB
+
+''
+' Lane i of entry k has a key at frame f.
+FUNCTION CLAY_lane_has_key% (k AS INTEGER, i AS INTEGER, f AS INTEGER)
+    DIM ks AS STRING, j AS INTEGER
+    IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT FUNCTION
+    IF i < 1 _ORELSE i > CLAY_LN_N(k) THEN EXIT FUNCTION
+    ks = CLAY_LN_KEYS(k, i)
+    FOR j = 1 TO CLIP_lks_n%(ks)
+        IF CLIP_lk_f%(ks, j) = f - 1 THEN CLAY_lane_has_key% = TRUE: EXIT FUNCTION
+    NEXT j
+END FUNCTION
+
+''
+' Lane i of entry k's value at frame f as the program gets it: rounded on the control's
+' step, a checkbox's -1 / 0.
+FUNCTION CLAY_lane_text$ (k AS INTEGER, i AS INTEGER, f AS INTEGER)
+    DIM v AS DOUBLE, st AS DOUBLE
+    IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT FUNCTION
+    IF i < 1 _ORELSE i > CLAY_LN_N(k) THEN EXIT FUNCTION
+    v = CLIP_lane_keyed!(CLAY_LN_KEYS(k, i), f - 1, 0)
+    IF CLAY_LN_KIND(k, i) = CLAY_LK_CHOICE THEN CLAY_lane_text$ = CLAY_lane_opt$(k, i, _ROUND(v)): EXIT FUNCTION
+    IF CLAY_LN_KIND(k, i) = CLAY_LK_CHECK THEN
+        CLAY_lane_text$ = _IIF(v <> 0, "-1", "0")
+        EXIT FUNCTION
+    END IF
+    st = CLAY_LN_STEP(k, i)
+    IF st > 0 THEN v = _ROUND(v / st) * st
+    CLAY_lane_text$ = CLAY_num$(v)
+END FUNCTION
+
+''
+' A choice lane's choice m (0-based; clamped to its choices).
+FUNCTION CLAY_lane_opt$ (k AS INTEGER, i AS INTEGER, m AS INTEGER)
+    DIM s AS STRING, p AS LONG, e AS LONG, j AS INTEGER, n AS INTEGER
+    s = CLAY_LN_OPTS(k, i)
+    n = CLAY_lane_opts_n%(k, i)
+    IF n = 0 THEN EXIT FUNCTION
+    j = _MAX(0, _MIN(n - 1, m))
+    p = 1
+    DO WHILE j > 0
+        p = INSTR(p, s, CHR$(10)) + 1: j = j - 1
+    LOOP
+    e = INSTR(p, s, CHR$(10)): IF e = 0 THEN e = LEN(s) + 1
+    CLAY_lane_opt$ = MID$(s, p, e - p)
+END FUNCTION
+
+FUNCTION CLAY_lane_opts_n% (k AS INTEGER, i AS INTEGER)
+    DIM s AS STRING, n AS INTEGER, p AS LONG
+    IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT FUNCTION
+    IF i < 1 _ORELSE i > CLAY_LN_MAX THEN EXIT FUNCTION
+    s = CLAY_LN_OPTS(k, i)
+    p = INSTR(s, CHR$(10))
+    DO WHILE p
+        n = n + 1: p = INSTR(p + 1, s, CHR$(10))
+    LOOP
+    IF LEN(s) _ANDALSO RIGHT$(s, 1) <> CHR$(10) THEN n = n + 1
+    CLAY_lane_opts_n% = n
+END FUNCTION
+
+''
+' The form's text t for entry k's lane i as a key's value: a choice's place (0 = not
+' one of them), else the number.
+FUNCTION CLAY_lane_num! (k AS INTEGER, i AS INTEGER, t AS STRING)
+    DIM m AS INTEGER
+    IF k >= 1 _ANDALSO k <= CLAY_MAX _ANDALSO i >= 1 _ANDALSO i <= CLAY_LN_N(k) THEN
+        IF CLAY_LN_KIND(k, i) = CLAY_LK_CHOICE THEN
+            FOR m = 0 TO CLAY_lane_opts_n%(k, i) - 1
+                IF CLAY_lane_opt$(k, i, m) = t THEN CLAY_lane_num! = m: EXIT FUNCTION
+            NEXT m
+            EXIT FUNCTION
+        END IF
+    END IF
+    CLAY_lane_num! = VAL(t)
+END FUNCTION
+
+''
+' Entry k renders frame by frame: a value has keys and the document has frames.
+FUNCTION CLAY_animated% (k AS INTEGER)
+    IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT FUNCTION
+    IF CLAY_LN_N(k) = 0 _ORELSE ANIM.count < 2 THEN EXIT FUNCTION
+    CLAY_animated% = (ANIM_cells% >= 2)
+END FUNCTION
+
+''
+' The value of nm in NAME=value lines vals ("" = none; found TRUE when it is there).
+FUNCTION CLAY_val_of$ (vals AS STRING, nm AS STRING, found AS INTEGER)
+    DIM p AS LONG, e AS LONG, l AS STRING, q AS LONG
+    found = 0
+    p = 1
+    DO WHILE p <= LEN(vals)
+        e = INSTR(p, vals, CHR$(10)): IF e = 0 THEN e = LEN(vals) + 1
+        l = MID$(vals, p, e - p): q = INSTR(l, "=")
+        IF q > 1 THEN
+            IF UCASE$(LEFT$(l, q - 1)) = UCASE$(nm) THEN found = TRUE: CLAY_val_of$ = MID$(l, q + 1): EXIT FUNCTION
+        END IF
+        p = e + 1
+    LOOP
+END FUNCTION
+
+''
+' NAME=value lines vals with nm's value set to v (its line kept in place; a new name at the end).
+FUNCTION CLAY_val_put$ (vals AS STRING, nm AS STRING, v AS STRING)
+    DIM p AS LONG, e AS LONG, l AS STRING, q AS LONG, o AS STRING, hit AS INTEGER
+    p = 1
+    DO WHILE p <= LEN(vals)
+        e = INSTR(p, vals, CHR$(10)): IF e = 0 THEN e = LEN(vals) + 1
+        l = MID$(vals, p, e - p): q = INSTR(l, "=")
+        IF q > 1 _ANDALSO hit = 0 THEN
+            IF UCASE$(LEFT$(l, q - 1)) = UCASE$(nm) THEN l = LEFT$(l, q) + v: hit = TRUE
+        END IF
+        IF LEN(l) THEN o = o + l + CHR$(10)
+        p = e + 1
+    LOOP
+    IF hit = 0 THEN o = o + nm + "=" + v + CHR$(10)
+    CLAY_val_put$ = o
+END FUNCTION
+
+''
+' Entry k's values at frame f: CLAY_VALS with each animated value's from its lane.
+FUNCTION CLAY_vals_at$ (k AS INTEGER, f AS INTEGER)
+    DIM v AS STRING, i AS INTEGER
+    IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT FUNCTION
+    v = CLAY_VALS(k)
+    FOR i = 1 TO CLAY_LN_N(k)
+        v = CLAY_val_put$(v, CLAY_LN_NAME(k, i), CLAY_lane_text$(k, i, f))
+    NEXT i
+    CLAY_vals_at$ = v
+END FUNCTION
+
+''
+' Entry k's lanes with no keys left go (an X-sheet edit took the last one away).
+SUB CLAY_xl_prune (k AS INTEGER)
+    DIM i AS INTEGER
+    IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT SUB
+    FOR i = CLAY_LN_N(k) TO 1 STEP -1
+        IF LEN(CLAY_LN_KEYS(k, i)) < 8 THEN CLAY_lane_drop k, i
+    NEXT i
+END SUB
+
+''
+' Value v for entry k's lane i: in its control's min / max, on its step (a checkbox's -1 / 0).
+FUNCTION CLAY_lane_clamp! (k AS INTEGER, i AS INTEGER, v AS SINGLE)
+    DIM r AS SINGLE
+    r = v
+    IF k < 1 _ORELSE k > CLAY_MAX THEN CLAY_lane_clamp! = r: EXIT FUNCTION
+    IF i < 1 _ORELSE i > CLAY_LN_N(k) THEN CLAY_lane_clamp! = r: EXIT FUNCTION
+    IF CLAY_LN_KIND(k, i) = CLAY_LK_CHECK THEN CLAY_lane_clamp! = _IIF(r < -0.5, -1, 0): EXIT FUNCTION
+    IF CLAY_LN_KIND(k, i) = CLAY_LK_CHOICE THEN CLAY_lane_clamp! = _MAX(0, _MIN(CLAY_lane_opts_n%(k, i) - 1, _ROUND(r))): EXIT FUNCTION
+    IF CLAY_LN_LO(k, i) < CLAY_LN_HI(k, i) THEN r = _MAX(CLAY_LN_LO(k, i), _MIN(CLAY_LN_HI(k, i), r))
+    IF CLAY_LN_STEP(k, i) > 0 THEN r = _ROUND(r / CLAY_LN_STEP(k, i)) * CLAY_LN_STEP(k, i)
+    CLAY_lane_clamp! = r
+END FUNCTION
+
+''
+' Entry k's lane i as an X-sheet lane id.
+FUNCTION CLAY_xl_id% (k AS INTEGER, i AS INTEGER)
+    CLAY_xl_id% = CLAY_XL_BASE + (k - 1) * CLAY_LN_MAX + (i - 1)
+END FUNCTION
+
+''
+' X-sheet lane id L as entry k's lane i: TRUE when it is a code layer's lane that is there.
+FUNCTION CLAY_xl_of% (L AS INTEGER, k AS INTEGER, i AS INTEGER)
+    k = 0: i = 0
+    IF L < CLAY_XL_BASE _ORELSE L >= CLAY_XL_BASE + CLAY_MAX * CLAY_LN_MAX THEN EXIT FUNCTION
+    k = (L - CLAY_XL_BASE) \ CLAY_LN_MAX + 1: i = (L - CLAY_XL_BASE) MOD CLAY_LN_MAX + 1
+    IF CLAY(k).layerId = 0 _ORELSE i > CLAY_LN_N(k) THEN EXIT FUNCTION
+    CLAY_xl_of% = TRUE
+END FUNCTION
+
+''
+' Lane id L of layer slot: its lane index when slot is a code layer and L one of its
+' lanes, else 0.
+FUNCTION CLAY_xl_lane% (slot AS INTEGER, L AS INTEGER)
+    DIM k AS INTEGER, i AS INTEGER
+    IF CLAY_xl_of%(L, k, i) = 0 THEN EXIT FUNCTION
+    IF k <> CLAY_of%(slot) THEN EXIT FUNCTION
+    CLAY_xl_lane% = i
+END FUNCTION
+
+''
+' Entry k's lane i's value when it has no keys: the value it has for every frame.
+FUNCTION CLAY_lane_dflt! (k AS INTEGER, i AS INTEGER)
+    DIM found AS INTEGER
+    IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT FUNCTION
+    IF i < 1 _ORELSE i > CLAY_LN_N(k) THEN EXIT FUNCTION
+    CLAY_lane_dflt! = CLAY_lane_num!(k, i, CLAY_val_of$(CLAY_VALS(k), CLAY_LN_NAME(k, i), found))
+END FUNCTION
+
+''
+' The frame layout an animated code layer draws in (a change renders them again).
+FUNCTION CLAY_anim_sig$ ()
+    IF ANIM.count < 2 THEN EXIT FUNCTION
+    CLAY_anim_sig$ = MKI$(ANIM.count) + MKI$(ANIM.frameW) + MKI$(ANIM.frameH) + MKI$(ANIM.gutter) + MKI$(ANIM.margin) + MKL$(SCRN.canvasW&)
+END FUNCTION
 
 ''
 ' A length-prefixed string (for the state blobs and the drCd chunk).
@@ -123,7 +421,7 @@ FUNCTION CLAY_state$ (slot AS INTEGER)
         EXIT FUNCTION
     END IF
     CLAY_state$ = MKI$(LAYERS(slot).layerType%) + MKI$(CLAY(k).state) + MKI$(CLAY(k).embedTgl) + CLAY(k).srcHash + MKD$(CLAY(k).ctime) _
-        + CLAY_lp$(CLAY_PATH(k)) + CLAY_lp$(CLAY_SRC(k)) + CLAY_lp$(CLAY_ERR(k)) + CLAY_lp$(CLAY_VALS(k))
+        + CLAY_lp$(CLAY_PATH(k)) + CLAY_lp$(CLAY_SRC(k)) + CLAY_lp$(CLAY_ERR(k)) + CLAY_lp$(CLAY_VALS(k)) + CLAY_lp$(CLAY_lanes$(k))
 END FUNCTION
 
 ''
@@ -146,9 +444,11 @@ SUB CLAY_history_apply (id AS LONG, st AS STRING)
             CLAY_SRC(k) = CLAY_lp_get$(st, p)
             CLAY_ERR(k) = CLAY_lp_get$(st, p)
             ' its input values (LAYER PROPERTIES; none in a state from before they were kept)
-            was = CLAY_VALS(k)
+            was = CLAY_VALS(k) + CHR$(0) + CLAY_lanes$(k)
             IF p <= LEN(st) THEN CLAY_VALS(k) = CLAY_lp_get$(st, p) ELSE CLAY_VALS(k) = ""
-            IF CLAY_VALS(k) <> was THEN CLAY_refresh slot, FALSE ' (the panel's form follows: LPP_sync)
+            ' its keyframes (none in a state from before they were kept)
+            IF p <= LEN(st) THEN CLAY_lanes_put k, CLAY_lp_get$(st, p) ELSE CLAY_lanes_clear k
+            IF CLAY_VALS(k) + CHR$(0) + CLAY_lanes$(k) <> was THEN CLAY_refresh slot, FALSE ' (the panel's form follows: LPP_sync)
         END IF
     END IF
     GUI_NEEDS_REDRAW% = TRUE
@@ -252,21 +552,32 @@ END FUNCTION
 ''
 ' Every var for code layer slot, its picture going to outFile.
 SUB CLAY_vars_build (slot AS INTEGER, outFile AS STRING)
+    CLAY_vars_build_at slot, outFile, 0
+END SUB
+
+''
+' The vars for frame f of an animated code layer (CLAY_animated%): DO_CW / DO_CH its
+' cell's size, FRAME f, its values those at f (CLAY_vals_at$). f = 0: the whole canvas.
+SUB CLAY_vars_build_at (slot AS INTEGER, outFile AS STRING, f AS INTEGER)
     DIM k AS INTEGER, i AS INTEGER, n AS INTEGER, hasTm AS INTEGER, exe AS STRING, src AS STRING
-    DIM g AS INTEGER, cg AS _UNSIGNED LONG
+    DIM g AS INTEGER, cg AS _UNSIGNED LONG, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG
     CLAY_VN = 0
     k = CLAY_by_id%(LAYERS(slot).historyId&)
     IF k > 0 THEN src = CLAY_PATH(k)
     exe = CLAY_abs$(COMMAND$(0))
+    cw = SCRN.canvasW&: ch = SCRN.canvasH&
+    IF f > 0 THEN IF ANIM_cell_rect%(f, cx, cy, cw, ch) = 0 THEN cw = SCRN.canvasW&: ch = SCRN.canvasH&
     CLAY_var_set "OUTPUT", outFile
+    CLAY_var_set "FRAME", CLAY_num$(f)
+    CLAY_var_set "FRAMES", CLAY_num$(_MAX(1, ANIM.count))
     CLAY_var_set "S_FQPN", src
     CLAY_var_set "S_PN", CLAY_dir$(src)
     CLAY_var_set "S_FN", CLAY_file_name$(src)
     CLAY_var_set "D_FQPN", exe
     CLAY_var_set "D_PN", CLAY_dir$(exe)
     CLAY_var_set "D_FN", CLAY_file_name$(exe)
-    CLAY_var_set "DO_CW", CLAY_num$(SCRN.canvasW&)
-    CLAY_var_set "DO_CH", CLAY_num$(SCRN.canvasH&)
+    CLAY_var_set "DO_CW", CLAY_num$(cw)
+    CLAY_var_set "DO_CH", CLAY_num$(ch)
     g = LAYERS(slot).parentGroupIdx%
     IF g >= 1 _ANDALSO g <= MAX_LAYERS THEN CLAY_var_set "DO_LGN", RTRIM$(LAYERS(g).label$) ELSE CLAY_var_set "DO_LGN", ""
     FOR i = 1 TO MAX_LAYERS
@@ -318,7 +629,9 @@ SUB CLAY_vars_build (slot AS INTEGER, outFile AS STRING)
     ELSE
         CLAY_var_set "DL_CACHED", "0": CLAY_var_set "DL_CTIME", "0"
     END IF
-    IF k > 0 THEN CLAY_vars_from_form CLAY_VALS(k)
+    IF k > 0 THEN
+        IF f > 0 THEN CLAY_vars_from_form CLAY_vals_at$(k, f) ELSE CLAY_vars_from_form CLAY_VALS(k)
+    END IF
 END SUB
 
 ''
@@ -333,7 +646,7 @@ SUB CLAY_vars_from_form (vals AS STRING)
         q = INSTR(l, "=")
         IF q > 1 THEN
             nm = UCASE$(LEFT$(l, q - 1))
-            IF CLAY_builtin_var%(nm) = 0 THEN CLAY_var_set nm, MID$(l, q + 1)
+            IF CLAY_builtin_var%(nm) = 0 THEN CLAY_var_set nm, UX_value_unesc$(MID$(l, q + 1)) ' (a textarea's line breaks come escaped)
         END IF
         p = e + 1
     LOOP
@@ -575,6 +888,8 @@ SUB CLAY_status_busy ()
     IF k > 0 THEN nm = nm + " (" + CLAY_file_name$(CLAY_PATH(k)) + ")"
     IF CLAY_JOB.state = CLAY_JS_COMPILE THEN
         STATUS_flash "COMPILING CODE LAYER: " + nm + "..."
+    ELSEIF CLAY_JOB.frame > 0 THEN
+        STATUS_flash "RENDERING CODE LAYER: " + nm + " - FRAME " + _TRIM$(STR$(CLAY_JOB.frame)) + " (" + _TRIM$(STR$(CLAY_JOB.nDone + 1)) + "/" + _TRIM$(STR$(CLAY_JOB.frames)) + ")..."
     ELSE
         STATUS_flash "RENDERING CODE LAYER: " + nm + "..."
     END IF
@@ -621,7 +936,13 @@ SUB CLAY_job_start (k AS INTEGER, slot AS INTEGER)
         CLAY_JOB_BIN = CLAY_JOB_DIR + "layer.run"
     $END IF
     CLAY_JOB_OUT = CLAY_JOB_DIR + "out-" + _TRIM$(STR$(CLAY(k).layerId)) + ".png"
-    CLAY_vars_build slot, CLAY_JOB_OUT
+    ' an animated layer: once per frame, the current one first (it shows soonest), then round
+    CLAY_JOB.frame = 0: CLAY_JOB.frames = 0: CLAY_JOB.nDone = 0
+    IF CLAY_animated%(k) THEN
+        CLAY_JOB.frames = ANIM.count
+        CLAY_JOB.frame = _MAX(1, _MIN(ANIM.count, ANIM.current))
+    END IF
+    CLAY_vars_build_at slot, CLAY_JOB_OUT, CLAY_JOB.frame
     IF CLAY(k).force _ORELSE NOT _FILEEXISTS(CLAY_JOB_BIN) THEN
         CLAY(k).force = 0
         CLAY_job_compile
@@ -770,17 +1091,28 @@ END FUNCTION
 ' top left (apron-aware), cropped to the canvas.
 SUB CLAY_job_done (img AS LONG)
     DIM slot AS INTEGER, k AS INTEGER, oldDest AS LONG, w AS LONG, h AS LONG, ax AS LONG, ay AS LONG
+    DIM cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, f AS INTEGER
     CLAY_JOB.state = CLAY_JS_IDLE
     slot = HISTORY_find_layer_slot_by_id%(CLAY_JOB.layerId)
     k = CLAY_by_id%(CLAY_JOB.layerId)
     IF slot = 0 _ORELSE k = 0 _ORELSE NOT CLAY_is_code%(slot) THEN EXIT SUB ' the layer went meanwhile
-    w = _MIN(_WIDTH(img), SCRN.canvasW&): h = _MIN(_HEIGHT(img), SCRN.canvasH&)
     ax = LAYERS(slot).apronW%: ay = LAYERS(slot).apronH%
+    f = CLAY_JOB.frame
+    cx = 0: cy = 0: cw = SCRN.canvasW&: ch = SCRN.canvasH&
+    IF f > 0 THEN
+        IF ANIM_cell_rect%(f, cx, cy, cw, ch) = 0 THEN f = 0: CLAY_JOB.frames = 0 ' (the frames changed under it: the next render does them)
+    END IF
+    w = _MIN(_WIDTH(img), cw): h = _MIN(_HEIGHT(img), ch)
     oldDest = _DEST
     _DEST LAYERS(slot).imgHandle&
     _DONTBLEND LAYERS(slot).imgHandle&
-    CLS , _RGBA32(0, 0, 0, 0)
-    _PUTIMAGE (ax, ay), img, LAYERS(slot).imgHandle&, (0, 0)-(w - 1, h - 1)
+    IF f = 0 _ORELSE CLAY(k).cells = 0 THEN
+        CLS , _RGBA32(0, 0, 0, 0) ' (the whole canvas; frame by frame after a whole-canvas picture: the gutters too)
+    ELSE
+        LINE (ax + cx, ay + cy)-(ax + cx + cw - 1, ay + cy + ch - 1), _RGBA32(0, 0, 0, 0), BF
+    END IF
+    CLAY(k).cells = (f > 0)
+    _PUTIMAGE (ax + cx, ay + cy), img, LAYERS(slot).imgHandle&, (0, 0)-(w - 1, h - 1)
     _BLEND LAYERS(slot).imgHandle&
     _DEST oldDest
     LAYERS(slot).contentDirty% = TRUE
@@ -788,6 +1120,17 @@ SUB CLAY_job_done (img AS LONG)
     BLEND_invalidate_cache
     CANVAS_DIRTY% = TRUE
     INVALIDATE_scene
+    IF f > 0 THEN
+        CLAY_JOB.nDone = CLAY_JOB.nDone + 1
+        ' the next frame - unless new values wait (CLAY_refresh queued it again: that run
+        ' starts over from the current frame, so a dragged slider shows without waiting)
+        IF CLAY_JOB.nDone < CLAY_JOB.frames _ANDALSO CLAY(k).queued = 0 THEN
+            CLAY_JOB.frame = (f MOD ANIM.count) + 1
+            CLAY_vars_build_at slot, CLAY_JOB_OUT, CLAY_JOB.frame
+            CLAY_job_run
+            EXIT SUB
+        END IF
+    END IF
     CLAY(k).state = CLAY_ST_OK
     CLAY(k).ctime = CLAY_unix_now~&
     CLAY_ERR(k) = ""
@@ -1227,7 +1570,7 @@ SUB CLAY_edit_source (slot AS INTEGER)
         ' (a job between its compile and its run still needs its own layer's vars)
         IF CLAY_JOB.state <> CLAY_JS_IDLE THEN
             js = HISTORY_find_layer_slot_by_id%(CLAY_JOB.layerId)
-            IF js > 0 THEN CLAY_vars_build js, CLAY_JOB_OUT
+            IF js > 0 THEN CLAY_vars_build_at js, CLAY_JOB_OUT, CLAY_JOB.frame
         END IF
     END IF
     _LOGINFO "CLAY_edit_source: " + cmd
@@ -1390,7 +1733,7 @@ END FUNCTION
 ''
 ' The drCd chunk for the layers the .draw at drawPath holds ("" = no code layers).
 FUNCTION CLAY_chunk$ (drawPath AS STRING)
-    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, s AS STRING, src AS STRING, emb AS STRING, vt AS STRING
+    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, s AS STRING, src AS STRING, emb AS STRING, vt AS STRING, lt AS STRING
     FOR i = 1 TO MAX_LAYERS
         IF CLAY_is_code%(i) _ANDALSO DRW_saves%(i) THEN
             k = CLAY_of%(i)
@@ -1402,14 +1745,16 @@ FUNCTION CLAY_chunk$ (drawPath AS STRING)
             s = s + CLAY_lp$(CODEL_hash$(CLAY_SRC(k))) + CLAY_lp$(CLAY_PATH(k)) + CLAY_lp$(CLAY_rel$(CLAY_PATH(k), CLAY_dir$(CLAY_abs$(drawPath))))
             s = s + CLAY_lp$(emb) + CLAY_lp$(CLAY_ERR(k))
             vt = vt + MKL$(CLAY(k).layerId) + CLAY_lp$(CLAY_VALS(k))
+            lt = lt + MKL$(CLAY(k).layerId) + CLAY_lp$(CLAY_lanes$(k))
             IF CLAY_DOC_TRUST THEN CLAY_trust_add CODEL_hash$(CLAY_SRC(k)) ' (saved on this machine)
             n = n + 1
         END IF
     NEXT i
     IF n = 0 THEN EXIT FUNCTION
     ' version 2: the input values (LAYER PROPERTIES) after every entry - a version 1
-    ' reader stops after the entries, so an older DRAW still opens it
-    s = MKI$(2) + MKI$(n) + s + vt
+    ' reader stops after the entries, so an older DRAW still opens it; version 3: then
+    ' the keyframes (UX-35), which a version 2 reader never reaches
+    s = MKI$(3) + MKI$(n) + s + vt + lt
     CLAY_chunk$ = MKL$(LEN(s)) + _DEFLATE$(s, 9)
 END FUNCTION
 
@@ -1468,6 +1813,15 @@ SUB CLAY_read_chunk (blob AS STRING, drawPath AS STRING)
         er = CLAY_lp_get$(s, p)
         k = CLAY_by_id%(id)
         IF k > 0 THEN CLAY_VALS(k) = er
+    NEXT i
+    IF ver < 3 THEN EXIT SUB
+    ' the keyframes, by layer
+    FOR i = 1 TO n
+        IF p + 3 > LEN(s) THEN EXIT SUB
+        id = CVL(MID$(s, p, 4)): p = p + 4
+        er = CLAY_lp_get$(s, p)
+        k = CLAY_by_id%(id)
+        IF k > 0 THEN CLAY_lanes_put k, er
     NEXT i
 END SUB
 
@@ -1648,7 +2002,7 @@ SUB CLAY_schedule ()
     STATIC lastT AS DOUBLE
     DIM i AS INTEGER, slot AS INTEGER, d AS CODEL_DIRECTIVES, mode AS INTEGER, secs AS LONG
     DIM st AS _INTEGER64, s AS STRING
-    DIM resized AS INTEGER
+    DIM resized AS INTEGER, animCh AS INTEGER, sig AS STRING
     IF CLAY_N = 0 _ORELSE CLAY_FINISHING THEN EXIT SUB
     IF CLAY_since#(lastT) < 1 THEN EXIT SUB
     lastT = TIMER
@@ -1657,6 +2011,13 @@ SUB CLAY_schedule ()
     IF CLAY_SIZE_W <> SCRN.canvasW _ORELSE CLAY_SIZE_H <> SCRN.canvasH THEN
         resized = (CLAY_SIZE_W <> 0)
         CLAY_SIZE_W = SCRN.canvasW: CLAY_SIZE_H = SCRN.canvasH
+    END IF
+    ' the frames changed (how many, their size, the layout): a layer with keyframes draws
+    ' again - frame by frame, or (down to one frame) whole
+    sig = "?" + CLAY_anim_sig$
+    IF sig <> CLAY_FRAMES_SEEN THEN
+        animCh = (LEN(CLAY_FRAMES_SEEN) > 0)
+        CLAY_FRAMES_SEEN = sig
     END IF
     FOR i = 1 TO CLAY_N
         IF CLAY(i).layerId <> 0 _ANDALSO NOT CLAY_busy%(i) THEN
@@ -1670,6 +2031,7 @@ SUB CLAY_schedule ()
                 END IF
                 IF secs < 1 THEN secs = 1
                 IF resized THEN mode = -1
+                IF animCh _ANDALSO CLAY_LN_N(i) > 0 THEN mode = -1
                 SELECT CASE mode
                     CASE -1
                         IF CLAY_may_run%(i) THEN CLAY_refresh slot, 0
@@ -1698,15 +2060,17 @@ END SUB
 FUNCTION CLAY_var_desc$ (nm AS STRING)
     DIM d AS STRING
     SELECT CASE nm
-        CASE "OUTPUT": d = "the PNG to write (RGBA, canvas size)"
+        CASE "OUTPUT": d = "the PNG to write (RGBA, DO_CW x DO_CH)"
+        CASE "FRAME": d = "the frame drawn (0 = the whole canvas at once)"
+        CASE "FRAMES": d = "number of frames in the document"
         CASE "S_FQPN": d = "the .DRAW.BAS, full path"
         CASE "S_PN": d = "the .DRAW.BAS's folder"
         CASE "S_FN": d = "the .DRAW.BAS's file name"
         CASE "D_FQPN": d = "DRAW's program, full path"
         CASE "D_PN": d = "DRAW's folder"
         CASE "D_FN": d = "DRAW's program file name"
-        CASE "DO_CW": d = "canvas width"
-        CASE "DO_CH": d = "canvas height"
+        CASE "DO_CW": d = "canvas width (a frame's, frame by frame)"
+        CASE "DO_CH": d = "canvas height (a frame's, frame by frame)"
         CASE "DO_LGN": d = "the layer's group's name"
         CASE "DO_NUMLAY": d = "number of layers"
         CASE "DO_C_G": d = "grid colour"
@@ -1812,7 +2176,7 @@ FUNCTION CLAY_var_type$ (nm AS STRING)
     DIM t AS STRING
     SELECT CASE nm
         CASE "DO_CW", "DO_CH": t = "LONG"
-        CASE "DO_NUMLAY", "DO_GRD_W", "DO_GRD_H", "DL_BMODE", "DL_ZINDEX": t = "INTEGER"
+        CASE "FRAME", "FRAMES", "DO_NUMLAY", "DO_GRD_W", "DO_GRD_H", "DL_BMODE", "DL_ZINDEX": t = "INTEGER"
         CASE "DO_C_G", "DO_C_PG", "DO_C_CG", "DO_C_T1", "DO_C_T2", "DO_C_APR": t = "RGBA ~&"
         CASE "DO_HAS_TM", "DO_HAS_RI", "DO_GRD", "DO_GRD_P", "DO_GRD_C", "DL_INGRP", "DL_VIS", "DL_ALOCK", "DL_CACHED": t = "0|1"
         CASE "DO_OP_OVR", "DO_RI_O", "DO_GRD_O", "DL_OPAC": t = "0.0-1.0"

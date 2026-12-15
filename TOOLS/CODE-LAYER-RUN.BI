@@ -40,6 +40,7 @@ TYPE CLAY_OBJ
     lastRun   AS DOUBLE        ' TIMER-day seconds of the last refresh (EVERY n)
     queued    AS INTEGER       ' waiting for the job runner
     force     AS INTEGER       ' ... and must recompile
+    cells     AS INTEGER       ' its pixels were last made frame by frame (each in its cell): a whole-canvas render clears them
 END TYPE
 DIM SHARED CLAY(1 TO CLAY_MAX) AS CLAY_OBJ
 DIM SHARED CLAY_N AS INTEGER                    ' highest entry in use
@@ -50,10 +51,36 @@ DIM SHARED CLAY_LOG(1 TO CLAY_MAX) AS STRING    ' the last compile's whole outpu
 DIM SHARED CLAY_VALS(1 TO CLAY_MAX) AS STRING   ' its form's values ('$UX:INPUT, GUI/LAYER-PROPS): NAME=value lines - vars for the program
 CONST CLAY_LOG_RUN_MARK = "--- THE PROGRAM'S OUTPUT ---"
 
+' Keyframes (UX-35, PLANS/CODE-LAYER-KEYS.md): a form value can change over the frames.
+' Lane i of entry k is CLAY_LN_NAME(k, i) (the value's name, as the form has it) with its
+' keys CLAY_LN_KEYS(k, i) in the lanes' 8-byte encoding (TOOLS/CLIP-MATH: CLIP_lk$ - frame
+' - 1, value, ease), CLAY_LN_STEP(k, i) the control's step (the value is rounded on it) and
+' CLAY_LN_KIND(k, i) a CLAY_LK_*, CLAY_LN_LO / HI its control's min / max. A lane with no keys is gone (CLAY_lane_drop). With a key
+' and more than one frame the layer renders once per frame (CLAY_animated%), each frame
+' with its own values (CLAY_vals_at$) in its cell; CLAY_VALS keeps the values that do not
+' change over time (and, for an animated one, what the form showed last).
+CONST CLAY_LN_MAX = 16
+CONST CLAY_LK_NUM   = 0 ' a slider / number: between the keys by their ease
+CONST CLAY_LK_CHECK = 1 ' a checkbox (-1 / 0): held from key to key
+CONST CLAY_LK_CHOICE = 2 ' a dropdown / radio group: the choice's place (0..) in CLAY_LN_OPTS, held
+DIM SHARED CLAY_LN_N(1 TO CLAY_MAX) AS INTEGER
+DIM SHARED CLAY_LN_NAME(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS STRING
+DIM SHARED CLAY_LN_KEYS(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS STRING
+DIM SHARED CLAY_LN_STEP(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS SINGLE
+DIM SHARED CLAY_LN_KIND(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS INTEGER
+DIM SHARED CLAY_LN_LO(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS SINGLE ' its control's min / max (lo >= hi: none) - the X-sheet plots and clamps by them
+DIM SHARED CLAY_LN_HI(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS SINGLE
+DIM SHARED CLAY_LN_OPTS(1 TO CLAY_MAX, 1 TO CLAY_LN_MAX) AS STRING ' a choice lane's choices, one a line (UX_choices$)
+' On the X-sheet (TOOLS/ANIM-XLANE) a code layer's lanes are ids CLAY_XL_BASE + (k - 1) *
+' CLAY_LN_MAX + (i - 1): entry k's lane i - the id alone names it (CLIP_lane_name$ has no
+' slot), and it is clear of the clip / layer lanes (1-18) and their sub-lanes (100+ / 200+).
+CONST CLAY_XL_BASE = 1000
+DIM SHARED CLAY_FRAMES_SEEN AS STRING ' the frame layout the animated code layers last rendered in (CLAY_schedule)
+
 ' The values a code layer's program gets (PLANS/CODE-LAYER.md VARS): @NAME@ in
 ' Settings > CODE's ARGS / ENVIRONMENT, DRAW_<NAME> in its environment
 ' (ASSETS/CODE/DRAW-LAYER.BI reads them all). CLAY_vars_build fills them.
-CONST CLAY_VAR_NAMES = "OUTPUT S_FQPN S_PN S_FN D_FQPN D_PN D_FN DO_CW DO_CH DO_LGN DO_NUMLAY DO_C_G DO_C_PG DO_C_CG DO_C_T1 DO_C_T2 DO_C_APR DO_HAS_TM DO_HAS_RI DO_ZOOM DO_OP_OVR DO_RI_O DO_RI_X DO_RI_Y DO_RI_S DO_RI_IMG DO_GRD DO_GRD_W DO_GRD_H DO_GRD_O DO_GRD_P DO_GRD_C DL_NAME DL_INGRP DL_VIS DL_ALOCK DL_BMODE DL_OPAC DL_ZINDEX DL_XPOS DL_YPOS DL_IMG_A DL_IMG_P DL_CACHED DL_CTIME"
+CONST CLAY_VAR_NAMES = "OUTPUT FRAME FRAMES S_FQPN S_PN S_FN D_FQPN D_PN D_FN DO_CW DO_CH DO_LGN DO_NUMLAY DO_C_G DO_C_PG DO_C_CG DO_C_T1 DO_C_T2 DO_C_APR DO_HAS_TM DO_HAS_RI DO_ZOOM DO_OP_OVR DO_RI_O DO_RI_X DO_RI_Y DO_RI_S DO_RI_IMG DO_GRD DO_GRD_W DO_GRD_H DO_GRD_O DO_GRD_P DO_GRD_C DL_NAME DL_INGRP DL_VIS DL_ALOCK DL_BMODE DL_OPAC DL_ZINDEX DL_XPOS DL_YPOS DL_IMG_A DL_IMG_P DL_CACHED DL_CTIME"
 CONST CLAY_VAR_MAX = 128 ' room for the form's values and the Effects SDK's own (INPUT ...)
 DIM SHARED CLAY_VNAME(1 TO CLAY_VAR_MAX) AS STRING
 DIM SHARED CLAY_VVAL(1 TO CLAY_VAR_MAX) AS STRING
@@ -79,6 +106,9 @@ TYPE CLAY_JOB_OBJ
     startT   AS DOUBLE  ' TIMER at the start of this phase
     lastPoll AS DOUBLE
     spin     AS INTEGER ' the busy button's quarter turns (0-3)
+    frame    AS INTEGER ' the frame being rendered (0 = the whole canvas at once): an animated layer's job runs once per frame
+    frames   AS INTEGER ' how many frames this job renders (from the current one, round)
+    nDone    AS INTEGER ' ... how many are done
 END TYPE
 DIM SHARED CLAY_JOB AS CLAY_JOB_OBJ
 DIM SHARED CLAY_JOB_DIR AS STRING  ' this source's cache dir (<cache>/CODE/<hash>/), with its separator

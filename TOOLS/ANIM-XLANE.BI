@@ -34,7 +34,10 @@ CONST XL_V_KRETRIG = 31052  ' ... the wave restarts at the key (CLIP_KF_RETRIG)
 CONST XL_V_KFROZEN = 31053  ' the NOISE lane: this key's grain held (CLIP_KF_FROZEN)
 CONST XL_V_ADD = 31100   ' + LANE menu: + lane
 CONST XL_V_BLEND = 31200 ' the BLEND lane's menu: + a BLEND_* mode, keyed on that frame
+CONST XL_V_CODE = 31300  ' + LANE on a code layer: + j, LAYER PROPERTIES' keyable value j (LPP_KN, UX-35)
 CONST XL_V_BTYPE = 31240 ' the BLUR TYPE lane's menu: + a CLIP_BLUR_*, keyed on that frame
+CONST XL_V_CHOICE = 31400 ' a code layer's choice lane (a dropdown / radio group): + its choice (up to XL_CHOICES)
+CONST XL_CHOICES = 100
 
 TYPE ANIM_XL_OBJ
     ' a key drag (XS_DRAG_LANEKEY)

@@ -84,7 +84,8 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   CHANGE event: `LPP_poll` also checks `UX_changed$` (the model's own list).
 - **Kept**:
   - `.draw`: `drCd` chunk **version 2** = the v1 entries + a trailer of
-    `MKL$(layerId) + CLAY_lp$(vals)` per entry (a v1 reader stops before it).
+    `MKL$(layerId) + CLAY_lp$(vals)` per entry (a v1 reader stops before it);
+    **version 3** adds a keyframes trailer after it (`MKL$(layerId) + lp(CLAY_lanes$)`).
   - undo: `CLAY_state$` ends with the values; `LPP_poll` takes the state before the
     first change of a gesture (`LPP.before`), `LPP_commit` records one
     `HISTORY_KIND_CODE` step when the gesture ends (mouse up and not typing, layer
@@ -98,9 +99,35 @@ and restore `UX_CUR`, so a panel never leaves another form current.
     first one may have run without them).
 - **QA dump** (`DOCK_DUMP`): `LPP vis x y w h hasForm layerId`, `LPPP <presets folder>`,
   `LPPV NAME=value`, `LPPB NAME x y w h` (viewport px - click targets), `LPPO NAME x y w h`
-  (the value beside a slider), `LPPM` / `LPPN`.
+  (the value beside a slider), `LPPM` / `LPPN`, `LPPC preset amount count dropdown`,
+  `LPPX ID x y w h` (the bar: PRESET SAVE REN DEL AMOUNT GO).
+- **The bar** (UX-31, Rick 2026-12-14): a second UX form (`LPP.bar`, `LPP_bar_html$` -
+  markup, value keys on) over every form: PRESET dropdown (the preset the values are,
+  `LPPR_CUR` via `LPPR_scan` after each commit / apply / sync - not per slider tick) +
+  SAVE / REN / DEL (`LPPR_menu_do`, `LPPR_ACT_RENAME` = `NAME` the file), RANDOM
+  [AMOUNT 0-100 step 5] GO (`LPP_randomize` = `UX_random_values$` -> `LPP_apply_vals`,
+  one undo step; `CFG.LAYER_PROPS_RANDOM`, saved when the mouse lets go). Made again when
+  the preset names change (`LPP_bar_key$`). `LPP_frame` routes the mouse to the bar or the
+  form (`LPP.heldOn`), `LPP_wheel%` by y. Library: `UX_random_values$` (`random="off"`).
+  QA `code-layer-bar.sh`.
   The qa-harness pins `LAYER_PROPS_PANEL=FALSE` so older layouts stay put; a test
   that needs it passes `--option LAYER_PROPS_PANEL=TRUE`.
+- **Presses it was given only** (2026-12-14/15): `LPP_frame` takes the mouse on a button
+  that went down this frame (`pressed`, a STATIC `oldB`), and a LEFT press only when the
+  mouse pipeline handed it over this frame (`LPP_click%` sets `LPP.gotPress`; MOUSE.BM
+  calls it before `LPP_frame` runs). The dock menu acts on the press and closes in that
+  same frame, so the edge alone was not enough: the press that picked a presets-menu row
+  ticked the RED checkbox under it (code-layer-inputs.sh: a preset made two undo steps).
+  A panel that drives its own widget from raw `MOUSE.B*` needs the same hand-off.
+- **Keyframes** (UX-35, `PLANS/CODE-LAYER-KEYS.md` "as built"): while the document has
+  frames, a gutter (`LPP_GUT`) left of the form with a diamond per keyable value
+  (`LPP_keys_scan`: range / `ux-number` / checkbox / a select or radio group = a held CHOICE lane by its place in `UX_choices$`, `CLAY_LN_OPTS`; `ANIM_XL_key_glyph`; dim = one value,
+  outline = animated, filled = a key here); a click = `LPP_key_click` (key here / take
+  it away, one undo step). Keyed, the form shows `CLAY_vals_at$` at the current frame
+  (`LPP.src`); a change keys the current frame (`LPP_take_vals%`, presets / RANDOM too).
+  The model + per-frame render are CLAY's (`CLAY_LN_*`, `drCd` v3, `FRAME` / `FRAMES`
+  vars); the X-sheet shows the lanes (`CLAY_XL_BASE` ids, `ANIM_XL_*` dispatch on
+  `CLAY_of%`). Dump `LPPK NAME state x y`. QA `code-layer-keys.sh`.
 
 ## Gotchas found building it
 

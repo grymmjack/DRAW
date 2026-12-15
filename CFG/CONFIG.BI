@@ -697,6 +697,7 @@ TYPE DRAW_CONFIG
     TEXTMODE_PANEL_SCALE            AS SINGLE         ' its own Scale (0 = the UI Scale)
     LAYER_PROPS_PANEL               AS INTEGER        ' TRUE = View > Layer Properties: the panel shows with a code layer (GUI/LAYER-PROPS)
     LAYER_PROPS_PANEL_SCALE         AS SINGLE         ' its own Scale (0 = the UI Scale)
+    LAYER_PROPS_RANDOM              AS INTEGER        ' its bar's RANDOM AMOUNT, 0-100 % (GUI/LAYER-PROPS)
     TEXTMODE_PANEL_OPEN             AS STRING         ' its open sections: GRID,COLORS,KEYS,BLOCK,TAKE,FILE (comma joined; NONE = all closed)
     ' CODE LAYERS (Settings > CODE, TOOLS/CODE-LAYER-RUN; PLANS/CODE-LAYER.md)
     CODE_REFRESH                    AS INTEGER        ' cache refresh: 0 MANUAL, CODEL_RF_AUTO (file modified), CODEL_RF_EVERY (every n s)

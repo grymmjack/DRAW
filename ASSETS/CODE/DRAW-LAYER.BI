@@ -12,8 +12,14 @@ $INCLUDEONCE
 ''
 '' The program's own inputs ('$UX:INPUT lines, the LAYER PROPERTIES panel) come as
 '' DRAW_<NAME> too: DRAW-LAYER.BM reads them (DRAW_IN$ / DRAW_NUM#, with a default).
+''
+'' Keyframed inputs (a diamond in LAYER PROPERTIES, the document has frames): DRAW runs
+'' the program once per frame - DRAW_FRAME = 1, 2 ..., DRAW_DO_CW x DRAW_DO_CH the frame's
+'' size, every input its value at that frame. Draw DRAW_DO_CW x DRAW_DO_CH as always.
 
 DIM SHARED DRAW_OUTPUT    AS STRING         ' Path of the PNG this program must write (read by DRAW's cache)
+DIM SHARED DRAW_FRAME     AS INTEGER        ' Frame drawn (0 = the whole canvas; 1.. = one frame, DO_CW x DO_CH its cell)
+DIM SHARED DRAW_FRAMES    AS INTEGER        ' Frames in the document (1 = not animated)
 DIM SHARED DRAW_S_FQPN    AS STRING         ' Fully qualified path name of the .DRAW.BAS file
 DIM SHARED DRAW_S_PN      AS STRING         ' Path only to the .DRAW.BAS file
 DIM SHARED DRAW_S_FN      AS STRING         ' Filename only of the .DRAW.BAS file
@@ -60,6 +66,8 @@ DIM SHARED DRAW_DL_CACHED AS INTEGER        ' Code layer has a cache (0 / 1)
 DIM SHARED DRAW_DL_CTIME  AS _UNSIGNED LONG ' UNIX time the cache was made
 
 DRAW_OUTPUT    = ENVIRON$("DRAW_OUTPUT")
+DRAW_FRAME     = VAL(ENVIRON$("DRAW_FRAME"))
+DRAW_FRAMES    = VAL(ENVIRON$("DRAW_FRAMES"))
 DRAW_S_FQPN    = ENVIRON$("DRAW_S_FQPN")
 DRAW_S_PN      = ENVIRON$("DRAW_S_PN")
 DRAW_S_FN      = ENVIRON$("DRAW_S_FN")
@@ -111,3 +119,4 @@ IF DRAW_DO_CW < 1 THEN DRAW_DO_CW = VAL(COMMAND$(2))
 IF DRAW_DO_CH < 1 THEN DRAW_DO_CH = VAL(COMMAND$(3))
 IF DRAW_DO_CW < 1 THEN DRAW_DO_CW = 320
 IF DRAW_DO_CH < 1 THEN DRAW_DO_CH = 200
+IF DRAW_FRAMES < 1 THEN DRAW_FRAMES = 1

@@ -22,7 +22,12 @@
 '              files (.uxp, UX_preset_*) in <data>/CODE-LAYERS/PRESETS/<form id>/, the
 '              form id = <form id> or the source's name. A preset named DEFAULT gives a
 '              layer its first values.
-' QA: the dock dump's LPP / LPPV / LPPB / LPPP lines (LPP_dump$).
+'   the bar    (UX-31, Rick 2026-12-14) on top of every form, DRAW's own (a small UX form):
+'              PRESET dropdown + SAVE / REN / DEL, RANDOM [AMOUNT %] GO - GO moves every
+'              value toward a random one by AMOUNT (UX_random_values$: min / max / step /
+'              choices kept, text and random="off" left alone), one undo step.
+'              CFG.LAYER_PROPS_RANDOM keeps the AMOUNT.
+' QA: the dock dump's LPP / LPPV / LPPB / LPPO / LPPP / LPPX / LPPC lines (LPP_dump$).
 '
 $INCLUDEONCE
 
@@ -51,8 +56,33 @@ TYPE LPP_OBJ
     before   AS STRING  ' CLAY_state$ before the edit in progress ("" = none): LPP_commit records it
     beforeId AS LONG    ' ... of the layer with this historyId
     pkey     AS STRING  ' the presets folder's name (the form id)
+    bar      AS LONG    ' the standard bar's form (UX-31): presets row + RANDOM [AMOUNT] GO - every form gets it (DRAW chrome, made of markup)
+    bx       AS INTEGER ' its rect (its units)
+    by       AS INTEGER
+    bw       AS INTEGER
+    bh       AS INTEGER
+    barKey   AS STRING  ' the preset names it lists: a change makes it again
+    barCur   AS STRING  ' the preset its dropdown shows
+    heldOn   AS INTEGER ' what LPP.held belongs to: 1 the form, 2 the bar
+    gotPress AS INTEGER ' the mouse pipeline gave it this frame's left press (LPP_click%): a press a menu took is not its
+    cfgDirty AS INTEGER ' the AMOUNT changed: saved when the mouse lets go
+    nk       AS INTEGER ' keyable values (UX-35: LPP_KN...): sliders, number boxes, checkboxes
+    gut      AS INTEGER ' the keyframe gutter's width left of the form (0 = no frames: none)
+    src      AS STRING  ' animated: the values (CLAY_vals_at$) the form was last set to - a new frame / key sets it again
 END TYPE
 DIM SHARED LPP AS LPP_OBJ
+
+' Keyframes (UX-35, PLANS/CODE-LAYER-KEYS.md): while the document has frames, a diamond
+' left of each keyable value - dim = one value for every frame, an outline = animated, filled
+' = a key on this frame. Click: key the value here / take this frame's key away.
+CONST LPP_KMAX = 64
+CONST LPP_GUT = 12 ' the gutter's width (its units)
+DIM SHARED LPP_KN(1 TO LPP_KMAX) AS STRING  ' the value's name
+DIM SHARED LPP_KK(1 TO LPP_KMAX) AS INTEGER ' CLAY_LK_*
+DIM SHARED LPP_KS(1 TO LPP_KMAX) AS SINGLE  ' its control's step (0 = none)
+DIM SHARED LPP_KLO(1 TO LPP_KMAX) AS SINGLE ' its min / max (lo >= hi: none)
+DIM SHARED LPP_KHI(1 TO LPP_KMAX) AS SINGLE
+DIM SHARED LPP_KOPT(1 TO LPP_KMAX) AS STRING ' a dropdown's / radio group's choices (UX_choices$), one a line
 
 ' presets (right-click the panel; the menu borrows the dock's: DOCK_UI.menuLpp)
 CONST LPPR_MAX = 40
@@ -61,6 +91,8 @@ CONST LPPR_ACT_RESET = 1   ' the form's own values
 CONST LPPR_ACT_SAVE = 2
 CONST LPPR_ACT_DELETE = 3
 CONST LPPR_ACT_OPEN = 4
+CONST LPPR_ACT_RENAME = 5
+CONST LPPR_ACT_RANDOM = 6
 CONST LPPR_ACT_PRESET = 100 ' + 1..LPPR_MAX: apply that preset
 DIM SHARED LPPR_NAMES(1 TO LPPR_MAX) AS STRING ' DEFAULT first, then A-Z (LPPR_scan)
 DIM SHARED LPPR_N AS INTEGER
