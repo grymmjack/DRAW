@@ -39,16 +39,17 @@ CONST DP_HISTORY   = 14 ' the History palette (GUI/HISTORY-PANEL)
 CONST DP_ACTIONS   = 15 ' the Actions palette (GUI/ACTIONS-PANEL)
 CONST DP_PANELSBAR = 16 ' the PANELS bar (GUI/CMDBARS)
 CONST DP_IOBAR     = 17 ' the I/O bar (GUI/CMDBARS)
-CONST DP_TEXTMODE  = 18 ' the TEXTMODE panel (GUI/TEXTMODE-PANEL) - the last dock panel
-CONST DP_PREVIEW   = 19 ' the first native window: id < DP_PREVIEW = a dock panel
-CONST DP_MIXER     = 20
-CONST DP_ADVCP     = 21
-CONST DP_CS3D      = 22
-CONST DP_PEN       = 23
-CONST DP_BROWSER   = 24
-CONST DP_ANIM      = 25
-CONST DP_SWATCH    = 26
-CONST DP_COUNT     = 26
+CONST DP_TEXTMODE  = 18 ' the TEXTMODE panel (GUI/TEXTMODE-PANEL)
+CONST DP_LAYERPROPS = 19 ' the LAYER PROPERTIES panel (GUI/LAYER-PROPS) - the last dock panel
+CONST DP_PREVIEW   = 20 ' the first native window: id < DP_PREVIEW = a dock panel
+CONST DP_MIXER     = 21
+CONST DP_ADVCP     = 22
+CONST DP_CS3D      = 23
+CONST DP_PEN       = 24
+CONST DP_BROWSER   = 25
+CONST DP_ANIM      = 26
+CONST DP_SWATCH    = 27
+CONST DP_COUNT     = 27
 
 ' how a panel's height is decided inside its column
 CONST DP_H_FIXED = 1 ' its own content height (toolbar rows, organizer)

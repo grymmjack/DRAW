@@ -695,6 +695,8 @@ TYPE DRAW_CONFIG
     TEXTMODE_EXPORT_VISIBLE         AS INTEGER        ' EXPORT / Save as text art writes every visible TEXTMODE layer stacked (FALSE: the current layer)
     TEXTMODE_PANEL                  AS INTEGER        ' TRUE = View > TEXTMODE: the panel shows with a TEXTMODE layer (GUI/TEXTMODE-PANEL)
     TEXTMODE_PANEL_SCALE            AS SINGLE         ' its own Scale (0 = the UI Scale)
+    LAYER_PROPS_PANEL               AS INTEGER        ' TRUE = View > Layer Properties: the panel shows with a code layer (GUI/LAYER-PROPS)
+    LAYER_PROPS_PANEL_SCALE         AS SINGLE         ' its own Scale (0 = the UI Scale)
     TEXTMODE_PANEL_OPEN             AS STRING         ' its open sections: GRID,COLORS,KEYS,BLOCK,TAKE,FILE (comma joined; NONE = all closed)
     ' CODE LAYERS (Settings > CODE, TOOLS/CODE-LAYER-RUN; PLANS/CODE-LAYER.md)
     CODE_REFRESH                    AS INTEGER        ' cache refresh: 0 MANUAL, CODEL_RF_AUTO (file modified), CODEL_RF_EVERY (every n s)

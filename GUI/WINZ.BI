@@ -25,8 +25,8 @@ $INCLUDEONCE
 OPTION _EXPLICIT
 OPTION _EXPLICITARRAY
 
-CONST WZ_TBED  = 27 ' Customize Toolbars (no DP_ id: it never docks)
-CONST WZ_COUNT = 27 ' DP_COUNT + 1
+CONST WZ_TBED  = 28 ' Customize Toolbars (no DP_ id: it never docks)
+CONST WZ_COUNT = 28 ' DP_COUNT + 1
 
 DIM SHARED WZ_Z(1 TO WZ_COUNT) AS LONG ' higher = nearer the front
 DIM SHARED WZ_TOP AS LONG               ' the frontmost z handed out so far
