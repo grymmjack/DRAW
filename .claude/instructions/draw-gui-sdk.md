@@ -80,7 +80,18 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   box) -> `uxr_form_answer` (clamped, snapped). Each is a CHANGE at once (so one undo
   step). Double-clicks are timed in the capture phase on mousedown: a slider's track
   takes the press, so RmlUi's own `dblclick` never fires there.
-- **Values the form sets itself** (a segmented button, an `on-click` statement) queue no
+- **The widget hosts (M3)** follow the same ASK shape - a click queues an event, `UX_poll%`
+  calls the host, `uxr_form_answer` sets the control (one CHANGE): COLOR's swatch ->
+  `UX_host_pick_color$` (DRAW: `DRAW_pick_color&`), FILE / FOLDER's browse ->
+  `UX_host_browse$(kind OPEN|SAVE|FOLDER, label, value, accept= patterns)` (DRAW:
+  `DRAW_open_file$` / `DRAW_save_file$` / `DRAW_choose_folder$`), a KEYBIND's key ->
+  `UX_host_keyname$(code, mods, name$)` (DRAW: `SHORTCUTS_modstr$` + `SHORTCUTS_keyname$`,
+  upper case). A host answer of `""` leaves the control alone. Every DRAW modal here hides
+  the pointer and calls `MOUSE_cleanup_after_dialog` like the rest of DRAW's dialogs.
+  Tooltips (`title=`, `div.ux-tip`), popup menus (`<menu id>`, `menu=` / `contextmenu=`)
+  and LIST (`<select size>` / `multiple`, `div.ux-list`) are drawn by the library itself.
+- **Values the form sets itself** (a segmented button, an `on-click` statement, a menu's
+  check item) queue no
   CHANGE event: `LPP_poll` also checks `UX_changed$` (the model's own list).
 - **Kept**:
   - `.draw`: `drCd` chunk **version 2** = the v1 entries + a trailer of

@@ -195,6 +195,72 @@ FUNCTION UX_host_ask$ (label$, value$)
 END FUNCTION
 
 ''
+' A click on a COLOR's swatch (<input type=color>): DRAW's colour picker, from the
+' field's #RRGGBB (a colour it cannot read: the FG colour). "#RRGGBB" picked, "" =
+' cancelled (DRAW_pick_color& gives the colour it started with back).
+FUNCTION UX_host_pick_color$ (label$, value$)
+    DIM h AS STRING, c AS _UNSIGNED LONG, nc AS _UNSIGNED LONG, k AS INTEGER, ok AS INTEGER
+    h = UCASE$(_TRIM$(value$))
+    IF LEFT$(h, 1) = "#" THEN h = MID$(h, 2)
+    IF LEN(h) = 3 THEN h = STRING$(2, MID$(h, 1, 1)) + STRING$(2, MID$(h, 2, 1)) + STRING$(2, MID$(h, 3, 1))
+    ok = (LEN(h) = 6 _ORELSE LEN(h) = 8)
+    FOR k = 1 TO LEN(h)
+        IF INSTR("0123456789ABCDEF", MID$(h, k, 1)) = 0 THEN ok = FALSE
+    NEXT k
+    IF ok THEN c = _RGB32(VAL("&H" + MID$(h, 1, 2)), VAL("&H" + MID$(h, 3, 2)), VAL("&H" + MID$(h, 5, 2))) ELSE c = _RGB32(_RED32(PAINT_COLOR~&), _GREEN32(PAINT_COLOR~&), _BLUE32(PAINT_COLOR~&))
+    CP_reset_options
+    POINTER_hide_for_dialog
+    nc = DRAW_pick_color&(UCASE$(label$), c)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    IF nc = c THEN EXIT FUNCTION ' (cancelled - or the same colour: nothing to set)
+    UX_host_pick_color$ = "#" + RIGHT$("0" + HEX$(_RED32(nc)), 2) + RIGHT$("0" + HEX$(_GREEN32(nc)), 2) + RIGHT$("0" + HEX$(_BLUE32(nc)), 2)
+END FUNCTION
+
+''
+' A click on a FILE / FOLDER's browse button (<input type=file>, type=folder, or
+' webkitdirectory / directory / save on a file input): DRAW's own file dialog, started
+' where the field's path is. kind$ = "OPEN" / "SAVE" / "FOLDER"; filter$ = the accept=
+' patterns ("*.png|*.jpg", "" = any file). The path chosen, "" = cancelled.
+FUNCTION UX_host_browse$ (kind$, label$, value$, filter$)
+    DIM p AS STRING, d AS STRING, f AS STRING, t AS STRING, r AS STRING
+    p = _TRIM$(value$)
+    IF LEN(p) _ANDALSO _DIREXISTS(p) THEN
+        d = p
+    ELSEIF LEN(p) THEN
+        d = PATHS_parent_dir$(p): f = MID$(p, LEN(d) + 1)
+    END IF
+    IF LEN(d) _ANDALSO _DIREXISTS(d) = 0 THEN d = ""
+    DO WHILE LEFT$(f, 1) = "/" _ORELSE LEFT$(f, 1) = "\": f = MID$(f, 2): LOOP
+    t = UCASE$(_TRIM$(label$)): IF LEN(t) = 0 THEN t = kind$
+    POINTER_hide_for_dialog
+    SELECT CASE kind$
+        CASE "FOLDER": r = DRAW_choose_folder$(t, d)
+        CASE "SAVE": r = DRAW_save_file$(t, d, _IIF(LEN(filter$), "FILES|" + filter$, "ALL FILES|*.*"), 0, f, "")
+        CASE ELSE: r = DRAW_open_file$(t, d, _IIF(LEN(filter$), "FILES|" + filter$ + "|ALL FILES|*.*", "ALL FILES|*.*"), 0)
+    END SELECT
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    IF r = p THEN EXIT FUNCTION ' (the same path: nothing to set)
+    UX_host_browse$ = r
+END FUNCTION
+
+''
+' A KEYBIND (<input type=key>) took a key: DRAW's own names for it (the Controls
+' dialog's), upper case - "CTRL+SHIFT+S". code& = the _KEYHIT code, mods% = 1 Ctrl +
+' 2 Shift + 4 Alt (+ 8 Meta: CMD).
+FUNCTION UX_host_keyname$ (code&, mods%, name$)
+    DIM n AS STRING
+    n = SHORTCUTS_modstr$(mods% AND (MOD_CTRL OR MOD_SHIFT OR MOD_ALT))
+    IF mods% AND 8 THEN n = n + "Cmd+"
+    n = n + SHORTCUTS_keyname$(code&)
+    IF LEFT$(SHORTCUTS_keyname$(code&), 4) = "key#" THEN n = name$ ' (one DRAW has no name for: UX's)
+    UX_host_keyname$ = UCASE$(n)
+END FUNCTION
+
+''
 ' action="..." the library does not know: cmd:N runs DRAW command N, cmd:NAME the
 ' command palette's command of that name. Others are the form owner's (it polls them).
 SUB UX_host_action (action$, target$)
