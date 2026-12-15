@@ -793,11 +793,60 @@ FUNCTION LPPR_file$ (nm AS STRING)
 END FUNCTION
 
 ''
+' Copy the form's factory presets (LPPR_FACTORY_DIR + its form id) the user does not
+' have yet into its presets folder - once per name, ever: the names copied go in
+' LPPR_SEEDED there, so deleting or renaming one sticks, and presets a later DRAW
+' ships still arrive. Once a session per form.
+SUB LPPR_seed ()
+    STATIC done AS STRING
+    DIM src AS STRING, d AS STRING, mk AS STRING, seen AS STRING, added AS STRING, entry AS STRING, nm AS STRING
+    DIM fh AS INTEGER, ln AS STRING, lf AS STRING, p AS LONG, q AS LONG
+    lf = CHR$(10)
+    IF INSTR(done, lf + LPP.pkey + lf) THEN EXIT SUB
+    done = done + lf + LPP.pkey + lf
+    src = LPPR_FACTORY_DIR + LPP.pkey + "/"
+    IF _DIREXISTS(src) = 0 THEN EXIT SUB
+    d = LPPR_dir$
+    mk = d + LPPR_SEEDED
+    seen = lf
+    IF _FILEEXISTS(mk) THEN
+        fh = FREEFILE
+        OPEN mk FOR INPUT AS #fh
+        DO WHILE NOT EOF(fh)
+            LINE INPUT #fh, ln
+            ln = _TRIM$(ln): IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+            IF LEN(ln) THEN seen = seen + LCASE$(ln) + lf
+        LOOP
+        CLOSE #fh
+    END IF
+    entry = _FILES$(src + "*" + LPPR_EXT)
+    DO WHILE LEN(entry) > 0
+        IF LCASE$(RIGHT$(entry, LEN(LPPR_EXT))) = LPPR_EXT _ANDALSO LEN(entry) > LEN(LPPR_EXT) THEN
+            nm = LEFT$(entry, LEN(entry) - LEN(LPPR_EXT))
+            IF INSTR(seen, lf + LCASE$(nm) + lf) = 0 THEN added = added + nm + lf
+        END IF
+        entry = _FILES$
+    LOOP
+    IF LEN(added) = 0 THEN EXIT SUB
+    fh = FREEFILE
+    OPEN mk FOR APPEND AS #fh
+    p = 1
+    DO
+        q = INSTR(p, added, lf): IF q = 0 THEN EXIT DO
+        nm = MID$(added, p, q - p): p = q + 1
+        IF _FILEEXISTS(LPPR_file$(nm)) = 0 THEN PATHS_copy_file src + nm + LPPR_EXT, LPPR_file$(nm)
+        PRINT #fh, nm
+    LOOP
+    CLOSE #fh
+END SUB
+
+''
 ' List the form's presets (DEFAULT first, then A-Z) and find the one the values are now.
 SUB LPPR_scan ()
     DIM entry AS STRING, i AS INTEGER, j AS INTEGER, t AS STRING, k AS INTEGER
     LPPR_N = 0: LPPR_CUR = 0
     IF LEN(LPP.pkey) = 0 THEN EXIT SUB
+    LPPR_seed
     entry = _FILES$(LPPR_dir$ + "*" + LPPR_EXT)
     DO WHILE LEN(entry) > 0 _ANDALSO LPPR_N < LPPR_MAX
         IF LCASE$(RIGHT$(entry, LEN(LPPR_EXT))) = LPPR_EXT _ANDALSO LEN(entry) > LEN(LPPR_EXT) THEN

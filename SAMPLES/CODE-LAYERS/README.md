@@ -443,6 +443,12 @@ An input may not use the name of one of DRAW's own values (`DO_CW`, `DL_NAME` ..
   **OPEN PRESETS FOLDER**. Presets are `NAME=value` text files (`.uxp`) in DRAW's data
   folder, under `CODE-LAYERS/PRESETS/<program name>/`; presets work on any layer of the
   same program.
+- **Factory presets**: the samples come with presets of their own (4 to 9 each), shipped in
+  `ASSETS/PRESETS/CODE-LAYERS/<form id>/`. The first time a form's presets are listed DRAW
+  copies them into your presets folder, once per name: rename or delete one and it stays
+  that way; presets a later DRAW adds still arrive. To ship presets with your own program,
+  put `.uxp` files in `ASSETS/PRESETS/CODE-LAYERS/<its form id>/` (the form id is the
+  `<form id>` of its HTML, else the program's name in capitals).
 - **RANDOM**: the bar's second row. **GO** moves every value toward a random one by
   the **AMOUNT** (100% = anything, 20% = a nudge): sliders and number boxes stay within
   their min / max on their steps, dropdowns, radio buttons and checkboxes change with

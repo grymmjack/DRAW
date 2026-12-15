@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Factory presets for code-layer samples: build them from a spec, render them to look at.
+
+    DEV/code-layers/presets.py build  [ID ...]   spec -> ASSETS/PRESETS/CODE-LAYERS/<ID>/<NAME>.uxp
+    DEV/code-layers/presets.py render [ID ...]   every preset of ID run by its program -> a contact sheet
+    DEV/code-layers/presets.py list               the specs and how many presets each has
+
+A spec is DEV/code-layers/preset-spec/<ID>.txt (ID = the form id, the presets folder DRAW
+uses: <data>/CODE-LAYERS/PRESETS/<ID>, seeded from ASSETS by LAYER PROPERTIES):
+
+    SOURCE SAMPLES/CODE-LAYERS/RINGS.draw.bas      the code layer (its form gives the defaults)
+    SIZE 320 200                                   optional: the render size (else '$DRAW:SIZE, else 320 200)
+    NEON TUNNEL : SHAPE=SQUARE RINGS=30 PALETTE=NEON   ; a note for the file's first line
+    OLD TOWN    : STYLE="OLD TOWN" TIME=NIGHT
+
+Each preset holds EVERY value of the form (the defaults, with the spec's changed), in the order
+DRAW keeps them - LAYER PROPERTIES finds "the preset the values are now" by comparing lines.
+A value is written as the form holds it (a textarea's line breaks as \\n).
+
+Needs DEV/code-layers/form-values (built from form-values.bas) and qb64pe for render.
+"""
+import os, re, shlex, subprocess, sys, shutil, hashlib
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+SPEC_DIR = os.path.join(ROOT, 'DEV', 'code-layers', 'preset-spec')
+OUT_DIR = os.path.join(ROOT, 'ASSETS', 'PRESETS', 'CODE-LAYERS')
+FORM_VALUES = os.path.join(ROOT, 'DEV', 'code-layers', 'form-values')
+QB64 = os.environ.get('QB64PE', os.path.expanduser('~/git/qb64pe/qb64pe'))
+WORK = os.environ.get('PRESETS_WORK', '/tmp/draw-presets')
+FONT = subprocess.run(['fc-match', '-f', '%{file}', 'DejaVu Sans'], capture_output=True, text=True).stdout or 'Helvetica'
+
+
+def read_spec(sid):
+    src, size, presets = None, None, []
+    for n, ln in enumerate(open(os.path.join(SPEC_DIR, sid + '.txt')), 1):
+        ln = ln.rstrip('\n')
+        if not ln.strip() or ln.lstrip().startswith('#'):
+            continue
+        if ln.startswith('SOURCE '):
+            src = os.path.join(ROOT, ln[7:].strip())
+        elif ln.startswith('SIZE '):
+            size = tuple(int(x) for x in ln[5:].split())
+        else:
+            note = ''
+            if ' ; ' in ln:
+                ln, note = ln.split(' ; ', 1)
+            name, _, rest = ln.partition(':')
+            name = name.strip()
+            if not name or not _:
+                sys.exit(f'{sid}.txt:{n}: want NAME : KEY=VALUE ...')
+            vals = {}
+            for tok in shlex.split(rest):
+                k, eq, v = tok.partition('=')
+                if not eq:
+                    sys.exit(f'{sid}.txt:{n}: {tok!r} is not KEY=VALUE')
+                vals[k.upper()] = v
+            presets.append((name, vals, note.strip()))
+    if not src:
+        sys.exit(f'{sid}.txt: no SOURCE line')
+    return src, size, presets
+
+
+def form_defaults(src):
+    r = subprocess.run([FORM_VALUES, src], capture_output=True, text=True, timeout=60)
+    lines = r.stdout.splitlines()
+    if r.returncode or not lines or not lines[0].startswith('# FORM '):
+        sys.exit(f'form-values {src}: {r.stdout.strip()} {r.stderr.strip()}')
+    fid = lines[0][7:].strip()
+    vals = []
+    for l in lines[1:]:
+        if '=' in l:
+            k, _, v = l.partition('=')
+            vals.append((k, v))
+    return fid, vals
+
+
+def specs(args):
+    ids = args or sorted(f[:-4] for f in os.listdir(SPEC_DIR) if f.endswith('.txt'))
+    return ids
+
+
+def build(ids):
+    for sid in specs(ids):
+        src, _, presets = read_spec(sid)
+        fid, dflt = form_defaults(src)
+        if fid != sid:
+            sys.exit(f'{sid}.txt: the form id of {src} is {fid}')
+        keys = [k for k, _ in dflt]
+        d = os.path.join(OUT_DIR, sid)
+        os.makedirs(d, exist_ok=True)
+        for old in os.listdir(d):
+            if old.endswith('.uxp'):
+                os.remove(os.path.join(d, old))
+        for name, vals, note in presets:
+            bad = [k for k in vals if k not in keys]
+            if bad:
+                sys.exit(f'{sid} / {name}: no such value {bad} (the form has {keys})')
+            with open(os.path.join(d, name + '.uxp'), 'w') as fh:
+                fh.write(f'; DRAW factory preset - {sid}: {name}' + (f' - {note}' if note else '') + '\n')
+                for k, v in dflt:
+                    fh.write(f'{k}={vals.get(k, v)}\n')
+        print(f'{sid}: {len(presets)} presets -> {os.path.relpath(d, ROOT)}')
+
+
+def unesc(v):
+    return v.replace('\\n', '\n')
+
+
+def binary(src):
+    os.makedirs(os.path.join(WORK, 'bin'), exist_ok=True)
+    h = hashlib.md5(open(src, 'rb').read()).hexdigest()[:10]
+    exe = os.path.join(WORK, 'bin', os.path.basename(src).split('.')[0] + '-' + h)
+    if not os.path.exists(exe):
+        r = subprocess.run([QB64, '-x', '-w', '-o', exe, src], capture_output=True, text=True, cwd=os.path.dirname(src), timeout=900)
+        if not os.path.exists(exe):
+            sys.exit(f'compile {src} failed:\n{r.stdout[-2000:]}')
+    return exe
+
+
+def render(ids):
+    for sid in specs(ids):
+        src, size, presets = read_spec(sid)
+        if not size:
+            m = re.search(r"^'\$DRAW:SIZE\s+(\d+)\s+(\d+)", open(src).read(), re.M)
+            size = (int(m.group(1)), int(m.group(2))) if m else (320, 200)
+        fid, dflt = form_defaults(src)
+        exe = binary(src)
+        od = os.path.join(WORK, sid)
+        shutil.rmtree(od, ignore_errors=True)
+        os.makedirs(od)
+        tiles = []
+        for i, (name, vals, _) in enumerate([('(FORM DEFAULTS)', {}, '')] + presets):
+            env = {k: v for k, v in os.environ.items() if not k.startswith('DRAW_')}
+            for k, v in dflt:
+                env['DRAW_' + k] = unesc(vals.get(k, v))
+            out = os.path.join(od, f'{i:02d}.png')
+            try:
+                subprocess.run([exe, out, str(size[0]), str(size[1])], env=env, cwd=os.path.dirname(src),
+                               capture_output=True, timeout=60)
+            except subprocess.TimeoutExpired:
+                print(f'  {name}: timed out')
+            if os.path.exists(out):
+                tiles += ['-label', name, out]
+            else:
+                print(f'  {name}: no picture')
+        sheet = os.path.join(WORK, sid + '-sheet.png')
+        subprocess.run(['montage', '-background', '#202020', '-fill', 'white', '-font', FONT, '-pointsize', '11',
+                        *tiles, '-geometry', '+4+4', '-tile', '4x', sheet], check=True)
+        print(f'{sid}: {len(presets)} presets -> {sheet}')
+
+
+def lst():
+    for sid in specs([]):
+        _, _, p = read_spec(sid)
+        print(f'{sid}: {len(p)}')
+
+
+if __name__ == '__main__':
+    if len(sys.argv) < 2 or sys.argv[1] not in ('build', 'render', 'list'):
+        sys.exit(__doc__)
+    {'build': build, 'render': render, 'list': lambda a: lst()}[sys.argv[1]](sys.argv[2:])

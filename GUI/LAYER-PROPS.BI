@@ -87,6 +87,8 @@ DIM SHARED LPP_KOPT(1 TO LPP_KMAX) AS STRING ' a dropdown's / radio group's choi
 ' presets (right-click the panel; the menu borrows the dock's: DOCK_UI.menuLpp)
 CONST LPPR_MAX = 40
 CONST LPPR_EXT = ".uxp"
+CONST LPPR_FACTORY_DIR = "ASSETS/PRESETS/CODE-LAYERS/" ' + <form id>/*.uxp: shipped presets, copied in once per name (LPPR_seed)
+CONST LPPR_SEEDED = ".factory-copied" ' (in a form's presets folder: the factory names already copied - a deleted one stays deleted)
 CONST LPPR_ACT_RESET = 1   ' the form's own values
 CONST LPPR_ACT_SAVE = 2
 CONST LPPR_ACT_DELETE = 3
