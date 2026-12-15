@@ -1,0 +1,103 @@
+$INCLUDEONCE
+' CORE/DIRLIST - see DIRLIST.BI.
+
+''
+' Write a listing of folder dir to outFile, one entry a line, sorted with case
+' ignored (dir /b's order; `| sort` on the others). exts = the extensions wanted,
+' space-separated, case ignored ("TTF OTF TTC"); "" = every file. Names that
+' start with "." are left out (ls / dir leave hidden files out). The file is
+' always written - empty when the folder is gone or holds nothing that matches.
+SUB DIRLIST_write (dir AS STRING, exts AS STRING, mode AS INTEGER, outFile AS STRING)
+    DIM folder AS STRING, want AS STRING, ff AS INTEGER, i AS LONG
+    folder = dir: want = exts ' (by reference: copies - gotcha 13)
+    DIRLIST_N = 0
+    IF _DIREXISTS(folder) THEN DIRLIST_walk folder, " " + UCASE$(want) + " ", mode, 0
+    DIRLIST_sort
+    ff = FREEFILE
+    OPEN outFile FOR OUTPUT AS #ff
+    FOR i = 1 TO DIRLIST_N
+        PRINT #ff, DIRLIST_BUF(i) + CHR$(10); ' (LF only: PRINT # ends a line CR LF, on Linux too)
+    NEXT i
+    CLOSE #ff
+END SUB
+
+''
+' The separator DRAW's paths use on this OS.
+FUNCTION DIRLIST_sep$ ()
+    $IF WIN THEN
+        DIRLIST_sep$ = "\"
+    $ELSE
+        DIRLIST_sep$ = "/"
+    $END IF
+END FUNCTION
+
+''
+' One folder into DIRLIST_BUF; DIRLIST_DEEP goes on into its subfolders. _FILES$
+' keeps one listing at a time, so a folder's entries are all read before any
+' subfolder is opened. _FILES$ follows a folder that is a symlink (find -type f
+' did not: /usr/share/fonts/opentype/mathjax), so a link back up would never end -
+' DIRLIST_MAX_DEPTH stops it.
+SUB DIRLIST_walk (folder AS STRING, want AS STRING, mode AS INTEGER, depth AS INTEGER)
+    DIM root AS STRING, e AS STRING, nm AS STRING, ext AS STRING, isDir AS INTEGER
+    DIM subs(1 TO 1) AS STRING, nSub AS LONG, i AS LONG, d AS LONG
+    root = folder
+    IF RIGHT$(root, 1) <> "/" _ANDALSO RIGHT$(root, 1) <> "\" THEN root = root + DIRLIST_sep$
+    e = _FILES$(root)
+    DO WHILE LEN(e)
+        isDir = (RIGHT$(e, 1) = "/" _ORELSE RIGHT$(e, 1) = "\")
+        nm = e
+        IF isDir THEN nm = LEFT$(e, LEN(e) - 1)
+        IF LEFT$(nm, 1) <> "." _ANDALSO LEN(nm) > 0 THEN
+            IF isDir THEN
+                IF mode = DIRLIST_DIRS THEN
+                    DIRLIST_add nm
+                ELSEIF mode = DIRLIST_DEEP THEN
+                    nSub = nSub + 1
+                    IF nSub > UBOUND(subs) THEN REDIM _PRESERVE subs(1 TO nSub * 2) AS STRING
+                    subs(nSub) = root + nm
+                END IF
+            ELSEIF mode <> DIRLIST_DIRS THEN
+                ext = ""
+                d = _INSTRREV(nm, ".")
+                IF d > 0 THEN ext = UCASE$(MID$(nm, d + 1))
+                IF LEN(want) <= 2 _ORELSE (LEN(ext) > 0 _ANDALSO INSTR(want, " " + ext + " ") > 0) THEN
+                    IF mode = DIRLIST_DEEP THEN DIRLIST_add root + nm ELSE DIRLIST_add nm
+                END IF
+            END IF
+        END IF
+        e = _FILES$
+    LOOP
+    IF depth >= DIRLIST_MAX_DEPTH THEN EXIT SUB
+    FOR i = 1 TO nSub
+        DIRLIST_walk subs(i), want, mode, depth + 1
+    NEXT i
+END SUB
+
+SUB DIRLIST_add (s AS STRING)
+    DIRLIST_N = DIRLIST_N + 1
+    IF DIRLIST_N > UBOUND(DIRLIST_BUF) THEN REDIM _PRESERVE DIRLIST_BUF(0 TO DIRLIST_N * 2 + 16) AS STRING
+    DIRLIST_BUF(DIRLIST_N) = s
+END SUB
+
+''
+' DIRLIST_BUF(1 .. DIRLIST_N) in order, case ignored (a shell sort: a system font
+' folder can hold thousands).
+SUB DIRLIST_sort ()
+    DIM gap AS LONG, i AS LONG, j AS LONG, t AS STRING, tk AS STRING
+    IF DIRLIST_N < 2 THEN EXIT SUB
+    DIM k(1 TO DIRLIST_N) AS STRING
+    FOR i = 1 TO DIRLIST_N: k(i) = UCASE$(DIRLIST_BUF(i)): NEXT i
+    gap = DIRLIST_N \ 2
+    DO WHILE gap > 0
+        FOR i = gap + 1 TO DIRLIST_N
+            t = DIRLIST_BUF(i): tk = k(i): j = i
+            DO WHILE j > gap
+                IF k(j - gap) <= tk THEN EXIT DO
+                DIRLIST_BUF(j) = DIRLIST_BUF(j - gap): k(j) = k(j - gap)
+                j = j - gap
+            LOOP
+            DIRLIST_BUF(j) = t: k(j) = tk
+        NEXT i
+        gap = gap \ 2
+    LOOP
+END SUB

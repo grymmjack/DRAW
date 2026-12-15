@@ -22,6 +22,7 @@ $INCLUDEONCE
 ' CRASH.BI declares state only (no init call), so it can sit ahead of PATHS —
 ' its SESSION_START stamp wants to be as close to process start as possible.
 '$INCLUDE:'./CORE/CRASH.BI'
+'$INCLUDE:'./CORE/DIRLIST.BI'
 '$INCLUDE:'./CORE/PATHS.BI'
 '$INCLUDE:'./CORE/INSTANCE.BI'
 '$INCLUDE:'./CORE/SOUND.BI'
