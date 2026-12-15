@@ -49,6 +49,8 @@ canvas in and hands an image back) - keep the runner generic: source + vars
 
 ## Rules
 
+- **The program's folder** [Linux, checked 2026-12-14]: the job `cd`s to the source's folder (`CLAY_JOB_CWD`), but a QB64-PE program changes to its own exe's folder (the cache, `<cache>/CODE/<hash>/`) as it starts - relative paths land there. `_STARTDIR$` is the source's folder; the guide says so.
+
 - **Read-only.** Paint tools + Move (MOUSE guard, `MOVE_capture_selection`), pixel commands
   (`CLAY_cmd_filter` first in `CMD_execute_action`: cut / paste / clear / flip / scale /
   rotate / stroke / transform / Convert to Symbol / effects), Merge Down onto one; effects on

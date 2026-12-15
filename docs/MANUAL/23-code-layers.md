@@ -193,8 +193,10 @@ to test it: it writes `OUTPUT.PNG` beside itself.
 - **Watch names.** QB64-PE reserves many words. `DIM OUTPUT AS STRING` fails with
   `Name already in use` (`OUTPUT` is a keyword), which is why the template uses
   `OUTPUT$`. The same goes for `pos`, `color`, `screen`, `width`, `timer` and friends.
-- **Where it runs.** The program's current folder is the folder the `.draw.bas` file
-  is in, so it can load its own images, fonts or data files with a relative path.
+- **Where it runs.** DRAW starts the program in the folder the `.draw.bas` file is in,
+  but a QB64-PE program moves to its own `.exe`'s folder (DRAW's cache) as it starts.
+  `_STARTDIR$` is the folder it was started in: load your own images, fonts or data
+  files with `_STARTDIR$ + "/sprite.png"`, not a bare relative path.
 
 ### Using `DRAW-LAYER.BI`
 
