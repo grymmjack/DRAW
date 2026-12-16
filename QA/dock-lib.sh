@@ -684,5 +684,11 @@ dk_seams() {
     # an empty result is the awk failing (a quote in its text, say), never a pass
     if [[ -z "$res" ]]; then fail "$label: seam check printed nothing (awk error?)"
     elif [[ -z "${res#*|}" ]]; then pass "$label: seams ok (${res%%|*} edges)"
-    else cp -f "$DK_DUMP" "${png%.png}.dump" 2>/dev/null; fail "$label: seams:${res#*|} [snap $(basename "$png") + .dump]"; fi
+    else
+        # under the test's own name: seamsN restarts in every test, so the next
+        # test's first check wrote over a failing snap before anyone read it (2026-12-16)
+        local keep="${png%/*}/seams-${CURRENT_TEST:-test}-$DK_SEAM_N"
+        cp -f "$png" "$keep.png" 2>/dev/null; cp -f "$DK_DUMP" "$keep.dump" 2>/dev/null
+        fail "$label: seams:${res#*|} [snap $(basename "$keep").png + .dump]"
+    fi
 }

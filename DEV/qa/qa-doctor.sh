@@ -8,7 +8,8 @@
 # against HEAD + the sources (a stale DRAW.run - or DRAW_BIN - tests old code), the coverage map
 # (age, commits behind - --changed selects from it), leftover test processes (Xvfb,
 # DRAW-qa / DRAW-cov), parallel lanes in use, the dashboard target, known-failures
-# lines for tests that pass now (by the ledger), and flaky tests (ledger, this OS).
+# lines for tests that pass now (by the ledger) or no longer exist, tests calling OS tools,
+# flaky tests (ledger, this OS) and the slowest tests.
 set -u
 DRAW_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 H="${QA_HARNESS:-$HOME/git/qa-harness}"
@@ -79,6 +80,29 @@ if [[ -d "$CACHE/par/lanes" ]]; then
     ok "parallel lanes in use:${used:- none}"
 fi
 
+# --- the dashboard target (.claude/qa-target.txt: --changed writes it, qa-dash --target) ---
+tgt="$DRAW_ROOT/.claude/qa-target.txt"
+if [[ -f "$tgt" ]]; then
+    age=$(( ($(date +%s) - $(stat -c %Y "$tgt" 2>/dev/null || stat -f %m "$tgt")) / 3600 ))
+    if (( age >= 24 )); then warn "dashboard target is ${age}h old ($(head -1 "$tgt" | cut -c1-60))" "clear it: ./DEV/qa-dash.sh --target-clear (or a new --changed run writes its own)"
+    else ok "dashboard target: $(head -1 "$tgt" | cut -c1-60) (${age}h old)"; fi
+else ok "no dashboard target set"; fi
+
+# --- tests calling OS tools (the driver's job: they break on the other systems) ---
+ost=$(grep -nE '\b(xdotool|xwininfo|xprop|wmctrl|cliclick)\b' "$DRAW_ROOT"/QA/tests/*.sh "$DRAW_ROOT"/QA/*-lib.sh 2>/dev/null \
+      | grep -vE '^[^:]+:[0-9]+:\s*#' | grep -v 'qa-no-os-tools-in-tests.sh' | grep -vE '#.*\b(xdotool|xwininfo|xprop|wmctrl|cliclick)\b' \
+      | cut -d: -f1 | sort -u | xargs -r -n1 basename | tr '\n' ' ')
+if [[ -n "$ost" ]]; then bad "tests calling an OS input / window tool directly: $ost" "use the harness verbs (click, key, raw_seq ...) - they fail on macOS / Windows"
+else ok "no test calls an OS input / window tool directly"; fi
+
+# --- known-failures lines for tests that are gone -----------------------------------
+if [[ -f "$DRAW_ROOT/QA/known-failures.txt" ]]; then
+    gone=$(awk '!/^[[:space:]]*(#|$)/ {print $1}' "$DRAW_ROOT/QA/known-failures.txt" | sed 's/\.sh$//' | sort -u \
+           | while read -r n; do [[ -f "$DRAW_ROOT/QA/tests/$n.sh" ]] || printf '%s ' "$n"; done)
+    if [[ -n "$gone" ]]; then warn "known-failures lines for tests that no longer exist: $gone" "take them out of QA/known-failures.txt"
+    else ok "known-failures.txt: every line names a test that exists"; fi
+fi
+
 # --- known failures that pass now (ledger, this OS: 3 passes in a row, 10 for a flaky line)
 kf="$DRAW_ROOT/QA/known-failures.txt" db="$HOME/.local/share/qa-harness/qa-stats.db"
 if [[ -f "$kf" && -f "$db" ]]; then
@@ -115,8 +139,9 @@ fi
 # --- flaky (ledger) ----------------------------------------------------------------
 if [[ -x "$H/bin/qa-stats" ]]; then
     # (only tests that still exist - the ledger keeps one-off probes too)
-    fl=$("$H/bin/qa-stats" flaky 2>/dev/null | awk -v d="$DRAW_ROOT/QA/tests" 'NF == 3 && $1 ~ /%$/ { if ((getline _ < (d "/" $3 ".sh")) > 0) printf "%s(%s) ", $3, $1 }' | cut -c1-400)
-    if [[ -n "$fl" ]]; then warn "flaky tests (ledger, $(uname -s)):" "$fl"
+    fos=$(uname -s); case "$fos" in Darwin) fos=macOS ;; MINGW*|MSYS*|CYGWIN*) fos=Windows ;; esac
+    fl=$("$H/bin/qa-stats" flaky --os "$fos" --last 10 2>/dev/null | awk -v d="$DRAW_ROOT/QA/tests" 'NF == 3 && $1 ~ /%$/ { if ((getline _ < (d "/" $3 ".sh")) > 0) printf "%s(%s) ", $3, $1 }' | cut -c1-400)
+    if [[ -n "$fl" ]]; then warn "flaky tests (ledger, $fos, each test's last 10 results):" "$fl"
     else ok "no flaky tests in the ledger"; fi
 fi
 
