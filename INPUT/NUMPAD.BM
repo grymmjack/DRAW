@@ -12,12 +12,13 @@ $INCLUDEONCE
 ' unless the device queue already reported that press (.3 s).
 SUB NUMPAD_poll ()
     DIM b AS INTEGER, h AS INTEGER, t AS DOUBLE
+    NP_FRAME = NP_FRAME + 1
     NUMPAD_dev
     t = TIMER(.001)
     FOR b = 1 TO NP_N
         h = NUMPAD_held%(b)
         IF h _ANDALSO NP_HELD(b) = 0 THEN
-            IF NP_T(b) < 0 _ANDALSO (NP_DEVT(b) < 0 _ORELSE t < NP_DEVT(b) _ORELSE t - NP_DEVT(b) > .3) THEN NP_T(b) = t
+            IF NP_T(b) < 0 _ANDALSO (NP_DEVT(b) < 0 _ORELSE t < NP_DEVT(b) _ORELSE t - NP_DEVT(b) > .3) THEN NP_T(b) = t: NP_TF(b) = NP_FRAME
         END IF
         NP_HELD(b) = h
     NEXT b
@@ -54,7 +55,7 @@ SUB NUMPAD_dev ()
                     id = NUMPAD_id%(b)
                     IF id <= nb THEN
                         SELECT CASE _BUTTONCHANGE(id)
-                            CASE -1: NP_T(b) = TIMER(.001): NP_DEVT(b) = NP_T(b): NP_DEVDN(b) = -1
+                            CASE -1: NP_T(b) = TIMER(.001): NP_TF(b) = NP_FRAME: NP_DEVT(b) = NP_T(b): NP_DEVDN(b) = -1
                             CASE 1: NP_DEVDN(b) = 0
                         END SELECT
                     END IF
@@ -155,10 +156,19 @@ END FUNCTION
 ''
 ' Did the numpad send code k? Returns its numpad key (b), or 0.
 FUNCTION NUMPAD_sent% (k AS LONG)
-    DIM b AS INTEGER, t AS DOUBLE
+    DIM b AS INTEGER
     b = NUMPAD_of%(k)
     IF b = 0 THEN EXIT FUNCTION
     NUMPAD_dev ' pressed since this frame's poll
+    IF NP_HELD(b) _ORELSE NUMPAD_held%(b) THEN NUMPAD_sent% = b: EXIT FUNCTION
+    IF NP_T(b) >= 0 _ANDALSO NUMPAD_recent%(NP_T(b), NP_TF(b), .25) THEN NUMPAD_sent% = b
+END FUNCTION
+''
+' Was an event at TIMER t0, main-loop pass f0, recent? Within secs, or within
+' two passes of it however long they took (NP_FRAME).
+FUNCTION NUMPAD_recent% (t0 AS DOUBLE, f0 AS LONG, secs AS DOUBLE)
+    DIM t AS DOUBLE
     t = TIMER(.001)
-    IF NP_HELD(b) _ORELSE NUMPAD_held%(b) _ORELSE (NP_T(b) >= 0 _ANDALSO t >= NP_T(b) _ANDALSO t - NP_T(b) < .25) THEN NUMPAD_sent% = b
+    IF t >= t0 _ANDALSO t - t0 < secs THEN NUMPAD_recent% = TRUE: EXIT FUNCTION
+    IF NP_FRAME >= f0 _ANDALSO NP_FRAME - f0 <= 2 THEN NUMPAD_recent% = TRUE
 END FUNCTION

@@ -53,3 +53,4 @@ CONST ANIM_ACT_PREVIEW_FRAME = 2507 ' ANIM > Preview Shows Frame
 DIM SHARED ANIM_SW_B AS INTEGER    ' numpad key whose twins are still to come
 DIM SHARED ANIM_SW_MASK AS INTEGER ' which: 1 = _KEYHIT, 2 = INKEY$
 DIM SHARED ANIM_SW_T AS DOUBLE
+DIM SHARED ANIM_SW_F AS LONG      ' NP_FRAME when it fired
