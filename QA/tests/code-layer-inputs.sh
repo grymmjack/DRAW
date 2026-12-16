@@ -205,7 +205,7 @@ else
     # -- DEFAULT: a new layer of the program starts with its values --
     printf '; DEFAULT\nLEVEL=200\n' > "$PRESETS/DEFAULT.uxp"
     rm -f "$SEEN"
-    echo "$CI_DIR/doc/tint.draw.bas" > "$CI_DUMPF.drop"
+    native_path "$CI_DIR/doc/tint.draw.bas" > "$CI_DUMPF.drop"
     wait_for 1.5 "drop tint.draw.bas"
     ci_seen 200 && [[ "$LEVEL" == 200 ]] && pass "a dropped tint.draw.bas: a new code layer with DEFAULT's LEVEL=200, rendered" \
         || fail "after the drop: $(ci_s) layers $(grep -c '^CLAY ' "$CI_DUMPF")"

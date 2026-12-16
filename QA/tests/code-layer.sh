@@ -166,7 +166,7 @@ park_mouse; key ctrl+z; wait_for 0.8 "undo rasterize"; cd_read
 
 # -- a source that does not compile, dropped: a code layer in the error state --
 hover 300 250; wait_for 0.3 "pointer on the canvas"
-echo "$CD_DIR/broken.draw.bas" > "$CD_DUMPF.drop"
+native_path "$CD_DIR/broken.draw.bas" > "$CD_DUMPF.drop"
 wait_for 1.5 "drop broken.draw.bas"
 cd_wait_idle 90
 BL=$(grep '^CLAY ' "$CD_DUMPF" | grep ' broken.draw.bas|')
@@ -181,7 +181,7 @@ assert_no_crash
 # -- a runtime error the program does not trap: no QB64 "Continue?" dialog (DRAW runs
 #    the job with QB64PE_NOPROMPT=Y), the layer fails with the error from its log --
 hover 300 250; wait_for 0.3 "pointer on the canvas"
-echo "$CD_DIR/crash.draw.bas" > "$CD_DUMPF.drop"
+native_path "$CD_DIR/crash.draw.bas" > "$CD_DUMPF.drop"
 wait_for 1.5 "drop crash.draw.bas"
 cd_wait_idle 90 || fail "crash.draw.bas never finished (a dialog waiting?): $(cd_s)"
 CL=$(grep '^CLAY ' "$CD_DUMPF" | grep ' crash.draw.bas|')
