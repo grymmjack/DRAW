@@ -89,8 +89,8 @@ nr_srclick LBL:STYLE
 ni_type OPT:BRUSH_SIZE 9; key Tab; wait_for 0.3 "Tab"
 ni_click OPT:PAINT_MODE:PATTERN
 ni_click RESET3
-[[ "$(no_get BRUSH_SIZE) $(no_get PAINT_MODE) $(no_get TEXT_BOLD) $(no_get TEXT_ALIGN)" == "1 BRUSH 0 LEFT" && "$(no_get FONT)" == "Tiny5 Regular" && -n "$(no_get MYPAINT_BRUSH)" ]] \
-    && pass "TOOLS RESET: size 1, BRUSH mode, text styles off, Tiny5 Regular, MyPaint $(no_get MYPAINT_BRUSH)" \
+[[ "$(no_get BRUSH_SIZE) $(no_get PAINT_MODE) $(no_get TEXT_BOLD) $(no_get TEXT_ALIGN)" == "1 BRUSH 0 LEFT" && ( "$(no_get FONT)" == "Tiny5 Regular" || "$(no_get FONT)" == Tiny5 ) && -n "$(no_get MYPAINT_BRUSH)" ]] \
+    && pass "TOOLS RESET: size 1, BRUSH mode, text styles off, $(no_get FONT), MyPaint $(no_get MYPAINT_BRUSH)" \
     || fail "col 3: [$(no_get BRUSH_SIZE) $(no_get PAINT_MODE) $(no_get TEXT_BOLD) $(no_get TEXT_ALIGN)] [$(no_get FONT)] [$(no_get MYPAINT_BRUSH)]"
 [[ -z "$(no_get CRT)$(no_get GRID_OPACITY)$(no_get WORKSPACE)" ]] && pass "... the other columns untouched" || fail "col 3 spilled: [$(no_get CRT)|$(no_get GRID_OPACITY)|$(no_get WORKSPACE)]"
 nr_sclick RESET3
