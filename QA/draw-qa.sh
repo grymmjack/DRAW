@@ -54,7 +54,9 @@ set -- ${qaArgs[@]+"${qaArgs[@]}"}   # (bash 3.2 - macOS - calls an empty array 
 if (( qaChanged )); then
     qaMap="$DRAW_ROOT/DEV/qa/qa-map.py"
     if (( qaPlan )); then python3 "$qaMap" select "$qaBase" --why; exit $?; fi
-    mapfile -t qaSel < <(python3 "$qaMap" select "$qaBase") || exit 2
+    qaSel=()   # (no mapfile: bash 3.2 on macOS)
+    qaOut=$(python3 "$qaMap" select "$qaBase") || exit 2
+    while IFS= read -r t; do [[ -n "$t" ]] && qaSel+=("$t"); done <<< "$qaOut"
     if (( ${#qaSel[@]} == 0 )); then
         echo "draw-qa: --changed $qaBase: no test runs the changed code (see --changed-plan for UNTESTED blocks)." >&2
         exit 0
@@ -62,6 +64,12 @@ if (( qaChanged )); then
     echo "draw-qa: --changed $qaBase -> ${#qaSel[@]} tests: ${qaSel[*]}" >&2
     for t in "${qaSel[@]}"; do set -- "$@" "$DRAW_ROOT/QA/tests/$t.sh"; done
     export QA_BROAD_OK=1
+    # the dashboard's "needs to pass" panel shows this selection (QA_TARGET_KEEP=1: leave
+    # the target file alone)
+    if [[ "${QA_TARGET_KEEP:-}" != 1 && -d "$DRAW_ROOT/.claude" ]]; then
+        { echo "CHANGED since $qaBase ($(git -C "$DRAW_ROOT" rev-parse --short HEAD 2>/dev/null), ${#qaSel[@]} tests)"
+          printf '%s\n' "${qaSel[@]}"; } > "$DRAW_ROOT/.claude/qa-target.txt"
+    fi
 fi
 
 # Test-scope guard - for Claude only (CLAUDECODE is set in Claude Code's shells; Rick's own

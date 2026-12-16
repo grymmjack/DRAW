@@ -50,6 +50,7 @@ import qbcov  # noqa: E402
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "qa-harness" / "cov" / "draw"
 MAP = Path(os.environ.get("QA_MAP") or CACHE / "map.json.gz")
 HOT = float(os.environ.get("QA_MAP_HOT", "0.4"))   # share of the tests that makes a block hot
+DEEP_MAX = int(os.environ.get("QA_MAP_DEEP", "30"))  # tests a changed hot routine adds for its inner blocks
 TESTS = ROOT / "QA" / "tests"
 
 
@@ -220,7 +221,7 @@ def select(base: str, m: dict) -> dict:
     ntests = len(m["tests"])
     hot_n = max(1, int(HOT * ntests))
     sel: dict = defaultdict(list)
-    untested, hot, notes = [], [], []
+    untested, hot, notes, hot_keys = [], [], [], []
 
     def add_key(key: str, why: str) -> bool:
         ki = m["kidx"].get(key)
@@ -232,6 +233,7 @@ def select(base: str, m: dict) -> dict:
             return True
         if len(ts) > hot_n:
             hot.append(f"{key}  ({why}; run by {len(ts)} of {ntests} tests)")
+            hot_keys.append(key)
             return True
         for t in ts:
             sel[m["tests"][t]].append(why)
@@ -274,6 +276,19 @@ def select(base: str, m: dict) -> dict:
                 if not done:
                     untested.append(f"{rel}:{ln} {ch[0]['routine']} {ch[0]['kind']} - new code, no test ran its routine")
             if module_names:
+                # a name new in this change is used only by changed lines, mapped above:
+                # its users are not "affected code" (NP_FRAME, added to NUMPAD.BI, took
+                # in every test that pressed a key). A name that was there already (its
+                # type / value changed) reaches every block that uses it.
+                try:
+                    was = subprocess.run(["git", "show", f"{base}:{rel}"], cwd=ROOT, capture_output=True, text=True).stdout
+                except OSError:
+                    was = ""
+                fresh = {n for n in module_names if not re.search(r"(?i)(?<![\w$%&!#~])" + re.escape(n) + r"(?![\w])", was)}
+                if fresh:
+                    notes.append(f"{rel}: new names {', '.join(sorted(fresh))[:80]} - only their changed users are selected")
+                module_names -= fresh
+            if module_names:
                 for key in sorted(users_of(module_names, m)):
                     add_key(key, f"{rel} declares {', '.join(sorted(module_names))[:60]}")
             continue
@@ -302,6 +317,22 @@ def select(base: str, m: dict) -> dict:
             notes.append("DRAW.cfg.default changed: QA builds its config from it - run the core set")
             hot.append("DRAW.cfg.default")
             continue
+    # a hot routine changed: everyone runs it, but only some tests go into its inner
+    # blocks (the branches that do the work) - those test it; at most DEEP_MAX a routine,
+    # picked to run every such block (greedy)
+    for rp in sorted({"::".join(k.split("::")[:2]) + "::" for k in hot_keys}):
+        inner = [m["kidx"][k] for k in m["keys"] if k.startswith(rp) and "::ROUTINE::" not in k]
+        inner = [ki for ki in inner if 0 < len(m["inv"].get(ki, [])) <= hot_n]
+        remaining, picked = set(inner), []
+        while remaining and len(picked) < DEEP_MAX:
+            best = max({t for ki in remaining for t in m["inv"][ki]},
+                       key=lambda t: len(remaining & set(m["hits"][t])), default=None)
+            if best is None:
+                break
+            remaining -= set(m["hits"][best])
+            picked.append(best)
+        for t in picked:
+            sel[m["tests"][t]].append(f"goes into {rp.split('::')[1]} (a hot routine that changed)")
     return {"tests": dict(sel), "untested": untested, "hot": hot, "notes": notes, "changes": changes}
 
 
@@ -320,6 +351,25 @@ def core_set(m: dict) -> list:
     return picked
 
 
+def hot_core(m: dict) -> list:
+    """greedy cover of the HOT blocks only (run by more than HOT of the tests): the
+    smoke set a change to code nearly every test runs gets - every hot block run
+    once - instead of the whole-suite cover (core_set is ~2/3 of the suite)."""
+    nt = len(m["tests"])
+    hot = {int(k) for k, v in m["inv"].items() if len(v) > HOT * nt}
+    remaining = set(hot)
+    cover = [set(h) & hot for h in m["hits"]]
+    picked = []
+    while remaining:
+        best = max(range(len(cover)), key=lambda t: len(cover[t] & remaining))
+        gain = cover[best] & remaining
+        if not gain:
+            break
+        picked.append(m["tests"][best])
+        remaining -= gain
+    return picked
+
+
 def cmd_select(args: list) -> int:
     base = next((a for a in args if not a.startswith("-")), "HEAD")
     why = "--why" in args
@@ -327,8 +377,8 @@ def cmd_select(args: list) -> int:
     r = select(base, m)
     tests = dict(r["tests"])
     if r["hot"]:
-        for t in core_set(m):
-            tests.setdefault(t, []).append("core set (a hot block changed)")
+        for t in hot_core(m):
+            tests.setdefault(t, []).append("hot set (a block nearly every test runs changed)")
     existing = {f.stem for f in TESTS.glob("*.sh")}
     names = sorted(t for t in tests if t in existing)
     if "--json" in args:

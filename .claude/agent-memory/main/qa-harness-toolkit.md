@@ -83,3 +83,31 @@ is a wrapper passing title / tests / known failures / target). It reads only res
 `status.json` with app, app_root, tests_dir, known_failures, target_file, pid, host + `run-plan.txt`, and records
 the dir in `~/.cache/qa-harness/results-dirs`. Adapter vars `ADAPTER_APP_ROOT`, `ADAPTER_KNOWN_FAILURES`,
 `ADAPTER_TARGET_FILE`. Farm panels read `~/.cache/qa-dash/farm/<host>.json` incl. `os` + `known_failures`.
+
+**2026-12-16 speed + steering (harness cc011fb..7808933, DRAW a96d7c6b + later):**
+- [Linux] **The harness runs `DRAW.run`** (`make`'s output) unless `DRAW_BIN` is set - a `make BASENAME=DRAW-qa` build is
+  never used. A whole afternoon of "fix verified" runs went to a day-old DRAW.run; the numpad fix only showed
+  working on the right binary. qa-doctor now checks DRAW.run's age.
+- Frame sync: DRAW writes frames / inputs / settled streak to `--option QA_SYNC=<file>`; `wait_for` / `snap_region` /
+  launch end on "settled" (clock-word messages still sleep). An animation never settles: `QA_SNAP_NOW=1 snap_region`.
+  The done line / results show "frame sync saved Ns" (one test: 24 s of 56 s).
+- `-j N` parallel lanes (flock `~/.cache/qa-harness/par/lanes/N.lock`, sandboxes `par/draw/lL-wI`), CPU cap
+  workers = (ncpu - load) / 2. Under load 30 on 16 cores DRAW's TIMER windows (0.3 s key repeat / twin / double-click)
+  fail - that is load, not sync (A/B proved it).
+- Coverage map: `DEV/qa/cov-refresh.sh` (~1h40, 8 workers) -> `draw-qa.sh --changed [BASE]` (hot change = 2-test hot
+  set + tests that go into the routine; a NEW .BI name does not pull its users). It writes the dash target.
+- [Linux] Flight recorder: every test filmed (ffmpeg x11grab), kept on a failure as `videos/<test>.mkv` + timeline +
+  `<test>-sheet.png` (frames cropped to the window, each labelled with the log line). Homebrew ImageMagick has no default
+  font - pass `-font` by path or labels silently vanish.
+- **What frame sync broke, and the fixes (harness 62fe464):** short waits expose timing the old sleeps hid.
+  (1) a click, then a press on the same spot inside DRAW's 0.3 s double-click window = a double-click
+  (swatches-drag) -> the harness holds same-spot presses 0.4 s apart (`QA_DBLCLICK_GAP`); (2) a clock-driven state
+  DRAW did not report (the QA `.drop` file, polled every 0.2 s) -> add it to `QASYNC_note`; (3) a wait meant as real
+  time ("a pause" in a TAKE recording) -> `pause` is a clock word / use `wait_real`. Diagnose with the flight
+  recorder's timeline: a wait that "settled" in ~75 ms right before the miss is the tell.
+- `# QA-LAUNCH: self` (212 tests) skips the runner's launch, but DRAW writes its cfg on quit (preview geometry, dock
+  tree) and dock tests depended on that written cfg -> `adapter_self_launch` primes it once per binary + options.
+  A/B any start change with `QA_SELF_LAUNCH=0`. Tests must not relaunch DRAW at their end (76 did, ~4 s each).
+- `-j` runs retry their 1-15 failures alone; "flaky under load (passed alone)" is a pass, listed with `~`.
+- [Linux] DRAW startup ~3.2 s a launch: ~1.7 s before the first BASIC line (runtime + window), then theme / fonts /
+  workspaces (a second WS_scan removed, ~0.25 s).
