@@ -153,3 +153,4 @@
 - [Move mismatch log](move-preview-mismatch-log.md) — DRAW-move-mismatch.log in the crash dir (~/Desktop on Linux, QA too); QA counts it as a crash
 - [QA cfg pins live in the harness](qa-cfg-pins-live-in-harness.md) — QA/DRAW.qa.cfg is generated + gitignored; pin new cfg keys in qa-harness adapters/draw/manifest.sh `_qa_cfg_overrides`
 - [QB64 int div by zero untrappable](qb64-int-div-zero-untrappable.md) — `\ 0` / MOD 0 skips ON ERROR and pops QB64's dialog [Linux]; check divisors in code layers
+- [QB64-PE: one more TYPE -> "UDT must have fixed size"](qb64pe-new-type-udt-fixed-size.md) — [Linux 2026-12-16] a new TYPE broke an unrelated PUT in DRAWER.BM; use plain DIM SHARED vars

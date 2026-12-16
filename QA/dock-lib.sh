@@ -43,11 +43,12 @@ dk_scr()  { read -r _ SCR_W SCR_H CAN_LX CAN_RX DOCK_TOP DOCK_BOT <<< "$(grep '^
 dk_band() { read -r _ B_SIDE B_X B_Y B_W B_H B_SHIFT <<< "$(grep '^BAND ' "$DK_DUMP")"; }
 dk_rows() { read -r _ R_FULL R_Y1 R_Y2 R_TOPH R_BOTH <<< "$(grep '^ROWS ' "$DK_DUMP")"; R_Y1=${R_Y1:-0}; R_Y2=${R_Y2:-0}; }
 
-# wait until the layout stops changing (DRAW idles at 15 fps)
+# wait until the layout stops changing: DRAW settled (qa_settle - the frame
+# record; a plain sleep without one) and the dump the same before and after
 dk_settle() {
     local a b n=0
-    a=$(dk_seq); sleep 0.35; b=$(dk_seq)
-    while [[ "$a" != "$b" && $n -lt 10 ]]; do a=$b; sleep 0.3; b=$(dk_seq); n=$((n + 1)); done
+    a=$(dk_seq); qa_settle 0.35; b=$(dk_seq)
+    while [[ "$a" != "$b" && $n -lt 10 ]]; do a=$b; qa_settle 0.3; b=$(dk_seq); n=$((n + 1)); done
 }
 
 # P_* for panel NAME; 1 = not in the dump
