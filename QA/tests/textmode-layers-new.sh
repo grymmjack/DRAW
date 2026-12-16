@@ -32,6 +32,7 @@
 # QA-TIMEOUT: 200
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE ANTIALIAS=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== TEXTMODE: a second layer, stacked as a file holds it ==="
@@ -153,5 +154,5 @@ assert_no_crash
 
 draw_quit; draw_settle
 rm -rf -- "${NL_DIR:?}"
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== TEXTMODE new layers: done ==="

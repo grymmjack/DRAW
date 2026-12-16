@@ -14,6 +14,7 @@
 # Fixture: 4 frames of 16x16 (a square in each), current 2, 3 panes (1 2 3).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 XSHEET=0 LIGHTBOX_PANES=3
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: the marquee and the grids in the lightbox panes ==="
 
 LV_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"

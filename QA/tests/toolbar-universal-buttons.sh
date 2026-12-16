@@ -20,6 +20,7 @@
 # Dump: BTN panel idx kind id name x y w h; TBED ... workspace.
 # QA-OPTIONS: WORKSPACE=univa DOCK_DUMP=QA/.dock-dump.txt WORKSPACES_DIR=/tmp/draw-qa-ws-univ TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 WS_DIR="/tmp/draw-qa-ws-univ"
 mkdir -p "$WS_DIR"; rm -f "$WS_DIR"/*.workspace

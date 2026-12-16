@@ -72,4 +72,4 @@ assert_no_crash
 
 draw_quit; draw_settle
 oe_clean; rm -rf "$OE_DIR"
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)

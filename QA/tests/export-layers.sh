@@ -27,6 +27,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== EXPORT LAYERS ==="
 

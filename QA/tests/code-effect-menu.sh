@@ -19,6 +19,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Code effects: folders + one effect in its own dialog ==="
 CM_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
 CM_F="$CM_DUMPF.codefx"

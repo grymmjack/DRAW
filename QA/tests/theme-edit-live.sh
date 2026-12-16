@@ -23,6 +23,7 @@
 #
 # QA-OPTIONS: DOCK_DUMP=QA/.dock-dump-te.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 
 info "=== Theme Edit live inspector Test ==="
 TL_NAME="QATEL$$"
@@ -146,6 +147,5 @@ rm -f "$TL_DUMP"
 rm -rf "$TL_DIR"
 rm -f "$TL_STATE"
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== Theme Edit live inspector Test PASSED ==="

@@ -20,6 +20,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Code effects: every shipped effect builds, runs, has presets ==="
 FS_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
 FS_F="$FS_DUMPF.codefx"

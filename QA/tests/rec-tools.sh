@@ -24,6 +24,7 @@
 # (tall enough that the transform's corner handles don't overlap).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 XSHEET_NAME_WIDTH=0 XSHEET_SIZE=0 LAYER_THUMBNAILS=0
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: Move / nudge / flip / opacity record keys on an armed layer ==="
 
 RT_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -152,5 +153,4 @@ rm -rf "$RT_DIR"
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)

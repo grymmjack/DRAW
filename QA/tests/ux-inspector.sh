@@ -18,6 +18,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== UX INSPECTOR: devtools for a form ==="
 UI_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
 UI_F="$UI_DUMPF.uxi"

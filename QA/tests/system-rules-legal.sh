@@ -77,4 +77,4 @@ key ctrl+z; wait_for 0.6 "undo"; dk_park; se_read
 assert_no_crash
 
 draw_quit; draw_settle
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)

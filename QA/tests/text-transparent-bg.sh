@@ -12,6 +12,7 @@
 #   * Type white text there (FG white): with no cell BG it is white on white,
 #     so the region must be unchanged; with the bug it shows black boxes.
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 
 info "=== Text: no background box under a transparent BG swatch ==="
 

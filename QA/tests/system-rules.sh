@@ -95,4 +95,4 @@ assert_no_crash
 
 draw_quit; draw_settle
 rm -rf "$SR_DIR"
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)

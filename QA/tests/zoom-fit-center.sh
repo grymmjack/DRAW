@@ -13,6 +13,7 @@
 #       CVORG x y (the canvas's top-left on screen) | BTN toolbox i kind id name x y w h
 # QA-OPTIONS: WORKSPACE=default-2 DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Zoom: fit + region centre in the view ==="
 ZF_DIR="$(mktemp -d /tmp/draw-qa-zoomfit-XXXXXX)"

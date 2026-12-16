@@ -142,11 +142,9 @@ screenshot "roundtrip-reloaded"
 # and leave a plain DRAW instance running for run_test_file to close.
 # ---------------------------------------------------------------------------
 rm -f "$RT_FILE"
+assert_no_crash
 draw_quit
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-wait_for 0.8 "Default instance restored"
+# (no relaunch: the runner starts every test on a fresh DRAW)
 
-assert_no_crash
-assert_window_exists
 info "=== .draw Round-Trip Test PASSED ==="

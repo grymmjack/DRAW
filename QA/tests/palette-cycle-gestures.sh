@@ -12,6 +12,9 @@
 # Snaps meant to catch motion are 0.15 s apart on purpose: a 4-color range at
 # 10 steps/s repeats every 0.4 s, so snaps ~0.4 s apart can land on the same
 # frame of the loop and look "identical" (also at 12/15 steps/s after Ctrl+Wheel).
+# The dump's PCYC line (running, ranges) says whether a gesture took, apart from
+# what a snap happened to catch.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Palette Cycle Gestures Test ==="
@@ -60,12 +63,23 @@ assert_regions_differ "$EMPTY" "$ART" "Setup: the canvas must be filled with chi
 # still.
 two_snaps() {
     local i
-    snap_region $(( ART_X + 10 )) $(( ART_Y + 10 )) 100 60 "$1-a"; A_SNAP="$SNAP_RESULT"
-    for i in 1 2 3 4; do
-        wait_for 0.15 "$1: a few steps later"
-        snap_region $(( ART_X + 10 )) $(( ART_Y + 10 )) 100 60 "$1-b$i"; B_SNAP="$SNAP_RESULT"
+    QA_SNAP_NOW=1 snap_region $(( ART_X + 10 )) $(( ART_Y + 10 )) 100 60 "$1-a"; A_SNAP="$SNAP_RESULT"
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        sleep 0.06
+        QA_SNAP_NOW=1 snap_region $(( ART_X + 10 )) $(( ART_Y + 10 )) 100 60 "$1-b$i"; B_SNAP="$SNAP_RESULT"
         [[ "$(magick compare -metric AE "$A_SNAP" "$B_SNAP" null: 2>&1 | cut -d' ' -f1)" == 0 ]] || break
     done
+}
+# pcyc WANT_RUNNING WANT_RANGES LABEL: the dump's PCYC line (running 0/1, range count)
+PC_DUMP="$DRAW_ROOT/QA/.dock-dump.txt"
+pcyc() {
+    local run n i
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        read -r _ run n _ <<< "$(grep -m1 '^PCYC ' "$PC_DUMP" 2>/dev/null)"
+        [[ "$run" == "$1" && "$n" == "$2" ]] && { pass "$3 (PCYC running $run, ranges $n)"; return 0; }
+        wait_for 0.2 "$3: dump"
+    done
+    fail "$3: PCYC running '$run' ranges '$n', wanted $1 / $2"
 }
 
 info "Color Ops on; Ctrl+drag chips 2..5"
@@ -76,6 +90,7 @@ wait_for 0.4 "Range created"
 park_mouse
 with_mods shift key Tab
 wait_for 0.3 "Cycling on"
+pcyc 1 1 "Ctrl+drag made one range and Shift+Tab runs it"
 two_snaps "g-on"
 screenshot "cyc-gestures-on"
 assert_regions_differ "$A_SNAP" "$B_SNAP" "Ctrl+drag range must cycle"
@@ -110,6 +125,7 @@ info "Ctrl+M-click deletes the range"
 with_mods ctrl middle_click $(chip_x 3) $CHIP_Y
 park_mouse
 wait_for 1.0 "Deleted (wheel burst flushed too)"
+pcyc 0 0 "Ctrl+M-click deleted the range"
 two_snaps "g-deleted"
 assert_regions_same "$A_SNAP" "$B_SNAP" "No range left: nothing cycles"
 assert_regions_same "$ART" "$A_SNAP" "No range left: true colors"
@@ -117,6 +133,7 @@ assert_regions_same "$ART" "$A_SNAP" "No range left: true colors"
 info "Ctrl+Z restores the range"
 key ctrl+z
 wait_for 0.4 "Undone"
+pcyc 1 1 "Ctrl+Z brought the range back"
 two_snaps "g-undo"
 assert_regions_differ "$A_SNAP" "$B_SNAP" "Undo of delete brings the range back"
 with_mods shift key Tab

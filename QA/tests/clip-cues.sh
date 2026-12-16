@@ -16,6 +16,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 LIGHTBOX_PANES=3 LIGHTBOX_STRIP_FLOW=ROW
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Clip layers: sound cues (data) ==="
 source "$DRAW_ROOT/QA/clip-lib.sh"
 mkdir -p "$CL_DIR/snd"

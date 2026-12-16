@@ -14,6 +14,7 @@
 # QA-TIMEOUT: 150
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE PREVIEW_VISIBLE=1 PREVIEW_FOLLOW=0 PREVIEW_ZOOM=1 PREVIEW_MODE=0
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== Preview: view options ==="
@@ -72,7 +73,10 @@ screenshot "preview-25-black"
 # 25%: the picture fits, so it is centred across and sits at the top (R4-38;
 # no longer off at the old top left)
 snap_region $(( PV_X + PV_W / 2 )) "$PV_Y" 1 "$PV_H" "pv25col"
-read -r PT_FIRST PT_LAST <<< "$(magick "$SNAP_RESULT" -depth 8 txt:- 2>/dev/null | awk -F'[,:() ]+' '/^[0-9]/ { y = $2; if ($3 + $4 + $5 > 120) { if (f == "") f = y; l = y } } END { if (f == "") print -1, -1; else print f, l }')"
+# picture pixels only: SMOOTH is on, so the checkerboard is grey ~128 (white at its
+# edge) - the window's own title bar and bottom frame are grey 80 / 60 / 30, and
+# counting any pixel brighter than 120 in sum took them for the picture (rows 0..199)
+read -r PT_FIRST PT_LAST <<< "$(magick "$SNAP_RESULT" -depth 8 txt:- 2>/dev/null | awk -F'[,:() ]+' '/^[0-9]/ { y = $2; if ($3 == $4 && $4 == $5 && (($3 >= 100 && $3 <= 160) || $3 == 255)) { if (f == "") f = y; l = y } } END { if (f == "") print -1, -1; else print f, l }')"
 read -r _ _ _ _ _ _ _ _ _ _ _ _ PV_PX PV_PY _ <<< "$(grep -m1 '^PVW ' "$DK_DUMP")"
 SNAP_H=$(magick identify -format '%h' "$SNAP_RESULT" 2>/dev/null)
 (( PV_PY == 0 && PT_FIRST >= 0 && PT_FIRST < SNAP_H * 3 / 10 && PT_LAST < SNAP_H * 9 / 10 )) && pass "25%: the picture across the pane's middle, at its top (rows $PT_FIRST..$PT_LAST of $SNAP_H)" || fail "25%: pan y $PV_PY, picture rows $PT_FIRST..$PT_LAST of $SNAP_H down the middle column"

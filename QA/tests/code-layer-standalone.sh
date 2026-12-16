@@ -12,6 +12,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt LAYER_PROPS_PANEL=TRUE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Code layers: a program with its own form, in DRAW and on its own ==="
 SA_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
 SA_DIR="$(mktemp -d /tmp/draw-qa-standalone-XXXXXX)"
@@ -26,7 +27,11 @@ fi
 
 # the sample and its includes; the UX library's path made absolute (the sample's is relative)
 UXP="$DRAW_ROOT/includes/QB64_GJ_LIB/UX"
-sed "s|'\$INCLUDE:'../../includes/QB64_GJ_LIB/UX/|'\$INCLUDE:'$UXP/|" "$DRAW_ROOT/SAMPLES/CODE-LAYERS/MOIRE.draw.bas" > "$SA_DIR/doc/MOIRE.draw.bas"
+# (the sample ships with $Let STANDALONE = 0 - no library needed in DRAW; e4a56561):
+# on, it opens its own window with its form when run by hand - what this test is for
+sed -e "s|'\$INCLUDE:'../../includes/QB64_GJ_LIB/UX/|'\$INCLUDE:'$UXP/|" -e 's/^\$Let STANDALONE = 0/$Let STANDALONE = 1/' \
+    "$DRAW_ROOT/SAMPLES/CODE-LAYERS/MOIRE.draw.bas" > "$SA_DIR/doc/MOIRE.draw.bas"
+grep -q '^\$Let STANDALONE = 1' "$SA_DIR/doc/MOIRE.draw.bas" || fail "MOIRE.draw.bas: no \$Let STANDALONE switch to turn on"
 cp "$DRAW_ROOT"/SAMPLES/CODE-LAYERS/DRAW-LAYER.BM "$DRAW_ROOT"/SAMPLES/CODE-LAYERS/DRAW-LAYER-FORM.BI "$DRAW_ROOT"/SAMPLES/CODE-LAYERS/DRAW-LAYER-FORM.BM "$SA_DIR/doc/"
 if cmp -s "$DRAW_ROOT/ASSETS/CODE/DRAW-LAYER-FORM.BM" "$DRAW_ROOT/SAMPLES/CODE-LAYERS/DRAW-LAYER-FORM.BM" \
     && cmp -s "$DRAW_ROOT/ASSETS/CODE/DRAW-LAYER-FORM.BI" "$DRAW_ROOT/SAMPLES/CODE-LAYERS/DRAW-LAYER-FORM.BI"; then

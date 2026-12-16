@@ -23,6 +23,7 @@
 # Fixture: a 64x16 sheet of 16x16 frames, 4 frames, one layer.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 XSHEET_NAME_WIDTH=0 XSHEET_SIZE=0 LAYER_THUMBNAILS=0 LIGHTBOX_PANES=1 ANIM_WIDGET_OPACITY=50 ANIM_LANE_COLORS=FF0000 ANIM_LANE_THICKNESS=3 XSHEET_CONTRAST=30
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: Settings > Animation (lane colours, widget opacity) ==="
 
 ST_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -109,5 +110,4 @@ rm -rf "$ST_DIR"
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)

@@ -22,6 +22,7 @@
 # right corner. Row 0 = the top layer.
 # QA-OPTIONS: WORKSPACE=default LAYER_THUMBNAILS=SMALL
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Layers panel thumbnails (SMALL) ==="
 
 LT_DIR="/tmp/draw-qa-layerthumbs-$$"
@@ -95,5 +96,4 @@ rm -rf "$LT_DIR"
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)

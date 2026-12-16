@@ -25,6 +25,7 @@
 # QA-TIMEOUT: 200
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE SELECTION_BAR=TRUE TEXTMODE_SHOW_CHARMAP=TRUE TEXTMODE_9PX=FALSE TEXTMODE_PETSCII_FG=1 TEXTMODE_PETSCII_BG=6 TEXTMODE_PETSCII_BG_MODE=1 FILL_CONTIGUOUS=TRUE FILL_TOLERANCE=0 FILL_TEXTMODE_STOP=BOTH FILL_TEXTMODE_PUT=BOTH
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== TEXTMODE FILL: stop at / fill with ==="

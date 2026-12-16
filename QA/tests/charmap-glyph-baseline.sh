@@ -52,6 +52,31 @@ check_zoom() { # LABEL
     [[ -z "$badx" ]] && pass "$1: a c e start on one row (x-height $xh)" || fail "$1: x-height differs (a starts on $xh;$badx)"
 }
 
+# rows_in_view: scroll the map until cells a..h lie inside the charmap panel. At 250 % a
+# smaller screen (the Mac, a scaled Windows) or a narrower column (fewer cells a row, 'h'
+# wrapping onto the next one) leaves them under the panel's bottom edge, and the ink of a
+# cell cut by it ends where the panel does - a clipped glyph, not a baseline fault.
+rows_in_view() {
+    local t px py ph lo hi y h i ok
+    for (( t = 0; t < 16; t++ )); do
+        read -r _ _ _ _ px py _ ph _ <<< "$(grep -m1 '^P charmap ' "$DK_DUMP")"
+        [[ -n "$py" && -n "$ph" ]] || return 1
+        lo=999999; hi=0
+        for i in 97 98 99 100 101 102 104; do
+            read -r _ _ _ y _ h _ <<< "$(grep -m1 "^CMAPL $i " "$DK_DUMP")"
+            [[ -n "$y" ]] || return 1
+            (( y < lo )) && lo=$y; (( y + h > hi )) && hi=$(( y + h ))
+        done
+        ok=1
+        if (( hi > py + ph - 18 )); then ok=0; scroll_down $(( px + 10 )) $(( py + ph / 2 ))
+        elif (( lo < py + 4 )); then ok=0; scroll_up $(( px + 10 )) $(( py + ph / 2 ))
+        fi
+        (( ok )) && { info "cells a..h in view (rows $lo..$hi, panel $py..$(( py + ph )))"; return 0; }
+        dk_park; dk_settle
+    done
+    return 1
+}
+
 launch_zoom() { # LEVEL
     draw_quit; draw_settle; rm -f "$DK_DUMP"
     DRAW_EXTRA_ARGS="--option CHARMAP_ZOOM_LEVEL=$1"; draw_launch 15; DRAW_EXTRA_ARGS=""
@@ -66,11 +91,13 @@ CELL250=$(grep -m1 '^CMAPC ' "$DK_DUMP" | cut -d' ' -f3)
 grep -q '^CMAPL 97 ' "$DK_DUMP" || { fail "no CMAPL dump lines (the map not shown?)"; return 0; }
 read -r _ SM_N _ <<< "$(grep -m1 '^CMAPS ' "$DK_DUMP")"
 [[ "${SM_N:-0}" == 0 ]] || info "AA on in this config (smooth glyphs at $SM_N): checking them as drawn"
+rows_in_view || fail "250%: could not scroll cells a..h into the charmap panel [$(grep -m1 '^P charmap ' "$DK_DUMP")]"
 check_zoom "zoom250"
 screenshot "charmap-glyph-baseline-250"
 
 launch_zoom 1.5
 CELL150=$(grep -m1 '^CMAPC ' "$DK_DUMP" | cut -d' ' -f3)
+rows_in_view || fail "150%: could not scroll cells a..h into the charmap panel [$(grep -m1 '^P charmap ' "$DK_DUMP")]"
 (( CELL150 < CELL250 )) && pass "150%: smaller cells ($CELL150 px vs $CELL250)" || fail "zoom 1.5 did not take: cell $CELL150 px (250%: $CELL250)"
 check_zoom "zoom150"
 screenshot "charmap-glyph-baseline-150"

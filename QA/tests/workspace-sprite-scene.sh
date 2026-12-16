@@ -19,6 +19,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt WORKSPACES_DIR=/tmp/draw-qa-ws-roots
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Workspaces: Sprite, Scene, ROOTS=ANIM ==="
 
 SS_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"

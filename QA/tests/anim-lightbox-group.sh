@@ -60,6 +60,5 @@ assert_no_crash
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$LG_DIR"
-assert_window_exists

@@ -18,6 +18,7 @@
 # Dump: VIEW zoom offX offY tool | CVORG x y | LAYER ...
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Flood fill: BUGS.md 2026-11-15 ==="
 FB_DIR="$(mktemp -d /tmp/draw-qa-fill-XXXXXX)"

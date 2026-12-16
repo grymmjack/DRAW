@@ -26,6 +26,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt CODE_REFRESH=MANUAL LAYER_PROPS_PANEL=TRUE ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 XSHEET_NAME_WIDTH=0 XSHEET_SIZE=50 XSHEET_ROWS=TEXT
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Code layers: keyframes (LAYER PROPERTIES diamonds) ==="
 CK_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
 CK_DIR="$(mktemp -d /tmp/draw-qa-keys-XXXXXX)"

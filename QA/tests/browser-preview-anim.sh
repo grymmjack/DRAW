@@ -16,6 +16,7 @@
 # picW picH name | BROWSERS ... (rows) | BROWSERL (list x, dialog w) | WIN browser.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE BROWSER_POS_X=40 BROWSER_POS_Y=40 BROWSER_WIDTH=520 BROWSER_HEIGHT=360 BROWSER_DEFAULT_VIEW_MODE=0 BROWSER_DEFAULT_PREVIEW_OPEN=1 BROWSER_VISIBLE=1
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Browser: animated preview + .draw files ==="
 

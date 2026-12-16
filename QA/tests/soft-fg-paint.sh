@@ -38,7 +38,19 @@ L=$(( CANVAS_CX - 12 )); R=$(( CANVAS_CX + 12 ))
 # (leave the picker with B: it takes R as its own key - hold R to sample the reference image)
 pick()  { wake_draw; key i; wait_for 0.4 "Picker"; click "$1" "$CANVAS_CY"; wait_for 0.4 "picked"; key b; wait_for 0.4 "Brush"; }
 clear_layer() { wake_draw; key ctrl+a; wait_for 0.4 "Select All"; key Delete; wait_for 0.4 "cleared"; key ctrl+d; wait_for 0.3 "deselected"; }
-keep()  { wake_draw; key ctrl+s; wait_for 2.0 "saved"; cp "$SF_CUR" "$SF_DIR/$1.png"; }
+# keep NAME: Ctrl+S, then wait for the file to change (each keep follows a change) -
+# under load a Ctrl+S can go unseen and the copy was the picture as opened (case C,
+# 2026-12-16: the original's opaque half); once more if it did not change in 2 s
+keep()  {
+    local before i try
+    before=$(cksum < "$SF_CUR")
+    for try in 1 2; do
+        wake_draw; key ctrl+s; wait_for 0.3 "saved"
+        for (( i = 0; i < 20; i++ )); do [[ "$(cksum < "$SF_CUR")" != "$before" ]] && break 2; sleep 0.1; done
+        info "keep $1: $(basename "$SF_CUR") unchanged after Ctrl+S (try $try)"
+    done
+    cp "$SF_CUR" "$SF_DIR/$1.png"
+}
 rectf() { wake_draw; key shift+r; wait_for 0.4 "Rectangle filled"; drag $(( CANVAS_CX - 30 )) $(( CANVAS_CY - 30 )) $(( CANVAS_CX + 30 )) $(( CANVAS_CY + 30 )); wait_for 0.6 "rectangle"; }
 brushl() { wake_draw; key b; wait_for 0.4 "Brush"; drag $(( CANVAS_CX - 30 )) "$CANVAS_CY" $(( CANVAS_CX + 30 )) "$CANVAS_CY"; wait_for 0.6 "stroke"; }
 
@@ -96,7 +108,6 @@ for c in A B C D E F G H I J; do
 done
 
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_no_crash
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf -- "${SF_DIR:?}"
 info "=== see-through paint: done ==="

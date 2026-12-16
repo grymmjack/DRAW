@@ -12,6 +12,7 @@
 # ANIMXS on shown x1 y1 x2 y2 ...
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 XSHEET_NAME_WIDTH=0 XSHEET_SIZE=0 PALETTE_STRIP_EDGE=1 TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: the X-sheet under a colour strip docked at the top ==="
 
 TS_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"

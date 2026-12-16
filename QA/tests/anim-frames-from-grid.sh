@@ -12,6 +12,7 @@
 # Fixture: a plain 64x48 picture, sprites in 16x16 cells 1-6 (4 per row).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 GRID_SIZE_X=14 GRID_SIZE_Y=14
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: Create Frames from Grid ==="
 
 FG_DUMP="$DRAW_ROOT/QA/.dock-dump.txt"
@@ -60,6 +61,5 @@ assert_no_crash
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$FG_DIR"
-assert_window_exists

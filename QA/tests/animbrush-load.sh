@@ -14,6 +14,7 @@
 # Expected CRCs are worked out here from the frames. Dump: ABR / ABRC, ABBIN.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt DEFAULT_DSET_BRUSHES_FILE=QA/fixtures/drawer-40.dset DRAWER_MINI_PALETTE=0
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== AnimBrush: load from a file ==="
 
@@ -165,7 +166,5 @@ ld_drop "$LD_DIR/plain.png" 4
 rm -rf "$LD_DIR"
 draw_quit
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-wait_for 0.8 "Default instance restored"
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== AnimBrush: load PASSED ==="

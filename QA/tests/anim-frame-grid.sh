@@ -16,6 +16,7 @@
 #
 # QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: frame grid overlay ==="
 
 FG_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -114,6 +115,5 @@ read -r _ FG_ON _ _ _ _ _ _ _ _ _ _ FG_DRAWN _ <<< "$(fg_dump_line ANIM)"
 draw_quit
 draw_settle # a small file loads fast enough to race the old window (see draw_settle)
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$FG_DIR"
-assert_window_exists

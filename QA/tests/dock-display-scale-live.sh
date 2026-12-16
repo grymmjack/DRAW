@@ -21,6 +21,7 @@
 # panels at their scale 2 width after the change to 1 (187 px, fresh: 374).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ANIM_PANEL_VISIBLE=-1 COLOR_MIXER_VISIBLE=1 PEN_PANEL_VISIBLE=1 ADV_COLOR_PICKER_VISIBLE=1 COLOR_SPACE_3D_VISIBLE=1 PREVIEW_VISIBLE=1 DOCK_CUSTOM=1 DOCK_LEFT_1=AUTO;toolbox|organizer|drawer|preview DOCK_LEFT_2=AUTO;editbar DOCK_RIGHT_1=AUTO;animation|layers DOCK_RIGHT_2=AUTO;advbar DOCK_RIGHT_3=AUTO;colormixer|pen
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Dock: the layout after a live display scale change ==="
 source "$DRAW_ROOT/QA/display-scale-lib.sh"
 ds_run animation layers colormixer pen advcolorpicker colorspace3d preview

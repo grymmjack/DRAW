@@ -13,6 +13,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 LIGHTBOX_PANES=3 LIGHTBOX_STRIP_FLOW=ROW XSHEET_NAME_WIDTH=0 XSHEET_SIZE=0
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Clip layers: the X-sheet clip row ==="
 source "$DRAW_ROOT/QA/clip-lib.sh"
 cx_read() { cl_read; read -r _ XC_SLOT XC_Y XC_XA XC_XB XC_IN XC_OUT _ <<< "$(cl_line ANIMXSCL)"; XF=($(cl_line ANIMXSF)); }

@@ -88,6 +88,5 @@ park_mouse; key KP_Add; wait_for 0.8 "Num +"; wa_read
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$WA_T"
-assert_window_exists

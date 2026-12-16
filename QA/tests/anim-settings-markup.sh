@@ -15,6 +15,7 @@
 # SETTMB key x y w h), <dump>.dialog (DLG 1 = a dialog is up).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE XSHEET_FIT_ALL=FALSE XSHEET_LANE_THUMBS=0 ANIM_LANE_THICKNESS=3 ANIM_LANE_COLORS=FF0000 XSHEET_CONTRAST=30
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Settings > ANIMATION from markup (ASSETS/UI, M7) ==="
 
 SM_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"

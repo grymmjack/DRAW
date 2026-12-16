@@ -12,6 +12,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt CODE_REFRESH=MANUAL LAYER_PROPS_PANEL=TRUE TOOLTIPS_DISABLED=TRUE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Code layers: factory presets ==="
 FP_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
 FP_DIR="$(mktemp -d /tmp/draw-qa-facpre-XXXXXX)"

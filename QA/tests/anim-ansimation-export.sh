@@ -25,6 +25,7 @@
 # QA-TIMEOUT: 220
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE GRID_SIZE_X=160 GRID_SIZE_Y=48 ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 ANSIMATION_FORMAT=ANS ANSIMATION_BAUD=14400 ANSIMATION_HIDE_CURSOR=FALSE ANSIMATION_LOOP=TRUE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== ANSIMATION export: a TEXTMODE layer's frames, only what changes ==="
@@ -252,5 +253,5 @@ else
 fi
 
 rm -rf -- "${AX_DIR:?}"
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== ANSIMATION export: done ==="

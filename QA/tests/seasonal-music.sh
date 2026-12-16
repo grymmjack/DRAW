@@ -103,4 +103,4 @@ fi
 unset DRAW_TODAY
 draw_quit; draw_settle
 rm -rf "$SM_DIR"
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)

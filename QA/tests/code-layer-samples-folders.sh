@@ -18,6 +18,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt LAYER_PROPS_PANEL=TRUE TOOLTIPS_DISABLED=TRUE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Code layers: the samples in LEARN / DEBUG / UI / TUTORIAL ==="
 CF_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
 CF_DIR="$(mktemp -d /tmp/draw-qa-samplesf-XXXXXX)"

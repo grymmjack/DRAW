@@ -124,10 +124,8 @@ screenshot "saveproj-reloaded"
 # Cleanup — restore default launch args, leave a plain instance running
 # ---------------------------------------------------------------------------
 rm -f "$SP_FILE"
+assert_no_crash
 draw_quit
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-wait_for 0.8 "Default instance restored"
-assert_no_crash
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== Save Project As... (.draw) Test PASSED ==="

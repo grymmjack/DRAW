@@ -15,6 +15,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt CODE_REFRESH=MANUAL LAYER_PROPS_PANEL=TRUE LAYER_PROPS_RANDOM=50
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Code layers: the LAYER PROPERTIES bar (presets + RANDOM) ==="
 CB_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
 CB_DIR="$(mktemp -d /tmp/draw-qa-lppbar-XXXXXX)"

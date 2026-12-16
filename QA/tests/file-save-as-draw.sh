@@ -173,11 +173,9 @@ rm -f "$TX_FILE" "$TX_FILE.png"
 # Cleanup — restore default launch args and leave a plain instance running
 # ---------------------------------------------------------------------------
 rm -f "$SA_FILE"
+assert_no_crash
 draw_quit
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-wait_for 0.8 "Default instance restored"
+# (no relaunch: the runner starts every test on a fresh DRAW)
 
-assert_no_crash
-assert_window_exists
 info "=== Save As -> .draw Test PASSED ==="

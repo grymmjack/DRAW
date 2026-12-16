@@ -25,6 +25,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt CODE_REFRESH=MANUAL CANVAS_RECORDING=TRUE CANVAS_RECORDING_MB=16
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Code layers ==="
 CD_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
 CD_DIR="$(mktemp -d /tmp/draw-qa-code-XXXXXX)"
@@ -254,7 +255,5 @@ if [[ "$CD_OLD_XDG_DATA" == __unset__ ]]; then unset XDG_DATA_HOME; else export 
 unset DRAW_DATA_DIR
 rm -rf "$CD_DIR"
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-wait_for 0.8 "Default instance restored"
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== Code layers: done ==="

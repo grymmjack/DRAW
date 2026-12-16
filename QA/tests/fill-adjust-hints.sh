@@ -9,6 +9,7 @@
 # as the canvas. Enter keeps the fill, Esc drops it.
 # =============================================================================
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 FD_DIR="$(mktemp -d /tmp/draw-qa-fah-XXXXXX)"
 magick -size 320x200 xc:none "PNG32:$FD_DIR/blank.png"

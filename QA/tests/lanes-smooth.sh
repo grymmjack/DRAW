@@ -15,6 +15,7 @@
 # Fixture: a 64x16 sheet of 16x16 frames, 4 frames, one layer.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 XSHEET_NAME_WIDTH=0 XSHEET_SIZE=0 LAYER_THUMBNAILS=0 XSHEET_FIT_ALL=TRUE NUDGE_N=10
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: smooth (anti-aliased) lane curves ==="
 
 LS_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -81,5 +82,4 @@ rm -rf "$LS_DIR"
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)

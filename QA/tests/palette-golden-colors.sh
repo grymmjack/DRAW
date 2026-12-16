@@ -15,6 +15,7 @@
 #
 # Palettes go to a scratch XDG_DATA_HOME (QA sandboxes only the config folder).
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Palette: Golden Ratio Colors from FG ==="
 
 GC_DIR="/tmp/draw-qa-golden-$$"

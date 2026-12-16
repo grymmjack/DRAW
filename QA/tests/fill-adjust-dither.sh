@@ -21,6 +21,7 @@
 #       VIEW zoom offX offY tool | CVORG x y | GRADSEL slot stops ownDither str% custom
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Fill Adjust: the D key dithers the fill ==="
 FD_DIR="$(mktemp -d /tmp/draw-qa-filldither-XXXXXX)"

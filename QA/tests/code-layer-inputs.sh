@@ -21,6 +21,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt CODE_REFRESH=MANUAL LAYER_PROPS_PANEL=TRUE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Code layers: inputs (LAYER PROPERTIES) ==="
 CI_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
 CI_DIR="$(mktemp -d /tmp/draw-qa-inputs-XXXXXX)"

@@ -9,12 +9,16 @@
 # set the paint opacity (numpad 4 must not), Alt+Home does not also flip,
 # and a picture without frames keeps the numpad digits as opacity keys.
 #
+# QA-OS: linux   # Windows: the driver has no Num_Lock / keypad keys (qa-io sends scan codes);
+#                  macOS: no Num Lock at all (QB64-PE gives keypad digits the main-row codes)
+#
 # State comes from the QA dump: ANIM (... current ...) and PAINT (opacity).
 # Fixture: the 64x32 sheet of anim-frame-grid.sh - 16x16 frames, 7 frames,
 # current 3, a red square at canvas (20,4)-(27,11).
 #
 # QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: frame keys (numpad, Alt) ==="
 
 NK_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -131,6 +135,5 @@ NK_O=$(nk_opacity)
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$NK_DIR"
-assert_window_exists

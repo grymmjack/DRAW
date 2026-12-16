@@ -223,15 +223,17 @@ dk_park() {
     hover $(( (CAN_LX + CAN_RX) / 2 )) $(( y2 - 20 ))
 }
 
-# slow drag (DRAW idles at 15 fps): press, travel, settle on the target, release
+# slow drag: press, travel, settle on the target, release. Each step waits for
+# DRAW to run frames that took it (qa_frames; the old fixed sleeps - sized for a
+# 15 fps idle - are the caps, and what runs without frame sync)
 dk_drag() {
     local x1=$1 y1=$2 x2=$3 y2=$4 steps=${5:-7} i
-    mouse_down "$x1" "$y1"; sleep 0.2
+    mouse_down "$x1" "$y1"; qa_frames 2 0.2
     for (( i = 1; i <= steps; i++ )); do
-        hover $(( x1 + (x2 - x1) * i / steps )) $(( y1 + (y2 - y1) * i / steps )); sleep 0.1
+        hover $(( x1 + (x2 - x1) * i / steps )) $(( y1 + (y2 - y1) * i / steps )); qa_frames 2 0.1
     done
-    hover "$x2" "$y2"; sleep 0.3
-    mouse_up; sleep 0.5
+    hover "$x2" "$y2"; qa_frames 3 0.3
+    mouse_up; qa_frames 3 0.5
 }
 
 # dk_move NAME TARGET [ARG...] — returns 1 (and fails) when NAME has no handle

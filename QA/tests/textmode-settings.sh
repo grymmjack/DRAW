@@ -20,6 +20,7 @@
 # QA-TIMEOUT: 180
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_CHAR_GRID=TRUE TEXTMODE_9PX=TRUE TEXTMODE_SAUCE_AUTHOR=RICK TEXTMODE_SAUCE_GROUP=QA TEXTMODE_ANSI_FG=14 TEXTMODE_ANSI_BG=1 TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_PETSCII_FG=-1 TEXTMODE_PETSCII_BG=-1
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== TEXTMODE: Settings tab + defaults ==="

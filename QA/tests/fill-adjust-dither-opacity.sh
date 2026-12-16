@@ -13,6 +13,7 @@
 # Dump: FILLADJ active mode ... | VIEW zoom offX offY tool | CVORG x y | DRAWERL / DRAWERR (bins)
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Fill Adjust: the dither dithers the opacity stops too ==="
 FD_DIR="$(mktemp -d /tmp/draw-qa-fillop-XXXXXX)"

@@ -12,12 +12,25 @@
 
 source "$DRAW_ROOT/QA/tbed-lib.sh"
 
-# first POPUP line of KIND (a prefix) -> PX PY PW PH (1 = none)
+# first POPUP line of KIND (a prefix) -> PX PY PW PH (1 = none); COMP = the other
+# open popups of that same kind, "x y w h" each - a companion drawn beside it and
+# closing with it (the drawer menu's BRUSH SETS column, 2026-12-13)
+declare -a COMP
 popup_rect() {
     local line
     line=$(grep "^POPUP $1" "$DK_DUMP" | head -1) || return 1
     [[ -n "$line" ]] || return 1
     read -r _ PK PX PY PW PH <<< "$line"
+    mapfile -t COMP < <(grep "^POPUP $PK " "$DK_DUMP" | tail -n +2 | awk '{print $3, $4, $5, $6}')
+}
+# on_comp X Y W H: the rect touches a companion popup (not compared open / closed)
+on_comp() {
+    local c cx cy cw ch
+    for c in "${COMP[@]}"; do
+        read -r cx cy cw ch <<< "$c"
+        (( $1 < cx + cw && $1 + $3 > cx && $2 < cy + ch && $2 + $4 > cy )) && return 0
+    done
+    return 1
 }
 # a snapped image has one color only
 one_color() { [[ "$(identify -format '%k' "$1" 2>/dev/null)" == "1" ]]; }
@@ -53,7 +66,7 @@ check_popup() {
     if [[ "$kind" != flyout* ]]; then park_free; fi
     dk_settle
     if ! popup_rect "$kind"; then fail "$label: no '$kind' popup was redrawn on top"; eval "$close"; return; fi
-    info "$label: $PK at $PX,$PY ${PW}x$PH"
+    info "$label: $PK at $PX,$PY ${PW}x$PH${COMP[*]:+ (beside it: ${COMP[*]})}"
     load_wins
     local over=""
     for w in "${WINS[@]}"; do
@@ -76,6 +89,7 @@ check_popup() {
     for i in "${!WINS[@]}"; do
         read -r _ wn wx wy ww wh _ <<< "${WINS[i]}"
         if (( PX < wx + ww && PX + PW > wx && PY < wy + wh && PY + PH > wy )); then WO[i]=""; continue; fi
+        if on_comp "$wx" "$wy" "$ww" "$wh"; then WO[i]=""; continue; fi
         # (under the parent dropdown of a flyout, which closes with it)
         if (( ew > 0 && ex < wx + ww && ex + ew > wx && ey < wy + wh && ey + eh > wy )); then WO[i]=""; continue; fi
         snap_region "$wx" "$wy" "$ww" "$wh" "$label-win-$wn-1"; WO[i]=$SNAP_RESULT
@@ -83,11 +97,14 @@ check_popup() {
     eval "$close"
     sleep 0.3; park_free; sleep 0.3; dk_settle
     if popup_rect "$kind"; then fail "$label: the popup did not close"; fi
-    if (( fromx <= PX && PX >= 2 )); then snap_region $(( PX - 2 )) "$PY" 2 "$PH" "$label-L0"; assert_regions_same "$SNAP_RESULT" "$L1" "$label: the strip left of it is untouched" 0; fi
-    if (( PX + PW + 2 <= VIEWPORT_W )); then snap_region $(( PX + PW )) "$PY" 2 "$PH" "$label-R0"; assert_regions_same "$SNAP_RESULT" "$R1" "$label: the strip right of it is untouched" 0; fi
-    if (( PY + PH + 2 <= VIEWPORT_H )); then snap_region "$bx" $(( PY + PH )) "$bw" 2 "$label-B0"; assert_regions_same "$SNAP_RESULT" "$B1" "$label: the strip below it is untouched" 0; fi
+    if (( fromx <= PX && PX >= 2 )) && ! on_comp $(( PX - 2 )) "$PY" 2 "$PH"; then snap_region $(( PX - 2 )) "$PY" 2 "$PH" "$label-L0"; assert_regions_same "$SNAP_RESULT" "$L1" "$label: the strip left of it is untouched" 0; fi
+    if (( PX + PW + 2 <= VIEWPORT_W )) && ! on_comp $(( PX + PW )) "$PY" 2 "$PH"; then snap_region $(( PX + PW )) "$PY" 2 "$PH" "$label-R0"; assert_regions_same "$SNAP_RESULT" "$R1" "$label: the strip right of it is untouched" 0; fi
+    if (( PY + PH + 2 <= VIEWPORT_H )) && ! on_comp "$bx" $(( PY + PH )) "$bw" 2; then snap_region "$bx" $(( PY + PH )) "$bw" 2 "$label-B0"; assert_regions_same "$SNAP_RESULT" "$B1" "$label: the strip below it is untouched" 0; fi
     local f bad=""
-    for f in "$FT" "$FB" "$FL" "$FR"; do one_color "$f" || bad+=" $(basename "$f")"; done
+    local -a FR4=("$FT" "$FB")
+    on_comp "$PX" "$PY" 1 "$PH" || FR4+=("$FL")
+    on_comp $(( PX + PW - 1 )) "$PY" 1 "$PH" || FR4+=("$FR")
+    for f in "${FR4[@]}"; do one_color "$f" || bad+=" $(basename "$f")"; done
     if [[ -z "$bad" ]]; then pass "$label: its frame is whole (nothing drawn over it)"; else fail "$label: its frame is broken:$bad"; fi
     for i in "${!WINS[@]}"; do
         [[ -z "${WO[i]}" ]] && continue

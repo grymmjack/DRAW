@@ -18,6 +18,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt LAYER_PROPS_PANEL=TRUE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Code layers: the M3 widgets in LAYER PROPERTIES ==="
 CW_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
 CW_DIR="$(mktemp -d /tmp/draw-qa-widgets-XXXXXX)"

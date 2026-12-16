@@ -20,6 +20,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== File > New Animation, and the build's version info ==="
 
 NA_DUMP="$DRAW_ROOT/QA/.dock-dump.txt"
@@ -88,5 +89,4 @@ assert_no_crash
 
 draw_quit
 draw_settle
-draw_launch 15
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)

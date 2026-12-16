@@ -18,8 +18,14 @@ GX=$(( P_X + 20 )); GY=$(( P_Y + P_H / 3 ))
 cmap
 info "charmap at $P_X,$P_Y ${P_W}x$P_H: rows $CM_ROWS, step $CM_STEP, max scroll $CM_MAX"
 (( CM_MAX > 0 )) || fail "the charmap does not scroll here (max $CM_MAX) - nothing to test"
-for i in $(seq 1 60); do scroll_down "$GX" "$GY"; done
-wait_for 0.3 "scrolled to the end"; dk_park; dk_settle
+# wheel down in batches until the end (a busy machine can merge or drop ticks:
+# 60 in one go once stopped at 2700 of 2790)
+for b in 1 2 3 4 5 6; do
+    for i in $(seq 1 30); do scroll_down "$GX" "$GY"; done
+    wait_for 0.3 "scrolled to the end"; dk_settle; cmap
+    (( CM_SY >= CM_MAX )) && break
+done
+dk_park; dk_settle
 cmap
 LAST_BOT=$(( CM_GY - CM_SY + (CM_ROWS - 1) * CM_STEP + CM_CH - 1 ))
 VIEW_BOT=$(( CM_Y2 - 1 - CM_BAR ))
