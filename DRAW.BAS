@@ -957,13 +957,14 @@ DO
     PERF_stop PERF_IDLE_DETECT
     ' QA only (QA_SYNC=): was this pass settled? (CORE/QA-SYNC) Input, or a delay
     ' still counting toward a change (a tooltip / help card / preview tooltip to
-    ' show, a resize snap) = not settled.
+    ' show, a resize snap, a dropped file not handled yet) = not settled.
     IF LEN(QASYNC_PATH) THEN
         QASYNC_note k& <> 0 _ORELSE mouseMoved% _ORELSE modifiersChanged% _ORELSE MOUSE.SW% <> 0 _ORELSE _
             MOUSE.B1% _ORELSE MOUSE.B2% _ORELSE MOUSE.B3% _ORELSE MOUSE.OLD_B1% _ORELSE MOUSE.OLD_B2% _ORELSE _
             resizePending% _ORELSE (TOOLTIP.HOVER_BTN_IDX% >= 0 _ANDALSO (TOOLTIP.ACTIVE% = 0 _ORELSE TOOLTIP.NEEDS_REDRAW% <> 0)) _ORELSE _
             (HCARD.WANT% <> HCARD_NONE _ANDALSO HCARD.SHOWN% = HCARD_NONE) _ORELSE _
-            (PREVIEW.floatTooltipHoverStart# > 0 _ANDALSO PREVIEW.floatTooltipActive% = 0)
+            (PREVIEW.floatTooltipHoverStart# > 0 _ANDALSO PREVIEW.floatTooltipActive% = 0) _ORELSE _
+            DROP_QA_WAITING <> 0 _ORELSE LEN(DROP_PENDING_FILE) > 0
     END IF
     
     ' Render FIRST, then limit — this minimizes latency between
