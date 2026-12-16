@@ -136,6 +136,8 @@ do_qa() {
         echo "farm-check: no test file matches '$re' (names end in .sh: '^(a|b)\\.sh\$')" >&2; return 2
     fi
     do_stats "$host" >/dev/null 2>&1   # keep the run before (the start wipes its folder)
+    # ... all but durations.tsv: the runner's per-test times, its ETA (without them every
+    # test counts 20 s - the dashboard read 1:23 left on a 6 h remainder, 2026-12-16)
     do_build "$host" "$ref" || return 1
     line=$(host_line "$host"); IFS='|' read -r _ type dir comp <<< "$line"
     rdir="${dir}-fstest/QA/.farm-results"
@@ -144,7 +146,7 @@ do_qa() {
         rsync -a --exclude results/ --exclude .git/ "$HOME/git/qa-harness/" mac:git/qa-harness/ || return 1
         "${SSH[@]}" mac 'bash -s' <<REMOTE 2>&1 | grep -v 'already awake'
 set -u; export PATH=/opt/homebrew/bin:\$PATH
-cd ${dir}-fstest/QA && rm -rf .farm-results && mkdir -p .farm-results && $(qa_tests "$re") && \
+cd ${dir}-fstest/QA && { mv .farm-results/durations.tsv .durations.keep 2>/dev/null; rm -rf .farm-results && mkdir -p .farm-results && { mv .durations.keep .farm-results/durations.tsv 2>/dev/null; true; }; } && $(qa_tests "$re") && \
 ~/git/qa-harness/drivers/macos/qa-run env ${QA_FARM_ENV:-} QA_HARNESS=\$HOME/git/qa-harness QA_RESULTS_DIR=$rdir ./draw-qa.sh --onscreen --rerun-passed \$T && echo started
 REMOTE
         ;;
@@ -158,14 +160,14 @@ set -u
 cd /c/qa-runner/DRAW || exit 1
 git fetch -q origin && git checkout -q --detach "$ref" && git submodule update -q --init --recursive --force || { echo "sync failed"; exit 1; }
 cp "\$(cygpath -u '${dir}')-fstest/DRAW.exe" DRAW.exe || exit 1
-cd QA && rm -rf .farm-results && mkdir -p .farm-results && $(qa_tests "$re") && \
+cd QA && { mv .farm-results/durations.tsv .durations.keep 2>/dev/null; rm -rf .farm-results && mkdir -p .farm-results && { mv .durations.keep .farm-results/durations.tsv 2>/dev/null; true; }; } && $(qa_tests "$re") && \
 /c/qa-runner/qa-harness/drivers/windows/qa-run env ${QA_FARM_ENV:-} QA_HARNESS=/c/qa-runner/qa-harness QA_RESULTS_DIR=$rdir ./draw-qa.sh --onscreen --rerun-passed \$T && echo started
 REMOTE
         ;;
       *) # (only the nohup is backgrounded: "a && b & echo" backgrounds the whole &&-list,
          # which kept ssh's output open - farm-check sat there until the suite ended)
         rsync -a --exclude results/ --exclude .git/ "$HOME/git/qa-harness/" "$host:git/qa-harness/" || return 1
-        "${SSH[@]}" "$host" "set -u; cd ${dir}-fstest/QA && rm -rf .farm-results && mkdir -p .farm-results && \
+        "${SSH[@]}" "$host" "set -u; cd ${dir}-fstest/QA && { mv .farm-results/durations.tsv .durations.keep 2>/dev/null; rm -rf .farm-results && mkdir -p .farm-results && { mv .durations.keep .farm-results/durations.tsv 2>/dev/null; true; }; } && \
             $(qa_tests "$re") && \
             { nohup env ${QA_FARM_ENV:-} QA_HARNESS=\$HOME/git/qa-harness QA_RESULTS_DIR=$rdir QA_XVFB_RES=3840x2160 setsid ./draw-qa.sh --rerun-passed \$T > .farm-results/runner.out 2>&1 < /dev/null & } && echo started" \
             2>&1 | grep -v 'already awake\|magic packet\|waiting for .* to boot'

@@ -142,24 +142,22 @@ fi
 # very slow when i'm pasting now"): 2b's gate wanted the pointer exactly where the last render saw
 # it, so while the mouse moved the float stood still and caught up only when it stopped. The
 # pointer sweeps right non-stop; the float's column is read while it is still moving.
-if command -v xdotool >/dev/null && [[ "$(uname)" == Linux ]]; then # (one xdotool call: Linux only)
-    txp_click BIN1
-    SY=$(( CR_Y + 100 ))
-    hover $(( CR_X + 20 )) "$SY"; wait_for 0.5 "rest at the left"
-    C0=$(fl_at); C0=${C0%%,*}
-    read -r AX0 AY0 <<< "$(adapter_to_screen $(( CR_X + 20 )) "$SY")"
-    read -r AX1 _ <<< "$(adapter_to_screen $(( CR_X + 620 )) "$SY")"
-    SWP=(); for (( ax = AX0; ax <= AX1; ax += 2 )); do SWP+=(mousemove "$ax" "$AY0" sleep 0.004); done
-    xdotool "${SWP[@]}" &  # one process: the pointer never rests a whole frame
-    SWEEP=$!
-    sleep 1.2
-    CM=$(awk '$1=="TMFL" {print $5; exit}' "$DK_DUMP")
-    wait "$SWEEP"
-    [[ -n "$C0" && -n "$CM" ]] && (( CM > C0 + 4 )) && pass "the stamp float follows a moving pointer (column $C0 -> $CM mid-sweep)" || fail "the stamp float lags a moving pointer (column $C0 -> ${CM:-?} mid-sweep)"
+# (raw_seq: one batch through the driver, every OS - a direct xdotool call failed
+# qa-no-os-tools-in-tests and skipped mac / Windows)
+txp_click BIN1
+SY=$(( CR_Y + 100 ))
+hover $(( CR_X + 20 )) "$SY"; wait_for 0.5 "rest at the left"
+C0=$(fl_at); C0=${C0%%,*}
+read -r AX0 AY0 <<< "$(adapter_to_screen $(( CR_X + 20 )) "$SY")"
+read -r AX1 _ <<< "$(adapter_to_screen $(( CR_X + 620 )) "$SY")"
+SWP=(); for (( ax = AX0; ax <= AX1; ax += 2 )); do SWP+=(move "$ax" "$AY0" sleep 4); done
+raw_seq "${SWP[@]}" &  # one batch: the pointer never rests a whole frame
+SWEEP=$!
+sleep 1.2
+CM=$(awk '$1=="TMFL" {print $5; exit}' "$DK_DUMP")
+wait "$SWEEP"
+[[ -n "$C0" && -n "$CM" ]] && (( CM > C0 + 4 )) && pass "the stamp float follows a moving pointer (column $C0 -> $CM mid-sweep)" || fail "the stamp float lags a moving pointer (column $C0 -> ${CM:-?} mid-sweep)"
     key Escape; wait_for 0.4 "put it down"; dk_settle
-else
-    info "2c skipped: needs xdotool (Linux)"
-fi
 H1=$(hashes)
 
 # --- 3. + ADD -------------------------------------------------------------------------------
