@@ -121,12 +121,12 @@ else
 fi
 [[ "$(ni_name)" == "QA Shared" && "$(no_get TOOL)" == LINE && "$(no_get REF_OPACITY)" == 45 ]] && pass "... and loaded: QA Shared, LINE, the reference at 45 %" || fail "import load: [$(ni_name)] $(grep '^NEWIMGO' "$NI_F")"
 screenshot "new-image-setup-imported"
-NS_M0=$(stat -c %Y "$NS_I"); sleep 1
+NS_M0=$(qa_mtime "$NS_I"); sleep 1
 ni_click IMPORT; wait_for 1.0 "the open dialog"
 fd_pick "QA Shared.nip"
 screenshot "new-image-setup-import-clash"
 key Escape; wait_for 0.6 "No"; ni_read
-[[ "$NI_OPEN" == 1 && -f "$NS_I" && "$(stat -c %Y "$NS_I")" == "$NS_M0" ]] && pass "IMPORT again: the name is taken - it asks; No leaves the preset as it was" || fail "clash: open $NI_OPEN mtime $(stat -c %Y "$NS_I") / $NS_M0"
+[[ "$NI_OPEN" == 1 && -f "$NS_I" && "$(qa_mtime "$NS_I")" == "$NS_M0" ]] && pass "IMPORT again: the name is taken - it asks; No leaves the preset as it was" || fail "clash: open $NI_OPEN mtime $(qa_mtime "$NS_I") / $NS_M0"
 ni_click OK
 ns_same "$(ns_get REF_IMAGE)" "$NS_PRESETS/qa-ref.png" && [[ "$(ns_get TOOL)" == LINE ]] && pass "OK: the imported setup applied" || fail "import applied: $(ns_get REF_IMAGE) $(ns_get TOOL)"
 ni_open; ni_rclick OPT:REF_IMAGE; ni_click OPT:TOOL; ni_pick BRUSH; ni_click OK

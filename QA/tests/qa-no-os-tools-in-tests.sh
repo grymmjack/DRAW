@@ -16,3 +16,12 @@ if [[ -z "$hits" ]]; then
 else
     fail "OS tool calls outside the driver: $(head -3 <<< "$hits" | tr '\n' ' ')"
 fi
+# GNU-only tool flags: `stat -c` is GNU (macOS's stat takes -f, and GNU's -f means
+# "file system") - qa_fsize / qa_mtime (harness core) work on every OS
+hits=$(grep -nE '\bstat -c' "$DRAW_ROOT"/QA/tests/*.sh "$DRAW_ROOT"/QA/*-lib.sh 2>/dev/null \
+       | grep -vE '^[^:]+:[0-9]+:\s*#' | grep -v 'qa-no-os-tools-in-tests.sh')
+if [[ -z "$hits" ]]; then
+    pass "no test uses GNU-only stat -c (qa_fsize / qa_mtime instead)"
+else
+    fail "GNU-only stat -c (use qa_fsize / qa_mtime): $(head -3 <<< "$hits" | tr '\n' ' ')"
+fi

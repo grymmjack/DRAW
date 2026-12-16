@@ -97,9 +97,9 @@ B_RGB=$(cell_top_rgb 3 1) # a lower half block alone: its top half is black
 edit_at 2 1; tb_read
 [[ "$TB_SLOT" == "$S2" ]] && pass "a click on the grid edits the current layer (TEXTMODE 2)" || fail "click: editing slot $TB_SLOT (TEXTMODE 2 is $S2)"
 type_text "."; settle "typed ."
-M0=$(stat -c %Y "$NL_F"); sleep 1.1
+M0=$(qa_mtime "$NL_F"); sleep 1.1
 key ctrl+s; settle "Ctrl+S while editing"; tb_read
-[[ "$(stat -c %Y "$NL_F")" != "$M0" && "$TB_SLOT" == "$S2" ]] && pass "Ctrl+S while the layer is being edited: saved, still editing (DRAW's Ctrl keys are not text)" || fail "Ctrl+S while editing: file $(stat -c %Y "$NL_F") (was $M0), editing slot $TB_SLOT"
+[[ "$(qa_mtime "$NL_F")" != "$M0" && "$TB_SLOT" == "$S2" ]] && pass "Ctrl+S while the layer is being edited: saved, still editing (DRAW's Ctrl keys are not text)" || fail "Ctrl+S while editing: file $(qa_mtime "$NL_F") (was $M0), editing slot $TB_SLOT"
 key Escape; settle "editing done"
 read -r TR TG TB <<< "$(cell_top_rgb 2 1)"
 info "cell (2, 1) top half: $TR $TG $TB; a lone lower half block's: $B_RGB"

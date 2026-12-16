@@ -51,7 +51,7 @@ else
     (( C_N == N0 + 5 )) && pass "undo / redo: a frame each" || fail "undo / redo: $C_N frames (want $(( N0 + 5 )))"
     (( WORST <= CB_BUDGET )) && pass "the slowest capture: $WORST ms (budget $CB_BUDGET)" || fail "a capture took $WORST ms (budget $CB_BUDGET)"
 
-    CB_M0=$(stat -c %Y "$CB_DIR/big.png")
+    CB_M0=$(qa_mtime "$CB_DIR/big.png")
     wake_draw; key ctrl+s; wait_for 1.0 "saving"
     # (a 4096x4096 PNG with its layers inside takes a while: gyromite 28 polls, titan 56, the
     # ThinkPad more than 60 - so a time limit, not a poll count; a python poll is slow on Windows;
@@ -62,7 +62,7 @@ else
         # [Windows] twice on 2026-12-09 the file was never written at all (no prompt on screen,
         # the fixture's own IHDR IDAT IEND after 300 s): untouched after 20 s, the key is
         # taken as lost - say so and send it once more
-        if (( SECONDS - local_t0 >= 20 )) && [[ -z "${CB_RESENT:-}" && "$(stat -c %Y "$CB_DIR/big.png")" == "$CB_M0" ]]; then
+        if (( SECONDS - local_t0 >= 20 )) && [[ -z "${CB_RESENT:-}" && "$(qa_mtime "$CB_DIR/big.png")" == "$CB_M0" ]]; then
             info "big.png untouched 20 s after Ctrl+S - the key lost? Ctrl+S again"
             CB_RESENT=1; wake_draw; key ctrl+s
         fi
@@ -76,7 +76,7 @@ else
         # QB64PE_LOG_SCOPES=QB64 for DRW_ / SAVE_ lines with their times)
         info "console: $(grep -aE 'DRW_|SAVE|CREC|rror' "$DRAW_CONSOLE_LOG" 2>/dev/null | tail -12 | cut -c1-220 | tr '\n' '|')"
     fi
-    info "saved after $w waits ($(( SECONDS - local_t0 )) s, mtime $CB_M0 -> $(stat -c %Y "$CB_DIR/big.png")${CB_RESENT:+, Ctrl+S sent twice}): chunks $(python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" types "$CB_DIR/big.png" 2>&1 | tr '\n' ' ' | cut -c1-200)"
+    info "saved after $w waits ($(( SECONDS - local_t0 )) s, mtime $CB_M0 -> $(qa_mtime "$CB_DIR/big.png")${CB_RESENT:+, Ctrl+S sent twice}): chunks $(python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" types "$CB_DIR/big.png" 2>&1 | tr '\n' ' ' | cut -c1-200)"
     draw_quit
     draw_settle
     mkdir -p "$CB_DIR/home" "$CB_DIR/seq"

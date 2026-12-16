@@ -97,7 +97,7 @@ assert_no_crash
 # 3. The .draw must exist and be a real project
 # ---------------------------------------------------------------------------
 if [[ -s "$SP_FILE" ]]; then
-    pass "Save Project As wrote $SP_FILE ($(stat -c%s "$SP_FILE" 2>/dev/null) bytes)"
+    pass "Save Project As wrote $SP_FILE ($(qa_fsize "$SP_FILE" 2>/dev/null) bytes)"
 else
     fail "Save Project As did not create $SP_FILE — menu item 203 -> DRW_save_dialog failed"
     rm -f "$SP_FILE"

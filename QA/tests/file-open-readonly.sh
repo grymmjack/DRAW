@@ -59,5 +59,5 @@ draw_quit; draw_settle; rm -f "$DK_DUMP"
 DRAW_EXTRA_ARGS="$RO_DIR/junk.bin"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "opened junk.bin"; assert_no_crash
 settle "opened"
-[[ -f "$RO_DIR/junk.bin" && ! -w "$RO_DIR/junk.bin" && $(stat -c %s "$RO_DIR/junk.bin") == 4000 ]] && pass "junk.bin untouched (4000 bytes, still read-only)" || fail "junk.bin changed: $(ls -l "$RO_DIR/junk.bin")"
+[[ -f "$RO_DIR/junk.bin" && ! -w "$RO_DIR/junk.bin" && $(qa_fsize "$RO_DIR/junk.bin") == 4000 ]] && pass "junk.bin untouched (4000 bytes, still read-only)" || fail "junk.bin changed: $(ls -l "$RO_DIR/junk.bin")"
 assert_no_crash

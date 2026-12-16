@@ -103,7 +103,7 @@ key Escape
 wait_for 0.4 "Escape any residual dialog"
 
 if [[ -s "$WR_DIR/qa-writable.png" ]]; then
-    pass "Writable absolute-path save landed a file ($(stat -c%s "$WR_DIR/qa-writable.png" 2>/dev/null) bytes)"
+    pass "Writable absolute-path save landed a file ($(qa_fsize "$WR_DIR/qa-writable.png" 2>/dev/null) bytes)"
 else
     fail "Writable absolute-path save produced no file — the FD may be mangling absolute paths again"
 fi

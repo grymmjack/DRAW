@@ -191,9 +191,9 @@ el_click SHEET:OFF; el_click JSON; el_click BAS_DATA; el_click BAS_UDT; el_click
 el_type F:DEST "$EL_N/out"; key Tab; wait_for 0.2 "Tab"
 touch -d '2001-01-01' "$EL_DIR/out/Body.png"
 el_click EXPORT; wait_for 0.8 "asks"; key Escape; wait_for 0.6 "No"; el_read
-[[ "$EL_OPEN" == 1 && $(stat -c %Y "$EL_DIR/out/Body.png") -lt 1000000000 ]] && pass "files there: asks; No writes nothing, the dialog stays" || fail "no: $(el_s)"
+[[ "$EL_OPEN" == 1 && $(qa_mtime "$EL_DIR/out/Body.png") -lt 1000000000 ]] && pass "files there: asks; No writes nothing, the dialog stays" || fail "no: $(el_s)"
 el_click EXPORT; wait_for 0.8 "asks"; key Return; wait_for 1.0 "Yes"; el_done "$EL_N/out"
-[[ "$EL_OPEN $EL_RES" == "0 1" && $(stat -c %Y "$EL_DIR/out/Body.png") -gt 1000000000 ]] && pass "Yes replaces them" || fail "yes: $(el_s)"
+[[ "$EL_OPEN $EL_RES" == "0 1" && $(qa_mtime "$EL_DIR/out/Body.png") -gt 1000000000 ]] && pass "Yes replaces them" || fail "yes: $(el_s)"
 
 # --- Esc cancels: nothing written ---
 el_open

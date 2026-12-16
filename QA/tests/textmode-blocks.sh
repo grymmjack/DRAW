@@ -169,7 +169,7 @@ bk
 (( BK_N == N0 + 1 )) && pass "+ ADD: a new bin ($N0 -> $BK_N)" || fail "+ ADD: $N0 -> $BK_N"
 read -r _ _ BW BH _ <<< "$(awk -v n="$BK_N" '$1=="TMBKB" && $2==n {print; exit}' "$DK_DUMP")"
 [[ "$BW" == "$TG_COLS" && "$BH" == "$TG_ROWS" ]] && pass "it holds the marked block (${BW}x$BH cells)" || fail "bin $BK_N is ${BW}x$BH (want ${TG_COLS}x$TG_ROWS)"
-SZ=$(stat -c %s "$BK_DIR/data/DRAW/TEXTMODE-BLOCKS/ANSI/STARTER.tmbk" 2>/dev/null)
+SZ=$(qa_fsize "$BK_DIR/data/DRAW/TEXTMODE-BLOCKS/ANSI/STARTER.tmbk" 2>/dev/null)
 (( SZ > TG_COLS * TG_ROWS * 4 )) && pass "written to the set's file ($SZ bytes)" || fail "the set's file is $SZ bytes"
 key Escape; wait_for 0.4 "deselect"; dk_settle
 

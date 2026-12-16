@@ -154,7 +154,7 @@ type_text "$AX_DIR/out.ans"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "exp
 [[ "$(grep -m1 '^ANSMD ' "$AX_D" | cut -d' ' -f2-3)" == "0 1" ]] && pass "EXPORT: the dialog closed, exported" || fail "after EXPORT: [$(grep -m1 '^ANSMD ' "$AX_D")]"
 read -r _ X_FMT X_N X_C X_R X_B X_OV _ <<< "$(grep -m1 '^ANSMX ' "$AX_X")"
 X_ENDS=$(grep -m1 '^ANSMXE' "$AX_X" | cut -d' ' -f2-)
-[[ -s "$AX_DIR/out.ans" && "$X_FMT $X_N $X_C $X_R $X_OV" == "ANS 8 20 3 0" && "$(stat -c %s "$AX_DIR/out.ans")" == "$X_B" ]] && pass "out.ans written: 8 frames of 20 x 3, $X_B bytes, no overruns" || fail "out.ans: [$(grep -m1 '^ANSMX ' "$AX_X")] file $(stat -c %s "$AX_DIR/out.ans" 2>/dev/null)"
+[[ -s "$AX_DIR/out.ans" && "$X_FMT $X_N $X_C $X_R $X_OV" == "ANS 8 20 3 0" && "$(qa_fsize "$AX_DIR/out.ans")" == "$X_B" ]] && pass "out.ans written: 8 frames of 20 x 3, $X_B bytes, no overruns" || fail "out.ans: [$(grep -m1 '^ANSMX ' "$AX_X")] file $(qa_fsize "$AX_DIR/out.ans" 2>/dev/null)"
 python3 - "$AX_DIR/out.ans" "$X_ENDS" "${AX_FPS:-0}" > "$AX_DIR/sauce.txt" <<'PY'
 import sys
 b = open(sys.argv[1], "rb").read(); e = [int(x) for x in sys.argv[2].split()]; fps = int(sys.argv[3])

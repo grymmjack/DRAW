@@ -87,9 +87,9 @@ else
 
     # --- 3. a later Ctrl+S ---------------------------------------------------------------------
     dab 15; cs_read; N3=$C_N
-    T0=$(stat -c %Y "$HOME/$CS_DROP" 2>/dev/null); sleep 1
+    T0=$(qa_mtime "$HOME/$CS_DROP" 2>/dev/null); sleep 1
     wake_draw; key ctrl+s; wait_for 1.5 "saved"; dk_park
-    T1=$(stat -c %Y "$HOME/$CS_DROP" 2>/dev/null)
+    T1=$(qa_mtime "$HOME/$CS_DROP" 2>/dev/null)
     H=$(rc_hex "$HOME/$CS_DROP")
     [[ "$T1" != "$T0" && "$H" == none ]] && pass "Ctrl+S afterwards: written again, still without the recording" || fail "Ctrl+S: mtime $T0 -> $T1, drRc '${H:0:12}'"
 
