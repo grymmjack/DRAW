@@ -22,9 +22,13 @@ info "=== Seasonal music ==="
 SM_DIR=/tmp/draw-qa-seasons
 rm -rf "$SM_DIR"
 mkdir -p "$SM_DIR/CHRISTMAS/2026" "$SM_DIR/HALLOWEEN/2025"
-for f in "CHRISTMAS/2026/a.wav" "CHRISTMAS/2026/b.wav" "HALLOWEEN/2025/boo.wav"; do
-    ffmpeg -loglevel error -y -f lavfi -i anullsrc=r=22050:cl=mono -t 2 "$SM_DIR/$f" </dev/null
-done
+# 2 s of silence each - python's wave (no ffmpeg on the Windows farm host)
+python3 - "$(native_path "$SM_DIR")" <<'PY'
+import sys, wave
+for f in ("CHRISTMAS/2026/a.wav", "CHRISTMAS/2026/b.wav", "HALLOWEEN/2025/boo.wav"):
+    w = wave.open(sys.argv[1] + "/" + f, "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+    w.writeframes(b"\0\0" * 44100); w.close()
+PY
 
 sm_read() { hover 300 250; wait_for 0.3 "render"; hover 306 252; dk_settle
     read -r _ S_ACT S_ON S_AUTO S_SKIP S_EM S_HOL S_EMO S_CX S_CW S_ROWS S_PL S_NOW <<< "$(grep -m1 '^SEAS ' "$DK_DUMP")"; }
