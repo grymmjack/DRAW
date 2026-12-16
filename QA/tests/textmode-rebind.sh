@@ -18,6 +18,7 @@
 # DMENUR rows of the canvas menu.
 # QA-TIMEOUT: 150
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_FKEY_SET=0 TEXTMODE_FKEYS= TEXTMODE_ANSI_FG=7 TEXTMODE_ANSI_BG=0
+# QA-OS: !windows   # it seeds DRAW.bindings in the test's own config folder: the adapter makes one on Linux + macOS only (DRAW reads %APPDATA% on Windows)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 

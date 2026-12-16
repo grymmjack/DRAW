@@ -22,6 +22,9 @@ GC_DIR="/tmp/draw-qa-golden-$$"
 mkdir -p "$GC_DIR/data"
 GC_OLD_XDG_DATA="${XDG_DATA_HOME-__unset__}"
 export XDG_DATA_HOME="$GC_DIR/data"
+# (DRAW_DATA_DIR too: XDG_DATA_HOME moves the data folder on Linux only - Windows read %APPDATA%
+# and the presets never reached the scratch folder, thinkpad 2026-12-16)
+export DRAW_DATA_DIR="$(native_path "$GC_DIR/data/DRAW")"
 draw_quit; draw_settle
 draw_launch 15
 wait_for 1.2 "DRAW up with a scratch data folder"
@@ -78,5 +81,6 @@ assert_no_crash
 
 draw_quit; draw_settle
 if [[ "$GC_OLD_XDG_DATA" == __unset__ ]]; then unset XDG_DATA_HOME; else export XDG_DATA_HOME="$GC_OLD_XDG_DATA"; fi
+unset DRAW_DATA_DIR
 rm -rf "$GC_DIR"
 info "=== Palette: Golden Ratio Colors: done ==="
