@@ -14,6 +14,7 @@
 # Dump: PSURF id on k vx vy vw vh uw uh ready; CMAPV x y w h (cell 65, "A",
 # viewport px); CMAP ... hoverIdx (field 10); P charmap ...; DMENU / DMENUR.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt CHARMAP_VISIBLE=1 TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Panels: Scale for the Character Map ==="

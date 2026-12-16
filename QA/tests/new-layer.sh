@@ -1,5 +1,6 @@
 #!/bin/bash
 # QA/tests/new-layer.sh — Test adding and undoing a new layer
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 
 canvas_focus v
 wait_for 0.3 "Move tool ready"

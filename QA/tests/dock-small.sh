@@ -12,6 +12,7 @@
 # at its panels' widest (DOCK_col_max_w%), so those two never reached 400 px and
 # nothing was squeezed. Swatches and the Preview stretch (1200 / 600 px).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt DOCK_CUSTOM=1 SWATCHES_VISIBLE=1 DOCK_LEFT_1=WIDTH:400;swatches DOCK_LEFT_2=AUTO;toolbox|organizer|drawer DOCK_RIGHT_1=WIDTH:400;preview
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 
 source "$DRAW_ROOT/QA/dock-lib.sh"

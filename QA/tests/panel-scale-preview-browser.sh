@@ -16,6 +16,7 @@
 # DMENU open panel _ x y w, DMENUR _ value y h checked. Panel ids: preview,
 # browser 14 (GUI/DOCK.BI DP_PREVIEW / DP_BROWSER).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt PREVIEW_VISIBLE=1 BROWSER_VISIBLE=1 TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 info "=== Panels: Scale for the Preview and the Browser ==="
 

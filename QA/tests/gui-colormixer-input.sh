@@ -15,6 +15,7 @@
 # Reads CMIX <sv x y w h> <hue x y w h> <hex x y w h> <focused> <FG> <BG>
 # <strip FG> <strip BG>, WIN colormixer, VIEW (tool = 5th).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt COLOR_MIXER_VISIBLE=1 COLOR_MIXER_X=560 COLOR_MIXER_Y=60
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Color Mixer input Test ==="

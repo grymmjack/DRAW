@@ -25,6 +25,7 @@
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLBAR_SCALE=0 ANIM_PANEL_VISIBLE=-1 COLOR_MIXER_VISIBLE=1 PEN_PANEL_VISIBLE=1 PREVIEW_VISIBLE=1 LAYER_PANEL_WIDTH=120 DOCK_CUSTOM=1 DOCK_LEFT_1=AUTO;toolbox|organizer|drawer DOCK_LEFT_2=AUTO;editbar DOCK_RIGHT_1=AUTO;animation|layers DOCK_RIGHT_2=AUTO;advbar
 # =============================================================================
 # QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 info "=== Dock: floating panels follow the UI Scale (default ratios) ==="
 source "$DRAW_ROOT/QA/display-scale-lib.sh"
 

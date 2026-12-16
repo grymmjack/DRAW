@@ -12,6 +12,7 @@
 #   from the shots before and after. Old build: ~1/3 the soft pixels (z1 1236 /
 #   zoom 4476 vs 3280 / 14616 now). Coverage maps: *-coverage.png in screenshots.
 # QA-OPTIONS: WORKSPACE=default ANTIALIAS=TRUE DEFAULT_BRUSH_SIZE=6 DEFAULT_BRUSH_SHAPE=0 TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 info "=== Brush: antialiased stroke quality ==="
 CX=$CANVAS_CX; CY=$CANVAS_CY

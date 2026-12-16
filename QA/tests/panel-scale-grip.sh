@@ -13,6 +13,7 @@
 #
 # Dump: P name ... hx hy hw hh (dock-lib.sh); PSURF id on k ...; DMENU / DMENUR.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE WORKFLOW_BAR=1
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Panels: the hover handle at a set Scale ==="
