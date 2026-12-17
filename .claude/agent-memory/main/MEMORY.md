@@ -156,3 +156,4 @@
 - [QB64 int div by zero untrappable](qb64-int-div-zero-untrappable.md) — `\ 0` / MOD 0 skips ON ERROR and pops QB64's dialog [Linux]; check divisors in code layers
 - [QB64-PE: one more TYPE -> "UDT must have fixed size"](qb64pe-new-type-udt-fixed-size.md) — [Linux 2026-12-16] a new TYPE broke an unrelated PUT in DRAWER.BM; use plain DIM SHARED vars
 - [macOS qa-io stale Shift](mac-qaio-stale-shift.md) — [macOS] a ctrl+shift combo left Shift in the HID state, every later wheel went sideways; fixed harness 9d9505c
+- [QB64-PE keyheld race](qb64pe-keyheld-race.md) — [macOS] SIGSEGV in func__keydown: keyheld_buffer vector has no lock (upstream); seen once
