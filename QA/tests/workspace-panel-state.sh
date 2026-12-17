@@ -86,7 +86,14 @@ pal "workspace: panel a"
 wspn
 (( W_EBS == 1 && W_ROWS == 1 )) && pass "PANEL A again: 1x and 1 row come back" || fail "PANEL A again: editbar $W_EBS rows $W_ROWS"
 read -r _ _ PS_ON PS_K _ <<< "$(grep -m1 '^PSURF 5 ' "$DK_DUMP")"
-[[ "$PS_ON" == -1 && "$PS_K" == 1 ]] && pass "the edit bar is drawn at 1x (its own surface)" || fail "PSURF 5: on $PS_ON k $PS_K"
+# the edit bar's Auto is DRAW's DISPLAY_SCALE: at 1 (a Retina Mac run) 1x IS Auto - no surface of its own
+# (the harness's DISPLAY_SCALE is physical px per viewport px = DRAW's x the backing scale)
+DS=$(( ${DISPLAY_SCALE:-2} / ${QA_BACKING:-1} ))
+if (( DS == 1 )); then
+    [[ -z "$PS_ON" ]] && pass "the edit bar at 1x = its Auto at DISPLAY_SCALE 1 (no surface of its own)" || fail "PSURF 5 at DISPLAY_SCALE 1: on $PS_ON k $PS_K"
+else
+    [[ "$PS_ON" == -1 && "$PS_K" == 1 ]] && pass "the edit bar is drawn at 1x (its own surface)" || fail "PSURF 5: on $PS_ON k $PS_K"
+fi
 screenshot "workspace-panel-state"
 
 pal "save current layout"; type_text "panel b"; wait_for 0.5 "typed"; key Return; wait_for 2.0 "saved"; dk_settle
