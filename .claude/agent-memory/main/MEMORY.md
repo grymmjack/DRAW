@@ -155,3 +155,4 @@
 - [QA cfg pins live in the harness](qa-cfg-pins-live-in-harness.md) — QA/DRAW.qa.cfg is generated + gitignored; pin new cfg keys in qa-harness adapters/draw/manifest.sh `_qa_cfg_overrides`
 - [QB64 int div by zero untrappable](qb64-int-div-zero-untrappable.md) — `\ 0` / MOD 0 skips ON ERROR and pops QB64's dialog [Linux]; check divisors in code layers
 - [QB64-PE: one more TYPE -> "UDT must have fixed size"](qb64pe-new-type-udt-fixed-size.md) — [Linux 2026-12-16] a new TYPE broke an unrelated PUT in DRAWER.BM; use plain DIM SHARED vars
+- [macOS qa-io stale Shift](mac-qaio-stale-shift.md) — [macOS] a ctrl+shift combo left Shift in the HID state, every later wheel went sideways; fixed harness 9d9505c
