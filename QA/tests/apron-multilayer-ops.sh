@@ -13,6 +13,7 @@
 #    canvas coords; multi-layer Move treated a promoted sibling as canvas-sized
 #    (now demoted at capture, like any non-apron edit).
 # Companions: apron-select-after-move.sh, apron-selection-ops.sh.
+# QA-OPTIONS: PREVIEW_VISIBLE=0   (its canvas snaps must not take in the floating Preview - on the Retina Mac run it is drawn 2x, over the canvas, and shows the pointer)
 # =============================================================================
 
 info "=== Apron-promoted layer: stamp, copy to new layer, multi-layer clear / move ==="
