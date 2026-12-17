@@ -964,7 +964,8 @@ DO
             resizePending% _ORELSE (TOOLTIP.HOVER_BTN_IDX% >= 0 _ANDALSO (TOOLTIP.ACTIVE% = 0 _ORELSE TOOLTIP.NEEDS_REDRAW% <> 0)) _ORELSE _
             (HCARD.WANT% <> HCARD_NONE _ANDALSO HCARD.SHOWN% = HCARD_NONE) _ORELSE _
             (PREVIEW.floatTooltipHoverStart# > 0 _ANDALSO PREVIEW.floatTooltipActive% = 0) _ORELSE _
-            DROP_QA_WAITING <> 0 _ORELSE LEN(DROP_PENDING_FILE) > 0
+            DROP_QA_WAITING <> 0 _ORELSE LEN(DROP_PENDING_FILE) > 0 _ORELSE _
+            (CFG.CANVAS_RECORDING% <> 0 _ANDALSO CREC.pending <> 0 _ANDALSO CREC.paused = 0) ' a canvas-recording frame waits CREC_SETTLE (TOOLS/CANVAS-REC CREC_tick)
     END IF
     
     ' Render FIRST, then limit — this minimizes latency between

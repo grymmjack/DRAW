@@ -25,7 +25,9 @@ magick -size 160x120 "xc:#808080" "PNG32:$CR_DIR/pic.png" # grey: a dab of any c
 cr_read() { hover 300 250; wait_for 0.3 "render"; hover 306 252; dk_settle
     read -r _ C_ON C_PAU C_N C_B C_TH C_PEND C_BX1 C_BX2 C_BY1 C_BY2 C_LB <<< "$(grep -m1 '^CREC ' "$DK_DUMP")"; }
 cr_s() { echo "on $C_ON paused $C_PAU frames $C_N bytes $C_B pending $C_PEND last '$C_LB'"; }
-cr_badge() { cr_read; click $(( (C_BX1 + C_BX2) / 2 )) $(( (C_BY1 + C_BY2) / 2 )); wait_for 0.6 "REC badge"; dk_park; }
+# the badge's left end (its dot): the badge sits in the window's bottom-right corner, and
+# [macOS] that corner is the window's resize grip - a click on its middle never reached DRAW
+cr_badge() { cr_read; click $(( C_BX1 + 3 )) $(( (C_BY1 + C_BY2) / 2 )); wait_for 0.6 "REC badge"; dk_park; }
 pcmd() { dk_park; key question; wait_for 1.0 "command palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.0 "$1"; dk_park; dk_settle; }
 DX=$CANVAS_CX; DY=$CANVAS_CY
 dab() { click $(( DX + $1 )) "$DY"; wait_for 0.6 "dab $1"; }
