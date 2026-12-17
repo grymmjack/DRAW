@@ -18,6 +18,7 @@
 # TXPC i x y w h vis on dis kind code |label - its units (PSURF maps them to the viewport).
 # QA-TIMEOUT: 300   # Windows (thinkpad) needs ~210 s; Linux ~65 s
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE ANTIALIAS=FALSE
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # (TEXTMODE_PANEL_OPEN / _SCALE are not pinned: --option keys are never saved, and 2. / 5. check they are)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"

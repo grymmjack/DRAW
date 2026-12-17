@@ -24,6 +24,7 @@
 # Menu values: 1 Move to Left Edge, 5 Float, 6 Dock Back, 20 Scale Auto,
 # 21 Scale 1x (GUI/DOCK.BI DOCK_ACT_*); 3901+ the buttons' own (GUI/WORKFLOW.BI).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt WORKFLOW_BAR=1 WORKSPACES_DIR=/tmp/draw-qa-ws-wf TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Workflow buttons: their own panel ==="
