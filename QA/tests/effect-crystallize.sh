@@ -38,10 +38,11 @@ BEFORE="$SNAP_RESULT"
 
 open_effect 4 0 ; wait_for 0.5 "Crystallize dialog open"
 screenshot "crystallize-dialog"
-# Drag CELL SIZE to the far right (large cells) so the striped sample collapses into
-# a couple of solid Voronoi cells — a dramatic, supra-threshold change. Slider spans
-# vp x≈359..599 at y≈310; drag from left to the right edge.
-drag 365 310 598 310 ; wait_for 0.2 "Cell size -> large"
+# Default CELL SIZE (12) already reshapes the band boundaries visibly. No slider
+# drag: the slider sits at different viewport pixels per window size (it is not at
+# y 310 on Linux's 2x viewport), and on the Mac's 958x514 viewport a drag to the
+# right end set 199 - cells so large every seed lands on transparent canvas, where
+# BUG-73 keeps each pixel's own colour, so the effect changed nothing.
 key Return ; wait_for 0.7 "Applied (OK), dialog closed"
 assert_no_crash
 
