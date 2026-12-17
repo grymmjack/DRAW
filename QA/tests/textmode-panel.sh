@@ -16,7 +16,7 @@
 #      its [x] closes it (the Text bar has its controls back); View: TEXTMODE brings it back
 # Dump: TXP vis x y w h scroll contentH viewY viewH cols hover |open sections;
 # TXPC i x y w h vis on dis kind code |label - its units (PSURF maps them to the viewport).
-# QA-TIMEOUT: 200
+# QA-TIMEOUT: 300   # Windows (thinkpad) needs ~210 s; Linux ~65 s
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE ANTIALIAS=FALSE
 # (TEXTMODE_PANEL_OPEN / _SCALE are not pinned: --option keys are never saved, and 2. / 5. check they are)
 # =============================================================================
