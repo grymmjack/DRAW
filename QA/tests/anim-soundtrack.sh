@@ -82,7 +82,7 @@ else
         ST_LOUD=$(snap_region $(( XF[5] + 1 )) $(( SS_Y + 2 )) $(( XTW - 2 )) $(( XRH - 4 )) st-loud >/dev/null; echo "$SNAP_RESULT")
         ST_QUIET=$(snap_region $(( XF[14] + 1 )) $(( SS_Y + 2 )) $(( XTW - 2 )) $(( XRH - 4 )) st-quiet >/dev/null; echo "$SNAP_RESULT")
         ST_QUIET2=$(snap_region $(( XF[11] + 1 )) $(( SS_Y + 2 )) $(( XTW - 2 )) $(( XRH - 4 )) st-quiet2 >/dev/null; echo "$SNAP_RESULT")
-        ST_AE=$(magick compare -metric AE -fuzz 2% "$ST_LOUD" "$ST_QUIET" null: 2>&1 | awk '{print int($1)}')
+        ST_AE=$(qa_px_diff "$ST_LOUD" "$ST_QUIET" 2)
         [[ "${ST_AE:-0}" -ge 100 ]] && pass "the SOUND row: a waveform under frame 2, none under frame 5 ($ST_AE pixels differ)" \
             || fail "the SOUND row: frame 2 (sound) vs frame 5 (silence) differ by '${ST_AE}' pixels (wanted 100+)"
         assert_regions_same "$ST_QUIET" "$ST_QUIET2" "the SOUND row: frames 4 and 5 (0.3-0.5 s, silent) look the same" 10

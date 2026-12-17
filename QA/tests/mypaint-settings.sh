@@ -90,7 +90,7 @@ snap_region "$RX" "$RY" 120 40 "mps-before"; BEFORE="$SNAP_RESULT"
 drag $(( CANVAS_CX - 40 )) "$CANVAS_CY" $(( CANVAS_CX + 40 )) "$CANVAS_CY"; wait_for 0.6 "stroke at opaque 0"
 dk_park; dk_settle
 snap_region "$RX" "$RY" 120 40 "mps-opaque0"
-D0=$(magick compare -metric AE "$BEFORE" "$SNAP_RESULT" null: 2>&1 | awk '{print int($1)}')
+D0=$(qa_px_diff "$BEFORE" "$SNAP_RESULT")
 myp_read
 (( D0 == 0 && T_STROKES >= 1 )) && pass "OPAQUE 0: the stroke ($T_STROKES) painted nothing" || fail "OPAQUE 0: $D0 px changed (strokes '$T_STROKES')"
 key ctrl+z; wait_for 0.5 "undo the empty stroke"
@@ -101,7 +101,7 @@ O7=$(mps_val 2); P2=$(mps_val 7)
 drag $(( CANVAS_CX - 40 )) "$CANVAS_CY" $(( CANVAS_CX + 40 )) "$CANVAS_CY"; wait_for 0.6 "stroke after reset"
 dk_park; dk_settle
 snap_region "$RX" "$RY" 120 40 "mps-reset"
-D1=$(magick compare -metric AE "$BEFORE" "$SNAP_RESULT" null: 2>&1 | awk '{print int($1)}')
+D1=$(qa_px_diff "$BEFORE" "$SNAP_RESULT") # (changed px: AE is weighted on ImageMagick 7.1.2)
 (( D1 > 40 )) && pass "after RESET the stroke paints ($D1 px)" || fail "after RESET only $D1 px changed"
 screenshot "mypaint-settings-stroke"
 

@@ -56,6 +56,6 @@ awk -v m="$MM" -v r="$MR" 'BEGIN { exit !(m > r * 1.5) }' && pass "denser in the
 key ctrl+z; wait_for 0.6 "undo"
 park_mouse; wait_for 0.3 "settle"
 snap_region "$RX" "$RY" 80 80 "ab-undo"
-D=$(magick compare -metric AE "$BEFORE" "$SNAP_RESULT" null: 2>&1 | awk '$1 ~ /^[0-9.]+$/ {print int($1); exit} {print "ERR"; exit}')
+D=$(qa_px_diff "$BEFORE" "$SNAP_RESULT")
 [[ "$D" == 0 ]] && pass "undo takes the airbrush stroke off" || fail "after undo $D px differ"
 assert_no_crash

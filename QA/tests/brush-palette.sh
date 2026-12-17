@@ -39,7 +39,7 @@ dab() { # NAME X Y -> SNAP_RESULT: a dab of the brush at canvas-view (X, Y), the
     snap_region $(( $2 - 30 )) $(( $3 - 30 )) 61 61 "bsp-dab-$1"; DAB="$SNAP_RESULT"
     key ctrl+z; wait_for 0.4 "undo dab $1"
 }
-ae() { magick compare -metric AE "$1" "$2" null: 2>&1 | awk '$1 ~ /^[0-9.e+]+$/ {print int($1); exit} {print 99999; exit}'; } # (99999: sizes differ)
+ae() { qa_px_diff "$1" "$2"; } # changed px (99999: sizes differ) - AE is weighted on ImageMagick 7.1.2
 # the dab alone: where it differs from the blank canvas (BLANK), trimmed to its box - the
 # checkerboard behind would not mirror
 dmask() { magick "$BLANK" "$1" -compose difference -composite -colorspace gray -threshold 1% -trim +repage "$2"; }
