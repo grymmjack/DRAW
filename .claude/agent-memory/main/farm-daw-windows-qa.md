@@ -22,7 +22,15 @@ metadata:
   click from a one-off task `schtasks /Create ... /RU DAW\grymm /IT /RL HIGHEST`. UAC (consent.exe,
   secure desktop - captures fail with "The handle is invalid") cannot be clicked: ask Rick, then
   taskkill. qa-io `scale` keeps reporting the old system DPI until sign-out; nothing uses it.
-- **Speed: daw is NOT faster per test** than thinkpad (8 tests: 409 s vs 394 s, median 1.04x) - tests
-  wait on DRAW's frames / startup, not the CPU or GPU. The gain is a second host: shard the suite.
+- **Why Windows QA was 2.5-3x slower than Linux (2026-12-17):** not the hardware - Git Bash starts
+  processes slowly (fork ~65 ms, qa-io.exe ~90 ms, magick ~85 ms, `sleep` ~45 ms) and the harness
+  started thousands a test. Fixed in qa-harness 02a3862: one `qa-io serve` coprocess for the run
+  (driver `_io`, ID-tagged replies), region capture / pxdiff / sync / winclient inside qa-io, frame-
+  counted key + click holds (`syncfile`), `sleep` = `read -t` on a FIFO, core without `$(...)` in hot
+  paths, DRAW adapter config in one bash pass. 4 bench tests 41.6 -> 16.9 s a test (Linux ~12.5).
+  Measure with `QA_PROFILE=1` + `bin/qa-profile` and `QA_IO_TIMES=C:/...tsv` (per qa-io command).
+  Next: per-test fixed costs (~1.2 s: _write_status date, crash-log ls|wc, pgrep, uname, cygpath).
+- Defender (Tamper Protection on) cannot be switched off by script; excluding C:\qa-runner changed
+  nothing measurable. Excluded anyway (Rick asked to turn Defender off: by hand only).
 
 Related: [[reference-remote-mac-windows-testing]], [[farm-build-recipes-per-host]], [[thinkpad-two-windows-profiles]].
