@@ -138,6 +138,7 @@ FUNCTION BATCH_run% ()
         ACTS.batch = TRUE: ACTS_play an: ACTS.batch = FALSE
         BATCH_say TRUE, "--action " + BATCH_ACTION, _TRIM$(STR$(ACTS.lastRun)) + " step(s) played"
     END IF
+    BATCH_render_text_layers
     FOR k% = 1 TO 5
         SELECT CASE k%
             CASE 1: lst$ = BATCH_EXPORT_PATH$
@@ -234,6 +235,30 @@ FUNCTION BATCH_export_recording% (path AS STRING)
 END FUNCTION
 
 ''
+' Text layers draw into their buffers during SCREEN_render; a batch export runs
+' before any frame has rendered, so a document that is text (a .seq / .ans
+' opened as a TEXTMODE layer) flattened to nothing. Render every dirty text
+' layer first, as SCREEN_render does.
+'
+SUB BATCH_render_text_layers
+    DIM li AS INTEGER, td AS INTEGER
+    FOR li% = 1 TO MAX_LAYERS
+        IF LAYERS(li%).layerType% = LAYER_TYPE_TEXT THEN
+            td% = LAYERS(li%).textDataIdx%
+            IF td% >= 1 _ANDALSO td% <= TEXT_LAYER_POOL_SIZE THEN
+                IF TEXT_LAYER_DATA(td%).dirty THEN
+                    TEXT_LAYER_ensure_apron li%
+                    IF LAYERS(li%).imgHandle& < -1 THEN
+                        TEXT_LAYER_render td%, LAYERS(li%).imgHandle&, LAYERS(li%).apronW%, LAYERS(li%).apronH%
+                        TEXT_LAYER_DATA(td%).dirty = FALSE
+                    END IF
+                END IF
+            END IF
+        END IF
+    NEXT li%
+END SUB
+
+''
 ' One console line for an export: "wrote PATH (what)" / "FAILED PATH: why".
 '
 SUB BATCH_say (ok AS INTEGER, path AS STRING, what AS STRING)
@@ -257,7 +282,7 @@ END SUB
 ' have (.apng .json .sheet.bas) work from --export too. TRUE when written.
 '
 FUNCTION BATCH_export% (path AS STRING, anim AS INTEGER)
-    DIM ext AS STRING, d AS INTEGER, flat AS LONG, ok AS INTEGER, why AS STRING, sheetBas AS INTEGER
+    DIM ext AS STRING, d AS INTEGER, flat AS LONG, ok AS INTEGER, why AS STRING, sheetBas AS INTEGER, tmSlot AS INTEGER
     d% = _INSTRREV(path$, ".")
     IF d% > 0 THEN ext$ = LCASE$(MID$(path$, d% + 1))
     sheetBas% = (LCASE$(RIGHT$(path$, 10)) = ".sheet.bas")
@@ -298,11 +323,19 @@ FUNCTION BATCH_export% (path AS STRING, anim AS INTEGER)
             ELSEIF NOT GIF_export%(path$, anim%) THEN
                 why$ = CYCX_LAST_ERROR$
             END IF
+        CASE "ans", "asc", "bin", "xb", "xbin", "seq", "petmate", "txt", "nfo", "diz"
+            ' text art: the document's TEXTMODE layer, as File > Save / EXPORT TEXTMODE write it
+            tmSlot% = TM_save_slot%
+            IF tmSlot% = 0 THEN
+                why$ = "the document has no TEXTMODE layer"
+            ELSEIF TM_export_slot%(tmSlot%, path$) = 0 THEN
+                why$ = "could not write the TEXTMODE layer"
+            END IF
         CASE "lbm", "iff", "ilbm", "bbm"
             ' PBM (chunky) for .bbm or a ".pbm.lbm" name; ILBM (planar) otherwise
             IF NOT LBM_export%(path$, ext$ = "bbm" _ORELSE LCASE$(RIGHT$(path$, 8)) = ".pbm.lbm") THEN why$ = CYCX_LAST_ERROR$
         CASE ELSE
-            BATCH_say FALSE, path$, "unsupported export type '." + ext$ + "'" + _IIF(anim%, " (--export-anim: .gif .apng .png .json .bas .sheet.bas)", " (--export: .draw .png .bas .gif .lbm .bbm .apng .json .sheet.bas)")
+            BATCH_say FALSE, path$, "unsupported export type '." + ext$ + "'" + _IIF(anim%, " (--export-anim: .gif .apng .png .json .bas .sheet.bas)", " (--export: .draw .png .bas .gif .lbm .bbm .apng .json .sheet.bas; a TEXTMODE layer: .ans .asc .bin .xb .seq .petmate .txt)")
             BATCH_export% = FALSE
             EXIT FUNCTION
     END SELECT
