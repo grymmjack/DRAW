@@ -21,3 +21,15 @@ other bits from the system; scroll events get `CGEventSetFlags(e, cur_flags())`.
 stale modifier state in the driver before DRAW. Probe with a tiny QB64 program driven by the same
 qa-io commands, with and without the preceding combo. Rebuild qa-io on the mac with the clang line
 in drivers/macos/setup.sh (backup `~/.qa-runner/bin/qa-io.bak-20261217`). Related: [[qa-harness-toolkit]].
+
+**Same day, two more Mac driver faults (harness 32aebf5):**
+- `click` nudged the pointer 1 px with the button down (an SDL2 + XTEST workaround). On the Mac
+  that could be one canvas px: a Move-tool click became a 1 px move of a group's layers (3 undo
+  steps), so layer-groups' later undo counts hit other steps. `DRIVER_CLICK_NUDGE=0` in the macOS
+  driver; X11 keeps the nudge. Found by logging the dump's `HIST current count` after every
+  `wait_for` (override wait_for in a test copy) on both OSes and diffing.
+- `type` set each key event's own Unicode string; after a dead key (Option+U/E/N/I/` on the US
+  layout = DRAW's Alt+U, Alt+N ...) such events never reached the app again - all later typed
+  text lost (textmode-art-edit, textmode-rebind). The string is now set only on key-code-0 events.
+  Found with a QB64 `_KEYHIT` logger (`~/keyprobe` on the mac). Note for real Mac users: the char
+  typed right after DRAW's Alt+U arrives as ¨ (k=&H400000A8) + the char - a dead key, not DRAW's.
