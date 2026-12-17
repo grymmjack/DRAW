@@ -128,6 +128,7 @@ TYPE LAYER_PANEL_OBJ
     dropTargetZIndex AS INTEGER             ' Target zIndex position for drop (-1 = no target)
     dragOffsetY      AS INTEGER             ' Offset from row top where drag started
     autoScrollTimer  AS SINGLE              ' Timer for auto-scroll delay at edges
+    clickLayer       AS INTEGER             ' The row of the last plain click: a double-click is two presses on ONE row
     dragPreviewY     AS INTEGER             ' Y position for drag preview cursor
     dropOnButton     AS INTEGER             ' 0 = none, 4 = over Delete btn, 5 = over New btn during drag
     ' Layer icon handles (loaded from theme PNGs, fallback to text if < -1 check fails)
