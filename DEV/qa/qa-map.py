@@ -60,6 +60,22 @@ def load_map() -> dict:
         sys.exit(f"qa-map: no map at {MAP} - build one: DEV/qa/cov-build.sh, a QA_COV_DIR run, qa-map.py build")
     with gzip.open(MAP, "rt") as f:
         m = json.load(f)
+    # a test the map does not know yet that says "# QA-COV-AS: OTHER" (a split of OTHER, or a
+    # test that drives the same code) takes OTHER's coverage until a map rebuild records its own
+    have = {t: i for i, t in enumerate(m["tests"])}
+    for f in sorted(TESTS.glob("*.sh")):
+        if f.stem in have:
+            continue
+        try:
+            head = f.read_text(errors="replace").split("\n", 40)[:40]
+        except OSError:
+            continue
+        for line in head:
+            mt = re.match(r"#\s*QA-COV-AS:\s*([\w.-]+)", line)
+            if mt and mt.group(1) in have:
+                m["tests"].append(f.stem)
+                m["hits"].append(m["hits"][have[mt.group(1)]])
+                break
     inv = defaultdict(list)
     for ti, ks in enumerate(m["hits"]):
         for k in ks:
