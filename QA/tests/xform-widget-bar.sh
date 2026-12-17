@@ -94,6 +94,10 @@ else
     xb_hclick "$CX" "$CY"; xb_read
     [[ "${B[1]}" == 1 ]] && pass "a click on the chip: the tint follows the FG colour" || fail "chip click: link '${B[1]}'"
     screenshot "xform-widget-link"
+    # the link opened the Color Mixer: close it - on the Mac's 958x514 viewport (a 2x
+    # floating window, QB64-PE #789) it covers the chip and the widget, and took the
+    # next click and the fade's middle-click (the link stays: it ends only on the chip)
+    xb_cmd "toggle color mixer"
     xb_hclick "$CX" "$CY"; xb_read
     [[ "${B[1]}" == 0 ]] && pass "again: it stops following" || fail "chip click 2: link '${B[1]}'"
 
