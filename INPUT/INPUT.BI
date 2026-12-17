@@ -380,6 +380,10 @@ DIM SHARED KEY_PEND_KC(1 TO INPUT_MAX_TAPS) AS LONG
 DIM SHARED KEY_PEND_MODS(1 TO INPUT_MAX_TAPS) AS INTEGER
 DIM SHARED KEY_TAP_SEQ_MODS AS INTEGER ' modifiers down so far in the _KEYHIT sequence
 DIM SHARED KEY_POLLED_DOWN(0 TO 65535) AS _BYTE ' the key was down at the last edge detection (auto-repeat is not a tap)
+' The detection pass (INPUT_KC_FRAME) that last saw each key down. A _KEYHIT press
+' read one pass after that is the same press arriving late - the poll fired it
+' already - not a tap of its own ([macOS] one H flipped twice, 56 ms apart, 2026-12-17).
+DIM SHARED KEY_SEEN_DOWN_F(0 TO 65535) AS LONG
 DIM SHARED KEY_HELD_N AS INTEGER ' noted keys found held (no binding watches them): KEY_POLLED_DOWN kept up to date
 DIM SHARED KEY_HELD_KC(1 TO INPUT_MAX_TAPS) AS LONG
 

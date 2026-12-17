@@ -1193,6 +1193,11 @@ SUB INPUT_detect_events ()
                 KEY_POLLED_DOWN(kc&) = keyDown%
                 IF kc& >= 97 AND kc& <= 122 THEN KEY_POLLED_DOWN(kc& - 32) = keyDown%
                 IF kc& >= 65 AND kc& <= 90 THEN KEY_POLLED_DOWN(kc& + 32) = keyDown%
+                IF keyDown% THEN
+                    KEY_SEEN_DOWN_F(kc&) = INPUT_KC_FRAME
+                    IF kc& >= 97 AND kc& <= 122 THEN KEY_SEEN_DOWN_F(kc& - 32) = INPUT_KC_FRAME
+                    IF kc& >= 65 AND kc& <= 90 THEN KEY_SEEN_DOWN_F(kc& + 32) = INPUT_KC_FRAME
+                END IF
             END IF
             ' BUG-40: while the Command Palette is open it captures free text via INKEY$; the
             ' central dispatcher must NOT also fire global key hotkeys (typing "line"/"50" would
@@ -1421,7 +1426,8 @@ SUB INPUT_dispatch_frame ()
                         INPUTS_log "[FIRE] evt=" + _TRIM$(STR$(INPUT_BINDS(i).eventType)) + _
                                    " region=" + _TRIM$(STR$(INPUT_BINDS(i).region)) + _
                                    " action=" + _TRIM$(STR$(INPUT_BINDS(i).actionId)) + _
-                                   " label=" + RTRIM$(INPUT_BINDS(i).label)
+                                   " label=" + RTRIM$(INPUT_BINDS(i).label) + _
+                                   _IIF(DETECTED_EVENTS(e).deviceIdx = KEY_TAP_IDX, " (tap)", "")
                     END IF
                     INPUT_CONTEXT = ctxKeep
                     CMD_execute_action INPUT_BINDS(i).actionId
@@ -1459,6 +1465,9 @@ SUB INPUT_keyhit_note (k AS LONG)
     IF ANIM_numpad_tap%(kc) THEN EXIT SUB ' a numpad frame key's code, not main-row 4 / Left (TOOLS/ANIM-VIEW)
     IF kc >= 65 _ANDALSO kc <= 90 THEN kc = kc + 32
     IF KEY_POLLED_DOWN(kc) THEN EXIT SUB
+    ' seen down by the last pass (or the one before it, read in this frame's late drain): the
+    ' poll has fired this press - its _KEYHIT only came after the key was up again
+    IF KEY_SEEN_DOWN_F(kc) > 0 _ANDALSO INPUT_KC_FRAME - KEY_SEEN_DOWN_F(kc) <= 1 THEN EXIT SUB
     FOR i = 1 TO KEY_PEND_N
         IF KEY_PEND_KC(i) = kc THEN EXIT SUB
     NEXT i
@@ -1495,6 +1504,7 @@ SUB INPUT_detect_taps
         IF kc >= 97 _ANDALSO kc <= 122 THEN
             IF _KEYDOWN(kc - 32) THEN down = TRUE
         END IF
+        IF down THEN KEY_SEEN_DOWN_F(kc) = INPUT_KC_FRAME
         IF down = 0 THEN
             KEY_POLLED_DOWN(kc) = 0
             IF kc >= 97 _ANDALSO kc <= 122 THEN KEY_POLLED_DOWN(kc - 32) = 0
@@ -1509,6 +1519,7 @@ SUB INPUT_detect_taps
             IF _KEYDOWN(kc - 32) THEN down = TRUE
         END IF
         IF down THEN
+            KEY_SEEN_DOWN_F(kc) = INPUT_KC_FRAME
             KEY_POLLED_DOWN(kc) = -1
             IF kc >= 97 _ANDALSO kc <= 122 THEN KEY_POLLED_DOWN(kc - 32) = -1
             IF KEY_HELD_N < INPUT_MAX_TAPS THEN KEY_HELD_N = KEY_HELD_N + 1: KEY_HELD_KC(KEY_HELD_N) = kc
