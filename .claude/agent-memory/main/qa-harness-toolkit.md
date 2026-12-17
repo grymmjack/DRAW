@@ -111,3 +111,10 @@ the dir in `~/.cache/qa-harness/results-dirs`. Adapter vars `ADAPTER_APP_ROOT`, 
 - `-j` runs retry their 1-15 failures alone; "flaky under load (passed alone)" is a pass, listed with `~`.
 - [Linux] DRAW startup ~3.2 s a launch: ~1.7 s before the first BASIC line (runtime + window), then theme / fonts /
   workspaces (a second WS_scan removed, ~0.25 s).
+
+## Speed experiments (2026-12-16, [Linux] Xvfb, titan)
+- Input holds by DRAW frames (harness 104b672 keys, 187fcf4 clicks; `DRIVER_FRAME_HOLDS=1`, Linux only - mac / Windows events arrive later than the send, so they keep fixed sleeps): 40 random tests 40/40 on -j 8 in 5:26. The faster clicks exposed a real DRAW bug (layer row double-click across two rows, 0c6c19c3).
+- **QA at FPS_LIMIT=60 / FPS_DIALOG=60 does NOT pay**: alone textmode-art was 11% faster, but the same 40 tests on -j 8 took 6:09 (vs 5:26) with a flaky check - each frame costs llvmpipe CPU twice as often. Keep DRAW's 30 fps in QA.
+- What is left in a slow test is `qa_settle` (~170 ms a call = DRAW's 30 fps x 4 frames); cut the CALLS (split long tests, see textmode-art -> 4 files + `# QA-COV-AS:`), not the frame rate.
+- [macOS] qa-io `scroll` (CGEvent line units, 1 per notch) reaches a QB64-PE GLFW program as exactly ±1.0 per notch (probe 2026-12-17, macOS 26.6.2) - so mac wheel test failures are NOT fractional-delta loss; look at where the pointer is / which panel owns the wheel. A real trackpad (precise deltas, ×0.1 in GLFW) is a separate, unverified question.
+- [macOS] Starting a farm run by hand: build the test list into a plain space-separated string file first - zsh does not word-split `$VAR` (one giant "tests/a b c.sh" arg aborts the run), and zsh-only `${(f)...}` trips Claude Code's removal safety check.
