@@ -67,6 +67,14 @@ key Escape; wait_for 0.5 "closed"
 draw_quit; draw_settle
 
 # 2 wide
+# [macOS] a scale-1 window twice the viewport is larger than the Retina screen
+# (QB64-PE #789 - the window is points, not pixels): the launch's geometry
+# check would end the script. The narrow pass above is the Mac's check.
+if [[ ${QA_OS:-Linux} == macOS* ]]; then
+    info "wide: skipped on macOS (a scale-1 window ${VIEWPORT_W}x${VIEWPORT_H} @ 2 does not fit the screen - QB64-PE #789)"
+    info "=== NEW IMAGE fit done ==="
+    exit 0
+fi
 # the same window at scale 1: a viewport twice as wide and tall (the harness's
 # geometry model follows: VIEWPORT_W / _H, DISPLAY_SCALE - put back after)
 OLD_VW=$VIEWPORT_W; OLD_VH=$VIEWPORT_H; OLD_DS=$DISPLAY_SCALE

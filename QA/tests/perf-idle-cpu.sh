@@ -16,6 +16,7 @@
 #   5 Brush tool on the TEXTMODE layer, not editing
 #
 # QA-TIMEOUT: 150
+# QA-OS: linux   (CPU ticks from /proc/PID/stat - Linux only)
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE PREVIEW_VISIBLE=1 TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
