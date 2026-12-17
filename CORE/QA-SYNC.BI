@@ -18,6 +18,12 @@ DECLARE LIBRARY "../native/qa_sync"
     FUNCTION gj_qa_hash~& (BYVAL p AS _OFFSET, BYVAL n AS LONG)
 END DECLARE
 
+' A fatal signal ends DRAW with 128 + N and a backtrace on stderr, no OS crash box
+' (native/crash_exit.h): QA runs (QA_SYNC, DRAW_CRASH_EXIT=1) and DRAW_HEADLESS only.
+DECLARE LIBRARY "../native/crash_exit"
+    SUB gj_crash_exit_install
+END DECLARE
+
 ' (plain variables, not a TYPE: one more TYPE tripped QB64-PE v4.6 into "UDT must
 ' have fixed size" on an unrelated PUT of an INTEGER member - GUI/DRAWER.BM)
 DIM SHARED QASYNC_PATH    AS STRING  ' QA_SYNC= (run only, never saved); "" = off

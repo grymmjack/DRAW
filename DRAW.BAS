@@ -127,6 +127,9 @@ NEXT splashArgI
 ' starts itself - those runs use a scratch config, splash on, and on the mac and
 ' Windows (real desktops) it showed over the screen (2026-12-16).
 IF BATCH_pending% _ORELSE ENVIRON$("DRAW_NO_SPLASH") = "1" _ORELSE LEN(ENVIRON$("DRAW_HEADLESS")) > 0 THEN splashSkip = -1
+' A crash in a QA / headless run ends DRAW with a backtrace on stderr instead of the OS
+' crash box, which stayed over the next run's canvas on the Mac (native/crash_exit.h)
+IF ENVIRON$("DRAW_CRASH_EXIT") = "1" _ORELSE LEN(ENVIRON$("DRAW_HEADLESS")) > 0 THEN gj_crash_exit_install
 IF CFG.SPLASH_ENABLED% AND NOT splashSkip THEN splashImg& = _LOADIMAGE("ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/splash.png", 32)
 IF splashImg& < -1 THEN
     splashBg~& = THEME.SPLASH_BG_COLOR~&
