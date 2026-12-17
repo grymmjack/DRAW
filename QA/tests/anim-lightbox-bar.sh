@@ -121,7 +121,13 @@ else
     if (( C_W[10] > 0 )); then
         lt_ctl 10; lt_read
         [[ "$E_EDIT" == -1 && "$E_TEXT" == "7/7" ]] && pass "click the count box: typing, shows 7/7" || fail "count click: editing '$E_EDIT' text '$E_TEXT'"
+        # [macOS] QB64-PE emulates Num Lock there, OFF at start, and only the keypad's
+        # Clear key turns it on (_NUMLOCK ON is "not supported" on macOS): keypad 4 arrives
+        # as Left (19200 / INKEY$ 0+"K") until then - a QB64-PE matter. Turn it on to check
+        # DRAW's rule (typing takes the digit, no frame step), and off again after.
+        [[ "$(uname)" == Darwin ]] && { key Num_Lock; wait_for 0.2 "Num Lock on (QB64-PE's own on macOS)"; }
         park_mouse; key KP_4; wait_for 0.3 "numpad 4 while typing"; lt_read
+        [[ "$(uname)" == Darwin ]] && { key Num_Lock; wait_for 0.2 "Num Lock off again"; }
         [[ "$A_CUR" == 7 && "$E_TEXT" == 4 ]] && pass "while typing, Num 4 types a 4 (no frame step)" || fail "Num 4 while typing: frame $A_CUR, text '$E_TEXT'"
         key BackSpace; wait_for 0.2 "BackSpace"; lt_read
         [[ "$E_TEXT" == "-" && "$E_EDIT" == -1 ]] && pass "BackSpace deletes it (and reaches nothing else)" || fail "BackSpace while typing: text '$E_TEXT' editing '$E_EDIT'"

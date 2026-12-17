@@ -160,3 +160,4 @@
 - [Mac farm: Rectangle + alerts](mac-farm-rectangle-and-alerts.md) — [macOS] Rectangle owns Ctrl+Option keys (moved DRAW 50 pt mid-test); crash / TCC alerts stay over the canvas; harness pauses Rectangle + closes alerts (661f029, 452c400)
 - [Mac qa-io serve 60 s stalls](mac-qaio-serve-stall.md) — [macOS] the reason Mac QA ran 3-5x slower: serve lost a client EOF, both waited 60 s; length-prefixed requests (harness f742d7b); dock-textbar 411 -> 42 s; how to find a timeout-shaped stall
 - [ImageMagick AE is weighted](imagemagick-ae-weighted.md) — IM 7.1.2 AE sums distances, not a pixel count; use qa_px_diff for thresholds
+- [macOS QB64-PE Num Lock off](mac-qb64pe-numlock-off.md) — [macOS] keypad digits = arrows until Clear; _NUMLOCK ON is a no-op there
