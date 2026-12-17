@@ -75,7 +75,11 @@ mdbl() {
     driver_input_button down 2; sleep 0.07; driver_input_button up 2   # (one press edge per frame: space them, < 0.3s)
     sleep 0.5; dk_settle
 }
-zoom_in() { free_point; for i in 1 2 3; do scroll_up "$FX" "$FY"; sleep 0.15; done; sleep 0.3; dk_settle; }
+zoom_in() { free_point || return 1; for i in 1 2 3; do scroll_up "$FX" "$FY"; sleep 0.15; done; sleep 0.3; dk_settle; }
+if ! free_point; then   # [macOS] the 2x windows (QB64-PE #789) cover the whole canvas
+    skip "no canvas left uncovered by the windows - the middle double-click / zoom checks need a free spot"
+    assert_no_crash; exit 0
+fi
 for w in "${WINS[@]}"; do
     read -r _ wn wx wy ww wh _ <<< "$w"
     zoom_in; view; Z1=$VZ
