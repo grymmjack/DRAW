@@ -16,6 +16,7 @@
 # MODAL kind x y w h + ROW value x y w h per row (DRAW_modal_menu%).
 # QA-TIMEOUT: 330
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_ANSI_FG=-1 TEXTMODE_ANSI_BG=-1 TEXTMODE_PETSCII_FG=-1 TEXTMODE_PETSCII_BG=-1
+# QA-OS: !windows   # its stub editors are /bin/sh scripts and it moves the cache with XDG_CACHE_HOME: DRAW on Windows starts an editor through cmd.exe and keeps its cache in %LOCALAPPDATA%
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
