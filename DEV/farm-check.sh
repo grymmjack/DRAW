@@ -7,7 +7,7 @@
 #   DEV/farm-check.sh build HOST [REF]       # sync HOST's DRAW-fstest worktree to REF, build
 #   DEV/farm-check.sh build-all [REF]        # every farm host, in parallel
 #   DEV/farm-check.sh qa [HOST] [REF] [REGEX] # build, then the QA suite (detached); HOST = titan
-#                                            # (default, offscreen Xvfb), mac or thinkpad (ONSCREEN -
+#                                            # (default, offscreen Xvfb), mac, thinkpad or daw (ONSCREEN -
 #                                            # they take over that machine's screen for ~2h)
 #   DEV/farm-check.sh status                 # the recorded states
 #   DEV/farm-check.sh stats [HOST...]        # copy the hosts' QA results into the local qa-stats ledger
@@ -162,6 +162,21 @@ git fetch -q origin && git checkout -q --detach "$ref" && git submodule update -
 cp "\$(cygpath -u '${dir}')-fstest/DRAW.exe" DRAW.exe || exit 1
 cd QA && { mv .farm-results/durations.tsv .durations.keep 2>/dev/null; rm -rf .farm-results && mkdir -p .farm-results && { mv .durations.keep .farm-results/durations.tsv 2>/dev/null; true; }; } && $(qa_tests "$re") && \
 /c/qa-runner/qa-harness/drivers/windows/qa-run env ${QA_FARM_ENV:-} QA_HARNESS=/c/qa-runner/qa-harness QA_RESULTS_DIR=$rdir ./draw-qa.sh --onscreen --rerun-passed \$T && echo started
+REMOTE
+        ;;
+      daw) # Windows QA through WSL: ssh lands in WSL, Git Bash runs the Windows driver
+           # (qa-run -> the console user's Scheduled Task). The build is the WSL one
+           # (${dir}-fstest/DRAW.exe); the dashboard reads the results over /mnt/c.
+        rdir=/mnt/c/qa-runner/DRAW/QA/.farm-results; probe=
+        tar czf - -C "$HOME/git/qa-harness" --exclude=results --exclude=.git . | "${SSH[@]}" daw 'mkdir -p /mnt/c/qa-runner/qa-harness && tar -xzf - -C /mnt/c/qa-runner/qa-harness' || return 1
+        "${SSH[@]}" daw '"/mnt/c/Program Files/Git/bin/bash.exe" -s' <<REMOTE 2>&1 | tr -d '\r' | grep -v 'already awake'
+set -u
+[ /c/qa-runner/qa-harness/drivers/windows/qa-io.cs -nt /c/qa-runner/bin/qa-io.exe ] && bash /c/qa-runner/qa-harness/drivers/windows/setup.sh >/dev/null 2>&1
+cd /c/qa-runner/DRAW || exit 1
+git fetch -q origin && git checkout -q --detach "$ref" && git submodule update -q --init --recursive --force || { echo "sync failed"; exit 1; }
+cp "${dir/#\/mnt\/c//c}-fstest/DRAW.exe" DRAW.exe || exit 1
+cd QA && { mv .farm-results/durations.tsv .durations.keep 2>/dev/null; rm -rf .farm-results && mkdir -p .farm-results && { mv .durations.keep .farm-results/durations.tsv 2>/dev/null; true; }; } && $(qa_tests "$re") && \
+/c/qa-runner/qa-harness/drivers/windows/qa-run env ${QA_FARM_ENV:-} QA_HARNESS=/c/qa-runner/qa-harness QA_RESULTS_DIR=/c/qa-runner/DRAW/QA/.farm-results ./draw-qa.sh --onscreen --rerun-passed \$T && echo started
 REMOTE
         ;;
       *) # (only the nohup is backgrounded: "a && b & echo" backgrounds the whole &&-list,
