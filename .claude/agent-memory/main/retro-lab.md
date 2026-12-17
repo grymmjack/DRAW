@@ -21,3 +21,6 @@ Formats col K = source program, L = Program source dropdown To find / Found / No
 **Why:** DRAW's retro import/export work needs ground truth from the real machines.
 **How to apply:** test emulators only under Xvfb (retro-shot / lib/headless.sh); DRAW runs there
 with scratch XDG dirs ([[draw-cli-export-touches-user-cfg]]).
+
+- Tracker edit that works: `update(ref node 943c0558-6a73, container project 8F3QTRob1UGBLKpbGoL2jx, engine "workbook", payload {"kind":"applyEdits","base":<rev>,"edits":[{"kind":"writeCells","sheet":"Formats","topLeft":"L60","rows":[["Found"]]}, ...]})` - L and O are not adjacent, so one writeCells per column block. Rev 22 on 2026-12-17.
+- 2026-12-17: Rick OK'd downloading abandonware paint programs; 16 of 17 "Rick to supply" rows fetched into ~/retro/programs (programs.tsv says where / source). Not found: BBC AMX Art, MSX DD-Graph. TOS needed no download (real TOS 1.00-4.04 from the RetroDECK BIOS folder).
