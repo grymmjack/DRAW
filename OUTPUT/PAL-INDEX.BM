@@ -147,3 +147,196 @@ FUNCTION IDX_index_image$ (img AS LONG, transIdx AS INTEGER)
     _MEMFREE m
     IDX_index_image$ = ixOut$
 END FUNCTION
+
+
+''
+' The palette an indexed PNG carries: its PLTE chunk in order (3 bytes per
+' colour), or "" when path is not an indexed (colour type 3) PNG.
+'
+FUNCTION IDX_png_plte$ (path AS STRING)
+    DIM ff AS INTEGER, fl AS LONG, p AS LONG, ln AS LONG, b AS STRING, typ AS STRING
+    IDX_png_plte$ = ""
+    IF NOT _FILEEXISTS(path$) THEN EXIT FUNCTION
+    ff% = FREEFILE
+    OPEN path$ FOR BINARY ACCESS READ AS #ff%
+    fl& = LOF(ff%)
+    IF fl& < 45 THEN CLOSE #ff% : EXIT FUNCTION
+    b$ = SPACE$(26) : GET #ff%, 1, b$ ' signature, IHDR length + type, width, height, depth, colour type
+    IF LEFT$(b$, 8) <> CHR$(137) + "PNG" + CHR$(13) + CHR$(10) + CHR$(26) + CHR$(10) _ORELSE MID$(b$, 13, 4) <> "IHDR" _ORELSE ASC(b$, 26) <> 3 THEN
+        CLOSE #ff% : EXIT FUNCTION
+    END IF
+    p& = 9
+    DO WHILE p& + 8 <= fl&
+        b$ = SPACE$(8) : GET #ff%, p&, b$
+        ln& = LBM_be32&(b$, 1)
+        typ$ = MID$(b$, 5, 4)
+        IF ln& < 0 _ORELSE p& + 12 + ln& - 1 > fl& THEN EXIT DO
+        IF typ$ = "PLTE" THEN
+            IF ln& > 768 THEN ln& = 768
+            b$ = SPACE$(ln& - (ln& MOD 3)) : GET #ff%, p& + 8, b$
+            IDX_png_plte$ = b$
+            EXIT DO
+        END IF
+        IF typ$ = "IDAT" _ORELSE typ$ = "IEND" THEN EXIT DO
+        p& = p& + 12 + ln&
+    LOOP
+    CLOSE #ff%
+END FUNCTION
+
+
+''
+' A palette for a 32-bit picture (3 bytes per colour): its own colours in the
+' order first met (reading order, so the top-left pixel's colour is index 0)
+' when it has maxN or fewer, else a median cut down to maxN (5 bits a channel
+' to split, each box's colour the average of its real pixels). Pixels with
+' alpha < 128 do not count - they get the transparent index.
+'
+FUNCTION IDX_picture_palette$ (img AS LONG, maxN AS INTEGER)
+    DIM m AS _MEM, n AS LONG, i AS LONG, v AS _UNSIGNED LONG, rgb AS _UNSIGNED LONG
+    DIM seen AS STRING, bt AS LONG, bm AS INTEGER, found AS LONG, palOut AS STRING, over AS INTEGER
+    IDX_picture_palette$ = ""
+    IF img& >= -1 _ORELSE maxN% < 1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(img&)
+    n& = m.SIZE \ 4
+    seen$ = STRING$(2097152, 0) ' one bit per RGB
+    FOR i& = 0 TO n& - 1
+        v~& = _MEMGET(m, m.OFFSET + i& * 4, _UNSIGNED LONG)
+        IF v~& >= &H80000000~& THEN
+            rgb~& = v~& AND &HFFFFFF~&
+            bt& = rgb~& \ 8 + 1 : bm% = _SHL(1, rgb~& AND 7)
+            IF (ASC(seen$, bt&) AND bm%) = 0 THEN
+                ASC(seen$, bt&) = ASC(seen$, bt&) OR bm%
+                found& = found& + 1
+                IF found& > maxN% THEN over% = TRUE : EXIT FOR
+                palOut$ = palOut$ + CHR$(_RED32(rgb~&)) + CHR$(_GREEN32(rgb~&)) + CHR$(_BLUE32(rgb~&))
+            END IF
+        END IF
+    NEXT i&
+    seen$ = ""
+    IF NOT over% THEN _MEMFREE m : IDX_picture_palette$ = palOut$ : EXIT FUNCTION
+
+    ' median cut over a 5:5:5 histogram
+    DIM hc(0 TO 32767) AS LONG, hr(0 TO 32767) AS _INTEGER64, hg(0 TO 32767) AS _INTEGER64, hb(0 TO 32767) AS _INTEGER64
+    DIM k AS LONG
+    FOR i& = 0 TO n& - 1
+        v~& = _MEMGET(m, m.OFFSET + i& * 4, _UNSIGNED LONG)
+        IF v~& >= &H80000000~& THEN
+            k& = _SHL(_RED32(v~&) \ 8, 10) OR _SHL(_GREEN32(v~&) \ 8, 5) OR (_BLUE32(v~&) \ 8)
+            hc(k&) = hc(k&) + 1
+            hr(k&) = hr(k&) + _RED32(v~&) : hg(k&) = hg(k&) + _GREEN32(v~&) : hb(k&) = hb(k&) + _BLUE32(v~&)
+        END IF
+    NEXT i&
+    _MEMFREE m
+    DIM nb AS LONG
+    DIM bins(0 TO 32767) AS LONG, tmp(0 TO 32767) AS LONG
+    FOR k& = 0 TO 32767
+        IF hc(k&) > 0 THEN bins(nb&) = k& : nb& = nb& + 1
+    NEXT k&
+    DIM bxLo(0 TO 255) AS LONG, bxHi(0 TO 255) AS LONG, nbx AS INTEGER
+    DIM bi AS INTEGER, best AS INTEGER, bestScore AS DOUBLE, score AS DOUBLE, ch AS INTEGER, bestCh AS INTEGER
+    DIM mn(0 TO 2) AS INTEGER, mx(0 TO 2) AS INTEGER, c AS INTEGER, ky AS INTEGER, pop AS _INTEGER64, half AS _INTEGER64
+    DIM bucket(0 TO 32) AS LONG, j AS LONG, cut AS LONG, rr AS _INTEGER64, gg AS _INTEGER64, bb AS _INTEGER64, cnt AS _INTEGER64
+    bxLo(0) = 0 : bxHi(0) = nb& - 1 : nbx% = 1
+    DO WHILE nbx% < maxN%
+        ' the box to split: the most pixels times its widest channel
+        best% = -1 : bestScore# = 0
+        FOR bi% = 0 TO nbx% - 1
+            IF bxHi(bi%) > bxLo(bi%) THEN
+                FOR ch% = 0 TO 2 : mn(ch%) = 31 : mx(ch%) = 0 : NEXT ch%
+                pop = 0
+                FOR j& = bxLo(bi%) TO bxHi(bi%)
+                    FOR ch% = 0 TO 2
+                        c% = _SHR(bins(j&), 10 - ch% * 5) AND 31
+                        IF c% < mn(ch%) THEN mn(ch%) = c%
+                        IF c% > mx(ch%) THEN mx(ch%) = c%
+                    NEXT ch%
+                    pop = pop + hc(bins(j&))
+                NEXT j&
+                c% = 0 : ch% = 0
+                FOR ky% = 0 TO 2
+                    IF mx(ky%) - mn(ky%) > c% THEN c% = mx(ky%) - mn(ky%) : ch% = ky%
+                NEXT ky%
+                score# = CDBL(pop) * (c% + 1)
+                IF score# > bestScore# THEN bestScore# = score# : best% = bi% : bestCh% = ch%
+            END IF
+        NEXT bi%
+        IF best% < 0 THEN EXIT DO
+        ' order the box's bins on that channel (counting sort), cut at half its pixels
+        FOR ky% = 0 TO 32 : bucket(ky%) = 0 : NEXT ky%
+        FOR j& = bxLo(best%) TO bxHi(best%)
+            ky% = _SHR(bins(j&), 10 - bestCh% * 5) AND 31
+            bucket(ky% + 1) = bucket(ky% + 1) + 1
+        NEXT j&
+        FOR ky% = 1 TO 32 : bucket(ky%) = bucket(ky%) + bucket(ky% - 1) : NEXT ky%
+        FOR j& = bxLo(best%) TO bxHi(best%)
+            ky% = _SHR(bins(j&), 10 - bestCh% * 5) AND 31
+            tmp(bucket(ky%)) = bins(j&) : bucket(ky%) = bucket(ky%) + 1
+        NEXT j&
+        pop = 0
+        FOR j& = bxLo(best%) TO bxHi(best%)
+            bins(j&) = tmp(j& - bxLo(best%)) : pop = pop + hc(bins(j&))
+        NEXT j&
+        half = pop \ 2 : pop = 0 : cut& = bxLo(best%)
+        FOR j& = bxLo(best%) TO bxHi(best%) - 1
+            pop = pop + hc(bins(j&)) : cut& = j&
+            IF pop >= half THEN EXIT FOR
+        NEXT j&
+        bxLo(nbx%) = cut& + 1 : bxHi(nbx%) = bxHi(best%) : bxHi(best%) = cut&
+        nbx% = nbx% + 1
+    LOOP
+    palOut$ = ""
+    FOR bi% = 0 TO nbx% - 1
+        rr = 0 : gg = 0 : bb = 0 : cnt = 0
+        FOR j& = bxLo(bi%) TO bxHi(bi%)
+            rr = rr + hr(bins(j&)) : gg = gg + hg(bins(j&)) : bb = bb + hb(bins(j&)) : cnt = cnt + hc(bins(j&))
+        NEXT j&
+        IF cnt > 0 THEN palOut$ = palOut$ + CHR$(CINT(rr / cnt)) + CHR$(CINT(gg / cnt)) + CHR$(CINT(bb / cnt))
+    NEXT bi%
+    IDX_picture_palette$ = palOut$
+END FUNCTION
+
+
+''
+' Make pal$ (3 bytes per colour, up to 256) the palette strip's palette, as an
+' embedded one named palName$ (like an imported GIF's). One colour gets a
+' black second so there are always two.
+'
+SUB IDX_adopt_palette (pal AS STRING, palName AS STRING)
+    DIM k AS INTEGER, n AS INTEGER
+    n% = LEN(pal$) \ 3
+    IF n% < 1 THEN EXIT SUB
+    IF n% > 256 THEN n% = 256
+    FOR k% = 0 TO n% - 1
+        PAL(k%).value~& = _RGB32(ASC(pal$, k% * 3 + 1), ASC(pal$, k% * 3 + 2), ASC(pal$, k% * 3 + 3))
+        PAL(k%).label = ""
+    NEXT k%
+    IF n% = 1 THEN PAL(1).value~& = _RGB32(0, 0, 0) : PAL(1).label = "" : n% = 2
+    PAL_COLOR_COUNT% = n%
+    PAL_FG_IDX% = 1 : PAL_BG_IDX% = 0
+    PAL_FG_IS_TRANSPARENT% = FALSE
+    PAL_BG_IS_TRANSPARENT% = FALSE
+    PALETTE_EMBEDDED_NAME$   = palName$
+    PALETTE_EMBEDDED_ACTIVE% = TRUE
+    PALETTE_STRIP_SCROLL_OFFSET% = 0
+END SUB
+
+
+''
+' A GIF's global colour table in order (3 bytes per colour), or "" when path
+' is not a GIF or has none.
+'
+FUNCTION IDX_gif_gct$ (path AS STRING)
+    DIM ff AS INTEGER, b AS STRING, n AS LONG
+    IDX_gif_gct$ = ""
+    IF NOT _FILEEXISTS(path$) THEN EXIT FUNCTION
+    ff% = FREEFILE
+    OPEN path$ FOR BINARY ACCESS READ AS #ff%
+    IF LOF(ff%) >= 13 THEN
+        b$ = SPACE$(13) : GET #ff%, 1, b$
+        IF LEFT$(b$, 4) = "GIF8" _ANDALSO (ASC(b$, 11) AND 128) THEN
+            n& = 2 ^ ((ASC(b$, 11) AND 7) + 1) * 3
+            IF LOF(ff%) >= 13 + n& THEN b$ = SPACE$(n&) : GET #ff%, 14, b$ : IDX_gif_gct$ = b$
+        END IF
+    END IF
+    CLOSE #ff%
+END FUNCTION
