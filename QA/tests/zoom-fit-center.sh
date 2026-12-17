@@ -56,6 +56,7 @@ fi
 # -- Zoom-tool region: its middle lands in the middle of the view --
 key z; wait_for 0.3 "zoom tool"
 geo
+FITZ=$Z # the zoom before the region drag (the fit: 50% in the Mac's small view, more on Linux)
 PX=60; PY=50 # canvas point the region is centred on (upper left, away from the middle)
 SX=$(( OX + PX * Z / 100 )); SY=$(( OY + PY * Z / 100 ))
 drag $(( SX - 30 )) $(( SY - 20 )) $(( SX + 30 )) $(( SY + 20 )); wait_for 0.6 "region zoom"
@@ -66,7 +67,7 @@ info "region zoom to $Z%: canvas ($PX,$PY) at $NX,$NY - view centre $VX,$VY"
 TOL=$(( Z / 100 + 2 ))
 DX=$(( NX - VX )); DY=$(( NY - VY ))
 (( DX * DX <= TOL * TOL && DY * DY <= TOL * TOL )) && pass "the region's middle is in the middle of the view (off by $DX,$DY)" || fail "region zoom off-centre by $DX,$DY (tolerance $TOL)"
-(( Z > 200 )) && pass "the region zoom zoomed in ($Z%)" || fail "no zoom in ($Z%)"
+(( Z > FITZ )) && pass "the region zoom zoomed in ($FITZ% -> $Z%)" || fail "no zoom in ($FITZ% -> $Z%)"
 screenshot "zoom-region-center"
 key b
 assert_no_crash
