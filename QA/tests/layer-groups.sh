@@ -158,9 +158,12 @@ assert_no_crash
 # With 3 layers and no groups: row 0=Layer3, row 1=Layer2, row 2=Layer1
 LAYER2_Y=$(row_y 1)
 info "Ctrl+Click layer 2 to multi-select"
+# Ctrl held DURING the click (ctrl_click): a bare `key ctrl` then `click` let go of
+# Ctrl first, so only Layer 2 was grouped and every row this file assumes after
+# Test 5 was one off - the "child" clicks selected the group, painting on it opened
+# CANNOT DRAW ON A GROUP, the alert ate Ctrl+Z / H, and the undo count went wrong
 wake_draw
-key ctrl
-click $LAYER_MID_X $LAYER2_Y
+ctrl_click $LAYER_MID_X $LAYER2_Y
 wait_for 0.3 "Multi-select active"
 
 # Snap panel before group from selection
@@ -226,13 +229,15 @@ assert_no_crash
 # ---------------------------------------------------------------------------
 info "Test 8: Drawing on Group Child Layer"
 
+# Canvas focus with the brush FIRST: canvas_focus clicks the canvas with the Move
+# tool, and a Move click on a group child is a linked move of the whole group whose
+# end selects the group header (MOVE_reset) - after it, the stroke hit the group
+canvas_focus b
+wait_for 0.2 "Canvas focused with brush"
+
 # Select child layer (row 1) — click body area (LAYER_MID_X is well past eye zone)
 click $LAYER_MID_X $GRP_CHILD1_Y
 wait_for 0.3 "Child layer selected"
-
-# Ensure canvas focus with brush tool
-canvas_focus b
-wait_for 0.2 "Canvas focused with brush"
 
 # Snap canvas before drawing
 park_mouse
@@ -349,10 +354,10 @@ wait_for 0.2 "Group header selected"
 
 # Draw content on both children so the flip has visible effect
 # Select child 1 and draw
+canvas_focus b   # before the child click (see Test 8)
+wait_for 0.1 "Brush ready"
 click $LAYER_MID_X $GRP_CHILD1_Y
 wait_for 0.2 "Child 1 selected"
-canvas_focus b
-wait_for 0.1 "Brush ready"
 drag $(( CANVAS_CX - 30 )) $(( CANVAS_CY - 10 )) $(( CANVAS_CX - 10 )) $(( CANVAS_CY - 10 ))
 wait_for 0.2 "Stroke on child 1"
 
@@ -422,7 +427,13 @@ assert_no_crash
 # ---------------------------------------------------------------------------
 info "Test 13: Undo/Redo Group from Selection"
 
-# Undo grouping (action from Test 5)
+# Undo Test 9's move up + move down (two undo steps), then the grouping (Test 5)
+wake_draw
+key ctrl+z
+wait_for 0.5 "Undo move up"
+wake_draw
+key ctrl+z
+wait_for 0.5 "Undo move down"
 wake_draw
 key ctrl+z
 wait_for 0.5 "Undo group from selection"
