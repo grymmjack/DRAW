@@ -88,8 +88,10 @@ dd_relaunch() { # EXTRA ARGS...
     dk_begin
     dd_read
 }
-dd_child() { pgrep -f -- "$1" >/dev/null 2>&1; }  # a DRAW started with that file
-dd_child_kill() { pkill -f -- "$1" 2>/dev/null; sleep 0.5; pkill -9 -f -- "$1" 2>/dev/null; }
+# a DRAW started with that file ([Windows] Git Bash's pgrep cannot see a native DRAW.exe:
+# the harness's qa_pids_with_arg asks the OS)
+dd_child() { [[ -n "$(qa_pids_with_arg "$1")" ]]; }
+dd_child_kill() { local p; p=$(qa_pids_with_arg "$1"); [[ -n "$p" ]] && qa_kill_pids $p; sleep 0.5; }
 
 if [[ ! -s "$DD_DIR/proj.draw" ]]; then
     fail "fixture: no proj.draw ($(tail -3 "$DD_DIR/batch.txt" 2>/dev/null))"
