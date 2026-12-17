@@ -19,3 +19,5 @@ logs "Toggling lock key state is not supported on this platform" and changes not
 - DRAW's frame keys don't care: NUMPAD_dev reads the keypad's own key code from the device queue.
 
 Related: [[qa-harness-toolkit]]
+
+Upstream: filed QB64-Phoenix-Edition/QB64pe#846 (2026-12-17, Rick's OK) - repro confirmed on the mac (macOS 26.6.2 arm64, a0d6285): _NUMLOCK 0 at start and 0 after _NUMLOCK ON. Drop the Clear workaround in anim-lightbox-bar.sh once it is fixed.
