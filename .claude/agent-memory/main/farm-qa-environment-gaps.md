@@ -73,6 +73,21 @@ dd66c0c58 everywhere, 2026-11-15). Most failures were the test environment, not 
 - **[Windows] compiler self-host over SSH via PowerShell 5.1 stopped after `make`**:
   native-command output + `*>` redirection; run the self-host step through `cmd /c`
   from a .ps1 instead (see [[farm-build-recipes-per-host]]).
+- **[Windows] paths a test hands DRAW (2026-12-16, thinkpad)**: (1) `XDG_DATA_HOME` moves
+  DRAW's data folder on Linux / macOS only - the adapter now passes it as `DRAW_DATA_DIR`
+  per launch (harness 4a12a7a); (2) a `/tmp/...` value in `# QA-OPTIONS:` reached DRAW
+  as `C:\tmp\...` - the adapter converts it (0fc0adf); (3) a path TYPED or passed as an
+  argument to qa-io / DRAW is rewritten by MSYS to `C:/Users/.../Temp/...` - compare what
+  DRAW names against `native_path` (export-layers), and read a path DRAW wrote back with
+  `cygpath -u` (canvas-recording-open-export); (4) the QA drop file written with
+  `native_path f > file` sits empty for ~0.1 s (cygpath is slow there) - DRAW deleted
+  it unread and the drop was lost ("the Windows QA drop hook loses drops"); DRAW
+  eb6b83be waits for the path.
+- **[Linux] QA lists Rick's own installed fonts** (`~/.local/share/fonts`, real HOME):
+  his `Tiny5_Regular.ttf` lists as "Tiny5 Regular" and hid a DRAW bug - the bundled
+  `Tiny5-Regular.ttf` lists as "Tiny5", so the default-font lookup failed on every other
+  machine (fixed 569240a1, `FONT_LIST_default_idx%`). A font check that passes on Linux
+  only: try it with `FONTS_INCLUDE_OS_INSTALLED=FALSE`.
 
 The farm gets qa-harness by rsync without `.git`, so `git log` on a host is stale
 but its files are current - don't read the host's harness version from git.

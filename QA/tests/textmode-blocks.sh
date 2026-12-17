@@ -154,8 +154,16 @@ read -r AX1 _ <<< "$(adapter_to_screen $(( CR_X + 620 )) "$SY")"
 SWP=(); for (( ax = AX0; ax <= AX1; ax += 2 )); do SWP+=(move "$ax" "$AY0" sleep 4); done
 raw_seq "${SWP[@]}" &  # one batch: the pointer never rests a whole frame
 SWEEP=$!
-sleep 1.2
-CM=$(awk '$1=="TMFL" {print $5; exit}' "$DK_DUMP")
+# read the float's column WHILE the sweep still runs - not after a fixed 1.2 s: the
+# drivers move at their own pace ([Windows] 11 -> 14 at 1.2 s was a slow pointer
+# the float kept up with, thinkpad 2026-12-16), and once the sweep ends the float
+# may catch up anyway (the bug)
+CM=""
+while kill -0 "$SWEEP" 2>/dev/null; do
+    CM=$(awk '$1=="TMFL" {print $5; exit}' "$DK_DUMP")
+    [[ -n "$C0" && -n "$CM" ]] && (( CM > C0 + 4 )) && break
+    sleep 0.1
+done
 wait "$SWEEP"
 [[ -n "$C0" && -n "$CM" ]] && (( CM > C0 + 4 )) && pass "the stamp float follows a moving pointer (column $C0 -> $CM mid-sweep)" || fail "the stamp float lags a moving pointer (column $C0 -> ${CM:-?} mid-sweep)"
     key Escape; wait_for 0.4 "put it down"; dk_settle
