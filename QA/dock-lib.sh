@@ -557,6 +557,34 @@ dk_divider_extremes() {
     dk_check "$label: divider to the bottom"
 }
 
+# dk_seam_pixels PNG SCALE TXT - the capture as ImageMagick txt (viewport px), only the
+# 7 px strips dk_seams reads: each side column's inner edge and each top / bottom
+# row's canvas edge, +-3. The whole picture as text was 518k lines, ~2.2 s a check
+# (90 s of dock-native-pen's 169); the strips are a few thousand. Coordinates stay
+# the whole picture's (each strip's offset added back). DK_SEAMS_COMPARE=1 checks
+# them against the whole picture.
+dk_seam_pixels() {
+    local png=$1 sc=$2 txt=$3 kind a n=0 args=()
+    args=("$png" -background black -extent "$(( SCR_W * sc ))x$(( SCR_H * sc ))" -sample "${SCR_W}x${SCR_H}!" -write mpr:SEAM +delete)
+    while read -r kind a; do
+        [[ -n "$kind" ]] || continue
+        (( a < 0 )) && a=0
+        n=$(( n + 1 ))
+        if [[ "$kind" == x ]]; then args+=( '(' mpr:SEAM -crop "7x${SCR_H}+$a+0" +repage -write "txt:$txt.$n.x$a" +delete ')' )
+        else args+=( '(' mpr:SEAM -crop "${SCR_W}x7+0+$a" +repage -write "txt:$txt.$n.y$a" +delete ')' ); fi
+    done < <(awk '$1 == "COL" && $9 != 0 && $10 == 0 && $7 > 0 && $8 > 0 {
+                  if ($3 <= 2) print "x", (($3 == 1) ? $5 + $7 - 1 : $5) - 3
+                  else         print "y", (($3 == 3) ? $6 + $8 - 1 : $6) - 3 }' "$DK_DUMP")
+    : > "$txt"
+    (( n > 0 )) || return 0
+    magick "${args[@]}" null: 2>/dev/null
+    awk '/^[0-9]/ { k = split(FILENAME, q, "."); t = q[k]; o = substr(t, 2) + 0
+                    c = index($0, ":"); split(substr($0, 1, c - 1), p, ",")
+                    x = p[1] + 0; y = p[2] + 0; if (substr(t, 1, 1) == "x") x += o; else y += o
+                    print x "," y substr($0, c) }' "$txt".[0-9]* > "$txt"
+    rm -f "$txt".[0-9]*
+}
+
 # dk_seams LABEL — the borders between the dock columns and the canvas and
 # between neighbouring columns: exactly one 1px seam line (the SEAM colour of
 # its side) on every visible column's inner edge, the whole column height,
@@ -588,7 +616,10 @@ dk_seams() {
     read -r pw ph < <(magick identify -format '%w %h' "$png" 2>/dev/null)
     sc=$(( (pw + SCR_W / 2) / SCR_W )); (( sc < 1 )) && sc=1
     vh=$(( ph / sc )); (( vh > SCR_H )) && vh=$SCR_H
-    magick "$png" -background black -extent "$(( SCR_W * sc ))x$(( SCR_H * sc ))" -sample "${SCR_W}x${SCR_H}!" txt:- 2>/dev/null > "$txt"
+    dk_seam_pixels "$png" "$sc" "$txt"
+    if [[ "${DK_SEAMS_COMPARE:-0}" == 1 ]]; then   # (check: the strips = the whole picture's pixels the check reads)
+        magick "$png" -background black -extent "$(( SCR_W * sc ))x$(( SCR_H * sc ))" -sample "${SCR_W}x${SCR_H}!" txt:- 2>/dev/null > "$txt.full"
+    fi
     res=$(awk -v W="$SCR_W" -v H="$vh" -v SC="${DK_SEAM_COLORS:-}" '
         function h2(t) { t = toupper(t); return (index("0123456789ABCDEF", substr(t,1,1)) - 1) * 16 + index("0123456789ABCDEF", substr(t,2,1)) - 1 }
         function lum(c) { return (h2(substr(c,1,2)) + h2(substr(c,3,2)) + h2(substr(c,5,2))) / 3 }
@@ -680,6 +711,14 @@ dk_seams() {
             }
             printf "%d|%s", cnt, out
         }' "$DK_DUMP" "$txt")
+    if [[ -s "$txt.full" ]]; then
+        local cmp; cmp=$(awk 'FNR == NR { if (/^[0-9]/) { c = index($0, ":"); k = substr($0, 1, c - 1); if (!(k in s)) n++; s[k] = $3 }; next }
+            /^[0-9]/ { c = index($0, ":"); k = substr($0, 1, c - 1); if (k in s) { if (s[k] == $3) m++; else d++ } }
+            END { print n + 0, m + 0, d + 0 }' "$txt" "$txt.full")
+        local a b c; read -r a b c <<< "$cmp"
+        (( a > 0 && a == b && c == 0 )) && pass "$label: the strips' $a pixels = the whole picture's" || fail "$label: strips vs whole picture: $a strip px, $b same, $c different"
+        rm -f "$txt.full"
+    fi
     rm -f "$txt"
     # an empty result is the awk failing (a quote in its text, say), never a pass
     if [[ -z "$res" ]]; then fail "$label: seam check printed nothing (awk error?)"
