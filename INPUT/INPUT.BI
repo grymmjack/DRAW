@@ -384,6 +384,12 @@ DIM SHARED KEY_POLLED_DOWN(0 TO 65535) AS _BYTE ' the key was down at the last e
 ' read one pass after that is the same press arriving late - the poll fired it
 ' already - not a tap of its own ([macOS] one H flipped twice, 56 ms apart, 2026-12-17).
 DIM SHARED KEY_SEEN_DOWN_F(0 TO 65535) AS LONG
+' _KEYDOWN read once per detection pass (INPUT_kd%): each call scans QB64-PE's
+' held-key list, which its input thread changes without a lock - the binding loop's
+' ~600 scans a frame raced it ([macOS] SIGSEGV in func__keydown, 2026-12-17). The
+' same frame-stamp trick as INPUT_KC_ENQUEUED.
+DIM SHARED INPUT_KD_F(0 TO 65535) AS LONG
+DIM SHARED INPUT_KD_V(0 TO 65535) AS _BYTE
 DIM SHARED KEY_HELD_N AS INTEGER ' noted keys found held (no binding watches them): KEY_POLLED_DOWN kept up to date
 DIM SHARED KEY_HELD_KC(1 TO INPUT_MAX_TAPS) AS LONG
 

@@ -13,8 +13,10 @@
 #    canvas coords; multi-layer Move treated a promoted sibling as canvas-sized
 #    (now demoted at capture, like any non-apron edit).
 # Companions: apron-select-after-move.sh, apron-selection-ops.sh.
-# QA-OPTIONS: PREVIEW_VISIBLE=0   (its canvas snaps must not take in the floating Preview - on the Retina Mac run it is drawn 2x, over the canvas, and shows the pointer)
+# QA-OPTIONS: PREVIEW_VISIBLE=0 DOCK_DUMP=QA/.dock-dump.txt   (MSEL: the multi-selection; the Preview: its canvas snaps must not take in the floating Preview - on the Retina Mac run it is drawn 2x, over the canvas, and shows the pointer)
 # =============================================================================
+
+source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== Apron-promoted layer: stamp, copy to new layer, multi-layer clear / move ==="
 
@@ -113,7 +115,15 @@ key ctrl+shift+n; wait_for 0.4 "Layer 2"
 key b; wait_for 0.2 "Brush"; key grave; wait_for 0.1 "Pointer hidden"
 mark B
 park_mouse; snap B "ml-B-marked"; MARKED_B="$SNAP_RESULT"
-add_layer1() { ctrl_click $(( LP_X + LP_W / 2 )) "$(row_y 2)"; wait_for 0.4 "Layer 1 added to the selection"; }
+# The multi-layer checks below only mean something with BOTH layers in the set: say so
+# directly (MSEL dump line) instead of a mark that "did not move".
+add_layer1() {
+    ctrl_click $(( LP_X + LP_W / 2 )) "$(row_y 2)"; wait_for 0.4 "Layer 1 added to the selection"
+    dk_settle
+    local m; m=$(awk '$1 == "MSEL" {print $3; exit}' "$DK_DUMP")
+    if [[ "$m" == 2 ]]; then pass "Ctrl+click put layer 1 into the multi-selection (2 layers)"
+    else fail "Ctrl+click on layer 1's row left the multi-selection at ${m:-?} layer(s): $(grep -m1 '^MSEL' "$DK_DUMP")"; fi
+}
 
 # -- Multi-layer Clear: layer 1 (promoted, co-selected) is cleared in the box --
 info "Rectangle select over the layer-1 mark, Delete (both layers)"
