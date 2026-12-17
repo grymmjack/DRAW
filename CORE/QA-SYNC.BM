@@ -21,6 +21,15 @@ END SUB
 ' End of the pass (LOOP_end): write the record.
 '
 SUB QASYNC_frame_end
+    QASYNC_DLG_RUN = 0 ' (the main loop wrote this pass: a dialog drawn inside it is not a modal loop)
+    QASYNC_write_record
+END SUB
+
+
+''
+' Write the record for this pass (the main loop's, or a modal dialog's frame).
+'
+SUB QASYNC_write_record
     IF LEN(QASYNC_PATH) = 0 _ORELSE QASYNC_OPENED < 0 THEN EXIT SUB
     IF QASYNC_OPENED = 0 THEN
         IF gj_qa_sync_open&(QASYNC_PATH + CHR$(0)) THEN
@@ -35,4 +44,35 @@ SUB QASYNC_frame_end
     IF QASYNC_SETTLED THEN QASYNC_STREAK = QASYNC_STREAK + 1 ELSE QASYNC_STREAK = 0
     gj_qa_sync_write QASYNC_FRAME, QASYNC_INPUTS, QASYNC_STREAK, -QASYNC_SETTLED
     QASYNC_SETTLED = FALSE ' a pass that never reached QASYNC_note (a modal) is not settled
+END SUB
+
+
+''
+' A modal dialog's pointer this frame (DIALOG_poll_mouse): a move, a button or the
+' wheel is input.
+'
+SUB QASYNC_dialog_mouse (mx AS INTEGER, my AS INTEGER, btn AS INTEGER, wheel AS INTEGER)
+    IF LEN(QASYNC_PATH) = 0 THEN EXIT SUB
+    IF mx <> QASYNC_DLG_MX _ORELSE my <> QASYNC_DLG_MY _ORELSE btn <> 0 _ORELSE wheel <> 0 THEN QASYNC_DLG_IN = TRUE
+    QASYNC_DLG_MX = mx: QASYNC_DLG_MY = my
+END SUB
+
+
+''
+' A modal dialog's frame, presented (DIALOG_blit): write the record as the main loop
+' would. Only from the second dialog frame without a main-loop record between - one
+' dialog drawn inside a normal pass leaves the record to the main loop.
+'
+SUB QASYNC_dialog_frame
+    DIM m AS _MEM, h AS _UNSIGNED LONG, saw AS INTEGER
+    IF LEN(QASYNC_PATH) = 0 THEN EXIT SUB
+    QASYNC_DLG_RUN = QASYNC_DLG_RUN + 1
+    m = _MEMIMAGE(0)
+    IF _MEMEXISTS(m) THEN h = gj_qa_hash~&(m.OFFSET, m.SIZE): _MEMFREE m
+    saw = QASYNC_DLG_IN _ORELSE (h <> QASYNC_DLG_HASH)
+    QASYNC_DLG_HASH = h: QASYNC_DLG_IN = FALSE
+    IF QASYNC_DLG_RUN < 2 THEN EXIT SUB
+    IF saw THEN QASYNC_INPUTS = QASYNC_INPUTS + 1
+    QASYNC_SETTLED = _NEGATE saw
+    QASYNC_write_record
 END SUB

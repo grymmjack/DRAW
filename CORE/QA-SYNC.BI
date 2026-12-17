@@ -15,6 +15,7 @@ $INCLUDEONCE
 DECLARE LIBRARY "../native/qa_sync"
     FUNCTION gj_qa_sync_open& (p AS STRING)
     SUB gj_qa_sync_write (BYVAL frame AS LONG, BYVAL inputs AS LONG, BYVAL streak AS LONG, BYVAL flags AS LONG)
+    FUNCTION gj_qa_hash~& (BYVAL p AS _OFFSET, BYVAL n AS LONG)
 END DECLARE
 
 ' (plain variables, not a TYPE: one more TYPE tripped QB64-PE v4.6 into "UDT must
@@ -25,3 +26,13 @@ DIM SHARED QASYNC_FRAME   AS LONG    ' main-loop passes
 DIM SHARED QASYNC_INPUTS  AS LONG    ' passes that saw input
 DIM SHARED QASYNC_STREAK  AS LONG    ' settled passes in a row, up to the last one
 DIM SHARED QASYNC_SETTLED AS INTEGER ' this pass: TRUE = settled (QASYNC_note, before render)
+' A modal dialog runs its own loop: the main loop's record stops, and every QA wait
+' inside a dialog ran to its cap (new-image-dialog: 124 of 151). Its frames write
+' the record too (QASYNC_dialog_frame, from DIALOG_blit): input = the mouse moved /
+' a button / the wheel (QASYNC_dialog_mouse, from DIALOG_poll_mouse) or the picture
+' on screen changed (a key's effect, a preview still coming); settled = neither.
+DIM SHARED QASYNC_DLG_IN   AS INTEGER        ' this dialog frame: mouse input seen
+DIM SHARED QASYNC_DLG_RUN  AS INTEGER        ' dialog frames since the main loop's last record
+DIM SHARED QASYNC_DLG_HASH AS _UNSIGNED LONG ' screen 0 at the last dialog frame
+DIM SHARED QASYNC_DLG_MX   AS INTEGER        ' the pointer then (dialog px)
+DIM SHARED QASYNC_DLG_MY   AS INTEGER

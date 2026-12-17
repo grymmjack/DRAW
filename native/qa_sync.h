@@ -10,6 +10,8 @@
 //   gj_qa_sync_write(frame, inputs, streak, flags)
 //     four little-endian uint32: frames run, frames that saw input, settled frames
 //     in a row up to this one, flags (bit 0 = this frame settled).
+//   gj_qa_hash(p, n)  FNV-1a of n bytes at p (a modal dialog's frame: did the picture
+//     change? - CORE/QA-SYNC QASYNC_dialog_frame)
 // One write() / WriteFile at offset 0 per frame; a reader sees the old or the new
 // record (16 bytes never straddle a page).
 // -----------------------------------------------------------------------------
@@ -53,5 +55,13 @@ extern "C" void gj_qa_sync_write(int32_t frame, int32_t inputs, int32_t streak, 
         b[0] = v[i] & 255; b[1] = (v[i] >> 8) & 255; b[2] = (v[i] >> 16) & 255; b[3] = v[i] >> 24;
     }
     gj_qs_put(rec);
+}
+extern "C" uint32_t gj_qa_hash(intptr_t p, int32_t n) { // (a QB64-PE _OFFSET arrives as an integer)
+    const unsigned char *b = (const unsigned char *)p;
+    uint64_t h = 1469598103934665603ULL;
+    int32_t i = 0;
+    for (; i + 8 <= n; i += 8) { uint64_t w; memcpy(&w, b + i, 8); h = (h ^ w) * 1099511628211ULL; }
+    for (; i < n; i++) h = (h ^ b[i]) * 1099511628211ULL;
+    return (uint32_t)(h ^ (h >> 32));
 }
 #endif
