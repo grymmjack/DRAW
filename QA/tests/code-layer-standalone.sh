@@ -25,6 +25,11 @@ if [[ -z "$QB" ]]; then
     rm -rf "$SA_DIR"; return 0 2>/dev/null || exit 0
 fi
 
+if [[ ! -f "$DRAW_ROOT/includes/QB64_GJ_LIB/UX/native/ux_link.bi" ]]; then   # (make builds it; a checkout with a copied DRAW has none)
+    skip "the UX library is not built in this checkout (includes/QB64_GJ_LIB/UX/native/build.sh)"
+    rm -rf "$SA_DIR"; return 0 2>/dev/null || exit 0
+fi
+
 # the sample and its includes; the UX library's path made absolute (the sample's is relative)
 UXP="$(native_path "$DRAW_ROOT")/includes/QB64_GJ_LIB/UX"   # (written into the program: [Windows] C:/..., not /c/...)
 # (the sample ships with $Let STANDALONE = 0 - no library needed in DRAW; e4a56561):

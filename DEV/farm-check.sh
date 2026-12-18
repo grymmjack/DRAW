@@ -122,6 +122,16 @@ do_build() {
     fi
 }
 
+# [Windows] a snippet for the runner's clone: the UX archive the build in FSTEST made, and the
+# ux_link.bi naming it there - code-layer-standalone compiles a program that links it
+ux_copy() { cat <<EOF
+UXN=includes/QB64_GJ_LIB/UX/native
+if [ -f "$1/\$UXN/ux_link.a" ]; then
+    cp "$1/\$UXN/ux_link.a" "\$UXN/" && sed "s|\"[^\"]*-fstest/|\"\$(cygpath -m "\$PWD")/|" "$1/\$UXN/ux_link.bi" > "\$UXN/ux_link.bi"
+fi
+EOF
+}
+
 # a shell snippet that sets T to the tests matching REGEX
 qa_tests() { printf '%s' "T=\$(ls tests | grep -E '$1' | sed 's|^|tests/|' | tr '\n' ' ')"; }
 
@@ -164,6 +174,7 @@ set -u
 cd /c/qa-runner/DRAW || exit 1
 git fetch -q origin && git checkout -q -f --detach "$ref" && git submodule update -q --init --recursive --force || { echo "sync failed"; exit 1; }
 cp "\$(cygpath -u '${dir}')-fstest/DRAW.exe" DRAW.exe || exit 1
+$(ux_copy "\$(cygpath -u '${dir}')-fstest")
 cd QA && { mv .farm-results/durations.tsv .durations.keep 2>/dev/null; rm -rf .farm-results && mkdir -p .farm-results && { mv .durations.keep .farm-results/durations.tsv 2>/dev/null; true; }; } && $(qa_tests "$re") && \
 /c/qa-runner/qa-harness/drivers/windows/qa-run env ${QA_FARM_ENV:-} QA_HARNESS=/c/qa-runner/qa-harness QA_RESULTS_DIR=$rdir ./draw-qa.sh --onscreen --rerun-passed \$T && echo started
 REMOTE
@@ -179,6 +190,7 @@ set -u
 cd /c/qa-runner/DRAW || exit 1
 git fetch -q origin && git checkout -q -f --detach "$ref" && git submodule update -q --init --recursive --force || { echo "sync failed"; exit 1; }
 cp "${dir/#\/mnt\/c//c}-fstest/DRAW.exe" DRAW.exe || exit 1
+$(ux_copy "${dir/#\/mnt\/c//c}-fstest")
 cd QA && { mv .farm-results/durations.tsv .durations.keep 2>/dev/null; rm -rf .farm-results && mkdir -p .farm-results && { mv .durations.keep .farm-results/durations.tsv 2>/dev/null; true; }; } && $(qa_tests "$re") && \
 /c/qa-runner/qa-harness/drivers/windows/qa-run env ${QA_FARM_ENV:-} QA_HARNESS=/c/qa-runner/qa-harness QA_RESULTS_DIR=/c/qa-runner/DRAW/QA/.farm-results ./draw-qa.sh --onscreen --rerun-passed \$T && echo started
 REMOTE
