@@ -61,3 +61,8 @@ metadata:
   (Tamper Protection blocks scripting it anyway.)
 
 Related: [[reference-remote-mac-windows-testing]], [[farm-build-recipes-per-host]], [[thinkpad-two-windows-profiles]].
+
+- 2026-12-17: DAW's clock ran 11 min 20 s slow - its Windows Time service (w32time) is stopped. `tar` warns
+  "time stamp ... in the future", and times in its logs are off by that much. Left as is (Rick's machine).
+- `DEV/farm-check.sh qa` said "started" though the sync had failed (a test file copied there by hand blocked
+  the checkout); it checks the remote's own "started" now, and the runner clones are checked out with -f.
