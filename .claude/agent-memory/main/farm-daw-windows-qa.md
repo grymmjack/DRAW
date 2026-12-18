@@ -43,7 +43,9 @@ metadata:
 - The new parse check (test defined as a function body, no `bash -n`) is stricter: a heredoc that
   runs to end of file fails. It found `gui-colormixer-more.sh` reading with `<< "$(grep)"` (not `<<<`)
   - the rest of the test was heredoc text, so it had passed with none of its MORE checks run.
-- Defender (Tamper Protection on) cannot be switched off by script; excluding C:\qa-runner changed
-  nothing measurable. Excluded anyway (Rick asked to turn Defender off: by hand only).
+- **Defender stays ON (Rick's decision, 2026-12-17)** with folder exclusions only: `C:\qa-runner`
+  and `C:\Users\grymm\git\DRAW-fstest`. Do not suggest turning it off or excluding bash.exe: the
+  exclusions changed nothing measurable, and since the qa-io server few processes start per test.
+  (Tamper Protection blocks scripting it anyway.)
 
 Related: [[reference-remote-mac-windows-testing]], [[farm-build-recipes-per-host]], [[thinkpad-two-windows-profiles]].
