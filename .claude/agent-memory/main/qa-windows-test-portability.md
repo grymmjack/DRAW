@@ -52,6 +52,9 @@ Found 2026-11-19 (overnight fleet run, all fixed on `qa-night-fixes`):
    it) were missing, so code-layer-standalone's program did not build. farm-check copies them now (2026-12-18).
 14. [macOS] a region snapshot had an alpha channel, and `%[fx:mean]` counts it (black read 63): harness f8474f6.
    ImageMagick prints counts from 1e6 as `1.1422e+06`: `-precision 15` (087661a).
+15. **A picture that moves never settles**, so a plain `snap_region` waits its whole 1 s: two snaps of a 0.4 s loop
+   came out three loops apart, the same picture ("frozen" palette-cycle-strip, every OS). `QA_SNAP_NOW=1 snap_region`.
+16. **An outside program's output** (an editor's log) comes after DRAW has settled: poll for it (textmode-editors).
 
 **How to apply:** when a test passes on Linux and fails on Windows with "0 frames", an empty list, or an
 "X, wanted X" that looks identical, suspect these before DRAW. In a new test, wrap any path that goes into a
