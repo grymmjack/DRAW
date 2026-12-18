@@ -16,6 +16,7 @@
 // record (16 bytes never straddle a page).
 // -----------------------------------------------------------------------------
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #if defined(_WIN32)
 #include <windows.h>
@@ -47,6 +48,31 @@ static void gj_qs_put(const uint32_t *rec) {
     (void)n;
 }
 #endif
+// gj_qa_dump_put(path, data, n): the QA dump (GUI/DOCK DOCK_dump_write) written beside
+// and swapped in, so a reader never finds it missing or half written. -1 = done, 0 = not
+// this time (the caller tries again next frame). [Windows] BASIC's KILL + NAME did this
+// before: while a test still held the old file open the name stayed taken, NAME raised
+// error 64 every frame and the 15-error limit ended DRAW (daw, 2026-12-17).
+#if defined(_WIN32)
+static int gj_qa_swap(const char *from, const char *to) {
+    for (int i = 0; i < 5; i++) {
+        if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING)) return 1;
+        Sleep(2);
+    }
+    return 0;
+}
+#else
+static int gj_qa_swap(const char *from, const char *to) { return rename(from, to) == 0; }
+#endif
+extern "C" int32_t gj_qa_dump_put(const char *p, const char *data, int32_t n) {
+    char tmp[4096];
+    if (snprintf(tmp, sizeof tmp, "%s.tmp", p) >= (int)sizeof tmp) return 0;
+    FILE *f = fopen(tmp, "wb");
+    if (!f) return 0;
+    int ok = n <= 0 || fwrite(data, 1, (size_t)n, f) == (size_t)n;
+    if (fclose(f) != 0) ok = 0;
+    return ok && gj_qa_swap(tmp, p) ? -1 : 0;
+}
 extern "C" void gj_qa_sync_write(int32_t frame, int32_t inputs, int32_t streak, int32_t flags) {
     uint32_t rec[4];
     uint32_t v[4] = {(uint32_t)frame, (uint32_t)inputs, (uint32_t)streak, (uint32_t)flags};

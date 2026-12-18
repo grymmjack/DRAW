@@ -71,6 +71,8 @@ click "$CANVAS_CX" "$CANVAS_CY"; wait_for 0.5 "locked"
 # a part of the canvas picked (the checker): its ELEMENT row(s) come first
 read -r _ TL_NF _ <<< "$(grep -m1 '^TEELEM ' "$TL_DUMP")"
 if [[ -n "$TL_NF" ]]; then SIZE_X_Y=$(( SIZE_X_Y + (1 + TL_NF) * ROW_H )); info "element shown: $(grep -m1 '^TEELEM ' "$TL_DUMP")"; fi
+# the pointer on the row first: its hover highlight is in every snap below
+hover "$VAL_X" "$SIZE_X_Y"; wait_for 0.5 "row hovered"
 snap_region "$PX" $(( SIZE_X_Y - 4 )) 230 9 "size_x_before"; S0="$SNAP_RESULT"
 
 # the wheel over a value it was not clicked on only scrolls (the list is at its top:

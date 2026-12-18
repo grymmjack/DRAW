@@ -15,6 +15,7 @@ $INCLUDEONCE
 DECLARE LIBRARY "../native/qa_sync"
     FUNCTION gj_qa_sync_open& (p AS STRING)
     SUB gj_qa_sync_write (BYVAL frame AS LONG, BYVAL inputs AS LONG, BYVAL streak AS LONG, BYVAL flags AS LONG)
+    FUNCTION gj_qa_dump_put& (p AS STRING, body AS STRING, BYVAL n AS LONG)
     FUNCTION gj_qa_hash~& (BYVAL p AS _OFFSET, BYVAL n AS LONG)
 END DECLARE
 

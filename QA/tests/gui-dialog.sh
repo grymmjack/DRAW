@@ -20,6 +20,9 @@ assert_no_crash
 park_mouse
 snap_region $(( CANVAS_CX - 80 )) $(( CANVAS_CY - 60 )) 160 120 "dialog-before"
 BEFORE="$SNAP_RESULT"
+# (the dialog's own region, same size as the snap it is compared with below)
+snap_region $(( CANVAS_CX - 150 )) $(( CANVAS_CY - 100 )) 300 200 "dialog-none"
+NONE="$SNAP_RESULT"
 
 # -- Open Brightness/Contrast via menu: Image → Adjustments → Brightness --
 # Use command palette instead for reliability
@@ -34,7 +37,7 @@ assert_no_crash
 # -- Snap overlay region --
 snap_region $(( CANVAS_CX - 150 )) $(( CANVAS_CY - 100 )) 300 200 "dialog-overlay"
 OVERLAY="$SNAP_RESULT"
-assert_regions_differ "$BEFORE" "$OVERLAY" "Brightness overlay should be visible"
+assert_regions_differ "$NONE" "$OVERLAY" "Brightness overlay should be visible"
 screenshot "dialog-brightness-open"
 
 # -- Cancel the dialog --
