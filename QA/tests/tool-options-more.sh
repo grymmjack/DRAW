@@ -75,9 +75,10 @@ sb_click $ID_MIX "MIX off"
 # a block on layer 1 for the eraser and the move tool
 sb_track $ID_SIZE 40 "a wider brush"
 drag $(( CANVAS_CX - 70 )) $(( CANVAS_CY - 10 )) $(( CANVAS_CX - 30 )) $(( CANVAS_CY - 10 )); settle "a block, left of centre"
-# a second mark, low and right: a whole-layer flip turns about the CONTENT's centre
+# a second mark, high and right (low right lies under the Preview window on the Mac, which
+# took the click): a whole-layer flip turns about the CONTENT's centre
 # (bcdc7dce), so a lone block would flip onto itself - with this one the block moves
-click $(( CANVAS_CX + 140 )) $(( CANVAS_CY + 75 )); settle "a mark, low right"
+click $(( CANVAS_CX + 140 )) $(( CANVAS_CY - 60 )); settle "a mark, high right"
 snap_region $(( CANVAS_CX - 60 )) $(( CANVAS_CY - 14 )) 20 8 "topt-block"
 BLOCK="$SNAP_RESULT"
 

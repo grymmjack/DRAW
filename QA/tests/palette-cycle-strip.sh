@@ -79,7 +79,7 @@ wait_for 0.3 "Cycling"
 # were then 1.2 s apart, three loops of 0.4 s, the same picture: "frozen" 2026-12-09 .. 12-18)
 QA_SNAP_NOW=1 snap_strip "strip-cyc-a"; A="$STRIP_SNAP"
 for i in 1 2 3 4 5; do
-    sleep 0.07
+    sleep 0.0$(( i * 2 - 1 ))   # (uneven: a capture's own time may make any even pace one loop, the Mac)
     QA_SNAP_NOW=1 snap_strip "strip-cyc-b$i"; B="$STRIP_SNAP"
     (( $(qa_px_diff "$A" "$B") > 0 )) && break
 done
