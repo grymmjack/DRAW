@@ -977,20 +977,9 @@ DO
     
     ' Late mouse drain: re-read cursor position just before render to pick
     ' up any movement that arrived during keyboard/idle-detection processing.
-    ' Only updates RAW_X/Y (screen coords for cursor drawing) — button/wheel
-    ' state was already processed by MOUSE_input_handler above.
-    IF NOT FRAME_IDLE% THEN
-        DIM lateDrained AS INTEGER
-        lateDrained% = FALSE
-        DO WHILE _MOUSEINPUT
-            lateDrained% = TRUE
-            MOUSE_smp_add _MOUSEX, _MOUSEY ' (next frame's stroke samples)
-        LOOP
-        IF lateDrained% THEN
-            MOUSE.RAW_X% = _MOUSEX \ SCRN.displayScale%
-            MOUSE.RAW_Y% = _MOUSEY \ SCRN.displayScale%
-        END IF
-    END IF
+    ' Updates RAW_X/Y (screen coords for cursor drawing); a wheel notch or a click in
+    ' it waits for the next frame's MOUSE_input_handler.
+    IF NOT FRAME_IDLE% THEN MOUSE_late_drain
     
     ' Skip full render when idle — previous frame remains on display
     IF NOT FRAME_IDLE% THEN

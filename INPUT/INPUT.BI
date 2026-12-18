@@ -482,6 +482,12 @@ DIM SHARED INPUTS_LOG_PATH AS STRING
 ' _MOUSEX (event arrived) from a stalled one (mouseDragged withheld during the
 ' post-launch activation gap).
 DIM SHARED MOUSE_FRAME_EVTS AS INTEGER
+' What the drain just before the render read besides the position (MOUSE_late_drain):
+' the next frame's input gets it - wheel notches, tilt, [macOS] the sideways wheel, and
+' a button 1-3 pressed in it (a click can begin and end there)
+DIM SHARED MOUSE_LATE_WHEEL AS INTEGER, MOUSE_LATE_TILT AS INTEGER
+DIM SHARED MOUSE_LATE_HX    AS SINGLE
+DIM SHARED MOUSE_LATE_B1    AS INTEGER, MOUSE_LATE_B2 AS INTEGER, MOUSE_LATE_B3 AS INTEGER
 
 ' Every pointer position of a frame (Rick 2026-11-17: fast pen strokes came out
 ' as straight lines between frames). Both _MOUSEINPUT drains (MOUSE_drain_update_state

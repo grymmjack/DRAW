@@ -64,6 +64,45 @@ SUB MOUSE_smp_add (rx AS INTEGER, ry AS INTEGER)
 END SUB
 
 ''
+' The drain just before the render (DRAW.BAS): the freshest pointer position for the
+' cursor. The wheel notches, tilt and clicks it reads came after this frame's input was
+' handled - dropped here until 2026-12-18, a notch now and then did nothing (QA
+' brush-palette on Windows: SOFT 20 after three) - so they wait for the next frame.
+'
+SUB MOUSE_late_drain ()
+    DIM n AS INTEGER, b AS INTEGER
+    DO WHILE _MOUSEINPUT
+        n = n + 1
+        MOUSE_smp_add _MOUSEX, _MOUSEY ' (next frame's stroke samples)
+        MOUSE_LATE_WHEEL = MOUSE_LATE_WHEEL + _MOUSEWHEEL
+        $IF MAC THEN
+            MOUSE_LATE_HX = MOUSE_LATE_HX + _MOUSEWHEEL(1)
+        $END IF
+        IF MOUSE_TILT_AXIS% > 0 THEN MOUSE_LATE_TILT = MOUSE_LATE_TILT + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
+        ' a press that began here (a button held since before is no new press)
+        IF _MOUSEBUTTON(1) _ANDALSO MOUSE.B1% = 0 THEN MOUSE_LATE_B1 = TRUE
+        IF _MOUSEBUTTON(2) _ANDALSO MOUSE.B2% = 0 THEN MOUSE_LATE_B2 = TRUE
+        IF _MOUSEBUTTON(3) _ANDALSO MOUSE.B3% = 0 THEN MOUSE_LATE_B3 = TRUE
+        FOR b = 4 TO MOUSE_BTN_AVAIL%: IF _MOUSEBUTTON(b) _ANDALSO MOUSE_BTN(b) = 0 THEN MOUSE_XB_LATCH(b) = TRUE
+        NEXT
+    LOOP
+    IF n THEN
+        MOUSE.RAW_X% = _MOUSEX \ SCRN.displayScale%
+        MOUSE.RAW_Y% = _MOUSEY \ SCRN.displayScale%
+    END IF
+END SUB
+
+
+''
+' Nothing waits from the late drain (its reader took it, or a dialog just closed)
+'
+SUB MOUSE_late_clear ()
+    MOUSE_LATE_WHEEL = 0: MOUSE_LATE_TILT = 0: MOUSE_LATE_HX = 0
+    MOUSE_LATE_B1 = FALSE: MOUSE_LATE_B2 = FALSE: MOUSE_LATE_B3 = FALSE
+END SUB
+
+
+''
 ' The pending raw positions -> this frame's canvas samples (MOUSE_SMP_X / Y / FX /
 ' FY / N), mapped as MOUSE.X is (zoom, pan, grid / character-grid snap, clamp),
 ' leaving out repeats and the frame's own final point (rawX, rawY). None in
@@ -120,14 +159,14 @@ END SUB
 
 
 SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS INTEGER)
-    wheel_delta% = 0
+    wheel_delta% = MOUSE_LATE_WHEEL ' (the notches the last frame's late drain read)
 
     ' Horizontal wheel TILT rides the SAME _MOUSEINPUT drain as the vertical wheel:
     ' _MOUSEWHEEL(0) is vertical (default), _MOUSEWHEEL(MOUSE_TILT_AXIS) is horizontal
     ' (axis 1). No _DEVICEINPUT / _WHEEL device API — that read one event per call and
     ' lost the tilt behind mouse-movement events. Accumulate across the whole drain,
     ' then SGN to a plain -1/0/+1 trigger (Rick's choice, not magnitude-aware).
-    DIM tilt_accum AS INTEGER : tilt_accum% = 0
+    DIM tilt_accum AS INTEGER : tilt_accum% = MOUSE_LATE_TILT
     DIM xbLatch AS INTEGER
     MOUSE_TILT%       = 0
     MOUSE_FRAME_EVTS% = 0 ' events consumed by this frame's drain (see INPUT.BI)
@@ -150,11 +189,12 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
     ' drain on any OS, and the click was lost: now latched everywhere. Buttons 4+
     ' were always latched everywhere (MOUSE_XB_LATCH).
     DIM drainB1 AS INTEGER, drainB2 AS INTEGER, drainB3 AS INTEGER
-    drainB1% = FALSE: drainB2% = FALSE: drainB3% = FALSE
+    drainB1% = MOUSE_LATE_B1: drainB2% = MOUSE_LATE_B2: drainB3% = MOUSE_LATE_B3
     $IF MAC THEN
         DIM mac_hx AS SINGLE
-        mac_hx! = 0
+        mac_hx! = MOUSE_LATE_HX
     $END IF
+    MOUSE_late_clear
     DO WHILE _MOUSEINPUT
         MOUSE_FRAME_EVTS% = MOUSE_FRAME_EVTS% + 1
         MOUSE_smp_add _MOUSEX, _MOUSEY
@@ -483,6 +523,7 @@ END SUB
 SUB MOUSE_force_buttons_up ()
     ' Clear any pending mouse input first
     DO WHILE _MOUSEINPUT : LOOP
+    MOUSE_late_clear
     
     ' Force all buttons to UP (FALSE) state
     MOUSE.B1%                = FALSE
@@ -522,6 +563,7 @@ END SUB
 SUB MOUSE_cleanup_after_dialog (centerMouse AS INTEGER)
     ' Drain mouse input buffer
     DO WHILE _MOUSEINPUT: LOOP
+    MOUSE_late_clear
 
     ' NOTE: We intentionally do NOT re-center / warp the OS pointer here.
     ' The legacy `centerMouse` parameter is kept for ABI compatibility with
@@ -615,6 +657,7 @@ FUNCTION MOUSE_handle_refimg_reposition% ()
     DIM rawX        AS INTEGER, rawY AS INTEGER
     wheel_delta% = 0
     DIM b1 AS INTEGER ' (pressed during the drain OR now: a click inside one slow frame, R4-96)
+    wheel_delta% = MOUSE_LATE_WHEEL: b1% = MOUSE_LATE_B1: MOUSE_late_clear
     DO WHILE _MOUSEINPUT
         wheel_delta% = wheel_delta% + _MOUSEWHEEL
         IF _MOUSEBUTTON(1) THEN b1% = TRUE
@@ -674,10 +717,11 @@ FUNCTION MOUSE_handle_image_import% ()
 
     ' Accumulate wheel delta while clearing buffered input
     DIM wheel_delta AS INTEGER
-    wheel_delta% = 0
+    wheel_delta% = MOUSE_LATE_WHEEL
     ' buttons 1-3 latched during the drain on every OS (R4-96: see MOUSE_drain_update_state)
     DIM drainB1 AS INTEGER, drainB2 AS INTEGER, drainB3 AS INTEGER
-    drainB1% = FALSE: drainB2% = FALSE: drainB3% = FALSE
+    drainB1% = MOUSE_LATE_B1: drainB2% = MOUSE_LATE_B2: drainB3% = MOUSE_LATE_B3
+    MOUSE_late_clear
     DO WHILE _MOUSEINPUT
         wheel_delta% = wheel_delta% + _MOUSEWHEEL
         IF _MOUSEBUTTON(1) THEN drainB1% = TRUE
