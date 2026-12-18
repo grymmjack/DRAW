@@ -45,7 +45,8 @@ metadata:
   `autocrlf=true` (daw; the thinkpad has `input`) checked the QA tests out with CRLF. Git Bash's grep / sed
   drop the CR, `mapfile` / `read` keep it, so after harness aeadcc0 the LAST `# QA-OPTIONS:` value of every
   test on daw ended in one: `DOCK_DUMP=...txt\r` (error 64 / no dump), `LAYER_THUMBNAILS=SMALL\r` (ignored).
-  Fixed: harness 38e934b strips it (unit test), DRAW `.gitattributes` `*.sh text eol=lf` 20445ffa. Sign to
+  Fixed: harness 5c18e43 strips it (unit test; 38e934b did not work in Git Bash: there `$'\r'` inside a quoted
+  `"${x%$'\r'}"` is EMPTY - put the CR in a variable, and run `tests/unit.sh` in Git Bash, not only on Linux), DRAW `.gitattributes` `*.sh text eol=lf` 20445ffa. Sign to
   look for: a test behaves as if one option was never set -> `cat -A` the "Per-test DRAW options" log line.
 - **[Windows] snapshots were 32 bit:** `%[fx:mean]` counts alpha, so colour shares read wrong; qa-io now
   captures 24 bit (harness d4d42ec), tests that measure colour use `-alpha off`.
