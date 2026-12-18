@@ -7,8 +7,8 @@
 #   Shift+Tab                     -> the strip swatches themselves animate
 #   Shift+Tab off                 -> the strip is still again
 #
-# Snaps meant to catch motion are 0.15 s apart on purpose: a 4-color range at
-# 10 steps/s repeats every 0.4 s, so snaps ~0.4 s apart can land on the same
+# Snaps meant to catch motion are close together on purpose: a 4-color range at
+# 10 steps/s repeats every 0.4 s, so snaps a multiple of 0.4 s apart land on the same
 # frame of the loop and look "identical" (also at 12/15 steps/s after Ctrl+Wheel).
 # =============================================================================
 
@@ -49,13 +49,6 @@ snap_region $(( ART_X + 10 )) $(( ART_Y + 10 )) 100 60 "cyc-art"
 ART="$SNAP_RESULT"
 assert_regions_differ "$EMPTY" "$ART" "Setup: the canvas must be filled with chip 2"
 
-# helper: two canvas snaps a beat apart -> sets A_SNAP / B_SNAP
-two_snaps() {
-    snap_region $(( ART_X + 10 )) $(( ART_Y + 10 )) 100 60 "$1-a"; A_SNAP="$SNAP_RESULT"
-    wait_for 0.15 "$1: a few steps later"
-    snap_region $(( ART_X + 10 )) $(( ART_Y + 10 )) 100 60 "$1-b"; B_SNAP="$SNAP_RESULT"
-}
-
 STRIP_Y=$(( VIEWPORT_H - STATUS_H - 14 ))
 snap_strip() { snap_region 0 $STRIP_Y 400 14 "$1"; STRIP_SNAP="$SNAP_RESULT"; }
 
@@ -82,9 +75,14 @@ assert_regions_differ "$S_FWD" "$S_REV" "Direction change must change the band p
 info "Shift+Tab -> swatches animate"
 with_mods shift key Tab
 wait_for 0.3 "Cycling"
-snap_strip "strip-cyc-a"; A="$STRIP_SNAP"
-wait_for 0.15 "later"
-snap_strip "strip-cyc-b"; B="$STRIP_SNAP"
+# (QA_SNAP_NOW: a cycling strip never settles, so a plain snap waits its whole 1 s - the two
+# were then 1.2 s apart, three loops of 0.4 s, the same picture: "frozen" 2026-12-09 .. 12-18)
+QA_SNAP_NOW=1 snap_strip "strip-cyc-a"; A="$STRIP_SNAP"
+for i in 1 2 3 4 5; do
+    sleep 0.07
+    QA_SNAP_NOW=1 snap_strip "strip-cyc-b$i"; B="$STRIP_SNAP"
+    (( $(qa_px_diff "$A" "$B") > 0 )) && break
+done
 screenshot "cyc-strip"
 assert_regions_differ "$A" "$B" "Range swatches must cycle on the strip"
 
