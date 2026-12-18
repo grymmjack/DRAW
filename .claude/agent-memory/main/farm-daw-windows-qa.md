@@ -41,6 +41,16 @@ metadata:
   vs Linux (12.75 s) is real waiting (DRAW frames, a DWM compositor frame before a capture, key holds).
   So spread suites across hosts for throughput; do not expect a faster box to run a test faster.
   Measure with `QA_PROFILE=1` + `bin/qa-profile` and `QA_IO_TIMES=C:/...tsv` (per qa-io command).
+- **[Windows] A CRLF checkout + `mapfile` = a CR in the value (2026-12-17).** Git for Windows with
+  `autocrlf=true` (daw; the thinkpad has `input`) checked the QA tests out with CRLF. Git Bash's grep / sed
+  drop the CR, `mapfile` / `read` keep it, so after harness aeadcc0 the LAST `# QA-OPTIONS:` value of every
+  test on daw ended in one: `DOCK_DUMP=...txt\r` (error 64 / no dump), `LAYER_THUMBNAILS=SMALL\r` (ignored).
+  Fixed: harness 38e934b strips it (unit test), DRAW `.gitattributes` `*.sh text eol=lf` 20445ffa. Sign to
+  look for: a test behaves as if one option was never set -> `cat -A` the "Per-test DRAW options" log line.
+- **[Windows] snapshots were 32 bit:** `%[fx:mean]` counts alpha, so colour shares read wrong; qa-io now
+  captures 24 bit (harness d4d42ec), tests that measure colour use `-alpha off`.
+- **Exact pixel counts (harness 53ab858)** exposed tests that had passed on ImageMagick AE's low counts
+  (panels inside the region, a tolerance too tight): the same failure on every host = fix the test.
 - The new parse check (test defined as a function body, no `bash -n`) is stricter: a heredoc that
   runs to end of file fails. It found `gui-colormixer-more.sh` reading with `<< "$(grep)"` (not `<<<`)
   - the rest of the test was heredoc text, so it had passed with none of its MORE checks run.
