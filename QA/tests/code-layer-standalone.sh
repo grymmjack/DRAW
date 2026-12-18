@@ -85,12 +85,14 @@ fi
 draw_quit; draw_settle
 
 # -- on its own
-if "$QB" -w -x -m "$SA_DIR/doc/MOIRE.draw.bas" -o "$SA_DIR/doc/MOIRE.draw.run" >"$SA_DIR/build.txt" 2>&1 && [[ -x "$SA_DIR/doc/MOIRE.draw.run" ]]; then
+# ([Windows] QB64-PE adds .exe: MOIRE.draw.run became MOIRE.draw.run.exe, which looks for MOIRE.draw.run.bas)
+SA_EXE=MOIRE.draw.run; command -v cygpath >/dev/null && SA_EXE=MOIRE.draw.exe
+if "$QB" -w -x -m "$SA_DIR/doc/MOIRE.draw.bas" -o "$SA_DIR/doc/$SA_EXE" >"$SA_DIR/build.txt" 2>&1 && [[ -x "$SA_DIR/doc/$SA_EXE" ]]; then
     pass "MOIRE.draw.bas builds by hand"
-    ( cd "$SA_DIR/doc" && DRAW_FORM_SHOT="$SA_DIR/form.png" timeout -k 3 60 ./MOIRE.draw.run </dev/null >"$SA_DIR/run1.txt" 2>&1 )
+    ( cd "$SA_DIR/doc" && DRAW_FORM_SHOT="$SA_DIR/form.png" timeout -k 3 60 "./$SA_EXE" </dev/null >"$SA_DIR/run1.txt" 2>&1 )
     S=$(png_size "$SA_DIR/form.png")
     [[ "$S" == "620 x 420" ]] && pass "run with no arguments: its window, the picture beside its form ($S)" || fail "the window shot: '$S' [$(tail -2 "$SA_DIR/run1.txt" | tr '\n' ' ')]"
-    ( cd "$SA_DIR/doc" && timeout -k 3 60 ./MOIRE.draw.run "$SA_DIR/out.png" 160 100 </dev/null >"$SA_DIR/run2.txt" 2>&1 )
+    ( cd "$SA_DIR/doc" && timeout -k 3 60 "./$SA_EXE" "$SA_DIR/out.png" 160 100 </dev/null >"$SA_DIR/run2.txt" 2>&1 )
     S=$(png_size "$SA_DIR/out.png")
     [[ "$S" == "160 x 100" ]] && pass "run with an output file: that PNG, 160 x 100, no window" || fail "out.png: '$S' [$(tail -2 "$SA_DIR/run2.txt" | tr '\n' ' ')]"
 else
