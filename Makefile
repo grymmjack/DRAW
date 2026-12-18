@@ -118,6 +118,8 @@ ifeq ($(filter $(COMPILE_GOALS),$(GOALS)),)
     SOURCES := $(SRC)
 else
     SOURCES := $(SRC) $(shell find . -type f \( -name '*.BI' -o -name '*.BM' \) -not -path './.git/*')
+    # + DRAW's own C / C++ (native/, MyPaint's engine in it): a change there alone used to leave the old DRAW.run
+    SOURCES += $(shell find native -type f \( -name '*.h' -o -name '*.c' \) -not -name 'build_info_gen.h')
 endif
 
 # ---------- The UX library (DRAW GUI SDK) -------------------------------------
