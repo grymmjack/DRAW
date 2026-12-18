@@ -234,6 +234,9 @@ if [[ -x "$AX_QB" ]]; then
     sed -e 's/^SCREEN 0: WIDTH .*/$CONSOLE:ONLY\nON ERROR GOTO oops/' -e '/^_TITLE /d' -e '/^LOCATE , , 0/d' -e 's/COLOR 7, 0: CLS/PRINT "PLAY"/' \
         -e '/^ *COLOR fg, bg$/d' -e 's/_PRINTSTRING (c, r), txt/PRINT "RUN"; r; c; fg; bg; txt/' -e '/_LIMIT FPS/d' -e '/_KEYHIT = 27/d' \
         -e 's/^SLEEP .*/PRINT "END": SYSTEM\noops: PRINT "ERR"; ERR; _ERRORLINE: RESUME NEXT/' <(tr -d '\r' < "$AX_DIR/b.bas") > "$AX_DIR/bc.bas"
+    # ([macOS] make 3.81 compares whole seconds: a compile right after another one gave b.run
+    # again, which waits in its SLEEP - 0 runs, every Mac run up to 2026-12-18)
+    [[ "$(uname)" == Darwin ]] && sleep 1.1
     ( cd "$AX_DIR" && "$AX_QB" -x -w bc.bas -o bc.run > qbc.log 2>&1 && timeout --foreground -k 5 20 ./bc.run </dev/null > bc.txt 2>&1 )
     BC_ERR=$(grep -c '^ERR' "$AX_DIR/bc.txt" 2>/dev/null); BC_RUNS=$(grep -c '^RUN' "$AX_DIR/bc.txt" 2>/dev/null)
     BC_DATA=$(python3 - "$AX_DIR/b.bas" <<'PY'
