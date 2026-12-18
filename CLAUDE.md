@@ -235,6 +235,8 @@ These reflect real bugs that have shipped. Read `.claude/instructions/draw-proje
 
 26. **A key press sits in two queues: `INKEY$` and `_KEYHIT`.** Reading one leaves it in the other, so code that reads `INKEY$` (the command palette) and opens something that reads `_KEYHIT` (every dialog) must take the press out first - `CMD_drop_enter`. Shipped: the palette's Enter could close the dialog it opened in its first frame (2026-12-18).
 
+27. **A symbol key's code depends on the modifiers.** With Shift it is the character typed (`=` is 43, `-` is 95, `'` is 34), with Ctrl held the plain key (Ctrl+Shift+/ is 47): bind that code in `INPUT_register_key%`. Shipped dead for months: M+Shift+=, M+Shift+-, Ctrl+Shift+/ (2026-12-18).
+
 ## Adding a new tool
 
 1. `TOOLS/MYTOOL.BI` — `TYPE`, `DIM SHARED`, init call
