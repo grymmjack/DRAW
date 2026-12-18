@@ -8,6 +8,8 @@
 #   - NEW IMAGE's FG swatch: right-click = clear (00000000), middle-click = not set.
 #     Each is sent as a press + release with no wait between, 12 times over.
 #
+#   - the colour picker MORE... opens: a quick right-click = its Scale menu, 6 times.
+#
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 # QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
@@ -27,5 +29,20 @@ for t in 1 2 3 4 5 6 7 8 9 10 11 12; do
 done
 [[ "$QB_R" == 12 ]] && pass "12 quick right-clicks: FG clear every time" || fail "right-clicks taken: $QB_R of 12"
 [[ "$QB_M" == 12 ]] && pass "12 quick middle-clicks: FG as it was every time" || fail "middle-clicks taken: $QB_M of 12"
+
+# --- the colour picker (QB64_GJ_LIB CP_INPUT_poll): a quick right-click opens its Scale menu ---
+MD="$DK_DUMP.modal"
+QB_P=0
+ni_xy OPT:PAINT_BG; click "$NX" "$NY"; wait_for 0.6 "the palette's chips"
+ni_xy MORE; click "$NX" "$NY"; wait_for 1.5 "MORE...: the picker"
+grep -q '^MODAL picker ' "$MD" && pass "the picker is open" || fail "no picker: $(head -1 "$MD" 2>/dev/null)"
+hover $(( VP_W / 2 )) $(( VP_H / 2 )); wait_for 0.3 "over the picker"
+for t in 1 2 3 4 5 6; do
+    rm -f "$MD"; qb_quick 3; wait_for 0.5 "the menu"
+    grep -q '^MODAL pickmenu ' "$MD" 2>/dev/null && QB_P=$(( QB_P + 1 ))
+    key Escape; wait_for 0.8 "menu closed, the picker again"
+done
+[[ "$QB_P" == 6 ]] && pass "6 quick right-clicks on the picker: its menu every time" || fail "picker menus: $QB_P of 6"
+key Escape; wait_for 0.5 "picker closed"
 key Escape; wait_for 0.5 "dialog closed"
 ns_end
