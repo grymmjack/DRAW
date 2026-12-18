@@ -233,6 +233,8 @@ These reflect real bugs that have shipped. Read `.claude/instructions/draw-proje
 
 25. **List a folder with `DIRLIST_write` (CORE/DIRLIST), never by SHELLing `dir /b` / `find` / `ls`.** [Windows] each SHELL starts a cmd.exe (a console flashes unless `_HIDE`), and after hours of QA launches cmd.exe could no longer start (0xc0000142 - an Application Error box on thinkpad that failed ~40 tests behind it). `DIRLIST_write dir, "TTF OTF", DIRLIST_NAMES | DIRLIST_DEEP | DIRLIST_DIRS, outFile` writes the same file the SHELL did (sorted, case ignored, LF lines). `_FILES$` follows symlinked folders (`find -type f` did not), so DEEP stops at `DIRLIST_MAX_DEPTH`. Still shells: AI/AI-JOB (sorted by date).
 
+26. **A key press sits in two queues: `INKEY$` and `_KEYHIT`.** Reading one leaves it in the other, so code that reads `INKEY$` (the command palette) and opens something that reads `_KEYHIT` (every dialog) must take the press out first - `CMD_drop_enter`. Shipped: the palette's Enter could close the dialog it opened in its first frame (2026-12-18).
+
 ## Adding a new tool
 
 1. `TOOLS/MYTOOL.BI` — `TYPE`, `DIM SHARED`, init call

@@ -22,7 +22,8 @@ Everything else reaches native programs untranslated. Four ways that silently br
 4. **Keypad characters need Num Lock.** qa-io sends scan codes, so KP_* key codes always reach GLFW, but a
    typed keypad digit appears only with Num Lock on (the thinkpad's is off). Since 2026-12-17 a test says
    `num_lock on` ... `num_lock "$QA_NUM_LOCK"` (harness a7e7386; a no-op on Linux / macOS), and KP_Left,
-   KP_Prior ... work too, so anim-numpad-keys runs on Windows.
+   KP_Prior ... work too, so anim-numpad-keys runs on Windows. The Num Lock key itself must go by **virtual key**
+   (wVk 0x90, scan 0x45, extended): as a scan code E0 45 is no key at all (harness 34eaa25).
 
 Found 2026-11-19 (overnight fleet run, all fixed on `qa-night-fixes`):
 
@@ -45,6 +46,12 @@ Found 2026-11-19 (overnight fleet run, all fixed on `qa-night-fixes`):
    with a `while read` loop (`st_snd` there).
 11. **A drag held against a window edge too long** makes DRAW let go of the snap on purpose
    (`FPANEL_SNAP_HOLD`), so a slow driver reads as "no snap" (dock-float-layers).
+12. **Two snapshots compare only at one size**: the same w x h for both `snap_region` calls (a 2-px growth read as
+   "sizes differ?" on Windows and macOS).
+13. **The runner clone has DRAW.exe only**, not what `make` leaves beside it: `native/ux_link.a` + `.bi` (a path in
+   it) were missing, so code-layer-standalone's program did not build. farm-check copies them now (2026-12-18).
+14. [macOS] a region snapshot had an alpha channel, and `%[fx:mean]` counts it (black read 63): harness f8474f6.
+   ImageMagick prints counts from 1e6 as `1.1422e+06`: `-precision 15` (087661a).
 
 **How to apply:** when a test passes on Linux and fails on Windows with "0 frames", an empty list, or an
 "X, wanted X" that looks identical, suspect these before DRAW. In a new test, wrap any path that goes into a
