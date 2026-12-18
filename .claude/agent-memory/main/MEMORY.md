@@ -165,3 +165,4 @@
 - [CLI --export touches user cfg](draw-cli-export-touches-user-cfg.md) — [Linux] scripted `DRAW.run f --export o` rewrites ~/.config/DRAW/DRAW.cfg RECENT_FILE; use scratch XDG_* dirs; .lbm export uses DRAW's palette not the PNG's (pass --palette) (2026-12-17)
 - [retro-lab side project](retro-lab.md) — ~/git/retro-lab (private), ~/retro, emulator lab + round trip of DRAW exports; tracker Sheet API notes (2026-12-17)
 - [Two key queues](keys-two-queues-inkey-keyhit.md) — INKEY$ and _KEYHIT hold the same press; the palette's Enter closed the dialog it opened (fixed 6ddcdbeb)
+- [Late mouse drain](mouse-late-drain-dropped-notches.md) — the drain before the render dropped wheel notches / short clicks; MOUSE_late_drain carries them over (2ef5bf85)
