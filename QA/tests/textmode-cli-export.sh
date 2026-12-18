@@ -47,12 +47,12 @@ N=$(colours "$TC/o.png"); O=$(opaque "$TC/o.png")
 [[ "$O" == True ]] && (( ${N:-0} >= 6 )) && pass "o.png is the picture: opaque, $N colours" || fail "o.png: opaque '$O', $N colours (a text layer not drawn before the export?)"
 run "$TC/o.seq" --export "$TC/o2.seq"
 (( RC == 0 )) && cmp -s "$TC/o.seq" "$TC/o2.seq" && pass "o.seq opened and exported again: the same bytes" \
-    || fail "exit $RC; o.seq $(stat -c%s "$TC/o.seq" 2>/dev/null) vs o2.seq $(stat -c%s "$TC/o2.seq" 2>/dev/null) bytes"
+    || fail "exit $RC; o.seq $(qa_fsize "$TC/o.seq") vs o2.seq $(qa_fsize "$TC/o2.seq") bytes"
 
 run "$TC/t.ans" --export "$TC/a.png" --export "$TC/a.ans"
 N=$(colours "$TC/a.png"); O=$(opaque "$TC/a.png")
 (( RC == 0 )) && [[ -s "$TC/a.ans" && "$O" == True ]] && (( ${N:-0} >= 6 )) && pass "t.ans --export .png .ans: written, the PNG opaque, $N colours" \
-    || fail "exit $RC, a.ans $(stat -c%s "$TC/a.ans" 2>/dev/null) bytes, a.png opaque '$O' $N colours"
+    || fail "exit $RC, a.ans $(qa_fsize "$TC/a.ans") bytes, a.png opaque '$O' $N colours"
 
 run "$TC/pic.png" --export "$TC/x.seq"
 (( RC == 1 )) && [[ ! -e "$TC/x.seq" ]] && grep -q "no TEXTMODE layer" "$TC/out.txt" && pass "a picture --export x.seq: exit 1, nothing written, 'no TEXTMODE layer'" \
