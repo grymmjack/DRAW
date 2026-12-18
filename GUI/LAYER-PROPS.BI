@@ -57,6 +57,7 @@ TYPE LPP_OBJ
     beforeId AS LONG    ' ... of the layer with this historyId
     pkey     AS STRING  ' the presets folder's name (the form id)
     bar      AS LONG    ' the standard bar's form (UX-31): presets row + RANDOM [AMOUNT] GO - every form gets it (DRAW chrome, made of markup)
+    drop     AS INTEGER ' its PRESET list is open: the bar's form reaches down to the panel's end, the list drawn over the form (a list cannot draw past its form)
     bx       AS INTEGER ' its rect (its units)
     by       AS INTEGER
     bw       AS INTEGER

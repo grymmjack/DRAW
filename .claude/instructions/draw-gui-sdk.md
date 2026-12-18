@@ -120,7 +120,11 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   one undo step; `CFG.LAYER_PROPS_RANDOM`, saved when the mouse lets go). Made again when
   the preset names change (`LPP_bar_key$`). `LPP_frame` routes the mouse to the bar or the
   form (`LPP.heldOn`), `LPP_wheel%` by y. Library: `UX_random_values$` (`random="off"`).
-  QA `code-layer-bar.sh`.
+  QA `code-layer-bar.sh`. A dropdown's list cannot draw past its form, and the bar's form is
+  two rows: while the list is open (`LPP.drop`, the library's `UX_drop_box&`) the bar's form
+  reaches down to the panel's end (`LPP_bar_update%`), the list is drawn last, over the form
+  (`LPP_bar_draw`), and the bar has the whole panel's mouse; Esc / a press off the panel
+  closes it (dump `LPPX LIST`). `--ux-accent-fg` is picked for contrast (`UXD_on_accent~&`).
   The qa-harness pins `LAYER_PROPS_PANEL=FALSE` so older layouts stay put; a test
   that needs it passes `--option LAYER_PROPS_PANEL=TRUE`.
 - **Presses it was given only** (2026-12-14/15): `LPP_frame` takes the mouse on a button

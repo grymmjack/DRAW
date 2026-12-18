@@ -125,6 +125,35 @@ cb_ctl REN && click $CX $CY; wait_for 1.0 "rename box"
 type_text "TWO"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "renamed"
 cb_read
 [[ -f "$PRESETS/TWO.uxp" && ! -f "$PRESETS/ONE.uxp" && "$CUR" == TWO && "$DROP" == TWO ]] && pass "REN: TWO.uxp (ONE gone), the dropdown names it" || fail "after REN: $(cb_s) | $(ls "$PRESETS" 2>&1 | tr '\n' ' ')"
+# -- the dropdown's list opens over the controls below (Rick 2026-12-17: "rigidly stuck
+#    inside it's little area" - it was cut to the bar's own two rows) --
+for n in A B C D E F; do cp "$PRESETS/TWO.uxp" "$PRESETS/Z$n.uxp"; done
+cb_ctl SAVE && click $CX $CY; wait_for 1.0 "name box"   # (a save lists the folder again)
+type_text "ZG"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "saved"
+sed -i.bak 's/^LEVEL=.*/LEVEL=99/' "$PRESETS/ZG.uxp"; rm -f "$PRESETS/ZG.uxp.bak"   # (its own value: the bar names the preset the values are)
+cb_read
+read -r _ _ _ PY _ PH <<< "$(cb_line 'LPPX PRESET')"; read -r _ _ _ GY _ GH <<< "$(cb_line 'LPPX GO')"
+cb_ctl PRESET && click $CX $CY; wait_for 0.5 "the list"; cb_read
+read -r _ _ LX LY LW LH <<< "$(cb_line 'LPPX LIST')"
+(( NP == 8 && ${LH:-0} >= 9 * 8 && ${LY:-0} + ${LH:-0} > GY + GH + 20 )) \
+    && pass "the PRESET list is open over the form: $LH px tall for 9 rows, past the bar's end at $(( GY + GH ))" \
+    || fail "the list: '$(cb_line 'LPPX LIST')' ($NP presets; the bar ends at $(( GY + GH )))"
+screenshot "code-layer-bar-list"
+if [[ -n "${LH:-}" ]]; then
+    M1=$MODE; R1=$RED
+    click $(( LX + 20 )) $(( LY + LH - LH / 18 )); wait_for 0.8 "the last row"; cb_read
+    [[ "$DROP" == ZG && -z "$(cb_line 'LPPX LIST')" && "$LEVEL" == 99 && "$MODE$RED" == "$M1$R1" ]] && pass "a click on the last row, over the form: ZG picked, the list closed, no control under it moved" || fail "the last row: $(cb_s) | $(cb_line 'LPPX LIST')"
+    cb_ctl PRESET && click $CX $CY; wait_for 0.5 "the list"; cb_read; O=$(cb_line 'LPPX LIST')
+    key Escape; wait_for 0.4 "Esc"; cb_read
+    [[ -n "$O" && -z "$(cb_line 'LPPX LIST')" && "$DROP" == ZG ]] && pass "Esc closes it, nothing picked" || fail "Esc: before '$O' after '$(cb_line 'LPPX LIST')' $(cb_s)"
+    cb_ctl PRESET && click $CX $CY; wait_for 0.5 "the list"; cb_read; O=$(cb_line 'LPPX LIST')
+    click "$CANVAS_CX" "$CANVAS_CY"; wait_for 0.5 "a press on the canvas"; cb_read
+    [[ -n "$O" && -z "$(cb_line 'LPPX LIST')" && "$DROP" == ZG ]] && pass "a press on the canvas closes it" || fail "canvas press: before '$O' after '$(cb_line 'LPPX LIST')' $(cb_s)"
+fi
+rm -f "$PRESETS"/Z?.uxp
+cb_ctl SAVE && click $CX $CY; wait_for 1.0 "name box"; type_text "TWO"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "replace?"; key Return; wait_for 1.0 "saved"
+cb_read; L0=$LEVEL
+[[ "$NP" == 1 && "$CUR" == TWO ]] || fail "back to TWO alone: $(cb_s)"
 # change LEVEL (the wheel on the form): no preset any more; the dropdown's wheel applies TWO again
 read -r _ _ SX SY SW SH <<< "$(cb_line 'LPPB LEVEL')"
 hover $(( SX + SW / 2 )) $(( SY + SH / 2 )); wait_for 0.3 "over LEVEL"
