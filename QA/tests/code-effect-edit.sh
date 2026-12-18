@@ -10,12 +10,11 @@
 #   - the dialog over a new document (layer 1 is a plain layer), EDIT clicked: the stub
 #     got the effect's full path (ASSETS/EFFECTS/<FOLDER>/<NAME>.draw.bas) - not ""
 #
-# [Linux / macOS] the stub is a shell script; skipped on Windows.
+# QA-OS: !windows   # the stub editor is a shell script
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 # QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Code effects: EDIT opens the effect's source ==="
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) skip "the stub editor is a shell script"; return 0 2>/dev/null || exit 0 ;; esac
 CEE_F="$DRAW_ROOT/QA/.dock-dump.txt.codefx"
 CEE_DIR="$(mktemp -d /tmp/draw-qa-cfxedit-XXXXXX)"
 mkdir -p "$CEE_DIR/data/DRAW"

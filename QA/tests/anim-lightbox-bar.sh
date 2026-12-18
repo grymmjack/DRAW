@@ -126,7 +126,10 @@ else
         # as Left (19200 / INKEY$ 0+"K") until then - a QB64-PE matter. Turn it on to check
         # DRAW's rule (typing takes the digit, no frame step), and off again after.
         [[ "$(uname)" == Darwin ]] && { key Num_Lock; wait_for 0.2 "Num Lock on (QB64-PE's own on macOS)"; }
+        # [Windows] the same with the system's Num Lock (often off on a laptop)
+        num_lock on; LT_NL=$QA_NUM_LOCK
         park_mouse; key KP_4; wait_for 0.3 "numpad 4 while typing"; lt_read
+        num_lock "$LT_NL"
         [[ "$(uname)" == Darwin ]] && { key Num_Lock; wait_for 0.2 "Num Lock off again"; }
         [[ "$A_CUR" == 7 && "$E_TEXT" == 4 ]] && pass "while typing, Num 4 types a 4 (no frame step)" || fail "Num 4 while typing: frame $A_CUR, text '$E_TEXT'"
         key BackSpace; wait_for 0.2 "BackSpace"; lt_read

@@ -13,6 +13,7 @@
 # three times from the command palette (three lines in the log - it really
 # ran), then DRAW must have no zombie children.
 #
+# QA-OS: !windows   # no zombie processes there
 # QA-TIMEOUT: 120
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_EDITORS=REAPTEST|/tmp/draw-qa-reap-editor.sh
 # =============================================================================
@@ -20,7 +21,6 @@
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== SHELL _DONTWAIT children are collected ==="
-[[ "${QA_OS:-Linux}" != Windows ]] || { skip "shell-children-reaped: Windows has no zombie processes"; return 0; }
 
 SR_DIR="/tmp/draw-qa-reap-$$"
 SR_ED=/tmp/draw-qa-reap-editor.sh; SR_LOG=/tmp/draw-qa-reap-editor.log

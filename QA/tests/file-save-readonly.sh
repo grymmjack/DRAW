@@ -18,11 +18,10 @@
 # refusal is genuinely about permissions. To prove that, a WRITABLE control save
 # runs first: it must land a file (which also guards against a regression of the
 # FD absolute-path fix), so the read-only "not created" is a real negative.
+# QA-OS: !windows   # chmod 555 does not make a folder read-only there (NTFS ignores the bits)
 # =============================================================================
 
 info "=== Save Into Read-Only Directory ==="
-# chmod 555 does not make a folder read-only on Windows (NTFS ignores the bits)
-[[ "${QA_OS:-Linux}" != Windows ]] || { skip "file-save-readonly: chmod cannot make a read-only folder on Windows"; return 0; }
 
 WR_DIR="$HOME/.cache/DRAW-qa-writable-$$"
 RO_DIR="$HOME/.cache/DRAW-qa-readonly-$$"

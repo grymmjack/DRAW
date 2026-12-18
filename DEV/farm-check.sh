@@ -141,6 +141,10 @@ do_qa() {
     do_build "$host" "$ref" || return 1
     line=$(host_line "$host"); IFS='|' read -r _ type dir comp <<< "$line"
     rdir="${dir}-fstest/QA/.farm-results"
+    # (its output kept: the remote side says "started" - a sync that failed must not
+    # read as a running suite, 2026-12-17. -f above: the QA clone is the runner's own,
+    # a test file copied there by hand blocked the checkout)
+    local log; log=$(mktemp)
     case "$host" in
       mac)
         rsync -a --exclude results/ --exclude .git/ "$HOME/git/qa-harness/" mac:git/qa-harness/ || return 1
@@ -158,7 +162,7 @@ set -u
 # qa-io.exe from its source when the harness brought a newer one (the copy above does not build it)
 [ /c/qa-runner/qa-harness/drivers/windows/qa-io.cs -nt /c/qa-runner/bin/qa-io.exe ] && bash /c/qa-runner/qa-harness/drivers/windows/setup.sh >/dev/null 2>&1
 cd /c/qa-runner/DRAW || exit 1
-git fetch -q origin && git checkout -q --detach "$ref" && git submodule update -q --init --recursive --force || { echo "sync failed"; exit 1; }
+git fetch -q origin && git checkout -q -f --detach "$ref" && git submodule update -q --init --recursive --force || { echo "sync failed"; exit 1; }
 cp "\$(cygpath -u '${dir}')-fstest/DRAW.exe" DRAW.exe || exit 1
 cd QA && { mv .farm-results/durations.tsv .durations.keep 2>/dev/null; rm -rf .farm-results && mkdir -p .farm-results && { mv .durations.keep .farm-results/durations.tsv 2>/dev/null; true; }; } && $(qa_tests "$re") && \
 /c/qa-runner/qa-harness/drivers/windows/qa-run env ${QA_FARM_ENV:-} QA_HARNESS=/c/qa-runner/qa-harness QA_RESULTS_DIR=$rdir ./draw-qa.sh --onscreen --rerun-passed \$T && echo started
@@ -173,7 +177,7 @@ REMOTE
 set -u
 [ /c/qa-runner/qa-harness/drivers/windows/qa-io.cs -nt /c/qa-runner/bin/qa-io.exe ] && bash /c/qa-runner/qa-harness/drivers/windows/setup.sh >/dev/null 2>&1
 cd /c/qa-runner/DRAW || exit 1
-git fetch -q origin && git checkout -q --detach "$ref" && git submodule update -q --init --recursive --force || { echo "sync failed"; exit 1; }
+git fetch -q origin && git checkout -q -f --detach "$ref" && git submodule update -q --init --recursive --force || { echo "sync failed"; exit 1; }
 cp "${dir/#\/mnt\/c//c}-fstest/DRAW.exe" DRAW.exe || exit 1
 cd QA && { mv .farm-results/durations.tsv .durations.keep 2>/dev/null; rm -rf .farm-results && mkdir -p .farm-results && { mv .durations.keep .farm-results/durations.tsv 2>/dev/null; true; }; } && $(qa_tests "$re") && \
 /c/qa-runner/qa-harness/drivers/windows/qa-run env ${QA_FARM_ENV:-} QA_HARNESS=/c/qa-runner/qa-harness QA_RESULTS_DIR=/c/qa-runner/DRAW/QA/.farm-results ./draw-qa.sh --onscreen --rerun-passed \$T && echo started
@@ -187,7 +191,13 @@ REMOTE
             { nohup env ${QA_FARM_ENV:-} QA_HARNESS=\$HOME/git/qa-harness QA_RESULTS_DIR=$rdir QA_XVFB_RES=3840x2160 setsid ./draw-qa.sh --rerun-passed \$T > .farm-results/runner.out 2>&1 < /dev/null & } && echo started" \
             2>&1 | grep -v 'already awake\|magic packet\|waiting for .* to boot'
         ;;
-    esac
+    esac > "$log" 2>&1   # (no pipe: the arms set rdir / probe)
+    cat "$log"
+    if ! grep -q '^started' "$log"; then
+        rm -f "$log"; record "$host" state=failed finished="$(date +%s)" msg="the QA suite did not start"
+        echo "$host: the QA suite did NOT start"; return 1
+    fi
+    rm -f "$log"
     record "$host" kind=qa state=qa-running results="$rdir" probe="$probe" qa_started="$(date +%s)" pattern="$re"
     echo "$host: QA suite started (results in $rdir) - watch it on ./DEV/qa-dash.sh"
 }

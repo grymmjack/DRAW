@@ -52,6 +52,12 @@ st_read() { # A_COUNT A_CUR A_PLAY, S_OPEN S_ON S_STARTS S_LAST S_LEN S_PK S_NAM
     read -r _ _ _ _ _ _ _ _ XRH XTW _ <<< "$(st_line ANIMXS)"
     XF=($(st_line ANIMXSF))
 }
+# ST_N ST_L: the sound's starts + last start, read with builtins only (a poll that
+# starts grep takes longer than the 0.3 s it has to look at under Git Bash)
+st_snd() {
+    local a b c d e f; ST_N=""; ST_L=""
+    while read -r a b c d e f; do [[ "$a" == ANIMSND ]] && { ST_N=$d; ST_L=$e; break; }; done 2>/dev/null < "$ST_DUMP"
+}
 st_s() { echo "frame ${A_CUR:-?}/${A_COUNT:-?} playing ${A_PLAY:-?}; sound open ${S_OPEN:-?} on ${S_ON:-?} starts ${S_STARTS:-?} last ${S_LAST:-?} ms len ${S_LEN:-?} ms peaks ${S_PK:-?} '${S_NAME:-}'; row '${SS_Y:-}'"; }
 st_key() { park_mouse; key "$1"; wait_for 0.5 "$1"; }
 st_palette() {
@@ -107,8 +113,8 @@ else
     st_key KP_4; st_key KP_4; st_read; ST_S0=$S_STARTS
     # the loop wraps to frame 1 0.3 s later, so catch the first start as it lands
     park_mouse; key KP_Enter; ST_PLAY_LAST=""
-    for _ in $(seq 1 40); do
-        read -r _ _ _ ST_N ST_L _ <<< "$(st_line ANIMSND)"
+    for (( ST_I = 0; ST_I < 40; ST_I++ )); do
+        st_snd
         [[ "${ST_N:-0}" -gt "$ST_S0" ]] && { ST_PLAY_LAST=$ST_L; break; }
         sleep 0.02
     done
