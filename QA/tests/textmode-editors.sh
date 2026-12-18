@@ -28,6 +28,13 @@ for n in one two; do
     chmod +x "$ED_DIR/$n.sh"
 done
 printf '#!/bin/sh\n{ for a in "$@"; do echo "ARG:$a"; done; echo "FOO:$QA_FOO"; echo "BAZ:$QA_BAZ"; } > "%s/args.log"\n' "$ED_DIR" > "$ED_DIR/args.sh"
+# ed_wait LOG N - until the log has N lines, 5 s at most: the editor is a program of its
+# own, DRAW has settled before it writes (a synced wait ended after 0.1 s on the Mac)
+ed_wait() {
+    local t
+    for ((t = 0; t < 50; t++)); do (( $(cat "$1" 2>/dev/null | wc -l) >= $2 )) && return 0; sleep 0.1; done
+    return 0
+}
 chmod +x "$ED_DIR/args.sh"
 ED_OLD_XDG_CACHE="${XDG_CACHE_HOME-__unset__}"
 export XDG_CACHE_HOME="$ED_DIR/cache"
@@ -75,7 +82,7 @@ ed_start() { # make a TEXTMODE layer, type HI (DRAW launched with $1 as the edit
 # 1 one editor: straight to it
 ed_start "ONE|$ED_DIR/one.sh"
 if tm_ctl 10; then pass "[EDITOR...] on the bar"; else fail "no [EDITOR...] (TMBC 10)"; fi
-click "$CX" "$CY"; wait_for 1.5 "opened in ONE"
+click "$CX" "$CY"; wait_for 1.5 "opened in ONE"; ed_wait "$ED_DIR/one.log" 1
 F=$(tail -1 "$ED_DIR/one.log" 2>/dev/null)
 [[ "$F" == */DRAW/TEXTMODE-EDIT/*.ans ]] && pass "one editor: started on the exported cache file ($F)" || fail "one editor: log [$F]"
 [[ -s "$F" ]] && grep -aq 'HI' "$F" && grep -aq 'SAUCE00' "$F" && pass "... the file holds the layer (HI) and a SAUCE record" || fail "exported file [$F] missing / no HI / no SAUCE"
@@ -86,7 +93,7 @@ ed_start "ONE|$ED_DIR/one.sh;TWO|$ED_DIR/two.sh"
 tm_ctl 10; rm -f "$DK_DUMP.modal"; click "$CX" "$CY"; wait_for 0.8 "the editors list"
 [[ "$(modal_kind)" == "tmeditors" ]] && modal_row 1 && modal_row 2 && pass "two editors: a click lists them" || fail "no editors list: $(head -3 "$DK_DUMP.modal" 2>/dev/null | tr '\n' ' ')"
 modal_row 1000 && fail "the click's list has ADD EDITOR... (only the right-click's should)"
-modal_row 2; [[ -n "$RX" ]] && click "$RX" "$RY"; wait_for 1.5 "opened in TWO"
+modal_row 2; [[ -n "$RX" ]] && click "$RX" "$RY"; wait_for 1.5 "opened in TWO"; ed_wait "$ED_DIR/two.log" 1
 [[ "$(tail -1 "$ED_DIR/two.log" 2>/dev/null)" == *.ans ]] && pass "... the picked editor (TWO) starts on the file" || fail "TWO not started: [$(cat "$ED_DIR/two.log" 2>/dev/null)]"
 screenshot "textmode-editors-opened"
 
@@ -98,7 +105,7 @@ modal_row 1; rm -f "$DK_DUMP.modal"; [[ -n "$RX" ]] && right_click "$RX" "$RY"; 
 [[ "$(modal_kind)" == "tmeditor" ]] && modal_row 1 && modal_row 2 && pass "a right-click on ONE: EDIT EDITOR... / DELETE" || fail "editor menu: $(head -5 "$DK_DUMP.modal" 2>/dev/null | tr '\n' ' ')"
 modal_row 2; [[ -n "$RX" ]] && click "$RX" "$RY"; wait_for 0.8 "DELETE"
 N1=$(wc -l < "$ED_DIR/one.log"); N2=$(wc -l < "$ED_DIR/two.log")
-tm_ctl 10; rm -f "$DK_DUMP.modal"; click "$CX" "$CY"; wait_for 1.5 "a click: TWO alone"
+tm_ctl 10; rm -f "$DK_DUMP.modal"; click "$CX" "$CY"; wait_for 1.5 "a click: TWO alone"; ed_wait "$ED_DIR/two.log" $((N2 + 1))
 [[ ! -s "$DK_DUMP.modal" && $(wc -l < "$ED_DIR/two.log") -gt $N2 && $(wc -l < "$ED_DIR/one.log") -eq $N1 ]] && pass "DELETE: ONE gone, a click goes straight to TWO" || fail "after DELETE: modal [$(modal_kind)] one $N1 -> $(wc -l < "$ED_DIR/one.log") two $N2 -> $(wc -l < "$ED_DIR/two.log")"
 assert_no_crash
 assert_window_exists
@@ -120,7 +127,7 @@ assert_no_crash
 rm -f "$ED_DIR/args.log"
 # (Settings' OK drops the run's pinned DISPLAY_SCALE - the window redraws bigger and the
 # dump's button boxes no longer map; the command palette runs [EDITOR...]'s action instead)
-st_cmd "open in external editor"; wait_for 1.0 "opened in ARGS"
+st_cmd "open in external editor"; wait_for 1.0 "opened in ARGS"; ed_wait "$ED_DIR/args.log" 3
 screenshot "textmode-editors-args-launched"
 AL="$(cat "$ED_DIR/args.log" 2>/dev/null)"
 A1=$(sed -n 1p <<< "$AL"); A2=$(sed -n 2p <<< "$AL"); A3=$(sed -n 3p <<< "$AL")
