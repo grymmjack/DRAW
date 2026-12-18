@@ -14,6 +14,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt COLOR_MIXER_VISIBLE=1 PEN_PANEL_VISIBLE=1 DOCK_CUSTOM=1 DOCK_LEFT_1=AUTO;layers DOCK_LEFT_2=AUTO;colormixer|pen DOCK_RIGHT_1=AUTO;toolbox|organizer|drawer DOCK_RIGHT_3=AUTO;advbar|editbar
 # QA-SYNC: on
+# QA-DISPLAY-SCALE: 2   (at 1 the docked Mixer is taller than the window - QB64-PE #789 - and the Pen panel's handle is off screen)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Dock: tabbed native windows go idle ==="
