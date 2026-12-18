@@ -59,7 +59,8 @@ TYPE DIALOG_CTX
                             ' it can't drag a control the dialog opened underneath it
     ' ---- Universal value input (Rick 2026-11-18: wheel +/-1, Shift +/-10, middle-click
     '      = reset, double-click on a slider = reset, on a value box = type it) ----
-    mb3raw       AS INTEGER ' middle button now (raw)
+    mb2raw       AS INTEGER ' right button now (raw; a press + release inside one frame counts as down)
+    mb3raw       AS INTEGER ' middle button now (raw, as mb2raw)
     omb3         AS INTEGER ' middle button last frame
     justMid      AS INTEGER ' middle button went down this frame
     dblClick     AS INTEGER ' this frame's justClicked is the second click of a double-click
