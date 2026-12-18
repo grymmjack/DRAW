@@ -15,3 +15,7 @@ next frame's drains start from those; `MOUSE_late_clear` after dialogs.
 **How to apply:** a new per-frame reader of `_MOUSEINPUT` starts from `MOUSE_LATE_WHEEL` / `_B1..3` and calls
 `MOUSE_late_clear`. To test it, send the notch right behind a move with no wait (an idle DRAW skips the second drain):
 QA wheel-every-notch.sh. `--developer` logging hid the race (22 of 22 passes). See also [[keys-two-queues-inkey-keyhit]].
+
+Dialogs have their own one drain (`DIALOG_poll_mouse`): it latched only button 1, so a right-click
+inside one frame was lost (0 of 12 taken, 2026-12-18, [Linux] measured, seen on [macOS]). Read `ctx.mb2raw` /
+`ctx.mb3raw` there, never `_MOUSEBUTTON(2)` / `(3)`. Test `dialog-quick-buttons.sh`.
