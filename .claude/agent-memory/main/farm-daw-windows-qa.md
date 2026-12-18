@@ -32,7 +32,8 @@ metadata:
   cut -> 16.9 pxdiff in qa-io + Linux key counts (qa-harness 02a3862). ~80% was process starts, ~20%
   fixed sleeps. aeadcc0 then removed the per-test bookkeeping processes (headers via mapfile,
   `printf %()T`, glob crash counts, `_v` no-subshell variants, `${x##*/}` for basename, cygpath ->
-  `_winpath_v`); not yet timed on Windows at the time of writing.
+  `_winpath_v`): daw 14.7 s a test, thinkpad 14.8 (unchanged from 14.75) - both hosts now level, Linux
+  12.75 for the same 4 tests. Left: fixed sleeps ~37%, qa-io round trips 25-29%.
 - **Hardware does not matter for QA speed:** with the same harness both hosts gained the same ~3x over
   the thinkpad's old times (thinkpad 3.01x, daw 2.82x), and on the same 4 bench tests the thinkpad
   (i9-10885H, 14.75 s a test) beat daw (i9-11900K / RTX 3070, 16.9). A test mostly waits on DRAW's own
