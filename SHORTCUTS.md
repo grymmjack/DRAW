@@ -1536,7 +1536,7 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `Left` | G+Left grid width - | central |
 | `Down` | G+Down grid height + | central |
 | `Up` | G+Up grid height - | central |
-| `Ctrl+Shift+?` | Match grid to brush size | central |
+| `Ctrl+Shift+/` | Match grid to brush size | central |
 | `F7` | F7 - Symmetry cycle | central |
 | `F8` | F8 - Fill Adjust toggle | central |
 | `'` | ' Toggle grid visibility | central |
