@@ -76,13 +76,15 @@ CONTRACTED="$SNAP_RESULT"
 assert_regions_differ "$EXPANDED" "$CONTRACTED" "M+- should contract marquee back"
 
 # -- M+Shift+= expand large (action 1412 — CFG.NUDGE_N px) --
+snap_region $(( CANVAS_CX - 50 )) $(( CANVAS_CY - 40 )) 100 80 "marquee-before-large"   # (the size of the one after)
+BEFORE_LARGE="$SNAP_RESULT"
 info "Chord M+Shift+= (expand large)"
 chord_shift m equal
 wait_for 0.4 "M+Shift+= fired"
 park_mouse
 snap_region $(( CANVAS_CX - 50 )) $(( CANVAS_CY - 40 )) 100 80 "marquee-expanded-large"
 EXPANDED_LARGE="$SNAP_RESULT"
-assert_regions_differ "$CONTRACTED" "$EXPANDED_LARGE" "M+Shift+= should expand marquee by NUDGE_N px"
+assert_regions_differ "$BEFORE_LARGE" "$EXPANDED_LARGE" "M+Shift+= should expand marquee by NUDGE_N px"
 
 # -- Cleanup --
 key ctrl+d

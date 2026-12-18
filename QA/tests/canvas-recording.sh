@@ -58,10 +58,11 @@ else
 
     # --- 3. the REC badge ---------------------------------------------------------------------
     (( C_BX2 > C_BX1 && C_BX1 > 0 )) && pass "the REC badge is on the status bar (x $C_BX1-$C_BX2)" || fail "no badge bounds: $C_BX1 $C_BX2"
-    snap_region "$C_BX1" "$C_BY1" $(( C_BX2 - C_BX1 + 1 )) $(( C_BY2 - C_BY1 + 1 )) "crec-badge-rec"; BADGE_REC="$SNAP_RESULT"
+    CR_BOX=("$C_BX1" "$C_BY1" $(( C_BX2 - C_BX1 + 1 )) $(( C_BY2 - C_BY1 + 1 )))   # (PAUSED is wider: the same box both times)
+    snap_region "${CR_BOX[@]}" "crec-badge-rec"; BADGE_REC="$SNAP_RESULT"
     cr_badge; cr_read
     (( C_PAU != 0 )) && pass "a click on the badge pauses" || fail "after the badge click: $(cr_s)"
-    snap_region "$C_BX1" "$C_BY1" $(( C_BX2 - C_BX1 + 1 )) $(( C_BY2 - C_BY1 + 1 )) "crec-badge-paused"
+    snap_region "${CR_BOX[@]}" "crec-badge-paused"
     assert_regions_differ "$BADGE_REC" "$SNAP_RESULT" "the badge shows it (REC PAUSED)"
     screenshot "canvas-recording-paused"
     dab 0; dab 15; cr_read

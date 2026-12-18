@@ -158,7 +158,7 @@ if cw_box PICK; then
     key End; wait_for 0.6 "End"
     t=0; while (( t < 30 )); do cw_idle 30; [[ "$(cw_val PICK)" == */pics/c-bars.png ]] && break; sleep 0.5; t=$(( t + 1 )); done
     P=$(cw_val PICK)
-    [[ "$P" == "$CW_DIR/doc/pics/c-bars.png" ]] && grep -q "PICK=$P" "$SEEN" && pass "BROWSER: End = $P (the layer ran with it)" || fail "BROWSER: PICK '$P' [seen: $(tail -1 "$SEEN" 2>/dev/null)]"
+    [[ "$P" == "$(native_path "$CW_DIR")/doc/pics/c-bars.png" ]] && grep -q "PICK=$P" "$SEEN" && pass "BROWSER: End = $P (the layer ran with it)" || fail "BROWSER: PICK '$P' [seen: $(tail -1 "$SEEN" 2>/dev/null)]"
     screenshot "code-layer-widgets-browser"
 else fail "PICK: no box"; fi
 
