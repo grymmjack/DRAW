@@ -40,8 +40,8 @@ snap_region $LX $LY 60 220 "left-back";  L2="$SNAP_RESULT"
 snap_region $RX $RY 60 220 "right-back"; R2="$SNAP_RESULT"
 screenshot "workspace-switched-default"
 assert_regions_same "$L0" "$L2" "back to Default: left side restored"
-# 5000: Annotate's [START] tool and red FG stay selected (3488 px; a bar in the wrong place: ~51000)
-assert_regions_same "$R0" "$R2" "back to Default: right side restored" 5000
+# (exact since 2026-12-18: the tool and FG from before Annotate come back too)
+assert_regions_same "$R0" "$R2" "back to Default: right side restored"
 
 if [[ -n "$DRAW_CFG" ]] && grep -q '^WORKSPACE=default' "$DRAW_CFG" \
    && grep -q '^LAYERS_PANEL_DOCK_EDGE=LEFT' "$DRAW_CFG" && grep -q '^TOOLBOX_DOCK_EDGE=RIGHT' "$DRAW_CFG"; then

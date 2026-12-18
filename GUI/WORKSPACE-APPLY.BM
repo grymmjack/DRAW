@@ -357,6 +357,7 @@ SUB WS_restore ()
     WS_ACTIVE = FALSE
     WS_REVEALED = FALSE
     WS_START_PENDING = FALSE
+    WS_BACK_PENDING = (LEN(WS_BACK_TOOL) > 0 _ORELSE WS_BACK_FG_ON <> 0) ' the tool + FG [START] replaced
     WS_ACTIVE_ID = WS_DEFAULT_ID$
     WS_ACTIVE_TITLE = "Default"
     _LOGINFO "WORKSPACE: restored the user's layout"
@@ -635,20 +636,57 @@ END FUNCTION
 
 
 ''
+' The workspace just left had replaced the tool and / or FG ([START]): put back
+' what was there, whatever was picked since - they were the workspace's. Not
+' under a TEXTMODE layer being edited (a text-art file opened: its own tool).
+SUB WS_start_back ()
+    DIM i AS INTEGER
+    IF WS_BACK_PENDING = 0 THEN EXIT SUB
+    WS_BACK_PENDING = FALSE
+    IF TM_edit_slot% = 0 THEN
+        IF LEN(WS_BACK_TOOL) THEN
+            IF NIO_tool_now$ <> WS_BACK_TOOL THEN NIO_tool_use WS_BACK_TOOL
+        END IF
+        IF WS_BACK_FG_ON THEN
+            PAINT_COLOR~& = WS_BACK_FG
+            PAL_FG_IS_TRANSPARENT% = WS_BACK_FG_T
+            ' its chip, or the first of that colour (the palette may be another one by now)
+            FOR i = 0 TO PAL_COLOR_COUNT - 1
+                IF PAL(i).value = WS_BACK_FG THEN PAL_FG_IDX% = i: EXIT FOR
+            NEXT i
+            IF WS_BACK_FG_IDX >= 0 _ANDALSO WS_BACK_FG_IDX < PAL_COLOR_COUNT THEN
+                IF PAL(WS_BACK_FG_IDX).value = WS_BACK_FG THEN PAL_FG_IDX% = WS_BACK_FG_IDX
+            END IF
+        END IF
+    END IF
+    WS_BACK_TOOL = "": WS_BACK_FG_ON = FALSE
+    WS_refresh
+END SUB
+
+
+''
 ' [START]: TOOL, FG, ZOOM (FIT or a percent; 100 = 1:1). Runs once, after a
 ' render has laid out the new chrome.
 SUB WS_apply_start ()
     DIM t AS STRING, act AS INTEGER, c AS _UNSIGNED LONG, z AS STRING, zf AS SINGLE, i AS INTEGER
+    WS_start_back ' (from one workspace to another: the user's own first, so that is what is noted here)
     WS_START_PENDING = FALSE
     IF WS_ACTIVE = 0 THEN EXIT SUB
 
     t = WS_get$("START.TOOL", "")
     IF LEN(t) THEN
         act = WS_tool_action%(t)
-        IF act THEN CMD_execute_action act ELSE _LOGWARN "WORKSPACE: [START] unknown TOOL " + t
+        IF act THEN
+            WS_BACK_TOOL = NIO_tool_now$
+            CMD_execute_action act
+        ELSE
+            _LOGWARN "WORKSPACE: [START] unknown TOOL " + t
+        END IF
     END IF
 
     IF WS_parse_color%(WS_get$("START.FG", ""), c) THEN
+        WS_BACK_FG_ON = TRUE: WS_BACK_FG = PAINT_COLOR~&
+        WS_BACK_FG_T = PAL_FG_IS_TRANSPARENT%: WS_BACK_FG_IDX = PAL_FG_IDX%
         PAINT_COLOR~& = c
         PAL_FG_IS_TRANSPARENT% = (_ALPHA32(c) = 0)
         FOR i = 0 TO PAL_COLOR_COUNT - 1
@@ -674,7 +712,8 @@ END SUB
 
 ''
 ' Per frame (after render): run a pending [START] once the command-line file
-' (if any) has loaded, so the zoom fits the real document.
+' (if any) has loaded, so the zoom fits the real document - or put back the tool
+' and FG of the workspace just left.
 SUB WS_tick ()
     WS_panels_tick
     ' a rescan moved the list: buttons hold workspace switches as list places - read
@@ -683,7 +722,10 @@ SUB WS_tick ()
         WS_ORDER_MOVED = FALSE
         WS_buttons_reapply
     END IF
-    IF WS_START_PENDING = 0 THEN EXIT SUB
+    IF WS_START_PENDING = 0 _ANDALSO WS_BACK_PENDING = 0 THEN EXIT SUB
+    ' (a workspace's HOTKEY= may hold Shift, and a tool's action reads it: R = filled)
+    IF _KEYDOWN(KEY_LSHIFT&) _ORELSE _KEYDOWN(KEY_RSHIFT&) THEN EXIT SUB
+    IF WS_START_PENDING = 0 THEN WS_start_back: EXIT SUB
     IF LEN(CMDLINE_PENDING_FILE$) THEN EXIT SUB
     WS_apply_start
 END SUB
