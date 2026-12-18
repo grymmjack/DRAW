@@ -15,5 +15,5 @@ Measured: 17 of 60 back-to-back compiles of small programs wrong, 0 of 60 with a
 
 **How to apply:** `CLAY_job_compile` waits for the next second when `qbx*.o` is that new
 (`$IF MAC`). A QA test or script that compiles twice in a row on the Mac: `sleep 1.1` first.
-8 compiles showed nothing once - sample 30. Issue draft: `PLANS/QB64PE-ISSUE-macos-stale-compile.md` (2026-12-18, not filed - Rick files it).
+8 compiles showed nothing once - sample 30. Reported 2026-12-18: QB64-PE #848 (https://github.com/QB64-Phoenix-Edition/QB64pe/issues/848); when it is fixed the wait can go.
 Related: [[mouse-late-drain-dropped-notches]]

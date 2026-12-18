@@ -1,5 +1,7 @@
 # macOS: compiling two programs back to back can produce the previous program (make 3.81 + incremental builds)
 
+_Filed 2026-12-18: https://github.com/QB64-Phoenix-Edition/QB64pe/issues/848_
+
 **Version:** main at a0d628515 (v4.8.0 development), since b35490541 (incremental compilation)
 **System:** macOS 26.6.2, arm64, Apple's `/usr/bin/make` (GNU Make 3.81)
 
