@@ -1,6 +1,6 @@
 ---
 name: farm-daw-windows-qa
-description: [Windows] daw is a second Windows QA host (via WSL); the QA monitor must be at 100% scaling (dpi.exe); elevated windows need an /RL HIGHEST task; daw runs tests at the thinkpad's speed
+description: [Windows] daw is a second Windows QA host (via WSL); the QA monitor must be at 100% scaling (dpi.exe); elevated windows need an /RL HIGHEST task; QA speed is Git Bash process overhead, not hardware (daw no faster than thinkpad)
 metadata:
   type: project
 ---
@@ -22,14 +22,27 @@ metadata:
   click from a one-off task `schtasks /Create ... /RU DAW\grymm /IT /RL HIGHEST`. UAC (consent.exe,
   secure desktop - captures fail with "The handle is invalid") cannot be clicked: ask Rick, then
   taskkill. qa-io `scale` keeps reporting the old system DPI until sign-out; nothing uses it.
-- **Why Windows QA was 2.5-3x slower than Linux (2026-12-17):** not the hardware - Git Bash starts
-  processes slowly (fork ~65 ms, qa-io.exe ~90 ms, magick ~85 ms, `sleep` ~45 ms) and the harness
-  started thousands a test. Fixed in qa-harness 02a3862: one `qa-io serve` coprocess for the run
-  (driver `_io`, ID-tagged replies), region capture / pxdiff / sync / winclient inside qa-io, frame-
-  counted key + click holds (`syncfile`), `sleep` = `read -t` on a FIFO, core without `$(...)` in hot
-  paths, DRAW adapter config in one bash pass. 4 bench tests 41.6 -> 16.9 s a test (Linux ~12.5).
+- **Why Windows QA was 2.5-3x slower than Linux (2026-12-17): Git Bash process overhead, not the
+  hardware.** Windows has no fork(): MSYS2 fakes it by starting a new Windows process and copying the
+  shell's memory into it, so even a `$(...)` costs a full process start (fork ~65 ms, qa-io.exe ~90 ms,
+  magick ~85 ms, `sleep` ~45 ms; Defender also scans each start). Linux forks in < 1 ms, so the same
+  harness never showed it there. DAW stages on 4 bench tests, s a test: 41.6 start -> 21.8 one
+  `qa-io serve` coprocess for the run (driver `_io`, ID-tagged replies) -> 19.9 `sleep` = `read -t` on
+  a FIFO + cheap front check -> 18.8 key holds counted in DRAW frames (`syncfile`) -> 18.5 launch sleeps
+  cut -> 16.9 pxdiff in qa-io + Linux key counts (qa-harness 02a3862). ~80% was process starts, ~20%
+  fixed sleeps. aeadcc0 then removed the per-test bookkeeping processes (headers via mapfile,
+  `printf %()T`, glob crash counts, `_v` no-subshell variants, `${x##*/}` for basename, cygpath ->
+  `_winpath_v`); not yet timed on Windows at the time of writing.
+- **Hardware does not matter for QA speed:** with the same harness both hosts gained the same ~3x over
+  the thinkpad's old times (thinkpad 3.01x, daw 2.82x), and on the same 4 bench tests the thinkpad
+  (i9-10885H, 14.75 s a test) beat daw (i9-11900K / RTX 3070, 16.9). A test mostly waits on DRAW's own
+  frames (30-60 fps) and the screen settling; a faster CPU / GPU does not change that. What is left
+  vs Linux (12.75 s) is real waiting (DRAW frames, a DWM compositor frame before a capture, key holds).
+  So spread suites across hosts for throughput; do not expect a faster box to run a test faster.
   Measure with `QA_PROFILE=1` + `bin/qa-profile` and `QA_IO_TIMES=C:/...tsv` (per qa-io command).
-  Next: per-test fixed costs (~1.2 s: _write_status date, crash-log ls|wc, pgrep, uname, cygpath).
+- The new parse check (test defined as a function body, no `bash -n`) is stricter: a heredoc that
+  runs to end of file fails. It found `gui-colormixer-more.sh` reading with `<< "$(grep)"` (not `<<<`)
+  - the rest of the test was heredoc text, so it had passed with none of its MORE checks run.
 - Defender (Tamper Protection on) cannot be switched off by script; excluding C:\qa-runner changed
   nothing measurable. Excluded anyway (Rick asked to turn Defender off: by hand only).
 
