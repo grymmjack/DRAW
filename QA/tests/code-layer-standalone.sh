@@ -26,7 +26,7 @@ if [[ -z "$QB" ]]; then
 fi
 
 # the sample and its includes; the UX library's path made absolute (the sample's is relative)
-UXP="$DRAW_ROOT/includes/QB64_GJ_LIB/UX"
+UXP="$(native_path "$DRAW_ROOT")/includes/QB64_GJ_LIB/UX"   # (written into the program: [Windows] C:/..., not /c/...)
 # (the sample ships with $Let STANDALONE = 0 - no library needed in DRAW; e4a56561):
 # on, it opens its own window with its form when run by hand - what this test is for
 sed -e "s|'\$INCLUDE:'../../includes/QB64_GJ_LIB/UX/|'\$INCLUDE:'$UXP/|" -e 's/^\$Let STANDALONE = 0/$Let STANDALONE = 1/' \
@@ -89,7 +89,7 @@ if "$QB" -w -x -m "$SA_DIR/doc/MOIRE.draw.bas" -o "$SA_DIR/doc/MOIRE.draw.run" >
     S=$(png_size "$SA_DIR/out.png")
     [[ "$S" == "160 x 100" ]] && pass "run with an output file: that PNG, 160 x 100, no window" || fail "out.png: '$S' [$(tail -2 "$SA_DIR/run2.txt" | tr '\n' ' ')]"
 else
-    fail "MOIRE.draw.bas does not build: $(grep -iE 'error' "$SA_DIR/build.txt" | head -3 | tr '\n' ' ')"
+    fail "MOIRE.draw.bas does not build: $( { grep -iE 'error' "$SA_DIR/build.txt" || tail -4 "$SA_DIR/build.txt"; } | head -4 | tr '\r\n' '  ')"
 fi
 
 if [[ "$SA_OLD_XDG_DATA" == __unset__ ]]; then unset XDG_DATA_HOME; else export XDG_DATA_HOME="$SA_OLD_XDG_DATA"; fi
