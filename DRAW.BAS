@@ -1222,7 +1222,7 @@ SUB MAIN_shutdown ()
 
     BROWSER_cleanup
 
-    _MOUSESHOW
+    _MOUSESHOW "DEFAULT"
     SCREEN 0
     CLS
 
@@ -1323,7 +1323,7 @@ SUB MAIN_shutdown ()
     ' =====================================================================
     ' FREE CURSOR IMAGES + LAYER PANEL ICONS
     ' =====================================================================
-    _MOUSESHOW              ' Ensure using default system cursor before freeing cursors
+    _MOUSESHOW "DEFAULT"    ' Ensure using default system cursor before freeing cursors
     CURSOR_cleanup
     LAYER_PANEL_cleanup_icons
 
