@@ -4,6 +4,7 @@
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
 '$DRAW:LAYER
 '$DRAW:SIZE 320 200
+'$DRAW:REFRESH EVERY 2
 $CONSOLE:ONLY
 DIM OUTPUT$, DO_CW&, DO_CH&, OUTPUT_IMAGE&
 OUTPUT$ = COMMAND$(1): IF OUTPUT$ = "" THEN OUTPUT$ = "OUTPUT.PNG"
@@ -14,7 +15,7 @@ _DEST OUTPUT_IMAGE&
 CLS , _RGBA32(0, 0, 0, 0)
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
 
-CONST SEED = 1987
+CONST SEED = 1984
 DIM x AS LONG, y AS LONG, f AS SINGLE, i AS INTEGER, rng AS INTEGER
 DIM sx AS LONG, sy AS LONG, sr AS LONG, band AS LONG
 DIM h(0 TO DO_CW&) AS SINGLE, hy AS SINGLE, amp AS SINGLE, ph AS SINGLE

@@ -10,50 +10,50 @@
 '$UX:INPUT BANDS RANGE 1 6 1 1 "BANDS"
 '$UX:INPUT COLORS SELECT RAINBOW|FIRE|ICE|MONO RAINBOW "COLORS"
 $Console:Only
-Dim OUTPUT$, DO_CW&, DO_CH&, OUTPUT_IMAGE&
-OUTPUT$ = Command$(1): If OUTPUT$ = "" Then OUTPUT$ = "OUTPUT.PNG"
-DO_CW& = Val(Command$(2)): If DO_CW& < 1 Then DO_CW& = 320
-DO_CH& = Val(Command$(3)): If DO_CH& < 1 Then DO_CH& = 200
-OUTPUT_IMAGE& = _NewImage(DO_CW&, DO_CH&, 32)
-_Dest OUTPUT_IMAGE&
-Cls , _RGBA32(0, 0, 0, 0)
+DIM OUTPUT$, DO_CW&, DO_CH&, OUTPUT_IMAGE&
+OUTPUT$ = COMMAND$(1) : IF OUTPUT$ = "" Then OUTPUT$ = "OUTPUT.PNG"
+DO_CW& = VAL(COMMAND$(2)) : IF DO_CW& < 1 THEN DO_CW& = 320
+DO_CH& = VAL(COMMAND$(3)) : IF DO_CH& < 1 THEN DO_CH& = 200
+OUTPUT_IMAGE& = _NEWIMAGE(DO_CW&, DO_CH&, 32)
+_DEST OUTPUT_IMAGE&
+CLS, _RGBA32(0, 0, 0, 0)
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
 
-Dim x As Long, y As Long, v As Single, t As Single, cx As Single, cy As Single
-Dim sc As Single, r As Integer, g As Integer, b As Integer, k As Single
-Dim speed As Single, waves As Single, bands As Single, pal$
+DIM x AS Long, y AS Long, v AS Single, t AS Single, cx AS Single, cy AS SINGLE
+DIM sc AS Single, r AS Integer, g AS Integer, b AS Integer, k AS SINGLE
+DIM speed AS Single, waves AS Single, bands AS Single, pal$
 ' the form's values (LAYER PROPERTIES): DRAW_<NAME>; run by hand, the defaults
-speed = 1: If Len(Environ$("DRAW_SPEED")) Then speed = Val(Environ$("DRAW_SPEED"))
-waves = 100: If Len(Environ$("DRAW_WAVES")) Then waves = Val(Environ$("DRAW_WAVES"))
-If waves < 1 Then waves = 1
-bands = 1: If Len(Environ$("DRAW_BANDS")) Then bands = Val(Environ$("DRAW_BANDS"))
-pal$ = UCase$(Environ$("DRAW_COLORS")): If pal$ = "" Then pal$ = "RAINBOW"
+speed = 1 : IF LEN(ENVIRON$("DRAW_SPEED")) Then speed = Val(Environ$("DRAW_SPEED"))
+waves = 100 : IF LEN(ENVIRON$("DRAW_WAVES")) Then waves = Val(Environ$("DRAW_WAVES"))
+IF waves < 1 THEN waves = 1
+bands = 1 : IF LEN(ENVIRON$("DRAW_BANDS")) Then bands = Val(Environ$("DRAW_BANDS"))
+pal$ = UCASE$(ENVIRON$("DRAW_COLORS")): If pal$ = "" Then pal$ = "RAINBOW"
 
-t = Timer / 2 * speed
-cx = DO_CW& / 2: cy = DO_CH& / 2
-sc = 320 / DO_CW& ' (the same waves on any canvas size)
-If DO_CH& * 1.6 < DO_CW& Then sc = 200 / DO_CH&
+t = TIMER / 2 * speed
+cx = DO_CW& / 2 : cy = DO_CH& / 2
+sc = 320 / DO_CW& '(the same waves ON ANY canvas size)
+IF DO_CH& * 1.6 < DO_CW& THEN sc = 200 / DO_CH&
 sc = sc * 100 / waves
-For y = 0 To DO_CH& - 1
-    For x = 0 To DO_CW& - 1
-        v = Sin(x * sc / 16 + t) + Sin(y * sc / 11 - t * .7) + Sin((x + y) * sc / 23 + t * 1.3)
-        v = v + Sin(Sqr((x - cx) ^ 2 + (y - cy) ^ 2) * sc / 9 - t)
+FOR y = 0 TO DO_CH&-1
+    FOR x = 0 TO DO_CW&-1
+        v = SIN(x * sc / 16 + t) + SIN(y * sc / 11 - t *.7) + SIN((x + y) * sc / 23 + t * 1.3)
+        v = v + SIN(SQR((x - cx) ^ 2 + (y - cy) ^ 2) * sc / 9 - t)
         v = v * 3.14159 * bands
-        k = (Sin(v) + 1) / 2
-        Select Case pal$
-            Case "FIRE": r = 255 * Sqr(k): g = 255 * k ^ 1.6: b = 255 * k ^ 5
-            Case "ICE": r = 255 * k ^ 3: g = 255 * k ^ 1.4: b = 255 * Sqr(k)
-            Case "MONO": r = 255 * k: g = r: b = r
-            Case Else
-                r = 128 + 127 * Sin(v)
-                g = 128 + 127 * Sin(v + 2.094)
-                b = 128 + 127 * Sin(v + 4.188)
-        End Select
-        PSet (x, y), _RGB32(r, g, b)
-    Next x
-Next y
+        k = (SIN(v) + 1) / 2
+        SELECT CASE pal$
+            CASE "FIRE": r = 255 * Sqr(k): g = 255 * k ^ 1.6: b = 255 * k ^ 5
+            CASE "ICE": r = 255 * k ^ 3: g = 255 * k ^ 1.4: b = 255 * Sqr(k)
+            CASE "MONO": r = 255 * k: g = r: b = r
+            CASE ELSE
+                r = 128 + 127 * SIN(v)
+                g = 128 + 127 * SIN(v + 2.094)
+                b = 128 + 127 * SIN(v + 4.188)
+        END SELECT
+        PSET (x, y), _RGB32(r, g, b)
+    NEXT x
+NEXT y
 
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
-_SaveImage OUTPUT$, OUTPUT_IMAGE&, "PNG"
-System 0
+_SAVEIMAGE OUTPUT$, OUTPUT_IMAGE&, "PNG"
+SYSTEM 0
 '''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''''
