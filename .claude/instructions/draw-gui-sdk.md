@@ -26,6 +26,60 @@ MinGW. The library's own tests: `includes/QB64_GJ_LIB/UX/TEST/run.sh [NAME...]` 
 headless `$CONSOLE:ONLY` programs, exit code = failures; run them after any library
 change (they pass on Linux, macOS and Windows).
 
+## The library by itself (2026-12-20)
+
+`UX` is meant to be used without DRAW; keep it that way (`DEV/ux-purity-check.sh`, run by make).
+
+- **Examples**: `UX/SAMPLES/CONTROLS/` has one page + one program per control, listed in
+  `index.txt`; `all-controls.html` is made from them. `UX/UX-SANDBOX.BAS` = all of them in one
+  program, `UX/UX-EXAMPLE.BAS` = a small real tool. Docs: `UX/README.md`, `UX/docs/CONTROLS.md`
+  (every control), `docs/SUPPORT.md` (what HTML / CSS works), `docs/SOURCE-FORMS.md`.
+- **A new or changed control**: its page + program + `index.txt` line + `CONTROLS.md` section,
+  then `UX_TEST_UPDATE=1 TEST/run.sh UX-CONTROLS` (writes `docs/controls/*.png` and
+  `all-controls.html`) - look at the pictures. `TEST/samples.sh` builds and starts every
+  sample (Linux: under Xvfb).
+- **The unified include** (`_GJ_LIB.BI` / `.BM`) brings UX in only with `$LET GJ_LIB_UX = TRUE`
+  before it (no comment on a `$LET` line - "Invalid value"); `GJ_LIB_UX_OWN_HOST = TRUE` leaves
+  out `UX-HOST-DEFAULT.BM`. DRAW includes the UX files directly, not through it. Theme pictures:
+  `UX/docs/themes.png` + `docs/themes/<theme>.png` (the sandbox's `UX_SANDBOX_SHOT=file` + `UX_THEME`,
+  under Xvfb; never a page that shows a home path, e.g. BROWSER).
+- **Windows builds without Git Bash**: `native\build.bat C:\path\to\qb64pe` (`windows.mk`);
+  DRAW's make and CI keep using `build.sh`.
+- **CSS RmlUi would draw wrong or drop silently** (box-shadow, filter, gradients, masks) is
+  taken out and reported by the converter (`ux_color.cpp: css_not_drawn`); color names and
+  `rgb()` / `rgba()` are rewritten there too (RmlUi reads alpha as 0..255).
+- **No attribute may start with `data-for-` / `data-if` / ...** for our own use: RmlUi takes it
+  for a data binding (a dialog named like a value lost its backdrop).
+- **The scale** (`UX_set_scale`, 2026-12-20): the converter writes every CSS `px` as RmlUi's `dp`
+  (`css_px_to_dp`) and each context's dp ratio is the scale; built-in QB64 fonts are drawn k times
+  larger in `UX_font_add`, faces are dropped on a change. C++ that sets a length from the form's
+  own numbers multiplies by `ui_scale` (window x= / y=, tooltip offset, thumbs); from the mouse
+  or boxes it stays px. DRAW scales its whole window, so `GUI/UX-DRAW.BI` calls `UX_set_scale 1`
+  (a `UX_SCALE` in the environment would grow forms twice).
+- **Themes** (`UX_theme%`, 2026-12-20): `UX/THEMES/*.css` are `--ux-*` sets, `UX_let` each one
+  (comments stripped first), then `UX_restyle` reloads every open form from its stored
+  src / dir / isText, draws it once (an on-mouseover= under a still mouse runs then) and puts its
+  values back. They only reach a form through the default `UX_host_var$`; DRAW's answers from its
+  own theme, and `GUI/UX-DRAW.BI` sets `UX_THEME_SET = -1` so a `UX_THEME` in the environment is
+  never even loaded. Mouse statements: `on-mouseover=` / `-out` / `-down` / `-up` / `-dblclick` /
+  `-focus` / `-blur` are RmlUi `data-event-*`; the `hover` attribute (`data-hover`) gives
+  `UX_EV_HOVER` ENTER / LEAVE from `ux_events_hover`. Tests `UX-STATES`, page `states.html`.
+- **Drawing only what changed** (2026-12-20): `uxr_form_render` turns the recorded command list
+  into items (`Render::items`: a key = geometry + texture **content** hashes + offset + scissor +
+  transform + mask state, and a pixel box). RmlUi rebuilds untouched text with new handles, so
+  keying on handles made the whole window dirty. Items that differ from the last frame give boxes
+  (`changed_boxes`, merged to <= 8), each cleared + rasterised + converted on its own; geometry
+  outside the box is skipped. A CANVAS repainted in place marks its texture (`texDirty`), no
+  longer forcing a whole frame. A dst other than the last one gets a whole copy. Boxes add up in
+  `pending` until `UX_put_changed%` puts them (`UX_dirty_box&`, `UX_dirty&`); a forced render
+  (`force` = -1) adds the whole form - `TEST/UX-DIRTY` clears it after its reference draw.
+  Sandbox at 2x: idle 59% -> 8% CPU, a hover 30-90 ms -> 1-4 ms. DRAW still `_PUTIMAGE`s the whole
+  form each frame (it repaints its screen), but gets the raster savings. Never draw on a form's
+  image: only the changed boxes are repainted.
+- [Windows] RmlUi keeps a drive as `C|/...` in its addresses; `doc_url` (`ux_rml.cpp`) makes
+  that, else every relative `<img>` of a form on a drive is missing (shipped broken until
+  2026-12-20: the tests did not look at the log - UX-CONTROLS does now).
+
 ## The host contract (why `UX_host_*` exist)
 
 C++ cannot call BASIC. A form load is first a dry run (`uxr_form_prepare`) that records

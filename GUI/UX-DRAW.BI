@@ -26,3 +26,7 @@ TYPE UXD_OBJ
     themeGen AS LONG   ' counts theme changes: an owner whose form was made at another reloads it
 END TYPE
 DIM SHARED UXD AS UXD_OBJ
+' DRAW scales its whole window (UI_SCALE), forms with it: they stay at 1, whatever UX_SCALE
+' the environment has. Their colours are DRAW's theme (UX_host_var$), never a UX_THEME one.
+UX_set_scale 1
+UX_THEME_SET = -1
