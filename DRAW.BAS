@@ -44,6 +44,11 @@ $IF MAC THEN
         SUB DRAW_global_cursor (BYVAL px AS _OFFSET, BYVAL py AS _OFFSET)
         FUNCTION DRAW_backing_scale#
     END DECLARE
+    ' Keep the tool's cursor while the mouse moves (LOOP_start): macOS 26 puts the
+    ' arrow back on every move inside a QB64-PE window (native/mac_cursor.h)
+    DECLARE LIBRARY "native/mac_cursor"
+        FUNCTION gj_mac_cursor_keep& (BYVAL win AS _OFFSET)
+    END DECLARE
 $END IF
 
 ' SCREEN_init (from SCREEN.BI, above) has created the window by now, so from
@@ -122,6 +127,14 @@ DIM splashArgI AS INTEGER, splashSkip AS INTEGER
 FOR splashArgI = 1 TO _COMMANDCOUNT
     IF LCASE$(_TRIM$(COMMAND$(splashArgI))) = "--capture" THEN splashSkip = -1
 NEXT splashArgI
+' No splash for batch work (--export, --cycle, actions ... exit when done), nor with
+' DRAW_NO_SPLASH=1 / DRAW_HEADLESS set: QA sets DRAW_NO_SPLASH for every DRAW a test
+' starts itself - those runs use a scratch config, splash on, and on the mac and
+' Windows (real desktops) it showed over the screen (2026-12-16).
+IF BATCH_pending% _ORELSE ENVIRON$("DRAW_NO_SPLASH") = "1" _ORELSE LEN(ENVIRON$("DRAW_HEADLESS")) > 0 THEN splashSkip = -1
+' A crash in a QA / headless run ends DRAW with a backtrace on stderr instead of the OS
+' crash box, which stayed over the next run's canvas on the Mac (native/crash_exit.h)
+IF ENVIRON$("DRAW_CRASH_EXIT") = "1" _ORELSE LEN(ENVIRON$("DRAW_HEADLESS")) > 0 THEN gj_crash_exit_install
 IF CFG.SPLASH_ENABLED% AND NOT splashSkip THEN splashImg& = _LOADIMAGE("ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/splash.png", 32)
 IF splashImg& < -1 THEN
     splashBg~& = THEME.SPLASH_BG_COLOR~&
@@ -609,6 +622,9 @@ DO
     IF k& > 0 THEN
         IF ANIM_numpad_code%(k&, 1) THEN k& = 0
     END IF
+    IF k& <> 0 THEN
+        IF LPP_key%(k&) THEN k& = 0 ' a text field of the Layer Properties form is edited: it takes the keys (GUI/LAYER-PROPS)
+    END IF
     LAST_KEYHIT_RAW& = k&
     IF k& <> 0 THEN INPUT_keyhit_note k& ' (a tap inside one slow frame: INPUT/INPUT.BM, R4-110; one event - the drains sync the modifiers)
     
@@ -677,6 +693,7 @@ DO
     PERF_start PERF_MOUSE_INPUT
     ANIM_LB_view_push ' lightbox: the handler sees the view of the pane under the pointer (2.2)
     MOUSE_input_handler
+    LPP_frame ' the Layer Properties form: the mouse, what it draws, its changes to the code layer (GUI/LAYER-PROPS)
     AB_tick ' AnimBrush: the click step moves on at a release; the brush shows the next cel (TOOLS/ANIM-BRUSH)
     ANIM_LB_view_pop
     PALETTE_OPS_tick
@@ -946,6 +963,18 @@ DO
     IDLE_PREV_MOUSE_X% = MOUSE.RAW_X%
     IDLE_PREV_MOUSE_Y% = MOUSE.RAW_Y%
     PERF_stop PERF_IDLE_DETECT
+    ' QA only (QA_SYNC=): was this pass settled? (CORE/QA-SYNC) Input, or a delay
+    ' still counting toward a change (a tooltip / help card / preview tooltip to
+    ' show, a resize snap, a dropped file not handled yet) = not settled.
+    IF LEN(QASYNC_PATH) THEN
+        QASYNC_note k& <> 0 _ORELSE mouseMoved% _ORELSE modifiersChanged% _ORELSE MOUSE.SW% <> 0 _ORELSE _
+            MOUSE.B1% _ORELSE MOUSE.B2% _ORELSE MOUSE.B3% _ORELSE MOUSE.OLD_B1% _ORELSE MOUSE.OLD_B2% _ORELSE _
+            resizePending% _ORELSE (TOOLTIP.HOVER_BTN_IDX% >= 0 _ANDALSO (TOOLTIP.ACTIVE% = 0 _ORELSE TOOLTIP.NEEDS_REDRAW% <> 0)) _ORELSE _
+            (HCARD.WANT% <> HCARD_NONE _ANDALSO HCARD.SHOWN% = HCARD_NONE) _ORELSE _
+            (PREVIEW.floatTooltipHoverStart# > 0 _ANDALSO PREVIEW.floatTooltipActive% = 0) _ORELSE _
+            DROP_QA_WAITING <> 0 _ORELSE LEN(DROP_PENDING_FILE) > 0 _ORELSE _
+            (CFG.CANVAS_RECORDING% <> 0 _ANDALSO CREC.pending <> 0 _ANDALSO CREC.paused = 0) ' a canvas-recording frame waits CREC_SETTLE (TOOLS/CANVAS-REC CREC_tick)
+    END IF
     
     ' Render FIRST, then limit — this minimizes latency between
     ' reading mouse input and displaying the result on screen.
@@ -953,20 +982,9 @@ DO
     
     ' Late mouse drain: re-read cursor position just before render to pick
     ' up any movement that arrived during keyboard/idle-detection processing.
-    ' Only updates RAW_X/Y (screen coords for cursor drawing) — button/wheel
-    ' state was already processed by MOUSE_input_handler above.
-    IF NOT FRAME_IDLE% THEN
-        DIM lateDrained AS INTEGER
-        lateDrained% = FALSE
-        DO WHILE _MOUSEINPUT
-            lateDrained% = TRUE
-            MOUSE_smp_add _MOUSEX, _MOUSEY ' (next frame's stroke samples)
-        LOOP
-        IF lateDrained% THEN
-            MOUSE.RAW_X% = _MOUSEX \ SCRN.displayScale%
-            MOUSE.RAW_Y% = _MOUSEY \ SCRN.displayScale%
-        END IF
-    END IF
+    ' Updates RAW_X/Y (screen coords for cursor drawing); a wheel notch or a click in
+    ' it waits for the next frame's MOUSE_input_handler.
+    IF NOT FRAME_IDLE% THEN MOUSE_late_drain
     
     ' Skip full render when idle — previous frame remains on display
     IF NOT FRAME_IDLE% THEN
@@ -1094,6 +1112,10 @@ FatalError:
 ' Runs at the start of the loop before any other code
 ' 
 SUB LOOP_start ()
+    $IF MAC THEN
+        STATIC lsCursorKept AS LONG ' (asked again until the window is there)
+        IF lsCursorKept& = 0 THEN lsCursorKept& = gj_mac_cursor_keep&(_WINDOWHANDLE)
+    $END IF
     PAINT_aam_end ' (last frame's soft-stamp coverage)
     ' A modal dialog (About, message boxes, pickers, file dialogs...) runs its
     ' own loop and sets its own OS cursor, so the main loop stalls while it is
@@ -1138,6 +1160,7 @@ END SUB
 SUB LOOP_end ()
     STATIC reapAt AS DOUBLE
     DOCK_dump_refresh ' QA only (DOCK_DUMP=): state lines for hovers / tooltips
+    QASYNC_frame_end  ' QA only (QA_SYNC=): the frame-sync record
     ' [Linux / macOS] each SHELL _DONTWAIT (an external editor, xdg-open ...) leaves a
     ' <defunct> child QB64-PE never waits for: collect the ended ones (native/proc_alive.h)
     IF TIMER < reapAt _ORELSE TIMER - reapAt >= 1 THEN
@@ -1208,7 +1231,7 @@ SUB MAIN_shutdown ()
 
     BROWSER_cleanup
 
-    _MOUSESHOW
+    _MOUSESHOW "DEFAULT"
     SCREEN 0
     CLS
 
@@ -1309,7 +1332,7 @@ SUB MAIN_shutdown ()
     ' =====================================================================
     ' FREE CURSOR IMAGES + LAYER PANEL ICONS
     ' =====================================================================
-    _MOUSESHOW              ' Ensure using default system cursor before freeing cursors
+    _MOUSESHOW "DEFAULT"    ' Ensure using default system cursor before freeing cursors
     CURSOR_cleanup
     LAYER_PANEL_cleanup_icons
 

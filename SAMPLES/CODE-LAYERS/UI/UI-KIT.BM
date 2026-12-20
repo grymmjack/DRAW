@@ -1,0 +1,1003 @@
+'' UI-KIT.BM - widgets drawn by code: the shapes, the LOOKs, text, icons. See UI-KIT.BI.
+''
+'' The parts, from the bottom up:
+''   colours   UI_hex~& UI_mix~& UI_lit~& UI_alpha~& UI_lum! UI_on~& UI_grey~&
+''   shapes    UI_box (a rounded box, a gradient top to bottom) UI_ring (its outline)
+''             UI_soft (blurred: shadow, glow) UI_seg (a line, round ends) UI_disc
+''             UI_circ UI_arc UI_poly UI_rect (hard) - all in work-picture pixels
+''   text      UI_textw! UI_texth! UI_text UI_textin (aligned in a box) UI_fit$
+''   look      UI_face~& UI_ink~& UI_surface (a widget's body in the LOOK and a STATE)
+''             UI_label (its text) UI_shadow UI_bevel UI_focus
+''   icons     UI_icon name$, x, y, size, colour - 49 of them, lines and shapes
+''   frame     UI_begin UI_end UI_place UI_split%
+
+'' ---------------------------------------------------------------------------------
+'' the frame
+'' ---------------------------------------------------------------------------------
+
+'' Reads the STYLE values every UI sample has, makes the work picture (the layer / ZOOM)
+'' and draws on it from here on.
+SUB UI_begin (outImg&)
+    DIM ff$, fs%, fl$
+    UI.look = UCASE$(DRAW_IN$("LOOK", "ROUNDED"))
+    UI.state = UCASE$(DRAW_IN$("STATE", "NORMAL"))
+    UI.zoom = UI_clampi%(DRAW_NUM#("ZOOM", 1), 1, 8)
+    UI.aa = (RTRIM$(UI.look) <> "PIXEL")
+    UI.radius = UI_clamp!(DRAW_NUM#("RADIUS", 6), 0, 40)
+    UI.corners = 15
+    UI.borderW = UI_clamp!(DRAW_NUM#("BORDER", 1), 0, 6)
+    UI.face = UI_hex~&(DRAW_IN$("FACE", "#3A4150"), 255)
+    UI.text = UI_hex~&(DRAW_IN$("INK", "#F0F2F5"), 255)
+    UI.accent = UI_hex~&(DRAW_IN$("ACCENT", "#4A9EFF"), 255)
+    UI.edge = UI_hex~&(DRAW_IN$("EDGE", "#1C2028"), 255)
+    UI.back = UI_hex~&(DRAW_IN$("BACK", "#202020"), UI_clampi%(DRAW_NUM#("BACKA", 0), 0, 255))
+    UI.shadow = (DRAW_NUM#("SHADOW", -1) <> 0)
+    UI.shX = DRAW_NUM#("SHX", 0)
+    UI.shY = DRAW_NUM#("SHY", 3)
+    UI.shSoft = UI_clamp!(DRAW_NUM#("SHSOFT", 4), 0, 30)
+    UI.shA = UI_clampi%(DRAW_NUM#("SHA", 110), 0, 255)
+    UI.anchor = UCASE$(DRAW_IN$("ANCHOR", "CENTER"))
+    UI.margin = DRAW_NUM#("MARGIN", 8) / UI.zoom ' layer pixels -> work pixels
+    UI.frame = DRAW_NUM#("FRAME", 0)
+    UI.frames = DRAW_NUM#("FRAMES", 1): IF UI.frames < 1 THEN UI.frames = 1
+    UI.outImg = outImg&
+    UI.w = (_WIDTH(outImg&) + UI.zoom - 1) \ UI.zoom
+    UI.h = (_HEIGHT(outImg&) + UI.zoom - 1) \ UI.zoom
+    UI.img = _NEWIMAGE(UI.w, UI.h, 32)
+    _DEST UI.img
+    CLS , UI.back
+    ' the font: a file you picked, else one of DRAW's by name, else the built-in 8x16
+    fs% = UI_clampi%(DRAW_NUM#("FONTSIZE", 16), 6, 96)
+    ff$ = DRAW_IN$("FONTFILE", "")
+    UI.fontH = 0: UI.lower = 0
+    fl$ = "": IF RTRIM$(UI.look) = "PIXEL" THEN fl$ = "DONTBLEND" ' no smoothing on a pixel look
+    IF LEN(ff$) THEN UI.fontH = UI_loadfont&(ff$, fs%, fl$)
+    IF UI.fontH <= 0 THEN
+        SELECT CASE UCASE$(DRAW_IN$("FONT", "8X16"))
+            CASE "8X8": UI.fontH = 8
+            CASE "MINECRAFTIA": UI.fontH = UI_loadfont&(UI_assets$ + "ARCADE + GAMES/Minecraftia.ttf", fs%, fl$)
+            CASE "PRESS START": UI.fontH = UI_loadfont&(UI_assets$ + "ARCADE + GAMES/PressStart2P.ttf", fs%, fl$)
+            CASE "04B": UI.fontH = UI_loadfont&(UI_assets$ + "OLDSCHOOL/04B_03__.TTF", fs%, fl$)
+            CASE "PUBLIC PIXEL": UI.fontH = UI_loadfont&(UI_assets$ + "RETRO/PublicPixel.ttf", fs%, fl$)
+            CASE "TINY5": UI.fontH = UI_loadfont&(UI_assets$ + "Tiny5-Regular.ttf", fs%, fl$)
+            CASE "ALAGARD": UI.fontH = UI_loadfont&(UI_assets$ + "AMIGA/alagard.ttf", fs%, fl$)
+            CASE "C64": UI.fontH = UI_loadfont&(UI_assets$ + "COMPUTERS/PetMe.ttf", fs%, fl$)
+            CASE "DPAINT": UI.fontH = UI_loadfont&(UI_assets$ + "DELUXE PAINT/dlxfont.ttf", fs%, fl$)
+            CASE "HYPERSPACE": UI.fontH = UI_loadfont&(UI_assets$ + "VECTORISH/Hyperspace.otf", fs%, fl$)
+            CASE "VECTREX": UI.fontH = UI_loadfont&(UI_assets$ + "VECTORISH/vectrex-regular.ttf", fs%, fl$)
+            CASE "PICO-8": UI.fontH = UI_loadfont&(UI_assets$ + "PICO-8.ttf", fs%, fl$): UI.lower = (UI.fontH > 0)
+        END SELECT
+    END IF
+    UI.fontFree = (UI.fontH > 32)
+    IF UI.fontH <= 0 THEN UI.fontH = 16
+    _FONT UI.fontH
+    _PRINTMODE _KEEPBACKGROUND
+END SUB
+
+'' The work picture onto the layer, ZOOM times bigger (whole pixels, nothing smoothed).
+SUB UI_end
+    _DEST UI.outImg
+    _DONTBLEND UI.outImg
+    _PUTIMAGE (0, 0)-(UI.w * UI.zoom - 1, UI.h * UI.zoom - 1), UI.img, UI.outImg
+    _BLEND UI.outImg
+    _FONT 16, UI.img
+    IF UI.fontFree THEN _FREEFONT UI.fontH
+    _FREEIMAGE UI.img
+END SUB
+
+'' DRAW's fonts folder (DRAW_D_PN is DRAW's own folder; run by hand: none).
+FUNCTION UI_assets$
+    UI_assets$ = ENVIRON$("DRAW_D_PN") + "ASSETS/FONTS/"
+END FUNCTION
+
+FUNCTION UI_loadfont& (f$, size%, opt$)
+    UI_loadfont& = 0
+    IF _FILEEXISTS(f$) THEN UI_loadfont& = _LOADFONT(f$, size%, opt$)
+END FUNCTION
+
+'' Where a w x h widget goes on the work picture: ANCHOR (CENTER, TOP LEFT ... FILL)
+'' and MARGIN. FILL stretches it: w and h change.
+SUB UI_place (w!, h!, x!, y!)
+    DIM a$, m!
+    a$ = RTRIM$(UI.anchor): m! = UI.margin
+    IF a$ = "FILL" THEN w! = UI.w - 2 * m!: h! = UI.h - 2 * m!
+    IF w! > UI.w - 2 * m! THEN w! = UI.w - 2 * m!
+    IF h! > UI.h - 2 * m! THEN h! = UI.h - 2 * m!
+    x! = (UI.w - w!) / 2: y! = (UI.h - h!) / 2
+    IF INSTR(a$, "LEFT") _ORELSE a$ = "FILL" THEN x! = m!
+    IF INSTR(a$, "RIGHT") THEN x! = UI.w - m! - w!
+    IF INSTR(a$, "TOP") _ORELSE a$ = "FILL" THEN y! = m!
+    IF INSTR(a$, "BOTTOM") THEN y! = UI.h - m! - h!
+    x! = INT(x!): y! = INT(y!): w! = INT(w!): h! = INT(h!)
+END SUB
+
+'' s$ cut at each sep$ into parts$(1..n); n returned. Empty s$ = 0 parts.
+FUNCTION UI_split% (s$, sep$, parts$())
+    DIM n%, p&, st&
+    IF LEN(s$) = 0 THEN UI_split% = 0: EXIT FUNCTION
+    st& = 1: n% = 0
+    DO
+        p& = INSTR(st&, s$, sep$)
+        n% = n% + 1
+        IF n% > UBOUND(parts$) THEN REDIM _PRESERVE parts$(1 TO n% + 15)
+        IF p& = 0 THEN parts$(n%) = MID$(s$, st&): EXIT DO
+        parts$(n%) = MID$(s$, st&, p& - st&)
+        st& = p& + LEN(sep$)
+    LOOP
+    UI_split% = n%
+END FUNCTION
+
+FUNCTION UI_clamp! (v!, lo!, hi!)
+    DIM r!
+    r! = v! ' a copy: parameters are the caller's own variables
+    IF r! < lo! THEN r! = lo!
+    IF r! > hi! THEN r! = hi!
+    UI_clamp! = r!
+END FUNCTION
+
+FUNCTION UI_clampi% (v#, lo%, hi%)
+    DIM r&
+    r& = INT(v#)
+    IF r& < lo% THEN r& = lo%
+    IF r& > hi% THEN r& = hi%
+    UI_clampi% = r&
+END FUNCTION
+
+'' ---------------------------------------------------------------------------------
+'' colours
+'' ---------------------------------------------------------------------------------
+
+'' #RRGGBB (what a COLOR input gives) with alpha a%.
+FUNCTION UI_hex~& (h$, a%)
+    DIM t$
+    t$ = LTRIM$(RTRIM$(h$)): IF LEFT$(t$, 1) = "#" THEN t$ = MID$(t$, 2)
+    IF LEN(t$) <> 6 THEN t$ = "FFFFFF"
+    UI_hex~& = _RGBA32(VAL("&H" + MID$(t$, 1, 2)), VAL("&H" + MID$(t$, 3, 2)), VAL("&H" + MID$(t$, 5, 2)), a%)
+END FUNCTION
+
+'' c1 at t! = 0, c2 at 1 (alpha too).
+FUNCTION UI_mix~& (c1~&, c2~&, t!)
+    DIM u!
+    u! = UI_clamp!(t!, 0, 1)
+    UI_mix~& = _RGBA32(_RED32(c1~&) + (_RED32(c2~&) - _RED32(c1~&)) * u!, _GREEN32(c1~&) + (_GREEN32(c2~&) - _GREEN32(c1~&)) * u!, _BLUE32(c1~&) + (_BLUE32(c2~&) - _BLUE32(c1~&)) * u!, _ALPHA32(c1~&) + (_ALPHA32(c2~&) - _ALPHA32(c1~&)) * u!)
+END FUNCTION
+
+'' Lighter (t! > 0, toward white) or darker (t! < 0, toward black); alpha kept.
+FUNCTION UI_lit~& (c~&, t!)
+    DIM k~&
+    IF t! >= 0 THEN k~& = _RGBA32(255, 255, 255, _ALPHA32(c~&)) ELSE k~& = _RGBA32(0, 0, 0, _ALPHA32(c~&))
+    UI_lit~& = UI_mix~&(c~&, k~&, ABS(t!))
+END FUNCTION
+
+FUNCTION UI_alpha~& (c~&, a%)
+    UI_alpha~& = _RGBA32(_RED32(c~&), _GREEN32(c~&), _BLUE32(c~&), UI_clampi%(a%, 0, 255))
+END FUNCTION
+
+'' How bright a colour looks, 0..1.
+FUNCTION UI_lum! (c~&)
+    UI_lum! = (0.299 * _RED32(c~&) + 0.587 * _GREEN32(c~&) + 0.114 * _BLUE32(c~&)) / 255
+END FUNCTION
+
+'' Text that reads on c: near white on a dark colour, near black on a light one.
+FUNCTION UI_on~& (c~&)
+    IF UI_lum!(c~&) < 0.6 THEN UI_on~& = _RGB32(250, 250, 252) ELSE UI_on~& = _RGB32(20, 22, 28)
+END FUNCTION
+
+'' t! of the way to its own grey.
+FUNCTION UI_grey~& (c~&, t!)
+    DIM g%
+    g% = UI_lum!(c~&) * 255
+    UI_grey~& = UI_mix~&(c~&, _RGBA32(g%, g%, g%, _ALPHA32(c~&)), t!)
+END FUNCTION
+
+'' ---------------------------------------------------------------------------------
+'' shapes - signed distance: < 0 inside, > 0 outside, in pixels
+'' ---------------------------------------------------------------------------------
+
+'' How much of a pixel d! from an edge is inside: smooth, or all / nothing for PIXEL.
+FUNCTION UI_cov! (d!)
+    IF UI.aa THEN
+        UI_cov! = UI_clamp!(0.5 - d!, 0, 1)
+    ELSE
+        IF d! <= 0 THEN UI_cov! = 1 ELSE UI_cov! = 0
+    END IF
+END FUNCTION
+
+'' A pixel, c~& at cov! of its alpha, over what is there.
+SUB UI_plot (x&, y&, c~&, cov!)
+    IF cov! <= 0 THEN EXIT SUB
+    IF x& < 0 _ORELSE y& < 0 _ORELSE x& >= UI.w _ORELSE y& >= UI.h THEN EXIT SUB
+    IF cov! >= 1 THEN
+        PSET (x&, y&), c~&
+    ELSE
+        PSET (x&, y&), _RGBA32(_RED32(c~&), _GREEN32(c~&), _BLUE32(c~&), _ALPHA32(c~&) * cov!)
+    END IF
+END SUB
+
+'' The distance from (px, py) to a box: middle (cx, cy), half sizes hw x hh, corner r.
+FUNCTION UI_sdbox! (px!, py!, cx!, cy!, hw!, hh!, r!)
+    DIM qx!, qy!, ox!, oy!, rr!
+    rr! = r!
+    IF UI.corners <> 15 THEN ' only some corners round: this pixel's quarter
+        IF px! < cx! THEN
+            IF py! < cy! THEN qx! = 1 ELSE qx! = 8
+        ELSE
+            IF py! < cy! THEN qx! = 2 ELSE qx! = 4
+        END IF
+        IF (UI.corners AND qx!) = 0 THEN rr! = 0
+    END IF
+    IF rr! > hw! THEN rr! = hw!
+    IF rr! > hh! THEN rr! = hh!
+    IF rr! < 0 THEN rr! = 0
+    qx! = ABS(px! - cx!) - (hw! - rr!)
+    qy! = ABS(py! - cy!) - (hh! - rr!)
+    ox! = qx!: IF ox! < 0 THEN ox! = 0
+    oy! = qy!: IF oy! < 0 THEN oy! = 0
+    IF qx! > qy! THEN qx! = qx! ELSE qx! = qy! ' the larger
+    IF qx! > 0 THEN qx! = 0
+    UI_sdbox! = SQR(ox! * ox! + oy! * oy!) + qx! - rr!
+END FUNCTION
+
+'' A filled box at x, y, w x h, corners r!, c1 at the top fading to c2 at the bottom.
+SUB UI_box (x!, y!, w!, h!, r!, c1~&, c2~&)
+    DIM px&, py&, x0&, x1&, y0&, y1&, cx!, cy!, hw!, hh!, c~&, t!
+    IF w! <= 0 _ORELSE h! <= 0 THEN EXIT SUB
+    cx! = x! + w! / 2: cy! = y! + h! / 2: hw! = w! / 2: hh! = h! / 2
+    x0& = INT(x!) - 1: x1& = INT(x! + w!) + 1: y0& = INT(y!) - 1: y1& = INT(y! + h!) + 1
+    IF x0& < 0 THEN x0& = 0
+    IF y0& < 0 THEN y0& = 0
+    IF x1& > UI.w - 1 THEN x1& = UI.w - 1
+    IF y1& > UI.h - 1 THEN y1& = UI.h - 1
+    FOR py& = y0& TO y1&
+        t! = (py& + 0.5 - y!) / h!
+        IF c1~& = c2~& THEN c~& = c1~& ELSE c~& = UI_mix~&(c1~&, c2~&, t!)
+        FOR px& = x0& TO x1&
+            UI_plot px&, py&, c~&, UI_cov!(UI_sdbox!(px& + 0.5, py& + 0.5, cx!, cy!, hw!, hh!, r!))
+        NEXT
+    NEXT
+END SUB
+
+'' The outline of that box, t! thick, inside its edge.
+SUB UI_ring (x!, y!, w!, h!, r!, t!, c~&)
+    DIM px&, py&, x0&, x1&, y0&, y1&, cx!, cy!, hw!, hh!, d!, a!, b!
+    IF w! <= 0 _ORELSE h! <= 0 _ORELSE t! <= 0 THEN EXIT SUB
+    cx! = x! + w! / 2: cy! = y! + h! / 2: hw! = w! / 2: hh! = h! / 2
+    x0& = INT(x!) - 1: x1& = INT(x! + w!) + 1: y0& = INT(y!) - 1: y1& = INT(y! + h!) + 1
+    IF x0& < 0 THEN x0& = 0
+    IF y0& < 0 THEN y0& = 0
+    IF x1& > UI.w - 1 THEN x1& = UI.w - 1
+    IF y1& > UI.h - 1 THEN y1& = UI.h - 1
+    FOR py& = y0& TO y1&
+        FOR px& = x0& TO x1&
+            d! = UI_sdbox!(px& + 0.5, py& + 0.5, cx!, cy!, hw!, hh!, r!)
+            IF d! < 0.5 _ANDALSO d! > -t! - 0.5 THEN
+                IF UI.aa THEN
+                    a! = UI_clamp!(0.5 - d!, 0, 1): b! = UI_clamp!(0.5 + d! + t!, 0, 1)
+                    IF b! < a! THEN a! = b!
+                ELSE
+                    a! = 0: IF d! <= 0 _ANDALSO d! > -t! THEN a! = 1
+                END IF
+                UI_plot px&, py&, c~&, a!
+            END IF
+        NEXT
+    NEXT
+END SUB
+
+'' The box blurred soft! pixels each way: a shadow, a glow. c's alpha is the middle's.
+SUB UI_soft (x!, y!, w!, h!, r!, soft!, c~&)
+    DIM px&, py&, x0&, x1&, y0&, y1&, cx!, cy!, hw!, hh!, d!, t!, s!
+    IF w! <= 0 _ORELSE h! <= 0 THEN EXIT SUB
+    s! = soft!: IF s! < 0.5 _ORELSE UI.aa = 0 THEN UI_box x!, y!, w!, h!, r!, c~&, c~&: EXIT SUB
+    cx! = x! + w! / 2: cy! = y! + h! / 2: hw! = w! / 2: hh! = h! / 2
+    x0& = INT(x! - s!) - 1: x1& = INT(x! + w! + s!) + 1: y0& = INT(y! - s!) - 1: y1& = INT(y! + h! + s!) + 1
+    IF x0& < 0 THEN x0& = 0
+    IF y0& < 0 THEN y0& = 0
+    IF x1& > UI.w - 1 THEN x1& = UI.w - 1
+    IF y1& > UI.h - 1 THEN y1& = UI.h - 1
+    FOR py& = y0& TO y1&
+        FOR px& = x0& TO x1&
+            d! = UI_sdbox!(px& + 0.5, py& + 0.5, cx!, cy!, hw!, hh!, r!)
+            t! = UI_clamp!((d! + s!) / (2 * s!), 0, 1)
+            UI_plot px&, py&, c~&, 1 - t! * t! * (3 - 2 * t!)
+        NEXT
+    NEXT
+END SUB
+
+'' A hard rectangle of whole pixels (bevels, pixel looks, grids).
+SUB UI_rect (x!, y!, w!, h!, c~&)
+    DIM x0&, y0&, x1&, y1&
+    x0& = INT(x! + 0.5): y0& = INT(y! + 0.5): x1& = INT(x! + w! + 0.5) - 1: y1& = INT(y! + h! + 0.5) - 1
+    IF x1& < x0& _ORELSE y1& < y0& THEN EXIT SUB
+    LINE (x0&, y0&)-(x1&, y1&), c~&, BF
+END SUB
+
+'' A line from (ax, ay) to (bx, by), t! thick, round ends.
+SUB UI_seg (ax!, ay!, bx!, by!, t!, c~&)
+    DIM px&, py&, x0&, x1&, y0&, y1&, dx!, dy!, ll!, u!, qx!, qy!, hr!
+    hr! = t! / 2
+    x0& = INT(UI_mn!(ax!, bx!) - hr!) - 1: x1& = INT(UI_mx!(ax!, bx!) + hr!) + 1
+    y0& = INT(UI_mn!(ay!, by!) - hr!) - 1: y1& = INT(UI_mx!(ay!, by!) + hr!) + 1
+    IF x0& < 0 THEN x0& = 0
+    IF y0& < 0 THEN y0& = 0
+    IF x1& > UI.w - 1 THEN x1& = UI.w - 1
+    IF y1& > UI.h - 1 THEN y1& = UI.h - 1
+    dx! = bx! - ax!: dy! = by! - ay!: ll! = dx! * dx! + dy! * dy!
+    FOR py& = y0& TO y1&
+        FOR px& = x0& TO x1&
+            qx! = px& + 0.5 - ax!: qy! = py& + 0.5 - ay!
+            IF ll! > 0 THEN u! = UI_clamp!((qx! * dx! + qy! * dy!) / ll!, 0, 1) ELSE u! = 0
+            qx! = qx! - dx! * u!: qy! = qy! - dy! * u!
+            UI_plot px&, py&, c~&, UI_cov!(SQR(qx! * qx! + qy! * qy!) - hr!)
+        NEXT
+    NEXT
+END SUB
+
+'' A filled circle.
+SUB UI_disc (cx!, cy!, r!, c~&)
+    DIM px&, py&, dx!, dy!
+    FOR py& = INT(cy! - r!) - 1 TO INT(cy! + r!) + 1
+        FOR px& = INT(cx! - r!) - 1 TO INT(cx! + r!) + 1
+            dx! = px& + 0.5 - cx!: dy! = py& + 0.5 - cy!
+            UI_plot px&, py&, c~&, UI_cov!(SQR(dx! * dx! + dy! * dy!) - r!)
+        NEXT
+    NEXT
+END SUB
+
+'' A circle's outline, t! thick, centred on radius r!.
+SUB UI_circ (cx!, cy!, r!, t!, c~&)
+    DIM px&, py&, dx!, dy!, e!
+    e! = r! + t! / 2
+    FOR py& = INT(cy! - e!) - 1 TO INT(cy! + e!) + 1
+        FOR px& = INT(cx! - e!) - 1 TO INT(cx! + e!) + 1
+            dx! = px& + 0.5 - cx!: dy! = py& + 0.5 - cy!
+            UI_plot px&, py&, c~&, UI_cov!(ABS(SQR(dx! * dx! + dy! * dy!) - r!) - t! / 2)
+        NEXT
+    NEXT
+END SUB
+
+'' Part of a circle from angle a0 to a1 (degrees, 0 = right, clockwise), t! thick.
+SUB UI_arc (cx!, cy!, r!, a0!, a1!, t!, c~&)
+    DIM px&, py&, dx!, dy!, e!, ang!, mid!, half!, dd!, d!, ex!, ey!
+    e! = r! + t! / 2
+    mid! = (a0! + a1!) / 2: half! = ABS(a1! - a0!) / 2
+    FOR py& = INT(cy! - e!) - 1 TO INT(cy! + e!) + 1
+        FOR px& = INT(cx! - e!) - 1 TO INT(cx! + e!) + 1
+            dx! = px& + 0.5 - cx!: dy! = py& + 0.5 - cy!
+            ang! = _R2D(_ATAN2(dy!, dx!))
+            dd! = ang! - mid!
+            DO WHILE dd! > 180: dd! = dd! - 360: LOOP
+            DO WHILE dd! < -180: dd! = dd! + 360: LOOP
+            IF ABS(dd!) <= half! THEN
+                d! = ABS(SQR(dx! * dx! + dy! * dy!) - r!) - t! / 2
+            ELSE ' past an end: the distance to the nearer end's round cap
+                IF dd! > 0 THEN ang! = _D2R(mid! + half!) ELSE ang! = _D2R(mid! - half!)
+                ex! = dx! - COS(ang!) * r!: ey! = dy! - SIN(ang!) * r!
+                d! = SQR(ex! * ex! + ey! * ey!) - t! / 2
+            END IF
+            UI_plot px&, py&, c~&, UI_cov!(d!)
+        NEXT
+    NEXT
+END SUB
+
+'' The polygon UI_PX!(1..n), UI_PY!(1..n) filled (16 samples a pixel; 1 for PIXEL).
+SUB UI_poly (n%, c~&)
+    DIM px&, py&, x0!, x1!, y0!, y1!, i%, sx%, sy%, hit%, ns%, sp!
+    IF n% < 3 THEN EXIT SUB
+    x0! = UI_PX!(1): x1! = x0!: y0! = UI_PY!(1): y1! = y0!
+    FOR i% = 2 TO n%
+        x0! = UI_mn!(x0!, UI_PX!(i%)): x1! = UI_mx!(x1!, UI_PX!(i%))
+        y0! = UI_mn!(y0!, UI_PY!(i%)): y1! = UI_mx!(y1!, UI_PY!(i%))
+    NEXT
+    IF UI.aa THEN ns% = 4 ELSE ns% = 1
+    sp! = 1 / ns%
+    FOR py& = INT(y0!) TO INT(y1!)
+        FOR px& = INT(x0!) TO INT(x1!)
+            hit% = 0
+            FOR sy% = 0 TO ns% - 1
+                FOR sx% = 0 TO ns% - 1
+                    IF UI_inpoly%(n%, px& + (sx% + 0.5) * sp!, py& + (sy% + 0.5) * sp!) THEN hit% = hit% + 1
+                NEXT
+            NEXT
+            UI_plot px&, py&, c~&, hit% / (ns% * ns%)
+        NEXT
+    NEXT
+END SUB
+
+FUNCTION UI_inpoly% (n%, x!, y!)
+    DIM i%, j%, inside%
+    j% = n%
+    FOR i% = 1 TO n%
+        IF (UI_PY!(i%) > y!) <> (UI_PY!(j%) > y!) THEN
+            IF x! < (UI_PX!(j%) - UI_PX!(i%)) * (y! - UI_PY!(i%)) / (UI_PY!(j%) - UI_PY!(i%)) + UI_PX!(i%) THEN inside% = NOT inside%
+        END IF
+        j% = i%
+    NEXT
+    UI_inpoly% = inside%
+END FUNCTION
+
+FUNCTION UI_mn! (a!, b!)
+    IF a! < b! THEN UI_mn! = a! ELSE UI_mn! = b!
+END FUNCTION
+
+FUNCTION UI_mx! (a!, b!)
+    IF a! > b! THEN UI_mx! = a! ELSE UI_mx! = b!
+END FUNCTION
+
+'' ---------------------------------------------------------------------------------
+'' text
+'' ---------------------------------------------------------------------------------
+
+FUNCTION UI_textw! (t$)
+    IF LEN(t$) = 0 THEN UI_textw! = 0: EXIT FUNCTION
+    IF UI.lower THEN UI_textw! = _PRINTWIDTH(LCASE$(t$)) ELSE UI_textw! = _PRINTWIDTH(t$)
+END FUNCTION
+
+FUNCTION UI_texth!
+    UI_texth! = _FONTHEIGHT
+END FUNCTION
+
+SUB UI_text (x!, y!, t$, c~&)
+    IF LEN(t$) = 0 THEN EXIT SUB
+    COLOR c~&
+    IF UI.lower THEN _PRINTSTRING (INT(x! + 0.5), INT(y! + 0.5)), LCASE$(t$) ELSE _PRINTSTRING (INT(x! + 0.5), INT(y! + 0.5)), t$
+END SUB
+
+'' t$ cut to fit w! pixels, with ".." when cut.
+FUNCTION UI_fit$ (t$, w!)
+    DIM s$
+    s$ = t$
+    IF UI_textw!(s$) <= w! THEN UI_fit$ = s$: EXIT FUNCTION
+    DO WHILE LEN(s$) > 0 _ANDALSO UI_textw!(s$ + "..") > w!
+        s$ = LEFT$(s$, LEN(s$) - 1)
+    LOOP
+    UI_fit$ = s$ + ".."
+END FUNCTION
+
+'' t$ broken into lines$(1..n) no wider than w! pixels: at line breaks (CHR$(10), or
+'' \n typed in a one-line field) and between words. n returned.
+FUNCTION UI_wrap% (t$, w!, lines$())
+    DIM src$, n%, p&, para$, wd$, cur$, sp&
+    src$ = t$
+    DO
+        p& = INSTR(src$, "\n"): IF p& = 0 THEN EXIT DO
+        src$ = LEFT$(src$, p& - 1) + CHR$(10) + MID$(src$, p& + 2)
+    LOOP
+    src$ = src$ + CHR$(10)
+    DO WHILE LEN(src$)
+        p& = INSTR(src$, CHR$(10))
+        para$ = LEFT$(src$, p& - 1): src$ = MID$(src$, p& + 1)
+        IF RIGHT$(para$, 1) = CHR$(13) THEN para$ = LEFT$(para$, LEN(para$) - 1)
+        cur$ = ""
+        DO
+            sp& = INSTR(para$, " ")
+            IF sp& THEN wd$ = LEFT$(para$, sp& - 1): para$ = MID$(para$, sp& + 1) ELSE wd$ = para$: para$ = ""
+            IF LEN(cur$) _ANDALSO UI_textw!(cur$ + " " + wd$) > w! THEN
+                n% = n% + 1: IF n% > UBOUND(lines$) THEN REDIM _PRESERVE lines$(1 TO n% + 15)
+                lines$(n%) = cur$: cur$ = wd$
+            ELSE
+                IF LEN(cur$) THEN cur$ = cur$ + " " + wd$ ELSE cur$ = wd$
+            END IF
+        LOOP WHILE LEN(para$)
+        n% = n% + 1: IF n% > UBOUND(lines$) THEN REDIM _PRESERVE lines$(1 TO n% + 15)
+        lines$(n%) = cur$
+    LOOP
+    UI_wrap% = n%
+END FUNCTION
+
+'' A colour by name: ACCENT (the style's), INFO, SUCCESS, WARN, DANGER / ERROR, NEUTRAL.
+FUNCTION UI_tone~& (t$)
+    SELECT CASE UCASE$(t$)
+        CASE "SUCCESS", "ONLINE": UI_tone~& = _RGB32(52, 180, 100)
+        CASE "WARN", "WARNING", "AWAY": UI_tone~& = _RGB32(240, 164, 32)
+        CASE "DANGER", "ERROR", "BUSY": UI_tone~& = _RGB32(222, 70, 70)
+        CASE "INFO": UI_tone~& = _RGB32(60, 150, 240)
+        CASE "NEUTRAL", "OFF", "OFFLINE": UI_tone~& = UI_mix~&(UI.face, UI.text, 0.35)
+        CASE ELSE: UI_tone~& = UI.accent
+    END SELECT
+END FUNCTION
+
+'' A filled triangle.
+SUB UI_tri (ax!, ay!, bx!, by!, qx!, qy!, c~&)
+    UI_PX!(1) = ax!: UI_PY!(1) = ay!: UI_PX!(2) = bx!: UI_PY!(2) = by!: UI_PX!(3) = qx!: UI_PY!(3) = qy!
+    UI_poly 3, c~&
+END SUB
+
+'' t$ in the box x, y, w x h: align$ L / C / R across (T / B up and down, else middle).
+SUB UI_textin (x!, y!, w!, h!, t$, c~&, align$)
+    DIM s$, tx!, ty!, a$
+    a$ = UCASE$(align$)
+    s$ = UI_fit$(t$, w!)
+    tx! = x! + (w! - UI_textw!(s$)) / 2
+    IF INSTR(a$, "L") THEN tx! = x!
+    IF INSTR(a$, "R") THEN tx! = x! + w! - UI_textw!(s$)
+    ty! = y! + (h! - UI_texth!) / 2
+    IF INSTR(a$, "T") THEN ty! = y!
+    IF INSTR(a$, "B") THEN ty! = y! + h! - UI_texth!
+    UI_text INT(tx!), INT(ty!), s$, c~&
+END SUB
+
+'' ---------------------------------------------------------------------------------
+'' the look
+'' ---------------------------------------------------------------------------------
+'' A widget's part is a kind:
+''   BUTTON PRIMARY (the default / OK one) DANGER GHOST (outline only) - press-able
+''   FIELD TRACK (sunken: text fields, slider tracks, check boxes) FILL (accent: a filled
+''   track, a progress bar) KNOB PANEL WINDOW TITLE (a title bar) BAR (tool / menu bars)
+''   MENU TIP (pop-ups) TAB TABON ITEM (a menu row; HOVER = highlighted) CHIP
+
+'' The colour of a kind's face in a state.
+FUNCTION UI_face~& (kind$, st$)
+    DIM f~&, s$
+    s$ = RTRIM$(st$)
+    SELECT CASE kind$
+        CASE "PRIMARY", "FILL": f~& = UI.accent
+        CASE "DANGER": f~& = _RGB32(214, 64, 58)
+        CASE "FIELD", "TRACK": f~& = UI_field~&
+        CASE "MENU", "TIP": f~& = UI_lit~&(UI.face, 0.04)
+        CASE "TITLE": f~& = UI.accent
+        CASE "BAR": f~& = UI_lit~&(UI.face, -0.06)
+        CASE "TAB": f~& = UI_lit~&(UI.face, -0.12)
+        CASE "ITEM": IF s$ = "HOVER" _ORELSE s$ = "PRESSED" THEN f~& = UI.accent ELSE f~& = UI_alpha~&(UI.face, 0)
+        CASE "GHOST": f~& = UI_alpha~&(UI.face, 0)
+        CASE ELSE: f~& = UI.face
+    END SELECT
+    IF kind$ = "ITEM" _ORELSE kind$ = "GHOST" THEN
+        IF kind$ = "GHOST" _ANDALSO s$ = "HOVER" THEN f~& = UI_alpha~&(UI.accent, 40)
+        IF kind$ = "GHOST" _ANDALSO s$ = "PRESSED" THEN f~& = UI_alpha~&(UI.accent, 80)
+    ELSE
+        SELECT CASE s$
+            CASE "HOVER": IF UI_lum!(f~&) > 0.75 THEN f~& = UI_lit~&(f~&, -0.06) ELSE f~& = UI_lit~&(f~&, 0.12)
+            CASE "PRESSED": f~& = UI_lit~&(f~&, -0.18)
+            CASE "DISABLED": f~& = UI_grey~&(UI_mix~&(f~&, UI.face, 0.5), 0.7)
+        END SELECT
+    END IF
+    UI_face~& = f~&
+END FUNCTION
+
+'' The colour inside a text field / check box: darker than the face on a dark theme,
+'' near white on a light one.
+FUNCTION UI_field~&
+    IF UI_lum!(UI.face) < 0.5 THEN UI_field~& = UI_lit~&(UI.face, -0.4) ELSE UI_field~& = UI_mix~&(UI.face, _RGB32(255, 255, 255), 0.85)
+END FUNCTION
+
+'' The colour of a kind's text in a state.
+FUNCTION UI_ink~& (kind$, st$)
+    DIM c~&
+    SELECT CASE kind$
+        CASE "PRIMARY", "FILL", "DANGER", "TITLE": c~& = UI_on~&(UI_face~&(kind$, "NORMAL"))
+        CASE "ITEM": IF RTRIM$(st$) = "HOVER" _ORELSE RTRIM$(st$) = "PRESSED" THEN c~& = UI_on~&(UI.accent) ELSE c~& = UI.text
+        CASE "GHOST": c~& = UI.accent
+        CASE "FIELD", "TRACK": IF UI_lum!(UI_field~&) > 0.6 THEN c~& = _RGB32(24, 26, 32) ELSE c~& = UI.text
+        CASE ELSE: c~& = UI.text
+    END SELECT
+    IF RTRIM$(UI.look) = "NEON" _ANDALSO kind$ <> "ITEM" THEN c~& = UI_lit~&(UI.accent, 0.55)
+    IF RTRIM$(st$) = "DISABLED" THEN c~& = UI_mix~&(c~&, UI_face~&(kind$, st$), 0.55)
+    UI_ink~& = c~&
+END FUNCTION
+
+'' The corner radius for a w x h part (never more than half its short side).
+FUNCTION UI_rad! (w!, h!)
+    DIM r!
+    r! = UI.radius
+    SELECT CASE RTRIM$(UI.look)
+        CASE "BEVEL": r! = 0
+        CASE "GLASS": IF r! < 4 THEN r! = 4
+    END SELECT
+    IF r! > w! / 2 THEN r! = w! / 2
+    IF r! > h! / 2 THEN r! = h! / 2
+    UI_rad! = r!
+END FUNCTION
+
+'' A drop shadow under a box (SHADOW, SHX, SHY, SHSOFT, SHA).
+SUB UI_shadow (x!, y!, w!, h!, r!)
+    IF UI.shadow = 0 _ORELSE UI.shA = 0 THEN EXIT SUB
+    UI_soft x! + UI.shX, y! + UI.shY, w!, h!, r!, UI.shSoft, _RGBA32(0, 0, 0, UI.shA)
+END SUB
+
+'' Old-school bevel lines: raised (light top left, dark bottom right) or sunk. thick% 1-2.
+SUB UI_bevel (x!, y!, w!, h!, sunk%, f~&, thick%)
+    DIM hi~&, hi2~&, lo~&, lo2~&, a~&, b~&, c~&, d~&, xi!, yi!, wi!, hh!
+    hi~& = UI_lit~&(f~&, 0.8): hi2~& = UI_lit~&(f~&, 0.3)
+    lo~& = UI_lit~&(f~&, -0.45): lo2~& = UI_lit~&(f~&, -0.8)
+    IF sunk% THEN
+        a~& = lo~&: b~& = hi~&: c~& = lo2~&: d~& = hi2~&
+    ELSE
+        a~& = hi~&: b~& = lo2~&: c~& = hi2~&: d~& = lo~&
+    END IF
+    xi! = INT(x! + 0.5): yi! = INT(y! + 0.5): wi! = INT(w! + 0.5): hh! = INT(h! + 0.5)
+    UI_rect xi!, yi!, wi!, hh!, f~&
+    UI_rect xi!, yi!, wi! - 1, 1, a~&: UI_rect xi!, yi!, 1, hh! - 1, a~&
+    UI_rect xi!, yi! + hh! - 1, wi!, 1, b~&: UI_rect xi! + wi! - 1, yi!, 1, hh!, b~&
+    IF thick% >= 2 _ANDALSO wi! > 4 _ANDALSO hh! > 4 THEN
+        UI_rect xi! + 1, yi! + 1, wi! - 3, 1, c~&: UI_rect xi! + 1, yi! + 1, 1, hh! - 3, c~&
+        UI_rect xi! + 1, yi! + hh! - 2, wi! - 2, 1, d~&: UI_rect xi! + wi! - 2, yi! + 1, 1, hh! - 2, d~&
+    END IF
+END SUB
+
+'' A focus ring just outside a part.
+SUB UI_focus (x!, y!, w!, h!)
+    DIM r!
+    r! = UI_rad!(w!, h!)
+    IF RTRIM$(UI.look) = "BEVEL" THEN ' the dotted rectangle inside, as it was
+        UI_dots x! + 3, y! + 3, w! - 6, h! - 6, UI_on~&(UI.face)
+    ELSE
+        UI_ring x! - 2, y! - 2, w! + 4, h! + 4, r! + 2, 1.5, UI_alpha~&(UI.accent, 230)
+    END IF
+END SUB
+
+'' A dotted rectangle (every other pixel).
+SUB UI_dots (x!, y!, w!, h!, c~&)
+    DIM i&, x0&, y0&, x1&, y1&
+    x0& = INT(x!): y0& = INT(y!): x1& = INT(x! + w!) - 1: y1& = INT(y! + h!) - 1
+    FOR i& = x0& TO x1& STEP 2: UI_plot i&, y0&, c~&, 1: UI_plot i&, y1&, c~&, 1: NEXT
+    FOR i& = y0& TO y1& STEP 2: UI_plot x0&, i&, c~&, 1: UI_plot x1&, i&, c~&, 1: NEXT
+END SUB
+
+'' A widget's part: its body in the LOOK, for a kind (see above) in a state.
+SUB UI_surface (x!, y!, w!, h!, kind$, st$)
+    DIM f~&, e~&, r!, bw!, sunk%, s$, lk$, g~&, top~&, bot~&, inset!, lo!, hw!
+    IF w! < 1 _ORELSE h! < 1 THEN EXIT SUB
+    s$ = RTRIM$(st$): lk$ = RTRIM$(UI.look)
+    f~& = UI_face~&(kind$, s$)
+    e~& = UI.edge
+    IF s$ = "DISABLED" THEN e~& = UI_mix~&(e~&, UI.face, 0.5)
+    r! = UI_rad!(w!, h!)
+    bw! = UI.borderW
+    sunk% = (kind$ = "FIELD" _ORELSE kind$ = "TRACK")
+    IF s$ = "PRESSED" _ANDALSO (kind$ = "BUTTON" _ORELSE kind$ = "PRIMARY" _ORELSE kind$ = "DANGER" _ORELSE kind$ = "KNOB") THEN sunk% = -1
+    ' the shadow under raised parts
+    SELECT CASE kind$
+        CASE "FIELD", "TRACK", "FILL", "ITEM", "TAB", "TITLE", "BAR", "GHOST"
+        CASE ELSE: IF sunk% = 0 _ANDALSO lk$ <> "BEVEL" THEN UI_shadow x!, y!, w!, h!, r!
+    END SELECT
+    SELECT CASE lk$
+        CASE "BEVEL"
+            IF kind$ = "TITLE" THEN ' a title bar: accent fading to its lighter self
+                UI_hgrad x!, y!, w!, h!, f~&, UI_lit~&(f~&, 0.45)
+            ELSEIF kind$ = "ITEM" _ORELSE kind$ = "FILL" THEN
+                UI_rect x!, y!, w!, h!, f~&
+            ELSEIF kind$ = "GHOST" THEN
+                UI_rect x!, y!, w!, h!, f~&
+            ELSE
+                IF kind$ = "BAR" _ORELSE kind$ = "TABON" _ORELSE kind$ = "TAB" THEN
+                    UI_bevel x!, y!, w!, h!, sunk%, f~&, 1
+                ELSE
+                    UI_bevel x!, y!, w!, h!, sunk%, f~&, 2
+                END IF
+                IF bw! >= 2 _ANDALSO kind$ = "PRIMARY" THEN UI_ring x! - 1, y! - 1, w! + 2, h! + 2, 0, 1, UI_lit~&(UI.face, -0.85)
+            END IF
+        CASE "PIXEL"
+            IF kind$ = "ITEM" _ORELSE kind$ = "FILL" _ORELSE kind$ = "TITLE" THEN
+                UI_box x!, y!, w!, h!, r!, f~&, f~&
+            ELSE
+                IF sunk% THEN inset! = 1 ELSE inset! = 0
+                UI_box x!, y!, w!, h!, r!, f~&, f~&
+                ' a lit row on top and a dark row at the bottom (swapped when sunk)
+                hw! = INT(r! / 2) + 1
+                IF sunk% THEN top~& = UI_lit~&(f~&, -0.3): bot~& = UI_lit~&(f~&, 0.25) ELSE top~& = UI_lit~&(f~&, 0.3): bot~& = UI_lit~&(f~&, -0.3)
+                IF kind$ <> "GHOST" THEN
+                    UI_rect x! + hw!, y! + 1, w! - 2 * hw!, 1, top~&: UI_rect x! + 1, y! + hw!, 1, h! - 2 * hw!, top~&
+                    UI_rect x! + hw!, y! + h! - 2, w! - 2 * hw!, 1, bot~&: UI_rect x! + w! - 2, y! + hw!, 1, h! - 2 * hw!, bot~&
+                END IF
+                IF bw! > 0 _ORELSE kind$ = "GHOST" THEN UI_ring x!, y!, w!, h!, r!, 1, e~&
+                IF kind$ = "GHOST" THEN UI_ring x!, y!, w!, h!, r!, 1, UI.accent
+            END IF
+        CASE "GLASS"
+            IF kind$ = "ITEM" _ORELSE kind$ = "GHOST" THEN
+                UI_box x!, y!, w!, h!, r!, UI_lit~&(f~&, 0.15), f~&
+                IF kind$ = "GHOST" THEN UI_ring x!, y!, w!, h!, r!, 1, UI.accent
+            ELSE
+                IF sunk% THEN top~& = UI_lit~&(f~&, -0.15): bot~& = UI_lit~&(f~&, 0.1) ELSE top~& = UI_lit~&(f~&, -0.04): bot~& = UI_lit~&(f~&, 0.3)
+                UI_box x!, y!, w!, h!, r!, top~&, bot~&
+                IF sunk% = 0 THEN ' the gloss on the top half
+                    lo! = h! * 0.48
+                    UI_box x! + 2, y! + 1.5, w! - 4, lo!, r! * 0.8, _RGBA32(255, 255, 255, 150), _RGBA32(255, 255, 255, 25)
+                END IF
+                IF bw! > 0 THEN UI_ring x!, y!, w!, h!, r!, bw!, UI_alpha~&(UI_lit~&(f~&, -0.5), 200)
+            END IF
+        CASE "NEON"
+            g~& = UI.accent
+            IF kind$ = "DANGER" THEN g~& = _RGB32(255, 70, 90)
+            SELECT CASE kind$
+                CASE "ITEM"
+                    IF s$ = "HOVER" _ORELSE s$ = "PRESSED" THEN UI_box x!, y!, w!, h!, r!, UI_alpha~&(g~&, 90), UI_alpha~&(g~&, 50)
+                CASE "FILL"
+                    UI_soft x!, y!, w!, h!, r!, 4, UI_alpha~&(g~&, 120)
+                    UI_box x!, y!, w!, h!, r!, UI_lit~&(g~&, 0.35), g~&
+                CASE "TITLE"
+                    UI_box x!, y!, w!, h!, r!, UI_alpha~&(g~&, 70), UI_alpha~&(g~&, 20)
+                CASE ELSE
+                    lo! = 120
+                    IF s$ = "HOVER" _ORELSE s$ = "FOCUSED" THEN lo! = 200
+                    IF s$ = "PRESSED" THEN lo! = 255
+                    IF s$ = "DISABLED" THEN lo! = 30
+                    IF sunk% _ANDALSO s$ <> "PRESSED" THEN lo! = lo! / 3
+                    IF kind$ <> "TAB" THEN UI_soft x!, y!, w!, h!, r!, 6, UI_alpha~&(g~&, lo!)
+                    UI_box x!, y!, w!, h!, r!, UI_alpha~&(UI_mix~&(f~&, _RGB32(0, 0, 0), 0.78), 235), UI_alpha~&(UI_mix~&(f~&, _RGB32(0, 0, 0), 0.85), 235)
+                    IF s$ = "PRESSED" _ORELSE kind$ = "PRIMARY" THEN UI_box x!, y!, w!, h!, r!, UI_alpha~&(g~&, 70), UI_alpha~&(g~&, 30)
+                    IF s$ = "DISABLED" THEN g~& = UI_mix~&(g~&, UI.face, 0.6)
+                    IF kind$ = "TAB" THEN g~& = UI_alpha~&(g~&, 110)
+                    UI_ring x!, y!, w!, h!, r!, UI_mx!(bw!, 1), g~&
+            END SELECT
+        CASE ELSE ' FLAT, ROUNDED
+            IF lk$ = "ROUNDED" _ANDALSO kind$ <> "ITEM" _ANDALSO kind$ <> "GHOST" THEN
+                IF sunk% THEN top~& = UI_lit~&(f~&, -0.08): bot~& = UI_lit~&(f~&, 0.04) ELSE top~& = UI_lit~&(f~&, 0.1): bot~& = UI_lit~&(f~&, -0.08)
+            ELSE
+                top~& = f~&: bot~& = f~&
+            END IF
+            UI_box x!, y!, w!, h!, r!, top~&, bot~&
+            IF lk$ = "ROUNDED" _ANDALSO kind$ <> "ITEM" _ANDALSO kind$ <> "GHOST" _ANDALSO kind$ <> "FILL" THEN
+                IF sunk% THEN
+                    UI_ring x! + bw!, y! + bw!, w! - 2 * bw!, h! - 2 * bw!, r! - bw!, 1, _RGBA32(0, 0, 0, 50)
+                ELSE
+                    UI_ring x! + bw!, y! + bw!, w! - 2 * bw!, h! - 2 * bw!, r! - bw!, 1, _RGBA32(255, 255, 255, 34)
+                END IF
+            END IF
+            IF kind$ = "GHOST" THEN
+                UI_ring x!, y!, w!, h!, r!, UI_mx!(bw!, 1), UI.accent
+            ELSEIF bw! > 0 _ANDALSO kind$ <> "ITEM" _ANDALSO kind$ <> "FILL" THEN
+                IF lk$ = "FLAT" _ANDALSO (kind$ = "PRIMARY" _ORELSE kind$ = "DANGER") THEN e~& = UI_lit~&(f~&, -0.25)
+                UI_ring x!, y!, w!, h!, r!, bw!, e~&
+            END IF
+    END SELECT
+    IF s$ = "FOCUSED" _ANDALSO kind$ <> "ITEM" THEN UI_focus x!, y!, w!, h!
+END SUB
+
+'' A box fading from c1 at the left to c2 at the right (hard edges).
+SUB UI_hgrad (x!, y!, w!, h!, c1~&, c2~&)
+    DIM i&, n&
+    n& = INT(w! + 0.5)
+    FOR i& = 0 TO n& - 1
+        UI_rect x! + i&, y!, 1, h!, UI_mix~&(c1~&, c2~&, i& / UI_mx!(n& - 1, 1))
+    NEXT
+END SUB
+
+'' A part's text in the box: align$ as UI_textin (no padding: give the box you want).
+'' Pressed parts of some looks move it a pixel; NEON makes it glow; a disabled BEVEL
+'' one is etched.
+SUB UI_label (x!, y!, w!, h!, t$, kind$, st$, align$)
+    UI_labelc x!, y!, w!, h!, t$, UI_ink~&(kind$, st$), st$, align$
+END SUB
+
+'' UI_label in a colour of your own.
+SUB UI_labelc (x!, y!, w!, h!, t$, c~&, st$, align$)
+    DIM ox!, oy!, s$, lk$, i%
+    s$ = RTRIM$(st$): lk$ = RTRIM$(UI.look)
+    IF s$ = "PRESSED" _ANDALSO (lk$ = "BEVEL" _ORELSE lk$ = "PIXEL") THEN ox! = 1: oy! = 1
+    IF lk$ = "NEON" _ANDALSO s$ <> "DISABLED" THEN
+        FOR i% = 0 TO 7
+            UI_textin x! + ox! + COS(i% * 0.785) * 1.4, y! + oy! + SIN(i% * 0.785) * 1.4, w!, h!, t$, UI_alpha~&(UI.accent, 46), align$
+        NEXT
+    END IF
+    IF lk$ = "BEVEL" _ANDALSO s$ = "DISABLED" THEN UI_textin x! + 1, y! + 1, w!, h!, t$, UI_lit~&(UI.face, 0.8), align$
+    UI_textin x! + ox!, y! + oy!, w!, h!, t$, c~&, align$
+END SUB
+
+'' The pixel a pressed part's contents move by in this look (BEVEL, PIXEL): 1, else 0.
+FUNCTION UI_push! (st$)
+    UI_push! = 0
+    IF RTRIM$(st$) = "PRESSED" _ANDALSO (RTRIM$(UI.look) = "BEVEL" _ORELSE RTRIM$(UI.look) = "PIXEL") THEN UI_push! = 1
+END FUNCTION
+
+'' Bold text: drawn twice, a pixel apart.
+SUB UI_bold (x!, y!, w!, h!, t$, c~&, align$)
+    UI_textin x!, y!, w!, h!, t$, c~&, align$
+    UI_textin x! + 1, y!, w!, h!, t$, c~&, align$
+END SUB
+
+'' ---------------------------------------------------------------------------------
+'' icons - drawn in a unit box (-0.5 .. 0.5) scaled to s! pixels around (cx, cy)
+'' ---------------------------------------------------------------------------------
+
+'' Is nm$ an icon UI_icon draws (NONE and "" are not)?
+FUNCTION UI_is_icon% (nm$)
+    DIM n$
+    n$ = UCASE$(LTRIM$(RTRIM$(nm$)))
+    UI_is_icon% = (LEN(n$) > 0 _ANDALSO n$ <> "NONE" _ANDALSO INSTR("|" + UI_ICONS + "|", "|" + n$ + "|") > 0)
+END FUNCTION
+
+SUB UI_icon (nm$, cx!, cy!, s!, c~&)
+    DIM n$, i%, a!, rr!, k~&
+    n$ = UCASE$(LTRIM$(RTRIM$(nm$)))
+    UI_ICX! = cx!: UI_ICY! = cy!: UI_ICS! = s!: UI_ICC~& = c~&
+    UI_ICT! = UI_mx!(1, s! / 9)
+    IF UI.aa = 0 THEN UI_ICT! = INT(UI_ICT! + 0.5)
+    k~& = UI_on~&(c~&)
+    SELECT CASE n$
+        CASE "CLOSE": UI_iL -0.3, -0.3, 0.3, 0.3: UI_iL -0.3, 0.3, 0.3, -0.3
+        CASE "CHECK": UI_iL -0.32, 0.02, -0.1, 0.26: UI_iL -0.1, 0.26, 0.34, -0.28
+        CASE "PLUS": UI_iL 0, -0.34, 0, 0.34: UI_iL -0.34, 0, 0.34, 0
+        CASE "MINUS": UI_iL -0.34, 0, 0.34, 0
+        CASE "UP": UI_iL -0.3, 0.14, 0, -0.16: UI_iL 0, -0.16, 0.3, 0.14
+        CASE "DOWN": UI_iL -0.3, -0.14, 0, 0.16: UI_iL 0, 0.16, 0.3, -0.14
+        CASE "LEFT": UI_iL 0.14, -0.3, -0.16, 0: UI_iL -0.16, 0, 0.14, 0.3
+        CASE "RIGHT": UI_iL -0.14, -0.3, 0.16, 0: UI_iL 0.16, 0, -0.14, 0.3
+        CASE "MENU": UI_iL -0.34, -0.26, 0.34, -0.26: UI_iL -0.34, 0, 0.34, 0: UI_iL -0.34, 0.26, 0.34, 0.26
+        CASE "SEARCH", "ZOOM"
+            UI_iC -0.08, -0.08, 0.24: UI_iLw 0.1, 0.1, 0.36, 0.36, 1.5
+            IF n$ = "ZOOM" THEN UI_iL -0.08, -0.2, -0.08, 0.04: UI_iL -0.2, -0.08, 0.04, -0.08
+        CASE "HOME"
+            UI_iL -0.4, 0.02, 0, -0.36: UI_iL 0, -0.36, 0.4, 0.02
+            UI_iL -0.26, -0.1, -0.26, 0.36: UI_iL -0.26, 0.36, 0.26, 0.36: UI_iL 0.26, 0.36, 0.26, -0.1
+            UI_iB -0.07, 0.12, 0.07, 0.36, 0
+        CASE "GEAR"
+            FOR i% = 0 TO 7
+                a! = i% * 0.7854
+                UI_iLw COS(a!) * 0.2, SIN(a!) * 0.2, COS(a!) * 0.36, SIN(a!) * 0.36, 1.6
+            NEXT
+            UI_circ UI_ICX!, UI_ICY!, s! * 0.2, s! * 0.15, c~&
+        CASE "HEART"
+            FOR i% = 1 TO 32
+                a! = (i% - 1) / 32 * 6.2832
+                UI_PX!(i%) = (16 * SIN(a!) ^ 3) / 34
+                UI_PY!(i%) = -(13 * COS(a!) - 5 * COS(2 * a!) - 2 * COS(3 * a!) - COS(4 * a!)) / 34 + 0.04
+            NEXT
+            UI_iP 32
+        CASE "STAR"
+            FOR i% = 1 TO 10
+                a! = -1.5708 + (i% - 1) * 0.62832
+                IF i% MOD 2 THEN rr! = 0.46 ELSE rr! = 0.19
+                UI_PX!(i%) = COS(a!) * rr!: UI_PY!(i%) = SIN(a!) * rr! + 0.04
+            NEXT
+            UI_iP 10
+        CASE "PLAY": UI_PX!(1) = -0.24: UI_PY!(1) = -0.34: UI_PX!(2) = 0.34: UI_PY!(2) = 0: UI_PX!(3) = -0.24: UI_PY!(3) = 0.34: UI_iP 3
+        CASE "PAUSE": UI_iB -0.28, -0.32, -0.06, 0.32, 0.03: UI_iB 0.06, -0.32, 0.28, 0.32, 0.03
+        CASE "STOP": UI_iB -0.3, -0.3, 0.3, 0.3, 0.05
+        CASE "FOLDER", "OPEN"
+            UI_iB -0.42, -0.3, -0.06, -0.12, 0.04
+            UI_iB -0.42, -0.2, 0.42, 0.32, 0.05
+            IF n$ = "OPEN" THEN
+                UI_PX!(1) = -0.3: UI_PY!(1) = -0.02: UI_PX!(2) = 0.5: UI_PY!(2) = -0.02: UI_PX!(3) = 0.36: UI_PY!(3) = 0.32: UI_PX!(4) = -0.42: UI_PY!(4) = 0.32
+                UI_ICC~& = UI_lit~&(c~&, 0.35): UI_iP 4: UI_ICC~& = c~&
+            END IF
+        CASE "FILE", "NEW"
+            UI_iL -0.28, -0.4, 0.1, -0.4: UI_iL 0.1, -0.4, 0.3, -0.2: UI_iL 0.3, -0.2, 0.3, 0.4
+            UI_iL 0.3, 0.4, -0.28, 0.4: UI_iL -0.28, 0.4, -0.28, -0.4: UI_iL 0.1, -0.4, 0.1, -0.2: UI_iL 0.1, -0.2, 0.3, -0.2
+            IF n$ = "NEW" THEN UI_iL 0, 0, 0, 0.26: UI_iL -0.13, 0.13, 0.13, 0.13
+        CASE "SAVE"
+            UI_iR -0.38, -0.38, 0.38, 0.38, 0.06
+            UI_iB -0.2, -0.38, 0.16, -0.12, 0
+            UI_iR -0.22, 0.06, 0.22, 0.38, 0.02
+        CASE "TRASH"
+            UI_iL -0.38, -0.26, 0.38, -0.26: UI_iL -0.12, -0.26, -0.1, -0.38: UI_iL -0.1, -0.38, 0.1, -0.38: UI_iL 0.1, -0.38, 0.12, -0.26
+            UI_iL -0.28, -0.16, -0.22, 0.4: UI_iL -0.22, 0.4, 0.22, 0.4: UI_iL 0.22, 0.4, 0.28, -0.16
+            UI_iL -0.08, -0.06, -0.07, 0.28: UI_iL 0.08, -0.06, 0.07, 0.28
+        CASE "INFO", "QUESTION"
+            UI_iC 0, 0, 0.4
+            IF n$ = "INFO" THEN
+                UI_iD 0, -0.2, 0.06: UI_iL 0, -0.04, 0, 0.24
+            ELSE
+                UI_arc UI_ICX!, UI_ICY! - s! * 0.1, s! * 0.13, 170, 400, UI_ICT!, c~&
+                UI_iL 0.06, 0.02, 0, 0.08: UI_iD 0, 0.24, 0.055
+            END IF
+        CASE "WARN"
+            UI_PX!(1) = 0: UI_PY!(1) = -0.42: UI_PX!(2) = 0.46: UI_PY!(2) = 0.38: UI_PX!(3) = -0.46: UI_PY!(3) = 0.38: UI_iP 3
+            UI_ICC~& = k~&: UI_iL 0, -0.14, 0, 0.12: UI_iD 0, 0.25, 0.055: UI_ICC~& = c~&
+        CASE "ERROR"
+            UI_iD 0, 0, 0.44
+            UI_ICC~& = k~&: UI_iL -0.17, -0.17, 0.17, 0.17: UI_iL -0.17, 0.17, 0.17, -0.17: UI_ICC~& = c~&
+        CASE "USER"
+            UI_iD 0, -0.16, 0.18
+            UI_PX!(1) = -0.36: UI_PY!(1) = 0.42
+            FOR i% = 0 TO 12
+                a! = 3.1416 + i% / 12 * 3.1416
+                UI_PX!(i% + 2) = COS(a!) * 0.36: UI_PY!(i% + 2) = 0.38 + SIN(a!) * 0.34
+            NEXT
+            UI_PX!(15) = 0.36: UI_PY!(15) = 0.42
+            UI_iP 15
+        CASE "BELL"
+            FOR i% = 0 TO 10
+                a! = 3.1416 + i% / 10 * 3.1416
+                UI_PX!(i% + 1) = COS(a!) * 0.26: UI_PY!(i% + 1) = -0.06 + SIN(a!) * 0.28
+            NEXT
+            UI_PX!(12) = 0.3: UI_PY!(12) = 0.2: UI_PX!(13) = 0.4: UI_PY!(13) = 0.3: UI_PX!(14) = -0.4: UI_PY!(14) = 0.3: UI_PX!(15) = -0.3: UI_PY!(15) = 0.2
+            UI_iP 15
+            UI_iD 0, 0.38, 0.08
+        CASE "PENCIL"
+            UI_iLw -0.18, 0.18, 0.3, -0.3, 1.9
+            UI_PX!(1) = -0.27: UI_PY!(1) = 0.1: UI_PX!(2) = -0.1: UI_PY!(2) = 0.27: UI_PX!(3) = -0.38: UI_PY!(3) = 0.38: UI_iP 3
+        CASE "LOCK"
+            UI_arc UI_ICX!, UI_ICY! - s! * 0.1, s! * 0.18, 180, 360, UI_ICT! * 1.2, c~&
+            UI_iL -0.18, -0.1, -0.18, 0.02: UI_iL 0.18, -0.1, 0.18, 0.02
+            UI_iB -0.3, 0, 0.3, 0.4, 0.05
+            UI_ICC~& = k~&: UI_iD 0, 0.17, 0.06: UI_ICC~& = c~&
+        CASE "EYE"
+            UI_arc UI_ICX!, UI_ICY! + s! * 0.34, s! * 0.5, 225, 315, UI_ICT!, c~&
+            UI_arc UI_ICX!, UI_ICY! - s! * 0.34, s! * 0.5, 45, 135, UI_ICT!, c~&
+            UI_iD 0, 0, 0.13
+        CASE "CUT"
+            UI_iC -0.2, 0.24, 0.12: UI_iC 0.2, 0.24, 0.12
+            UI_iL -0.12, 0.14, 0.2, -0.38: UI_iL 0.12, 0.14, -0.2, -0.38
+        CASE "COPY": UI_iR -0.36, -0.36, 0.14, 0.14, 0.05: UI_iR -0.14, -0.14, 0.36, 0.36, 0.05
+        CASE "PASTE"
+            UI_iR -0.32, -0.3, 0.32, 0.42, 0.05
+            UI_iB -0.14, -0.4, 0.14, -0.22, 0.03
+        CASE "UNDO", "REDO"
+            IF n$ = "UNDO" THEN
+                UI_arc UI_ICX!, UI_ICY! + s! * 0.06, s! * 0.26, 200, 450, UI_ICT!, c~&
+                UI_iL -0.26, -0.04, -0.4, -0.2: UI_iL -0.26, -0.04, -0.08, -0.12
+            ELSE
+                UI_arc UI_ICX!, UI_ICY! + s! * 0.06, s! * 0.26, 90, 340, UI_ICT!, c~&
+                UI_iL 0.26, -0.04, 0.4, -0.2: UI_iL 0.26, -0.04, 0.08, -0.12
+            END IF
+        CASE "BRUSH"
+            UI_iLw 0.06, -0.06, 0.38, -0.38, 1.3
+            UI_PX!(1) = -0.02: UI_PY!(1) = -0.08: UI_PX!(2) = 0.1: UI_PY!(2) = 0.04: UI_PX!(3) = -0.06: UI_PY!(3) = 0.3: UI_PX!(4) = -0.42: UI_PY!(4) = 0.42: UI_PX!(5) = -0.28: UI_PY!(5) = 0.08
+            UI_iP 5
+        CASE "GRID"
+            FOR i% = 0 TO 8
+                UI_iB -0.4 + (i% MOD 3) * 0.29, -0.4 + (i% \ 3) * 0.29, -0.18 + (i% MOD 3) * 0.29, -0.18 + (i% \ 3) * 0.29, 0.02
+            NEXT
+        CASE "LAYERS"
+            FOR i% = 2 TO 0 STEP -1
+                UI_PX!(1) = 0: UI_PY!(1) = -0.36 + i% * 0.2: UI_PX!(2) = 0.42: UI_PY!(2) = -0.16 + i% * 0.2
+                UI_PX!(3) = 0: UI_PY!(3) = 0.04 + i% * 0.2: UI_PX!(4) = -0.42: UI_PY!(4) = -0.16 + i% * 0.2
+                UI_ICC~& = UI_lit~&(c~&, -0.12 * i%): UI_iP 4
+            NEXT
+            UI_ICC~& = c~&
+        CASE "MAIL"
+            UI_iR -0.42, -0.28, 0.42, 0.28, 0.04
+            UI_iL -0.36, -0.2, 0, 0.06: UI_iL 0, 0.06, 0.36, -0.2
+        CASE "DOWNLOAD", "UPLOAD"
+            UI_iL 0, -0.38, 0, 0.12
+            IF n$ = "DOWNLOAD" THEN UI_iL -0.18, -0.04, 0, 0.14: UI_iL 0.18, -0.04, 0, 0.14 ELSE UI_iL -0.18, -0.2, 0, -0.38: UI_iL 0.18, -0.2, 0, -0.38
+            UI_iL -0.38, 0.14, -0.38, 0.36: UI_iL -0.38, 0.36, 0.38, 0.36: UI_iL 0.38, 0.36, 0.38, 0.14
+        CASE "LINK"
+            UI_capring -0.2, 0.2, 0.0, 0.0, 0.14: UI_capring 0.0, 0.0, 0.2, -0.2, 0.14
+        CASE "CLOCK"
+            UI_iC 0, 0, 0.4
+            UI_iL 0, 0, 0, -0.26: UI_iL 0, 0, 0.18, 0.1
+        CASE "MIN": UI_iL -0.3, 0.28, 0.3, 0.28
+        CASE "MAX": UI_iR -0.32, -0.32, 0.32, 0.32, 0: UI_iL -0.32, -0.26, 0.32, -0.26
+        CASE "RESTORE": UI_iR -0.36, -0.12, 0.18, 0.38, 0: UI_iL -0.18, -0.36, 0.36, -0.36: UI_iL 0.36, -0.36, 0.36, 0.14
+    END SELECT
+END SUB
+
+'' the icon helpers: unit coordinates around (UI_ICX, UI_ICY) times UI_ICS
+SUB UI_iL (ax!, ay!, bx!, by!)
+    UI_seg UI_ICX! + ax! * UI_ICS!, UI_ICY! + ay! * UI_ICS!, UI_ICX! + bx! * UI_ICS!, UI_ICY! + by! * UI_ICS!, UI_ICT!, UI_ICC~&
+END SUB
+
+SUB UI_iLw (ax!, ay!, bx!, by!, k!) ' a line k! times as thick
+    UI_seg UI_ICX! + ax! * UI_ICS!, UI_ICY! + ay! * UI_ICS!, UI_ICX! + bx! * UI_ICS!, UI_ICY! + by! * UI_ICS!, UI_ICT! * k!, UI_ICC~&
+END SUB
+
+SUB UI_iB (x0!, y0!, x1!, y1!, r!) ' a filled box
+    UI_box UI_ICX! + x0! * UI_ICS!, UI_ICY! + y0! * UI_ICS!, (x1! - x0!) * UI_ICS!, (y1! - y0!) * UI_ICS!, r! * UI_ICS!, UI_ICC~&, UI_ICC~&
+END SUB
+
+SUB UI_iR (x0!, y0!, x1!, y1!, r!) ' a box's outline
+    UI_ring UI_ICX! + x0! * UI_ICS!, UI_ICY! + y0! * UI_ICS!, (x1! - x0!) * UI_ICS!, (y1! - y0!) * UI_ICS!, r! * UI_ICS!, UI_ICT!, UI_ICC~&
+END SUB
+
+SUB UI_iD (x!, y!, r!) ' a disc
+    UI_disc UI_ICX! + x! * UI_ICS!, UI_ICY! + y! * UI_ICS!, r! * UI_ICS!, UI_ICC~&
+END SUB
+
+SUB UI_iC (x!, y!, r!) ' a circle
+    UI_circ UI_ICX! + x! * UI_ICS!, UI_ICY! + y! * UI_ICS!, r! * UI_ICS!, UI_ICT!, UI_ICC~&
+END SUB
+
+SUB UI_iP (n%) ' the polygon UI_PX / UI_PY (unit coordinates) filled
+    DIM i%
+    FOR i% = 1 TO n%
+        UI_PX!(i%) = UI_ICX! + UI_PX!(i%) * UI_ICS!: UI_PY!(i%) = UI_ICY! + UI_PY!(i%) * UI_ICS!
+    NEXT
+    UI_poly n%, UI_ICC~&
+END SUB
+
+'' The outline of a capsule (a chain link) around the line (ax, ay)-(bx, by), radius rr.
+SUB UI_capring (ax!, ay!, bx!, by!, rr!)
+    DIM px&, py&, x0!, y0!, x1!, y1!, dx!, dy!, ll!, u!, qx!, qy!, r!, e!
+    x0! = UI_ICX! + ax! * UI_ICS!: y0! = UI_ICY! + ay! * UI_ICS!: x1! = UI_ICX! + bx! * UI_ICS!: y1! = UI_ICY! + by! * UI_ICS!
+    r! = rr! * UI_ICS!: e! = r! + UI_ICT!
+    dx! = x1! - x0!: dy! = y1! - y0!: ll! = dx! * dx! + dy! * dy!
+    FOR py& = INT(UI_mn!(y0!, y1!) - e!) - 1 TO INT(UI_mx!(y0!, y1!) + e!) + 1
+        FOR px& = INT(UI_mn!(x0!, x1!) - e!) - 1 TO INT(UI_mx!(x0!, x1!) + e!) + 1
+            qx! = px& + 0.5 - x0!: qy! = py& + 0.5 - y0!
+            IF ll! > 0 THEN u! = UI_clamp!((qx! * dx! + qy! * dy!) / ll!, 0, 1) ELSE u! = 0
+            qx! = qx! - dx! * u!: qy! = qy! - dy! * u!
+            UI_plot px&, py&, UI_ICC~&, UI_cov!(ABS(SQR(qx! * qx! + qy! * qy!) - r!) - UI_ICT! / 2)
+        NEXT
+    NEXT
+END SUB

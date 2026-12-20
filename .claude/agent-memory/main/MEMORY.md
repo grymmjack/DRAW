@@ -60,11 +60,13 @@
 - [Effect action-ID collisions](draw-effect-action-id-collisions.md) — effect IDs dodge ACTION_SETTINGS=2100, EXPORT 2201-2216; first CASE wins; SHAPE effects 2230-2260
 - [HW cursor = OS plane, not a QB64PE layer](hw-cursor-os-plane.md) — `_MOUSECURSOR` composites above all layers; icon cursors OK OS-only, zoom rings/loupe stay software
 - [Verify HW cursor via XFixes](verify-hw-cursor-xfixes.md) — screenshots never show the OS cursor; `.claude/tools/curprobe.c` reads it (size / visible px / name)
-- [Remote Mac/Windows testing](reference-remote-mac-windows-testing.md) — mac (Retina) + thinkpad (Win11) over SSH; whole farm + CI on qb64pe tag v4.8.0, OPTIMIZED self-host (2026-12-13; pull the tag, not main); Win DPI needs interactive/console session; drive via scp'd `.ps1`
+- [Remote Mac/Windows testing](reference-remote-mac-windows-testing.md) — mac (Retina) + thinkpad (Win11) over SSH; whole farm + CI on qb64pe tag v4.8.1, OPTIMIZED self-host (2026-12-18; pull the tag, not main); Win DPI needs interactive/console session; drive via scp'd `.ps1`
+- [Bare _MOUSESHOW keeps the last shape](qb64pe-mouseshow-bare-keeps-shape.md) — since QB64-PE 4.8.1; write `_MOUSESHOW "DEFAULT"` for the arrow
 - [Keep remote dashboard updated](feedback-keep-remote-dashboard-updated.md) — update remote-test dashboard NEXT notes each iteration (`uv run DEV/remote-dash.py --set <host> "note"`)
 - [Farm test builds via DRAW-fstest worktree](farm-test-worktrees-invisible-to-dash.md) — build branches in a `DRAW-fstest` worktree (init submodules!); `remote-dash.py` now shows them in a TEST BUILD column; state exact per-host binary paths
 - [Farm build recipes per host](farm-build-recipes-per-host.md) — exact qb64pe paths (titan=capital QB64pe, case-sensitive!); Windows builds over SSH call `qb64pe.exe -w -x` DIRECTLY (no make); daw needs full-path `/mnt/c/Windows/System32/cmd.exe`; qb64pe link "Permission denied" = stale qb64pe.exe locking itself (taskkill); force submodule to pinned sha or DRAW builds against wrong lib
 - [thinkpad two Windows profiles](thinkpad-two-windows-profiles.md) — SSH login `grymmjack.thinkpad` ≠ desktop login `grymm`; DRAW config resolves to the LOGIN user's `%APPDATA%` (`C:\Users\grymm\...`), so SSH probes see the wrong profile's config
+- [daw = 2nd Windows QA host](farm-daw-windows-qa.md) — `farm-check.sh qa daw REF REGEX` via WSL; monitor 100% scaling (dpi.exe); elevated dialogs need an /RL HIGHEST task; Windows QA slowness = Git Bash process starts (MSYS fakes fork), not hardware - thinkpad = daw per test; qa-io server 41.6 -> 16.9 s a test
 - [Windows QA test portability](qa-windows-test-portability.md) — [Windows] Git Bash rewrites only args that START with `/`: magick `PNG32:/tmp` (shim), python3 `\r\n` (shim), paths written into files / generated code (`native_path`), os.system quoting, DRAW native paths read back (cygpath -u), ~70 ms per driver call (raw_seq double clicks, poll), keypad needs Num Lock
 - [Linux display-scale detection](linux-display-scale-detection.md) — DPI seam `SCREEN_DPI_DIVISOR`; opt-in `LINUX_HIDPI_SCALE` KDE/Qt/GTK detection, MERGED to main (PR #121); X11 divides physical grid, Wayland pre-scales so detection must return 1; test via `DRAW_HEADLESS=1` (inits+logs then exits), QA `linux-display-scale.sh`; xrdb path untestable on bare Xvfb
 - [Multiple-instance support](multi-instance-support.md) — several isolated windows (`ALLOW_MULTIPLE_INSTANCES`); heartbeat registry; Copy/Paste/Send Layer; CORE/INSTANCE + TOOLS/LAYERXFER
@@ -112,6 +114,7 @@
 - [QA shares the real data dir](qa-data-dir-not-isolated.md) — [Linux] XDG_DATA_HOME is only isolated under QA_USER_PROFILE=1; scans must never create folders
 - [Palette typing loses keys on the slow profile](qa-palette-typing-loses-keys.md) — [Linux] long xdotool queries drop a key under QA_USER_PROFILE; short queries + read back + retry
 - [Driving DRAW reliably from scripts](qa-driving-draw-reliably.md) — [Linux] quick clicks, the palette's "?" and Alt+] get lost on slow frames; hold clicks, check POPUP cmdpalette before typing, verify stamps by ANIMC
+- [QA gestures that lie](qa-test-gestures-that-lie.md) — `key ctrl`+click is no Ctrl+click; canvas_focus on a group child selects the group; alerts eat keys; find with inputs.log + a history probe build + the failure video; per-run crash dir
 - [Xvfb: Alt+press lost](qa-xvfb-alt-press-lost.md) — [Linux] under Xvfb a mouse press made while Alt is held never reaches DRAW; press first, Alt mid-drag, hold through release
 - [Animated example scenes pipeline](animscenes-pipeline.md) — DEV/animscenes: Python art/audio, DRAW drives Move Brush + clips under QA; one source per placed clip, dump lags a step
 - [Build with split objects](build-split-objects.md) — hand-run qb64pe needs -f:SplitObjectfiles=true (33 s vs ~5 min)
@@ -143,7 +146,7 @@
 - [QA: Settings OK clears the pinned DISPLAY_SCALE](qa-settings-ok-clears-display-scale.md) — window rescales after OK; click before OK, read dumps after [Linux] (2026-11-22)
 - [QBX64 trial](qbx64-trial.md) — building DRAW with a740g's qbc: worktrees, patches, blockers, silent semantic diffs [Linux] (2026-12-06)
 - [Dialogs look like Settings](feedback-dialogs-look-like-settings.md) — Settings' parts + colours, no purple hint text; box text centred by ink, symmetric (2026-12-06)
-- [Headless + error trap for everything I run](feedback-unit-runs-no-display.md) — unit tests, repros, qbx64 probes: DISPLAY unset or Xvfb, ON ERROR trap -> SYSTEM 1; never Rick's desktop (2026-12-06, again 12-08)
+- [Headless + error trap for everything I run](feedback-unit-runs-no-display.md) — unit tests, repros, qbx64 / QB64-PE probes: `env -u DISPLAY -u WAYLAND_DISPLAY` on EVERY run, ON ERROR trap -> SYSTEM 1; never Rick's desktop (2026-12-06, 12-08, 12-14: a probe without $CONSOLE:ONLY)
 - [Only Rick's pictures](feedback-only-ricks-pictures.md) — New Image SYSTEMS tiles: his art only, missing ones show their name; no generated stand-ins
 - [Never pause the task loop](feedback-task-loop-never-pause.md) — Rick 2026-12-07: keep `▶️ LOOP RUNNING` when the list empties; queue verifiable follow-ups, `loop:off` only when he asks
 - [Test the cross-section](feedback-test-the-cross-section.md) — QA only what changed + its seams; run QA/builds in the background, keep working
@@ -152,3 +155,18 @@
 - [Mute test DRAWs](feedback-mute-test-draw.md) — a repro with Rick's cfg plays his music; add --option MUSIC_ENABLED=FALSE --option SOUNDS_ENABLED=FALSE
 - [Move mismatch log](move-preview-mismatch-log.md) — DRAW-move-mismatch.log in the crash dir (~/Desktop on Linux, QA too); QA counts it as a crash
 - [QA cfg pins live in the harness](qa-cfg-pins-live-in-harness.md) — QA/DRAW.qa.cfg is generated + gitignored; pin new cfg keys in qa-harness adapters/draw/manifest.sh `_qa_cfg_overrides`
+- [QB64 int div by zero untrappable](qb64-int-div-zero-untrappable.md) — `\ 0` / MOD 0 skips ON ERROR and pops QB64's dialog [Linux]; check divisors in code layers
+- [QB64-PE: one more TYPE -> "UDT must have fixed size"](qb64pe-new-type-udt-fixed-size.md) — [Linux 2026-12-16] a new TYPE broke an unrelated PUT in DRAWER.BM; use plain DIM SHARED vars
+- [macOS qa-io stale Shift](mac-qaio-stale-shift.md) — [macOS] a ctrl+shift combo left Shift in the HID state, every later wheel went sideways; fixed harness 9d9505c
+- [QB64-PE keyheld race](qb64pe-keyheld-race.md) — [macOS] SIGSEGV in func__keydown: keyheld_buffer vector has no lock (upstream); seen once
+- [Mac farm: Rectangle + alerts](mac-farm-rectangle-and-alerts.md) — [macOS] Rectangle owns Ctrl+Option keys (moved DRAW 50 pt mid-test); crash / TCC alerts stay over the canvas; harness pauses Rectangle + closes alerts (661f029, 452c400)
+- [Mac qa-io serve 60 s stalls](mac-qaio-serve-stall.md) — [macOS] the reason Mac QA ran 3-5x slower: serve lost a client EOF, both waited 60 s; length-prefixed requests (harness f742d7b); dock-textbar 411 -> 42 s; how to find a timeout-shaped stall
+- [ImageMagick AE is weighted](imagemagick-ae-weighted.md) — IM 7.1.2 AE sums distances, not a pixel count; use qa_px_diff for thresholds
+- [macOS QB64-PE Num Lock off](mac-qb64pe-numlock-off.md) — [macOS] keypad digits = arrows until Clear; _NUMLOCK ON is a no-op there
+- [CLI --export touches user cfg](draw-cli-export-touches-user-cfg.md) — [Linux] scripted `DRAW.run f --export o` rewrites ~/.config/DRAW/DRAW.cfg RECENT_FILE; use scratch XDG_* dirs; .lbm export uses DRAW's palette not the PNG's (pass --palette) (2026-12-17)
+- [retro-lab side project](retro-lab.md) — ~/git/retro-lab (private), ~/retro, emulator lab + round trip of DRAW exports; tracker Sheet API notes (2026-12-17)
+- [Two key queues](keys-two-queues-inkey-keyhit.md) — INKEY$ and _KEYHIT hold the same press; the palette's Enter closed the dialog it opened (fixed 6ddcdbeb)
+- [Late mouse drain](mouse-late-drain-dropped-notches.md) — the drain before the render dropped wheel notches / short clicks; MOUSE_late_drain carries them over (2ef5bf85)
+- [[macOS] back-to-back compiles give the previous program](qb64pe-macos-stale-compile.md) — make 3.81 + temp/qbx.o; wait for the next second
+- [[macOS] custom cursor lost on a move](macos-cursor-resets-on-move.md) — macOS 26 + any QB64-PE program; DRAW's fix = native/mac_cursor.h (view mouseMoved: hook); tests read the Mac cursor with QA/fixtures/mac-cursor.js; not reported upstream yet
+- [Symbol keys + modifiers](symbol-key-codes-with-modifiers.md) — Shift gives the shifted code (43, 95), Ctrl+Shift keeps the plain one (47); 3 dead shortcuts fixed, two tests had hidden them

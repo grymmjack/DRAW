@@ -33,6 +33,11 @@ CONST NP_N = 16
 DIM SHARED NP_HELD(1 TO NP_N) AS INTEGER  ' held last poll
 DIM SHARED NP_T(1 TO NP_N) AS DOUBLE      ' TIMER of a press not yet used; -1 = none
 DIM SHARED NP_DEVT(1 TO NP_N) AS DOUBLE   ' [Linux] TIMER of the device queue's last press
+DIM SHARED NP_TF(1 TO NP_N) AS LONG       ' NP_FRAME when NP_T was set
+' Main-loop passes (NUMPAD_poll): a key's twin codes come within a pass or two of
+' it however long a pass takes - the TIMER windows alone let a twin through when
+' a slow pass (a busy machine) outlasts them (NUMPAD_recent%).
+DIM SHARED NP_FRAME AS LONG
 $IF WIN THEN
 $ELSE
     ' [Linux] [macOS] only: NUMPAD_dev reads the device queue there (unused variables on Windows)

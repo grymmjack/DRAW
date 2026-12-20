@@ -7,6 +7,7 @@
 # frame's bright colour, not the grid background.
 # Dump: SWATC i x y w h kind RRGGBB flags; SWATG grid rect
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt SWATCHES_VISIBLE=1 SWATCHES_RECENT=1 TOOLTIPS_DISABLED=TRUE
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Swatches in a row: chip frames ==="

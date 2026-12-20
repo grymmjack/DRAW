@@ -64,6 +64,45 @@ SUB MOUSE_smp_add (rx AS INTEGER, ry AS INTEGER)
 END SUB
 
 ''
+' The drain just before the render (DRAW.BAS): the freshest pointer position for the
+' cursor. The wheel notches, tilt and clicks it reads came after this frame's input was
+' handled - dropped here until 2026-12-18, a notch now and then did nothing (QA
+' brush-palette on Windows: SOFT 20 after three) - so they wait for the next frame.
+'
+SUB MOUSE_late_drain ()
+    DIM n AS INTEGER, b AS INTEGER
+    DO WHILE _MOUSEINPUT
+        n = n + 1
+        MOUSE_smp_add _MOUSEX, _MOUSEY ' (next frame's stroke samples)
+        MOUSE_LATE_WHEEL = MOUSE_LATE_WHEEL + _MOUSEWHEEL
+        $IF MAC THEN
+            MOUSE_LATE_HX = MOUSE_LATE_HX + _MOUSEWHEEL(1)
+        $END IF
+        IF MOUSE_TILT_AXIS% > 0 THEN MOUSE_LATE_TILT = MOUSE_LATE_TILT + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
+        ' a press that began here (a button held since before is no new press)
+        IF _MOUSEBUTTON(1) _ANDALSO MOUSE.B1% = 0 THEN MOUSE_LATE_B1 = TRUE
+        IF _MOUSEBUTTON(2) _ANDALSO MOUSE.B2% = 0 THEN MOUSE_LATE_B2 = TRUE
+        IF _MOUSEBUTTON(3) _ANDALSO MOUSE.B3% = 0 THEN MOUSE_LATE_B3 = TRUE
+        FOR b = 4 TO MOUSE_BTN_AVAIL%: IF _MOUSEBUTTON(b) _ANDALSO MOUSE_BTN(b) = 0 THEN MOUSE_XB_LATCH(b) = TRUE
+        NEXT
+    LOOP
+    IF n THEN
+        MOUSE.RAW_X% = _MOUSEX \ SCRN.displayScale%
+        MOUSE.RAW_Y% = _MOUSEY \ SCRN.displayScale%
+    END IF
+END SUB
+
+
+''
+' Nothing waits from the late drain (its reader took it, or a dialog just closed)
+'
+SUB MOUSE_late_clear ()
+    MOUSE_LATE_WHEEL = 0: MOUSE_LATE_TILT = 0: MOUSE_LATE_HX = 0
+    MOUSE_LATE_B1 = FALSE: MOUSE_LATE_B2 = FALSE: MOUSE_LATE_B3 = FALSE
+END SUB
+
+
+''
 ' The pending raw positions -> this frame's canvas samples (MOUSE_SMP_X / Y / FX /
 ' FY / N), mapped as MOUSE.X is (zoom, pan, grid / character-grid snap, clamp),
 ' leaving out repeats and the frame's own final point (rawX, rawY). None in
@@ -120,14 +159,14 @@ END SUB
 
 
 SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS INTEGER)
-    wheel_delta% = 0
+    wheel_delta% = MOUSE_LATE_WHEEL ' (the notches the last frame's late drain read)
 
     ' Horizontal wheel TILT rides the SAME _MOUSEINPUT drain as the vertical wheel:
     ' _MOUSEWHEEL(0) is vertical (default), _MOUSEWHEEL(MOUSE_TILT_AXIS) is horizontal
     ' (axis 1). No _DEVICEINPUT / _WHEEL device API — that read one event per call and
     ' lost the tilt behind mouse-movement events. Accumulate across the whole drain,
     ' then SGN to a plain -1/0/+1 trigger (Rick's choice, not magnitude-aware).
-    DIM tilt_accum AS INTEGER : tilt_accum% = 0
+    DIM tilt_accum AS INTEGER : tilt_accum% = MOUSE_LATE_TILT
     DIM xbLatch AS INTEGER
     MOUSE_TILT%       = 0
     MOUSE_FRAME_EVTS% = 0 ' events consumed by this frame's drain (see INPUT.BI)
@@ -150,11 +189,12 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
     ' drain on any OS, and the click was lost: now latched everywhere. Buttons 4+
     ' were always latched everywhere (MOUSE_XB_LATCH).
     DIM drainB1 AS INTEGER, drainB2 AS INTEGER, drainB3 AS INTEGER
-    drainB1% = FALSE: drainB2% = FALSE: drainB3% = FALSE
+    drainB1% = MOUSE_LATE_B1: drainB2% = MOUSE_LATE_B2: drainB3% = MOUSE_LATE_B3
     $IF MAC THEN
         DIM mac_hx AS SINGLE
-        mac_hx! = 0
+        mac_hx! = MOUSE_LATE_HX
     $END IF
+    MOUSE_late_clear
     DO WHILE _MOUSEINPUT
         MOUSE_FRAME_EVTS% = MOUSE_FRAME_EVTS% + 1
         MOUSE_smp_add _MOUSEX, _MOUSEY
@@ -181,6 +221,12 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
             tilt_accum% = 0
         END IF
     $END IF
+    IF DEV_MODE% THEN
+        IF wheel_delta% <> 0 THEN INPUTS_log "[WHEEL] v=" + _TRIM$(STR$(wheel_delta%)) + " at " + _TRIM$(STR$(_MOUSEX \ SCRN.displayScale%)) + "," + _TRIM$(STR$(_MOUSEY \ SCRN.displayScale%)) + _IIF(MODIFIERS.shift%, " shift", "")
+        $IF MAC THEN
+            IF mac_hx! <> 0 THEN INPUTS_log "[WHEEL] h=" + _TRIM$(STR$(mac_hx!))
+        $END IF
+    END IF
     MOUSE_TILT% = SGN(tilt_accum%)
     IF MOUSE_TILT% <> 0 AND CFG.DEVELOPER_MODE% THEN _LOGINFO "mouse-tilt: dir=" + _TRIM$(STR$(MOUSE_TILT%)) + " (axis=" + _TRIM$(STR$(MOUSE_TILT_AXIS%)) + ")"
 
@@ -477,6 +523,7 @@ END SUB
 SUB MOUSE_force_buttons_up ()
     ' Clear any pending mouse input first
     DO WHILE _MOUSEINPUT : LOOP
+    MOUSE_late_clear
     
     ' Force all buttons to UP (FALSE) state
     MOUSE.B1%                = FALSE
@@ -516,6 +563,7 @@ END SUB
 SUB MOUSE_cleanup_after_dialog (centerMouse AS INTEGER)
     ' Drain mouse input buffer
     DO WHILE _MOUSEINPUT: LOOP
+    MOUSE_late_clear
 
     ' NOTE: We intentionally do NOT re-center / warp the OS pointer here.
     ' The legacy `centerMouse` parameter is kept for ABI compatibility with
@@ -609,6 +657,7 @@ FUNCTION MOUSE_handle_refimg_reposition% ()
     DIM rawX        AS INTEGER, rawY AS INTEGER
     wheel_delta% = 0
     DIM b1 AS INTEGER ' (pressed during the drain OR now: a click inside one slow frame, R4-96)
+    wheel_delta% = MOUSE_LATE_WHEEL: b1% = MOUSE_LATE_B1: MOUSE_late_clear
     DO WHILE _MOUSEINPUT
         wheel_delta% = wheel_delta% + _MOUSEWHEEL
         IF _MOUSEBUTTON(1) THEN b1% = TRUE
@@ -668,10 +717,11 @@ FUNCTION MOUSE_handle_image_import% ()
 
     ' Accumulate wheel delta while clearing buffered input
     DIM wheel_delta AS INTEGER
-    wheel_delta% = 0
+    wheel_delta% = MOUSE_LATE_WHEEL
     ' buttons 1-3 latched during the drain on every OS (R4-96: see MOUSE_drain_update_state)
     DIM drainB1 AS INTEGER, drainB2 AS INTEGER, drainB3 AS INTEGER
-    drainB1% = FALSE: drainB2% = FALSE: drainB3% = FALSE
+    drainB1% = MOUSE_LATE_B1: drainB2% = MOUSE_LATE_B2: drainB3% = MOUSE_LATE_B3
+    MOUSE_late_clear
     DO WHILE _MOUSEINPUT
         wheel_delta% = wheel_delta% + _MOUSEWHEEL
         IF _MOUSEBUTTON(1) THEN drainB1% = TRUE
@@ -917,7 +967,7 @@ SUB MOUSE_autocommit_move_if_click_on_gui (rawX AS INTEGER, rawY AS INTEGER)
     IF WF_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
     IF SELBAR_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
     IF MYPP_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
-    IF MPS_is_over_area%(rawX%, rawY%) _ORELSE BSP_is_over_area%(rawX%, rawY%) _ORELSE HISTP_is_over_area%(rawX%, rawY%) _ORELSE ACTP_is_over_area%(rawX%, rawY%) _ORELSE TXP_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
+    IF MPS_is_over_area%(rawX%, rawY%) _ORELSE BSP_is_over_area%(rawX%, rawY%) _ORELSE HISTP_is_over_area%(rawX%, rawY%) _ORELSE ACTP_is_over_area%(rawX%, rawY%) _ORELSE TXP_is_over_area%(rawX%, rawY%) _ORELSE LPP_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
     IF SCRN.showEditBar% AND EDITBAR_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
     IF SCRN.showAdvBar% AND ADVBAR_is_over_area%(rawX%, rawY%) THEN clickOnGUI% = TRUE
     IF CBAR_over%(rawX%, rawY%) THEN clickOnGUI% = TRUE ' the PANELS / I/O bars (GUI/CMDBARS)
@@ -1224,6 +1274,7 @@ SUB MOUSE_handle_toolbar_status_palette (rawX AS INTEGER, rawY AS INTEGER)
         IF BSP_click%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE: EXIT SUB
         IF HISTP_click%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE: EXIT SUB ' the History palette (GUI/HISTORY-PANEL): a state, a button, the scroll strip
         IF ACTP_click%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE: EXIT SUB ' the Actions palette (GUI/ACTIONS-PANEL): a row part, a button, the scroll strip
+        IF LPP_click%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE: EXIT SUB ' the Layer Properties form (GUI/LAYER-PROPS): LPP_frame gives it the mouse
         IF TXP_click%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE: EXIT SUB ' the TEXTMODE panel (GUI/TEXTMODE-PANEL): a button, a section, a colour, an F-key, the scroll strip
         IF SCRN.showToolbar% AND DRAWER_is_over_area%(rawX%, rawY%) THEN
             IF DRAWER_handle_click%(rawX%, rawY%) THEN
@@ -1324,6 +1375,7 @@ SUB MOUSE_handle_toolbar_status_palette (rawX AS INTEGER, rawY AS INTEGER)
         ' the History palette (GUI/HISTORY-PANEL): its menu
         IF HISTP_right%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE
         IF ACTP_right%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE ' the Actions palette (GUI/ACTIONS-PANEL): its menu
+        IF LPP_right%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE ' the Layer Properties form (GUI/LAYER-PROPS)
         IF TXP_right%(rawX%, rawY%) THEN MOUSE.UI_CHROME_CLICKED% = TRUE ' the TEXTMODE panel (GUI/TEXTMODE-PANEL): a colour as the BG
         ' editing a TEXTMODE layer: a right-click on the canvas is its menu (TOOLS/TEXTMODE-EDIT)
         IF MOUSE.UI_CHROME_CLICKED% = 0 _ANDALSO CURRENT_TOOL% = TOOL_TEXT _ANDALSO TM_edit_slot% <> 0 THEN
@@ -1402,7 +1454,7 @@ SUB MOUSE_handle_b3_dblclick_reset_zoom ()
     IF WF_is_over_area%(mx%, my%) THEN EXIT SUB
     IF SELBAR_is_over_area%(mx%, my%) THEN EXIT SUB
     IF MYPP_is_over_area%(mx%, my%) THEN EXIT SUB
-    IF MPS_is_over_area%(mx%, my%) _ORELSE BSP_is_over_area%(mx%, my%) _ORELSE HISTP_is_over_area%(mx%, my%) _ORELSE ACTP_is_over_area%(mx%, my%) _ORELSE TXP_is_over_area%(mx%, my%) THEN EXIT SUB
+    IF MPS_is_over_area%(mx%, my%) _ORELSE BSP_is_over_area%(mx%, my%) _ORELSE HISTP_is_over_area%(mx%, my%) _ORELSE ACTP_is_over_area%(mx%, my%) _ORELSE TXP_is_over_area%(mx%, my%) _ORELSE LPP_is_over_area%(mx%, my%) THEN EXIT SUB
     IF SCRN.showToolbar% AND DRAWER_is_over_area%(mx%, my%) THEN EXIT SUB
     IF LAYER_PANEL.visible% AND LAYER_PANEL_in_bounds%(mx%, my%) THEN EXIT SUB
     IF SCRN.showStatus% AND my% >= (SCRN.h& - THEME.STATUS_height%) THEN EXIT SUB
@@ -1655,7 +1707,7 @@ SUB MOUSE_handle_panning (rawX AS INTEGER, rawY AS INTEGER)
         IF WF_is_over_area%(rawX%, rawY%) THEN allowB3Pan% = FALSE
         IF SELBAR_is_over_area%(rawX%, rawY%) THEN allowB3Pan% = FALSE
         IF MYPP_is_over_area%(rawX%, rawY%) THEN allowB3Pan% = FALSE
-        IF MPS_is_over_area%(rawX%, rawY%) _ORELSE BSP_is_over_area%(rawX%, rawY%) _ORELSE HISTP_is_over_area%(rawX%, rawY%) _ORELSE ACTP_is_over_area%(rawX%, rawY%) _ORELSE TXP_is_over_area%(rawX%, rawY%) _ORELSE CBAR_over%(rawX%, rawY%) THEN allowB3Pan% = FALSE
+        IF MPS_is_over_area%(rawX%, rawY%) _ORELSE BSP_is_over_area%(rawX%, rawY%) _ORELSE HISTP_is_over_area%(rawX%, rawY%) _ORELSE ACTP_is_over_area%(rawX%, rawY%) _ORELSE TXP_is_over_area%(rawX%, rawY%) _ORELSE LPP_is_over_area%(rawX%, rawY%) _ORELSE CBAR_over%(rawX%, rawY%) THEN allowB3Pan% = FALSE
         IF LAYER_PANEL.visible% AND LAYER_PANEL_in_bounds%(rawX%, rawY%) THEN allowB3Pan% = FALSE
         IF SCRN.showStatus% AND rawY% >= (SCRN.h& - THEME.STATUS_height%) THEN allowB3Pan% = FALSE
         IF SCRN.showStatus% AND PALETTE_STRIP_in_bounds%(rawX%, rawY%) THEN allowB3Pan% = FALSE
@@ -1684,7 +1736,7 @@ SUB MOUSE_handle_panning (rawX AS INTEGER, rawY AS INTEGER)
         IF WF_is_over_area%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
         IF SELBAR_is_over_area%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
         IF MYPP_is_over_area%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
-        IF MPS_is_over_area%(rawX%, rawY%) _ORELSE BSP_is_over_area%(rawX%, rawY%) _ORELSE HISTP_is_over_area%(rawX%, rawY%) _ORELSE ACTP_is_over_area%(rawX%, rawY%) _ORELSE TXP_is_over_area%(rawX%, rawY%) _ORELSE CBAR_over%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
+        IF MPS_is_over_area%(rawX%, rawY%) _ORELSE BSP_is_over_area%(rawX%, rawY%) _ORELSE HISTP_is_over_area%(rawX%, rawY%) _ORELSE ACTP_is_over_area%(rawX%, rawY%) _ORELSE TXP_is_over_area%(rawX%, rawY%) _ORELSE LPP_is_over_area%(rawX%, rawY%) _ORELSE CBAR_over%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
         IF LAYER_PANEL.visible% AND LAYER_PANEL_in_bounds%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
         IF SCRN.showStatus% AND rawY% >= (SCRN.h& - THEME.STATUS_height%) THEN allowCanvasPan% = FALSE
         IF SCRN.showStatus% AND PALETTE_STRIP_in_bounds%(rawX%, rawY%) THEN allowCanvasPan% = FALSE
@@ -6271,7 +6323,7 @@ FUNCTION MOUSE_process_frame% (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS 
     ' because gui_early returns TRUE (blocking) when mouse is over an open dropdown,
     ' which would swallow the wheel event before the scroll handler runs.
     ' a Selection Bar slider held: it follows the pointer until the button is up
-    IF SELBAR_drag_frame%(rawX%, MOUSE.B1%) _ORELSE MPS_drag_frame%(rawX%, MOUSE.B1%) _ORELSE BSP_drag_frame%(rawX%, MOUSE.B1%) _ORELSE HISTP_drag_frame%(rawY%, MOUSE.B1%) _ORELSE ACTP_drag_frame%(rawY%, MOUSE.B1%) _ORELSE TXP_drag_frame%(rawY%, MOUSE.B1%) THEN
+    IF SELBAR_drag_frame%(rawX%, MOUSE.B1%) _ORELSE MPS_drag_frame%(rawX%, MOUSE.B1%) _ORELSE BSP_drag_frame%(rawX%, MOUSE.B1%) _ORELSE HISTP_drag_frame%(rawY%, MOUSE.B1%) _ORELSE ACTP_drag_frame%(rawY%, MOUSE.B1%) _ORELSE TXP_drag_frame%(rawY%, MOUSE.B1%) _ORELSE LPP_drag_frame%(MOUSE.B1% OR MOUSE.B2% OR MOUSE.B3%) THEN
         MOUSE.UI_CHROME_CLICKED% = TRUE
         GUI_NEEDS_REDRAW%        = TRUE
         FRAME_IDLE%              = FALSE
@@ -6289,7 +6341,7 @@ FUNCTION MOUSE_process_frame% (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS 
         END IF
     END IF
     IF wheel_delta% <> 0 THEN
-        IF SELBAR_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE MYPP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE MPS_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE BSP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE HISTP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE ACTP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE TXP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE CBAR_wheel%(rawX%, rawY%, wheel_delta%) THEN
+        IF SELBAR_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE MYPP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE MPS_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE BSP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE HISTP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE ACTP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE TXP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE LPP_wheel%(rawX%, rawY%, wheel_delta%) _ORELSE CBAR_wheel%(rawX%, rawY%, wheel_delta%) THEN
             GUI_NEEDS_REDRAW%    = TRUE
             FRAME_IDLE%          = FALSE
             MOUSE_process_frame% = FALSE

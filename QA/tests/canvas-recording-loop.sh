@@ -125,4 +125,4 @@ lp_cli --export-recording "$LP_DIR/cli.apng" --option CANVAS_RECORDING_LOOP=TRUE
 [[ "$(apng_plays "$LP_DIR/cli.apng")" == 4 ]] && pass "--export-recording .apng, LOOP_COUNT=4: num_plays 4" || fail "CLI APNG: '$(apng_plays "$LP_DIR/cli.apng")' $(tail -1 "$LP_DIR/cli.txt")"
 
 lp_clean; rm -rf "$LP_DIR"
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)

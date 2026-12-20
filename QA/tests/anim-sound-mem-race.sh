@@ -24,6 +24,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: adding sounds again and again (the sound memory race) ==="
 
 MR_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -96,6 +97,5 @@ rm -f "$MR_DUMP.drop"
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$MR_T"
-assert_window_exists

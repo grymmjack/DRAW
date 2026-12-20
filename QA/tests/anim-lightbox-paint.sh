@@ -18,6 +18,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 DEFAULT_DRAW_MODE=2 LIGHTBOX_STRIP_FLOW=ROW
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: Paste in Place and gradient fills in the current frame ==="
 
 LE_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -120,6 +121,5 @@ assert_no_crash
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$LE_DIR"
-assert_window_exists

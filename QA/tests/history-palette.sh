@@ -17,6 +17,7 @@
 # Dump: HISTP vis x y w h rowH rowsFit rowsAll scroll cur listY listH btnY hover;
 # HISTPB b x y w (buttons); HISTPR row last-record name (rows); all its units.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE HISTORY_PANEL=TRUE ANTIALIAS=FALSE
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # (HISTORY_PANEL_SCALE is not pinned: --option keys are never saved, and 7. checks it is)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -155,11 +156,13 @@ dk_p history
 (( P_SHOWN != 0 )) && dk_floating history && pass "View: History brings it back, floating where it was" || fail "View: History: shown $P_SHOWN fl $P_FL"
 
 # --- 9. CLEAR ------------------------------------------------------------------------------------------
-park_mouse; snap_region $(( DX - 60 )) $(( DY - 10 )) 130 60 "hp-before-clear"; PC0="$SNAP_RESULT"
+# only the picture left of the floating panel: its own list changes with CLEAR
+dk_p history; HP_W=$(( P_FX - (DX - 60) - 4 )); (( HP_W > 130 || HP_W < 1 )) && HP_W=130
+park_mouse; snap_region $(( DX - 60 )) $(( DY - 10 )) $HP_W 60 "hp-before-clear"; PC0="$SNAP_RESULT"
 hp_read
 hp_btn 3; wait_for 0.6 "the question"; screenshot "history-palette-clear-ask"
 key Return; wait_for 1.0 "answered"; dk_park; hp_read
 (( H_RA == 1 && H_CUR == 0 )) && pass "CLEAR: one row left (the document)" || fail "after CLEAR: $H_RA rows, current $H_CUR"
-park_mouse; snap_region $(( DX - 60 )) $(( DY - 10 )) 130 60 "hp-after-clear"
+park_mouse; snap_region $(( DX - 60 )) $(( DY - 10 )) $HP_W 60 "hp-after-clear"
 assert_regions_same "$PC0" "$SNAP_RESULT" "the picture stays as it was"
 assert_no_crash

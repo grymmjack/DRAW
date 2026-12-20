@@ -10,6 +10,7 @@
 # Dump: BTN panel idx kind id name x y w h; BTNS panel idx id enabled available
 # (enabled = its mode is on); TBED ... (GUI/TOOLBAR-EDITOR TBED_dump$).
 # QA-OPTIONS: WORKSPACE=grafx2 DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE ANTIALIAS=FALSE
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 

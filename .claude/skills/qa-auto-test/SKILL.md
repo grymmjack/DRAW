@@ -384,6 +384,8 @@ info "=== {Feature Name} Tests Complete ==="
 7. **Undo cleanup**: Undo destructive actions at the end of each test with `key ctrl+z`
 8. **Independence**: Each test must not depend on side effects from previous tests. Reset state between tests
 9. **Final check**: End with `assert_window_exists` to confirm DRAW survived all tests
+9a. **Launching**: the runner starts a fresh DRAW before every test. A test that needs its own arguments (`DRAW_EXTRA_ARGS`, a file it makes first) puts `# QA-LAUNCH: self` in its header and calls `draw_launch` itself - otherwise it quits the runner's DRAW straight away. **Never relaunch DRAW at the end "for the next test"** (the next test gets its own); clean up, reset `DRAW_EXTRA_ARGS=""`, and if the test quit DRAW, do any `assert_no_crash` *before* the quit.
+9b. **Waits** end when DRAW has settled (frame sync); a state DRAW reaches on the clock (a tooltip, playback, a polled file) needs a clock word in the `wait_for` message (`QA_SYNC_CLOCK_RE`) or `wait_real`, or DRAW must report it as not settled (`QASYNC_note` in DRAW.BAS).
 10. **Variable capture**: Assign `snap_region` results to variables for later comparison:
     ```bash
     BEFORE=$(snap_region $((CANVAS_CX - 30)) $((CANVAS_CY - 30)) 60 60 "before-draw")

@@ -288,6 +288,8 @@ TYPE DRAW_THEME
     DIALOG_divider                        AS _UNSIGNED LONG ' Divider lines (section rules, tab / bar separators) (a theme without it: DIALOG_BORDER_INNER)
     DIALOG_swatch_border                  AS _UNSIGNED LONG ' Colour swatch border (a theme without it: DIALOG_TOGGLE_BORDER)
     DIALOG_swatch_hover_border            AS _UNSIGNED LONG ' Colour swatch border under the pointer (a theme without it: DIALOG_TOGGLE_SEL_BORDER)
+    DIALOG_inspect_hover                  AS _UNSIGNED LONG ' UX INSPECTOR: the outline of the element under the pointer (a theme without it: DIALOG_WARNING_FG)
+    DIALOG_inspect_sel                    AS _UNSIGNED LONG ' UX INSPECTOR: the outline of the picked element (a theme without it: DIALOG_FIELD_ACTIVE_BORDER)
     DIALOG_set_mark                       AS _UNSIGNED LONG ' Mark beside a setting OK will change (NEW IMAGE's rows) (a theme without it: DIALOG_TOGGLE_SEL_BORDER)
     DIALOG_field_selection_bg             AS _UNSIGNED LONG ' Selected text in a field (a theme without it: DIALOG_TOGGLE_SEL_BG)
     DIALOG_bar_bg                         AS _UNSIGNED LONG ' Footer button bar background (a theme without it: DIALOG_BG)

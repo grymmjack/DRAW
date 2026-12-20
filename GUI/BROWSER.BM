@@ -376,7 +376,7 @@ SUB BROWSER_ensure_initialized ()
     IF BROWSER.sortOrder% > 1 THEN BROWSER.sortOrder% = 0
 
     DRAW_FD_register_custom_places
-    FD_init FD_MODE_OPEN, "BROWSER", "OPEN", BROWSER.lastDir$, "All Supported|*.png|*.bmp|*.jpg|*.jpeg|*.gif|*.webp|*.qoi|*.draw|*.drw|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|Image Files|*.png|*.bmp|*.jpg|*.jpeg|*.gif|*.webp|*.qoi|*.draw|*.drw|TEXTMODE|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|All Files|*.*", 0, ""
+    FD_init FD_MODE_OPEN, "BROWSER", "OPEN", BROWSER.lastDir$, "All Supported|*.png|*.bmp|*.jpg|*.jpeg|*.gif|*.webp|*.qoi|*.draw|*.drw|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|*.draw.bas|Image Files|*.png|*.bmp|*.jpg|*.jpeg|*.gif|*.webp|*.qoi|*.draw|*.drw|TEXTMODE|*.ans|*.xb|*.bin|*.xbin|*.tnd|*.asc|*.nfo|*.diz|*.txt|*.seq|*.petmate|Code Layers|*.draw.bas|All Files|*.*", 0, ""
     DRAW_FD_load_icons
 
     ' Use compact browser-specific font/icon scales (CFG.BROWSER_FONT_SCALE%,
@@ -1246,7 +1246,11 @@ SUB BROWSER_open_in_draw (bPath AS STRING)
     END IF
     IF doOpenIt% THEN
         BROWSER.opens = BROWSER.opens + 1
-        IF TM_is_text_art%(bPath) THEN ' text art: an editable TEXTMODE layer in a new document (R4-44)
+        IF CODEL_is_code_name%(bPath) THEN ' a .DRAW.BAS: a new document holding it as a code layer, as File > Open does (TOOLS/CODE-LAYER-RUN)
+            IF CLAY_open_document%(bPath) THEN SOUND_play SND_NEW_FILE
+            MOUSE_cleanup_after_dialog TRUE
+            EXIT SUB
+        ELSEIF TM_is_text_art%(bPath) THEN ' text art: an editable TEXTMODE layer in a new document (R4-44)
             IF TM_open_document%(bPath) = 0 THEN MOUSE_cleanup_after_dialog TRUE: EXIT SUB
         ELSE
             DRW_load bPath
@@ -1310,6 +1314,11 @@ SUB BROWSER_execute_file_drop ()
         ' Preserve document filename: IMAGE_IMPORT_apply sets CURRENT_FILENAME$ to
         ' the imported PNG path, but a browser drag-drop only adds a layer to the
         ' existing document — the document's identity must not change.
+        IF CODEL_is_code_name%(dragPath$) THEN ' a .DRAW.BAS: a code layer in this document (TOOLS/CODE-LAYER-RUN)
+            IF CLAY_add_layer%(dragPath$) > 0 THEN SOUND_play SND_NEW_LAYER
+            FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE
+            EXIT SUB
+        END IF
         savedFilename$ = CURRENT_FILENAME$
         importOK%      = IMAGE_IMPORT_load_file%(dragPath$)
         IF importOK% THEN
@@ -1334,7 +1343,13 @@ SUB BROWSER_execute_file_drop ()
             IF dropConfirm& <> MB_RESULT_1 THEN dropDoOpen% = FALSE
         END IF
         IF dropDoOpen% THEN
-            IF TM_is_text_art%(dragPath$) THEN ' text art: TEXTMODE (R4-44)
+            IF CODEL_is_code_name%(dragPath$) THEN ' a .DRAW.BAS: a new document holding it as a code layer (TOOLS/CODE-LAYER-RUN)
+                IF CLAY_open_document%(dragPath$) THEN SOUND_play SND_NEW_FILE
+                FD_STATE.mouseB1 = FALSE: FD_STATE.lastClickIndex = -1: FD_STATE.lastClickTime = 0
+                MOUSE_cleanup_after_dialog FALSE
+                FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE
+                EXIT SUB
+            ELSEIF TM_is_text_art%(dragPath$) THEN ' text art: TEXTMODE (R4-44)
                 IF TM_open_document%(dragPath$) = 0 THEN dropDoOpen% = FALSE
             ELSE
                 DRW_load dragPath$

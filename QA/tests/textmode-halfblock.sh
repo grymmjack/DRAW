@@ -23,6 +23,7 @@
 # QA-TIMEOUT: 200
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_ANSI_FG=-1 TEXTMODE_ANSI_BG=-1 MYPAINT_BRUSH=ASSETS/BRUSHES/MYPAINT/classic/marker_fat.myb MYPAINT_SIZE=0 MYPAINT_SIZE_FROM_BRUSH=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== TEXTMODE: the drawing tools draw half-blocks ==="

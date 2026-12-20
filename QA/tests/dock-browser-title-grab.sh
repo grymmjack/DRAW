@@ -16,7 +16,9 @@
 #            off + on shows it again
 #
 # Dump: WIN browser x y w h slot, P browser shown live ... (dock-lib.sh).
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt BROWSER_VISIBLE=1 BROWSER_POS_X=300 BROWSER_POS_Y=120 BROWSER_WIDTH=420 BROWSER_HEIGHT=260 TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt BROWSER_VISIBLE=1 BROWSER_POS_X=300 BROWSER_POS_Y=120 BROWSER_WIDTH=420 BROWSER_HEIGHT=260 TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE PREVIEW_VISIBLE=0
+#   (PREVIEW_VISIBLE=0: the drag lands where the floating Preview is - snapping keeps the
+#   Browser off it, or lets go after a ~1.5 s hold: a fast drag and a slow one ended apart)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Browser: grab the title, un-maximize by dragging, toggle shows it ==="

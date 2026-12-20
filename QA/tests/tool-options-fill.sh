@@ -11,6 +11,7 @@
 # Dump: SELBARF fillsample tol contig gridcell adjust blend spread density flow picksample
 # picksize loupe; STCHIP x y transparent FGHEX; SELBARC id x y w trackX. Ids: GUI/SEL-BAR.BI.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE SELECTION_BAR=TRUE ANTIALIAS=FALSE FILL_SAMPLE=LAYER FILL_TOLERANCE=0 FILL_CONTIGUOUS=TRUE SPRAY_SPREAD=100 SPRAY_DENSITY=100 PICKER_SAMPLE=MERGED PICKER_SAMPLE_SIZE=1
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 

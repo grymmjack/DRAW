@@ -18,6 +18,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt LIGHTBOX=0 XSHEET=0 LIGHTBOX_PANES=3 LIGHTBOX_STRIP_FLOW=ROW
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: the lightbox strip ==="
 
 LS_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -177,6 +178,5 @@ assert_no_crash
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$LS_DIR"
-assert_window_exists

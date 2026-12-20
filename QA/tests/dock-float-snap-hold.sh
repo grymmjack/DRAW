@@ -9,6 +9,7 @@
 # Rick, 2026-11-06: "it makes it very cumbersome to align them/drag them
 # around - we need an option in view ... [x] SNAP PANEL EDGES".
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt LAYER_PANEL_WIDTH=200
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Dock: snap panel edges (hold / off) Test ==="

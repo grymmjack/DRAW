@@ -21,6 +21,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt LIGHTBOX=1 XSHEET=0 LIGHTBOX_PANES=3 PREVIEW_SHOWS_FRAME=1 LIGHTBOX_STRIP_FLOW=ROW
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: zoom in the lightbox and the Preview frame view ==="
 
 LZ_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"

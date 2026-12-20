@@ -16,15 +16,15 @@
 # Here: art.ans and junk.bin, both chmod 444, opened from the command line
 # (ANS_read_file$, the reader the file dialog's preview uses too). The runner
 # fails the test on any runtime error DRAW prints or a crash report.
-# chmod 444 does not stop the owner writing on Windows: skipped there.
+# QA-OS: !windows   # chmod 444 does not stop the owner writing there
 #
 # QA-TIMEOUT: 120
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== Open read-only text art ==="
-[[ "${QA_OS:-Linux}" != Windows ]] || { skip "file-open-readonly: chmod 444 does not make a file read-only for its owner on Windows"; return 0; }
 [[ "$(id -u)" != 0 ]] || { skip "file-open-readonly: root writes any file"; return 0; }
 
 RO_DIR="/tmp/draw-qa-readonly-open-$$"
@@ -58,5 +58,5 @@ draw_quit; draw_settle; rm -f "$DK_DUMP"
 DRAW_EXTRA_ARGS="$RO_DIR/junk.bin"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "opened junk.bin"; assert_no_crash
 settle "opened"
-[[ -f "$RO_DIR/junk.bin" && ! -w "$RO_DIR/junk.bin" && $(stat -c %s "$RO_DIR/junk.bin") == 4000 ]] && pass "junk.bin untouched (4000 bytes, still read-only)" || fail "junk.bin changed: $(ls -l "$RO_DIR/junk.bin")"
+[[ -f "$RO_DIR/junk.bin" && ! -w "$RO_DIR/junk.bin" && $(qa_fsize "$RO_DIR/junk.bin") == 4000 ]] && pass "junk.bin untouched (4000 bytes, still read-only)" || fail "junk.bin changed: $(ls -l "$RO_DIR/junk.bin")"
 assert_no_crash

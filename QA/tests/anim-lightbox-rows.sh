@@ -13,6 +13,7 @@
 # Fixture: a 256x128 sheet of 64x64 frames (7).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt LIGHTBOX=1 XSHEET=0 LIGHTBOX_PANES=1 TOOLTIPS_DISABLED=TRUE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Animation: the lightbox under / over the dock rows ==="
 

@@ -16,6 +16,7 @@
 # Dump: ABBIN slot:n:cw:ch:stripCrc, ABQL hoverSlot hoverCel qlSlot qlCel qlCrc,
 # ABR / ABRC (the brush), DRAWERL / DRAWERR (the bin grid).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt DRAWER_MINI_PALETTE=0 PREVIEW_VISIBLE=1 PREVIEW_BIN_QUICK_LOOK=1 PREVIEW_W=200 PREVIEW_H=200 ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 LIGHTBOX_PANES=3 LIGHTBOX_STRIP_FLOW=ROW
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== AnimBrush: Drawer bins ==="
@@ -242,7 +243,5 @@ bn_launch "$BN_DIR/ab.draw"
 rm -rf "$BN_DIR"
 draw_quit
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-wait_for 0.8 "Default instance restored"
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== AnimBrush: Drawer bins PASSED ==="

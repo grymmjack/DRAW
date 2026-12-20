@@ -445,15 +445,22 @@ FUNCTION KEYBOARD_handle_command_palette% ()
         EXIT FUNCTION
     END IF
 
-    DIM cmd_keypress AS STRING
-    cmd_keypress$ = INKEY$
-    ' Fallback: if INKEY$ was empty, try _KEYHIT-derived character
-    IF cmd_keypress$ = "" AND KEYHIT_CHAR$ <> "" THEN
-        cmd_keypress$ = KEYHIT_CHAR$
-    END IF
-    IF cmd_keypress$ <> "" THEN
+    DIM cmd_keypress AS STRING, cmdKeys AS INTEGER
+    ' Every key waiting, not one a frame: INKEY$ is QB64-PE's BIOS-style buffer of
+    ' 15 keys, and on a slow frame (a TEXTMODE layer being edited) typing outran
+    ' one-a-frame - the rest of "export ansimation" was dropped and Enter ran
+    ' EXPORT ANSI instead (QA anim-ansimation-import, 2026-12-16). A key that
+    ' closes the palette (Enter, Esc) leaves the rest for whatever comes next.
+    DO
+        cmd_keypress$ = INKEY$
+        ' Fallback: if INKEY$ was empty, try _KEYHIT-derived character (once)
+        IF cmd_keypress$ = "" AND KEYHIT_CHAR$ <> "" AND cmdKeys = 0 THEN
+            cmd_keypress$ = KEYHIT_CHAR$
+        END IF
+        IF cmd_keypress$ = "" THEN EXIT DO
         CMD_handle_key cmd_keypress$
-    END IF
+        cmdKeys = cmdKeys + 1
+    LOOP WHILE CMD_PALETTE.visible _ANDALSO cmdKeys < 64
     
     ' Handle arrow key and page navigation for command palette with key repeat
     STATIC cmdArrowUp     AS INTEGER, cmdArrowDown AS INTEGER
@@ -790,6 +797,9 @@ FUNCTION KEYBOARD_handle_menubar% ()
                 CASE 80 : menuKey& = 20480 ' Down arrow
             END SELECT
         END IF
+        IF menuKey& = 13 THEN CMD_drop_enter ' (a dialog the row opens must not read this Enter too)
+    ELSEIF NOT CMD_PALETTE.visible THEN
+        KEY_ENTER_NOTED = FALSE
     END IF
     IF MENUBAR_handle_key%(menuKey&) THEN
         ' Menu consumed the key event — drain any remaining INKEY$ and skip
@@ -3217,6 +3227,8 @@ SUB KEYBOARD_input_handler ()
     IF COLORMIXER_keys% THEN EXIT SUB
     ' ...and the Browser's path field / search box (GUI/BROWSER)
     IF BROWSER_keys% THEN EXIT SUB
+    ' ...and a text field of the Layer Properties form (its keys came through LPP_key%)
+    IF LPP_typing% THEN EXIT SUB
     ' ...and so does the lightbox's current / total box (TOOLS/ANIM-LB)
     IF ANIM_LB_keys% THEN EXIT SUB
     ' Ctrl+Enter while a pattern is edited: DONE (GUI/PATTERN-EDIT)
@@ -3684,6 +3696,9 @@ END SUB
 SUB KEYBOARD_input_handler_loop ()
     DIM k AS LONG
     k& = _KEYHIT
+    IF k& <> 0 THEN
+        IF LPP_key%(k&) THEN k& = 0 ' a key that came during the render, a Layer Properties field being edited: it takes it (and the rest)
+    END IF
     DO WHILE k& <> 0
         $IF MAC THEN
             MODIFIERS_track_alt_keyhit k&

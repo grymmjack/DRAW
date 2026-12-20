@@ -30,3 +30,4 @@ $INCLUDEONCE
 ' Deferred-drop queue (see note above)
 DIM SHARED DROP_PENDING_FILE   AS STRING
 DIM SHARED DROP_PENDING_FRAMES AS INTEGER
+DIM SHARED DROP_QA_WAITING     AS INTEGER   ' QA: a stand-in drop file is there, not read yet (= not settled, CORE/QA-SYNC)

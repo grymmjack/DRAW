@@ -25,7 +25,9 @@ magick -size 160x120 "xc:#808080" "PNG32:$CR_DIR/pic.png" # grey: a dab of any c
 cr_read() { hover 300 250; wait_for 0.3 "render"; hover 306 252; dk_settle
     read -r _ C_ON C_PAU C_N C_B C_TH C_PEND C_BX1 C_BX2 C_BY1 C_BY2 C_LB <<< "$(grep -m1 '^CREC ' "$DK_DUMP")"; }
 cr_s() { echo "on $C_ON paused $C_PAU frames $C_N bytes $C_B pending $C_PEND last '$C_LB'"; }
-cr_badge() { cr_read; click $(( (C_BX1 + C_BX2) / 2 )) $(( (C_BY1 + C_BY2) / 2 )); wait_for 0.6 "REC badge"; dk_park; }
+# the badge's left end (its dot): the badge sits in the window's bottom-right corner, and
+# [macOS] that corner is the window's resize grip - a click on its middle never reached DRAW
+cr_badge() { cr_read; click $(( C_BX1 + 3 )) $(( (C_BY1 + C_BY2) / 2 )); wait_for 0.6 "REC badge"; dk_park; }
 pcmd() { dk_park; key question; wait_for 1.0 "command palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.0 "$1"; dk_park; dk_settle; }
 DX=$CANVAS_CX; DY=$CANVAS_CY
 dab() { click $(( DX + $1 )) "$DY"; wait_for 0.6 "dab $1"; }
@@ -56,10 +58,11 @@ else
 
     # --- 3. the REC badge ---------------------------------------------------------------------
     (( C_BX2 > C_BX1 && C_BX1 > 0 )) && pass "the REC badge is on the status bar (x $C_BX1-$C_BX2)" || fail "no badge bounds: $C_BX1 $C_BX2"
-    snap_region "$C_BX1" "$C_BY1" $(( C_BX2 - C_BX1 + 1 )) $(( C_BY2 - C_BY1 + 1 )) "crec-badge-rec"; BADGE_REC="$SNAP_RESULT"
+    CR_BOX=("$C_BX1" "$C_BY1" $(( C_BX2 - C_BX1 + 1 )) $(( C_BY2 - C_BY1 + 1 )))   # (PAUSED is wider: the same box both times)
+    snap_region "${CR_BOX[@]}" "crec-badge-rec"; BADGE_REC="$SNAP_RESULT"
     cr_badge; cr_read
     (( C_PAU != 0 )) && pass "a click on the badge pauses" || fail "after the badge click: $(cr_s)"
-    snap_region "$C_BX1" "$C_BY1" $(( C_BX2 - C_BX1 + 1 )) $(( C_BY2 - C_BY1 + 1 )) "crec-badge-paused"
+    snap_region "${CR_BOX[@]}" "crec-badge-paused"
     assert_regions_differ "$BADGE_REC" "$SNAP_RESULT" "the badge shows it (REC PAUSED)"
     screenshot "canvas-recording-paused"
     dab 0; dab 15; cr_read
@@ -107,6 +110,5 @@ assert_no_crash
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$CR_DIR"
-assert_window_exists

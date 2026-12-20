@@ -18,6 +18,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: the lightbox transport bar ==="
 
 LT_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -120,7 +121,16 @@ else
     if (( C_W[10] > 0 )); then
         lt_ctl 10; lt_read
         [[ "$E_EDIT" == -1 && "$E_TEXT" == "7/7" ]] && pass "click the count box: typing, shows 7/7" || fail "count click: editing '$E_EDIT' text '$E_TEXT'"
+        # [macOS] QB64-PE emulates Num Lock there, OFF at start, and only the keypad's
+        # Clear key turns it on (_NUMLOCK ON is "not supported" on macOS): keypad 4 arrives
+        # as Left (19200 / INKEY$ 0+"K") until then - a QB64-PE matter. Turn it on to check
+        # DRAW's rule (typing takes the digit, no frame step), and off again after.
+        [[ "$(uname)" == Darwin ]] && { key Num_Lock; wait_for 0.2 "Num Lock on (QB64-PE's own on macOS)"; }
+        # [Windows] the same with the system's Num Lock (often off on a laptop)
+        num_lock on; LT_NL=$QA_NUM_LOCK
         park_mouse; key KP_4; wait_for 0.3 "numpad 4 while typing"; lt_read
+        num_lock "$LT_NL"
+        [[ "$(uname)" == Darwin ]] && { key Num_Lock; wait_for 0.2 "Num Lock off again"; }
         [[ "$A_CUR" == 7 && "$E_TEXT" == 4 ]] && pass "while typing, Num 4 types a 4 (no frame step)" || fail "Num 4 while typing: frame $A_CUR, text '$E_TEXT'"
         key BackSpace; wait_for 0.2 "BackSpace"; lt_read
         [[ "$E_TEXT" == "-" && "$E_EDIT" == -1 ]] && pass "BackSpace deletes it (and reaches nothing else)" || fail "BackSpace while typing: text '$E_TEXT' editing '$E_EDIT'"
@@ -153,6 +163,5 @@ assert_no_crash
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$LT_DIR"
-assert_window_exists

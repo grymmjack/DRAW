@@ -470,7 +470,8 @@ ctrl+enter=done
 [OPTIONS]                 ; any DRAW.cfg key, this workspace only
 ANGLE_SNAP_DEGREES=45
 
-[START]                   ; applied each time you switch to it
+[START]                   ; applied each time you switch to it; leaving
+                          ; brings back the tool and color you had before
 TOOL=rect
 FG=#FF2040
 ZOOM=FIT                  ; or a percent, 100 = 1:1

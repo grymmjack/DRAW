@@ -6,6 +6,7 @@
 # same file previews in brush mode after F1.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt DRAWER_MINI_PALETTE=0 PREVIEW_VISIBLE=1 PREVIEW_BIN_QUICK_LOOK=1
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 ql_read() { read -r _ QL_ON QL_SLOT QL_MODE QL_SW QL_SH QL_DW QL_DH <<< "$(grep '^PVQL ' "$DK_DUMP")"; }
 dl_read() { read -r _ DL_COLS DL_ROWS DL_VIS _ _ _ DL_CX DL_CY DL_BW DL_BH DL_GX DL_GY _ <<< "$(grep '^DRAWERL ' "$DK_DUMP")"
@@ -52,7 +53,5 @@ dk_park; dk_settle
 rm -f "$RT_FILE"
 draw_quit
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-wait_for 0.8 "Default instance restored"
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== Bin Quick Look: patterns PASSED ==="

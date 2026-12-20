@@ -111,8 +111,5 @@ ds_run() {
     rm -rf "$DS_T"
 
     draw_quit
-    draw_settle
-    DRAW_EXTRA_ARGS=""
-    draw_launch 15
-    assert_window_exists
+    DRAW_EXTRA_ARGS=""   # (no relaunch: the runner starts every test on a fresh DRAW)
 }

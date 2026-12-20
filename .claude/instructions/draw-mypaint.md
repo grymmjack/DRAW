@@ -68,3 +68,9 @@ TWIST (`CFG.MYPAINT_TWIST` degrees -> native `mp_set_twist` turns = `barrel_rota
 stacked when narrow; columns side by side in a wide dock. Dumps `MPS` / `MPSS` / `MPSB`.
 Test `mypaint-settings.sh`. Placed under DP_MYPAINT's column when an arrangement has none
 (`DOCK_mypset_place`).
+
+- **Blank first stroke (fixed 2026-12-17).** libmypaint `malloc`s the brush and reads
+  `settings_value[]` before the first stroke sets it; junk there made the position NaN, so the first
+  MyPaint stroke after starting DRAW painted nothing now and then ([Windows]; fresh Linux memory is
+  zeros). `DEV/mypaint/patch.py` makes it `calloc`; `DEV/mypaint/unit.cpp` fills new memory with junk
+  (`mallopt(M_PERTURB)`, also `MALLOC_PERTURB_=1` for any binary) - run it after re-vendoring.

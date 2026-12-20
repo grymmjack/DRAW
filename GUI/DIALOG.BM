@@ -258,11 +258,12 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
     ' queue. Accumulate BOTH the vertical wheel and the horizontal tilt here so the
     ' rebind capture modal (CONTROLS.BM) can read a tilt/scroll gesture from ctx.* rather
     ' than draining again (which is why wheel/tilt rebind captured nothing before).
-    ' Button 1 latched during the drain, on every OS: a press + release inside one
+    ' Every button latched during the drain, on every OS: a press + release inside one
     ' drain (a macOS trackpad tap, or any click during a slow frame - R4-96) reads
-    ' up after it.
-    DIM dlg_b1 AS INTEGER
-    dlg_b1% = FALSE
+    ' up after it. Buttons 2 / 3 too (2026-12-18: NEW IMAGE lost right-clicks) - a
+    ' dialog reads ctx.mb2raw / mb3raw, not _MOUSEBUTTON(2) / (3).
+    DIM AS INTEGER dlg_b1, dlg_b2, dlg_b3
+    dlg_b1% = FALSE: dlg_b2% = FALSE: dlg_b3% = FALSE
     $IF MAC THEN
         DIM dlg_mac_hx AS SINGLE
         dlg_mac_hx! = 0
@@ -271,6 +272,8 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
             dlg_mac_hx! = dlg_mac_hx! + _MOUSEWHEEL(1)
             IF MOUSE_TILT_AXIS% > 0 THEN ctx.mtilt = ctx.mtilt + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
             IF _MOUSEBUTTON(1) THEN dlg_b1% = TRUE
+            IF _MOUSEBUTTON(2) THEN dlg_b2% = TRUE
+            IF _MOUSEBUTTON(3) THEN dlg_b3% = TRUE
         LOOP
         ' [macOS] Shift+wheel arrives as a sideways scroll (as in MOUSE_input_handler):
         ' take it as the wheel it came from, or a dialog's Shift+wheel (x10 steps on a
@@ -284,6 +287,8 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
             ctx.mwheel = ctx.mwheel + _MOUSEWHEEL
             IF MOUSE_TILT_AXIS% > 0 THEN ctx.mtilt = ctx.mtilt + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
             IF _MOUSEBUTTON(1) THEN dlg_b1% = TRUE
+            IF _MOUSEBUTTON(2) THEN dlg_b2% = TRUE
+            IF _MOUSEBUTTON(3) THEN dlg_b3% = TRUE
         LOOP
     $END IF
     ' Theme Edit mode: the inspector (and picking) works over a dialog too - what
@@ -295,6 +300,9 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
     ctx.my = INT(_MOUSEY / ctx.fs) - ctx.y
     ctx.mb1 = dlg_b1% OR _MOUSEBUTTON(1)
     ctx.mb1raw = ctx.mb1 ' snapshot the RAW button BEFORE inputArmed/widget swallows touch mb1
+    ctx.mb2raw = dlg_b2% OR _MOUSEBUTTON(2)
+    ctx.mb3raw = dlg_b3% OR _MOUSEBUTTON(3)
+    QASYNC_dialog_mouse ctx.mx, ctx.my, ctx.mb1raw _ORELSE ctx.mb2raw _ORELSE ctx.mb3raw, ctx.mwheel ' QA only (QA_SYNC=)
     IF dlgTE THEN ctx.mb1 = FALSE: ctx.mwheel = 0: ctx.mtilt = 0
     ' Until the button has been released once, treat it as up: a click that opened
     ' this dialog from a menu may still be physically held over a control the dialog
@@ -308,7 +316,6 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
     END IF
     ctx.justClicked = ctx.mb1 AND (NOT ctx.omb1)
     ' middle-click and double-click (the universal value input: DIALOG_value_input%)
-    ctx.mb3raw  = _MOUSEBUTTON(3)
     ctx.justMid = (ctx.mb3raw <> 0 _ANDALSO ctx.omb3 = 0 _ANDALSO ctx.inputArmed <> 0)
     ctx.omb3    = ctx.mb3raw
     ctx.dblClick = FALSE
@@ -1169,6 +1176,7 @@ SUB DIALOG_blit_over (ctx AS DIALOG_CTX, ovl AS LONG, ox AS INTEGER, oy AS INTEG
     IF ovl < -1 THEN _PUTIMAGE (CLNG((ctx.x + ox) * ctx.fs), CLNG((ctx.y + oy) * ctx.fs)), ovl, 0
     THEMEED_dialog_present ctx.imgHandle, ctx.w, ctx.h, CLNG(ctx.x * ctx.fs), CLNG(ctx.y * ctx.fs), ctx.scale ' Theme Edit: inspector over the dialog
     _DISPLAY
+    QASYNC_dialog_frame ' QA only (QA_SYNC=): a modal dialog's frame writes the frame-sync record
     _LIMIT CFG.FPS_DIALOG%
 END SUB
 

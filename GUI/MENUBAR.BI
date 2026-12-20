@@ -192,3 +192,8 @@ MENU_OVERFLOW_HOVER% = -1
 
 ' Sub declarations
 
+' The EFFECTS menu's code-effect rows (GUI/CODE-EFFECT, CFX_menu_register): here, not in
+' CODE-EFFECT.BI, because SCREEN_init builds the menu at include time, before that file.
+CONST CFX_MENU_MAX = 120
+DIM SHARED CFX_MENU_N AS INTEGER
+DIM SHARED CFX_MENU_PATH(1 TO CFX_MENU_MAX) AS STRING ' the effect each row opens

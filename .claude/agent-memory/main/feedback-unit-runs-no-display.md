@@ -20,6 +20,12 @@ The qbx64 runtime opens a graphics window even for a program that only uses PRIN
 opening windows on my computer - do not do this, use a headless ... xdotool/ydotool and xvfb", and
 "catch your own errors/exceptions in a global way".
 
+**2026-12-14, a third time.** A 6-line type-probe (`p.bas`, written to check a STRING field in a
+TYPE) had no `$CONSOLE:ONLY` and I ran it as `./p.run` with DISPLAY set: it opened an "Untitled"
+QB64 window showing "Press any key to continue" on Rick's screen. Then my `ps | grep "probe/p.run"`
+missed it (it was launched as `./p.run`), so I reported it gone while it was still up. The UX tests
+that ran right before were safe only because they all start with `$CONSOLE:ONLY`.
+
 **Why:** tests never touch his desktop ([[headless-weston-testing]]). Console-looking binaries still
 reach for the display: QB64-PE for its error dialog, qbx64 for its window.
 
@@ -31,6 +37,8 @@ output):**
 - Programs I write get a **global error trap** at the top: `ON ERROR GOTO onErr` with a handler that
   prints ERR / _ERRORLINE / _ERRORMESSAGE$ and does `SYSTEM 1`, so no error can ever become a dialog.
   Use `DRAW_HEADLESS=1` for DRAW itself.
+- The `env -u DISPLAY -u WAYLAND_DISPLAY` prefix goes on **every** run, even one I think is
+  `$CONSOLE:ONLY`: a probe without the metacommand then fails instead of opening a window.
 - Afterwards, check for leftovers: `ps -eo pid,args | grep -E "[k]dialog|\.run|scratchpad"`. Kill by PID,
   never with `pkill -f`, which matches its own shell.
 - Check the stubs before running a unit test: textmode-unit stubs `TEXT_LAYER_POOL_SIZE = 4`, so only

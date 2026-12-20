@@ -22,6 +22,7 @@
 # QA-TIMEOUT: 240
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TAKE_CURSOR_MOVES=FALSE TAKE_TIMING=CAPPED TAKE_IDLE_CAP=1 TAKE_EVEN=0.1 TAKE_SPEED=1 TAKE_FPS=10 ANSIMATION_FORMAT=ANS ANSIMATION_BAUD=0 ANSIMATION_HIDE_CURSOR=FALSE ANSIMATION_LOOP=TRUE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== EXPORT TAKE: a TEXTMODE layer's edits played back ==="

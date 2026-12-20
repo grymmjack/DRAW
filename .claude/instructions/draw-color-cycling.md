@@ -33,7 +33,8 @@ Speed changes and unpausing **rebase** the origin so the current step is kept (`
 | File | Role |
 |------|------|
 | `GUI/PALETTE-CYCLE.BI/BM` | `PCYC_` module: ranges, timing, shift math, LUT + pixel map, `PCYC_present&`, serialize, bookkeeping, actions 2060-2069, strip bands, Ctrl gestures, wheel-burst undo |
-| `OUTPUT/PAL-INDEX.BI/BM` | `IDX_index_image$`: image → palette indices (exact first-index, cached nearest that **skips cycle-range indices**, alpha<128 → transparent slot = `PAL_COLOR_COUNT`) |
+| `OUTPUT/PAL-INDEX.BI/BM` | `IDX_index_image$`: image → palette indices (exact first-index, cached nearest that **skips cycle-range indices**, alpha<128 → transparent slot = `PAL_COLOR_COUNT`); `IDX_png_plte$` / `IDX_gif_gct$` (a file's own palette, in order), `IDX_picture_palette$` (a picture's colors first met first, median cut past 256), `IDX_adopt_palette` (make it the strip's, embedded) |
+| `OUTPUT/BATCH.BI/BM` `BATCH_adopt_picture_palette` | (Rick 2026-12-17) `--export` / `--export-anim` to .gif .lbm .iff .ilbm .bbm from a **plain picture** (`DRW_LOADED_FLAT`: no drAw chunk, a .gif without cycling) gives it **its own colors** - an indexed PNG's PLTE / a GIF's table in order, else first met (median cut past 256, 255 + the transparent slot with alpha) - before `--cycle` (ranges are indices into it). A document (.draw, drAw PNG, cycling .gif, .lbm, .ase, .psd) keeps its palette; `--palette FILE` wins. Console: `palette: ...`. QA `cli-export-picture-palette.sh` |
 | `OUTPUT/FILE-CYCLE-BAS.BI/BM` | `CYCX_` hub: File > Color Cycling actions 2330-2335, shared save dialog, open dialog, single-file `.bas` generator |
 | `OUTPUT/FILE-GIF.BI/BM` | GIF89a LZW writer, CRNG + `DRAWCYCL1.0` extensions, animated GIF, GIF reader (`GIF_load_cycling%`), shared `CYCX_adopt_begin/finish`, CRNG/DRAWCYCL parsers, duplicate-color nudge |
 | `INPUT/FILE-LBM.BI/BM` | ILBM/PBM reader (`LBM_load%`) |

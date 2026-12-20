@@ -1,11 +1,18 @@
 // DEV/mypaint/unit.cpp - the MyPaint engine glue without DRAW (PLANS/MYPAINT.md M2):
 //   g++ -O2 -Inative -o /tmp/mp-unit DEV/mypaint/unit.cpp && /tmp/mp-unit BRUSH.myb OUT.ppm
+// (with classic/pointy_ink.myb it caught the blank first stroke, 2026-12-17)
 // Paints an S stroke with rising pressure into a 256x160 transparent buffer, checks pixels
 // changed and only near the stroke, saves / reloads the brush, writes a PPM over white.
 #include "mypaint_draw.h"
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 int main(int argc, char **argv) {
     const char *brush = argc > 1 ? argv[1] : NULL, *out = argc > 2 ? argv[2] : NULL;
     int fails = 0;
+#ifdef __GLIBC__
+    mallopt(M_PERTURB, 1); // junk in new memory, as on Windows: an unset brush field made the first stroke blank
+#endif
     if (brush && !mp_load(brush)) { printf("FAIL load %s: %s\n", brush, mpd_err.c_str()); return 1; }
     mp_set_color(200, 40, 40);
     const int W = 256, H = 160;

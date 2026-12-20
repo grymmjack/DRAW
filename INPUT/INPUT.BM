@@ -236,15 +236,18 @@ SUB INPUTS_register_all ()
     r% = INPUT_register_key%(20480, 0, allMods%, CTX_G_HELD, CTX_TEXT_ACTIVE, 9012, TRUE, "G+Down grid height +")
     r% = INPUT_register_key%(18432, 0, allMods%, CTX_G_HELD, CTX_TEXT_ACTIVE, 9013, TRUE, "G+Up grid height -")
     ' Ctrl+Shift+/ - set grid size to brush size (Phase 6e)
-    r% = INPUT_register_key%( 63, MOD_CTRL OR MOD_SHIFT, MOD_ALT, 0, CTX_TEXT_ACTIVE OR CTX_G_HELD, 907, TRUE, "Match grid to brush size")
+    ' (47 = /, not 63 = ?: with Ctrl held a symbol key keeps its plain code - it never fired as 63, 2026-12-18)
+    r% = INPUT_register_key%( 47, MOD_CTRL OR MOD_SHIFT, MOD_ALT, 0, CTX_TEXT_ACTIVE OR CTX_G_HELD, 907, TRUE, "Match grid to brush size")
 
     ' ============================================================
     ' MARQUEE CHORD: M + ... (KEYBOARD_handle_marquee_expand_contract)
     ' ============================================================
     r% = INPUT_register_key%( 61, 0,         MOD_CTRL OR MOD_SHIFT OR MOD_ALT, CTX_M_HELD, CTX_TEXT_ACTIVE, 1410, TRUE, "M+= expand selection 1px")
     r% = INPUT_register_key%( 45, 0,         MOD_CTRL OR MOD_SHIFT OR MOD_ALT, CTX_M_HELD, CTX_TEXT_ACTIVE, 1411, TRUE, "M+- contract selection 1px")
-    r% = INPUT_register_key%( 61, MOD_SHIFT, MOD_CTRL OR MOD_ALT,               CTX_M_HELD, CTX_TEXT_ACTIVE, 1412, TRUE, "M++ expand selection large")
-    r% = INPUT_register_key%( 45, MOD_SHIFT, MOD_CTRL OR MOD_ALT,               CTX_M_HELD, CTX_TEXT_ACTIVE, 1413, TRUE, "M+_ contract selection large")
+    ' Shift without Ctrl: a symbol key has its shifted code, + (43) and _ (95) - as 61 / 45 these
+    ' two never fired on any OS (2026-12-18; the test passed on the marching ants)
+    r% = INPUT_register_key%( 43, MOD_SHIFT, MOD_CTRL OR MOD_ALT,               CTX_M_HELD, CTX_TEXT_ACTIVE, 1412, TRUE, "M++ expand selection large")
+    r% = INPUT_register_key%( 95, MOD_SHIFT, MOD_CTRL OR MOD_ALT,               CTX_M_HELD, CTX_TEXT_ACTIVE, 1413, TRUE, "M+_ contract selection large")
 
     ' ============================================================
     ' ZOOM CHORD: Z + 0-9 (KEYBOARD_handle_z_zoom_presets)
@@ -708,6 +711,9 @@ SUB INPUTS_register_all ()
     r% = INPUT_register_mouse%(EVT_MOUSE_CLICK, REGION_TEXTMODE_PANEL, 2, 0, 0, 0, 0, 0, FALSE, "TEXTMODE panel: right-click (a colour as BG)")
     r% = INPUT_register_wheel%(REGION_TEXTMODE_PANEL, -1, 0, 0, 0, 0, 0, FALSE, "TEXTMODE panel: wheel up (scroll, Shift a page)")
     r% = INPUT_register_wheel%(REGION_TEXTMODE_PANEL, 1, 0, 0, 0, 0, 0, FALSE, "TEXTMODE panel: wheel down (scroll, Shift a page)")
+    r% = INPUT_register_mouse%(EVT_MOUSE_CLICK, REGION_LAYER_PROPS, 1, 0, 0, 0, 0, 0, FALSE, "Layer Properties: click (the code layer's form: its controls)")
+    r% = INPUT_register_wheel%(REGION_LAYER_PROPS, -1, 0, 0, 0, 0, 0, FALSE, "Layer Properties: wheel up (scroll the form / turn the control under it)")
+    r% = INPUT_register_wheel%(REGION_LAYER_PROPS, 1, 0, 0, 0, 0, 0, FALSE, "Layer Properties: wheel down (scroll the form / turn the control under it)")
     ' Action keys (GUI/ACTIONS-PANEL: Assign Key...): one unbound key per slot; a slot's
     ' key is a user override like any other (DRAW.bindings), its label the action's name
     DIM ak AS INTEGER
@@ -1009,6 +1015,7 @@ SUB INPUT_update_context ()
     ' typing in the Color Mixer's hex box blocks the shortcuts as text does
     IF COLORMIXER_hex_focused% THEN ctx = ctx OR CTX_TEXT_ACTIVE
     IF BROWSER_text_focused% THEN ctx = ctx OR CTX_TEXT_ACTIVE ' the Browser's path field / search box
+    IF LPP_typing% THEN ctx = ctx OR CTX_TEXT_ACTIVE ' a text field of the Layer Properties form (GUI/LAYER-PROPS)
     IF ANIM_LB_editing% THEN ctx = ctx OR CTX_TEXT_ACTIVE ' the lightbox's current / total box
     IF THEMEED_typing% THEN ctx = ctx OR CTX_TEXT_ACTIVE ' the Theme Edit inspector's value / filter box
     IF THEMEED_ctl_held% THEN ctx = ctx OR CTX_TEXT_ACTIVE ' Ctrl+H / C / V on the inspector: its own, not DRAW's
@@ -1094,6 +1101,7 @@ SUB INPUT_update_context ()
         CASE REGION_HISTORY       : ctx = ctx OR CTX_OVER_TOOLBAR
         CASE REGION_ACTIONS       : ctx = ctx OR CTX_OVER_TOOLBAR
         CASE REGION_TEXTMODE_PANEL: ctx = ctx OR CTX_OVER_TOOLBAR
+        CASE REGION_LAYER_PROPS   : ctx = ctx OR CTX_OVER_TOOLBAR
         CASE REGION_PANELS_BAR, REGION_IO_BAR : ctx = ctx OR CTX_OVER_ADV_BAR
         CASE REGION_POPUP_MENU    : ctx = ctx OR CTX_OVER_POPUP_MENU
         CASE REGION_SETTINGS_DLG, REGION_FILE_DIALOG, REGION_DIALOG_GENERIC
@@ -1174,12 +1182,12 @@ SUB INPUT_detect_events ()
             kc&      = INPUT_BINDS(i).keycode
             keyDown% = 0
             IF kc& > 0 AND kc& <= 65535 THEN
-                IF _KEYDOWN(kc&) THEN keyDown% = -1
+                IF INPUT_kd%(kc&) THEN keyDown% = -1
                 ' Also check case-flipped variant for letters
                 IF kc& >= 97 AND kc& <= 122 THEN
-                    IF _KEYDOWN(kc& - 32) THEN keyDown% = -1
+                    IF INPUT_kd%(kc& - 32) THEN keyDown% = -1
                 ELSEIF kc& >= 65 AND kc& <= 90 THEN
-                    IF _KEYDOWN(kc& + 32) THEN keyDown% = -1
+                    IF INPUT_kd%(kc& + 32) THEN keyDown% = -1
                 END IF
                 ' a held numpad frame key is not its main-row twin (TOOLS/ANIM-VIEW)
                 IF keyDown% THEN
@@ -1188,6 +1196,11 @@ SUB INPUT_detect_events ()
                 KEY_POLLED_DOWN(kc&) = keyDown%
                 IF kc& >= 97 AND kc& <= 122 THEN KEY_POLLED_DOWN(kc& - 32) = keyDown%
                 IF kc& >= 65 AND kc& <= 90 THEN KEY_POLLED_DOWN(kc& + 32) = keyDown%
+                IF keyDown% THEN
+                    KEY_SEEN_DOWN_F(kc&) = INPUT_KC_FRAME
+                    IF kc& >= 97 AND kc& <= 122 THEN KEY_SEEN_DOWN_F(kc& - 32) = INPUT_KC_FRAME
+                    IF kc& >= 65 AND kc& <= 90 THEN KEY_SEEN_DOWN_F(kc& + 32) = INPUT_KC_FRAME
+                END IF
             END IF
             ' BUG-40: while the Command Palette is open it captures free text via INKEY$; the
             ' central dispatcher must NOT also fire global key hotkeys (typing "line"/"50" would
@@ -1416,7 +1429,8 @@ SUB INPUT_dispatch_frame ()
                         INPUTS_log "[FIRE] evt=" + _TRIM$(STR$(INPUT_BINDS(i).eventType)) + _
                                    " region=" + _TRIM$(STR$(INPUT_BINDS(i).region)) + _
                                    " action=" + _TRIM$(STR$(INPUT_BINDS(i).actionId)) + _
-                                   " label=" + RTRIM$(INPUT_BINDS(i).label)
+                                   " label=" + RTRIM$(INPUT_BINDS(i).label) + _
+                                   _IIF(DETECTED_EVENTS(e).deviceIdx = KEY_TAP_IDX, " (tap)", "")
                     END IF
                     INPUT_CONTEXT = ctxKeep
                     CMD_execute_action INPUT_BINDS(i).actionId
@@ -1440,6 +1454,7 @@ END SUB
 SUB INPUT_keyhit_note (k AS LONG)
     DIM kc AS LONG, bit AS INTEGER, i AS INTEGER
     kc = ABS(k)
+    IF k = 13 THEN KEY_ENTER_NOTED = TRUE
     SELECT CASE kc
         CASE KEY_LSHIFT&, KEY_RSHIFT&: bit = MOD_SHIFT
         CASE KEY_LCTRL&, KEY_RCTRL&: bit = MOD_CTRL
@@ -1454,6 +1469,9 @@ SUB INPUT_keyhit_note (k AS LONG)
     IF ANIM_numpad_tap%(kc) THEN EXIT SUB ' a numpad frame key's code, not main-row 4 / Left (TOOLS/ANIM-VIEW)
     IF kc >= 65 _ANDALSO kc <= 90 THEN kc = kc + 32
     IF KEY_POLLED_DOWN(kc) THEN EXIT SUB
+    ' seen down by the last pass (or the one before it, read in this frame's late drain): the
+    ' poll has fired this press - its _KEYHIT only came after the key was up again
+    IF KEY_SEEN_DOWN_F(kc) > 0 _ANDALSO INPUT_KC_FRAME - KEY_SEEN_DOWN_F(kc) <= 1 THEN EXIT SUB
     FOR i = 1 TO KEY_PEND_N
         IF KEY_PEND_KC(i) = kc THEN EXIT SUB
     NEXT i
@@ -1477,6 +1495,16 @@ SUB INPUT_keyhit_sync
 END SUB
 
 
+' _KEYDOWN(kc), read once per detection pass (see INPUT_KD_F in INPUT.BI).
+FUNCTION INPUT_kd% (kc AS LONG)
+    IF INPUT_KD_F(kc) <> INPUT_KC_FRAME THEN
+        INPUT_KD_F(kc) = INPUT_KC_FRAME
+        INPUT_KD_V(kc) = (_KEYDOWN(kc) <> 0)
+    END IF
+    INPUT_kd% = INPUT_KD_V(kc)
+END FUNCTION
+
+''
 ''
 ' Edge detection's last step: a noted press whose key is up now was pressed and
 ' let go between two polls - an EVT_KEY_PRESS of its own, with its modifiers. A
@@ -1486,10 +1514,11 @@ SUB INPUT_detect_taps
     DIM i AS INTEGER, j AS INTEGER, kc AS LONG, down AS INTEGER
     FOR i = KEY_HELD_N TO 1 STEP -1 ' held noted keys: up again?
         kc = KEY_HELD_KC(i)
-        down = (_KEYDOWN(kc) <> 0)
+        down = (INPUT_kd%(kc) <> 0)
         IF kc >= 97 _ANDALSO kc <= 122 THEN
-            IF _KEYDOWN(kc - 32) THEN down = TRUE
+            IF INPUT_kd%(kc - 32) THEN down = TRUE
         END IF
+        IF down THEN KEY_SEEN_DOWN_F(kc) = INPUT_KC_FRAME
         IF down = 0 THEN
             KEY_POLLED_DOWN(kc) = 0
             IF kc >= 97 _ANDALSO kc <= 122 THEN KEY_POLLED_DOWN(kc - 32) = 0
@@ -1499,11 +1528,12 @@ SUB INPUT_detect_taps
     NEXT i
     FOR i = 1 TO KEY_PEND_N
         kc = KEY_PEND_KC(i)
-        down = (_KEYDOWN(kc) <> 0)
+        down = (INPUT_kd%(kc) <> 0)
         IF kc >= 97 _ANDALSO kc <= 122 THEN
-            IF _KEYDOWN(kc - 32) THEN down = TRUE
+            IF INPUT_kd%(kc - 32) THEN down = TRUE
         END IF
         IF down THEN
+            KEY_SEEN_DOWN_F(kc) = INPUT_KC_FRAME
             KEY_POLLED_DOWN(kc) = -1
             IF kc >= 97 _ANDALSO kc <= 122 THEN KEY_POLLED_DOWN(kc - 32) = -1
             IF KEY_HELD_N < INPUT_MAX_TAPS THEN KEY_HELD_N = KEY_HELD_N + 1: KEY_HELD_KC(KEY_HELD_N) = kc

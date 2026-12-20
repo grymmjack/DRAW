@@ -20,6 +20,9 @@ key grave
 wait_for 0.1 "Pointer arrow hidden"
 
 park_mouse
+CX=$(( VIEWPORT_W / 2 )); CY=$(( VIEWPORT_H / 2 ))
+snap_region $(( CX - 120 )) $(( CY - 40 )) 240 80 "before-body"
+BODY_BEFORE="$SNAP_RESULT"
 snap_region 0 0 $VIEWPORT_W $VIEWPORT_H "before-controls"
 BEFORE="$SNAP_RESULT"
 
@@ -40,10 +43,9 @@ assert_regions_differ "$BEFORE" "$DIALOG" "Customize Controls should open a visi
 screenshot "controls-dialog"
 
 # -- The dialog centre must carry rendered binding rows (not a blank frame) --
-CX=$(( VIEWPORT_W / 2 )); CY=$(( VIEWPORT_H / 2 ))
 snap_region $(( CX - 120 )) $(( CY - 40 )) 240 80 "controls-body"
 BODY="$SNAP_RESULT"
-assert_regions_differ "$BEFORE" "$BODY" "Dialog body should show binding rows"
+assert_regions_differ "$BODY_BEFORE" "$BODY" "Dialog body should show binding rows"
 
 # -- Escape closes it; DRAW returns to the pre-open screen and stays alive --
 info "Close dialog (Escape)"

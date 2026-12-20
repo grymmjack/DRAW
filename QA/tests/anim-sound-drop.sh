@@ -31,6 +31,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: sound files dropped on the X-sheet, empty SOUND tracks ==="
 
 SD_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -158,6 +159,5 @@ rm -f "$SD_DUMP.drop"
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$SD_T"
-assert_window_exists

@@ -16,6 +16,7 @@
 # searchFocus focusPane titleBarH pathBarH toolBarH searchLen [text];
 # BROWSERS visible selected lastClick rowH listTop scroll count ...; VIEW zoom ox oy tool.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt BROWSER_VISIBLE=1 TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Dock: the Browser's path field, search box and edge in a left column ==="

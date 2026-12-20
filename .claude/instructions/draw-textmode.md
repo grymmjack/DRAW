@@ -375,6 +375,7 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     `TC_PRESET_MOD` (`TC_mod` on any hand change; cleared when the kind changes), the list
     `TC_list_box` / `TC_list_draw` under `P:LIST`, `TC_preset_save%` / `TC_preset_delete` ask via
     `DRAW_message_box%` / `DRAW_input_box_ex$`. The dialog registers ~100 controls (BLOCKS view): `EXPL_MAXC` 192.
+- **Command line** (2026-12-17): `DRAW art.seq --export o.seq --export o.ans --export o.png` - `BATCH_export%` sends `.ans .asc .bin .xb .xbin .seq .petmate .txt .nfo .diz` to `TM_export_slot%` on `TM_save_slot%` (none: "the document has no TEXTMODE layer", exit 1). `BATCH_run%` first calls `BATCH_render_text_layers`: text layers draw in `SCREEN_render`, and a batch export runs before any frame, so the PNG of a text document was fully transparent. QA `textmode-cli-export.sh`; retro-lab's `retro-roundtrip c64-seq` prints the exported `.seq` on a VICE C64 and matches DRAW's render pixel for pixel.
 - **Save** (R4-47, Rick 2026-12-08): `SAVE_image` (Ctrl+S) on a document whose file is text art
   (`TM_is_text_save_ext%`: `.ans .asc .bin .xb .xbin .seq .txt .nfo .diz`) with a TEXTMODE layer
   (`TM_save_slot%`: edited / current, else the first) writes it back through `SAVE_text_write%`

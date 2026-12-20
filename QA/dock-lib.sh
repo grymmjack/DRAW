@@ -43,11 +43,12 @@ dk_scr()  { read -r _ SCR_W SCR_H CAN_LX CAN_RX DOCK_TOP DOCK_BOT <<< "$(grep '^
 dk_band() { read -r _ B_SIDE B_X B_Y B_W B_H B_SHIFT <<< "$(grep '^BAND ' "$DK_DUMP")"; }
 dk_rows() { read -r _ R_FULL R_Y1 R_Y2 R_TOPH R_BOTH <<< "$(grep '^ROWS ' "$DK_DUMP")"; R_Y1=${R_Y1:-0}; R_Y2=${R_Y2:-0}; }
 
-# wait until the layout stops changing (DRAW idles at 15 fps)
+# wait until the layout stops changing: DRAW settled (qa_settle - the frame
+# record; a plain sleep without one) and the dump the same before and after
 dk_settle() {
     local a b n=0
-    a=$(dk_seq); sleep 0.35; b=$(dk_seq)
-    while [[ "$a" != "$b" && $n -lt 10 ]]; do a=$b; sleep 0.3; b=$(dk_seq); n=$((n + 1)); done
+    a=$(dk_seq); qa_settle 0.35; b=$(dk_seq)
+    while [[ "$a" != "$b" && $n -lt 10 ]]; do a=$b; qa_settle 0.3; b=$(dk_seq); n=$((n + 1)); done
 }
 
 # P_* for panel NAME; 1 = not in the dump
@@ -222,15 +223,17 @@ dk_park() {
     hover $(( (CAN_LX + CAN_RX) / 2 )) $(( y2 - 20 ))
 }
 
-# slow drag (DRAW idles at 15 fps): press, travel, settle on the target, release
+# slow drag: press, travel, settle on the target, release. Each step waits for
+# DRAW to run frames that took it (qa_frames; the old fixed sleeps - sized for a
+# 15 fps idle - are the caps, and what runs without frame sync)
 dk_drag() {
     local x1=$1 y1=$2 x2=$3 y2=$4 steps=${5:-7} i
-    mouse_down "$x1" "$y1"; sleep 0.2
+    mouse_down "$x1" "$y1"; qa_frames 2 0.2
     for (( i = 1; i <= steps; i++ )); do
-        hover $(( x1 + (x2 - x1) * i / steps )) $(( y1 + (y2 - y1) * i / steps )); sleep 0.1
+        hover $(( x1 + (x2 - x1) * i / steps )) $(( y1 + (y2 - y1) * i / steps )); qa_frames 2 0.1
     done
-    hover "$x2" "$y2"; sleep 0.3
-    mouse_up; sleep 0.5
+    hover "$x2" "$y2"; qa_frames 3 0.3
+    mouse_up; qa_frames 3 0.5
 }
 
 # dk_move NAME TARGET [ARG...] — returns 1 (and fails) when NAME has no handle
@@ -554,6 +557,34 @@ dk_divider_extremes() {
     dk_check "$label: divider to the bottom"
 }
 
+# dk_seam_pixels PNG SCALE TXT - the capture as ImageMagick txt (viewport px), only the
+# 7 px strips dk_seams reads: each side column's inner edge and each top / bottom
+# row's canvas edge, +-3. The whole picture as text was 518k lines, ~2.2 s a check
+# (90 s of dock-native-pen's 169); the strips are a few thousand. Coordinates stay
+# the whole picture's (each strip's offset added back). DK_SEAMS_COMPARE=1 checks
+# them against the whole picture.
+dk_seam_pixels() {
+    local png=$1 sc=$2 txt=$3 kind a n=0 args=()
+    args=("$png" -background black -extent "$(( SCR_W * sc ))x$(( SCR_H * sc ))" -sample "${SCR_W}x${SCR_H}!" -write mpr:SEAM +delete)
+    while read -r kind a; do
+        [[ -n "$kind" ]] || continue
+        (( a < 0 )) && a=0
+        n=$(( n + 1 ))
+        if [[ "$kind" == x ]]; then args+=( '(' mpr:SEAM -crop "7x${SCR_H}+$a+0" +repage -write "txt:$txt.$n.x$a" +delete ')' )
+        else args+=( '(' mpr:SEAM -crop "${SCR_W}x7+0+$a" +repage -write "txt:$txt.$n.y$a" +delete ')' ); fi
+    done < <(awk '$1 == "COL" && $9 != 0 && $10 == 0 && $7 > 0 && $8 > 0 {
+                  if ($3 <= 2) print "x", (($3 == 1) ? $5 + $7 - 1 : $5) - 3
+                  else         print "y", (($3 == 3) ? $6 + $8 - 1 : $6) - 3 }' "$DK_DUMP")
+    : > "$txt"
+    (( n > 0 )) || return 0
+    magick "${args[@]}" null: 2>/dev/null
+    awk '/^[0-9]/ { k = split(FILENAME, q, "."); t = q[k]; o = substr(t, 2) + 0
+                    c = index($0, ":"); split(substr($0, 1, c - 1), p, ",")
+                    x = p[1] + 0; y = p[2] + 0; if (substr(t, 1, 1) == "x") x += o; else y += o
+                    print x "," y substr($0, c) }' "$txt".[0-9]* > "$txt"
+    rm -f "$txt".[0-9]*
+}
+
 # dk_seams LABEL — the borders between the dock columns and the canvas and
 # between neighbouring columns: exactly one 1px seam line (the SEAM colour of
 # its side) on every visible column's inner edge, the whole column height,
@@ -585,7 +616,10 @@ dk_seams() {
     read -r pw ph < <(magick identify -format '%w %h' "$png" 2>/dev/null)
     sc=$(( (pw + SCR_W / 2) / SCR_W )); (( sc < 1 )) && sc=1
     vh=$(( ph / sc )); (( vh > SCR_H )) && vh=$SCR_H
-    magick "$png" -background black -extent "$(( SCR_W * sc ))x$(( SCR_H * sc ))" -sample "${SCR_W}x${SCR_H}!" txt:- 2>/dev/null > "$txt"
+    dk_seam_pixels "$png" "$sc" "$txt"
+    if [[ "${DK_SEAMS_COMPARE:-0}" == 1 ]]; then   # (check: the strips = the whole picture's pixels the check reads)
+        magick "$png" -background black -extent "$(( SCR_W * sc ))x$(( SCR_H * sc ))" -sample "${SCR_W}x${SCR_H}!" txt:- 2>/dev/null > "$txt.full"
+    fi
     res=$(awk -v W="$SCR_W" -v H="$vh" -v SC="${DK_SEAM_COLORS:-}" '
         function h2(t) { t = toupper(t); return (index("0123456789ABCDEF", substr(t,1,1)) - 1) * 16 + index("0123456789ABCDEF", substr(t,2,1)) - 1 }
         function lum(c) { return (h2(substr(c,1,2)) + h2(substr(c,3,2)) + h2(substr(c,5,2))) / 3 }
@@ -677,9 +711,23 @@ dk_seams() {
             }
             printf "%d|%s", cnt, out
         }' "$DK_DUMP" "$txt")
+    if [[ -s "$txt.full" ]]; then
+        local cmp; cmp=$(awk 'FNR == NR { if (/^[0-9]/) { c = index($0, ":"); k = substr($0, 1, c - 1); if (!(k in s)) n++; s[k] = $3 }; next }
+            /^[0-9]/ { c = index($0, ":"); k = substr($0, 1, c - 1); if (k in s) { if (s[k] == $3) m++; else d++ } }
+            END { print n + 0, m + 0, d + 0 }' "$txt" "$txt.full")
+        local a b c; read -r a b c <<< "$cmp"
+        (( a > 0 && a == b && c == 0 )) && pass "$label: the strips' $a pixels = the whole picture's" || fail "$label: strips vs whole picture: $a strip px, $b same, $c different"
+        rm -f "$txt.full"
+    fi
     rm -f "$txt"
     # an empty result is the awk failing (a quote in its text, say), never a pass
     if [[ -z "$res" ]]; then fail "$label: seam check printed nothing (awk error?)"
     elif [[ -z "${res#*|}" ]]; then pass "$label: seams ok (${res%%|*} edges)"
-    else cp -f "$DK_DUMP" "${png%.png}.dump" 2>/dev/null; fail "$label: seams:${res#*|} [snap $(basename "$png") + .dump]"; fi
+    else
+        # under the test's own name: seamsN restarts in every test, so the next
+        # test's first check wrote over a failing snap before anyone read it (2026-12-16)
+        local keep="${png%/*}/seams-${CURRENT_TEST:-test}-$DK_SEAM_N"
+        cp -f "$png" "$keep.png" 2>/dev/null; cp -f "$DK_DUMP" "$keep.dump" 2>/dev/null
+        fail "$label: seams:${res#*|} [snap $(basename "$keep").png + .dump]"
+    fi
 }

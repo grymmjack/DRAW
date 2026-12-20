@@ -40,6 +40,7 @@ snap_region $LX $LY 60 220 "left-back";  L2="$SNAP_RESULT"
 snap_region $RX $RY 60 220 "right-back"; R2="$SNAP_RESULT"
 screenshot "workspace-switched-default"
 assert_regions_same "$L0" "$L2" "back to Default: left side restored"
+# (exact since 2026-12-18: the tool and FG from before Annotate come back too)
 assert_regions_same "$R0" "$R2" "back to Default: right side restored"
 
 if [[ -n "$DRAW_CFG" ]] && grep -q '^WORKSPACE=default' "$DRAW_CFG" \

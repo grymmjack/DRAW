@@ -19,9 +19,11 @@ Everything else reaches native programs untranslated. Four ways that silently br
    through `tr -d '\r'` and keeps the exit status.
 3. **Paths written INTO a file** (DRAW's `<dump>.drop` drop hook) are never translated. Use the core helper
    `native_path PATH` (cygpath -m on Windows, unchanged elsewhere). The 4 drop tests use it now.
-4. **Keypad characters need Num Lock.** qa-io sends scan codes, so KP_* key codes always reach GLFW (the
-   frame-step keys work), but a typed keypad digit appears only with Num Lock on. The thinkpad's is off,
-   so anim-lightbox-bar's "Num 4 while typing" fails there (known-failures).
+4. **Keypad characters need Num Lock.** qa-io sends scan codes, so KP_* key codes always reach GLFW, but a
+   typed keypad digit appears only with Num Lock on (the thinkpad's is off). Since 2026-12-17 a test says
+   `num_lock on` ... `num_lock "$QA_NUM_LOCK"` (harness a7e7386; a no-op on Linux / macOS), and KP_Left,
+   KP_Prior ... work too, so anim-numpad-keys runs on Windows. The Num Lock key itself must go by **virtual key**
+   (wVk 0x90, scan 0x45, extended): as a scan code E0 45 is no key at all (harness 34eaa25).
 
 Found 2026-11-19 (overnight fleet run, all fixed on `qa-night-fixes`):
 
@@ -37,6 +39,22 @@ Found 2026-11-19 (overnight fleet run, all fixed on `qa-night-fixes`):
    up 2`, as the core `double_click` does. "Read, sleep, read again" can also stretch to a whole animation
    loop, so poll instead. Reading a dump while DRAW rewrites it can find the line missing, so retry
    (sw_dragstate).
+
+9. **Typed text starting with `/`** was turned into a Windows path by the driver: `/5` arrived as
+   `C:/Program Files/Git/5`. A path now needs a second slash (2026-12-17).
+10. **A poll that starts a process per look** misses a state that lasts 0.3 s (anim-soundtrack). Read the dump
+   with a `while read` loop (`st_snd` there).
+11. **A drag held against a window edge too long** makes DRAW let go of the snap on purpose
+   (`FPANEL_SNAP_HOLD`), so a slow driver reads as "no snap" (dock-float-layers).
+12. **Two snapshots compare only at one size**: the same w x h for both `snap_region` calls (a 2-px growth read as
+   "sizes differ?" on Windows and macOS).
+13. **The runner clone has DRAW.exe only**, not what `make` leaves beside it: `native/ux_link.a` + `.bi` (a path in
+   it) were missing, so code-layer-standalone's program did not build. farm-check copies them now (2026-12-18).
+14. [macOS] a region snapshot had an alpha channel, and `%[fx:mean]` counts it (black read 63): harness f8474f6.
+   ImageMagick prints counts from 1e6 as `1.1422e+06`: `-precision 15` (087661a).
+15. **A picture that moves never settles**, so a plain `snap_region` waits its whole 1 s: two snaps of a 0.4 s loop
+   came out three loops apart, the same picture ("frozen" palette-cycle-strip, every OS). `QA_SNAP_NOW=1 snap_region`.
+16. **An outside program's output** (an editor's log) comes after DRAW has settled: poll for it (textmode-editors).
 
 **How to apply:** when a test passes on Linux and fails on Windows with "0 frames", an empty list, or an
 "X, wanted X" that looks identical, suspect these before DRAW. In a new test, wrap any path that goes into a

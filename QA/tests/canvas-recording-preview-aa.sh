@@ -11,6 +11,7 @@
 # are viewport px here (the dialog's scale is the display scale).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE CANVAS_RECORDING=TRUE CANVAS_RECORDING_MB=64
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Canvas Recording viewer: a big canvas, smoothed ==="
 
@@ -50,4 +51,4 @@ assert_no_crash
 
 draw_quit; draw_settle
 rm -rf "$PA_DIR" "$DK_DUMP.crecv"
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)

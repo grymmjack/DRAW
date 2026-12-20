@@ -17,16 +17,14 @@
 #     history, which still holds the original block): the layer must hold 16-pixel
 #     runs of exactly 00 00 FF 80
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Flip Canvas H / V: soft pixels stay exact ==="
 
 FC_DIR="$(mktemp -d /tmp/draw-qa-flipalpha-XXXXXX)"
 FC_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
 magick -size 64x64 xc:none -fill "rgba(255,0,0,0.502)" -draw "rectangle 24,24 39,39" "PNG32:$FC_DIR/src.png"
-magick -size 16x1 "xc:rgba(255,0,0,0.502)" -depth 8 "BGRA:$FC_DIR/row.bgra"
-python3 - "$FC_DIR/row.bgra" <<'EOF'
-import sys; d = open(sys.argv[1], 'rb').read()
-assert d == bytes([0, 0, 255, 128]) * 16, d[:8].hex()
-EOF
+# the reference bytes written out, not drawn by ImageMagick: IM6 rounds alpha 0.502 to 0x81
+python3 -c 'import sys; open(sys.argv[1], "wb").write(bytes([0, 0, 255, 128]) * 16)' "$FC_DIR/row.bgra"
 
 pcmd() { key question; wait_for 1.0 "command palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.0 "$1"; }
 
@@ -55,7 +53,6 @@ FC_TY=$(python3 "$FC_PY" types "$FC_DIR/src.png" 2>&1)
     || fail "no exact 50 % red row after the flips - red 16-pixel runs there: $(python3 "$FC_PY" runs "$FC_DIR/out.draw" 2>&1 | tr " " "\n" | grep "^0000" | tr "\n" " ")"
 
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_no_crash
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf -- "${FC_DIR:?}"
 info "=== flip canvas alpha: done ==="

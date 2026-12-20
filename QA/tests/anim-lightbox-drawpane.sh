@@ -14,6 +14,8 @@
 # Dump: ANIMLB (... pad drawPane), ANIMLBP (per pane: frame dx dy dw dh).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 LIGHTBOX_PANES=3 LIGHTBOX_STRIP_FLOW=ROW
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 info "=== Animation: the lightbox marks the pane a stroke goes into ==="
 
 LD_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -96,6 +98,5 @@ assert_no_crash
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$LD_DIR"
-assert_window_exists

@@ -18,6 +18,7 @@
 # w h; ORGW i x y w h; DRWB x y w h; DRWAT slot (viewport px); VIEW zoom ox oy
 # tool (VIEW's is the tool id, BTN's the button id); PAINT opacity tool; DMENU / DMENUR (the handle menu).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Panels: Scale for the Toolbox, the Organizer and the Drawer ==="

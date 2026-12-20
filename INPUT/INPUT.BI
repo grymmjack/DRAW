@@ -130,7 +130,8 @@ CONST REGION_ACTIONS              = 40              ' Actions palette dock panel
 CONST REGION_PANELS_BAR           = 41              ' PANELS bar dock panel (GUI/CMDBARS)
 CONST REGION_IO_BAR               = 42              ' I/O bar dock panel (GUI/CMDBARS)
 CONST REGION_TEXTMODE_PANEL       = 43              ' TEXTMODE dock panel (GUI/TEXTMODE-PANEL)
-' --- 44-63 reserved ---
+CONST REGION_LAYER_PROPS          = 44              ' LAYER PROPERTIES dock panel (GUI/LAYER-PROPS)
+' --- 45-63 reserved ---
 
 CONST REGION_TABLE_SIZE = 64                        ' max regions; bumps require type fitness check
 
@@ -377,8 +378,19 @@ CONST KEY_TAP_CMD = 16  ' Cmd / Super in a tap's modifier bits (MOD_CTRL / SHIFT
 DIM SHARED KEY_PEND_N AS INTEGER
 DIM SHARED KEY_PEND_KC(1 TO INPUT_MAX_TAPS) AS LONG
 DIM SHARED KEY_PEND_MODS(1 TO INPUT_MAX_TAPS) AS INTEGER
+DIM SHARED KEY_ENTER_NOTED AS INTEGER ' _KEYHIT gave an Enter press since the command palette / a menu opened (CMD_drop_enter)
 DIM SHARED KEY_TAP_SEQ_MODS AS INTEGER ' modifiers down so far in the _KEYHIT sequence
 DIM SHARED KEY_POLLED_DOWN(0 TO 65535) AS _BYTE ' the key was down at the last edge detection (auto-repeat is not a tap)
+' The detection pass (INPUT_KC_FRAME) that last saw each key down. A _KEYHIT press
+' read one pass after that is the same press arriving late - the poll fired it
+' already - not a tap of its own ([macOS] one H flipped twice, 56 ms apart, 2026-12-17).
+DIM SHARED KEY_SEEN_DOWN_F(0 TO 65535) AS LONG
+' _KEYDOWN read once per detection pass (INPUT_kd%): each call scans QB64-PE's
+' held-key list, which its input thread changes without a lock - the binding loop's
+' ~600 scans a frame raced it ([macOS] SIGSEGV in func__keydown, 2026-12-17). The
+' same frame-stamp trick as INPUT_KC_ENQUEUED.
+DIM SHARED INPUT_KD_F(0 TO 65535) AS LONG
+DIM SHARED INPUT_KD_V(0 TO 65535) AS _BYTE
 DIM SHARED KEY_HELD_N AS INTEGER ' noted keys found held (no binding watches them): KEY_POLLED_DOWN kept up to date
 DIM SHARED KEY_HELD_KC(1 TO INPUT_MAX_TAPS) AS LONG
 
@@ -470,6 +482,12 @@ DIM SHARED INPUTS_LOG_PATH AS STRING
 ' _MOUSEX (event arrived) from a stalled one (mouseDragged withheld during the
 ' post-launch activation gap).
 DIM SHARED MOUSE_FRAME_EVTS AS INTEGER
+' What the drain just before the render read besides the position (MOUSE_late_drain):
+' the next frame's input gets it - wheel notches, tilt, [macOS] the sideways wheel, and
+' a button 1-3 pressed in it (a click can begin and end there)
+DIM SHARED MOUSE_LATE_WHEEL AS INTEGER, MOUSE_LATE_TILT AS INTEGER
+DIM SHARED MOUSE_LATE_HX    AS SINGLE
+DIM SHARED MOUSE_LATE_B1    AS INTEGER, MOUSE_LATE_B2 AS INTEGER, MOUSE_LATE_B3 AS INTEGER
 
 ' Every pointer position of a frame (Rick 2026-11-17: fast pen strokes came out
 ' as straight lines between frames). Both _MOUSEINPUT drains (MOUSE_drain_update_state

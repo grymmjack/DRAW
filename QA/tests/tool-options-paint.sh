@@ -14,6 +14,7 @@
 # Dump: SELBAR vis x y w h lines ... tool; SELBARP size px shape soft opacity pp aa
 # sym; SELBARC id x y w trackX (viewport px at Auto). Ids: GUI/SEL-BAR.BI.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE SELECTION_BAR=TRUE ANTIALIAS=FALSE BRUSH_SOFT=0
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 

@@ -10,6 +10,7 @@
 # Dump: ANIM, ANIMLB (strip + bar bands), ANIMLBP (per pane: frame dx dy dw dh).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 LIGHTBOX_PANES=3
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: the Shift crosshair in the lightbox ==="
 
 LC_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -84,6 +85,5 @@ assert_no_crash
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$LC_DIR"
-assert_window_exists

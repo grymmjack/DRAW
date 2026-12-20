@@ -10,6 +10,7 @@
 # Dump: TBED ... <active workspace id> (the last field) | the dock lines.
 # QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # QA-TIMEOUT: 1200 (Windows: the thinkpad took ~724 s, it then reaches its checks; was cut at 600 s, 2026-11-22)
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Every built-in workspace loads ==="

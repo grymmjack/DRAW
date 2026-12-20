@@ -17,7 +17,7 @@
 # =============================================================================
 info "=== A soft stroke through the layer composite and a merge ==="
 pcmd() { park_mouse; key question; wait_for 1.0 "command palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.0 "$1"; park_mouse; wait_for 0.4 "settle"; }
-ae() { magick compare -metric AE -fuzz 1.5% "$1" "$2" null: 2>&1 | awk '$1 ~ /^[0-9.e+]+$/ {print int($1); exit} {print 99999; exit}'; }
+ae() { qa_px_diff "$1" "$2" 1.5; } # changed px (99999: sizes differ) - AE is weighted on ImageMagick 7.1.2
 RX=$(( CANVAS_CX - 70 )); RY=$(( CANVAS_CY - 45 ))
 park_mouse; wait_for 0.4 "settle"
 snap_region "$RX" "$RY" 140 90 "sc-blank"; BLANK="$SNAP_RESULT"

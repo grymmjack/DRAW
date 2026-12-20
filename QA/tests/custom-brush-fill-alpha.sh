@@ -29,17 +29,15 @@
 #     runs of exactly 00 00 FF 80
 # QA-OPTIONS: ANTIALIAS=FALSE DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Custom brush: a soft brush tiles its own colour ==="
 
 CR_DIR="$(mktemp -d /tmp/draw-qa-cbfalpha-XXXXXX)"
 CR_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
 magick -size 64x64 xc:none -fill "rgba(255,0,0,0.502)" -draw "rectangle 24,24 39,39" "PNG32:$CR_DIR/src.png"
 # one row of the block, as it must come out of a raw copy
-magick -size 16x1 "xc:rgba(255,0,0,0.502)" -depth 8 "BGRA:$CR_DIR/row.bgra"
-python3 - "$CR_DIR/row.bgra" <<'EOF'
-import sys; d = open(sys.argv[1], 'rb').read()
-assert d == bytes([0, 0, 255, 128]) * 16, d[:8].hex()
-EOF
+# the reference bytes written out, not drawn by ImageMagick: IM6 rounds alpha 0.502 to 0x81
+python3 -c 'import sys; open(sys.argv[1], "wb").write(bytes([0, 0, 255, 128]) * 16)' "$CR_DIR/row.bgra"
 
 draw_quit
 draw_settle
@@ -84,7 +82,6 @@ case " $CR_RUNS " in
 esac
 
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_no_crash
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf -- "${CR_DIR:?}"
 info "=== custom brush fill alpha: done ==="

@@ -16,6 +16,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: editing tags on the X-sheet ==="
 
 TE_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"

@@ -61,6 +61,4 @@ draw_quit
 for _w in $(seq 1 50); do kill -0 "$_qpid" 2>/dev/null || break; sleep 0.1; done
 sleep 0.4
 tb_reset_ws
-draw_launch 15
-wait_for 0.8 "Default instance restored"
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)

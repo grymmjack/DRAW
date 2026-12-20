@@ -16,6 +16,8 @@
 # the pane after frame 3 shows frame 4, the first cell of the next row.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 LIGHTBOX_PANES=3 CLIP_FRAME_LIGHTBOX=0
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 info "=== Animation: a stroke runs on into the next pane (clip off) ==="
 
 LF_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -94,6 +96,5 @@ assert_no_crash
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$LF_DIR"
-assert_window_exists

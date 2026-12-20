@@ -38,7 +38,7 @@ done
 [[ "$(magic "$SW_MINE/qa-out.gpl" 12)" == "GIMP Palette" ]] && pass ".gpl is a GIMP palette" || fail ".gpl header"
 [[ "$(magic "$SW_MINE/qa-out.ase" 4)" == "ASEF" ]] && pass ".ase starts ASEF" || fail ".ase header"
 [[ "$(magic "$SW_MINE/qa-out.pal" 8)" == "JASC-PAL" ]] && pass ".pal is JASC" || fail ".pal header"
-[[ "$(stat -c %s "$SW_MINE/qa-out.act" 2>/dev/null)" == 772 ]] && pass ".act is 772 bytes" || fail ".act size"
+[[ "$(qa_fsize "$SW_MINE/qa-out.act" 2>/dev/null)" == 772 ]] && pass ".act is 772 bytes" || fail ".act size"
 [[ "$(magic "$SW_MINE/qa-out.png" 8 | tail -c 3)" == "PNG" || "$(head -c 4 "$SW_MINE/qa-out.png" | tail -c 3)" == "PNG" ]] && pass ".png is a PNG" || fail ".png header"
 if grep -q "#SWS:LOCK" "$SW_MINE/qa-out.gpl" && grep -q "#SWS:BREAK" "$SW_MINE/qa-out.gpl"; then pass ".gpl keeps the lock and the row break"; else fail ".gpl lacks #SWS: extras"; fi
 sw_read; sw_edit_state

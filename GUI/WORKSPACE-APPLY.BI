@@ -19,8 +19,8 @@
 ' hid and a second Shift+F11 hides it again (WS_f11%). Plain F11 hides / restores everything (UIALL_toggle).
 '
 ' [START] (tool, FG, zoom) runs once after the next render, when the layout
-' reflects the new chrome (WS_tick); it is a starting state, not undone on
-' leaving.
+' reflects the new chrome (WS_tick). Leaving puts back the tool and FG it
+' replaced (WS_start_back; Rick 2026-12-18); the zoom stays.
 '
 ' @author Rick Christy <grymmjack@gmail.com>
 '
@@ -101,6 +101,13 @@ DIM SHARED UIALL_VIS(1 TO WS_EL_COUNT) AS INTEGER ' what each element was before
 DIM SHARED UIALL_MH(1 TO WS_EL_COUNT)  AS INTEGER ' and its ManuallyHidden flag
 DIM SHARED UIALL_TBED    AS INTEGER ' the Customize Toolbars window was open
 DIM SHARED WS_START_PENDING AS INTEGER ' [START] waits for the next render (WS_tick)
+' What [START] replaced, put back on leaving (WS_start_back)
+DIM SHARED WS_BACK_PENDING  AS INTEGER ' the workspace was left: put it back (WS_tick)
+DIM SHARED WS_BACK_TOOL     AS STRING  ' the tool before it (a NIO_tool_name$); "" = [START] named none
+DIM SHARED WS_BACK_FG_ON    AS INTEGER ' [START] named an FG: the three below hold the one before it
+DIM SHARED WS_BACK_FG       AS _UNSIGNED LONG
+DIM SHARED WS_BACK_FG_T     AS INTEGER ' (it was transparent)
+DIM SHARED WS_BACK_FG_IDX   AS INTEGER ' (its palette chip)
 DIM SHARED WS_GUARD_BYPASS AS INTEGER ' CONFIG_save writes raw (snapshot capture)
 DIM SHARED WS_GUARD_ON     AS INTEGER ' inside a guarded CONFIG_save
 DIM SHARED WS_CFG_LIVE     AS DRAW_CONFIG ' the live config while a guarded CONFIG_save writes the user's values

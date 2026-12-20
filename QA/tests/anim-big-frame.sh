@@ -26,6 +26,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt LIGHTBOX=0 XSHEET=0 ONION_SKIN=0 LIGHTBOX_STRIP_FLOW=ROW
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: Big Frame + X-Sheet (one lightbox pane) ==="
 
 BF_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"

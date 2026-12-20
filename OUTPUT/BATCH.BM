@@ -98,6 +98,7 @@ END SUB
 '
 FUNCTION BATCH_run% ()
     DIM specs AS STRING, p AS LONG, ok AS INTEGER, k AS INTEGER, lst AS STRING
+    BATCH_adopt_picture_palette ' before --cycle: its ranges are indices into this palette
     specs$ = BATCH_CYCLE_SPECS$
     DO WHILE LEN(specs$) > 0
         p& = INSTR(specs$, CHR$(0))
@@ -138,6 +139,7 @@ FUNCTION BATCH_run% ()
         ACTS.batch = TRUE: ACTS_play an: ACTS.batch = FALSE
         BATCH_say TRUE, "--action " + BATCH_ACTION, _TRIM$(STR$(ACTS.lastRun)) + " step(s) played"
     END IF
+    BATCH_render_text_layers
     FOR k% = 1 TO 5
         SELECT CASE k%
             CASE 1: lst$ = BATCH_EXPORT_PATH$
@@ -234,8 +236,77 @@ FUNCTION BATCH_export_recording% (path AS STRING)
 END FUNCTION
 
 ''
+' Text layers draw into their buffers during SCREEN_render; a batch export runs
+' before any frame has rendered, so a document that is text (a .seq / .ans
+' opened as a TEXTMODE layer) flattened to nothing. Render every dirty text
+' layer first, as SCREEN_render does.
+'
+SUB BATCH_render_text_layers
+    DIM li AS INTEGER, td AS INTEGER
+    FOR li% = 1 TO MAX_LAYERS
+        IF LAYERS(li%).layerType% = LAYER_TYPE_TEXT THEN
+            td% = LAYERS(li%).textDataIdx%
+            IF td% >= 1 _ANDALSO td% <= TEXT_LAYER_POOL_SIZE THEN
+                IF TEXT_LAYER_DATA(td%).dirty THEN
+                    TEXT_LAYER_ensure_apron li%
+                    IF LAYERS(li%).imgHandle& < -1 THEN
+                        TEXT_LAYER_render td%, LAYERS(li%).imgHandle&, LAYERS(li%).apronW%, LAYERS(li%).apronH%
+                        TEXT_LAYER_DATA(td%).dirty = FALSE
+                    END IF
+                END IF
+            END IF
+        END IF
+    NEXT li%
+END SUB
+
+''
 ' One console line for an export: "wrote PATH (what)" / "FAILED PATH: why".
 '
+''
+' --export / --export-anim to an indexed format (.gif .lbm .iff .ilbm .bbm)
+' from a plain picture: the picture's own colours become the palette, not
+' whatever palette DRAW last had (Rick 2026-12-17) - an indexed PNG's PLTE in
+' its order (a plain GIF's colour table too), else its colours as first met (a median cut past 256; 255 when it
+' has transparent pixels, which take the slot after them). Only for a picture
+' opened as a flat image (DRW_LOADED_FLAT): a DRAW document (.draw, a PNG with
+' a drAw chunk), .gif, .lbm, .ase, .psd keep their palette; so does --palette FILE.
+'
+SUB BATCH_adopt_picture_palette ()
+    DIM lst AS STRING, p AS LONG, e AS STRING, want AS INTEGER, i AS INTEGER, flat AS LONG, pal AS STRING, how AS STRING, d AS LONG
+    IF DRW_LOADED_FLAT = 0 _ORELSE PALETTE_EMBEDDED_ACTIVE% THEN EXIT SUB
+    FOR i% = 1 TO _COMMANDCOUNT
+        IF LCASE$(_TRIM$(COMMAND$(i%))) = "--palette" THEN EXIT SUB
+    NEXT i%
+    lst$ = BATCH_EXPORT_PATH$ + BATCH_EXPORT_ANIM_PATH$
+    DO WHILE LEN(lst$) > 0 _ANDALSO want% = 0
+        p& = INSTR(lst$, CHR$(0))
+        IF p& = 0 THEN p& = LEN(lst$) + 1
+        e$ = LCASE$(SAVE_extension$(LEFT$(lst$, p& - 1)))
+        IF e$ = "gif" _ORELSE e$ = "lbm" _ORELSE e$ = "iff" _ORELSE e$ = "ilbm" _ORELSE e$ = "bbm" THEN want% = TRUE
+        lst$ = MID$(lst$, p& + 1)
+    LOOP
+    IF want% = 0 THEN EXIT SUB
+    e$ = LCASE$(SAVE_extension$(CURRENT_FILENAME$))
+    IF e$ = "png" THEN pal$ = IDX_png_plte$(CURRENT_FILENAME$)
+    IF e$ = "gif" THEN pal$ = IDX_gif_gct$(CURRENT_FILENAME$)
+    IF LEN(pal$) THEN how$ = "the " + UCASE$(e$) + "'s own" + STR$(LEN(pal$) \ 3) + " colors"
+    IF LEN(pal$) = 0 THEN
+        flat& = LAYERS_flatten&
+        IF flat& >= -1 THEN EXIT SUB
+        pal$ = IDX_picture_palette$(flat&, _IIF(IDX_has_transparency%(flat&), 255, 256))
+        SAFE_FREEIMAGE flat&
+        how$ = "the picture's" + STR$(LEN(pal$) \ 3) + " colors"
+    END IF
+    IF LEN(pal$) < 3 THEN EXIT SUB
+    IDX_adopt_palette pal$, "(picture)"
+    d& = _DEST
+    CLI_begin
+    CLI_line "palette: " + how$ + " (--palette FILE to choose one)"
+    _DEST d&
+    _LOGINFO "BATCH: palette from " + how$
+END SUB
+
+
 SUB BATCH_say (ok AS INTEGER, path AS STRING, what AS STRING)
     DIM d AS LONG
     d& = _DEST
@@ -257,7 +328,7 @@ END SUB
 ' have (.apng .json .sheet.bas) work from --export too. TRUE when written.
 '
 FUNCTION BATCH_export% (path AS STRING, anim AS INTEGER)
-    DIM ext AS STRING, d AS INTEGER, flat AS LONG, ok AS INTEGER, why AS STRING, sheetBas AS INTEGER
+    DIM ext AS STRING, d AS INTEGER, flat AS LONG, ok AS INTEGER, why AS STRING, sheetBas AS INTEGER, tmSlot AS INTEGER
     d% = _INSTRREV(path$, ".")
     IF d% > 0 THEN ext$ = LCASE$(MID$(path$, d% + 1))
     sheetBas% = (LCASE$(RIGHT$(path$, 10)) = ".sheet.bas")
@@ -298,11 +369,19 @@ FUNCTION BATCH_export% (path AS STRING, anim AS INTEGER)
             ELSEIF NOT GIF_export%(path$, anim%) THEN
                 why$ = CYCX_LAST_ERROR$
             END IF
+        CASE "ans", "asc", "bin", "xb", "xbin", "seq", "petmate", "txt", "nfo", "diz"
+            ' text art: the document's TEXTMODE layer, as File > Save / EXPORT TEXTMODE write it
+            tmSlot% = TM_save_slot%
+            IF tmSlot% = 0 THEN
+                why$ = "the document has no TEXTMODE layer"
+            ELSEIF TM_export_slot%(tmSlot%, path$) = 0 THEN
+                why$ = "could not write the TEXTMODE layer"
+            END IF
         CASE "lbm", "iff", "ilbm", "bbm"
             ' PBM (chunky) for .bbm or a ".pbm.lbm" name; ILBM (planar) otherwise
             IF NOT LBM_export%(path$, ext$ = "bbm" _ORELSE LCASE$(RIGHT$(path$, 8)) = ".pbm.lbm") THEN why$ = CYCX_LAST_ERROR$
         CASE ELSE
-            BATCH_say FALSE, path$, "unsupported export type '." + ext$ + "'" + _IIF(anim%, " (--export-anim: .gif .apng .png .json .bas .sheet.bas)", " (--export: .draw .png .bas .gif .lbm .bbm .apng .json .sheet.bas)")
+            BATCH_say FALSE, path$, "unsupported export type '." + ext$ + "'" + _IIF(anim%, " (--export-anim: .gif .apng .png .json .bas .sheet.bas)", " (--export: .draw .png .bas .gif .lbm .bbm .apng .json .sheet.bas; a TEXTMODE layer: .ans .asc .bin .xb .seq .petmate .txt)")
             BATCH_export% = FALSE
             EXIT FUNCTION
     END SELECT

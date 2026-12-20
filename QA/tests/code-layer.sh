@@ -25,6 +25,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt CODE_REFRESH=MANUAL CANVAS_RECORDING=TRUE CANVAS_RECORDING_MB=16
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Code layers ==="
 CD_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
 CD_DIR="$(mktemp -d /tmp/draw-qa-code-XXXXXX)"
@@ -56,6 +57,9 @@ SYSTEM 0
 EOF
 sed -e 's/_RGB32(0, 160, 60), BF/_RGB32(0, 160, 60), BF\nTHIS IS NOT BASIC (/' -e 's/^.\$DRAW:SIZE.*//' \
     "$CD_DIR/green.draw.bas" > "$CD_DIR/broken.draw.bas"
+# (and one that compiles but stops on a runtime error it does not trap: SQR(-1))
+sed -e 's/^_SAVEIMAGE OUTPUT\$/DIM BAD\&: BAD\& = SQR(-1)\n_SAVEIMAGE OUTPUT$/' -e 's/^.\$DRAW:SIZE.*//' \
+    "$CD_DIR/green.draw.bas" > "$CD_DIR/crash.draw.bas"
 
 cd_line() { grep -m1 "^$1 " "$CD_DUMPF" 2>/dev/null; }
 cd_settle() { { hover 300 250; wait_for 0.15 "render"; hover 305 252; wait_for 0.15 "render"; } >&2; }
@@ -162,7 +166,7 @@ park_mouse; key ctrl+z; wait_for 0.8 "undo rasterize"; cd_read
 
 # -- a source that does not compile, dropped: a code layer in the error state --
 hover 300 250; wait_for 0.3 "pointer on the canvas"
-echo "$CD_DIR/broken.draw.bas" > "$CD_DUMPF.drop"
+native_path "$CD_DIR/broken.draw.bas" > "$CD_DUMPF.drop"
 wait_for 1.5 "drop broken.draw.bas"
 cd_wait_idle 90
 BL=$(grep '^CLAY ' "$CD_DUMPF" | grep ' broken.draw.bas|')
@@ -171,6 +175,19 @@ read -r _ _ BST _ <<< "$BL"
 [[ "$BST" == 2 && "${BL#*|}" != "" ]] && pass "it failed to compile: error state, its first error [${BL#*|}]" || fail "broken layer [$BL]"
 [[ "$(cd_flash)" == *"CODE LAYER FAILED"* ]] && pass "the status bar: CODE LAYER FAILED" || info "flash gone already [$(cd_flash)]"
 screenshot "code-layer-error"
+rm -f "$CD_DUMPF.drop"
+assert_no_crash
+
+# -- a runtime error the program does not trap: no QB64 "Continue?" dialog (DRAW runs
+#    the job with QB64PE_NOPROMPT=Y), the layer fails with the error from its log --
+hover 300 250; wait_for 0.3 "pointer on the canvas"
+native_path "$CD_DIR/crash.draw.bas" > "$CD_DUMPF.drop"
+wait_for 1.5 "drop crash.draw.bas"
+cd_wait_idle 90 || fail "crash.draw.bas never finished (a dialog waiting?): $(cd_s)"
+CL=$(grep '^CLAY ' "$CD_DUMPF" | grep ' crash.draw.bas|')
+read -r _ _ CST _ <<< "$CL"
+[[ "$CST" == 2 && "${CL#*|}" == *"Illegal function call"* ]] && pass "an untrapped runtime error: error state, [${CL#*|}], no dialog" || fail "crash layer [$CL]"
+pgrep -f "CODE/.*/layer\.ru[n]" >/dev/null && fail "the program is still running (waiting on a dialog?)" || pass "the program ended"
 rm -f "$CD_DUMPF.drop"
 assert_no_crash
 
@@ -238,7 +255,5 @@ if [[ "$CD_OLD_XDG_DATA" == __unset__ ]]; then unset XDG_DATA_HOME; else export 
 unset DRAW_DATA_DIR
 rm -rf "$CD_DIR"
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-wait_for 0.8 "Default instance restored"
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== Code layers: done ==="

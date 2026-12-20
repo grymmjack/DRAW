@@ -15,6 +15,7 @@
 #       ORGW idx x y w h | VIEW zoom offX offY tool | CVORG x y
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Organizer grid button: R-click, drag a cell ==="
 GA_DIR="$(mktemp -d /tmp/draw-qa-gridadj-XXXXXX)"

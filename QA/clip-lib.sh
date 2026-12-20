@@ -150,11 +150,8 @@ cl_setup() {
     [[ "$C_LINE" == "1 2 0 1 1 LOOP 0 0 6 6" ]] || { fail "place: $(cl_s)"; return 1; }
     CL_OK=1
 }
-cl_done() { # back to a default DRAW for the next test
+cl_done() { # clean up, DRAW closed (the next test starts its own)
     rm -rf "$CL_DIR"
     draw_quit
-    DRAW_EXTRA_ARGS=""
-    draw_launch 15
-    wait_for 0.8 "Default instance restored"
-    assert_window_exists
+    DRAW_EXTRA_ARGS=""   # (no relaunch: the runner starts every test on a fresh DRAW)
 }

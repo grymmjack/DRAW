@@ -23,6 +23,7 @@
 # Dump: SELBAR on ... tool; SELBARC id x y w trackX; TEXTBAR ... aaLineTop aaBtnX.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE SELECTION_BAR=TRUE ANTIALIAS=TRUE FONT_DEFAULT_SIZE=13
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== 3D TEXT: antialiased edges keep the face colour ==="
 
@@ -104,7 +105,6 @@ print(len(soft), len(dark), len(opaque))')
 fi
 
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_no_crash
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf -- "${T3_DIR:?}"
 info "=== soft 3D text: done ==="

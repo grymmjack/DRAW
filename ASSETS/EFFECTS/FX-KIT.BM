@@ -1,0 +1,613 @@
+'' FX-KIT.BM - the routines of a DRAW effect (see FX-KIT.BI). Include it at the very
+'' end of the effect: '$INCLUDE:'../FX-KIT.BM'
+
+' =============================================================================
+' Inputs: DRAW gives each '$UX:INPUT value as DRAW_<NAME>
+' =============================================================================
+
+'' The input nm$, else dflt$ (run by hand, or left empty).
+FUNCTION FX_In$ (nm$, dflt$)
+    DIM v$
+    v$ = ENVIRON$("DRAW_" + UCASE$(nm$))
+    IF LEN(v$) = 0 THEN v$ = dflt$
+    FX_In$ = v$
+END FUNCTION
+
+'' A text input that may be left empty ("" stays "" when DRAW runs the effect).
+FUNCTION FX_Text$ (nm$, dflt$)
+    IF LEN(ENVIRON$("DRAW_INPUT")) THEN FX_Text$ = ENVIRON$("DRAW_" + UCASE$(nm$)) ELSE FX_Text$ = dflt$
+END FUNCTION
+
+FUNCTION FX_Num! (nm$, dflt!)
+    DIM v$
+    v$ = ENVIRON$("DRAW_" + UCASE$(nm$))
+    IF LEN(v$) THEN FX_Num! = VAL(v$) ELSE FX_Num! = dflt!
+END FUNCTION
+
+'' A CHECK / SWITCH input: TRUE or FALSE.
+FUNCTION FX_On% (nm$, dflt%)
+    DIM v$
+    v$ = UCASE$(_TRIM$(ENVIRON$("DRAW_" + UCASE$(nm$))))
+    IF LEN(v$) = 0 THEN FX_On% = dflt%: EXIT FUNCTION
+    FX_On% = (v$ = "TRUE" _ORELSE v$ = "ON" _ORELSE v$ = "YES" _ORELSE VAL(v$) <> 0)
+END FUNCTION
+
+'' A COLOR input ("#RRGGBB" or "#RRGGBBAA"); the words FG / BG are DRAW's colours.
+FUNCTION FX_Color~& (nm$, dflt$)
+    FX_Color~& = FX_Hex~&(FX_In$(nm$, dflt$))
+END FUNCTION
+
+FUNCTION FX_Hex~& (h$)
+    DIM s$, a&
+    s$ = UCASE$(_TRIM$(h$))
+    IF s$ = "FG" THEN FX_Hex~& = FX_FG~&: EXIT FUNCTION
+    IF s$ = "BG" THEN FX_Hex~& = FX_BG~&: EXIT FUNCTION
+    IF LEFT$(s$, 1) = "#" THEN s$ = MID$(s$, 2)
+    IF LEN(s$) = 3 THEN s$ = MID$(s$, 1, 1) + MID$(s$, 1, 1) + MID$(s$, 2, 1) + MID$(s$, 2, 1) + MID$(s$, 3, 1) + MID$(s$, 3, 1)
+    a& = 255
+    IF LEN(s$) >= 8 THEN a& = VAL("&H" + MID$(s$, 7, 2))
+    FX_Hex~& = _RGBA32(VAL("&H" + MID$(s$, 1, 2)), VAL("&H" + MID$(s$, 3, 2)), VAL("&H" + MID$(s$, 5, 2)), a&)
+END FUNCTION
+
+' =============================================================================
+' The picture
+' =============================================================================
+
+'' PX back to the picture, saved to OUTPUT$ for DRAW; the program ends.
+SUB FX_Done
+    FX_PutPixels SRC&, PX()
+    _SAVEIMAGE OUTPUT$, SRC&, "PNG"
+    SYSTEM 0
+END SUB
+
+SUB FX_GetPixels (img&, p() AS _UNSIGNED LONG)
+    DIM m AS _MEM, a AS _MEM
+    m = _MEMIMAGE(img&): a = _MEM(p())
+    _MEMCOPY m, m.OFFSET, m.SIZE TO a, a.OFFSET
+    _MEMFREE m: _MEMFREE a
+END SUB
+
+SUB FX_PutPixels (img&, p() AS _UNSIGNED LONG)
+    DIM m AS _MEM, a AS _MEM
+    m = _MEMIMAGE(img&): a = _MEM(p())
+    _MEMCOPY a, a.OFFSET, m.SIZE TO m, m.OFFSET
+    _MEMFREE m: _MEMFREE a
+END SUB
+
+'' The picture as it came at (x, y), the nearest edge pixel when outside it.
+FUNCTION FX_At~& (x&, y&)
+    DIM xx&, yy&
+    xx& = x&: yy& = y&
+    IF xx& < 0 THEN xx& = 0 ELSE IF xx& >= W& THEN xx& = W& - 1
+    IF yy& < 0 THEN yy& = 0 ELSE IF yy& >= H& THEN yy& = H& - 1
+    FX_At~& = FX_ORIG(yy& * W& + xx&)
+END FUNCTION
+
+'' The picture as it came at (x, y), between pixels (bilinear); seeThru: outside it is clear
+'' (else the nearest edge pixel).
+FUNCTION FX_Sample~& (x!, y!, seeThru%)
+    DIM x0&, y0&, fx!, fy!, a~&, b~&, c~&, d~&
+    x0& = INT(x!): y0& = INT(y!): fx! = x! - x0&: fy! = y! - y0&
+    IF seeThru% THEN
+        a~& = FX_AtClear~&(x0&, y0&): b~& = FX_AtClear~&(x0& + 1, y0&)
+        c~& = FX_AtClear~&(x0&, y0& + 1): d~& = FX_AtClear~&(x0& + 1, y0& + 1)
+    ELSE
+        a~& = FX_At~&(x0&, y0&): b~& = FX_At~&(x0& + 1, y0&)
+        c~& = FX_At~&(x0&, y0& + 1): d~& = FX_At~&(x0& + 1, y0& + 1)
+    END IF
+    FX_Sample~& = FX_Mix~&(FX_Mix~&(a~&, b~&, fx!), FX_Mix~&(c~&, d~&, fx!), fy!)
+END FUNCTION
+
+FUNCTION FX_AtClear~& (x&, y&)
+    IF x& < 0 _ORELSE y& < 0 _ORELSE x& >= W& _ORELSE y& >= H& THEN EXIT FUNCTION
+    FX_AtClear~& = FX_ORIG(y& * W& + x&)
+END FUNCTION
+
+' =============================================================================
+' Numbers and colours
+' =============================================================================
+
+FUNCTION FX_Clamp! (v!, lo!, hi!)
+    IF v! < lo! THEN FX_Clamp! = lo! ELSE IF v! > hi! THEN FX_Clamp! = hi! ELSE FX_Clamp! = v!
+END FUNCTION
+
+'' 0 below e0, 1 above e1, a smooth S between.
+FUNCTION FX_Smooth! (e0!, e1!, v!)
+    DIM t!
+    IF e1! = e0! THEN
+        IF v! < e0! THEN FX_Smooth! = 0 ELSE FX_Smooth! = 1
+        EXIT FUNCTION
+    END IF
+    t! = FX_Clamp!((v! - e0!) / (e1! - e0!), 0, 1)
+    FX_Smooth! = t! * t! * (3 - 2 * t!)
+END FUNCTION
+
+FUNCTION FX_C255& (v!)
+    IF v! < 0 THEN FX_C255& = 0 ELSE IF v! > 255 THEN FX_C255& = 255 ELSE FX_C255& = CLNG(v!)
+END FUNCTION
+
+'' a to b, t of the way (RGBA, t 0..1).
+FUNCTION FX_Mix~& (a~&, b~&, t!)
+    DIM u!
+    u! = FX_Clamp!(t!, 0, 1)
+    FX_Mix~& = _RGBA32(_RED32(a~&) + (_RED32(b~&) - _RED32(a~&)) * u!, _GREEN32(a~&) + (_GREEN32(b~&) - _GREEN32(a~&)) * u!, _
+                       _BLUE32(a~&) + (_BLUE32(b~&) - _BLUE32(a~&)) * u!, _ALPHA32(a~&) + (_ALPHA32(b~&) - _ALPHA32(a~&)) * u!)
+END FUNCTION
+
+'' src over dst (both with alpha).
+FUNCTION FX_Over~& (dst~&, src~&)
+    DIM sa!, da!, oa!, r!, g!, b!
+    sa! = _ALPHA32(src~&) / 255: da! = _ALPHA32(dst~&) / 255
+    oa! = sa! + da! * (1 - sa!)
+    IF oa! <= 0 THEN FX_Over~& = 0: EXIT FUNCTION
+    r! = (_RED32(src~&) * sa! + _RED32(dst~&) * da! * (1 - sa!)) / oa!
+    g! = (_GREEN32(src~&) * sa! + _GREEN32(dst~&) * da! * (1 - sa!)) / oa!
+    b! = (_BLUE32(src~&) * sa! + _BLUE32(dst~&) * da! * (1 - sa!)) / oa!
+    FX_Over~& = _RGBA32(r!, g!, b!, oa! * 255)
+END FUNCTION
+
+'' c with its alpha times a (0..1).
+FUNCTION FX_Fade~& (c~&, a!)
+    FX_Fade~& = _RGBA32(_RED32(c~&), _GREEN32(c~&), _BLUE32(c~&), FX_C255&(_ALPHA32(c~&) * a!))
+END FUNCTION
+
+'' How light c is, 0..1.
+FUNCTION FX_Lum! (c~&)
+    FX_Lum! = (_RED32(c~&) * 0.299 + _GREEN32(c~&) * 0.587 + _BLUE32(c~&) * 0.114) / 255
+END FUNCTION
+
+'' c with its colour times k (light: k > 1), alpha kept.
+FUNCTION FX_Shade~& (c~&, k!)
+    FX_Shade~& = _RGBA32(FX_C255&(_RED32(c~&) * k!), FX_C255&(_GREEN32(c~&) * k!), FX_C255&(_BLUE32(c~&) * k!), _ALPHA32(c~&))
+END FUNCTION
+
+'' c lit: + l (-1..1) toward white (l > 0) or black (l < 0), alpha kept.
+FUNCTION FX_Light~& (c~&, l!)
+    IF l! >= 0 THEN
+        FX_Light~& = FX_Mix~&(c~&, _RGBA32(255, 255, 255, _ALPHA32(c~&)), l!)
+    ELSE
+        FX_Light~& = FX_Mix~&(c~&, _RGBA32(0, 0, 0, _ALPHA32(c~&)), -l!)
+    END IF
+END FUNCTION
+
+'' A colour on a ramp of stops spread evenly: "#000000 #FF8000 #FFFFA0" (t 0..1).
+FUNCTION FX_Ramp~& (t!, ramp$)
+    DIM n&, i&, p&, q&, u!, k&
+    DIM a$, b$
+    n& = 1
+    FOR i& = 1 TO LEN(ramp$)
+        IF MID$(ramp$, i&, 1) = " " THEN n& = n& + 1
+    NEXT i&
+    IF n& = 1 THEN FX_Ramp~& = FX_Hex~&(ramp$): EXIT FUNCTION
+    u! = FX_Clamp!(t!, 0, 1) * (n& - 1)
+    k& = INT(u!): IF k& >= n& - 1 THEN k& = n& - 2
+    u! = u! - k&
+    p& = 1
+    FOR i& = 1 TO k&: p& = INSTR(p&, ramp$, " ") + 1: NEXT i&
+    q& = INSTR(p&, ramp$, " ")
+    a$ = MID$(ramp$, p&, q& - p&)
+    b$ = MID$(ramp$, q& + 1): IF INSTR(b$, " ") THEN b$ = LEFT$(b$, INSTR(b$, " ") - 1)
+    FX_Ramp~& = FX_Mix~&(FX_Hex~&(a$), FX_Hex~&(b$), u!)
+END FUNCTION
+
+'' A ramp as a table of 256 colours, for a loop: FX_RampLut ramp$, lut() once, then
+'' FX_RampAt~&(t!, lut()) per pixel (FX_Ramp~& reads the string every call).
+SUB FX_RampLut (ramp$, lut() AS _UNSIGNED LONG)
+    DIM i&
+    REDIM lut(0 TO 255) AS _UNSIGNED LONG
+    FOR i& = 0 TO 255: lut(i&) = FX_Ramp~&(i& / 255, ramp$): NEXT i&
+END SUB
+
+FUNCTION FX_RampAt~& (t!, lut() AS _UNSIGNED LONG)
+    DIM k&
+    k& = CLNG(t! * 255)
+    IF k& < 0 THEN k& = 0 ELSE IF k& > 255 THEN k& = 255
+    FX_RampAt~& = lut(k&)
+END FUNCTION
+
+'' A colour as "#RRGGBBAA" (for a ramp of FG / BG, say).
+FUNCTION FX_HexOf$ (c~&)
+    FX_HexOf$ = "#" + RIGHT$("0" + HEX$(_RED32(c~&)), 2) + RIGHT$("0" + HEX$(_GREEN32(c~&)), 2) + RIGHT$("0" + HEX$(_BLUE32(c~&)), 2) + RIGHT$("0" + HEX$(_ALPHA32(c~&)), 2)
+END FUNCTION
+
+'' src put on dst by mode$, amt (0..1) of the way:
+''   REPLACE  src;  OVER  src over dst;  BEHIND  dst over src (only where dst is clear);
+''   INSIDE   src where dst is drawn (dst's alpha);  MULTIPLY / SCREEN / OVERLAY /
+''   DIFFERENCE / ADD / SOFT LIGHT  the colours mixed, dst's alpha kept.
+'' In a loop, resolve the mode once: id% = FX_ModeId%(mode$), then FX_BlendId~&.
+FUNCTION FX_Blend~& (dst~&, src~&, mode$, amt!)
+    FX_Blend~& = FX_BlendId~&(dst~&, src~&, FX_ModeId%(mode$), amt!)
+END FUNCTION
+
+'' A blend mode's number: 1 REPLACE 2 OVER 3 BEHIND 4 INSIDE 5 MULTIPLY 6 SCREEN
+'' 7 OVERLAY 8 DIFFERENCE 9 ADD 10 SOFT LIGHT (anything else: REPLACE).
+FUNCTION FX_ModeId% (mode$)
+    DIM r%
+    SELECT CASE UCASE$(_TRIM$(mode$))
+        CASE "OVER": r% = 2
+        CASE "BEHIND": r% = 3
+        CASE "INSIDE": r% = 4
+        CASE "MULTIPLY": r% = 5
+        CASE "SCREEN": r% = 6
+        CASE "OVERLAY": r% = 7
+        CASE "DIFFERENCE": r% = 8
+        CASE "ADD": r% = 9
+        CASE "SOFT LIGHT": r% = 10
+        CASE ELSE: r% = 1
+    END SELECT
+    FX_ModeId% = r%
+END FUNCTION
+
+FUNCTION FX_BlendId~& (dst~&, src~&, id%, amt!)
+    DIM r!, g!, b!, res~&
+    SELECT CASE id%
+        CASE 2: res~& = FX_Over~&(dst~&, src~&)
+        CASE 3: res~& = FX_Over~&(src~&, dst~&)
+        CASE 4: res~& = _RGBA32(_RED32(src~&), _GREEN32(src~&), _BLUE32(src~&), _ALPHA32(dst~&) * _ALPHA32(src~&) / 255)
+        CASE 5 TO 10
+            r! = FX_Mode!(_RED32(dst~&), _RED32(src~&), id%)
+            g! = FX_Mode!(_GREEN32(dst~&), _GREEN32(src~&), id%)
+            b! = FX_Mode!(_BLUE32(dst~&), _BLUE32(src~&), id%)
+            res~& = FX_Mix~&(dst~&, _RGBA32(r!, g!, b!, _ALPHA32(dst~&)), _ALPHA32(src~&) / 255)
+            IF _ALPHA32(dst~&) = 0 THEN res~& = dst~& ' (a colour mode needs something under it)
+        CASE ELSE: res~& = src~&
+    END SELECT
+    FX_BlendId~& = FX_Mix~&(dst~&, res~&, amt!)
+END FUNCTION
+
+FUNCTION FX_Mode! (d!, s!, id%)
+    DIM a!, b!
+    a! = d! / 255: b! = s! / 255
+    SELECT CASE id%
+        CASE 5: FX_Mode! = a! * b! * 255
+        CASE 6: FX_Mode! = (1 - (1 - a!) * (1 - b!)) * 255
+        CASE 7
+            IF a! < 0.5 THEN FX_Mode! = 2 * a! * b! * 255 ELSE FX_Mode! = (1 - 2 * (1 - a!) * (1 - b!)) * 255
+        CASE 8: FX_Mode! = ABS(a! - b!) * 255
+        CASE 9: FX_Mode! = FX_Clamp!(a! + b!, 0, 1) * 255
+        CASE 10: FX_Mode! = ((1 - 2 * b!) * a! * a! + 2 * b! * a!) * 255
+        CASE ELSE: FX_Mode! = s!
+    END SELECT
+END FUNCTION
+
+' =============================================================================
+' Noise (the same seed, the same picture)
+' =============================================================================
+
+'' A new seed: the noise, FX_Hash and FX_Rnd all follow it.
+SUB FX_SetSeed (s&)
+    DIM i&, j&, t&, r AS _INTEGER64
+    r = (ABS(s&) MOD 2147483) + 12345
+    FOR i& = 0 TO 1023: FX_PERM(i&) = i&: NEXT i&
+    FOR i& = 1023 TO 1 STEP -1
+        r = (r * 1103515245 + 12345) MOD 2147483648
+        j& = (r \ 65536) MOD (i& + 1)
+        t& = FX_PERM(i&): FX_PERM(i&) = FX_PERM(j&): FX_PERM(j&) = t&
+    NEXT i&
+    FOR i& = 0 TO 1023: FX_PERM(i& + 1024) = FX_PERM(i&): NEXT i&
+    RANDOMIZE USING ABS(s&) ' (FX_Rnd: QB64's RND, the same each run)
+END SUB
+
+'' A number 0..1 for (x, y, k): the same every time for the same seed.
+FUNCTION FX_Hash! (x&, y&, k&)
+    DIM a&, b&
+    a& = FX_PERM((FX_PERM((FX_PERM(x& AND 1023) + (y& AND 1023)) AND 1023) + (k& AND 1023)) AND 1023)
+    b& = FX_PERM((a& + (x& \ 1024 AND 1023) * 7 + (y& \ 1024 AND 1023) * 13 + 517) AND 1023)
+    FX_Hash! = (a& * 1024 + b&) / 1048576!
+END FUNCTION
+
+'' A random number 0..1 (seeded by FX_SetSeed).
+FUNCTION FX_Rnd!
+    FX_Rnd! = RND
+END FUNCTION
+
+'' Smooth value noise, 0..1, about one bump per unit.
+FUNCTION FX_Noise! (x!, y!)
+    DIM x0&, y0&, fx!, fy!, a!, b!, c!, d!
+    x0& = INT(x!): y0& = INT(y!)
+    fx! = x! - x0&: fy! = y! - y0&
+    fx! = fx! * fx! * (3 - 2 * fx!): fy! = fy! * fy! * (3 - 2 * fy!)
+    a! = FX_Hash!(x0&, y0&, 0): b! = FX_Hash!(x0& + 1, y0&, 0)
+    c! = FX_Hash!(x0&, y0& + 1, 0): d! = FX_Hash!(x0& + 1, y0& + 1, 0)
+    FX_Noise! = (a! + (b! - a!) * fx!) + ((c! + (d! - c!) * fx!) - (a! + (b! - a!) * fx!)) * fy!
+END FUNCTION
+
+'' Gradient (Perlin) noise, 0..1 (0.5 on average), about one bump per unit.
+FUNCTION FX_Perlin! (x!, y!)
+    DIM x0&, y0&, fx!, fy!, u!, v!, n00!, n10!, n01!, n11!, nx0!, nx1!
+    x0& = INT(x!): y0& = INT(y!)
+    fx! = x! - x0&: fy! = y! - y0&
+    u! = fx! * fx! * fx! * (fx! * (fx! * 6 - 15) + 10)
+    v! = fy! * fy! * fy! * (fy! * (fy! * 6 - 15) + 10)
+    n00! = FX_Grad!(x0&, y0&, fx!, fy!)
+    n10! = FX_Grad!(x0& + 1, y0&, fx! - 1, fy!)
+    n01! = FX_Grad!(x0&, y0& + 1, fx!, fy! - 1)
+    n11! = FX_Grad!(x0& + 1, y0& + 1, fx! - 1, fy! - 1)
+    nx0! = n00! + (n10! - n00!) * u!
+    nx1! = n01! + (n11! - n01!) * u!
+    FX_Perlin! = FX_Clamp!(0.5 + (nx0! + (nx1! - nx0!) * v!) * 0.7071, 0, 1)
+END FUNCTION
+
+'' (the corner's gradient from FX_Hash(ix, iy, 1): its cos / sin from a table made on
+'' the first call - the same numbers, without a COS and a SIN per corner)
+FUNCTION FX_Grad! (ix&, iy&, dx!, dy!)
+    DIM a&, b&, i&, t!
+    IF FX_GRADOK% = 0 THEN
+        REDIM FX_GCOS(0 TO 1048575) AS SINGLE, FX_GSIN(0 TO 1048575) AS SINGLE
+        FOR i& = 0 TO 1048575
+            t! = (i& / 1048576!) * 6.2831853
+            FX_GCOS(i&) = COS(t!): FX_GSIN(i&) = SIN(t!)
+        NEXT i&
+        FX_GRADOK% = -1
+    END IF
+    a& = FX_PERM((FX_PERM((FX_PERM(ix& AND 1023) + (iy& AND 1023)) AND 1023) + 1) AND 1023)
+    b& = FX_PERM((a& + (ix& \ 1024 AND 1023) * 7 + (iy& \ 1024 AND 1023) * 13 + 517) AND 1023)
+    i& = a& * 1024 + b&
+    FX_Grad! = FX_GCOS(i&) * dx! + FX_GSIN(i&) * dy!
+END FUNCTION
+
+'' Fractal noise: oct octaves of Perlin noise, each twice as fine and gain as strong. 0..1.
+FUNCTION FX_Fbm! (x!, y!, oct%, gain!)
+    DIM i%, f!, amp!, s!, t!
+    f! = 1: amp! = 1
+    FOR i% = 1 TO _MAX(1, oct%)
+        s! = s! + (FX_Perlin!(x! * f! + i% * 17.1, y! * f! + i% * 31.7) - 0.5) * amp!
+        t! = t! + amp!
+        f! = f! * 2: amp! = amp! * gain!
+    NEXT i%
+    FX_Fbm! = FX_Clamp!(0.5 + s! / t! * 1.6, 0, 1)
+END FUNCTION
+
+'' Turbulence: the octaves' size, never negative (billows, flames, marble). 0..1.
+FUNCTION FX_Turb! (x!, y!, oct%, gain!)
+    DIM i%, f!, amp!, s!, t!
+    f! = 1: amp! = 1
+    FOR i% = 1 TO _MAX(1, oct%)
+        s! = s! + ABS(FX_Perlin!(x! * f! + i% * 17.1, y! * f! + i% * 31.7) - 0.5) * 2 * amp!
+        t! = t! + amp!
+        f! = f! * 2: amp! = amp! * gain!
+    NEXT i%
+    FX_Turb! = FX_Clamp!(s! / t! * 1.4, 0, 1)
+END FUNCTION
+
+'' Ridged noise: sharp crests (mountains, veins). 0..1.
+FUNCTION FX_Ridged! (x!, y!, oct%, gain!)
+    DIM i%, f!, amp!, s!, t!, n!
+    f! = 1: amp! = 1
+    FOR i% = 1 TO _MAX(1, oct%)
+        n! = 1 - ABS(FX_Perlin!(x! * f! + i% * 17.1, y! * f! + i% * 31.7) - 0.5) * 2
+        s! = s! + n! * n! * amp!
+        t! = t! + amp!
+        f! = f! * 2: amp! = amp! * gain!
+    NEXT i%
+    FX_Ridged! = FX_Clamp!(s! / t!, 0, 1)
+END FUNCTION
+
+'' Worley (cell) noise: the distance to the nearest of one random point per unit cell
+'' (0..~1). Also sets FX_W2! (the second nearest), FX_WID& (the nearest point's id,
+'' for a colour per cell) and FX_WX!, FX_WY! (where it is). jit = how far the points
+'' wander from the cell's middle (0 = a grid, 1 = anywhere in the cell).
+FUNCTION FX_Worley! (x!, y!, jit!)
+    DIM cx&, cy&, i&, j&, qx!, qy!, d!, d1!, d2!, id&
+    cx& = INT(x!): cy& = INT(y!)
+    d1! = 9: d2! = 9
+    FOR j& = cy& - 1 TO cy& + 1
+        FOR i& = cx& - 1 TO cx& + 1
+            qx! = i& + 0.5 + (FX_Hash!(i&, j&, 2) - 0.5) * jit!
+            qy! = j& + 0.5 + (FX_Hash!(i&, j&, 3) - 0.5) * jit!
+            d! = SQR((qx! - x!) * (qx! - x!) + (qy! - y!) * (qy! - y!))
+            IF d! < d1! THEN
+                d2! = d1!: d1! = d!: id& = (j& AND 1023) * 1024 + (i& AND 1023): FX_WX! = qx!: FX_WY! = qy!
+            ELSEIF d! < d2! THEN
+                d2! = d!
+            END IF
+        NEXT i&
+    NEXT j&
+    FX_W2! = d2!: FX_WID& = id&
+    FX_Worley! = d1!
+END FUNCTION
+
+' =============================================================================
+' The shape: what is drawn (alpha 128 and up) and how far from its edge
+' =============================================================================
+
+'' TRUE where the picture (as it came) is drawn; outside the picture is not.
+FUNCTION FX_Inside% (x&, y&)
+    IF x& < 0 _ORELSE y& < 0 _ORELSE x& >= W& _ORELSE y& >= H& THEN EXIT FUNCTION
+    FX_Inside% = (_ALPHA32(FX_ORIG(y& * W& + x&)) >= 128)
+END FUNCTION
+
+'' FX_DIN(i): for a pixel inside the shape, how far (pixels) to the nearest pixel
+'' outside it; FX_DOUT(i): for one outside, how far to the shape. 0 elsewhere. A
+'' picture with nothing see-through is all shape: its border is the edge.
+SUB FX_Distances
+    DIM i&, n&, big!
+    n& = W& * H&
+    REDIM FX_DIN(0 TO n& - 1) AS SINGLE, FX_DOUT(0 TO n& - 1) AS SINGLE
+    DIM inside(0 TO n& - 1) AS _BYTE
+    FX_HASCLEAR% = 0
+    FOR i& = 0 TO n& - 1
+        IF _ALPHA32(FX_ORIG(i&)) >= 128 THEN inside(i&) = 1 ELSE FX_HASCLEAR% = -1
+    NEXT i&
+    big! = 1E+10
+    ' inside: the distance to an outside pixel (the border counts when nothing is clear)
+    FOR i& = 0 TO n& - 1
+        IF inside(i&) THEN FX_DIN(i&) = big! ELSE FX_DIN(i&) = 0
+    NEXT i&
+    FX_Edt FX_DIN(), (FX_HASCLEAR% = 0)
+    FOR i& = 0 TO n& - 1
+        IF inside(i&) THEN FX_DOUT(i&) = 0 ELSE FX_DOUT(i&) = big!
+    NEXT i&
+    IF FX_HASCLEAR% THEN
+        FX_Edt FX_DOUT(), 0
+    ELSE
+        FOR i& = 0 TO n& - 1: FX_DOUT(i&) = 0: NEXT i&
+    END IF
+END SUB
+
+'' The exact distance transform of f (0 = a feature pixel, big = not), in place
+'' (Felzenszwalb & Huttenlocher): columns, then rows. edge: past the border is a feature.
+SUB FX_Edt (f() AS SINGLE, edge%)
+    DIM m&, x&, y&, i&, n&
+    m& = _MAX(W&, H&) + 2
+    DIM a(0 TO m& - 1) AS DOUBLE, d(0 TO m& - 1) AS DOUBLE, v(0 TO m& - 1) AS LONG, z(0 TO m&) AS DOUBLE
+    FOR x& = 0 TO W& - 1
+        n& = H& + 2
+        IF edge% THEN a(0) = 0 ELSE a(0) = 1E+20
+        a(n& - 1) = a(0)
+        FOR y& = 0 TO H& - 1: a(y& + 1) = f(y& * W& + x&): NEXT y&
+        FX_Edt1 a(), d(), n&, v(), z()
+        FOR y& = 0 TO H& - 1: f(y& * W& + x&) = d(y& + 1): NEXT y&
+    NEXT x&
+    FOR y& = 0 TO H& - 1
+        n& = W& + 2
+        IF edge% THEN a(0) = 0 ELSE a(0) = 1E+20
+        a(n& - 1) = a(0)
+        FOR x& = 0 TO W& - 1: a(x& + 1) = f(y& * W& + x&): NEXT x&
+        FX_Edt1 a(), d(), n&, v(), z()
+        FOR x& = 0 TO W& - 1
+            i& = y& * W& + x&
+            f(i&) = SQR(d(x& + 1))
+        NEXT x&
+    NEXT y&
+END SUB
+
+SUB FX_Edt1 (f() AS DOUBLE, d() AS DOUBLE, n&, v() AS LONG, z() AS DOUBLE)
+    DIM k&, q&, s#
+    k& = 0: v(0) = 0: z(0) = -1E+30: z(1) = 1E+30
+    FOR q& = 1 TO n& - 1
+        DO
+            s# = ((f(q&) + CDBL(q&) * q&) - (f(v(k&)) + CDBL(v(k&)) * v(k&))) / (2 * q& - 2 * v(k&))
+            IF s# <= z(k&) _ANDALSO k& > 0 THEN k& = k& - 1 ELSE EXIT DO
+        LOOP
+        IF s# <= z(k&) THEN ' (k = 0: q replaces the first parabola)
+            v(0) = q&: z(0) = -1E+30: z(1) = 1E+30
+        ELSE
+            k& = k& + 1: v(k&) = q&: z(k&) = s#: z(k& + 1) = 1E+30
+        END IF
+    NEXT q&
+    k& = 0
+    FOR q& = 0 TO n& - 1
+        DO WHILE z(k& + 1) < q&: k& = k& + 1: LOOP
+        d(q&) = CDBL(q& - v(k&)) * (q& - v(k&)) + f(v(k&))
+    NEXT q&
+END SUB
+
+'' The signed distance at (x, y): + inside the shape, - outside (after FX_Distances).
+FUNCTION FX_SDist! (x&, y&)
+    DIM i&
+    IF x& < 0 _ORELSE y& < 0 _ORELSE x& >= W& _ORELSE y& >= H& THEN FX_SDist! = -1: EXIT FUNCTION
+    i& = y& * W& + x&
+    FX_SDist! = FX_DIN(i&) - FX_DOUT(i&)
+END FUNCTION
+
+'' Which way is out at (x, y): the unit vector (nx, ny) from the shape toward outside.
+SUB FX_Normal (x&, y&, nx!, ny!)
+    DIM gx!, gy!, l!
+    gx! = FX_SDist!(x& - 1, y&) - FX_SDist!(x& + 1, y&)
+    gy! = FX_SDist!(x&, y& - 1) - FX_SDist!(x&, y& + 1)
+    l! = SQR(gx! * gx! + gy! * gy!)
+    IF l! > 0 THEN nx! = gx! / l!: ny! = gy! / l! ELSE nx! = 0: ny! = 0
+END SUB
+
+' =============================================================================
+' Blur and drawing
+' =============================================================================
+
+'' Blur a W& x H& map of numbers r pixels (three box passes ~ a gaussian).
+SUB FX_BlurMap (m() AS SINGLE, r&)
+    DIM p%
+    IF r& < 1 THEN EXIT SUB
+    FOR p% = 1 TO 3
+        FX_BoxPass m(), r&, -1
+        FX_BoxPass m(), r&, 0
+    NEXT p%
+END SUB
+
+SUB FX_BoxPass (m() AS SINGLE, r&, horiz%)
+    DIM a&, b&, n&, lenA&, i&, s!, k!, stp&, base0&
+    IF horiz% THEN n& = H&: lenA& = W&: stp& = 1 ELSE n& = W&: lenA& = H&: stp& = W&
+    DIM row(0 TO lenA& - 1) AS SINGLE
+    k! = 1 / (2 * r& + 1)
+    FOR a& = 0 TO n& - 1
+        IF horiz% THEN base0& = a& * W& ELSE base0& = a&
+        FOR i& = 0 TO lenA& - 1: row(i&) = m(base0& + i& * stp&): NEXT i&
+        s! = 0
+        FOR i& = -r& TO r&: s! = s! + row(_MAX(0, _MIN(lenA& - 1, i&))): NEXT i&
+        FOR b& = 0 TO lenA& - 1
+            m(base0& + b& * stp&) = s! * k!
+            s! = s! + row(_MIN(lenA& - 1, b& + r& + 1)) - row(_MAX(0, b& - r&))
+        NEXT b&
+    NEXT a&
+END SUB
+
+'' Paint colour c at (x, y) onto PX with strength a (0..1), spread over the four
+'' pixels around it (smooth movement for lines and dots).
+SUB FX_Plot (x!, y!, c~&, a!)
+    DIM x0&, y0&, fx!, fy!
+    x0& = INT(x!): y0& = INT(y!): fx! = x! - x0&: fy! = y! - y0&
+    FX_Put x0&, y0&, c~&, a! * (1 - fx!) * (1 - fy!)
+    FX_Put x0& + 1, y0&, c~&, a! * fx! * (1 - fy!)
+    FX_Put x0&, y0& + 1, c~&, a! * (1 - fx!) * fy!
+    FX_Put x0& + 1, y0& + 1, c~&, a! * fx! * fy!
+END SUB
+
+'' Colour c over the pixel (x, y) of PX with strength a (0..1).
+SUB FX_Put (x&, y&, c~&, a!)
+    DIM i&
+    IF x& < 0 _ORELSE y& < 0 _ORELSE x& >= W& _ORELSE y& >= H& _ORELSE a! <= 0 THEN EXIT SUB
+    i& = y& * W& + x&
+    PX(i&) = FX_Over~&(PX(i&), FX_Fade~&(c~&, FX_Clamp!(a!, 0, 1)))
+END SUB
+
+'' A soft round dot of radius r.
+SUB FX_Dot (x!, y!, r!, c~&, a!)
+    DIM x0&, x1&, y0&, y1&, i&, j&, d!
+    x0& = INT(x! - r! - 1): x1& = INT(x! + r! + 1): y0& = INT(y! - r! - 1): y1& = INT(y! + r! + 1)
+    FOR j& = y0& TO y1&
+        FOR i& = x0& TO x1&
+            d! = SQR((i& + 0.5 - x!) * (i& + 0.5 - x!) + (j& + 0.5 - y!) * (j& + 0.5 - y!))
+            IF d! < r! + 0.5 THEN FX_Put i&, j&, c~&, a! * FX_Clamp!(r! + 0.5 - d!, 0, 1)
+        NEXT i&
+    NEXT j&
+END SUB
+
+'' A soft line, wid pixels wide, from (x1, y1) to (x2, y2).
+SUB FX_LineAA (x1!, y1!, x2!, y2!, wid!, c~&, a!)
+    DIM x0&, xe&, y0&, ye&, i&, j&, dx!, dy!, l2!, t!, qx!, qy!, d!, r!
+    r! = wid! / 2
+    x0& = INT(_MIN(x1!, x2!) - r! - 1): xe& = INT(_MAX(x1!, x2!) + r! + 1)
+    y0& = INT(_MIN(y1!, y2!) - r! - 1): ye& = INT(_MAX(y1!, y2!) + r! + 1)
+    IF x0& < 0 THEN x0& = 0
+    IF y0& < 0 THEN y0& = 0
+    IF xe& > W& - 1 THEN xe& = W& - 1
+    IF ye& > H& - 1 THEN ye& = H& - 1
+    dx! = x2! - x1!: dy! = y2! - y1!: l2! = dx! * dx! + dy! * dy!
+    FOR j& = y0& TO ye&
+        FOR i& = x0& TO xe&
+            qx! = i& + 0.5: qy! = j& + 0.5
+            IF l2! > 0 THEN t! = FX_Clamp!(((qx! - x1!) * dx! + (qy! - y1!) * dy!) / l2!, 0, 1) ELSE t! = 0
+            d! = SQR((x1! + t! * dx! - qx!) ^ 2 + (y1! + t! * dy! - qy!) ^ 2)
+            IF d! < r! + 0.5 THEN FX_Put i&, j&, c~&, a! * FX_Clamp!(r! + 0.5 - d!, 0, 1)
+        NEXT i&
+    NEXT j&
+END SUB
+
+'' A picture to work on when the effect is run by hand: a shape on clear - a round
+'' blob and a bar, coloured - so effects that follow the shape show something.
+FUNCTION FX_TestPicture& (w&, h&)
+    DIM img&, d&, x&, y&, cx!, cy!, r!
+    img& = _NEWIMAGE(w&, h&, 32)
+    d& = _DEST: _DEST img&
+    CLS , _RGBA32(0, 0, 0, 0)
+    cx! = w& * 0.36: cy! = h& * 0.5: r! = h& * 0.32
+    FOR y& = 0 TO h& - 1
+        FOR x& = 0 TO w& - 1
+            IF (x& - cx!) ^ 2 + (y& - cy!) ^ 2 < r! * r! _ORELSE (x& > w& * 0.55 _ANDALSO x& < w& * 0.9 _ANDALSO y& > h& * 0.3 _ANDALSO y& < h& * 0.62) THEN
+                PSET (x&, y&), _RGB32(60 + x& * 160 \ w&, 90 + y& * 120 \ h&, 200 - x& * 120 \ w&)
+            END IF
+        NEXT x&
+    NEXT y&
+    _DEST d&
+    FX_TestPicture& = img&
+END FUNCTION

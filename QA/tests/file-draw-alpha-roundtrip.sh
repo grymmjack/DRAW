@@ -27,6 +27,7 @@ ar_export() { # IN OUT: DRAW opens IN and exports OUT, with its own config / dat
         XDG_CACHE_HOME="$AR_DIR/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$1" --export "$2" </dev/null >>"$AR_DIR/cli.txt" 2>&1 )
 }
 
+assert_no_crash
 draw_quit
 draw_settle
 ar_export "$AR_DIR/src.png" "$AR_DIR/a.draw"
@@ -38,7 +39,6 @@ ar_export "$AR_DIR/a.draw" "$AR_DIR/b.draw"
     && pass ".draw opened and saved again: the same bytes (no PSET blend darkening them)" \
     || fail "b.draw: the pixels changed through open + save ($(tail -2 "$AR_DIR/cli.txt" | tr '\n' ' '))"
 
-draw_launch 15
-assert_no_crash
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf -- "${AR_DIR:?}"
 info "=== .draw alpha round trip: done ==="

@@ -1,0 +1,503 @@
+''
+' DRAW - GUI/UX-DRAW.BM
+' =============================================================================
+' DRAW's answers to the UX library's host functions, and the surface helpers a panel
+' uses to show a form. See GUI/UX-DRAW.BI.
+'
+$INCLUDEONCE
+
+' =============================================================================
+' Host functions (the library calls these by name: QB64_GJ_LIB/UX/UX.BM)
+' =============================================================================
+
+''
+' A QB64 font handle for a CSS font family / @font-face file at sizePx. 0 = the
+' library's default (QB64's 8x16).
+FUNCTION UX_host_font& (family$, file$, sizePx AS INTEGER, weight AS INTEGER, italic AS INTEGER)
+    DIM f AS STRING, p AS STRING, fh AS LONG, sz AS INTEGER
+    f = UCASE$(_TRIM$(family$))
+    SELECT CASE f
+        CASE "DRAW", "DRAW-UI", "DRAW UI"
+            IF MENU_BAR.fontHandle& > 0 THEN UX_host_font& = MENU_BAR.fontHandle& ELSE UX_host_font& = 16
+            EXIT FUNCTION
+        CASE "QB64 8", "QB64-8": UX_host_font& = 8: EXIT FUNCTION
+        CASE "QB64 14", "QB64-14": UX_host_font& = 14: EXIT FUNCTION
+        CASE "QB64 16", "QB64-16", "QB64", "MONOSPACE": UX_host_font& = 16: EXIT FUNCTION
+    END SELECT
+    IF LEN(file$) = 0 THEN EXIT FUNCTION
+    p = UXD_font_file$(file$, weight, italic)
+    IF LEN(p) = 0 THEN EXIT FUNCTION
+    sz = sizePx: IF sz < 4 THEN sz = 16 ' (a local: parameters are by reference)
+    fh = _LOADFONT(p, sz)
+    IF fh > 0 THEN UX_host_font& = fh
+END FUNCTION
+
+''
+' The file for a font: as given, else in the theme's FONTS / ASSETS/FONTS (by name). A
+' bold / italic face asks for its sibling first (NAME-Bold.ttf, NAME-Italic.ttf,
+' NAME-BoldItalic.ttf beside NAME-Regular.ttf). "" = none.
+FUNCTION UXD_font_file$ (file$, weight AS INTEGER, italic AS INTEGER)
+    DIM stem AS STRING, ext AS STRING, sfx AS STRING, cand AS STRING, d AS INTEGER, i AS INTEGER
+    stem = file$
+    d = _INSTRREV(stem, ".")
+    IF d > 0 THEN ext = MID$(stem, d): stem = LEFT$(stem, d - 1)
+    IF UCASE$(RIGHT$(stem, 8)) = "-REGULAR" THEN stem = LEFT$(stem, LEN(stem) - 8)
+    IF weight >= 600 THEN sfx = "Bold"
+    IF italic THEN sfx = sfx + "Italic"
+    FOR i = 1 TO 2
+        IF i = 1 THEN
+            IF LEN(sfx) = 0 THEN _CONTINUE
+            cand = stem + "-" + sfx + ext
+        ELSE
+            cand = file$
+        END IF
+        IF _FILEEXISTS(cand) THEN UXD_font_file$ = cand: EXIT FUNCTION
+        cand = UXD_file_name$(cand)
+        IF _FILEEXISTS("ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/FONTS/" + cand) _ORELSE _FILEEXISTS("ASSETS/FONTS/" + cand) THEN
+            UXD_font_file$ = THEME_font_path$(cand): EXIT FUNCTION
+        END IF
+    NEXT i
+END FUNCTION
+
+FUNCTION UXD_file_name$ (p$)
+    DIM i AS INTEGER
+    FOR i = LEN(p$) TO 1 STEP -1
+        IF MID$(p$, i, 1) = "/" _ORELSE MID$(p$, i, 1) = "\" THEN UXD_file_name$ = MID$(p$, i + 1): EXIT FUNCTION
+    NEXT i
+    UXD_file_name$ = p$
+END FUNCTION
+
+''
+' An image the library cannot load itself: theme:NAME = the theme's IMAGES/NAME (the
+' DEFAULT theme's when the theme has none). The library frees it; -1 = none.
+FUNCTION UX_host_image& (src$)
+    DIM nm AS STRING, p AS STRING, img AS LONG
+    UX_host_image& = -1
+    IF LCASE$(LEFT$(src$, 6)) <> "theme:" THEN EXIT FUNCTION
+    nm = MID$(src$, 7)
+    IF LEN(nm) = 0 _ORELSE INSTR(nm, "..") > 0 THEN EXIT FUNCTION
+    p = "ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/IMAGES/" + nm
+    IF _FILEEXISTS(p) = 0 THEN p = "ASSETS/THEMES/DEFAULT/IMAGES/" + nm
+    IF _FILEEXISTS(p) = 0 THEN EXIT FUNCTION
+    img = _LOADIMAGE(p, 32)
+    IF img < -1 THEN UX_host_image& = img
+END FUNCTION
+
+''
+' var(--NAME) the form does not define, every --ux-*, and expression names no control
+' gives a value: --ux-* from the theme, --theme-<key> any theme key, DO_* / DL_* the
+' code-layer vars of the current layer.
+FUNCTION UX_host_var$ (name$, found AS INTEGER)
+    DIM n AS STRING, v AS STRING
+    found = 0
+    n = LCASE$(_TRIM$(name$))
+    IF LEFT$(n, 3) = "ux-" THEN
+        v = UXD_theme_var$(MID$(n, 4), found)
+    ELSEIF LEFT$(n, 6) = "theme-" THEN
+        v = UXD_theme_key$(MID$(n, 7), found)
+    ELSEIF LEFT$(n, 3) = "do_" _ORELSE LEFT$(n, 3) = "dl_" THEN
+        v = UXD_layer_var$(UCASE$(n), found)
+    END IF
+    UX_host_var$ = v
+END FUNCTION
+
+''
+' A colour name the library does not know: fg / bg (the paint colours), pal-N (the
+' palette's colour N, from 0), and any theme colour key (panel-bg, dialog-label-fg ...).
+FUNCTION UX_host_color~& (name$, found AS INTEGER)
+    DIM n AS STRING, i AS INTEGER, t AS STRING, ok AS INTEGER
+    found = 0
+    n = LCASE$(_TRIM$(name$))
+    SELECT CASE n
+        CASE "fg": UX_host_color~& = PAINT_COLOR~&: found = -1: EXIT FUNCTION
+        CASE "bg": UX_host_color~& = PAINT_BG_COLOR~&: found = -1: EXIT FUNCTION
+    END SELECT
+    IF LEFT$(n, 4) = "pal-" THEN
+        i = VAL(MID$(n, 5))
+        IF i >= 0 _ANDALSO i < PAL_COLOR_COUNT _ANDALSO MID$(n, 5) = _TRIM$(STR$(i)) THEN UX_host_color~& = PAL(i).value: found = -1
+        EXIT FUNCTION
+    END IF
+    t = UXD_theme_key$(n, ok)
+    IF ok _ANDALSO LEFT$(t, 1) = "#" THEN UX_host_color~& = UX_color~&(t, found)
+END FUNCTION
+
+''
+' host-value="NAME": FG / BG (the paint colours, #RRGGBBAA).
+FUNCTION UX_host_value$ (name$)
+    SELECT CASE UCASE$(_TRIM$(name$))
+        CASE "FG": UX_host_value$ = UX_css_color$(PAINT_COLOR~&)
+        CASE "BG": UX_host_value$ = UX_css_color$(PAINT_BG_COLOR~&)
+    END SELECT
+END FUNCTION
+
+SUB UX_host_value_set (name$, v$)
+    DIM c AS _UNSIGNED LONG, ok AS INTEGER, i AS INTEGER
+    c = UX_color~&(v$, ok)
+    IF ok = 0 THEN EXIT SUB
+    SELECT CASE UCASE$(_TRIM$(name$))
+        CASE "FG"
+            PAINT_COLOR~& = c
+            PAL_FG_IS_TRANSPARENT% = (_ALPHA32(c) = 0)
+            PAL_FG_IDX% = -1
+            FOR i = 0 TO PAL_COLOR_COUNT - 1
+                IF PAL(i).value = c THEN PAL_FG_IDX% = i: EXIT FOR
+            NEXT i
+        CASE "BG"
+            PAINT_BG_COLOR~& = c
+        CASE ELSE
+            EXIT SUB
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE: STATUS_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' status= of the hovered element ("" = none): kept in the library's UX_STATUS, which the
+' status bar shows (STATUS_render).
+SUB UX_host_status (text$)
+    IF text$ = UX_STATUS THEN EXIT SUB
+    UX_STATUS = text$
+    STATUS_NEEDS_REDRAW% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' sound="NAME": one of DRAW's sound categories (Settings > Sound decides whether it
+' plays): MENU_OPEN, MENU_SELECT (CLICK), MENU_HOVER (HOVER), SLIDER, TOOL_SELECT,
+' DRAG_DROP, POINT, ORGANIZER, or the category's number.
+SUB UX_host_sound (name$)
+    DIM n AS STRING, c AS INTEGER
+    n = UCASE$(_TRIM$(name$))
+    IF LEFT$(n, 4) = "SND_" THEN n = MID$(n, 5)
+    SELECT CASE n
+        CASE "MENU_OPEN", "OPEN": c = SND_MENU_OPEN
+        CASE "MENU_SELECT", "SELECT", "CLICK": c = SND_MENU_SELECT
+        CASE "MENU_HOVER", "HOVER": c = SND_MENU_HOVER
+        CASE "SLIDER": c = SND_SLIDER
+        CASE "TOOL_SELECT", "TOOL": c = SND_TOOL_SELECT
+        CASE "DRAG_DROP", "DROP": c = SND_DRAG_DROP
+        CASE "POINT": c = SND_POINT
+        CASE "ORGANIZER": c = SND_ORGANIZER
+        CASE "TRANSFORM": c = SND_TRANSFORM
+        CASE ELSE
+            IF LEN(n) _ANDALSO n = _TRIM$(STR$(VAL(n))) THEN c = VAL(n)
+    END SELECT
+    IF c >= 1 _ANDALSO c <= SND_COUNT THEN SOUND_play c
+END SUB
+
+''
+' The value keys' ASK: a double-click on the value beside a slider types one (DRAW's
+' universal value input - Settings' "Enter Value" box). "" = cancelled.
+FUNCTION UX_host_ask$ (label$, value$)
+    POINTER_hide_for_dialog
+    UX_host_ask$ = DRAW_input_box_ex$("Enter Value", label$ + ":", value$, "A number", TRUE)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
+
+''
+' A click on a COLOR's swatch (<input type=color>): DRAW's colour picker, from the
+' field's #RRGGBB (a colour it cannot read: the FG colour). "#RRGGBB" picked, "" =
+' cancelled (DRAW_pick_color& gives the colour it started with back).
+FUNCTION UX_host_pick_color$ (label$, value$)
+    DIM h AS STRING, c AS _UNSIGNED LONG, nc AS _UNSIGNED LONG, k AS INTEGER, ok AS INTEGER
+    h = UCASE$(_TRIM$(value$))
+    IF LEFT$(h, 1) = "#" THEN h = MID$(h, 2)
+    IF LEN(h) = 3 THEN h = STRING$(2, MID$(h, 1, 1)) + STRING$(2, MID$(h, 2, 1)) + STRING$(2, MID$(h, 3, 1))
+    ok = (LEN(h) = 6 _ORELSE LEN(h) = 8)
+    FOR k = 1 TO LEN(h)
+        IF INSTR("0123456789ABCDEF", MID$(h, k, 1)) = 0 THEN ok = FALSE
+    NEXT k
+    IF ok THEN c = _RGB32(VAL("&H" + MID$(h, 1, 2)), VAL("&H" + MID$(h, 3, 2)), VAL("&H" + MID$(h, 5, 2))) ELSE c = _RGB32(_RED32(PAINT_COLOR~&), _GREEN32(PAINT_COLOR~&), _BLUE32(PAINT_COLOR~&))
+    CP_reset_options
+    POINTER_hide_for_dialog
+    nc = DRAW_pick_color&(UCASE$(label$), c)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    IF nc = c THEN EXIT FUNCTION ' (cancelled - or the same colour: nothing to set)
+    UX_host_pick_color$ = "#" + RIGHT$("0" + HEX$(_RED32(nc)), 2) + RIGHT$("0" + HEX$(_GREEN32(nc)), 2) + RIGHT$("0" + HEX$(_BLUE32(nc)), 2)
+END FUNCTION
+
+''
+' A click on a FILE / FOLDER's browse button (<input type=file>, type=folder, or
+' webkitdirectory / directory / save on a file input): DRAW's own file dialog, started
+' where the field's path is. kind$ = "OPEN" / "SAVE" / "FOLDER"; filter$ = the accept=
+' patterns ("*.png|*.jpg", "" = any file). The path chosen, "" = cancelled.
+' The places a form's <browser places> lists after HOME and the root: the code layer's own
+' folder, then DRAW's (data, templates, palettes, brushes, fonts) - set again for each form.
+SUB UXD_places (srcFile$)
+    DIM d AS STRING
+    UX_browser_place "", ""
+    IF LEN(srcFile$) THEN d = PATHS_parent_dir$(srcFile$): IF LEN(d) _ANDALSO _DIREXISTS(d) THEN UX_browser_place "LAYER", d
+    UX_browser_place "DATA", PATHS_DATA_DIR$
+    d = CLIQ_dir$("templates"): IF _DIREXISTS(d) THEN UX_browser_place "TEMPLATES", d
+    d = CLIQ_dir$("palettes"): IF _DIREXISTS(d) THEN UX_browser_place "PALETTES", d
+    d = CLIQ_dir$("brushes"): IF _DIREXISTS(d) THEN UX_browser_place "BRUSHES", d
+    d = CLIQ_dir$("fonts"): IF _DIREXISTS(d) THEN UX_browser_place "FONTS", d
+END SUB
+
+FUNCTION UX_host_browse$ (kind$, label$, value$, filter$)
+    DIM p AS STRING, d AS STRING, f AS STRING, t AS STRING, r AS STRING
+    p = _TRIM$(value$)
+    IF LEN(p) _ANDALSO _DIREXISTS(p) THEN
+        d = p
+    ELSEIF LEN(p) THEN
+        d = PATHS_parent_dir$(p): f = MID$(p, LEN(d) + 1)
+    END IF
+    IF LEN(d) _ANDALSO _DIREXISTS(d) = 0 THEN d = ""
+    DO WHILE LEFT$(f, 1) = "/" _ORELSE LEFT$(f, 1) = "\": f = MID$(f, 2): LOOP
+    t = UCASE$(_TRIM$(label$)): IF LEN(t) = 0 THEN t = kind$
+    POINTER_hide_for_dialog
+    SELECT CASE kind$
+        CASE "FOLDER": r = DRAW_choose_folder$(t, d)
+        CASE "SAVE": r = DRAW_save_file$(t, d, _IIF(LEN(filter$), "FILES|" + filter$, "ALL FILES|*.*"), 0, f, "")
+        CASE ELSE: r = DRAW_open_file$(t, d, _IIF(LEN(filter$), "FILES|" + filter$ + "|ALL FILES|*.*", "ALL FILES|*.*"), 0)
+    END SELECT
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    IF r = p THEN EXIT FUNCTION ' (the same path: nothing to set)
+    UX_host_browse$ = r
+END FUNCTION
+
+''
+' A KEYBIND (<input type=key>) took a key: DRAW's own names for it (the Controls
+' dialog's), upper case - "CTRL+SHIFT+S". code& = the _KEYHIT code, mods% = 1 Ctrl +
+' 2 Shift + 4 Alt (+ 8 Meta: CMD).
+FUNCTION UX_host_keyname$ (code&, mods%, name$)
+    DIM n AS STRING
+    n = SHORTCUTS_modstr$(mods% AND (MOD_CTRL OR MOD_SHIFT OR MOD_ALT))
+    IF mods% AND 8 THEN n = n + "Cmd+"
+    n = n + SHORTCUTS_keyname$(code&)
+    IF LEFT$(SHORTCUTS_keyname$(code&), 4) = "key#" THEN n = name$ ' (one DRAW has no name for: UX's)
+    UX_host_keyname$ = UCASE$(n)
+END FUNCTION
+
+''
+' action="..." the library does not know: cmd:N runs DRAW command N, cmd:NAME the
+' command palette's command of that name. Others are the form owner's (it polls them).
+SUB UX_host_action (action$, target$)
+    DIM a AS STRING, id AS INTEGER
+    a = _TRIM$(action$)
+    IF LCASE$(LEFT$(a, 4)) <> "cmd:" THEN EXIT SUB
+    id = UXD_cmd_id%(MID$(a, 5))
+    IF id > 0 THEN
+        CMD_execute_action id
+    ELSE
+        _LOGWARN "UX: no DRAW command " + a + " (on " + target$ + ")"
+    END IF
+END SUB
+
+''
+' A command by number or by its command palette name (case and spaces / dashes ignored).
+FUNCTION UXD_cmd_id% (s$)
+    DIM t AS STRING, i AS INTEGER
+    t = _TRIM$(s$)
+    IF LEN(t) = 0 THEN EXIT FUNCTION
+    IF t = _TRIM$(STR$(VAL(t))) THEN UXD_cmd_id% = VAL(t): EXIT FUNCTION
+    t = UXD_cmd_key$(t)
+    FOR i = 0 TO CMD_COUNT - 1
+        IF UXD_cmd_key$(CMD_LIST(i).label) = t THEN UXD_cmd_id% = CMD_LIST(i).action_id: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION UXD_cmd_key$ (s$)
+    DIM i AS INTEGER, c AS STRING, r AS STRING
+    FOR i = 1 TO LEN(s$)
+        c = UCASE$(MID$(s$, i, 1))
+        IF c <> " " _ANDALSO c <> "-" _ANDALSO c <> "_" _ANDALSO c <> "." THEN r = r + c
+    NEXT i
+    UXD_cmd_key$ = r
+END FUNCTION
+
+' =============================================================================
+' The theme as CSS
+' =============================================================================
+
+''
+' Text on the accent (a chosen dropdown row ...): the theme's chosen-row text where it
+' reads on it - it is made for another background, and in DEFAULT it was pale grey on
+' pale grey - else the panel's own background or label colour, whichever stands out more.
+FUNCTION UXD_on_accent~& ()
+    DIM a AS SINGLE
+    a = UXD_luma!(THEME.PANEL_slider_fill~&)
+    IF ABS(UXD_luma!(THEME.PANEL_list_sel_fg~&) - a) >= 100 THEN
+        UXD_on_accent~& = THEME.PANEL_list_sel_fg~&
+    ELSEIF ABS(UXD_luma!(THEME.PANEL_bg~&) - a) >= ABS(UXD_luma!(THEME.PANEL_label_fg~&) - a) THEN
+        UXD_on_accent~& = THEME.PANEL_bg~&
+    ELSE
+        UXD_on_accent~& = THEME.PANEL_label_fg~&
+    END IF
+END FUNCTION
+
+FUNCTION UXD_luma! (c AS _UNSIGNED LONG)
+    UXD_luma! = 0.299! * _RED32(c) + 0.587! * _GREEN32(c) + 0.114! * _BLUE32(c)
+END FUNCTION
+
+''
+' A --ux-* variable from DRAW's theme (the [PANEL] keys: a form looks like DRAW's
+' panels). found = 0 keeps the library's own value.
+FUNCTION UXD_theme_var$ (k$, found AS INTEGER)
+    DIM c AS _UNSIGNED LONG, v AS STRING, h AS INTEGER, oldFont AS LONG
+    found = -1
+    SELECT CASE k$
+        CASE "bg": c = THEME.PANEL_bg~&
+        CASE "fg": c = THEME.PANEL_label_fg~&
+        CASE "dim": c = THEME.PANEL_hint_fg~&
+        CASE "border": c = THEME.PANEL_field_border~&
+        CASE "field": c = THEME.PANEL_field_bg~&
+        CASE "button": c = THEME.PANEL_button_bg~&
+        CASE "button-hover": c = THEME.PANEL_button_hover_bg~&
+        CASE "accent": c = THEME.PANEL_slider_fill~&
+        CASE "accent-fg": c = UXD_on_accent~&
+        CASE "danger": c = THEME.PANEL_warning_fg~&
+        CASE "selection": c = THEME.PANEL_field_sel_bg~&
+        CASE "font": v = "DRAW"
+        CASE "font-size", "row-height"
+            oldFont = _FONT
+            IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
+            h = _UFONTHEIGHT
+            _FONT oldFont
+            IF k$ = "row-height" THEN h = _MAX(12, h + 4)
+            v = _TRIM$(STR$(h)) + "px"
+        CASE ELSE: found = 0
+    END SELECT
+    IF found _ANDALSO LEN(v) = 0 THEN v = UX_css_color$(c)
+    UXD_theme_var$ = v
+END FUNCTION
+
+''
+' --theme-<key>: a theme key's live value (panel-bg = PANEL_BG), colours as #RRGGBBAA.
+FUNCTION UXD_theme_key$ (k$, found AS INTEGER)
+    DIM pk AS STRING, v AS STRING, i AS INTEGER
+    found = 0
+    pk = UCASE$(k$)
+    FOR i = 1 TO LEN(pk)
+        IF MID$(pk, i, 1) = "-" THEN MID$(pk, i, 1) = "_"
+    NEXT i
+    v = THEMEP_get$(pk)
+    IF LEN(v) = 0 THEN EXIT FUNCTION
+    found = -1
+    IF UXD_is_rgba%(v) THEN v = UX_css_color$(UIP_rgba_parse~&(v))
+    UXD_theme_key$ = v
+END FUNCTION
+
+''
+' "R,G,B,A" (theme-file colour form)?
+FUNCTION UXD_is_rgba% (v$)
+    DIM i AS INTEGER, c AS STRING, commas AS INTEGER
+    IF LEN(v$) = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO LEN(v$)
+        c = MID$(v$, i, 1)
+        IF c = "," THEN
+            commas = commas + 1
+        ELSEIF c < "0" _ORELSE c > "9" THEN
+            IF c <> " " THEN EXIT FUNCTION
+        END IF
+    NEXT i
+    UXD_is_rgba% = (commas = 2 _ORELSE commas = 3)
+END FUNCTION
+
+''
+' The theme as a short signature: when it changes the answers are stale.
+FUNCTION UXD_theme_sig$ ()
+    UXD_theme_sig$ = _TRIM$(CFG.THEME$) + ":" + UX_css_color$(THEME.PANEL_bg~&) + UX_css_color$(THEME.PANEL_label_fg~&) + _
+                     UX_css_color$(THEME.PANEL_field_bg~&) + UX_css_color$(THEME.PANEL_slider_fill~&) + _
+                     UX_css_color$(THEME.PANEL_button_bg~&) + STR$(MENU_BAR.fontHandle&)
+END FUNCTION
+
+''
+' Each frame a form is shown: TRUE once when the theme changed since the form owner's
+' generation gen (it updates gen) - the answers are forgotten, the owner reloads.
+FUNCTION UXD_theme_changed% (gen AS LONG)
+    DIM s AS STRING
+    s = UXD_theme_sig$
+    IF s <> UXD.themeSig THEN
+        IF LEN(UXD.themeSig) THEN UX_host_forget ""
+        UXD.themeSig = s
+        UXD.themeGen = UXD.themeGen + 1
+    END IF
+    IF gen <> UXD.themeGen THEN
+        UXD_theme_changed% = (gen <> 0)
+        gen = UXD.themeGen
+    END IF
+END FUNCTION
+
+''
+' DO_* / DL_* - the vars a code layer gets - for the current layer.
+FUNCTION UXD_layer_var$ (n$, found AS INTEGER)
+    DIM v AS STRING
+    found = 0
+    IF CURRENT_LAYER < 1 _ORELSE CURRENT_LAYER > MAX_LAYERS THEN EXIT FUNCTION
+    CLAY_vars_build CURRENT_LAYER, ""
+    v = CLAY_var$(n$)
+    IF LEN(v) = 0 _ANDALSO n$ <> "DO_LGN" _ANDALSO n$ <> "DO_RI_IMG" _ANDALSO n$ <> "DL_NAME" THEN EXIT FUNCTION
+    found = -1
+    UXD_layer_var$ = v
+END FUNCTION
+
+' =============================================================================
+' Surfaces: a form drawn into the destination at a rect
+' =============================================================================
+
+''
+' Form f at w x h: sized, updated and drawn into its image. TRUE when its pixels changed
+' (the owner redraws its panel). Cheap when nothing changed.
+FUNCTION UXD_update% (f AS LONG, w AS INTEGER, h AS INTEGER)
+    DIM keep AS LONG
+    IF f <= 0 _ORELSE w < 1 _ORELSE h < 1 THEN EXIT FUNCTION
+    keep = UX_CUR
+    UX_use f
+    IF UX_alive% THEN
+        UX_size w, h
+        UXD_update% = UX_draw%
+    END IF
+    UX_use keep
+END FUNCTION
+
+''
+' Form f's image at (x, y) on _DEST, as last drawn.
+SUB UXD_put (f AS LONG, x AS INTEGER, y AS INTEGER)
+    DIM keep AS LONG
+    IF f <= 0 THEN EXIT SUB
+    keep = UX_CUR
+    UX_use f
+    IF UX_alive% THEN
+        UX_place x, y
+        IF UX_image& < -1 THEN _PUTIMAGE (x, y), UX_image&
+    END IF
+    UX_use keep
+END SUB
+
+''
+' The mouse over form f, in its px (buttons: 1 left 2 right 4 middle).
+SUB UXD_mouse (f AS LONG, mx AS INTEGER, my AS INTEGER, buttons AS INTEGER)
+    DIM keep AS LONG
+    IF f <= 0 THEN EXIT SUB
+    keep = UX_CUR
+    UX_use f
+    UX_mouse mx, my, buttons
+    UX_use keep
+END SUB
+
+''
+' A wheel turn over form f (QB64's sign: + = down).
+SUB UXD_wheel (f AS LONG, dy AS INTEGER)
+    DIM keep AS LONG
+    IF f <= 0 _ORELSE dy = 0 THEN EXIT SUB
+    keep = UX_CUR
+    UX_use f
+    UX_wheel dy
+    UX_use keep
+END SUB
+
+''
+' A key (a _KEYHIT value) for form f: TRUE when one of its fields took it.
+FUNCTION UXD_key% (f AS LONG, k AS LONG)
+    DIM keep AS LONG
+    IF f <= 0 _ORELSE k = 0 THEN EXIT FUNCTION
+    keep = UX_CUR
+    UX_use f
+    UXD_key% = UX_key%(k)
+    UX_use keep
+END FUNCTION

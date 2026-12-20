@@ -49,6 +49,9 @@ info "windows: $(printf '%s | ' "${WINS[@]}")"
 for w in "${WINS[@]}"; do
     read -r _ wn wx wy ww wh ws <<< "$w"
     cx=$(( wx + ww / 2 )); cy=$(( wy + wh - 12 ))   # low in the window (titles / headers are at the top)
+    # a window taller / wider than the viewport ([macOS] floating windows 2x, QB64-PE #789):
+    # its visible part (an off-screen point killed the script)
+    (( cx > VIEWPORT_W - 70 )) && cx=$(( VIEWPORT_W - 70 )); (( cy > VIEWPORT_H - 50 )) && cy=$(( VIEWPORT_H - 50 ))
     view; Z0=$VZ; X0=$VX; Y0=$VY
     scroll_down "$cx" "$cy"; sleep 0.2; scroll_down "$cx" "$cy"; sleep 0.4; dk_settle
     view
@@ -72,11 +75,17 @@ mdbl() {
     driver_input_button down 2; sleep 0.07; driver_input_button up 2   # (one press edge per frame: space them, < 0.3s)
     sleep 0.5; dk_settle
 }
-zoom_in() { free_point; for i in 1 2 3; do scroll_up "$FX" "$FY"; sleep 0.15; done; sleep 0.3; dk_settle; }
+zoom_in() { free_point || return 1; for i in 1 2 3; do scroll_up "$FX" "$FY"; sleep 0.15; done; sleep 0.3; dk_settle; }
+if ! free_point; then   # [macOS] the 2x windows (QB64-PE #789) cover the whole canvas
+    skip "no canvas left uncovered by the windows - the middle double-click / zoom checks need a free spot"
+    assert_no_crash; exit 0
+fi
 for w in "${WINS[@]}"; do
     read -r _ wn wx wy ww wh _ <<< "$w"
     zoom_in; view; Z1=$VZ
-    mdbl $(( wx + ww / 2 )) $(( wy + wh - 12 )); view
+    cx=$(( wx + ww / 2 )); cy=$(( wy + wh - 12 ))
+    (( cx > VIEWPORT_W - 70 )) && cx=$(( VIEWPORT_W - 70 )); (( cy > VIEWPORT_H - 50 )) && cy=$(( VIEWPORT_H - 50 ))
+    mdbl "$cx" "$cy"; view
     if [[ "$VZ" == "$Z1" ]]; then pass "$wn: a middle double-click on it keeps the zoom ($VZ)"; else fail "$wn: the zoom changed ($Z1 -> $VZ)"; fi
 done
 free_point; mdbl "$FX" "$FY"; view

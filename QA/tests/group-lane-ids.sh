@@ -63,5 +63,4 @@ rm -rf "$GI_DIR"
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)

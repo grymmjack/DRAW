@@ -12,6 +12,7 @@
 #
 # Fixture: a 320x200 solid red PNG, so the preview (FG white) shows on it.
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Bezier: rubber band + handles follow the mouse ==="
 BZ_DIR="$(mktemp -d /tmp/draw-qa-bezier-XXXXXX)"
 magick -size 320x200 xc:'#c00000' "PNG32:$BZ_DIR/red.png"

@@ -27,6 +27,7 @@
 # QA-TIMEOUT: 240
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== CONVERT TO: sliders, preview zoom, presets ==="
@@ -34,6 +35,9 @@ TC_DIR="/tmp/draw-qa-tcp-$$"
 mkdir -p "$TC_DIR/data"
 TC_OLD_XDG="${XDG_DATA_HOME-__unset__}"
 export XDG_DATA_HOME="$TC_DIR/data"
+# (DRAW_DATA_DIR too: XDG_DATA_HOME moves the data folder on Linux only - Windows read %APPDATA%
+# and the presets never reached the scratch folder, thinkpad 2026-12-16)
+export DRAW_DATA_DIR="$(native_path "$TC_DIR/data/DRAW")"
 PDIR="$XDG_DATA_HOME/DRAW/CONVERT-PRESETS"
 magick -size 320x192 xc:'#7F7F7F' \
     -fill '#AA0000' -draw 'rectangle 0,0 159,95' -fill '#0000AA' -draw 'rectangle 160,0 319,95' "PNG32:$TC_DIR/pic.png" || { fail "magick could not make the picture"; exit 0; }
@@ -183,5 +187,6 @@ assert_no_crash
 
 draw_quit; draw_settle
 if [[ "$TC_OLD_XDG" == __unset__ ]]; then unset XDG_DATA_HOME; else export XDG_DATA_HOME="$TC_OLD_XDG"; fi
+unset DRAW_DATA_DIR
 rm -rf "${TC_DIR:?}"
 info "=== CONVERT TO presets done ==="

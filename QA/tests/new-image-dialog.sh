@@ -28,6 +28,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== NEW IMAGE dialog ==="
 
@@ -70,6 +71,15 @@ ni_open() { # Ctrl+N, then wait for the dialog's first dump (a heavy font can ma
 ni_closed() { # after an accepting click: wait (up to 6 s) for the closing dump - the
     # dialog makes the document before it writes it, slow under a full run's load
     local t; for t in $(seq 1 24); do ni_read; [[ "$NI_OPEN" != 1 ]] && break; wait_for 0.25 "closing"; done
+}
+ni_dbl() { # X Y LABEL - double-click (it accepts); under load the two clicks can read
+    # as one (a frame longer than a click) and the dialog stays open, every check after
+    # it failing behind it - the first click only picked the tile, so once more
+    double_click "$1" "$2"; wait_for 0.9 "double-click $3"; ni_closed
+    if [[ "$NI_OPEN" == 1 ]]; then
+        info "$3: the double-click read as one click - once more"
+        double_click "$1" "$2"; wait_for 0.9 "double-click $3 again"; ni_closed
+    fi
 }
 doc_read() {
     { hover 300 250; wait_for 0.15 "render"; hover 303 251; wait_for 0.25 "render"; } >&2
@@ -198,7 +208,7 @@ ni_click OK; doc_read
 # --- double-click a tile makes the image at once; the close X cancels ---
 # (the document behind is the 8 x 8 one at 3200% - New zooms to fit: settle on
 # the tile first, a slow first dialog frame can drop one of the 60 ms presses)
-ni_open; ni_xy TILE6; hover "$NX" "$NY"; wait_for 0.5 "settle"; double_click "$NX" "$NY"; wait_for 0.8 "double-click"; ni_closed; doc_read
+ni_open; ni_xy TILE6; hover "$NX" "$NY"; wait_for 0.5 "settle"; ni_dbl "$NX" "$NY" TILE6; doc_read
 [[ "$NI_OPEN $NI_RES $D_W $D_H" == "0 1 320 240" ]] && pass "double-click 320 x 240: made at once" || fail "dbl: $(ni_s) / $(doc_s)"
 ni_open; ni_click TILE1; ni_click CLOSE; doc_read
 [[ "$NI_OPEN $NI_RES $D_W $D_H" == "0 0 320 240" ]] && pass "the close X cancels" || fail "close: $(ni_s) / $(doc_s)"
@@ -303,7 +313,7 @@ I=$(nt_idx "ZX SPECTRUM"); nt_show "${I:-0}"; ni_click "LT${I:-0}"; nx_read
     && pass "ZX SPECTRUM: 256 x 192, 1X1, an 8 x 8 grid shown" || fail "zx: px $NX_PX show $NX_SHOW pal [$NX_PAL] $(ni_s)"
 I=$(nt_idx "COMMANDER X16"); nt_show "${I:-0}"; nt_read; [[ "$NT_SCROLL" == "$NT_MAX" ]] && pass "the wheel scrolls to the last row ($NT_SCROLL)" || fail "scroll $NT_SCROLL / $NT_MAX"
 screenshot "new-image-systems-end"
-ni_xy "LT${I:-0}"; double_click "$NX" "$NY"; wait_for 0.9 "double-click COMMANDER X16"; ni_closed
+ni_xy "LT${I:-0}"; ni_dbl "$NX" "$NY" "COMMANDER X16"
 for t in 1 2 3 4 5 6; do [[ "$NI_OPEN" == 0 ]] && break; wait_for 0.5 "dialog closing"; ni_read; done
 doc_read; nd_read
 [[ "$NI_OPEN $NI_RES $D_W $D_H" == "0 1 320 240" && "$ND_PAL" == "COMMANDER-X16 (256).GPL" ]] \

@@ -22,6 +22,7 @@
 # right corner. Row 0 = the top layer.
 # QA-OPTIONS: WORKSPACE=default LAYER_THUMBNAILS=SMALL
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Layers panel thumbnails (SMALL) ==="
 
 LT_DIR="/tmp/draw-qa-layerthumbs-$$"
@@ -31,7 +32,7 @@ magick -size 128x128 xc:none -fill '#e02020' -draw 'rectangle 100,10 107,17' "PN
 LT_ROW=36           # SMALL: 32 px thumbnail + 4
 LT_TOP=$(( LP_Y + 16 ))
 lt_red() { # PNG -> the % of its pixels that are red
-    magick "$1" -fuzz 12% -fill white -opaque '#e02020' -fill black +opaque white -colorspace gray -format '%[fx:round(mean*100)]' info: 2>/dev/null
+    magick "$1" -alpha off -fuzz 12% -fill white -opaque '#e02020' -fill black +opaque white -colorspace gray -format '%[fx:round(mean*100)]' info: 2>/dev/null
 }
 lt_row() { # ROW LABEL -> $SNAP_RESULT: the thumbnail box of that row
     { hover 300 250; wait_for 0.2 "render"; hover 305 252; wait_for 0.3 "render"; } >&2
@@ -95,5 +96,4 @@ rm -rf "$LT_DIR"
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)

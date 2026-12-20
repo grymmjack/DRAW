@@ -14,6 +14,7 @@
 # Dump: FILLADJ active mode amount% offX offY tileW tileH rot opacity dHeld | VIEW zoom offX offY tool | CVORG x y
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Fill Adjust: error-diffusion dithers in the D cycle ==="
 FD_DIR="$(mktemp -d /tmp/draw-qa-filled-XXXXXX)"

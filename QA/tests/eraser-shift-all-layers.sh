@@ -14,6 +14,7 @@
 #      looked only at each frame's end point, so the line's layer was skipped
 #      and the line stood (fails on the old build)
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Eraser: Shift erases all layers ==="
 ES_DIR="$(mktemp -d /tmp/draw-qa-eraser-XXXXXX)"
 magick -size 320x200 xc:'#c00000' "PNG32:$ES_DIR/red.png"

@@ -97,7 +97,7 @@ assert_no_crash
 # 3. The .draw must exist and be a real project
 # ---------------------------------------------------------------------------
 if [[ -s "$SP_FILE" ]]; then
-    pass "Save Project As wrote $SP_FILE ($(stat -c%s "$SP_FILE" 2>/dev/null) bytes)"
+    pass "Save Project As wrote $SP_FILE ($(qa_fsize "$SP_FILE" 2>/dev/null) bytes)"
 else
     fail "Save Project As did not create $SP_FILE — menu item 203 -> DRW_save_dialog failed"
     rm -f "$SP_FILE"
@@ -124,10 +124,8 @@ screenshot "saveproj-reloaded"
 # Cleanup — restore default launch args, leave a plain instance running
 # ---------------------------------------------------------------------------
 rm -f "$SP_FILE"
+assert_no_crash
 draw_quit
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-wait_for 0.8 "Default instance restored"
-assert_no_crash
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== Save Project As... (.draw) Test PASSED ==="

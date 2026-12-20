@@ -14,6 +14,7 @@
 # forward in the z-index, like regular windows".
 # Reads WZ <held> <name...> (front to back), BTN, P, WIN, VIEW (tool = 5th).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt LAYER_PANEL_WIDTH=200 SNAP_PANEL_EDGES=0 COLOR_MIXER_VISIBLE=1 COLOR_MIXER_X=560 COLOR_MIXER_Y=60 ADV_COLOR_PICKER_VISIBLE=1 ADV_COLOR_PICKER_X=620 ADV_COLOR_PICKER_Y=150
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Floating windows stack front to back Test ==="

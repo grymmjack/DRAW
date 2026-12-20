@@ -13,6 +13,7 @@
 # Dump: ANIMLB (barY barH), ANIMLBC (x w per control: 9 seek, 10 count).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 LIGHTBOX_PANES=3
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: the lightbox transport bar's sizes ==="
 
 LT_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -72,6 +73,5 @@ assert_no_crash
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$LT_DIR"
-assert_window_exists

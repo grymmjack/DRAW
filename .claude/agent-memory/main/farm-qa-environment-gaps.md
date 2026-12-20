@@ -39,7 +39,30 @@ dd66c0c58 everywhere, 2026-11-15). Most failures were the test environment, not 
   tests pressed every key against the machine's own keymap (59 failures in
   deluxepaint-keymap on the Mac). `km_seeded` in QA/keymap-lib.sh now SKIPS there.
 - **[macOS] floating windows 2x under DISPLAY_SCALE 1** (QB64-PE #789) - most of the
-  Mac's dock-native-* failures; already in known-failures.txt.
+  Mac's dock-native-* failures; already in known-failures.txt. Mechanism (traced
+  2026-12-16): the QA pin TOOLBAR_SCALE=2 is TOOLBAR_SCALE_OVR, which also fixes
+  USCALE.mixer (and preview / browser) at 2; those panels draw in window px, so their
+  renderScale = 2 / DISPLAY_SCALE = 1 on Linux / Windows but 2 on the Retina Mac
+  (colour mixer 400x826 vs 200x413), and a panel's "1x" Scale equals its Auto there
+  (no PSURF, panel-scale-* fail). No TOOLBAR_SCALE pin can fix it - the toolbox needs
+  the same OVR. **Fixed 2026-12-20** (Rick, watching a Mac run: "the preview window itself
+  and the prompt box are also too big"): at DISPLAY_SCALE 1 the DRAW adapter now pins
+  TOOLBAR_SCALE=0 + SCALE_RATIO_TOOLBAR / ORGANIZER / DRAWER / FLYOUT / TOOLTIP=2, so only the
+  toolbox family is 2 and the Preview, message / input boxes, pickers, mixer and Browser
+  are 1 - the same picture as Linux at 2 (compared side by side with QA_PIN_DISPLAY_SCALE=1).
+  It was never DRAW: at a user's own Mac settings those windows are the menus' size. The
+  77 `QA-DISPLAY-SCALE: 2` tests are still skipped; many may pass now - not tried. The mac also has an external 4K at 1x, but DRAW opens on the built-in
+  Retina main display; don't rearrange Rick's displays. Harness answer: a test says
+  `# QA-DISPLAY-SCALE: 2` and the DRAW adapter skips it (reason names #789) where the
+  run pins another; `QA_PIN_DISPLAY_SCALE=1` on Linux reproduces the Mac's scales
+  (checked: mixer 400x826) - use it to tell a scale failure from a real Mac one.
+- **Batch runs through draw_launch** (`--export`, `--new ... --export`): draw_launch
+  waits for a GUI window; on Windows / the Mac it caught the batch run's brief window at
+  0,0 and the geometry check killed the test (system-rules). Run batch DRAW directly
+  (scratch HOME, `timeout`), as custom-brush-fill-alpha does.
+- **[Linux, any load] frame-sync race**: a key delivered late by the X server left DRAW
+  "settled" before it saw the key (system-rules' Ctrl+N poll gave up) - qa_settle now
+  waits until DRAW's input-frame count moves after a key / click / wheel (harness 344ecfa).
 - **Farm builds showed the bare version**: farm-check compiled with plain qb64pe and
   never ran DEV/build-info.sh (anim-new-animation failed). Now it does on all three
   recipes ([Windows] via `"C:\Program Files\Git\bin\bash.exe"` - the first `bash` on
@@ -56,6 +79,21 @@ dd66c0c58 everywhere, 2026-11-15). Most failures were the test environment, not 
 - **[Windows] compiler self-host over SSH via PowerShell 5.1 stopped after `make`**:
   native-command output + `*>` redirection; run the self-host step through `cmd /c`
   from a .ps1 instead (see [[farm-build-recipes-per-host]]).
+- **[Windows] paths a test hands DRAW (2026-12-16, thinkpad)**: (1) `XDG_DATA_HOME` moves
+  DRAW's data folder on Linux / macOS only - the adapter now passes it as `DRAW_DATA_DIR`
+  per launch (harness 4a12a7a); (2) a `/tmp/...` value in `# QA-OPTIONS:` reached DRAW
+  as `C:\tmp\...` - the adapter converts it (0fc0adf); (3) a path TYPED or passed as an
+  argument to qa-io / DRAW is rewritten by MSYS to `C:/Users/.../Temp/...` - compare what
+  DRAW names against `native_path` (export-layers), and read a path DRAW wrote back with
+  `cygpath -u` (canvas-recording-open-export); (4) the QA drop file written with
+  `native_path f > file` sits empty for ~0.1 s (cygpath is slow there) - DRAW deleted
+  it unread and the drop was lost ("the Windows QA drop hook loses drops"); DRAW
+  eb6b83be waits for the path.
+- **[Linux] QA lists Rick's own installed fonts** (`~/.local/share/fonts`, real HOME):
+  his `Tiny5_Regular.ttf` lists as "Tiny5 Regular" and hid a DRAW bug - the bundled
+  `Tiny5-Regular.ttf` lists as "Tiny5", so the default-font lookup failed on every other
+  machine (fixed 569240a1, `FONT_LIST_default_idx%`). A font check that passes on Linux
+  only: try it with `FONTS_INCLUDE_OS_INSTALLED=FALSE`.
 
 The farm gets qa-harness by rsync without `.git`, so `git log` on a host is stale
 but its files are current - don't read the host's harness version from git.

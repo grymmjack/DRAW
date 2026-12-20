@@ -18,6 +18,7 @@
 # cell cols rowsFit rowsAll scroll gridX gridY hover cur name (its units).
 # (the scale key is not pinned in QA-OPTIONS: --option keys are never saved)
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE MYPAINT_PANEL=TRUE MYPAINT_BRUSH= MYPAINT_SET=Classic MYPAINT_CELL=48
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Panels: half-step Scale (MyPaint Brushes) ==="

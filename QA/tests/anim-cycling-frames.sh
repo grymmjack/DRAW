@@ -20,6 +20,7 @@
 #       PCYC running ranges fgIdx fgRange fgRGB ranges... | FLASH msg
 # QA-OPTIONS: WORKSPACE=animate DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Animation frames + color cycling ==="
 AC_DIR="$(mktemp -d /tmp/draw-qa-animcyc-XXXXXX)"

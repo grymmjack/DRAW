@@ -53,7 +53,5 @@ screenshot "drawer-slots-reloaded"
 rm -f "$RT_FILE"
 draw_quit
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-wait_for 0.8 "Default instance restored"
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== Drawer slots PASSED ==="

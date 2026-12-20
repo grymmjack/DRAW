@@ -82,7 +82,7 @@ assert_no_crash
 # 3. The .draw must exist on disk and be a real project, not an empty stub
 # ---------------------------------------------------------------------------
 if [[ -s "$SA_FILE" ]]; then
-    pass "Save As wrote $SA_FILE ($(stat -c%s "$SA_FILE" 2>/dev/null) bytes)"
+    pass "Save As wrote $SA_FILE ($(qa_fsize "$SA_FILE" 2>/dev/null) bytes)"
 else
     fail "Save As did not create $SA_FILE — .draw name was not routed to DRW_save"
     # Nothing to reload; restore a clean instance and bail out of this test.
@@ -143,7 +143,7 @@ screenshot "ctrls-draw-after-save"
 key Escape
 wait_for 0.3 "Escape any dialog"
 assert_no_crash
-[[ -s "$SS_FILE" ]] && pass "first Ctrl+S with a .draw name wrote the project ($(stat -c%s "$SS_FILE") bytes)" || fail "first Ctrl+S: no $SS_FILE"
+[[ -s "$SS_FILE" ]] && pass "first Ctrl+S with a .draw name wrote the project ($(qa_fsize "$SS_FILE") bytes)" || fail "first Ctrl+S: no $SS_FILE"
 [[ ! -e "$SS_FILE.png" ]] && pass "first Ctrl+S: no stray .draw.png" || fail "first Ctrl+S left $SS_FILE.png (went to _SAVEIMAGE)"
 rm -f "$SS_FILE" "$SS_FILE.png"
 
@@ -173,11 +173,9 @@ rm -f "$TX_FILE" "$TX_FILE.png"
 # Cleanup — restore default launch args and leave a plain instance running
 # ---------------------------------------------------------------------------
 rm -f "$SA_FILE"
+assert_no_crash
 draw_quit
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-wait_for 0.8 "Default instance restored"
+# (no relaunch: the runner starts every test on a fresh DRAW)
 
-assert_no_crash
-assert_window_exists
 info "=== Save As -> .draw Test PASSED ==="

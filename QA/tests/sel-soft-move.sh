@@ -18,7 +18,7 @@ sbc() { C_ID=""; read -r _ C_ID C_X C_Y C_W C_TX _ <<< "$(grep -m1 "^SELBARC $1 
 sb_track() { if sbc "$1"; then click $(( C_TX + $2 )) $(( C_Y + ROW_H / 2 )); wait_for 0.4 "$3"; dk_park; dk_settle; else fail "no slider $1 ($3)"; fi; }
 feather() { read -r _ _ _ _ _ _ _ _ F _ <<< "$(grep -m1 '^SELBAR ' "$DK_DUMP")"; echo "$F"; }
 colours() { magick "$1" -format '%k' info: 2>/dev/null; }
-ae() { magick compare -metric AE "$1" "$2" null: 2>&1 | awk '$1 ~ /^[0-9.]+$/ {print int($1); exit} {print "ERR"; exit}'; }
+ae() { qa_px_diff "$1" "$2"; } # changed px - AE is weighted on ImageMagick 7.1.2
 select_rect() { key m; wait_for 0.5 "marquee"; drag $(( CANVAS_CX - 40 )) $(( CANVAS_CY - 20 )) $(( CANVAS_CX + 40 )) $(( CANVAS_CY + 20 )); wait_for 0.5 "selection"; }
 # the hole's left part: left of where the moved float's soft edge starts (moved 50 px)
 hole() { park_mouse; wait_for 0.4 "settle"; snap_region $(( CANVAS_CX - 52 )) $(( CANVAS_CY - 30 )) 46 60 "$1"; }

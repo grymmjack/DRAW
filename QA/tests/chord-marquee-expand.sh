@@ -1,92 +1,57 @@
 #!/bin/bash
 # =============================================================================
-# chord-marquee-expand.sh — QA test: M+= / M+- selection expand/contract chord
-# Phase 6e migrated these to actions 1410-1413 (M chord initiator,
-# CTX_M_HELD context bit). Verifies chord dispatch + selection-active guard
-# (CASE 1410-1413 now no-op when SELECTION_has_active% is FALSE).
+# chord-marquee-expand.sh — QA test: M+= / M+- grow / shrink the selection by 1 px,
+# M+Shift+= / M+Shift+- by NUDGE_N px (actions 1410-1413, CTX_M_HELD chord).
+#
+# Reads the selection's box from the dock dump (MARQ active made x y w h selection): until
+# 2026-12-18 this compared pictures, the marching ants made every pair differ, and
+# the two Shift chords had never fired on any OS (bound to 61 / 45; Shift makes the
+# keys + and _).
+#
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt NUDGE_N=10
 # =============================================================================
+source "$DRAW_ROOT/QA/dock-lib.sh"
 
-# Helper: chord init+secondary with proper hold timing.
+# chord INITIATOR SECONDARY [shift] - held down in that order, let go in reverse
 chord() {
-    local init=$1 secondary=$2
     draw_focus
-    dbg "chord $init+$secondary"
-    raw_key down "$init"
-    sleep 0.15
-    raw_key down "$secondary"
-    sleep 0.20
-    raw_key up "$secondary"
-    sleep 0.05
-    raw_key up "$init"
-    sleep 0.15
+    dbg "chord $1+${3:+$3+}$2"
+    raw_key down "$1";            sleep 0.15
+    [[ -n "${3-}" ]] && { raw_key down "$3"; sleep 0.10; }
+    raw_key down "$2";            sleep 0.20
+    raw_key up "$2";              sleep 0.05
+    [[ -n "${3-}" ]] && { raw_key up "$3"; sleep 0.05; }
+    raw_key up "$1";              sleep 0.15
 }
-
-# Helper: chord with shift modifier on secondary (M+Shift+= = M++)
-chord_shift() {
-    local init=$1 secondary=$2
-    draw_focus
-    dbg "chord $init+shift+$secondary"
-    raw_key down "$init"
-    sleep 0.15
-    raw_key down shift
-    sleep 0.10
-    raw_key down "$secondary"
-    sleep 0.20
-    raw_key up "$secondary"
-    sleep 0.05
-    raw_key up shift
-    sleep 0.05
-    raw_key up "$init"
-    sleep 0.15
+sel() { # -> S_ON S_X S_Y S_W S_H (a hover makes DRAW render, so the dump is current)
+    { hover 300 250; wait_for 0.15 "render"; hover 303 251; wait_for 0.25 "render"; } >&2
+    read -r _ _ _ S_X S_Y S_W S_H S_ON _ <<< "$(grep -m1 '^MARQ ' "$DK_DUMP")"
+}
+grown() { # N WHAT - the box is the one at the start, N px larger on every side
+    sel
+    [[ "$S_X $S_Y $S_W $S_H" == "$(( X0 - $1 )) $(( Y0 - $1 )) $(( W0 + 2 * $1 )) $(( H0 + 2 * $1 ))" ]] \
+        && pass "$2: $S_W x $S_H at $S_X,$S_Y" \
+        || fail "$2: $S_W x $S_H at $S_X,$S_Y (from $W0 x $H0 at $X0,$Y0, wanted $1 px more a side)"
 }
 
 info "=== M+= / M+- Selection Expand/Contract Chord Test ==="
 canvas_focus b
 wait_for 0.3 "Brush tool ready"
-key grave
-wait_for 0.1 "Pointer arrow hidden"
-
-# -- Switch to marquee + create a small selection --
 key m
 wait_for 0.3 "Marquee tool"
 drag $(( CANVAS_CX - 15 )) $(( CANVAS_CY - 10 )) $(( CANVAS_CX + 15 )) $(( CANVAS_CY + 10 ))
 wait_for 0.4 "Marquee created"
+sel; X0=$S_X; Y0=$S_Y; W0=$S_W; H0=$S_H
+[[ "${W0:-0}" -gt 4 && "${H0:-0}" -gt 4 ]] && pass "a selection: $W0 x $H0 at $X0,$Y0" || fail "no selection: $(grep -m1 '^MARQ ' "$DK_DUMP")"
 
-park_mouse
-snap_region $(( CANVAS_CX - 40 )) $(( CANVAS_CY - 30 )) 80 60 "marquee-base"
-BASE="$SNAP_RESULT"
-assert_no_crash
+chord m equal;       grown 1  "M+= grows it by 1 px"
+chord m minus;       grown 0  "M+- shrinks it back"
+chord m equal shift; grown 10 "M+Shift+= grows it by NUDGE_N"
+chord m minus shift; grown 0  "M+Shift+- shrinks it back"
 
-# -- M+= expand 1px (action 1410) --
-info "Chord M+= (expand 1px)"
-chord m equal
-wait_for 0.4 "M+= fired"
-park_mouse
-snap_region $(( CANVAS_CX - 40 )) $(( CANVAS_CY - 30 )) 80 60 "marquee-expanded"
-EXPANDED="$SNAP_RESULT"
-assert_regions_differ "$BASE" "$EXPANDED" "M+= should expand marquee by 1px"
-
-# -- M+- contract 1px (action 1411) --
-info "Chord M+- (contract 1px)"
-chord m minus
-wait_for 0.4 "M+- fired"
-park_mouse
-snap_region $(( CANVAS_CX - 40 )) $(( CANVAS_CY - 30 )) 80 60 "marquee-contracted"
-CONTRACTED="$SNAP_RESULT"
-assert_regions_differ "$EXPANDED" "$CONTRACTED" "M+- should contract marquee back"
-
-# -- M+Shift+= expand large (action 1412 — CFG.NUDGE_N px) --
-info "Chord M+Shift+= (expand large)"
-chord_shift m equal
-wait_for 0.4 "M+Shift+= fired"
-park_mouse
-snap_region $(( CANVAS_CX - 50 )) $(( CANVAS_CY - 40 )) 100 80 "marquee-expanded-large"
-EXPANDED_LARGE="$SNAP_RESULT"
-assert_regions_differ "$CONTRACTED" "$EXPANDED_LARGE" "M+Shift+= should expand marquee by NUDGE_N px"
-
-# -- Cleanup --
 key ctrl+d
 wait_for 0.3 "Deselect"
-
+chord m equal shift
+sel
+[[ "$S_ON" == 0 ]] && pass "no selection: the chord does nothing" || fail "a selection out of nothing: $S_ON $S_W x $S_H"
 assert_window_exists
-info "=== M+= / M+- Chord Test PASSED ==="

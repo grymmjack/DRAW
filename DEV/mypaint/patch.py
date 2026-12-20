@@ -67,6 +67,10 @@ rep('mypaint-brush.c', [
     ('        const float def = mypaint_brush_setting_info(s)->def;\n        mypaint_brush_set_base_value(self, s, def);',
      '        const float def = mypaint_brush_setting_info((MyPaintBrushSetting)s)->def;\n        mypaint_brush_set_base_value(self, (MyPaintBrushSetting)s, def);'),
 ])
+# The brush is malloc'd and its settings_value[] is read (GRIDMAP_SCALE, DABS_PER_*) before the
+# first stroke sets it: with junk there the position became NaN and the first stroke after the
+# start painted nothing, now and then, on Windows (2026-12-17; fresh Linux memory is zeros)
+rep('mypaint-brush.c', [('(MyPaintBrush *)malloc(sizeof(MyPaintBrush))', '(MyPaintBrush *)calloc(1, sizeof(MyPaintBrush))')])
 # C++17: no 'register'
 edit('rng-double.c', lambda s: re.sub(r'\bregister\s+', '', s))
 # clang (macOS + llvm-mingw Windows builds) errors that g++ only warns about (2026-11-19 farm):

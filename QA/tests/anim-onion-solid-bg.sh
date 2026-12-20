@@ -16,6 +16,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=1 ONION_BEFORE=1 ONION_AFTER=1
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Onion skin on a solid two-colour background (bounce-ball) ==="
 
 OS_DUMP="$DRAW_ROOT/QA/.dock-dump.txt"

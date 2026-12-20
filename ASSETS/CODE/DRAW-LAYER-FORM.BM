@@ -1,0 +1,143 @@
+'' DRAW-LAYER-FORM.BM - see DRAW-LAYER-FORM.BI. Include it after SYSTEM 0, with
+'' DRAW-LAYER.BM and the UX library's UX.BM + UX-HOST-DEFAULT.BM.
+
+'' TRUE when the program runs by hand (no output file given, not run by DRAW): a window
+'' with the picture and the program's form opens. cw& / ch&: the picture's size - its
+'' '$DRAW:SIZE when the source has one (else left as they are).
+FUNCTION DRAW_FORM_standalone% (cw AS LONG, ch AS LONG)
+    DIM src AS STRING, text AS STRING, p AS LONG, e AS LONG, l AS STRING, w AS LONG, h AS LONG, sc AS SINGLE, fw AS LONG
+    IF LEN(ENVIRON$("DRAW_OUTPUT")) _ORELSE LEN(COMMAND$(1)) THEN EXIT FUNCTION ' (DRAW, or a command line: draw once)
+    src = DRAW_FORM_source$
+    IF LEN(src) = 0 THEN
+        _DEST _CONSOLE: PRINT "NO SOURCE BESIDE THE PROGRAM FOR ITS FORM (SET DRAW_FORM_SOURCE)": SYSTEM 1
+    END IF
+    text = DRAW_FORM_read$(src) ' '$DRAW:SIZE w h
+    p = 1
+    DO WHILE p <= LEN(text)
+        e = INSTR(p, text, CHR$(10)): IF e = 0 THEN e = LEN(text) + 1
+        l = UCASE$(LTRIM$(MID$(text, p, e - p)))
+        IF LEFT$(l, 11) = "'$DRAW:SIZE" THEN
+            l = LTRIM$(MID$(l, 12))
+            w = VAL(LEFT$(l, INSTR(l + " ", " ") - 1)): h = VAL(MID$(l, INSTR(l + " ", " ") + 1)) ' (VAL skips spaces: "320 200" would be 320200)
+            IF w > 0 _ANDALSO h > 0 THEN cw = w: ch = h
+            EXIT DO
+        END IF
+        p = e + 1
+    LOOP
+    IF cw < 1 THEN cw = 320
+    IF ch < 1 THEN ch = 200
+    ' the preview: whole-pixel zoom up to 480 x 480, shrunk to fit when bigger
+    sc = _MIN(480 / cw, 480 / ch)
+    IF sc >= 1 THEN sc = INT(sc)
+    DRAW_FORM.pw = _MAX(1, INT(cw * sc)): DRAW_FORM.ph = _MAX(1, INT(ch * sc))
+    fw = 300
+    SCREEN _NEWIMAGE(DRAW_FORM.pw + fw, _MAX(DRAW_FORM.ph, 420), 32)
+    _SCREENSHOW
+    _TITLE DRAW_FORM_title$(src) + " - ESC QUITS - CTRL+S SAVES OUTPUT.PNG"
+    DRAW_FORM.f = UX_from_source%(src)
+    IF DRAW_FORM.f = 0 THEN
+        SCREEN 0: _DEST _CONSOLE: PRINT "THE FORM DID NOT LOAD: "; UX_LAST_ERROR: SYSTEM 1
+    END IF
+    UX_size fw, _HEIGHT(0)
+    UX_place DRAW_FORM.pw, 0
+    DRAW_FORM_env_sync
+    DRAW_FORM.changed = -1
+    DRAW_FORM.shot = ENVIRON$("DRAW_FORM_SHOT")
+    _DISPLAY
+    DRAW_FORM_standalone% = -1
+END FUNCTION
+
+'' One frame: img& (the picture) beside the form, input, events. TRUE when the values
+'' changed since the last frame (the first frame too): draw img& again.
+FUNCTION DRAW_FORM_frame% (img AS LONG)
+    DIM k AS INTEGER
+    IF DRAW_FORM.f = 0 THEN EXIT FUNCTION
+    CLS , _RGB32(24, 25, 30)
+    IF img < -1 THEN _PUTIMAGE (0, 0)-(DRAW_FORM.pw - 1, DRAW_FORM.ph - 1), img
+    UX_use DRAW_FORM.f
+    UX_frame
+    DO WHILE UX_poll%
+        SELECT CASE UX_EVENT.kind
+            CASE UX_EV_CHANGE, UX_EV_RESET: DRAW_FORM.changed = -1
+        END SELECT
+    LOOP
+    IF DRAW_FORM.changed THEN DRAW_FORM_env_sync
+    k = _KEYDOWN(100305) OR _KEYDOWN(100306)
+    IF k _ANDALSO (_KEYDOWN(115) OR _KEYDOWN(83)) THEN
+        IF DRAW_FORM.saveDown = 0 _ANDALSO img < -1 THEN
+            _SAVEIMAGE "OUTPUT.PNG", img, "PNG"
+            DRAW_FORM.msg = "SAVED OUTPUT.PNG": DRAW_FORM.msgT = TIMER
+        END IF
+        DRAW_FORM.saveDown = -1
+    ELSE
+        DRAW_FORM.saveDown = 0
+    END IF
+    IF LEN(DRAW_FORM.msg) THEN
+        IF ABS(TIMER - DRAW_FORM.msgT) > 2 THEN DRAW_FORM.msg = "" ELSE _PRINTSTRING (6, 6), DRAW_FORM.msg
+    END IF
+    _DISPLAY
+    _LIMIT 60
+    DRAW_FORM.frames = DRAW_FORM.frames + 1
+    IF _KEYDOWN(27) _ORELSE _EXIT THEN DRAW_FORM.done = -1
+    IF LEN(DRAW_FORM.shot) _ANDALSO DRAW_FORM.frames >= 60 THEN _SAVEIMAGE DRAW_FORM.shot, 0: DRAW_FORM.done = -1
+    DRAW_FORM_frame% = DRAW_FORM.changed
+    DRAW_FORM.changed = 0
+END FUNCTION
+
+'' TRUE once ESC was pressed, the window closed (or the shot was taken)
+FUNCTION DRAW_FORM_done%
+    DRAW_FORM_done% = DRAW_FORM.done
+END FUNCTION
+
+'' every value of the form as DRAW_<NAME>, as DRAW hands them over
+SUB DRAW_FORM_env_sync
+    DIM v AS STRING, p AS LONG, e AS LONG, l AS STRING, q AS LONG
+    v = UX_values$
+    p = 1
+    DO WHILE p <= LEN(v)
+        e = INSTR(p, v, CHR$(10)): IF e = 0 THEN e = LEN(v) + 1
+        l = MID$(v, p, e - p): q = INSTR(l, "=")
+        IF q > 1 THEN ENVIRON "DRAW_" + UCASE$(LEFT$(l, q - 1)) + "=" + UX_value_unesc$(MID$(l, q + 1))
+        p = e + 1
+    LOOP
+END SUB
+
+'' the program's source: DRAW_FORM_SOURCE, else beside the program (NAME.draw -> NAME.draw.bas)
+FUNCTION DRAW_FORM_source$
+    DIM exe AS STRING, b AS STRING, c AS STRING, i AS LONG
+    c = ENVIRON$("DRAW_FORM_SOURCE")
+    IF LEN(c) _ANDALSO _FILEEXISTS(c) THEN DRAW_FORM_source$ = c: EXIT FUNCTION
+    exe = COMMAND$(0)
+    b = exe
+    IF LCASE$(RIGHT$(b, 4)) = ".exe" _ORELSE LCASE$(RIGHT$(b, 4)) = ".run" THEN b = LEFT$(b, LEN(b) - 4)
+    FOR i = 1 TO 4
+        SELECT CASE i
+            CASE 1: c = b + ".bas"
+            CASE 2: c = b + ".BAS"
+            CASE 3: c = b + ".draw.bas"
+            CASE 4: c = b + ".DRAW.BAS"
+        END SELECT
+        IF _FILEEXISTS(c) THEN DRAW_FORM_source$ = c: EXIT FUNCTION
+    NEXT
+END FUNCTION
+
+FUNCTION DRAW_FORM_read$ (f AS STRING)
+    DIM h AS LONG, s AS STRING
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    h = FREEFILE
+    OPEN f FOR BINARY ACCESS READ AS #h
+    s = SPACE$(LOF(h)): GET #h, , s
+    CLOSE #h
+    DRAW_FORM_read$ = s
+END FUNCTION
+
+'' NAME of NAME.draw.bas (upper case)
+FUNCTION DRAW_FORM_title$ (f AS STRING)
+    DIM t AS STRING, i AS LONG
+    t = f
+    FOR i = LEN(t) TO 1 STEP -1
+        IF MID$(t, i, 1) = "/" OR MID$(t, i, 1) = "\" THEN t = MID$(t, i + 1): EXIT FOR
+    NEXT
+    IF INSTR(t, ".") > 1 THEN t = LEFT$(t, INSTR(t, ".") - 1)
+    DRAW_FORM_title$ = UCASE$(t)
+END FUNCTION

@@ -118,6 +118,21 @@ ifeq ($(filter $(COMPILE_GOALS),$(GOALS)),)
     SOURCES := $(SRC)
 else
     SOURCES := $(SRC) $(shell find . -type f \( -name '*.BI' -o -name '*.BM' \) -not -path './.git/*')
+    # + DRAW's own C / C++ (native/, MyPaint's engine in it): a change there alone used to leave the old DRAW.run
+    SOURCES += $(shell find native -type f \( -name '*.h' -o -name '*.c' \) -not -name 'build_info_gen.h')
+endif
+
+# ---------- The UX library (DRAW GUI SDK) -------------------------------------
+# QB64_GJ_LIB/UX links a C++ archive (RmlUi + UX's wrapper) that native/build.sh
+# makes per checkout and OS, with native/ux_link.bi naming it by absolute path - so
+# a DRAW build needs it first. build.sh is incremental and leaves the archive alone
+# when nothing changed, so DRAW relinks only when the library did. A bare
+# `qb64pe DRAW.BAS` needs `includes/QB64_GJ_LIB/UX/native/build.sh` run once first.
+UX_DIR := includes/QB64_GJ_LIB/UX
+ifeq ($(OS),Windows_NT)
+    UX_LIB := $(UX_DIR)/native/ux_link.a
+else
+    UX_LIB := $(UX_DIR)/native/libux_link.a
 endif
 
 # ---------- Logging env vars --------------------------------------------------
@@ -132,7 +147,7 @@ LOG_ENV_BASIC := QB64PE_LOG_HANDLERS=console,file \
                  QB64PE_LOG_FILE_PATH=$(LOGFILE)
 
 # ---------- Targets -----------------------------------------------------------
-.PHONY: help all dev dev-run run run-logged run-log-bas clean clean-log macos-app \
+.PHONY: help FORCE all dev dev-run run run-logged run-log-bas clean clean-log macos-app \
         export-log-vars export-log-vars-basic atlas \
         main v450 a740g main-run v450-run a740g-run
 .DEFAULT_GOAL := all
@@ -162,7 +177,15 @@ dev: $(OUT)  #: Fast dev build — skip C++ -O (~2x faster); NOT for release
 dev-run: dev  #: Fast dev build, then run
 	./$(OUT) $(ARGS)
 
-$(OUT): $(SOURCES)
+# build.sh wants the qb64pe folder (Windows: its MinGW g++ / ar)
+$(UX_LIB): FORCE
+	@QB64PE="$(patsubst %/,%,$(dir $(QB64PE)))" ./$(UX_DIR)/native/build.sh | tee -a $(MAKE_LOG)
+	@# The library knows nothing of DRAW (GUI SDK decision 21).
+	@./DEV/ux-purity-check.sh
+
+FORCE:
+
+$(OUT): $(SOURCES) $(UX_LIB)
 	$(RM) $(OUT)
 	@mkdir -p $(dir $(MAKE_LOG))
 	@printf '\n=== %s  %s %s %s -o %s ===\n' "$$(date '+%Y-%m-%d %H:%M:%S')" "$(QB64PE)" "$(QB64FLAGS)" "$(SRC)" "$(OUT)" | tee -a $(MAKE_LOG)

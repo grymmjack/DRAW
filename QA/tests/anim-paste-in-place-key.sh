@@ -19,6 +19,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Paste in Place: Ctrl+Alt+V, and Ctrl+Shift+V keeps the copy's origin ==="
 
 PK_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"

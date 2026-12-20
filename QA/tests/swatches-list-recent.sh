@@ -72,7 +72,7 @@ sw_expect "a right-click: BG" "$SW_BG" 14
 sw_expect "... (the BG is not a recent FG)" "$(sw_rec_hexes | cut -d' ' -f1)" "3C0000"
 screenshot "swatches-recent"
 REC=$(sw_rec_hexes | cut -d' ' -f1-3)
-wait_for 2.0 "the recent colors saved"
+wait_real 2.0 "the recent colors saved (DRAW writes them 1.5 s after the last change)"
 grep -q "^SWATCHES_RECENT_COLORS=${REC// /,}" "$QA_CFG" && pass "SWATCHES_RECENT_COLORS saved" || fail "SWATCHES_RECENT_COLORS = $(grep '^SWATCHES_RECENT_COLORS' "$QA_CFG")"
 grep -q '^SWATCHES_RECENT=TRUE' "$QA_CFG" && pass "SWATCHES_RECENT=TRUE saved" || fail "SWATCHES_RECENT not saved"
 sw_relaunch_saved

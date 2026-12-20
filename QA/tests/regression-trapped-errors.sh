@@ -18,7 +18,7 @@
 
 info "=== Trapped Runtime Errors Regression ==="
 
-CRASH_DIR="$HOME/Desktop/DRAW-log/DRAW-crash-logs"
+CRASH_DIR="$(adapter_crashlog_dir)"   # this run's own (the harness sets DRAW_CRASH_DIR)
 mkdir -p "$CRASH_DIR"
 BEFORE_N=$(ls -1 "$CRASH_DIR" 2>/dev/null | wc -l)
 BEFORE_BYTES=$(cat "$CRASH_DIR"/*.log 2>/dev/null | wc -c)

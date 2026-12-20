@@ -132,6 +132,13 @@ check "speed measured", (ABS(PSPD.speed - 500) < 1), TRUE
 PSPD_end
 check "stroke average kept", (ABS(PSPD.avgSpeed - 500) < 1), TRUE
 check "stroke top kept", (ABS(PSPD.topSpeed - 500) < 1), TRUE
+' a frame the pointer sent no event in is not a stop; 50 ms without one is
+PSPD_begin 0, 0, 0
+g = PSPD_step!(20, 0, 0.03): g = PSPD_step!(20, 0, 0.046)
+check "an empty frame keeps the speed", (PSPD.speed > 600), TRUE
+g = PSPD_step!(20, 0, 0.1)
+check "a real stop is speed 0", (PSPD.speed = 0), TRUE
+PSPD_end
 PSPD.slowGain = 1: PSPD.fastGain = 1
 check "unit gains are off", PSPD_on%, FALSE
 

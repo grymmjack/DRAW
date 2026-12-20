@@ -17,6 +17,7 @@
 # Dump: BROWSERS ... scroll count view | BROWSERSC maxScroll contentW contentH cellW cellH loaded lastLoaded
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE BROWSER_VISIBLE=1 DOCK_CUSTOM=1 DOCK_LEFT_1=WIDTH:312;browser DOCK_RIGHT_1=AUTO;toolbox|layers BROWSER_SCALE=2 BROWSER_DEFAULT_VIEW_MODE=2 BROWSER_DEFAULT_ZOOM_LEVEL=2 BROWSER_DEFAULT_PREVIEW_OPEN=-1 BROWSER_PLACES_MIN_W=175 BROWSER_PREVIEW_MIN_W=200
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Browser: a docked Browser scrolls a long thumbnail list ==="
 

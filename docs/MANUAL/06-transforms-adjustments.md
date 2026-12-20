@@ -143,6 +143,14 @@ Animal Fur, Texture Noise, Stone Wall, Reptile Skin, Diamond Plate, Lightning.**
 > Gradient Map, Duotone, Drop/Perspective Shadow) read the current **FG / BG**
 > colours.
 
+### CODE EFFECT... (effects you write)
+
+At the bottom of the menu, **CODE EFFECT...** runs an *effect program*: a small QB64-PE
+program that gets the layer (or the selection's box of it) and hands back a changed
+picture. Its dialog lists the shipped effects (BLUR, DITHER, HALFTONE, POSTERIZE) and
+your own, previews the picked one live, keeps presets, and applies as one undo step;
+**REDO LAST EFFECT** (`Ctrl+F`) repeats it. Writing your own: [Chapter 23 — Effects](23-code-layers.md#effects-programs-that-change-a-picture).
+
 ---
 
 ➡️ Next: [Chapter 7 — Text System](07-text.md)

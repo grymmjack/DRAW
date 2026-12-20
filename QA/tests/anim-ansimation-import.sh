@@ -26,6 +26,7 @@
 # QA-TIMEOUT: 200
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 ANSIMATION_FORMAT=ANS ANSIMATION_BAUD=28800 ANSIMATION_HIDE_CURSOR=FALSE ANSIMATION_LOOP=TRUE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== IMPORT ANSIMATION: an animated .ans as TEXTMODE frames ==="

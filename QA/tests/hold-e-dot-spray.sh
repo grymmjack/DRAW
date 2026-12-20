@@ -12,6 +12,7 @@
 # Fixture: a 320x200 PNG, solid red; any gray in a snap is the transparency
 # checkerboard showing through an erased pixel.
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Hold E: Dot and Spray erase in their own way ==="
 HE_DIR="$(mktemp -d /tmp/draw-qa-holde-XXXXXX)"
 magick -size 320x200 xc:'#c00000' "PNG32:$HE_DIR/red.png"

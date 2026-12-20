@@ -1,0 +1,242 @@
+$INCLUDEONCE
+' =============================================================================
+' SETTINGS-UX.BM - a Settings tab drawn from markup (see SETTINGS-UX.BI).
+'
+' SETUX_page% draws ASSETS/UI/settings-<page>.html in the tab's content area:
+' the mouse in the content's px, the form sized to the content width and to its
+' own height (the tab scrolls as the others do), a change written straight back
+' to SETTINGS_CFG. SETUX_get$ / SETUX_put are the binding: one CASE per key a
+' page may name; an input with any other name is the page's own.
+' =============================================================================
+
+FUNCTION SETUX_dir$ ()
+    SETUX_dir$ = _STARTDIR$ + PATHS_sep$ + "ASSETS" + PATHS_sep$ + "UI" + PATHS_sep$
+END FUNCTION
+
+''
+' Free the form (Settings opens / closes: the next draw loads it again with the
+' config as it is then).
+SUB SETUX_close ()
+    DIM keep AS LONG
+    IF SETUX.frm > 0 THEN
+        keep = UX_CUR
+        UX_use SETUX.frm: UX_free
+        IF keep > 0 _ANDALSO keep <> SETUX.frm THEN UX_use keep
+    END IF
+    SETUX.frm = 0: SETUX.page = "": SETUX.failed = "": SETUX.names = "": SETUX.sig = "": SETUX.h = 0
+END SUB
+
+''
+' A colour as the form writes it: #RRGGBB.
+FUNCTION SETUX_hex$ (c AS _UNSIGNED LONG)
+    SETUX_hex$ = "#" + RIGHT$("000000" + HEX$(c AND &HFFFFFF~&), 6)
+END FUNCTION
+
+''
+' Config key k$'s value as the form holds it (found = FALSE: not a config key).
+FUNCTION SETUX_get$ (k$, found AS INTEGER)
+    DIM L AS INTEGER, c AS _UNSIGNED LONG
+    found = TRUE
+    SELECT CASE UCASE$(k$)
+        CASE "XSHEET_FIT_ALL": SETUX_get$ = _IIF(SETTINGS_CFG.XSHEET_FIT_ALL <> 0, "-1", "0")
+        CASE "XSHEET_CONTRAST": SETUX_get$ = _TRIM$(STR$(SETTINGS_CFG.XSHEET_CONTRAST))
+        CASE "XSHEET_LANE_THUMBS": SETUX_get$ = _TRIM$(STR$(SETTINGS_CFG.XSHEET_LANE_THUMBS))
+        CASE "ANIM_WIDGET_OPACITY": SETUX_get$ = _TRIM$(STR$(SETTINGS_CFG.ANIM_WIDGET_OPACITY))
+        CASE "ANIM_LANE_THICKNESS": SETUX_get$ = _TRIM$(STR$(SETTINGS_CFG.ANIM_LANE_THICKNESS))
+        CASE "LANE1", "LANE2", "LANE3", "LANE4", "LANE5", "LANE6", "LANE7", "LANE8", "LANE9", "LANE10", "LANE11"
+            L = VAL(MID$(k$, 5)) ' (ANIM_LANE_COLORS' L-th; none = the theme's lane colour, as the X-sheet draws it)
+            c = ANIM_XL_colours_get~&(SETTINGS_CFG.ANIM_LANE_COLORS, L)
+            IF c = 0 THEN c = THEME.ANIM_LANE_color~&
+            SETUX_get$ = SETUX_hex$(c)
+        CASE ELSE: found = FALSE
+    END SELECT
+END FUNCTION
+
+''
+' The form's value v$ into config key k$ (clamped as the BASIC tab clamped it).
+SUB SETUX_put (k$, v$)
+    DIM n AS LONG
+    n = VAL(v$)
+    SELECT CASE UCASE$(k$)
+        CASE "XSHEET_FIT_ALL": SETTINGS_CFG.XSHEET_FIT_ALL = _IIF(n <> 0, TRUE, FALSE)
+        CASE "XSHEET_CONTRAST": SETTINGS_CFG.XSHEET_CONTRAST = _MAX(-80, _MIN(100, n))
+        CASE "XSHEET_LANE_THUMBS": SETTINGS_CFG.XSHEET_LANE_THUMBS = _MAX(0, _MIN(2, n)): GUI_NEEDS_REDRAW% = TRUE
+        CASE "ANIM_WIDGET_OPACITY": SETTINGS_CFG.ANIM_WIDGET_OPACITY = _MAX(10, _MIN(100, n))
+        CASE "ANIM_LANE_THICKNESS": SETTINGS_CFG.ANIM_LANE_THICKNESS = _MAX(1, _MIN(4, n))
+        CASE "LANE1", "LANE2", "LANE3", "LANE4", "LANE5", "LANE6", "LANE7", "LANE8", "LANE9", "LANE10", "LANE11"
+            IF LEFT$(v$, 1) = "#" _ANDALSO LEN(v$) = 7 THEN
+                SETTINGS_CFG.ANIM_LANE_COLORS = ANIM_XL_colours_put$(SETTINGS_CFG.ANIM_LANE_COLORS, VAL(MID$(k$, 5)), _RGB32(VAL("&H" + MID$(v$, 2, 2)), VAL("&H" + MID$(v$, 4, 2)), VAL("&H" + MID$(v$, 6, 2))))
+            END IF
+    END SELECT
+END SUB
+
+''
+' A button on the page (its id / name b$).
+SUB SETUX_button (b$)
+    SELECT CASE UCASE$(b$)
+        CASE "LANE_DEFAULTS"
+            IF SETTINGS_CFG.ANIM_LANE_COLORS <> ANIM_LANE_COLORS_DEFAULT THEN SETTINGS_CFG.ANIM_LANE_COLORS = ANIM_LANE_COLORS_DEFAULT: SETTINGS.pendingChanges = TRUE
+    END SELECT
+END SUB
+
+''
+' The bound keys' values now, one string (a change made elsewhere - a button,
+' another tab's reset - shows as a difference: the form is pulled again).
+FUNCTION SETUX_sig$ ()
+    DIM p AS LONG, e AS LONG, k AS STRING, s AS STRING, found AS INTEGER
+    p = 1
+    DO
+        e = INSTR(p, SETUX.names, CHR$(10)): IF e = 0 THEN EXIT DO
+        k = MID$(SETUX.names, p, e - p): p = e + 1
+        s = s + SETUX_get$(k, found) + CHR$(10)
+    LOOP
+    SETUX_sig$ = s
+END FUNCTION
+
+''
+' The config into the form (the current form is SETUX.frm).
+SUB SETUX_pull ()
+    DIM p AS LONG, e AS LONG, k AS STRING, found AS INTEGER, v AS STRING
+    p = 1
+    DO
+        e = INSTR(p, SETUX.names, CHR$(10)): IF e = 0 THEN EXIT DO
+        k = MID$(SETUX.names, p, e - p): p = e + 1
+        v = SETUX_get$(k, found)
+        IF UX_get$(k) <> v THEN UX_set k, v ' (exact: #ff0000 shows as the config writes it)
+    LOOP
+    DO WHILE LEN(UX_changed$): LOOP ' (its own echo: nothing for the config)
+    SETUX.sig = SETUX_sig$
+END SUB
+
+''
+' The form into the config: each bound value that differs (the current form is SETUX.frm).
+SUB SETUX_push ()
+    DIM p AS LONG, e AS LONG, k AS STRING, found AS INTEGER, v AS STRING
+    p = 1
+    DO
+        e = INSTR(p, SETUX.names, CHR$(10)): IF e = 0 THEN EXIT DO
+        k = MID$(SETUX.names, p, e - p): p = e + 1
+        v = UX_get$(k)
+        IF UCASE$(v) <> UCASE$(SETUX_get$(k, found)) THEN SETUX_put k, v: SETTINGS.pendingChanges = TRUE
+    LOOP
+    SETUX.sig = SETUX_sig$
+END SUB
+
+''
+' Load the page; TRUE = it is SETUX.frm.
+FUNCTION SETUX_load% (page$)
+    DIM oldDest AS LONG, f AS LONG, keep AS LONG, vals AS STRING, p AS LONG, e AS LONG, k AS STRING, found AS INTEGER, q AS LONG, v AS STRING
+    IF SETUX.frm > 0 _ANDALSO SETUX.page = page$ THEN SETUX_load% = TRUE: EXIT FUNCTION
+    IF SETUX.failed = page$ THEN EXIT FUNCTION
+    IF SETUX.frm > 0 THEN SETUX_close
+    oldDest = _DEST
+    _DEST 0
+    f = UX_load%(SETUX_dir$ + "settings-" + LCASE$(page$) + ".html")
+    _DEST oldDest
+    IF f <= 0 THEN
+        _LOGWARN "SETTINGS: the " + UCASE$(page$) + " page (ASSETS/UI) did not load - its BASIC tab instead: " + UX_LAST_ERROR
+        SETUX.failed = page$
+        EXIT FUNCTION
+    END IF
+    keep = UX_CUR
+    SETUX.frm = f: SETUX.page = page$: SETUX.h = 0: SETUX.names = ""
+    UX_use f
+    UX_value_keys TRUE
+    vals = UX_values$: p = 1
+    DO
+        e = INSTR(p, vals, CHR$(10)): IF e = 0 THEN EXIT DO
+        q = INSTR(p, vals, "="): IF q = 0 _ORELSE q > e THEN q = e
+        k = MID$(vals, p, q - p): p = e + 1
+        v = SETUX_get$(k, found)
+        IF found THEN SETUX.names = SETUX.names + k + CHR$(10)
+    LOOP
+    SETUX_pull
+    IF keep > 0 THEN UX_use keep
+    SETUX_load% = TRUE
+END FUNCTION
+
+''
+' Draw page$ in the tab's content (ctx's mouse in the content's px, _DEST its
+' buffer): TRUE = drawn, contentH its height; FALSE = no page (the caller draws
+' the BASIC tab).
+FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, contentH AS INTEGER, page$)
+    DIM keep AS LONG, b AS INTEGER, over AS INTEGER, mx AS INTEGER, my AS INTEGER, ph AS LONG, oldDest AS LONG, ev AS STRING
+    IF SETUX_load%(page$) = 0 THEN EXIT FUNCTION
+    SETUX.tab = SETTINGS.activeTab
+    keep = UX_CUR
+    UX_use SETUX.frm
+    IF SETUX_sig$ <> SETUX.sig THEN SETUX_pull ' (changed by something else)
+
+    ' -- the mouse: over the content, or a press that began on the form (a slider dragged out) --
+    mx = ctx.mx - cx: my = ctx.my - cy
+    over = (ctx.mx >= 0 _ANDALSO ctx.my >= 0 _ANDALSO ctx.mx < SETTINGS.contentW _ANDALSO ctx.my < SETTINGS.viewportH)
+    IF ctx.mb1raw _ANDALSO ctx.inputArmed THEN b = 1
+    IF over _ORELSE b THEN UX_mouse mx, my, b ELSE UX_mouse -1, -1, 0
+    IF over _ANDALSO (mx <> SETUX.omx _ORELSE my <> SETUX.omy) THEN SETUX.moveT = TIMER(.001)
+    SETUX.omx = mx: SETUX.omy = my
+
+    ' -- laid out at the content's width and the form's own height --
+    IF SETUX.h < 40 THEN SETUX.h = 400
+    UX_size cw, SETUX.h
+    IF UX_draw% THEN SETTINGS.needsRedraw = TRUE
+    ph = UX_box&("form", 1) + UX_box&("form", 3) + 2
+    IF ph > 40 _ANDALSO ph <> SETUX.h THEN SETUX.h = ph: SETTINGS.needsRedraw = TRUE
+    UX_place cx, cy
+    IF UX_image& < -1 THEN _PUTIMAGE (cx, cy), UX_image&
+
+    ' -- its events: a change -> the config; a button --
+    oldDest = _DEST
+    DO WHILE UX_poll%
+        SELECT CASE UX_EVENT.kind
+            CASE UX_EV_CHANGE, UX_EV_INPUT: ev = "v"
+            CASE UX_EV_CLICK: SETUX_button UX_EVENT.target
+        END SELECT
+    LOOP
+    _DEST oldDest
+    IF LEN(UX_changed$) THEN ev = "v"
+    DO WHILE LEN(UX_changed$): LOOP
+    IF LEN(ev) THEN SETUX_push
+    IF SETUX_sig$ <> SETUX.sig THEN SETUX_pull: SETTINGS.needsRedraw = TRUE ' (a button set the config)
+
+    ' a tooltip waits for frames: keep them coming a moment after the mouse stops
+    IF over _ANDALSO ABS(TIMER(.001) - SETUX.moveT) < 1.2 THEN SETTINGS.needsRedraw = TRUE
+
+    SETUX_qa_boxes cx, cy
+    IF keep > 0 _ANDALSO keep <> SETUX.frm THEN UX_use keep
+    contentH = SETUX.h
+    SETUX_page% = TRUE
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): each bound input's box (id c_<KEY>) and each button's, as
+' SETTMB lines (SETTINGS_tm_box: the content's px, the dump adds its origin).
+SUB SETUX_qa_boxes (cx AS INTEGER, cy AS INTEGER)
+    DIM p AS LONG, e AS LONG, k AS STRING, s AS STRING
+    IF LEN(DOCK_DUMP_PATH) = 0 THEN EXIT SUB
+    SETTINGS_QA_TMB = ""
+    s = SETUX.names + "LANE_DEFAULTS" + CHR$(10): p = 1
+    DO
+        e = INSTR(p, s, CHR$(10)): IF e = 0 THEN EXIT DO
+        k = MID$(s, p, e - p): p = e + 1
+        IF k <> "LANE_DEFAULTS" THEN k = "c_" + k
+        IF UX_box&(k, 2) > 0 THEN SETTINGS_tm_box MID$(k, _IIF(LEFT$(k, 2) = "c_", 3, 1)), cx + UX_box&(k, 0), cy + UX_box&(k, 1), UX_box&(k, 2), UX_box&(k, 3)
+    LOOP
+END SUB
+
+''
+' A key for the page (Settings' keyboard, before its Enter / Esc): TRUE = taken.
+' Esc in a typing field leaves the field (a second Esc closes Settings).
+FUNCTION SETUX_key% (k AS LONG)
+    DIM keep AS LONG, typing AS INTEGER
+    IF SETUX.frm <= 0 _ORELSE SETTINGS.activeTab <> SETUX.tab THEN EXIT FUNCTION
+    keep = UX_CUR
+    UX_use SETUX.frm
+    typing = UX_typing%
+    IF typing _ANDALSO k = 27 THEN
+        UX_blur: SETUX_key% = TRUE
+    ELSEIF k <> 13 _ANDALSO k <> 27 THEN
+        SETUX_key% = UX_key%(k)
+    END IF
+    IF keep > 0 _ANDALSO keep <> SETUX.frm THEN UX_use keep
+    SETTINGS.needsRedraw = TRUE
+END FUNCTION

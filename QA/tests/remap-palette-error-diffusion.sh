@@ -11,6 +11,7 @@
 # A smooth gray ramp is remapped to the palette three times - OFF, FLOYD-
 # STEINBERG, FAN - and each result is compared.
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Remap to Palette: error-diffusion dithers ==="
 RM_DIR="$(mktemp -d /tmp/draw-qa-remap-XXXXXX)"
 magick -size 200x320 gradient:'#202020-#e8e8e8' -rotate -90 "PNG32:$RM_DIR/ramp.png"

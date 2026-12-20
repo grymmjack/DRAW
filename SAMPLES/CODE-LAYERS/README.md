@@ -24,17 +24,18 @@ and what to do when something goes wrong.
 5. [Writing a code layer program](#writing-a-code-layer-program)
 6. [Directives: the `'$DRAW:` lines](#directives-the-draw-lines)
 7. [What DRAW tells your program](#what-draw-tells-your-program)
-8. [The layer in DRAW](#the-layer-in-draw)
-9. [When a code layer redraws](#when-a-code-layer-redraws)
-10. [Saving, moving and sharing](#saving-moving-and-sharing)
-11. [Trust: code layers are programs](#trust-code-layers-are-programs)
-12. [Settings > CODE](#settings--code)
-13. [Editing the source](#editing-the-source)
-14. [The compile log](#the-compile-log)
-15. [From the command line](#from-the-command-line)
-16. [Troubleshooting](#troubleshooting)
-17. [Platform notes](#platform-notes)
-18. [What comes next: the Effects SDK](#what-comes-next-the-effects-sdk)
+8. [Inputs: the LAYER PROPERTIES panel](#inputs-the-layer-properties-panel)
+9. [The layer in DRAW](#the-layer-in-draw)
+10. [When a code layer redraws](#when-a-code-layer-redraws)
+11. [Saving, moving and sharing](#saving-moving-and-sharing)
+12. [Trust: code layers are programs](#trust-code-layers-are-programs)
+13. [Settings > CODE](#settings--code)
+14. [Editing the source](#editing-the-source)
+15. [The compile log](#the-compile-log)
+16. [From the command line](#from-the-command-line)
+17. [Troubleshooting](#troubleshooting)
+18. [Platform notes](#platform-notes)
+19. [Effects: programs that change a picture](#effects-programs-that-change-a-picture)
 
 ---
 
@@ -45,7 +46,9 @@ and what to do when something goes wrong.
 3. DRAW opens a new 320 x 200 picture with one code layer, **SUNSET**. Its code
    button (on the layer's row) turns while the program compiles and runs. A moment
    later the sunset is on the layer.
-4. Right-click the layer and choose **EDIT SOURCE**. The program opens in your editor.
+4. Under the Layers panel, **LAYER PROPERTIES** shows SUNSET's inputs. Drag **SUN
+   HEIGHT** and the sun moves; untick **SUN GAPS**, set **HILLS** to 1.
+5. Right-click the layer and choose **EDIT SOURCE**. The program opens in your editor.
    Change `SEED` near the top, save, and watch the hills change in DRAW.
 
 That's all there is to it. The program is ordinary QB64-PE: it draws on an image and
@@ -60,17 +63,42 @@ It becomes a code layer in the open picture.
 
 | File | What it draws | Redraws |
 |------|---------------|---------|
-| `PLASMA.draw.bas` | A classic sine plasma, in full colour. Its waves move with the clock, so each run is a little different. Add `'$DRAW:REFRESH EVERY 2` to watch it flow. | when saved |
+| `PLASMA.draw.bas` | A classic sine plasma, in full colour. Its waves move with the clock, so each run is a little different. Add `'$DRAW:REFRESH EVERY 2` to watch it flow. **Inputs**: SPEED, WAVE SIZE, BANDS and COLORS (rainbow, fire, ice, mono). | when saved |
 | `STARFIELD.draw.bas` | Twinkling stars on a **transparent** layer. Put it over your own sky. Click the code button to re-twinkle. | when saved |
 | `MANDELBROT.draw.bas` | The Mandelbrot set, smoothly coloured. Change `CX#`, `CY#` and `ZOOM#`, save, and it draws the new view. Opens at 480 x 320. | when saved |
 | `MAZE.draw.bas` | A new maze on every run. Its corridors are DRAW's **grid cells**: set the grid size first (it reads `DRAW_DO_GRD_W` / `DRAW_DO_GRD_H`). White walls, transparent floor. | `MANUAL`: click the button |
-| `SUNSET.draw.bas` | A gold-to-violet sky, a banded retro sun and three ranges of hills. Change `SEED` for other hills. Opens at 320 x 200. | when saved |
+| `SUNSET.draw.bas` | A gold-to-violet sky, a banded retro sun and three ranges of hills. Change `SEED` for other hills. **Inputs**: SUN HEIGHT, SUN SIZE, SUN GAPS and HILLS. Opens at 320 x 200. | when saved |
+| `RINGS.draw.bas` | Rings out from the middle: round, square or diamond, with a twist, a see-through gap and four palettes. Its form is **its own HTML file**, `RINGS.html` + `RINGS.css` beside it (see [A form of your own](#a-form-of-your-own)). It uses `DRAW-LAYER.BM`, a copy of which sits beside it. | when saved |
+| `KALEIDO.draw.bas` | A kaleidoscope: random shapes thrown into one wedge, then turned and mirrored around the middle. Its form (`KALEIDO.html` + `.css`): **tabs**, a segmented row, a seed with a NEW SEED button, a switch. | when saved |
+| `LIFE.draw.bas` | Conway's Game of Life and its cousins, run some generations from a random start, drawn as cells (coloured by age or neighbours). Its form: a dropdown of **grouped rules**, a number box with buttons, a radio group, a RESEED button. | when saved |
+| `CITY.draw.bas` | A skyline: hazy far towers, lit windows, antennas, a billboard with **your own words**, a sky for the time of day, a river. Its form: **radio buttons** in fieldsets, a text field, a slider shown only when lights are on. | when saved |
+| `BANNER.draw.bas` | Big pixel lettering in QB64's 8x16 / 8x8 font: outline, shadow, wave, slant and fills (gradient, stripes, rainbow, chrome, LED). Its form: a **multi-line text box**, tabs, grouped fills, colour fields, toggle buttons. | when saved |
+| `ISLAND.draw.bas` | A map of an island from above: noise hills, beaches, a climate's colours, hill shading and contour lines. Its form: a seed + NEW ISLAND, a **grouped climate list**, a tide **progress bar**, sections, a RESET button. | when saved |
+| `SPIRO.draw.bas` | A spirograph (hypo- or epitrochoid) with a glow, dots, an even-odd fill and a gradient ink. Its form: gear sliders, **toggle buttons**, **colour fields**, a switch that greys INK2 (`enable-if`). | when saved |
+| `TILES.draw.bas` | Truchet tiles: arcs, mazes, bars, triangles, pies, dots, with a bias, two inks and a grid. Its form: the patterns are **pictures** (`<img>`, `TILES-IMAGES/`), a SHUFFLE button, grouped palettes. | when saved |
+| `WEAVE.draw.bas` | Woven cloth: warp and weft stripes in plain, twill, basket or satin - a tartan in a few stripes - rotated, shaded, fuzzy. Its form: WARP / WEFT / WEAVE **tabs**, colour fields, a segmented weave, a progress bar. | when saved |
+| `GRID.draw.bas` | A grid of any kind: square, graph paper, dots, brick, log paper, isometric (true or pixel 2:1), triangle, hex, polar, and a synthwave **perspective** floor (with a ceiling for a tunnel). Key SHIFT Y over the frames and the floor rolls. Its form: a **grouped KIND list**, controls that show only for their kind (`show-if`), colour fields. | when saved |
+| `VAPORWAVE.draw.bas` | A 1980s synthwave scene: a sunset or night sky with stars, a sun cut by bands, wireframe or solid mountains, palms, a glowing grid floor (grid, rays, rows or dots), **chrome lettering** and scanlines. Key SCROLL from 0 to the CELL size and the floor rolls. Its form: SKY / LAND / FLOOR / FX **tabs**, dropdowns, colour fields, a text field. | when saved |
+| `MOIRE.draw.bas` | Two sets of rings, stripes or squares laid over each other: a moire where they cross. It also **runs on its own with its form** (set `$LET STANDALONE = 1` at its top): build it and run it with no arguments, and a window shows the picture beside the same form (see [On its own, with its form](#on-its-own-with-its-form)). **Inputs**: SHAPE, SPACING, SPREAD, TURN, INK, PAPER, SOFT EDGES. Opens at 320 x 200. | when saved |
+| `GAMUT.draw.bas` | An arcade game's **title screen**: a big title (11 fonts, 5 styles, a wave, glow), a synthwave grid or stars or your own picture, an emblem, a high score table with you in it, lives, PRESS [KEY] TO START, marching invaders, a coin-op corner, credits, scanlines and curved glass. Its form (`GAMUT.html` + `.css`) uses **every control there is** - the comment at its top says where each one is: tabs, a tree, two tables, a menu and a right-click menu, a picture browser, lists of one and of many, a key field, file / folder / save fields, a meter, an accordion and the rest. Animated over frames, it moves. It also runs on its own with its form (`$LET STANDALONE = 1`). Opens at 480 x 360. | when saved |
 | `CLOCK.draw.bas` | An analog clock showing the time now, on a transparent layer. | `EVERY 5` seconds |
 | `DRAW-VARS.draw.bas` | Prints every value DRAW gives a program (canvas size, grid, colours, layer state...). Run it to see what your own programs can read. Opens at 640 x 400. | when saved |
 
 "When saved" is the default (`AUTO`): the layer redraws when you save the
 `.draw.bas` file. You can change that in Settings > CODE or with a
 [`'$DRAW:REFRESH`](#directives-the-draw-lines) line in the file.
+
+### More samples, in folders
+
+| Folder | What is in it |
+|--------|---------------|
+| `TUTORIAL/` | **A code layer from scratch**, in six steps: a star drawn by a plain program (`STEP1`), then given inputs (`STEP2`), a form of its own (`STEP3`), CSS (`STEP4`), tabs, show-if and a palette list (`STEP5`) and motion over frames (`STEP6`). [Code layer forms](FORMS.md) walks through each step. |
+| `LEARN/` | Eleven short lessons, numbered: hello, inputs, layout, an HTML form, see-through pixels, fast pixels, text, pictures, random seeds, frames and errors. Each one is small enough to read in a minute. |
+| `DEBUG/` | Tools for while you work: rulers, a grid and guides (`DEBUG-RULER`); test cards for colour and alpha (`DEBUG-COLORS`); which frame is this and when was it drawn (`DEBUG-FRAMES`); every `DRAW_<NAME>` a run was given, on the layer (`DEBUG-VARS`). |
+| `UI/` | Fourteen pieces of user interface drawn by code, for mock-ups and game screens: a badge, button, checkbox, dialog, menu, panel, progress bar, scrollbar, slider, tabs, text field, toolbar, tooltip and window, each with its own form and presets. `UI/README.md` lists them. |
+
+Every sample with a form comes with **factory presets**: pick one from the presets
+bar on top of its form (see [Kept with the picture](#kept-with-the-picture)).
 
 ---
 
@@ -96,6 +124,7 @@ There are four ways in.
 | **Layer > NEW CODE LAYER...** | A file picker for `.draw.bas` files. Pick one, or **type a new name**: DRAW writes a starter program there from its template, adds the layer, and opens the new file in your editor. |
 | **Drag** a `.draw.bas` file onto the canvas (or the layer panel) | A code layer in the open picture, at its canvas size. |
 | **File > Import Image** a `.draw.bas` file | The same: a code layer in the open picture. |
+| The **Browser** panel (View > Panels > BROWSER) | It lists `.draw.bas` files (under ALL SUPPORTED, or alone under CODE LAYERS). Double-click one: a **new picture** with it, as File > Open. Drag one onto the layer panel: a code layer in the open picture; onto the canvas: a new picture. |
 | **File > Open** (`Ctrl+O`, or **OPEN...** `Alt+O`) a `.draw.bas` file, or name one on DRAW's command line | A **new picture** with the code layer on it. Its size comes from the file's `'$DRAW:SIZE` line, else from your NEW IMAGE default size. Opening one is not an undo step: the picture starts with a clean history. |
 
 The file name must end in `.draw.bas` (any case: `.DRAW.BAS` works too).
@@ -186,8 +215,10 @@ to test it: it writes `OUTPUT.PNG` beside itself.
 - **Watch names.** QB64-PE reserves many words. `DIM OUTPUT AS STRING` fails with
   `Name already in use` (`OUTPUT` is a keyword), which is why the template uses
   `OUTPUT$`. The same goes for `pos`, `color`, `screen`, `width`, `timer` and friends.
-- **Where it runs.** The program's current folder is the folder the `.draw.bas` file
-  is in, so it can load its own images, fonts or data files with a relative path.
+- **Where it runs.** DRAW starts the program in the folder the `.draw.bas` file is in,
+  but a QB64-PE program moves to its own `.exe`'s folder (DRAW's cache) as it starts.
+  `_STARTDIR$` is the folder it was started in: load your own images, fonts or data
+  files with `_STARTDIR$ + "/sprite.png"`, not a bare relative path.
 
 ### Using `DRAW-LAYER.BI`
 
@@ -283,15 +314,19 @@ Settings > CODE > **VARS** shows the same list inside DRAW. The prefixes:
 
 | Name | Meaning | Type |
 |------|---------|------|
-| `OUTPUT` | The PNG to write (RGBA, canvas size) | STRING |
+| `OUTPUT` | The PNG to write (RGBA, `DO_CW` x `DO_CH`) | STRING |
+| `INPUT` | An effect's picture to work on (PNG, `DO_CW` x `DO_CH`; see [Effects](#effects-programs-that-change-a-picture)) | STRING |
+| `PREVIEW` | 1 = an effect's preview run (`INPUT` may be a crop) | 0 / 1 |
+| `FRAME` | The frame being drawn (0 = the whole canvas at once; see [Keyframes](#keyframes-values-that-change-over-the-frames)) | INTEGER |
+| `FRAMES` | Frames in the document (1 = none) | INTEGER |
 | `S_FQPN` | The `.draw.bas` file, full path | STRING |
 | `S_PN` | The folder it is in | STRING |
 | `S_FN` | Its file name | STRING |
 | `D_FQPN` | DRAW's program, full path | STRING |
 | `D_PN` | DRAW's folder | STRING |
 | `D_FN` | DRAW's program file name | STRING |
-| `DO_CW` | Canvas width | LONG |
-| `DO_CH` | Canvas height | LONG |
+| `DO_CW` | Canvas width (a frame's width when it draws frame by frame) | LONG |
+| `DO_CH` | Canvas height (a frame's height when it draws frame by frame) | LONG |
 | `DO_LGN` | Name of the group the layer is in (empty = none) | STRING |
 | `DO_NUMLAY` | Number of layers | INTEGER |
 | `DO_C_G` | Grid colour | RGBA `~&` |
@@ -300,6 +335,8 @@ Settings > CODE > **VARS** shows the same list inside DRAW. The prefixes:
 | `DO_C_T1` | Transparency checker colour 1 | RGBA `~&` |
 | `DO_C_T2` | Transparency checker colour 2 | RGBA `~&` |
 | `DO_C_APR` | Apron / border colour | RGBA `~&` |
+| `DO_FG` | The foreground (paint) colour | RGBA `~&` |
+| `DO_BG` | The background colour | RGBA `~&` |
 | `DO_HAS_TM` | The document has a TEXTMODE layer | 0 / 1 |
 | `DO_HAS_RI` | A reference image is showing | 0 / 1 |
 | `DO_ZOOM` | Canvas zoom | SINGLE |
@@ -335,6 +372,217 @@ Colours are 32-bit RGBA numbers, the same as `_RGBA32` makes: store them in an
 Run `DRAW-VARS.draw.bas` to see the real values for your document.
 
 ---
+
+## Inputs: the LAYER PROPERTIES panel
+
+A program can ask for its own settings. Each `'$UX:INPUT` line in the file becomes a
+control in the **LAYER PROPERTIES** panel, which sits under the Layers panel while a
+code layer is the current layer (**View > Panels > LAYER PROPERTIES** turns it off and
+on). Move a slider, tick a box or pick a choice and the layer redraws with the new
+value. Nothing is compiled again: the program DRAW already built just runs with the new
+values. While a run is going, only the newest values wait for the next one.
+
+```vb
+'$DRAW:LAYER
+'$UX:INPUT SPEED RANGE 0 4 1 0.1 "SPEED"
+'$UX:INPUT COLORS SELECT RAINBOW|FIRE|ICE|MONO RAINBOW "COLORS"
+'$UX:INPUT SECTION "SUN"
+'$UX:INPUT GAPS CHECK TRUE "SUN GAPS"
+```
+
+Each line is `'$UX:INPUT NAME TYPE arguments "LABEL"`. The label is optional (the name
+is shown without one). `'$UX:INPUT SECTION "TITLE"` starts a heading that folds the
+inputs after it.
+
+| Type | Arguments | The value your program gets |
+|------|-----------|-----------------------------|
+| `RANGE` | `min max [default [step]]` | a slider, with its number beside it |
+| `NUMBER` | `min max [default [step]]` | a number box |
+| `CHECK`, `SWITCH` | `[TRUE \| FALSE]` | `-1` when on, `0` when off |
+| `SELECT` | `a\|b\|c [default]` | the choice, as text (a dropdown) |
+| `RADIO` | `a\|b\|c [default]` | the choice, as text (buttons) |
+| `COLOR` | `[#RRGGBB]` | `#RRGGBB` |
+| `TEXT` | `["default text"]` | the text |
+| `FILE`, `FOLDER` | `[filter]` | a path |
+
+A choice may contain spaces: `SELECT FG/BG|TWO COLOURS|GRAY TWO COLOURS "LOOK"` makes three
+choices with TWO COLOURS picked. The default is read as the words after the last choice that
+name a choice (else the last word). Quoting also works: `SELECT "A|B C" "B C" "LABEL"`.
+
+The controls work like DRAW's own:
+
+| Do | On | It |
+|----|----|----|
+| Mouse wheel | a slider, a number box, or the number beside a slider | one step up or down (`Shift` + wheel: ten steps) |
+| Mouse wheel | a dropdown | the choice above or below |
+| Middle-click | a slider, a number box, a dropdown | back to the form's own value (the default in its `'$UX:INPUT` line) |
+| Double-click | a slider | the same |
+| Double-click | the number beside a slider | type a value (it snaps to the slider's steps and stays inside its range) |
+
+Each is one undo step.
+
+### Reading the values
+
+Each value is an environment variable named `DRAW_<NAME>` while your program runs (and
+`@NAME@` works in the Settings > CODE command lines, like DRAW's own values). Keep a
+default for when it is not set, so the program still runs on its own:
+
+```vb
+speed = 1: IF LEN(ENVIRON$("DRAW_SPEED")) THEN speed = VAL(ENVIRON$("DRAW_SPEED"))
+pal$ = ENVIRON$("DRAW_COLORS"): IF pal$ = "" THEN pal$ = "RAINBOW"
+```
+
+`ASSETS/CODE/DRAW-LAYER.BM` does that for you. Copy it beside your `.draw.bas` and
+include it at the end of the program, after `SYSTEM 0`:
+
+```vb
+speed = DRAW_NUM#("SPEED", 1)
+pal$ = DRAW_IN$("COLORS", "RAINBOW")
+...
+SYSTEM 0
+'$INCLUDE:'DRAW-LAYER.BM'
+```
+
+An input may not use the name of one of DRAW's own values (`DO_CW`, `DL_NAME` ... see
+[Every value](#every-value)): the panel leaves it out and says so under the form.
+
+### Kept with the picture
+
+- The values are saved in the `.draw` file, per layer. Open it again and the layer
+  has the values you left it with.
+- **Undo**: each change is one undo step: a whole slider drag, or a text box from the
+  first key until you click away. `Ctrl+Z` puts the old value back and the layer
+  redraws.
+- **Presets**: the bar on top of every form. The dropdown lists the program's presets
+  and names the one the values are now (`(NONE)` when they match none): pick one,
+  or turn the mouse wheel over it, to use it. **SAVE** keeps the values under a name,
+  **REN** renames the preset shown, **DEL** deletes it (the values stay). A preset named
+  **DEFAULT** gives a new layer of that program its first values. Right-click the panel
+  for the same, plus **RESET TO THE FORM'S VALUES** (the defaults in the file) and
+  **OPEN PRESETS FOLDER**. Presets are `NAME=value` text files (`.uxp`) in DRAW's data
+  folder, under `CODE-LAYERS/PRESETS/<program name>/`; presets work on any layer of the
+  same program.
+- **Factory presets**: the samples come with presets of their own (4 to 9 each), shipped in
+  `ASSETS/PRESETS/CODE-LAYERS/<form id>/`. The first time a form's presets are listed DRAW
+  copies them into your presets folder, once per name: rename or delete one and it stays
+  that way; presets a later DRAW adds still arrive. To ship presets with your own program,
+  put `.uxp` files in `ASSETS/PRESETS/CODE-LAYERS/<its form id>/` (the form id is the
+  `<form id>` of its HTML, else the program's name in capitals).
+- **RANDOM**: the bar's second row. **GO** moves every value toward a random one by
+  the **AMOUNT** (100% = anything, 20% = a nudge): sliders and number boxes stay within
+  their min / max on their steps, dropdowns, radio buttons and checkboxes change with
+  that chance, colours mix toward a random colour. Text is left alone, and so is a
+  control greyed out, or one marked `random="off"` (in your own HTML: on the control or
+  on a row around it - a SEED you want to keep, say). One undo step: `Ctrl+Z` takes it
+  back. DRAW remembers the AMOUNT (`LAYER_PROPS_RANDOM` in DRAW.cfg).
+
+### Keyframes: values that change over the frames
+
+When the document has frames (ANIM: a sprite sheet), the LAYER PROPERTIES panel
+shows a diamond left of each slider, number box, checkbox, dropdown and radio group -
+like After Effects'
+stopwatch:
+
+| Diamond | Means |
+|---------|-------|
+| dim outline | one value for every frame |
+| bright outline | the value changes over the frames; no key on this frame |
+| filled | a key on this frame |
+
+- **Click** a diamond: a key on the current frame with the value shown. Click a filled
+  one to take that key away (the last key gone: one value again, the one shown).
+- Once a value has a key, **changing it keys the frame you are on**: go to another
+  frame (`Num 5` / `Alt+.`), drag the slider, and that frame has a key. The form shows
+  each frame's values as you step through.
+- Between keys numbers go smoothly (linear; the X-sheet sets other eases), checkboxes,
+  dropdowns and radio groups hold until the next key (the X-sheet names the choice
+  over each span; right-click a frame there to pick one).
+- **The X-sheet**: the code layer's arrow opens a lane per keyed value - its curve and
+  its keys, the value on this frame beside the name. Drag a key (along = when, up /
+  down = the value), double-click to add one or type a value, right-click for eases,
+  Delete Key and Remove Lane. **+ LANE** lists the values that have no keys yet.
+- With keys the layer **draws once per frame**: DRAW runs the program for each frame
+  with that frame's values, `DRAW_FRAME` = 1, 2 ... (`DRAW_FRAMES` = how many) and
+  `DRAW_DO_CW` x `DRAW_DO_CH` = the frame's size, then puts each picture in its frame.
+  Draw `DO_CW` x `DO_CH` as always and the program needs nothing new. A layer without
+  keys draws once, the whole canvas, as before.
+- Keys are undoable and saved in the `.draw`.
+
+### A form of your own
+
+For more than a list of controls, write the form in HTML between `'$UX:FORM` and
+`'$UX:END FORM` (each line a comment), or put it in a file beside the program named
+like it, `SUNSET.html` (with `SUNSET.css` if you like). Any element with a `name` is
+an input, the same as an `'$UX:INPUT` line. Edit the form and the panel shows the
+new one straight away.
+
+`RINGS.draw.bas` is the example: open `RINGS.html` and `RINGS.css` beside it. A form of
+your own can do what `'$UX:INPUT` lines can't:
+
+| Write | It |
+|-------|----|
+| `<div role="segmented" name="SHAPE"><button value="CIRCLE">...` | buttons that pick one value |
+| `show-if="SHAPE <> 'CIRCLE'"` | shows the element only while the expression is TRUE |
+| `enable-if="PALETTE <> 'MONO'"` | greys it out unless the expression is TRUE |
+| `{RINGS} {SHAPE} RINGS` in text | works the expression out again whenever a value changes |
+| `<output>{RINGS}</output>` after a slider | the number beside it (the wheel, middle-click and double-click work on it too) |
+| `status="..."` | the hint DRAW's status bar shows while the mouse is over it |
+| `<details open><summary>COLOR</summary>` | a section that folds |
+| `var(--ux-accent)`, `var(--ux-field)` ... in the CSS | DRAW's theme colours, so the form follows the theme |
+
+Expressions are BASIC: `= <> AND OR NOT`, `'text'`, `IIF`, `LCASE`, `MIN`, `MAX` and
+friends. The file opens in a web browser too.
+
+**[Code layer forms](FORMS.md)** is the whole story: every control and attribute,
+expressions, buttons, styling with CSS, how each value reaches your program and how
+to read it there, and a tutorial that builds one form from nothing.
+
+---
+
+### Inspecting a form
+
+While you write a form, **Inspect Form** (the command palette, or right-click the LAYER
+PROPERTIES panel) opens the **UX INSPECTOR** on it. In the CODE EFFECT dialog, **F12**
+inspects the form under the pointer.
+
+- The form is on the left. The pointer outlines the element under it; a click picks it.
+- **ELEMENTS** lists every element (`tag#id.class[name=...]`), indented by nesting.
+- **STYLES** lists the picked element's CSS: `*` = its own (a rule for it, or set on it),
+  `-` = the default (with **DEFAULTS TOO**), the rest inherited. Its box is above.
+- Type a property and a value and press Enter (or **SET**) to try a style on the live form;
+  **CLEAR** takes it away. Nothing is saved: copy what works into your HTML or CSS.
+- Esc leaves a field; Esc again closes the inspector.
+
+### On its own, with its form
+
+A code layer runs in DRAW with its form in LAYER PROPERTIES. With `DRAW-LAYER-FORM.BI` /
+`.BM` (in `ASSETS/CODE`, copies beside `MOIRE.draw.bas`) the same program shows the same
+form **outside DRAW**: run it with no arguments and a window opens with the picture on the
+left and the form on the right; every change draws it again. ESC (or the window's close
+button) quits, CTRL+S saves the picture as `OUTPUT.PNG`. Run with an output file
+(`./MOIRE.draw out.png 640 400`) it draws once and opens nothing - what DRAW does.
+
+The form comes from the source beside the program (`MOIRE.draw` reads `MOIRE.draw.bas`; set
+`DRAW_FORM_SOURCE` to name another), its size from `'$DRAW:SIZE`. Each value reaches the
+program as `DRAW_<NAME>`, exactly as in DRAW, so `DRAW_IN$` / `DRAW_NUM#` need no change.
+
+`MOIRE` and `GAMUT` ship with this switched off - `$LET STANDALONE = 0` at their top - so
+they need no library and DRAW can run them anywhere (the UX library is in DRAW's source, not
+in a release of DRAW). Set it to `1`, and point the two library paths at your copy of
+`QB64_GJ_LIB`, to build them to run on their own.
+
+What the program needs (see `MOIRE.draw.bas`):
+
+| Line | Why |
+|------|-----|
+| `$CONSOLE` and `$SCREENHIDE` (not `$CONSOLE:ONLY`) | A window it can show. In DRAW it stays hidden - but DRAW then needs a display to run the layer (a plain `$CONSOLE:ONLY` layer does not) |
+| `'$INCLUDE:'.../QB64_GJ_LIB/UX/UX.BI'` + `'$INCLUDE:'DRAW-LAYER-FORM.BI'` at the top | The UX library (in DRAW's source, `includes/QB64_GJ_LIB/UX`; set the path to your copy) and the form's state |
+| `IF DRAW_FORM_standalone%(DO_CW&, DO_CH&) THEN ... DO: IF DRAW_FORM_frame%(img&) THEN MyDraw img&: LOOP UNTIL DRAW_FORM_done%` | Run by hand: the window; `DRAW_FORM_frame%` is TRUE when the values changed |
+| `$LET STANDALONE = 0` / `1` and `$IF STANDALONE = 1 THEN ... $END IF` around the library parts (optional) | One file for both: without the library DRAW still runs it |
+| `DRAW-LAYER.BM`, `DRAW-LAYER-FORM.BM`, then `UX.BM` + `UX-HOST-DEFAULT.BM` at the end | The functions |
+
+Linking the UX library makes the first build of such a layer slower (RmlUi is a large
+library); later runs reuse the program.
 
 ## The layer in DRAW
 
@@ -385,6 +633,8 @@ groups, reordering, duplicating (the copy is a code layer too), exporting.
 
 - **Adding** a code layer (NEW CODE LAYER, drop, Import) is one undo step.
 - **RASTERIZE** and the **EMBED SOURCE** toggle are undo steps.
+- A change in **LAYER PROPERTIES** is an undo step (a whole slider drag is one), and so
+  is a preset or RESET. Undoing it redraws the layer with the old values.
 - A **redraw is not**. The picture is the program's output, not an edit, so `Ctrl+Z`
   never steps back through renders.
 
@@ -598,6 +848,7 @@ exported instead.
 | Red button, `LINE n: ...` | A compile error on line *n*. Hover the button or open SHOW COMPILE LOG. |
 | `Name already in use (output)` | A reserved word as a name. Rename it (`OUTPUT$`, not `OUTPUT`). |
 | `PROGRAM EXITED n` | Your program ended with `SYSTEM n` (not 0), or crashed. The log has its last output line. |
+| `... : Illegal function call` (or another runtime error) | Your program hit a runtime error. DRAW runs it with `QB64PE_NOPROMPT=Y`, so the error goes to the log and the layer turns red - never a dialog. The template traps errors itself (`ON ERROR GOTO LayerFailed`) and prints `ERROR n ON LINE n: ...`; keep that trap, and keep its `_DEST _CONSOLE`, or the message is drawn into your picture. |
 | `NO OUTPUT IMAGE (OUTPUT$ NOT WRITTEN)` | It finished without `_SAVEIMAGE OUTPUT$, ...`. Check that it reaches that line and saves to `OUTPUT$`. |
 | `TIMED OUT AFTER 120 S` | It took too long. Make it faster, or raise Settings > CODE > TIME LIMIT. A program waiting for input (`INPUT`, `SLEEP`, a key loop) never ends. |
 | `SOURCE NOT FOUND: ...` | The `.draw.bas` moved and there is no embedded copy. Put it back, or turn embedding on next time. |
@@ -623,12 +874,173 @@ exported instead.
 
 ---
 
-## What comes next: the Effects SDK
+## Effects: programs that change a picture
 
-Code layers are the first piece of DRAW's **Effects SDK**. Next: a form toolkit so a
-program can ask you for its own settings (sliders, colours, choices), and **effects**,
-programs that get the canvas as an input image and hand back a changed one. Programs
-you write for code layers today use the same parts.
+An **effect** is the same kind of program as a code layer, with one difference: DRAW
+hands it a picture and it hands back a changed one. **EFFECTS > CODE EFFECT...** (or
+the command palette: *code effect*) opens a dialog that lists every effect, shows the
+picked one's controls, and previews it as you change them.
+
+Each effect also has a row of its own in the EFFECTS menu: **EFFECTS > FILTER >
+BLUR...** opens a dialog for that one effect, with no effects list. Each folder of
+effects is a submenu, and your own effects are under **MY EFFECTS**. In the command
+palette, type *effect: blur* (each effect is a command named *Effect: FILTER > BLUR...*).
+The menu is made when DRAW starts, so an effect you add shows there after a restart.
+The CODE EFFECT dialog lists it straight away.
+
+The picture an effect works on is the **current layer**, or, with a selection, the
+**selection's box** of the current layer. Text layers, groups, symbol children, clip
+layers and code layers are refused: rasterize a text layer first. With
+EFFECTS > CLIP EFFECT TO SELECTION on, only the selected pixels change.
+
+### The dialog
+
+| Part | What it does |
+|------|--------------|
+| The effects list | Grouped by folder: the shipped effects (`ASSETS/EFFECTS/<FOLDER>/`, a heading per folder), then **MY EFFECTS** (`EFFECTS` in DRAW's data folder, its sub-folders as groups of their own), then **OPENED** (files run with OPEN). A-Z in each group. Arrow keys, Home and End move through it. |
+| OPEN | Run any `.draw.bas` effect file. |
+| NEW | A new effect of your own, copied from a template into your effects folder and opened in your text editor (Settings > CODE > TEXT EDITOR). |
+| EDIT | Open the picked effect in your text editor. Save it and the preview runs again. |
+| LOG | The last run's compile log and program output. |
+| Preview | The effect's result. The mouse wheel zooms, a middle-button drag pans, a middle click fits. **BEFORE** shows the picture without the effect. |
+| Controls (right) | The effect's own `'$UX:INPUT` form, the same controls as a code layer's [inputs](#inputs-the-layer-properties-panel). A change runs a new preview. |
+| PRESET, SAVE, DEL | The effect's presets. A preset named **DEFAULT** gives the values the effect opens with. |
+| OK (Enter) | Apply to the layer: one undo step. |
+| CANCEL (Esc) | Close, with the layer as it was. In a text field, the first Esc leaves the field. |
+
+The first run of an effect compiles it, which takes a few seconds. After that, the
+compiled program is reused until the source changes. A compile error or a crash shows
+**FAILED** with the first error; LOG shows the rest.
+
+An effect opens with the values you last used. **EFFECTS > REDO LAST EFFECT**
+(Ctrl+F) runs the last code effect again on the current layer with the same values,
+without the dialog.
+
+### Preview size
+
+A picture up to 640 x 480 pixels previews whole. For a bigger picture, the preview
+runs on a 480 x 360 crop from its middle, with `DRAW_PREVIEW` = 1, so the preview stays
+quick. OK then runs the effect on the whole picture (OK reuses the preview's result
+when the preview was already of the whole picture, with the same values).
+
+### Writing an effect
+
+Start with **NEW** in the dialog, or copy `ASSETS/CODE/NEW-EFFECT.draw.bas`. An effect
+is a code layer program with these changes:
+
+- The directive `'$DRAW:EFFECT` (in column 1) marks the file as an effect. Without
+  it, DRAW says the file *is not an effect*.
+- `DRAW_INPUT` names a PNG of the picture to work on. Load it, change it, and save a
+  PNG **of the same size** to `OUTPUT$` (`COMMAND$(1)`).
+- `DRAW_PREVIEW` is 1 for a preview run (the picture may be a crop), 0 for the run that
+  applies the effect.
+- `DRAW_DO_CW` and `DRAW_DO_CH` are the picture's size, not the canvas's.
+- `'$UX:INPUT` lines make the controls, read as `DRAW_<NAME>`, as in a code layer.
+
+Run by hand, the shipped effects and the template make a test picture, so you can try
+one without DRAW.
+
+#### The effects kit: FX-KIT.BI and FX-KIT.BM
+
+The shipped effects are written on a small kit, `ASSETS/EFFECTS/FX-KIT.BI` (the top of
+the program) and `FX-KIT.BM` (its routines). DRAW keeps a copy of both in your effects
+folder, so an effect of yours can use the kit too:
+
+```basic
+'$DRAW:EFFECT
+'$UX:INPUT AMOUNT RANGE 0 100 50 1 "AMOUNT"
+'$INCLUDE:'FX-KIT.BI'
+DIM i&, amount!
+amount! = FX_Num!("AMOUNT", 50) / 100
+FOR i& = 0 TO W& * H& - 1: PX(i&) = FX_Mix~&(PX(i&), FX_FG~&, amount!): NEXT i&
+FX_Done
+'$INCLUDE:'FX-KIT.BM'
+```
+
+(In a sub-folder of your effects folder, include `'../FX-KIT.BI'` and `'../FX-KIT.BM'`.)
+The kit loads the picture into `PX()` (`&HAARRGGBB`, `i = y * W& + x`), keeps the
+original in `FX_ORIG()`, and gives you DRAW's colours in `FX_FG~&` / `FX_BG~&`.
+`FX_Done` saves the result. Its routines:
+
+| Kind | Routines |
+|------|----------|
+| Inputs | `FX_In$`, `FX_Text$`, `FX_Num!`, `FX_On%`, `FX_Color~&` (`#RRGGBB`, `FG`, `BG`) |
+| Numbers | `FX_Clamp!`, `FX_Smooth!` (smoothstep), `FX_C255&`, `FX_Hex~&` |
+| Pixels | `FX_At~&` (the original, edges clamped), `FX_Sample~&` (smooth), `FX_Plot`, `FX_Put`, `FX_Dot`, `FX_LineAA` |
+| Colour | `FX_Mix~&`, `FX_Over~&`, `FX_Fade~&`, `FX_Lum!`, `FX_Shade~&`, `FX_Light~&`, `FX_Ramp~&` (a gradient through `"#hex #hex ..."`; in a loop make a table once with `FX_RampLut` and read it with `FX_RampAt~&`), `FX_HexOf$` |
+| Blending | `FX_Blend~&(under, over, mode$, amount)`: REPLACE, OVER, BEHIND, INSIDE, MULTIPLY, SCREEN, OVERLAY, DIFFERENCE, ADD, SOFT LIGHT (in a loop: `id% = FX_ModeId%(mode$)` once, then `FX_BlendId~&`) |
+| Noise | `FX_SetSeed`, `FX_Rnd!`, `FX_Noise!`, `FX_Perlin!`, `FX_Fbm!`, `FX_Turb!`, `FX_Ridged!`, `FX_Worley!` |
+| Shape | `FX_Inside%`, `FX_Distances` (how far each pixel is from the shape's edge, inside and out), `FX_SDist!`, `FX_Normal` |
+| Blur | `FX_BlurMap` |
+
+The kit's copy in your folder is replaced when DRAW's changes. To change the kit,
+copy it under another name.
+
+```basic
+'$DRAW:EFFECT
+'$UX:INPUT AMOUNT RANGE 0 100 100 1 "AMOUNT"
+$CONSOLE:ONLY
+DIM OUTPUT$, SRC&
+OUTPUT$ = COMMAND$(1)
+SRC& = _LOADIMAGE(ENVIRON$("DRAW_INPUT"), 32)
+' ... change SRC&'s pixels, AMOUNT = VAL(ENVIRON$("DRAW_AMOUNT")) ...
+_SAVEIMAGE OUTPUT$, SRC&, "PNG"
+SYSTEM 0
+```
+
+### The shipped effects
+
+Each one also has factory presets (PRESET in the dialog). RENDER, SHAPE and TEXTURE replace the
+native effects of the same names, still in the EFFECTS menu marked (WIP). SHAPE effects work on
+what is drawn on the layer: their glows, smoke, icicles... go into its see-through part.
+RENDER and TEXTURE effects end with MODE (how the result is laid on the picture: REPLACE,
+OVER, BEHIND, INSIDE, MULTIPLY, SCREEN, ...) and AMOUNT.
+
+| Effect | What it does |
+|--------|--------------|
+| FILTER > BLUR | A smooth box blur: radius, smoothness (passes), edges (clamp, wrap, clear), blur transparency too. |
+| FILTER > DITHER | To a small palette (MONO, GAMEBOY, CGA, EGA, C64, SEPIA) by nearest colour, Bayer, Floyd-Steinberg or Atkinson. |
+| FILTER > HALFTONE | A print screen of dots, squares or lines: cell size, angle, ink and paper colours. |
+| FILTER > POSTERIZE | Fewer levels per channel, with an optional ordered dither and grayscale. |
+| RENDER > CLOUDS | Soft fractal clouds between two colours (FG / BG, or SKY, SUNSET, SMOKE, GRAY...), smooth or TURBULENT, laid on the picture by MODE. Its preset DIFFERENCE CLOUDS is the classic. |
+| RENDER > GRID | A grid laid on the picture: square, dots, crosses, isometric, triangles, hex; graph paper, blueprint, synthwave; perspective floor, glow, fade. |
+| RENDER > LENS-FLARE | A camera lens flare: lens kinds (50MM, 35MM, 105MM, zoom, anamorphic, starburst), the light's place, rays, ghosts, tint. |
+| RENDER > SKY | A sky by time of day (day, morning, sunset, dusk, night, space, overcast, alien): clouds, sun, stars, haze. |
+| RENDER > TERRAIN | A lit fractal landscape map: earth, atlas, desert, arctic, volcanic, alien or a height map; sea level, mountains, islands, contours. |
+| SHAPE > BACKLIGHT | Light rays streaming out from behind what is drawn: ray length, count and contrast, halo, the light's place, rim light, silhouette. |
+| SHAPE > CORONA | Wispy streamers growing out of the shape's edge (solar flare, eclipse, plasma), with an optional gap and inner glow. |
+| SHAPE > CUTOUT | The shape becomes a hole: an inner shadow from a light angle, a floor (picture, darker, a colour, clear), a lit lip. |
+| SHAPE > DRIP | Paint, slime, honey... running down from the shape's lower edges, ending in drops, with a wet gloss. |
+| SHAPE > ELECTRIFY | Forked electric bolts and crackle around the edge, with a glow (electric, violet, toxic, fire, gold...). |
+| SHAPE > FIRE | Flames rising from the shape: height, tongue size, turbulence, wind, flames up the sides, glow, a scorched top. |
+| SHAPE > GLASS | The shape as bevelled glass: it bends what is drawn, a tint (clear, aqua, ruby, amber...), shine, flaws, streaks. |
+| SHAPE > ICICLES | Tapered icicles hanging from the downward edges, on a coat of ice. |
+| SHAPE > MOTION-TRAIL | A smear or ghost copies trailing behind the shape in any direction, fading, with speed streaks. |
+| SHAPE > RUST | Crusty rust patches, rust creeping in from the edges, pits and rain stains (or verdigris, tarnish). |
+| SHAPE > SMOKE | Smoke curling up from the shape (or every edge): plumes, curl, wisps, wind; smoke, soot, steam, toxic. |
+| SHAPE > SNOW | Lumpy snow settled on the shape's tops, sliding off steep sides, with shading, sparkle and falling flakes. |
+| SHAPE > WATER-DROPS | Water drops beaded on the shape (or everywhere) that refract what is under them, with rims, glints, shadows. |
+| TEXTURE > ANIMAL-FUR | Fur from strands: length, density, direction, curl; coats (tabby, tiger, leopard...) and markings; on a shape its edges go fuzzy. |
+| TEXTURE > BRICK-WALL | Bricks in six colours and six bonds (running, stack, Flemish, English, herringbone, basketweave), mortar, wear, relief. |
+| TEXTURE > BRUSHED-METAL | Brushed steel, aluminium, gold... - linear, circular, radial or engine-turned swirls, with sheen and scratches. |
+| TEXTURE > DIAMOND-PLATE | Tread plate in steel, aluminium, chrome, brass..., with bumps, brushing, grime and light. |
+| TEXTURE > LIGHTNING | Lightning bolts from one point to another, with forks, glow and an optional darkened sky. |
+| TEXTURE > MARBLE | Veined marble in eight stones (Carrara, Calacatta gold, Nero Marquina, verde...), cloudy, optionally in tiles. |
+| TEXTURE > REPTILE-SKIN | Lit scales: lizard, gecko, snake, crocodile, with blotches and gloss. |
+| TEXTURE > RIPPLES | Rings, rain, waves or a pond: bends the picture (DISPLACE), or lays a lit water surface on it. |
+| TEXTURE > STONE-WALL | Rubble, cobbles, flagstones, dry stone, ashlar or brick, lit as relief, in eight stones. |
+| TEXTURE > TEXTURE-NOISE | Film grain, colour noise, paper, canvas, stucco, speckle, brushed - added to the picture or blended on it. |
+| TEXTURE > WEAVE | Plain, basket, twill or herringbone weave in straw, wicker, linen, denim, tartan, or the picture's own colours. |
+| TEXTURE > WOOD | Wood grain in nine species: flat, quarter or end-grain cut, rings, fibres, knots, planks. |
+
+### Where effects and presets live
+
+| What | Where |
+|------|-------|
+| Shipped effects | `ASSETS/EFFECTS/<FOLDER>/*.draw.bas` (a folder = a group + an EFFECTS submenu) |
+| The effects kit | `ASSETS/EFFECTS/FX-KIT.BI` + `FX-KIT.BM`, copied into your effects folder |
+| Your effects | `EFFECTS/` in DRAW's data folder (`./DRAW.run --dir-data`); NEW puts them there. Its sub-folders are groups too (one level). |
+| Presets | `EFFECTS/PRESETS/<effect>/*.uxp` in the data folder (`.last` = the values last used) |
 
 ---
 

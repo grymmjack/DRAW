@@ -58,7 +58,10 @@ ps_pick() {
 }
 
 # K -> WANT_RS (renderScale*100) / WANT_W for Scale: Kx at this display scale (Auto = the display scale)
-ps_want() { WANT_RS=$(( $1 * 100 / DISPLAY_SCALE )); WANT_W=$(( (W0 * $1 * 2 + DISPLAY_SCALE) / (2 * DISPLAY_SCALE) )); }
+# DRAW's display scale: the harness's DISPLAY_SCALE is physical px per viewport px (DRAW's x the
+# backing scale - 1 x 2 on a Retina Mac run)
+DDS=$(( ${DISPLAY_SCALE:-2} / ${QA_BACKING:-1} )); (( DDS < 1 )) && DDS=1
+ps_want() { WANT_RS=$(( $1 * 100 / DDS )); WANT_W=$(( (W0 * $1 * 2 + DDS) / (2 * DDS) )); }
 
 # docked, it is as wide as its slot when the slot is wider than it (FPANEL_fit)
 ps_fills() {
@@ -83,7 +86,7 @@ W0=$N_W; MW0="$M_W $M_H"
 if ps_pick 21; then
     [[ "$PS_CHECKED_BEFORE" == 20 ]] && pass "the menu has the Scale rows, Auto checked" || fail "the checked row before: '$PS_CHECKED_BEFORE' (wanted 20, Auto)"
     ps_want 1
-    (( A_RS == WANT_RS && N_W >= WANT_W - 1 && N_W <= WANT_W + 1 )) && pass "Scale: 1x - 1/$DISPLAY_SCALE of the display scale (renderScale ${A_RS}%, natural ${W0} -> ${N_W} px)" \
+    (( A_RS == WANT_RS && N_W >= WANT_W - 1 && N_W <= WANT_W + 1 )) && pass "Scale: 1x - 1/$DDS of the display scale (renderScale ${A_RS}%, natural ${W0} -> ${N_W} px)" \
         || fail "Scale: 1x - renderScale '$A_RS' (wanted $WANT_RS), natural width $W0 -> '$N_W' (wanted ~$WANT_W)"
     ps_fills "Scale: 1x"
     [[ "$AW_W" == "$A_W" ]] && pass "the dock places it at its new width ($AW_W px)" || fail "the docked window is $AW_W px wide, the panel $A_W"
@@ -113,5 +116,4 @@ assert_no_crash
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)

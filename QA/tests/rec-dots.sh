@@ -20,6 +20,7 @@
 # LPMENU / LPMENUR (the layer menu: value y h checked).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 XSHEET_NAME_WIDTH=0 XSHEET_SIZE=0 LAYER_THUMBNAILS=0
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: arming a layer for recording (record dots) ==="
 
 RD_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -112,5 +113,4 @@ rm -rf "$RD_DIR"
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)

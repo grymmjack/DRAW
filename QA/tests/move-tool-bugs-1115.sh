@@ -17,6 +17,7 @@
 #       MARQ <active> <user> <x> <y> <w> <h> <live> | VIEW <zoom> <offX> <offY> <tool>
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Move tool: BUGS.md 2026-11-15 ==="
 MV_DIR="$(mktemp -d /tmp/draw-qa-move-XXXXXX)"

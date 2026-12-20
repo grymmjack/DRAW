@@ -23,6 +23,8 @@
 #
 # QA-OPTIONS: DOCK_DUMP=QA/.dock-dump-te.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 
 info "=== Theme Edit live inspector Test ==="
 TL_NAME="QATEL$$"
@@ -69,6 +71,8 @@ click "$CANVAS_CX" "$CANVAS_CY"; wait_for 0.5 "locked"
 # a part of the canvas picked (the checker): its ELEMENT row(s) come first
 read -r _ TL_NF _ <<< "$(grep -m1 '^TEELEM ' "$TL_DUMP")"
 if [[ -n "$TL_NF" ]]; then SIZE_X_Y=$(( SIZE_X_Y + (1 + TL_NF) * ROW_H )); info "element shown: $(grep -m1 '^TEELEM ' "$TL_DUMP")"; fi
+# the pointer on the row first: its hover highlight is in every snap below
+hover "$VAL_X" "$SIZE_X_Y"; wait_for 0.5 "row hovered"
 snap_region "$PX" $(( SIZE_X_Y - 4 )) 230 9 "size_x_before"; S0="$SNAP_RESULT"
 
 # the wheel over a value it was not clicked on only scrolls (the list is at its top:
@@ -146,6 +150,5 @@ rm -f "$TL_DUMP"
 rm -rf "$TL_DIR"
 rm -f "$TL_STATE"
 DRAW_EXTRA_ARGS=""
-draw_launch 15
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== Theme Edit live inspector Test PASSED ==="

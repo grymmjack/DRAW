@@ -27,6 +27,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== EXPORT LAYERS ==="
 
@@ -34,6 +35,7 @@ EL_FX="$DRAW_ROOT/QA/fixtures/export-layers.aseprite"
 [[ -f "$EL_FX" ]] || { fail "fixture missing ($EL_FX)"; return 0 2>/dev/null || exit 0; }
 EL_DIR="/tmp/draw-qa-explayers-$$"
 mkdir -p "$EL_DIR/data" "$EL_DIR/out"
+EL_N=$(native_path "$EL_DIR")   # the folder as DRAW names it ([Windows] C:/Users/.../Temp/... - what typing /tmp/... gives it too: MSYS rewrites the path)
 cp "$EL_FX" "$EL_DIR/hero.aseprite"
 EL_PRESETS="$EL_DIR/data/DRAW/EXPORT-LAYERS-PRESETS"
 EL_OLD_XDG_DATA="${XDG_DATA_HOME-__unset__}"
@@ -94,11 +96,11 @@ el_click PRESETS
 [[ "$EL_OPEN $EL_LIST" == "1 0" ]] && pass "no presets yet: the PRESET arrow opens no list (it flashes why)" || fail "preset list: $(el_s)"
 
 # --- EXPORT with the defaults: one trimmed PNG per layer, named after it ---
-el_type F:DEST "$EL_DIR/out"
+el_type F:DEST "$EL_N/out"
 key Tab; wait_for 0.2 "Tab"; el_read
-[[ "$(el_key DEST)" == "$EL_DIR/out" ]] && pass "DEST typed" || fail "dest: $(el_key DEST)"
+[[ "$(el_key DEST)" == "$EL_N/out" ]] && pass "DEST typed" || fail "dest: $(el_key DEST)"
 [[ "$EL_SUM" == *"7 FILES"* ]] && pass "summary: $EL_SUM" || fail "summary: $EL_SUM"
-el_click EXPORT; el_done "$EL_DIR/out"
+el_click EXPORT; el_done "$EL_N/out"
 EL_LIST_OUT=$(cd "$EL_DIR/out" 2>/dev/null && find . -type f | LC_ALL=C sort | tr '\n' ' ')
 [[ "$EL_OPEN $EL_RES" == "0 1" ]] && pass "EXPORT closes the dialog" || fail "export close: $(el_s)"
 [[ "$EL_LIST_OUT" == "./Bob's hat_.png ./Body.png ./Head.png ./Hidden thing.png ./Layer 6.png ./Sparks.png ./bg.png " ]] \
@@ -108,20 +110,20 @@ read -r EW EH <<< "$(magick identify -format '%w %h' "$EL_DIR/out/Body.png" 2>/d
 el_px() { magick "$1" -format '%[pixel:p{1,1}]' info: 2>/dev/null; } # FILE -> its pixel at 1,1
 [[ "$(el_px "$EL_DIR/out/Head.png")" == "srgba(255,255,0,0.501961)" ]] && pass "as seen: Head (50 % opacity) is yellow at alpha 128" || fail "Head.png: $(el_px "$EL_DIR/out/Head.png")"
 [[ "$(el_px "$EL_DIR/out/Layer 6.png")" == "srgba(0,32,0,1)" ]] && pass "as seen: Layer 6 (Multiply, green over the blue bg) is 0,32,0" || fail "Layer 6.png: $(el_px "$EL_DIR/out/Layer 6.png")"
-tr -d "\r" < "$EL_PRESETS/.recent" 2>/dev/null | grep -qx "$EL_DIR/out" && pass "the folder goes on the recent list" || fail "recent: $(cat "$EL_PRESETS/.recent" 2>/dev/null)"
+tr -d "\r" < "$EL_PRESETS/.recent" 2>/dev/null | grep -qx "$EL_N/out" && pass "the folder goes on the recent list" || fail "recent: $(cat "$EL_PRESETS/.recent" 2>/dev/null)"
 [[ -f "$EL_PRESETS/.last.elp" ]] && pass ".last.elp written" || fail "no .last.elp: $(ls -a "$EL_PRESETS" 2>/dev/null)"
 
 # --- reopens on the last choices; VISIBLE + group folders + 100 / 200 % ---
 el_open
-[[ "$(el_key DEST)" == "$EL_DIR/out" ]] && pass "reopens with the last destination" || fail "reopen dest: $(el_key DEST)"
+[[ "$(el_key DEST)" == "$EL_N/out" ]] && pass "reopens with the last destination" || fail "reopen dest: $(el_key DEST)"
 el_click WHICH:VISIBLE
 el_click GROUP_DIRS
 el_click MAG:200
 el_click RENDER_BLEND
-el_type F:DEST "$EL_DIR/out2"; key Tab; wait_for 0.2 "Tab"; el_read
+el_type F:DEST "$EL_N/out2"; key Tab; wait_for 0.2 "Tab"; el_read
 [[ "$(el_key WHICH) $(el_key GROUP_FOLDERS) $(el_key MAG_100) $(el_key MAG_200) $(el_key RENDER_BLEND)" == "VISIBLE 1 1 1 0" ]] && pass "VISIBLE, group folders, 100 + 200 %, RENDER BLEND MODES off" || fail "set: $EL_SPEC"
 screenshot "export-layers-visible"
-el_click EXPORT; el_done "$EL_DIR/out2"
+el_click EXPORT; el_done "$EL_N/out2"
 EL_LIST_OUT=$(cd "$EL_DIR/out2" 2>/dev/null && find . -type f | LC_ALL=C sort | tr '\n' ' ')
 [[ "$EL_LIST_OUT" == "./Bob's hat_-100.png ./Bob's hat_-200.png ./Hero/Body-100.png ./Hero/Body-200.png ./Hero/FX/Sparks-100.png ./Hero/FX/Sparks-200.png ./Hero/Head-100.png ./Hero/Head-200.png ./Layer 6-100.png ./Layer 6-200.png ./bg-100.png ./bg-200.png " ]] \
     && pass "VISIBLE: no hidden layer; groups as folders (Hero/FX/); -100 / -200 copies" || fail "files: $EL_LIST_OUT"
@@ -133,9 +135,9 @@ read -r EW EH <<< "$(magick identify -format '%w %h' "$EL_DIR/out2/Hero/Body-200
 # --- the recent list: both folders, newest first; a row puts it in DEST ---
 el_open
 el_click RECENT
-grep -q "^EXPLL 3 0 2 |$EL_DIR/out2|$EL_DIR/out" "$EL_F" && pass "the recent list: out2, out" || fail "recent list: $(grep '^EXPLL' "$EL_F")"
+grep -q "^EXPLL 3 0 2 |$EL_N/out2|$EL_N/out" "$EL_F" && pass "the recent list: out2, out" || fail "recent list: $(grep '^EXPLL' "$EL_F")"
 el_click ROW2
-[[ "$(el_key DEST) $EL_LIST" == "$EL_DIR/out 0" ]] && pass "a recent row sets DEST" || fail "recent pick: $(el_key DEST) $(el_s)"
+[[ "$(el_key DEST) $EL_LIST" == "$EL_N/out 0" ]] && pass "a recent row sets DEST" || fail "recent pick: $(el_key DEST) $(el_s)"
 
 # --- DRAW type greys what it can't do ---
 el_click SOURCE
@@ -155,7 +157,7 @@ el_click WHICH:ALL; el_click GROUP_DIRS; el_click MAG:200; el_click RENDER_BLEND
 el_click SHEET:PACKED; el_click POW2
 el_click JSON; el_click BAS_DATA; el_click BAS_UDT; el_click CSV
 el_click SOURCE; el_click SRC:DATA
-el_type F:DEST "$EL_DIR/out3"; key Tab; wait_for 0.2 "Tab"; el_read
+el_type F:DEST "$EL_N/out3"; key Tab; wait_for 0.2 "Tab"; el_read
 [[ "$(el_key SHEET) $(el_key SHEET_POW2) $(el_key JSON) $(el_key CSV) $(el_key BAS_DATA) $(el_key BAS_UDT) $(el_key SOURCE) $(el_key SOURCE_MODE) $(el_key MAG_200)" == "PACKED 1 1 1 1 1 1 DATA 0" ]] \
     && pass "PACKED sheet, power of 2, JSON / CSV / BAS DATA / UDT, source DATA" || fail "sheet set: $EL_SPEC"
 screenshot "export-layers-sheet"
@@ -164,7 +166,7 @@ screenshot "export-layers-sheet"
 el_type F:NAME "QA Sheet"
 el_click SAVE
 [[ -f "$EL_PRESETS/QA Sheet.elp" && "$EL_PL" == *"|QA Sheet"* ]] && pass "SAVE writes QA Sheet.elp" || fail "save: [$EL_PL] $(ls "$EL_PRESETS")"
-el_click EXPORT; el_done "$EL_DIR/out3"
+el_click EXPORT; el_done "$EL_N/out3"
 EL_LIST_OUT=$(cd "$EL_DIR/out3" 2>/dev/null && find . -type f | LC_ALL=C sort | tr '\n' ' ')
 [[ "$EL_LIST_OUT" == "./hero-data.bas ./hero-sheet.png ./hero-sprites.bas ./hero.bas ./hero.csv ./hero.json " ]] \
     && pass "a sheet instead of the files, + .json .csv -data.bas -sprites.bas .bas" || fail "files: $EL_LIST_OUT"
@@ -186,16 +188,16 @@ el_click DELETE; key Return; wait_for 0.6 "Yes"; el_read
 
 # --- files there already: EXPORT asks; No keeps them (and the dialog) ---
 el_click SHEET:OFF; el_click JSON; el_click BAS_DATA; el_click BAS_UDT; el_click CSV; el_click SOURCE
-el_type F:DEST "$EL_DIR/out"; key Tab; wait_for 0.2 "Tab"
+el_type F:DEST "$EL_N/out"; key Tab; wait_for 0.2 "Tab"
 touch -d '2001-01-01' "$EL_DIR/out/Body.png"
 el_click EXPORT; wait_for 0.8 "asks"; key Escape; wait_for 0.6 "No"; el_read
-[[ "$EL_OPEN" == 1 && $(stat -c %Y "$EL_DIR/out/Body.png") -lt 1000000000 ]] && pass "files there: asks; No writes nothing, the dialog stays" || fail "no: $(el_s)"
-el_click EXPORT; wait_for 0.8 "asks"; key Return; wait_for 1.0 "Yes"; el_done "$EL_DIR/out"
-[[ "$EL_OPEN $EL_RES" == "0 1" && $(stat -c %Y "$EL_DIR/out/Body.png") -gt 1000000000 ]] && pass "Yes replaces them" || fail "yes: $(el_s)"
+[[ "$EL_OPEN" == 1 && $(qa_mtime "$EL_DIR/out/Body.png") -lt 1000000000 ]] && pass "files there: asks; No writes nothing, the dialog stays" || fail "no: $(el_s)"
+el_click EXPORT; wait_for 0.8 "asks"; key Return; wait_for 1.0 "Yes"; el_done "$EL_N/out"
+[[ "$EL_OPEN $EL_RES" == "0 1" && $(qa_mtime "$EL_DIR/out/Body.png") -gt 1000000000 ]] && pass "Yes replaces them" || fail "yes: $(el_s)"
 
 # --- Esc cancels: nothing written ---
 el_open
-el_type F:DEST "$EL_DIR/out4"; key Tab; wait_for 0.2 "Tab"
+el_type F:DEST "$EL_N/out4"; key Tab; wait_for 0.2 "Tab"
 key Escape; wait_for 0.6 "cancel"; el_read
 [[ "$EL_OPEN $EL_RES" == "0 0" && ! -e "$EL_DIR/out4" ]] && pass "Esc cancels, nothing written" || fail "esc: $(el_s)"
 

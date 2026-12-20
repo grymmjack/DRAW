@@ -57,7 +57,13 @@ sr_launch --new zx --new-set RULES=0
 
 # -- 4. kept in the .draw --------------------------------------------------------------
 draw_quit; draw_settle
-DRAW_EXTRA_ARGS="--new zx --new-set RULES=0 --export $SR_DIR/zx.draw"; draw_launch 15; DRAW_EXTRA_ARGS=""
+# a batch run (DRAW exports and quits): run it, not draw_launch - that waited for a GUI
+# window, caught the batch run's brief one at 0,0 on Windows / the Mac and the geometry
+# check ended the test (2026-12-16)
+mkdir -p "$SR_DIR/home"
+( cd "$DRAW_ROOT" && HOME="$SR_DIR/home" XDG_CONFIG_HOME="$SR_DIR/home/.config" XDG_DATA_HOME="$SR_DIR/home/.local/share" \
+    XDG_CACHE_HOME="$SR_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" --new zx --new-set RULES=0 --export "$SR_DIR/zx.draw" \
+    </dev/null >"$SR_DIR/cli.txt" 2>&1 )
 n=0; while [[ ! -s "$SR_DIR/zx.draw" && $n -lt 40 ]]; do sleep 0.25; n=$((n + 1)); done
 if [[ ! -s "$SR_DIR/zx.draw" ]]; then
     fail "--export wrote no .draw"
@@ -95,4 +101,4 @@ assert_no_crash
 
 draw_quit; draw_settle
 rm -rf "$SR_DIR"
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)

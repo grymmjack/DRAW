@@ -83,3 +83,40 @@ is a wrapper passing title / tests / known failures / target). It reads only res
 `status.json` with app, app_root, tests_dir, known_failures, target_file, pid, host + `run-plan.txt`, and records
 the dir in `~/.cache/qa-harness/results-dirs`. Adapter vars `ADAPTER_APP_ROOT`, `ADAPTER_KNOWN_FAILURES`,
 `ADAPTER_TARGET_FILE`. Farm panels read `~/.cache/qa-dash/farm/<host>.json` incl. `os` + `known_failures`.
+
+**2026-12-16 speed + steering (harness cc011fb..7808933, DRAW a96d7c6b + later):**
+- [Linux] **The harness runs `DRAW.run`** (`make`'s output) unless `DRAW_BIN` is set - a `make BASENAME=DRAW-qa` build is
+  never used. A whole afternoon of "fix verified" runs went to a day-old DRAW.run; the numpad fix only showed
+  working on the right binary. qa-doctor now checks DRAW.run's age.
+- Frame sync: DRAW writes frames / inputs / settled streak to `--option QA_SYNC=<file>`; `wait_for` / `snap_region` /
+  launch end on "settled" (clock-word messages still sleep). An animation never settles: `QA_SNAP_NOW=1 snap_region`.
+  The done line / results show "frame sync saved Ns" (one test: 24 s of 56 s).
+- `-j N` parallel lanes (flock `~/.cache/qa-harness/par/lanes/N.lock`, sandboxes `par/draw/lL-wI`), CPU cap
+  workers = (ncpu - load) / 2. Under load 30 on 16 cores DRAW's TIMER windows (0.3 s key repeat / twin / double-click)
+  fail - that is load, not sync (A/B proved it).
+- Coverage map: `DEV/qa/cov-refresh.sh` (~1h40, 8 workers) -> `draw-qa.sh --changed [BASE]` (hot change = 2-test hot
+  set + tests that go into the routine; a NEW .BI name does not pull its users). It writes the dash target.
+- [Linux] Flight recorder: every test filmed (ffmpeg x11grab), kept on a failure as `videos/<test>.mkv` + timeline +
+  `<test>-sheet.png` (frames cropped to the window, each labelled with the log line). Homebrew ImageMagick has no default
+  font - pass `-font` by path or labels silently vanish.
+- **What frame sync broke, and the fixes (harness 62fe464):** short waits expose timing the old sleeps hid.
+  (1) a click, then a press on the same spot inside DRAW's 0.3 s double-click window = a double-click
+  (swatches-drag) -> the harness holds same-spot presses 0.4 s apart (`QA_DBLCLICK_GAP`); (2) a clock-driven state
+  DRAW did not report (the QA `.drop` file, polled every 0.2 s) -> add it to `QASYNC_note`; (3) a wait meant as real
+  time ("a pause" in a TAKE recording) -> `pause` is a clock word / use `wait_real`. Diagnose with the flight
+  recorder's timeline: a wait that "settled" in ~75 ms right before the miss is the tell.
+- `# QA-LAUNCH: self` (212 tests) skips the runner's launch, but DRAW writes its cfg on quit (preview geometry, dock
+  tree) and dock tests depended on that written cfg -> `adapter_self_launch` primes it once per binary + options.
+  A/B any start change with `QA_SELF_LAUNCH=0`. Tests must not relaunch DRAW at their end (76 did, ~4 s each).
+- `-j` runs retry their 1-15 failures alone; "flaky under load (passed alone)" is a pass, listed with `~`.
+- [Linux] DRAW startup ~3.2 s a launch: ~1.7 s before the first BASIC line (runtime + window), then theme / fonts /
+  workspaces (a second WS_scan removed, ~0.25 s).
+
+## Speed experiments (2026-12-16, [Linux] Xvfb, titan)
+- Input holds by DRAW frames (harness 104b672 keys, 187fcf4 clicks; `DRIVER_FRAME_HOLDS=1`, Linux only - mac / Windows events arrive later than the send, so they keep fixed sleeps): 40 random tests 40/40 on -j 8 in 5:26. The faster clicks exposed a real DRAW bug (layer row double-click across two rows, 0c6c19c3).
+- **QA at FPS_LIMIT=60 / FPS_DIALOG=60 does NOT pay**: alone textmode-art was 11% faster, but the same 40 tests on -j 8 took 6:09 (vs 5:26) with a flaky check - each frame costs llvmpipe CPU twice as often. Keep DRAW's 30 fps in QA.
+- What is left in a slow test is `qa_settle` (~170 ms a call = DRAW's 30 fps x 4 frames); cut the CALLS (split long tests, see textmode-art -> 4 files + `# QA-COV-AS:`), not the frame rate.
+- [macOS] qa-io `scroll` (CGEvent line units, 1 per notch) reaches a QB64-PE GLFW program as exactly ±1.0 per notch (probe 2026-12-17, macOS 26.6.2) - so mac wheel test failures are NOT fractional-delta loss; look at where the pointer is / which panel owns the wheel. A real trackpad (precise deltas, ×0.1 in GLFW) is a separate, unverified question.
+- [macOS] Starting a farm run by hand: build the test list into a plain space-separated string file first - zsh does not word-split `$VAR` (one giant "tests/a b c.sh" arg aborts the run), and zsh-only `${(f)...}` trips Claude Code's removal safety check.
+- **"frame sync saved ~0 s" on a long test = DRAW never idles there** (2026-12-17, [Linux] Xvfb): popups-over-docked-windows took 276 s because every qa_settle ran to its cap - the Pen panel docked out of sight (no room under the Mixer) asked for a GUI redraw every frame (PENP_needs_redraw% vs last-drawn meter values it never draws). Fixed 11586d80 -> 57 s; test dock-tabs-idle.sh reads the QA_SYNC record (settled streak must grow with no input). The runner now warns `⚠ ... settled in only X of N waits` + results/never-settled.tsv (harness 68a71f8). How it was found: bisect QA-OPTIONS with tiny probe tests reading `_qa_sync_read` (frames, inputs, settled), then a temp `_LOGINFO` of SCENE_DIRTY / GUI_NEEDS_REDRAW / STATUS in QASYNC_note + per-step checkpoints in the main loop (QB64PE_LOG_HANDLERS=file QB64PE_LOG_FILE_PATH=... QB64PE_LOG_LEVEL=2 QB64PE_LOG_SCOPES=runtime,qb64 reach DRAW through draw-qa.sh). Dock grammar: `|` stacks slots, `+` makes tabs.
+- dk_seams cost ~2.2 s a dk_check (ImageMagick txt of the whole picture); now 7 px strips (798c415c, DK_SEAMS_COMPARE=1 proves equality) - dock-native-pen 169 -> 95 s. Splits with QA-COV-AS: new-image-setup (3), editbar-apron-ops (3), textmode-art (4). A shorter window-appear poll in draw_launch gained nothing (DRAW maps its window when it is ready; ~0.87 s of each launch is QB64-PE's own start before DRAW's first log line).

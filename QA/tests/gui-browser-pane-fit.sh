@@ -10,6 +10,7 @@
 # Reads BROWSERL <placesW> <listX> <listW> <prevX> <prevW> <prevOn> <dialogW>
 # <placesMin> <prevMin> <prevBtnX> <prevBtnY> (Browser/FILE_DIALOG px).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt BROWSER_VISIBLE=1 BROWSER_POS_X=40 BROWSER_POS_Y=40 BROWSER_WIDTH=420 BROWSER_HEIGHT=220 BROWSER_DEFAULT_PREVIEW_OPEN=1
+# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Browser: panes fit the window Test ==="

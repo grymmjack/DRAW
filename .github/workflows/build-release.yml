@@ -24,10 +24,10 @@ on:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   # The compiler is built from source on every runner, at the release tag the whole
-  # farm uses (v4.8.0, 2026-12-13 - Rick: pull the tag, not main). DRAW needs
+  # farm uses (v4.8.1, 2026-12-18 - Rick: pull the tag, not main). DRAW needs
   # _MOUSECURSOR (a740g's GLFW work, PR #701), in every tag since v4.7.0-GLFW.
   QB64PE_REPO: https://github.com/QB64-Phoenix-Edition/QB64pe.git
-  QB64PE_BRANCH: v4.8.0
+  QB64PE_BRANCH: v4.8.1
 
 jobs:
   build-linux:
@@ -67,6 +67,10 @@ jobs:
           xvfb-run -a ./qb64pe -x ./source/qb64pe.bas -o ./qb64pe-regen
           test -x ./qb64pe-regen || { echo "::error::qb64pe-regen was not built"; exit 1; }
 
+      - name: Build the UX library (DRAW GUI SDK - RmlUi + UX, a C++ archive DRAW links)
+        shell: bash
+        run: bash includes/QB64_GJ_LIB/UX/native/build.sh && bash DEV/ux-purity-check.sh
+
       - name: Compile DRAW
         run: |
           set -o pipefail
@@ -99,7 +103,11 @@ jobs:
           # while .qb64pe-ignore lists lowercase — so exclude both cases explicitly
           # (matches the qb64pe-docker packaging). Covers dirs not in .qb64pe-ignore
           # too (AI/, EFFECTS/, PIXEL-COACH/, UTILS/, ASSETS/**/*.BI).
-          rsync -av --exclude='.git/' --exclude='qb64pe/' --exclude="$PKG/" \
+          # ...except the code-layer sources: samples, templates + effects are QB64
+          # programs DRAW compiles at run time, so they ship (first rsync match wins).
+          KEEP=(); for d in SAMPLES ASSETS/CODE ASSETS/EFFECTS; do
+            KEEP+=(--include="/$d/**.[bB][aA][sS]" --include="/$d/**.[bB][iI]" --include="/$d/**.[bB][mM]"); done
+          rsync -av "${KEEP[@]}" --exclude='.git/' --exclude='qb64pe/' --exclude="$PKG/" \
             --exclude='*.BAS' --exclude='*.BI' --exclude='*.BM' --exclude='*.FRM' \
             --exclude='*.bas' --exclude='*.bi' --exclude='*.bm' --exclude='*.frm' \
             --exclude-from='.qb64pe-ignore' ./ "$PKG/"
@@ -133,6 +141,10 @@ jobs:
           ./qb64pe -x ./source/qb64pe.bas -o ./qb64pe-regen
           test -x ./qb64pe-regen || { echo "::error::qb64pe-regen was not built"; exit 1; }
 
+      - name: Build the UX library (DRAW GUI SDK - RmlUi + UX, a C++ archive DRAW links)
+        shell: bash
+        run: bash includes/QB64_GJ_LIB/UX/native/build.sh && bash DEV/ux-purity-check.sh
+
       - name: Compile DRAW
         run: |
           set -o pipefail
@@ -163,7 +175,11 @@ jobs:
           # while .qb64pe-ignore lists lowercase — so exclude both cases explicitly
           # (matches the qb64pe-docker packaging). Covers dirs not in .qb64pe-ignore
           # too (AI/, EFFECTS/, PIXEL-COACH/, UTILS/, ASSETS/**/*.BI).
-          rsync -av --exclude='.git/' --exclude='qb64pe/' --exclude="$PKG/" \
+          # ...except the code-layer sources: samples, templates + effects are QB64
+          # programs DRAW compiles at run time, so they ship (first rsync match wins).
+          KEEP=(); for d in SAMPLES ASSETS/CODE ASSETS/EFFECTS; do
+            KEEP+=(--include="/$d/**.[bB][aA][sS]" --include="/$d/**.[bB][iI]" --include="/$d/**.[bB][mM]"); done
+          rsync -av "${KEEP[@]}" --exclude='.git/' --exclude='qb64pe/' --exclude="$PKG/" \
             --exclude='*.BAS' --exclude='*.BI' --exclude='*.BM' --exclude='*.FRM' \
             --exclude='*.bas' --exclude='*.bi' --exclude='*.bm' --exclude='*.frm' \
             --exclude-from='.qb64pe-ignore' ./ "$PKG/"
@@ -191,31 +207,6 @@ jobs:
         shell: bash
         run: git clone --depth 1 --branch "$QB64PE_BRANCH" "$QB64PE_REPO" qb64pe
 
-      # TEMPORARY (2026-08-29): QB64-PE setup_mingw.cmd installs llvm-mingw releases/latest.
-      # Release 20260826 dropped a transitive <cstdlib>, exposing raw malloc/free in QB64-PE's
-      # own internal/c/parts/audio/extras/qoa_ma_vtable.cpp -> the C++ compile of any audio
-      # program fails on Windows. Pre-install the last-good toolchain (20260812 — the release
-      # our last green CI on 2026-08-25 built with) so setup_mingw.cmd's "skip if c++.exe
-      # exists" check uses it instead of downloading latest. Remove once upstream QB64-PE adds
-      # the #include. Linux/macOS are unaffected and still track main.
-      # Work around an upstream QB64-PE bug: internal/c/parts/audio/extras/qoa_ma_vtable.cpp
-      # uses raw malloc/free with no #include <cstdlib>. It builds elsewhere only via a
-      # transitive include that MinGW/libc++ does not provide, so the Windows C++ compile of
-      # any audio program fails ("use of undeclared identifier 'malloc'"). Fails on every
-      # recent llvm-mingw (20260812 and 20260826 both), so this is a source bug, not a
-      # toolchain one. Linux/macOS pull <cstdlib> in transitively and are unaffected. Prepend
-      # the include after cloning. TEMPORARY — remove once upstream adds it to that file.
-      - name: Patch upstream qoa_ma_vtable.cpp (add missing <cstdlib>) on Windows
-        shell: bash
-        run: |
-          F=qb64pe/internal/c/parts/audio/extras/qoa_ma_vtable.cpp
-          if [ -f "$F" ] && ! grep -q '<cstdlib>' "$F"; then
-            { echo '#include <cstdlib>'; cat "$F"; } > "$F.tmp" && mv "$F.tmp" "$F"
-            echo "patched: prepended #include <cstdlib> to qoa_ma_vtable.cpp"
-          else
-            echo "no patch needed (file missing or already has <cstdlib>)"
-          fi
-
       - name: Build compiler (bundled MinGW) + regen
         shell: cmd
         run: |
@@ -226,6 +217,10 @@ jobs:
       - name: Build info (git sha + branch for interim builds)
         shell: bash
         run: bash DEV/build-info.sh
+
+      - name: Build the UX library (DRAW GUI SDK - with QB64-PE's own MinGW)
+        shell: bash
+        run: QB64PE="$PWD/qb64pe" bash includes/QB64_GJ_LIB/UX/native/build.sh
 
       - name: Compile DRAW
         shell: cmd
@@ -268,6 +263,9 @@ jobs:
           }
 
           function Test-ShouldExclude($relativePath, $name, $patterns) {
+            # Code-layer sources ship: samples, templates + effects are QB64 programs
+            # DRAW compiles at run time (-match is case-insensitive)
+            if ($relativePath -match '^(SAMPLES|ASSETS\\CODE|ASSETS\\EFFECTS)\\' -and $name -match '\.(bas|bi|bm)$') { return $false }
             foreach ($pattern in $patterns) {
               if ($pattern.Contains('*')) {
                 if ($name -like $pattern) { return $true }

@@ -9,12 +9,15 @@
 # set the paint opacity (numpad 4 must not), Alt+Home does not also flip,
 # and a picture without frames keeps the numpad digits as opacity keys.
 #
+# QA-OS: !macos   # no Num Lock there at all (QB64-PE gives keypad digits the main-row codes)
+#
 # State comes from the QA dump: ANIM (... current ...) and PAINT (opacity).
 # Fixture: the 64x32 sheet of anim-frame-grid.sh - 16x16 frames, 7 frames,
 # current 3, a red square at canvas (20,4)-(27,11).
 #
 # QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Animation: frame keys (numpad, Alt) ==="
 
 NK_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
@@ -33,6 +36,9 @@ nk_cur() { nk_field ANIM 3; }
 nk_opacity() { nk_field PAINT 1; }
 numlock_on() { xset -display "$DISPLAY" q 2>/dev/null | grep -q "Num Lock: *on"; }
 set_numlock() { # on | off
+    if declare -F driver_num_lock_v >/dev/null; then # [Windows] the driver reads + sets it
+        num_lock "$1"; NK_NL0=${NK_NL0:-$QA_NUM_LOCK}; sleep 0.3; return
+    fi
     if [[ "$1" == on ]]; then numlock_on || raw_seq key Num_Lock; else numlock_on && raw_seq key Num_Lock; fi
     sleep 0.3
 }
@@ -127,10 +133,9 @@ nk_press KP_4 hold
 NK_O=$(nk_opacity)
 [[ "$NK_O" == 40 ]] && pass "no frames: numpad 4 still sets opacity 40%" || fail "no frames: numpad 4 gave opacity '$NK_O', wanted 40"
 
-# leave a plain DRAW running for the next test
+[[ -n "${NK_NL0:-}" ]] && num_lock "$NK_NL0"   # as the machine had it
 draw_quit
 draw_settle
 DRAW_EXTRA_ARGS=""
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$NK_DIR"
-assert_window_exists

@@ -19,6 +19,7 @@
 #
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== NEW IMAGE: colours from the chosen palette ==="
 
@@ -99,5 +100,5 @@ draw_quit; draw_settle
 if [[ "$PC_OLD_XDG_DATA" == __unset__ ]]; then unset XDG_DATA_HOME; else export XDG_DATA_HOME="$PC_OLD_XDG_DATA"; fi
 unset DRAW_DATA_DIR
 rm -rf -- "${PC_DIR:?}" "$NI_F"
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== NEW IMAGE: palette chips: done ==="

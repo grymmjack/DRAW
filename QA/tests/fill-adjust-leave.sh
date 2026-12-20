@@ -12,6 +12,7 @@
 # Dump: FILLADJ active mode ... dHeld | GRADSEL slot ... | DRWB x y w h | DRWAT slot | POPUP ...
 # =============================================================================
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 FD_DIR="$(mktemp -d /tmp/draw-qa-faesc-XXXXXX)"
 magick -size 320x200 xc:none "PNG32:$FD_DIR/blank.png"

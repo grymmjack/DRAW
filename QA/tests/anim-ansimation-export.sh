@@ -25,6 +25,7 @@
 # QA-TIMEOUT: 220
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE GRID_SIZE_X=160 GRID_SIZE_Y=48 ONION_SKIN=0 LIGHTBOX=0 XSHEET=0 ANSIMATION_FORMAT=ANS ANSIMATION_BAUD=14400 ANSIMATION_HIDE_CURSOR=FALSE ANSIMATION_LOOP=TRUE
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
 
 info "=== ANSIMATION export: a TEXTMODE layer's frames, only what changes ==="
@@ -153,7 +154,7 @@ type_text "$AX_DIR/out.ans"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "exp
 [[ "$(grep -m1 '^ANSMD ' "$AX_D" | cut -d' ' -f2-3)" == "0 1" ]] && pass "EXPORT: the dialog closed, exported" || fail "after EXPORT: [$(grep -m1 '^ANSMD ' "$AX_D")]"
 read -r _ X_FMT X_N X_C X_R X_B X_OV _ <<< "$(grep -m1 '^ANSMX ' "$AX_X")"
 X_ENDS=$(grep -m1 '^ANSMXE' "$AX_X" | cut -d' ' -f2-)
-[[ -s "$AX_DIR/out.ans" && "$X_FMT $X_N $X_C $X_R $X_OV" == "ANS 8 20 3 0" && "$(stat -c %s "$AX_DIR/out.ans")" == "$X_B" ]] && pass "out.ans written: 8 frames of 20 x 3, $X_B bytes, no overruns" || fail "out.ans: [$(grep -m1 '^ANSMX ' "$AX_X")] file $(stat -c %s "$AX_DIR/out.ans" 2>/dev/null)"
+[[ -s "$AX_DIR/out.ans" && "$X_FMT $X_N $X_C $X_R $X_OV" == "ANS 8 20 3 0" && "$(qa_fsize "$AX_DIR/out.ans")" == "$X_B" ]] && pass "out.ans written: 8 frames of 20 x 3, $X_B bytes, no overruns" || fail "out.ans: [$(grep -m1 '^ANSMX ' "$AX_X")] file $(qa_fsize "$AX_DIR/out.ans" 2>/dev/null)"
 python3 - "$AX_DIR/out.ans" "$X_ENDS" "${AX_FPS:-0}" > "$AX_DIR/sauce.txt" <<'PY'
 import sys
 b = open(sys.argv[1], "rb").read(); e = [int(x) for x in sys.argv[2].split()]; fps = int(sys.argv[3])
@@ -233,7 +234,10 @@ if [[ -x "$AX_QB" ]]; then
     sed -e 's/^SCREEN 0: WIDTH .*/$CONSOLE:ONLY\nON ERROR GOTO oops/' -e '/^_TITLE /d' -e '/^LOCATE , , 0/d' -e 's/COLOR 7, 0: CLS/PRINT "PLAY"/' \
         -e '/^ *COLOR fg, bg$/d' -e 's/_PRINTSTRING (c, r), txt/PRINT "RUN"; r; c; fg; bg; txt/' -e '/_LIMIT FPS/d' -e '/_KEYHIT = 27/d' \
         -e 's/^SLEEP .*/PRINT "END": SYSTEM\noops: PRINT "ERR"; ERR; _ERRORLINE: RESUME NEXT/' <(tr -d '\r' < "$AX_DIR/b.bas") > "$AX_DIR/bc.bas"
-    ( cd "$AX_DIR" && "$AX_QB" -x -w bc.bas -o bc.run > qbc.log 2>&1 && timeout 20 ./bc.run > bc.txt 2>&1 )
+    # ([macOS] make 3.81 compares whole seconds: a compile right after another one gave b.run
+    # again, which waits in its SLEEP - 0 runs, every Mac run up to 2026-12-18)
+    [[ "$(uname)" == Darwin ]] && sleep 1.1
+    ( cd "$AX_DIR" && "$AX_QB" -x -w bc.bas -o bc.run > qbc.log 2>&1 && timeout --foreground -k 5 20 ./bc.run </dev/null > bc.txt 2>&1 )
     BC_ERR=$(grep -c '^ERR' "$AX_DIR/bc.txt" 2>/dev/null); BC_RUNS=$(grep -c '^RUN' "$AX_DIR/bc.txt" 2>/dev/null)
     BC_DATA=$(python3 - "$AX_DIR/b.bas" <<'PY'
 import sys
@@ -252,5 +256,5 @@ else
 fi
 
 rm -rf -- "${AX_DIR:?}"
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)
 info "=== ANSIMATION export: done ==="

@@ -101,9 +101,11 @@ if (( M_OPEN != 0 )) && dk_menu_has 23; then
     (( T_W == PUW )) && pass "it lays out in its units (${T_W} = ${PUW})" || fail "bar w $T_W, surface units $PUW"
     tb_inside "at 3x"
     screenshot "textbar-3x"
-    # the font button: units -> viewport (x 3 / 2 from the footprint's corner)
-    FX=$(( PVX + (T_FX + T_FW / 2 - PVX) * 3 / 2 )); FY=$(( PVY + (T_FY + 6 - PVY) * 3 / 2 ))
-    FL=$(( PVX + (T_FX - PVX) * 3 / 2 )) # the scaled button's left edge: the list starts there
+    # the font button: units -> viewport, by the surface's own ratio (footprint / units:
+    # 3 / 2 at DISPLAY_SCALE 2; 3 / 1 on the Retina Mac's DISPLAY_SCALE 1 - a fixed 3 / 2
+    # clicked beside the button there)
+    FX=$(( PVX + (T_FX + T_FW / 2 - PVX) * PVW / PUW )); FY=$(( PVY + (T_FY + 6 - PVY) * PVH / PUH ))
+    FL=$(( PVX + (T_FX - PVX) * PVW / PUW )) # the scaled button's left edge: the list starts there
     click "$FX" "$FY"; wait_for 0.8 "font list"; dk_settle
     if popup_textbar; then
         info "font list at $PX,$PY ${PW}x$PH"

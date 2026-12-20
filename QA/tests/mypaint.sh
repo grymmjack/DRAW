@@ -147,7 +147,7 @@ dk_drag $(( CANVAS_CX - 60 )) "$CANVAS_CY" $(( CANVAS_CX + 60 )) "$CANVAS_CY" 10
 key ctrl+d; wait_for 0.5 "deselect"; dk_park; dk_settle
 snap_region $(( CANVAS_CX + 8 )) $(( CANVAS_CY - 20 )) 60 40 "mp-out-after"
 # exact: a thin pencil line is far under the default 1500 px tolerance (it hid a leak once)
-N_OUT=$(magick compare -metric AE "$OUT0" "$SNAP_RESULT" null: 2>&1 | awk '$1 ~ /^[0-9.]+$/ {print int($1); exit} {print "ERR"; exit}')
+N_OUT=$(qa_px_diff "$OUT0" "$SNAP_RESULT")
 [[ "$N_OUT" =~ ^[0-9]+$ ]] || N_OUT=-1
 (( N_OUT == 0 )) && pass "outside the selection: untouched (0 px)" || fail "outside the selection: $N_OUT px changed"
 myp_read
@@ -161,7 +161,7 @@ screenshot "mypaint-selection"
 snap_region "$RX" "$RY" "$RW" "$RH" "mp-sel-left"
 key ctrl+z; wait_for 0.5 "undo the deselect"; key ctrl+z; wait_for 0.6 "undo the clipped stroke"; key ctrl+d; wait_for 0.4 "deselect"; dk_park; dk_settle
 snap_region "$RX" "$RY" "$RW" "$RH" "mp-sel-undone"
-N_E=$(magick compare -metric AE "$BEFORE" "$SNAP_RESULT" null: 2>&1 | awk '$1 ~ /^[0-9.]+$/ {print int($1); exit} {print "ERR"; exit}')
+N_E=$(qa_px_diff "$BEFORE" "$SNAP_RESULT")
 [[ "$N_E" == 0 ]] && pass "the clipped stroke undone: the layer is empty again" || fail "after undoing the clipped stroke: $N_E px differ from the empty canvas"
 
 # --- opacity lock: the layer is empty, so a locked stroke changes nothing ----------

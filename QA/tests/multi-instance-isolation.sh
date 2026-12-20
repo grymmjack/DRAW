@@ -8,12 +8,10 @@
 # not interfere with the harness's own GUI DRAW instance. Same subprocess approach as
 # cli-options.sh. Guards: CORE/INSTANCE (registry, heartbeat, mailbox) and the
 # per-instance seeded config in CFG/CONFIG.BI.
+# QA-OS: linux   # the sandbox moves DRAW with the XDG folders, which only its Linux build uses - elsewhere it would reach the user's real cache
 # =============================================================================
 
 info "=== Multi-instance isolation test ==="
-# The sandbox redirects DRAW through the XDG dirs, which only DRAW's Linux build
-# uses; on macOS / Windows it would reach the user's real cache - skip there.
-[[ "${QA_OS:-Linux}" == Linux ]] || { skip "multi-instance-isolation: XDG sandbox is Linux-only (on $QA_OS)"; return 0; }
 
 SB=$(mktemp -d)
 trap 'rm -rf "$SB"' EXIT

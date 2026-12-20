@@ -20,6 +20,7 @@
 # (box in window px).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE LAYER_PANEL_SCALE=3
 # =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 info "=== Settings > Panel Scale > SET ALL ==="
 
 PA_DUMP="$DRAW_ROOT/QA/.dock-dump.txt"

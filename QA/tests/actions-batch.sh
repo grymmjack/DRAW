@@ -74,6 +74,5 @@ run "$AB/in/alpha.png" --action "No Such/Thing" --export "$AB/none.png"
 run --batch-in "$AB/in" --batch-out "$AB/out-none"
 (( RC == 1 )) && [[ ! -d "$AB/out-none" ]] && pass "--batch-in without --action: exit 1" || fail "--batch-in alone: exit $RC; $(tail -2 "$AB/out.txt" | tr '\n' '|')"
 
-draw_launch 15
-assert_window_exists
+# (no relaunch: the runner starts every test on a fresh DRAW)
 rm -rf "$AB"

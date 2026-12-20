@@ -22,9 +22,14 @@ info "=== Seasonal music ==="
 SM_DIR=/tmp/draw-qa-seasons
 rm -rf "$SM_DIR"
 mkdir -p "$SM_DIR/CHRISTMAS/2026" "$SM_DIR/HALLOWEEN/2025"
-for f in "CHRISTMAS/2026/a.wav" "CHRISTMAS/2026/b.wav" "HALLOWEEN/2025/boo.wav"; do
-    ffmpeg -loglevel error -y -f lavfi -i anullsrc=r=22050:cl=mono -t 2 "$SM_DIR/$f" </dev/null
-done
+# 2 s of silence each - python's wave (no ffmpeg on the Windows farm host)
+SM_N=$(native_path "$SM_DIR")   # the form DRAW reports its tracks in (C:/... on Windows)
+python3 - "$SM_N" <<'PY'
+import sys, wave
+for f in ("CHRISTMAS/2026/a.wav", "CHRISTMAS/2026/b.wav", "HALLOWEEN/2025/boo.wav"):
+    w = wave.open(sys.argv[1] + "/" + f, "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+    w.writeframes(b"\0\0" * 44100); w.close()
+PY
 
 sm_read() { hover 300 250; wait_for 0.3 "render"; hover 306 252; dk_settle
     read -r _ S_ACT S_ON S_AUTO S_SKIP S_EM S_HOL S_EMO S_CX S_CW S_ROWS S_PL S_NOW <<< "$(grep -m1 '^SEAS ' "$DK_DUMP")"; }
@@ -42,18 +47,18 @@ else
     [[ "$S_ACT" == 0 ]] && pass "music off: no seasonal music by itself" || fail "music off but seasonal active '$S_ACT'"
     screenshot "seasonal-chip-christmas"
     sm_chip "seasonal on"
-    [[ "$S_ACT" == 1 && "$S_ON" == 1 && "$S_NOW" == "$SM_DIR/CHRISTMAS/2026/"* ]] && pass "a click: seasonal music on, a Christmas track ($S_NOW)" || fail "after the click: active '$S_ACT' on '$S_ON' now '$S_NOW'"
+    [[ "$S_ACT" == 1 && "$S_ON" == 1 && "$S_NOW" == "$SM_N/CHRISTMAS/2026/"* ]] && pass "a click: seasonal music on, a Christmas track ($S_NOW)" || fail "after the click: active '$S_ACT' on '$S_ON' now '$S_NOW'"
     screenshot "seasonal-chip-on"
     sm_chip "seasonal off"
     [[ "$S_ACT" == 0 && "$S_ON" == 0 ]] && pass "a click again: off" || fail "after the second click: active '$S_ACT' on '$S_ON'"
 
     # -- 2. in season, music on: it plays by itself ------------------------------
     sm_launch --option MUSIC_ENABLED=TRUE
-    [[ "$S_ACT" == 1 && "$S_ON" == 0 && "$S_AUTO" == 1 && "$S_NOW" == "$SM_DIR/CHRISTMAS/2026/"* ]] && pass "music on in season: Christmas plays by itself ($S_NOW)" || fail "auto: active '$S_ACT' on '$S_ON' auto '$S_AUTO' now '$S_NOW'"
+    [[ "$S_ACT" == 1 && "$S_ON" == 0 && "$S_AUTO" == 1 && "$S_NOW" == "$SM_N/CHRISTMAS/2026/"* ]] && pass "music on in season: Christmas plays by itself ($S_NOW)" || fail "auto: active '$S_ACT' on '$S_ON' auto '$S_AUTO' now '$S_NOW'"
     sm_chip "off for the season"
     [[ "$S_ACT" == 0 && "$S_SKIP" == CHRISTMAS_2026 ]] && pass "a click: off for this season (skip $S_SKIP)" || fail "after the click: active '$S_ACT' skip '$S_SKIP'"
     sm_chip "back on"
-    [[ "$S_ACT" == 1 && "$S_ON" == 0 && "$S_SKIP" == - && "$S_NOW" == "$SM_DIR/CHRISTMAS/2026/"* ]] && pass "a click again: back by itself, the skip cleared" || fail "after the second click: active '$S_ACT' on '$S_ON' skip '$S_SKIP' now '$S_NOW'"
+    [[ "$S_ACT" == 1 && "$S_ON" == 0 && "$S_SKIP" == - && "$S_NOW" == "$SM_N/CHRISTMAS/2026/"* ]] && pass "a click again: back by itself, the skip cleared" || fail "after the second click: active '$S_ACT' on '$S_ON' skip '$S_SKIP' now '$S_NOW'"
 
     # -- 3. AUDIO > SEASONS: tick CHRISTMAS 2026 ---------------------------------
     read -r _ _ ax aw <<< "$(grep -m1 '^MROOT audio ' "$DK_DUMP")"
@@ -79,7 +84,7 @@ else
             if [[ -z "$gx" ]]; then
                 fail "the SEASONS flyout did not open"; key Escape
             else
-                [[ "$g1" == 2930:0 ]] && pass "the flyout's first row: CHRISTMAS 2026, not ticked" || fail "the flyout's first row: '$g1'"
+                [[ "$g1" == 3100:0 ]] && pass "the flyout's first row: CHRISTMAS 2026, not ticked" || fail "the flyout's first row: '$g1'"
                 hover $(( gx + 30 )) $(( gy + 8 )); wait_for 0.3 "row"
                 click $(( gx + 30 )) $(( gy + 8 )); wait_for 0.8 "ticked"; dk_park; sm_read
                 [[ "$S_PL" == CHRISTMAS/2026 ]] && pass "ticked: the playlist is CHRISTMAS/2026" || fail "playlist: '$S_PL'"
@@ -96,11 +101,11 @@ else
     sm_launch --option SEASONAL_EMOJI=ALWAYS --option SEASONAL_MUSIC_PLAYLIST=
     [[ "$S_HOL" == HALLOWEEN && "$S_CW" -gt 0 ]] && pass "EMOJI ALWAYS: the chip shows the next holiday, HALLOWEEN" || fail "ALWAYS: chip '$S_HOL' w '$S_CW'"
     sm_chip "seasonal on"
-    [[ "$S_ACT" == 1 && "$S_NOW" == "$SM_DIR/HALLOWEEN/2025/"* ]] && pass "a click: the next holiday's music ($S_NOW)" || fail "out of season on: active '$S_ACT' now '$S_NOW'"
+    [[ "$S_ACT" == 1 && "$S_NOW" == "$SM_N/HALLOWEEN/2025/"* ]] && pass "a click: the next holiday's music ($S_NOW)" || fail "out of season on: active '$S_ACT' now '$S_NOW'"
     sm_chip "seasonal off"
 fi
 
 unset DRAW_TODAY
 draw_quit; draw_settle
 rm -rf "$SM_DIR"
-draw_launch 15
+# (no relaunch: the runner starts every test on a fresh DRAW)

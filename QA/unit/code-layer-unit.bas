@@ -80,6 +80,16 @@ check "problem text", CODEL_problem_text$(CODEL_BAD_LAYER OR CODEL_BAD_OUTPUT), 
 CODEL_parse "'$DRAW:LAYER" + nl + "OUTPUT$ = COMMAND$(1)" + nl, d
 check "valid", STR$(CODEL_problems%("a.draw.bas", d)), STR$(0)
 
+' --- effects ('$DRAW:EFFECT) ---
+CODEL_parse "'$DRAW:EFFECT" + nl + "OUTPUT$ = COMMAND$(1)" + nl, d
+check "effect seen", STR$(d.isEffect), STR$(-1)
+check "an effect is no layer", STR$(d.isLayer), STR$(0)
+check "valid effect", STR$(CODEL_fx_problems%("blur.draw.bas", d)), STR$(0)
+check "an effect: not a layer", STR$(CODEL_problems%("blur.draw.bas", d)), STR$(CODEL_BAD_LAYER)
+CODEL_parse "'$DRAW:LAYER" + nl + "OUTPUT$ = COMMAND$(1)" + nl, d
+check "a layer: not an effect", STR$(CODEL_fx_problems%("a.bas", d)), STR$(CODEL_BAD_NAME OR CODEL_BAD_EFFECT)
+check "effect problem text", CODEL_problem_text$(CODEL_BAD_EFFECT), "- is not an effect" + nl + "  (missing '$DRAW:EFFECT magic comment directive)"
+
 ' --- ADD TO SOURCE ---
 s = "OUTPUT$ = COMMAND$(1)" + nl + "PRINT 1" + nl
 p = CODEL_add_to_source$(s)
@@ -109,6 +119,9 @@ check "footer at the end", RIGHT$(p, 20), RIGHT$(CODEL_footer$(CHR$(13) + nl), 2
 
 ' --- hash ---
 check "hash", CODEL_hash$("abc"), "900150983cd24fb0d6963f7d28e17f72"
+s = "'$INCLUDE:'A.BM'" + nl + "  REM $INCLUDE: 'sub/B.BI'  " + CHR$(13) + nl + "PRINT 1 ' $INCLUDE:'NO.BM'" + nl + "'$include:'c.bm'"
+check "includes", CODEL_includes$(s), "A.BM" + nl + "sub/B.BI" + nl + "c.bm" + nl
+check "no includes", CODEL_includes$("PRINT 1" + nl + "' a comment"), ""
 
 ' --- compiler log ---
 s = "QB64-PE Compiler V4.8.0" + nl + nl + "Beginning C++ output from QB64 code... " + nl + "[....    ] 8%" + CHR$(27) + "[A" + nl + CHR$(27) + "[38;5;9mExpected variable/value after '+'" + nl + "Caused by (or after):PRINT A +" + nl + "LINE 4:PRINT a +" + nl
