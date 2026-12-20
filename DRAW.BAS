@@ -44,6 +44,11 @@ $IF MAC THEN
         SUB DRAW_global_cursor (BYVAL px AS _OFFSET, BYVAL py AS _OFFSET)
         FUNCTION DRAW_backing_scale#
     END DECLARE
+    ' Keep the tool's cursor while the mouse moves (LOOP_start): macOS 26 puts the
+    ' arrow back on every move inside a QB64-PE window (native/mac_cursor.h)
+    DECLARE LIBRARY "native/mac_cursor"
+        FUNCTION gj_mac_cursor_keep& (BYVAL win AS _OFFSET)
+    END DECLARE
 $END IF
 
 ' SCREEN_init (from SCREEN.BI, above) has created the window by now, so from
@@ -1107,6 +1112,10 @@ FatalError:
 ' Runs at the start of the loop before any other code
 ' 
 SUB LOOP_start ()
+    $IF MAC THEN
+        STATIC lsCursorKept AS LONG ' (asked again until the window is there)
+        IF lsCursorKept& = 0 THEN lsCursorKept& = gj_mac_cursor_keep&(_WINDOWHANDLE)
+    $END IF
     PAINT_aam_end ' (last frame's soft-stamp coverage)
     ' A modal dialog (About, message boxes, pickers, file dialogs...) runs its
     ' own loop and sets its own OS cursor, so the main loop stalls while it is
