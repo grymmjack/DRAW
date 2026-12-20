@@ -168,4 +168,5 @@
 - [Two key queues](keys-two-queues-inkey-keyhit.md) — INKEY$ and _KEYHIT hold the same press; the palette's Enter closed the dialog it opened (fixed 6ddcdbeb)
 - [Late mouse drain](mouse-late-drain-dropped-notches.md) — the drain before the render dropped wheel notches / short clicks; MOUSE_late_drain carries them over (2ef5bf85)
 - [[macOS] back-to-back compiles give the previous program](qb64pe-macos-stale-compile.md) — make 3.81 + temp/qbx.o; wait for the next second
+- [[macOS] custom cursor lost on a move](macos-cursor-resets-on-move.md) — macOS 26 + any QB64-PE program; DRAW's fix = native/mac_cursor.h (view mouseMoved: hook); tests read the Mac cursor with QA/fixtures/mac-cursor.js; not reported upstream yet
 - [Symbol keys + modifiers](symbol-key-codes-with-modifiers.md) — Shift gives the shifted code (43, 95), Ctrl+Shift keeps the plain one (47); 3 dead shortcuts fixed, two tests had hidden them

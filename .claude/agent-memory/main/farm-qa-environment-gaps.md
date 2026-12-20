@@ -45,7 +45,13 @@ dd66c0c58 everywhere, 2026-11-15). Most failures were the test environment, not 
   renderScale = 2 / DISPLAY_SCALE = 1 on Linux / Windows but 2 on the Retina Mac
   (colour mixer 400x826 vs 200x413), and a panel's "1x" Scale equals its Auto there
   (no PSURF, panel-scale-* fail). No TOOLBAR_SCALE pin can fix it - the toolbox needs
-  the same OVR. The mac also has an external 4K at 1x, but DRAW opens on the built-in
+  the same OVR. **Fixed 2026-12-20** (Rick, watching a Mac run: "the preview window itself
+  and the prompt box are also too big"): at DISPLAY_SCALE 1 the DRAW adapter now pins
+  TOOLBAR_SCALE=0 + SCALE_RATIO_TOOLBAR / ORGANIZER / DRAWER / FLYOUT / TOOLTIP=2, so only the
+  toolbox family is 2 and the Preview, message / input boxes, pickers, mixer and Browser
+  are 1 - the same picture as Linux at 2 (compared side by side with QA_PIN_DISPLAY_SCALE=1).
+  It was never DRAW: at a user's own Mac settings those windows are the menus' size. The
+  77 `QA-DISPLAY-SCALE: 2` tests are still skipped; many may pass now - not tried. The mac also has an external 4K at 1x, but DRAW opens on the built-in
   Retina main display; don't rearrange Rick's displays. Harness answer: a test says
   `# QA-DISPLAY-SCALE: 2` and the DRAW adapter skips it (reason names #789) where the
   run pins another; `QA_PIN_DISPLAY_SCALE=1` on Linux reproduces the Mac's scales
