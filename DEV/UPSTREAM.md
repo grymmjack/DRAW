@@ -4,8 +4,8 @@ Everything that could bite when QB64-PE or a library we carry has a new release:
 vendor, what we changed in it, and which of our code works around or leans on QB64-PE.
 
 **Where it stands (2026-12-20):** nothing here stops us taking a new release. No machine
-builds with a patched QB64-PE (CI adds one `#include` on Windows, see `qoa-cstdlib`), and both
-vendored libraries come out of their scripts exactly as they are in git.
+builds with a patched QB64-PE, CI included, and both vendored libraries come out of their
+scripts exactly as they are in git.
 
 ```bash
 DEV/upstream-check.py            # does this file still match our code and the compiler we build with?
@@ -19,7 +19,7 @@ DEV/upstream-check.py --qb64pe ~/git/qb64pe-new   # check another QB64-PE source
 1. **Never hand-edit a vendored file.** The change goes into that library's patch script, so a
    new pull keeps it.
 2. **New workaround = new row here**, in the same commit: what is wrong upstream, where our code
-   is, the upstream issue, how to tell when it can go.
+   is, the upstream issue, how to tell when it can be removed.
 3. **Prefer a fix outside the library** (as `mac-cursor` does) over patching the compiler.
    DRAW must build with a stock QB64-PE tag.
 4. Before offering a patch to another project, check that it takes PRs and what it says about AI
@@ -36,7 +36,7 @@ source tree. The checker reads them, so keep the form, link or not.
 3. Build DRAW with it (`make QB64PE=<that folder>/qb64pe`) and run the tests in the rows it names,
    on the systems they say.
 4. Move the farm and the CI pin (`QB64PE_BRANCH`) to the tag together. Take the tag, not main.
-5. Update this file: pins, the rows that can go, and the tag in the links to QB64-PE's source
+5. Update this file: pins, the rows that can be removed, and the tag in the links to QB64-PE's source
    (replace `blob/<old tag>/` with the new one; the checker names any left behind).
 
 ## Vendored libraries
@@ -51,7 +51,7 @@ source tree. The checker reads them, so keep the form, link or not.
 ## QB64-PE: workarounds
 
 **Status:** `waiting` = needed until upstream changes. `keep` = harmless for good.
-`can go` = fixed upstream, ours can be taken out (test first).
+`can be removed` = fixed upstream, ours is no longer needed (test first).
 
 | ID | What is wrong upstream | What we do, and where | Upstream | Leans on | Status / test |
 |---|---|---|---|---|---|
@@ -61,8 +61,7 @@ source tree. The checker reads them, so keep the form, link or not.
 | `mac-points` | [macOS] `$RESIZE:ON` windows are sized in points, so panels look twice the size on Retina | Nothing in DRAW. QA pins DISPLAY_SCALE 1 there and skips `QA-DISPLAY-SCALE: 2` tests (qa-harness [`adapters/draw/manifest.sh`](https://github.com/grymmjack/qa-harness/blob/master/adapters/draw/manifest.sh)) | [QB64pe#789](https://github.com/QB64-Phoenix-Edition/QB64pe/issues/789) | | waiting. When it changes: sizes change on every Mac, undo the QA pin, run [`harness-calibration.sh`](../QA/tests/harness-calibration.sh) |
 | `mac-numlock` | [macOS] emulated Num Lock starts off; keypad digits have no codes of their own | Read the keypad from the device queue: [`INPUT/NUMPAD.BM:SUB NUMPAD_dev`](../INPUT/NUMPAD.BM) | [QB64pe#846](https://github.com/QB64-Phoenix-Edition/QB64pe/issues/846) | `_BUTTONCHANGE` ids = OS key code + 1; [`qb64pe/internal/c/libqb/src/glut-emu.cpp:keyboardNumLockState`](https://github.com/QB64-Phoenix-Edition/QB64pe/blob/v4.8.1/internal/c/libqb/src/glut-emu.cpp) | waiting. [`anim-lightbox-bar.sh`](../QA/tests/anim-lightbox-bar.sh) presses Clear for it |
 | `font-clip` | Glyphs taller than the font's stated height are cut off | The fonts themselves are patched: [`DEV/fix-font-metrics.py:hhea`](fix-font-metrics.py) | [QB64pe#702](https://github.com/QB64-Phoenix-Edition/QB64pe/issues/702) | | waiting. A font added or updated needs the script again |
-| `qoa-cstdlib` | [Windows] an audio file lacks `#include <cstdlib>` | CI adds it: [`.github/workflows/build-release.yml:qoa_ma_vtable.cpp`](../.github/workflows/build-release.yml) | fixed by v4.8.1: [`qb64pe/internal/c/parts/audio/framework.h:#include <cstdlib>`](https://github.com/QB64-Phoenix-Edition/QB64pe/blob/v4.8.1/internal/c/parts/audio/framework.h) is in a header that file includes | | can go. Drop the step, run Build DRAW |
-| `sound-locks` | Closing a sound read by `_MEMSOUND` could break unrelated `_MEM` | Wait for the free: [`TOOLS/ANIM-SOUND.BM:SUB ANIM_SND_let_go`](../TOOLS/ANIM-SOUND.BM) | [QB64pe#811](https://github.com/QB64-Phoenix-Edition/QB64pe/issues/811), fixed by our [QB64pe#812](https://github.com/QB64-Phoenix-Edition/QB64pe/issues/812) (in v4.8.0) | | can go. Costs only a short wait; users who build with an older QB64-PE still need it |
+| `sound-locks` | Closing a sound read by `_MEMSOUND` could break unrelated `_MEM` | Wait for the free: [`TOOLS/ANIM-SOUND.BM:SUB ANIM_SND_let_go`](../TOOLS/ANIM-SOUND.BM) | [QB64pe#811](https://github.com/QB64-Phoenix-Edition/QB64pe/issues/811), fixed by our [QB64pe#812](https://github.com/QB64-Phoenix-Edition/QB64pe/issues/812) (in v4.8.0) | | can be removed. Costs only a short wait; users who build with an older QB64-PE still need it |
 | `sound-24bit` | `_MEMSOUND` gives nothing for 24-bit audio | Read such WAVs ourselves: [`TOOLS/ANIM-SOUND.BM:FUNCTION ANIM_SND_wav_load&`](../TOOLS/ANIM-SOUND.BM) | not filed | | waiting. The checker can't see a fix: try a 24-bit WAV |
 | `screen-grab` | [Linux, macOS] `_SCREENIMAGE` gives a blank picture | Use the desktop's own tool: [`GUI/CAPTURE.BI:CAPTURE_BACKEND`](../GUI/CAPTURE.BI) | not filed | | waiting. The checker can't see a fix: try `_SCREENIMAGE` |
 | `drop-position` | The pointer's position is not reported during a file drag | Wait two frames, then read it: [`INPUT/DROP.BM:DROP_PENDING_FRAMES%`](../INPUT/DROP.BM) | not filed | [`qb64pe/internal/c/libqb/src/glut-emu.cpp:glfwSetDropCallback`](https://github.com/QB64-Phoenix-Edition/QB64pe/blob/v4.8.1/internal/c/libqb/src/glut-emu.cpp) | waiting. [`drag-drop-settings.sh`](../QA/tests/drag-drop-settings.sh) |
@@ -90,6 +89,7 @@ Not workarounds: features that use parts QB64-PE does not promise to keep.
 ## Done upstream, nothing left here
 
 [QB64pe#701](https://github.com/QB64-Phoenix-Edition/QB64pe/issues/701) (GLFW, with `_MOUSECURSOR`: DRAW needs it), [QB64pe#786](https://github.com/QB64-Phoenix-Edition/QB64pe/issues/786) (window sizes / DPI: our own Windows
-DPI code is gone), [QB64pe#752](https://github.com/QB64-Phoenix-Edition/QB64pe/issues/752) (the Linux package list CI uses). [`DEV/qb64pe-retina-hidpi-fix/`](qb64pe-retina-hidpi-fix/) is a
+DPI code is gone), the `#include <cstdlib>` CI added to QB64-PE on Windows (v4.8.1 has it in
+[`qb64pe/internal/c/parts/audio/framework.h:#include <cstdlib>`](https://github.com/QB64-Phoenix-Edition/QB64pe/blob/v4.8.1/internal/c/parts/audio/framework.h); step removed 2026-12-20), [QB64pe#752](https://github.com/QB64-Phoenix-Edition/QB64pe/issues/752) (the Linux package list CI uses). [`DEV/qb64pe-retina-hidpi-fix/`](qb64pe-retina-hidpi-fix/) is a
 patch for the old pre-GLFW QB64-PE, kept as history: do not apply it.
 [QB64pe#829](https://github.com/QB64-Phoenix-Edition/QB64pe/issues/829) and [QB64pe#830](https://github.com/QB64-Phoenix-Edition/QB64pe/issues/830) are about QB4.5 compatibility ([`DEV/qb45-compat`](qb45-compat)), not DRAW's build.

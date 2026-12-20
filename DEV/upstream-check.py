@@ -114,7 +114,7 @@ def check_online(doc, pin):
                 say("LOOK", f"{name}: #{num}: could not ask: {err[:80]}")
             else:
                 say("LOOK" if waiting and state == "closed" else "ok",
-                    f"{name}: #{num} is {state}" + (" - can ours go?" if waiting and state == "closed" else ""))
+                    f"{name}: #{num} is {state}" + (" - can ours be removed?" if waiting and state == "closed" else ""))
 
 
 def check_vendor():

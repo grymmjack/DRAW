@@ -237,7 +237,7 @@ These reflect real bugs that have shipped. Read `.claude/instructions/draw-proje
 
 27. **A symbol key's code depends on the modifiers.** With Shift it is the character typed (`=` is 43, `-` is 95, `'` is 34), with Ctrl held the plain key (Ctrl+Shift+/ is 47): bind that code in `INPUT_register_key%`. Shipped dead for months: M+Shift+=, M+Shift+-, Ctrl+Shift+/ (2026-12-18).
 
-28. **Anything that differs from upstream goes in `DEV/UPSTREAM.md`, in the same commit** (Rick, 2026-12-20): a workaround for QB64-PE / GLFW, code that leans on their insides, an edit to a vendored library (RmlUi, libmypaint - through its patch script, never by hand). Say what is wrong, where ours is, the upstream issue and when it can go. Before taking a new QB64-PE or library release run `DEV/upstream-check.py --online` (`--qb64pe DIR` for the new source, `--vendor` pulls the libraries again and compares) and follow that file's steps. DRAW must build with a stock QB64-PE tag.
+28. **Anything that differs from upstream goes in `DEV/UPSTREAM.md`, in the same commit** (Rick, 2026-12-20): a workaround for QB64-PE / GLFW, code that leans on their insides, an edit to a vendored library (RmlUi, libmypaint - through its patch script, never by hand). Say what is wrong, where ours is, the upstream issue and when it can be removed. Before taking a new QB64-PE or library release run `DEV/upstream-check.py --online` (`--qb64pe DIR` for the new source, `--vendor` pulls the libraries again and compares) and follow that file's steps. DRAW must build with a stock QB64-PE tag.
 
 ## Adding a new tool
 
