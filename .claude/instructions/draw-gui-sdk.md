@@ -219,7 +219,10 @@ a 236 px panel, and needs a font face DRAW's font engine does not give it.
 ## Settings tabs in markup (M7)
 
 Settings tabs drawn from `ASSETS/UI/settings-<page>.html` by `GUI/SETTINGS-UX` (`SETUX_`):
-**ANIMATION** (the first, 2026-12-15), **AUDIO** and **PALETTE** (branch `settings-ux`, 2026-12-20).
+**every tab** (2026-12-20, branch `settings-ux`): ANIMATION was the first (2026-12-15), then AUDIO, PALETTE,
+APPEARANCE, FONTS & TEXT, DIRECTORIES, BROWSER, GRID & GUIDES, PEN CONTROL, TEXTMODE, CODE, PANELS, GENERAL.
+The bindings for the later tabs were generated from short specs (key, kind, clamp) - one `get$` and one
+`put` CASE per key, the same shape as the hand-written ones.
 Each `SETTINGS_render_<tab>` calls `SETUX_page%(ctx, cx, cy, cw, contentH, "<page>")` first; FALSE
 (the page did not load - logged once per Settings open) falls through to the BASIC tab, which stays
 as the fallback. One form at a time: another tab's page closes the last one and loads fresh.
@@ -230,8 +233,12 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   page + one CASE per key in both. Inputs with other names are the page's own.
 - **Pull / push.** The form loads when the tab first draws in a Settings session (closed at open and
   close, so it always starts from the shadow); `SETUX_pull` sets each bound value that differs
-  (exact compare: `#ff0000` would stay lowercase otherwise), `SETUX_push` writes back each that
-  differs (case-insensitive) and sets `pendingChanges`. `SETUX_sig$` (all bound values) catches a
+  (exact compare: `#ff0000` would stay lowercase otherwise). `SETUX_push` writes back **only the
+  keys the user changed since the last sync** (`SETUX.last` = the form's values at the last pull /
+  push, from `SETUX_formv$`) and sets `pendingChanges`; every other key is then refreshed from the
+  config. Before this it wrote every key that differed, so a key derived from another (GRID_SQUARE
+  from the grid size, CODE_OPEN_WITH from CODE_EDITOR) went stale in the form and a later push wrote
+  the stale value back over the change. `SETUX_sig$` (all bound values) catches a
   change from elsewhere - a button, a reset - and pulls again. OK / CANCEL / APPLY are Settings' own.
 - **Buttons**: `UX_EV_CLICK` -> `SETUX_button` by id (`LANE_DEFAULTS`, `SF2_CLEAR`); list each page's
   buttons in `SETUX_buttons$` too, for the QA boxes.
@@ -285,6 +292,14 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   typing) `SETUX_push (done)` pulls the config back into the form when a setter clamped or refused the
   value (9999 typed in WIDTH shows 2000). Never while typing: `#` alone is no colour, and pulling then
   would undo each keystroke.
+- **Values that are not config keys** (pseudo-keys, handled in `get$` / `put`'s CASE ELSE):
+  TEXTMODE's editor rows `ED<n>` / `ED<n>NAME|PATH|ARGS|ENV` (`SETUX_ED_ROWS` = 8 hidden rows +
+  `show-if`; a row with an empty name or path is refused, `ED<n>DEL` / `TM_ED_ADD` buttons); PANELS'
+  per-panel scales `PSCALE_<n>` and `PSCALE_ALL` (a dropdown; `M` = MIXED when they differ) -
+  `SETTINGS_pscale_put`; CODE's `CODE_OPEN_WITH` (from / to CODE_EDITOR) and the read-only notes
+  `CODE_QB64PE_NOTE` / `CODE_EDITOR_NOTE` (cached by path). CODE's VARS list is raw HTML from
+  `SETUX_options$("CODE_VARS")` - in the UI font: "QB64 8" in a page draws at 2x the UI text at
+  display scale 2.
 - **Preset rows**: a second control on the same key (a `role="segmented"` row of preset values beside a
   number box) has `name=` the key and the id `p_<KEY>`: both show the value, either sets it (FONTS & TEXT).
 - **QA**: on any markup tab, `SETTMB key x y w h` per bound input (its element id `c_<KEY>`; a preset
@@ -292,13 +307,20 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   element's old box) and only what is wholly inside the tab's scrolled view (`SETUX_qa_box`: a box
   below the fold is not clickable; `fonts-settings-markup.sh`'s `ft_show` wheels the tab over its
   left column until the box is there) - and
-  `SETUXV <PAGE> KEY=value` per bound key (the Settings copy); `SETANIM` stays for ANIMATION. On
+  `SETUXV <PAGE> KEY=value` per bound key (the Settings copy) and `SETUXH <page height>`; `SETANIM` stays for ANIMATION.
+  Older tests written against the BASIC tabs click boxes by their old names: `SETUX_qa_alias$(page)` lists
+  `NAME=element id` (or a bare id) lines, dumped as extra `SETTMB` boxes - TEXTMODE (AUTHOR, ADD, BGM0-2,
+  AFG0..15 ...) and CODE (`VARS`). PANELS' SET ALL still writes its `SETPS` line (`SETTINGS_pscale_qa`) from
+  the `c_PSCALE_ALL` box, item height 0 (a dropdown: the test steps it with the wheel).
+  The shared test helpers are `QA/settings-ux-lib.sh` (`su_open`, `su_v`, `su_show` - wheels the tab over
+  its labels' column, never over a control -, `su_type` - Tab out, never Return: Enter is Settings' OK -,
+  `su_wheel_middle`); a read must agree twice (DRAW can be rewriting the dump mid-read). On
   every tab `SETTAB n x y w h` = each tab button, so a test can click any tab (`palette-settings-markup.sh`).
   An `--option KEY=...` is never saved, so a test that checks what OK saves must not pin that key
   (read the start value from `$QA_CFG`, written CRLF). A `QA-LAUNCH: self` test starts from the config
   the run primed, which is not always the factory one (a DRAW before it may have written it): read
   start values from `$QA_CFG`, never hard-code them (`browser-settings-markup.sh`). Tests: `anim-settings-markup.sh`,
-  `audio-settings-markup.sh` (AUDIO > AUDIO SETTINGS..., action 2949), `palette-settings-markup.sh`, `appearance-settings-markup.sh`, `fonts-settings-markup.sh`, `dirs-settings-markup.sh`, `browser-settings-markup.sh`. Settings' **OK clears the pinned DISPLAY_SCALE**
+  `audio-settings-markup.sh` (AUDIO > AUDIO SETTINGS..., action 2949), `palette-settings-markup.sh`, `appearance-settings-markup.sh`, `fonts-settings-markup.sh`, `dirs-settings-markup.sh`, `browser-settings-markup.sh`, `grid-`, `pen-`, `textmode-`, `code-`, `panels-`, `general-settings-markup.sh`. Settings' **OK clears the pinned DISPLAY_SCALE**
   (`CFG.DISPLAY_SCALE% = 0`, Settings owns the scale), so under QA the window rescales after OK -
   click everything before the one OK (found as "a click after reopening does nothing").
 
