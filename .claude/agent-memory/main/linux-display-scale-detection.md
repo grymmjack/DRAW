@@ -47,10 +47,28 @@ regions — the single seam pays off).
 (SCREEN.BM ~653, logs `detected display-scale=X -> divisor=Y`) and THEN clean-exits (code 3) at
 the no-display guard (~705) BEFORE opening a window — a perfect "init+log+exit" probe, no GUI,
 no teardown. Inject scale via env (`QT_SCALE_FACTOR=1.5` etc.) + `--option LINUX_HIDPI_SCALE=TRUE`,
-grep the log. QA test: `QA/tests/linux-display-scale.sh` (5 cases, passes offscreen). CAVEAT: a
-bare Xvfb (no WM/session) can't STORE X resources — `xrdb`/`xprop` writes to `RESOURCE_MANAGER`
-silently no-op — so the Xft.dpi fallback is NOT testable headless (headless skips it anyway);
-verify that one branch only on a real X11 session.
+grep the log. QA test: `QA/tests/linux-display-scale.sh` (5 cases, passes offscreen).
+**[Linux] Xvfb and X resources (corrected 2026-12-21):** a bare Xvfb DOES store them, but it
+*resets* when its last client disconnects, which wipes `RESOURCE_MANAGER` - so `xrdb -merge`
+then `xrdb -query` looks like a silent no-op. Start it with **`Xvfb -noreset`** and Xft.dpi
+sticks (`xwayland-scale.sh` does this).
+
+**[Linux, KDE Plasma on Wayland] "Apply scaling themselves" (Rick 2026-12-20, fixed in DRAW
+2026-12-21, branch `xwayland-scale`):** that KWin mode is the opposite of "Scaled by the
+system": X11 apps get a desktop the Xwayland scale (= the largest screen scale) times bigger
+(4K beside a scale-2 iPad = 7680x4320) and `Xft.dpi` = 96 x that; KWin shows X11 px at
+1 / that. Auto now: `SCREEN_xwayland_scale!` (WAYLAND_DISPLAY + XDG_CURRENT_DESKTOP has KDE +
+live Xft.dpi via `gj_x11_xft_dpi` in native/display_probe.h - no shell; off when
+LINUX_HIDPI_SCALE is on) -> choose for desktop / xs, times xs (`SCREEN_XW_SCALE`). The
+viewport-drawn widgets (toolbar, organizer, drawer, flyout, tooltip - magnified by the display
+scale already) resolve from master / xs in `SCALE_resolve_widgets` and
+`SCREEN_effective_chrome_scale%`; window-drawn ones (mixer, preview, browser, dialogs, GJ
+dialogs) from the master, their usual cap of 4 times xs (fdIcon 3 at 4x -> 6 at 8x).
+Without that split the chrome fit pass knocked 8x down to 6x. An explicit UI_SCALE /
+DISPLAY_SCALE is used as is (xs reset to 1 in SCALE_resolve_all), and so is an explicit
+window-px panel scale (PREVIEW_SCALE / BROWSER_SCALE / *_PANEL_SCALE, which most shipped
+workspaces pin at 2): under KWin's scaling it looks half that size - not multiplied by xs. QB64-PE
+forces GLFW's X11 platform, so a fake WAYLAND_DISPLAY under Xvfb runs the real path.
 
 **How to apply:** any DPI/scale work extends this ONE seam; never read raw `_DESKTOPWIDTH`
 for sizing. See [[draw-display-scale-system]] and [[thinkpad-two-windows-profiles]] (why
