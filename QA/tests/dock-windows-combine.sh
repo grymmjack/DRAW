@@ -9,7 +9,6 @@
 # and every window floated again. dk_check after every step. (The four start
 # side by side: stacked at one spot their title bars cover each other.)
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt COLOR_MIXER_VISIBLE=1 ADV_COLOR_PICKER_VISIBLE=1 COLOR_SPACE_3D_VISIBLE=1 PEN_PANEL_VISIBLE=1 COLOR_MIXER_X=140 COLOR_MIXER_Y=12 ADV_COLOR_PICKER_X=340 ADV_COLOR_PICKER_Y=12 COLOR_SPACE_3D_X=540 COLOR_SPACE_3D_Y=12 PEN_PANEL_X=700 PEN_PANEL_Y=40
-# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Dock: floating windows combined Test ==="

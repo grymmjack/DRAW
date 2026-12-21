@@ -9,7 +9,6 @@
 # Generated with the other dock-native-*.sh (same steps, one window each).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt COLOR_MIXER_VISIBLE=1 CHARMAP_VISIBLE=1
 # QA-TIMEOUT: 1500 (Windows: ~2.5x Linux; every check still passing at the old 600 s cut, 2026-11-17)
-# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Dock: Color Mixer with every docked panel ==="

@@ -18,7 +18,6 @@
 # Dump: ACPW x y w h side (the ACP wheel); ACPV x y w h open; CMXM x y w h open
 # panelH side; CMIX <sv x y w h> <hue x y w h> <hex x y w h> <focused> FG ...
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt COLOR_MIXER_VISIBLE=1 ADV_COLOR_PICKER_VISIBLE=1 ADV_COLOR_PICKER_VARIATIONS=FALSE COLOR_MIXER_MORE=FALSE TOOLTIPS_DISABLED=TRUE
-# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 

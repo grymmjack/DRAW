@@ -6,7 +6,6 @@
 # free space for floating windows (FPANEL_band_trim), and a floating window
 # draws and clicks above a docked one (ZORDER_DOCKED_WINDOW).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt WORKSPACES_DIR=QA/.tbed-ws BROWSER_VISIBLE=1 BROWSER_POS_X=300 BROWSER_POS_Y=60
-# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/tbed-lib.sh"
 tb_reset_ws

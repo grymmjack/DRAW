@@ -11,7 +11,6 @@
 # Dump: ACPV x y w h open (the row, viewport px); ACPQ <track x y w h> steps
 # <gear>; WIN advcolorpicker x y w h slot.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt ADV_COLOR_PICKER_VISIBLE=1 ADV_COLOR_PICKER_VARIATIONS=TRUE TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
-# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Advanced Color Picker: VARIATIONS disclosure ==="
