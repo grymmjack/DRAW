@@ -6,7 +6,7 @@
 #   su_open                Settings (Ctrl+,) and a click on the tab's SETTAB box -> SU_TAB
 #   su_v KEY               the Settings copy's value of KEY (from the last read dump)
 #   su_box KEY             BX BY BW BH of KEY's control / button (only when wholly in view)
-#   su_show KEY [up]       wheel the tab (over its left column) until KEY's box is in view
+#   su_show KEY [up]       wheel the tab (over its labels' column) until KEY's box is in view
 #   su_click X Y / su_wheel up|down X Y / su_middle X Y   act, then read the dump again
 #   su_type KEY TEXT       click KEY's field, type TEXT, Tab away (waits until the value is TEXT)
 #   su_wheel_middle KEY up|down WANT_AFTER_WHEEL WANT_AFTER_MIDDLE LABEL   both, with pass / fail
@@ -48,10 +48,11 @@ su_wheel() { # up|down X Y
 su_middle() { rm -f "$SU_DUMPF.settings"; middle_click "$1" "$2"; wait_for 0.4 "middle"; su_again "$1" "$2"; }
 su_show() { # KEY [up]: scroll the tab (the wheel over its left column) until KEY's box is in the dump
     local i hx hy
-    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+    for (( i = 0; i < 100; i++ )); do # (a wheel step is a row: a long page - PANELS - takes ~80)
         su_box "$1" && return 0
-        read -r hx hy <<< "$(awk '/^SETTMB /{ if (x == "" || $3 < x) x = $3; if (t == "" || $4 < t) t = $4; if ($4 + $6 > b) b = $4 + $6 } END { print x + 2, int((t + b) / 2) }' <<< "$S")"
-        [[ -n "$hx" && "$hx" != 2 ]] || return 1
+        # (over the labels' column - just right of the tab buttons - mid-view: never over a control the wheel would step)
+        read -r hx hy <<< "$(awk '/^SETTAB 0 /{ x = $3 + $5 + 24 } /^SETCLIP /{ y = int(($2 + $3) / 2) } END { print x, y }' <<< "$S")"
+        [[ -n "$hx" && -n "$hy" ]] || return 1
         su_wheel "${2:-down}" "$hx" "$hy"
     done
     su_box "$1"

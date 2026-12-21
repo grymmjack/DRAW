@@ -616,6 +616,10 @@ END SUB
 ' =============================================================================
 
 SUB SETTINGS_render_panels (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, contentH AS INTEGER)
+    IF SETUX_page%(ctx, cx%, cy%, cw%, contentH%, "panels") THEN ' (the page; SETPS from its SET ALL)
+        IF SETUX_box&("c_PSCALE_ALL", 2) > 0 THEN SETTINGS_pscale_qa cx% + SETUX_box&("c_PSCALE_ALL", 0), cy% + SETUX_box&("c_PSCALE_ALL", 1), SETUX_box&("c_PSCALE_ALL", 2), SETUX_box&("c_PSCALE_ALL", 3), 0
+        EXIT SUB
+    END IF
     DIM y      AS INTEGER : y% = cy%
     DIM startY AS INTEGER : startY% = cy%
 
@@ -959,17 +963,9 @@ END SUB
 ' (SETTINGS_pscale_for!). The box shows the n the panels match, or MIXED (an extra first
 ' item that changes nothing). The panels' floor is 1x (CONFIG_half!), so there is no 0.5.
 SUB SETTINGS_panel_scale_all (ctx AS DIALOG_CTX, cx AS INTEGER, y AS INTEGER, cw AS INTEGER)
-    DIM i AS INTEGER, k AS INTEGER, v AS SINGLE, hit AS INTEGER
+    DIM i AS INTEGER, v AS SINGLE
     DIM items AS STRING, sel AS INTEGER, skip AS INTEGER, pick AS INTEGER
-    sel = -1
-    FOR k = 0 TO 15 ' the list's rows: Auto, 1, 1.5 .. 8 - the first the panels all match
-        v = _IIF(k = 0, 0!, (k + 1) / 2!)
-        hit = TRUE
-        FOR i = 1 TO SETTINGS_PSCALE_N
-            IF SETTINGS_pscale!(i) <> SETTINGS_pscale_for!(i, v) THEN hit = FALSE: EXIT FOR
-        NEXT i
-        IF hit THEN sel = k: EXIT FOR
-    NEXT k
+    sel = SETTINGS_pscale_all_sel%
     items = "Auto"
     FOR i = 2 TO 16: items = items + "|" + CONFIG_half_txt$(i / 2!): NEXT i
     IF sel < 0 THEN items = "Mixed|" + items: skip = 1: sel = 0
@@ -983,13 +979,38 @@ SUB SETTINGS_panel_scale_all (ctx AS DIALOG_CTX, cx AS INTEGER, y AS INTEGER, cw
             SETTINGS.pendingChanges = TRUE
         END IF
     END IF
-    ' QA (DOCK_DUMP .settings): SETPS <box x> <box y> <box w> <box h> <item h> <mixed> <sel> <25 scales> / <UI Scale> <25 Autos>
-    '   box = the dropdown's box in the clip buffer (SETTINGS_draw_active_tab adds the origin)
-    SETTINGS_QA_PSCALE = DOCK_n$(cx% + SW_LABEL_W) + DOCK_n$(y% + (SW_ROW_H - SW_SPINNER_H) \ 2) + DOCK_n$(cw% - SW_LABEL_W) + DOCK_n$(SW_SPINNER_H) + DOCK_n$(SW_DROPDOWN_ITEM_H) + DOCK_n$(skip) + DOCK_n$(sel)
+    SETTINGS_pscale_qa cx% + SW_LABEL_W, y% + (SW_ROW_H - SW_SPINNER_H) \ 2, cw% - SW_LABEL_W, SW_SPINNER_H, SW_DROPDOWN_ITEM_H
+    SETTINGS_row_advance y%, SW_ROW_H
+END SUB
+
+''
+' SET ALL's list row the panels all match: 0 Auto, 1 = 1, 2 = 1.5 .. 15 = 8; -1 = they differ (MIXED).
+FUNCTION SETTINGS_pscale_all_sel% ()
+    DIM i AS INTEGER, k AS INTEGER, v AS SINGLE, hit AS INTEGER
+    SETTINGS_pscale_all_sel% = -1
+    FOR k = 0 TO 15 ' the list's rows: Auto, 1, 1.5 .. 8 - the first the panels all match
+        v = _IIF(k = 0, 0!, (k + 1) / 2!)
+        hit = TRUE
+        FOR i = 1 TO SETTINGS_PSCALE_N
+            IF SETTINGS_pscale!(i) <> SETTINGS_pscale_for!(i, v) THEN hit = FALSE: EXIT FOR
+        NEXT i
+        IF hit THEN SETTINGS_pscale_all_sel% = k: EXIT FUNCTION
+    NEXT k
+END FUNCTION
+
+''
+' QA (DOCK_DUMP .settings): SETPS <box x> <box y> <box w> <box h> <item h> <mixed> <sel> <a scale per panel> / <UI Scale> <an Auto per panel>
+'   box = SET ALL's box in the clip buffer (SETTINGS_draw_active_tab adds the origin); sel = its
+'   list row, MIXED first while they differ (the BASIC tab's list; item h 0 = the markup page's
+'   dropdown - always MIXED first, a test steps it with the wheel)
+SUB SETTINGS_pscale_qa (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, ih AS INTEGER)
+    DIM i AS INTEGER, sel AS INTEGER, skip AS INTEGER
+    sel = SETTINGS_pscale_all_sel%
+    IF sel < 0 THEN skip = 1: sel = 0
+    SETTINGS_QA_PSCALE = DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + DOCK_n$(ih) + DOCK_n$(skip) + DOCK_n$(sel)
     FOR i = 1 TO SETTINGS_PSCALE_N: SETTINGS_QA_PSCALE = SETTINGS_QA_PSCALE + " " + CONFIG_half_txt$(SETTINGS_pscale!(i)): NEXT i
     SETTINGS_QA_PSCALE = SETTINGS_QA_PSCALE + " /" + DOCK_n$(SETTINGS_pscale_base%)
     FOR i = 1 TO SETTINGS_PSCALE_N: SETTINGS_QA_PSCALE = SETTINGS_QA_PSCALE + DOCK_n$(FPANEL_auto_scale%(SETTINGS_pscale_dp%(i))): NEXT i
-    SETTINGS_row_advance y%, SW_ROW_H
 END SUB
 
 ''
