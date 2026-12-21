@@ -358,6 +358,20 @@ DRAW recognizes a BSAVE file by its contents, so any name works.
 - A sprite file does not say which `SCREEN` it is for. DRAW works it out from the sizes; narrow `SCREEN 1` sprites can be taken for `SCREEN 13` ones. `--export-set READ=1` on the command line settles it.
 - The Swatches panel opens these `.pal` files too.
 
+**Files of QuickBASIC libraries and programs** open the same way:
+
+| File | From | Opens as |
+|---|---|---|
+| `.des` screen design | PIXELplus 256 | the 320 x 200 screen, drawn from `IMAGES\NAME.PUT` in `PALETTES\NAME.APF` |
+| `GRADS\GRADIENT.nnn` | PIXELplus 256 | its 100 x 100 gradient style, in colours 0 - 7 |
+| `PP256CHR.DAT`, `PP256IMG.DAT` | PIXELplus 256 | its own font and icons |
+| `.fnt` font, `.cur` mouse cursor | DirectQB | 256 characters as frames; the 16 x 16 cursor (inverting pixels grey) |
+| datafile (`DQBPaCk`) | DirectQB | its images, fonts and cursors in its palette; `--export-set PASSWORD=` for one made with a password |
+| `.scr`, `.psl` text screens | QuickScreen | a TEXTMODE layer; a library gives a layer for each screen, named for it |
+| `.gsl` screen library | Graphics QuickScreen | its PCX screens, side by side |
+
+What each format holds: `PLANS/QB-ARCHIVE.md` in the source.
+
 ### From the command line
 
 ```bash

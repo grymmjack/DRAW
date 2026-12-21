@@ -25,6 +25,22 @@ Arrays: `QBGX_SP()` holds the sprites; masks come from NAMEm.EXT, a DATA label e
 Msk / Mask, or sprites stored in turn with their masks (`QBGX_fold_masks%`). One size = a
 frame sheet (`ANIM_set_layout%`), else rows. A `.bas` (never `.draw.bas`) opens by its DATA.
 
+### Library files (stage 5, `PLANS/QB-ARCHIVE.md` has the formats)
+
+| What | Pure (`QBG_`) | Glue (`QBGX_`) |
+|---|---|---|
+| PIXELplus .DES design | `QBG_design_items%`, `QBG_design$` (replays PUT's actions) | `QBGX_design_read%`, images from `QBGX_near$` (IMAGES\NAME.PUT) |
+| PIXELplus gradient style | `QBG_is_gradient%` | in `QBGX_read%` |
+| PIXELplus PP256*.DAT (0 for &HFD) | - | `QBGX_raw$` (every BSAVE read goes through it) |
+| DirectQB .FNT / .CUR / datafile | `QBG_dqb_font_ok%`, `_glyph$`, `_cursor$`, `_count%`, `_unpack$` | `QBGX_lib_kind%` 1-3, `QBGX_lib_read%` |
+| QuickScreen .SCR / .PSL | `QBG_qs_screen$`, `_lib%`, `_name$`, `_page$` | `QBG_kind%` calls them TEXT; `QBGX_parse_text%` (screen `QBGX_QS_PICK`), `QBGX_qs_rest` (a layer each) |
+| Graphics QuickScreen .GSL | `QBG_gsl_count%`, `_name$`, `_file$` | `QBGX_lib_kind%` 4, `QBGX_add_picture%` (PCX via `_LOADIMAGE` 32-bit, palette merged exactly) |
+
+`QBGX_file_kind%` answers `QBG_K_LIB` for the library files that are no BSAVE file; they go
+through `QBGX_read%` -> `QBGX_lib_read%` -> `QBGX_SP()` + `QBGX_lay_out` like GET arrays.
+Don't use `_LOADIMAGE(..., 256)` for exact colours: it maps to QB64-PE's default palette
+("adaptive" only samples the picture).
+
 ## Out
 
 | Call | Writes |
@@ -62,4 +78,7 @@ EXPORT dialog to come is meant to fill the same string. CLI: `--export` by exten
 - PAINT tiles are 8 pixels wide, 4 in SCREEN 1 and **1 in SCREEN 13** (bands only).
 - A failed open sets `QBGX_OPEN_FAILED`: a batch run stops instead of exporting a blank page.
 - Tests: `qb-bsave.sh`, `qb-get-put.sh`, `qb-palette-tile.sh` (each with a decoder of its own),
-  `qb-ui-program.sh`.
+  `qb-ui-program.sh`; library files `qb-pixelplus.sh`, `qb-directqb.sh`, `qb-quickscreen.sh`
+  (their files made by the test, from the formats in `PLANS/QB-ARCHIVE.md`).
+- `STRING$(n, s$)` repeats only the first character of s$ - a page of char + attribute
+  pairs is `SPACE$` and a loop.

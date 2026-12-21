@@ -28,6 +28,7 @@ CONST QBG_K_S13 = 2   ' SCREEN 13 rows (&HA000)
 CONST QBG_K_CGA = 3   ' SCREEN 1 or 2 (&HB800, 16,000 bytes and up)
 CONST QBG_K_PLANE = 4 ' one plane of SCREEN 7 / 8 / 9 / 12, or SCREEN 11 (&HA000)
 CONST QBG_K_ARRAY = 5 ' anything else: a GET array, or data
+CONST QBG_K_LIB = 6   ' no BSAVE file: a library's own (DirectQB font / cursor / datafile)
 
 DIM SHARED QBG_SEG AS LONG, QBG_OFS AS LONG, QBG_LEN AS LONG ' the last QBG_head%'s header (LEN: the bytes there are)
 DIM SHARED QBG_W AS LONG, QBG_H AS LONG ' the size of the picture the last decode gave
@@ -35,3 +36,5 @@ DIM SHARED QBG_W AS LONG, QBG_H AS LONG ' the size of the picture the last decod
 ' The GET records QBG_get_scan! / QBG_get_walk% found: where each starts in the body
 CONST QBG_REC_MAX = 1024
 DIM SHARED QBG_REC(1 TO QBG_REC_MAX) AS LONG, QBG_NREC AS INTEGER
+DIM SHARED QBG_MISSING AS LONG ' QBG_design$: items whose image was not there
+DIM SHARED QBG_QS_END AS LONG ' QBG_qs_screen$: where the screen it read ends

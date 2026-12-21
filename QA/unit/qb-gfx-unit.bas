@@ -142,6 +142,56 @@ tile_test 13, 1, 7
 check "9 wide is no tile", QBG_tile$(picture$(9, 4, 2), 9, 4, 2), ""
 check "17 rows of 4 planes are none", QBG_tile$(picture$(8, 17, 16), 8, 17, 9), ""
 
+' --- PIXELplus 256: screen designs against QB64-PE's own PUT, gradient styles ---
+design_test
+a = QBG_get_encode$(picture$(8, 8, 256), 8, 8, 13)
+check "a GET array is no design", STR$(QBG_design_items%(a + STRING$(4, 0))), STR$(0)
+a = STRING$(8, 0) + QBG_mk16$(1) + QBG_mk16$(0) + QBG_mk16$(0) + QBG_mk16$(6)
+check "action 6 is none", STR$(QBG_design_items%(a)), STR$(0)
+MID$(a, 15, 2) = QBG_mk16$(&H305)
+check "the high byte of the action is not looked at", STR$(QBG_design_items%(a)), STR$(1)
+a = STRING$(10000, 0): FOR i = 1 TO 10000: ASC(a, i) = (i * 7) MOD 8: NEXT i
+check "a gradient style", STR$(QBG_is_gradient%(a)), STR$(TRUE)
+ASC(a, 77) = 8
+check "a colour over 7: no gradient style", STR$(QBG_is_gradient%(a)), STR$(FALSE)
+check "steps unused: no gradient style", STR$(QBG_is_gradient%(STRING$(10000, 3))), STR$(FALSE)
+
+' --- DirectQB: the manual's own examples (appendix C), datafile packets ---
+a = STRING$(2305, 0): MID$(a, 65 * 8 + 1, 8) = CHR$(&H10) + CHR$(&H38) + CHR$(&H6C) + CHR$(&H6C) + CHR$(&HC6) + CHR$(&HFE) + CHR$(&HC6) + CHR$(0)
+ASC(a, 2305) = 7: ASC(a, 2049 + 65) = 7
+check "a DirectQB font", STR$(QBG_dqb_font_ok%(a)), STR$(TRUE)
+b = QBG_dqb_glyph$(a, 65)
+check "its A: 8 x 7, bit 7 on the left", STR$(QBG_W) + STR$(QBG_H) + " " + hexs$(MID$(b, 9, 8)) + hexs$(MID$(b, 41, 8)), STR$(8) + STR$(7) + " 0000010101000000" + "0101010101010100"
+ASC(a, 2049 + 3) = 9
+check "a width over 8: no font", STR$(QBG_dqb_font_ok%(a)), STR$(FALSE)
+a = ""
+FOR i = 1 TO 64: a = a + CHR$(VAL("&H" + MID$("FF3FFF1FFF0FFF07FF03FF01FF007F003F007F00FF0FFFBFFFFFFFFFFFFFFFFF00000040006000700078007C007E007F807F0070004000000000000000000000", i * 2 - 1, 2))): NEXT i
+b = QBG_dqb_cursor$(a)
+check "the default arrow: rows 1, 2, 9", hexs$(LEFT$(b, 4)) + " " + hexs$(MID$(b, 17, 4)) + " " + hexs$(MID$(b, 129, 11)), "00000202 00010002 0001010101010101010002"
+b = "IMG" + CHR$(254) + QBG_mk16$(5) + QBG_mk16$(2) + CHR$(7) + CHR$(255) + CHR$(1) + CHR$(255) + CHR$(255) + CHR$(4) + CHR$(9) + CHR$(1) + CHR$(1)
+a = "DQBPaCk" + CHR$(1) + MKL$(1032) + MKL$(1032 + LEN(b)) + STRING$(1016, 0) + b + "PAL" + CHR$(254)
+check "a datafile of 2 packets", STR$(QBG_dqb_count%(a)), STR$(2)
+check "packet 0: 255, n, b = n times b", hexs$(QBG_dqb_unpack$(a, 0, "")), hexs$("IMG" + CHR$(254) + QBG_mk16$(5) + QBG_mk16$(2) + CHR$(7) + CHR$(255) + STRING$(4, 9) + CHR$(1) + CHR$(1))
+check "... ends where packet 1 starts", hexs$(QBG_dqb_unpack$(a, 1, "")), hexs$("PAL" + CHR$(254))
+FOR i = 1 TO LEN(b): ASC(b, i) = (ASC(b, i) + ASC("KEY", (i - 1) MOD 3 + 1)) AND 255: NEXT i
+MID$(a, 1033, LEN(b)) = b
+check "a password: its characters taken off again", hexs$(LEFT$(QBG_dqb_unpack$(a, 0, "KEY"), 8)), hexs$("IMG" + CHR$(254) + QBG_mk16$(5) + QBG_mk16$(2))
+check "not a datafile", STR$(QBG_dqb_count%("DQBPACK" + STRING$(2000, 0))), STR$(0)
+
+' --- QuickScreen: a .SCR's screen, a .PSL library ---
+b = CHR$(2) + CHR$(3) + CHR$(3) + CHR$(6) + "A" + CHR$(&H1F) + CHR$(7) + CHR$(2) + "B" + CHR$(&H1E) + CHR$(7) + CHR$(3) + "C" + CHR$(&H30)
+a = QBG_qs_page$(CHR$(26) + CHR$(0) + CHR$(4) + CHR$(25) + b, 1)
+check "a .SCR: an 80 x 25 page", STR$(LEN(a)), STR$(4000)
+check "... its rows 2 - 3, columns 3 - 6; 7, n = n + 1 cells", MID$(a, 160 + 5, 8) + "|" + MID$(a, 320 + 5, 8) + "|" + MID$(a, 160 + 3, 2) + "|" + MID$(a, 160 + 13, 2), "A" + CHR$(&H1F) + "B" + CHR$(&H1E) + "B" + CHR$(&H1E) + "B" + CHR$(&H1E) + "|" + "C0C0C0C0" + "|" + " " + CHR$(7) + "|" + " " + CHR$(7)
+k = LEN(QBG_qs_screen$(b + "XX", 1)) > 0
+check "it ends where its cells do", STR$(k) + STR$(QBG_QS_END), STR$(TRUE) + STR$(LEN(b) + 1)
+check "a screen cut short: none", QBG_qs_page$(CHR$(26) + CHR$(0) + CHR$(4) + CHR$(25) + LEFT$(b, LEN(b) - 4), 1), ""
+a = CHR$(1) + CHR$(1) + CHR$(1) + CHR$(1) + "Z" + CHR$(7)
+a = QBG_mk16$(2) + STRING$(12, 0) + QBG_mk16$(0) + QBG_mk16$(LEN(b)) + CHR$(0) + CHR$(25) + "FIRST" + STRING$(3, 0) + QBG_mk16$(0) + QBG_mk16$(LEN(a)) + CHR$(0) + CHR$(25) + "TWO" + STRING$(5, 0) + b + a
+check "a .PSL of 2 screens, their names", STR$(QBG_qs_lib%(a)) + " " + QBG_qs_name$(a, 1) + " " + QBG_qs_name$(a, 2), STR$(2) + " FIRST TWO"
+check "... the second", LEFT$(QBG_qs_page$(a, 2), 2), "Z" + CHR$(7)
+check "a length that is not the screen's: no library", STR$(QBG_qs_lib%(LEFT$(a, 16) + CHR$(LEN(b) + 1) + MID$(a, 18))), STR$(0)
+
 PRINT PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1
 SYSTEM 0
@@ -220,6 +270,52 @@ SUB get_test (m AS INTEGER, w AS LONG, h AS LONG)
     mine = QBG_get_encode$(idx, w, h, m)
     checkb "GET in SCREEN" + STR$(m) + STR$(w) + " x" + STR$(h), mine, LEFT$(theirs, n)
     checkb "... and back", QBG_get_decode$(theirs, 1, m), idx
+END SUB
+
+''
+' A design of every action, overlapping, partly off the screen and with an image the
+' file lacks, drawn by QBG_design$ and by QB64-PE's PUT (_CLIP: DOS QB would stop).
+SUB design_test
+    DIM img AS LONG, x AS LONG, y AS LONG, i AS INTEGER, imgs AS STRING, des AS STRING, got AS STRING, oldD AS LONG, oldS AS LONG
+    DIM it AS STRING, at(1 TO 2) AS LONG, v(1 TO 4) AS LONG, j AS INTEGER, q AS LONG, bad AS LONG
+    REDIM arr(0 TO 9999) AS INTEGER
+    imgs = QBG_get_encode$(picture$(13, 7, 256), 13, 7, 13)
+    IF LEN(imgs) AND 1 THEN imgs = imgs + CHR$(0)
+    at(1) = 0: at(2) = LEN(imgs) \ 2
+    imgs = imgs + QBG_get_encode$(picture$(6, 9, 256), 6, 9, 13)
+    FOR i = 0 TO LEN(imgs) \ 2 - 1: arr(i) = CVI(MID$(imgs, i * 2 + 1, 2)): NEXT i
+    img = _NEWIMAGE(320, 200, 13)
+    oldD = _DEST: oldS = _SOURCE
+    _DEST img: _SOURCE img
+    des = STRING$(8, 0)
+    it = "1,10,20,1,2,14,22,3,1,12,24,4,2,15,18,5,1,30,30,2,2,316,195,1,1,-5,-3,3,9,40,40,1,2,11,21,2,"
+    q = 1
+    DO WHILE q < LEN(it)
+        FOR j = 1 TO 4
+            v(j) = VAL(MID$(it, q)): q = INSTR(q, it, ",") + 1
+            des = des + QBG_mk16$(v(j) AND 65535)
+        NEXT j
+        IF v(1) <= 2 THEN
+            SELECT CASE v(4)
+                CASE 1: PUT (v(2), v(3)), arr(at(v(1))), _CLIP PSET
+                CASE 2: PUT (v(2), v(3)), arr(at(v(1))), _CLIP PRESET
+                CASE 3: PUT (v(2), v(3)), arr(at(v(1))), _CLIP OR
+                CASE 4: PUT (v(2), v(3)), arr(at(v(1))), _CLIP XOR
+                CASE 5: PUT (v(2), v(3)), arr(at(v(1))), _CLIP AND
+            END SELECT
+        END IF
+    LOOP
+    got = QBG_design$(des, imgs, 320, 200)
+    check "a design: its items, the one missing", STR$(QBG_design_items%(des)) + STR$(QBG_MISSING), STR$(9) + STR$(1)
+    IF LEN(got) <> 64000 THEN bad = -1
+    FOR y = 0 TO 199
+        FOR x = 0 TO 319
+            IF bad >= 0 THEN IF ASC(got, y * 320 + x + 1) <> POINT(x, y) THEN bad = bad + 1
+        NEXT x
+    NEXT y
+    _DEST oldD: _SOURCE oldS
+    _FREEIMAGE img
+    check "a design, every action: pixels unlike PUT's", STR$(bad), STR$(0)
 END SUB
 
 '$INCLUDE:'../../TOOLS/QB-GFX.BM'

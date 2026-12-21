@@ -34,7 +34,7 @@ CONST QBGX_BAS_HEAD = "' QuickBASIC picture code made with DRAW" ' a program's f
 DIM SHARED QBGX_ERR AS STRING  ' why the last read / export failed
 DIM SHARED QBGX_OPEN_FAILED AS STRING ' why the document's file did not open ("" = it did): a batch run stops on it
 DIM SHARED QBGX_INFO AS STRING ' what it read / wrote, for the status line
-DIM SHARED QBGX_OPTS AS STRING ' export options, "KEY=VALUE" + CHR$(0) each: SCREEN=13 (0 = from the picture), LOADER=1; GET arrays: MASK= 0 / 1 (default: when something is transparent), TRIM=, FLAT=1, DEMO=0; READ=9 reads an array as SCREEN 9's
+DIM SHARED QBGX_OPTS AS STRING ' export options, "KEY=VALUE" + CHR$(0) each: SCREEN=13 (0 = from the picture), LOADER=1; GET arrays: MASK= 0 / 1 (default: when something is transparent), TRIM=, FLAT=1, DEMO=0; READ=9 reads an array as SCREEN 9's; PASSWORD= opens a DirectQB datafile made with one
 
 ' The last picture read (QBGX_read%): an index string and its palette
 DIM SHARED QBGX_IDX AS STRING, QBGX_PAL AS STRING, QBGX_PW AS LONG, QBGX_PH AS LONG, QBGX_MODE AS INTEGER
@@ -44,6 +44,8 @@ DIM SHARED QBGX_CGA  AS INTEGER ' SCREEN 1's palette of the last export: 1 = cya
 ' The picture QBGX_read% read, when it was GET arrays: 1 byte a pixel, 0 = nothing there
 ' ("" = all of it is picture), and its frames (FN of FW x FH, 0 = no sheet of frames)
 DIM SHARED QBGX_BASPAL AS STRING ' the palette a .bas's DATA lines gave
+DIM SHARED QBGX_PALN AS INTEGER ' colours QBGX_add_picture% has put in QBGX_BASPAL
+DIM SHARED QBGX_QS_PICK AS INTEGER ' which screen of a QuickScreen library a text page read takes (0 = the first)
 DIM SHARED QBGX_ALPHA AS STRING, QBGX_FN AS INTEGER, QBGX_FW AS LONG, QBGX_FH AS LONG
 
 ' The sprites of a GET / PUT file, read (QBGX_get_read%) or to write (QBGX_get_take%):

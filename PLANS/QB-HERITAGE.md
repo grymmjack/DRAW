@@ -17,7 +17,10 @@ row can call them as they are). How the code works: `.claude/instructions/draw-q
       palette fade; a screen with windows as save / restore code
 - [ ] 5. Archive pass: each library's formats documented, importers for those with art
       (PIXELplus 256 first - its .PUT and .PAL / .APF already open -, then DirectQB
-      fonts and cursors, Crescent screens)
+      fonts and cursors, Crescent screens). Tracker + formats: `PLANS/QB-ARCHIVE.md`.
+      Done: PIXELplus 256, DirectQB, QuickScreen, Graphics QuickScreen (2026-12-21).
+      Left: the "to inspect" rows (PDS UI Toolbox, VBDOS forms, PBClone / BasWiz,
+      Future.Library, UGL, SVGAQB, RelLib)
 
 Not done from the spec's table: a live preview of PUT's actions (PSET PRESET AND OR XOR),
 the VGA font export (INT 10h, AX=1110h), page-flip frames.

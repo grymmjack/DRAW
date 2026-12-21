@@ -68,6 +68,8 @@ FUNCTION QBG_kind% (raw AS STRING)
             IF QBG_SEG = &HB800& _ANDALSO QBG_OFS = 0 _ANDALSO QBG_LEN >= 16000 THEN
                 IF QBG_looks_text%(MID$(raw, 8, 4000)) = 0 THEN k = QBG_K_CGA
             END IF
+        CASE ELSE
+            IF LEN(QBG_qs_page$(MID$(raw, 8, QBG_LEN), 1)) THEN k = QBG_K_TEXT ' QuickScreen
     END SELECT
     QBG_kind% = k
 END FUNCTION
@@ -500,6 +502,290 @@ FUNCTION QBG_get_walk% (body AS STRING, want AS INTEGER)
     IF best < .4 THEN QBG_NREC = 0: EXIT FUNCTION
     best = QBG_get_scan!(body, bestM)
     QBG_get_walk% = bestM
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' PIXELplus 256 (Chris Chadwick, 1997): screen designs and gradient styles
+' ---------------------------------------------------------------------------
+
+''
+' How many items the array is when it is a PIXELplus 256 screen design (.DES), else
+' 0: 8-byte records - image number, x, y, action (its low byte: 1 PSET, 2 PRESET,
+' 3 OR, 4 XOR, 5 AND) -, the first all zero. A GET array never starts with a zero.
+FUNCTION QBG_design_items% (body AS STRING)
+    DIM i AS LONG, n AS LONG, a AS LONG
+    n = LEN(body) \ 8
+    IF n < 2 _ORELSE LEN(body) MOD 8 <> 0 _ORELSE n > 32767 THEN EXIT FUNCTION
+    IF LEFT$(body, 8) <> STRING$(8, 0) THEN EXIT FUNCTION
+    FOR i = 1 TO n - 1
+        a = QBG_u16&(body, i * 8 + 7) AND 255
+        IF a < 1 _ORELSE a > 5 _ORELSE QBG_u16&(body, i * 8 + 1) < 1 _ORELSE QBG_u16&(body, i * 8 + 1) > 1000 THEN EXIT FUNCTION
+    NEXT i
+    QBG_design_items% = n - 1
+END FUNCTION
+
+''
+' Screen design body drawn as PIXELplus's DisplayDesign does, with the SCREEN 13 GET
+' arrays of imgs (its images file: packed, image 1 first): a w x h index string.
+' QBG_MISSING = items whose image the file does not have; off the screen is cut off.
+FUNCTION QBG_design$ (body AS STRING, imgs AS STRING, w AS LONG, h AS LONG)
+    DIM o AS STRING, i AS LONG, n AS LONG, k AS LONG, x0 AS LONG, y0 AS LONG, a AS INTEGER, pic AS STRING
+    DIM x AS LONG, y AS LONG, s AS INTEGER, d AS INTEGER, iw AS LONG, ih AS LONG
+    QBG_MISSING = 0
+    n = QBG_design_items%(body)
+    IF n = 0 _ORELSE w < 1 _ORELSE h < 1 THEN EXIT FUNCTION
+    o = STRING$(w * h, 0)
+    IF QBG_get_scan!(imgs, 13) = 0 THEN QBG_NREC = 0
+    FOR i = 1 TO n
+        k = QBG_u16&(body, i * 8 + 1)
+        x0 = QBG_u16&(body, i * 8 + 3): IF x0 > 32767 THEN x0 = x0 - 65536
+        y0 = QBG_u16&(body, i * 8 + 5): IF y0 > 32767 THEN y0 = y0 - 65536
+        a = QBG_u16&(body, i * 8 + 7) AND 255
+        pic = ""
+        IF k <= QBG_NREC THEN pic = QBG_get_decode$(imgs, QBG_REC(k), 13)
+        IF LEN(pic) = 0 THEN QBG_MISSING = QBG_MISSING + 1: _CONTINUE
+        iw = QBG_W: ih = QBG_H
+        FOR y = _MAX(0, -y0) TO _MIN(ih, h - y0) - 1
+            FOR x = _MAX(0, -x0) TO _MIN(iw, w - x0) - 1
+                s = ASC(pic, y * iw + x + 1): d = ASC(o, (y0 + y) * w + x0 + x + 1)
+                SELECT CASE a
+                    CASE 1: d = s
+                    CASE 2: d = 255 - s
+                    CASE 3: d = d OR s
+                    CASE 4: d = d XOR s
+                    CASE 5: d = d AND s
+                END SELECT
+                ASC(o, (y0 + y) * w + x0 + x + 1) = d
+            NEXT x
+        NEXT y
+    NEXT i
+    QBG_design$ = o
+END FUNCTION
+
+''
+' Is the array a PIXELplus 256 gradient style (GRADS\GRADIENT.nnn)? 100 x 100 bytes,
+' each 0 - 7 (the step of the gradient there), all eight used.
+FUNCTION QBG_is_gradient% (body AS STRING)
+    DIM i AS LONG, c AS INTEGER, seen AS INTEGER
+    IF LEN(body) <> 10000 THEN EXIT FUNCTION
+    FOR i = 1 TO 10000
+        c = ASC(body, i)
+        IF c > 7 THEN EXIT FUNCTION
+        seen = seen OR _SHL(1, c)
+    NEXT i
+    QBG_is_gradient% = (seen = 255)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' DirectQB (Angelo Mottola, 1998-2002): fonts, mouse cursors, datafiles
+' ---------------------------------------------------------------------------
+
+''
+' Is raw a DirectQB font (DQB Tools' .FNT)? 2,305 bytes: 256 characters of 8 rows (a
+' byte a row, bit 7 on the left), each one's width, then the height of them all. 2,048
+' = DQB Tools 1.0's fixed 8 x 8 font (only by name: any 2 K could be one).
+FUNCTION QBG_dqb_font_ok% (raw AS STRING)
+    DIM i AS LONG
+    IF LEN(raw) = 2048 THEN QBG_dqb_font_ok% = TRUE: EXIT FUNCTION
+    IF LEN(raw) <> 2305 THEN EXIT FUNCTION
+    IF ASC(raw, 2305) < 1 _ORELSE ASC(raw, 2305) > 8 THEN EXIT FUNCTION
+    FOR i = 2049 TO 2304
+        IF ASC(raw, i) > 8 THEN EXIT FUNCTION
+    NEXT i
+    QBG_dqb_font_ok% = TRUE
+END FUNCTION
+
+''
+' Character ch of DirectQB font f as an index string, 8 wide (1 = on), QBG_H rows.
+FUNCTION QBG_dqb_glyph$ (f AS STRING, ch AS INTEGER)
+    DIM h AS LONG, o AS STRING, x AS INTEGER, y AS INTEGER, b AS INTEGER
+    h = 8: IF LEN(f) >= 2305 THEN h = ASC(f, 2305)
+    o = STRING$(8 * h, 0)
+    FOR y = 0 TO h - 1
+        b = ASC(f, ch * 8 + y + 1)
+        FOR x = 0 TO 7
+            IF b AND _SHR(128, x) THEN ASC(o, y * 8 + x + 1) = 1
+        NEXT x
+    NEXT y
+    QBG_W = 8: QBG_H = h
+    QBG_dqb_glyph$ = o
+END FUNCTION
+
+''
+' A DirectQB (and mouse driver) cursor - 64 bytes: the screen mask's 16 rows, then the
+' cursor mask's, a word a row, its top bit on the left - as 16 x 16 codes: 0 black,
+' 1 white, 2 transparent (what is under it), 3 inverted.
+FUNCTION QBG_dqb_cursor$ (cur AS STRING)
+    DIM o AS STRING, x AS INTEGER, y AS INTEGER, sm AS LONG, cm AS LONG
+    IF LEN(cur) < 64 THEN EXIT FUNCTION
+    o = STRING$(256, 0)
+    FOR y = 0 TO 15
+        sm = QBG_u16&(cur, y * 2 + 1): cm = QBG_u16&(cur, y * 2 + 33)
+        FOR x = 0 TO 15
+            ASC(o, y * 16 + x + 1) = (_SHR(sm, 15 - x) AND 1) * 2 + (_SHR(cm, 15 - x) AND 1)
+        NEXT x
+    NEXT y
+    QBG_dqb_cursor$ = o
+END FUNCTION
+
+''
+' Packets in DirectQB datafile raw ("DQBPaCk", made by DQBENC), 0 = not one.
+FUNCTION QBG_dqb_count% (raw AS STRING)
+    IF LEN(raw) < 1033 _ORELSE LEFT$(raw, 7) <> "DQBPaCk" THEN EXIT FUNCTION
+    QBG_dqb_count% = ASC(raw, 8) + 1
+END FUNCTION
+
+''
+' Packet i (0 first) of DirectQB datafile raw, decoded: 255, n, b = n times b; each
+' byte had a character of password pw added ("" = none). It starts with its id -
+' "FNT", "IMG", "SND", "PAL", "BMA", "CUR" or "USR" and CHR$(254). "" = no such packet.
+FUNCTION QBG_dqb_unpack$ (raw AS STRING, i AS INTEGER, pw AS STRING)
+    DIM n AS INTEGER, p AS LONG, e AS LONG, j AS INTEGER, x AS LONG, o AS STRING, z AS LONG, k AS INTEGER
+    DIM c AS INTEGER, r AS INTEGER, b AS INTEGER, st AS INTEGER
+    n = QBG_dqb_count%(raw)
+    IF i < 0 _ORELSE i >= n THEN EXIT FUNCTION
+    p = CVL(MID$(raw, 9 + i * 4, 4)) + 1
+    IF p < 1033 _ORELSE p > LEN(raw) THEN EXIT FUNCTION
+    e = LEN(raw) + 1
+    FOR j = 0 TO n - 1
+        x = CVL(MID$(raw, 9 + j * 4, 4)) + 1
+        IF x > p _ANDALSO x < e THEN e = x
+    NEXT j
+    o = SPACE$(4096)
+    DO WHILE p < e
+        c = ASC(raw, p): p = p + 1
+        IF LEN(pw) THEN c = (c - ASC(pw, k + 1)) AND 255: k = (k + 1) MOD LEN(pw)
+        IF st = 0 THEN
+            IF c = 255 THEN st = 1: _CONTINUE
+            r = 1: b = c
+        ELSEIF st = 1 THEN
+            r = c: st = 2: _CONTINUE
+        ELSE
+            b = c: st = 0
+        END IF
+        IF z + r > LEN(o) THEN o = o + SPACE$(LEN(o) + r)
+        MID$(o, z + 1, r) = STRING$(r, b): z = z + r
+    LOOP
+    QBG_dqb_unpack$ = LEFT$(o, z)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' QuickScreen (Crescent Software, 1988-94): text screens, .SCR and .PSL libraries
+' ---------------------------------------------------------------------------
+
+''
+' The QuickScreen screen at b(p) - top, left, bottom, right (1-based), then its cells,
+' character + attribute, 7, n, character, attribute = n + 1 of them - as a text page:
+' 80 columns, 25 rows or the bottom's (spaces on attribute 7 round it). QBG_QS_END =
+' where the next one starts. "" = no screen there.
+FUNCTION QBG_qs_screen$ (b AS STRING, p AS LONG)
+    DIM t AS INTEGER, l AS INTEGER, bt AS INTEGER, rt AS INTEGER, rows AS INTEGER, o AS STRING, w AS LONG, n AS LONG, q AS LONG
+    DIM r AS LONG, i AS LONG, c AS STRING, k AS LONG
+    IF p < 1 _ORELSE p + 3 > LEN(b) THEN EXIT FUNCTION
+    t = ASC(b, p): l = ASC(b, p + 1): bt = ASC(b, p + 2): rt = ASC(b, p + 3)
+    IF t < 1 _ORELSE bt < t _ORELSE bt > 50 _ORELSE l < 1 _ORELSE rt < l _ORELSE rt > 80 THEN EXIT FUNCTION
+    rows = _MAX(25, bt): w = rt - l + 1: n = CLNG(bt - t + 1) * w
+    o = SPACE$(CLNG(rows) * 160)
+    FOR k = 2 TO LEN(o) STEP 2: ASC(o, k) = 7: NEXT k
+    q = p + 4
+    DO WHILE i < n
+        IF q + 1 > LEN(b) THEN EXIT FUNCTION
+        IF ASC(b, q) = 7 THEN
+            IF q + 3 > LEN(b) THEN EXIT FUNCTION
+            r = ASC(b, q + 1) + 1: c = MID$(b, q + 2, 2): q = q + 4
+        ELSE
+            r = 1: c = MID$(b, q, 2): q = q + 2
+        END IF
+        IF i + r > n THEN EXIT FUNCTION
+        FOR k = i TO i + r - 1
+            MID$(o, ((t - 1 + k \ w) * 80 + l - 1 + k MOD w) * 2 + 1, 2) = c
+        NEXT k
+        i = i + r
+    LOOP
+    QBG_QS_END = q
+    QBG_qs_screen$ = o
+END FUNCTION
+
+''
+' How many screens QuickScreen library body (.PSL) holds, 0 = it is none: their count,
+' 12 bytes, 14 a screen (2 words - the second its length -, 2 bytes, an 8-character
+' name), then the screens one after the other, filling the rest.
+FUNCTION QBG_qs_lib% (body AS STRING)
+    DIM n AS LONG, i AS LONG, p AS LONG
+    IF LEN(body) < 32 THEN EXIT FUNCTION
+    n = QBG_u16&(body, 1)
+    IF n < 1 _ORELSE n > 999 _ORELSE 14 + 14 * n > LEN(body) THEN EXIT FUNCTION
+    p = 15 + 14 * n
+    FOR i = 1 TO n
+        IF LEN(QBG_qs_screen$(body, p)) = 0 _ORELSE QBG_QS_END - p <> QBG_u16&(body, i * 14 + 3) THEN EXIT FUNCTION
+        p = QBG_QS_END
+    NEXT i
+    IF p < LEN(body) - 1 THEN EXIT FUNCTION
+    QBG_qs_lib% = n
+END FUNCTION
+
+''
+' The name of screen i (1 first) of QuickScreen library body.
+FUNCTION QBG_qs_name$ (body AS STRING, i AS INTEGER)
+    DIM s AS STRING, z AS LONG
+    s = MID$(body, i * 14 + 7, 8)
+    z = INSTR(s, CHR$(0)): IF z THEN s = LEFT$(s, z - 1)
+    QBG_qs_name$ = _TRIM$(s)
+END FUNCTION
+
+''
+' Screen i of a QuickScreen file's body as a text page (QBG_qs_screen$): a library's
+' i-th, or the one a .SCR holds (4 bytes, then the screen, filling the rest). "" =
+' none of them.
+FUNCTION QBG_qs_page$ (body AS STRING, i AS INTEGER)
+    DIM n AS INTEGER, k AS INTEGER, p AS LONG, o AS STRING
+    o = QBG_qs_screen$(body, 5)
+    IF LEN(o) _ANDALSO QBG_QS_END >= LEN(body) THEN QBG_qs_page$ = o: EXIT FUNCTION
+    n = QBG_qs_lib%(body)
+    IF i < 1 _ORELSE i > n THEN EXIT FUNCTION
+    p = 15 + 14 * n
+    FOR k = 1 TO i - 1
+        p = p + QBG_u16&(body, k * 14 + 3)
+    NEXT k
+    QBG_qs_page$ = QBG_qs_screen$(body, p)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Graphics QuickScreen (Crescent Software): screen libraries (.GSL)
+' ---------------------------------------------------------------------------
+
+''
+' Files in Graphics QuickScreen library raw, 0 = it is none: their count, then 20
+' bytes each - its name (12 characters), size and place (LONGs) -, then the files one
+' after the other (a screen's .PCX and its fields' .FRM).
+FUNCTION QBG_gsl_count% (raw AS STRING)
+    DIM n AS LONG, i AS LONG, p AS LONG, sz AS LONG, at AS LONG
+    IF LEN(raw) < 22 THEN EXIT FUNCTION
+    n = QBG_u16&(raw, 1)
+    IF n < 1 _ORELSE n > 999 _ORELSE 2 + 20 * n > LEN(raw) THEN EXIT FUNCTION
+    p = 2 + 20 * n
+    FOR i = 1 TO n
+        sz = CVL(MID$(raw, i * 20 - 5, 4)): at = CVL(MID$(raw, i * 20 - 1, 4))
+        IF at <> p _ORELSE sz < 1 _ORELSE at + sz > LEN(raw) THEN EXIT FUNCTION
+        IF INSTR(QBG_gsl_name$(raw, i), ".") < 2 THEN EXIT FUNCTION
+        p = at + sz
+    NEXT i
+    QBG_gsl_count% = n
+END FUNCTION
+
+''
+' The name of file i (1 first) of a Graphics QuickScreen library.
+FUNCTION QBG_gsl_name$ (raw AS STRING, i AS INTEGER)
+    DIM s AS STRING, z AS LONG
+    s = MID$(raw, i * 20 - 17, 12)
+    z = INSTR(s, CHR$(0)): IF z THEN s = LEFT$(s, z - 1)
+    QBG_gsl_name$ = _TRIM$(s)
+END FUNCTION
+
+''
+' File i of a Graphics QuickScreen library, its bytes.
+FUNCTION QBG_gsl_file$ (raw AS STRING, i AS INTEGER)
+    QBG_gsl_file$ = MID$(raw, CVL(MID$(raw, i * 20 - 1, 4)) + 1, CVL(MID$(raw, i * 20 - 5, 4)))
 END FUNCTION
 
 ' ---------------------------------------------------------------------------
