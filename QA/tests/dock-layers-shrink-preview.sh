@@ -10,7 +10,6 @@
 # window now asks only for its minimum width (DOCK_stretch_min_w%); past the
 # narrowest the column stops at that minimum.
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt PREVIEW_VISIBLE=1 PREVIEW_W=800 LAYER_PANEL_WIDTH=120 DOCK_CUSTOM=1 DOCK_LEFT_1=AUTO;toolbox|organizer|drawer DOCK_LEFT_2=AUTO;advbar DOCK_RIGHT_1=AUTO;preview|layers DOCK_RIGHT_2=AUTO;editbar
-# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 

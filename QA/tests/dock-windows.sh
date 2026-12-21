@@ -10,7 +10,6 @@
 # (Preview first: a new column narrows the work area and moves floating windows.)
 # Geometry at 958x514: the Preview's title bar is at y~390, x 721..770.
 # QA-OPTIONS: WORKSPACE=default COLOR_MIXER_VISIBLE=1 COLOR_MIXER_X=300 COLOR_MIXER_Y=60
-# QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 
 info "=== Dock floating windows Test ==="
