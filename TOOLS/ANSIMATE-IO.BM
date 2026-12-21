@@ -92,8 +92,36 @@ FUNCTION ANSMX_frames$ (s AS INTEGER)
         ANSM_F(k) = blk
         ANSM_HOLD(k) = ANIM_hold%(f)
     NEXT k
+    ANSMX_fx s
     ANSM.fps = _MAX(1, ANIM.fps)
 END FUNCTION
+
+''
+' Settings' transition between frames (ANSIMATION_FX / _DIR / _STEPS): the loaded
+' frames with STEPS - 1 frames of one tick each between two of them
+' (TOOLS/TEXTMODE-FX: the cells that differ change; slot s's colours).
+SUB ANSMX_fx (s AS INTEGER)
+    DIM st AS INTEGER, d AS INTEGER, steps AS INTEGER, n AS INTEGER, k AS INTEGER, j AS INTEGER, m AS LONG, i AS INTEGER
+    st = TMFX_style_of%(CFG.ANSIMATION_FX$)
+    n = ANSM.n
+    IF st <= TMFX_CUT _ORELSE n < 2 THEN EXIT SUB
+    d = TMFX_dir_of%(CFG.ANSIMATION_FX_DIR$): IF d < 0 _ORELSE d >= TMFX_dirs%(st) THEN d = TMFX_RIGHT
+    steps = _MAX(2, _MIN(32, CFG.ANSIMATION_FX_STEPS%))
+    m = n + CLNG(n - 1) * (steps - 1)
+    IF m > 32000 THEN EXIT SUB
+    DIM f(1 TO n) AS STRING, h(1 TO n) AS INTEGER
+    FOR k = 1 TO n: f(k) = ANSM_F(k): h(k) = ANSM_HOLD(k): NEXT k
+    IF ANSM_begin%(ANSM.cols, ANSM.rows, CINT(m)) = FALSE THEN EXIT SUB
+    FOR k = 1 TO n
+        i = i + 1: ANSM_F(i) = f(k): ANSM_HOLD(i) = h(k)
+        IF k = n THEN EXIT FOR
+        TMFX_screens s, f(k), f(k + 1), ANSM.cols, ANSM.rows
+        FOR j = 1 TO steps - 1
+            i = i + 1: ANSM_F(i) = TMFX_frame$(st, d, j, steps): ANSM_HOLD(i) = 1
+        NEXT j
+    NEXT k
+    ANSMX_NOTE = ANSMX_NOTE + _IIF(LEN(ANSMX_NOTE), "; ", "") + TMFX_name$(st) + _IIF(TMFX_dirs%(st), " " + TMFX_dir_name$(d), "") + " BETWEEN FRAMES"
+END SUB
 
 ''
 ' The encoder's options from Settings (the dialog writes them there).
@@ -391,3 +419,98 @@ SUB ANSMI_qa_write
     PRINT #f, "ANSMIH" + h
     CLOSE #f
 END SUB
+
+''
+' ANIM > TRANSITION TO FRAMES (TEXTMODE)...: the layer checked, the dialog, the
+' unsaved-changes question, then a new document of the frames (ANSMI_sheet%).
+SUB TRFX_action
+    DIM s AS INTEGER, why AS STRING, ans AS LONG, kind AS INTEGER, cellH AS INTEGER, ice AS INTEGER, fnt AS STRING, sau AS STRING
+    s = TM_io_slot%
+    why = TRFX_frames$(s)
+    IF LEN(why) THEN
+        _LOGWARN "TRFX_action: " + why
+        POINTER_hide_for_dialog
+        DRAW_alert "TRANSITION TO FRAMES", why
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    IF TRFD_dialog%(s) = FALSE THEN EXIT SUB
+    IF CANVAS_DIRTY% THEN
+        POINTER_hide_for_dialog
+        ans = DRAW_message_box%("Transition to Frames", "The frames are a new document. You have unsaved changes here. Continue without saving?", MB_BTN_YES_NO, MB_ICON_WARNING)
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog FALSE
+        IF ans <> MB_RESULT_1 THEN EXIT SUB
+    END IF
+    ' (the source layer goes with this document: what the sheet needs, first)
+    kind = TM(s).kind: cellH = TM(s).cellH: ice = TM(s).ice: fnt = TM_FONT(s): sau = TM_SAUCE(s)
+    IF ANSMI_sheet%(ANSM.n, ANSM.cols, ANSM.rows, cellH, TRFX_FPS, "TRANSITION", FALSE, kind, ice, fnt, sau) = FALSE THEN
+        POINTER_hide_for_dialog
+        DRAW_alert "TRANSITION TO FRAMES", "The frames could not be made (" + _TRIM$(STR$(ANSM.n)) + " of" + STR$(ANSM.cols) + " x" + STR$(ANSM.rows) + " characters)."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    STATUS_flash "Transition to frames:" + STR$(ANSM.n) + " frames of" + STR$(ANSM.cols) + " x" + STR$(ANSM.rows) + " (" + TRFX_STYLE + ")"
+    _LOGINFO "TRFX_action: " + TRFX_STYLE + " " + TRFX_DIR + " " + TRFX_WAY + STR$(TRFX_STEPS) + " ->" + STR$(ANSM.n) + " frames"
+    SOUND_play SND_NEW_FILE
+END SUB
+
+''
+' Load ANSM_F / ANSM_HOLD with slot s's window opening and / or closing over the
+' layers under it (TRFX_ choice). "" = ready, else why not (for the user).
+FUNCTION TRFX_frames$ (s AS INTEGER)
+    DIM order AS STRING, below AS STRING, keepC AS STRING, under AS STRING, k AS INTEGER, p AS LONG, n AS INTEGER, cap AS LONG
+    DIM st AS INTEGER, d AS INTEGER, i AS INTEGER, cols AS INTEGER, rows AS INTEGER, black AS STRING
+    TRFX_NOTE = ""
+    IF s < 1 _ORELSE TM_ok%(s) = FALSE THEN TRFX_frames$ = "The window is a TEXTMODE layer over the screen: pick it (or edit it) first.": EXIT FUNCTION
+    IF LEN(TRFX_STYLE) = 0 THEN TRFX_STYLE = "EXPLODE": TRFX_DIR = "RIGHT": TRFX_STEPS = 6: TRFX_WAY = "BOTH": TRFX_FPS = 15: TRFX_HOLD = 10
+    st = TMFX_style_of%(TRFX_STYLE): IF st <= TMFX_CUT THEN st = TMFX_EXPLODE: TRFX_STYLE = "EXPLODE"
+    d = TMFX_dir_of%(TRFX_DIR): IF d < 0 _ORELSE d >= TMFX_dirs%(st) THEN d = TMFX_RIGHT
+    cols = TM(s).cols: rows = TM(s).rows
+    cap = TAKEF_cap&(cols, rows, TM(s).cellH)
+    IF cols > ANSM_SCR_W _ORELSE rows > 50 _ORELSE cap < 1 THEN
+        TRFX_frames$ = "The layer's grid (" + _TRIM$(STR$(cols)) + " x" + STR$(rows) + ") is bigger than a screen: a frame is at most" + STR$(ANSM_SCR_W) + " x 50 characters."
+        EXIT FUNCTION
+    END IF
+    ' the screen: the visible TEXTMODE layers under s on its grid (s hidden: all of them)
+    order = TM_export_order$(s)
+    FOR k = 1 TO LEN(order) - 1 STEP 2
+        IF CVI(MID$(order, k, 2)) = s THEN EXIT FOR
+    NEXT k
+    IF k < LEN(order) THEN below = MID$(order, k + 2) ELSE below = order
+    keepC = TM_CELLS(s)
+    black = TM_make_cell$(32, 7, 0, 0)
+    IF LEN(below) >= 2 THEN
+        TM_composite_into s, below
+        under = TM_legal_block$(s, TM_CELLS(s))
+        TM_CELLS(s) = keepC
+        TRFX_NOTE = _TRIM$(STR$(LEN(below) \ 2)) + " LAYER" + _IIF(LEN(below) > 2, "S", "") + " UNDER IT"
+    ELSE
+        under = TM_fill_cells$(black, CLNG(cols) * rows)
+        TRFX_NOTE = "NOTHING UNDER IT: A BLACK SCREEN"
+    END IF
+    FOR p = 1 TO LEN(under) STEP TM_CELL_BYTES ' (an empty cell is a blank on a screen)
+        IF ASC(under, p + 3) AND TM_F_EMPTY THEN MID$(under, p, TM_CELL_BYTES) = black
+    NEXT p
+    TMFX_window s, under, keepC, cols, rows
+    IF TMFX.c2 < TMFX.c1 THEN TRFX_frames$ = "This layer is empty: draw the window on it (a frame, its shadow - Alt+W), over the screen on the layers below.": EXIT FUNCTION
+    TRFX_STEPS = _MAX(2, _MIN(32, TRFX_STEPS)): TRFX_HOLD = _MAX(1, _MIN(ANSM_HOLD_MAX, TRFX_HOLD)): TRFX_FPS = _MAX(1, TRFX_FPS)
+    SELECT CASE TRFX_WAY
+        CASE "OPEN", "CLOSE": n = TRFX_STEPS + 1
+        CASE ELSE: TRFX_WAY = "BOTH": n = TRFX_STEPS * 2 + 1
+    END SELECT
+    IF n > cap THEN TRFX_frames$ = _TRIM$(STR$(n)) + " frames of" + STR$(cols) + " x" + STR$(rows) + " do not fit a sheet (" + _TRIM$(STR$(cap)) + "): fewer steps.": EXIT FUNCTION
+    IF ANSM_begin%(cols, rows, n) = FALSE THEN TRFX_frames$ = "A frame is at most" + STR$(ANSM_SCR_W) + " x 50 characters.": EXIT FUNCTION
+    FOR i = 1 TO n
+        SELECT CASE TRFX_WAY
+            CASE "OPEN": k = i - 1
+            CASE "CLOSE": k = TRFX_STEPS - (i - 1)
+            CASE ELSE: k = TRFX_STEPS - ABS(TRFX_STEPS - (i - 1))
+        END SELECT
+        ANSM_F(i) = TMFX_frame$(st, d, k, TRFX_STEPS)
+        ANSM_HOLD(i) = _IIF(k = 0 _ORELSE k = TRFX_STEPS, TRFX_HOLD, 1)
+    NEXT i
+    ANSM.fps = TRFX_FPS
+END FUNCTION

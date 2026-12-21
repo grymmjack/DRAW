@@ -11,6 +11,7 @@ CONST TRUE = -1, FALSE = 0
 CONST TEXT_LAYER_POOL_SIZE = 4
 DIM SHARED FAILS AS INTEGER, PASSES AS INTEGER
 '$INCLUDE:'../../TOOLS/TEXTMODE.BI'
+'$INCLUDE:'../../TOOLS/TEXTMODE-FX.BI'
 
 DIM b AS STRING, d AS STRING, q AS LONG
 
@@ -315,6 +316,87 @@ TM_on 3, 2, 1, 8, 8, TM_KIND_PETSCII
 check "legal: PETSCII: colours 8-15 are its own", TM_legal_cell$(3, TM_make_cell$(65, 15, 12, 0)), TM_make_cell$(65, 15, 12, 0)
 TM_off 3
 
+' --- the text UI kit: shadow cells, drop shadows, frames ---
+DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, okAll AS INTEGER, prevN AS INTEGER, sh AS STRING, u AS STRING, w AS STRING, f AS STRING
+TM_on 1, 10, 6, 8, 16, TM_KIND_ANSI: TM_on 2, 10, 6, 8, 16, TM_KIND_ANSI
+sh = TM_shadow_cell$(1)
+check "ui: the shadow = dark grey on black, a shadow cell", sh, TM_make_cell$(32, 8, 0, TM_F_SHADE)
+check "ui: a shadow cell is not blank", STR$(TM_cell_blank%(sh)), STR$(FALSE)
+TM_put 1, 0, 0, 65, 14, 1, 0
+TM_shade 1, 0, 0, sh
+check "ui: shade keeps the character, takes the colours", TM_cell$(1, 0, 0), TM_make_cell$(65, 8, 0, 0)
+TM_shade 1, 1, 0, sh
+check "ui: shade on an empty cell = a shadow cell", TM_cell$(1, 1, 0), sh
+TM_put 2, 1, 0, 66, 15, 4, 0
+check "ui: a shadow cell over a letter shows it dimmed", TM_comp_cell$(1, MKI$(1) + MKI$(2), 1, 0), TM_make_cell$(66, 8, 0, 0)
+check "ui: ... over nothing, a blank", TM_comp_cell$(1, MKI$(1), 1, 0), TM_make_cell$(32, 8, 0, 0)
+check "ui: a glyph on a clear BG over a shadow takes its black", TM_comp_cells$(1, MKI$(1) + MKI$(1) + MKI$(1), TM_make_cell$(67, 12, 5, TM_F_CLEARBG) + sh + TM_make_cell$(66, 15, 4, 0)), TM_make_cell$(67, 12, 0, 0)
+check "ui: a half block over a shadowed full block", TM_comp_cells$(1, MKI$(1) + MKI$(1) + MKI$(1), TM_make_cell$(223, 12, 0, TM_F_CLEARBG) + sh + TM_make_cell$(219, 15, 0, 0)), TM_hb_cell$(1, 12, 8)
+TM_clear 1
+check "ui: a frame", STR$(TM_frame_rect%(1, 1, 1, 5, 3, 2, 15, 1, FALSE)), STR$(TRUE)
+check "ui: ... its glyphs", codes$(TM_copy_rect$(1, 1, 1, 5, 3)), "201 205 205 205 187|186 32 32 32 186|200 205 205 205 188"
+check "ui: ... its inside is the BG", TM_cell$(1, 2, 2), TM_make_cell$(32, 15, 1, 0)
+check "ui: a frame needs 2 x 2", STR$(TM_frame_rect%(1, 1, 1, 1, 3, 2, 15, 1, FALSE)), STR$(FALSE)
+TM_drop_shadow 1, 1, 1, 5, 3
+u = ""
+FOR k = 0 TO 5
+    IF k THEN u = u + "|"
+    FOR i = 0 TO 9: u = u + _IIF(TM_flags%(1, i, k) AND TM_F_SHADE, "s", _IIF(TM_flags%(1, i, k) AND TM_F_EMPTY, ".", "#")): NEXT i
+NEXT k
+check "ui: the drop shadow: 2 columns from the second row, a row below from the third column", u, "..........|.#####....|.#####ss..|.#####ss..|...sssss..|.........."
+w = TM_copy_rect$(1, 1, 1, 7, 4)
+TM_fill_rect 2, 0, 0, 9, 5, 88, 7, 2, 7
+TM_paste_block 2, w, 2, 1, TM_BLEND_TRANSPARENT
+check "ui: a window stamped: its shadow keeps what is there", TM_cell$(2, 7, 2) + TM_cell$(2, 2, 1), TM_make_cell$(88, 8, 0, 0) + TM_make_cell$(201, 15, 1, 0)
+TM_fill_rect 2, 0, 0, 9, 5, 88, 7, 2, 7
+u = TM_cell$(2, 8, 1) + TM_cell$(2, 2, 4)
+TM_paste_block 2, w, 2, 1, TM_BLEND_OVER
+check "ui: a block with a shadow stamped OVER: its empty corners leave what is there", TM_cell$(2, 8, 1) + TM_cell$(2, 2, 4), u
+check "ui: a single colour stamp leaves the shadow's colours", TM_block_cell$(TM_block_tint$(w, 12, 5, FALSE), 5, 1), sh
+b = TM_serialize$(1): q = TM_deserialize&(3, b, 1)
+check "ui: shadow cells are saved", TM_CELLS(3), TM_CELLS(1)
+TM_on 4, 10, 6, 8, 8, TM_KIND_PETSCII: TM(4).palN = 2
+check "ui: a two colour palette has no shadow", TM_shadow_cell$(4), ""
+
+' --- transitions ---
+TM_fill_rect 2, 0, 0, 9, 5, 88, 7, 2, 7
+TMFX_window 1, TM_CELLS(2), TM_CELLS(1), 10, 6
+check "fx: the box = the window with its shadow", STR$(TMFX.c1) + STR$(TMFX.r1) + STR$(TMFX.c2) + STR$(TMFX.r2), STR$(1) + STR$(1) + STR$(7) + STR$(4)
+f = TMFX_frame$(TMFX_EXPLODE, 0, 5, 6)
+u = ""
+FOR k = 0 TO 5
+    IF k THEN u = u + "|"
+    FOR i = 0 TO 9
+        w = MID$(f, (k * 10 + i) * 4 + 1, 4)
+        u = u + _IIF(ASC(w, 1) = 88, _IIF(ASC(w, 2) = 8, "s", "."), _IIF(ASC(w, 1) = 32, " ", "#"))
+    NEXT i
+NEXT k
+check "fx: exploding: a smaller window, whole - its frame and its shadow", u, "..........|..###.....|..###ss...|....sss...|..........|.........."
+okAll = TRUE
+FOR i = 1 TO TMFX_N
+    FOR k = 0 TO _MAX(0, TMFX_dirs%(i) - 1)
+        IF TMFX_frame$(i, k, 0, 7) <> TM_CELLS(2) THEN okAll = FALSE: PRINT "    not the first screen at 0:"; i; k
+        IF TMFX_frame$(i, k, 7, 7) <> TMFX_B THEN okAll = FALSE: PRINT "    not the second at n:"; i; k
+        prevN = 0
+        FOR n = 0 TO 7
+            f = TMFX_frame$(i, k, n, 7)
+            IF LEN(f) <> 240 THEN okAll = FALSE: PRINT "    length"; i; k; n
+            IF diffs%(f, TM_CELLS(2)) < prevN _ANDALSO i <> TMFX_FADE _ANDALSO i <> TMFX_SLIDE THEN okAll = FALSE: PRINT "    went back"; i; k; n
+            prevN = diffs%(f, TM_CELLS(2))
+            IF LEFT$(f, 40) <> LEFT$(TM_CELLS(2), 40) THEN okAll = FALSE: PRINT "    outside the box"; i; k; n
+        NEXT n
+    NEXT k
+NEXT i
+check "fx: every style: the first screen at 0, the second at n, only the box changes", STR$(okAll), STR$(TRUE)
+f = TMFX_frame$(TMFX_FADE, 0, 3, 6)
+check "fx: a fade is black half way", MID$(f, (2 * 10 + 2) * 4 + 1, 4), TM_make_cell$(32, 0, 0, 0)
+check "fx: ... and leaves cells the window has not", MID$(f, 41, 4), TM_make_cell$(88, 7, 2, 0)
+check "fx: white a step down is grey, two dark grey", STR$(TMFX_DK(1, 15)) + STR$(TMFX_DK(2, 15)) + STR$(TMFX_DK(3, 15)), STR$(7) + STR$(8) + STR$(0)
+u = TM_fill_cells$(TM_make_cell$(65, 7, 0, 0), 20): w = u: MID$(w, 5, 4) = TM_blank_cell$: MID$(w, 45, 4) = TM_make_cell$(66, 7, 0, 0)
+TMFX_screens 1, u, w, 10, 2
+check "fx: screens: the box round what differs, an empty cell is a blank", STR$(TMFX.c1) + STR$(TMFX.r1) + STR$(TMFX.c2) + STR$(TMFX.r2) + MID$(TMFX_B, 5, 4), STR$(1) + STR$(0) + STR$(1) + STR$(1) + TM_make_cell$(32, 7, 0, 0)
+check "fx: styles by name", STR$(TMFX_style_of%("implode")) + STR$(TMFX_style_of%("Fade")) + STR$(TMFX_style_of%("x")) + STR$(TMFX_dir_of%("up")), STR$(1) + STR$(5) + STR$(-1) + STR$(3)
+
 PRINT "textmode-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1
 SYSTEM 0
@@ -383,4 +465,15 @@ FUNCTION codes$ (blk AS STRING)
     codes$ = t
 END FUNCTION
 
+''
+' How many cells of a and b differ.
+FUNCTION diffs% (a AS STRING, b AS STRING)
+    DIM p AS LONG, m AS INTEGER
+    FOR p = 1 TO LEN(a) STEP 4
+        IF MID$(a, p, 4) <> MID$(b, p, 4) THEN m = m + 1
+    NEXT p
+    diffs% = m
+END FUNCTION
+
 '$INCLUDE:'../../TOOLS/TEXTMODE.BM'
+'$INCLUDE:'../../TOOLS/TEXTMODE-FX.BM'

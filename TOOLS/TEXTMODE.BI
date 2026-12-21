@@ -26,6 +26,12 @@ CONST TM_PAL_N = 16
 ' cell flags
 CONST TM_F_CLEARBG = 1 ' the BG shows through (no BG fill)
 CONST TM_F_EMPTY = 2   ' nothing drawn: neither glyph nor BG (a cell never written)
+' A shadow cell (the DOS drop shadow, PLANS/QB-HERITAGE.md stage 4): colours with no
+' character of its own - it shows the character of the layers below in its FG / BG,
+' as rewriting the attribute byte alone did. Its own character is a space, so what
+' does not know the flag sees a blank in the shadow's BG.
+CONST TM_F_SHADE = 4
+CONST TM_FRAMES = 6 ' frame styles of ASCII / ANSI (TM_frame_glyphs$; PETSCII has 3)
 
 ' kinds
 CONST TM_KIND_ASCII = 0

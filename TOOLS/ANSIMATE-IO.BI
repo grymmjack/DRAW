@@ -35,3 +35,17 @@ TYPE ANSMI_OBJ
     secs    AS DOUBLE  ' play time
 END TYPE
 DIM SHARED ANSMI AS ANSMI_OBJ
+
+' ANIM > TRANSITION TO FRAMES (TEXTMODE)... (TRFX_ACT, PLANS/QB-HERITAGE.md stage 4):
+' the current TEXTMODE layer is a window, the visible TEXTMODE layers under it on
+' its grid the screen; the window opening (and / or closing) over it - EXPLODE,
+' WIPE, DISSOLVE, SLIDE, FADE (TOOLS/TEXTMODE-FX) - as a new document of frames.
+' Dialog: GUI/ANSIMATION (TRFD_). The choice lasts the session.
+CONST TRFX_ACT = 2950
+DIM SHARED TRFX_STYLE AS STRING ' EXPLODE / WIPE / DISSOLVE / SLIDE / FADE
+DIM SHARED TRFX_DIR AS STRING   ' its direction (TMFX_dir_name$)
+DIM SHARED TRFX_STEPS AS INTEGER
+DIM SHARED TRFX_WAY AS STRING   ' OPEN / CLOSE / BOTH (open, hold, close)
+DIM SHARED TRFX_FPS AS INTEGER
+DIM SHARED TRFX_HOLD AS INTEGER ' ticks the screen alone and the open window hold
+DIM SHARED TRFX_NOTE AS STRING  ' what the frames are made of (the dialog's summary)

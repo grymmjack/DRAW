@@ -12,7 +12,7 @@ row can call them as they are). How the code works: `.claude/instructions/draw-q
 - [x] 2. GET / PUT arrays in and out: one picture, frames, fonts; AND masks; BSAVE
       files, DATA lines, programs
 - [x] 3. Palette (.PAL, DATA) and PAINT tile strings; DOS .PAL files in Swatches
-- [ ] 4. Text UI kit: TEXTMODE blocks for window frames, buttons, fields, scroll bars; a
+- [x] 4. Text UI kit: TEXTMODE blocks for window frames, buttons, fields, scroll bars; a
       shadow that changes attributes only; explode / implode / wipe / dissolve / slide /
       palette fade; a screen with windows as save / restore code
 - [ ] 5. Archive pass: each library's formats documented, importers for those with art
@@ -36,6 +36,26 @@ the VGA font export (INT 10h, AX=1110h), page-flip frames.
 - `ASSETS/PALETTES/VGA (256).GPL` is a VGA palette rounded another way (255 entries, 67 off by
   up to 25). It stays; `VGA REAL (256).GPL` is the BIOS's own (Rick, 2026-12-21), the same
   256 as QB64-PE's SCREEN 13. Not GrafX2's: no skin of it shares more than 8 colours.
+
+- Stage 4 (2026-12-21):
+  - The kit is a block set, `UI KIT` per kind (`DEV/textmode/blocks-starter.py`): windows
+    in each frame style, buttons, check boxes, option buttons, fields, scroll bars. A
+    block with a shadow has a shape: stamped OVER, its empty corners leave what is there.
+  - The shadow is a cell flag (`TM_F_SHADE`): colours only, the character from the
+    layers below (as PDS's UI Toolbox: attribute 8, two columns wide on 8x16 cells, one
+    on square cells, a row below). SHADOW (`Alt+W`) puts one round the marked block,
+    DIM (`Alt+D`) dims the block itself; FRAME n draws a frame round it.
+  - Transitions are pure (`TOOLS/TEXTMODE-FX`, `TMFX_`) and used three ways: EXPORT >
+    ANSIMATION's BETWEEN (steps between frames, `ANSIMATION_FX*`), ANIM > TRANSITION
+    TO FRAMES (a window over the layers under it, opening / closing, as a new document),
+    and the program EXPORT SCREEN + WINDOWS writes (`TOOLS/QB-UI`: the same sums in
+    QuickBASIC, checked cell for cell against DRAW's frames by `qb-ui-program.sh`).
+    IMPLODE = EXPLODE closing. The palette fade dims through the palette's own nearest
+    colours (3 levels), not PALETTE / OUT: a text screen's 16 attributes stay as they are.
+  - The program: the lowest visible TEXTMODE layer is the screen, each one above it a
+    window (a style in its name, "HELP (WIPE DOWN)", is its FX). `DEF SEG = &HB800` +
+    POKE; QB64-PE maps it for 80 x 25 / 80 x 50 / 40 x 25 (tried). `_BLINK OFF` only when
+    a bright background is used (QuickBASIC: delete it - they blink).
 
 ## Open questions (Rick)
 

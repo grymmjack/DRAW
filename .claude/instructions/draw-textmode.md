@@ -765,3 +765,30 @@ Scale), docks in a column or a top / bottom row, floats and resizes, workspace k
 - `--new [PRESET]` + repeatable `--new-set KEY=VALUE`: `NEWIMG_cli_start%` (GUI/NEW-IMAGE.BM) runs on the first frame in place of the startup NEW IMAGE dialog and calls `DRW_new_document`. `NEWIMG_find_preset$`: a file, a saved preset, then SYSTEMS / QB by NAME / SHORT / file stem without its `NN-` (case, spaces, punctuation ignored - `NEWIMG_norm$`), else the first that starts so. No PRESET: DEFAULT, else factory. `--new-set` goes through `NEWIMG_nip_key%` - the same per-key reader as a `.nip` file. A preset not found or a bad key: `NEWIMG_cli_warn` (`_ECHO` to the console, never `_DEST _CONSOLE`; the log; a status flash), and the dialog opens as usual. A FILE on the command line wins over `--new`.
 - The file-argument skippers in DRAW.BAS ask `NEWIMG_cli_takes%` how many arguments each of the three flags uses.
 - QA: `textmode-cli.sh` (`DRAW_EXTRA_ARGS`, TMG / CANVAS / TBED / TXP from the dock dump).
+
+## Text UI kit and transitions (PLANS/QB-HERITAGE.md stage 4, 2026-12-21)
+
+- **Shadow cells**: flag `TM_F_SHADE` (4). Colours only: `TM_comp_cells$` draws the
+  character of the layers below in the shadow's colours (none below: a blank). `TM_shade`
+  turns a written cell into its character in the shadow colours, an empty one into a shadow
+  cell. `TM_shadow_cell$` = dark grey on black (PETSCII 11; none on a 2-colour palette);
+  `TM_shadow_cols%` 2 on 8x16 cells, 1 on square ones. `TM_drop_shadow` / `TM_dim_rect` /
+  `TM_frame_rect%` (`TM_FRAMES` styles, `TM_frame_glyphs$`; PETSCII its own glyphs).
+- **Glue** (`TOOLS/TEXTMODE-EDIT`): `TM_block_ui s, op` - `TMM_SHADOW` 31, `TMM_DIM` 32,
+  `TMM_FRAME` 33 + style - 1; keys `Alt+W` / `Alt+D` (slots 67 / 68, block keys `W` / `D`),
+  the right-click block menu, the panel's BLOCK chips SHADOW / DIM / FRAMEn (greyed with no
+  block). One undo step each.
+- `TM_paste_block`: a block with a shadow cell has a shape - its empty cells never erase,
+  even OVER (a kit window's corners). Shadow cells shade what they land on.
+- **UI KIT sets**: `ASSETS/PRESETS/TEXTMODE-BLOCKS/<KIND>/UI KIT.tmbk`, made by
+  `DEV/textmode/blocks-starter.py` (`ansi_kit` / `ascii_kit` / `pet_kit`; re-run it after a
+  change, the STARTER sets are the same script's).
+- **Transitions** `TOOLS/TEXTMODE-FX` (`TMFX_`, pure, `textmode-unit.bas`): `TMFX_window` (a
+  window over a screen) or `TMFX_screens`, then `TMFX_frame$(style, dir, k, n)`. Used by
+  EXPORT ANSIMATION's BETWEEN rows (`ANSMX_fx`, cfg `ANSIMATION_FX` / `_DIR` / `_STEPS`),
+  ANIM > TRANSITION TO FRAMES (`TRFX_action`, action 2950, dialog `TRFD_` in
+  GUI/ANSIMATION, dump `<dump>.trfx`; a new document via `ANSMI_sheet%`) and the QuickBASIC
+  program of `TOOLS/QB-UI` (same sums: keep them in step). QA `textmode-ui-kit.sh`,
+  `textmode-transition.sh`, `qb-ui-program.sh`.
+- QA: columns under 9 of an 80-column page lie under the LAYERS panel at the default zoom -
+  mark blocks right of it.

@@ -1,0 +1,436 @@
+''
+' DRAW - TOOLS/QB-UI.BM
+' =============================================================================
+' EXPORT SCREEN + WINDOWS. See QB-UI.BI.
+' =============================================================================
+$INCLUDEONCE
+
+''
+' The program for the TEXTMODE layers on slot s's grid, written to fn. TRUE when
+' written (QBGX_INFO says what); else QBGX_ERR says why.
+FUNCTION QBUI_export% (s AS INTEGER, fn AS STRING)
+    DIM order AS STRING, k AS INTEGER, n AS INTEGER, sl AS INTEGER, cols AS INTEGER, rows AS INTEGER, o AS STRING, d AS STRING
+    DIM c AS INTEGER, r AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, stem AS STRING, nm AS STRING
+    DIM st AS INTEGER, dr AS INTEGER, steps AS INTEGER, dly AS SINGLE, blinkOff AS INTEGER, nWin AS INTEGER, cell AS STRING
+    DIM wins AS STRING, info AS STRING, sc AS INTEGER, sr AS INTEGER, i AS INTEGER, l AS INTEGER, lst AS STRING
+    QBGX_ERR = "": QBGX_INFO = ""
+    IF TM_ok%(s) = FALSE THEN QBGX_ERR = "the document has no TEXTMODE layer": EXIT FUNCTION
+    IF TM(s).kind = TM_KIND_PETSCII THEN QBGX_ERR = "a PETSCII layer: a DOS text screen is ANSI / ASCII (CP437)": EXIT FUNCTION
+    cols = TM(s).cols: rows = TM(s).rows
+    sc = _IIF(cols <= 40, 40, 80): sr = 25: IF rows > 25 THEN sr = 43
+    IF rows > 43 THEN sr = 50
+    IF cols > 80 _ORELSE rows > 50 THEN QBGX_ERR = "the grid is" + STR$(cols) + " x" + STR$(rows) + ": a DOS text screen is at most 80 x 50": EXIT FUNCTION
+    ' the layers: TM_export_order$ is the top first; the screen is the last
+    order = TM_export_order$(s): IF LEN(order) = 0 THEN order = MKI$(s)
+    n = LEN(order) \ 2
+    stem = MID$(fn, _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1)
+    st = TMFX_style_of%(QBGX_opt$("FX")): IF st < 0 THEN st = TMFX_EXPLODE
+    dr = TMFX_dir_of%(QBGX_opt$("DIR")): IF dr < 0 THEN dr = TMFX_RIGHT
+    steps = VAL(QBGX_opt$("STEPS")): IF steps < 1 THEN steps = 8
+    steps = _MIN(32, steps)
+    dly = 0.03: IF LEN(QBGX_opt$("DELAY")) THEN dly = _MAX(0, VAL(QBGX_opt$("DELAY")))
+    TMFX_dark_table s
+    ' --- the windows (bottom up): their box, their cells ---
+    FOR k = n - 1 TO 1 STEP -1
+        sl = CVI(MID$(order, (k - 1) * 2 + 1, 2))
+        c1 = cols: r1 = rows: c2 = -1: r2 = -1
+        FOR r = 0 TO rows - 1
+            FOR c = 0 TO cols - 1
+                IF (TM_flags%(sl, c, r) AND TM_F_EMPTY) = 0 THEN c1 = _MIN(c1, c): c2 = _MAX(c2, c): r1 = _MIN(r1, r): r2 = _MAX(r2, r)
+            NEXT c
+        NEXT r
+        IF c2 < c1 THEN _CONTINUE ' (nothing on it)
+        nWin = nWin + 1
+        nm = QBUI_layer_name$(sl): IF LEN(nm) = 0 THEN nm = "WINDOW" + STR$(nWin)
+        i = QBUI_name_fx%(nm, st): l = QBUI_name_dir%(nm, dr)
+        d = ""
+        FOR r = r1 TO r2
+            FOR c = c1 TO c2
+                cell = QBUI_cell$(sl, c, r, FALSE, blinkOff): d = d + cell
+            NEXT c
+        NEXT r
+        wins = wins + "DATA " + CHR$(34) + nm + CHR$(34) + "," + STR$(i) + "," + STR$(l) + "," + STR$(c1) + "," + STR$(r1) + "," + STR$(c2) + "," + STR$(r2) + "," + STR$((LEN(d) \ 4 + QBUI_CHUNK - 1) \ QBUI_CHUNK) + CHR$(13) + CHR$(10)
+        wins = wins + QBUI_data$(d)
+        lst = lst + "'   " + _TRIM$(STR$(nWin)) + " " + nm + " (" + TMFX_name$(i) + _IIF(TMFX_dirs%(i), " " + TMFX_dir_name$(l), "") + ") at" + STR$(c1) + "," + STR$(r1) + " -" + STR$(c2) + "," + STR$(r2) + CHR$(13) + CHR$(10)
+    NEXT k
+    ' --- the screen ---
+    sl = CVI(RIGHT$(order, 2))
+    d = ""
+    FOR r = 0 TO sr - 1
+        FOR c = 0 TO sc - 1
+            IF c < cols _ANDALSO r < rows THEN cell = QBUI_cell$(sl, c, r, TRUE, blinkOff) ELSE cell = "2007"
+            d = d + cell
+        NEXT c
+    NEXT r
+    ' --- the program ---
+    QBUI_L o, QBGX_BAS_HEAD + ": " + stem + " - a text screen and its windows"
+    QBUI_L o, "' (File > QUICKBASIC > EXPORT SCREEN + WINDOWS). QuickBASIC 4.5 / PDS 7.1 / QB64."
+    QBUI_L o, "' The screen is POKEd into text memory (&HB800); a window keeps what it covers"
+    QBUI_L o, "' when it opens (WinOpen w), so WinClose w puts it back; WinShow w = at once."
+    QBUI_L o, "' A window's DATA line: its name, FX (0 cut, 1 explode, 2 wipe, 3 dissolve,"
+    QBUI_L o, "' 4 slide, 5 fade), direction (0 right, 1 left, 2 down, 3 up, 4 out, 5 in),"
+    QBUI_L o, "' its box (column, row from 0), then its cells: 4 hex digits each, character +"
+    QBUI_L o, "' colours (BG * 16 + FG); `....` nothing there, `~~aa` a shadow (the character"
+    QBUI_L o, "' under it in colours aa), `cc~f` a character in colour f on the BG under it."
+    IF nWin THEN
+        QBUI_L o, "' The windows:"
+        o = o + lst
+    ELSE
+        QBUI_L o, "' No windows: put each on a TEXTMODE layer above the screen's, on the same grid."
+    END IF
+    QBUI_L o, "DEFINT A-Z"
+    QBUI_L o, "CONST COLS =" + STR$(sc) + ", ROWS =" + STR$(sr) + ", NWIN =" + STR$(nWin) + ", NSTEPS =" + STR$(steps) + ", BLINKOFF =" + STR$(_IIF(blinkOff, 1, 0))
+    QBUI_L o, "CONST FXDELAY = " + _TRIM$(STR$(INT(dly * 1000 + 0.5) / 1000)) + " ' seconds a step"
+    QBUI_runtime_main o, blinkOff
+    QBUI_L o, ""
+    QBUI_L o, "' The screen," + STR$(sc) + " x" + STR$(sr) + " cells, row by row."
+    QBUI_L o, "ScreenData:"
+    o = o + QBUI_data$(d)
+    QBUI_L o, "WinData:"
+    o = o + wins
+    QBUI_L o, "' The 16 colours at a fade's 3 darker levels (the nearest of these 16)."
+    QBUI_L o, "DarkData:"
+    FOR l = 0 TO 3
+        d = "DATA "
+        FOR i = 0 TO 15: d = d + _IIF(i, ",", "") + _TRIM$(STR$(TMFX_DK(l, i))): NEXT i
+        QBUI_L o, d
+    NEXT l
+    QBUI_L o, ""
+    QBUI_runtime_subs o
+    IF QBGX_ours%(fn) = FALSE THEN QBGX_ERR = "a file of that name is not one DRAW wrote (pick another name)": EXIT FUNCTION
+    QBGX_write fn, o
+    info = _TRIM$(STR$(sc)) + " x" + STR$(sr) + " screen"
+    IF nWin THEN info = info + " +" + STR$(nWin) + " window" + _IIF(nWin > 1, "s", "")
+    QBGX_INFO = info + _IIF(blinkOff, " (bright backgrounds: _BLINK OFF)", "")
+    _LOGINFO "QBUI_export: " + fn + " - " + QBGX_INFO
+    QBUI_export% = TRUE
+END FUNCTION
+
+''
+' Cell (c, r) of slot sl as 4 hex digits (see the program's head). The screen
+' (scr) has no "nothing there": an empty cell is a blank, a shadow dark grey.
+' A bright BG sets blinkOff.
+FUNCTION QBUI_cell$ (sl AS INTEGER, c AS INTEGER, r AS INTEGER, scr AS INTEGER, blinkOff AS INTEGER)
+    DIM f AS INTEGER, fg AS INTEGER, bg AS INTEGER, ch AS INTEGER
+    f = TM_flags%(sl, c, r): ch = TM_ch%(sl, c, r) AND 255: fg = TM_fg%(sl, c, r) AND 15: bg = TM_bg%(sl, c, r) AND 15
+    IF f AND TM_F_EMPTY THEN QBUI_cell$ = _IIF(scr, "2007", "...."): EXIT FUNCTION
+    IF f AND TM_F_SHADE THEN
+        IF scr THEN QBUI_cell$ = "20" + QBUI_hx$(bg * 16 + fg) ELSE QBUI_cell$ = "~~" + QBUI_hx$(bg * 16 + fg)
+        EXIT FUNCTION
+    END IF
+    IF f AND TM_F_CLEARBG THEN
+        IF scr THEN QBUI_cell$ = QBUI_hx$(ch) + QBUI_hx$(fg) ELSE QBUI_cell$ = QBUI_hx$(ch) + "~" + HEX$(fg)
+        EXIT FUNCTION
+    END IF
+    IF bg >= 8 THEN blinkOff = TRUE
+    QBUI_cell$ = QBUI_hx$(ch) + QBUI_hx$(bg * 16 + fg)
+END FUNCTION
+
+FUNCTION QBUI_hx$ (v AS INTEGER)
+    QBUI_hx$ = RIGHT$("0" + HEX$(v AND 255), 2)
+END FUNCTION
+
+''
+' Cells d (4 hex digits each) as DATA lines of QBUI_CHUNK cells.
+FUNCTION QBUI_data$ (d AS STRING)
+    DIM p AS LONG, o AS STRING
+    FOR p = 1 TO LEN(d) STEP QBUI_CHUNK * 4
+        o = o + "DATA " + CHR$(34) + MID$(d, p, QBUI_CHUNK * 4) + CHR$(34) + CHR$(13) + CHR$(10)
+    NEXT p
+    QBUI_data$ = o
+END FUNCTION
+
+''
+' The name of the layer slot sl is (for a DATA string: no quotes, no control codes).
+FUNCTION QBUI_layer_name$ (sl AS INTEGER)
+    DIM li AS INTEGER, t AS STRING, i AS INTEGER, ch AS INTEGER, o AS STRING
+    FOR li = 1 TO MAX_LAYERS
+        IF LAYERS(li).imgHandle& <> 0 _ANDALSO LAYERS(li).layerType% = LAYER_TYPE_TEXT _ANDALSO LAYERS(li).textDataIdx% = sl THEN t = LAYERS(li).label: EXIT FOR
+    NEXT li
+    FOR i = 1 TO LEN(t)
+        ch = ASC(t, i)
+        IF ch >= 32 _ANDALSO ch <> 34 _ANDALSO ch < 127 THEN o = o + CHR$(ch)
+    NEXT i
+    QBUI_layer_name$ = LEFT$(_TRIM$(o), 40)
+END FUNCTION
+
+''
+' A transition named in a layer's name - "HELP (WIPE DOWN)", "ABOUT [FADE]" - else dflt.
+FUNCTION QBUI_name_fx% (nm AS STRING, dflt AS INTEGER)
+    DIM k AS INTEGER, u AS STRING
+    u = " " + UCASE$(QBUI_words$(nm)) + " "
+    QBUI_name_fx% = dflt
+    IF INSTR(u, " IMPLODE ") THEN QBUI_name_fx% = TMFX_EXPLODE
+    IF INSTR(u, " CUT ") _ORELSE INSTR(u, " NONE ") THEN QBUI_name_fx% = TMFX_CUT
+    FOR k = 1 TO TMFX_N
+        IF INSTR(u, " " + TMFX_name$(k) + " ") THEN QBUI_name_fx% = k
+    NEXT k
+END FUNCTION
+
+FUNCTION QBUI_name_dir% (nm AS STRING, dflt AS INTEGER)
+    DIM k AS INTEGER, u AS STRING
+    u = " " + UCASE$(QBUI_words$(nm)) + " "
+    QBUI_name_dir% = dflt
+    FOR k = 0 TO TMFX_IN
+        IF INSTR(u, " " + TMFX_dir_name$(k) + " ") THEN QBUI_name_dir% = k
+    NEXT k
+END FUNCTION
+
+' (letters and digits; anything else a space)
+FUNCTION QBUI_words$ (t AS STRING)
+    DIM i AS INTEGER, ch AS INTEGER, o AS STRING
+    o = t
+    FOR i = 1 TO LEN(o)
+        ch = ASC(o, i)
+        IF (ch < 48 _ORELSE ch > 57) _ANDALSO (ch < 65 _ORELSE ch > 90) _ANDALSO (ch < 97 _ORELSE ch > 122) THEN MID$(o, i, 1) = " "
+    NEXT i
+    QBUI_words$ = o
+END FUNCTION
+
+''
+' A line of the program (` = a quote), CR LF ended as DOS editors want.
+SUB QBUI_L (o AS STRING, t AS STRING)
+    DIM i AS INTEGER, u AS STRING
+    u = t
+    DO
+        i = INSTR(u, "`"): IF i = 0 THEN EXIT DO
+        MID$(u, i, 1) = CHR$(34)
+    LOOP
+    o = o + u + CHR$(13) + CHR$(10)
+END SUB
+
+''
+' File > QUICKBASIC > EXPORT SCREEN + WINDOWS (PROGRAM)...
+SUB QBUI_action
+    DIM s AS INTEGER, f AS STRING
+    s = TM_io_slot%: IF s = 0 THEN s = TM_save_slot%
+    IF s = 0 THEN
+        QBGX_ERR = "the document has no TEXTMODE layer (the screen, and a layer above it for each window)"
+        QBGX_done "", FALSE, "EXPORT SCREEN + WINDOWS"
+        EXIT SUB
+    END IF
+    f = CYCX_save_dialog$("Export Screen + Windows (QuickBASIC program)", "QuickBASIC program (*.ui.bas)|*.ui.bas|QuickBASIC program (*.bas)|*.bas", ".ui.bas")
+    IF f = "" THEN EXIT SUB
+    QBGX_OPTS = ""
+    QBGX_done f, QBUI_export%(s, f), "EXPORT SCREEN + WINDOWS"
+END SUB
+
+''
+' The program's start: the SUBs declared, the screen drawn, the demo (a key opens
+' the next window ...); ends with END - the DATA goes after it.
+SUB QBUI_runtime_main (o AS STRING, blinkOff AS INTEGER)
+    QBUI_L o, "DECLARE SUB LoadData ()"
+    QBUI_L o, "DECLARE SUB DrawScreen ()"
+    QBUI_L o, "DECLARE SUB WinOpen (w AS INTEGER)"
+    QBUI_L o, "DECLARE SUB WinClose (w AS INTEGER)"
+    QBUI_L o, "DECLARE SUB WinShow (w AS INTEGER)"
+    QBUI_L o, "DECLARE SUB WinSave (w AS INTEGER)"
+    QBUI_L o, "DECLARE SUB WinStep (w AS INTEGER, k AS INTEGER, n AS INTEGER)"
+    QBUI_L o, "DECLARE SUB CellPut (c AS INTEGER, r AS INTEGER, cell AS STRING)"
+    QBUI_L o, "DECLARE SUB CellDim (c AS INTEGER, r AS INTEGER, l AS INTEGER)"
+    QBUI_L o, "DECLARE SUB Pause ()"
+    QBUI_L o, "DIM SHARED wc1(0 TO NWIN), wr1(0 TO NWIN), wc2(0 TO NWIN), wr2(0 TO NWIN), wfx(0 TO NWIN), wdir(0 TO NWIN)"
+    QBUI_L o, "DIM SHARED wd$(0 TO NWIN), wn$(0 TO NWIN), sv$(0 TO NWIN), dk(0 TO 3, 0 TO 15)"
+    QBUI_L o, ""
+    QBUI_L o, "WIDTH COLS, ROWS"
+    IF blinkOff THEN QBUI_L o, "_BLINK OFF ' QB64: backgrounds 8-15 bright (QuickBASIC: delete this line - they blink there)"
+    QBUI_L o, "COLOR 7, 0: CLS : LOCATE , , 0"
+    QBUI_L o, "LoadData"
+    QBUI_L o, "DrawScreen"
+    QBUI_L o, ""
+    QBUI_L o, "' --- main: a key opens the next window, then a key closes them all; Esc quits ---"
+    QBUI_L o, "w = 0"
+    QBUI_L o, "DO"
+    QBUI_L o, "    k$ = INPUT$(1)"
+    QBUI_L o, "    IF k$ = CHR$(27) THEN EXIT DO"
+    QBUI_L o, "    IF w < NWIN THEN"
+    QBUI_L o, "        w = w + 1: WinOpen w"
+    QBUI_L o, "    ELSE"
+    QBUI_L o, "        FOR w = NWIN TO 1 STEP -1: WinClose w: NEXT w"
+    QBUI_L o, "        w = 0"
+    QBUI_L o, "    END IF"
+    QBUI_L o, "LOOP"
+    QBUI_L o, "' --- end of main ---"
+    QBUI_L o, "COLOR 7, 0: CLS"
+    QBUI_L o, "END"
+END SUB
+
+''
+' The program's SUBs (after the DATA): loading, drawing, the windows' steps.
+SUB QBUI_runtime_subs (o AS STRING)
+    QBUI_L o, "' The windows' cells, their colours dimmed (a fade's 3 levels), the screen."
+    QBUI_L o, "SUB LoadData"
+    QBUI_L o, "    DIM w AS INTEGER, i AS INTEGER, l AS INTEGER, n AS INTEGER, a$, d$"
+    QBUI_L o, "    RESTORE DarkData"
+    QBUI_L o, "    FOR l = 0 TO 3: FOR i = 0 TO 15: READ dk(l, i): NEXT i: NEXT l"
+    QBUI_L o, "    RESTORE WinData"
+    QBUI_L o, "    FOR w = 1 TO NWIN"
+    QBUI_L o, "        READ wn$(w), wfx(w), wdir(w), wc1(w), wr1(w), wc2(w), wr2(w), n"
+    QBUI_L o, "        d$ = ``"
+    QBUI_L o, "        FOR i = 1 TO n: READ a$: d$ = d$ + a$: NEXT i"
+    QBUI_L o, "        wd$(w) = d$"
+    QBUI_L o, "    NEXT w"
+    QBUI_L o, "END SUB"
+    QBUI_L o, ""
+    QBUI_L o, "SUB DrawScreen"
+    QBUI_L o, "    DIM o AS INTEGER, p AS INTEGER, a$"
+    QBUI_L o, "    RESTORE ScreenData"
+    QBUI_L o, "    DEF SEG = &HB800"
+    QBUI_L o, "    o = 0"
+    QBUI_L o, "    DO WHILE o < COLS * ROWS * 2"
+    QBUI_L o, "        READ a$"
+    QBUI_L o, "        FOR p = 1 TO LEN(a$) STEP 4"
+    QBUI_L o, "            POKE o, VAL(`&H` + MID$(a$, p, 2)): POKE o + 1, VAL(`&H` + MID$(a$, p + 2, 2))"
+    QBUI_L o, "            o = o + 2"
+    QBUI_L o, "        NEXT p"
+    QBUI_L o, "    LOOP"
+    QBUI_L o, "    DEF SEG"
+    QBUI_L o, "END SUB"
+    QBUI_L o, ""
+    QBUI_L o, "' Window w up, step by step (its FX), what it covers kept for WinClose."
+    QBUI_L o, "SUB WinOpen (w AS INTEGER)"
+    QBUI_L o, "    DIM k AS INTEGER"
+    QBUI_L o, "    WinSave w"
+    QBUI_L o, "    IF wfx(w) = 0 THEN WinStep w, NSTEPS, NSTEPS: EXIT SUB"
+    QBUI_L o, "    FOR k = 1 TO NSTEPS: WinStep w, k, NSTEPS: Pause: NEXT k"
+    QBUI_L o, "END SUB"
+    QBUI_L o, ""
+    QBUI_L o, "' Window w away: the same steps backwards (an explode closes as an implode)."
+    QBUI_L o, "SUB WinClose (w AS INTEGER)"
+    QBUI_L o, "    DIM k AS INTEGER"
+    QBUI_L o, "    IF LEN(sv$(w)) = 0 THEN EXIT SUB"
+    QBUI_L o, "    IF wfx(w) = 0 THEN WinStep w, 0, NSTEPS: sv$(w) = ``: EXIT SUB"
+    QBUI_L o, "    FOR k = NSTEPS - 1 TO 0 STEP -1: WinStep w, k, NSTEPS: Pause: NEXT k"
+    QBUI_L o, "    sv$(w) = ``"
+    QBUI_L o, "END SUB"
+    QBUI_L o, ""
+    QBUI_L o, "' Window w up at once."
+    QBUI_L o, "SUB WinShow (w AS INTEGER)"
+    QBUI_L o, "    WinSave w: WinStep w, NSTEPS, NSTEPS"
+    QBUI_L o, "END SUB"
+    QBUI_L o, ""
+    QBUI_L o, "SUB WinSave (w AS INTEGER)"
+    QBUI_L o, "    DIM r AS INTEGER, c AS INTEGER, o AS INTEGER, s$"
+    QBUI_L o, "    DEF SEG = &HB800"
+    QBUI_L o, "    FOR r = wr1(w) TO wr2(w)"
+    QBUI_L o, "        FOR c = wc1(w) TO wc2(w)"
+    QBUI_L o, "            o = (r * COLS + c) * 2: s$ = s$ + CHR$(PEEK(o)) + CHR$(PEEK(o + 1))"
+    QBUI_L o, "        NEXT c"
+    QBUI_L o, "    NEXT r"
+    QBUI_L o, "    DEF SEG"
+    QBUI_L o, "    sv$(w) = s$"
+    QBUI_L o, "END SUB"
+    QBUI_L o, ""
+    QBUI_L o, "' Step k of n of window w's FX (0 = what it covers, n = the window): DRAW's"
+    QBUI_L o, "' TEXTMODE transitions (TOOLS/TEXTMODE-FX), the same sums."
+    QBUI_L o, "SUB WinStep (w AS INTEGER, k AS INTEGER, n AS INTEGER)"
+    QBUI_L o, "    DIM bw AS INTEGER, bh AS INTEGER, x AS INTEGER, y AS INTEGER, o AS INTEGER, p AS INTEGER, fx AS INTEGER, d AS INTEGER"
+    QBUI_L o, "    DIM ww AS INTEGER, hh AS INTEGER, x0 AS INTEGER, y0 AS INTEGER, nw AS INTEGER, nh AS INTEGER, sx AS INTEGER, sy AS INTEGER"
+    QBUI_L o, "    DIM on2 AS INTEGER, l AS INTEGER, m AS INTEGER, h AS LONG, cell$"
+    QBUI_L o, "    bw = wc2(w) - wc1(w) + 1: bh = wr2(w) - wr1(w) + 1"
+    QBUI_L o, "    DEF SEG = &HB800"
+    QBUI_L o, "    p = 1"
+    QBUI_L o, "    FOR y = 0 TO bh - 1"
+    QBUI_L o, "        FOR x = 0 TO bw - 1"
+    QBUI_L o, "            o = ((wr1(w) + y) * COLS + wc1(w) + x) * 2"
+    QBUI_L o, "            POKE o, ASC(MID$(sv$(w), p, 1)): POKE o + 1, ASC(MID$(sv$(w), p + 1, 1)): p = p + 2"
+    QBUI_L o, "        NEXT x"
+    QBUI_L o, "    NEXT y"
+    QBUI_L o, "    IF k > 0 THEN"
+    QBUI_L o, "        fx = wfx(w): d = wdir(w)"
+    QBUI_L o, "        IF k >= n THEN fx = 0"
+    QBUI_L o, "        ww = bw * k \ n: m = 2: IF bw < 2 THEN m = bw"
+    QBUI_L o, "        IF ww < m THEN ww = m"
+    QBUI_L o, "        hh = bh * k \ n: m = 2: IF bh < 2 THEN m = bh"
+    QBUI_L o, "        IF hh < m THEN hh = m"
+    QBUI_L o, "        x0 = (bw - ww) \ 2: y0 = (bh - hh) \ 2"
+    QBUI_L o, "        nw = (ww - 1) \ 2: IF nw < 1 THEN nw = 1"
+    QBUI_L o, "        nh = (hh - 1) \ 2: IF nh < 1 THEN nh = 1"
+    QBUI_L o, "        l = k * 6 \ n"
+    QBUI_L o, "        FOR y = 0 TO bh - 1"
+    QBUI_L o, "            FOR x = 0 TO bw - 1"
+    QBUI_L o, "                sx = x: sy = y: on2 = 0"
+    QBUI_L o, "                SELECT CASE fx"
+    QBUI_L o, "                    CASE 0: on2 = -1"
+    QBUI_L o, "                    CASE 1 ' explode"
+    QBUI_L o, "                        IF x >= x0 AND x < x0 + ww AND y >= y0 AND y < y0 + hh THEN"
+    QBUI_L o, "                            on2 = -1"
+    QBUI_L o, "                            sx = x - x0: IF sx >= nw THEN sx = bw - ww + sx"
+    QBUI_L o, "                            sy = y - y0: IF sy >= nh THEN sy = bh - hh + sy"
+    QBUI_L o, "                        END IF"
+    QBUI_L o, "                    CASE 2 ' wipe"
+    QBUI_L o, "                        SELECT CASE d"
+    QBUI_L o, "                            CASE 1: on2 = (bw - 1 - x) * n < bw * k"
+    QBUI_L o, "                            CASE 2: on2 = y * n < bh * k"
+    QBUI_L o, "                            CASE 3: on2 = (bh - 1 - y) * n < bh * k"
+    QBUI_L o, "                            CASE 4: on2 = x >= x0 AND x < x0 + ww AND y >= y0 AND y < y0 + hh"
+    QBUI_L o, "                            CASE 5"
+    QBUI_L o, "                                sx = bw * (n - k) \ n: sy = bh * (n - k) \ n"
+    QBUI_L o, "                                on2 = x < (bw - sx) \ 2 OR x >= (bw - sx) \ 2 + sx OR y < (bh - sy) \ 2 OR y >= (bh - sy) \ 2 + sy"
+    QBUI_L o, "                                sx = x: sy = y"
+    QBUI_L o, "                            CASE ELSE: on2 = x * n < bw * k"
+    QBUI_L o, "                        END SELECT"
+    QBUI_L o, "                    CASE 3 ' dissolve"
+    QBUI_L o, "                        h = (x * 113& + y * 271& + (x * 7& + 5) * (y * 13& + 3) * (x + y + 1&)) MOD 251"
+    QBUI_L o, "                        on2 = h * n < 251& * k"
+    QBUI_L o, "                    CASE 4 ' slide"
+    QBUI_L o, "                        SELECT CASE d"
+    QBUI_L o, "                            CASE 1: sx = x - (bw - bw * k \ n)"
+    QBUI_L o, "                            CASE 2: sy = y + (bh - bh * k \ n)"
+    QBUI_L o, "                            CASE 3: sy = y - (bh - bh * k \ n)"
+    QBUI_L o, "                            CASE ELSE: sx = x + (bw - bw * k \ n)"
+    QBUI_L o, "                        END SELECT"
+    QBUI_L o, "                        on2 = sx >= 0 AND sx < bw AND sy >= 0 AND sy < bh"
+    QBUI_L o, "                    CASE 5 ' fade: down to black, up again"
+    QBUI_L o, "                        cell$ = MID$(wd$(w), (y * bw + x) * 4 + 1, 4)"
+    QBUI_L o, "                        IF LEFT$(cell$, 2) <> `..` THEN"
+    QBUI_L o, "                            IF l < 3 THEN"
+    QBUI_L o, "                                CellDim wc1(w) + x, wr1(w) + y, l"
+    QBUI_L o, "                            ELSE"
+    QBUI_L o, "                                CellPut wc1(w) + x, wr1(w) + y, cell$: CellDim wc1(w) + x, wr1(w) + y, 6 - l"
+    QBUI_L o, "                            END IF"
+    QBUI_L o, "                        END IF"
+    QBUI_L o, "                END SELECT"
+    QBUI_L o, "                IF on2 THEN CellPut wc1(w) + x, wr1(w) + y, MID$(wd$(w), (sy * bw + sx) * 4 + 1, 4)"
+    QBUI_L o, "            NEXT x"
+    QBUI_L o, "        NEXT y"
+    QBUI_L o, "    END IF"
+    QBUI_L o, "    DEF SEG"
+    QBUI_L o, "END SUB"
+    QBUI_L o, ""
+    QBUI_L o, "' A window cell over the screen (DEF SEG = &HB800): `....` nothing there, `~~aa`"
+    QBUI_L o, "' a shadow (the character there in colours aa), `cc~f` a character on the BG"
+    QBUI_L o, "' there, else character cc in colours aa."
+    QBUI_L o, "SUB CellPut (c AS INTEGER, r AS INTEGER, cell AS STRING)"
+    QBUI_L o, "    DIM o AS INTEGER, a$, b$"
+    QBUI_L o, "    IF c < 0 OR c >= COLS OR r < 0 OR r >= ROWS THEN EXIT SUB"
+    QBUI_L o, "    o = (r * COLS + c) * 2: a$ = LEFT$(cell, 2): b$ = RIGHT$(cell, 2)"
+    QBUI_L o, "    IF a$ = `..` THEN EXIT SUB"
+    QBUI_L o, "    IF a$ = `~~` THEN POKE o + 1, VAL(`&H` + b$): EXIT SUB"
+    QBUI_L o, "    POKE o, VAL(`&H` + a$)"
+    QBUI_L o, "    IF LEFT$(b$, 1) = `~` THEN"
+    QBUI_L o, "        POKE o + 1, (PEEK(o + 1) AND &HF0) OR VAL(`&H` + RIGHT$(b$, 1))"
+    QBUI_L o, "    ELSE"
+    QBUI_L o, "        POKE o + 1, VAL(`&H` + b$)"
+    QBUI_L o, "    END IF"
+    QBUI_L o, "END SUB"
+    QBUI_L o, ""
+    QBUI_L o, "' The colours of a cell l levels darker (3 = black)."
+    QBUI_L o, "SUB CellDim (c AS INTEGER, r AS INTEGER, l AS INTEGER)"
+    QBUI_L o, "    DIM o AS INTEGER, a AS INTEGER, f AS INTEGER, b AS INTEGER"
+    QBUI_L o, "    IF l <= 0 THEN EXIT SUB"
+    QBUI_L o, "    IF l > 3 THEN l = 3"
+    QBUI_L o, "    o = (r * COLS + c) * 2: a = PEEK(o + 1)"
+    QBUI_L o, "    f = dk(l, a AND 15)"
+    QBUI_L o, "    IF BLINKOFF THEN b = dk(l, (a \ 16) AND 15) ELSE b = dk(l, (a \ 16) AND 7)"
+    QBUI_L o, "    IF b >= 8 AND BLINKOFF = 0 THEN b = 0"
+    QBUI_L o, "    POKE o + 1, b * 16 + f"
+    QBUI_L o, "END SUB"
+    QBUI_L o, ""
+    QBUI_L o, "SUB Pause"
+    QBUI_L o, "    DIM t AS SINGLE"
+    QBUI_L o, "    IF FXDELAY <= 0 THEN EXIT SUB"
+    QBUI_L o, "    t = TIMER"
+    QBUI_L o, "    DO: LOOP UNTIL TIMER - t >= FXDELAY OR TIMER < t"
+    QBUI_L o, "END SUB"
+END SUB

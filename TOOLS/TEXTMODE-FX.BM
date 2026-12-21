@@ -1,0 +1,195 @@
+''
+' DRAW - TOOLS/TEXTMODE-FX.BM
+' =============================================================================
+' TEXTMODE transitions. See TEXTMODE-FX.BI.
+' =============================================================================
+$INCLUDEONCE
+
+FUNCTION TMFX_name$ (style AS INTEGER)
+    TMFX_name$ = _TRIM$(MID$("CUT     EXPLODE WIPE    DISSOLVESLIDE   FADE    ", style * 8 + 1, 8))
+END FUNCTION
+
+FUNCTION TMFX_dir_name$ (d AS INTEGER)
+    TMFX_dir_name$ = _TRIM$(MID$("RIGHTLEFT DOWN UP   OUT  IN   ", d * 5 + 1, 5))
+END FUNCTION
+
+''
+' Style / direction by name (a setting, --export-set FX=...); -1 = no such one.
+FUNCTION TMFX_style_of% (nm AS STRING)
+    DIM k AS INTEGER
+    TMFX_style_of% = -1
+    IF UCASE$(nm) = "NONE" THEN TMFX_style_of% = TMFX_CUT
+    IF UCASE$(nm) = "IMPLODE" THEN TMFX_style_of% = TMFX_EXPLODE
+    FOR k = 0 TO TMFX_N
+        IF TMFX_name$(k) = UCASE$(nm) THEN TMFX_style_of% = k
+    NEXT k
+END FUNCTION
+
+FUNCTION TMFX_dir_of% (nm AS STRING)
+    DIM k AS INTEGER
+    TMFX_dir_of% = -1
+    FOR k = 0 TO TMFX_IN
+        IF TMFX_dir_name$(k) = UCASE$(nm) THEN TMFX_dir_of% = k
+    NEXT k
+END FUNCTION
+
+''
+' How many directions a style has: a wipe 6, a slide 4, the others none.
+FUNCTION TMFX_dirs% (style AS INTEGER)
+    IF style = TMFX_WIPE THEN TMFX_dirs% = 6
+    IF style = TMFX_SLIDE THEN TMFX_dirs% = 4
+END FUNCTION
+
+''
+' Window win over the screen under (cols x rows cells each, slot s's colours).
+SUB TMFX_window (s AS INTEGER, under AS STRING, win AS STRING, cols AS INTEGER, rows AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, p AS LONG
+    TMFX.slot = s: TMFX.cols = cols: TMFX.rows = rows
+    TMFX_A = under: TMFX_W = win: TMFX_B = under
+    TMFX.c1 = cols: TMFX.r1 = rows: TMFX.c2 = -1: TMFX.r2 = -1
+    FOR r = 0 TO rows - 1
+        FOR c = 0 TO cols - 1
+            p = (CLNG(r) * cols + c) * TM_CELL_BYTES + 1
+            IF (ASC(win, p + 3) AND TM_F_EMPTY) = 0 THEN
+                TMFX.c1 = _MIN(TMFX.c1, c): TMFX.c2 = _MAX(TMFX.c2, c)
+                TMFX.r1 = _MIN(TMFX.r1, r): TMFX.r2 = _MAX(TMFX.r2, r)
+                MID$(TMFX_B, p, TM_CELL_BYTES) = TMFX_over$(MID$(win, p, TM_CELL_BYTES), MID$(under, p, TM_CELL_BYTES))
+            END IF
+        NEXT c
+    NEXT r
+    TMFX_dark_table s
+END SUB
+
+''
+' Screen a giving way to screen b: what changes is the box round the cells that
+' differ; an empty cell of b is a blank (it does not let a show).
+SUB TMFX_screens (s AS INTEGER, a AS STRING, b AS STRING, cols AS INTEGER, rows AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, p AS LONG
+    TMFX.slot = s: TMFX.cols = cols: TMFX.rows = rows
+    TMFX_A = a: TMFX_W = b
+    TMFX.c1 = cols: TMFX.r1 = rows: TMFX.c2 = -1: TMFX.r2 = -1
+    FOR r = 0 TO rows - 1
+        FOR c = 0 TO cols - 1
+            p = (CLNG(r) * cols + c) * TM_CELL_BYTES + 1
+            IF ASC(b, p + 3) AND TM_F_EMPTY THEN MID$(TMFX_W, p, TM_CELL_BYTES) = TM_make_cell$(32, 7, 0, 0)
+            IF ASC(a, p + 3) AND TM_F_EMPTY THEN MID$(TMFX_A, p, TM_CELL_BYTES) = TM_make_cell$(32, 7, 0, 0)
+            IF MID$(TMFX_W, p, TM_CELL_BYTES) <> MID$(TMFX_A, p, TM_CELL_BYTES) THEN
+                TMFX.c1 = _MIN(TMFX.c1, c): TMFX.c2 = _MAX(TMFX.c2, c)
+                TMFX.r1 = _MIN(TMFX.r1, r): TMFX.r2 = _MAX(TMFX.r2, r)
+            END IF
+        NEXT c
+    NEXT r
+    TMFX_B = TMFX_W
+    TMFX_dark_table s
+END SUB
+
+''
+' Cell w of a window over cell u, as one cell (the layer stack's own rule).
+FUNCTION TMFX_over$ (w AS STRING, u AS STRING)
+    IF ASC(w, 4) AND TM_F_EMPTY THEN
+        TMFX_over$ = u
+    ELSEIF ASC(w, 4) AND (TM_F_CLEARBG OR TM_F_SHADE) THEN
+        TMFX_over$ = TM_comp_cells$(TMFX.slot, MKI$(TMFX.slot) + MKI$(TMFX.slot), w + u)
+    ELSE
+        TMFX_over$ = w
+    END IF
+END FUNCTION
+
+''
+' TMFX_DK: slot s's colours at each darkness level - the palette colour nearest to
+' the colour scaled down, black at the last. (A BG that may not be bright: TMFX_dim$.)
+SUB TMFX_dark_table (s AS INTEGER)
+    DIM l AS INTEGER, k AS INTEGER, p AS _UNSIGNED LONG, m AS INTEGER, black AS INTEGER
+    black = TM_nearest%(s, _RGB32(0, 0, 0))
+    FOR k = 0 TO TM_PAL_N - 1
+        TMFX_DK(0, k) = k
+        FOR l = 1 TO TMFX_LEVELS
+            p = TM_PAL(s, k): m = TMFX_LEVELS - l
+            TMFX_DK(l, k) = black
+            IF l < TMFX_LEVELS _ANDALSO k < TM(s).palN THEN TMFX_DK(l, k) = TM_nearest%(s, _RGB32(_RED32(p) * m \ TMFX_LEVELS, _GREEN32(p) * m \ TMFX_LEVELS, _BLUE32(p) * m \ TMFX_LEVELS))
+        NEXT l
+    NEXT k
+END SUB
+
+''
+' Cell at darkness level l (0 as it is ... TMFX_LEVELS black).
+FUNCTION TMFX_dim$ (cell AS STRING, l AS INTEGER)
+    DIM bg AS INTEGER
+    IF l <= 0 _ORELSE (ASC(cell, 4) AND TM_F_EMPTY) <> 0 THEN TMFX_dim$ = cell: EXIT FUNCTION
+    bg = TMFX_DK(_MIN(l, TMFX_LEVELS), ASC(cell, 3) AND 15)
+    IF bg >= 8 _ANDALSO TM_hb_bg_ok%(TMFX.slot, bg) = FALSE THEN bg = 0
+    TMFX_dim$ = TM_make_cell$(ASC(cell, 1), TMFX_DK(_MIN(l, TMFX_LEVELS), ASC(cell, 2) AND 15), bg, ASC(cell, 4))
+END FUNCTION
+
+''
+' When cell (x, y) of the box turns up in a dissolve: 0-250, scattered. (The BASIC
+' programs DRAW writes work it out the same way: keep it in LONG range.)
+FUNCTION TMFX_hash% (x AS INTEGER, y AS INTEGER)
+    TMFX_hash% = (x * 113& + y * 271& + (x * 7& + 5) * (y * 13& + 3) * (x + y + 1&)) MOD 251
+END FUNCTION
+
+''
+' Step k of n (0 = the first screen, n = the second) in a style along d: the whole
+' screen's cells.
+FUNCTION TMFX_frame$ (style AS INTEGER, d AS INTEGER, k AS INTEGER, n AS INTEGER)
+    DIM o AS STRING, bw AS INTEGER, bh AS INTEGER, x AS INTEGER, y AS INTEGER, p AS LONG, q AS LONG
+    DIM w AS INTEGER, h AS INTEGER, x0 AS INTEGER, y0 AS INTEGER, sx AS INTEGER, sy AS INTEGER, on2 AS INTEGER, l AS INTEGER, nearW AS INTEGER, nearH AS INTEGER
+    IF k <= 0 _ANDALSO n > 0 THEN TMFX_frame$ = TMFX_A: EXIT FUNCTION
+    IF k >= n _ORELSE style = TMFX_CUT _ORELSE TMFX.c2 < TMFX.c1 THEN TMFX_frame$ = TMFX_B: EXIT FUNCTION
+    o = TMFX_A
+    bw = TMFX.c2 - TMFX.c1 + 1: bh = TMFX.r2 - TMFX.r1 + 1
+    ' explode: the box as big as it is at this step, in the middle
+    w = _MAX(_MIN(2, bw), CLNG(bw) * k \ n): h = _MAX(_MIN(2, bh), CLNG(bh) * k \ n)
+    x0 = (bw - w) \ 2: y0 = (bh - h) \ 2
+    ' (one cell more on the far side: a bottom frame and a shadow under it from 3 rows up)
+    nearW = _MAX(1, (w - 1) \ 2): nearH = _MAX(1, (h - 1) \ 2)
+    l = CLNG(k) * TMFX_LEVELS * 2 \ n ' fade: 0 ... LEVELS (black, half way) ... 2 x LEVELS
+    FOR y = 0 TO bh - 1
+        FOR x = 0 TO bw - 1
+            p = (CLNG(TMFX.r1 + y) * TMFX.cols + TMFX.c1 + x) * TM_CELL_BYTES + 1
+            sx = x: sy = y: on2 = FALSE
+            SELECT CASE style
+                CASE TMFX_EXPLODE ' (the small box's near side is the window's near side, its far side the window's: frame, corners, shadow)
+                    IF x >= x0 _ANDALSO x < x0 + w _ANDALSO y >= y0 _ANDALSO y < y0 + h THEN
+                        on2 = TRUE
+                        sx = x - x0: IF sx >= nearW THEN sx = bw - w + sx
+                        sy = y - y0: IF sy >= nearH THEN sy = bh - h + sy
+                    END IF
+                CASE TMFX_WIPE
+                    SELECT CASE d
+                        CASE TMFX_LEFT: on2 = (bw - 1 - x) * CLNG(n) < CLNG(bw) * k
+                        CASE TMFX_DOWN: on2 = y * CLNG(n) < CLNG(bh) * k
+                        CASE TMFX_UP: on2 = (bh - 1 - y) * CLNG(n) < CLNG(bh) * k
+                        CASE TMFX_OUT: on2 = x >= x0 _ANDALSO x < x0 + w _ANDALSO y >= y0 _ANDALSO y < y0 + h
+                        CASE TMFX_IN
+                            sx = CLNG(bw) * (n - k) \ n: sy = CLNG(bh) * (n - k) \ n
+                            on2 = x < (bw - sx) \ 2 _ORELSE x >= (bw - sx) \ 2 + sx _ORELSE y < (bh - sy) \ 2 _ORELSE y >= (bh - sy) \ 2 + sy
+                            sx = x: sy = y
+                        CASE ELSE: on2 = x * CLNG(n) < CLNG(bw) * k
+                    END SELECT
+                CASE TMFX_DISSOLVE
+                    on2 = TMFX_hash%(x, y) * CLNG(n) < 251& * k
+                CASE TMFX_SLIDE
+                    SELECT CASE d
+                        CASE TMFX_LEFT: sx = x - (bw - CLNG(bw) * k \ n)
+                        CASE TMFX_DOWN: sy = y + (bh - CLNG(bh) * k \ n)
+                        CASE TMFX_UP: sy = y - (bh - CLNG(bh) * k \ n)
+                        CASE ELSE: sx = x + (bw - CLNG(bw) * k \ n)
+                    END SELECT
+                    on2 = sx >= 0 _ANDALSO sx < bw _ANDALSO sy >= 0 _ANDALSO sy < bh
+                CASE TMFX_FADE
+                    IF ASC(TMFX_W, p + 3) AND TM_F_EMPTY THEN _CONTINUE ' (the window has nothing there)
+                    IF l < TMFX_LEVELS THEN
+                        MID$(o, p, TM_CELL_BYTES) = TMFX_dim$(MID$(TMFX_A, p, TM_CELL_BYTES), l)
+                    ELSE
+                        MID$(o, p, TM_CELL_BYTES) = TMFX_dim$(MID$(TMFX_B, p, TM_CELL_BYTES), 2 * TMFX_LEVELS - l)
+                    END IF
+            END SELECT
+            IF on2 THEN
+                q = (CLNG(TMFX.r1 + sy) * TMFX.cols + TMFX.c1 + sx) * TM_CELL_BYTES + 1
+                MID$(o, p, TM_CELL_BYTES) = TMFX_over$(MID$(TMFX_W, q, TM_CELL_BYTES), MID$(TMFX_A, p, TM_CELL_BYTES))
+            END IF
+        NEXT x
+    NEXT y
+    TMFX_frame$ = o
+END FUNCTION

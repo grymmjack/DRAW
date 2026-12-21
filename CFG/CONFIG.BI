@@ -718,6 +718,9 @@ TYPE DRAW_CONFIG
     ANSIMATION_BAUD                 AS LONG           ' ... .ans padded to this modem speed (0 = no padding)
     ANSIMATION_HIDE_CURSOR          AS INTEGER        ' ... ESC[?25l while it plays (modern viewers)
     ANSIMATION_LOOP                 AS INTEGER        ' ... the .bas player loops (FALSE: plays once)
+    ANSIMATION_FX                   AS STRING         ' ... a transition between frames: NONE / EXPLODE / WIPE / DISSOLVE / SLIDE / FADE (TOOLS/TEXTMODE-FX)
+    ANSIMATION_FX_DIR               AS STRING         ' ... its direction (WIPE: RIGHT LEFT DOWN UP OUT IN; SLIDE: the first four)
+    ANSIMATION_FX_STEPS             AS INTEGER        ' ... its steps (frames of one tick each), 2-32
     TAKE_CURSOR_MOVES               AS INTEGER        ' RECORD TAKE (TEXTMODE): a cursor move that changes nothing is in the take too
     TAKE_IDLE_CAP                   AS SINGLE         ' ... EXPORT TAKE's CAPPED timing shortens a pause to this many seconds (0 = never)
     TAKE_TIMING                     AS STRING         ' ... EXPORT TAKE's timing: REAL / CAPPED / EVEN

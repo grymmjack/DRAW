@@ -267,7 +267,7 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
             cell = TM_cell$(slot, c, r)
             ' a clear part over other TEXTMODE layers: the one cell the stack makes
             ' (what EXPORT writes - one BG, not their pixels through the glyph)
-            IF LEN(stk) > 2 _ANDALSO (ASC(cell, 4) AND (TM_F_CLEARBG OR TM_F_EMPTY)) = TM_F_CLEARBG THEN cell = TM_comp_cell$(slot, stk, c, r)
+            IF LEN(stk) > 2 _ANDALSO ((ASC(cell, 4) AND (TM_F_CLEARBG OR TM_F_EMPTY)) = TM_F_CLEARBG _ORELSE (ASC(cell, 4) AND TM_F_SHADE) <> 0) THEN cell = TM_comp_cell$(slot, stk, c, r)
             cell = TM_look_cell$(slot, TM_legal_cell$(slot, cell)) ' (legal: as saved; PETSCII ONE / ECM: the screen colours)
             ch = ASC(cell, 1): fl = ASC(cell, 4)
             fgC = TM_PAL(slot, ASC(cell, 2) AND 15)
@@ -1690,6 +1690,32 @@ SUB TM_block_fill (s AS INTEGER)
 END SUB
 
 ''
+' The text UI kit on the marked block (PLANS/QB-HERITAGE.md stage 4): op TMM_SHADOW
+' lays its drop shadow (dark grey on black, the characters kept - over empty cells a
+' shadow cell, so the layers below show through it dimmed), TMM_DIM dims the block's
+' own cells the same way, TMM_FRAME + style - 1 makes it a window: framed in DRAW's
+' FG / BG, its inside cleared. One undo step.
+SUB TM_block_ui (s AS INTEGER, op AS INTEGER)
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, ok AS INTEGER
+    IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix
+    IF TM_sel_rect%(s, c1, r1, c2, r2) = FALSE THEN STATUS_flash "TEXTMODE: MARK A BLOCK FIRST (ALT+B)": EXIT SUB
+    IF op < TMM_FRAME _ANDALSO LEN(TM_shadow_cell$(s)) = 0 THEN STATUS_flash "TEXTMODE: NO SHADOW IN A TWO-COLOR PALETTE": EXIT SUB
+    IF op >= TMM_FRAME _ANDALSO (c1 = c2 _ORELSE r1 = r2) THEN STATUS_flash "TEXTMODE: A FRAME NEEDS 2 X 2 CELLS": EXIT SUB
+    IF TMFLT.active _ANDALSO TMFLT.stamp THEN STATUS_flash "TEXTMODE: END THE STAMP FIRST (ENTER / ESC)": EXIT SUB
+    TM_float_drop
+    TEXT_UNDO_push
+    ok = TRUE
+    SELECT CASE op
+        CASE TMM_SHADOW: TM_drop_shadow s, c1, r1, c2, r2
+        CASE TMM_DIM: TM_dim_rect s, c1, r1, c2, r2
+        CASE ELSE: ok = TM_frame_rect%(s, c1, r1, c2, r2, op - TMM_FRAME + 1, TM_fg_index%(s), TM_cur_bg%(s), PAL_BG_IS_TRANSPARENT%)
+    END SELECT
+    IF ok THEN TM_changed s, 0, 0, 0, 0, TRUE
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    SOUND_play SND_FILL
+END SUB
+
+''
 ' A block's characters as text lines (CRLF; blank -> space, CP437 beyond
 ' ASCII -> its byte).
 FUNCTION TM_block_text$ (blk AS STRING)
@@ -2013,6 +2039,8 @@ SUB TM_register_keys ()
         TM_reg_key 54 + i, TM_fkey_keycode&(i), 0, "Type the F-key set's F" + _TRIM$(STR$(i + 1))
     NEXT i
     TM_reg_key 66, 99, MOD_ALT, "Stamp colours: multi-color / single color (FG / BG)"
+    TM_reg_key 67, 119, MOD_ALT, "Drop shadow of the block"
+    TM_reg_key 68, 100, MOD_ALT, "Dim the block (its colours, not its characters)"
 END SUB
 
 ''
@@ -2175,6 +2203,8 @@ FUNCTION TM_keyboard%
     IF TM_edge%(45, TM_hot%(45)) THEN TM_block_stamp s ' Alt+S
     IF TM_edge%(44, TM_hot%(44)) THEN TM_block_paste s, TRUE ' Ctrl+Alt+V
     IF TM_edge%(66, TM_hot%(66)) THEN TM_stamp_colors_set CFG.TEXTMODE_STAMP_SINGLE = 0 ' Alt+C: MULTI-COLOR <-> SINGLE COLOR
+    IF TM_edge%(67, TM_hot%(67)) THEN TM_block_ui s, TMM_SHADOW ' Alt+W: drop shadow
+    IF TM_edge%(68, TM_hot%(68)) THEN TM_block_ui s, TMM_DIM ' Alt+D
     TM_stamp_colors_watch s
     ' Ctrl+S / Ctrl+Shift+S: File > Save / Save As while editing (the central
     ' bindings stand down for text editing; R4-47 - a text-art document saves
@@ -2302,6 +2332,10 @@ SUB TM_menu_build ()
         POPUP_MENU_set_item n, "MOVE BLOCK", "Arrows", TMM_MOVE, _IIF(flt, POPUP_MENU_FLAG_DISABLED, 0): n = n + 1
         POPUP_MENU_set_item n, "FILL", TM_key_name$(31), TMM_FILL, 0: n = n + 1
         POPUP_MENU_set_item n, "ERASE", TM_key_name$(48), TMM_ERASE, 0: n = n + 1
+        POPUP_MENU_set_item n, "SHADOW", TM_key_name$(67), TMM_SHADOW, 0: n = n + 1
+        POPUP_MENU_set_item n, "DIM", TM_key_name$(68), TMM_DIM, 0: n = n + 1
+        POPUP_MENU_set_item n, "FRAME: SINGLE", "", TMM_FRAME, 0: n = n + 1
+        IF TM_frame_count%(TM(TM_edit_slot%).kind) > 1 THEN POPUP_MENU_set_item n, "FRAME: " + TM_frame_name$(TM(TM_edit_slot%).kind, 2), "", TMM_FRAME + 1, 0: n = n + 1
         POPUP_MENU_set_item n, "STAMP", TM_key_name$(45), TMM_STAMP, 0: n = n + 1
         POPUP_MENU_set_item n, "STAMP: MULTI-COLOR", TM_key_name$(66), TMM_STAMP_MULTI, _IIF(CFG.TEXTMODE_STAMP_SINGLE, 0, POPUP_MENU_FLAG_CHECKED): n = n + 1
         POPUP_MENU_set_item n, "STAMP: SINGLE COLOR", TM_key_name$(66), TMM_STAMP_SINGLE, _IIF(CFG.TEXTMODE_STAMP_SINGLE, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
@@ -2358,6 +2392,7 @@ SUB TM_menu_do (act AS INTEGER)
         CASE TMM_PASTE_STAMP: TM_block_paste s, TRUE
         CASE TMM_FILL: TM_block_fill s
         CASE TMM_ERASE: TM_block_clear s
+        CASE TMM_SHADOW, TMM_DIM, TMM_FRAME TO TMM_FRAME + TM_FRAMES - 1: TM_block_ui s, act
         CASE TMM_STAMP: TM_block_stamp s
         CASE TMM_STAMP_MULTI: TM_stamp_colors_set FALSE
         CASE TMM_STAMP_SINGLE: TM_stamp_colors_set TRUE
@@ -2673,13 +2708,15 @@ SUB TM_block_key (s AS INTEGER, a AS INTEGER)
         CASE 120, 88: TM_block_xform s, 1 ' X
         CASE 121, 89: TM_block_xform s, 2 ' Y
         CASE 117, 85: TM_pick_colors s ' U
+        CASE 119, 87: TM_block_ui s, TMM_SHADOW ' W
+        CASE 100, 68: TM_block_ui s, TMM_DIM ' D
         CASE 8 ' Backspace
             IF TMFLT.active = 0 THEN TM_block_clear s
         CASE ELSE
             IF TMFLT.active THEN
                 STATUS_flash "TEXTMODE BLOCK: R ROTATE, X / Y FLIP, S STAMP, T / O / U BLEND, ENTER / ESC ENDS"
             ELSE
-                STATUS_flash "TEXTMODE BLOCK: R ROTATE, X / Y FLIP, S STAMP, F FILL, E ERASE, ESC TO TYPE"
+                STATUS_flash "TEXTMODE BLOCK: R ROTATE, X / Y FLIP, S STAMP, F FILL, W SHADOW, D DIM, E ERASE, ESC TO TYPE"
             END IF
     END SELECT
 END SUB

@@ -110,9 +110,10 @@ DIM SHARED TM_TDFL_OVER(1 TO TM_TDFL_MAX) AS STRING   ' its cells as laid
 ' 4-7 FG / BG steps, 8-15 BG 0-7, 16-23 FG 0-7, 24 pick, 25 flip X / swap, 26 block,
 ' 27 select all, 28 copy, 29 paste, 30 cut, 31 fill, 32-43 F-key sets, 44 paste as
 ' stamp, 45 stamp, 46 flip Y, 47 rotate, 48 erase, 49 save, 50 save as, 51 export
-' selection, 52 undo, 53 redo, 54-65 type F1-F12, 66 stamp colours MULTI / SINGLE.
+' selection, 52 undo, 53 redo, 54-65 type F1-F12, 66 stamp colours MULTI / SINGLE,
+' 67 drop shadow, 68 dim.
 CONST TM_KEY_BASE = 2840
-CONST TM_KEYS = 67
+CONST TM_KEYS = 69
 DIM SHARED TM_KB(0 TO TM_KEYS - 1, 0 TO 2) AS INTEGER ' each slot's binds (INPUT_BINDS indexes, 0 = none) - TM_keys_index
 DIM SHARED TM_KB_GEN AS LONG, TM_KB_N AS INTEGER, TM_KB_ALT AS INTEGER
 ' held keys with repeat (TM_rep%) / edges (TM_edge%), by key slot: down last frame,
@@ -188,6 +189,7 @@ CONST TMM_FILL = 13, TMM_ERASE = 14, TMM_STAMP = 15, TMM_ROT = 16, TMM_FLIPX = 1
 CONST TMM_BL_T = 19, TMM_BL_O = 20, TMM_BL_U = 21
 CONST TMM_FG_PREV = 22, TMM_FG_NEXT = 23, TMM_BG_PREV = 24, TMM_BG_NEXT = 25, TMM_PICK = 26, TMM_SWAP = 27
 CONST TMM_TDF = 28
+CONST TMM_SHADOW = 31, TMM_DIM = 32, TMM_FRAME = 33 ' the text UI kit: a drop shadow, colours dimmed, a frame (+ its style - 1: 33-38)
 CONST TMM_STAMP_MULTI = 29, TMM_STAMP_SINGLE = 30 ' stamps in the block's own colours / DRAW's FG + BG (BLK-3)
 DIM SHARED TMFLT_BLK AS STRING  ' the lifted block (TM_block_make$)
 DIM SHARED TMFLT_BASE AS STRING ' the grid's cells without it

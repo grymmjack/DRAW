@@ -17,7 +17,7 @@
 '   DRAW art.draw --export-anim art.sheet.bas (the player + art.sheet.png it cuts the frames from)
 '   DRAW art.draw --export-ansim art.ans   (ANSIMATION: a TEXTMODE layer's frames, only what changes;
 '                                          .cast = asciinema, .bas = QB64 player; --option ANSIMATION_BAUD=N
-'                                          / ANSIMATION_HIDE_CURSOR / ANSIMATION_LOOP)
+'                                          / ANSIMATION_HIDE_CURSOR / ANSIMATION_LOOP / ANSIMATION_FX ...)
 '   DRAW art.draw --export-take art.ans    (the TEXTMODE layer's RECORD TAKE, each change as it was made;
 '                                          --option TAKE_TIMING=REAL|CAPPED|EVEN / TAKE_SPEED / TAKE_FPS ...)
 '   DRAW art.draw --export-recording art.apng (the canvas recording, a time-lapse: animated PNG; .gif = GIF;

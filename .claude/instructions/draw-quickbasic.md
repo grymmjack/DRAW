@@ -32,10 +32,24 @@ frame sheet (`ANIM_set_layout%`), else rows. A `.bas` (never `.draw.bas`) opens 
 | `QBGX_export_bsave%` | .bsv (planar: .blu .grn .red .int), .pal when it is not the mode's own, `LOADER=1` NAME-load.bas; a TEXTMODE layer = a page |
 | `QBGX_export_get%` | .put (+ NAMEm.put, .pal, loader) or a .bas with DATA |
 | `QBGX_export_palette%` / `QBGX_export_tile%` | .pal / .bas; a PAINT tile program |
+| `QBUI_export%(s, fn)` (`TOOLS/QB-UI`, action 3405) | .ui.bas: the TEXTMODE layers on s's grid as a program - the lowest the screen, each one above a window |
 
 `QBGX_OPTS` = "KEY=VALUE" + CHR$(0) each: SCREEN, LOADER, MASK, TRIM, FLAT, DEMO, READ. The
 EXPORT dialog to come is meant to fill the same string. CLI: `--export` by extension
-(.bsv .put .put.bas .pal .pal.bas .tile.bas) + `--export-set`.
+(.bsv .put .put.bas .pal .pal.bas .tile.bas .ui.bas) + `--export-set`.
+
+### EXPORT SCREEN + WINDOWS (`TOOLS/QB-UI`, stage 4)
+
+- The program is QuickBASIC 4.5 syntax (DECLAREs, DEFINT, no `_` keywords but `_BLINK OFF`,
+  written only when a bright BG is used). Screen and windows in DATA, 40 cells a string
+  (lines < 255). A window cell: `ccaa`, `....` nothing, `~~aa` shadow, `cc~f` clear BG.
+- Its runtime lives as text in `QBUI_runtime_main` / `QBUI_runtime_subs` (`QBUI_L`: a
+  backtick is a quote). `WinStep` must stay the same sums as `TMFX_frame$`
+  (TOOLS/TEXTMODE-FX): `qb-ui-program.sh` compiles it, runs it offscreen with its main
+  part replaced by a SCREEN() dump, and compares EXPLODE steps 3 and 5 with DRAW's own
+  TRANSITION TO FRAMES cells. Change one, change both.
+- A window's FX: `--export-set FX= DIR= STEPS= DELAY=`, or a style word in the layer's
+  name (`QBUI_name_fx%`). Fade dims through `TMFX_DK` (in DATA), not the palette.
 
 ## Gotchas
 
@@ -47,4 +61,5 @@ EXPORT dialog to come is meant to fill the same string. CLI: `--export` by exten
   or 20 and 56-63 (SCREEN 9 / 12): `QBGX_pal_code$`.
 - PAINT tiles are 8 pixels wide, 4 in SCREEN 1 and **1 in SCREEN 13** (bands only).
 - A failed open sets `QBGX_OPEN_FAILED`: a batch run stops instead of exporting a blank page.
-- Tests: `qb-bsave.sh`, `qb-get-put.sh`, `qb-palette-tile.sh` (each with a decoder of its own).
+- Tests: `qb-bsave.sh`, `qb-get-put.sh`, `qb-palette-tile.sh` (each with a decoder of its own),
+  `qb-ui-program.sh`.

@@ -323,6 +323,14 @@ DRAW --action "Thumbnail" --batch-in shots --batch-format draw             # ...
 | **Export GET / PUT Array as a Program (DATA)…** | One `.bas` with the sprites in `DATA` lines and the `PUT`s that draw them | Pasting into your own program |
 | **Export Palette (.PAL / DATA)…** | 768 bytes of 6-bit red, green, blue, or a `.bas` | Setting the VGA palette with `OUT` |
 | **Export PAINT Tile…** | A `.bas` that fills a box with the tile | Pattern fills |
+| **Export Screen + Windows (TEXTMODE Program)…** | A `.ui.bas` that draws a text screen and opens and closes its windows | Text-mode menus and dialogs that run |
+
+### Screen + windows
+
+Draw a text screen on a TEXTMODE layer and each window on a TEXTMODE layer above it, on the same grid (the text UI kit has frames, shadows and buttons). **Export Screen + Windows** writes a QuickBASIC program: it puts the screen into text memory, and each key opens the next window - with its transition, saving what the window covers - until a key closes them all again and puts back what was there. Its `WinOpen`, `WinClose` and `WinShow` routines are yours to call from your own program.
+
+- A window's transition is EXPLODE unless its layer's name says another: *Help (WIPE DOWN)*, *About [FADE]*. On the command line: `--export menu.ui.bas --export-set FX=DISSOLVE --export-set STEPS=12`.
+- 80 or 40 columns, 25, 43 or 50 rows. A bright background colour adds `_BLINK OFF` for QB64; in QuickBASIC, delete that line (those backgrounds blink there).
 
 ### Which SCREEN mode
 

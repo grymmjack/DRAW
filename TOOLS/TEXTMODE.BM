@@ -194,6 +194,7 @@ FUNCTION TM_cell_blank% (cell AS STRING)
     IF LEN(cell) < TM_CELL_BYTES THEN TM_cell_blank% = TRUE: EXIT FUNCTION
     fl = ASC(cell, 4)
     IF fl AND TM_F_EMPTY THEN TM_cell_blank% = TRUE: EXIT FUNCTION
+    IF fl AND TM_F_SHADE THEN EXIT FUNCTION ' (a shadow shows: it recolours what is below)
     ch = ASC(cell, 1)
     IF ch <> 32 _ANDALSO ch <> 0 _ANDALSO ch <> 255 THEN EXIT FUNCTION
     IF (fl AND TM_F_CLEARBG) _ORELSE ASC(cell, 3) = 0 THEN TM_cell_blank% = TRUE
@@ -320,6 +321,7 @@ SUB TM_fill_rect (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, 
             IF which AND 2 THEN MID$(cell, 2, 1) = CHR$(fg AND 255)
             IF which AND 4 THEN MID$(cell, 3, 1) = CHR$(bg AND 255): MID$(cell, 4, 1) = CHR$(ASC(cell, 4) AND (255 - TM_F_CLEARBG))
             MID$(cell, 4, 1) = CHR$(ASC(cell, 4) AND (255 - TM_F_EMPTY))
+            IF which AND 1 THEN MID$(cell, 4, 1) = CHR$(ASC(cell, 4) AND (255 - TM_F_SHADE)) ' (a character: no shadow any more)
             TM_put_cell slot, c, r, cell
         NEXT c
     NEXT r
@@ -366,7 +368,7 @@ FUNCTION TM_block_tint$ (blk AS STRING, fg AS INTEGER, bg AS INTEGER, keepBg AS 
     b = blk
     FOR p = 5 TO LEN(b) - 3 STEP 4 ' (after MKI$ w + MKI$ h: ch, fg, bg, flags)
         fl = ASC(b, p + 3)
-        IF (fl AND TM_F_EMPTY) = 0 THEN
+        IF (fl AND (TM_F_EMPTY OR TM_F_SHADE)) = 0 THEN ' (a shadow keeps its colours)
             ASC(b, p + 1) = fg AND 255
             IF keepBg = 0 _ANDALSO (fl AND TM_F_CLEARBG) = 0 THEN ASC(b, p + 2) = bg AND 255
         END IF
@@ -403,14 +405,25 @@ END FUNCTION
 ' blend: TM_BLEND_OVER replaces, TRANSPARENT skips blank block cells, UNDER
 ' lands only on blank grid cells.
 SUB TM_paste_block (slot AS INTEGER, blk AS STRING, c AS INTEGER, r AS INTEGER, blend AS INTEGER)
-    DIM w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, cell AS STRING
+    DIM w AS INTEGER, h AS INTEGER, x AS INTEGER, y AS INTEGER, cell AS STRING, shaped AS INTEGER
     IF TM_ok%(slot) = FALSE THEN EXIT SUB
     w = TM_block_w%(blk): h = TM_block_h%(blk)
+    ' a block with a drop shadow has a shape: its empty corners never erase
+    FOR y = 0 TO h - 1
+        FOR x = 0 TO w - 1
+            IF ASC(TM_block_cell$(blk, x, y), 4) AND TM_F_SHADE THEN shaped = TRUE
+        NEXT x
+    NEXT y
     FOR y = 0 TO h - 1
         IF r + y >= 0 _ANDALSO r + y < TM(slot).rows THEN
             FOR x = 0 TO w - 1
                 IF c + x >= 0 _ANDALSO c + x < TM(slot).cols THEN
                     cell = TM_block_cell$(blk, x, y)
+                    IF blend <> TM_BLEND_UNDER _ANDALSO (ASC(cell, 4) AND TM_F_SHADE) <> 0 THEN
+                        TM_shade slot, c + x, r + y, cell ' (colours only: the character there stays)
+                        _CONTINUE
+                    END IF
+                    IF shaped _ANDALSO (ASC(cell, 4) AND TM_F_EMPTY) <> 0 THEN _CONTINUE
                     SELECT CASE blend
                         CASE TM_BLEND_TRANSPARENT
                             IF TM_cell_blank%(cell) = FALSE THEN TM_put_cell slot, c + x, r + y, cell
@@ -424,6 +437,125 @@ SUB TM_paste_block (slot AS INTEGER, blk AS STRING, c AS INTEGER, r AS INTEGER, 
         END IF
     NEXT y
 END SUB
+
+' ---------------------------------------------------------------------------
+' Text UI kit (PLANS/QB-HERITAGE.md stage 4): shadows, frames
+' ---------------------------------------------------------------------------
+
+''
+' The colours of a drop shadow on slot's palette as a shadow cell: dark grey on
+' black, attribute 8 of the DOS libraries. "" = the palette has none (the PET's two).
+FUNCTION TM_shadow_cell$ (slot AS INTEGER)
+    IF TM(slot).palN < 16 THEN EXIT FUNCTION
+    TM_shadow_cell$ = TM_make_cell$(32, _IIF(TM(slot).kind = TM_KIND_PETSCII, 11, 8), 0, TM_F_SHADE)
+END FUNCTION
+
+''
+' Cell (c, r) takes the shadow cell's colours, its character kept; an empty cell (or
+' a shadow already) becomes the shadow cell - over the layers below it shows theirs.
+SUB TM_shade (slot AS INTEGER, c AS INTEGER, r AS INTEGER, shCell AS STRING)
+    DIM was AS STRING
+    IF LEN(shCell) < TM_CELL_BYTES _ORELSE TM_in%(slot, c, r) = FALSE THEN EXIT SUB
+    was = TM_cell$(slot, c, r)
+    IF ASC(was, 4) AND (TM_F_EMPTY OR TM_F_SHADE) THEN
+        TM_put_cell slot, c, r, shCell
+    ELSE
+        TM_put_cell slot, c, r, TM_make_cell$(ASC(was, 1), ASC(shCell, 2), ASC(shCell, 3), 0)
+    END IF
+END SUB
+
+''
+' How many columns wide a drop shadow is: 2 of a tall cell (8 x 16), 1 of a square one.
+FUNCTION TM_shadow_cols% (slot AS INTEGER)
+    TM_shadow_cols% = _IIF(TM(slot).cellH * 2 >= TM(slot).cellW * 3, 2, 1)
+END FUNCTION
+
+''
+' The drop shadow of the box (c1, r1)-(c2, r2): the cells right of it from its second
+' row on, and the row below it, moved right by the shadow's width. Clipped to the grid.
+SUB TM_drop_shadow (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, w AS INTEGER, sh AS STRING
+    sh = TM_shadow_cell$(slot): w = TM_shadow_cols%(slot)
+    IF LEN(sh) = 0 THEN EXIT SUB
+    FOR r = r1 + 1 TO r2 + 1
+        FOR c = c2 + 1 TO c2 + w: TM_shade slot, c, r, sh: NEXT c
+    NEXT r
+    FOR c = c1 + w TO c2: TM_shade slot, c, r2 + 1, sh: NEXT c
+END SUB
+
+''
+' Every cell of the box dimmed to the shadow's colours (what lies behind a dialog).
+SUB TM_dim_rect (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, sh AS STRING
+    sh = TM_shadow_cell$(slot)
+    IF LEN(sh) = 0 THEN EXIT SUB
+    FOR r = r1 TO r2
+        FOR c = c1 TO c2: TM_shade slot, c, r, sh: NEXT c
+    NEXT r
+END SUB
+
+''
+' How many frame styles a kind has.
+FUNCTION TM_frame_count% (kind AS INTEGER)
+    TM_frame_count% = _IIF(kind = TM_KIND_PETSCII, 3, _IIF(kind = TM_KIND_ASCII, 1, TM_FRAMES))
+END FUNCTION
+
+FUNCTION TM_frame_name$ (kind AS INTEGER, style AS INTEGER)
+    IF kind = TM_KIND_PETSCII THEN
+        TM_frame_name$ = _TRIM$(MID$("SINGLE ROUND  SOLID  ", (style - 1) * 7 + 1, 7))
+    ELSEIF kind = TM_KIND_ASCII THEN
+        TM_frame_name$ = "+ - |"
+    ELSE
+        TM_frame_name$ = _TRIM$(MID$("SINGLE  DOUBLE  DBL TOP DBL SIDESOLID   + - |   ", (style - 1) * 8 + 1, 8))
+    END IF
+END FUNCTION
+
+''
+' Frame style (1 ...) of a kind as six characters: top left, top right, bottom left,
+' bottom right, across, down.
+FUNCTION TM_frame_glyphs$ (kind AS INTEGER, style AS INTEGER)
+    IF kind = TM_KIND_PETSCII THEN
+        SELECT CASE style
+            CASE 2: TM_frame_glyphs$ = CHR$(85) + CHR$(73) + CHR$(74) + CHR$(75) + CHR$(64) + CHR$(93)
+            CASE 3: TM_frame_glyphs$ = STRING$(6, 160)
+            CASE ELSE: TM_frame_glyphs$ = CHR$(112) + CHR$(110) + CHR$(109) + CHR$(125) + CHR$(64) + CHR$(93)
+        END SELECT
+        EXIT FUNCTION
+    END IF
+    SELECT CASE _IIF(kind = TM_KIND_ASCII, 6, style)
+        CASE 2: TM_frame_glyphs$ = CHR$(201) + CHR$(187) + CHR$(200) + CHR$(188) + CHR$(205) + CHR$(186)
+        CASE 3: TM_frame_glyphs$ = CHR$(213) + CHR$(184) + CHR$(212) + CHR$(190) + CHR$(205) + CHR$(179)
+        CASE 4: TM_frame_glyphs$ = CHR$(214) + CHR$(183) + CHR$(211) + CHR$(189) + CHR$(196) + CHR$(186)
+        CASE 5: TM_frame_glyphs$ = STRING$(6, 219)
+        CASE 6: TM_frame_glyphs$ = "++++-|"
+        CASE ELSE: TM_frame_glyphs$ = CHR$(218) + CHR$(191) + CHR$(192) + CHR$(217) + CHR$(196) + CHR$(179)
+    END SELECT
+END FUNCTION
+
+''
+' A window: the box (c1, r1)-(c2, r2) framed in style, its inside cleared to the BG
+' (clearBg: a clear BG, the inside empty). At least 2 x 2 cells, else nothing.
+FUNCTION TM_frame_rect% (slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, style AS INTEGER, fg AS INTEGER, bg AS INTEGER, clearBg AS INTEGER)
+    DIM g AS STRING, c AS INTEGER, r AS INTEGER, k AS INTEGER, fl AS INTEGER
+    IF c2 <= c1 _ORELSE r2 <= r1 THEN EXIT FUNCTION
+    g = TM_frame_glyphs$(TM(slot).kind, style)
+    fl = _IIF(clearBg, TM_F_CLEARBG, 0)
+    FOR r = r1 TO r2
+        FOR c = c1 TO c2
+            k = 0
+            IF r = r1 _ORELSE r = r2 THEN k = 5
+            IF c = c1 _ORELSE c = c2 THEN k = _IIF(k = 0, 6, 1 + _IIF(c = c2, 1, 0) + _IIF(r = r2, 2, 0))
+            IF k THEN
+                TM_put slot, c, r, ASC(g, k), fg, bg, fl
+            ELSEIF clearBg THEN
+                TM_put_cell slot, c, r, TM_blank_cell$
+            ELSE
+                TM_put slot, c, r, 32, fg, bg, 0
+            END IF
+        NEXT c
+    NEXT r
+    TM_frame_rect% = TRUE
+END FUNCTION
 
 ''
 ' Mirror a block left <-> right; glyphs% TRUE mirrors the CP437 shapes too.
@@ -787,10 +919,15 @@ END FUNCTION
 ''
 ' Cell (c, r)'s two halves: up, dn = palette indices, TM_HB_CLEAR for none.
 SUB TM_hb_get (slot AS INTEGER, c AS INTEGER, r AS INTEGER, up AS INTEGER, dn AS INTEGER)
-    DIM cell AS STRING, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER
     up = TM_HB_CLEAR: dn = TM_HB_CLEAR
-    IF TM_in%(slot, c, r) = FALSE THEN EXIT SUB
-    cell = TM_cell$(slot, c, r)
+    IF TM_in%(slot, c, r) THEN TM_hb_halves slot, TM_cell$(slot, c, r), up, dn
+END SUB
+
+''
+' TM_hb_get for a cell in hand, read with slot's half-block glyphs.
+SUB TM_hb_halves (slot AS INTEGER, cell AS STRING, up AS INTEGER, dn AS INTEGER)
+    DIM ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER
+    up = TM_HB_CLEAR: dn = TM_HB_CLEAR
     ch = ASC(cell, 1): fg = ASC(cell, 2): bg = ASC(cell, 3): fl = ASC(cell, 4)
     IF fl AND TM_F_EMPTY THEN EXIT SUB
     IF fl AND TM_F_CLEARBG THEN bg = TM_HB_CLEAR
@@ -909,6 +1046,7 @@ END FUNCTION
 '     that shows in the lower half of the first cell below with one there (a
 '     full block: its FG; a half-block: its lower half) - Icy Draw's rule; none:
 '     it keeps its clear BG
+'   - a shadow cell (SHADE): the cell the layers below make, in the shadow's colours
 '   - any other cell: it wins
 '   - a glyph under half-blocks already set: its BG fills the halves still clear
 ' Every cell empty: an empty cell. A cell from one layer alone is kept as it is.
@@ -927,22 +1065,44 @@ END SUB
 ' cell, as one cell of s's grid. The screen draws a stacked cell with a clear
 ' part this way too (TM_draw_cells), so the screen shows what EXPORT writes.
 FUNCTION TM_comp_cell$ (s AS INTEGER, order AS STRING, c AS INTEGER, r AS INTEGER)
+    DIM k AS INTEGER, sl AS INTEGER, o AS STRING, stk AS STRING
+    FOR k = 1 TO LEN(order) - 1 STEP 2
+        sl = CVI(MID$(order, k, 2))
+        IF TM_in%(sl, c, r) THEN o = o + MKI$(sl): stk = stk + TM_cell$(sl, c, r)
+    NEXT k
+    TM_comp_cell$ = TM_comp_cells$(s, o, stk)
+END FUNCTION
+
+''
+' The stack of cells stk (the top first, TM_CELL_BYTES each; order: MKI$ the slot each
+' is read with) as one cell of s's grid: TM_composite_into's rule. A shadow cell
+' (TM_F_SHADE) = what the cells below it make, their character in the shadow's
+' colours (nothing below: a blank).
+FUNCTION TM_comp_cells$ (s AS INTEGER, order AS STRING, stk AS STRING)
     DIM n AS INTEGER, k AS INTEGER, sl AS INTEGER
-    DIM cell AS STRING, pend AS STRING, res AS STRING, solo AS STRING
+    DIM cell AS STRING, pend AS STRING, res AS STRING, solo AS STRING, und AS STRING
     DIM ch AS INTEGER, fl AS INTEGER, u AS INTEGER, d AS INTEGER, upC AS INTEGER, dnC AS INTEGER, nHalf AS INTEGER
-    n = LEN(order) \ 2
+    n = LEN(stk) \ TM_CELL_BYTES
     upC = TM_HB_UNSET: dnC = TM_HB_UNSET
     FOR k = 1 TO n
         sl = CVI(MID$(order, k * 2 - 1, 2))
-        IF TM_in%(sl, c, r) = FALSE THEN _CONTINUE
-        cell = TM_cell$(sl, c, r)
+        cell = MID$(stk, (k - 1) * TM_CELL_BYTES + 1, TM_CELL_BYTES)
         ch = ASC(cell, 1): fl = ASC(cell, 4)
         IF fl AND TM_F_EMPTY THEN _CONTINUE
+        IF fl AND TM_F_SHADE THEN
+            ch = 32
+            IF k < n THEN
+                und = TM_comp_cells$(s, MID$(order, k * 2 + 1), MID$(stk, k * TM_CELL_BYTES + 1))
+                IF (ASC(und, 4) AND TM_F_EMPTY) = 0 THEN ch = ASC(und, 1)
+            END IF
+            fl = 0
+            cell = TM_make_cell$(ch, ASC(cell, 2), ASC(cell, 3), 0)
+        END IF
         IF LEN(pend) THEN ' a glyph above, looking for its BG
             ' the colour that shows in the lower half there (TM_hb_get: a full
             ' block's is its FG, not its BG byte), as Icy Draw takes it (its
             ' make_solid_color: the lower block colour); a clear lower half: on down
-            TM_hb_get sl, c, r, u, d
+            TM_hb_halves sl, cell, u, d
             IF d <> TM_HB_CLEAR THEN
                 res = pend: ASC(res, 3) = d: ASC(res, 4) = ASC(pend, 4) AND NOT TM_F_CLEARBG
                 EXIT FOR
@@ -950,7 +1110,7 @@ FUNCTION TM_comp_cell$ (s AS INTEGER, order AS STRING, c AS INTEGER, r AS INTEGE
             _CONTINUE
         END IF
         IF TM_hb_readable%(sl, ch) _ORELSE upC <> TM_HB_UNSET _ORELSE dnC <> TM_HB_UNSET THEN
-            TM_hb_get sl, c, r, u, d
+            TM_hb_halves sl, cell, u, d
             IF nHalf = 0 THEN solo = cell
             nHalf = nHalf + 1
             IF upC = TM_HB_UNSET _ANDALSO u <> TM_HB_CLEAR THEN upC = u
@@ -963,17 +1123,17 @@ FUNCTION TM_comp_cell$ (s AS INTEGER, order AS STRING, c AS INTEGER, r AS INTEGE
         EXIT FOR
     NEXT k
     IF LEN(res) THEN
-        TM_comp_cell$ = res
+        TM_comp_cells$ = res
     ELSEIF LEN(pend) THEN
-        TM_comp_cell$ = pend
+        TM_comp_cells$ = pend
     ELSEIF nHalf = 1 _ANDALSO LEN(solo) THEN
-        TM_comp_cell$ = solo ' (one layer's cell: as it is, not rewritten as half-blocks)
+        TM_comp_cells$ = solo ' (one layer's cell: as it is, not rewritten as half-blocks)
     ELSEIF nHalf > 1 THEN
         IF upC = TM_HB_UNSET THEN upC = TM_HB_CLEAR
         IF dnC = TM_HB_UNSET THEN dnC = TM_HB_CLEAR
-        TM_comp_cell$ = TM_hb_cell$(s, upC, dnC)
+        TM_comp_cells$ = TM_hb_cell$(s, upC, dnC)
     ELSE
-        TM_comp_cell$ = TM_blank_cell$
+        TM_comp_cells$ = TM_blank_cell$
     END IF
 END FUNCTION
 
