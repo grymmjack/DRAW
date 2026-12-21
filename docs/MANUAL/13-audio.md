@@ -43,6 +43,7 @@ The **Audio** menu (rightmost in the menu bar) hosts:
 - **Volume up / down** — ±10% increments, independent of SFX volume.
 - **NOW PLAYING** — read-only display of the current track name and format (e.g. `NOW: jester - stardust [MOD]`). Name is truncated to 32 characters.
 - **Explore Music Folder** — opens the music directory in your OS file manager.
+- **Audio Settings...** — opens Settings on its **Audio** tab (sound effects, music, the holiday emoji, the MIDI soundfont).
 
 All audio settings persist in `DRAW.cfg`.
 

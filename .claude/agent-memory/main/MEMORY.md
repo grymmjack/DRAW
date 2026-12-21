@@ -122,6 +122,7 @@
 - [New palette commands steal queries](palette-new-commands-steal-queries.md) — subsequence match, first registered wins: register new commands at the end of CMD_init ; mind CMD_MAX_COMMANDS (1024) (2026-11-12)
 - [QA reads the user workspaces folder](qa-user-workspaces-override-builtins.md) — a user animate.workspace replaced the built-in in tests; pin WORKSPACES_DIR in QA-OPTIONS [Linux] (2026-11-12)
 - **[Workspace remembers the WHOLE layout](workspace-remember-whole-layout.md) — every panel presence/dock/size/scale/setting via one full-state compare + save; new panels/settings must join WS_panel_keys$ etc. (2026-11-14)**
+- [Scale looks wrong: workspace / Xwayland](ui-scale-pinned-by-workspace.md) — "scale does nothing but the menu bar" = workspace [PANELS] fixed scales (SET ALL > AUTO); [Linux KDE Wayland] a 200% 2nd screen (iPad via Sunshine) doubles the Xwayland desktop -> "Scaled by the system" (2026-12-20)
 - [Panel surfaces cover canvas overlays](panel-surface-covers-canvas-overlays.md) — a docked panel at a set Scale is blitted after the canvas: re-blit overlays (hover grip) in DOCK_reblit_to_screen0 (2026-11-14)
 - **[QB64 hex CONST sign-extends](qb64-hex-literal-sign-extend.md) — unsuffixed `&H...8000` is INTEGER -32768 → FFFFFFFFFFFF8000 as a 64-bit flag; suffix `&&` (CTX_FILL_ACTIVE broke W over the canvas, 2026-11-15)**
 - [QA-OPTIONS pins are never saved](qa-option-override-never-saved.md) — a test asserting a saved cfg key must not pin that key with --option
