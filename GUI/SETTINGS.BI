@@ -54,18 +54,6 @@ TYPE SETTINGS_CTX
     activeTab      AS INTEGER    ' Currently selected tab (0..7)
     hoverTab       AS INTEGER    ' Tab under mouse (-1 = none)
     scrollY        AS INTEGER    ' Current scroll offset for active tab
-    tabScrollY0    AS INTEGER    ' Saved scroll position per tab: General
-    tabScrollY1    AS INTEGER    ' Grid
-    tabScrollY2    AS INTEGER    ' Palette
-    tabScrollY3    AS INTEGER    ' Panels
-    tabScrollY4    AS INTEGER    ' Audio
-    tabScrollY5    AS INTEGER    ' Fonts
-    tabScrollY6    AS INTEGER    ' Appearance
-    tabScrollY7    AS INTEGER    ' Directories
-    tabScrollY8    AS INTEGER    ' Browser
-    tabScrollY9    AS INTEGER    ' Animation
-    tabScrollY10   AS INTEGER    ' Pen Control
-    tabScrollY11   AS INTEGER    ' TEXTMODE
     contentH       AS INTEGER    ' Total content height for active tab
     viewportH      AS INTEGER    ' Visible content viewport height
     contentX       AS INTEGER    ' Content area left X in dialog coords

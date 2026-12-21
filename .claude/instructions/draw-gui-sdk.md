@@ -134,7 +134,9 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   `LPP_make` calls `UX_value_keys TRUE`. The library does it (`ux_events.cpp`):
   wheel over a range / number box / the `.ux-output` beside a range = +/-step (Shift
   x10), over a select = the choice before / after (an open select list still scrolls);
-  middle-click = the binding's first value (`ux_model_default_text`, else `default=`),
+  middle-click = the binding's first value (`ux_model_default_text`, else `default=`) - on a
+  COLOR (swatch or field), a `role=segmented` row (the converter puts its value's name in
+  `ux-seg=`; the button with the default value is clicked) and a check box too (`middle_reset`),
   a double-click on a range's track the same; a double-click on its `.ux-output` queues
   `UX_EV_ASK` -> `UX_poll%` calls `UX_host_ask$(label, value)` (DRAW: the "Enter Value"
   box) -> `uxr_form_answer` (clamped, snapped). Each is a CHANGE at once (so one undo
@@ -256,7 +258,20 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   The form has the value keys on (`UX_value_keys TRUE`, as the old widgets): the wheel over a
   slider / number box / dropdown steps it (Shift x10) - `UX_wheel_took%(ctx.mwheel)` TRUE zeroes
   `ctx.mwheel` so Settings does not scroll too; anywhere else the wheel scrolls the tab. A
-  double-click on the number beside a slider asks for one.
+  slider's value is a number box on the same key (`<input type=number name=KEY>` after the range,
+  no id, `value=` the range's) - never an `<output>`: a double-click on that asked in a prompt
+  that hid Settings (Rick 2026-12-21). A press off the form (margins, tabs, background) blurs a
+  field (`SETUX.ob` = the press edge).
+- **Nothing a host dialog opens may redraw the screen under it.** `SETUX_page%` / `CFX_poll_fx`
+  set `UXD.inModal` around `UX_poll%`: the colour picker / ask / file dialogs then skip
+  `POINTER_hide_for_dialog` (it ran `SCREEN_render`, and the picker took a half-drawn Settings
+  as its backdrop - `UXD_modal_open` / `_close`).
+- **Shown only when laid out.** A page just loaded (`SETUX.ready <> SETUX.page`) is sized + drawn
+  off the screen until its height stops changing and `UX_draw%` draws nothing new (8 passes at
+  most) - the first frame a tab shows is the finished page. A tab click scrolls to the top.
+- **Every button edge is a frame.** Settings skips idle frames; a release on a still mouse was
+  skipped, so the form never saw it and took the next press for none (no focus / blur, clicks
+  felt queued). The modal loop counts any `mb1raw` / `mb2raw` / `mb3raw` change as not idle.
   Keys: `SETTINGS_handle_keyboard` asks `SETUX_key%` first - Esc in a typing field blurs it (so Esc
   after Tab into a number box takes two presses), Enter / Esc otherwise stay OK / CANCEL. Settings
   idles when nothing moves, so the page asks for frames (`needsRedraw`) while it redraws and 1.2 s

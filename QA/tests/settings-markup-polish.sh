@@ -1,0 +1,87 @@
+#!/bin/bash
+# =============================================================================
+# settings-markup-polish.sh — QA test: the markup Settings' finish (Rick 2026-12-21)
+#   - GRID's square presets (a role=segmented row): a click on 64, then a
+#     middle-click puts the factory size back (UX middle_reset)
+#   - a field clicked, then the dialog's background: the caret and focus ring
+#     go (the field looks as before it was clicked)
+#   - APPEARANCE TRACK BG (a colour) typed, then a middle-click on its swatch:
+#     the factory colour again
+#   - PANELS scrolled down, then PEN CONTROL: it opens at its top (ANIMATION, Rick's
+#     case, fits QA's window)
+#   - CODE -> TEXTMODE: the frame right after the click is the settled page
+#     (laid out off the screen first - SETUX.ready)
+#
+# Dump: <dump>.settings (SETTINGS tab scrollY ..., SETTAB, SETUXV, SETTMB).
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE
+# =============================================================================
+# QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
+source "$DRAW_ROOT/QA/settings-ux-lib.sh"
+info "=== Settings from markup: resets, blur, tab top, no reflow ==="
+draw_quit
+draw_settle
+draw_launch 15
+wait_for 1.5 "fresh"
+assert_no_crash
+
+tab_go() { # N PAGE: a click on tab N
+    local l; su_init "$2" "$1"
+    l=$(grep -m1 "^SETTAB $1 " <<< "$S"); read -r _ _ TX TY TW TH <<< "$l"
+    su_click $(( TX + TW / 2 )) $(( TY + TH / 2 ))
+}
+scroll_y() { awk '/^SETTINGS /{ print $3; exit }' <<< "$S"; }
+
+# -- GRID: the square presets - 64, then a middle-click: the factory size --
+su_init GRID 1
+su_open
+D0=$(su_v GRID_SIZE_X)
+if su_show GRID_SQUARE; then
+    su_click $(( BX + BW - 6 )) $(( BY + BH / 2 ))
+    [[ "$(su_v GRID_SIZE_X)" == 64 ]] && pass "GRID: the square preset 64 sets the width" || fail "grid width '$(su_v GRID_SIZE_X)' after 64 (want 64)"
+    su_middle $(( BX + BW - 6 )) $(( BY + BH / 2 ))
+    [[ "$(su_v GRID_SIZE_X)" == "$D0" ]] && pass "... a middle-click on the row: its default ($D0)" || fail "grid width '$(su_v GRID_SIZE_X)' after a middle-click (want $D0)"
+else fail "no GRID_SQUARE box"; fi
+
+# -- a field, then the background: the caret goes --
+if su_show GRID_SIZE_X; then
+    FX=$BX; FY=$BY; FW=$BW; FH=$BH
+    snap_region $(( FX - 2 )) $(( FY - 2 )) $(( FW + 4 )) $(( FH + 4 )) "field-idle"; A=$SNAP_RESULT
+    su_click $(( FX + FW - 8 )) $(( FY + FH / 2 ))
+    snap_region $(( FX - 2 )) $(( FY - 2 )) $(( FW + 4 )) $(( FH + 4 )) "field-focused"; B=$SNAP_RESULT
+    assert_regions_differ "$A" "$B" "a click in GRID WIDTH focuses it"
+    su_click $(( FX + FW + 160 )) $(( FY + FH / 2 ))
+    snap_region $(( FX - 2 )) $(( FY - 2 )) $(( FW + 4 )) $(( FH + 4 )) "field-blurred"; C=$SNAP_RESULT
+    assert_regions_same "$A" "$C" "... a click on the background takes the caret out" 10
+else fail "no GRID_SIZE_X box"; fi
+
+# -- APPEARANCE: TRACK BG typed, a middle-click on its swatch: the factory colour --
+tab_go 6 APPEARANCE
+C0=$(su_v SCROLLBAR_BG)
+su_type SCROLLBAR_BG "#FF0000"
+[[ "$(su_v SCROLLBAR_BG)" == "#FF0000" ]] && pass "TRACK BG: #FF0000 typed" || fail "track bg '$(su_v SCROLLBAR_BG)' (want #FF0000)"
+if su_show SCROLLBAR_BG; then
+    su_middle $(( BX - 14 )) $(( BY + BH / 2 ))
+    [[ "$(su_v SCROLLBAR_BG)" == "$C0" ]] && pass "... a middle-click on its swatch: its default ($C0)" || fail "track bg '$(su_v SCROLLBAR_BG)' after a middle-click (want $C0)"
+else fail "no SCROLLBAR_BG box"; fi
+
+# -- PANELS scrolled down, then PEN CONTROL: at its top --
+tab_go 3 PANELS
+read -r HX HY <<< "$(awk '/^SETTAB 0 /{ x = $3 + $5 + 24 } /^SETCLIP /{ y = int(($2 + $3) / 2) } END { print x, y }' <<< "$S")"
+for i in 1 2 3 4 5 6; do su_wheel down "$HX" "$HY"; done # (over the labels' column: the tab scrolls)
+(( $(scroll_y) > 0 )) && pass "PANELS scrolled down ($(scroll_y))" || fail "PANELS did not scroll ($(scroll_y))"
+tab_go 10 PEN
+[[ "$SU_TAB" == 10 && "$(scroll_y)" == 0 ]] && pass "PEN CONTROL opens at its top" || fail "tab $SU_TAB scrollY $(scroll_y) (want 10 at 0)"
+
+# -- CODE -> TEXTMODE: the first frame is the settled page --
+tab_go 12 CODE
+l=$(grep -m1 "^SETTAB 11 " <<< "$S"); read -r _ _ TX TY TW TH <<< "$l"
+read -r _ _ SX SY SW SH <<< "$(grep -m1 '^SETTAB 0 ' <<< "$S")"
+click $(( TX + TW / 2 )) $(( TY + TH / 2 ))
+RX=$(( SX + SW + 4 )); RY=$(( SY + 4 )); RW=600; RH=300
+QA_SNAP_NOW=1 snap_region $RX $RY $RW $RH "textmode-first"; A=$SNAP_RESULT
+wait_real 1 "the page settles"
+snap_region $RX $RY $RW $RH "textmode-settled"; B=$SNAP_RESULT
+assert_regions_same "$A" "$B" "TEXTMODE: the first frame after the tab click is the settled page" 10
+
+key Escape; wait_for 0.8 "cancel"
+assert_no_crash

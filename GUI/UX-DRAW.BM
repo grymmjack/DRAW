@@ -252,14 +252,30 @@ SUB UX_host_sound (name$)
 END SUB
 
 ''
+' Before a host answer opens one of DRAW's dialogs (a value, a colour, a file). Outside a
+' dialog the custom pointer goes first (a frame without it); inside one (UXD.inModal:
+' Settings, CODE EFFECT) the screen already shows that dialog, finished - a frame of the
+' canvas here would be what the new dialog keeps behind it (Rick 2026-12-21: the colour
+' picker came up over a Settings with its controls gone).
+SUB UXD_modal_open ()
+    IF UXD.inModal = 0 THEN POINTER_hide_for_dialog
+END SUB
+
+''
+' After it: the pointer back (outside a dialog), the mouse's stale presses dropped.
+SUB UXD_modal_close ()
+    IF UXD.inModal = 0 THEN POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
 ' The value keys' ASK: a double-click on the value beside a slider types one (DRAW's
 ' universal value input - Settings' "Enter Value" box). "" = cancelled.
 FUNCTION UX_host_ask$ (label$, value$)
-    POINTER_hide_for_dialog
+    UXD_modal_open
     UX_host_ask$ = DRAW_input_box_ex$("Enter Value", label$ + ":", value$, "A number", TRUE)
-    POINTER_show_after_dialog
-    MOUSE_cleanup_after_dialog FALSE
-    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    UXD_modal_close
 END FUNCTION
 
 ''
@@ -277,11 +293,9 @@ FUNCTION UX_host_pick_color$ (label$, value$)
     NEXT k
     IF ok THEN c = _RGB32(VAL("&H" + MID$(h, 1, 2)), VAL("&H" + MID$(h, 3, 2)), VAL("&H" + MID$(h, 5, 2))) ELSE c = _RGB32(_RED32(PAINT_COLOR~&), _GREEN32(PAINT_COLOR~&), _BLUE32(PAINT_COLOR~&))
     CP_reset_options
-    POINTER_hide_for_dialog
+    UXD_modal_open
     nc = DRAW_pick_color&(UCASE$(label$), c)
-    POINTER_show_after_dialog
-    MOUSE_cleanup_after_dialog FALSE
-    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    UXD_modal_close
     IF nc = c THEN EXIT FUNCTION ' (cancelled - or the same colour: nothing to set)
     UX_host_pick_color$ = "#" + RIGHT$("0" + HEX$(_RED32(nc)), 2) + RIGHT$("0" + HEX$(_GREEN32(nc)), 2) + RIGHT$("0" + HEX$(_BLUE32(nc)), 2)
 END FUNCTION
@@ -315,15 +329,13 @@ FUNCTION UX_host_browse$ (kind$, label$, value$, filter$)
     IF LEN(d) _ANDALSO _DIREXISTS(d) = 0 THEN d = ""
     DO WHILE LEFT$(f, 1) = "/" _ORELSE LEFT$(f, 1) = "\": f = MID$(f, 2): LOOP
     t = UCASE$(_TRIM$(label$)): IF LEN(t) = 0 THEN t = kind$
-    POINTER_hide_for_dialog
+    UXD_modal_open
     SELECT CASE kind$
         CASE "FOLDER": r = DRAW_choose_folder$(t, d)
         CASE "SAVE": r = DRAW_save_file$(t, d, _IIF(LEN(filter$), "FILES|" + filter$, "ALL FILES|*.*"), 0, f, "")
         CASE ELSE: r = DRAW_open_file$(t, d, _IIF(LEN(filter$), "FILES|" + filter$ + "|ALL FILES|*.*", "ALL FILES|*.*"), 0)
     END SELECT
-    POINTER_show_after_dialog
-    MOUSE_cleanup_after_dialog FALSE
-    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    UXD_modal_close
     IF r = p THEN EXIT FUNCTION ' (the same path: nothing to set)
     UX_host_browse$ = r
 END FUNCTION

@@ -1135,7 +1135,7 @@ FUNCTION SETUX_load% (page$)
         EXIT FUNCTION
     END IF
     keep = UX_CUR
-    SETUX.frm = f: SETUX.page = page$: SETUX.h = 0: SETUX.names = ""
+    SETUX.frm = f: SETUX.page = page$: SETUX.ready = "": SETUX.h = 0: SETUX.names = ""
     UX_use f
     UX_value_keys TRUE
     vals = UX_values$: p = 1
@@ -1158,6 +1158,7 @@ END FUNCTION
 ' the BASIC tab).
 FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, contentH AS INTEGER, page$)
     DIM keep AS LONG, b AS INTEGER, over AS INTEGER, mx AS INTEGER, my AS INTEGER, ph AS LONG, oldDest AS LONG, ev AS STRING
+    DIM pass AS INTEGER, busy AS INTEGER
     IF SETUX_load%(page$) = 0 THEN EXIT FUNCTION
     SETUX.tab = SETTINGS.activeTab
     keep = UX_CUR
@@ -1169,6 +1170,13 @@ FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INT
     over = (ctx.mx >= 0 _ANDALSO ctx.my >= 0 _ANDALSO ctx.mx < SETTINGS.contentW _ANDALSO ctx.my < SETTINGS.viewportH)
     IF ctx.mb1raw _ANDALSO ctx.inputArmed THEN b = 1
     IF ctx.mb3raw THEN b = b OR 4 ' (middle: a slider / number box back to its default - UX_value_keys)
+    ' a press off the form (the dialog's background, its margins, the tabs) takes the caret out of a field
+    IF (b AND 1) _ANDALSO (SETUX.ob AND 1) = 0 THEN
+        IF over = 0 _ORELSE mx < 0 _ORELSE my < 0 _ORELSE mx >= cw _ORELSE my >= SETUX.h THEN
+            IF UX_typing% THEN UX_blur: SETTINGS.needsRedraw = TRUE
+        END IF
+    END IF
+    SETUX.ob = b
     IF over _ORELSE b THEN UX_mouse mx, my, b ELSE UX_mouse -1, -1, 0
     ' the wheel over a slider / number box / dropdown steps it (Shift: x10); elsewhere it scrolls the tab
     IF over _ANDALSO ctx.mwheel <> 0 THEN
@@ -1179,6 +1187,22 @@ FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INT
 
     ' -- laid out at the content's width and the form's own height --
     IF SETUX.h < 40 THEN SETUX.h = 400
+    IF SETUX.ready <> SETUX.page THEN
+        ' a page just loaded: laid out and drawn off the screen until it stops changing (its own height
+        ' found, the layout redone at it) - the first frame that shows is the finished page, never one
+        ' still reflowing (Rick, 2026-12-21: controls seen moving right as a tab opened)
+        FOR pass = 1 TO 8
+            UX_size cw, SETUX.h
+            busy = UX_draw%
+            ph = UX_box&("form", 1) + UX_box&("form", 3) + 2
+            IF ph > 40 _ANDALSO ph <> SETUX.h THEN
+                SETUX.h = ph
+            ELSEIF busy = 0 THEN
+                EXIT FOR
+            END IF
+        NEXT
+        SETUX.ready = SETUX.page
+    END IF
     UX_size cw, SETUX.h
     IF UX_draw% THEN SETTINGS.needsRedraw = TRUE
     ph = UX_box&("form", 1) + UX_box&("form", 3) + 2
@@ -1188,6 +1212,7 @@ FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INT
 
     ' -- its events: a change -> the config; a button --
     oldDest = _DEST
+    UXD.inModal = TRUE ' (a colour / value / file dialog it opens: over Settings as it is)
     DO WHILE UX_poll%
         SELECT CASE UX_EVENT.kind
             CASE UX_EV_CHANGE: ev = "c" ' (a change made: Tab / Enter out of a field, a click, the wheel)
@@ -1195,6 +1220,7 @@ FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INT
             CASE UX_EV_CLICK: SETUX_button UX_EVENT.target
         END SELECT
     LOOP
+    UXD.inModal = FALSE
     _DEST oldDest
     IF LEN(UX_changed$) _ANDALSO ev = "" THEN ev = "v"
     DO WHILE LEN(UX_changed$): LOOP
