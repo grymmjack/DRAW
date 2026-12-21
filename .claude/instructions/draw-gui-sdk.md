@@ -92,7 +92,8 @@ theme changes: `UXD_theme_changed%`). Events (`UX_host_status`, `_sound`, `_acti
 DRAW's answers (`GUI/UX-DRAW.BM`):
 
 - fonts: `DRAW` = the menu font; `QB64 8/14/16` = the built-ins; a file = the theme's
-  FONTS folder or `THEME_font_path$` (bold / italic siblings by name)
+  FONTS folder or `THEME_font_path$` (bold / italic siblings by name); DRAW's bitmap / CBF
+  fonts by their font-list name (Rick 2026-12-21: no prefix), whole-number scales only - decided, not built yet
 - images: `theme:NAME` = `ASSETS/THEMES/<theme>/IMAGES`, else DEFAULT's
 - vars: `ux-*` = the theme mapped onto the form's CSS variables (bg = PANEL_bg, fg =
   PANEL_label_fg, field, border, button, accent = PANEL_slider_fill ...; the font and
@@ -117,7 +118,8 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   of the source and sidecars: any edit makes the form again; so does a theme change.
   Wrap `UX_from_source%` in `_DEST 0` (it draws).
 - **Values**: `CLAY_VALS(k)`. `CLAY_vars_build` adds them as `DRAW_<NAME>` env vars and
-  `@NAME@` (upper-cased; a built-in var's name is left out and the panel notes it).
+  `@NAME@` (upper-cased; a built-in var's name is left out and the panel notes it - Rick
+  2026-12-21: form values share `DRAW_<NAME>`, no `DRAW_IN_` prefix).
   A change -> `CLAY_refresh` (queued: no compile, the newest values run next).
 - **Input**: `LPP_frame` (DRAW.BAS, after `MOUSE_input_handler`) feeds the mouse while
   over the form or while a press that began on it is held (`LPP.held`); ignores the
@@ -218,10 +220,14 @@ a 236 px panel, and needs a font face DRAW's font engine does not give it.
 
 ## Settings tabs in markup (M7)
 
-The first DRAW dialog on the SDK: **Settings > ANIMATION** is `ASSETS/UI/settings-animation.html`,
-drawn by `GUI/SETTINGS-UX` (`SETUX_`). `SETTINGS_render_animation` calls
-`SETUX_page%(ctx, cx, cy, cw, contentH, "animation")` first; FALSE (the page did not load - logged
-once per Settings open) falls through to the BASIC tab, which stays as the fallback.
+Settings tabs drawn from `ASSETS/UI/settings-<page>.html` by `GUI/SETTINGS-UX` (`SETUX_`):
+**every tab** (2026-12-20, branch `settings-ux`): ANIMATION was the first (2026-12-15), then AUDIO, PALETTE,
+APPEARANCE, FONTS & TEXT, DIRECTORIES, BROWSER, GRID & GUIDES, PEN CONTROL, TEXTMODE, CODE, PANELS, GENERAL.
+The bindings for the later tabs were generated from short specs (key, kind, clamp) - one `get$` and one
+`put` CASE per key, the same shape as the hand-written ones.
+Each `SETTINGS_render_<tab>` calls `SETUX_page%(ctx, cx, cy, cw, contentH, "<page>")` first; FALSE
+(the page did not load - logged once per Settings open) falls through to the BASIC tab, which stays
+as the fallback. One form at a time: another tab's page closes the last one and loads fresh.
 
 - **Binding = the input's name.** An input named for a DRAW.cfg key is bound; `SETUX_get$(key,
   found)` gives its value as the form holds it (checkbox `-1` / `0`, numbers, `#RRGGBB`) and
@@ -229,22 +235,94 @@ once per Settings open) falls through to the BASIC tab, which stays as the fallb
   page + one CASE per key in both. Inputs with other names are the page's own.
 - **Pull / push.** The form loads when the tab first draws in a Settings session (closed at open and
   close, so it always starts from the shadow); `SETUX_pull` sets each bound value that differs
-  (exact compare: `#ff0000` would stay lowercase otherwise), `SETUX_push` writes back each that
-  differs (case-insensitive) and sets `pendingChanges`. `SETUX_sig$` (all bound values) catches a
+  (exact compare: `#ff0000` would stay lowercase otherwise). `SETUX_push` writes back **only the
+  keys the user changed since the last sync** (`SETUX.last` = the form's values at the last pull /
+  push, from `SETUX_formv$`) and sets `pendingChanges`; every other key is then refreshed from the
+  config. Before this it wrote every key that differed, so a key derived from another (GRID_SQUARE
+  from the grid size, CODE_OPEN_WITH from CODE_EDITOR) went stale in the form and a later push wrote
+  the stale value back over the change. `SETUX_sig$` (all bound values) catches a
   change from elsewhere - a button, a reset - and pulls again. OK / CANCEL / APPLY are Settings' own.
-- **Buttons**: `UX_EV_CLICK` -> `SETUX_button` by id (`LANE_DEFAULTS`).
+- **Buttons**: `UX_EV_CLICK` -> `SETUX_button` by id (`LANE_DEFAULTS`, `SF2_CLEAR`); list each page's
+  buttons in `SETUX_buttons$` too, for the QA boxes.
+- **A FILE input** opens DRAW's own file dialog (`UX_host_browse$`); its title is the text of a
+  `<label>` just before it - a `<span>` there gives the key name instead. The library wraps the
+  field in `span.ux-file` (16em): size that span (`.row > .ux-file { flex: 1 1 auto }`), not the input.
 - **Input.** The mouse in the content's px (`ctx.mx - cx`), fed while over the content or while a
-  press that began there is held (`mb1raw` and `inputArmed`). The wheel stays Settings' scroll.
-  Keys: `SETTINGS_handle_keyboard` asks `SETUX_key%` first - Esc in a typing field blurs it, Enter /
-  Esc otherwise stay OK / CANCEL. Settings idles when nothing moves, so the page asks for frames
-  (`needsRedraw`) while it redraws and 1.2 s after a move over it (a tooltip's wait).
+  press that began there is held (`mb1raw` and `inputArmed`), the middle button too (`mb3raw` -> 4).
+  The form has the value keys on (`UX_value_keys TRUE`, as the old widgets): the wheel over a
+  slider / number box / dropdown steps it (Shift x10) - `UX_wheel_took%(ctx.mwheel)` TRUE zeroes
+  `ctx.mwheel` so Settings does not scroll too; anywhere else the wheel scrolls the tab. A
+  double-click on the number beside a slider asks for one.
+  Keys: `SETTINGS_handle_keyboard` asks `SETUX_key%` first - Esc in a typing field blurs it (so Esc
+  after Tab into a number box takes two presses), Enter / Esc otherwise stay OK / CANCEL. Settings
+  idles when nothing moves, so the page asks for frames (`needsRedraw`) while it redraws and 1.2 s
+  after a move over it (a tooltip's wait).
+- **Resets come from DRAW, not the page.** A middle-click (or a double-click on a slider) puts back
+  the control's default; `SETUX_defaults` sets each bound one (`UX_set_default`) on load from the
+  factory config (`DLG_DEF_CFG`, `CONFIG_set_defaults`) run through
+  `SETTINGS_resolve_shadow_sentinels` - so a "0 = the theme's" key resets to the theme's value
+  (the loupe zoom: the DEFAULT theme's 3). A page's `value=` is only what a web browser shows;
+  keep it near the factory value (the AUDIO test still checks its sliders against DRAW.cfg.default).
+- **Lists DRAW knows at run time**: `<!--#OPTIONS KEY-->` inside a `<select>` - `SETUX_load_page%`
+  reads the page, replaces each marker with `SETUX_options$(KEY)` (`<option>`s, HTML-escaped by
+  `SETUX_html$`; THEME = the installed themes) and loads the text with the page's folder as its base
+  (`UX_load_into%`). Never write the literal marker inside another comment (its `-->` ends it).
+- **Colours**: `SETUX_hexa$` writes `#RRGGBB`, or `#RRGGBBAA` below full alpha (the default layer BG
+  is `#00000000`); `SETUX_color` reads either. DRAW's colour picker returns opaque `#RRGGBB`; an
+  alpha is typed.
+- **A value beside a slider** (`<output>{KEY}</output>`) needs a fixed width (`.row > output {
+  display: block; flex: 0 0 30px; text-align: right }`), or the slider shifts as digits come and go
+  (Rick 2026-12-20). The converter turns `<output>` into `span.ux-output` and, since then, rewrites
+  `output` in the page's CSS to match - before that the rule silently matched nothing.
 - **Height**: laid out at the content width and its own height (`form` box), which becomes the tab's
   `contentH` - it scrolls like the others.
 - **Theme**: `--ux-*` plus any theme key as `--theme-<key>` (the headings use
   `--theme-dialog-section-fg` / `--theme-dialog-divider` to look like `SW_draw_section_header`).
   `body` / `form` transparent, so the dialog's own background shows.
-- **QA**: `SETANIM` as before (`SETTINGS_anim_qa`) plus `SETTMB key x y w h` per bound input (its
-  element id `c_<KEY>`) and button, viewport px. Settings' **OK clears the pinned DISPLAY_SCALE**
+- **DRAW's values in text**: `{NAME}` that no control gives goes to `UX_host_var$` - DIRECTORIES shows
+  `{DIR_CFG}` / `{DIR_DATA}` / `{DIR_CACHE}` / `{DIR_MODE}` (`UXD_dir$`, GUI/UX-DRAW). Use `_`, not `-`,
+  in such names: a template is a BASIC expression (`DIR-CFG` is a subtraction).
+- **OPEN_<KEY> buttons** (DIRECTORIES): `SETUX_button` shows that key's path (or `UXD_dir$`'s) in the file
+  manager; a `.slot` of fixed width keeps their place while `show-if=` hides them, so the fields line up.
+  QA never clicks them (they start xdg-open).
+- **Lists that are not config keys** (BROWSER's places): a fixed set of `<input type="hidden" name="PLACE_<n>">`
+  values, each with a `show-if="PLACE_<n> <> ''"` row and an X button (`PLACE_DEL_<n>`); `SETUX_get$` reads
+  them from the live list. A field that should act only when asked (ADD FOLDER) keeps its text in `SETUX`
+  (`addPlace`) and a button acts - each keystroke is pushed, so a setter that acted on the text would add
+  `/`, `/h`, `/ho` ...
+- **Pull-back**: on a finished change (UX_EV_CHANGE: Tab / Enter out of a field, a click, the wheel - not
+  typing) `SETUX_push (done)` pulls the config back into the form when a setter clamped or refused the
+  value (9999 typed in WIDTH shows 2000). Never while typing: `#` alone is no colour, and pulling then
+  would undo each keystroke.
+- **Values that are not config keys** (pseudo-keys, handled in `get$` / `put`'s CASE ELSE):
+  TEXTMODE's editor rows `ED<n>` / `ED<n>NAME|PATH|ARGS|ENV` (`SETUX_ED_ROWS` = 8 hidden rows +
+  `show-if`; a row with an empty name or path is refused, `ED<n>DEL` / `TM_ED_ADD` buttons); PANELS'
+  per-panel scales `PSCALE_<n>` and `PSCALE_ALL` (a dropdown; `M` = MIXED when they differ) -
+  `SETTINGS_pscale_put`; CODE's `CODE_OPEN_WITH` (from / to CODE_EDITOR) and the read-only notes
+  `CODE_QB64PE_NOTE` / `CODE_EDITOR_NOTE` (cached by path). CODE's VARS list is raw HTML from
+  `SETUX_options$("CODE_VARS")` - in the UI font: "QB64 8" in a page draws at 2x the UI text at
+  display scale 2.
+- **Preset rows**: a second control on the same key (a `role="segmented"` row of preset values beside a
+  number box) has `name=` the key and the id `p_<KEY>`: both show the value, either sets it (FONTS & TEXT).
+- **QA**: on any markup tab, `SETTMB key x y w h` per bound input (its element id `c_<KEY>`; a preset
+  row as `p_<KEY>`) and button - only what shows (`UX_box&(id, 4)`: a `show-if=` keeps a hidden
+  element's old box) and only what is wholly inside the tab's scrolled view (`SETUX_qa_box`: a box
+  below the fold is not clickable; `fonts-settings-markup.sh`'s `ft_show` wheels the tab over its
+  left column until the box is there) - and
+  `SETUXV <PAGE> KEY=value` per bound key (the Settings copy) and `SETUXH <page height>`; `SETANIM` stays for ANIMATION.
+  Older tests written against the BASIC tabs click boxes by their old names: `SETUX_qa_alias$(page)` lists
+  `NAME=element id` (or a bare id) lines, dumped as extra `SETTMB` boxes - TEXTMODE (AUTHOR, ADD, BGM0-2,
+  AFG0..15 ...) and CODE (`VARS`). PANELS' SET ALL still writes its `SETPS` line (`SETTINGS_pscale_qa`) from
+  the `c_PSCALE_ALL` box, item height 0 (a dropdown: the test steps it with the wheel).
+  The shared test helpers are `QA/settings-ux-lib.sh` (`su_open`, `su_v`, `su_show` - wheels the tab over
+  its labels' column, never over a control -, `su_type` - Tab out, never Return: Enter is Settings' OK -,
+  `su_wheel_middle`); a read must agree twice (DRAW can be rewriting the dump mid-read). On
+  every tab `SETTAB n x y w h` = each tab button, so a test can click any tab (`palette-settings-markup.sh`).
+  An `--option KEY=...` is never saved, so a test that checks what OK saves must not pin that key
+  (read the start value from `$QA_CFG`, written CRLF). A `QA-LAUNCH: self` test starts from the config
+  the run primed, which is not always the factory one (a DRAW before it may have written it): read
+  start values from `$QA_CFG`, never hard-code them (`browser-settings-markup.sh`). Tests: `anim-settings-markup.sh`,
+  `audio-settings-markup.sh` (AUDIO > AUDIO SETTINGS..., action 2949), `palette-settings-markup.sh`, `appearance-settings-markup.sh`, `fonts-settings-markup.sh`, `dirs-settings-markup.sh`, `browser-settings-markup.sh`, `grid-`, `pen-`, `textmode-`, `code-`, `panels-`, `general-settings-markup.sh`. Settings' **OK clears the pinned DISPLAY_SCALE**
   (`CFG.DISPLAY_SCALE% = 0`, Settings owns the scale), so under QA the window rescales after OK -
   click everything before the one OK (found as "a click after reopening does nothing").
 

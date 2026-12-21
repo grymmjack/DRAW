@@ -37,9 +37,12 @@ st_cmd() {
     type_text "$1"; wait_for 0.4 "Filtered"; key Return; wait_for 1.5 "$1"
 }
 st_read() { # the .settings dump: S_TAB, SETTM fields, the boxes
-    local i
-    for i in 1 2 3 4 5 6 7 8 9 10; do grep -q '^SETTM ' "$DK_DUMP.settings" 2>/dev/null && break; sleep 0.2; done
-    S="$(tr -d '\r' < "$DK_DUMP.settings" 2>/dev/null)"
+    local i S2
+    for i in 1 2 3 4 5 6 7 8 9 10; do # (read until two reads agree: DRAW may be writing the file again mid-read)
+        S="$(tr -d '\r' < "$DK_DUMP.settings" 2>/dev/null)"; sleep 0.05
+        S2="$(tr -d '\r' < "$DK_DUMP.settings" 2>/dev/null)"
+        [[ "$S" == "$S2" ]] && grep -q '^SETTM ' <<< "$S" && break; sleep 0.15
+    done
     read -r _ S_TAB _ <<< "$(grep -m1 '^SETTINGS ' <<< "$S")"
     SM="$(grep -m1 '^SETTM ' <<< "$S")"; SM="${SM#SETTM }"
     IFS='|' read -r S_AUTH S_GRP S_BOOLS S_COLS S_EDS <<< "$SM"
@@ -52,7 +55,9 @@ st_box() { # KEY -> BX BY: the centre of that box of the TEXTMODE tab ("" none)
 st_show() { # KEY: scroll the tab until that box is in view (SETCLIP top bottom) -> BX BY
     local i y h top bot
     for i in $(seq 1 40); do
-        st_box "$1" || return 1
+        if ! st_box "$1"; then # (the page dumps only the boxes in view: down until it shows)
+            scroll_down "$SX" "$SY"; sleep 0.1; rm -f "$DK_DUMP.settings"; hover $(( SX + 2 )) $(( SY + 2 )); sleep 0.3; st_read; continue
+        fi
         read -r _ top bot <<< "$(grep -m1 '^SETCLIP ' <<< "$S")"
         read -r _ _ _ y _ h <<< "$(grep -m1 "^SETTMB $1 " <<< "$S")"
         (( y >= top && y + h <= bot )) && return 0
@@ -95,16 +100,17 @@ read -r C_AFG C_ABG C_PFG C_PBG <<< "$S_COLS"
 [[ "$B_GRID $B_SNAP $B_NINE $B_ALTF $C_AFG $C_ABG" == "-1 0 -1 0 14 1" ]] && pass "... the defaults (grid on, snap off, 9PX on, ALTERNATE FKEYS off, ANSI 14 / 1)" || fail "defaults: [$S_BOOLS] [$S_COLS]"
 st_box CHARSNAP && { click "$BX" "$BY"; wait_for 0.5 "snap"; } || fail "no SNAP box"
 # the colours are below the fold: scroll the tab (over its AUTHOR row) until the swatch shows
-st_box AUTHOR; SX=$BX; SY=$BY
+st_box AUTHOR; SY=$BY # (the wheel over the AUTHOR row's label - not over a field it would step)
+read -r _ _ SX _ <<< "$(grep -m1 '^SETTMB AUTHOR ' <<< "$S")"; SX=$(( SX - 30 ))
 st_show PFG3 && { screenshot "textmode-settings-colors"; click "$BX" "$BY"; wait_for 0.5 "PETSCII FG 3"; } || fail "no PETSCII FG swatch 3 box in view"
 st_read
 read -r B_MAP B_PAGES B_GRID B_SNAP B_NINE B_BGM B_ALTF <<< "$S_BOOLS"
 read -r C_AFG C_ABG C_PFG C_PBG <<< "$S_COLS"
 [[ "$C_PFG" == 3 ]] && pass "a click on a PETSCII FG swatch picks it" || fail "PETSCII FG '$C_PFG' (want 3): [$SM]"
 [[ "$B_SNAP" == -1 ]] && pass "a click on SNAP TO CHARACTER GRID turns it on" || fail "snap '$B_SNAP': [$SM]"
-st_show PFGK && { click "$BX" "$BY"; wait_for 0.5 "KEEP"; st_read; read -r _ _ C_PFG _ <<< "$S_COLS"; [[ "$C_PFG" == -1 ]] && pass "KEEP: back to -1 (DRAW's own FG stays)" || fail "KEEP: '$C_PFG'"; }
+st_show PFGK && { click "$BX" "$BY"; wait_for 0.5 "KEEP"; rm -f "$DK_DUMP.settings"; hover $(( SX + 2 )) $(( SY + 2 )); wait_for 0.4 "dump"; st_read; read -r _ _ C_PFG _ <<< "$S_COLS"; [[ "$C_PFG" == -1 ]] && pass "KEEP: back to -1 (DRAW's own FG stays)" || fail "KEEP: '$C_PFG'"; }
 # PETSCII BG (R4-24): the button group's ECM
-st_show BGM2 && { click "$BX" "$BY"; wait_for 0.5 "ECM"; st_read; read -r _ _ _ _ _ B_BGM _ <<< "$S_BOOLS"; [[ "$B_BGM" == 2 ]] && pass "PETSCII BG: ECM picked (2)" || fail "PETSCII BG '$B_BGM' (want 2): [$SM]"; } || fail "no PETSCII BG boxes (SETTMB BGM2)"
+st_show BGM2 && { click "$BX" "$BY"; wait_for 0.5 "ECM"; rm -f "$DK_DUMP.settings"; hover $(( SX + 2 )) $(( SY + 2 )); wait_for 0.4 "dump"; st_read; read -r _ _ _ _ _ B_BGM _ <<< "$S_BOOLS"; [[ "$B_BGM" == 2 ]] && pass "PETSCII BG: ECM picked (2)" || fail "PETSCII BG '$B_BGM' (want 2): [$SM]"; } || fail "no PETSCII BG boxes (SETTMB BGM2)"
 # the Character Map section (R4-30: moved here from Panels / Text), further down
 st_show CMVIS || fail "the Character Map section never came into view"
 read -r _ CM_VIS CM_COLS _ <<< "$(grep -m1 '^SETTMCM ' <<< "$S")"
@@ -118,7 +124,7 @@ if st_show ALTFKEYS; then
 else
     fail "no ALTERNATE FKEYS box (SETTMB ALTFKEYS)"
 fi
-if st_box CMVIS && st_box CMCOLS; then
+if st_show CMCOLS && st_box CMVIS; then # (the page dumps the boxes in view: CELLS PER ROW scrolled in)
     pass "TEXTMODE tab: the Character Map section (visible $CM_VIS, $CM_COLS cells a row)"
     st_show CMVIS; click "$BX" "$BY"; wait_for 0.5 "visible"
     rm -f "$DK_DUMP.settings"; hover $(( SX + 2 )) $(( SY + 2 )); wait_for 0.4 "dump"; st_read

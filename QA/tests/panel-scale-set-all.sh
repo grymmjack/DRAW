@@ -45,9 +45,18 @@ pa_settings() { # SETPS fields into PS_* (waits for the line)
 pa_want() { # PANEL_INDEX(0..22) VALUE: SET ALL VALUE for it = VALUE x its Auto / the UI Scale, a half step, 1 .. 8
     awk -v v="$2" -v a="${PS_A[$1]}" -v b="$PS_BASE" 'BEGIN { if (v == 0) { print 0; exit } r = int(v * a / b * 2 + 0.5) / 2; if (r < 1) r = 1; if (r > 8) r = 8; print r }'
 }
-pa_pick() { # ITEM_INDEX: open SET ALL, click that list row
-    click $(( PS_X + PS_W / 2 )) $(( PS_Y + PS_H / 2 )); wait_for 0.6 "the list"
-    click $(( PS_X + 20 )) $(( PS_Y + PS_H + 1 + $1 * PS_IH + PS_IH / 2 )); wait_for 0.6 "picked"
+pa_pick() { # ITEM_INDEX (the list as the BASIC tab had it: MIXED first only while they differ)
+    if (( PS_IH > 0 )); then # (the BASIC tab's dropdown: open it, click that row)
+        click $(( PS_X + PS_W / 2 )) $(( PS_Y + PS_H / 2 )); wait_for 0.6 "the list"
+        click $(( PS_X + 20 )) $(( PS_Y + PS_H + 1 + $1 * PS_IH + PS_IH / 2 )); wait_for 0.6 "picked"
+    else # (item h 0: the markup page's dropdown - always MIXED first - stepped with the wheel, down = the next)
+        local cur want n
+        (( PS_MIXED == 1 )) && cur=0 || cur=$(( PS_SEL + 1 ))
+        want=$(( $1 - PS_MIXED + 1 ))
+        for (( n = cur; n < want; n++ )); do scroll_down $(( PS_X + PS_W / 2 )) $(( PS_Y + PS_H / 2 )); sleep 0.15; done
+        for (( n = cur; n > want; n-- )); do scroll_up $(( PS_X + PS_W / 2 )) $(( PS_Y + PS_H / 2 )); sleep 0.15; done
+        wait_for 0.6 "picked"
+    fi
     pa_settings
 }
 pa_all() { # VALUE: is every panel what SET ALL VALUE gives it? (25 when written; each new

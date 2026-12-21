@@ -19,6 +19,7 @@ CONST SETTINGS_TAB_GRID       = 1
 CONST SETTINGS_TAB_PALETTE    = 2
 CONST SETTINGS_TAB_PANELS     = 3
 CONST SETTINGS_TAB_AUDIO      = 4
+CONST SETTINGS_ACT_AUDIO      = 2949 ' AUDIO > AUDIO SETTINGS... (Settings on its AUDIO tab)
 CONST SETTINGS_TAB_FONTS      = 5
 CONST SETTINGS_TAB_APPEARANCE = 6
 CONST SETTINGS_TAB_DIRS       = 7
@@ -93,7 +94,6 @@ DIM SHARED SETTINGS_QA_SECTION   AS STRING  ' QA: the last section marked, and i
 DIM SHARED SETTINGS_QA_SECTION_Y AS INTEGER
 DIM SHARED SETTINGS_QA_ANIM      AS STRING  ' QA: the Animation tab's shadow values (SETANIM line)
 DIM SHARED SETTINGS_QA_PSCALE    AS STRING  ' QA: Panel Scale's SET ALL box + every panel's Scale (SETPS line)
-DIM SHARED SETTINGS_QA_TM        AS STRING  ' QA: the TEXTMODE tab's values (SETTM line)
 DIM SHARED SETTINGS_QA_CODE      AS STRING  ' QA: the CODE tab's values (SETCODE line)
 DIM SHARED SETTINGS_SHOW_VARS    AS INTEGER ' the CODE tab's VARS reference is open
 DIM SHARED SETTINGS_QA_TMB       AS STRING  ' QA: its clickable boxes, content px (SETTMB key x y w h lines, made window px in the dump)

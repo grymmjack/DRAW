@@ -14,9 +14,12 @@ TYPE SETUX_OBJ
     tab    AS INTEGER ' the Settings tab it draws
     names  AS STRING  ' its inputs the config binds, a line feed after each
     sig    AS STRING  ' those keys' values when last pulled / pushed (another change pulls them again)
+    last   AS STRING  ' the form's values then, CHR$(0) after each (a push sends only what the user changed since)
     h      AS INTEGER ' its height as laid out (the tab's content height)
     moveT  AS DOUBLE  ' the last mouse move over it (frames for a tooltip's wait)
     omx    AS INTEGER
     omy    AS INTEGER
+    addPlace AS STRING ' BROWSER's ADD FOLDER field (PLACE_ADD): its ADD button adds it to the places
 END TYPE
 DIM SHARED SETUX AS SETUX_OBJ
+CONST SETUX_ED_ROWS = 8 ' TEXTMODE's editor rows on its page (ED1 .. ED8: an editor past them shows on the BASIC tab only)
