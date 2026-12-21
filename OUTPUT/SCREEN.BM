@@ -218,6 +218,7 @@ END SUB
 FUNCTION SCREEN_effective_chrome_scale% (ds AS INTEGER)
     DIM m AS INTEGER
     m% = ds%
+    IF SCREEN_XW_SCALE! > 1 THEN m% = INT(ds% / SCREEN_XW_SCALE! + 0.5) ' (the viewport is magnified by the Xwayland scale too)
     IF m% < 1 THEN m% = 1
     SCREEN_effective_chrome_scale% = SCALE_resolve_one%(CFG.TOOLBAR_SCALE_OVR%, m%, CFG.SCALE_RATIO_TOOLBAR!, 1, 4)
 END FUNCTION
@@ -345,11 +346,63 @@ END FUNCTION
 ' Chrome-aware: accounts for toolbar, organizer, drawer, layers panel,
 ' edit bar, menu bar, status bar, and palette strip when choosing scale.
 ' Checks resolution presets first, then falls back to algorithm.
-' Auto-detect caps at 4x; users can set higher manually via DISPLAY_SCALE.
+' Auto-detect caps at 4x; users can set higher manually via DISPLAY_SCALE. [Linux, KDE
+' Wayland] times KWin's Xwayland scale when X11 apps apply scaling themselves (the
+' choice is made for the desktop divided by it - SCREEN_xwayland_scale!), up to
+' DISPLAY_SCALE_MAX.
 ' Also sets SCREEN_preset_toolbar_scale% when a preset matches.
-' @return INTEGER - Recommended display scale (1-4)
+' @return INTEGER - Recommended display scale (1-4; up to DISPLAY_SCALE_MAX under Xwayland scaling)
 '
 FUNCTION SCREEN_detect_display_scale% ()
+    DIM xs AS SINGLE, sc AS INTEGER
+    xs! = SCREEN_xwayland_scale!
+    SCREEN_XW_SCALE! = xs!
+    sc% = SCREEN_detect_scale_for%(xs!)
+    IF xs! > 1 THEN ' the scale for the desktop KWin shows, drawn xs times bigger (its X11 pixels are 1 / xs of one)
+        sc% = INT(sc% * xs! + 0.5)
+        IF sc% > CFG.DISPLAY_SCALE_MAX% THEN sc% = CFG.DISPLAY_SCALE_MAX%
+        _LOGINFO "SCREEN_detect: Xwayland scale " + _TRIM$(STR$(xs!)) + " (KWin: X11 apps apply scaling themselves) -> " + _TRIM$(STR$(sc%)) + "x"
+    END IF
+    SCREEN_detect_display_scale% = sc%
+END FUNCTION
+
+
+''
+' [Linux, KDE Plasma on Wayland] KWin's Xwayland scale when X11 apps "apply scaling
+' themselves" (System Settings > Display & Monitor > Legacy Applications): the X11
+' desktop is then the largest screen scale times bigger - a 4K monitor beside a scale-2
+' screen is 7680x4320 to DRAW - and KWin shows each X11 pixel at 1 / that size. KWin sets
+' Xft.dpi to 96 times it, which is how it is known (read live: it goes back to 96 when
+' that screen goes). 1 = not that case: no Wayland session, not KDE, "Scaled by the
+' system" (Xft.dpi 96), or LINUX_HIDPI_SCALE (its own divisor). DRAW always runs as an
+' X11 app on Linux (QB64-PE forces GLFW's X11 platform). Untested on GNOME's
+' xwayland-native-scaling, so it is left out.
+' @return SINGLE the Xwayland scale (1 = none)
+'
+FUNCTION SCREEN_xwayland_scale! ()
+    SCREEN_xwayland_scale! = 1
+    $IF LINUX THEN
+        $IF MAC THEN
+        $ELSE
+            DIM dpi AS DOUBLE
+            IF CFG.LINUX_HIDPI_SCALE% THEN EXIT FUNCTION
+            IF _TRIM$(ENVIRON$("WAYLAND_DISPLAY")) = "" THEN EXIT FUNCTION
+            IF INSTR(UCASE$(ENVIRON$("XDG_CURRENT_DESKTOP")), "KDE") = 0 THEN EXIT FUNCTION
+            IF _TRIM$(ENVIRON$("DISPLAY")) = "" _ORELSE _TRIM$(ENVIRON$("DRAW_HEADLESS")) <> "" THEN EXIT FUNCTION
+            dpi# = gj_x11_xft_dpi#
+            IF dpi# >= 96 * 1.2 _ANDALSO dpi# <= 96 * 8 THEN SCREEN_xwayland_scale! = INT(dpi# / 96 * 4 + 0.5) / 4 ' (quarter steps: 1.25, 1.5, 2 ...)
+            _LOGINFO "SCREEN_detect: Wayland session on KDE, Xft.dpi=" + _TRIM$(STR$(dpi#))
+        $END IF
+    $END IF
+END FUNCTION
+
+
+''
+' SCREEN_detect_display_scale%'s choice for the desktop divided by xs (1 = as it is).
+' @param xs SINGLE the Xwayland scale (SCREEN_xwayland_scale!)
+' @return INTEGER - Recommended display scale (1-4)
+'
+FUNCTION SCREEN_detect_scale_for% (xs AS SINGLE)
     DIM desktopW AS LONG, desktopH AS LONG
     DIM targetW  AS LONG, targetH AS LONG
     DIM scale    AS INTEGER
@@ -362,8 +415,8 @@ FUNCTION SCREEN_detect_display_scale% ()
     DIM dds_retries AS INTEGER
     dds_retries% = 0
     DO
-        desktopW& = SCREEN_desktop_w&
-        desktopH& = SCREEN_desktop_h&
+        desktopW& = INT(SCREEN_desktop_w& / xs! + 0.5)
+        desktopH& = INT(SCREEN_desktop_h& / xs! + 0.5)
         IF desktopW& > 0 AND desktopH& > 0 THEN EXIT DO
         _DELAY 0.01
         dds_retries% = dds_retries% + 1
@@ -379,7 +432,7 @@ FUNCTION SCREEN_detect_display_scale% ()
         IF presetScale% > CFG.DISPLAY_SCALE_MAX% THEN presetScale% = CFG.DISPLAY_SCALE_MAX%
         SCREEN_preset_toolbar_scale% = presetTB%
         _LOGINFO "SCREEN_detect: preset match for " + _TRIM$(STR$(desktopW&)) + "x" + _TRIM$(STR$(desktopH&)) + " -> scale=" + _TRIM$(STR$(presetScale%)) + "x TB=" + _TRIM$(STR$(presetTB%))
-        SCREEN_detect_display_scale% = presetScale%
+        SCREEN_detect_scale_for% = presetScale%
         EXIT FUNCTION
     END IF
     
@@ -403,7 +456,7 @@ FUNCTION SCREEN_detect_display_scale% ()
         
         ' Chrome scale that will actually render at this display scale (ratio-based,
         ' matches SCALE_resolve_widgets), not a viewport-size guess.
-        estTB% = SCREEN_effective_chrome_scale%(scale%)
+        estTB% = SCREEN_effective_chrome_scale%(INT(scale% * xs! + 0.5)) ' (scale% is for the desktop / xs)
         
         ' Calculate chrome-aware minimums
         minW& = SCREEN_chrome_min_w&(estTB%)
@@ -411,7 +464,7 @@ FUNCTION SCREEN_detect_display_scale% ()
         
         IF vpW& >= minW& AND vpH& >= minH& THEN
             _LOGINFO "SCREEN_detect: algorithm picked " + _TRIM$(STR$(scale%)) + "x for " + _TRIM$(STR$(desktopW&)) + "x" + _TRIM$(STR$(desktopH&)) + " (vp=" + _TRIM$(STR$(vpW&)) + "x" + _TRIM$(STR$(vpH&)) + " estTB=" + _TRIM$(STR$(estTB%)) + " minW=" + _TRIM$(STR$(minW&)) + " minH=" + _TRIM$(STR$(minH&)) + ")"
-            SCREEN_detect_display_scale% = scale%
+            SCREEN_detect_scale_for% = scale%
             EXIT FUNCTION
         END IF
         _LOGINFO "SCREEN_detect: rejecting " + _TRIM$(STR$(scale%)) + "x (vp=" + _TRIM$(STR$(vpW&)) + "x" + _TRIM$(STR$(vpH&)) + " < min " + _TRIM$(STR$(minW&)) + "x" + _TRIM$(STR$(minH&)) + ")"
@@ -422,7 +475,7 @@ FUNCTION SCREEN_detect_display_scale% ()
     IF scale% < 1 THEN scale% = 1
     _LOGINFO "SCREEN_detect: fallback to " + _TRIM$(STR$(scale%)) + "x for " + _TRIM$(STR$(desktopW&)) + "x" + _TRIM$(STR$(desktopH&))
     
-    SCREEN_detect_display_scale% = scale%
+    SCREEN_detect_scale_for% = scale%
 END FUNCTION
 
 

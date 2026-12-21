@@ -27,7 +27,37 @@ extern "C" int gj_x11_display_reachable(void) {
     dlclose(lib);
     return r;
 }
+// gj_x11_xft_dpi() - [Linux X11] the Xft.dpi X resource of $DISPLAY (what
+// `xrdb -query` shows), 0 = none / no X. KWin on Wayland sets it to 96 x its
+// Xwayland scale when X11 apps "apply scaling themselves" (OUTPUT/SCREEN.BM
+// SCREEN_xwayland_scale!). No shell, no link dependency (dlopen, like above).
+#include <stdlib.h>
+#include <string.h>
+extern "C" double gj_x11_xft_dpi(void) {
+    void *lib = dlopen("libX11.so.6", RTLD_LAZY | RTLD_LOCAL);
+    if (!lib) return 0;
+    typedef void *(*open_fn)(const char *);
+    typedef int (*close_fn)(void *);
+    typedef char *(*rms_fn)(void *);
+    open_fn xopen = (open_fn)dlsym(lib, "XOpenDisplay");
+    close_fn xclose = (close_fn)dlsym(lib, "XCloseDisplay");
+    rms_fn xrms = (rms_fn)dlsym(lib, "XResourceManagerString");
+    double dpi = 0;
+    if (xopen && xclose && xrms) {
+        void *d = xopen(nullptr);
+        if (d) {
+            const char *rm = xrms(d); // owned by Xlib, freed by XCloseDisplay
+            const char *k = rm ? strstr(rm, "Xft.dpi:") : nullptr;
+            while (k && k != rm && k[-1] != '\n') k = strstr(k + 1, "Xft.dpi:"); // a line of its own
+            if (k) dpi = strtod(k + 8, nullptr);
+            xclose(d);
+        }
+    }
+    dlclose(lib);
+    return dpi;
+}
 #else
 extern "C" int gj_x11_display_reachable(void) { return -1; }
+extern "C" double gj_x11_xft_dpi(void) { return 0; }
 #endif
 #endif

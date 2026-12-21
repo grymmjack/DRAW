@@ -30,6 +30,7 @@ END DECLARE
 ' (SCREEN_init's no-display guard; native/display_probe.h)
 DECLARE LIBRARY "../native/display_probe"
     FUNCTION gj_x11_display_reachable& ()
+    FUNCTION gj_x11_xft_dpi# () ' [Linux] the Xft.dpi X resource, 0 = none (SCREEN_xwayland_scale!)
 END DECLARE
 
 DIM SHARED CLI_COLOR_STATE AS INTEGER ' 0 = not decided yet, 1 = on, -1 = off

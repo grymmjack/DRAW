@@ -182,5 +182,13 @@ SCREEN_DEFERRED_H&      = 0
 DIM SHARED SCREEN_DPI_DIVISOR AS SINGLE
 SCREEN_DPI_DIVISOR! = 1.0
 
+' [Linux, KDE Wayland] KWin's Xwayland scale the Auto display scale includes (1 = none;
+' SCREEN_detect_display_scale% sets it, SCALE_resolve_all puts it back to 1 for an
+' explicit scale). The window is that many times bigger, so what is drawn into the
+' viewport (toolbox, organizer, drawer, flyout, tooltip) is resolved from the display
+' scale divided by it: it is magnified by the display scale already (SCALE_resolve_widgets).
+DIM SHARED SCREEN_XW_SCALE AS SINGLE
+SCREEN_XW_SCALE! = 1.0
+
 
 SCREEN_init
