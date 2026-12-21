@@ -14,7 +14,7 @@ $INCLUDEONCE
 ' A QB64 font handle for a CSS font family / @font-face file at sizePx. 0 = the
 ' library's default (QB64's 8x16).
 FUNCTION UX_host_font& (family$, file$, sizePx AS INTEGER, weight AS INTEGER, italic AS INTEGER)
-    DIM f AS STRING, p AS STRING, fh AS LONG, sz AS INTEGER
+    DIM f AS STRING, p AS STRING, fh AS LONG, sz AS INTEGER, i AS INTEGER
     f = UCASE$(_TRIM$(family$))
     SELECT CASE f
         CASE "DRAW", "DRAW-UI", "DRAW UI"
@@ -24,12 +24,63 @@ FUNCTION UX_host_font& (family$, file$, sizePx AS INTEGER, weight AS INTEGER, it
         CASE "QB64 14", "QB64-14": UX_host_font& = 14: EXIT FUNCTION
         CASE "QB64 16", "QB64-16", "QB64", "MONOSPACE": UX_host_font& = 16: EXIT FUNCTION
     END SELECT
-    IF LEN(file$) = 0 THEN EXIT FUNCTION
+    sz = sizePx: IF sz < 4 THEN sz = 16 ' (a local: parameters are by reference)
+    IF LEN(file$) = 0 THEN ' a TrueType font by the name the Text tool's list shows (bitmap ones: UX_host_glyph&)
+        i = FONT_LIST_find_by_name%(family$)
+        IF i < 0 THEN EXIT FUNCTION
+        IF FONT_LIST(i).isBitmapFont _ORELSE FONT_LIST(i).isColorBitmapFont _ORELSE FONT_LIST(i).isTdfFont _ORELSE FONT_LIST(i).isBuiltIn THEN EXIT FUNCTION
+        p = RTRIM$(FONT_LIST(i).path)
+        IF weight >= 600 _ANDALSO italic _ANDALSO FONT_LIST(i).hasBoldItalic THEN
+            p = RTRIM$(FONT_LIST(i).boldItalicPath)
+        ELSEIF weight >= 600 _ANDALSO FONT_LIST(i).hasBold THEN
+            p = RTRIM$(FONT_LIST(i).boldPath)
+        ELSEIF italic _ANDALSO FONT_LIST(i).hasItalic THEN
+            p = RTRIM$(FONT_LIST(i).italicPath)
+        END IF
+        fh = _LOADFONT(p, sz)
+        IF fh > 0 THEN UX_host_font& = fh
+        EXIT FUNCTION
+    END IF
     p = UXD_font_file$(file$, weight, italic)
     IF LEN(p) = 0 THEN EXIT FUNCTION
-    sz = sizePx: IF sz < 4 THEN sz = 16 ' (a local: parameters are by reference)
     fh = _LOADFONT(p, sz)
     IF fh > 0 THEN UX_host_font& = fh
+END FUNCTION
+
+''
+' A glyph of one of DRAW's bitmap / colour bitmap fonts, by the name the Text tool's font
+' list shows (Rick 2026-12-21: CSS font-family "Topaz 8x8" - no prefix). Codepoints past
+' ASCII through CP437 (_MAPUNICODE), the table DRAW's bitmap fonts follow. The library
+' builds the font from these (UX_font_add_glyphs%); 0 = no such font, -1 = no such glyph.
+FUNCTION UX_host_glyph& (family$, cp AS LONG)
+    STATIC lastName AS STRING, lastIdx AS INTEGER, uni(0 TO 255) AS LONG, uniDone AS INTEGER
+    DIM i AS INTEGER, ch AS INTEGER, img AS LONG
+    UX_host_glyph& = 0
+    IF family$ <> lastName THEN
+        lastName = family$: lastIdx = -1
+        IF FONT_LIST_COUNT = 0 THEN FONT_LIST_scan
+        i = FONT_LIST_find_by_name%(family$)
+        IF i >= 0 THEN
+            IF (FONT_LIST(i).isBitmapFont _ORELSE FONT_LIST(i).isColorBitmapFont) _ANDALSO FONT_LIST(i).isTdfFont = 0 THEN lastIdx = i
+        END IF
+    END IF
+    IF lastIdx < 0 THEN EXIT FUNCTION
+    UX_host_glyph& = -1
+    IF cp < 128 THEN
+        ch = cp
+    ELSE
+        IF uniDone = 0 THEN
+            FOR i = 0 TO 255: uni(i) = _MAPUNICODE(i): NEXT
+            uniDone = -1
+        END IF
+        ch = -1
+        FOR i = 128 TO 255
+            IF uni(i) = cp THEN ch = i: EXIT FOR
+        NEXT
+        IF ch < 0 THEN EXIT FUNCTION
+    END IF
+    img = FONT_bitmap_glyph&(lastIdx, ch)
+    IF img < -1 THEN UX_host_glyph& = img
 END FUNCTION
 
 ''

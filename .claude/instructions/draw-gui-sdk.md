@@ -93,7 +93,11 @@ DRAW's answers (`GUI/UX-DRAW.BM`):
 
 - fonts: `DRAW` = the menu font; `QB64 8/14/16` = the built-ins; a file = the theme's
   FONTS folder or `THEME_font_path$` (bold / italic siblings by name); DRAW's bitmap / CBF
-  fonts by their font-list name (Rick 2026-12-21: no prefix), whole-number scales only - decided, not built yet
+  fonts by their font-list name (Rick 2026-12-21: no prefix) - `UX_host_glyph&` hands the
+  library one glyph at a time (`FONT_bitmap_glyph&`, CP437 past ASCII via `_MAPUNICODE`) and
+  `UX_font_add_glyphs%` builds the atlas at whole-number scales of the glyph height, ink =
+  alpha > 127 (a CBF draws in the text colour); a TTF in the list by name too (`UX_host_font&`,
+  bold / italic siblings); QA `ux-bitmap-font.sh`, library `TEST/UX-GLYPHS.BAS`
 - images: `theme:NAME` = `ASSETS/THEMES/<theme>/IMAGES`, else DEFAULT's
 - vars: `ux-*` = the theme mapped onto the form's CSS variables (bg = PANEL_bg, fg =
   PANEL_label_fg, field, border, button, accent = PANEL_slider_fill ...; the font and
