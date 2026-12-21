@@ -18,5 +18,6 @@ TYPE SETUX_OBJ
     moveT  AS DOUBLE  ' the last mouse move over it (frames for a tooltip's wait)
     omx    AS INTEGER
     omy    AS INTEGER
+    addPlace AS STRING ' BROWSER's ADD FOLDER field (PLACE_ADD): its ADD button adds it to the places
 END TYPE
 DIM SHARED SETUX AS SETUX_OBJ

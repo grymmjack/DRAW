@@ -276,6 +276,15 @@ as the fallback. One form at a time: another tab's page closes the last one and 
 - **OPEN_<KEY> buttons** (DIRECTORIES): `SETUX_button` shows that key's path (or `UXD_dir$`'s) in the file
   manager; a `.slot` of fixed width keeps their place while `show-if=` hides them, so the fields line up.
   QA never clicks them (they start xdg-open).
+- **Lists that are not config keys** (BROWSER's places): a fixed set of `<input type="hidden" name="PLACE_<n>">`
+  values, each with a `show-if="PLACE_<n> <> ''"` row and an X button (`PLACE_DEL_<n>`); `SETUX_get$` reads
+  them from the live list. A field that should act only when asked (ADD FOLDER) keeps its text in `SETUX`
+  (`addPlace`) and a button acts - each keystroke is pushed, so a setter that acted on the text would add
+  `/`, `/h`, `/ho` ...
+- **Pull-back**: on a finished change (UX_EV_CHANGE: Tab / Enter out of a field, a click, the wheel - not
+  typing) `SETUX_push (done)` pulls the config back into the form when a setter clamped or refused the
+  value (9999 typed in WIDTH shows 2000). Never while typing: `#` alone is no colour, and pulling then
+  would undo each keystroke.
 - **Preset rows**: a second control on the same key (a `role="segmented"` row of preset values beside a
   number box) has `name=` the key and the id `p_<KEY>`: both show the value, either sets it (FONTS & TEXT).
 - **QA**: on any markup tab, `SETTMB key x y w h` per bound input (its element id `c_<KEY>`; a preset
@@ -286,8 +295,10 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   `SETUXV <PAGE> KEY=value` per bound key (the Settings copy); `SETANIM` stays for ANIMATION. On
   every tab `SETTAB n x y w h` = each tab button, so a test can click any tab (`palette-settings-markup.sh`).
   An `--option KEY=...` is never saved, so a test that checks what OK saves must not pin that key
-  (read the start value from `$QA_CFG`, written CRLF). Tests: `anim-settings-markup.sh`,
-  `audio-settings-markup.sh` (AUDIO > AUDIO SETTINGS..., action 2949), `palette-settings-markup.sh`, `appearance-settings-markup.sh`, `fonts-settings-markup.sh`, `dirs-settings-markup.sh`. Settings' **OK clears the pinned DISPLAY_SCALE**
+  (read the start value from `$QA_CFG`, written CRLF). A `QA-LAUNCH: self` test starts from the config
+  the run primed, which is not always the factory one (a DRAW before it may have written it): read
+  start values from `$QA_CFG`, never hard-code them (`browser-settings-markup.sh`). Tests: `anim-settings-markup.sh`,
+  `audio-settings-markup.sh` (AUDIO > AUDIO SETTINGS..., action 2949), `palette-settings-markup.sh`, `appearance-settings-markup.sh`, `fonts-settings-markup.sh`, `dirs-settings-markup.sh`, `browser-settings-markup.sh`. Settings' **OK clears the pinned DISPLAY_SCALE**
   (`CFG.DISPLAY_SCALE% = 0`, Settings owns the scale), so under QA the window rescales after OK -
   click everything before the one OK (found as "a click after reopening does nothing").
 

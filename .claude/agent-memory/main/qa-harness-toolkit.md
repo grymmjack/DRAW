@@ -108,6 +108,9 @@ the dir in `~/.cache/qa-harness/results-dirs`. Adapter vars `ADAPTER_APP_ROOT`, 
 - `# QA-LAUNCH: self` (212 tests) skips the runner's launch, but DRAW writes its cfg on quit (preview geometry, dock
   tree) and dock tests depended on that written cfg -> `adapter_self_launch` primes it once per binary + options.
   A/B any start change with `QA_SELF_LAUNCH=0`. Tests must not relaunch DRAW at their end (76 did, ~4 s each).
+  [Linux, 2026-12-20] The primed cfg is NOT reliably the factory one: it starts from whatever `QA/DRAW.qa.cfg`
+  holds then, and a DRAW before it may have written that (browser-settings-markup saw view LIST in one run,
+  THUMBS in the next). A self-launch test reads its start values from `$QA_CFG` (CRLF), never hard-codes them.
 - `-j` runs retry their 1-15 failures alone; "flaky under load (passed alone)" is a pass, listed with `~`.
 - [Linux] DRAW startup ~3.2 s a launch: ~1.7 s before the first BASIC line (runtime + window), then theme / fonts /
   workspaces (a second WS_scan removed, ~0.25 s).

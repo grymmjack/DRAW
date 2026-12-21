@@ -23,7 +23,7 @@ SUB SETUX_close ()
         UX_use SETUX.frm: UX_free
         IF keep > 0 _ANDALSO keep <> SETUX.frm THEN UX_use keep
     END IF
-    SETUX.frm = 0: SETUX.page = "": SETUX.failed = "": SETUX.names = "": SETUX.sig = "": SETUX.h = 0
+    SETUX.frm = 0: SETUX.page = "": SETUX.failed = "": SETUX.names = "": SETUX.sig = "": SETUX.h = 0: SETUX.addPlace = ""
 END SUB
 
 ''
@@ -164,7 +164,27 @@ FUNCTION SETUX_get$ (k$, found AS INTEGER)
         CASE "DEFAULT_DSET_BRUSHES_FILE": SETUX_get$ = _TRIM$(SETTINGS_CFG.DEFAULT_DSET_BRUSHES_FILE)
         CASE "DEFAULT_DSET_PATTERNS_FILE": SETUX_get$ = _TRIM$(SETTINGS_CFG.DEFAULT_DSET_PATTERNS_FILE)
         CASE "DEFAULT_DSET_GRADIENTS_FILE": SETUX_get$ = _TRIM$(SETTINGS_CFG.DEFAULT_DSET_GRADIENTS_FILE)
-        CASE ELSE: found = FALSE
+        ' BROWSER
+        CASE "BROWSER_AUTOSAVE_GEOMETRY": SETUX_get$ = SETUX_bool$(SETTINGS_CFG.BROWSER_AUTOSAVE_GEOMETRY)
+        CASE "BROWSER_SHOW_HIDDEN": SETUX_get$ = SETUX_bool$(SETTINGS_CFG.BROWSER_SHOW_HIDDEN)
+        CASE "BROWSER_DEFAULT_PREVIEW_OPEN": SETUX_get$ = SETUX_bool$(SETTINGS_CFG.BROWSER_DEFAULT_PREVIEW_OPEN)
+        CASE "BROWSER_WIDTH": SETUX_get$ = _TRIM$(STR$(SETTINGS_CFG.BROWSER_WIDTH))
+        CASE "BROWSER_HEIGHT": SETUX_get$ = _TRIM$(STR$(SETTINGS_CFG.BROWSER_HEIGHT))
+        CASE "BROWSER_POS_X": SETUX_get$ = _TRIM$(STR$(SETTINGS_CFG.BROWSER_POS_X))
+        CASE "BROWSER_POS_Y": SETUX_get$ = _TRIM$(STR$(SETTINGS_CFG.BROWSER_POS_Y))
+        CASE "BROWSER_DEFAULT_VIEW_MODE": SETUX_get$ = _TRIM$(STR$(SETTINGS_CFG.BROWSER_DEFAULT_VIEW_MODE))
+        CASE "BROWSER_DEFAULT_ZOOM_LEVEL": SETUX_get$ = _TRIM$(STR$(SETTINGS_CFG.BROWSER_DEFAULT_ZOOM_LEVEL))
+        CASE "BROWSER_DEFAULT_SORT_TYPE": SETUX_get$ = _TRIM$(STR$(SETTINGS_CFG.BROWSER_DEFAULT_SORT_TYPE))
+        CASE "BROWSER_DEFAULT_SORT_ORDER": SETUX_get$ = _TRIM$(STR$(SETTINGS_CFG.BROWSER_DEFAULT_SORT_ORDER))
+        CASE "BROWSER_DEFAULT_FOLDER": SETUX_get$ = _TRIM$(SETTINGS_CFG.BROWSER_DEFAULT_FOLDER)
+        CASE "PLACE_ADD": SETUX_get$ = SETUX.addPlace ' (a folder for the places: ADD adds it)
+        CASE ELSE
+            L = SETUX_place_n%(k$) ' PLACE_<n>: the browser's place n as "LABEL - path" ("" = none)
+            IF L THEN
+                IF L <= BROWSER_PLACE_COUNT% THEN SETUX_get$ = RTRIM$(BROWSER_PLACE_LABEL(L)) + " - " + RTRIM$(BROWSER_PLACE_PATH(L))
+            ELSE
+                found = FALSE
+            END IF
     END SELECT
 END FUNCTION
 
@@ -259,6 +279,19 @@ SUB SETUX_put (k$, v$)
         CASE "DEFAULT_DSET_BRUSHES_FILE": SETTINGS_CFG.DEFAULT_DSET_BRUSHES_FILE = _TRIM$(v$)
         CASE "DEFAULT_DSET_PATTERNS_FILE": SETTINGS_CFG.DEFAULT_DSET_PATTERNS_FILE = _TRIM$(v$)
         CASE "DEFAULT_DSET_GRADIENTS_FILE": SETTINGS_CFG.DEFAULT_DSET_GRADIENTS_FILE = _TRIM$(v$)
+        CASE "BROWSER_AUTOSAVE_GEOMETRY": SETTINGS_CFG.BROWSER_AUTOSAVE_GEOMETRY = _IIF(n <> 0, TRUE, FALSE)
+        CASE "BROWSER_SHOW_HIDDEN": SETTINGS_CFG.BROWSER_SHOW_HIDDEN = _IIF(n <> 0, TRUE, FALSE)
+        CASE "BROWSER_DEFAULT_PREVIEW_OPEN": SETTINGS_CFG.BROWSER_DEFAULT_PREVIEW_OPEN = _IIF(n <> 0, TRUE, FALSE)
+        CASE "BROWSER_WIDTH": SETTINGS_CFG.BROWSER_WIDTH = _MAX(BROWSER_MIN_W, _MIN(2000, n))
+        CASE "BROWSER_HEIGHT": SETTINGS_CFG.BROWSER_HEIGHT = _MAX(BROWSER_MIN_H, _MIN(2000, n))
+        CASE "BROWSER_POS_X": SETTINGS_CFG.BROWSER_POS_X = _MAX(-1, _MIN(4000, n))
+        CASE "BROWSER_POS_Y": SETTINGS_CFG.BROWSER_POS_Y = _MAX(-1, _MIN(4000, n))
+        CASE "BROWSER_DEFAULT_VIEW_MODE": SETTINGS_CFG.BROWSER_DEFAULT_VIEW_MODE = _MAX(0, _MIN(2, n))
+        CASE "BROWSER_DEFAULT_ZOOM_LEVEL": SETTINGS_CFG.BROWSER_DEFAULT_ZOOM_LEVEL = _MAX(1, _MIN(8, n))
+        CASE "BROWSER_DEFAULT_SORT_TYPE": SETTINGS_CFG.BROWSER_DEFAULT_SORT_TYPE = _MAX(0, _MIN(3, n))
+        CASE "BROWSER_DEFAULT_SORT_ORDER": SETTINGS_CFG.BROWSER_DEFAULT_SORT_ORDER = _MAX(0, _MIN(1, n))
+        CASE "BROWSER_DEFAULT_FOLDER": SETTINGS_CFG.BROWSER_DEFAULT_FOLDER = _TRIM$(v$)
+        CASE "PLACE_ADD": SETUX.addPlace = _TRIM$(v$)
     END SELECT
 END SUB
 
@@ -274,9 +307,22 @@ SUB SETUX_button (b$)
         CASE "FP_INS_FONT": SETUX_sample_add "{Font}" ' (the sample text's quick inserts, as SETTINGS_fp_insert%)
         CASE "FP_INS_ABC": SETUX_sample_add "ABCabc123"
         CASE "FP_INS_DRAW": SETUX_sample_add "DRAW SoMeThiNG!"
+        CASE "PLACE_ADD_GO" ' (the live places, as the BASIC tab: kept on OK)
+            IF LEN(SETUX.addPlace) THEN BROWSER_place_add "", SETUX.addPlace: SETUX.addPlace = "": SETTINGS.pendingChanges = TRUE
+        CASE "BROWSER_RESET" ' (the Browser section's own reset, as the BASIC tab's - the places stay)
+            SETTINGS_CFG.BROWSER_AUTOSAVE_GEOMETRY = TRUE
+            SETTINGS_CFG.BROWSER_WIDTH = BROWSER_DEFAULT_W: SETTINGS_CFG.BROWSER_HEIGHT = BROWSER_DEFAULT_H
+            SETTINGS_CFG.BROWSER_POS_X = -1: SETTINGS_CFG.BROWSER_POS_Y = -1
+            SETTINGS_CFG.BROWSER_DEFAULT_FOLDER = ""
+            SETTINGS_CFG.BROWSER_DEFAULT_VIEW_MODE = 2: SETTINGS_CFG.BROWSER_DEFAULT_ZOOM_LEVEL = 2
+            SETTINGS_CFG.BROWSER_SHOW_HIDDEN = FALSE: SETTINGS_CFG.BROWSER_DEFAULT_PREVIEW_OPEN = TRUE
+            SETTINGS_CFG.BROWSER_DEFAULT_SORT_TYPE = 0: SETTINGS_CFG.BROWSER_DEFAULT_SORT_ORDER = 0
+            SETTINGS.pendingChanges = TRUE
         CASE ELSE
             ' OPEN_<KEY>: that folder (or the file's) in the file manager; OPEN_DIR_CFG / _DATA / _CACHE: DRAW's own
-            IF LEFT$(UCASE$(b$), 5) = "OPEN_" THEN
+            IF LEFT$(UCASE$(b$), 10) = "PLACE_DEL_" THEN ' (X beside a place: it goes)
+                BROWSER_place_remove VAL(MID$(b$, 11)): SETTINGS.pendingChanges = TRUE
+            ELSEIF LEFT$(UCASE$(b$), 5) = "OPEN_" THEN
                 p = UXD_dir$(MID$(UCASE$(b$), 6), found)
                 IF found = 0 THEN p = SETUX_get$(MID$(UCASE$(b$), 6), found)
                 IF found _ANDALSO LEN(p) THEN
@@ -301,6 +347,10 @@ FUNCTION SETUX_buttons$ (page$)
         CASE "animation": SETUX_buttons$ = "LANE_DEFAULTS" + CHR$(10)
         CASE "audio": SETUX_buttons$ = "SF2_CLEAR" + CHR$(10)
         CASE "fonts": SETUX_buttons$ = "FP_INS_FONT" + CHR$(10) + "FP_INS_ABC" + CHR$(10) + "FP_INS_DRAW" + CHR$(10)
+        CASE "browser" ' (X per place, then RESET)
+            DIM i AS INTEGER, r AS STRING
+            FOR i = 1 TO BROWSER_PLACES_MAX: r = r + "PLACE_DEL_" + _TRIM$(STR$(i)) + CHR$(10): NEXT
+            SETUX_buttons$ = r + "PLACE_ADD_GO" + CHR$(10) + "BROWSER_RESET" + CHR$(10)
         CASE "dirs" ' (an OPEN_ button per path)
             SETUX_buttons$ = "OPEN_DIR_CFG" + CHR$(10) + _
                 "OPEN_DIR_DATA" + CHR$(10) + _
@@ -364,17 +414,31 @@ END FUNCTION
 
 ''
 ' The form into the config: each bound value that differs (the current form is SETUX.frm).
-SUB SETUX_push ()
-    DIM p AS LONG, e AS LONG, k AS STRING, found AS INTEGER, v AS STRING
+' done = a finished change (not typing): a value the setter clamped or refused is pulled back into the form.
+SUB SETUX_push (done AS INTEGER)
+    DIM p AS LONG, e AS LONG, k AS STRING, found AS INTEGER, v AS STRING, again AS INTEGER
     p = 1
     DO
         e = INSTR(p, SETUX.names, CHR$(10)): IF e = 0 THEN EXIT DO
         k = MID$(SETUX.names, p, e - p): p = e + 1
         v = UX_get$(k)
-        IF SETUX_same%(v, SETUX_get$(k, found)) = 0 THEN SETUX_put k, v: SETTINGS.pendingChanges = TRUE
+        IF SETUX_same%(v, SETUX_get$(k, found)) = 0 THEN
+            SETUX_put k, v: SETTINGS.pendingChanges = TRUE
+            IF done _ANDALSO SETUX_same%(v, SETUX_get$(k, found)) = 0 THEN again = TRUE ' (done: the setter clamped / refused it - the form shows the config's; not while typing)
+        END IF
     LOOP
     SETUX.sig = SETUX_sig$
+    IF again THEN SETUX_pull
 END SUB
+
+''
+' PLACE_<n> (n = 1 to BROWSER_PLACES_MAX) -> n; any other name -> 0.
+FUNCTION SETUX_place_n% (k$)
+    DIM n AS INTEGER
+    IF UCASE$(LEFT$(k$, 6)) <> "PLACE_" THEN EXIT FUNCTION
+    n = VAL(MID$(k$, 7))
+    IF n >= 1 _ANDALSO n <= BROWSER_PLACES_MAX _ANDALSO MID$(k$, 7) = _TRIM$(STR$(n)) THEN SETUX_place_n% = n
+END FUNCTION
 
 ''
 ' A page's file as text ("" = none).
@@ -541,14 +605,15 @@ FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INT
     oldDest = _DEST
     DO WHILE UX_poll%
         SELECT CASE UX_EVENT.kind
-            CASE UX_EV_CHANGE, UX_EV_INPUT: ev = "v"
+            CASE UX_EV_CHANGE: ev = "c" ' (a change made: Tab / Enter out of a field, a click, the wheel)
+            CASE UX_EV_INPUT: IF ev = "" THEN ev = "v" ' (typing)
             CASE UX_EV_CLICK: SETUX_button UX_EVENT.target
         END SELECT
     LOOP
     _DEST oldDest
-    IF LEN(UX_changed$) THEN ev = "v"
+    IF LEN(UX_changed$) _ANDALSO ev = "" THEN ev = "v"
     DO WHILE LEN(UX_changed$): LOOP
-    IF LEN(ev) THEN SETUX_push
+    IF LEN(ev) THEN SETUX_push (ev = "c")
     IF SETUX_sig$ <> SETUX.sig THEN SETUX_pull: SETTINGS.needsRedraw = TRUE ' (a button set the config)
 
     ' a tooltip waits for frames: keep them coming a moment after the mouse stops
