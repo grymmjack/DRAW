@@ -127,16 +127,30 @@ DIM splashArgI AS INTEGER, splashSkip AS INTEGER
 FOR splashArgI = 1 TO _COMMANDCOUNT
     IF LCASE$(_TRIM$(COMMAND$(splashArgI))) = "--capture" THEN splashSkip = -1
 NEXT splashArgI
+' --export-qb64 <path>: batch/CI export. Capture the target path here; the export
+' itself runs on the first frame (below), AFTER any command-line document has
+' loaded, then the process exits. Unlike --dump-shortcuts / --load-preset we do
+' NOT SYSTEM here — the doc must load first.
+DIM exportQb64I AS INTEGER
+FOR exportQb64I% = 1 TO _COMMANDCOUNT
+    IF LCASE$(_TRIM$(COMMAND$(exportQb64I%))) = "--export-qb64" AND exportQb64I% < _COMMANDCOUNT THEN
+        BATCH_EXPORT_QB64_PATH$ = _TRIM$(COMMAND$(exportQb64I% + 1))
+    END IF
+NEXT exportQb64I%
+
+BATCH_parse_args                      ' --export / --export-anim / --cycle (run on the first frame).
+' Read HERE, before the splash: read further down, the check below never saw an export
 ' No splash for batch work (--export, --cycle, actions ... exit when done), nor with
 ' DRAW_NO_SPLASH=1 / DRAW_HEADLESS set: QA sets DRAW_NO_SPLASH for every DRAW a test
 ' starts itself - those runs use a scratch config, splash on, and on the mac and
 ' Windows (real desktops) it showed over the screen (2026-12-16).
-IF BATCH_pending% _ORELSE ENVIRON$("DRAW_NO_SPLASH") = "1" _ORELSE LEN(ENVIRON$("DRAW_HEADLESS")) > 0 THEN splashSkip = -1
+IF BATCH_pending% _ORELSE LEN(BATCH_EXPORT_QB64_PATH$) > 0 _ORELSE ENVIRON$("DRAW_NO_SPLASH") = "1" _ORELSE LEN(ENVIRON$("DRAW_HEADLESS")) > 0 THEN splashSkip = -1
 ' A crash in a QA / headless run ends DRAW with a backtrace on stderr instead of the OS
 ' crash box, which stayed over the next run's canvas on the Mac (native/crash_exit.h)
 IF ENVIRON$("DRAW_CRASH_EXIT") = "1" _ORELSE LEN(ENVIRON$("DRAW_HEADLESS")) > 0 THEN gj_crash_exit_install
 IF CFG.SPLASH_ENABLED% AND NOT splashSkip THEN splashImg& = _LOADIMAGE("ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/splash.png", 32)
 IF splashImg& < -1 THEN
+    _LOGINFO "Splash: shown"
     splashBg~& = THEME.SPLASH_BG_COLOR~&
     ' Fade in over ~0.4 seconds
     splashStart# = TIMER(.001)
@@ -311,19 +325,6 @@ FOR loadPresetI% = 1 TO _COMMANDCOUNT
         SYSTEM
     END IF
 NEXT loadPresetI%
-
-' --export-qb64 <path>: batch/CI export. Capture the target path here; the export
-' itself runs on the first frame (below), AFTER any command-line document has
-' loaded, then the process exits. Unlike --dump-shortcuts / --load-preset we do
-' NOT SYSTEM here — the doc must load first.
-DIM exportQb64I AS INTEGER
-FOR exportQb64I% = 1 TO _COMMANDCOUNT
-    IF LCASE$(_TRIM$(COMMAND$(exportQb64I%))) = "--export-qb64" AND exportQb64I% < _COMMANDCOUNT THEN
-        BATCH_EXPORT_QB64_PATH$ = _TRIM$(COMMAND$(exportQb64I% + 1))
-    END IF
-NEXT exportQb64I%
-
-BATCH_parse_args                      ' --export / --export-anim / --cycle (run on the first frame)
 
 GAMEPAD_init                          ' Initialise gamepad subsystem (stub — mouse emulation)
 

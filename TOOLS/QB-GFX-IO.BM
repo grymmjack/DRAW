@@ -1,0 +1,1229 @@
+''
+' DRAW - TOOLS/QB-GFX-IO.BM
+' =============================================================================
+' BSAVE files as documents. See QB-GFX-IO.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' ---------------------------------------------------------------------------
+' In
+' ---------------------------------------------------------------------------
+
+''
+' The kind of BSAVE file fn is (QBG_K_*, 0 = not one). Reads seven bytes, and the
+' file only when they fit its size.
+FUNCTION QBGX_file_kind% (fn AS STRING)
+    DIM ff AS INTEGER, h AS STRING, n AS LONG, sz AS LONG
+    IF _FILEEXISTS(fn) = 0 THEN EXIT FUNCTION
+    ff = FREEFILE
+    OPEN fn FOR BINARY ACCESS READ AS #ff
+    sz = LOF(ff)
+    IF sz >= 9 _ANDALSO sz <= 65543 + 128 THEN h = SPACE$(7): GET #ff, 1, h
+    CLOSE #ff
+    IF LEN(h) < 7 THEN EXIT FUNCTION
+    IF ASC(h, 1) <> 253 THEN EXIT FUNCTION
+    n = QBG_u16&(h, 6)
+    IF n > sz - 7 _ORELSE (n > 0 _ANDALSO sz - 7 - n > 128) THEN EXIT FUNCTION
+    QBGX_file_kind% = QBG_kind%(ANS_read_file$(fn))
+END FUNCTION
+
+''
+' The colours SCREEN m starts with, 3 bytes each: QB64-PE's own, which are the
+' hardware's. (ASSETS' "VGA (256)" rounds the greys another way, by up to 25.) But
+' SCREEN 1: QB64-PE shows the dim CGA set, an EGA / VGA card the bright one.
+FUNCTION QBGX_mode_palette$ (m AS INTEGER)
+    DIM img AS LONG, i AS INTEGER, n AS INTEGER, o AS STRING, w AS LONG, h AS LONG, c AS _UNSIGNED LONG
+    IF m = 1 THEN QBGX_mode_palette$ = QBGX_cga_palette$(1): EXIT FUNCTION
+    IF QBG_mode%(m, w, h, n) = 0 THEN EXIT FUNCTION
+    img = _NEWIMAGE(w, h, m)
+    IF img >= -1 THEN EXIT FUNCTION
+    FOR i = 0 TO n - 1
+        c = _PALETTECOLOR(i, img)
+        o = o + CHR$(_RED32(c)) + CHR$(_GREEN32(c)) + CHR$(_BLUE32(c))
+    NEXT i
+    _FREEIMAGE img
+    QBGX_mode_palette$ = o
+END FUNCTION
+
+''
+' CGA's SCREEN 1 colours, 4 x 3 bytes: 1 = COLOR 0, 1 (cyan, magenta, white), 0 =
+' COLOR 0, 0 (green, red, yellow); 3 / 2 = the dim ones of a real CGA.
+FUNCTION QBGX_cga_palette$ (n AS INTEGER)
+    DIM h AS STRING, o AS STRING, i AS INTEGER
+    h = MID$("00000055FF55FF5555FFFF55" + "00000055FFFFFF55FFFFFFFF" + "00000000AA00AA0000AA5500" + "00000000AAAAAA00AAAAAAAA", n * 24 + 1, 24)
+    FOR i = 1 TO 23 STEP 2
+        o = o + CHR$(VAL("&H" + MID$(h, i, 2)))
+    NEXT i
+    QBGX_cga_palette$ = o
+END FUNCTION
+
+''
+' The palette file that goes with picture fn: its name with .pal / .apf (PIXELplus
+' 256), beside it or in the PALETTES folder next to its own. "" = none.
+FUNCTION QBGX_side_palette$ (fn AS STRING)
+    DIM cut AS LONG, folder AS STRING, nm AS STRING, k AS INTEGER, j AS INTEGER, f AS STRING, pal AS STRING, up AS STRING, d AS LONG
+    cut = _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\"))
+    folder = LEFT$(fn, cut): nm = MID$(fn, cut + 1)
+    d = _INSTRREV(nm, "."): IF d > 1 THEN nm = LEFT$(nm, d - 1)
+    IF LEN(folder) > 1 THEN
+        d = _MAX(_INSTRREV(LEFT$(folder, LEN(folder) - 1), "/"), _INSTRREV(LEFT$(folder, LEN(folder) - 1), "\"))
+        up = LEFT$(folder, d)
+    END IF
+    FOR j = 0 TO 2
+        FOR k = 0 TO 3
+            SELECT CASE j
+                CASE 0: f = folder
+                CASE 1: f = up + "palettes/"
+                CASE 2: f = up + "PALETTES/"
+            END SELECT
+            IF j > 0 _ANDALSO LEN(up) = 0 THEN EXIT FOR
+            f = f + nm + MID$(".pal.PAL.apf.APF", k * 4 + 1, 4)
+            IF _FILEEXISTS(f) _ANDALSO f <> fn THEN
+                pal = QBG_palette$(ANS_read_file$(f))
+                IF LEN(pal) THEN QBGX_side_palette$ = pal: EXIT FUNCTION
+            END IF
+        NEXT k
+    NEXT j
+END FUNCTION
+
+''
+' The file of plane k (0-3) when fn is one of four named by rule: 1 = the
+' extension names the colour, 2 / 3 = it ends in 0-3 / 1-4 (ART.PL0), 4 / 5 = the
+' name does (ART0.BSV). "" when fn is not named that way.
+FUNCTION QBGX_sibling$ (fn AS STRING, rule AS INTEGER, k AS INTEGER)
+    DIM d AS LONG, at AS LONG, e AS STRING, c AS INTEGER, lo AS INTEGER, o AS STRING
+    d = _INSTRREV(fn, ".")
+    IF d <= _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1 THEN EXIT FUNCTION
+    IF rule = 1 THEN
+        e = MID$(fn, d + 1)
+        IF LEN(e) <> 3 _ORELSE INSTR(" BLU GRN RED INT ", " " + UCASE$(e) + " ") = 0 THEN EXIT FUNCTION
+        o = MID$("BLUGRNREDINT", k * 3 + 1, 3)
+        IF e = LCASE$(e) THEN o = LCASE$(o)
+        QBGX_sibling$ = LEFT$(fn, d) + o
+        EXIT FUNCTION
+    END IF
+    at = LEN(fn): IF rule >= 4 THEN at = d - 1
+    lo = 48: IF rule AND 1 THEN lo = 49
+    c = ASC(fn, at)
+    IF c < lo _ORELSE c > lo + 3 THEN EXIT FUNCTION
+    o = fn: ASC(o, at) = lo + k
+    QBGX_sibling$ = o
+END FUNCTION
+
+''
+' The four planes of the picture fn is one plane of, one after the other - "" when it
+' stands alone. Four files, each &HA000 memory of one length a 16-colour mode has,
+' and at least one that looks like a plane (numbered SCREEN 13 strips do not).
+FUNCTION QBGX_planes$ (fn AS STRING)
+    DIM rule AS INTEGER, k AS INTEGER, f AS STRING, raw AS STRING, o AS STRING, n AS LONG, good AS INTEGER
+    FOR rule = 1 TO 5
+        o = "": n = 0: good = FALSE
+        FOR k = 0 TO 3
+            f = QBGX_sibling$(fn, rule, k)
+            IF LEN(f) = 0 THEN EXIT FOR
+            IF _FILEEXISTS(f) = 0 THEN EXIT FOR
+            raw = ANS_read_file$(f)
+            IF QBG_kind%(raw) = QBG_K_PLANE THEN good = TRUE
+            IF QBG_SEG <> &HA000& _ORELSE QBG_OFS <> 0 _ORELSE QBG_plane_mode%(QBG_LEN) = 0 THEN EXIT FOR
+            IF k > 0 _ANDALSO QBG_LEN <> n THEN EXIT FOR
+            n = QBG_LEN
+            o = o + MID$(raw, 8, n)
+        NEXT k
+        IF k = 4 _ANDALSO good THEN QBGX_planes$ = o: EXIT FUNCTION
+    NEXT rule
+END FUNCTION
+
+''
+' Read the BSAVE picture fn into QBGX_IDX / QBGX_PAL / QBGX_PW / QBGX_PH. FALSE with
+' QBGX_ERR when it holds no picture (a text page is none: TM_open_document% reads it).
+FUNCTION QBGX_read% (fn AS STRING)
+    DIM raw AS STRING, body AS STRING, k AS INTEGER, m AS INTEGER, pal AS STRING, n AS LONG, ofs AS LONG
+    QBGX_ERR = "": QBGX_INFO = "": QBGX_IDX = "": QBGX_PAL = "": QBGX_PW = 0: QBGX_PH = 0: QBGX_MODE = 0
+    QBGX_ALPHA = "": QBGX_FN = 0: QBGX_SPN = 0
+    QBGX_BASPAL = ""
+    IF QBGX_is_bas%(fn) THEN
+        k = QBG_K_ARRAY
+    ELSE
+        raw = ANS_read_file$(fn)
+        k = QBG_kind%(raw): ofs = QBG_OFS
+        body = QBG_body$(raw)
+    END IF
+    IF k = QBG_K_S13 _ORELSE k = QBG_K_PLANE THEN
+        IF QBG_plane_mode%(LEN(body)) THEN
+            pal = QBGX_planes$(fn) ' (here: the planes)
+            IF LEN(pal) THEN
+                n = LEN(pal) \ 4: m = QBG_plane_mode%(n)
+                k = QBG_K_PLANE
+                n = QBGX_plane_rows%(m)
+                QBGX_IDX = QBG_from_planes$(pal, LEN(pal) \ 4, 4, _IIF(m = 7, 320, 640), n)
+                QBGX_INFO = "SCREEN" + STR$(m) + ", 4 planes"
+            ELSEIF k = QBG_K_PLANE THEN
+                n = LEN(body): m = QBG_plane_mode%(n)
+                QBGX_IDX = QBG_from_planes$(body, n, 1, _IIF(m = 7, 320, 640), CLNG(QBGX_plane_rows%(m)))
+                IF m = 12 THEN m = 11: QBGX_INFO = "SCREEN 11" ELSE QBGX_INFO = "one plane of a SCREEN" + STR$(m) + " picture (its other three files are not beside it)": m = 2
+            END IF
+            pal = ""
+        END IF
+    END IF
+    IF k = QBG_K_S13 THEN
+        m = 13
+        QBGX_IDX = QBG_from_s13$(body, ofs)
+        QBGX_INFO = "SCREEN 13": IF QBG_H < 200 THEN QBGX_INFO = QBGX_INFO + "," + STR$(QBG_H) + " rows"
+        ' (a palette saved with the picture, right after the screen's 64,000 bytes)
+        IF ofs = 0 _ANDALSO LEN(body) >= 64768 THEN
+            pal = MID$(body, 64001, 768)
+            IF pal = STRING$(768, 0) THEN pal = "" ELSE pal = QBGX_tail_palette$(pal)
+        END IF
+    ELSEIF k = QBG_K_CGA THEN
+        m = QBG_cga_mode%(body)
+        QBGX_IDX = QBG_from_cga$(body, m)
+        QBGX_INFO = "SCREEN" + STR$(m)
+    ELSEIF k <> QBG_K_PLANE THEN
+        m = QBGX_get_read%(fn, body)
+        IF m = 0 THEN EXIT FUNCTION
+    END IF
+    IF QBGX_SPN = 0 THEN QBGX_PW = QBG_W: QBGX_PH = QBG_H
+    QBGX_MODE = m
+    IF LEN(QBGX_IDX) = 0 _ORELSE QBGX_PW < 1 _ORELSE QBGX_PH < 1 THEN QBGX_ERR = "no picture in this BSAVE file": EXIT FUNCTION
+    QBGX_PAL = QBGX_mode_palette$(m)
+    IF LEN(pal) = 0 THEN pal = QBGX_BASPAL
+    IF LEN(pal) = 0 THEN pal = QBGX_side_palette$(fn)
+    IF LEN(pal) >= LEN(QBGX_PAL) _ANDALSO LEN(QBGX_PAL) > 0 THEN QBGX_PAL = LEFT$(pal, LEN(QBGX_PAL)): QBGX_INFO = QBGX_INFO + ", its own palette"
+    QBGX_read% = TRUE
+END FUNCTION
+
+FUNCTION QBGX_plane_rows% (m AS INTEGER)
+    DIM w AS LONG, h AS LONG, n AS INTEGER, k AS INTEGER
+    k = QBG_mode%(m, w, h, n)
+    IF k THEN QBGX_plane_rows% = h
+END FUNCTION
+
+''
+' 768 bytes after a screen as a palette when they can be one: 6-bit, and more than
+' a couple of colours (else it is memory that was never set).
+FUNCTION QBGX_tail_palette$ (b AS STRING)
+    DIM i AS LONG, n AS INTEGER
+    FOR i = 1 TO 768
+        IF ASC(b, i) > 63 THEN EXIT FUNCTION
+    NEXT i
+    FOR i = 4 TO 766 STEP 3
+        IF MID$(b, i, 3) <> MID$(b, i - 3, 3) THEN n = n + 1
+    NEXT i
+    IF n >= 8 THEN QBGX_tail_palette$ = QBG_palette$(b)
+END FUNCTION
+
+''
+' Open BSAVE file fn as a new document: a picture with its palette, or a text page
+' as a TEXTMODE layer. FALSE (QBGX_ERR says why) leaves the open document alone.
+FUNCTION QBGX_load% (fn AS STRING)
+    IF QBGX_file_kind%(fn) = QBG_K_TEXT THEN
+        QBGX_ERR = "could not read the text page"
+        IF TM_open_document%(fn) THEN QBGX_ERR = "": QBGX_load% = TRUE
+        EXIT FUNCTION
+    END IF
+    IF QBGX_read%(fn) = 0 THEN EXIT FUNCTION
+    CYCX_adopt_begin QBGX_PW, QBGX_PH, QBGX_PAL, LEN(QBGX_PAL) \ 3, "(BSAVE)"
+    IF QBGX_FN > 1 THEN
+        IF ANIM_set_layout%(QBGX_FW, QBGX_FH, 0, 0) THEN ANIM.count = QBGX_FN: ANIM.wanted = QBGX_FN: ANIM.current = 1
+    END IF
+    CYCX_adopt_finish QBGX_PW, QBGX_PH, QBGX_IDX, -1, QBGX_ALPHA
+    STATUS_flash RECENT_extract_filename$(fn) + ": " + QBGX_INFO
+    _LOGINFO "QBGX_load: " + fn + " " + QBGX_INFO + STR$(QBGX_PW) + " x" + STR$(QBGX_PH)
+    QBGX_load% = TRUE
+END FUNCTION
+
+''
+' The sprites of GET-array file fn into QBGX_SP() and laid out as the picture: body =
+' the array of a BSAVE file, else fn is BASIC with DATA lines. Its masks: NAMEm.EXT
+' beside NAME.EXT, or the DATA under a label ending in Msk / Mask. Returns the SCREEN
+' mode, 0 with QBGX_ERR.
+FUNCTION QBGX_get_read% (fn AS STRING, body AS STRING)
+    DIM m AS INTEGER, f AS STRING, d AS LONG, raw AS STRING, nMask AS INTEGER, k AS INTEGER
+    QBGX_SPN = 0
+    m = VAL(QBGX_opt$("READ"))
+    IF QBGX_is_bas%(fn) THEN
+        m = QBGX_bas_read%(fn, m, nMask)
+        IF m = 0 THEN QBGX_ERR = "no GET / PUT array in its DATA lines": QBGX_SPN = 0: EXIT FUNCTION
+    ELSE
+        m = QBGX_add_sprites%(body, m, FALSE, 0)
+        IF m = 0 THEN QBGX_ERR = "BSAVE file of an array that is no picture GET stored": EXIT FUNCTION
+        d = _INSTRREV(fn, ".")
+        IF d > _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1 THEN
+            f = LEFT$(fn, d - 1) + "m" + MID$(fn, d)
+            IF _FILEEXISTS(f) = 0 THEN f = LEFT$(fn, d - 1) + "M" + MID$(fn, d)
+            IF _FILEEXISTS(f) THEN
+                raw = ANS_read_file$(f)
+                IF QBG_kind%(raw) = QBG_K_ARRAY THEN k = QBGX_add_sprites%(QBG_body$(raw), m, TRUE, nMask)
+            END IF
+        END IF
+    END IF
+    IF nMask = 0 THEN nMask = QBGX_fold_masks%(m)
+    QBGX_INFO = _TRIM$(STR$(QBGX_SPN)) + " GET / PUT" + _IIF(QBGX_SPN = 1, " picture", " pictures") + ", SCREEN" + _IIF(m = 9, " 7 / 8 / 9 / 12", STR$(m)) + _IIF(nMask > 0, ", masked", "")
+    QBGX_lay_out fn
+    QBGX_get_read% = m
+END FUNCTION
+
+''
+' The GET records of body added to QBGX_SP(), or - masks - as the masks of the sprites
+' after nMask (a colour in the mask = transparent). want = the mode, 0 = found out.
+' Returns the mode, 0 when there are none.
+FUNCTION QBGX_add_sprites% (body AS STRING, want AS INTEGER, masks AS INTEGER, nMask AS INTEGER)
+    DIM m AS INTEGER, i AS INTEGER, o AS STRING, j AS LONG
+    m = QBG_get_walk%(body, want)
+    IF m = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO QBG_NREC
+        o = QBG_get_decode$(body, QBG_REC(i), m)
+        IF LEN(o) THEN
+            IF masks THEN
+                IF nMask >= QBGX_SPN THEN EXIT FOR
+                nMask = nMask + 1
+                IF QBG_W = QBGX_SPW(nMask) _ANDALSO QBG_H = QBGX_SPH(nMask) THEN
+                    FOR j = 1 TO LEN(o): ASC(o, j) = _IIF(ASC(o, j) = 0, 1, 0): NEXT j
+                    QBGX_SPM(nMask) = o
+                END IF
+            ELSEIF QBGX_SPN < QBGX_SP_MAX THEN
+                QBGX_SPN = QBGX_SPN + 1
+                QBGX_SP(QBGX_SPN) = o: QBGX_SPM(QBGX_SPN) = ""
+                QBGX_SPW(QBGX_SPN) = QBG_W: QBGX_SPH(QBGX_SPN) = QBG_H
+            END IF
+        END IF
+    NEXT i
+    QBGX_add_sprites% = m
+END FUNCTION
+
+''
+' Sprites stored in turn with their masks (sprite, mask, sprite, mask ... or the mask
+' first), as games kept them: the masks become transparency and leave the list. A
+' mask is colour 0 and the mode's last colour only, that one where its sprite has
+' nothing. All of them must be so. Returns how many.
+FUNCTION QBGX_fold_masks% (m AS INTEGER)
+    DIM first AS INTEGER, i AS INTEGER, s AS INTEGER, t AS INTEGER, j AS LONG, a AS INTEGER, b AS INTEGER, on1 AS LONG, bad AS LONG, ok AS INTEGER
+    DIM w AS LONG, h AS LONG, nc AS INTEGER, k AS INTEGER, o AS STRING
+    k = QBG_mode%(m, w, h, nc)
+    IF k = 0 _ORELSE QBGX_SPN < 2 _ORELSE (QBGX_SPN AND 1) THEN EXIT FUNCTION
+    FOR first = 0 TO 1 ' 0: the sprite comes first
+        ok = TRUE
+        FOR i = 1 TO QBGX_SPN - 1 STEP 2
+            s = i + first: t = i + 1 - first: on1 = 0: bad = 0
+            IF QBGX_SPW(s) <> QBGX_SPW(t) _ORELSE QBGX_SPH(s) <> QBGX_SPH(t) THEN ok = FALSE: EXIT FOR
+            FOR j = 1 TO LEN(QBGX_SP(t))
+                a = ASC(QBGX_SP(s), j): b = ASC(QBGX_SP(t), j)
+                IF b = nc - 1 THEN
+                    on1 = on1 + 1: IF a THEN bad = bad + 1
+                ELSEIF b THEN
+                    ok = FALSE: EXIT FOR
+                END IF
+            NEXT j
+            IF ok = FALSE _ORELSE on1 = 0 _ORELSE on1 = LEN(QBGX_SP(t)) _ORELSE bad * 50 > on1 THEN ok = FALSE: EXIT FOR
+        NEXT i
+        IF ok THEN
+            FOR i = 1 TO QBGX_SPN \ 2
+                s = i * 2 - 1 + first: t = i * 2 - first
+                o = QBGX_SP(t)
+                FOR j = 1 TO LEN(o): ASC(o, j) = _IIF(ASC(o, j) = 0, 1, 0): NEXT j
+                QBGX_SP(i) = QBGX_SP(s): QBGX_SPM(i) = o
+                QBGX_SPW(i) = QBGX_SPW(s): QBGX_SPH(i) = QBGX_SPH(s)
+            NEXT i
+            QBGX_SPN = QBGX_SPN \ 2
+            QBGX_fold_masks% = QBGX_SPN
+            EXIT FUNCTION
+        END IF
+    NEXT first
+END FUNCTION
+
+''
+' QBGX_SP() as one picture: one alone; several of one size as a sheet of frames
+' (QBGX_FN); others in rows, a pixel apart, about as wide as tall.
+SUB QBGX_lay_out (what AS STRING)
+    DIM i AS INTEGER, same AS INTEGER, cols AS LONG, rows AS LONG, k AS INTEGER, area AS DOUBLE, maxW AS LONG, wide AS LONG
+    DIM x(1 TO QBGX_SP_MAX) AS LONG, y(1 TO QBGX_SP_MAX) AS LONG, cx AS LONG, cy AS LONG, rowH AS LONG, r AS LONG, p AS LONG, solid AS INTEGER
+    same = TRUE: solid = TRUE
+    FOR i = 1 TO QBGX_SPN
+        IF QBGX_SPW(i) <> QBGX_SPW(1) _ORELSE QBGX_SPH(i) <> QBGX_SPH(1) THEN same = FALSE
+        IF LEN(QBGX_SPM(i)) THEN solid = FALSE
+        area = area + (QBGX_SPW(i) + 1) * (QBGX_SPH(i) + 1)
+        maxW = _MAX(maxW, QBGX_SPW(i))
+    NEXT i
+    k = FALSE
+    IF same _ANDALSO QBGX_SPN > 1 THEN k = ANIM_IMP_grid%(CLNG(QBGX_SPN), QBGX_SPW(1), QBGX_SPH(1), cols, rows, what)
+    IF k THEN
+        QBGX_FN = QBGX_SPN: QBGX_FW = QBGX_SPW(1): QBGX_FH = QBGX_SPH(1)
+        QBGX_PW = cols * QBGX_FW: QBGX_PH = rows * QBGX_FH
+        FOR i = 1 TO QBGX_SPN
+            x(i) = ((i - 1) MOD cols) * QBGX_FW: y(i) = ((i - 1) \ cols) * QBGX_FH
+        NEXT i
+        IF cols * rows > QBGX_SPN THEN solid = FALSE
+    ELSEIF QBGX_SPN = 1 THEN
+        QBGX_PW = QBGX_SPW(1): QBGX_PH = QBGX_SPH(1)
+    ELSE
+        wide = _MAX(maxW, INT(SQR(area) * 1.2)): solid = FALSE
+        FOR i = 1 TO QBGX_SPN
+            IF cx > 0 _ANDALSO cx + QBGX_SPW(i) > wide THEN cx = 0: cy = cy + rowH + 1: rowH = 0
+            x(i) = cx: y(i) = cy
+            cx = cx + QBGX_SPW(i) + 1
+            rowH = _MAX(rowH, QBGX_SPH(i))
+            QBGX_PW = _MAX(QBGX_PW, cx - 1)
+        NEXT i
+        QBGX_PH = cy + rowH
+    END IF
+    QBGX_IDX = STRING$(QBGX_PW * QBGX_PH, 0)
+    IF solid = FALSE THEN QBGX_ALPHA = QBGX_IDX
+    FOR i = 1 TO QBGX_SPN
+        FOR r = 0 TO QBGX_SPH(i) - 1
+            p = (y(i) + r) * QBGX_PW + x(i) + 1
+            MID$(QBGX_IDX, p, QBGX_SPW(i)) = MID$(QBGX_SP(i), r * QBGX_SPW(i) + 1, QBGX_SPW(i))
+            IF solid = FALSE THEN
+                IF LEN(QBGX_SPM(i)) THEN
+                    MID$(QBGX_ALPHA, p, QBGX_SPW(i)) = MID$(QBGX_SPM(i), r * QBGX_SPW(i) + 1, QBGX_SPW(i))
+                ELSE
+                    MID$(QBGX_ALPHA, p, QBGX_SPW(i)) = STRING$(QBGX_SPW(i), 1)
+                END IF
+            END IF
+        NEXT r
+    NEXT i
+END SUB
+
+''
+' BASIC source, by name (a .draw.bas is a code layer: DRW_load never sees one)?
+FUNCTION QBGX_is_bas% (fn AS STRING)
+    QBGX_is_bas% = LCASE$(RIGHT$(fn, 4)) = ".bas" _ANDALSO LCASE$(RIGHT$(fn, 9)) <> ".draw.bas"
+END FUNCTION
+
+''
+' The GET arrays in the DATA lines of BASIC source fn into QBGX_SP(): each run of
+' DATA lines (other code or a label ends it) is one array of INTEGERs. A run whose
+' label ends in Pal, of 48 or 768 numbers under 64, is the palette (QBGX_BASPAL);
+' one ending in Msk / Mask masks the sprites before it. Returns the mode, 0 = none.
+FUNCTION QBGX_bas_read% (fn AS STRING, want AS INTEGER, nMask AS INTEGER)
+    DIM s AS STRING, p AS LONG, e AS LONG, ln AS STRING, u AS STRING, lbl AS STRING, runLbl AS STRING, body AS STRING, m AS INTEGER, k AS LONG
+    s = ANS_read_file$(fn) + CHR$(10): p = 1: m = want
+    DO WHILE p <= LEN(s)
+        e = INSTR(p, s, CHR$(10))
+        ln = _TRIM$(MID$(s, p, e - p)): p = e + 1
+        IF RIGHT$(ln, 1) = CHR$(13) THEN ln = _TRIM$(LEFT$(ln, LEN(ln) - 1))
+        IF LEN(ln) = 0 _ORELSE LEFT$(ln, 1) = "'" THEN _CONTINUE
+        ' a label, or a line number, before the statement
+        k = INSTR(ln, ":"): lbl = ""
+        IF k > 1 _ANDALSO INSTR(LEFT$(ln, k), " ") = 0 _ANDALSO INSTR(LEFT$(ln, k), CHR$(34)) = 0 THEN
+            lbl = UCASE$(LEFT$(ln, k - 1)): ln = _TRIM$(MID$(ln, k + 1))
+        ELSEIF VAL(ln) > 0 _ANDALSO INSTR(ln, " ") > 0 THEN
+            ln = _TRIM$(MID$(ln, INSTR(ln, " ") + 1))
+        END IF
+        u = UCASE$(LEFT$(ln, 5))
+        IF LEN(lbl) > 0 _ORELSE (LEN(ln) > 0 _ANDALSO u <> "DATA ") THEN
+            k = QBGX_bas_run%(body, runLbl, m, nMask): IF k THEN m = k
+            body = "": runLbl = ""
+            IF LEN(lbl) THEN runLbl = lbl
+        END IF
+        IF u = "DATA " THEN body = body + QBGX_bas_words$(MID$(ln, 6))
+    LOOP
+    k = QBGX_bas_run%(body, runLbl, m, nMask): IF k THEN m = k
+    IF QBGX_SPN THEN QBGX_bas_read% = m
+END FUNCTION
+
+''
+' One run of DATA words for QBGX_bas_read%. Returns the mode of its sprites, else 0.
+FUNCTION QBGX_bas_run% (body AS STRING, lbl AS STRING, m AS INTEGER, nMask AS INTEGER)
+    DIM i AS LONG, o AS STRING, n AS LONG
+    n = LEN(body) \ 2
+    IF n < 3 THEN EXIT FUNCTION
+    IF RIGHT$(lbl, 3) = "PAL" _ANDALSO (n = 48 _ORELSE n = 768) THEN
+        FOR i = 1 TO n: o = o + MID$(body, i * 2 - 1, 1): NEXT i
+        QBGX_BASPAL = QBG_palette$(o)
+        EXIT FUNCTION
+    END IF
+    IF RIGHT$(lbl, 3) = "MSK" _ORELSE RIGHT$(lbl, 4) = "MASK" THEN
+        QBGX_bas_run% = QBGX_add_sprites%(body, m, TRUE, nMask)
+    ELSE
+        QBGX_bas_run% = QBGX_add_sprites%(body, m, FALSE, nMask)
+    END IF
+END FUNCTION
+
+''
+' The numbers of a DATA statement as INTEGERs (2 bytes each; &H too). Text ends it.
+FUNCTION QBGX_bas_words$ (items AS STRING)
+    DIM p AS LONG, e AS LONG, t AS STRING, o AS STRING, s AS STRING, v AS LONG, c AS INTEGER
+    s = items + ","
+    p = 1
+    DO
+        e = INSTR(p, s, ","): IF e = 0 THEN EXIT DO
+        t = UCASE$(_TRIM$(MID$(s, p, e - p))): p = e + 1
+        IF LEN(t) = 0 THEN EXIT DO
+        c = ASC(t)
+        IF c <> 45 _ANDALSO c <> 38 _ANDALSO (c < 48 _ORELSE c > 57) THEN EXIT DO
+        v = VAL(t)
+        o = o + QBG_mk16$(v AND 65535)
+    LOOP
+    QBGX_bas_words$ = o
+END FUNCTION
+
+''
+' BSAVE picture fn as a 32-bit image (the Browser's thumbnails), -1 when it is none.
+FUNCTION QBGX_image& (fn AS STRING)
+    DIM img AS LONG, m AS _MEM, px AS STRING, i AS LONG, k AS INTEGER, c AS _UNSIGNED LONG
+    QBGX_image& = -1
+    IF QBGX_read%(fn) = 0 THEN EXIT FUNCTION
+    img = _NEWIMAGE(QBGX_PW, QBGX_PH, 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    px = SPACE$(QBGX_PW * QBGX_PH * 4)
+    FOR i = 0 TO QBGX_PW * QBGX_PH - 1
+        k = ASC(QBGX_IDX, i + 1)
+        c = _RGB32(0, 0, 0)
+        IF LEN(QBGX_ALPHA) THEN
+            IF ASC(QBGX_ALPHA, i + 1) = 0 THEN MID$(px, i * 4 + 1, 4) = MKL$(0): _CONTINUE
+        END IF
+        IF k * 3 + 3 <= LEN(QBGX_PAL) THEN c = _RGB32(ASC(QBGX_PAL, k * 3 + 1), ASC(QBGX_PAL, k * 3 + 2), ASC(QBGX_PAL, k * 3 + 3))
+        MID$(px, i * 4 + 1, 4) = MKL$(c)
+    NEXT i
+    m = _MEMIMAGE(img)
+    _MEMPUT m, m.OFFSET, px
+    _MEMFREE m
+    QBGX_image& = img
+END FUNCTION
+
+''
+' The &HB800 text page raw into ANS_CELLS (ANS_parse_raw%): 80 columns, or 40 when
+' its length is a 40-column page's; more than 50 rows is several pages - the first.
+' Attribute bit 7 is a bright background, as in a .BIN.
+FUNCTION QBGX_parse_text% (raw AS STRING)
+    DIM b AS STRING, cols AS INTEGER, rows AS INTEGER, c AS INTEGER, r AS INTEGER, p AS LONG, fg AS INTEGER, bg AS INTEGER
+    b = QBG_body$(raw)
+    cols = 80: IF LEN(b) = 2000 _ORELSE LEN(b) = 2048 THEN cols = 40
+    rows = LEN(b) \ (cols * 2)
+    IF rows > 50 THEN rows = 25
+    IF rows < 1 THEN rows = 1: b = b + STRING$(cols * 2 - LEN(b), 0)
+    ANS_bin_init_grid cols, rows
+    p = 1
+    FOR r = 0 TO rows - 1
+        FOR c = 0 TO cols - 1
+            ANS_attr_indices ASC(b, p + 1), TRUE, fg, bg
+            ANS_put_cell c, r, ASC(b, p), ANS_VGA_PAL(fg AND 15), ANS_VGA_PAL(bg AND 15)
+            p = p + 2
+        NEXT c
+    NEXT r
+    ANS_IMPORT_FONT8X8 = (rows > 25)
+    QBGX_parse_text% = TRUE
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Out
+' ---------------------------------------------------------------------------
+
+''
+' Option k of QBGX_OPTS ("" = not set).
+FUNCTION QBGX_opt$ (k AS STRING)
+    DIM p AS LONG, e AS LONG, s AS STRING
+    s = CHR$(0) + QBGX_OPTS
+    p = INSTR(UCASE$(s), CHR$(0) + UCASE$(k) + "=")
+    IF p = 0 THEN EXIT FUNCTION
+    p = p + LEN(k) + 2
+    e = INSTR(p, s, CHR$(0)): IF e = 0 THEN e = LEN(s) + 1
+    QBGX_opt$ = _TRIM$(MID$(s, p, e - p))
+END FUNCTION
+
+SUB QBGX_write (fn AS STRING, body AS STRING)
+    DIM ff AS INTEGER
+    ff = FREEFILE
+    OPEN fn FOR OUTPUT AS #ff: CLOSE #ff ' truncate
+    ff = FREEFILE
+    OPEN fn FOR BINARY AS #ff
+    PUT #ff, 1, body
+    CLOSE #ff
+END SUB
+
+''
+' Is the companion file f (a plane, the palette) somebody else's? An export asks
+' about the name picked only, so it may replace just what an export wrote: a BSAVE
+' file (palLen 0) or a palette of palLen bytes. TRUE sets QBGX_ERR.
+FUNCTION QBGX_in_the_way% (f AS STRING, palLen AS LONG)
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    IF palLen THEN
+        IF LEN(ANS_read_file$(f)) = palLen THEN EXIT FUNCTION
+    ELSE
+        IF QBGX_file_kind%(f) THEN EXIT FUNCTION
+    END IF
+    QBGX_ERR = RECENT_extract_filename$(f) + " is there already and is another kind of file: choose another name"
+    QBGX_in_the_way% = TRUE
+END FUNCTION
+
+''
+' The document as the BSAVE file(s) fn: its TEXTMODE layer as a text page, else the
+' flattened picture for SCREEN= (0: the mode of its size and palette). TRUE when
+' written; QBGX_ERR says why not, QBGX_INFO what went out.
+FUNCTION QBGX_export_bsave% (fn AS STRING)
+    DIM m AS INTEGER, s AS INTEGER, w AS LONG, h AS LONG, mw AS LONG, mh AS LONG, nc AS INTEGER, k AS INTEGER, fit AS INTEGER
+    DIM flat AS LONG, idx AS STRING, pal AS STRING, stem AS STRING, body AS STRING, names AS STRING, atOfs AS LONG, f AS STRING
+    QBGX_ERR = "": QBGX_INFO = ""
+    m = VAL(QBGX_opt$("SCREEN"))
+    stem = fn: k = _INSTRREV(fn, "."): IF k > _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1 THEN stem = LEFT$(fn, k - 1)
+    IF m = 0 THEN s = TM_save_slot%
+    IF s THEN
+        QBGX_export_bsave% = QBGX_export_page%(s, fn, stem)
+        EXIT FUNCTION
+    END IF
+    flat = LAYERS_flatten&
+    IF flat >= -1 THEN QBGX_ERR = "could not flatten the document": EXIT FUNCTION
+    w = _WIDTH(flat): h = _HEIGHT(flat)
+    IF m = 0 THEN m = QBG_mode_for%(w, h, PAL_COLOR_COUNT%)
+    IF m = 0 THEN m = QBG_mode_for%(w, h, 16) ' (a big palette: the colours the picture uses decide below)
+    fit = QBG_mode%(m, mw, mh, nc)
+    IF fit = 0 _ORELSE mw <> w _ORELSE mh <> h THEN
+        SAFE_FREEIMAGE flat
+        IF fit THEN
+            QBGX_ERR = "SCREEN" + STR$(m) + " is" + STR$(mw) + " x" + STR$(mh) + ", the picture" + STR$(w) + " x" + STR$(h)
+        ELSE
+            QBGX_ERR = "no SCREEN mode is" + STR$(w) + " x" + STR$(h) + " (320 x 200, 640 x 200, 640 x 350, 640 x 480)"
+        END IF
+        EXIT FUNCTION
+    END IF
+    idx = QBGX_index$(flat, m, nc, pal, atOfs)
+    SAFE_FREEIMAGE flat
+    IF LEN(idx) = 0 THEN EXIT FUNCTION
+    IF QBG_mode_planes%(m) = 4 THEN
+        FOR k = 0 TO 3
+            IF QBGX_in_the_way%(stem + "." + MID$("blugrnredint", k * 3 + 1, 3), 0) THEN EXIT FUNCTION
+        NEXT k
+    END IF
+    IF LEN(pal) THEN
+        IF QBGX_in_the_way%(stem + ".pal", LEN(pal)) THEN EXIT FUNCTION
+    END IF
+    QBGX_INFO = "SCREEN" + STR$(m)
+    IF QBG_mode_planes%(m) = 4 THEN
+        FOR k = 0 TO 3
+            f = stem + "." + MID$("blugrnredint", k * 3 + 1, 3)
+            QBGX_write f, QBG_file$(&HA000&, 0, QBG_to_screen$(idx, m, k))
+        NEXT k
+        names = stem + ".blu": QBGX_INFO = QBGX_INFO + ": .blu .grn .red .int"
+    ELSE
+        body = QBG_to_screen$(idx, m, 0)
+        QBGX_write fn, QBG_file$(_IIF(m = 1 _ORELSE m = 2, &HB800&, &HA000&), 0, body)
+        names = fn
+    END IF
+    IF LEN(pal) THEN
+        QBGX_write stem + ".pal", QBG_palette_raw$(pal)
+        QBGX_INFO = QBGX_INFO + " + .pal"
+    END IF
+    IF VAL(QBGX_opt$("LOADER")) THEN
+        IF QBGX_loader%(stem, names, m, LEN(pal) > 0) THEN QBGX_INFO = QBGX_INFO + " + -load.bas"
+    END IF
+    IF atOfs THEN QBGX_INFO = QBGX_INFO + "," + STR$(atOfs) + " pixels matched to the nearest color"
+    QBGX_export_bsave% = (_FILEEXISTS(names) <> 0)
+    IF _FILEEXISTS(names) = 0 THEN QBGX_ERR = "could not write " + names
+    _LOGINFO "QBGX_export_bsave: " + fn + " " + QBGX_INFO
+END FUNCTION
+
+''
+' What an array export takes, into QBGX_SP() / QBGX_SPM() as SCREEN m's colour numbers:
+' the selection's box; else each frame of an animation; else the canvas - of a canvas
+' as big as a SCREEN only the part with art in it (TRIM= says otherwise). From the
+' current layer, or FLAT=1 the whole picture. FALSE with QBGX_ERR.
+FUNCTION QBGX_get_take% (m AS INTEGER, pal AS STRING, atOfs AS LONG)
+    DIM L AS INTEGER, src AS LONG, img AS LONG, w AS LONG, h AS LONG, nc AS INTEGER, mw AS LONG, mh AS LONG, k AS INTEGER, oldS AS LONG, oldD AS LONG
+    DIM x AS LONG, y AS LONG, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, i AS LONG, n AS INTEGER, box AS INTEGER, c AS _UNSIGNED LONG
+    DIM msk AS STRING, idx AS STRING, mem AS _MEM, holes AS LONG, bg AS _UNSIGNED LONG, r AS LONG, t AS STRING, frames AS INTEGER
+    QBGX_SPN = 0
+    w = SCRN.canvasW&: h = SCRN.canvasH&
+    m = VAL(QBGX_opt$("SCREEN"))
+    IF m = 0 THEN m = QBG_mode_for%(w, h, PAL_COLOR_COUNT%): IF m = 0 THEN m = 13
+    k = QBG_mode%(m, mw, mh, nc)
+    IF k = 0 THEN QBGX_ERR = "there is no SCREEN" + STR$(m): EXIT FUNCTION
+    ' the pixels
+    L = CURRENT_LAYER%
+    IF VAL(QBGX_opt$("FLAT")) THEN
+        img = LAYERS_flatten&
+    ELSE
+        src = LAYERS(L).imgHandle&
+        IF src >= -1 THEN QBGX_ERR = "the current layer has no pixels (a group?)": EXIT FUNCTION
+        img = _NEWIMAGE(w, h, 32)
+        IF img < -1 THEN
+            _DONTBLEND img: _DONTBLEND src
+            _PUTIMAGE (-LAYERS(L).apronW%, -LAYERS(L).apronH%), src, img
+            _BLEND src
+        END IF
+    END IF
+    IF img >= -1 THEN QBGX_ERR = "could not read the picture": EXIT FUNCTION
+    ' the box
+    x1 = 0: y1 = 0: x2 = w - 1: y2 = h - 1
+    box = SELECTION_has_active% _ANDALSO MARQUEE.BOX.w > 0 _ANDALSO MARQUEE.BOX.h > 0
+    IF box THEN
+        x1 = _MAX(0, MARQUEE.BOX.x): y1 = _MAX(0, MARQUEE.BOX.y)
+        x2 = _MIN(w - 1, MARQUEE.BOX.x + MARQUEE.BOX.w - 1): y2 = _MIN(h - 1, MARQUEE.BOX.y + MARQUEE.BOX.h - 1)
+    ELSEIF ANIM.active _ANDALSO ANIM.count > 1 THEN
+        frames = TRUE
+    END IF
+    ' 1 byte a pixel: is there something? What is transparent turns colour 0's colour,
+    ' so the palette count is of what shows
+    msk = STRING$(w * h, 1): bg = PAL(0).value~& OR &HFF000000~&
+    mem = _MEMIMAGE(img)
+    FOR y = y1 TO y2
+        FOR x = x1 TO x2
+            i = y * w + x
+            c = _MEMGET(mem, mem.OFFSET + i * 4, _UNSIGNED LONG)
+            IF box THEN
+                IF SELECTION_cover%((x), (y)) < 128 THEN c = 0
+            END IF
+            IF _ALPHA32(c) < 128 THEN
+                _MEMPUT mem, mem.OFFSET + i * 4, bg
+                ASC(msk, i + 1) = 0: holes = holes + 1
+            END IF
+        NEXT x
+    NEXT y
+    _MEMFREE mem
+    t = QBGX_opt$("TRIM")
+    IF frames = FALSE _ANDALSO box = FALSE _ANDALSO holes > 0 _ANDALSO (VAL(t) <> 0 _ORELSE (LEN(t) = 0 _ANDALSO QBG_mode_for%(w, h, 2) > 0)) THEN
+        IF holes = w * h THEN SAFE_FREEIMAGE img: QBGX_ERR = "the layer is empty": EXIT FUNCTION
+        DO WHILE MID$(msk, y1 * w + 1, w) = STRING$(w, 0): y1 = y1 + 1: LOOP
+        DO WHILE MID$(msk, y2 * w + 1, w) = STRING$(w, 0): y2 = y2 - 1: LOOP
+        x1 = w: x2 = 0
+        FOR y = y1 TO y2
+            r = INSTR(y * w + 1, msk, CHR$(1)) - y * w - 1
+            IF r >= 0 _ANDALSO r < x1 THEN x1 = r
+            r = _INSTRREV((y + 1) * w, msk, CHR$(1)) - y * w - 1
+            IF r > x2 THEN x2 = r
+        NEXT y
+    END IF
+    IF x2 < x1 _ORELSE y2 < y1 THEN SAFE_FREEIMAGE img: QBGX_ERR = "the selection is off the canvas": EXIT FUNCTION
+    ' only the box counts for the colours
+    oldS = _SOURCE: oldD = _DEST
+    src = _NEWIMAGE(x2 - x1 + 1, y2 - y1 + 1, 32)
+    IF src < -1 THEN _DONTBLEND src: _DONTBLEND img: _PUTIMAGE (0, 0), img, src, (x1, y1)-(x2, y2)
+    SAFE_FREEIMAGE img
+    _SOURCE oldS: _DEST oldD
+    IF src >= -1 THEN QBGX_ERR = "could not read the picture": EXIT FUNCTION
+    idx = QBGX_index$(src, m, nc, pal, atOfs)
+    SAFE_FREEIMAGE src
+    IF LEN(idx) = 0 THEN EXIT FUNCTION
+    IF holes THEN
+        t = ""
+        FOR y = y1 TO y2: t = t + MID$(msk, y * w + x1 + 1, x2 - x1 + 1): NEXT y
+        msk = t
+        FOR i = 1 TO LEN(idx)
+            IF ASC(msk, i) = 0 THEN ASC(idx, i) = 0
+        NEXT i
+        IF INSTR(msk, CHR$(0)) = 0 THEN msk = ""
+    ELSE
+        msk = ""
+    END IF
+    ' cut into sprites
+    w = x2 - x1 + 1: n = 1
+    IF frames THEN n = _MIN(ANIM.count, QBGX_SP_MAX)
+    FOR k = 1 TO n
+        mw = w: mh = y2 - y1 + 1: x = 0: y = 0
+        IF frames THEN
+            IF ANIM_cell_rect%(k, x, y, mw, mh) = 0 THEN EXIT FOR
+        END IF
+        QBGX_SPN = k: QBGX_SPW(k) = mw: QBGX_SPH(k) = mh: QBGX_SP(k) = "": QBGX_SPM(k) = ""
+        FOR r = y TO y + mh - 1
+            QBGX_SP(k) = QBGX_SP(k) + MID$(idx, r * w + x + 1, mw)
+            IF LEN(msk) THEN QBGX_SPM(k) = QBGX_SPM(k) + MID$(msk, r * w + x + 1, mw)
+        NEXT r
+    NEXT k
+    IF QBGX_SPN = 0 THEN QBGX_ERR = "nothing to export": EXIT FUNCTION
+    QBGX_get_take% = TRUE
+END FUNCTION
+
+''
+' QBGX_SP() - or their masks: the mode's last colour (all bits set) where nothing is -
+' as the memory of one array for SCREEN m, each on a whole INTEGER.
+FUNCTION QBGX_get_body$ (m AS INTEGER, masks AS INTEGER)
+    DIM i AS INTEGER, o AS STRING, t AS STRING, j AS LONG, nc AS INTEGER, w AS LONG, h AS LONG, k AS INTEGER
+    k = QBG_mode%(m, w, h, nc)
+    IF k = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO QBGX_SPN
+        t = QBGX_SP(i)
+        IF masks THEN
+            t = STRING$(LEN(t), 0)
+            FOR j = 1 TO LEN(QBGX_SPM(i))
+                IF ASC(QBGX_SPM(i), j) = 0 THEN ASC(t, j) = nc - 1
+            NEXT j
+        END IF
+        t = QBG_get_encode$(t, QBGX_SPW(i), QBGX_SPH(i), m)
+        IF LEN(t) AND 1 THEN t = t + CHR$(0)
+        o = o + t
+    NEXT i
+    QBGX_get_body$ = o
+END FUNCTION
+
+''
+' The selection / frames / layer as GET arrays: fn.put is a BSAVE file (its masks in
+' NAMEm.put, a palette in NAME.pal, LOADER=1 a program that shows it); .bas a program
+' with them in DATA lines (DEMO=0: the DATA lines alone). TRUE when written.
+FUNCTION QBGX_export_get% (fn AS STRING)
+    DIM m AS INTEGER, pal AS STRING, atOfs AS LONG, body AS STRING, mbody AS STRING, stem AS STRING, k AS LONG, t AS STRING, ext AS STRING, i AS INTEGER, f AS STRING
+    QBGX_ERR = "": QBGX_INFO = ""
+    IF QBGX_get_take%(m, pal, atOfs) = 0 THEN EXIT FUNCTION
+    k = _INSTRREV(fn, "."): stem = fn: IF k > _MAX(_INSTRREV(fn, "/"), _INSTRREV(fn, "\")) + 1 THEN stem = LEFT$(fn, k - 1): ext = MID$(fn, k)
+    IF LCASE$(RIGHT$(stem, 4)) = ".put" THEN stem = LEFT$(stem, LEN(stem) - 4)
+    body = QBGX_get_body$(m, FALSE)
+    t = QBGX_opt$("MASK")
+    IF LEN(t) = 0 THEN
+        FOR i = 1 TO QBGX_SPN
+            IF LEN(QBGX_SPM(i)) THEN t = "1"
+        NEXT i
+    END IF
+    IF VAL(t) THEN mbody = QBGX_get_body$(m, TRUE)
+    IF LEN(body) = 0 THEN QBGX_ERR = "too big for a GET array": EXIT FUNCTION
+    IF LEN(body) > 65534 THEN QBGX_ERR = _TRIM$(STR$(LEN(body))) + " bytes of GET array, a segment holds 65,534: export fewer or smaller": EXIT FUNCTION
+    QBGX_INFO = _TRIM$(STR$(QBGX_SPN)) + _IIF(QBGX_SPN = 1, " picture", " pictures") + STR$(QBGX_SPW(1)) + " x" + STR$(QBGX_SPH(1)) + ", SCREEN" + STR$(m) + "," + STR$(LEN(body) \ 2) + " INTEGERs"
+    IF LCASE$(ext) = ".bas" THEN
+        QBGX_write fn, QBGX_get_program$(stem, m, pal, body, mbody, "")
+        QBGX_INFO = QBGX_INFO + _IIF(LEN(mbody) > 0, " + mask", "")
+    ELSE
+        f = stem + "m" + ext
+        IF LEN(mbody) THEN
+            IF QBGX_in_the_way%(f, 0) THEN EXIT FUNCTION
+        END IF
+        IF LEN(pal) THEN
+            IF QBGX_in_the_way%(stem + ".pal", LEN(pal)) THEN EXIT FUNCTION
+        END IF
+        QBGX_write fn, QBG_file$(&H6000&, 0, body)
+        IF LEN(mbody) THEN QBGX_write f, QBG_file$(&H6000&, 0, mbody): QBGX_INFO = QBGX_INFO + " + " + RECENT_extract_filename$(f)
+        IF LEN(pal) THEN QBGX_write stem + ".pal", QBG_palette_raw$(pal): QBGX_INFO = QBGX_INFO + " + .pal"
+        IF VAL(QBGX_opt$("LOADER")) THEN
+            t = stem + "-load.bas"
+            IF QBGX_ours%(t) THEN QBGX_write t, QBGX_get_program$(stem, m, pal, body, mbody, ext): QBGX_INFO = QBGX_INFO + " + -load.bas"
+        END IF
+    END IF
+    IF atOfs THEN QBGX_INFO = QBGX_INFO + "," + STR$(atOfs) + " pixels matched to the nearest color"
+    QBGX_export_get% = (_FILEEXISTS(fn) <> 0)
+    IF _FILEEXISTS(fn) = 0 THEN QBGX_ERR = "could not write " + fn
+    _LOGINFO "QBGX_export_get: " + fn + " " + QBGX_INFO
+END FUNCTION
+
+''
+' The BASIC that PUTs the arrays on SCREEN m: with them in DATA lines (ext ""), or
+' BLOADing NAME + ext. It runs in DOS QuickBASIC and in QB64-PE. DEMO=0 leaves the
+' DATA lines and a comment on how to read them.
+FUNCTION QBGX_get_program$ (stem AS STRING, m AS INTEGER, pal AS STRING, body AS STRING, mbody AS STRING, ext AS STRING)
+    DIM o AS STRING, lf AS STRING, q AS STRING, v AS STRING, nm AS STRING, i AS LONG, c AS INTEGER, n AS LONG, demo AS INTEGER
+    DIM w AS LONG, h AS LONG, nc AS INTEGER, k AS INTEGER, same AS INTEGER, z AS LONG, per AS LONG
+    lf = CHR$(13) + CHR$(10): q = CHR$(34)
+    nm = RECENT_extract_filename$(stem)
+    FOR i = 1 TO LEN(nm)
+        c = ASC(UCASE$(nm), i)
+        IF (c >= 65 _ANDALSO c <= 90) _ORELSE (LEN(v) > 0 _ANDALSO c >= 48 _ANDALSO c <= 57) THEN v = v + LCASE$(CHR$(c))
+    NEXT i
+    v = LEFT$(v, 20): IF LEN(v) = 0 THEN v = "art"
+    n = LEN(body) \ 2: demo = (QBGX_opt$("DEMO") <> "0") _ORELSE LEN(ext) > 0
+    k = QBG_mode%(m, w, h, nc): same = TRUE
+    FOR i = 2 TO QBGX_SPN
+        IF QBGX_SPW(i) <> QBGX_SPW(1) _ORELSE QBGX_SPH(i) <> QBGX_SPH(1) THEN same = FALSE
+    NEXT i
+    z = n \ QBGX_SPN
+    o = QBGX_BAS_HEAD + lf + "' " + nm + ":" + STR$(QBGX_SPN) + _IIF(QBGX_SPN = 1, " picture,", " pictures,") + STR$(QBGX_SPW(1)) + " x" + STR$(QBGX_SPH(1)) + ", for SCREEN" + STR$(m) + ", as PUT takes them" + lf
+    o = o + "' Picture f (0 up) starts at element f *" + STR$(z) + ": PUT (x, y), " + v + "Spr(f *" + STR$(z) + "), PSET" + lf
+    IF LEN(mbody) THEN o = o + "' With its mask, over a background: PUT ..., " + v + "Msk(f *" + STR$(z) + "), AND, then PUT ..., " + v + "Spr(f *" + STR$(z) + "), OR" + lf
+    IF k _ANDALSO demo THEN
+        o = o + "'$DYNAMIC" + lf + "DEFINT A-Z" + lf
+        o = o + "DIM " + v + "Spr(0 TO" + STR$(n - 1) + ")" + _IIF(LEN(mbody) > 0, ", " + v + "Msk(0 TO" + STR$(n - 1) + ")", "") + lf
+        o = o + "SCREEN" + STR$(m) + lf
+        IF m = 1 THEN o = o + "COLOR 0," + STR$(QBGX_CGA) + lf
+        IF LEN(ext) THEN
+            IF LEN(pal) THEN o = o + "OPEN " + q + nm + ".pal" + q + " FOR BINARY AS #1" + lf + "a$ = SPACE$(LOF(1)): GET #1, , a$: CLOSE #1" + lf + QBGX_pal_code$(m, nc, "ASC(MID$(a$, i * 3 + j, 1))")
+            o = o + "DEF SEG = VARSEG(" + v + "Spr(0)): BLOAD " + q + nm + ext + q + ", VARPTR(" + v + "Spr(0))" + lf
+            IF LEN(mbody) THEN o = o + "DEF SEG = VARSEG(" + v + "Msk(0)): BLOAD " + q + nm + "m" + ext + q + ", VARPTR(" + v + "Msk(0))" + lf
+            o = o + "DEF SEG" + lf
+        ELSE
+            IF LEN(pal) THEN o = o + "RESTORE " + v + "Pal" + lf + QBGX_pal_code$(m, nc, "")
+            o = o + "RESTORE " + v + "Dat" + lf + "FOR i = 0 TO" + STR$(n - 1) + ": READ " + v + "Spr(i): NEXT i" + lf
+            IF LEN(mbody) THEN o = o + "RESTORE " + v + "Mask" + lf + "FOR i = 0 TO" + STR$(n - 1) + ": READ " + v + "Msk(i): NEXT i" + lf
+        END IF
+        IF LEN(mbody) THEN o = o + "LINE (0, 0)-(" + _TRIM$(STR$(w - 1)) + "," + STR$(h - 1) + "), 1, BF ' something to show through" + lf
+        IF same THEN
+            per = _MAX(1, w \ (QBGX_SPW(1) + 1))
+            o = o + "FOR f = 0 TO" + STR$(_MIN(QBGX_SPN, per * _MAX(1, h \ (QBGX_SPH(1) + 1))) - 1) + lf
+            o = o + "    x = (f MOD" + STR$(per) + ") *" + STR$(QBGX_SPW(1) + 1) + ": y = (f \" + STR$(per) + ") *" + STR$(QBGX_SPH(1) + 1) + lf
+            IF LEN(mbody) THEN
+                o = o + "    PUT (x, y), " + v + "Msk(f *" + STR$(z) + "), AND" + lf + "    PUT (x, y), " + v + "Spr(f *" + STR$(z) + "), OR" + lf
+            ELSE
+                o = o + "    PUT (x, y), " + v + "Spr(f *" + STR$(z) + "), PSET" + lf
+            END IF
+            o = o + "NEXT f" + lf
+        END IF
+        o = o + "DO: LOOP WHILE INKEY$ = " + q + q + lf + "END" + lf
+    ELSE
+        o = o + "' RESTORE " + v + "Dat: FOR i = 0 TO" + STR$(n - 1) + ": READ " + v + "Spr(i): NEXT i  (INTEGERs, element 0 up)" + lf
+    END IF
+    IF LEN(ext) = 0 THEN
+        IF LEN(pal) THEN
+            o = o + lf + v + "Pal: ' red, green, blue of colors 0 to" + STR$(nc - 1) + ", as OUT &H3C9 takes them" + lf
+            o = o + QBGX_data_bytes$(QBG_palette_raw$(pal))
+        END IF
+        o = o + lf + v + "Dat:" + lf + QBGX_data_words$(body)
+        IF LEN(mbody) THEN o = o + lf + v + "Mask:" + lf + QBGX_data_words$(mbody)
+    END IF
+    QBGX_get_program$ = o
+END FUNCTION
+
+''
+' The palette as a DOS program loads it: fn.pal = 768 bytes, 6-bit red, green, blue of
+' 256 colours (as OUT &H3C9 takes them); fn.bas = a program with them in DATA lines
+' that sets and shows them (16 colours: SCREEN 12, more: SCREEN 13). TRUE when written.
+FUNCTION QBGX_export_palette% (fn AS STRING)
+    DIM pal AS STRING, i AS INTEGER, c AS _UNSIGNED LONG, m AS INTEGER, nc AS INTEGER, o AS STRING, lf AS STRING
+    QBGX_ERR = "": QBGX_INFO = ""
+    FOR i = 0 TO PAL_COLOR_COUNT% - 1
+        c = PAL(i).value~&: pal = pal + CHR$(_RED32(c)) + CHR$(_GREEN32(c)) + CHR$(_BLUE32(c))
+    NEXT i
+    IF PAL_COLOR_COUNT% > 256 THEN QBGX_ERR = "the palette has" + STR$(PAL_COLOR_COUNT%) + " colors, VGA 256": EXIT FUNCTION
+    IF LCASE$(RIGHT$(fn, 4)) = ".bas" THEN
+        lf = CHR$(13) + CHR$(10)
+        m = 12: nc = 16: IF PAL_COLOR_COUNT% > 16 THEN m = 13: nc = 256
+        pal = LEFT$(pal + STRING$(768, 0), nc * 3)
+        o = QBGX_BAS_HEAD + lf + "' A palette of" + STR$(PAL_COLOR_COUNT%) + " colors, for SCREEN" + STR$(m) + lf
+        o = o + "DEFINT A-Z" + lf + "SCREEN" + STR$(m) + lf + "RESTORE artPal" + lf + QBGX_pal_code$(m, nc, "")
+        IF nc = 16 THEN
+            o = o + "FOR i = 0 TO 15: LINE (i * 40, 0)-(i * 40 + 39, 479), i, BF: NEXT i" + lf
+        ELSE
+            o = o + "FOR i = 0 TO 255: LINE ((i MOD 16) * 20, (i \ 16) * 12)-((i MOD 16) * 20 + 19, (i \ 16) * 12 + 11), i, BF: NEXT i" + lf
+        END IF
+        o = o + "DO: LOOP WHILE INKEY$ = " + CHR$(34) + CHR$(34) + lf + "END" + lf
+        o = o + lf + "artPal: ' red, green, blue of colors 0 to" + STR$(nc - 1) + ", 0 to 63 each" + lf + QBGX_data_bytes$(QBG_palette_raw$(pal))
+        QBGX_write fn, o
+        QBGX_INFO = _TRIM$(STR$(PAL_COLOR_COUNT%)) + " colors as DATA, SCREEN" + STR$(m)
+    ELSE
+        QBGX_write fn, QBG_palette_raw$(LEFT$(pal + STRING$(768, 0), 768))
+        QBGX_INFO = _TRIM$(STR$(PAL_COLOR_COUNT%)) + " colors, 768 bytes of 6-bit red, green, blue"
+    END IF
+    QBGX_export_palette% = (_FILEEXISTS(fn) <> 0)
+    IF _FILEEXISTS(fn) = 0 THEN QBGX_ERR = "could not write " + fn
+END FUNCTION
+
+''
+' What a PAINT tile is made of, as an image the caller frees: the selection on the
+' current layer, else a canvas of 8 x 64 or less, else the drawer pattern in use (in
+' the FG / BG it paints with). -1 with QBGX_ERR when there is none.
+FUNCTION QBGX_tile_src& ()
+    DIM img AS LONG, src AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG, L AS INTEGER
+    QBGX_tile_src& = -1
+    IF SELECTION_has_active% _ANDALSO MARQUEE.BOX.w > 0 _ANDALSO MARQUEE.BOX.h > 0 THEN
+        x = MARQUEE.BOX.x: y = MARQUEE.BOX.y: w = MARQUEE.BOX.w: h = MARQUEE.BOX.h
+    ELSEIF SCRN.canvasW& <= 8 _ANDALSO SCRN.canvasH& <= 64 THEN
+        w = SCRN.canvasW&: h = SCRN.canvasH&
+    ELSE
+        L = DRAWER.patternSelected
+        IF L >= 1 _ANDALSO L <= DRAWER_SLOT_COUNT THEN
+            IF DRAWER_PATTERN_SLOTS(L) < -1 THEN
+                IF DRAWER_pattern_inks%(L) THEN img = DRAWER_pattern_inked_copy&(L) ELSE img = _COPYIMAGE(DRAWER_PATTERN_SLOTS(L), 32)
+                IF img < -1 THEN QBGX_tile_src& = img: EXIT FUNCTION
+            END IF
+        END IF
+        QBGX_ERR = "select the tile (up to 8 pixels wide), or pick a pattern in the drawer"
+        EXIT FUNCTION
+    END IF
+    L = CURRENT_LAYER%: src = LAYERS(L).imgHandle&
+    IF src >= -1 THEN QBGX_ERR = "the current layer has no pixels (a group?)": EXIT FUNCTION
+    img = _NEWIMAGE(w, h, 32)
+    IF img >= -1 THEN QBGX_ERR = "could not read the picture": EXIT FUNCTION
+    _DONTBLEND img: _DONTBLEND src
+    _PUTIMAGE (-x - LAYERS(L).apronW%, -y - LAYERS(L).apronH%), src, img
+    _BLEND src
+    QBGX_tile_src& = img
+END FUNCTION
+
+''
+' A PAINT tile string as program fn: the tile in DATA lines, and a box PAINTed with
+' it. SCREEN= the mode (else 9, or 1 / 2 on a canvas set up for one). TRUE when written.
+FUNCTION QBGX_export_tile% (fn AS STRING)
+    DIM img AS LONG, m AS INTEGER, w AS LONG, h AS LONG, mw AS LONG, mh AS LONG, nc AS INTEGER, k AS INTEGER, i AS INTEGER
+    DIM idx AS STRING, pal AS STRING, atOfs AS LONG, t AS STRING, o AS STRING, lf AS STRING, edge AS INTEGER, back AS INTEGER, seen(0 TO 255) AS INTEGER
+    QBGX_ERR = "": QBGX_INFO = ""
+    m = VAL(QBGX_opt$("SCREEN"))
+    IF m = 0 THEN m = 9
+    IF QBG_mode%(m, mw, mh, nc) = 0 THEN QBGX_ERR = "there is no SCREEN" + STR$(m): EXIT FUNCTION
+    img = QBGX_tile_src&
+    IF img >= -1 THEN EXIT FUNCTION
+    w = _WIDTH(img): h = _HEIGHT(img)
+    IF w <= QBG_tile_w%(m) THEN k = (QBG_tile_w%(m) MOD w = 0)
+    IF k = 0 _ORELSE h * QBG_mode_planes%(m) > 64 THEN
+        SAFE_FREEIMAGE img
+        QBGX_ERR = "a SCREEN" + STR$(m) + " tile is" + _IIF(QBG_tile_w%(m) = 1, " 1 pixel", STR$(QBG_tile_w%(m)) + " pixels") + " wide (or an even part of that) and up to" + STR$(64 \ QBG_mode_planes%(m)) + " high, this is" + STR$(w) + " x" + STR$(h)
+        EXIT FUNCTION
+    END IF
+    idx = QBGX_index$(img, m, nc, pal, atOfs)
+    SAFE_FREEIMAGE img
+    IF LEN(idx) = 0 THEN EXIT FUNCTION
+    t = QBG_tile$(idx, w, h, m)
+    ' a border and a background the tile has not (PAINT stops at the one, and in DOS QB
+    ' at rows that already look like the tile), when the mode has colours to spare
+    FOR i = 1 TO LEN(idx): seen(ASC(idx, i)) = TRUE: NEXT i
+    edge = nc - 1
+    FOR i = 0 TO nc - 1: IF seen(i) = 0 THEN edge = i
+    NEXT i
+    seen(edge) = TRUE
+    FOR i = nc - 1 TO 0 STEP -1: IF seen(i) = 0 THEN back = i
+    NEXT i
+    lf = CHR$(13) + CHR$(10)
+    o = QBGX_BAS_HEAD + lf + "' A PAINT tile," + STR$(w) + " x" + STR$(h) + ", for SCREEN" + STR$(m) + ": PAINT (x, y), tile$, border" + lf
+    o = o + "DEFINT A-Z" + lf + "SCREEN" + STR$(m) + lf
+    IF m = 1 THEN o = o + "COLOR 0," + STR$(QBGX_CGA) + lf
+    IF LEN(pal) THEN o = o + "RESTORE artPal" + lf + QBGX_pal_code$(m, nc, "")
+    o = o + "RESTORE artTile: tile$ = " + CHR$(34) + CHR$(34) + lf + "FOR i = 1 TO" + STR$(LEN(t)) + ": READ v: tile$ = tile$ + CHR$(v): NEXT i" + lf
+    IF back THEN o = o + "LINE (8, 8)-(" + _TRIM$(STR$(mw - 9)) + "," + STR$(mh - 9) + ")," + STR$(back) + ", BF" + lf
+    o = o + "LINE (8, 8)-(" + _TRIM$(STR$(mw - 9)) + "," + STR$(mh - 9) + ")," + STR$(edge) + ", B" + lf
+    o = o + "PAINT (" + _TRIM$(STR$(mw \ 2)) + "," + STR$(mh \ 2) + "), tile$," + STR$(edge) + lf
+    o = o + "DO: LOOP WHILE INKEY$ = " + CHR$(34) + CHR$(34) + lf + "END" + lf
+    o = o + lf + "artTile: ' " + _IIF(QBG_mode_planes%(m) = 4, "4 bytes a row: blue, green, red, intensity", "a byte a row") + lf + QBGX_data_bytes$(t)
+    IF LEN(pal) THEN o = o + lf + "artPal: ' red, green, blue of colors 0 to" + STR$(nc - 1) + ", 0 to 63 each" + lf + QBGX_data_bytes$(QBG_palette_raw$(pal))
+    QBGX_write fn, o
+    QBGX_INFO = "PAINT tile" + STR$(w) + " x" + STR$(h) + ", SCREEN" + STR$(m) + "," + STR$(LEN(t)) + " bytes"
+    QBGX_export_tile% = (_FILEEXISTS(fn) <> 0)
+    IF _FILEEXISTS(fn) = 0 THEN QBGX_ERR = "could not write " + fn
+END FUNCTION
+
+''
+' BASIC that sets SCREEN m's nc colours: from READ, or valueCode (of i and j).
+FUNCTION QBGX_pal_code$ (m AS INTEGER, nc AS INTEGER, valueCode AS STRING)
+    DIM o AS STRING, lf AS STRING
+    lf = CHR$(13) + CHR$(10)
+    o = "FOR i = 0 TO" + STR$(nc - 1) + lf
+    ' (the 16-colour modes show colour i through a DAC register of their own)
+    IF m = 7 _ORELSE m = 8 THEN
+        o = o + "    r = i: IF i > 7 THEN r = i + 8" + lf
+    ELSEIF m = 9 _ORELSE m = 12 THEN
+        o = o + "    r = i: IF i = 6 THEN r = 20" + lf + "    IF i > 7 THEN r = i + 48" + lf
+    ELSE
+        o = o + "    r = i" + lf
+    END IF
+    o = o + "    OUT &H3C8, r" + lf
+    IF LEN(valueCode) THEN
+        o = o + "    FOR j = 1 TO 3: OUT &H3C9, " + valueCode + ": NEXT j" + lf
+    ELSE
+        o = o + "    FOR j = 1 TO 3: READ v: OUT &H3C9, v: NEXT j" + lf
+    END IF
+    QBGX_pal_code$ = o + "NEXT i" + lf
+END FUNCTION
+
+FUNCTION QBGX_data_words$ (b AS STRING)
+    DIM i AS LONG, o AS STRING, ln AS STRING, v AS LONG
+    FOR i = 1 TO LEN(b) - 1 STEP 2
+        v = QBG_u16&(b, i): IF v > 32767 THEN v = v - 65536
+        ln = ln + _IIF(LEN(ln) > 0, ",", "") + _TRIM$(STR$(v))
+        IF LEN(ln) > 66 THEN o = o + "DATA " + ln + CHR$(13) + CHR$(10): ln = ""
+    NEXT i
+    IF LEN(ln) THEN o = o + "DATA " + ln + CHR$(13) + CHR$(10)
+    QBGX_data_words$ = o
+END FUNCTION
+
+FUNCTION QBGX_data_bytes$ (b AS STRING)
+    DIM i AS LONG, o AS STRING, ln AS STRING
+    FOR i = 1 TO LEN(b)
+        ln = ln + _IIF(LEN(ln) > 0, ",", "") + _TRIM$(STR$(ASC(b, i)))
+        IF i MOD 24 = 0 _ORELSE i = LEN(b) THEN o = o + "DATA " + ln + CHR$(13) + CHR$(10): ln = ""
+    NEXT i
+    QBGX_data_bytes$ = o
+END FUNCTION
+
+''
+' May program f be written: it is new, or one an export wrote before?
+FUNCTION QBGX_ours% (f AS STRING)
+    DIM old AS STRING
+    IF _FILEEXISTS(f) THEN
+        old = ANS_read_file$(f)
+        IF LEFT$(old, LEN(QBGX_BAS_HEAD)) <> QBGX_BAS_HEAD THEN _LOGWARN "QB export: kept your " + f: EXIT FUNCTION
+    END IF
+    QBGX_ours% = TRUE
+END FUNCTION
+
+''
+' TEXTMODE slot s as a text page: 80 or 40 columns, up to 50 rows (fewer than 25
+' are filled up with blank ones, as the screen has them).
+FUNCTION QBGX_export_page% (s AS INTEGER, fn AS STRING, stem AS STRING)
+    IF TM(s).kind = TM_KIND_PETSCII THEN QBGX_ERR = "a PETSCII layer has no PC text page": EXIT FUNCTION
+    IF (TM(s).cols <> 80 _ANDALSO TM(s).cols <> 40) _ORELSE TM(s).rows > 50 THEN
+        QBGX_ERR = "a text page is 80 or 40 columns by up to 50 rows, the TEXTMODE layer" + STR$(TM(s).cols) + " x" + STR$(TM(s).rows)
+        EXIT FUNCTION
+    END IF
+    IF TM_export_file%(s, fn) = 0 THEN QBGX_ERR = "could not write the TEXTMODE layer": EXIT FUNCTION
+    QBGX_INFO = "SCREEN 0 text page," + STR$(TM(s).cols) + " x" + STR$(_MAX(TM(s).rows, 25))
+    IF VAL(QBGX_opt$("LOADER")) THEN
+        IF QBGX_loader%(stem, fn, _IIF(TM(s).rows > 43, 50, _IIF(TM(s).rows > 25, 43, 0)) + _IIF(TM(s).cols = 40, 1000, 0), FALSE) THEN QBGX_INFO = QBGX_INFO + " + -load.bas"
+    END IF
+    QBGX_export_page% = TRUE
+END FUNCTION
+
+''
+' TEXTMODE slot s's cells as the &HB800 bytes of a page (TM_export_slot%'s .bsv).
+FUNCTION QBGX_page_stream$ (s AS INTEGER)
+    DIM b AS STRING, n AS LONG
+    b = TM_bin_stream$(s)
+    n = CLNG(TM(s).cols) * 2 * 25
+    DO WHILE LEN(b) < n: b = b + CHR$(32) + CHR$(7): LOOP
+    QBGX_page_stream$ = QBG_file$(&HB800&, 0, b)
+END FUNCTION
+
+''
+' flat's pixels as SCREEN m's colour numbers. pal comes back as the palette to set
+' ("" = the mode's own colours), off as the pixels that had no exact colour. ""
+' with QBGX_ERR when the picture has more colours than the mode.
+'   SCREEN 13 and the 16-colour modes keep the document's palette order;
+'   SCREEN 1 / 2 / 11 have fixed colours: each pixel goes to the nearest.
+FUNCTION QBGX_index$ (flat AS LONG, m AS INTEGER, nc AS INTEGER, pal AS STRING, atOfs AS LONG)
+    DIM idx AS STRING, i AS LONG, k AS INTEGER, n AS INTEGER, top AS INTEGER, hw AS STRING, c AS _UNSIGNED LONG, fit AS DOUBLE
+    DIM map(0 TO 255) AS INTEGER, cnt(0 TO 255) AS LONG
+    pal = "": atOfs = 0
+    idx = IDX_index_image$(flat, -1)
+    atOfs = IDX_QUANTIZED&
+    FOR k = 0 TO 255
+        cnt(k) = IDX_USED(k): map(k) = k
+        IF cnt(k) THEN n = n + 1: top = k
+    NEXT k
+    hw = QBGX_mode_palette$(m)
+    IF nc <= 4 THEN
+        IF n > nc THEN
+            QBGX_ERR = "the picture has" + STR$(n) + " colors, SCREEN" + STR$(m) + " shows" + STR$(nc)
+            EXIT FUNCTION
+        END IF
+        IF m = 1 THEN ' (the CGA set the picture is nearest to: COLOR 0, 1 or COLOR 0, 0)
+            fit = -1
+            FOR k = 0 TO 3
+                n = QBGX_map_fixed&(map(), cnt(), QBGX_cga_palette$(k), nc)
+                IF fit < 0 _ORELSE QBGX_FIT < fit THEN fit = QBGX_FIT: top = k
+            NEXT k
+            QBGX_CGA = top AND 1
+            hw = QBGX_cga_palette$(top)
+        END IF
+        atOfs = atOfs + QBGX_map_fixed&(map(), cnt(), hw, nc)
+    ELSE
+        IF top >= nc THEN ' colours past the mode's: those used move down, if they fit
+            IF n > nc THEN
+                QBGX_ERR = "the picture has" + STR$(n) + " colors, SCREEN" + STR$(m) + " shows" + STR$(nc)
+                EXIT FUNCTION
+            END IF
+            n = 0
+            FOR k = 0 TO 255
+                IF cnt(k) THEN
+                    map(k) = n: n = n + 1
+                    c = PAL(k).value~&: pal = pal + CHR$(_RED32(c)) + CHR$(_GREEN32(c)) + CHR$(_BLUE32(c))
+                END IF
+            NEXT k
+        ELSE
+            FOR k = 0 TO _MIN(nc, PAL_COLOR_COUNT%) - 1
+                c = PAL(k).value~&: pal = pal + CHR$(_RED32(c)) + CHR$(_GREEN32(c)) + CHR$(_BLUE32(c))
+            NEXT k
+        END IF
+        pal = pal + MID$(hw, LEN(pal) + 1) ' (colours the document has not: the mode's)
+        IF QBG_palette_raw$(pal) = QBG_palette_raw$(hw) THEN pal = "" ' (alike on the hardware's 6 bits)
+    END IF
+    FOR i = 1 TO LEN(idx)
+        k = ASC(idx, i)
+        IF map(k) <> k THEN ASC(idx, i) = map(k)
+    NEXT i
+    QBGX_index$ = idx
+END FUNCTION
+
+''
+' map(): each used palette entry to the nearest of the mode's nc fixed colours (hw)
+' that no other entry has taken, best matches first, so a picture of nc colours
+' keeps them apart. Returns the pixels whose colour changed; QBGX_FIT = by how much.
+FUNCTION QBGX_map_fixed& (map() AS INTEGER, cnt() AS LONG, hw AS STRING, nc AS INTEGER)
+    DIM k AS INTEGER, j AS INTEGER, bestK AS INTEGER, bestJ AS INTEGER, best AS LONG, d AS LONG, c AS _UNSIGNED LONG, n AS LONG
+    DIM done(0 TO 255) AS INTEGER, taken(0 TO 255) AS INTEGER
+    QBGX_FIT = 0
+    DO
+        best = -1
+        FOR k = 0 TO 255
+            IF cnt(k) > 0 _ANDALSO done(k) = 0 THEN
+                c = PAL(k).value~&
+                FOR j = 0 TO nc - 1
+                    IF taken(j) = 0 THEN
+                        d = (_RED32(c) - ASC(hw, j * 3 + 1)) ^ 2 + (_GREEN32(c) - ASC(hw, j * 3 + 2)) ^ 2 + (_BLUE32(c) - ASC(hw, j * 3 + 3)) ^ 2
+                        IF best < 0 _ORELSE d < best THEN best = d: bestK = k: bestJ = j
+                    END IF
+                NEXT j
+            END IF
+        NEXT k
+        IF best < 0 THEN EXIT DO
+        map(bestK) = bestJ: done(bestK) = TRUE: taken(bestJ) = TRUE
+        IF best > 0 THEN n = n + cnt(bestK): QBGX_FIT = QBGX_FIT + CDBL(best) * cnt(bestK)
+    LOOP
+    QBGX_map_fixed& = n
+END FUNCTION
+
+''
+' stem-load.bas: the BASIC that shows the file(s). SCREEN 13 and 0 run in QB64-PE and
+' in DOS QB alike; CGA and the plane files are for the real thing. m = the SCREEN
+' mode, or for a page 0 / 43 / 50 rows (+ 1000: 40 columns). An existing file is
+' replaced only when it is one of these. TRUE when written.
+FUNCTION QBGX_loader% (stem AS STRING, nm AS STRING, m AS INTEGER, hasPal AS INTEGER)
+    DIM o AS STRING, q AS STRING, lf AS STRING, f AS STRING, b AS STRING, page AS INTEGER, w AS LONG, h AS LONG, nc AS INTEGER
+    q = CHR$(34): lf = CHR$(13) + CHR$(10)
+    f = stem + "-load.bas"
+    IF QBGX_ours%(f) = 0 THEN EXIT FUNCTION
+    b = RECENT_extract_filename$(stem)
+    page = (m = 0 _ORELSE m = 43 _ORELSE m = 50 _ORELSE m >= 1000)
+    o = QBGX_BAS_HEAD + lf
+    IF page THEN
+        o = o + "SCREEN 0: WIDTH " + _IIF(m >= 1000, "40", "80") + _IIF(m MOD 1000 > 0, "," + STR$(m MOD 1000), "") + lf
+        o = o + "DEF SEG = &HB800" + lf + "BLOAD " + q + RECENT_extract_filename$(nm) + q + ", 0" + lf
+    ELSE
+        IF m <> 13 THEN o = o + "' (DOS QBasic / QuickBASIC only: QB64 has no video memory for this mode)" + lf
+        o = o + "SCREEN" + STR$(m) + lf
+        IF m = 1 THEN o = o + "COLOR 0," + STR$(QBGX_CGA) + lf
+        IF hasPal THEN
+            o = o + "OPEN " + q + b + ".pal" + q + " FOR BINARY AS #1" + lf + "a$ = SPACE$(LOF(1)): GET #1, , a$: CLOSE #1" + lf
+            IF QBG_mode%(m, w, h, nc) THEN o = o + QBGX_pal_code$(m, nc, "ASC(MID$(a$, i * 3 + j, 1))")
+        END IF
+        IF QBG_mode_planes%(m) = 4 THEN
+            o = o + "DEF SEG = &HA000" + lf
+            o = o + "OUT &H3C4, 2: OUT &H3C5, 1: BLOAD " + q + b + ".blu" + q + ", 0" + lf
+            o = o + "OUT &H3C4, 2: OUT &H3C5, 2: BLOAD " + q + b + ".grn" + q + ", 0" + lf
+            o = o + "OUT &H3C4, 2: OUT &H3C5, 4: BLOAD " + q + b + ".red" + q + ", 0" + lf
+            o = o + "OUT &H3C4, 2: OUT &H3C5, 8: BLOAD " + q + b + ".int" + q + ", 0" + lf
+            o = o + "OUT &H3C4, 2: OUT &H3C5, 15" + lf
+        ELSE
+            o = o + "DEF SEG = " + _IIF(m = 1 _ORELSE m = 2, "&HB800", "&HA000") + lf + "BLOAD " + q + RECENT_extract_filename$(nm) + q + ", 0" + lf
+        END IF
+    END IF
+    o = o + "DEF SEG" + lf + "DO: LOOP WHILE INKEY$ = " + q + q + lf
+    QBGX_write f, o
+    QBGX_loader% = TRUE
+END FUNCTION
+
+''
+' Say how an export went.
+SUB QBGX_done (f AS STRING, ok AS INTEGER, title AS STRING)
+    IF ok THEN
+        STATUS_flash "Exported " + RECENT_extract_filename$(f) + ": " + QBGX_INFO
+        SOUND_play SND_NEW_FILE
+    ELSE
+        POINTER_hide_for_dialog
+        DRAW_alert title, "Not exported: " + QBGX_ERR + "."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+    END IF
+END SUB
+
+''
+' File > QUICKBASIC (3200-3219).
+SUB QBGX_action (actionId AS INTEGER)
+    DIM f AS STRING
+    SELECT CASE actionId
+        CASE QBGX_ACT_BSAVE
+            f = CYCX_save_dialog$("Export QuickBASIC Screen (BSAVE)", "QuickBASIC BSAVE (*.bsv)|*.bsv", ".bsv")
+            IF f = "" THEN EXIT SUB
+            QBGX_OPTS = "LOADER=1" + CHR$(0)
+            QBGX_done f, QBGX_export_bsave%(f), "EXPORT QUICKBASIC SCREEN"
+        CASE QBGX_ACT_GET
+            f = CYCX_save_dialog$("Export GET / PUT Array (BSAVE)", "QuickBASIC GET / PUT array (*.put)|*.put", ".put")
+            IF f = "" THEN EXIT SUB
+            QBGX_OPTS = "LOADER=1" + CHR$(0)
+            QBGX_done f, QBGX_export_get%(f), "EXPORT GET / PUT ARRAY"
+        CASE QBGX_ACT_DATA
+            f = CYCX_save_dialog$("Export GET / PUT Array as a Program", "QuickBASIC program (*.bas)|*.bas", ".bas")
+            IF f = "" THEN EXIT SUB
+            QBGX_OPTS = ""
+            QBGX_done f, QBGX_export_get%(f), "EXPORT GET / PUT ARRAY"
+        CASE QBGX_ACT_PAL
+            f = CYCX_save_dialog$("Export Palette for QuickBASIC", "VGA palette, 768 bytes (*.pal)|*.pal|QuickBASIC program, DATA (*.bas)|*.bas", ".pal")
+            IF f = "" THEN EXIT SUB
+            QBGX_done f, QBGX_export_palette%(f), "EXPORT PALETTE"
+        CASE QBGX_ACT_TILE
+            f = CYCX_save_dialog$("Export PAINT Tile", "QuickBASIC program (*.bas)|*.bas", ".bas")
+            IF f = "" THEN EXIT SUB
+            QBGX_OPTS = ""
+            QBGX_done f, QBGX_export_tile%(f), "EXPORT PAINT TILE"
+    END SELECT
+END SUB

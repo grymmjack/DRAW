@@ -92,6 +92,7 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 | Photoshop (`.psd`) | File → Open Photoshop |
 | DeluxePaint (`.lbm` / `.iff`, ILBM or PBM) with cycle ranges | `Ctrl+O`, or File → Color Cycling → Open DeluxePaint / GrafX2 File |
 | GrafX2 GIF with cycle ranges | `Ctrl+O` (the ranges come along automatically) |
+| QuickBASIC BSAVE files (`.bsv`, `.put`, or any name), and `.bas` files with GET / PUT arrays in `DATA` | `Ctrl+O` (see *QuickBASIC formats* below) |
 | Import Image (oversized, interactive placement) | File → Import Image (on a TEXTMODE layer: a stamp of cells — see *TEXTMODE art* in chapter 7) |
 | Drag a file onto the window | See *Drag and drop* below |
 | Command-line argument | `DRAW path/to/file.draw` |
@@ -308,6 +309,63 @@ DRAW --action "Thumbnail" --batch-in shots --batch-format draw             # ...
 `.gif` and `.bas` mean the frames only with `--export-anim` (with `--export` they are the color cycling formats); `.apng`, `.json` and `.sheet.bas` work with either flag, and `--export walk.png` writes the picture flattened. Each export prints one line - `wrote PATH (summary)` or `FAILED PATH: why` - and the exit status is 1 when any of them failed. `--export-recording` writes the document's canvas recording (History chapter) - `.apng`, `.gif` or a `.png` sequence; `--recording-fps` (default 10) and `--recording-scale` (1, 2, 4 or 8) go with it. `--tag NAME` limits the animated exports to that tag's frames (the sprite sheet still has every frame and lists the tags); a name the document doesn't have fails the run before anything is written. `--sequence` opens the file named with all its numbered siblings (`run_0001.png`, `run_0002.png` ... or `run1.png` ... `run10.png`) as frames, in number order; a file the same as the one before it becomes a held frame (ANIM → Set Up → Import PNG Sequence... does the same from the menu). A document with a soundtrack (ANIM → Soundtrack...) exports its BAS players with the sound copied beside them as `walk-sound.ogg` (named after the `.bas`), and the program plays it in step with the frames; keep the two together. `--action SET/NAME` (or just the action's name) plays an action from the Actions palette (History chapter) on the document before the exports; an action DRAW doesn't have fails the run and lists the ones it does. With `--batch-in DIR` it plays the action on every image in `DIR` instead (PNG, JPG, BMP, GIF, TGA, QOI, HDR, PCX, `.draw`; other files are skipped), saving each under the same name in `--batch-out` (default `DIR/batch-out`) as `--batch-format` (`png` by default, or `draw`, `gif`, `lbm` ... as `--export` takes them). A stop in the action does not wait in a batch. The batch runs in DRAW's own window for a moment, so on a server run it under Xvfb.
 
 <div class="page-break"></div>
+
+## QuickBASIC Formats — Art for DOS BASIC Programs
+
+> 🎯 **Goal:** Move pictures, sprites, palettes and fill patterns between DRAW and QBasic / QuickBASIC / QB64 programs.
+
+**File → QuickBASIC** writes them:
+
+| Command | Writes | Use it for |
+| --- | --- | --- |
+| **Export Screen (BSAVE)…** | `.bsv`, a screen's memory as `BSAVE` writes it, and `NAME-load.bas` that shows it | Title screens and backgrounds |
+| **Export GET / PUT Array (BSAVE)…** | `.put`, sprites as `GET` stores them, and a loader | Sprites a program `BLOAD`s |
+| **Export GET / PUT Array as a Program (DATA)…** | One `.bas` with the sprites in `DATA` lines and the `PUT`s that draw them | Pasting into your own program |
+| **Export Palette (.PAL / DATA)…** | 768 bytes of 6-bit red, green, blue, or a `.bas` | Setting the VGA palette with `OUT` |
+| **Export PAINT Tile…** | A `.bas` that fills a box with the tile | Pattern fills |
+
+### Which SCREEN mode
+
+- **Screens** use the canvas size and the number of colors: 320×200 is `SCREEN 13` (or 1 / 7 with 4 / 16 colors), 640×200 is `SCREEN 2` or 8, 640×350 is 9, 640×480 is 11 or 12. Any other size is refused, and DRAW says which sizes work. File → New → QB sets a canvas up for a mode.
+- A **TEXTMODE layer** of 80 or 40 columns becomes a text page (`SCREEN 0`).
+- `SCREEN 7`, `8`, `9` and `12` are stored as four color planes, so you get four files: `.blu`, `.grn`, `.red`, `.int`. Open any one of them to get the whole picture back.
+- `SCREEN 1` has fixed colors. DRAW picks the palette your picture is closest to: cyan / magenta / white, or green / red / yellow.
+- **Sprites** use `SCREEN 13` unless the canvas is set up for another mode.
+
+### Which pixels become the sprite
+
+1. A selection, if there is one.
+2. Otherwise every frame, if the picture is an animation: one array holds them all, and the comments in the program say where each one starts.
+3. Otherwise the current layer. On a screen-sized canvas, only the part with art in it.
+
+**Transparent pixels** make a second array, the mask (`NAMEm.put`, or a second block of `DATA`). Draw the mask with `AND`, then the sprite with `OR`, and the background shows through. One array holds up to 64 KB.
+
+### Opening them
+
+DRAW recognizes a BSAVE file by its contents, so any name works.
+
+- A file with several sprites of one size opens as animation frames; sprites of different sizes (a font) are laid out in rows.
+- Masks become transparency, whether they are in a `NAMEm` file or stored in turn with the sprites.
+- The palette comes from a `.pal` (or PIXELplus 256 `.apf`) file with the same name beside the picture. Without one, you get the mode's standard colors.
+- A sprite file does not say which `SCREEN` it is for. DRAW works it out from the sizes; narrow `SCREEN 1` sprites can be taken for `SCREEN 13` ones. `--export-set READ=1` on the command line settles it.
+- The Swatches panel opens these `.pal` files too.
+
+### From the command line
+
+```bash
+DRAW title.png --export title.bsv --export-set LOADER=1    # the screen + title-load.bas
+DRAW hero.draw --export hero.put                           # sprites (+ herom.put, hero.pal)
+DRAW hero.draw --export hero.put.bas --export-set SCREEN=9 # a program with DATA lines
+DRAW art.png --export art.pal --export art.pal.bas         # the palette
+DRAW brick.png --export brick.tile.bas                     # a PAINT tile
+DRAW OLDGAME.PUT --export oldgame.png                      # and back
+```
+
+`--export-set` also takes `MASK=0` or `1`, `TRIM=0` or `1`, `FLAT=1` (all layers, not just the current one) and `DEMO=0` (the `DATA` lines without the program).
+
+> **Note:** The programs run in QB64-PE. The loaders for the plane files and for `SCREEN 1`, `2` and `11` need a real DOS QBasic or QuickBASIC: QB64 has no video memory for those modes. DOS also wants file names of eight letters or fewer.
+
+---
 
 ## ANSI Art — Import & Export
 

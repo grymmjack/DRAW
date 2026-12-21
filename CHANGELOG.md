@@ -4,6 +4,12 @@ What changed in each DRAW release, newest first. A walkthrough of a major releas
 screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html) ·
 [1.0.0](docs/VERSION-1.0.0.html). Downloads: [Releases](https://github.com/grymmjack/DRAW/releases).
 
+## Unreleased
+
+- **QuickBASIC formats** (File > QUICKBASIC, and `--export`): pictures as `BSAVE` files for SCREEN 1, 2, 7, 8, 9, 11, 12 and 13, TEXTMODE layers as text pages, sprites and animation frames as `GET` / `PUT` arrays with AND masks (a BSAVE file, or a program with `DATA` lines), palettes as `.PAL` or `DATA`, and PAINT tile strings. Opens the same files, PIXELplus 256's included.
+- Swatches open DOS `.pal` files (768 bytes, or 1,024 for `PALETTE USING`).
+- Fixed: command-line exports faded the splash screen in and out; they skip it now, as meant.
+
 ## 3.0.0
 
 Text art: TEXTMODE layers for ANSI, ASCII and PETSCII in the Text tool, a TEXTMODE panel with block bins, ANSIMATION export / import with RECORD TAKE, and a converter that turns any picture into text art. Plus a NEW IMAGE dialog, Export Layers, and dialogs that fit the window. A walkthrough with screenshots, and everything new since 2.0.0: [docs/VERSION-3.0.0.html](docs/VERSION-3.0.0.html).

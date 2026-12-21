@@ -21,6 +21,7 @@ SUB BATCH_parse_args ()
             CASE "--export-ansim": BATCH_EXPORT_ANSIM_PATH = BATCH_EXPORT_ANSIM_PATH + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
             CASE "--export-take" : BATCH_EXPORT_TAKE_PATH = BATCH_EXPORT_TAKE_PATH + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
             CASE "--cycle"       : BATCH_CYCLE_SPECS$      = BATCH_CYCLE_SPECS$ + _TRIM$(COMMAND$(i% + 1)) + CHR$(0)
+            CASE "--export-set"  : QBGX_OPTS = QBGX_OPTS + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
             CASE "--tag"         : BATCH_TAG$              = BATCH_unquote$(COMMAND$(i% + 1))
             CASE "--export-recording": BATCH_EXPORT_REC_PATH = BATCH_EXPORT_REC_PATH + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
             CASE "--recording-fps"   : BATCH_REC_FPS = VAL(COMMAND$(i% + 1))
@@ -98,6 +99,11 @@ END SUB
 '
 FUNCTION BATCH_run% ()
     DIM specs AS STRING, p AS LONG, ok AS INTEGER, k AS INTEGER, lst AS STRING
+    IF LEN(QBGX_OPEN_FAILED) THEN ' (a BSAVE file or a .bas that did not open: not a blank picture out)
+        BATCH_say FALSE, "open", QBGX_OPEN_FAILED
+        BATCH_run% = 1
+        EXIT FUNCTION
+    END IF
     BATCH_adopt_picture_palette ' before --cycle: its ranges are indices into this palette
     specs$ = BATCH_CYCLE_SPECS$
     DO WHILE LEN(specs$) > 0
@@ -282,7 +288,9 @@ SUB BATCH_adopt_picture_palette ()
         p& = INSTR(lst$, CHR$(0))
         IF p& = 0 THEN p& = LEN(lst$) + 1
         e$ = LCASE$(SAVE_extension$(LEFT$(lst$, p& - 1)))
-        IF e$ = "gif" _ORELSE e$ = "lbm" _ORELSE e$ = "iff" _ORELSE e$ = "ilbm" _ORELSE e$ = "bbm" THEN want% = TRUE
+        IF e$ = "gif" _ORELSE e$ = "lbm" _ORELSE e$ = "iff" _ORELSE e$ = "ilbm" _ORELSE e$ = "bbm" _ORELSE e$ = "bsv" _ORELSE e$ = "put" _ORELSE e$ = "pal" THEN want% = TRUE
+        e$ = "." + SAVE_extension$(SAVE_base_name$(LEFT$(lst$, p& - 1))) + "." + e$ ' (.put.bas .pal.bas .tile.bas)
+        IF LCASE$(e$) = ".put.bas" _ORELSE LCASE$(e$) = ".pal.bas" _ORELSE LCASE$(e$) = ".tile.bas" THEN want% = TRUE
         lst$ = MID$(lst$, p& + 1)
     LOOP
     IF want% = 0 THEN EXIT SUB
@@ -332,6 +340,9 @@ FUNCTION BATCH_export% (path AS STRING, anim AS INTEGER)
     d% = _INSTRREV(path$, ".")
     IF d% > 0 THEN ext$ = LCASE$(MID$(path$, d% + 1))
     sheetBas% = (LCASE$(RIGHT$(path$, 10)) = ".sheet.bas")
+    IF LCASE$(RIGHT$(path$, 8)) = ".put.bas" THEN ext$ = "put.bas"
+    IF LCASE$(RIGHT$(path$, 8)) = ".pal.bas" THEN ext$ = "pal.bas"
+    IF LCASE$(RIGHT$(path$, 9)) = ".tile.bas" THEN ext$ = "tile.bas"
     CYCX_LAST_ERROR$ = "": ANIM_EXPORT_INFO = ""
     IF (anim% _ANDALSO (ext$ = "png" _ORELSE ext$ = "json" _ORELSE ext$ = "apng")) _ORELSE ext$ = "json" _ORELSE ext$ = "apng" _ORELSE sheetBas% THEN
         ' the frames: out.png = PNG sequence out_0001.png ..., out.json = sprite sheet out.png + .json + .bi,
@@ -377,11 +388,24 @@ FUNCTION BATCH_export% (path AS STRING, anim AS INTEGER)
             ELSEIF TM_export_slot%(tmSlot%, path$) = 0 THEN
                 why$ = "could not write the TEXTMODE layer"
             END IF
+        CASE "put", "put.bas" ' GET / PUT arrays: a BSAVE file, or a program with them in DATA lines
+            IF NOT QBGX_export_get%(path$) THEN why$ = QBGX_ERR ELSE ANIM_EXPORT_INFO = QBGX_INFO
+        CASE "pal", "pal.bas" ' the palette as DOS programs load it (768 bytes), or in DATA lines
+            IF NOT QBGX_export_palette%(path$) THEN why$ = QBGX_ERR ELSE ANIM_EXPORT_INFO = QBGX_INFO
+        CASE "tile.bas" ' a PAINT tile string in a program
+            IF NOT QBGX_export_tile%(path$) THEN why$ = QBGX_ERR ELSE ANIM_EXPORT_INFO = QBGX_INFO
+        CASE "bsv" ' QuickBASIC: a SCREEN as BSAVE writes it (TOOLS/QB-GFX-IO; --export-set SCREEN=13 LOADER=1)
+            IF QBGX_export_bsave%(path$) THEN
+                BATCH_say TRUE, path$, QBGX_INFO
+                BATCH_export% = TRUE
+                EXIT FUNCTION ' (SCREEN 7 / 8 / 9 / 12 are four files of their own names)
+            END IF
+            why$ = QBGX_ERR
         CASE "lbm", "iff", "ilbm", "bbm"
             ' PBM (chunky) for .bbm or a ".pbm.lbm" name; ILBM (planar) otherwise
             IF NOT LBM_export%(path$, ext$ = "bbm" _ORELSE LCASE$(RIGHT$(path$, 8)) = ".pbm.lbm") THEN why$ = CYCX_LAST_ERROR$
         CASE ELSE
-            BATCH_say FALSE, path$, "unsupported export type '." + ext$ + "'" + _IIF(anim%, " (--export-anim: .gif .apng .png .json .bas .sheet.bas)", " (--export: .draw .png .bas .gif .lbm .bbm .apng .json .sheet.bas; a TEXTMODE layer: .ans .asc .bin .xb .seq .petmate .txt)")
+            BATCH_say FALSE, path$, "unsupported export type '." + ext$ + "'" + _IIF(anim%, " (--export-anim: .gif .apng .png .json .bas .sheet.bas)", " (--export: .draw .png .bas .gif .lbm .bbm .bsv .put .put.bas .pal .pal.bas .tile.bas .apng .json .sheet.bas; a TEXTMODE layer: .ans .asc .bin .xb .seq .petmate .txt)")
             BATCH_export% = FALSE
             EXIT FUNCTION
     END SELECT

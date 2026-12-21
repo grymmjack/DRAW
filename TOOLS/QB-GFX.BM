@@ -1,0 +1,602 @@
+''
+' DRAW - TOOLS/QB-GFX.BM
+' =============================================================================
+' BSAVE files, SCREEN memory layouts and GET arrays. See QB-GFX.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' ---------------------------------------------------------------------------
+' The file
+' ---------------------------------------------------------------------------
+
+FUNCTION QBG_u16& (s AS STRING, p AS LONG)
+    QBG_u16& = ASC(s, p) + ASC(s, p + 1) * 256&
+END FUNCTION
+
+FUNCTION QBG_mk16$ (v AS LONG)
+    QBG_mk16$ = CHR$(v AND 255) + CHR$((v \ 256) AND 255)
+END FUNCTION
+
+''
+' Read raw's BSAVE header into QBG_SEG / QBG_OFS / QBG_LEN. TRUE when it is one:
+' the signature, and a length that fits the file. (Up to 128 bytes may follow the
+' data: DOS QB's &H1A, disk padding. QB64-PE writes length 0 for 65,536.)
+FUNCTION QBG_head% (raw AS STRING)
+    DIM n AS LONG, extra AS LONG
+    QBG_SEG = 0: QBG_OFS = 0: QBG_LEN = 0
+    IF LEN(raw) < 9 THEN EXIT FUNCTION
+    IF ASC(raw, 1) <> 253 THEN EXIT FUNCTION
+    n = QBG_u16&(raw, 6)
+    IF n = 0 _ANDALSO LEN(raw) >= 65543 THEN n = 65536
+    extra = LEN(raw) - 7 - n
+    IF n < 2 _ORELSE extra < 0 _ORELSE extra > 128 THEN EXIT FUNCTION
+    QBG_SEG = QBG_u16&(raw, 2): QBG_OFS = QBG_u16&(raw, 4): QBG_LEN = n
+    QBG_head% = TRUE
+END FUNCTION
+
+FUNCTION QBG_body$ (raw AS STRING)
+    IF QBG_head%(raw) THEN QBG_body$ = MID$(raw, 8, QBG_LEN)
+END FUNCTION
+
+''
+' body as a BSAVE file from segment sg, offset ofs (the &H1A DOS QB ends it with
+' is left out: BLOAD never looks at it).
+FUNCTION QBG_file$ (sg AS LONG, ofs AS LONG, body AS STRING)
+    QBG_file$ = CHR$(253) + QBG_mk16$(sg) + QBG_mk16$(ofs) + QBG_mk16$(LEN(body)) + body
+END FUNCTION
+
+''
+' What the BSAVE file raw holds (QBG_K_*), from its segment, length and bytes.
+' (Whether an &HA000 file is one plane of four depends on the files beside it:
+' QBGX_planes$ asks that. This is the file alone: a plane's length whose rows
+' follow each other a plane's width apart is a plane, not SCREEN 13 rows.)
+FUNCTION QBG_kind% (raw AS STRING)
+    DIM k AS INTEGER, m AS INTEGER
+    IF QBG_head%(raw) = 0 THEN EXIT FUNCTION
+    k = QBG_K_ARRAY
+    SELECT CASE QBG_SEG
+        CASE &HA000&
+            k = QBG_K_S13
+            IF QBG_OFS = 0 THEN m = QBG_plane_mode%(QBG_LEN)
+            IF m THEN
+                IF QBG_row_noise&(MID$(raw, 8, QBG_LEN), _IIF(m = 7, 40, 80)) < QBG_row_noise&(MID$(raw, 8, QBG_LEN), 320) THEN k = QBG_K_PLANE
+            END IF
+        CASE &HB800&, &HB000&
+            k = QBG_K_TEXT
+            IF QBG_SEG = &HB800& _ANDALSO QBG_OFS = 0 _ANDALSO QBG_LEN >= 16000 THEN
+                IF QBG_looks_text%(MID$(raw, 8, 4000)) = 0 THEN k = QBG_K_CGA
+            END IF
+    END SELECT
+    QBG_kind% = k
+END FUNCTION
+
+''
+' How many bytes of a picture differ from the one a row of rowBytes further on,
+' in 1,000 of those compared: the true row length gives the smallest count, as a
+' picture changes least from one row to the next.
+FUNCTION QBG_row_noise& (body AS STRING, rowBytes AS INTEGER)
+    DIM i AS LONG, n AS LONG, d AS LONG
+    n = LEN(body) - rowBytes
+    IF n < 1 THEN QBG_row_noise& = 1000: EXIT FUNCTION
+    FOR i = 1 TO n
+        IF ASC(body, i) <> ASC(body, i + rowBytes) THEN d = d + 1
+    NEXT i
+    QBG_row_noise& = (d * 1000) \ n
+END FUNCTION
+
+''
+' Does this memory read as character + attribute pairs? (16 K of &HB800 is a CGA
+' picture or eight text pages.) Text has letters and spaces nearly everywhere
+' and few attributes; a picture's bytes are neither.
+FUNCTION QBG_looks_text% (body AS STRING)
+    DIM i AS LONG, n AS LONG, ch AS INTEGER, words AS LONG, blanks AS LONG, nAt AS INTEGER
+    DIM seen(0 TO 255) AS INTEGER
+    n = LEN(body) \ 2
+    IF n < 1 THEN EXIT FUNCTION
+    FOR i = 0 TO n - 1
+        ch = ASC(body, i * 2 + 1)
+        IF ch >= 32 _ANDALSO ch <= 126 THEN words = words + 1
+        IF ch >= 176 _ANDALSO ch <= 223 THEN words = words + 1
+        IF ch = 32 THEN blanks = blanks + 1
+        ch = ASC(body, i * 2 + 2)
+        IF seen(ch) = 0 THEN seen(ch) = TRUE: nAt = nAt + 1
+    NEXT i
+    QBG_looks_text% = (words * 10 >= n * 9) _ANDALSO (blanks * 20 >= n) _ANDALSO nAt <= 48
+END FUNCTION
+
+''
+' SCREEN 1 or 2? The memory is laid out the same and the file does not say. Read as
+' SCREEN 1, the fine lines of SCREEN 2 art turn into single coloured pixels at their
+' edges, where a SCREEN 1 picture has its colours in runs (samples: 3-5 % of the
+' coloured pixels in runs against 40-99 %).
+FUNCTION QBG_cga_mode% (body AS STRING)
+    DIM o AS STRING, x AS LONG, y AS LONG, p AS LONG, v AS INTEGER, n AS LONG, runs AS LONG, nx AS INTEGER, lastV AS INTEGER
+    o = QBG_from_cga$(body, 1): p = 1
+    FOR y = 0 TO 199
+        lastV = -1
+        FOR x = 0 TO 319
+            v = ASC(o, p): p = p + 1
+            IF v = 1 _ORELSE v = 2 THEN
+                nx = -1: IF x < 319 THEN nx = ASC(o, p)
+                n = n + 1
+                IF v = lastV _ORELSE v = nx THEN runs = runs + 1
+            END IF
+            lastV = v
+        NEXT x
+    NEXT y
+    QBG_cga_mode% = 1
+    IF n > 0 _ANDALSO runs * 5 < n THEN QBG_cga_mode% = 2
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' SCREEN modes
+' ---------------------------------------------------------------------------
+
+''
+' SCREEN mode m's size and colours. FALSE when it is no graphics mode.
+FUNCTION QBG_mode% (m AS INTEGER, w AS LONG, h AS LONG, colors AS INTEGER)
+    SELECT CASE m
+        CASE 1: w = 320: h = 200: colors = 4
+        CASE 2: w = 640: h = 200: colors = 2
+        CASE 7: w = 320: h = 200: colors = 16
+        CASE 8: w = 640: h = 200: colors = 16
+        CASE 9: w = 640: h = 350: colors = 16
+        CASE 11: w = 640: h = 480: colors = 2
+        CASE 12: w = 640: h = 480: colors = 16
+        CASE 13: w = 320: h = 200: colors = 256
+        CASE ELSE: w = 0: h = 0: colors = 0: EXIT FUNCTION
+    END SELECT
+    QBG_mode% = TRUE
+END FUNCTION
+
+''
+' How many files BSAVE makes of mode m: one, or a file a plane.
+FUNCTION QBG_mode_planes% (m AS INTEGER)
+    SELECT CASE m
+        CASE 7, 8, 9, 12: QBG_mode_planes% = 4
+        CASE 1, 2, 11, 13: QBG_mode_planes% = 1
+    END SELECT
+END FUNCTION
+
+''
+' The mode whose picture has this size and at most this many colours (0 = none).
+FUNCTION QBG_mode_for% (w AS LONG, h AS LONG, colors AS INTEGER)
+    DIM i AS INTEGER, m AS INTEGER, mw AS LONG, mh AS LONG, mc AS INTEGER, order AS STRING
+    order = CHR$(1) + CHR$(2) + CHR$(11) + CHR$(7) + CHR$(8) + CHR$(9) + CHR$(12) + CHR$(13) ' fewest colours first
+    FOR i = 1 TO LEN(order)
+        m = ASC(order, i)
+        IF QBG_mode%(m, mw, mh, mc) THEN
+            IF mw = w _ANDALSO mh = h _ANDALSO colors <= mc THEN QBG_mode_for% = m: EXIT FUNCTION
+        END IF
+    NEXT i
+END FUNCTION
+
+''
+' The 16-colour mode a plane of n bytes belongs to (0 = none).
+FUNCTION QBG_plane_mode% (n AS LONG)
+    SELECT CASE n
+        CASE 8000, 8192: QBG_plane_mode% = 7
+        CASE 16000, 16384: QBG_plane_mode% = 8
+        CASE 28000: QBG_plane_mode% = 9
+        CASE 38400: QBG_plane_mode% = 12
+    END SELECT
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Memory -> picture
+' ---------------------------------------------------------------------------
+
+''
+' SCREEN 13 rows (body from offset ofs) as an index string, 320 wide: whole rows
+' from the first one touched, a cut-off last row filled up with 0. Bytes past row 200
+' are not on the screen.
+FUNCTION QBG_from_s13$ (body AS STRING, ofs AS LONG)
+    DIM r0 AS LONG, r1 AS LONG, o AS STRING, n AS LONG, lead AS LONG
+    QBG_W = 320: QBG_H = 0
+    IF LEN(body) < 1 _ORELSE ofs >= 64000 THEN EXIT FUNCTION
+    n = LEN(body): IF ofs + n > 64000 THEN n = 64000 - ofs
+    r0 = ofs \ 320: r1 = (ofs + n - 1) \ 320
+    lead = ofs - r0 * 320
+    QBG_H = r1 - r0 + 1
+    o = STRING$(QBG_H * 320, 0)
+    MID$(o, lead + 1, n) = LEFT$(body, n)
+    QBG_from_s13$ = o
+END FUNCTION
+
+''
+' CGA memory as an index string: m = 1 (320 x 200, 2 bits a pixel) or 2
+' (640 x 200, 1 bit). Rows 0, 2, 4 ... from 0, rows 1, 3, 5 ... from &H2000.
+FUNCTION QBG_from_cga$ (body AS STRING, m AS INTEGER)
+    DIM b AS STRING, o AS STRING, y AS LONG, x AS LONG, p AS LONG, q AS LONG, v AS INTEGER, k AS INTEGER
+    b = body
+    IF LEN(b) < 16384 THEN b = b + STRING$(16384 - LEN(b), 0)
+    QBG_W = 320: IF m = 2 THEN QBG_W = 640
+    QBG_H = 200
+    o = STRING$(QBG_W * 200, 0)
+    q = 1
+    FOR y = 0 TO 199
+        p = (y AND 1) * 8192 + (y \ 2) * 80 + 1
+        FOR x = 0 TO 79
+            v = ASC(b, p + x)
+            IF m = 2 THEN
+                FOR k = 0 TO 7
+                    IF v AND _SHR(128, k) THEN ASC(o, q + k) = 1
+                NEXT k
+                q = q + 8
+            ELSE
+                ASC(o, q) = v \ 64: ASC(o, q + 1) = (v \ 16) AND 3: ASC(o, q + 2) = (v \ 4) AND 3: ASC(o, q + 3) = v AND 3
+                q = q + 4
+            END IF
+        NEXT x
+    NEXT y
+    QBG_from_cga$ = o
+END FUNCTION
+
+''
+' nPl planes of plLen bytes each, one after the other in planes (plane 0 = bit 0
+' first), as a w x h index string.
+FUNCTION QBG_from_planes$ (planes AS STRING, plLen AS LONG, nPl AS INTEGER, w AS LONG, h AS LONG)
+    DIM o AS STRING, pl AS INTEGER, i AS LONG, n AS LONG, v AS INTEGER, bitV AS INTEGER, q AS LONG, k AS INTEGER, base0 AS LONG
+    QBG_W = w: QBG_H = h
+    o = STRING$(w * h, 0)
+    n = _MIN((w \ 8) * h, plLen)
+    FOR pl = 0 TO nPl - 1
+        bitV = _SHL(1, pl): base0 = pl * plLen
+        FOR i = 1 TO n
+            v = ASC(planes, base0 + i)
+            IF v THEN
+                q = (i - 1) * 8 + 1
+                FOR k = 0 TO 7
+                    IF v AND _SHR(128, k) THEN ASC(o, q + k) = ASC(o, q + k) OR bitV
+                NEXT k
+            END IF
+        NEXT i
+    NEXT pl
+    QBG_from_planes$ = o
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Picture -> memory
+' ---------------------------------------------------------------------------
+
+''
+' A full screen (idx: the mode's size) as SCREEN m's memory: SCREEN 13's bytes, CGA's
+' two banks (16,384 bytes, as BSAVE f$, 0, &H4000 writes them), or plane pl.
+FUNCTION QBG_to_screen$ (idx AS STRING, m AS INTEGER, pl AS INTEGER)
+    DIM w AS LONG, h AS LONG, nc AS INTEGER, o AS STRING, y AS LONG, x AS LONG, p AS LONG, q AS LONG
+    DIM v AS INTEGER, k AS INTEGER, bitV AS INTEGER
+    IF QBG_mode%(m, w, h, nc) = 0 THEN EXIT FUNCTION
+    IF LEN(idx) < w * h THEN EXIT FUNCTION
+    SELECT CASE m
+        CASE 13: o = LEFT$(idx, 64000)
+        CASE 1, 2
+            o = STRING$(16384, 0): q = 1
+            FOR y = 0 TO 199
+                p = (y AND 1) * 8192 + (y \ 2) * 80 + 1
+                FOR x = 0 TO 79
+                    IF m = 1 THEN
+                        v = (ASC(idx, q) AND 3) * 64 + (ASC(idx, q + 1) AND 3) * 16 + (ASC(idx, q + 2) AND 3) * 4 + (ASC(idx, q + 3) AND 3)
+                        q = q + 4
+                    ELSE
+                        v = 0
+                        FOR k = 0 TO 7
+                            IF ASC(idx, q + k) AND 1 THEN v = v OR _SHR(128, k)
+                        NEXT k
+                        q = q + 8
+                    END IF
+                    ASC(o, p + x) = v
+                NEXT x
+            NEXT y
+        CASE ELSE
+            bitV = _SHL(1, pl): o = STRING$((w \ 8) * h, 0): q = 1
+            FOR p = 1 TO LEN(o)
+                v = 0
+                FOR k = 0 TO 7
+                    IF ASC(idx, q + k) AND bitV THEN v = v OR _SHR(128, k)
+                NEXT k
+                IF v THEN ASC(o, p) = v
+                q = q + 8
+            NEXT p
+    END SELECT
+    QBG_to_screen$ = o
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' GET arrays (stage 2): two words - the width in BITS a row for SCREEN 1 / 13,
+' in pixels otherwise - and the height, then the rows. SCREEN 13: a byte a pixel;
+' SCREEN 1: 2 bits, 2 / 11: 1 bit, each row to a whole byte; the 16-colour
+' modes: every row plane by plane, each plane's row to a whole byte.
+' ---------------------------------------------------------------------------
+
+''
+' The bytes GET stores for a w x h box in SCREEN m, header and all (an odd total
+' is rounded up when it goes into an INTEGER array - that is the caller's).
+FUNCTION QBG_get_size& (w AS LONG, h AS LONG, m AS INTEGER)
+    SELECT CASE m
+        CASE 13: QBG_get_size& = 4 + w * h
+        CASE 1: QBG_get_size& = 4 + ((w * 2 + 7) \ 8) * h
+        CASE 2, 11: QBG_get_size& = 4 + ((w + 7) \ 8) * h
+        CASE 7, 8, 9, 12: QBG_get_size& = 4 + ((w + 7) \ 8) * 4 * h
+    END SELECT
+END FUNCTION
+
+''
+' The w x h picture idx as GET stores it in SCREEN m.
+FUNCTION QBG_get_encode$ (idx AS STRING, w AS LONG, h AS LONG, m AS INTEGER)
+    DIM o AS STRING, x AS LONG, y AS LONG, p AS LONG, q AS LONG, rb AS LONG, pl AS INTEGER, nPl AS INTEGER, bitV AS INTEGER
+    DIM n AS LONG, b AS LONG
+    n = QBG_get_size&(w, h, m)
+    IF n < 5 _ORELSE LEN(idx) < w * h THEN EXIT FUNCTION
+    o = STRING$(n, 0)
+    MID$(o, 1, 4) = QBG_mk16$(_IIF(m = 13, w * 8, _IIF(m = 1, w * 2, w))) + QBG_mk16$(h)
+    SELECT CASE m
+        CASE 13: MID$(o, 5, w * h) = LEFT$(idx, w * h)
+        CASE 1
+            rb = (w * 2 + 7) \ 8: q = 1
+            FOR y = 0 TO h - 1
+                p = 5 + y * rb
+                FOR x = 0 TO w - 1
+                    b = p + x \ 4
+                    ASC(o, b) = ASC(o, b) OR _SHL(ASC(idx, q) AND 3, 6 - (x AND 3) * 2)
+                    q = q + 1
+                NEXT x
+            NEXT y
+        CASE ELSE
+            nPl = QBG_mode_planes%(m): rb = (w + 7) \ 8
+            FOR pl = 0 TO nPl - 1
+                bitV = _SHL(1, pl): q = 1
+                FOR y = 0 TO h - 1
+                    p = 5 + (y * nPl + pl) * rb
+                    FOR x = 0 TO w - 1
+                        IF ASC(idx, q) AND bitV THEN
+                            b = p + x \ 8
+                            ASC(o, b) = ASC(o, b) OR _SHR(128, x AND 7)
+                        END IF
+                        q = q + 1
+                    NEXT x
+                NEXT y
+            NEXT pl
+    END SELECT
+    QBG_get_encode$ = o
+END FUNCTION
+
+''
+' The GET picture at position p (1-based) of body, read as SCREEN m's: an index
+' string, its size in QBG_W / QBG_H. "" when no picture fits there.
+FUNCTION QBG_get_decode$ (body AS STRING, p AS LONG, m AS INTEGER)
+    DIM w AS LONG, h AS LONG, n AS LONG, o AS STRING, x AS LONG, y AS LONG, rb AS LONG, q AS LONG, r AS LONG
+    DIM pl AS INTEGER, nPl AS INTEGER, bitV AS INTEGER
+    QBG_W = 0: QBG_H = 0
+    IF p < 1 _ORELSE p + 4 > LEN(body) THEN EXIT FUNCTION
+    w = QBG_u16&(body, p): h = QBG_u16&(body, p + 2)
+    IF m = 13 THEN
+        IF w AND 7 THEN EXIT FUNCTION
+        w = w \ 8
+    ELSEIF m = 1 THEN
+        IF w AND 1 THEN EXIT FUNCTION
+        w = w \ 2
+    END IF
+    IF w < 1 _ORELSE h < 1 _ORELSE w > 640 _ORELSE h > 480 THEN EXIT FUNCTION
+    n = QBG_get_size&(w, h, m)
+    IF n < 5 _ORELSE p + n - 1 > LEN(body) THEN EXIT FUNCTION
+    QBG_W = w: QBG_H = h
+    SELECT CASE m
+        CASE 13: o = MID$(body, p + 4, w * h)
+        CASE 1
+            o = STRING$(w * h, 0): rb = (w * 2 + 7) \ 8: q = 1
+            FOR y = 0 TO h - 1
+                r = p + 4 + y * rb
+                FOR x = 0 TO w - 1
+                    ASC(o, q) = _SHR(ASC(body, r + x \ 4), 6 - (x AND 3) * 2) AND 3
+                    q = q + 1
+                NEXT x
+            NEXT y
+        CASE ELSE
+            o = STRING$(w * h, 0): nPl = QBG_mode_planes%(m): rb = (w + 7) \ 8
+            FOR pl = 0 TO nPl - 1
+                bitV = _SHL(1, pl): q = 1
+                FOR y = 0 TO h - 1
+                    r = p + 4 + (y * nPl + pl) * rb
+                    FOR x = 0 TO w - 1
+                        IF ASC(body, r + x \ 8) AND _SHR(128, x AND 7) THEN ASC(o, q) = ASC(o, q) OR bitV
+                        q = q + 1
+                    NEXT x
+                NEXT y
+            NEXT pl
+    END SELECT
+    QBG_get_decode$ = o
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Arrays of several sprites
+' ---------------------------------------------------------------------------
+
+''
+' Bytes of the GET record of SCREEN m at body(p), 0 when no such record can be there.
+FUNCTION QBG_get_at& (body AS STRING, p AS LONG, m AS INTEGER)
+    DIM w AS LONG, h AS LONG, n AS LONG
+    IF p < 1 _ORELSE p + 4 > LEN(body) THEN EXIT FUNCTION
+    w = QBG_u16&(body, p): h = QBG_u16&(body, p + 2)
+    IF m = 13 THEN
+        IF w AND 7 THEN EXIT FUNCTION
+        w = w \ 8
+    ELSEIF m = 1 THEN
+        IF w AND 1 THEN EXIT FUNCTION
+        w = w \ 2
+    END IF
+    IF w < 1 _ORELSE h < 1 _ORELSE w > 640 _ORELSE h > 480 THEN EXIT FUNCTION
+    n = QBG_get_size&(w, h, m)
+    IF p + n - 1 <= LEN(body) THEN QBG_get_at& = n
+END FUNCTION
+
+''
+' The GET records in an array's memory, read as SCREEN m's, into QBG_REC(): one after
+' the other to the end (of any sizes: a font), or of one size at a fixed distance (a
+' 2-D array with room to spare), or just the first. Returns the part of the memory
+' they fill, 0 to 1 (a wrong m leaves most of it over).
+FUNCTION QBG_get_scan! (body AS STRING, m AS INTEGER)
+    DIM p AS LONG, z AS LONG, n AS LONG, used AS LONG, q AS LONG, st AS LONG, i AS LONG, hd AS STRING, good AS INTEGER
+    QBG_NREC = 0
+    z = QBG_get_at&(body, 1, m)
+    IF z = 0 THEN EXIT FUNCTION
+    ' packed: each starts on the next whole INTEGER
+    p = 1
+    DO
+        n = QBG_get_at&(body, p, m)
+        IF n = 0 _ORELSE QBG_NREC >= QBG_REC_MAX THEN EXIT DO
+        QBG_NREC = QBG_NREC + 1: QBG_REC(QBG_NREC) = p
+        used = used + n
+        p = p + n + (n AND 1)
+    LOOP
+    IF p > LEN(body) - 4 _ORELSE MID$(body, p) = STRING$(LEN(body) - p + 1, 0) THEN
+        QBG_get_scan! = used / (p - 1)
+        IF used >= LEN(body) * .4 THEN EXIT FUNCTION
+    END IF
+    ' at a fixed distance: the same header again and again
+    hd = LEFT$(body, 4): q = z
+    DO
+        q = INSTR(q + 1, body, hd)
+        IF q = 0 _ORELSE q > z * 4 THEN EXIT DO
+        IF q AND 1 THEN
+            st = q - 1: good = TRUE: n = 0
+            FOR i = 0 TO LEN(body) \ st - 1
+                IF MID$(body, i * st + 1, 4) = hd THEN
+                    n = i + 1
+                ELSEIF MID$(body, i * st + 1, 4) <> STRING$(4, 0) THEN
+                    good = FALSE: EXIT FOR
+                END IF
+            NEXT i
+            IF good _ANDALSO n >= 2 THEN
+                n = _MIN(n, QBG_REC_MAX): QBG_NREC = n
+                FOR i = 1 TO n: QBG_REC(i) = (i - 1) * st + 1: NEXT i
+                QBG_get_scan! = z / st
+                EXIT FUNCTION
+            END IF
+        END IF
+    LOOP
+    QBG_NREC = 1: QBG_REC(1) = 1
+    QBG_get_scan! = z / LEN(body)
+END FUNCTION
+
+''
+' The SCREEN mode an array's memory was GET in (0 = it holds no GET array), its
+' records in QBG_REC(). The header has no mode, so: the one whose records fill the
+' memory. SCREEN 13 and 1 / 2 / 11 can fill alike - then 13 when the width allows it,
+' else 1 (even widths), else 2. 9 stands for every 16-colour mode. want <> 0: that one.
+FUNCTION QBG_get_walk% (body AS STRING, want AS INTEGER)
+    DIM k AS INTEGER, m AS INTEGER, c AS SINGLE, best AS SINGLE, bestM AS INTEGER
+    IF want THEN
+        IF QBG_get_scan!(body, want) > 0 THEN QBG_get_walk% = want
+        EXIT FUNCTION
+    END IF
+    FOR k = 1 TO 4
+        m = VAL(MID$("13 9 1 2", k * 2 - 1, 2))
+        c = QBG_get_scan!(body, m)
+        IF c >= .9 THEN QBG_get_walk% = m: EXIT FUNCTION
+        IF c > best THEN best = c: bestM = m
+    NEXT k
+    IF best < .4 THEN QBG_NREC = 0: EXIT FUNCTION
+    best = QBG_get_scan!(body, bestM)
+    QBG_get_walk% = bestM
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' PAINT tiles
+' ---------------------------------------------------------------------------
+
+''
+' Pixels across a PAINT tile string of SCREEN m: a byte a row holds 8 (one plane), 4
+' (SCREEN 1) or, in SCREEN 13, one - there a tile can only be bands.
+FUNCTION QBG_tile_w% (m AS INTEGER)
+    SELECT CASE m
+        CASE 13: QBG_tile_w% = 1
+        CASE 1: QBG_tile_w% = 4
+        CASE 2, 7, 8, 9, 11, 12: QBG_tile_w% = 8
+    END SELECT
+END FUNCTION
+
+''
+' The w x h picture idx as SCREEN m's PAINT tile: a byte a row, 4 (one a plane) in the
+' 16-colour modes, 64 at most. A narrower picture repeats across. "" when it does not fit.
+FUNCTION QBG_tile$ (idx AS STRING, w AS LONG, h AS LONG, m AS INTEGER)
+    DIM tw AS INTEGER, nPl AS INTEGER, x AS INTEGER, y AS LONG, pl AS INTEGER, b AS INTEGER, v AS INTEGER, o AS STRING
+    tw = QBG_tile_w%(m): nPl = QBG_mode_planes%(m)
+    IF tw = 0 _ORELSE w < 1 _ORELSE h < 1 _ORELSE w > tw THEN EXIT FUNCTION
+    IF tw MOD w _ORELSE h * nPl > 64 _ORELSE LEN(idx) < w * h THEN EXIT FUNCTION
+    FOR y = 0 TO h - 1
+        FOR pl = 0 TO nPl - 1
+            b = 0
+            FOR x = 0 TO tw - 1
+                v = ASC(idx, y * w + (x MOD w) + 1)
+                SELECT CASE tw
+                    CASE 1: b = v
+                    CASE 4: b = b * 4 + (v AND 3)
+                    CASE ELSE: b = b * 2 - ((v AND _SHL(1, pl)) <> 0)
+                END SELECT
+            NEXT x
+            o = o + CHR$(b)
+        NEXT pl
+    NEXT y
+    QBG_tile$ = o
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Palettes
+' ---------------------------------------------------------------------------
+
+''
+' A binary palette file's colours as 3 bytes each (0-255), or "": 768 bytes (R G B,
+' 6-bit as OUT &H3C9 takes them, or 8-bit), 1,024 (LONGs for PALETTE USING:
+' blue * 65536 + green * 256 + red - PIXELplus 256 .PAL / .APF), 48 / 64 = the
+' same for 16 colours; each also BSAVEd.
+FUNCTION QBG_palette$ (raw AS STRING)
+    DIM b AS STRING, o AS STRING, i AS LONG, st AS INTEGER, top AS INTEGER, v AS INTEGER, k AS INTEGER, n AS LONG
+    b = raw
+    IF QBG_head%(raw) THEN b = MID$(raw, 8, QBG_LEN)
+    SELECT CASE LEN(b)
+        CASE 768, 48: st = 3
+        CASE 1024, 64: st = 4
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
+    n = LEN(b) \ st
+    FOR i = 0 TO n - 1
+        FOR k = 1 TO 3
+            v = ASC(b, i * st + k): IF v > top THEN top = v
+        NEXT k
+        IF st = 4 THEN
+            IF ASC(b, i * 4 + 4) <> 0 THEN EXIT FUNCTION ' (not LONGs)
+        END IF
+    NEXT i
+    o = SPACE$(n * 3)
+    FOR i = 0 TO n - 1
+        FOR k = 1 TO 3
+            v = ASC(b, i * st + k)
+            IF top < 64 THEN v = QBG_dac8%(v)
+            ASC(o, i * 3 + k) = v
+        NEXT k
+    NEXT i
+    QBG_palette$ = o
+END FUNCTION
+
+''
+' A 6-bit DAC level as 8 bits (0 -> 0, 63 -> 255), and back.
+FUNCTION QBG_dac8% (v AS INTEGER)
+    QBG_dac8% = (v AND 63) * 4 + (v AND 63) \ 16
+END FUNCTION
+
+FUNCTION QBG_dac6% (v AS INTEGER)
+    QBG_dac6% = (v AND 255) \ 4
+END FUNCTION
+
+''
+' 3-byte colours as the raw .PAL file: 6-bit R G B each, for OUT &H3C9.
+FUNCTION QBG_palette_raw$ (pal AS STRING)
+    DIM o AS STRING, i AS LONG
+    o = SPACE$(LEN(pal))
+    FOR i = 1 TO LEN(pal)
+        ASC(o, i) = QBG_dac6%(ASC(pal, i))
+    NEXT i
+    QBG_palette_raw$ = o
+END FUNCTION
