@@ -17,6 +17,7 @@ $INCLUDEONCE
 FUNCTION QBGX_file_kind% (fn AS STRING)
     DIM ff AS INTEGER, h AS STRING, n AS LONG, sz AS LONG
     IF _FILEEXISTS(fn) = 0 THEN EXIT FUNCTION
+    IF QBGX_is_form%(fn) THEN QBGX_file_kind% = QBG_K_TEXT: EXIT FUNCTION ' (a VBDOS form: TOOLS/QB-FORM)
     IF QBGX_lib_kind%(fn) THEN QBGX_file_kind% = QBG_K_LIB: EXIT FUNCTION
     ff = FREEFILE
     OPEN fn FOR BINARY ACCESS READ AS #ff
@@ -28,6 +29,17 @@ FUNCTION QBGX_file_kind% (fn AS STRING)
     IF ASC(h, 1) <> 253 _ANDALSO (ASC(h, 1) <> 0 _ORELSE n <> sz - 7) THEN EXIT FUNCTION
     IF n > sz - 7 _ORELSE (n > 0 _ANDALSO sz - 7 - n > 128) THEN EXIT FUNCTION
     QBGX_file_kind% = QBG_kind%(QBGX_raw$(fn))
+END FUNCTION
+
+''
+' Is file fn a VBDOS form saved as text (TOOLS/QB-FORM)? Reads its first 200 bytes.
+FUNCTION QBGX_is_form% (fn AS STRING)
+    DIM ff AS INTEGER, h AS STRING
+    ff = FREEFILE
+    OPEN fn FOR BINARY ACCESS READ AS #ff
+    IF LOF(ff) >= 20 _ANDALSO LOF(ff) <= 262144 THEN h = SPACE$(_MIN(200, LOF(ff))): GET #ff, 1, h
+    CLOSE #ff
+    IF LEN(h) THEN QBGX_is_form% = QBF_is_form%(h)
 END FUNCTION
 
 ''
@@ -117,7 +129,8 @@ END SUB
 
 ''
 ' Which library's file fn is: DirectQB's 1 font (.FNT), 2 mouse cursor (.CUR, 64
-' bytes), 3 datafile ("DQBPaCk"); 4 a Graphics QuickScreen library (.GSL); 0 none.
+' bytes), 3 datafile ("DQBPaCk"); 4 a Graphics QuickScreen library (.GSL); 5 a
+' Future.Library font; 6 a .FNT of 256 characters with no header (a VGA font); 0 none.
 FUNCTION QBGX_lib_kind% (fn AS STRING)
     DIM ff AS INTEGER, sz AS LONG, h AS STRING, e AS STRING
     ff = FREEFILE
@@ -134,17 +147,22 @@ FUNCTION QBGX_lib_kind% (fn AS STRING)
         END IF
     END IF
     IF sz = 2305 _ORELSE (sz = 2048 _ANDALSO e = ".fnt") THEN
-        IF QBG_dqb_font_ok%(ANS_read_file$(fn)) THEN QBGX_lib_kind% = 1
+        IF QBG_dqb_font_ok%(ANS_read_file$(fn)) THEN QBGX_lib_kind% = 1: EXIT FUNCTION
     END IF
+    IF e = ".fnt" _ANDALSO sz > 260 _ANDALSO sz <= 4 + 256 * 32 THEN
+        IF QBG_fl_font_h%(ANS_read_file$(fn)) THEN QBGX_lib_kind% = 5: EXIT FUNCTION
+    END IF
+    IF e = ".fnt" _ANDALSO sz MOD 256 = 0 _ANDALSO sz >= 256 * 6 _ANDALSO sz <= 256 * 32 THEN QBGX_lib_kind% = 6
 END FUNCTION
 
 ''
-' The glyphs of DirectQB font f added to QBGX_SP(): on = colour 15, off = transparent.
-SUB QBGX_dqb_add_font (f AS STRING)
+' The 256 characters of a bitmap font added to QBGX_SP(): on = colour 15, off =
+' transparent. h = 0: f is a DirectQB font; else rows of h bytes from f(at).
+SUB QBGX_add_font (f AS STRING, at AS LONG, h AS INTEGER)
     DIM ch AS INTEGER, g AS STRING
     FOR ch = 0 TO 255
         IF QBGX_SPN >= QBGX_SP_MAX THEN EXIT FOR
-        g = QBG_dqb_glyph$(f, ch)
+        IF h THEN g = QBG_bit_glyph$(f, at, h, h, ch) ELSE g = QBG_dqb_glyph$(f, ch)
         QBGX_SPN = QBGX_SPN + 1
         QBGX_SPM(QBGX_SPN) = g
         QBGX_SP(QBGX_SPN) = QBGX_recolour$(g, CHR$(0) + CHR$(15))
@@ -256,7 +274,7 @@ FUNCTION QBGX_lib_read% (fn AS STRING)
     k = QBGX_lib_kind%(fn)
     SELECT CASE k
         CASE 1
-            QBGX_dqb_add_font raw
+            QBGX_add_font raw, 1, 0
             QBGX_INFO = "DirectQB font, 256 characters of 8 x" + STR$(QBGX_SPH(1))
         CASE 2
             inv = QBGX_dqb_add_cursor%(raw)
@@ -278,7 +296,7 @@ FUNCTION QBGX_lib_read% (fn AS STRING)
                 ELSEIF id = "PAL" + CHR$(254) _ANDALSO LEN(pk) >= 772 THEN
                     IF LEN(QBGX_BASPAL) = 0 THEN QBGX_BASPAL = QBG_palette$(MID$(pk, 5, 768))
                 ELSEIF id = "FNT" + CHR$(254) _ANDALSO QBG_dqb_font_ok%(MID$(pk, 5, 2305)) THEN
-                    QBGX_dqb_add_font MID$(pk, 5, 2305): nFnt = nFnt + 1
+                    QBGX_add_font MID$(pk, 5, 2305), 1, 0: nFnt = nFnt + 1
                 ELSEIF id = "CUR" + CHR$(254) _ANDALSO LEN(pk) >= 68 THEN
                     inv = inv + QBGX_dqb_add_cursor%(MID$(pk, 5, 64)): nCur = nCur + 1
                 ELSEIF INSTR(" SND BMA USR ", " " + LEFT$(id, 3) + " ") _ANDALSO RIGHT$(id, 1) = CHR$(254) THEN
@@ -294,6 +312,14 @@ FUNCTION QBGX_lib_read% (fn AS STRING)
             END IF
             QBGX_INFO = "DirectQB datafile:" + STR$(nImg) + " images," + STR$(nFnt) + " fonts," + STR$(nCur) + " cursors"
             IF nOther THEN QBGX_INFO = QBGX_INFO + " (" + _TRIM$(STR$(nOther)) + " sounds / data left out)"
+        CASE 5
+            n = QBG_fl_font_h%(raw)
+            QBGX_add_font raw, 5, n
+            QBGX_INFO = "Future.Library font, 256 characters of 8 x" + STR$(n)
+        CASE 6
+            n = QBG_raw_font_h%(raw)
+            QBGX_add_font raw, 1, n
+            QBGX_INFO = "font, 256 characters of 8 x" + STR$(n)
         CASE 4
             n = QBG_gsl_count%(raw)
             FOR i = 1 TO n
@@ -809,9 +835,28 @@ END FUNCTION
 ' its length is a 40-column page's; more than 50 rows is several pages - the first.
 ' Attribute bit 7 is a bright background, as in a .BIN.
 FUNCTION QBGX_parse_text% (raw AS STRING)
-    DIM b AS STRING, cols AS INTEGER, rows AS INTEGER, c AS INTEGER, r AS INTEGER, p AS LONG, fg AS INTEGER, bg AS INTEGER
+    DIM b AS STRING
     b = QBG_body$(raw)
     IF QBG_SEG <> &HB800& _ANDALSO QBG_SEG <> &HB000& THEN b = QBG_qs_page$(b, _MAX(1, QBGX_QS_PICK)) ' QuickScreen
+    QBGX_parse_page b
+    QBGX_parse_text% = TRUE
+END FUNCTION
+
+''
+' VBDOS form raw (a text .FRM, TOOLS/QB-FORM) drawn into ANS_CELLS. FALSE = no form.
+FUNCTION QBGX_parse_form% (raw AS STRING)
+    DIM b AS STRING
+    b = QBF_page$(raw)
+    IF LEN(b) = 0 THEN EXIT FUNCTION
+    QBGX_parse_page b
+    QBGX_INFO = "VBDOS form " + QBF_NAME(1) + "," + STR$(QBF_N - 1) + " controls"
+    QBGX_parse_form% = TRUE
+END FUNCTION
+
+''
+' Text page b (character + attribute pairs) into ANS_CELLS.
+SUB QBGX_parse_page (b AS STRING)
+    DIM cols AS INTEGER, rows AS INTEGER, c AS INTEGER, r AS INTEGER, p AS LONG, fg AS INTEGER, bg AS INTEGER
     cols = 80: IF LEN(b) = 2000 _ORELSE LEN(b) = 2048 THEN cols = 40
     rows = LEN(b) \ (cols * 2)
     IF rows > 50 THEN rows = 25
@@ -826,8 +871,7 @@ FUNCTION QBGX_parse_text% (raw AS STRING)
         NEXT c
     NEXT r
     ANS_IMPORT_FONT8X8 = (rows > 25)
-    QBGX_parse_text% = TRUE
-END FUNCTION
+END SUB
 
 ' ---------------------------------------------------------------------------
 ' Out
@@ -866,7 +910,7 @@ FUNCTION QBGX_in_the_way% (f AS STRING, palLen AS LONG)
         IF LEN(ANS_read_file$(f)) = palLen THEN EXIT FUNCTION
     ELSE
         k = QBGX_file_kind%(f)
-        IF k > 0 _ANDALSO k <> QBG_K_LIB THEN EXIT FUNCTION
+        IF k > 0 _ANDALSO k <> QBG_K_LIB _ANDALSO QBGX_is_form%(f) = 0 THEN EXIT FUNCTION
     END IF
     QBGX_ERR = RECENT_extract_filename$(f) + " is there already and is another kind of file: choose another name"
     QBGX_in_the_way% = TRUE

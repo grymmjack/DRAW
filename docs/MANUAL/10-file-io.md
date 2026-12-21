@@ -369,6 +369,8 @@ DRAW recognizes a BSAVE file by its contents, so any name works.
 | datafile (`DQBPaCk`) | DirectQB | its images, fonts and cursors in its palette; `--export-set PASSWORD=` for one made with a password |
 | `.scr`, `.psl` text screens | QuickScreen | a TEXTMODE layer; a library gives a layer for each screen, named for it |
 | `.gsl` screen library | Graphics QuickScreen | its PCX screens, side by side |
+| `.fnt` font | Future.Library, or any font of 256 characters with no header (256 x 8 - 32 bytes) | 256 characters as frames |
+| `.frm` form saved as text | Visual Basic for MS-DOS | a TEXTMODE layer: the form and its controls as VBDOS draws them (a binary .frm: save it as text in VBDOS first) |
 
 What each format holds: `PLANS/QB-ARCHIVE.md` in the source.
 

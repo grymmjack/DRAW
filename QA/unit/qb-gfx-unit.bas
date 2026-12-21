@@ -11,6 +11,7 @@ ON ERROR GOTO oops
 CONST TRUE = -1, FALSE = 0
 DIM SHARED FAILS AS INTEGER, PASSES AS INTEGER
 '$INCLUDE:'../../TOOLS/QB-GFX.BI'
+'$INCLUDE:'../../TOOLS/QB-FORM.BI'
 
 DIM a AS STRING, b AS STRING, m AS INTEGER, i AS LONG, w AS LONG, h AS LONG, nc AS INTEGER, pl AS INTEGER, k AS INTEGER
 DIM modes AS STRING
@@ -192,6 +193,40 @@ check "a .PSL of 2 screens, their names", STR$(QBG_qs_lib%(a)) + " " + QBG_qs_na
 check "... the second", LEFT$(QBG_qs_page$(a, 2), 2), "Z" + CHR$(7)
 check "a length that is not the screen's: no library", STR$(QBG_qs_lib%(LEFT$(a, 16) + CHR$(LEN(b) + 1) + MID$(a, 18))), STR$(0)
 
+' --- bitmap fonts: Future.Library (width, height, 256 x h), headerless 256 x h ---
+a = QBG_mk16$(8) + QBG_mk16$(14) + STRING$(256 * 14, 0)
+MID$(a, 5 + 65 * 14, 3) = CHR$(&H80) + CHR$(&H41) + CHR$(1)
+check "a Future.Library font, 8 x 14", STR$(QBG_fl_font_h%(a)), STR$(14)
+b = QBG_bit_glyph$(a, 5, 14, 14, 65)
+check "its A: rows 0 - 2", STR$(QBG_W) + STR$(QBG_H) + " " + hexs$(LEFT$(b, 24)), STR$(8) + STR$(14) + " 010000000000000000010000000000010000000000000001"
+check "... wrongly long: none", STR$(QBG_fl_font_h%(a + "x")), STR$(0)
+check "a width of 9: none", STR$(QBG_fl_font_h%(QBG_mk16$(9) + MID$(a, 3))), STR$(0)
+check "256 x 16 bytes: an 8 x 16 font", STR$(QBG_raw_font_h%(STRING$(4096, 0))), STR$(16)
+check "256 x 5 bytes: too short for a font", STR$(QBG_raw_font_h%(STRING$(1280, 0))), STR$(0)
+
+' --- VBDOS forms saved as text ---
+a = "Version 1.00|BEGIN Form frmT|  BackColor = QBColor(1)|  BorderStyle = 3|  Caption = 'Hi'|  ForeColor = QBColor(15)|  Height = Char(10)|  Left = Char(2)|  Top = Char(1)|  Width = Char(30)"
+a = a + "|  BEGIN Label lbl|    BackColor = QBColor(1)|    Caption = 'Say ''x'''|    ForeColor = QBColor(14)|    Height = Char(1)|    Left = Char(1)|    Top = Char(0)|    Width = Char(10)|  END"
+a = a + "|  BEGIN CommandButton cmdOK|    Caption = '&OK'|    Height = Char(1)|    Left = Char(2)|    Top = Char(6)|    Width = Char(8)|  END"
+a = a + "|  BEGIN Frame fra|    Caption = 'Opt'|    Height = Char(4)|    Left = Char(14)|    Top = Char(1)|    Width = Char(12)"
+a = a + "|    BEGIN OptionButton opt1|      Caption = 'One'|      Height = Char(1)|      Left = Char(1)|      Top = Char(1)|      Value = -1|      Width = Char(8)|    END|  END"
+a = a + "|  BEGIN CheckBox chk|    Caption = 'Chk'|    Left = Char(1)|    Top = Char(2)|    Value = 1|    Visible = 0|    Width = Char(7)|  END|END|"
+FOR i = 1 TO LEN(a)
+    IF ASC(a, i) = 124 THEN ASC(a, i) = 10
+    IF ASC(a, i) = 39 THEN ASC(a, i) = 34
+NEXT i
+check "a form", STR$(QBF_is_form%(a)) + STR$(QBF_is_form%("Version 1.00" + CHR$(10) + "Begin VB.Form x")), STR$(TRUE) + STR$(FALSE)
+b = QBF_page$(a)
+check "its page, its controls", STR$(LEN(b)) + STR$(QBF_ROWS) + STR$(QBF_N) + " " + QBF_NAME(5) + STR$(QBF_UP(5)), STR$(4000) + STR$(25) + STR$(6) + " opt1" + STR$(4)
+check "a double border, the caption centred", MID$(b, 161 + 4, 2) + MID$(b, 161 + 30, 8) + MID$(b, 161 + 62, 2), CHR$(201) + CHR$(&H1F) + " " + CHR$(&H1F) + "H" + CHR$(&H1F) + "i" + CHR$(&H1F) + " " + CHR$(&H1F) + CHR$(187) + CHR$(&H1F)
+check "the label inside it, a quote in its caption", MID$(b, 321 + 8, 16), "S" + CHR$(&H1E) + "a" + CHR$(&H1E) + "y" + CHR$(&H1E) + " " + CHR$(&H1E) + CHR$(34) + CHR$(&H1E) + "x" + CHR$(&H1E) + CHR$(34) + CHR$(&H1E) + " " + CHR$(&H1E)
+check "a button: < OK >, its access key bright", MID$(b, 161 * 1 + 160 * 7 + 10, 16), "<" + CHR$(&H70) + " " + CHR$(&H70) + " " + CHR$(&H70) + "O" + CHR$(&H7F) + "K" + CHR$(&H70) + " " + CHR$(&H70) + " " + CHR$(&H70) + ">" + CHR$(&H70)
+check "a frame inside the form, its caption in its top line", MID$(b, 161 + 160 * 2 + 34, 12), CHR$(218) + CHR$(&H70) + " " + CHR$(&H70) + "O" + CHR$(&H70) + "p" + CHR$(&H70) + "t" + CHR$(&H70) + " " + CHR$(&H70)
+check "an option button in the frame, its left inside the frame's", MID$(b, 161 + 160 * 4 + 38, 8), "(" + CHR$(&H70) + CHR$(7) + CHR$(&H70) + ")" + CHR$(&H70) + " " + CHR$(&H70)
+check "Visible = 0: not drawn", MID$(b, 161 + 160 * 4 + 8, 2), " " + CHR$(&H1F)
+check "round the form: spaces on 7", LEFT$(b, 2) + MID$(b, 161 + 160 * 10 + 4, 2), " " + CHR$(7) + " " + CHR$(7)
+check "no form in it", QBF_page$("Version 1.00" + CHR$(10) + "BEGIN Frame x" + CHR$(10) + "END"), ""
+
 PRINT PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1
 SYSTEM 0
@@ -319,3 +354,4 @@ SUB design_test
 END SUB
 
 '$INCLUDE:'../../TOOLS/QB-GFX.BM'
+'$INCLUDE:'../../TOOLS/QB-FORM.BM'

@@ -12,8 +12,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **EXPORT SCREEN + WINDOWS** (File > QUICKBASIC, `--export NAME.ui.bas`): the TEXTMODE layers as a QuickBASIC / QB64 program. The lowest is the screen, each layer above it a window that opens and closes with its transition, putting back what it covered.
 - New palette **VGA REAL (256)**: the 256 colours a VGA card starts SCREEN 13 with, in order (the older `VGA (256)` rounds 67 of them another way and stays). File > New's SCREEN 13, VGA and SVGA presets use it.
 - Swatches open DOS `.pal` files (768 bytes, or 1,024 for `PALETTE USING`).
-- Opens the files of QuickBASIC libraries: PIXELplus 256 screen designs, gradient styles and its own font; DirectQB fonts, mouse cursors and datafiles; QuickScreen text screens and libraries (as TEXTMODE layers) and Graphics QuickScreen screen libraries.
+- Opens the files of QuickBASIC libraries: PIXELplus 256 screen designs, gradient styles and its own font; DirectQB fonts, mouse cursors and datafiles; QuickScreen text screens and libraries (as TEXTMODE layers) and Graphics QuickScreen screen libraries; Future.Library fonts (and any font of 256 characters with no header); Visual Basic for MS-DOS forms saved as text, as TEXTMODE layers.
 - Fixed: command-line exports faded the splash screen in and out; they skip it now, as meant.
+- Fixed: `--export` of a file DRAW cannot read never finished - it waited on a Load Error dialog nobody could see. It stops at once now, saying why, exit code 1.
 
 ## 3.0.0
 

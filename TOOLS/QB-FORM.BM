@@ -1,0 +1,253 @@
+''
+' DRAW - TOOLS/QB-FORM.BM
+' =============================================================================
+' VBDOS text forms drawn as a text page. See QB-FORM.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' Is src a VBDOS form saved as text? "Version 1.00", then "BEGIN Form".
+FUNCTION QBF_is_form% (src AS STRING)
+    DIM s AS STRING
+    s = UCASE$(LEFT$(src, 200))
+    IF LEFT$(LTRIM$(s), 12) <> "VERSION 1.00" THEN EXIT FUNCTION
+    QBF_is_form% = INSTR(s, "BEGIN FORM ") > 0
+END FUNCTION
+
+''
+' The controls of form src into QBF_KIND / QBF_NAME / QBF_PROPS / QBF_UP. Lines end
+' in CR, LF or the ABC packets' CHR$(227). FALSE with QBF_ERR.
+FUNCTION QBF_read% (src AS STRING)
+    DIM p AS LONG, e AS LONG, ln AS STRING, c AS INTEGER, depth AS INTEGER, stack(0 TO 32) AS INTEGER, k AS LONG, s AS STRING
+    QBF_N = 0: QBF_ERR = ""
+    s = src + CHR$(10)
+    p = 1
+    DO WHILE p <= LEN(s)
+        e = p
+        DO
+            c = ASC(s, e)
+            IF c = 10 _ORELSE c = 13 _ORELSE c = 227 THEN EXIT DO
+            e = e + 1
+        LOOP
+        ln = _TRIM$(MID$(s, p, e - p)): p = e + 1
+        DO WHILE LEFT$(ln, 1) = CHR$(9): ln = _TRIM$(MID$(ln, 2)): LOOP
+        IF UCASE$(LEFT$(ln, 6)) = "BEGIN " THEN
+            IF QBF_N >= QBF_MAX _ORELSE depth >= 32 THEN QBF_ERR = "too many controls": EXIT FUNCTION
+            QBF_N = QBF_N + 1
+            ln = _TRIM$(MID$(ln, 7)): k = INSTR(ln, " ")
+            IF k = 0 THEN k = LEN(ln) + 1
+            QBF_KIND(QBF_N) = UCASE$(LEFT$(ln, k - 1)): QBF_NAME(QBF_N) = _TRIM$(MID$(ln, k))
+            QBF_PROPS(QBF_N) = CHR$(0)
+            IF depth > 0 THEN QBF_UP(QBF_N) = stack(depth) ELSE QBF_UP(QBF_N) = 0
+            depth = depth + 1: stack(depth) = QBF_N
+        ELSEIF UCASE$(ln) = "END" THEN
+            IF depth > 0 THEN depth = depth - 1
+        ELSEIF depth > 0 _ANDALSO INSTR(ln, "=") > 1 THEN
+            k = INSTR(ln, "=")
+            QBF_PROPS(stack(depth)) = QBF_PROPS(stack(depth)) + UCASE$(_TRIM$(LEFT$(ln, k - 1))) + "=" + _TRIM$(MID$(ln, k + 1)) + CHR$(0)
+        END IF
+    LOOP
+    IF QBF_N = 0 _ORELSE QBF_KIND(1) <> "FORM" THEN QBF_ERR = "no form in it": EXIT FUNCTION
+    QBF_read% = TRUE
+END FUNCTION
+
+''
+' Property k of control i as written ("" = not set).
+FUNCTION QBF_raw$ (i AS INTEGER, k AS STRING)
+    DIM p AS LONG, e AS LONG
+    p = INSTR(QBF_PROPS(i), CHR$(0) + k + "=")
+    IF p = 0 THEN EXIT FUNCTION
+    p = p + LEN(k) + 2
+    e = INSTR(p, QBF_PROPS(i), CHR$(0))
+    QBF_raw$ = MID$(QBF_PROPS(i), p, e - p)
+END FUNCTION
+
+''
+' Property k of control i as a number: Char(n), QBColor(n), -1, 2 ... dflt when not set.
+FUNCTION QBF_num& (i AS INTEGER, k AS STRING, dflt AS LONG)
+    DIM v AS STRING, p AS LONG
+    v = QBF_raw$(i, k)
+    IF LEN(v) = 0 THEN QBF_num& = dflt: EXIT FUNCTION
+    p = INSTR(v, "(")
+    IF p THEN v = MID$(v, p + 1)
+    QBF_num& = VAL(v)
+END FUNCTION
+
+''
+' Property k of control i as text: a "quoted" value ("" = a quote inside).
+FUNCTION QBF_text$ (i AS INTEGER, k AS STRING)
+    DIM v AS STRING, o AS STRING, j AS LONG
+    v = QBF_raw$(i, k)
+    IF LEFT$(v, 1) <> CHR$(34) THEN QBF_text$ = v: EXIT FUNCTION
+    j = 2
+    DO WHILE j <= LEN(v)
+        IF ASC(v, j) = 34 THEN
+            IF j < LEN(v) _ANDALSO ASC(v, j + 1) = 34 THEN o = o + CHR$(34): j = j + 2: _CONTINUE
+            EXIT DO
+        END IF
+        o = o + MID$(v, j, 1): j = j + 1
+    LOOP
+    QBF_text$ = o
+END FUNCTION
+
+''
+' One cell of page pg (80 columns, rows rows), 0-based; off the page is left out.
+SUB QBF_put (pg AS STRING, rows AS INTEGER, x AS LONG, y AS LONG, ch AS INTEGER, at AS INTEGER)
+    IF x < 0 _ORELSE x > 79 _ORELSE y < 0 _ORELSE y >= rows THEN EXIT SUB
+    ASC(pg, (y * 80 + x) * 2 + 1) = ch: ASC(pg, (y * 80 + x) * 2 + 2) = at AND 255
+END SUB
+
+''
+' Text t at x, y, at most w cells; "&X" draws X with attribute hot (the access key).
+SUB QBF_say (pg AS STRING, rows AS INTEGER, x AS LONG, y AS LONG, t AS STRING, w AS LONG, at AS INTEGER, hot AS INTEGER)
+    DIM j AS LONG, n AS LONG, a AS INTEGER
+    j = 1
+    DO WHILE j <= LEN(t) _ANDALSO n < w
+        a = at
+        IF ASC(t, j) = 38 _ANDALSO j < LEN(t) THEN
+            j = j + 1
+            IF ASC(t, j) <> 38 THEN a = hot
+        END IF
+        QBF_put pg, rows, x + n, y, ASC(t, j), a
+        n = n + 1: j = j + 1
+    LOOP
+END SUB
+
+''
+' Visible length of a caption (an & is not drawn, && is one).
+FUNCTION QBF_len& (t AS STRING)
+    DIM j AS LONG, n AS LONG
+    j = 1
+    DO WHILE j <= LEN(t)
+        IF ASC(t, j) = 38 _ANDALSO j < LEN(t) THEN j = j + 1
+        n = n + 1: j = j + 1
+    LOOP
+    QBF_len& = n
+END FUNCTION
+
+''
+' A box w x h at x, y; style 1 single lines, 2 double; inside filled with spaces.
+SUB QBF_box (pg AS STRING, rows AS INTEGER, x AS LONG, y AS LONG, w AS LONG, h AS LONG, style AS INTEGER, at AS INTEGER)
+    DIM i AS LONG, j AS LONG, c AS STRING
+    IF w < 1 _ORELSE h < 1 THEN EXIT SUB
+    c = CHR$(218) + CHR$(196) + CHR$(191) + CHR$(179) + CHR$(192) + CHR$(217)
+    IF style = 2 THEN c = CHR$(201) + CHR$(205) + CHR$(187) + CHR$(186) + CHR$(200) + CHR$(188)
+    FOR j = 0 TO h - 1
+        FOR i = 0 TO w - 1
+            IF style = 0 _ORELSE w < 2 _ORELSE h < 2 THEN
+                QBF_put pg, rows, x + i, y + j, 32, at
+            ELSEIF j = 0 THEN
+                QBF_put pg, rows, x + i, y + j, ASC(c, _IIF(i = 0, 1, _IIF(i = w - 1, 3, 2))), at
+            ELSEIF j = h - 1 THEN
+                QBF_put pg, rows, x + i, y + j, ASC(c, _IIF(i = 0, 5, _IIF(i = w - 1, 6, 2))), at
+            ELSEIF i = 0 _ORELSE i = w - 1 THEN
+                QBF_put pg, rows, x + i, y + j, ASC(c, 4), at
+            ELSE
+                QBF_put pg, rows, x + i, y + j, 32, at
+            END IF
+        NEXT i
+    NEXT j
+END SUB
+
+''
+' Form src (a VBDOS text .FRM) drawn as a text page: 80 columns, QBF_ROWS rows (25,
+' or down to the form's bottom). Round the form: spaces on attribute 7. "" with
+' QBF_ERR when it is no form.
+FUNCTION QBF_page$ (src AS STRING)
+    DIM pg AS STRING, rows AS INTEGER, i AS INTEGER, j AS INTEGER, x AS LONG, y AS LONG, w AS LONG, h AS LONG, b AS INTEGER
+    DIM ox(0 TO QBF_MAX) AS LONG, oy(0 TO QBF_MAX) AS LONG, hide(0 TO QBF_MAX) AS INTEGER
+    DIM fg AS INTEGER, bg AS INTEGER, at AS INTEGER, hot AS INTEGER, t AS STRING, k AS STRING, v AS LONG, cx AS LONG
+    IF QBF_read%(src) = 0 THEN EXIT FUNCTION
+    rows = 25
+    rows = _MAX(rows, QBF_num&(1, "TOP", 0) + QBF_num&(1, "HEIGHT", 25))
+    IF rows > 50 THEN rows = 50
+    pg = SPACE$(CLNG(rows) * 160)
+    FOR v = 2 TO LEN(pg) STEP 2: ASC(pg, v) = 7: NEXT v
+    FOR i = 1 TO QBF_N
+        k = QBF_KIND(i)
+        IF i > 1 THEN hide(i) = hide(QBF_UP(i))
+        IF QBF_num&(i, "VISIBLE", -1) = 0 THEN hide(i) = TRUE
+        IF k = "TIMER" _ORELSE k = "MENU" THEN hide(i) = TRUE
+        fg = QBF_num&(i, "FORECOLOR", 0) AND 15: bg = QBF_num&(i, "BACKCOLOR", 7) AND 15
+        at = bg * 16 + fg: hot = bg * 16 + _IIF(fg = 15 _ORELSE bg = 15, fg XOR 8, 15)
+        w = QBF_num&(i, "WIDTH", 1): h = QBF_num&(i, "HEIGHT", 1)
+        IF i = 1 THEN
+            x = QBF_num&(1, "LEFT", 0): y = QBF_num&(1, "TOP", 0)
+        ELSE
+            x = ox(QBF_UP(i)) + QBF_num&(i, "LEFT", 0): y = oy(QBF_UP(i)) + QBF_num&(i, "TOP", 0)
+        END IF
+        ox(i) = x: oy(i) = y ' (where its own controls start: inside its border)
+        IF hide(i) THEN _CONTINUE
+        t = QBF_text$(i, "CAPTION")
+        SELECT CASE k
+            CASE "FORM"
+                b = QBF_num&(1, "BORDERSTYLE", 2)
+                QBF_box pg, rows, x, y, w, h, _IIF(b = 3, 2, _IIF(b = 0, 0, 1)), at
+                IF b THEN
+                    ox(i) = x + 1: oy(i) = y + 1
+                    IF LEN(t) _ANDALSO w > 4 THEN
+                        cx = x + (w - _MIN(QBF_len&(t), w - 4) - 2) \ 2
+                        QBF_put pg, rows, cx, y, 32, at
+                        QBF_say pg, rows, cx + 1, y, t, w - 4, at, at
+                        QBF_put pg, rows, cx + 1 + _MIN(QBF_len&(t), w - 4), y, 32, at
+                    END IF
+                END IF
+            CASE "FRAME"
+                QBF_box pg, rows, x, y, w, h, 1, at
+                ox(i) = x + 1: oy(i) = y + 1
+                IF LEN(t) _ANDALSO w > 4 THEN QBF_say pg, rows, x + 1, y, " " + t + " ", w - 2, at, hot
+            CASE "COMMANDBUTTON"
+                IF h >= 3 THEN
+                    QBF_box pg, rows, x, y, w, h, 1, at
+                    QBF_say pg, rows, x + _MAX(1, (w - QBF_len&(t)) \ 2), y + h \ 2, t, w - 2, at, hot
+                ELSE
+                    QBF_box pg, rows, x, y, w, h, 0, at
+                    QBF_put pg, rows, x, y, 60, at: QBF_put pg, rows, x + w - 1, y, 62, at
+                    QBF_say pg, rows, x + _MAX(1, (w - QBF_len&(t)) \ 2), y, t, w - 2, at, hot
+                END IF
+            CASE "LABEL"
+                QBF_box pg, rows, x, y, w, h, _IIF(QBF_num&(i, "BORDERSTYLE", 0) > 0 _ANDALSO h >= 3, 1, 0), at
+                b = _IIF(QBF_num&(i, "BORDERSTYLE", 0) > 0 _ANDALSO h >= 3, 1, 0)
+                v = QBF_num&(i, "ALIGNMENT", 0): cx = 0
+                IF v = 1 THEN cx = _MAX(0, w - 2 * b - QBF_len&(t))
+                IF v = 2 THEN cx = _MAX(0, (w - 2 * b - QBF_len&(t)) \ 2)
+                QBF_say pg, rows, x + b + cx, y + b, t, w - 2 * b, at, hot
+            CASE "TEXTBOX"
+                b = _IIF(QBF_num&(i, "BORDERSTYLE", 1) > 0 _ANDALSO h >= 3, 1, 0)
+                QBF_box pg, rows, x, y, w, h, b, at
+                QBF_say pg, rows, x + b, y + b, QBF_text$(i, "TEXT"), w - 2 * b, at, at
+            CASE "CHECKBOX", "OPTIONBUTTON"
+                QBF_box pg, rows, x, y, w, h, 0, at
+                v = QBF_num&(i, "VALUE", 0)
+                IF k = "CHECKBOX" THEN
+                    QBF_say pg, rows, x, y, "[" + _IIF(v = 1, "X", _IIF(v = 2, CHR$(177), " ")) + "] " + t, w, at, hot
+                ELSE
+                    QBF_say pg, rows, x, y, "(" + _IIF(v, CHR$(7), " ") + ") " + t, w, at, hot
+                END IF
+            CASE "LISTBOX", "FILELISTBOX", "DIRLISTBOX"
+                QBF_box pg, rows, x, y, w, h, 1, at
+            CASE "COMBOBOX", "DRIVELISTBOX"
+                QBF_box pg, rows, x, y, w, h, _IIF(h >= 3, 1, 0), at
+                QBF_say pg, rows, x, y, QBF_text$(i, "TEXT"), w - 1, at, at
+                QBF_put pg, rows, x + w - 1, y, 25, at
+            CASE "HSCROLLBAR"
+                FOR j = 0 TO w - 1: QBF_put pg, rows, x + j, y, 176, at: NEXT j
+                QBF_put pg, rows, x, y, 27, at: QBF_put pg, rows, x + w - 1, y, 26, at
+                IF w > 2 THEN QBF_put pg, rows, x + 1, y, 219, at
+            CASE "VSCROLLBAR"
+                FOR j = 0 TO h - 1: QBF_put pg, rows, x, y + j, 176, at: NEXT j
+                QBF_put pg, rows, x, y, 24, at: QBF_put pg, rows, x, y + h - 1, 25, at
+                IF h > 2 THEN QBF_put pg, rows, x, y + 1, 219, at
+            CASE "PICTUREBOX"
+                b = _IIF(QBF_num&(i, "BORDERSTYLE", 1) > 0 _ANDALSO h >= 3 _ANDALSO w >= 3, 1, 0)
+                QBF_box pg, rows, x, y, w, h, b, at
+                ox(i) = x + b: oy(i) = y + b
+            CASE ELSE
+                QBF_box pg, rows, x, y, w, h, 0, at
+        END SELECT
+    NEXT i
+    QBF_ROWS = rows
+    QBF_page$ = pg
+END FUNCTION

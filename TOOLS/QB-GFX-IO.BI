@@ -32,7 +32,7 @@ CONST QBGX_ACT_DATA = 3402  ' ... > EXPORT GET / PUT ARRAY AS A PROGRAM (DATA)..
 CONST QBGX_BAS_HEAD = "' QuickBASIC picture code made with DRAW" ' a program's first line: an export replaces only its own
 
 DIM SHARED QBGX_ERR AS STRING  ' why the last read / export failed
-DIM SHARED QBGX_OPEN_FAILED AS STRING ' why the document's file did not open ("" = it did): a batch run stops on it
+DIM SHARED QBGX_OPEN_FAILED AS STRING ' why the document's file did not open ("" = it did): a batch run stops on it (also set by DRW_load_from_png)
 DIM SHARED QBGX_INFO AS STRING ' what it read / wrote, for the status line
 DIM SHARED QBGX_OPTS AS STRING ' export options, "KEY=VALUE" + CHR$(0) each: SCREEN=13 (0 = from the picture), LOADER=1; GET arrays: MASK= 0 / 1 (default: when something is transparent), TRIM=, FLAT=1, DEMO=0; READ=9 reads an array as SCREEN 9's; PASSWORD= opens a DirectQB datafile made with one
 

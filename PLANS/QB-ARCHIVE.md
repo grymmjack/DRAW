@@ -15,10 +15,11 @@ Every importer sniffs the bytes, so a file opens whatever it is called.
 | Graphics QuickScreen (Crescent) | ethanwiner.com `GQSCREEN.ZIP` (demo) | .GSL (PCX + .FRM) | the PCX screens | `qb-quickscreen.sh` |
 | GraphPak Professional (Crescent) | ethanwiner.com `GRAPHPAK.ZIP` (demo: an .EXE only) | - | - | - |
 | QuickPak Professional (Crescent) | ethanwiner.com `QUICKPAK.ZIP` (demo: an .EXE + ROUTINES.LST) | - | - | - |
-| PDS 7.x UI Toolbox | to inspect | | | |
-| VBDOS .FRM forms | to inspect | | | |
-| PBClone / BasWiz | to inspect | | | |
-| Future.Library, UGL, SVGAQB, RelLib | to inspect | | | |
+| Visual Basic for MS-DOS forms | one text form in the ABC packets (`abc1996/BINARY.ABC`, frmPostit); 8 binary ones in UGL's `src/tools/builder/forms` | .FRM as text, .FRM binary | text forms (TEXTMODE) | `qb-vbdos-form.sh` |
+| Future.Library 3.5 (Jorden Chamid, Michael Rye Sorensen) | phatcode.net id=199, `fl35.zip` `fl35font.zip` `fl35add.zip` | .FNT; SaveScreen / SavePal files; GIF / PCX / BMP | .FNT (and any headerless 256-character .FNT) | `qb-bitmap-fonts.sh` |
+| RelLib 5 (Richard Eric M. Lope, 2004) | phatcode.net id=192, `rellib5.zip` | GET-array .PUT, .PAL (768 / 1024), PCX / BMP | all - already (stage 1) | `qb-get-put.sh` |
+| UGL 0.23b (v1ctor, Blitz) | phatcode.net id=195, `ugl023b.zip` | .UVF vector fonts; BMP / PCX | - (no .UVF files shipped) | - |
+| PDS 7.x UI Toolbox, SVGAQB, PBClone, BasWiz | none allowed: qbasic.net's robots.txt shuts out Claude, Simtel on synchro.net wants a login, discmaster forbids robots | - | - | - |
 
 The annex.retroarchive.org Crescent folder did not answer (2026-12-21); Ethan Winer's site
 has demos only (the full products were sold, and no freeware release was found). The
@@ -97,3 +98,61 @@ Text-mode data-entry screens.
   characters), size, place (LONGs) - then the files: each screen is a .PCX (QB64-PE reads
   it) with its fields in a .FRM. DRAW: the PCX screens laid out together, their colours
   merged into one palette exactly (`QBGX_add_picture%`); the .FRM files left out.
+
+## Visual Basic for MS-DOS forms
+
+VBDOS saves a form (.FRM) either as text or in a binary form; DRAW reads the text one.
+
+- **Text** - `Version 1.00`, then `BEGIN Form name` ... `END`, each control a nested
+  `BEGIN Kind name` ... `END` (frames and picture boxes hold controls). Properties are
+  `Name = value` lines, one a line: `Char(n)` (a size or place in character cells),
+  `QBColor(n)`, `"text"` (`""` inside = a quote), numbers (`-1` / `0` for TRUE / FALSE).
+  A property left out has its default: VBDOS writes only what differs.
+- **Places** - the form's `Left` / `Top` are on the screen; a control's are inside its
+  parent's border: the form's interior starts one cell in (any BorderStyle but 0), a
+  frame's too. Checked on frmPostit: a form 51 x 18 has a 49 x 16 client area, a frame
+  25 x 10 one of 23 x 8, and the controls fill them exactly.
+- **DRAW** (`TOOLS/QB-FORM` `QBF_page$`, pure): an 80 x 25 page (taller if the form is),
+  the form's border (single, or double for BorderStyle 3) with its caption centred in the
+  top line; controls as VBDOS draws them as far as known - no VBDOS was at hand to compare:
+  a button 1 high `< OK >`, 3 high a box; frames a box with the caption in the top line;
+  `[X]` / `( )` check and option buttons; text boxes, lists, combo boxes (an arrow),
+  scroll bars (arrows, thumb, track), picture boxes; the `&` access key bright white.
+  Timers, menus and anything with `Visible = 0` are left out. Then the text-page road
+  (`QBGX_parse_form%` -> `QBGX_parse_page`) into a TEXTMODE layer.
+- **Binary** - starts `FC 08`, like QuickBASIC's binary .BAS: the form's description and
+  the tokenised code together. Eight are in UGL's builder; with no text copy of any of them
+  to check places against, it is not decoded. VBDOS saves a form as text from its Save As
+  dialog.
+
+## Future.Library
+
+- **.FNT** - INTEGER width (8), INTEGER height (12, 14 or 16 in `fl35font.zip`), then the
+  256 characters, height bytes each, a byte a row, bit 7 on the left (checked on OLDENG's
+  `A`). DRAW: 256 frames of 8 x height, on = white, off = clear (`QBG_fl_font_h%`,
+  `QBG_bit_glyph$`). A .FNT of exactly 256 x h bytes (h 6 - 32), no header - a VGA ROM
+  dump, many libraries' and programs' own fonts - opens the same way (`QBG_raw_font_h%`).
+- **SaveScreen** - "the current screen to a 64 KB file"; **SavePal** - the palette. No
+  source ships with the library and no such file with its examples: not read (a file of
+  64,000 bytes is not enough to say it is one).
+
+## RelLib
+
+Its sprites are GET arrays in .PUT files and its palettes .PAL files of 768 or 1,024
+bytes - both open since stage 1. `TOWN.PUT`'s palette is `RELPAL.PAL`, not a file of the
+same name, so it opens in the default palette: open the .PAL after it. `RELPAL.RGB` is
+empty.
+
+## UGL
+
+UGL's own format is the **.UVF** vector font, made from TrueType by its `ttf2uvf`; the
+structures are in `src/inc/font.inc` (a FONT header - type, first / last glyph ... -, a
+glyph table, polygons). The library ships no .UVF files, so there is nothing to test an
+importer on: written down only.
+
+## Not found
+
+SVGAQB, PBClone, BasWiz and the PDS 7.x UI Toolbox: qbasic.net has them, but its
+robots.txt shuts out Claude's crawlers; Simtel's BASIC area on synchro.net asks for a login
+(`BASWIZ31.ZIP`, `PBC32.ZIP` came back as 175-byte refusals); discmaster forbids robots.
+Copies Rick has would let them be looked at.
