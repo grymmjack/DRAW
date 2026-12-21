@@ -29,9 +29,11 @@ au_cmd() {
     type_text "$1"; wait_for 0.4 "Filtered"; key Return; wait_for 1.5 "$1"
 }
 au_read() { # the .settings dump -> S, AU_TAB
-    local i
-    for i in 1 2 3 4 5 6 7 8 9 10; do grep -q '^SETUXV AUDIO ' "$AU_DUMPF.settings" 2>/dev/null && break; sleep 0.2; done
-    S="$(tr -d '\r' < "$AU_DUMPF.settings" 2>/dev/null)"
+    local i S2
+    for i in 1 2 3 4 5 6 7 8 9 10; do # (until two reads agree: DRAW may be rewriting the file mid-read)
+        S="$(tr -d '\r' < "$AU_DUMPF.settings" 2>/dev/null)"; sleep 0.05; S2="$(tr -d '\r' < "$AU_DUMPF.settings" 2>/dev/null)"
+        [[ "$S" == "$S2" ]] && grep -q '^SETUXV AUDIO ' <<< "$S" && break; sleep 0.15
+    done
     read -r _ AU_TAB _ <<< "$(grep -m1 '^SETTINGS ' <<< "$S")"
 }
 au_v() { grep -m1 "^SETUXV AUDIO $1=" <<< "$S" | sed 's/^[^=]*=//'; } # KEY -> its value

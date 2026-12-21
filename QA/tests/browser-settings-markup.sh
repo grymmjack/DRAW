@@ -26,9 +26,11 @@ BR_DUMPF="$DRAW_ROOT/QA/.dock-dump.txt"
 BR_TAB_N=8
 
 br_read() { # the .settings dump -> S, BR_TAB (WANT: a line that must be there)
-    local i
-    for i in 1 2 3 4 5 6 7 8 9 10; do grep -q "${WANT:-^SETTINGS }" "$BR_DUMPF.settings" 2>/dev/null && break; sleep 0.2; done
-    S="$(tr -d '\r' < "$BR_DUMPF.settings" 2>/dev/null)"
+    local i S2
+    for i in 1 2 3 4 5 6 7 8 9 10; do # (until two reads agree: DRAW may be rewriting the file mid-read)
+        S="$(tr -d '\r' < "$BR_DUMPF.settings" 2>/dev/null)"; sleep 0.05; S2="$(tr -d '\r' < "$BR_DUMPF.settings" 2>/dev/null)"
+        [[ "$S" == "$S2" ]] && grep -q "${WANT:-^SETTINGS }" <<< "$S" && break; sleep 0.15
+    done
     read -r _ BR_TAB _ <<< "$(grep -m1 '^SETTINGS ' <<< "$S")"
 }
 br_v() { grep -m1 "^SETUXV BROWSER $1=" <<< "$S" | sed 's/^[^=]*=//'; } # KEY -> its value

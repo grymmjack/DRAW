@@ -26,9 +26,11 @@ sm_cmd() {
     type_text "$1"; wait_for 0.4 "Filtered"; key Return; wait_for 1.5 "$1"
 }
 sm_read() { # the .settings dump -> S, SETANIM fields
-    local i
-    for i in 1 2 3 4 5 6 7 8 9 10; do grep -q '^SETANIM ' "$SM_DUMPF.settings" 2>/dev/null && break; sleep 0.2; done
-    S="$(tr -d '\r' < "$SM_DUMPF.settings" 2>/dev/null)"
+    local i S2
+    for i in 1 2 3 4 5 6 7 8 9 10; do # (until two reads agree: DRAW may be rewriting the file mid-read)
+        S="$(tr -d '\r' < "$SM_DUMPF.settings" 2>/dev/null)"; sleep 0.05; S2="$(tr -d '\r' < "$SM_DUMPF.settings" 2>/dev/null)"
+        [[ "$S" == "$S2" ]] && grep -q '^SETANIM ' <<< "$S" && break; sleep 0.15
+    done
     read -r _ A_FIT A_OP A_CLR A_TH A_CT A_THUMB _ <<< "$(grep -m1 '^SETANIM ' <<< "$S")"
 }
 sm_box() { # KEY -> BX BY BW BH (BX BY its top-left)
