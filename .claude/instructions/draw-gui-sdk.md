@@ -277,7 +277,12 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   skipped, so the form never saw it and took the next press for none (no focus / blur, clicks
   felt queued). The modal loop counts any `mb1raw` / `mb2raw` / `mb3raw` change as not idle.
   Keys: `SETTINGS_handle_keyboard` asks `SETUX_key%` first - Esc in a typing field blurs it (so Esc
-  after Tab into a number box takes two presses), Enter / Esc otherwise stay OK / CANCEL. Settings
+  after Tab into a number box takes two presses), Enter there puts the value in (checked) and blurs
+  it - never OK (Rick 2026-12-21); Enter / Esc otherwise stay OK / CANCEL. A test that types (Tab can
+  leave the keyboard in the next field) leaves it with `su_blur` before its Enter = OK.
+  The field being typed in is never written from the config (`SETUX_typed$`, skipped by
+  `SETUX_push` / `SETUX_pull`): the config holds its value clamped for the live preview ("3" -> 15),
+  and writing that back refilled a box as it was erased. It gets the config's value once left. Settings
   idles when nothing moves, so the page asks for frames (`needsRedraw`) while it redraws and 1.2 s
   after a move over it (a tooltip's wait).
 - **Resets come from DRAW, not the page.** A middle-click (or a double-click on a slider) puts back

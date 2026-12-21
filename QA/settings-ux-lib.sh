@@ -89,6 +89,12 @@ su_wheel_middle() { # KEY up|down WANT_WHEEL WANT_MIDDLE LABEL
         [[ "$(su_v "$1")" == "$4" ]] && pass "... a middle-click: its default $4" || fail "$5: '$(su_v "$1")' after a middle-click (want $4)"
     else fail "no $1 box [$(grep '^SETTMB' <<< "$S" | cut -d' ' -f2 | tr '\n' ' ')]"; fi
 }
+su_blur() { # a click on the content's left margin (off the form): a field being typed in is left -
+    # Enter is then OK, not the field's (Enter in a field only puts its value in, 2026-12-21)
+    local x y
+    read -r x y <<< "$(awk '/^SETTAB 0 /{ x = $3 + $5 + 4 } /^SETCLIP /{ y = int(($2 + $3) / 2) } END { print x, y }' <<< "$S")"
+    [[ -n "$x" && -n "$y" ]] && { click "$x" "$y"; wait_for 0.4 "the field left"; }
+}
 su_dlg() { tr -d '\r' < "$SU_DUMPF.dialog" 2>/dev/null; }
 cfgv() { tr -d '\r' < "$QA_CFG" | grep -m1 "^$1=" | cut -d= -f2- | sed 's/[[:space:]]*;.*$//; s/[[:space:]]*$//'; }
 cfg_has() { local i; for i in 1 2 3 4 5 6 7 8 9 10; do tr -d '\r' < "$QA_CFG" | grep -q "$1" && return 0; sleep 0.2; done; return 1; }

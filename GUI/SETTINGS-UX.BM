@@ -922,13 +922,22 @@ FUNCTION SETUX_sig$ ()
 END FUNCTION
 
 ''
+' The key of the field being typed in ("" = none): the config's value is not written back into it
+' (the config may hold it clamped) until it is left - Enter, Tab, a click elsewhere.
+FUNCTION SETUX_typed$ ()
+    IF UX_typing% THEN SETUX_typed$ = UX_focused$
+END FUNCTION
+
+''
 ' The config into the form (the current form is SETUX.frm).
 SUB SETUX_pull ()
-    DIM p AS LONG, e AS LONG, k AS STRING, found AS INTEGER, v AS STRING
+    DIM p AS LONG, e AS LONG, k AS STRING, found AS INTEGER, v AS STRING, typed AS STRING
+    typed = SETUX_typed$
     p = 1
     DO
         e = INSTR(p, SETUX.names, CHR$(10)): IF e = 0 THEN EXIT DO
         k = MID$(SETUX.names, p, e - p): p = e + 1
+        IF k = typed THEN _CONTINUE ' (a field being typed in keeps its text: checked when it is left)
         v = SETUX_get$(k, found)
         IF UX_get$(k) <> v THEN UX_set k, v ' (exact: #ff0000 shows as the config writes it)
     LOOP
@@ -963,6 +972,8 @@ END FUNCTION
 ' refused comes back. (Not while typing: the field being typed in keeps its text.)
 SUB SETUX_push (done AS INTEGER)
     DIM p AS LONG, e AS LONG, q AS LONG, r AS LONG, k AS STRING, found AS INTEGER, v AS STRING, lv AS STRING, chg AS STRING, c AS STRING
+    DIM typed AS STRING
+    typed = SETUX_typed$
     p = 1: q = 1
     DO
         e = INSTR(p, SETUX.names, CHR$(10)): IF e = 0 THEN EXIT DO
@@ -979,6 +990,8 @@ SUB SETUX_push (done AS INTEGER)
     DO
         e = INSTR(p, SETUX.names, CHR$(10)): IF e = 0 THEN EXIT DO
         k = MID$(SETUX.names, p, e - p): p = e + 1
+        IF k = typed THEN _CONTINUE ' (a field being typed in keeps its text - "3" stays while the config holds
+        ' its min 15 - until it is left: Rick 2026-12-21, the box jumped to 15 as it was erased)
         IF done _ORELSE INSTR(CHR$(10) + chg, CHR$(10) + k + CHR$(10)) = 0 THEN
             c = SETUX_get$(k, found)
             IF SETUX_same%(UX_get$(k), c) = 0 THEN UX_set k, c
@@ -1347,7 +1360,8 @@ END SUB
 
 ''
 ' A key for the page (Settings' keyboard, before its Enter / Esc): TRUE = taken.
-' Esc in a typing field leaves the field (a second Esc closes Settings).
+' Esc in a typing field leaves the field (a second Esc closes Settings); Enter there puts its
+' value in and leaves it (a second Enter is OK).
 FUNCTION SETUX_key% (k AS LONG)
     DIM keep AS LONG, typing AS INTEGER
     IF SETUX.frm <= 0 _ORELSE SETTINGS.activeTab <> SETUX.tab THEN EXIT FUNCTION
@@ -1355,6 +1369,9 @@ FUNCTION SETUX_key% (k AS LONG)
     UX_use SETUX.frm
     typing = UX_typing%
     IF typing _ANDALSO k = 27 THEN
+        UX_blur: SETUX_key% = TRUE
+    ELSEIF typing _ANDALSO k = 13 THEN ' Enter in a field: its value in (checked) and the field left - not OK
+        typing = UX_key%(13) ' (the field takes it: its change with a line break checks the number)
         UX_blur: SETUX_key% = TRUE
     ELSEIF k <> 13 _ANDALSO k <> 27 THEN
         SETUX_key% = UX_key%(k)

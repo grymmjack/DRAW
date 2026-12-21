@@ -60,7 +60,7 @@ else fail "no SAVE_DRAW_SIDECAR box"; fi
 CAP="qa-grab -o {file}"
 su_type CAPTURE_COMMAND "$CAP"
 [[ "$(su_v CAPTURE_COMMAND)" == "$CAP" ]] && pass "CAPTURE COMMAND typed ('$CAP')" || fail "capture command '$(su_v CAPTURE_COMMAND)'"
-park_mouse; key Return; wait_for 1.5 "OK"
+su_blur; park_mouse; key Return; wait_for 1.5 "OK" # (Tab left the keyboard in the next field: leave it first)
 [[ "$(su_dlg)" == "DLG 1"* ]] && fail "Enter did not close Settings [$(su_dlg)]" || pass "Enter: Settings closed (OK)"
 assert_no_crash
 cfg_has "^SAVE_DRAW_SIDECAR=$W_SCS" && pass "saved: SAVE_DRAW_SIDECAR=$W_SCS" || fail "saved: $(tr -d '\r' < "$QA_CFG" | grep '^SAVE_DRAW_SIDECAR')"

@@ -4,7 +4,9 @@
 #   - GRID's square presets (a role=segmented row): a click on 64, then a
 #     middle-click puts the factory size back (UX middle_reset)
 #   - GENERAL FPS LIMIT's number box: 75 typed = 75; 10 = 15 and 500 = 120 once left
-#     (typed like a text box, put in range after - the slider beside it waits)
+#     (typed like a text box, put in range after - the slider beside it waits); erased a
+#     key at a time it stays empty (not refilled with the min); Enter puts the value in
+#     without closing Settings; Enter at the end (no field) is OK - 120 saved
 #   - a field clicked, then the dialog's background: the caret and focus ring
 #     go (the field looks as before it was clicked)
 #   - APPEARANCE TRACK BG (a colour) typed, then a middle-click on its swatch:
@@ -74,6 +76,22 @@ num_type FPS_LIMIT 10
 [[ "$(su_v FPS_LIMIT)" == 15 ]] && pass "... 10 typed: 15 (its min) once the box is left, not mid-typing" || fail "fps limit '$(su_v FPS_LIMIT)' after typing 10 (want 15)"
 num_type FPS_LIMIT 500
 [[ "$(su_v FPS_LIMIT)" == 120 ]] && pass "... 500 typed: 120 (its max)" || fail "fps limit '$(su_v FPS_LIMIT)' after typing 500 (want 120)"
+# erased a key at a time (End, Backspace x4: the box empty - it is not refilled with the min), typed,
+# then Enter: the value in, Settings still up (Enter in a field is not OK)
+num_enter() { # KEY TEXT
+    su_box "p_$1" || { fail "no p_$1 box"; return 1; }
+    su_click $(( BX + 8 )) $(( BY + BH / 2 ))
+    key End; key BackSpace; key BackSpace; key BackSpace; key BackSpace
+    type_text "$2"; key Return; wait_for 0.6 "entered"
+    rm -f "$SU_DUMPF.settings"; su_again $(( BX + 3 )) $(( BY + 3 ))
+}
+num_enter FPS_LIMIT 25
+[[ "$(su_v FPS_LIMIT)" == 25 ]] && pass "FPS LIMIT erased a key at a time, 25 typed, Enter: 25" || fail "fps limit '$(su_v FPS_LIMIT)' (want 25: the erased box refilled?)"
+[[ "$(su_dlg)" == "DLG 1"* ]] && pass "... Enter in the box did not close Settings" || fail "Settings closed by Enter in a field [$(su_dlg)]"
+num_enter FPS_LIMIT 9
+[[ "$(su_v FPS_LIMIT)" == 15 ]] && pass "... 9 typed, Enter: 15 (its min)" || fail "fps limit '$(su_v FPS_LIMIT)' after 9 + Enter (want 15)"
+num_enter FPS_LIMIT 200
+[[ "$(su_v FPS_LIMIT)" == 120 ]] && pass "... 200 typed, Enter: 120 (its max)" || fail "fps limit '$(su_v FPS_LIMIT)' after 200 + Enter (want 120)"
 
 # -- APPEARANCE: TRACK BG typed, a middle-click on its swatch: the factory colour --
 tab_go 6 APPEARANCE
@@ -104,5 +122,8 @@ wait_real 1 "the page settles"
 snap_region $RX $RY $RW $RH "textmode-settled"; B=$SNAP_RESULT
 assert_regions_same "$A" "$B" "TEXTMODE: the first frame after the tab click is the settled page" 10
 
-key Escape; wait_for 0.8 "cancel"
+# -- Enter with no field typed in: OK (the FPS LIMIT typed above saved at 120) --
+park_mouse; key Return; wait_for 1 "OK"
+[[ "$(su_dlg)" != "DLG 1"* ]] && pass "Enter (no field typed in): OK closes Settings" || fail "Settings still up after Enter [$(su_dlg)]"
+cfg_has "FPS_LIMIT=120" && pass "... FPS_LIMIT=120 saved (200 typed + Enter)" || fail "saved FPS_LIMIT '$(cfgv FPS_LIMIT)' (want 120)"
 assert_no_crash
