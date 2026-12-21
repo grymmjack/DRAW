@@ -1058,11 +1058,15 @@ and, in DRAW, QA scripts on Xvfb.
    stays `$CONSOLE:ONLY` (no display needed, a fast link). A helper program was dropped: it
    would need the UX library on the user's machine just the same. Sample `MOIRE.draw.bas`,
    QA `code-layer-standalone.sh`.
-2. **Name clashes**: should form values share the `DRAW_<NAME>` namespace (refusing built-in
-   names - the plan's choice) or get their own (`DRAW_IN_<NAME>`)?
+2. ~~**Name clashes**~~ - DECIDED (Rick, 2026-12-21): form values share the `DRAW_<NAME>`
+   namespace; a value named like a built-in var is left out (the panel notes it). No
+   `DRAW_IN_<NAME>` prefix - programs keep reading `DRAW_IN$` / `DRAW_NUM#` as they do.
 3. ~~Margin collapsing~~ / 4. ~~HTML strictness~~ - RmlUi decides layout; `UX-CONVERT` reads
    forgiving HTML5-style markup (unquoted attributes, optional end tags) and writes strict RML.
-5. **Bitmap fonts in CSS**: how DRAW's CBF / bitmap fonts are named in `font-family`.
+5. ~~**Bitmap fonts in CSS**~~ - DECIDED (Rick, 2026-12-21): by the name the Text tool's font
+   list shows (`font-family: "Topaz"`); QB64's built-ins stay `"QB64 8"` / `"QB64 14"` /
+   `"QB64 16"`. A bitmap font draws at whole-number scales of its own size only. A web
+   browser previewing the page falls back to its own font for these names.
 6. ~~Sidecar preview in a browser~~ - decided: yes, the browser kit (decision 22, section 2.6).
 7. ~~TEXT_INPUT~~ - RmlUi edits text itself (decision 24).
 8. **Drawing path**: software into a QB64 image (the spike: ~2.4 ms per full redraw of

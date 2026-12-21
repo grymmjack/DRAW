@@ -92,7 +92,8 @@ theme changes: `UXD_theme_changed%`). Events (`UX_host_status`, `_sound`, `_acti
 DRAW's answers (`GUI/UX-DRAW.BM`):
 
 - fonts: `DRAW` = the menu font; `QB64 8/14/16` = the built-ins; a file = the theme's
-  FONTS folder or `THEME_font_path$` (bold / italic siblings by name)
+  FONTS folder or `THEME_font_path$` (bold / italic siblings by name); DRAW's bitmap / CBF
+  fonts by their font-list name (Rick 2026-12-21: no prefix), whole-number scales only - decided, not built yet
 - images: `theme:NAME` = `ASSETS/THEMES/<theme>/IMAGES`, else DEFAULT's
 - vars: `ux-*` = the theme mapped onto the form's CSS variables (bg = PANEL_bg, fg =
   PANEL_label_fg, field, border, button, accent = PANEL_slider_fill ...; the font and
@@ -117,7 +118,8 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   of the source and sidecars: any edit makes the form again; so does a theme change.
   Wrap `UX_from_source%` in `_DEST 0` (it draws).
 - **Values**: `CLAY_VALS(k)`. `CLAY_vars_build` adds them as `DRAW_<NAME>` env vars and
-  `@NAME@` (upper-cased; a built-in var's name is left out and the panel notes it).
+  `@NAME@` (upper-cased; a built-in var's name is left out and the panel notes it - Rick
+  2026-12-21: form values share `DRAW_<NAME>`, no `DRAW_IN_` prefix).
   A change -> `CLAY_refresh` (queued: no compile, the newest values run next).
 - **Input**: `LPP_frame` (DRAW.BAS, after `MOUSE_input_handler`) feeds the mouse while
   over the form or while a press that began on it is held (`LPP.held`); ignores the
