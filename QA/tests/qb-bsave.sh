@@ -75,6 +75,7 @@ if cmd == "make":
     png(f"{d}/p13.png", pix(320, 200, 256), pal256); png(f"{d}/p12.png", pix(640, 480, 16), pal16)
     png(f"{d}/p7.png", pix(320, 200, 16), pal16); png(f"{d}/p1.png", pix(320, 200, 4), [CGA[i] for i in (3, 1, 0, 2)])
     png(f"{d}/p0.png", pix(320, 200, 4), [(170, 85, 0), (0, 0, 0), (170, 0, 0), (0, 170, 0)])
+    png(f"{d}/ega13.png", pix(320, 200, 4), [(0, 0, 0), (0, 0, 170), (85, 255, 85), (255, 0, 0)])
     png(f"{d}/odd.png", pix(100, 70, 16), pal16)
     bsave(f"{d}/pic.dat", 0xa000, bytes(v for r in pix(320, 200, 256) for v in r))
     open(f"{d}/pic.pal", "wb").write(bytes(v // 4 for p in pal256 for v in p))
@@ -131,6 +132,7 @@ run page "$TC/page.scr" --export "$TC/opage.bsv" &
 run many "$TC/p13.png" --export "$TC/many.bsv" --export-set SCREEN=7 &
 run o0 "$TC/p0.png" --export "$TC/o0.bsv" --export-set SCREEN=1 --export-set LOADER=1 &
 run odd "$TC/odd.png" --export "$TC/odd.bsv" &
+run vga "$TC/ega13.png" --palette "$DRAW_ROOT/ASSETS/PALETTES/VGA REAL (256).GPL" --export "$TC/vga.bsv" &
 run mine "$TC/p13.png" --export "$TC/mine.bsv" &
 wait
 
@@ -151,5 +153,7 @@ R=$(python3 "$TC/qb.py" page "$TC" 2>&1 | tail -1)
 [[ "$(rc many)" != 0 && ! -e "$TC/many.blu" ]] && grep -q "256 colors, SCREEN 7 shows 16" "$TC/many.out" && pass "too many colours: refused with the counts" || fail "too many colours: exit $(rc many), $(tail -1 "$TC/many.out")"
 [[ "$(rc odd)" != 0 && ! -e "$TC/odd.bsv" ]] && grep -q "no SCREEN mode is 100 x 70" "$TC/odd.out" && pass "a size no SCREEN has: refused" || fail "odd size: exit $(rc odd), $(tail -1 "$TC/odd.out")"
 [[ "$(rc mine)" != 0 && "$(cat "$TC/mine.pal")" == "JASC-PAL" && ! -e "$TC/mine.bsv" ]] && pass "a .pal of another kind in the way: kept, export refused" || fail "mine.pal: exit $(rc mine), $(tail -1 "$TC/mine.out")"
+G=$(grep -c -E '^ *[0-9]+ +[0-9]+ +[0-9]+' "$DRAW_ROOT/ASSETS/PALETTES/VGA REAL (256).GPL")
+[[ "$(rc vga)" == 0 && "$G" == 256 && -s "$TC/vga.bsv" && ! -e "$TC/vga.pal" ]] && [[ "$(python3 -c "print(sorted(set(open('$TC/vga.bsv','rb').read()[7:])))")" == "[0, 1, 10, 40]" ]] && pass "the VGA REAL palette is SCREEN 13's own: colours 0 1 10 40, no .pal needed" || fail "VGA REAL: $G colors, exit $(rc vga), $(tail -1 "$TC/vga.out")"
 assert_no_crash
 rm -rf "$TC"

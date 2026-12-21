@@ -7,6 +7,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 ## Unreleased
 
 - **QuickBASIC formats** (File > QUICKBASIC, and `--export`): pictures as `BSAVE` files for SCREEN 1, 2, 7, 8, 9, 11, 12 and 13, TEXTMODE layers as text pages, sprites and animation frames as `GET` / `PUT` arrays with AND masks (a BSAVE file, or a program with `DATA` lines), palettes as `.PAL` or `DATA`, and PAINT tile strings. Opens the same files, PIXELplus 256's included.
+- New palette **VGA REAL (256)**: the 256 colours a VGA card starts SCREEN 13 with, in order (the older `VGA (256)` rounds 67 of them another way and stays).
 - Swatches open DOS `.pal` files (768 bytes, or 1,024 for `PALETTE USING`).
 - Fixed: command-line exports faded the splash screen in and out; they skip it now, as meant.
 

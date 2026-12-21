@@ -33,9 +33,11 @@ the VGA font export (INT 10h, AX=1110h), page-flip frames.
 - An export replaces only files an export wrote (a loader by its first line, a .pal by
   its length, a plane file by its BSAVE header).
 
+- `ASSETS/PALETTES/VGA (256).GPL` is a VGA palette rounded another way (255 entries, 67 off by
+  up to 25). It stays; `VGA REAL (256).GPL` is the BIOS's own (Rick, 2026-12-21), the same
+  256 as QB64-PE's SCREEN 13. Not GrafX2's: no skin of it shares more than 8 colours.
+
 ## Open questions (Rick)
 
 - Which libraries' formats matter most for stage 5?
 - Are there PDS 7.1 / VBDOS / QB 4.5 copies to test with?
-- `ASSETS/PALETTES/VGA (256).GPL` has 255 entries, and 67 differ from the VGA's own
-  default palette (by up to 25 of 255). Fix it, or is it like that on purpose?
