@@ -10,6 +10,7 @@ $INCLUDEONCE
 TYPE SETUX_OBJ
     frm    AS LONG    ' the form (0 = none)
     page   AS STRING  ' its page: settings-<page>.html
+    ready  AS STRING  ' the page laid out until it stopped changing (SETUX_page%: shown only then)
     failed AS STRING  ' a page that did not load this time Settings is open (not tried again)
     tab    AS INTEGER ' the Settings tab it draws
     names  AS STRING  ' its inputs the config binds, a line feed after each
@@ -19,6 +20,7 @@ TYPE SETUX_OBJ
     moveT  AS DOUBLE  ' the last mouse move over it (frames for a tooltip's wait)
     omx    AS INTEGER
     omy    AS INTEGER
+    ob     AS INTEGER ' the buttons UX_mouse had last (a press's edge: off the form it blurs a field)
     addPlace AS STRING ' BROWSER's ADD FOLDER field (PLACE_ADD): its ADD button adds it to the places
 END TYPE
 DIM SHARED SETUX AS SETUX_OBJ

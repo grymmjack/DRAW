@@ -922,13 +922,22 @@ FUNCTION SETUX_sig$ ()
 END FUNCTION
 
 ''
+' The key of the field being typed in ("" = none): the config's value is not written back into it
+' (the config may hold it clamped) until it is left - Enter, Tab, a click elsewhere.
+FUNCTION SETUX_typed$ ()
+    IF UX_typing% THEN SETUX_typed$ = UX_focused$
+END FUNCTION
+
+''
 ' The config into the form (the current form is SETUX.frm).
 SUB SETUX_pull ()
-    DIM p AS LONG, e AS LONG, k AS STRING, found AS INTEGER, v AS STRING
+    DIM p AS LONG, e AS LONG, k AS STRING, found AS INTEGER, v AS STRING, typed AS STRING
+    typed = SETUX_typed$
     p = 1
     DO
         e = INSTR(p, SETUX.names, CHR$(10)): IF e = 0 THEN EXIT DO
         k = MID$(SETUX.names, p, e - p): p = e + 1
+        IF k = typed THEN _CONTINUE ' (a field being typed in keeps its text: checked when it is left)
         v = SETUX_get$(k, found)
         IF UX_get$(k) <> v THEN UX_set k, v ' (exact: #ff0000 shows as the config writes it)
     LOOP
@@ -963,6 +972,8 @@ END FUNCTION
 ' refused comes back. (Not while typing: the field being typed in keeps its text.)
 SUB SETUX_push (done AS INTEGER)
     DIM p AS LONG, e AS LONG, q AS LONG, r AS LONG, k AS STRING, found AS INTEGER, v AS STRING, lv AS STRING, chg AS STRING, c AS STRING
+    DIM typed AS STRING
+    typed = SETUX_typed$
     p = 1: q = 1
     DO
         e = INSTR(p, SETUX.names, CHR$(10)): IF e = 0 THEN EXIT DO
@@ -979,6 +990,8 @@ SUB SETUX_push (done AS INTEGER)
     DO
         e = INSTR(p, SETUX.names, CHR$(10)): IF e = 0 THEN EXIT DO
         k = MID$(SETUX.names, p, e - p): p = e + 1
+        IF k = typed THEN _CONTINUE ' (a field being typed in keeps its text - "3" stays while the config holds
+        ' its min 15 - until it is left: Rick 2026-12-21, the box jumped to 15 as it was erased)
         IF done _ORELSE INSTR(CHR$(10) + chg, CHR$(10) + k + CHR$(10)) = 0 THEN
             c = SETUX_get$(k, found)
             IF SETUX_same%(UX_get$(k), c) = 0 THEN UX_set k, c
@@ -1135,7 +1148,7 @@ FUNCTION SETUX_load% (page$)
         EXIT FUNCTION
     END IF
     keep = UX_CUR
-    SETUX.frm = f: SETUX.page = page$: SETUX.h = 0: SETUX.names = ""
+    SETUX.frm = f: SETUX.page = page$: SETUX.ready = "": SETUX.h = 0: SETUX.names = ""
     UX_use f
     UX_value_keys TRUE
     vals = UX_values$: p = 1
@@ -1158,6 +1171,7 @@ END FUNCTION
 ' the BASIC tab).
 FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, contentH AS INTEGER, page$)
     DIM keep AS LONG, b AS INTEGER, over AS INTEGER, mx AS INTEGER, my AS INTEGER, ph AS LONG, oldDest AS LONG, ev AS STRING
+    DIM pass AS INTEGER, busy AS INTEGER
     IF SETUX_load%(page$) = 0 THEN EXIT FUNCTION
     SETUX.tab = SETTINGS.activeTab
     keep = UX_CUR
@@ -1169,6 +1183,13 @@ FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INT
     over = (ctx.mx >= 0 _ANDALSO ctx.my >= 0 _ANDALSO ctx.mx < SETTINGS.contentW _ANDALSO ctx.my < SETTINGS.viewportH)
     IF ctx.mb1raw _ANDALSO ctx.inputArmed THEN b = 1
     IF ctx.mb3raw THEN b = b OR 4 ' (middle: a slider / number box back to its default - UX_value_keys)
+    ' a press off the form (the dialog's background, its margins, the tabs) takes the caret out of a field
+    IF (b AND 1) _ANDALSO (SETUX.ob AND 1) = 0 THEN
+        IF over = 0 _ORELSE mx < 0 _ORELSE my < 0 _ORELSE mx >= cw _ORELSE my >= SETUX.h THEN
+            IF UX_typing% THEN UX_blur: SETTINGS.needsRedraw = TRUE
+        END IF
+    END IF
+    SETUX.ob = b
     IF over _ORELSE b THEN UX_mouse mx, my, b ELSE UX_mouse -1, -1, 0
     ' the wheel over a slider / number box / dropdown steps it (Shift: x10); elsewhere it scrolls the tab
     IF over _ANDALSO ctx.mwheel <> 0 THEN
@@ -1179,6 +1200,22 @@ FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INT
 
     ' -- laid out at the content's width and the form's own height --
     IF SETUX.h < 40 THEN SETUX.h = 400
+    IF SETUX.ready <> SETUX.page THEN
+        ' a page just loaded: laid out and drawn off the screen until it stops changing (its own height
+        ' found, the layout redone at it) - the first frame that shows is the finished page, never one
+        ' still reflowing (Rick, 2026-12-21: controls seen moving right as a tab opened)
+        FOR pass = 1 TO 8
+            UX_size cw, SETUX.h
+            busy = UX_draw%
+            ph = UX_box&("form", 1) + UX_box&("form", 3) + 2
+            IF ph > 40 _ANDALSO ph <> SETUX.h THEN
+                SETUX.h = ph
+            ELSEIF busy = 0 THEN
+                EXIT FOR
+            END IF
+        NEXT
+        SETUX.ready = SETUX.page
+    END IF
     UX_size cw, SETUX.h
     IF UX_draw% THEN SETTINGS.needsRedraw = TRUE
     ph = UX_box&("form", 1) + UX_box&("form", 3) + 2
@@ -1188,6 +1225,7 @@ FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INT
 
     ' -- its events: a change -> the config; a button --
     oldDest = _DEST
+    UXD.inModal = TRUE ' (a colour / value / file dialog it opens: over Settings as it is)
     DO WHILE UX_poll%
         SELECT CASE UX_EVENT.kind
             CASE UX_EV_CHANGE: ev = "c" ' (a change made: Tab / Enter out of a field, a click, the wheel)
@@ -1195,6 +1233,7 @@ FUNCTION SETUX_page% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INT
             CASE UX_EV_CLICK: SETUX_button UX_EVENT.target
         END SELECT
     LOOP
+    UXD.inModal = FALSE
     _DEST oldDest
     IF LEN(UX_changed$) _ANDALSO ev = "" THEN ev = "v"
     DO WHILE LEN(UX_changed$): LOOP
@@ -1321,7 +1360,8 @@ END SUB
 
 ''
 ' A key for the page (Settings' keyboard, before its Enter / Esc): TRUE = taken.
-' Esc in a typing field leaves the field (a second Esc closes Settings).
+' Esc in a typing field leaves the field (a second Esc closes Settings); Enter there puts its
+' value in and leaves it (a second Enter is OK).
 FUNCTION SETUX_key% (k AS LONG)
     DIM keep AS LONG, typing AS INTEGER
     IF SETUX.frm <= 0 _ORELSE SETTINGS.activeTab <> SETUX.tab THEN EXIT FUNCTION
@@ -1329,6 +1369,9 @@ FUNCTION SETUX_key% (k AS LONG)
     UX_use SETUX.frm
     typing = UX_typing%
     IF typing _ANDALSO k = 27 THEN
+        UX_blur: SETUX_key% = TRUE
+    ELSEIF typing _ANDALSO k = 13 THEN ' Enter in a field: its value in (checked) and the field left - not OK
+        typing = UX_key%(13) ' (the field takes it: its change with a line break checks the number)
         UX_blur: SETUX_key% = TRUE
     ELSEIF k <> 13 _ANDALSO k <> 27 THEN
         SETUX_key% = UX_key%(k)

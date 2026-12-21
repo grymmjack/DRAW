@@ -24,6 +24,7 @@ $INCLUDEONCE
 TYPE UXD_OBJ
     themeSig AS STRING ' the theme as last answered (UXD_theme_sig$)
     themeGen AS LONG   ' counts theme changes: an owner whose form was made at another reloads it
+    inModal  AS INTEGER ' a modal dialog (Settings, CODE EFFECT) is handling its form's events: UXD_modal_open / _close leave the screen alone
 END TYPE
 DIM SHARED UXD AS UXD_OBJ
 ' DRAW scales its whole window (UI_SCALE), forms with it: they stay at 1, whatever UX_SCALE

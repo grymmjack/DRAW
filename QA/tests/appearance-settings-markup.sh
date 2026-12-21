@@ -50,6 +50,16 @@ ap_wheel() { # up|down X Y
     wait_for 0.4 "wheel"; ap_again "$2" "$3"
 }
 ap_middle() { rm -f "$AP_DUMPF.settings"; middle_click "$1" "$2"; wait_for 0.4 "middle"; ap_again "$1" "$2"; }
+ap_show() { # KEY: scroll the tab (the wheel over its labels' column) until KEY's box is in the dump
+    local i hx hy
+    for (( i = 0; i < 40; i++ )); do
+        ap_box "$1" && return 0
+        read -r hx hy <<< "$(awk '/^SETTAB 0 /{ x = $3 + $5 + 24 } /^SETCLIP /{ y = int(($2 + $3) / 2) } END { print x, y }' <<< "$S")"
+        [[ -n "$hx" && -n "$hy" ]] || return 1
+        ap_wheel down "$hx" "$hy"
+    done
+    ap_box "$1"
+}
 ap_open() { # Settings (Ctrl+,), then its APPEARANCE tab
     rm -f "$AP_DUMPF.settings"
     park_mouse; key ctrl+comma; wait_for 1.5 "Settings"
@@ -99,7 +109,7 @@ if ap_box TRANSPARENCY_OPACITY; then
 else fail "no TRANSPARENCY_OPACITY box"; fi
 
 # -- the loupe's ZOOM LEVEL: wheel up +1, a middle-click = the theme's zoom, not value="8" --
-if ap_box PICKER_LOUPE_ZOOM_LEVEL; then
+if ap_show PICKER_LOUPE_ZOOM_LEVEL; then # (below the first view since the sliders' values are number boxes)
     ap_wheel up $(( BX + BW / 2 )) $(( BY + BH / 2 ))
     [[ "$(ap_v PICKER_LOUPE_ZOOM_LEVEL)" == $(( Q_ZOOM + 1 )) ]] && pass "ZOOM LEVEL: the wheel up = $(( Q_ZOOM + 1 ))" || fail "zoom '$(ap_v PICKER_LOUPE_ZOOM_LEVEL)' (want $(( Q_ZOOM + 1 )))"
     ap_middle $(( BX + BW / 2 )) $(( BY + BH / 2 ))
