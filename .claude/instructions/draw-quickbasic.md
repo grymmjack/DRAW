@@ -1,6 +1,6 @@
 # QuickBASIC formats (`TOOLS/QB-GFX`, `TOOLS/QB-GFX-IO`)
 
-Plan and stages: `PLANS/QB-HERITAGE.md`. Actions 3200-3219, File > QUICKBASIC.
+Plan and stages: `PLANS/QB-HERITAGE.md`. Actions 3400-3419, File > QUICKBASIC.
 
 - **`TOOLS/QB-GFX` (`QBG_`) is pure**: bytes <-> index strings (a byte a pixel), no DRAW in
   it. `QA/unit/qb-gfx-unit.bas` checks it headless against QB64-PE's own GET and PAINT.

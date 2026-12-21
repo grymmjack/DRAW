@@ -194,6 +194,8 @@ $(OUT): $(SOURCES) $(UX_LIB)
 	@# table): a stale one fails the build. Skipped where there is no python3.
 	@if command -v python3 >/dev/null 2>&1; then python3 DEV/theme-props-gen.py --check \
 	    || { echo 'CFG/THEME-PROPS.BM is stale - run: python3 DEV/theme-props-gen.py'; exit 1; }; fi
+	@# Two CASEs of CMD_execute_action_run for one action id: the second never runs.
+	@if command -v python3 >/dev/null 2>&1; then python3 DEV/check-action-ids.py; fi
 	@# CFG/THEME-USES.BM (which theme keys each routine reads - the inspector's
 	@# COMPUTED properties) follows every source edit, so it is rewritten, not checked.
 	@if command -v python3 >/dev/null 2>&1; then python3 DEV/theme-uses-gen.py; fi
