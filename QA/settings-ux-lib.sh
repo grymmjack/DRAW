@@ -21,9 +21,12 @@ SU_PAGE=""; SU_TAB_N=0
 
 su_init() { SU_PAGE="$1"; SU_TAB_N="$2"; }
 su_read() { # the .settings dump -> S, SU_TAB (WANT: a line that must be there)
-    local i
-    for i in 1 2 3 4 5 6 7 8 9 10; do grep -q "${WANT:-^SETTINGS }" "$SU_DUMPF.settings" 2>/dev/null && break; sleep 0.2; done
-    S="$(tr -d '\r' < "$SU_DUMPF.settings" 2>/dev/null)"
+    local i S2
+    for i in 1 2 3 4 5 6 7 8 9 10; do # (read until two reads agree: DRAW may be writing the file again mid-read)
+        S="$(tr -d '\r' < "$SU_DUMPF.settings" 2>/dev/null)"; sleep 0.05
+        S2="$(tr -d '\r' < "$SU_DUMPF.settings" 2>/dev/null)"
+        [[ "$S" == "$S2" ]] && grep -q "${WANT:-^SETTINGS }" <<< "$S" && break; sleep 0.15
+    done
     read -r _ SU_TAB _ <<< "$(grep -m1 '^SETTINGS ' <<< "$S")"
 }
 su_v() { grep -m1 "^SETUXV $SU_PAGE $1=" <<< "$S" | sed 's/^[^=]*=//'; }

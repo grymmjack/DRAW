@@ -51,9 +51,12 @@ st_cmd() {
     type_text "$1"; wait_for 0.4 "Filtered"; key Return; wait_for 1.5 "$1"
 }
 st_read() { # the .settings dump: SETTM's last field = the editors list
-    local i S
-    for i in 1 2 3 4 5 6 7 8 9 10; do grep -q '^SETTM ' "$DK_DUMP.settings" 2>/dev/null && break; sleep 0.2; done
-    S="$(tr -d '\r' < "$DK_DUMP.settings" 2>/dev/null)"
+    local i S2
+    for i in 1 2 3 4 5 6 7 8 9 10; do # (read until two reads agree: DRAW may be writing the file again mid-read)
+        S="$(tr -d '\r' < "$DK_DUMP.settings" 2>/dev/null)"; sleep 0.05
+        S2="$(tr -d '\r' < "$DK_DUMP.settings" 2>/dev/null)"
+        [[ "$S" == "$S2" ]] && grep -q '^SETTM ' <<< "$S" && break; sleep 0.15
+    done
     ST="$S"; SM="$(grep -m1 '^SETTM ' <<< "$S")"; SM="${SM#SETTM }"
     IFS='|' read -r _ _ _ _ S_EDS <<< "$SM"
 }
@@ -62,11 +65,15 @@ st_box() { # KEY -> BX BY: the centre of that box of the TEXTMODE tab ("" none)
     l=$(grep -m1 "^SETTMB $1 " <<< "$ST") || return 1
     read -r _ _ x y w h <<< "$l"; BX=$(( x + w / 2 )); BY=$(( y + h / 2 ))
 }
-st_type() { # KEY TEXT: click that box, type TEXT into its input box, OK; then the dump again
+st_type() { # KEY TEXT: click that field, type TEXT, Tab out of it; then the dump again
     st_box "$1" || { fail "no $1 box on Settings > TEXTMODE"; return 1; }
-    click "$BX" "$BY"; wait_for 0.8 "$1 input box"
-    type_text "$2"; wait_for 0.3 "typed"; key Return; wait_for 0.8 "OK"
-    rm -f "$DK_DUMP.settings"; hover $(( BX + 2 )) $(( BY + 2 )); wait_for 0.5 "dump"; st_read
+    click "$BX" "$BY"; wait_for 0.8 "$1 field"
+    key ctrl+a; key BackSpace; type_text "$2"; wait_for 0.3 "typed"; key Tab; wait_for 0.8 "Tab out"
+    local i
+    for i in 1 2 3 4 5 6; do # (until the typing has all landed: the dump can be read mid-way)
+        rm -f "$DK_DUMP.settings"; hover $(( BX + 2 + i )) $(( BY + 2 )); wait_for 0.5 "dump"; st_read
+        [[ "$S_EDS" == *"$2" ]] && break
+    done
 }
 ed_start() { # make a TEXTMODE layer, type HI (DRAW launched with $1 as the editors)
     draw_quit; draw_settle
