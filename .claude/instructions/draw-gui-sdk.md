@@ -258,9 +258,13 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   The form has the value keys on (`UX_value_keys TRUE`, as the old widgets): the wheel over a
   slider / number box / dropdown steps it (Shift x10) - `UX_wheel_took%(ctx.mwheel)` TRUE zeroes
   `ctx.mwheel` so Settings does not scroll too; anywhere else the wheel scrolls the tab. A
-  slider's value is a number box on the same key (`<input type=number name=KEY>` after the range,
-  no id, `value=` the range's) - never an `<output>`: a double-click on that asked in a prompt
-  that hid Settings (Rick 2026-12-21). A press off the form (margins, tabs, background) blurs a
+  slider's value is a number box on the same key (`<input type=number id=p_KEY name=KEY>` after
+  the range, `value=` the range's; `p_` = the QA dump's second control on a key) - never an
+  `<output>`: a double-click on that asked in a prompt that hid Settings (Rick 2026-12-21).
+  It types like a text box and is checked only when left (library `typed_number` / `commit`):
+  half a number ("", "-", "1.") leaves the value alone, and the slider on the same value is kept
+  from writing its clamped number back mid-typing (a change event is not interruptible - the
+  library sets `data-binding-override-value` instead). A press off the form (margins, tabs, background) blurs a
   field (`SETUX.ob` = the press edge).
 - **Nothing a host dialog opens may redraw the screen under it.** `SETUX_page%` / `CFX_poll_fx`
   set `UXD.inModal` around `UX_poll%`: the colour picker / ask / file dialogs then skip

@@ -3,6 +3,8 @@
 # settings-markup-polish.sh — QA test: the markup Settings' finish (Rick 2026-12-21)
 #   - GRID's square presets (a role=segmented row): a click on 64, then a
 #     middle-click puts the factory size back (UX middle_reset)
+#   - GENERAL FPS LIMIT's number box: 75 typed = 75; 10 = 15 and 500 = 120 once left
+#     (typed like a text box, put in range after - the slider beside it waits)
 #   - a field clicked, then the dialog's background: the caret and focus ring
 #     go (the field looks as before it was clicked)
 #   - APPEARANCE TRACK BG (a colour) typed, then a middle-click on its swatch:
@@ -53,6 +55,25 @@ if su_show GRID_SIZE_X; then
     snap_region $(( FX - 2 )) $(( FY - 2 )) $(( FW + 4 )) $(( FH + 4 )) "field-blurred"; C=$SNAP_RESULT
     assert_regions_same "$A" "$C" "... a click on the background takes the caret out" 10
 else fail "no GRID_SIZE_X box"; fi
+
+# -- GENERAL: a slider's number box types like a text box, checked only when left (Rick
+#    2026-12-21: the slider beside it put each half-typed number in its range, "1" -> 15) --
+num_type() { # KEY TEXT: click KEY's number box (p_KEY), type TEXT, Tab away
+    local i
+    for (( i = 0; i < 40; i++ )); do su_box "p_$1" && break; su_wheel down "$HX" "$HY"; done
+    su_box "p_$1" || { fail "no p_$1 box"; return 1; }
+    su_click $(( BX + 8 )) $(( BY + BH / 2 ))
+    key ctrl+a; key BackSpace; type_text "$2"; key Tab; wait_for 0.6 "typed"
+    rm -f "$SU_DUMPF.settings"; su_again $(( BX + 3 )) $(( BY + 3 ))
+}
+tab_go 0 GENERAL
+read -r HX HY <<< "$(awk '/^SETTAB 0 /{ x = $3 + $5 + 24 } /^SETCLIP /{ y = int(($2 + $3) / 2) } END { print x, y }' <<< "$S")"
+num_type FPS_LIMIT 75
+[[ "$(su_v FPS_LIMIT)" == 75 ]] && pass "FPS LIMIT's box: 75 typed over the old value" || fail "fps limit '$(su_v FPS_LIMIT)' after typing 75"
+num_type FPS_LIMIT 10
+[[ "$(su_v FPS_LIMIT)" == 15 ]] && pass "... 10 typed: 15 (its min) once the box is left, not mid-typing" || fail "fps limit '$(su_v FPS_LIMIT)' after typing 10 (want 15)"
+num_type FPS_LIMIT 500
+[[ "$(su_v FPS_LIMIT)" == 120 ]] && pass "... 500 typed: 120 (its max)" || fail "fps limit '$(su_v FPS_LIMIT)' after typing 500 (want 120)"
 
 # -- APPEARANCE: TRACK BG typed, a middle-click on its swatch: the factory colour --
 tab_go 6 APPEARANCE
