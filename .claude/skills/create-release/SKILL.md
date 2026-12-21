@@ -92,13 +92,18 @@ Preserve the existing formatting and table structure. Only edit sections that ne
 
 ---
 
-## Step 5 — Update `README.MD`
+## Step 5 — Update `CHANGELOG.md` and `README.MD`
 
-Review `README.MD` against the collected changes list from Step 2.
+Release notes live in `CHANGELOG.md` (moved out of the README on 2026-12-21: a740g found the
+README too long). Add a `## X.Y.Z` section at the **top** of `CHANGELOG.md`, under its intro,
+in the same style as the sections below it (user-facing bullets, **Fixes**, a **Heads-up** for a
+`.draw` format bump). Never edit an older release's section.
 
-Update:
+In `README.MD`, review against the collected changes list from Step 2 and update:
 
-- The version badge / header if present
+- `Current release: vX.Y.Z`
+- `## What's new in X.Y.Z` - its heading and ONE short paragraph summing up the release (the long
+  list belongs in `CHANGELOG.md`); keep the `CHANGELOG.md` link under it
 - Feature bullet lists (add new features, update changed ones, remove removed ones)
 - The screenshot if the GUI has visually changed significantly (note only — do not replace automatically)
 - Do not rewrite sections that are still accurate
