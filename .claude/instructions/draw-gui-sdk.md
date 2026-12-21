@@ -243,28 +243,45 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   The form has the value keys on (`UX_value_keys TRUE`, as the old widgets): the wheel over a
   slider / number box / dropdown steps it (Shift x10) - `UX_wheel_took%(ctx.mwheel)` TRUE zeroes
   `ctx.mwheel` so Settings does not scroll too; anywhere else the wheel scrolls the tab. A
-  middle-click (or a double-click on a slider) resets to the input's `value=` in the page, so **every
-  `value=` must be DRAW.cfg.default's** (the old widgets reset to `CONFIG_set_defaults`; the markup
-  tests check the page against DRAW.cfg.default). A double-click on the number beside a slider asks.
+  double-click on the number beside a slider asks for one.
+  Keys: `SETTINGS_handle_keyboard` asks `SETUX_key%` first - Esc in a typing field blurs it (so Esc
+  after Tab into a number box takes two presses), Enter / Esc otherwise stay OK / CANCEL. Settings
+  idles when nothing moves, so the page asks for frames (`needsRedraw`) while it redraws and 1.2 s
+  after a move over it (a tooltip's wait).
+- **Resets come from DRAW, not the page.** A middle-click (or a double-click on a slider) puts back
+  the control's default; `SETUX_defaults` sets each bound one (`UX_set_default`) on load from the
+  factory config (`DLG_DEF_CFG`, `CONFIG_set_defaults`) run through
+  `SETTINGS_resolve_shadow_sentinels` - so a "0 = the theme's" key resets to the theme's value
+  (the loupe zoom: the DEFAULT theme's 3). A page's `value=` is only what a web browser shows;
+  keep it near the factory value (the AUDIO test still checks its sliders against DRAW.cfg.default).
+- **Lists DRAW knows at run time**: `<!--#OPTIONS KEY-->` inside a `<select>` - `SETUX_load_page%`
+  reads the page, replaces each marker with `SETUX_options$(KEY)` (`<option>`s, HTML-escaped by
+  `SETUX_html$`; THEME = the installed themes) and loads the text with the page's folder as its base
+  (`UX_load_into%`). Never write the literal marker inside another comment (its `-->` ends it).
+- **Colours**: `SETUX_hexa$` writes `#RRGGBB`, or `#RRGGBBAA` below full alpha (the default layer BG
+  is `#00000000`); `SETUX_color` reads either. DRAW's colour picker returns opaque `#RRGGBB`; an
+  alpha is typed.
 - **A value beside a slider** (`<output>{KEY}</output>`) needs a fixed width (`.row > output {
   display: block; flex: 0 0 30px; text-align: right }`), or the slider shifts as digits come and go
   (Rick 2026-12-20). The converter turns `<output>` into `span.ux-output` and, since then, rewrites
   `output` in the page's CSS to match - before that the rule silently matched nothing.
-  Keys: `SETTINGS_handle_keyboard` asks `SETUX_key%` first - Esc in a typing field blurs it, Enter /
-  Esc otherwise stay OK / CANCEL. Settings idles when nothing moves, so the page asks for frames
-  (`needsRedraw`) while it redraws and 1.2 s after a move over it (a tooltip's wait).
 - **Height**: laid out at the content width and its own height (`form` box), which becomes the tab's
   `contentH` - it scrolls like the others.
 - **Theme**: `--ux-*` plus any theme key as `--theme-<key>` (the headings use
   `--theme-dialog-section-fg` / `--theme-dialog-divider` to look like `SW_draw_section_header`).
   `body` / `form` transparent, so the dialog's own background shows.
-- **QA**: on any markup tab, `SETTMB key x y w h` per bound input (its element id `c_<KEY>`) and
-  button - only what shows (`UX_box&(id, 4)`: a `show-if=` keeps a hidden element's old box) - and
+- **Preset rows**: a second control on the same key (a `role="segmented"` row of preset values beside a
+  number box) has `name=` the key and the id `p_<KEY>`: both show the value, either sets it (FONTS & TEXT).
+- **QA**: on any markup tab, `SETTMB key x y w h` per bound input (its element id `c_<KEY>`; a preset
+  row as `p_<KEY>`) and button - only what shows (`UX_box&(id, 4)`: a `show-if=` keeps a hidden
+  element's old box) and only what is wholly inside the tab's scrolled view (`SETUX_qa_box`: a box
+  below the fold is not clickable; `fonts-settings-markup.sh`'s `ft_show` wheels the tab over its
+  left column until the box is there) - and
   `SETUXV <PAGE> KEY=value` per bound key (the Settings copy); `SETANIM` stays for ANIMATION. On
   every tab `SETTAB n x y w h` = each tab button, so a test can click any tab (`palette-settings-markup.sh`).
   An `--option KEY=...` is never saved, so a test that checks what OK saves must not pin that key
   (read the start value from `$QA_CFG`, written CRLF). Tests: `anim-settings-markup.sh`,
-  `audio-settings-markup.sh` (AUDIO > AUDIO SETTINGS..., action 2949), `palette-settings-markup.sh`. Settings' **OK clears the pinned DISPLAY_SCALE**
+  `audio-settings-markup.sh` (AUDIO > AUDIO SETTINGS..., action 2949), `palette-settings-markup.sh`, `appearance-settings-markup.sh`, `fonts-settings-markup.sh`. Settings' **OK clears the pinned DISPLAY_SCALE**
   (`CFG.DISPLAY_SCALE% = 0`, Settings owns the scale), so under QA the window rescales after OK -
   click everything before the one OK (found as "a click after reopening does nothing").
 
