@@ -469,6 +469,13 @@ styles each element ends up with.
   is a picture from the current theme's `IMAGES` folder.
 - `@font-face { font-family: X; src: url(x.ttf) }` loads a font; `"QB64 8"` and
   `"QB64 16"` are QB64's own 8x8 and 8x16, crisp.
+- Any font in the Text tool's font list works by the name the list shows:
+  `font-family: "IDC Topaz1.3.8X8 8x8"` for a bitmap font, `"Tiny5"` for a TrueType one.
+  A bitmap or colour bitmap font is drawn at a whole-number size of its own (an 8-pixel
+  font at `font-size: 16px` is drawn twice as big; 12px rounds to that too), in the text
+  colour - a colour font's own colours are not kept. Characters past plain ASCII follow
+  the PC (CP437) character set. A web browser previewing the form does not have these
+  fonts and uses its own.
 
 ### What CSS cannot do here
 
