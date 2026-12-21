@@ -324,7 +324,7 @@ ni_click TAB2; nt_read
 [[ "$NT_TAB" == 2 && "$NT_N" == 12 && "$NT_NAMES" == *"|SCREEN 0 (80X25)"* && "$NT_NAMES" == *"|SCREEN 13"* && "$NT_ICONS" == 0 ]] && pass "QB: the 12 SCREEN modes QB64 has (no icons: the short tiles)" || fail "qb: tab $NT_TAB n $NT_N icons $NT_ICONS [$NT_NAMES]"
 screenshot "new-image-qb"
 I=$(nt_idx "SCREEN 13"); ni_click "LT${I:-0}"; nx_read; nt_read
-[[ "$NI_W $NI_H $NX_PX $NI_GW $NI_GH $NT_LIT" == "320 200 1 8 8 $I" && "$NX_PAL" == "VGA (256)" && "$NI_NAME" == "SCREEN 13" ]] \
+[[ "$NI_W $NI_H $NX_PX $NI_GW $NI_GH $NT_LIT" == "320 200 1 8 8 $I" && "$NX_PAL" == "VGA REAL (256)" && "$NI_NAME" == "SCREEN 13" ]] \
     && pass "SCREEN 13: 320 x 200, the VGA palette, 8 x 8 character cells" || fail "screen 13: pal [$NX_PAL] lit $NT_LIT/$I $(ni_s)"
 I=$(nt_idx "SCREEN 9"); ni_click "LT${I:-0}"; nx_read
 [[ "$NI_W $NI_H $NI_GW $NI_GH" == "640 350 8 14" && "$NX_PAL" == "EGA (16)" ]] && pass "SCREEN 9: 640 x 350, EGA, 8 x 14 cells" || fail "screen 9: pal [$NX_PAL] $(ni_s)"

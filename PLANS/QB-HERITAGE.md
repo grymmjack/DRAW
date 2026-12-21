@@ -36,6 +36,7 @@ the VGA font export (INT 10h, AX=1110h), page-flip frames.
 - `ASSETS/PALETTES/VGA (256).GPL` is a VGA palette rounded another way (255 entries, 67 off by
   up to 25). It stays; `VGA REAL (256).GPL` is the BIOS's own (Rick, 2026-12-21), the same
   256 as QB64-PE's SCREEN 13. Not GrafX2's: no skin of it shares more than 8 colours.
+  The New Image presets SCREEN 13 / VGA / SVGA use the real one (Rick, 2026-12-21).
 
 - Stage 4 (2026-12-21):
   - The kit is a block set, `UI KIT` per kind (`DEV/textmode/blocks-starter.py`): windows

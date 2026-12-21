@@ -10,7 +10,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Text UI kit** (TEXTMODE): a `UI KIT` block set for each kind - windows in every frame style, buttons, check boxes, option buttons, fields and scroll bars. On a marked block: SHADOW (`Alt+W`) gives it a drop shadow that changes only the colours under it, DIM (`Alt+D`) dims it, FRAME draws a frame round it (TEXTMODE panel, BLOCK).
 - **Transitions** (TEXTMODE): EXPLODE / IMPLODE, WIPE, DISSOLVE, SLIDE and FADE. ANIM > TRANSITION TO FRAMES makes a window opening and closing over the screen into frames; EXPORT > ANSIMATION can put one between frames (BETWEEN, `ANSIMATION_FX`).
 - **EXPORT SCREEN + WINDOWS** (File > QUICKBASIC, `--export NAME.ui.bas`): the TEXTMODE layers as a QuickBASIC / QB64 program. The lowest is the screen, each layer above it a window that opens and closes with its transition, putting back what it covered.
-- New palette **VGA REAL (256)**: the 256 colours a VGA card starts SCREEN 13 with, in order (the older `VGA (256)` rounds 67 of them another way and stays).
+- New palette **VGA REAL (256)**: the 256 colours a VGA card starts SCREEN 13 with, in order (the older `VGA (256)` rounds 67 of them another way and stays). File > New's SCREEN 13, VGA and SVGA presets use it.
 - Swatches open DOS `.pal` files (768 bytes, or 1,024 for `PALETTE USING`).
 - Fixed: command-line exports faded the splash screen in and out; they skip it now, as meant.
 
