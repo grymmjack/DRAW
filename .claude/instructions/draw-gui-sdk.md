@@ -270,6 +270,12 @@ as the fallback. One form at a time: another tab's page closes the last one and 
 - **Theme**: `--ux-*` plus any theme key as `--theme-<key>` (the headings use
   `--theme-dialog-section-fg` / `--theme-dialog-divider` to look like `SW_draw_section_header`).
   `body` / `form` transparent, so the dialog's own background shows.
+- **DRAW's values in text**: `{NAME}` that no control gives goes to `UX_host_var$` - DIRECTORIES shows
+  `{DIR_CFG}` / `{DIR_DATA}` / `{DIR_CACHE}` / `{DIR_MODE}` (`UXD_dir$`, GUI/UX-DRAW). Use `_`, not `-`,
+  in such names: a template is a BASIC expression (`DIR-CFG` is a subtraction).
+- **OPEN_<KEY> buttons** (DIRECTORIES): `SETUX_button` shows that key's path (or `UXD_dir$`'s) in the file
+  manager; a `.slot` of fixed width keeps their place while `show-if=` hides them, so the fields line up.
+  QA never clicks them (they start xdg-open).
 - **Preset rows**: a second control on the same key (a `role="segmented"` row of preset values beside a
   number box) has `name=` the key and the id `p_<KEY>`: both show the value, either sets it (FONTS & TEXT).
 - **QA**: on any markup tab, `SETTMB key x y w h` per bound input (its element id `c_<KEY>`; a preset
@@ -281,7 +287,7 @@ as the fallback. One form at a time: another tab's page closes the last one and 
   every tab `SETTAB n x y w h` = each tab button, so a test can click any tab (`palette-settings-markup.sh`).
   An `--option KEY=...` is never saved, so a test that checks what OK saves must not pin that key
   (read the start value from `$QA_CFG`, written CRLF). Tests: `anim-settings-markup.sh`,
-  `audio-settings-markup.sh` (AUDIO > AUDIO SETTINGS..., action 2949), `palette-settings-markup.sh`, `appearance-settings-markup.sh`, `fonts-settings-markup.sh`. Settings' **OK clears the pinned DISPLAY_SCALE**
+  `audio-settings-markup.sh` (AUDIO > AUDIO SETTINGS..., action 2949), `palette-settings-markup.sh`, `appearance-settings-markup.sh`, `fonts-settings-markup.sh`, `dirs-settings-markup.sh`. Settings' **OK clears the pinned DISPLAY_SCALE**
   (`CFG.DISPLAY_SCALE% = 0`, Settings owns the scale), so under QA the window rescales after OK -
   click everything before the one OK (found as "a click after reopening does nothing").
 
