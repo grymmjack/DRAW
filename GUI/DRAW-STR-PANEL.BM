@@ -1,0 +1,790 @@
+''
+' DRAW - GUI/DRAW-STR-PANEL.BM
+' =============================================================================
+' The DRAW STRING panel: the current DRAW STRING layer's string in a code editor.
+' See GUI/DRAW-STR-PANEL.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' Does it show? View > Panels > DRAW STRING, with a DRAW STRING layer current.
+FUNCTION DSP_wanted% ()
+    IF CFG.DRAW_STRING_PANEL% = 0 THEN EXIT FUNCTION
+    DSP_wanted% = (DSTRX_is%(CURRENT_LAYER) <> 0)
+END FUNCTION
+
+''
+' A row of its UI font (the help line).
+FUNCTION DSP_row_h% ()
+    DIM h AS INTEGER, oldFont AS LONG
+    oldFont = _FONT
+    IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
+    h = _UFONTHEIGHT + 4
+    _FONT oldFont
+    IF h < 12 THEN h = 12
+    DSP_row_h% = h
+END FUNCTION
+
+''
+' The shortest it can be (its units): its header, three lines of text, the transport row,
+' the help line.
+FUNCTION DSP_min_h% ()
+    DSP_min_h% = DOCK_own_header_u%(DP_DRAWSTR) + 6 + 3 * SED_LH + 2 * SED_PAD + 2 * DSP_row_h%
+END FUNCTION
+
+''
+' The height it asks of a dock row: the reference card's rows (the editor beside it).
+FUNCTION DSP_want_h% ()
+    DSP_want_h% = DOCK_own_header_u%(DP_DRAWSTR) + 6 + DSTR_REF_ROWS * DSP_RH + 4 + DSP_row_h%
+END FUNCTION
+
+''
+' The editor's, the card's and the help line's rects in the rect it was given.
+SUB DSP_layout ()
+    DIM top AS INTEGER, bot AS INTEGER, ew AS INTEGER
+    top = DSP.y + DOCK_own_header_u%(DP_DRAWSTR) + 2
+    bot = DSP.y + DSP.h - 2
+    DSP.sy = bot - DSP_row_h% + 2
+    DSP.ty = DSP.sy - DSP_row_h%
+    DSP.cw = 0
+    ew = DSP.w - 4
+    IF DSP.w >= DSP_CARD_MIN THEN
+        DSP.cw = DSP_CARD_W: DSP.cx = DSP.x + DSP.w - 2 - DSP.cw: DSP.cy = top: DSP.ch = bot - top
+        ew = DSP.w - 4 - DSP.cw - 4
+    END IF
+    SED_place DSP_ED, DSP.x + 2, top, _MAX(20, ew), _MAX(SED_LH + 2 * SED_PAD, DSP.ty - 2 - top)
+    DSP_layout_transport _MAX(20, ew)
+END SUB
+
+''
+' The transport row's buttons and the playhead's track, ew wide from the editor's left.
+SUB DSP_layout_transport (ew AS INTEGER)
+    DIM i AS INTEGER, x AS INTEGER, oldFont AS LONG, sp AS INTEGER
+    oldFont = _FONT
+    IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
+    x = DSP.x + 2
+    FOR i = 1 TO DSP_NB
+        IF i = DSP_B_SLOWER THEN x = x + 4
+        DSP_BX(i) = x: DSP_BW(i) = _UPRINTWIDTH(DSP_btn$(i, TRUE)) + 8
+        x = x + DSP_BW(i) + 1
+        IF i = DSP_B_SLOWER THEN sp = _UPRINTWIDTH("60/S") + 6: x = x + sp ' (the speed between - and +)
+    NEXT i
+    _FONT oldFont
+    DSP.kx = x + 6 + DSP_steps_w%
+    DSP.kw = DSP.x + 2 + ew - 2 - DSP.kx
+    IF DSP.kw < 24 THEN DSP.kw = 0
+END SUB
+
+''
+' The step counter's width ("STEP 9999/9999").
+FUNCTION DSP_steps_w% ()
+    DIM oldFont AS LONG
+    oldFont = _FONT
+    IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
+    DSP_steps_w% = _UPRINTWIDTH("STEP 9999/9999") + 4
+    _FONT oldFont
+END FUNCTION
+
+''
+' Transport button i's label (widest: the one its width is for).
+FUNCTION DSP_btn$ (i AS INTEGER, widest AS INTEGER)
+    SELECT CASE i
+        CASE DSP_B_START: DSP_btn$ = "|<"
+        CASE DSP_B_BACK: DSP_btn$ = "<"
+        CASE DSP_B_NEXT: DSP_btn$ = ">"
+        CASE DSP_B_IN: DSP_btn$ = "IN"
+        CASE DSP_B_OUT: DSP_btn$ = "OUT"
+        CASE DSP_B_END: DSP_btn$ = ">|"
+        CASE DSP_B_PLAY: DSP_btn$ = _IIF(widest _ORELSE DSP.playing, "PAUSE", "PLAY")
+        CASE DSP_B_STOP: DSP_btn$ = "STOP"
+        CASE DSP_B_SLOWER: DSP_btn$ = "-"
+        CASE DSP_B_FASTER: DSP_btn$ = "+"
+    END SELECT
+END FUNCTION
+
+''
+' Transport button i's tooltip-ish help (the help line while the pointer is on it).
+FUNCTION DSP_btn_help$ (i AS INTEGER)
+    SELECT CASE i
+        CASE DSP_B_START: DSP_btn_help$ = "step-through: back to the start (nothing drawn yet)"
+        CASE DSP_B_BACK: DSP_btn_help$ = "step back (Shift+F10)"
+        CASE DSP_B_NEXT: DSP_btn_help$ = "next step - an X substring runs whole (F10)"
+        CASE DSP_B_IN: DSP_btn_help$ = "step in - into an X substring (F11)"
+        CASE DSP_B_OUT: DSP_btn_help$ = "step out - to the end of the X substring, else the end (Shift+F11)"
+        CASE DSP_B_END: DSP_btn_help$ = "to the end (all drawn)"
+        CASE DSP_B_PLAY: DSP_btn_help$ = "play / pause the steps (F5)"
+        CASE DSP_B_STOP: DSP_btn_help$ = "stop stepping: the layer drawn whole (Shift+F5)"
+        CASE DSP_B_SLOWER: DSP_btn_help$ = "play slower"
+        CASE DSP_B_FASTER: DSP_btn_help$ = "play faster"
+    END SELECT
+END FUNCTION
+
+' =============================================================================
+' The string
+' =============================================================================
+
+''
+' The layer it shows: its slot (0 = none: the current layer is no DRAW STRING layer).
+FUNCTION DSP_slot% ()
+    IF DSTRX_is%(CURRENT_LAYER) = 0 THEN EXIT FUNCTION
+    DSP_slot% = CURRENT_LAYER
+END FUNCTION
+
+''
+' Follow the current layer, and its string changed elsewhere (undo, LAYER PROPERTIES, a
+' preset, a load): the editor shows it.
+SUB DSP_sync ()
+    DIM slot AS INTEGER, k AS INTEGER, s AS STRING
+    slot = DSP_slot%
+    IF slot = 0 THEN EXIT SUB
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    s = DSTRX_src$(CLAY_VALS(k))
+    IF CLAY(k).layerId <> DSP.layerId THEN
+        DSP_commit
+        DSP_step_end
+        DSP.layerId = CLAY(k).layerId
+        SED_set_text DSP_ED, s
+        DSP_ED.caret = LEN(s): DSP_ED.anchor = DSP_ED.caret: DSP_ED.top = 0: DSP_ED.focus = FALSE
+        DSP.src = s: DSP.edits = DSP_ED.edits
+        DSP_check k
+        DSP_redraw
+    ELSEIF CLAY_VALS(k) <> DSP.vals _ANDALSO s = DSP.src THEN
+        DSP.vals = CLAY_VALS(k)
+        DSP_check k ' (a variable's value - LAYER PROPERTIES - can make the string wrong, or right again)
+        IF DSP_stepping% THEN DSP_step_go DSTRX_STEP_H
+        DSP_redraw
+    ELSEIF s <> DSP.src THEN
+        DSP.before = "": DSP.beforeId = 0 ' (an undo / a preset took the place of the typing: its step is not ours)
+        SED_set_text DSP_ED, s
+        DSP.src = s: DSP.edits = DSP_ED.edits
+        IF DSP_stepping% THEN DSP_step_go DSTRX_STEP_H
+        DSP_check k
+        DSP_redraw
+    END IF
+END SUB
+
+''
+' The checker on layer k's values: DSP.err / errAt.
+SUB DSP_check (k AS INTEGER)
+    DSP.vals = CLAY_VALS(k)
+    IF DSTRX_compile%(CLAY_VALS(k)) THEN
+        DSP.err = "": DSP.errAt = 0
+    ELSE
+        DSP.err = DSTR_ERR: DSP.errAt = DSTR_ERR_AT
+    END IF
+END SUB
+
+''
+' The editor's text changed: it is the layer's string now, drawn at once (live). The
+' first edit of a burst keeps the layer's state before it (DSP_commit records it).
+SUB DSP_apply ()
+    DIM slot AS INTEGER, k AS INTEGER
+    DSP.edits = DSP_ED.edits
+    slot = HISTORY_find_layer_slot_by_id%(DSP.layerId)
+    IF slot = 0 THEN EXIT SUB
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    IF LEN(DSP.before) = 0 THEN DSP.before = CLAY_state$(slot): DSP.beforeId = DSP.layerId: DSP.beforeSrc = DSP.src
+    CLAY_VALS(k) = CLAY_val_put$(CLAY_VALS(k), "SRC", UX_value_esc$(DSP_ED.txt))
+    DSP.src = DSP_ED.txt
+    DSP.lastEdit = TIMER
+    DSTRX_render slot
+    IF DSP_stepping% THEN DSP_step_mark ' (stepping on while it is edited: the steps drawn so far of the new string)
+    DSP_check k
+    SCENE_DIRTY% = TRUE
+    DSP_redraw
+END SUB
+
+''
+' The burst of typing ends (a pause, Esc, a click elsewhere, Ctrl+Z, another layer): one
+' undo step, the document has changes.
+SUB DSP_commit ()
+    DIM slot AS INTEGER
+    IF LEN(DSP.before) = 0 THEN EXIT SUB
+    slot = HISTORY_find_layer_slot_by_id%(DSP.beforeId)
+    IF slot > 0 THEN
+        IF DSP.src <> DSP.beforeSrc THEN CLAY_record slot, DSP.before, "Edit DRAW String": CANVAS_DIRTY% = TRUE ' (typing that ended where it began is no step - its state differs: render time)
+    END IF
+    DSP.before = "": DSP.beforeId = 0
+END SUB
+
+''
+' The editor lets go of the keyboard.
+SUB DSP_blur ()
+    IF DSP_ED.focus = 0 _ANDALSO LEN(DSP.before) = 0 THEN EXIT SUB
+    DSP_ED.focus = FALSE: DSP_ED.drag = FALSE: DSP.held = FALSE
+    DSP_commit
+    DSP_redraw
+END SUB
+
+''
+' A new document: the typing in progress, and the layer it showed, belonged to the old one
+' (its historyIds start again).
+SUB DSP_forget ()
+    DSTRX_STEP_ID = 0: DSP.playing = FALSE: DSP.scrub = FALSE: DSP_ED.markA = 0: DSP_ED.markB = 0 ' (its layer went with the old document)
+    DSP.before = "": DSP.beforeId = 0: DSP.layerId = 0
+    DSP_ED.focus = FALSE: DSP_ED.drag = FALSE: DSP.held = FALSE
+END SUB
+
+SUB DSP_redraw ()
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' SLX_ holds the editor's text, lexed, with the checker's error.
+SUB DSP_relex ()
+    DSTR_lex DSP_ED.txt
+    SLX_set_error DSP.err, DSP.errAt
+END SUB
+
+''
+' The token whose help shows: the one under the pointer, else the caret's (while the
+' editor has the keyboard). 0 = none. SLX_ must hold the editor's text (DSP_relex).
+FUNCTION DSP_lit_tok% ()
+    DIM t AS INTEGER
+    IF DSP_ED.hoverAt > 0 THEN t = SLX_token_at%(DSP_ED.hoverAt)
+    IF t = 0 _ANDALSO DSP_ED.focus THEN t = SLX_token_near%(DSP_ED.caret + 1)
+    DSP_lit_tok% = t
+END FUNCTION
+
+''
+' The help line's text (and colour: err TRUE = the checker's message).
+FUNCTION DSP_help$ (isErr AS INTEGER)
+    DIM t AS INTEGER
+    isErr = FALSE
+    IF DSP.hot > 0 THEN DSP_help$ = DSP_btn_help$(DSP.hot): EXIT FUNCTION
+    IF DSP_stepping% _ANDALSO DSP_ED.hoverAt = 0 THEN DSP_help$ = DSP_step_help$: EXIT FUNCTION
+    IF LEN(DSP.err) _ANDALSO DSP_ED.hoverAt = 0 THEN isErr = TRUE: DSP_help$ = "X " + DSP.err: EXIT FUNCTION
+    t = DSP_lit_tok%
+    IF t THEN DSP_help$ = SLX_text$(t) + ": " + DSTR_explain$(t): EXIT FUNCTION
+    IF LEN(DSP.err) THEN isErr = TRUE: DSP_help$ = "X " + DSP.err: EXIT FUNCTION
+    DSP_help$ = "point at a command to see what it does"
+END FUNCTION
+
+' =============================================================================
+' Drawing
+' =============================================================================
+
+SUB DSP_render ()
+    DIM oldFont AS LONG, t AS STRING, isErr AS INTEGER, lit AS INTEGER, r AS INTEGER, f AS STRING, p AS LONG
+    DIM syn AS STRING, mean AS STRING, g AS INTEGER, y AS INTEGER, bw AS INTEGER, synW AS INTEGER
+    IF DSP.visible = 0 _ORELSE DSP.w <= 0 _ORELSE DSP.h <= 0 THEN EXIT SUB
+    LINE (DSP.x, DSP.y)-(DSP.x + DSP.w - 1, DSP.y + DSP.h - 1), THEME.PANEL_bg~&, BF
+    REGION_set_bounds REGION_DRAWSTR, DSP.x, DSP.y, DSP.w, DSP.h, ZORDER_PANEL
+    DSP_layout
+    DOCK_header_draw DP_DRAWSTR, DSP.x, DSP.y, DSP.w
+    DSP_relex
+    lit = DSP_lit_tok%
+    SED_render DSP_ED, _IIF(DSP_ED.hoverAt > 0, lit, 0)
+    oldFont = _FONT
+    IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
+    _PRINTMODE _KEEPBACKGROUND
+    ' the help line: what the token does (or the mistake), the bytes on the right
+    DSP_render_transport
+    t = DSP_help$(isErr)
+    f = _TRIM$(STR$(SLX_BYTES)) + " BYTES"
+    bw = _UPRINTWIDTH(f)
+    COLOR THEME.PANEL_hint_fg~&, _RGBA32(0, 0, 0, 0)
+    _UPRINTSTRING (DSP_ED.x + DSP_ED.w - bw - 2, DSP.sy), f
+    COLOR _IIF(isErr, THEME.STRED_error~&, THEME.PANEL_label_fg~&), _RGBA32(0, 0, 0, 0)
+    _UPRINTSTRING (DSP_ED.x + 2, DSP.sy), DSP_fit$(UCASE$(t), DSP_ED.w - bw - 12)
+    ' the reference card, the token's row lit
+    IF DSP.cw > 0 THEN
+        LINE (DSP.cx, DSP.cy)-(DSP.cx + DSP.cw - 1, DSP.cy + DSP.ch - 1), THEME.PANEL_list_bg~&, BF
+        r = 0
+        IF lit THEN r = DSTR_ref_row%(SLX_TK(lit))
+        synW = 0
+        FOR p = 1 TO DSTR_REF_ROWS
+            f = DSTR_ref$(p): synW = _MAX(synW, _UPRINTWIDTH(UCASE$(LEFT$(f, INSTR(f, "|") - 1))))
+        NEXT p
+        FOR p = 1 TO DSTR_REF_ROWS
+            y = DSP.cy + 2 + (p - 1) * DSP_RH
+            IF y + DSP_RH > DSP.cy + DSP.ch THEN EXIT FOR
+            f = DSTR_ref$(p)
+            syn = LEFT$(f, INSTR(f, "|") - 1): f = MID$(f, INSTR(f, "|") + 1)
+            mean = LEFT$(f, INSTR(f, "|") - 1): f = MID$(f, INSTR(f, "|") + 1)
+            g = VAL(MID$(f, INSTR(f, "|") + 1))
+            IF p = r THEN LINE (DSP.cx + 1, y - 1)-(DSP.cx + DSP.cw - 2, y + DSP_RH - 2), THEME.PANEL_list_sel_bg~&, BF
+            COLOR SED_colour~&(g), _RGBA32(0, 0, 0, 0)
+            _UPRINTSTRING (DSP.cx + 4, y), UCASE$(syn)
+            COLOR _IIF(p = r, THEME.PANEL_list_sel_fg~&, THEME.PANEL_list_fg~&), _RGBA32(0, 0, 0, 0)
+            _UPRINTSTRING (DSP.cx + 10 + synW, y), DSP_fit$(UCASE$(mean), DSP.cw - synW - 14)
+        NEXT p
+    END IF
+    _FONT oldFont
+    DSP.phase = DSP_phase%
+END SUB
+
+''
+' The caret's blink phase (0 / 1; -1 = no caret): a change draws it again.
+FUNCTION DSP_phase% ()
+    IF DSP_ED.focus = 0 THEN DSP_phase% = -1: EXIT FUNCTION
+    IF TIMER - DSP_ED.blink < 0.6 _ORELSE TIMER < DSP_ED.blink THEN DSP_phase% = 0: EXIT FUNCTION
+    DSP_phase% = INT((TIMER - DSP_ED.blink) * 2) AND 1
+END FUNCTION
+
+FUNCTION DSP_fit$ (t AS STRING, w AS INTEGER)
+    DIM s AS STRING
+    s = t
+    IF _UPRINTWIDTH(s) <= w THEN DSP_fit$ = s: EXIT FUNCTION
+    DO WHILE LEN(s) > 0 _ANDALSO _UPRINTWIDTH(s + "...") > w
+        s = LEFT$(s, LEN(s) - 1)
+    LOOP
+    DSP_fit$ = s + "..."
+END FUNCTION
+
+' =============================================================================
+' The step-through (phase 3)
+' =============================================================================
+
+''
+' Is the panel's layer being stepped through?
+FUNCTION DSP_stepping% ()
+    DSP_stepping% = (DSTRX_STEP_ID <> 0 _ANDALSO DSTRX_STEP_ID = DSP.layerId)
+END FUNCTION
+
+''
+' The panel's layer's steps in DSTR_ (other layers' renders use them too): its slot, 0 =
+' none / the string has a mistake.
+FUNCTION DSP_step_load% ()
+    DIM slot AS INTEGER, k AS INTEGER
+    slot = HISTORY_find_layer_slot_by_id%(DSP.layerId)
+    IF slot = 0 THEN EXIT FUNCTION
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT FUNCTION
+    IF DSTRX_compile%(CLAY_VALS(k)) = 0 THEN EXIT FUNCTION
+    DSP_step_load% = slot
+END FUNCTION
+
+''
+' Go to step h (0 = nothing drawn, DSTR_STEPS = all): the layer drawn so far, the step lit.
+' Starts the step-through when it is off.
+SUB DSP_step_go (h AS LONG)
+    DIM slot AS INTEGER
+    slot = DSP_step_load%
+    IF slot = 0 THEN DSP_step_end: EXIT SUB
+    DSTRX_STEP_ID = DSP.layerId
+    DSTRX_STEP_H = _MAX(0, _MIN(DSTR_STEPS, h))
+    DSTRX_render slot
+    DSP_step_mark
+    SCENE_DIRTY% = TRUE
+    DSP_redraw
+END SUB
+
+''
+' The step drawn last lit in the editor (in a substring: its X) and scrolled into view.
+SUB DSP_step_mark ()
+    DIM h AS LONG, ln AS LONG
+    DSP_ED.markA = 0: DSP_ED.markB = 0
+    DSP.stepHelp = DSP_step_text$
+    h = DSTRX_STEP_H
+    IF DSP_stepping% = 0 _ORELSE h < 1 _ORELSE h > DSTR_STEPS THEN EXIT SUB
+    DO WHILE h > 1 _ANDALSO DSTR_STEP_DEPTH(h) > 0: h = h - 1: LOOP ' (a substring's steps: its X)
+    DSP_ED.markA = DSTR_STEP_A(h): DSP_ED.markB = DSTR_STEP_B(h)
+    ln = SED_line_of&(DSP_ED, DSP_ED.markA - 1)
+    IF ln < DSP_ED.top THEN DSP_ED.top = ln
+    IF ln >= DSP_ED.top + DSP_ED.rows THEN DSP_ED.top = ln - DSP_ED.rows + 1
+END SUB
+
+''
+' The step-through ends: the layer drawn whole again.
+SUB DSP_step_end ()
+    DIM slot AS INTEGER, id AS LONG
+    DSP.playing = FALSE: DSP.scrub = FALSE
+    DSP_ED.markA = 0: DSP_ED.markB = 0
+    IF DSTRX_STEP_ID = 0 THEN EXIT SUB
+    id = DSTRX_STEP_ID
+    DSTRX_STEP_ID = 0
+    slot = HISTORY_find_layer_slot_by_id%(id)
+    IF slot > 0 _ANDALSO DSTRX_is%(slot) THEN DSTRX_render slot
+    SCENE_DIRTY% = TRUE
+    DSP_redraw
+END SUB
+
+''
+' Where a transport button takes the playhead from h (DSTR_ holds the steps). An X's
+' step is at depth 0, its substring's after it at depth 1.
+FUNCTION DSP_step_target& (b AS INTEGER, h AS LONG)
+    DIM n AS LONG, j AS LONG, lv AS INTEGER
+    n = DSTR_STEPS
+    SELECT CASE b
+        CASE DSP_B_START: j = 0
+        CASE DSP_B_END: j = n
+        CASE DSP_B_IN: j = _MIN(n, h + 1)
+        CASE DSP_B_NEXT ' over: the next step at its level, a substring whole
+            j = h
+            IF h < n THEN
+                j = h + 1: lv = DSTR_STEP_DEPTH(j)
+                DO WHILE j < n _ANDALSO DSTR_STEP_DEPTH(j + 1) > lv: j = j + 1: LOOP
+            END IF
+        CASE DSP_B_BACK ' the mirror: back over a substring to its X
+            j = 0
+            IF h > 0 THEN
+                lv = DSTR_STEP_DEPTH(h): j = h - 1
+                DO WHILE j > 0 _ANDALSO DSTR_STEP_DEPTH(j) > lv: j = j - 1: LOOP
+            END IF
+        CASE DSP_B_OUT ' to the substring's last step; outside one, the end
+            j = n
+            IF h < n _ANDALSO DSTR_STEP_DEPTH(h + 1) > 0 THEN
+                j = h
+                DO WHILE j < n _ANDALSO DSTR_STEP_DEPTH(j + 1) > 0: j = j + 1: LOOP
+            END IF
+        CASE ELSE: j = h
+    END SELECT
+    DSP_step_target& = j
+END FUNCTION
+
+''
+' Transport button b pressed (or its key).
+SUB DSP_transport (b AS INTEGER)
+    DIM h AS LONG
+    SELECT CASE b
+        CASE DSP_B_STOP: DSP_step_end: EXIT SUB
+        CASE DSP_B_SLOWER, DSP_B_FASTER
+            CFG.DRAW_STRING_STEP_SPEED% = _MAX(1, _MIN(60, CFG.DRAW_STRING_STEP_SPEED% + _IIF(b = DSP_B_FASTER, 1, -1) * _IIF(CFG.DRAW_STRING_STEP_SPEED% >= _IIF(b = DSP_B_FASTER, 10, 11), 5, 1)))
+            CONFIG_save
+            DSP_redraw
+            EXIT SUB
+    END SELECT
+    IF DSP_step_load% = 0 THEN STATUS_flash "THE STRING HAS A MISTAKE: FIX IT TO STEP THROUGH": EXIT SUB
+    h = 0
+    IF DSP_stepping% THEN
+        h = _MAX(0, _MIN(DSTR_STEPS, DSTRX_STEP_H))
+    ELSEIF b = DSP_B_BACK THEN
+        h = DSTR_STEPS ' (back from the whole drawing: its last step)
+    END IF
+    IF b = DSP_B_PLAY THEN
+        IF DSP.playing THEN DSP.playing = FALSE: DSP_redraw: EXIT SUB
+        IF h >= DSTR_STEPS THEN h = 0 ' (at the end: from the start again)
+        DSP.playing = TRUE: DSP.playT = TIMER
+        DSP_step_go h
+        EXIT SUB
+    END IF
+    DSP.playing = FALSE
+    DSP_step_go DSP_step_target&(b, h)
+END SUB
+
+''
+' Each frame while it plays: the next step when its time has come; at the end it stops.
+SUB DSP_play_tick ()
+    DIM dt AS DOUBLE
+    IF DSP.playing = 0 THEN EXIT SUB
+    IF DSP_stepping% = 0 THEN DSP.playing = FALSE: EXIT SUB
+    dt = TIMER - DSP.playT
+    IF dt < 0 THEN dt = 1 ' (midnight)
+    IF dt < 1 / _MAX(1, CFG.DRAW_STRING_STEP_SPEED%) THEN EXIT SUB
+    DSP.playT = TIMER
+    IF DSP_step_load% = 0 THEN DSP_step_end: EXIT SUB
+    IF DSTRX_STEP_H >= DSTR_STEPS THEN DSP.playing = FALSE: DSP_redraw: EXIT SUB
+    DSP_step_go DSTRX_STEP_H + 1
+    IF DSTRX_STEP_H >= DSTR_STEPS THEN DSP.playing = FALSE
+END SUB
+
+''
+' The playhead's step at track x (a press / drag on it).
+SUB DSP_scrub_to (mx AS INTEGER)
+    DIM h AS LONG
+    IF DSP.kw <= 0 THEN EXIT SUB
+    IF DSP_step_load% = 0 THEN EXIT SUB
+    h = CLNG((mx - DSP.kx) / _MAX(1, DSP.kw - 1) * DSTR_STEPS)
+    h = _MAX(0, _MIN(DSTR_STEPS, h))
+    DSP.playing = FALSE
+    IF DSP_stepping% = 0 _ORELSE h <> DSTRX_STEP_H THEN DSP_step_go h
+END SUB
+
+''
+' The help line while stepping: the step drawn last and the pen after it.
+FUNCTION DSP_step_help$ ()
+    DSP_step_help$ = DSP.stepHelp
+END FUNCTION
+
+''
+' ... worked out just after the layer is drawn (DSTR_ holds its steps then: other layers'
+' renders use them too).
+FUNCTION DSP_step_text$ ()
+    DIM h AS LONG, t AS STRING
+    h = DSTRX_STEP_H
+    IF h < 1 _ORELSE h > DSTR_STEPS THEN
+        t = "nothing drawn yet"
+    ELSE
+        t = DSTR_STEP_TXT(h)
+        IF LEN(DSTR_STEP_SUB(h)) THEN t = t + " in " + DSTR_STEP_SUB(h)
+    END IF
+    DSP_step_text$ = t + " - pen" + STR$(INT(DSTRX_PEN_X)) + "," + _TRIM$(STR$(INT(DSTRX_PEN_Y))) + " angle" + STR$(DSP_angle&) + " scale" + STR$(DSTRX_PEN_S)
+END FUNCTION
+
+''
+' The pen's angle (TA), 0 - 359.
+FUNCTION DSP_angle& ()
+    DIM a AS LONG
+    a = CLNG(DSTRX_PEN_TA) MOD 360
+    IF a < 0 THEN a = a + 360
+    DSP_angle& = a
+END FUNCTION
+
+''
+' The transport row: the buttons, the speed, the step counter, the playhead.
+SUB DSP_render_transport ()
+    DIM i AS INTEGER, lit AS INTEGER, t AS STRING, x AS INTEGER, rh AS INTEGER, st AS INTEGER, h AS LONG, n AS LONG, px AS INTEGER
+    rh = DSP_row_h% - 2
+    st = DSP_stepping%
+    FOR i = 1 TO DSP_NB
+        lit = FALSE
+        IF i = DSP_B_PLAY THEN lit = DSP.playing
+        FPANEL_chip DSP_BX(i), DSP.ty, DSP_BW(i), rh, DSP_btn$(i, FALSE), lit, (DSP.hot = i)
+    NEXT i
+    t = _TRIM$(STR$(CFG.DRAW_STRING_STEP_SPEED%)) + "/S"
+    x = DSP_BX(DSP_B_SLOWER) + DSP_BW(DSP_B_SLOWER) + 1
+    COLOR THEME.PANEL_label_fg~&, _RGBA32(0, 0, 0, 0)
+    _UPRINTSTRING (x + (DSP_BX(DSP_B_FASTER) - 1 - x - _UPRINTWIDTH(t)) \ 2, DSP.ty + (rh - _UFONTHEIGHT) \ 2), t
+    h = 0: n = 0
+    IF st THEN h = DSTRX_STEP_H: n = DSTRX_STEP_N
+    t = _IIF(st, "STEP" + STR$(h) + "/" + _TRIM$(STR$(n)), "NOT STEPPING")
+    COLOR _IIF(st, THEME.PANEL_label_fg~&, THEME.PANEL_hint_fg~&), _RGBA32(0, 0, 0, 0)
+    _UPRINTSTRING (DSP_BX(DSP_B_FASTER) + DSP_BW(DSP_B_FASTER) + 6, DSP.ty + (rh - _UFONTHEIGHT) \ 2), t
+    IF DSP.kw > 0 THEN
+        LINE (DSP.kx, DSP.ty + rh \ 2 - 1)-STEP(DSP.kw - 1, 2), THEME.PANEL_scrollbar_track~&, BF
+        IF st _ANDALSO n > 0 THEN
+            px = DSP.kx + (DSP.kw - 1) * h \ n
+            LINE (DSP.kx, DSP.ty + rh \ 2 - 1)-(px, DSP.ty + rh \ 2 + 1), THEME.PANEL_field_active_border~&, BF
+            LINE (px - 1, DSP.ty + 1)-STEP(2, rh - 3), _IIF(DSP.hot = -1 _ORELSE DSP.scrub, THEME.PANEL_button_hover_bg~&, THEME.PANEL_label_fg~&), BF
+        END IF
+    END IF
+END SUB
+
+''
+' The transport button at (mx, my): 1 - DSP_NB, -1 = the playhead's track, 0 = none.
+FUNCTION DSP_hot% (mx AS INTEGER, my AS INTEGER)
+    DIM i AS INTEGER
+    IF my < DSP.ty _ORELSE my >= DSP.ty + DSP_row_h% - 2 THEN EXIT FUNCTION
+    FOR i = 1 TO DSP_NB
+        IF mx >= DSP_BX(i) _ANDALSO mx < DSP_BX(i) + DSP_BW(i) THEN DSP_hot% = i: EXIT FUNCTION
+    NEXT i
+    IF DSP.kw > 0 _ANDALSO mx >= DSP.kx - 3 _ANDALSO mx < DSP.kx + DSP.kw + 3 THEN DSP_hot% = -1
+END FUNCTION
+
+' =============================================================================
+' Input
+' =============================================================================
+
+''
+' Is viewport (inX, inY) on the panel?
+FUNCTION DSP_is_over_area% (inX AS INTEGER, inY AS INTEGER)
+    IF DSP.visible = 0 _ORELSE DSP.w <= 0 _ORELSE DSP.h <= 0 THEN EXIT FUNCTION
+    IF DOCK_live%(DP_DRAWSTR) = 0 THEN EXIT FUNCTION
+    IF WZ_blocked%(DP_DRAWSTR, inX, inY) THEN EXIT FUNCTION
+    IF PSURF_on%(DP_DRAWSTR) THEN DSP_is_over_area% = PSURF_in%(DP_DRAWSTR, inX, inY): EXIT FUNCTION
+    DSP_is_over_area% = (inX >= DSP.x _ANDALSO inX < DSP.x + DSP.w _ANDALSO inY >= DSP.y _ANDALSO inY < DSP.y + DSP.h)
+END FUNCTION
+
+''
+' Each frame (DRAW.BAS, after MOUSE_input_handler): follow the layer, the mouse in the
+' editor (press, drag-select, hover), its edits to the layer, the end of a burst.
+SUB DSP_frame ()
+    STATIC oldB AS INTEGER
+    DIM b AS INTEGER, rawPress AS INTEGER, mx AS INTEGER, my AS INTEGER, over AS INTEGER, ch AS LONG, hot AS INTEGER
+    b = MOUSE.B1%
+    rawPress = (b <> 0 _ANDALSO oldB = 0)
+    oldB = (b <> 0)
+    IF DSP.visible = 0 THEN
+        DSP_blur
+        DSP_step_end ' (hidden: the layer drawn whole)
+        DSP.hot = 0
+        DSP_ED.hoverAt = 0
+        DSP.gotPress = FALSE
+        EXIT SUB
+    END IF
+    DSP_sync
+    DSP_layout
+    mx = PSURF_mx%(DP_DRAWSTR, MOUSE.RAW_X%): my = PSURF_my%(DP_DRAWSTR, MOUSE.RAW_Y%)
+    over = DSP_is_over_area%(MOUSE.RAW_X%, MOUSE.RAW_Y%)
+    IF DOCK_UI.menuOpen THEN over = FALSE
+    hot = 0
+    IF over THEN hot = DSP_hot%(mx, my)
+    IF hot <> DSP.hot THEN DSP.hot = hot: DSP_redraw
+    IF rawPress THEN
+        IF DSP.gotPress _ANDALSO over _ANDALSO hot <> 0 THEN ' the transport row (the editor keeps the keyboard: F10 / F11 / F5 go on)
+            IF hot = -1 THEN
+                DSP.scrub = TRUE: DSP_scrub_to mx
+            ELSE
+                DSP_transport hot
+            END IF
+            DSP_redraw
+        ELSEIF DSP.gotPress _ANDALSO over _ANDALSO SED_in%(DSP_ED, mx, my) THEN
+            DSP_relex ' (a second press selects the token there: SLX_ must be this text's)
+            SED_press DSP_ED, mx, my
+            DSP.held = TRUE
+            DSP_redraw
+        ELSEIF DSP_ED.focus THEN
+            DSP_blur ' (a press anywhere else ends the typing)
+        END IF
+    END IF
+    DSP.gotPress = FALSE
+    IF DSP.held THEN
+        IF b THEN
+            SED_drag DSP_ED, mx, my: DSP_redraw
+        ELSE
+            DSP.held = FALSE: DSP_ED.drag = FALSE
+        END IF
+    END IF
+    IF DSP.scrub THEN
+        IF b THEN DSP_scrub_to mx ELSE DSP.scrub = FALSE: DSP_redraw
+    END IF
+    DSP_play_tick
+    ch = 0
+    IF over THEN ch = SED_char_at&(DSP_ED, mx, my)
+    IF ch <> DSP_ED.hoverAt THEN DSP_ED.hoverAt = ch: DSP_redraw
+    IF DSP_ED.edits <> DSP.edits THEN DSP_apply
+    IF LEN(DSP.before) _ANDALSO TIMER - DSP.lastEdit > DSP_PAUSE THEN DSP_commit ' (a pause: the burst is one undo step)
+    IF LEN(DSP.before) _ANDALSO TIMER < DSP.lastEdit THEN DSP_commit ' (midnight)
+    IF DSP_ED.focus = 0 _ANDALSO LEN(DSP.before) THEN DSP_commit
+    IF DSP_phase% <> DSP.phase THEN DSP_redraw ' (the caret blinks)
+END SUB
+
+''
+' A press (viewport px): TRUE when it was on the panel.
+FUNCTION DSP_click% (inX AS INTEGER, inY AS INTEGER)
+    IF DSP_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
+    DSP_click% = TRUE
+    DSP.gotPress = TRUE ' (DSP_frame, later this frame, takes it)
+    DSP_redraw
+END FUNCTION
+
+''
+' A right-click on the panel: taken (nothing under it).
+FUNCTION DSP_right% (inX AS INTEGER, inY AS INTEGER)
+    DSP_right% = DSP_is_over_area%(inX, inY)
+END FUNCTION
+
+''
+' The mouse is the editor's while a press in it is held (a drag-select past its edge).
+FUNCTION DSP_drag_frame% (held AS INTEGER)
+    IF (DSP.held = 0 _ANDALSO DSP.scrub = 0) _ORELSE held = 0 THEN EXIT FUNCTION
+    DSP_drag_frame% = TRUE
+END FUNCTION
+
+''
+' The wheel over the panel scrolls the editor.
+FUNCTION DSP_wheel% (inX AS INTEGER, inY AS INTEGER, delta AS INTEGER)
+    IF delta = 0 _ORELSE DSP_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
+    DSP_wheel% = TRUE
+    SED_wheel DSP_ED, delta
+    DSP_redraw
+END FUNCTION
+
+''
+' TRUE while the editor has the keyboard: DRAW's hotkeys wait.
+FUNCTION DSP_typing% ()
+    DSP_typing% = (DSP.visible <> 0 _ANDALSO DSP_ED.focus <> 0)
+END FUNCTION
+
+''
+' A key from the main loop (a _KEYHIT value): TRUE when the editor took it - then every
+' other waiting key goes to it too. Ctrl+Z / Ctrl+Y end the burst and undo / redo.
+FUNCTION DSP_key% (k AS LONG)
+    DIM kk AS LONG
+    IF k = 0 _ORELSE DSP_typing% = 0 THEN EXIT FUNCTION
+    DSP_key% = TRUE
+    DSP_key1 k
+    DO
+        kk = _KEYHIT: IF kk = 0 THEN EXIT DO
+        DSP_key1 kk
+    LOOP
+    DO WHILE LEN(INKEY$): LOOP ' (the same keys wait in INKEY$ too: CLAUDE.md gotcha 26)
+    IF DSP_ED.edits <> DSP.edits THEN DSP_apply
+    IF DSP_ED.focus = 0 THEN DSP_blur
+    DSP_redraw
+END FUNCTION
+
+SUB DSP_key1 (k AS LONG)
+    DIM ctrl AS INTEGER, u AS LONG, took AS INTEGER, shift AS INTEGER
+    ctrl = _KEYDOWN(100305) _ORELSE _KEYDOWN(100306)
+    shift = _KEYDOWN(100303) _ORELSE _KEYDOWN(100304)
+    ' the step-through: F10 next / Shift+F10 back, F11 in / Shift+F11 out, F5 play / Shift+F5 stop
+    ' (the shifted codes: what _KEYHIT gives with Shift on some systems)
+    SELECT CASE k
+        CASE 17408: DSP_transport _IIF(shift, DSP_B_BACK, DSP_B_NEXT): EXIT SUB
+        CASE 23808: DSP_transport DSP_B_BACK: EXIT SUB
+        CASE 34048: DSP_transport _IIF(shift, DSP_B_OUT, DSP_B_IN): EXIT SUB
+        CASE 34560: DSP_transport DSP_B_OUT: EXIT SUB
+        CASE 16128: DSP_transport _IIF(shift, DSP_B_STOP, DSP_B_PLAY): EXIT SUB
+        CASE 22528: DSP_transport DSP_B_STOP: EXIT SUB
+        CASE -17408, -34048, -16128, -23808, -34560, -22528: EXIT SUB ' (their releases)
+    END SELECT
+    u = k
+    IF ctrl _ANDALSO ((u >= 65 _ANDALSO u <= 90) _ORELSE (u >= 97 _ANDALSO u <= 122)) THEN u = ASC(UCASE$(CHR$(u))) - 64
+    IF ctrl _ANDALSO (u = 26 _ORELSE u = 25) THEN
+        IF DSP_ED.edits <> DSP.edits THEN DSP_apply
+        DSP_commit
+        CMD_execute_action _IIF(u = 26, 301, 302) ' (DRAW's undo / redo: the editor shows what it brings back)
+        EXIT SUB
+    END IF
+    took = SED_key%(DSP_ED, k) ' (a key it has no use for is dropped: the editor has the keyboard)
+END SUB
+
+''
+' View > Panels > DRAW STRING (DSP_ACT_PANEL): the panel on / off.
+SUB DSP_toggle ()
+    CFG.DRAW_STRING_PANEL% = _IIF(CFG.DRAW_STRING_PANEL%, FALSE, TRUE)
+    CONFIG_save
+    DSP_redraw
+    STATUS_flash "DRAW STRING PANEL " + _IIF(CFG.DRAW_STRING_PANEL%, "ON", "OFF") + _IIF(CFG.DRAW_STRING_PANEL% _ANDALSO DSP_wanted% = 0, " (IT SHOWS WITH A DRAW STRING LAYER)", "")
+END SUB
+
+' =============================================================================
+' QA
+' =============================================================================
+
+''
+' The dock dump's lines (viewport px):
+'   DSP visible x y w h layerId focus
+'   DSPE x y w h          the editor
+'   DSPG x0 y0 cw lh      the first character's cell, a character's width, a line's height
+'   DSPS caret anchor top lines cols rows bytes edits
+'   DSPT text             the editor's text (UX_value_esc$: \n line breaks)
+'   DSPR errA errB err    the underlined range and the checker's message ("-" = none)
+'   DSPH text             the help line;  DSPL row: the card's lit row (0 = none)
+'   DSPC x y w h          the card (when it shows)
+'   DSPX stepping h n playing speed markA markB penX penY angle   the step-through
+'   DSPB i x y w h        transport button i (1 |< 2 < 3 > 4 IN 5 OUT 6 >| 7 PLAY 8 STOP 9 - 10 +); DSPK x y w h: the playhead's track
+FUNCTION DSP_dump$ ()
+    DIM d AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, isErr AS INTEGER, lit AS INTEGER, t AS STRING, i AS INTEGER
+    x = DSP.x: y = DSP.y: w = DSP.w: h = DSP.h
+    PSURF_rect_to_view DP_DRAWSTR, x, y, w, h
+    d = "DSP" + DOCK_n$(ABS(DSP.visible <> 0)) + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + DOCK_n$(DSP.layerId) + DOCK_n$(ABS(DSP_ED.focus <> 0)) + CHR$(10)
+    IF DSP.visible = 0 THEN DSP_dump$ = d: EXIT FUNCTION
+    x = DSP_ED.x: y = DSP_ED.y: w = DSP_ED.w: h = DSP_ED.h
+    PSURF_rect_to_view DP_DRAWSTR, x, y, w, h
+    d = d + "DSPE" + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + CHR$(10)
+    x = DSP_ED.x + SED_PAD: y = DSP_ED.y + SED_PAD: w = SED_CW * 10: h = SED_LH * 10
+    PSURF_rect_to_view DP_DRAWSTR, x, y, w, h
+    d = d + "DSPG" + DOCK_n$(x) + DOCK_n$(y) + " " + _TRIM$(STR$(w / 10)) + " " + _TRIM$(STR$(h / 10)) + CHR$(10)
+    DSP_relex
+    d = d + "DSPS" + DOCK_n$(DSP_ED.caret) + DOCK_n$(DSP_ED.anchor) + DOCK_n$(DSP_ED.top) + DOCK_n$(SED_nlines&(DSP_ED)) + DOCK_n$(DSP_ED.cols) + DOCK_n$(DSP_ED.rows) + DOCK_n$(SLX_BYTES) + DOCK_n$(DSP_ED.edits) + CHR$(10)
+    d = d + "DSPT " + UX_value_esc$(DSP_ED.txt) + CHR$(10)
+    d = d + "DSPR" + DOCK_n$(SLX_EA) + DOCK_n$(SLX_EB) + " " + _IIF(LEN(DSP.err), DSP.err, "-") + CHR$(10)
+    t = DSP_help$(isErr)
+    lit = DSP_lit_tok%
+    d = d + "DSPH " + UCASE$(t) + CHR$(10)
+    d = d + "DSPL" + DOCK_n$(_IIF(lit > 0, DSTR_ref_row%(SLX_TK(_MAX(1, lit))), 0)) + CHR$(10)
+    IF DSP.cw > 0 THEN
+        x = DSP.cx: y = DSP.cy: w = DSP.cw: h = DSP.ch
+        PSURF_rect_to_view DP_DRAWSTR, x, y, w, h
+        d = d + "DSPC" + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + CHR$(10)
+    END IF
+    d = d + "DSPX" + DOCK_n$(ABS(DSP_stepping% <> 0)) + DOCK_n$(DSTRX_STEP_H) + DOCK_n$(DSTRX_STEP_N) + DOCK_n$(ABS(DSP.playing <> 0)) + DOCK_n$(CFG.DRAW_STRING_STEP_SPEED%) + DOCK_n$(DSP_ED.markA) + DOCK_n$(DSP_ED.markB) + DOCK_n$(INT(DSTRX_PEN_X)) + DOCK_n$(INT(DSTRX_PEN_Y)) + DOCK_n$(DSP_angle&) + CHR$(10)
+    FOR i = 1 TO DSP_NB
+        x = DSP_BX(i): y = DSP.ty: w = DSP_BW(i): h = DSP_row_h% - 2
+        PSURF_rect_to_view DP_DRAWSTR, x, y, w, h
+        d = d + "DSPB" + DOCK_n$(i) + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + CHR$(10)
+    NEXT i
+    IF DSP.kw > 0 THEN
+        x = DSP.kx: y = DSP.ty: w = DSP.kw: h = DSP_row_h% - 2
+        PSURF_rect_to_view DP_DRAWSTR, x, y, w, h
+        d = d + "DSPK" + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + CHR$(10)
+    END IF
+    DSP_dump$ = d
+END FUNCTION

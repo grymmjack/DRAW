@@ -628,6 +628,7 @@ DO
     END IF
     IF k& <> 0 THEN
         IF LPP_key%(k&) THEN k& = 0 ' a text field of the Layer Properties form is edited: it takes the keys (GUI/LAYER-PROPS)
+        IF DSP_key%(k&) THEN k& = 0 ' the DRAW STRING panel's editor has the focus: it takes the keys (GUI/DRAW-STR-PANEL)
     END IF
     LAST_KEYHIT_RAW& = k&
     IF k& <> 0 THEN INPUT_keyhit_note k& ' (a tap inside one slow frame: INPUT/INPUT.BM, R4-110; one event - the drains sync the modifiers)
@@ -698,6 +699,7 @@ DO
     ANIM_LB_view_push ' lightbox: the handler sees the view of the pane under the pointer (2.2)
     MOUSE_input_handler
     LPP_frame ' the Layer Properties form: the mouse, what it draws, its changes to the code layer (GUI/LAYER-PROPS)
+    DSP_frame ' the DRAW STRING panel: the editor's mouse, live render, one undo step per pause (GUI/DRAW-STR-PANEL)
     AB_tick ' AnimBrush: the click step moves on at a release; the brush shows the next cel (TOOLS/ANIM-BRUSH)
     ANIM_LB_view_pop
     PALETTE_OPS_tick
@@ -976,7 +978,7 @@ DO
             resizePending% _ORELSE (TOOLTIP.HOVER_BTN_IDX% >= 0 _ANDALSO (TOOLTIP.ACTIVE% = 0 _ORELSE TOOLTIP.NEEDS_REDRAW% <> 0)) _ORELSE _
             (HCARD.WANT% <> HCARD_NONE _ANDALSO HCARD.SHOWN% = HCARD_NONE) _ORELSE _
             (PREVIEW.floatTooltipHoverStart# > 0 _ANDALSO PREVIEW.floatTooltipActive% = 0) _ORELSE _
-            DROP_QA_WAITING <> 0 _ORELSE LEN(DROP_PENDING_FILE) > 0 _ORELSE _
+            DROP_QA_WAITING <> 0 _ORELSE LEN(DROP_PENDING_FILE) > 0 _ORELSE DSP.playing <> 0 _ORELSE _
             (CFG.CANVAS_RECORDING% <> 0 _ANDALSO CREC.pending <> 0 _ANDALSO CREC.paused = 0) ' a canvas-recording frame waits CREC_SETTLE (TOOLS/CANVAS-REC CREC_tick)
     END IF
     

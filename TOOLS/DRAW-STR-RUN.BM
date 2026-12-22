@@ -203,8 +203,15 @@ END FUNCTION
 ' DSTR_OUT with its marks made VARPTR$ of this module's variables (holding the slots'
 ' values): the string for QB64-PE's DRAW.
 FUNCTION DSTRX_real$ ()
+    DSTRX_real$ = DSTRX_real_of$(DSTR_OUT)
+END FUNCTION
+
+''
+' Any string of DSTR_compile%'s (DSTR_OUT, a piece of DSTR_FLAT) with its marks made
+' VARPTR$ of this module's variables.
+FUNCTION DSTRX_real_of$ (src AS STRING)
     DIM o AS STRING, r AS STRING, p AS LONG, k AS INTEGER
-    o = DSTR_OUT
+    o = src
     p = 1
     DO WHILE p <= LEN(o)
         k = ASC(o, p)
@@ -215,7 +222,7 @@ FUNCTION DSTRX_real$ ()
             r = r + CHR$(k): p = p + 1
         END IF
     LOOP
-    DSTRX_real$ = r
+    DSTRX_real_of$ = r
 END FUNCTION
 
 ''
@@ -265,17 +272,24 @@ END FUNCTION
 
 ''
 ' String slot i holding its value (X runs it): the 3 bytes VARPTR$ gives for it.
+' Each is emptied first: QB64-PE's qbs_set gives a string in conventional memory a value
+' as long or shorter without its VARPTR$ descriptor's length, so X would read the old
+' length (DEV/UPSTREAM.md `varptr-shorter`); from "" every value is longer. An empty
+' substring is a space (from "" to "" would keep the stale length too).
 FUNCTION DSTRX_str$ (i AS INTEGER)
+    DIM v AS STRING
     IF i < 1 _ORELSE i > DSTR_STR_MAX THEN EXIT FUNCTION
+    v = DSTR_STR(i)
+    IF LEN(v) = 0 THEN v = " "
     SELECT CASE i
-        CASE 1: DSTRX_S1 = DSTR_STR(1)
-        CASE 2: DSTRX_S2 = DSTR_STR(2)
-        CASE 3: DSTRX_S3 = DSTR_STR(3)
-        CASE 4: DSTRX_S4 = DSTR_STR(4)
-        CASE 5: DSTRX_S5 = DSTR_STR(5)
-        CASE 6: DSTRX_S6 = DSTR_STR(6)
-        CASE 7: DSTRX_S7 = DSTR_STR(7)
-        CASE 8: DSTRX_S8 = DSTR_STR(8)
+        CASE 1: DSTRX_S1 = "": DSTRX_S1 = v
+        CASE 2: DSTRX_S2 = "": DSTRX_S2 = v
+        CASE 3: DSTRX_S3 = "": DSTRX_S3 = v
+        CASE 4: DSTRX_S4 = "": DSTRX_S4 = v
+        CASE 5: DSTRX_S5 = "": DSTRX_S5 = v
+        CASE 6: DSTRX_S6 = "": DSTRX_S6 = v
+        CASE 7: DSTRX_S7 = "": DSTRX_S7 = v
+        CASE 8: DSTRX_S8 = "": DSTRX_S8 = v
     END SELECT
     DSTRX_str$ = MID$(DSTRX_vp$, (DSTR_NUM_MAX + i - 1) * 3 + 1, 3)
 END FUNCTION
@@ -321,6 +335,7 @@ SUB DSTRX_render (slot AS INTEGER)
     ELSE
         img = DSTRX_picture&(CLAY_VALS(k), SCRN.canvasW&, SCRN.canvasH&)
         IF img = 0 THEN DSTRX_failed slot, k, "": EXIT SUB
+        IF DSTRX_STEP_ID <> 0 _ANDALSO DSTRX_STEP_ID = CLAY(k).layerId THEN DSTRX_step_paint img
         CLAY_put_image slot, k, img, 0
         _FREEIMAGE img
     END IF
@@ -334,13 +349,72 @@ SUB DSTRX_render (slot AS INTEGER)
 END SUB
 
 ''
+' The step-through on picture img (just drawn whole by DSTRX_picture&, so DSTR_ holds its
+' steps): the first DSTRX_STEP_H steps drawn solid over the whole ghosted; the pen there.
+SUB DSTRX_step_paint (img AS LONG)
+    DIM h AS LONG, part AS LONG, oldDest AS LONG, s AS STRING
+    DSTRX_STEP_N = DSTR_STEPS
+    h = DSTRX_STEP_H
+    IF h < 0 THEN h = 0
+    IF h > DSTR_STEPS THEN h = DSTR_STEPS
+    DSTRX_STEP_H = h
+    IF h = 0 THEN
+        s = LEFT$(DSTR_FLAT, DSTR_FLAT0)
+        DSTRX_PEN_TA = DSTR_ST0_TA: DSTRX_PEN_S = DSTR_ST0_S: DSTRX_PEN_C = DSTR_ST0_C
+    ELSE
+        s = LEFT$(DSTR_FLAT, DSTR_STEP_FLAT(h))
+        IF h = DSTR_STEPS THEN s = DSTR_FLAT ' (past DSTR_STEP_MAX steps: the rest too)
+        DSTRX_PEN_TA = DSTR_STEP_TA(h): DSTRX_PEN_S = DSTR_STEP_S(h): DSTRX_PEN_C = DSTR_STEP_C(h)
+    END IF
+    part = _NEWIMAGE(_WIDTH(img), _HEIGHT(img), 32)
+    oldDest = _DEST
+    _DEST part
+    CLS , _RGBA32(0, 0, 0, 0)
+    DRAW DSTRX_real_of$(s)
+    DSTRX_PEN_X = POINT(2): DSTRX_PEN_Y = POINT(3)
+    _DEST oldDest
+    _SETALPHA DSTRX_GHOST, _RGBA32(0, 0, 0, 1) TO _RGBA32(255, 255, 255, 255), img ' (per channel: every pixel with alpha 1 - 255)
+    _PUTIMAGE (0, 0), part, img
+    _FREEIMAGE part
+END SUB
+
+''
+' The step-through's turtle on the screen canvas (_DEST), the canvas at (dx, dy): a
+' triangle at the pen pointing along its angle, in its colour, ringed so it shows on any
+' picture. Only on the current layer, while it shows.
+SUB DSTRX_turtle (dx AS LONG, dy AS LONG)
+    DIM slot AS INTEGER, px AS SINGLE, py AS SINGLE, a AS DOUBLE, ux AS SINGLE, uy AS SINGLE, L AS SINGLE
+    DIM tx AS SINGLE, ty AS SINGLE, bx AS SINGLE, by AS SINGLE, i AS INTEGER, f AS SINGLE, c AS _UNSIGNED LONG
+    slot = HISTORY_find_layer_slot_by_id%(DSTRX_STEP_ID)
+    IF slot = 0 _ORELSE slot <> CURRENT_LAYER THEN EXIT SUB
+    IF LAYERS(slot).visible% = 0 THEN EXIT SUB
+    px = dx + (DSTRX_PEN_X + 0.5) * SCRN.zoom!: py = dy + (DSTRX_PEN_Y + 0.5) * SCRN.zoom!
+    a = DSTRX_PEN_TA * _PI / 180
+    ux = COS(a): uy = -SIN(a) ' (DRAW's R at angle 0, U is up)
+    L = 11
+    tx = px + ux * L: ty = py + uy * L ' the tip
+    bx = px - ux * L * 0.45: by = py - uy * L * 0.45 ' the base's middle
+    c = DSTRX_PEN_C
+    c = c OR &HFF000000~&
+    FOR i = 0 TO 24 ' (filled: a fan from the tip across the base)
+        f = (i - 12) / 12 * L * 0.55
+        LINE (tx, ty)-(bx - uy * f, by + ux * f), c
+    NEXT i
+    LINE (tx, ty)-(bx - uy * L * 0.55, by + ux * L * 0.55), _RGB32(0, 0, 0)
+    LINE (tx, ty)-(bx + uy * L * 0.55, by - ux * L * 0.55), _RGB32(0, 0, 0)
+    LINE (bx - uy * L * 0.55, by + ux * L * 0.55)-(bx + uy * L * 0.55, by - ux * L * 0.55), _RGB32(0, 0, 0)
+    CIRCLE (px, py), 3, _RGB32(255, 255, 255)
+    CIRCLE (px, py), 4, _RGB32(0, 0, 0)
+END SUB
+
+''
 ' The string has a mistake: the layer says so and keeps its pixels.
 SUB DSTRX_failed (slot AS INTEGER, k AS INTEGER, where AS STRING)
     DIM m AS STRING
     m = DSTR_ERR
     IF DSTR_ERR_AT > 0 THEN m = m + " (AT" + STR$(DSTR_ERR_AT) + ")"
     m = m + where
-    IF CLAY(k).state <> CLAY_ST_ERROR _ORELSE CLAY_ERR(k) <> m THEN STATUS_flash "DRAW STRING: " + UCASE$(m) + " - " + RTRIM$(LAYERS(slot).label$)
+    IF DSP_typing% = 0 _ANDALSO (CLAY(k).state <> CLAY_ST_ERROR _ORELSE CLAY_ERR(k) <> m) THEN STATUS_flash "DRAW STRING: " + UCASE$(m) + " - " + RTRIM$(LAYERS(slot).label$)
     CLAY(k).state = CLAY_ST_ERROR
     CLAY_ERR(k) = m
     GUI_NEEDS_REDRAW% = TRUE

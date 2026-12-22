@@ -229,6 +229,55 @@ turns its slot marks into real `VARPTR$` of `DSTRX_N1..N24` / `DSTRX_S1..S8` and
   conventional memory: keep every `VARPTR$` in `DSTRX_vp$`'s single statement
   (DEV/UPSTREAM.md `varptr-passes`).
 
+### The DRAW STRING panel (phase 2: `GUI/DRAW-STR-PANEL`, `DSP_`)
+
+A dock panel (`DP_DRAWSTR` 20, "drawstring", a bottom row by default - `DOCK_drawstr_place`;
+View > DRAW STRING = `DSP_ACT_PANEL` 2952, `CFG.DRAW_STRING_PANEL` / `_SCALE`, `REGION_DRAWSTR`
+45) that shows while a DRAW-kind layer is current. Three layers, the first two DRAW-free so a
+PLAY (MML) editor can reuse them:
+- `TOOLS/STR-LANG` (`SLX_`, pure): per-char group (`SLX_CLS`) + token id (`SLX_TID`), tokens
+  `SLX_TA/TB/TG/TK`, `SLX_set_error` (underlines the token at a place), `SLX_BYTES`.
+- `GUI/STR-EDIT` (`SED_`, `SED_OBJ` passed in): word-wrapped code editor in `_FONT 8` -
+  `SED_key%` (caret / selection / clipboard / word moves; Ctrl+Z / Y and Tab NOT taken),
+  `SED_press` / `SED_drag` / `SED_wheel`, `SED_render(ed, litTok)` (colours `SED_colour~&` from
+  the `STRED_*` theme keys, zigzag error underline, caret blink). It reads `SLX_` only when
+  `SLX_SRC = ed.txt`.
+- The language: `DSTR_lex` / `DSTR_lex_draw` (TOOLS/DRAW-STR, the checker's reading), the
+  help `DSTR_explain$`, the card `DSTR_ref$` / `DSTR_ref_row%` (`DSTR_REF_ROWS` 12).
+- The host `DSP_`: `DSP_frame` after `LPP_frame` (press via `DSP_click%` -> `gotPress`, drag,
+  hover, `DSP_apply` = write `SRC` + `DSTRX_render` at once, commit after `DSP_PAUSE` 1.5 s /
+  Esc / click away / Ctrl+Z,Y / layer change); `DSP_sync` adopts an outside `SRC` change
+  (undo, LAYER PROPERTIES, a preset) and drops its pending step; `DSP_forget` from
+  `CLAY_new_document`. One `CLAY_record` per burst, skipped when `src = beforeSrc` (the whole
+  `CLAY_state$` always differs: `ctime`). Keys: `DSP_key%` (DRAW.BAS + KEYBOARD's post-render
+  loop), `DSP_typing%` -> `CTX_TEXT_ACTIVE` and KEYBOARD's early exit.
+- QA: harness pins `DRAW_STRING_PANEL=FALSE`; `draw-string-panel.sh` turns it on. Dump
+  `DSP vis x y w h layerId focus` (0 / 1), `DSPE`, `DSPG x0 y0 cw lh` (hover a char:
+  `x0 + i*cw`), `DSPS caret anchor top lines cols rows bytes edits`, `DSPT` text, `DSPR a b msg`,
+  `DSPH` help, `DSPL` card row, `DSPC`.
+
+### Step-through + bare VARPTR$ (phase 3, PLANS/DRAW-STRING.md)
+
+- Bare `VARPTR$`: `DSTR_parse%` takes a term that is neither `"..."` nor `VARPTR$` as DRAW
+  text (`DSTR_bare_end&` / `DSTR_bare_last&`), and terms with no `+` between are joined.
+- Steps come out of `DSTR_compile%`: `DSTR_FLAT` (X substrings inlined - `DSTR_emit`; the X
+  letter and its call mark stay out of it), `DSTR_FLAT0` (the start), `DSTR_STEPS` records
+  `DSTR_STEP_FLAT/DEPTH/A/B/TXT/SUB/TA/S/C` (`DSTR_step_rec`, after each command; B / N fold
+  into the next move via `pfx`). **Any compile overwrites them** - other layers' renders too:
+  read them right after `DSTRX_compile%` of the layer you mean (`DSP_step_load%`).
+- `DSTRX_STEP_ID` (historyId) / `_H`: `DSTRX_render` (single-frame path only) calls
+  `DSTRX_step_paint` - whole picture ghosted to `DSTRX_GHOST`, the first h steps solid, pen
+  from `POINT(2)/(3)` -> `DSTRX_PEN_X/Y/TA/S/C`. The ghost IS the layer's pixels while
+  stepping: `DRW_save` calls `DSP_step_end` first (exports don't - they take what is shown).
+- `DSTRX_turtle dx, dy` in SCREEN_render after FILL ADJ (only for the current, visible layer).
+- Panel: transport row `DSP.ty` over the help line, buttons `DSP_BX/BW`, track `DSP.kx/kw`,
+  `DSP_hot%` (-1 = track), `DSP_transport b` -> `DSP_step_target&` -> `DSP_step_go h`;
+  `DSP_play_tick` in `DSP_frame`; `DSP.playing` in DRAW.BAS's `QASYNC_note`. The lit step is
+  `SED_OBJ.markA/B` (theme `STRED_STEP`). Help text computed when the steps are fresh
+  (`DSP.stepHelp` via `DSP_step_mark`). F10 / F11 / F5 (+ Shift) in `DSP_key1`.
+- QA `draw-string-step.sh`; dump `DSPX stepping h n playing speed markA markB penX penY angle`,
+  `DSPB i x y w h` (1 |< 2 < 3 > 4 IN 5 OUT 6 >| 7 PLAY 8 STOP 9 - 10 +), `DSPK` the track.
+
 ## Entry points
 
 Layer > NEW CODE LAYER... (2940, a picker; a new name is made from the template and opened

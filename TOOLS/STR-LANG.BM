@@ -1,0 +1,97 @@
+''
+' DRAW - TOOLS/STR-LANG.BM
+' =============================================================================
+' String languages, the token buffer (pure). See STR-LANG.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' Start lexing src: every character plain, no token, no error.
+SUB SLX_reset (src AS STRING)
+    SLX_SRC = src
+    SLX_CLS = STRING$(LEN(src), SLX_G_PLAIN)
+    SLX_TID = STRING$(LEN(src) * 2, 0)
+    SLX_N = 0: SLX_BYTES = 0
+    SLX_ERR = "": SLX_EA = 0: SLX_EB = 0
+END SUB
+
+''
+' A new token of group g whose help key is k. 0 when the buffer is full.
+FUNCTION SLX_new% (g AS INTEGER, k AS STRING)
+    IF SLX_N >= SLX_MAX THEN EXIT FUNCTION
+    SLX_N = SLX_N + 1
+    SLX_TA(SLX_N) = 0: SLX_TB(SLX_N) = 0: SLX_TG(SLX_N) = g: SLX_TK(SLX_N) = k
+    SLX_new% = SLX_N
+END FUNCTION
+
+''
+' Source character p is in group g and belongs to token t (0 = none): the token's
+' range grows to hold it.
+SUB SLX_put (p AS LONG, g AS INTEGER, t AS INTEGER)
+    IF p < 1 _ORELSE p > LEN(SLX_SRC) THEN EXIT SUB
+    MID$(SLX_CLS, p, 1) = CHR$(g)
+    IF t < 1 _ORELSE t > SLX_N THEN EXIT SUB
+    MID$(SLX_TID, p * 2 - 1, 2) = MKI$(t)
+    IF SLX_TA(t) = 0 _ORELSE p < SLX_TA(t) THEN SLX_TA(t) = p
+    IF p > SLX_TB(t) THEN SLX_TB(t) = p
+END SUB
+
+''
+' The group of source character p (SLX_G_PLAIN past the end).
+FUNCTION SLX_group% (p AS LONG)
+    IF p >= 1 _ANDALSO p <= LEN(SLX_CLS) THEN SLX_group% = ASC(SLX_CLS, p)
+END FUNCTION
+
+''
+' The token source character p belongs to (0 = none).
+FUNCTION SLX_token_at% (p AS LONG)
+    IF p >= 1 _ANDALSO p <= LEN(SLX_SRC) THEN SLX_token_at% = CVI(MID$(SLX_TID, p * 2 - 1, 2))
+END FUNCTION
+
+''
+' The token at or nearest before source character p, for a caret sitting just after
+' one (R20| is still R20). 0 = none on that side.
+FUNCTION SLX_token_near% (p AS LONG)
+    DIM t AS INTEGER
+    t = SLX_token_at%(p)
+    IF t = 0 THEN t = SLX_token_at%(p - 1)
+    SLX_token_near% = t
+END FUNCTION
+
+''
+' Token t's text as written (blanks inside squeezed to one space, line breaks too).
+FUNCTION SLX_text$ (t AS INTEGER)
+    DIM s AS STRING, o AS STRING, i AS LONG, c AS INTEGER, sp AS INTEGER
+    IF t < 1 _ORELSE t > SLX_N THEN EXIT FUNCTION
+    IF SLX_TA(t) = 0 THEN EXIT FUNCTION
+    s = MID$(SLX_SRC, SLX_TA(t), SLX_TB(t) - SLX_TA(t) + 1)
+    FOR i = 1 TO LEN(s)
+        c = ASC(s, i)
+        IF c = 32 _ORELSE c = 9 _ORELSE c = 10 _ORELSE c = 13 THEN
+            sp = TRUE
+        ELSE
+            IF sp _ANDALSO LEN(o) THEN o = o + " "
+            sp = FALSE: o = o + CHR$(c)
+        END IF
+    NEXT i
+    SLX_text$ = o
+END FUNCTION
+
+''
+' The language's checker failed with message m at source character at (0 = no place):
+' underline the token there, else that character.
+SUB SLX_set_error (m AS STRING, at AS LONG)
+    DIM t AS INTEGER, a AS LONG
+    SLX_ERR = m: SLX_EA = 0: SLX_EB = 0
+    a = at ' (a copy: callers pass a shared DSTR_ERR_AT)
+    IF a < 1 _ORELSE LEN(SLX_SRC) = 0 THEN EXIT SUB
+    IF a > LEN(SLX_SRC) THEN a = LEN(SLX_SRC)
+    t = SLX_token_at%(a)
+    IF t THEN
+        SLX_EA = SLX_TA(t): SLX_EB = SLX_TB(t)
+    ELSE
+        SLX_EA = a: SLX_EB = a
+    END IF
+END SUB

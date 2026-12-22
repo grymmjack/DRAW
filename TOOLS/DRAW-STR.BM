@@ -20,16 +20,66 @@ FUNCTION DSTR_blank% (src AS STRING, p AS LONG)
     DSTR_blank% = (c = 32 _ORELSE c = 9 _ORELSE c = 10 _ORELSE c = 13)
 END FUNCTION
 
+''
+' TRUE when src is a QB64 string expression ("R" + VARPTR$(n), DRAW "..."), FALSE for
+' a plain DRAW string.
+FUNCTION DSTR_is_expr% (src AS STRING)
+    DIM t AS STRING
+    t = UCASE$(LTRIM$(src))
+    DSTR_is_expr% = (LEFT$(t, 1) = CHR$(34)) _ORELSE INSTR(t, "VARPTR$") > 0 _ORELSE (LEFT$(t, 4) = "DRAW" _ANDALSO (MID$(t, 5, 1) = " " _ORELSE MID$(t, 5, 1) = CHR$(34)))
+END FUNCTION
+
+''
+' Plain DRAW text in an expression ("N15 X + VARPTR$(T$)": VARPTR$ typed right into a
+' string) that starts at p: where it ends - the next quote, comment or VARPTR$ (n + 1:
+' the source's end).
+FUNCTION DSTR_bare_end& (src AS STRING, p AS LONG)
+    DIM q AS LONG, c AS INTEGER
+    q = p
+    DO WHILE q <= LEN(src)
+        c = ASC(src, q)
+        IF c = 34 _ORELSE c = 39 THEN EXIT DO
+        IF c = 86 _ORELSE c = 118 THEN
+            IF UCASE$(MID$(src, q, 7)) = "VARPTR$" THEN EXIT DO
+        END IF
+        q = q + 1
+    LOOP
+    DSTR_bare_end& = q
+END FUNCTION
+
+''
+' ... its last character DRAW reads: before a quote / VARPTR$ after it, the blanks and
+' the + joining them are the expression's, not DRAW's (X / = need VARPTR$ right after).
+FUNCTION DSTR_bare_last& (src AS STRING, p AS LONG, e AS LONG)
+    DIM r AS LONG
+    r = e - 1
+    IF e > LEN(src) THEN DSTR_bare_last& = r: EXIT FUNCTION
+    IF ASC(src, e) = 39 THEN DSTR_bare_last& = r: EXIT FUNCTION
+    DO WHILE r >= p
+        IF DSTR_blank%(src, r) = 0 THEN EXIT DO
+        r = r - 1
+    LOOP
+    IF r >= p THEN
+        IF ASC(src, r) = 43 THEN
+            r = r - 1
+            DO WHILE r >= p
+                IF DSTR_blank%(src, r) = 0 THEN EXIT DO
+                r = r - 1
+            LOOP
+        END IF
+    END IF
+    DSTR_bare_last& = r
+END FUNCTION
+
 FUNCTION DSTR_parse% (src AS STRING)
-    DIM p AS LONG, n AS LONG, c AS INTEGER, q AS LONG, t AS STRING, wantTerm AS INTEGER, terms AS INTEGER, nm AS STRING
+    DIM p AS LONG, n AS LONG, c AS INTEGER, q AS LONG, wantTerm AS INTEGER, nm AS STRING, plusLast AS INTEGER, r AS LONG
     DIM i AS INTEGER, vi AS INTEGER, k AS INTEGER, kd AS INTEGER, keepN AS INTEGER
     DIM keepName(1 TO DSTR_VAR_MAX) AS STRING, keepVal(1 TO DSTR_VAR_MAX) AS STRING
     keepN = DSTR_VN
     FOR i = 1 TO keepN: keepName(i) = DSTR_VNAME(i): keepVal(i) = DSTR_VVAL(i): NEXT i
     DSTR_S = "": DSTR_AT = "": DSTR_VN = 0: DSTR_ERR = "": DSTR_ERR_AT = 0
     n = LEN(src)
-    t = UCASE$(LTRIM$(src))
-    DSTR_EXPR = (LEFT$(t, 1) = CHR$(34)) _ORELSE INSTR(t, "VARPTR$") > 0 _ORELSE (LEFT$(t, 4) = "DRAW" _ANDALSO (MID$(t, 5, 1) = " " _ORELSE MID$(t, 5, 1) = CHR$(34)))
+    DSTR_EXPR = DSTR_is_expr%(src)
     IF DSTR_EXPR = 0 THEN
         FOR p = 1 TO n
             c = ASC(src, p)
@@ -93,16 +143,24 @@ FUNCTION DSTR_parse% (src AS STRING)
                     NEXT i
                 END IF
                 DSTR_S = DSTR_S + CHR$(1) + CHR$(vi): DSTR_AT = DSTR_AT + MKL$(q) + MKL$(q)
-            ELSE
-                DSTR_ERR = "expected a " + CHR$(34) + "string" + CHR$(34) + " or VARPTR$(variable)": DSTR_ERR_AT = p: EXIT FUNCTION
+            ELSE ' plain DRAW text (VARPTR$ typed into a string): DRAW's characters, to the next quote / VARPTR$
+                q = DSTR_bare_end&(src, p): r = DSTR_bare_last&(src, p, q)
+                FOR i = p TO r
+                    c = ASC(src, i)
+                    IF c = 10 _ORELSE c = 13 THEN _CONTINUE
+                    IF c < 32 _ANDALSO c <> 9 THEN DSTR_ERR = "a control character": DSTR_ERR_AT = i: EXIT FUNCTION
+                    DSTR_S = DSTR_S + CHR$(c): DSTR_AT = DSTR_AT + MKL$(i)
+                NEXT i
+                p = q
             END IF
-            wantTerm = FALSE: terms = terms + 1
+            wantTerm = FALSE: plusLast = FALSE
+        ELSEIF c = 43 THEN
+            wantTerm = TRUE: plusLast = TRUE: p = p + 1
         ELSE
-            IF c <> 43 THEN DSTR_ERR = "expected + between the parts": DSTR_ERR_AT = p: EXIT FUNCTION
-            wantTerm = TRUE: p = p + 1
+            wantTerm = TRUE ' (no + between two parts: as if there were one)
         END IF
     LOOP
-    IF wantTerm _ANDALSO terms > 0 THEN DSTR_ERR = "a + with nothing after it": DSTR_ERR_AT = n: EXIT FUNCTION
+    IF plusLast THEN DSTR_ERR = "a + with nothing after it": DSTR_ERR_AT = n: EXIT FUNCTION
     ' each variable is read by = (a number) or X (a substring): what is right before it
     FOR p = 1 TO LEN(DSTR_S)
         IF ASC(DSTR_S, p) = 1 THEN
@@ -162,6 +220,9 @@ FUNCTION DSTR_compile% (mode AS INTEGER, pal AS STRING, x AS DOUBLE, y AS DOUBLE
     IF DSTR_colour%(c) = 0 THEN DSTR_ERR = "the start " + DSTR_ERR: EXIT FUNCTION
     IF scl < 0 THEN DSTR_ERR = "the start scale is below 0": EXIT FUNCTION
     o = "BM=" + DSTR_mark$(x) + ",=" + DSTR_mark$(y) + "C=" + DSTR_mark$(c) + "S=" + DSTR_mark$(scl) + "TA=" + DSTR_mark$(ang)
+    DSTR_FLAT = o: DSTR_FLAT0 = LEN(o): DSTR_STEPS = 0
+    DSTR_ST_TA = ang: DSTR_ST_S = scl: DSTR_ST_C = c
+    DSTR_ST0_TA = ang: DSTR_ST0_S = scl: DSTR_ST0_C = c
     IF DSTR_run%(DSTR_S, DSTR_AT, o) = 0 THEN EXIT FUNCTION
     IF DSTR_NN > DSTR_NUM_MAX _ORELSE DSTR_SN > DSTR_STR_MAX THEN DSTR_ERR = "more than" + STR$(DSTR_NUM_MAX) + " different numbers (or" + STR$(DSTR_STR_MAX) + " strings) read through VARPTR$": EXIT FUNCTION
     DSTR_OUT = o
@@ -208,8 +269,13 @@ END FUNCTION
 ''
 ' Fail at stream character i with message m (FALSE, for EXIT FUNCTION).
 FUNCTION DSTR_fail% (m AS STRING, i AS LONG)
+    DIM v AS STRING
     DSTR_ERR = m
-    IF LEN(DSTR_SUB) THEN DSTR_ERR = "in " + DSTR_SUB + ": " + m
+    IF LEN(DSTR_SUB) THEN
+        DSTR_ERR = "in " + DSTR_SUB + ": " + m
+        v = _TRIM$(DSTR_CUR)
+        IF LEN(v) _ANDALSO LEN(v) < 20 _ANDALSO _TRIM$(STR$(VAL(v))) = v THEN DSTR_ERR = DSTR_SUB + " is " + v + ", a number: X runs a string of DRAW commands (a number goes after =, as in R=VARPTR$(" + DSTR_SUB + "))"
+    END IF
     DSTR_ERR_AT = DSTR_place&(i)
     DSTR_fail% = 0
 END FUNCTION
@@ -227,7 +293,7 @@ FUNCTION DSTR_run% (s AS STRING, at AS STRING, o AS STRING)
 END FUNCTION
 
 FUNCTION DSTR_read% (o AS STRING)
-    DIM c AS INTEGER, uc AS INTEGER, t0 AS LONG, d AS DOUBLE, vi AS INTEGER, subS AS STRING, subAt AS STRING, so AS STRING, i AS LONG, n AS LONG
+    DIM c AS INTEGER, uc AS INTEGER, t0 AS LONG, pfx AS LONG, d AS DOUBLE, vi AS INTEGER, subS AS STRING, subAt AS STRING, so AS STRING, i AS LONG, n AS LONG
     n = LEN(DSTR_CUR)
     DO WHILE DSTR_I <= n
         t0 = DSTR_I
@@ -235,74 +301,82 @@ FUNCTION DSTR_read% (o AS STRING)
         IF uc >= 97 _ANDALSO uc <= 122 THEN uc = uc - 32
         SELECT CASE uc
             CASE 77 ' M x,y (+ / - first: relative)
-                o = o + CHR$(c): DSTR_CMDS = DSTR_CMDS + 1
+                DSTR_emit o, CHR$(c): DSTR_CMDS = DSTR_CMDS + 1
                 DO
                     DSTR_I = DSTR_I + 1
                     IF DSTR_I > n THEN DSTR_read% = DSTR_fail%("M needs x,y", t0): EXIT FUNCTION
                     IF ASC(DSTR_CUR, DSTR_I) <> 32 _ANDALSO ASC(DSTR_CUR, DSTR_I) <> 9 THEN EXIT DO
-                    o = o + CHR$(ASC(DSTR_CUR, DSTR_I))
+                    DSTR_emit o, CHR$(ASC(DSTR_CUR, DSTR_I))
                 LOOP
                 d = DSTR_draw_num#
                 IF DSTR_N_INV _ORELSE DSTR_N_UNDEF THEN DSTR_read% = DSTR_fail%("M needs x,y", t0): EXIT FUNCTION
-                o = o + DSTR_num_out$(d, 0)
+                DSTR_emit o, DSTR_num_out$(d, 0)
                 IF DSTR_I > n THEN DSTR_read% = DSTR_fail%("M needs a comma: x,y", t0): EXIT FUNCTION
                 IF ASC(DSTR_CUR, DSTR_I) <> 44 THEN DSTR_read% = DSTR_fail%("M needs a comma: x,y", t0): EXIT FUNCTION
-                o = o + ",": DSTR_I = DSTR_I + 1
+                DSTR_emit o, ",": DSTR_I = DSTR_I + 1
                 d = DSTR_draw_num#
                 IF DSTR_N_INV _ORELSE DSTR_N_UNDEF THEN DSTR_read% = DSTR_fail%("M needs x,y", t0): EXIT FUNCTION
-                o = o + DSTR_num_out$(d, 0)
+                DSTR_emit o, DSTR_num_out$(d, 0)
+                DSTR_step_rec pfx, t0
             CASE 84 ' TA n
-                o = o + CHR$(c)
+                DSTR_emit o, CHR$(c)
                 DO
                     DSTR_I = DSTR_I + 1
                     IF DSTR_I > n THEN DSTR_read% = DSTR_fail%("T has to be TA", t0): EXIT FUNCTION
                     IF ASC(DSTR_CUR, DSTR_I) <> 32 _ANDALSO ASC(DSTR_CUR, DSTR_I) <> 9 THEN EXIT DO
-                    o = o + CHR$(ASC(DSTR_CUR, DSTR_I))
+                    DSTR_emit o, CHR$(ASC(DSTR_CUR, DSTR_I))
                 LOOP
                 IF (ASC(DSTR_CUR, DSTR_I) OR 32) <> 97 THEN DSTR_read% = DSTR_fail%("T has to be TA", t0): EXIT FUNCTION
-                o = o + CHR$(ASC(DSTR_CUR, DSTR_I)): DSTR_I = DSTR_I + 1
+                DSTR_emit o, CHR$(ASC(DSTR_CUR, DSTR_I)): DSTR_I = DSTR_I + 1
                 d = DSTR_draw_num#
                 IF DSTR_N_INV _ORELSE DSTR_N_UNDEF THEN DSTR_read% = DSTR_fail%("TA needs an angle", t0): EXIT FUNCTION
-                o = o + DSTR_num_out$(d, 0)
+                DSTR_emit o, DSTR_num_out$(d, 0)
+                DSTR_ST_TA = d: DSTR_step_rec pfx, t0
             CASE 85, 68, 76, 82, 69, 70, 71, 72 ' U D L R E F G H [n]
-                o = o + CHR$(c): DSTR_I = DSTR_I + 1: DSTR_CMDS = DSTR_CMDS + 1
+                DSTR_emit o, CHR$(c): DSTR_I = DSTR_I + 1: DSTR_CMDS = DSTR_CMDS + 1
                 d = DSTR_draw_num#
                 IF DSTR_N_INV THEN DSTR_read% = DSTR_fail%("a bad number after " + CHR$(uc), t0): EXIT FUNCTION
-                o = o + DSTR_num_out$(d, 0)
+                DSTR_emit o, DSTR_num_out$(d, 0)
+                DSTR_step_rec pfx, t0
             CASE 67 ' C colour
-                o = o + CHR$(c): DSTR_I = DSTR_I + 1
+                DSTR_emit o, CHR$(c): DSTR_I = DSTR_I + 1
                 d = DSTR_draw_num#
                 IF DSTR_N_INV _ORELSE DSTR_N_UNDEF THEN DSTR_read% = DSTR_fail%("C needs a colour", t0): EXIT FUNCTION
                 IF DSTR_colour%(d) = 0 THEN DSTR_read% = DSTR_fail%(DSTR_ERR, t0): EXIT FUNCTION
-                o = o + DSTR_num_out$(d, -1)
+                DSTR_emit o, DSTR_num_out$(d, -1)
+                DSTR_ST_C = d: DSTR_step_rec pfx, t0 ' (d: the colour as drawn - DSTR_colour% translated it)
             CASE 80 ' P fill,border
-                o = o + CHR$(c): DSTR_I = DSTR_I + 1: DSTR_CMDS = DSTR_CMDS + 1
+                DSTR_emit o, CHR$(c): DSTR_I = DSTR_I + 1: DSTR_CMDS = DSTR_CMDS + 1
                 d = DSTR_draw_num#
                 IF DSTR_N_INV _ORELSE DSTR_N_UNDEF THEN DSTR_read% = DSTR_fail%("P needs fill,border", t0): EXIT FUNCTION
                 IF DSTR_colour%(d) = 0 THEN DSTR_read% = DSTR_fail%("P's fill " + DSTR_ERR, t0): EXIT FUNCTION
-                o = o + DSTR_num_out$(d, -1)
+                DSTR_emit o, DSTR_num_out$(d, -1)
                 IF DSTR_I > n THEN DSTR_read% = DSTR_fail%("P needs a comma: fill,border", t0): EXIT FUNCTION
                 IF ASC(DSTR_CUR, DSTR_I) <> 44 THEN DSTR_read% = DSTR_fail%("P needs a comma: fill,border", t0): EXIT FUNCTION
-                o = o + ",": DSTR_I = DSTR_I + 1
+                DSTR_emit o, ",": DSTR_I = DSTR_I + 1
                 d = DSTR_draw_num#
                 IF DSTR_N_INV _ORELSE DSTR_N_UNDEF THEN DSTR_read% = DSTR_fail%("P needs fill,border", t0): EXIT FUNCTION
                 IF DSTR_colour%(d) = 0 THEN DSTR_read% = DSTR_fail%("P's border " + DSTR_ERR, t0): EXIT FUNCTION
-                o = o + DSTR_num_out$(d, -1)
-            CASE 66, 78 ' B, N: prefixes
-                o = o + CHR$(c): DSTR_I = DSTR_I + 1
+                DSTR_emit o, DSTR_num_out$(d, -1)
+                DSTR_step_rec pfx, t0
+            CASE 66, 78 ' B, N: prefixes (part of the next command's step)
+                DSTR_emit o, CHR$(c): DSTR_I = DSTR_I + 1
+                IF pfx = 0 THEN pfx = t0
             CASE 83 ' S scale
-                o = o + CHR$(c): DSTR_I = DSTR_I + 1
+                DSTR_emit o, CHR$(c): DSTR_I = DSTR_I + 1
                 d = DSTR_draw_num#
                 IF DSTR_N_INV _ORELSE DSTR_N_UNDEF THEN DSTR_read% = DSTR_fail%("S needs a scale", t0): EXIT FUNCTION
                 IF d < 0 THEN DSTR_read% = DSTR_fail%("S cannot be below 0", t0): EXIT FUNCTION
-                o = o + DSTR_num_out$(d, 0)
+                DSTR_emit o, DSTR_num_out$(d, 0)
+                DSTR_ST_S = d: DSTR_step_rec pfx, t0
             CASE 65 ' A 0-3
-                o = o + CHR$(c): DSTR_I = DSTR_I + 1
+                DSTR_emit o, CHR$(c): DSTR_I = DSTR_I + 1
                 d = DSTR_draw_num#
                 IF DSTR_N_INV _ORELSE DSTR_N_UNDEF THEN DSTR_read% = DSTR_fail%("A needs 0, 1, 2 or 3", t0): EXIT FUNCTION
                 IF d <> 0 _ANDALSO d <> 1 _ANDALSO d <> 2 _ANDALSO d <> 3 THEN DSTR_read% = DSTR_fail%("A needs 0, 1, 2 or 3", t0): EXIT FUNCTION
-                o = o + DSTR_num_out$(d, 0)
-            CASE 88 ' X + VARPTR$(substring$)
+                DSTR_emit o, DSTR_num_out$(d, 0)
+                DSTR_ST_TA = d * 90: DSTR_step_rec pfx, t0
+            CASE 88 ' X + VARPTR$(substring$) (DSTR_FLAT: not the X, its substring in its place)
                 o = o + CHR$(c): DSTR_I = DSTR_I + 1
                 vi = 0
                 IF LEN(DSTR_SUB) = 0 _ANDALSO DSTR_I + 1 <= n THEN
@@ -310,6 +384,7 @@ FUNCTION DSTR_read% (o AS STRING)
                 END IF
                 IF vi = 0 THEN DSTR_read% = DSTR_fail%("X needs + VARPTR$(a string)", t0): EXIT FUNCTION
                 DSTR_I = DSTR_I + 2
+                DSTR_step_rec pfx, t0 ' (the X first, then its substring's steps)
                 subS = DSTR_VVAL(vi): subAt = ""
                 FOR i = 1 TO LEN(subS): subAt = subAt + MKL$(DSTR_place&(t0)): NEXT i
                 so = ""
@@ -320,7 +395,7 @@ FUNCTION DSTR_read% (o AS STRING)
                 IF DSTR_SN <= DSTR_STR_MAX THEN DSTR_STR(DSTR_SN) = so
                 o = o + CHR$(2) + CHR$(_MIN(DSTR_SN, 255))
             CASE 32, 9, 59 ' space, tab, ;
-                o = o + CHR$(c): DSTR_I = DSTR_I + 1
+                DSTR_emit o, CHR$(c): DSTR_I = DSTR_I + 1
             CASE 1
                 DSTR_read% = DSTR_fail%("VARPTR$(" + DSTR_VNAME(ASC(DSTR_CUR, t0 + 1)) + ") has to come right after = or X", t0): EXIT FUNCTION
             CASE ELSE
@@ -329,6 +404,48 @@ FUNCTION DSTR_read% (o AS STRING)
     LOOP
     DSTR_read% = TRUE
 END FUNCTION
+
+''
+' t onto the string for DRAW (o) and onto DSTR_FLAT.
+SUB DSTR_emit (o AS STRING, t AS STRING)
+    o = o + t
+    DSTR_FLAT = DSTR_FLAT + t
+END SUB
+
+''
+' A step ends at DSTR_I: the command that began at stream character t0 (or at its prefix,
+' pfx > 0 - cleared here). Its text, places, depth, the pen's state after it.
+SUB DSTR_step_rec (pfx AS LONG, t0 AS LONG)
+    DIM a AS LONG, j AS LONG, k AS LONG, i AS LONG, c AS INTEGER, t AS STRING
+    a = t0
+    IF pfx > 0 THEN a = pfx
+    pfx = 0
+    IF DSTR_STEPS >= DSTR_STEP_MAX THEN EXIT SUB
+    DSTR_STEPS = DSTR_STEPS + 1: k = DSTR_STEPS
+    DSTR_STEP_FLAT(k) = LEN(DSTR_FLAT)
+    DSTR_STEP_DEPTH(k) = ABS(LEN(DSTR_SUB) > 0)
+    DSTR_STEP_SUB(k) = DSTR_SUB
+    j = DSTR_I - 1
+    DO WHILE j > a
+        c = ASC(DSTR_CUR, j)
+        IF c <> 32 _ANDALSO c <> 9 THEN EXIT DO
+        j = j - 1
+    LOOP
+    i = a: DSTR_STEP_A(k) = DSTR_place&(i)
+    i = j: DSTR_STEP_B(k) = DSTR_place&(i)
+    i = a
+    DO WHILE i <= j
+        c = ASC(DSTR_CUR, i)
+        IF c = 1 _ANDALSO i < j THEN
+            t = t + DSTR_VNAME(ASC(DSTR_CUR, i + 1)): i = i + 2
+        ELSE
+            IF c <> 32 _ANDALSO c <> 9 THEN t = t + CHR$(c)
+            i = i + 1
+        END IF
+    LOOP
+    DSTR_STEP_TXT(k) = t
+    DSTR_STEP_TA(k) = DSTR_ST_TA: DSTR_STEP_S(k) = DSTR_ST_S: DSTR_STEP_C(k) = DSTR_ST_C
+END SUB
 
 ''
 ' What draw_num read, for DRAW: the characters as they were - a variable's mark made a
@@ -398,4 +515,299 @@ FUNCTION DSTR_draw_num# ()
         DSTR_N_TXT = DSTR_N_TXT + CHR$(c): DSTR_I = DSTR_I + 1
     LOOP
     DSTR_draw_num# = d * sg
+END FUNCTION
+
+
+' =============================================================================
+' The editor's side: tokens, colours, help (TOOLS/STR-LANG's SLX_). The checker
+' above says whether QB64 takes a string; this only colours and explains it, and
+' never fails - half-typed input (an open quote, a T with no A yet) is coloured as
+' far as it goes, the rest SLX_G_BAD.
+' =============================================================================
+
+''
+' Lex src into SLX_: an expression's quotes / + / VARPTR$ / comments, then the DRAW
+' commands in the characters DRAW reads (inside the quotes, joined) - a command, its
+' numbers and the blanks between them one token, the help key its command letters.
+' SLX_BYTES = the length of the string DRAW gets (a VARPTR$ is 3 bytes).
+SUB DSTR_lex (src AS STRING)
+    DIM n AS LONG, p AS LONG, q AS LONG, c AS INTEGER, t AS INTEGER, s AS STRING, at AS STRING, marks AS LONG, first AS INTEGER, r AS LONG, i AS LONG
+    SLX_reset src
+    n = LEN(src)
+    IF DSTR_is_expr%(src) = 0 THEN
+        FOR p = 1 TO n
+            c = ASC(src, p)
+            IF c <> 10 _ANDALSO c <> 13 THEN s = s + CHR$(c): at = at + MKL$(p)
+        NEXT p
+    ELSE
+        p = 1: first = TRUE
+        DO WHILE p <= n
+            c = ASC(src, p)
+            IF DSTR_blank%(src, p) THEN p = p + 1: _CONTINUE
+            IF c = 39 THEN ' a comment, to the end of its line
+                t = SLX_new%(SLX_G_COMMENT, "'")
+                q = INSTR(p, src, CHR$(10)): IF q = 0 THEN q = n + 1
+                FOR p = p TO q - 1
+                    IF ASC(src, p) <> 13 THEN SLX_put p, SLX_G_COMMENT, t
+                NEXT p
+                _CONTINUE
+            END IF
+            IF c = 34 THEN ' a literal: DRAW's characters, to the closing quote (or the line's end, half typed)
+                SLX_put p, SLX_G_SYNTAX, SLX_new%(SLX_G_SYNTAX, CHR$(34))
+                p = p + 1
+                DO WHILE p <= n
+                    c = ASC(src, p)
+                    IF c = 34 _ORELSE c = 10 _ORELSE c = 13 THEN EXIT DO
+                    s = s + CHR$(c): at = at + MKL$(p): p = p + 1
+                LOOP
+                IF p <= n _ANDALSO c = 34 THEN SLX_put p, SLX_G_SYNTAX, SLX_new%(SLX_G_SYNTAX, CHR$(34)): p = p + 1
+            ELSEIF UCASE$(MID$(src, p, 7)) = "VARPTR$" THEN ' VARPTR$(name): DRAW reads it as 3 bytes
+                t = SLX_new%(SLX_G_VAR, "VARPTR$")
+                q = p + 7
+                DO WHILE q <= n _ANDALSO ASC(src, q) = 32: q = q + 1: LOOP
+                IF q <= n _ANDALSO ASC(src, q) = 40 THEN
+                    q = q + 1
+                    DO WHILE q <= n
+                        c = ASC(src, q)
+                        IF c = 41 THEN q = q + 1: EXIT DO
+                        IF c = 10 _ORELSE c = 13 _ORELSE c = 34 _ORELSE c = 43 THEN EXIT DO
+                        q = q + 1
+                    LOOP
+                END IF
+                FOR p = p TO q - 1: SLX_put p, SLX_G_VAR, t: NEXT p
+                s = s + CHR$(1): at = at + MKL$(q - 1): marks = marks + 1
+            ELSEIF c = 43 THEN
+                SLX_put p, SLX_G_SYNTAX, SLX_new%(SLX_G_SYNTAX, "+"): p = p + 1
+            ELSEIF first _ANDALSO UCASE$(MID$(src, p, 4)) = "DRAW" _ANDALSO (p + 4 > n _ORELSE INSTR(" " + CHR$(9) + CHR$(34) + CHR$(10) + CHR$(13), MID$(src, p + 4, 1)) > 0) THEN
+                t = SLX_new%(SLX_G_SYNTAX, "DRAW")
+                FOR p = p TO p + 3: SLX_put p, SLX_G_SYNTAX, t: NEXT p
+            ELSE ' plain DRAW text (VARPTR$ typed into a string, as DSTR_parse% reads it): the + joining it is syntax
+                q = DSTR_bare_end&(src, p): r = DSTR_bare_last&(src, p, q)
+                FOR i = p TO r
+                    c = ASC(src, i)
+                    IF c <> 10 _ANDALSO c <> 13 THEN s = s + CHR$(c): at = at + MKL$(i)
+                NEXT i
+                FOR i = r + 1 TO q - 1
+                    IF ASC(src, i) = 43 THEN SLX_put i, SLX_G_SYNTAX, SLX_new%(SLX_G_SYNTAX, "+")
+                NEXT i
+                p = q
+            END IF
+            first = FALSE
+        LOOP
+    END IF
+    SLX_BYTES = LEN(s) + 2 * marks
+    DSTR_lex_draw s, at
+END SUB
+
+''
+' DSTR_lex's second pass: the DRAW commands in stream s (at = MKL$ per character: its
+' place in the source; CHR$(1) = a VARPTR$, already coloured).
+SUB DSTR_lex_draw (s AS STRING, at AS STRING)
+    DIM i AS LONG, j AS LONG, m AS LONG, c AS INTEGER, uc AS INTEGER, t AS INTEGER, g AS INTEGER
+    m = LEN(s): i = 1
+    DO WHILE i <= m
+        c = ASC(s, i): uc = c
+        IF uc >= 97 _ANDALSO uc <= 122 THEN uc = uc - 32
+        SELECT CASE uc
+            CASE 85, 68, 76, 82, 69, 70, 71, 72, 67, 83, 65 ' U D L R E F G H [n], C S A n
+                g = _IIF(INSTR("CSA", CHR$(uc)) > 0, SLX_G_STATE, SLX_G_MOVE)
+                t = SLX_new%(g, CHR$(uc)): DSTR_lput s, at, i, g, t: i = i + 1
+                DSTR_lnum s, at, i, t
+            CASE 77, 80 ' M x,y   P fill,border
+                g = _IIF(uc = 77, SLX_G_MOVE, SLX_G_PAINT)
+                t = SLX_new%(g, CHR$(uc)): DSTR_lput s, at, i, g, t: i = i + 1
+                DSTR_lnum s, at, i, t
+                IF i <= m THEN
+                    IF ASC(s, i) = 44 THEN DSTR_lput s, at, i, SLX_G_NUMBER, t: i = i + 1: DSTR_lnum s, at, i, t
+                END IF
+            CASE 84 ' TA n (a T on its own is no command)
+                j = i + 1
+                DO WHILE j <= m
+                    IF ASC(s, j) <> 32 _ANDALSO ASC(s, j) <> 9 THEN EXIT DO
+                    j = j + 1
+                LOOP
+                IF j <= m _ANDALSO (ASC(s, j) OR 32) = 97 THEN
+                    t = SLX_new%(SLX_G_STATE, "TA")
+                    DSTR_lput s, at, i, SLX_G_STATE, t ' T, the blanks, A
+                    FOR i = i + 1 TO j - 1: DSTR_lput s, at, i, SLX_G_PLAIN, t: NEXT i
+                    DSTR_lput s, at, j, SLX_G_STATE, t
+                    i = j + 1
+                    DSTR_lnum s, at, i, t
+                ELSE
+                    t = SLX_new%(SLX_G_BAD, "T"): DSTR_lput s, at, i, SLX_G_BAD, t: i = i + 1
+                END IF
+            CASE 66, 78 ' B, N
+                t = SLX_new%(SLX_G_PREFIX, CHR$(uc)): DSTR_lput s, at, i, SLX_G_PREFIX, t: i = i + 1
+            CASE 88 ' X + VARPTR$(s$)
+                t = SLX_new%(SLX_G_CALL, "X"): DSTR_lput s, at, i, SLX_G_CALL, t: i = i + 1
+                IF i <= m THEN
+                    IF ASC(s, i) = 1 THEN i = i + 1
+                END IF
+            CASE 32, 9, 59, 1 ' blanks, ;, a VARPTR$ in a wrong place (the checker says so)
+                i = i + 1
+            CASE ELSE
+                t = SLX_new%(SLX_G_BAD, "?"): DSTR_lput s, at, i, SLX_G_BAD, t: i = i + 1
+        END SELECT
+    LOOP
+END SUB
+
+''
+' Stream character i is group g of token t (a VARPTR$ keeps its own colour).
+SUB DSTR_lput (s AS STRING, at AS STRING, i AS LONG, g AS INTEGER, t AS INTEGER)
+    IF i < 1 _ORELSE i > LEN(s) THEN EXIT SUB
+    IF ASC(s, i) = 1 THEN EXIT SUB
+    SLX_put CVL(MID$(at, (i - 1) * 4 + 1, 4)), g, t
+END SUB
+
+''
+' The number at stream character i (moved past it) as draw_num reads it - blanks
+' inside, a sign first, one point, = + VARPTR$ - into token t.
+SUB DSTR_lnum (s AS STRING, at AS STRING, i AS LONG, t AS INTEGER)
+    DIM m AS LONG, j AS LONG, k AS LONG, c AS INTEGER, dg AS INTEGER, dt AS INTEGER
+    m = LEN(s)
+    DO WHILE i <= m
+        c = ASC(s, i)
+        SELECT CASE c
+            CASE 32, 9 ' blanks belong to the number only when more of it follows
+                j = i
+                DO WHILE j <= m
+                    IF ASC(s, j) <> 32 _ANDALSO ASC(s, j) <> 9 THEN EXIT DO
+                    j = j + 1
+                LOOP
+                IF j > m THEN EXIT DO
+                IF DSTR_lmore%(ASC(s, j), dg, dt) = 0 THEN EXIT DO
+                FOR k = i TO j - 1: DSTR_lput s, at, k, SLX_G_PLAIN, t: NEXT k
+                i = j
+            CASE 48 TO 57
+                dg = TRUE: DSTR_lput s, at, i, SLX_G_NUMBER, t: i = i + 1
+            CASE 43, 45
+                IF dg _ORELSE dt THEN EXIT DO
+                DSTR_lput s, at, i, SLX_G_NUMBER, t: i = i + 1
+            CASE 46
+                IF dt THEN EXIT DO
+                dt = TRUE: DSTR_lput s, at, i, SLX_G_NUMBER, t: i = i + 1
+            CASE 61
+                IF dg THEN EXIT DO
+                DSTR_lput s, at, i, SLX_G_NUMBER, t: i = i + 1
+                IF i <= m THEN
+                    IF ASC(s, i) = 1 THEN i = i + 1
+                END IF
+                EXIT DO
+            CASE ELSE
+                EXIT DO
+        END SELECT
+    LOOP
+END SUB
+
+''
+' The number goes on with character c (draw_num: a digit; a sign before any digit or
+' point; one point; = before any digit). dg / dt: a digit / a point read already.
+FUNCTION DSTR_lmore% (c AS INTEGER, dg AS INTEGER, dt AS INTEGER)
+    SELECT CASE c
+        CASE 48 TO 57: DSTR_lmore% = TRUE
+        CASE 43, 45: DSTR_lmore% = (dg = 0 _ANDALSO dt = 0)
+        CASE 46: DSTR_lmore% = (dt = 0)
+        CASE 61: DSTR_lmore% = (dg = 0)
+    END SELECT
+END FUNCTION
+
+''
+' What token t (from DSTR_lex) does, in words, with its own numbers: "right 20 units".
+' Lower case (the editor capitalises UI text where it draws it).
+FUNCTION DSTR_explain$ (t AS INTEGER)
+    DIM k AS STRING, x AS STRING, a AS STRING, b AS STRING, i AS LONG, n AS LONG, cm AS LONG
+    IF t < 1 _ORELSE t > SLX_N THEN EXIT FUNCTION
+    k = SLX_TK(t): x = SLX_text$(t)
+    ' its numbers: the text after the command's letters, blanks out
+    n = 0
+    FOR i = 1 TO LEN(x)
+        IF n >= LEN(k) THEN a = a + MID$(x, i, 1) ELSE IF MID$(x, i, 1) <> " " THEN n = n + 1
+    NEXT i
+    a = DSTR_squeeze$(a)
+    IF INSTR(a, "=") THEN a = "(a variable)"
+    cm = INSTR(a, ",")
+    IF cm THEN b = MID$(a, cm + 1): a = LEFT$(a, cm - 1)
+    SELECT CASE k
+        CASE "U", "D", "L", "R", "E", "F", "G", "H"
+            IF LEN(a) = 0 THEN a = "1"
+            DSTR_explain$ = DSTR_way$(k) + " " + a + _IIF(a = "1", " unit", " units") + " (draws; after B it only moves)"
+        CASE "M"
+            IF LEFT$(a, 1) = "+" _ORELSE LEFT$(a, 1) = "-" THEN
+                DSTR_explain$ = "move " + a + "," + b + " from the pen (draws; after B it only moves)"
+            ELSE
+                DSTR_explain$ = "move to " + a + "," + b + " (draws; after B it only moves)"
+            END IF
+        CASE "B": DSTR_explain$ = "the next move does not draw"
+        CASE "N": DSTR_explain$ = "the next move draws, then the pen comes back"
+        CASE "C": DSTR_explain$ = "the pen's colour: " + a
+        CASE "P": DSTR_explain$ = "fill with colour " + a + " out to a border of colour " + b
+        CASE "S": DSTR_explain$ = "scale " + a + ": a unit is " + a + "/4 pixels (4 = 1 pixel)"
+        CASE "A": DSTR_explain$ = "turn " + a + " quarter turns (0 to 3: 0, 90, 180, 270 degrees)"
+        CASE "TA": DSTR_explain$ = "turn to " + a + " degrees (-360 to 360)"
+        CASE "X": DSTR_explain$ = "draw the DRAW string in the variable after it"
+        CASE "VARPTR$": DSTR_explain$ = "a variable: its value comes from its input (after = a number, after X a DRAW string)"
+        CASE CHR$(34): DSTR_explain$ = "a quote: a piece of the string DRAW gets"
+        CASE "+": DSTR_explain$ = "joins the pieces"
+        CASE "DRAW": DSTR_explain$ = "the QB64 statement (the layer draws what follows it)"
+        CASE "'": DSTR_explain$ = "a comment, to the end of the line"
+        CASE "T": DSTR_explain$ = "T has to be TA (turn to an angle)"
+        CASE ELSE: DSTR_explain$ = CHR$(34) + x + CHR$(34) + " is not a DRAW command"
+    END SELECT
+END FUNCTION
+
+''
+' Move letter k's way, in words.
+FUNCTION DSTR_way$ (k AS STRING)
+    SELECT CASE k
+        CASE "U": DSTR_way$ = "up"
+        CASE "D": DSTR_way$ = "down"
+        CASE "L": DSTR_way$ = "left"
+        CASE "R": DSTR_way$ = "right"
+        CASE "E": DSTR_way$ = "up-right"
+        CASE "F": DSTR_way$ = "down-right"
+        CASE "G": DSTR_way$ = "down-left"
+        CASE "H": DSTR_way$ = "up-left"
+    END SELECT
+END FUNCTION
+
+''
+' t with its blanks taken out.
+FUNCTION DSTR_squeeze$ (t AS STRING)
+    DIM i AS LONG, o AS STRING
+    FOR i = 1 TO LEN(t)
+        IF MID$(t, i, 1) <> " " THEN o = o + MID$(t, i, 1)
+    NEXT i
+    DSTR_squeeze$ = o
+END FUNCTION
+
+''
+' The reference card: DSTR_REF_ROWS rows of "syntax|meaning|help keys|group".
+FUNCTION DSTR_ref$ (row AS INTEGER)
+    SELECT CASE row
+        CASE 1: DSTR_ref$ = "U D L R n|up, down, left, right n units|U D L R|" + _TRIM$(STR$(SLX_G_MOVE))
+        CASE 2: DSTR_ref$ = "E F G H n|up-right, down-right, down-left, up-left|E F G H|" + _TRIM$(STR$(SLX_G_MOVE))
+        CASE 3: DSTR_ref$ = "M x,y|move to x,y; +x,-y from the pen|M|" + _TRIM$(STR$(SLX_G_MOVE))
+        CASE 4: DSTR_ref$ = "B|the next move does not draw|B|" + _TRIM$(STR$(SLX_G_PREFIX))
+        CASE 5: DSTR_ref$ = "N|the next move draws, then comes back|N|" + _TRIM$(STR$(SLX_G_PREFIX))
+        CASE 6: DSTR_ref$ = "C n|the pen's colour|C|" + _TRIM$(STR$(SLX_G_STATE))
+        CASE 7: DSTR_ref$ = "P f,b|fill with f out to border b|P|" + _TRIM$(STR$(SLX_G_PAINT))
+        CASE 8: DSTR_ref$ = "S n|scale: a unit is n/4 pixels|S|" + _TRIM$(STR$(SLX_G_STATE))
+        CASE 9: DSTR_ref$ = "A n|turn n quarter turns (0-3)|A|" + _TRIM$(STR$(SLX_G_STATE))
+        CASE 10: DSTR_ref$ = "TA n|turn to n degrees|TA|" + _TRIM$(STR$(SLX_G_STATE))
+        CASE 11: DSTR_ref$ = "X + VARPTR$(s$)|draw the DRAW string in s$|X|" + _TRIM$(STR$(SLX_G_CALL))
+        CASE 12: DSTR_ref$ = "= + VARPTR$(n)|a number from a variable|VARPTR$|" + _TRIM$(STR$(SLX_G_VAR))
+    END SELECT
+END FUNCTION
+
+''
+' The reference card's row for help key k (0 = none).
+FUNCTION DSTR_ref_row% (k AS STRING)
+    DIM r AS INTEGER, f AS STRING, p AS LONG
+    IF LEN(k) = 0 THEN EXIT FUNCTION
+    FOR r = 1 TO DSTR_REF_ROWS
+        f = DSTR_ref$(r)
+        p = INSTR(f, "|"): p = INSTR(p + 1, f, "|")
+        f = MID$(f, p + 1): f = LEFT$(f, INSTR(f, "|") - 1)
+        IF INSTR(" " + f + " ", " " + k + " ") THEN DSTR_ref_row% = r: EXIT FUNCTION
+    NEXT r
 END FUNCTION

@@ -6,8 +6,8 @@ QB64 `DRAW` command string and draws it - the string is the layer. Started 2026-
 ## Build order (the spec's phases)
 
 - [x] 1. Layer type: inline string, inputs, native render, rasterize, LAYER menu entry (2026-12-21)
-- [ ] 2. String panel: tokenizer, highlighting, inline errors, help on hover
-- [ ] 3. Step-through: playhead, ghosted rest, turtle cursor, stroke <-> token
+- [x] 2. String panel: tokenizer, highlighting, inline errors, help on hover (2026-12-21)
+- [x] 3. Step-through: playhead, ghosted rest, turtle cursor (2026-12-21; stroke <-> token not yet)
 - [ ] 4. Two-way editing: drag end points, record mode with run-length merging
 - [ ] 5. Out and in: Copy as QB64, export .bas, import .bas
 - [ ] 6. Conversions: pixel outline -> chain code, SVG path -> M moves
@@ -75,6 +75,87 @@ QB64 `DRAW` command string and draws it - the string is the layer. Started 2026-
   own `V_` values). No X / Y in a preset (it draws where the layer is); no DEFAULT (that
   would replace the star). A preset's new `V_` keys survive the apply (`DSTRX_keep_vars$`),
   and one variable read many times takes one slot (`DSTR_mark$` reuses by value).
+
+## Phase 2: the string panel (2026-12-21)
+
+- **A dock panel of its own**, `DP_DRAWSTR` (20, "drawstring"; the native windows moved up one:
+  PREVIEW 21 ... SWATCH 28), in a row under the canvas (`DOCK_drawstr_place`), shown while a
+  DRAW string layer is current and View > DRAW STRING is on (`CFG.DRAW_STRING_PANEL`, TRUE;
+  the QA harness pins it off - `draw-string-panel.sh` turns it on). LAYER PROPERTIES keeps its
+  DRAW box: both edit the same `SRC`, each follows the other's changes.
+- **Shared pieces for a PLAY (MML) editor later**: `TOOLS/STR-LANG` (`SLX_`: a char -> group /
+  token table, tokens with a group and a key, the error's underline range, the byte count -
+  no DRAW in it) and `GUI/STR-EDIT` (`SED_`: a word-wrapping code editor - caret, selection,
+  clipboard, word moves, double-click selects a token, wheel, scrollbar, colours from
+  `SED_colour~&` by group). The language side is `DSTR_lex` (DRAW-STR: the same reading as the
+  checker, `draw_num`'s blanks included; an expression's quotes, `+`, `VARPTR$( )` and `'`
+  comments are SYNTAX / VAR / COMMENT) with `DSTR_explain$` (the help line) and `DSTR_ref$`
+  (the 12-row reference card).
+- **Colours are theme keys** `STRED_MOVE` ... `STRED_BAD`, `STRED_ERROR` (the underline),
+  groups as the spec's: Move U D L R E F G H M, Prefix B N, State C S A TA, Paint P, Call X.
+- **Errors**: the checker's (`DSTRX_compile%` -> `DSTR_ERR` / `DSTR_ERR_AT`) - the token at
+  that place is underlined (zigzag), the help line says it ("X ..."). The bad token alone is
+  marked (`Q` in `Q5`), not the number after it.
+- **Help**: no help panel exists in DRAW, so the help is in the panel - a line under the
+  editor (the token under the pointer, else at the caret; the error when there is one) and a
+  reference card on the right once the panel is 400 units wide, the token's row lit.
+- **Live, one undo step per burst**: every edit writes `SRC` and renders at once
+  (`DSTRX_render`); the burst ends after 1.5 s without typing, Esc, a click away, Ctrl+Z / Y or
+  another layer, and is one `CLAY_record` step - none when the string ended where it began
+  (the state differs anyway: its render time).
+- **Keys**: while the editor has the keyboard DRAW's hotkeys wait (`DSP_key%` in the main loop
+  and in the post-render key loop, `DSP_typing%` -> `CTX_TEXT_ACTIVE`).
+- QA: `QA/tests/draw-string-panel.sh` (shows / bottom row / typing / live render / hover help +
+  card row / error underline / bytes / one undo step / Esc / View toggle); dump lines `DSP`,
+  `DSPE`, `DSPG`, `DSPS`, `DSPT`, `DSPR`, `DSPH`, `DSPL`, `DSPC`.
+
+## Phase 3: step-through (2026-12-21)
+
+Rick: "can we have dynamic varptrs? also ... step next, out, previous, etc. so that we can
+watch it draw segment by statement by statement at a speed?"
+
+- **VARPTR$ in a plain string** (the "dynamic varptrs"): `X VARPTR$(T$)`, `R=VARPTR$(N%)`
+  typed straight into the string, no quotes, `+` optional. `DSTR_parse%` reads an
+  expression's term that is neither a quote nor `VARPTR$` as a bare run of DRAW text
+  (`DSTR_bare_end&` / `DSTR_bare_last&`: to the next `"`, `'` or `VARPTR$`; blanks and one `+`
+  trimmed off its end), and two terms with no `+` between them are joined. `DSTR_lex`
+  colours it the same way. Its variables get their inputs as before (`DSTRX_form_key$`).
+- **The steps**: `DSTR_compile%` also builds `DSTR_FLAT` - the string with every `X`
+  substring put in its place (verified pixel-identical with QB64's own `X`) - and one record
+  per command (`DSTR_step_rec`, up to `DSTR_STEP_MAX` 4096): where `DSTR_FLAT` ends after it
+  (`DSTR_STEP_FLAT`), depth (0, or 1 inside a substring - an `X` only runs at the top level),
+  its source places (`_A` / `_B`), its text, its substring's name, the pen's angle / scale /
+  colour after it. B / N belong to the move after them. `DSTR_FLAT0` = the start (BM x,y, C,
+  S, TA) before the first command.
+- **Drawing step h**: `DSTRX_render` (one frame; an animated layer is not stepped) draws the
+  whole picture, then `DSTRX_step_paint`: the picture to alpha `DSTRX_GHOST` (56) by
+  `_SETALPHA` (per channel: `_RGBA32(0,0,0,1) TO _RGBA32(255,255,255,255)` = every pixel with
+  any alpha), and `LEFT$(DSTR_FLAT, DSTR_STEP_FLAT(h))` drawn solid on top; `POINT(2)` /
+  `POINT(3)` there = the pen (`DSTRX_PEN_X/Y`, float). `DSTRX_STEP_ID` (historyId, 0 = off) /
+  `DSTRX_STEP_H`; the stepped pixels live in the layer, so `DRW_save` ends stepping first.
+- **Turtle**: `DSTRX_turtle` in `SCREEN_render` beside the FILL ADJ overlay (before the scene
+  cache; a step sets `SCENE_DIRTY%`): a triangle at the pen along (cos ta, -sin ta), filled
+  with the pen colour, outlined, a ring at the pen. Scale is in the help line, not drawn.
+- **Transport** (`GUI/DRAW-STR-PANEL`, a row over the help line): `|< < > IN OUT >| PLAY STOP`,
+  `- n/S +`, `STEP h/N`, the playhead track (click / drag). `DSP_step_target&`: NEXT = the next
+  command at its level, a substring whole; BACK its mirror (to the `X`); IN = h + 1; OUT = the
+  substring's last command, else the end. From not stepping `<` starts at the end, the rest at
+  0; PLAY at the end starts over. F10 / Shift+F10 / F11 / Shift+F11 / F5 / Shift+F5 while the
+  editor has the keyboard (the shifted `_KEYHIT` codes too). The step lit in the editor
+  (`SED_OBJ.markA/B`, theme `STRED_STEP`; inside a substring its `X`), scrolled into view.
+  Play: `DSP_play_tick` from `DSP_frame`, `CFG.DRAW_STRING_STEP_SPEED` (1-60, default 8; - / +
+  step by 1 under 10, then 5); `DSP.playing` is in the `QASYNC_note` call. No undo step;
+  editing while stepping keeps the playhead (clamped). Ends: another layer, the panel hidden,
+  a save, `DSP_forget`.
+- **QB64-PE bug found on the way** (DEV/UPSTREAM.md `varptr-shorter`): `qbs_set` gives a
+  string in conventional memory a value as long or shorter without updating its VARPTR$
+  descriptor's length, so `X` read a stale length - phase 1's substrings could draw the old
+  value's tail. `DSTRX_str$` empties each slot first.
+- Not yet: stroke <-> token (click a stroke on the canvas to light its command).
+- QA: `QA/unit/draw-str-unit.bas` (mixed parsing, lexing, the step records, FLAT = X,
+  the first n steps = their own string, the pen by POINT), `QA/tests/draw-string-step.sh`
+  (CLI bare VARPTR$, the panel: |< > F10 Shift+F10 PLAY < >| STOP, the canvas ghosted then
+  the same as before, no undo step); dump `DSPX` / `DSPB` / `DSPK`.
 
 ## Open (from the spec)
 

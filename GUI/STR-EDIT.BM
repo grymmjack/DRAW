@@ -1,0 +1,489 @@
+''
+' DRAW - GUI/STR-EDIT.BM
+' =============================================================================
+' A code editor for the string languages. See GUI/STR-EDIT.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' Text and lines
+' =============================================================================
+
+''
+' Its text becomes t (from outside: an undo, another layer). The caret stays where it
+' was as far as t reaches; the selection goes.
+SUB SED_set_text (ed AS SED_OBJ, t AS STRING)
+    ed.txt = t
+    IF ed.caret > LEN(t) THEN ed.caret = LEN(t)
+    IF ed.caret < 0 THEN ed.caret = 0
+    ed.anchor = ed.caret
+    ed.wantCol = -1
+    SED_wrap ed
+END SUB
+
+''
+' Its box: (x, y) w x h. Lines wrap again.
+SUB SED_place (ed AS SED_OBJ, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    ed.x = x: ed.y = y: ed.w = w: ed.h = h
+    SED_wrap ed
+END SUB
+
+''
+' The lines: at each line break, and a line too long for the box at its last blank
+' (else at the box's edge). ed.lines = MKL$ per line: its first character (0-based).
+SUB SED_wrap (ed AS SED_OBJ)
+    DIM st AS LONG, n AS LONG, lf AS LONG, e AS LONG, j AS LONG, b AS LONG
+    ed.cols = (ed.w - 2 * SED_PAD - SED_SB - 1) \ SED_CW
+    IF ed.cols < 4 THEN ed.cols = 4
+    ed.rows = (ed.h - 2 * SED_PAD) \ SED_LH
+    IF ed.rows < 1 THEN ed.rows = 1
+    ed.lines = ""
+    n = LEN(ed.txt): st = 0
+    DO
+        ed.lines = ed.lines + MKL$(st)
+        lf = INSTR(st + 1, ed.txt, CHR$(10)) ' (1-based: the break is character lf - 1, 0-based)
+        IF lf THEN e = lf - 1 ELSE e = n
+        IF e - st <= ed.cols THEN
+            IF lf = 0 THEN EXIT DO
+            st = lf
+        ELSE
+            b = st + ed.cols
+            FOR j = st + ed.cols - 1 TO st + 1 STEP -1 ' (0-based) the last blank that fits: the line ends after it
+                IF ASC(ed.txt, j + 1) = 32 THEN b = j + 1: EXIT FOR
+            NEXT j
+            st = b
+        END IF
+        IF LEN(ed.lines) > 4 * 20000 THEN EXIT DO ' (a runaway: no source is that long)
+    LOOP
+    SED_clamp_top ed
+END SUB
+
+FUNCTION SED_nlines& (ed AS SED_OBJ)
+    SED_nlines& = LEN(ed.lines) \ 4
+END FUNCTION
+
+''
+' Line i's first character (0-based).
+FUNCTION SED_lstart& (ed AS SED_OBJ, i AS LONG)
+    IF i < 0 _ORELSE i >= SED_nlines&(ed) THEN SED_lstart& = LEN(ed.txt): EXIT FUNCTION
+    SED_lstart& = CVL(MID$(ed.lines, i * 4 + 1, 4))
+END FUNCTION
+
+''
+' Where line i's characters end (0-based, past the last; a line break is not one).
+FUNCTION SED_lend& (ed AS SED_OBJ, i AS LONG)
+    DIM e AS LONG
+    IF i + 1 >= SED_nlines&(ed) THEN SED_lend& = LEN(ed.txt): EXIT FUNCTION
+    e = SED_lstart&(ed, i + 1)
+    IF e > 0 THEN
+        IF ASC(ed.txt, e) = 10 THEN e = e - 1
+    END IF
+    SED_lend& = e
+END FUNCTION
+
+''
+' The line insertion point c is on (at a wrap: the next line's start).
+FUNCTION SED_line_of& (ed AS SED_OBJ, c AS LONG)
+    DIM lo AS LONG, hi AS LONG, m AS LONG
+    lo = 0: hi = SED_nlines&(ed) - 1
+    DO WHILE lo < hi ' (the last line whose start is at or before c)
+        m = (lo + hi + 1) \ 2
+        IF SED_lstart&(ed, m) <= c THEN lo = m ELSE hi = m - 1
+    LOOP
+    SED_line_of& = lo
+END FUNCTION
+
+SUB SED_clamp_top (ed AS SED_OBJ)
+    DIM mx AS LONG
+    mx = SED_nlines&(ed) - ed.rows
+    IF mx < 0 THEN mx = 0
+    IF ed.top > mx THEN ed.top = mx
+    IF ed.top < 0 THEN ed.top = 0
+END SUB
+
+''
+' Scroll so the caret's line shows.
+SUB SED_show_caret (ed AS SED_OBJ)
+    DIM ln AS LONG
+    ln = SED_line_of&(ed, ed.caret)
+    IF ln < ed.top THEN ed.top = ln
+    IF ln >= ed.top + ed.rows THEN ed.top = ln - ed.rows + 1
+    SED_clamp_top ed
+END SUB
+
+''
+' The insertion point nearest (mx, my) (its host's units; outside the box: clamped).
+FUNCTION SED_pos_at& (ed AS SED_OBJ, mx AS INTEGER, my AS INTEGER)
+    DIM ln AS LONG, col AS LONG, s AS LONG, e AS LONG
+    ln = ed.top + (my - ed.y - SED_PAD) \ SED_LH
+    IF my < ed.y + SED_PAD THEN ln = ed.top - 1
+    IF ln < 0 THEN SED_pos_at& = 0: EXIT FUNCTION
+    IF ln >= SED_nlines&(ed) THEN SED_pos_at& = LEN(ed.txt): EXIT FUNCTION
+    s = SED_lstart&(ed, ln): e = SED_lend&(ed, ln)
+    col = (mx - ed.x - SED_PAD + SED_CW \ 2) \ SED_CW
+    IF mx < ed.x + SED_PAD THEN col = 0
+    IF col < 0 THEN col = 0
+    IF s + col > e THEN col = e - s
+    SED_pos_at& = s + col
+END FUNCTION
+
+''
+' The character under (mx, my): 1-based, 0 = none (a blank past a line's end, outside).
+FUNCTION SED_char_at& (ed AS SED_OBJ, mx AS INTEGER, my AS INTEGER)
+    DIM ln AS LONG, col AS LONG, s AS LONG
+    IF mx < ed.x + SED_PAD _ORELSE my < ed.y + SED_PAD _ORELSE mx >= ed.x + ed.w - SED_PAD _ORELSE my >= ed.y + ed.h - SED_PAD THEN EXIT FUNCTION
+    ln = ed.top + (my - ed.y - SED_PAD) \ SED_LH
+    IF ln >= SED_nlines&(ed) THEN EXIT FUNCTION
+    s = SED_lstart&(ed, ln)
+    col = (mx - ed.x - SED_PAD) \ SED_CW
+    IF s + col >= SED_lend&(ed, ln) THEN EXIT FUNCTION
+    SED_char_at& = s + col + 1
+END FUNCTION
+
+FUNCTION SED_in% (ed AS SED_OBJ, mx AS INTEGER, my AS INTEGER)
+    SED_in% = (mx >= ed.x _ANDALSO my >= ed.y _ANDALSO mx < ed.x + ed.w _ANDALSO my < ed.y + ed.h)
+END FUNCTION
+
+' =============================================================================
+' Editing
+' =============================================================================
+
+FUNCTION SED_has_sel% (ed AS SED_OBJ)
+    SED_has_sel% = (ed.caret <> ed.anchor)
+END FUNCTION
+
+FUNCTION SED_sel$ (ed AS SED_OBJ)
+    SED_sel$ = MID$(ed.txt, _MIN(ed.caret, ed.anchor) + 1, ABS(ed.caret - ed.anchor))
+END FUNCTION
+
+''
+' s replaces the selection (or goes in at the caret).
+SUB SED_insert (ed AS SED_OBJ, s AS STRING)
+    DIM a AS LONG, b AS LONG
+    a = _MIN(ed.caret, ed.anchor): b = _MAX(ed.caret, ed.anchor)
+    ed.txt = LEFT$(ed.txt, a) + s + MID$(ed.txt, b + 1)
+    ed.caret = a + LEN(s): ed.anchor = ed.caret
+    SED_changed ed
+END SUB
+
+SUB SED_changed (ed AS SED_OBJ)
+    ed.edits = ed.edits + 1
+    ed.wantCol = -1
+    SED_wrap ed
+    SED_moved ed
+END SUB
+
+''
+' The caret moved: it shows solid, its line in view.
+SUB SED_moved (ed AS SED_OBJ)
+    ed.blink = TIMER
+    SED_show_caret ed
+END SUB
+
+''
+' Move the caret to c (Shift: the selection grows).
+SUB SED_go (ed AS SED_OBJ, c AS LONG, keepSel AS INTEGER)
+    IF c < 0 THEN c = 0
+    IF c > LEN(ed.txt) THEN c = LEN(ed.txt)
+    ed.caret = c
+    IF keepSel = 0 THEN ed.anchor = c
+    SED_moved ed
+END SUB
+
+''
+' A word's ends around insertion point c: letters, digits, $ % . _ belong together.
+FUNCTION SED_word_char% (c AS INTEGER)
+    SED_word_char% = (c >= 48 _ANDALSO c <= 57) _ORELSE (c >= 65 _ANDALSO c <= 90) _ORELSE (c >= 97 _ANDALSO c <= 122) _ORELSE c = 36 _ORELSE c = 37 _ORELSE c = 95
+END FUNCTION
+
+FUNCTION SED_word_left& (ed AS SED_OBJ, c AS LONG)
+    DIM p AS LONG
+    p = c
+    DO WHILE p > 0 _ANDALSO SED_word_char%(ASC(ed.txt, p)) = 0: p = p - 1: LOOP
+    DO WHILE p > 0 _ANDALSO SED_word_char%(ASC(ed.txt, p)): p = p - 1: LOOP
+    SED_word_left& = p
+END FUNCTION
+
+FUNCTION SED_word_right& (ed AS SED_OBJ, c AS LONG)
+    DIM p AS LONG, n AS LONG
+    p = c: n = LEN(ed.txt)
+    DO WHILE p < n _ANDALSO SED_word_char%(ASC(ed.txt, p + 1)) = 0: p = p + 1: LOOP
+    DO WHILE p < n _ANDALSO SED_word_char%(ASC(ed.txt, p + 1)): p = p + 1: LOOP
+    SED_word_right& = p
+END FUNCTION
+
+''
+' Up / Down: the insertion point dn lines away, at the column it keeps.
+FUNCTION SED_line_move& (ed AS SED_OBJ, dn AS LONG)
+    DIM ln AS LONG, col AS LONG, s AS LONG, e AS LONG
+    ln = SED_line_of&(ed, ed.caret)
+    IF ed.wantCol < 0 THEN ed.wantCol = ed.caret - SED_lstart&(ed, ln)
+    col = ed.wantCol
+    ln = ln + dn
+    IF ln < 0 THEN SED_line_move& = 0: EXIT FUNCTION
+    IF ln >= SED_nlines&(ed) THEN SED_line_move& = LEN(ed.txt): EXIT FUNCTION
+    s = SED_lstart&(ed, ln): e = SED_lend&(ed, ln)
+    IF s + col > e THEN col = e - s
+    SED_line_move& = s + col
+END FUNCTION
+
+''
+' A key (a _KEYHIT value) while it has the keyboard: TRUE when it took it. Not taken:
+' Ctrl+Z / Ctrl+Y (its host's undo), Tab, F-keys and other keys it has no use for.
+' Esc lets go of the keyboard (taken).
+FUNCTION SED_key% (ed AS SED_OBJ, k AS LONG)
+    DIM ctrl AS INTEGER, shift AS INTEGER, kk AS LONG, keep AS LONG, t AS STRING
+    IF ed.focus = 0 THEN EXIT FUNCTION
+    IF k <= 0 THEN SED_key% = TRUE: EXIT FUNCTION ' (a key let go)
+    ctrl = _KEYDOWN(100305) _ORELSE _KEYDOWN(100306)
+    shift = _KEYDOWN(100303) _ORELSE _KEYDOWN(100304)
+    kk = k
+    IF ctrl _ANDALSO ((kk >= 65 _ANDALSO kk <= 90) _ORELSE (kk >= 97 _ANDALSO kk <= 122)) THEN kk = ASC(UCASE$(CHR$(kk))) - 64 ' (Linux: the letter, not its control code)
+    SED_key% = TRUE
+    keep = ed.wantCol
+    SELECT CASE kk
+        CASE 1 ' Ctrl+A
+            ed.anchor = 0: ed.caret = LEN(ed.txt): SED_moved ed
+        CASE 3 ' Ctrl+C
+            IF SED_has_sel%(ed) THEN _CLIPBOARD$ = SED_sel$(ed)
+        CASE 24 ' Ctrl+X
+            IF SED_has_sel%(ed) THEN _CLIPBOARD$ = SED_sel$(ed): SED_insert ed, ""
+        CASE 22 ' Ctrl+V: a pasted CR LF / CR is a line break
+            t = _CLIPBOARD$
+            t = SED_lf$(t)
+            IF LEN(t) THEN SED_insert ed, t
+        CASE 26, 25 ' Ctrl+Z / Ctrl+Y: the host's
+            SED_key% = FALSE
+        CASE 27
+            ed.focus = FALSE: ed.drag = FALSE
+        CASE 13
+            SED_insert ed, CHR$(10)
+        CASE 9
+            SED_key% = FALSE
+        CASE 8
+            IF SED_has_sel%(ed) THEN
+                SED_insert ed, ""
+            ELSEIF ed.caret > 0 THEN
+                IF ctrl THEN ed.anchor = SED_word_left&(ed, ed.caret) ELSE ed.anchor = ed.caret - 1
+                SED_insert ed, ""
+            END IF
+        CASE 21248 ' Delete
+            IF SED_has_sel%(ed) THEN
+                SED_insert ed, ""
+            ELSEIF ed.caret < LEN(ed.txt) THEN
+                IF ctrl THEN ed.anchor = SED_word_right&(ed, ed.caret) ELSE ed.anchor = ed.caret + 1
+                SED_insert ed, ""
+            END IF
+        CASE 19200 ' Left
+            IF SED_has_sel%(ed) _ANDALSO shift = 0 THEN
+                SED_go ed, _MIN(ed.caret, ed.anchor), FALSE
+            ELSEIF ctrl THEN
+                SED_go ed, SED_word_left&(ed, ed.caret), shift
+            ELSE
+                SED_go ed, ed.caret - 1, shift
+            END IF
+        CASE 19712 ' Right
+            IF SED_has_sel%(ed) _ANDALSO shift = 0 THEN
+                SED_go ed, _MAX(ed.caret, ed.anchor), FALSE
+            ELSEIF ctrl THEN
+                SED_go ed, SED_word_right&(ed, ed.caret), shift
+            ELSE
+                SED_go ed, ed.caret + 1, shift
+            END IF
+        CASE 18432 ' Up
+            SED_go ed, SED_line_move&(ed, -1), shift: keep = ed.wantCol
+        CASE 20480 ' Down
+            SED_go ed, SED_line_move&(ed, 1), shift: keep = ed.wantCol
+        CASE 18688 ' PgUp
+            SED_go ed, SED_line_move&(ed, -ed.rows), shift: keep = ed.wantCol
+        CASE 20736 ' PgDn
+            SED_go ed, SED_line_move&(ed, ed.rows), shift: keep = ed.wantCol
+        CASE 18176 ' Home (Ctrl: the start)
+            IF ctrl THEN SED_go ed, 0, shift ELSE SED_go ed, SED_lstart&(ed, SED_line_of&(ed, ed.caret)), shift
+        CASE 20224 ' End (Ctrl: the end)
+            IF ctrl THEN SED_go ed, LEN(ed.txt), shift ELSE SED_go ed, SED_lend&(ed, SED_line_of&(ed, ed.caret)), shift
+        CASE 32 TO 126
+            IF ctrl THEN
+                SED_key% = FALSE ' (Ctrl + a symbol: DRAW's)
+            ELSE
+                SED_insert ed, CHR$(kk)
+            END IF
+        CASE ELSE
+            SED_key% = FALSE
+    END SELECT
+    IF kk <> 18432 _ANDALSO kk <> 20480 _ANDALSO kk <> 18688 _ANDALSO kk <> 20736 THEN keep = -1
+    ed.wantCol = keep
+END FUNCTION
+
+''
+' t with CR LF and CR made LF, tabs kept, other control characters dropped.
+FUNCTION SED_lf$ (t AS STRING)
+    DIM i AS LONG, c AS INTEGER, o AS STRING
+    FOR i = 1 TO LEN(t)
+        c = ASC(t, i)
+        IF c = 13 THEN
+            o = o + CHR$(10)
+            IF i < LEN(t) THEN
+                IF ASC(t, i + 1) = 10 THEN i = i + 1
+            END IF
+        ELSEIF c >= 32 _ORELSE c = 10 _ORELSE c = 9 THEN
+            o = o + CHR$(c)
+        END IF
+    NEXT i
+    SED_lf$ = o
+END FUNCTION
+
+' =============================================================================
+' The mouse
+' =============================================================================
+
+''
+' A press at (mx, my) in its box: it takes the keyboard, the caret goes there (Shift:
+' the selection grows to there), a second press on the same place selects the token
+' there (SLX_, lexed by the host) - or the word.
+SUB SED_press (ed AS SED_OBJ, mx AS INTEGER, my AS INTEGER)
+    DIM c AS LONG, ch AS LONG, t AS INTEGER, shift AS INTEGER
+    shift = _KEYDOWN(100303) _ORELSE _KEYDOWN(100304)
+    ed.focus = TRUE
+    c = SED_pos_at&(ed, mx, my)
+    IF TIMER - ed.clickT < 0.4 _ANDALSO TIMER >= ed.clickT _ANDALSO c = ed.clickAt _ANDALSO shift = 0 THEN
+        ch = SED_char_at&(ed, mx, my)
+        t = SLX_token_at%(ch)
+        IF t THEN
+            ed.anchor = SLX_TA(t) - 1: ed.caret = SLX_TB(t)
+        ELSE
+            ed.anchor = SED_word_left&(ed, c): ed.caret = SED_word_right&(ed, c)
+        END IF
+        ed.clickT = 0: ed.drag = FALSE
+        SED_moved ed
+        EXIT SUB
+    END IF
+    ed.clickT = TIMER: ed.clickAt = c
+    SED_go ed, c, shift
+    ed.drag = TRUE
+END SUB
+
+''
+' The button held after a press in it: the selection follows the pointer (above / below
+' the box: it scrolls).
+SUB SED_drag (ed AS SED_OBJ, mx AS INTEGER, my AS INTEGER)
+    IF ed.drag = 0 THEN EXIT SUB
+    IF my < ed.y _ANDALSO ed.top > 0 THEN ed.top = ed.top - 1
+    IF my >= ed.y + ed.h THEN ed.top = ed.top + 1: SED_clamp_top ed
+    ed.caret = SED_pos_at&(ed, mx, my)
+    ed.blink = TIMER
+END SUB
+
+''
+' The wheel over it: d lines (+ = down).
+SUB SED_wheel (ed AS SED_OBJ, d AS INTEGER)
+    ed.top = ed.top + d
+    SED_clamp_top ed
+END SUB
+
+' =============================================================================
+' Drawing
+' =============================================================================
+
+''
+' A group's colour (SLX_G_*).
+FUNCTION SED_colour~& (g AS INTEGER)
+    SELECT CASE g
+        CASE SLX_G_MOVE: SED_colour~& = THEME.STRED_move~&
+        CASE SLX_G_PREFIX: SED_colour~& = THEME.STRED_prefix~&
+        CASE SLX_G_STATE: SED_colour~& = THEME.STRED_state~&
+        CASE SLX_G_PAINT: SED_colour~& = THEME.STRED_paint~&
+        CASE SLX_G_CALL: SED_colour~& = THEME.STRED_call~&
+        CASE SLX_G_NUMBER: SED_colour~& = THEME.STRED_number~&
+        CASE SLX_G_VAR: SED_colour~& = THEME.STRED_var~&
+        CASE SLX_G_SYNTAX: SED_colour~& = THEME.STRED_syntax~&
+        CASE SLX_G_COMMENT: SED_colour~& = THEME.STRED_comment~&
+        CASE SLX_G_BAD: SED_colour~& = THEME.STRED_bad~&
+        CASE ELSE: SED_colour~& = THEME.PANEL_field_fg~&
+    END SELECT
+END FUNCTION
+
+''
+' Draw it into the current _DEST: the field, the selection, the hovered token (litTok,
+' 0 = none) marked, the text in its groups' colours (SLX_ must hold this text's
+' lexing), the error underlined (SLX_EA .. SLX_EB), the caret, a scroll bar.
+SUB SED_render (ed AS SED_OBJ, litTok AS INTEGER)
+    DIM oldFont AS LONG, ln AS LONG, s AS LONG, e AS LONG, i AS LONG, x AS INTEGER, y AS INTEGER
+    DIM sa AS LONG, sb AS LONG, rs AS STRING, g AS INTEGER, rg AS INTEGER, rx AS INTEGER, c AS INTEGER
+    DIM n AS LONG, th AS INTEGER, ty AS INTEGER, lexed AS INTEGER, la AS LONG, lb AS LONG
+    LINE (ed.x, ed.y)-(ed.x + ed.w - 1, ed.y + ed.h - 1), THEME.PANEL_field_bg~&, BF
+    LINE (ed.x, ed.y)-(ed.x + ed.w - 1, ed.y + ed.h - 1), _IIF(ed.focus, THEME.PANEL_field_active_border~&, THEME.PANEL_field_border~&), B
+    oldFont = _FONT
+    _FONT 8
+    _PRINTMODE _KEEPBACKGROUND
+    lexed = (SLX_SRC = ed.txt)
+    IF LEN(ed.txt) = 0 _ANDALSO LEN(ed.hint) THEN
+        COLOR THEME.PANEL_hint_fg~&, _RGBA32(0, 0, 0, 0)
+        _PRINTSTRING (ed.x + SED_PAD, ed.y + SED_PAD), LEFT$(ed.hint, ed.cols)
+    END IF
+    sa = _MIN(ed.caret, ed.anchor): sb = _MAX(ed.caret, ed.anchor)
+    IF litTok > 0 _ANDALSO lexed THEN la = SLX_TA(litTok) - 1: lb = SLX_TB(litTok) ' (0-based, past the end)
+    n = SED_nlines&(ed)
+    FOR ln = ed.top TO _MIN(n - 1, ed.top + ed.rows - 1)
+        s = SED_lstart&(ed, ln): e = SED_lend&(ed, ln)
+        y = ed.y + SED_PAD + (ln - ed.top) * SED_LH
+        ' the host's mark, the marked token, then the selection, under the text
+        IF ed.markA > 0 _ANDALSO ed.markB >= ed.markA _ANDALSO ed.markB > s _ANDALSO ed.markA - 1 < e THEN
+            LINE (ed.x + SED_PAD + (_MAX(ed.markA - 1, s) - s) * SED_CW, y - 1)-STEP((_MIN(ed.markB, e) - _MAX(ed.markA - 1, s)) * SED_CW - 1, SED_LH - 1), THEME.STRED_step~&, BF
+        END IF
+        IF lb > la THEN
+            IF lb > s _ANDALSO la < e THEN LINE (ed.x + SED_PAD + (_MAX(la, s) - s) * SED_CW, y - 1)-STEP((_MIN(lb, e) - _MAX(la, s)) * SED_CW - 1, SED_LH - 1), THEME.PANEL_list_hover_bg~&, BF
+        END IF
+        IF sb > sa _ANDALSO sb > s _ANDALSO sa <= e THEN
+            LINE (ed.x + SED_PAD + (_MAX(sa, s) - s) * SED_CW, y - 1)-STEP(_MAX(1, (_MIN(sb, e) - _MAX(sa, s)) * SED_CW) - 1, SED_LH - 1), THEME.PANEL_field_sel_bg~&, BF
+        END IF
+        ' the text, in runs of one colour
+        rs = "": rg = -1: rx = ed.x + SED_PAD
+        FOR i = s TO e - 1
+            c = ASC(ed.txt, i + 1)
+            IF c = 9 THEN c = 32
+            g = SLX_G_PLAIN
+            IF lexed THEN g = SLX_group%(i + 1)
+            IF g <> rg THEN
+                IF LEN(rs) THEN COLOR SED_colour~&(rg), _RGBA32(0, 0, 0, 0): _PRINTSTRING (rx, y), rs
+                rs = "": rg = g: rx = ed.x + SED_PAD + (i - s) * SED_CW
+            END IF
+            rs = rs + CHR$(c)
+        NEXT i
+        IF LEN(rs) THEN COLOR SED_colour~&(rg), _RGBA32(0, 0, 0, 0): _PRINTSTRING (rx, y), rs
+        ' the error, underlined
+        IF lexed _ANDALSO SLX_EA > 0 THEN
+            IF SLX_EB > s _ANDALSO SLX_EA - 1 < e THEN
+                x = ed.x + SED_PAD + (_MAX(SLX_EA - 1, s) - s) * SED_CW
+                FOR i = x TO x + (_MIN(SLX_EB, e) - _MAX(SLX_EA - 1, s)) * SED_CW - 1
+                    PSET (i, y + SED_CH + (i AND 1)), THEME.STRED_error~&
+                NEXT i
+            END IF
+        END IF
+    NEXT ln
+    ' the caret: solid for a moment after it moves, then blinking
+    IF ed.focus THEN
+        ln = SED_line_of&(ed, ed.caret)
+        IF ln >= ed.top _ANDALSO ln < ed.top + ed.rows _ANDALSO (TIMER - ed.blink < 0.6 _ORELSE TIMER < ed.blink _ORELSE (INT((TIMER - ed.blink) * 2) AND 1) = 0) THEN
+            x = ed.x + SED_PAD + (ed.caret - SED_lstart&(ed, ln)) * SED_CW
+            y = ed.y + SED_PAD + (ln - ed.top) * SED_LH
+            LINE (x - 1, y - 1)-(x - 1, y + SED_CH), THEME.PANEL_field_caret~&
+        END IF
+    END IF
+    ' a scroll bar when it scrolls
+    IF n > ed.rows THEN
+        th = _MAX(4, (ed.h - 4) * ed.rows \ n)
+        ty = ed.y + 2 + (ed.h - 4 - th) * ed.top \ _MAX(1, n - ed.rows)
+        LINE (ed.x + ed.w - SED_SB - 1, ed.y + 2)-STEP(SED_SB - 1, ed.h - 5), THEME.PANEL_scrollbar_track~&, BF
+        LINE (ed.x + ed.w - SED_SB - 1, ty)-STEP(SED_SB - 1, th - 1), THEME.PANEL_field_border~&, BF
+    END IF
+    _FONT oldFont
+END SUB
+
+''
+' TRUE while its caret is blinking (its host keeps the frames coming).
+FUNCTION SED_blinking% (ed AS SED_OBJ)
+    SED_blinking% = ed.focus
+END FUNCTION

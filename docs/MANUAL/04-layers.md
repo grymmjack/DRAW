@@ -209,7 +209,32 @@ The whole story — writing programs, every value DRAW passes, refresh, saving, 
 
 A **DRAW string layer** holds one QB64 `DRAW` command string — `C4 R10 D10 L10 U10` — and draws it with QB64-PE's own `DRAW`, inside DRAW: nothing to compile, nothing to trust, it redraws as you type. `Layer → New DRAW String Layer` (or the command palette) adds one, a star in the foreground colour from the middle of the canvas.
 
-Its string and settings are in the **Layer Properties** panel:
+**The DRAW String panel.** While a DRAW string layer is the current layer, a panel under the canvas shows its string as code (`View → DRAW String` turns it off and on):
+
+- **Colours by kind**: moves (`U D L R E F G H M`), the prefixes `B` and `N`, pen state (`C S A TA`), paint (`P`), calls (`X`), numbers, and in an expression the quotes, `+`, `VARPTR$(...)` and comments. The colours are theme keys (`STRED_*`).
+- **Mistakes underlined**: a command QB64 would refuse gets a red zigzag line, and the line under the editor says what is wrong.
+- **Live**: every keystroke redraws the layer. A burst of typing is one undo step (it ends when you stop for a moment, press `Esc` or click elsewhere); `Ctrl+Z` / `Ctrl+Y` work while you type.
+- **Help**: point at a command (or put the cursor in it) and the line under the editor says what it does — `R10: right 10 units` — while the reference card on the right (when the panel is wide enough) lights its row.
+- **Bytes**: the string's length, for DRAW golf.
+- **Editing keys**: arrows, `Home` / `End` (`Ctrl` = the whole string), `Ctrl+←/→` a word, `Shift` to select, `Ctrl+A / C / X / V`, double-click selects a command. While the editor has the keyboard DRAW's own shortcuts wait; `Esc` or a click outside gives them back.
+- **Variables without quotes**: type `VARPTR$(name)` straight into the string — `N15 ND15 X VARPTR$(PART$) R=VARPTR$(SIZE%)` — and its input appears in Layer Properties. No quotes and no `+` are needed (they still work).
+- **Step through it**: the row of buttons under the editor watches the string draw, a command at a time. What is drawn so far is solid, the rest faint, and a small arrow on the canvas (the turtle) shows where the pen is, which way it points (`A` / `TA`) and its colour. The command just drawn is lit in the editor, and the line under it says what it was, with the pen's place, angle and scale.
+
+  | Button | Key (while the editor has the keyboard) | What it does |
+  |---|---|---|
+  | `\|<` | | Back to the start: nothing drawn yet |
+  | `<` | `Shift+F10` | Back one command (over an `X` substring) |
+  | `>` | `F10` | The next command; an `X` substring runs whole |
+  | `IN` | `F11` | The next command, into an `X` substring |
+  | `OUT` | `Shift+F11` | To the end of the substring you are in (outside one: the end) |
+  | `>\|` | | To the end: all drawn |
+  | `PLAY` / `PAUSE` | `F5` | Play the commands one after another |
+  | `STOP` | `Shift+F5` | Stop stepping: the layer is drawn whole again |
+  | `-` / `+` | | Play speed, 1 to 60 commands a second (`DRAW_STRING_STEP_SPEED` in DRAW.cfg) |
+
+  Click or drag the bar on the right to go to any command. Stepping makes no undo step and does not change the layer; you can keep editing while you step. It stops when you pick another layer, hide the panel or save.
+
+Its string and settings are also in the **Layer Properties** panel:
 
 | Input | What it does |
 |---|---|
@@ -218,7 +243,7 @@ Its string and settings are in the **Layer Properties** panel:
 | **COLOR** | The pen's colour before any `C`. |
 | **COLORS** | **PALETTE**: `C` and `P` take indexes into the palette strip, and the layer redraws when the palette changes. **RGB**: 32-bit values, as QB64 takes them on a 32-bit screen (`4294901760` = `&HFFFF0000`, red). |
 | **SCALE**, **ANGLE** | `S` and `TA` before the string: 4 = a pixel a step; the whole drawing turned. |
-| one per variable | Each `VARPTR$(name)` in an expression gets an input: a number after `=` (`R=` + `VARPTR$(n%)`), a string of DRAW commands after `X` (`"X" + VARPTR$(part$)`). |
+| one per variable | Each `VARPTR$(name)` gets an input: a number after `=` (`R=` + `VARPTR$(n%)`, or `R=VARPTR$(n%)` typed into the string), a string of DRAW commands after `X` (`"X" + VARPTR$(part$)`, or `X VARPTR$(part$)`). |
 
 Middle-click any input to put it back to its first value. **RANDOM** (the panel's bar) keeps the drawing on the canvas: X and Y land inside it, COLOR is a palette index (or an opaque RGB colour), SCALE stays 1–16 and a variable 0–64; COLORS is left alone.
 

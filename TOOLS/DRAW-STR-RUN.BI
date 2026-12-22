@@ -24,4 +24,11 @@ DIM SHARED DSTRX_CLI_SET AS STRING ' --draw-string-set KEY=VALUE: their values (
 ' The Move tool dragging a DRAW STRING layer (DSTRX_move_hold / DSTRX_move_end)
 DIM SHARED DSTRX_MV_ON AS INTEGER, DSTRX_MV_ID AS LONG, DSTRX_MV_MX AS LONG, DSTRX_MV_MY AS LONG
 DIM SHARED DSTRX_MV_X0 AS DOUBLE, DSTRX_MV_Y0 AS DOUBLE, DSTRX_MV_BEFORE AS STRING
+' The step-through (GUI/DRAW-STR-PANEL): layer DSTRX_STEP_ID (historyId, 0 = none) draws its
+' first DSTRX_STEP_H steps solid over the whole drawing ghosted; DSTRX_render leaves the pen
+' there (the turtle) and the step count.
+CONST DSTRX_GHOST = 56 ' alpha of what is not drawn yet
+DIM SHARED DSTRX_STEP_ID AS LONG, DSTRX_STEP_H AS LONG, DSTRX_STEP_N AS LONG
+DIM SHARED DSTRX_PEN_X AS SINGLE, DSTRX_PEN_Y AS SINGLE ' canvas px (POINT(2) / (3) after those steps)
+DIM SHARED DSTRX_PEN_TA AS DOUBLE, DSTRX_PEN_S AS DOUBLE, DSTRX_PEN_C AS DOUBLE ' angle, scale, colour (as drawn)
 DIM SHARED DSTRX_PAL_SEEN AS STRING ' the palette PALETTE-mode layers last drew with (CLAY_schedule)

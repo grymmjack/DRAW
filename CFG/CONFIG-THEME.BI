@@ -469,6 +469,18 @@ TYPE DRAW_THEME
     PANEL_field_hover_border              AS _UNSIGNED LONG ' Outline of a field under the pointer (a theme without it: ANIM_FRAME_CURRENT)
     PANEL_field_sel_bg                    AS _UNSIGNED LONG ' A field's selected text (a theme without it: CP_BUTTON_BG)
     PANEL_field_caret                     AS _UNSIGNED LONG ' A field's text caret (a theme without it: CP_TEXT_BRIGHT)
+    STRED_move                                AS _UNSIGNED LONG ' String editor (DRAW STRING panel): Moves: U D L R E F G H M
+    STRED_prefix                              AS _UNSIGNED LONG ' String editor (DRAW STRING panel): Prefixes: B N
+    STRED_state                               AS _UNSIGNED LONG ' String editor (DRAW STRING panel): Pen state: C S A TA
+    STRED_paint                               AS _UNSIGNED LONG ' String editor (DRAW STRING panel): Fill: P
+    STRED_call                                AS _UNSIGNED LONG ' String editor (DRAW STRING panel): A substring: X
+    STRED_number                              AS _UNSIGNED LONG ' String editor (DRAW STRING panel): A command's numbers
+    STRED_var                                 AS _UNSIGNED LONG ' String editor (DRAW STRING panel): A variable: VARPTR$(name)
+    STRED_syntax                              AS _UNSIGNED LONG ' String editor (DRAW STRING panel): An expression's quotes, + and DRAW
+    STRED_comment                             AS _UNSIGNED LONG ' String editor (DRAW STRING panel): A ' comment
+    STRED_bad                                 AS _UNSIGNED LONG ' String editor (DRAW STRING panel): Not a command
+    STRED_error                               AS _UNSIGNED LONG ' String editor (DRAW STRING panel): The error's underline and message
+    STRED_step                                AS _UNSIGNED LONG ' String editor (DRAW STRING panel): The step the step-through drew last
     PANEL_list_fg                         AS _UNSIGNED LONG ' Row text (a theme without it: CP_TEXT)
     PANEL_list_hover_bg                   AS _UNSIGNED LONG ' Row under the pointer (a theme without it: CP_BUTTON_SEC_HOVER)
     PANEL_list_sel_bg                     AS _UNSIGNED LONG ' Selected row (a theme without it: CP_BUTTON_BG)
