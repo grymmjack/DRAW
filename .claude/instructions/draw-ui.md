@@ -47,7 +47,7 @@ Root menus (indices 0–10): FILE(0), EDIT(1), VIEW(2), SELECT(3), TOOLS(4), BRU
 | 1601–1611 | Help/Tools   | About, CheatSheet, Manual, GitHub, Issues, Credits, Examples(1607), ShowTooltips(1608), PixelArtAnalyzer(1609), CaptureCrashLogs(1610), CrashLogsFolder(1611) |
 | 1701–1704 | Tools (menu) | Zoom, Spray, CmdPalette, CodeExport |
 | 1801–1805 | Canvas       | Resize dialog (1801), Crop dialog (1802), FlipCanvasH(1803), FlipCanvasV(1804), Resize Image with Content (1805) |
-| 1820–1828 | AI           | NewAILayer(1820), RegenerateLayer(1821), CancelGeneration(1822), ToolsDialog(1823), ToggleAIFeatures(1824), NewFromAI(1825), EditPrompt(1826), StyleEditor(1827), PromptEditor(1828) |
+| 1820–1830 | AI           | NewAILayer(1820), RegenerateLayer(1821), CancelGeneration(1822), ToolsDialog(1823), ToggleAIFeatures(1824), NewFromAI(1825), EditPrompt(1826), StyleEditor(1827), PromptEditor(1828), PaintOutSelection(1829), PaintInSelection(1830) - AI/AI-PAINT.BM |
 
 > **⚠ Duplicate `CASE` labels compile silently — always grep before allocating an ID.**
 > `CMD_execute_action` is a single `SELECT CASE action_id%` spanning

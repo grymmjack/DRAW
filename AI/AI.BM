@@ -127,6 +127,8 @@ SUB AI_config_load ()
                 curIdx%                    = AI_TOOL_COUNT%
                 AI_TOOLS(curIdx%).used     = TRUE
                 AI_TOOLS(curIdx%).toolName = "tool " + _TRIM$(STR$(curIdx%))
+                AI_TOOLS(curIdx%).outTmpl  = ""
+                AI_TOOLS(curIdx%).inTmpl   = ""
                 secKind%                   = 1
             ELSE
                 curIdx% = 0
@@ -173,6 +175,8 @@ SUB AI_config_load ()
                     CASE "EXE"  : AI_TOOLS(curIdx%).exePath  = valStr$
                     CASE "DIR"  : AI_TOOLS(curIdx%).workDir  = valStr$
                     CASE "ARGS" : AI_TOOLS(curIdx%).argsTmpl = valStr$
+                    CASE "PAINT_OUT" : AI_TOOLS(curIdx%).outTmpl = valStr$
+                    CASE "PAINT_IN"  : AI_TOOLS(curIdx%).inTmpl  = valStr$
                 END SELECT
             CASE 2
                 SELECT CASE keyStr$
@@ -258,6 +262,8 @@ SUB AI_config_save ()
         PRINT #fh%, "EXE=" + RTRIM$(AI_TOOLS(i%).exePath)
         PRINT #fh%, "DIR=" + RTRIM$(AI_TOOLS(i%).workDir)
         PRINT #fh%, "ARGS=" + RTRIM$(AI_TOOLS(i%).argsTmpl)
+        IF LEN(RTRIM$(AI_TOOLS(i%).outTmpl)) THEN PRINT #fh%, "PAINT_OUT=" + RTRIM$(AI_TOOLS(i%).outTmpl)
+        IF LEN(RTRIM$(AI_TOOLS(i%).inTmpl)) THEN PRINT #fh%, "PAINT_IN=" + RTRIM$(AI_TOOLS(i%).inTmpl)
         PRINT #fh%, ""
     NEXT i%
 
@@ -429,6 +435,8 @@ FUNCTION AI_tool_alloc% ()
     AI_TOOLS(AI_TOOL_COUNT%).exePath  = ""
     AI_TOOLS(AI_TOOL_COUNT%).workDir  = ""
     AI_TOOLS(AI_TOOL_COUNT%).argsTmpl = CHR$(34) + "{prompt}" + CHR$(34) + " --output-to {outdir} --name {outname}"
+    AI_TOOLS(AI_TOOL_COUNT%).outTmpl  = ""
+    AI_TOOLS(AI_TOOL_COUNT%).inTmpl   = ""
     AI_tool_alloc%                    = AI_TOOL_COUNT%
 END FUNCTION
 
@@ -839,7 +847,8 @@ END FUNCTION
 ' Run-specific values ({prompt}, {seed}, {style}, {outdir}, {outname}) come from
 ' the pending job / AI_LAST_* state, so a template can be expanded before the
 ' process is launched. Image-export macros ({limg}, {dimg}, {bimg}) write a PNG
-' into the job's output directory on demand and substitute its path.
+' into the job's output directory on demand and substitute its path; {mask} is the
+' selection, white on black.
 '
 ' NOTE vs. PLANS/IDEAS.md: the spec listed "Image width: {ih}" and
 ' "Image height: {iw}", which is transposed, and listed {lx} twice. Implemented
@@ -861,7 +870,8 @@ FUNCTION DRAW_InfoParser$ (tmpl AS STRING)
     END IF
 
     curLayer% = CURRENT_LAYER%
-    IF curLayer% < 1 OR curLayer% > LAYER_COUNT% THEN curLayer% = 1
+    IF AI_PAINT_SRC% > 0 THEN curLayer% = AI_PAINT_SRC% ' (Paint Out: the layer painted on, not the new one)
+    IF curLayer% < 1 OR curLayer% > MAX_LAYERS THEN curLayer% = 1
     outDirS$ = RTRIM$(AI_JOB.outDir)
 
     ' --- Run parameters ---
@@ -948,6 +958,12 @@ FUNCTION DRAW_InfoParser$ (tmpl AS STRING)
             dimgSrc& = LAYERS_flatten&
             AI_apply_macro s$, "dimg", AI_export_png$(dimgSrc&, outDirS$ + "/_document.png")
             SAFE_FREEIMAGE dimgSrc&
+        END IF
+        IF INSTR(s$, "{mask}") > 0 OR INSTR(s$, "{MASK}") > 0 THEN
+            DIM maskSrc AS LONG
+            maskSrc& = AI_selection_mask&
+            AI_apply_macro s$, "mask", AI_export_png$(maskSrc&, outDirS$ + "/_mask.png")
+            SAFE_FREEIMAGE maskSrc&
         END IF
         IF INSTR(s$, "{bimg}") > 0 OR INSTR(s$, "{BIMG}") > 0 THEN
             ' With no custom brush captured this used to expand to nothing,

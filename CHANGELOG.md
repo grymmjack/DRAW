@@ -4,6 +4,10 @@ What changed in each DRAW release, newest first. A walkthrough of a major releas
 screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html) ·
 [1.0.0](docs/VERSION-1.0.0.html). Downloads: [Releases](https://github.com/grymmjack/DRAW/releases).
 
+## Unreleased
+
+- **Paint out / paint in with AI** (AI menu, and SELECT; AI features on): select a leftover and AI > PAINT OUT SELECTION takes it away and paints what was behind it. PAINT IN SELECTION... asks what you want there instead ("a small pine tree"). The new pixels come in on their own layer above, so nothing you drew changes. Works with [pixelmon](https://github.com/grymmjack/pixelmon)'s FLUX.2 klein engine; another tool can do it with `PAINT_OUT=` / `PAINT_IN=` lines in `DRAW.ai.cfg` and the new `{mask}` macro.
+
 ## 3.0.0
 
 Text art: TEXTMODE layers for ANSI, ASCII and PETSCII in the Text tool, a TEXTMODE panel with block bins, ANSIMATION export / import with RECORD TAKE, and a converter that turns any picture into text art. Plus a NEW IMAGE dialog, Export Layers, and dialogs that fit the window. A walkthrough with screenshots, and everything new since 2.0.0: [docs/VERSION-3.0.0.html](docs/VERSION-3.0.0.html).

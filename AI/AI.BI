@@ -52,6 +52,7 @@ CONST AI_JOB_CANCELLED = 5
 ' Where the generated image lands
 CONST AI_TARGET_NEW_LAYER = 0         ' Create a new AI layer
 CONST AI_TARGET_REGEN     = 1         ' Replace the pixels of an existing AI layer
+CONST AI_TARGET_PATCH     = 2         ' Paint Out / Paint In: a canvas-sized patch on a plain new layer
 
 ' A configured external generator
 TYPE AI_TOOL_OBJ
@@ -60,6 +61,8 @@ TYPE AI_TOOL_OBJ
     exePath  AS STRING * 256 ' Executable (absolute, or on PATH)
     workDir  AS STRING * 256 ' Working directory ("" = DRAW's own)
     argsTmpl AS STRING * 512 ' Argument template, expanded by DRAW_InfoParser$
+    outTmpl  AS STRING * 512 ' PAINT_OUT: arguments for AI > Paint Out Selection ("" = the tool can't)
+    inTmpl   AS STRING * 512 ' PAINT_IN: arguments for AI > Paint In Selection ("" = the tool can't)
 END TYPE
 
 ' Per-AI-layer generation metadata. Embedded in the .draw file so a layer can
@@ -177,6 +180,12 @@ DIM SHARED AI_LAST_SEED&
 DIM SHARED AI_USE_SEED%
 DIM SHARED AI_MACRO_FOR_SH% ' TRUE while AI_JOB_start expands ARGS for sh -c (Linux / macOS): values escaped for the shell
 DIM SHARED AI_LAST_TOOL%
+' Paint Out / Paint In (AI/AI-PAINT.BM). While a job starts, AI_PAINT_ARGS$ stands in
+' for the tool's own ARGS, and AI_PAINT_SRC% is the layer {limg} exports: the new layer
+' for the patch is the current one by then.
+DIM SHARED AI_PAINT_ARGS$
+DIM SHARED AI_PAINT_SRC%
+DIM SHARED AI_PAINT_WORDS$ ' what was painted in last, offered again
 DIM SHARED AI_LAST_STYLE_IDX%
 ' Remembered-by-name choices read from [LAST]; resolved to indices after load
 DIM SHARED AI_LAST_TOOL_NAME$
