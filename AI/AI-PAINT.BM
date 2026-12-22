@@ -1,0 +1,219 @@
+''
+' DRAW - AI/AI-PAINT.BM
+' =============================================================================
+' AI > Paint Out Selection / Paint In Selection: a generator repaints just the
+' selected pixels.
+'
+' Paint Out takes away what is selected on the current layer and paints what was
+' behind it, going by that layer - or, where the layer is see-through there (a
+' cut-out has nothing behind it), by the whole visible picture. Paint In asks for
+' words and paints that into the selection, always by the visible picture.
+'
+' Both hand the tool a picture and a mask ({limg} or {dimg}, and {mask}) through
+' the job runner in AI-JOB.BM, and get back a see-through picture the size of the
+' canvas with only the new pixels on it. It goes on a new layer above the current
+' one, so nothing you drew is overwritten.
+'
+' Which tools can do it: the ones with PAINT_OUT= / PAINT_IN= arguments in
+' DRAW.ai.cfg. pixelmon needs none (AI_PAINT_template$ knows its arguments).
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' The selection as a picture the size of the canvas: white where selected, black
+' elsewhere, grey where a soft selection is partly on.
+' @return LONG - A NEW image the caller frees
+'
+FUNCTION AI_selection_mask& ()
+    DIM m AS LONG, oldDest AS LONG
+    m& = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
+    AI_selection_mask& = m&
+    IF m& >= -1 THEN EXIT FUNCTION
+    oldDest& = _DEST
+    _DEST m&
+    CLS , _RGB32(0, 0, 0)
+    IF MARQUEE.WAND_HAS_SELECTION AND MARQUEE.SELECTION_MASK < -1 THEN
+        _PUTIMAGE (0, 0), MARQUEE.SELECTION_MASK, m& ' (white, its alpha = how much is selected)
+    ELSEIF SELECTION_has_active% THEN
+        LINE (MARQUEE.BOX.x, MARQUEE.BOX.y)-(MARQUEE.BOX.x + MARQUEE.BOX.w - 1, MARQUEE.BOX.y + MARQUEE.BOX.h - 1), _RGB32(255, 255, 255), BF
+    END IF
+    _DEST oldDest&
+END FUNCTION
+
+
+''
+' A tool's arguments for painting out / in: its own PAINT_OUT= / PAINT_IN=, else
+' the ones pixelmon takes when that is what it runs.
+' @param toolIdx INTEGER - 1-based tool index
+' @param paintIn INTEGER - TRUE for Paint In
+' @return STRING - Argument template, "" when the tool cannot do it
+'
+FUNCTION AI_PAINT_template$ (toolIdx AS INTEGER, paintIn AS INTEGER)
+    DIM t AS STRING, q AS STRING, exeName AS STRING
+    IF toolIdx% < 1 OR toolIdx% > AI_TOOL_COUNT% THEN EXIT FUNCTION
+    t$ = _TRIM$(_IIF(paintIn%, AI_TOOLS(toolIdx%).inTmpl, AI_TOOLS(toolIdx%).outTmpl))
+    IF LEN(t$) = 0 THEN
+        exeName$ = LCASE$(RTRIM$(AI_TOOLS(toolIdx%).exePath))
+        exeName$ = MID$(exeName$, _INSTRREV(AI_replace$(exeName$, "\", "/"), "/") + 1)
+        IF LEFT$(exeName$, 8) = "pixelmon" THEN
+            q$ = CHR$(34)
+            IF paintIn% THEN
+                t$ = q$ + "{prompt}" + q$ + " --paint-in " + q$ + "{dimg}" + q$
+            ELSE
+                t$ = "--paint-out " + q$ + "{limg}" + q$
+            END IF
+            t$ = t$ + " --mask " + q$ + "{mask}" + q$ + " --patch-only --seed {seed} --output-to " + q$ + "{outdir}" + q$ + " --name {outname} --no-open"
+        END IF
+    END IF
+    AI_PAINT_template$ = t$
+END FUNCTION
+
+
+''
+' The tool to paint with: the one used last if it can, else the first that can.
+' @return INTEGER - 1-based tool index, 0 when none can
+'
+FUNCTION AI_PAINT_tool% (paintIn AS INTEGER)
+    DIM i AS INTEGER
+    IF LEN(AI_PAINT_template$(AI_LAST_TOOL%, paintIn%)) THEN AI_PAINT_tool% = AI_LAST_TOOL%: EXIT FUNCTION
+    FOR i% = 1 TO AI_TOOL_COUNT%
+        IF LEN(AI_PAINT_template$(i%, paintIn%)) THEN AI_PAINT_tool% = i%: EXIT FUNCTION
+    NEXT i%
+END FUNCTION
+
+
+''
+' AI > Paint Out Selection / Paint In Selection...
+' @param paintIn INTEGER - TRUE to ask for words and paint them in, FALSE to take
+'                          away what is selected
+'
+SUB AI_cmd_paint (paintIn AS INTEGER)
+    DIM title AS STRING, msg AS STRING, words AS STRING
+    DIM res AS INTEGER, toolIdx AS INTEGER, srcLayer AS INTEGER, lyr AS INTEGER, okStart AS INTEGER
+    title$ = _IIF(paintIn%, "AI - Paint In", "AI - Paint Out")
+    srcLayer% = CURRENT_LAYER%
+
+    IF AI_JOB_is_running% THEN
+        msg$ = "A generation is already running." + CHR$(10) + "Wait for it to finish, or AI > Cancel Generation."
+    ELSEIF NOT SELECTION_has_active% THEN
+        msg$ = _IIF(paintIn%, "Select where to paint first.", "Select what to take away first.") + CHR$(10) + "Any selection tool will do: a loose lasso works well."
+    ELSEIF srcLayer% < 1 _ORELSE srcLayer% > MAX_LAYERS THEN
+        EXIT SUB
+    ELSEIF paintIn% = 0 _ANDALSO (LAYERS(srcLayer%).layerType% = LAYER_TYPE_GROUP _ORELSE LAYERS(srcLayer%).imgHandle& >= -1) THEN
+        msg$ = "Pick the layer to paint on, not a group."
+    END IF
+    IF LEN(msg$) THEN
+        res% = DRAW_message_box%(title$, msg$, MB_BTN_OK, MB_ICON_INFO)
+        EXIT SUB
+    END IF
+
+    IF NOT AI_require_tool% THEN EXIT SUB
+    toolIdx% = AI_PAINT_tool%(paintIn%)
+    IF toolIdx% = 0 THEN
+        res% = DRAW_message_box%(title$, "None of your AI tools can paint in a selection." + CHR$(10) + _
+            "pixelmon can. For another tool, add a " + _IIF(paintIn%, "PAINT_IN=", "PAINT_OUT=") + " line to it in" + CHR$(10) + _
+            AI_config_path$, MB_BTN_OK, MB_ICON_INFO)
+        EXIT SUB
+    END IF
+
+    IF paintIn% THEN
+        words$ = _TRIM$(DRAW_input_box$(title$, "What should be painted in the selection?", AI_PAINT_WORDS$, "a small pine tree"))
+        IF LEN(words$) = 0 THEN EXIT SUB
+        AI_PAINT_WORDS$ = words$
+    END IF
+
+    DIM seeThrough AS INTEGER
+    IF paintIn% = 0 THEN seeThrough% = AI_PAINT_see_through%(srcLayer%)
+
+    lyr% = LAYERS_new%
+    IF lyr% = 0 THEN
+        res% = DRAW_message_box%(title$, "Could not add a layer: the layer list is full.", MB_BTN_OK, MB_ICON_ERROR)
+        EXIT SUB
+    END IF
+    LAYERS(lyr%).label = LEFT$(_IIF(paintIn%, words$, "Paint Out"), 24)
+
+    ' The generate dialog's remembered prompt and seed stay what they were
+    DIM keepPrompt AS STRING, keepSeed AS LONG
+    keepPrompt$ = AI_LAST_PROMPT$: keepSeed& = AI_LAST_SEED&
+    AI_LAST_PROMPT$ = words$
+    AI_LAST_SEED&   = INT(RND * 2000000000) + 1
+    AI_PAINT_ARGS$  = AI_PAINT_template$(toolIdx%, paintIn%)
+    IF seeThrough% THEN AI_PAINT_ARGS$ = AI_replace$(AI_PAINT_ARGS$, "{limg}", "{dimg}")
+    AI_PAINT_SRC%   = srcLayer%
+    okStart% = AI_JOB_start%(toolIdx%, lyr%, AI_TARGET_PATCH, SCRN.canvasW&, SCRN.canvasH&, 0, 0)
+    AI_PAINT_SRC%   = 0
+    AI_LAST_PROMPT$ = keepPrompt$: AI_LAST_SEED& = keepSeed&
+
+    IF okStart% = 0 THEN
+        LAYERS_delete lyr%
+        res% = DRAW_message_box%(title$, "Could not launch the generator." + CHR$(10) + _
+            "Check EXE/DIR in " + AI_config_path$, MB_BTN_OK, MB_ICON_ERROR)
+        EXIT SUB
+    END IF
+
+    SOUND_play SND_TOOL_SELECT
+    GUI_NEEDS_REDRAW% = TRUE
+    INVALIDATE_scene
+END SUB
+
+
+''
+' A paint job failed or was cancelled: take its layer away again if it is still
+' empty (something may have been drawn on it meanwhile - then it stays).
+'
+SUB AI_PAINT_drop_layer ()
+    DIM lyr AS INTEGER
+    IF AI_JOB.target <> AI_TARGET_PATCH THEN EXIT SUB
+    lyr% = HISTORY_find_layer_slot_by_id%(AI_JOB.layerId&)
+    IF lyr% < 1 OR lyr% > MAX_LAYERS THEN EXIT SUB
+    IF AI_PAINT_is_empty%(LAYERS(lyr%).imgHandle&) THEN LAYERS_delete lyr%
+END SUB
+
+
+''
+' Every pixel of an image is see-through.
+' @return INTEGER - TRUE when there is nothing on it
+'
+FUNCTION AI_PAINT_is_empty% (img AS LONG)
+    DIM m AS _MEM, o AS _OFFSET, last AS _OFFSET
+    IF img& >= -1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(img&)
+    o = m.OFFSET: last = m.OFFSET + m.SIZE
+    AI_PAINT_is_empty% = TRUE
+    DO WHILE o < last
+        IF _MEMGET(m, o + 3, _UNSIGNED _BYTE) THEN AI_PAINT_is_empty% = FALSE: EXIT DO
+        o = o + 4
+    LOOP
+    _MEMFREE m
+END FUNCTION
+
+
+''
+' Some of the selection's box is see-through on a layer.
+' @param srcLayer INTEGER - Layer slot
+' @return INTEGER - TRUE when a pixel there is not solid
+'
+FUNCTION AI_PAINT_see_through% (srcLayer AS INTEGER)
+    DIM x AS LONG, y AS LONG, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, oldSrc AS LONG, found AS INTEGER
+    IF MARQUEE.WAND_HAS_SELECTION AND MARQUEE.SELECTION_MASK < -1 THEN
+        x1& = MARQUEE.WAND_MIN_X: y1& = MARQUEE.WAND_MIN_Y: x2& = MARQUEE.WAND_MAX_X: y2& = MARQUEE.WAND_MAX_Y
+    ELSE
+        x1& = MARQUEE.BOX.x: y1& = MARQUEE.BOX.y: x2& = x1& + MARQUEE.BOX.w - 1: y2& = y1& + MARQUEE.BOX.h - 1
+    END IF
+    IF x1& < 0 THEN x1& = 0
+    IF y1& < 0 THEN y1& = 0
+    IF x2& >= SCRN.canvasW& THEN x2& = SCRN.canvasW& - 1
+    IF y2& >= SCRN.canvasH& THEN y2& = SCRN.canvasH& - 1
+    oldSrc& = _SOURCE
+    _SOURCE LAYERS(srcLayer%).imgHandle&
+    FOR y& = y1& TO y2&
+        FOR x& = x1& TO x2&
+            IF _ALPHA32(POINT(x& + LAYERS(srcLayer%).apronW%, y& + LAYERS(srcLayer%).apronH%)) < 255 THEN found% = TRUE: EXIT FOR
+        NEXT x&
+        IF found% THEN EXIT FOR
+    NEXT y&
+    _SOURCE oldSrc&
+    AI_PAINT_see_through% = found%
+END FUNCTION

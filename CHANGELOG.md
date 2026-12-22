@@ -18,6 +18,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - Fixed: a preset whose keys were not in A-Z order (hand-edited, or written by hand) never showed as the current one on the LAYER PROPERTIES, CODE EFFECT and Pen Control preset bars.
 - Fixed: command-line exports faded the splash screen in and out; they skip it now, as meant.
 - Fixed: `--export` of a file DRAW cannot read never finished - it waited on a Load Error dialog nobody could see. It stops at once now, saying why, exit code 1.
+- **Paint out / paint in with AI** (AI menu, and SELECT; AI features on): select a leftover and AI > PAINT OUT SELECTION takes it away and paints what was behind it. PAINT IN SELECTION... asks what you want there instead ("a small pine tree"). The new pixels come in on their own layer above, so nothing you drew changes. Works with [pixelmon](https://github.com/grymmjack/pixelmon)'s FLUX.2 klein engine; another tool can do it with `PAINT_OUT=` / `PAINT_IN=` lines in `DRAW.ai.cfg` and the new `{mask}` macro.
 
 ## 3.0.0
 

@@ -65,6 +65,52 @@ fill.
 
 ---
 
+## Painting out and painting in
+
+A generator sometimes leaves things behind that don't belong: a stray head in the
+sky, half a wheel. You can have AI take them away.
+
+1. Pick the layer the leftover is on.
+2. Select it with any selection tool. A loose lasso works well; include its
+   shadow and outline.
+3. **AI → Paint Out Selection** (also at the end of the **SELECT** menu).
+
+What was behind it is painted in, going by the layer around the selection (by
+everything you can see, where the layer is see-through there), and
+arrives on a **new layer** just above. Your own layer is not touched: hide or
+delete the new one to compare, erase parts of it, or merge it down when you like
+it. Pixels outside the selection stay as they are.
+
+**AI → Paint In Selection...** asks for words first (*a small pine tree covered in
+snow*) and paints that into the selection instead, going by everything you can
+see, not just the current layer. A tip that ends up a little taller than your
+selection is kept.
+
+A cut-out with nothing at all behind it is a job for the eraser: there is nothing
+to paint in.
+
+Like a generation, it runs in the background and `Ctrl+Alt+K` stops it. If it
+fails or you stop it, the empty layer goes away again. Not happy with the result?
+Undo and run it again: every run has a new seed.
+
+[pixelmon](https://github.com/grymmjack/pixelmon) can do both, with its FLUX.2
+klein engine, and needs no setting up beyond its entry in **AI → Tools...**. For
+another tool, add its arguments to `DRAW.ai.cfg`:
+
+```ini
+[TOOL]
+NAME=my tool
+EXE=/path/to/tool
+ARGS="{prompt}" --size {sw}x{sh} --output-to {outdir}
+PAINT_OUT=--picture "{limg}" --mask "{mask}" --output-to "{outdir}"
+PAINT_IN="{prompt}" --picture "{dimg}" --mask "{mask}" --output-to "{outdir}"
+```
+
+It must leave a PNG the size of the canvas in `{outdir}`, see-through except for
+the new pixels.
+
+---
+
 ## Batch generation
 
 Set **Count** above 1 (up to 20) to generate several variations at once. They
@@ -132,7 +178,7 @@ receive.
 | Brush / grid | `{bw}` `{bh}` `{gw}` `{gh}` |
 | Colour | `{pal}` `{numpal}` `{fg}` `{bg}` `{pmode}` |
 | Context | `{tool}` `{px}` `{py}` `{font}` `{fsize}` `{fontfile}` |
-| Steering | `{limg}` `{dimg}` `{bimg}` |
+| Steering | `{limg}` `{dimg}` `{bimg}` `{mask}` |
 
 Three rules apply to every macro:
 
@@ -149,7 +195,8 @@ it finds there, so tools that name their own output files work unchanged.
 
 `{limg}`, `{dimg}` and `{bimg}` export the **current layer**, the **flattened
 document** and the **custom brush** as PNGs, for generators that accept a
-reference image. `{dimg}` is the artwork only — never DRAW's interface.
+reference image. `{dimg}` is the artwork only — never DRAW's interface. `{mask}` is
+the selection, white on black, as big as the canvas.
 
 ---
 
