@@ -700,6 +700,13 @@ TYPE DRAW_CONFIG
     LAYER_PROPS_PANEL_SCALE         AS SINGLE         ' its own Scale (0 = the UI Scale)
     DRAW_STRING_PANEL               AS INTEGER        ' TRUE = View > DRAW String: the panel shows with a DRAW string layer (GUI/DRAW-STR-PANEL)
     DRAW_STRING_PANEL_SCALE         AS SINGLE         ' its own Scale (0 = the UI Scale)
+    CODE_VIEW_PANEL                 AS INTEGER        ' TRUE = View > QB64 Source Code: CODE MODE's panel (GUI/CODE-VIEW)
+    CODE_VIEW_PANEL_SCALE           AS SINGLE         ' its own Scale (0 = the UI Scale)
+    CODE_VIEW_EXACT                 AS INTEGER        ' TRUE = its statements are the pixels each step changed (EXACT), not QB64's shapes
+    CODE_VIEW_FONT                  AS INTEGER        ' its font: 8 / 14 / 16 = QB64's built-in 8x8 / 8x14 / 8x16, 0 = CODE_VIEW_FONT_FILE
+    CODE_VIEW_FONT_FILE             AS STRING         ' a TTF / OTF font file (CODE_VIEW_FONT = 0), loaded monospaced
+    CODE_VIEW_FONT_SIZE             AS INTEGER        ' that file's size (its units, 6-64)
+    CODE_VIEW_FONT_MONO             AS INTEGER        ' that file loaded MONOSPACE (every character one width); FALSE = its own spacing
     DRAW_STRING_STEP_SPEED          AS INTEGER        ' the panel's step-through PLAY: steps a second (1-60)
     LAYER_PROPS_RANDOM              AS INTEGER        ' its bar's RANDOM AMOUNT, 0-100 % (GUI/LAYER-PROPS)
     TEXTMODE_PANEL_OPEN             AS STRING         ' its open sections: GRID,COLORS,KEYS,BLOCK,TAKE,FILE (comma joined; NONE = all closed)

@@ -43,6 +43,7 @@ DIM SHARED DSTR_VVAL(1 TO DSTR_VAR_MAX) AS STRING ' its value (DSTR_set_var)
 ' What went wrong (DSTR_parse% / DSTR_compile% FALSE)
 DIM SHARED DSTR_ERR AS STRING
 DIM SHARED DSTR_ERR_AT AS LONG ' its place in the source (1-based; 0 = none)
+DIM SHARED DSTR_FIX AS LONG ' a VARPTR$ with no = before it (DSTR_parse%): its place, 0 = none - DSTR_vp_fix$ writes the = (Rick 2026-12-22: P=VARPTR$(F),VARPTR$(B))
 
 ' DSTR_compile%: the string for DRAW and its slots' values
 DIM SHARED DSTR_OUT AS STRING

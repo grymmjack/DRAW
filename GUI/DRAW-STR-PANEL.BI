@@ -70,6 +70,7 @@ TYPE DSP_OBJ
     lastEdit AS DOUBLE  ' TIMER of the last edit
     err      AS STRING  ' the checker's message for the string ("" = it draws)
     errAt    AS LONG    ' ... where (1-based, 0 = no place)
+    fix      AS LONG    ' a VARPTR$ missing its = (DSTR_FIX): F8 / a click on the help line writes it (DSP_fix)
     gotPress AS INTEGER ' the mouse pipeline gave it this frame's left press (DSP_click%)
     held     AS INTEGER ' a press in the editor is selecting
     phase    AS INTEGER ' the caret's blink phase drawn

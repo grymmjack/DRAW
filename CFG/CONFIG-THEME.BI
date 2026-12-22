@@ -487,6 +487,18 @@ TYPE DRAW_THEME
     STRED_select                              AS _UNSIGNED LONG ' String editor (DRAW STRING panel): Selected text, behind it
     STRED_label_bg                            AS _UNSIGNED LONG ' String editor (DRAW STRING panel): LABELS on the canvas: the box
     STRED_label_fg                            AS _UNSIGNED LONG ' String editor (DRAW STRING panel): LABELS on the canvas: the text
+    CODEV_bg                                  AS _UNSIGNED LONG ' QB64 source panel (CODE MODE): The source list's background
+    CODEV_fg                                  AS _UNSIGNED LONG ' QB64 source panel (CODE MODE): Plain text: commas, brackets
+    CODEV_keyword                             AS _UNSIGNED LONG ' QB64 source panel (CODE MODE): A statement: LINE CIRCLE PAINT PSET CLS
+    CODEV_func                                AS _UNSIGNED LONG ' QB64 source panel (CODE MODE): A colour function: _RGB32 _RGBA32
+    CODEV_number                              AS _UNSIGNED LONG ' QB64 source panel (CODE MODE): A number
+    CODEV_comment                             AS _UNSIGNED LONG ' QB64 source panel (CODE MODE): A ' comment and the ' LAYER: rows
+    CODEV_new_bg                              AS _UNSIGNED LONG ' QB64 source panel (CODE MODE): The newest step's rows: behind them
+    CODEV_new_fg                              AS _UNSIGNED LONG ' QB64 source panel (CODE MODE): The newest step's rows: their text
+    CODEV_hover_bg                            AS _UNSIGNED LONG ' QB64 source panel (CODE MODE): The row under the pointer: behind it
+    CODEV_redo_fg                             AS _UNSIGNED LONG ' QB64 source panel (CODE MODE): A step redo would bring back (undone)
+    CODEV_dim_fg                              AS _UNSIGNED LONG ' QB64 source panel (CODE MODE): Another layer's rows
+    CODEV_outline                             AS _UNSIGNED LONG ' QB64 source panel (CODE MODE): The box round a hovered row's step on the canvas
     PANEL_list_fg                         AS _UNSIGNED LONG ' Row text (a theme without it: CP_TEXT)
     PANEL_list_hover_bg                   AS _UNSIGNED LONG ' Row under the pointer (a theme without it: CP_BUTTON_SEC_HOVER)
     PANEL_list_sel_bg                     AS _UNSIGNED LONG ' Selected row (a theme without it: CP_BUTTON_BG)

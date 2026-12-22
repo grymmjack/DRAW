@@ -15,6 +15,10 @@ OPTION _EXPLICITARRAY
 ' Set when a dialog absorbs a window-close request; DRAW.BAS acts on it once
 ' the modal loop has unwound.
 DIM SHARED DIALOG_EXIT_PENDING%
+' A dialog opened from inside a dialog has closed (MOUSE_cleanup_after_dialog): the one
+' polled next treats a still-held button as up until it is released (inputArmed) - the
+' file browser's double-click otherwise landed on Settings' tab list behind it.
+DIM SHARED DIALOG_DISARM%
 ' A window resize / maximize while a DIALOG_ modal is up (DIALOG_poll_mouse):
 ' the target size and the time of its last _RESIZE, snapped once it settles
 DIM SHARED DLG_RS_PENDING%, DLG_RS_W&, DLG_RS_H&, DLG_RS_T#

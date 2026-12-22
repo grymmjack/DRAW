@@ -1,0 +1,1771 @@
+''
+' DRAW - GUI/CODE-VIEW.BM - CODE MODE: the QB64 SOURCE CODE panel (GUI/CODE-VIEW.BI).
+' =============================================================================
+$INCLUDEONCE
+
+''
+' Should it show: View > QB64 SOURCE CODE on, the chrome not hidden by F11.
+FUNCTION CODEV_wanted% ()
+    IF SCRN.textBarHiddenByToggleAll% THEN EXIT FUNCTION ' (F11 holds the panels off)
+    CODEV_wanted% = (CFG.CODE_VIEW_PANEL% <> 0)
+END FUNCTION
+
+
+' =============================================================================
+' A record as QB64 statements
+' =============================================================================
+
+''
+' v as QB64 source: whole numbers bare, fractions with a 0 before the point ("0.5").
+FUNCTION CODEV_num$ (v AS SINGLE)
+    DIM s AS STRING
+    IF v = INT(v) THEN CODEV_num$ = _TRIM$(STR$(CLNG(v))): EXIT FUNCTION
+    s = _TRIM$(STR$(v))
+    IF LEFT$(s, 1) = "." THEN s = "0" + s
+    IF LEFT$(s, 2) = "-." THEN s = "-0" + MID$(s, 2)
+    CODEV_num$ = s
+END FUNCTION
+
+''
+' "(x, y)"
+FUNCTION CODEV_xy$ (x AS SINGLE, y AS SINGLE)
+    CODEV_xy$ = "(" + CODEV_num$(x) + ", " + CODEV_num$(y) + ")"
+END FUNCTION
+
+''
+' A layer's name by its history id ("" when it is gone).
+FUNCTION CODEV_layer_name$ (id AS LONG)
+    DIM s AS INTEGER
+    s = HISTORY_find_layer_slot_by_id%(id)
+    IF s < 1 _ORELSE s > MAX_LAYERS THEN EXIT FUNCTION
+    CODEV_layer_name$ = _TRIM$(LAYERS(s).label)
+END FUNCTION
+
+''
+' A history picture's offset from canvas coordinates: (ox, oy) = the apron a promoted
+' layer's buffer has around the canvas. FALSE when it is no picture of the canvas.
+FUNCTION CODEV_img_off% (img AS LONG, ox AS LONG, oy AS LONG)
+    DIM w AS LONG, h AS LONG
+    ox = 0: oy = 0
+    IF img >= -1 THEN EXIT FUNCTION
+    w = _WIDTH(img): h = _HEIGHT(img)
+    IF w < SCRN.canvasW& _ORELSE h < SCRN.canvasH& THEN EXIT FUNCTION
+    IF ((w - SCRN.canvasW&) MOD 2) <> 0 _ORELSE ((h - SCRN.canvasH&) MOD 2) <> 0 THEN EXIT FUNCTION
+    ox = (w - SCRN.canvasW&) \ 2: oy = (h - SCRN.canvasH&) \ 2
+    CODEV_img_off% = TRUE
+END FUNCTION
+
+''
+' A polygon / Bezier record's points into px() / py() (0-based); the count.
+FUNCTION CODEV_points% (i AS INTEGER, px() AS INTEGER, py() AS INTEGER)
+    DIM n AS INTEGER, k AS INTEGER, src AS STRING, pr AS STRING, sp AS INTEGER, cm AS INTEGER
+    n = HISTORY_RECORDS(i).payloadOffset
+    IF n < 1 THEN EXIT FUNCTION
+    REDIM px(0 TO n - 1) AS INTEGER, py(0 TO n - 1) AS INTEGER
+    src = HISTORY_PAYLOADS(i)
+    FOR k = 0 TO n - 1
+        sp = INSTR(src, CHR$(30))
+        IF sp > 0 THEN pr = LEFT$(src, sp - 1): src = MID$(src, sp + 1) ELSE pr = src: src = ""
+        cm = INSTR(pr, ",")
+        IF cm > 0 THEN px(k) = VAL(LEFT$(pr, cm - 1)): py(k) = VAL(MID$(pr, cm + 1))
+    NEXT k
+    CODEV_points% = n
+END FUNCTION
+
+''
+' Is (x, y) inside the polygon px() / py() (n points; even-odd)?
+FUNCTION CODEV_inside% (x AS SINGLE, y AS SINGLE, px() AS INTEGER, py() AS INTEGER, n AS INTEGER)
+    DIM k AS INTEGER, j AS INTEGER, c AS INTEGER, xc AS SINGLE
+    j = n - 1
+    FOR k = 0 TO n - 1
+        IF (py(k) > y) <> (py(j) > y) THEN
+            xc = px(k) + (px(j) - px(k)) * (y - py(k)) / (py(j) - py(k))
+            IF x < xc THEN c = NOT c
+        END IF
+        j = k
+    NEXT k
+    CODEV_inside% = c
+END FUNCTION
+
+''
+' A polygon (closed: last to first too) / Bezier path as LINE segments; filled: a PAINT
+' inside it (at its points' middle, when that is inside).
+FUNCTION CODEV_poly$ (i AS INTEGER, closed AS INTEGER)
+    DIM px(0) AS INTEGER, py(0) AS INTEGER, n AS INTEGER, k AS INTEGER, s AS STRING, c AS STRING
+    DIM sx AS SINGLE, sy AS SINGLE, lf AS STRING
+    lf = CHR$(10)
+    n = CODEV_points%(i, px(), py())
+    c = FILE_BAS_color_expr$(HISTORY_RECORDS(i).colorFG)
+    IF n < 1 THEN CODEV_poly$ = "' " + UCASE$(HISTP_kind_name$(HISTORY_RECORDS(i).kind)) + " (NO POINTS)": EXIT FUNCTION
+    IF n = 1 THEN CODEV_poly$ = "PSET " + CODEV_xy$(px(0), py(0)) + ", " + c: EXIT FUNCTION
+    FOR k = 0 TO n - 2
+        IF LEN(s) THEN s = s + lf
+        s = s + "LINE " + CODEV_xy$(px(k), py(k)) + "-" + CODEV_xy$(px(k + 1), py(k + 1)) + ", " + c
+    NEXT k
+    IF closed _ANDALSO n >= 3 THEN s = s + lf + "LINE " + CODEV_xy$(px(n - 1), py(n - 1)) + "-" + CODEV_xy$(px(0), py(0)) + ", " + c
+    IF (HISTORY_RECORDS(i).flags AND HISTORY_FLAG_FILLED) <> 0 _ANDALSO n >= 3 THEN
+        FOR k = 0 TO n - 1: sx = sx + px(k): sy = sy + py(k): NEXT k
+        sx = INT(sx / n): sy = INT(sy / n)
+        IF CODEV_inside%(sx + 0.5, sy + 0.5, px(), py(), n) THEN
+            s = s + lf + "PAINT " + CODEV_xy$(sx, sy) + ", " + c + ", " + c
+        ELSE
+            s = s + lf + "' (FILLED: ITS MIDDLE IS OUTSIDE IT - NO PAINT POINT)"
+        END IF
+    END IF
+    CODEV_poly$ = s
+END FUNCTION
+
+''
+' A fill: PAINT from its seed up to the colour around it (the first other colour to
+' the right / left / below / above the seed in the picture before it), CLS for the
+' whole layer.
+FUNCTION CODEV_fill$ (i AS INTEGER)
+    DIM c AS STRING, x AS LONG, y AS LONG, img AS LONG, ox AS LONG, oy AS LONG, m AS _MEM
+    DIM w AS LONG, h AS LONG, tgt AS _UNSIGNED LONG, px AS _UNSIGNED LONG, bd AS _UNSIGNED LONG
+    DIM d AS INTEGER, dx AS LONG, dy AS LONG, cx AS LONG, cy AS LONG, found AS INTEGER, s AS STRING
+    c = FILE_BAS_color_expr$(HISTORY_RECORDS(i).colorFG)
+    x = HISTORY_RECORDS(i).x1: y = HISTORY_RECORDS(i).y1
+    IF x = -32768 _ANDALSO y = -32768 THEN CODEV_fill$ = "CLS , " + c + " ' (THE WHOLE LAYER)": EXIT FUNCTION
+    s = "PAINT " + CODEV_xy$(x, y) + ", " + c
+    img = HISTORY_RECORDS(i).img
+    IF CODEV_img_off%(img, ox, oy) THEN
+        w = _WIDTH(img): h = _HEIGHT(img)
+        IF x + ox >= 0 _ANDALSO y + oy >= 0 _ANDALSO x + ox < w _ANDALSO y + oy < h THEN
+            m = _MEMIMAGE(img)
+            _MEMGET m, m.OFFSET + ((y + oy) * w + (x + ox)) * 4, tgt
+            FOR d = 0 TO 3
+                SELECT CASE d
+                    CASE 0: dx = 1: dy = 0
+                    CASE 1: dx = -1: dy = 0
+                    CASE 2: dx = 0: dy = 1
+                    CASE 3: dx = 0: dy = -1
+                END SELECT
+                cx = x + ox + dx: cy = y + oy + dy
+                DO WHILE cx >= 0 _ANDALSO cy >= 0 _ANDALSO cx < w _ANDALSO cy < h
+                    _MEMGET m, m.OFFSET + (cy * w + cx) * 4, px
+                    IF px <> tgt THEN bd = px: found = TRUE: EXIT DO
+                    cx = cx + dx: cy = cy + dy
+                LOOP
+                IF found THEN EXIT FOR
+            NEXT d
+            _MEMFREE m
+        END IF
+    END IF
+    IF found _ANDALSO bd <> HISTORY_RECORDS(i).colorFG THEN s = s + ", " + FILE_BAS_color_expr$(bd)
+    CODEV_fill$ = s
+END FUNCTION
+
+''
+' A brush step: a 1 px opaque stroke whose points were kept (CODEV_stroke_take) as its LINE
+' segments; anything else (thick, custom, symmetry, in a selection, translucent, the eraser,
+' a stroke with too many statements) the pixels it changed (CODEV_brush_diff$).
+FUNCTION CODEV_brush$ (i AS INTEGER)
+    DIM r AS HISTORY_RECORD, st AS STRING
+    r = HISTORY_RECORDS(i)
+    IF LEFT$(HISTORY_PAYLOADS(i), 4) = "TXT1" THEN ' (the Text tool's stamp: payloadOffset is its font mode)
+        st = CODEV_txt1$(i)
+        IF LEN(st) THEN CODEV_brush$ = st: EXIT FUNCTION
+        CODEV_brush$ = CODEV_brush_diff$(i, CODEV_PIX_MAX): EXIT FUNCTION
+    END IF
+    IF LEFT$(HISTORY_PAYLOADS(i), 4) = "SHP1" THEN ' (a smart shape: its outlines + fills)
+        st = CODEV_shape$(i)
+        IF LEN(st) THEN CODEV_brush$ = st: EXIT FUNCTION
+        CODEV_brush$ = CODEV_brush_diff$(i, CODEV_PIX_MAX): EXIT FUNCTION
+    END IF
+    IF r.payloadOffset > 0 _ANDALSO (r.flags AND (HISTORY_FLAG_CUSTOM_BRUSH OR HISTORY_FLAG_THICK_BRUSH OR HISTORY_FLAG_SYMMETRY OR HISTORY_FLAG_CLIPPED)) = 0 _ANDALSO _ALPHA32(r.colorFG) = 255 THEN
+        st = CODEV_stroke$(i) ' (a 1 px opaque stroke with its points: LINE segments)
+        IF LEN(st) THEN CODEV_brush$ = st: EXIT FUNCTION
+    END IF
+    CODEV_brush$ = CODEV_brush_diff$(i, CODEV_PIX_MAX)
+END FUNCTION
+
+''
+' Text as statements: _PRINTMODE _KEEPBACKGROUND, then for each line a COLOR when it changes and
+' _PRINTSTRING (x, y(k)), "line" (a " in it as CHR$(34)); empty lines none.
+FUNCTION CODEV_print_rows$ (x AS INTEGER, ln() AS STRING, ly() AS INTEGER, lc() AS _UNSIGNED LONG, n AS INTEGER)
+    DIM k AS INTEGER, s AS STRING, t AS STRING, q AS STRING, cur AS STRING, c AS STRING
+    q = CHR$(34)
+    s = "_PRINTMODE _KEEPBACKGROUND"
+    FOR k = 0 TO n - 1
+        IF LEN(ln(k)) = 0 THEN _CONTINUE
+        c = FILE_BAS_color_expr$(lc(k))
+        IF c <> cur THEN s = s + CHR$(10) + "COLOR " + c: cur = c
+        t = ln(k)
+        DO WHILE INSTR(t, q)
+            t = LEFT$(t, INSTR(t, q) - 1) + q + " + CHR$(34) + " + q + MID$(t, INSTR(t, q) + 1)
+        LOOP
+        s = s + CHR$(10) + "_PRINTSTRING " + CODEV_xy$(x, ly(k)) + ", " + q + t + q
+    NEXT k
+    IF LEN(cur) = 0 THEN EXIT FUNCTION ' (no text)
+    CODEV_print_rows$ = s
+END FUNCTION
+
+''
+' The Text tool's stamp (a BRUSH record with a TXT1 payload: its lines, x1 / y1 where, w lines,
+' h the line height - TEXT_apply).
+FUNCTION CODEV_txt1$ (i AS INTEGER)
+    DIM r AS HISTORY_RECORD, k AS INTEGER, n AS INTEGER, src AS STRING, sp AS LONG
+    r = HISTORY_RECORDS(i)
+    n = r.w
+    IF n < 1 _ORELSE r.h < 1 THEN EXIT FUNCTION ' (an old record: no place kept)
+    DIM ln(0 TO n - 1) AS STRING, ly(0 TO n - 1) AS INTEGER, lc(0 TO n - 1) AS _UNSIGNED LONG
+    src = HISTORY_PAYLOADS(i)
+    FOR k = 1 TO 4 ' (TXT1, font mode, font path, size)
+        sp = INSTR(src, CHR$(30)): IF sp = 0 THEN EXIT FUNCTION
+        src = MID$(src, sp + 1)
+    NEXT k
+    FOR k = 0 TO n - 1
+        sp = INSTR(src, CHR$(30))
+        IF sp > 0 THEN ln(k) = LEFT$(src, sp - 1): src = MID$(src, sp + 1) ELSE ln(k) = src: src = ""
+        ly(k) = r.y1 + k * r.h: lc(k) = r.colorFG
+    NEXT k
+    CODEV_txt1$ = CODEV_print_rows$(r.x1, ln(), ly(), lc(), n)
+END FUNCTION
+
+''
+' A text layer serialized (TEXT_LAYER_serialize$: a 20-byte header - chars, lines, x, y, font,
+' size, leading ... -, 38 bytes a character - the character, then its colour -, 4 bytes a line -
+' break, leading) as statements: each line in its first character's colour.
+FUNCTION CODEV_text_layer$ (d AS STRING)
+    DIM cc AS LONG, lc AS LONG, x AS INTEGER, y AS INTEGER, fsz AS INTEGER, dl AS INTEGER
+    DIM k AS LONG, n AS INTEGER, ch AS STRING, lb AS LONG, lead AS INTEGER, hasC AS INTEGER
+    IF LEN(d) < 20 THEN EXIT FUNCTION
+    cc = CVI(MID$(d, 1, 2)): lc = CVI(MID$(d, 3, 2))
+    x = CVI(MID$(d, 5, 2)): y = CVI(MID$(d, 7, 2)): fsz = CVI(MID$(d, 11, 2)): dl = CVI(MID$(d, 13, 2))
+    IF cc < 1 _ORELSE lc < 1 _ORELSE LEN(d) < 20 + cc * 38 + lc * 4 THEN EXIT FUNCTION
+    DIM ln(0 TO lc - 1) AS STRING, ly(0 TO lc - 1) AS INTEGER, lcol(0 TO lc - 1) AS _UNSIGNED LONG
+    lb = 21 + cc * 38
+    ly(0) = y
+    FOR k = 0 TO cc - 1
+        ch = MID$(d, 21 + k * 38, 1)
+        IF ch = CHR$(10) THEN
+            IF n >= lc - 1 THEN EXIT FOR
+            lead = CVI(MID$(d, lb + n * 4 + 2, 2))
+            IF lead = 0 THEN lead = dl
+            IF lead = 0 THEN lead = fsz + 1
+            n = n + 1: ly(n) = ly(n - 1) + lead: hasC = FALSE
+        ELSE
+            IF hasC = 0 THEN lcol(n) = CVL(MID$(d, 21 + k * 38 + 1, 4)): hasC = TRUE
+            ln(n) = ln(n) + ch
+        END IF
+    NEXT k
+    CODEV_text_layer$ = CODEV_print_rows$(x, ln(), ly(), lcol(), n + 1)
+END FUNCTION
+
+''
+' Is record i's after image its before image moved by (dx, dy) - every pixel where it came
+' from, the uncovered ones clear? (A whole-layer MOVE; a selection's move is not.)
+FUNCTION CODEV_is_shift% (i AS INTEGER, dx AS INTEGER, dy AS INTEGER)
+    DIM a AS LONG, b AS LONG, w AS LONG, h AS LONG, x AS LONG, y AS LONG, sx AS LONG, sy AS LONG
+    DIM ma AS _MEM, mb AS _MEM, pa AS _UNSIGNED LONG, pb AS _UNSIGNED LONG, ok AS INTEGER
+    a = HISTORY_RECORDS(i).img: b = HISTORY_RECORDS(i).img2
+    IF a >= -1 _ORELSE b >= -1 THEN EXIT FUNCTION
+    w = _WIDTH(a): h = _HEIGHT(a)
+    IF _WIDTH(b) <> w _ORELSE _HEIGHT(b) <> h THEN EXIT FUNCTION
+    ma = _MEMIMAGE(a): mb = _MEMIMAGE(b)
+    ok = TRUE
+    FOR y = 0 TO h - 1
+        sy = y - dy
+        FOR x = 0 TO w - 1
+            sx = x - dx
+            _MEMGET mb, mb.OFFSET + (y * w + x) * 4, pb
+            IF sx >= 0 _ANDALSO sx < w _ANDALSO sy >= 0 _ANDALSO sy < h THEN
+                _MEMGET ma, ma.OFFSET + (sy * w + sx) * 4, pa
+            ELSE
+                pa = 0
+            END IF
+            IF pa <> pb _ANDALSO (_ALPHA32(pa) <> 0 _ORELSE _ALPHA32(pb) <> 0) THEN ok = FALSE: EXIT FOR
+        NEXT x
+        IF ok = 0 THEN EXIT FOR
+    NEXT y
+    _MEMFREE ma: _MEMFREE mb
+    CODEV_is_shift% = ok
+END FUNCTION
+
+''
+' A code layer's step (HISTORY_KIND_CODE: MKL$(len) + CLAY_state$ before + after): a DRAW
+' STRING layer as one DRAW with its start and its variables' values written in (the baked form
+' of COPY AS QB64, TOOLS/DRAW-STR DSTR_qb_bake$); "" for anything else.
+FUNCTION CODEV_code$ (i AS INTEGER)
+    DIM pl AS STRING, st AS STRING, q AS LONG, vals AS STRING, kd AS INTEGER, s0 AS STRING
+    DIM e AS STRING, decl AS STRING, seen AS STRING, ok AS INTEGER, j AS INTEGER
+    pl = HISTORY_PAYLOADS(i)
+    IF LEN(pl) < 4 THEN EXIT FUNCTION
+    st = MID$(pl, 5 + CVL(LEFT$(pl, 4)))
+    IF LEN(st) < 46 THEN EXIT FUNCTION
+    IF CVI(LEFT$(st, 2)) <> LAYER_TYPE_CODE THEN EXIT FUNCTION
+    q = 47
+    e = CLAY_lp_get$(st, q): e = CLAY_lp_get$(st, q): e = CLAY_lp_get$(st, q) ' (path, source, error)
+    vals = CLAY_lp_get$(st, q)
+    e = CLAY_lp_get$(st, q) ' (lanes)
+    IF q + 1 <= LEN(st) THEN kd = CVI(MID$(st, q, 2))
+    IF kd <> CLAY_KIND_DRAW THEN EXIT FUNCTION
+    ok = DSTRX_compile%(vals)
+    IF ok THEN
+        s0 = DSTR_qb_gap$(DSTR_qb_gap$(DSTR_qb_gap$(LEFT$(DSTR_OUT, DSTR_FLAT0), "C="), "S="), "TA=")
+        e = DSTR_qb_bake$(s0 + " " + MID$(DSTR_OUT, DSTR_FLAT0 + 1), decl, seen)
+        DO WHILE RIGHT$(decl, 1) = CHR$(10): decl = LEFT$(decl, LEN(decl) - 1): LOOP
+        CODEV_code$ = decl + _IIF(LEN(decl), CHR$(10), "") + "DRAW " + e
+    ELSE
+        CODEV_code$ = "' DRAW STRING WITH A MISTAKE: " + UCASE$(DSTR_ERR)
+    END IF
+    IF DSP_stepping% THEN j = DSP_step_load% ' (DSTR_ is the stepped layer's again, as DSTRX_render leaves it)
+END FUNCTION
+
+''
+' Does a step of this kind change a layer's pixels (EXACT writes them)?
+FUNCTION CODEV_is_pixels% (kd AS INTEGER)
+    SELECT CASE kd
+        CASE HISTORY_KIND_LINE, HISTORY_KIND_RECT, HISTORY_KIND_ELLIPSE, HISTORY_KIND_FILL, HISTORY_KIND_BRUSH, HISTORY_KIND_TRANSFORM, HISTORY_KIND_POLYLINE, HISTORY_KIND_BEZIER, HISTORY_KIND_RASTERIZE
+            CODEV_is_pixels% = TRUE
+    END SELECT
+END FUNCTION
+
+''
+' A stroke record's points as statements: one point PSET, a run of points LINE then LINE -(x, y)
+' on from it, points on a straight line merged; "" when there are none or too many statements.
+FUNCTION CODEV_stroke$ (i AS INTEGER)
+    DIM px(0) AS INTEGER, py(0) AS INTEGER, n AS INTEGER, k AS INTEGER, a AS INTEGER, b AS INTEGER, j AS INTEGER
+    DIM c AS STRING, s AS STRING, rows AS LONG, gap AS INTEGER
+    n = CODEV_points%(i, px(), py())
+    IF n < 1 THEN EXIT FUNCTION
+    c = FILE_BAS_color_expr$(HISTORY_RECORDS(i).colorFG)
+    gap = -32768
+    a = 0
+    DO WHILE a < n ' each run between gaps
+        IF px(a) = gap THEN a = a + 1: _CONTINUE
+        b = a
+        DO WHILE b + 1 < n _ANDALSO px(b + 1) <> gap: b = b + 1: LOOP
+        IF b = a THEN
+            s = s + "PSET " + CODEV_xy$(px(a), py(a)) + ", " + c + CHR$(10): rows = rows + 1
+        ELSE
+            k = a ' the last point written
+            FOR j = a + 1 TO b
+                IF j < b _ANDALSO CODEV_in_line%(px(k), py(k), px(j), py(j), px(j + 1), py(j + 1)) THEN _CONTINUE
+                IF k = a THEN
+                    s = s + "LINE " + CODEV_xy$(px(k), py(k)) + "-" + CODEV_xy$(px(j), py(j)) + ", " + c + CHR$(10)
+                ELSE
+                    s = s + "LINE -" + CODEV_xy$(px(j), py(j)) + ", " + c + CHR$(10)
+                END IF
+                rows = rows + 1: k = j
+            NEXT j
+        END IF
+        IF rows > CODEV_SEG_MAX THEN EXIT FUNCTION
+        a = b + 1
+    LOOP
+    IF LEN(s) THEN CODEV_stroke$ = LEFT$(s, LEN(s) - 1)
+END FUNCTION
+
+''
+' Is m on the straight way from k to n (the same direction on, so k -> n draws through it)?
+FUNCTION CODEV_in_line% (kx AS INTEGER, ky AS INTEGER, mx AS INTEGER, my AS INTEGER, nx AS INTEGER, ny AS INTEGER)
+    DIM ax AS LONG, ay AS LONG, bx AS LONG, by AS LONG
+    ax = mx - kx: ay = my - ky: bx = nx - mx: by = ny - my
+    CODEV_in_line% = (ax * by - ay * bx = 0) _ANDALSO (ax * bx + ay * by > 0)
+END FUNCTION
+
+''
+' PAINT_on drew a segment (canvas x1, y1 to x2, y2) with the brush or the dot tool: its points
+' into the stroke list (CODEV_SPTS).
+SUB CODEV_stroke_seg (x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS INTEGER)
+    DIM ax AS INTEGER, ay AS INTEGER, bx AS INTEGER, by AS INTEGER
+    IF CURRENT_TOOL% <> TOOL_BRUSH _ANDALSO CURRENT_TOOL% <> TOOL_DOT THEN EXIT SUB
+    IF CODEV_SOVER THEN EXIT SUB
+    ax = x1: ay = y1: bx = x2: by = y2 ' (copies: by-reference params)
+    IF CODEV_SN = 0 THEN
+        CODEV_stroke_pt ax, ay
+    ELSEIF ax <> CODEV_SLX _ORELSE ay <> CODEV_SLY THEN
+        CODEV_stroke_pt -32768, -32768 ' (the pen jumped: a gap)
+        CODEV_stroke_pt ax, ay
+    END IF
+    IF bx <> CODEV_SLX _ORELSE by <> CODEV_SLY THEN CODEV_stroke_pt bx, by
+END SUB
+
+SUB CODEV_stroke_pt (x AS INTEGER, y AS INTEGER)
+    IF CODEV_SN >= CODEV_PTS_MAX THEN CODEV_SOVER = TRUE: EXIT SUB
+    CODEV_SPTS = CODEV_SPTS + _IIF(CODEV_SN > 0, CHR$(30), "") + _TRIM$(STR$(x)) + "," + _TRIM$(STR$(y))
+    CODEV_SN = CODEV_SN + 1
+    IF x <> -32768 THEN CODEV_SLX = x: CODEV_SLY = y
+END SUB
+
+''
+' HISTORY_record_brush, before its commit: the stroke's points become record idx's payload.
+SUB CODEV_stroke_take (idx AS INTEGER)
+    IF CODEV_SN > 0 _ANDALSO CODEV_SOVER = 0 THEN HISTORY_set_payload idx, CODEV_SPTS, CODEV_SN
+    CODEV_stroke_reset
+END SUB
+
+SUB CODEV_stroke_reset ()
+    CODEV_SPTS = "": CODEV_SN = 0: CODEV_SOVER = FALSE
+END SUB
+
+' =============================================================================
+' Smart shapes: what one drew (CODEV_ss_* from TOOLS/SS-COMMON), as statements
+' =============================================================================
+
+''
+' A smart shape's commit starts / ends (SS_history_finalize): what it draws is kept between.
+SUB CODEV_ss_begin ()
+    CODEV_SSOPS = "": CODEV_SSN = 0: CODEV_SSD = 0: CODEV_SSON = TRUE
+END SUB
+
+SUB CODEV_ss_end ()
+    CODEV_SSOPS = "": CODEV_SSN = 0: CODEV_SSD = 0: CODEV_SSON = FALSE
+END SUB
+
+SUB CODEV_ss_add (op AS STRING)
+    CODEV_SSOPS = CODEV_SSOPS + _IIF(CODEV_SSN > 0, CHR$(30), "") + op
+    CODEV_SSN = CODEV_SSN + 1
+END SUB
+
+FUNCTION CODEV_ss_pts$ (px() AS INTEGER, py() AS INTEGER, n AS INTEGER)
+    DIM k AS INTEGER, s AS STRING
+    FOR k = 0 TO n - 1
+        s = s + "," + _TRIM$(STR$(px(k))) + "," + _TRIM$(STR$(py(k)))
+    NEXT k
+    CODEV_ss_pts$ = s
+END FUNCTION
+
+''
+' An outline (closed: last point to first too), a filled polygon, an arc, a line.
+SUB CODEV_ss_poly (px() AS INTEGER, py() AS INTEGER, n AS INTEGER, closed AS INTEGER)
+    IF CODEV_SSON = 0 _ORELSE CODEV_SSD > 0 THEN EXIT SUB
+    CODEV_ss_add "P," + _IIF(closed, "1", "0") + CODEV_ss_pts$(px(), py(), n)
+END SUB
+
+SUB CODEV_ss_fill (px() AS INTEGER, py() AS INTEGER, n AS INTEGER)
+    IF CODEV_SSON = 0 _ORELSE CODEV_SSD > 0 THEN EXIT SUB
+    CODEV_ss_add "F" + CODEV_ss_pts$(px(), py(), n)
+END SUB
+
+SUB CODEV_ss_arc (cx AS INTEGER, cy AS INTEGER, rx AS SINGLE, ry AS SINGLE, a0 AS SINGLE, a1 AS SINGLE)
+    IF CODEV_SSON = 0 _ORELSE CODEV_SSD > 0 THEN EXIT SUB
+    CODEV_ss_add "A," + _TRIM$(STR$(cx)) + "," + _TRIM$(STR$(cy)) + "," + _TRIM$(STR$(rx)) + "," + _TRIM$(STR$(ry)) + "," + _TRIM$(STR$(a0)) + "," + _TRIM$(STR$(a1))
+END SUB
+
+SUB CODEV_ss_line (x0 AS INTEGER, y0 AS INTEGER, x1 AS INTEGER, y1 AS INTEGER)
+    IF CODEV_SSON = 0 _ORELSE CODEV_SSD > 0 THEN EXIT SUB
+    CODEV_ss_add "L," + _TRIM$(STR$(x0)) + "," + _TRIM$(STR$(y0)) + "," + _TRIM$(STR$(x1)) + "," + _TRIM$(STR$(y1))
+END SUB
+
+''
+' HISTORY_record_brush: a smart shape's drawing becomes record idx's payload - "SHP1", then
+' "brush size,symmetry,clipped,paint mode", then the ops (CODEV_SSOPS).
+SUB CODEV_ss_take (idx AS INTEGER)
+    DIM hd AS STRING, cl AS INTEGER
+    IF CODEV_SSON = 0 _ORELSE CODEV_SSN = 0 THEN EXIT SUB
+    IF SELECTION_has_active% _ORELSE LAYERS(CURRENT_LAYER%).opacityLock% THEN cl = 1
+    hd = _TRIM$(STR$(BRUSH_SIZE_pixels%)) + "," + _TRIM$(STR$(SYMMETRY.MODE%)) + "," + _TRIM$(STR$(cl)) + "," + _IIF(DRAWER_has_paint_mode%, "1", "0")
+    HISTORY_set_payload idx, "SHP1" + CHR$(30) + hd + CHR$(30) + CODEV_SSOPS, CODEV_SSN
+    CODEV_ss_end
+END SUB
+
+''
+' src cut at each sep into parts(1 ...); how many.
+FUNCTION CODEV_split& (src AS STRING, sep AS STRING, parts() AS STRING)
+    DIM n AS LONG, p AS LONG, q AS LONG
+    REDIM parts(1 TO 16) AS STRING
+    p = 1
+    DO
+        q = INSTR(p, src, sep)
+        n = n + 1
+        IF n > UBOUND(parts) THEN REDIM _PRESERVE parts(1 TO n * 2) AS STRING
+        IF q = 0 THEN parts(n) = MID$(src, p): EXIT DO
+        parts(n) = MID$(src, p, q - p): p = q + LEN(sep)
+    LOOP
+    CODEV_split& = n
+END FUNCTION
+
+''
+' An op's numbers (after its letter) into px() / py() as points from field f on; how many.
+FUNCTION CODEV_sh_pts% (op AS STRING, f AS INTEGER, px() AS INTEGER, py() AS INTEGER)
+    DIM fl(0) AS STRING, n AS LONG, k AS LONG, m AS INTEGER
+    n = CODEV_split&(op, ",", fl())
+    m = (n - f + 1) \ 2
+    IF m < 1 THEN EXIT FUNCTION
+    REDIM px(0 TO m - 1) AS INTEGER, py(0 TO m - 1) AS INTEGER
+    FOR k = 0 TO m - 1
+        px(k) = VAL(fl(f + k * 2)): py(k) = VAL(fl(f + k * 2 + 1))
+    NEXT k
+    CODEV_sh_pts% = m
+END FUNCTION
+
+''
+' Do the points between k and e lie within half a pixel of the line from k to e?
+FUNCTION CODEV_sh_fits% (qx() AS INTEGER, qy() AS INTEGER, k AS INTEGER, e AS INTEGER)
+    DIM m AS INTEGER, vx AS SINGLE, vy AS SINGLE, l2 AS SINGLE, t AS SINGLE, dx AS SINGLE, dy AS SINGLE
+    vx = qx(e) - qx(k): vy = qy(e) - qy(k): l2 = vx * vx + vy * vy
+    FOR m = k + 1 TO e - 1
+        t = 0
+        IF l2 > 0 THEN t = ((qx(m) - qx(k)) * vx + (qy(m) - qy(k)) * vy) / l2
+        IF t < 0 THEN t = 0
+        IF t > 1 THEN t = 1
+        dx = qx(k) + t * vx - qx(m): dy = qy(k) + t * vy - qy(m)
+        IF dx * dx + dy * dy > 0.25 THEN EXIT FUNCTION
+    NEXT m
+    CODEV_sh_fits% = TRUE
+END FUNCTION
+
+''
+' One LINE row (LINE -(x, y) when it goes on from the last point, lx / ly), drawn on the
+' scratch picture too (_DEST, offset ox / oy).
+SUB CODEV_sh_seg (s AS STRING, rows AS LONG, x0 AS INTEGER, y0 AS INTEGER, x1 AS INTEGER, y1 AS INTEGER, c AS STRING, lx AS LONG, ly AS LONG, ox AS LONG, oy AS LONG)
+    IF x0 = lx _ANDALSO y0 = ly THEN
+        s = s + CHR$(10) + "LINE -" + CODEV_xy$(x1, y1) + ", " + c
+    ELSE
+        s = s + CHR$(10) + "LINE " + CODEV_xy$(x0, y0) + "-" + CODEV_xy$(x1, y1) + ", " + c
+    END IF
+    LINE (x0 - ox, y0 - oy)-(x1 - ox, y1 - oy), _RGB32(255, 255, 255)
+    rows = rows + 1: lx = x1: ly = y1
+END SUB
+
+''
+' An outline as rows: repeated points dropped, points within half a pixel of a straight run
+' merged into it; one point a PSET.
+SUB CODEV_sh_poly (s AS STRING, rows AS LONG, px() AS INTEGER, py() AS INTEGER, n AS INTEGER, closed AS INTEGER, c AS STRING, lx AS LONG, ly AS LONG, ox AS LONG, oy AS LONG)
+    DIM qx(0 TO n) AS INTEGER, qy(0 TO n) AS INTEGER, m AS INTEGER, k AS INTEGER, j AS INTEGER
+    FOR k = 0 TO n - 1
+        IF m > 0 _ANDALSO px(k) = qx(m - 1) _ANDALSO py(k) = qy(m - 1) THEN _CONTINUE
+        qx(m) = px(k): qy(m) = py(k): m = m + 1
+    NEXT k
+    IF m > 1 _ANDALSO qx(m - 1) = qx(0) _ANDALSO qy(m - 1) = qy(0) THEN m = m - 1
+    IF m < 1 THEN EXIT SUB
+    IF m = 1 THEN
+        s = s + CHR$(10) + "PSET " + CODEV_xy$(qx(0), qy(0)) + ", " + c
+        PSET (qx(0) - ox, qy(0) - oy), _RGB32(255, 255, 255)
+        rows = rows + 1: lx = qx(0): ly = qy(0)
+        EXIT SUB
+    END IF
+    IF closed _ANDALSO m >= 3 THEN qx(m) = qx(0): qy(m) = qy(0): m = m + 1
+    k = 0
+    DO WHILE k < m - 1
+        j = k + 1
+        DO WHILE j + 1 <= m - 1 _ANDALSO CODEV_sh_fits%(qx(), qy(), k, j + 1)
+            j = j + 1
+        LOOP
+        CODEV_sh_seg s, rows, qx(k), qy(k), qx(j), qy(j), c, lx, ly, ox, oy
+        k = j
+    LOOP
+END SUB
+
+''
+' A smart shape's step (a BRUSH record whose payload is SHP1 - CODEV_ss_take): a comment naming
+' it, its outlines as LINE / CIRCLE, then a PAINT for each closed area of its fill - found by
+' drawing those same statements on a scratch picture, so slices / segments get one each; an
+' area open to the outside gets none. "" when it can't be written so (symmetry, a selection, a
+' paint mode, a see-through colour, too many statements): its pixels are written then.
+FUNCTION CODEV_shape$ (i AS INTEGER)
+    DIM parts(0) AS STRING, np AS LONG, hd(0) AS STRING, fl(0) AS STRING, k AS LONG, j AS LONG
+    DIM px(0) AS INTEGER, py(0) AS INTEGER, n AS INTEGER, s AS STRING, c AS STRING, lb AS STRING
+    DIM rows AS LONG, seeds AS LONG, hasStroke AS INTEGER, kd AS STRING, bad AS INTEGER
+    DIM bx1 AS LONG, by1 AS LONG, bx2 AS LONG, by2 AS LONG, ox AS LONG, oy AS LONG, w AS LONG, h AS LONG
+    DIM img AS LONG, od AS LONG, lx AS LONG, ly AS LONG, m AS _MEM, pv AS _UNSIGNED LONG
+    DIM cx AS SINGLE, cy AS SINGLE, rx AS SINGLE, ry AS SINGLE, a0 AS SINGLE, a1 AS SINGLE, rr AS SINGLE, asp AS SINGLE
+    DIM steps AS INTEGER, t AS SINGLE, x AS LONG, y AS LONG
+
+    IF _ALPHA32(HISTORY_RECORDS(i).colorFG) < 255 THEN EXIT FUNCTION
+    np = CODEV_split&(HISTORY_PAYLOADS(i), CHR$(30), parts())
+    IF np < 3 THEN EXIT FUNCTION
+    IF CODEV_split&(parts(2), ",", hd()) < 4 THEN EXIT FUNCTION
+    IF VAL(hd(2)) <> 0 _ORELSE VAL(hd(3)) <> 0 _ORELSE VAL(hd(4)) <> 0 THEN EXIT FUNCTION ' (symmetry / clipped / paint mode)
+    c = FILE_BAS_color_expr$(HISTORY_RECORDS(i).colorFG)
+
+    ' how big: every point, every arc's box
+    bx1 = 2147483647: by1 = 2147483647: bx2 = -2147483647: by2 = -2147483647
+    FOR k = 3 TO np
+        kd = LEFT$(parts(k), 1)
+        IF kd = "A" THEN
+            IF CODEV_split&(parts(k), ",", fl()) < 7 THEN EXIT FUNCTION
+            cx = VAL(fl(2)): cy = VAL(fl(3)): rx = ABS(VAL(fl(4))): ry = ABS(VAL(fl(5)))
+            bx1 = _MIN(bx1, INT(cx - rx) - 1): bx2 = _MAX(bx2, INT(cx + rx) + 1)
+            by1 = _MIN(by1, INT(cy - ry) - 1): by2 = _MAX(by2, INT(cy + ry) + 1)
+            hasStroke = TRUE
+        ELSE
+            n = CODEV_sh_pts%(parts(k), _IIF(kd = "P", 3, 2), px(), py())
+            FOR j = 0 TO n - 1
+                bx1 = _MIN(bx1, px(j)): bx2 = _MAX(bx2, px(j)): by1 = _MIN(by1, py(j)): by2 = _MAX(by2, py(j))
+            NEXT j
+            IF kd <> "F" THEN hasStroke = TRUE
+        END IF
+    NEXT k
+    IF bx2 < bx1 THEN EXIT FUNCTION
+    ox = bx1 - 2: oy = by1 - 2: w = bx2 - bx1 + 5: h = by2 - by1 + 5
+    IF w * h > 16000000 THEN EXIT FUNCTION
+    img = _NEWIMAGE(w, h, 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    od = _DEST: _DEST img: CLS , 0
+    lx = -2147483647: ly = lx
+
+    ' the outlines (a fill with nothing drawn round it: its own)
+    lb = UCASE$(_TRIM$(HISTORY_RECORDS(i).label)): IF LEN(lb) = 0 THEN lb = "SHAPE"
+    s = "' " + lb
+    IF VAL(hd(1)) > 1 THEN s = s + " (A" + STR$(VAL(hd(1))) + " PX BRUSH: THESE LINES ARE 1 PX)"
+    FOR k = 3 TO np
+        kd = LEFT$(parts(k), 1)
+        SELECT CASE kd
+            CASE "P"
+                n = CODEV_sh_pts%(parts(k), 3, px(), py())
+                IF n > 0 THEN CODEV_sh_poly s, rows, px(), py(), n, (VAL(MID$(parts(k), 3, 1)) <> 0), c, lx, ly, ox, oy
+            CASE "L"
+                n = CODEV_sh_pts%(parts(k), 2, px(), py())
+                IF n = 2 THEN CODEV_sh_poly s, rows, px(), py(), 2, FALSE, c, lx, ly, ox, oy
+            CASE "F"
+                IF hasStroke = 0 THEN
+                    n = CODEV_sh_pts%(parts(k), 2, px(), py())
+                    IF n > 0 THEN CODEV_sh_poly s, rows, px(), py(), n, TRUE, c, lx, ly, ox, oy
+                END IF
+            CASE "A"
+                j = CODEV_split&(parts(k), ",", fl())
+                cx = VAL(fl(2)): cy = VAL(fl(3)): rx = ABS(VAL(fl(4))): ry = ABS(VAL(fl(5))): a0 = VAL(fl(6)): a1 = VAL(fl(7))
+                IF ABS(a1 - a0) >= 6.283 _ANDALSO rx > 0 _ANDALSO ry > 0 THEN ' a whole ellipse: CIRCLE
+                    rr = rx: IF ry > rr THEN rr = ry
+                    s = s + CHR$(10) + "CIRCLE " + CODEV_xy$(cx, cy) + ", " + CODEV_num$(rr) + ", " + c
+                    IF rx <> ry THEN
+                        asp = INT(ry / rx * 10000 + 0.5) / 10000
+                        s = s + ", , , " + CODEV_num$(asp)
+                        CIRCLE (cx - ox, cy - oy), rr, _RGB32(255, 255, 255), , , asp
+                    ELSE
+                        CIRCLE (cx - ox, cy - oy), rr, _RGB32(255, 255, 255)
+                    END IF
+                    rows = rows + 1: lx = -2147483647: ly = lx
+                ELSE ' part of one: its points, as SS_stroke_arc steps it
+                    steps = INT(ABS(a1 - a0) * 57.2958 + 0.5): IF steps < 8 THEN steps = 8
+                    REDIM px(0 TO steps) AS INTEGER, py(0 TO steps) AS INTEGER
+                    FOR j = 0 TO steps
+                        t = a0 + (a1 - a0) * (j / steps)
+                        px(j) = INT(cx + COS(t) * rx + 0.5): py(j) = INT(cy + SIN(t) * ry + 0.5)
+                    NEXT j
+                    CODEV_sh_poly s, rows, px(), py(), steps + 1, FALSE, c, lx, ly, ox, oy
+                END IF
+        END SELECT
+        IF rows > CODEV_SS_ROWS THEN bad = TRUE: EXIT FOR
+    NEXT k
+
+    ' the fills: each closed area of a filled polygon a PAINT. Walls, as PAINT will find them:
+    ' the outlines just drawn, pixels already this colour before the step, the canvas's edge.
+    ' An area open to the outside, or mostly outside the polygons (a fill's edge pixel past an
+    ' outline), gets none.
+    IF bad = 0 THEN
+        REDIM g(0 TO w * h - 1) AS _BYTE, ins(0 TO w * h - 1) AS _BYTE, stk(0 TO w * h - 1) AS LONG
+        DIM sp AS LONG, q AS LONG, leak AS INTEGER, gx AS LONG, gy AS LONG, nIn AS LONG, nOut AS LONG
+        DIM minY AS INTEGER, maxY AS INTEGER, nx AS INTEGER, a AS INTEGER, b AS INTEGER, tmp AS INTEGER, e AS INTEGER
+        DIM bi AS LONG, bax AS LONG, bay AS LONG, bw AS LONG, hasB AS INTEGER, mb AS _MEM, col AS _UNSIGNED LONG
+        col = HISTORY_RECORDS(i).colorFG
+        bi = HISTORY_RECORDS(i).img
+        hasB = CODEV_img_off%(bi, bax, bay)
+        IF hasB THEN mb = _MEMIMAGE(bi): bw = _WIDTH(bi)
+        m = _MEMIMAGE(img)
+        FOR gy = 0 TO h - 1
+            y = gy + oy
+            FOR gx = 0 TO w - 1
+                x = gx + ox: q = gy * w + gx
+                _MEMGET m, m.OFFSET + q * 4, pv
+                IF _ALPHA32(pv) > 0 THEN
+                    g(q) = 1
+                ELSEIF x < 0 _ORELSE y < 0 _ORELSE x >= SCRN.canvasW& _ORELSE y >= SCRN.canvasH& THEN
+                    g(q) = 1
+                ELSEIF hasB THEN
+                    _MEMGET mb, mb.OFFSET + ((y + bay) * bw + (x + bax)) * 4, pv
+                    IF pv = col THEN g(q) = 1
+                END IF
+            NEXT gx
+        NEXT gy
+        _MEMFREE m
+        IF hasB THEN _MEMFREE mb
+        FOR k = 3 TO np ' (inside the polygons: the spans SS_fill_polygon fills)
+            IF LEFT$(parts(k), 1) <> "F" THEN _CONTINUE
+            n = CODEV_sh_pts%(parts(k), 2, px(), py())
+            IF n < 3 THEN _CONTINUE
+            REDIM xs(0 TO n) AS INTEGER
+            minY = py(0): maxY = py(0)
+            FOR j = 1 TO n - 1: minY = _MIN(minY, py(j)): maxY = _MAX(maxY, py(j)): NEXT j
+            FOR y = minY TO maxY
+                nx = 0: e = n - 1
+                FOR j = 0 TO n - 1
+                    IF (py(j) <= y _ANDALSO py(e) > y) _ORELSE (py(e) <= y _ANDALSO py(j) > y) THEN
+                        xs(nx) = INT(px(j) + (y - py(j)) * (px(e) - px(j)) / (py(e) - py(j)) + 0.5): nx = nx + 1
+                    END IF
+                    e = j
+                NEXT j
+                FOR a = 0 TO nx - 2
+                    FOR b = 0 TO nx - 2 - a
+                        IF xs(b) > xs(b + 1) THEN tmp = xs(b): xs(b) = xs(b + 1): xs(b + 1) = tmp
+                    NEXT b
+                NEXT a
+                FOR a = 0 TO nx - 2 STEP 2
+                    FOR x = xs(a) TO xs(a + 1)
+                        gx = x - ox: gy = y - oy
+                        IF gx >= 0 _ANDALSO gy >= 0 _ANDALSO gx < w _ANDALSO gy < h THEN ins(gy * w + gx) = 1
+                    NEXT x
+                NEXT a
+            NEXT y
+        NEXT k
+        FOR q = 0 TO w * h - 1 ' each area not reached yet that starts inside: flood it (4 ways, as PAINT goes)
+            IF ins(q) = 0 _ORELSE g(q) <> 0 THEN _CONTINUE
+            leak = FALSE: nIn = 0: nOut = 0
+            g(q) = 2: stk(0) = q: sp = 1
+            DO WHILE sp > 0
+                sp = sp - 1
+                gx = stk(sp)
+                IF ins(gx) THEN nIn = nIn + 1 ELSE nOut = nOut + 1
+                IF (gx MOD w) = 0 _ORELSE (gx MOD w) = w - 1 _ORELSE gx < w _ORELSE gx >= (h - 1) * w THEN leak = TRUE: _CONTINUE
+                IF g(gx - 1) = 0 THEN g(gx - 1) = 2: stk(sp) = gx - 1: sp = sp + 1
+                IF g(gx + 1) = 0 THEN g(gx + 1) = 2: stk(sp) = gx + 1: sp = sp + 1
+                IF g(gx - w) = 0 THEN g(gx - w) = 2: stk(sp) = gx - w: sp = sp + 1
+                IF g(gx + w) = 0 THEN g(gx + w) = 2: stk(sp) = gx + w: sp = sp + 1
+            LOOP
+            IF leak _ORELSE nOut > nIn THEN _CONTINUE
+            s = s + CHR$(10) + "PAINT " + CODEV_xy$((q MOD w) + ox, (q \ w) + oy) + ", " + c + ", " + c
+            seeds = seeds + 1: rows = rows + 1
+            IF seeds > CODEV_SS_SEEDS THEN bad = TRUE: EXIT FOR
+        NEXT q
+    END IF
+    _DEST od
+    _FREEIMAGE img
+    IF bad _ORELSE rows = 0 _ORELSE rows > CODEV_SS_ROWS THEN EXIT FUNCTION
+    CODEV_shape$ = s
+END FUNCTION
+
+''
+' A brush step as the pixels it changed (img before, img2 after): runs of one colour as LINE,
+' single pixels PSET; a comment past cap statements (CODEV_PIX_MAX; EXACT CODEV_EXACT_MAX).
+FUNCTION CODEV_brush_diff$ (i AS INTEGER, cap AS LONG)
+    DIM a AS LONG, b AS LONG, oa AS LONG, oya AS LONG, ob AS LONG, oyb AS LONG, w AS LONG, h AS LONG
+    DIM ma AS _MEM, mb AS _MEM, x AS LONG, y AS LONG, pa AS _UNSIGNED LONG, pb AS _UNSIGNED LONG
+    DIM rs AS LONG, rc AS _UNSIGNED LONG, n AS LONG, stm AS LONG, s AS STRING, lb AS STRING
+    DIM bx1 AS LONG, by1 AS LONG, bx2 AS LONG, by2 AS LONG, cx AS LONG, cy AS LONG
+    lb = UCASE$(_TRIM$(HISTORY_RECORDS(i).label)): IF LEN(lb) = 0 THEN lb = "BRUSH"
+    a = HISTORY_RECORDS(i).img: b = HISTORY_RECORDS(i).img2
+    IF CODEV_img_off%(a, oa, oya) = 0 _ORELSE CODEV_img_off%(b, ob, oyb) = 0 THEN CODEV_brush_diff$ = "' " + lb: EXIT FUNCTION
+    w = _WIDTH(a): h = _HEIGHT(a)
+    IF _WIDTH(b) <> w _ORELSE _HEIGHT(b) <> h THEN CODEV_brush_diff$ = "' " + lb: EXIT FUNCTION
+    ma = _MEMIMAGE(a): mb = _MEMIMAGE(b)
+    bx1 = w: by1 = h: bx2 = -1: by2 = -1
+    FOR y = 0 TO h - 1
+        rs = -1
+        FOR x = 0 TO w ' (x = w closes the row's last run)
+            IF x < w THEN
+                _MEMGET ma, ma.OFFSET + (y * w + x) * 4, pa
+                _MEMGET mb, mb.OFFSET + (y * w + x) * 4, pb
+            ELSE
+                pa = 0: pb = 0
+            END IF
+            IF rs >= 0 _ANDALSO (x = w _ORELSE pa = pb _ORELSE pb <> rc) THEN ' a run ends
+                stm = stm + 1
+                IF stm <= cap THEN
+                    IF LEN(s) THEN s = s + CHR$(10)
+                    cx = rs - oa: cy = y - oya
+                    IF x - 1 = rs THEN
+                        s = s + "PSET " + CODEV_xy$(cx, cy) + ", " + FILE_BAS_color_expr$(rc)
+                    ELSE
+                        s = s + "LINE " + CODEV_xy$(cx, cy) + "-" + CODEV_xy$(x - 1 - oa, cy) + ", " + FILE_BAS_color_expr$(rc)
+                    END IF
+                END IF
+                rs = -1
+            END IF
+            IF x < w _ANDALSO pa <> pb THEN
+                n = n + 1
+                IF x < bx1 THEN bx1 = x
+                IF x > bx2 THEN bx2 = x
+                IF y < by1 THEN by1 = y
+                IF y > by2 THEN by2 = y
+                IF rs < 0 THEN rs = x: rc = pb
+            END IF
+        NEXT x
+    NEXT y
+    _MEMFREE ma: _MEMFREE mb
+    IF n = 0 THEN CODEV_brush_diff$ = "' " + lb + " (NO PIXELS CHANGED)": EXIT FUNCTION
+    IF stm > cap THEN
+        CODEV_brush_diff$ = "' " + lb + ":" + STR$(n) + " PIXELS IN " + CODEV_xy$(bx1 - oa, by1 - oya) + "-" + CODEV_xy$(bx2 - oa, by2 - oya)
+        EXIT FUNCTION
+    END IF
+    CODEV_brush_diff$ = s
+END FUNCTION
+
+''
+' Record i's statements, made now (CODEV_lines$ keeps them): rows separated by CHR$(10).
+FUNCTION CODEV_make$ (i AS INTEGER)
+    DIM r AS HISTORY_RECORD, c AS STRING, s AS STRING, lb AS STRING, note AS STRING
+    DIM cx AS SINGLE, cy AS SINGLE, rx AS SINGLE, ry AS SINGLE, rr AS SINGLE, asp AS SINGLE
+    r = HISTORY_RECORDS(i)
+    lb = UCASE$(_TRIM$(r.label))
+    IF CFG.CODE_VIEW_EXACT% _ANDALSO CODEV_is_pixels%(r.kind) _ANDALSO r.img < -1 _ANDALSO r.img2 < -1 THEN ' (EXACT: the pixels it changed)
+        CODEV_make$ = CODEV_brush_diff$(i, CODEV_EXACT_MAX)
+        EXIT FUNCTION
+    END IF
+    c = FILE_BAS_color_expr$(r.colorFG)
+    IF (r.flags AND HISTORY_FLAG_CUSTOM_BRUSH) <> 0 THEN note = note + " CUSTOM BRUSH"
+    IF (r.flags AND HISTORY_FLAG_THICK_BRUSH) <> 0 THEN note = note + " THICK BRUSH"
+    IF (r.flags AND HISTORY_FLAG_SYMMETRY) <> 0 THEN note = note + " + SYMMETRY"
+    IF (r.flags AND HISTORY_FLAG_CLIPPED) <> 0 THEN note = note + " (IN THE SELECTION)"
+    IF LEN(note) THEN note = " '" + note
+    SELECT CASE r.kind
+        CASE HISTORY_KIND_LINE
+            IF r.x1 = r.x2 _ANDALSO r.y1 = r.y2 THEN
+                s = "PSET " + CODEV_xy$(r.x1, r.y1) + ", " + c + note
+            ELSE
+                s = "LINE " + CODEV_xy$(r.x1, r.y1) + "-" + CODEV_xy$(r.x2, r.y2) + ", " + c + note
+            END IF
+        CASE HISTORY_KIND_RECT
+            s = "LINE " + CODEV_xy$(r.x1, r.y1) + "-" + CODEV_xy$(r.x2, r.y2) + ", " + c + _IIF((r.flags AND HISTORY_FLAG_FILLED) <> 0, ", BF", ", B") + note
+        CASE HISTORY_KIND_ELLIPSE
+            cx = (r.x1 + r.x2) / 2: cy = (r.y1 + r.y2) / 2
+            rx = ABS(r.x2 - r.x1) / 2: ry = ABS(r.y2 - r.y1) / 2
+            IF rx = 0 _ORELSE ry = 0 THEN
+                s = "LINE " + CODEV_xy$(r.x1, r.y1) + "-" + CODEV_xy$(r.x2, r.y2) + ", " + c + note ' (a flat ellipse is a line)
+            ELSE
+                rr = rx: IF ry > rr THEN rr = ry
+                s = "CIRCLE " + CODEV_xy$(cx, cy) + ", " + CODEV_num$(rr) + ", " + c
+                IF rx <> ry THEN
+                    asp = INT(ry / rx * 10000 + 0.5) / 10000
+                    s = s + ", , , " + CODEV_num$(asp)
+                END IF
+                s = s + note
+                IF (r.flags AND HISTORY_FLAG_FILLED) <> 0 THEN s = s + CHR$(10) + "PAINT " + CODEV_xy$(INT(cx), INT(cy)) + ", " + c + ", " + c
+            END IF
+        CASE HISTORY_KIND_FILL
+            s = CODEV_fill$(i) + note
+        CASE HISTORY_KIND_POLYLINE
+            s = CODEV_poly$(i, TRUE)
+        CASE HISTORY_KIND_BEZIER
+            s = CODEV_poly$(i, FALSE)
+        CASE HISTORY_KIND_BRUSH
+            s = CODEV_brush$(i)
+        CASE HISTORY_KIND_CODE
+            s = CODEV_code$(i) ' (a DRAW STRING layer: its DRAW)
+            IF LEN(s) = 0 THEN s = "' " + lb
+        CASE HISTORY_KIND_RASTERIZE
+            s = CODEV_text_layer$(HISTORY_PAYLOADS(i)) ' (a text layer made pixels: its text)
+            IF LEN(s) = 0 THEN s = "' " + lb
+        CASE HISTORY_KIND_LAYER_ADD
+            s = "' NEW LAYER"
+        CASE HISTORY_KIND_LAYER_DELETE
+            s = "' DELETE LAYER"
+        CASE HISTORY_KIND_TRANSFORM
+            IF lb = "MOVE" THEN
+                s = "' MOVE BY " + CODEV_xy$(r.x1, r.y1)
+                IF (r.x1 <> 0 _ORELSE r.y1 <> 0) _ANDALSO CODEV_is_shift%(i, r.x1, r.y1) THEN ' (the whole layer moved: move the picture)
+                    s = s + CHR$(10) + "MOVE_IMG& = _COPYIMAGE(_DEST)" + CHR$(10) + "CLS , 0" + CHR$(10) + "_PUTIMAGE " + CODEV_xy$(r.x1, r.y1) + ", MOVE_IMG&" + CHR$(10) + "_FREEIMAGE MOVE_IMG&"
+                END IF
+            ELSE
+                IF LEN(lb) = 0 THEN lb = "TRANSFORM"
+                s = "' " + lb
+            END IF
+        CASE ELSE
+            IF LEN(lb) = 0 THEN lb = UCASE$(HISTP_kind_name$(r.kind))
+            s = "' " + lb
+    END SELECT
+    CODEV_make$ = s
+END FUNCTION
+
+''
+' Record i's statements, kept until the record changes (its sequence / kind / place /
+' colour / label: a brush step's pixels are read once).
+FUNCTION CODEV_lines$ (i AS INTEGER)
+    DIM k AS STRING
+    k = STR$(HISTORY_RECORDS(i).sequence) + STR$(HISTORY_RECORDS(i).kind) + STR$(HISTORY_RECORDS(i).x1) + STR$(HISTORY_RECORDS(i).y1) + STR$(HISTORY_RECORDS(i).x2) + STR$(HISTORY_RECORDS(i).y2)
+    k = k + STR$(HISTORY_RECORDS(i).colorFG) + STR$(HISTORY_RECORDS(i).flags) + STR$(HISTORY_RECORDS(i).img2) + STR$(HISTORY_RECORDS(i).payloadOffset) + HISTORY_RECORDS(i).label + STR$(CFG.CODE_VIEW_EXACT%)
+    IF CODEV_CK(i) <> k THEN CODEV_CK(i) = k: CODEV_CL(i) = CODEV_make$(i)
+    CODEV_lines$ = CODEV_CL(i)
+END FUNCTION
+
+
+' =============================================================================
+' The list
+' =============================================================================
+
+SUB CODEV_add_row (t AS STRING, rec AS INTEGER, fl AS INTEGER)
+    CODEV.rowsAll = CODEV.rowsAll + 1
+    IF CODEV.rowsAll > UBOUND(CODEV_TXT) THEN
+        REDIM _PRESERVE CODEV_TXT(1 TO UBOUND(CODEV_TXT) * 2) AS STRING
+        REDIM _PRESERVE CODEV_REC(1 TO UBOUND(CODEV_TXT)) AS INTEGER
+        REDIM _PRESERVE CODEV_FL(1 TO UBOUND(CODEV_TXT)) AS INTEGER
+    END IF
+    CODEV_TXT(CODEV.rowsAll) = t
+    CODEV_REC(CODEV.rowsAll) = rec
+    CODEV_FL(CODEV.rowsAll) = fl
+END SUB
+
+''
+' List the history again: a row a statement (CODEV_TXT / REC / FL), CODEV.newLast.
+SUB CODEV_build ()
+    DIM i AS INTEGER, cnt AS INTEGER, fl AS INTEGER, lid AS LONG, lastId AS LONG, curId AS LONG
+    DIM newSeq AS LONG, t AS STRING, p AS INTEGER, nm AS STRING
+    cnt = HISTORY.count: IF cnt > HISTORY_MAX_RECORDS THEN cnt = HISTORY_MAX_RECORDS
+    IF CURRENT_LAYER >= 1 _ANDALSO CURRENT_LAYER <= MAX_LAYERS THEN curId = LAYERS(CURRENT_LAYER).historyId
+    IF HISTORY.current >= 1 _ANDALSO HISTORY.current <= cnt THEN newSeq = HISTORY_RECORDS(HISTORY.current).sequence
+    CODEV.rowsAll = 0: CODEV.newLast = 0
+    IF CODEV.olRec THEN CODEV.olRec = 0: CODEV.olX2 = -1: SCENE_DIRTY% = TRUE ' (the rows changed: CODEV_track outlines again)
+    lastId = -1
+    IF CFG.CODE_VIEW_EXACT% THEN CODEV_add_row "_DONTBLEND ' (EXACT: every colour as it is, its alpha too)", 0, 0
+    FOR i = 1 TO cnt
+        IF HISTORY_RECORDS(i).sequence <= CODEV.fromSeq THEN _CONTINUE ' (CLEAR)
+        fl = 0
+        IF i > HISTORY.current THEN
+            fl = CODEVF_REDO
+        ELSEIF HISTORY_RECORDS(i).sequence = newSeq THEN
+            fl = CODEVF_NEW
+        END IF
+        lid = HISTORY_RECORDS(i).primaryLayerId
+        IF lid <> 0 _ANDALSO lid <> curId THEN fl = fl OR CODEVF_OTHER
+        IF lid <> 0 _ANDALSO lid <> lastId THEN
+            nm = CODEV_layer_name$(lid): IF LEN(nm) = 0 THEN nm = "(DELETED)"
+            CODEV_add_row "' LAYER: " + nm, i, CODEVF_LAYER OR (fl AND (CODEVF_REDO OR CODEVF_OTHER))
+            lastId = lid
+        END IF
+        IF HISTORY_RECORDS(i).kind = HISTORY_KIND_CODE _ANDALSO CODEV_redrawn%(i, cnt) THEN
+            t = "' " + UCASE$(_TRIM$(HISTORY_RECORDS(i).label)) + " (DRAWN AGAIN BELOW)" ' (a DRAW STRING changed later: its last DRAW is the one that shows)
+        ELSE
+            t = CODEV_lines$(i)
+        END IF
+        DO
+            p = INSTR(t, CHR$(10))
+            IF p = 0 THEN CODEV_add_row t, i, fl: EXIT DO
+            CODEV_add_row LEFT$(t, p - 1), i, fl
+            t = MID$(t, p + 1)
+        LOOP
+        IF HISTORY_RECORDS(i).kind = HISTORY_KIND_LAYER_ADD _ANDALSO (fl AND CODEVF_REDO) = 0 THEN
+            t = CODEV_live_text$(lid) ' (a text layer: its text as it is now - typing makes no undo step)
+            DO WHILE LEN(t)
+                p = INSTR(t, CHR$(10))
+                IF p = 0 THEN CODEV_add_row t, i, fl: EXIT DO
+                CODEV_add_row LEFT$(t, p - 1), i, fl
+                t = MID$(t, p + 1)
+            LOOP
+        END IF
+        IF fl AND CODEVF_NEW THEN CODEV.newLast = CODEV.rowsAll
+    NEXT i
+END SUB
+
+''
+' The layer with historyId id, when it is a text layer (not TEXTMODE): its text now as
+' statements (CODEV_text_layer$); else "".
+FUNCTION CODEV_live_text$ (id AS LONG)
+    DIM slot AS INTEGER, td AS INTEGER
+    slot = HISTORY_find_layer_slot_by_id%(id)
+    IF slot < 1 THEN EXIT FUNCTION
+    IF LAYERS(slot).layerType% <> LAYER_TYPE_TEXT THEN EXIT FUNCTION
+    td = LAYERS(slot).textDataIdx%
+    IF td < 1 _ORELSE td > TEXT_LAYER_POOL_SIZE THEN EXIT FUNCTION
+    IF TM_ok%(td) THEN EXIT FUNCTION
+    CODEV_live_text$ = CODEV_text_layer$(TEXT_LAYER_serialize$(td))
+END FUNCTION
+
+''
+' What the text layers hold, cheaply (their characters, lines and place): CODEV_watch lists
+' again when it changes.
+FUNCTION CODEV_text_sig$ ()
+    DIM s AS INTEGER, td AS INTEGER, k AS STRING
+    FOR s = 1 TO MAX_LAYERS
+        IF LAYERS(s).layerType% = LAYER_TYPE_TEXT THEN
+            td = LAYERS(s).textDataIdx%
+            IF td >= 1 _ANDALSO td <= TEXT_LAYER_POOL_SIZE THEN
+                k = k + MKI$(s) + MKI$(TEXT_LAYER_DATA(td).charCount) + MKI$(TEXT_LAYER_DATA(td).lineCount) + MKI$(TEXT_LAYER_DATA(td).startX) + MKI$(TEXT_LAYER_DATA(td).startY)
+            END IF
+        END IF
+    NEXT s
+    CODEV_text_sig$ = k
+END FUNCTION
+
+''
+' Has a later step (up to the undo point - past it for a redo step) redrawn record i's code layer?
+FUNCTION CODEV_redrawn% (i AS INTEGER, cnt AS INTEGER)
+    DIM j AS INTEGER, lim AS INTEGER, lid AS LONG
+    lim = HISTORY.current: IF i > lim THEN lim = cnt
+    lid = HISTORY_RECORDS(i).primaryLayerId
+    FOR j = i + 1 TO lim
+        IF HISTORY_RECORDS(j).kind = HISTORY_KIND_CODE _ANDALSO HISTORY_RECORDS(j).primaryLayerId = lid THEN CODEV_redrawn% = TRUE: EXIT FUNCTION
+    NEXT j
+END FUNCTION
+
+''
+' Each frame while it shows (SCREEN.BM): a changed history (or current layer) is listed
+' again, and the list follows the newest step.
+SUB CODEV_watch ()
+    DIM k AS STRING, c AS INTEGER
+    IF HISTORY.recording THEN EXIT SUB ' (a record half made: next frame)
+    c = HISTORY.count: IF c < 1 THEN c = 1
+    IF c > HISTORY_MAX_RECORDS THEN c = HISTORY_MAX_RECORDS
+    k = STR$(HISTORY.count) + STR$(HISTORY.current) + STR$(UNDO_SEQ) + STR$(HISTORY_RECORDS(1).sequence) + HISTORY_RECORDS(c).label + STR$(CURRENT_LAYER) + STR$(CODEV.fromSeq) + STR$(LAYER_COUNT) + CODEV_text_sig$ + STR$(CFG.CODE_VIEW_EXACT%)
+    IF k = CODEV.seen THEN EXIT SUB
+    CODEV.seen = k
+    CODEV_build
+    CODEV_follow
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Scroll so the newest step's last row shows (none: the end).
+SUB CODEV_follow ()
+    DIM r AS INTEGER
+    IF CODEV.rowsFit < 1 THEN EXIT SUB
+    r = CODEV.newLast - 1: IF r < 0 THEN r = CODEV.rowsAll - 1
+    IF r < 0 THEN CODEV.scroll = 0: EXIT SUB
+    IF r < CODEV.scroll THEN CODEV.scroll = r
+    IF r >= CODEV.scroll + CODEV.rowsFit THEN CODEV.scroll = r - CODEV.rowsFit + 1
+    CODEV_clamp
+END SUB
+
+SUB CODEV_clamp ()
+    IF CODEV.scroll > CODEV.rowsAll - CODEV.rowsFit THEN CODEV.scroll = CODEV.rowsAll - CODEV.rowsFit
+    IF CODEV.scroll < 0 THEN CODEV.scroll = 0
+END SUB
+
+''
+' The statements listed (redo rows only when withRedo), a line each.
+FUNCTION CODEV_text$ (withRedo AS INTEGER)
+    DIM r AS INTEGER, s AS STRING
+    FOR r = 1 TO CODEV.rowsAll
+        IF (CODEV_FL(r) AND CODEVF_REDO) <> 0 _ANDALSO withRedo = 0 THEN _CONTINUE
+        s = s + CODEV_TXT(r) + CHR$(10)
+    NEXT r
+    CODEV_text$ = s
+END FUNCTION
+
+
+' =============================================================================
+' Layout + render
+' =============================================================================
+
+''
+' A row's height (its units): the list font's cell with a pixel above and below.
+FUNCTION CODEV_row_h% ()
+    CODEV_font_ensure
+    CODEV_row_h% = CODEV_CH + 2
+END FUNCTION
+
+''
+' The list's font, as Settings > CODE > QB64 SOURCE CODE PANEL has it (CFG.CODE_VIEW_FONT 8 /
+' 14 / 16 = QB64's built-in fonts, 0 = CODE_VIEW_FONT_FILE at CODE_VIEW_FONT_SIZE, loaded
+' MONOSPACE unless CODE_VIEW_FONT_MONO is off - then its own spacing, and the list measures its
+' text: CODEV_CW is only the widest character): loaded again only when those change. A file that
+' will not load: the 8x8.
+SUB CODEV_font_ensure ()
+    DIM sig AS STRING, h AS LONG, sz AS INTEGER, f AS STRING
+    f = _TRIM$(CFG.CODE_VIEW_FONT_FILE): sz = _MAX(6, _MIN(64, CFG.CODE_VIEW_FONT_SIZE))
+    sig = STR$(CFG.CODE_VIEW_FONT) + "|" + f + "|" + STR$(sz) + "|" + STR$(CFG.CODE_VIEW_FONT_MONO)
+    IF sig = CODEV_FONT_SIG _ANDALSO CODEV_FONT <> 0 THEN EXIT SUB
+    CODEV_FONT_SIG = sig
+    IF CODEV_FONT_OWN > 0 THEN
+        IF _FONT = CODEV_FONT_OWN THEN _FONT 16 ' (never free the font in use)
+        _FREEFONT CODEV_FONT_OWN
+        CODEV_FONT_OWN = 0
+    END IF
+    SELECT CASE CFG.CODE_VIEW_FONT
+        CASE 14, 16: h = CFG.CODE_VIEW_FONT
+        CASE 0
+            IF LEN(f) _ANDALSO _FILEEXISTS(f) THEN h = _LOADFONT(f, sz, _IIF(CFG.CODE_VIEW_FONT_MONO, "MONOSPACE", ""))
+            IF h > 0 THEN CODEV_FONT_OWN = h ELSE h = 8: _LOGWARN "QB64 SOURCE panel: the font " + f + " did not load - the 8x8 instead"
+        CASE ELSE: h = 8
+    END SELECT
+    CODEV_FONT = h
+    CODEV_CW = _FONTWIDTH(h): CODEV_CH = _MAX(1, _FONTHEIGHT(h))
+    IF CODEV_CW = 0 THEN ' (its own spacing: a wide character's width, for what needs one)
+        DIM of AS LONG: of = _FONT: _FONT h: CODEV_CW = _PRINTWIDTH("M"): _FONT of
+    END IF
+    CODEV_CW = _MAX(1, CODEV_CW)
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' The button row's height (its units): the menu font's.
+FUNCTION CODEV_btn_h% ()
+    DIM h AS INTEGER
+    h = HISTP_row_h%
+    CODEV_btn_h% = h
+END FUNCTION
+
+FUNCTION CODEV_btn_label$ (b AS INTEGER)
+    SELECT CASE b
+        CASE CODEVB_COPY: CODEV_btn_label$ = "COPY"
+        CASE CODEVB_CLEAR: CODEV_btn_label$ = "CLEAR"
+        CASE CODEVB_ALL: CODEV_btn_label$ = "SHOW ALL"
+        CASE CODEVB_EXACT: CODEV_btn_label$ = _IIF(CFG.CODE_VIEW_EXACT%, "EXACT: ON", "EXACT: OFF")
+        CASE CODEVB_SAVE: CODEV_btn_label$ = "SAVE .BAS"
+        CASE CODEVB_SETTINGS: CODEV_btn_label$ = "SETTINGS"
+    END SELECT
+END FUNCTION
+
+''
+' Can button b be pressed now?
+FUNCTION CODEV_btn_on% (b AS INTEGER)
+    SELECT CASE b
+        CASE CODEVB_COPY: CODEV_btn_on% = (CODEV.rowsAll > 0)
+        CASE CODEVB_CLEAR: CODEV_btn_on% = (CODEV.rowsAll > 0)
+        CASE CODEVB_ALL: CODEV_btn_on% = (CODEV.fromSeq <> 0)
+        CASE CODEVB_EXACT: CODEV_btn_on% = TRUE
+        CASE CODEVB_SAVE: CODEV_btn_on% = (HISTORY.count > 0)
+        CASE CODEVB_SETTINGS: CODEV_btn_on% = TRUE
+    END SELECT
+END FUNCTION
+
+''
+' Lay it out in the rect it was given (CODEV.x / y / w / h, its units): its header, the
+' list, the buttons under it (left, as wide as their words).
+SUB CODEV_layout ()
+    DIM b AS INTEGER, x AS INTEGER, bw AS INTEGER
+    CODEV.rowH = CODEV_row_h%
+    CODEV.btnH = CODEV_btn_h%
+    CODEV.btnY = CODEV.y + CODEV.h - CODEV.btnH - 2
+    CODEV.listY = CODEV.y + DOCK_own_header_u%(DP_CODEVIEW) + 2
+    CODEV.listH = CODEV.btnY - 2 - CODEV.listY
+    IF CODEV.listH < CODEV.rowH + 2 THEN CODEV.listH = CODEV.rowH + 2
+    CODEV.rowsFit = _MAX(1, (CODEV.listH - 2) \ CODEV.rowH)
+    x = CODEV.x + 2
+    FOR b = 1 TO CODEVB_N
+        bw = PSL_tw%(CODEV_btn_label$(b)) + 12
+        CODEV_BX(b) = x: CODEV_BW(b) = bw: x = x + bw + 2
+    NEXT b
+    CODEV_clamp
+END SUB
+
+''
+' The shortest it can be (its units): three rows and the buttons.
+FUNCTION CODEV_min_h% ()
+    CODEV_min_h% = DOCK_own_header_u%(DP_CODEVIEW) + 2 + 3 * CODEV_row_h% + 2 + 2 + CODEV_btn_h% + 2
+END FUNCTION
+
+''
+' The height it asks of a dock row: eight rows and the buttons.
+FUNCTION CODEV_want_h% ()
+    CODEV_want_h% = DOCK_own_header_u%(DP_CODEVIEW) + 2 + 8 * CODEV_row_h% + 2 + 2 + CODEV_btn_h% + 2
+END FUNCTION
+
+''
+' Row r's (1-based) top (its units); FALSE when it is scrolled out of view.
+FUNCTION CODEV_row_y% (r AS INTEGER, ry AS INTEGER)
+    IF r < 1 _ORELSE r > CODEV.rowsAll THEN EXIT FUNCTION
+    IF r - 1 < CODEV.scroll _ORELSE r - 1 >= CODEV.scroll + CODEV.rowsFit THEN EXIT FUNCTION
+    ry = CODEV.listY + 1 + (r - 1 - CODEV.scroll) * CODEV.rowH
+    CODEV_row_y% = TRUE
+END FUNCTION
+
+''
+' A word's colour: a statement / keyword, a function (_RGB32 ..), else the plain one.
+FUNCTION CODEV_word_col~& (wd AS STRING)
+    SELECT CASE UCASE$(wd)
+        CASE "LINE", "CIRCLE", "PAINT", "PSET", "PRESET", "CLS", "DRAW", "B", "BF", "_PRINTSTRING", "COLOR", "STEP", "_PUTIMAGE"
+            CODEV_word_col~& = THEME.CODEV_keyword
+        CASE "_RGB32", "_RGBA32", "_RGB", "_RGBA"
+            CODEV_word_col~& = THEME.CODEV_func
+        CASE ELSE
+            CODEV_word_col~& = THEME.CODEV_fg
+    END SELECT
+END FUNCTION
+
+''
+' How wide a row's text may be (px): CODEV.x + 5 to the scroll strip, less 2.
+FUNCTION CODEV_text_w% ()
+    CODEV_text_w% = CODEV.w - 10 - CODEV_SB_W
+END FUNCTION
+
+''
+' Text t's width in the panel's font (px).
+FUNCTION CODEV_text_px& (t AS STRING)
+    DIM of AS LONG
+    CODEV_font_ensure
+    of = _FONT: _FONT CODEV_FONT
+    CODEV_text_px& = _PRINTWIDTH(t)
+    _FONT of
+END FUNCTION
+
+''
+' Row t as the list shows it in the panel's font: whole, or cut to fit w px ending "..".
+' (Measured - a font with its own spacing has no one character width.)
+FUNCTION CODEV_shown$ (t AS STRING, w AS INTEGER)
+    DIM of AS LONG, k AS INTEGER, s AS STRING
+    CODEV_font_ensure
+    of = _FONT: _FONT CODEV_FONT
+    s = t
+    IF _PRINTWIDTH(s) > w THEN
+        k = _MIN(LEN(t), w \ 2 + 2) ' (no character is under 2 px: start there)
+        DO WHILE k > 0 _ANDALSO _PRINTWIDTH(LEFT$(t, k) + "..") > w
+            k = k - 1
+        LOOP
+        s = LEFT$(t, k) + ".."
+        IF k = 0 _ANDALSO _PRINTWIDTH(s) > w THEN s = ""
+    END IF
+    _FONT of
+    CODEV_shown$ = s
+END FUNCTION
+
+''
+' Statement t at (x, y) in its token colours (one colour: one <> 0 - the newest step,
+' redo / other layers' rows), cut to w px (CODEV_shown$). Each token goes where the text before
+' it ends (_PRINTWIDTH), so a font with its own spacing lines up too.
+SUB CODEV_print_row (t AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, one AS _UNSIGNED LONG)
+    DIM s AS STRING, k AS INTEGER, j AS INTEGER, ch AS STRING, col AS _UNSIGNED LONG, L AS INTEGER, px AS LONG
+    s = CODEV_shown$(t, w)
+    IF LEN(s) = 0 THEN EXIT SUB
+    IF one <> 0 THEN COLOR one, _RGBA32(0, 0, 0, 0): _PRINTSTRING (x, y), s: EXIT SUB
+    L = LEN(s)
+    k = 1: px = x
+    DO WHILE k <= L
+        ch = MID$(s, k, 1)
+        IF ch = "'" THEN ' a comment to the end (no statement here has a ' in a string)
+            COLOR THEME.CODEV_comment, _RGBA32(0, 0, 0, 0)
+            _PRINTSTRING (px, y), MID$(s, k)
+            EXIT DO
+        END IF
+        IF ch = CHR$(34) THEN
+            j = INSTR(k + 1, s, CHR$(34)): IF j = 0 THEN j = L
+            col = THEME.CODEV_number
+        ELSEIF INSTR("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_", ch) THEN
+            j = k
+            DO WHILE j < L
+                IF INSTR("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_0123456789$", MID$(s, j + 1, 1)) = 0 THEN EXIT DO
+                j = j + 1
+            LOOP
+            col = CODEV_word_col~&(MID$(s, k, j - k + 1))
+        ELSEIF INSTR("0123456789.", ch) _ORELSE (ch = "-" _ANDALSO INSTR("0123456789.", MID$(s, k + 1, 1)) > 0) THEN
+            j = k
+            DO WHILE j < L
+                IF INSTR("0123456789.", MID$(s, j + 1, 1)) = 0 THEN EXIT DO
+                j = j + 1
+            LOOP
+            col = THEME.CODEV_number
+        ELSE
+            j = k
+            col = THEME.CODEV_fg
+        END IF
+        COLOR col, _RGBA32(0, 0, 0, 0)
+        _PRINTSTRING (px, y), MID$(s, k, j - k + 1)
+        px = px + _PRINTWIDTH(MID$(s, k, j - k + 1))
+        k = j + 1
+    LOOP
+END SUB
+
+SUB CODEV_render ()
+    DIM oldFont AS LONG, r AS INTEGER, ry AS INTEGER, b AS INTEGER, lx AS INTEGER, lw AS INTEGER
+    DIM fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, one AS _UNSIGNED LONG, t AS STRING, fl AS INTEGER, n AS INTEGER
+    DIM sx AS INTEGER, sy1 AS INTEGER, sy2 AS INTEGER, th AS INTEGER, thY AS INTEGER, tx AS INTEGER
+    IF CODEV.visible = 0 _ORELSE CODEV.w <= 0 _ORELSE CODEV.h <= 0 THEN EXIT SUB
+    LINE (CODEV.x, CODEV.y)-(CODEV.x + CODEV.w - 1, CODEV.y + CODEV.h - 1), THEME.PANEL_bg~&, BF
+    REGION_set_bounds REGION_CODEVIEW, CODEV.x, CODEV.y, CODEV.w, CODEV.h, ZORDER_PANEL ' (its footprint at a Scale: PSURF_render)
+    CODEV_layout
+    DOCK_header_draw DP_CODEVIEW, CODEV.x, CODEV.y, CODEV.w
+    oldFont& = _FONT
+    _PRINTMODE _KEEPBACKGROUND
+    ' the list
+    lx = CODEV.x + 2: lw = CODEV.w - 4
+    LINE (lx, CODEV.listY)-(lx + lw - 1, CODEV.listY + CODEV.listH - 1), THEME.CODEV_bg, BF
+    LINE (lx, CODEV.listY)-(lx + lw - 1, CODEV.listY + CODEV.listH - 1), THEME.PANEL_list_border~&, B
+    IF THEMEED.started THEN THEMEED_seen _DEST, "", "CODEVL", "QB64 SOURCE LIST", lx, CODEV.listY, lw, CODEV.listH, "K:CODEV_BG|K:CODEV_FG|K:CODEV_KEYWORD|K:CODEV_FUNC|K:CODEV_NUMBER|K:CODEV_COMMENT|K:CODEV_NEW_BG|K:CODEV_NEW_FG|K:CODEV_HOVER_BG|K:CODEV_REDO_FG|K:CODEV_DIM_FG|K:PANEL_LIST_BORDER|K:PANEL_SCROLLBAR_TRACK|K:PANEL_SCROLLBAR_THUMB" ' Theme Edit (CFG/THEME-EDIT)
+    CODEV_font_ensure
+    _FONT CODEV_FONT
+    tx = lx + 3
+    n = CODEV_text_w%
+    FOR r = CODEV.scroll + 1 TO CODEV.scroll + CODEV.rowsFit
+        IF CODEV_row_y%(r, ry) = 0 THEN _CONTINUE
+        fl = CODEV_FL(r)
+        one = 0
+        IF fl AND CODEVF_NEW THEN
+            LINE (lx + 1, ry)-(lx + lw - 2, ry + CODEV.rowH - 1), THEME.CODEV_new_bg, BF
+            one = THEME.CODEV_new_fg
+        ELSE
+            IF CODEV.hover = CODEVB_ROW0 + r THEN LINE (lx + 1, ry)-(lx + lw - 2, ry + CODEV.rowH - 1), THEME.CODEV_hover_bg, BF
+            IF fl AND CODEVF_REDO THEN
+                one = THEME.CODEV_redo_fg
+            ELSEIF fl AND CODEVF_OTHER THEN
+                one = THEME.CODEV_dim_fg
+            END IF
+        END IF
+        IF one = 0 _ANDALSO (fl AND CODEVF_LAYER) <> 0 THEN one = THEME.CODEV_comment
+        CODEV_print_row CODEV_TXT(r), tx, ry + (CODEV.rowH - CODEV_CH) \ 2, n, one
+    NEXT r
+    IF CODEV.rowsAll = 0 THEN
+        COLOR THEME.CODEV_comment, _RGBA32(0, 0, 0, 0)
+        t = "' DRAW A LINE, A BOX, A CIRCLE ... ITS QB64 SHOWS HERE"
+        IF LEN(t) > n THEN t = LEFT$(t, _MAX(0, n))
+        _PRINTSTRING (tx, CODEV.listY + 2), t
+    END IF
+    _FONT oldFont&
+    IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
+    ' the scroll strip: where the rows in view are
+    IF CODEV.rowsAll > CODEV.rowsFit THEN
+        sx = lx + lw - 1 - CODEV_SB_W
+        sy1 = CODEV.listY + 1: sy2 = CODEV.listY + CODEV.listH - 2
+        LINE (sx, sy1)-(sx + CODEV_SB_W - 2, sy2), THEME.PANEL_scrollbar_track~&, BF
+        th = _MAX(6, (sy2 - sy1 + 1) * CODEV.rowsFit \ CODEV.rowsAll)
+        thY = sy1 + (sy2 - sy1 + 1 - th) * CODEV.scroll \ _MAX(1, CODEV.rowsAll - CODEV.rowsFit)
+        LINE (sx, thY)-(sx + CODEV_SB_W - 2, thY + th - 1), THEME.PANEL_scrollbar_thumb~&, BF
+    END IF
+    ' the buttons
+    FOR b = 1 TO CODEVB_N
+        IF CODEV_btn_on%(b) = 0 THEN
+            bg = THEME.PANEL_button_disabled_bg~&: fg = THEME.PANEL_disabled_fg~&
+        ELSEIF CODEV.hover = b THEN
+            bg = THEME.PANEL_button_hover_bg~&: fg = THEME.PANEL_button_hover_fg~&
+        ELSE
+            bg = THEME.PANEL_button_bg~&: fg = THEME.PANEL_button_fg~&
+        END IF
+        LINE (CODEV_BX(b), CODEV.btnY + 1)-(CODEV_BX(b) + CODEV_BW(b) - 1, CODEV.btnY + CODEV.btnH), bg, BF
+        LINE (CODEV_BX(b), CODEV.btnY + 1)-(CODEV_BX(b) + CODEV_BW(b) - 1, CODEV.btnY + CODEV.btnH), THEME.PANEL_button_border~&, B
+        IF THEMEED.started THEN THEMEED_seen _DEST, "", "CODEVB:" + _TRIM$(STR$(b)), "QB64 SOURCE BUTTON", CODEV_BX(b), CODEV.btnY, CODEV_BW(b), CODEV.btnH + 2, "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_BORDER|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG|K:PANEL_BUTTON_DISABLED_BG|K:PANEL_DISABLED_FG" ' Theme Edit
+        t = CODEV_btn_label$(b)
+        COLOR fg, _RGBA32(0, 0, 0, 0)
+        _UPRINTSTRING (CODEV_BX(b) + (CODEV_BW(b) - PSL_tw%(t)) \ 2, CODEV.btnY + 1 + (CODEV.btnH - _UFONTHEIGHT) \ 2), t
+    NEXT b
+    ' how much: after the buttons
+    t = _TRIM$(STR$(CODEV.rowsAll)) + " LINES" + _IIF(CODEV.fromSeq <> 0, " (SINCE CLEAR)", "")
+    b = CODEVB_N
+    IF CODEV_BX(b) + CODEV_BW(b) + 8 + PSL_tw%(t) < CODEV.x + CODEV.w - 2 THEN
+        COLOR THEME.PANEL_disabled_fg~&, _RGBA32(0, 0, 0, 0)
+        _UPRINTSTRING (CODEV_BX(b) + CODEV_BW(b) + 8, CODEV.btnY + 1 + (CODEV.btnH - _UFONTHEIGHT) \ 2), t
+    END IF
+    _FONT oldFont&
+END SUB
+
+
+' =============================================================================
+' Input
+' =============================================================================
+
+''
+' The control or row at (mx, my) - its units - as last laid out: CODEVB_*, 0 = none.
+FUNCTION CODEV_hit% (mx AS INTEGER, my AS INTEGER)
+    DIM b AS INTEGER, r AS INTEGER, lx AS INTEGER, lw AS INTEGER
+    FOR b = 1 TO CODEVB_N
+        IF mx >= CODEV_BX(b) _ANDALSO mx < CODEV_BX(b) + CODEV_BW(b) _ANDALSO my >= CODEV.btnY _ANDALSO my <= CODEV.btnY + CODEV.btnH THEN CODEV_hit% = b: EXIT FUNCTION
+    NEXT b
+    lx = CODEV.x + 2: lw = CODEV.w - 4
+    IF mx < lx _ORELSE mx >= lx + lw _ORELSE my <= CODEV.listY _ORELSE my >= CODEV.listY + CODEV.listH - 1 THEN EXIT FUNCTION
+    IF CODEV.rowsAll > CODEV.rowsFit _ANDALSO mx >= lx + lw - 2 - CODEV_SB_W THEN CODEV_hit% = CODEVB_SCROLL: EXIT FUNCTION
+    r = CODEV.scroll + 1 + (my - CODEV.listY - 1) \ CODEV.rowH
+    IF r >= 1 _ANDALSO r <= CODEV.rowsAll _ANDALSO r <= CODEV.scroll + CODEV.rowsFit THEN CODEV_hit% = CODEVB_ROW0 + r
+END FUNCTION
+
+''
+' Is viewport (inX, inY) on the panel? Every click / hover / pan gate asks here.
+FUNCTION CODEV_is_over_area% (inX AS INTEGER, inY AS INTEGER)
+    IF CODEV.visible = 0 _ORELSE CODEV.w <= 0 _ORELSE CODEV.h <= 0 THEN EXIT FUNCTION
+    IF DOCK_live%(DP_CODEVIEW) = 0 THEN EXIT FUNCTION
+    IF WZ_blocked%(DP_CODEVIEW, inX, inY) THEN EXIT FUNCTION ' a window in front covers it here
+    IF PSURF_on%(DP_CODEVIEW) THEN CODEV_is_over_area% = PSURF_in%(DP_CODEVIEW, inX, inY): EXIT FUNCTION
+    CODEV_is_over_area% = (inX >= CODEV.x _ANDALSO inX < CODEV.x + CODEV.w _ANDALSO inY >= CODEV.y _ANDALSO inY < CODEV.y + CODEV.h)
+END FUNCTION
+
+''
+' Hover (viewport px): redraw when the control under it changes.
+SUB CODEV_track (inX AS INTEGER, inY AS INTEGER)
+    DIM h AS INTEGER, rec AS INTEGER
+    IF CODEV_is_over_area%(inX, inY) THEN h = CODEV_hit%(PSURF_mx%(DP_CODEVIEW, inX), PSURF_my%(DP_CODEVIEW, inY))
+    IF h <> CODEV.hover THEN CODEV.hover = h: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    IF h > CODEVB_ROW0 _ANDALSO h - CODEVB_ROW0 <= CODEV.rowsAll THEN rec = CODEV_REC(h - CODEVB_ROW0)
+    IF rec <> CODEV.olRec THEN ' (a hovered row: its step outlined on the canvas)
+        CODEV.olRec = rec
+        CODEV_bbox rec
+        SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    END IF
+END SUB
+
+''
+' What record rec's step covers on the canvas (CODEV.olX1 .. olY2, canvas px): a shape's own
+' corners, else the pixels it changed; olX2 < olX1 when there is nothing to outline.
+SUB CODEV_bbox (rec AS INTEGER)
+    DIM r AS HISTORY_RECORD, a AS LONG, b AS LONG, oa AS LONG, oya AS LONG, ob AS LONG, oyb AS LONG
+    DIM w AS LONG, h AS LONG, x AS LONG, y AS LONG, ma AS _MEM, mb AS _MEM, pa AS _UNSIGNED LONG, pb AS _UNSIGNED LONG
+    CODEV.olX1 = 0: CODEV.olY1 = 0: CODEV.olX2 = -1: CODEV.olY2 = -1
+    IF rec < 1 _ORELSE rec > HISTORY_MAX_RECORDS THEN EXIT SUB
+    r = HISTORY_RECORDS(rec)
+    SELECT CASE r.kind
+        CASE HISTORY_KIND_LINE, HISTORY_KIND_RECT, HISTORY_KIND_ELLIPSE
+            CODEV.olX1 = _MIN(r.x1, r.x2): CODEV.olX2 = _MAX(r.x1, r.x2)
+            CODEV.olY1 = _MIN(r.y1, r.y2): CODEV.olY2 = _MAX(r.y1, r.y2)
+            EXIT SUB
+    END SELECT
+    a = r.img: b = r.img2
+    IF CODEV_img_off%(a, oa, oya) = 0 _ORELSE CODEV_img_off%(b, ob, oyb) = 0 THEN EXIT SUB
+    w = _WIDTH(a): h = _HEIGHT(a)
+    IF _WIDTH(b) <> w _ORELSE _HEIGHT(b) <> h THEN EXIT SUB
+    ma = _MEMIMAGE(a): mb = _MEMIMAGE(b)
+    CODEV.olX1 = 32767: CODEV.olY1 = 32767: CODEV.olX2 = -32768: CODEV.olY2 = -32768
+    FOR y = 0 TO h - 1
+        FOR x = 0 TO w - 1
+            _MEMGET ma, ma.OFFSET + (y * w + x) * 4, pa
+            _MEMGET mb, mb.OFFSET + (y * w + x) * 4, pb
+            IF pa <> pb THEN
+                IF x - oa < CODEV.olX1 THEN CODEV.olX1 = x - oa
+                IF x - oa > CODEV.olX2 THEN CODEV.olX2 = x - oa
+                IF y - oya < CODEV.olY1 THEN CODEV.olY1 = y - oya
+                IF y - oya > CODEV.olY2 THEN CODEV.olY2 = y - oya
+            END IF
+        NEXT x
+    NEXT y
+    _MEMFREE ma: _MEMFREE mb
+END SUB
+
+''
+' SCREEN_render, the scene (dx, dy: where the canvas is on SCRN.CANVAS&): a box round the
+' hovered row's step (CODEV_OUTLINE), two pixels wide, a pixel off it on every side.
+SUB CODEV_outline_render (dx AS LONG, dy AS LONG)
+    DIM z AS SINGLE, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, c AS _UNSIGNED LONG
+    IF CODEV.olX2 < CODEV.olX1 _ORELSE CODEV.olY2 < CODEV.olY1 THEN EXIT SUB
+    z = SCRN.zoom!: c = THEME.CODEV_outline~&
+    x1 = dx + CODEV.olX1 * z - 3: y1 = dy + CODEV.olY1 * z - 3
+    x2 = dx + (CODEV.olX2 + 1) * z + 2: y2 = dy + (CODEV.olY2 + 1) * z + 2
+    LINE (x1, y1)-(x2, y2), c, B
+    LINE (x1 + 1, y1 + 1)-(x2 - 1, y2 - 1), c, B
+    CODEV_TE(1) = x1: CODEV_TE(2) = y1: CODEV_TE(3) = x2 - x1 + 1: CODEV_TE(4) = y2 - y1 + 1 ' (Theme Edit's part, SCREEN.BM)
+END SUB
+
+''
+' Go to record rec's step: undo / redo (actions 301 / 302) until the history is there, as the
+' History palette's rows do (HISTP_goto). A press that moves nothing is allowed once.
+SUB CODEV_goto (rec AS INTEGER)
+    DIM target AS INTEGER, before AS INTEGER, stall AS INTEGER, guard AS INTEGER
+    IF rec < 1 _ORELSE rec > HISTORY.count THEN EXIT SUB
+    target = rec
+    DO WHILE HISTORY.current <> target _ANDALSO guard < HISTORY_MAX_RECORDS * 2
+        before = HISTORY.current
+        IF HISTORY.current > target THEN CMD_execute_action 301 ELSE CMD_execute_action 302
+        IF HISTORY.current = before THEN
+            stall = stall + 1
+            IF stall > 1 THEN EXIT DO
+        ELSE
+            stall = 0
+        END IF
+        guard = guard + 1
+    LOOP
+    STATUS_flash "QB64 SOURCE: BACK TO " + UCASE$(_TRIM$(HISTORY_RECORDS(target).label))
+END SUB
+
+''
+' A right-click (viewport px): its menu, for the row under it. TRUE when on the panel.
+FUNCTION CODEV_right% (inX AS INTEGER, inY AS INTEGER)
+    DIM id AS INTEGER
+    IF CODEV_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
+    CODEV_right% = TRUE
+    id = CODEV_hit%(PSURF_mx%(DP_CODEVIEW, inX), PSURF_my%(DP_CODEVIEW, inY))
+    CODEV.menuRow = 0
+    IF id > CODEVB_ROW0 _ANDALSO id - CODEVB_ROW0 <= CODEV.rowsAll THEN CODEV.menuRow = id - CODEVB_ROW0
+    CODEV_MENU_NEXT = TRUE
+    DOCK_menu_open DP_CODEVIEW, inX, inY
+END FUNCTION
+
+''
+' DOCK_menu_build for the right-click menu.
+SUB CODEV_menu_build ()
+    DIM n AS INTEGER, onRow AS INTEGER, rec AS INTEGER
+    IF CODEV.menuRow >= 1 _ANDALSO CODEV.menuRow <= CODEV.rowsAll THEN onRow = TRUE: rec = CODEV_REC(CODEV.menuRow)
+    POPUP_MENU_clear_items
+    POPUP_MENU_set_item n, "QB64 Source Code", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "Go to This Step", "", CODEV_MV_GOTO, _IIF(rec >= 1, 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    POPUP_MENU_set_item n, "Copy This Line", "", CODEV_MV_COPYLINE, _IIF(onRow, 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    POPUP_MENU_set_item n, "Copy All", "", CODEV_MV_COPY, _IIF(CODEV_btn_on%(CODEVB_COPY), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "Clear", "", CODEV_MV_CLEAR, _IIF(CODEV_btn_on%(CODEVB_CLEAR), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    POPUP_MENU_set_item n, "Show All", "", CODEV_MV_ALL, _IIF(CODEV_btn_on%(CODEVB_ALL), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    POPUP_MENU_set_item n, "Exact", "", CODEV_MV_EXACT, _IIF(CFG.CODE_VIEW_EXACT%, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "Save .BAS...", "", CODEV_MV_SAVE, _IIF(CODEV_btn_on%(CODEVB_SAVE), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    POPUP_MENU_set_item n, "Settings...", "", CODEV_MV_SETTINGS, 0: n = n + 1
+    DOCK_UI.menuN = n
+END SUB
+
+''
+' A right-click menu row was picked.
+SUB CODEV_menu_do (act AS INTEGER)
+    DIM r AS INTEGER
+    r = CODEV.menuRow: CODEV.menuRow = 0
+    SELECT CASE act
+        CASE CODEV_MV_GOTO: IF r >= 1 _ANDALSO r <= CODEV.rowsAll THEN CODEV_goto CODEV_REC(r)
+        CASE CODEV_MV_COPYLINE
+            IF r >= 1 _ANDALSO r <= CODEV.rowsAll THEN _CLIPBOARD$ = CODEV_TXT(r): STATUS_flash "QB64 SOURCE: THE LINE COPIED"
+        CASE CODEV_MV_COPY: CMD_execute_action CODEV_ACT_COPY
+        CASE CODEV_MV_CLEAR: CMD_execute_action CODEV_ACT_CLEAR
+        CASE CODEV_MV_ALL: CMD_execute_action CODEV_ACT_ALL
+        CASE CODEV_MV_EXACT: CMD_execute_action CODEV_ACT_EXACT
+        CASE CODEV_MV_SAVE: CMD_execute_action CODEV_ACT_SAVE
+        CASE CODEV_MV_SETTINGS: CMD_execute_action CODEV_ACT_SETTINGS
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The scroll strip at its-units my: the rows follow the pointer.
+SUB CODEV_scroll_to (my AS INTEGER)
+    DIM sy1 AS INTEGER, sy2 AS INTEGER, span AS INTEGER
+    sy1 = CODEV.listY + 1: sy2 = CODEV.listY + CODEV.listH - 2
+    span = sy2 - sy1: IF span < 1 THEN span = 1
+    CODEV.scroll = CINT((my - sy1) * (CODEV.rowsAll - CODEV.rowsFit) / span)
+    CODEV_clamp
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' A press (viewport px): TRUE when it was on the panel (taken).
+FUNCTION CODEV_click% (inX AS INTEGER, inY AS INTEGER)
+    DIM id AS INTEGER, my AS INTEGER
+    IF CODEV_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
+    CODEV_click% = TRUE
+    my = PSURF_my%(DP_CODEVIEW, inY)
+    id = CODEV_hit%(PSURF_mx%(DP_CODEVIEW, inX), my)
+    SELECT CASE id
+        CASE CODEVB_COPY: IF CODEV_btn_on%(id) THEN CMD_execute_action CODEV_ACT_COPY
+        CASE CODEVB_CLEAR: IF CODEV_btn_on%(id) THEN CMD_execute_action CODEV_ACT_CLEAR
+        CASE CODEVB_ALL: IF CODEV_btn_on%(id) THEN CMD_execute_action CODEV_ACT_ALL
+        CASE CODEVB_EXACT: CMD_execute_action CODEV_ACT_EXACT
+        CASE CODEVB_SAVE: IF CODEV_btn_on%(id) THEN CMD_execute_action CODEV_ACT_SAVE
+        CASE CODEVB_SETTINGS: CMD_execute_action CODEV_ACT_SETTINGS
+        CASE CODEVB_SCROLL
+            CODEV.drag = TRUE
+            CODEV_scroll_to my
+        CASE IS > CODEVB_ROW0 ' a row: go to its step (as a History palette row)
+            IF id - CODEVB_ROW0 <= CODEV.rowsAll THEN CODEV_goto CODEV_REC(id - CODEVB_ROW0)
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
+
+''
+' Each frame while the scroll strip is held (MOUSE.BM): follow the pointer. TRUE while
+' it holds the mouse.
+FUNCTION CODEV_drag_frame% (inY AS INTEGER, held AS INTEGER)
+    IF CODEV.drag = 0 THEN EXIT FUNCTION
+    CODEV_drag_frame% = TRUE
+    IF held = 0 _ORELSE CODEV.visible = 0 THEN
+        CODEV.drag = 0
+        GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        EXIT FUNCTION
+    END IF
+    CODEV_scroll_to PSURF_my%(DP_CODEVIEW, inY)
+END FUNCTION
+
+''
+' The wheel: a row a notch (Shift: 10 - the universal value step). TRUE when on the panel.
+FUNCTION CODEV_wheel% (inX AS INTEGER, inY AS INTEGER, delta AS INTEGER)
+    IF delta = 0 _ORELSE CODEV_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
+    CODEV_wheel% = TRUE
+    CODEV.scroll = CODEV.scroll - VAL_wheel_step%(SGN(delta)) ' (a value step is + for the wheel up: the list goes up)
+    CODEV_clamp
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
+
+
+' =============================================================================
+' Commands
+' =============================================================================
+
+''
+' View > QB64 SOURCE CODE.
+SUB CODEV_toggle ()
+    CFG.CODE_VIEW_PANEL% = _IIF(CFG.CODE_VIEW_PANEL%, FALSE, TRUE)
+    CONFIG_save
+    CODEV.seen = "" ' (listed again when it shows)
+    STATUS_flash "QB64 SOURCE CODE " + _IIF(CFG.CODE_VIEW_PANEL%, "ON", "OFF")
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' COPY: the statements listed (not the redo rows) on the clipboard.
+SUB CODEV_copy ()
+    DIM t AS STRING
+    CODEV_build ' (it may be hidden: list it now)
+    t = CODEV_text$(FALSE)
+    IF LEN(t) = 0 THEN STATUS_flash "NO QB64 SOURCE TO COPY": EXIT SUB
+    _CLIPBOARD$ = t
+    STATUS_flash "QB64 SOURCE COPIED (" + _TRIM$(STR$(CODEV.rowsAll)) + " LINES)"
+END SUB
+
+''
+' CLEAR: what it lists now is not listed any more (the history stays as it is).
+SUB CODEV_clear ()
+    DIM i AS INTEGER, cnt AS INTEGER
+    cnt = HISTORY.count: IF cnt > HISTORY_MAX_RECORDS THEN cnt = HISTORY_MAX_RECORDS
+    FOR i = 1 TO cnt
+        IF HISTORY_RECORDS(i).sequence > CODEV.fromSeq THEN CODEV.fromSeq = HISTORY_RECORDS(i).sequence
+    NEXT i
+    CODEV.seen = "": CODEV.scroll = 0
+    STATUS_flash "QB64 SOURCE CLEARED (SHOW ALL BRINGS IT BACK)"
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' SHOW ALL: the whole history again.
+SUB CODEV_all ()
+    CODEV.fromSeq = 0
+    CODEV.seen = ""
+    STATUS_flash "QB64 SOURCE: THE WHOLE HISTORY"
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' EXACT (CODEV_ACT_EXACT): each step as the pixels it changed, or QB64's own shapes.
+SUB CODEV_exact_toggle ()
+    CFG.CODE_VIEW_EXACT% = _NEGATE CFG.CODE_VIEW_EXACT%
+    CODEV.seen = ""
+    STATUS_flash _IIF(CFG.CODE_VIEW_EXACT%, "QB64 SOURCE: EXACT - THE PIXELS EACH STEP CHANGED", "QB64 SOURCE: QB64'S OWN SHAPES")
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The whole history (not only what came after CLEAR, not the redo steps) as a QB64-PE program:
+' a 32-bit screen the canvas's size, the statements, SLEEP.
+FUNCTION CODEV_program$ ()
+    DIM fs AS LONG, t AS STRING, lf AS STRING, sz AS STRING
+    lf = CHR$(10)
+    fs = CODEV.fromSeq: CODEV.fromSeq = 0
+    CODEV_build
+    sz = _TRIM$(STR$(SCRN.canvasW&)) + ", " + _TRIM$(STR$(SCRN.canvasH&))
+    IF CODEV_layers_in% > 1 THEN t = CODEV_layered$(sz) ELSE t = CODEV_text$(FALSE)
+    CODEV.fromSeq = fs: CODEV.seen = "" ' (listed again as it was next frame)
+    CODEV_program$ = "' QB64 SOURCE CODE of a DRAW picture - made with DRAW " + APP_VERSION$ + _IIF(CFG.CODE_VIEW_EXACT%, " (EXACT)", "") + lf _
+                   + "SCREEN _NEWIMAGE(" + sz + ", 32)" + lf _
+                   + t + _IIF(LEN(t), lf, "") + "SLEEP" + lf + "SYSTEM" + lf
+END FUNCTION
+
+''
+' How many layers the rows (not the redo rows) draw on.
+FUNCTION CODEV_layers_in% ()
+    DIM r AS INTEGER, n AS INTEGER, ids AS STRING, k AS STRING
+    FOR r = 1 TO CODEV.rowsAll
+        IF (CODEV_FL(r) AND CODEVF_REDO) <> 0 _ORELSE (CODEV_FL(r) AND CODEVF_LAYER) = 0 THEN _CONTINUE
+        k = MKL$(HISTORY_RECORDS(CODEV_REC(r)).primaryLayerId)
+        IF CODEV_id_at%(ids, k) = 0 THEN ids = ids + k: n = n + 1
+    NEXT r
+    CODEV_layers_in% = n
+END FUNCTION
+
+''
+' Where the 4-byte id k is in ids (a run of MKL$s): 1 for the first, ...; 0 when not there.
+FUNCTION CODEV_id_at% (ids AS STRING, k AS STRING)
+    DIM p AS INTEGER
+    p = INSTR(ids, k)
+    DO WHILE p > 0 _ANDALSO (p - 1) MOD 4 <> 0: p = INSTR(p + 1, ids, k): LOOP
+    IF p > 0 THEN CODEV_id_at% = (p - 1) \ 4 + 1
+END FUNCTION
+
+''
+' SAVE .BAS when the steps are on more than one layer: each layer drawn on its own image
+' (LAYERn&, made at its first ' LAYER: row; _DEST to it at each), then the layers still in
+' the document put on the screen bottom to top, as DRAW stacks them - so a step on a lower
+' layer drawn later stays under an upper one. Layer opacity and blend modes are not written.
+' sz = "w, h".
+FUNCTION CODEV_layered$ (sz AS STRING)
+    DIM r AS INTEGER, s AS STRING, lf AS STRING, ids AS STRING, k AS STRING, n AS INTEGER, p AS INTEGER
+    DIM z AS INTEGER, i AS INTEGER, v AS STRING, nPut AS INTEGER
+    lf = CHR$(10)
+    s = "DRAW_SCREEN& = _DEST" + lf
+    FOR r = 1 TO CODEV.rowsAll
+        IF CODEV_FL(r) AND CODEVF_REDO THEN _CONTINUE
+        IF CODEV_REC(r) = 0 THEN _CONTINUE ' (EXACT's _DONTBLEND: each layer's image gets its own)
+        s = s + CODEV_TXT(r) + lf
+        IF CODEV_FL(r) AND CODEVF_LAYER THEN
+            k = MKL$(HISTORY_RECORDS(CODEV_REC(r)).primaryLayerId)
+            p = CODEV_id_at%(ids, k)
+            IF p = 0 THEN
+                ids = ids + k: n = n + 1: v = "LAYER" + _TRIM$(STR$(n)) + "&"
+                s = s + v + " = _NEWIMAGE(" + sz + ", 32): _DEST " + v + lf
+                IF CFG.CODE_VIEW_EXACT% THEN s = s + "_DONTBLEND" + lf
+            ELSE
+                s = s + "_DEST LAYER" + _TRIM$(STR$(p)) + "&" + lf
+            END IF
+        END IF
+    NEXT r
+    s = s + "' the layers, bottom to top" + lf + "_DEST DRAW_SCREEN&" + lf
+    FOR z = 1 TO LAYER_COUNT
+        FOR i = 1 TO LAYER_COUNT
+            IF LAYERS(i).zIndex <> z THEN _CONTINUE
+            IF LAYERS(i).visible = 0 THEN EXIT FOR
+            k = MKL$(LAYERS(i).historyId)
+            p = CODEV_id_at%(ids, k)
+            v = "LAYER" + _TRIM$(STR$(p)) + "&"
+            ' (EXACT: the bottom one a raw copy onto the empty screen - QB64 greys a soft pixel
+            ' blended onto a clear one -, the rest blended: _PUTIMAGE copies without blending
+            ' when either image is _DONTBLEND)
+            IF p > 0 _ANDALSO CFG.CODE_VIEW_EXACT% _ANDALSO nPut > 0 THEN s = s + "_BLEND " + v + lf
+            IF p > 0 THEN s = s + "_PUTIMAGE (0, 0), " + v + " ' " + _TRIM$(LAYERS(i).label) + lf: nPut = nPut + 1
+            EXIT FOR
+        NEXT i
+    NEXT z
+    CODEV_layered$ = LEFT$(s, LEN(s) - 1)
+END FUNCTION
+
+''
+' Write the program (CODEV_program$) to file f: TRUE when written.
+FUNCTION CODEV_save% (f AS STRING)
+    DIM fh AS INTEGER, t AS STRING
+    t = CODEV_program$
+    fh = FREEFILE
+    OPEN f FOR OUTPUT AS #fh ' (an error is DRAW's handler's: RESUME NEXT, then the check below)
+    PRINT #fh, t;
+    CLOSE #fh
+    CODEV_save% = _FILEEXISTS(f)
+END FUNCTION
+
+''
+' SETTINGS (CODEV_ACT_SETTINGS): Settings > CODE, scrolled to this panel's section.
+SUB CODEV_settings ()
+    SETTINGS_open_at SETTINGS_TAB_CODE, CODEV_SETTINGS_SECTION
+END SUB
+
+''
+' SAVE .BAS (CODEV_ACT_SAVE): ask where, write the program.
+SUB CODEV_save_action ()
+    DIM f AS STRING
+    f = CYCX_save_dialog$("Save QB64 Source Code", "QB64 program (*.bas)|*.bas", ".code.bas")
+    IF f = "" THEN EXIT SUB
+    IF CODEV_save%(f) THEN
+        STATUS_flash "SAVED " + RECENT_extract_filename$(f) + ": THE PICTURE AS A QB64 PROGRAM"
+        SOUND_play SND_NEW_FILE
+    ELSE
+        STATUS_flash "QB64 SOURCE: COULD NOT WRITE " + RECENT_extract_filename$(f)
+    END IF
+END SUB
+
+''
+' What the control under the pointer is (tooltips): non-zero id, txt = the text.
+FUNCTION CODEV_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
+    DIM id AS INTEGER, r AS INTEGER, i AS INTEGER, lb AS STRING
+    txt = ""
+    IF CODEV_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
+    id = CODEV_hit%(PSURF_mx%(DP_CODEVIEW, inX), PSURF_my%(DP_CODEVIEW, inY))
+    SELECT CASE id
+        CASE CODEVB_COPY: txt = "COPY THESE QB64 STATEMENTS TO THE CLIPBOARD" + CHR$(10) + "(NOT THE GREYED ONES REDO WOULD BRING BACK)"
+        CASE CODEVB_CLEAR: txt = "CLEAR: LIST ONLY WHAT YOU DRAW FROM NOW ON" + CHR$(10) + "(THE PICTURE AND ITS UNDO STAY AS THEY ARE)"
+        CASE CODEVB_ALL: txt = "SHOW ALL: LIST THE WHOLE HISTORY AGAIN"
+        CASE CODEVB_EXACT: txt = "EXACT: EACH STEP AS THE PIXELS IT CHANGED - THE PICTURE TO THE PIXEL" + CHR$(10) + "(OFF: QB64'S OWN LINE / CIRCLE / PAINT ..., NEAR BUT NOT ALWAYS THE SAME)"
+        CASE CODEVB_SAVE: txt = "SAVE .BAS: THE WHOLE HISTORY AS A QB64-PE PROGRAM" + CHR$(10) + "(A 32-BIT SCREEN THE CANVAS'S SIZE, THE STATEMENTS, SLEEP)"
+        CASE CODEVB_SETTINGS: txt = "SETTINGS: THIS PANEL'S FONT ..." + CHR$(10) + "(SETTINGS > CODE > QB64 SOURCE CODE PANEL)"
+        CASE CODEVB_SCROLL: txt = "DRAG TO SCROLL THE SOURCE"
+        CASE IS > CODEVB_ROW0
+            r = id - CODEVB_ROW0
+            IF r < 1 _ORELSE r > CODEV.rowsAll THEN EXIT FUNCTION
+            i = CODEV_REC(r)
+            IF i >= 1 _ANDALSO i <= HISTORY_MAX_RECORDS THEN
+                lb = UCASE$(_TRIM$(HISTORY_RECORDS(i).label)): IF LEN(lb) = 0 THEN lb = UCASE$(HISTP_kind_name$(HISTORY_RECORDS(i).kind))
+                txt = lb + " - UNDO STEP" + STR$(i)
+                IF CODEV_shown$(CODEV_TXT(r), CODEV_text_w%) <> CODEV_TXT(r) THEN txt = CODEV_TXT(r) + CHR$(10) + txt ' (a long row is cut: all of it here)
+                IF CODEV_FL(r) AND CODEVF_NEW THEN txt = txt + CHR$(10) + "THE NEWEST STEP"
+                IF CODEV_FL(r) AND CODEVF_REDO THEN txt = txt + CHR$(10) + "UNDONE: REDO BRINGS IT BACK"
+                IF CODEV_FL(r) AND CODEVF_OTHER THEN txt = txt + CHR$(10) + "ON ANOTHER LAYER"
+            END IF
+    END SELECT
+    IF LEN(txt) THEN CODEV_tip_at% = 10000 + _MIN(id, 9999)
+END FUNCTION
+
+''
+' QA dump: CODEV visible x y w h rowH rowsFit rowsAll scroll newLast fromSeq listY listH
+' btnY hover; CODEVF font cellW cellH loadedFromFile; CODEVO olRec x1 y1 x2 y2 (the hovered row's step, canvas px) historyCurrent;
+' then CODEVB b x y w per button and CODEVR row record flags text per row.
+FUNCTION CODEV_dump$ ()
+    DIM d AS STRING, lf AS STRING, i AS INTEGER
+    lf = CHR$(10)
+    d = "CODEV" + DOCK_n$(CODEV.visible <> 0) + DOCK_n$(CODEV.x) + DOCK_n$(CODEV.y) + DOCK_n$(CODEV.w) + DOCK_n$(CODEV.h)
+    d = d + DOCK_n$(CODEV.rowH) + DOCK_n$(CODEV.rowsFit) + DOCK_n$(CODEV.rowsAll) + DOCK_n$(CODEV.scroll) + DOCK_n$(CODEV.newLast) + DOCK_n$(CODEV.fromSeq)
+    d = d + DOCK_n$(CODEV.listY) + DOCK_n$(CODEV.listH) + DOCK_n$(CODEV.btnY) + DOCK_n$(CODEV.hover) + lf
+    d = d + "CODEVF" + DOCK_n$(CODEV_FONT) + DOCK_n$(CODEV_CW) + DOCK_n$(CODEV_CH) + DOCK_n$(CODEV_FONT_OWN > 0) + DOCK_n$(CODEV_FONT_OWN > 0 _ANDALSO _FONTWIDTH(CODEV_FONT_OWN) = 0)
+    IF CODEV.rowsAll > 0 THEN d = d + DOCK_n$(CODEV_text_px&(CODEV_TXT(1))) + DOCK_n$(LEN(CODEV_TXT(1))) ELSE d = d + " 0 0"
+    d = d + lf
+    d = d + "CODEVO" + DOCK_n$(CODEV.olRec) + DOCK_n$(CODEV.olX1) + DOCK_n$(CODEV.olY1) + DOCK_n$(CODEV.olX2) + DOCK_n$(CODEV.olY2) + DOCK_n$(HISTORY.current) + lf
+    IF CODEV.visible THEN
+        FOR i = 1 TO CODEVB_N
+            d = d + "CODEVB" + DOCK_n$(i) + DOCK_n$(CODEV_BX(i)) + DOCK_n$(CODEV.btnY) + DOCK_n$(CODEV_BW(i)) + lf
+        NEXT i
+        FOR i = 1 TO _MIN(CODEV.rowsAll, 400)
+            d = d + "CODEVR" + DOCK_n$(i) + DOCK_n$(CODEV_REC(i)) + DOCK_n$(CODEV_FL(i)) + " " + CODEV_TXT(i) + lf
+        NEXT i
+    END IF
+    CODEV_dump$ = d
+END FUNCTION

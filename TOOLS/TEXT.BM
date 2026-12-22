@@ -1404,6 +1404,31 @@ SUB TEXT_newline ()
 END SUB
 
 ''
+' The text layer td's lines into TEXT_BUFFER / TEXT.LINE_COUNT (the history's TXT1 payload),
+' with where it starts, its line height and its first character's colour.
+SUB TEXT_buffer_from_layer (td AS INTEGER, x AS INTEGER, y AS INTEGER, lh AS INTEGER, fg AS _UNSIGNED LONG)
+    DIM c AS INTEGER, ln AS INTEGER, ch AS STRING, t AS INTEGER
+    t = td ' (a copy: by-reference params)
+    IF t < 1 _ORELSE t > TEXT_LAYER_POOL_SIZE THEN EXIT SUB
+    IF NOT TEXT_LAYER_DATA(t).used THEN EXIT SUB
+    FOR ln = 0 TO TEXT.MAX_LINES - 1: TEXT_BUFFER(ln) = "": NEXT ln
+    ln = 0
+    FOR c = 0 TO TEXT_LAYER_DATA(t).charCount - 1
+        ch = TL_CHAR(t, c)
+        IF ch = CHR$(10) THEN
+            IF ln < TEXT.MAX_LINES - 1 THEN ln = ln + 1
+        ELSE
+            TEXT_BUFFER(ln) = TEXT_BUFFER(ln) + ch
+        END IF
+    NEXT c
+    TEXT.LINE_COUNT = ln + 1
+    x = TEXT_LAYER_DATA(t).startX: y = TEXT_LAYER_DATA(t).startY
+    lh = TEXT_LAYER_get_line_y%(t, 1) - TEXT_LAYER_get_line_y%(t, 0)
+    IF lh <= 0 THEN lh = TEXT_LAYER_DATA(t).defaultLeading
+    IF TEXT_LAYER_DATA(t).charCount > 0 THEN fg = TL_FG(t, 0)
+END SUB
+
+''
 ' Applies (rasterizes) the text layer into pixels.
 ' Converts the text layer to an image layer and records history.
 ' This is the "stamp" operation — text becomes non-editable pixels.
@@ -1461,6 +1486,13 @@ SUB TEXT_apply ()
         text_history_before& = _COPYIMAGE(LAYERS(layerIdx%).imgHandle&, 32)
     END IF
 
+    ' The text as its record keeps it (lines, where, the line height, the colour) - File >
+    ' Export QB64's _UPRINTSTRING and the QB64 SOURCE CODE panel read it - from the layer,
+    ' before the rasterize frees it
+    DIM text_x AS INTEGER, text_y AS INTEGER, text_lh AS INTEGER, text_fg AS _UNSIGNED LONG
+    text_fg~& = PAINT_COLOR~&
+    IF tdIdx% >= 1 THEN TEXT_buffer_from_layer tdIdx%, text_x%, text_y%, text_lh%, text_fg~&
+
     ' Rasterize the text layer (renders text to imgHandle, frees text data)
     IF tdIdx% >= 1 THEN
         TEXT_LAYER_rasterize layerIdx%
@@ -1473,7 +1505,15 @@ SUB TEXT_apply ()
 
     ' Record in history
     IF text_history_before& < -1 THEN
-        HISTORY_record_brush LAYERS(layerIdx%).historyId&, layerIdx%, PAINT_apply_opacity~&(PAINT_COLOR~&), text_history_flags&, text_history_before&, "Text"
+        HISTORY_record_brush LAYERS(layerIdx%).historyId&, layerIdx%, PAINT_apply_opacity~&(text_fg~&), text_history_flags&, text_history_before&, "Text"
+        IF HISTORY.current% >= 1 _ANDALSO HISTORY.current% <= HISTORY_MAX_RECORDS THEN
+            IF HISTORY_RECORDS(HISTORY.current%).kind% = HISTORY_KIND_BRUSH _ANDALSO RTRIM$(HISTORY_RECORDS(HISTORY.current%).label$) = "Text" THEN
+                HISTORY_RECORDS(HISTORY.current%).x1% = text_x%
+                HISTORY_RECORDS(HISTORY.current%).y1% = text_y%
+                HISTORY_RECORDS(HISTORY.current%).w%  = TEXT.LINE_COUNT
+                HISTORY_RECORDS(HISTORY.current%).h%  = text_lh%
+            END IF
+        END IF
         ' Store text payload for history replay
         IF TEXT.USE_CUSTOM AND TEXT.CUSTOM_FONT_HANDLE > 0 THEN
             HISTORY_set_payload HISTORY.current%, HISTORY_text_payload$(TEXT.LINE_COUNT, 2, RTRIM$(TEXT.CUSTOM_FONT_PATH), TEXT.CUSTOM_FONT_SIZE), 2

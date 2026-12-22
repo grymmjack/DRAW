@@ -38,14 +38,16 @@ TYPE PSURF_OBJ
     sdirty AS INTEGER ' drawn again since its half-step picture (HSC_IMG) was made
 END TYPE
 
-CONST PSURF_N = 20 ' the dock panels: DP_TOOLBOX .. DP_DRAWSTR
+CONST PSURF_N = DP_PREVIEW - 1 ' the dock panels: DP_TOOLBOX .. DP_CODEVIEW
 DIM SHARED PSURF(1 TO PSURF_N) AS PSURF_OBJ
 
 ' Half-step copies onto the window (HSC_put): a panel or native window at 1.5x, 2.5x ..
 ' resampled (CFG.PANEL_HALF_FILTER) into HSC_IMG(slot), and the source as last
 ' resampled in HSC_COPY(slot) (skip when nothing changed). Slots: the DP_* ids, then
 ' the extra pictures some windows put up (HSC_ADVCP_MENU).
-CONST HSC_N = 24
-CONST HSC_ADVCP_MENU = 22 ' the Advanced Color Picker's context menu
-CONST HSC_SWATCH_MENU = 23 ' the Swatches set list / gear menu
+' (Until 2026-12-22 these were 22 / 23 - the Mixer's and the ADVCP's own slots - and
+' HSC_N 24 left the Swatches (28) unsmoothed.)
+CONST HSC_ADVCP_MENU = DP_COUNT + 1 ' the Advanced Color Picker's context menu
+CONST HSC_SWATCH_MENU = DP_COUNT + 2 ' the Swatches set list / gear menu
+CONST HSC_N = DP_COUNT + 2
 DIM SHARED HSC_IMG(1 TO HSC_N) AS LONG, HSC_COPY(1 TO HSC_N) AS LONG

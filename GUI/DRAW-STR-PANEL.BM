@@ -175,10 +175,27 @@ END SUB
 SUB DSP_check (k AS INTEGER)
     DSP.vals = CLAY_VALS(k)
     IF DSTRX_compile%(CLAY_VALS(k)) THEN
-        DSP.err = "": DSP.errAt = 0
+        DSP.err = "": DSP.errAt = 0: DSP.fix = 0
     ELSE
-        DSP.err = DSTR_ERR: DSP.errAt = DSTR_ERR_AT
+        DSP.err = DSTR_ERR: DSP.errAt = DSTR_ERR_AT: DSP.fix = DSTR_FIX
     END IF
+END SUB
+
+''
+' F8 / a click on the help line while it names a VARPTR$ with no = before it: the =
+' written in (DSTR_vp_fix$), as typed - one undo step with the typing around it.
+SUB DSP_fix ()
+    DIM t AS STRING, i AS LONG
+    IF DSP.fix = 0 THEN EXIT SUB
+    t = DSTR_vp_fix$(DSP_ED.txt, DSP.fix)
+    IF LEN(t) = 0 THEN EXIT SUB
+    i = 1
+    DO WHILE i <= LEN(DSP_ED.txt) _ANDALSO MID$(t, i, 1) = MID$(DSP_ED.txt, i, 1): i = i + 1: LOOP
+    DSP_ED.caret = i - 1: DSP_ED.anchor = i - 1
+    SED_insert DSP_ED, "="
+    DSP_apply
+    STATUS_flash "= WRITTEN BEFORE VARPTR$: EACH NUMBER FROM A VARIABLE NEEDS ITS OWN"
+    DSP_redraw
 END SUB
 
 ''
@@ -960,6 +977,8 @@ SUB DSP_frame ()
                 DSP_transport hot
             END IF
             DSP_redraw
+        ELSEIF DSP.gotPress _ANDALSO over _ANDALSO DSP.fix <> 0 _ANDALSO my >= DSP.sy _ANDALSO my < DSP.sy + DSP_row_h% _ANDALSO mx >= DSP_ED.x _ANDALSO mx < DSP_ED.x + DSP_ED.w THEN
+            DSP_fix ' (the help line names a VARPTR$ missing its =: a click writes it)
         ELSEIF DSP.gotPress _ANDALSO over _ANDALSO SED_in%(DSP_ED, mx, my) THEN
             DSP_relex ' (a second press selects the token there: SLX_ must be this text's)
             SED_press DSP_ED, mx, my
@@ -1067,6 +1086,8 @@ SUB DSP_key1 (k AS LONG)
         CASE 16128: DSP_transport _IIF(shift, DSP_B_STOP, DSP_B_PLAY): EXIT SUB
         CASE 22528: DSP_transport DSP_B_STOP: EXIT SUB
         CASE -17408, -34048, -16128, -23808, -34560, -22528: EXIT SUB ' (their releases)
+        CASE 16896: DSP_fix: EXIT SUB ' F8: a VARPTR$ missing its = (DSP.fix)
+        CASE -16896: EXIT SUB
     END SELECT
     u = k
     IF ctrl _ANDALSO ((u >= 65 _ANDALSO u <= 90) _ORELSE (u >= 97 _ANDALSO u <= 122)) THEN u = ASC(UCASE$(CHR$(u))) - 64
@@ -1127,6 +1148,9 @@ FUNCTION DSP_dump$ ()
     t = DSP_help$(isErr)
     lit = DSP_lit_tok%
     d = d + "DSPH " + UCASE$(t) + CHR$(10)
+    x = DSP_ED.x: y = DSP.sy: w = DSP_ED.w: h = DSP_row_h%
+    PSURF_rect_to_view DP_DRAWSTR, x, y, w, h
+    d = d + "DSPF" + DOCK_n$(DSP.fix) + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + CHR$(10) ' (a VARPTR$ missing its =, and the help line a click fixes it from)
     d = d + "DSPL" + DOCK_n$(_IIF(lit > 0, DSTR_ref_row%(SLX_TK(_MAX(1, lit))), 0)) + CHR$(10)
     IF DSP.cw > 0 THEN
         x = DSP.cx: y = DSP.cy: w = DSP.cw: h = DSP.ch

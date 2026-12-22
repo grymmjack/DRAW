@@ -48,7 +48,8 @@ wsa() { awk '$1=="WSA" {print $2}' "$DK_DUMP"; }
 # (2026-12-07: and the panels added since, off here - History / Actions, the I/O + PANELS bars)
 # (2026-12-16: and the TEXTMODE + LAYER PROPERTIES panels - QA pins them off; textmode, docked under the Character Map, it stayed
 # behind when the map floated: 'still docked: [RIGHT.2: textmode]')
-HIDDEN='(textbar|selbar|mypaint|mypaintset|brushes|history|actions|iobar|panelsbar|textmode|layerprops)'
+# (2026-12-22: and the bottom rows - DRAW STRING (only with a DRAW STRING layer) and QB64 SOURCE CODE (off here))
+HIDDEN='(textbar|selbar|mypaint|mypaintset|brushes|history|actions|iobar|panelsbar|textmode|layerprops|drawstring|codeview)'
 tree_nt() { dk_tree | tr ';' '\n' | grep -vE "^ *[A-Z]+\.[0-9]+: $HIDDEN( [|] $HIDDEN)* *\$" | tr '\n' ';' | sed 's/;$//'; }
 state() { grep -E '^P |^WIN ' "$DK_DUMP" | grep -v '^P [a-z0-9]* 0 0 '; }
 snap() { dk_park; dk_settle; state > "$WSD/$1.txt"; info "--- $1: WSA $(wsa); TREE [$(dk_tree)]"; }

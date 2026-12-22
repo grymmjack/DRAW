@@ -77,7 +77,7 @@ FUNCTION DSTR_parse% (src AS STRING)
     DIM keepName(1 TO DSTR_VAR_MAX) AS STRING, keepVal(1 TO DSTR_VAR_MAX) AS STRING
     keepN = DSTR_VN
     FOR i = 1 TO keepN: keepName(i) = DSTR_VNAME(i): keepVal(i) = DSTR_VVAL(i): NEXT i
-    DSTR_S = "": DSTR_AT = "": DSTR_VN = 0: DSTR_ERR = "": DSTR_ERR_AT = 0
+    DSTR_S = "": DSTR_AT = "": DSTR_VN = 0: DSTR_ERR = "": DSTR_ERR_AT = 0: DSTR_FIX = 0
     n = LEN(src)
     DSTR_EXPR = DSTR_is_expr%(src)
     IF DSTR_EXPR = 0 THEN
@@ -170,13 +170,43 @@ FUNCTION DSTR_parse% (src AS STRING)
                 IF k = 61 THEN kd = DSTR_K_NUM
                 IF k = 88 _ORELSE k = 120 THEN kd = DSTR_K_STR
             END IF
-            IF kd = 0 THEN DSTR_ERR = "VARPTR$(" + DSTR_VNAME(vi) + ") has to come right after = or X": DSTR_ERR_AT = CVL(MID$(DSTR_AT, (p - 1) * 4 + 1, 4)): EXIT FUNCTION
+            IF kd = 0 THEN
+                ' (QB64's draw_num reads a variable only after an =, each number its own: P=VARPTR$(F),=VARPTR$(B))
+                DSTR_ERR_AT = CVL(MID$(DSTR_AT, (p - 1) * 4 + 1, 4)): DSTR_FIX = DSTR_ERR_AT
+                k = 0: IF p > 1 THEN k = ASC(DSTR_S, p - 1)
+                IF k = 44 THEN
+                    DSTR_ERR = "write ,=VARPTR$(" + DSTR_VNAME(vi) + "): each number from a variable needs its own = (F8: fix it)"
+                ELSE
+                    DSTR_ERR = "write =VARPTR$(" + DSTR_VNAME(vi) + ") for a number, X then VARPTR$ for a string (F8: put the =)"
+                END IF
+                EXIT FUNCTION
+            END IF
             IF DSTR_VKIND(vi) <> 0 _ANDALSO DSTR_VKIND(vi) <> kd THEN DSTR_ERR = DSTR_VNAME(vi) + " is read as a number and as a string": DSTR_ERR_AT = CVL(MID$(DSTR_AT, (p - 1) * 4 + 1, 4)): EXIT FUNCTION
             DSTR_VKIND(vi) = kd
             p = p + 1
         END IF
     NEXT p
     DSTR_parse% = TRUE
+END FUNCTION
+
+''
+' src with the = DSTR_parse% found missing before the VARPTR$ at source place at
+' (DSTR_FIX) written in: P=VARPTR$(F),VARPTR$(B) -> P=VARPTR$(F),=VARPTR$(B), and in a
+' program's form "P=" + VARPTR$(F) + "," + VARPTR$(B) inside the string before it ->
+' "," + becomes ",=" +. "" when at is no VARPTR$.
+FUNCTION DSTR_vp_fix$ (src AS STRING, at AS LONG)
+    DIM j AS LONG
+    IF at < 1 _ORELSE at > LEN(src) THEN EXIT FUNCTION
+    IF UCASE$(MID$(src, at, 7)) <> "VARPTR$" THEN EXIT FUNCTION
+    j = at - 1
+    DO WHILE j >= 1 _ANDALSO DSTR_blank%(src, j): j = j - 1: LOOP
+    IF j >= 1 _ANDALSO MID$(src, j, 1) = "+" THEN ' (joined with +: the = goes at the end of the string before it)
+        j = j - 1
+        DO WHILE j >= 1 _ANDALSO DSTR_blank%(src, j): j = j - 1: LOOP
+        IF j >= 1 _ANDALSO MID$(src, j, 1) = CHR$(34) THEN DSTR_vp_fix$ = LEFT$(src, j - 1) + "=" + MID$(src, j): EXIT FUNCTION
+        EXIT FUNCTION
+    END IF
+    DSTR_vp_fix$ = LEFT$(src, at - 1) + "=" + MID$(src, at)
 END FUNCTION
 
 ''
@@ -861,7 +891,7 @@ FUNCTION DSTR_ref$ (row AS INTEGER)
         CASE 9: DSTR_ref$ = "A n|turn n quarter turns (0-3)|A|" + _TRIM$(STR$(SLX_G_STATE))
         CASE 10: DSTR_ref$ = "TA n|turn to n degrees|TA|" + _TRIM$(STR$(SLX_G_STATE))
         CASE 11: DSTR_ref$ = "X + VARPTR$(s$)|draw the DRAW string in s$|X|" + _TRIM$(STR$(SLX_G_CALL))
-        CASE 12: DSTR_ref$ = "= + VARPTR$(n)|a number from a variable|VARPTR$|" + _TRIM$(STR$(SLX_G_VAR))
+        CASE 12: DSTR_ref$ = "= + VARPTR$(n)|a number from a variable; each number its own = (P=VARPTR$(f),=VARPTR$(b))|VARPTR$|" + _TRIM$(STR$(SLX_G_VAR))
     END SELECT
 END FUNCTION
 

@@ -41,7 +41,19 @@ check "... a + at the end is still a mistake", STR$(DSTR_parse%("R10 + VARPTR$(n
 ok = DSTR_parse%(qt$("R10") + " + " + CHR$(34) + "D5")
 check "no closing quote: where", STR$(ok) + STR$(DSTR_ERR_AT), STR$(FALSE) + STR$(9)
 ok = DSTR_parse%(qt$("R") + " + VARPTR$(n)")
-check "VARPTR$ not after = or X", STR$(ok) + " " + DSTR_ERR, STR$(FALSE) + " VARPTR$(n) has to come right after = or X"
+check "VARPTR$ not after = or X", STR$(ok) + " " + DSTR_ERR, STR$(FALSE) + " write =VARPTR$(n) for a number, X then VARPTR$ for a string (F8: put the =)"
+' P with two variables (Rick 2026-12-22): QB64's draw_num reads a variable only after an =,
+' each number its own - P=VARPTR$(F),VARPTR$(B) is refused (QB64 raises an error), ,= fixes it
+ok = DSTR_parse%("P=VARPTR$(FILL),VARPTR$(BORDER)")
+check "P=VARPTR$(F),VARPTR$(B): refused, the 2nd VARPTR$ marked, ,= named", STR$(ok) + STR$(DSTR_FIX) + STR$(DSTR_ERR_AT) + " " + LEFT$(DSTR_ERR, 35), STR$(FALSE) + STR$(17) + STR$(17) + " write ,=VARPTR$(BORDER): each numbe"
+check "... DSTR_vp_fix$ writes the =", DSTR_vp_fix$("P=VARPTR$(FILL),VARPTR$(BORDER)", DSTR_FIX), "P=VARPTR$(FILL),=VARPTR$(BORDER)"
+ok = DSTR_parse%("P=VARPTR$(FILL),=VARPTR$(BORDER)") ' (its own statement: QB64 evaluates arguments in no set order)
+check "... which parses", STR$(ok) + STR$(DSTR_FIX), STR$(TRUE) + STR$(0)
+t = qt$("P=") + " + VARPTR$(F) + " + qt$(",") + " + VARPTR$(B)"
+ok = DSTR_parse%(t)
+check "the program's form with no 2nd =: refused, fixed inside the string before the +", STR$(ok) + " " + DSTR_vp_fix$(t, DSTR_FIX), STR$(FALSE) + " " + qt$("P=") + " + VARPTR$(F) + " + qt$(",=") + " + VARPTR$(B)"
+check "C VARPTR$(k): the = before it", DSTR_vp_fix$("C VARPTR$(k)", 3), "C =VARPTR$(k)"
+check "no VARPTR$ there: no fix", DSTR_vp_fix$("C VARPTR$(k)", 2), ""
 check "a number and a string at once", STR$(DSTR_parse%(qt$("R=") + " + VARPTR$(n) + " + qt$("X") + " + VARPTR$(n)")), STR$(FALSE)
 ok = DSTR_parse%(qt$("R=") + " + VARPTR$(n)"): DSTR_set_var "n", "7"
 ok = DSTR_parse%(qt$("D=") + " + VARPTR$(N)")
@@ -207,6 +219,8 @@ t = qbcase$("A", qt$("R=") + " + VARPTR$(len1%) + " + qt$(" D10 X") + " + VARPTR
 check "copy: RGB keeps the user's variables (DIM'd, their values) and expression", t, _
     "' DRAW STRING layer " + qt$("A") + " - made with DRAW TEST|' on a 32-bit screen, e.g. SCREEN _NEWIMAGE(640, 480, 32)|DIM len1%: len1% = 12|DIM part1$: part1$ = " + qt$("C4294901760 L6 E2") + "|" + _
     "DRAW " + qt$("BM10,10 C4294967295 S4 TA0") + " ' where it starts: the pen, its colour, scale and angle|DRAW " + qt$("R=") + " + VARPTR$(len1%) + " + qt$(" D10 X") + " + VARPTR$(part1$)|"
+t = qbcase$("P2", "C4294901760 R10 D10 L10 U10 BF5 P=VARPTR$(fc~&),=VARPTR$(bc~&)", "fc~&=4278255360|bc~&=4294901760", DSTR_RGB, "", 30, 30, &HFFFFFFFF~&, 4, 0)
+check "copy: P=VARPTR$(fill),=VARPTR$(border) -> each its own = in the program", STR$(INSTR(t, qt$(",=") + " + VARPTR$(bc~&)") > 0) + STR$(INSTR(t, "NOT COMPILED")), STR$(TRUE) + STR$(0)
 t = qbcase$("B", "C1 R10 D10 L10 U10 BF5 P2,1 TA30 C2 U20", "", DSTR_PALETTE, pal, 20, 20, 1, 4, 0)
 check "copy: palette colours -> baked, the colours 32-bit", t, "' DRAW STRING layer " + qt$("B") + " - made with DRAW TEST|' on a 32-bit screen, e.g. SCREEN _NEWIMAGE(640, 480, 32)|DRAW " + _
     qt$("BM20,20 C4294901760 S4 TA0 C4294901760 R10 D10 L10 U10 BF5 P4278255360,4294901760 TA30 C4278255360 U20") + "|"

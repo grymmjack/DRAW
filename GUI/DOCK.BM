@@ -65,6 +65,7 @@ FUNCTION DOCK_panel_shown% (id AS INTEGER)
         CASE DP_TEXTMODE: DOCK_panel_shown% = (TXP_wanted% <> 0) ' (View > TEXTMODE, with a TEXTMODE layer)
         CASE DP_LAYERPROPS: DOCK_panel_shown% = (LPP_wanted% <> 0) ' (View > Layer Properties, with a code layer)
         CASE DP_DRAWSTR: DOCK_panel_shown% = (DSP_wanted% <> 0) ' (View > DRAW String, with a DRAW string layer)
+        CASE DP_CODEVIEW: DOCK_panel_shown% = (CODEV_wanted% <> 0) ' (View > QB64 Source Code)
         CASE DP_PANELSBAR, DP_IOBAR: DOCK_panel_shown% = (CBAR_wanted%(CBAR_of_dp%(id)) <> 0) ' (View > PANELS Bar / I/O Bar: GUI/CMDBARS)
         CASE DP_PREVIEW: DOCK_panel_shown% = (PREVIEW.visible% <> 0 _ANDALSO PREVIEW.autoHidden% = 0)
         CASE DP_MIXER: DOCK_panel_shown% = (COLORMIXER.visible% <> 0 _ANDALSO COLORMIXER.autoHidden% = 0 _ANDALSO COLORMIXER.initialized% <> 0)
@@ -118,6 +119,7 @@ FUNCTION DOCK_panel_w_units% (id AS INTEGER)
         CASE DP_TEXTMODE: DOCK_panel_w_units% = TXP_COL_W
         CASE DP_LAYERPROPS: DOCK_panel_w_units% = LPP_COL_W
         CASE DP_DRAWSTR: DOCK_panel_w_units% = DSP_CARD_MIN
+        CASE DP_CODEVIEW: DOCK_panel_w_units% = CODEV_COL_W
         CASE DP_PANELSBAR, DP_IOBAR: DOCK_panel_w_units% = CBAR_width%(CBAR_of_dp%(id))
         CASE DP_WORKFLOW ' one button column (first letters); the toolbox's width in its column
             DOCK_panel_w_units% = WF_min_w%
@@ -196,6 +198,8 @@ SUB DOCK_panel_box (id AS INTEGER, axisH AS INTEGER, cross AS INTEGER, minS AS I
             minS = PSURF_v%(id, LPP_MIN_W): stretchy = TRUE ' a form: its rows take the width
         CASE DP_DRAWSTR
             minS = PSURF_v%(id, DSP_MIN_W): stretchy = TRUE ' an editor: its lines wrap to the width
+        CASE DP_CODEVIEW
+            minS = PSURF_v%(id, CODEV_MIN_W): stretchy = TRUE ' a list: any width (long lines are cut)
         CASE DP_CHARMAP ' its cells flow into the width: as narrow as a few of them (R4-29)
             minS = PSURF_v%(id, CHARMAP_width_eff%(CHARMAP_MIN_CELLS_PER_ROW)): stretchy = TRUE
     END SELECT
@@ -312,6 +316,7 @@ FUNCTION DOCK_panel_max_w% (id AS INTEGER)
         CASE DP_HISTORY, DP_ACTIONS: DOCK_panel_max_w% = 1200 ' (a wider list)
         CASE DP_LAYERPROPS: DOCK_panel_max_w% = PSURF_v%(id, LPP_COL_W * 3) ' (a form's rows: wider says nothing more)
         CASE DP_DRAWSTR: DOCK_panel_max_w% = 4000 ' (a long string: as wide as it gets)
+        CASE DP_CODEVIEW: DOCK_panel_max_w% = 4000 ' (long statements: as wide as it gets)
         CASE DP_TEXTMODE: DOCK_panel_max_w% = PSURF_v%(id, TXP_COL_W * 2 + 8 + TXP_SB_W) ' two of its section columns (a row lays out its own width; Rick 2026-12-12: a row's 807 px carried into a column hid it)
         CASE DP_CHARMAP: DOCK_panel_max_w% = PSURF_v%(id, CHARMAP_width_eff%(CHARMAP_CELL_COUNT \ 4)) ' (64 cells a row)
         CASE DP_PANELSBAR, DP_IOBAR: DOCK_panel_max_w% = PSURF_v%(id, CBAR_max_w%(CBAR_of_dp%(id))) ' (wider: more icon columns - its column's edge)
@@ -359,6 +364,7 @@ SUB DOCK_build_default ()
     DOCK_textmode_place ' (above the Character Map)
     DOCK_layerprops_place ' (under the Layers)
     DOCK_drawstr_place ' (a row under the canvas)
+    DOCK_codeview_place ' (a row under the canvas too)
     DOCK_cbar_place CBAR_PANELS ' (hidden until View turns them on: GUI/CMDBARS)
     DOCK_cbar_place CBAR_IO
     DOCK_READY = TRUE
@@ -438,6 +444,11 @@ SUB DOCK_adopt_new_panels ()
     ' the DRAW STRING panel (2026-12-21): a row under the canvas
     IF DPANEL(DP_DRAWSTR).slot = 0 _ANDALSO DPANEL(DP_DRAWSTR).fl = 0 THEN
         DOCK_drawstr_place
+        IF WS_ACTIVE = 0 _ANDALSO CFG.STOCK_DEFAULT_LAYOUT% = 0 THEN DOCK_ADOPT_SAVE = TRUE
+    END IF
+    ' the QB64 SOURCE CODE panel (2026-12-22): a row under the canvas too
+    IF DPANEL(DP_CODEVIEW).slot = 0 _ANDALSO DPANEL(DP_CODEVIEW).fl = 0 THEN
+        DOCK_codeview_place
         IF WS_ACTIVE = 0 _ANDALSO CFG.STOCK_DEFAULT_LAYOUT% = 0 THEN DOCK_ADOPT_SAVE = TRUE
     END IF
     ' the PANELS / I/O bars (2026-11-22): beside the advanced / edit bar
@@ -714,6 +725,15 @@ END SUB
 
 
 ''
+' The QB64 SOURCE CODE panel's place when an arrangement has none: a row of its own
+' under the canvas (PLANS/CODE-MODE.md: the code reads under the picture it draws).
+SUB DOCK_codeview_place ()
+    DIM c AS INTEGER
+    c = DOCK_move_to_new_col%(DP_CODEVIEW, DOCK_BOTTOM, DOCK_MAX_COLS + 1)
+END SUB
+
+
+''
 ' The PANELS bar's / I/O bar's place when an arrangement has none (GUI/CMDBARS): a
 ' column of its own beside the advanced bar (PANELS) / the edit bar (I/O) - on its
 ' side, the next column in towards the canvas - else on the right.
@@ -960,6 +980,7 @@ FUNCTION DOCK_min_h% (id AS INTEGER)
     IF id = DP_TEXTMODE THEN DOCK_min_h% = PSURF_v%(id, TXP_min_h%) ' its header + a few rows; the rest scrolls
     IF id = DP_LAYERPROPS THEN DOCK_min_h% = PSURF_v%(id, LPP_min_h%) ' its header + three rows; the form scrolls
     IF id = DP_DRAWSTR THEN DOCK_min_h% = PSURF_v%(id, DSP_min_h%) ' its header + three lines + the help line
+    IF id = DP_CODEVIEW THEN DOCK_min_h% = PSURF_v%(id, CODEV_min_h%) ' its header + three rows + the buttons
     IF id = DP_DRAWER THEN
         dScl = DRAWER_scale%
         IF dScl < 1 THEN dScl = 1
@@ -1004,7 +1025,7 @@ FUNCTION DOCK_own_header_u% (id AS INTEGER)
     DIM s AS INTEGER
     SELECT CASE id
         CASE DP_LAYERS: DOCK_own_header_u% = THEME.LAYER_PANEL_header_height%: EXIT FUNCTION
-        CASE DP_HISTORY, DP_ACTIONS, DP_TEXTMODE, DP_LAYERPROPS, DP_DRAWSTR
+        CASE DP_HISTORY, DP_ACTIONS, DP_TEXTMODE, DP_LAYERPROPS, DP_DRAWSTR, DP_CODEVIEW
         CASE ELSE: EXIT FUNCTION
     END SELECT
     IF DOCK_floating%(id) = 0 THEN
@@ -1021,7 +1042,7 @@ END FUNCTION
 ' Does panel id's own header have the twirl (click it / double-click the
 ' header: collapse, as on a strip)? Docked History / Actions.
 FUNCTION DOCK_header_twirl% (id AS INTEGER)
-    IF id <> DP_HISTORY _ANDALSO id <> DP_ACTIONS _ANDALSO id <> DP_TEXTMODE _ANDALSO id <> DP_LAYERPROPS _ANDALSO id <> DP_DRAWSTR THEN EXIT FUNCTION
+    IF id <> DP_HISTORY _ANDALSO id <> DP_ACTIONS _ANDALSO id <> DP_TEXTMODE _ANDALSO id <> DP_LAYERPROPS _ANDALSO id <> DP_DRAWSTR _ANDALSO id <> DP_CODEVIEW THEN EXIT FUNCTION
     IF DOCK_floating%(id) THEN EXIT FUNCTION
     DOCK_header_twirl% = (DOCK_own_header_u%(id) > 0)
 END FUNCTION
@@ -1205,6 +1226,10 @@ SUB DOCK_apply_rect (id AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h 
             PSURF_set_rect id, x, y, w, h
             DSP.x = x: DSP.y = y
             DSP.w = PSURF(id).uw: DSP.h = PSURF(id).uh
+        CASE DP_CODEVIEW
+            PSURF_set_rect id, x, y, w, h
+            CODEV.x = x: CODEV.y = y
+            CODEV.w = PSURF(id).uw: CODEV.h = PSURF(id).uh
         CASE DP_PANELSBAR, DP_IOBAR ' (as the advanced bar: GUI/CMDBARS)
             DIM cbi AS INTEGER
             cbi = CBAR_of_dp%(id)
@@ -1528,6 +1553,7 @@ FUNCTION DOCK_row_want_h% (id AS INTEGER)
         CASE DP_TEXTMODE: h = PSURF_v%(id, TXP_want_h%)
         CASE DP_LAYERPROPS: h = PSURF_v%(id, LPP_want_h%)
         CASE DP_DRAWSTR: h = PSURF_v%(id, DSP_want_h%)
+        CASE DP_CODEVIEW: h = PSURF_v%(id, CODEV_want_h%)
     END SELECT
     DOCK_row_want_h% = _MAX(h, DOCK_row_panel_min_h%(id))
 END FUNCTION
@@ -1663,6 +1689,11 @@ SUB DOCK_row_panel_box (id AS INTEGER, hh AS INTEGER, minW AS INTEGER, basisW AS
         CASE DP_DRAWSTR ' the editor takes the room the row gives it
             minW = PSURF_v%(id, DSP_MIN_W)
             basisW = PSURF_v%(id, DSP_CARD_MIN)
+            stretchy = TRUE
+            EXIT SUB
+        CASE DP_CODEVIEW ' (as the DRAW STRING panel)
+            minW = PSURF_v%(id, CODEV_MIN_W)
+            basisW = PSURF_v%(id, CODEV_COL_W)
             stretchy = TRUE
             EXIT SUB
         CASE DP_CHARMAP ' its grid takes the room the row gives it, whole cells (CHARMAP_cells_per_row%)
@@ -2020,7 +2051,7 @@ FUNCTION DOCK_row_slot_edge_at% (mx AS INTEGER, my AS INTEGER)
     rg = REGION_hit_test%(mx, my)
     SELECT CASE rg
         CASE REGION_GLOBAL, REGION_CANVAS, REGION_TOOLBAR, REGION_ORGANIZER, REGION_DRAWER, _
-             REGION_EDIT_BAR, REGION_ADV_BAR, REGION_LAYER_PANEL, REGION_CHARMAP, REGION_WORKFLOW, REGION_TEXT_BAR, REGION_SEL_BAR, REGION_MYPAINT, REGION_MYPSET, REGION_BRUSHES, REGION_HISTORY, REGION_ACTIONS, REGION_PANELS_BAR, REGION_IO_BAR, REGION_TEXTMODE_PANEL, REGION_LAYER_PROPS, REGION_DRAWSTR
+             REGION_EDIT_BAR, REGION_ADV_BAR, REGION_LAYER_PANEL, REGION_CHARMAP, REGION_WORKFLOW, REGION_TEXT_BAR, REGION_SEL_BAR, REGION_MYPAINT, REGION_MYPSET, REGION_BRUSHES, REGION_HISTORY, REGION_ACTIONS, REGION_PANELS_BAR, REGION_IO_BAR, REGION_TEXTMODE_PANEL, REGION_LAYER_PROPS, REGION_DRAWSTR, REGION_CODEVIEW
         CASE ELSE
             IF DOCK_native_for_region%(rg) = 0 THEN EXIT FUNCTION
     END SELECT
@@ -2169,6 +2200,7 @@ SUB DOCK_float_clamp (id AS INTEGER, barY1 AS INTEGER, dockY2 AS INTEGER)
         CASE DP_TEXTMODE: minW = PSURF_v%(id, TXP_MIN_W) + 2
         CASE DP_LAYERPROPS: minW = PSURF_v%(id, LPP_MIN_W) + 2
         CASE DP_DRAWSTR: minW = PSURF_v%(id, DSP_MIN_W) + 2
+        CASE DP_CODEVIEW: minW = PSURF_v%(id, CODEV_MIN_W) + 2
         CASE DP_LAYERS: minW = PSURF_v%(id, LAYERS_min_width%) + 2 ' not the width it had docked
         CASE DP_CHARMAP ' no wider / taller than its whole grid (no gap past it); narrower, it scrolls (R4-28)
             IF DPANEL(id).fw > PSURF_v%(id, CHARMAP_full_w%) + 2 THEN DPANEL(id).fw = PSURF_v%(id, CHARMAP_full_w%) + 2
@@ -2528,7 +2560,7 @@ FUNCTION DOCK_handle_at% (mx AS INTEGER, my AS INTEGER)
     rg = REGION_hit_test%(mx, my)
     SELECT CASE rg
         CASE REGION_GLOBAL, REGION_CANVAS, REGION_TOOLBAR, REGION_ORGANIZER, REGION_DRAWER, _
-             REGION_EDIT_BAR, REGION_ADV_BAR, REGION_LAYER_PANEL, REGION_CHARMAP, REGION_WORKFLOW, REGION_TEXT_BAR, REGION_SEL_BAR, REGION_MYPAINT, REGION_MYPSET, REGION_BRUSHES, REGION_HISTORY, REGION_ACTIONS, REGION_PANELS_BAR, REGION_IO_BAR, REGION_TEXTMODE_PANEL, REGION_LAYER_PROPS, REGION_DRAWSTR
+             REGION_EDIT_BAR, REGION_ADV_BAR, REGION_LAYER_PANEL, REGION_CHARMAP, REGION_WORKFLOW, REGION_TEXT_BAR, REGION_SEL_BAR, REGION_MYPAINT, REGION_MYPSET, REGION_BRUSHES, REGION_HISTORY, REGION_ACTIONS, REGION_PANELS_BAR, REGION_IO_BAR, REGION_TEXTMODE_PANEL, REGION_LAYER_PROPS, REGION_DRAWSTR, REGION_CODEVIEW
         CASE ELSE
             ' over a native window: only its own handle (when it is docked)
             only = DOCK_native_for_region%(rg)
@@ -2696,6 +2728,7 @@ SUB DOCK_menu_build (id AS INTEGER)
     IF DOCK_UI.menuPen THEN PENPR_menu_build: EXIT SUB ' the Pen Control presets menu
     IF DOCK_UI.menuMyp THEN MYPP_menu_build: EXIT SUB ' the MyPaint group dropdown
     IF DOCK_UI.menuHist THEN HISTP_menu_build: EXIT SUB ' the History palette's right-click menu
+    IF DOCK_UI.menuCodev THEN CODEV_menu_build: EXIT SUB ' the QB64 SOURCE CODE panel's
     IF DOCK_UI.menuActs THEN ACTP_menu_build: EXIT SUB ' the Actions palette's
     IF DOCK_UI.menuLpp THEN LPPR_menu_build: EXIT SUB ' the LAYER PROPERTIES presets
     IF DOCK_UI.menuTm THEN TM_menu_build: EXIT SUB ' TEXTMODE's right-click menu
@@ -2783,6 +2816,7 @@ SUB DOCK_menu_open (id AS INTEGER, mx AS INTEGER, my AS INTEGER)
     DOCK_UI.menuPen = PENPR_MENU_NEXT: PENPR_MENU_NEXT = 0 ' (GUI/PEN-PRESETS sets it)
     DOCK_UI.menuMyp = MYPP_MENU_NEXT: MYPP_MENU_NEXT = 0 ' (GUI/MYPAINT-PANEL sets it; its click comes after DOCK_handle_chrome: no menuJust)
     DOCK_UI.menuHist = HISTP_MENU_NEXT: HISTP_MENU_NEXT = 0 ' (GUI/HISTORY-PANEL: its right-click, after DOCK_handle_chrome too)
+    DOCK_UI.menuCodev = CODEV_MENU_NEXT: CODEV_MENU_NEXT = 0 ' (GUI/CODE-VIEW: its right-click)
     DOCK_UI.menuActs = ACTP_MENU_NEXT: ACTP_MENU_NEXT = 0 ' (GUI/ACTIONS-PANEL)
     DOCK_UI.menuLpp = LPP_MENU_NEXT: LPP_MENU_NEXT = 0 ' (GUI/LAYER-PROPS: its right-click)
     DOCK_UI.menuTm = TM_MENU_NEXT: TM_MENU_NEXT = 0 ' (TOOLS/TEXTMODE-EDIT: a right-click on the canvas while editing)
@@ -2855,6 +2889,7 @@ SUB DOCK_menu_do (act AS INTEGER)
     IF DOCK_UI.menuPen THEN DOCK_UI.menuPen = FALSE: PENPR_menu_do act: EXIT SUB ' the Pen Control presets menu
     IF DOCK_UI.menuMyp THEN DOCK_UI.menuMyp = FALSE: MYPP_menu_do act: EXIT SUB ' the MyPaint group dropdown
     IF DOCK_UI.menuHist THEN DOCK_UI.menuHist = FALSE: HISTP_menu_do act: EXIT SUB ' the History palette's menu
+    IF DOCK_UI.menuCodev THEN DOCK_UI.menuCodev = FALSE: CODEV_menu_do act: EXIT SUB ' the QB64 SOURCE CODE panel's menu
     IF DOCK_UI.menuActs THEN DOCK_UI.menuActs = FALSE: ACTP_menu_do act: EXIT SUB ' the Actions palette's menu
     IF DOCK_UI.menuLpp THEN DOCK_UI.menuLpp = FALSE: LPPR_menu_do act: EXIT SUB ' the LAYER PROPERTIES presets menu
     IF DOCK_UI.menuTm THEN DOCK_UI.menuTm = FALSE: TM_menu_do act: EXIT SUB ' TEXTMODE's right-click menu
@@ -3659,6 +3694,7 @@ SUB DOCK_dump_write (barY1 AS INTEGER, dockY2 AS INTEGER)
     d = d + TXP_dump$ ' TXP / TXPC (GUI/TEXTMODE-PANEL)
     d = d + LPP_dump$ ' LPP / LPPV / LPPB / LPPN / LPPM (GUI/LAYER-PROPS)
     d = d + DSP_dump$ ' DSP / DSPE / DSPG / DSPS / DSPT / DSPR / DSPH / DSPL / DSPC (GUI/DRAW-STR-PANEL)
+    d = d + CODEV_dump$ ' CODEV / CODEVB / CODEVR (GUI/CODE-VIEW)
     d = d + CREC_dump$ + lf ' CREC on paused frames bytes thinned pending (TOOLS/CANVAS-REC)
     d = d + SYSD_dump$ + lf ' SYSD active on chipX chipW short borderPen apronRGB name (CORE/SYSRULES-DOC)
     d = d + SYSE_dump$ ' SYSC clashes stale show (CORE/SYSRULES-EDIT)
@@ -4507,6 +4543,7 @@ FUNCTION DOCK_panel_toggle_action% (id AS INTEGER)
         CASE DP_TEXTMODE: DOCK_panel_toggle_action% = TXP_ACT_PANEL
         CASE DP_LAYERPROPS: DOCK_panel_toggle_action% = LPP_ACT_PANEL
         CASE DP_DRAWSTR: DOCK_panel_toggle_action% = DSP_ACT_PANEL
+        CASE DP_CODEVIEW: DOCK_panel_toggle_action% = CODEV_ACT_PANEL
         CASE DP_LAYERS: DOCK_panel_toggle_action% = 404
         CASE DP_EDITBAR: DOCK_panel_toggle_action% = 435
         CASE DP_ADVBAR: DOCK_panel_toggle_action% = 449
@@ -4670,7 +4707,7 @@ END SUB
 FUNCTION DOCK_float_title_h% (id AS INTEGER)
     ' the layers float with a grip: their own header names them and is the
     ' rest of the handle (DOCK_float_handle_h%), as it is docked
-    IF id = DP_EDITBAR _ORELSE id = DP_ADVBAR _ORELSE id = DP_PANELSBAR _ORELSE id = DP_IOBAR _ORELSE id = DP_LAYERS _ORELSE id = DP_HISTORY _ORELSE id = DP_ACTIONS _ORELSE id = DP_TEXTMODE _ORELSE id = DP_LAYERPROPS _ORELSE id = DP_DRAWSTR _ORELSE id = DP_TEXTBAR _ORELSE id = DP_SELBAR _ORELSE DPANEL(id).fw < 64 THEN
+    IF id = DP_EDITBAR _ORELSE id = DP_ADVBAR _ORELSE id = DP_PANELSBAR _ORELSE id = DP_IOBAR _ORELSE id = DP_LAYERS _ORELSE id = DP_HISTORY _ORELSE id = DP_ACTIONS _ORELSE id = DP_TEXTMODE _ORELSE id = DP_LAYERPROPS _ORELSE id = DP_DRAWSTR _ORELSE id = DP_CODEVIEW _ORELSE id = DP_TEXTBAR _ORELSE id = DP_SELBAR _ORELSE DPANEL(id).fw < 64 THEN
         DOCK_float_title_h% = DOCK_FLOAT_GRIP_H
     ELSE
         DOCK_float_title_h% = DOCK_TITLE_H
@@ -4717,7 +4754,7 @@ FUNCTION DOCK_float_edge_at% (mx AS INTEGER, my AS INTEGER, id AS INTEGER)
     IF DOCK_ui_busy% THEN EXIT FUNCTION
     SELECT CASE REGION_hit_test%(mx, my) ' inert under menus, popups and native windows
         CASE REGION_GLOBAL, REGION_CANVAS, REGION_TOOLBAR, REGION_ORGANIZER, REGION_DRAWER, _
-             REGION_EDIT_BAR, REGION_ADV_BAR, REGION_LAYER_PANEL, REGION_CHARMAP, REGION_WORKFLOW, REGION_TEXT_BAR, REGION_SEL_BAR, REGION_MYPAINT, REGION_MYPSET, REGION_BRUSHES, REGION_HISTORY, REGION_ACTIONS, REGION_PANELS_BAR, REGION_IO_BAR, REGION_TEXTMODE_PANEL, REGION_LAYER_PROPS, REGION_DRAWSTR
+             REGION_EDIT_BAR, REGION_ADV_BAR, REGION_LAYER_PANEL, REGION_CHARMAP, REGION_WORKFLOW, REGION_TEXT_BAR, REGION_SEL_BAR, REGION_MYPAINT, REGION_MYPSET, REGION_BRUSHES, REGION_HISTORY, REGION_ACTIONS, REGION_PANELS_BAR, REGION_IO_BAR, REGION_TEXTMODE_PANEL, REGION_LAYER_PROPS, REGION_DRAWSTR, REGION_CODEVIEW
         CASE ELSE: EXIT FUNCTION
     END SELECT
     DIM o(1 TO WZ_COUNT) AS INTEGER, k AS INTEGER
@@ -4862,6 +4899,8 @@ SUB DOCK_render_panel_content (id AS INTEGER)
             IF LPP.visible THEN LPP_render
         CASE DP_DRAWSTR
             IF DSP.visible THEN DSP_render
+        CASE DP_CODEVIEW
+            IF CODEV.visible THEN CODEV_render
         CASE DP_PANELSBAR, DP_IOBAR
             IF CBAR(CBAR_of_dp%(id)).visible THEN CBAR_render CBAR_of_dp%(id)
     END SELECT
@@ -5041,6 +5080,7 @@ FUNCTION DOCK_panel_region% (id AS INTEGER)
         CASE DP_TEXTMODE: DOCK_panel_region% = REGION_TEXTMODE_PANEL
         CASE DP_LAYERPROPS: DOCK_panel_region% = REGION_LAYER_PROPS
         CASE DP_DRAWSTR: DOCK_panel_region% = REGION_DRAWSTR
+        CASE DP_CODEVIEW: DOCK_panel_region% = REGION_CODEVIEW
         CASE DP_PANELSBAR: DOCK_panel_region% = REGION_PANELS_BAR
         CASE DP_IOBAR: DOCK_panel_region% = REGION_IO_BAR
     END SELECT
