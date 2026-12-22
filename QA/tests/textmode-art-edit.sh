@@ -113,7 +113,7 @@ key Escape; wait_for 0.3 "menu closed"; dk_park; dk_settle; dmenu
 [[ "$DM_OPEN" == "0" ]] || fail "Esc left the menu open"
 cell_click 1 13; tkey shift+Right; tkey shift+Right
 right_click $MX $MY; wait_for 0.5 "menu"; dk_park; dk_settle; dmenu
-[[ "$DM_OPEN $DM_N" == "-1 38" ]] && pass "... with a block: its operations too (38 rows)" || fail "block menu: open $DM_OPEN rows $DM_N"
+[[ "$DM_OPEN $DM_N" == "-1 42" ]] && pass "... with a block: its operations too (42 rows)" || fail "block menu: open $DM_OPEN rows $DM_N"
 screenshot "textmode-menu-block"
 click $(( DM_X + DM_W / 2 )) $(( DM_Y + 102 )); wait_for 0.5 "ERASE"; dk_park; dk_settle; tm_read
 [[ "$(tr_row 13 | cut -c1-4)" == "...." ]] && pass "... its ERASE row erases the block" || fail "menu erase: [$(tr_row 13 | cut -c1-4)]"

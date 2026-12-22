@@ -185,7 +185,7 @@ TYPE DOCK_UI_OBJ
     menuActs  AS INTEGER ' TRUE: the Actions palette's right-click menu instead (GUI/ACTIONS-PANEL)
     menuLpp   AS INTEGER ' TRUE: the LAYER PROPERTIES presets menu instead (GUI/LAYER-PROPS)
     menuTm    AS INTEGER ' TRUE: TEXTMODE's right-click menu on the canvas instead (TOOLS/TEXTMODE-EDIT)
-    menuTmbk  AS INTEGER ' TRUE: a TEXTMODE block bin's menu instead (TOOLS/TEXTMODE-BLOCKS)
+    menuTmbk  AS INTEGER ' TRUE: a TEXTMODE block bin's menu instead (TOOLS/TEXTMODE-BLOCKS); TGRB_MENU: a ramp / gradient bin's
     menuJust  AS INTEGER ' opened this frame: the press that opened it is not a pick
     menuX     AS INTEGER
     menuY     AS INTEGER

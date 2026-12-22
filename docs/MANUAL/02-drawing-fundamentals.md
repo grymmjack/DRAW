@@ -22,7 +22,7 @@
 | Rectangle, Ellipse | The painting set, plus DIVIDE \| / DIVIDE − (rectangle) or SLICES / RINGS (ellipse). |
 | Polygon, Bezier | The painting set, angle SNAP, FINISH / CANCEL (polygon), HANDLES / COMMIT / CANCEL (bezier). |
 | Smart Shapes | The KIND chips (pick any of the ten shapes), **OUTLINE / FILLED** (right-drag draws the other one), then every option of that shape: polygon SIDES / DEPTH / SNAP / LOCK, pie SLICES / HOLE, RADIUS, tab FLAT side, pill ROUND / SEGMENTS, pac-man MOUTH / HOLE, dice D4–D30 with DEPTH / TILT / TURN and the LIGHT angle / height / power, bevel BEVEL / BORDER / INNER / OUTER, arrow STEM / HEAD / FLARE / THICK, 3D text THICK and DEPTH / TILT / TURN. |
-| Fill | SAMPLE: LAYER / MERGED / ALL LAYERS / REPLACE ALL. **TOLERANCE** (0 = exact colour) and **CONTIGUOUS** (off = every matching pixel on the layer). GRID CELL, ADJUST (Fill Adjust), and the gradient BLEND space (SRGB / OKLAB / LINEAR / PIGMENT). |
+| Fill | SAMPLE: LAYER / MERGED / ALL LAYERS / REPLACE ALL. **TOLERANCE** (0 = exact colour) and **CONTIGUOUS** (off = every matching pixel on the layer). STYLE: SOLID / BANDS (a banded gradient: press and drag). GRID CELL, ADJUST (Fill Adjust), and the gradient BLEND space (SRGB / OKLAB / LINEAR / PIGMENT). |
 | Picker | SAMPLE: MERGED / LAYER / REFERENCE, AREA 1 / 3×3 / 5×5 (the average of the pixels round the point), LOUPE zoom. |
 | MyPaint | SIZE (DRAW's brush size, or the brush's own when **SIZE = BRUSH** is off), OPAQUE, PRESSURE (the mouse's), TWIST, and buttons for the BRUSHES palette and the full SETTINGS panel. |
 | Move | FLIP H / V, ROTATE CCW / CW, SCALE 50% / 2X — the selection, or the layer. While a **transform** is up (any tool): APPLY / CANCEL. |
@@ -228,6 +228,15 @@ DRAW's flood fill is unusual in two ways:
 
 1. It supports **custom brushes as a tiled fill** — if you have a brush captured (Chapter 9), the fill is rendered as a seamless tiling of that brush rather than a flat color.
 2. It also honours the **paint mode** — set Pattern or Gradient mode (Chapter 9) and your fill becomes a dithered gradient or tiled pattern instead of a solid color.
+
+**STYLE** on the Fill tool's Tool Options bar switches from **SOLID** to **BANDS**: a gradient in flat bands, the look of hand-shaded pixel art. Press inside the area to fill and drag to where the gradient should end; a click lays it across the whole area. The left button starts from the FG colour, the right from the BG, and a transparent colour fades out. `Shift` keeps the drag level or upright, `Ctrl+Shift` snaps its angle as for lines, and `Esc` cancels it.
+
+- **BANDS** — how many flat colours, 2 to 64.
+- **SHAPE** — LINEAR, RADIAL, CONICAL or DIAMOND.
+- **RULE** — NONE for clean edges, or an ordered dither where two bands meet (STAGGER, BAYER 2, BAYER 4, USER).
+- **COLORS** — FG > BG, or the gradient picked in the Drawer. BLEND sets how the colours mix.
+
+SHAPE, RULE and COLORS are shared with the TEXTMODE panel's GRADIENT section (Chapter 7), which also has the repeat and curve settings. BANDS fills one layer: with SAMPLE set to ALL LAYERS or REPLACE ALL, with symmetry on, or with GRID CELL on, the fill is solid.
 
 Press `F8` to enable **Fill Adjustment overlay**. Now when you fill using pattern mode or gradient mode, or with custom brushes in color mode (loaded from the bins), drag the canvas to reposition the tile origin, mouse-wheel for uniform scale, drag the L-handle for independent X/Y scaling, and drag the rotation handle (small arc) to rotate the tile (hold `Ctrl` for 15° steps). `Enter` applies, `Esc` cancels. Tap `D` to dither the fill (any gradient: a pixel dither between its stop colors; a pattern or brush fill is thinned), `D`+wheel sets the amount (for a gradient, how wide the dithered band between two stops is), `D`+drag moves the pattern, `D`+`Shift`+`1`–`9` saves a preset and `D`+`1`–`9` recalls it.
 

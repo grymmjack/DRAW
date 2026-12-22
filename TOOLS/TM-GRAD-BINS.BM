@@ -1,0 +1,390 @@
+''
+' DRAW - TOOLS/TM-GRAD-BINS.BM
+' =============================================================================
+' TEXTMODE ramps and gradients in bins (TOOLS/TM-GRAD-BINS.BI).
+'
+$INCLUDEONCE
+
+FUNCTION TGRB_file$ (l AS INTEGER, kind AS INTEGER)
+    DIM d AS STRING
+    d = PATHS_data$(TGRB_DIRNAME)
+    IF _DIREXISTS(d) = 0 THEN PATHS_ensure_dir d
+    IF l = TGRB_RAMPS THEN TGRB_file$ = d + PATHS_sep$ + TGRX_kind_key$(kind) + ".ramps" ELSE TGRB_file$ = d + PATHS_sep$ + _IIF(l = TGRB_MATS, "MATRICES.txt", "GRADIENTS.txt")
+END FUNCTION
+
+''
+' What a list starts with (the file's text).
+FUNCTION TGRB_starters$ (l AS INTEGER, kind AS INTEGER)
+    DIM lf AS STRING
+    lf = CHR$(10)
+    IF l = TGRB_GRADS THEN ' (no colours of their own: the FG > BG)
+        TGRB_starters$ = "ACROSS|SHAPE=LINEAR" + lf + "BRICK|SHAPE=LINEAR,RULE=STAGGER" + lf + "GLOW|SHAPE=RADIAL,CURVE=OUT" + lf + "RINGS|SHAPE=RADIAL,REPEAT=MIRROR" + lf + "SWEEP|SHAPE=CONICAL" + lf + "GEM|SHAPE=DIAMOND" + lf
+        EXIT FUNCTION
+    END IF
+    IF l = TGRB_MATS THEN
+        TGRB_starters$ = "CHECKER|2X2:4BB4" + lf + "ROWS|1X2:3C" + lf + "COLUMNS|2X1:3C" + lf + "DIAGONAL|4X4:05AF5AF0AF05F05A" + lf + "DOTS|3X3:8F8F0F8F8" + lf
+        EXIT FUNCTION
+    END IF
+    SELECT CASE kind
+        CASE TM_KIND_ASCII
+            TGRB_starters$ = "CLASSIC|202E3A2D3D2B2A232540" + lf + "SHORT|202E6F4F40" + lf + "DOTS|202E3A2A23" + lf + "LINES|202D3D23" + lf
+        CASE TM_KIND_PETSCII ' (screen codes; the bars grow an eighth at a time)
+            TGRB_starters$ = "CHECKER|2066A0" + lf + "BARS|20646F7962F8F7E3A0" + lf + "HALVES|2062A0" + lf
+        CASE ELSE
+            TGRB_starters$ = "SHADES|20B0B1B2DB" + lf + "HALF BLOCKS|20DCDB" + lf + "HALF SIDE|20DDDB" + lf + "DOTS|20FAF9FEDB" + lf + "LETTERS|202E3A2D3D2B2A2325DB" + lf
+    END SELECT
+END FUNCTION
+
+''
+' List l from its file (the starters when there is none).
+SUB TGRB_load (l AS INTEGER, kind AS INTEGER)
+    DIM f AS STRING, raw AS STRING, p AS LONG, q AS LONG, ln AS STRING, b AS INTEGER, k AS INTEGER, n AS INTEGER
+    TGRB_free l
+    f = TGRB_file$(l, kind)
+    IF _FILEEXISTS(f) = 0 THEN raw = TGRB_starters$(l, kind): k = TMBK_write%(f, raw) ELSE raw = TMBK_read$(f)
+    raw = raw + CHR$(10): p = 1
+    DO WHILE n < TGRB_MAX
+        q = INSTR(p, raw, CHR$(10)): IF q = 0 THEN EXIT DO
+        ln = _TRIM$(MID$(raw, p, q - p)): p = q + 1
+        IF RIGHT$(ln, 1) = CHR$(13) THEN ln = LEFT$(ln, LEN(ln) - 1)
+        b = INSTR(ln, "|")
+        IF b > 1 _ANDALSO b < LEN(ln) THEN n = n + 1: TGRB_NM(l, n) = LEFT$(ln, b - 1): TGRB_DAT(l, n) = UCASE$(MID$(ln, b + 1))
+    LOOP
+    TGRB_N(l) = n
+END SUB
+
+SUB TGRB_save (l AS INTEGER)
+    DIM i AS INTEGER, s AS STRING
+    FOR i = 1 TO TGRB_N(l): s = s + TGRB_NM(l, i) + "|" + TGRB_DAT(l, i) + CHR$(10): NEXT i
+    ' (an emptied list keeps a file, so the starters do not come back)
+    IF LEN(s) = 0 THEN s = CHR$(10)
+    IF TMBK_write%(TGRB_file$(l, TGRB.kind), s) = 0 THEN STATUS_flash "TEXTMODE GRADIENT: COULD NOT SAVE THE BINS"
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The lists for a layer of kind (as the panel lays out).
+SUB TGRB_ensure (kind AS INTEGER)
+    IF kind <> TGRB.kind THEN TGRB.kind = kind: TGRB_load TGRB_RAMPS, kind
+    IF TGRB.gotG = 0 THEN TGRB.gotG = TRUE: TGRB_load TGRB_GRADS, kind: TGRB_load TGRB_MATS, kind
+END SUB
+
+FUNCTION TGRB_hex$ (g AS STRING)
+    DIM i AS INTEGER, h AS STRING
+    FOR i = 1 TO LEN(g): h = h + RIGHT$("0" + HEX$(ASC(g, i)), 2): NEXT i
+    TGRB_hex$ = h
+END FUNCTION
+
+FUNCTION TGRB_unhex$ (h AS STRING)
+    DIM i AS INTEGER, g AS STRING
+    FOR i = 1 TO LEN(h) - 1 STEP 2: g = g + CHR$(VAL("&H" + MID$(h, i, 2)) AND 255): NEXT i
+    TGRB_unhex$ = g
+END FUNCTION
+
+''
+' Bin i of list l clicked: that ramp for its kind, that gradient set up.
+SUB TGRB_use (l AS INTEGER, i AS INTEGER)
+    DIM h AS STRING
+    IF i < 1 _ORELSE i > TGRB_N(l) THEN EXIT SUB
+    IF l = TGRB_RAMPS THEN
+        TGRX_ramp_store TGRB.kind, TGRB_unhex$(TGRB_DAT(l, i))
+        STATUS_flash "RAMP: " + UCASE$(TGRB_NM(l, i))
+    ELSEIF l = TGRB_MATS THEN
+        TGRXS.matrix = TGRB_DAT(l, i): TGRXS.rule = TGR_RULE_USER
+        TGRX_settings_save
+        STATUS_flash "RULE: USER, " + UCASE$(TGRB_NM(l, i))
+    ELSE
+        CFG.TEXTMODE_GRADIENT = TGRB_DAT(l, i)
+        TGRX_settings_read
+        TGRX_settings_save ' (every key written out)
+        h = TGRX_kv$(TGRB_DAT(l, i), "RAMP")
+        IF LEN(h) >= 4 _ANDALSO TGRX_kv$(TGRB_DAT(l, i), "KIND") = TGRX_kind_key$(TGRB.kind) THEN TGRX_ramp_store TGRB.kind, TGRB_unhex$(h)
+        STATUS_flash "GRADIENT: " + UCASE$(TGRB_NM(l, i))
+    END IF
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' TRUE when bin i is what is set now.
+FUNCTION TGRB_is_on% (l AS INTEGER, i AS INTEGER)
+    IF l = TGRB_RAMPS THEN TGRB_is_on% = (TGRB_DAT(l, i) = TGRB_hex$(TGRX_ramp$(TGRB.kind)))
+    IF l = TGRB_MATS THEN TGRB_is_on% = (TGRB_DAT(l, i) = TGRXS.matrix)
+END FUNCTION
+
+''
+' A new entry at the end of list l, named STEM + the first free number.
+FUNCTION TGRB_add% (l AS INTEGER, stem AS STRING, dat AS STRING)
+    DIM k AS INTEGER, i AS INTEGER, nm AS STRING, used AS INTEGER
+    IF TGRB_N(l) >= TGRB_MAX THEN STATUS_flash "TEXTMODE GRADIENT: THE BINS ARE FULL (" + _TRIM$(STR$(TGRB_MAX)) + ")": EXIT FUNCTION
+    DO
+        k = k + 1: nm = stem + STR$(k): used = FALSE
+        FOR i = 1 TO TGRB_N(l)
+            IF UCASE$(TGRB_NM(l, i)) = nm THEN used = TRUE
+        NEXT i
+    LOOP WHILE used
+    TGRB_N(l) = TGRB_N(l) + 1: i = TGRB_N(l)
+    TGRB_NM(l, i) = nm: TGRB_DAT(l, i) = dat: TGRB_IMG(l, i) = 0
+    TGRB_save l
+    TGRB_add% = i
+END FUNCTION
+
+''
+' + RAMP: the lifted (else the marked) block's first row, left to right, as a ramp:
+' the same character twice running counts once.
+SUB TGRB_add_ramp ()
+    DIM s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, b AS STRING, g AS STRING, ch AS STRING, i AS INTEGER, h AS STRING
+    s = TM_edit_slot%: IF s = 0 THEN EXIT SUB
+    IF TMFLT.active THEN
+        b = TMFLT_BLK
+    ELSEIF TM_sel_rect%(s, c1, r1, c2, r2) THEN
+        b = TM_copy_rect$(s, c1, r1, c2, r1)
+    END IF
+    IF LEN(b) = 0 THEN STATUS_flash "RAMP: MARK ITS CHARACTERS FIRST, EMPTY TO FULL (ALT+B, SHIFT+ARROWS)": EXIT SUB
+    FOR i = 0 TO TM_block_w%(b) - 1
+        ch = LEFT$(TM_block_cell$(b, i, 0), 1)
+        IF ch <> RIGHT$(g, 1) THEN g = g + ch
+    NEXT i
+    IF LEN(g) < 2 THEN STATUS_flash "RAMP: MARK A ROW OF TWO OR MORE DIFFERENT CHARACTERS": EXIT SUB
+    IF LEN(g) > TGR_MAX_RAMP THEN g = LEFT$(g, TGR_MAX_RAMP)
+    TGRB_ensure TM(s).kind
+    h = TGRB_hex$(g)
+    FOR i = 1 TO TGRB_N(TGRB_RAMPS) ' (there already: that one)
+        IF TGRB_DAT(TGRB_RAMPS, i) = h THEN TGRB_use TGRB_RAMPS, i: EXIT SUB
+    NEXT i
+    i = TGRB_add%(TGRB_RAMPS, "RAMP", h)
+    IF i THEN TGRB_use TGRB_RAMPS, i
+END SUB
+
+''
+' + MATRIX: thresholds painted with characters - the lifted / marked block (16 x 16
+' at most), each cell's ink its threshold: a cell of the gradient under an empty one
+' goes up a step first, under a full one last.
+SUB TGRB_add_matrix ()
+    DIM s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, b AS STRING, i AS INTEGER, w AS INTEGER, h AS INTEGER, c AS INTEGER, r AS INTEGER, d AS STRING
+    s = TM_edit_slot%: IF s = 0 THEN EXIT SUB
+    IF TMFLT.active THEN
+        b = TMFLT_BLK
+    ELSEIF TM_sel_rect%(s, c1, r1, c2, r2) THEN
+        b = TM_copy_rect$(s, c1, r1, c2, r2)
+    END IF
+    IF LEN(b) = 0 THEN STATUS_flash "MATRIX: PAINT IT WITH SHADES, THEN MARK IT": EXIT SUB
+    w = _MIN(TGR_MAX_MAT, TM_block_w%(b)): h = _MIN(TGR_MAX_MAT, TM_block_h%(b))
+    IF CLNG(w) * h < 2 THEN STATUS_flash "MATRIX: MARK TWO CELLS OR MORE": EXIT SUB
+    d = _TRIM$(STR$(w)) + "X" + _TRIM$(STR$(h)) + ":"
+    FOR r = 0 TO h - 1
+        FOR c = 0 TO w - 1
+            d = d + HEX$(INT(_MAX(0, TGRX_ink!(s, ASC(TM_block_cell$(b, c, r), 1))) * 15 + .5))
+        NEXT c
+    NEXT r
+    TGRB_ensure TM(s).kind
+    i = TGRB_add%(TGRB_MATS, "MATRIX", d)
+    IF i THEN TGRB_use TGRB_MATS, i
+END SUB
+
+''
+' + GRADIENT: the gradient as it is set, its colours kept as RGB (so it stays that
+' gradient when the FG / BG change, and on another kind's palette), its ramp too.
+SUB TGRB_add_grad ()
+    DIM s AS INTEGER, i AS INTEGER, st AS STRING, dat AS STRING, keepS AS STRING, keepC AS INTEGER
+    s = TM_io_slot%: IF s = 0 THEN EXIT SUB
+    TGRB_ensure TM(s).kind
+    IF TGRX_setup%(s) = FALSE THEN EXIT SUB
+    FOR i = 0 TO TGR.stopN - 1
+        st = st + ";" + _TRIM$(STR$(INT(TGR_SPOS(i) * 1000 + .5))) + ":" + RIGHT$("00000" + HEX$(TM_PAL(s, TGR_SCOL(i)) AND &HFFFFFF~&), 6)
+    NEXT i
+    keepS = TGRXS.stops: keepC = TGRXS.colors
+    TGRXS.stops = MID$(st, 2): TGRXS.colors = TGRX_COL_SAVED
+    dat = TGRX_settings_text$ + ",KIND=" + TGRX_kind_key$(TM(s).kind) + ",RAMP=" + TGRB_hex$(TGRX_ramp$(TM(s).kind))
+    TGRXS.stops = keepS: TGRXS.colors = keepC
+    i = TGRB_add%(TGRB_GRADS, "GRADIENT", dat)
+    IF i THEN STATUS_flash TGRB_NM(TGRB_GRADS, i) + " KEPT (RIGHT-CLICK ITS BIN: RENAME, MOVE, DELETE)"
+END SUB
+
+
+' ---------------------------------------------------------------------------
+' The bin menu
+' ---------------------------------------------------------------------------
+
+SUB TGRB_menu_open (l AS INTEGER, i AS INTEGER, x AS INTEGER, y AS INTEGER)
+    IF i < 1 _ORELSE i > TGRB_N(l) THEN EXIT SUB
+    TGRB.menuList = l: TGRB.menuBin = i
+    TMBK_MENU_NEXT = TGRB_MENU
+    DOCK_menu_open 0, x, y
+END SUB
+
+SUB TGRB_menu_build ()
+    DIM n AS INTEGER, i AS INTEGER, l AS INTEGER
+    i = TGRB.menuBin: l = TGRB.menuList
+    POPUP_MENU_clear_items
+    POPUP_MENU_set_item n, TGRB_NM(l, i), "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "USE", "Click", TGRB_M_USE, 0: n = n + 1
+    POPUP_MENU_set_item n, "RENAME...", "", TGRB_M_RENAME, 0: n = n + 1
+    POPUP_MENU_set_item n, "MOVE LEFT", "", TGRB_M_LEFT, _IIF(i > 1, 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    POPUP_MENU_set_item n, "MOVE RIGHT", "", TGRB_M_RIGHT, _IIF(i < TGRB_N(l), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "DELETE", "", TGRB_M_DELETE, 0: n = n + 1
+    IF TGRB_can_undo%(l) THEN POPUP_MENU_set_item n, "UNDO DELETE", "", TGRB_M_UNDO, 0: n = n + 1
+    DOCK_UI.menuN = n
+END SUB
+
+FUNCTION TGRB_can_undo% (l AS INTEGER)
+    IF LEN(TGRB.undoDat) = 0 _ORELSE TGRB.undoList <> l _ORELSE TGRB_N(l) >= TGRB_MAX THEN EXIT FUNCTION
+    TGRB_can_undo% = (l <> TGRB_RAMPS _ORELSE TGRB.undoKind = TGRB.kind)
+END FUNCTION
+
+SUB TGRB_menu_do (act AS INTEGER)
+    DIM l AS INTEGER, i AS INTEGER, k AS INTEGER, nm AS STRING
+    l = TGRB.menuList: i = TGRB.menuBin
+    IF i < 1 _ORELSE i > TGRB_N(l) THEN EXIT SUB
+    SELECT CASE act
+        CASE TGRB_M_USE: TGRB_use l, i
+        CASE TGRB_M_RENAME
+            POINTER_hide_for_dialog
+            nm = PENPR_clean$(DRAW_input_box_ex$(_IIF(l = TGRB_RAMPS, "Rename Ramp", _IIF(l = TGRB_MATS, "Rename Matrix", "Rename Gradient")), "Name:", TGRB_NM(l, i), "name", TRUE))
+            POINTER_show_after_dialog
+            MOUSE_cleanup_after_dialog TRUE
+            IF LEN(nm) THEN TGRB_NM(l, i) = nm: TGRB_save l
+        CASE TGRB_M_LEFT, TGRB_M_RIGHT
+            k = i + _IIF(act = TGRB_M_LEFT, -1, 1)
+            IF k < 1 _ORELSE k > TGRB_N(l) THEN EXIT SUB
+            SWAP TGRB_NM(l, i), TGRB_NM(l, k): SWAP TGRB_DAT(l, i), TGRB_DAT(l, k): SWAP TGRB_IMG(l, i), TGRB_IMG(l, k)
+            TGRB_save l
+        CASE TGRB_M_DELETE
+            TGRB.undoList = l: TGRB.undoKind = TGRB.kind: TGRB.undoNm = TGRB_NM(l, i): TGRB.undoDat = TGRB_DAT(l, i): TGRB.undoAt = i
+            TGRB_free l
+            FOR k = i TO TGRB_N(l) - 1
+                TGRB_NM(l, k) = TGRB_NM(l, k + 1): TGRB_DAT(l, k) = TGRB_DAT(l, k + 1)
+            NEXT k
+            TGRB_N(l) = TGRB_N(l) - 1
+            TGRB_save l
+            STATUS_flash "DELETED (RIGHT-CLICK A BIN > UNDO DELETE)"
+        CASE TGRB_M_UNDO
+            IF TGRB_can_undo%(l) = FALSE THEN EXIT SUB
+            TGRB_free l
+            i = _MIN(TGRB.undoAt, TGRB_N(l) + 1)
+            FOR k = TGRB_N(l) TO i STEP -1
+                TGRB_NM(l, k + 1) = TGRB_NM(l, k): TGRB_DAT(l, k + 1) = TGRB_DAT(l, k)
+            NEXT k
+            TGRB_NM(l, i) = TGRB.undoNm: TGRB_DAT(l, i) = TGRB.undoDat: TGRB.undoDat = ""
+            TGRB_N(l) = TGRB_N(l) + 1
+            TGRB_save l
+    END SELECT
+END SUB
+
+
+' ---------------------------------------------------------------------------
+' Pictures
+' ---------------------------------------------------------------------------
+
+SUB TGRB_free (l AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = 1 TO TGRB_MAX
+        IF TGRB_IMG(l, i) < -1 THEN _FREEIMAGE TGRB_IMG(l, i)
+        TGRB_IMG(l, i) = 0
+    NEXT i
+END SUB
+
+''
+' Bin i of list l as cells: a ramp its glyphs in the FG on the BG, a gradient laid
+' over 12 x 4 cells the way a click would.
+FUNCTION TGRB_block$ (s AS INTEGER, l AS INTEGER, i AS INTEGER)
+    DIM g AS STRING, k AS INTEGER, cells AS STRING, fg AS INTEGER, bg AS INTEGER, c AS INTEGER, r AS INTEGER
+    DIM keepG AS STRING, keepR AS STRING, keepN AS INTEGER, h AS STRING, w AS LONG, hh AS LONG
+    IF l = TGRB_RAMPS THEN
+        g = TGRB_unhex$(TGRB_DAT(l, i))
+        fg = TM_fg_index%(s): IF PAL_BG_IS_TRANSPARENT% = 0 THEN bg = TM_bg_index%(s)
+        IF fg = bg THEN bg = 0: IF fg = 0 THEN fg = 7
+        FOR k = 1 TO LEN(g): cells = cells + TM_make_cell$(ASC(g, k), fg, bg, 0): NEXT k
+        TGRB_block$ = TM_block_make$(LEN(g), 1, cells)
+        EXIT FUNCTION
+    END IF
+    IF l = TGRB_PAT THEN TGRB_block$ = TGRP_BLK(0): EXIT FUNCTION
+    IF l = TGRB_MATS THEN ' (its thresholds as shades, tiled to 8 x 4 cells)
+        k = INSTR(TGRB_DAT(l, i), ":")
+        w = _MAX(1, VAL(TGRB_DAT(l, i))): hh = _MAX(1, VAL(MID$(TGRB_DAT(l, i), INSTR(TGRB_DAT(l, i), "X") + 1)))
+        g = TGRX_ramp$(TM(s).kind)
+        FOR r = 0 TO _MAX(4, hh) - 1
+            FOR c = 0 TO _MAX(8, w) - 1
+                fg = VAL("&H" + MID$(TGRB_DAT(l, i), k + 1 + (r MOD hh) * w + (c MOD w), 1))
+                cells = cells + TM_make_cell$(ASC(g, 1 + (fg * (LEN(g) - 1)) \ 15), 7, 0, 0)
+            NEXT c
+        NEXT r
+        TGRB_block$ = TM_block_make$(_MAX(8, w), _MAX(4, hh), cells)
+        EXIT FUNCTION
+    END IF
+    ' (the settings lent to the core for this one, then put back; drawn as a FILL)
+    keepG = CFG.TEXTMODE_GRADIENT: keepR = CFG.TEXTMODE_GRADIENT_RAMPS: keepN = TGRX.steps
+    CFG.TEXTMODE_GRADIENT = "MODE=FILL," + TGRB_DAT(l, i)
+    h = TGRX_kv$(TGRB_DAT(l, i), "RAMP")
+    IF LEN(h) >= 4 _ANDALSO TGRX_kv$(TGRB_DAT(l, i), "KIND") = TGRX_kind_key$(TM(s).kind) THEN CFG.TEXTMODE_GRADIENT_RAMPS = TGRX_kind_key$(TM(s).kind) + "=" + h
+    IF TGRX_setup%(s) THEN
+        w = 12 * CLNG(TM(s).cellW): hh = 4 * CLNG(TM(s).cellH)
+        SELECT CASE TGR.shape
+            CASE TGR_LINEAR: TGR_set_line 0, hh / 2, w, hh / 2, TM(s).cellW, TM(s).cellH
+            CASE ELSE ' (a repeat shows: the drag ends halfway)
+                TGR_set_line w / 2, hh / 2, _IIF(TGR.rep = TGR_CLAMP, w, w * .7), hh / 2, TM(s).cellW, TM(s).cellH
+        END SELECT
+        FOR r = 0 TO 3
+            FOR c = 0 TO 11
+                k = _MAX(0, TGR_index%(c, r))
+                cells = cells + TM_make_cell$(TGR_ST(k).ch, TGR_ST(k).fg, TGR_ST(k).bg, 0)
+            NEXT c
+        NEXT r
+        TGRB_block$ = TM_block_make$(12, 4, cells)
+    END IF
+    CFG.TEXTMODE_GRADIENT = keepG: CFG.TEXTMODE_GRADIENT_RAMPS = keepR: TGRX.steps = keepN
+    TGRX_settings_read
+END FUNCTION
+
+''
+' Bin i drawn in the box on the current _DEST. (Not made anew during a drag: the
+' core is that drag's.)
+SUB TGRB_draw (s AS INTEGER, l AS INTEGER, i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    DIM k AS STRING, b AS STRING, a AS INTEGER, cw AS INTEGER, img AS LONG, sm AS LONG, sc AS SINGLE, dw AS INTEGER, dh AS INTEGER
+    IF i < 1 _ORELSE i > TGRB_N(l) _ORELSE TM_ok%(s) = FALSE THEN EXIT SUB
+    IF TGRX.drag = 0 THEN
+        k = TMBK_look_key$(s) + STR$(TM_fg_index%(s)) + STR$(TM_bg_index%(s)) + STR$(PAL_BG_IS_TRANSPARENT%) + TGRX_kv$(CFG.TEXTMODE_GRADIENT_RAMPS, TGRX_kind_key$(TM(s).kind))
+        IF k <> TGRB.look THEN TGRB_free TGRB_RAMPS: TGRB_free TGRB_GRADS: TGRB_free TGRB_MATS: TGRB_free TGRB_PAT: TGRB.look = k
+        IF TGRB_IMG(l, i) = 0 THEN
+            a = TM_atlas%(TM_font_idx%(s)): IF a = 0 THEN EXIT SUB
+            b = TGRB_block$(s, l, i): IF LEN(b) = 0 THEN EXIT SUB
+            cw = TM_ATLAS_W(a): IF TM(s).nineCol THEN cw = cw + 1
+            img = _NEWIMAGE(TM_block_w%(b) * cw, TM_block_h%(b) * TM_ATLAS_H(a), 32)
+            IF img >= -1 THEN EXIT SUB
+            TMBK_draw_block s, b, img
+            sc = _MIN(w / _WIDTH(img), h / _HEIGHT(img))
+            IF sc < 1 THEN
+                sm = TMBK_shrink&(img, _MAX(1, INT(_WIDTH(img) * sc)), _MAX(1, INT(_HEIGHT(img) * sc)))
+                IF sm < -1 THEN _FREEIMAGE img: img = sm
+            END IF
+            TGRB_IMG(l, i) = img
+        END IF
+    END IF
+    img = TGRB_IMG(l, i): IF img >= -1 THEN EXIT SUB
+    dw = _WIDTH(img): dh = _HEIGHT(img)
+    _PUTIMAGE (x + (w - dw) \ 2, y + (h - dh) \ 2), img
+END SUB
+
+''
+' QA dump lines: TGRB kind ramps gradients; TGRBR / TGRBG / TGRBM (matrix) i rising |name=data -
+' rising: a ramp's glyphs each ink more than the one before (-1 no layer).
+FUNCTION TGRB_dump$ ()
+    DIM d AS STRING, l AS INTEGER, i AS INTEGER, k AS INTEGER, s AS INTEGER, up AS INTEGER, g AS STRING
+    IF TGRB.kind < 0 THEN EXIT FUNCTION
+    s = TM_io_slot%
+    d = "TGRB" + DOCK_n$(TGRB.kind) + DOCK_n$(TGRB_N(TGRB_RAMPS)) + DOCK_n$(TGRB_N(TGRB_GRADS)) + CHR$(10)
+    FOR l = TGRB_RAMPS TO TGRB_MATS
+        FOR i = 1 TO TGRB_N(l)
+            up = 1: IF s = 0 THEN up = -1
+            IF l = TGRB_RAMPS _ANDALSO s > 0 THEN
+                g = TGRB_unhex$(TGRB_DAT(l, i))
+                FOR k = 2 TO LEN(g)
+                    IF TGRX_ink!(s, ASC(g, k)) <= TGRX_ink!(s, ASC(g, k - 1)) THEN up = 0
+                NEXT k
+            END IF
+            d = d + MID$("TGRBRTGRBGTGRBM", l * 5 - 4, 5) + DOCK_n$(i) + DOCK_n$(up) + " |" + TGRB_NM(l, i) + "=" + TGRB_DAT(l, i) + CHR$(10)
+        NEXT i
+    NEXT l
+    TGRB_dump$ = d
+END FUNCTION

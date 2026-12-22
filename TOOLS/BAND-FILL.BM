@@ -1,0 +1,233 @@
+''
+' DRAW - TOOLS/BAND-FILL.BM
+' =============================================================================
+' The Fill tool's STYLE BANDS on a picture layer (TOOLS/BAND-FILL.BI).
+'
+$INCLUDEONCE
+
+''
+' The bands' colours (CFG.FILL_BANDS_N of them, end to end over the stops, mixed in
+' Gradient Blend's space) and the core set up in pixels.
+SUB BNDF_setup ()
+    DIM sp(1 TO GRADIENT_MAX_STOPS) AS SINGLE, sc(1 TO GRADIENT_MAX_STOPS) AS _UNSIGNED LONG
+    DIM n AS INTEGER, k AS INTEGER, i AS INTEGER, t AS SINGLE, c AS _UNSIGNED LONG, m AS INTEGER, p AS INTEGER, q AS INTEGER, s AS STRING
+    TGRX_settings_read
+    TGRX_shape_setup
+    IF BNDF.rev THEN TGR.reverse = _NEGATE TGR.reverse
+    IF TGRXS.colors = TGRX_COL_DRAWER _ANDALSO DRAWER.gradientSelected% >= 1 _ANDALSO DRAWER.gradientSelected% <= DRAWER_SLOT_COUNT THEN
+        FILL_ADJ_ed_stops DRAWER.gradientSelected%, sp(), sc(), n
+        IF n = 0 THEN STATUS_flash "BANDS: THE DRAWER HAS NO GRADIENT PICKED - FG > BG"
+    ELSEIF TGRXS.colors = TGRX_COL_SAVED THEN
+        s = TGRXS.stops + ";": p = 1
+        DO WHILE n < GRADIENT_MAX_STOPS
+            q = INSTR(p, s, ";"): IF q = 0 THEN EXIT DO
+            i = INSTR(p, s, ":")
+            IF i > p _ANDALSO i < q THEN
+                n = n + 1: sp(n) = VAL(MID$(s, p, i - p)) / 1000
+                sc(n) = _RGB32(VAL("&H" + MID$(s, i + 1, 2)), VAL("&H" + MID$(s, i + 3, 2)), VAL("&H" + MID$(s, i + 5, 2)))
+            END IF
+            p = q + 1
+        LOOP
+    END IF
+    IF n = 0 THEN
+        n = 2: sp(1) = 0: sp(2) = 1
+        sc(1) = PAINT_COLOR~& OR &HFF000000~&: sc(2) = PAINT_BG_COLOR~& OR &HFF000000~&
+        ' (a transparent end: the other colour fading out)
+        IF PAL_FG_IS_TRANSPARENT% THEN sc(1) = sc(2) AND &HFFFFFF~&
+        IF PAL_BG_IS_TRANSPARENT% THEN sc(2) = sc(1) AND &HFFFFFF~&
+    END IF
+    m = _MAX(2, _MIN(BNDF_MAX, CFG.FILL_BANDS_N%))
+    TGR_steps_clear
+    FOR k = 0 TO m - 1
+        t = k / (m - 1)
+        c = sc(1)
+        FOR i = 1 TO n - 1
+            IF t >= sp(i + 1) THEN
+                c = sc(i + 1)
+            ELSEIF t > sp(i) THEN
+                c = DRAWER_gradient_lerp_color~&(sc(i), sc(i + 1), (t - sp(i)) / (sp(i + 1) - sp(i)))
+            END IF
+        NEXT i
+        BNDF_COL(k) = PAINT_apply_opacity~&(c)
+        TGR_step_add k, 0, 0
+    NEXT k
+END SUB
+
+''
+' The Fill tool pressed at (x, y) with STYLE BANDS: the flood found (TOLERANCE,
+' CONTIGUOUS, merged = read every visible layer), the drag starts. before = the
+' layer's snapshot: it is ours when this returns TRUE.
+FUNCTION BNDF_press% (x AS INTEGER, y AS INTEGER, bgFirst AS INTEGER, merged AS INTEGER, before AS LONG, flags AS LONG)
+    DIM m AS _MEM, w AS LONG, h AS LONG, px AS LONG, py AS LONG, o AS _OFFSET, hasSel AS INTEGER, lockA AS INTEGER
+    IF BNDF.drag THEN BNDF_reset
+    IF before >= -1 _ORELSE LAYERS(CURRENT_LAYER%).imgHandle& >= -1 THEN EXIT FUNCTION
+    hasSel = SELECTION_has_active%: lockA = LAYERS(CURRENT_LAYER%).opacityLock%
+    IF x < 0 _ORELSE y < 0 _ORELSE x >= SCRN.canvasW& _ORELSE y >= SCRN.canvasH& THEN EXIT FUNCTION
+    IF hasSel THEN
+        IF SELECTION_touches%(x, y) = 0 THEN EXIT FUNCTION
+    END IF
+    BNDF.mask = MAGIC_WAND_mask&(x, y, CFG.FILL_TOLERANCE%, (CFG.FILL_CONTIGUOUS% <> 0), merged)
+    IF BNDF.mask >= -1 THEN EXIT FUNCTION
+    w = _WIDTH(BNDF.mask): h = _HEIGHT(BNDF.mask)
+    BNDF.bx1 = w: BNDF.by1 = h: BNDF.bx2 = -1: BNDF.by2 = -1: BNDF.area = 0
+    m = _MEMIMAGE(BNDF.mask)
+    FOR py = 0 TO h - 1
+        o = m.OFFSET + py * w * 4
+        FOR px = 0 TO w - 1
+            IF _MEMGET(m, o + px * 4, _UNSIGNED LONG) THEN
+                IF hasSel _ORELSE lockA THEN
+                    IF (hasSel _ANDALSO SELECTION_touches%(px, py) = 0) _ORELSE OPACITY_LOCK_allows_draw%(px, py) = 0 THEN _MEMPUT m, o + px * 4, 0 AS _UNSIGNED LONG: _CONTINUE
+                END IF
+                BNDF.area = BNDF.area + 1
+                BNDF.bx1 = _MIN(BNDF.bx1, px): BNDF.bx2 = _MAX(BNDF.bx2, px)
+                BNDF.by1 = _MIN(BNDF.by1, py): BNDF.by2 = _MAX(BNDF.by2, py)
+            END IF
+        NEXT px
+    NEXT py
+    _MEMFREE m
+    IF BNDF.area = 0 THEN BNDF_free: EXIT FUNCTION
+    BNDF.rev = (bgFirst <> 0)
+    BNDF.before = before: BNDF.flags = flags OR HISTORY_FLAG_PAINT_MODE ' (not one flat colour: the exporters must write its pixels, not a PAINT)
+    BNDF.layer = CURRENT_LAYER%: BNDF.hid = LAYERS(CURRENT_LAYER%).historyId&
+    BNDF.x0 = x: BNDF.y0 = y: BNDF.x1 = x: BNDF.y1 = y
+    BNDF.drag = TRUE: BNDF.moved = FALSE
+    BNDF_setup
+    BNDF_press% = TRUE
+END FUNCTION
+
+FUNCTION BNDF_ok% ()
+    IF BNDF.drag = 0 THEN EXIT FUNCTION
+    IF BNDF.layer < 1 _ORELSE BNDF.layer > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(BNDF.layer).historyId& <> BNDF.hid _ORELSE LAYERS(BNDF.layer).imgHandle& >= -1 THEN EXIT FUNCTION
+    ' (the bands are written with _MEM: the flood has to lie inside the layer)
+    IF _WIDTH(LAYERS(BNDF.layer).imgHandle&) < _WIDTH(BNDF.mask) + LAYERS(BNDF.layer).apronW% THEN EXIT FUNCTION
+    IF _HEIGHT(LAYERS(BNDF.layer).imgHandle&) < _HEIGHT(BNDF.mask) + LAYERS(BNDF.layer).apronH% THEN EXIT FUNCTION
+    BNDF_ok% = (_WIDTH(LAYERS(BNDF.layer).imgHandle&) = _WIDTH(BNDF.before) _ANDALSO _HEIGHT(LAYERS(BNDF.layer).imgHandle&) = _HEIGHT(BNDF.before))
+END FUNCTION
+
+''
+' The layer as it was at the press.
+SUB BNDF_restore ()
+    DIM oldD AS LONG, img AS LONG
+    img = LAYERS(BNDF.layer).imgHandle&
+    oldD = _DEST: _DEST img
+    _DONTBLEND img
+    _PUTIMAGE (0, 0), BNDF.before, img
+    _BLEND img
+    _DEST oldD
+END SUB
+
+''
+' The bands over the flood, each block px square (1 = every pixel). Source-over by hand:
+' QB64's _BLEND onto an empty pixel darkens a see-through colour.
+SUB BNDF_lay (block AS INTEGER)
+    DIM mm AS _MEM, mi AS _MEM, w AS LONG, iw AS LONG, px AS LONG, py AS LONG, i AS INTEGER, o AS _OFFSET, b AS _OFFSET, img AS LONG, lastX AS LONG
+    DIM c AS _UNSIGNED LONG, u AS _UNSIGNED LONG, a AS SINGLE, ua AS SINGLE, ra AS SINGLE
+    BNDF_restore
+    TGR_set_line BNDF.x0, BNDF.y0, BNDF.x1, BNDF.y1, 1, 1
+    img = LAYERS(BNDF.layer).imgHandle&
+    w = _WIDTH(BNDF.mask): iw = _WIDTH(img)
+    mm = _MEMIMAGE(BNDF.mask): mi = _MEMIMAGE(img)
+    FOR py = BNDF.by1 TO BNDF.by2
+        o = mm.OFFSET + py * w * 4: lastX = -1
+        b = mi.OFFSET + ((py + LAYERS(BNDF.layer).apronH%) * iw + LAYERS(BNDF.layer).apronW%) * 4
+        FOR px = BNDF.bx1 TO BNDF.bx2
+            IF _MEMGET(mm, o + px * 4, _UNSIGNED LONG) THEN
+                IF px \ block <> lastX THEN lastX = px \ block: i = TGR_index%(lastX * block, (py \ block) * block): c = BNDF_COL(i)
+                IF _ALPHA32(c) = 255 THEN
+                    _MEMPUT mi, b + px * 4, c
+                ELSEIF _ALPHA32(c) > 0 THEN
+                    u = _MEMGET(mi, b + px * 4, _UNSIGNED LONG)
+                    IF _ALPHA32(u) = 0 THEN
+                        _MEMPUT mi, b + px * 4, c
+                    ELSE
+                        a = _ALPHA32(c) / 255: ua = _ALPHA32(u) / 255 * (1 - a): ra = a + ua
+                        _MEMPUT mi, b + px * 4, _RGBA32(CINT((_RED32(c) * a + _RED32(u) * ua) / ra), CINT((_GREEN32(c) * a + _GREEN32(u) * ua) / ra), CINT((_BLUE32(c) * a + _BLUE32(u) * ua) / ra), CINT(ra * 255)) AS _UNSIGNED LONG
+                    END IF
+                END IF
+            END IF
+        NEXT px
+    NEXT py
+    _MEMFREE mm: _MEMFREE mi
+    BNDF_show
+END SUB
+
+SUB BNDF_show ()
+    LAYERS(BNDF.layer).contentDirty% = TRUE
+    BLEND_invalidate_cache
+    COMPOSITE_RESULT_VALID% = FALSE
+    CANVAS_DIRTY% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB BNDF_drag_to (x AS LONG, y AS LONG)
+    DIM block AS INTEGER, nx AS LONG, ny AS LONG
+    IF BNDF.drag = 0 THEN EXIT SUB
+    IF BNDF_ok% = 0 THEN BNDF_reset: EXIT SUB
+    IF _KEYDOWN(27) THEN BNDF_restore: BNDF_show: BNDF_reset: STATUS_flash "BANDS: CANCELLED": EXIT SUB
+    nx = x: ny = y
+    TGRX_snap_end BNDF.x0, BNDF.y0, nx, ny ' (Shift / Ctrl+Shift, as lines)
+    IF nx = BNDF.x1 _ANDALSO ny = BNDF.y1 THEN EXIT SUB
+    BNDF.x1 = nx: BNDF.y1 = ny
+    IF ABS(BNDF.x1 - BNDF.x0) + ABS(BNDF.y1 - BNDF.y0) < 2 THEN EXIT SUB
+    BNDF.moved = TRUE
+    block = 1
+    DO WHILE BNDF.area \ (block * block) > BNDF_COARSE: block = block * 2: LOOP
+    BNDF_lay block
+END SUB
+
+''
+' The button let go: laid for good (no drag: across the flood's box), one undo step.
+SUB BNDF_release ()
+    DIM c AS _UNSIGNED LONG, before AS LONG
+    IF BNDF.drag = 0 THEN EXIT SUB
+    IF BNDF_ok% = 0 THEN BNDF_reset: EXIT SUB
+    IF BNDF.moved = 0 THEN
+        BNDF.x0 = (BNDF.bx1 + BNDF.bx2 + 1) \ 2: BNDF.y0 = (BNDF.by1 + BNDF.by2 + 1) \ 2
+        BNDF.x1 = BNDF.bx2 + 1: BNDF.y1 = BNDF.y0
+        IF TGR.shape = TGR_LINEAR THEN BNDF.x0 = BNDF.bx1
+        IF TGR.shape = TGR_RADIAL THEN BNDF.y1 = BNDF.by2 + 1
+    END IF
+    BNDF_lay 1
+    BNDF.laid = BNDF.laid + 1
+    before = BNDF.before: BNDF.before = 0
+    IF HISTORY_image_differs%(before, LAYERS(BNDF.layer).imgHandle&) THEN
+        c = BNDF_COL(0)
+        HISTORY_record_fill BNDF.hid, BNDF.layer, c, BNDF.flags, before, CINT(BNDF.x0), CINT(BNDF.y0), "Fill Bands" ' (the snapshot is the history's now)
+        HISTORY_saved_this_frame% = TRUE
+    ELSE
+        SAFE_FREEIMAGE before
+    END IF
+    BNDF_reset
+END SUB
+
+SUB BNDF_free ()
+    SAFE_FREEIMAGE BNDF.mask: SAFE_FREEIMAGE BNDF.before
+    BNDF.mask = 0: BNDF.before = 0
+END SUB
+
+''
+' No drag (a document opened / made, the layer gone).
+SUB BNDF_reset ()
+    BNDF.drag = FALSE
+    BNDF_free
+END SUB
+
+''
+' QA: BNDFR <runs> <x:AARRGGBB> ... - the current layer's colours along the canvas' middle row.
+FUNCTION BNDF_dump_row$ ()
+    DIM d AS STRING, img AS LONG, x AS LONG, y AS LONG, n AS LONG, c AS _UNSIGNED LONG, last AS _UNSIGNED LONG, oldS AS LONG
+    img = LAYERS(CURRENT_LAYER%).imgHandle&
+    IF img >= -1 THEN EXIT FUNCTION
+    oldS = _SOURCE: _SOURCE img
+    y = SCRN.canvasH& \ 2 + LAYERS(CURRENT_LAYER%).apronH%
+    FOR x = 0 TO SCRN.canvasW& - 1
+        c = POINT(x + LAYERS(CURRENT_LAYER%).apronW%, y)
+        IF _ALPHA32(c) = 0 THEN c = 0
+        IF x = 0 _ORELSE c <> last THEN
+            n = n + 1: last = c
+            IF n <= 80 THEN d = d + " " + _TRIM$(STR$(x)) + ":" + RIGHT$("0000000" + HEX$(c), 8)
+        END IF
+    NEXT x
+    _SOURCE oldS
+    BNDF_dump_row$ = "BNDFR" + DOCK_n$(n) + d + CHR$(10)
+END FUNCTION

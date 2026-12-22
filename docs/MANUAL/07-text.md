@@ -200,7 +200,56 @@ On a TEXTMODE layer the **Fill** tool (F) fills cells, not pixels. Its Tool Opti
   - **COLOR: FG**: the same flood, but every cell it reaches takes the **FG** colour as its FG — letter or background clicked — and keeps its character and BG. Empty cells stay empty.
   - **COLOR: BG**: the same flood, and every cell it reaches takes the **BG** colour (the BG swatch) as its background; characters and FG stay. An empty cell becomes a blank in the BG colour; a transparent BG clears the backgrounds. Not on a PETSCII layer in BG ONE or ECM mode, where the screen colour is the background.
 
-With the layer's **alpha lock** on, the fill always fills with COLOR (or COLOR: FG / COLOR: BG when one is picked), and leaves what is clear clear. CONTIGUOUS off fills every match on the layer; a selection limits the fill to the cells it covers. Gradient and pattern fills are plain colour on a TEXTMODE layer. One Ctrl+Z takes a fill back.
+With the layer's **alpha lock** on, the fill always fills with COLOR (or COLOR: FG / COLOR: BG when one is picked), and leaves what is clear clear. CONTIGUOUS off fills every match on the layer; a selection limits the fill to the cells it covers. The Drawer's gradient and pattern paint modes are plain colour on a TEXTMODE layer; use the fill's own **STYLE** instead. One Ctrl+Z takes a fill back.
+
+**STYLE** picks what the fill lays:
+
+- **SOLID** — the character and colour above.
+- **GRADIENT** — the TEXTMODE gradient (next section) over the cells the fill reaches. Press where it starts and drag to where it ends; a click lays it across the whole area. The right button starts from the BG colour.
+- **PATTERN** — the TEXTMODE pattern, tiled over the cells the fill reaches.
+
+### Gradients in characters
+
+ANSI artists shade by hand: a space, ░, ▒, ▓ and █ step one colour into the next. The TEXTMODE panel's **GRADIENT** section does that for you, with no dither unless you ask for it.
+
+1. Edit a TEXTMODE layer. Mark a block to work in part of it, or leave everything unmarked for the whole grid.
+2. Turn **GRADIENT** on (`Alt+G`, or `G` while a block is marked).
+3. Drag on the grid from where the FG colour should be to where the BG should be. The gradient follows the pointer; letting go keeps it. A click, or **ACROSS**, lays it over the whole region. `Esc` cancels a drag, and pressed again turns GRADIENT off.
+
+Hold `Shift` while you drag to keep the gradient level or upright, or `Ctrl+Shift` to snap it to the angles lines snap to (the ANGLE SNAP setting).
+
+One `Ctrl+Z` takes a gradient back.
+
+- **SHAPE:** LINEAR, RADIAL, CONICAL or DIAMOND. Radials are round even though the cells are not square.
+- **REPEAT:** CLAMP keeps the end colours past the ends, REPEAT starts again, MIRROR runs back. **REVERSE** swaps the ends.
+- **CURVE:** NONE, GAMMA, ease IN / OUT / IN-OUT, or USER: a box you draw the curve in (right-click it for a straight line).
+- **RULE:** what happens where two bands meet. NONE gives clean edges. STAGGER, BAYER 2 and BAYER 4 mix the two bands in a regular order; USER uses a matrix of your own. **EDGE** limits a rule to that many cells from a band's edge.
+- **COLORS:** FG > BG, or DRAWER for the gradient picked in the Drawer (each of its colours becomes the nearest one the layer has). A gradient you kept brings SAVED colours.
+- **MEASURED:** places each step by how much ink its character really has, instead of evenly.
+
+Every cell is one the layer can show: without iCE colours a bright background becomes the opposite character with the colours swapped, and PETSCII's ONE and ECM modes keep their backgrounds.
+
+**MODE** chooses what the gradient changes:
+
+- **FILL** writes characters and colours.
+- **RECOLOR** keeps characters and lays only the colours. The characters are the pattern's, if you have set one, or those already drawn. Use a gradient with three or more colours: with two, every cell gets the same pair.
+- **SHADE** keeps the colours and moves the shading already there up or down the ramp. **AMOUNT** is how many steps at the gradient's end; minus goes toward empty. Characters that are not in the ramp stay as they are.
+
+**Bins.** The section keeps **ramps** (one list each for ANSI, ASCII and PETSCII), **gradients** and **matrices**. Click a bin to use it. Right-click it to rename, move or delete it, or to undo the last delete. To add your own, mark a block, then:
+
+- **+ RAMP** keeps the characters of its first row, from empty to full.
+- **+ MATRIX** keeps its ink as thresholds; paint it with the shade characters.
+
+**+ GRADIENT** keeps the gradient as it is set now, with its colours.
+
+### Patterns in characters
+
+The panel's **PATTERN** section tiles one block over an area. Pick the block with **+ MARKED**, or right-click a block bin and choose **USE AS PATTERN**, then press **TILE** (the marked block, or the whole grid).
+
+- **ANCHOR:** CANVAS keeps every area you tile lined up with the others; REGION starts at the area's own corner. The offsets shift it by cells.
+- **STAGGER:** BRICK shifts every other row by half a tile, HALF-DROP every other column.
+- **MIRROR:** X and Y flip every other tile.
+- **SEE-THROUGH** lets the block's empty cells show what is under them.
 
 ### PAINT WITH and SELECT BY
 

@@ -700,7 +700,7 @@ Scale), docks in a column or a top / bottom row, floats and resizes, workspace k
   Placed above the char map in its column (`DOCK_textmode_place`), else under Layers.
 - **While it shows, the Text bar keeps only TEXTMODE + KIND** (`TXP_slims_bar%`; `TMB_render`
   stops after them, `TMB_key$` includes it). With the panel off the bar is as before.
-- **Sections** TOP (no disclosure) / GRID / COLORS / KEYS / BLOCK / BLOCKS / TAKE / FILE; open ones in
+- **Sections** TOP (no disclosure) / GRID / COLORS / KEYS / BLOCK / BLOCKS / GRADIENT / PATTERN / TAKE / FILE; open ones in
   `CFG.TEXTMODE_PANEL_OPEN` (comma list by NAME, "NONE" = all closed; default COLORS,KEYS,BLOCKS), saved on
   each toggle. Built by `TXP_section%` as a flow of controls (`TXP_add%`: chip / label / text /
   disclosure / swatch / FG-BG pair / F-key glyph) into `TXP_C()`; `TXP_layout` packs sections
@@ -792,3 +792,21 @@ Scale), docks in a column or a top / bottom row, floats and resizes, workspace k
   `textmode-transition.sh`, `qb-ui-program.sh`.
 - QA: columns under 9 of an 80-column page lie under the LAYERS panel at the default zoom -
   mark blocks right of it.
+
+## Gradients, patterns and the Fill tool's BANDS (PLANS/TEXTMODE-GRADIENTS.md, 2026-12-22)
+
+- **Core** `TOOLS/TM-GRAD` (`TGR_`, pure, `QA/unit/tm-grad-unit.bas`): ramp + stops -> a step table of
+  (char, FG, BG), made legal once (`TGR_legalize%`: no bright BG without iCE, PETSCII's BG modes), then per
+  cell `TGR_index%` (shape in pixels, repeat, reverse, curve, rule on the step index). Never dither by colour.
+- **Glue** `TOOLS/TM-GRAD-RUN` (`TGRX_`): settings string `CFG.TEXTMODE_GRADIENT` read into `TGRXS`
+  (`TGRX_settings_read`), `TGRX_setup%` (a layer's ramp / colours / legality) and `TGRX_shape_setup` (shape,
+  repeat, curve, rule: no layer - BANDS uses it too), the armed drag (`Alt+G`, key slot 69), the Fill
+  tool's GRADIENT / PATTERN (`TGRX_flood$`, `TGRX_fill_press%`), modes RECOLOR / SHADE. Actions 3420-3489.
+- **Bins** `TOOLS/TM-GRAD-BINS` (`TGRB_`), **patterns** `TOOLS/TM-GRAD-PAT` (`TGRP_`): files in
+  `<data>/TEXTMODE-GRADIENTS/`; their right-click menu shares `DOCK_UI.menuTmbk`.
+- **BANDS** `TOOLS/BAND-FILL` (`BNDF_`): the same core on a picture layer, a colour per step. It owns the
+  history snapshot from the press; `BNDF_reset` runs in `TM_reset_all`. `BNDF_ok%` before every `_MEM` write.
+- A drag that keeps layer state (`TGRX.drag`, `BNDF.drag`) must be reset where a document loads.
+- QA: `textmode-gradient.sh`, `-gradient-bins`, `-gradient-modes`, `-fill-gradient`, `-pattern`,
+  `fill-bands.sh`; helpers `QA/textmode-panel-lib.sh`. An option pinned by `--option` is never saved:
+  test saving with keys that are not pinned.

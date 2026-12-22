@@ -44,6 +44,8 @@ FUNCTION TXP_sec_name$ (sec AS INTEGER)
         CASE TXP_SEC_KEYS: TXP_sec_name$ = "KEYS"
         CASE TXP_SEC_BLOCK: TXP_sec_name$ = "BLOCK"
         CASE TXP_SEC_BLOCKS: TXP_sec_name$ = "BLOCKS"
+        CASE TXP_SEC_GRADIENT: TXP_sec_name$ = "GRADIENT"
+        CASE TXP_SEC_PATTERN: TXP_sec_name$ = "PATTERN"
         CASE TXP_SEC_TAKE: TXP_sec_name$ = "TAKE"
         CASE TXP_SEC_FILE: TXP_sec_name$ = "FILE"
     END SELECT
@@ -418,6 +420,10 @@ FUNCTION TXP_section% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
                 i = TXP_add%(TXPK_BIN, "", "BIN" + _TRIM$(STR$(k)), 0, TXPO_BIN, k, 0, (s = 0), TMBK_BIN_W, TMBK_BIN_H, (k = 1))
                 TXP_tip i, "BLOCK" + STR$(k) + ":" + STR$(TM_block_w%(TMBK_BLK(k))) + " X" + STR$(TM_block_h%(TMBK_BLK(k))) + " CELLS" + CHR$(10) + "CLICK: STAMP IT (A CLICK / DRAG STAMPS, ENTER DONE)" + CHR$(10) + "RIGHT-CLICK: MOVE / DELETE"
             NEXT k
+        CASE TXP_SEC_GRADIENT
+            TXP_gradient_section s
+        CASE TXP_SEC_PATTERN
+            TXP_pattern_section s
         CASE TXP_SEC_TAKE
             i = TXP_chip%("REC TAKE", "REC", TAKE_ACT_REC, 0, 0, TAKE_recording%, (s = 0), TRUE)
             TXP_tip i, "REC TAKE" + CHR$(10) + "RECORD EVERY CHANGE TO THIS LAYER, TIMED (A TAKE)"
@@ -608,6 +614,12 @@ SUB TXP_render ()
                 LINE (TXP_C(i).x, TXP_C(i).y)-(TXP_C(i).x + TXP_C(i).w - 1, TXP_C(i).y + TXP_C(i).h - 1), _IIF(hov, THEME.PANEL_button_hover_bg~&, THEME.PANEL_list_bg~&), BF
                 LINE (TXP_C(i).x, TXP_C(i).y)-(TXP_C(i).x + TXP_C(i).w - 1, TXP_C(i).y + TXP_C(i).h - 1), THEME.PANEL_button_border~&, B
                 IF TXP.sheet < -1 THEN TMFK_glyph TXP.sheet, TM_fkey_code%(TXP_C(i).arg), TXP.sheetGW, TXP.sheetGH, 1, TXP_C(i).x + 2, TXP_C(i).y + 2
+            CASE TXPK_GBIN ' a ramp / gradient bin
+                LINE (TXP_C(i).x, TXP_C(i).y)-(TXP_C(i).x + TXP_C(i).w - 1, TXP_C(i).y + TXP_C(i).h - 1), THEME.PANEL_list_bg~&, BF
+                IF s THEN TGRB_draw s, TXP_list_of%(TXP_C(i).op), TXP_C(i).arg, TXP_C(i).x + 2, TXP_C(i).y + 2, TXP_C(i).w - 4, TXP_C(i).h - 4
+                LINE (TXP_C(i).x, TXP_C(i).y)-(TXP_C(i).x + TXP_C(i).w - 1, TXP_C(i).y + TXP_C(i).h - 1), _IIF(hov _ORELSE TXP_C(i).isOn, THEME.PANEL_button_hover_bg~&, THEME.PANEL_button_border~&), B
+            CASE TXPK_CURVE
+                TXP_curve_draw i, hov
             CASE TXPK_BIN ' a block bin: its block in the layer's font and colours
                 LINE (TXP_C(i).x, TXP_C(i).y)-(TXP_C(i).x + TXP_C(i).w - 1, TXP_C(i).y + TXP_C(i).h - 1), _IIF(hov, THEME.PANEL_button_hover_bg~&, THEME.PANEL_list_bg~&), BF
                 IF s THEN TMBK_draw_bin s, TXP_C(i).arg, TXP_C(i).x + 1, TXP_C(i).y + 1, TXP_C(i).w - 2, TXP_C(i).h - 2
@@ -724,6 +736,8 @@ SUB TXP_do (i AS INTEGER, bg AS INTEGER)
             TM_fkey_set n
         CASE TXPO_BIN
             TMBK_stamp TXP_C(i).arg
+        CASE TXPO_RAMP, TXPO_GRAD, TXPO_MAT: TGRB_use TXP_list_of%(TXP_C(i).op), TXP_C(i).arg
+        CASE TXPO_PAT: TGRP_action TGRP_ACT_TILE
         CASE TXPO_BINSET
             TMBK_step TXP_C(i).arg
         CASE TXPO_BINADD
@@ -755,7 +769,8 @@ FUNCTION TXP_click% (inX AS INTEGER, inY AS INTEGER)
     mx = PSURF_mx%(DP_TEXTMODE, inX): my = PSURF_my%(DP_TEXTMODE, inY)
     IF TXP_on_strip%(mx, my) THEN TXP.sbDrag = TRUE: TXP_scroll_to my: EXIT FUNCTION
     i = TXP_hit%(mx, my)
-    IF i THEN TXP_do i, FALSE
+    IF i = 0 THEN EXIT FUNCTION
+    IF TXP_C(i).op = TXPO_CURVE THEN TXP.cvDrag = TRUE: TXP.cvK = -1: TXP_curve_set mx, my ELSE TXP_do i, FALSE
 END FUNCTION
 
 ''
@@ -768,11 +783,20 @@ FUNCTION TXP_right% (inX AS INTEGER, inY AS INTEGER)
     IF i = 0 THEN EXIT FUNCTION
     IF TXP_C(i).op = TXPO_COLOR THEN TXP_do i, TRUE
     IF TXP_C(i).op = TXPO_BIN THEN TMBK_menu_open TXP_C(i).arg, inX, inY
+    SELECT CASE TXP_C(i).op
+        CASE TXPO_RAMP, TXPO_GRAD, TXPO_MAT: TGRB_menu_open TXP_list_of%(TXP_C(i).op), TXP_C(i).arg, inX, inY
+        CASE TXPO_CURVE: TGRXS.curvePt = TGRX_CURVE_STRAIGHT: TGRX_settings_save: GUI_NEEDS_REDRAW% = TRUE
+    END SELECT
 END FUNCTION
 
 ''
 ' The scroll strip dragged (each frame while the button is held; FALSE when not).
-FUNCTION TXP_drag_frame% (inY AS INTEGER, held AS INTEGER)
+FUNCTION TXP_drag_frame% (inX AS INTEGER, inY AS INTEGER, held AS INTEGER)
+    IF TXP.cvDrag THEN
+        TXP_drag_frame% = (held <> 0)
+        IF held THEN TXP_curve_set PSURF_mx%(DP_TEXTMODE, inX), PSURF_my%(DP_TEXTMODE, inY) ELSE TXP.cvDrag = FALSE: TGRX_settings_save
+        EXIT FUNCTION
+    END IF
     IF TXP.sbDrag = 0 THEN EXIT FUNCTION
     IF held = 0 THEN TXP.sbDrag = FALSE: EXIT FUNCTION
     TXP_drag_frame% = TRUE
@@ -871,5 +895,245 @@ FUNCTION TXP_dump$ ()
         d = d + "TXPC" + DOCK_n$(i) + DOCK_n$(TXP_C(i).x) + DOCK_n$(TXP_C(i).y) + DOCK_n$(TXP_C(i).w) + DOCK_n$(TXP_C(i).h)
         d = d + DOCK_n$(TXP_C(i).vis) + DOCK_n$(TXP_C(i).isOn) + DOCK_n$(TXP_C(i).dis) + DOCK_n$(TXP_C(i).kind) + " " + _IIF(LEN(TXP_C(i).code), TXP_C(i).code, "-") + " |" + TXP_C(i).lbl + lf
     NEXT i
-    TXP_dump$ = d + TMBK_dump$ ' (the block bins: TMBK / TMBKB)
+    TXP_dump$ = d + TMBK_dump$ + TGRX_dump$ + TGRB_dump$ + TGRP_dump$ + "TGRXC " + TGRXS.curvePt + " " + TGRXS.matrix + DOCK_n$(TGRXS.amount) + lf ' (the block bins: TMBK / TMBKB; the gradient: TGRX, its bins TGRB*)
 END FUNCTION
+
+''
+' The GRADIENT section (TOOLS/TM-GRAD-RUN): every chip a TGRX action. s: the
+' TEXTMODE layer in play (0 none).
+SUB TXP_gradient_section (s AS INTEGER)
+    DIM i AS INTEGER, k AS INTEGER, t AS STRING, rh AS INTEGER, kind AS INTEGER, g AS STRING, blk AS INTEGER
+    rh = TXP_row_h%
+    TGRX_settings_read
+    kind = TM_cur_kind%
+    i = TXP_chip%("GRADIENT", "GRAD", TGRX_ACT_ARM, 0, 0, TGRX.armed, (s = 0), TRUE)
+    TXP_tip i, "GRADIENT" + TXP_k$(69) + CHR$(10) + "ON: A DRAG ON THE GRID LAYS A GRADIENT FROM THE PRESS TO THE POINTER, LIVE - OVER THE MARKED BLOCK, ELSE THE WHOLE GRID. A CLICK LAYS IT ACROSS. ESC ENDS"
+    i = TXP_chip%("ACROSS", "GAPPLY", TGRX_ACT_APPLY, 0, 0, 0, (s = 0), FALSE)
+    TXP_tip i, "ACROSS" + CHR$(10) + "LAY THE GRADIENT ACROSS THE MARKED BLOCK (ELSE THE WHOLE GRID) NOW: LEFT TO RIGHT, A RADIAL FROM ITS MIDDLE"
+    i = TXP_label%("MODE", TRUE)
+    i = TXP_chip%("FILL", "GMODE0", TGRX_ACT_MODE, 0, 0, (TGRXS.mode = TGRX_MODE_FILL), 0, FALSE)
+    TXP_tip i, "MODE: FILL" + CHR$(10) + "THE RAMP'S CHARACTERS IN THE GRADIENT'S COLORS"
+    i = TXP_chip%("RECOLOR", "GMODE1", TGRX_ACT_MODE + 1, 0, 0, (TGRXS.mode = TGRX_MODE_RECOLOR), 0, FALSE)
+    TXP_tip i, "MODE: RECOLOR" + CHR$(10) + "THE PATTERN'S CHARACTERS (NO PATTERN: THE ART'S OWN) IN THE GRADIENT'S COLORS: THE BG THE COLOR BEFORE, THE FG THE COLOR AFTER"
+    i = TXP_chip%("SHADE", "GMODE2", TGRX_ACT_MODE + 2, 0, 0, (TGRXS.mode = TGRX_MODE_SHADE), 0, FALSE)
+    TXP_tip i, "MODE: SHADE" + CHR$(10) + "MOVES THE CHARACTERS ALREADY DRAWN ALONG THE RAMP, MORE AND MORE TOWARD THE POINTER; COLORS STAY"
+    IF TGRXS.mode = TGRX_MODE_SHADE THEN
+        i = TXP_chip%("-", "GAMTDN", TGRX_ACT_AMT_DN, 0, 0, 0, (TGRXS.amount <= -8), FALSE)
+        TXP_tip i, "SHADE -1" + CHR$(10) + "UNDER 0: TOWARD EMPTY"
+        i = TXP_add%(TXPK_LABEL, _IIF(TGRXS.amount > 0, "+", "") + _TRIM$(STR$(TGRXS.amount)), "GAMT", 0, 0, 0, 0, 0, PSL_tw%("+8") + 6, rh, FALSE)
+        i = TXP_chip%("+", "GAMTUP", TGRX_ACT_AMT_UP, 0, 0, 0, (TGRXS.amount >= 8), FALSE)
+        TXP_tip i, "SHADE +1" + CHR$(10) + "OVER 0: TOWARD FULL"
+    END IF
+    i = TXP_label%("SHAPE", TRUE)
+    FOR k = 0 TO TGR_SHAPES
+        t = TGRX_shape_name$(k)
+        i = TXP_chip%(t, "GSHAPE" + _TRIM$(STR$(k)), TGRX_ACT_SHAPE + k, 0, 0, (TGRXS.shape = k), 0, FALSE)
+        SELECT CASE k
+            CASE TGR_LINEAR: TXP_tip i, "LINEAR" + CHR$(10) + "BANDS ACROSS THE DRAG, FROM THE PRESS TO THE POINTER"
+            CASE TGR_RADIAL: TXP_tip i, "RADIAL" + CHR$(10) + "RINGS AROUND THE PRESS, OUT TO THE POINTER (ROUND ON TALL CELLS TOO)"
+            CASE TGR_CONICAL: TXP_tip i, "CONICAL" + CHR$(10) + "AROUND THE PRESS, ONE TURN FROM THE POINTER'S SIDE"
+            CASE ELSE: TXP_tip i, "DIAMOND" + CHR$(10) + "A DIAMOND AROUND THE PRESS, TURNED WITH THE DRAG"
+        END SELECT
+    NEXT k
+    i = TXP_label%("REPEAT", TRUE)
+    FOR k = 0 TO 2
+        t = TGRX_rep_name$(k)
+        i = TXP_chip%(t, "GREP" + _TRIM$(STR$(k)), TGRX_ACT_REPEAT + k, 0, 0, (TGRXS.rep = k), 0, FALSE)
+        SELECT CASE k
+            CASE TGR_CLAMP: TXP_tip i, "REPEAT: CLAMP" + CHR$(10) + "PAST THE ENDS: THE END COLORS"
+            CASE TGR_REPEAT: TXP_tip i, "REPEAT: REPEAT" + CHR$(10) + "AGAIN AND AGAIN PAST THE ENDS"
+            CASE ELSE: TXP_tip i, "REPEAT: MIRROR" + CHR$(10) + "THERE AND BACK, AGAIN AND AGAIN"
+        END SELECT
+    NEXT k
+    i = TXP_chip%("REVERSE", "GREV", TGRX_ACT_REVERSE, 0, 0, TGRXS.reverse, 0, FALSE)
+    TXP_tip i, "REVERSE" + CHR$(10) + "THE OTHER WAY ROUND: THE END COLOR AT THE PRESS"
+    i = TXP_label%("CURVE", TRUE)
+    FOR k = 0 TO TGR_CURVES
+        t = TGRX_curve_name$(k)
+        i = TXP_chip%(t, "GCURVE" + _TRIM$(STR$(k)), TGRX_ACT_CURVE + k, 0, 0, (TGRXS.curve = k), 0, FALSE)
+        SELECT CASE k
+            CASE TGR_CURVE_NONE: TXP_tip i, "CURVE: NONE" + CHR$(10) + "EVEN STEPS ALONG THE DRAG"
+            CASE TGR_CURVE_GAMMA: TXP_tip i, "CURVE: GAMMA" + CHR$(10) + "T TO THE POWER GAMMA: OVER 1 THE START COLOR SPREADS, UNDER 1 THE END"
+            CASE TGR_CURVE_IN: TXP_tip i, "CURVE: EASE IN" + CHR$(10) + "SLOW AT THE START, FAST AT THE END"
+            CASE TGR_CURVE_OUT: TXP_tip i, "CURVE: EASE OUT" + CHR$(10) + "FAST AT THE START, SLOW AT THE END"
+            CASE TGR_CURVE_USER: TXP_tip i, "CURVE: USER" + CHR$(10) + "YOUR OWN: DRAW IT IN THE BOX BELOW"
+            CASE ELSE: TXP_tip i, "CURVE: EASE IN-OUT" + CHR$(10) + "SLOW AT BOTH ENDS"
+        END SELECT
+    NEXT k
+    IF TGRXS.curve = TGR_CURVE_GAMMA THEN
+        i = TXP_chip%("-", "GGAMDN", TGRX_ACT_GAMMA_DN, 0, 0, 0, 0, FALSE)
+        TXP_tip i, "GAMMA -0.2"
+        t = _TRIM$(STR$(INT(TGRXS.gamma * 10 + .5) / 10)): IF LEFT$(t, 1) = "." THEN t = "0" + t
+        i = TXP_add%(TXPK_LABEL, t, "GGAM", 0, 0, 0, 0, 0, PSL_tw%("0.0") + 6, rh, FALSE)
+        i = TXP_chip%("+", "GGAMUP", TGRX_ACT_GAMMA_UP, 0, 0, 0, 0, FALSE)
+        TXP_tip i, "GAMMA +0.2"
+    END IF
+    IF TGRXS.curve = TGR_CURVE_USER THEN
+        i = TXP_add%(TXPK_CURVE, "", "GCURVEBOX", 0, TXPO_CURVE, 0, 0, 0, 82, 42, TRUE)
+        TXP_tip i, "THE CURVE" + CHR$(10) + "DRAG IN IT: LEFT = THE GRADIENT'S START, UP = FURTHER ALONG ITS COLORS" + CHR$(10) + "RIGHT-CLICK: STRAIGHT AGAIN"
+    END IF
+    i = TXP_label%("RULE", TRUE)
+    FOR k = 0 TO TGR_RULES
+        t = MID$("NONE    STAGGER BAYER 2 BAYER 4 USER    ", k * 8 + 1, 8)
+        i = TXP_chip%(RTRIM$(t), "GRULE" + _TRIM$(STR$(k)), TGRX_ACT_RULE + k, 0, 0, (TGRXS.rule = k), 0, FALSE)
+        SELECT CASE k
+            CASE TGR_RULE_NONE: TXP_tip i, "RULE: NONE" + CHR$(10) + "CLEAN BANDS: EACH CELL THE NEAREST STEP"
+            CASE TGR_RULE_STAGGER: TXP_tip i, "RULE: STAGGER" + CHR$(10) + "A BRICK EDGE WHERE TWO BANDS MEET (CHECKERED THRESHOLDS)"
+            CASE TGR_RULE_BAYER2: TXP_tip i, "RULE: BAYER 2" + CHR$(10) + "A 2 X 2 ORDERED MATRIX OF STEPS BETWEEN BANDS"
+            CASE TGR_RULE_USER: TXP_tip i, "RULE: USER" + CHR$(10) + "A MATRIX OF YOUR OWN: PICK IT FROM THE BINS BELOW"
+            CASE ELSE: TXP_tip i, "RULE: BAYER 4" + CHR$(10) + "A 4 X 4 ORDERED MATRIX OF STEPS BETWEEN BANDS"
+        END SELECT
+    NEXT k
+    i = TXP_label%("EDGE", TRUE)
+    i = TXP_chip%("-", "GEDGEDN", TGRX_ACT_EDGE_DN, 0, 0, 0, (TGRXS.edgeW = 0), FALSE)
+    TXP_tip i, "EDGE -1"
+    IF TGRXS.edgeW = 0 THEN t = "ALL" ELSE t = _TRIM$(STR$(TGRXS.edgeW))
+    i = TXP_add%(TXPK_LABEL, t, "GEDGE", 0, 0, 0, 0, 0, PSL_tw%("ALL") + 6, rh, FALSE)
+    i = TXP_chip%("+", "GEDGEUP", TGRX_ACT_EDGE_UP, 0, 0, 0, (TGRXS.edgeW >= 8), FALSE)
+    TXP_tip i, "EDGE +1" + CHR$(10) + "THE RULE ONLY WITHIN THIS MANY CELLS OF A BAND EDGE: THE BANDS' INSIDES STAY CLEAN (ALL: EVERYWHERE)"
+    TGRB_ensure kind
+    IF TGRXS.rule = TGR_RULE_USER THEN
+        FOR k = 1 TO TGRB_N(TGRB_MATS)
+            i = TXP_add%(TXPK_GBIN, "", "GM" + _TRIM$(STR$(k)), 0, TXPO_MAT, k, TGRB_is_on%(TGRB_MATS, k), 0, TMBK_BIN_W, TMBK_BIN_H, (k = 1))
+            TXP_tip i, "MATRIX: " + UCASE$(TGRB_NM(TGRB_MATS, k)) + CHR$(10) + "A CELL UNDER A DARK ONE GOES UP A STEP FIRST" + CHR$(10) + "RIGHT-CLICK: RENAME / MOVE / DELETE"
+        NEXT k
+        i = TXP_chip%("+ MATRIX", "GMADD", TGRX_ACT_ADD_MAT, 0, 0, 0, (s = 0 _ORELSE (TMFLT.active = 0 _ANDALSO TMSEL.state = TM_SEL_NONE)), FALSE)
+        TXP_tip i, "+ MATRIX" + CHR$(10) + "THE MARKED BLOCK AS A MATRIX: PAINT IT WITH SHADES - EMPTY GOES UP A STEP FIRST, FULL LAST (16 X 16 AT MOST)"
+    END IF
+    i = TXP_label%("COLORS", TRUE)
+    i = TXP_chip%("FG > BG", "GCOL0", TGRX_ACT_COLORS, 0, 0, (TGRXS.colors = TGRX_COL_FGBG), 0, FALSE)
+    TXP_tip i, "COLORS: FG > BG" + CHR$(10) + "FROM THE FG AT THE PRESS TO THE BG AT THE POINTER"
+    i = TXP_chip%("DRAWER", "GCOL1", TGRX_ACT_COLORS + 1, 0, 0, (TGRXS.colors = TGRX_COL_DRAWER), 0, FALSE)
+    TXP_tip i, "COLORS: DRAWER" + CHR$(10) + "THE DRAWER'S PICKED GRADIENT: ITS COLOR STOPS AS THE LAYER'S NEAREST COLORS"
+    IF LEN(TGRXS.stops) THEN
+        i = TXP_chip%("SAVED", "GCOL2", TGRX_ACT_SAVED, 0, 0, (TGRXS.colors = TGRX_COL_SAVED), 0, FALSE)
+        TXP_tip i, "COLORS: SAVED" + CHR$(10) + "THE KEPT GRADIENT'S OWN COLORS, AS THE LAYER'S NEAREST"
+    END IF
+    i = TXP_label%("RAMP", TRUE)
+    g = TGRX_ramp$(kind): t = ""
+    FOR k = 1 TO LEN(g): t = t + RIGHT$("0" + HEX$(ASC(g, k)), 2) + " ": NEXT k
+    i = TXP_add%(TXPK_LABEL, RTRIM$(t), "GRAMP", 0, 0, 0, 0, 0, _MIN(PSL_tw%(RTRIM$(t)) + 6, TXP_FW - 60), rh, FALSE)
+    i = TXP_chip%("MEASURED", "GMEAS", TGRX_ACT_MEASURE, 0, 0, TGRXS.measure, 0, FALSE)
+    TXP_tip i, "MEASURED" + CHR$(10) + "ON: THE STEPS SIT WHERE EACH GLYPH'S INK SAYS (COUNTED IN THE FONT) - OFF: EVENLY"
+    blk = 0: IF s THEN blk = (TMFLT.active _ORELSE TMSEL.state <> TM_SEL_NONE)
+    i = TXP_chip%("+ RAMP", "GRADD", TGRX_ACT_ADD_RAMP, 0, 0, 0, (blk = 0), FALSE)
+    TXP_tip i, "+ RAMP" + CHR$(10) + "THE MARKED BLOCK'S FIRST ROW AS A RAMP: ITS CHARACTERS LEFT TO RIGHT, EMPTY TO FULL"
+    FOR k = 1 TO TGRB_N(TGRB_RAMPS)
+        i = TXP_add%(TXPK_GBIN, "", "GR" + _TRIM$(STR$(k)), 0, TXPO_RAMP, k, TGRB_is_on%(TGRB_RAMPS, k), 0, TMBK_BIN_W, TGRB_RAMP_H, (k = 1))
+        TXP_tip i, "RAMP: " + UCASE$(TGRB_NM(TGRB_RAMPS, k)) + STR$(LEN(TGRB_DAT(TGRB_RAMPS, k)) \ 2) + " CHARACTERS" + CHR$(10) + "CLICK: GRADIENTS SHADE WITH IT" + CHR$(10) + "RIGHT-CLICK: RENAME / MOVE / DELETE"
+    NEXT k
+    i = TXP_label%("KEPT", TRUE)
+    i = TXP_chip%("+ GRADIENT", "GGADD", TGRX_ACT_ADD_GRAD, 0, 0, 0, (TM_io_slot% = 0), FALSE)
+    TXP_tip i, "+ GRADIENT" + CHR$(10) + "KEEP THIS GRADIENT IN A BIN: ITS SHAPE, RULE, COLORS AND RAMP"
+    FOR k = 1 TO TGRB_N(TGRB_GRADS)
+        i = TXP_add%(TXPK_GBIN, "", "GG" + _TRIM$(STR$(k)), 0, TXPO_GRAD, k, 0, 0, TMBK_BIN_W, TMBK_BIN_H, (k = 1))
+        TXP_tip i, "GRADIENT: " + UCASE$(TGRB_NM(TGRB_GRADS, k)) + CHR$(10) + "CLICK: SET IT UP (THEN DRAG WITH GRADIENT ON, OR ACROSS)" + CHR$(10) + "RIGHT-CLICK: RENAME / MOVE / DELETE"
+    NEXT k
+END SUB
+
+''
+' The PATTERN section (TOOLS/TM-GRAD-PAT).
+SUB TXP_pattern_section (s AS INTEGER)
+    DIM i AS INTEGER, k AS INTEGER, rh AS INTEGER, none AS INTEGER, blk AS INTEGER, wd AS INTEGER
+    rh = TXP_row_h%: wd = PSL_tw%("-99") + 6
+    TGRP_ensure TM_cur_kind%
+    none = (LEN(TGRP_BLK(0)) = 0)
+    IF s THEN blk = (TMFLT.active _ORELSE TMSEL.state <> TM_SEL_NONE)
+    i = TXP_chip%("+ MARKED", "PPICK", TGRP_ACT_PICK, 0, 0, 0, (blk = 0), TRUE)
+    TXP_tip i, "+ MARKED" + CHR$(10) + "THE MARKED BLOCK IS THE PATTERN (OR RIGHT-CLICK A BLOCK BIN > USE AS PATTERN)"
+    i = TXP_chip%("TILE", "PTILE", TGRP_ACT_TILE, 0, 0, 0, (s = 0 _ORELSE none), FALSE)
+    TXP_tip i, "TILE" + CHR$(10) + "THE PATTERN OVER THE MARKED BLOCK, ELSE THE WHOLE GRID (THE FILL TOOL'S STYLE PATTERN: OVER WHAT IT REACHES)"
+    i = TXP_chip%("NONE", "PNONE", TGRP_ACT_NONE, 0, 0, 0, none, FALSE)
+    TXP_tip i, "NONE" + CHR$(10) + "NO PATTERN: THE GRADIENT'S RECOLOR WORKS ON THE ART ITSELF"
+    IF none THEN
+        i = TXP_add%(TXPK_TEXT, "NO PATTERN YET: MARK A BLOCK, + MARKED", "PEMPTY", 0, 0, 0, 0, TRUE, -1, rh, TRUE)
+    ELSE
+        i = TXP_add%(TXPK_GBIN, "", "PBIN", 0, TXPO_PAT, 1, 0, (s = 0), TMBK_BIN_W, TMBK_BIN_H, TRUE)
+        TXP_tip i, "THE PATTERN:" + STR$(TM_block_w%(TGRP_BLK(0))) + " X" + STR$(TM_block_h%(TGRP_BLK(0))) + " CELLS" + CHR$(10) + "CLICK: TILE IT"
+    END IF
+    i = TXP_label%("ANCHOR", TRUE)
+    i = TXP_chip%("CANVAS", "PANCH0", TGRP_ACT_ANCHOR, 0, 0, (TGRP.anchor = 0), 0, FALSE)
+    TXP_tip i, "ANCHOR: CANVAS" + CHR$(10) + "TILES COUNT FROM THE GRID'S CORNER: SEPARATE FILLS LINE UP"
+    i = TXP_chip%("REGION", "PANCH1", TGRP_ACT_ANCHOR + 1, 0, 0, (TGRP.anchor = 1), 0, FALSE)
+    TXP_tip i, "ANCHOR: REGION" + CHR$(10) + "TILES COUNT FROM THE TOP LEFT OF WHAT IS FILLED"
+    i = TXP_label%("X", TRUE)
+    i = TXP_chip%("-", "PXDN", TGRP_ACT_XDN, 0, 0, 0, 0, FALSE)
+    TXP_tip i, "OFFSET X -1"
+    i = TXP_add%(TXPK_LABEL, _TRIM$(STR$(TGRP.offX)), "PX", 0, 0, 0, 0, 0, wd, rh, FALSE)
+    i = TXP_chip%("+", "PXUP", TGRP_ACT_XUP, 0, 0, 0, 0, FALSE)
+    TXP_tip i, "OFFSET X +1"
+    i = TXP_label%("Y", FALSE)
+    i = TXP_chip%("-", "PYDN", TGRP_ACT_YDN, 0, 0, 0, 0, FALSE)
+    TXP_tip i, "OFFSET Y -1"
+    i = TXP_add%(TXPK_LABEL, _TRIM$(STR$(TGRP.offY)), "PY", 0, 0, 0, 0, 0, wd, rh, FALSE)
+    i = TXP_chip%("+", "PYUP", TGRP_ACT_YUP, 0, 0, 0, 0, FALSE)
+    TXP_tip i, "OFFSET Y +1"
+    i = TXP_label%("STAGGER", TRUE)
+    FOR k = 0 TO 2
+        i = TXP_chip%(TGRP_stag_name$(k), "PSTAG" + _TRIM$(STR$(k)), TGRP_ACT_STAG + k, 0, 0, (TGRP.stag = k), 0, FALSE)
+        SELECT CASE k
+            CASE TGR_STAG_NONE: TXP_tip i, "STAGGER: NONE" + CHR$(10) + "TILES IN STRAIGHT ROWS AND COLUMNS"
+            CASE TGR_STAG_BRICK: TXP_tip i, "STAGGER: BRICK" + CHR$(10) + "EVERY OTHER ROW OF TILES HALF A TILE RIGHT"
+            CASE ELSE: TXP_tip i, "STAGGER: HALF-DROP" + CHR$(10) + "EVERY OTHER COLUMN OF TILES HALF A TILE DOWN"
+        END SELECT
+    NEXT k
+    i = TXP_label%("MIRROR", TRUE)
+    i = TXP_chip%("X", "PMIRX", TGRP_ACT_MIRX, 0, 0, TGRP.mirX, 0, FALSE)
+    TXP_tip i, "MIRROR X" + CHR$(10) + "EVERY OTHER COLUMN OF TILES MIRRORED LEFT TO RIGHT"
+    i = TXP_chip%("Y", "PMIRY", TGRP_ACT_MIRY, 0, 0, TGRP.mirY, 0, FALSE)
+    TXP_tip i, "MIRROR Y" + CHR$(10) + "EVERY OTHER ROW OF TILES MIRRORED TOP TO BOTTOM"
+    i = TXP_chip%("SEE-THROUGH", "PCLEAR", TGRP_ACT_CLEAR, 0, 0, TGRP.clr, 0, FALSE)
+    TXP_tip i, "SEE-THROUGH" + CHR$(10) + "THE BLOCK'S EMPTY CELLS LEAVE THE GRID AS IT IS (OFF: THEY EMPTY IT)"
+END SUB
+
+''
+' The TGRB_ list a bin's op stands for.
+FUNCTION TXP_list_of% (op AS INTEGER)
+    SELECT CASE op
+        CASE TXPO_RAMP: TXP_list_of% = TGRB_RAMPS
+        CASE TXPO_GRAD: TXP_list_of% = TGRB_GRADS
+        CASE TXPO_MAT: TXP_list_of% = TGRB_MATS
+        CASE ELSE: TXP_list_of% = TGRB_PAT
+    END SELECT
+END FUNCTION
+
+''
+' The user curve's box (control i): 9 points joined, t across, the result up.
+SUB TXP_curve_draw (i AS INTEGER, hov AS INTEGER)
+    DIM k AS INTEGER, x AS INTEGER, y AS INTEGER, ox AS INTEGER, oy AS INTEGER, w AS INTEGER, h AS INTEGER
+    x = TXP_C(i).x: y = TXP_C(i).y: w = TXP_C(i).w: h = TXP_C(i).h
+    LINE (x, y)-(x + w - 1, y + h - 1), THEME.PANEL_list_bg~&, BF
+    LINE (x, y)-(x + w - 1, y + h - 1), _IIF(hov, THEME.PANEL_button_hover_bg~&, THEME.PANEL_button_border~&), B
+    LINE (x + 1, y + h - 2)-(x + w - 2, y + 1), THEME.PANEL_disabled_fg~&, , &H1111
+    FOR k = 0 TO 8
+        ox = x + 1 + (k * (w - 3)) \ 8: oy = y + h - 2 - (TGRX_curve_at%(k) * (h - 3)) \ 100
+        IF k THEN LINE -(ox, oy), THEME.PANEL_value_fg~& ELSE PSET (ox, oy), THEME.PANEL_value_fg~&
+    NEXT k
+    FOR k = 0 TO 8
+        ox = x + 1 + (k * (w - 3)) \ 8: oy = y + h - 2 - (TGRX_curve_at%(k) * (h - 3)) \ 100
+        LINE (_MAX(x + 1, ox - 1), _MAX(y + 1, oy - 1))-(_MIN(x + w - 2, ox + 1), _MIN(y + h - 2, oy + 1)), THEME.PANEL_value_fg~&, BF
+    NEXT k
+END SUB
+
+''
+' The pointer at (mx, my) (the panel's units) in the curve's box: the nearest point
+' goes to that height, and those a fast drag passed over. Saved as the button comes up (TXP_drag_frame%).
+SUB TXP_curve_set (mx AS INTEGER, my AS INTEGER)
+    DIM i AS INTEGER, k AS INTEGER, was AS STRING, v AS INTEGER, j AS INTEGER, stp AS INTEGER
+    FOR i = 1 TO TXP_N
+        IF TXP_C(i).op = TXPO_CURVE THEN EXIT FOR
+    NEXT i
+    IF i > TXP_N THEN EXIT SUB
+    k = TGRX_clampi%(INT((mx - TXP_C(i).x - 1) * 8 / (TXP_C(i).w - 3) + .5), 0, 8)
+    was = TGRXS.curvePt
+    v = TGRX_clampi%(INT((TXP_C(i).y + TXP_C(i).h - 2 - my) * 100 / (TXP_C(i).h - 3) + .5), 0, 100)
+    IF TXP.cvK >= 0 _ANDALSO TXP.cvK <> k THEN
+        stp = SGN(k - TXP.cvK)
+        FOR j = TXP.cvK + stp TO k - stp STEP stp
+            TGRX_curve_put j, TXP.cvV + (CLNG(v - TXP.cvV) * (j - TXP.cvK)) \ (k - TXP.cvK)
+        NEXT j
+    END IF
+    TGRX_curve_put k, v
+    TXP.cvK = k: TXP.cvV = v
+    IF TGRXS.curvePt <> was THEN GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB

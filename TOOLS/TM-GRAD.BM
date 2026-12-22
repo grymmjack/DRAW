@@ -1,0 +1,511 @@
+''
+' DRAW - TOOLS/TM-GRAD.BM - TEXTMODE gradients + patterns, the pure core
+' (TOOLS/TM-GRAD.BI). No DRAW global: QA/unit/tm-grad-unit.bas.
+' =============================================================================
+$INCLUDEONCE
+
+''
+' Factory settings: the CP437 shade ramp (space, light, medium, dark, full) evenly
+' spaced, no stops, LINEAR / CLAMP / no curve / no rule, 8 x 16 cells.
+SUB TGR_reset ()
+    TGR_ramp_set CHR$(32) + CHR$(176) + CHR$(177) + CHR$(178) + CHR$(219)
+    TGR.stopN = 0: TGR.stepN = 0: TGR.fixed = 0
+    TGR.shape = TGR_LINEAR: TGR.rep = TGR_CLAMP: TGR.reverse = 0
+    TGR.curve = TGR_CURVE_NONE: TGR.gamma = 1: TGR.curveN = 0
+    TGR.rule = TGR_RULE_NONE: TGR.edgeW = 0: TGR.matW = 0: TGR.matH = 0
+    TGR.x0 = 0: TGR.y0 = 0: TGR.x1 = 0: TGR.y1 = 0
+    TGR.cw = 8: TGR.chh = 16
+END SUB
+
+' =============================================================================
+' The ramp
+' =============================================================================
+
+''
+' The ramp's glyphs, light to full: one byte each (at most TGR_MAX_RAMP). The
+' coverage goes back to evenly spaced.
+SUB TGR_ramp_set (glyphs AS STRING)
+    DIM i AS INTEGER
+    TGR.rampN = _MIN(LEN(glyphs), TGR_MAX_RAMP)
+    FOR i = 0 TO TGR.rampN - 1
+        TGR_RAMP(i) = ASC(glyphs, i + 1): TGR_COV(i) = -1
+    NEXT i
+END SUB
+
+''
+' The ramp as a string of its glyphs.
+FUNCTION TGR_ramp_str$ ()
+    DIM i AS INTEGER, s AS STRING
+    FOR i = 0 TO TGR.rampN - 1: s = s + CHR$(TGR_RAMP(i)): NEXT i
+    TGR_ramp_str$ = s
+END FUNCTION
+
+''
+' Glyph i's coverage, measured (0 = no ink ... 1 = all ink). Once every glyph has
+' one, the steps sit at those coverages instead of evenly (TGR_ramp_pos!).
+SUB TGR_ramp_cover (i AS INTEGER, cov AS SINGLE)
+    IF i < 0 _ORELSE i >= TGR.rampN THEN EXIT SUB
+    TGR_COV(i) = cov
+END SUB
+
+''
+' Where along a segment ramp glyph r sits, 0 (the first) .. 1 (the last): evenly
+' spaced, or - every glyph measured - its coverage scaled between the first's and
+' the last's, never below the one before it.
+FUNCTION TGR_ramp_pos! (r AS INTEGER)
+    DIM i AS INTEGER, lo AS SINGLE, hi AS SINGLE, p AS SINGLE, best AS SINGLE
+    IF TGR.rampN < 2 THEN EXIT FUNCTION
+    IF r <= 0 THEN EXIT FUNCTION
+    IF r >= TGR.rampN - 1 THEN TGR_ramp_pos! = 1: EXIT FUNCTION
+    FOR i = 0 TO TGR.rampN - 1
+        IF TGR_COV(i) < 0 THEN TGR_ramp_pos! = r / (TGR.rampN - 1): EXIT FUNCTION
+    NEXT i
+    lo = TGR_COV(0): hi = TGR_COV(TGR.rampN - 1)
+    IF hi - lo < .0001 THEN TGR_ramp_pos! = r / (TGR.rampN - 1): EXIT FUNCTION
+    best = 0
+    FOR i = 1 TO r
+        p = (TGR_COV(i) - lo) / (hi - lo)
+        IF p < best THEN p = best
+        IF p > 1 THEN p = 1
+        best = p
+    NEXT i
+    TGR_ramp_pos! = best
+END FUNCTION
+
+''
+' The index of glyph ch in the ramp (its first), -1 when it is not there.
+FUNCTION TGR_ramp_find% (ch AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = 0 TO TGR.rampN - 1
+        IF TGR_RAMP(i) = ch THEN TGR_ramp_find% = i: EXIT FUNCTION
+    NEXT i
+    TGR_ramp_find% = -1
+END FUNCTION
+
+' =============================================================================
+' Stops + the step table
+' =============================================================================
+
+SUB TGR_stops_clear ()
+    TGR.stopN = 0
+END SUB
+
+''
+' A colour stop: position (0..1, clamped) and a palette index, kept in order of
+' position (an equal one goes after those already there).
+SUB TGR_stop_add (atPos AS SINGLE, col AS INTEGER)
+    DIM i AS INTEGER, p AS SINGLE
+    IF TGR.stopN >= TGR_MAX_STOPS THEN EXIT SUB
+    p = atPos: IF p < 0 THEN p = 0
+    IF p > 1 THEN p = 1
+    i = TGR.stopN
+    DO WHILE i > 0
+        IF TGR_SPOS(i - 1) <= p THEN EXIT DO
+        TGR_SPOS(i) = TGR_SPOS(i - 1): TGR_SCOL(i) = TGR_SCOL(i - 1)
+        i = i - 1
+    LOOP
+    TGR_SPOS(i) = p: TGR_SCOL(i) = col
+    TGR.stopN = TGR.stopN + 1
+END SUB
+
+''
+' The step table from the stops and the ramp. Between stop A and stop B: BG A,
+' FG B, through the ramp (space on A ... full block in B). A segment's solid end
+' and the next one's empty start look the same, so the next segment skips its
+' first glyph: (stops - 1) x (ramp - 1) + 1 steps. One stop: one step, solid.
+SUB TGR_build ()
+    DIM s AS INTEGER, r AS INTEGER, n AS INTEGER, a AS SINGLE, b AS SINGLE
+    TGR.stepN = 0: TGR.fixed = 0
+    IF TGR.stopN < 1 _ORELSE TGR.rampN < 1 THEN EXIT SUB
+    IF TGR.stopN = 1 _ORELSE TGR.rampN = 1 THEN
+        TGR_ST(0).ch = TGR_RAMP(TGR.rampN - 1): TGR_ST(0).fg = TGR_SCOL(0): TGR_ST(0).bg = TGR_SCOL(0): TGR_ST(0).pos = 0
+        IF TGR.stopN > 1 THEN TGR_ST(0).fg = TGR_SCOL(TGR.stopN - 1)
+        TGR.stepN = 1
+        EXIT SUB
+    END IF
+    FOR s = 0 TO TGR.stopN - 2
+        a = TGR_SPOS(s): b = TGR_SPOS(s + 1)
+        FOR r = 0 TO TGR.rampN - 1
+            IF s > 0 _ANDALSO r = 0 THEN _CONTINUE ' (the shared end)
+            IF n >= TGR_MAX_STEPS THEN EXIT FOR
+            TGR_ST(n).ch = TGR_RAMP(r): TGR_ST(n).fg = TGR_SCOL(s + 1): TGR_ST(n).bg = TGR_SCOL(s)
+            TGR_ST(n).pos = a + TGR_ramp_pos!(r) * (b - a)
+            n = n + 1
+        NEXT r
+    NEXT s
+    TGR.stepN = n
+END SUB
+
+''
+' Explicit steps (the doc's advanced stops: each a literal char / FG / BG, so the
+' list IS the step table), evenly spaced.
+SUB TGR_steps_clear ()
+    TGR.stepN = 0: TGR.fixed = 1
+END SUB
+
+SUB TGR_step_add (ch AS INTEGER, fg AS INTEGER, bg AS INTEGER)
+    DIM i AS INTEGER
+    IF TGR.stepN >= TGR_MAX_STEPS THEN EXIT SUB
+    TGR_ST(TGR.stepN).ch = ch: TGR_ST(TGR.stepN).fg = fg: TGR_ST(TGR.stepN).bg = bg
+    TGR.stepN = TGR.stepN + 1: TGR.fixed = 1
+    FOR i = 0 TO TGR.stepN - 1
+        IF TGR.stepN = 1 THEN TGR_ST(i).pos = 0 ELSE TGR_ST(i).pos = i / (TGR.stepN - 1)
+    NEXT i
+END SUB
+
+''
+' The step table as text, for tests and QA dumps: "ch,fg,bg " per step.
+FUNCTION TGR_steps$ ()
+    DIM i AS INTEGER, s AS STRING
+    FOR i = 0 TO TGR.stepN - 1
+        IF i THEN s = s + " "
+        s = s + _TRIM$(STR$(TGR_ST(i).ch)) + "," + _TRIM$(STR$(TGR_ST(i).fg)) + "," + _TRIM$(STR$(TGR_ST(i).bg))
+    NEXT i
+    TGR_steps$ = s
+END FUNCTION
+
+' =============================================================================
+' Legality (the layer's constraint), once over the step table
+' =============================================================================
+
+''
+' The glyph that shows ch's ink and paper swapped, -1 = none. CP437: space <-> full
+' block, light <-> dark shade, medium is its own, lower <-> upper half, left <->
+' right half. PETSCII screen codes: the reversed character (code XOR 128).
+FUNCTION TGR_inverse% (cs AS INTEGER, ch AS INTEGER)
+    IF cs = TGR_CS_PETSCII THEN TGR_inverse% = (ch XOR 128) AND 255: EXIT FUNCTION
+    IF cs = TGR_CS_NONE THEN TGR_inverse% = -1: EXIT FUNCTION
+    SELECT CASE ch
+        CASE 32, 0, 255: TGR_inverse% = 219
+        CASE 219: TGR_inverse% = 32
+        CASE 176: TGR_inverse% = 178
+        CASE 178: TGR_inverse% = 176
+        CASE 177: TGR_inverse% = 177
+        CASE 220: TGR_inverse% = 223
+        CASE 223: TGR_inverse% = 220
+        CASE 221: TGR_inverse% = 222
+        CASE 222: TGR_inverse% = 221
+        CASE ELSE: TGR_inverse% = -1
+    END SELECT
+END FUNCTION
+
+''
+' TRUE: palette index i is set in mask (bit i).
+FUNCTION TGR_in_mask% (mask AS LONG, i AS INTEGER)
+    IF i < 0 _ORELSE i > 30 THEN EXIT FUNCTION
+    TGR_in_mask% = ((mask AND (2 ^ i)) <> 0)
+END FUNCTION
+
+''
+' Make every step a cell the layer can hold. bgMask: the BG indices it allows (bit
+' n = index n: no iCE = 0-7; PETSCII ONE = the screen colour). fullCh: the full
+' block (CP437 219, PETSCII 160; -1 none - ECM), defBg: an allowed BG to put under
+' it. A step whose BG is not allowed:
+'   - a full block keeps its look with defBg under it;
+'   - else its inverse glyph with FG and BG exchanged, when that BG is allowed
+'     (light shade FG B on bright A -> dark shade FG A on B; space on bright B ->
+'     full block in B);
+'   - else it snaps to the solid colour its glyph is nearer (the ramp's first half:
+'     the BG, else the FG): a space on that colour when allowed, else a full block.
+' Returns how many steps changed.
+FUNCTION TGR_legalize% (bgMask AS LONG, cs AS INTEGER, fullCh AS INTEGER, defBg AS INTEGER)
+    DIM i AS INTEGER, inv AS INTEGER, x AS INTEGER, r AS INTEGER, n AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER
+    FOR i = 0 TO TGR.stepN - 1
+        ch = TGR_ST(i).ch: fg = TGR_ST(i).fg: bg = TGR_ST(i).bg
+        IF TGR_in_mask%(bgMask, bg) THEN _CONTINUE
+        n = n + 1
+        IF ch = fullCh THEN
+            bg = defBg
+        ELSE
+            inv = TGR_inverse%(cs, ch)
+            IF inv >= 0 _ANDALSO TGR_in_mask%(bgMask, fg) THEN
+                SWAP fg, bg: ch = inv
+            ELSE
+                r = TGR_ramp_find%(ch)
+                IF r >= 0 _ANDALSO TGR_ramp_pos!(r) < .5 THEN x = bg ELSE x = fg
+                IF TGR_in_mask%(bgMask, x) THEN
+                    ch = 32: fg = x: bg = x
+                ELSEIF fullCh >= 0 THEN
+                    ch = fullCh: fg = x: bg = defBg
+                ELSE
+                    bg = defBg ' (nothing better: the nearest the layer can hold)
+                END IF
+            END IF
+        END IF
+        TGR_ST(i).ch = ch: TGR_ST(i).fg = fg: TGR_ST(i).bg = bg
+    NEXT i
+    TGR_legalize% = n
+END FUNCTION
+
+' =============================================================================
+' Sampling t: shape, repeat, reverse, curve
+' =============================================================================
+
+''
+' The drag (layer pixels) and the cell size (the aspect: an 8 x 16 cell samples at
+' its middle in pixels, so a radial comes out round).
+SUB TGR_set_line (x0 AS SINGLE, y0 AS SINGLE, x1 AS SINGLE, y1 AS SINGLE, cw AS INTEGER, chh AS INTEGER)
+    TGR.x0 = x0: TGR.y0 = y0: TGR.x1 = x1: TGR.y1 = y1
+    TGR.cw = _MAX(cw, 1): TGR.chh = _MAX(chh, 1)
+END SUB
+
+''
+' The shape's raw t at pixel (px, py): LINEAR the projection on p0 -> p1, RADIAL
+' the distance from p0 over |p1 - p0|, CONICAL the angle around p0 from p1's (one
+' turn = 1), DIAMOND the city-block distance in the drag's own frame. p0 = p1: 0.
+FUNCTION TGR_raw_t! (px AS SINGLE, py AS SINGLE)
+    DIM dx AS SINGLE, dy AS SINGLE, l2 AS SINGLE, l AS SINGLE, vx AS SINGLE, vy AS SINGLE, a AS DOUBLE, u AS SINGLE, w AS SINGLE
+    dx = TGR.x1 - TGR.x0: dy = TGR.y1 - TGR.y0: l2 = dx * dx + dy * dy
+    IF l2 < .0001 THEN EXIT FUNCTION
+    vx = px - TGR.x0: vy = py - TGR.y0
+    SELECT CASE TGR.shape
+        CASE TGR_RADIAL
+            TGR_raw_t! = SQR(vx * vx + vy * vy) / SQR(l2)
+        CASE TGR_CONICAL
+            a = (_ATAN2(vy, vx) - _ATAN2(dy, dx)) / (2 * _PI)
+            a = a - INT(a)
+            TGR_raw_t! = a
+        CASE TGR_DIAMOND
+            l = SQR(l2)
+            u = (vx * dx + vy * dy) / l: w = (vy * dx - vx * dy) / l
+            TGR_raw_t! = (ABS(u) + ABS(w)) / l
+        CASE ELSE
+            TGR_raw_t! = (vx * dx + vy * dy) / l2
+    END SELECT
+END FUNCTION
+
+''
+' Repeat, reverse and the curve on a raw t -> 0..1.
+FUNCTION TGR_shape_t! (rawT AS SINGLE)
+    DIM t AS SINGLE, m AS SINGLE
+    t = rawT
+    SELECT CASE TGR.rep
+        CASE TGR_REPEAT
+            t = t - INT(t)
+        CASE TGR_MIRROR
+            m = t - 2 * INT(t / 2)
+            IF m > 1 THEN t = 2 - m ELSE t = m
+        CASE ELSE
+            IF t < 0 THEN t = 0
+            IF t > 1 THEN t = 1
+    END SELECT
+    IF TGR.reverse THEN t = 1 - t
+    TGR_shape_t! = TGR_curve!(t)
+END FUNCTION
+
+''
+' The curve on t (0..1): NONE as is, GAMMA t ^ gamma, IN t^2, OUT 1 - (1 - t)^2,
+' IN-OUT smoothstep, USER the points (TGR_curve_point) joined by straight lines,
+' (0, 0) and (1, 1) implied at the ends.
+FUNCTION TGR_curve! (t AS SINGLE)
+    DIM i AS INTEGER, ax AS SINGLE, ay AS SINGLE, bx AS SINGLE, by AS SINGLE, v AS SINGLE
+    SELECT CASE TGR.curve
+        CASE TGR_CURVE_GAMMA
+            IF t <= 0 THEN v = 0 ELSE v = t ^ _MAX(TGR.gamma, .05)
+        CASE TGR_CURVE_IN: v = t * t
+        CASE TGR_CURVE_OUT: v = 1 - (1 - t) * (1 - t)
+        CASE TGR_CURVE_INOUT: v = t * t * (3 - 2 * t)
+        CASE TGR_CURVE_USER
+            ax = 0: ay = 0: v = t
+            FOR i = 0 TO TGR.curveN
+                IF i < TGR.curveN THEN bx = TGR_CX(i): by = TGR_CY(i) ELSE bx = 1: by = 1
+                IF t <= bx THEN
+                    IF bx - ax < .0001 THEN v = by ELSE v = ay + (by - ay) * (t - ax) / (bx - ax)
+                    EXIT FOR
+                END IF
+                ax = bx: ay = by
+            NEXT i
+        CASE ELSE: v = t
+    END SELECT
+    IF v < 0 THEN v = 0
+    IF v > 1 THEN v = 1
+    TGR_curve! = v
+END FUNCTION
+
+''
+' The user curve: clear, then points (in, out) - kept in order of in.
+SUB TGR_curve_clear ()
+    TGR.curveN = 0
+END SUB
+
+SUB TGR_curve_point (cx AS SINGLE, cy AS SINGLE)
+    DIM i AS INTEGER
+    IF TGR.curveN >= TGR_MAX_CURVE THEN EXIT SUB
+    i = TGR.curveN
+    DO WHILE i > 0
+        IF TGR_CX(i - 1) <= cx THEN EXIT DO
+        TGR_CX(i) = TGR_CX(i - 1): TGR_CY(i) = TGR_CY(i - 1)
+        i = i - 1
+    LOOP
+    TGR_CX(i) = _MAX(0, _MIN(1, cx)): TGR_CY(i) = _MAX(0, _MIN(1, cy))
+    TGR.curveN = TGR.curveN + 1
+END SUB
+
+''
+' Cell (col, row)'s t: sampled at its middle, in pixels.
+FUNCTION TGR_cell_t! (col AS INTEGER, row AS INTEGER)
+    TGR_cell_t! = TGR_shape_t!(TGR_raw_t!((col + .5) * TGR.cw, (row + .5) * TGR.chh))
+END FUNCTION
+
+' =============================================================================
+' Indexing: t -> a step, the ordering rules
+' =============================================================================
+
+''
+' The step at or before t (by position) and the fraction of the way to the next
+' one (0 at the ends).
+FUNCTION TGR_find% (t AS SINGLE, frac AS SINGLE)
+    DIM lo AS INTEGER, hi AS INTEGER, md AS INTEGER, n AS INTEGER, d AS SINGLE
+    frac = 0: n = TGR.stepN
+    IF n < 2 THEN EXIT FUNCTION
+    IF t <= TGR_ST(0).pos THEN EXIT FUNCTION
+    IF t >= TGR_ST(n - 1).pos THEN TGR_find% = n - 1: EXIT FUNCTION
+    lo = 0: hi = n - 1 ' pos(lo) <= t < pos(hi)
+    DO WHILE hi - lo > 1
+        md = (lo + hi) \ 2
+        IF TGR_ST(md).pos <= t THEN lo = md ELSE hi = md
+    LOOP
+    d = TGR_ST(hi).pos - TGR_ST(lo).pos
+    IF d > .000001 THEN frac = (t - TGR_ST(lo).pos) / d
+    TGR_find% = lo
+END FUNCTION
+
+''
+' Clean mode: the nearest step to t.
+FUNCTION TGR_clean_at% (t AS SINGLE)
+    DIM i AS INTEGER, f AS SINGLE
+    i = TGR_find%(t, f)
+    IF f >= .5 _ANDALSO i < TGR.stepN - 1 THEN i = i + 1
+    TGR_clean_at% = i
+END FUNCTION
+
+''
+' The rule's threshold at cell (col, row), 0..1: a cell bumps up one step when its
+' fraction is above it. STAGGER .33 / .66 checkered (a brick edge), BAYER 2 / 4 the
+' ordered matrices in cell space, USER the painted matrix (TGR_mat_set).
+FUNCTION TGR_threshold! (col AS INTEGER, row AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER
+    SELECT CASE TGR.rule
+        CASE TGR_RULE_STAGGER
+            IF ((col + row) AND 1) = 0 THEN TGR_threshold! = .33 ELSE TGR_threshold! = .66
+        CASE TGR_RULE_BAYER2
+            x = col AND 1: y = row AND 1
+            TGR_threshold! = (VAL(MID$("0231", y * 2 + x + 1, 1)) + .5) / 4
+        CASE TGR_RULE_BAYER4
+            x = col AND 3: y = row AND 3
+            TGR_threshold! = (VAL("&H" + MID$("082AC4E63B19F7D5", y * 4 + x + 1, 1)) + .5) / 16
+        CASE TGR_RULE_USER
+            IF TGR.matW < 1 _ORELSE TGR.matH < 1 THEN TGR_threshold! = .5: EXIT FUNCTION
+            x = TGR_mod%(col, TGR.matW): y = TGR_mod%(row, TGR.matH)
+            TGR_threshold! = TGR_MAT(y * TGR.matW + x)
+        CASE ELSE
+            TGR_threshold! = .5
+    END SELECT
+END FUNCTION
+
+''
+' a MOD m, never negative.
+FUNCTION TGR_mod% (a AS INTEGER, m AS INTEGER)
+    DIM v AS INTEGER
+    IF m < 1 THEN EXIT FUNCTION
+    v = a MOD m: IF v < 0 THEN v = v + m
+    TGR_mod% = v
+END FUNCTION
+
+''
+' Floor of a / b (b > 0), for negatives too.
+FUNCTION TGR_fdiv% (a AS INTEGER, b AS INTEGER)
+    IF b < 1 THEN EXIT FUNCTION
+    TGR_fdiv% = (a - TGR_mod%(a, b)) \ b
+END FUNCTION
+
+''
+' The user matrix: w x h thresholds, row-major, as a string of digits / letters
+' "0".."F" (0..15 -> (v + .5) / 16), or set TGR_MAT directly and call with "".
+SUB TGR_mat_set (w AS INTEGER, h AS INTEGER, vals AS STRING)
+    DIM i AS INTEGER, n AS INTEGER, v AS INTEGER
+    TGR.matW = _MAX(0, _MIN(w, TGR_MAX_MAT)): TGR.matH = _MAX(0, _MIN(h, TGR_MAX_MAT))
+    n = TGR.matW * TGR.matH
+    IF LEN(vals) = 0 THEN EXIT SUB
+    FOR i = 0 TO n - 1
+        IF i < LEN(vals) THEN v = VAL("&H" + MID$(vals, i + 1, 1)) ELSE v = 7
+        TGR_MAT(i) = (v + .5) / 16
+    NEXT i
+END SUB
+
+''
+' TRUE: a band edge lies within TGR.edgeW cells of (col, row) - a cell that far
+' left / right / up / down rounds to another step.
+FUNCTION TGR_near_edge% (col AS INTEGER, row AS INTEGER, idx AS INTEGER)
+    DIM k AS INTEGER
+    FOR k = 1 TO TGR.edgeW
+        IF TGR_clean_at%(TGR_cell_t!(col - k, row)) <> idx THEN TGR_near_edge% = TRUE: EXIT FUNCTION
+        IF TGR_clean_at%(TGR_cell_t!(col + k, row)) <> idx THEN TGR_near_edge% = TRUE: EXIT FUNCTION
+        IF TGR_clean_at%(TGR_cell_t!(col, row - k)) <> idx THEN TGR_near_edge% = TRUE: EXIT FUNCTION
+        IF TGR_clean_at%(TGR_cell_t!(col, row + k)) <> idx THEN TGR_near_edge% = TRUE: EXIT FUNCTION
+    NEXT k
+END FUNCTION
+
+''
+' The step for cell (col, row): its t, then clean rounding - or, with a rule, the
+' step below t bumped up one when the fraction passes the rule's threshold. EDGE
+' ONLY (edgeW > 0) keeps the rule to cells near a band edge: inside a band, clean.
+' -1 = no step table.
+FUNCTION TGR_index% (col AS INTEGER, row AS INTEGER)
+    DIM t AS SINGLE, i AS INTEGER, f AS SINGLE, c AS INTEGER
+    IF TGR.stepN < 1 THEN TGR_index% = -1: EXIT FUNCTION
+    t = TGR_cell_t!(col, row)
+    i = TGR_find%(t, f)
+    c = i: IF f >= .5 _ANDALSO i < TGR.stepN - 1 THEN c = i + 1
+    IF TGR.rule = TGR_RULE_NONE THEN TGR_index% = c: EXIT FUNCTION
+    IF TGR.edgeW > 0 THEN
+        IF TGR_near_edge%(col, row, c) = 0 THEN TGR_index% = c: EXIT FUNCTION
+    END IF
+    IF f > TGR_threshold!(col, row) _ANDALSO i < TGR.stepN - 1 THEN i = i + 1
+    TGR_index% = i
+END FUNCTION
+
+' =============================================================================
+' Shade + tiles
+' =============================================================================
+
+''
+' Shade: glyph ch moved delta steps along the ramp (+ toward full, - toward
+' space), clamped at the ends. -1: ch is not in the ramp.
+FUNCTION TGR_shade_ch% (ch AS INTEGER, delta AS INTEGER)
+    DIM r AS INTEGER
+    r = TGR_ramp_find%(ch)
+    IF r < 0 THEN TGR_shade_ch% = -1: EXIT FUNCTION
+    r = r + delta
+    IF r < 0 THEN r = 0
+    IF r > TGR.rampN - 1 THEN r = TGR.rampN - 1
+    TGR_shade_ch% = TGR_RAMP(r)
+END FUNCTION
+
+''
+' Which cell (sx, sy) of a bw x bh block tiles onto grid cell (col, row): tiles
+' laid from the anchor (ax, ay) moved by (offX, offY); stagger BRICK shifts odd
+' tile rows right half a tile, HALFDROP odd tile columns down half a tile. With
+' mirX / mirY an odd tile column / row shows mirrored: sx / sy counted from the
+' other side, and flipX / flipY TRUE (the caller flips the glyph).
+SUB TGR_tile (col AS INTEGER, row AS INTEGER, ax AS INTEGER, ay AS INTEGER, offX AS INTEGER, offY AS INTEGER, bw AS INTEGER, bh AS INTEGER, stag AS INTEGER, mirX AS INTEGER, mirY AS INTEGER, sx AS INTEGER, sy AS INTEGER, flipX AS INTEGER, flipY AS INTEGER)
+    DIM lx AS INTEGER, ly AS INTEGER, tx AS INTEGER, ty AS INTEGER
+    sx = 0: sy = 0: flipX = 0: flipY = 0
+    IF bw < 1 _ORELSE bh < 1 THEN EXIT SUB
+    lx = col - ax - offX: ly = row - ay - offY
+    SELECT CASE stag
+        CASE TGR_STAG_BRICK
+            ty = TGR_fdiv%(ly, bh)
+            IF ty AND 1 THEN lx = lx - bw \ 2
+            tx = TGR_fdiv%(lx, bw)
+        CASE TGR_STAG_HALFDROP
+            tx = TGR_fdiv%(lx, bw)
+            IF tx AND 1 THEN ly = ly - bh \ 2
+            ty = TGR_fdiv%(ly, bh)
+        CASE ELSE
+            tx = TGR_fdiv%(lx, bw): ty = TGR_fdiv%(ly, bh)
+    END SELECT
+    sx = TGR_mod%(lx, bw): sy = TGR_mod%(ly, bh)
+    IF mirX _ANDALSO (tx AND 1) THEN sx = bw - 1 - sx: flipX = TRUE
+    IF mirY _ANDALSO (ty AND 1) THEN sy = bh - 1 - sy: flipY = TRUE
+END SUB

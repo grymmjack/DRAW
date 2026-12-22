@@ -18,6 +18,11 @@
 '   KEYS     the F-key set < n / 12 >, F1-F12 (a click types it), FKEYS..., INSERT,
 '            THEDRAW FONTS...
 '   BLOCK    the right-click menu's block commands as buttons
+'   GRADIENT GRADIENT (a drag lays it) / ACROSS, shape, repeat, reverse, curve, rule,
+'            edge, colors, mode, the ramp / gradient / matrix bins (TOOLS/TM-GRAD-RUN,
+'            TM-GRAD-BINS)
+'   PATTERN  a block tiled over a region: + MARKED, TILE, anchor, stagger, mirror,
+'            see-through cells, offset (TOOLS/TM-GRAD-PAT)
 '   TAKE     REC TAKE, what is recorded, EXPORT TAKE... / TO FRAMES... / DELETE
 '   FILE     IMPORT... / EXPORT... / EXPORT SELECTION... / EDITOR..., SAUCE +
 '            EDIT SAUCE..., CONVERT TO ANSI / ASCII / PETSCII (a picture layer)
@@ -35,7 +40,7 @@ $INCLUDEONCE
 CONST TXP_MIN_W = 120  ' narrowest (its units)
 CONST TXP_COL_W = 200  ' the width it asks of a column, and a section column's
 CONST TXP_SB_W = 4     ' the scroll strip at the right
-CONST TXP_MAXC = 160   ' controls laid out at once
+CONST TXP_MAXC = 320   ' controls laid out at once
 CONST TXP_ACT_PANEL = 2824 ' View > TEXTMODE (in TEXTMODE's 2800-2829: GUI/COMMAND.BM -> TM_action; 2824 checked free 2026-12-12)
 CONST TXP_TIP_BASE = 7000 ' tooltip ids (an INTEGER: 39200 wrapped negative = no tip; the Text bar's TEXTMODE controls use 6000 +)
 
@@ -46,9 +51,11 @@ CONST TXP_SEC_COLOURS = 2
 CONST TXP_SEC_KEYS = 3
 CONST TXP_SEC_BLOCK = 4
 CONST TXP_SEC_BLOCKS = 5 ' the block bins (TOOLS/TEXTMODE-BLOCKS)
-CONST TXP_SEC_TAKE = 6
-CONST TXP_SEC_FILE = 7
-CONST TXP_SECS = 7
+CONST TXP_SEC_GRADIENT = 6 ' gradients (TOOLS/TM-GRAD-RUN)
+CONST TXP_SEC_PATTERN = 7 ' patterns (TOOLS/TM-GRAD-PAT)
+CONST TXP_SEC_TAKE = 8
+CONST TXP_SEC_FILE = 9
+CONST TXP_SECS = 9
 
 ' control kinds
 CONST TXPK_CHIP = 1   ' a button (a toggle when isOn is shown)
@@ -59,6 +66,8 @@ CONST TXPK_SWATCH = 5 ' a palette colour: left FG, right BG
 CONST TXPK_FGBG = 6   ' the FG / BG pair (a click swaps)
 CONST TXPK_FKEY = 7   ' F1-F12: the character it types
 CONST TXPK_BIN = 8    ' a block bin (arg: its index in TMBK_BLK)
+CONST TXPK_GBIN = 9   ' a ramp / gradient / matrix bin, the pattern (op TXPO_RAMP ..., arg: its index)
+CONST TXPK_CURVE = 10 ' the user curve: a click / drag sets its points, a right click straightens it
 
 ' what a click does besides an action
 CONST TXPO_NONE = 0
@@ -75,6 +84,11 @@ CONST TXPO_BINFILE = 10 ' + FILE...: a text-art file into a bin
 CONST TXPO_BINNEW = 11 ' NEW SET...
 CONST TXPO_BINIMP = 12 ' IMPORT SET...: a .tmbk file in among its kind's sets
 CONST TXPO_BINEXP = 13 ' EXPORT SET...: the set shown to a .tmbk file
+CONST TXPO_RAMP = 14 ' arg: the ramp bin - its ramp used (right click: its menu)
+CONST TXPO_GRAD = 15 ' arg: the gradient bin
+CONST TXPO_MAT = 16  ' arg: the matrix bin
+CONST TXPO_PAT = 17  ' the pattern's picture
+CONST TXPO_CURVE = 18
 
 TYPE TXP_CTL
     kind AS INTEGER ' TXPK_*
@@ -107,6 +121,9 @@ TYPE TXP_OBJ
     viewH    AS INTEGER
     cols     AS INTEGER ' section columns last laid out
     sbDrag   AS INTEGER ' the scroll strip held
+    cvDrag   AS INTEGER ' the user curve being drawn
+    cvK      AS INTEGER ' ...the point and height set last (-1: the press)
+    cvV      AS INTEGER
     sheet    AS LONG    ' the F-key glyphs (TMFK_sheet&), its font, glyph size
     sheetFi  AS INTEGER
     sheetGW  AS INTEGER

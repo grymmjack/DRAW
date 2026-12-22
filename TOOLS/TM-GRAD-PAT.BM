@@ -1,0 +1,177 @@
+''
+' DRAW - TOOLS/TM-GRAD-PAT.BM
+' =============================================================================
+' TEXTMODE patterns: a block tiled over a region (TOOLS/TM-GRAD-PAT.BI).
+'
+$INCLUDEONCE
+
+FUNCTION TGRP_stag_name$ (v AS INTEGER)
+    TGRP_stag_name$ = TGRX_word$("NONE BRICK HALF-DROP", v)
+END FUNCTION
+
+SUB TGRP_read ()
+    DIM s AS STRING
+    s = CFG.TEXTMODE_PATTERN
+    IF s = TGRP.seen _ANDALSO LEN(s) THEN EXIT SUB
+    TGRP.seen = s
+    TGRP.anchor = TGRX_word_idx%("CANVAS REGION", TGRX_kv$(s, "ANCHOR"), 0)
+    TGRP.offX = TGRX_clampi%(VAL(TGRX_kv$(s, "X")), -99, 99): TGRP.offY = TGRX_clampi%(VAL(TGRX_kv$(s, "Y")), -99, 99)
+    TGRP.stag = TGRX_word_idx%("NONE BRICK HALF-DROP", TGRX_kv$(s, "STAGGER"), 0)
+    TGRP.mirX = (TGRX_kv$(s, "MIRRORX") = "TRUE"): TGRP.mirY = (TGRX_kv$(s, "MIRRORY") = "TRUE")
+    TGRP.clr = (TGRX_kv$(s, "CLEAR") <> "FALSE")
+END SUB
+
+SUB TGRP_save ()
+    DIM s AS STRING
+    s = "ANCHOR=" + _IIF(TGRP.anchor, "REGION", "CANVAS") + ",X=" + _TRIM$(STR$(TGRP.offX)) + ",Y=" + _TRIM$(STR$(TGRP.offY)) + ",STAGGER=" + TGRP_stag_name$(TGRP.stag)
+    s = s + ",MIRRORX=" + _IIF(TGRP.mirX, "TRUE", "FALSE") + ",MIRRORY=" + _IIF(TGRP.mirY, "TRUE", "FALSE") + ",CLEAR=" + _IIF(TGRP.clr, "TRUE", "FALSE")
+    CFG.TEXTMODE_PATTERN = s: TGRP.seen = s
+    CONFIG_save
+END SUB
+
+FUNCTION TGRP_file$ (kind AS INTEGER)
+    TGRP_file$ = PATHS_data$(TGRB_DIRNAME) + PATHS_sep$ + TGRX_kind_key$(kind) + ".pattern"
+END FUNCTION
+
+''
+' Kind's pattern loaded (as the panel lays out, before a tiling).
+SUB TGRP_ensure (kind AS INTEGER)
+    TGRP_read
+    IF kind = TGRP.kind THEN EXIT SUB
+    TGRP.kind = kind
+    TGRP_hold TMBK_read$(TGRP_file$(kind)), kind
+END SUB
+
+''
+' Block b ("" none) and its mirror images as the pattern in hand.
+SUB TGRP_hold (b AS STRING, kind AS INTEGER)
+    DIM i AS INTEGER, gl AS INTEGER
+    FOR i = 0 TO 3: TGRP_BLK(i) = "": NEXT i
+    TGRB_free TGRB_PAT: TGRB_N(TGRB_PAT) = 0
+    IF TMBK_valid%(b) = 0 THEN EXIT SUB
+    gl = (kind <> TM_KIND_PETSCII) ' (the mirrored-shape table is CP437's)
+    TGRP_BLK(0) = b
+    TGRP_BLK(1) = TM_block_flip_x$(b, gl)
+    TGRP_BLK(2) = TM_block_flip_y$(b, gl)
+    TGRP_BLK(3) = TM_block_flip_y$(TGRP_BLK(1), gl)
+    TGRB_N(TGRB_PAT) = 1
+END SUB
+
+''
+' Block b is kind's pattern from now on ("" none).
+SUB TGRP_set (b AS STRING, kind AS INTEGER)
+    DIM f AS STRING
+    TGRP.kind = kind
+    TGRP_hold b, kind
+    f = TGRB_file$(TGRB_GRADS, kind) ' (makes the folder)
+    f = TGRP_file$(kind)
+    IF LEN(TGRP_BLK(0)) THEN
+        IF TMBK_write%(f, b) = 0 THEN STATUS_flash "PATTERN: COULD NOT SAVE IT"
+        STATUS_flash "PATTERN:" + STR$(TM_block_w%(b)) + " X" + STR$(TM_block_h%(b)) + " CELLS (TILE LAYS IT; THE FILL TOOL'S STYLE PATTERN)"
+    ELSE
+        IF _FILEEXISTS(f) THEN KILL f
+        STATUS_flash "PATTERN: NONE"
+    END IF
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The lifted, else the marked block as the pattern.
+SUB TGRP_pick ()
+    DIM s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, b AS STRING
+    s = TM_edit_slot%: IF s = 0 THEN EXIT SUB
+    IF TMFLT.active THEN
+        b = TMFLT_BLK
+    ELSEIF TM_sel_rect%(s, c1, r1, c2, r2) THEN
+        b = TM_copy_rect$(s, c1, r1, c2, r2)
+    END IF
+    IF LEN(b) = 0 THEN STATUS_flash "PATTERN: MARK A BLOCK FIRST (ALT+B, SHIFT+ARROWS OR A DRAG)": EXIT SUB
+    TGRP_set b, TM(s).kind
+END SUB
+
+''
+' The pattern's cell for grid cell (c, r), "" = leave that cell (no pattern, or a
+' see-through one). The region's corner: TGRX.c1 / r1.
+FUNCTION TGRP_cell$ (c AS INTEGER, r AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER, sx AS INTEGER, sy AS INTEGER, fx AS INTEGER, fy AS INTEGER, cell AS STRING, ax AS INTEGER, ay AS INTEGER
+    IF LEN(TGRP_BLK(0)) = 0 THEN EXIT FUNCTION
+    w = TM_block_w%(TGRP_BLK(0)): h = TM_block_h%(TGRP_BLK(0))
+    IF TGRP.anchor THEN ax = TGRX.c1: ay = TGRX.r1
+    TGR_tile c, r, ax, ay, TGRP.offX, TGRP.offY, w, h, TGRP.stag, TGRP.mirX, TGRP.mirY, sx, sy, fx, fy
+    ' (a mirrored tile: the same place in the block mirrored already)
+    IF fx THEN sx = w - 1 - sx
+    IF fy THEN sy = h - 1 - sy
+    cell = TM_block_cell$(TGRP_BLK((fx AND 1) + (fy AND 2)), sx, sy)
+    IF TGRP.clr _ANDALSO (ASC(cell, 4) AND TM_F_EMPTY) THEN EXIT FUNCTION
+    TGRP_cell$ = cell
+END FUNCTION
+
+''
+' The pattern over the region (TGRX.c1 ... r2, TGRX_MASK's cells when there is one).
+SUB TGRP_lay (s AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, masked AS INTEGER, cell AS STRING
+    masked = (LEN(TGRX_MASK) = CLNG(TM(s).cols) * TM(s).rows)
+    FOR r = TGRX.r1 TO TGRX.r2
+        FOR c = TGRX.c1 TO TGRX.c2
+            IF masked THEN
+                IF ASC(TGRX_MASK, CLNG(r) * TM(s).cols + c + 1) = 0 THEN _CONTINUE
+            END IF
+            cell = TGRP_cell$(c, r)
+            IF LEN(cell) THEN TM_put_cell s, c, r, TM_legal_cell$(s, cell)
+        NEXT c
+    NEXT r
+    TM_changed s, TGRX.c1, TGRX.r1, TGRX.c2, TGRX.r2, FALSE
+    TM_layer_dirty s
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' FALSE (and says so) when slot s's kind has no pattern.
+FUNCTION TGRP_ready% (s AS INTEGER)
+    TGRP_ensure TM(s).kind
+    IF LEN(TGRP_BLK(0)) = 0 THEN STATUS_flash "NO PATTERN YET: MARK A BLOCK, + MARKED (OR RIGHT-CLICK A BLOCK BIN > USE AS PATTERN)": EXIT FUNCTION
+    TGRP_ready% = TRUE
+END FUNCTION
+
+SUB TGRP_tile_now ()
+    DIM s AS INTEGER
+    s = TM_edit_slot%
+    IF s = 0 THEN s = TM_open_target%
+    IF s = 0 THEN STATUS_flash "PATTERN: NO TEXTMODE LAYER": EXIT SUB
+    IF TGRP_ready%(s) = FALSE THEN EXIT SUB
+    TM_float_drop
+    TGRX_MASK = ""
+    TGRX_region s
+    TEXT_UNDO_push
+    TGRP_lay s
+    SOUND_play SND_FILL
+END SUB
+
+SUB TGRP_action (act AS INTEGER)
+    TGRP_read
+    SELECT CASE act
+        CASE TGRP_ACT_PICK: TGRP_pick: EXIT SUB
+        CASE TGRP_ACT_TILE: TGRP_tile_now: EXIT SUB
+        CASE TGRP_ACT_NONE: TGRP_set "", TM_cur_kind%: EXIT SUB
+        CASE TGRP_ACT_ANCHOR, TGRP_ACT_ANCHOR + 1: TGRP.anchor = act - TGRP_ACT_ANCHOR
+        CASE TGRP_ACT_STAG TO TGRP_ACT_STAG + 2: TGRP.stag = act - TGRP_ACT_STAG
+        CASE TGRP_ACT_MIRX: TGRP.mirX = _NEGATE TGRP.mirX
+        CASE TGRP_ACT_MIRY: TGRP.mirY = _NEGATE TGRP.mirY
+        CASE TGRP_ACT_CLEAR: TGRP.clr = _NEGATE TGRP.clr
+        CASE TGRP_ACT_XDN: TGRP.offX = _MAX(-99, TGRP.offX - 1)
+        CASE TGRP_ACT_XUP: TGRP.offX = _MIN(99, TGRP.offX + 1)
+        CASE TGRP_ACT_YDN: TGRP.offY = _MAX(-99, TGRP.offY - 1)
+        CASE TGRP_ACT_YUP: TGRP.offY = _MIN(99, TGRP.offY + 1)
+        CASE ELSE: EXIT SUB
+    END SELECT
+    TGRP_save
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' QA dump line: TGRP kind w h anchor x y stagger mirrorx mirrory clear
+FUNCTION TGRP_dump$ ()
+    DIM w AS INTEGER, h AS INTEGER
+    IF LEN(TGRP_BLK(0)) THEN w = TM_block_w%(TGRP_BLK(0)): h = TM_block_h%(TGRP_BLK(0))
+    TGRP_dump$ = "TGRP" + DOCK_n$(TGRP.kind) + DOCK_n$(w) + DOCK_n$(h) + DOCK_n$(TGRP.anchor) + DOCK_n$(TGRP.offX) + DOCK_n$(TGRP.offY) + DOCK_n$(TGRP.stag) + DOCK_n$(TGRP.mirX) + DOCK_n$(TGRP.mirY) + DOCK_n$(TGRP.clr) + CHR$(10)
+END FUNCTION

@@ -318,6 +318,7 @@ SUB TM_draw_cursor (slot AS INTEGER, dest AS LONG, dx AS LONG, dy AS LONG, zoom 
     DIM x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, bar AS LONG, oldDest AS LONG
     IF TM_ok%(slot) = FALSE THEN EXIT SUB
     TM_draw_block slot, dest, dx, dy, zoom
+    TGRX_draw_overlay slot, dest, dx, dy, zoom ' (a gradient's drag line: TOOLS/TM-GRAD-RUN)
     oldDest = _DEST: _DEST dest
     x1 = dx + INT((TEXT_LAYER_DATA(slot).startX + CLNG(TM(slot).curCol) * TM(slot).cellW) * zoom)
     y1 = dy + INT((TEXT_LAYER_DATA(slot).startY + CLNG(TM(slot).curRow) * TM(slot).cellH) * zoom)
@@ -1056,6 +1057,8 @@ FUNCTION TM_mouse_press% (x AS LONG, y AS LONG)
     IF s THEN
         TM_cell_at s, x, y, c, r
         TM_mouse_press% = TRUE
+        ' GRADIENT armed: a drag lays it (TOOLS/TM-GRAD-RUN)
+        IF TGRX_press%(s, x, y) THEN EXIT FUNCTION
         ' a stamp float: the mouse paints with it (R4-34) - this cell now, the
         ' cells a drag enters next; one undo step a press. Off the grid: nothing.
         IF TMFLT.active _ANDALSO TMFLT.stamp THEN
@@ -1106,6 +1109,7 @@ END FUNCTION
 ' marks a block from there (MOUSE_tool_text).
 SUB TM_mouse_drag (x AS LONG, y AS LONG)
     DIM s AS INTEGER, c AS INTEGER, r AS INTEGER, mv AS INTEGER
+    IF TGRX.drag THEN TGRX_drag_to x, y: EXIT SUB ' (a gradient being dragged: TOOLS/TM-GRAD-RUN)
     s = TM_edit_slot%
     IF s = 0 _ORELSE TMSEL.drag = 0 THEN EXIT SUB
     IF TMSEL.drag = 3 THEN ' stamping: a stamp at each cell entered (where the canvas shows - not under a panel)
@@ -1132,6 +1136,7 @@ END SUB
 ''
 ' The mouse let go: a block dragged out is fixed.
 SUB TM_mouse_release ()
+    IF TGRX.drag THEN TGRX_release: EXIT SUB ' (the gradient laid stays)
     IF TMSEL.drag = 0 THEN EXIT SUB
     TMSEL.drag = FALSE
     IF TMSEL.state = TM_SEL_MARKING _ANDALSO TMSEL.byMouse THEN TM_sel_fix
@@ -2041,6 +2046,7 @@ SUB TM_register_keys ()
     TM_reg_key 66, 99, MOD_ALT, "Stamp colours: multi-color / single color (FG / BG)"
     TM_reg_key 67, 119, MOD_ALT, "Drop shadow of the block"
     TM_reg_key 68, 100, MOD_ALT, "Dim the block (its colours, not its characters)"
+    TM_reg_key 69, 103, MOD_ALT, "Gradient: drag on the grid"
 END SUB
 
 ''
@@ -2205,6 +2211,7 @@ FUNCTION TM_keyboard%
     IF TM_edge%(66, TM_hot%(66)) THEN TM_stamp_colors_set CFG.TEXTMODE_STAMP_SINGLE = 0 ' Alt+C: MULTI-COLOR <-> SINGLE COLOR
     IF TM_edge%(67, TM_hot%(67)) THEN TM_block_ui s, TMM_SHADOW ' Alt+W: drop shadow
     IF TM_edge%(68, TM_hot%(68)) THEN TM_block_ui s, TMM_DIM ' Alt+D
+    IF TM_edge%(69, TM_hot%(69)) THEN TGRX_arm (TGRX.armed = 0) ' Alt+G: GRADIENT (TOOLS/TM-GRAD-RUN)
     TM_stamp_colors_watch s
     ' Ctrl+S / Ctrl+Shift+S: File > Save / Save As while editing (the central
     ' bindings stand down for text editing; R4-47 - a text-art document saves
@@ -2578,6 +2585,7 @@ END SUB
 SUB TM_key (s AS INTEGER, k AS STRING)
     DIM c AS INTEGER, r AS INTEGER, a AS INTEGER, i AS INTEGER
     a = ASC(k)
+    IF a = 27 _ANDALSO TGRX_escape% THEN EXIT SUB ' (a gradient drag cancelled / GRADIENT off)
     IF TMFLT.active THEN
         SELECT CASE a
             CASE 116, 84: TM_float_blend s, TM_BLEND_TRANSPARENT: EXIT SUB ' T
@@ -2710,13 +2718,18 @@ SUB TM_block_key (s AS INTEGER, a AS INTEGER)
         CASE 117, 85: TM_pick_colors s ' U
         CASE 119, 87: TM_block_ui s, TMM_SHADOW ' W
         CASE 100, 68: TM_block_ui s, TMM_DIM ' D
+        CASE 103, 71 ' G: a gradient on the block (armed: a drag lays it, Esc ends)
+            IF TMFLT.active = 0 THEN
+                IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix
+                TGRX_arm TRUE
+            END IF
         CASE 8 ' Backspace
             IF TMFLT.active = 0 THEN TM_block_clear s
         CASE ELSE
             IF TMFLT.active THEN
                 STATUS_flash "TEXTMODE BLOCK: R ROTATE, X / Y FLIP, S STAMP, T / O / U BLEND, ENTER / ESC ENDS"
             ELSE
-                STATUS_flash "TEXTMODE BLOCK: R ROTATE, X / Y FLIP, S STAMP, F FILL, W SHADOW, D DIM, E ERASE, ESC TO TYPE"
+                STATUS_flash "TEXTMODE BLOCK: R ROTATE, X / Y FLIP, S STAMP, F FILL, G GRADIENT, W SHADOW, D DIM, E ERASE, ESC TO TYPE"
             END IF
     END SELECT
 END SUB
@@ -2984,6 +2997,7 @@ END FUNCTION
 ' grid changed since the editing began.
 SUB TM_session_end (li AS INTEGER)
     DIM s AS INTEGER, after AS STRING
+    TGRX_release: TGRX.armed = FALSE ' (GRADIENT ends with the editing: TOOLS/TM-GRAD-RUN)
     TM_float_drop ' (first: a stamp float comes off the grid, so the step records the grid without it)
     IF li >= 1 _ANDALSO li <= MAX_LAYERS THEN
         s = LAYERS(li).textDataIdx%
@@ -3020,6 +3034,8 @@ END SUB
 ' DRW_load_binary, DRW_create_canvas_at_size, the Aseprite / PSD imports).
 SUB TM_reset_all ()
     DIM s AS INTEGER
+    TGRX.armed = FALSE: TGRX.drag = FALSE: TGRX_BEFORE = "" ' (a gradient armed / dragged in the old document)
+    BNDF_reset ' (...and the Fill tool's bands)
     FOR s = 1 TO TM_POOL
         TM_img_free s
         TM_off s: TM_take_clear s

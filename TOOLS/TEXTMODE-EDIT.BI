@@ -111,9 +111,9 @@ DIM SHARED TM_TDFL_OVER(1 TO TM_TDFL_MAX) AS STRING   ' its cells as laid
 ' 27 select all, 28 copy, 29 paste, 30 cut, 31 fill, 32-43 F-key sets, 44 paste as
 ' stamp, 45 stamp, 46 flip Y, 47 rotate, 48 erase, 49 save, 50 save as, 51 export
 ' selection, 52 undo, 53 redo, 54-65 type F1-F12, 66 stamp colours MULTI / SINGLE,
-' 67 drop shadow, 68 dim.
+' 67 drop shadow, 68 dim, 69 gradient (Alt+G, TOOLS/TM-GRAD-RUN).
 CONST TM_KEY_BASE = 2840
-CONST TM_KEYS = 69
+CONST TM_KEYS = 70
 DIM SHARED TM_KB(0 TO TM_KEYS - 1, 0 TO 2) AS INTEGER ' each slot's binds (INPUT_BINDS indexes, 0 = none) - TM_keys_index
 DIM SHARED TM_KB_GEN AS LONG, TM_KB_N AS INTEGER, TM_KB_ALT AS INTEGER
 ' held keys with repeat (TM_rep%) / edges (TM_edge%), by key slot: down last frame,

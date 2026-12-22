@@ -36,6 +36,7 @@ CONST TMBK_M_LEFT = 2
 CONST TMBK_M_RIGHT = 3
 CONST TMBK_M_DELETE = 4
 CONST TMBK_M_UNDO = 5
+CONST TMBK_M_PATTERN = 6 ' the TEXTMODE pattern (TOOLS/TM-GRAD-PAT)
 
 TYPE TMBK_OBJ
     kind     AS INTEGER ' the kind of the set loaded (-1: none)

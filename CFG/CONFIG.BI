@@ -712,6 +712,9 @@ TYPE DRAW_CONFIG
     DRAW_STRING_STEP_SPEED          AS INTEGER        ' the panel's step-through PLAY: steps a second (1-60)
     LAYER_PROPS_RANDOM              AS INTEGER        ' its bar's RANDOM AMOUNT, 0-100 % (GUI/LAYER-PROPS)
     TEXTMODE_PANEL_OPEN             AS STRING         ' its open sections: GRID,COLORS,KEYS,BLOCK,TAKE,FILE (comma joined; NONE = all closed)
+    TEXTMODE_GRADIENT               AS STRING         ' the TEXTMODE gradient's settings: SHAPE=,REPEAT=,REVERSE=,CURVE=,GAMMA=,RULE=,EDGE=,COLORS=,MEASURE=,MODE= (TOOLS/TM-GRAD-RUN)
+    TEXTMODE_GRADIENT_RAMPS         AS STRING         ' its ramp per kind, hex glyph codes: ANSI=20B0B1B2DB,ASCII=...,PETSCII=... ("" = the factory ramps)
+    TEXTMODE_PATTERN                AS STRING         ' TEXTMODE patterns (TOOLS/TM-GRAD-PAT): ANCHOR=,X=,Y=,STAGGER=,MIRRORX=,MIRRORY=,CLEAR=
     ' CODE LAYERS (Settings > CODE, TOOLS/CODE-LAYER-RUN; PLANS/CODE-LAYER.md)
     CODE_REFRESH                    AS INTEGER        ' cache refresh: 0 MANUAL, CODEL_RF_AUTO (file modified), CODEL_RF_EVERY (every n s)
     CODE_REFRESH_SECS               AS INTEGER        ' ... EVERY n seconds (1-32767)
@@ -815,6 +818,9 @@ TYPE DRAW_CONFIG
     FILL_CONTIGUOUS                 AS INTEGER        ' TRUE = only pixels joined to the clicked one (FALSE: every match)
     FILL_TEXTMODE_STOP              AS INTEGER        ' a fill on a TEXTMODE layer stops where 0 the CHARACTER, 1 the COLOR, 2 BOTH change (TM_fill%)
     FILL_TEXTMODE_PUT               AS INTEGER        ' what a fill on a TEXTMODE layer writes: 0 the CHARACTER, 1 the COLOR (FG), 2 BOTH, 3 COLOR: FG, 4 COLOR: BG (TM_fill%)
+    FILL_TEXTMODE_STYLE             AS INTEGER        ' a fill on a TEXTMODE layer: 0 SOLID (FILL_TEXTMODE_PUT), 1 GRADIENT (the TEXTMODE gradient over the flood: TOOLS/TM-GRAD-RUN), 2 PATTERN
+    FILL_BANDS                      AS INTEGER        ' a fill on a picture layer: TRUE = STYLE BANDS (a banded gradient, press - drag: TOOLS/BAND-FILL)
+    FILL_BANDS_N                    AS INTEGER        ' ...its bands, 2-64
     PAINT_TEXTMODE_PUT              AS INTEGER        ' PAINT WITH: what the drawing tools write on a TEXTMODE layer: 0 the CHARACTER, 1 the COLOR, 2 BOTH, 3 COLOR: FG, 4 COLOR: BG (TM_paint_put%)
     WAND_TEXTMODE_BY                AS INTEGER        ' SELECT BY: the magic wand on a TEXTMODE layer takes cells with 0 its CHARACTER, 1 its COLORS, 2 BOTH (TM_wand_mask&)
     SPRAY_SPREAD                    AS INTEGER        ' % of the spray's radius (25..400; 100 = from the brush size, as before)

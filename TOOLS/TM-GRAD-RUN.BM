@@ -1,0 +1,693 @@
+''
+' DRAW - TOOLS/TM-GRAD-RUN.BM - TEXTMODE gradients + patterns on a layer
+' (TOOLS/TM-GRAD-RUN.BI; the core TOOLS/TM-GRAD).
+' =============================================================================
+$INCLUDEONCE
+
+' =============================================================================
+' Settings: CFG.TEXTMODE_GRADIENT ("SHAPE=LINEAR,REPEAT=CLAMP,...") and the ramps
+' CFG.TEXTMODE_GRADIENT_RAMPS ("ANSI=20B0B1B2DB,ASCII=...,PETSCII=..." in hex)
+' =============================================================================
+
+FUNCTION TGRX_shape_name$ (v AS INTEGER)
+    TGRX_shape_name$ = TGRX_word$("LINEAR RADIAL CONICAL DIAMOND", v)
+END FUNCTION
+
+FUNCTION TGRX_rep_name$ (v AS INTEGER)
+    TGRX_rep_name$ = TGRX_word$("CLAMP REPEAT MIRROR", v)
+END FUNCTION
+
+FUNCTION TGRX_curve_name$ (v AS INTEGER)
+    TGRX_curve_name$ = TGRX_word$("NONE GAMMA IN OUT IN-OUT USER", v)
+END FUNCTION
+
+FUNCTION TGRX_rule_name$ (v AS INTEGER)
+    TGRX_rule_name$ = TGRX_word$("NONE STAGGER BAYER2 BAYER4 USER", v)
+END FUNCTION
+
+FUNCTION TGRX_colors_name$ (v AS INTEGER)
+    TGRX_colors_name$ = TGRX_word$("FGBG DRAWER SAVED", v)
+END FUNCTION
+
+FUNCTION TGRX_mode_name$ (v AS INTEGER)
+    TGRX_mode_name$ = TGRX_word$("FILL RECOLOR SHADE", v)
+END FUNCTION
+
+''
+' Word v (0 = the first) of the space-separated list.
+FUNCTION TGRX_word$ (lst AS STRING, v AS INTEGER)
+    DIM i AS INTEGER, a AS INTEGER, b AS INTEGER
+    a = 1
+    FOR i = 0 TO v
+        b = INSTR(a, lst + " ", " ")
+        IF b = 0 THEN EXIT FUNCTION
+        IF i = v THEN TGRX_word$ = MID$(lst, a, b - a): EXIT FUNCTION
+        a = b + 1
+    NEXT i
+END FUNCTION
+
+''
+' The index of word w in the list (case ignored; a number is taken as it is),
+' dflt when it is not there.
+FUNCTION TGRX_word_idx% (lst AS STRING, w AS STRING, dflt AS INTEGER)
+    DIM i AS INTEGER, t AS STRING
+    t = UCASE$(_TRIM$(w))
+    IF LEN(t) = 0 THEN TGRX_word_idx% = dflt: EXIT FUNCTION
+    IF ASC(t) >= 48 _ANDALSO ASC(t) <= 57 THEN TGRX_word_idx% = VAL(t): EXIT FUNCTION
+    FOR i = 0 TO 15
+        IF TGRX_word$(lst, i) = "" THEN EXIT FOR
+        IF TGRX_word$(lst, i) = t THEN TGRX_word_idx% = i: EXIT FUNCTION
+    NEXT i
+    TGRX_word_idx% = dflt
+END FUNCTION
+
+''
+' KEY=VALUE from a comma list ("" when it is not there).
+FUNCTION TGRX_kv$ (s AS STRING, k AS STRING)
+    DIM a AS INTEGER, b AS INTEGER, t AS STRING
+    t = "," + UCASE$(s) + ","
+    a = INSTR(t, "," + UCASE$(k) + "=")
+    IF a = 0 THEN EXIT FUNCTION
+    a = a + LEN(k) + 2
+    b = INSTR(a, t, ",")
+    TGRX_kv$ = _TRIM$(MID$(t, a, b - a))
+END FUNCTION
+
+''
+' The settings from CFG.TEXTMODE_GRADIENT (once a change; anything missing keeps
+' its default).
+SUB TGRX_settings_read ()
+    DIM s AS STRING, v AS STRING
+    s = CFG.TEXTMODE_GRADIENT
+    IF s = TGRX.seenRd _ANDALSO LEN(TGRX.seenRd) THEN EXIT SUB
+    TGRX.seenRd = s
+    TGRXS.shape = TGRX_clampi%(TGRX_word_idx%("LINEAR RADIAL CONICAL DIAMOND", TGRX_kv$(s, "SHAPE"), 0), 0, TGR_SHAPES)
+    TGRXS.rep = TGRX_clampi%(TGRX_word_idx%("CLAMP REPEAT MIRROR", TGRX_kv$(s, "REPEAT"), 0), 0, 2)
+    TGRXS.reverse = (TGRX_kv$(s, "REVERSE") = "TRUE")
+    TGRXS.curve = TGRX_clampi%(TGRX_word_idx%("NONE GAMMA IN OUT IN-OUT USER", TGRX_kv$(s, "CURVE"), 0), 0, TGR_CURVES)
+    v = TGRX_kv$(s, "GAMMA"): IF LEN(v) THEN TGRXS.gamma = VAL(v) ELSE TGRXS.gamma = 1.6
+    IF TGRXS.gamma < .2 _ORELSE TGRXS.gamma > 5 THEN TGRXS.gamma = 1.6
+    TGRXS.rule = TGRX_clampi%(TGRX_word_idx%("NONE STAGGER BAYER2 BAYER4 USER", TGRX_kv$(s, "RULE"), 0), 0, TGR_RULES)
+    TGRXS.edgeW = TGRX_clampi%(VAL(TGRX_kv$(s, "EDGE")), 0, 8)
+    TGRXS.colors = TGRX_clampi%(TGRX_word_idx%("FGBG DRAWER SAVED", TGRX_kv$(s, "COLORS"), 0), 0, 2)
+    TGRXS.stops = TGRX_kv$(s, "STOPS")
+    v = TGRX_kv$(s, "AMOUNT"): IF LEN(v) THEN TGRXS.amount = TGRX_clampi%(VAL(v), -8, 8) ELSE TGRXS.amount = 3
+    TGRXS.matrix = TGRX_kv$(s, "MATRIX"): IF LEN(TGRXS.matrix) < 5 THEN TGRXS.matrix = "2X2:4BB4"
+    TGRXS.curvePt = TGRX_kv$(s, "CURVEPTS"): IF LEN(TGRXS.curvePt) = 0 THEN TGRXS.curvePt = TGRX_CURVE_STRAIGHT
+    IF LEN(TGRXS.stops) = 0 _ANDALSO TGRXS.colors = TGRX_COL_SAVED THEN TGRXS.colors = TGRX_COL_FGBG
+    TGRXS.measure = (TGRX_kv$(s, "MEASURE") <> "FALSE")
+    TGRXS.mode = TGRX_clampi%(TGRX_word_idx%("FILL RECOLOR SHADE", TGRX_kv$(s, "MODE"), 0), 0, 2)
+END SUB
+
+''
+' The settings back into CFG.TEXTMODE_GRADIENT (saved).
+SUB TGRX_settings_save ()
+    CFG.TEXTMODE_GRADIENT = TGRX_settings_text$: TGRX.seenRd = CFG.TEXTMODE_GRADIENT
+    CONFIG_save
+END SUB
+
+FUNCTION TGRX_settings_text$ ()
+    DIM s AS STRING
+    s = "SHAPE=" + TGRX_shape_name$(TGRXS.shape) + ",REPEAT=" + TGRX_rep_name$(TGRXS.rep)
+    s = s + ",REVERSE=" + _IIF(TGRXS.reverse, "TRUE", "FALSE") + ",CURVE=" + TGRX_curve_name$(TGRXS.curve)
+    s = s + ",GAMMA=" + _TRIM$(STR$(INT(TGRXS.gamma * 10 + .5) / 10)) + ",RULE=" + TGRX_rule_name$(TGRXS.rule)
+    s = s + ",EDGE=" + _TRIM$(STR$(TGRXS.edgeW)) + ",COLORS=" + TGRX_colors_name$(TGRXS.colors)
+    s = s + ",MEASURE=" + _IIF(TGRXS.measure, "TRUE", "FALSE") + ",MODE=" + TGRX_mode_name$(TGRXS.mode)
+    s = s + ",AMOUNT=" + _TRIM$(STR$(TGRXS.amount))
+    IF TGRXS.matrix <> "2X2:4BB4" THEN s = s + ",MATRIX=" + TGRXS.matrix
+    IF TGRXS.curvePt <> TGRX_CURVE_STRAIGHT THEN s = s + ",CURVEPTS=" + TGRXS.curvePt
+    IF LEN(TGRXS.stops) THEN s = s + ",STOPS=" + TGRXS.stops
+    TGRX_settings_text$ = s
+END FUNCTION
+
+FUNCTION TGRX_clampi% (v AS INTEGER, lo AS INTEGER, hi AS INTEGER)
+    TGRX_clampi% = _MAX(lo, _MIN(hi, v))
+END FUNCTION
+
+''
+' Kind kind's ramp: CFG.TEXTMODE_GRADIENT_RAMPS's (hex), else the factory one -
+' ANSI the shades (space, light, medium, dark, full), ASCII " .:-=+*#%@",
+' PETSCII space, checker, reversed space.
+FUNCTION TGRX_ramp$ (kind AS INTEGER)
+    DIM h AS STRING, i AS INTEGER, g AS STRING
+    h = TGRX_kv$(CFG.TEXTMODE_GRADIENT_RAMPS, TGRX_kind_key$(kind))
+    FOR i = 1 TO LEN(h) - 1 STEP 2
+        g = g + CHR$(VAL("&H" + MID$(h, i, 2)))
+    NEXT i
+    IF LEN(g) < 2 THEN
+        SELECT CASE kind
+            CASE TM_KIND_ASCII: g = " .:-=+*#%@"
+            CASE TM_KIND_PETSCII: g = CHR$(32) + CHR$(102) + CHR$(160)
+            CASE ELSE: g = CHR$(32) + CHR$(176) + CHR$(177) + CHR$(178) + CHR$(219)
+        END SELECT
+    END IF
+    TGRX_ramp$ = LEFT$(g, TGR_MAX_RAMP)
+END FUNCTION
+
+FUNCTION TGRX_kind_key$ (kind AS INTEGER)
+    SELECT CASE kind
+        CASE TM_KIND_ASCII: TGRX_kind_key$ = "ASCII"
+        CASE TM_KIND_PETSCII: TGRX_kind_key$ = "PETSCII"
+        CASE ELSE: TGRX_kind_key$ = "ANSI"
+    END SELECT
+END FUNCTION
+
+''
+' Kind kind's ramp set to glyphs g (saved; "" = the factory one).
+SUB TGRX_ramp_store (kind AS INTEGER, g AS STRING)
+    DIM i AS INTEGER, h AS STRING, k AS STRING, s AS STRING, w AS STRING, kk AS INTEGER
+    FOR i = 1 TO LEN(g): h = h + RIGHT$("0" + HEX$(ASC(g, i)), 2): NEXT i
+    k = TGRX_kind_key$(kind)
+    FOR kk = 0 TO 2
+        w = TGRX_kind_key$(kk)
+        IF w = k THEN
+            IF LEN(h) THEN s = s + "," + w + "=" + h
+        ELSEIF LEN(TGRX_kv$(CFG.TEXTMODE_GRADIENT_RAMPS, w)) THEN
+            s = s + "," + w + "=" + TGRX_kv$(CFG.TEXTMODE_GRADIENT_RAMPS, w)
+        END IF
+    NEXT kk
+    CFG.TEXTMODE_GRADIENT_RAMPS = MID$(s, 2)
+    CONFIG_save
+END SUB
+
+' =============================================================================
+' The core set up from a layer
+' =============================================================================
+
+''
+' How much of a cell glyph ch inks in slot s's font, 0..1 (-1: no font).
+FUNCTION TGRX_ink! (s AS INTEGER, ch AS INTEGER)
+    DIM a AS INTEGER, n AS LONG, k AS LONG, got AS LONG, gBase AS LONG
+    a = TM_atlas%(TM_font_idx%(s))
+    IF a = 0 THEN TGRX_ink! = -1: EXIT FUNCTION
+    n = CLNG(TM_ATLAS_W(a)) * TM_ATLAS_H(a)
+    IF n < 1 THEN TGRX_ink! = -1: EXIT FUNCTION
+    gBase = CLNG(ch AND 255) * n
+    FOR k = 1 TO n
+        IF ASC(TM_ATLAS_BITS(a), gBase + k) = 1 THEN got = got + 1
+    NEXT k
+    TGRX_ink! = got / n
+END FUNCTION
+
+''
+' The settings that are not about characters or colours into the core: shape,
+' repeat, reverse, curve, rule, matrix (a picture layer's bands use these too:
+' TOOLS/BAND-FILL).
+SUB TGRX_shape_setup ()
+    DIM i AS INTEGER, k AS INTEGER
+    TGR.shape = TGRXS.shape: TGR.rep = TGRXS.rep: TGR.reverse = TGRXS.reverse
+    TGR.curve = TGRXS.curve: TGR.gamma = TGRXS.gamma: TGR.rule = TGRXS.rule: TGR.edgeW = TGRXS.edgeW
+    i = INSTR(TGRXS.matrix, "X"): k = INSTR(TGRXS.matrix, ":")
+    TGR_mat_set VAL(LEFT$(TGRXS.matrix, i - 1)), VAL(MID$(TGRXS.matrix, i + 1)), MID$(TGRXS.matrix, k + 1)
+    TGR_curve_clear
+    FOR k = 0 TO 8: TGR_curve_point k / 8, TGRX_curve_at%(k) / 100: NEXT k
+END SUB
+
+''
+' The core (TGR) made ready for slot s: the settings, its kind's ramp (coverage
+' measured from its font when MEASURED), the stops as its palette indices, the
+' step table built and made legal for it, the cell size. FALSE (with a status
+' line) when there is nothing to lay.
+FUNCTION TGRX_setup% (s AS INTEGER)
+    DIM i AS INTEGER, n AS INTEGER, last AS INTEGER, c AS INTEGER, mask AS LONG, cs AS INTEGER, fullCh AS INTEGER, defBg AS INTEGER
+    DIM sp(1 TO GRADIENT_MAX_STOPS) AS SINGLE, sc(1 TO GRADIENT_MAX_STOPS) AS _UNSIGNED LONG, k AS INTEGER, g AS STRING
+    IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
+    TGRX_settings_read
+    TGRX_shape_setup
+    ' the ramp (ECM: only codes 0-63 show as themselves)
+    g = TGRX_ramp$(TM(s).kind)
+    TGR_ramp_set g
+    IF TGRXS.measure THEN
+        FOR i = 0 TO TGR.rampN - 1: TGR_ramp_cover i, TGRX_ink!(s, TGR_RAMP(i)): NEXT i
+    END IF
+    ' the stops
+    TGR_stops_clear
+    last = -1
+    IF TGRXS.colors = TGRX_COL_DRAWER _ANDALSO DRAWER.gradientSelected% >= 1 _ANDALSO DRAWER.gradientSelected% <= DRAWER_SLOT_COUNT THEN
+        FILL_ADJ_ed_stops DRAWER.gradientSelected%, sp(), sc(), n
+        FOR k = 1 TO n
+            c = TM_nearest%(s, sc(k))
+            IF c <> last THEN TGR_stop_add sp(k), c: last = c
+        NEXT k
+        IF n = 0 THEN STATUS_flash "TEXTMODE GRADIENT: THE DRAWER HAS NO GRADIENT PICKED - FG > BG": TGRXS.colors = TGRX_COL_FGBG
+    END IF
+    IF TGRXS.colors = TGRX_COL_SAVED THEN
+        g = TGRXS.stops + ";": k = 1
+        DO
+            i = INSTR(k, g, ";"): IF i = 0 THEN EXIT DO
+            n = INSTR(k, g, ":")
+            IF n > k _ANDALSO n < i THEN
+                c = TM_nearest%(s, _RGB32(VAL("&H" + MID$(g, n + 1, 2)), VAL("&H" + MID$(g, n + 3, 2)), VAL("&H" + MID$(g, n + 5, 2))))
+                IF c <> last THEN TGR_stop_add VAL(MID$(g, k, n - k)) / 1000, c: last = c
+            END IF
+            k = i + 1
+        LOOP
+    END IF
+    IF TGR.stopN = 0 THEN
+        TGR_stop_add 0, TM_fg_index%(s)
+        IF PAL_BG_IS_TRANSPARENT% THEN TGR_stop_add 1, 0 ELSE TGR_stop_add 1, TM_bg_index%(s)
+    END IF
+    TGR_build
+    ' legal for the layer
+    cs = TGR_CS_CP437: fullCh = 219: defBg = 0: mask = &HFFFF&
+    IF TM(s).kind = TM_KIND_PETSCII THEN
+        cs = TGR_CS_PETSCII: fullCh = 160
+        SELECT CASE TM_bg_mode%(s)
+            CASE TM_BG_ONE
+                defBg = TM_scr_bg%(s, 0): mask = 2 ^ defBg
+            CASE TM_BG_ECM
+                cs = TGR_CS_NONE: fullCh = -1: defBg = TM_scr_bg%(s, 0): mask = 0
+                FOR k = 0 TO 3: mask = mask OR 2 ^ TM_scr_bg%(s, k): NEXT k
+        END SELECT
+    ELSEIF TM(s).ice = 0 THEN
+        mask = 255 ' (no iCE: BG 0-7 - 8-15 blink)
+    END IF
+    k = TGR_legalize%(mask, cs, fullCh, defBg)
+    TGRX.mask = mask: TGRX.cs = cs: TGRX.fullCh = fullCh: TGRX.defBg = defBg
+    IF TGRXS.mode = TGRX_MODE_RECOLOR THEN
+        TGRP_ensure TM(s).kind
+        IF TGR.stopN < 3 THEN STATUS_flash "RECOLOR: TWO COLORS ARE ONE BG + FG EVERYWHERE - THE DRAWER'S GRADIENTS CAN HAVE MORE"
+    ELSEIF TGRXS.mode = TGRX_MODE_SHADE THEN ' (each step: that many places along the ramp - so the rules work on the shade too)
+        TGR_steps_clear
+        FOR k = 0 TO ABS(TGRXS.amount): TGR_step_add k, 0, 0: NEXT k
+    END IF
+    TGR.cw = _MAX(1, TM(s).cellW): TGR.chh = _MAX(1, TM(s).cellH)
+    TGRX.steps = TGR.stepN
+    TGRX_setup% = (TGR.stepN > 0)
+END FUNCTION
+
+' =============================================================================
+' Laying it
+' =============================================================================
+
+''
+' The region a gradient lays on: the marked block, else the whole grid.
+SUB TGRX_region (s AS INTEGER)
+    IF TM_sel_rect%(s, TGRX.c1, TGRX.r1, TGRX.c2, TGRX.r2) = FALSE THEN
+        TGRX.c1 = 0: TGRX.r1 = 0: TGRX.c2 = TM(s).cols - 1: TGRX.r2 = TM(s).rows - 1
+    END IF
+END SUB
+
+''
+' Lay the set-up gradient (TGRX_setup%) over the region of slot s, from the
+' drag (TGRX.x0 ... y1, layer pixels). FILL writes each cell's step.
+SUB TGRX_lay (s AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, i AS INTEGER, masked AS INTEGER
+    TGR_set_line TGRX.x0, TGRX.y0, TGRX.x1, TGRX.y1, TM(s).cellW, TM(s).cellH
+    masked = (LEN(TGRX_MASK) = CLNG(TM(s).cols) * TM(s).rows)
+    FOR r = TGRX.r1 TO TGRX.r2
+        FOR c = TGRX.c1 TO TGRX.c2
+            IF masked THEN
+                IF ASC(TGRX_MASK, CLNG(r) * TM(s).cols + c + 1) = 0 THEN _CONTINUE
+            END IF
+            i = TGR_index%(c, r)
+            IF i < 0 THEN _CONTINUE
+            SELECT CASE TGRXS.mode
+                CASE TGRX_MODE_RECOLOR: TGRX_recolor s, c, r, i
+                CASE TGRX_MODE_SHADE: TGRX_shade s, c, r, i
+                CASE ELSE: TM_put_cell s, c, r, TM_make_cell$(TGR_ST(i).ch, TGR_ST(i).fg, TGR_ST(i).bg, 0)
+            END SELECT
+        NEXT c
+    NEXT r
+    TM_changed s, TGRX.c1, TGRX.r1, TGRX.c2, TGRX.r2, FALSE
+    TM_layer_dirty s
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' RECOLOR: cell (c, r)'s character from the pattern (none: its own), its BG / FG the
+' colours step i lies between. An illegal BG: the inverse character, swapped.
+SUB TGRX_recolor (s AS INTEGER, c AS INTEGER, r AS INTEGER, i AS INTEGER)
+    DIM cell AS STRING, part AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, inv AS INTEGER
+    IF LEN(TGRP_BLK(0)) THEN cell = TGRP_cell$(c, r) ELSE cell = MID$(TM_CELLS(s), TM_ofs&(s, c, r), TM_CELL_BYTES)
+    IF LEN(cell) = 0 THEN EXIT SUB
+    IF ASC(cell, 4) AND TM_F_EMPTY THEN EXIT SUB
+    ch = ASC(cell, 1): fg = TGR_SCOL(TGR.stopN - 1): bg = TGRX.defBg
+    IF TGR.stopN > 1 THEN
+        IF i > 0 THEN part = _MIN(TGR.stopN - 2, (i - 1) \ _MAX(1, TGR.rampN - 1))
+        bg = TGR_SCOL(part): fg = TGR_SCOL(part + 1)
+    END IF
+    IF TGR_in_mask%(TGRX.mask, bg) = 0 THEN
+        inv = TGR_inverse%(TGRX.cs, ch)
+        IF inv >= 0 _ANDALSO TGR_in_mask%(TGRX.mask, fg) THEN ch = inv: SWAP fg, bg ELSE bg = TGRX.defBg
+    END IF
+    TM_put_cell s, c, r, TM_make_cell$(ch, fg, bg, 0)
+END SUB
+
+''
+' SHADE: cell (c, r)'s own character moved i places along the ramp - toward full,
+' or toward empty with a minus AMOUNT. Colours stay; a character that is not in the
+' ramp, and a cell never written, stay as they are.
+SUB TGRX_shade (s AS INTEGER, c AS INTEGER, r AS INTEGER, i AS INTEGER)
+    DIM cell AS STRING, ch AS INTEGER
+    cell = MID$(TM_CELLS(s), TM_ofs&(s, c, r), TM_CELL_BYTES)
+    IF ASC(cell, 4) AND TM_F_EMPTY THEN EXIT SUB
+    ch = TGR_shade_ch%(ASC(cell, 1), i * SGN(TGRXS.amount))
+    IF ch < 0 _ORELSE ch = ASC(cell, 1) THEN EXIT SUB
+    MID$(cell, 1, 1) = CHR$(ch)
+    TM_put_cell s, c, r, cell
+END SUB
+
+''
+' The user curve's height (0-100) at point k (0-8), and that point set.
+FUNCTION TGRX_curve_at% (k AS INTEGER)
+    DIM t AS STRING, i AS INTEGER, p AS INTEGER
+    t = TGRXS.curvePt + ";": p = 1
+    FOR i = 1 TO k
+        p = INSTR(p, t, ";") + 1: IF p = 1 THEN EXIT FOR
+    NEXT i
+    TGRX_curve_at% = TGRX_clampi%(VAL(MID$(t, p, 4)), 0, 100)
+END FUNCTION
+
+SUB TGRX_curve_put (k AS INTEGER, v AS INTEGER)
+    DIM t AS STRING, i AS INTEGER
+    FOR i = 0 TO 8: t = t + ";" + _TRIM$(STR$(_IIF(i = k, TGRX_clampi%(v, 0, 100), TGRX_curve_at%(i)))): NEXT i
+    TGRXS.curvePt = MID$(t, 2)
+END SUB
+
+''
+' The drag a click without one stands for: across the region - LINEAR and CONICAL
+' from its left edge / middle to its right edge, RADIAL from its middle to a
+' corner, DIAMOND from its middle to its right edge (layer pixels).
+SUB TGRX_default_line (s AS INTEGER)
+    DIM l AS LONG, t AS LONG, rr AS LONG, b AS LONG, mx AS LONG, my AS LONG
+    l = CLNG(TGRX.c1) * TM(s).cellW: rr = CLNG(TGRX.c2 + 1) * TM(s).cellW
+    t = CLNG(TGRX.r1) * TM(s).cellH: b = CLNG(TGRX.r2 + 1) * TM(s).cellH
+    mx = (l + rr) \ 2: my = (t + b) \ 2
+    SELECT CASE TGRXS.shape
+        CASE TGR_LINEAR: TGRX.x0 = l: TGRX.y0 = my: TGRX.x1 = rr: TGRX.y1 = my
+        CASE TGR_RADIAL: TGRX.x0 = mx: TGRX.y0 = my: TGRX.x1 = rr: TGRX.y1 = b
+        CASE ELSE: TGRX.x0 = mx: TGRX.y0 = my: TGRX.x1 = rr: TGRX.y1 = my
+    END SELECT
+END SUB
+
+''
+' Lay it across the region now (APPLY / a click without a drag): one undo step.
+SUB TGRX_apply_now (s AS INTEGER)
+    IF TM_ok%(s) = FALSE THEN EXIT SUB
+    IF TGRX_setup%(s) = FALSE THEN EXIT SUB
+    TM_float_drop
+    TGRX_MASK = ""
+    TGRX_region s
+    TEXT_UNDO_push
+    TGRX_default_line s
+    TGRX_lay s
+    TGRX.laid = TGRX.laid + 1
+    SOUND_play SND_FILL
+END SUB
+
+' =============================================================================
+' The gesture
+' =============================================================================
+
+''
+' GRADIENT on / off (the panel, Alt+G, G on a block). Arming opens the TEXTMODE
+' layer in front of you when none is edited.
+SUB TGRX_arm (onOff AS INTEGER)
+    DIM s AS INTEGER
+    IF onOff = 0 THEN
+        IF TGRX.drag THEN TGRX_cancel
+        IF TGRX.armed THEN TGRX.armed = FALSE: STATUS_flash "TEXTMODE GRADIENT: OFF"
+        SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        EXIT SUB
+    END IF
+    s = TM_edit_slot%
+    IF s = 0 THEN s = TM_open_target%
+    IF s = 0 THEN STATUS_flash "TEXTMODE GRADIENT: NO TEXTMODE LAYER": EXIT SUB
+    IF CURRENT_TOOL% <> TOOL_TEXT THEN CURRENT_TOOL% = TOOL_TEXT
+    TM_float_drop
+    TGRX.armed = TRUE
+    STATUS_flash "TEXTMODE GRADIENT: DRAG ON THE GRID (THE MARKED BLOCK, ELSE ALL OF IT) - A CLICK LAYS IT ACROSS - SHIFT / CTRL+SHIFT SNAP THE ANGLE - ESC ENDS"
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The Text tool's press on the grid being edited while GRADIENT is armed: the
+' drag starts there (TM_mouse_press%). TRUE = it took the press.
+FUNCTION TGRX_press% (s AS INTEGER, x AS LONG, y AS LONG)
+    IF TGRX.armed = 0 THEN EXIT FUNCTION
+    TGRX_press% = TRUE
+    IF TM_on_grid%(s, x, y) = FALSE THEN EXIT FUNCTION
+    IF TGRX_setup%(s) = FALSE THEN EXIT FUNCTION
+    TM_float_drop
+    IF TMSEL.state = TM_SEL_MARKING THEN TM_sel_fix
+    TGRX_MASK = ""
+    TGRX_region s
+    TEXT_UNDO_push
+    TGRX_BEFORE = TM_CELLS(s)
+    TGRX.slot = s: TGRX.drag = TRUE: TGRX.moved = FALSE: TGRX.fill = FALSE
+    TGRX.x0 = x - TEXT_LAYER_DATA(s).startX: TGRX.y0 = y - TEXT_LAYER_DATA(s).startY
+    TGRX.x1 = TGRX.x0: TGRX.y1 = TGRX.y0
+END FUNCTION
+
+''
+' A gradient drag's end (x1, y1) held to an angle from (x0, y0), with the Line tool's
+' modifiers: Ctrl+Shift = the ANGLE SNAP setting, Shift = level or upright. In pixels.
+' (The Fill tool's BANDS too: TOOLS/BAND-FILL.)
+SUB TGRX_snap_end (x0 AS LONG, y0 AS LONG, x1 AS LONG, y1 AS LONG)
+    DIM ax AS INTEGER, ay AS INTEGER, bx AS INTEGER, by AS INTEGER
+    IF MODIFIERS.ctrlShift% THEN
+        ax = x0: ay = y0: bx = x1: by = y1
+        SNAP_to_angle ax, ay, bx, by, CFG.ANGLE_SNAP_DEGREES%
+        x1 = bx: y1 = by
+    ELSEIF MODIFIERS.shift% THEN
+        IF ABS(x1 - x0) >= ABS(y1 - y0) THEN y1 = y0 ELSE x1 = x0
+    END IF
+END SUB
+
+''
+' The pointer moved with the button held: lay it again to there.
+SUB TGRX_drag_to (x AS LONG, y AS LONG)
+    DIM s AS INTEGER, nx AS LONG, ny AS LONG
+    IF TGRX.drag = 0 THEN EXIT SUB
+    s = TGRX.slot
+    IF TGRX.fill THEN
+        IF TM_ok%(s) = FALSE THEN TGRX.drag = FALSE: EXIT SUB
+    ELSEIF TM_edit_slot% <> s THEN
+        TGRX.drag = FALSE: EXIT SUB
+    END IF
+    nx = x - TEXT_LAYER_DATA(s).startX: ny = y - TEXT_LAYER_DATA(s).startY
+    TGRX_snap_end TGRX.x0, TGRX.y0, nx, ny
+    IF nx = TGRX.x1 _ANDALSO ny = TGRX.y1 THEN EXIT SUB
+    TGRX.x1 = nx: TGRX.y1 = ny
+    IF ABS(TGRX.x1 - TGRX.x0) + ABS(TGRX.y1 - TGRX.y0) < 2 THEN EXIT SUB
+    TGRX.moved = TRUE
+    TM_CELLS(s) = TGRX_BEFORE
+    TGRX_lay s
+END SUB
+
+''
+' The button let go: the drag laid stays (no drag: laid across the region).
+SUB TGRX_release ()
+    DIM s AS INTEGER
+    IF TGRX.drag = 0 THEN EXIT SUB
+    TGRX.drag = FALSE
+    s = TGRX.slot
+    IF TGRX.fill THEN
+        IF TM_ok%(s) = FALSE THEN EXIT SUB
+    ELSEIF TM_edit_slot% <> s THEN
+        EXIT SUB
+    END IF
+    IF TGRX.moved = 0 THEN
+        TM_CELLS(s) = TGRX_BEFORE
+        TGRX_default_line s
+        TGRX_lay s
+    END IF
+    TGRX_BEFORE = ""
+    TGRX.laid = TGRX.laid + 1
+    IF TGRX.fill THEN
+        TGRX.fill = FALSE: TM_undo_step s, TGRX_UNDO, "Gradient Fill": TGRX_UNDO = "" ' (the press made the fill's sound)
+    ELSE
+        SOUND_play SND_FILL
+    END IF
+END SUB
+
+' =============================================================================
+' The Fill tool's GRADIENT style (CFG.FILL_TEXTMODE_STYLE 1)
+' =============================================================================
+
+''
+' The cells a fill clicked on cell (c0, r0) of slot s reaches, as the solid fill
+' finds them (TM_fill%'s cell flood: STOP AT character / colour / both, joined or
+' every match, a selection keeps the cells whose middle it covers): a byte a cell,
+' 1 = reached. Its bounds -> c1 r1 c2 r2 (c2 < c1: none).
+FUNCTION TGRX_flood$ (s AS INTEGER, c0 AS INTEGER, r0 AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    DIM cols AS INTEGER, rows AS INTEGER, nU AS LONG, u AS LONG, head AS LONG, tail AS LONG, c AS INTEGER, r AS INTEGER, d AS INTEGER
+    DIM ink(0 TO 255) AS INTEGER, k0ch AS INTEGER, k0fg AS INTEGER, k0bg AS INTEGER, kch AS INTEGER, kfg AS INTEGER, kbg AS INTEGER
+    DIM ok AS INTEGER, mode AS INTEGER, hasSel AS INTEGER, nc AS INTEGER, nr AS INTEGER, nxt AS LONG, seen AS STRING, m AS STRING
+    cols = TM(s).cols: rows = TM(s).rows: nU = CLNG(cols) * rows
+    c1 = 32767: r1 = 32767: c2 = -1: r2 = -1
+    IF nU < 1 THEN EXIT FUNCTION
+    m = STRING$(nU, 0): seen = STRING$(nU, 0)
+    DIM q(0 TO nU - 1) AS LONG
+    mode = CFG.FILL_TEXTMODE_STOP%: hasSel = SELECTION_has_active%
+    TM_fill_inks s, ink()
+    TM_fill_key s, c0, r0, ink(), k0ch, k0fg, k0bg
+    IF CFG.FILL_CONTIGUOUS% THEN
+        u = CLNG(r0) * cols + c0: q(0) = u: tail = 1: ASC(seen, u + 1) = 1
+    ELSE
+        FOR u = 0 TO nU - 1: q(u) = u: NEXT u
+        tail = nU
+    END IF
+    DO WHILE head < tail
+        u = q(head): head = head + 1
+        c = u MOD cols: r = u \ cols
+        TM_fill_key s, c, r, ink(), kch, kfg, kbg
+        SELECT CASE mode
+            CASE 0: ok = (kch = k0ch)
+            CASE 1: ok = (kfg = k0fg) _ANDALSO (kbg = k0bg _ORELSE kbg = -2 _ORELSE k0bg = -2)
+            CASE ELSE: ok = (kch = k0ch) _ANDALSO (kfg = k0fg) _ANDALSO (kbg = k0bg _ORELSE kbg = -2 _ORELSE k0bg = -2)
+        END SELECT
+        IF ok _ANDALSO hasSel THEN ok = SELECTION_touches%(TEXT_LAYER_DATA(s).startX + c * TM(s).cellW + TM(s).cellW \ 2, TEXT_LAYER_DATA(s).startY + r * TM(s).cellH + TM(s).cellH \ 2)
+        IF ok THEN
+            ASC(m, u + 1) = 1
+            c1 = _MIN(c1, c): c2 = _MAX(c2, c): r1 = _MIN(r1, r): r2 = _MAX(r2, r)
+            IF CFG.FILL_CONTIGUOUS% THEN
+                FOR d = 0 TO 3
+                    nc = c: nr = r
+                    SELECT CASE d
+                        CASE 0: nc = c - 1
+                        CASE 1: nc = c + 1
+                        CASE 2: nr = r - 1
+                        CASE ELSE: nr = r + 1
+                    END SELECT
+                    IF nc >= 0 _ANDALSO nc < cols _ANDALSO nr >= 0 _ANDALSO nr < rows THEN
+                        nxt = CLNG(nr) * cols + nc
+                        IF ASC(seen, nxt + 1) = 0 THEN ASC(seen, nxt + 1) = 1: q(tail) = nxt: tail = tail + 1
+                    END IF
+                NEXT d
+            END IF
+        END IF
+    LOOP
+    TGRX_flood$ = m
+END FUNCTION
+
+''
+' The Fill tool pressed at canvas (x, y) on layer li with the GRADIENT style: the
+' flood found, the drag started there (MOUSE_tool_fill). bgFirst (a right click):
+' the other way round. TRUE = it took the press (a TEXTMODE layer, GRADIENT). PATTERN: the flood tiled
+' with the pattern at once, one undo step.
+FUNCTION TGRX_fill_press% (li AS INTEGER, x AS LONG, y AS LONG, bgFirst AS INTEGER)
+    DIM s AS INTEGER, c0 AS INTEGER, r0 AS INTEGER, rv AS INTEGER
+    IF CFG.FILL_TEXTMODE_STYLE% = 0 THEN EXIT FUNCTION
+    s = TM_hb_slot%(li)
+    IF s = 0 THEN EXIT FUNCTION
+    TGRX_fill_press% = TRUE
+    IF TM_on_grid%(s, x, y) = FALSE THEN EXIT FUNCTION
+    IF CFG.FILL_TEXTMODE_STYLE% = 2 THEN
+        IF TGRP_ready%(s) = FALSE THEN EXIT FUNCTION
+    ELSEIF TGRX_setup%(s) = FALSE THEN
+        EXIT FUNCTION
+    END IF
+    IF bgFirst THEN
+        rv = TGR.reverse: TGR.reverse = _NEGATE rv
+    END IF
+    c0 = INT((x - TEXT_LAYER_DATA(s).startX) / TM(s).cellW): r0 = INT((y - TEXT_LAYER_DATA(s).startY) / TM(s).cellH)
+    TGRX_MASK = TGRX_flood$(s, c0, r0, TGRX.c1, TGRX.r1, TGRX.c2, TGRX.r2)
+    IF TGRX.c2 < TGRX.c1 THEN TGRX_MASK = "": EXIT FUNCTION
+    TGRX_UNDO = TM_content$(s)
+    IF CFG.FILL_TEXTMODE_STYLE% = 2 THEN
+        TGRP_lay s
+        TM_undo_step s, TGRX_UNDO, "Pattern Fill": TGRX_UNDO = "": TGRX_MASK = ""
+        EXIT FUNCTION
+    END IF
+    TGRX_BEFORE = TM_CELLS(s)
+    TGRX.slot = s: TGRX.drag = TRUE: TGRX.moved = FALSE: TGRX.fill = TRUE
+    TGRX.x0 = x - TEXT_LAYER_DATA(s).startX: TGRX.y0 = y - TEXT_LAYER_DATA(s).startY
+    TGRX.x1 = TGRX.x0: TGRX.y1 = TGRX.y0
+END FUNCTION
+
+''
+' Esc during a drag: the cells as they were.
+SUB TGRX_cancel ()
+    DIM s AS INTEGER
+    IF TGRX.drag = 0 THEN EXIT SUB
+    TGRX.drag = FALSE: TGRX.fill = FALSE: TGRX_UNDO = ""
+    s = TGRX.slot
+    IF TM_ok%(s) _ANDALSO LEN(TGRX_BEFORE) THEN
+        TM_CELLS(s) = TGRX_BEFORE
+        TM_changed s, 0, 0, 0, 0, TRUE
+        TM_layer_dirty s
+    END IF
+    TGRX_BEFORE = ""
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Esc while editing (TM_key): ends a drag, else disarms. TRUE = it took the key.
+FUNCTION TGRX_escape% ()
+    IF TGRX.drag THEN TGRX_cancel: TGRX_escape% = TRUE: EXIT FUNCTION
+    IF TGRX.armed THEN TGRX_arm FALSE: TGRX_escape% = TRUE
+END FUNCTION
+
+''
+' The drag's line over the grid on screen (TM_draw_cursor): p0 -> p1 with a dot
+' at each end, black under white so it shows on anything.
+SUB TGRX_draw_overlay (slot AS INTEGER, dest AS LONG, dx AS LONG, dy AS LONG, zoom AS SINGLE)
+    DIM oldDest AS LONG, ax AS LONG, ay AS LONG, bx AS LONG, by AS LONG
+    IF TGRX.drag = 0 _ORELSE TGRX.moved = 0 _ORELSE TGRX.slot <> slot THEN EXIT SUB
+    oldDest = _DEST: _DEST dest
+    ax = dx + INT((TEXT_LAYER_DATA(slot).startX + TGRX.x0) * zoom): ay = dy + INT((TEXT_LAYER_DATA(slot).startY + TGRX.y0) * zoom)
+    bx = dx + INT((TEXT_LAYER_DATA(slot).startX + TGRX.x1) * zoom): by = dy + INT((TEXT_LAYER_DATA(slot).startY + TGRX.y1) * zoom)
+    LINE (ax + 1, ay + 1)-(bx + 1, by + 1), _RGB32(0, 0, 0)
+    LINE (ax, ay)-(bx, by), _RGB32(255, 255, 255)
+    LINE (ax - 3, ay - 3)-(ax + 3, ay + 3), _RGB32(0, 0, 0), BF
+    LINE (ax - 2, ay - 2)-(ax + 2, ay + 2), _RGB32(255, 255, 255), BF
+    LINE (bx - 3, by - 3)-(bx + 3, by + 3), _RGB32(0, 0, 0), B
+    LINE (bx - 2, by - 2)-(bx + 2, by + 2), _RGB32(255, 255, 255), B
+    _DEST oldDest
+END SUB
+
+' =============================================================================
+' Actions 3420-3469
+' =============================================================================
+
+SUB TGRX_action (act AS INTEGER)
+    DIM s AS INTEGER
+    TGRX_settings_read
+    SELECT CASE act
+        CASE TGRX_ACT_ARM: TGRX_arm (TGRX.armed = 0): EXIT SUB
+        CASE TGRX_ACT_SHAPE TO TGRX_ACT_SHAPE + TGR_SHAPES: TGRXS.shape = act - TGRX_ACT_SHAPE
+        CASE TGRX_ACT_REPEAT TO TGRX_ACT_REPEAT + 2: TGRXS.rep = act - TGRX_ACT_REPEAT
+        CASE TGRX_ACT_REVERSE: TGRXS.reverse = _NEGATE TGRXS.reverse
+        CASE TGRX_ACT_CURVE TO TGRX_ACT_CURVE + TGR_CURVES: TGRXS.curve = act - TGRX_ACT_CURVE
+        CASE TGRX_ACT_GAMMA_DN: TGRXS.gamma = _MAX(.2, TGRXS.gamma - .2): TGRXS.curve = TGR_CURVE_GAMMA
+        CASE TGRX_ACT_GAMMA_UP: TGRXS.gamma = _MIN(5, TGRXS.gamma + .2): TGRXS.curve = TGR_CURVE_GAMMA
+        CASE TGRX_ACT_RULE TO TGRX_ACT_RULE + TGR_RULES: TGRXS.rule = act - TGRX_ACT_RULE
+        CASE TGRX_ACT_EDGE_DN: TGRXS.edgeW = _MAX(0, TGRXS.edgeW - 1)
+        CASE TGRX_ACT_EDGE_UP: TGRXS.edgeW = _MIN(8, TGRXS.edgeW + 1)
+        CASE TGRX_ACT_COLORS TO TGRX_ACT_COLORS + 1: TGRXS.colors = act - TGRX_ACT_COLORS
+        CASE TGRX_ACT_SAVED: IF LEN(TGRXS.stops) THEN TGRXS.colors = TGRX_COL_SAVED
+        CASE TGRP_ACT_PICK TO TGRP_ACT_NONE: TGRP_action act: EXIT SUB
+        CASE TGRX_ACT_AMT_DN: TGRXS.amount = _MAX(-8, TGRXS.amount - 1): TGRXS.mode = TGRX_MODE_SHADE
+        CASE TGRX_ACT_AMT_UP: TGRXS.amount = _MIN(8, TGRXS.amount + 1): TGRXS.mode = TGRX_MODE_SHADE
+        CASE TGRX_ACT_ADD_MAT: TGRB_add_matrix: EXIT SUB
+        CASE TGRX_ACT_ADD_RAMP: TGRB_add_ramp: EXIT SUB
+        CASE TGRX_ACT_ADD_GRAD: TGRB_add_grad: EXIT SUB
+        CASE TGRX_ACT_MEASURE: TGRXS.measure = _NEGATE TGRXS.measure
+        CASE TGRX_ACT_MODE TO TGRX_ACT_MODE + 2: TGRXS.mode = act - TGRX_ACT_MODE
+        CASE TGRX_ACT_APPLY
+            s = TM_edit_slot%
+            IF s = 0 THEN s = TM_open_target%
+            IF s = 0 THEN STATUS_flash "TEXTMODE GRADIENT: NO TEXTMODE LAYER": EXIT SUB
+            TGRX_apply_now s
+            EXIT SUB
+        CASE ELSE: EXIT SUB
+    END SELECT
+    TGRX_settings_save
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' QA dump line:
+'   TGRX armed drag laid steps shape rep reverse curve gamma*10 rule edge colors measure mode |ramp (hex)
+FUNCTION TGRX_dump$ ()
+    DIM d AS STRING, kind AS INTEGER, g AS STRING, i AS INTEGER
+    TGRX_settings_read
+    kind = TM_cur_kind%
+    g = TGRX_ramp$(kind)
+    d = "TGRX" + DOCK_n$(TGRX.armed) + DOCK_n$(TGRX.drag) + DOCK_n$(TGRX.laid) + DOCK_n$(TGRX.steps) + DOCK_n$(TGRXS.shape) + DOCK_n$(TGRXS.rep) + DOCK_n$(TGRXS.reverse)
+    d = d + DOCK_n$(TGRXS.curve) + DOCK_n$(INT(TGRXS.gamma * 10 + .5)) + DOCK_n$(TGRXS.rule) + DOCK_n$(TGRXS.edgeW) + DOCK_n$(TGRXS.colors) + DOCK_n$(TGRXS.measure) + DOCK_n$(TGRXS.mode) + " |"
+    FOR i = 1 TO LEN(g): d = d + RIGHT$("0" + HEX$(ASC(g, i)), 2): NEXT i
+    TGRX_dump$ = d + CHR$(10)
+END FUNCTION

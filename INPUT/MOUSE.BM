@@ -1791,6 +1791,15 @@ END SUB
 ' Tool handler: Fill.
 '
 SUB MOUSE_tool_fill ()
+    ' a TEXTMODE gradient fill being dragged: laid again to the pointer (TOOLS/TM-GRAD-RUN)
+    IF TGRX.drag _ANDALSO TGRX.fill THEN
+        IF MOUSE.B1% _ORELSE MOUSE.B2% THEN TGRX_drag_to MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%
+        EXIT SUB
+    END IF
+    IF BNDF.drag THEN ' (STYLE BANDS on a picture layer: TOOLS/BAND-FILL)
+        IF MOUSE.B1% _ORELSE MOUSE.B2% THEN BNDF_drag_to MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%
+        EXIT SUB
+    END IF
     ' Flood fill on click (only on button press, not while held)
     ' Use unsnapped coordinates so grid snap doesn't affect fill behavior
     IF FILL.ACTIVE% AND ((MOUSE.B1% AND NOT MOUSE.OLD_B1%) OR (MOUSE.B2% AND NOT MOUSE.OLD_B2%)) AND NOT HISTORY_saved_this_frame% THEN
@@ -1805,6 +1814,16 @@ SUB MOUSE_tool_fill ()
         fill_history_label$  = "Fill"
         SOUND_play SND_FILL
         FILL.CLR~& = DRAW_COLOR~&
+        ' a TEXTMODE layer with the GRADIENT style: the flood's cells get the TEXTMODE gradient, from here to where the drag ends (TOOLS/TM-GRAD-RUN)
+        DIM fillBgFirst AS INTEGER
+        fillBgFirst% = (MOUSE.B1% = 0)
+        $IF MAC THEN
+            IF MODIFIERS.ctrlShift% THEN fillBgFirst% = FALSE ' (macOS makes a Ctrl+click a right click: here Ctrl+Shift is the angle snap)
+        $END IF
+        IF TGRX_fill_press%(CURRENT_LAYER%, MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%, fillBgFirst%) THEN
+            CANVAS_DIRTY% = TRUE: HISTORY_saved_this_frame% = TRUE
+            EXIT SUB
+        END IF
         ' a TEXTMODE layer: a flood over its cells / half-blocks, characters as walls (TOOLS/TEXTMODE-HB)
         IF TM_fill%(CURRENT_LAYER%, MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%, FILL.CLR~&) THEN
             CANVAS_DIRTY% = TRUE: HISTORY_saved_this_frame% = TRUE
@@ -1815,6 +1834,13 @@ SUB MOUSE_tool_fill ()
             IF SELECTION_has_active% OR LAYERS(CURRENT_LAYER%).opacityLock% THEN fill_history_flags& = fill_history_flags& OR HISTORY_FLAG_CLIPPED
             IF SYMMETRY.MODE% > 0 THEN fill_history_flags& = fill_history_flags& OR HISTORY_FLAG_SYMMETRY
             IF DRAWER_has_paint_mode% THEN fill_history_flags& = fill_history_flags& OR HISTORY_FLAG_PAINT_MODE
+        END IF
+        ' STYLE BANDS: a banded gradient over what the fill reaches, from here to where the drag ends (TOOLS/BAND-FILL)
+        IF CFG.FILL_BANDS% _ANDALSO SYMMETRY.MODE% = 0 _ANDALSO CFG.FILL_SAMPLE% < 2 _ANDALSO (GRID.CELL_FILL% = 0 _ORELSE (GRID.SHOW% = 0 _ANDALSO CHARMAP.charGridShow% = 0)) THEN
+            IF BNDF_press%(MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%, fillBgFirst%, ((MODIFIERS.shift% <> 0 _ANDALSO MODIFIERS.ctrl% = 0) _ORELSE CFG.FILL_SAMPLE% = 1), fill_history_before&, fill_history_flags&) THEN
+                HISTORY_saved_this_frame% = TRUE
+                EXIT SUB
+            END IF
         END IF
         STROKE_begin
         ' Set gradient context to full canvas for flood fill (the lightbox: the frame clicked in)
@@ -5147,6 +5173,8 @@ END SUB
 ' @param rawY INTEGER Raw screen Y coordinate of the mouse cursor
 '
 SUB MOUSE_dispatch_tool_release (rawX AS INTEGER, rawY AS INTEGER)
+    IF TGRX.drag _ANDALSO TGRX.fill _ANDALSO MOUSE.B1% = 0 _ANDALSO MOUSE.B2% = 0 THEN TGRX_release ' (a TEXTMODE gradient fill: TOOLS/TM-GRAD-RUN)
+    IF BNDF.drag _ANDALSO MOUSE.B1% = 0 _ANDALSO MOUSE.B2% = 0 THEN BNDF_release ' (a picture layer's: TOOLS/BAND-FILL)
     IF DSTRX_MV_ON THEN DSTRX_move_end ' (a DRAW STRING layer dragged with the Move tool: one undo step)
     ' a TEXTMODE stamp float follows the pointer (R4-34, TOOLS/TEXTMODE-EDIT)
     IF CURRENT_TOOL% = TOOL_TEXT _ANDALSO MOUSE.B1% = 0 THEN TM_mouse_hover MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%
@@ -6345,7 +6373,7 @@ FUNCTION MOUSE_process_frame% (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS 
     ' because gui_early returns TRUE (blocking) when mouse is over an open dropdown,
     ' which would swallow the wheel event before the scroll handler runs.
     ' a Selection Bar slider held: it follows the pointer until the button is up
-    IF SELBAR_drag_frame%(rawX%, MOUSE.B1%) _ORELSE MPS_drag_frame%(rawX%, MOUSE.B1%) _ORELSE BSP_drag_frame%(rawX%, MOUSE.B1%) _ORELSE HISTP_drag_frame%(rawY%, MOUSE.B1%) _ORELSE ACTP_drag_frame%(rawY%, MOUSE.B1%) _ORELSE TXP_drag_frame%(rawY%, MOUSE.B1%) _ORELSE LPP_drag_frame%(MOUSE.B1% OR MOUSE.B2% OR MOUSE.B3%) _ORELSE DSP_drag_frame%(MOUSE.B1%) _ORELSE CODEV_drag_frame%(rawY%, MOUSE.B1%) THEN
+    IF SELBAR_drag_frame%(rawX%, MOUSE.B1%) _ORELSE MPS_drag_frame%(rawX%, MOUSE.B1%) _ORELSE BSP_drag_frame%(rawX%, MOUSE.B1%) _ORELSE HISTP_drag_frame%(rawY%, MOUSE.B1%) _ORELSE ACTP_drag_frame%(rawY%, MOUSE.B1%) _ORELSE TXP_drag_frame%(rawX%, rawY%, MOUSE.B1%) _ORELSE LPP_drag_frame%(MOUSE.B1% OR MOUSE.B2% OR MOUSE.B3%) _ORELSE DSP_drag_frame%(MOUSE.B1%) _ORELSE CODEV_drag_frame%(rawY%, MOUSE.B1%) THEN
         MOUSE.UI_CHROME_CLICKED% = TRUE
         GUI_NEEDS_REDRAW%        = TRUE
         FRAME_IDLE%              = FALSE

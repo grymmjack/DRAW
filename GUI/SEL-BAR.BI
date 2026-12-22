@@ -183,7 +183,17 @@ CONST SBC_FL_FG       = 190 ' chip: CFG.FILL_TEXTMODE_PUT 3 = COLOR: FG (the FG 
 CONST SBC_FL_BG       = 191 ' chip: CFG.FILL_TEXTMODE_PUT 4 = COLOR: BG (the BG colour into the cells' BG)
 CONST SBC_PT_FG       = 192 ' chip: CFG.PAINT_TEXTMODE_PUT 3 = COLOR: FG (the FG colour into the painted cells' FG)
 CONST SBC_PT_BG       = 193 ' chip: CFG.PAINT_TEXTMODE_PUT 4 = COLOR: BG (the BG colour into their BG)
-CONST SBC_LAST        = 193
+CONST SBC_L_TMSTYLE   = 194 ' a label: STYLE (the fill on a TEXTMODE layer)
+CONST SBC_FL_Y0       = 195 ' chips: CFG.FILL_TEXTMODE_STYLE 0-2 = SOLID / GRADIENT / PATTERN (195-197)
+CONST SBC_FL_BN0      = 198 ' chips: CFG.FILL_BANDS off / on = SOLID / BANDS (198-199; a picture layer)
+CONST SBC_FL_BANDS    = 200 ' slider: CFG.FILL_BANDS_N 2-64
+CONST SBC_L_BSHAPE    = 201 ' a label: SHAPE
+CONST SBC_FL_BSH0     = 202 ' chips: TGRXS.shape (202-205), as the TEXTMODE gradient's
+CONST SBC_L_BRULE     = 206 ' a label: RULE
+CONST SBC_FL_BRU0     = 207 ' chips: TGRXS.rule (207-211)
+CONST SBC_L_BCOL      = 212 ' a label: COLORS
+CONST SBC_FL_BCO0     = 213 ' chips: TGRXS.colors (213-215: FG > BG / DRAWER / SAVED)
+CONST SBC_LAST        = 215
 CONST SELBAR_MAX_CTL  = 80 ' entries (controls + group breaks) one tool's bar can hold
 
 ' its actions (GUI/COMMAND.BM; free range checked 2026-11-18)

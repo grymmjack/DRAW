@@ -190,7 +190,7 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 
 **Actions palette** (View → Panels → Actions): `Click` select · `Double-click` a set / action = rename · its triangle = fold · on box = play / skip · dialog box (steps) · `R-Click` Play / Record / Stop / New Set / New Action / Insert Stop / Assign Key / Clear Key / Batch / Rename / Duplicate / Delete / Reload (an action's key: its own bind, shown at the row's right and in Customize Controls; 20 action keys, actions 2740-2759) · `Wheel` scroll (`Shift` 10 rows) · STOP / REC / PLAY / NEW SET / NEW ACTION / DELETE buttons. Also in the command palette as *Actions: Record*, *Stop Recording*, *Play Selection*, *New Set*, *New Action*, *Delete Selection*, *Insert Stop...*.
 
-**TEXTMODE panel** (View → Panels → TEXTMODE; shows while a TEXTMODE layer is current or edited, or the Text tool is in TEXTMODE - the Text bar then keeps only TEXTMODE + KIND): every TEXTMODE control in sections GRID / COLORS / KEYS / BLOCK / BLOCKS / TAKE / FILE · BLOCKS: `Click` a bin = its block as a stamp (`Click` the canvas stamps it, `Esc` ends) · `+ ADD` keeps the marked block, `+ FILE...` a text-art file · `R-Click` a bin: move / delete (UNDO DELETE) · `<` `>` step through the kind's sets, IMPORT SET... / EXPORT SET... share `.tmbk` files · STAMP MULTI-COLOR / SINGLE COLOR (`Alt+C`) · TAKE: REC TAKE records the layer's edits with their timing, EXPORT TAKE... / TO FRAMES... / DELETE · `Click` a section's triangle = open / close it (remembered) · palette chip: `Click` FG, `R-Click` BG · F-key chip types its character · `Wheel` scroll (`Shift` a page) · docks in a column or along the top / bottom (its sections side by side), floats and resizes, Scale from its handle menu, its [x] or the View item turns it off.
+**TEXTMODE panel** (View → Panels → TEXTMODE; shows while a TEXTMODE layer is current or edited, or the Text tool is in TEXTMODE - the Text bar then keeps only TEXTMODE + KIND): every TEXTMODE control in sections GRID / COLORS / KEYS / BLOCK / BLOCKS / GRADIENT / PATTERN / TAKE / FILE · BLOCKS: `Click` a bin = its block as a stamp (`Click` the canvas stamps it, `Esc` ends) · `+ ADD` keeps the marked block, `+ FILE...` a text-art file · `R-Click` a bin: move / delete (UNDO DELETE) · `<` `>` step through the kind's sets, IMPORT SET... / EXPORT SET... share `.tmbk` files · STAMP MULTI-COLOR / SINGLE COLOR (`Alt+C`) · TAKE: REC TAKE records the layer's edits with their timing, EXPORT TAKE... / TO FRAMES... / DELETE · `Click` a section's triangle = open / close it (remembered) · palette chip: `Click` FG, `R-Click` BG · F-key chip types its character · `Wheel` scroll (`Shift` a page) · docks in a column or along the top / bottom (its sections side by side), floats and resizes, Scale from its handle menu, its [x] or the View item turns it off.
 
 **Canvas recording** (time-lapse, Edit → Record Canvas): `Click` the REC badge in the status bar = pause / resume · `R-Click` it = the viewer. **View → Canvas Recording...**: `Space` play / pause · `←` / `→` step a frame · `Home` / `End` first / last frame · drag the bar to scrub · the FPS field: `Click` it and type a rate (1–240; `Enter` or a click elsewhere takes it, `Esc` keeps the old one), `Wheel` ±1, `Shift+Wheel` ±10, `M-Click` = 10 · EXPORT APNG / GIF / PNGS at 1–8x · OPEN AFTER EXPORT opens the file in your system's app for it (a PNG sequence: the first file; kept in DRAW.cfg) · LOOP [n] TIMES | FOREVER: tick LOOP and an exported APNG / GIF loops forever or plays n times (unticked: once); the count field types like FPS (1–999, `M-Click` = 3) and PLAY loops the same way, holding the last frame 2 s; kept in DRAW.cfg · START HERE drops the frames before the one shown (asks) · `Esc` closes. Edit → RESTART CANVAS RECORDING HERE... starts the recording over from the picture now (asks). Batch: `DRAW pic.draw --export-recording out.apng|out.gif|out.png [--recording-fps N] [--recording-scale 1|2|4|8] [--option CANVAS_RECORDING_LOOP=TRUE]`.
 
@@ -294,6 +294,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | Line / Rect / Ellipse | `Shift` | Constrain to H/V |
 | Brush / Spray | `Shift` | Constrain to H/V axis |
 | Line / Polygon | `Ctrl+Shift` | Angle-snap + bypass grid snap |
+| Gradient drag (TEXTMODE GRADIENT, Fill STYLE GRADIENT / BANDS) | `Shift` / `Ctrl+Shift` | Constrain to H/V / angle-snap |
 | Rectangle | `Shift` | Perfect square |
 | Rectangle | `Ctrl` | Draw from center |
 | Ellipse | `Shift` | Perfect circle |
@@ -309,7 +310,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 *(Rect up to 32/axis; Ellipse up to 16 spokes/rings; Line up to 16 spokes. Counts reset each drag. Hold an arrow to repeat it - every shape's arrow modifiers, Smart Shapes too.)*
 
 ### Angle snapping
-`Ctrl+Shift` (hold while dragging/clicking) snaps to angle increments **and** bypasses grid snap. Increment set by `ANGLE_SNAP_DEGREES` in `DRAW.cfg` (default 45° → 8 directions; also 30/15/90°). Applies to Line, Polygon, Polygon-Filled, and Brush/Dot `Shift`+R-Click connecting lines.
+`Ctrl+Shift` (hold while dragging/clicking) snaps to angle increments **and** bypasses grid snap. Increment set by `ANGLE_SNAP_DEGREES` in `DRAW.cfg` (default 45° → 8 directions; also 30/15/90°). Applies to Line, gradient drags, Polygon, Polygon-Filled, and Brush/Dot `Shift`+R-Click connecting lines.
 
 ### Line end caps (while dragging Line)
 `s` cycle start cap · `e` cycle end cap (none → arrow → diamond → circle → square → …).
@@ -444,6 +445,8 @@ A swatch *is* its pixels: changing a swatch recolors every pixel of that color.
 
 *TEXTMODE Fill: on a TEXTMODE layer the Fill tool fills cells. Tool Options STOP AT CHARACTER / COLOR / BOTH (`FILL_TEXTMODE_STOP`) and FILL WITH CHARACTER / COLOR / COLOR: FG / COLOR: BG / BOTH (`FILL_TEXTMODE_PUT`); COLOR floods the pixels you see and recolours the cells it reaches, keeping their characters; COLOR: FG / COLOR: BG put the FG / BG swatch into the FG / BG of every cell reached; the layer's alpha lock on = always COLOR.*
 
+*Fill STYLE: on a TEXTMODE layer SOLID / GRADIENT / PATTERN (`FILL_TEXTMODE_STYLE`), on a picture layer SOLID / BANDS (`FILL_BANDS`, `FILL_BANDS_N`). GRADIENT and BANDS: `L-Drag` from the start to the end · `L-Click` lays it across the area · the right button starts from the BG · BANDS: `Esc` during the drag cancels.*
+
 *TEXTMODE PAINT WITH / SELECT BY: the other drawing tools get PAINT WITH CHARACTER / COLOR / COLOR: FG / COLOR: BG / BOTH (`PAINT_TEXTMODE_PUT`; alpha lock on = COLOR unless COLOR: FG / BG), the Magic Wand SELECT BY CHARACTER / COLOR / BOTH (`WAND_TEXTMODE_BY`), whole cells.*
 
 ### Symmetry
@@ -525,9 +528,10 @@ Turn on `[TEXTMODE]` on the Text bar, then click the canvas to make a cell-grid 
 | `Alt+W` · `Alt+D` | Text UI kit: a drop shadow round the block (dark grey on black, the characters under it kept: 2 columns right, a row below) · dim the block itself. The panel's BLOCK section also has FRAME: SINGLE / DOUBLE / ... round the block; the `UI KIT` block set has windows, buttons, check boxes, fields and scroll bars |
 | Mouse (stamp) | The stamp follows the pointer · `L-Click` stamps it there · `L-Drag` stamps at every cell it passes (one undo step per press) · `Enter` / `Esc` done |
 | `Alt+F` | Fill the block with the character and FG / BG |
+| `Alt+G` | GRADIENT on / off: then `L-Drag` lays a gradient in characters over the marked block, else the grid · `L-Click` lays it across · `Esc` cancels the drag, else turns it off |
 | `Alt+E` | Erase the block (null cells - black; PETSCII in FREE mode: spaces in your FG / BG) |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo within the editing session (afterwards the whole session is one undo step) |
-| **A block marked or floating** | The block keys work **without Alt**: `B` block · `E` erase · `F` fill · `R` rotate · `S` stamp · `W` shadow · `D` dim · `X` / `Y` flip · `U` pick (a float: `T` / `O` / `U` blend) · `Backspace` erases a marked block. No other key types a character (the status bar says which keys work); `Enter` / `Esc` / a click end the block, then typing works again |
+| **A block marked or floating** | The block keys work **without Alt**: `B` block · `E` erase · `F` fill · `R` rotate · `S` stamp · `W` shadow · `D` dim · `G` gradient · `X` / `Y` flip · `U` pick (a float: `T` / `O` / `U` blend) · `Backspace` erases a marked block. No other key types a character (the status bar says which keys work); `Enter` / `Esc` / a click end the block, then typing works again |
 
 `Ctrl+S` / `Ctrl+Shift+S` work while typing: File > Save / Save As (a text-art document saves back as text art). Bar: `[IMPORT]` .ans .asc .nfo .diz .bin .xb .tnd .seq · `[EXPORT]` .ans .asc .bin (with SAUCE), PETSCII .seq, a QB64 .bas that redraws the screen · `[EDITOR...]` opens the layer in an external editor (Moebius, PabloDraw ...: exported to the last `[EXPORT]` file, else a cache file; none set up yet: pick the program; several: pick from the list; right-click: the editors + ADD EDITOR..., right-click an editor: EDIT EDITOR... / DELETE; DRAW.cfg `TEXTMODE_EDITORS`) · `[EDIT SAUCE]` title / author / group / date / font / comments + iCE, 8 / 9 px, aspect · `CANVAS` 80X25 / 80X50 / 40X25 (each brings its font: _FONT 16 / _FONT 8, PETSCII its own) · `[CANVAS...]` any COLUMNS X ROWS (e.g. 160X100 for an XBIN, up to 400 x 2000), resized from the top left - cells past a new edge go, new ones are blank, the font is kept · `FONT` _FONT 16 / _FONT 8 / PETSCII, or any bitmap font from the font list · `[ICE COLOR]` · `[9PX]` · PETSCII `BG:` FREE (any BG per cell - illegal on a C=64) / ONE (one screen colour, $D021: picking a BG sets it) / ECM (4 screen colours $D021-$D024, 64 characters); the cells keep their own BG, so back to FREE loses nothing · `[SCREEN...]` (ONE / ECM) sets the screen colours.
 
@@ -1326,7 +1330,7 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 > handler still owns the key (shown for reference).
 
 <!-- BINDINGS:START -->
-<!-- GENERATED by `DRAW --dump-shortcuts` from the input registry (396 bindings).
+<!-- GENERATED by `DRAW --dump-shortcuts` from the input registry (403 bindings).
      Do not hand-edit between the BINDINGS markers in SHORTCUTS.md; edit the registry (INPUTS_register_all) instead. -->
 
 ### Global / Application
@@ -1713,6 +1717,12 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `L-Click` | Layer Properties: click (the code layer's form: | legacy |
 | `Wheel Up` | Layer Properties: wheel up (scroll the form / tu | legacy |
 | `Wheel Down` | Layer Properties: wheel down (scroll the form / | legacy |
+| `L-Click` | DRAW STRING panel: click (place the caret; twice | legacy |
+| `Wheel Up` | DRAW STRING panel: wheel up (scroll the string) | legacy |
+| `Wheel Down` | DRAW STRING panel: wheel down (scroll the string | legacy |
+| `L-Click` | QB64 SOURCE CODE panel: click (COPY / CLEAR / SH | legacy |
+| `Wheel Up` | QB64 SOURCE CODE panel: wheel up (scroll the sou | legacy |
+| `Wheel Down` | QB64 SOURCE CODE panel: wheel down (scroll the s | legacy |
 
 ### TEXTMODE (while editing a TEXTMODE layer)
 
@@ -1799,6 +1809,7 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `Alt+C` | TEXTMODE: Stamp colours: multi-color / single co | queried |
 | `Alt+W` | TEXTMODE: Drop shadow of the block | queried |
 | `Alt+D` | TEXTMODE: Dim the block (its colours, not its ch | queried |
+| `Alt+G` | TEXTMODE: Gradient: drag on the grid | queried |
 
 
 <!-- BINDINGS:END -->
