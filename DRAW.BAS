@@ -815,6 +815,12 @@ DO
     IF AB_bin_needs_redraw% THEN FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE ' a hovered AnimBrush bin plays (TOOLS/ANIM-BRUSH)
     IF BROWSER_pv_needs_redraw% THEN FRAME_IDLE% = FALSE ' the Browser's preview plays an animation (GUI/BROWSER)
     IF MVB_needs_redraw% THEN FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE ' Move Brush PLAY / an AnimPaint stroke counting (TOOLS/ANIM-MVBRUSH)
+    IF DOCK_grip_busy% THEN ' a dock handle's grip waiting out its dwell (GUI/DOCK, CFG.PANEL_HANDLE_DWELL_MS)
+        FRAME_IDLE% = FALSE
+        ' (its last frame draws the grip: a whole present - a pointer-only frame shows
+        '  just the pointer's rect, so only the bit of grip under it appeared)
+        IF DOCK_UI.gripShown THEN GUI_NEEDS_REDRAW% = TRUE
+    END IF
     IF CRASH.NOTIFY_UNTIL# > 0 THEN FRAME_IDLE% = FALSE   ' Crash banner up — keep painting so it shows and can self-dismiss
     IF modifiersChanged% THEN FRAME_IDLE% = FALSE: SCENE_CHANGED% = TRUE   ' Modifier overlays affect cached scene and must repaint on press/release
     IF SCRN.panning% THEN FRAME_IDLE% = FALSE                             ' Panning active — only dirty scene when mouse moves
@@ -978,7 +984,7 @@ DO
             resizePending% _ORELSE (TOOLTIP.HOVER_BTN_IDX% >= 0 _ANDALSO (TOOLTIP.ACTIVE% = 0 _ORELSE TOOLTIP.NEEDS_REDRAW% <> 0)) _ORELSE _
             (HCARD.WANT% <> HCARD_NONE _ANDALSO HCARD.SHOWN% = HCARD_NONE) _ORELSE _
             (PREVIEW.floatTooltipHoverStart# > 0 _ANDALSO PREVIEW.floatTooltipActive% = 0) _ORELSE _
-            DROP_QA_WAITING <> 0 _ORELSE LEN(DROP_PENDING_FILE) > 0 _ORELSE DSP.playing <> 0 _ORELSE _
+            DROP_QA_WAITING <> 0 _ORELSE LEN(DROP_PENDING_FILE) > 0 _ORELSE DSP.playing <> 0 _ORELSE DOCK_grip_busy% _ORELSE _
             (CFG.CANVAS_RECORDING% <> 0 _ANDALSO CREC.pending <> 0 _ANDALSO CREC.paused = 0) ' a canvas-recording frame waits CREC_SETTLE (TOOLS/CANVAS-REC CREC_tick)
     END IF
     

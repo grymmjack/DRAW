@@ -106,5 +106,6 @@ TYPE DSP_OBJ
 END TYPE
 DIM SHARED DSP AS DSP_OBJ
 DIM SHARED DSP_ED AS SED_OBJ
+DIM SHARED DSP_TE(1 TO 2, 1 TO 4) AS LONG ' Theme Edit: the strokes' (1) / first label's (2) box x y w h on the canvas (w 0 = none) - DSP_theme_seen
 DIM SHARED DSP_RX(1 TO DSP_REC_MAX) AS LONG, DSP_RY(1 TO DSP_REC_MAX) AS LONG, DSP_RN AS LONG ' the stroke being recorded (canvas px)
 DIM SHARED DSP_BX(1 TO DSP_NB) AS INTEGER, DSP_BW(1 TO DSP_NB) AS INTEGER ' the transport buttons (x, w; on row ty)

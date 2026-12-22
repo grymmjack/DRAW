@@ -245,6 +245,7 @@ TYPE DRAW_CONFIG
     UI_SCALE                        AS INTEGER        ' MASTER scale (0 = auto, 1-8). Drives DISPLAY_SCALE + TOOLBAR_SCALE; dialog/browser scales derive from it.
     HIDPI_AWARE                     AS INTEGER        ' OBSOLETE (QB64-PE #786 handles DPI): read from old configs, ignored
     LAYOUT_LOCKED                   AS INTEGER        ' TRUE = panels / floating windows cannot be dragged or resized (View > Lock Layout, Ctrl+Shift+L)
+    PANEL_HANDLE_DWELL_MS            AS INTEGER        ' ms the pointer rests on a dock handle before its grip / outline shows (0 = at once; GUI/DOCK DOCK_grip_busy%)
     SNAP_PANEL_EDGES                AS INTEGER        ' TRUE = a dragged floating window snaps to other windows' edges and is kept from overlapping them (View > Snap Panel Edges)
     LINUX_HIDPI_SCALE               AS INTEGER        ' [Linux] TRUE = auto-detect the desktop's display-scale (KDE Xft.dpi / Qt/GDK scale) and apply it so a fractional-scaled (e.g. Kubuntu 150%) display sizes DRAW's UI correctly. Default FALSE (opt-in; no effect at 100% or on Windows/macOS).
     DISPLAY_SCALE                   AS INTEGER        ' 0 = auto-detect, 1-8 = explicit scale (canvas magnification)

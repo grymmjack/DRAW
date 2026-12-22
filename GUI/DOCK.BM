@@ -2626,6 +2626,25 @@ SUB DOCK_render_titles ()
 END SUB
 
 
+'
+' The main loop's idle check: TRUE while a handle's grip waits out its dwell
+' (CFG.PANEL_HANDLE_DWELL_MS - the pointer resting on it, no input), or has come
+' just come due (one frame more, to draw it). Then idle again.
+' (Rick 2026-12-22: the grips flickered as the pointer passed on its way to
+' the menus.)
+FUNCTION DOCK_grip_busy% ()
+    DIM t AS DOUBLE
+    IF DOCK_UI.hoverSlot = 0 THEN EXIT FUNCTION
+    IF DOCK_UI.gripShown = 0 THEN
+        t = TIMER(.001)
+        IF t - DOCK_UI.hoverT >= CFG.PANEL_HANDLE_DWELL_MS% / 1000# _ORELSE t < DOCK_UI.hoverT THEN DOCK_UI.gripShown = TRUE ' (past midnight: show)
+        DOCK_grip_busy% = TRUE
+        EXIT FUNCTION
+    END IF
+    IF DOCK_UI.gripDrawn = 0 THEN DOCK_UI.gripDrawn = TRUE: DOCK_grip_busy% = TRUE
+END FUNCTION
+
+
 ''
 ' Overlay pass (after SkipToPointer): the hover grip and the handle menu.
 SUB DOCK_overlay_render ()
@@ -2634,6 +2653,7 @@ SUB DOCK_overlay_render ()
     oldDest& = _DEST
     _DEST SCRN.CANVAS&
     s = DOCK_UI.hoverSlot
+    IF DOCK_UI.gripShown = 0 THEN s = 0 ' (still in its dwell: nothing yet)
     ' (Lock Layout: no handle highlight - nothing can be dragged)
     IF s _ANDALSO DOCK_UI.menuOpen = 0 _ANDALSO DOCK_DRAG.which = 0 _ANDALSO DOCK_UI.mvActive = 0 _ANDALSO CFG.LAYOUT_LOCKED% = 0 THEN
         IF DOCK_handle_rect%(s, hx, hy, hw, hh) THEN
@@ -2918,7 +2938,10 @@ FUNCTION DOCK_handle_chrome% (mx AS INTEGER, my AS INTEGER)
     ' hover (no buttons held): which handle is under the pointer
     IF MOUSE.B1% = 0 _ANDALSO MOUSE.B2% = 0 THEN
         s = DOCK_handle_at%(mx, my)
-        IF s <> DOCK_UI.hoverSlot THEN DOCK_UI.hoverSlot = s: FRAME_IDLE% = FALSE
+        IF s <> DOCK_UI.hoverSlot THEN
+            DOCK_UI.hoverSlot = s: DOCK_UI.hoverT = TIMER(.001): FRAME_IDLE% = FALSE
+            DOCK_UI.gripShown = (CFG.PANEL_HANDLE_DWELL_MS% <= 0): DOCK_UI.gripDrawn = FALSE
+        END IF
         s = DOCK_close_at%(mx, my)
         IF s <> DOCK_UI.closeHover THEN DOCK_UI.closeHover = s: FRAME_IDLE% = FALSE
     END IF
@@ -3398,6 +3421,7 @@ SUB DOCK_reblit_to_screen0 ()
     ' window after that, over it (Rick, 2026-11-14: "when i scale the edit bar to
     ' something not auto - it does not show the little handle at the top")
     gs = DOCK_UI.hoverSlot
+    IF DOCK_UI.gripShown = 0 THEN gs = 0 ' (still in its dwell)
     IF gs _ANDALSO DOCK_UI.menuOpen = 0 _ANDALSO DOCK_DRAG.which = 0 _ANDALSO DOCK_UI.mvActive = 0 _ANDALSO CFG.LAYOUT_LOCKED% = 0 THEN
         gid = DOCK_slot_panel%(gs)
         IF gid < 1 _ORELSE gid > PSURF_N THEN

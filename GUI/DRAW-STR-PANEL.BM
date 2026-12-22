@@ -284,6 +284,7 @@ SUB DSP_render ()
     DSP_relex
     lit = DSP_lit_tok%
     SED_render DSP_ED, _IIF(DSP_ED.hoverAt > 0, lit, 0)
+    IF THEMEED.started THEN THEMEED_seen _DEST, "", "DSP:ED", "CODE EDITOR", DSP_ED.x, DSP_ED.y, DSP_ED.w, DSP_ED.h, "@SED_render|@SED_colour" ' Theme Edit (CFG/THEME-EDIT)
     oldFont = _FONT
     IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
     _PRINTMODE _KEEPBACKGROUND
@@ -296,9 +297,11 @@ SUB DSP_render ()
     _UPRINTSTRING (DSP_ED.x + DSP_ED.w - bw - 2, DSP.sy), f
     COLOR _IIF(isErr, THEME.STRED_error~&, THEME.PANEL_label_fg~&), _RGBA32(0, 0, 0, 0)
     _UPRINTSTRING (DSP_ED.x + 2, DSP.sy), DSP_fit$(UCASE$(t), DSP_ED.w - bw - 12)
+    IF THEMEED.started THEN THEMEED_seen _DEST, "", "DSP:HELP", "HELP LINE", DSP_ED.x, DSP.sy, DSP_ED.w, _UFONTHEIGHT, "K:PANEL_LABEL_FG|K:PANEL_HINT_FG|K:STRED_ERROR" ' Theme Edit
     ' the reference card, the token's row lit
     IF DSP.cw > 0 THEN
         LINE (DSP.cx, DSP.cy)-(DSP.cx + DSP.cw - 1, DSP.cy + DSP.ch - 1), THEME.PANEL_list_bg~&, BF
+        IF THEMEED.started THEN THEMEED_seen _DEST, "", "DSP:REF", "REFERENCE CARD", DSP.cx, DSP.cy, DSP.cw, DSP.ch, "K:PANEL_LIST_BG|K:PANEL_LIST_SEL_BG|K:PANEL_LIST_SEL_FG|K:PANEL_LIST_FG|@SED_colour" ' Theme Edit
         r = 0
         IF lit THEN r = DSTR_ref_row%(SLX_TK(lit))
         synW = 0
@@ -632,22 +635,27 @@ END SUB
 ' The outlined range's strokes on the screen canvas (_DEST), the canvas at (dx, dy) -
 ' SCREEN_render, beside the turtle. Lines thick, B moves dotted, fills a cross.
 SUB DSP_outline_render (dx AS LONG, dy AS LONG)
+    DIM bx0 AS LONG, by0 AS LONG, bx1 AS LONG, by1 AS LONG
     DIM k AS LONG, a AS LONG, b AS LONG, z AS SINGLE, x0 AS SINGLE, y0 AS SINGLE, x1 AS SINGLE, y1 AS SINGLE, c AS _UNSIGNED LONG, head AS STRING, uc AS INTEGER, ex AS SINGLE, ey AS SINGLE
+    DSP_TE(1, 3) = 0
     IF DSP.visible = 0 _ORELSE DSP.olA = 0 THEN EXIT SUB
     IF DSP.layerId <> LAYERS(CURRENT_LAYER%).historyId _ORELSE LAYERS(CURRENT_LAYER%).visible% = 0 THEN EXIT SUB
     IF DSP_step_load% = 0 THEN EXIT SUB
     z = SCRN.zoom!: c = THEME.STRED_stroke~&
     ex = dx + DSTRX_STEP_OX * z: ey = dy + DSTRX_STEP_OY * z ' (a layer drawn frame by frame: the current frame's cell)
+    bx0 = 32767: by0 = 32767: bx1 = -32768: by1 = -32768 ' (what it covers, for Theme Edit)
     FOR k = 1 TO DSTR_STEPS
         DSP_step_src k, a, b
         IF a <= DSP.olB _ANDALSO b >= DSP.olA THEN
             x0 = ex + (DSTR_STEP_X0(k) + 0.5) * z: y0 = ey + (DSTR_STEP_Y0(k) + 0.5) * z
             x1 = ex + (DSTR_STEP_X1(k) + 0.5) * z: y1 = ey + (DSTR_STEP_Y1(k) + 0.5) * z
+            bx0 = _MIN(bx0, _MIN(x0, x1) - 4): by0 = _MIN(by0, _MIN(y0, y1) - 4)
+            bx1 = _MAX(bx1, _MAX(x0, x1) + 4): by1 = _MAX(by1, _MAX(y0, y1) + 4)
             SELECT CASE DSTR_STEP_K(k)
                 CASE DSTR_SK_LINE
                     LINE (x0, y0)-(x1, y1), c: LINE (x0 + 1, y0)-(x1 + 1, y1), c: LINE (x0, y0 + 1)-(x1, y1 + 1), c
                     IF DSP_end_cmd%(k, head, uc) THEN
-                        LINE (x1 - 3, y1 - 3)-(x1 + 3, y1 + 3), _RGB32(255, 255, 255), BF: LINE (x1 - 3, y1 - 3)-(x1 + 3, y1 + 3), c, B ' (a handle: drag it)
+                        LINE (x1 - 3, y1 - 3)-(x1 + 3, y1 + 3), THEME.STRED_handle~&, BF: LINE (x1 - 3, y1 - 3)-(x1 + 3, y1 + 3), c, B ' (a handle: drag it)
                     ELSE
                         CIRCLE (x1, y1), 3, c
                     END IF
@@ -656,6 +664,17 @@ SUB DSP_outline_render (dx AS LONG, dy AS LONG)
             END SELECT
         END IF
     NEXT k
+    IF bx1 > bx0 THEN DSP_TE(1, 1) = bx0: DSP_TE(1, 2) = by0: DSP_TE(1, 3) = bx1 - bx0 + 1: DSP_TE(1, 4) = by1 - by0 + 1 ' (Theme Edit: DSP_theme_seen)
+END SUB
+
+''
+' SCREEN_render after SkipToPointer, Theme Edit on: the strokes and labels drawn
+' on the canvas as parts to inspect. (Canvas parts go every render and these
+' are drawn into the cached scene - so they are given again each frame.)
+SUB DSP_theme_seen ()
+    IF DSP.visible = 0 THEN EXIT SUB
+    IF DSP.olA > 0 _ANDALSO DSP_TE(1, 3) > 0 THEN THEMEED_seen SCRN.CANVAS&, "", "DSP:OUTLINE", "DRAW STRING STROKES", DSP_TE(1, 1), DSP_TE(1, 2), DSP_TE(1, 3), DSP_TE(1, 4), "@DSP_outline_render"
+    IF DSP.labels _ANDALSO DSP_TE(2, 3) > 0 THEN THEMEED_seen SCRN.CANVAS&, "", "DSP:LABEL", "DRAW STRING LABELS", DSP_TE(2, 1), DSP_TE(2, 2), DSP_TE(2, 3), DSP_TE(2, 4), "@DSP_labels_render"
 END SUB
 
 ' =============================================================================
@@ -1176,7 +1195,7 @@ SUB DSP_labels_render (dx AS LONG, dy AS LONG)
     DIM k AS LONG, z AS SINGLE, x0 AS SINGLE, y0 AS SINGLE, x1 AS SINGLE, y1 AS SINGLE, mx AS SINGLE, my AS SINGLE, nx AS SINGLE, ny AS SINGLE, l AS SINGLE
     DIM t AS STRING, w AS INTEGER, h AS INTEGER, side AS INTEGER, lx AS INTEGER, ly AS INTEGER, j AS INTEGER, hit AS INTEGER, n AS INTEGER, oldFont AS LONG, ex AS SINGLE, ey AS SINGLE
     DIM rx(1 TO DSP_LBL_MAX) AS INTEGER, ry(1 TO DSP_LBL_MAX) AS INTEGER, rw(1 TO DSP_LBL_MAX) AS INTEGER, rh(1 TO DSP_LBL_MAX) AS INTEGER
-    DSP.lblN = 0: DSP.lblFirst = ""
+    DSP.lblN = 0: DSP.lblFirst = "": DSP_TE(2, 3) = 0
     IF DSP.visible = 0 _ORELSE DSP.labels = 0 THEN EXIT SUB
     IF DSP.layerId <> LAYERS(CURRENT_LAYER%).historyId _ORELSE LAYERS(CURRENT_LAYER%).visible% = 0 THEN EXIT SUB
     IF DSP_step_load% = 0 THEN EXIT SUB
@@ -1206,9 +1225,10 @@ SUB DSP_labels_render (dx AS LONG, dy AS LONG)
             NEXT side
             IF hit = 0 THEN
                 n = n + 1: rx(n) = lx: ry(n) = ly: rw(n) = w: rh(n) = h
-                LINE (lx, ly)-STEP(w - 1, h - 1), _RGBA32(0, 0, 0, 200), BF
+                LINE (lx, ly)-STEP(w - 1, h - 1), THEME.STRED_label_bg~&, BF
                 LINE (lx, ly)-STEP(w - 1, h - 1), THEME.STRED_stroke~&, B
-                COLOR _RGB32(255, 255, 255), _RGBA32(0, 0, 0, 0)
+                COLOR THEME.STRED_label_fg~&, _RGBA32(0, 0, 0, 0)
+                IF n = 1 THEN DSP_TE(2, 1) = lx: DSP_TE(2, 2) = ly: DSP_TE(2, 3) = w: DSP_TE(2, 4) = h ' (Theme Edit: DSP_theme_seen)
                 _UPRINTSTRING (lx + 3, ly + 1), t
                 IF n = 1 THEN DSP.lblFirst = t + DOCK_n$(lx) + DOCK_n$(ly) + DOCK_n$(w) + DOCK_n$(h)
             END IF

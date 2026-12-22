@@ -170,6 +170,9 @@ CONST DOCK_ACT_SCALE_HALF = 30 ' 31-37 = 1.5x-7.5x (the panels FPANEL_half_ok% l
 
 TYPE DOCK_UI_OBJ
     hoverSlot AS INTEGER ' slot whose handle the pointer is over (0 = none)
+    hoverT    AS DOUBLE  ' TIMER when hoverSlot last changed (the dwell: CFG.PANEL_HANDLE_DWELL_MS)
+    gripShown AS INTEGER ' the dwell is over: DOCK_overlay_render draws hoverSlot's grip
+    gripDrawn AS INTEGER ' DOCK_grip_busy% has asked for the frame that draws it
     closeHover AS INTEGER ' panel whose [x] close box the pointer is over (0 = none; DOCK_close_at%)
     menuOpen  AS INTEGER
     menuPanel AS INTEGER ' panel the menu acts on

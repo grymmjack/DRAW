@@ -240,7 +240,7 @@ PLAY (MML) editor can reuse them:
 - `GUI/STR-EDIT` (`SED_`, `SED_OBJ` passed in): word-wrapped code editor in `_FONT 8` -
   `SED_key%` (caret / selection / clipboard / word moves; Ctrl+Z / Y and Tab NOT taken),
   `SED_press` / `SED_drag` / `SED_wheel`, `SED_render(ed, litTok)` (colours `SED_colour~&` from
-  the `STRED_*` theme keys, zigzag error underline, caret blink). It reads `SLX_` only when
+  the `STRED_*` theme keys - `STRED_HOVER` / `STRED_SELECT` behind the text -, zigzag error underline, caret blink). It reads `SLX_` only when
   `SLX_SRC = ed.txt`.
 - The language: `DSTR_lex` / `DSTR_lex_draw` (TOOLS/DRAW-STR, the checker's reading), the
   help `DSTR_explain$`, the card `DSTR_ref$` / `DSTR_ref_row%` (`DSTR_REF_ROWS` 12).
@@ -313,6 +313,13 @@ LINK TO A FILE. Pure code in `TOOLS/DRAW-STR` (`DSTR_pen_*`, `DSTR_rec_*`, `DSTR
   FALSE`, `TM_render`), copies, lays the picture, `TM_hb_commit%`, `TM_stroke_unkey`.
 - Dumps: `DSLK slot string` (a linked layer), `DSRV slot n1 n2 ...` (lit px per cell),
   `DSPN on n first...` (labels). `DSPX`'s stepping field is 1 / 0 (not -1).
+- **Theme Edit** (2026-12-22): the panel registers CODE EDITOR / REFERENCE CARD / HELP LINE
+  in `DSP_render`; the strokes and labels are drawn into the *cached scene*, and
+  `SCRN.CANVAS&` parts are dropped every render, so their renders only store a box
+  (`DSP_TE`) and `DSP_theme_seen` (right after `SkipToPointer:`) gives them each frame.
+  Colours: `STRED_STROKE / HANDLE / LABEL_BG / LABEL_FG` on the canvas. Test `draw-string-theme.sh`
+  (a copied theme opened with `--theme-edit --theme-name`; the inspector shown only at
+  the end - shown, it takes the typing).
 
 ## Entry points
 
