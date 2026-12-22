@@ -14,6 +14,18 @@
 '                when there is one; the byte count (DRAW golf)
 '   keys         while the editor has the keyboard DRAW's hotkeys wait (DSP_key% from
 '                the main loop, DSP_typing%); Ctrl+Z / Y end the burst and undo / redo
+'   strokes      (phase 3) a click on a stroke on the canvas (a paint tool - it cannot paint
+'                this layer) selects its command in the editor (DSP_canvas_press); the
+'                command under the pointer, else the selection, else the caret's, has
+'                its strokes outlined on the canvas (DSP_outline_render, theme STRED_STROKE)
+'   record       (phase 4) RECORD (the REC button) on: a stroke on the canvas with a painting
+'                tool is added to the string - a B move to it, then its corners as U D L R
+'                E F G H (a run merged) or M+x,y (TOOLS/DRAW-STR DSTR_rec_encode$); Shift
+'                snaps each part to the 8 directions; live, one undo step per stroke
+'   end points   (phase 4) a press on a stroke's end point (a literal U D L R E F G H or M at
+'                the string's level) drags it: the command's number is written again as
+'                it goes (a length along its direction / M's x,y / M+'s offsets turned back
+'                through TA and S), the layer draws live, one undo step at the release
 '   step         (phase 3) the transport row over the help line watches the string draw:
 '                |< < > IN OUT >| PLAY STOP, the speed (- / +, steps a second, cfg
 '                DRAW_STRING_STEP_SPEED), the playhead (click / drag). The first h steps
@@ -35,9 +47,13 @@ CONST DSP_CARD_W = 200     ' the reference card's width
 CONST DSP_CARD_MIN = 400   ' the panel's width from which the card shows
 CONST DSP_RH = 10          ' a card row's height
 CONST DSP_PAUSE = 1.5      ' seconds without typing that end a burst (one undo step)
-CONST DSP_NB = 10          ' the transport row's buttons: 1 |<  2 <  3 >  4 IN  5 OUT  6 >|  7 PLAY  8 STOP  9 -  10 +
+CONST DSP_ACT_REC = 2953   ' the panel's RECORD toggle (checked free 2026-12-22)
+CONST DSP_ACT_LABELS = 2959 ' the panel's LABELS toggle: each command's text on the canvas by its stroke
+CONST DSP_LBL_MAX = 512     ' labels drawn at most (the rest would only cover each other)
+CONST DSP_NB = 12          ' the transport row's buttons: 1 |<  2 <  3 >  4 IN  5 OUT  6 >|  7 PLAY  8 STOP  9 -  10 +  11 REC  12 LABELS
 CONST DSP_B_START = 1, DSP_B_BACK = 2, DSP_B_NEXT = 3, DSP_B_IN = 4, DSP_B_OUT = 5
-CONST DSP_B_END = 6, DSP_B_PLAY = 7, DSP_B_STOP = 8, DSP_B_SLOWER = 9, DSP_B_FASTER = 10
+CONST DSP_B_END = 6, DSP_B_PLAY = 7, DSP_B_STOP = 8, DSP_B_SLOWER = 9, DSP_B_FASTER = 10, DSP_B_REC = 11, DSP_B_LABELS = 12
+CONST DSP_REC_MAX = 4000   ' points one recorded stroke keeps
 
 TYPE DSP_OBJ
     x        AS INTEGER ' the rect it was given (its units)
@@ -71,7 +87,24 @@ TYPE DSP_OBJ
     scrub    AS INTEGER ' a press on the track is dragging the playhead
     stepHelp AS STRING  ' the help line while stepping (DSP_step_mark)
     vals     AS STRING  ' the layer's values when last checked: a variable changed elsewhere checks again
+    pick     AS LONG    ' the step a click on the canvas picked last (0 = none; QA)
+    olA      AS LONG    ' the source range whose strokes are outlined on the canvas (0 = none)
+    olB      AS LONG
+    drag     AS LONG    ' the step whose end point is being dragged (0 = none)
+    dragBefore AS STRING ' the layer's state when the drag began (one undo step at its end)
+    dragOX   AS SINGLE  ' the end point minus the pointer at the press (no jump)
+    dragOY   AS SINGLE
+    dragN    AS LONG    ' changes the drag made (0 at its end: no undo step)
+    rec      AS INTEGER ' RECORD on: a stroke on the canvas (a painting tool) is added to the string
+    recOn    AS INTEGER ' a stroke is being recorded (the button held)
+    recBase  AS STRING  ' the string before the stroke (+ a space)
+    recLead  AS STRING  ' what goes before the stroke: TA0 S4 when needed, the B move to it
+    recBefore AS STRING ' the layer's state before the stroke (its undo step)
+    labels   AS INTEGER ' LABELS on: each drawing command's text on the canvas, by its stroke (for screenshots, tutorials)
+    lblN     AS INTEGER ' labels drawn last time (the QA dump)
+    lblFirst AS STRING  ' ... the first one's text, its screen rect (the QA dump)
 END TYPE
 DIM SHARED DSP AS DSP_OBJ
 DIM SHARED DSP_ED AS SED_OBJ
+DIM SHARED DSP_RX(1 TO DSP_REC_MAX) AS LONG, DSP_RY(1 TO DSP_REC_MAX) AS LONG, DSP_RN AS LONG ' the stroke being recorded (canvas px)
 DIM SHARED DSP_BX(1 TO DSP_NB) AS INTEGER, DSP_BW(1 TO DSP_NB) AS INTEGER ' the transport buttons (x, w; on row ty)

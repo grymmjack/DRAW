@@ -481,6 +481,7 @@ TYPE DRAW_THEME
     STRED_bad                                 AS _UNSIGNED LONG ' String editor (DRAW STRING panel): Not a command
     STRED_error                               AS _UNSIGNED LONG ' String editor (DRAW STRING panel): The error's underline and message
     STRED_step                                AS _UNSIGNED LONG ' String editor (DRAW STRING panel): The step the step-through drew last
+    STRED_stroke                              AS _UNSIGNED LONG ' String editor (DRAW STRING panel): A command's strokes outlined on the canvas
     PANEL_list_fg                         AS _UNSIGNED LONG ' Row text (a theme without it: CP_TEXT)
     PANEL_list_hover_bg                   AS _UNSIGNED LONG ' Row under the pointer (a theme without it: CP_BUTTON_SEC_HOVER)
     PANEL_list_sel_bg                     AS _UNSIGNED LONG ' Selected row (a theme without it: CP_BUTTON_BG)

@@ -27,14 +27,14 @@ FUNCTION DSTRX_new_vals$ (src AS STRING)
 END FUNCTION
 
 ''
-' A new DRAW STRING layer above the current one, with values vals (one undo step).
-' Returns its slot (0 = no room).
-FUNCTION DSTRX_add_layer% (vals AS STRING)
+' A new DRAW STRING layer above the current one, with values vals (one undo step), named
+' nm ("": DRAW STRING). Returns its slot (0 = no room).
+FUNCTION DSTRX_add_layer% (vals AS STRING, nm AS STRING)
     DIM li AS INTEGER, k AS INTEGER, before AS STRING
     HISTORY_begin_group
     li = LAYERS_new%
     IF li < 1 THEN HISTORY_end_group: STATUS_flash "DRAW STRING: NO ROOM FOR ANOTHER LAYER": EXIT FUNCTION
-    LAYERS(li).label = "DRAW STRING"
+    LAYERS(li).label = _IIF(LEN(nm), LEFT$(nm, 40), "DRAW STRING")
     before = CLAY_state$(li)
     k = CLAY_make%(li, "", "")
     IF k = 0 THEN
@@ -119,23 +119,46 @@ SUB DSTRX_move_hold ()
 END SUB
 
 ''
-' Values nv (what the form took of v) with v's V_<NAME> values the form has no input for
-' yet: a preset whose string brings new VARPTR$ variables keeps their values - the form
-' is made again with those inputs and takes them from the layer.
+' Values nv (what the form took of v - a preset's values, "" = none) with the variables made
+' one value each: every V_<NAME> the string in nv uses, v's value when v has it (a preset's
+' always wins - it is what was asked for), else the one the form had. Names its string no
+' longer uses go: the form keeps a lowercase copy of a value it had no input for (v_w beside
+' its V_W input) and a copy found first used to shadow the preset's, the input's, or both.
 FUNCTION DSTRX_keep_vars$ (v AS STRING, nv AS STRING)
-    DIM r AS STRING, p AS LONG, e AS LONG, l AS STRING, q AS LONG, found AS INTEGER, x AS STRING
-    r = nv
+    DIM r AS STRING, p AS LONG, e AS LONG, l AS STRING, q AS LONG, found AS INTEGER, x AS STRING, i AS INTEGER, fld AS STRING
     p = 1
-    DO WHILE p <= LEN(v)
-        e = INSTR(p, v, CHR$(10)): IF e = 0 THEN e = LEN(v) + 1
-        l = MID$(v, p, e - p): q = INSTR(l, "=")
-        IF q > 3 _ANDALSO UCASE$(LEFT$(l, 2)) = "V_" THEN
-            x = CLAY_val_of$(nv, LEFT$(l, q - 1), found)
-            IF found = 0 THEN r = CLAY_val_put$(r, UCASE$(LEFT$(l, q - 1)), MID$(l, q + 1))
-        END IF
+    DO WHILE p <= LEN(nv) ' everything but the variables, as it was
+        e = INSTR(p, nv, CHR$(10)): IF e = 0 THEN e = LEN(nv) + 1
+        l = MID$(nv, p, e - p): q = INSTR(l, "=")
+        IF q > 1 _ANDALSO UCASE$(LEFT$(l, 2)) <> "V_" THEN r = r + l + CHR$(10)
         p = e + 1
     LOOP
+    IF DSTR_parse%(DSTRX_src$(nv)) = 0 THEN DSTRX_keep_vars$ = nv: EXIT FUNCTION ' (a string that does not read: nothing to go by)
+    FOR i = 1 TO DSTR_VN
+        fld = DSTR_var_field$(DSTR_VNAME(i))
+        IF INSTR(CHR$(10) + r, CHR$(10) + fld + "=") = 0 THEN ' (one name read twice: once)
+            x = CLAY_val_of$(v, fld, found)
+            IF found = 0 THEN x = DSTRX_input_val$(nv, fld, found)
+            IF found THEN r = r + fld + "=" + x + CHR$(10)
+        END IF
+    NEXT i
     DSTRX_keep_vars$ = r
+END FUNCTION
+
+''
+' The value of input fld (V_<NAME>) in the form's values nv: its own line (the name as the
+' input spells it) before a copy in another case.
+FUNCTION DSTRX_input_val$ (nv AS STRING, fld AS STRING, found AS INTEGER)
+    DIM p AS LONG, e AS LONG, l AS STRING
+    found = 0
+    p = 1
+    DO WHILE p <= LEN(nv)
+        e = INSTR(p, nv, CHR$(10)): IF e = 0 THEN e = LEN(nv) + 1
+        l = MID$(nv, p, e - p)
+        IF LEFT$(l, LEN(fld) + 1) = fld + "=" THEN found = TRUE: DSTRX_input_val$ = MID$(l, LEN(fld) + 2): EXIT FUNCTION
+        p = e + 1
+    LOOP
+    DSTRX_input_val$ = CLAY_val_of$(nv, fld, found)
 END FUNCTION
 
 ''
@@ -312,30 +335,38 @@ END FUNCTION
 
 ''
 ' Draw DRAW STRING layer slot again from its values: the whole canvas, or (keyframed
-' values) each frame in its cell with that frame's. A mistake keeps the pixels it has
-' and marks the layer (its button, tooltip, the status bar).
+' values, or REVEAL on a document with frames) each frame in its cell with that frame's
+' values - REVEAL drawing only the first of its commands there (DSTRX_reveal_paint). A
+' mistake keeps the pixels it has and marks the layer (its button, tooltip, the status bar).
 SUB DSTRX_render (slot AS INTEGER)
-    DIM k AS INTEGER, img AS LONG, f AS INTEGER, n AS INTEGER, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, v AS STRING
+    DIM k AS INTEGER, img AS LONG, f AS INTEGER, n AS INTEGER, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, v AS STRING, stepping AS INTEGER, r AS INTEGER
     k = CLAY_of%(slot)
     IF k = 0 THEN EXIT SUB
     CLAY(k).queued = 0: CLAY(k).force = 0
     IF LEN(CLAY_VALS(k)) = 0 THEN CLAY_VALS(k) = DSTRX_new_vals$(DSTRX_STAR)
     n = 0
-    IF CLAY_animated%(k) THEN n = ANIM.count
+    IF DSTRX_frames%(k) THEN n = ANIM.count
+    stepping = (DSTRX_STEP_ID <> 0 _ANDALSO DSTRX_STEP_ID = CLAY(k).layerId)
     IF n > 1 THEN
         FOR f = 1 TO n
             IF ANIM_cell_rect%(f, cx, cy, cw, ch) THEN
-                v = CLAY_vals_at$(k, f)
+                IF CLAY_animated%(k) THEN v = CLAY_vals_at$(k, f) ELSE v = CLAY_VALS(k)
                 img = DSTRX_picture&(v, cw, ch)
                 IF img = 0 THEN DSTRX_failed slot, k, " (FRAME" + STR$(f) + ")": EXIT SUB
+                IF DSTRX_reveal%(v) THEN DSTRX_reveal_paint img, DSTRX_reveal_m&(v, f, n)
+                IF stepping _ANDALSO f = ANIM.current THEN ' (the step-through: the frame on show, its own values)
+                    DSTRX_step_paint img
+                    DSTRX_PEN_X = DSTRX_PEN_X + cx: DSTRX_PEN_Y = DSTRX_PEN_Y + cy
+                END IF
                 CLAY_put_image slot, k, img, f
                 _FREEIMAGE img
             END IF
         NEXT f
+        IF stepping THEN r = DSTRX_compile%(DSTRX_cur_vals$(k)) ' (DSTR_ = the frame on show's steps, for the panel)
     ELSE
         img = DSTRX_picture&(CLAY_VALS(k), SCRN.canvasW&, SCRN.canvasH&)
         IF img = 0 THEN DSTRX_failed slot, k, "": EXIT SUB
-        IF DSTRX_STEP_ID <> 0 _ANDALSO DSTRX_STEP_ID = CLAY(k).layerId THEN DSTRX_step_paint img
+        IF stepping THEN DSTRX_step_paint img
         CLAY_put_image slot, k, img, 0
         _FREEIMAGE img
     END IF
@@ -346,6 +377,44 @@ SUB DSTRX_render (slot AS INTEGER)
     CLAY_RENDER_NAME = RTRIM$(LAYERS(slot).label$)
     LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1
     GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' DRAW STRING entry k's values as the frame on show draws them (keyframed: that frame's),
+' and DSTRX_STEP_OX / OY = where its picture sits on the canvas (drawn frame by frame: that
+' frame's cell; else 0, 0).
+FUNCTION DSTRX_cur_vals$ (k AS INTEGER)
+    DIM cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG
+    DSTRX_STEP_OX = 0: DSTRX_STEP_OY = 0
+    DSTRX_cur_vals$ = CLAY_VALS(k)
+    IF DSTRX_frames%(k) = 0 _ORELSE ANIM.count < 2 THEN EXIT FUNCTION
+    IF ANIM_cell_rect%(ANIM.current, cx, cy, cw, ch) THEN DSTRX_STEP_OX = cx: DSTRX_STEP_OY = cy
+    IF CLAY_animated%(k) THEN DSTRX_cur_vals$ = CLAY_vals_at$(k, ANIM.current)
+END FUNCTION
+
+''
+' Around each command (CMD_execute_action, the outermost): while a layer is stepped
+' through, its pixels are the whole drawing - an export, Save, Copy Merged, a flatten see
+' what it draws, never the ghost - and the step-through comes back after (DSTRX_step_resume).
+SUB DSTRX_step_pause ()
+    DIM slot AS INTEGER
+    IF DSTRX_STEP_ID = 0 _ORELSE DSTRX_STEP_PAUSED <> 0 THEN EXIT SUB
+    DSTRX_STEP_PAUSED = DSTRX_STEP_ID
+    DSTRX_STEP_ID = 0
+    slot = HISTORY_find_layer_slot_by_id%(DSTRX_STEP_PAUSED)
+    IF slot > 0 _ANDALSO DSTRX_is%(slot) THEN DSTRX_render slot
+END SUB
+
+SUB DSTRX_step_resume ()
+    DIM slot AS INTEGER, id AS LONG
+    IF DSTRX_STEP_PAUSED = 0 THEN EXIT SUB
+    id = DSTRX_STEP_PAUSED: DSTRX_STEP_PAUSED = 0
+    IF DSTRX_STEP_ID <> 0 THEN EXIT SUB ' (the command stepped itself)
+    slot = HISTORY_find_layer_slot_by_id%(id)
+    IF slot = 0 _ORELSE DSTRX_is%(slot) = 0 THEN EXIT SUB ' (its layer went: the step-through ends)
+    DSTRX_STEP_ID = id
+    DSTRX_render slot
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
 ''
@@ -457,7 +526,7 @@ FUNCTION DSTRX_form_file$ (k AS INTEGER)
     END IF
     ' the label column: as wide as the longest label (a character is about half an em)
     r = DSTR_parse%(DSTRX_src$(CLAY_VALS(k)))
-    lw = 6 ' (COLORS)
+    lw = 8 ' (REVEAL_N)
     FOR i = 1 TO DSTR_VN: lw = _MAX(lw, LEN(DSTR_VNAME(i))): NEXT i
     lw = _MIN(lw, 14)
     d = PATHS_cache$("CODE" + PATHS_sep$ + "FORMS" + PATHS_sep$ + "DRAW" + _TRIM$(STR$(CLAY(k).layerId)) + PATHS_sep$)
@@ -479,6 +548,11 @@ FUNCTION DSTRX_form_file$ (k AS INTEGER)
         "</style>" + lf
     h = h + DSTRX_row$("src", "DRAW", "<textarea id=" + DSTRX_q$("src") + " name=" + DSTRX_q$("SRC") + " rows=" + DSTRX_q$("4") + ">" + DSTRX_html$(DSTRX_STAR) + "</textarea>", _
                        "QB64'S DRAW COMMANDS (U D L R E F G H M B N C P S A TA), OR AN EXPRESSION: 'R=' + VARPTR$(N%) + 'D10' - LINES ARE SPACES")
+    h = h + "<div class=" + DSTRX_q$("head") + ">SOURCE</div>" + lf
+    h = h + DSTRX_row$("lk", "FILE", "<input id=" + DSTRX_q$("lk") + " type=" + DSTRX_q$("text") + " name=" + DSTRX_q$("LINK") + " value=" + DSTRX_q$("") + " random=" + DSTRX_q$("off") + ">", _
+                       "A .BAS OR .TXT FILE THE STRING COMES FROM (LAYER > LINK DRAW STRING TO A FILE): READ AGAIN WHENEVER THE FILE CHANGES. EMPTY: THE STRING IS KEPT IN THE DOCUMENT")
+    h = h + DSTRX_row$("ld", "WHICH", "<input id=" + DSTRX_q$("ld") + " type=" + DSTRX_q$("text") + " name=" + DSTRX_q$("LINK_DRAW") + " value=" + DSTRX_q$("") + " random=" + DSTRX_q$("off") + ">", _
+                       "A .BAS: WHICH DRAW - A NUMBER (3 = ITS THIRD DRAW; EMPTY = THE FIRST) OR A NAME (HOUSE: DRAW HOUSE$, OR THE STRING CONST / VARIABLE HOUSE$)")
     h = h + "<div class=" + DSTRX_q$("head") + ">START</div>" + lf
     h = h + DSTRX_row$("x", "X", DSTRX_number$("x", "X", -32768, 32767, 0, 0, _MAX(0, SCRN.canvasW - 1)), "WHERE THE PEN STARTS, ACROSS (CANVAS PIXELS) - OR DRAG THE LAYER WITH THE MOVE TOOL")
     h = h + DSTRX_row$("y", "Y", DSTRX_number$("y", "Y", -32768, 32767, 0, 0, _MAX(0, SCRN.canvasH - 1)), "WHERE THE PEN STARTS, DOWN (CANVAS PIXELS) - OR DRAG THE LAYER WITH THE MOVE TOOL")
@@ -488,6 +562,10 @@ FUNCTION DSTRX_form_file$ (k AS INTEGER)
     h = h + DSTRX_row$("s", "SCALE", DSTRX_number$("s", "SCALE", 0, 1000, 4, 1, 16), "S BEFORE THE STRING: 4 = ONE PIXEL A STEP")
     h = h + DSTRX_row$("a", "ANGLE", "<input id=" + DSTRX_q$("a") + " type=" + DSTRX_q$("range") + " name=" + DSTRX_q$("ANGLE") + " min=" + DSTRX_q$("-360") + " max=" + DSTRX_q$("360") + " value=" + DSTRX_q$("0") + "><output>{ANGLE}</output>", _
                        "TA BEFORE THE STRING: THE WHOLE DRAWING TURNED, IN DEGREES")
+    h = h + "<div class=" + DSTRX_q$("head") + ">REVEAL</div>" + lf
+    h = h + DSTRX_row$("rv", "REVEAL", "<select id=" + DSTRX_q$("rv") + " name=" + DSTRX_q$("REVEAL") + " random=" + DSTRX_q$("off") + "><option selected>OFF<option>EVEN<option>PER FRAME</select>", _
+                       "WITH FRAMES (ANIM): EACH FRAME DRAWS MORE OF THE STRING, IN ITS CELL. EVEN: SPREAD OVER ALL THE FRAMES, THE LAST SHOWS IT ALL. PER FRAME: REVEAL_N DRAWING COMMANDS MORE EACH FRAME")
+    h = h + DSTRX_row$("rn", "REVEAL_N", DSTRX_number$("rn", "REVEAL_N", 1, 100000, 1, 1, 50), "PER FRAME: HOW MANY DRAWING COMMANDS (LINES, FILLS) EACH FRAME ADDS")
     IF DSTR_VN > 0 THEN
         h = h + "<div class=" + DSTRX_q$("head") + ">VARIABLES</div>" + lf
         FOR i = 1 TO DSTR_VN
@@ -564,6 +642,11 @@ SUB DSTRX_parse_args ()
         a = LCASE$(_TRIM$(COMMAND$(i)))
         IF a = "--draw-string" THEN DSTRX_CLI_SRC = DSTRX_CLI_SRC + COMMAND$(i + 1) + CHR$(0)
         IF a = "--draw-string-set" THEN DSTRX_CLI_SET = DSTRX_CLI_SET + COMMAND$(i + 1) + CHR$(10)
+        IF a = "--draw-string-trace" THEN DSTRX_CLI_TRACE = TRUE
+        IF a = "--draw-string-textmode" THEN DSTRX_CLI_TM = TRUE
+        IF a = "--draw-string-svg" THEN DSTRX_CLI_SVG = DSTRX_CLI_SVG + COMMAND$(i + 1) + CHR$(0)
+        IF a = "--draw-string-import" THEN DSTRX_CLI_IMP = DSTRX_CLI_IMP + "E" + COMMAND$(i + 1) + CHR$(0)
+        IF a = "--draw-string-import-one" THEN DSTRX_CLI_IMP = DSTRX_CLI_IMP + "1" + COMMAND$(i + 1) + CHR$(0)
     NEXT i
 END SUB
 
@@ -572,7 +655,39 @@ END SUB
 ' with every --draw-string-set value (an undo step each). Then the next frame's
 ' --export has them.
 SUB DSTRX_cli_apply ()
-    DIM p AS LONG, e AS LONG, v AS STRING, s AS STRING, q2 AS LONG, li AS INTEGER, k AS INTEGER, l AS STRING, nm AS STRING
+    DIM p AS LONG, e AS LONG, v AS STRING, s AS STRING, q2 AS LONG, li AS INTEGER, k AS INTEGER, l AS STRING, nm AS STRING, f AS STRING, n AS INTEGER
+    IF DSTRX_CLI_TRACE THEN ' --draw-string-trace: the current layer (the document's picture)
+        DSTRX_CLI_TRACE = FALSE
+        f = RTRIM$(LAYERS(CURRENT_LAYER%).label$)
+        IF DSTRX_trace_layer%(CURRENT_LAYER%) THEN
+            q2 = _DEST: CLI_begin: CLI_line CLI_c$("32") + "traced " + CLI_reset$ + f + "  (" + DSTRX_EXP_INFO + ")": _DEST q2
+            _LOGINFO "--draw-string-trace: " + DSTRX_EXP_INFO
+        ELSE
+            BATCH_say FALSE, "--draw-string-trace", DSTRX_EXP_ERR: BATCH_FAILED% = TRUE
+        END IF
+    END IF
+    DO WHILE LEN(DSTRX_CLI_SVG) ' --draw-string-svg FILE
+        p = INSTR(DSTRX_CLI_SVG, CHR$(0))
+        f = LEFT$(DSTRX_CLI_SVG, p - 1): DSTRX_CLI_SVG = MID$(DSTRX_CLI_SVG, p + 1)
+        IF DSTRX_svg_layer%(f) THEN
+            q2 = _DEST: CLI_begin: CLI_line CLI_c$("32") + "imported " + CLI_reset$ + f + "  (" + DSTRX_EXP_INFO + ")": _DEST q2
+            _LOGINFO "--draw-string-svg: " + f + " " + DSTRX_EXP_INFO
+        ELSE
+            BATCH_say FALSE, f, DSTRX_EXP_ERR: BATCH_FAILED% = TRUE
+        END IF
+    LOOP
+    DO WHILE LEN(DSTRX_CLI_IMP) ' --draw-string-import(-one) FILE
+        p = INSTR(DSTRX_CLI_IMP, CHR$(0))
+        f = MID$(DSTRX_CLI_IMP, 2, p - 2)
+        n = DSTRX_import%(f, _IIF(LEFT$(DSTRX_CLI_IMP, 1) = "1", DSTRX_IMP_ONE, DSTRX_IMP_EACH))
+        DSTRX_CLI_IMP = MID$(DSTRX_CLI_IMP, p + 1)
+        IF n = 0 THEN
+            BATCH_say FALSE, f, DSTRX_EXP_ERR: BATCH_FAILED% = TRUE
+        ELSE
+            q2 = _DEST: CLI_begin: CLI_line CLI_c$("32") + "imported " + CLI_reset$ + f + "  (" + DSTRX_EXP_INFO + ")": _DEST q2
+            _LOGINFO "--draw-string-import: " + f + " " + DSTRX_EXP_INFO
+        END IF
+    LOOP
     DO WHILE LEN(DSTRX_CLI_SRC)
         p = INSTR(DSTRX_CLI_SRC, CHR$(0))
         v = DSTRX_new_vals$(LEFT$(DSTRX_CLI_SRC, p - 1))
@@ -587,10 +702,770 @@ SUB DSTRX_cli_apply ()
                 v = CLAY_val_put$(v, nm, MID$(l, q2 + 1))
             END IF
         LOOP
-        li = DSTRX_add_layer%(v)
+        li = DSTRX_add_layer%(v, "")
         IF li THEN
             k = CLAY_of%(li)
+            IF LEN(DSTRX_val$(v, "LINK", "")) THEN ' (--draw-string-set LINK=FILE: the string from that file)
+                IF DSTRX_link_load%(k) THEN
+                    DSTRX_render li
+                ELSE
+                    BATCH_say FALSE, "--draw-string-set LINK", DSTRX_EXP_ERR: BATCH_FAILED% = TRUE
+                END IF
+            END IF
             IF CLAY(k).state = CLAY_ST_ERROR THEN BATCH_say FALSE, "--draw-string", CLAY_ERR(k): BATCH_FAILED% = TRUE
         END IF
     LOOP
+    IF DSTRX_CLI_TM THEN ' --draw-string-textmode: the current (the last added) DRAW STRING layer
+        DSTRX_CLI_TM = FALSE
+        IF DSTRX_to_textmode%(CURRENT_LAYER%) THEN
+            q2 = _DEST: CLI_begin: CLI_line CLI_c$("32") + "drawn into " + CLI_reset$ + DSTRX_EXP_INFO + "  (half-blocks)": _DEST q2
+        ELSE
+            BATCH_say FALSE, "--draw-string-textmode", DSTRX_EXP_ERR: BATCH_FAILED% = TRUE
+        END IF
+    END IF
 END SUB
+
+''
+' Layer > COPY DRAW STRING AS QB64: the current DRAW STRING layer as QB64-PE statements
+' (TOOLS/DRAW-STR DSTR_qb64$ - its values as they are now) on the clipboard.
+SUB DSTRX_copy_qb64 ()
+    DIM slot AS INTEGER, k AS INTEGER, t AS STRING, seen AS STRING, n AS LONG, i AS LONG
+    slot = CURRENT_LAYER%
+    IF DSTRX_is%(slot) = 0 THEN STATUS_flash "COPY AS QB64: THE CURRENT LAYER IS NO DRAW STRING LAYER": EXIT SUB
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    IF DSTRX_compile%(CLAY_VALS(k)) = 0 THEN STATUS_flash "COPY AS QB64: THE STRING HAS A MISTAKE - " + UCASE$(DSTR_ERR): EXIT SUB
+    t = DSTR_qb64$(RTRIM$(LAYERS(slot).label$), "DRAW " + APP_VERSION$, seen)
+    _CLIPBOARD$ = t
+    DSTRX_LAST_COPY = t
+    FOR i = 1 TO LEN(t)
+        IF ASC(t, i) = 10 THEN n = n + 1
+    NEXT i
+    STATUS_flash "COPIED AS QB64:" + STR$(n) + " LINES FOR A 32-BIT SCREEN"
+END SUB
+
+''
+' Is layer i drawn in the picture? (Shown, every group above it shown, no reference layer -
+' as LAYERS_flatten& takes it.)
+FUNCTION DSTRX_shown% (i AS INTEGER)
+    DIM p AS INTEGER, guard AS INTEGER
+    IF LAYERS(i).imgHandle& = 0 _ORELSE LAYERS(i).visible% = 0 THEN EXIT FUNCTION
+    IF LAYERS(i).layerType% = LAYER_TYPE_GROUP THEN EXIT FUNCTION
+    IF ANIM_LF_is_ref%(i) THEN EXIT FUNCTION
+    p = LAYERS(i).parentGroupIdx%
+    DO WHILE p > 0 _ANDALSO p <= MAX_LAYERS _ANDALSO guard <= MAX_LAYERS
+        IF LAYERS(p).imgHandle& <> 0 _ANDALSO LAYERS(p).visible% = 0 THEN EXIT FUNCTION
+        p = LAYERS(p).parentGroupIdx%: guard = guard + 1
+    LOOP
+    DSTRX_shown% = TRUE
+END FUNCTION
+
+''
+' A layer that is no DRAW string, over the canvas: 0 = empty (it adds nothing), 1 = one
+' opaque colour all over (c: a backdrop - the program's CLS), 2 = a picture.
+FUNCTION DSTRX_plain% (i AS INTEGER, c AS _UNSIGNED LONG)
+    DIM m AS _MEM, x AS LONG, y AS LONG, bw AS LONG, p AS _UNSIGNED LONG, first AS INTEGER, solid AS INTEGER, anyPx AS INTEGER
+    IF LAYERS(i).imgHandle& >= -1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(LAYERS(i).imgHandle&)
+    bw = _WIDTH(LAYERS(i).imgHandle&)
+    first = TRUE: solid = TRUE
+    FOR y = LAYERS(i).apronH TO LAYERS(i).apronH + SCRN.canvasH& - 1
+        FOR x = LAYERS(i).apronW TO LAYERS(i).apronW + SCRN.canvasW& - 1
+            p = _MEMGET(m, m.OFFSET + (y * bw + x) * 4, _UNSIGNED LONG)
+            IF p AND &HFF000000~& THEN anyPx = TRUE
+            IF first THEN
+                c = p: first = FALSE
+            ELSEIF p <> c THEN
+                solid = FALSE
+            END IF
+            IF anyPx _ANDALSO solid = 0 THEN EXIT FOR
+        NEXT x
+        IF anyPx _ANDALSO solid = 0 THEN EXIT FOR
+    NEXT y
+    _MEMFREE m
+    IF anyPx = 0 THEN EXIT FUNCTION
+    IF solid _ANDALSO (c AND &HFF000000~&) = &HFF000000~& _ANDALSO LAYERS(i).opacity% = 255 THEN DSTRX_plain% = 1 ELSE DSTRX_plain% = 2
+END FUNCTION
+
+''
+' MADE WITH DRAW: the picture is DRAW STRING layers (at least one) and nothing else - an
+' empty layer adds nothing, a one-colour bottom layer is the backdrop. EXPORT DRAW STRINGS
+' writes all of it.
+FUNCTION DSTRX_made_with% ()
+    DIM z AS INTEGER, i AS INTEGER, n AS INTEGER, c AS _UNSIGNED LONG, kind AS INTEGER
+    FOR z = 1 TO LAYER_COUNT%
+        FOR i = 1 TO MAX_LAYERS
+            IF LAYERS(i).imgHandle& <> 0 _ANDALSO LAYERS(i).zIndex% = z THEN
+                IF DSTRX_shown%(i) THEN
+                    IF DSTRX_is%(i) THEN
+                        n = n + 1
+                    ELSE
+                        kind = DSTRX_plain%(i, c)
+                        IF kind = 2 _ORELSE (kind = 1 _ANDALSO n > 0) THEN EXIT FUNCTION
+                    END IF
+                END IF
+                EXIT FOR
+            END IF
+        NEXT i
+    NEXT z
+    DSTRX_made_with% = (n > 0)
+END FUNCTION
+
+''
+' File > QUICKBASIC > EXPORT DRAW STRINGS AS A PROGRAM (--export NAME.draw.bas): one QB64-PE
+' program that opens a canvas-sized 32-bit screen and draws every shown DRAW STRING layer,
+' bottom to top. Each layer draws on an image of its own (its P fills see only it, as in
+' DRAW) put over the ones below. Layers of other kinds are named in a comment, not drawn.
+' TRUE when written: DSTRX_EXP_INFO says what; else DSTRX_EXP_ERR why not.
+FUNCTION DSTRX_export_bas% (path AS STRING)
+    DIM z AS INTEGER, i AS INTEGER, k AS INTEGER, n AS INTEGER, t AS STRING, body AS STRING, seen AS STRING, other AS STRING, nl AS STRING
+    DIM notes AS STRING, ff AS INTEGER, made AS INTEGER, nm AS STRING, c AS _UNSIGNED LONG, back AS STRING
+    nl = CHR$(10)
+    DSTRX_EXP_INFO = "": DSTRX_EXP_ERR = ""
+    seen = "|DSTR_SCREEN&|DSTR_LAYER&|"
+    FOR z = 1 TO LAYER_COUNT%
+        FOR i = 1 TO MAX_LAYERS
+            IF LAYERS(i).imgHandle& <> 0 _ANDALSO LAYERS(i).zIndex% = z THEN
+                IF DSTRX_shown%(i) THEN
+                    nm = RTRIM$(LAYERS(i).label$)
+                    IF DSTRX_is%(i) THEN
+                        k = CLAY_of%(i)
+                        IF DSTRX_compile%(CLAY_VALS(k)) = 0 THEN DSTRX_EXP_ERR = "layer " + CHR$(34) + nm + CHR$(34) + ": " + DSTR_ERR: EXIT FUNCTION
+                        body = body + nl + "_DEST dstr_layer&: CLS , _RGBA32(0, 0, 0, 0)" + nl + DSTRX_no_screen_note$(DSTR_qb64$(nm, "DRAW " + APP_VERSION$, seen))
+                        IF LAYERS(i).opacity% < 255 THEN body = body + "' (its opacity," + STR$(LAYERS(i).opacity% * 100 \ 255) + "%, is not kept)" + nl: notes = notes + "+"
+                        IF LAYERS(i).blendMode% <> BLEND_NORMAL THEN body = body + "' (its blend mode is not kept: drawn over the layers below)" + nl: notes = notes + "+"
+                        body = body + "_PUTIMAGE (0, 0), dstr_layer&, dstr_screen&" + nl
+                        n = n + 1
+                    ELSE
+                        SELECT CASE DSTRX_plain%(i, c)
+                            CASE 1 ' one colour: the backdrop, when nothing is under it
+                                IF n = 0 _ANDALSO LEN(back) = 0 _ANDALSO LEN(other) = 0 THEN
+                                    back = "' the backdrop: layer " + CHR$(34) + nm + CHR$(34) + ", one colour" + nl + "CLS , _RGB32(" + _TRIM$(STR$(_RED32(c))) + ", " + _TRIM$(STR$(_GREEN32(c))) + ", " + _TRIM$(STR$(_BLUE32(c))) + ")" + nl
+                                ELSE
+                                    other = other + _IIF(LEN(other), ", ", "") + CHR$(34) + nm + CHR$(34)
+                                END IF
+                            CASE 2
+                                other = other + _IIF(LEN(other), ", ", "") + CHR$(34) + nm + CHR$(34)
+                        END SELECT
+                    END IF
+                END IF
+                EXIT FOR
+            END IF
+        NEXT i
+    NEXT z
+    IF n = 0 THEN DSTRX_EXP_ERR = "the picture has no DRAW STRING layer (hidden ones are left out)": EXIT FUNCTION
+    made = (LEN(other) = 0)
+    t = "' " + RECENT_extract_filename$(path) + " - " + _TRIM$(STR$(n)) + " DRAW STRING layer" + _IIF(n > 1, "s", "") + ", bottom to top, made with DRAW " + APP_VERSION$ + nl
+    IF made THEN
+        t = t + "' MADE WITH DRAW: every layer of the picture is a DRAW string - this program is all of it." + nl
+    ELSE
+        t = t + "' Not drawn here (not DRAW STRING layers): " + other + nl
+    END IF
+    t = t + "' Each layer draws on an image of its own (a P fill sees only its own lines, as in DRAW)," + nl
+    t = t + "' put on the screen over the layers below it. Any key ends it." + nl
+    t = t + "DIM dstr_screen&, dstr_layer&" + nl
+    t = t + "dstr_screen& = _NEWIMAGE(" + _TRIM$(STR$(SCRN.canvasW&)) + ", " + _TRIM$(STR$(SCRN.canvasH&)) + ", 32)" + nl
+    t = t + "SCREEN dstr_screen&" + nl
+    t = t + "dstr_layer& = _NEWIMAGE(" + _TRIM$(STR$(SCRN.canvasW&)) + ", " + _TRIM$(STR$(SCRN.canvasH&)) + ", 32)" + nl
+    t = t + back + body + nl
+    t = t + "_DEST dstr_screen&" + nl + "_FREEIMAGE dstr_layer&" + nl + "SLEEP" + nl + "SYSTEM" + nl
+    ff = FREEFILE
+    OPEN path FOR OUTPUT AS #ff
+    PRINT #ff, t;
+    CLOSE #ff
+    DSTRX_EXP_INFO = _TRIM$(STR$(n)) + " DRAW STRING layer" + _IIF(n > 1, "s", "") + _IIF(made, " - MADE WITH DRAW: the whole picture", " (" + other + " not drawn: not DRAW strings)") + _IIF(LEN(notes), " (opacity / blend not kept)", "")
+    DSTRX_export_bas% = TRUE
+END FUNCTION
+
+''
+' DSTR_qb64$'s code without its "on a 32-bit screen" line (the program opens one).
+FUNCTION DSTRX_no_screen_note$ (t AS STRING)
+    DIM p AS LONG, q AS LONG
+    p = INSTR(t, CHR$(10) + "' on a 32-bit screen")
+    IF p = 0 THEN DSTRX_no_screen_note$ = t: EXIT FUNCTION
+    q = INSTR(p + 1, t, CHR$(10))
+    DSTRX_no_screen_note$ = LEFT$(t, p) + MID$(t, q + 1)
+END FUNCTION
+
+''
+' File > QUICKBASIC > EXPORT DRAW STRINGS AS A PROGRAM...
+SUB DSTRX_export_action ()
+    DIM f AS STRING
+    f = CYCX_save_dialog$("Export DRAW Strings as a QB64 Program", "QB64 program (*.bas)|*.bas", ".draw.bas")
+    IF f = "" THEN EXIT SUB
+    IF DSTRX_export_bas%(f) THEN
+        STATUS_flash "EXPORTED " + RECENT_extract_filename$(f) + ": " + UCASE$(DSTRX_EXP_INFO)
+        SOUND_play SND_NEW_FILE
+    ELSE
+        POINTER_hide_for_dialog
+        DRAW_alert "EXPORT DRAW STRINGS", "Not exported: " + DSTRX_EXP_ERR + "."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+    END IF
+END SUB
+
+''
+' A program file's text ("" when it cannot be read: DSTRX_EXP_ERR says why).
+FUNCTION DSTRX_read_text$ (f AS STRING)
+    DIM ff AS INTEGER, t AS STRING
+    IF _FILEEXISTS(f) = 0 THEN DSTRX_EXP_ERR = "no such file: " + f: EXIT FUNCTION
+    ff = FREEFILE
+    OPEN f FOR BINARY ACCESS READ AS #ff
+    t = SPACE$(LOF(ff))
+    GET #ff, , t
+    CLOSE #ff
+    IF LEN(t) = 0 THEN DSTRX_EXP_ERR = "the file is empty"
+    DSTRX_read_text$ = t
+END FUNCTION
+
+''
+' The DRAW statements of program f as DRAW STRING layers (DSTR_scan_bas%): which =
+' DSTRX_IMP_ONE (all joined into one layer: the pen goes on as in the program),
+' DSTRX_IMP_EACH (each its own, above the last - each starts where the one before left
+' the pen, colour, scale and angle, unless a PSET / PRESET came between) or n (only the
+' n-th). One undo step. Returns the layers added (0: DSTRX_EXP_ERR says why); DSTRX_EXP_INFO.
+FUNCTION DSTRX_import% (f AS STRING, which AS INTEGER)
+    DIM t AS STRING, n AS INTEGER, i AS INTEGER, a AS INTEGER, b AS INTEGER, v AS STRING, added AS INTEGER, nm AS STRING
+    DIM x AS DOUBLE, y AS DOUBLE, c AS STRING, sc AS DOUBLE, ta AS DOUBLE, have AS INTEGER, k AS INTEGER, rgb AS INTEGER
+    DSTRX_EXP_ERR = "": DSTRX_EXP_INFO = ""
+    t = DSTRX_read_text$(f)
+    IF LEN(t) = 0 THEN EXIT FUNCTION
+    n = DSTR_scan_bas%(t)
+    IF n = 0 THEN DSTRX_EXP_ERR = "no DRAW statement it can read" + _IIF(LEN(DSTR_IMP_WHY), " (" + DSTR_IMP_WHY + ")", ""): EXIT FUNCTION
+    nm = RECENT_extract_filename$(f)
+    rgb = DSTR_IMP_RGB
+    IF DSTR_IMP_SW > 0 THEN x = DSTR_IMP_SW \ 2: y = DSTR_IMP_SH \ 2 ELSE x = SCRN.canvasW& \ 2: y = SCRN.canvasH& \ 2 ' (QB64's pen starts in the screen's middle)
+    c = _IIF(rgb, "4294967295", "15"): sc = 4: ta = 0
+    HISTORY_begin_group
+    IF which = DSTRX_IMP_ONE THEN
+        IF DSTR_IMP_HASXY(1) THEN x = DSTR_IMP_X(1): y = DSTR_IMP_Y(1)
+        v = DSTRX_imp_vals$(DSTR_imp_join$, x, y, c, sc, ta, rgb)
+        FOR i = 1 TO n: v = DSTRX_imp_vars$(v, DSTR_IMP_VARS(i)): NEXT i
+        IF DSTRX_add_layer%(v, nm) THEN added = 1
+    ELSE
+        a = 1: b = n
+        IF which > 0 THEN a = _MIN(which, n): b = a
+        FOR i = 1 TO b
+            IF DSTR_IMP_HASXY(i) THEN x = DSTR_IMP_X(i): y = DSTR_IMP_Y(i)
+            v = DSTRX_imp_vars$(DSTRX_imp_vals$(DSTR_IMP_SRC(i), x, y, c, sc, ta, rgb), DSTR_IMP_VARS(i))
+            IF i >= a THEN
+                IF DSTRX_add_layer%(v, nm + " " + _TRIM$(STR$(DSTR_IMP_LN(i)))) = 0 THEN EXIT FOR
+                added = added + 1
+            END IF
+            have = DSTRX_compile%(v) ' (where it left the pen, its colour, scale, angle: the next one's start)
+            IF have THEN
+                x = DSTR_PX: y = DSTR_PY: sc = DSTR_ST_S: ta = DSTR_ST_TA
+                IF rgb THEN
+                    c = DSTR_qb_n$(DSTR_ST_C)
+                ELSE
+                    k = DSTRX_pal_index%(DSTR_ST_C)
+                    IF k >= 0 THEN c = _TRIM$(STR$(k))
+                END IF
+            END IF
+        NEXT i
+    END IF
+    HISTORY_end_group
+    IF added = 0 THEN DSTRX_EXP_ERR = "no layer was added": EXIT FUNCTION
+    DSTRX_EXP_INFO = _TRIM$(STR$(added)) + " DRAW STRING layer" + _IIF(added > 1, "s", "") + " from" + STR$(n) + " DRAW statement" + _IIF(n > 1, "s", "") + _IIF(DSTR_IMP_SKIPPED, " (" + _TRIM$(STR$(DSTR_IMP_SKIPPED)) + " left out - " + DSTR_IMP_WHY + ")", "")
+    DSTRX_import% = added
+END FUNCTION
+
+''
+' A new layer's values for an imported string: the start, colour (index or 32-bit), scale, angle.
+FUNCTION DSTRX_imp_vals$ (src AS STRING, x AS DOUBLE, y AS DOUBLE, c AS STRING, sc AS DOUBLE, ta AS DOUBLE, rgb AS INTEGER)
+    DIM v AS STRING
+    v = DSTRX_new_vals$(src)
+    v = CLAY_val_put$(v, "X", DSTR_qb_n$(x)): v = CLAY_val_put$(v, "Y", DSTR_qb_n$(y))
+    v = CLAY_val_put$(v, "COLOR", c): v = CLAY_val_put$(v, "COLORS", _IIF(rgb, "RGB", "PALETTE"))
+    v = CLAY_val_put$(v, "SCALE", DSTR_qb_n$(sc)): v = CLAY_val_put$(v, "ANGLE", DSTR_qb_n$(ta))
+    DSTRX_imp_vals$ = v
+END FUNCTION
+
+''
+' Values v with the VARPTR$ variables' "name=value" lines (DSTR_IMP_VARS) as V_<NAME>.
+FUNCTION DSTRX_imp_vars$ (vIn AS STRING, lst AS STRING)
+    DIM v AS STRING, s AS STRING, e AS LONG, l AS STRING, q AS LONG
+    v = vIn: s = lst
+    DO WHILE LEN(s)
+        e = INSTR(s, CHR$(10)): IF e = 0 THEN e = LEN(s) + 1
+        l = LEFT$(s, e - 1): s = MID$(s, e + 1)
+        q = INSTR(l, "=")
+        IF q > 1 THEN v = CLAY_val_put$(v, DSTR_var_field$(LEFT$(l, q - 1)), MID$(l, q + 1))
+    LOOP
+    DSTRX_imp_vars$ = v
+END FUNCTION
+
+''
+' The palette index of 32-bit colour c (-1: none).
+FUNCTION DSTRX_pal_index% (c AS DOUBLE)
+    DIM i AS INTEGER
+    FOR i = 0 TO PAL_COLOR_COUNT - 1
+        IF (PAL(i).value OR &HFF000000~&) = c THEN DSTRX_pal_index% = i: EXIT FUNCTION
+    NEXT i
+    DSTRX_pal_index% = -1
+END FUNCTION
+
+''
+' File > QUICKBASIC > IMPORT DRAW STRINGS FROM A PROGRAM...: pick a .bas, then how - all as
+' one layer, each its own, or one of them (a menu of what it found).
+SUB DSTRX_import_action ()
+    DIM f AS STRING, dp AS STRING, n AS INTEGER, i AS INTEGER, m AS INTEGER, v AS INTEGER, s AS STRING, t AS STRING
+    IF CFG.LAST_DIR_OPEN$ <> "" THEN dp = CFG.LAST_DIR_OPEN$ + "/" ELSE IF LAST_DIRECTORY$ <> "" THEN dp = LAST_DIRECTORY$ + "/"
+    POINTER_hide_for_dialog
+    f = DRAW_open_file$("Import DRAW Strings from a QB64 Program", dp, "QB64 / QuickBASIC programs|*.bas|*.bi|*.bm|All Files|*.*", 0)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF f = "" THEN EXIT SUB
+    CFG.LAST_DIR_OPEN$ = CONFIG_extract_dir$(f): LAST_DIRECTORY$ = CFG.LAST_DIR_OPEN$: CONFIG_save
+    t = DSTRX_read_text$(f)
+    IF LEN(t) THEN n = DSTR_scan_bas%(t)
+    IF n = 0 THEN
+        IF LEN(DSTRX_EXP_ERR) = 0 THEN DSTRX_EXP_ERR = "no DRAW statement it can read" + _IIF(LEN(DSTR_IMP_WHY), " (" + DSTR_IMP_WHY + ")", "")
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT DRAW STRINGS", "Nothing imported: " + DSTRX_EXP_ERR + "."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+        EXIT SUB
+    END IF
+    v = DSTRX_IMP_EACH
+    IF n > 1 THEN ' how: a menu
+        POPUP_MENU_clear_items
+        POPUP_MENU_set_item 0, "ALL" + STR$(n) + " AS ONE LAYER", "", 1, 0
+        POPUP_MENU_set_item 1, "EACH ITS OWN LAYER", "", 2, 0
+        POPUP_MENU_set_item 2, "", "", 0, POPUP_MENU_FLAG_DIVIDER
+        m = 3
+        FOR i = 1 TO n
+            IF m >= POPUP_MENU_MAX_ITEMS THEN EXIT FOR
+            s = _TRIM$(STR$(DSTR_IMP_LN(i))) + ": " + DSTR_IMP_SRC(i)
+            IF LEN(s) > 40 THEN s = LEFT$(s, 37) + "..."
+            POPUP_MENU_set_item m, s, "", 100 + i, POPUP_MENU_FLAG_RAW
+            m = m + 1
+        NEXT i
+        v = DRAW_modal_menu%(m, _WIDTH(0) \ 3, _HEIGHT(0) \ 4, "dsimport")
+        IF v < 1 THEN EXIT SUB
+        IF v = 1 THEN v = DSTRX_IMP_ONE ELSE IF v = 2 THEN v = DSTRX_IMP_EACH ELSE v = v - 100
+    END IF
+    IF DSTRX_import%(f, v) THEN
+        STATUS_flash "IMPORTED " + UCASE$(DSTRX_EXP_INFO)
+        SOUND_play SND_NEW_FILE
+    ELSE
+        POINTER_hide_for_dialog
+        DRAW_alert "IMPORT DRAW STRINGS", "Nothing imported: " + DSTRX_EXP_ERR + "."
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog TRUE
+    END IF
+END SUB
+
+''
+' Layer li (a pixel layer) traced into a new DRAW STRING layer above it that draws the same
+' pixels (DSTR_trace$: S4 TA0, each colour as 8-connected strokes; palette numbers when
+' every colour is in the palette, else 32-bit). The layer itself stays as it was, under
+' it. One undo step. TRUE + DSTRX_EXP_INFO, or FALSE + DSTRX_EXP_ERR.
+FUNCTION DSTRX_trace_layer% (li AS INTEGER)
+    DIM m AS _MEM, w AS LONG, h AS LONG, bw AS LONG, x AS LONG, y AS LONG, s AS STRING, v AS STRING, c AS STRING, ok AS INTEGER, pal AS STRING
+    DSTRX_EXP_ERR = "": DSTRX_EXP_INFO = ""
+    IF li < 1 _ORELSE li > MAX_LAYERS THEN DSTRX_EXP_ERR = "no layer": EXIT FUNCTION
+    IF LAYERS(li).imgHandle& >= -1 THEN DSTRX_EXP_ERR = "no layer": EXIT FUNCTION
+    IF LAYERS(li).layerType% <> LAYER_TYPE_IMAGE _ANDALSO LAYERS(li).layerType% <> LAYER_TYPE_AI THEN DSTRX_EXP_ERR = "only a pixel layer can be traced": EXIT FUNCTION
+    w = SCRN.canvasW&: h = SCRN.canvasH&
+    DIM px(0 TO w * h - 1) AS _UNSIGNED LONG
+    m = _MEMIMAGE(LAYERS(li).imgHandle&)
+    bw = _WIDTH(LAYERS(li).imgHandle&)
+    FOR y = 0 TO h - 1 ' (the canvas area of a promoted layer: past its apron)
+        FOR x = 0 TO w - 1
+            px(y * w + x) = _MEMGET(m, m.OFFSET + ((y + LAYERS(li).apronH) * bw + x + LAYERS(li).apronW) * 4, _UNSIGNED LONG)
+        NEXT x
+    NEXT y
+    _MEMFREE m
+    pal = DSTRX_palette$
+    s = DSTR_trace$(w, h, px(), pal)
+    IF LEN(s) = 0 THEN
+        DSTRX_EXP_ERR = _IIF(LEN(DSTR_ERR), DSTR_ERR, "the layer is empty")
+        EXIT FUNCTION
+    END IF
+    IF DSTR_TR_RGB THEN c = DSTR_qb_n$(DSTR_TR_COL(0)) ELSE c = _TRIM$(STR$(DSTR_tr_pal%(DSTR_TR_COL(0), pal)))
+    v = DSTRX_new_vals$(s)
+    v = CLAY_val_put$(v, "X", _TRIM$(STR$(DSTR_TR_X))): v = CLAY_val_put$(v, "Y", _TRIM$(STR$(DSTR_TR_Y)))
+    v = CLAY_val_put$(v, "COLOR", c): v = CLAY_val_put$(v, "COLORS", _IIF(DSTR_TR_RGB, "RGB", "PALETTE"))
+    v = CLAY_val_put$(v, "SCALE", "4"): v = CLAY_val_put$(v, "ANGLE", "0")
+    ok = DSTRX_add_layer%(v, RTRIM$(LAYERS(li).label$) + " DRAW")
+    IF ok = 0 THEN DSTRX_EXP_ERR = "no room for another layer": EXIT FUNCTION
+    DSTRX_EXP_INFO = _TRIM$(STR$(DSTR_TR_PX)) + " pixels, " + _TRIM$(STR$(DSTR_TR_COLS)) + " colour" + _IIF(DSTR_TR_COLS > 1, "s", "") + " -> " + _TRIM$(STR$(LEN(s))) + " bytes" + _
+                     _IIF(DSTR_TR_RGB, " (32-bit colours)", "") + _IIF(DSTR_TR_SOFT, ", " + _TRIM$(STR$(DSTR_TR_SOFT)) + " half-transparent made solid", "")
+    DSTRX_trace_layer% = TRUE
+END FUNCTION
+
+''
+' Layer > CONVERT TO DRAW STRING: the current layer traced.
+SUB DSTRX_trace_action ()
+    IF DSTRX_trace_layer%(CURRENT_LAYER%) THEN
+        SOUND_play SND_NEW_LAYER
+        STATUS_flash "TRACED AS A DRAW STRING: " + UCASE$(DSTRX_EXP_INFO) + " - THE LAYER IS UNDER IT"
+    ELSE
+        STATUS_flash "CONVERT TO DRAW STRING: " + UCASE$(DSTRX_EXP_ERR)
+    END IF
+END SUB
+
+''
+' The whole picture of DRAW STRING layer slot as it is drawn, canvas size (each frame in
+' its cell, as DSTRX_render lays them; never the step-through's ghost). 0 on a mistake.
+FUNCTION DSTRX_sheet& (slot AS INTEGER)
+    DIM k AS INTEGER, img AS LONG, one AS LONG, f AS INTEGER, n AS INTEGER, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, v AS STRING, oldDest AS LONG
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT FUNCTION
+    IF DSTRX_frames%(k) THEN n = ANIM.count
+    IF n < 2 THEN DSTRX_sheet& = DSTRX_picture&(CLAY_VALS(k), SCRN.canvasW&, SCRN.canvasH&): EXIT FUNCTION
+    img = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
+    oldDest = _DEST: _DEST img: CLS , _RGBA32(0, 0, 0, 0): _DEST oldDest
+    FOR f = 1 TO n
+        IF ANIM_cell_rect%(f, cx, cy, cw, ch) THEN
+            IF CLAY_animated%(k) THEN v = CLAY_vals_at$(k, f) ELSE v = CLAY_VALS(k)
+            one = DSTRX_picture&(v, cw, ch)
+            IF one = 0 THEN _FREEIMAGE img: EXIT FUNCTION
+            IF DSTRX_reveal%(v) THEN DSTRX_reveal_paint one, DSTRX_reveal_m&(v, f, n)
+            _PUTIMAGE (cx, cy), one, img
+            _FREEIMAGE one
+        END IF
+    NEXT f
+    DSTRX_sheet& = img
+END FUNCTION
+
+''
+' DRAW STRING layer li into the nearest TEXTMODE layer under it: its picture laid on the
+' grid and turned into half-blocks by the drawing tools' own translation (TM_hb_commit% -
+' PAINT WITH, the character brush and the opacity lock as a stroke has them), one undo
+' step. The DRAW STRING layer is hidden after (its picture now lives in the cells), the
+' TEXTMODE layer made current.
+' TRUE + DSTRX_EXP_INFO (the TEXTMODE layer's name), or FALSE + DSTRX_EXP_ERR.
+FUNCTION DSTRX_to_textmode% (li AS INTEGER)
+    DIM tl AS INTEGER, i AS INTEGER, bz AS INTEGER, pic AS LONG, before AS LONG, ti AS LONG
+    DSTRX_EXP_ERR = "": DSTRX_EXP_INFO = ""
+    IF DSTRX_is%(li) = 0 THEN DSTRX_EXP_ERR = "the current layer is no DRAW STRING layer": EXIT FUNCTION
+    FOR i = 1 TO MAX_LAYERS ' (the TEXTMODE layer nearest under it)
+        IF LAYERS(i).imgHandle& < -1 _ANDALSO LAYERS(i).zIndex% < LAYERS(li).zIndex% _ANDALSO LAYERS(i).zIndex% > bz THEN
+            IF TM_hb_slot%(i) THEN tl = i: bz = LAYERS(i).zIndex%
+        END IF
+    NEXT i
+    IF tl = 0 THEN DSTRX_EXP_ERR = "no TEXTMODE layer under it": EXIT FUNCTION
+    pic = DSTRX_sheet&(li)
+    IF pic = 0 THEN DSTRX_EXP_ERR = "the string has a mistake - " + DSTR_ERR: EXIT FUNCTION
+    ' the grid keyed (TM_stroke_key): paint in a colour a cell shows already counts
+    TM_stroke_unkey
+    TM_KEY_SLOT = TM_hb_slot%(tl): TM_KEY_LI = tl
+    TM_IMG_OK(TM_KEY_SLOT) = FALSE
+    ti = LAYERS(tl).imgHandle&
+    TM_render TM_KEY_SLOT, ti, LAYERS(tl).apronW%, LAYERS(tl).apronH%
+    before = _COPYIMAGE(ti, 32)
+    _PUTIMAGE (LAYERS(tl).apronW%, LAYERS(tl).apronH%), pic, ti
+    _FREEIMAGE pic
+    IF TM_hb_commit%(tl, before, "DRAW String into TEXTMODE") = 0 THEN SAFE_FREEIMAGE before
+    TM_stroke_unkey
+    LAYERS(li).visible% = FALSE
+    LAYERS_select tl ' (the cells are what is worked on now)
+    LAYERS(tl).contentDirty% = TRUE
+    BLEND_invalidate_cache
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+    DSTRX_EXP_INFO = RTRIM$(LAYERS(tl).label$)
+    DSTRX_to_textmode% = TRUE
+END FUNCTION
+
+''
+' Layer > DRAW STRING INTO TEXTMODE.
+SUB DSTRX_textmode_action ()
+    IF DSTRX_to_textmode%(CURRENT_LAYER%) THEN
+        STATUS_flash "DRAWN INTO " + UCASE$(DSTRX_EXP_INFO) + " AS HALF-BLOCKS - THE DRAW STRING LAYER IS HIDDEN"
+    ELSE
+        STATUS_flash "DRAW STRING INTO TEXTMODE: " + UCASE$(DSTRX_EXP_ERR)
+    END IF
+END SUB
+
+''
+' SVG file f's shapes as a new DRAW STRING layer (DSTR_svg$: outlines, curves within
+' DSTRX_SVG_TOL px; made smaller to fit the canvas). One undo step. TRUE + DSTRX_EXP_INFO,
+' or FALSE + DSTRX_EXP_ERR.
+FUNCTION DSTRX_svg_layer% (f AS STRING)
+    DIM t AS STRING, s AS STRING, v AS STRING, c AS STRING, pal AS STRING
+    DSTRX_EXP_ERR = "": DSTRX_EXP_INFO = ""
+    t = DSTRX_read_text$(f)
+    IF LEN(t) = 0 THEN EXIT FUNCTION
+    pal = DSTRX_palette$
+    s = DSTR_svg$(t, DSTRX_SVG_TOL, SCRN.canvasW&, SCRN.canvasH&, pal)
+    IF LEN(s) = 0 THEN DSTRX_EXP_ERR = DSTR_ERR: EXIT FUNCTION
+    v = DSTRX_new_vals$(s)
+    IF DSTR_SVG_RGB THEN ' (a colour in no palette: 32-bit C numbers)
+        c = DSTR_qb_n$(DSTR_SVG_C0): v = CLAY_val_put$(v, "COLORS", "RGB")
+    ELSE
+        c = _TRIM$(STR$(DSTR_tr_pal%(DSTR_SVG_C0, pal)))
+    END IF
+    v = CLAY_val_put$(v, "X", _TRIM$(STR$(DSTR_SVG_X))): v = CLAY_val_put$(v, "Y", _TRIM$(STR$(DSTR_SVG_Y)))
+    v = CLAY_val_put$(v, "COLOR", c): v = CLAY_val_put$(v, "SCALE", "4"): v = CLAY_val_put$(v, "ANGLE", "0")
+    IF DSTRX_add_layer%(v, RECENT_extract_filename$(f)) = 0 THEN DSTRX_EXP_ERR = "no room for another layer": EXIT FUNCTION
+    DSTRX_EXP_INFO = _TRIM$(STR$(DSTR_SVG_N)) + " shape" + _IIF(DSTR_SVG_N > 1, "s", "") + ", " + _TRIM$(STR$(DSTR_SVG_COLS)) + " colour" + _IIF(DSTR_SVG_COLS > 1, "s", "") + _
+                     " -> " + _TRIM$(STR$(LEN(s))) + " bytes, " + _TRIM$(STR$(DSTR_SVG_W)) + " x " + _TRIM$(STR$(DSTR_SVG_H)) + _IIF(DSTR_SVG_RGB, " (32-bit colours)", "") + _
+                     _IIF(DSTR_SVG_SKIP, " (left out: " + DSTR_SVG_SKIPPED + ")", "")
+    DSTRX_svg_layer% = TRUE
+END FUNCTION
+
+''
+' Layer > NEW DRAW STRING FROM SVG...: pick an .svg.
+SUB DSTRX_svg_action ()
+    DIM f AS STRING, dp AS STRING
+    IF CFG.LAST_DIR_OPEN$ <> "" THEN dp = CFG.LAST_DIR_OPEN$ + "/" ELSE IF LAST_DIRECTORY$ <> "" THEN dp = LAST_DIRECTORY$ + "/"
+    POINTER_hide_for_dialog
+    f = DRAW_open_file$("New DRAW String from SVG", dp, "SVG pictures|*.svg|All Files|*.*", 0)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF f = "" THEN EXIT SUB
+    CFG.LAST_DIR_OPEN$ = CONFIG_extract_dir$(f): LAST_DIRECTORY$ = CFG.LAST_DIR_OPEN$: CONFIG_save
+    IF DSTRX_svg_layer%(f) THEN
+        SOUND_play SND_NEW_LAYER
+        STATUS_flash "DRAW STRING FROM SVG: " + UCASE$(DSTRX_EXP_INFO)
+    ELSE
+        STATUS_flash "NEW DRAW STRING FROM SVG: " + UCASE$(DSTRX_EXP_ERR)
+    END IF
+END SUB
+
+' =============================================================================
+' A LINKED SOURCE: the string read from a .bas / .txt file, again when it changes
+' =============================================================================
+
+''
+' Read DRAW STRING entry k's linked file (its LINK, LINK_DRAW - DSTR_link_pick%) into its
+' SRC (and, from a .bas, its VARPTR$ variables' values); no undo step - the file is the
+' source. 0 = it could not (DSTRX_EXP_ERR; the string stays as it was), 1 = read, the
+' same string, 2 = read and changed (the layer queued to draw again). Remembers the link
+' and the file's stamp (DSTRX_link_tick).
+FUNCTION DSTRX_link_load% (k AS INTEGER)
+    DIM lk AS STRING, wh AS STRING, t AS STRING, v AS STRING
+    DSTRX_EXP_ERR = ""
+    lk = DSTRX_val$(CLAY_VALS(k), "LINK", ""): wh = DSTRX_val$(CLAY_VALS(k), "LINK_DRAW", "")
+    DSTRX_LINK_KEY(k) = lk + CHR$(0) + wh
+    CLAY(k).stamp = 0
+    IF LEN(lk) = 0 THEN EXIT FUNCTION
+    IF _FILEEXISTS(lk) = 0 THEN DSTRX_EXP_ERR = "the linked file is not there: " + lk: EXIT FUNCTION
+    CLAY(k).stamp = gj_file_stamp&&(lk + CHR$(0))
+    t = DSTRX_read_text$(lk)
+    IF DSTR_link_pick%(t, (LCASE$(RIGHT$(lk, 4)) = ".bas"), wh) = 0 THEN DSTRX_EXP_ERR = DSTR_ERR + " (" + DSTRX_file_name$(lk) + ")": EXIT FUNCTION
+    v = CLAY_val_put$(CLAY_VALS(k), "SRC", UX_value_esc$(DSTR_LINK_SRC))
+    v = DSTRX_imp_vars$(v, DSTR_LINK_VARS)
+    DSTRX_link_load% = 1
+    IF v <> CLAY_VALS(k) THEN
+        CLAY_VALS(k) = v
+        CLAY(k).queued = TRUE
+        SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+        DSTRX_link_load% = 2
+    END IF
+END FUNCTION
+
+''
+' Path p's file name.
+FUNCTION DSTRX_file_name$ (p AS STRING)
+    DIM i AS LONG
+    FOR i = LEN(p) TO 1 STEP -1
+        IF MID$(p, i, 1) = "/" _ORELSE MID$(p, i, 1) = "\" THEN EXIT FOR
+    NEXT i
+    DSTRX_file_name$ = MID$(p, i + 1)
+END FUNCTION
+
+''
+' Each frame (CLAY_tick), every DSTRX_LINK_POLL seconds: a DRAW STRING layer whose link
+' is new (LAYER PROPERTIES > SOURCE, a document opened, an undo) or whose file changed is
+' read again (DSTRX_link_load%), the status bar saying so.
+SUB DSTRX_link_tick ()
+    STATIC lastT AS DOUBLE
+    DIM k AS INTEGER, lk AS STRING, st AS _INTEGER64, r AS INTEGER
+    IF ABS(TIMER(0.001) - lastT) < DSTRX_LINK_POLL THEN EXIT SUB
+    lastT = TIMER(0.001)
+    FOR k = 1 TO CLAY_N
+        IF CLAY(k).layerId <> 0 _ANDALSO CLAY(k).kind = CLAY_KIND_DRAW THEN
+            lk = DSTRX_val$(CLAY_VALS(k), "LINK", "")
+            IF LEN(lk) = 0 THEN
+                DSTRX_LINK_KEY(k) = ""
+            ELSE
+                st = 0: IF _FILEEXISTS(lk) THEN st = gj_file_stamp&&(lk + CHR$(0))
+                IF lk + CHR$(0) + DSTRX_val$(CLAY_VALS(k), "LINK_DRAW", "") <> DSTRX_LINK_KEY(k) _ORELSE st <> CLAY(k).stamp THEN
+                    r = DSTRX_link_load%(k)
+                    IF r = 0 THEN
+                        STATUS_flash "DRAW STRING LINK: " + UCASE$(DSTRX_EXP_ERR)
+                    ELSEIF r = 2 THEN
+                        STATUS_flash "DRAW STRING: READ AGAIN FROM " + DSTRX_file_name$(lk)
+                    END IF
+                END IF
+            END IF
+        END IF
+    NEXT k
+END SUB
+
+''
+' Layer > LINK DRAW STRING TO A FILE...: the current DRAW STRING layer's string from a .bas
+' or .txt picked (its first DRAW - LAYER PROPERTIES > SOURCE > WHICH picks another), read
+' now and whenever the file changes. One undo step (the link; the string as read).
+SUB DSTRX_link_action ()
+    DIM f AS STRING, dp AS STRING, slot AS INTEGER, k AS INTEGER
+    slot = CURRENT_LAYER%
+    IF DSTRX_is%(slot) = 0 THEN STATUS_flash "LINK DRAW STRING: THE CURRENT LAYER IS NO DRAW STRING LAYER": EXIT SUB
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    IF CFG.LAST_DIR_OPEN$ <> "" THEN dp = CFG.LAST_DIR_OPEN$ + "/" ELSE IF LAST_DIRECTORY$ <> "" THEN dp = LAST_DIRECTORY$ + "/"
+    POINTER_hide_for_dialog
+    f = DRAW_open_file$("Link DRAW String to a File", dp, "QB64 programs, text|*.bas|*.txt|All Files|*.*", 0)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF f = "" THEN EXIT SUB
+    CFG.LAST_DIR_OPEN$ = CONFIG_extract_dir$(f): LAST_DIRECTORY$ = CFG.LAST_DIR_OPEN$: CONFIG_save
+    DSTRX_link_set slot, f, ""
+END SUB
+
+''
+' Link DRAW STRING layer slot to file f (DRAW wh of a .bas; "" = the first): one undo step.
+SUB DSTRX_link_set (slot AS INTEGER, f AS STRING, wh AS STRING)
+    DIM k AS INTEGER, before AS STRING, r AS INTEGER
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    before = CLAY_state$(slot)
+    CLAY_VALS(k) = CLAY_val_put$(CLAY_val_put$(CLAY_VALS(k), "LINK", f), "LINK_DRAW", wh)
+    r = DSTRX_link_load%(k)
+    CLAY_record slot, before, "Link DRAW String"
+    IF r THEN
+        DSTRX_render slot
+        STATUS_flash "DRAW STRING LINKED TO " + DSTRX_file_name$(f) + _IIF(DSTR_IMP_ALL > 1 _ANDALSO LCASE$(RIGHT$(f, 4)) = ".bas", " - ITS FIRST OF" + STR$(DSTR_IMP_ALL) + " DRAWS (LAYER PROPERTIES > WHICH)", "")
+    ELSE
+        STATUS_flash "DRAW STRING LINK: " + UCASE$(DSTRX_EXP_ERR)
+    END IF
+END SUB
+
+' =============================================================================
+' REVEAL: a DRAW STRING drawn a little more each frame (a document with frames)
+' =============================================================================
+
+''
+' Values v's REVEAL: DSTRX_REV_OFF, _EVEN (spread over all the frames: the last shows it
+' all) or _PER (REVEAL_N drawing commands more each frame, then all of it held).
+FUNCTION DSTRX_reveal% (v AS STRING)
+    SELECT CASE UCASE$(_TRIM$(DSTRX_val$(v, "REVEAL", "OFF")))
+        CASE "EVEN": DSTRX_reveal% = DSTRX_REV_EVEN
+        CASE "PER FRAME", "PER": DSTRX_reveal% = DSTRX_REV_PER
+    END SELECT
+END FUNCTION
+
+''
+' Layer entry k draws frame by frame, each frame in its cell: keyframed values, or REVEAL
+' (with more than one frame).
+FUNCTION DSTRX_frames% (k AS INTEGER)
+    IF ANIM.count < 2 _ORELSE ANIM_cells% < 2 THEN EXIT FUNCTION
+    IF CLAY_animated%(k) THEN DSTRX_frames% = TRUE: EXIT FUNCTION
+    IF DSTRX_reveal%(CLAY_VALS(k)) THEN DSTRX_frames% = TRUE
+END FUNCTION
+
+''
+' How many drawing commands (lines, fills - not moves, colours) frame f of n shows.
+' Needs DSTR_ compiled from v (DSTRX_picture& did); -1 = all of them.
+FUNCTION DSTRX_reveal_m& (v AS STRING, f AS INTEGER, n AS INTEGER)
+    DIM td AS LONG
+    td = DSTRX_drawn_steps&
+    SELECT CASE DSTRX_reveal%(v)
+        CASE DSTRX_REV_EVEN: DSTRX_reveal_m& = CLNG(td * f / _MAX(1, n))
+        CASE DSTRX_REV_PER: DSTRX_reveal_m& = f * _MAX(1, VAL(DSTRX_val$(v, "REVEAL_N", "1")))
+        CASE ELSE: DSTRX_reveal_m& = -1
+    END SELECT
+END FUNCTION
+
+''
+' The steps of DSTR_'s last compile that draw (DSTR_SK_LINE / _FILL).
+FUNCTION DSTRX_drawn_steps& ()
+    DIM i AS LONG, n AS LONG
+    FOR i = 1 TO DSTR_STEPS
+        IF DSTR_STEP_K(i) = DSTR_SK_LINE _ORELSE DSTR_STEP_K(i) = DSTR_SK_FILL THEN n = n + 1
+    NEXT i
+    DSTRX_drawn_steps& = n
+END FUNCTION
+
+''
+' Picture img (just drawn whole by DSTRX_picture&) drawn again with only its first m drawing
+' commands (m < 0 or past them all: as it is).
+SUB DSTRX_reveal_paint (img AS LONG, m AS LONG)
+    DIM i AS LONG, c AS LONG, h AS LONG, s AS STRING, oldDest AS LONG
+    IF m < 0 THEN EXIT SUB
+    IF m >= DSTRX_drawn_steps& THEN EXIT SUB
+    FOR i = 1 TO DSTR_STEPS ' (the step of the m-th drawing one: the flat string to its end)
+        IF DSTR_STEP_K(i) = DSTR_SK_LINE _ORELSE DSTR_STEP_K(i) = DSTR_SK_FILL THEN
+            IF c = m THEN EXIT FOR
+            c = c + 1
+        END IF
+        h = i
+    NEXT i
+    IF m = 0 THEN h = 0
+    IF h = 0 THEN s = LEFT$(DSTR_FLAT, DSTR_FLAT0) ELSE s = LEFT$(DSTR_FLAT, DSTR_STEP_FLAT(h))
+    oldDest = _DEST
+    _DEST img
+    CLS , _RGBA32(0, 0, 0, 0)
+    DRAW DSTRX_real_of$(s)
+    _DEST oldDest
+END SUB
+
+''
+' CLAY_tick: when the frames changed (count, cell size), every DRAW STRING layer that draws
+' frame by frame - or did - is drawn again.
+SUB DSTRX_sheet_watch ()
+    STATIC stepCur AS INTEGER
+    DIM sig AS STRING, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, i AS INTEGER, r AS INTEGER
+    IF ANIM.current <> stepCur THEN ' (another frame on show: a layer stepped through frame by frame shows its steps there)
+        stepCur = ANIM.current
+        FOR i = 1 TO CLAY_N
+            IF DSTRX_STEP_ID <> 0 _ANDALSO CLAY(i).layerId = DSTRX_STEP_ID _ANDALSO CLAY(i).kind = CLAY_KIND_DRAW THEN
+                IF DSTRX_frames%(i) THEN CLAY(i).queued = TRUE
+            END IF
+        NEXT i
+    END IF
+    sig = STR$(ANIM.count) + STR$(ANIM_cells%) + STR$(SCRN.canvasW&) + STR$(SCRN.canvasH&)
+    IF ANIM.count > 1 THEN
+        r = ANIM_cell_rect%(1, cx, cy, cw, ch)
+        sig = sig + STR$(r) + STR$(cw) + STR$(ch)
+    END IF
+    IF sig = DSTRX_SHEET_SIG THEN EXIT SUB
+    DSTRX_SHEET_SIG = sig
+    FOR i = 1 TO CLAY_N
+        IF CLAY(i).layerId <> 0 _ANDALSO CLAY(i).kind = CLAY_KIND_DRAW THEN
+            IF CLAY(i).cells _ORELSE DSTRX_frames%(i) THEN CLAY(i).queued = TRUE
+        END IF
+    NEXT i
+END SUB
+
+''
+' QA dump: DSRV slot n1 n2 ... - for each DRAW STRING layer drawn frame by frame, the lit
+' pixels in each frame's cell (16 at most). Made again only after a render or a change of
+' the frames / history (it scans pixels).
+FUNCTION DSTRX_dump_cells$ ()
+    STATIC sig AS STRING, cached AS STRING
+    DIM s AS STRING, o AS STRING, i AS INTEGER, k AS INTEGER, f AS INTEGER, x AS LONG, y AS LONG, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG
+    DIM m AS _MEM, bw AS LONG, n AS LONG
+    s = STR$(CLAY_RENDERS) + DSTRX_SHEET_SIG + STR$(HISTORY.current) + STR$(HISTORY.count) + STR$(LAYER_COUNT%)
+    IF s = sig THEN DSTRX_dump_cells$ = cached: EXIT FUNCTION
+    sig = s
+    FOR i = 1 TO MAX_LAYERS
+        k = CLAY_of%(i)
+        IF k THEN
+            IF CLAY(k).kind = CLAY_KIND_DRAW _ANDALSO DSTRX_frames%(k) _ANDALSO LAYERS(i).imgHandle& < -1 THEN
+                o = o + "DSRV" + STR$(i)
+                m = _MEMIMAGE(LAYERS(i).imgHandle&)
+                bw = _WIDTH(LAYERS(i).imgHandle&)
+                FOR f = 1 TO _MIN(ANIM.count, 16)
+                    n = 0
+                    IF ANIM_cell_rect%(f, cx, cy, cw, ch) THEN
+                        FOR y = cy + LAYERS(i).apronH TO cy + LAYERS(i).apronH + ch - 1
+                            FOR x = cx + LAYERS(i).apronW TO cx + LAYERS(i).apronW + cw - 1
+                                IF _MEMGET(m, m.OFFSET + (y * bw + x) * 4, _UNSIGNED LONG) AND &HFF000000~& THEN n = n + 1
+                            NEXT x
+                        NEXT y
+                    END IF
+                    o = o + STR$(n)
+                NEXT f
+                _MEMFREE m
+                o = o + CHR$(10)
+            END IF
+        END IF
+    NEXT i
+    cached = o
+    DSTRX_dump_cells$ = o
+END FUNCTION
+

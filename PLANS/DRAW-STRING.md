@@ -127,7 +127,7 @@ watch it draw segment by statement by statement at a speed?"
   its source places (`_A` / `_B`), its text, its substring's name, the pen's angle / scale /
   colour after it. B / N belong to the move after them. `DSTR_FLAT0` = the start (BM x,y, C,
   S, TA) before the first command.
-- **Drawing step h**: `DSTRX_render` (one frame; an animated layer is not stepped) draws the
+- **Drawing step h**: `DSTRX_render` (one frame; a layer drawn frame by frame: the frame on show, EX4 below) draws the
   whole picture, then `DSTRX_step_paint`: the picture to alpha `DSTRX_GHOST` (56) by
   `_SETALPHA` (per channel: `_RGBA32(0,0,0,1) TO _RGBA32(255,255,255,255)` = every pixel with
   any alpha), and `LEFT$(DSTR_FLAT, DSTR_STEP_FLAT(h))` drawn solid on top; `POINT(2)` /
@@ -151,14 +151,74 @@ watch it draw segment by statement by statement at a speed?"
   string in conventional memory a value as long or shorter without updating its VARPTR$
   descriptor's length, so `X` read a stale length - phase 1's substrings could draw the old
   value's tail. `DSTRX_str$` empties each slot first.
-- Not yet: stroke <-> token (click a stroke on the canvas to light its command).
+- Stroke <-> token: S3 below.
 - QA: `QA/unit/draw-str-unit.bas` (mixed parsing, lexing, the step records, FLAT = X,
   the first n steps = their own string, the pen by POINT), `QA/tests/draw-string-step.sh`
   (CLI bare VARPTR$, the panel: |< > F10 Shift+F10 PLAY < >| STOP, the canvas ghosted then
   the same as before, no undo step); dump `DSPX` / `DSPB` / `DSPK`.
 
-## Open (from the spec)
+## Phases 3 (rest) - 7 and extras (2026-12-21 / 22, overnight task loop)
 
-- Step-through counts tokens or pixels? - `X` subroutines: a second string per layer or a
-  table of named substrings? (phase 1: a string input per `X` variable) - Record mode:
-  emit `S` / `TA`, or moves and colour only?
+Every item: a QA test (`QA/tests/draw-string-*.sh`), pure code in `QA/unit/draw-str-unit.bas`.
+
+- **S3 stroke <-> command**: `DSTR_pen_*` works the pen out as `sub_draw` does, so each step
+  has its kind (`DSTR_SK_LINE / MOVE / FILL`) and `DSTR_STEP_X0 / Y0 / X1 / Y1`. A click on the
+  canvas (a paint tool on the layer, `DSP_canvas_press%`) selects the nearest stroke's
+  command; the command under the pointer / selected / at the caret is outlined
+  (`DSP_outline_render`, theme `STRED_STROKE`). Test `draw-string-strokes.sh`.
+- **S4a drag end points**: `DSP_end_at&` / `DSP_drag_hold` rewrite the command's number from
+  the pointer (a length back through `TA` and `S`, `M x,y`, `M+` offsets solved); white
+  handles on outlined ends; one undo step. `draw-string-drag.sh`.
+- **S4b record**: REC (transport 11, action 2953). `DSTR_rec_encode$` (corners kept at 0.5 px,
+  `U D L R E F G H` runs merged, else `M+x,y`, Shift snaps) + `DSTR_rec_lead$` (relative `BM`
+  from the pen; `TA0 S4` first when the string left the pen turned / scaled). One undo step a
+  stroke. `draw-string-record.sh`.
+- **S5a Copy as QB64** (2954): `DSTR_qb64$` - the user's own form (VARPTR$ variables DIM'd with
+  their values) when that draws the same on a 32-bit screen, else one baked `DRAW`.
+  `draw-string-copy.sh`, `QA/unit/draw-str-qb64.sh` (compiles every case: same pixels).
+- **S5b Export .bas** (2955, `--export NAME.draw.bas`): one program, every shown DRAW STRING
+  layer bottom to top on its own image; MADE WITH DRAW when the picture is nothing else.
+  `draw-string-export.sh` (the compiled program = DRAW's PNG).
+- **S5c Import .bas** (2956, `--draw-string-import[-one]`): `DSTR_scan_bas%` (continuations,
+  `:`, REM, line numbers, CONST / assignments, `STR$` / `CHR$` / `*TRIM$`, VARPTR$ -> the
+  layer's variable). All as one, each its own, or one picked; each starts where the one
+  before left the pen. `draw-string-import.sh`.
+- **S6a Pixel to DRAW** (2957, `--draw-string-trace`): `DSTR_trace$` traces every opaque
+  pixel, lossless (not only outlines as the spec said: a chain code of every stroke, so a
+  filled shape comes back too). `draw-string-trace.sh`.
+- **S6b SVG to DRAW** (2958, `--draw-string-svg`): `DSTR_svg$` - paths (every command, arcs),
+  shapes, transforms, viewBox; curves within 0.5 px. Not an "SVG layer" (DRAW has none): a
+  file. `draw-string-svg.sh` (vs `rsvg-convert`).
+- **S7 stroke reveal**: REVEAL (OFF / EVEN / PER FRAME) + REVEAL_N in the form; on a document
+  with frames each frame draws more (`DSTRX_reveal_paint`). `draw-string-reveal.sh`.
+- **EX1 labels** (2959, the panel's LABELS): each drawing command's text beside its stroke,
+  an overlay only. `draw-string-labels.sh`.
+- **EX2 text mode** (2960, `--draw-string-textmode`): the picture laid on the TEXTMODE layer
+  under it, turned into half-blocks by `TM_hb_commit%` (the drawing tools' own translation,
+  the grid keyed first so a colour already shown counts); one undo step; the DRAW STRING
+  layer hidden after. `draw-string-textmode.sh`.
+- **EX3 linked source** (2961, LAYER PROPERTIES > SOURCE: FILE = `LINK`, WHICH = `LINK_DRAW`):
+  `DSTR_link_pick%` (a .txt: lines joined, `'` notes; a .bas: the n-th DRAW or one by name),
+  `DSTRX_link_tick` (every 0.5 s: `gj_file_stamp`) -> `DSTRX_link_load%`. Reading the file is
+  no undo step; the document keeps the last string. `draw-string-link.sh`.
+- **EX4 stepping and the rest**: `DSTRX_step_pause` / `_resume` around every top-level
+  command (`CMD_execute_action`): it sees the whole drawing, never the ghost. A layer drawn
+  frame by frame steps on `ANIM.current` (`DSTRX_cur_vals$`; `DSTRX_STEP_OX / OY` = that
+  cell, added wherever the panel maps steps to the canvas). `draw-string-step-export.sh`.
+- **T1**: the unit fuzzes the checker against QB64 (grammar + bytes, 8000 strings: refusals,
+  pixels, every step's pen), the lexer (3000), edge cases; `draw-string-roundtrip.sh` (.draw
+  save + open = a straight export, pixel for pixel).
+
+## Open questions - decided
+
+- **Step-through counts commands, not pixels** (so does REVEAL: drawing commands - lines and
+  fills; `C`, `B` moves, `TA` do not count). Commands map onto the string; pixels would be
+  smoother for long lines but could not light the string. A pixel REVEAL could come later.
+- **`X` subroutines: a string input per `X` variable** (its VARPTR$), as phase 1 made them -
+  no second string or table of named substrings. A linked .bas can still name them.
+- **Record emits moves only**: `U D L R E F G H` / `M+x,y` and a relative `BM`; `TA0 S4` only
+  when the string left the pen turned or scaled (so the stroke lands as drawn). No `C`: the
+  colour is the string's. Change it in the string.
+- **CR / LF in a string are its lines** (a long string over several lines): left out, as
+  the panel and LAYER PROPERTIES show it. QB64's DRAW refuses them, so the checker never
+  passes them on.

@@ -514,7 +514,7 @@ DO
         GUI_NEEDS_REDRAW% = TRUE : SCENE_DIRTY% = TRUE
     END IF
     ' --draw-string: its layers, on the document (and in its palette) - TOOLS/DRAW-STR-RUN
-    IF LEN(DSTRX_CLI_SRC) THEN DSTRX_cli_apply
+    IF LEN(DSTRX_CLI_SRC) _ORELSE LEN(DSTRX_CLI_IMP) _ORELSE DSTRX_CLI_TRACE _ORELSE DSTRX_CLI_TM _ORELSE LEN(DSTRX_CLI_SVG) THEN DSTRX_cli_apply
 
     ' --export-qb64 <path>: the command-line document (if any) has loaded by now.
     ' Export a standalone QB64 project to <path> and exit — no dialog, no alert

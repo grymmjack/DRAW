@@ -503,6 +503,7 @@ THEME.STRED_comment~&                = _RGB32(110, 150, 110)                   '
 THEME.STRED_bad~&                    = _RGB32(255, 90, 90)                     ' String editor: Not a command
 THEME.STRED_error~&                  = _RGB32(255, 80, 80)                     ' String editor: The error's underline and message
 THEME.STRED_step~&                   = _RGBA32(255, 200, 60, 90)               ' String editor: The step the step-through drew last
+THEME.STRED_stroke~&                 = _RGB32(255, 60, 200)                    ' String editor: A command's strokes outlined on the canvas
 THEME.PANEL_list_fg~&                = _RGB32(180, 180, 180)                   ' Row text
 THEME.PANEL_list_hover_bg~&          = _RGB32(65, 65, 65)                      ' Row under the pointer
 THEME.PANEL_list_sel_bg~&            = _RGB32(60, 60, 60)                      ' Selected row

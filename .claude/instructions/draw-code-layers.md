@@ -265,10 +265,19 @@ PLAY (MML) editor can reuse them:
   `DSTR_STEP_FLAT/DEPTH/A/B/TXT/SUB/TA/S/C` (`DSTR_step_rec`, after each command; B / N fold
   into the next move via `pfx`). **Any compile overwrites them** - other layers' renders too:
   read them right after `DSTRX_compile%` of the layer you mean (`DSP_step_load%`).
-- `DSTRX_STEP_ID` (historyId) / `_H`: `DSTRX_render` (single-frame path only) calls
-  `DSTRX_step_paint` - whole picture ghosted to `DSTRX_GHOST`, the first h steps solid, pen
-  from `POINT(2)/(3)` -> `DSTRX_PEN_X/Y/TA/S/C`. The ghost IS the layer's pixels while
-  stepping: `DRW_save` calls `DSP_step_end` first (exports don't - they take what is shown).
+- `DSTRX_STEP_ID` (historyId) / `_H`: `DSTRX_render` calls `DSTRX_step_paint` - whole
+  picture ghosted to `DSTRX_GHOST`, the first h steps solid, pen from `POINT(2)/(3)` ->
+  `DSTRX_PEN_X/Y/TA/S/C`. The ghost IS the layer's pixels while stepping, so
+  `CMD_execute_action` wraps every top-level command in `DSTRX_step_pause` / `_resume` (the
+  layer drawn whole meanwhile - an export, Copy Merged, a merge see the whole drawing) and
+  `DRW_save` calls `DSP_step_end`. Code that reads layer pixels OUTSIDE a command (a QA hook,
+  a timer) still sees the ghost.
+- A layer drawn frame by frame (`DSTRX_frames%`: keyframed, or REVEAL with frames) steps on
+  `ANIM.current` only, with that frame's values; `DSP_step_load%` compiles
+  `DSTRX_cur_vals$(k)`, which also sets `DSTRX_STEP_OX / OY` = that frame's cell. Steps are in
+  cell px: **add the offset** wherever steps meet the canvas (outline / labels: `ex = dx +
+  OX * z`; mouse: `MOUSE.X - OX`). `DSTRX_sheet_watch` re-draws the stepped layer when the
+  frame changes.
 - `DSTRX_turtle dx, dy` in SCREEN_render after FILL ADJ (only for the current, visible layer).
 - Panel: transport row `DSP.ty` over the help line, buttons `DSP_BX/BW`, track `DSP.kx/kw`,
   `DSP_hot%` (-1 = track), `DSP_transport b` -> `DSP_step_target&` -> `DSP_step_go h`;
@@ -277,6 +286,33 @@ PLAY (MML) editor can reuse them:
   (`DSP.stepHelp` via `DSP_step_mark`). F10 / F11 / F5 (+ Shift) in `DSP_key1`.
 - QA `draw-string-step.sh`; dump `DSPX stepping h n playing speed markA markB penX penY angle`,
   `DSPB i x y w h` (1 |< 2 < 3 > 4 IN 5 OUT 6 >| 7 PLAY 8 STOP 9 - 10 +), `DSPK` the track.
+
+### Phases 3 (rest) - 7 + extras (2026-12-22; PLANS/DRAW-STRING.md has the list)
+
+Actions 2953-2961 (`python3 DEV/check-action-ids.py` before taking another):
+2953 REC, 2954 COPY AS QB64, 2955 EXPORT .draw.bas, 2956 IMPORT from a program, 2957
+CONVERT TO DRAW STRING (trace), 2958 NEW FROM SVG, 2959 LABELS, 2960 INTO TEXTMODE, 2961
+LINK TO A FILE. Pure code in `TOOLS/DRAW-STR` (`DSTR_pen_*`, `DSTR_rec_*`, `DSTR_qb64$`,
+`DSTR_scan_bas%`, `DSTR_trace$`, `DSTR_svg$`, `DSTR_link_pick%`), DRAW's side in
+`TOOLS/DRAW-STR-RUN` (`DSTRX_`), panel bits in `GUI/DRAW-STR-PANEL` (`DSP_`).
+
+- **Values the form must show**: `LPP_sync` writes the form's values back over `CLAY_VALS`
+  (`CLAY_VALS(k) = LPP.vals`), so a value with no input in `DSTRX_form_file$` is lost the
+  first time the panel makes its form. A new layer value = a new form row (`LINK`,
+  `LINK_DRAW`, `REVEAL`, `REVEAL_N` all are).
+- **CLI**: `DSTRX_CLI_SET` (every `--draw-string-set`) goes to EVERY `--draw-string` layer of
+  the run; `--draw-string-svg` / `-import` / `-trace` layers come first and get none.
+  `--draw-string-set LINK=FILE` reads the file at once (`DSTRX_link_load%`) - the batch
+  export can come before the first `CLAY_tick`.
+- **Link** (`DSTRX_link_tick`, CLAY_tick, every `DSTRX_LINK_POLL` s): `DSTRX_LINK_KEY(k)` =
+  LINK + CHR$(0) + LINK_DRAW last read, `CLAY(k).stamp` = the file's `gj_file_stamp`
+  (unused by DRAW kind otherwise). Reset in both `CLAY` entry clears. The read is no undo
+  step; an undo that brings back an older SRC stays until the file changes again.
+- **Text mode** (`DSTRX_to_textmode%`): keys the grid as `TM_stroke_key` does (it only acts
+  for CURRENT_LAYER + some tools, so it is done by hand: `TM_KEY_SLOT / LI`, `TM_IMG_OK =
+  FALSE`, `TM_render`), copies, lays the picture, `TM_hb_commit%`, `TM_stroke_unkey`.
+- Dumps: `DSLK slot string` (a linked layer), `DSRV slot n1 n2 ...` (lit px per cell),
+  `DSPN on n first...` (labels). `DSPX`'s stepping field is 1 / 0 (not -1).
 
 ## Entry points
 

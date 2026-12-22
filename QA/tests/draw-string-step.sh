@@ -145,7 +145,7 @@ read -r LV LPX LPY LPW LPH _ <<< "$(dl LPP)"
 for i in 1 2 3 4 5 6 7 8; do # (the form is longer than the panel: scroll the S field into view)
     LX=$(grep -m1 "^LPPB V_S " "$D"); read -r _ _ FX FY FW FH <<< "$LX"
     [[ -n "$FH" ]] && (( FY >= LPY && FY + FH <= LPY + LPH )) && break
-    scroll_down $(( LPX + LPW / 2 )) $(( LPY + LPH / 2 )); wait_for 0.3 "scroll the form"; st
+    scroll_down $(( LPX + 8 )) $(( LPY + LPH / 2 )); wait_for 0.3 "scroll the form"; st
 done
 LX=$(grep -m1 "^LPPB V_S " "$D")
 read -r _ _ FX FY FW FH <<< "$LX"

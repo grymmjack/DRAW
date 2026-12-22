@@ -419,6 +419,8 @@ SUB CMD_init ()
     CMD_register "View: TEXTMODE Panel (show / hide)", "", CMD_CAT_VIEW, TXP_ACT_PANEL
     CMD_register "View: Layer Properties (show / hide)", "", CMD_CAT_VIEW, LPP_ACT_PANEL
     CMD_register "View: DRAW String Panel (show / hide)", "", CMD_CAT_VIEW, DSP_ACT_PANEL
+    CMD_register "DRAW String: Record (a stroke on the canvas becomes commands)", "", CMD_CAT_EDIT, DSP_ACT_REC
+    CMD_register "DRAW String: Labels (each command's text on the canvas by its stroke)", "", CMD_CAT_EDIT, DSP_ACT_LABELS
     CMD_register "Inspect Form (devtools: the Layer Properties form)", "", CMD_CAT_VIEW, UXIN_ACT_OPEN
     CMD_register "View: PANELS Bar (show / hide)", "", CMD_CAT_VIEW, CBAR_ACT_PANELS
     CMD_register "View: I/O Bar (show / hide)", "", CMD_CAT_VIEW, CBAR_ACT_IO
@@ -624,6 +626,13 @@ SUB CMD_init ()
     CMD_register "Move Brush: Reset the Move (Z, turn, size, opacity, tint)", "", CMD_CAT_EDIT, MVB_ACT_RESET
     CMD_register "Code Layer: New Code Layer (pick a .DRAW.BAS)", "", CMD_CAT_EDIT, CLAY_ACT_NEW
     CMD_register "Layer: New DRAW String Layer (QB64's DRAW commands)", "", CMD_CAT_EDIT, DSTRX_ACT_NEW
+    CMD_register "Layer: Copy DRAW String as QB64 (statements on the clipboard)", "", CMD_CAT_EDIT, DSTRX_ACT_COPY
+    CMD_register "Layer: New DRAW String from SVG (an .svg's shapes as DRAW moves)", "", CMD_CAT_EDIT, DSTRX_ACT_SVG
+    CMD_register "Layer: Convert to DRAW String (trace a pixel layer's pixels as DRAW commands)", "", CMD_CAT_EDIT, DSTRX_ACT_TRACE
+    CMD_register "Layer: Link DRAW String to a File (its string from a .bas / .txt, read again when it changes)", "", CMD_CAT_EDIT, DSTRX_ACT_LINK
+    CMD_register "Layer: DRAW String into TEXTMODE (its picture as half-blocks on the TEXTMODE layer below)", "", CMD_CAT_EDIT, DSTRX_ACT_TEXTMODE
+    CMD_register "Export DRAW Strings as a QB64 Program (every DRAW STRING layer, bottom to top)", "", CMD_CAT_FILE, DSTRX_ACT_EXPORT
+    CMD_register "Import DRAW Strings from a QB64 Program (its DRAW statements as layers)", "", CMD_CAT_FILE, DSTRX_ACT_IMPORT
     CMD_register "Code Layer: Edit Source", "", CMD_CAT_EDIT, CLAY_ACT_EDIT
     CMD_register "Code Layer: Refresh Cache (recompile + render)", "", CMD_CAT_EDIT, CLAY_ACT_REFRESH
     CMD_register "Code Layer: Embed Source in the .draw (toggle)", "", CMD_CAT_EDIT, CLAY_ACT_EMBED
@@ -1194,7 +1203,9 @@ SUB CMD_execute_action (action_id AS INTEGER)
     act = action_id ' (by reference: a command could change the variable it was passed in)
     ACTS.depth = ACTS.depth + 1
     ACTS_will_run act
+    IF ACTS.depth = 1 THEN DSTRX_step_pause ' (a DRAW STRING stepped through: the command sees the whole drawing - TOOLS/DRAW-STR-RUN)
     CMD_execute_action_run act
+    IF ACTS.depth = 1 THEN DSTRX_step_resume
     ACTS_did_run act
     ACTS.depth = ACTS.depth - 1
 END SUB
@@ -1866,6 +1877,20 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
         CASE CLAY_ACT_NEW TO CLAY_ACT_RASTERIZE ' Layer > NEW CODE LAYER / EDIT SOURCE / REFRESH CACHE / EMBED SOURCE / SHOW COMPILE LOG / RASTERIZE (TOOLS/CODE-LAYER-RUN)
             CLAY_action action_id%, 0
             GUI_NEEDS_REDRAW% = TRUE
+        CASE DSTRX_ACT_SVG ' Layer > NEW DRAW STRING FROM SVG (TOOLS/DRAW-STR-RUN)
+            DSTRX_svg_action
+        CASE DSTRX_ACT_TRACE ' Layer > CONVERT TO DRAW STRING (TOOLS/DRAW-STR-RUN)
+            DSTRX_trace_action
+        CASE DSTRX_ACT_LINK ' Layer > LINK DRAW STRING TO A FILE (TOOLS/DRAW-STR-RUN)
+            DSTRX_link_action
+        CASE DSTRX_ACT_TEXTMODE ' Layer > DRAW STRING INTO TEXTMODE (TOOLS/DRAW-STR-RUN)
+            DSTRX_textmode_action
+        CASE DSTRX_ACT_COPY ' Layer > COPY DRAW STRING AS QB64 (TOOLS/DRAW-STR-RUN)
+            DSTRX_copy_qb64
+        CASE DSTRX_ACT_EXPORT ' File > QUICKBASIC > EXPORT DRAW STRINGS AS A PROGRAM (TOOLS/DRAW-STR-RUN)
+            DSTRX_export_action
+        CASE DSTRX_ACT_IMPORT ' File > QUICKBASIC > IMPORT DRAW STRINGS FROM A PROGRAM (TOOLS/DRAW-STR-RUN)
+            DSTRX_import_action
         CASE DSTRX_ACT_NEW ' Layer > NEW DRAW STRING LAYER (TOOLS/DRAW-STR-RUN)
             CLAY_action action_id%, 0
             GUI_NEEDS_REDRAW% = TRUE
@@ -5152,6 +5177,10 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             LPP_toggle
         CASE DSP_ACT_PANEL ' View > DRAW String (GUI/DRAW-STR-PANEL)
             DSP_toggle
+        CASE DSP_ACT_LABELS ' DRAW String: Labels on / off (GUI/DRAW-STR-PANEL)
+            DSP_labels_toggle
+        CASE DSP_ACT_REC ' DRAW String: Record on / off (GUI/DRAW-STR-PANEL)
+            DSP_rec_toggle
         CASE UXIN_ACT_OPEN ' Inspect Form: the UX INSPECTOR on the Layer Properties form (GUI/UX-INSPECTOR)
             UXIN_open_layer_form
         CASE CBAR_ACT_PANELS ' View > PANELS Bar (GUI/CMDBARS)

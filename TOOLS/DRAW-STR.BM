@@ -223,6 +223,7 @@ FUNCTION DSTR_compile% (mode AS INTEGER, pal AS STRING, x AS DOUBLE, y AS DOUBLE
     DSTR_FLAT = o: DSTR_FLAT0 = LEN(o): DSTR_STEPS = 0
     DSTR_ST_TA = ang: DSTR_ST_S = scl: DSTR_ST_C = c
     DSTR_ST0_TA = ang: DSTR_ST0_S = scl: DSTR_ST0_C = c
+    DSTR_PX = x: DSTR_PY = y: DSTR_SG_K = DSTR_SK_NONE: DSTR_PB = FALSE: DSTR_PN = FALSE
     IF DSTR_run%(DSTR_S, DSTR_AT, o) = 0 THEN EXIT FUNCTION
     IF DSTR_NN > DSTR_NUM_MAX _ORELSE DSTR_SN > DSTR_STR_MAX THEN DSTR_ERR = "more than" + STR$(DSTR_NUM_MAX) + " different numbers (or" + STR$(DSTR_STR_MAX) + " strings) read through VARPTR$": EXIT FUNCTION
     DSTR_OUT = o
@@ -294,6 +295,7 @@ END FUNCTION
 
 FUNCTION DSTR_read% (o AS STRING)
     DIM c AS INTEGER, uc AS INTEGER, t0 AS LONG, pfx AS LONG, d AS DOUBLE, vi AS INTEGER, subS AS STRING, subAt AS STRING, so AS STRING, i AS LONG, n AS LONG
+    DIM rel AS INTEGER, mx AS DOUBLE
     n = LEN(DSTR_CUR)
     DO WHILE DSTR_I <= n
         t0 = DSTR_I
@@ -308,15 +310,18 @@ FUNCTION DSTR_read% (o AS STRING)
                     IF ASC(DSTR_CUR, DSTR_I) <> 32 _ANDALSO ASC(DSTR_CUR, DSTR_I) <> 9 THEN EXIT DO
                     DSTR_emit o, CHR$(ASC(DSTR_CUR, DSTR_I))
                 LOOP
+                rel = (ASC(DSTR_CUR, DSTR_I) = 43 _ORELSE ASC(DSTR_CUR, DSTR_I) = 45)
                 d = DSTR_draw_num#
                 IF DSTR_N_INV _ORELSE DSTR_N_UNDEF THEN DSTR_read% = DSTR_fail%("M needs x,y", t0): EXIT FUNCTION
                 DSTR_emit o, DSTR_num_out$(d, 0)
+                mx = d
                 IF DSTR_I > n THEN DSTR_read% = DSTR_fail%("M needs a comma: x,y", t0): EXIT FUNCTION
                 IF ASC(DSTR_CUR, DSTR_I) <> 44 THEN DSTR_read% = DSTR_fail%("M needs a comma: x,y", t0): EXIT FUNCTION
                 DSTR_emit o, ",": DSTR_I = DSTR_I + 1
                 d = DSTR_draw_num#
                 IF DSTR_N_INV _ORELSE DSTR_N_UNDEF THEN DSTR_read% = DSTR_fail%("M needs x,y", t0): EXIT FUNCTION
                 DSTR_emit o, DSTR_num_out$(d, 0)
+                DSTR_pen_m rel, mx, d
                 DSTR_step_rec pfx, t0
             CASE 84 ' TA n
                 DSTR_emit o, CHR$(c)
@@ -337,6 +342,7 @@ FUNCTION DSTR_read% (o AS STRING)
                 d = DSTR_draw_num#
                 IF DSTR_N_INV THEN DSTR_read% = DSTR_fail%("a bad number after " + CHR$(uc), t0): EXIT FUNCTION
                 DSTR_emit o, DSTR_num_out$(d, 0)
+                DSTR_pen_dir uc, _IIF(DSTR_N_UNDEF, 1#, d)
                 DSTR_step_rec pfx, t0
             CASE 67 ' C colour
                 DSTR_emit o, CHR$(c): DSTR_I = DSTR_I + 1
@@ -358,10 +364,12 @@ FUNCTION DSTR_read% (o AS STRING)
                 IF DSTR_N_INV _ORELSE DSTR_N_UNDEF THEN DSTR_read% = DSTR_fail%("P needs fill,border", t0): EXIT FUNCTION
                 IF DSTR_colour%(d) = 0 THEN DSTR_read% = DSTR_fail%("P's border " + DSTR_ERR, t0): EXIT FUNCTION
                 DSTR_emit o, DSTR_num_out$(d, -1)
+                DSTR_SG_K = DSTR_SK_FILL: DSTR_SG_X1 = DSTR_PX: DSTR_SG_Y1 = DSTR_PY
                 DSTR_step_rec pfx, t0
             CASE 66, 78 ' B, N: prefixes (part of the next command's step)
                 DSTR_emit o, CHR$(c): DSTR_I = DSTR_I + 1
                 IF pfx = 0 THEN pfx = t0
+                IF uc = 66 THEN DSTR_PB = TRUE ELSE DSTR_PN = TRUE ' (set, not toggled; a move clears them, an X's substring keeps them - sub_draw's prefix_b / _n)
             CASE 83 ' S scale
                 DSTR_emit o, CHR$(c): DSTR_I = DSTR_I + 1
                 d = DSTR_draw_num#
@@ -406,6 +414,53 @@ FUNCTION DSTR_read% (o AS STRING)
 END FUNCTION
 
 ''
+' The pen moves (sub_draw's udlr) n units in direction letter uc (U D L R E F G H) at the
+' angle and scale read so far; B: no line, N: back after. Sets the command's stroke.
+SUB DSTR_pen_dir (uc AS INTEGER, n AS DOUBLE)
+    DIM xx AS DOUBLE, yy AS DOUBLE
+    SELECT CASE uc
+        CASE 85: DSTR_pen_vec 0, -1, xx, yy ' U
+        CASE 68: DSTR_pen_vec 0, -1, xx, yy: xx = -xx: yy = -yy ' D
+        CASE 76: DSTR_pen_vec 1, 0, xx, yy: xx = -xx: yy = -yy ' L
+        CASE 82: DSTR_pen_vec 1, 0, xx, yy ' R
+        CASE 69: DSTR_pen_vec 1, -1, xx, yy ' E
+        CASE 70: DSTR_pen_vec 1, 1, xx, yy ' F
+        CASE 71: DSTR_pen_vec 1, -1, xx, yy: xx = -xx: yy = -yy ' G
+        CASE 72: DSTR_pen_vec 1, 1, xx, yy: xx = -xx: yy = -yy ' H
+    END SELECT
+    DSTR_pen_go DSTR_PX + xx * n * DSTR_ST_S / 4, DSTR_PY + yy * n * DSTR_ST_S / 4
+END SUB
+
+''
+' M x,y: absolute (unscaled) or, rel, x,y turned by the angle and scaled (sub_draw's M).
+SUB DSTR_pen_m (rel AS INTEGER, x AS DOUBLE, y AS DOUBLE)
+    DIM vx AS DOUBLE, vy AS DOUBLE, hx AS DOUBLE, hy AS DOUBLE
+    IF rel = 0 THEN DSTR_pen_go x, y: EXIT SUB
+    DSTR_pen_vec 0, -1, vx, vy: DSTR_pen_vec 1, 0, hx, hy
+    DSTR_pen_go DSTR_PX + (x * hx - y * vx) * DSTR_ST_S / 4, DSTR_PY + (x * hy - y * vy) * DSTR_ST_S / 4
+END SUB
+
+''
+' Vector (x, y) turned by the angle read so far, as sub_draw turns its four.
+SUB DSTR_pen_vec (x AS DOUBLE, y AS DOUBLE, ox AS DOUBLE, oy AS DOUBLE)
+    DIM a AS DOUBLE
+    IF DSTR_ST_TA = 0 THEN ox = x: oy = y: EXIT SUB
+    a = DSTR_ST_TA * 0.0174532925199433#
+    ox = x * COS(a) + y * SIN(a)
+    oy = y * COS(a) - x * SIN(a)
+END SUB
+
+''
+' The pen goes to (x2, y2): the command's stroke from where it is; B: a move, N: back.
+' The prefixes are spent.
+SUB DSTR_pen_go (x2 AS DOUBLE, y2 AS DOUBLE)
+    DSTR_SG_K = _IIF(DSTR_PB, DSTR_SK_MOVE, DSTR_SK_LINE): DSTR_SG_X1 = x2: DSTR_SG_Y1 = y2
+    DSTR_SG_X0 = DSTR_PX: DSTR_SG_Y0 = DSTR_PY
+    IF DSTR_PN = 0 THEN DSTR_PX = x2: DSTR_PY = y2
+    DSTR_PB = FALSE: DSTR_PN = FALSE
+END SUB
+
+''
 ' t onto the string for DRAW (o) and onto DSTR_FLAT.
 SUB DSTR_emit (o AS STRING, t AS STRING)
     o = o + t
@@ -420,7 +475,7 @@ SUB DSTR_step_rec (pfx AS LONG, t0 AS LONG)
     a = t0
     IF pfx > 0 THEN a = pfx
     pfx = 0
-    IF DSTR_STEPS >= DSTR_STEP_MAX THEN EXIT SUB
+    IF DSTR_STEPS >= DSTR_STEP_MAX THEN DSTR_SG_K = DSTR_SK_NONE: EXIT SUB
     DSTR_STEPS = DSTR_STEPS + 1: k = DSTR_STEPS
     DSTR_STEP_FLAT(k) = LEN(DSTR_FLAT)
     DSTR_STEP_DEPTH(k) = ABS(LEN(DSTR_SUB) > 0)
@@ -445,25 +500,36 @@ SUB DSTR_step_rec (pfx AS LONG, t0 AS LONG)
     LOOP
     DSTR_STEP_TXT(k) = t
     DSTR_STEP_TA(k) = DSTR_ST_TA: DSTR_STEP_S(k) = DSTR_ST_S: DSTR_STEP_C(k) = DSTR_ST_C
+    DSTR_STEP_K(k) = DSTR_SG_K
+    IF DSTR_SG_K = DSTR_SK_LINE _ORELSE DSTR_SG_K = DSTR_SK_MOVE THEN
+        DSTR_STEP_X0(k) = DSTR_SG_X0: DSTR_STEP_Y0(k) = DSTR_SG_Y0
+    ELSE
+        DSTR_STEP_X0(k) = DSTR_PX: DSTR_STEP_Y0(k) = DSTR_PY
+    END IF
+    IF DSTR_SG_K = DSTR_SK_NONE THEN
+        DSTR_STEP_X1(k) = DSTR_PX: DSTR_STEP_Y1(k) = DSTR_PY
+    ELSE
+        DSTR_STEP_X1(k) = DSTR_SG_X1: DSTR_STEP_Y1(k) = DSTR_SG_Y1
+    END IF
+    DSTR_STEP_PX(k) = DSTR_PX: DSTR_STEP_PY(k) = DSTR_PY
+    DSTR_SG_K = DSTR_SK_NONE
 END SUB
 
 ''
 ' What draw_num read, for DRAW: the characters as they were - a variable's mark made a
-' slot holding its value -, a colour (colr) translated (PALETTE: its colour's value).
+' slot holding its value d -, a colour (colr: d is translated already, DSTR_colour%) as
+' its value in PALETTE mode. (It translated d a second time once: a palette index's
+' 32-bit value is no index, so every compile in PALETTE mode left a stale DSTR_ERR.)
 FUNCTION DSTR_num_out$ (d AS DOUBLE, colr AS INTEGER)
-    DIM t AS STRING, p AS LONG, v AS DOUBLE, r AS INTEGER
+    DIM t AS STRING, p AS LONG
     t = DSTR_N_TXT
     IF DSTR_N_VAR THEN
-        v = d
-        IF colr THEN r = DSTR_colour%(v)
         p = INSTR(t, CHR$(1))
-        DSTR_num_out$ = LEFT$(t, p - 1) + DSTR_mark$(v)
+        DSTR_num_out$ = LEFT$(t, p - 1) + DSTR_mark$(d)
         EXIT FUNCTION
     END IF
     IF colr _ANDALSO DSTR_MODE = DSTR_PALETTE THEN
-        v = d
-        r = DSTR_colour%(v)
-        DSTR_num_out$ = _TRIM$(STR$(v)) ' (a whole number below 2^32: no exponent)
+        DSTR_num_out$ = _TRIM$(STR$(d)) ' (a whole number below 2^32: no exponent)
         EXIT FUNCTION
     END IF
     DSTR_num_out$ = t
@@ -811,3 +877,1593 @@ FUNCTION DSTR_ref_row% (k AS STRING)
         IF INSTR(" " + f + " ", " " + k + " ") THEN DSTR_ref_row% = r: EXIT FUNCTION
     NEXT r
 END FUNCTION
+
+' =============================================================================
+' Recording (phase 4): a mouse stroke as DRAW commands
+' =============================================================================
+
+''
+' The stroke through points 1..n (canvas px, no two in a row the same) as DRAW commands
+' from point 1: thinned to its corners (a point within DSTR_REC_TOL of the line between its
+' neighbours goes - a pixel staircase becomes one M), each part a letter when it runs along
+' one of DRAW's 8 directions (U D L R E F G H, a run of one letter merged: R1 R1 -> R2),
+' else M+dx,dy. snap: every part turned to the nearest of the 8 (Shift while recording).
+' A single point is R0 (a dot). For a pen at TA0 S4 (DSTR_rec_lead$ puts it there).
+FUNCTION DSTR_rec_encode$ (n AS LONG, xs() AS LONG, ys() AS LONG, snap AS INTEGER)
+    DIM i AS LONG, a AS LONG, b AS LONG, sp AS LONG, im AS LONG, d AS DOUBLE, dmax AS DOUBLE
+    DIM qx AS LONG, qy AS LONG, dx AS LONG, dy AS LONG, ax AS LONG, ay AS LONG, m AS LONG
+    DIM o AS STRING, lc AS STRING, c AS STRING, ln AS LONG
+    IF n < 1 THEN EXIT FUNCTION
+    IF n = 1 THEN DSTR_rec_encode$ = "R0": EXIT FUNCTION
+    REDIM keep(1 TO n) AS INTEGER, stA(1 TO n + 1) AS LONG, stB(1 TO n + 1) AS LONG
+    keep(1) = TRUE: keep(n) = TRUE
+    sp = 1: stA(1) = 1: stB(1) = n
+    DO WHILE sp > 0 ' (Ramer-Douglas-Peucker, a stack in place of recursion)
+        a = stA(sp): b = stB(sp): sp = sp - 1
+        IF b - a >= 2 THEN
+            dmax = -1: im = 0
+            FOR i = a + 1 TO b - 1
+                d = DSTR_rec_off#(xs(i), ys(i), xs(a), ys(a), xs(b), ys(b))
+                IF d > dmax THEN dmax = d: im = i
+            NEXT i
+            IF dmax > DSTR_REC_TOL THEN
+                keep(im) = TRUE
+                sp = sp + 1: stA(sp) = a: stB(sp) = im
+                sp = sp + 1: stA(sp) = im: stB(sp) = b
+            END IF
+        END IF
+    LOOP
+    qx = xs(1): qy = ys(1)
+    FOR i = 2 TO n
+        IF keep(i) THEN
+            dx = xs(i) - qx: dy = ys(i) - qy
+            IF snap THEN
+                ax = ABS(dx): ay = ABS(dy)
+                IF ax > 2.4142 * ay THEN
+                    dy = 0
+                ELSEIF ay > 2.4142 * ax THEN
+                    dx = 0
+                ELSE
+                    m = CLNG((ax + ay) / 2): dx = SGN(dx) * m: dy = SGN(dy) * m
+                END IF
+            END IF
+            IF dx <> 0 _ORELSE dy <> 0 THEN
+                c = DSTR_rec_dir$(dx, dy)
+                IF LEN(c) THEN
+                    IF c = lc THEN
+                        ln = ln + _MAX(ABS(dx), ABS(dy))
+                    ELSE
+                        IF LEN(lc) THEN o = o + " " + lc + _TRIM$(STR$(ln))
+                        lc = c: ln = _MAX(ABS(dx), ABS(dy))
+                    END IF
+                ELSE
+                    IF LEN(lc) THEN o = o + " " + lc + _TRIM$(STR$(ln)): lc = ""
+                    o = o + " M" + _IIF(dx < 0, "-", "+") + _TRIM$(STR$(ABS(dx))) + "," + _TRIM$(STR$(dy))
+                END IF
+                qx = qx + dx: qy = qy + dy
+            END IF
+        END IF
+    NEXT i
+    IF LEN(lc) THEN o = o + " " + lc + _TRIM$(STR$(ln))
+    IF LEN(o) = 0 THEN o = " R0"
+    DSTR_rec_encode$ = MID$(o, 2)
+END FUNCTION
+
+''
+' DRAW's letter for a move of (dx, dy) along one of its 8 directions ("" = none).
+FUNCTION DSTR_rec_dir$ (dx AS LONG, dy AS LONG)
+    IF dx = 0 THEN DSTR_rec_dir$ = _IIF(dy < 0, "U", "D"): EXIT FUNCTION
+    IF dy = 0 THEN DSTR_rec_dir$ = _IIF(dx > 0, "R", "L"): EXIT FUNCTION
+    IF dx = dy THEN DSTR_rec_dir$ = _IIF(dx > 0, "F", "H"): EXIT FUNCTION
+    IF dx = -dy THEN DSTR_rec_dir$ = _IIF(dx > 0, "E", "G")
+END FUNCTION
+
+''
+' How far (x, y) is from the line through (x1, y1) and (x2, y2) (from (x1, y1) when they meet).
+FUNCTION DSTR_rec_off# (x AS LONG, y AS LONG, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG)
+    DIM ex AS DOUBLE, ey AS DOUBLE, l AS DOUBLE
+    ex = x2 - x1: ey = y2 - y1: l = SQR(ex * ex + ey * ey)
+    IF l = 0 THEN DSTR_rec_off# = SQR((x - x1) ^ 2 + (y - y1) ^ 2): EXIT FUNCTION
+    DSTR_rec_off# = ABS(ex * (y - y1) - ey * (x - x1)) / l
+END FUNCTION
+
+''
+' What goes before a recorded stroke: the pen back to TA0 S4 when the string left it turned
+' or scaled (ta / s: the pen's state at the end of the string), then a B move from the pen
+' (penX, penY) to the stroke's first point (x, y) - relative, so the Move tool moves it with
+' the rest. "" when nothing is needed; else it ends in a space.
+FUNCTION DSTR_rec_lead$ (penX AS DOUBLE, penY AS DOUBLE, ta AS DOUBLE, s AS DOUBLE, x AS LONG, y AS LONG)
+    DIM t AS STRING, dx AS LONG, dy AS LONG
+    IF CLNG(ta) MOD 360 <> 0 THEN t = "TA0 "
+    IF s <> 4 THEN t = t + "S4 "
+    dx = CLNG(x - penX): dy = CLNG(y - penY)
+    IF dx <> 0 _ORELSE dy <> 0 THEN t = t + "BM" + _IIF(dx < 0, "-", "+") + _TRIM$(STR$(ABS(dx))) + "," + _TRIM$(STR$(dy)) + " "
+    DSTR_rec_lead$ = t
+END FUNCTION
+
+' =============================================================================
+' Copy as QB64 (phase 5): the layer as QB64 statements that draw the same pixels
+' =============================================================================
+
+''
+' After DSTR_compile% (TRUE): QB64-PE statements that draw what DRAW drew, on a 32-bit
+' screen - a comment, the start (pen, colour, scale, angle) as one DRAW, then the string.
+' The user's own form (their VARPTR$ variables DIM'd with their values, the expression as
+' typed) when it draws the same: colours as 32-bit values (RGB, or no C / P in it) and
+' every value fits its variable's type; else baked - one DRAW of what DRAW gets (colours
+' translated, X substrings put in place, values written as numbers; a value no number in
+' a DRAW string can say - a negative absolute M x - stays a variable). nm: the layer's
+' name; made: "DRAW 3.0.0" or so; seen: the variables DIM'd already ("|NAME|" each - one
+' program of many layers DIMs each once; the new ones are added). Lines end in CHR$(10).
+FUNCTION DSTR_qb64$ (nm AS STRING, made AS STRING, seen AS STRING)
+    DIM t AS STRING, nl AS STRING, decl AS STRING, i AS INTEGER, srcOk AS INTEGER, e AS STRING, s0 AS STRING
+    nl = CHR$(10)
+    s0 = DSTR_qb_gap$(DSTR_qb_gap$(DSTR_qb_gap$(LEFT$(DSTR_OUT, DSTR_FLAT0), "C="), "S="), "TA=") ' (BM10,10 C... S4 TA0)
+    t = "' DRAW STRING layer " + DSTR_qb_quote$(nm) + " - made with " + made + nl
+    t = t + "' on a 32-bit screen, e.g. SCREEN _NEWIMAGE(640, 480, 32)" + nl
+    srcOk = DSTR_qb_src_ok%
+    decl = ""
+    e = DSTR_qb_bake$(s0, decl, seen)
+    IF srcOk THEN
+        FOR i = 1 TO DSTR_VN
+            IF DSTR_VKIND(i) = DSTR_K_STR THEN
+                t = t + DSTR_qb_dim$(DSTR_qb_var$(i), "", DSTR_qb_lit$(DSTR_VVAL(i)), seen)
+            ELSE
+                t = t + DSTR_qb_dim$(DSTR_qb_var$(i), DSTR_qb_as$(i), DSTR_qb_n$(VAL(DSTR_VVAL(i))), seen)
+            END IF
+        NEXT i
+        t = t + decl
+        t = t + "DRAW " + e + " ' where it starts: the pen, its colour, scale and angle" + nl
+        t = t + "DRAW " + DSTR_qb_expr$(DSTR_S) + nl
+    ELSE
+        e = DSTR_qb_bake$(s0 + " " + MID$(DSTR_OUT, DSTR_FLAT0 + 1), decl, seen)
+        IF DSTR_VN > 0 THEN t = t + "' (its variables' values written in: " + DSTR_qb_vars$ + ")" + nl
+        t = t + decl
+        t = t + "DRAW " + e + nl
+    END IF
+    DSTR_qb64$ = t
+END FUNCTION
+
+''
+' s with a space before its first k (the start's pieces apart, for reading).
+FUNCTION DSTR_qb_gap$ (s AS STRING, k AS STRING)
+    DIM p AS LONG
+    p = INSTR(s, k)
+    IF p > 1 THEN DSTR_qb_gap$ = LEFT$(s, p - 1) + " " + MID$(s, p) ELSE DSTR_qb_gap$ = s
+END FUNCTION
+
+''
+' "DIM name AS ...: name = value" - or only the value, when seen has it DIM'd already.
+FUNCTION DSTR_qb_dim$ (nm AS STRING, ty AS STRING, v AS STRING, seen AS STRING)
+    DIM k AS STRING
+    k = "|" + UCASE$(nm) + "|"
+    IF INSTR(seen, k) THEN
+        DSTR_qb_dim$ = nm + " = " + v + CHR$(10)
+    ELSE
+        seen = seen + k
+        DSTR_qb_dim$ = "DIM " + nm + ty + ": " + nm + " = " + v + CHR$(10)
+    END IF
+END FUNCTION
+
+''
+' Can the user's own form be written? (Their string draws the same on a 32-bit screen.)
+FUNCTION DSTR_qb_src_ok% ()
+    DIM i AS INTEGER, v AS DOUBLE, nm AS STRING, su AS STRING
+    IF DSTR_MODE = DSTR_PALETTE THEN ' (palette numbers: only when no colour is in it)
+        IF DSTR_has_colour%(DSTR_S) THEN EXIT FUNCTION
+        FOR i = 1 TO DSTR_VN
+            IF DSTR_VKIND(i) = DSTR_K_STR THEN
+                IF DSTR_has_colour%(DSTR_VVAL(i)) THEN EXIT FUNCTION
+            END IF
+        NEXT i
+    END IF
+    FOR i = 1 TO DSTR_VN
+        nm = DSTR_VNAME(i): su = RIGHT$(nm, 1)
+        IF DSTR_VKIND(i) = DSTR_K_NUM THEN
+            v = VAL(DSTR_VVAL(i))
+            IF RIGHT$(nm, 2) = "%%" _ORELSE RIGHT$(nm, 2) = "&&" _ORELSE su = "~" THEN EXIT FUNCTION
+            IF RIGHT$(nm, 2) = "~%" THEN
+                IF v <> FIX(v) _ORELSE v < 0 _ORELSE v > 65535 THEN EXIT FUNCTION
+            ELSEIF RIGHT$(nm, 2) = "~&" THEN
+                IF v <> FIX(v) _ORELSE v < 0 _ORELSE v > 4294967295# THEN EXIT FUNCTION
+            ELSEIF su = "%" THEN
+                IF v <> FIX(v) _ORELSE v < -32768 _ORELSE v > 32767 THEN EXIT FUNCTION
+            ELSEIF su = "&" THEN
+                IF v <> FIX(v) _ORELSE ABS(v) > 2147483647 THEN EXIT FUNCTION
+            END IF
+            IF su = "!" _ANDALSO CSNG(v) <> v THEN EXIT FUNCTION
+            IF INSTR("%&!#", su) = 0 _ANDALSO CSNG(v) <> v THEN EXIT FUNCTION ' (no suffix: SINGLE)
+            IF INSTR(DSTR_qb_n$(v), "E") _ORELSE INSTR(DSTR_qb_n$(v), "D") THEN EXIT FUNCTION
+        ELSE
+            IF su <> "$" THEN EXIT FUNCTION ' (a string variable has to say so)
+        END IF
+    NEXT i
+    DSTR_qb_src_ok% = TRUE
+END FUNCTION
+
+''
+' Has DRAW string s a C or P command? (Marks are CHR$(1) + slot < 32: never a letter.)
+FUNCTION DSTR_has_colour% (s AS STRING)
+    DIM i AS LONG, c AS INTEGER
+    FOR i = 1 TO LEN(s)
+        c = ASC(s, i) OR 32
+        IF c = 99 _ORELSE c = 112 THEN DSTR_has_colour% = TRUE: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' Variable i's name for QB64 (as written; a reserved word / clash is the user's - QB64
+' said nothing about it in DRAW either, it only read the value).
+FUNCTION DSTR_qb_var$ (i AS INTEGER)
+    DSTR_qb_var$ = DSTR_VNAME(i)
+END FUNCTION
+
+''
+' " AS SINGLE" for a number variable with no type suffix (DIM with the suffix says it).
+FUNCTION DSTR_qb_as$ (i AS INTEGER)
+    IF INSTR("%&!#$", RIGHT$(DSTR_VNAME(i), 1)) = 0 THEN DSTR_qb_as$ = " AS SINGLE"
+END FUNCTION
+
+''
+' The variables and their values, for the baked form's comment.
+FUNCTION DSTR_qb_vars$ ()
+    DIM i AS INTEGER, t AS STRING
+    FOR i = 1 TO DSTR_VN
+        IF i > 1 THEN t = t + ", "
+        t = t + DSTR_VNAME(i) + " = " + _IIF(DSTR_VKIND(i) = DSTR_K_STR, DSTR_qb_quote$(DSTR_VVAL(i)), DSTR_qb_n$(VAL(DSTR_VVAL(i))))
+    NEXT i
+    DSTR_qb_vars$ = t
+END FUNCTION
+
+''
+' A number as QB64 writes it in source (no leading space).
+FUNCTION DSTR_qb_n$ (v AS DOUBLE)
+    DSTR_qb_n$ = _TRIM$(STR$(v))
+END FUNCTION
+
+''
+' s in double quotes for a comment (no escaping: a comment).
+FUNCTION DSTR_qb_quote$ (s AS STRING)
+    DSTR_qb_quote$ = CHR$(34) + s + CHR$(34)
+END FUNCTION
+
+''
+' s as a QB64 string expression: "..." pieces, a quote as CHR$(34), a control character
+' as CHR$(n); "" when empty.
+FUNCTION DSTR_qb_lit$ (s AS STRING)
+    DIM i AS LONG, c AS INTEGER, t AS STRING, q AS INTEGER
+    FOR i = 1 TO LEN(s)
+        c = ASC(s, i)
+        IF c = 34 _ORELSE c < 32 _ORELSE c = 127 THEN
+            IF q THEN t = t + CHR$(34): q = FALSE
+            IF LEN(t) THEN t = t + " + "
+            t = t + "CHR$(" + _TRIM$(STR$(c)) + ")"
+        ELSE
+            IF q = 0 THEN
+                IF LEN(t) THEN t = t + " + "
+                t = t + CHR$(34): q = TRUE
+            END IF
+            t = t + CHR$(c)
+        END IF
+    NEXT i
+    IF q THEN t = t + CHR$(34)
+    IF LEN(t) = 0 THEN t = CHR$(34) + CHR$(34)
+    DSTR_qb_lit$ = t
+END FUNCTION
+
+''
+' Parsed stream s (DSTR_S: CHR$(1) + variable marks the VARPTR$s) as a QB64 expression.
+FUNCTION DSTR_qb_expr$ (s AS STRING)
+    DIM i AS LONG, p AS LONG, t AS STRING
+    p = 1
+    DO
+        i = INSTR(p, s, CHR$(1))
+        IF i = 0 _ORELSE i >= LEN(s) THEN EXIT DO
+        IF i > p THEN t = DSTR_qb_join$(t, DSTR_qb_lit$(MID$(s, p, i - p)))
+        t = DSTR_qb_join$(t, "VARPTR$(" + DSTR_qb_var$(ASC(s, i + 1)) + ")")
+        p = i + 2
+    LOOP
+    IF p <= LEN(s) THEN t = DSTR_qb_join$(t, DSTR_qb_lit$(MID$(s, p)))
+    IF LEN(t) = 0 THEN t = CHR$(34) + CHR$(34)
+    DSTR_qb_expr$ = t
+END FUNCTION
+
+FUNCTION DSTR_qb_join$ (a AS STRING, b AS STRING)
+    IF LEN(a) = 0 THEN DSTR_qb_join$ = b ELSE DSTR_qb_join$ = a + " + " + b
+END FUNCTION
+
+''
+' Compiled stream o (DSTR_OUT or a piece: "=" + CHR$(1) + slot numbers, "X" + CHR$(2) +
+' slot substrings) as a QB64 expression: numbers written in, substrings put in place of
+' their X. A number no literal can say (a negative absolute M x, an exponent) stays a
+' VARPTR$ of a variable DSTR_N<slot>, its DIM added to decl (seen: DSTR_qb_dim$).
+FUNCTION DSTR_qb_bake$ (o AS STRING, decl AS STRING, seen AS STRING)
+    DIM i AS LONG, c AS INTEGER, acc AS STRING, t AS STRING, sl AS INTEGER, v AS DOUBLE, nt AS STRING, b AS STRING, vn AS STRING
+    i = 1
+    DO WHILE i <= LEN(o)
+        c = ASC(o, i)
+        IF c = 61 _ANDALSO i + 2 <= LEN(o) _ANDALSO ASC(o, i + 1) = 1 THEN ' =VARPTR$(number)
+            sl = ASC(o, i + 2): v = DSTR_NUM(sl): nt = DSTR_qb_n$(v)
+            b = RTRIM$(acc)
+            IF INSTR(nt, "E") _ORELSE INSTR(nt, "D") _ORELSE (v < 0 _ANDALSO UCASE$(RIGHT$(b, 1)) = "M") THEN
+                vn = "DSTR_N" + _TRIM$(STR$(sl))
+                decl = decl + DSTR_qb_dim$(vn, " AS DOUBLE", nt, seen)
+                t = DSTR_qb_join$(t, DSTR_qb_lit$(acc + "=")): acc = ""
+                t = DSTR_qb_join$(t, "VARPTR$(" + vn + ")")
+            ELSE
+                acc = acc + nt
+            END IF
+            i = i + 3
+        ELSEIF (c = 88 _ORELSE c = 120) _ANDALSO i + 2 <= LEN(o) _ANDALSO ASC(o, i + 1) = 2 THEN ' X + VARPTR$(substring)
+            sl = ASC(o, i + 2)
+            acc = acc + " " + DSTR_STR(sl) + " " ' (a space each side: its numbers stay its own)
+            i = i + 3
+        ELSE
+            IF ((c OR 32) >= 97 _ANDALSO (c OR 32) <= 122) _ANDALSO LEN(acc) > 0 THEN
+                IF ASC(acc, LEN(acc)) >= 48 _ANDALSO ASC(acc, LEN(acc)) <= 57 THEN acc = acc + " " ' (R10D5 -> R10 D5: a letter ends a number anyway)
+            END IF
+            acc = acc + CHR$(c): i = i + 1
+        END IF
+    LOOP
+    IF LEN(acc) _ORELSE LEN(t) = 0 THEN t = DSTR_qb_join$(t, DSTR_qb_lit$(acc))
+    DSTR_qb_bake$ = t
+END FUNCTION
+
+' =============================================================================
+' Import (phase 5): the DRAW statements of a QB64 program
+' =============================================================================
+
+''
+' Read program text t (lines LF / CRLF, " _" continues one): every DRAW statement whose
+' string can be worked out - literals, +, VARPTR$(v), a string variable or STR$ / LTRIM$ /
+' RTRIM$ / _TRIM$ of a number given a plain value earlier (name = "..." / 5 / CONST) - into
+' DSTR_IMP_*; the rest counted in DSTR_IMP_SKIPPED (DSTR_IMP_WHY the first one's reason).
+' A PSET / PRESET (x, y) before it is its start; SCREEN 12 / 13 / _NEWIMAGE(w, h[, 32]) the
+' screen's size (the pen starts in its middle) and 32-bit colours. Returns DSTR_IMP_N.
+FUNCTION DSTR_scan_bas% (t AS STRING)
+    DIM p AS LONG, q AS LONG, ln AS LONG, lnAt AS LONG, l AS STRING, st AS STRING, i AS LONG, c AS INTEGER, inQ AS INTEGER, a AS LONG
+    DIM hasXY AS INTEGER, px AS DOUBLE, py AS DOUBLE
+    DSTR_IMP_N = 0: DSTR_IMP_SKIPPED = 0: DSTR_IMP_WHY = "": DSTR_IMP_SW = 0: DSTR_IMP_SH = 0: DSTR_IMP_RGB = FALSE: DSTR_SYM_N = 0: DSTR_IMP_ALL = 0
+    p = 1: ln = 0
+    DO WHILE p <= LEN(t)
+        q = INSTR(p, t, CHR$(10)): IF q = 0 THEN q = LEN(t) + 1
+        l = MID$(t, p, q - p): p = q + 1: ln = ln + 1: lnAt = ln
+        IF RIGHT$(l, 1) = CHR$(13) THEN l = LEFT$(l, LEN(l) - 1)
+        DO WHILE RIGHT$(RTRIM$(l), 2) = " _" _ANDALSO p <= LEN(t) ' (a line that goes on)
+            l = LEFT$(RTRIM$(l), LEN(RTRIM$(l)) - 1)
+            q = INSTR(p, t, CHR$(10)): IF q = 0 THEN q = LEN(t) + 1
+            l = l + MID$(t, p, q - p): p = q + 1: ln = ln + 1
+            IF RIGHT$(l, 1) = CHR$(13) THEN l = LEFT$(l, LEN(l) - 1)
+        LOOP
+        ' statements: split at : outside quotes, up to a ' comment
+        inQ = FALSE: a = 1
+        FOR i = 1 TO LEN(l) + 1
+            IF i <= LEN(l) THEN c = ASC(l, i) ELSE c = 58
+            IF c = 34 THEN inQ = NOT inQ
+            IF inQ = 0 _ANDALSO (c = 58 _ORELSE c = 39) THEN
+                st = _TRIM$(MID$(l, a, i - a)): a = i + 1
+                DSTR_imp_stmt st, lnAt, hasXY, px, py
+                IF c = 39 THEN EXIT FOR
+            END IF
+        NEXT i
+    LOOP
+    DSTR_scan_bas% = DSTR_IMP_N
+END FUNCTION
+
+''
+' A linked file's DRAW string (a DRAW STRING layer's LINK): t = the file's text. A .txt
+' (isBas FALSE): every line joined by a space, lines starting ' left out (notes). A .bas:
+' its DRAW statements (DSTR_scan_bas%) - which = "" or a number: the n-th DRAW of the
+' program; a name: the DRAW of that variable (DRAW HOUSE$), else that string CONST /
+' variable's value (a name with no suffix also as NAME$). TRUE + DSTR_LINK_SRC /
+' DSTR_LINK_VARS, or FALSE + DSTR_ERR.
+FUNCTION DSTR_link_pick% (t AS STRING, isBas AS INTEGER, which AS STRING)
+    DIM p AS LONG, q AS LONG, l AS STRING, s AS STRING, wh AS STRING, alt AS STRING, k AS INTEGER, n AS LONG, ok AS INTEGER, v AS STRING
+    DSTR_LINK_SRC = "": DSTR_LINK_VARS = "": DSTR_ERR = "": DSTR_ERR_AT = 0
+    IF isBas = 0 THEN
+        p = 1
+        DO WHILE p <= LEN(t)
+            q = INSTR(p, t, CHR$(10)): IF q = 0 THEN q = LEN(t) + 1
+            l = MID$(t, p, q - p): p = q + 1
+            DO WHILE INSTR(l, CHR$(13)): MID$(l, INSTR(l, CHR$(13)), 1) = " ": LOOP
+            DO WHILE INSTR(l, CHR$(9)): MID$(l, INSTR(l, CHR$(9)), 1) = " ": LOOP
+            l = _TRIM$(l)
+            IF LEN(l) _ANDALSO LEFT$(l, 1) <> "'" THEN s = s + _IIF(LEN(s), " ", "") + l
+        LOOP
+        IF LEN(s) = 0 THEN DSTR_ERR = "the file has no DRAW commands": EXIT FUNCTION
+        DSTR_LINK_SRC = s
+        DSTR_link_pick% = TRUE
+        EXIT FUNCTION
+    END IF
+    n = DSTR_scan_bas%(t)
+    wh = UCASE$(_TRIM$(which))
+    IF LEN(wh) = 0 THEN wh = "1"
+    IF DSTR_all_digits%(wh) THEN
+        n = VAL(wh)
+        FOR k = 1 TO DSTR_IMP_N
+            IF DSTR_IMP_ORD(k) = n THEN GOTO dstrLinkPicked
+        NEXT k
+        IF DSTR_IMP_ALL = 0 THEN
+            DSTR_ERR = "the program has no DRAW statement"
+        ELSEIF n < 1 _ORELSE n > DSTR_IMP_ALL THEN
+            DSTR_ERR = "the program has" + STR$(DSTR_IMP_ALL) + " DRAW statement" + _IIF(DSTR_IMP_ALL > 1, "s", "")
+        ELSE
+            DSTR_ERR = "DRAW" + STR$(n) + " of the program uses something DRAW cannot know"
+        END IF
+        EXIT FUNCTION
+    END IF
+    alt = wh: IF INSTR("$%&!#", RIGHT$(wh, 1)) = 0 THEN alt = wh + "$"
+    FOR k = 1 TO DSTR_IMP_N
+        IF DSTR_IMP_RAW(k) = wh _ORELSE DSTR_IMP_RAW(k) = alt THEN GOTO dstrLinkPicked
+    NEXT k
+    v = DSTR_imp_get$(wh, ok)
+    IF ok = 0 _ANDALSO alt <> wh THEN v = DSTR_imp_get$(alt, ok)
+    IF ok _ANDALSO LEN(v) THEN DSTR_LINK_SRC = v: DSTR_link_pick% = TRUE: EXIT FUNCTION
+    DSTR_ERR = "no DRAW " + _TRIM$(which) + " in the program"
+    EXIT FUNCTION
+    dstrLinkPicked:
+    DSTR_LINK_SRC = DSTR_IMP_SRC(k): DSTR_LINK_VARS = DSTR_IMP_VARS(k)
+    DSTR_link_pick% = TRUE
+END FUNCTION
+
+''
+' TRUE when s is one or more digits and nothing else.
+FUNCTION DSTR_all_digits% (s AS STRING)
+    DIM i AS LONG, c AS INTEGER
+    IF LEN(s) = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO LEN(s)
+        c = ASC(s, i)
+        IF c < 48 _ORELSE c > 57 THEN EXIT FUNCTION
+    NEXT i
+    DSTR_all_digits% = TRUE
+END FUNCTION
+
+''
+' One statement of the program (DSTR_scan_bas%).
+SUB DSTR_imp_stmt (stIn AS STRING, ln AS LONG, hasXY AS INTEGER, px AS DOUBLE, py AS DOUBLE)
+    DIM st AS STRING, u AS STRING, wd AS STRING, e AS STRING, ok AS INTEGER, vars AS STRING, k AS LONG, x AS DOUBLE, y AS DOUBLE, raw AS STRING
+    st = stIn
+    DO WHILE LEN(st) _ANDALSO ASC(st, 1) >= 48 _ANDALSO ASC(st, 1) <= 57 ' (a line number)
+        st = MID$(st, 2)
+    LOOP
+    st = _TRIM$(st)
+    IF LEN(st) = 0 THEN EXIT SUB
+    u = UCASE$(st)
+    wd = DSTR_imp_word$(u)
+    SELECT CASE wd
+        CASE "REM": EXIT SUB
+        CASE "DRAW"
+            e = _TRIM$(MID$(st, 5))
+            IF LEN(e) = 0 THEN EXIT SUB
+            DSTR_IMP_ALL = DSTR_IMP_ALL + 1
+            vars = "": raw = UCASE$(e)
+            e = DSTR_imp_expr$(e, ok, vars)
+            IF ok = 0 THEN
+                DSTR_IMP_SKIPPED = DSTR_IMP_SKIPPED + 1
+                IF LEN(DSTR_IMP_WHY) = 0 THEN DSTR_IMP_WHY = "line" + STR$(ln) + ": " + vars
+                EXIT SUB
+            END IF
+            IF DSTR_IMP_N >= DSTR_IMP_MAX THEN DSTR_IMP_SKIPPED = DSTR_IMP_SKIPPED + 1: DSTR_IMP_WHY = "more than" + STR$(DSTR_IMP_MAX) + " DRAW statements": EXIT SUB
+            DSTR_IMP_N = DSTR_IMP_N + 1: k = DSTR_IMP_N
+            DSTR_IMP_SRC(k) = DSTR_imp_plain$(e): DSTR_IMP_VARS(k) = vars: DSTR_IMP_LN(k) = ln
+            DSTR_IMP_RAW(k) = raw: DSTR_IMP_ORD(k) = DSTR_IMP_ALL
+            DSTR_IMP_HASXY(k) = hasXY: DSTR_IMP_X(k) = px: DSTR_IMP_Y(k) = py
+            hasXY = FALSE
+            IF DSTR_imp_big_colour%(DSTR_IMP_SRC(k)) THEN DSTR_IMP_RGB = TRUE
+        CASE "PSET", "PRESET"
+            e = _TRIM$(MID$(st, LEN(wd) + 1))
+            IF UCASE$(LEFT$(e, 4)) = "STEP" THEN EXIT SUB ' (relative to the pen: not known here)
+            IF DSTR_imp_pair%(e, x, y) THEN hasXY = TRUE: px = x: py = y
+        CASE "SCREEN"
+            e = UCASE$(_TRIM$(MID$(st, 7)))
+            IF LEFT$(e, 2) = "12" THEN DSTR_IMP_SW = 640: DSTR_IMP_SH = 480
+            IF LEFT$(e, 2) = "13" THEN DSTR_IMP_SW = 320: DSTR_IMP_SH = 200
+            IF LEFT$(e, 2) = "9 " _ORELSE e = "9" THEN DSTR_IMP_SW = 640: DSTR_IMP_SH = 350
+            IF LEFT$(e, 9) = "_NEWIMAGE" THEN DSTR_imp_newimage e
+        CASE "CONST", "LET"
+            DSTR_imp_assign _TRIM$(MID$(st, LEN(wd) + 1))
+        CASE ELSE
+            IF INSTR(st, "=") THEN DSTR_imp_assign st
+            IF INSTR(u, "_NEWIMAGE(") _ANDALSO INSTR(u, "SCREEN") = 0 THEN DSTR_imp_newimage MID$(u, INSTR(u, "_NEWIMAGE")) ' (img& = _NEWIMAGE(...): SCREEN img&)
+    END SELECT
+END SUB
+
+''
+' The first word of u (letters, digits, _).
+FUNCTION DSTR_imp_word$ (u AS STRING)
+    DIM i AS LONG, c AS INTEGER
+    FOR i = 1 TO LEN(u)
+        c = ASC(u, i)
+        IF NOT ((c >= 65 _ANDALSO c <= 90) _ORELSE (c >= 48 _ANDALSO c <= 57) _ORELSE c = 95) THEN EXIT FOR
+    NEXT i
+    DSTR_imp_word$ = LEFT$(u, i - 1)
+END FUNCTION
+
+''
+' _NEWIMAGE(w, h[, 32]) (upper case): the screen's size, 32-bit colours.
+SUB DSTR_imp_newimage (e AS STRING)
+    DIM a AS LONG, b AS LONG, parts AS STRING, wd AS DOUBLE, hh AS DOUBLE, ok AS INTEGER, c1 AS LONG, c2 AS LONG
+    a = INSTR(e, "("): b = INSTR(a + 1, e, ")")
+    IF a = 0 _ORELSE b = 0 THEN EXIT SUB
+    parts = MID$(e, a + 1, b - a - 1)
+    c1 = INSTR(parts, ","): IF c1 = 0 THEN EXIT SUB
+    c2 = INSTR(c1 + 1, parts, ",")
+    wd = DSTR_imp_num#(LEFT$(parts, c1 - 1), ok): IF ok = 0 THEN EXIT SUB
+    IF c2 THEN hh = DSTR_imp_num#(MID$(parts, c1 + 1, c2 - c1 - 1), ok) ELSE hh = DSTR_imp_num#(MID$(parts, c1 + 1), ok)
+    IF ok = 0 THEN EXIT SUB
+    DSTR_IMP_SW = wd: DSTR_IMP_SH = hh
+    IF c2 THEN
+        IF _TRIM$(MID$(parts, c2 + 1)) = "32" THEN DSTR_IMP_RGB = TRUE
+    END IF
+END SUB
+
+''
+' "(x, y)..." -> x, y (numbers or known variables).
+FUNCTION DSTR_imp_pair% (e AS STRING, x AS DOUBLE, y AS DOUBLE)
+    DIM a AS LONG, b AS LONG, c AS LONG, ok AS INTEGER
+    a = INSTR(e, "("): b = INSTR(a + 1, e, ")"): c = INSTR(a + 1, e, ",")
+    IF a <> 1 _ORELSE b = 0 _ORELSE c = 0 _ORELSE c > b THEN EXIT FUNCTION
+    x = DSTR_imp_num#(MID$(e, a + 1, c - a - 1), ok): IF ok = 0 THEN EXIT FUNCTION
+    y = DSTR_imp_num#(MID$(e, c + 1, b - c - 1), ok): IF ok = 0 THEN EXIT FUNCTION
+    DSTR_imp_pair% = TRUE
+END FUNCTION
+
+''
+' name = value: remembered when the value is plain (a string expression of literals and
+' known strings, or a number); anything else forgets the name.
+SUB DSTR_imp_assign (s AS STRING)
+    DIM q AS LONG, nm AS STRING, e AS STRING, ok AS INTEGER, v AS STRING, d AS DOUBLE, vars AS STRING
+    q = INSTR(s, "=")
+    nm = UCASE$(_TRIM$(LEFT$(s, q - 1))): e = _TRIM$(MID$(s, q + 1))
+    IF LEN(nm) = 0 _ORELSE INSTR(nm, " ") _ORELSE INSTR(nm, "(") THEN EXIT SUB
+    IF RIGHT$(nm, 1) = "$" THEN
+        v = DSTR_imp_expr$(e, ok, vars)
+        IF ok _ANDALSO INSTR(v, "VARPTR$") = 0 THEN v = DSTR_imp_plain$(v) ELSE ok = FALSE
+    ELSE
+        d = DSTR_imp_num#(e, ok)
+        v = DSTR_qb_n$(d)
+    END IF
+    DSTR_imp_set nm, _IIF(ok, v, CHR$(0)) ' (CHR$(0): not known)
+END SUB
+
+SUB DSTR_imp_set (nm AS STRING, v AS STRING)
+    DIM i AS INTEGER
+    FOR i = 1 TO DSTR_SYM_N
+        IF DSTR_SYM_K(i) = nm THEN DSTR_SYM_V(i) = v: EXIT SUB
+    NEXT i
+    IF DSTR_SYM_N >= 256 THEN EXIT SUB
+    DSTR_SYM_N = DSTR_SYM_N + 1: DSTR_SYM_K(DSTR_SYM_N) = nm: DSTR_SYM_V(DSTR_SYM_N) = v
+END SUB
+
+''
+' A known name's value (ok FALSE when it is not known). A name without a suffix is also
+' looked for as written with none.
+FUNCTION DSTR_imp_get$ (nm AS STRING, ok AS INTEGER)
+    DIM i AS INTEGER, k AS STRING
+    k = UCASE$(_TRIM$(nm)): ok = FALSE
+    FOR i = 1 TO DSTR_SYM_N
+        IF DSTR_SYM_K(i) = k THEN
+            IF DSTR_SYM_V(i) <> CHR$(0) THEN ok = TRUE: DSTR_imp_get$ = DSTR_SYM_V(i)
+            EXIT FUNCTION
+        END IF
+    NEXT i
+END FUNCTION
+
+''
+' A number: a literal (&H / &O / &B too, a sign), or a known variable.
+FUNCTION DSTR_imp_num# (eIn AS STRING, ok AS INTEGER)
+    DIM e AS STRING, sg AS DOUBLE, v AS STRING, c AS INTEGER
+    e = _TRIM$(eIn): sg = 1: ok = FALSE
+    DO WHILE LEFT$(e, 1) = "-" _ORELSE LEFT$(e, 1) = "+"
+        IF LEFT$(e, 1) = "-" THEN sg = -sg
+        e = _TRIM$(MID$(e, 2))
+    LOOP
+    IF LEN(e) = 0 THEN EXIT FUNCTION
+    c = ASC(e, 1)
+    IF c = 38 THEN ' &H.. &O.. &B..
+        IF LEN(e) < 3 THEN EXIT FUNCTION
+        ok = TRUE: DSTR_imp_num# = sg * VAL(e)
+        EXIT FUNCTION
+    END IF
+    IF (c >= 48 _ANDALSO c <= 57) _ORELSE c = 46 THEN
+        IF _TRIM$(STR$(VAL(e))) = "" THEN EXIT FUNCTION
+        ok = TRUE: DSTR_imp_num# = sg * VAL(e)
+        EXIT FUNCTION
+    END IF
+    v = DSTR_imp_get$(e, ok)
+    IF ok THEN DSTR_imp_num# = sg * VAL(v)
+END FUNCTION
+
+''
+' A QB64 string expression as DRAW STRING source (quoted literals and VARPTR$(name)
+' joined by " + "): literals, +, VARPTR$(v) (its value, when known, into vars), a known
+' string variable, STR$ / LTRIM$ / RTRIM$ / _TRIM$ / CHR$ of what is known. ok FALSE with
+' the reason in vars when a part is not.
+FUNCTION DSTR_imp_expr$ (e AS STRING, ok AS INTEGER, vars AS STRING)
+    DIM i AS LONG, c AS INTEGER, o AS STRING, j AS LONG, nm AS STRING, arg AS STRING, v AS STRING, k AS INTEGER, part AS STRING, depth AS INTEGER, f AS STRING
+    ok = FALSE: i = 1
+    DO
+        DO WHILE i <= LEN(e) _ANDALSO (ASC(e, i) = 32 _ORELSE ASC(e, i) = 9): i = i + 1: LOOP
+        IF i > LEN(e) THEN EXIT DO
+        c = ASC(e, i)
+        part = ""
+        IF c = 34 THEN
+            j = INSTR(i + 1, e, CHR$(34)): IF j = 0 THEN j = LEN(e) + 1
+            part = CHR$(34) + MID$(e, i + 1, j - i - 1) + CHR$(34): i = j + 1
+        ELSE
+            j = i
+            DO WHILE j <= LEN(e)
+                c = ASC(UCASE$(e), j)
+                IF NOT ((c >= 65 _ANDALSO c <= 90) _ORELSE (c >= 48 _ANDALSO c <= 57) _ORELSE c = 95 _ORELSE c = 46 _ORELSE c = 36 _ORELSE c = 37 _ORELSE c = 38 _ORELSE c = 33 _ORELSE c = 35 _ORELSE c = 126) THEN EXIT DO
+                j = j + 1
+            LOOP
+            nm = MID$(e, i, j - i)
+            IF LEN(nm) = 0 THEN vars = "cannot read " + CHR$(34) + MID$(e, i) + CHR$(34): EXIT FUNCTION
+            i = j
+            DO WHILE i <= LEN(e) _ANDALSO ASC(e, i) = 32: i = i + 1: LOOP
+            f = UCASE$(nm)
+            IF i <= LEN(e) _ANDALSO ASC(e, i) = 40 THEN ' a function: its argument to the matching )
+                depth = 0
+                FOR j = i TO LEN(e)
+                    IF ASC(e, j) = 40 THEN depth = depth + 1
+                    IF ASC(e, j) = 41 THEN depth = depth - 1: IF depth = 0 THEN EXIT FOR
+                NEXT j
+                arg = _TRIM$(MID$(e, i + 1, j - i - 1)): i = j + 1
+                SELECT CASE f
+                    CASE "VARPTR$"
+                        part = "VARPTR$(" + arg + ")"
+                        v = DSTR_imp_get$(arg, k)
+                        IF k _ANDALSO INSTR(vars, arg + "=") = 0 THEN vars = vars + arg + "=" + v + CHR$(10)
+                    CASE "STR$", "LTRIM$", "RTRIM$", "_TRIM$", "CHR$"
+                        IF f = "STR$" _ORELSE f = "CHR$" THEN
+                            v = DSTR_qb_n$(DSTR_imp_num#(arg, k))
+                            IF k = 0 THEN vars = f + "(" + arg + "): " + arg + " is not known": EXIT FUNCTION
+                            IF f = "STR$" THEN v = _IIF(VAL(v) >= 0, " ", "") + v ELSE v = CHR$(VAL(v))
+                        ELSE
+                            v = DSTR_imp_expr$(arg, k, vars)
+                            IF k = 0 THEN EXIT FUNCTION
+                            IF INSTR(v, "VARPTR$") THEN vars = f + " of a VARPTR$": EXIT FUNCTION
+                            v = DSTR_imp_plain$(v)
+                            IF f = "LTRIM$" THEN v = LTRIM$(v)
+                            IF f = "RTRIM$" THEN v = RTRIM$(v)
+                            IF f = "_TRIM$" THEN v = _TRIM$(v)
+                        END IF
+                        part = CHR$(34) + v + CHR$(34)
+                    CASE ELSE
+                        vars = f + "(...) is not known": EXIT FUNCTION
+                END SELECT
+            ELSE ' a variable
+                v = DSTR_imp_get$(nm, k)
+                IF k = 0 _ORELSE RIGHT$(nm, 1) <> "$" THEN vars = nm + " is not known (no plain value before)": EXIT FUNCTION
+                part = CHR$(34) + v + CHR$(34)
+            END IF
+        END IF
+        IF LEN(o) THEN o = o + " + "
+        o = o + part
+        DO WHILE i <= LEN(e) _ANDALSO (ASC(e, i) = 32 _ORELSE ASC(e, i) = 9): i = i + 1: LOOP
+        IF i > LEN(e) THEN EXIT DO
+        IF ASC(e, i) <> 43 THEN vars = "cannot read " + CHR$(34) + MID$(e, i) + CHR$(34): EXIT FUNCTION
+        i = i + 1
+    LOOP
+    IF LEN(o) = 0 THEN vars = "no string": EXIT FUNCTION
+    ok = TRUE
+    DSTR_imp_expr$ = o
+END FUNCTION
+
+''
+' Source e (quoted literals + VARPTR$) as plain DRAW when it has no VARPTR$ (the quotes'
+' insides run together), else as it is - neighbouring literals joined into one.
+FUNCTION DSTR_imp_plain$ (e AS STRING)
+    DIM i AS LONG, o AS STRING, inQ AS INTEGER, c AS INTEGER, r AS STRING, p AS LONG
+    IF INSTR(e, "VARPTR$") = 0 THEN
+        FOR i = 1 TO LEN(e)
+            c = ASC(e, i)
+            IF c = 34 THEN
+                inQ = NOT inQ
+            ELSEIF inQ THEN
+                o = o + CHR$(c)
+            END IF
+        NEXT i
+        DSTR_imp_plain$ = o
+        EXIT FUNCTION
+    END IF
+    r = e ' ("a" + "b" -> "ab")
+    DO
+        p = INSTR(r, CHR$(34) + " + " + CHR$(34))
+        IF p = 0 THEN EXIT DO
+        r = LEFT$(r, p - 1) + MID$(r, p + 5)
+    LOOP
+    DSTR_imp_plain$ = r
+END FUNCTION
+
+''
+' Does DRAW text s have a C or P number above 255 (a 32-bit colour)?
+FUNCTION DSTR_imp_big_colour% (s AS STRING)
+    DIM i AS LONG, c AS INTEGER, j AS LONG
+    FOR i = 1 TO LEN(s)
+        c = ASC(s, i) OR 32
+        IF c = 99 _ORELSE c = 112 THEN
+            j = i + 1
+            DO WHILE j <= LEN(s) _ANDALSO ASC(s, j) = 32: j = j + 1: LOOP
+            IF VAL(MID$(s, j)) > 255 THEN DSTR_imp_big_colour% = TRUE: EXIT FUNCTION
+        END IF
+    NEXT i
+END FUNCTION
+
+''
+' Imports 1..n joined as one source: the pen goes on from one DRAW to the next as in the
+' program; a PSET / PRESET between them is a BM x,y.
+FUNCTION DSTR_imp_join$ ()
+    DIM i AS INTEGER, o AS STRING, s AS STRING
+    FOR i = 1 TO DSTR_IMP_N
+        s = DSTR_IMP_SRC(i)
+        IF INSTR(s, "VARPTR$") = 0 THEN s = CHR$(34) + s + CHR$(34)
+        IF i > 1 _ANDALSO DSTR_IMP_HASXY(i) THEN o = o + " + " + CHR$(34) + " BM" + DSTR_qb_n$(DSTR_IMP_X(i)) + "," + DSTR_qb_n$(DSTR_IMP_Y(i)) + " " + CHR$(34)
+        IF LEN(o) THEN o = o + " + " + CHR$(34) + " " + CHR$(34) + " + "
+        o = o + s
+    NEXT i
+    DSTR_imp_join$ = DSTR_imp_plain$(o)
+END FUNCTION
+
+' =============================================================================
+' PIXELS TO DRAW: a picture traced as DRAW commands (chain code)
+' =============================================================================
+
+''
+' The w x h picture px(0 TO w * h - 1) (32-bit colours; alpha < 128 = empty, more = that
+' colour made solid - DSTR_TR_SOFT counts the half-transparent ones) as one DRAW string
+' that draws exactly its pixels, at S4 TA0 from (DSTR_TR_X, DSTR_TR_Y), its first pixel.
+' Each colour is walked as 8-connected strokes of U E R F D G L H runs (a stroke only
+' crosses pixels of its own colour, so the order of colours does not matter), next one
+' after BM+x,y. pal = MKL$ colours (DSTRX_palette$): when every colour is in it the C
+' numbers are its indices, else 32-bit values (DSTR_TR_RGB). "" = no pixels or DSTR_ERR.
+FUNCTION DSTR_trace$ (w AS LONG, h AS LONG, px() AS _UNSIGNED LONG, pal AS STRING)
+    DIM n AS LONG, i AS LONG, c AS _UNSIGNED LONG, k AS INTEGER, last AS INTEGER
+    DIM x AS LONG, y AS LONG, penX AS LONG, penY AS LONG, first AS INTEGER, todo AS LONG, lp AS LONG, nl AS LONG
+    DIM best AS LONG, bk AS LONG, ky AS LONG, dx AS LONG, dy AS LONG, p AS LONG, d AS INTEGER, dir AS INTEGER, rn AS LONG
+    DSTR_ERR = "": DSTR_TR_COLS = 0: DSTR_TR_PX = 0: DSTR_TR_SOFT = 0: DSTR_TR_RGB = FALSE: DSTR_TB = "": DSTR_TBN = 0
+    n = w * h
+    IF n < 1 THEN EXIT FUNCTION
+    DIM ci(0 TO n - 1) AS INTEGER, st(0 TO n - 1) AS _BYTE, lst(0 TO n - 1) AS LONG
+    last = -1
+    FOR i = 0 TO n - 1 ' each pixel's colour (-1 = empty)
+        c = px(i)
+        IF _ALPHA32(c) < 128 THEN
+            ci(i) = -1
+        ELSE
+            IF _ALPHA32(c) < 255 THEN DSTR_TR_SOFT = DSTR_TR_SOFT + 1
+            c = c OR &HFF000000~&
+            IF last < 0 _ORELSE DSTR_TR_COL(_MAX(last, 0)) <> c THEN
+                last = -1
+                FOR k = 0 TO DSTR_TR_COLS - 1
+                    IF DSTR_TR_COL(k) = c THEN last = k: EXIT FOR
+                NEXT k
+                IF last < 0 THEN
+                    IF DSTR_TR_COLS >= DSTR_TR_COLS_MAX THEN DSTR_ERR = "more than" + STR$(DSTR_TR_COLS_MAX) + " colours (DRAW strings are for pixel art)": EXIT FUNCTION
+                    DSTR_TR_COL(DSTR_TR_COLS) = c: last = DSTR_TR_COLS: DSTR_TR_COLS = DSTR_TR_COLS + 1
+                END IF
+            END IF
+            ci(i) = last: DSTR_TR_PX = DSTR_TR_PX + 1
+        END IF
+    NEXT i
+    IF DSTR_TR_PX = 0 THEN EXIT FUNCTION
+    IF DSTR_TR_PX > DSTR_TR_PX_MAX THEN DSTR_ERR = "more than" + STR$(DSTR_TR_PX_MAX) + " pixels": EXIT FUNCTION
+    DSTR_TR_RGB = (LEN(pal) = 0)
+    FOR k = 0 TO DSTR_TR_COLS - 1 ' palette indices when every colour has one
+        IF DSTR_TR_RGB = 0 _ANDALSO DSTR_tr_pal%(DSTR_TR_COL(k), pal) < 0 THEN DSTR_TR_RGB = TRUE
+    NEXT k
+    first = TRUE
+    FOR k = 0 TO DSTR_TR_COLS - 1
+        nl = 0: todo = 0
+        FOR i = 0 TO n - 1
+            IF ci(i) = k THEN st(i) = 1: lst(nl) = i: nl = nl + 1: todo = todo + 1 ELSE st(i) = 0
+        NEXT i
+        IF DSTR_TR_RGB THEN DSTR_tb_add "C" + DSTR_qb_n$(DSTR_TR_COL(k)) ELSE DSTR_tb_add "C" + _TRIM$(STR$(DSTR_tr_pal%(DSTR_TR_COL(k), pal)))
+        lp = 0
+        DO WHILE todo > 0
+            ' a start: near the pen (an end of a line first), else the next one left in reading order
+            best = -1: bk = 2147483647
+            IF first = 0 THEN
+                FOR dy = -8 TO 8
+                    y = penY + dy
+                    IF y >= 0 _ANDALSO y < h THEN
+                        FOR dx = -8 TO 8
+                            x = penX + dx
+                            IF x >= 0 _ANDALSO x < w THEN
+                                IF st(y * w + x) = 1 THEN
+                                    ky = _MAX(ABS(dx), ABS(dy)) * 4 + _MIN(DSTR_tr_open%(st(), w, h, x, y), 3)
+                                    IF ky < bk THEN bk = ky: best = y * w + x
+                                END IF
+                            END IF
+                        NEXT dx
+                    END IF
+                NEXT dy
+            END IF
+            IF best < 0 THEN
+                DO WHILE st(lst(lp)) <> 1: lp = lp + 1: LOOP
+                best = lst(lp)
+            END IF
+            x = best MOD w: y = best \ w
+            IF first THEN
+                DSTR_TR_X = x: DSTR_TR_Y = y: first = FALSE
+            ELSE
+                DSTR_tb_add "BM" + _IIF(x >= penX, "+", "-") + _TRIM$(STR$(ABS(x - penX))) + "," + _IIF(y >= penY, "+", "-") + _TRIM$(STR$(ABS(y - penY)))
+            END IF
+            st(best) = 2: todo = todo - 1
+            penX = x: penY = y
+            dir = -1: rn = 0
+            DO ' the stroke: to the open neighbour with the fewest open neighbours (it keeps to the edge, so a fill spirals)
+                d = DSTR_tr_next%(st(), w, h, penX, penY, dir)
+                IF d < 0 THEN d = DSTR_tr_bridge%(st(), w, h, penX, penY) ' (through its own colour's pixels, drawn again: shorter than a BM)
+                IF d < 0 THEN EXIT DO
+                IF d <> dir _ANDALSO rn > 0 THEN DSTR_tb_add MID$("UERFDGLH", dir + 1, 1) + _IIF(rn > 1, _TRIM$(STR$(rn)), ""): rn = 0
+                dir = d: rn = rn + 1
+                penX = penX + DSTR_tr_dx%(d): penY = penY + DSTR_tr_dy%(d)
+                p = penY * w + penX
+                IF st(p) = 1 THEN st(p) = 2: todo = todo - 1
+            LOOP
+            IF rn > 0 THEN DSTR_tb_add MID$("UERFDGLH", dir + 1, 1) + _IIF(rn > 1, _TRIM$(STR$(rn)), "") ELSE DSTR_tb_add "R0" ' (a pixel alone)
+        LOOP
+    NEXT k
+    DSTR_trace$ = LEFT$(DSTR_TB, DSTR_TBN)
+    DSTR_TB = ""
+END FUNCTION
+
+''
+' Add t to DSTR_trace$'s output (a buffer that doubles: a big picture is many pieces).
+SUB DSTR_tb_add (t AS STRING)
+    IF DSTR_TBN + LEN(t) > LEN(DSTR_TB) THEN DSTR_TB = DSTR_TB + SPACE$(_MAX(LEN(DSTR_TB), 4096) + LEN(t))
+    MID$(DSTR_TB, DSTR_TBN + 1, LEN(t)) = t
+    DSTR_TBN = DSTR_TBN + LEN(t)
+END SUB
+
+''
+' The index of colour c in pal (MKL$ colours, opaque), -1 when it has none.
+FUNCTION DSTR_tr_pal% (c AS _UNSIGNED LONG, pal AS STRING)
+    DIM i AS LONG, v AS _UNSIGNED LONG
+    FOR i = 0 TO LEN(pal) \ 4 - 1
+        v = CVL(MID$(pal, i * 4 + 1, 4)) ' (CVL is signed: through an unsigned first)
+        IF (v OR &HFF000000~&) = c THEN DSTR_tr_pal% = i: EXIT FUNCTION
+    NEXT i
+    DSTR_tr_pal% = -1
+END FUNCTION
+
+''
+' Direction d's step (0 U 1 E 2 R 3 F 4 D 5 G 6 L 7 H).
+FUNCTION DSTR_tr_dx% (d AS INTEGER)
+    DSTR_tr_dx% = ASC("12221000", d + 1) - 49
+END FUNCTION
+
+FUNCTION DSTR_tr_dy% (d AS INTEGER)
+    DSTR_tr_dy% = ASC("00122210", d + 1) - 49
+END FUNCTION
+
+''
+' Open (not yet drawn) pixels of the colour around (x, y).
+FUNCTION DSTR_tr_open% (st() AS _BYTE, w AS LONG, h AS LONG, x AS LONG, y AS LONG)
+    DIM d AS INTEGER, nx AS LONG, ny AS LONG, o AS INTEGER
+    FOR d = 0 TO 7
+        nx = x + DSTR_tr_dx%(d): ny = y + DSTR_tr_dy%(d)
+        IF nx >= 0 _ANDALSO nx < w _ANDALSO ny >= 0 _ANDALSO ny < h THEN
+            IF st(ny * w + nx) = 1 THEN o = o + 1
+        END IF
+    NEXT d
+    DSTR_tr_open% = o
+END FUNCTION
+
+''
+' The next step from (x, y): to an open neighbour - the one with the fewest open neighbours
+' of its own, then on in direction dir, then a straight step before a diagonal. -1: none.
+FUNCTION DSTR_tr_next% (st() AS _BYTE, w AS LONG, h AS LONG, x AS LONG, y AS LONG, dir AS INTEGER)
+    DIM d AS INTEGER, nx AS LONG, ny AS LONG, ky AS LONG, bk AS LONG, best AS INTEGER
+    best = -1: bk = 2147483647
+    FOR d = 0 TO 7
+        nx = x + DSTR_tr_dx%(d): ny = y + DSTR_tr_dy%(d)
+        IF nx >= 0 _ANDALSO nx < w _ANDALSO ny >= 0 _ANDALSO ny < h THEN
+            IF st(ny * w + nx) = 1 THEN
+                ky = DSTR_tr_open%(st(), w, h, nx, ny) * 4 + _IIF(d = dir, 0, 2) + (d AND 1)
+                IF ky < bk THEN bk = ky: best = d
+            END IF
+        END IF
+    NEXT d
+    DSTR_tr_next% = best
+END FUNCTION
+
+''
+' The first step of the shortest way (at most 4 steps) from (x, y) through pixels of its
+' colour (drawn or not) to an open one; -1 when there is none that near.
+FUNCTION DSTR_tr_bridge% (st() AS _BYTE, w AS LONG, h AS LONG, x AS LONG, y AS LONG)
+    DIM qx(0 TO 80) AS INTEGER, qy(0 TO 80) AS INTEGER, q1(0 TO 80) AS INTEGER, seen(0 TO 80) AS _BYTE
+    DIM qa AS INTEGER, qb AS INTEGER, d AS INTEGER, nx AS INTEGER, ny AS INTEGER, s AS INTEGER, ax AS LONG, ay AS LONG
+    seen(40) = 1: qb = 1 ' (offsets -4..4 square: index (dy + 4) * 9 + dx + 4)
+    DO WHILE qa < qb
+        FOR d = 0 TO 7
+            nx = qx(qa) + DSTR_tr_dx%(d): ny = qy(qa) + DSTR_tr_dy%(d)
+            IF ABS(nx) <= 4 _ANDALSO ABS(ny) <= 4 THEN
+                ax = x + nx: ay = y + ny
+                IF ax >= 0 _ANDALSO ax < w _ANDALSO ay >= 0 _ANDALSO ay < h THEN
+                    s = st(ay * w + ax)
+                    IF s <> 0 _ANDALSO seen((ny + 4) * 9 + nx + 4) = 0 THEN
+                        seen((ny + 4) * 9 + nx + 4) = 1
+                        IF qa = 0 THEN q1(qb) = d ELSE q1(qb) = q1(qa)
+                        IF s = 1 THEN DSTR_tr_bridge% = q1(qb): EXIT FUNCTION
+                        qx(qb) = nx: qy(qb) = ny: qb = qb + 1
+                    END IF
+                END IF
+            END IF
+        NEXT d
+        qa = qa + 1
+    LOOP
+    DSTR_tr_bridge% = -1
+END FUNCTION
+
+
+' =============================================================================
+' SVG TO DRAW: an .svg's shapes as DRAW moves (outlines; curves flattened)
+' =============================================================================
+
+''
+' The shapes of SVG text t (path - every command, arcs too -, line, polyline, polygon,
+' rect, circle, ellipse; transforms on them and their groups, the viewBox) as one DRAW
+' string of moves at S4 TA0 from (DSTR_SVG_X, DSTR_SVG_Y): their outlines in their stroke
+' colour (else their fill's), curves flattened to within tol pixels. 1 SVG pixel = 1 pixel,
+' made smaller to fit fitW x fitH when it is bigger (0 = never); DSTR_SVG_W x _H its size.
+' Points are rounded to whole pixels first, so the moves never drift; a move along a row,
+' a column or a diagonal is a letter run, any other M+x,y. The C numbers are pal's
+' indices (MKL$ colours) when every colour is in it, else 32-bit values. Text, images and
+' <use> are left out (DSTR_SVG_SKIP, DSTR_SVG_SKIPPED). "" = nothing drawn (DSTR_ERR).
+FUNCTION DSTR_svg$ (t AS STRING, tol AS DOUBLE, fitW AS LONG, fitH AS LONG, pal AS STRING)
+    DIM cols AS STRING, i AS LONG, v AS _UNSIGNED LONG, idx AS INTEGER
+    IF DSTR_sv_run%(t, tol, fitW, fitH, "", cols) = 0 THEN EXIT FUNCTION
+    idx = (LEN(pal) > 0)
+    FOR i = 0 TO LEN(cols) \ 4 - 1
+        v = CVL(MID$(cols, i * 4 + 1, 4))
+        IF idx _ANDALSO DSTR_tr_pal%(v, pal) < 0 THEN idx = FALSE
+    NEXT i
+    DSTR_SVG_RGB = (idx = 0)
+    IF idx THEN
+        IF DSTR_sv_run%(t, tol, fitW, fitH, pal, cols) = 0 THEN EXIT FUNCTION
+    END IF
+    DSTR_svg$ = LEFT$(DSTR_TB, DSTR_TBN)
+    DSTR_TB = ""
+END FUNCTION
+
+''
+' One pass of DSTR_svg$: the moves into DSTR_TB (C numbers pal's indices; "" = 32-bit),
+' the colours used into cols (MKL$ each). FALSE + DSTR_ERR when nothing is drawn.
+FUNCTION DSTR_sv_run% (t AS STRING, tol AS DOUBLE, fitW AS LONG, fitH AS LONG, pal AS STRING, cols AS STRING)
+    DIM p AS LONG, q AS LONG, tg AS STRING, nm AS STRING, closing AS INTEGER, selfc AS INTEGER, skipD AS INTEGER, skipNm AS STRING
+    DIM depth AS INTEGER, ms(0 TO 63) AS STRING, cs(0 TO 63) AS STRING, lt AS STRING
+    DIM vb AS STRING, vi AS LONG, ok AS INTEGER, vbx AS DOUBLE, vby AS DOUBLE, vbw AS DOUBLE, vbh AS DOUBLE, sw AS DOUBLE, sh AS DOUBLE, s AS DOUBLE, k AS DOUBLE
+    DIM st AS STRING, fl AS STRING, c AS _UNSIGNED LONG, hasC AS INTEGER, e AS DOUBLE, f AS DOUBLE
+    DSTR_ERR = "": DSTR_TB = "": DSTR_TBN = 0: DSTR_SVG_N = 0: DSTR_SVG_SKIP = 0: DSTR_SVG_SKIPPED = "": DSTR_SVG_COLS = 0: cols = ""
+    DSTR_SV_HAVE = FALSE: DSTR_SV_RD = -1: DSTR_SV_RN = 0: DSTR_SV_CURSET = FALSE: DSTR_SV_WANT = "": DSTR_SV_PEND = FALSE
+    DSTR_SV_TOL = _MAX(tol, 0.05)
+    lt = LCASE$(t)
+    p = INSTR(lt, "<svg")
+    IF p = 0 THEN DSTR_ERR = "no <svg> in it": EXIT FUNCTION
+    q = INSTR(p, t, ">"): IF q = 0 THEN DSTR_ERR = "the <svg> tag is not closed": EXIT FUNCTION
+    tg = MID$(t, p, q - p + 1)
+    vb = DSTR_sv_attr$(tg, "viewBox"): vi = 1
+    vbx = DSTR_sv_num#(vb, vi, ok): vby = DSTR_sv_num#(vb, vi, ok): vbw = DSTR_sv_num#(vb, vi, ok): vbh = DSTR_sv_num#(vb, vi, ok)
+    IF ok = 0 _ORELSE vbw <= 0 _ORELSE vbh <= 0 THEN vbx = 0: vby = 0: vbw = 0: vbh = 0
+    sw = DSTR_sv_len#(DSTR_sv_attr$(tg, "width")): sh = DSTR_sv_len#(DSTR_sv_attr$(tg, "height"))
+    IF vbw = 0 THEN vbw = sw: vbh = sh
+    IF sw <= 0 THEN sw = vbw
+    IF sh <= 0 THEN sh = vbh
+    IF sw <= 0 _ORELSE sh <= 0 _ORELSE vbw <= 0 _ORELSE vbh <= 0 THEN DSTR_ERR = "it has no size (no width / height or viewBox)": EXIT FUNCTION
+    s = _MIN(sw / vbw, sh / vbh) ' (preserveAspectRatio's default: uniform, in the middle)
+    k = 1
+    IF fitW > 0 _ANDALSO fitH > 0 _ANDALSO (sw > fitW _ORELSE sh > fitH) THEN k = _MIN(fitW / sw, fitH / sh)
+    DSTR_SVG_W = INT(sw * k + 0.5): DSTR_SVG_H = INT(sh * k + 0.5)
+    e = (-vbx * s + (sw - vbw * s) / 2) * k: f = (-vby * s + (sh - vbh * s) / 2) * k
+    ms(0) = DSTR_sv_m$(s * k, 0, 0, s * k, e, f)
+    DO
+        p = INSTR(p, t, "<")
+        IF p = 0 THEN EXIT DO
+        IF MID$(t, p, 4) = "<!--" THEN
+            q = INSTR(p + 4, t, "-->"): IF q = 0 THEN EXIT DO
+            p = q + 3: _CONTINUE
+        END IF
+        IF MID$(t, p, 9) = "<![CDATA[" THEN
+            q = INSTR(p + 9, t, "]]>"): IF q = 0 THEN EXIT DO
+            p = q + 3: _CONTINUE
+        END IF
+        q = DSTR_sv_tag_end&(t, p): IF q = 0 THEN EXIT DO
+        tg = MID$(t, p, q - p + 1): p = q + 1
+        IF MID$(tg, 2, 1) = "?" _ORELSE MID$(tg, 2, 1) = "!" THEN _CONTINUE
+        closing = (MID$(tg, 2, 1) = "/")
+        selfc = (MID$(tg, LEN(tg) - 1, 1) = "/")
+        nm = DSTR_sv_name$(tg)
+        IF skipD > 0 THEN ' (inside something it does not draw: until its own close)
+            IF nm = skipNm THEN
+                IF closing THEN skipD = skipD - 1 ELSE IF selfc = 0 THEN skipD = skipD + 1
+            END IF
+            _CONTINUE
+        END IF
+        IF closing THEN
+            IF nm = "g" _ORELSE nm = "svg" _ORELSE nm = "a" _ORELSE nm = "switch" THEN
+                IF depth > 0 THEN depth = depth - 1
+            END IF
+            _CONTINUE
+        END IF
+        IF LCASE$(DSTR_sv_prop$(tg, "display")) = "none" _ORELSE LCASE$(DSTR_sv_prop$(tg, "visibility")) = "hidden" THEN
+            IF selfc = 0 THEN skipD = 1: skipNm = nm
+            _CONTINUE
+        END IF
+        SELECT CASE nm
+            CASE "defs", "symbol", "clippath", "mask", "pattern", "marker", "style", "title", "desc", "metadata", "lineargradient", "radialgradient", "filter", "script", "foreignobject"
+                IF selfc = 0 THEN skipD = 1: skipNm = nm
+            CASE "text", "image", "use"
+                DSTR_SVG_SKIP = DSTR_SVG_SKIP + 1
+                IF INSTR(DSTR_SVG_SKIPPED, "<" + nm + ">") = 0 THEN DSTR_SVG_SKIPPED = DSTR_SVG_SKIPPED + _IIF(LEN(DSTR_SVG_SKIPPED), " ", "") + "<" + nm + ">"
+                IF selfc = 0 THEN skipD = 1: skipNm = nm
+            CASE "g", "svg", "a", "switch"
+                IF selfc = 0 _ANDALSO depth < 63 THEN
+                    ms(depth + 1) = DSTR_sv_mul$(ms(depth), DSTR_sv_xform$(DSTR_sv_attr$(tg, "transform"))) ' (a nested <svg>: a group - its own viewport is not kept)
+                    cs(depth + 1) = DSTR_sv_inherit$(cs(depth), tg)
+                    depth = depth + 1
+                END IF
+            CASE "path", "line", "polyline", "polygon", "rect", "circle", "ellipse"
+                DSTR_sv_setm DSTR_sv_mul$(ms(depth), DSTR_sv_xform$(DSTR_sv_attr$(tg, "transform")))
+                st = DSTR_sv_inherit$(cs(depth), tg)
+                fl = MID$(st, INSTR(st, "|") + 1): st = LEFT$(st, INSTR(st, "|") - 1)
+                IF st = "" THEN st = "none"
+                IF fl = "" THEN fl = "black" ' (SVG's defaults: no stroke, a black fill)
+                c = DSTR_sv_col~&(st, hasC)
+                IF hasC = 0 THEN c = DSTR_sv_col~&(fl, hasC)
+                IF hasC THEN
+                    IF INSTR(cols, MKL$(c)) = 0 THEN cols = cols + MKL$(c): DSTR_SVG_COLS = DSTR_SVG_COLS + 1
+                    IF DSTR_SVG_COLS = 1 THEN DSTR_SVG_C0 = c
+                    DSTR_sv_want_col c, pal
+                    DSTR_sv_shape nm, tg
+                    DSTR_SVG_N = DSTR_SVG_N + 1
+                END IF
+        END SELECT
+    LOOP
+    DSTR_sv_flush
+    IF DSTR_TBN = 0 THEN DSTR_ERR = "nothing it can draw" + _IIF(LEN(DSTR_SVG_SKIPPED), " (left out: " + DSTR_SVG_SKIPPED + ")", ""): EXIT FUNCTION
+    DSTR_sv_run% = TRUE
+END FUNCTION
+
+''
+' Where the tag starting at p ends (its >, past quoted attribute values); 0 = never.
+FUNCTION DSTR_sv_tag_end& (t AS STRING, p AS LONG)
+    DIM i AS LONG, ch AS INTEGER, qc AS INTEGER
+    FOR i = p + 1 TO LEN(t)
+        ch = ASC(t, i)
+        IF qc THEN
+            IF ch = qc THEN qc = 0
+        ELSEIF ch = 34 _ORELSE ch = 39 THEN
+            qc = ch
+        ELSEIF ch = 62 THEN
+            DSTR_sv_tag_end& = i: EXIT FUNCTION
+        END IF
+    NEXT i
+END FUNCTION
+
+''
+' A tag's element name, lower case, without a namespace prefix (svg:path -> path).
+FUNCTION DSTR_sv_name$ (tg AS STRING)
+    DIM i AS LONG, ch AS STRING, o AS STRING
+    i = 2: IF MID$(tg, 2, 1) = "/" THEN i = 3
+    DO WHILE i <= LEN(tg)
+        ch = MID$(tg, i, 1)
+        IF ch = " " _ORELSE ch = ">" _ORELSE ch = "/" _ORELSE ASC(ch) < 33 THEN EXIT DO
+        o = o + ch: i = i + 1
+    LOOP
+    IF INSTR(o, ":") THEN o = MID$(o, _INSTRREV(o, ":") + 1)
+    DSTR_sv_name$ = LCASE$(o)
+END FUNCTION
+
+''
+' Attribute nm of tag tg ("" when it has none).
+FUNCTION DSTR_sv_attr$ (tg AS STRING, nm AS STRING)
+    DIM p AS LONG, i AS LONG, qc AS STRING, e AS LONG
+    p = 1
+    DO
+        p = INSTR(p, tg, nm)
+        IF p = 0 THEN EXIT FUNCTION
+        IF p > 1 _ANDALSO ASC(tg, p - 1) <= 32 THEN
+            i = p + LEN(nm)
+            DO WHILE i <= LEN(tg) _ANDALSO ASC(tg, _MIN(i, LEN(tg))) <= 32: i = i + 1: LOOP
+            IF MID$(tg, i, 1) = "=" THEN
+                i = i + 1
+                DO WHILE i <= LEN(tg) _ANDALSO ASC(tg, _MIN(i, LEN(tg))) <= 32: i = i + 1: LOOP
+                qc = MID$(tg, i, 1)
+                IF qc = CHR$(34) _ORELSE qc = "'" THEN
+                    e = INSTR(i + 1, tg, qc)
+                    IF e THEN DSTR_sv_attr$ = MID$(tg, i + 1, e - i - 1): EXIT FUNCTION
+                END IF
+            END IF
+        END IF
+        p = p + 1
+    LOOP
+END FUNCTION
+
+''
+' Presentation property nm: its style="" declaration (CSS beats the attribute), else the attribute.
+FUNCTION DSTR_sv_prop$ (tg AS STRING, nm AS STRING)
+    DIM sty AS STRING, e AS LONG, d AS STRING, c AS LONG
+    sty = DSTR_sv_attr$(tg, "style")
+    DO WHILE LEN(sty)
+        e = INSTR(sty, ";"): IF e = 0 THEN e = LEN(sty) + 1
+        d = LEFT$(sty, e - 1): sty = MID$(sty, e + 1)
+        c = INSTR(d, ":")
+        IF c THEN
+            IF LCASE$(_TRIM$(LEFT$(d, c - 1))) = nm THEN DSTR_sv_prop$ = _TRIM$(MID$(d, c + 1)): EXIT FUNCTION
+        END IF
+    LOOP
+    DSTR_sv_prop$ = _TRIM$(DSTR_sv_attr$(tg, nm))
+END FUNCTION
+
+''
+' "stroke|fill" for tag tg under its parent's (inherited when it sets none; "" = unset).
+FUNCTION DSTR_sv_inherit$ (parent AS STRING, tg AS STRING)
+    DIM st AS STRING, fl AS STRING, b AS LONG
+    b = INSTR(parent, "|")
+    IF b THEN st = LEFT$(parent, b - 1): fl = MID$(parent, b + 1)
+    IF LEN(DSTR_sv_prop$(tg, "stroke")) THEN st = DSTR_sv_prop$(tg, "stroke")
+    IF LEN(DSTR_sv_prop$(tg, "fill")) THEN fl = DSTR_sv_prop$(tg, "fill")
+    DSTR_sv_inherit$ = st + "|" + fl
+END FUNCTION
+
+''
+' An SVG paint as a colour (alpha FF); ok = FALSE for none. #rgb, #rrggbb, rgb(r, g, b) (or
+' %), the basic names; anything else (a gradient, currentColor) is black.
+FUNCTION DSTR_sv_col~& (txtIn AS STRING, ok AS INTEGER)
+    DIM s AS STRING, i AS LONG, r AS DOUBLE, g AS DOUBLE, b AS DOUBLE, okn AS INTEGER, n AS LONG, pc AS INTEGER
+    s = LCASE$(_TRIM$(txtIn)): ok = TRUE
+    IF s = "none" _ORELSE s = "transparent" _ORELSE s = "" THEN ok = FALSE: EXIT FUNCTION
+    IF LEFT$(s, 1) = "#" THEN
+        IF LEN(s) = 4 THEN s = "#" + STRING$(2, MID$(s, 2, 1)) + STRING$(2, MID$(s, 3, 1)) + STRING$(2, MID$(s, 4, 1))
+        IF LEN(s) >= 7 THEN DSTR_sv_col~& = VAL("&H" + MID$(s, 2, 6) + "~&") OR &HFF000000~&: EXIT FUNCTION
+    END IF
+    IF LEFT$(s, 4) = "rgb(" THEN
+        pc = INSTR(s, "%") > 0
+        i = 5: r = DSTR_sv_num#(s, i, okn): g = DSTR_sv_num#(s, i, okn): b = DSTR_sv_num#(s, i, okn)
+        IF pc THEN r = r * 2.55: g = g * 2.55: b = b * 2.55
+        DSTR_sv_col~& = _RGB32(_MAX(0, _MIN(255, r)), _MAX(0, _MIN(255, g)), _MAX(0, _MIN(255, b))): EXIT FUNCTION
+    END IF
+    n = INSTR(" black:000000 white:FFFFFF red:FF0000 lime:00FF00 green:008000 blue:0000FF yellow:FFFF00 cyan:00FFFF aqua:00FFFF magenta:FF00FF fuchsia:FF00FF gray:808080 grey:808080 silver:C0C0C0 maroon:800000 olive:808000 navy:000080 purple:800080 teal:008080 orange:FFA500 ", " " + s + ":")
+    IF n THEN n = n + LEN(s) + 2: DSTR_sv_col~& = VAL("&H" + MID$(" black:000000 white:FFFFFF red:FF0000 lime:00FF00 green:008000 blue:0000FF yellow:FFFF00 cyan:00FFFF aqua:00FFFF magenta:FF00FF fuchsia:FF00FF gray:808080 grey:808080 silver:C0C0C0 maroon:800000 olive:808000 navy:000080 purple:800080 teal:008080 orange:FFA500 ", n, 6) + "~&") OR &HFF000000~&: EXIT FUNCTION
+    DSTR_sv_col~& = &HFF000000~&
+END FUNCTION
+
+''
+' An SVG length in pixels (px, pt, pc, mm, cm, in, em; % = 0: unknown here).
+FUNCTION DSTR_sv_len# (txtIn AS STRING)
+    DIM s AS STRING, i AS LONG, ok AS INTEGER, v AS DOUBLE, u AS STRING
+    s = LCASE$(_TRIM$(txtIn)): i = 1
+    v = DSTR_sv_num#(s, i, ok)
+    IF ok = 0 THEN EXIT FUNCTION
+    u = _TRIM$(MID$(s, i))
+    SELECT CASE u
+        CASE "pt": v = v * 96 / 72
+        CASE "pc": v = v * 16
+        CASE "mm": v = v * 96 / 25.4
+        CASE "cm": v = v * 96 / 2.54
+        CASE "in": v = v * 96
+        CASE "em": v = v * 16
+        CASE "%": v = 0
+    END SELECT
+    DSTR_sv_len# = v
+END FUNCTION
+
+''
+' The next number of s from i on (blanks and commas skipped): [+-]digits[.digits][e[+-]digits]
+' (".5.5" is two numbers). ok = FALSE when there is none (i stays).
+FUNCTION DSTR_sv_num# (s AS STRING, i AS LONG, ok AS INTEGER)
+    DIM j AS LONG, ch AS INTEGER, dot AS INTEGER, dig AS INTEGER, a AS LONG
+    ok = FALSE
+    j = i
+    DO WHILE j <= LEN(s)
+        ch = ASC(s, j)
+        IF ch <> 32 _ANDALSO ch <> 44 _ANDALSO ch <> 9 _ANDALSO ch <> 10 _ANDALSO ch <> 13 THEN EXIT DO
+        j = j + 1
+    LOOP
+    a = j
+    IF j <= LEN(s) THEN
+        IF ASC(s, j) = 43 _ORELSE ASC(s, j) = 45 THEN j = j + 1
+    END IF
+    DO WHILE j <= LEN(s)
+        ch = ASC(s, j)
+        IF ch >= 48 _ANDALSO ch <= 57 THEN
+            dig = TRUE
+        ELSEIF ch = 46 _ANDALSO dot = 0 THEN
+            dot = TRUE
+        ELSE
+            EXIT DO
+        END IF
+        j = j + 1
+    LOOP
+    IF dig = 0 THEN EXIT FUNCTION
+    IF j <= LEN(s) THEN ' an exponent
+        IF ASC(s, j) = 101 _ORELSE ASC(s, j) = 69 THEN
+            ch = j + 1
+            IF ch <= LEN(s) THEN
+                IF ASC(s, ch) = 43 _ORELSE ASC(s, ch) = 45 THEN ch = ch + 1
+            END IF
+            IF ch <= LEN(s) THEN
+                IF ASC(s, ch) >= 48 _ANDALSO ASC(s, ch) <= 57 THEN
+                    j = ch
+                    DO WHILE j <= LEN(s)
+                        IF ASC(s, j) < 48 _ORELSE ASC(s, j) > 57 THEN EXIT DO
+                        j = j + 1
+                    LOOP
+                END IF
+            END IF
+        END IF
+    END IF
+    DSTR_sv_num# = VAL(MID$(s, a, j - a))
+    i = j: ok = TRUE
+END FUNCTION
+
+''
+' An arc flag (one 0 or 1: "a1 1 0 00 1 1" has them run together).
+FUNCTION DSTR_sv_flag% (s AS STRING, i AS LONG, ok AS INTEGER)
+    DIM ch AS INTEGER
+    ok = FALSE
+    DO WHILE i <= LEN(s)
+        ch = ASC(s, i)
+        IF ch <> 32 _ANDALSO ch <> 44 _ANDALSO ch <> 9 _ANDALSO ch <> 10 _ANDALSO ch <> 13 THEN EXIT DO
+        i = i + 1
+    LOOP
+    IF i > LEN(s) THEN EXIT FUNCTION
+    ch = ASC(s, i)
+    IF ch <> 48 _ANDALSO ch <> 49 THEN EXIT FUNCTION
+    i = i + 1: ok = TRUE
+    DSTR_sv_flag% = (ch = 49)
+END FUNCTION
+
+' --- transforms: a matrix is MKD$ a b c d e f (x' = a x + c y + e, y' = b x + d y + f) ---
+
+FUNCTION DSTR_sv_m$ (a AS DOUBLE, b AS DOUBLE, c AS DOUBLE, d AS DOUBLE, e AS DOUBLE, f AS DOUBLE)
+    DSTR_sv_m$ = MKD$(a) + MKD$(b) + MKD$(c) + MKD$(d) + MKD$(e) + MKD$(f)
+END FUNCTION
+
+FUNCTION DSTR_sv_mv# (m AS STRING, i AS INTEGER)
+    DSTR_sv_mv# = CVD(MID$(m, i * 8 + 1, 8))
+END FUNCTION
+
+''
+' p then t: t applied first (p's frame holds t's).
+FUNCTION DSTR_sv_mul$ (p AS STRING, t AS STRING)
+    DIM a1 AS DOUBLE, b1 AS DOUBLE, c1 AS DOUBLE, d1 AS DOUBLE, e1 AS DOUBLE, f1 AS DOUBLE
+    DIM a2 AS DOUBLE, b2 AS DOUBLE, c2 AS DOUBLE, d2 AS DOUBLE, e2 AS DOUBLE, f2 AS DOUBLE
+    a1 = DSTR_sv_mv#(p, 0): b1 = DSTR_sv_mv#(p, 1): c1 = DSTR_sv_mv#(p, 2): d1 = DSTR_sv_mv#(p, 3): e1 = DSTR_sv_mv#(p, 4): f1 = DSTR_sv_mv#(p, 5)
+    a2 = DSTR_sv_mv#(t, 0): b2 = DSTR_sv_mv#(t, 1): c2 = DSTR_sv_mv#(t, 2): d2 = DSTR_sv_mv#(t, 3): e2 = DSTR_sv_mv#(t, 4): f2 = DSTR_sv_mv#(t, 5)
+    DSTR_sv_mul$ = DSTR_sv_m$(a1 * a2 + c1 * b2, b1 * a2 + d1 * b2, a1 * c2 + c1 * d2, b1 * c2 + d1 * d2, a1 * e2 + c1 * f2 + e1, b1 * e2 + d1 * f2 + f1)
+END FUNCTION
+
+''
+' A transform="" list (translate scale rotate skewX skewY matrix, left to right) as a matrix.
+FUNCTION DSTR_sv_xform$ (s AS STRING)
+    DIM m AS STRING, i AS LONG, j AS LONG, fn AS STRING, n AS INTEGER, v(1 TO 6) AS DOUBLE, ok AS INTEGER, r AS DOUBLE, cx AS DOUBLE, cy AS DOUBLE
+    m = DSTR_sv_m$(1, 0, 0, 1, 0, 0)
+    i = 1
+    DO
+        j = INSTR(i, s, "(")
+        IF j = 0 THEN EXIT DO
+        fn = LCASE$(_TRIM$(MID$(s, i, j - i)))
+        IF INSTR(fn, ",") THEN fn = _TRIM$(MID$(fn, _INSTRREV(fn, ",") + 1))
+        i = j + 1: n = 0
+        DO WHILE n < 6
+            v(n + 1) = DSTR_sv_num#(s, i, ok)
+            IF ok = 0 THEN EXIT DO
+            n = n + 1
+        LOOP
+        j = INSTR(i, s, ")"): IF j = 0 THEN EXIT DO
+        i = j + 1
+        SELECT CASE fn
+            CASE "translate": m = DSTR_sv_mul$(m, DSTR_sv_m$(1, 0, 0, 1, v(1), _IIF(n > 1, v(2), 0)))
+            CASE "scale": m = DSTR_sv_mul$(m, DSTR_sv_m$(v(1), 0, 0, _IIF(n > 1, v(2), v(1)), 0, 0))
+            CASE "rotate"
+                r = v(1) * _PI / 180: cx = 0: cy = 0
+                IF n >= 3 THEN cx = v(2): cy = v(3)
+                m = DSTR_sv_mul$(m, DSTR_sv_m$(1, 0, 0, 1, cx, cy))
+                m = DSTR_sv_mul$(m, DSTR_sv_m$(COS(r), SIN(r), -SIN(r), COS(r), 0, 0))
+                m = DSTR_sv_mul$(m, DSTR_sv_m$(1, 0, 0, 1, -cx, -cy))
+            CASE "skewx": m = DSTR_sv_mul$(m, DSTR_sv_m$(1, 0, TAN(v(1) * _PI / 180), 1, 0, 0))
+            CASE "skewy": m = DSTR_sv_mul$(m, DSTR_sv_m$(1, TAN(v(1) * _PI / 180), 0, 1, 0, 0))
+            CASE "matrix"
+                IF n = 6 THEN m = DSTR_sv_mul$(m, DSTR_sv_m$(v(1), v(2), v(3), v(4), v(5), v(6)))
+        END SELECT
+    LOOP
+    DSTR_sv_xform$ = m
+END FUNCTION
+
+SUB DSTR_sv_setm (m AS STRING)
+    DIM i AS INTEGER
+    FOR i = 0 TO 5: DSTR_SVM(i) = DSTR_sv_mv#(m, i): NEXT i
+END SUB
+
+' --- the shapes ---
+
+''
+' Element nm (tag tg) drawn with DSTR_SVM.
+SUB DSTR_sv_shape (nm AS STRING, tg AS STRING)
+    DIM x AS DOUBLE, y AS DOUBLE, rw AS DOUBLE, rh AS DOUBLE, rx AS DOUBLE, ry AS DOUBLE, d AS STRING, i AS LONG, ok AS INTEGER, n AS LONG, x0 AS DOUBLE, y0 AS DOUBLE
+    SELECT CASE nm
+        CASE "path"
+            DSTR_sv_path DSTR_sv_attr$(tg, "d")
+        CASE "line"
+            DSTR_sv_to DSTR_sv_len#(DSTR_sv_attr$(tg, "x1")), DSTR_sv_len#(DSTR_sv_attr$(tg, "y1")), FALSE
+            DSTR_sv_to DSTR_sv_len#(DSTR_sv_attr$(tg, "x2")), DSTR_sv_len#(DSTR_sv_attr$(tg, "y2")), TRUE
+        CASE "polyline", "polygon"
+            d = DSTR_sv_attr$(tg, "points"): i = 1
+            DO
+                x = DSTR_sv_num#(d, i, ok): IF ok = 0 THEN EXIT DO
+                y = DSTR_sv_num#(d, i, ok): IF ok = 0 THEN EXIT DO
+                IF n = 0 THEN x0 = x: y0 = y
+                DSTR_sv_to x, y, n > 0: n = n + 1
+            LOOP
+            IF nm = "polygon" _ANDALSO n > 1 THEN DSTR_sv_to x0, y0, TRUE
+        CASE "rect"
+            x = DSTR_sv_len#(DSTR_sv_attr$(tg, "x")): y = DSTR_sv_len#(DSTR_sv_attr$(tg, "y"))
+            rw = DSTR_sv_len#(DSTR_sv_attr$(tg, "width")): rh = DSTR_sv_len#(DSTR_sv_attr$(tg, "height"))
+            IF rw <= 0 _ORELSE rh <= 0 THEN EXIT SUB
+            rx = DSTR_sv_len#(DSTR_sv_attr$(tg, "rx")): ry = DSTR_sv_len#(DSTR_sv_attr$(tg, "ry"))
+            IF rx = 0 THEN rx = ry
+            IF ry = 0 THEN ry = rx
+            rx = _MIN(rx, rw / 2): ry = _MIN(ry, rh / 2)
+            IF rx <= 0 THEN
+                DSTR_sv_path "M" + DSTR_sv_s$(x) + "," + DSTR_sv_s$(y) + "H" + DSTR_sv_s$(x + rw) + "V" + DSTR_sv_s$(y + rh) + "H" + DSTR_sv_s$(x) + "Z"
+            ELSE
+                DSTR_sv_path "M" + DSTR_sv_s$(x + rx) + "," + DSTR_sv_s$(y) + "H" + DSTR_sv_s$(x + rw - rx) + "A" + DSTR_sv_s$(rx) + "," + DSTR_sv_s$(ry) + ",0,0,1," + DSTR_sv_s$(x + rw) + "," + DSTR_sv_s$(y + ry) + _
+                             "V" + DSTR_sv_s$(y + rh - ry) + "A" + DSTR_sv_s$(rx) + "," + DSTR_sv_s$(ry) + ",0,0,1," + DSTR_sv_s$(x + rw - rx) + "," + DSTR_sv_s$(y + rh) + _
+                             "H" + DSTR_sv_s$(x + rx) + "A" + DSTR_sv_s$(rx) + "," + DSTR_sv_s$(ry) + ",0,0,1," + DSTR_sv_s$(x) + "," + DSTR_sv_s$(y + rh - ry) + _
+                             "V" + DSTR_sv_s$(y + ry) + "A" + DSTR_sv_s$(rx) + "," + DSTR_sv_s$(ry) + ",0,0,1," + DSTR_sv_s$(x + rx) + "," + DSTR_sv_s$(y) + "Z"
+            END IF
+        CASE "circle", "ellipse"
+            x = DSTR_sv_len#(DSTR_sv_attr$(tg, "cx")): y = DSTR_sv_len#(DSTR_sv_attr$(tg, "cy"))
+            IF nm = "circle" THEN
+                rx = DSTR_sv_len#(DSTR_sv_attr$(tg, "r")): ry = rx
+            ELSE
+                rx = DSTR_sv_len#(DSTR_sv_attr$(tg, "rx")): ry = DSTR_sv_len#(DSTR_sv_attr$(tg, "ry"))
+            END IF
+            IF rx <= 0 _ORELSE ry <= 0 THEN EXIT SUB
+            DSTR_sv_path "M" + DSTR_sv_s$(x - rx) + "," + DSTR_sv_s$(y) + "A" + DSTR_sv_s$(rx) + "," + DSTR_sv_s$(ry) + ",0,1,0," + DSTR_sv_s$(x + rx) + "," + DSTR_sv_s$(y) + _
+                         "A" + DSTR_sv_s$(rx) + "," + DSTR_sv_s$(ry) + ",0,1,0," + DSTR_sv_s$(x - rx) + "," + DSTR_sv_s$(y) + "Z"
+    END SELECT
+END SUB
+
+FUNCTION DSTR_sv_s$ (v AS DOUBLE)
+    DSTR_sv_s$ = _TRIM$(STR$(v))
+END FUNCTION
+
+''
+' Path data d: M L H V C S Q T A Z, absolute and relative, numbers run on (a command
+' repeats; after M they are L). It stops at the first thing it cannot read, as SVG does.
+SUB DSTR_sv_path (d AS STRING)
+    DIM i AS LONG, ch AS STRING, cmd AS STRING, ok AS INTEGER, rel AS INTEGER, uc AS STRING
+    DIM cx AS DOUBLE, cy AS DOUBLE, sx AS DOUBLE, sy AS DOUBLE, x AS DOUBLE, y AS DOUBLE, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    DIM lk AS INTEGER, lcx AS DOUBLE, lcy AS DOUBLE, rx AS DOUBLE, ry AS DOUBLE, rot AS DOUBLE, laf AS INTEGER, sf AS INTEGER, j AS LONG
+    i = 1
+    DO
+        DO WHILE i <= LEN(d) ' (blanks, commas)
+            IF INSTR(" ," + CHR$(9) + CHR$(10) + CHR$(13), MID$(d, i, 1)) = 0 THEN EXIT DO
+            i = i + 1
+        LOOP
+        IF i > LEN(d) THEN EXIT DO
+        ch = MID$(d, i, 1)
+        IF INSTR("MmLlHhVvCcSsQqTtAaZz", ch) THEN
+            cmd = ch: i = i + 1
+        ELSEIF INSTR("+-.0123456789", ch) = 0 _ORELSE cmd = "" THEN
+            EXIT DO
+        END IF
+        uc = UCASE$(cmd): rel = (cmd <> uc)
+        j = i
+        SELECT CASE uc
+            CASE "M"
+                x = DSTR_sv_num#(d, i, ok): IF ok THEN y = DSTR_sv_num#(d, i, ok)
+                IF ok = 0 THEN EXIT DO
+                IF rel THEN x = x + cx: y = y + cy
+                DSTR_sv_to x, y, FALSE
+                cx = x: cy = y: sx = x: sy = y: lk = 0
+                cmd = _IIF(rel, "l", "L")
+            CASE "L"
+                x = DSTR_sv_num#(d, i, ok): IF ok THEN y = DSTR_sv_num#(d, i, ok)
+                IF ok = 0 THEN EXIT DO
+                IF rel THEN x = x + cx: y = y + cy
+                DSTR_sv_to x, y, TRUE: cx = x: cy = y: lk = 0
+            CASE "H"
+                x = DSTR_sv_num#(d, i, ok): IF ok = 0 THEN EXIT DO
+                IF rel THEN x = x + cx
+                DSTR_sv_to x, cy, TRUE: cx = x: lk = 0
+            CASE "V"
+                y = DSTR_sv_num#(d, i, ok): IF ok = 0 THEN EXIT DO
+                IF rel THEN y = y + cy
+                DSTR_sv_to cx, y, TRUE: cy = y: lk = 0
+            CASE "C", "S"
+                IF uc = "C" THEN
+                    x1 = DSTR_sv_num#(d, i, ok): IF ok THEN y1 = DSTR_sv_num#(d, i, ok)
+                    IF ok = 0 THEN EXIT DO
+                    IF rel THEN x1 = x1 + cx: y1 = y1 + cy
+                ELSE
+                    x1 = cx: y1 = cy
+                    IF lk = 1 THEN x1 = 2 * cx - lcx: y1 = 2 * cy - lcy
+                END IF
+                x2 = DSTR_sv_num#(d, i, ok): IF ok THEN y2 = DSTR_sv_num#(d, i, ok)
+                IF ok THEN x = DSTR_sv_num#(d, i, ok)
+                IF ok THEN y = DSTR_sv_num#(d, i, ok)
+                IF ok = 0 THEN EXIT DO
+                IF rel THEN x2 = x2 + cx: y2 = y2 + cy: x = x + cx: y = y + cy
+                DSTR_sv_cubic cx, cy, x1, y1, x2, y2, x, y
+                lk = 1: lcx = x2: lcy = y2: cx = x: cy = y
+            CASE "Q", "T"
+                IF uc = "Q" THEN
+                    x1 = DSTR_sv_num#(d, i, ok): IF ok THEN y1 = DSTR_sv_num#(d, i, ok)
+                    IF ok = 0 THEN EXIT DO
+                    IF rel THEN x1 = x1 + cx: y1 = y1 + cy
+                ELSE
+                    x1 = cx: y1 = cy
+                    IF lk = 2 THEN x1 = 2 * cx - lcx: y1 = 2 * cy - lcy
+                END IF
+                x = DSTR_sv_num#(d, i, ok): IF ok THEN y = DSTR_sv_num#(d, i, ok)
+                IF ok = 0 THEN EXIT DO
+                IF rel THEN x = x + cx: y = y + cy
+                DSTR_sv_cubic cx, cy, cx + (x1 - cx) * 2 / 3, cy + (y1 - cy) * 2 / 3, x + (x1 - x) * 2 / 3, y + (y1 - y) * 2 / 3, x, y ' (a quadratic as the cubic it is)
+                lk = 2: lcx = x1: lcy = y1: cx = x: cy = y
+            CASE "A"
+                rx = DSTR_sv_num#(d, i, ok): IF ok THEN ry = DSTR_sv_num#(d, i, ok)
+                IF ok THEN rot = DSTR_sv_num#(d, i, ok)
+                IF ok THEN laf = DSTR_sv_flag%(d, i, ok)
+                IF ok THEN sf = DSTR_sv_flag%(d, i, ok)
+                IF ok THEN x = DSTR_sv_num#(d, i, ok)
+                IF ok THEN y = DSTR_sv_num#(d, i, ok)
+                IF ok = 0 THEN EXIT DO
+                IF rel THEN x = x + cx: y = y + cy
+                DSTR_sv_arc cx, cy, rx, ry, rot, laf, sf, x, y
+                cx = x: cy = y: lk = 0
+            CASE "Z"
+                DSTR_sv_to sx, sy, TRUE
+                cx = sx: cy = sy: lk = 0
+        END SELECT
+        IF uc <> "Z" _ANDALSO i = j THEN EXIT DO ' (read nothing: stop)
+    LOOP
+END SUB
+
+''
+' A cubic from (x0, y0) (the pen) to (x3, y3), flattened in pixels to within DSTR_SV_TOL.
+SUB DSTR_sv_cubic (x0 AS DOUBLE, y0 AS DOUBLE, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, x3 AS DOUBLE, y3 AS DOUBLE)
+    DIM sk(0 TO 39, 0 TO 7) AS DOUBLE, n AS INTEGER, dp(0 TO 39) AS INTEGER, p(0 TO 7) AS DOUBLE, i AS INTEGER, lv AS INTEGER
+    DIM ax AS DOUBLE, ay AS DOUBLE, l AS DOUBLE, d1 AS DOUBLE, d2 AS DOUBLE
+    DIM m01x AS DOUBLE, m01y AS DOUBLE, m12x AS DOUBLE, m12y AS DOUBLE, m23x AS DOUBLE, m23y AS DOUBLE, ax2 AS DOUBLE, ay2 AS DOUBLE, bx2 AS DOUBLE, by2 AS DOUBLE, mx AS DOUBLE, my AS DOUBLE
+    DSTR_sv_xy x0, y0, sk(0, 0), sk(0, 1): DSTR_sv_xy x1, y1, sk(0, 2), sk(0, 3)
+    DSTR_sv_xy x2, y2, sk(0, 4), sk(0, 5): DSTR_sv_xy x3, y3, sk(0, 6), sk(0, 7)
+    n = 1
+    DO WHILE n > 0
+        n = n - 1
+        FOR i = 0 TO 7: p(i) = sk(n, i): NEXT i
+        lv = dp(n)
+        ax = p(6) - p(0): ay = p(7) - p(1): l = SQR(ax * ax + ay * ay)
+        IF l > 0.000001 THEN
+            d1 = ABS((p(2) - p(0)) * ay - (p(3) - p(1)) * ax) / l: d2 = ABS((p(4) - p(0)) * ay - (p(5) - p(1)) * ax) / l
+        ELSE
+            d1 = SQR((p(2) - p(0)) ^ 2 + (p(3) - p(1)) ^ 2): d2 = SQR((p(4) - p(0)) ^ 2 + (p(5) - p(1)) ^ 2)
+        END IF
+        IF _MAX(d1, d2) <= DSTR_SV_TOL _ORELSE lv >= 16 _ORELSE n >= 38 THEN
+            DSTR_sv_out p(6), p(7), TRUE
+        ELSE ' split at the middle: the right half under the left (the left is drawn first)
+            m01x = (p(0) + p(2)) / 2: m01y = (p(1) + p(3)) / 2: m12x = (p(2) + p(4)) / 2: m12y = (p(3) + p(5)) / 2: m23x = (p(4) + p(6)) / 2: m23y = (p(5) + p(7)) / 2
+            ax2 = (m01x + m12x) / 2: ay2 = (m01y + m12y) / 2: bx2 = (m12x + m23x) / 2: by2 = (m12y + m23y) / 2
+            mx = (ax2 + bx2) / 2: my = (ay2 + by2) / 2
+            sk(n, 0) = mx: sk(n, 1) = my: sk(n, 2) = bx2: sk(n, 3) = by2: sk(n, 4) = m23x: sk(n, 5) = m23y: sk(n, 6) = p(6): sk(n, 7) = p(7): dp(n) = lv + 1
+            sk(n + 1, 0) = p(0): sk(n + 1, 1) = p(1): sk(n + 1, 2) = m01x: sk(n + 1, 3) = m01y: sk(n + 1, 4) = ax2: sk(n + 1, 5) = ay2: sk(n + 1, 6) = mx: sk(n + 1, 7) = my: dp(n + 1) = lv + 1
+            n = n + 2
+        END IF
+    LOOP
+END SUB
+
+''
+' An elliptical arc (SVG's endpoint form) from (x1, y1) to (x2, y2), as moves.
+SUB DSTR_sv_arc (x1 AS DOUBLE, y1 AS DOUBLE, rxIn AS DOUBLE, ryIn AS DOUBLE, rotDeg AS DOUBLE, laf AS INTEGER, sf AS INTEGER, x2 AS DOUBLE, y2 AS DOUBLE)
+    DIM rx AS DOUBLE, ry AS DOUBLE, ph AS DOUBLE, cp AS DOUBLE, sp AS DOUBLE, dx2 AS DOUBLE, dy2 AS DOUBLE, x1p AS DOUBLE, y1p AS DOUBLE, lam AS DOUBLE
+    DIM num AS DOUBLE, den AS DOUBLE, co AS DOUBLE, cxp AS DOUBLE, cyp AS DOUBLE, cx AS DOUBLE, cy AS DOUBLE, t1 AS DOUBLE, dt AS DOUBLE
+    DIM ux AS DOUBLE, uy AS DOUBLE, vx AS DOUBLE, vy AS DOUBLE, ro AS DOUBLE, stp AS DOUBLE, n AS LONG, i AS LONG, th AS DOUBLE
+    rx = ABS(rxIn): ry = ABS(ryIn)
+    IF rx = 0 _ORELSE ry = 0 THEN DSTR_sv_to x2, y2, TRUE: EXIT SUB
+    IF x1 = x2 _ANDALSO y1 = y2 THEN EXIT SUB
+    ph = rotDeg * _PI / 180: cp = COS(ph): sp = SIN(ph)
+    dx2 = (x1 - x2) / 2: dy2 = (y1 - y2) / 2
+    x1p = cp * dx2 + sp * dy2: y1p = -sp * dx2 + cp * dy2
+    lam = x1p * x1p / (rx * rx) + y1p * y1p / (ry * ry)
+    IF lam > 1 THEN rx = rx * SQR(lam): ry = ry * SQR(lam)
+    num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p
+    den = rx * rx * y1p * y1p + ry * ry * x1p * x1p
+    co = 0
+    IF den > 0 _ANDALSO num > 0 THEN co = SQR(num / den)
+    IF laf = sf THEN co = -co
+    cxp = co * rx * y1p / ry: cyp = -co * ry * x1p / rx
+    cx = cp * cxp - sp * cyp + (x1 + x2) / 2: cy = sp * cxp + cp * cyp + (y1 + y2) / 2
+    ux = (x1p - cxp) / rx: uy = (y1p - cyp) / ry: vx = (-x1p - cxp) / rx: vy = (-y1p - cyp) / ry
+    t1 = _ATAN2(uy, ux)
+    dt = _ATAN2(ux * vy - uy * vx, ux * vx + uy * vy)
+    IF sf = 0 _ANDALSO dt > 0 THEN dt = dt - 2 * _PI
+    IF sf <> 0 _ANDALSO dt < 0 THEN dt = dt + 2 * _PI
+    ro = _MAX(rx, ry) * SQR(_MAX(ABS(DSTR_SVM(0) * DSTR_SVM(3) - DSTR_SVM(1) * DSTR_SVM(2)), 0.000001)) ' (its radius in pixels, near enough)
+    IF ro > DSTR_SV_TOL THEN stp = 2 * _ACOS(1 - DSTR_SV_TOL / ro) ELSE stp = _PI / 2
+    n = _MIN(_MAX(1, -INT(-ABS(dt) / stp)), 4096)
+    FOR i = 1 TO n - 1
+        th = t1 + dt * i / n
+        DSTR_sv_to cx + rx * cp * COS(th) - ry * sp * SIN(th), cy + rx * sp * COS(th) + ry * cp * SIN(th), TRUE
+    NEXT i
+    DSTR_sv_to x2, y2, TRUE
+END SUB
+
+' --- the output: whole pixels, letter runs, M+x,y ---
+
+''
+' (x, y) through DSTR_SVM into (ox, oy).
+SUB DSTR_sv_xy (x AS DOUBLE, y AS DOUBLE, ox AS DOUBLE, oy AS DOUBLE)
+    ox = DSTR_SVM(0) * x + DSTR_SVM(2) * y + DSTR_SVM(4)
+    oy = DSTR_SVM(1) * x + DSTR_SVM(3) * y + DSTR_SVM(5)
+END SUB
+
+''
+' The pen to SVG point (x, y): drawing (down) or not.
+SUB DSTR_sv_to (x AS DOUBLE, y AS DOUBLE, down AS INTEGER)
+    DIM ox AS DOUBLE, oy AS DOUBLE
+    DSTR_sv_xy x, y, ox, oy
+    DSTR_sv_out ox, oy, down
+END SUB
+
+''
+' The colour the next drawn move is in (written when a move draws in it).
+SUB DSTR_sv_want_col (c AS _UNSIGNED LONG, pal AS STRING)
+    IF DSTR_SV_CURSET _ANDALSO DSTR_SV_CUR = c THEN EXIT SUB
+    DSTR_SV_CUR = c: DSTR_SV_CURSET = TRUE
+    IF LEN(pal) THEN DSTR_SV_WANT = "C" + _TRIM$(STR$(DSTR_tr_pal%(c, pal))) ELSE DSTR_SV_WANT = "C" + DSTR_qb_n$(c)
+END SUB
+
+''
+' The pen to pixel (ox, oy), rounded: a drawing move as a letter run (along a row, a
+' column or a diagonal; runs in one direction merged) or M+x,y; pen-up moves wait (BM
+' before the next drawn one, so moves in a row are one). The first point is the start.
+SUB DSTR_sv_out (ox AS DOUBLE, oy AS DOUBLE, down AS INTEGER)
+    DIM ix AS LONG, iy AS LONG, dx AS LONG, dy AS LONG, d AS INTEGER
+    ix = INT(ox + 0.5): iy = INT(oy + 0.5)
+    IF down = 0 THEN DSTR_SV_PEND = TRUE: DSTR_SV_WX = ix: DSTR_SV_WY = iy: EXIT SUB
+    IF DSTR_SV_PEND = 0 _ANDALSO DSTR_SV_HAVE = 0 THEN DSTR_SV_PEND = TRUE: DSTR_SV_WX = ix: DSTR_SV_WY = iy ' (drawn from nowhere: start there)
+    IF DSTR_SV_PEND THEN
+        IF DSTR_SV_HAVE = 0 THEN
+            DSTR_SVG_X = DSTR_SV_WX: DSTR_SVG_Y = DSTR_SV_WY: DSTR_SV_CX = DSTR_SV_WX: DSTR_SV_CY = DSTR_SV_WY: DSTR_SV_HAVE = TRUE
+        ELSEIF DSTR_SV_WX <> DSTR_SV_CX _ORELSE DSTR_SV_WY <> DSTR_SV_CY THEN
+            DSTR_sv_flush
+            DSTR_tb_add "BM" + DSTR_sv_sg$(DSTR_SV_WX - DSTR_SV_CX) + "," + DSTR_sv_sg$(DSTR_SV_WY - DSTR_SV_CY)
+            DSTR_SV_CX = DSTR_SV_WX: DSTR_SV_CY = DSTR_SV_WY
+        END IF
+        DSTR_SV_PEND = FALSE
+    END IF
+    dx = ix - DSTR_SV_CX: dy = iy - DSTR_SV_CY
+    IF dx = 0 _ANDALSO dy = 0 THEN EXIT SUB
+    IF LEN(DSTR_SV_WANT) THEN DSTR_sv_flush: DSTR_tb_add DSTR_SV_WANT: DSTR_SV_WANT = ""
+    d = -1
+    d = DSTR_sv_dir%(SGN(dx), SGN(dy))
+    IF d >= 0 _ANDALSO (dx = 0 _ORELSE dy = 0 _ORELSE ABS(dx) = ABS(dy)) THEN
+        IF d <> DSTR_SV_RD THEN DSTR_sv_flush: DSTR_SV_RD = d
+        DSTR_SV_RN = DSTR_SV_RN + _MAX(ABS(dx), ABS(dy))
+    ELSE
+        DSTR_sv_flush
+        DSTR_tb_add "M" + DSTR_sv_sg$(dx) + "," + DSTR_sv_sg$(dy)
+    END IF
+    DSTR_SV_CX = ix: DSTR_SV_CY = iy
+END SUB
+
+''
+' The letter (0 U 1 E 2 R 3 F 4 D 5 G 6 L 7 H) for a step of sx, sy (-1 / 0 / 1).
+FUNCTION DSTR_sv_dir% (sx AS INTEGER, sy AS INTEGER)
+    DSTR_sv_dir% = VAL(MID$("7016-2543", (sy + 1) * 3 + sx + 2, 1)) ' (H U E / L - R / G D F)
+END FUNCTION
+
+FUNCTION DSTR_sv_sg$ (v AS LONG)
+    DSTR_sv_sg$ = _IIF(v >= 0, "+", "-") + _TRIM$(STR$(ABS(v)))
+END FUNCTION
+
+''
+' The letter run waiting, written.
+SUB DSTR_sv_flush
+    IF DSTR_SV_RN > 0 THEN DSTR_tb_add MID$("UERFDGLH", DSTR_SV_RD + 1, 1) + _IIF(DSTR_SV_RN > 1, _TRIM$(STR$(DSTR_SV_RN)), "")
+    DSTR_SV_RN = 0: DSTR_SV_RD = -1
+END SUB

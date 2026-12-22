@@ -68,6 +68,46 @@ DIM SHARED DSTR_STEP_SUB(1 TO DSTR_STEP_MAX) AS STRING  ' the substring's variab
 DIM SHARED DSTR_STEP_TA(1 TO DSTR_STEP_MAX) AS DOUBLE   ' the pen after it: angle (A n = n x 90), scale, colour (as drawn)
 DIM SHARED DSTR_STEP_S(1 TO DSTR_STEP_MAX) AS DOUBLE
 DIM SHARED DSTR_STEP_C(1 TO DSTR_STEP_MAX) AS DOUBLE
+' Each step's stroke (the pen's path, worked out as sub_draw does - 32-bit, aspect 1: the
+' vectors turned by TA, a unit S/4 pixels, an absolute M unscaled): where it went from and
+' to (canvas px, floats), and what it was - DSTR_SK_NONE (no move: C, S, TA, A, X), _LINE (a
+' drawn line), _MOVE (B: the pen went, nothing drawn), _FILL (P, at x0,y0).
+CONST DSTR_SK_NONE = 0, DSTR_SK_LINE = 1, DSTR_SK_MOVE = 2, DSTR_SK_FILL = 3
+' Import (phase 5): the DRAW statements of a QB64 program (DSTR_scan_bas%)
+CONST DSTR_IMP_MAX = 64
+DIM SHARED DSTR_IMP_N AS INTEGER, DSTR_IMP_SKIPPED AS INTEGER, DSTR_IMP_WHY AS STRING ' found; left out (the first one's reason)
+DIM SHARED DSTR_IMP_SRC(1 TO DSTR_IMP_MAX) AS STRING  ' each as a source: plain DRAW, or literals + VARPTR$ joined by +
+DIM SHARED DSTR_IMP_VARS(1 TO DSTR_IMP_MAX) AS STRING ' its VARPTR$ variables' values: "name=value" + LF each
+DIM SHARED DSTR_IMP_LN(1 TO DSTR_IMP_MAX) AS LONG     ' its line in the file
+DIM SHARED DSTR_IMP_RAW(1 TO DSTR_IMP_MAX) AS STRING  ' its expression as written (upper case: DRAW HOUSE$ -> "HOUSE$")
+DIM SHARED DSTR_IMP_ORD(1 TO DSTR_IMP_MAX) AS INTEGER ' which DRAW of the program it is (1 = the first, those left out counted too)
+DIM SHARED DSTR_IMP_ALL AS INTEGER                     ' every DRAW statement, read or left out
+' A linked file's string (DSTR_link_pick%): the source, its VARPTR$ variables' "name=value" lines
+DIM SHARED DSTR_LINK_SRC AS STRING, DSTR_LINK_VARS AS STRING
+DIM SHARED DSTR_IMP_HASXY(1 TO DSTR_IMP_MAX) AS INTEGER, DSTR_IMP_X(1 TO DSTR_IMP_MAX) AS DOUBLE, DSTR_IMP_Y(1 TO DSTR_IMP_MAX) AS DOUBLE ' a PSET / PRESET (x, y) since the last DRAW
+DIM SHARED DSTR_IMP_SW AS LONG, DSTR_IMP_SH AS LONG, DSTR_IMP_RGB AS INTEGER ' its SCREEN's size (0 = not known), 32-bit colours
+DIM SHARED DSTR_SYM_N AS INTEGER, DSTR_SYM_K(1 TO 256) AS STRING, DSTR_SYM_V(1 TO 256) AS STRING ' the program's simple assignments (NAME, its value)
+' Tracing pixels (DSTR_trace$): the start, colours, pixels, the mode it chose
+CONST DSTR_TR_COLS_MAX = 256 ' colours a traced picture may have (more: it is no pixel art - DSTR_ERR)
+CONST DSTR_TR_PX_MAX = 1048576 ' lit pixels it traces at most
+DIM SHARED DSTR_TR_X AS LONG, DSTR_TR_Y AS LONG, DSTR_TR_RGB AS INTEGER, DSTR_TR_COLS AS INTEGER, DSTR_TR_PX AS LONG, DSTR_TR_SOFT AS LONG
+DIM SHARED DSTR_TR_COL(0 TO DSTR_TR_COLS_MAX - 1) AS _UNSIGNED LONG ' the colours, in the order they are drawn
+DIM SHARED DSTR_TB AS STRING, DSTR_TBN AS LONG ' its output buffer (DSTR_tb_add)
+' SVG to DRAW (DSTR_svg$): what it made - the size in pixels, the start, shapes drawn / left out, colours
+DIM SHARED DSTR_SVG_W AS LONG, DSTR_SVG_H AS LONG, DSTR_SVG_X AS LONG, DSTR_SVG_Y AS LONG, DSTR_SVG_N AS LONG, DSTR_SVG_SKIP AS LONG
+DIM SHARED DSTR_SVG_C0 AS _UNSIGNED LONG, DSTR_SVG_COLS AS INTEGER, DSTR_SVG_RGB AS INTEGER, DSTR_SVG_SKIPPED AS STRING
+DIM SHARED DSTR_SVM(0 TO 5) AS DOUBLE ' the current transform: x' = a x + c y + e, y' = b x + d y + f
+DIM SHARED DSTR_SV_CX AS LONG, DSTR_SV_CY AS LONG, DSTR_SV_HAVE AS INTEGER, DSTR_SV_RD AS INTEGER, DSTR_SV_RN AS LONG, DSTR_SV_TOL AS DOUBLE
+DIM SHARED DSTR_SV_CUR AS _UNSIGNED LONG, DSTR_SV_CURSET AS INTEGER, DSTR_SV_WANT AS STRING ' the colour asked for, its C (written before the next drawn move)
+DIM SHARED DSTR_SV_PEND AS INTEGER, DSTR_SV_WX AS LONG, DSTR_SV_WY AS LONG ' a pen-up move not written yet (moves in a row are one BM)
+CONST DSTR_REC_TOL = 0.5 ' recording: a stroke's point this near the line past it goes (DSTR_rec_encode$)
+DIM SHARED DSTR_STEP_K(1 TO DSTR_STEP_MAX) AS INTEGER
+DIM SHARED DSTR_STEP_X0(1 TO DSTR_STEP_MAX) AS SINGLE, DSTR_STEP_Y0(1 TO DSTR_STEP_MAX) AS SINGLE
+DIM SHARED DSTR_STEP_X1(1 TO DSTR_STEP_MAX) AS SINGLE, DSTR_STEP_Y1(1 TO DSTR_STEP_MAX) AS SINGLE
+DIM SHARED DSTR_STEP_PX(1 TO DSTR_STEP_MAX) AS SINGLE, DSTR_STEP_PY(1 TO DSTR_STEP_MAX) AS SINGLE ' the pen after it (N: back where it was)
+DIM SHARED DSTR_PX AS DOUBLE, DSTR_PY AS DOUBLE ' the pen while reading
+DIM SHARED DSTR_PB AS INTEGER, DSTR_PN AS INTEGER ' a B / N prefix waiting for its move
+DIM SHARED DSTR_SG_K AS INTEGER, DSTR_SG_X0 AS DOUBLE, DSTR_SG_Y0 AS DOUBLE, DSTR_SG_X1 AS DOUBLE, DSTR_SG_Y1 AS DOUBLE ' the command being read's stroke (DSTR_step_rec takes it)
 DIM SHARED DSTR_ST_TA AS DOUBLE, DSTR_ST_S AS DOUBLE, DSTR_ST_C AS DOUBLE ' the pen's state while reading (step 0: the start's)
 DIM SHARED DSTR_ST0_TA AS DOUBLE, DSTR_ST0_S AS DOUBLE, DSTR_ST0_C AS DOUBLE
 

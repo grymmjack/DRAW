@@ -66,7 +66,7 @@ SUB DSP_layout_transport (ew AS INTEGER)
     IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
     x = DSP.x + 2
     FOR i = 1 TO DSP_NB
-        IF i = DSP_B_SLOWER THEN x = x + 4
+        IF i = DSP_B_SLOWER _ORELSE i = DSP_B_REC THEN x = x + 4 ' (REC and LABELS: a group of their own)
         DSP_BX(i) = x: DSP_BW(i) = _UPRINTWIDTH(DSP_btn$(i, TRUE)) + 8
         x = x + DSP_BW(i) + 1
         IF i = DSP_B_SLOWER THEN sp = _UPRINTWIDTH("60/S") + 6: x = x + sp ' (the speed between - and +)
@@ -101,6 +101,8 @@ FUNCTION DSP_btn$ (i AS INTEGER, widest AS INTEGER)
         CASE DSP_B_STOP: DSP_btn$ = "STOP"
         CASE DSP_B_SLOWER: DSP_btn$ = "-"
         CASE DSP_B_FASTER: DSP_btn$ = "+"
+        CASE DSP_B_REC: DSP_btn$ = "REC"
+        CASE DSP_B_LABELS: DSP_btn$ = "LABELS"
     END SELECT
 END FUNCTION
 
@@ -118,6 +120,8 @@ FUNCTION DSP_btn_help$ (i AS INTEGER)
         CASE DSP_B_STOP: DSP_btn_help$ = "stop stepping: the layer drawn whole (Shift+F5)"
         CASE DSP_B_SLOWER: DSP_btn_help$ = "play slower"
         CASE DSP_B_FASTER: DSP_btn_help$ = "play faster"
+        CASE DSP_B_REC: DSP_btn_help$ = "record: a stroke on the canvas (a painting tool) is added to the string - Shift snaps it to the 8 directions"
+        CASE DSP_B_LABELS: DSP_btn_help$ = "labels: each drawing command's text on the canvas, beside its stroke (for screenshots and tutorials)"
     END SELECT
 END FUNCTION
 
@@ -224,6 +228,7 @@ END SUB
 ' A new document: the typing in progress, and the layer it showed, belonged to the old one
 ' (its historyIds start again).
 SUB DSP_forget ()
+    DSP.drag = 0: DSP.dragBefore = "": DSP.recOn = FALSE: DSP.recBefore = ""
     DSTRX_STEP_ID = 0: DSP.playing = FALSE: DSP.scrub = FALSE: DSP_ED.markA = 0: DSP_ED.markB = 0 ' (its layer went with the old document)
     DSP.before = "": DSP.beforeId = 0: DSP.layerId = 0
     DSP_ED.focus = FALSE: DSP_ED.drag = FALSE: DSP.held = FALSE
@@ -337,6 +342,323 @@ FUNCTION DSP_fit$ (t AS STRING, w AS INTEGER)
 END FUNCTION
 
 ' =============================================================================
+' Strokes <-> commands (phase 3)
+' =============================================================================
+
+''
+' The step whose stroke is nearest canvas (cx, cy), within tol canvas px - the last drawn
+' of those as near (the one on top). Drawn lines and fills only; 0 = none. DSTR_ must hold
+' the layer's steps (DSP_step_load%).
+FUNCTION DSP_stroke_at& (cx AS SINGLE, cy AS SINGLE, tol AS SINGLE)
+    DIM k AS LONG, best AS LONG, bd AS SINGLE, d AS SINGLE
+    bd = tol + 0.001
+    FOR k = 1 TO DSTR_STEPS
+        SELECT CASE DSTR_STEP_K(k)
+            CASE DSTR_SK_LINE: d = DSP_seg_dist!(cx, cy, DSTR_STEP_X0(k), DSTR_STEP_Y0(k), DSTR_STEP_X1(k), DSTR_STEP_Y1(k))
+            CASE DSTR_SK_FILL: d = DSP_seg_dist!(cx, cy, DSTR_STEP_X0(k), DSTR_STEP_Y0(k), DSTR_STEP_X0(k), DSTR_STEP_Y0(k))
+            CASE ELSE: d = bd + 1
+        END SELECT
+        IF d <= bd THEN bd = d: best = k
+    NEXT k
+    DSP_stroke_at& = best
+END FUNCTION
+
+''
+' The distance from (px, py) to the segment (x0, y0)-(x1, y1) (pixel centres: +0.5).
+FUNCTION DSP_seg_dist! (px AS SINGLE, py AS SINGLE, x0 AS SINGLE, y0 AS SINGLE, x1 AS SINGLE, y1 AS SINGLE)
+    DIM dx AS SINGLE, dy AS SINGLE, t AS SINGLE, l2 AS SINGLE, qx AS SINGLE, qy AS SINGLE
+    dx = x1 - x0: dy = y1 - y0: l2 = dx * dx + dy * dy
+    t = 0
+    IF l2 > 0 THEN t = ((px - x0) * dx + (py - y0) * dy) / l2
+    IF t < 0 THEN t = 0
+    IF t > 1 THEN t = 1
+    qx = x0 + t * dx: qy = y0 + t * dy
+    DSP_seg_dist! = SQR((px - qx) * (px - qx) + (py - qy) * (py - qy))
+END FUNCTION
+
+''
+' Step k's command in the editor's text: its first / last character (in a substring: its X).
+SUB DSP_step_src (k AS LONG, a AS LONG, b AS LONG)
+    DIM h AS LONG
+    h = k
+    DO WHILE h > 1 _ANDALSO DSTR_STEP_DEPTH(h) > 0: h = h - 1: LOOP
+    a = DSTR_STEP_A(h): b = DSTR_STEP_B(h)
+END SUB
+
+''
+' A left press on the canvas while the panel shows the current layer (a tool that cannot
+' paint it): the stroke under it selects its command. FALSE = none there (the caller says
+' why nothing painted).
+FUNCTION DSP_canvas_press% ()
+    DIM k AS LONG, a AS LONG, b AS LONG, tol AS SINGLE, slot AS INTEGER
+    IF DSP.visible = 0 THEN EXIT FUNCTION
+    IF DSP.layerId <> LAYERS(CURRENT_LAYER%).historyId THEN EXIT FUNCTION
+    IF DSP_step_load% = 0 THEN
+        IF DSP.rec THEN STATUS_flash "THE STRING HAS A MISTAKE: FIX IT TO RECORD": DSP_canvas_press% = TRUE
+        EXIT FUNCTION
+    END IF
+    IF DSP.rec THEN DSP_rec_press: DSP_canvas_press% = TRUE: EXIT FUNCTION ' (RECORD: the stroke is added)
+    tol = _MAX(1.5, 5 / _MAX(0.01, SCRN.zoom!)) ' (5 screen px, at least 1.5 canvas px)
+    ' an end point first: a drag rewrites its command's number (phase 4)
+    k = DSP_end_at&(MOUSE.UNSNAPPED_X% - DSTRX_STEP_OX + 0.5, MOUSE.UNSNAPPED_Y% - DSTRX_STEP_OY + 0.5, tol) ' (cell px: DSP_step_load%)
+    IF k > 0 THEN
+        slot = HISTORY_find_layer_slot_by_id%(DSP.layerId)
+        DSP_commit ' (typing in progress: its own step first)
+        DSP.drag = k: DSP.dragN = 0: DSP.dragBefore = CLAY_state$(slot)
+        DSP.dragOX = DSTR_STEP_X1(k) - (MOUSE.X - DSTRX_STEP_OX): DSP.dragOY = DSTR_STEP_Y1(k) - (MOUSE.Y - DSTRX_STEP_OY)
+        DSP.pick = k
+        DSP_step_src k, a, b
+        DSP_ED.anchor = a - 1: DSP_ED.caret = b: DSP_ED.blink = TIMER
+        SED_show_caret DSP_ED
+        DSP_canvas_press% = TRUE
+        SCENE_DIRTY% = TRUE: DSP_redraw
+        EXIT FUNCTION
+    END IF
+    k = DSP_stroke_at&(MOUSE.UNSNAPPED_X% - DSTRX_STEP_OX + 0.5, MOUSE.UNSNAPPED_Y% - DSTRX_STEP_OY + 0.5, tol)
+    DSP.pick = k
+    IF k = 0 THEN EXIT FUNCTION
+    DSP_step_src k, a, b
+    DSP_ED.anchor = a - 1: DSP_ED.caret = b: DSP_ED.blink = TIMER
+    SED_show_caret DSP_ED
+    DSP_canvas_press% = TRUE
+    SCENE_DIRTY% = TRUE
+    DSP_redraw
+END FUNCTION
+
+''
+' Can step k's end point be dragged? A U D L R E F G H or M with written numbers (no
+' VARPTR$), at the string's level (a substring's commands live in a variable). Its text in
+' the editor's: the part up to and with the letter (head) and the number(s) after it.
+FUNCTION DSP_end_cmd% (k AS LONG, head AS STRING, uc AS INTEGER)
+    DIM s AS STRING, i AS LONG, c AS INTEGER
+    IF k < 1 _ORELSE k > DSTR_STEPS THEN EXIT FUNCTION
+    IF DSTR_STEP_DEPTH(k) > 0 THEN EXIT FUNCTION
+    IF DSTR_STEP_K(k) <> DSTR_SK_LINE _ANDALSO DSTR_STEP_K(k) <> DSTR_SK_MOVE THEN EXIT FUNCTION
+    s = MID$(DSP_ED.txt, DSTR_STEP_A(k), DSTR_STEP_B(k) - DSTR_STEP_A(k) + 1)
+    IF INSTR(UCASE$(s), "VARPTR") _ORELSE INSTR(s, "=") _ORELSE INSTR(s, CHR$(34)) THEN EXIT FUNCTION
+    FOR i = 1 TO LEN(s) ' (past the B / N prefixes and blanks: the command's letter)
+        c = ASC(UCASE$(MID$(s, i, 1)))
+        IF INSTR("UDLREFGHM", CHR$(c)) THEN head = LEFT$(s, i): uc = c: DSP_end_cmd% = TRUE: EXIT FUNCTION
+        IF c <> 66 _ANDALSO c <> 78 _ANDALSO c <> 32 _ANDALSO c <> 9 THEN EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' The step whose end point is nearest canvas (cx, cy) within tol and can be dragged (ends as
+' near as each other: the selected command's, then the last drawn). 0 = none. DSTR_ holds
+' the steps.
+FUNCTION DSP_end_at& (cx AS SINGLE, cy AS SINGLE, tol AS SINGLE)
+    DIM k AS LONG, best AS LONG, bd AS SINGLE, d AS SINGLE, sel AS INTEGER, bestSel AS INTEGER, head AS STRING, uc AS INTEGER
+    bd = tol + 0.001
+    FOR k = 1 TO DSTR_STEPS
+        IF DSP_end_cmd%(k, head, uc) THEN
+            d = DSP_seg_dist!(cx, cy, DSTR_STEP_X1(k) + 0.5, DSTR_STEP_Y1(k) + 0.5, DSTR_STEP_X1(k) + 0.5, DSTR_STEP_Y1(k) + 0.5)
+            sel = (DSP.olA > 0 _ANDALSO DSTR_STEP_A(k) <= DSP.olB _ANDALSO DSTR_STEP_B(k) >= DSP.olA)
+            IF d <= tol THEN
+                IF best = 0 _ORELSE d < bd - 0.5 _ORELSE (ABS(d - bd) <= 0.5 _ANDALSO (sel <> 0 _ORELSE bestSel = 0)) THEN bd = d: best = k: bestSel = sel
+            END IF
+        END IF
+    NEXT k
+    DSP_end_at& = best
+END FUNCTION
+
+''
+' Each held frame of an end point's drag: the command's number(s) from the pointer.
+SUB DSP_drag_hold ()
+    DIM k AS LONG, head AS STRING, uc AS INTEGER, tx AS DOUBLE, ty AS DOUBLE, s AS DOUBLE, num AS STRING, nt AS STRING
+    DIM xx AS DOUBLE, yy AS DOUBLE, x0 AS DOUBLE, y0 AS DOUBLE, n AS DOUBLE, a AS DOUBLE, b AS DOUBLE, det AS DOUBLE
+    DIM vx AS DOUBLE, vy AS DOUBLE, hx AS DOUBLE, hy AS DOUBLE
+    k = DSP.drag
+    IF k = 0 _ORELSE DSP_step_load% = 0 THEN EXIT SUB
+    IF DSP_end_cmd%(k, head, uc) = 0 THEN EXIT SUB
+    tx = MOUSE.X - DSTRX_STEP_OX + DSP.dragOX: ty = MOUSE.Y - DSTRX_STEP_OY + DSP.dragOY ' (where the end point goes, px of the layer's picture - its cell)
+    x0 = DSTR_STEP_X0(k): y0 = DSTR_STEP_Y0(k)
+    s = DSTR_STEP_S(k) / 4
+    IF s <= 0 THEN EXIT SUB
+    DSTR_ST_TA = DSTR_STEP_TA(k) ' (DSTR_pen_vec turns by it: the angle the command drew at)
+    IF uc = 77 THEN
+        num = MID$(DSP_ED.txt, DSTR_STEP_A(k) + LEN(head), DSTR_STEP_B(k) - DSTR_STEP_A(k) + 1 - LEN(head))
+        IF LEFT$(LTRIM$(num), 1) = "+" _ORELSE LEFT$(LTRIM$(num), 1) = "-" THEN ' relative: back through the angle and the scale
+            DSTR_pen_vec 0, -1, vx, vy: DSTR_pen_vec 1, 0, hx, hy
+            xx = (tx - x0) / s: yy = (ty - y0) / s
+            det = (-hx * vy + vx * hy)
+            IF ABS(det) < 0.000001 THEN EXIT SUB
+            a = (-xx * vy + vx * yy) / det: b = (hx * yy - hy * xx) / det
+            nt = _IIF(CLNG(a) < 0, "", "+") + _TRIM$(STR$(CLNG(a))) + "," + _TRIM$(STR$(CLNG(b)))
+        ELSE
+            nt = _TRIM$(STR$(CLNG(tx))) + "," + _TRIM$(STR$(CLNG(ty)))
+        END IF
+    ELSE ' a length along the command's direction
+        SELECT CASE uc
+            CASE 85: DSTR_pen_vec 0, -1, xx, yy
+            CASE 68: DSTR_pen_vec 0, -1, xx, yy: xx = -xx: yy = -yy
+            CASE 76: DSTR_pen_vec 1, 0, xx, yy: xx = -xx: yy = -yy
+            CASE 82: DSTR_pen_vec 1, 0, xx, yy
+            CASE 69: DSTR_pen_vec 1, -1, xx, yy
+            CASE 70: DSTR_pen_vec 1, 1, xx, yy
+            CASE 71: DSTR_pen_vec 1, -1, xx, yy: xx = -xx: yy = -yy
+            CASE 72: DSTR_pen_vec 1, 1, xx, yy: xx = -xx: yy = -yy
+        END SELECT
+        n = ((tx - x0) * xx + (ty - y0) * yy) / (xx * xx + yy * yy) / s ' (E F G H: a unit is 1 across and 1 down)
+        IF n < 0 THEN n = 0
+        nt = _TRIM$(STR$(CLNG(n)))
+    END IF
+    IF head + nt = MID$(DSP_ED.txt, DSTR_STEP_A(k), DSTR_STEP_B(k) - DSTR_STEP_A(k) + 1) THEN EXIT SUB
+    DSP_ED.txt = LEFT$(DSP_ED.txt, DSTR_STEP_A(k) - 1) + head + nt + MID$(DSP_ED.txt, DSTR_STEP_B(k) + 1)
+    DSP_ED.anchor = DSTR_STEP_A(k) - 1: DSP_ED.caret = DSTR_STEP_A(k) - 1 + LEN(head + nt)
+    DSP_ED.edits = DSP_ED.edits + 1
+    DSP.dragN = DSP.dragN + 1
+    DSP_live_write
+END SUB
+
+''
+' The editor's text is the layer's string now (a drag, a recorded stroke): drawn at once, no
+' burst of typing.
+SUB DSP_live_write ()
+    DIM slot AS INTEGER, k AS INTEGER
+    DSP.edits = DSP_ED.edits
+    slot = HISTORY_find_layer_slot_by_id%(DSP.layerId)
+    IF slot = 0 THEN EXIT SUB
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    CLAY_VALS(k) = CLAY_val_put$(CLAY_VALS(k), "SRC", UX_value_esc$(DSP_ED.txt))
+    DSP.src = DSP_ED.txt
+    DSTRX_render slot
+    IF DSP_stepping% THEN DSP_step_mark
+    DSP_check k
+    SCENE_DIRTY% = TRUE
+    DSP_redraw
+END SUB
+
+''
+' RECORD on / off (the REC button, its action).
+SUB DSP_rec_toggle ()
+    DSP.rec = _IIF(DSP.rec, FALSE, TRUE)
+    IF DSP.rec THEN
+        DSP_step_end ' (the whole string: a stroke goes on its end)
+        STATUS_flash _IIF(DSP_slot% _ANDALSO DSP.visible, "RECORD ON: DRAW ON THE CANVAS WITH A PAINTING TOOL (SHIFT SNAPS)", "RECORD ON: IT RECORDS ON A DRAW STRING LAYER WITH ITS PANEL SHOWING")
+    ELSE
+        DSP_rec_end
+        STATUS_flash "RECORD OFF"
+    END IF
+    DSP_redraw
+END SUB
+
+''
+' A press on the canvas while RECORD is on (DSTR_ holds the string's steps): the stroke starts.
+SUB DSP_rec_press ()
+    DIM slot AS INTEGER
+    slot = HISTORY_find_layer_slot_by_id%(DSP.layerId)
+    IF slot = 0 THEN EXIT SUB
+    DSP_commit ' (typing in progress: its own step first)
+    DSP_step_end
+    IF DSP_step_load% = 0 THEN EXIT SUB ' (DSP_step_end drew it again: the steps once more)
+    DSP.recBefore = CLAY_state$(slot)
+    DSP.recBase = RTRIM$(DSP_ED.txt)
+    IF LEN(DSP.recBase) THEN DSP.recBase = DSP.recBase + " "
+    DSP.recLead = DSTR_rec_lead$(DSTR_PX, DSTR_PY, DSTR_ST_TA, DSTR_ST_S, MOUSE.X - DSTRX_STEP_OX, MOUSE.Y - DSTRX_STEP_OY)
+    IF DSTR_PN THEN DSP.recLead = "BM+0,0 " + DSP.recLead ' (the string ends in an N: a move that takes it, the pen staying)
+    DSP_RN = 1: DSP_RX(1) = MOUSE.X - DSTRX_STEP_OX: DSP_RY(1) = MOUSE.Y - DSTRX_STEP_OY
+    DSP.recOn = TRUE
+    DSP_rec_write
+END SUB
+
+''
+' Each held frame of a recorded stroke: the pointer's point added (a new one), the string
+' written again (Shift as it is now).
+SUB DSP_rec_hold ()
+    IF DSP_RX(DSP_RN) <> MOUSE.X - DSTRX_STEP_OX _ORELSE DSP_RY(DSP_RN) <> MOUSE.Y - DSTRX_STEP_OY THEN
+        IF DSP_RN < DSP_REC_MAX THEN DSP_RN = DSP_RN + 1: DSP_RX(DSP_RN) = MOUSE.X - DSTRX_STEP_OX: DSP_RY(DSP_RN) = MOUSE.Y - DSTRX_STEP_OY
+    END IF
+    DSP_rec_write
+END SUB
+
+SUB DSP_rec_write ()
+    DIM t AS STRING
+    t = DSP.recBase + DSP.recLead + DSTR_rec_encode$(DSP_RN, DSP_RX(), DSP_RY(), MODIFIERS.shift)
+    IF t = DSP_ED.txt THEN EXIT SUB
+    DSP_ED.txt = t
+    DSP_ED.caret = LEN(t): DSP_ED.anchor = DSP_ED.caret
+    DSP_ED.edits = DSP_ED.edits + 1
+    SED_show_caret DSP_ED
+    DSP_live_write
+END SUB
+
+''
+' The button came up (or RECORD went off): the stroke is one undo step.
+SUB DSP_rec_end ()
+    DIM slot AS INTEGER
+    IF DSP.recOn = 0 THEN EXIT SUB
+    DSP.recOn = FALSE
+    slot = HISTORY_find_layer_slot_by_id%(DSP.layerId)
+    IF slot > 0 _ANDALSO LEN(DSP.recBefore) THEN CLAY_record slot, DSP.recBefore, "Record DRAW String": CANVAS_DIRTY% = TRUE
+    DSP.recBefore = "": DSP.recBase = "": DSP.recLead = ""
+END SUB
+
+''
+' The button came up: the drag is one undo step (none when nothing changed).
+SUB DSP_drag_end ()
+    DIM slot AS INTEGER
+    IF DSP.drag = 0 THEN EXIT SUB
+    slot = HISTORY_find_layer_slot_by_id%(DSP.layerId)
+    IF slot > 0 _ANDALSO DSP.dragN > 0 THEN CLAY_record slot, DSP.dragBefore, "Drag DRAW String Point": CANVAS_DIRTY% = TRUE
+    DSP.drag = 0: DSP.dragBefore = "": DSP.dragN = 0
+END SUB
+
+''
+' The source range whose strokes are outlined: the command under the pointer, else the
+' selection, else the caret's command (while typing). a = 0: none.
+SUB DSP_outline_range (a AS LONG, b AS LONG)
+    DIM t AS INTEGER
+    a = 0: b = 0
+    IF DSP.visible = 0 THEN EXIT SUB
+    DSP_relex
+    IF DSP_ED.hoverAt > 0 THEN t = SLX_token_at%(DSP_ED.hoverAt)
+    IF t > 0 THEN a = SLX_TA(t): b = SLX_TB(t): EXIT SUB
+    IF DSP_ED.caret <> DSP_ED.anchor THEN a = _MIN(DSP_ED.caret, DSP_ED.anchor) + 1: b = _MAX(DSP_ED.caret, DSP_ED.anchor): EXIT SUB
+    IF DSP_ED.focus THEN t = SLX_token_near%(DSP_ED.caret + 1)
+    IF t > 0 THEN a = SLX_TA(t): b = SLX_TB(t)
+END SUB
+
+''
+' Each frame: the outlined range changed - the canvas draws again.
+SUB DSP_outline_follow ()
+    DIM a AS LONG, b AS LONG
+    DSP_outline_range a, b
+    IF a <> DSP.olA _ORELSE b <> DSP.olB THEN DSP.olA = a: DSP.olB = b: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The outlined range's strokes on the screen canvas (_DEST), the canvas at (dx, dy) -
+' SCREEN_render, beside the turtle. Lines thick, B moves dotted, fills a cross.
+SUB DSP_outline_render (dx AS LONG, dy AS LONG)
+    DIM k AS LONG, a AS LONG, b AS LONG, z AS SINGLE, x0 AS SINGLE, y0 AS SINGLE, x1 AS SINGLE, y1 AS SINGLE, c AS _UNSIGNED LONG, head AS STRING, uc AS INTEGER, ex AS SINGLE, ey AS SINGLE
+    IF DSP.visible = 0 _ORELSE DSP.olA = 0 THEN EXIT SUB
+    IF DSP.layerId <> LAYERS(CURRENT_LAYER%).historyId _ORELSE LAYERS(CURRENT_LAYER%).visible% = 0 THEN EXIT SUB
+    IF DSP_step_load% = 0 THEN EXIT SUB
+    z = SCRN.zoom!: c = THEME.STRED_stroke~&
+    ex = dx + DSTRX_STEP_OX * z: ey = dy + DSTRX_STEP_OY * z ' (a layer drawn frame by frame: the current frame's cell)
+    FOR k = 1 TO DSTR_STEPS
+        DSP_step_src k, a, b
+        IF a <= DSP.olB _ANDALSO b >= DSP.olA THEN
+            x0 = ex + (DSTR_STEP_X0(k) + 0.5) * z: y0 = ey + (DSTR_STEP_Y0(k) + 0.5) * z
+            x1 = ex + (DSTR_STEP_X1(k) + 0.5) * z: y1 = ey + (DSTR_STEP_Y1(k) + 0.5) * z
+            SELECT CASE DSTR_STEP_K(k)
+                CASE DSTR_SK_LINE
+                    LINE (x0, y0)-(x1, y1), c: LINE (x0 + 1, y0)-(x1 + 1, y1), c: LINE (x0, y0 + 1)-(x1, y1 + 1), c
+                    IF DSP_end_cmd%(k, head, uc) THEN
+                        LINE (x1 - 3, y1 - 3)-(x1 + 3, y1 + 3), _RGB32(255, 255, 255), BF: LINE (x1 - 3, y1 - 3)-(x1 + 3, y1 + 3), c, B ' (a handle: drag it)
+                    ELSE
+                        CIRCLE (x1, y1), 3, c
+                    END IF
+                CASE DSTR_SK_MOVE: LINE (x0, y0)-(x1, y1), c, , &HCCCC
+                CASE DSTR_SK_FILL: LINE (x0 - 4, y0)-(x0 + 4, y0), c: LINE (x0, y0 - 4)-(x0, y0 + 4), c
+            END SELECT
+        END IF
+    NEXT k
+END SUB
+
+' =============================================================================
 ' The step-through (phase 3)
 ' =============================================================================
 
@@ -348,14 +670,16 @@ END FUNCTION
 
 ''
 ' The panel's layer's steps in DSTR_ (other layers' renders use them too): its slot, 0 =
-' none / the string has a mistake.
+' none / the string has a mistake. A layer drawn frame by frame: the current frame's
+' values, its steps in px of that frame's cell - DSTRX_STEP_OX / OY its place on the canvas.
 FUNCTION DSP_step_load% ()
     DIM slot AS INTEGER, k AS INTEGER
+    DSTRX_STEP_OX = 0: DSTRX_STEP_OY = 0
     slot = HISTORY_find_layer_slot_by_id%(DSP.layerId)
     IF slot = 0 THEN EXIT FUNCTION
     k = CLAY_of%(slot)
     IF k = 0 THEN EXIT FUNCTION
-    IF DSTRX_compile%(CLAY_VALS(k)) = 0 THEN EXIT FUNCTION
+    IF DSTRX_compile%(DSTRX_cur_vals$(k)) = 0 THEN EXIT FUNCTION
     DSP_step_load% = slot
 END FUNCTION
 
@@ -442,6 +766,8 @@ END FUNCTION
 SUB DSP_transport (b AS INTEGER)
     DIM h AS LONG
     SELECT CASE b
+        CASE DSP_B_REC: DSP_rec_toggle: EXIT SUB
+        CASE DSP_B_LABELS: DSP_labels_toggle: EXIT SUB
         CASE DSP_B_STOP: DSP_step_end: EXIT SUB
         CASE DSP_B_SLOWER, DSP_B_FASTER
             CFG.DRAW_STRING_STEP_SPEED% = _MAX(1, _MIN(60, CFG.DRAW_STRING_STEP_SPEED% + _IIF(b = DSP_B_FASTER, 1, -1) * _IIF(CFG.DRAW_STRING_STEP_SPEED% >= _IIF(b = DSP_B_FASTER, 10, 11), 5, 1)))
@@ -534,6 +860,8 @@ SUB DSP_render_transport ()
     FOR i = 1 TO DSP_NB
         lit = FALSE
         IF i = DSP_B_PLAY THEN lit = DSP.playing
+        IF i = DSP_B_REC THEN lit = DSP.rec
+        IF i = DSP_B_LABELS THEN lit = DSP.labels
         FPANEL_chip DSP_BX(i), DSP.ty, DSP_BW(i), rh, DSP_btn$(i, FALSE), lit, (DSP.hot = i)
     NEXT i
     t = _TRIM$(STR$(CFG.DRAW_STRING_STEP_SPEED%)) + "/S"
@@ -544,7 +872,7 @@ SUB DSP_render_transport ()
     IF st THEN h = DSTRX_STEP_H: n = DSTRX_STEP_N
     t = _IIF(st, "STEP" + STR$(h) + "/" + _TRIM$(STR$(n)), "NOT STEPPING")
     COLOR _IIF(st, THEME.PANEL_label_fg~&, THEME.PANEL_hint_fg~&), _RGBA32(0, 0, 0, 0)
-    _UPRINTSTRING (DSP_BX(DSP_B_FASTER) + DSP_BW(DSP_B_FASTER) + 6, DSP.ty + (rh - _UFONTHEIGHT) \ 2), t
+    _UPRINTSTRING (DSP_BX(DSP_NB) + DSP_BW(DSP_NB) + 6, DSP.ty + (rh - _UFONTHEIGHT) \ 2), t
     IF DSP.kw > 0 THEN
         LINE (DSP.kx, DSP.ty + rh \ 2 - 1)-STEP(DSP.kw - 1, 2), THEME.PANEL_scrollbar_track~&, BF
         IF st _ANDALSO n > 0 THEN
@@ -633,6 +961,12 @@ SUB DSP_frame ()
     IF DSP.scrub THEN
         IF b THEN DSP_scrub_to mx ELSE DSP.scrub = FALSE: DSP_redraw
     END IF
+    IF DSP.recOn THEN ' a recorded stroke (pressed on the canvas: as the drag)
+        IF b THEN DSP_rec_hold ELSE DSP_rec_end
+    END IF
+    IF DSP.drag THEN ' an end point's drag (pressed on the canvas: MOUSE_ skips the held frames as chrome's)
+        IF b THEN DSP_drag_hold ELSE DSP_drag_end ' (one undo step)
+    END IF
     DSP_play_tick
     ch = 0
     IF over THEN ch = SED_char_at&(DSP_ED, mx, my)
@@ -642,6 +976,7 @@ SUB DSP_frame ()
     IF LEN(DSP.before) _ANDALSO TIMER < DSP.lastEdit THEN DSP_commit ' (midnight)
     IF DSP_ED.focus = 0 _ANDALSO LEN(DSP.before) THEN DSP_commit
     IF DSP_phase% <> DSP.phase THEN DSP_redraw ' (the caret blinks)
+    DSP_outline_follow
 END SUB
 
 ''
@@ -749,12 +1084,16 @@ END SUB
 '   DSPH text             the help line;  DSPL row: the card's lit row (0 = none)
 '   DSPC x y w h          the card (when it shows)
 '   DSPX stepping h n playing speed markA markB penX penY angle   the step-through
-'   DSPB i x y w h        transport button i (1 |< 2 < 3 > 4 IN 5 OUT 6 >| 7 PLAY 8 STOP 9 - 10 +); DSPK x y w h: the playhead's track
+'   DSPO olA olB pick drag  the source range outlined on the canvas, the step a canvas click picked, the end point dragged
+'   DSPW rec on n          RECORD on, a stroke being recorded, its points
+'   DSQB code              COPY AS QB64's last code (UX_value_esc$: a line break is \n)
+'   DSPB i x y w h        transport button i (1 |< 2 < 3 > 4 IN 5 OUT 6 >| 7 PLAY 8 STOP 9 - 10 + 11 REC); DSPK x y w h: the playhead's track
 FUNCTION DSP_dump$ ()
     DIM d AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, isErr AS INTEGER, lit AS INTEGER, t AS STRING, i AS INTEGER
     x = DSP.x: y = DSP.y: w = DSP.w: h = DSP.h
     PSURF_rect_to_view DP_DRAWSTR, x, y, w, h
-    d = "DSP" + DOCK_n$(ABS(DSP.visible <> 0)) + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + DOCK_n$(DSP.layerId) + DOCK_n$(ABS(DSP_ED.focus <> 0)) + CHR$(10)
+    IF LEN(DSTRX_LAST_COPY) THEN d = "DSQB " + UX_value_esc$(DSTRX_LAST_COPY) + CHR$(10) ' (COPY AS QB64's last, TOOLS/DRAW-STR-RUN)
+    d = d + "DSP" + DOCK_n$(ABS(DSP.visible <> 0)) + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + DOCK_n$(DSP.layerId) + DOCK_n$(ABS(DSP_ED.focus <> 0)) + CHR$(10)
     IF DSP.visible = 0 THEN DSP_dump$ = d: EXIT FUNCTION
     x = DSP_ED.x: y = DSP_ED.y: w = DSP_ED.w: h = DSP_ED.h
     PSURF_rect_to_view DP_DRAWSTR, x, y, w, h
@@ -775,6 +1114,9 @@ FUNCTION DSP_dump$ ()
         PSURF_rect_to_view DP_DRAWSTR, x, y, w, h
         d = d + "DSPC" + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + CHR$(10)
     END IF
+    d = d + "DSPW" + DOCK_n$(ABS(DSP.rec <> 0)) + DOCK_n$(ABS(DSP.recOn <> 0)) + DOCK_n$(DSP_RN) + CHR$(10)
+    d = d + "DSPN" + DOCK_n$(ABS(DSP.labels <> 0)) + DOCK_n$(DSP.lblN) + " " + DSP.lblFirst + CHR$(10)
+    d = d + "DSPO" + DOCK_n$(DSP.olA) + DOCK_n$(DSP.olB) + DOCK_n$(DSP.pick) + DOCK_n$(DSP.drag) + CHR$(10)
     d = d + "DSPX" + DOCK_n$(ABS(DSP_stepping% <> 0)) + DOCK_n$(DSTRX_STEP_H) + DOCK_n$(DSTRX_STEP_N) + DOCK_n$(ABS(DSP.playing <> 0)) + DOCK_n$(CFG.DRAW_STRING_STEP_SPEED%) + DOCK_n$(DSP_ED.markA) + DOCK_n$(DSP_ED.markB) + DOCK_n$(INT(DSTRX_PEN_X)) + DOCK_n$(INT(DSTRX_PEN_Y)) + DOCK_n$(DSP_angle&) + CHR$(10)
     FOR i = 1 TO DSP_NB
         x = DSP_BX(i): y = DSP.ty: w = DSP_BW(i): h = DSP_row_h% - 2
@@ -788,3 +1130,91 @@ FUNCTION DSP_dump$ ()
     END IF
     DSP_dump$ = d
 END FUNCTION
+
+' =============================================================================
+' LABELS: each drawing command's text on the canvas (annotate)
+' =============================================================================
+
+''
+' LABELS on / off (the button, action DSP_ACT_LABELS).
+SUB DSP_labels_toggle ()
+    DSP.labels = NOT DSP.labels
+    IF DSP.labels = 0 THEN DSP.lblN = 0: DSP.lblFirst = ""
+    STATUS_flash _IIF(DSP.labels, "DRAW STRING LABELS: EACH COMMAND BY ITS STROKE", "DRAW STRING LABELS OFF")
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    DSP_redraw
+END SUB
+
+''
+' Step k's text as DRAW read it (a VARPTR$ number as its value; blanks out).
+FUNCTION DSP_step_flat$ (k AS LONG)
+    DIM a AS LONG, b AS LONG, t AS STRING, o AS STRING, i AS LONG, ch AS INTEGER
+    IF k = 1 THEN a = DSTR_FLAT0 + 1 ELSE a = DSTR_STEP_FLAT(k - 1) + 1
+    b = DSTR_STEP_FLAT(k)
+    t = MID$(DSTR_FLAT, a, b - a + 1)
+    i = 1
+    DO WHILE i <= LEN(t)
+        ch = ASC(t, i)
+        IF ch = 1 _ANDALSO i < LEN(t) THEN ' (a number slot: its value; the = before it goes)
+            IF RIGHT$(o, 1) = "=" THEN o = LEFT$(o, LEN(o) - 1)
+            o = o + _TRIM$(STR$(DSTR_NUM(ASC(t, i + 1)))): i = i + 2
+        ELSEIF ch = 2 THEN
+            i = i + 2
+        ELSE
+            IF ch > 32 THEN o = o + CHR$(ch)
+            i = i + 1
+        END IF
+    LOOP
+    DSP_step_flat$ = o
+END FUNCTION
+
+''
+' The labels on the screen canvas (_DEST), the canvas at (dx, dy): beside the middle of
+' each drawing step's stroke (to one side, else the other; skipped where it would cover
+' another label).
+SUB DSP_labels_render (dx AS LONG, dy AS LONG)
+    DIM k AS LONG, z AS SINGLE, x0 AS SINGLE, y0 AS SINGLE, x1 AS SINGLE, y1 AS SINGLE, mx AS SINGLE, my AS SINGLE, nx AS SINGLE, ny AS SINGLE, l AS SINGLE
+    DIM t AS STRING, w AS INTEGER, h AS INTEGER, side AS INTEGER, lx AS INTEGER, ly AS INTEGER, j AS INTEGER, hit AS INTEGER, n AS INTEGER, oldFont AS LONG, ex AS SINGLE, ey AS SINGLE
+    DIM rx(1 TO DSP_LBL_MAX) AS INTEGER, ry(1 TO DSP_LBL_MAX) AS INTEGER, rw(1 TO DSP_LBL_MAX) AS INTEGER, rh(1 TO DSP_LBL_MAX) AS INTEGER
+    DSP.lblN = 0: DSP.lblFirst = ""
+    IF DSP.visible = 0 _ORELSE DSP.labels = 0 THEN EXIT SUB
+    IF DSP.layerId <> LAYERS(CURRENT_LAYER%).historyId _ORELSE LAYERS(CURRENT_LAYER%).visible% = 0 THEN EXIT SUB
+    IF DSP_step_load% = 0 THEN EXIT SUB
+    oldFont = _FONT
+    IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
+    z = SCRN.zoom!: h = _UFONTHEIGHT + 2
+    ex = dx + DSTRX_STEP_OX * z: ey = dy + DSTRX_STEP_OY * z ' (a layer drawn frame by frame: the current frame's cell)
+    FOR k = 1 TO DSTR_STEPS
+        IF n >= DSP_LBL_MAX THEN EXIT FOR
+        IF DSTR_STEP_K(k) = DSTR_SK_LINE _ORELSE DSTR_STEP_K(k) = DSTR_SK_FILL THEN
+            t = DSP_step_flat$(k)
+            IF LEN(t) > 24 THEN t = LEFT$(t, 22) + ".."
+            w = _UPRINTWIDTH(t) + 6
+            x0 = ex + (DSTR_STEP_X0(k) + 0.5) * z: y0 = ey + (DSTR_STEP_Y0(k) + 0.5) * z
+            x1 = ex + (DSTR_STEP_X1(k) + 0.5) * z: y1 = ey + (DSTR_STEP_Y1(k) + 0.5) * z
+            mx = (x0 + x1) / 2: my = (y0 + y1) / 2
+            nx = -(y1 - y0): ny = x1 - x0: l = SQR(nx * nx + ny * ny) ' (the stroke's normal: a label beside it, not on it)
+            IF l < 0.001 THEN nx = 0: ny = -1 ELSE nx = nx / l: ny = ny / l
+            FOR side = 1 TO 4 ' (one side, the other, then each further out)
+                lx = mx + nx * (h * 0.5 + 4 + _IIF(side > 2, h + 2, 0)) * _IIF(side MOD 2, 1, -1) - w / 2
+                ly = my + ny * (h * 0.5 + 4 + _IIF(side > 2, h + 2, 0)) * _IIF(side MOD 2, 1, -1) - h / 2
+                hit = FALSE
+                FOR j = 1 TO n
+                    IF lx < rx(j) + rw(j) _ANDALSO lx + w > rx(j) _ANDALSO ly < ry(j) + rh(j) _ANDALSO ly + h > ry(j) THEN hit = TRUE: EXIT FOR
+                NEXT j
+                IF hit = 0 THEN EXIT FOR
+            NEXT side
+            IF hit = 0 THEN
+                n = n + 1: rx(n) = lx: ry(n) = ly: rw(n) = w: rh(n) = h
+                LINE (lx, ly)-STEP(w - 1, h - 1), _RGBA32(0, 0, 0, 200), BF
+                LINE (lx, ly)-STEP(w - 1, h - 1), THEME.STRED_stroke~&, B
+                COLOR _RGB32(255, 255, 255), _RGBA32(0, 0, 0, 0)
+                _UPRINTSTRING (lx + 3, ly + 1), t
+                IF n = 1 THEN DSP.lblFirst = t + DOCK_n$(lx) + DOCK_n$(ly) + DOCK_n$(w) + DOCK_n$(h)
+            END IF
+        END IF
+    NEXT k
+    _FONT oldFont
+    DSP.lblN = n
+END SUB
+

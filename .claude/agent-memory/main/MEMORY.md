@@ -173,3 +173,4 @@
 - [[macOS] custom cursor lost on a move](macos-cursor-resets-on-move.md) — macOS 26 + any QB64-PE program; DRAW's fix = native/mac_cursor.h (view mouseMoved: hook); tests read the Mac cursor with QA/fixtures/mac-cursor.js; not reported upstream yet
 - [Symbol keys + modifiers](symbol-key-codes-with-modifiers.md) — Shift gives the shifted code (43, 95), Ctrl+Shift keeps the plain one (47); 3 dead shortcuts fixed, two tests had hidden them
 - [QB64-PE VARPTR$ = a translate pass per statement](qb64pe-varptr-recompile-passes.md) — all VARPTR$ in ONE statement (DSTRX_vp$); a build stuck at 90% = this
+- [QB64 evaluates arguments in no set order](qb64-argument-evaluation-order.md) — f%() + STR$(GLOBAL_f_sets) can read GLOBAL first; call f% into a variable, then build the message (bit 4x in draw-str-unit)

@@ -16,3 +16,8 @@ Seen building QB64_GJ_LIB/MOUSE_PRESSURE (2026-11-18, untagged: QB64-PE language
 **How to apply:** in any `includes/QB64_GJ_LIB/**` module, prefix every local and parameter with a
 short module tag (`mxX#`, `mxN%`), and keep SUB / FUNCTION names distinct from the module's CONSTs.
 Related: [[feedback-qb64-gj-lib-no-consumer-helpers]].
+
+Again 2026-12-22 (DRAW STRING, TOOLS/DRAW-STR.BM): locals `w` (DSTR_link_pick%) and `sIn`
+broke only in QA/unit/draw-str-unit.bas, whose `CONST W = 64, H = 64` and QB64's `SIN` share
+the namespace; a unit `FUNCTION lit&` took a local `lit`. Pure files that a unit test includes
+must use names a test will not: `wh`, `txtIn`, `nLit`.

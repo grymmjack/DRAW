@@ -22,7 +22,8 @@
 #      and on Y resets each (screenshot: one caret at most - RmlUi patch.py); RANDOM at
 #      100 % keeps the start on the canvas (random-min / -max) and a colour that draws;
 #      the factory presets are there, the wheel over PRESET applies them - one with a
-#      new VARPTR$ variable keeps its value (DSTRX_keep_vars$)
+#      new VARPTR$ variable keeps its value (DSTRX_keep_vars$); its value edited, another
+#      preset and back: the preset's value again
 # Each CLI run is its own DRAW (it exits when done) with its own HOME / XDG folders.
 # Dump: CLAYJ / CLAY (TOOLS/CODE-LAYER-RUN CLAY_dump$), LAYER.
 # QA-OPTIONS: WORKSPACE=default TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE DOCK_DUMP=QA/.dock-dump.txt LAYER_PROPS_PANEL=TRUE LAYER_PROPS_RANDOM=100
@@ -207,6 +208,29 @@ if [[ -n "$PW" ]]; then
     [[ "$PCUR" == VAR_-_SUNBURST* && "$PST" == 1 ]] && grep -q '^LPPV V_RAY=30$' "$DS_DUMPF" \
         && pass "VAR - SUNBURST: its new variable RAY got an input holding the preset's 30, and it drew" \
         || fail "SUNBURST: '$PCUR' state $PST, $(grep '^LPPV V_' "$DS_DUMPF" | tr '\n' ' ') $(ds_line | cut -d'|' -f2)"
+    # RAY edited, another preset, SUNBURST again: the preset's 30 (a stale copy of the edited value used to win)
+    read -r LV LPX LPY LPW LPH _ <<< "$(grep -m1 '^LPP ' "$DS_DUMPF" | cut -d' ' -f2-)"
+    for i in 1 2 3 4 5 6 7 8; do
+        read -r _ _ FX FY FW FH <<< "$(grep -m1 '^LPPB V_RAY ' "$DS_DUMPF")"
+        [[ -n "$FH" ]] && (( FY >= LPY && FY + FH <= LPY + LPH )) && break
+        scroll_down $(( LPX + 8 )) $(( LPY + LPH / 2 )); wait_for 0.3 "scroll the form"; ds_settle
+    done
+    read -r _ _ FX FY FW FH <<< "$(grep -m1 '^LPPB V_RAY ' "$DS_DUMPF")"
+    if [[ -n "$FH" ]] && (( FY >= LPY && FY + FH <= LPY + LPH )); then
+        click $(( FX + FW / 2 )) $(( FY + FH / 2 )); wait_for 0.4 "focus RAY"
+        key End; key BackSpace; key BackSpace; type_text "7"; wait_for 0.6 "typing"
+        click $(( FX + FW / 2 )) $(( LPY + 6 )); wait_for 0.4 "away"; ds_settle
+        grep -q '^LPPV V_RAY=7$' "$DS_DUMPF" && pass "RAY edited to 7" || fail "RAY edit: $(grep -i '^LPPV V_RAY' "$DS_DUMPF" | tr '\n' ' ')"
+        read -r _ _ PX PY PW PH <<< "$(grep -m1 '^LPPX PRESET ' "$DS_DUMPF")"
+        scroll_up $(( PX + PW / 2 )) $(( PY + PH / 2 )); wait_for 0.8 "wheel"; ds_settle
+        scroll_down $(( PX + PW / 2 )) $(( PY + PH / 2 )); wait_for 0.8 "wheel"; ds_settle; ds_settle
+        read -r PCUR PN <<< "$(lppc)"
+        [[ "$PCUR" == VAR_-_SUNBURST* ]] && grep -q '^LPPV V_RAY=30$' "$DS_DUMPF" \
+            && pass "another preset, then SUNBURST again: RAY is the preset's 30 again, not the edited 7" \
+            || fail "SUNBURST again: '$PCUR', $(grep -i '^LPPV V_' "$DS_DUMPF" | tr '\n' ' ')"
+    else
+        fail "no RAY input in view: $(grep -m1 '^LPPB V_RAY ' "$DS_DUMPF") (panel $LPX $LPY ${LPW}x$LPH)"
+    fi
 fi
 assert_no_crash
 rm -rf "$TC"
