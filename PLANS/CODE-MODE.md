@@ -128,6 +128,14 @@ pixels (a promoted layer's apron offset taken out).
   QA `code-view-shapes.sh`: rows per shape + the saved program within 2% of DRAW's pixels (34 of
   12391 apart: curve edges).
 
+- **Folding + pixel listings - done (2026-12-22, uncommitted; Rick: "spray uses pset and line
+  already...? ... a collapsable comment - > 'SPRAY x, y, color ... like a code folding? ... [x]
+  Auto-collapse multiple statements > 20"):** a step listed as its pixels (spray, eraser, wide /
+  custom brush) is PSET / LINE up to 2000 statements (was 24) under `' SPRAY (x1, y1)-(x2, y2),
+  colour`; any step of 2+ rows folds by the arrow left of its first row, more than
+  `CODE_VIEW_FOLD_ROWS` (20) starts folded when `CODE_VIEW_FOLD` (Settings > CODE). A hand's fold
+  wins over the setting. COPY / SAVE .BAS take every statement. QA `code-view-fold.sh`.
+
 ## Phases
 
 1. **Panel + native shapes.** `GUI/CODE-VIEW` (`CODEV_`): the dock panel, the row model built

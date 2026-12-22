@@ -768,6 +768,8 @@ Settings > CODE has six sections.
 | QB64 SOURCE CODE PANEL | FONT | `CODE_VIEW_FONT` | 8X8 | The font of View > QB64 SOURCE CODE ([chapter 17](17-history.md)): QB64's own 8X8, 8X14 or 8X16, or FILE. Its SETTINGS button opens Settings here. |
 | | FONT FILE | `CODE_VIEW_FONT_FILE` | (none) | With FILE: a TTF / OTF font. One that will not load gives the 8X8. |
 | | SIZE | `CODE_VIEW_FONT_SIZE` | 12 | With FILE: its size (6-64). |
+| | AUTO-COLLAPSE LONG STEPS | `CODE_VIEW_FOLD` | ticked | A step of more than MORE THAN statements starts folded in the panel (its arrow opens it). |
+| | MORE THAN | `CODE_VIEW_FOLD_ROWS` | 20 | How many statements a step may have before it starts folded (2-9999). |
 | | MONOSPACED | `CODE_VIEW_FONT_MONO` | ticked | With FILE: every character one width, so the code lines up. Untick it for a proportional font (one whose letters differ in width): monospaced, it gets gaps between its letters. |
 | VARS | | | | Every value DRAW gives a program, laid out like source. Click its line to open it. |
 

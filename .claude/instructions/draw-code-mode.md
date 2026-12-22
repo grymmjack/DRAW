@@ -97,3 +97,14 @@ lines with " / "), a long `_PRINTSTRING` row's tooltip = the whole statement. Te
 `workspace-all-floating.sh` HIDDEN) must name `codeview`. `code-view-shapes.sh`: smart shapes
 (SELBARC KIND chips 66+, FILLED 77) - rows per shape, SAVE .BAS run headless within 2% of DRAW's
 pixels.
+
+Folding (2026-12-22, Rick: "like a code folding? ... [x] Auto-collapse multiple statements > 20"):
+`CODEV_build` hands each step's rows to `CODEV_add_group`: 2+ rows -> the first gets
+`CODEVF_FOLD` (16, a twirl in the gutter `CODEV_gut_w%` = max(8, rowH) left of the text);
+folded (`CODEV_shut%`: the twirl's choice `CODEV_FST/FSQ` per record + sequence, else cfg
+`CODE_VIEW_FOLD` and more than `CODE_VIEW_FOLD_ROWS`) adds `CODEVF_SHUT` (32) and keeps the rest
+in `CODEV_BODY` / `CODEV_NHID` instead of rows. **Rows are display**: `CODEV_text$` (COPY)
+appends a folded row's body; `CODEV_program$` builds with `CODEV_NOFOLD`. A twirl click
+(`CODEV_click%`, x in the gutter) = `CODEV_fold_toggle` (rebuild without `CODEV_follow`). Pixel
+listings (`CODEV_pixels$`, cap `CODEV_PIX_MAX` 2000) lead with `' LABEL (x1, y1)-(x2, y2), colour`
+(the diff's box `CODEV_DX1..`). Dump `CODEVZ row hidden`. QA `code-view-fold.sh`.

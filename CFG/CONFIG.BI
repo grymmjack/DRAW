@@ -706,6 +706,8 @@ TYPE DRAW_CONFIG
     CODE_VIEW_FONT                  AS INTEGER        ' its font: 8 / 14 / 16 = QB64's built-in 8x8 / 8x14 / 8x16, 0 = CODE_VIEW_FONT_FILE
     CODE_VIEW_FONT_FILE             AS STRING         ' a TTF / OTF font file (CODE_VIEW_FONT = 0), loaded monospaced
     CODE_VIEW_FONT_SIZE             AS INTEGER        ' that file's size (its units, 6-64)
+    CODE_VIEW_FOLD                  AS INTEGER        ' a step of more than CODE_VIEW_FOLD_ROWS statements starts folded (its twirl opens it)
+    CODE_VIEW_FOLD_ROWS             AS INTEGER        ' ... that many (2-9999)
     CODE_VIEW_FONT_MONO             AS INTEGER        ' that file loaded MONOSPACE (every character one width); FALSE = its own spacing
     DRAW_STRING_STEP_SPEED          AS INTEGER        ' the panel's step-through PLAY: steps a second (1-60)
     LAYER_PROPS_RANDOM              AS INTEGER        ' its bar's RANDOM AMOUNT, 0-100 % (GUI/LAYER-PROPS)

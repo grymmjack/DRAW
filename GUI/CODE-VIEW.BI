@@ -25,7 +25,7 @@ $INCLUDEONCE
 CONST CODEV_MIN_W = 120   ' narrowest (its units)
 CONST CODEV_COL_W = 320   ' the width it asks of a row
 CONST CODEV_SB_W = 4      ' the scroll strip at the right
-CONST CODEV_PIX_MAX = 24  ' a brush step: statements before it is a comment instead
+CONST CODEV_PIX_MAX = 2000 ' a step written as its pixels (spray, eraser, wide brush): statements before it is a comment instead
 CONST CODEV_PTS_MAX = 4000 ' a stroke's points kept for its record (more: the pixel diff instead)
 CONST CODEV_SEG_MAX = 256  ' a stroke's LINE statements before it is the pixel diff instead
 CONST CODEV_EXACT_MAX = 20000 ' EXACT: a step's statements before it is a comment (a picture of noise)
@@ -46,6 +46,8 @@ CONST CODEVF_REDO = 1   ' a step redo brings back
 CONST CODEVF_NEW = 2    ' the newest step
 CONST CODEVF_OTHER = 4  ' another layer than the current one
 CONST CODEVF_LAYER = 8  ' a ' LAYER: name row
+CONST CODEVF_FOLD = 16  ' the first row of a step of 2+ rows: its twirl (the gutter's arrow) folds / opens the step
+CONST CODEVF_SHUT = 32  ' ... folded: the step's other rows are in CODEV_BODY, not listed
 
 CONST CODEV_ACT_PANEL = 2962 ' View > QB64 SOURCE CODE (free range 2962-3039 checked 2026-12-22)
 CONST CODEV_ACT_COPY = 2963  ' copy its statements to the clipboard
@@ -121,6 +123,14 @@ CONST CODEV_SS_ROWS = 400 ' a shape's statements at most (then its pixels)
 CONST CODEV_SS_SEEDS = 64 ' PAINTs at most
 REDIM SHARED CODEV_REC(1 TO 64) AS INTEGER ' its record (HISTORY_RECORDS index)
 REDIM SHARED CODEV_FL(1 TO 64) AS INTEGER  ' its CODEVF_* flags
+REDIM SHARED CODEV_BODY(1 TO 64) AS STRING ' a folded row: the step's rows it hides (LF between) - COPY takes them
+REDIM SHARED CODEV_NHID(1 TO 64) AS INTEGER ' ... how many
+' Steps folded / opened by hand (the twirl): CODEV_FST 1 open, 2 folded, for the record whose
+' sequence is CODEV_FSQ (else the setting decides: CODE_VIEW_FOLD, more than CODE_VIEW_FOLD_ROWS rows)
+DIM SHARED CODEV_FST(1 TO HISTORY_MAX_RECORDS) AS INTEGER
+DIM SHARED CODEV_FSQ(1 TO HISTORY_MAX_RECORDS) AS LONG
+DIM SHARED CODEV_NOFOLD AS INTEGER ' build every row unfolded (SAVE .BAS)
+DIM SHARED CODEV_DX1 AS LONG, CODEV_DY1 AS LONG, CODEV_DX2 AS LONG, CODEV_DY2 AS LONG ' CODEV_brush_diff$'s last box (canvas px)
 DIM SHARED CODEV_CK(1 TO HISTORY_MAX_RECORDS) AS STRING ' a record's statements as last made, and their key
 DIM SHARED CODEV_CL(1 TO HISTORY_MAX_RECORDS) AS STRING
 DIM SHARED CODEV_BX(1 TO CODEVB_N) AS INTEGER, CODEV_BW(1 TO CODEVB_N) AS INTEGER ' the buttons (its units)

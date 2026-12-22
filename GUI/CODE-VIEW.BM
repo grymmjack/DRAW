@@ -156,6 +156,20 @@ FUNCTION CODEV_fill$ (i AS INTEGER)
 END FUNCTION
 
 ''
+' A step as the pixels it changed (CODEV_brush_diff$: PSET, LINE for a run of one colour) - a
+' spray, the eraser, a wide or custom brush... -, under a comment naming it when it is more than
+' one statement; past CODEV_PIX_MAX statements only the comment (how many pixels, where).
+FUNCTION CODEV_pixels$ (i AS INTEGER)
+    DIM st AS STRING, lb AS STRING
+    st = CODEV_brush_diff$(i, CODEV_PIX_MAX)
+    IF LEFT$(st, 1) <> "'" _ANDALSO INSTR(st, CHR$(10)) > 0 THEN
+        lb = UCASE$(_TRIM$(HISTORY_RECORDS(i).label)): IF LEN(lb) = 0 THEN lb = "BRUSH"
+        st = "' " + lb + " " + CODEV_xy$(CODEV_DX1, CODEV_DY1) + "-" + CODEV_xy$(CODEV_DX2, CODEV_DY2) + ", " + FILE_BAS_color_expr$(HISTORY_RECORDS(i).colorFG) + CHR$(10) + st
+    END IF
+    CODEV_pixels$ = st
+END FUNCTION
+
+''
 ' A brush step: a 1 px opaque stroke whose points were kept (CODEV_stroke_take) as its LINE
 ' segments; anything else (thick, custom, symmetry, in a selection, translucent, the eraser,
 ' a stroke with too many statements) the pixels it changed (CODEV_brush_diff$).
@@ -165,18 +179,18 @@ FUNCTION CODEV_brush$ (i AS INTEGER)
     IF LEFT$(HISTORY_PAYLOADS(i), 4) = "TXT1" THEN ' (the Text tool's stamp: payloadOffset is its font mode)
         st = CODEV_txt1$(i)
         IF LEN(st) THEN CODEV_brush$ = st: EXIT FUNCTION
-        CODEV_brush$ = CODEV_brush_diff$(i, CODEV_PIX_MAX): EXIT FUNCTION
+        CODEV_brush$ = CODEV_pixels$(i): EXIT FUNCTION
     END IF
     IF LEFT$(HISTORY_PAYLOADS(i), 4) = "SHP1" THEN ' (a smart shape: its outlines + fills)
         st = CODEV_shape$(i)
         IF LEN(st) THEN CODEV_brush$ = st: EXIT FUNCTION
-        CODEV_brush$ = CODEV_brush_diff$(i, CODEV_PIX_MAX): EXIT FUNCTION
+        CODEV_brush$ = CODEV_pixels$(i): EXIT FUNCTION
     END IF
     IF r.payloadOffset > 0 _ANDALSO (r.flags AND (HISTORY_FLAG_CUSTOM_BRUSH OR HISTORY_FLAG_THICK_BRUSH OR HISTORY_FLAG_SYMMETRY OR HISTORY_FLAG_CLIPPED)) = 0 _ANDALSO _ALPHA32(r.colorFG) = 255 THEN
         st = CODEV_stroke$(i) ' (a 1 px opaque stroke with its points: LINE segments)
         IF LEN(st) THEN CODEV_brush$ = st: EXIT FUNCTION
     END IF
-    CODEV_brush$ = CODEV_brush_diff$(i, CODEV_PIX_MAX)
+    CODEV_brush$ = CODEV_pixels$(i)
 END FUNCTION
 
 ''
@@ -774,6 +788,7 @@ FUNCTION CODEV_brush_diff$ (i AS INTEGER, cap AS LONG)
         NEXT x
     NEXT y
     _MEMFREE ma: _MEMFREE mb
+    CODEV_DX1 = bx1 - oa: CODEV_DY1 = by1 - oya: CODEV_DX2 = bx2 - oa: CODEV_DY2 = by2 - oya
     IF n = 0 THEN CODEV_brush_diff$ = "' " + lb + " (NO PIXELS CHANGED)": EXIT FUNCTION
     IF stm > cap THEN
         CODEV_brush_diff$ = "' " + lb + ":" + STR$(n) + " PIXELS IN " + CODEV_xy$(bx1 - oa, by1 - oya) + "-" + CODEV_xy$(bx2 - oa, by2 - oya)
@@ -880,17 +895,87 @@ SUB CODEV_add_row (t AS STRING, rec AS INTEGER, fl AS INTEGER)
         REDIM _PRESERVE CODEV_TXT(1 TO UBOUND(CODEV_TXT) * 2) AS STRING
         REDIM _PRESERVE CODEV_REC(1 TO UBOUND(CODEV_TXT)) AS INTEGER
         REDIM _PRESERVE CODEV_FL(1 TO UBOUND(CODEV_TXT)) AS INTEGER
+        REDIM _PRESERVE CODEV_BODY(1 TO UBOUND(CODEV_TXT)) AS STRING
+        REDIM _PRESERVE CODEV_NHID(1 TO UBOUND(CODEV_TXT)) AS INTEGER
     END IF
     CODEV_TXT(CODEV.rowsAll) = t
     CODEV_REC(CODEV.rowsAll) = rec
     CODEV_FL(CODEV.rowsAll) = fl
+    CODEV_BODY(CODEV.rowsAll) = "": CODEV_NHID(CODEV.rowsAll) = 0
 END SUB
+
+''
+' Is step rec (n rows) folded? As the twirl left it, else the setting: CODE_VIEW_FOLD on and
+' more than CODE_VIEW_FOLD_ROWS rows.
+FUNCTION CODEV_shut% (rec AS INTEGER, n AS LONG)
+    IF CODEV_FSQ(rec) = HISTORY_RECORDS(rec).sequence _ANDALSO CODEV_FST(rec) <> 0 THEN CODEV_shut% = (CODEV_FST(rec) = 2): EXIT FUNCTION
+    CODEV_shut% = (CFG.CODE_VIEW_FOLD% <> 0 _ANDALSO n > CFG.CODE_VIEW_FOLD_ROWS%)
+END FUNCTION
+
+''
+' A step's rows t (LF between): one row as it is; more, the first with a twirl (CODEVF_FOLD)
+' and - folded - the rest kept in CODEV_BODY, else listed under it.
+SUB CODEV_add_group (t AS STRING, rec AS INTEGER, fl AS INTEGER)
+    DIM n AS LONG, p AS LONG, rest AS STRING
+    p = INSTR(t, CHR$(10))
+    IF p = 0 _ORELSE CODEV_NOFOLD THEN
+        rest = t
+        DO
+            p = INSTR(rest, CHR$(10))
+            IF p = 0 THEN CODEV_add_row rest, rec, fl: EXIT DO
+            CODEV_add_row LEFT$(rest, p - 1), rec, fl
+            rest = MID$(rest, p + 1)
+        LOOP
+        EXIT SUB
+    END IF
+    n = 1: p = 0
+    DO
+        p = INSTR(p + 1, t, CHR$(10))
+        IF p = 0 THEN EXIT DO
+        n = n + 1
+    LOOP
+    p = INSTR(t, CHR$(10))
+    rest = MID$(t, p + 1)
+    IF CODEV_shut%(rec, n) THEN
+        CODEV_add_row LEFT$(t, p - 1), rec, fl OR CODEVF_FOLD OR CODEVF_SHUT
+        CODEV_BODY(CODEV.rowsAll) = rest: CODEV_NHID(CODEV.rowsAll) = n - 1
+        EXIT SUB
+    END IF
+    CODEV_add_row LEFT$(t, p - 1), rec, fl OR CODEVF_FOLD
+    DO
+        p = INSTR(rest, CHR$(10))
+        IF p = 0 THEN CODEV_add_row rest, rec, fl: EXIT DO
+        CODEV_add_row LEFT$(rest, p - 1), rec, fl
+        rest = MID$(rest, p + 1)
+    LOOP
+END SUB
+
+''
+' The twirl on row r: fold its step / open it (kept for that step), listed again where it is.
+SUB CODEV_fold_toggle (r AS INTEGER)
+    DIM rec AS INTEGER
+    IF r < 1 _ORELSE r > CODEV.rowsAll THEN EXIT SUB
+    IF (CODEV_FL(r) AND CODEVF_FOLD) = 0 THEN EXIT SUB
+    rec = CODEV_REC(r)
+    IF rec < 1 _ORELSE rec > HISTORY_MAX_RECORDS THEN EXIT SUB
+    CODEV_FSQ(rec) = HISTORY_RECORDS(rec).sequence
+    CODEV_FST(rec) = _IIF((CODEV_FL(r) AND CODEVF_SHUT) <> 0, 1, 2)
+    CODEV_build ' (not CODEV_watch: that follows the newest step - this stays put)
+    CODEV_clamp
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The gutter left of the rows, where a step's twirl is (px).
+FUNCTION CODEV_gut_w% ()
+    CODEV_gut_w% = _MAX(8, CODEV.rowH)
+END FUNCTION
 
 ''
 ' List the history again: a row a statement (CODEV_TXT / REC / FL), CODEV.newLast.
 SUB CODEV_build ()
     DIM i AS INTEGER, cnt AS INTEGER, fl AS INTEGER, lid AS LONG, lastId AS LONG, curId AS LONG
-    DIM newSeq AS LONG, t AS STRING, p AS INTEGER, nm AS STRING
+    DIM newSeq AS LONG, t AS STRING, nm AS STRING
     cnt = HISTORY.count: IF cnt > HISTORY_MAX_RECORDS THEN cnt = HISTORY_MAX_RECORDS
     IF CURRENT_LAYER >= 1 _ANDALSO CURRENT_LAYER <= MAX_LAYERS THEN curId = LAYERS(CURRENT_LAYER).historyId
     IF HISTORY.current >= 1 _ANDALSO HISTORY.current <= cnt THEN newSeq = HISTORY_RECORDS(HISTORY.current).sequence
@@ -918,21 +1003,11 @@ SUB CODEV_build ()
         ELSE
             t = CODEV_lines$(i)
         END IF
-        DO
-            p = INSTR(t, CHR$(10))
-            IF p = 0 THEN CODEV_add_row t, i, fl: EXIT DO
-            CODEV_add_row LEFT$(t, p - 1), i, fl
-            t = MID$(t, p + 1)
-        LOOP
         IF HISTORY_RECORDS(i).kind = HISTORY_KIND_LAYER_ADD _ANDALSO (fl AND CODEVF_REDO) = 0 THEN
-            t = CODEV_live_text$(lid) ' (a text layer: its text as it is now - typing makes no undo step)
-            DO WHILE LEN(t)
-                p = INSTR(t, CHR$(10))
-                IF p = 0 THEN CODEV_add_row t, i, fl: EXIT DO
-                CODEV_add_row LEFT$(t, p - 1), i, fl
-                t = MID$(t, p + 1)
-            LOOP
+            nm = CODEV_live_text$(lid) ' (a text layer: its text as it is now - typing makes no undo step)
+            IF LEN(nm) THEN t = t + CHR$(10) + nm
         END IF
+        CODEV_add_group t, i, fl
         IF fl AND CODEVF_NEW THEN CODEV.newLast = CODEV.rowsAll
     NEXT i
 END SUB
@@ -986,7 +1061,7 @@ SUB CODEV_watch ()
     IF HISTORY.recording THEN EXIT SUB ' (a record half made: next frame)
     c = HISTORY.count: IF c < 1 THEN c = 1
     IF c > HISTORY_MAX_RECORDS THEN c = HISTORY_MAX_RECORDS
-    k = STR$(HISTORY.count) + STR$(HISTORY.current) + STR$(UNDO_SEQ) + STR$(HISTORY_RECORDS(1).sequence) + HISTORY_RECORDS(c).label + STR$(CURRENT_LAYER) + STR$(CODEV.fromSeq) + STR$(LAYER_COUNT) + CODEV_text_sig$ + STR$(CFG.CODE_VIEW_EXACT%)
+    k = STR$(HISTORY.count) + STR$(HISTORY.current) + STR$(UNDO_SEQ) + STR$(HISTORY_RECORDS(1).sequence) + HISTORY_RECORDS(c).label + STR$(CURRENT_LAYER) + STR$(CODEV.fromSeq) + STR$(LAYER_COUNT) + CODEV_text_sig$ + STR$(CFG.CODE_VIEW_EXACT%) + STR$(CFG.CODE_VIEW_FOLD%) + STR$(CFG.CODE_VIEW_FOLD_ROWS%)
     IF k = CODEV.seen THEN EXIT SUB
     CODEV.seen = k
     CODEV_build
@@ -1018,6 +1093,7 @@ FUNCTION CODEV_text$ (withRedo AS INTEGER)
     FOR r = 1 TO CODEV.rowsAll
         IF (CODEV_FL(r) AND CODEVF_REDO) <> 0 _ANDALSO withRedo = 0 THEN _CONTINUE
         s = s + CODEV_TXT(r) + CHR$(10)
+        IF CODEV_FL(r) AND CODEVF_SHUT THEN s = s + CODEV_BODY(r) + CHR$(10) ' (a folded step: all of it)
     NEXT r
     CODEV_text$ = s
 END FUNCTION
@@ -1154,9 +1230,10 @@ FUNCTION CODEV_word_col~& (wd AS STRING)
 END FUNCTION
 
 ''
-' How wide a row's text may be (px): CODEV.x + 5 to the scroll strip, less 2.
+' How wide a row's text may be (px): after the twirl gutter (CODEV.x + 4 + its width) to the
+' scroll strip, less 2.
 FUNCTION CODEV_text_w% ()
-    CODEV_text_w% = CODEV.w - 10 - CODEV_SB_W
+    CODEV_text_w% = CODEV.w - 8 - CODEV_SB_W - CODEV_gut_w%
 END FUNCTION
 
 ''
@@ -1235,10 +1312,25 @@ SUB CODEV_print_row (t AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, one 
     LOOP
 END SUB
 
+''
+' A twirl centred at (cx, cy): folded a right arrow, open a down arrow.
+SUB CODEV_twirl (cx AS INTEGER, cy AS INTEGER, shut AS INTEGER, c AS _UNSIGNED LONG)
+    DIM s AS INTEGER, k AS INTEGER, x0 AS INTEGER, y0 AS INTEGER
+    s = _MAX(2, (CODEV.rowH - 4) \ 2): IF s > 5 THEN s = 5
+    IF shut THEN
+        x0 = cx - s \ 2
+        FOR k = 0 TO s: LINE (x0 + k, cy - (s - k))-(x0 + k, cy + (s - k)), c: NEXT k
+    ELSE
+        y0 = cy - s \ 2
+        FOR k = 0 TO s: LINE (cx - (s - k), y0 + k)-(cx + (s - k), y0 + k), c: NEXT k
+    END IF
+END SUB
+
 SUB CODEV_render ()
     DIM oldFont AS LONG, r AS INTEGER, ry AS INTEGER, b AS INTEGER, lx AS INTEGER, lw AS INTEGER
     DIM fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, one AS _UNSIGNED LONG, t AS STRING, fl AS INTEGER, n AS INTEGER
     DIM sx AS INTEGER, sy1 AS INTEGER, sy2 AS INTEGER, th AS INTEGER, thY AS INTEGER, tx AS INTEGER
+    DIM gw AS INTEGER, sw AS INTEGER
     IF CODEV.visible = 0 _ORELSE CODEV.w <= 0 _ORELSE CODEV.h <= 0 THEN EXIT SUB
     LINE (CODEV.x, CODEV.y)-(CODEV.x + CODEV.w - 1, CODEV.y + CODEV.h - 1), THEME.PANEL_bg~&, BF
     REGION_set_bounds REGION_CODEVIEW, CODEV.x, CODEV.y, CODEV.w, CODEV.h, ZORDER_PANEL ' (its footprint at a Scale: PSURF_render)
@@ -1253,7 +1345,8 @@ SUB CODEV_render ()
     IF THEMEED.started THEN THEMEED_seen _DEST, "", "CODEVL", "QB64 SOURCE LIST", lx, CODEV.listY, lw, CODEV.listH, "K:CODEV_BG|K:CODEV_FG|K:CODEV_KEYWORD|K:CODEV_FUNC|K:CODEV_NUMBER|K:CODEV_COMMENT|K:CODEV_NEW_BG|K:CODEV_NEW_FG|K:CODEV_HOVER_BG|K:CODEV_REDO_FG|K:CODEV_DIM_FG|K:PANEL_LIST_BORDER|K:PANEL_SCROLLBAR_TRACK|K:PANEL_SCROLLBAR_THUMB" ' Theme Edit (CFG/THEME-EDIT)
     CODEV_font_ensure
     _FONT CODEV_FONT
-    tx = lx + 3
+    gw = CODEV_gut_w%
+    tx = lx + 2 + gw
     n = CODEV_text_w%
     FOR r = CODEV.scroll + 1 TO CODEV.scroll + CODEV.rowsFit
         IF CODEV_row_y%(r, ry) = 0 THEN _CONTINUE
@@ -1271,7 +1364,16 @@ SUB CODEV_render ()
             END IF
         END IF
         IF one = 0 _ANDALSO (fl AND CODEVF_LAYER) <> 0 THEN one = THEME.CODEV_comment
-        CODEV_print_row CODEV_TXT(r), tx, ry + (CODEV.rowH - CODEV_CH) \ 2, n, one
+        IF fl AND CODEVF_FOLD THEN CODEV_twirl lx + 1 + gw \ 2, ry + CODEV.rowH \ 2, (fl AND CODEVF_SHUT) <> 0, _IIF(one <> 0, one, THEME.CODEV_comment)
+        IF fl AND CODEVF_SHUT THEN ' (folded: its first row, then +n - the rows it hides)
+            t = " +" + _TRIM$(STR$(CODEV_NHID(r)))
+            sw = _PRINTWIDTH(t)
+            CODEV_print_row CODEV_TXT(r), tx, ry + (CODEV.rowH - CODEV_CH) \ 2, n - sw, one
+            COLOR _IIF(one <> 0, one, THEME.CODEV_comment), _RGBA32(0, 0, 0, 0)
+            _PRINTSTRING (tx + _PRINTWIDTH(CODEV_shown$(CODEV_TXT(r), n - sw)), ry + (CODEV.rowH - CODEV_CH) \ 2), t
+        ELSE
+            CODEV_print_row CODEV_TXT(r), tx, ry + (CODEV.rowH - CODEV_CH) \ 2, n, one
+        END IF
     NEXT r
     IF CODEV.rowsAll = 0 THEN
         COLOR THEME.CODEV_comment, _RGBA32(0, 0, 0, 0)
@@ -1512,8 +1614,14 @@ FUNCTION CODEV_click% (inX AS INTEGER, inY AS INTEGER)
         CASE CODEVB_SCROLL
             CODEV.drag = TRUE
             CODEV_scroll_to my
-        CASE IS > CODEVB_ROW0 ' a row: go to its step (as a History palette row)
-            IF id - CODEVB_ROW0 <= CODEV.rowsAll THEN CODEV_goto CODEV_REC(id - CODEVB_ROW0)
+        CASE IS > CODEVB_ROW0 ' a row: its twirl folds / opens its step; elsewhere go to the step (as a History palette row)
+            IF id - CODEVB_ROW0 <= CODEV.rowsAll THEN
+                IF (CODEV_FL(id - CODEVB_ROW0) AND CODEVF_FOLD) <> 0 _ANDALSO PSURF_mx%(DP_CODEVIEW, inX) < CODEV.x + 3 + CODEV_gut_w% THEN
+                    CODEV_fold_toggle id - CODEVB_ROW0
+                ELSE
+                    CODEV_goto CODEV_REC(id - CODEVB_ROW0)
+                END IF
+            END IF
     END SELECT
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END FUNCTION
@@ -1606,7 +1714,7 @@ FUNCTION CODEV_program$ ()
     DIM fs AS LONG, t AS STRING, lf AS STRING, sz AS STRING
     lf = CHR$(10)
     fs = CODEV.fromSeq: CODEV.fromSeq = 0
-    CODEV_build
+    CODEV_NOFOLD = TRUE: CODEV_build: CODEV_NOFOLD = FALSE ' (every row: the layered program reads them)
     sz = _TRIM$(STR$(SCRN.canvasW&)) + ", " + _TRIM$(STR$(SCRN.canvasH&))
     IF CODEV_layers_in% > 1 THEN t = CODEV_layered$(sz) ELSE t = CODEV_text$(FALSE)
     CODEV.fromSeq = fs: CODEV.seen = "" ' (listed again as it was next frame)
@@ -1740,6 +1848,11 @@ FUNCTION CODEV_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
                 IF CODEV_FL(r) AND CODEVF_NEW THEN txt = txt + CHR$(10) + "THE NEWEST STEP"
                 IF CODEV_FL(r) AND CODEVF_REDO THEN txt = txt + CHR$(10) + "UNDONE: REDO BRINGS IT BACK"
                 IF CODEV_FL(r) AND CODEVF_OTHER THEN txt = txt + CHR$(10) + "ON ANOTHER LAYER"
+                IF CODEV_FL(r) AND CODEVF_SHUT THEN
+                    txt = txt + CHR$(10) + "FOLDED:" + STR$(CODEV_NHID(r)) + " MORE STATEMENTS - CLICK THE ARROW TO OPEN"
+                ELSEIF CODEV_FL(r) AND CODEVF_FOLD THEN
+                    txt = txt + CHR$(10) + "CLICK THE ARROW TO FOLD THIS STEP"
+                END IF
             END IF
     END SELECT
     IF LEN(txt) THEN CODEV_tip_at% = 10000 + _MIN(id, 9999)
@@ -1748,7 +1861,9 @@ END FUNCTION
 ''
 ' QA dump: CODEV visible x y w h rowH rowsFit rowsAll scroll newLast fromSeq listY listH
 ' btnY hover; CODEVF font cellW cellH loadedFromFile; CODEVO olRec x1 y1 x2 y2 (the hovered row's step, canvas px) historyCurrent;
-' then CODEVB b x y w per button and CODEVR row record flags text per row.
+' then CODEVB b x y w per button and CODEVR row record flags text per row (+ CODEVZ row hidden
+' after a folded row: flags has CODEVF_SHUT 32; CODEVF_FOLD 16 = a twirl - in the gutter,
+' CODEV.x + 3 .. + CODEV_gut_w% = max(8, rowH)).
 FUNCTION CODEV_dump$ ()
     DIM d AS STRING, lf AS STRING, i AS INTEGER
     lf = CHR$(10)
@@ -1765,6 +1880,7 @@ FUNCTION CODEV_dump$ ()
         NEXT i
         FOR i = 1 TO _MIN(CODEV.rowsAll, 400)
             d = d + "CODEVR" + DOCK_n$(i) + DOCK_n$(CODEV_REC(i)) + DOCK_n$(CODEV_FL(i)) + " " + CODEV_TXT(i) + lf
+            IF CODEV_FL(i) AND CODEVF_SHUT THEN d = d + "CODEVZ" + DOCK_n$(i) + DOCK_n$(CODEV_NHID(i)) + lf
         NEXT i
     END IF
     CODEV_dump$ = d
