@@ -139,6 +139,7 @@ FOR exportQb64I% = 1 TO _COMMANDCOUNT
 NEXT exportQb64I%
 
 BATCH_parse_args                      ' --export / --export-anim / --cycle (run on the first frame).
+DSTRX_parse_args                      ' --draw-string / --draw-string-set (layers once the document is up)
 ' Read HERE, before the splash: read further down, the check below never saw an export
 ' No splash for batch work (--export, --cycle, actions ... exit when done), nor with
 ' DRAW_NO_SPLASH=1 / DRAW_HEADLESS set: QA sets DRAW_NO_SPLASH for every DRAW a test
@@ -512,6 +513,8 @@ DO
         CMDLINE_PENDING_PALETTE$ = ""
         GUI_NEEDS_REDRAW% = TRUE : SCENE_DIRTY% = TRUE
     END IF
+    ' --draw-string: its layers, on the document (and in its palette) - TOOLS/DRAW-STR-RUN
+    IF LEN(DSTRX_CLI_SRC) THEN DSTRX_cli_apply
 
     ' --export-qb64 <path>: the command-line document (if any) has loaded by now.
     ' Export a standalone QB64 project to <path> and exit — no dialog, no alert

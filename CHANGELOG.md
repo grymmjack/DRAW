@@ -13,6 +13,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - New palette **VGA REAL (256)**: the 256 colours a VGA card starts SCREEN 13 with, in order (the older `VGA (256)` rounds 67 of them another way and stays). File > New's SCREEN 13, VGA and SVGA presets use it.
 - Swatches open DOS `.pal` files (768 bytes, or 1,024 for `PALETTE USING`).
 - Opens the files of QuickBASIC libraries: PIXELplus 256 screen designs, gradient styles and its own font; DirectQB fonts, mouse cursors and datafiles; QuickScreen text screens and libraries (as TEXTMODE layers) and Graphics QuickScreen screen libraries; Future.Library fonts (and any font of 256 characters with no header); Visual Basic for MS-DOS forms saved as text, as TEXTMODE layers.
+- **DRAW string layers** (Layer > NEW DRAW STRING LAYER, `--draw-string`): a layer that holds one QB64 `DRAW` command string and draws it with QB64-PE's own `DRAW` - every command, `VARPTR$` variables included, each with an input in LAYER PROPERTIES; colours from the palette strip or as 32-bit values. Drag it with the Move tool (or nudge it with the arrows) to move where it starts. A string QB64 would refuse is not drawn; the layer says what is wrong and where. Twenty example presets (shapes, fills, scaled and `VARPTR$` strings), and RANDOM keeps the drawing on the canvas.
+- Fixed: middle-clicking several fields in a form (LAYER PROPERTIES, Settings, CODE EFFECT) left a blinking text cursor in each.
+- Fixed: a preset whose keys were not in A-Z order (hand-edited, or written by hand) never showed as the current one on the LAYER PROPERTIES, CODE EFFECT and Pen Control preset bars.
 - Fixed: command-line exports faded the splash screen in and out; they skip it now, as meant.
 - Fixed: `--export` of a file DRAW cannot read never finished - it waited on a Load Error dialog nobody could see. It stops at once now, saying why, exit code 1.
 

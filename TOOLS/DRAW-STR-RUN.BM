@@ -1,0 +1,522 @@
+''
+' DRAW - TOOLS/DRAW-STR-RUN.BM
+' =============================================================================
+' DRAW STRING layers, DRAW's side (DSTRX_). See DRAW-STR-RUN.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' TRUE when slot is a DRAW STRING layer.
+FUNCTION DSTRX_is% (slot AS INTEGER)
+    DIM k AS INTEGER
+    k = CLAY_of%(slot)
+    IF k THEN DSTRX_is% = (CLAY(k).kind = CLAY_KIND_DRAW)
+END FUNCTION
+
+''
+' A new layer's values: the star, centred (it spans -8..32 across, -38..0 up from its start), in the FG colour.
+FUNCTION DSTRX_new_vals$ (src AS STRING)
+    DIM c AS LONG, lf AS STRING
+    lf = CHR$(10)
+    c = PAL_FG_IDX
+    IF PAL_FG_IS_TRANSPARENT _ORELSE c < 0 _ORELSE c >= PAL_COLOR_COUNT THEN c = _MIN(15, PAL_COLOR_COUNT - 1)
+    DSTRX_new_vals$ = "SRC=" + UX_value_esc$(src) + lf + "X=" + _TRIM$(STR$(SCRN.canvasW \ 2 - 12)) + lf + "Y=" + _TRIM$(STR$(SCRN.canvasH \ 2 + 19)) + lf + _
+                      "COLOR=" + _TRIM$(STR$(c)) + lf + "COLORS=PALETTE" + lf + "SCALE=4" + lf + "ANGLE=0"
+END FUNCTION
+
+''
+' A new DRAW STRING layer above the current one, with values vals (one undo step).
+' Returns its slot (0 = no room).
+FUNCTION DSTRX_add_layer% (vals AS STRING)
+    DIM li AS INTEGER, k AS INTEGER, before AS STRING
+    HISTORY_begin_group
+    li = LAYERS_new%
+    IF li < 1 THEN HISTORY_end_group: STATUS_flash "DRAW STRING: NO ROOM FOR ANOTHER LAYER": EXIT FUNCTION
+    LAYERS(li).label = "DRAW STRING"
+    before = CLAY_state$(li)
+    k = CLAY_make%(li, "", "")
+    IF k = 0 THEN
+        HISTORY_end_group
+        STATUS_flash "DRAW STRING: TOO MANY CODE LAYERS (" + _TRIM$(STR$(CLAY_MAX)) + ")"
+        EXIT FUNCTION
+    END IF
+    CLAY(k).kind = CLAY_KIND_DRAW
+    CLAY_VALS(k) = vals
+    CLAY_record li, before, "DRAW String Layer"
+    HISTORY_end_group
+    DSTRX_render li
+    GUI_NEEDS_REDRAW% = TRUE
+    DSTRX_add_layer% = li
+END FUNCTION
+
+''
+' Value nm of vals (NAME=value lines), dflt when it has none.
+FUNCTION DSTRX_val$ (vals AS STRING, nm AS STRING, dflt AS STRING)
+    DIM found AS INTEGER, v AS STRING
+    v = CLAY_val_of$(vals, nm, found)
+    IF found THEN DSTRX_val$ = v ELSE DSTRX_val$ = dflt
+END FUNCTION
+
+''
+' vals' DRAW string (its form escapes line breaks: UX_value_esc$).
+FUNCTION DSTRX_src$ (vals AS STRING)
+    DSTRX_src$ = UX_value_unesc$(DSTRX_val$(vals, "SRC", ""))
+END FUNCTION
+
+' =============================================================================
+' THE MOVE TOOL: a drag (or its arrow keys) moves the pen's start, X / Y
+' =============================================================================
+
+''
+' DRAW STRING layer entry k's X / Y now (at the current frame when it has keyframes).
+SUB DSTRX_xy_get (k AS INTEGER, x AS DOUBLE, y AS DOUBLE)
+    DIM v AS STRING
+    IF CLAY_animated%(k) THEN v = CLAY_vals_at$(k, LPP_frame_now%) ELSE v = CLAY_VALS(k)
+    x = VAL(DSTRX_val$(v, "X", "0")): y = VAL(DSTRX_val$(v, "Y", "0"))
+END SUB
+
+''
+' Set them (a value with keyframes: its key at the current frame, as LAYER PROPERTIES does).
+SUB DSTRX_xy_put (k AS INTEGER, x AS DOUBLE, y AS DOUBLE)
+    DSTRX_put1 k, "X", x
+    DSTRX_put1 k, "Y", y
+END SUB
+
+SUB DSTRX_put1 (k AS INTEGER, nm AS STRING, v AS DOUBLE)
+    DIM i AS INTEGER
+    IF CLAY_animated%(k) THEN i = CLAY_lane_of%(k, nm)
+    IF i THEN
+        CLAY_lane_key k, i, LPP_frame_now%, CSNG(v), FALSE
+    ELSE
+        CLAY_VALS(k) = CLAY_val_put$(CLAY_VALS(k), nm, _TRIM$(STR$(v)))
+    END IF
+END SUB
+
+''
+' The Move tool's left button on a DRAW STRING layer (MOUSE_dispatch_tool_hold), every
+' frame it is down: the first held frame takes the start, a drag moves X / Y by as much as the
+' pointer moved (grid snap included), drawn as it goes. The release (DSTRX_move_end) is
+' one undo step.
+SUB DSTRX_move_hold ()
+    DIM k AS INTEGER, slot AS INTEGER, x AS DOUBLE, y AS DOUBLE, nx AS DOUBLE, ny AS DOUBLE
+    slot = CURRENT_LAYER%
+    k = CLAY_of%(slot)
+    IF k = 0 _ORELSE MOUSE.B1% = 0 THEN EXIT SUB
+    IF DSTRX_MV_ON = 0 _ORELSE DSTRX_MV_ID <> CLAY(k).layerId THEN ' (the first held frame this sees: the press frame may have gone elsewhere)
+        DSTRX_MV_ON = TRUE: DSTRX_MV_ID = CLAY(k).layerId
+        DSTRX_MV_MX = MOUSE.X: DSTRX_MV_MY = MOUSE.Y
+        DSTRX_xy_get k, DSTRX_MV_X0, DSTRX_MV_Y0
+        DSTRX_MV_BEFORE = CLAY_state$(slot)
+        EXIT SUB
+    END IF
+    nx = DSTRX_MV_X0 + (MOUSE.X - DSTRX_MV_MX): ny = DSTRX_MV_Y0 + (MOUSE.Y - DSTRX_MV_MY)
+    DSTRX_xy_get k, x, y
+    IF nx = x _ANDALSO ny = y THEN EXIT SUB
+    DSTRX_xy_put k, nx, ny
+    DSTRX_render slot
+END SUB
+
+''
+' Values nv (what the form took of v) with v's V_<NAME> values the form has no input for
+' yet: a preset whose string brings new VARPTR$ variables keeps their values - the form
+' is made again with those inputs and takes them from the layer.
+FUNCTION DSTRX_keep_vars$ (v AS STRING, nv AS STRING)
+    DIM r AS STRING, p AS LONG, e AS LONG, l AS STRING, q AS LONG, found AS INTEGER, x AS STRING
+    r = nv
+    p = 1
+    DO WHILE p <= LEN(v)
+        e = INSTR(p, v, CHR$(10)): IF e = 0 THEN e = LEN(v) + 1
+        l = MID$(v, p, e - p): q = INSTR(l, "=")
+        IF q > 3 _ANDALSO UCASE$(LEFT$(l, 2)) = "V_" THEN
+            x = CLAY_val_of$(nv, LEFT$(l, q - 1), found)
+            IF found = 0 THEN r = CLAY_val_put$(r, UCASE$(LEFT$(l, q - 1)), MID$(l, q + 1))
+        END IF
+        p = e + 1
+    LOOP
+    DSTRX_keep_vars$ = r
+END FUNCTION
+
+''
+' QA: "x,y" - the start (TOOLS/CODE-LAYER-RUN CLAY_dump$).
+FUNCTION DSTRX_dump_xy$ (k AS INTEGER)
+    DIM x AS DOUBLE, y AS DOUBLE
+    DSTRX_xy_get k, x, y
+    DSTRX_dump_xy$ = _TRIM$(STR$(x)) + "," + _TRIM$(STR$(y))
+END FUNCTION
+
+''
+' The button came up (MOUSE_dispatch_tool_release): the move is one undo step.
+SUB DSTRX_move_end ()
+    DIM slot AS INTEGER
+    IF DSTRX_MV_ON = 0 THEN EXIT SUB
+    DSTRX_MV_ON = 0
+    slot = HISTORY_find_layer_slot_by_id%(DSTRX_MV_ID)
+    IF slot = 0 _ORELSE CLAY_is_code%(slot) = 0 THEN EXIT SUB
+    CLAY_record slot, DSTRX_MV_BEFORE, "Move DRAW String"
+    CANVAS_DIRTY% = TRUE
+    DSTRX_MV_BEFORE = ""
+END SUB
+
+''
+' The Move tool's arrow keys on a DRAW STRING layer: X / Y by dx, dy (an undo step each).
+SUB DSTRX_nudge (dx AS INTEGER, dy AS INTEGER)
+    DIM k AS INTEGER, slot AS INTEGER, x AS DOUBLE, y AS DOUBLE, before AS STRING
+    slot = CURRENT_LAYER%
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    before = CLAY_state$(slot)
+    DSTRX_xy_get k, x, y
+    DSTRX_xy_put k, x + dx, y + dy
+    DSTRX_render slot
+    CLAY_record slot, before, "Nudge DRAW String"
+    CANVAS_DIRTY% = TRUE
+END SUB
+
+''
+' The document's palette as TOOLS/DRAW-STR takes it (MKL$ a colour, made opaque).
+FUNCTION DSTRX_palette$ ()
+    DIM i AS INTEGER, p AS STRING
+    FOR i = 0 TO PAL_COLOR_COUNT - 1
+        p = p + MKL$(PAL(i).value OR &HFF000000~&)
+    NEXT i
+    DSTRX_palette$ = p
+END FUNCTION
+
+''
+' Read vals' string into TOOLS/DRAW-STR and check it for a w x h picture: TRUE when
+' DSTR_OUT is ready to draw, else DSTR_ERR says why (DSTR_ERR_AT where).
+FUNCTION DSTRX_compile% (vals AS STRING)
+    DIM i AS INTEGER, mode AS INTEGER
+    IF DSTR_parse%(DSTRX_src$(vals)) = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO DSTR_VN
+        DSTR_VVAL(i) = DSTRX_val$(vals, DSTR_var_field$(DSTR_VNAME(i)), _IIF(DSTR_VKIND(i) = DSTR_K_NUM, "0", ""))
+    NEXT i
+    mode = DSTR_PALETTE
+    IF UCASE$(DSTRX_val$(vals, "COLORS", "PALETTE")) = "RGB" THEN mode = DSTR_RGB
+    DSTRX_compile% = DSTR_compile%(mode, DSTRX_palette$, VAL(DSTRX_val$(vals, "X", "0")), VAL(DSTRX_val$(vals, "Y", "0")), _
+                                   VAL(DSTRX_val$(vals, "COLOR", "15")), VAL(DSTRX_val$(vals, "SCALE", "4")), VAL(DSTRX_val$(vals, "ANGLE", "0")))
+END FUNCTION
+
+''
+' DSTR_OUT with its marks made VARPTR$ of this module's variables (holding the slots'
+' values): the string for QB64-PE's DRAW.
+FUNCTION DSTRX_real$ ()
+    DIM o AS STRING, r AS STRING, p AS LONG, k AS INTEGER
+    o = DSTR_OUT
+    p = 1
+    DO WHILE p <= LEN(o)
+        k = ASC(o, p)
+        IF (k = 1 _ORELSE k = 2) _ANDALSO p < LEN(o) THEN
+            IF k = 1 THEN r = r + DSTRX_num$(ASC(o, p + 1)) ELSE r = r + DSTRX_str$(ASC(o, p + 1))
+            p = p + 2
+        ELSE
+            r = r + CHR$(k): p = p + 1
+        END IF
+    LOOP
+    DSTRX_real$ = r
+END FUNCTION
+
+''
+' VARPTR$ of every slot variable (3 bytes each: the 24 numbers, then the 8 strings). ONE
+' statement on purpose: QB64-PE translates the whole program again for each statement
+' that first puts a variable in conventional memory - 32 statements were 32 passes
+' (about an hour for DRAW), this one is one.
+FUNCTION DSTRX_vp$ ()
+    DSTRX_vp$ = VARPTR$(DSTRX_N1) + VARPTR$(DSTRX_N2) + VARPTR$(DSTRX_N3) + VARPTR$(DSTRX_N4) + VARPTR$(DSTRX_N5) + VARPTR$(DSTRX_N6) + VARPTR$(DSTRX_N7) + VARPTR$(DSTRX_N8) + VARPTR$(DSTRX_N9) + VARPTR$(DSTRX_N10) + VARPTR$(DSTRX_N11) + VARPTR$(DSTRX_N12) + VARPTR$(DSTRX_N13) + VARPTR$(DSTRX_N14) + VARPTR$(DSTRX_N15) + VARPTR$(DSTRX_N16) + VARPTR$(DSTRX_N17) + VARPTR$(DSTRX_N18) + VARPTR$(DSTRX_N19) + VARPTR$(DSTRX_N20) + VARPTR$(DSTRX_N21) + VARPTR$(DSTRX_N22) + VARPTR$(DSTRX_N23) + VARPTR$(DSTRX_N24) + _
+                VARPTR$(DSTRX_S1) + VARPTR$(DSTRX_S2) + VARPTR$(DSTRX_S3) + VARPTR$(DSTRX_S4) + VARPTR$(DSTRX_S5) + VARPTR$(DSTRX_S6) + VARPTR$(DSTRX_S7) + VARPTR$(DSTRX_S8)
+END FUNCTION
+
+''
+' Numeric slot i holding its value: the 3 bytes VARPTR$ gives for it.
+FUNCTION DSTRX_num$ (i AS INTEGER)
+    DIM v AS DOUBLE
+    IF i < 1 _ORELSE i > DSTR_NUM_MAX THEN EXIT FUNCTION
+    v = DSTR_NUM(i)
+    SELECT CASE i
+        CASE 1: DSTRX_N1 = v
+        CASE 2: DSTRX_N2 = v
+        CASE 3: DSTRX_N3 = v
+        CASE 4: DSTRX_N4 = v
+        CASE 5: DSTRX_N5 = v
+        CASE 6: DSTRX_N6 = v
+        CASE 7: DSTRX_N7 = v
+        CASE 8: DSTRX_N8 = v
+        CASE 9: DSTRX_N9 = v
+        CASE 10: DSTRX_N10 = v
+        CASE 11: DSTRX_N11 = v
+        CASE 12: DSTRX_N12 = v
+        CASE 13: DSTRX_N13 = v
+        CASE 14: DSTRX_N14 = v
+        CASE 15: DSTRX_N15 = v
+        CASE 16: DSTRX_N16 = v
+        CASE 17: DSTRX_N17 = v
+        CASE 18: DSTRX_N18 = v
+        CASE 19: DSTRX_N19 = v
+        CASE 20: DSTRX_N20 = v
+        CASE 21: DSTRX_N21 = v
+        CASE 22: DSTRX_N22 = v
+        CASE 23: DSTRX_N23 = v
+        CASE 24: DSTRX_N24 = v
+    END SELECT
+    DSTRX_num$ = MID$(DSTRX_vp$, (i - 1) * 3 + 1, 3)
+END FUNCTION
+
+''
+' String slot i holding its value (X runs it): the 3 bytes VARPTR$ gives for it.
+FUNCTION DSTRX_str$ (i AS INTEGER)
+    IF i < 1 _ORELSE i > DSTR_STR_MAX THEN EXIT FUNCTION
+    SELECT CASE i
+        CASE 1: DSTRX_S1 = DSTR_STR(1)
+        CASE 2: DSTRX_S2 = DSTR_STR(2)
+        CASE 3: DSTRX_S3 = DSTR_STR(3)
+        CASE 4: DSTRX_S4 = DSTR_STR(4)
+        CASE 5: DSTRX_S5 = DSTR_STR(5)
+        CASE 6: DSTRX_S6 = DSTR_STR(6)
+        CASE 7: DSTRX_S7 = DSTR_STR(7)
+        CASE 8: DSTRX_S8 = DSTR_STR(8)
+    END SELECT
+    DSTRX_str$ = MID$(DSTRX_vp$, (DSTR_NUM_MAX + i - 1) * 3 + 1, 3)
+END FUNCTION
+
+''
+' vals drawn on a new w x h 32-bit picture (clear) by QB64-PE's DRAW. 0 = the string has
+' a mistake: DSTR_ERR / DSTR_ERR_AT.
+FUNCTION DSTRX_picture& (vals AS STRING, w AS LONG, h AS LONG)
+    DIM img AS LONG, oldDest AS LONG, s AS STRING
+    IF DSTRX_compile%(vals) = 0 THEN EXIT FUNCTION
+    s = DSTRX_real$
+    img = _NEWIMAGE(_MAX(1, w), _MAX(1, h), 32)
+    oldDest = _DEST
+    _DEST img
+    CLS , _RGBA32(0, 0, 0, 0)
+    DRAW s
+    _DEST oldDest
+    DSTRX_picture& = img
+END FUNCTION
+
+''
+' Draw DRAW STRING layer slot again from its values: the whole canvas, or (keyframed
+' values) each frame in its cell with that frame's. A mistake keeps the pixels it has
+' and marks the layer (its button, tooltip, the status bar).
+SUB DSTRX_render (slot AS INTEGER)
+    DIM k AS INTEGER, img AS LONG, f AS INTEGER, n AS INTEGER, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, v AS STRING
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    CLAY(k).queued = 0: CLAY(k).force = 0
+    IF LEN(CLAY_VALS(k)) = 0 THEN CLAY_VALS(k) = DSTRX_new_vals$(DSTRX_STAR)
+    n = 0
+    IF CLAY_animated%(k) THEN n = ANIM.count
+    IF n > 1 THEN
+        FOR f = 1 TO n
+            IF ANIM_cell_rect%(f, cx, cy, cw, ch) THEN
+                v = CLAY_vals_at$(k, f)
+                img = DSTRX_picture&(v, cw, ch)
+                IF img = 0 THEN DSTRX_failed slot, k, " (FRAME" + STR$(f) + ")": EXIT SUB
+                CLAY_put_image slot, k, img, f
+                _FREEIMAGE img
+            END IF
+        NEXT f
+    ELSE
+        img = DSTRX_picture&(CLAY_VALS(k), SCRN.canvasW&, SCRN.canvasH&)
+        IF img = 0 THEN DSTRX_failed slot, k, "": EXIT SUB
+        CLAY_put_image slot, k, img, 0
+        _FREEIMAGE img
+    END IF
+    CLAY(k).state = CLAY_ST_OK
+    CLAY(k).ctime = CLAY_unix_now~&
+    CLAY_ERR(k) = ""
+    CLAY_RENDERS = CLAY_RENDERS + 1
+    CLAY_RENDER_NAME = RTRIM$(LAYERS(slot).label$)
+    LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' The string has a mistake: the layer says so and keeps its pixels.
+SUB DSTRX_failed (slot AS INTEGER, k AS INTEGER, where AS STRING)
+    DIM m AS STRING
+    m = DSTR_ERR
+    IF DSTR_ERR_AT > 0 THEN m = m + " (AT" + STR$(DSTR_ERR_AT) + ")"
+    m = m + where
+    IF CLAY(k).state <> CLAY_ST_ERROR _ORELSE CLAY_ERR(k) <> m THEN STATUS_flash "DRAW STRING: " + UCASE$(m) + " - " + RTRIM$(LAYERS(slot).label$)
+    CLAY(k).state = CLAY_ST_ERROR
+    CLAY_ERR(k) = m
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+' =============================================================================
+' THE FORM (LAYER PROPERTIES)
+' =============================================================================
+
+''
+' What DRAW STRING layer k's form is made from: its variables (names and kinds). A new
+' variable typed into the string makes the form again, with an input for it.
+FUNCTION DSTRX_form_key$ (k AS INTEGER)
+    DIM s AS STRING, i AS INTEGER
+    ' (and what RANDOM's ranges come from: the canvas, the palette, the colour mode)
+    s = "DRAW|" + STR$(CLAY(k).layerId) + STR$(SCRN.canvasW) + STR$(SCRN.canvasH) + STR$(PAL_COLOR_COUNT) + UCASE$(DSTRX_val$(CLAY_VALS(k), "COLORS", "PALETTE"))
+    IF DSTR_parse%(DSTRX_src$(CLAY_VALS(k))) THEN
+        FOR i = 1 TO DSTR_VN
+            s = s + "|" + DSTR_var_field$(DSTR_VNAME(i)) + STR$(DSTR_VKIND(i))
+        NEXT i
+    ELSE
+        s = s + "|?" ' (a string that does not read: the form keeps the inputs it has)
+    END IF
+    DSTRX_form_key$ = s
+END FUNCTION
+
+''
+' Write DRAW STRING layer k's form (a .draw.bas naming it and its DRAWSTRING.html) to the
+' cache; returns the .draw.bas.
+FUNCTION DSTRX_form_file$ (k AS INTEGER)
+    DIM d AS STRING, h AS STRING, i AS INTEGER, lf AS STRING, nm AS STRING, fld AS STRING, r AS INTEGER, id AS STRING, lw AS INTEGER
+    DIM cLo AS DOUBLE, cHi AS DOUBLE
+    lf = CHR$(10)
+    ' RANDOM keeps the drawing where it shows: the start on the canvas, a colour of the palette
+    ' (RGB: an opaque one), a scale that draws - typing still takes the whole range
+    IF UCASE$(DSTRX_val$(CLAY_VALS(k), "COLORS", "PALETTE")) = "RGB" THEN
+        cLo = 4278190080#: cHi = 4294967295#
+    ELSE
+        cLo = 0: cHi = _MAX(0, PAL_COLOR_COUNT - 1)
+    END IF
+    ' the label column: as wide as the longest label (a character is about half an em)
+    r = DSTR_parse%(DSTRX_src$(CLAY_VALS(k)))
+    lw = 6 ' (COLORS)
+    FOR i = 1 TO DSTR_VN: lw = _MAX(lw, LEN(DSTR_VNAME(i))): NEXT i
+    lw = _MIN(lw, 14)
+    d = PATHS_cache$("CODE" + PATHS_sep$ + "FORMS" + PATHS_sep$ + "DRAW" + _TRIM$(STR$(CLAY(k).layerId)) + PATHS_sep$)
+    PATHS_ensure_dir d
+    h = "<!DOCTYPE html>" + lf + "<html><head><meta charset=" + DSTRX_q$("utf-8") + "><title>DRAW STRING</title></head><body>" + lf
+    h = h + "<form id=" + DSTRX_q$(DSTRX_FORM) + ">" + lf
+    ' a table: one column of labels (left, all one width - the heads are rows, not boxes,
+    ' so nothing indents a column), the fields filling the rest
+    h = h + "<style>" + lf + _
+        "form { display: block; padding: 2px 4px; }" + lf + _
+        ".ux-row { display: flex; flex-direction: row; align-items: center; margin: 2px 0; }" + lf + _
+        ".ux-row > label { flex: 0 0 auto; width: " + _TRIM$(STR$(lw * 0.5 + 0.5)) + "em; padding-right: 6px; text-align: left; overflow: hidden; white-space: nowrap; }" + lf + _
+        ".ux-row > .ux-spin, .ux-row > select, .ux-row > input.range, .ux-row > input.text, .ux-row > textarea { flex: 1 1 0; width: 1px; min-width: 2em; }" + lf + _
+        ".ux-row > .ux-output { flex: 0 0 auto; width: 3em; padding-left: 4px; text-align: right; overflow: hidden; white-space: nowrap; }" + lf + _
+        ".ux-row.top { align-items: flex-start; }" + lf + _
+        ".ux-row.top > label { padding-top: 3px; }" + lf + _
+        ".ux-row > textarea { height: 72px; }" + lf + _
+        ".head { display: block; margin: 8px 0 3px 0; padding-bottom: 2px; border-bottom: 1px var(--ux-border); color: var(--ux-dim); }" + lf + _
+        "</style>" + lf
+    h = h + DSTRX_row$("src", "DRAW", "<textarea id=" + DSTRX_q$("src") + " name=" + DSTRX_q$("SRC") + " rows=" + DSTRX_q$("4") + ">" + DSTRX_html$(DSTRX_STAR) + "</textarea>", _
+                       "QB64'S DRAW COMMANDS (U D L R E F G H M B N C P S A TA), OR AN EXPRESSION: 'R=' + VARPTR$(N%) + 'D10' - LINES ARE SPACES")
+    h = h + "<div class=" + DSTRX_q$("head") + ">START</div>" + lf
+    h = h + DSTRX_row$("x", "X", DSTRX_number$("x", "X", -32768, 32767, 0, 0, _MAX(0, SCRN.canvasW - 1)), "WHERE THE PEN STARTS, ACROSS (CANVAS PIXELS) - OR DRAG THE LAYER WITH THE MOVE TOOL")
+    h = h + DSTRX_row$("y", "Y", DSTRX_number$("y", "Y", -32768, 32767, 0, 0, _MAX(0, SCRN.canvasH - 1)), "WHERE THE PEN STARTS, DOWN (CANVAS PIXELS) - OR DRAG THE LAYER WITH THE MOVE TOOL")
+    h = h + DSTRX_row$("c", "COLOR", DSTRX_number$("c", "COLOR", 0, 4294967295#, 15, cLo, cHi), "THE PEN'S COLOR BEFORE ANY C: A PALETTE INDEX (RGB: A 32-BIT VALUE)")
+    h = h + DSTRX_row$("m", "COLORS", "<select id=" + DSTRX_q$("m") + " name=" + DSTRX_q$("COLORS") + " random=" + DSTRX_q$("off") + "><option selected>PALETTE<option>RGB</select>", _
+                       "PALETTE: C AND P TAKE INDEXES INTO THE PALETTE. RGB: 32-BIT VALUES, AS QB64 TAKES THEM ON A 32-BIT SCREEN")
+    h = h + DSTRX_row$("s", "SCALE", DSTRX_number$("s", "SCALE", 0, 1000, 4, 1, 16), "S BEFORE THE STRING: 4 = ONE PIXEL A STEP")
+    h = h + DSTRX_row$("a", "ANGLE", "<input id=" + DSTRX_q$("a") + " type=" + DSTRX_q$("range") + " name=" + DSTRX_q$("ANGLE") + " min=" + DSTRX_q$("-360") + " max=" + DSTRX_q$("360") + " value=" + DSTRX_q$("0") + "><output>{ANGLE}</output>", _
+                       "TA BEFORE THE STRING: THE WHOLE DRAWING TURNED, IN DEGREES")
+    IF DSTR_VN > 0 THEN
+        h = h + "<div class=" + DSTRX_q$("head") + ">VARIABLES</div>" + lf
+        FOR i = 1 TO DSTR_VN
+            nm = DSTR_VNAME(i): fld = DSTR_var_field$(nm): id = "v" + _TRIM$(STR$(i))
+            IF DSTR_VKIND(i) = DSTR_K_STR THEN
+                h = h + DSTRX_row$(id, UCASE$(nm), "<input id=" + DSTRX_q$(id) + " type=" + DSTRX_q$("text") + " name=" + DSTRX_q$(fld) + " value=" + DSTRX_q$("") + ">", _
+                                   "X + VARPTR$(" + UCASE$(nm) + "): DRAW COMMANDS RUN WHERE THE X IS")
+            ELSE
+                h = h + DSTRX_row$(id, UCASE$(nm), DSTRX_number$(id, fld, -100000, 100000, 0, 0, 64), "=VARPTR$(" + UCASE$(nm) + "): THE NUMBER THE STRING READS THERE")
+            END IF
+        NEXT i
+    END IF
+    h = h + "</form></body></html>" + lf
+    DSTRX_write d + DSTRX_FORM + ".html", h
+    DSTRX_write d + DSTRX_FORM + ".draw.bas", "' A DRAW STRING layer's form (" + DSTRX_FORM + ".html beside it), made by DRAW." + lf
+    DSTRX_form_file$ = d + DSTRX_FORM + ".draw.bas"
+END FUNCTION
+
+FUNCTION DSTRX_q$ (s AS STRING)
+    DSTRX_q$ = CHR$(34) + s + CHR$(34)
+END FUNCTION
+
+''
+' Text t as HTML text (& < > escaped).
+FUNCTION DSTRX_html$ (t AS STRING)
+    DIM i AS LONG, c AS STRING, r AS STRING
+    FOR i = 1 TO LEN(t)
+        c = MID$(t, i, 1)
+        SELECT CASE c
+            CASE "&": r = r + "&amp;"
+            CASE "<": r = r + "&lt;"
+            CASE ">": r = r + "&gt;"
+            CASE ELSE: r = r + c
+        END SELECT
+    NEXT i
+    DSTRX_html$ = r
+END FUNCTION
+
+FUNCTION DSTRX_row$ (id AS STRING, label AS STRING, ctl AS STRING, tip AS STRING)
+    DIM cl AS STRING
+    cl = "ux-row": IF LEFT$(ctl, 9) = "<textarea" THEN cl = "ux-row top"
+    DSTRX_row$ = "<div class=" + DSTRX_q$(cl) + " status=" + DSTRX_q$(tip) + "><label for=" + DSTRX_q$(id) + ">" + label + "</label>" + ctl + "</div>" + CHR$(10)
+END FUNCTION
+
+''
+' A number box: lo..hi typed, rlo..rhi where RANDOM may put it (UX random-min / -max).
+FUNCTION DSTRX_number$ (id AS STRING, nm AS STRING, lo AS DOUBLE, hi AS DOUBLE, v AS DOUBLE, rlo AS DOUBLE, rhi AS DOUBLE)
+    DSTRX_number$ = "<input id=" + DSTRX_q$(id) + " type=" + DSTRX_q$("number") + " name=" + DSTRX_q$(nm) + " min=" + DSTRX_q$(DSTRX_n$(lo)) + " max=" + DSTRX_q$(DSTRX_n$(hi)) + _
+                    " value=" + DSTRX_q$(DSTRX_n$(v)) + " random-min=" + DSTRX_q$(DSTRX_n$(rlo)) + " random-max=" + DSTRX_q$(DSTRX_n$(rhi)) + ">"
+END FUNCTION
+
+FUNCTION DSTRX_n$ (v AS DOUBLE)
+    DSTRX_n$ = _TRIM$(STR$(v))
+END FUNCTION
+
+''
+' Write text t to file p when it is not that already (the form's file stamps stay put).
+SUB DSTRX_write (p AS STRING, t AS STRING)
+    DIM ff AS INTEGER
+    IF CLAY_read_file$(p) = t THEN EXIT SUB
+    ff = FREEFILE
+    OPEN p FOR OUTPUT AS #ff
+    PRINT #ff, t;
+    CLOSE #ff
+END SUB
+
+' =============================================================================
+' THE COMMAND LINE: --draw-string SRC (a layer each), --draw-string-set KEY=VALUE
+' =============================================================================
+
+SUB DSTRX_parse_args ()
+    DIM i AS INTEGER, a AS STRING
+    FOR i = 1 TO _COMMANDCOUNT - 1
+        a = LCASE$(_TRIM$(COMMAND$(i)))
+        IF a = "--draw-string" THEN DSTRX_CLI_SRC = DSTRX_CLI_SRC + COMMAND$(i + 1) + CHR$(0)
+        IF a = "--draw-string-set" THEN DSTRX_CLI_SET = DSTRX_CLI_SET + COMMAND$(i + 1) + CHR$(10)
+    NEXT i
+END SUB
+
+''
+' Once the command line's document is up: a DRAW STRING layer for each --draw-string,
+' with every --draw-string-set value (an undo step each). Then the next frame's
+' --export has them.
+SUB DSTRX_cli_apply ()
+    DIM p AS LONG, e AS LONG, v AS STRING, s AS STRING, q2 AS LONG, li AS INTEGER, k AS INTEGER, l AS STRING, nm AS STRING
+    DO WHILE LEN(DSTRX_CLI_SRC)
+        p = INSTR(DSTRX_CLI_SRC, CHR$(0))
+        v = DSTRX_new_vals$(LEFT$(DSTRX_CLI_SRC, p - 1))
+        DSTRX_CLI_SRC = MID$(DSTRX_CLI_SRC, p + 1)
+        s = DSTRX_CLI_SET
+        DO WHILE LEN(s)
+            e = INSTR(s, CHR$(10))
+            l = LEFT$(s, e - 1): s = MID$(s, e + 1)
+            q2 = INSTR(l, "=")
+            IF q2 > 1 THEN
+                nm = UCASE$(_TRIM$(LEFT$(l, q2 - 1)))
+                v = CLAY_val_put$(v, nm, MID$(l, q2 + 1))
+            END IF
+        LOOP
+        li = DSTRX_add_layer%(v)
+        IF li THEN
+            k = CLAY_of%(li)
+            IF CLAY(k).state = CLAY_ST_ERROR THEN BATCH_say FALSE, "--draw-string", CLAY_ERR(k): BATCH_FAILED% = TRUE
+        END IF
+    LOOP
+END SUB

@@ -18,6 +18,10 @@ CONST CLAY_ST_OK      = 1 ' its picture is the program's: layer-code-refresh
 CONST CLAY_ST_ERROR   = 2 ' the last compile / run failed: layer-code-error
 
 ' EMBED SOURCE on the layer's own menu
+' What makes its pixels (PLANS/DRAW-STRING.md)
+CONST CLAY_KIND_PROGRAM = 0 ' a .DRAW.BAS, compiled and run
+CONST CLAY_KIND_DRAW    = 1 ' a DRAW STRING: QB64-PE's DRAW in DRAW's own process (TOOLS/DRAW-STR-RUN) - no file, no job, no trust
+
 CONST CLAY_EMB_FOLLOW = 0 ' the rules (the file's '$DRAW:EMBED, else Settings)
 CONST CLAY_EMB_ON     = 1
 CONST CLAY_EMB_OFF    = 2
@@ -42,6 +46,7 @@ TYPE CLAY_OBJ
     queued    AS INTEGER       ' waiting for the job runner
     force     AS INTEGER       ' ... and must recompile
     cells     AS INTEGER       ' its pixels were last made frame by frame (each in its cell): a whole-canvas render clears them
+    kind      AS INTEGER       ' CLAY_KIND_*
 END TYPE
 DIM SHARED CLAY(1 TO CLAY_MAX) AS CLAY_OBJ
 DIM SHARED CLAY_N AS INTEGER                    ' highest entry in use

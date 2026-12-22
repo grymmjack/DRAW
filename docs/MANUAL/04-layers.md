@@ -205,6 +205,34 @@ If a file is not a valid code layer, DRAW says what is missing and offers **Add 
 
 The whole story — writing programs, every value DRAW passes, refresh, saving, editors, the compile log, troubleshooting — is in **[Chapter 23 — Code Layers](23-code-layers.md)**.
 
+### DRAW String Layers
+
+A **DRAW string layer** holds one QB64 `DRAW` command string — `C4 R10 D10 L10 U10` — and draws it with QB64-PE's own `DRAW`, inside DRAW: nothing to compile, nothing to trust, it redraws as you type. `Layer → New DRAW String Layer` (or the command palette) adds one, a star in the foreground colour from the middle of the canvas.
+
+Its string and settings are in the **Layer Properties** panel:
+
+| Input | What it does |
+|---|---|
+| **DRAW** | The string, in a box several lines tall (line breaks count as spaces; in an expression a `'` comment runs to the end of its line): every command QB64 knows — `U D L R E F G H`, `M x,y` / `M +x,-y`, the `B` (move without drawing) and `N` (draw and come back) prefixes, `C`, `P fill,border`, `S`, `A`, `TA` — or a QB64 string expression: `"R=" + VARPTR$(size%) + "D10"`. |
+| **X**, **Y** | Where the pen starts, in canvas pixels (it moves there; nothing is drawn). Or pick the **Move tool** and drag the layer: the drag changes X and Y (one undo step), and the arrow keys nudge them (`Shift` = a bigger step). |
+| **COLOR** | The pen's colour before any `C`. |
+| **COLORS** | **PALETTE**: `C` and `P` take indexes into the palette strip, and the layer redraws when the palette changes. **RGB**: 32-bit values, as QB64 takes them on a 32-bit screen (`4294901760` = `&HFFFF0000`, red). |
+| **SCALE**, **ANGLE** | `S` and `TA` before the string: 4 = a pixel a step; the whole drawing turned. |
+| one per variable | Each `VARPTR$(name)` in an expression gets an input: a number after `=` (`R=` + `VARPTR$(n%)`), a string of DRAW commands after `X` (`"X" + VARPTR$(part$)`). |
+
+Middle-click any input to put it back to its first value. **RANDOM** (the panel's bar) keeps the drawing on the canvas: X and Y land inside it, COLOR is a palette index (or an opaque RGB colour), SCALE stays 1–16 and a variable 0–64; COLORS is left alone.
+
+**Presets.** The PRESET box on the panel's bar starts with twenty examples (scroll the mouse wheel over it to step through them):
+
+| Group | Presets |
+|---|---|
+| **SHAPE** | arrow, asterisk, diamond, house, plus, spiral, square, stairs, star, triangle, zigzag — drawn in your COLOR, so pick one first |
+| **FILL** | a flag (palette colours), a heart and a target (32-bit colours) — `P` fills inside a border |
+| **FUN** | BIG + SMALL (one shape at two `S` scales), HI! (letters from `M` moves) |
+| **VAR** | BOX W X H, PINWHEEL, ROSETTE, SUNBURST (RGB) — strings built from `VARPTR$`: each brings its own variable inputs, so change W or RAY and watch it redraw |
+
+A preset leaves X and Y alone: it draws where the layer already is. Save your own with SAVE; they are kept per form, beside the examples. A string QB64 would refuse (`R10 Q5`) is not drawn: the layer keeps its picture, its button turns red, and hovering it says what is wrong and where. Like a code layer it is read-only (rasterize it to paint on it), every change is one undo step, presets and keyframes work, and the `.draw` keeps it. From the command line: `--draw-string "C4 R10 D10" --draw-string-set X=5 --draw-string-set Y=5` (`V_<NAME>=` for a variable). Pixels are square: a 32-bit picture has no SCREEN 1–13 aspect correction.
+
 ---
 
 ➡️ Next: [Chapter 5 — Selection & Clipboard](05-selection-clipboard.md)

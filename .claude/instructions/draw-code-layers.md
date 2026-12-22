@@ -188,6 +188,47 @@ dialog `GUI/CODE-EFFECT` - see "Effects" below. Keep the runner generic: source 
   (2946) and this one's in `CMD_execute_action`, so neither reached its own CASE; the rows moved to
   3100-3169 (2026-12-15). The duplicate-CASE audit cannot see overlapping ranges.
 
+## DRAW STRING layers (`CLAY_KIND_DRAW`; PLANS/DRAW-STRING.md)
+
+A code layer whose `CLAY(k).kind = CLAY_KIND_DRAW` holds one QB64 `DRAW` string (its
+LAYER PROPERTIES value `SRC`) and is drawn in DRAW's process: `TOOLS/DRAW-STR` (`DSTR_`,
+pure) reads the source (plain string or `"..." + VARPTR$(n)` expression) exactly as
+`sub_draw` would and refuses what QB64 would error on; `TOOLS/DRAW-STR-RUN` (`DSTRX_`)
+turns its slot marks into real `VARPTR$` of `DSTRX_N1..N24` / `DSTRX_S1..S8` and calls
+`DRAW` on a clear canvas-size 32-bit image, placed by `CLAY_put_image` (shared with
+`CLAY_job_done`).
+
+- **No job, no file, no trust.** `CLAY_tick` draws queued DRAW-kind entries at once (any job
+  state); `CLAY_may_run%` is TRUE; trust lists, `CLAY_src_now$`, EDIT / EMBED / LOG skip them
+  (`CLAY_menu_enabled%` greys those). `CLAY_load_check` always redraws one (the palette may
+  differ). `CLAY_schedule`: resize, frames (with keyframes), palette change (`DSTRX_PAL_SEEN`,
+  COLORS=PALETTE only) - no directives, AUTO, EVERY.
+- **The kind is saved twice:** `CLAY_state$` ends with `MKI$(kind)` (undo / redo), `drCd`
+  version 4 appends `MKL$(id) + MKI$(kind)` per layer (an older DRAW keeps the pixels and
+  calls the layer a broken code layer).
+- **The form** is written by DRAW (`DSTRX_form_file$` -> `<cache>/CODE/FORMS/DRAW<id>/DRAWSTRING.html`
+  + a stub `.draw.bas`); `LPP_source_file$` / `LPP_form_key$` hand off to it. The key is the
+  variables' names + kinds, so typing a new `VARPTR$(x)` adds an input - but `LPP_sync` keeps
+  the form while `LPP_typing%` (remaking it would drop the focus mid-word).
+- **The Move tool moves its start** (X / Y, at the current frame's key with keyframes):
+  `DSTRX_move_hold` from `MOUSE_dispatch_tool_hold` (before the code-layer refusal; it must
+  NOT set `UI_CHROME_CLICKED` - that skips the rest of the drag), `DSTRX_move_end` at the top
+  of `MOUSE_dispatch_tool_release` (one undo step), `DSTRX_nudge` from the Move tool's bare
+  arrows in `KEYBOARD.BM`. QA dump: `CLAY ... (DRAW@x,y)`.
+- **The form** is a two-column table (`.ux-row`: label column as wide as the longest label,
+  fields `flex: 1`; section heads are rows, not fieldsets, so nothing indents the column),
+  DRAW a `<textarea>`: `SRC` comes back escaped (`UX_value_esc$`) - read it with `DSTRX_src$`.
+  `DSTR_parse%` takes line breaks as spaces and a `'` comment to its line's end.
+- **RANDOM bounds**: `DSTRX_number$` writes `random-min` / `random-max` (UX library) so RANDOM
+  never throws the drawing off the canvas; COLORS is `random="off"`.
+- **Factory presets** `ASSETS/PRESETS/CODE-LAYERS/DRAWSTRING/*.uxp` (seeded per name by
+  `LPPR_seed`; no X / Y, no DEFAULT). `LPP_apply_vals` keeps a preset's `V_` keys the current
+  form lacks (`DSTRX_keep_vars$`), so the form grows their inputs. Preset matching
+  (`PENPR_matches%`) is order-blind: a preset's lines need only be among the values.
+- **`VARPTR$` costs a translate pass per statement** that first puts a variable in
+  conventional memory: keep every `VARPTR$` in `DSTRX_vp$`'s single statement
+  (DEV/UPSTREAM.md `varptr-passes`).
+
 ## Entry points
 
 Layer > NEW CODE LAYER... (2940, a picker; a new name is made from the template and opened

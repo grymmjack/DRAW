@@ -59,7 +59,7 @@ FUNCTION CLAY_alloc% (id AS LONG)
         CLAY(i).layerId = id
         CLAY(i).state = CLAY_ST_NOCACHE: CLAY(i).embedTgl = CLAY_EMB_FOLLOW
         CLAY(i).srcHash = "": CLAY(i).ctime = 0: CLAY(i).stamp = 0: CLAY(i).lastRun = 0
-        CLAY(i).queued = 0: CLAY(i).force = 0: CLAY(i).cells = 0
+        CLAY(i).queued = 0: CLAY(i).force = 0: CLAY(i).cells = 0: CLAY(i).kind = CLAY_KIND_PROGRAM
         CLAY_PATH(i) = "": CLAY_SRC(i) = "": CLAY_ERR(i) = "": CLAY_LOG(i) = "": CLAY_VALS(i) = ""
         CLAY_lanes_clear i
         IF i > CLAY_N THEN CLAY_N = i
@@ -421,7 +421,7 @@ FUNCTION CLAY_state$ (slot AS INTEGER)
         EXIT FUNCTION
     END IF
     CLAY_state$ = MKI$(LAYERS(slot).layerType%) + MKI$(CLAY(k).state) + MKI$(CLAY(k).embedTgl) + CLAY(k).srcHash + MKD$(CLAY(k).ctime) _
-        + CLAY_lp$(CLAY_PATH(k)) + CLAY_lp$(CLAY_SRC(k)) + CLAY_lp$(CLAY_ERR(k)) + CLAY_lp$(CLAY_VALS(k)) + CLAY_lp$(CLAY_lanes$(k))
+        + CLAY_lp$(CLAY_PATH(k)) + CLAY_lp$(CLAY_SRC(k)) + CLAY_lp$(CLAY_ERR(k)) + CLAY_lp$(CLAY_VALS(k)) + CLAY_lp$(CLAY_lanes$(k)) + MKI$(CLAY(k).kind)
 END FUNCTION
 
 ''
@@ -448,6 +448,8 @@ SUB CLAY_history_apply (id AS LONG, st AS STRING)
             IF p <= LEN(st) THEN CLAY_VALS(k) = CLAY_lp_get$(st, p) ELSE CLAY_VALS(k) = ""
             ' its keyframes (none in a state from before they were kept)
             IF p <= LEN(st) THEN CLAY_lanes_put k, CLAY_lp_get$(st, p) ELSE CLAY_lanes_clear k
+            ' its kind (a program unless the state says: none in a state from before DRAW STRING layers)
+            IF p + 1 <= LEN(st) THEN CLAY(k).kind = CVI(MID$(st, p, 2)) ELSE CLAY(k).kind = CLAY_KIND_PROGRAM
             IF CLAY_VALS(k) + CHR$(0) + CLAY_lanes$(k) <> was THEN CLAY_refresh slot, FALSE ' (the panel's form follows: LPP_sync)
         END IF
     END IF
@@ -887,9 +889,16 @@ SUB CLAY_tick ()
         IF CLAY_LOADED_PENDING = 0 THEN CLAY_load_check
     END IF
     CLAY_schedule
+    ' DRAW STRING layers draw here and now (TOOLS/DRAW-STR-RUN): no job
+    FOR i = 1 TO CLAY_N
+        IF CLAY(i).layerId <> 0 _ANDALSO CLAY(i).queued _ANDALSO CLAY(i).kind = CLAY_KIND_DRAW THEN
+            slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
+            IF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN DSTRX_render slot ELSE CLAY(i).queued = 0
+        END IF
+    NEXT i
     IF CLAY_JOB.state = CLAY_JS_IDLE THEN
         FOR i = 1 TO CLAY_N
-            IF CLAY(i).layerId <> 0 _ANDALSO CLAY(i).queued THEN
+            IF CLAY(i).layerId <> 0 _ANDALSO CLAY(i).queued _ANDALSO CLAY(i).kind = CLAY_KIND_PROGRAM THEN
                 CLAY(i).queued = 0
                 slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
                 IF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
@@ -1166,8 +1175,7 @@ END FUNCTION
 ' The job's picture img goes on its layer: cleared, the picture at the canvas'
 ' top left (apron-aware), cropped to the canvas.
 SUB CLAY_job_done (img AS LONG)
-    DIM slot AS INTEGER, k AS INTEGER, oldDest AS LONG, w AS LONG, h AS LONG, ax AS LONG, ay AS LONG
-    DIM cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, f AS INTEGER
+    DIM slot AS INTEGER, k AS INTEGER, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, f AS INTEGER
     CLAY_JOB.state = CLAY_JS_IDLE
     IF CLAY_JOB.kind = CLAY_JK_EFFECT THEN ' (the caller - the effect's dialog - takes the picture)
         IF CLAY_FX_IMG < -1 THEN _FREEIMAGE CLAY_FX_IMG
@@ -1178,11 +1186,40 @@ SUB CLAY_job_done (img AS LONG)
     slot = HISTORY_find_layer_slot_by_id%(CLAY_JOB.layerId)
     k = CLAY_by_id%(CLAY_JOB.layerId)
     IF slot = 0 _ORELSE k = 0 _ORELSE NOT CLAY_is_code%(slot) THEN EXIT SUB ' the layer went meanwhile
-    ax = LAYERS(slot).apronW%: ay = LAYERS(slot).apronH%
     f = CLAY_JOB.frame
-    cx = 0: cy = 0: cw = SCRN.canvasW&: ch = SCRN.canvasH&
     IF f > 0 THEN
         IF ANIM_cell_rect%(f, cx, cy, cw, ch) = 0 THEN f = 0: CLAY_JOB.frames = 0 ' (the frames changed under it: the next render does them)
+    END IF
+    CLAY_put_image slot, k, img, f
+    IF f > 0 THEN
+        CLAY_JOB.nDone = CLAY_JOB.nDone + 1
+        ' the next frame - unless new values wait (CLAY_refresh queued it again: that run
+        ' starts over from the current frame, so a dragged slider shows without waiting)
+        IF CLAY_JOB.nDone < CLAY_JOB.frames _ANDALSO CLAY(k).queued = 0 THEN
+            CLAY_JOB.frame = (f MOD ANIM.count) + 1
+            CLAY_vars_build_at slot, CLAY_JOB_OUT, CLAY_JOB.frame
+            CLAY_job_run
+            EXIT SUB
+        END IF
+    END IF
+    CLAY(k).state = CLAY_ST_OK
+    CLAY(k).ctime = CLAY_unix_now~&
+    CLAY_ERR(k) = ""
+    CLAY_RENDERS = CLAY_RENDERS + 1
+    CLAY_RENDER_NAME = RTRIM$(LAYERS(slot).label$)
+    LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1 ' (the thumbnails crop to a box cached until a history step: a render is none)
+    STATUS_flash "CODE LAYER RENDERED: " + RTRIM$(LAYERS(slot).label$)
+END SUB
+
+''
+' Picture img becomes code layer slot's (entry k) pixels: the whole canvas (f = 0), else
+' frame f's cell - cleared first, put at the layer's apron offset, cropped.
+SUB CLAY_put_image (slot AS INTEGER, k AS INTEGER, img AS LONG, f AS INTEGER)
+    DIM oldDest AS LONG, w AS LONG, h AS LONG, ax AS LONG, ay AS LONG, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG
+    ax = LAYERS(slot).apronW%: ay = LAYERS(slot).apronH%
+    cx = 0: cy = 0: cw = SCRN.canvasW&: ch = SCRN.canvasH&
+    IF f > 0 THEN
+        IF ANIM_cell_rect%(f, cx, cy, cw, ch) = 0 THEN f = 0: cx = 0: cy = 0: cw = SCRN.canvasW&: ch = SCRN.canvasH&
     END IF
     w = _MIN(_WIDTH(img), cw): h = _MIN(_HEIGHT(img), ch)
     oldDest = _DEST
@@ -1202,24 +1239,6 @@ SUB CLAY_job_done (img AS LONG)
     BLEND_invalidate_cache
     CANVAS_DIRTY% = TRUE
     INVALIDATE_scene
-    IF f > 0 THEN
-        CLAY_JOB.nDone = CLAY_JOB.nDone + 1
-        ' the next frame - unless new values wait (CLAY_refresh queued it again: that run
-        ' starts over from the current frame, so a dragged slider shows without waiting)
-        IF CLAY_JOB.nDone < CLAY_JOB.frames _ANDALSO CLAY(k).queued = 0 THEN
-            CLAY_JOB.frame = (f MOD ANIM.count) + 1
-            CLAY_vars_build_at slot, CLAY_JOB_OUT, CLAY_JOB.frame
-            CLAY_job_run
-            EXIT SUB
-        END IF
-    END IF
-    CLAY(k).state = CLAY_ST_OK
-    CLAY(k).ctime = CLAY_unix_now~&
-    CLAY_ERR(k) = ""
-    CLAY_RENDERS = CLAY_RENDERS + 1
-    CLAY_RENDER_NAME = RTRIM$(LAYERS(slot).label$)
-    LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1 ' (the thumbnails crop to a box cached until a history step: a render is none)
-    STATUS_flash "CODE LAYER RENDERED: " + RTRIM$(LAYERS(slot).label$)
 END SUB
 
 ''
@@ -1541,6 +1560,14 @@ FUNCTION CLAY_button_tip$ (slot AS INTEGER)
     DIM k AS INTEGER, f AS STRING
     k = CLAY_of%(slot)
     IF k = 0 THEN EXIT FUNCTION
+    IF CLAY(k).kind = CLAY_KIND_DRAW THEN
+        IF CLAY(k).state = CLAY_ST_ERROR THEN
+            CLAY_button_tip$ = "DRAW string: " + CLAY_ERR(k) + CHR$(10) + "Its string and inputs: LAYER PROPERTIES"
+        ELSE
+            CLAY_button_tip$ = "DRAW string layer" + CHR$(10) + "Click: draw it again. Its string and inputs: LAYER PROPERTIES"
+        END IF
+        EXIT FUNCTION
+    END IF
     f = CLAY_file_name$(CLAY_PATH(k))
     IF CLAY_busy%(k) THEN
         CLAY_button_tip$ = "Code layer: rendering " + f + "..." + CHR$(10) + "Click: start over (recompile + render)"
@@ -1615,9 +1642,22 @@ END FUNCTION
 SUB CLAY_action (act AS INTEGER, ctx AS INTEGER)
     DIM slot AS INTEGER, k AS INTEGER, before AS STRING, d AS CODEL_DIRECTIVES
     IF act = CLAY_ACT_NEW THEN CLAY_new_from_picker: EXIT SUB
+    IF act = DSTRX_ACT_NEW THEN
+        IF DSTRX_add_layer%(DSTRX_new_vals$(DSTRX_STAR)) THEN SOUND_play SND_NEW_LAYER: STATUS_flash "DRAW STRING LAYER: ITS STRING IS IN LAYER PROPERTIES"
+        EXIT SUB
+    END IF
     slot = CLAY_target%(ctx)
     IF slot = 0 THEN STATUS_flash "NOT A CODE LAYER": EXIT SUB
     k = CLAY_of%(slot)
+    IF CLAY(k).kind = CLAY_KIND_DRAW THEN
+        SELECT CASE act
+            CASE CLAY_ACT_REFRESH: CLAY_button_click slot
+            CASE CLAY_ACT_RASTERIZE: CLAY_rasterize slot
+            CASE ELSE: STATUS_flash "A DRAW STRING LAYER: ITS STRING IS IN LAYER PROPERTIES" + _IIF(LEN(CLAY_ERR(k)), " - " + UCASE$(CLAY_ERR(k)), "")
+        END SELECT
+        GUI_NEEDS_REDRAW% = TRUE
+        EXIT SUB
+    END IF
     SELECT CASE act
         CASE CLAY_ACT_EDIT: CLAY_edit_source slot
         CASE CLAY_ACT_REFRESH: CLAY_button_click slot
@@ -1637,12 +1677,19 @@ END SUB
 ''
 ' Menu item state: enabled (a code layer for the layer actions) / checked (EMBED SOURCE).
 FUNCTION CLAY_menu_enabled% (act AS INTEGER)
-    IF act = CLAY_ACT_NEW THEN CLAY_menu_enabled% = -1: EXIT FUNCTION
-    CLAY_menu_enabled% = (CLAY_target%(0) <> 0)
+    DIM t AS INTEGER
+    IF act = CLAY_ACT_NEW _ORELSE act = DSTRX_ACT_NEW THEN CLAY_menu_enabled% = -1: EXIT FUNCTION
+    t = CLAY_target%(0)
+    IF t = 0 THEN EXIT FUNCTION
+    IF DSTRX_is%(t) THEN ' (a DRAW STRING layer: no source file, nothing compiled)
+        IF act = CLAY_ACT_EDIT _ORELSE act = CLAY_ACT_EMBED _ORELSE act = CLAY_ACT_LOG THEN EXIT FUNCTION
+    END IF
+    CLAY_menu_enabled% = -1
 END FUNCTION
 
 FUNCTION CLAY_menu_checked% (act AS INTEGER)
     IF act <> CLAY_ACT_EMBED THEN EXIT FUNCTION
+    IF DSTRX_is%(CLAY_target%(0)) THEN EXIT FUNCTION
     CLAY_menu_checked% = CLAY_embed_on%(CLAY_of%(CLAY_target%(0)))
 END FUNCTION
 
@@ -1814,7 +1861,7 @@ END SUB
 ' TRUE (and the status bar says why) when the current layer is a code layer.
 FUNCTION CLAY_refuse% (what AS STRING)
     IF NOT CLAY_is_code%(CURRENT_LAYER%) THEN EXIT FUNCTION
-    STATUS_flash what + ": '" + RTRIM$(LAYERS(CURRENT_LAYER%).label$) + "' IS A CODE LAYER - RASTERIZE TO PAINT (RIGHT-CLICK > RASTERIZE CODE LAYER)"
+    STATUS_flash what + ": '" + RTRIM$(LAYERS(CURRENT_LAYER%).label$) + "' IS A " + _IIF(DSTRX_is%(CURRENT_LAYER%), "DRAW STRING", "CODE") + " LAYER - RASTERIZE TO PAINT (RIGHT-CLICK > RASTERIZE CODE LAYER)"
     CLAY_refuse% = TRUE
 END FUNCTION
 
@@ -1916,28 +1963,32 @@ END FUNCTION
 ''
 ' The drCd chunk for the layers the .draw at drawPath holds ("" = no code layers).
 FUNCTION CLAY_chunk$ (drawPath AS STRING)
-    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, s AS STRING, src AS STRING, emb AS STRING, vt AS STRING, lt AS STRING
+    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, s AS STRING, src AS STRING, emb AS STRING, vt AS STRING, lt AS STRING, kt AS STRING
     FOR i = 1 TO MAX_LAYERS
         IF CLAY_is_code%(i) _ANDALSO DRW_saves%(i) THEN
             k = CLAY_of%(i)
-            src = CLAY_read_file$(CLAY_PATH(k))
-            IF LEN(src) THEN CLAY_SRC(k) = src ' (what is embedded is what is on disk now)
             emb = ""
-            IF CLAY_embed_on%(k) THEN emb = CLAY_SRC(k)
+            IF CLAY(k).kind = CLAY_KIND_PROGRAM THEN
+                src = CLAY_read_file$(CLAY_PATH(k))
+                IF LEN(src) THEN CLAY_SRC(k) = src ' (what is embedded is what is on disk now)
+                IF CLAY_embed_on%(k) THEN emb = CLAY_SRC(k)
+            END IF
             s = s + MKL$(CLAY(k).layerId) + MKI$(CLAY(k).state) + MKI$(CLAY(k).embedTgl) + MKD$(CLAY(k).ctime)
             s = s + CLAY_lp$(CODEL_hash$(CLAY_SRC(k))) + CLAY_lp$(CLAY_PATH(k)) + CLAY_lp$(CLAY_rel$(CLAY_PATH(k), CLAY_dir$(CLAY_abs$(drawPath))))
             s = s + CLAY_lp$(emb) + CLAY_lp$(CLAY_ERR(k))
             vt = vt + MKL$(CLAY(k).layerId) + CLAY_lp$(CLAY_VALS(k))
             lt = lt + MKL$(CLAY(k).layerId) + CLAY_lp$(CLAY_lanes$(k))
-            IF CLAY_DOC_TRUST THEN CLAY_trust_add CODEL_hash$(CLAY_SRC(k)) ' (saved on this machine)
+            kt = kt + MKL$(CLAY(k).layerId) + MKI$(CLAY(k).kind)
+            IF CLAY_DOC_TRUST _ANDALSO CLAY(k).kind = CLAY_KIND_PROGRAM THEN CLAY_trust_add CODEL_hash$(CLAY_SRC(k)) ' (saved on this machine)
             n = n + 1
         END IF
     NEXT i
     IF n = 0 THEN EXIT FUNCTION
     ' version 2: the input values (LAYER PROPERTIES) after every entry - a version 1
     ' reader stops after the entries, so an older DRAW still opens it; version 3: then
-    ' the keyframes (UX-35), which a version 2 reader never reaches
-    s = MKI$(3) + MKI$(n) + s + vt + lt
+    ' the keyframes (UX-35), which a version 2 reader never reaches; version 4: each
+    ' layer's kind (a DRAW STRING layer: an older DRAW keeps its pixels, calls it broken)
+    s = MKI$(4) + MKI$(n) + s + vt + lt + kt
     CLAY_chunk$ = MKL$(LEN(s)) + _DEFLATE$(s, 9)
 END FUNCTION
 
@@ -2005,6 +2056,14 @@ SUB CLAY_read_chunk (blob AS STRING, drawPath AS STRING)
         er = CLAY_lp_get$(s, p)
         k = CLAY_by_id%(id)
         IF k > 0 THEN CLAY_lanes_put k, er
+    NEXT i
+    IF ver < 4 THEN EXIT SUB
+    ' the kinds, by layer
+    FOR i = 1 TO n
+        IF p + 5 > LEN(s) THEN EXIT SUB
+        id = CVL(MID$(s, p, 4)): st = CVI(MID$(s, p + 4, 2)): p = p + 6
+        k = CLAY_by_id%(id)
+        IF k > 0 THEN CLAY(k).kind = st
     NEXT i
 END SUB
 
@@ -2103,7 +2162,7 @@ END FUNCTION
 ' source as it is now is.
 FUNCTION CLAY_may_run% (k AS INTEGER)
     IF k < 1 _ORELSE k > CLAY_N THEN EXIT FUNCTION
-    IF CLAY_DOC_TRUST THEN CLAY_may_run% = -1: EXIT FUNCTION
+    IF CLAY_DOC_TRUST _ORELSE CLAY(k).kind = CLAY_KIND_DRAW THEN CLAY_may_run% = -1: EXIT FUNCTION ' (a DRAW string only draws)
     CLAY_may_run% = CLAY_trusted%(CODEL_hash$(CLAY_src_now$(k)))
 END FUNCTION
 
@@ -2124,7 +2183,7 @@ FUNCTION CLAY_untrusted% (nm AS STRING)
     FOR i = 1 TO CLAY_N
         IF CLAY(i).layerId <> 0 THEN
             slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
-            IF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
+            IF slot > 0 _ANDALSO CLAY_is_code%(slot) _ANDALSO CLAY(i).kind = CLAY_KIND_PROGRAM THEN
                 IF NOT CLAY_trusted%(CODEL_hash$(CLAY_src_now$(i))) THEN
                     n = n + 1
                     IF n <= 8 THEN nm = nm + CHR$(10) + "  " + CLAY_file_name$(CLAY_PATH(i))
@@ -2151,7 +2210,7 @@ FUNCTION CLAY_ask_trust% ()
     MOUSE_cleanup_after_dialog FALSE
     IF r <> MB_RESULT_1 THEN STATUS_flash "CODE LAYERS NOT RUN - CLICK A LAYER'S CODE BUTTON TO RUN IT": EXIT FUNCTION
     FOR i = 1 TO CLAY_N
-        IF CLAY(i).layerId <> 0 THEN CLAY_trust_add CODEL_hash$(CLAY_src_now$(i))
+        IF CLAY(i).layerId <> 0 _ANDALSO CLAY(i).kind = CLAY_KIND_PROGRAM THEN CLAY_trust_add CODEL_hash$(CLAY_src_now$(i))
     NEXT i
     CLAY_DOC_TRUST = -1
     CLAY_ask_trust% = -1
@@ -2167,7 +2226,9 @@ SUB CLAY_load_check ()
     FOR i = 1 TO CLAY_N
         IF CLAY(i).layerId <> 0 THEN
             slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
-            IF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
+            IF slot > 0 _ANDALSO CLAY_is_code%(slot) _ANDALSO CLAY(i).kind = CLAY_KIND_DRAW THEN
+                CLAY_refresh slot, 0 ' (always: it costs nothing, and draws in the palette the document has now)
+            ELSEIF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
                 s = CLAY_src_now$(i)
                 IF CLAY(i).state <> CLAY_ST_OK _ORELSE CLAY_build_hash$(CLAY_PATH(i), s) <> CLAY(i).srcHash THEN CLAY_refresh slot, 0
             END IF
@@ -2185,7 +2246,7 @@ SUB CLAY_schedule ()
     STATIC lastT AS DOUBLE
     DIM i AS INTEGER, slot AS INTEGER, d AS CODEL_DIRECTIVES, mode AS INTEGER, secs AS LONG
     DIM st AS _INTEGER64, s AS STRING
-    DIM resized AS INTEGER, animCh AS INTEGER, sig AS STRING
+    DIM resized AS INTEGER, animCh AS INTEGER, sig AS STRING, palCh AS INTEGER
     IF CLAY_N = 0 _ORELSE CLAY_FINISHING THEN EXIT SUB
     IF CLAY_since#(lastT) < 1 THEN EXIT SUB
     lastT = TIMER
@@ -2202,10 +2263,20 @@ SUB CLAY_schedule ()
         animCh = (LEN(CLAY_FRAMES_SEEN) > 0)
         CLAY_FRAMES_SEEN = sig
     END IF
+    ' the palette changed: DRAW STRING layers in PALETTE colours draw again with it
+    sig = DSTRX_palette$
+    IF sig <> DSTRX_PAL_SEEN THEN
+        palCh = (LEN(DSTRX_PAL_SEEN) > 0)
+        DSTRX_PAL_SEEN = sig
+    END IF
     FOR i = 1 TO CLAY_N
         IF CLAY(i).layerId <> 0 _ANDALSO NOT CLAY_busy%(i) THEN
             slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
-            IF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
+            IF slot > 0 _ANDALSO CLAY_is_code%(slot) _ANDALSO CLAY(i).kind = CLAY_KIND_DRAW THEN
+                ' (no file to watch, nothing on a clock: the size, the frames, the palette)
+                IF resized _ORELSE (animCh _ANDALSO CLAY_LN_N(i) > 0) THEN CLAY_refresh slot, 0
+                IF palCh _ANDALSO UCASE$(DSTRX_val$(CLAY_VALS(i), "COLORS", "PALETTE")) = "PALETTE" THEN CLAY_refresh slot, 0
+            ELSEIF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
                 CLAY_directives i, d
                 IF d.refreshSet THEN
                     mode = d.refresh: secs = d.refreshSecs
@@ -2332,7 +2403,7 @@ FUNCTION CLAY_dump$ ()
         IF k THEN
             s = s + "CLAY" + STR$(i) + STR$(CLAY(k).state) + STR$(ABS(CLAY_busy%(k) <> 0)) + STR$(ABS(CLAY_embed_on%(k) <> 0))
             s = s + STR$(_WIDTH(LAYERS(i).imgHandle&)) + STR$(_HEIGHT(LAYERS(i).imgHandle&))
-            s = s + " " + CLAY_file_name$(CLAY_PATH(k)) + "|" + CLAY_ERR(k) + lf
+            s = s + " " + _IIF(CLAY(k).kind = CLAY_KIND_DRAW, "(DRAW@" + DSTRX_dump_xy$(k) + ")", CLAY_file_name$(CLAY_PATH(k))) + "|" + CLAY_ERR(k) + lf
         END IF
     NEXT i
     CLAY_dump$ = s
