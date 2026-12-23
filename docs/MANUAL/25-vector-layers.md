@@ -181,7 +181,7 @@ DRAW --thumbnail logo.svg logo.png --size 128     # one small picture, no window
 
 RIPscrip is what bulletin boards sent to draw pictures over a modem: not pixels but commands, played one after another on a 640 x 350 screen with 16 colors. A **RIP layer** is such a recording. Every tool you use on it adds its commands at the end, and the layer shows exactly what a caller's terminal would.
 
-**Layer > NEW RIP LAYER** makes an empty one, **NEW RIP LAYER FROM FILE...** takes a `.rip` with its commands as they are. Both need a 640 x 350 document (File > New > SYSTEMS > RIPSCRIP); in any other size the menu rows are grey.
+**Layer > NEW LAYER OF KIND > NEW RIP LAYER** makes an empty one, **NEW RIP LAYER FROM FILE...** takes a `.rip` with its commands as they are. Both need a 640 x 350 document (File > New > SYSTEMS > RIPSCRIP); in any other size the menu rows are grey.
 
 | Tool | What is recorded |
 |---|---|
@@ -213,7 +213,7 @@ FLASH turns the colors while the mouse button is down, and CLEAR SCREEN wipes th
 
 ## Teletext layers
 
-Teletext is the text and picture service televisions showed from the 1970s on: pages of 40 x 25 cells in 8 colors. A cell is a letter or a block of 2 x 3 dots, its sixels. A **teletext layer** is such a page. It needs a 480 x 500 document: File > New > SYSTEMS > TELETEXT, then **Layer > NEW TELETEXT LAYER**. A `.tti` or `.t42` file opens as a document of its own, a layer a page.
+Teletext is the text and picture service televisions showed from the 1970s on: pages of 40 x 25 cells in 8 colors. A cell is a letter or a block of 2 x 3 dots, its sixels. A **teletext layer** is such a page. It needs a 480 x 500 document: File > New > SYSTEMS > TELETEXT, then **Layer > NEW LAYER OF KIND > NEW TELETEXT LAYER**. A `.tti` or `.t42` file opens as a document of its own, a layer a page.
 
 Teletext has one rule that makes it hard to draw: a color change is a *control code*, and the code takes up a cell. You do not have to think about it. Paint with any of the drawing tools and DRAW puts the codes where they fit, hiding most of them.
 
@@ -250,7 +250,7 @@ The **TELETEXT** workspace puts the Sixel Pencil, Show Codes and Place Code in t
 
 A **3D layer** is a small stage: models, lights and a camera, drawn as pixels. It is for placing and lighting models you already have and getting pixel art out of them, not for building models.
 
-- **Layer > NEW 3D LAYER** starts with a light. **NEW 3D LAYER FROM A MODEL...** reads an `.obj` (with its `.mtl` and pictures), a `.glb`, a `.gltf`, or the model bu1ld0r exported beside a `.bld`. File > Open and dropping a file work too, and then the document is the model.
+- **Layer > NEW LAYER OF KIND > NEW 3D LAYER** starts with a light. **NEW 3D LAYER FROM A MODEL...** reads an `.obj` (with its `.mtl` and pictures), a `.glb`, a `.gltf`, or the model bu1ld0r exported beside a `.bld`. File > Open and dropping a file work too, and then the document is the model.
 - The model is kept inside the `.draw`. While its file is still there DRAW watches it: save it again in your 3D program and the layer follows.
 - `SAMPLES/3D` has a house and a ship to try.
 

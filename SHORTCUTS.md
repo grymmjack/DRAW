@@ -99,7 +99,8 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Ctrl+Alt+Shift+S` | Flatten & Save — write the merged image back to the document's own file, in its own format, no `.draw` (asks for a name only when there is no image file to write) |
 | `Ctrl+Alt+S` | Export selection as cropped image (nothing selected: the marquee is picked, and the next selection made is exported; `Esc` cancels). On a TEXTMODE layer the selected cells - the block, also while typing, or the cells under the marquee - export as text art (`.ans` default) |
 | `Ctrl+Shift+Q` | QB64 Code Export — re-export to last project path (no dialog) |
-| `Ctrl+Shift+E` | Export Again — repeat the last File → Export As (same format + file, no dialog) |
+| `Alt+Shift+E` | EXPORT... — every format in one dialog, with a before / after preview (manual Ch. 27) |
+| `Ctrl+Shift+E` | Export Again — repeat the last export (same format, settings and file, no dialog) |
 | `Ctrl+Shift+P` | Capture Screen — grab the screen, pick a region, annotate it (also `DRAW --capture`) |
 | `Alt+1` … `Alt+9` | Open recent file #1–#9 |
 | `Alt+0` | Open recent file #10 |
@@ -132,7 +133,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Enter` | OK — make the image (zoomed to fit) |
 | `Esc` / the title bar's close cross | Cancel |
 
-### EXPORT LAYERS dialog (File → Export Layers…)
+### EXPORT LAYERS dialog (File → EXPORT PART → Export Layers…)
 | Keys / mouse | Action |
 |------|--------|
 | Click a choice chip · a checkbox | Pick it · turn it on / off (greyed ones don't apply to the choices made: DRAW type, no sheet, no source) |
@@ -1538,6 +1539,7 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `Ctrl+Alt+S` | Export Selection | central |
 | `Ctrl+Alt+Shift+S` | Flatten & Save | central |
 | `Ctrl+Shift+Q` | Export QB64 Project | central |
+| `Alt+Shift+E` | Export... | central |
 | `Ctrl+Shift+E` | Export Again | central |
 | `Alt+O` | Open Project | legacy |
 | `Alt+X` | Exit | legacy |

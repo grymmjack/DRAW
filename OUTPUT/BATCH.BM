@@ -21,6 +21,7 @@ SUB BATCH_parse_args ()
             CASE "--export-ansim": BATCH_EXPORT_ANSIM_PATH = BATCH_EXPORT_ANSIM_PATH + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
             CASE "--export-take" : BATCH_EXPORT_TAKE_PATH = BATCH_EXPORT_TAKE_PATH + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
             CASE "--cycle"       : BATCH_CYCLE_SPECS$      = BATCH_CYCLE_SPECS$ + _TRIM$(COMMAND$(i% + 1)) + CHR$(0)
+            CASE "--export-preset": BATCH_EXPORT_PRESET = BATCH_unquote$(COMMAND$(i% + 1))
             CASE "--export-set"  : QBGX_OPTS = QBGX_OPTS + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
             CASE "--tag"         : BATCH_TAG$              = BATCH_unquote$(COMMAND$(i% + 1))
             CASE "--export-recording": BATCH_EXPORT_REC_PATH = BATCH_EXPORT_REC_PATH + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
@@ -99,7 +100,7 @@ END SUB
 ' the process exit code.
 '
 FUNCTION BATCH_run% ()
-    DIM specs AS STRING, p AS LONG, ok AS INTEGER, k AS INTEGER, lst AS STRING
+    DIM specs AS STRING, why AS STRING, p AS LONG, ok AS INTEGER, k AS INTEGER, lst AS STRING
     IF LEN(QBGX_OPEN_FAILED) THEN ' (a file that did not open - a BSAVE file, a .bas, a picture: not a blank picture out)
         BATCH_say FALSE, "open", QBGX_OPEN_FAILED
         BATCH_run% = 1
@@ -167,6 +168,9 @@ FUNCTION BATCH_run% ()
                     BATCH_say ok%, LEFT$(lst$, p& - 1), _IIF(ok%, ANSMX_INFO + ANIM_EXPORT_note$, CYCX_LAST_ERROR$)
                 ELSEIF k% = 3 THEN
                     ok% = BATCH_export_recording%(LEFT$(lst$, p& - 1))
+                ELSEIF k% = 1 _ANDALSO LEN(BATCH_EXPORT_PRESET) THEN
+                    why$ = EXPD_batch$(BATCH_EXPORT_PRESET, LEFT$(lst$, p& - 1)): ok% = (LEN(why$) = 0)
+                    BATCH_say ok%, LEFT$(lst$, p& - 1), _IIF(ok%, LCASE$(EXPD.said), why$)
                 ELSE
                     ok% = BATCH_export%(LEFT$(lst$, p& - 1), k% = 2)
                 END IF
@@ -324,6 +328,7 @@ END SUB
 
 SUB BATCH_say (ok AS INTEGER, path AS STRING, what AS STRING)
     DIM d AS LONG
+    IF BATCH_QUIET THEN BATCH_SAID = what$: EXIT SUB
     d& = _DEST
     CLI_begin
     IF ok% THEN
@@ -438,8 +443,10 @@ FUNCTION BATCH_export% (path AS STRING, anim AS INTEGER)
         CASE "lbm", "iff", "ilbm", "bbm"
             ' PBM (chunky) for .bbm or a ".pbm.lbm" name; ILBM (planar) otherwise
             IF NOT LBM_export%(path$, ext$ = "bbm" _ORELSE LCASE$(RIGHT$(path$, 8)) = ".pbm.lbm") THEN why$ = CYCX_LAST_ERROR$
+        CASE "hgr", "dhgr", "lgr", "dlgr", "shr", "3200", "mac", "koa", "gg", "ocp", "ami", "art", "dd", "hbm", "spd", "spr", "asm", "prg", "d64", "dsk" ' (the machine formats: TOOLS/RETRO-FMT)
+            IF RFMT_export%(path$) THEN ANIM_EXPORT_INFO = RFMT_INFO ELSE why$ = RFMT_ERR
         CASE ELSE
-            BATCH_say FALSE, path$, "unsupported export type '." + ext$ + "'" + _IIF(anim%, " (--export-anim: .gif .apng .png .json .bas .sheet.bas)", " (--export: .draw .png .bas .gif .lbm .bbm .bsv .put .put.bas .pal .pal.bas .tile.bas .ui.bas .draw.bas .svg .pdf .eps .rip .six .tti .t42 .apng .json .sheet.bas; a TEXTMODE layer: .ans .utf8ans .asc .bin .xb .seq .petmate .txt)")
+            BATCH_say FALSE, path$, "unsupported export type '." + ext$ + "'" + _IIF(anim%, " (--export-anim: .gif .apng .png .json .bas .sheet.bas)", " (--export: .draw .png .bas .gif .lbm .bbm .bsv .put .put.bas .pal .pal.bas .tile.bas .ui.bas .draw.bas .svg .pdf .eps .rip .six .tti .t42 .apng .json .sheet.bas; machines: .hgr .dhgr .lgr .dlgr .shr .3200 .mac .koa .gg .ocp .ami .art .dd .hbm .spd .spr .asm .prg .d64 .dsk; a TEXTMODE layer: .ans .utf8ans .asc .bin .xb .seq .petmate .txt)")
             BATCH_export% = FALSE
             EXIT FUNCTION
     END SELECT

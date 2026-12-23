@@ -11,7 +11,7 @@
 #   2. a click on the chip: rules off (the title says RULES OFF), a click again: on
 #   3. --new zx --new-set RULES=0: the rules start off
 #   4. --export a .draw, open it: the system and its rules (off) come back
-#   5. --new vga: no system - no chip, the cfg's apron, no tag in the title
+#   5. --new vga: a system with no color rules - its name in the title, the cfg's apron
 #   6. NEW IMAGE, SYSTEMS, ZX SPECTRUM: FOLLOW THE RULES (ticked) and the rules in words
 #      under CANVAS; untick it, OK: the document's rules start off
 # Dumps: SYSD active on chipX chipW short borderPen apronRGB name (CORE/SYSRULES-DOC);
@@ -75,7 +75,7 @@ fi
 
 # -- 5. no system ------------------------------------------------------------------------
 sr_launch --new vga
-[[ "$Y_ACT $Y_CW $Y_APRON" == "0 0 111111" && "$Y_TITLE" != *"["*"]"* ]] && pass "--new vga: no system, no chip, the cfg's apron" || fail "vga: $(sr_s)"
+[[ "$Y_ACT $Y_APRON" == "1 111111" && "$Y_TITLE" == *"[VGA]"* && "$Y_TITLE" != *"RULES OFF"* ]] && pass "--new vga: the VGA by name, no rules, the cfg's apron" || fail "vga: $(sr_s)"
 
 # -- 6. NEW IMAGE: FOLLOW THE RULES ------------------------------------------------------
 NI_F="$DK_DUMP.newimg"

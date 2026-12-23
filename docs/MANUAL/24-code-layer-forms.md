@@ -601,7 +601,7 @@ Six steps, each a working code layer in `TUTORIAL/` beside this page. Open any o
 ### Step 1: a picture, no inputs
 
 `TUTORIAL/STEP1.draw.bas` draws a gold star. Its first lines are the frame every code
-layer has (DRAW writes it for you in a new layer: Layer > NEW CODE LAYER... and type a
+layer has (DRAW writes it for you in a new layer: Layer > NEW LAYER OF KIND > NEW CODE LAYER... and type a
 new name). Then the star:
 
 ```vb

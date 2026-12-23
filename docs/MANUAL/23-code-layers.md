@@ -125,7 +125,7 @@ There are four ways in.
 
 | Way | Result |
 |-----|--------|
-| **Layer > NEW CODE LAYER...** | A file picker for `.draw.bas` files. Pick one, or **type a new name**: DRAW writes a starter program there from its template, adds the layer, and opens the new file in your editor. |
+| **Layer > NEW LAYER OF KIND > NEW CODE LAYER...** | A file picker for `.draw.bas` files. Pick one, or **type a new name**: DRAW writes a starter program there from its template, adds the layer, and opens the new file in your editor. |
 | **Drag** a `.draw.bas` file onto the canvas (or the layer panel) | A code layer in the open picture, at its canvas size. |
 | **File > Import Image** a `.draw.bas` file | The same: a code layer in the open picture. |
 | The **Browser** panel (View > Panels > BROWSER) | It lists `.draw.bas` files (under ALL SUPPORTED, or alone under CODE LAYERS). Double-click one: a **new picture** with it, as File > Open. Drag one onto the layer panel: a code layer in the open picture; onto the canvas: a new picture. |
