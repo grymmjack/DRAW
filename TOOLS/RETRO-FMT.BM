@@ -1,0 +1,182 @@
+''
+' DRAW - TOOLS/RETRO-FMT.BM - see TOOLS/RETRO-FMT.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' Format i (from 0): ID SYS NAME EXT SIZE OPTS NOTE DISK (a disk image's extension) W H (DRAW's canvas).
+FUNCTION RFMT_get$ (i AS LONG, k AS STRING)
+    RFMT_get$ = rfm_info$(i, k + CHR$(0))
+END FUNCTION
+
+' Its number, -1 = none.
+FUNCTION RFMT_find& (id AS STRING)
+    DIM i AS LONG
+    RFMT_find& = -1
+    IF LEN(id) = 0 THEN EXIT FUNCTION
+    FOR i = 0 TO rfm_count& - 1
+        IF RFMT_get$(i, "ID") = UCASE$(id) THEN RFMT_find& = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+' The format of extension ext (".koa"): one of the document's system before any other. -1 = none.
+FUNCTION RFMT_for_ext& (ext AS STRING)
+    DIM i AS LONG, f AS LONG
+    f = -1
+    IF LEN(ext) > 1 THEN
+        FOR i = rfm_count& - 1 TO 0 STEP -1
+            IF RFMT_get$(i, "EXT") = LCASE$(ext) THEN
+                IF f < 0 _ORELSE RFMT_get$(f, "SYS") <> SYSD_name$ _ORELSE RFMT_get$(i, "SYS") = SYSD_name$ THEN f = i
+            END IF
+        NEXT i
+    END IF
+    RFMT_for_ext& = f
+END FUNCTION
+
+FUNCTION RFMT_ext$ (f AS STRING)
+    IF _INSTRREV(f, ".") > _INSTRREV(f, "/") _ANDALSO _INSTRREV(f, ".") > _INSTRREV(f, "\") THEN RFMT_ext$ = LCASE$(MID$(f, _INSTRREV(f, ".")))
+END FUNCTION
+
+' Picture img as format id, with options o (KEY=VALUE + CHR$(10) each). TRUE: there is a file (RFMT_BYTES, RFMT_CLASHES).
+FUNCTION RFMT_convert% (img AS LONG, id AS STRING, o AS STRING)
+    DIM m AS _MEM, ok AS LONG
+    RFMT_ERR = "": RFMT_BYTES = 0: RFMT_CLASHES = 0
+    IF img >= -1 THEN RFMT_ERR = "nothing to export": EXIT FUNCTION
+    m = _MEMIMAGE(img): ok = rfm_convert&(m.OFFSET, _WIDTH(img), _HEIGHT(img), id + CHR$(0), o + CHR$(0)): _MEMFREE m
+    RFMT_CLASHES = rfm_clashes&
+    IF ok = 0 THEN
+        RFMT_ERR = LCASE$(rfm_error$): IF LEN(RFMT_ERR) = 0 THEN RFMT_ERR = "could not be converted"
+        EXIT FUNCTION
+    END IF
+    RFMT_BYTES = rfm_size#
+    RFMT_convert% = -1
+END FUNCTION
+
+' The last conversion's (or decode's) picture, the caller's to free. 0 = none.
+FUNCTION RFMT_view& ()
+    DIM img AS LONG, m AS _MEM
+    IF rfm_w& < 1 _ORELSE rfm_h& < 1 THEN EXIT FUNCTION
+    img = _NEWIMAGE(rfm_w&, rfm_h&, 32): IF img >= -1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(img): rfm_preview m.OFFSET: _MEMFREE m
+    RFMT_view& = img
+END FUNCTION
+
+' Write the last conversion's bytes.
+FUNCTION RFMT_write% (f AS STRING)
+    DIM t AS STRING
+    t = SPACE$(RFMT_BYTES): IF LEN(t) THEN rfm_data t
+    IF LEN(t) = 0 _ORELSE CLAY_write_file%(f, t) = 0 THEN RFMT_ERR = "cannot write " + f: EXIT FUNCTION
+    RFMT_write% = -1
+END FUNCTION
+
+' What it says of the last conversion: "10,003 BYTES, 12 CELLS CLASH, 3 COLORS DROPPED".
+FUNCTION RFMT_words$ ()
+    DIM t AS STRING
+    t = _TRIM$(RFMT_commas$(RFMT_BYTES)) + " BYTES"
+    IF RFMT_CLASHES THEN t = t + ", " + _TOSTR$(RFMT_CLASHES) + _IIF(RFMT_CLASHES = 1, " PLACE LOSES COLORS", " PLACES LOSE COLORS")
+    IF rfm_lost& THEN t = t + ", " + _TOSTR$(rfm_lost&) + _IIF(rfm_lost& = 1, " COLOR", " COLORS") + " REPLACED"
+    IF LEN(rfm_said$) THEN t = t + ", " + rfm_said$
+    RFMT_words$ = t
+END FUNCTION
+
+FUNCTION RFMT_commas$ (n AS LONG)
+    DIM t AS STRING, i AS LONG
+    t = _TOSTR$(n)
+    FOR i = LEN(t) - 3 TO 1 STEP -3: t = LEFT$(t, i) + "," + MID$(t, i + 1): NEXT i
+    RFMT_commas$ = t
+END FUNCTION
+
+' The picture to export: src DOCUMENT, SELECTION or LAYER (layer L as seen); frame fr of it (0 = all of
+' the canvas). The caller frees it.
+FUNCTION RFMT_source& (src AS STRING, L AS INTEGER, fr AS INTEGER)
+    DIM img AS LONG, t AS LONG, x AS LONG, y AS LONG, sel AS INTEGER
+    SELECT CASE UCASE$(src)
+        CASE "SELECTION": img = ANS_get_source_image&(ANS_SRC_SELECTION): sel = -1
+        CASE "LAYER"
+            IF L >= 1 _ANDALSO L <= MAX_LAYERS THEN
+                IF LAYERS(L).imgHandle& < -1 THEN img = EXPLX_layer_seen&(L)
+            END IF
+        CASE ELSE: img = LAYERS_flatten&
+    END SELECT
+    IF fr > 0 _ANDALSO sel = 0 _ANDALSO img < -1 _ANDALSO ANIM_has_frames% THEN
+        ANIM_rect_at fr, ANIM_cols%, ANIM.frameW, ANIM.frameH, ANIM.gutter, ANIM.margin, x, y
+        t = _NEWIMAGE(ANIM.frameW, ANIM.frameH, 32)
+        _DONTBLEND t
+        _PUTIMAGE (0, 0), img, t, (x, y)-(x + ANIM.frameW - 1, y + ANIM.frameH - 1)
+        _BLEND t
+        _FREEIMAGE img: img = t
+    END IF
+    RFMT_source& = img
+END FUNCTION
+
+' --export: the document as path's format (or FORMAT='s), with --export-set's options.
+FUNCTION RFMT_export% (path AS STRING)
+    DIM i AS LONG, img AS LONG, o AS STRING, id AS STRING, p AS LONG, nm AS STRING
+    RFMT_ERR = "": RFMT_INFO = ""
+    id = UCASE$(QBGX_opt$("FORMAT")): IF LEN(id) THEN i = RFMT_find&(id) ELSE i = RFMT_for_ext&(RFMT_ext$(path))
+    IF i < 0 THEN RFMT_ERR = "no such format" + _IIF(LEN(id), ": " + id, " (say which with --export-set FORMAT=)"): EXIT FUNCTION
+    id = RFMT_get$(i, "ID"): o = QBGX_OPTS
+    FOR p = 1 TO LEN(o): IF ASC(o, p) = 0 THEN ASC(o, p) = 10
+    NEXT p
+    IF RFMT_ext$(path) = RFMT_get$(i, "DISK") _ANDALSO LEN(QBGX_opt$("INTO")) = 0 THEN o = "INTO=DISK" + CHR$(10) + o
+    nm = RECENT_extract_filename$(path): IF INSTR(nm, ".") > 1 THEN nm = LEFT$(nm, INSTR(nm, ".") - 1)
+    o = o + CHR$(10) + "NAME=" + nm + CHR$(10)
+    img = RFMT_source&(QBGX_opt$("SOURCE"), CURRENT_LAYER%, _IIF(LEFT$(id, 6) = "C64-SP", 0, _IIF(ANIM_has_frames%, ANIM.current, 0)))
+    IF RFMT_convert%(img, id, o) THEN
+        RFMT_INFO = LCASE$(RFMT_words$)
+        IF RFMT_CLASHES _ANDALSO UCASE$(QBGX_opt$("CLASH")) = "STOP" THEN
+            RFMT_ERR = _TOSTR$(RFMT_CLASHES) + " places break its color rules (CLASH=STOP)"
+        ELSE
+            RFMT_export% = RFMT_write%(path)
+        END IF
+    END IF
+    IF img < -1 THEN _FREEIMAGE img
+END FUNCTION
+
+' =============================================================================
+' Their files, opened
+' =============================================================================
+
+' TRUE: file f's name and length are one of theirs (its picture is then decoded: RFMT_view&).
+FUNCTION RFMT_is_file% (f AS STRING)
+    DIM e AS STRING, t AS STRING, n AS LONG, fh AS INTEGER
+    e = RFMT_ext$(f): IF LEN(e) < 3 THEN EXIT FUNCTION
+    IF INSTR(" .hgr .dhgr .dhr .a2fc .lgr .dlgr .hbin .shr .sh .pic .3200 .sh3 .mac .pntg .pnt .macp .koa .kla .koala .gg .ocp .mpi .mpic .ami .art .aas .dd .ddp .hbm .hpi .fgs .prg ", " " + e + " ") = 0 THEN EXIT FUNCTION
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    fh = FREEFILE
+    OPEN f FOR BINARY ACCESS READ AS #fh
+    n = LOF(fh): IF n > 0 _ANDALSO n < 300000 THEN t = SPACE$(n): GET #fh, , t
+    CLOSE #fh
+    IF LEN(t) THEN RFMT_is_file% = (rfm_decode&(t, LEN(t), e + CHR$(0)) <> 0)
+END FUNCTION
+
+' Open one: a new document of its machine (the NEW IMAGE preset of that name) with the picture on its layer.
+FUNCTION RFMT_open% (f AS STRING)
+    DIM img AS LONG, s AS NEWIMG_SPEC, nip AS STRING, i AS LONG, oldD AS LONG
+    IF RFMT_is_file%(f) = 0 THEN EXIT FUNCTION
+    img = RFMT_view&: IF img >= -1 THEN EXIT FUNCTION
+    i = RFMT_find&(rfm_decoded$): nip = RFMT_nip$(RFMT_get$(i, "SYS"))
+    NEWIMG_factory s
+    IF LEN(nip) THEN IF NEWIMG_nip_read%(nip, s) = 0 THEN _LOGWARN "RFMT: could not read " + nip
+    s.w = _WIDTH(img): s.h = _HEIGHT(img): s.nFrames = 1: s.nLayers = 1
+    DRW_new_document s
+    oldD = _DEST: _DEST LAYERS(1).imgHandle&
+    _PUTIMAGE (LAYERS(1).apronW%, LAYERS(1).apronH%), img
+    _DEST oldD: _FREEIMAGE img
+    LAYERS(1).contentDirty% = TRUE: HISTORY_clear: CANVAS_DIRTY% = FALSE
+    BLEND_invalidate_cache: INVALIDATE_scene
+    STATUS_flash RECENT_extract_filename$(f) + ": " + RFMT_get$(i, "NAME")
+    RFMT_open% = -1
+END FUNCTION
+
+' The NEW IMAGE preset file of system sys ("" = none).
+FUNCTION RFMT_nip$ (sys AS STRING)
+    DIM e AS STRING, r AS STRING
+    e = _FILES$(NEWIMG_SYS_DIR + "*" + NEWIMG_EXT)
+    DO WHILE LEN(e)
+        IF LEN(r) = 0 THEN IF UCASE$(NEWIMG_nip_text$(NEWIMG_SYS_DIR + e, "NAME")) = sys THEN r = NEWIMG_SYS_DIR + e
+        e = _FILES$
+    LOOP
+    RFMT_nip$ = r
+END FUNCTION

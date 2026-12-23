@@ -16,7 +16,7 @@ $INCLUDEONCE
 ' of it. FALSE = not a vector layer, it paints as ever.
 FUNCTION VSM_take% (tool AS INTEGER)
     DIM i AS LONG, k AS LONG, filled AS INTEGER, solid AS INTEGER, box AS INTEGER, e AS DOUBLE, px AS INTEGER, py AS INTEGER, nm AS STRING, sn AS INTEGER, gx AS INTEGER, gy AS INTEGER
-    IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF VECT_here%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
     VSM_take% = -1
     IF VECT_start% = 0 THEN EXIT FUNCTION
     i = VEC_new&(VEC_SMART, 0): box = -1
@@ -431,18 +431,35 @@ END FUNCTION
 ' The shapes in s (VSM_ids$) changed: by an arrow key (kx, ky, n steps) or, with t, to the
 ' numbers in it. One undo step. TRUE = something was there to change.
 FUNCTION VSM_change% (s AS STRING, kx AS INTEGER, ky AS INTEGER, n AS INTEGER, t AS STRING)
-    DIM p AS LONG, i AS LONG, r AS STRING, w AS INTEGER, done1 AS INTEGER, was AS VEC_OBJ, nd AS INTEGER, bad AS STRING, k AS LONG
+    DIM r AS STRING, done1 AS INTEGER, was AS STRING
     IF LEN(s) = 0 THEN EXIT FUNCTION
+    was = VECX_BEFORE: VECX_begin CURRENT_LAYER%
+    done1 = VSM_apply%(s, kx, ky, n, t, r)
+    IF done1 > 0 THEN
+        VECX_commit CURRENT_LAYER%, "Shape Numbers": HISTORY_saved_this_frame% = TRUE: VECD.src = VECX_SRC
+        STATUS_flash r + _IIF(done1 > 1, " (" + _TRIM$(STR$(done1)) + " SHAPES)", "")
+        VSM_change% = -1
+    ELSE
+        VECX_BEFORE = was: VSM_change% = (done1 < 0)
+    END IF
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
+
+''
+' The same on the model alone (which is the layer's text as it stands): how many were changed,
+' r = the last one's numbers. -1 = none, for its faces were moved by hand.
+FUNCTION VSM_apply% (s AS STRING, kx AS INTEGER, ky AS INTEGER, n AS INTEGER, t AS STRING, r AS STRING)
+    DIM p AS LONG, i AS LONG, w AS INTEGER, done1 AS INTEGER, was AS VEC_OBJ, nd AS INTEGER, bad AS STRING, k AS LONG, slot AS INTEGER
+    slot = HISTORY_find_layer_slot_by_id%(VECX_ID)
     FOR p = 1 TO LEN(s) STEP 4 ' (faces moved by hand would be lost: such a shape stays as it is)
         i = VEC_idx&(CVL(MID$(s, p, 4)))
         IF i THEN
             IF VEC_O(i).kind = VEC_GROUP THEN
                 IF VSM_whole%(i) = 0 THEN bad = bad + MID$(s, p, 4)
-                VECX_SRC = "": k = VECX_use%(CURRENT_LAYER%)
+                VECX_SRC = "": k = VECX_use%(slot)
             END IF
         END IF
     NEXT p
-    VECX_begin CURRENT_LAYER%
     FOR p = 1 TO LEN(s) STEP 4
         i = VEC_idx&(CVL(MID$(s, p, 4))): IF i = 0 THEN _CONTINUE
         IF VSM_in%(bad, VEC_O(i).id) THEN _CONTINUE
@@ -458,15 +475,8 @@ FUNCTION VSM_change% (s AS STRING, kx AS INTEGER, ky AS INTEGER, n AS INTEGER, t
             VECD_all_nodes i
         END IF
     NEXT p
-    IF done1 THEN
-        VECX_commit CURRENT_LAYER%, "Shape Numbers": HISTORY_saved_this_frame% = TRUE: VECD.src = VECX_SRC
-        STATUS_flash r + _IIF(done1 > 1, " (" + _TRIM$(STR$(done1)) + " SHAPES)", "")
-        VSM_change% = -1
-    ELSE
-        VECX_BEFORE = ""
-        IF LEN(bad) THEN STATUS_flash "ITS FACES WERE CHANGED BY HAND: THE NUMBERS CANNOT CHANGE IT (CTRL+ARROWS MOVE IT)": VSM_change% = -1
-    END IF
-    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    IF done1 = 0 _ANDALSO LEN(bad) > 0 THEN STATUS_flash "ITS FACES WERE CHANGED BY HAND: THE NUMBERS CANNOT CHANGE IT (CTRL+ARROWS MOVE IT)": done1 = -1
+    VSM_apply% = done1
 END FUNCTION
 
 ''
@@ -478,17 +488,132 @@ FUNCTION VSM_nudge% (dx AS INTEGER, dy AS INTEGER)
 END FUNCTION
 
 ''
-' VECT > SHAPE NUMBERS...: the first selected shape's in a box.
+' VECT > SHAPE NUMBERS...: they are in the FILL AND STROKE panel, SHAPE.
 SUB VSM_ask
-    DIM s AS STRING, t AS STRING, i AS LONG
     IF VECX_use%(CURRENT_LAYER%) = 0 _ORELSE VECA.mode <> VECA_DO_NONE THEN EXIT SUB
-    s = VSM_ids$(0)
-    IF LEN(s) = 0 THEN STATUS_flash "SELECT A SMART SHAPE OR A RECTANGLE": EXIT SUB
-    i = VEC_idx&(CVL(s))
-    t = VECM_ask$("SHAPE NUMBERS", "The numbers of this " + VSM_name$(i) + ":", VSH_nums$(i))
-    IF LEN(t) = 0 THEN EXIT SUB
-    IF VSM_change%(s, 0, 0, 0, t) = 0 THEN STATUS_flash "NO NUMBER OF THIS SHAPE IN: " + UCASE$(t)
+    IF VSM_shown& = 0 THEN STATUS_flash "SELECT A SMART SHAPE OR A RECTANGLE": EXIT SUB
+    IF CFG.LAYER_PROPS_PANEL% = 0 THEN CMD_execute_action LPP_ACT_PANEL
+    STATUS_flash "THIS " + UCASE$(VSM_name$(VSM_shown&)) + "'S NUMBERS: SHAPE, IN THE FILL AND STROKE PANEL"
 END SUB
+
+' =============================================================================
+' ITS NUMBERS IN THE PANEL (GUI/FILL-STROKE) AND THE TOOL OPTIONS BAR (GUI/SEL-BAR)
+' =============================================================================
+
+''
+' The selected shape whose numbers are shown: the topmost selected object's. 0 = none.
+FUNCTION VSM_shown&
+    DIM i AS LONG
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    i = VECS_first&: IF i THEN VSM_shown& = VSM_of&(i)
+END FUNCTION
+
+''
+' How far a slider of number k (VSH_table: object i's) goes: a corner no further than the shape has room.
+SUB VSM_reach (i AS LONG, k AS INTEGER, lo AS DOUBLE, hi AS DOUBLE)
+    lo = VSH_T(k).lo: hi = VSH_T(k).hi
+    IF hi >= 999 THEN
+        hi = 300
+        SELECT CASE VSH_T(k).nm
+            CASE "RADIUS", "BEVEL": IF VEC_O(i).kind = VEC_RECT THEN hi = _MIN(VEC_O(i).p3, VEC_O(i).p4) / 2 ELSE hi = _MIN(VEC_O(i).p3 - VEC_O(i).p1, VEC_O(i).p4 - VEC_O(i).p2) / 2
+            CASE "INNER": hi = VEC_O(i).p3
+        END SELECT
+    END IF
+    hi = -INT(-_MAX(lo + 1, _MAX(hi, VSH_get#(i, VSH_T(k).p))))
+END SUB
+
+''
+' Number k of the table by its name: 0 = this kind has none called so.
+FUNCTION VSM_num% (i AS LONG, nm AS STRING)
+    DIM k AS INTEGER
+    VSH_table VSH_kind$(i)
+    FOR k = 1 TO VSH_TN: IF VSH_T(k).nm = nm THEN VSM_num% = k: EXIT FUNCTION
+    NEXT k
+END FUNCTION
+
+''
+' What the numbers that are choices are called ("" = nm is a plain number), in their order.
+FUNCTION VSM_words$ (nm AS STRING)
+    SELECT CASE nm
+        CASE "SIDE": VSM_words$ = "TOP RIGHT BOTTOM LEFT"
+        CASE "OUTSIDE": VSM_words$ = "INNER OUTER"
+        CASE "DICE": VSM_words$ = "D4 D6 D8 D10 D12 D20 D30"
+    END SELECT
+END FUNCTION
+
+''
+' Object i's rows of the form, named N_<number>.
+FUNCTION VSM_rows$ (i AS LONG)
+    DIM k AS INTEGER, j AS INTEGER, lo AS DOUBLE, hi AS DOUBLE, r AS STRING, nm AS STRING, w AS STRING, lb AS STRING, q AS STRING
+    IF i = 0 THEN EXIT FUNCTION
+    VSH_table VSH_kind$(i): IF VSH_TN = 0 THEN EXIT FUNCTION
+    q = CHR$(34)
+    r = "<div class='shape'><p class='cap'>" + UCASE$(VSM_name$(i)) + "</p>"
+    FOR k = 1 TO VSH_TN
+        nm = VSH_T(k).nm: w = VSM_words$(nm): lb = _IIF(nm = "SIDE", "FLAT", _IIF(nm = "OUTSIDE", "BEVEL IS", _IIF(nm = "DICE", "DIE", nm)))
+        r = r + "<div class='row' title=" + q + VSM_tip$(nm, VSH_kind$(i)) + q + "><label class='lbl'>" + lb + "</label>"
+        IF LEN(w) THEN
+            r = r + "<select name='N_" + nm + "'>": j = 0
+            DO WHILE LEN(VEC_word$(w, j)): r = r + "<option>" + VEC_word$(w, j): j = j + 1: LOOP
+            r = r + "</select></div>"
+        ELSE
+            VSM_reach i, k, lo, hi
+            r = r + "<input type='range' name='N_" + nm + "' min='" + VEC_f$(lo) + "' max='" + VEC_f$(hi) + "' value='" + VEC_f$(lo) + "'><output>{N_" + nm + "}</output></div>"
+        END IF
+    NEXT k
+    VSM_rows$ = r + "</div>"
+END FUNCTION
+
+FUNCTION VSM_tip$ (nm AS STRING, kind AS STRING)
+    SELECT CASE nm
+        CASE "POINTS": VSM_tip$ = _IIF(kind = "star", "HOW MANY POINTS", "HOW FAR THE CORNERS STAND OUT, IN PERCENT (100 = A PLAIN POLYGON)")
+        CASE "INNER": VSM_tip$ = "HOW FAR IN THE STAR GOES BETWEEN ITS POINTS, IN PIXELS"
+        CASE "SIDES": VSM_tip$ = "HOW MANY SIDES"
+        CASE "SLICES": VSM_tip$ = "HOW MANY SLICES IT IS CUT INTO"
+        CASE "HOLE": VSM_tip$ = "THE HOLE IN THE MIDDLE, IN PERCENT"
+        CASE "MOUTH": VSM_tip$ = "HOW WIDE THE MOUTH IS OPEN, IN DEGREES"
+        CASE "TURN": VSM_tip$ = "HOW FAR IT IS TURNED, IN DEGREES"
+        CASE "TILT": VSM_tip$ = "HOW FAR IT IS TILTED, IN DEGREES"
+        CASE "RADIUS": VSM_tip$ = "THE CORNERS' RADIUS, IN PIXELS"
+        CASE "ROUND": VSM_tip$ = "HOW ROUND ITS ENDS ARE, IN PERCENT"
+        CASE "SEGMENTS": VSM_tip$ = "HOW MANY PIECES IT IS CUT INTO"
+        CASE "SIDE": VSM_tip$ = "THE SIDE WITH SQUARE CORNERS"
+        CASE "BEVEL": VSM_tip$ = "HOW WIDE THE BEVEL IS, IN PIXELS"
+        CASE "BORDER": VSM_tip$ = "THE BORDER AROUND IT, IN PIXELS"
+        CASE "OUTSIDE": VSM_tip$ = "THE BORDER INSIDE THE BOX, OR AROUND IT"
+        CASE "STEM": VSM_tip$ = "HOW FAT THE STEM IS, IN PERCENT OF THE HEAD"
+        CASE "HEAD": VSM_tip$ = "HOW LONG THE HEAD IS, IN PERCENT OF THE ARROW"
+        CASE "FLARE": VSM_tip$ = "HOW WIDE THE HEAD IS, IN PERCENT"
+        CASE "THICK": VSM_tip$ = "HOW THICK THE ARROW IS, IN PIXELS"
+        CASE "DEPTH": VSM_tip$ = "HOW DEEP IT GOES BACK"
+        CASE "DICE": VSM_tip$ = "WHICH DIE"
+        CASE "SIZE": VSM_tip$ = "THE LETTERS' HEIGHT"
+    END SELECT
+END FUNCTION
+
+''
+' Object i's values for those rows.
+FUNCTION VSM_vals$ (i AS LONG)
+    DIM k AS INTEGER, s AS STRING, w AS STRING, v AS DOUBLE
+    IF i = 0 THEN EXIT FUNCTION
+    VSH_table VSH_kind$(i)
+    FOR k = 1 TO VSH_TN
+        v = VSH_get#(i, VSH_T(k).p): w = VSM_words$(VSH_T(k).nm)
+        IF VSH_T(k).nm = "DICE" THEN w = "D" + VEC_f$(v) ELSE IF LEN(w) THEN w = VEC_word$(w, CINT(v)) ELSE w = FSP_n$(v)
+        s = s + "N_" + VSH_T(k).nm + "=" + w + CHR$(10)
+    NEXT k
+    VSM_vals$ = s
+END FUNCTION
+
+''
+' What VSH_nums_put% takes for row nm's value v: " SLICES=4".
+FUNCTION VSM_nums$ (nm AS STRING, v AS STRING)
+    DIM w AS STRING
+    w = VSM_words$(nm)
+    IF nm = "DICE" THEN w = MID$(v, 2) ELSE IF LEN(w) THEN w = _TOSTR$(VEC_word_of%(w, v)) ELSE w = v
+    VSM_nums$ = " " + nm + "=" + w
+END FUNCTION
 
 ''
 ' What object i is called.

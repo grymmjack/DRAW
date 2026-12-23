@@ -21,6 +21,7 @@ SUB BATCH_parse_args ()
             CASE "--export-ansim": BATCH_EXPORT_ANSIM_PATH = BATCH_EXPORT_ANSIM_PATH + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
             CASE "--export-take" : BATCH_EXPORT_TAKE_PATH = BATCH_EXPORT_TAKE_PATH + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
             CASE "--cycle"       : BATCH_CYCLE_SPECS$      = BATCH_CYCLE_SPECS$ + _TRIM$(COMMAND$(i% + 1)) + CHR$(0)
+            CASE "--export-preset": BATCH_EXPORT_PRESET = BATCH_unquote$(COMMAND$(i% + 1))
             CASE "--export-set"  : QBGX_OPTS = QBGX_OPTS + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
             CASE "--tag"         : BATCH_TAG$              = BATCH_unquote$(COMMAND$(i% + 1))
             CASE "--export-recording": BATCH_EXPORT_REC_PATH = BATCH_EXPORT_REC_PATH + BATCH_unquote$(COMMAND$(i% + 1)) + CHR$(0)
@@ -99,7 +100,7 @@ END SUB
 ' the process exit code.
 '
 FUNCTION BATCH_run% ()
-    DIM specs AS STRING, p AS LONG, ok AS INTEGER, k AS INTEGER, lst AS STRING
+    DIM specs AS STRING, why AS STRING, p AS LONG, ok AS INTEGER, k AS INTEGER, lst AS STRING
     IF LEN(QBGX_OPEN_FAILED) THEN ' (a file that did not open - a BSAVE file, a .bas, a picture: not a blank picture out)
         BATCH_say FALSE, "open", QBGX_OPEN_FAILED
         BATCH_run% = 1
@@ -167,6 +168,9 @@ FUNCTION BATCH_run% ()
                     BATCH_say ok%, LEFT$(lst$, p& - 1), _IIF(ok%, ANSMX_INFO + ANIM_EXPORT_note$, CYCX_LAST_ERROR$)
                 ELSEIF k% = 3 THEN
                     ok% = BATCH_export_recording%(LEFT$(lst$, p& - 1))
+                ELSEIF k% = 1 _ANDALSO LEN(BATCH_EXPORT_PRESET) THEN
+                    why$ = EXPD_batch$(BATCH_EXPORT_PRESET, LEFT$(lst$, p& - 1)): ok% = (LEN(why$) = 0)
+                    BATCH_say ok%, LEFT$(lst$, p& - 1), _IIF(ok%, LCASE$(EXPD.said), why$)
                 ELSE
                     ok% = BATCH_export%(LEFT$(lst$, p& - 1), k% = 2)
                 END IF
@@ -324,6 +328,7 @@ END SUB
 
 SUB BATCH_say (ok AS INTEGER, path AS STRING, what AS STRING)
     DIM d AS LONG
+    IF BATCH_QUIET THEN BATCH_SAID = what$: EXIT SUB
     d& = _DEST
     CLI_begin
     IF ok% THEN
@@ -384,15 +389,19 @@ FUNCTION BATCH_export% (path AS STRING, anim AS INTEGER)
                 why$ = CYCX_LAST_ERROR$
             END IF
         CASE "gif"
-            IF anim% _ANDALSO ANIM_has_frames% THEN ' a sheet with frames: the animation (colour cycling runs along)
+            IF anim% _ANDALSO TTXL_is%(CURRENT_LAYER%) THEN ' (a teletext page flashes, several are a carousel)
+                IF TTXL_gif%(path$) THEN ANIM_EXPORT_INFO = VSV_INFO ELSE why$ = TTXL_ERR
+            ELSEIF anim% _ANDALSO ANIM_has_frames% THEN ' a sheet with frames: the animation (colour cycling runs along)
                 IF ANIM_GIF_export%(path$) = 0 THEN why$ = CYCX_LAST_ERROR$
             ELSEIF NOT GIF_export%(path$, anim%) THEN
                 why$ = CYCX_LAST_ERROR$
             END IF
-        CASE "ans", "asc", "bin", "xb", "xbin", "seq", "petmate", "txt", "nfo", "diz"
+        CASE "ans", "utf8ans", "asc", "bin", "xb", "xbin", "seq", "petmate", "txt", "nfo", "diz"
             ' text art: the document's TEXTMODE layer, as File > Save / EXPORT TEXTMODE write it
             tmSlot% = TM_save_slot%
-            IF tmSlot% = 0 THEN
+            IF TTXL_is%(CURRENT_LAYER%) _ANDALSO (ext$ = "bin" _ORELSE ext$ = "txt") THEN ' (a teletext page: its codes, an edit.tf link)
+                IF TTXL_export%(path$) THEN ANIM_EXPORT_INFO = VSV_INFO ELSE why$ = TTXL_ERR
+            ELSEIF tmSlot% = 0 THEN
                 why$ = "the document has no TEXTMODE layer"
             ELSEIF TM_export_slot%(tmSlot%, path$) = 0 THEN
                 why$ = "could not write the TEXTMODE layer"
@@ -423,6 +432,10 @@ FUNCTION BATCH_export% (path AS STRING, anim AS INTEGER)
             why$ = QBGX_ERR
         CASE "svg" ' the visible vector layers (TOOLS/VECTOR-SVG; --export-set DRAW=1 keeps DRAW's data)
             IF VSV_export%(path$) THEN ANIM_EXPORT_INFO = VSV_INFO ELSE why$ = VSV_ERR
+        CASE "six", "sixel", "sxl" ' (TOOLS/SIXEL; --export-set COLORS=16 DITHER=60 SCALE=2 TRANSPARENT=0 SOURCE=LAYER)
+            IF SXL_export%(path$) THEN ANIM_EXPORT_INFO = SXL_INFO ELSE why$ = SXL_ERR
+        CASE "tti", "t42" ' the visible teletext layers, a page each (TOOLS/TELETEXT-LAYER)
+            IF TTXL_export%(path$) THEN ANIM_EXPORT_INFO = VSV_INFO ELSE why$ = TTXL_ERR
         CASE "rip" ' RIPscrip 1.54 (TOOLS/VECTOR-RIP; --export-set FIT=0)
             IF VSV_rip%(path$) THEN ANIM_EXPORT_INFO = VSV_INFO ELSE why$ = VSV_ERR
         CASE "pdf", "eps" ' the document, its vector layers as shapes (TOOLS/VECTOR-PDF; --export-set VECTOR=1: only them)
@@ -430,8 +443,10 @@ FUNCTION BATCH_export% (path AS STRING, anim AS INTEGER)
         CASE "lbm", "iff", "ilbm", "bbm"
             ' PBM (chunky) for .bbm or a ".pbm.lbm" name; ILBM (planar) otherwise
             IF NOT LBM_export%(path$, ext$ = "bbm" _ORELSE LCASE$(RIGHT$(path$, 8)) = ".pbm.lbm") THEN why$ = CYCX_LAST_ERROR$
+        CASE "hgr", "dhgr", "lgr", "dlgr", "shr", "3200", "mac", "koa", "gg", "ocp", "ami", "art", "dd", "hbm", "spd", "spr", "asm", "prg", "d64", "dsk" ' (the machine formats: TOOLS/RETRO-FMT)
+            IF RFMT_export%(path$) THEN ANIM_EXPORT_INFO = RFMT_INFO ELSE why$ = RFMT_ERR
         CASE ELSE
-            BATCH_say FALSE, path$, "unsupported export type '." + ext$ + "'" + _IIF(anim%, " (--export-anim: .gif .apng .png .json .bas .sheet.bas)", " (--export: .draw .png .bas .gif .lbm .bbm .bsv .put .put.bas .pal .pal.bas .tile.bas .ui.bas .draw.bas .svg .pdf .eps .rip .apng .json .sheet.bas; a TEXTMODE layer: .ans .asc .bin .xb .seq .petmate .txt)")
+            BATCH_say FALSE, path$, "unsupported export type '." + ext$ + "'" + _IIF(anim%, " (--export-anim: .gif .apng .png .json .bas .sheet.bas)", " (--export: .draw .png .bas .gif .lbm .bbm .bsv .put .put.bas .pal .pal.bas .tile.bas .ui.bas .draw.bas .svg .pdf .eps .rip .six .tti .t42 .apng .json .sheet.bas; machines: .hgr .dhgr .lgr .dlgr .shr .3200 .mac .koa .gg .ocp .ami .art .dd .hbm .spd .spr .asm .prg .d64 .dsk; a TEXTMODE layer: .ans .utf8ans .asc .bin .xb .seq .petmate .txt)")
             BATCH_export% = FALSE
             EXIT FUNCTION
     END SELECT

@@ -99,7 +99,8 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Ctrl+Alt+Shift+S` | Flatten & Save — write the merged image back to the document's own file, in its own format, no `.draw` (asks for a name only when there is no image file to write) |
 | `Ctrl+Alt+S` | Export selection as cropped image (nothing selected: the marquee is picked, and the next selection made is exported; `Esc` cancels). On a TEXTMODE layer the selected cells - the block, also while typing, or the cells under the marquee - export as text art (`.ans` default) |
 | `Ctrl+Shift+Q` | QB64 Code Export — re-export to last project path (no dialog) |
-| `Ctrl+Shift+E` | Export Again — repeat the last File → Export As (same format + file, no dialog) |
+| `Alt+Shift+E` | EXPORT... — every format in one dialog, with a before / after preview (manual Ch. 27) |
+| `Ctrl+Shift+E` | Export Again — repeat the last export (same format, settings and file, no dialog) |
 | `Ctrl+Shift+P` | Capture Screen — grab the screen, pick a region, annotate it (also `DRAW --capture`) |
 | `Alt+1` … `Alt+9` | Open recent file #1–#9 |
 | `Alt+0` | Open recent file #10 |
@@ -132,7 +133,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 | `Enter` | OK — make the image (zoomed to fit) |
 | `Esc` / the title bar's close cross | Cancel |
 
-### EXPORT LAYERS dialog (File → Export Layers…)
+### EXPORT LAYERS dialog (File → EXPORT PART → Export Layers…)
 | Keys / mouse | Action |
 |------|--------|
 | Click a choice chip · a checkbox | Pick it · turn it on / off (greyed ones don't apply to the choices made: DRAW type, no sheet, no source) |
@@ -414,11 +415,46 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `Ctrl+PgUp` / `Ctrl+PgDn` · `Ctrl+Shift+]` / `Ctrl+Shift+[` | One up / down · to the front / back |
 | `Ctrl+Shift+D` · `Ctrl+Shift+C` / `Ctrl+Shift+V` | Duplicate · copy / paste style |
 
+### Text on a RIP layer (`T`)
+| Input | Action |
+|-------|--------|
+| `L-Click` · `R-Click` | Type here in the FG · the BG color |
+| `Enter` · `Esc` | Write it and go on below · write it, done |
+| `Arrows` · `Ctrl+Z` | Move it · drop it |
+
+### RIP Button and RIP Region (RIP workspace, or the Layer menu)
+| Input | Action |
+|-------|--------|
+| `L-Drag` | A button / a region that can be clicked, as the RIP panel is set |
+| `L-Click` one | Take its text and what it sends into the panel |
+
+### 3D layers (while one is the current layer)
+| Input | Action |
+|-------|--------|
+| `L-Click` · `L-Drag` a thing | Select (nothing: the camera) · move it over the ground |
+| `L-Drag` a handle | Along X, Y or Z only |
+| `G` / `R` / `S` | Move / turn / scale with the pointer |
+| … then `X` `Y` `Z` · `Shift+X` … · digits · `Enter`, `L-Click` · `Esc`, `R-Click` | That axis · the other two · an exact number · keep · put back |
+| … `Hold Shift` · `Hold Ctrl` | Turn in steps of 15° · snap on / off |
+| `M-Drag` · `Shift+M-Drag` · `Wheel` | Turn · shift the camera · nearer / further |
+| `Del` | Delete the selected thing |
+
+### Teletext layers (TELETEXT workspace, or the command palette)
+
+| Input | Action |
+| ----- | ------ |
+| `L-Click` / `L-Drag` | Sixel Pencil: sixels in the FG color |
+| `R-Click` / `R-Drag` | Sixel Pencil: sixels in the BG color |
+| `L-Click` | Place Code: the panel's code into the cell; again takes it out |
+| `R-Click` | Place Code: take up the code that is there |
+| `T`, click, type | Text on the character grid; Enter = next line, Esc = done |
+
 ### Direct Select (`A`, the white arrow)
 | Input | Action |
 |-------|--------|
 | `L-Drag` a node, handle or curve | Move it / bend the curve |
 | `Alt+L-Click` / `Alt+L-Drag` a node | Make it a corner / pull its handles out |
+| `Alt+L-Click` · `Alt+Shift+L-Click` a piece of a smart shape (pill segment, pie slice, bevel) | Pick that piece · one more, or one less |
 | `Ins` / `Del`, `Backspace` | Insert / delete a node (the curve is refitted) |
 | `Shift+C` / `Shift+S` / `Shift+Y` / `Shift+A` | Node type: cusp / smooth / symmetric / auto |
 | `Shift+L` / `Shift+U` | Segment to line / curve |
@@ -470,7 +506,18 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `L-Click` · `Shift+L-Click` · `Ctrl+A` | Pick · add · all |
 | `L-Drag` a slice / handle · `Arrows` · `Shift+Arrows` | Move / resize · nudge · nudge further |
 | `Dbl-Click` · `R-Click` · `Del` | Rename · menu · delete |
-| SLICES panel | Select in the list; name, X, Y, W, H, format, scale |
+| `R-Click` a slice | Its menu: rename, divide into columns / rows / a grid, a folder for each group, export |
+| SLICES panel | Select in the list; name, X, Y, W, H, format, scale, folder, export folder |
+
+### Guides + rulers (View → Guides + Rulers)
+
+| Input | Action |
+|---|---|
+| `L-Drag` from a ruler | New guide |
+| `L-Drag` a guide (Move, Direct Select; `Ctrl` with the Slice tool) | Move it; onto a ruler or off the canvas: delete it |
+| `Alt` · `Esc` in the drag | No snapping · take it back |
+| `R-Click` a ruler | The guides menu |
+| `Ctrl+Shift` while drawing | Past the guides (and the grid) |
 
 ### Animation
 With the Move tool, `L-Drag` a keyed object on any frame sets a position key there (VECT → ANIMATE).
@@ -489,7 +536,7 @@ With the Move tool, `L-Drag` a keyed object on any frame sets a position key the
 | `Shift+Tab` | Color cycling on/off (Palette → Cycle Colors; `[CYC]` in the status bar) |
 
 ### Palette strip mouse
-`L-Click swatch` set FG · `R-Click swatch` set BG (the FG/BG frames only mark a swatch that *is* the current color) · `R-Click blank strip area` (no color: the empty chip places, the gap left of the chips) → size menu: Max Rows (1–8) / Max Columns (16–256) / Chip Height / Chip Width (4–32) / Edge (Bottom / Top / Left / Right: where the strip docks; on a side it is a column, its rows turned into columns, the dropdown above the chips), each a submenu - hover a row, click a value; applies at once, kept per workspace (`Esc` / a click elsewhere closes) · `Wheel` scroll · `Shift+Wheel` fast scroll (32) · `Click ◄/►` (a side strip: ▲/▼) scroll · `Click palette name` switch-palette dropdown · letter keys (in picker) jump to palette · `L-Drag swatch` onto the apron (around the canvas) → the apron color (saved in the config); on a picture with a system (the menu bar's `[SYSTEM]` chip) → its border color.
+`L-Click swatch` set FG · `R-Click swatch` set BG (the FG/BG frames only mark a swatch that *is* the current color) · `R-Click blank strip area` (no color: the empty chip places, the gap left of the chips) → size menu: Max Rows (1–8) / Max Columns (16–256) / Chip Height / Chip Width (4–32) / Edge (Bottom / Top / Left / Right: where the strip docks; on a side it is a column, its rows turned into columns, the dropdown above the chips), each a submenu - hover a row, click a value; applies at once, kept per workspace (`Esc` / a click elsewhere closes) · `Wheel` scroll · `Shift+Wheel` fast scroll (32) · `Click ◄/►` (a side strip: ▲/▼) scroll · `Click palette name` switch-palette dropdown · letter keys (in picker) jump to palette · `L-Drag swatch` onto the apron (around the canvas) → the apron color (saved in the config); on a picture with a system (the menu bar's `[SYSTEM]` chip) → its border color. Onto a see-through part of the canvas → the transparency grid's squares it lands on (light or dark); with the grid off → the one color see-through parts show.
 
 ### Status-bar swatches
 `Click FG swatch` / `Click BG swatch` → open color picker.
@@ -934,7 +981,7 @@ for its column ends in `~`; hover it for the whole name.
 | Click a frame number or a hold | That frame (`Ctrl` / `Shift` as in the strip) |
 | Click a layer name | That layer |
 | `Ctrl` / `Shift` + click a layer name | Add it to / take it out of the layer selection - the Layers panel's own (shaded on both); `Ctrl` on a group adds it and every layer in it. `Ctrl+Shift+G` groups the selection, `Ctrl+Shift+U` ungroups the current group |
-| Drag a layer name up / down | Its place in the stack, as in the Layers panel: a bar marks the gap; above a group's header or one of its layers = into that group, outside it = out. One undo step |
+| Drag a layer name up / down | Its place in the stack, as in the Layers panel: a bar marks the gap, a frame round a group's row = into it. The row's top edge = above the group; beside one of its layers = in the group there. One undo step |
 | Wheel | Scroll the frames; `Shift+Wheel` (or the wheel over the names) scrolls the layers when they don't all fit |
 | Drag along the hold row | Change that frame's hold, one tick per column dragged (at least 1) |
 | Drag a cell | Move its drawing to the cell you drop it on - another frame, another layer, or both; the drawing there is replaced. Hold `Ctrl` as you let go to copy it instead |
@@ -1492,6 +1539,7 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `Ctrl+Alt+S` | Export Selection | central |
 | `Ctrl+Alt+Shift+S` | Flatten & Save | central |
 | `Ctrl+Shift+Q` | Export QB64 Project | central |
+| `Alt+Shift+E` | Export... | central |
 | `Ctrl+Shift+E` | Export Again | central |
 | `Alt+O` | Open Project | legacy |
 | `Alt+X` | Exit | legacy |

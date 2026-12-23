@@ -283,8 +283,9 @@ inline void fill(const Path &p, bool evenodd) {
     std::vector<Edge> ed;
     for (size_t i = 0; i < p.size(); i++) {
         const std::vector<Pt> &q = p[i].p;
+        if (q.size() < 3) continue; // a line (a pie's spoke, a pill's divider) has no inside; one edge of it alone would switch the fill
         for (size_t k = 0; k + 1 < q.size(); k++) edge(ed, q[k], q[k + 1]);
-        if (q.size() > 2) edge(ed, q.back(), q[0]);
+        edge(ed, q.back(), q[0]);
     }
     scan(ed, evenodd, true);
 }

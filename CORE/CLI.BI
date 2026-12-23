@@ -33,4 +33,5 @@ DECLARE LIBRARY "../native/display_probe"
     FUNCTION gj_x11_xft_dpi# () ' [Linux] the Xft.dpi X resource, 0 = none (SCREEN_xwayland_scale!)
 END DECLARE
 
+DIM SHARED CLI_HAS_DOC AS INTEGER ' this command line named or made the document: --rip / --teletext keep its size
 DIM SHARED CLI_COLOR_STATE AS INTEGER ' 0 = not decided yet, 1 = on, -1 = off

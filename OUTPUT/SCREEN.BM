@@ -1383,6 +1383,7 @@ SUB RENDER_layers (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
                             DIM grpOpacity     AS INTEGER
                             DIM grpBlend       AS INTEGER
                             grpFlushBuf& = GROUP_COMP_STACK(GROUP_COMP_STACK_TOP%)
+                            LFX_on_group layerFound%, grpFlushBuf& ' (its live effects: TOOLS/LAYER-FX)
                             grpOpacity%  = LAYERS(layerFound%).opacity%
                             grpBlend%    = LAYERS(layerFound%).blendMode%
 
@@ -1552,6 +1553,7 @@ SUB RENDER_layers (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
                     IF layerRenderSource& = 0 THEN
                         layerRenderSource& = LAYERS(layerFound%).imgHandle&
                     ELSE
+                        IF LFX_N THEN layerRenderSource& = LFX_now&(layerFound%, layerRenderSource&) ' (its effects while it moves)
                         useMoveBuf% = TRUE
                     END IF
                 ELSEIF CURRENT_TOOL% = TOOL_MOVE AND MOVE.ACTIVE THEN
@@ -1559,7 +1561,7 @@ SUB RENDER_layers (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
                     DIM mlPreview AS LONG
                     mlPreview& = MOVE_get_multi_layer_preview&(layerFound%)
                     IF mlPreview& <> 0 THEN
-                        layerRenderSource& = mlPreview&
+                        layerRenderSource& = LFX_now&(layerFound%, mlPreview&)
                         useMoveBuf%        = TRUE
                     ELSE
                         layerRenderSource& = LL_src&(layerFound%) ' (its keyframe lanes applied: TOOLS/LAYER-LANES)
@@ -2273,123 +2275,33 @@ SUB RENDER_tool_previews (dx AS LONG, dy AS LONG, zw AS LONG, zh AS LONG)
 
             GRAD_CTX_clear
 
-            ' --- BEZIER preview at canvas resolution ---
-            IF CURRENT_TOOL% = TOOL_BEZIER AND BEZIER.STATE <> BEZIER_STATE_IDLE THEN
-                DIM bezPrevX AS INTEGER, bezPrevY AS INTEGER
-                bezPrevX% = MOUSE.X%
-                bezPrevY% = MOUSE.Y%
-
-                ' PLACED / DRAG: ghost line to mouse + handles for all points (enables drag targeting)
-                IF (BEZIER.STATE = BEZIER_STATE_PLACED OR BEZIER.STATE = BEZIER_STATE_PENDING_DRAG OR BEZIER.STATE = BEZIER_STATE_DRAG_ANCHOR OR BEZIER.STATE = BEZIER_STATE_DRAG_HANDLE) AND BEZIER.POINT_COUNT >= 1 THEN
-                    ' Ghost line from last anchor to mouse — only during PLACED (during drag the canvas is redrawn live)
-                    IF BEZIER.STATE = BEZIER_STATE_PLACED THEN
-                        DIM bLastIdx AS INTEGER
-                        bLastIdx% = BEZIER.POINT_COUNT - 1
+            ' --- BEZIER preview at canvas resolution: the segment being pulled, in real pixels (its nodes
+            ' and handles: BEZIER_overlay, at screen size) ---
+            IF CURRENT_TOOL% = TOOL_BEZIER AND BEZIER.STATE = BEZIER_STATE_ANCHORING THEN
+                DIM bpIdx AS INTEGER
+                bpIdx% = BEZIER.POINT_COUNT
+                IF bpIdx% >= 1 THEN
+                    DIM bFromIdx AS INTEGER
+                    bFromIdx% = bpIdx% - 1
+                    DIM bSteps   AS INTEGER : bSteps% = 20
+                    DIM bPrevPX  AS INTEGER, bPrevPY AS INTEGER
+                    bPrevPX% = BEZIER_PTS(bFromIdx%).AX
+                    bPrevPY% = BEZIER_PTS(bFromIdx%).AY
+                    DIM bezi     AS INTEGER, bezt AS SINGLE, bezmt AS SINGLE
+                    DIM bezpx    AS INTEGER, bezpy AS INTEGER
+                    FOR bezi% = 1 TO bSteps%
+                        bezt!  = bezi% / bSteps%
+                        bezmt! = 1! - bezt!
+                        bezpx% = INT(bezmt! ^ 3 * BEZIER_PTS(bFromIdx%).AX + 3 * bezmt! ^ 2 * bezt! * BEZIER_PTS(bFromIdx%).C2X + 3 * bezmt! * bezt! ^ 2 * BEZIER_PTS(bpIdx%).C1X + bezt! ^ 3 * BEZIER_PTS(bpIdx%).AX)
+                        bezpy% = INT(bezmt! ^ 3 * BEZIER_PTS(bFromIdx%).AY + 3 * bezmt! ^ 2 * bezt! * BEZIER_PTS(bFromIdx%).C2Y + 3 * bezmt! * bezt! ^ 2 * BEZIER_PTS(bpIdx%).C1Y + bezt! ^ 3 * BEZIER_PTS(bpIdx%).AY)
                         IF _ALPHA32(PAINT_COLOR~&) = 0 _ANDALSO NOT eraseView% THEN
-                            LINE (BEZIER_PTS(bLastIdx%).AX, BEZIER_PTS(bLastIdx%).AY)-(bezPrevX%, bezPrevY%), THEME.TOOL_PREVIEW_transparent_outline~&
+                            LINE (bPrevPX%, bPrevPY%)-(bezpx%, bezpy%), THEME.TOOL_PREVIEW_transparent_outline~&
                         END IF
-                        LINE (BEZIER_PTS(bLastIdx%).AX, BEZIER_PTS(bLastIdx%).AY)-(bezPrevX%, bezPrevY%), preview_color~&
-                        IF BEZIER.POINT_COUNT >= 2 THEN
-                            IF NOT eraseView% THEN CIRCLE (BEZIER_PTS(0).AX, BEZIER_PTS(0).AY), 4, THEME.TOOL_PREVIEW_transparent_outline~&
-                            CIRCLE (BEZIER_PTS(0).AX, BEZIER_PTS(0).AY), 3, preview_color~&
-                        END IF
-                    END IF
-                    ' Handle arms for all placed points — shows drag targets for editing.
-                    ' Skipped when BEZIER.SHOW_HANDLES is FALSE (` toggle) so the user can
-                    ' click anywhere without grabbing a hidden handle. Anchor dots still draw.
-                    DIM bha     AS INTEGER
-                    DIM bezHax1 AS INTEGER, bezHay1 AS INTEGER, bezHax2 AS INTEGER, bezHay2 AS INTEGER
-                    DIM bezEpAx AS INTEGER, bezEpAy AS INTEGER
-                    IF BEZIER.SHOW_HANDLES% THEN
-                    FOR bha% = 0 TO BEZIER.POINT_COUNT - 1
-                        bezHax1% = BEZIER_PTS(bha%).AX : bezHay1% = BEZIER_PTS(bha%).AY
-                        ' C2 out-handle (only when it differs from anchor)
-                        IF BEZIER_PTS(bha%).C2X <> BEZIER_PTS(bha%).AX OR BEZIER_PTS(bha%).C2Y <> BEZIER_PTS(bha%).AY THEN
-                            bezHax2% = BEZIER_PTS(bha%).C2X : bezHay2% = BEZIER_PTS(bha%).C2Y
-                            LINE (bezHax1%-1, bezHay1%)-(bezHax2%-1, bezHay2%), THEME.TOOL_PREVIEW_transparent_outline~&
-                            LINE (bezHax1%+1, bezHay1%)-(bezHax2%+1, bezHay2%), THEME.TOOL_PREVIEW_transparent_outline~&
-                            LINE (bezHax1%, bezHay1%-1)-(bezHax2%, bezHay2%-1), THEME.TOOL_PREVIEW_transparent_outline~&
-                            LINE (bezHax1%, bezHay1%+1)-(bezHax2%, bezHay2%+1), THEME.TOOL_PREVIEW_transparent_outline~&
-                            LINE (bezHax1%, bezHay1%)-(bezHax2%, bezHay2%), THEME.BEZIER_handle_color~&
-                            bezEpAx% = BEZIER_PTS(bha%).C2X : bezEpAy% = BEZIER_PTS(bha%).C2Y
-                            LINE (bezEpAx%-2, bezEpAy%-2)-(bezEpAx%+2, bezEpAy%+2), THEME.TOOL_PREVIEW_transparent_outline~&, B
-                            LINE (bezEpAx%-1, bezEpAy%-1)-(bezEpAx%+1, bezEpAy%+1), THEME.BEZIER_handle_color~&, BF
-                        END IF
-                        ' C1 in-handle (only when it differs from anchor)
-                        IF BEZIER_PTS(bha%).C1X <> BEZIER_PTS(bha%).AX OR BEZIER_PTS(bha%).C1Y <> BEZIER_PTS(bha%).AY THEN
-                            bezHax2% = BEZIER_PTS(bha%).C1X : bezHay2% = BEZIER_PTS(bha%).C1Y
-                            LINE (bezHax1%-1, bezHay1%)-(bezHax2%-1, bezHay2%), THEME.TOOL_PREVIEW_transparent_outline~&
-                            LINE (bezHax1%+1, bezHay1%)-(bezHax2%+1, bezHay2%), THEME.TOOL_PREVIEW_transparent_outline~&
-                            LINE (bezHax1%, bezHay1%-1)-(bezHax2%, bezHay2%-1), THEME.TOOL_PREVIEW_transparent_outline~&
-                            LINE (bezHax1%, bezHay1%+1)-(bezHax2%, bezHay2%+1), THEME.TOOL_PREVIEW_transparent_outline~&
-                            LINE (bezHax1%, bezHay1%)-(bezHax2%, bezHay2%), THEME.BEZIER_handle_color~&
-                            bezEpAx% = BEZIER_PTS(bha%).C1X : bezEpAy% = BEZIER_PTS(bha%).C1Y
-                            LINE (bezEpAx%-2, bezEpAy%-2)-(bezEpAx%+2, bezEpAy%+2), THEME.TOOL_PREVIEW_transparent_outline~&, B
-                            LINE (bezEpAx%-1, bezEpAy%-1)-(bezEpAx%+1, bezEpAy%+1), THEME.BEZIER_handle_color~&, BF
-                        END IF
-                    NEXT bha%
-                    END IF
+                        LINE (bPrevPX%, bPrevPY%)-(bezpx%, bezpy%), preview_color~&
+                        bPrevPX% = bezpx%
+                        bPrevPY% = bezpy%
+                    NEXT bezi%
                 END IF
-
-                ' ANCHORING: live cubic preview + handle arms
-                IF BEZIER.STATE = BEZIER_STATE_ANCHORING THEN
-                    DIM bpIdx AS INTEGER
-                    bpIdx% = BEZIER.POINT_COUNT
-                    IF bpIdx% >= 1 THEN
-                        DIM bFromIdx AS INTEGER
-                        bFromIdx% = bpIdx% - 1
-                        DIM bSteps   AS INTEGER : bSteps% = 20
-                        DIM bPrevPX  AS INTEGER, bPrevPY AS INTEGER
-                        bPrevPX% = BEZIER_PTS(bFromIdx%).AX
-                        bPrevPY% = BEZIER_PTS(bFromIdx%).AY
-                        DIM bezi     AS INTEGER, bezt AS SINGLE, bezmt AS SINGLE
-                        DIM bezpx    AS INTEGER, bezpy AS INTEGER
-                        FOR bezi% = 1 TO bSteps%
-                            bezt!  = bezi% / bSteps%
-                            bezmt! = 1! - bezt!
-                            bezpx% = INT(bezmt! ^ 3 * BEZIER_PTS(bFromIdx%).AX + 3 * bezmt! ^ 2 * bezt! * BEZIER_PTS(bFromIdx%).C2X + 3 * bezmt! * bezt! ^ 2 * BEZIER_PTS(bpIdx%).C1X + bezt! ^ 3 * BEZIER_PTS(bpIdx%).AX)
-                            bezpy% = INT(bezmt! ^ 3 * BEZIER_PTS(bFromIdx%).AY + 3 * bezmt! ^ 2 * bezt! * BEZIER_PTS(bFromIdx%).C2Y + 3 * bezmt! * bezt! ^ 2 * BEZIER_PTS(bpIdx%).C1Y + bezt! ^ 3 * BEZIER_PTS(bpIdx%).AY)
-                            IF _ALPHA32(PAINT_COLOR~&) = 0 _ANDALSO NOT eraseView% THEN
-                                LINE (bPrevPX%, bPrevPY%)-(bezpx%, bezpy%), THEME.TOOL_PREVIEW_transparent_outline~&
-                            END IF
-                            LINE (bPrevPX%, bPrevPY%)-(bezpx%, bezpy%), preview_color~&
-                            bPrevPX% = bezpx%
-                            bPrevPY% = bezpy%
-                        NEXT bezi%
-                    END IF
-                    ' Handle arms — 3 parallel lines for prominence
-                    DIM bezHx1 AS INTEGER, bezHy1 AS INTEGER, bezHx2 AS INTEGER, bezHy2 AS INTEGER
-                    ' Out-handle arm (C2)
-                    bezHx1% = BEZIER_PTS(bpIdx%).AX  : bezHy1% = BEZIER_PTS(bpIdx%).AY
-                    bezHx2% = BEZIER_PTS(bpIdx%).C2X : bezHy2% = BEZIER_PTS(bpIdx%).C2Y
-                    LINE (bezHx1%-1, bezHy1%)-(bezHx2%-1, bezHy2%), THEME.TOOL_PREVIEW_transparent_outline~&
-                    LINE (bezHx1%+1, bezHy1%)-(bezHx2%+1, bezHy2%), THEME.TOOL_PREVIEW_transparent_outline~&
-                    LINE (bezHx1%, bezHy1%-1)-(bezHx2%, bezHy2%-1), THEME.TOOL_PREVIEW_transparent_outline~&
-                    LINE (bezHx1%, bezHy1%+1)-(bezHx2%, bezHy2%+1), THEME.TOOL_PREVIEW_transparent_outline~&
-                    LINE (bezHx1%, bezHy1%)-(bezHx2%, bezHy2%), THEME.BEZIER_handle_color~&
-                    ' In-handle arm (C1)
-                    bezHx2% = BEZIER_PTS(bpIdx%).C1X : bezHy2% = BEZIER_PTS(bpIdx%).C1Y
-                    LINE (bezHx1%-1, bezHy1%)-(bezHx2%-1, bezHy2%), THEME.TOOL_PREVIEW_transparent_outline~&
-                    LINE (bezHx1%+1, bezHy1%)-(bezHx2%+1, bezHy2%), THEME.TOOL_PREVIEW_transparent_outline~&
-                    LINE (bezHx1%, bezHy1%-1)-(bezHx2%, bezHy2%-1), THEME.TOOL_PREVIEW_transparent_outline~&
-                    LINE (bezHx1%, bezHy1%+1)-(bezHx2%, bezHy2%+1), THEME.TOOL_PREVIEW_transparent_outline~&
-                    LINE (bezHx1%, bezHy1%)-(bezHx2%, bezHy2%), THEME.BEZIER_handle_color~&
-                    ' Handle endpoint squares (5x5 outline + 3x3 fill)
-                    DIM bezEpX AS INTEGER, bezEpY AS INTEGER
-                    bezEpX% = BEZIER_PTS(bpIdx%).C2X : bezEpY% = BEZIER_PTS(bpIdx%).C2Y
-                    LINE (bezEpX%-2, bezEpY%-2)-(bezEpX%+2, bezEpY%+2), THEME.TOOL_PREVIEW_transparent_outline~&, B
-                    LINE (bezEpX%-1, bezEpY%-1)-(bezEpX%+1, bezEpY%+1), THEME.BEZIER_handle_color~&, BF
-                    bezEpX% = BEZIER_PTS(bpIdx%).C1X : bezEpY% = BEZIER_PTS(bpIdx%).C1Y
-                    LINE (bezEpX%-2, bezEpY%-2)-(bezEpX%+2, bezEpY%+2), THEME.TOOL_PREVIEW_transparent_outline~&, B
-                    LINE (bezEpX%-1, bezEpY%-1)-(bezEpX%+1, bezEpY%+1), THEME.BEZIER_handle_color~&, BF
-                END IF
-
-                ' Anchor dots — small circles at all placed points
-                DIM bai AS INTEGER
-                FOR bai% = 0 TO BEZIER.POINT_COUNT - 1
-                    CIRCLE (BEZIER_PTS(bai%).AX, BEZIER_PTS(bai%).AY), 2, THEME.TOOL_PREVIEW_transparent_outline~&
-                    CIRCLE (BEZIER_PTS(bai%).AX, BEZIER_PTS(bai%).AY), 1, THEME.BEZIER_anchor_color~&
-                NEXT bai%
             END IF
 
             GRAD_CTX_clear
@@ -2786,11 +2698,7 @@ SUB SCREEN_compute_layout_now ()
     DOCK_clear_edges
 
     ' Predict text bar visibility for top chrome geometry.
-    IF SCRN.textBarHiddenByToggleAll% THEN
-        textBarWillShow% = FALSE
-    ELSE
-        textBarWillShow% = (CURRENT_TOOL% = TOOL_TEXT) OR (TEXT_BAR.editingLayerIdx% > 0)
-    END IF
+    textBarWillShow% = TEXT_BAR_wanted%
     charMapTopY% = 0
     IF SCRN.showMenubar% THEN charMapTopY% = charMapTopY% + MENU_BAR_HEIGHT
     ' Note: charmap column is carved from rightX independently of the text bar,
@@ -3950,6 +3858,12 @@ SUB SCREEN_render ()
     IF CODEV.visible _ANDALSO CODEV.olRec > 0 THEN _DEST SCRN.CANVAS&: CODEV_outline_render dx&, dy& ' (a hovered row's step, GUI/CODE-VIEW)
     IF VECX_is%(CURRENT_LAYER%) THEN _DEST SCRN.CANVAS&: VECA_render dx&, dy& ' (a vector layer: the selected objects - TOOLS/VECTOR-ARROW)
     IF WRP_wants% THEN _DEST SCRN.CANVAS&: WRP_render dx&, dy& ' (the Warp tool's circle / mesh - TOOLS/WARP)
+    IF CURRENT_TOOL% = TOOL_BEZIER _ANDALSO BEZIER.STATE <> BEZIER_STATE_IDLE THEN _DEST SCRN.CANVAS&: BEZIER_overlay dx&, dy& ' (its nodes and handles - TOOLS/BEZIER)
+    IF GDL_N > 0 _ORELSE CFG.RULERS% THEN _DEST SCRN.CANVAS&: GDL_render dx&, dy& ' (guides, rulers - TOOLS/GUIDES)
+    IF SHD_is%(CURRENT_LAYER%) THEN _DEST SCRN.CANVAS&: SHD_overlay dx&, dy& ' (a shader layer's points - TOOLS/SHADER)
+    IF L3D_wants% THEN _DEST SCRN.CANVAS&: L3D_overlay dx&, dy& ' (a 3D layer's ground, handles, lights - TOOLS/LAYER-3D)
+    IF TTXL_overlay_on% THEN _DEST SCRN.CANVAS&: TTXL_overlay dx&, dy& ' (a teletext layer's clashes, codes, flashing - TOOLS/TELETEXT-LAYER)
+    IF RIPL_overlay_on% THEN _DEST SCRN.CANVAS&: RIPL_overlay dx&, dy& ' (a RIP layer's buttons and regions - TOOLS/RIP-LAYER)
     IF SLC_wants% THEN _DEST SCRN.CANVAS&: SLC_render dx&, dy& ' (the Slice tool's boxes - TOOLS/SLICE)
     IF VFL_wants% THEN _DEST SCRN.CANVAS&: VFL_render dx&, dy& ' (a pattern's handles - TOOLS/VECTOR-FILL)
     IF VGR_wants% THEN _DEST SCRN.CANVAS&: VGR_render dx&, dy& ' (the Gradient tool's handles - TOOLS/VECTOR-GRAD)
@@ -4077,7 +3991,7 @@ SUB SCREEN_render ()
     END IF
 
     ' ==== TEXT LAYER HOVER OUTLINE (after scene cache, moves with mouse) ====
-    IF CURRENT_TOOL% = TOOL_TEXT _ANDALSO TEXT.ACTIVE = 0 _ANDALSO ANIM_LB_showing% = 0 THEN
+    IF CURRENT_TOOL% = TOOL_TEXT _ANDALSO TEXT.ACTIVE = 0 _ANDALSO ANIM_LB_showing% = 0 _ANDALSO RIPL_is%(CURRENT_LAYER%) = 0 _ANDALSO TTXL_is%(CURRENT_LAYER%) = 0 THEN
         ' Compute canvas-to-screen offset locally (dx%/dy% from the main
         ' render path are not set when we arrive via GOTO SkipToPointer).
         DIM hovZW AS LONG, hovZH AS LONG

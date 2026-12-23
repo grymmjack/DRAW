@@ -1,0 +1,182 @@
+''
+' DRAW - GUI/LAYER-FX-PANEL.BM
+' =============================================================================
+' The live effects panel. See LAYER-FX-PANEL.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+FUNCTION LFXP_on%
+    DIM id AS LONG
+    IF CURRENT_LAYER% < 1 _ORELSE CURRENT_LAYER% > MAX_LAYERS THEN EXIT FUNCTION
+    id = LAYERS(CURRENT_LAYER%).historyId&: IF LAYERS(CURRENT_LAYER%).imgHandle& = 0 THEN EXIT FUNCTION
+    IF LFXP_OPEN = id THEN LFXP_on% = -1: EXIT FUNCTION
+    IF LFX_any%(CURRENT_LAYER%) _ANDALSO LFXP_SHUT <> id _ANDALSO CLAY_is_code%(CURRENT_LAYER%) = 0 THEN LFXP_on% = -1
+END FUNCTION
+
+SUB LFXP_show (slot AS INTEGER)
+    LFXP_OPEN = LAYERS(slot).historyId&: LFXP_SHUT = 0
+    IF LFX_SEL < 1 _ORELSE LFX_SEL > LFX_count%(LFXP_OPEN) THEN LFX_SEL = LFX_count%(LFXP_OPEN)
+    IF CFG.LAYER_PROPS_PANEL% = 0 THEN CMD_execute_action LPP_ACT_PANEL
+    LPP_redraw
+END SUB
+
+SUB LFXP_hide
+    LFXP_SHUT = LAYERS(CURRENT_LAYER%).historyId&: LFXP_OPEN = 0: LPP_redraw
+END SUB
+
+FUNCTION LFXP_entry% ' the selected entry. 0: none
+    DIM id AS LONG, n AS INTEGER
+    id = LAYERS(CURRENT_LAYER%).historyId&: n = LFX_count%(id)
+    IF LFX_SEL < 1 _ORELSE LFX_SEL > n THEN LFX_SEL = n
+    IF n THEN LFXP_entry% = LFX_at%(id, LFX_SEL)
+END FUNCTION
+
+FUNCTION LFXP_key$ ' the form is made again when this changes
+    DIM i AS INTEGER, s AS STRING, id AS LONG, e AS INTEGER
+    id = LAYERS(CURRENT_LAYER%).historyId&: e = LFXP_entry%
+    s = "LFXP" + STR$(id) + STR$(LFX_SEL) + STR$(LFX_STALE(CURRENT_LAYER%)) + STR$(LEN(LFX_COPIED) > 0)
+    FOR i = 1 TO LFX_N: IF LFX_ID(i) = id THEN s = s + "|" + LFX_name$(i) + STR$(LFX_ON(i)) + LFX_ERR(i)
+    NEXT i
+    IF e THEN s = s + CODEL_hash$(LFX_SRC(e)): IF INSTR(LFX_SRC(e), "sampler2D") THEN s = s + SHD_layer_options$(0)
+    LFXP_key$ = s
+END FUNCTION
+
+FUNCTION LFXP_form$
+    DIM h AS STRING, i AS INTEGER, id AS LONG, e AS INTEGER, n AS INTEGER, q AS STRING, s AS STRING, l AS STRING
+    q = CHR$(34): l = CHR$(10): id = LAYERS(CURRENT_LAYER%).historyId&: e = LFXP_entry%: n = LFX_count%(id)
+    h = "<!DOCTYPE html><html><head><meta charset='utf-8'><title>EFFECTS</title><style>" + SHD_css$ + " .list select { display: block; width: 100%; box-sizing: border-box; } .ux-row > button { margin-right: 3px; padding: 2px 4px; white-space: nowrap; flex: 0 0 auto; }" _
+        + " .head { margin: 5px 0 2px 0; border-top: 1px solid #808080; padding-top: 3px; } .bad { margin: 2px 0; color: #FF6040; }</style></head><body><form id='LAYERFX'>" + l
+    IF n THEN
+        FOR i = n TO 1 STEP -1
+            s = s + "<option value='" + _TOSTR$(i) + "'" + _IIF(i = LFX_SEL, " selected", "") + ">" + _IIF(LFX_ON(LFX_at%(id, i)), "", "(OFF) ") + SLP_esc$(LFX_name$(LFX_at%(id, i))) + _IIF(LEN(LFX_ERR(LFX_at%(id, i))), " !", "") + "</option>"
+        NEXT i
+        h = h + "<div class='list' title='THE EFFECTS ON THIS LAYER: THE TOP ONE COMES LAST. ITS OWN PIXELS STAY AS THEY ARE'><select name='ENTRIES' size='4' random='off'>" + s + "</select></div>" + l
+    END IF
+    h = h + "<div class='ux-row' title='PUT ANOTHER EFFECT ON TOP'><label>ADD</label><select name='ADD' random='off'><option value='' selected>PICK...</option>" + SHD_options$("STYLE FILTER MINE", "") + LFXP_more$ + "</select></div>" + l
+    IF LFX_STALE(CURRENT_LAYER%) THEN h = h + "<p class='bad'>SHOWN AS SAVED</p>" + l
+    IF e THEN
+        h = h + "<div class='ux-row'><button name='UP' title='LATER: OVER THE ONE ABOVE IT'>UP</button><button name='DOWN' title='EARLIER'>DOWN</button></div><div class='ux-row'><button name='COPY' title='THE SAME ONE AGAIN'>COPY</button><button name='DELETE' title='TAKE IT OFF THE LAYER'>DELETE</button></div>" + l
+        IF LEN(LFX_ERR(e)) THEN h = h + "<p class='bad'>" + SLP_esc$(LEFT$(LFX_ERR(e), 90)) + "</p>" + l
+        h = h + "<div class='ux-row' title='IT SHOWS'><label>ON</label><input type='checkbox' name='ON' value='1' checked random='off'></div>" + l
+        h = h + "<div class='ux-row' title='HOW MUCH OF IT, IN PERCENT'><label>MIX</label><input type='range' name='MIX' min='0' max='100' value='100' random='off'><output>{MIX}</output></div>" + l
+        s = "": FOR i = 0 TO BLEND_MODE_COUNT - 1: s = s + "<option value='" + _TOSTR$(i) + "'>" + BLEND_mode_name$(i) + "</option>": NEXT i
+        h = h + "<div class='ux-row' title='HOW IT GOES OVER WHAT IT WAS MADE FROM'><label>BLEND</label><select name='BLEND' random='off'>" + s + "</select></div>" + l
+        IF LFX_KIND(e) = LFX_CODE THEN
+            h = h + "<div class='ux-row'><button name='SETTINGS' title='ITS OWN SETTINGS, WITH A PREVIEW'>SETTINGS...</button></div>" + l
+        ELSE
+            h = h + SHD_rows$(LFX_SRC(e), "I_")
+            IF SHD_uses_time%(LFX_SRC(e)) THEN
+                h = h + "<div class='ux-row' title='SECONDS. FRAMES ADD THEIR OWN'><label>TIME</label><input type='number' name='I_TIME' min='-9999' max='9999' step='0.1' value='0' random='off'></div>" + l
+                h = h + "<div class='ux-row' title='IT RUNS WHILE YOU WORK. IN A DOCUMENT WITH FRAMES EACH FRAME HAS ITS TIME'><label>LIVE</label><input type='checkbox' name='I_LIVE' value='1' random='off'></div>" + l
+            END IF
+        END IF
+        h = h + "<p class='head'>ALL OF THEM</p>" + l
+        h = h + "<div class='ux-row'><button name='APPLY' title='MAKE THEM THE LAYER&#39;S OWN PIXELS'" + _IIF(LAYERS(CURRENT_LAYER%).layerType% = LAYER_TYPE_GROUP, " disabled", "") + ">APPLY</button><button name='KEEP' title='A NEW LAYER WITH WHAT SHOWS. THIS ONE STAYS AS IT IS, HIDDEN'>TO NEW LAYER</button></div>" + l
+        h = h + "<div class='ux-row'><button name='SAVE' title='KEEP THEM AS A STYLE FOR OTHER LAYERS'>SAVE STYLE...</button><button name='CLEAR' title='TAKE THEM ALL OFF'>CLEAR</button></div>" + l
+    END IF
+    h = h + "<div class='ux-row'>" + _IIF(e, "<button name='CLIP' title='COPY THIS LAYER&#39;S EFFECTS'>COPY ALL</button>", "") + "<button name='PASTE' title='THE COPIED EFFECTS IN PLACE OF THIS LAYER&#39;S'" + _IIF(LEN(LFX_COPIED), "", " disabled") + ">PASTE ALL</button></div>" + l
+    IF CLAY_is_code%(CURRENT_LAYER%) THEN h = h + "<div class='ux-row'><button name='BACK' title='THE LAYER&#39;S OWN PANEL'>THE LAYER</button></div>" + l
+    LFXP_form$ = AI_replace$(h, "'", q) + "</form></body></html>"
+END FUNCTION
+
+FUNCTION LFXP_more$ ' the ADD list's code effects and styles
+    DIM i AS INTEGER, s AS STRING, d AS INTEGER, f AS STRING, seen AS STRING, t AS STRING
+    CFX_scan
+    IF CFX_N THEN s = "<optgroup label='CODE EFFECTS'>"
+    FOR i = 1 TO CFX_N: s = s + "<option value='" + SLP_esc$(CFX_PATH(i)) + "'>" + SLP_esc$(UCASE$(CFX_NAME(i))) + "</option>": NEXT i
+    IF CFX_N THEN s = s + "</optgroup>"
+    FOR d = 1 TO 2
+        f = _IIF(d = 1, LFX_style_dir$, "ASSETS/EFFECTS/STYLES/"): IF NOT _DIREXISTS(f) THEN _CONTINUE
+        f = _FILES$(f + "*.lfx")
+        DO WHILE LEN(f)
+            f = LEFT$(f, LEN(f) - 4)
+            IF INSTR(seen, "|" + UCASE$(f) + "|") = 0 THEN seen = seen + "|" + UCASE$(f) + "|": t = t + "<option value='" + SLP_esc$(f) + "'>" + SLP_esc$(UCASE$(f)) + "</option>"
+            f = _FILES$
+        LOOP
+    NEXT d
+    LFXP_more$ = s + _IIF(LEN(t), "<optgroup label='SAVED STYLES'>" + t + "</optgroup>", "")
+END FUNCTION
+
+FUNCTION LFXP_vals$
+    DIM e AS INTEGER, s AS STRING, l AS STRING, p AS LONG, q AS LONG
+    l = CHR$(10): e = LFXP_entry%: s = "ADD=" + l
+    IF e = 0 THEN LFXP_vals$ = s: EXIT FUNCTION
+    s = s + "ENTRIES=" + _TOSTR$(LFX_SEL) + l + "ON=" + _IIF(LFX_ON(e), "1", "0") + l + "MIX=" + _TOSTR$(LFX_MIX(e)) + l + "BLEND=" + _TOSTR$(LFX_BLEND(e)) + l
+    IF LFX_KIND(e) = LFX_SHADER THEN
+        p = 1
+        DO WHILE p <= LEN(LFX_VALS(e))
+            q = INSTR(p, LFX_VALS(e), l): IF q = 0 THEN q = LEN(LFX_VALS(e)) + 1
+            IF q > p THEN s = s + "I_" + MID$(LFX_VALS(e), p, q - p) + l
+            p = q + 1
+        LOOP
+    END IF
+    LFXP_vals$ = s
+END FUNCTION
+
+SUB LFXP_take (v AS STRING)
+    DIM e AS INTEGER, t AS STRING, ok AS INTEGER, id AS LONG, n AS INTEGER, p AS LONG, q AS LONG, l AS STRING, o AS STRING, k AS STRING, vals AS STRING, was AS STRING
+    id = LAYERS(CURRENT_LAYER%).historyId&: t = CLAY_val_of$(v, "ADD", ok)
+    IF LEN(t) THEN
+        LFXP_commit
+        IF LFX_add%(CURRENT_LAYER%, t) = 0 THEN STATUS_flash "ADD EFFECT: " + UCASE$(SHD_ERR) ELSE LFXP_OPEN = id: LFXP_SHUT = 0
+        LPP.src = "": LPP_redraw: EXIT SUB
+    END IF
+    e = LFXP_entry%: IF e = 0 THEN EXIT SUB
+    n = VAL(CLAY_val_of$(v, "ENTRIES", ok)): IF ok _ANDALSO n > 0 _ANDALSO n <> LFX_SEL THEN LFX_SEL = n: LPP_redraw: EXIT SUB
+    was = LFX_state$(id)
+    t = CLAY_val_of$(v, "ON", ok): IF ok THEN LFX_ON(e) = (VAL(t) <> 0)
+    t = CLAY_val_of$(v, "MIX", ok): IF ok THEN LFX_MIX(e) = _MAX(0, _MIN(100, VAL(t)))
+    t = CLAY_val_of$(v, "BLEND", ok): IF ok THEN LFX_BLEND(e) = VAL(t)
+    IF LFX_KIND(e) = LFX_SHADER THEN
+        p = 1: vals = LFX_VALS(e)
+        DO WHILE p <= LEN(v)
+            q = INSTR(p, v, CHR$(10)): IF q = 0 THEN q = LEN(v) + 1
+            l = MID$(v, p, q - p): p = q + 1: q = INSTR(l, "="): IF LEFT$(l, 2) <> "I_" _ORELSE q < 4 THEN _CONTINUE
+            k = MID$(l, 3, q - 3): l = MID$(l, q + 1): IF l = "-1" THEN IF k = "LIVE" THEN l = "1"
+            o = CLAY_val_of$(vals, k, ok): IF ok = 0 _ORELSE o <> l THEN vals = CLAY_val_put$(vals, k, l)
+        LOOP
+        LFX_VALS(e) = vals
+    END IF
+    IF LFX_state$(id) = was THEN EXIT SUB
+    IF LEN(LFXP_BEFORE) = 0 _ORELSE LFXP_FOR <> id THEN LFXP_commit: LFXP_BEFORE = was: LFXP_FOR = id
+    LFX_changed
+END SUB
+
+SUB LFXP_commit ' the gesture is over: one undo step
+    DIM b AS STRING, s AS INTEGER
+    IF LEN(LFXP_BEFORE) = 0 THEN EXIT SUB
+    b = LFXP_BEFORE: LFXP_BEFORE = "": s = HISTORY_find_layer_slot_by_id%(LFXP_FOR)
+    IF s THEN LFX_record s, b, "Live Effect Settings"
+END SUB
+
+SUB LFXP_button (b AS STRING)
+    DIM L AS INTEGER
+    L = CURRENT_LAYER%: LFXP_commit
+    SELECT CASE b
+        CASE "UP", "DOWN", "COPY", "DELETE": LFX_edit_stack L, b
+        CASE "APPLY": LFX_action LFX_ACT_APPLY
+        CASE "KEEP": LFX_action LFX_ACT_APPLY_KEEP
+        CASE "SAVE": LFX_action LFX_ACT_SAVE: LPP.fkey = ""
+        CASE "CLEAR": LFX_action LFX_ACT_CLEAR
+        CASE "CLIP": LFX_action LFX_ACT_COPY
+        CASE "PASTE": LFX_action LFX_ACT_PASTE
+        CASE "BACK": LFXP_hide
+        CASE "SETTINGS": LFXP_settings
+    END SELECT
+    LPP_redraw
+END SUB
+
+''
+' The CODE EFFECT dialog on the selected entry: OK keeps its settings in the stack.
+SUB LFXP_settings
+    DIM e AS INTEGER, lp AS STRING, lv AS STRING, b AS STRING
+    e = LFXP_entry%: IF e = 0 THEN EXIT SUB
+    IF NOT _FILEEXISTS(LFX_PATH(e)) THEN STATUS_flash "THIS EFFECT IS NOT INSTALLED HERE": EXIT SUB
+    b = LFX_state$(LAYERS(CURRENT_LAYER%).historyId&): lp = CFX_LAST: lv = CFX_LAST_VALS
+    LFX_job_stop: LFX_EDIT = e: CFX_LAST = LFX_PATH(e): CFX_LAST_VALS = LFX_VALS(e)
+    CFX_open_path LFX_PATH(e)
+    LFX_EDIT = 0: CFX_LAST = lp: CFX_LAST_VALS = lv
+    LFX_changed: LFX_record CURRENT_LAYER%, b, "Live Effect Settings"
+END SUB

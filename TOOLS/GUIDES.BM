@@ -1,0 +1,466 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/GUIDES.BM - guides, rulers, snapping to guides and slices (GDL_). See GUIDES.BI.
+' =============================================================================
+
+''
+' "G v16 h40": their line in SLC_text$ ("" = none).
+FUNCTION GDL_text$
+    DIM i AS LONG, s AS STRING
+    IF GDL_N = 0 THEN EXIT FUNCTION
+    s = "G"
+    FOR i = 1 TO GDL_N: s = s + _IIF(GDL_I(i).up, " v", " h") + _TOSTR$(GDL_I(i).at): NEXT i
+    GDL_text$ = s + CHR$(10)
+END FUNCTION
+
+SUB GDL_from_text (s AS STRING)
+    DIM p AS LONG, t AS STRING
+    GDL_N = 0: GDL.hov = 0: p = INSTR(s, " ")
+    DO WHILE p > 0
+        t = MID$(s, p + 1, 12): p = INSTR(p + 1, s, " ")
+        IF LEFT$(t, 1) = "v" _ORELSE LEFT$(t, 1) = "h" THEN GDL_add LEFT$(t, 1) = "v", VAL(LEFT$(MID$(t, 2), INSTR(MID$(t, 2) + " ", " ") - 1))
+    LOOP
+END SUB
+
+SUB GDL_add (up AS INTEGER, at AS LONG)
+    DIM i AS LONG
+    FOR i = 1 TO GDL_N: IF GDL_I(i).at = at THEN IF (GDL_I(i).up <> 0) = (up <> 0) THEN EXIT SUB
+    NEXT i
+    IF GDL_N >= GDL_MAX THEN STATUS_flash "GUIDES: NO MORE THAN" + STR$(GDL_MAX): EXIT SUB
+    GDL_N = GDL_N + 1: GDL_I(GDL_N).up = (up <> 0): GDL_I(GDL_N).at = at
+END SUB
+
+SUB GDL_delete (k AS LONG)
+    DIM i AS LONG
+    FOR i = k TO GDL_N - 1: GDL_I(i) = GDL_I(i + 1): NEXT i
+    GDL_N = GDL_N - 1: GDL.hov = 0
+END SUB
+
+' =============================================================================
+' SNAPPING
+' =============================================================================
+
+''
+' Is there something to snap to (and the keys do not say otherwise)?
+FUNCTION GDL_on%
+    IF MODIFIERS.ctrlShift% THEN EXIT FUNCTION
+    GDL_on% = (CFG.GUIDES_SNAP% _ANDALSO CFG.GUIDES_SHOW% _ANDALSO GDL_N > 0) _ORELSE (CFG.SLICES_SNAP% _ANDALSO SLC_N > 0)
+END FUNCTION
+
+''
+' The tools that place things: a guide pulls their points.
+FUNCTION GDL_tool%
+    SELECT CASE CURRENT_TOOL%
+        CASE TOOL_LINE, TOOL_MARQUEE, TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_CROP, TOOL_TEXT, TOOL_BEZIER, TOOL_SMART_SHAPES, TOOL_GRADIENT, _
+             TOOL_SELECT_RECT, TOOL_SELECT_POLY, TOOL_SELECT_ELLIPSE, TOOL_SS_POLYGON TO TOOL_SS_3D_TEXT
+            GDL_tool% = -1
+    END SELECT
+END FUNCTION
+
+''
+' The upright (up) / flat line nearest to v that is nearer than best: best = how far, g = where.
+SUB GDL_near (v AS DOUBLE, up AS INTEGER, best AS DOUBLE, g AS LONG)
+    DIM i AS LONG, k AS INTEGER, a AS LONG
+    IF CFG.GUIDES_SNAP% _ANDALSO CFG.GUIDES_SHOW% THEN
+        FOR i = 1 TO GDL_N
+            IF (GDL_I(i).up <> 0) = (up <> 0) _ANDALSO i <> GDL.k THEN IF ABS(GDL_I(i).at - v) < best THEN best = ABS(GDL_I(i).at - v): g = GDL_I(i).at
+        NEXT i
+    END IF
+    IF CFG.SLICES_SNAP% = 0 THEN EXIT SUB
+    FOR i = 1 TO SLC_N
+        IF SLC_I(i).sel = 0 _ORELSE SLC.mode = SLC_DO_NONE _ORELSE SLC.mode = SLC_DO_DONE THEN ' (not to the slices being dragged)
+            FOR k = 0 TO 1
+                IF up THEN a = SLC_I(i).x + SLC_I(i).w * k ELSE a = SLC_I(i).y + SLC_I(i).h * k
+                IF ABS(a - v) < best THEN best = ABS(a - v): g = a
+            NEXT k
+        END IF
+    NEXT i
+END SUB
+
+''
+' A drawing tool's pixel: next to the line in reach of the pointer, on the side the pointer is, or
+' in a drag on the side it began (so a box ends at the guide).
+SUB GDL_snap_px (x AS INTEGER, y AS INTEGER)
+    DIM g AS LONG, b AS DOUBLE, r AS DOUBLE
+    IF GDL_on% THEN
+        r = GDL_REACH / SCRN.zoom!
+        b = r: GDL_near MOUSE.FX, -1, b, g: IF b < r THEN x = g + (_IIF(MOUSE.B1%, GDL.x0 < g, MOUSE.FX < g) <> 0)
+        b = r: GDL_near MOUSE.FY, 0, b, g: IF b < r THEN y = g + (_IIF(MOUSE.B1%, GDL.y0 < g, MOUSE.FY < g) <> 0)
+    END IF
+    IF MOUSE.B1% = 0 THEN GDL.x0 = x: GDL.y0 = y ' (the buttons are still the last frame's here)
+END SUB
+
+''
+' An edge between pixels; fx, fy = where the pointer is. TRUE = it moved.
+FUNCTION GDL_snap_edge% (x AS INTEGER, y AS INTEGER, fx AS DOUBLE, fy AS DOUBLE)
+    DIM g AS LONG, b AS DOUBLE, r AS DOUBLE
+    IF GDL_on% = 0 THEN EXIT FUNCTION
+    r = GDL_REACH / SCRN.zoom!
+    b = r: GDL_near fx, -1, b, g: IF b < r THEN x = g: GDL_snap_edge% = -1
+    b = r: GDL_near fy, 0, b, g: IF b < r THEN y = g: GDL_snap_edge% = -1
+END FUNCTION
+
+''
+' How far a box must go (dx, dy) for an edge or its middle to lie on a line in reach; hitX, hitY =
+' whether one is.
+SUB GDL_snap_box (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE, hitX AS INTEGER, hitY AS INTEGER)
+    DIM k AS INTEGER, g AS LONG, r AS DOUBLE, b AS DOUBLE, was AS DOUBLE, v AS DOUBLE
+    dx = 0: dy = 0: hitX = 0: hitY = 0
+    IF GDL_on% = 0 THEN EXIT SUB
+    r = GDL_REACH / SCRN.zoom!
+    b = r
+    FOR k = 0 TO 2: v = x1 + (x2 - x1) * k / 2: was = b: GDL_near v, -1, b, g: IF b < was THEN dx = g - v: hitX = -1
+    NEXT k
+    b = r
+    FOR k = 0 TO 2: v = y1 + (y2 - y1) * k / 2: was = b: GDL_near v, 0, b, g: IF b < was THEN dy = g - v: hitY = -1
+    NEXT k
+END SUB
+
+''
+' The Move tool: x, y (after the grid) of what stood at rx, ry before it, w x h; the opaque part
+' counts where it is known.
+SUB GDL_snap_move (x AS INTEGER, y AS INTEGER, rx AS INTEGER, ry AS INTEGER, w AS INTEGER, h AS INTEGER)
+    DIM dx AS DOUBLE, dy AS DOUBLE, hx AS INTEGER, hy AS INTEGER
+    IF GDL_on% = 0 THEN EXIT SUB
+    IF SMART_GUIDES.moveBBoxValid% = 0 THEN SMART_GUIDES_compute_moving_bbox MOVE.SELECTION_IMAGE
+    IF SMART_GUIDES.moveBBoxValid% THEN
+        GDL_snap_box rx + SMART_GUIDES.moveBBoxX1%, ry + SMART_GUIDES.moveBBoxY1%, rx + SMART_GUIDES.moveBBoxX2% + 1, ry + SMART_GUIDES.moveBBoxY2% + 1, dx, dy, hx, hy
+    ELSE
+        GDL_snap_box CDBL(rx), CDBL(ry), CDBL(rx) + w, CDBL(ry) + h, dx, dy, hx, hy
+    END IF
+    IF hx THEN x = rx + INT(dx + .5)
+    IF hy THEN y = ry + INT(dy + .5)
+END SUB
+
+' =============================================================================
+' RULERS + THE POINTER
+' =============================================================================
+
+''
+' Where the rulers lie (their outer corner x, y; x2, y2 = the last pixels). FALSE = there are none.
+FUNCTION GDL_rulers% (x AS INTEGER, y AS INTEGER, x2 AS INTEGER, y2 AS INTEGER)
+    IF CFG.RULERS% = 0 _ORELSE ANIM_LB_showing% THEN EXIT FUNCTION
+    FPANEL_work_area x, y, x2, y2
+    x2 = x2 - 1: y2 = y2 - 1
+    GDL_rulers% = (x2 - x > GDL_RULER * 3 _ANDALSO y2 - y > GDL_RULER * 3)
+END FUNCTION
+
+''
+' The guide under the pointer that may be dragged now, 0 = none.
+FUNCTION GDL_hit&
+    DIM i AS LONG, r AS DOUBLE, b AS DOUBLE
+    IF GDL_N = 0 _ORELSE CFG.GUIDES_SHOW% = 0 _ORELSE CFG.GUIDES_LOCK% THEN EXIT FUNCTION
+    IF CURRENT_TOOL% <> TOOL_MOVE _ANDALSO CURRENT_TOOL% <> TOOL_SLICE _ANDALSO CURRENT_TOOL% <> TOOL_DIRECT THEN EXIT FUNCTION
+    IF CURRENT_TOOL% = TOOL_SLICE _ANDALSO MODIFIERS.ctrl% = 0 THEN EXIT FUNCTION ' (a slice is mostly begun ON a guide: Ctrl moves the guide)
+    b = 3 / SCRN.zoom!
+    FOR i = 1 TO GDL_N
+        r = ABS(_IIF(GDL_I(i).up, MOUSE.FX, MOUSE.FY) - GDL_I(i).at)
+        IF r <= b THEN b = r: GDL_hit& = i
+    NEXT i
+END FUNCTION
+
+''
+' The rulers and the guides, before any tool. TRUE = the pointer is busy with them.
+FUNCTION GDL_mouse%
+    DIM x AS INTEGER, y AS INTEGER, x2 AS INTEGER, y2 AS INTEGER, rx AS INTEGER, ry AS INTEGER, side AS INTEGER, h AS LONG, sx AS INTEGER, sy AS INTEGER
+    rx = MOUSE.RAW_X%: ry = MOUSE.RAW_Y%
+    IF CFG.RULERS% = 0 _ANDALSO GDL_N = 0 THEN GDL.k = 0: EXIT FUNCTION
+    IF GDL_rulers%(x, y, x2, y2) THEN
+        IF rx >= x _ANDALSO ry >= y _ANDALSO rx <= x2 _ANDALSO ry <= y2 THEN
+            IF ry < y + GDL_RULER THEN side = 1 ELSE IF rx < x + GDL_RULER THEN side = 2
+        END IF
+    END IF
+    IF GDL.k THEN ' one is dragged
+        GDL_mouse% = -1
+        IF GDL.k > GDL_N THEN GDL.k = 0: GDL_let_go: EXIT FUNCTION
+        IF MOUSE.B1% THEN
+            sx = _MAX(-32000, _MIN(32000, INT(MOUSE.FX + .5))): sy = _MAX(-32000, _MIN(32000, INT(MOUSE.FY + .5)))
+            IF MODIFIERS.alt% = 0 THEN GRID_snap_xy sx, sy: h = GDL_snap_edge%(sx, sy, MOUSE.FX, MOUSE.FY)
+            GDL_I(GDL.k).at = _IIF(GDL_I(GDL.k).up, sx, sy)
+            STATUS_flash "GUIDE: " + _IIF(GDL_I(GDL.k).up, "X ", "Y ") + _TOSTR$(GDL_I(GDL.k).at) + " - DROP IT ON A RULER TO DELETE IT"
+        ELSE
+            h = GDL.k: GDL.k = 0
+            IF side > 0 _ORELSE GDL_I(h).at < 0 _ORELSE GDL_I(h).at > _IIF(GDL_I(h).up, SCRN.canvasW&, SCRN.canvasH&) THEN GDL_delete h
+            SLC_commit _IIF(GDL.fresh, "New Guide", "Move Guide"): GDL_let_go
+        END IF
+        SLC_redraw: EXIT FUNCTION
+    END IF
+    IF GDL.rbtn THEN
+        IF MOUSE.B2% = 0 THEN GDL.rbtn = 0: GDL_let_go: GDL_MENU_NEXT = TRUE: DOCK_menu_open 0, rx, ry
+        GDL_mouse% = -1: EXIT FUNCTION
+    END IF
+    IF SLC.mode <> SLC_DO_NONE _ORELSE REGION_hit_test%(rx, ry) > REGION_CANVAS THEN EXIT FUNCTION
+    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% _ANDALSO side = 0 THEN EXIT FUNCTION ' (another drag)
+    IF side = 0 THEN h = GDL_hit&
+    IF h <> GDL.hov THEN GDL.hov = h: SLC_redraw
+    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN
+        IF side THEN
+            SLC_begin: GDL_I_new side = 2: GDL_mouse% = -1
+        ELSEIF h THEN
+            SLC_begin: GDL.k = h: GDL.fresh = 0: GDL_mouse% = -1
+        END IF
+    ELSEIF side > 0 _ANDALSO MOUSE.B1% = 0 THEN
+        GDL_mouse% = -1
+        IF MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 THEN GDL.rbtn = -1
+        IF MOUSE.B2% = 0 _ANDALSO MOUSE.OLD_B1% = 0 _ANDALSO MOUSE.OLD_B2% = 0 THEN GDL_mouse% = 0 ' (a pointer passing by)
+    END IF
+END FUNCTION
+
+SUB GDL_I_new (up AS INTEGER)
+    IF GDL_N >= GDL_MAX THEN STATUS_flash "GUIDES: NO MORE THAN" + STR$(GDL_MAX): EXIT SUB
+    IF CFG.GUIDES_SHOW% = 0 THEN CFG.GUIDES_SHOW% = TRUE
+    GDL_N = GDL_N + 1: GDL_I(GDL_N).up = up: GDL_I(GDL_N).at = -9999: GDL.k = GDL_N: GDL.fresh = -1
+END SUB
+
+SUB GDL_let_go
+    MOUSE.STARTED_ON_APRON% = FALSE: MOUSE.UI_CHROME_CLICKED% = FALSE
+END SUB
+
+''
+' Esc in a drag: as it was.
+FUNCTION GDL_escape%
+    IF GDL.k = 0 THEN EXIT FUNCTION
+    GDL.k = 0: SLC_history_apply SLC_BEFORE: MOUSE.UI_CHROME_CLICKED% = TRUE ' (the button is still down: not for the tool)
+    GDL_escape% = -1
+END FUNCTION
+
+' =============================================================================
+' WHAT IS DRAWN (dx, dy = the canvas's corner on the screen)
+' =============================================================================
+
+SUB GDL_render (dx AS LONG, dy AS LONG)
+    DIM i AS LONG, p AS LONG, x AS INTEGER, y AS INTEGER, x2 AS INTEGER, y2 AS INTEGER, z AS DOUBLE, c AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, u AS LONG, small AS LONG, v AS LONG
+    z = SCRN.zoom!
+    IF CFG.GUIDES_SHOW% THEN
+        c = THEME.SMART_GUIDES_color_fg~&: c = _RGB32(_RED32(c), _GREEN32(c), _BLUE32(c))
+        FOR i = 1 TO GDL_N
+            p = INT(GDL_I(i).at * z) + _IIF(GDL_I(i).up, dx, dy)
+            bg = _IIF(i = GDL.k _ORELSE i = GDL.hov, THEME.TRANSFORM_NODE_SEL_COLOR~&, c)
+            IF GDL_I(i).up THEN
+                LINE (p, 0)-(p, SCRN.h& - 1), _RGBA32(0, 0, 0, 110): LINE (p, 0)-(p, SCRN.h& - 1), bg, , &HFF0F
+            ELSE
+                LINE (0, p)-(SCRN.w& - 1, p), _RGBA32(0, 0, 0, 110): LINE (0, p)-(SCRN.w& - 1, p), bg, , &HFF0F
+            END IF
+        NEXT i
+    END IF
+    IF GDL_rulers%(x, y, x2, y2) = 0 THEN EXIT SUB
+    bg = THEME.STATUS_bg_color~&: c = THEME.STATUS_fg_color~&
+    LINE (x, y)-(x2, y + GDL_RULER - 1), bg, BF: LINE (x, y)-(x + GDL_RULER - 1, y2), bg, BF
+    LINE (x, y + GDL_RULER - 1)-(x2, y + GDL_RULER - 1), c: LINE (x + GDL_RULER - 1, y)-(x + GDL_RULER - 1, y2), c
+    u = 1 ' a number at every u pixels, 1 2 5 10 ...: 34 screen pixels apart or more
+    DO WHILE u * z < 34: u = u * _IIF(LEFT$(_TOSTR$(u), 1) = "2", 2.5, 2): LOOP
+    small = _IIF(u >= 10, u \ 10, 1): IF small * z < 4 THEN small = _MAX(1, u \ 5)
+    IF small < 1 THEN small = 1
+    v = INT((x + GDL_RULER - dx) / z / small) * small
+    DO
+        p = dx + INT(v * z): IF p > x2 THEN EXIT DO
+        IF p >= x + GDL_RULER THEN
+            IF v MOD u = 0 THEN
+                LINE (p, y + 1)-(p, y + GDL_RULER - 1), c: GDL_digits p + 2, y + 2, v, 0, c
+            ELSE
+                LINE (p, y + GDL_RULER - _IIF(v MOD (small * 5) = 0, 5, 3))-(p, y + GDL_RULER - 1), c
+            END IF
+        END IF
+        v = v + small
+    LOOP
+    v = INT((y + GDL_RULER - dy) / z / small) * small
+    DO
+        p = dy + INT(v * z): IF p > y2 THEN EXIT DO
+        IF p >= y + GDL_RULER THEN
+            IF v MOD u = 0 THEN
+                LINE (x + 1, p)-(x + GDL_RULER - 1, p), c: GDL_digits x + 3, p + 2, v, -1, c
+            ELSE
+                LINE (x + GDL_RULER - _IIF(v MOD (small * 5) = 0, 5, 3), p)-(x + GDL_RULER - 1, p), c
+            END IF
+        END IF
+        v = v + small
+    LOOP
+    LINE (x, y)-(x + GDL_RULER - 1, y + GDL_RULER - 1), bg, BF: LINE (x, y)-(x + GDL_RULER - 1, y + GDL_RULER - 1), c, B
+END SUB
+
+''
+' A number in 3 x 5 pixel digits, side by side or (down) one below the other.
+SUB GDL_digits (x AS LONG, y AS LONG, n AS LONG, down AS INTEGER, c AS _UNSIGNED LONG)
+    DIM t AS STRING, i AS INTEGER, k AS INTEGER, b AS LONG
+    t = _TOSTR$(n)
+    FOR i = 1 TO LEN(t)
+        b = INSTR("0123456789", MID$(t, i, 1))
+        IF b THEN b = VAL("&H" + MID$("7B6F2C9773E773CF5BC979CF79EF72527BEF7BCF", b * 4 - 3, 4)) ELSE b = &H01C0 ' (a minus)
+        FOR k = 0 TO 14
+            IF b AND 2 ^ (14 - k) THEN PSET (x + _IIF(down, 0, (i - 1) * 4) + k MOD 3, y + _IIF(down, (i - 1) * 6, 0) + k \ 3), c
+        NEXT k
+    NEXT i
+END SUB
+
+' =============================================================================
+' COMMANDS
+' =============================================================================
+
+SUB GDL_action (act AS INTEGER)
+    DIM i AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG, t AS STRING, p AS LONG
+    SELECT CASE act
+        CASE GDL_ACT_RULERS: CFG.RULERS% = (CFG.RULERS% = 0)
+        CASE GDL_ACT_SHOW: CFG.GUIDES_SHOW% = (CFG.GUIDES_SHOW% = 0): GDL.hov = 0
+        CASE GDL_ACT_LOCK: CFG.GUIDES_LOCK% = (CFG.GUIDES_LOCK% = 0): GDL.hov = 0
+        CASE GDL_ACT_SNAP: CFG.GUIDES_SNAP% = (CFG.GUIDES_SNAP% = 0)
+        CASE GDL_ACT_SNAP_SLC: CFG.SLICES_SNAP% = (CFG.SLICES_SNAP% = 0)
+        CASE GDL_ACT_CLEAR: SLC_begin: GDL_N = 0: GDL.hov = 0: SLC_commit "Delete Guides"
+        CASE GDL_ACT_NEW
+            t = LPPR_prompt$("New Guide", "Where: x 160, y 50%, ... in pixels or per cent:", "x 50%")
+            IF LEN(_TRIM$(t)) = 0 THEN EXIT SUB
+            SLC_begin: t = LCASE$(t) + ","
+            DO WHILE LEN(t)
+                p = INSTR(t, ","): GDL_add_said _TRIM$(LEFT$(t, p - 1)): t = MID$(t, p + 1)
+            LOOP
+            GDL_made "New Guide"
+        CASE GDL_ACT_PARTS
+            t = LCASE$(LPPR_prompt$("Guides at Equal Parts", "Columns x rows:", "4 x 4"))
+            x = VAL(t): y = VAL(MID$(t, INSTR(t + "x", "x") + 1)): IF x < 1 _ORELSE x > 99 THEN x = 1
+            IF y < 1 _ORELSE y > 99 THEN y = 1
+            IF x * y < 2 THEN EXIT SUB
+            SLC_begin
+            FOR i = 1 TO x - 1: GDL_add -1, SCRN.canvasW& * i \ x: NEXT i
+            FOR i = 1 TO y - 1: GDL_add 0, SCRN.canvasH& * i \ y: NEXT i
+            GDL_made "Guides at Equal Parts"
+        CASE GDL_ACT_FROM_SEL
+            IF IMGADJ_sel_bbox%(x, y, w, h) = 0 THEN STATUS_flash "GUIDES: SELECT SOMETHING FIRST": EXIT SUB
+            SLC_begin: GDL_add -1, x: GDL_add -1, w + 1: GDL_add 0, y: GDL_add 0, h + 1: GDL_made "Guides from Selection"
+        CASE GDL_ACT_FROM_SLC
+            IF SLC_N = 0 THEN STATUS_flash "GUIDES: THERE ARE NO SLICES": EXIT SUB
+            SLC_begin
+            FOR i = 1 TO SLC_N
+                IF SLC_I(i).sel <> 0 _ORELSE SLC_picked& = 0 THEN GDL_add -1, SLC_I(i).x: GDL_add -1, SLC_I(i).x + SLC_I(i).w: GDL_add 0, SLC_I(i).y: GDL_add 0, SLC_I(i).y + SLC_I(i).h
+            NEXT i
+            GDL_made "Guides from Slices"
+        CASE GDL_ACT_SLICES: GDL_slices
+    END SELECT
+    SLC_redraw
+END SUB
+
+SUB GDL_made (label AS STRING)
+    CFG.GUIDES_SHOW% = TRUE: SLC_commit label
+    STATUS_flash _TOSTR$(GDL_N) + _IIF(GDL_N = 1, " GUIDE", " GUIDES")
+END SUB
+
+''
+' "x 160" / "y 50%" (no letter: x).
+SUB GDL_add_said (t AS STRING)
+    DIM up AS INTEGER, v AS DOUBLE, s AS STRING
+    up = (LEFT$(t, 1) <> "y" _ANDALSO LEFT$(t, 1) <> "h"): s = t
+    IF LEN(s) THEN IF INSTR("xyvh", LEFT$(s, 1)) THEN s = _TRIM$(MID$(s, 2))
+    IF LEN(s) = 0 _ORELSE INSTR("0123456789.", LEFT$(s, 1)) = 0 THEN EXIT SUB
+    v = VAL(s): IF INSTR(s, "%") THEN v = v / 100 * _IIF(up, SCRN.canvasW&, SCRN.canvasH&)
+    IF v <= _IIF(up, SCRN.canvasW&, SCRN.canvasH&) THEN GDL_add up, INT(v + .5)
+END SUB
+
+''
+' The canvas cut along the guides: a slice for each piece, in place of the slices there are.
+SUB GDL_slices
+    DIM a(0 TO GDL_MAX + 1) AS LONG, b(0 TO GDL_MAX + 1) AS LONG, na AS LONG, nb AS LONG, i AS LONG, k AS LONG
+    IF GDL_N = 0 THEN STATUS_flash "SLICES FROM GUIDES: THERE ARE NO GUIDES": EXIT SUB
+    na = 1: nb = 1: a(1) = SCRN.canvasW&: b(1) = SCRN.canvasH&
+    FOR i = 1 TO GDL_N
+        IF GDL_I(i).up THEN GDL_insert a(), na, GDL_I(i).at ELSE GDL_insert b(), nb, GDL_I(i).at
+    NEXT i
+    IF na * nb > SLC_MAX THEN STATUS_flash "SLICES FROM GUIDES:" + STR$(na * nb) + " ARE TOO MANY": EXIT SUB
+    SLC_begin: SLC_N = 0
+    FOR k = 1 TO nb
+        FOR i = 1 TO na: SLC_add a(i - 1), b(k - 1), a(i) - a(i - 1), b(k) - b(k - 1), "slice " + _TOSTR$(SLC_N + 1): NEXT i
+    NEXT k
+    SLC_made "Slices from Guides"
+END SUB
+
+''
+' v into the rising list a(1 TO n), whose last one is the canvas's end.
+SUB GDL_insert (a() AS LONG, n AS LONG, v AS LONG)
+    DIM i AS LONG, k AS LONG
+    IF v <= 0 _ORELSE v >= a(n) THEN EXIT SUB
+    i = 1: DO WHILE a(i) < v: i = i + 1: LOOP
+    IF a(i) = v THEN EXIT SUB
+    FOR k = n TO i STEP -1: a(k + 1) = a(k): NEXT k
+    a(i) = v: n = n + 1
+END SUB
+
+FUNCTION GDL_enabled% (act AS INTEGER)
+    SELECT CASE act
+        CASE GDL_ACT_FROM_SEL: GDL_enabled% = SELECTION_has_active%
+        CASE GDL_ACT_FROM_SLC: GDL_enabled% = (SLC_N > 0)
+        CASE GDL_ACT_SLICES, GDL_ACT_CLEAR: GDL_enabled% = (GDL_N > 0)
+        CASE ELSE: GDL_enabled% = -1
+    END SELECT
+END FUNCTION
+
+FUNCTION GDL_checked% (act AS INTEGER)
+    SELECT CASE act
+        CASE GDL_ACT_RULERS: GDL_checked% = CFG.RULERS%
+        CASE GDL_ACT_SHOW: GDL_checked% = CFG.GUIDES_SHOW%
+        CASE GDL_ACT_LOCK: GDL_checked% = CFG.GUIDES_LOCK%
+        CASE GDL_ACT_SNAP: GDL_checked% = CFG.GUIDES_SNAP%
+        CASE GDL_ACT_SNAP_SLC: GDL_checked% = CFG.SLICES_SNAP%
+    END SELECT
+END FUNCTION
+
+SUB GDL_register_menu (root AS INTEGER)
+    DIM c AS INTEGER, i AS INTEGER, act AS INTEGER
+    c = MENUBAR_register_submenu_parent%("GUIDES + RULERS", root)
+    FOR i = 1 TO 11
+        act = GDL_row_act%(i)
+        IF act = 0 THEN MENUBAR_register_submenu_divider root, c ELSE MENUBAR_register_submenu_child GDL_row$(act), "", root, act, c
+    NEXT i
+END SUB
+
+''
+' Row i of the menu: its action (0 = a line), the same in the View menu and on a ruler.
+FUNCTION GDL_row_act% (i AS INTEGER)
+    GDL_row_act% = VAL(MID$("37403741374200003743374437453746000037473748", i * 4 - 3, 4))
+END FUNCTION
+
+FUNCTION GDL_row$ (act AS INTEGER)
+    SELECT CASE act
+        CASE GDL_ACT_RULERS: GDL_row$ = "RULERS"
+        CASE GDL_ACT_SHOW: GDL_row$ = "SHOW GUIDES"
+        CASE GDL_ACT_LOCK: GDL_row$ = "LOCK GUIDES"
+        CASE GDL_ACT_NEW: GDL_row$ = "NEW GUIDE..."
+        CASE GDL_ACT_PARTS: GDL_row$ = "AT EQUAL PARTS..."
+        CASE GDL_ACT_FROM_SEL: GDL_row$ = "FROM SELECTION"
+        CASE GDL_ACT_FROM_SLC: GDL_row$ = "FROM SLICES"
+        CASE GDL_ACT_SLICES: GDL_row$ = "SLICES FROM GUIDES"
+        CASE GDL_ACT_CLEAR: GDL_row$ = "DELETE ALL GUIDES"
+    END SELECT
+END FUNCTION
+
+SUB GDL_register_commands
+    CMD_register "Rulers", "", CMD_CAT_VIEW, GDL_ACT_RULERS
+    CMD_register "Show Guides", "", CMD_CAT_VIEW, GDL_ACT_SHOW
+    CMD_register "Lock Guides", "", CMD_CAT_VIEW, GDL_ACT_LOCK
+    CMD_register "New Guide", "", CMD_CAT_VIEW, GDL_ACT_NEW
+    CMD_register "Guides at Equal Parts", "", CMD_CAT_VIEW, GDL_ACT_PARTS
+    CMD_register "Guides from Selection", "", CMD_CAT_VIEW, GDL_ACT_FROM_SEL
+    CMD_register "Guides from Slices", "", CMD_CAT_VIEW, GDL_ACT_FROM_SLC
+    CMD_register "Slices from Guides", "", CMD_CAT_VIEW, GDL_ACT_SLICES
+    CMD_register "Delete All Guides", "", CMD_CAT_VIEW, GDL_ACT_CLEAR
+    CMD_register "Snap to Guides", "", CMD_CAT_VIEW, GDL_ACT_SNAP
+    CMD_register "Snap to Slices", "", CMD_CAT_VIEW, GDL_ACT_SNAP_SLC
+END SUB
+
+''
+' A ruler's right-click menu (DOCK_menu_build).
+SUB GDL_menu_build
+    DIM n AS INTEGER, i AS INTEGER, act AS INTEGER
+    POPUP_MENU_clear_items
+    FOR i = 1 TO 11
+        act = GDL_row_act%(i)
+        IF act = 0 THEN VECM_line n ELSE VECM_row n, GDL_row$(act) + _IIF(GDL_checked%(act), "  (ON)", ""), "", act, GDL_enabled%(act)
+    NEXT i
+    DOCK_UI.menuN = n
+END SUB
+
+''
+' For QA: GUIDES count rulers show lock snap snapslices, GUIDEL i v|h at, RULER x y x2 y2.
+FUNCTION GDL_dump$
+    DIM s AS STRING, i AS LONG, x AS INTEGER, y AS INTEGER, x2 AS INTEGER, y2 AS INTEGER
+    s = "GUIDES" + DOCK_n$(GDL_N) + DOCK_n$(-(CFG.RULERS% <> 0)) + DOCK_n$(-(CFG.GUIDES_SHOW% <> 0)) + DOCK_n$(-(CFG.GUIDES_LOCK% <> 0)) + DOCK_n$(-(CFG.GUIDES_SNAP% <> 0)) + DOCK_n$(-(CFG.SLICES_SNAP% <> 0)) + CHR$(10)
+    FOR i = 1 TO _MIN(GDL_N, 40): s = s + "GUIDEL" + DOCK_n$(i) + _IIF(GDL_I(i).up, " v", " h") + DOCK_n$(GDL_I(i).at) + CHR$(10): NEXT i
+    IF GDL_rulers%(x, y, x2, y2) THEN s = s + "RULER" + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(x2) + DOCK_n$(y2) + CHR$(10)
+    GDL_dump$ = s
+END FUNCTION

@@ -293,6 +293,15 @@ t = VSH_tweak$(1, 1, 0, 1): t = t + VSH_tweak$(1, 1, 0, 1): check "its flat side
 smart "pill", 10, 10, 50, 30, 100, 2, 0, 0: i = VEC_box%(1, 0, x1, y1, x2, y2): check "a pill in two parts", box4$(x1, y1, x2, y2) + STR$(VEC_NC), box4$(10, 10, 50, 30) + " 8"
 smart "bevel", 10, 10, 50, 30, 4, 3, 0, 0: check "a bevel with a border", STR$(VEC_NC) + STR$(VEC_ND(9).x) + STR$(VEC_ND(9).y), " 16 17 13"
 smart "arrow", 10, 20, 50, 20, 50, 25, 100, 20: check "an arrow", dq$, "M10 25L10 15L40 15L40 10L50 20L40 30L40 25Z"
+smart "pie", 50, 50, 20, 20, 4, 0, 0, 0: check "a pie taken apart", vshBoxes$, " 4: 50,30 70,50 | 50,50 70,70 | 30,50 50,70 | 30,30 50,50"
+smart "pie", 50, 50, 20, 20, 2, 50, 0, 0: s = vshBoxes$: check "with a hole", s + STR$(VEC_hit%(2, 55, 50, 0, -1)) + STR$(VEC_hit%(2, 65, 50, 0, -1)), " 2: 50,30 70,70 | 30,30 50,70 0 1"
+smart "pill", 10, 10, 50, 30, 100, 4, 0, 0: s = vshBoxes$: check "a pill taken apart", s + STR$(VEC_hit%(2, 11, 11, 0, -1)) + STR$(VEC_hit%(2, 15, 20, 0, -1)), " 4: 10,10 20,30 | 20,10 30,30 | 30,10 40,30 | 40,10 50,30 0 1"
+smart "pill", 10, 10, 50, 30, 100, 8, 0, 0: check "its ends in two", vshBoxes$, " 8: 10,11.34 15,28.66 | 15,10 20,30 | 20,10 25,30 | 25,10 30,30 | 30,10 35,30 | 35,10 40,30 | 40,10 45,30 | 45,11.34 50,28.66"
+smart "pill", 10, 10, 50, 30, 50, 2, 0, 0: s = vshBoxes$: check "in the middle", s + STR$(VEC_hit%(3, 49, 11, 0, -1)), " 2: 10,10 30,30 | 30,10 50,30 0"
+smart "pill", 10, 10, 50, 30, 0, 2, 0, 0: check "square ends", vshBoxes$, " 2: 10,10 30,30 | 30,10 50,30"
+smart "bevel", 10, 10, 50, 30, 4, 3, 0, 0: s = vshBoxes$: check "a bevel taken apart", s + STR$(VEC_hit%(2, 30, 20, 0, -1)) + STR$(VEC_hit%(2, 30, 11, 0, -1)), " 2: 10,10 50,30 | 13,13 47,27 0 1"
+smart "arrow", 10, 20, 50, 20, 50, 25, 100, 20: check "an arrow is one piece", vshBoxes$, " 0"
+smart "arrow", 10, 20, 50, 20, 50, 25, 100, 20
 VEC_mat_set m, 2, 0, 0, 1, 5, 0: VEC_apply 1, m: s = VEC_O(1).d: i = VSH_bake%(1): check "moved and scaled, made again: the same", STR$(s = VEC_O(1).d), "-1"
 i = VEC_read%(VEC_svg$(VEC_SVG_DRAW), 0, 0): check "kept in the SVG", VSH_kind$(1) + " " + VSH_nums$(1) + STR$(VEC_O(1).ma), "arrow STEM=50 HEAD=25 FLARE=100 THICK=20 2"
 VEC_clear 100, 100: i = VEC_new&(VEC_GROUP, 0): VEC_O(1).nm2 = "solid": VEC_O(1).p5 = 6: VEC_O(1).p8 = 25: VEC_O(1).fc = &HFF102030~&: i = VEC_new&(VEC_RECT, VEC_O(1).id): VEC_O(2).p3 = 9: VEC_O(2).p4 = 9
@@ -338,6 +347,16 @@ SUB smart (kind AS STRING, a AS DOUBLE, b AS DOUBLE, c AS DOUBLE, d AS DOUBLE, e
     VEC_O(i).p1 = a: VEC_O(i).p2 = b: VEC_O(i).p3 = c: VEC_O(i).p4 = d: VEC_O(i).p5 = e: VEC_O(i).p6 = f: VEC_O(i).p7 = g: VEC_O(i).p8 = h
     IF VSH_bake%(i) THEN VEC_nodes_of i ELSE VEC_NC = 0
 END SUB
+
+FUNCTION vshBoxes$ ' the shape split: how many, each one's box (hundredths)
+    DIM n AS INTEGER, k AS LONG, s AS STRING, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, r AS INTEGER
+    n = VSH_split%(1): s = STR$(n)
+    FOR k = 2 TO VEC_N
+        r = VEC_box%(k, 0, x1, y1, x2, y2)
+        s = s + _IIF(k = 2, ": ", " | ") + _TRIM$(STR$(_ROUND(x1 * 100) / 100)) + "," + _TRIM$(STR$(_ROUND(y1 * 100) / 100)) + " " + _TRIM$(STR$(_ROUND(x2 * 100) / 100)) + "," + _TRIM$(STR$(_ROUND(y2 * 100) / 100))
+    NEXT k
+    vshBoxes$ = s
+END FUNCTION
 
 SUB check (nm AS STRING, got AS STRING, want AS STRING)
     IF got = want THEN

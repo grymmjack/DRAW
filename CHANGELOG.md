@@ -6,7 +6,11 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
-- **Vector layers** (Layer > NEW VECTOR LAYER; manual Ch. 25): the line, shape, Smart Shape, Bezier and Brush tools make objects that stay editable. Pick, move, scale, rotate and skew them with the Move tool, group, align and arrange them, and draw them with soft edges or as hard pixels (View > ANTI-ALIASING).
+- **EXPORT dialog** (File > EXPORT..., `Alt+Shift+E`; manual Ch. 27): one place for every file DRAW writes, with tabs for common formats, machines, QuickBASIC and text art, the picture before and after, and presets you can share (`.xep`, `--export-preset`). It opens on the machine the picture was made for. The File and Layer menus are regrouped: EXPORT PART, MORE EXPORTS and NEW LAYER OF KIND.
+- **Apple and C=64 files**: Apple ][ hi-res, double hi-res and lo-res, IIGS super hi-res and 3200 color, MacPaint; Koala, Art Studio, Advanced Art Studio, Doodle, Amica, SpritePad, and a program that shows the picture. Also straight onto a `.dsk` or `.d64` disk image. DRAW opens the picture formats too.
+- **Color clashes before you export**: the places that break a machine's color rules are outlined in the preview, and CLASH LAYER draws them over your picture so you can fix them.
+- New SYSTEMS presets in NEW IMAGE: Apple ][ DOUBLE HIRES, APPLE IIGS, C=64 SPRITES.
+- **Vector layers** (Layer > NEW LAYER OF KIND > NEW VECTOR LAYER; manual Ch. 25): the line, shape, Smart Shape, Bezier and Brush tools make objects that stay editable. Pick, move, scale, rotate and skew them with the Move tool, group, align and arrange them, and draw them with soft edges or as hard pixels (View > ANTI-ALIASING).
 - **Direct Select** (`A`): move nodes and handles, bend curves, insert and delete nodes with the shape refitted, and round, chamfer or scoop out corners that can go back to sharp.
 - **Styles**: the FILL AND STROKE panel (stroke width, ends, joins, dashes, gradient stops), COPY / PASTE STYLE (`Ctrl+Shift+C` / `V`) as CSS, a default style per document, and SELECT SAME with the Magic Wand.
 - **Gradient tool** (`Alt+G`): linear, radial and conical gradients with handles, colour stops and midpoints on the canvas, on vector objects and in characters on TEXTMODE layers.
@@ -15,13 +19,35 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Cutting**: drag part of an object away with any marquee or lasso and it is cut along the selection. The Eraser cuts objects too. VECT > PATH has UNION, SUBTRACT, INTERSECT, EXCLUDE, DIVIDE and OUTLINE STROKE.
 - **TRACE BITMAP**: a picture as smooth outlines, as colour shapes, as smoothed pixel art or as its exact pixels, with a before / after preview and presets. TEXT TO OUTLINES and TEXTMODE TO RECTANGLES make shapes from text and text art.
 - **Vector animation**: objects belong to the frame they lie in, and frame commands take them along. KEY POSITION, SCALE, ROTATION and OPACITY (VECT > ANIMATE) move one object over all frames from lanes on the X-sheet.
-- **SVG, PDF, EPS and RIPscrip**: opens `.svg` and `.rip` as editable shapes; File > EXPORT SVG / PDF / EPS / RIPSCRIP. SVG goes through the clipboard both ways. EDIT SVG SOURCE opens the layer in your text editor and redraws it on every save. Export QB64 Project writes a vector layer as a SUB.
+- **SVG, PDF, EPS and RIPscrip**: opens `.svg` and `.rip` as editable shapes; File > EXPORT SVG / PDF / RIPSCRIP, and EPS under MORE EXPORTS. SVG goes through the clipboard both ways. EDIT SVG SOURCE opens the layer in your text editor and redraws it on every save. Export QB64 Project writes a vector layer as a SUB.
 - **Transparency tool** (`Alt+T`): fade a picture layer or vector objects along a line, and change or remove the fade later.
 - **Warp tool** (`Alt+W`): push, twirl, pinch, bloat, restore, or drag a mesh of points. HARD PIXELS makes no new colours. It bends pixels and vector paths.
-- **Slices** (`Alt+K`, TOOLS > SLICES): named boxes of the canvas, each exported as its own picture (File > EXPORT SLICES..., `--export-slices DIR`). The SLICES panel lists them, with name, place, size, format and scale.
+- **Slices** (`Alt+K`, TOOLS > SLICES): named boxes of the canvas, each exported as its own picture (File > EXPORT PART > EXPORT SLICES..., `--export-slices DIR`). The SLICES panel lists them, with name, place, size, format and scale. Right-click a slice to DIVIDE it into columns, rows or a grid. A slice can have a folder of its own, a slice in a group can go to a folder named for the group, and the document remembers its export folder, so the next export does not ask.
+- **RIP layers** (Layer > NEW LAYER OF KIND > NEW RIP LAYER, `--rip`; manual Ch. 25): a layer that is a RIPscrip recording. Draw with DRAW's tools and each action is written as BBS vector commands, shown as a terminal plays them, with its size and its time over a modem.
+- **Text on RIP layers**: click and type in the BGI's stroke fonts or the 8x8 one.
+- **RIP compiler**: File > EXPORT RIPSCRIP turns several layers (picture layers too, at 640 x 350) into one RIPscrip file that draws them pixel for pixel, checked by replaying it. COMPILED... in the RIP panel does it for one layer.
+- **RIP buttons and regions**: two tools for the places a caller can click, with their label, key, look and what they send, and a RIP workspace that has them in the toolbox.
+- **Teletext layers** (Layer > NEW LAYER OF KIND > NEW TELETEXT LAYER, `--teletext`; manual Ch. 25): paint a teletext page with DRAW's tools, and the control codes find their own place. Clashes are framed, with three ways to mend them; codes by hand if you like. Opens and exports `.tti` and `.t42`, edit.tf links, raw codes and flashing GIFs. Level 2.5: its own 8 colors, side panels.
+- **3D layers** (Layer > NEW LAYER OF KIND > NEW 3D LAYER, `--model`; manual Ch. 25): bring in `.obj`, `.glb`, `.gltf` or bu1ld0r models, place and light them with G / R / S and a camera, and get pixel art: pixel isometric view, light in bands, the document's palette, dither, outlines. Layers as textures or as thick boards, keys over frames, sprite sheets of 4, 8 or 16 sides.
+- **Live effects** (Effects > ADD LIVE EFFECT..., `--effect`; manual Ch. 26): shadows, glows, strokes, bevels, blurs, CRT and more on any layer or group, without touching its pixels. Order them, mix them, blend them, turn them off, APPLY them, or save them as a style. Text stays text and code effects can be in the list too.
+- **Shader layers** (Layer > NEW LAYER OF KIND > NEW SHADER LAYER, `--shader`; manual Ch. 26): layers drawn by a GLSL shader, 15 to start with. Settings in LAYER PROPERTIES, places dragged on the canvas, LIVE or a time for each frame. Write your own `.frag`, or open one from ShaderToy; mistakes are shown by line.
+- **UNICODE text art**: a fourth KIND of TEXTMODE layer with 24-bit colors, where the tools paint half blocks, quadrants, sextants, octants or Braille dots, and 32 pages of characters to pick from, drawn with GNU Unifont.
+- **UTF-8 ANSI** (`.utf8ans`): text art for terminals of today, in and out; EXPORT ANSI has a TEXT row for it.
+- **Sixel** pictures (`.six`): open them, File > MORE EXPORTS > EXPORT SIXEL..., `--export art.six`.
+- **Guides and rulers** (View > GUIDES + RULERS): drag guides out of the rulers, type them in pixels or per cent, or lay them at equal parts. They are saved in the `.draw`. Selections, shapes, slices and moved things snap to them (Edit > SNAP TO GUIDES), or to the slices' edges (SNAP TO SLICES). SLICES FROM GUIDES cuts the canvas along them.
+- The **Bezier tool**'s nodes and handles look like the vector tools' and keep their size at every zoom.
 - New toolbox buttons: DIRECT SELECT, SLICE, TRANSPARENCY, WARP. Every built-in workspace but Annotate now has the same toolbox, in the same order. A toolbox you arranged yourself stays as it is; add the buttons in Customize Toolbars.
 - **Inkscape** keymap in Customize Controls > LOAD PRESET.
 - The Browser and file dialogs show thumbnails of SVG, RIPscrip, PDF, EPS and DeluxePaint files, and the Browser opens PSD, Aseprite and DeluxePaint files. `--thumbnail IN OUT.png` makes one without a window.
+- **Shape numbers in the panel**: a Smart Shape's sides, slices, hole, rounding and the rest are sliders in FILL AND STROKE and on the Tool Options bar, live, one undo step each.
+- **Pieces of a smart shape**: with Direct Select, `Alt`+click picks one segment of a pill or slice of a pie, `Alt`+`Shift`+click adds or removes one.
+- **Brush as a fill**: the custom brush is a STYLE of the Fill tool on picture and vector layers, and FILL AND STROKE has FROM: BRUSH, FLIP X and FLIP Y.
+- **FILL ADJUST** has the vector fills' box: drag its corners and sides to size the tiles, its round handle to turn them, `Ctrl` for 15° steps.
+- Drop a palette chip on a see-through part of the canvas: the transparency grid's squares take that colour. With the grid off, the one colour see-through parts show does.
+- **AUDIO > LOOP TRACK** repeats the playing track forever.
+- **Dragging layers**: the panel shows exactly where a layer lands. A line between two rows, indented as the layer will be, or the group's row lit up: into the group. A group can now be dropped next to as well as into, in the panel and on the X-sheet, and a moved group's undo and redo put it back exactly.
+- Fixed: ALIGN and DISTRIBUTE put a layer in the wrong place when it, or the one it lines up with, had been moved with the Move tool before.
+- Fixed: a right-click on an open main menu went through to the canvas under it.
 - Fixed: finishing a polygon with `Enter` left out its fill and its undo step.
 - Fixed: `Ctrl+Shift+[` (layer to the bottom) also acted as `Esc`.
 - Fixed: `M` or `W` after a polygon selection left it half open.

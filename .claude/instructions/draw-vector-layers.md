@@ -58,6 +58,10 @@ Drawer's bins with the Fill tool · `-RASTER` `VECR_` · `-CONVERT` `VECC_` · `
 
 - Pure BASIC: `QA/unit/vector-unit.bas`. Native: `g++ -O1 -Wall -Wextra -fsanitize=address,undefined
   DEV/vector/unit.cpp`. After a change to booleans, offsets or tracers also the fuzzers in `DEV/vector/`.
-- GUI: `QA/tests/vector-*.sh`, `slice-tool.sh`, `slice-props.sh`, `transparency-tool.sh`, `warp-tool.sh`, `file-thumbnails.sh`;
+- GUI: `QA/tests/vector-*.sh`, `slice-tool.sh`, `slice-props.sh`, `slice-folders.sh`, `guides.sh`, `transparency-tool.sh`, `warp-tool.sh`, `file-thumbnails.sh`;
   helpers in `QA/vector-lib.sh`. Under Xvfb a press with Alt held never arrives: use `altdrag`.
+- Slices + guides share one text (`SLC_text$`, chunk "SL03": export folder, `G v16 h40`, a line a slice with its folder) and one undo kind. Guides / rulers / snapping:
+  `TOOLS/GUIDES` (`GDL_`, 3740-3759): `GDL_mouse%` runs in `MOUSE_should_skip_tool_actions%`, before every tool; `GDL_snap_px` (drawing tools' pixel, list `GDL_tool%`),
+  `GDL_snap_edge%`, `GDL_snap_box` (Move, slices, `VECA_guides`), all after `GRID_snap_xy`. A new tool that places points goes in `GDL_tool%`.
+- The Bezier tool's nodes are drawn by `BEZIER_overlay` with the vector marks (`VECD_mark_in`, `VECD_handle`), at screen size; its reach is in screen pixels.
 - Dump lines: `VEC` / `VECO` / `VECD` / `VGR*` / `VMC` / `VANMO` / `VANMK` / `VFL*` / `VECP` / `VECAL` / `FADE` / `SLICE*` / `WARP*`.

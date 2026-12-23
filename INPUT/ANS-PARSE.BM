@@ -18,6 +18,14 @@ $INCLUDEONCE
 '
 FUNCTION ANS_unicode_to_cp437% (cp AS LONG)
     IF cp < 128 THEN ANS_unicode_to_cp437% = cp: EXIT FUNCTION
+    DIM k AS INTEGER, p AS LONG, h AS STRING, t AS STRING
+    IF cp < 65536 THEN
+        t = ANS_CP_0 + ANS_CP_1 + ANS_CP_2 + ANS_CP_3: h = RIGHT$("0000" + HEX$(cp), 4): p = INSTR(t, h)
+        DO WHILE p
+            IF (p AND 3) = 1 THEN k = (p - 1) \ 4: ANS_unicode_to_cp437% = _IIF(k = 0, 32, k): EXIT FUNCTION
+            p = INSTR(p + 1, t, h)
+        LOOP
+    END IF
     SELECT CASE cp
         ' Shade + block elements (U+2580..U+2593)
         CASE &H2591                 : ANS_unicode_to_cp437% = 176 ' ░
@@ -70,8 +78,83 @@ FUNCTION ANS_unicode_to_cp437% (cp AS LONG)
         CASE &H2663                 : ANS_unicode_to_cp437% = 5
         CASE &H2660                 : ANS_unicode_to_cp437% = 6
         CASE ELSE
-            IF cp >= 160 AND cp <= 255 THEN ANS_unicode_to_cp437% = cp ELSE ANS_unicode_to_cp437% = 63 ' '?'
+            ANS_unicode_to_cp437% = 63 ' '?'
     END SELECT
+END FUNCTION
+
+''
+' Character ch (0 - 255) of CP437 as its codepoint.
+FUNCTION ANS_cp437_to_unicode& (ch AS INTEGER)
+    DIM t AS STRING
+    SELECT CASE ch \ 64
+        CASE 0: t = ANS_CP_0
+        CASE 1: t = ANS_CP_1
+        CASE 2: t = ANS_CP_2
+        CASE ELSE: t = ANS_CP_3
+    END SELECT
+    ANS_cp437_to_unicode& = VAL("&H" + MID$(t, (ch AND 63) * 4 + 1, 4) + "&")
+END FUNCTION
+
+FUNCTION ANS_utf8$ (cp AS LONG)
+    IF cp < 128 THEN
+        ANS_utf8$ = CHR$(cp)
+    ELSEIF cp < 2048 THEN
+        ANS_utf8$ = CHR$(192 OR cp \ 64) + CHR$(128 OR (cp AND 63))
+    ELSEIF cp < 65536 THEN
+        ANS_utf8$ = CHR$(224 OR cp \ 4096) + CHR$(128 OR (cp \ 64 AND 63)) + CHR$(128 OR (cp AND 63))
+    ELSE
+        ANS_utf8$ = CHR$(240 OR cp \ 262144) + CHR$(128 OR (cp \ 4096 AND 63)) + CHR$(128 OR (cp \ 64 AND 63)) + CHR$(128 OR (cp AND 63))
+    END IF
+END FUNCTION
+
+''
+' An ANSI stream DRAW wrote (cols wide) for a terminal of today: UTF-8, the symbols at 1 - 31 too;
+' bold is a bright colour (90 - 97), blink a bright background (100 - 107); every line ends with a
+' reset and a line feed, so it does not matter how wide the terminal is. No SAUCE.
+FUNCTION ANS_to_utf8$ (body AS STRING, cols AS INTEGER)
+    DIM o AS STRING, i AS LONG, n AS LONG, e AS LONG, c AS INTEGER, x AS INTEGER, cur AS STRING, sg AS STRING
+    n = LEN(body): i = 1
+    DO WHILE i <= n
+        c = ASC(body, i)
+        IF c = 27 THEN
+            e = INSTR(i, body, "m"): IF e = 0 THEN EXIT DO
+            sg = MID$(body, i + 2, e - i - 2): i = e + 1
+            IF INSTR(sg, "8;5;") = 0 _ANDALSO INSTR(sg, "8;2;") = 0 THEN sg = ANS_sgr_modern$(sg): cur = CHR$(27) + "[" + sg + "m" ELSE cur = _IIF(LEFT$(sg, 2) = "48" _ANDALSO INSTR(cur, "[38") > 0 _ANDALSO INSTR(cur, "[48") = 0, cur, "") + CHR$(27) + "[" + sg + "m"
+            IF sg = "0" THEN cur = ""
+            o = o + CHR$(27) + "[" + sg + "m": _CONTINUE
+        END IF
+        i = i + 1
+        IF c = 13 THEN _CONTINUE
+        IF c = 10 THEN
+            IF x > 0 _ANDALSO LEN(cur) > 0 _ANDALSO RIGHT$(o, 4) <> CHR$(27) + "[0m" THEN o = o + CHR$(27) + "[0m"
+            o = o + CHR$(10): x = 0: _CONTINUE
+        END IF
+        IF x >= cols THEN o = o + _IIF(RIGHT$(o, 4) = CHR$(27) + "[0m", "", CHR$(27) + "[0m") + CHR$(10) + cur: x = 0
+        IF c = ANS_RAW _ANDALSO i <= n THEN c = ASC(body, i) - 64: i = i + 1
+        IF c > 31 _ANDALSO c < 127 THEN o = o + CHR$(c) ELSE o = o + ANS_utf8$(ANS_cp437_to_unicode&(c))
+        x = x + 1
+    LOOP
+    IF RIGHT$(o, 1) <> CHR$(10) THEN o = o + CHR$(27) + "[0m" + CHR$(10)
+    ANS_to_utf8$ = o
+END FUNCTION
+
+''
+' DRAW's "0;1;5;3x;4y" as bright colours.
+FUNCTION ANS_sgr_modern$ (sg AS STRING)
+    DIM t AS STRING, w AS STRING, p AS LONG, hi AS INTEGER, bl AS INTEGER, o AS STRING
+    t = sg + ";"
+    DO WHILE LEN(t)
+        p = INSTR(t, ";"): w = LEFT$(t, p - 1): t = MID$(t, p + 1)
+        SELECT CASE VAL(w)
+            CASE 0: hi = 0: bl = 0: o = "0"
+            CASE 1: hi = 60
+            CASE 5: bl = 60
+            CASE 30 TO 37: o = o + _IIF(LEN(o), ";", "") + _TOSTR$(VAL(w) + hi)
+            CASE 40 TO 47: o = o + _IIF(LEN(o), ";", "") + _TOSTR$(VAL(w) + bl)
+            CASE ELSE: o = o + _IIF(LEN(o), ";", "") + w
+        END SELECT
+    LOOP
+    ANS_sgr_modern$ = o
 END FUNCTION
 
 ''
@@ -241,7 +324,7 @@ FUNCTION ANS_parse_stream% (ansData AS STRING, wrapWidth AS INTEGER, iceDefault 
             EXIT DO
         ELSE ' printable glyph
             ' UTF-8 block/box art: decode the multi-byte sequence to a CP437 glyph.
-            adv = 1
+            adv = 1: cp = 0
             IF utf8 AND c >= 194 AND c <= 244 THEN
                 IF c <= 223 AND i + 1 <= n THEN
                     cp = (c AND 31) * 64 + (ASC(ansData, i + 1) AND 63): adv = 2
@@ -272,7 +355,7 @@ FUNCTION ANS_parse_stream% (ansData AS STRING, wrapWidth AS INTEGER, iceDefault 
             END IF
             IF x >= 0 AND x < wrap THEN
                 ANS_resolve_colors fgI, bgI, bold, blink, reverse, iceDefault, fgRGBset, fgRGB, bgRGBset, bgRGB, outFg, outBg
-                ANS_CELLS(x, y).ch = c
+                ANS_CELLS(x, y).ch = c: ANS_CELLS(x, y).cp = cp
                 ANS_CELLS(x, y).fg = outFg
                 ANS_CELLS(x, y).bg = outBg
                 IF y < ANS_SNAP_LO THEN ANS_SNAP_LO = y

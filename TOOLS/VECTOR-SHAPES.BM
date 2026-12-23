@@ -29,7 +29,7 @@ FUNCTION VSH_spec$ (kind AS STRING)
         CASE "pie": VSH_spec$ = "SLICES 5 0 30 1 1|HOLE 6 0 90 5 2"
         CASE "pacman": VSH_spec$ = "MOUTH 5 0 170 5 1|HOLE 6 0 90 5 2|TURN 7 -360 360 15 0"
         CASE "tab": VSH_spec$ = "RADIUS 5 0 9999 1 1|SIDE 6 0 3 1 3"
-        CASE "pill": VSH_spec$ = "ROUND 5 0 100 5 1|PARTS 6 1 16 1 2"
+        CASE "pill": VSH_spec$ = "ROUND 5 0 100 5 1|SEGMENTS 6 1 16 1 2"
         CASE "bevel": VSH_spec$ = "BEVEL 5 0 9999 1 1|BORDER 6 0 99 1 2|OUTSIDE 7 0 1 1 0"
         CASE "arrow": VSH_spec$ = "STEM 5 10 90 5 1|HEAD 6 10 80 5 2|FLARE 7 50 200 5 0|THICK 8 4 999 1 0"
         CASE "dice", "solid": VSH_spec$ = "DEPTH 6 10 300 2 1|TURN 8 -360 360 5 3|TILT 7 -360 360 5 0|DICE 5 4 30 1 0"
@@ -279,3 +279,104 @@ SUB VSH_place (i AS LONG)
     END IF
     VEC_O(i).d = VEC_nodes$
 END SUB
+
+' =============================================================================
+' A SHAPE'S PIECES
+' =============================================================================
+
+''
+' How many pieces shape i is made of: a pie's slices, a pill's segments, a bevel's frame and
+' middle. 0 = it is one piece.
+FUNCTION VSH_pieces% (i AS LONG)
+    DIM n AS INTEGER
+    IF VEC_O(i).kind <> VEC_SMART THEN EXIT FUNCTION
+    SELECT CASE VSH_kind$(i)
+        CASE "pie": n = VEC_O(i).p5
+        CASE "pill": n = VEC_O(i).p6
+        CASE "bevel": IF VEC_O(i).p6 <> 0 THEN n = 2
+    END SELECT
+    IF n > 1 THEN VSH_pieces% = n
+END FUNCTION
+
+''
+' Piece k (1 ...) of shape i as VEC_ND, in the shape's own place.
+SUB VSH_piece (i AS LONG, k AS INTEGER)
+    DIM x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, a AS DOUBLE, b AS DOUBLE, r AS DOUBLE, u AS DOUBLE, v AS DOUBLE, h AS DOUBLE, n AS INTEGER
+    x1 = VEC_O(i).p1: y1 = VEC_O(i).p2: x2 = VEC_O(i).p3: y2 = VEC_O(i).p4
+    VEC_NC = 0
+    SELECT CASE VSH_kind$(i)
+        CASE "pie"
+            n = VEC_O(i).p5: r = VEC_O(i).p6 / 100
+            a = 2 * _PI * (k - 1) / n - _PI / 2: b = 2 * _PI * k / n - _PI / 2
+            VSH_arc x1, y1, x2, y2, a, b, 0
+            IF r > 0 THEN VSH_arc x1, y1, x2 * r, y2 * r, b, a, 1 ELSE VEC_node_add x1, y1, 0
+        CASE "pill" ' between the dividers at u and v; its ends are half ellipses, r wide and h high
+            n = VEC_O(i).p6: h = (y2 - y1) / 2: r = _MIN(h * VEC_O(i).p5 / 100, (x2 - x1) / 2)
+            u = VSH_divider#(i, k - 1): v = VSH_divider#(i, k)
+            a = x1 + r: b = x2 - r
+            IF u < a THEN VSH_join a, y1 + h, r, h, _PI + _ACOS(_MIN(1, (a - u) / r)), _PI + _ACOS((a - _MIN(v, a)) / r) ELSE IF u <= b THEN VSH_join u, y1, 0, 0, 0, 0
+            IF v > b THEN
+                VSH_join b, y1 + h, r, h, -_ACOS((_MAX(u, b) - b) / r), -_ACOS(_MIN(1, (v - b) / r))
+                VSH_join b, y1 + h, r, h, _ACOS(_MIN(1, (v - b) / r)), _ACOS((_MAX(u, b) - b) / r)
+            ELSEIF v >= a THEN
+                VSH_join v, y1, 0, 0, 0, 0: VSH_join v, y2, 0, 0, 0, 0
+            END IF
+            IF u < a THEN VSH_join a, y1 + h, r, h, _PI - _ACOS((a - _MIN(v, a)) / r), _PI - _ACOS(_MIN(1, (a - u) / r)) ELSE IF u <= b THEN VSH_join u, y2, 0, 0, 0, 0
+            IF u <= x1 _ANDALSO r > 0 THEN VEC_ND(1).ix = VEC_ND(VEC_NC).ix: VEC_ND(1).iy = VEC_ND(VEC_NC).iy: VEC_ND(1).tp = VEC_SMOOTH: VEC_NC = VEC_NC - 1 ' (its tip: once)
+        CASE "bevel"
+            a = VEC_O(i).p6: IF VEC_O(i).p7 THEN a = -a
+            u = 0: IF (a > 0) = (k = 2) THEN u = a ' (piece 1 the frame, 2 what is in it: the smaller octagon)
+            IF k = 1 THEN VSH_octagon x1, y1, x2, y2, VEC_O(i).p5: VSH_octagon x1 + a, y1 + a, x2 - a, y2 - a, VEC_O(i).p5 ELSE VSH_octagon x1 + u, y1 + u, x2 - u, y2 - u, VEC_O(i).p5
+    END SELECT
+    IF VEC_NC THEN VEC_ND(1).cl = -1
+END SUB
+
+''
+' The outline goes on with an arc (rx = 0: with the point cx, cy); the last node is not made twice.
+SUB VSH_join (cx AS DOUBLE, cy AS DOUBLE, rx AS DOUBLE, ry AS DOUBLE, a0 AS DOUBLE, a1 AS DOUBLE)
+    DIM x AS DOUBLE, y AS DOUBLE, on1 AS INTEGER
+    x = cx + rx * COS(a0): y = cy + ry * SIN(a0)
+    IF VEC_NC THEN on1 = (ABS(VEC_ND(VEC_NC).x - x) < .001 _ANDALSO ABS(VEC_ND(VEC_NC).y - y) < .001)
+    IF rx > 0 THEN
+        VSH_arc cx, cy, rx, ry, a0, a1, _IIF(on1, 2, _IIF(VEC_NC, 1, 0))
+    ELSEIF on1 = 0 THEN
+        VEC_node_add x, y, (VEC_NC = 0)
+    END IF
+END SUB
+
+''
+' Where a pill's divider k is (0 and SEGMENTS: its ends).
+FUNCTION VSH_divider# (i AS LONG, k AS INTEGER)
+    DIM a AS DOUBLE
+    a = VEC_O(i).p1 + (VEC_O(i).p3 - VEC_O(i).p1) * k / VEC_O(i).p6
+    IF k > 0 _ANDALSO k < VEC_O(i).p6 THEN IF VEC_O(i).p1 - INT(VEC_O(i).p1) = .5 _ANDALSO VEC_O(i).p2 - INT(VEC_O(i).p2) = .5 THEN a = INT(a) + .5 ' (made on the pixels: the dividers too)
+    VSH_divider# = a
+END FUNCTION
+
+''
+' Shape i as a group of its pieces, each with the shape's look: how many (0 = it has none). The
+' group has the shape's id, place in the list and opacity.
+FUNCTION VSH_split% (i AS LONG)
+    DIM n AS INTEGER, k AS INTEGER, j AS LONG, o AS VEC_OBJ, w AS STRING, id AS LONG
+    n = VSH_pieces%(i): IF n = 0 THEN EXIT FUNCTION
+    DIM d(1 TO n) AS STRING
+    FOR k = 1 TO n
+        VSH_piece i, k: VSH_place i: d(k) = VEC_O(i).d
+    NEXT k
+    o = VEC_O(i): id = o.id
+    SELECT CASE VSH_kind$(i)
+        CASE "pie": w = "Slice"
+        CASE "pill": w = "Segment"
+        CASE ELSE: w = "Bevel"
+    END SELECT
+    VEC_wipe VEC_O(i)
+    VEC_O(i).id = id: VEC_O(i).par = o.par: VEC_O(i).kind = VEC_GROUP: VEC_O(i).nm = o.nm: VEC_O(i).fr = o.fr: VEC_O(i).op = o.op: VEC_O(i).tg = o.tg: VEC_O(i).fk = VEC_P_NONE
+    FOR k = 1 TO n
+        j = VEC_new&(VEC_PATH, id): VEC_O(j).d = d(k)
+        VEC_O(j).nm = w + STR$(k)
+        VEC_O(j).fk = o.fk: VEC_O(j).fc = o.fc: VEC_O(j).fg = o.fg: VEC_O(j).sk = o.sk: VEC_O(j).sc = o.sc: VEC_O(j).sg = o.sg: VEC_O(j).sw = o.sw: VEC_O(j).al = o.al
+        VEC_O(j).cap = o.cap: VEC_O(j).jn = o.jn: VEC_O(j).ml = o.ml: VEC_O(j).dash = o.dash: VEC_O(j).dof = o.dof: VEC_O(j).rule = o.rule: VEC_O(j).fr = o.fr
+        IF w = "Bevel" _ANDALSO k = 1 THEN VEC_O(j).rule = VEC_EVENODD
+    NEXT k
+    VSH_split% = n
+END FUNCTION

@@ -25,8 +25,17 @@ DECLARE LIBRARY "../native/rip_script"
     SUB rip_setpal (BYVAL i AS LONG, BYVAL v AS LONG)
     FUNCTION rip_near& (BYVAL c AS _UNSIGNED LONG, BYVAL mix AS LONG)
     FUNCTION rip_areas& (BYVAL src AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL tol AS DOUBLE)
+    FUNCTION rip_compile& (BYVAL src AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
+    FUNCTION rip_compile_wrong& (t AS STRING, BYVAL l AS LONG, BYVAL w AS LONG, BYVAL h AS LONG)
     FUNCTION rip_text_len& (BYVAL which AS LONG, BYVAL bk AS LONG)
     SUB rip_text (BYVAL which AS LONG, t AS STRING)
+    FUNCTION rip_chr& (BYVAL n AS LONG, t AS STRING, BYVAL l AS LONG)
+    SUB rip_live (t AS STRING, BYVAL l AS LONG, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL keep AS LONG)
+    FUNCTION rip_measure& (t AS STRING, BYVAL n AS LONG, BYVAL which AS LONG)
+    FUNCTION rip_strip& (t AS STRING, BYVAL l AS LONG)
+    FUNCTION rip_border& (BYVAL x AS LONG, BYVAL y AS LONG)
+    FUNCTION rip_ispal& (BYVAL i AS LONG)
+    FUNCTION rip_used& (BYVAL i AS LONG)
 END DECLARE
 
 CONST VRP_ACT_EXPORT = 3603  ' File > EXPORT RIPSCRIP...
@@ -35,7 +44,11 @@ CONST VRP_W = 640, VRP_H = 350
 
 DIM SHARED VRP_SHOW AS INTEGER   ' the preview is on
 DIM SHARED VRP_NOTE AS STRING    ' what RIPscrip could not say / what a read file had that was left out
-DIM SHARED VRP_FONTED AS INTEGER ' the 8x8 font is handed over
+DIM SHARED VRP_FONTED AS INTEGER ' the 8x8 font and the stroke fonts are handed over
 DIM SHARED VRP_T AS STRING, VRP_LN AS STRING ' the file so far, its line being written
 DIM SHARED VRP_C AS STRING, VRP_S AS STRING, VRP_L AS STRING ' the colour, fill and line style in force (their commands)
+DIM SHARED VRP_RAW AS INTEGER    ' commands go to VRP_T one after another, not in a file's lines (TOOLS/RIP-LAYER)
+DIM SHARED VRP_FILLP AS INTEGER, VRP_LINEP AS INTEGER ' the fill pattern (1 = solid) and line style (0 = whole) of what asks for none
+VRP_FILLP = 1
+CONST VRP_FONTS = "TRIP LITT SANS GOTH SCRI SIMP TSCR LCOM EURO BOLD" ' stroke fonts 1 - 10 (ASSETS/FONTS/BGI)
 DIM SHARED VRP_USE(0 TO 63) AS LONG, VRP_PAL(0 TO 15) AS INTEGER ' how often an EGA colour is used; the 16

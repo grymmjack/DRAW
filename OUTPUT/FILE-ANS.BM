@@ -654,6 +654,7 @@ FUNCTION ANS_render_stream$
     IF srcImg& < -1 THEN SAFE_FREEIMAGE srcImg&
 
     content = ANS_serialize$(ANS_EXPORT.mode)
+    IF ANS_EXPORT.utf8 THEN ANS_render_stream$ = ANS_to_utf8$(content, cols): EXIT FUNCTION
 
     ' SAUCE font name drives the re-import cell height (8x16 vs 8x8).
     IF ANS_EXPORT.font8x8 THEN ANS_EXPORT.fontName = "IBM VGA50" ELSE ANS_EXPORT.fontName = "IBM VGA"
@@ -679,7 +680,7 @@ SUB EXPORT_ansi
     DIM content      AS STRING
     DIM ff           AS INTEGER
 
-    ext$ = ".ans"
+    ext$ = _IIF(ANS_EXPORT.utf8, ".utf8ans", ".ans")
 
     IF CFG.LAST_DIR_SAVE$ <> "" THEN
         default_path$ = CFG.LAST_DIR_SAVE$ + "/"
@@ -691,7 +692,7 @@ SUB EXPORT_ansi
         default_path$ = ""
     END IF
 
-    filterStr$    = "ANSI (*.ans)|*.ans"
+    filterStr$    = "ANSI (*" + ext$ + ")|*" + ext$
     ' Keep the current tool across the dialog (it used to switch to TOOL_NULL,
     ' leaving only an arrow until a tool was picked again).
     ' MOUSE_cleanup_after_dialog stops the dismissing click from reaching it.
@@ -907,7 +908,7 @@ FUNCTION ANSI_export_dialog%
     DIM selSrc      AS INTEGER, selMode AS INTEGER, selCell AS INTEGER, selFont8 AS INTEGER, selCols AS INTEGER, i AS INTEGER
     DIM cols        AS INTEGER, rows AS INTEGER, cellH AS INTEGER, cw AS INTEGER, ch AS INTEGER, stp AS INTEGER
     DIM autoC       AS INTEGER, isAuto AS INTEGER, sizeInfo AS STRING, hasSel AS INTEGER
-    DIM srcY        AS INTEGER, modeY AS INTEGER, cellY AS INTEGER, fontY AS INTEGER, sizeY AS INTEGER
+    DIM srcY        AS INTEGER, modeY AS INTEGER, cellY AS INTEGER, fontY AS INTEGER, encY AS INTEGER, sizeY AS INTEGER, selUtf8 AS INTEGER
     DIM tgX         AS INTEGER, tgW AS INTEGER, tgH AS INTEGER, tgGap AS INTEGER
     DIM twoX        AS INTEGER, twoW AS INTEGER, twoGap AS INTEGER
     DIM srcX        AS INTEGER, srcW AS INTEGER, srcGap AS INTEGER
@@ -924,10 +925,10 @@ FUNCTION ANSI_export_dialog%
     hasSel = SELECTION_has_active%
     IF hasSel THEN selSrc = ANS_SRC_SELECTION ELSE selSrc = ANS_SRC_FLAT
     selCell  = ANS_EXPORT.cellMode
-    selFont8 = ANS_EXPORT.font8x8
+    selFont8 = ANS_EXPORT.font8x8: selUtf8 = ANS_EXPORT.utf8
     cw       = 1: ch = 1: selCols = 1
 
-    DIALOG_init ctx, 344, 350
+    DIALOG_init ctx, 344, 371
     ctx.prevH     = 112
     tw            = ctx.w - 2 : th = ctx.prevH
     ctx.origThumb = 0         : ctx.previewThumb = 0
@@ -939,7 +940,8 @@ FUNCTION ANSI_export_dialog%
     modeY = srcY + 21
     cellY = modeY + 21
     fontY = cellY + 21
-    sizeY = fontY + 21
+    encY  = fontY + 21
+    sizeY = encY + 21
     srcX  = 52 : srcW = 74 : srcGap = 78
     tgX   = 52 : tgW = 56  : tgH = 15             : tgGap = 60
     twoX  = 52 : twoW = 88 : twoGap = 92
@@ -983,6 +985,8 @@ FUNCTION ANSI_export_dialog%
         IF DIALOG_hit%(ctx, twoX + twoGap, fontY, twoW, tgH) THEN
             IF selFont8 = 0 THEN selFont8 = -1: cellsDirty = -1
         END IF
+        IF DIALOG_hit%(ctx, twoX, encY, twoW, tgH) THEN selUtf8 = 0
+        IF DIALOG_hit%(ctx, twoX + twoGap, encY, twoW, tgH) THEN selUtf8 = -1
         ' --- Column steppers (rebuild grid) ---
         stp = 1: IF selCell = ANS_CELLMODE_PERPIXEL THEN stp = 8
         IF DIALOG_hit%(ctx, mnX, sizeY, stW, tgH) THEN
@@ -1071,6 +1075,9 @@ FUNCTION ANSI_export_dialog%
         DIALOG_draw_label ctx, 8, fontY + 2, "FONT:"
         DIALOG_draw_toggle twoX, fontY, twoW, tgH, "VGA 8X16", (selFont8 = 0)
         DIALOG_draw_toggle twoX + twoGap, fontY, twoW, tgH, "VGA50 8X8", (selFont8 <> 0)
+        DIALOG_draw_label ctx, 8, encY + 2, "TEXT:"
+        DIALOG_draw_toggle twoX, encY, twoW, tgH, "DOS CP437", (selUtf8 = 0)
+        DIALOG_draw_toggle twoX + twoGap, encY, twoW, tgH, "UTF-8", (selUtf8 <> 0)
         DIALOG_draw_label ctx, 8, sizeY + 2, "SIZE:"
         DIALOG_draw_button_role ctx, mnX, sizeY, stW, tgH, "-", DLG_BTN_PLAIN
         DIALOG_draw_label ctx, numX, sizeY + 2, LTRIM$(STR$(cols))
@@ -1091,6 +1098,7 @@ FUNCTION ANSI_export_dialog%
         ANS_EXPORT.mode     = selMode
         ANS_EXPORT.cellMode = selCell
         ANS_EXPORT.font8x8  = selFont8
+        ANS_EXPORT.utf8     = selUtf8
         ANS_EXPORT.cols     = selCols
         ANS_EXPORT.autoSize = isAuto
         IF selMode = ANS_MODE_ICE THEN ANS_EXPORT.ice = -1 ELSE ANS_EXPORT.ice = 0

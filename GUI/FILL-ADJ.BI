@@ -20,12 +20,12 @@ CONST FILL_ADJ_PAINT_BRUSH    = 0 ' Custom brush tiling
 CONST FILL_ADJ_PAINT_PATTERN  = 1 ' Drawer pattern tiling
 CONST FILL_ADJ_PAINT_GRADIENT = 2 ' Drawer gradient mapping
 
-' Drag mode constants for L-shaped handle
+' Drag mode constants (the vector fills' box: TOOLS/VECTOR-FILL)
 CONST FILL_ADJ_DRAG_NONE    = 0   ' Not dragging
 CONST FILL_ADJ_DRAG_PAN     = 1   ' Dragging background = pan origin
-CONST FILL_ADJ_DRAG_UNIFORM = 2   ' Dragging corner handle = uniform scale
-CONST FILL_ADJ_DRAG_SCALE_X = 3   ' Dragging horizontal arm = scale X only
-CONST FILL_ADJ_DRAG_SCALE_Y = 4   ' Dragging vertical arm = scale Y only
+CONST FILL_ADJ_DRAG_UNIFORM = 2   ' The far corner = uniform scale
+CONST FILL_ADJ_DRAG_SCALE_X = 3   ' The first side's end = scale X only
+CONST FILL_ADJ_DRAG_SCALE_Y = 4   ' The second side's end = scale Y only
 CONST FILL_ADJ_DRAG_ROTATE  = 5   ' Dragging rotation handle = rotate tile
 CONST FILL_ADJ_DRAG_DITHER  = 6   ' D held + drag = move the dither pattern
 CONST FILL_ADJ_ROT_SNAP     = 15  ' Ctrl + rotate drag: degrees a step
@@ -81,13 +81,16 @@ TYPE FILL_ADJ_OBJ
     START_TILE_W   AS SINGLE  ' Tile W at drag start (for scale drags)
     START_TILE_H   AS SINGLE  ' Tile H at drag start (for scale drags)
     START_ROTATION AS SINGLE  ' Rotation at drag start (for rotate drags)
-    START_ANGLE    AS SINGLE  ' Mouse angle at drag start (radians)
+    MOVED          AS INTEGER ' the drag has moved the pointer
+    BOX_NX         AS INTEGER ' the box: how many tiles wide and high ...
+    BOX_NY         AS INTEGER
+    BOX_I          AS LONG    ' ... from which tile on (FILL_ADJ_frame)
+    BOX_J          AS LONG
 END TYPE
 
 DIM SHARED FILL_ADJ             AS FILL_ADJ_OBJ
 DIM SHARED FILL_ADJ_POLY_X(999) AS INTEGER
 DIM SHARED FILL_ADJ_POLY_Y(999) AS INTEGER
-DIM SHARED FILL_ADJ_ICON_HANDLE AS LONG ' Loaded PNG widget handle (0 = not loaded, -1 = no file)
 
 ' The fill's own dither (BUGS.md 2026-11-15), set while a fill is adjusted:
 '   D tap = cycle the mode (the per-pixel ones, then the error diffusions

@@ -1,0 +1,969 @@
+''
+' DRAW - TOOLS/LAYER-3D.BM
+' =============================================================================
+' 3D layers. See LAYER-3D.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+FUNCTION L3D_is% (slot AS INTEGER)
+    DIM k AS INTEGER
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    IF CLAY_is_code%(slot) = 0 THEN EXIT FUNCTION
+    k = CLAY_of%(slot): IF k THEN L3D_is% = (CLAY(k).kind = CLAY_KIND_3D)
+END FUNCTION
+
+''
+' TRUE: the canvas is this layer's view: any tool but those that look at the picture or the page.
+FUNCTION L3D_wants%
+    IF L3D_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    SELECT CASE CURRENT_TOOL%
+        CASE TOOL_PICKER, TOOL_PAN, TOOL_ZOOM, TOOL_CROP, TOOL_SLICE, TOOL_MARQUEE, TOOL_SELECT_RECT TO TOOL_SELECT_FREE, TOOL_SELECT_WAND
+        CASE ELSE: L3D_wants% = TRUE
+    END SELECT
+END FUNCTION
+
+' =============================================================================
+' THE SCENE
+' =============================================================================
+
+FUNCTION L3D_out$ (n AS LONG)
+    DIM s AS STRING
+    IF n <= 0 THEN EXIT FUNCTION
+    s = SPACE$(n): r3d_take s: L3D_out$ = s
+END FUNCTION
+
+FUNCTION L3D_name$ (i AS INTEGER, what AS INTEGER) ' what: 0 its name, 1 its model, 2 the model's file
+    L3D_name$ = L3D_out$(r3d_name&(i, what))
+END FUNCTION
+
+''
+' slot's scene in the model, at the current frame. FALSE = it is no 3D layer.
+FUNCTION L3D_use% (slot AS INTEGER)
+    DIM s AS STRING, id AS LONG
+    IF L3D_is%(slot) = 0 THEN EXIT FUNCTION
+    L3D_use% = -1: L3D_frame _IIF(ANIM_has_frames%, ANIM.current, 0)
+    s = CLAY_VALS(CLAY_of%(slot)): IF slot = CURRENT_LAYER% THEN id = LAYERS(slot).historyId&: IF id <> L3D.selId THEN L3D.selId = id: L3D.sel = -1
+    IF s <> L3D_SRC THEN
+        L3D_SRC = s: s = MID$(s, 5)
+        IF LEN(s) THEN IF r3d_parse&(s, LEN(s)) = 0 THEN r3d_new
+        IF LEN(s) = 0 THEN r3d_new
+    END IF
+    IF slot = CURRENT_LAYER% _ANDALSO L3D.sel >= r3d_count& THEN L3D.sel = -1
+    r3d_go L3D.fr
+END FUNCTION
+
+''
+' Work in frame f's cell (0: the whole canvas, no frames).
+SUB L3D_frame (f AS INTEGER)
+    L3D.fr = f: L3D.fx = 0: L3D.fy = 0: L3D.fw = SCRN.canvasW&: L3D.fh = SCRN.canvasH&
+    IF f > 0 THEN IF ANIM_cell_rect%(f, L3D.fx, L3D.fy, L3D.fw, L3D.fh) = 0 THEN L3D.fr = 0
+END SUB
+
+SUB L3D_say_text (slot AS INTEGER) ' the model's scene is slot's source now
+    L3D_SRC = "R3D=" + L3D_out$(r3d_text&): CLAY_VALS(CLAY_of%(slot)) = L3D_SRC
+END SUB
+
+''
+' The pictures of the layers the scene uses go to the renderer. TRUE = one is not what it was.
+FUNCTION L3D_pictures%
+    DIM i AS INTEGER, id AS LONG, li AS INTEGER, img AS LONG, m AS _MEM, d AS LONG, done AS STRING
+    FOR i = 0 TO r3d_count& - 1
+        IF r3d_get#(i, L3D_PICTURE) = 2 _ORELSE L3D_name$(i, 1) = "board" THEN
+            id = r3d_get#(i, L3D_LAYER)
+            IF INSTR(done, MKL$(id)) = 0 THEN
+                done = done + MKL$(id): li = HISTORY_find_layer_slot_by_id%(id)
+                IF li > 0 _ANDALSO L3D_is%(li) = 0 THEN
+                    IF LAYERS(li).imgHandle& < -1 THEN
+                        img = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
+                        IF img < -1 THEN
+                            d = _DEST: _DONTBLEND LAYERS(li).imgHandle&: _PUTIMAGE (-LAYERS(li).apronW%, -LAYERS(li).apronH%), LAYERS(li).imgHandle&, img: _BLEND LAYERS(li).imgHandle&: _DEST d
+                            m = _MEMIMAGE(img): IF r3d_layer&(id, m.OFFSET, _WIDTH(img), _HEIGHT(img)) THEN L3D_pictures% = -1
+                            _MEMFREE m: _FREEIMAGE img
+                        END IF
+                    END IF
+                END IF
+            END IF
+        END IF
+    NEXT i
+END FUNCTION
+
+''
+' One frame's picture w x h, the camera turned by turn degrees. The caller frees it.
+FUNCTION L3D_shot& (w AS LONG, h AS LONG, fr AS INTEGER, turn AS DOUBLE)
+    DIM img AS LONG, m AS _MEM, p AS STRING
+    img = _NEWIMAGE(w, h, 32): IF img >= -1 THEN EXIT FUNCTION
+    p = DSTRX_palette$: r3d_palette p, LEN(p) \ 4
+    m = _MEMIMAGE(img): r3d_render m.OFFSET, w, h, 0, 0, w, h, fr, turn: _MEMFREE m
+    L3D_shot& = img
+END FUNCTION
+
+SUB L3D_put (slot AS INTEGER, f AS INTEGER) ' frame f (0: no frames) drawn on the layer
+    DIM img AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG
+    w = SCRN.canvasW&: h = SCRN.canvasH&
+    IF f > 0 THEN IF ANIM_cell_rect%(f, x, y, w, h) = 0 THEN EXIT SUB
+    img = L3D_shot&(w, h, f, 0): IF img >= -1 THEN EXIT SUB
+    CLAY_put_image slot, CLAY_of%(slot), img, f
+    _FREEIMAGE img: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB L3D_render (slot AS INTEGER)
+    DIM k AS INTEGER, f AS INTEGER, x AS INTEGER, keepF AS INTEGER
+    k = CLAY_of%(slot): IF k = 0 THEN EXIT SUB
+    CLAY(k).queued = 0: CLAY(k).force = 0
+    IF L3D_use%(slot) = 0 THEN EXIT SUB
+    x = L3D_pictures%
+    IF ANIM_has_frames% THEN
+        keepF = ANIM.current
+        FOR f = 1 TO ANIM.count: IF f <> keepF THEN L3D_put slot, f
+        NEXT f
+        L3D_put slot, keepF ' (last: what a click finds is in it)
+    ELSE
+        L3D_put slot, 0
+    END IF
+    CLAY(k).state = CLAY_ST_OK: CLAY(k).ctime = CLAY_unix_now~&: CLAY_ERR(k) = ""
+    CLAY_RENDERS = CLAY_RENDERS + 1: CLAY_RENDER_NAME = RTRIM$(LAYERS(slot).label$)
+    LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+' =============================================================================
+' ONE UNDO STEP A GESTURE
+' =============================================================================
+
+''
+' The current layer is about to change (what: its name in the history). FALSE = it is no 3D layer.
+' Then the scene is changed, L3D_changed after every change, L3D_land at the end (L3D_tick does it
+' half a second after the last one when no button is down).
+FUNCTION L3D_begin% (what AS STRING)
+    IF LEN(L3D_BEFORE) > 0 _ANDALSO (L3D.id <> LAYERS(CURRENT_LAYER%).historyId& _ORELSE what <> L3D_WHAT) THEN L3D_land
+    IF L3D_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF LEN(L3D_BEFORE) = 0 THEN L3D_BEFORE = CLAY_state$(CURRENT_LAYER%): L3D.id = LAYERS(CURRENT_LAYER%).historyId&: L3D_WHAT = what
+    L3D.at = _MAX(.001, TIMER(.001)): L3D_begin% = -1
+END FUNCTION
+
+''
+' node changed (-1 the camera, -2 only the look): a thing with keys has its place now as this
+' frame's key. The picture follows.
+SUB L3D_changed (node AS INTEGER)
+    IF node >= -1 THEN IF r3d_key&(node, 0, 0) > 0 THEN r3d_key_set node, L3D.fr, L3D_ease_at%(node, L3D.fr)
+    L3D_say_text CURRENT_LAYER%
+    IF L3D_pictures% THEN SCENE_DIRTY% = TRUE
+    L3D_put CURRENT_LAYER%, L3D.fr
+    L3D.at = _MAX(.001, TIMER(.001)): GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+FUNCTION L3D_ease_at% (node AS INTEGER, fr AS INTEGER)
+    DIM i AS INTEGER
+    L3D_ease_at% = L3D.ease
+    FOR i = 0 TO r3d_key&(node, 0, 0) - 1: IF r3d_key&(node, i, 1) = fr THEN L3D_ease_at% = r3d_key&(node, i, 2)
+    NEXT i
+END FUNCTION
+
+SUB L3D_flush (act AS INTEGER) ' another command runs: the gesture is over, its step recorded (not for the 3D commands: they do it)
+    IF act >= L3D_ACT_FIRST _ANDALSO act <= L3D_ACT_LAST THEN EXIT SUB
+    L3D.op = 0: L3D.byKey = 0: L3D_land
+END SUB
+
+SUB L3D_land
+    DIM slot AS INTEGER, b AS STRING
+    IF LEN(L3D_BEFORE) = 0 THEN EXIT SUB
+    b = L3D_BEFORE: L3D_BEFORE = "": slot = HISTORY_find_layer_slot_by_id%(L3D.id): L3D.at = 0
+    IF slot = 0 THEN EXIT SUB
+    IF CLAY_state$(slot) = b THEN EXIT SUB
+    CLAY_record slot, b, "3D " + L3D_WHAT
+    HISTORY_saved_this_frame% = TRUE: CANVAS_DIRTY% = TRUE
+    IF ANIM_has_frames% THEN L3D_render slot ELSE LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1
+END SUB
+
+' =============================================================================
+' LAYERS, MODEL FILES
+' =============================================================================
+
+FUNCTION L3D_add_layer% (src AS STRING, nm AS STRING)
+    DIM li AS INTEGER, k AS INTEGER, before AS STRING
+    L3D_ERR = "": L3D_land
+    HISTORY_begin_group
+    li = LAYERS_new%
+    IF li < 1 THEN HISTORY_end_group: L3D_ERR = "no room for another layer": EXIT FUNCTION
+    HISTORY_record_layer_rename LAYERS(li).historyId&, RTRIM$(LAYERS(li).label), _IIF(LEN(nm), LEFT$(nm, 40), "3D"), "Layer Rename"
+    LAYERS(li).label = _IIF(LEN(nm), LEFT$(nm, 40), "3D")
+    before = CLAY_state$(li)
+    k = CLAY_make%(li, "", "")
+    IF k = 0 THEN HISTORY_end_group: L3D_ERR = "too many code layers (" + _TOSTR$(CLAY_MAX) + ")": EXIT FUNCTION
+    CLAY(k).kind = CLAY_KIND_3D
+    IF LEN(src) THEN CLAY_VALS(k) = "R3D=" + src ELSE r3d_new: CLAY_VALS(k) = "R3D=" + L3D_out$(r3d_text&)
+    CLAY_record li, before, "New 3D Layer"
+    HISTORY_end_group
+    CURRENT_LAYER% = li: L3D.selId = 0
+    L3D_render li
+    CANVAS_DIRTY% = TRUE: L3D_add_layer% = li
+END FUNCTION
+
+FUNCTION L3D_is_file% (f AS STRING)
+    DIM e AS STRING
+    e = LCASE$(MID$(f, _INSTRREV(f, "."))): L3D_is_file% = (e = ".obj" _ORELSE e = ".glb" _ORELSE e = ".gltf" _ORELSE e = ".bld")
+END FUNCTION
+
+FUNCTION L3D_beside$ (f AS STRING, nm AS STRING) ' nm as a file named in f means it
+    DIM n AS STRING, i AS LONG
+    n = _TRIM$(nm): FOR i = 1 TO LEN(n): IF ASC(n, i) = 92 THEN ASC(n, i) = 47
+    NEXT i
+    IF LEFT$(n, 1) = "/" _ORELSE MID$(n, 2, 1) = ":" THEN IF _FILEEXISTS(n) THEN L3D_beside$ = n: EXIT FUNCTION
+    L3D_beside$ = CLAY_dir$(f) + n
+    IF _FILEEXISTS(CLAY_dir$(f) + n) = 0 THEN IF _FILEEXISTS(CLAY_dir$(f) + MID$(n, _INSTRREV(n, "/") + 1)) THEN L3D_beside$ = CLAY_dir$(f) + MID$(n, _INSTRREV(n, "/") + 1)
+END FUNCTION
+
+''
+' The model in file f, its pictures with it, in the store: its id ("" = L3D_ERR says why).
+' bu1ld0r's own .bld has shapes and cuts only it can build: the .obj it exported is taken.
+FUNCTION L3D_read_model$ (f AS STRING)
+    DIM t AS STRING, mt AS STRING, e AS STRING, p AS LONG, q AS LONG, g AS STRING, i AS LONG, s AS STRING, img AS LONG, m AS _MEM, ok AS LONG
+    L3D_ERR = "": g = f: e = LCASE$(MID$(f, _INSTRREV(f, ".")))
+    IF e = ".bld" THEN
+        g = CLAY_dir$(f) + "../export/" + MID$(f, LEN(CLAY_dir$(f)) + 1): g = LEFT$(g, LEN(g) - 4) + ".obj": IF _FILEEXISTS(g) = 0 THEN g = LEFT$(f, LEN(f) - 4) + ".obj"
+        IF _FILEEXISTS(g) = 0 THEN L3D_ERR = "a .bld has shapes only bu1ld0r can build: export it there first": EXIT FUNCTION
+        e = ".obj"
+    END IF
+    IF _FILEEXISTS(g) = 0 THEN L3D_ERR = "no such file": EXIT FUNCTION
+    t = _READFILE$(g)
+    IF e = ".obj" THEN
+        p = INSTR(t, "mtllib ")
+        DO WHILE p
+            q = INSTR(p, t, CHR$(10)): IF q = 0 THEN q = LEN(t) + 1
+            s = _TRIM$(MID$(t, p + 7, q - p - 7)): IF RIGHT$(s, 1) = CHR$(13) THEN s = LEFT$(s, LEN(s) - 1)
+            s = L3D_beside$(g, s): IF _FILEEXISTS(s) THEN mt = mt + _READFILE$(s) + CHR$(10)
+            p = INSTR(q, t, "mtllib ")
+        LOOP
+        ok = r3d_obj&(t, LEN(t), mt, LEN(mt))
+    ELSE
+        p = INSTR(t, ".bin" + CHR$(34))
+        IF e = ".gltf" _ANDALSO p > 0 THEN q = _INSTRREV(p, t, CHR$(34)): s = L3D_beside$(g, MID$(t, q + 1, p + 3 - q)): IF _FILEEXISTS(s) THEN mt = _READFILE$(s)
+        ok = r3d_glb&(t, LEN(t), mt, LEN(mt))
+    END IF
+    IF ok = 0 THEN L3D_ERR = "there is no model in it": EXIT FUNCTION
+    FOR i = 0 TO r3d_wants& - 1
+        s = L3D_out$(r3d_want&(i)): img = 0
+        IF LEFT$(s, 1) = CHR$(1) THEN
+            img = _LOADIMAGE(MID$(s, 2), 32, "memory")
+        ELSEIF LEN(s) THEN
+            s = L3D_beside$(g, s): IF _FILEEXISTS(s) THEN img = _LOADIMAGE(s, 32)
+            IF img >= -1 THEN L3D_ERR = "its picture is missing: " + RECENT_extract_filename$(s)
+        END IF
+        IF img < -1 THEN m = _MEMIMAGE(img): r3d_give i, m.OFFSET, _WIDTH(img), _HEIGHT(img): _MEMFREE m: _FREEIMAGE img
+    NEXT i
+    L3D_read_model$ = L3D_out$(r3d_keep&)
+END FUNCTION
+
+''
+' The model of file f as a new thing in the current layer's scene, standing on the ground, its size
+' brought to 1 when it is a giant or a dwarf. Its number, -1 = L3D_ERR.
+FUNCTION L3D_add_model% (f AS STRING)
+    DIM id AS STRING, n AS INTEGER, big AS DOUBLE, k AS DOUBLE, nm AS STRING, i AS INTEGER
+    L3D_add_model% = -1
+    id = L3D_read_model$(f): IF LEN(id) = 0 THEN EXIT FUNCTION
+    IF L3D_begin%("Model") = 0 THEN EXIT FUNCTION
+    nm = RECENT_extract_filename$(f): i = _INSTRREV(nm, "."): IF i > 1 THEN nm = LEFT$(nm, i - 1)
+    n = r3d_add&(L3D_MODEL, nm, LEN(nm), id, LEN(id)): r3d_rename n, CLAY_abs$(f), LEN(CLAY_abs$(f)), 2
+    FOR i = 0 TO 2: big = _MAX(big, r3d_in#(i + 3) - r3d_in#(i)): NEXT i
+    k = 1: IF big > 4 _ORELSE (big < 0.1 _ANDALSO big > 0) THEN k = 1 / big
+    FOR i = L3D_SX TO L3D_SZ: r3d_put n, i, k: NEXT i
+    IF r3d_in#(7) THEN r3d_put n, L3D_RY, 180: k = -k ' (bu1ld0r's front is -z)
+    r3d_put n, L3D_PX, L3D_round#(-(r3d_in#(0) + r3d_in#(3)) / 2 * k): r3d_put n, L3D_PY, L3D_round#(-r3d_in#(1) * ABS(k)): r3d_put n, L3D_PZ, L3D_round#(-(r3d_in#(2) + r3d_in#(5)) / 2 * k)
+    L3D.sel = n: IF L3D_models% = 1 THEN L3D_fit
+    L3D_changed n: L3D_add_model% = n
+END FUNCTION
+
+FUNCTION L3D_round# (v AS DOUBLE)
+    L3D_round# = _ROUND(v * 10000) / 10000
+END FUNCTION
+
+FUNCTION L3D_models% ' how many things there are to see
+    DIM i AS INTEGER, n AS INTEGER
+    FOR i = 0 TO r3d_count& - 1: IF r3d_get#(i, L3D_KIND) = L3D_MODEL THEN n = n + 1
+    NEXT i
+    L3D_models% = n
+END FUNCTION
+
+''
+' A thing without a file. kind L3D_MODEL: shp is its shape.
+FUNCTION L3D_add% (kind AS INTEGER, nm AS STRING, shp AS STRING)
+    DIM n AS INTEGER, i AS INTEGER, t AS STRING
+    L3D_add% = -1: IF L3D_begin%("Add") = 0 THEN EXIT FUNCTION
+    t = nm: i = 1
+    DO WHILE L3D_find%(t) >= 0: i = i + 1: t = nm + STR$(i): LOOP
+    n = r3d_add&(kind, t, LEN(t), shp, LEN(shp))
+    IF kind = L3D_LIGHT THEN r3d_put n, L3D_PX, -2: r3d_put n, L3D_PY, 2: r3d_put n, L3D_PZ, 1: r3d_put n, L3D_POWER, 0.5
+    L3D.sel = n: L3D_changed n: L3D_add% = n
+END FUNCTION
+
+FUNCTION L3D_find% (nm AS STRING)
+    DIM i AS INTEGER
+    L3D_find% = -1
+    FOR i = 0 TO r3d_count& - 1: IF UCASE$(L3D_name$(i, 0)) = UCASE$(nm) THEN L3D_find% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' The camera looks at the selected thing (none: all), near enough to fill three quarters of the view.
+SUB L3D_fit
+    DIM i AS INTEGER, v(0 TO 5) AS DOUBLE, r AS DOUBLE, a AS DOUBLE
+    FOR i = 0 TO 5: v(i) = r3d_box#(L3D.sel, L3D.fr, i): NEXT i
+    r = SQR((v(3) - v(0)) ^ 2 + (v(4) - v(1)) ^ 2 + (v(5) - v(2)) ^ 2) / 2: IF r < 0.05 THEN r = 0.5
+    FOR i = 0 TO 2: r3d_put -1, L3D_TX + i, L3D_round#((v(i) + v(i + 3)) / 2): NEXT i
+    a = L3D.fw / _MAX(1, L3D.fh): IF a > 1 THEN a = 1
+    r3d_put -1, L3D_DIST, L3D_round#(r / (0.85 * a * TAN(_D2R(r3d_get#(-1, L3D_FOV)) / 2)))
+END SUB
+
+''
+' Isometric for pixels: 45 degrees round, 30 up, no perspective, and as near as makes a unit along the
+' ground a whole number of pixels: its edges step 2 across, 1 down.
+SUB L3D_iso
+    DIM t AS DOUBLE, n AS DOUBLE
+    r3d_put -1, L3D_YAW, 45: r3d_put -1, L3D_PITCH, 30: r3d_put -1, L3D_ORTHO, 1
+    t = L3D.fh / 2 / TAN(_D2R(r3d_get#(-1, L3D_FOV)) / 2)
+    n = _MAX(2, 2 * _ROUND(t / r3d_get#(-1, L3D_DIST) * 0.70710678118655 / 2)): r3d_put -1, L3D_DIST, t * 0.70710678118655 / n
+END SUB
+
+''
+' The model files that changed since they were read (all: every one) read again. How many.
+FUNCTION L3D_reload% (all AS INTEGER)
+    DIM i AS INTEGER, f AS STRING, id AS STRING, n AS INTEGER, st AS STRING, p AS LONG, g AS STRING, lf AS STRING
+    lf = CHR$(10)
+    FOR i = 0 TO r3d_count& - 1
+        f = L3D_name$(i, 2)
+        IF LEN(f) THEN
+            g = f: IF LCASE$(RIGHT$(f, 4)) = ".bld" THEN g = CLAY_dir$(f) + "../export/" + MID$(f, LEN(CLAY_dir$(f)) + 1): g = LEFT$(g, LEN(g) - 4) + ".obj"
+            IF _FILEEXISTS(g) THEN
+                st = lf + g + CHR$(9): p = INSTR(L3D_STAMPS, st): id = _TOSTR$(gj_file_stamp&&(g + CHR$(0)))
+                IF p = 0 THEN
+                    L3D_STAMPS = L3D_STAMPS + st + id + CHR$(9): IF all = 0 THEN _CONTINUE
+                ELSE
+                    p = p + LEN(st): IF all = 0 _ANDALSO MID$(L3D_STAMPS, p, INSTR(p, L3D_STAMPS, CHR$(9)) - p) = id THEN _CONTINUE
+                    L3D_STAMPS = LEFT$(L3D_STAMPS, p - 1) + id + MID$(L3D_STAMPS, INSTR(p, L3D_STAMPS, CHR$(9)))
+                END IF
+                id = L3D_read_model$(f): IF LEN(id) THEN IF id <> L3D_name$(i, 1) THEN r3d_rename i, id, LEN(id), 1: n = n + 1
+            END IF
+        END IF
+    NEXT i
+    L3D_reload% = n
+END FUNCTION
+
+' =============================================================================
+' THE CANVAS AS ITS VIEW
+' =============================================================================
+
+FUNCTION L3D_unit# (i AS INTEGER) ' how many pixels a unit is where thing i stands
+    DIM z AS DOUBLE
+    z = r3d_get#(-1, L3D_DIST)
+    IF r3d_get#(-1, L3D_ORTHO) = 0 _ANDALSO i >= 0 THEN z = _MAX(0.05, r3d_at#(r3d_world#(i, L3D.fr, 3), r3d_world#(i, L3D.fr, 7), r3d_world#(i, L3D.fr, 11), L3D.fr, L3D.fw, L3D.fh, 2))
+    L3D_unit# = L3D.fh / 2 / TAN(_D2R(_MAX(1, _MIN(150, r3d_get#(-1, L3D_FOV)))) / 2) / z
+END FUNCTION
+
+''
+' A place in the world on the canvas. FALSE = behind the camera.
+FUNCTION L3D_spot% (x AS DOUBLE, y AS DOUBLE, z AS DOUBLE, px AS SINGLE, py AS SINGLE)
+    px = L3D.fx + r3d_at#(x, y, z, L3D.fr, L3D.fw, L3D.fh, 0): py = L3D.fy + r3d_at#(x, y, z, L3D.fr, L3D.fw, L3D.fh, 1)
+    L3D_spot% = (r3d_get#(-1, L3D_ORTHO) <> 0 _ORELSE r3d_at#(x, y, z, L3D.fr, L3D.fw, L3D.fh, 2) > 0.05)
+    px = _CLAMP(px, -15000, 15000): py = _CLAMP(py, -15000, 15000) ' (beside or behind the camera: far off, and past an INTEGER)
+END FUNCTION
+
+FUNCTION L3D_node_spot% (i AS INTEGER, ax AS INTEGER, px AS SINGLE, py AS SINGLE) ' ... thing i's middle (ax 0), or the end of its handle x, y, z (1 - 3)
+    DIM k AS DOUBLE
+    k = 38 / SCRN.zoom! / L3D_unit#(i)
+    L3D_node_spot% = L3D_spot%(r3d_world#(i, L3D.fr, 3) - (ax = 1) * k, r3d_world#(i, L3D.fr, 7) - (ax = 2) * k, r3d_world#(i, L3D.fr, 11) - (ax = 3) * k, px, py)
+END FUNCTION
+
+''
+' The handle of the selected thing at canvas px (x, y): 1 x, 2 y, 4 z, 0 = none.
+FUNCTION L3D_handle_at% (x AS SINGLE, y AS SINGLE)
+    DIM a AS INTEGER, px AS SINGLE, py AS SINGLE, ox AS SINGLE, oy AS SINGLE, t AS SINGLE, d AS SINGLE, best AS SINGLE, l AS SINGLE
+    IF L3D.sel < 0 _ORELSE L3D.mode > L3D_DO_SCALE THEN EXIT FUNCTION
+    IF L3D_node_spot%(L3D.sel, 0, ox, oy) = 0 THEN EXIT FUNCTION
+    best = 5 / SCRN.zoom!
+    FOR a = 1 TO 3
+        IF L3D_node_spot%(L3D.sel, a, px, py) THEN
+            l = (px - ox) ^ 2 + (py - oy) ^ 2: IF l < (8 / SCRN.zoom!) ^ 2 THEN _CONTINUE ' (it points at the viewer)
+            t = _MAX(0.3, _MIN(1.1, ((x - ox) * (px - ox) + (y - oy) * (py - oy)) / l))
+            d = SQR((x - ox - t * (px - ox)) ^ 2 + (y - oy - t * (py - oy)) ^ 2)
+            IF d < best THEN best = d: L3D_handle_at% = _SHL(1, a - 1)
+        END IF
+    NEXT a
+END FUNCTION
+
+''
+' The thing at canvas px (x, y): a light or an empty by its mark, a model by its pixels. -1 = none.
+FUNCTION L3D_thing_at% (x AS SINGLE, y AS SINGLE)
+    DIM i AS INTEGER, px AS SINGLE, py AS SINGLE, img AS LONG
+    FOR i = 0 TO r3d_count& - 1
+        IF r3d_get#(i, L3D_KIND) <> L3D_MODEL THEN IF L3D_node_spot%(i, 0, px, py) THEN IF ABS(px - x) <= 6 / SCRN.zoom! _ANDALSO ABS(py - y) <= 6 / SCRN.zoom! THEN L3D_thing_at% = i: EXIT FUNCTION
+    NEXT i
+    img = L3D_shot&(L3D.fw, L3D.fh, L3D.fr, 0): IF img < -1 THEN _FREEIMAGE img
+    L3D_thing_at% = r3d_pick&(INT(x - L3D.fx), INT(y - L3D.fy))
+END FUNCTION
+
+''
+' op starts at the pointer: on the selected thing, or the camera.
+SUB L3D_start (op AS INTEGER, axes AS INTEGER, byKey AS INTEGER, btn AS INTEGER)
+    DIM i AS INTEGER
+    IF op <= L3D_DO_SCALE _ANDALSO L3D.sel < 0 THEN STATUS_flash "CLICK A THING IN THE SCENE FIRST": EXIT SUB
+    IF L3D_begin%(VEC_word$("Move Rotate Scale Camera Camera", op - 1)) = 0 THEN EXIT SUB
+    L3D.op = op: L3D.axes = axes: L3D.byKey = byKey: L3D.btn = btn: L3D.node = _IIF(op <= L3D_DO_SCALE, L3D.sel, -1): L3D.moved = 0: L3D_TYPED = ""
+    L3D.x0 = MOUSE.UNSNAPPED_X%: L3D.y0 = MOUSE.UNSNAPPED_Y%: L3D.yaw0 = r3d_get#(-1, L3D_YAW): L3D.pitch0 = r3d_get#(-1, L3D_PITCH)
+    L3D_VWAS = "": FOR i = 0 TO 8: L3D_VWAS = L3D_VWAS + MKD$(r3d_get#(_IIF(op = L3D_DO_PAN, -1, L3D.node), _IIF(op = L3D_DO_PAN, _MIN(i + L3D_TX, L3D_SEL), i))): NEXT i
+    SCENE_DIRTY% = TRUE: IF byKey THEN L3D_say_op
+END SUB
+
+FUNCTION L3D_v0# (i AS INTEGER)
+    L3D_v0# = CVD(MID$(L3D_VWAS, i * 8 + 1, 8))
+END FUNCTION
+
+SUB L3D_back ' the numbers of when it started
+    DIM i AS INTEGER
+    IF L3D.op = L3D_DO_PAN THEN
+        FOR i = 0 TO 2: r3d_put -1, L3D_TX + i, L3D_v0#(i): NEXT i
+    ELSEIF L3D.node >= 0 THEN
+        FOR i = 0 TO 8: r3d_put L3D.node, i, L3D_v0#(i): NEXT i
+    ELSE
+        r3d_put -1, L3D_YAW, L3D.yaw0: r3d_put -1, L3D_PITCH, L3D.pitch0
+    END IF
+END SUB
+
+''
+' What is being done, for where the pointer is now (or the number typed).
+SUB L3D_follow
+    DIM dx AS DOUBLE, dy AS DOUBLE, n AS DOUBLE, i AS INTEGER, z AS DOUBLE, has AS INTEGER, snap AS DOUBLE, s AS DOUBLE, c AS DOUBLE, sp AS DOUBLE, cp AS DOUBLE, u AS DOUBLE
+    dx = MOUSE.UNSNAPPED_X% - L3D.x0: dy = MOUSE.UNSNAPPED_Y% - L3D.y0: z = SCRN.zoom!: has = LEN(L3D_TYPED): n = VAL(L3D_TYPED)
+    IF L3D.moved = 0 _ANDALSO has = 0 THEN IF ABS(dx) + ABS(dy) < 1 _ORELSE (L3D.byKey = 0 _ANDALSO (ABS(dx) + ABS(dy)) * z < 3) THEN EXIT SUB
+    L3D.moved = -1: IF L3D_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    L3D_back
+    SELECT CASE L3D.op
+        CASE L3D_DO_MOVE
+            IF has THEN
+                FOR i = 0 TO 2: IF L3D.axes AND _SHL(1, i) THEN r3d_put L3D.node, i, L3D_v0#(i) + n
+                NEXT i
+                IF L3D.axes = 0 THEN r3d_put L3D.node, 0, L3D_v0#(0) + n
+            ELSE
+                snap = r3d_get#(-1, 18): IF MODIFIERS.ctrl% THEN snap = _IIF(snap > 0, 0, 0.25)
+                r3d_drag L3D.node, L3D.fr, L3D.fw, L3D.fh, L3D.axes, dx, dy, snap, L3D_VWAS
+                FOR i = 0 TO 2: r3d_put L3D.node, i, L3D_round#(r3d_get#(L3D.node, i)): NEXT i
+            END IF
+        CASE L3D_DO_ROTATE
+            IF has = 0 THEN n = (dx - dy) * z * 0.5: IF MODIFIERS.shift% THEN n = _ROUND(n / 15) * 15 ELSE n = _ROUND(n)
+            i = _IIF(L3D.axes = 1, 0, _IIF(L3D.axes = 4, 2, 1)): IF L3D.axes = 0 _ANDALSO L3D.byKey THEN i = 3: n = -n
+            r3d_turn L3D.node, L3D.fr, i, n, L3D_VWAS
+        CASE L3D_DO_SCALE
+            IF has = 0 THEN n = _MAX(0.01, 1 + (dx - dy) * z / 60): IF MODIFIERS.shift% THEN n = _MAX(0.25, _ROUND(n * 4) / 4)
+            IF n <> 0 THEN
+                FOR i = 0 TO 2: IF L3D.axes = 0 _ORELSE (L3D.axes AND _SHL(1, i)) <> 0 THEN r3d_put L3D.node, L3D_SX + i, L3D_round#(L3D_v0#(L3D_SX + i) * n)
+                NEXT i
+            END IF
+        CASE L3D_DO_ORBIT
+            n = L3D.yaw0 - dx * z * 0.5: n = n - 360 * INT(n / 360): c = _MAX(-89, _MIN(90, L3D.pitch0 + dy * z * 0.5))
+            IF MODIFIERS.shift% THEN n = _ROUND(n / 15) * 15: c = _ROUND(c / 15) * 15
+            r3d_put -1, L3D_YAW, _ROUND(n * 10) / 10: r3d_put -1, L3D_PITCH, _ROUND(c * 10) / 10
+        CASE L3D_DO_PAN
+            u = L3D_unit#(-1): s = SIN(_D2R(L3D.yaw0)): c = COS(_D2R(L3D.yaw0)): sp = SIN(_D2R(L3D.pitch0)): cp = COS(_D2R(L3D.pitch0)): dx = -dx / u: dy = dy / u
+            r3d_put -1, L3D_TX, L3D_round#(L3D_v0#(0) + c * dx - s * sp * dy): r3d_put -1, L3D_TY, L3D_round#(L3D_v0#(1) + cp * dy): r3d_put -1, L3D_TZ, L3D_round#(L3D_v0#(2) - s * dx - c * sp * dy)
+    END SELECT
+    L3D_changed L3D.node
+    IF L3D.byKey THEN L3D_say_op
+END SUB
+
+SUB L3D_say_op
+    STATUS_flash VEC_word$("MOVE ROTATE SCALE ORBIT PAN", L3D.op - 1) + _IIF(L3D.axes, " " + L3D_axes$(L3D.axes), "") + _IIF(LEN(L3D_TYPED), " " + L3D_TYPED, "") + " - X Y Z: ONE AXIS, A NUMBER, ENTER: DONE, ESC: AS IT WAS"
+END SUB
+
+FUNCTION L3D_axes$ (a AS INTEGER)
+    L3D_axes$ = _IIF(a AND 1, "X", "") + _IIF(a AND 2, "Y", "") + _IIF(a AND 4, "Z", "")
+END FUNCTION
+
+SUB L3D_stop (keep AS INTEGER) ' done; keep = 0: as it was
+    IF L3D.op = 0 THEN EXIT SUB
+    IF keep = 0 _ANDALSO L3D.moved THEN L3D_back: L3D_changed L3D.node: L3D_BEFORE = ""
+    IF keep = 0 _ORELSE L3D.moved = 0 THEN L3D_BEFORE = ""
+    L3D.op = 0: L3D.byKey = 0: L3D_TYPED = "": SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    IF keep THEN L3D_land
+END SUB
+
+''
+' The mouse on the canvas (MOUSE_input_handler): L3D_wants%.
+SUB L3D_mouse
+    DIM f AS INTEGER, h AS INTEGER, i AS INTEGER, x AS SINGLE, y AS SINGLE
+    x = MOUSE.UNSNAPPED_X%: y = MOUSE.UNSNAPPED_Y%
+    IF L3D.op THEN
+        IF L3D.byKey THEN
+            IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN L3D_stop -1 ELSE IF MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 THEN L3D_stop 0
+        ELSEIF (L3D.btn = 1 _ANDALSO MOUSE.B1% = 0) _ORELSE (L3D.btn = 3 _ANDALSO MOUSE.B3% = 0) THEN
+            L3D_follow: L3D_stop -1
+        ELSE
+            L3D_follow
+        END IF
+        EXIT SUB
+    END IF
+    IF MOUSE.B3% _ANDALSO MOUSE.OLD_B3% = 0 THEN
+        IF L3D_use%(CURRENT_LAYER%) THEN L3D_start _IIF(MODIFIERS.shift%, L3D_DO_PAN, L3D_DO_ORBIT), 0, 0, 3
+        EXIT SUB
+    END IF
+    IF MOUSE.B1% = 0 _ORELSE MOUSE.OLD_B1% <> 0 THEN EXIT SUB
+    f = ANIM_frame_at%(x, y): IF f > 0 THEN IF ANIM_has_frames% _ANDALSO f <> ANIM.current THEN IF ANIM_go%(f) THEN SCENE_DIRTY% = TRUE
+    IF L3D_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    h = L3D_handle_at%(x, y)
+    IF h = 0 _ANDALSO L3D.mode <> L3D_DO_ORBIT THEN
+        i = L3D_thing_at%(x, y)
+        IF i <> L3D.sel THEN L3D.sel = i: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+        IF i < 0 THEN EXIT SUB
+        IF L3D.mode = L3D_DO_MOVE THEN IF ABS(r3d_get#(-1, L3D_PITCH)) > 10 THEN h = 5 ' (over the ground)
+    END IF
+    L3D_start L3D.mode, h, 0, 1
+END SUB
+
+''
+' TRUE: the middle button is the 3D view's (no canvas pan).
+FUNCTION L3D_b3%
+    L3D_b3% = (L3D_wants% _ANDALSO MODIFIERS.ctrl% = 0 _ANDALSO MODIFIERS.alt% = 0)
+END FUNCTION
+
+''
+' The wheel over the canvas: nearer, further. TRUE = taken.
+FUNCTION L3D_wheel% (w AS INTEGER)
+    IF w = 0 _ORELSE L3D_wants% = 0 _ORELSE MODIFIERS.ctrl% <> 0 _ORELSE MODIFIERS.alt% <> 0 THEN EXIT FUNCTION
+    L3D_wheel% = -1: IF L3D.op THEN EXIT FUNCTION
+    IF L3D_begin%("Camera") = 0 THEN EXIT FUNCTION
+    r3d_put -1, L3D_DIST, L3D_round#(_MAX(0.05, _MIN(1000, r3d_get#(-1, L3D_DIST) * _IIF(w > 0, 1.1, 1 / 1.1))))
+    L3D_changed -1
+END FUNCTION
+
+''
+' TRUE: the keys are the 3D view's now (TBED_typing%): no tool or command gets them. G R S begin,
+' Delete removes the thing; all of them while one of the three goes on.
+FUNCTION L3D_blocks_keys%
+    IF L3D.op <> 0 _ANDALSO L3D.byKey <> 0 THEN L3D_blocks_keys% = (MODIFIERS.ctrl% = 0): EXIT FUNCTION
+    IF CLAY_N = 0 THEN EXIT FUNCTION
+    IF L3D_key% = 0 THEN EXIT FUNCTION
+    L3D_blocks_keys% = -1
+END FUNCTION
+
+FUNCTION L3D_key% ' which of them is down: 1 G, 2 R, 3 S, 4 Delete
+    DIM k AS INTEGER
+    IF _KEYDOWN(103) _ORELSE _KEYDOWN(71) THEN k = 1 ELSE IF _KEYDOWN(114) _ORELSE _KEYDOWN(82) THEN k = 2 ELSE IF _KEYDOWN(115) _ORELSE _KEYDOWN(83) THEN k = 3 ELSE IF _KEYDOWN(21248) THEN k = 4
+    IF k = 0 _ORELSE MODIFIERS.ctrl% <> 0 _ORELSE MODIFIERS.alt% <> 0 _ORELSE MODIFIERS.shift% <> 0 THEN EXIT FUNCTION
+    IF L3D_wants% = 0 _ORELSE LPP_typing% <> 0 THEN EXIT FUNCTION
+    IF k = 4 _ANDALSO L3D.sel < 0 _ANDALSO L3D_HELD <> 4 THEN EXIT FUNCTION ' (still down after it took the thing out: not DRAW's own Delete)
+    L3D_key% = k
+END FUNCTION
+
+''
+' G, R, S begin, and the keys while one goes on (KEYBOARD_input_handler).
+FUNCTION L3D_keys%
+    DIM k AS STRING, c AS INTEGER, a AS INTEGER, op AS INTEGER
+    a = L3D_key%: op = L3D_HELD: L3D_HELD = a
+    IF L3D.op = 0 _ANDALSO a > 0 THEN
+        L3D_keys% = -1: IF a = op THEN EXIT FUNCTION
+        IF a = 4 THEN L3D_action L3D_ACT_DELETE: EXIT FUNCTION
+        IF L3D_use%(CURRENT_LAYER%) THEN L3D_start a, 0, -1, 0
+        DO WHILE LEN(INKEY$): LOOP
+        EXIT FUNCTION
+    END IF
+    IF L3D.op = 0 _ORELSE L3D.byKey = 0 THEN EXIT FUNCTION
+    L3D_keys% = -1
+    DO
+        k = LCASE$(INKEY$): IF LEN(k) = 0 THEN EXIT DO
+        IF LEN(k) = 2 THEN _CONTINUE
+        c = ASC(k)
+        SELECT CASE c
+            CASE 27: L3D_stop 0: DO WHILE LEN(INKEY$): LOOP: EXIT FUNCTION
+            CASE 13: L3D_stop -1: DO WHILE LEN(INKEY$): LOOP: EXIT FUNCTION
+            CASE 120 TO 122 ' x y z: that axis; with Shift the two others; again: any
+                a = _SHL(1, c - 120): IF MODIFIERS.shift% THEN a = 7 - a
+                L3D.axes = _IIF(L3D.axes = a, 0, a): L3D.moved = -1: L3D_follow
+            CASE 103, 114, 115
+                op = _IIF(c = 103, L3D_DO_MOVE, _IIF(c = 114, L3D_DO_ROTATE, L3D_DO_SCALE))
+                IF op <> L3D.op THEN L3D_back: L3D.op = op: L3D.axes = 0: L3D_TYPED = "": L3D.x0 = MOUSE.UNSNAPPED_X%: L3D.y0 = MOUSE.UNSNAPPED_Y%: L3D_changed L3D.node: L3D_say_op
+            CASE 8: IF LEN(L3D_TYPED) THEN L3D_TYPED = LEFT$(L3D_TYPED, LEN(L3D_TYPED) - 1): L3D.moved = -1: L3D_follow
+            CASE 45: IF LEFT$(L3D_TYPED, 1) = "-" THEN L3D_TYPED = MID$(L3D_TYPED, 2) ELSE L3D_TYPED = "-" + L3D_TYPED
+                L3D_follow
+            CASE 46, 48 TO 57: L3D_TYPED = L3D_TYPED + k: L3D_follow
+        END SELECT
+    LOOP
+END FUNCTION
+
+''
+' Every frame: what G / R / S moves follows the pointer; a change nothing came after is recorded; the
+' layers it uses, its files (once a second) are looked at.
+SUB L3D_tick
+    DIM t AS DOUBLE, i AS INTEGER, s AS INTEGER, n AS INTEGER
+    STATIC lx AS INTEGER, ly AS INTEGER, lastF AS INTEGER, histN AS LONG
+    t = TIMER(.001)
+    IF L3D.op THEN
+        IF L3D_wants% = 0 _ORELSE LAYERS(CURRENT_LAYER%).historyId& <> L3D.id THEN
+            L3D.op = 0: L3D.byKey = 0: L3D_land
+        ELSEIF L3D.byKey _ANDALSO (MOUSE.UNSNAPPED_X% <> lx _ORELSE MOUSE.UNSNAPPED_Y% <> ly) THEN
+            lx = MOUSE.UNSNAPPED_X%: ly = MOUSE.UNSNAPPED_Y%: L3D_follow
+        END IF
+        EXIT SUB
+    END IF
+    IF LEN(L3D_BEFORE) > 0 _ANDALSO MOUSE.B1% = 0 _ANDALSO (t - L3D.at > 0.6 _ORELSE t < L3D.at) THEN L3D_land
+    IF L3D_is%(CURRENT_LAYER%) _ANDALSO ANIM.current <> lastF THEN lastF = ANIM.current: GUI_NEEDS_REDRAW% = TRUE
+    IF CLAY_N = 0 _ORELSE LEN(L3D_BEFORE) > 0 _ORELSE MOUSE.B1% <> 0 THEN EXIT SUB
+    i = (t - L3D.linkAt > 1 _ORELSE t < L3D.linkAt)
+    IF i = 0 _ANDALSO histN = HISTORY.current THEN EXIT SUB
+    histN = HISTORY.current: IF i THEN L3D.linkAt = t
+    FOR s = 1 TO MAX_LAYERS
+        IF L3D_is%(s) THEN
+            IF L3D_use%(s) THEN
+                n = 0: IF i THEN n = L3D_reload%(0)
+                IF n THEN L3D_say_text s: CANVAS_DIRTY% = TRUE: STATUS_flash "3D: THE MODEL FILE CHANGED, READ AGAIN"
+                IF L3D_pictures% _ORELSE n <> 0 THEN CLAY_refresh s, 0
+            END IF
+        END IF
+    NEXT s
+END SUB
+
+' =============================================================================
+' OVER THE PICTURE
+' =============================================================================
+
+SUB L3D_line (x1 AS DOUBLE, y1 AS DOUBLE, z1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, z2 AS DOUBLE, c AS _UNSIGNED LONG, dx AS LONG, dy AS LONG)
+    DIM ax AS SINGLE, ay AS SINGLE, bx AS SINGLE, by1 AS SINGLE, z AS SINGLE
+    IF L3D_spot%(x1, y1, z1, ax, ay) = 0 THEN EXIT SUB
+    IF L3D_spot%(x2, y2, z2, bx, by1) = 0 THEN EXIT SUB
+    z = SCRN.zoom!
+    IF ABS(ax) > 30000 _ORELSE ABS(ay) > 30000 _ORELSE ABS(bx) > 30000 _ORELSE ABS(by1) > 30000 THEN EXIT SUB
+    LINE (dx + ax * z, dy + ay * z)-(dx + bx * z, dy + by1 * z), c
+END SUB
+
+''
+' The ground, the selected thing's box and handles, the lights' and empties' marks.
+SUB L3D_overlay (dx AS LONG, dy AS LONG)
+    DIM i AS INTEGER, j AS INTEGER, z AS SINGLE, px AS SINGLE, py AS SINGLE, ox AS SINGLE, oy AS SINGLE, c AS _UNSIGNED LONG, b(0 TO 5) AS DOUBLE, a AS INTEGER, oldFont AS LONG, bk AS _UNSIGNED LONG
+    IF L3D_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    z = SCRN.zoom!: bk = _RGB32(0, 0, 0)
+    IF L3D.noGrid = 0 THEN
+        FOR i = -5 TO 5
+            FOR j = -5 TO 4
+                L3D_line i, 0, j, i, 0, j + 1, _RGBA32(130, 150, 190, _IIF(i = 0, 150, 60)), dx, dy
+                L3D_line j, 0, i, j + 1, 0, i, _RGBA32(130, 150, 190, _IIF(i = 0, 150, 60)), dx, dy
+            NEXT j
+        NEXT i
+    END IF
+    FOR i = 0 TO r3d_count& - 1
+        IF r3d_get#(i, L3D_KIND) <> L3D_MODEL THEN
+            IF L3D_node_spot%(i, 0, px, py) THEN
+                px = dx + px * z: py = dy + py * z
+                IF r3d_get#(i, L3D_KIND) = L3D_LIGHT THEN
+                    c = CLNG(r3d_get#(i, L3D_COLOR)) OR &HFF000000~&
+                    FOR a = 0 TO 7: LINE (px + COS(a * _PI / 4) * 5, py + SIN(a * _PI / 4) * 5)-(px + COS(a * _PI / 4) * 7, py + SIN(a * _PI / 4) * 7), c: NEXT a
+                    CIRCLE (px, py), 4, bk: PAINT (px, py), c, bk: CIRCLE (px, py), 3, c
+                ELSE
+                    c = _RGB32(230, 230, 230): LINE (px - 5, py - 1)-(px + 5, py + 1), bk, B: LINE (px - 1, py - 5)-(px + 1, py + 5), bk, B: LINE (px - 4, py)-(px + 4, py), c: LINE (px, py - 4)-(px, py + 4), c
+                END IF
+                IF i = L3D.sel THEN LINE (px - 9, py - 9)-(px + 9, py + 9), _RGB32(255, 160, 40), B
+            END IF
+        END IF
+    NEXT i
+    IF L3D.sel < 0 _ORELSE L3D.sel >= r3d_count& THEN EXIT SUB
+    IF r3d_get#(L3D.sel, L3D_KIND) <> L3D_LIGHT THEN
+        FOR i = 0 TO 5: b(i) = r3d_box#(L3D.sel, L3D.fr, i): NEXT i
+        c = _RGB32(255, 160, 40)
+        FOR i = 0 TO 3
+            L3D_line b(0), b(_IIF(i AND 1, 4, 1)), b(_IIF(i AND 2, 5, 2)), b(3), b(_IIF(i AND 1, 4, 1)), b(_IIF(i AND 2, 5, 2)), c, dx, dy
+            L3D_line b(_IIF(i AND 1, 3, 0)), b(1), b(_IIF(i AND 2, 5, 2)), b(_IIF(i AND 1, 3, 0)), b(4), b(_IIF(i AND 2, 5, 2)), c, dx, dy
+            L3D_line b(_IIF(i AND 1, 3, 0)), b(_IIF(i AND 2, 4, 1)), b(2), b(_IIF(i AND 1, 3, 0)), b(_IIF(i AND 2, 4, 1)), b(5), c, dx, dy
+        NEXT i
+    END IF
+    IF L3D.mode > L3D_DO_SCALE THEN EXIT SUB
+    IF L3D_node_spot%(L3D.sel, 0, ox, oy) = 0 THEN EXIT SUB
+    ox = dx + ox * z: oy = dy + oy * z: oldFont = _FONT: _FONT 8
+    FOR a = 1 TO 3
+        IF L3D_node_spot%(L3D.sel, a, px, py) THEN
+            px = dx + px * z: py = dy + py * z: c = _IIF(a = 1, _RGB32(240, 70, 70), _IIF(a = 2, _RGB32(80, 210, 80), _RGB32(80, 130, 255)))
+            IF L3D.op <> 0 _ANDALSO L3D.axes <> 0 _ANDALSO (L3D.axes AND _SHL(1, a - 1)) = 0 THEN c = _RGBA32(130, 130, 130, 120)
+            LINE (ox + 1, oy + 1)-(px + 1, py + 1), bk: LINE (ox, oy)-(px, py), c
+            SELECT CASE L3D.mode
+                CASE L3D_DO_MOVE: LINE (px - 3, py - 3)-(px + 3, py + 3), bk, BF: LINE (px - 2, py - 2)-(px + 2, py + 2), c, BF
+                CASE L3D_DO_ROTATE: CIRCLE (px, py), 4, bk: CIRCLE (px, py), 3, c: CIRCLE (px, py), 2, c
+                CASE L3D_DO_SCALE: LINE (px - 3, py - 3)-(px + 3, py + 3), bk, BF: LINE (px - 2, py - 2)-(px + 2, py + 2), c, B
+            END SELECT
+            _PRINTMODE _KEEPBACKGROUND: COLOR bk: _PRINTSTRING (px + 6, py - 3), MID$("XYZ", a, 1): COLOR c: _PRINTSTRING (px + 5, py - 4), MID$("XYZ", a, 1): _PRINTMODE _FILLBACKGROUND
+        END IF
+    NEXT a
+    _FONT oldFont
+END SUB
+
+' =============================================================================
+' OUTPUT
+' =============================================================================
+
+''
+' n sides of the scene in one picture, a frame each, 4 across. The caller frees it.
+FUNCTION L3D_sheet& (n AS INTEGER)
+    DIM w AS LONG, h AS LONG, s AS LONG, img AS LONG, i AS INTEGER, d AS LONG, x AS INTEGER
+    w = L3D.fw: h = L3D.fh: x = L3D_pictures%
+    s = _NEWIMAGE(w * 4, h * ((n + 3) \ 4), 32): IF s >= -1 THEN EXIT FUNCTION
+    d = _DEST
+    FOR i = 0 TO n - 1
+        img = L3D_shot&(w, h, L3D.fr, -i * 360 / n)
+        IF img < -1 THEN _DONTBLEND img: _PUTIMAGE ((i MOD 4) * w, (i \ 4) * h), img, s: _FREEIMAGE img
+    NEXT i
+    _DEST d: L3D_sheet& = s
+END FUNCTION
+
+''
+' The camera once round over the document's frames, as keys.
+SUB L3D_turntable
+    DIM yaw AS DOUBLE, f AS INTEGER, n AS INTEGER
+    IF ANIM_has_frames% = 0 _ORELSE ANIM.count < 2 THEN STATUS_flash "A TURNTABLE NEEDS FRAMES (ANIM > NEW FRAME)": EXIT SUB
+    IF L3D_begin%("Turntable") = 0 THEN EXIT SUB
+    yaw = r3d_get#(-1, L3D_YAW)
+    FOR n = r3d_key&(-1, 0, 0) - 1 TO 0 STEP -1: r3d_key_del -1, r3d_key&(-1, n, 1): NEXT n
+    FOR f = 1 TO ANIM.count STEP _MAX(1, ANIM.count - 1): r3d_put -1, L3D_YAW, yaw + 360 * (f - 1) / ANIM.count: r3d_key_set -1, f, 0: NEXT f
+    r3d_go L3D.fr: L3D_changed -2: L3D_land: L3D_render CURRENT_LAYER%
+    STATUS_flash "TURNTABLE: ONCE ROUND IN" + STR$(ANIM.count) + " FRAMES"
+END SUB
+
+''
+' The models' bytes that the saved layers' scenes name, for the .draw (after TOOLS/CODE-LAYER-RUN's
+' part of the drCd chunk), and back.
+FUNCTION L3D_chunk$ (vals AS STRING)
+    DIM p AS LONG, q AS LONG, id AS STRING, o AS STRING, d AS STRING, n AS INTEGER, seen AS STRING
+    p = INSTR(vals, " mesh=")
+    DO WHILE p
+        q = p + 6: DO WHILE q <= LEN(vals): IF ASC(vals, q) <= 32 THEN EXIT DO
+            q = q + 1: LOOP
+        id = MID$(vals, p + 6, q - p - 6)
+        IF LEN(id) = 16 _ANDALSO INSTR(seen, id) = 0 THEN
+            seen = seen + id + ",": d = L3D_out$(r3d_pack&(id, LEN(id)))
+            IF LEN(d) THEN n = n + 1: o = o + CLAY_lp$(id) + CLAY_lp$(d)
+        END IF
+        p = INSTR(q, vals, " mesh=")
+    LOOP
+    IF n THEN L3D_chunk$ = "R3DM" + MKI$(n) + o
+END FUNCTION
+
+SUB L3D_read_chunk (s AS STRING, p AS LONG)
+    DIM n AS INTEGER, i AS INTEGER, id AS STRING, d AS STRING
+    IF MID$(s, p, 4) <> "R3DM" THEN EXIT SUB
+    n = CVI(MID$(s, p + 4, 2)): p = p + 6
+    FOR i = 1 TO n
+        id = CLAY_lp_get$(s, p): d = CLAY_lp_get$(s, p)
+        IF r3d_unpack&(id, LEN(id), d, LEN(d)) = 0 THEN _LOGWARN "3D: a model in the .draw is damaged: " + id
+    NEXT i
+END SUB
+
+''
+' Opens the model file f as a document of its own. FALSE (L3D_ERR): the document stays.
+FUNCTION L3D_open% (f AS STRING)
+    IF LEN(L3D_read_model$(f)) = 0 THEN STATUS_flash "3D: " + UCASE$(L3D_ERR): EXIT FUNCTION
+    DRW_create_canvas_at_size 320, 200
+    IF L3D_add_layer%("", "") = 0 THEN EXIT FUNCTION
+    IF L3D_add_model%(f) < 0 THEN EXIT FUNCTION
+    L3D_BEFORE = "": HISTORY_clear: CANVAS_DIRTY% = FALSE: L3D_open% = -1
+END FUNCTION
+
+FUNCTION L3D_thumb& (f AS STRING) ' a model file's picture, 0 = none
+    DIM id AS STRING, n AS INTEGER, i AS INTEGER
+    id = L3D_read_model$(f): IF LEN(id) = 0 THEN EXIT FUNCTION
+    r3d_new: L3D_SRC = "": i = L3D.sel: L3D.sel = -1: L3D.fw = 160: L3D.fh = 160: L3D.fr = 0
+    n = r3d_add&(L3D_MODEL, "M", 1, id, LEN(id)): IF r3d_in#(7) THEN r3d_put n, L3D_RY, 180
+    L3D_fit: L3D.sel = i: L3D_thumb& = L3D_shot&(160, 160, 0, 0)
+END FUNCTION
+
+' =============================================================================
+' MENU, COMMAND LINE, DUMP
+' =============================================================================
+
+FUNCTION L3D_ask_file$
+    DIM f AS STRING, dp AS STRING
+    IF CFG.LAST_DIR_OPEN$ <> "" THEN dp = CFG.LAST_DIR_OPEN$ + "/" ELSE IF LAST_DIRECTORY$ <> "" THEN dp = LAST_DIRECTORY$ + "/"
+    POINTER_hide_for_dialog
+    f = DRAW_open_file$("Model", dp, "3D models|*.obj;*.glb;*.gltf;*.bld|All Files|*.*", 0)
+    POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
+    IF f <> "" THEN CFG.LAST_DIR_OPEN$ = CONFIG_extract_dir$(f): LAST_DIRECTORY$ = CFG.LAST_DIR_OPEN$: CONFIG_save
+    L3D_ask_file$ = f
+END FUNCTION
+
+SUB L3D_action (act AS INTEGER)
+    DIM f AS STRING, n AS INTEGER, img AS LONG, i AS INTEGER, id AS LONG
+    IF L3D.op THEN L3D_stop -1
+    L3D_land
+    IF act <> L3D_ACT_NEW _ANDALSO act <> L3D_ACT_FILE THEN
+        IF L3D_use%(CURRENT_LAYER%) = 0 THEN STATUS_flash "THAT WORKS ON A 3D LAYER (LAYER > NEW 3D LAYER)": EXIT SUB
+    END IF
+    SELECT CASE act
+        CASE L3D_ACT_NEW, L3D_ACT_FILE
+            IF act = L3D_ACT_FILE THEN f = L3D_ask_file$: IF f = "" THEN EXIT SUB
+            HISTORY_begin_group
+            n = L3D_add_layer%("", ""): IF n = 0 THEN HISTORY_end_group: STATUS_flash "NEW 3D LAYER: " + UCASE$(L3D_ERR): EXIT SUB
+            IF act = L3D_ACT_FILE THEN n = L3D_add_model%(f) ELSE n = L3D_add%(L3D_MODEL, "CUBE", "cube"): L3D_fit
+            IF n >= 0 THEN L3D_changed n: L3D_land
+            HISTORY_end_group
+            IF n < 0 THEN STATUS_flash "3D: " + UCASE$(L3D_ERR): EXIT SUB
+            SOUND_play SND_NEW_LAYER
+            STATUS_flash _IIF(LEN(L3D_ERR), "3D: " + UCASE$(L3D_ERR), "3D LAYER: G R S MOVE, TURN, SCALE - MIDDLE DRAG TURNS THE VIEW, THE WHEEL GOES NEARER")
+        CASE L3D_ACT_MOVE TO L3D_ACT_ORBIT
+            L3D.mode = act - L3D_ACT_MOVE + 1: STATUS_flash "A DRAG " + VEC_word$("MOVES TURNS SCALES", L3D.mode - 1) + _IIF(L3D.mode = L3D_DO_ORBIT, "TURNS THE CAMERA", " A THING IN THE SCENE")
+            IF L3D_wants% = 0 THEN CMD_execute_action 113
+        CASE L3D_ACT_LIGHT: n = L3D_add%(L3D_LIGHT, "LIGHT", "")
+        CASE L3D_ACT_ADD TO L3D_ACT_ADD + 5: f = VEC_word$(L3D_SHAPES, act - L3D_ACT_ADD): n = L3D_add%(L3D_MODEL, UCASE$(f), f)
+        CASE L3D_ACT_ADD + 6: n = L3D_add%(L3D_EMPTY, "PIVOT", "")
+        CASE L3D_ACT_ADD + 7: f = L3D_ask_file$: IF f <> "" THEN IF L3D_add_model%(f) < 0 _ORELSE LEN(L3D_ERR) > 0 THEN STATUS_flash "3D: " + UCASE$(L3D_ERR)
+        CASE L3D_ACT_COPY
+            IF L3D.sel < 0 THEN STATUS_flash "CLICK A THING IN THE SCENE FIRST": EXIT SUB
+            IF L3D_begin%("Copy") THEN L3D.sel = r3d_copy&(L3D.sel): r3d_put L3D.sel, L3D_PX, r3d_get#(L3D.sel, L3D_PX) + 1: L3D_changed L3D.sel
+        CASE L3D_ACT_DELETE
+            IF L3D.sel < 0 THEN STATUS_flash "CLICK A THING IN THE SCENE FIRST": EXIT SUB
+            IF L3D_begin%("Delete") THEN r3d_del L3D.sel: L3D.sel = -1: L3D_changed -2
+        CASE L3D_ACT_VIEW TO L3D_ACT_VIEW + 5
+            IF L3D_begin%("Camera") THEN
+                n = act - L3D_ACT_VIEW
+                IF n < 4 THEN r3d_put -1, L3D_YAW, _IIF(n = 1, 90, _IIF(n = 3, 180, 0)): r3d_put -1, L3D_PITCH, _IIF(n = 2, 90, 0)
+                IF n = 4 THEN L3D_iso
+                IF n = 5 THEN L3D_fit: IF r3d_get#(-1, L3D_ORTHO) <> 0 _ANDALSO r3d_get#(-1, L3D_YAW) = 45 _ANDALSO r3d_get#(-1, L3D_PITCH) = 30 THEN L3D_iso
+                L3D_changed -1
+            END IF
+        CASE L3D_ACT_BOARD
+            FOR i = 1 TO MAX_LAYERS
+                IF LAYERS(i).imgHandle& < -1 _ANDALSO i <> CURRENT_LAYER% _ANDALSO LAYERS(i).layerType% <> LAYER_TYPE_GROUP _ANDALSO L3D_is%(i) = 0 _ANDALSO LAYERS(i).zIndex% < LAYERS(CURRENT_LAYER%).zIndex% THEN
+                    IF id = 0 THEN
+                        id = i
+                    ELSEIF LAYERS(i).zIndex% > LAYERS(id).zIndex% THEN
+                        id = i
+                    END IF
+                END IF
+            NEXT i
+            IF id = 0 THEN STATUS_flash "THERE IS NO LAYER BELOW THIS ONE": EXIT SUB
+            n = L3D_add%(L3D_MODEL, RTRIM$(LAYERS(id).label$), "board"): IF n >= 0 THEN r3d_put n, L3D_LAYER, LAYERS(id).historyId&: r3d_put n, L3D_SHADE, 1: i = L3D_pictures%: L3D_changed n
+        CASE L3D_ACT_KEY, L3D_ACT_UNKEY
+            IF ANIM_has_frames% = 0 THEN STATUS_flash "KEYS NEED FRAMES (ANIM > NEW FRAME)": EXIT SUB
+            IF L3D_begin%("Key") THEN
+                IF act = L3D_ACT_KEY THEN r3d_key_set L3D.sel, L3D.fr, L3D.ease ELSE r3d_key_del L3D.sel, L3D.fr
+                L3D_changed -2: L3D_land: L3D_render CURRENT_LAYER%
+                STATUS_flash _IIF(act = L3D_ACT_KEY, "KEY FOR ", "NO KEY FOR ") + _IIF(L3D.sel < 0, "THE CAMERA", L3D_name$(L3D.sel, 0)) + " AT FRAME" + STR$(L3D.fr)
+            END IF
+        CASE L3D_ACT_TURNTABLE: L3D_turntable
+        CASE L3D_ACT_SHEET
+            f = CYCX_save_dialog$("Sprite Sheet of" + STR$(L3D.sheet) + " Sides", "PNG picture (*.png)|*.png", ".png"): IF f = "" THEN EXIT SUB
+            img = L3D_sheet&(L3D.sheet)
+            IF img < -1 THEN _SAVEIMAGE f, img: _FREEIMAGE img: STATUS_flash _IIF(_FILEEXISTS(f), "SAVED ", "NOT SAVED: ") + RECENT_extract_filename$(f)
+        CASE L3D_ACT_RASTER: CMD_execute_action CLAY_ACT_RASTERIZE
+        CASE L3D_ACT_TEXTMODE: TC_action TM_KIND_ANSI
+        CASE L3D_ACT_RELOAD
+            IF L3D_begin%("Reload") THEN n = L3D_reload%(-1): L3D_changed -2: STATUS_flash _IIF(n, _TOSTR$(n) + " MODELS CHANGED", _IIF(LEN(L3D_ERR), UCASE$(L3D_ERR), "THE MODEL FILES ARE AS THEY WERE"))
+        CASE L3D_ACT_GRID: L3D.noGrid = NOT L3D.noGrid: SCENE_DIRTY% = TRUE
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE
+END SUB
+
+FUNCTION L3D_enabled% (act AS INTEGER)
+    L3D_enabled% = (act = L3D_ACT_NEW _ORELSE act = L3D_ACT_FILE _ORELSE L3D_is%(CURRENT_LAYER%) <> 0)
+END FUNCTION
+
+SUB L3D_parse_args
+    DIM i AS INTEGER
+    FOR i = 1 TO _COMMANDCOUNT - 1
+        SELECT CASE LCASE$(_TRIM$(COMMAND$(i)))
+            CASE "--model": L3D_CLI = L3D_CLI + "M" + COMMAND$(i + 1) + CHR$(0)
+            CASE "--3d-set": L3D_CLI = L3D_CLI + "S" + COMMAND$(i + 1) + CHR$(0)
+        END SELECT
+    NEXT i
+END SUB
+
+''
+' KEY=VALUE on the scene (YAW, BANDS ...) or on the thing added last (PX, COLOR, SHADE ...); also
+' ADD=cube, VIEW=iso, NAME=, SELECT=name, KEY=frame, SHEET=file (after SIDES=n). FALSE = no such key.
+FUNCTION L3D_set% (t AS STRING)
+    DIM p AS LONG, k AS STRING, v AS STRING, i AS INTEGER, d AS DOUBLE, img AS LONG
+    p = INSTR(t, "="): IF p = 0 THEN EXIT FUNCTION
+    k = UCASE$(LEFT$(t, p - 1)): v = MID$(t, p + 1): L3D_set% = -1
+    IF L3D_begin%("Scene") = 0 THEN L3D_set% = 0: EXIT FUNCTION
+    d = VAL(v): IF LEFT$(v, 1) = "#" THEN d = VAL("&H" + MID$(v, 2) + "&")
+    SELECT CASE k
+        CASE "ADD"
+            v = LCASE$(v): IF v = "light" THEN i = L3D_add%(L3D_LIGHT, "LIGHT", "") ELSE IF v = "empty" THEN i = L3D_add%(L3D_EMPTY, "PIVOT", "") ELSE i = L3D_add%(L3D_MODEL, UCASE$(v), v)
+            IF i >= 0 _ANDALSO v <> "light" _ANDALSO v <> "empty" THEN IF r3d_has&(v, LEN(v)) = 0 THEN r3d_del i: L3D.sel = -1: L3D_set% = 0
+        CASE "BOARD": i = VAL(v): IF i < 1 _ORELSE i > MAX_LAYERS THEN L3D_set% = 0 ELSE i = L3D_add%(L3D_MODEL, "BOARD", "board"): r3d_put i, L3D_LAYER, LAYERS(VAL(v)).historyId&
+        CASE "SELECT": L3D.sel = L3D_find%(v)
+        CASE "NAME": IF L3D.sel >= 0 THEN r3d_rename L3D.sel, v, LEN(v), 0
+        CASE "UNDER": IF L3D.sel >= 0 THEN r3d_reparent L3D.sel, L3D_find%(v), L3D.fr
+        CASE "VIEW"
+            i = INSTR("FRONT SIDE  TOP   BACK  ISO   FIT   ", LEFT$(UCASE$(v) + "     ", 6)): L3D_land: IF i THEN L3D_action L3D_ACT_VIEW + i \ 6 ELSE L3D_set% = 0
+            EXIT FUNCTION
+        CASE "KEY": r3d_key_set L3D.sel, d, L3D.ease
+        CASE "SIDES": L3D.sheet = _MAX(1, _MIN(64, d))
+        CASE "SHEET": img = L3D_sheet&(L3D.sheet): IF img < -1 THEN _SAVEIMAGE v, img: _FREEIMAGE img
+        CASE ELSE
+            i = L3D_word_at%(L3D_SCENE_KEYS, k)
+            IF i >= 0 THEN
+                r3d_put -1, i, d
+            ELSE
+                i = L3D_word_at%(L3D_NODE_KEYS, k): IF i < 0 _ORELSE L3D.sel < 0 THEN L3D_set% = 0: EXIT FUNCTION
+                r3d_put L3D.sel, i, d
+            END IF
+    END SELECT
+    L3D_say_text CURRENT_LAYER%
+END FUNCTION
+
+FUNCTION L3D_word_at% (list1 AS STRING, w AS STRING) ' w's place in list1, -1 = it is not there
+    L3D_word_at% = -1: IF INSTR(" " + list1 + " ", " " + w + " ") THEN L3D_word_at% = VEC_word_of%(list1, w)
+END FUNCTION
+
+SUB L3D_cli_apply
+    DIM p AS LONG, f AS STRING, d AS LONG, r AS INTEGER
+    DO WHILE LEN(L3D_CLI)
+        p = INSTR(L3D_CLI, CHR$(0)): f = LEFT$(L3D_CLI, p - 1): L3D_CLI = MID$(L3D_CLI, p + 1)
+        r = -1: L3D_ERR = "no such setting"
+        IF L3D_is%(CURRENT_LAYER%) = 0 THEN r = L3D_add_layer%("", "")
+        IF r <> 0 THEN
+            IF LEFT$(f, 1) = "S" THEN r = L3D_set%(MID$(f, 2)) ELSE IF LCASE$(MID$(f, 2)) <> "new" THEN r = (L3D_add_model%(MID$(f, 2)) >= 0)
+        END IF
+        IF r = 0 THEN BATCH_say FALSE, MID$(f, 2), L3D_ERR: BATCH_FAILED% = TRUE
+    LOOP
+    L3D_land
+    IF L3D_is%(CURRENT_LAYER%) THEN
+        L3D_render CURRENT_LAYER%
+        d = _DEST: CLI_begin: CLI_line CLI_c$("32") + "3d layer " + CLI_reset$ + _TOSTR$(r3d_count&) + " things": _DEST d
+    END IF
+END SUB
+
+FUNCTION L3D_status$
+    IF L3D_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    L3D_status$ = " 3D:" + _IIF(L3D.sel >= 0 _ANDALSO L3D.sel < r3d_count&, L3D_name$(L3D.sel, 0), "CAMERA")
+END FUNCTION
+
+''
+' L3D slot things selected mode op frame; L3DC the camera's seven; L3DN i kind x y (canvas px) keys
+' |name| its nine numbers.
+FUNCTION L3D_dump$
+    DIM s AS STRING, i AS INTEGER, j AS INTEGER, lf AS STRING, x AS SINGLE, y AS SINGLE
+    IF L3D_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF L3D_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    lf = CHR$(10): s = "L3D" + STR$(CURRENT_LAYER%) + STR$(r3d_count&) + " " + _TOSTR$(L3D.sel) + STR$(L3D.mode) + STR$(L3D.op) + STR$(L3D.fr) + lf + "L3DC"
+    FOR i = 0 TO 7: s = s + " " + L3D_num$(r3d_get#(-1, i)): NEXT i
+    s = s + lf
+    FOR i = 0 TO r3d_count& - 1
+        j = L3D_node_spot%(i, 0, x, y)
+        s = s + "L3DN" + STR$(i) + STR$(CINT(r3d_get#(i, L3D_KIND))) + " " + _TOSTR$(CINT(x)) + " " + _TOSTR$(CINT(y)) + STR$(r3d_key&(i, 0, 0)) + " |" + L3D_name$(i, 0) + "|"
+        FOR j = 0 TO 8: s = s + " " + L3D_num$(r3d_get#(i, j)): NEXT j
+        s = s + lf
+    NEXT i
+    L3D_dump$ = s
+END FUNCTION
+
+FUNCTION L3D_num$ (v AS DOUBLE) ' 0.5, -12, 3.125
+    DIM t AS STRING
+    t = _TOSTR$(_ROUND(v * 1000) / 1000)
+    IF LEFT$(t, 1) = "." THEN t = "0" + t
+    IF LEFT$(t, 2) = "-." THEN t = "-0" + MID$(t, 2)
+    L3D_num$ = t
+END FUNCTION
+
+''
+' Its mark on its row: a cube. 8 x 9.
+SUB L3D_draw_badge (dest AS LONG, x AS INTEGER, y AS INTEGER)
+    DIM d AS LONG, c AS _UNSIGNED LONG
+    d = _DEST: _DEST dest: c = THEME.LAYER_PANEL_row_fg~&
+    LINE (x, y + 3)-(x + 4, y + 7), c, B: LINE (x + 3, y + 1)-(x + 7, y + 1), c: LINE (x + 7, y + 1)-(x + 7, y + 5), c: LINE (x, y + 3)-(x + 2, y + 1), c: LINE (x + 4, y + 3)-(x + 6, y + 1), c: LINE (x + 4, y + 7)-(x + 6, y + 5), c
+    _DEST d
+END SUB
+

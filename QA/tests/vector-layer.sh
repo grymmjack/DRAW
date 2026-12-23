@@ -60,8 +60,8 @@ PX=$(( P_X + 4 + 4 * (BW + 2) + BW / 2 )); PY=$(( P_Y + P_H - 5 ))
 right_click $PX $PY; wait_for 0.6 "the + menu"; screenshot "vector-plus-menu"
 L0=$(grep -c '^LAYER ' "$VX_DUMP")
 info "popups: $(grep '^POPUP' "$VX_DUMP" | tr '\n' ';')"
-read -r _ _ MX MY MW MH <<< "$(grep -m1 '^POPUP ' "$VX_DUMP")" # 8 rows + a divider, the 4th a little over a third down
-click $(( MX + 30 )) $(( MY + MH * 42 / 100 )); wait_for 1.0 "4th row"; vx_settle
+read -r _ _ MX MY MW MH <<< "$(grep -m1 '^POPUP ' "$VX_DUMP")" # 12 rows + a divider: the 4th
+click $(( MX + 30 )) $(( MY + MH * 28 / 100 )); wait_for 1.0 "4th row"; vx_settle
 [[ "$(grep -c '^LAYER ' "$VX_DUMP")" == $(( L0 + 1 )) && "$(vx_vec)" == *" 0 0 0" ]] && pass "right-click on + , 4th row: NEW VECTOR LAYER" || fail "+ menu: layers $L0 -> $(grep -c '^LAYER ' "$VX_DUMP"), VEC $(vx_vec)"
 
 # -- the opened .draw --

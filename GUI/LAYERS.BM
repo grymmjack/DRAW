@@ -130,6 +130,9 @@ SUB LAYERS_history_ids_sync ()
     FOR i = 1 TO LL_N
         IF LL_ID(i) >= NEXT_LAYER_HISTORY_ID& THEN NEXT_LAYER_HISTORY_ID& = LL_ID(i) + 1
     NEXT i
+    FOR i = 1 TO LFX_N
+        IF LFX_ID(i) >= NEXT_LAYER_HISTORY_ID& THEN NEXT_LAYER_HISTORY_ID& = LFX_ID(i) + 1
+    NEXT i
 END SUB
 
 ''
@@ -777,6 +780,7 @@ SUB LAYERS_duplicate (layerIndex AS INTEGER)
 
             ' a code layer's copy: its own entry on the same source (TOOLS/CODE-LAYER-RUN)
             IF LAYERS(dSrc%).layerType% = LAYER_TYPE_CODE THEN CLAY_duplicate dSrc%, dDst%
+            LFX_duplicate dSrc%, dDst% ' (its live effects - TOOLS/LAYER-FX)
             FAD_duplicate dSrc%, dDst% ' (its transparency gradient - TOOLS/FADE)
 
             IF NOT HISTORY_IN_PROGRESS% THEN
@@ -899,6 +903,7 @@ SUB LAYERS_duplicate (layerIndex AS INTEGER)
     IF LAYERS(layerIndex%).layerType% = LAYER_TYPE_CLIP THEN CLIP_duplicate layerIndex%, newIndex%
     ' A code layer's copy is a second code layer on the same source (TOOLS/CODE-LAYER-RUN)
     IF LAYERS(layerIndex%).layerType% = LAYER_TYPE_CODE THEN CLAY_duplicate layerIndex%, newIndex%
+    LFX_duplicate layerIndex%, newIndex% ' (its live effects - TOOLS/LAYER-FX)
     FAD_duplicate layerIndex%, newIndex% ' (its transparency gradient - TOOLS/FADE)
 
     IF NOT HISTORY_IN_PROGRESS% THEN
@@ -1088,7 +1093,16 @@ END SUB
 
 
 ''
-' Get tight bounding box of non-transparent pixels on a layer.
+' The same box in canvas pixels: a layer that was moved has an apron round it (gotcha #14),
+' and two layers' boxes can only be compared without it.
+SUB LAYER_canvas_bounds (layerIndex AS INTEGER, bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER)
+    LAYER_get_content_bounds layerIndex, bx, by, bw, bh
+    IF bw > 0 THEN bx = bx - LAYERS(layerIndex).apronW%: by = by - LAYERS(layerIndex).apronH%
+END SUB
+
+''
+' Get tight bounding box of non-transparent pixels on a layer, in its own image
+' (with an apron: not the canvas's pixels - LAYER_canvas_bounds).
 ' Returns bx, by, bw, bh via output parameters (0,0,0,0 if layer is empty/invalid).
 ' @param layerIndex INTEGER Index of the layer to scan (1-64)
 ' @param bx INTEGER (output) Left X coordinate of the bounding box
@@ -2305,6 +2319,7 @@ FUNCTION LAYERS_flatten& ()
                         IF gIdx(gTop%) = i% THEN
                             DIM gfBuf AS LONG, gfTgt AS LONG, gfOp AS INTEGER, gfBl AS INTEGER
                             gfBuf& = gBuf(gTop%)
+                            LFX_on_group i%, gfBuf& ' (its live effects: TOOLS/LAYER-FX)
                             gfOp%  = LAYERS(i%).opacity%
                             gfBl%  = LAYERS(i%).blendMode%
                             IF gTop% > 1 THEN gfTgt& = gBuf(gTop% - 1) ELSE gfTgt& = result&
@@ -2473,6 +2488,7 @@ FUNCTION LAYERS_flatten& ()
     DO WHILE gTop% > 0
         DIM sfBuf AS LONG, sfTgt AS LONG, sfOp AS INTEGER, sfBl AS INTEGER
         sfBuf& = gBuf(gTop%)
+        LFX_on_group gIdx(gTop%), sfBuf&
         sfOp%  = LAYERS(gIdx(gTop%)).opacity%
         sfBl%  = LAYERS(gIdx(gTop%)).blendMode%
         IF gTop% > 1 THEN sfTgt& = gBuf(gTop% - 1) ELSE sfTgt& = result&
@@ -3176,6 +3192,9 @@ SUB LAYER_PANEL_render ()
                         IF THEMEED.started THEN THEMEED_seen oldDest&, lrKey, lrKey + ":CODE", "CODE LAYER BUTTON", panelX% + panelW% - CLAY_BTN_RIGHT - 8, drawY% + lrOff + 10, 8, 9, "@LAYER_PANEL_render"
                     END IF
 
+                    ' Its live effects' badge (TOOLS/LAYER-FX)
+                    IF panelW% >= 80 _ANDALSO LFX_any%(layerIdx%) THEN LFX_draw_badge oldDest&, layerIdx%, panelX% + LFX_badge_x%(panelW%), drawY% + lrOff + 11
+
                     ' Opacity bar — vertical bar on right edge of each row
                     ' Fills bottom-to-top: top (drawY%+2) = fully opaque, bottom (drawY%+16) = transparent
                     ' Only show when panel is wide enough (>=80px)
@@ -3195,54 +3214,34 @@ SUB LAYER_PANEL_render ()
         END IF
     NEXT z%
     
-    ' --- Draw drop target indicator when dragging ---
-    IF LAYER_PANEL.isDragging% AND LAYER_PANEL.dropTargetZIndex% >= 1 THEN
-        DIM dropY          AS INTEGER
-        DIM dropRowFromTop AS INTEGER
-        DIM draggedZ       AS INTEGER
-        
-        draggedZ% = LAYERS(LAYER_PANEL.dragLayerIdx%).zIndex%
-        
-        ' Draw indicator (dropTargetZIndex is already validated, -1 means no valid target)
-        ' Calculate Y position for drop indicator
-        ' Count visible rows from top (highest z) down to the target zIndex
-        ' This accounts for collapsed group children that skip rows
-        DIM dropVisRow AS INTEGER
-        DIM dropScanZ  AS INTEGER, dropScanI AS INTEGER, dropScanIdx AS INTEGER
-        dropVisRow% = 0
-        FOR dropScanZ% = LAYER_COUNT% TO 1 STEP -1
-            FOR dropScanI% = 1 TO MAX_LAYERS
-                IF LAYERS(dropScanI%).imgHandle& <> 0 AND LAYERS(dropScanI%).zIndex% = dropScanZ% THEN
-                    dropScanIdx% = dropScanI%
-                    ' Skip rows inside any collapsed group (the whole ancestor chain)
-                    IF LAYER_PANEL_row_hidden%(dropScanIdx%) THEN EXIT FOR
-                    IF dropScanZ% = LAYER_PANEL.dropTargetZIndex% THEN GOTO DropIndicatorFound
-                    dropVisRow% = dropVisRow% + 1
-                    EXIT FOR
+    ' --- Where the dragged layer lands: a line between two rows, indented as the layer will be,
+    ' or the group's row lit up (into it). The group it will be in is outlined. ---
+    IF LAYER_PANEL.isDragging% _ANDALSO LAYER_PANEL.dropRel% > 0 THEN
+        DIM dropY AS INTEGER, dropX AS INTEGER, dropRow AS INTEGER
+        IF CFG.LAYER_GROUP_INDENT% > 0 THEN dropX% = CFG.LAYER_GROUP_INDENT% ELSE dropX% = THEME.LAYER_PANEL_group_indent%
+        dropX% = panelX% + 2 + dropX% * (LAYERS_nesting_depth%(LAYER_PANEL.dropIdx%) - (LAYER_PANEL.dropRel% = LAYER_DROP_INTO))
+        IF LAYER_PANEL.dropPar% > 0 THEN
+            dropRow% = LAYER_PANEL_row_of%(LAYER_PANEL.dropPar%)
+            dropY% = listTop% + dropRow% * LAYER_ROW_H% - LAYER_PANEL.scrollOffset%
+            IF dropRow% >= 0 _ANDALSO dropY% + LAYER_ROW_H% > listTop% _ANDALSO dropY% < listBottom% THEN
+                IF LAYER_PANEL.dropRel% = LAYER_DROP_INTO THEN
+                    LINE (panelX% + 2, _MAX(dropY%, listTop%))-(panelX% + panelW% - 14, _MIN(dropY% + LAYER_ROW_H% - 2, listBottom% - 1)), (THEME.LAYER_PANEL_drop_line~& AND &H00FFFFFF~&) OR &H50000000~&, BF
+                    LINE (panelX% + 3, _MAX(dropY% + 1, listTop%))-(panelX% + panelW% - 15, _MIN(dropY% + LAYER_ROW_H% - 3, listBottom% - 1)), THEME.LAYER_PANEL_drop_line~&, B
                 END IF
-            NEXT dropScanI%
-        NEXT dropScanZ%
-        DropIndicatorFound:
-
-        IF LAYER_PANEL.dropTargetZIndex% > draggedZ% THEN
-            dropRowFromTop% = dropVisRow%
-        ELSE
-            dropRowFromTop% = dropVisRow% + 1
+                LINE (panelX% + 2, _MAX(dropY%, listTop%))-(panelX% + panelW% - 14, _MIN(dropY% + LAYER_ROW_H% - 2, listBottom% - 1)), THEME.LAYER_PANEL_drop_line~&, B
+            END IF
         END IF
-        dropY% = listTop% + (dropRowFromTop% * LAYER_ROW_H%) - LAYER_PANEL.scrollOffset%
-        
-        ' Draw indicator line if visible
-        IF dropY% >= listTop% - 2 AND dropY% < = listBottom% + 2 THEN
-            LINE (panelX% + 4, dropY%)-(panelX% + panelW% - 14, dropY%), THEME.LAYER_PANEL_drop_line~&
-            LINE (panelX% + 4, dropY% - 1)-(panelX% + panelW% - 14, dropY% - 1), THEME.LAYER_PANEL_drop_line2~&
-            ' Draw small triangles at ends
-            LINE (panelX% + 2, dropY% - 3)-(panelX% + 6, dropY%), THEME.LAYER_PANEL_drop_line~&
-            LINE (panelX% + 2, dropY% + 3)-(panelX% + 6, dropY%), THEME.LAYER_PANEL_drop_line~&
-            LINE (panelX% + panelW% - 12, dropY% - 3)-(panelX% + panelW% - 16, dropY%), THEME.LAYER_PANEL_drop_line~&
-            LINE (panelX% + panelW% - 12, dropY% + 3)-(panelX% + panelW% - 16, dropY%), THEME.LAYER_PANEL_drop_line~&
+        dropRow% = LAYER_PANEL_row_of%(LAYER_PANEL.dropIdx%)
+        IF LAYER_PANEL.dropRel% = LAYER_DROP_BELOW THEN dropRow% = LAYER_PANEL_last_row_of%(LAYER_PANEL.dropIdx%) + 1
+        dropY% = listTop% + dropRow% * LAYER_ROW_H% - LAYER_PANEL.scrollOffset%
+        IF LAYER_PANEL.dropRel% <> LAYER_DROP_INTO _ANDALSO dropY% >= listTop% - 2 _ANDALSO dropY% <= listBottom% + 2 THEN
+            LINE (dropX%, dropY%)-(panelX% + panelW% - 14, dropY%), THEME.LAYER_PANEL_drop_line~&
+            LINE (dropX%, dropY% - 1)-(panelX% + panelW% - 14, dropY% - 1), THEME.LAYER_PANEL_drop_line2~&
+            LINE (dropX%, dropY% - 4)-(dropX% + 1, dropY% + 3), THEME.LAYER_PANEL_drop_line~&, BF
+            LINE (panelX% + panelW% - 15, dropY% - 4)-(panelX% + panelW% - 14, dropY% + 3), THEME.LAYER_PANEL_drop_line~&, BF
         END IF
     END IF
-    
+
     ' --- Draw drag cursor preview (mini layer row following mouse) ---
     IF LAYER_PANEL.isDragging% AND LAYER_PANEL.dragLayerIdx% > 0 THEN
         DIM previewY      AS INTEGER
@@ -3693,9 +3692,9 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                 CASE 3 ' Merge Down  |  SHIFT = Flatten (Merge Visible)
                     IF CURRENT_LAYER% > 0 THEN
                         IF btnShiftHeld% THEN
-                            LAYERS_merge_visible
+                            LFX_merge_visible
                         ELSE
-                            LAYERS_merge_down CURRENT_LAYER%
+                            LFX_merge_down CURRENT_LAYER%
                         END IF
                     END IF
                 CASE 4 ' Delete  |  SHIFT = Clear layer pixels (keep layer)
@@ -3937,6 +3936,9 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                         ELSE
                             LAYERS_toggle_opacity_lock layerIdx%
                         END IF
+                    ELSEIF LFX_badge_hit%(layerIdx%, localX% + clickIndent%, clickY% - rowY% - (LAYER_ROW_H% - LAYER_ROW_HEIGHT_MIN) \ 2, panelW%) THEN ' its live effects
+                        LFX_badge_click layerIdx%
+                        GUI_NEEDS_REDRAW% = TRUE
                     ' A code layer's button (second line, left of the opacity bar): recompile + refresh
                     ELSEIF CLAY_button_hit%(layerIdx%, localX% + clickIndent%, clickY% - rowY% - (LAYER_ROW_H% - LAYER_ROW_HEIGHT_MIN) \ 2, panelW%) THEN
                         CLAY_button_click layerIdx%
@@ -3984,7 +3986,7 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                             LAYER_PANEL.dragPending%      = TRUE
                             LAYER_PANEL.isDragging%       = FALSE
                             LAYER_PANEL.dragLayerIdx%     = layerIdx%
-                            LAYER_PANEL.dropTargetZIndex% = LAYERS(layerIdx%).zIndex%
+                            LAYER_PANEL.dropRel%          = 0
                             LAYER_PANEL.dragStartX%       = rawX%
                             LAYER_PANEL.dragStartY%       = rawY%
                             LAYER_PANEL.dragOffsetY%      = clickY% - rowY% ' Offset within row
@@ -4414,7 +4416,8 @@ SUB LAYER_PANEL_drag_cancel ()
     LAYER_PANEL.dragPending%      = FALSE
     LAYER_PANEL.isDragging%       = FALSE
     LAYER_PANEL.dragLayerIdx%     = 0
-    LAYER_PANEL.dropTargetZIndex% = -1
+    LAYER_PANEL.dropRel%          = 0
+    LAYER_PANEL.dropIdx%          = 0
     LAYER_PANEL.dropOnButton%     = 0
     LAYER_PANEL.dragOffsetY%      = 0
     LAYER_PANEL.autoScrollTimer!  = 0
@@ -4436,7 +4439,6 @@ SUB LAYER_PANEL_handle_drag (inX AS INTEGER, inY AS INTEGER)
     rawX = PSURF_mx%(DP_LAYERS, inX): rawY = PSURF_my%(DP_LAYERS, inY)
     DIM panelW             AS INTEGER, panelH AS INTEGER
     DIM listTop            AS INTEGER, listBottom AS INTEGER, listHeight AS INTEGER
-    DIM targetZIndex       AS INTEGER
     DIM maxScroll          AS INTEGER
     DIM HEADER_HEIGHT      AS INTEGER : HEADER_HEIGHT = LAYER_LIST_top_off% ' (the list's extent: with the layer bar)
     DIM BUTTON_AREA_HEIGHT AS INTEGER : BUTTON_AREA_HEIGHT = LAYER_LIST_bot_off%
@@ -4504,57 +4506,9 @@ SUB LAYER_PANEL_handle_drag (inX AS INTEGER, inY AS INTEGER)
         LAYER_PANEL.autoScrollTimer! = TIMER
     END IF
     
-    ' --- Calculate drop target zIndex based on mouse position ---
-    ' Transform raw Y to content Y (accounting for scroll)
-    DIM contentY AS INTEGER
-    contentY% = rawY% + LAYER_PANEL.scrollOffset% - listTop%
-    
-    ' Find which row gap the mouse is closest to
-    ' Layers are rendered from highest zIndex to lowest (top to bottom)
-    ' So row 0 = layer with zIndex=LAYER_COUNT, row 1 = zIndex=LAYER_COUNT-1, etc.
-    ' We want to find the GAP between rows, not the row itself
-    ' Gap 0 = above topmost layer (insert at zIndex = LAYER_COUNT + 1, becomes top)
-    ' Gap 1 = between layer at zIndex=LAYER_COUNT and zIndex=LAYER_COUNT-1
-    ' Gap N = below bottommost layer (insert at zIndex = 1, becomes bottom)
-    DIM closestGap AS INTEGER
-    closestGap% = INT((contentY% + (LAYER_ROW_H% \ 2)) / LAYER_ROW_H%)
-    
-    ' Clamp gap to valid range (0 to visible row count)
-    IF closestGap% < 0 THEN closestGap% = 0
-    IF closestGap% > dragVisCount% THEN closestGap% = dragVisCount%
-    
-    ' Convert gap to target zIndex position by iterating visible rows
-    ' Gap 0 = above topmost visible layer, Gap N = below bottommost visible layer
-    ' Build mapping from visual position to actual zIndex
-    DIM dragGapZ   AS INTEGER, dragGapI AS INTEGER, dragGapIdx AS INTEGER
-    DIM dragVisRow AS INTEGER
-    dragVisRow%   = 0
-    targetZIndex% = 1 ' Default: bottom
-    FOR dragGapZ% = LAYER_COUNT% TO 1 STEP -1
-        FOR dragGapI% = 1 TO MAX_LAYERS
-            IF LAYERS(dragGapI%).imgHandle& <> 0 AND LAYERS(dragGapI%).zIndex% = dragGapZ% THEN
-                dragGapIdx% = dragGapI%
-                ' Skip rows inside any collapsed group (the whole ancestor chain)
-                IF LAYER_PANEL_row_hidden%(dragGapIdx%) THEN EXIT FOR
-                IF dragVisRow% >= closestGap% THEN
-                    targetZIndex% = LAYERS(dragGapIdx%).zIndex%
-                    GOTO DragGapFound
-                END IF
-                dragVisRow% = dragVisRow% + 1
-                EXIT FOR
-            END IF
-        NEXT dragGapI%
-    NEXT dragGapZ%
-    DragGapFound:
-    
-    ' Clamp to valid final position range (1 to LAYER_COUNT)
-    IF targetZIndex% < 1 THEN targetZIndex% = 1
-    IF targetZIndex% > LAYER_COUNT% THEN targetZIndex% = LAYER_COUNT%
-    
-    ' Check if this is actually a no-op (same position)
-    DIM draggedZ AS INTEGER
-    draggedZ% = LAYERS(LAYER_PANEL.dragLayerIdx%).zIndex%
-    
+    ' --- Where it would land: by the row under the pointer and how far down that row it is ---
+    LAYER_PANEL_drop_aim rawY% + LAYER_PANEL.scrollOffset% - listTop%
+
     ' --- Check if mouse is hovering over a drop-target button (Delete or New) ---
     DIM btnBarTop AS INTEGER
     btnBarTop% = listBottom%
@@ -4589,25 +4543,12 @@ SUB LAYER_PANEL_handle_drag (inX AS INTEGER, inY AS INTEGER)
 
         IF hoverBtn% = 4 OR hoverBtn% = 5 OR hoverBtn% = 6 THEN
             LAYER_PANEL.dropOnButton%     = hoverBtn%
-            LAYER_PANEL.dropTargetZIndex% = -1 ' Suppress normal reorder indicator
+            LAYER_PANEL.dropRel%      = 0 ' (the button, not a place in the list)
         ELSE
             LAYER_PANEL.dropOnButton% = 0
-            ' Normal reorder logic when over other buttons or non-target area
-            IF targetZIndex% = draggedZ% THEN
-                LAYER_PANEL.dropTargetZIndex% = -1
-            ELSE
-                LAYER_PANEL.dropTargetZIndex% = targetZIndex%
-            END IF
         END IF
     ELSE
         LAYER_PANEL.dropOnButton% = 0
-        ' Only show as "no change" if layer would stay in same position
-        IF targetZIndex% = draggedZ% THEN
-            ' Already at target position - no visual indicator needed
-            LAYER_PANEL.dropTargetZIndex% = -1
-        ELSE
-            LAYER_PANEL.dropTargetZIndex% = targetZIndex%
-        END IF
     END IF
     GUI_NEEDS_REDRAW% = TRUE
 END SUB
@@ -4619,9 +4560,6 @@ END SUB
 ' 
 SUB LAYER_PANEL_handle_drop ()
     DIM draggedIdx AS INTEGER
-    DIM draggedZ   AS INTEGER
-    DIM targetZ    AS INTEGER
-    DIM i          AS INTEGER
     
     ' Always cancel pending drag on mouse release, even if not actively dragging
     IF NOT LAYER_PANEL.isDragging% THEN
@@ -4630,15 +4568,6 @@ SUB LAYER_PANEL_handle_drop ()
     END IF
     
     draggedIdx% = LAYER_PANEL.dragLayerIdx%
-    draggedZ%   = LAYERS(draggedIdx%).zIndex%
-    targetZ%    = LAYER_PANEL.dropTargetZIndex%
-
-    ' BUG-45 (adjacent gap): capture the parent BEFORE any move so the fall-through
-    ' reorder path below can record a parentGroupIdx change (auto-group adopt/orphan),
-    ' not just a z-reorder. The explicit into-group / out-of-group paths already
-    ' record their own reparent via LAYERS_move_into_group / _move_out_of_group.
-    DIM dropOldParent AS INTEGER
-    dropOldParent% = LAYERS(draggedIdx%).parentGroupIdx%
 
     ' --- Handle drag-to-button actions (single layer only) ---
     IF LAYER_PANEL.dropOnButton% = 4 THEN
@@ -4685,273 +4614,139 @@ SUB LAYER_PANEL_handle_drop ()
         EXIT SUB
     END IF
     
-    ' --- Handle drag onto group header: move into group ---
-    IF targetZ% >= 1 AND targetZ% < = LAYER_COUNT% AND targetZ% <> draggedZ% THEN
-        DIM dropTargetIdx AS INTEGER
-        dropTargetIdx% = 0
-        DIM dti           AS INTEGER
-        FOR dti% = 1 TO MAX_LAYERS
-            IF LAYERS(dti%).imgHandle& <> 0 AND LAYERS(dti%).zIndex% = targetZ% THEN
-                dropTargetIdx% = dti%
-                EXIT FOR
-            END IF
-        NEXT dti%
-        IF dropTargetIdx% > 0 THEN
-            ' Determine the group to move into:
-            ' If target IS a group header, use it directly.
-            ' If target is a child of a group, use its parent group.
-            DIM dropGroupIdx AS INTEGER
-            dropGroupIdx% = 0
-            IF LAYERS(dropTargetIdx%).layerType% = LAYER_TYPE_GROUP THEN
-                dropGroupIdx% = dropTargetIdx%
-            ELSEIF LAYERS(dropTargetIdx%).parentGroupIdx% > 0 THEN
-                DIM dtpg AS INTEGER
-                dtpg% = LAYERS(dropTargetIdx%).parentGroupIdx%
-                IF dtpg% >= 1 AND dtpg% < = MAX_LAYERS THEN
-                    IF LAYERS(dtpg%).imgHandle& <> 0 THEN
-                        IF LAYERS(dtpg%).layerType% = LAYER_TYPE_GROUP THEN
-                            dropGroupIdx% = dtpg%
-                        END IF
-                    END IF
-                END IF
-            END IF
-            IF dropGroupIdx% > 0 THEN
-                IF LAYERS(draggedIdx%).parentGroupIdx% <> dropGroupIdx% THEN
-                    IF draggedIdx% <> dropGroupIdx% THEN
-                        ' Move layer (or group) into this group
-                        LAYERS_move_into_group draggedIdx%, dropGroupIdx%
-                        SOUND_play SND_DRAG_DROP
-                        LAYER_PANEL_drag_cancel
-                        EXIT SUB
-                    END IF
-                END IF
-            END IF
-        END IF
-    END IF
-
-    ' --- Handle drag out of group: if layer is in a group and dropped outside it ---
-    IF LAYERS(draggedIdx%).parentGroupIdx% > 0 THEN
-        IF targetZ% >= 1 AND targetZ% < = LAYER_COUNT% AND targetZ% <> draggedZ% THEN
-            ' Check if drop target is outside the current group
-            DIM dropOutTarget AS INTEGER
-            dropOutTarget% = 0
-            DIM doi           AS INTEGER
-            FOR doi% = 1 TO MAX_LAYERS
-                IF LAYERS(doi%).imgHandle& <> 0 AND LAYERS(doi%).zIndex% = targetZ% THEN
-                    dropOutTarget% = doi%
-                    EXIT FOR
-                END IF
-            NEXT doi%
-            DIM outsideGroup  AS INTEGER
-            outsideGroup% = TRUE
-            IF dropOutTarget% > 0 THEN
-                ' If target is the group header itself or another child of the same group, stay in group
-                IF dropOutTarget% = LAYERS(draggedIdx%).parentGroupIdx% THEN outsideGroup% = FALSE
-                IF LAYERS(dropOutTarget%).parentGroupIdx% = LAYERS(draggedIdx%).parentGroupIdx% THEN outsideGroup% = FALSE
-            END IF
-            IF outsideGroup% THEN
-                LAYERS_move_out_of_group draggedIdx%
-                ' Now also reorder to the user's actual target position
-                ' (move_out_of_group places above group header, but user may want elsewhere)
-                DIM moogNewZ AS INTEGER
-                moogNewZ% = LAYERS(draggedIdx%).zIndex%
-                IF targetZ% <> moogNewZ% AND targetZ% >= 1 AND targetZ% < = LAYER_COUNT% THEN
-                    IF targetZ% > moogNewZ% THEN
-                        FOR i% = 1 TO MAX_LAYERS
-                            IF LAYERS(i%).imgHandle& <> 0 AND i% <> draggedIdx% THEN
-                                IF LAYERS(i%).zIndex% > moogNewZ% AND LAYERS(i%).zIndex% < = targetZ% THEN
-                                    LAYERS(i%).zIndex% = LAYERS(i%).zIndex% - 1
-                                END IF
-                            END IF
-                        NEXT i%
-                        LAYERS(draggedIdx%).zIndex% = targetZ%
-                    ELSE
-                        FOR i% = 1 TO MAX_LAYERS
-                            IF LAYERS(i%).imgHandle& <> 0 AND i% <> draggedIdx% THEN
-                                IF LAYERS(i%).zIndex% >= targetZ% AND LAYERS(i%).zIndex% < moogNewZ% THEN
-                                    LAYERS(i%).zIndex% = LAYERS(i%).zIndex% + 1
-                                END IF
-                            END IF
-                        NEXT i%
-                        LAYERS(draggedIdx%).zIndex% = targetZ%
-                    END IF
-                    LAYERS_enforce_group_contiguity
-                END IF
-                SOUND_play SND_DRAG_DROP
-                LAYER_PANEL_drag_cancel
-                EXIT SUB
-            END IF
-        END IF
-    END IF
-
-    ' Only move if we have a valid target and it's different from current position
-    IF targetZ% >= 1 AND targetZ% < = LAYER_COUNT% AND targetZ% <> draggedZ% THEN
-        ' Check if dragging a group header — need to move the whole block
-        DIM isDragGroup AS INTEGER
-        isDragGroup% = (LAYERS(draggedIdx%).layerType% = LAYER_TYPE_GROUP)
-
-        IF isDragGroup% THEN
-            ' Group drag: collect children, compute block size
-            DIM grpChildCount AS INTEGER
-            grpChildCount% = 0
-            DIM gci           AS INTEGER
-            FOR gci% = 1 TO MAX_LAYERS
-                IF LAYERS(gci%).imgHandle& <> 0 THEN
-                    IF LAYERS(gci%).parentGroupIdx% = draggedIdx% THEN
-                        grpChildCount% = grpChildCount% + 1
-                    END IF
-                END IF
-            NEXT gci%
-            DIM blockSize     AS INTEGER
-            blockSize% = 1 + grpChildCount%
-            ' The block occupies draggedZ%-grpChildCount% .. draggedZ%
-            ' (children below header, contiguous from enforce_group_contiguity)
-            DIM blockLow      AS INTEGER
-            blockLow% = draggedZ% - grpChildCount%
-
-            ' Determine effective target: where the header should end up
-            ' If moving up, the header goes to targetZ%
-            ' If moving down, the header goes to targetZ% + grpChildCount%
-            ' (because children will be placed below the header)
-            DIM effectiveTarget AS INTEGER
-            IF targetZ% > draggedZ% THEN
-                effectiveTarget% = targetZ%
-            ELSE
-                effectiveTarget% = targetZ% + grpChildCount%
-            END IF
-            IF effectiveTarget% < blockSize% THEN effectiveTarget% = blockSize%
-            IF effectiveTarget% > LAYER_COUNT% THEN effectiveTarget% = LAYER_COUNT%
-
-            ' Remove the block from z-order: shift other layers to fill the gap
-            FOR i% = 1 TO MAX_LAYERS
-                IF LAYERS(i%).imgHandle& <> 0 THEN
-                    IF LAYERS(i%).parentGroupIdx% <> draggedIdx% AND i% <> draggedIdx% THEN
-                        IF LAYERS(i%).zIndex% > draggedZ% THEN
-                            LAYERS(i%).zIndex% = LAYERS(i%).zIndex% - blockSize%
-                        END IF
-                    END IF
-                END IF
-            NEXT i%
-
-            ' Now the non-block layers occupy 1..(LAYER_COUNT%-blockSize%)
-            ' Make room at the target position for the block
-            DIM insertAt   AS INTEGER
-            insertAt% = effectiveTarget% - blockSize% + 1
-            ' Adjust insertAt for the compacted range
-            DIM compactMax AS INTEGER
-            compactMax% = LAYER_COUNT% - blockSize%
-            IF insertAt% > compactMax% + 1 THEN insertAt% = compactMax% + 1
-            IF insertAt% < 1 THEN insertAt% = 1
-
-            FOR i% = 1 TO MAX_LAYERS
-                IF LAYERS(i%).imgHandle& <> 0 THEN
-                    IF LAYERS(i%).parentGroupIdx% <> draggedIdx% AND i% <> draggedIdx% THEN
-                        IF LAYERS(i%).zIndex% >= insertAt% THEN
-                            LAYERS(i%).zIndex% = LAYERS(i%).zIndex% + blockSize%
-                        END IF
-                    END IF
-                END IF
-            NEXT i%
-
-            ' Place the header at the top of the block
-            LAYERS(draggedIdx%).zIndex% = insertAt% + grpChildCount%
-
-            ' Let enforce_group_contiguity place children correctly
-            LAYERS_enforce_group_contiguity
-        ELSE
-            ' Single layer move (non-group)
-            IF targetZ% > draggedZ% THEN
-                ' Moving up (towards higher zIndex / top of list)
-                ' Shift layers between old and new position DOWN by 1
-                FOR i% = 1 TO MAX_LAYERS
-                    IF LAYERS(i%).imgHandle& <> 0 AND i% <> draggedIdx% THEN
-                        IF LAYERS(i%).zIndex% > draggedZ% AND LAYERS(i%).zIndex% < = targetZ% THEN
-                            LAYERS(i%).zIndex% = LAYERS(i%).zIndex% - 1
-                        END IF
-                    END IF
-                NEXT i%
-                LAYERS(draggedIdx%).zIndex% = targetZ%
-            ELSE
-                ' Moving down (towards lower zIndex / bottom of list)
-                ' Shift layers between new and old position UP by 1
-                FOR i% = 1 TO MAX_LAYERS
-                    IF LAYERS(i%).imgHandle& <> 0 AND i% <> draggedIdx% THEN
-                        IF LAYERS(i%).zIndex% >= targetZ% AND LAYERS(i%).zIndex% < draggedZ% THEN
-                            LAYERS(i%).zIndex% = LAYERS(i%).zIndex% + 1
-                        END IF
-                    END IF
-                NEXT i%
-                LAYERS(draggedIdx%).zIndex% = targetZ%
-            END IF
-
-            ' Auto-grouping: if the layer landed in a group's child z-range, adopt it
-            ' If the layer was in a group but now outside, remove from group
-            DIM autoGrpIdx AS INTEGER
-            autoGrpIdx% = 0
-            DIM agZ        AS INTEGER
-            agZ% = LAYERS(draggedIdx%).zIndex%
-            ' Check each group: children occupy z-indices just below the header
-            DIM agI        AS INTEGER
-            FOR agI% = 1 TO MAX_LAYERS
-                IF LAYERS(agI%).imgHandle& <> 0 THEN
-                    IF LAYERS(agI%).layerType% = LAYER_TYPE_GROUP AND agI% <> draggedIdx% THEN
-                        DIM agHeaderZ AS INTEGER
-                        agHeaderZ% = LAYERS(agI%).zIndex%
-                        ' Find the lowest child z of this group
-                        DIM agLowestZ AS INTEGER
-                        agLowestZ% = agHeaderZ% ' Default: no children yet
-                        DIM agJ       AS INTEGER
-                        FOR agJ% = 1 TO MAX_LAYERS
-                            IF LAYERS(agJ%).imgHandle& <> 0 AND agJ% <> draggedIdx% THEN
-                                IF LAYERS(agJ%).parentGroupIdx% = agI% THEN
-                                    IF LAYERS(agJ%).zIndex% < agLowestZ% THEN
-                                        agLowestZ% = LAYERS(agJ%).zIndex%
-                                    END IF
-                                END IF
-                            END IF
-                        NEXT agJ%
-                        ' Layer is in group range if its z is between lowestChild and header-1
-                        IF agZ% >= agLowestZ% AND agZ% < agHeaderZ% THEN
-                            autoGrpIdx% = agI%
-                            EXIT FOR
-                        END IF
-                    END IF
-                END IF
-            NEXT agI%
-
-            IF autoGrpIdx% > 0 THEN
-                ' Layer landed inside a group — adopt it
-                IF LAYERS(draggedIdx%).parentGroupIdx% <> autoGrpIdx% THEN
-                    LAYERS(draggedIdx%).parentGroupIdx% = autoGrpIdx%
-                    LAYERS_enforce_group_contiguity
-                END IF
-            ELSE
-                ' Layer landed outside any group — clear parent if it had one
-                IF LAYERS(draggedIdx%).parentGroupIdx% > 0 THEN
-                    LAYERS(draggedIdx%).parentGroupIdx% = 0
-                    LAYERS_enforce_group_contiguity
-                END IF
-            END IF
-        END IF
-    END IF
-    
-    ' End drag operation
-    IF targetZ% >= 1 AND targetZ% < = LAYER_COUNT% AND targetZ% <> draggedZ% THEN
-        IF NOT HISTORY_IN_PROGRESS% THEN
-            ' BUG-45 (adjacent gap): a single-layer drag can auto-adopt into / orphan
-            ' out of a group (parentGroupIdx change above) — the old z-only reorder
-            ' record restored the z on undo but not the nesting. Record parent+z via
-            ' HISTORY_record_group_reparent (a superset of the z-only reorder: when the
-            ' parent is unchanged it's a plain z reorder, and its undo/redo run
-            ' LAYERS_enforce_group_contiguity so a group-block move still self-heals).
-            ' Use the CURRENT z, which enforce_group_contiguity may have adjusted past targetZ%.
-            HISTORY_record_group_reparent LAYERS(draggedIdx%).historyId&, draggedIdx%, dropOldParent%, LAYERS(draggedIdx%).parentGroupIdx%, draggedZ%, LAYERS(draggedIdx%).zIndex%, "Layer Reorder"
-        END IF
+    IF LAYER_PANEL.dropRel% > 0 THEN
+        LAYERS_put draggedIdx%, LAYER_PANEL.dropPar%, LAYER_PANEL.dropZ%, "Layer Reorder"
         SOUND_play SND_DRAG_DROP
     END IF
     BLEND_invalidate_cache
     GUI_NEEDS_REDRAW% = TRUE
     LAYER_PANEL_drag_cancel
+END SUB
+
+' =============================================================================
+' WHERE A DRAGGED LAYER LANDS
+' =============================================================================
+
+''
+' The row under contentY (px from the list's top, scrolled) and how far down it the pointer is.
+SUB LAYER_PANEL_drop_aim (contentY AS INTEGER)
+    DIM z AS INTEGER, i AS INTEGER, k AS INTEGER, last1 AS INTEGER
+    FOR z = LAYER_COUNT% TO 1 STEP -1
+        i = LAYERS_at_z%(z)
+        IF i THEN
+            IF LAYER_PANEL_row_hidden%(i) = 0 THEN
+                IF contentY < (k + 1) * LAYER_ROW_H% THEN LAYER_DROP_aim LAYER_PANEL.dragLayerIdx%, i, (contentY - k * LAYER_ROW_H%) / LAYER_ROW_H%, (k = LAYER_PANEL_visible_row_count% - 1): EXIT SUB
+                k = k + 1: last1 = i
+            END IF
+        END IF
+    NEXT z
+    LAYER_DROP_aim LAYER_PANEL.dragLayerIdx%, last1, 1, -1
+END SUB
+
+''
+' Layer d dragged over layer t's row, f (0 - 1) down it: LAYER_PANEL's drop fields.
+'   a group: its first quarter = above it, its middle = into it; its last quarter = below it
+'     when it shows no layers (closed, empty), else into it too
+'   a layer: its upper half = above it, its lower half = below it, in the same group
+' last1 = nothing comes after this row: its last quarter is below everything, in no group.
+SUB LAYER_DROP_aim (d AS INTEGER, t AS INTEGER, f AS SINGLE, last1 AS INTEGER)
+    DIM p AS INTEGER, z AS INTEGER, deep AS INTEGER, i AS INTEGER, r AS INTEGER, seen AS INTEGER
+    LAYER_PANEL.dropRel% = 0: LAYER_PANEL.dropIdx% = 0
+    IF d < 1 _ORELSE t < 1 _ORELSE d > MAX_LAYERS _ORELSE t > MAX_LAYERS THEN EXIT SUB
+    IF last1 _ANDALSO f >= .75 _ANDALSO LAYERS(t).parentGroupIdx% > 0 THEN
+        DO WHILE LAYERS(t).parentGroupIdx% > 0: t = LAYERS(t).parentGroupIdx%: LOOP
+        r = LAYER_DROP_BELOW
+    ELSEIF LAYERS(t).layerType% = LAYER_TYPE_GROUP THEN
+        IF LAYERS(t).collapsed% = 0 _ANDALSO LAYERS_group_child_count%(t) > 0 THEN seen = -1
+        IF f < .25 THEN
+            r = LAYER_DROP_ABOVE
+        ELSEIF f < .75 _ORELSE seen <> 0 THEN
+            r = LAYER_DROP_INTO
+        ELSE
+            r = LAYER_DROP_BELOW
+        END IF
+    ELSEIF f < .5 THEN
+        r = LAYER_DROP_ABOVE
+    ELSE
+        r = LAYER_DROP_BELOW
+    END IF
+    IF t = d _ORELSE LAYERS_descends_from%(t, d) THEN EXIT SUB ' (itself, or in it)
+    IF r = LAYER_DROP_INTO THEN p = t ELSE p = LAYERS(t).parentGroupIdx%
+    IF p > 0 THEN ' (not nested deeper than groups may be)
+        FOR i = 1 TO MAX_LAYERS
+            IF LAYERS(i).imgHandle& <> 0 THEN IF LAYERS_descends_from%(i, d) THEN deep = _MAX(deep, LAYERS_nesting_depth%(i) - LAYERS_nesting_depth%(d))
+        NEXT i
+        IF LAYERS_nesting_depth%(p) + 1 + deep > MAX_GROUP_NESTING THEN EXIT SUB
+    END IF
+    z = LAYER_COUNT% ' its own place in the list without it and what is in it
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& <> 0 _ANDALSO i <> d THEN
+            IF LAYERS_descends_from%(i, d) = 0 THEN
+                IF LAYERS(i).zIndex% > LAYERS(t).zIndex% THEN z = z - 1
+                IF i = t _ANDALSO r <> LAYER_DROP_ABOVE THEN z = z - 1
+                IF r = LAYER_DROP_BELOW THEN IF LAYERS_descends_from%(i, t) THEN z = z - 1
+            END IF
+        END IF
+    NEXT i
+    IF z = LAYERS(d).zIndex% _ANDALSO p = LAYERS(d).parentGroupIdx% THEN EXIT SUB ' (it is there)
+    LAYER_PANEL.dropIdx% = t: LAYER_PANEL.dropRel% = r: LAYER_PANEL.dropPar% = p: LAYER_PANEL.dropZ% = z
+END SUB
+
+FUNCTION LAYERS_at_z% (z AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& <> 0 THEN IF LAYERS(i).zIndex% = z THEN LAYERS_at_z% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' The row (0 = the top one) layer idx is on, -1 = it is in a closed group.
+FUNCTION LAYER_PANEL_row_of% (idx AS INTEGER)
+    DIM i AS INTEGER, n AS INTEGER
+    LAYER_PANEL_row_of% = -1
+    IF LAYER_PANEL_row_hidden%(idx) THEN EXIT FUNCTION
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& <> 0 THEN IF LAYERS(i).zIndex% > LAYERS(idx).zIndex% THEN IF LAYER_PANEL_row_hidden%(i) = 0 THEN n = n + 1
+    NEXT i
+    LAYER_PANEL_row_of% = n
+END FUNCTION
+
+''
+' The last row of layer idx and what is in it.
+FUNCTION LAYER_PANEL_last_row_of% (idx AS INTEGER)
+    DIM i AS INTEGER, n AS INTEGER
+    n = LAYER_PANEL_row_of%(idx)
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& <> 0 THEN IF LAYERS_descends_from%(i, idx) THEN IF LAYER_PANEL_row_hidden%(i) = 0 THEN n = n + 1
+    NEXT i
+    LAYER_PANEL_last_row_of% = n
+END FUNCTION
+
+''
+' Layer idx (a group: with all in it) into group par (0 = none) at zIndex z, as one undo step
+' (label "" = none: an undo itself).
+SUB LAYERS_put (idx AS INTEGER, par AS INTEGER, z AS INTEGER, label AS STRING)
+    DIM blk(1 TO MAX_LAYERS) AS INTEGER, rest(1 TO MAX_LAYERS) AS INTEGER, nb AS INTEGER, nr AS INTEGER, i AS INTEGER, k AS INTEGER, t AS INTEGER, wasZ AS INTEGER, wasP AS INTEGER
+    wasZ = LAYERS(idx).zIndex%: wasP = LAYERS(idx).parentGroupIdx%
+    FOR k = LAYER_COUNT% TO 1 STEP -1 ' (from the top; a group is above what is in it)
+        i = LAYERS_at_z%(k)
+        IF i THEN
+            IF i = idx _ORELSE LAYERS_descends_from%(i, idx) THEN nb = nb + 1: blk(nb) = i ELSE nr = nr + 1: rest(nr) = i
+        END IF
+    NEXT k
+    LAYERS(idx).parentGroupIdx% = par
+    t = LAYER_COUNT%: k = 0
+    FOR i = 1 TO nr + 1
+        IF t = z _ORELSE i > nr THEN
+            IF k = 0 THEN FOR k = 1 TO nb: LAYERS(blk(k)).zIndex% = t: t = t - 1: NEXT k
+        END IF
+        IF i <= nr THEN LAYERS(rest(i)).zIndex% = t: t = t - 1
+    NEXT i
+    LAYERS_enforce_group_contiguity
+    IF LEN(label) > 0 _ANDALSO HISTORY_IN_PROGRESS% = 0 THEN HISTORY_record_group_reparent LAYERS(idx).historyId&, idx, wasP, par, wasZ, LAYERS(idx).zIndex%, label
+    BLEND_invalidate_cache
+    INVALIDATE_scene
+    GUI_NEEDS_REDRAW% = TRUE
 END SUB
 
 
@@ -5780,7 +5575,7 @@ END SUB
 FUNCTION LAYERS_group_isolated% (g AS INTEGER)
     IF g < 1 _ORELSE g > MAX_LAYERS THEN EXIT FUNCTION
     IF LAYERS(g).layerType% <> LAYER_TYPE_GROUP THEN EXIT FUNCTION
-    IF LAYERS(g).passThrough% = 0 _ORELSE LAYERS(g).opacity% < 255 THEN LAYERS_group_isolated% = TRUE
+    IF LAYERS(g).passThrough% = 0 _ORELSE LAYERS(g).opacity% < 255 _ORELSE LFX_has%(g) <> 0 THEN LAYERS_group_isolated% = TRUE
 END FUNCTION
 
 ''
@@ -7241,6 +7036,10 @@ SUB LAYER_PANEL_ctx_menu_build (layerIdx AS INTEGER, itemCount AS INTEGER)
         POPUP_MENU_set_item itemCount%, "NEW TEXT LAYER", "", 712, 0: itemCount% = itemCount% + 1
         POPUP_MENU_set_item itemCount%, "NEW TEXTMODE LAYER", "", 2823, 0: itemCount% = itemCount% + 1
         POPUP_MENU_set_item itemCount%, "NEW VECTOR LAYER", "", VECX_ACT_NEW, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, RIPL_menu_label$(RIPL_ACT_NEW), "", RIPL_ACT_NEW, _IIF(RIPL_fits%, 0, POPUP_MENU_FLAG_DISABLED): itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, TTXL_menu_label$(TTXL_ACT_NEW), "", TTXL_ACT_NEW, _IIF(TTXL_fits%, 0, POPUP_MENU_FLAG_DISABLED): itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "NEW 3D LAYER", "", L3D_ACT_NEW, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "NEW SHADER LAYER", "", SHD_ACT_NEW, 0: itemCount% = itemCount% + 1
         POPUP_MENU_set_item itemCount%, "NEW CODE LAYER...", "", CLAY_ACT_NEW, 0: itemCount% = itemCount% + 1
         POPUP_MENU_set_item itemCount%, "NEW DRAW STRING LAYER", "", DSTRX_ACT_NEW, 0: itemCount% = itemCount% + 1
         POPUP_MENU_set_item itemCount%, "NEW SYMBOL LAYER", "", 731, 0: itemCount% = itemCount% + 1
@@ -7360,20 +7159,30 @@ SUB LAYER_PANEL_ctx_menu_build (layerIdx AS INTEGER, itemCount AS INTEGER)
         itemCount% = itemCount% + 1
     END IF
 
+    ' Live effects (TOOLS/LAYER-FX): any layer, any group
+    POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER: itemCount% = itemCount% + 1
+    POPUP_MENU_set_item itemCount%, _IIF(LFX_any%(layerIdx%), "LIVE EFFECTS...", "ADD LIVE EFFECT..."), "", LFX_ACT_PANEL, 0: itemCount% = itemCount% + 1
+    IF LFX_any%(layerIdx%) THEN
+        POPUP_MENU_set_item itemCount%, "APPLY EFFECTS", "", LFX_ACT_APPLY, _IIF(LAYERS(layerIdx%).layerType% = LAYER_TYPE_GROUP, POPUP_MENU_FLAG_DISABLED, 0): itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "APPLY AND KEEP", "", LFX_ACT_APPLY_KEEP, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "COPY EFFECTS", "", LFX_ACT_COPY, 0: itemCount% = itemCount% + 1
+    END IF
+    IF LEN(LFX_COPIED) THEN POPUP_MENU_set_item itemCount%, "PASTE EFFECTS", "", LFX_ACT_PASTE, 0: itemCount% = itemCount% + 1
+
     ' Code layer (TOOLS/CODE-LAYER-RUN, PLANS/CODE-LAYER.md): its own items, high enough to stay on screen
     IF CLAY_is_code%(layerIdx%) THEN
         DIM ctxClK AS INTEGER, ctxClD AS CODEL_DIRECTIVES
         ctxClK = CLAY_of%(layerIdx%)
         CLAY_directives ctxClK, ctxClD
         POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER: itemCount% = itemCount% + 1
-        IF CLAY(ctxClK).kind <> CLAY_KIND_VECTOR THEN
+        IF CLAY(ctxClK).kind <> CLAY_KIND_VECTOR _ANDALSO CLAY(ctxClK).kind <> CLAY_KIND_RIP _ANDALSO CLAY(ctxClK).kind <> CLAY_KIND_TELETEXT _ANDALSO CLAY(ctxClK).kind <> CLAY_KIND_3D THEN
             POPUP_MENU_set_item itemCount%, "EDIT SOURCE", "", CLAY_ACT_EDIT, 0: itemCount% = itemCount% + 1
             POPUP_MENU_set_item itemCount%, "REFRESH CACHE", "", CLAY_ACT_REFRESH, 0: itemCount% = itemCount% + 1
             POPUP_MENU_set_item itemCount%, "SHOW COMPILE LOG", "", CLAY_ACT_LOG, 0: itemCount% = itemCount% + 1
         END IF
         IF CLAY(ctxClK).kind = CLAY_KIND_VECTOR THEN POPUP_MENU_set_item itemCount%, "EDIT SVG SOURCE", "", CLAY_ACT_EDIT, 0: itemCount% = itemCount% + 1
-        POPUP_MENU_set_item itemCount%, _IIF(CLAY(ctxClK).kind = CLAY_KIND_VECTOR, "RASTERIZE VECTOR LAYER", "RASTERIZE CODE LAYER"), "", CLAY_ACT_RASTERIZE, 0: itemCount% = itemCount% + 1
-        IF CLAY(ctxClK).kind <> CLAY_KIND_VECTOR THEN
+        POPUP_MENU_set_item itemCount%, _IIF(CLAY(ctxClK).kind = CLAY_KIND_VECTOR, "RASTERIZE VECTOR LAYER", _IIF(CLAY(ctxClK).kind = CLAY_KIND_RIP, "RASTERIZE RIP LAYER", _IIF(CLAY(ctxClK).kind = CLAY_KIND_TELETEXT, "RASTERIZE TELETEXT LAYER", _IIF(CLAY(ctxClK).kind = CLAY_KIND_3D, "RASTERIZE 3D LAYER", _IIF(CLAY(ctxClK).kind = CLAY_KIND_SHADER, "RASTERIZE SHADER LAYER", "RASTERIZE CODE LAYER"))))), "", CLAY_ACT_RASTERIZE, 0: itemCount% = itemCount% + 1
+        IF CLAY(ctxClK).kind <> CLAY_KIND_VECTOR _ANDALSO CLAY(ctxClK).kind <> CLAY_KIND_RIP _ANDALSO CLAY(ctxClK).kind <> CLAY_KIND_TELETEXT _ANDALSO CLAY(ctxClK).kind <> CLAY_KIND_3D THEN
             POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER: itemCount% = itemCount% + 1
             POPUP_MENU_set_item itemCount%, "EMBED SOURCE", "", CLAY_ACT_EMBED, _IIF(CLAY_embed_on%(ctxClK), POPUP_MENU_FLAG_CHECKED, 0) OR _IIF(ctxClD.overrides = CODEL_OVR_DENY, POPUP_MENU_FLAG_DISABLED, 0): itemCount% = itemCount% + 1
         END IF

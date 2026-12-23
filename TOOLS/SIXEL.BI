@@ -1,0 +1,25 @@
+''
+' DRAW - TOOLS/SIXEL.BI
+' =============================================================================
+' Sixel pictures (SXL_), PLANS/RETRO-LAYERS.md: .six / .sixel / .sxl files open as pictures and go
+' out (File > EXPORT SIXEL..., --export): what terminals that show pictures are sent. native/sixel.h
+' has the format. The options are QBGX_OPTS, as the QuickBASIC exports':
+'   COLORS=2..256 (256)  DITHER=0..100 (0)  SCALE=1..8 (1)  TRANSPARENT=0|1 (1)  SOURCE=DOCUMENT|LAYER|SELECTION
+' QA: sixel.sh; DEV/vector/unit.cpp.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+CONST SXL_ACT_EXPORT = 3840 ' (3840 - 3859: sixel, Unicode text)
+
+DECLARE LIBRARY "../native/sixel"
+    FUNCTION sxl_encode& (BYVAL src AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL colours AS LONG, BYVAL dith AS LONG, BYVAL seeThrough AS LONG, BYVAL backdrop AS _UNSIGNED LONG, BYVAL sc AS LONG)
+    SUB sxl_text (t AS STRING)
+    FUNCTION sxl_decode& (t AS STRING, BYVAL l AS LONG)
+    FUNCTION sxl_w& ()
+    FUNCTION sxl_h& ()
+    SUB sxl_image (BYVAL dst AS _OFFSET)
+END DECLARE
+
+DIM SHARED SXL_INFO AS STRING, SXL_ERR AS STRING

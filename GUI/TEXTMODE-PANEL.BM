@@ -230,10 +230,18 @@ FUNCTION TXP_section% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
         CASE TXP_SEC_TOP
             i = TXP_chip%("TEXTMODE", "TOGGLE", TM_ACT_TOGGLE, 0, 0, TM_cur_on%, 0, FALSE)
             TXP_tip i, "TEXTMODE" + CHR$(10) + "THE TEXT TOOL MAKES / EDITS TEXTMODE LAYERS: A GRID OF CHARACTER CELLS"
-            FOR k = 0 TO 2
-                i = TXP_chip%(TM_kind_label$(k), "KIND" + _TRIM$(STR$(k)), TM_ACT_KIND + k, 0, 0, (kind = k), 0, FALSE)
-                TXP_tip i, "KIND: " + TM_kind_label$(k) + CHR$(10) + "ASCII, ANSI (16 COLOURS) OR PETSCII (C=64 / PET)"
+            FOR k = 0 TO TM_KIND_UNICODE
+                i = TXP_chip%(TM_kind_label$(k), "KIND" + _TRIM$(STR$(k)), _IIF(k = TM_KIND_UNICODE, TMU_ACT_KIND, TM_ACT_KIND + k), 0, 0, (kind = k), 0, FALSE)
+                TXP_tip i, "KIND: " + TM_kind_label$(k) + CHR$(10) + "ASCII, ANSI (16 COLORS), PETSCII (C=64 / PET) OR UNICODE (ANY COLOR, ANY CHARACTER OF 31 PAGES: FOR TERMINALS OF TODAY)"
             NEXT k
+            IF kind = TM_KIND_UNICODE THEN
+                i = TXP_label%("DRAW", TRUE)
+                FOR k = 0 TO 4
+                    i = TXP_chip%(VEC_word$("HALF QUAD SEXTANT OCTANT BRAILLE", k), "RES" + _TOSTR$(k + 1), TMU_ACT_RES + k, 0, 0, (TMU_RES = k + 1 _ANDALSO TM_CHAR_BRUSH < 0), 0, FALSE)
+                    TXP_tip i, "DRAW " + VEC_word$(TMU_RES_NAMES, k) + "S" + CHR$(10) + "THE DRAWING TOOLS PAINT PARTS OF A CELL: " + VEC_word$("1_X_2 2_X_2 2_X_3 2_X_4 2_X_4_DOTS", k) + CHR$(10) + VEC_word$("EVERY_TERMINAL_HAS_THEM EVERY_TERMINAL_HAS_THEM UNICODE_13_(2020):_MANY_TERMINALS UNICODE_16_(2024):_FEW_TERMINALS_YET EVERY_TERMINAL_HAS_THEM;_ONE_COLOR_A_CELL", k)
+                    IF i THEN TXP_C(i).tip = _TRIM$(TMU_spaced$(TXP_C(i).tip))
+                NEXT k
+            END IF
             IF ed THEN
                 t = "EDITING"
             ELSEIF s THEN
@@ -329,6 +337,14 @@ FUNCTION TXP_section% (sec AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
                 END IF
             END IF
         CASE TXP_SEC_KEYS
+            IF s > 0 _ANDALSO TM(_MAX(1, s)).kind = TM_KIND_UNICODE THEN
+                i = TXP_chip%("<", "PAGEPREV", TMU_ACT_PREV, 0, 0, 0, 0, TRUE): TXP_tip i, "THE PAGE OF CHARACTERS BEFORE"
+                i = TXP_chip%(">", "PAGENEXT", TMU_ACT_NEXT, 0, 0, 0, 0, FALSE): TXP_tip i, "THE NEXT PAGE OF CHARACTERS"
+                i = TXP_chip%("U+...", "CODE", TMU_ACT_CODE, 0, 0, 0, 0, FALSE): TXP_tip i, "U+..." + CHR$(10) + "A CHARACTER BY ITS UNICODE NUMBER, OR PASTED"
+                i = TXP_add%(TXPK_TEXT, TMU_page_name$(TMU_PAGE), "PAGE", 0, 0, 0, 0, 0, -1, rh, TRUE)
+                i = TXP_add%(TXPK_SHEET, "", "SHEET", 0, TXPO_SHEET, 0, 0, 0, 16 * 8, 16 * 16, TRUE)
+                TXP_tip i, "A CLICK TYPES THE CHARACTER AT THE CURSOR AND MAKES IT THE BRUSH; A RIGHT CLICK ONLY THE BRUSH" + _IIF(LEN(TMU_page_note$(TMU_PAGE)), CHR$(10) + TMU_page_note$(TMU_PAGE), "")
+            END IF
             i = TXP_label%("SET", TRUE)
             i = TXP_chip%("<", "FSETPREV", 0, TXPO_FSET, -1, 0, 0, FALSE)
             TXP_tip i, "THE PREVIOUS F-KEY SET" + CHR$(10) + TM_fkey_set_name$ + " PICKS ONE WHILE EDITING"
@@ -582,6 +598,15 @@ SUB TXP_render ()
             CASE TXPK_DISC
                 FPANEL_disclosure MENU_BAR.fontHandle&, TXP_C(i).x, TXP_C(i).y, TXP_C(i).w, TXP_C(i).h, TXP_C(i).lbl, TXP_C(i).isOn, hov
                 IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle& ' (it restores the font it found: still this one)
+            CASE TXPK_SHEET
+                IF s THEN
+                    gx = _DEST
+                    c = TMU_sheet_img&(s, THEME.PANEL_value_fg~&, THEME.PANEL_list_bg~&, THEME.PANEL_disabled_fg~&)
+                    IF TMU_SHEET < -1 THEN
+                        _PUTIMAGE (TXP_C(i).x, TXP_C(i).y)-(TXP_C(i).x + TXP_C(i).w - 1, TXP_C(i).y + TXP_C(i).h - 1), TMU_SHEET, gx
+                        IF TM_CHAR_BRUSH >= 0 _ANDALSO TM_CHAR_BRUSH \ 256 = TMU_PAGE THEN LINE (TXP_C(i).x + (TM_CHAR_BRUSH AND 15) * 8, TXP_C(i).y + ((TM_CHAR_BRUSH AND 255) \ 16) * 16)-STEP(7, 15), THEME.PANEL_button_on_bg~&, B
+                    END IF
+                END IF
             CASE TXPK_SWATCH
                 IF s THEN c = TM_PAL(s, TXP_C(i).arg) OR &HFF000000~& ELSE c = THEME.PANEL_list_bg~&
                 LINE (TXP_C(i).x, TXP_C(i).y)-(TXP_C(i).x + TXP_C(i).w - 1, TXP_C(i).y + TXP_C(i).h - 1), c, BF
@@ -770,7 +795,7 @@ FUNCTION TXP_click% (inX AS INTEGER, inY AS INTEGER)
     IF TXP_on_strip%(mx, my) THEN TXP.sbDrag = TRUE: TXP_scroll_to my: EXIT FUNCTION
     i = TXP_hit%(mx, my)
     IF i = 0 THEN EXIT FUNCTION
-    IF TXP_C(i).op = TXPO_CURVE THEN TXP.cvDrag = TRUE: TXP.cvK = -1: TXP_curve_set mx, my ELSE TXP_do i, FALSE
+    IF TXP_C(i).op = TXPO_CURVE THEN TXP.cvDrag = TRUE: TXP.cvK = -1: TXP_curve_set mx, my ELSE IF TXP_C(i).op = TXPO_SHEET THEN TXP_sheet_pick i, mx, my, TRUE ELSE TXP_do i, FALSE
 END FUNCTION
 
 ''
@@ -785,9 +810,17 @@ FUNCTION TXP_right% (inX AS INTEGER, inY AS INTEGER)
     IF TXP_C(i).op = TXPO_BIN THEN TMBK_menu_open TXP_C(i).arg, inX, inY
     SELECT CASE TXP_C(i).op
         CASE TXPO_RAMP, TXPO_GRAD, TXPO_MAT: TGRB_menu_open TXP_list_of%(TXP_C(i).op), TXP_C(i).arg, inX, inY
+        CASE TXPO_SHEET: TXP_sheet_pick i, PSURF_mx%(DP_TEXTMODE, inX), PSURF_my%(DP_TEXTMODE, inY), FALSE
         CASE TXPO_CURVE: TGRXS.curvePt = TGRX_CURVE_STRAIGHT: TGRX_settings_save: GUI_NEEDS_REDRAW% = TRUE
     END SELECT
 END FUNCTION
+
+''
+' A character of the UNICODE page clicked.
+SUB TXP_sheet_pick (i AS INTEGER, mx AS INTEGER, my AS INTEGER, typeIt AS INTEGER)
+    TMU_pick TMU_sheet_at%(TXP_C(i).x, TXP_C(i).y, TXP_C(i).w, TXP_C(i).h, mx, my), typeIt
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
 
 ''
 ' The scroll strip dragged (each frame while the button is held; FALSE when not).
@@ -827,7 +860,7 @@ SUB TXP_watch ()
     k = STR$(s) + STR$(TM_edit_slot%) + TMB_key$ + STR$(TM_cur_ice%) + STR$(TM_cur_nine%) + STR$(TM_cur_fontsel%)
     k = k + STR$(CFG.TEXTMODE_FKEY_SET%) + STR$(CFG.TEXTMODE_FKEY_ROW%) + STR$(TM_INSERT_MODE) + STR$(TMSEL.state) + STR$(TMFLT.active) + STR$(TMFLT.blend)
     k = k + STR$(PAINT_COLOR~&) + STR$(PAINT_BG_COLOR~&) + STR$(PAL_BG_IS_TRANSPARENT%) + STR$(CHARMAP.charGridShow%) + STR$(CHARMAP.charGridSnap%) + STR$(SCRN.showCharMap%)
-    IF s THEN k = k + STR$(TAKE(s).n) + STR$(TAKE(s).rec) + STR$(TM(s).palN) + TM_SAUCE(s)
+    IF s THEN k = k + STR$(TAKE(s).n) + STR$(TAKE(s).rec) + STR$(TM(s).palN) + STR$(TMU_RES) + STR$(TMU_PAGE) + STR$(TM_CHAR_BRUSH) + TM_SAUCE(s)
     k = k + STR$(TMBK.kind) + STR$(TMBK.n) + TMBK.setName + STR$(TM_cur_kind%) ' (the block bins)
     k = k + STR$(CFG.TEXTMODE_PETSCII_ORDER%) ' (the colour order)
     IF k = TXP.seen THEN EXIT SUB

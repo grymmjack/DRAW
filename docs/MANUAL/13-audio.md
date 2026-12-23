@@ -37,6 +37,7 @@ DRAW plays **tracker** modules and **MIDI** files natively:
 The **Audio** menu (rightmost in the menu bar) hosts:
 
 - **Auto-shuffle** — when the current track ends, DRAW picks a random next track from the active music folder.
+- **Loop Track** — the playing track starts again at its end, forever. **Next**, **Previous** and **Random track** still change it; the new one loops.
 - **Next track** — `}`
 - **Previous track** — `{`
 - **Random track** — picks at any time. Use the **Random Track** submenu to restrict by format: `.MOD`, `.IT`, `.XM`, `.RAD`, `.MID`, or `.RMI`.

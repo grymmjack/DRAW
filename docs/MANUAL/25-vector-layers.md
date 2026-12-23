@@ -19,6 +19,9 @@ This chapter also covers three tools that work on ordinary picture layers too:
 - [Pixels to vectors and back](#pixels-to-vectors-and-back)
 - [Animation](#animation)
 - [Files: SVG, PDF, EPS, RIPscrip, QB64](#files-svg-pdf-eps-ripscrip-qb64)
+- [RIP layers](#rip-layers)
+- [Teletext layers](#teletext-layers)
+- [3D layers](#3d-layers)
 - [Transparency](#transparency)
 - [Warp](#warp)
 - [Slices](#slices)
@@ -49,7 +52,7 @@ The ordinary tools work as they do on pixels, with the same keys while dragging,
 
 **FG is the stroke, BG is the fill**, and the transparent colour means none. The status bar says **STROKE | FILL** there. The filled tools (`Shift+R` and so on) make a shape in FG with no stroke. The right button swaps the two.
 
-To change a smart shape afterwards, pick it with Direct Select (`A`) and use the arrow keys (`Shift` for steps of 5), or type the values in **VECT → SHAPE NUMBERS...**
+To change a smart shape afterwards, pick it with Direct Select (`A`) or Move (`V`). Its sliders (SLICES, HOLE, SIDES, RADIUS ...) are in the Tool Options bar, as when you drew it, and in the FILL AND STROKE panel under the shape's name. They change the selected shape as you drag, one undo step a drag; several selected shapes with the same slider change together. With Direct Select the arrow keys do it too (`Shift` for steps of 5).
 
 ## Picking and moving objects
 
@@ -74,6 +77,7 @@ The layer keys mean the objects while some are selected: `Ctrl+G` / `Ctrl+Shift+
 - Drag a **node**, a **handle**, or a **curve** itself to bend it. A dragged line moves.
 - `Ins` adds a node, `Del` removes one and refits the curve so the shape stays close.
 - `Alt`+click a node makes a corner; `Alt`+drag pulls handles out of it.
+- `Alt`+click a **piece of a smart shape** (a pill's segment, a pie's slice, a bevel's frame or middle) picks that piece; `Alt`+`Shift`+click adds one or takes it away. Colour it, drag it, delete it: the shape becomes a group of its pieces, and one `Ctrl+Z` makes it the smart shape again. Pick pieces and change nothing, and it stays a smart shape.
 
 | Key | |
 |---|---|
@@ -112,7 +116,7 @@ The **Fill tool** (`F`) lays the Drawer's bins on objects, just as it does on pi
 3. **Click another bin** to swap the paint and keep its place.
 4. `Enter`, `Esc` or a click on nothing ends it. Click the object with the Fill tool again to go on later.
 
-The FILL AND STROKE panel has the pattern's scale, turn and place as numbers, and **USE DRAWER** puts the picked bin on every selected object.
+The FILL AND STROKE panel has the pattern's scale, turn and place as numbers, with FLIP X and FLIP Y. **FROM: DRAWER** puts the picked bin on every selected object, **FROM: BRUSH** the custom brush in tiles. BRUSH is also a STYLE of the Fill tool, on picture layers too.
 
 ## Cutting, erasing and combining
 
@@ -173,6 +177,123 @@ DRAW page.draw --export page.pdf
 DRAW --thumbnail logo.svg logo.png --size 128     # one small picture, no window
 ```
 
+## RIP layers
+
+RIPscrip is what bulletin boards sent to draw pictures over a modem: not pixels but commands, played one after another on a 640 x 350 screen with 16 colors. A **RIP layer** is such a recording. Every tool you use on it adds its commands at the end, and the layer shows exactly what a caller's terminal would.
+
+**Layer > NEW LAYER OF KIND > NEW RIP LAYER** makes an empty one, **NEW RIP LAYER FROM FILE...** takes a `.rip` with its commands as they are. Both need a 640 x 350 document (File > New > SYSTEMS > RIPSCRIP); in any other size the menu rows are grey.
+
+| Tool | What is recorded |
+|---|---|
+| Line, Polygon, Rectangle, Ellipse, Bezier, Smart Shapes | Lines, boxes, circles, polygons and curves: **FG** is the line, **BG** the fill |
+| Brush, Eraser | A line through the points that matter, 1 or 3 pixels wide. The Eraser draws in color 0 |
+| Dot, Spray | Pixels, bars and discs. One press of the spray is one action |
+| Fill | A flood up to the color around the spot you click |
+| Text (`T`) | Click, then type. `Enter` writes the line and starts the next below it, `Esc` is done, the arrows move it, `Ctrl+Z` drops it. FONT and SIZE are in the panel: the 8x8 font and the ten stroke fonts callers' terminals have |
+
+The status bar shows the recording's size and, with a tool in hand, what the next action will add (`RIP: 1.2 K +10`). The size is on the layer's row too.
+
+The RIP panel (where LAYER PROPERTIES is) shows the recording's size, its number of commands and how long it takes at 2400 baud. **FILL**, **LINE** and **MODE** choose the pattern, the line style and copy or XOR for what you draw next.
+
+### Buttons and regions
+
+A RIP screen can be clicked. The **RIP** workspace (`Layer > RIP BUTTON TOOL`, `RIP REGION TOOL` in any other) puts two more tools in the toolbox:
+
+- **RIP Button**: drag a box and it is a button. FG is the color of its text, BG the button's. The panel sets its LABEL, what it SENDS to the BBS (`^M` is Enter), the KEY that presses it, and its LOOK.
+- **RIP Region**: drag a box over anything you drew and it can be clicked too.
+
+FLASH turns the colors while the mouse button is down, and CLEAR SCREEN wipes the caller's screen after the click. While one of the two tools is in hand, a dashed frame shows every place that can be clicked and what it sends. The frames are not part of the picture. A click on a place takes its text into the panel, for the next one.
+
+- **Colors**: 16 at a time, out of the EGA's 64. A new EGA color takes the place of one the picture does not use; anything else becomes the nearest.
+- **Undo**: a recording only goes forward, so `Ctrl+Z` takes the last action back and no more. Turn **ONE UNDO** off in the panel for DRAW's usual undo.
+- **EXPORT...** writes the recording as a `.rip`. File > EXPORT RIPSCRIP does the same when the RIP layer is the only one showing.
+- **COMPILED...** throws the recording away and writes new commands for the finished picture: filled shapes, lines, floods and text that draw it again, pixel for pixel. After a lot of drawing over it is often shorter. What a caller sees while it loads is in another order.
+- **Several layers**: with more than one layer showing, File > EXPORT RIPSCRIP compiles what you see, and buttons and regions stay clickable. This works for picture layers too, in a 640 x 350 document. DRAW replays the file and compares it before it is saved. Shaded and dithered pictures make long files.
+- From the command line: `--rip FILE` (or `--rip new`), with `--export OUT.rip` or `OUT.png`. `--export-set COMPILE=1` compiles.
+
+## Teletext layers
+
+Teletext is the text and picture service televisions showed from the 1970s on: pages of 40 x 25 cells in 8 colors. A cell is a letter or a block of 2 x 3 dots, its sixels. A **teletext layer** is such a page. It needs a 480 x 500 document: File > New > SYSTEMS > TELETEXT, then **Layer > NEW LAYER OF KIND > NEW TELETEXT LAYER**. A `.tti` or `.t42` file opens as a document of its own, a layer a page.
+
+Teletext has one rule that makes it hard to draw: a color change is a *control code*, and the code takes up a cell. You do not have to think about it. Paint with any of the drawing tools and DRAW puts the codes where they fit, hiding most of them.
+
+- **Brush, Line, Rectangle, Ellipse, Polygon, Fill, Eraser ...** paint sixels in the nearest of the 8 colors.
+- **Sixel Pencil** sets one sixel at a time: left button FG, right button BG.
+- **Text** (`T`): click a cell and type. FG is the letters' color, BG what they stand on; right-click for the other way round. Enter goes to the next line, Esc ends it.
+
+### Clashes
+
+Now and then a color changes where no code fits. That cell is framed in orange and the status bar counts it. The TELETEXT panel (where LAYER PROPERTIES is) has three ways out:
+
+| Button | What it does |
+| ------ | ------------ |
+| **MAKE ROOM** | The cell before gives way to the code. |
+| **RECOLOR** | The cell keeps to the two colors it has there. |
+| **ACCEPT** | The picture becomes what teletext shows now. |
+
+### The panel
+
+- **SHOW CODES** marks every cell that holds a code: `SR` sixels red, `AY` yellow text, `NB` new background, `HG` hold.
+- **EDIT: CODES** turns DRAW's own placing off. Choose a **CODE** and put it in a cell with the **Place Code** tool; the same click again takes it out, a right-click takes up the code that is there.
+- **DOUBLE HEIGHT**, **FLASH**, **CONCEAL** and **SEPARATED** (gaps between the sixels) go on what you paint and type from then on. Double height is for text. **REVEAL** shows what is concealed.
+- **FROM LAYERS** turns what the other layers show into sixels, DITHER says how much it mixes colors.
+- **LETTERS** picks the country's own characters. **PAGE** is the page number and subpage, **LINKS** where the red, green, yellow and blue keys go.
+- **LEVEL 2.5** gives the page 8 colors of its own out of 4096, a color around it, side panels for wide screens, and orders that mend clashes without a cell. Older televisions show the page without them. Characters of a page's own (DRCS) are not supported.
+
+### Files
+
+**EXPORT...** in the panel writes `.tti`, `.t42` (packets, for a Raspberry Pi teletext inserter), `.bin` (1000 codes), an edit.tf link, or a `.gif` that flashes. Several teletext layers are several pages; layers with the same page number become its subpages. **COPY LINK** puts the page on the clipboard as a link that opens in edit.tf, and NEW TELETEXT LAYER FROM A COPIED LINK (command palette) reads one. On the command line: `--teletext FILE`, `--export page.tti`, `--export-anim page.gif`.
+
+The **TELETEXT** workspace puts the Sixel Pencil, Show Codes and Place Code in the toolbox.
+
+## 3D layers
+
+A **3D layer** is a small stage: models, lights and a camera, drawn as pixels. It is for placing and lighting models you already have and getting pixel art out of them, not for building models.
+
+- **Layer > NEW LAYER OF KIND > NEW 3D LAYER** starts with a light. **NEW 3D LAYER FROM A MODEL...** reads an `.obj` (with its `.mtl` and pictures), a `.glb`, a `.gltf`, or the model bu1ld0r exported beside a `.bld`. File > Open and dropping a file work too, and then the document is the model.
+- The model is kept inside the `.draw`. While its file is still there DRAW watches it: save it again in your 3D program and the layer follows.
+- `SAMPLES/3D` has a house and a ship to try.
+
+### On the canvas
+
+These work while the 3D layer is the current one. The drawing tools do not paint on it; RASTERIZE makes a picture layer to paint on.
+
+| Input | |
+|---|---|
+| Click | selects a thing; beside everything, the camera |
+| Drag a thing | moves it over the ground (or turns or scales it: DRAG in the panel) |
+| Drag a colored handle | the same along X (red), Y (green) or Z (blue) only |
+| `G`, `R`, `S` | move, turn, scale with the pointer; `X` `Y` `Z` keep to an axis, `Shift` with them to the other two; a number is exact; `Enter` or click keeps, `Esc` or right-click puts back |
+| `Shift` while turning | steps of 15 degrees |
+| `Ctrl` while moving | snapping on or off (SNAP in the panel) |
+| Middle drag · `Shift` + middle drag | turns the camera · shifts it |
+| Wheel | nearer, further. `Ctrl` + wheel zooms the canvas as ever |
+| `Delete` | takes the selected thing out (COPY is in the panel) |
+
+So `R` `Y` `45` `Enter` turns the selected thing 45 degrees.
+
+### The 3D panel
+
+It is where LAYER PROPERTIES is.
+
+- **The list** has the camera and everything in the scene. CUBE, BALL, TUBE, CONE, RING and PLANE are ready-made; there can be four lights. A thing **UNDER** another moves with it; a PIVOT is an empty point to hang things on.
+- **The selected thing**: its place, turn and size as numbers, its color, and what it shows. PICTURE > LAYER puts another layer of the document on a model, so you can paint a texture and see it on the model as you go.
+- **BOARD** makes a board of the layer under this one: its opaque pixels, as THICK as you like. This is how a vector logo becomes a 3D one. It follows the layer.
+- **CAMERA**: FRONT, SIDE, TOP, BACK, FIT, and **ISO 2:1**, the pixel artist's isometric view, where edges on the ground step two pixels across and one down.
+- **PIXELS**: how it is drawn. SIZE makes blocks of 2 x 2 or 4 x 4, BANDS puts the light in 2 to 6 steps, PALETTE uses only the document's colors, with DITHER as much as you like, and OUTLINE draws lines around things or along their edges too. CLEAN LINES takes the double pixels out of corners.
+
+### Moving
+
+In a document with frames the panel has keys. **KEY HERE** remembers the selected thing (or the camera) at this frame; between two keys it moves, with the EASE you choose. A thing with keys gets a new one wherever you move it. **TURNTABLE** sends the camera once around over all the frames.
+
+### What comes out
+
+- **SHEET...** draws the scene from 4, 8 or 16 sides side by side into a sprite sheet.
+- **RASTERIZE** makes a plain picture layer, **TEXTMODE...** opens the converter for ANSI, ASCII and PETSCII.
+- Any export shows the layer as you see it. On the command line: `./DRAW.run --model ship.obj --3d-set VIEW=iso --3d-set BANDS=3 --export ship.png`.
+
+DRAW draws 3D itself, without the graphics card, so a picture is the same on every computer. Shadows, moving skeletons and bump maps are not supported.
+
 ## Transparency
 
 The **Transparency tool** (`Alt+T`) fades objects, or a whole picture layer, from solid to clear along a line. It works like the Gradient tool; its stops are opacities. Turn the wheel over a stop for 5 % steps, or double-click it to type the number.
@@ -203,6 +324,14 @@ A **slice** is a named box on the canvas that is exported as its own picture, fo
 
 While the Slice tool is on, the **SLICES** panel shows how many there are and which are selected. Click a row to select a slice (`Ctrl` adds, `Shift` takes all between), then set its name, X, Y, W, H, **FORMAT** (PNG, JPG, GIF, BMP, TGA, QOI) and **SCALE** (1 to 16 times). With several selected, a change goes to all of them. **View → Panels → Layer Properties** shows or hides it.
 
+**Divide.** Right-click a slice and choose **DIVIDE INTO COLUMNS...**, **ROWS...** or **A GRID...**. Type a number (`4`, or `4 x 2` for a grid) for that many equal pieces, or a size (`16px`) for as many of that size as fit. All selected slices are cut at once.
+
+**Folders.** Each slice has a **FOLDER** under the export folder, such as `ICONS/SMALL`. `{group}` in it stands for the layer group the slice shows; the **GROUP** button puts it there. **EXPORT FOLDER...** picks one place for the whole document, kept in the `.draw` as seen from the file, and **EXPORT** then stops asking.
+
+> Example, a theme sheet: put each theme's layers in a group named `DEFAULT` and `DARK`, set the slices' FOLDER to `{group}/IMAGES/TOOLBOX` and the export folder to `ASSETS/THEMES`. **EXPORT ALL** writes every icon to its place.
+
+**Edit → SNAP TO SLICES** makes the shape tools, moves and new slices line up with the edges of the slices ([Guides + Rulers](06-transforms-adjustments.md#guides--rulers)).
+
 Slices are saved in the `.draw`.
 
 ## Settings
@@ -222,4 +351,4 @@ Slices are saved in the `.draw`.
 
 See also: [Chapter 4 — Layers](04-layers.md) · [Chapter 10 — File I/O](10-file-io.md) · [Shortcuts](../../SHORTCUTS.md)
 
-➡️ Back to: [Chapter 1 — Introduction](01-introduction.md)
+➡️ Next: [Chapter 26 — Shaders and Live Effects](26-shaders-live-effects.md)

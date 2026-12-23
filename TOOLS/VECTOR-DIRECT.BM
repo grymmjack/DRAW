@@ -89,6 +89,7 @@ END FUNCTION
 ' Move tool in hand: a selected member of a group is its group again.
 SUB VECD_tick
     DIM p AS LONG, i AS LONG, s AS STRING
+    IF VECD.pcId THEN VECD_pieces_tick
     IF VECD.tool <> CURRENT_TOOL% THEN
         IF CURRENT_TOOL% = TOOL_MOVE THEN IF VECX_is%(CURRENT_LAYER%) THEN IF VECX_use%(CURRENT_LAYER%) THEN VECD_promote
         IF CURRENT_TOOL% <> TOOL_DIRECT _ANDALSO CURRENT_TOOL% <> TOOL_MOVE THEN VECD_NS = ""
@@ -281,6 +282,7 @@ SUB VECD_press (rawX AS INTEGER, rawY AS INTEGER)
     VECA.px = MOUSE.FX: VECA.py = MOUSE.FY: VECA.rx = rawX: VECA.ry = rawY
     VECA.moved = 0: VECA.slow = 0: VECA.dup = 0: VECA.hit = 0: VECA.was = 0: VECD.dx = 0: VECD.dy = 0
     SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    IF VECD.pcId THEN IF VECX_use%(CURRENT_LAYER%) THEN i = VECD_piece_at&(VECA.px, VECA.py): IF MODIFIERS.alt% = 0 THEN IF i = 0 THEN VECD_pieces_end ELSE IF VEC_O(i).sel = 0 THEN VECD_pieces_end
     IF MOUSE.FX < 0 _ORELSE MOUSE.FY < 0 _ORELSE MOUSE.FX >= SCRN.canvasW& _ORELSE MOUSE.FY >= SCRN.canvasH& THEN
         i = 0
         FOR k = VEC_N TO 1 STEP -1 ' (a node or handle out there can be taken; else the selecting box)
@@ -300,6 +302,10 @@ SUB VECD_press (rawX AS INTEGER, rawY AS INTEGER)
             NEXT z
             IF i = 0 THEN k = VECX_use%(CURRENT_LAYER%)
         END IF
+    END IF
+    IF MODIFIERS.alt% _ANDALSO VECD.noPc = 0 THEN ' (Alt: a piece of a smart shape, unless a node of its own or something over it is there)
+        k = VECD_piece_at&(VECA.px, VECA.py)
+        IF k THEN IF i = 0 _ORELSE i = k _ORELSE (VECD.pcId <> 0 _ANDALSO VEC_O(_MAX(i, 1)).par = VECD.pcId) THEN IF i = 0 _ORELSE (VECD.h = 0 _ANDALSO (VECD.onSeg _ORELSE VECD.whole)) THEN VECA.mode = VECD_DO_PIECE: EXIT SUB
     END IF
     IF i = 0 THEN VECA.mode = VECA_DO_BAND: VECA.qx = VECA.px: VECA.qy = VECA.py: EXIT SUB
     VECD.obj = VEC_O(i).id: k = VECD.node
@@ -401,6 +407,12 @@ SUB VECD_hold (rawX AS INTEGER, rawY AS INTEGER)
     IF VECA.moved _ANDALSO VECA.mode <> VECA_DO_BAND _ANDALSO VECA_KSRC <> VECX_SRC THEN VECA.mode = VECA_DO_DONE: VECX_BEFORE = "": VECD.guides = 0: EXIT SUB ' (undone under it)
     IF VECA.moved = 0 THEN
         IF ABS(rawX - VECA.rx) < 3 _ANDALSO ABS(rawY - VECA.ry) < 3 THEN EXIT SUB
+        IF VECA.mode = VECD_DO_PIECE THEN ' (a drag after all: the press again, as one)
+            x = MOUSE.FX: y = MOUSE.FY: MOUSE.FX = VECA.px: MOUSE.FY = VECA.py: VECD.noPc = -1
+            VECD_press (VECA.rx), (VECA.ry)
+            MOUSE.FX = x: MOUSE.FY = y: VECD.noPc = 0
+            IF VECA.mode = VECA_DO_DONE THEN EXIT SUB
+        END IF
         VECA.moved = -1
         IF VECA.mode = VECD_DO_NODES _ANDALSO MODIFIERS.alt% _ANDALSO VECD.whole = 0 _ANDALSO VECD.onSeg = 0 THEN VECA.mode = VECD_DO_PULL ' (Alt, also pressed after the button)
         IF VECA.mode <> VECA_DO_BAND THEN VECA_keep: VECX_begin CURRENT_LAYER%
@@ -449,6 +461,7 @@ SUB VECD_release
     IF VECD.guides THEN VECD.guides = 0: SMART_GUIDES_clear
     SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
     SELECT CASE m
+        CASE VECD_DO_PIECE: VECD_pick_piece VECA.px, VECA.py, MODIFIERS.shift%
         CASE VECA_DO_BAND
             IF MODIFIERS.shift% = 0 THEN VECA_none
             IF VECA.moved = 0 THEN EXIT SUB
@@ -857,6 +870,8 @@ FUNCTION VECD_escape%
         VECA.mode = VECA_DO_DONE: VECX_BEFORE = "": VECX_SRC = "": VECD.guides = 0: SMART_GUIDES_clear
         i = VECX_use%(CURRENT_LAYER%): VECX_render CURRENT_LAYER%
         VECD_escape% = -1
+    ELSEIF VECA.mode = VECA_DO_NONE _ANDALSO VECD.pcId <> 0 THEN ' (pieces picked: the whole shape again)
+        VECD_pieces_end: VECD_NS = "": VECD_escape% = -1
     ELSEIF VECA.mode = VECA_DO_NONE _ANDALSO CURRENT_TOOL% = TOOL_DIRECT _ANDALSO LEN(VECD_NS) > 0 THEN
         VECD_NS = "": VECD_escape% = -1
     END IF
@@ -882,9 +897,7 @@ SUB VECD_render (dx AS LONG, dy AS LONG)
                 FOR h = VEC_H_IN TO VEC_H_OUT
                     IF VECD_h_shows%(k, h) THEN
                         IF h = VEC_H_IN THEN hx = dx + INT(VEC_ND(k).ix * z): hy = dy + INT(VEC_ND(k).iy * z) ELSE hx = dx + INT(VEC_ND(k).ox * z): hy = dy + INT(VEC_ND(k).oy * z)
-                        LINE (x, y)-(hx, hy), c
-                        LINE (hx - 1, hy - 2)-(hx + 1, hy + 2), _RGB32(30, 30, 30), BF: LINE (hx - 2, hy - 1)-(hx + 2, hy + 1), _RGB32(30, 30, 30), BF
-                        LINE (hx - 1, hy - 1)-(hx + 1, hy + 1), c, BF
+                        VECD_handle x, y, hx, hy, c
                     END IF
                 NEXT h
             NEXT k
@@ -903,10 +916,20 @@ END SUB
 ' A node: a square (cusp), a circle (smooth), a diamond (symmetric), a small circle with a
 ' dot (auto); filled when it is selected.
 SUB VECD_mark (x AS INTEGER, y AS INTEGER, tp AS INTEGER, on1 AS INTEGER)
-    DIM j AS INTEGER, q AS INTEGER, s AS INTEGER, f AS _UNSIGNED LONG, e AS _UNSIGNED LONG
-    s = THEME.TRANSFORM_FRAME_HANDLE_SIZE% + 1
-    f = THEME.TRANSFORM_FRAME_HANDLE_COLOR~&: e = _RGB32(30, 30, 30)
-    IF on1 THEN f = THEME.TRANSFORM_NODE_SEL_COLOR~&
+    VECD_mark_in x, y, tp, _IIF(on1, THEME.TRANSFORM_NODE_SEL_COLOR~&, THEME.TRANSFORM_FRAME_HANDLE_COLOR~&)
+END SUB
+
+''
+' A handle: its arm from the node at x, y and its dot (the Bezier tool's too).
+SUB VECD_handle (x AS INTEGER, y AS INTEGER, hx AS INTEGER, hy AS INTEGER, c AS _UNSIGNED LONG)
+    LINE (x, y)-(hx, hy), c
+    LINE (hx - 1, hy - 2)-(hx + 1, hy + 2), _RGB32(30, 30, 30), BF: LINE (hx - 2, hy - 1)-(hx + 2, hy + 1), _RGB32(30, 30, 30), BF
+    LINE (hx - 1, hy - 1)-(hx + 1, hy + 1), c, BF
+END SUB
+
+SUB VECD_mark_in (x AS INTEGER, y AS INTEGER, tp AS INTEGER, f AS _UNSIGNED LONG)
+    DIM j AS INTEGER, q AS INTEGER, s AS INTEGER, e AS _UNSIGNED LONG
+    s = THEME.TRANSFORM_FRAME_HANDLE_SIZE% + 1: e = _RGB32(30, 30, 30)
     SELECT CASE tp
         CASE VEC_CUSP
             LINE (x - s, y - s)-(x + s, y + s), e, BF
@@ -959,3 +982,85 @@ FUNCTION VECD_dump$
     NEXT i
     VECD_dump$ = s
 END FUNCTION
+
+' =============================================================================
+' A PIECE OF A SMART SHAPE (Alt+click)
+' =============================================================================
+
+''
+' The piece at (x, y) - of the shape that is taken apart - or the smart shape there that has
+' pieces. What is drawn there does not count: the inside of an empty slice is the slice.
+FUNCTION VECD_piece_at& (x AS DOUBLE, y AS DOUBLE)
+    DIM i AS LONG, pass AS INTEGER, ok AS INTEGER
+    FOR pass = 0 TO 1
+        FOR i = VEC_N TO 1 STEP -1
+            IF VEC_live%(i) THEN
+                ok = 0
+                IF VECD.pcId THEN IF VEC_O(i).par = VECD.pcId THEN ok = -1
+                IF ok = 0 THEN ok = (VSH_pieces%(i) > 0)
+                IF ok THEN IF VEC_hit%(i, x, y, _IIF(pass, VECA_tol#, 0), -1) = 1 - (pass <> 0) THEN VECD_piece_at& = i: EXIT FUNCTION
+            END IF
+        NEXT i
+    NEXT pass
+END FUNCTION
+
+''
+' The piece at (x, y) selected alone; more: with the others, or taken away from them. Its
+' shape is taken apart in the model only - no change, no undo step - until something is done
+' with the piece.
+SUB VECD_pick_piece (x AS DOUBLE, y AS DOUBLE, more AS INTEGER)
+    DIM i AS LONG, k AS LONG, id AS LONG, n AS INTEGER
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    i = VECD_piece_at&(x, y): IF i = 0 THEN EXIT SUB
+    IF VEC_O(i).kind = VEC_SMART THEN
+        id = VEC_O(i).id: VECD_pieces_end: i = VEC_idx&(id): IF i = 0 THEN EXIT SUB
+        IF more = 0 THEN VECA_none
+        VEC_O(i).sel = 0: VECD_drop id
+        n = VSH_split%(i): IF n = 0 THEN EXIT SUB
+        VECD.pcId = id: VECD.pcLay = VECX_ID: VECD.pcSrc = VECX_SRC: VECD.src = VECX_SRC
+        i = VECD_piece_at&(x, y): IF i = 0 THEN VECD_pieces_end: EXIT SUB
+    ELSEIF more = 0 THEN
+        VECA_none
+    END IF
+    IF VEC_O(i).sel THEN
+        VEC_O(i).sel = 0: VECD_drop VEC_O(i).id
+    ELSE
+        VEC_O(i).sel = -1: VEC_nodes_of i
+        FOR k = 1 TO VEC_NC: VEC_ND(k).sel = -1: NEXT k
+        VECD_save i
+    END IF
+    n = 0
+    FOR k = 1 TO VEC_N: IF VEC_O(k).par = VECD.pcId _ANDALSO VEC_O(k).sel <> 0 THEN n = n + 1
+    NEXT k
+    SOUND_play SND_SELECTION
+    STATUS_flash _IIF(n = 1, UCASE$(VEC_O(i).nm) + " - ALT+SHIFT+CLICK: ONE MORE", _TOSTR$(n) + " PIECES")
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The shape that was taken apart is whole again (nothing was done with its pieces).
+SUB VECD_pieces_end
+    DIM i AS LONG, id AS LONG, some AS INTEGER
+    id = VECD.pcId: VECD.pcId = 0
+    IF id = 0 _ORELSE VECX_ID <> VECD.pcLay _ORELSE VECX_SRC <> VECD.pcSrc THEN EXIT SUB
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).par = id _ANDALSO VEC_O(i).sel <> 0 THEN some = -1: VEC_O(i).sel = 0: VECD_drop VEC_O(i).id
+    NEXT i
+    VECX_SRC = "": VECX_BEFORE = "": VECD.src = ""
+    IF HISTORY_find_layer_slot_by_id%(VECD.pcLay) THEN
+        i = VECX_use%(HISTORY_find_layer_slot_by_id%(VECD.pcLay))
+        i = VEC_idx&(id): IF i THEN VEC_O(i).sel = some
+    END IF
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB VECD_pieces_tick
+    DIM i AS LONG
+    IF VECX_ID <> VECD.pcLay _ORELSE VECX_SRC <> VECD.pcSrc THEN VECD.pcId = 0: EXIT SUB ' (changed: the pieces are the layer's now)
+    IF VECA.mode <> VECA_DO_NONE THEN EXIT SUB
+    IF CURRENT_TOOL% = TOOL_DIRECT THEN
+        FOR i = 1 TO VEC_N: IF VEC_O(i).par = VECD.pcId _ANDALSO VEC_O(i).sel <> 0 THEN EXIT SUB
+        NEXT i
+    END IF
+    VECD_pieces_end
+END SUB

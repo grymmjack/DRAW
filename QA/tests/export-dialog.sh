@@ -1,0 +1,55 @@
+#!/bin/bash
+# =============================================================================
+# export-dialog.sh - QA test: File > EXPORT... (GUI/EXPORT-DIALOG): opens on the document's machine, tabs, tiles,
+#   formats, the conversion and its count, the clash layer, presets, writing with VERIFY, EXPORT AGAIN
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt VIEWPORT_ZOOM=1
+# QA-LAUNCH: self
+# =============================================================================
+source "$DRAW_ROOT/QA/dock-lib.sh"
+source "$DRAW_ROOT/QA/vector-lib.sh"
+info "=== EXPORT ==="
+is() { [[ "$1" == $2 ]] && pass "$3: ${1:-none}" || { fail "$3: '$1', wanted '$2'"; screenshot "export-fail"; }; }
+XD="$VX_DUMP.export"; rm -f "$XD"
+convert -size 320x200 gradient:navy-orange +antialias -fill '#EDF171' -draw 'rectangle 40,40 120,120' "$VX/in.png"
+vx_run a --export-set DITHER=FS "$VX/in.png" --export "$VX/a.koa"; vx_run b "$VX/a.koa" --export "$VX/pic.draw"
+fld() { grep -m1 "^EXPD 1 " "$XD" | cut -d'|' -f$1; }
+v() { grep -m1 "^EXPDV $1=" "$XD" | cut -d= -f2-; }
+num() { grep -m1 '^EXPDC ' "$XD" | cut -d' ' -f$1; }
+bx() { local l; l="$(grep -m1 -E "^EXPD[BT] $1 " "$XD")"; read -r _ _ x y w h _ <<< "$l"; [[ -n "$w" && "$w" != 0 ]] || { fail "no $1 on the dialog"; return 1; }; click $((x + w / 2)) $((y + h / 2)); wait_real 0.5 "$1"; }
+# a tile by its machine's name; the tiles scroll, so the wheel first brings it between the tabs and the format list
+sys() { local id y h tx tw t th f i
+    id="$(awk -F'|' -v n="$1" '/^EXPDT/ && $2 == n { split($1, a, " "); print a[2] }' "$XD")"; [[ -n "$id" ]] || { fail "no tile $1"; return; }
+    for i in {1..20}; do
+        read -r _ _ _ y _ h _ <<< "$(grep -m1 "^EXPDT $id " "$XD")"; read -r _ _ tx t tw th <<< "$(grep -m1 '^EXPDB TAB_COMMON ' "$XD")"; read -r _ _ _ f _ <<< "$(grep -m1 '^EXPDB FMT ' "$XD")"
+        (( y + h / 2 > t + th + 8 && y + h / 2 < f - 8 )) && break
+        if (( y > t + th )); then scroll_down $((tx + 20)) $((t + th + 40)); else scroll_up $((tx + 20)) $((t + th + 40)); fi; wait_real 0.2 "wheel"
+    done; bx "$id"; }
+xopen() { park_mouse; key alt+shift+e; wait_real 1.2 "EXPORT"; }
+
+vx_relaunch "$VX/pic.draw"
+xopen; is "$(fld 2) $(fld 3)" "C=64 MULTICOLOR C64-KOALA" "opens on the picture's machine"
+is "$(num 2) $(num 3)" "1 0" "what was a Koala picture still is one"
+is "$(grep -m1 '^EXPDS ' "$XD")" "EXPDS 10,003 BYTES*" "it says its size"
+screenshot "export-koala"
+sys "C=64 HIRES"; is "$(fld 3)" "C64-ART" "another machine's tile: its first format"
+n=$(num 3); (( n > 0 )) && pass "$n cells lose colors" || fail "no clash in hires"
+is "$(grep -m1 '|C=64 HIRES$' "$XD" | awk '{ print ($4 > 0) }')" 1 "its tile"; screenshot "export-hires"
+sys "ATARI ST LOW"; is "$(num 2)" 0 "a machine with no formats yet"
+sys "APPLE ][ HIRES"; is "$(fld 3)" "A2-HGR" "Apple"
+screenshot "export-apple"
+sys "C=64 HIRES"; bx CLASHES; vx_settle; is "$(cat "$XD")" "EXPD 0" "CLASH LAYER: back in the picture"
+is "$(grep -c '^LAYERN .*CLASHES' "$VX_DUMP")" 1 "a layer with the marks"
+xopen; is "$(fld 3) $(num 3)" "C64-ART $n" "the marks are not exported"
+key Escape; wait_for 0.6 "cancel"; key ctrl+z; wait_for 0.5 "undo"
+xopen; sys "C=64 MULTICOLOR"; is "$(v FORMAT)" C64-KOALA "back to Koala"
+bx OK; wait_real 1.0 "save dialog"; key ctrl+a; type_text "$VX/out.koa"; key Return; wait_real 1.5 "written"
+cmp -s "$VX/out.koa" "$VX/a.koa" && pass "the file it came from, byte for byte" || is "$(stat -c%s "$VX/out.koa" 2>/dev/null)" 10003 "written"
+is "$(cat "$XD")" "EXPD 0" "the dialog is gone"
+rm -f "$VX/out.koa"; park_mouse; key ctrl+shift+e; wait_real 1.0 "again"; is "$(stat -c%s "$VX/out.koa" 2>/dev/null)" 10003 "EXPORT AGAIN"
+xopen; bx TAB_COMMON; is "$(fld 3)" PNG "COMMON"; bx TAB_TEXT; is "$(fld 3)" ANS "TEXT"
+bx TAB_QB; is "$(fld 3) $(v SCREEN)" "QB-BSAVE 13" "QB"; screenshot "export-qb"
+bx SAVE; wait_real 0.8 "name"; key ctrl+a; type_text "QA ONE"; key Return; wait_real 0.8 "saved"; is "$(grep -m1 '^EXPDP ' "$XD")" "EXPDP QA ONE" "a preset"
+bx TAB_USER; is "$(grep -m1 '^EXPD 1 ' "$XD")" "EXPD 1 USER *" "USER"; screenshot "export-user"
+bx DEL; wait_real 0.6 "sure?"; key Return; wait_real 0.6 "deleted"; is "$(grep -m1 '^EXPDP ' "$XD")" "EXPDP " "deleted"
+key Escape; wait_for 0.6 "closed"; assert_no_crash
+vx_done

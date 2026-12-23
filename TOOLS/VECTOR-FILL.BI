@@ -21,6 +21,7 @@
 $INCLUDEONCE
 
 CONST VFL_SOLID = 0, VFL_GRAD = 1, VFL_PAT = 2 ' the style: what a press lays
+CONST VFL_BRUSH = 3 ' (VFL_style_set: a pattern of the custom brush)
 CONST VFL_DO_NONE = 0, VFL_DO_NEW = 1, VFL_DO_GRAD = 2, VFL_DO_PAT = 3, VFL_DO_DONE = 4
 CONST VFL_H_MOVE = 1, VFL_H_W = 2, VFL_H_H = 3, VFL_H_SIZE = 4, VFL_H_TURN = 5 ' a pattern's handles
 
@@ -46,6 +47,7 @@ TYPE VFL_OBJ
     ny AS INTEGER
 END TYPE
 DIM SHARED VFL AS VFL_OBJ
+DIM SHARED FILL_ADJ_VFL AS VFL_OBJ ' the vector fill's box while this one is worked on (FILL_ADJ_box_in)
 DIM SHARED VFL_KEEP AS VEC_OBJ ' the object as it was at the press
 DIM SHARED VFL_SEEN AS STRING   ' the bin its paint is from (VFL_sig$)
 DIM SHARED VFL_TXT AS STRING  ' the pattern being laid

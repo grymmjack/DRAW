@@ -93,7 +93,7 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 | DeluxePaint (`.lbm` / `.iff`, ILBM or PBM) with cycle ranges | `Ctrl+O`, or File → Color Cycling → Open DeluxePaint / GrafX2 File |
 | GrafX2 GIF with cycle ranges | `Ctrl+O` (the ranges come along automatically) |
 | QuickBASIC BSAVE files (`.bsv`, `.put`, or any name), and `.bas` files with GET / PUT arrays in `DATA` | `Ctrl+O` (see *QuickBASIC formats* below) |
-| Vector art: `.svg`, and BBS RIPscrip `.rip` | `Ctrl+O` (the shapes stay editable on a vector layer; see [Ch. 25](25-vector-layers.md)). File → Export SVG / PDF / EPS / RIPscrip writes them |
+| Vector art: `.svg`, and BBS RIPscrip `.rip` | `Ctrl+O` (the shapes stay editable on a vector layer; see [Ch. 25](25-vector-layers.md)). File → Export SVG / PDF / RIPscrip writes them (EPS: MORE EXPORTS) |
 | Import Image (oversized, interactive placement) | File → Import Image (on a TEXTMODE layer: a stamp of cells — see *TEXTMODE art* in chapter 7) |
 | Drag a file onto the window | See *Drag and drop* below |
 | Command-line argument | `DRAW path/to/file.draw` |
@@ -126,9 +126,10 @@ Drag a file from your desktop or file manager onto DRAW. Where you let go decide
 | Flatten & Save | `Ctrl+Alt+Shift+S` | Write the merged image back to the file you opened (or last saved), in the same format — no layers kept, no `.draw`. Asks for a name only for an untitled document, a `.draw` project, or a format DRAW cannot write (PSD, Aseprite, LBM, ANSI). |
 | Export Selection | `Ctrl+Alt+S` | Save just the selected region. On a TEXTMODE layer the selected cells (the block, or the cells under the marquee) can go out as text art — `.ans` is the default. |
 | Export Layer as PNG | Layer menu | One-click per-layer PNG. |
-| Export Layers… | File menu | Every layer as its own file, named after the layer — see *Export Layers* below. |
+| Export Layers… | File → EXPORT PART | Every layer as its own file, named after the layer — see *Export Layers* below. |
 | Export Brush as PNG | `F12` | Current custom brush. |
-| Export Again | `Ctrl+Shift+E` | Repeat the last File → Export As with the same format and file name — no dialog. Opening or creating another document forgets it. |
+| **EXPORT...** | `Alt+Shift+E` | Every format in one dialog, with a before / after preview and presets. Apple ][, IIGS, Mac and C=64 files too: [Ch. 27](27-export-machine-formats.md). |
+| Export Again | `Ctrl+Shift+E` | Repeat the last export with the same format and file name — no dialog. Opening or creating another document forgets it. |
 
 #### Saving an image you opened
 
@@ -210,7 +211,7 @@ The signature feature: export your artwork as a self-contained `.bas` program. T
 
 > 🎯 **Goal:** Get each layer out as a separate image named after the layer — for a game's sprites, a web page, or another program — with the files that describe where each one goes.
 
-**File → Export Layers…** opens a dialog set out top to bottom:
+**File → EXPORT PART → Export Layers…** opens a dialog set out top to bottom:
 
 <div align="center">
   <img src="images/ch10-export-layers.png" alt="Chapter 10 - the Export Layers dialog: a packed sprite sheet with JSON, CSV, BAS data and source" style="max-width: 6.0in; width: 90%; height: auto;" />
@@ -457,6 +458,21 @@ Export converts the canvas to **half-block** ANSI (each character cell shows two
 | **SIZE** | Column count (auto, or stepped) |
 
 A byte-exact **SAUCE** record (dimensions + font) is appended. Use **Selection** as the source to mock a scene in pixels and export just one section to ANSI.
+
+**TEXT** chooses the characters' encoding: `CP437` for DOS viewers and BBSes, `UTF-8` for a terminal of today (`cat picture.utf8ans`). UTF-8 files have no SAUCE record, and every line ends with a color reset. A TEXTMODE layer goes out the same way: Export As, a name ending in `.utf8ans`.
+
+### Sixel pictures (**File → EXPORT SIXEL…**)
+
+Sixel is how terminals show real pixels: a DEC VT340 from 1987, and today xterm, foot, WezTerm, Windows Terminal, Konsole and others. `cat picture.six` shows the picture in the terminal.
+
+| Control | What it does |
+| --- | --- |
+| **COLORS** | 2 – 256 registers; a VT340 has 16 |
+| **DITHER** | How much it mixes colors when there are more |
+| **SCALE** | Each pixel as 1 – 8, for screens with small pixels |
+| **TRANSPARENT** | See-through pixels stay the terminal's background |
+
+Sixel files (`.six`, `.sixel`) open like any picture, also when they sit in the middle of other terminal output. From the command line: `DRAW art.png --export art.six --export-set COLORS=16 --export-set SCALE=2`.
 
 > 💡 **Round-trip tip:** `PER-PIXEL` keeps every pixel but renders ~8× larger in a terminal/viewer; `1:1 8PX` maps 8×16-pixel blocks to one cell, so exported terminal art re-imports at its original size.
 

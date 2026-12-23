@@ -69,6 +69,7 @@ TYPE ANS_EXPORT_SETTINGS
     saucTitle AS STRING  ' SAUCE title
     saucAuthr AS STRING  ' SAUCE author
     saucGroup AS STRING  ' SAUCE group
+    utf8      AS INTEGER ' TRUE = UTF-8 for a terminal of today (.utf8ans), FALSE = CP437
     writeSauc AS INTEGER ' TRUE = append SAUCE record on export
 END TYPE
 DIM SHARED ANS_EXPORT AS ANS_EXPORT_SETTINGS

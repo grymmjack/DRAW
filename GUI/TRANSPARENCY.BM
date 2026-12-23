@@ -232,6 +232,7 @@ END SUB
 SUB TRANSPARENCY_fade_colors (c1 AS _UNSIGNED LONG, c2 AS _UNSIGNED LONG)
     DIM a AS _UNSIGNED LONG, b AS _UNSIGNED LONG, op AS LONG, k AS INTEGER
     DIM ca(1 TO 4) AS LONG, cb(1 TO 4) AS LONG, m AS LONG, ra(1 TO 4) AS LONG, rb(1 TO 4) AS LONG
+    IF CFG.TRANSPARENCY_SHOW% = 0 _ANDALSO CFG.TRANSPARENCY_FLAT_COLOR~& <> 0 THEN c1 = CFG.TRANSPARENCY_FLAT_COLOR~&: c2 = c1: EXIT SUB
     a = CFG.TRANSPARENCY_CHECK_COLOR1~&: b = CFG.TRANSPARENCY_CHECK_COLOR2~&
     op = TRANSPARENCY_opacity_now%
     IF op >= 255 THEN c1 = a: c2 = b: EXIT SUB
@@ -333,3 +334,52 @@ SUB TRANSPARENCY_paint_footprint (img AS LONG, ox AS INTEGER, oy AS INTEGER)
     _MEMFREE mi
     _MEMFREE mb
 END SUB
+
+''
+' Colour v dropped at x, y (viewport px) on a see-through part of the canvas (a palette chip,
+' CORE/SYSRULES-EDIT SYSE_strip_drag_tick): the checks of the colour it fell on - with the
+' checks off, the one colour see-through shows. FALSE = there is none there.
+FUNCTION TRANSPARENCY_drop% (x AS INTEGER, y AS INTEGER, v AS _UNSIGNED LONG)
+    DIM zw AS LONG, zh AS LONG, cx AS LONG, cy AS LONG, c AS _UNSIGNED LONG, what AS STRING
+    IF SCREEN_mouse_over_work_area%(x, y) = 0 _ORELSE SCRN.patternTileMode% <> 0 THEN EXIT FUNCTION
+    IF REGION_hit_test%(x, y) > REGION_CANVAS THEN EXIT FUNCTION
+    zw = SCRN.canvasW& * SCRN.zoom!: zh = SCRN.canvasH& * SCRN.zoom!
+    cx = INT((x - ((SCRN.w& - zw) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%)) / SCRN.zoom!)
+    cy = INT((y - ((SCRN.h& - zh) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%)) / SCRN.zoom!)
+    IF cx < 0 _ORELSE cy < 0 _ORELSE cx >= SCRN.canvasW& _ORELSE cy >= SCRN.canvasH& THEN EXIT FUNCTION
+    IF TRANSPARENCY_clear_at%(cx, cy) = 0 THEN EXIT FUNCTION
+    c = _RGB32(_RED32(v), _GREEN32(v), _BLUE32(v))
+    IF CFG.TRANSPARENCY_SHOW% = 0 THEN
+        CFG.TRANSPARENCY_FLAT_COLOR~& = c: what = "TRANSPARENT COLOR"
+    ELSEIF (cx \ TRANSPARENCY.checkSizeX% + cy \ TRANSPARENCY.checkSizeY%) MOD 2 = 0 THEN
+        CFG.TRANSPARENCY_CHECK_COLOR1~& = c: what = "TRANSPARENCY GRID, LIGHT SQUARES"
+    ELSE
+        CFG.TRANSPARENCY_CHECK_COLOR2~& = c: what = "TRANSPARENCY GRID, DARK SQUARES"
+    END IF
+    CONFIG_save
+    STATUS_flash what + " = " + RIGHT$("000000" + HEX$(c AND &HFFFFFF~&), 6)
+    INVALIDATE_scene
+    TRANSPARENCY_drop% = -1
+END FUNCTION
+
+''
+' TRUE when no visible layer has anything at canvas px cx, cy.
+FUNCTION TRANSPARENCY_clear_at% (cx AS LONG, cy AS LONG)
+    DIM i AS INTEGER, s AS LONG, bx AS LONG, by AS LONG, p AS _UNSIGNED LONG
+    s = _SOURCE
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& < -1 _ANDALSO LAYERS(i).visible% <> 0 _ANDALSO LAYERS(i).opacity% > 0 THEN
+            bx = cx + LAYERS(i).apronW%: by = cy + LAYERS(i).apronH%
+            IF bx >= 0 _ANDALSO by >= 0 _ANDALSO bx < _WIDTH(LAYERS(i).imgHandle&) _ANDALSO by < _HEIGHT(LAYERS(i).imgHandle&) THEN
+                _SOURCE LAYERS(i).imgHandle&: p = POINT(bx, by)
+                IF _ALPHA32(p) > 0 THEN _SOURCE s: EXIT FUNCTION
+            END IF
+        END IF
+    NEXT i
+    _SOURCE s
+    TRANSPARENCY_clear_at% = -1
+END FUNCTION
+
+FUNCTION TRANSPARENCY_mean~& (a AS _UNSIGNED LONG, b AS _UNSIGNED LONG)
+    TRANSPARENCY_mean~& = _RGB32((_RED32(a) + _RED32(b)) \ 2, (_GREEN32(a) + _GREEN32(b)) \ 2, (_BLUE32(a) + _BLUE32(b)) \ 2)
+END FUNCTION

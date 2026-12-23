@@ -76,6 +76,18 @@ Smart-guide colors and opacity are themeable.
 
 <div class="page-break"></div>
 
+### Guides + Rulers
+
+A **guide** is a line across the canvas that things snap to. Guides belong to the document: they are saved in the `.draw`, and `Ctrl+Z` undoes them.
+
+1. **View → GUIDES + RULERS → RULERS** shows a ruler along the top and the left.
+2. Drag from a ruler onto the canvas for a new guide. **NEW GUIDE...** takes places instead: `x 160, y 50%`. **AT EQUAL PARTS...** takes columns x rows: `4 x 4`.
+3. Draw near a guide: shapes, selections, slices, vector objects and moved layers land on it. `Ctrl+Shift` goes past it. The brushes are not pulled.
+
+With the Move or Direct Select tool you can drag a guide (with the Slice tool, hold `Ctrl`); drop it on a ruler to delete it. **LOCK GUIDES** keeps them in place. **FROM SELECTION** and **FROM SLICES** put guides round what is there, and **SLICES FROM GUIDES** cuts the canvas along them.
+
+**Edit → SNAP TO GUIDES** and **SNAP TO SLICES** switch the snapping on and off.
+
 ## Image Adjustments — Color Correction & Effects
 
 > 🎯 **Goal:** Apply per-layer color adjustments.

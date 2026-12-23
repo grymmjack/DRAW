@@ -215,6 +215,7 @@ SUB FILL_ADJ_detect_paint_mode ()
     IF FILL_ADJ.TILE_H! < 1 THEN FILL_ADJ.TILE_H! = 1
     FILL_DITHER_load ' the fill's dither, as last set (DRAW.cfg FILL_DITHER)
     FILL_DITHER.baseW = FILL_ADJ.TILE_W!: FILL_DITHER.baseH = FILL_ADJ.TILE_H!
+    FILL_ADJ_frame
 END SUB
 
 
@@ -438,6 +439,7 @@ SUB FILL_ADJ_handle_wheel (delta AS INTEGER)
     IF FILL_ADJ.TILE_W! > 9999 THEN FILL_ADJ.TILE_W! = 9999
     IF FILL_ADJ.TILE_H! > 9999 THEN FILL_ADJ.TILE_H! = 9999
 
+    FILL_ADJ_frame
     FILL_ADJ_update
 
     SOUND_play SND_ORGANIZER
@@ -445,94 +447,75 @@ END SUB
 
 
 ''
-' Hit-test the L-shaped handle at the tile origin.
-' Returns FILL_ADJ_DRAG_UNIFORM (corner), FILL_ADJ_DRAG_SCALE_X (horiz arm),
-' FILL_ADJ_DRAG_SCALE_Y (vert arm), or FILL_ADJ_DRAG_PAN (miss = pan).
-' rawX/rawY are screen pixels.
-' @param rawX INTEGER Raw screen X coordinate to test
-' @param rawY INTEGER Raw screen Y coordinate to test
-' @return INTEGER - FILL_ADJ_DRAG_* constant indicating hit region
-'
-FUNCTION FILL_ADJ_hit_test% (rawX AS INTEGER, rawY AS INTEGER)
-    ' Compute shape bounding box top-left in screen coords
-    DIM shapeMinX AS INTEGER, shapeMinY AS INTEGER
+' The shape's top left corner (canvas px): the tiles' origin is counted from it.
+SUB FILL_ADJ_corner (x AS INTEGER, y AS INTEGER)
+    DIM i AS INTEGER
     SELECT CASE FILL_ADJ.SHAPE_TYPE%
-        CASE FILL_ADJ_SHAPE_RECT
-            shapeMinX% = FILL_ADJ.RECT_X1%: shapeMinY% = FILL_ADJ.RECT_Y1%
-            IF FILL_ADJ.RECT_X2% < shapeMinX% THEN shapeMinX% = FILL_ADJ.RECT_X2%
-            IF FILL_ADJ.RECT_Y2% < shapeMinY% THEN shapeMinY% = FILL_ADJ.RECT_Y2%
-        CASE FILL_ADJ_SHAPE_ELLIPSE
-            shapeMinX% = FILL_ADJ.ELL_CX% - INT(FILL_ADJ.ELL_RX! + 0.5)
-            shapeMinY% = FILL_ADJ.ELL_CY% - INT(FILL_ADJ.ELL_RY! + 0.5)
+        CASE FILL_ADJ_SHAPE_RECT: x = _MIN(FILL_ADJ.RECT_X1%, FILL_ADJ.RECT_X2%): y = _MIN(FILL_ADJ.RECT_Y1%, FILL_ADJ.RECT_Y2%)
+        CASE FILL_ADJ_SHAPE_ELLIPSE: x = FILL_ADJ.ELL_CX% - INT(FILL_ADJ.ELL_RX! + 0.5): y = FILL_ADJ.ELL_CY% - INT(FILL_ADJ.ELL_RY! + 0.5)
         CASE FILL_ADJ_SHAPE_POLYGON
-            shapeMinX% = FILL_ADJ_POLY_X%(0): shapeMinY% = FILL_ADJ_POLY_Y%(0)
-            DIM hpi AS INTEGER
-            FOR hpi% = 1 TO FILL_ADJ.POLY_COUNT% - 1
-                IF FILL_ADJ_POLY_X%(hpi%) < shapeMinX% THEN shapeMinX% = FILL_ADJ_POLY_X%(hpi%)
-                IF FILL_ADJ_POLY_Y%(hpi%) < shapeMinY% THEN shapeMinY% = FILL_ADJ_POLY_Y%(hpi%)
-            NEXT hpi%
-        CASE FILL_ADJ_SHAPE_FLOOD
-            shapeMinX% = FILL_ADJ.FLOOD_X1%: shapeMinY% = FILL_ADJ.FLOOD_Y1%
+            x = FILL_ADJ_POLY_X%(0): y = FILL_ADJ_POLY_Y%(0)
+            FOR i = 1 TO FILL_ADJ.POLY_COUNT% - 1: x = _MIN(x, FILL_ADJ_POLY_X%(i)): y = _MIN(y, FILL_ADJ_POLY_Y%(i)): NEXT i
+        CASE FILL_ADJ_SHAPE_FLOOD: x = FILL_ADJ.FLOOD_X1%: y = FILL_ADJ.FLOOD_Y1%
     END SELECT
-
-    ' Origin in screen coords
-    DIM zw    AS LONG, zh AS LONG
-    DIM scrDX AS INTEGER, scrDY AS INTEGER
-    zw&    = INT(SCRN.canvasW& * SCRN.zoom!)
-    zh&    = INT(SCRN.canvasH& * SCRN.zoom!)
-    scrDX% = (SCRN.w& - zw&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
-    scrDY% = (SCRN.h& - zh&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
-
-    DIM ox AS INTEGER, oy AS INTEGER
-    ox% = INT((shapeMinX% + FILL_ADJ.ORIGIN_X!) * SCRN.zoom!) + scrDX%
-    oy% = INT((shapeMinY% + FILL_ADJ.ORIGIN_Y!) * SCRN.zoom!) + scrDY%
-
-    ' Handle dimensions in screen pixels — from theme
-    DIM handleSize AS INTEGER, armLen AS INTEGER, armThick AS INTEGER
-    handleSize% = THEME.FILL_ADJ_HANDLE_SIZE%
-    armLen%     = THEME.FILL_ADJ_ARM_LENGTH%
-    armThick%   = THEME.FILL_ADJ_ARM_THICKNESS%
-
-    ' Test corner box first (highest priority)
-    IF rawX% >= ox% - handleSize% AND rawX% <= ox% + handleSize% AND rawY% >= oy% - handleSize% AND rawY% <= oy% + handleSize% THEN
-        FILL_ADJ_hit_test% = FILL_ADJ_DRAG_UNIFORM
-        EXIT FUNCTION
-    END IF
-
-    ' Test horizontal arm (extends right from corner)
-    IF rawX% >= ox% + handleSize% AND rawX% <= ox% + handleSize% + armLen% AND rawY% >= oy% - armThick% AND rawY% <= oy% + armThick% THEN
-        FILL_ADJ_hit_test% = FILL_ADJ_DRAG_SCALE_X
-        EXIT FUNCTION
-    END IF
-
-    ' Test vertical arm (extends down from corner)
-    IF rawX% >= ox% - armThick% AND rawX% <= ox% + armThick% AND rawY% >= oy% + handleSize% AND rawY% <= oy% + handleSize% + armLen% THEN
-        FILL_ADJ_hit_test% = FILL_ADJ_DRAG_SCALE_Y
-        EXIT FUNCTION
-    END IF
-
-    ' Test rotation handle (arc area above-right of corner box)
-    DIM rotRadius AS INTEGER
-    DIM rdx       AS SINGLE, rdy AS SINGLE, rdist AS SINGLE
-    rotRadius% = THEME.FILL_ADJ_ROTATE_RADIUS%
-    rdx!       = rawX% - ox%
-    rdy!       = rawY% - oy%
-    rdist!     = SQR(rdx! * rdx! + rdy! * rdy!)
-    IF rdist! >= rotRadius% - 6 AND rdist! <= rotRadius% + 6 THEN
-        ' Only hit in the upper-right quadrant arc region (roughly 315-45 degrees from handle)
-        IF rdx! > 0 AND rdy! < 0 THEN
-            FILL_ADJ_hit_test% = FILL_ADJ_DRAG_ROTATE
-            EXIT FUNCTION
-        END IF
-    END IF
-
-    ' Miss — pan mode
-    FILL_ADJ_hit_test% = FILL_ADJ_DRAG_PAN
-END FUNCTION
-
+END SUB
 
 ''
-' Handle mouse press — hit-test L-handle to determine drag mode
+' The tiles as the vector fills' box sees them (TOOLS/VECTOR-FILL: VFL_handle, VFL_pull,
+' VFL_box work on VPT_M, VPT_W / H and the frame in VFL). FILL_ADJ_box_out puts VFL back;
+' take: the tile's size, turn and origin are what the box is now.
+SUB FILL_ADJ_box_in
+    DIM a AS DOUBLE, x AS INTEGER, y AS INTEGER, sx AS DOUBLE, sy AS DOUBLE
+    FILL_ADJ_VFL = VFL
+    VPT_W = _MAX(1, CLNG(FILL_DITHER.baseW)): VPT_H = _MAX(1, CLNG(FILL_DITHER.baseH))
+    FILL_ADJ_corner x, y
+    a = FILL_ADJ.ROTATION! * _PI / 180: sx = FILL_ADJ.TILE_W! / VPT_W: sy = FILL_ADJ.TILE_H! / VPT_H
+    VEC_mat_set VPT_M, COS(a) * sx, SIN(a) * sx, -SIN(a) * sy, COS(a) * sy, x + FILL_ADJ.ORIGIN_X!, y + FILL_ADJ.ORIGIN_Y!
+    VFL.nx = FILL_ADJ.BOX_NX: VFL.ny = FILL_ADJ.BOX_NY: VFL.i0 = FILL_ADJ.BOX_I: VFL.j0 = FILL_ADJ.BOX_J
+END SUB
+
+SUB FILL_ADJ_box_out (take AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER, r AS DOUBLE
+    IF take THEN
+        FILL_ADJ_corner x, y
+        FILL_ADJ.TILE_W! = _MAX(1, _MIN(9999, _HYPOT(VPT_M.a, VPT_M.b) * VPT_W)): FILL_ADJ.TILE_H! = _MAX(1, _MIN(9999, _HYPOT(VPT_M.c, VPT_M.d) * VPT_H))
+        r = _ATAN2(VPT_M.b, VPT_M.a) * 180 / _PI: IF ABS(r - CINT(r)) < .001 THEN r = CINT(r)
+        FILL_ADJ.ROTATION! = r
+        FILL_ADJ.ORIGIN_X! = VPT_M.e - x: FILL_ADJ.ORIGIN_Y! = VPT_M.f - y
+    END IF
+    VFL = FILL_ADJ_VFL
+END SUB
+
+''
+' The box around the tiles at the middle of the fill, as many as are big enough to take hold of.
+SUB FILL_ADJ_frame
+    DIM w AS SINGLE, h AS SINGLE, x AS INTEGER, y AS INTEGER, u AS DOUBLE, v AS DOUBLE, inv AS VEC_MATRIX
+    FILL_ADJ.BOX_NX = VFL_n%(FILL_ADJ.TILE_W!): FILL_ADJ.BOX_NY = VFL_n%(FILL_ADJ.TILE_H!)
+    FILL_ADJ_compute_shape_tile_size w, h: FILL_ADJ_corner x, y
+    FILL_ADJ_box_in
+    IF VEC_mat_inv%(VPT_M, inv) THEN
+        u = x + w / 2: v = y + h / 2: VEC_mat_pt inv, u, v
+        FILL_ADJ.BOX_I = INT(u / VPT_W - FILL_ADJ.BOX_NX / 2 + .5): FILL_ADJ.BOX_J = INT(v / VPT_H - FILL_ADJ.BOX_NY / 2 + .5)
+    END IF
+    FILL_ADJ_box_out 0
+END SUB
+
+''
+' What a press at the pointer (screen px) drags: FILL_ADJ_DRAG_*, PAN off the handles.
+FUNCTION FILL_ADJ_hit_test% (rawX AS INTEGER, rawY AS INTEGER)
+    DIM h AS INTEGER
+    FILL_ADJ_box_in: h = VFL_box_hit%(rawX, rawY): FILL_ADJ_box_out 0
+    SELECT CASE h
+        CASE VFL_H_W: FILL_ADJ_hit_test% = FILL_ADJ_DRAG_SCALE_X
+        CASE VFL_H_H: FILL_ADJ_hit_test% = FILL_ADJ_DRAG_SCALE_Y
+        CASE VFL_H_SIZE: FILL_ADJ_hit_test% = FILL_ADJ_DRAG_UNIFORM
+        CASE VFL_H_TURN: FILL_ADJ_hit_test% = FILL_ADJ_DRAG_ROTATE
+        CASE ELSE: FILL_ADJ_hit_test% = FILL_ADJ_DRAG_PAN
+    END SELECT
+END FUNCTION
+
+''
+' Handle mouse press: what is under the pointer is dragged
 ' @param cx INTEGER Canvas X coordinate of the mouse
 ' @param cy INTEGER Canvas Y coordinate of the mouse
 ' @param rawX INTEGER Raw screen X coordinate
@@ -543,6 +526,7 @@ SUB FILL_ADJ_handle_mouse_press (cx AS INTEGER, cy AS INTEGER, rawX AS INTEGER, 
 
     FILL_ADJ.DRAG_MODE%      = FILL_ADJ_hit_test%(rawX%, rawY%)
     FILL_ADJ.DRAGGING%       = TRUE
+    FILL_ADJ.MOVED           = 0
     FILL_ADJ.DRAG_START_MX%  = rawX%
     FILL_ADJ.DRAG_START_MY%  = rawY%
     FILL_ADJ.DRAG_START_CX%  = cx%
@@ -558,43 +542,6 @@ SUB FILL_ADJ_handle_mouse_press (cx AS INTEGER, cy AS INTEGER, rawX AS INTEGER, 
         FILL_DITHER.dUsed = TRUE
         IF FILL_DITHER.mode = DITHER_NONE THEN FILL_DITHER.mode = DITHER_PERPIXEL_MAP(0)
     END IF
-
-    ' For rotation drag, compute the starting mouse angle relative to the L-handle origin
-    IF FILL_ADJ.DRAG_MODE% = FILL_ADJ_DRAG_ROTATE THEN
-        DIM shMinX AS INTEGER, shMinY AS INTEGER
-        SELECT CASE FILL_ADJ.SHAPE_TYPE%
-            CASE FILL_ADJ_SHAPE_RECT
-                shMinX% = FILL_ADJ.RECT_X1%: shMinY% = FILL_ADJ.RECT_Y1%
-                IF FILL_ADJ.RECT_X2% < shMinX% THEN shMinX% = FILL_ADJ.RECT_X2%
-                IF FILL_ADJ.RECT_Y2% < shMinY% THEN shMinY% = FILL_ADJ.RECT_Y2%
-            CASE FILL_ADJ_SHAPE_ELLIPSE
-                shMinX% = FILL_ADJ.ELL_CX% - INT(FILL_ADJ.ELL_RX! + 0.5)
-                shMinY% = FILL_ADJ.ELL_CY% - INT(FILL_ADJ.ELL_RY! + 0.5)
-            CASE FILL_ADJ_SHAPE_POLYGON
-                DIM mpi AS INTEGER
-                shMinX% = FILL_ADJ_POLY_X%(0): shMinY% = FILL_ADJ_POLY_Y%(0)
-                FOR mpi% = 1 TO FILL_ADJ.POLY_COUNT% - 1
-                    IF FILL_ADJ_POLY_X%(mpi%) < shMinX% THEN shMinX% = FILL_ADJ_POLY_X%(mpi%)
-                    IF FILL_ADJ_POLY_Y%(mpi%) < shMinY% THEN shMinY% = FILL_ADJ_POLY_Y%(mpi%)
-                NEXT mpi%
-            CASE FILL_ADJ_SHAPE_FLOOD
-                shMinX% = FILL_ADJ.FLOOD_X1%: shMinY% = FILL_ADJ.FLOOD_Y1%
-        END SELECT
-
-        DIM prZw AS LONG, prZh AS LONG, prScrDX AS INTEGER, prScrDY AS INTEGER
-        DIM prOx AS INTEGER, prOy AS INTEGER
-        prZw&    = INT(SCRN.canvasW& * SCRN.zoom!)
-        prZh&    = INT(SCRN.canvasH& * SCRN.zoom!)
-        prScrDX% = (SCRN.w& - prZw&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
-        prScrDY% = (SCRN.h& - prZh&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
-        prOx%    = INT((shMinX% + FILL_ADJ.ORIGIN_X!) * SCRN.zoom!) + prScrDX%
-        prOy%    = INT((shMinY% + FILL_ADJ.ORIGIN_Y!) * SCRN.zoom!) + prScrDY%
-
-        DIM mdx AS SINGLE, mdy AS SINGLE
-        mdx!                  = rawX% - prOx%
-        mdy!                  = rawY% - prOy%
-        FILL_ADJ.START_ANGLE! = _ATAN2(mdy!, mdx!)
-    END IF
 END SUB
 
 
@@ -609,9 +556,9 @@ SUB FILL_ADJ_handle_mouse_drag (cx AS INTEGER, cy AS INTEGER, rawX AS INTEGER, r
     IF NOT FILL_ADJ.ACTIVE% THEN EXIT SUB
     IF NOT FILL_ADJ.DRAGGING% THEN EXIT SUB
 
-    DIM dx    AS INTEGER, dy AS INTEGER
-    DIM sdx   AS INTEGER, sdy AS INTEGER
-    DIM scale AS SINGLE
+    DIM dx AS INTEGER, dy AS INTEGER
+    IF ABS(rawX - FILL_ADJ.DRAG_START_MX%) < 2 _ANDALSO ABS(rawY - FILL_ADJ.DRAG_START_MY%) < 2 _ANDALSO FILL_ADJ.MOVED = 0 THEN EXIT SUB ' (only pressed)
+    FILL_ADJ.MOVED = -1
 
     SELECT CASE FILL_ADJ.DRAG_MODE%
         CASE FILL_ADJ_DRAG_DITHER
@@ -627,87 +574,31 @@ SUB FILL_ADJ_handle_mouse_drag (cx AS INTEGER, cy AS INTEGER, rawX AS INTEGER, r
             FILL_ADJ.ORIGIN_X! = FILL_ADJ.START_ORIGIN_X! + dx%
             FILL_ADJ.ORIGIN_Y! = FILL_ADJ.START_ORIGIN_Y! + dy%
 
-        CASE FILL_ADJ_DRAG_UNIFORM
-            ' Uniform scale: use screen-space horizontal distance
-            sdx%   = rawX% - FILL_ADJ.DRAG_START_MX%
-            scale! = 1.0 + sdx% / 100.0
-            IF scale! < 0.1 THEN scale! = 0.1
-            IF scale! > 50.0 THEN scale! = 50.0
-            FILL_ADJ.TILE_W! = FILL_ADJ.START_TILE_W! * scale!
-            FILL_ADJ.TILE_H! = FILL_ADJ.START_TILE_H! * scale!
-            IF FILL_ADJ.TILE_W! < 1.0 THEN FILL_ADJ.TILE_W! = 1.0
-            IF FILL_ADJ.TILE_H! < 1.0 THEN FILL_ADJ.TILE_H! = 1.0
-            IF FILL_ADJ.TILE_W! > 9999 THEN FILL_ADJ.TILE_W! = 9999
-            IF FILL_ADJ.TILE_H! > 9999 THEN FILL_ADJ.TILE_H! = 9999
-
-        CASE FILL_ADJ_DRAG_SCALE_X
-            ' Scale X only: horizontal screen movement
-            sdx%   = rawX% - FILL_ADJ.DRAG_START_MX%
-            scale! = 1.0 + sdx% / 100.0
-            IF scale! < 0.1 THEN scale! = 0.1
-            IF scale! > 50.0 THEN scale! = 50.0
-            FILL_ADJ.TILE_W! = FILL_ADJ.START_TILE_W! * scale!
-            IF FILL_ADJ.TILE_W! < 1.0 THEN FILL_ADJ.TILE_W! = 1.0
-            IF FILL_ADJ.TILE_W! > 9999 THEN FILL_ADJ.TILE_W! = 9999
-
-        CASE FILL_ADJ_DRAG_SCALE_Y
-            ' Scale Y only: vertical screen movement
-            sdy%   = rawY% - FILL_ADJ.DRAG_START_MY%
-            scale! = 1.0 + sdy% / 100.0
-            IF scale! < 0.1 THEN scale! = 0.1
-            IF scale! > 50.0 THEN scale! = 50.0
-            FILL_ADJ.TILE_H! = FILL_ADJ.START_TILE_H! * scale!
-            IF FILL_ADJ.TILE_H! < 1.0 THEN FILL_ADJ.TILE_H! = 1.0
-            IF FILL_ADJ.TILE_H! > 9999 THEN FILL_ADJ.TILE_H! = 9999
-
-        CASE FILL_ADJ_DRAG_ROTATE
-            ' Rotation: compute angle from L-handle origin to current mouse position
-            DIM drShMinX AS INTEGER, drShMinY AS INTEGER
-            SELECT CASE FILL_ADJ.SHAPE_TYPE%
-                CASE FILL_ADJ_SHAPE_RECT
-                    drShMinX% = FILL_ADJ.RECT_X1%: drShMinY% = FILL_ADJ.RECT_Y1%
-                    IF FILL_ADJ.RECT_X2% < drShMinX% THEN drShMinX% = FILL_ADJ.RECT_X2%
-                    IF FILL_ADJ.RECT_Y2% < drShMinY% THEN drShMinY% = FILL_ADJ.RECT_Y2%
-                CASE FILL_ADJ_SHAPE_ELLIPSE
-                    drShMinX% = FILL_ADJ.ELL_CX% - INT(FILL_ADJ.ELL_RX! + 0.5)
-                    drShMinY% = FILL_ADJ.ELL_CY% - INT(FILL_ADJ.ELL_RY! + 0.5)
-                CASE FILL_ADJ_SHAPE_POLYGON
-                    DIM drpi AS INTEGER
-                    drShMinX% = FILL_ADJ_POLY_X%(0): drShMinY% = FILL_ADJ_POLY_Y%(0)
-                    FOR drpi% = 1 TO FILL_ADJ.POLY_COUNT% - 1
-                        IF FILL_ADJ_POLY_X%(drpi%) < drShMinX% THEN drShMinX% = FILL_ADJ_POLY_X%(drpi%)
-                        IF FILL_ADJ_POLY_Y%(drpi%) < drShMinY% THEN drShMinY% = FILL_ADJ_POLY_Y%(drpi%)
-                    NEXT drpi%
-                CASE FILL_ADJ_SHAPE_FLOOD
-                    drShMinX% = FILL_ADJ.FLOOD_X1%: drShMinY% = FILL_ADJ.FLOOD_Y1%
-            END SELECT
-
-            DIM drZw AS LONG, drZh AS LONG, drScrDX AS INTEGER, drScrDY AS INTEGER
-            DIM drOx AS INTEGER, drOy AS INTEGER
-            drZw&    = INT(SCRN.canvasW& * SCRN.zoom!)
-            drZh&    = INT(SCRN.canvasH& * SCRN.zoom!)
-            drScrDX% = (SCRN.w& - drZw&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
-            drScrDY% = (SCRN.h& - drZh&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
-            drOx%    = INT((drShMinX% + FILL_ADJ.ORIGIN_X!) * SCRN.zoom!) + drScrDX%
-            drOy%    = INT((drShMinY% + FILL_ADJ.ORIGIN_Y!) * SCRN.zoom!) + drScrDY%
-
-            DIM curAngle AS SINGLE, angleDiff AS SINGLE
-            DIM drdx     AS SINGLE, drdy AS SINGLE
-            drdx!              = rawX% - drOx%
-            drdy!              = rawY% - drOy%
-            curAngle!          = _ATAN2(drdy!, drdx!)
-            angleDiff!         = (curAngle! - FILL_ADJ.START_ANGLE!) * 180.0 / 3.14159265!
-            FILL_ADJ.ROTATION! = FILL_ADJ.START_ROTATION! + angleDiff!
-            ' Ctrl held: snapped angles, FILL_ADJ_ROT_SNAP degrees a step (BUGS.md 2026-11-15)
-            IF MODIFIERS.ctrl% THEN FILL_ADJ.ROTATION! = FIX(FILL_ADJ.ROTATION! / FILL_ADJ_ROT_SNAP + 0.5 * SGN(FILL_ADJ.ROTATION!)) * FILL_ADJ_ROT_SNAP
-            ' Normalize to -180..180
-            DO WHILE FILL_ADJ.ROTATION! > 180  : FILL_ADJ.ROTATION! = FILL_ADJ.ROTATION! - 360 : LOOP
-            DO WHILE FILL_ADJ.ROTATION! < -180 : FILL_ADJ.ROTATION! = FILL_ADJ.ROTATION! + 360 : LOOP
+        CASE FILL_ADJ_DRAG_UNIFORM, FILL_ADJ_DRAG_SCALE_X, FILL_ADJ_DRAG_SCALE_Y, FILL_ADJ_DRAG_ROTATE
+            ' a handle of the box: from how it was at the press
+            FILL_ADJ.TILE_W! = FILL_ADJ.START_TILE_W!: FILL_ADJ.TILE_H! = FILL_ADJ.START_TILE_H!: FILL_ADJ.ROTATION! = FILL_ADJ.START_ROTATION!
+            FILL_ADJ.ORIGIN_X! = FILL_ADJ.START_ORIGIN_X!: FILL_ADJ.ORIGIN_Y! = FILL_ADJ.START_ORIGIN_Y!
+            FILL_ADJ_box_in
+            VFL.k = FILL_ADJ_handle%
+            VFL_pull MOUSE.FX, MOUSE.FY
+            FILL_ADJ_box_out -1
     END SELECT
 
     FILL_ADJ_update
 END SUB
 
+
+''
+' The box's handle being dragged (VFL_H_*, 0 = none).
+FUNCTION FILL_ADJ_handle%
+    SELECT CASE FILL_ADJ.DRAG_MODE%
+        CASE FILL_ADJ_DRAG_UNIFORM: FILL_ADJ_handle% = VFL_H_SIZE
+        CASE FILL_ADJ_DRAG_SCALE_X: FILL_ADJ_handle% = VFL_H_W
+        CASE FILL_ADJ_DRAG_SCALE_Y: FILL_ADJ_handle% = VFL_H_H
+        CASE FILL_ADJ_DRAG_ROTATE: FILL_ADJ_handle% = VFL_H_TURN
+        CASE FILL_ADJ_DRAG_PAN: FILL_ADJ_handle% = VFL_H_MOVE
+    END SELECT
+END FUNCTION
 
 ''
 ' Handle mouse release to stop dragging
@@ -1139,121 +1030,6 @@ SUB FILL_ADJ_render_overlay ()
     scrDX% = (SCRN.w& - zw&) \ 2 + SCRN.offsetX% + SCRN.panelShiftX%
     scrDY% = (SCRN.h& - zh&) \ 2 + SCRN.offsetY% + SCRN.panelShiftY%
 
-    ' Origin (L-handle corner) position in screen space
-    DIM ox AS INTEGER, oy AS INTEGER
-    ox% = INT((shapeMinX% + FILL_ADJ.ORIGIN_X!) * SCRN.zoom!) + scrDX%
-    oy% = INT((shapeMinY% + FILL_ADJ.ORIGIN_Y!) * SCRN.zoom!) + scrDY%
-
-    ' ---- L-shaped handle ----
-    ' Lazy-load PNG icon if configured
-    IF FILL_ADJ_ICON_HANDLE& = 0 AND LEN(_TRIM$(THEME.FILL_ADJ_ICON_FILE$)) > 0 THEN
-        DIM iconPath AS STRING
-        iconPath$             = "ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/IMAGES/" + _TRIM$(THEME.FILL_ADJ_ICON_FILE$)
-        FILL_ADJ_ICON_HANDLE& = _LOADIMAGE(iconPath$, 32)
-        IF FILL_ADJ_ICON_HANDLE& >= -1 THEN
-            _LOGWARN "FILL_ADJ: icon not found: " + iconPath$
-            FILL_ADJ_ICON_HANDLE& = -1 ' Mark AS failed so we don't retry
-        END IF
-    END IF
-
-    ' Draw L-handle: PNG icon if available, else procedural
-    IF FILL_ADJ_ICON_HANDLE& < -1 THEN
-        ' PNG icon mode — center on origin point
-        DIM iconW      AS INTEGER, iconH AS INTEGER
-        iconW% = _WIDTH(FILL_ADJ_ICON_HANDLE&)
-        iconH% = _HEIGHT(FILL_ADJ_ICON_HANDLE&)
-        _PUTIMAGE (ox% - iconW% \ 4, oy% - iconH% \ 4), FILL_ADJ_ICON_HANDLE&
-    ELSE
-        ' Procedural L-handle
-        DIM handleSize AS INTEGER, armLen AS INTEGER, armThick AS INTEGER
-    DIM cornerColor AS _UNSIGNED LONG
-    DIM armXColor   AS _UNSIGNED LONG
-    DIM armYColor   AS _UNSIGNED LONG
-    handleSize% = THEME.FILL_ADJ_HANDLE_SIZE%
-    armLen%     = THEME.FILL_ADJ_ARM_LENGTH%
-    armThick%   = THEME.FILL_ADJ_ARM_THICKNESS%
-
-    ' Highlight active drag zone
-    IF FILL_ADJ.DRAG_MODE% = FILL_ADJ_DRAG_UNIFORM THEN
-        cornerColor~& = THEME.FILL_ADJ_CORNER_ACTIVE_COLOR~&
-    ELSE
-        cornerColor~& = THEME.FILL_ADJ_CORNER_COLOR~&
-    END IF
-    IF FILL_ADJ.DRAG_MODE% = FILL_ADJ_DRAG_SCALE_X THEN
-        armXColor~& = THEME.FILL_ADJ_ARM_X_ACTIVE_COLOR~&
-    ELSE
-        armXColor~& = THEME.FILL_ADJ_ARM_X_COLOR~&
-    END IF
-    IF FILL_ADJ.DRAG_MODE% = FILL_ADJ_DRAG_SCALE_Y THEN
-        armYColor~& = THEME.FILL_ADJ_ARM_Y_ACTIVE_COLOR~&
-    ELSE
-        armYColor~& = THEME.FILL_ADJ_ARM_Y_COLOR~&
-    END IF
-
-    ' Horizontal arm (extends right from corner) — X scale
-    LINE (ox% + handleSize%, oy% - armThick%)-(ox% + handleSize% + armLen%, oy% + armThick%), THEME.FILL_ADJ_SHADOW_COLOR~&, BF
-    LINE (ox% + handleSize% + 1, oy% - armThick% + 1)-(ox% + handleSize% + armLen% - 1, oy% + armThick% - 1), armXColor~&, BF
-    ' Arrow tip on horizontal arm
-    DIM arrowX AS INTEGER
-    arrowX% = ox% + handleSize% + armLen%
-    LINE (arrowX%, oy% - armThick% - 3)-(arrowX% + 5, oy%), armXColor~&
-    LINE (arrowX% + 5, oy%)-(arrowX%, oy% + armThick% + 3), armXColor~&
-
-    ' Vertical arm (extends down from corner) — Y scale
-    LINE (ox% - armThick%, oy% + handleSize%)-(ox% + armThick%, oy% + handleSize% + armLen%), THEME.FILL_ADJ_SHADOW_COLOR~&, BF
-    LINE (ox% - armThick% + 1, oy% + handleSize% + 1)-(ox% + armThick% - 1, oy% + handleSize% + armLen% - 1), armYColor~&, BF
-    ' Arrow tip on vertical arm
-    DIM arrowY AS INTEGER
-    arrowY% = oy% + handleSize% + armLen%
-    LINE (ox% - armThick% - 3, arrowY%)-(ox%, arrowY% + 5), armYColor~&
-    LINE (ox%, arrowY% + 5)-(ox% + armThick% + 3, arrowY%), armYColor~&
-
-    ' Corner box (uniform scale) — drawn last so it's on top
-    LINE (ox% - handleSize% - 1, oy% - handleSize% - 1)-(ox% + handleSize% + 1, oy% + handleSize% + 1), THEME.FILL_ADJ_SHADOW_COLOR~&, BF
-    LINE (ox% - handleSize%, oy% - handleSize%)-(ox% + handleSize%, oy% + handleSize%), cornerColor~&, BF
-    ' Diagonal arrows icon inside corner box
-    LINE (ox% - 3, oy% - 3)-(ox% + 3, oy% + 3), THEME.FILL_ADJ_DASH_COLOR2~&
-    LINE (ox% + 3, oy% - 3)-(ox% - 3, oy% + 3), THEME.FILL_ADJ_DASH_COLOR2~&
-
-    ' Rotation arc handle (upper-right quadrant arc from corner)
-    DIM rotColor  AS _UNSIGNED LONG
-    DIM rotRadius AS INTEGER
-    IF FILL_ADJ.DRAG_MODE% = FILL_ADJ_DRAG_ROTATE THEN
-        rotColor~& = THEME.FILL_ADJ_ROTATE_ACTIVE_COLOR~&
-    ELSE
-        rotColor~& = THEME.FILL_ADJ_ROTATE_COLOR~&
-    END IF
-    rotRadius% = THEME.FILL_ADJ_ROTATE_RADIUS%
-    ' Draw arc as series of short line segments in upper-right quadrant
-    DIM arcA      AS SINGLE, arcPrevAX AS INTEGER, arcPrevAY AS INTEGER
-    DIM arcSteps  AS INTEGER, arcStep AS INTEGER
-    arcSteps% = 16
-    FOR arcStep% = 0 TO arcSteps%
-        arcA! = -1.5707963! + arcStep% * 1.5707963! / arcSteps% ' -PI/2 to 0
-        DIM arcAX AS INTEGER, arcAY AS INTEGER
-        arcAX% = ox% + INT(COS(arcA!) * rotRadius%)
-        arcAY% = oy% + INT(SIN(arcA!) * rotRadius%)
-        IF arcStep% > 0 THEN
-            LINE (arcPrevAX%, arcPrevAY%)-(arcAX%, arcAY%), rotColor~&
-            ' Draw thick by offsetting
-            LINE (arcPrevAX% + 1, arcPrevAY%)-(arcAX% + 1, arcAY%), rotColor~&
-            LINE (arcPrevAX%, arcPrevAY% + 1)-(arcAX%, arcAY% + 1), rotColor~&
-        END IF
-        arcPrevAX% = arcAX%
-        arcPrevAY% = arcAY%
-    NEXT arcStep%
-    ' Small circle at the end of the arc (rotation grab handle)
-    DIM arcEndX AS INTEGER, arcEndY AS INTEGER
-    arcEndX% = ox% + rotRadius%
-    arcEndY% = oy%
-    CIRCLE (arcEndX%, arcEndY%), 4, rotColor~&
-    CIRCLE (arcEndX%, arcEndY%), 3, rotColor~&
-    ' Arrow tip at arc end pointing clockwise
-    LINE (arcEndX% + 2, arcEndY% - 5)-(arcEndX%, arcEndY%), rotColor~&
-    LINE (arcEndX% + 6, arcEndY% + 1)-(arcEndX%, arcEndY%), rotColor~&
-
-    END IF ' END procedural vs PNG icon
-
     ' ---- Dashed bounding box ----
     DIM sx1 AS INTEGER, sy1 AS INTEGER, sx2 AS INTEGER, sy2 AS INTEGER
     sx1% = INT(shapeMinX% * SCRN.zoom!) + scrDX%
@@ -1283,6 +1059,12 @@ SUB FILL_ADJ_render_overlay ()
         IF (di% \ 4) MOD 2 = 0 THEN dashColor~& = THEME.FILL_ADJ_DASH_COLOR1~& ELSE dashColor~& = THEME.FILL_ADJ_DASH_COLOR2~&
         LINE (sx2%, di%)-(sx2%, (di% + 3)), dashColor~&
     NEXT di%
+
+    ' ---- The box ----
+    FILL_ADJ_box_in
+    VFL.hov = FILL_ADJ_handle%
+    VFL_box scrDX%, scrDY%
+    FILL_ADJ_box_out 0
 
     ' ---- Info text ----
     DIM modeStr AS STRING
@@ -1315,7 +1097,7 @@ SUB FILL_ADJ_render_overlay ()
     ELSE
         hTop$ = "Tile: " + LTRIM$(STR$(INT(FILL_ADJ.TILE_W! + 0.5))) + "x" + LTRIM$(STR$(INT(FILL_ADJ.TILE_H! + 0.5))) + rotStr$ + ditStr$ + modeStr$
         hL$ = "Wheel=Scale|Drag=Pan"
-        hR$ = "Arc=Rotate|+Ctrl=Snap|D=Dither"
+        hR$ = "Box=Size+Turn|+Ctrl=Snap|D=Dither"
     END IF
     hBot$ = "Enter=Keep  Esc=Cancel"
     ' UI text: always caps (before the widths below are measured)
@@ -1762,3 +1544,14 @@ SUB FILL_ADJ_shape_bounds (minX AS INTEGER, minY AS INTEGER, maxX AS INTEGER, ma
             minX = 0: minY = 0: maxX = SCRN.canvasW& - 1: maxY = SCRN.canvasH& - 1
     END SELECT
 END SUB
+
+''
+' QA: FILLADJH k x y, the box's handles on the screen (VFL_H_*).
+FUNCTION FILL_ADJ_dump$
+    DIM k AS INTEGER, x AS DOUBLE, y AS DOUBLE, sx AS INTEGER, sy AS INTEGER, s AS STRING
+    IF FILL_ADJ.ACTIVE% = 0 THEN EXIT FUNCTION
+    FILL_ADJ_box_in
+    FOR k = VFL_H_MOVE TO VFL_H_TURN: VFL_handle k, x, y: TRANSFORM_layer_to_screen x, y, sx, sy: s = s + "FILLADJH" + STR$(k) + STR$(sx) + STR$(sy) + CHR$(10): NEXT k
+    FILL_ADJ_box_out 0
+    FILL_ADJ_dump$ = s
+END FUNCTION

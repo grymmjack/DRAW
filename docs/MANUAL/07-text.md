@@ -188,6 +188,26 @@ On a PETSCII layer the **Character Map** looks like Petmate's: the layer's colou
 
 **Painting with a character.** Pick a character in the Character Map and the drawing tools paint it: drag the brush over the layer and every cell you cross gets that character in the colour you paint with (the eraser empties cells). Lines, rectangles, ellipses and fills do the same. Clicking a character while typing also types it; right-click picks it without typing. Click **BRUSH** in the footer (or run *TEXTMODE: Character brush on / off* from the command palette) to go back to half blocks.
 
+### UNICODE layers: art for terminals of today
+
+The fourth **KIND**, UNICODE, has two things the others lack: any color (each layer up to 256 of them, each any RGB), and thousands of characters more. Old systems cannot show it; a terminal of today can.
+
+**DRAW** in the TEXTMODE panel says which parts of a cell the drawing tools paint:
+
+| DRAW | Parts of a cell | Who can show it |
+| --- | --- | --- |
+| **HALF** | 1 × 2 | every terminal |
+| **QUAD** | 2 × 2 | every terminal |
+| **SEXTANT** | 2 × 3 | Unicode 13 (2020): many |
+| **OCTANT** | 2 × 4 | Unicode 16 (2024): few yet |
+| **BRAILLE** | 2 × 4 dots, one color a cell | every terminal |
+
+A cell still has only two colors. Where a third comes in, the nearest of the two gives way.
+
+**KEYS** has the characters, in 32 pages of 256: `<` and `>` turn them, `U+...` finds one by its number or pasted. A click types it at the cursor and makes it the brush; a right-click only makes it the brush. A small dot is a character the page lacks. The glyphs come from GNU Unifont, drawn at the layer's cell size, wherever the layer's own font has none.
+
+Save it with **Export As** as `.utf8ans` (24-bit colors) or `.txt`, or as a picture. Every other text format gets the nearest ANSI cells, and the status bar says how many characters became `?`. Changing KIND back to ANSI does the same to the layer; `Ctrl+Z` brings it back. UTF-8 art with characters DOS never had opens as a UNICODE layer by itself.
+
 ### Fill on a TEXTMODE layer
 
 On a TEXTMODE layer the **Fill** tool (F) fills cells, not pixels. Its Tool Options bar gets two more rows:
@@ -270,7 +290,7 @@ The **Magic Wand** gets **SELECT BY** on a TEXTMODE layer: it selects whole cell
 - **File → Open** opens `.ans .xb .xbin .bin .tnd .asc .nfo .diz .txt` (and C=64 `.seq` / `.petmate`) as a new document with one TEXTMODE layer (see *Opening text art* in File I/O).
 - **File → Save** (Ctrl+S, also while typing) writes it back as text art in the file's own format (`.ans .asc .bin .xb .txt .nfo .diz`), and **Save As** lists a TEXTMODE file type (see *Saving text art* in File I/O).
 - **File → Import Image** on a TEXTMODE layer brings the file in as a **stamp** on it, the same as **PASTE AS STAMP** (click / drag / Space stamps, Enter done, Esc cancels): a text-art file (`.ans .xb .bin .asc .seq .txt ...`) brings its cells, in the layer's font and nearest colours; a picture opens the **CONVERT** dialog set to the layer — its kind, font and colours fixed, FIT = the picture at the font's size (smaller when it is bigger than the layer) — and **STAMP** puts the cells up.
-- **File → Export Selection** (Ctrl+Alt+S, also while typing) writes just the selected cells — the TEXTMODE block, or the cells under a marquee — as text art (`.ans .asc .bin .xb .txt ...`, the SAUCE sized to the selection), or as a picture of them if you give an image name.
+- **File → EXPORT PART → Export Selection** (Ctrl+Alt+S, also while typing) writes just the selected cells — the TEXTMODE block, or the cells under a marquee — as text art (`.ans .asc .bin .xb .txt ...`, the SAUCE sized to the selection), or as a picture of them if you give an image name.
 - **`[IMPORT]`** opens text art as a new editable TEXTMODE layer:
   - ANSI `.ans`, ASCII `.asc .nfo .diz`, Binary Text `.bin`;
   - XBIN `.xb .xbin`, TundraDraw `.tnd`, ArtWorx `.adf`, iCEDraw `.idf`, PCBoard `.pcb` (its `@X` colour codes), and `.ice .cia .lit` (ANSI by another name);

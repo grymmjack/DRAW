@@ -21,7 +21,8 @@ CONST TM_POOL = TEXT_LAYER_POOL_SIZE ' one per text layer slot
 CONST TM_MAX_COLS = 400              ' (a 160-column BIN fits; PabloDraw allows 2000 rows)
 CONST TM_MAX_ROWS = 2000
 CONST TM_CELL_BYTES = 4
-CONST TM_PAL_N = 16
+CONST TM_PAL_N = 16    ' (a UNICODE layer: up to TM_PAL_MAX, new ones as they are used - TM_nearest%)
+CONST TM_PAL_MAX = 256
 
 ' cell flags
 CONST TM_F_CLEARBG = 1 ' the BG shows through (no BG fill)
@@ -31,12 +32,14 @@ CONST TM_F_EMPTY = 2   ' nothing drawn: neither glyph nor BG (a cell never writt
 ' as rewriting the attribute byte alone did. Its own character is a space, so what
 ' does not know the flag sees a blank in the shadow's BG.
 CONST TM_F_SHADE = 4
+' bits 3 - 7: the page of the character (0: CP437 / the font's 256): TM_code%, TM_make_cell$
 CONST TM_FRAMES = 6 ' frame styles of ASCII / ANSI (TM_frame_glyphs$; PETSCII has 3)
 
 ' kinds
 CONST TM_KIND_ASCII = 0
 CONST TM_KIND_ANSI = 1
 CONST TM_KIND_PETSCII = 2
+CONST TM_KIND_UNICODE = 3 ' (TOOLS/TEXTMODE-UNI)
 ' PETSCII background modes (TM_OBJ.bgMode; Rick 2026-12-07) - how a cell's BG shows:
 CONST TM_BG_FREE = 0 ' any BG per cell ("illegal" on a real C=64: the stored BG)
 CONST TM_BG_ONE = 1  ' one screen colour behind everything ($D021 = scrBg 0)
@@ -49,6 +52,23 @@ CONST TM_HEX_C64 = "000000 FFFFFF 813338 75CEC8 8E3C97 56AC4D 2E2C9B EDF171 8E50
 CONST TM_BLEND_OVER = 0        ' every block cell replaces the one under it
 CONST TM_BLEND_TRANSPARENT = 1 ' blank block cells (empty, or a space on a clear / black BG) are skipped
 CONST TM_BLEND_UNDER = 2       ' block cells land only where the grid is blank
+
+DECLARE LIBRARY "../native/uni_cell"
+    FUNCTION uc_load& (f AS STRING)
+    FUNCTION uc_code& (BYVAL cp AS LONG)
+    FUNCTION uc_cp& (BYVAL code AS LONG)
+    FUNCTION uc_has& (BYVAL code AS LONG)
+    FUNCTION uc_joins& (BYVAL code AS LONG)
+    SUB uc_bits (BYVAL pg AS LONG, BYVAL w AS LONG, BYVAL h AS LONG, o AS STRING)
+    FUNCTION uc_flip& (BYVAL code AS LONG, BYVAL op AS LONG)
+    FUNCTION uc_classic& (BYVAL code AS LONG)
+    FUNCTION uc_reduce& (BYVAL px AS _OFFSET, BYVAL n AS LONG, BYVAL want AS LONG)
+    FUNCTION uc_hits& (BYVAL was AS _OFFSET, BYVAL nowImg AS _OFFSET, BYVAL iw AS LONG, BYVAL ih AS LONG, BYVAL ox AS LONG, BYVAL oy AS LONG, BYVAL cw AS LONG, BYVAL ch AS LONG, BYVAL nc AS LONG, BYVAL nr AS LONG, BYVAL res AS LONG)
+    FUNCTION uc_hit& (BYVAL i AS LONG, BYVAL what AS LONG)
+    FUNCTION uc_hit_rgb~& (BYVAL i AS LONG, BYVAL k AS LONG)
+    FUNCTION uc_sub& (cell AS STRING, BYVAL res AS LONG, BYVAL k AS LONG)
+    FUNCTION uc_paint& (cell AS STRING, BYVAL res AS LONG, BYVAL mask AS LONG, idx AS STRING)
+END DECLARE
 
 TYPE TM_OBJ
     active   AS INTEGER ' TRUE: this text slot is a TEXTMODE layer
@@ -72,7 +92,7 @@ DIM SHARED TM_CELLS(1 TO TM_POOL) AS STRING  ' cols * rows * TM_CELL_BYTES
 DIM SHARED TM_FONT(1 TO TM_POOL) AS STRING   ' FONT_LIST display name ("QB64 8x16", "PETSCII unshifted 8x8")
 DIM SHARED TM_SAUCE(1 TO TM_POOL) AS STRING  ' the SAUCE record as fields (TM_sauce_get$ / _set)
 DIM SHARED TM_LAST_EXPORT(1 TO TM_POOL) AS STRING ' where [EXPORT] last wrote it: [EDITOR...] opens that file (TOOLS/TEXTMODE-IO)
-DIM SHARED TM_PAL(1 TO TM_POOL, 0 TO TM_PAL_N - 1) AS _UNSIGNED LONG
+DIM SHARED TM_PAL(1 TO TM_POOL, 0 TO TM_PAL_MAX - 1) AS _UNSIGNED LONG
 ' RECORD TAKE (TOOLS/TAKE, PLANS/ANSIMATION.md part 3): the layer's edits logged
 ' with their times. Kept with the grid (TM_on / TM_off clear it). An event in
 ' TAKE_EV: MKL$ ms, MKI$ cursor col, MKI$ row, MKL$ cells changed, then each

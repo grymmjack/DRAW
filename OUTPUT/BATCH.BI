@@ -68,3 +68,4 @@ DIM SHARED BATCH_SLICES_DEST       AS STRING  ' --export-slices DIR: every slice
 DIM SHARED BATCH_EXPL_PRESET       AS STRING  ' --export-layers-preset NAME|FILE.elp: its settings (else the factory ones)
 DIM SHARED BATCH_EXPL_SETS         AS STRING  ' --export-layers-set KEY=VALUE (repeatable, after the preset), CHR$(0)-separated
 DIM SHARED BATCH_FAILED           AS INTEGER
+DIM SHARED BATCH_EXPORT_PRESET AS STRING ' --export-preset NAME (or a .xep): what --export writes, and how (GUI/EXPORT-DIALOG)

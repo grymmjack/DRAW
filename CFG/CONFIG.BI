@@ -416,6 +416,7 @@ TYPE DRAW_CONFIG
     ' Transparency checkerboard settings
     TRANSPARENCY_CHECK_COLOR1       AS _UNSIGNED LONG ' Light checkerboard color
     TRANSPARENCY_CHECK_COLOR2       AS _UNSIGNED LONG ' Dark checkerboard color
+    TRANSPARENCY_FLAT_COLOR         AS _UNSIGNED LONG ' Checks off: what see-through looks like (0 = the two check colors' average)
     TRANSPARENCY_CHECK_SIZE_X       AS INTEGER        ' Checkerboard square width (0 = use theme)
     TRANSPARENCY_CHECK_SIZE_Y       AS INTEGER        ' Checkerboard square height (0 = use theme)
     SYSTEM_SHOW_CLASHES             AS INTEGER        ' a document whose system has rules: outline the cells that break them (View > SYSTEM CLASHES)
@@ -432,6 +433,7 @@ TYPE DRAW_CONFIG
     MUSIC_ENABLED                   AS INTEGER        ' TRUE = -1 / FALSE = 0 (default 0 = off)
     MUSIC_VOLUME                    AS INTEGER        ' Volume percent 0-100 for music (default 35)
     MUSIC_MUTED                     AS INTEGER        ' TRUE = -1 / FALSE = 0 (mute music without stopping)
+    MUSIC_LOOP                      AS INTEGER        ' TRUE = the playing track starts again at its end (no next one)
     MIDI_SF2_FILE                   AS STRING * 256   ' Optional SoundFont2 path for MIDI playback; empty = built-in OPL3
     SEASONAL_MUSIC                  AS INTEGER        ' TRUE = the seasonal playlist plays in place of the theme's music (CORE/SEASONS-MUSIC)
     SEASONAL_MUSIC_PLAYLIST         AS STRING         ' its ticked holiday years, "CHRISTMAS/2026,HALLOWEEN/2026" (none = the holiday in season)
@@ -726,6 +728,13 @@ TYPE DRAW_CONFIG
     WARP_STRENGTH                   AS INTEGER        ' ... 1-100
     WARP_HARD                       AS INTEGER        ' ... TRUE = nearest pixel, no new colours
     WARP_MESH                       AS INTEGER        ' ... the mesh's cells a side (1-8)
+    RIP_FILL                        AS INTEGER        ' RIP layers: the fill pattern, 0 - 11 (1 = solid)
+    RIP_LINE                        AS INTEGER        ' ... the line style, 0 - 3 (0 = solid)
+    RIP_XOR                         AS INTEGER        ' ... TRUE = lines turn what is under them
+    RIP_ONE_UNDO                    AS INTEGER        ' ... TRUE = one step back only
+    RIP_FONT                        AS INTEGER        ' ... the Text tool's font: 0 the 8x8 one, 1 - 10 the BGI's stroke fonts
+    RIP_TEXT_SIZE                   AS INTEGER        ' ... its size, 1 - 10
+    RIP_TEXT_DOWN                   AS INTEGER        ' ... TRUE = the text runs up and down
     VECTOR_BRUSH_SMOOTH             AS INTEGER        ' the Brush on a vector layer: 0-100, how far the curves may leave the stroke
     VECTOR_SCOPE                    AS INTEGER        ' what a selection reaches: 0 this layer, 1 all vector layers, 2 vector + pixel
     VECTOR_WAND                     AS INTEGER        ' the Magic Wand takes objects with the same 1 fill, 2 stroke colour, 4 stroke width (added up)
@@ -805,6 +814,11 @@ TYPE DRAW_CONFIG
     ' Smart Guides (persisted toggles)
     SMART_GUIDES_ENABLED            AS INTEGER        ' Toggle smart guide display
     SMART_GUIDES_SNAP               AS INTEGER        ' Toggle snap-to-smart-guides
+    RULERS                          AS INTEGER        ' View > GUIDES + RULERS: rulers along the canvas area's top and left (drag a guide from one)
+    GUIDES_SHOW                     AS INTEGER        ' Guides are drawn (and pulled to)
+    GUIDES_LOCK                     AS INTEGER        ' Guides can not be dragged
+    GUIDES_SNAP                     AS INTEGER        ' Tools, moves and slices are pulled to the guides (Ctrl+Shift goes past them)
+    SLICES_SNAP                     AS INTEGER        ' ... and to the edges of the slices
     SMART_GUIDES_DISTANCE           AS INTEGER        ' Detection distance override (0 = use theme)
     SMART_GUIDES_COLOR_FG           AS _UNSIGNED LONG ' Guide line color override (0 = use theme)
     SMART_GUIDES_OPACITY            AS INTEGER        ' Opacity override (0 = use theme)
