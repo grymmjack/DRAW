@@ -1,6 +1,6 @@
 # Ch. 20  📋 Appendix: Quick Reference
 
-> **What you'll learn:** Where the canonical cheat sheet lives, plus a one-page summary of the most-used keyboard shortcuts, the 56 bundled palettes, and all 19 blend modes.
+> **What you'll learn:** Where the canonical cheat sheet lives, plus a one-page summary of the most-used keyboard shortcuts, the 64 bundled palettes, and all 19 blend modes.
 
 ---
 
@@ -188,7 +188,7 @@ The Annotate keys work only in the Annotate workspace. See [Ch. 22 — Workspace
 
 ---
 
-## All 56 bundled palettes
+## All 64 bundled palettes
 
 Located in [`ASSETS/PALETTES/`](../../ASSETS/PALETTES/). The full set includes:
 

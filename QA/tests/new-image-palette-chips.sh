@@ -14,6 +14,7 @@
 #   - FG: chip 13 (green) -> FG
 #   - MORE...: the chips close, the full picker opens (Esc: the dialog again)
 #   - GRID COLOR: no chips (the full picker)
+#   - APPLE IIGS tile: APPLE2GS (16), the machine's standard 320-mode colours
 #   - Esc closes the chips, the colour as it was
 # Dump: <DOCK_DUMP>.newimg - NEWIMGK <open> <key> <count> |colours; NEWIMGC CHIP<i> / MORE.
 #
@@ -93,6 +94,16 @@ key Escape; wait_for 0.8 "close the picker"; ni_read; pk_read
 ni_click OPT:GRID_COLOR; wait_for 0.8 "the colour picker"; ni_read; pk_read
 [[ "$PK_OPEN" == 0 ]] && pass "GRID COLOR: no chips (a UI colour: the full picker)" || fail "grid colour: $(grep -m1 '^NEWIMGK ' "$NI_F")"
 key Escape; wait_for 0.8 "close the picker"
+
+# --- APPLE IIGS: starts with the machine's standard colours, not the ][ lo-res ones ---
+PC_GS='000000FF|777777FF|884411FF|7722CCFF|0000FFFF|008800FF|FF7700FF|DD0000FF|FFAA99FF|FFFF00FF|00EE00FF|44DDFFFF|DDAAFFFF|7788FFFF|CCCCCCFF|FFFFFFFF'
+I=$(grep -m1 '^NEWIMGT ' "$NI_F" | sed 's/^[^|]*//' | tr '|' '\n' | sed '1d' | grep -n -x -F 'APPLE IIGS' | head -1 | cut -d: -f1)
+ni_click "LT${I:-0}"
+grep -q '|APPLE2GS (16)$' <(grep -m1 '^NEWIMGX ' "$NI_F") && pass "APPLE IIGS: PALETTE APPLE2GS (16)" || fail "palette: $(grep -m1 '^NEWIMGX ' "$NI_F")"
+ni_click BG; pk_read
+[[ "$PK_OPEN $PK_N $(echo "$PK_COLS" | sed 's/^ *|//')" == "1 16 $PC_GS" ]] && pass "... its 16 standard colours" || fail "IIGS chips: $PK_OPEN $PK_N $PK_COLS"
+screenshot "new-image-palette-chips-iigs"
+key Escape; wait_for 0.4 "close the chips"
 key Escape; wait_for 0.6 "close the dialog"
 assert_no_crash
 
