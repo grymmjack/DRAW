@@ -1,0 +1,384 @@
+''
+' DRAW - OUTPUT/THUMBS.BM
+' =============================================================================
+' Small pictures of files. See THUMBS.BI.
+'
+$INCLUDEONCE
+
+DECLARE LIBRARY "../native/file_stamp"
+    FUNCTION THM_stamp&& ALIAS "gj_file_stamp" (p AS STRING)
+END DECLARE
+
+' =============================================================================
+' THE FORMATS
+' =============================================================================
+
+''
+' TRUE for an extension (lower case, no dot) read here; anything else is QB64-PE's _LOADIMAGE's
+' or FILE_DIALOG's own (PSD, Aseprite).
+FUNCTION THM_reads% (ext AS STRING)
+    IF INSTR(" svg rip pdf eps ps ai lbm iff ilbm bbm bsv put clp dem des psl gsl frm ", " " + ext + " ") THEN THM_reads% = -1: EXIT FUNCTION
+    THM_reads% = TM_is_text_art%("x." + ext)
+END FUNCTION
+
+''
+' File f as a picture, -1 when it cannot be read here. want: the thumbnail's size in pixels, 0 =
+' a preview (bigger). smooth: how to shrink it (THM_SHRINK; TRUE = text art's top square; 0 =
+' nearest). FD_LATER is set when it is still being drawn: ask again.
+FUNCTION THM_picture& (f AS STRING, ext AS STRING, want AS INTEGER, smooth AS INTEGER)
+    DIM img AS LONG
+    smooth = 0: FD_LATER = 0: img = -1
+    SELECT CASE ext
+        CASE "svg": img = THM_svg&(_READFILE$(f), want): smooth = THM_SHRINK
+        CASE "rip" ' (a terminal's whole screen)
+            IF VRP_is_rip%(f) THEN img = VRP_picture&(_READFILE$(f), VRP_W, VRP_H, 0): smooth = THM_SHRINK
+        CASE "pdf", "eps", "ps", "ai": img = THM_print&(f): smooth = THM_SHRINK
+        CASE "lbm", "iff", "ilbm", "bbm"
+            LBM_ONLY = -1: LBM_IMG = 0
+            IF LBM_load%(f) THEN img = LBM_IMG
+            LBM_ONLY = 0
+        CASE ELSE: img = THM_text&(f, ext, want, smooth)
+    END SELECT
+    IF img >= -1 THEN img = -1: smooth = 0
+    THM_picture& = img
+END FUNCTION
+
+''
+' Text art (and QuickBASIC's files) f: its top 100 rows - a file of 100,000s of lines is never
+' read whole -, for a thumbnail its first screen (80 x 25, or as wide as its SAUCE says and as
+' high in proportion).
+FUNCTION THM_text& (f AS STRING, ext AS STRING, want AS INTEGER, smooth AS INTEGER)
+    DIM raw AS STRING, ok AS INTEGER, img AS LONG
+    THM_text& = -1
+    IF ext = "seq" _ORELSE ext = "petmate" THEN ' PETSCII: its font + the C=64 colours
+        img = TM_petscii_file_image&(f, _IIF(want, 25, 100))
+        IF img < -1 THEN THM_text& = img: smooth = TRUE
+        EXIT FUNCTION
+    END IF
+    raw = ANS_read_file$(f)
+    IF LEN(raw) = 0 THEN EXIT FUNCTION
+    IF INSTR(" bsv put clp dem des gsl ", " " + ext + " ") THEN ' QuickBASIC BSAVE (.clp .dem .des: PIXELplus 256; .gsl: Graphics QuickScreen): a picture here, a text page below
+        IF QBG_kind%(raw) <> QBG_K_TEXT THEN THM_text& = QBGX_image&(f): EXIT FUNCTION
+    END IF
+    ANS_PARSE_ROW_CAP = 100
+    ok = ANS_parse_raw%(raw, f)
+    ANS_PARSE_ROW_CAP = 0
+    IF ok = 0 _ORELSE ANS_GRID_COLS < 1 _ORELSE ANS_GRID_ROWS < 1 THEN EXIT FUNCTION
+    IF ANS_GRID_ROWS > 100 THEN ANS_GRID_ROWS = 100
+    IF want THEN ANS_GRID_ROWS = _MIN(ANS_GRID_ROWS, _MAX(25, ANS_GRID_COLS * 25 \ 80))
+    img = ANS_render_cells_image&(ANS_MODE_RGB, ANS_IMPORT_FONT8X8, 8, 100, 1)
+    IF img < -1 THEN THM_text& = img: smooth = TRUE
+END FUNCTION
+
+''
+' SVG text t drawn as DRAW draws a vector layer, big enough to be shrunk to want. The model of
+' the vector layer being edited is put aside for it. A very big file is QB64-PE's own SVG
+' loader's (-1).
+FUNCTION THM_svg& (t AS STRING, want AS INTEGER)
+    DIM p AS LONG, e AS LONG, tg AS STRING, m AS STRING, w AS LONG, h AS LONG, s AS DOUBLE, img AS LONG, src AS STRING, i AS LONG, q AS STRING
+    DIM n0 AS LONG, nc0 AS LONG, w0 AS LONG, h0 AS LONG, id0 AS LONG, e0 AS STRING, s0 AS STRING
+    THM_svg& = -1
+    IF LEN(t) = 0 _ORELSE LEN(t) > 400000 THEN EXIT FUNCTION
+    p = INSTR(t, "<svg"): IF p = 0 THEN EXIT FUNCTION
+    e = DSTR_sv_tag_end&(t, p): IF e = 0 THEN EXIT FUNCTION
+    e0 = VEC_ERR: s0 = VEC_SKIP: w0 = VEC_W: h0 = VEC_H
+    tg = MID$(t, p, e - p + 1): src = t
+    m = VEC_frame$(tg, 0, 0, w, h)
+    IF LEN(m) = 0 THEN VEC_ERR = e0: EXIT FUNCTION
+    ' a small one drawn bigger: its <svg> inside one of that size
+    s = _MAX(256, want * 2)
+    IF _MAX(w, h) < s THEN
+        q = CHR$(34): s = INT(s / _MAX(w, h)): w = w * s: h = h * s
+        IF s > 1 THEN src = "<svg xmlns=" + q + "http://www.w3.org/2000/svg" + q + " width=" + q + _TRIM$(STR$(w)) + q + " height=" + q + _TRIM$(STR$(h)) + q + "><g transform=" + q + "scale(" + _TRIM$(STR$(s)) + ")" + q + ">" + MID$(t, p) + "</g></svg>"
+    END IF
+    n0 = VEC_N: nc0 = VEC_NC: id0 = VEC_NEXT
+    REDIM THM_O(0 TO n0) AS VEC_OBJ, THM_ND(0 TO nc0) AS VEC_NODE
+    FOR i = 1 TO n0: THM_O(i) = VEC_O(i): NEXT i
+    FOR i = 1 TO nc0: THM_ND(i) = VEC_ND(i): NEXT i
+    s = _MAX(1024, want)
+    IF VEC_read%(src, s, s) THEN IF VEC_N > 0 THEN img = VECR_picture&(0, VEC_W, VEC_H, -1)
+    IF UBOUND(VEC_O) < n0 THEN REDIM VEC_O(1 TO n0) AS VEC_OBJ
+    IF UBOUND(VEC_ND) < nc0 THEN REDIM VEC_ND(1 TO nc0) AS VEC_NODE
+    FOR i = 1 TO n0: VEC_O(i) = THM_O(i): NEXT i
+    FOR i = 1 TO nc0: VEC_ND(i) = THM_ND(i): NEXT i
+    VEC_N = n0: VEC_NC = nc0: VEC_NEXT = id0: VEC_W = w0: VEC_H = h0: VEC_ERR = e0: VEC_SKIP = s0
+    REDIM THM_O(0) AS VEC_OBJ, THM_ND(0) AS VEC_NODE
+    IF img < -1 THEN THM_svg& = img
+END FUNCTION
+
+''
+' A PDF / EPS f: the small picture DRAW put in it, else what an installed program draws.
+FUNCTION THM_print& (f AS STRING)
+    DIM t AS STRING, p AS LONG, e AS LONG, w AS LONG, h AS LONG, z AS STRING, ln AS STRING, h0 AS INTEGER, n AS _INTEGER64, i AS LONG, c AS INTEGER, k AS LONG
+    THM_print& = -1
+    h0 = FREEFILE
+    OPEN f FOR BINARY ACCESS READ AS #h0
+    n = LOF(h0)
+    IF n > 64 _ANDALSO n < 200000000 THEN t = SPACE$(_MIN(n, 4096)): GET #h0, 1, t
+    IF INSTR(t, "%%BeginDRAWPreview:") _ORELSE LEFT$(t, 5) = "%PDF-" THEN t = SPACE$(n): GET #h0, 1, t
+    CLOSE #h0
+    p = INSTR(t, "%%BeginDRAWPreview:")
+    IF p > 0 THEN ' base64 in comment lines, of deflated RGB
+        e = INSTR(p, t, "%%EndDRAWPreview"): i = INSTR(p, t, CHR$(10))
+        IF e > 0 _ANDALSO i > 0 _ANDALSO i < e THEN
+            ln = _TRIM$(MID$(t, p + 19, i - p - 19)): w = VAL(LEFT$(ln, INSTR(ln + " ", " "))): h = VAL(MID$(ln, INSTR(ln + " ", " ")))
+            z = SPACE$(e - i)
+            FOR i = i + 1 TO e - 1
+                c = ASC(t, i)
+                IF c > 32 _ANDALSO c <> 37 THEN k = k + 1: ASC(z, k) = c
+            NEXT i
+            THM_print& = THM_rgb&(_BASE64DECODE$(LEFT$(z, k)), w, h)
+            EXIT FUNCTION
+        END IF
+    END IF
+    p = INSTR(t, "/DRAWThumb true")
+    IF p > 0 THEN
+        i = INSTR(p, t, "stream" + CHR$(10))
+        IF i > 0 THEN
+            ln = MID$(t, p, i - p)
+            w = VAL(THM_after$(ln, "/Width ")): h = VAL(THM_after$(ln, "/Height ")): k = VAL(THM_after$(ln, "/Length "))
+            IF k > 0 _ANDALSO i + 6 + k <= LEN(t) THEN
+                THM_print& = THM_rgb&(MID$(t, i + 7, k), w, h)
+                EXIT FUNCTION
+            END IF
+        END IF
+    END IF
+    IF LEN(t) = 0 THEN EXIT FUNCTION
+    THM_print& = THM_outside&(f, (LEFT$(t, 5) = "%PDF-"))
+END FUNCTION
+
+FUNCTION THM_after$ (t AS STRING, nm AS STRING)
+    DIM p AS LONG
+    p = INSTR(t, nm): IF p = 0 THEN EXIT FUNCTION
+    p = p + LEN(nm)
+    THM_after$ = MID$(t, p, INSTR(p, t + " ", " ") - p)
+END FUNCTION
+
+''
+' Deflated (or plain) RGB z as a w x h picture; -1 when it is not that.
+FUNCTION THM_rgb& (z AS STRING, w AS LONG, h AS LONG)
+    DIM img AS LONG, m AS _MEM, i AS LONG, s AS STRING, n AS LONG
+    THM_rgb& = -1
+    IF w < 1 _ORELSE h < 1 _ORELSE w > 2048 _ORELSE h > 2048 THEN EXIT FUNCTION
+    n = w * h: s = z
+    IF LEN(s) <> n * 3 THEN
+        IF LEN(s) < 6 THEN EXIT FUNCTION
+        IF (ASC(s, 1) AND 15) <> 8 _ORELSE (ASC(s, 1) * 256& + ASC(s, 2)) MOD 31 <> 0 THEN EXIT FUNCTION ' (no zlib head)
+        s = _INFLATE$(s, n * 3)
+    END IF
+    IF LEN(s) < n * 3 THEN EXIT FUNCTION
+    img = _NEWIMAGE(w, h, 32): IF img >= -1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(img)
+    FOR i = 0 TO n - 1
+        _MEMPUT m, m.OFFSET + i * 4, _RGB32(ASC(s, i * 3 + 1), ASC(s, i * 3 + 2), ASC(s, i * 3 + 3)) AS _UNSIGNED LONG
+    NEXT i
+    _MEMFREE m
+    THM_rgb& = img
+END FUNCTION
+
+' =============================================================================
+' A PROGRAM THAT DRAWS PDF / EPS
+' =============================================================================
+
+''
+' Page 1 of f (isPdf, else PostScript) by pdftoppm or Ghostscript. It runs on its own: FD_LATER
+' is set until its picture is there (--thumbnail waits). -1 when none is installed or it failed;
+' that is remembered until the file changes.
+FUNCTION THM_outside& (f AS STRING, isPdf AS INTEGER)
+    DIM k AS STRING, b AS STRING, i AS INTEGER, tool AS STRING, cmd AS STRING, q AS STRING
+    THM_outside& = -1
+    k = THM_key$(f, 0): IF LEN(k) = 0 THEN EXIT FUNCTION
+    b = THM_dir$ + k
+    DO
+        IF _FILEEXISTS(b + ".png") THEN
+            IF THM_JOB_KEY = k THEN THM_JOB.busy = 0
+            THM_outside& = _LOADIMAGE(b + ".png", 32)
+            EXIT FUNCTION
+        END IF
+        IF _FILEEXISTS(b + ".no") THEN
+            IF THM_JOB_KEY = k THEN THM_JOB.busy = 0
+            EXIT FUNCTION
+        END IF
+        IF THM_JOB.busy THEN
+            IF TIMER(.001) < THM_JOB.t0 THEN THM_JOB.t0 = TIMER(.001) ' (midnight)
+            IF TIMER(.001) - THM_JOB.t0 > THM_OUT_SECS + 2 THEN
+                THM_JOB.busy = 0
+                i = CLAY_write_file%(THM_dir$ + THM_JOB_KEY + ".no", "too slow")
+                _CONTINUE
+            END IF
+        ELSE
+            IF isPdf THEN tool = CLAY_which$("pdftoppm")
+            IF LEN(tool) THEN
+                cmd = " -png -singlefile -f 1 -l 1 -scale-to" + STR$(THM_OUT_PX) + " "
+            ELSE
+                $IF WIN THEN
+                    tool = CLAY_which$("gswin64c"): IF LEN(tool) = 0 THEN tool = CLAY_which$("gswin32c")
+                $ELSE
+                    tool = CLAY_which$("gs")
+                $END IF
+                IF LEN(tool) = 0 THEN EXIT FUNCTION
+            END IF
+            $IF WIN THEN
+                q = CHR$(34)
+                IF LEN(cmd) THEN
+                    cmd = q + tool + q + cmd + q + f + q + " " + q + b + "-t" + q
+                ELSE
+                    cmd = q + tool + q + " -q -dSAFER -dBATCH -dNOPAUSE -dEPSCrop -dFirstPage=1 -dLastPage=1 -sDEVICE=png16m -dTextAlphaBits=4 -dGraphicsAlphaBits=4 -r96 " + q + "-sOutputFile=" + b + "-t.png" + q + " " + q + f + q
+                END IF
+                cmd = "@echo off" + CHR$(13) + CHR$(10) + AI_replace$(cmd, "%", "%%") + " < NUL > NUL 2>&1" + CHR$(13) + CHR$(10) + _
+                      "if exist " + q + b + "-t.png" + q + " (move /y " + q + b + "-t.png" + q + " " + q + b + ".png" + q + " > NUL) else (echo no> " + q + b + ".no" + q + ")" + CHR$(13) + CHR$(10)
+                IF CLAY_write_file%(THM_dir$ + "job.cmd", cmd) = 0 THEN EXIT FUNCTION
+                cmd = "cmd /c " + q + q + THM_dir$ + "job.cmd" + q + q
+            $ELSE
+                q = CLAY_which$("timeout"): IF LEN(q) THEN q = CLAY_shq$(q) + STR$(THM_OUT_SECS) + " "
+                IF LEN(cmd) THEN
+                    cmd = q + CLAY_shq$(tool) + cmd + CLAY_shq$(f) + " " + CLAY_shq$(b + "-t")
+                ELSE
+                    cmd = q + CLAY_shq$(tool) + " -q -dSAFER -dBATCH -dNOPAUSE -dEPSCrop -dFirstPage=1 -dLastPage=1 -sDEVICE=png16m -dTextAlphaBits=4 -dGraphicsAlphaBits=4 -r96 -sOutputFile=" + CLAY_shq$(b + "-t.png") + " " + CLAY_shq$(f)
+                END IF
+                cmd = "sh -c '" + AI_sh_sq$(cmd + " < /dev/null > /dev/null 2>&1; if [ -s " + CLAY_shq$(b + "-t.png") + " ]; then mv " + CLAY_shq$(b + "-t.png") + " " + CLAY_shq$(b + ".png") + "; else echo no > " + CLAY_shq$(b + ".no") + "; fi") + "'"
+            $END IF
+            _LOGINFO "THM_outside: " + cmd
+            THM_JOB.busy = -1: THM_JOB.t0 = TIMER(.001): THM_JOB_KEY = k
+            SHELL _DONTWAIT _HIDE cmd
+        END IF
+        IF THM_CLI = 0 THEN FD_LATER = -1: EXIT FUNCTION
+        _DELAY 0.02
+    LOOP
+END FUNCTION
+
+''
+' TRUE while an outside program is drawing.
+FUNCTION THM_waiting%
+    IF THM_JOB.busy = 0 THEN EXIT FUNCTION
+    IF _FILEEXISTS(THM_dir$ + THM_JOB_KEY + ".png") _ORELSE _FILEEXISTS(THM_dir$ + THM_JOB_KEY + ".no") THEN THM_JOB.busy = 0: EXIT FUNCTION
+    IF ABS(TIMER(.001) - THM_JOB.t0) > THM_OUT_SECS + 2 THEN EXIT FUNCTION ' (THM_outside& notes that when it is asked again)
+    THM_waiting% = -1
+END FUNCTION
+
+' =============================================================================
+' ON DISK
+' =============================================================================
+
+FUNCTION THM_dir$
+    THM_dir$ = PATHS_cache$("thumbs" + PATHS_sep$)
+END FUNCTION
+
+''
+' The name file f's thumbnail of a size has: another one after the file was written again.
+' "" = there is no such file.
+FUNCTION THM_key$ (f AS STRING, size AS INTEGER)
+    DIM s AS _INTEGER64
+    s = THM_stamp&&(f + CHR$(0)): IF s = 0 THEN EXIT FUNCTION
+    THM_key$ = LCASE$(_MD5$("2|" + f + "|" + STR$(s) + "|" + STR$(size)))
+END FUNCTION
+
+FUNCTION THM_cache_get& (f AS STRING, size AS INTEGER)
+    DIM k AS STRING
+    THM_cache_get& = -1
+    k = THM_key$(f, size): IF LEN(k) = 0 THEN EXIT FUNCTION
+    k = THM_dir$ + k + ".png"
+    IF _FILEEXISTS(k) THEN THM_cache_get& = _LOADIMAGE(k, 32)
+END FUNCTION
+
+''
+' Keep thumbnail img of f, when making it took long enough (secs) for that to help.
+SUB THM_cache_put (f AS STRING, size AS INTEGER, img AS LONG, secs AS DOUBLE)
+    DIM k AS STRING
+    IF secs < THM_WORTH_SECS _ANDALSO secs >= 0 THEN EXIT SUB
+    k = THM_key$(f, size): IF LEN(k) = 0 THEN EXIT SUB
+    PATHS_ensure_dir THM_dir$
+    IF THM_PRUNED = 0 THEN THM_PRUNED = -1: THM_prune
+    IF PATHS_can_write_file%(THM_dir$ + k + ".png") THEN _SAVEIMAGE THM_dir$ + k + ".png", img
+END SUB
+
+''
+' More than THM_KEEP files there: the oldest quarter goes (once a run).
+SUB THM_prune
+    DIM f AS STRING, n AS LONG, i AS LONG, j AS LONG, gap AS LONG, x AS _INTEGER64, nm AS STRING
+    REDIM t(1 TO 256) AS _INTEGER64, nms(1 TO 256) AS STRING
+    f = _FILES$(THM_dir$ + "*")
+    DO WHILE LEN(f)
+        nm = LCASE$(f)
+        IF RIGHT$(nm, 4) = ".png" _ORELSE RIGHT$(nm, 3) = ".no" THEN
+            n = n + 1: IF n > UBOUND(t) THEN REDIM _PRESERVE t(1 TO n * 2) AS _INTEGER64, nms(1 TO n * 2) AS STRING
+            nms(n) = f
+        END IF
+        f = _FILES$
+    LOOP
+    IF n <= THM_KEEP THEN EXIT SUB
+    FOR i = 1 TO n: t(i) = THM_stamp&&(THM_dir$ + nms(i) + CHR$(0)): NEXT i
+    gap = n \ 2
+    DO WHILE gap > 0
+        FOR i = gap + 1 TO n
+            x = t(i): nm = nms(i): j = i - gap
+            DO WHILE j > 0
+                IF t(j) <= x THEN EXIT DO
+                t(j + gap) = t(j): nms(j + gap) = nms(j): j = j - gap
+            LOOP
+            t(j + gap) = x: nms(j + gap) = nm
+        NEXT i
+        gap = gap \ 2
+    LOOP
+    FOR i = 1 TO n \ 4: KILL THM_dir$ + nms(i): NEXT i
+END SUB
+
+' =============================================================================
+' DRAW --thumbnail IN OUT --size N
+' =============================================================================
+
+''
+' Before SCREEN_init: is this a --thumbnail run?
+SUB THM_parse_args
+    DIM i AS INTEGER, a AS STRING
+    THM_CLI_SIZE = 256
+    FOR i = 1 TO _COMMANDCOUNT
+        a = LCASE$(_TRIM$(COMMAND$(i)))
+        IF a = "--thumbnail" THEN
+            THM_CLI = -1
+            IF i < _COMMANDCOUNT THEN THM_CLI_IN = COMMAND$(i + 1)
+            IF i + 1 < _COMMANDCOUNT THEN THM_CLI_OUT = COMMAND$(i + 2)
+            i = i + 2
+        ELSEIF a = "--size" _ANDALSO i < _COMMANDCOUNT THEN
+            THM_CLI_SIZE = _MAX(16, _MIN(1024, VAL(COMMAND$(i + 1)))): i = i + 1
+        END IF
+    NEXT i
+END SUB
+
+''
+' A path as typed where DRAW was started.
+FUNCTION THM_path$ (p AS STRING)
+    DIM s AS STRING
+    s = _TRIM$(p)
+    IF LEFT$(s, 1) <> "/" _ANDALSO LEFT$(s, 1) <> "\" _ANDALSO MID$(s, 2, 1) <> ":" THEN s = _STARTDIR$ + PATHS_sep$ + s
+    THM_path$ = s
+END FUNCTION
+
+''
+' The run itself; its exit code: 0 written, 1 it cannot be (the console says why), 2 bad arguments.
+FUNCTION THM_cli_run%
+    DIM f AS STRING, o AS STRING, img AS LONG, why AS STRING, r AS INTEGER
+    IF LEN(THM_CLI_IN) = 0 _ORELSE LEN(THM_CLI_OUT) = 0 _ORELSE LEFT$(THM_CLI_IN, 2) = "--" _ORELSE LEFT$(THM_CLI_OUT, 2) = "--" THEN
+        why = "--thumbnail needs a file and a .png to write (DRAW --thumbnail IN OUT.png --size 256)": r = 2
+    ELSE
+        f = THM_path$(THM_CLI_IN): o = THM_path$(THM_CLI_OUT)
+        IF LCASE$(RIGHT$(o, 4)) <> ".png" THEN
+            why = "the thumbnail has to be a .png: " + o: r = 2
+        ELSEIF _FILEEXISTS(f) = 0 THEN
+            why = "no such file: " + f: r = 1
+        ELSE
+            PATHS_ensure_dir THM_dir$
+            img = FD_THUMB_load_one&(f, THM_CLI_SIZE)
+            IF img >= -1 THEN
+                why = "cannot make a picture of " + f: r = 1
+            ELSEIF PATHS_can_write_file%(o) = 0 THEN
+                why = "cannot write " + o: r = 1
+            ELSE
+                _SAVEIMAGE o, img
+                IF _FILEEXISTS(o) = 0 THEN why = "cannot write " + o: r = 1
+            END IF
+        END IF
+    END IF
+    IF r THEN _ECHO "DRAW: " + why: _LOGERROR "THM_cli_run: " + why
+    THM_cli_run% = r
+END FUNCTION

@@ -28,7 +28,8 @@ CONST SETTINGS_TAB_ANIMATION  = 9
 CONST SETTINGS_TAB_PEN        = 10 ' Pen Tablet + Pen Control (moved out of General 2026-11-17)
 CONST SETTINGS_TAB_TEXTMODE   = 11 ' TEXTMODE ART: SAUCE, external editors, defaults (2026-12-07)
 CONST SETTINGS_TAB_CODE       = 12 ' code layers: refresh, embedding, compiler, editor, VARS (TOOLS/CODE-LAYER-RUN, 2026-12-14)
-CONST SETTINGS_TAB_COUNT      = 13
+CONST SETTINGS_TAB_VECTOR     = 13 ' vector layers: anti-aliasing, drawing mode, snap, default style (TOOLS/VECTOR-MENU, 2026-12-22)
+CONST SETTINGS_TAB_COUNT      = 14
 
 ' --- Layout Constants --------------------------------------------------------
 

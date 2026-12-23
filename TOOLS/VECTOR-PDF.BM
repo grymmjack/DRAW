@@ -1,0 +1,595 @@
+''
+' DRAW - TOOLS/VECTOR-PDF.BM
+' =============================================================================
+' A picture as PDF or EPS (VPD_). See VECTOR-PDF.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+SUB VPD_begin (w AS LONG, h AS LONG, eps AS INTEGER)
+    DIM i AS INTEGER
+    VPD_W = w: VPD_H = h: VPD_EPS = eps: VPD_ON = 5: VPD_NOTE = ""
+    VPD_GSN = 0: VPD_GSK = "": VPD_GSR = "": VPD_PN = 0: VPD_PR = "": VPD_XN = 0: VPD_XR = ""
+    REDIM VPD_O(1 TO 64) AS STRING
+    FOR i = 0 TO 140: VPD_B(i) = "": VPD_BL(i) = 0: VPD_OP(i) = 1: NEXT i
+    VPD_LV = 0
+END SUB
+
+''
+' Content (its own line) into the form being written.
+SUB VPD_add (t AS STRING)
+    DIM n AS LONG
+    n = LEN(t) + 1
+    IF LEN(VPD_B(VPD_LV)) = 0 THEN VPD_B(VPD_LV) = SPACE$(1024): VPD_BL(VPD_LV) = 0
+    DO WHILE VPD_BL(VPD_LV) + n > LEN(VPD_B(VPD_LV)): VPD_B(VPD_LV) = VPD_B(VPD_LV) + SPACE$(LEN(VPD_B(VPD_LV))): LOOP
+    MID$(VPD_B(VPD_LV), VPD_BL(VPD_LV) + 1, n) = t + CHR$(10): VPD_BL(VPD_LV) = VPD_BL(VPD_LV) + n
+END SUB
+
+FUNCTION VPD_obj& (t AS STRING)
+    VPD_ON = VPD_ON + 1
+    IF VPD_ON > UBOUND(VPD_O) THEN REDIM _PRESERVE VPD_O(1 TO UBOUND(VPD_O) * 2) AS STRING
+    VPD_O(VPD_ON) = t
+    VPD_obj& = VPD_ON
+END FUNCTION
+
+FUNCTION VPD_n$ (n AS LONG)
+    VPD_n$ = _TRIM$(STR$(n))
+END FUNCTION
+
+''
+' A stream object's text: dict (without its << >>) and data.
+FUNCTION VPD_stream$ (dict AS STRING, dat AS STRING)
+    DIM z AS STRING, lf AS STRING
+    lf = CHR$(10)
+    IF VPD_PLAIN THEN
+        VPD_stream$ = "<< " + dict + " /Length " + VPD_n$(LEN(dat)) + " >>" + lf + "stream" + lf + dat + lf + "endstream"
+    ELSE
+        z = _DEFLATE$(dat)
+        VPD_stream$ = "<< " + dict + " /Filter /FlateDecode /Length " + VPD_n$(LEN(z)) + " >>" + lf + "stream" + lf + z + lf + "endstream"
+    END IF
+END FUNCTION
+
+' --- forms (PDF): what is drawn between begin and end is one thing ---
+
+SUB VPD_form_begin
+    IF VPD_LV < 140 THEN VPD_LV = VPD_LV + 1: VPD_BL(VPD_LV) = 0: VPD_OP(VPD_LV) = VPD_OP(VPD_LV - 1)
+END SUB
+
+''
+' The form written since VPD_form_begin as an XObject: its name ("X3"); grp = its /Group.
+FUNCTION VPD_form_end$ (grp AS STRING)
+    DIM t AS STRING, o AS LONG
+    t = LEFT$(VPD_B(VPD_LV), VPD_BL(VPD_LV)): VPD_BL(VPD_LV) = 0: VPD_LV = VPD_LV - 1
+    o = VPD_obj&(VPD_stream$("/Type /XObject /Subtype /Form /BBox [0 0 " + VPD_n$(VPD_W) + " " + VPD_n$(VPD_H) + "]" + grp + " /Resources 4 0 R", t))
+    VPD_XN = VPD_XN + 1: VPD_XR = VPD_XR + "/X" + VPD_n$(VPD_XN) + " " + VPD_n$(o) + " 0 R" + CHR$(10)
+    VPD_form_end$ = "X" + VPD_n$(VPD_XN)
+END FUNCTION
+
+''
+' A form's lines moved into the one it is in (it needed no group).
+SUB VPD_form_join
+    DIM t AS STRING
+    t = LEFT$(VPD_B(VPD_LV), VPD_BL(VPD_LV)): VPD_BL(VPD_LV) = 0: VPD_LV = VPD_LV - 1
+    IF LEN(t) THEN VPD_add LEFT$(t, LEN(t) - 1)
+END SUB
+
+''
+' "/G2 gs " for opacity op, blend mode bm ("" = Normal) and the soft mask mask (a gradient
+' whose alphas count, "" = none); "" when that is nothing.
+FUNCTION VPD_gs$ (op AS DOUBLE, bm AS STRING, mask AS STRING)
+    DIM k AS STRING, p AS LONG, o AS LONG, f AS LONG
+    IF op >= 0.9999 _ANDALSO LEN(bm) = 0 _ANDALSO LEN(mask) = 0 THEN EXIT FUNCTION
+    k = "/ca " + VEC_f$(op) + " /CA " + VEC_f$(op)
+    IF LEN(bm) THEN k = k + " /BM /" + bm
+    IF LEN(mask) THEN
+        f = VPD_obj&(VPD_stream$("/Type /XObject /Subtype /Form /BBox [0 0 " + VPD_n$(VPD_W) + " " + VPD_n$(VPD_H) + "] /Group << /S /Transparency /CS /DeviceGray >> /Resources 4 0 R", "/Pattern cs /" + VPD_pattern$(mask, 1) + " scn 0 0 " + VPD_n$(VPD_W) + " " + VPD_n$(VPD_H) + " re f"))
+        k = k + " /SMask << /S /Luminosity /G " + VPD_n$(f) + " 0 R >>"
+    END IF
+    p = INSTR(VPD_GSK, CHR$(10) + k + CHR$(9))
+    IF p THEN VPD_gs$ = "/G" + VPD_n$(VAL(MID$(VPD_GSK, p + LEN(k) + 2))) + " gs ": EXIT FUNCTION
+    o = VPD_obj&("<< /Type /ExtGState " + k + " >>")
+    VPD_GSN = VPD_GSN + 1
+    VPD_GSK = VPD_GSK + CHR$(10) + k + CHR$(9) + VPD_n$(VPD_GSN) + CHR$(10)
+    VPD_GSR = VPD_GSR + "/G" + VPD_n$(VPD_GSN) + " " + VPD_n$(o) + " 0 R" + CHR$(10)
+    VPD_gs$ = "/G" + VPD_n$(VPD_GSN) + " gs "
+END FUNCTION
+
+' =============================================================================
+' COLOURS AND GRADIENTS
+' =============================================================================
+
+''
+' Colour c as numbers 0 - 1: what 0 its red green blue, 1 its alpha. EPS: over white, as much of
+' it as its alpha and the opacity leave.
+FUNCTION VPD_col$ (c AS _UNSIGNED LONG, what AS INTEGER, op AS DOUBLE)
+    DIM a AS DOUBLE
+    IF what THEN VPD_col$ = VEC_f$(_ALPHA32(c) / 255): EXIT FUNCTION
+    a = 1
+    IF VPD_EPS THEN a = _ALPHA32(c) / 255 * op * VPD_OP(VPD_LV): IF a < 0.999 THEN VPD_note_add "transparency mixed with white (EPS has none)"
+    VPD_col$ = VEC_f$(1 - a + a * _RED32(c) / 255) + " " + VEC_f$(1 - a + a * _GREEN32(c) / 255) + " " + VEC_f$(1 - a + a * _BLUE32(c) / 255)
+END FUNCTION
+
+SUB VPD_note_add (t AS STRING)
+    IF INSTR(VPD_NOTE, t) = 0 THEN VPD_NOTE = VPD_NOTE + _IIF(LEN(VPD_NOTE), ", ", "") + t
+END SUB
+
+''
+' Does gradient g have a stop that is not opaque?
+FUNCTION VPD_faint% (g AS STRING)
+    DIM k AS INTEGER
+    VEC_grad_get g
+    FOR k = 0 TO VEC_G.n - 1
+        IF _ALPHA32(VEC_GS(k).col) < 255 THEN VPD_faint% = -1: EXIT FUNCTION
+    NEXT k
+END FUNCTION
+
+SUB VPD_stop (p AS DOUBLE, c AS _UNSIGNED LONG)
+    IF VPD_SN > UBOUND(VPD_SP) THEN REDIM _PRESERVE VPD_SP(0 TO UBOUND(VPD_SP) * 2) AS DOUBLE, VPD_SC(0 TO UBOUND(VPD_SC) * 2) AS _UNSIGNED LONG
+    VPD_SP(VPD_SN) = p: VPD_SC(VPD_SN) = c: VPD_SN = VPD_SN + 1
+END SUB
+
+''
+' VEC_G's stops from its turn k0 to k1 (its spread) into VPD_SP / VPD_SC, places 0 - 1 over all
+' of them, a bent half as stops along the curve.
+SUB VPD_stops (k0 AS LONG, k1 AS LONG)
+    DIM k AS LONG, i AS INTEGER, j AS INTEGER, n AS INTEGER, u AS DOUBLE, back AS INTEGER, bent AS INTEGER
+    REDIM p(0 TO 8 * VEC_STOP_MAX + 2) AS DOUBLE, c(0 TO 8 * VEC_STOP_MAX + 2) AS _UNSIGNED LONG
+    p(0) = 0: c(0) = VEC_GS(0).col: n = 1
+    FOR i = 0 TO VEC_G.n - 1
+        p(n) = _MAX(0, _MIN(1, VEC_GS(i).pos)): c(n) = VEC_GS(i).col: n = n + 1
+        bent = 0
+        IF i < VEC_G.n - 1 THEN bent = ABS(VEC_GS(i).md - 0.5) >= 0.001 _ORELSE (VPD_EPS <> 0 _ANDALSO _ALPHA32(VEC_GS(i).col) <> _ALPHA32(VEC_GS(i + 1).col)) ' (EPS: a colour fading over white is no straight mix)
+        IF bent THEN
+            FOR j = 1 TO 7
+                u = VEC_GS(i).pos + (VEC_GS(i + 1).pos - VEC_GS(i).pos) * j / 8
+                p(n) = u: c(n) = VEC_grad_at~&(u): n = n + 1
+            NEXT j
+        END IF
+    NEXT i
+    p(n) = 1: c(n) = VEC_GS(VEC_G.n - 1).col: n = n + 1
+    VPD_SN = 0
+    FOR k = k0 TO k1 - 1
+        back = (VEC_G.spread = 1 _ANDALSO (k AND 1) <> 0)
+        FOR i = 0 TO n - 1
+            IF back THEN VPD_stop (k + 1 - p(n - 1 - i) - k0) / (k1 - k0), c(n - 1 - i) ELSE VPD_stop (k + p(i) - k0) / (k1 - k0), c(i)
+        NEXT i
+    NEXT k
+END SUB
+
+''
+' VPD_SP / VPD_SC as a function dictionary (PDF and PostScript write it alike).
+FUNCTION VPD_fn$ (what AS INTEGER, op AS DOUBLE)
+    DIM i AS LONG, n AS LONG, f AS STRING, b AS STRING, e AS STRING, one AS STRING, lf AS STRING, last AS DOUBLE
+    lf = CHR$(10): last = 0
+    FOR i = 0 TO VPD_SN - 2
+        IF VPD_SP(i + 1) - last > 0.00001 THEN
+            one = "<< /FunctionType 2 /Domain [0 1] /C0 [" + VPD_col$(VPD_SC(i), what, op) + "] /C1 [" + VPD_col$(VPD_SC(i + 1), what, op) + "] /N 1 >>"
+            IF n THEN b = b + VEC_n6$(last) + lf
+            f = f + one + lf: e = e + "0 1" + lf: n = n + 1: last = VPD_SP(i + 1)
+        END IF
+    NEXT i
+    IF n = 1 THEN VPD_fn$ = one: EXIT FUNCTION
+    VPD_fn$ = "<< /FunctionType 3 /Domain [0 1] /Functions [" + lf + f + "] /Bounds [" + b + "] /Encode [" + e + "] >>"
+END FUNCTION
+
+''
+' Gradient g as a shading dictionary (what 1: its alphas in grey) - the PDF conical one an
+' object "7 0 R". "" when it is one colour (no length): then VPD_SC(0).
+FUNCTION VPD_shading$ (g AS STRING, what AS INTEGER, op AS DOUBLE)
+    DIM inv AS VEC_MATRIX, k0 AS LONG, k1 AS LONG, i AS INTEGER, t AS DOUBLE, lo AS DOUBLE, hi AS DOUBLE, cs AS STRING, fx AS DOUBLE, fy AS DOUBLE, l AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE, r AS DOUBLE, u AS DOUBLE, v AS DOUBLE
+    VEC_grad_get g: k1 = 1
+    IF VEC_mat_inv%(VEC_G.m, inv) = 0 THEN VEC_mat_set inv, 1, 0, 0, 1, 0, 0
+    dx = VEC_G.x2 - VEC_G.x1: dy = VEC_G.y2 - VEC_G.y1
+    IF (VEC_G.kind = 2 _ANDALSO VEC_G.x2 <= 0) _ORELSE (VEC_G.kind = 1 _ANDALSO dx * dx + dy * dy < 1E-12) THEN VPD_SN = 0: VPD_stop 0, VEC_GS(VEC_G.n - 1).col: EXIT FUNCTION
+    FOR i = 0 TO 3 ' how far it goes on this canvas
+        u = (i AND 1) * VPD_W: v = (i \ 2) * VPD_H
+        t = VEC_grad_t#(u, v, inv)
+        IF i = 0 THEN lo = t: hi = t ELSE lo = _MIN(lo, t): hi = _MAX(hi, t)
+        VEC_mat_pt inv, u, v: r = _MAX(r, _HYPOT(u - VEC_G.x1, v - VEC_G.y1))
+    NEXT i
+    IF VEC_G.spread <> 0 _ANDALSO VEC_G.kind < 3 THEN
+        k0 = _IIF(VEC_G.kind = 2, 0, _MAX(-150, INT(lo))): k1 = _MIN(150, _MAX(k0 + 1, -INT(-hi)))
+        IF k1 <= k0 THEN k1 = k0 + 1
+    END IF
+    VPD_stops k0, k1
+    cs = " /ColorSpace /Device" + _IIF(what, "Gray", "RGB")
+    SELECT CASE VEC_G.kind
+        CASE 1
+            VPD_shading$ = "<< /ShadingType 2" + cs + " /Coords [" + VEC_f$(VEC_G.x1 + dx * k0) + " " + VEC_f$(VEC_G.y1 + dy * k0) + " " + VEC_f$(VEC_G.x1 + dx * k1) + " " + VEC_f$(VEC_G.y1 + dy * k1) + "] /Extend [true true] /Function " + VPD_fn$(what, op) + " >>"
+        CASE 2 ' (circles from the focus out)
+            fx = VEC_G.fx - VEC_G.x1: fy = VEC_G.fy - VEC_G.y1: l = _HYPOT(fx, fy)
+            IF l > VEC_G.x2 * 0.99 THEN fx = fx / l * VEC_G.x2 * 0.99: fy = fy / l * VEC_G.x2 * 0.99
+            fx = fx + VEC_G.x1: fy = fy + VEC_G.y1
+            VPD_shading$ = "<< /ShadingType 3" + cs + " /Coords [" + VEC_f$(fx) + " " + VEC_f$(fy) + " 0 " + VEC_f$(fx + (VEC_G.x1 - fx) * k1) + " " + VEC_f$(fy + (VEC_G.y1 - fy) * k1) + " " + VEC_f$(VEC_G.x2 * k1) + "] /Extend [true true] /Function " + VPD_fn$(what, op) + " >>"
+        CASE ELSE: VPD_shading$ = VPD_cone$(cs, _MAX(1, r) * 1.01, _ATAN2(dy, dx), VPD_fn$(what, op))
+    END SELECT
+END FUNCTION
+
+''
+' A conical gradient round VEC_G's centre, out to r, starting at angle a0: triangles whose
+' corners say where they are on the function.
+FUNCTION VPD_cone$ (cs AS STRING, r AS DOUBLE, a0 AS DOUBLE, fn AS STRING)
+    CONST TRIS = 180
+    DIM k AS LONG, j AS LONG, a AS DOUBLE, x AS DOUBLE, y AS DOUBLE, t AS DOUBLE, d AS STRING, p AS LONG, q AS _UNSIGNED LONG, dict AS STRING
+    IF VPD_EPS = 0 THEN d = SPACE$(TRIS * 33)
+    p = 1
+    FOR k = 0 TO TRIS - 1
+        FOR j = 0 TO 2
+            IF j = 0 THEN
+                x = VEC_G.x1: y = VEC_G.y1: t = (k + 0.5) / TRIS
+            ELSE
+                t = (k + j - 1) / TRIS: a = a0 + 2 * _PI * t
+                x = VEC_G.x1 + r * COS(a): y = VEC_G.y1 + r * SIN(a)
+            END IF
+            IF VPD_EPS THEN
+                d = d + "0 " + VEC_f$(x) + " " + VEC_f$(y) + " " + VEC_n6$(t) + CHR$(10)
+            ELSE ' flag 1 byte, x and y 4, t 2, the high byte first
+                ASC(d, p) = 0
+                q = (x - VEC_G.x1 + r) / (2 * r) * 4294967295#: ASC(d, p + 1) = q \ 16777216: ASC(d, p + 2) = (q \ 65536) AND 255: ASC(d, p + 3) = (q \ 256) AND 255: ASC(d, p + 4) = q AND 255
+                q = (y - VEC_G.y1 + r) / (2 * r) * 4294967295#: ASC(d, p + 5) = q \ 16777216: ASC(d, p + 6) = (q \ 65536) AND 255: ASC(d, p + 7) = (q \ 256) AND 255: ASC(d, p + 8) = q AND 255
+                q = t * 65535: ASC(d, p + 9) = q \ 256: ASC(d, p + 10) = q AND 255
+                p = p + 11
+            END IF
+        NEXT j
+    NEXT k
+    dict = "/ShadingType 4" + cs + " /Function " + fn
+    IF VPD_EPS THEN VPD_cone$ = "<< " + dict + " /DataSource [" + d + "] >>": EXIT FUNCTION
+    dict = dict + " /BitsPerCoordinate 32 /BitsPerComponent 16 /BitsPerFlag 8 /Decode [" + VEC_f$(VEC_G.x1 - r) + " " + VEC_f$(VEC_G.x1 + r) + " " + VEC_f$(VEC_G.y1 - r) + " " + VEC_f$(VEC_G.y1 + r) + " 0 1]"
+    VPD_cone$ = VPD_n$(VPD_obj&(VPD_stream$(dict, d))) + " 0 R"
+END FUNCTION
+
+FUNCTION VPD_mat$ (m AS VEC_MATRIX)
+    VPD_mat$ = "[" + VEC_n6$(m.a) + " " + VEC_n6$(m.b) + " " + VEC_n6$(m.c) + " " + VEC_n6$(m.d) + " " + VEC_f$(m.e) + " " + VEC_f$(m.f) + "]"
+END FUNCTION
+
+''
+' PDF: gradient g as a pattern resource: its name.
+FUNCTION VPD_pattern$ (g AS STRING, what AS INTEGER)
+    DIM s AS STRING, o AS LONG, m AS VEC_MATRIX
+    s = VPD_shading$(g, what, 1): m = VEC_G.m
+    IF LEN(s) = 0 THEN ' (one colour: a shading that is that everywhere)
+        VEC_mat_set m, 1, 0, 0, 1, 0, 0: VPD_stop 1, VPD_SC(0)
+        s = "<< /ShadingType 2 /ColorSpace /Device" + _IIF(what, "Gray", "RGB") + " /Coords [0 0 1 0] /Extend [true true] /Function " + VPD_fn$(what, 1) + " >>"
+    END IF
+    o = VPD_obj&("<< /Type /Pattern /PatternType 2 /Matrix " + VPD_mat$(m) + " /Shading " + s + " >>")
+    VPD_PN = VPD_PN + 1: VPD_PR = VPD_PR + "/P" + VPD_n$(VPD_PN) + " " + VPD_n$(o) + " 0 R" + CHR$(10)
+    VPD_pattern$ = "P" + VPD_n$(VPD_PN)
+END FUNCTION
+
+''
+' The operators that make kind k's paint (colour c, gradient g) the one to use.
+FUNCTION VPD_paint$ (k AS INTEGER, c AS _UNSIGNED LONG, g AS STRING, strokes AS INTEGER, op AS DOUBLE)
+    DIM s AS STRING
+    IF k <> VEC_P_GRAD THEN VPD_paint$ = VPD_col$(c, 0, op) + _IIF(strokes, " RG", " rg"): EXIT FUNCTION
+    IF VPD_EPS THEN
+        s = VPD_shading$(g, 0, op)
+        IF LEN(s) = 0 THEN VPD_paint$ = VPD_col$(VPD_SC(0), 0, op) + " rg": EXIT FUNCTION
+        VPD_paint$ = "/Pattern setcolorspace << /PatternType 2 /Shading" + CHR$(10) + s + " >>" + CHR$(10) + VPD_mat$(VEC_G.m) + " makepattern setcolor"
+    ELSE
+        VPD_paint$ = "/Pattern " + _IIF(strokes, "CS", "cs") + " /" + VPD_pattern$(g, 0) + _IIF(strokes, " SCN", " scn")
+    END IF
+END FUNCTION
+
+' =============================================================================
+' OBJECTS
+' =============================================================================
+
+''
+' Object i's outline: m l c h (re: an upright box).
+FUNCTION VPD_path$ (i AS LONG)
+    DIM k AS LONG, st AS LONG, s AS STRING, c(0 TO 7) AS DOUBLE, lf AS STRING, n AS LONG
+    lf = CHR$(10)
+    IF VEC_O(i).kind = VEC_RECT _ANDALSO VEC_O(i).p5 * VEC_O(i).p6 = 0 _ANDALSO VEC_mat_is_id%(i) <> 0 THEN
+        VPD_path$ = VEC_f$(VEC_O(i).p1) + " " + VEC_f$(VEC_O(i).p2) + " " + VEC_f$(VEC_O(i).p3) + " " + VEC_f$(VEC_O(i).p4) + " re" + lf
+        EXIT FUNCTION
+    END IF
+    VEC_nodes_of i: VEC_bake
+    IF VEC_NC = 0 THEN EXIT FUNCTION
+    REDIM a(1 TO VEC_NC + 1) AS STRING
+    st = 1
+    FOR k = 1 TO VEC_NC
+        IF k = 1 _ORELSE VEC_ND(k).st <> 0 THEN
+            st = k: s = VEC_f$(VEC_ND(k).x) + " " + VEC_f$(VEC_ND(k).y) + " m" + lf
+        ELSE
+            s = ""
+        END IF
+        n = k + 1
+        IF n <= VEC_NC THEN IF VEC_ND(n).st THEN n = 0
+        IF n > VEC_NC THEN n = 0
+        IF n = 0 THEN
+            IF VEC_ND(st).cl THEN VEC_seg k, st, c(): s = s + VPD_seg$(c(), -1) + "h" + lf
+            IF VEC_ND(st).cl = 0 _ANDALSO st = k THEN s = s + VEC_f$(VEC_ND(k).x) + " " + VEC_f$(VEC_ND(k).y) + " l" + lf ' (a dot)
+        ELSE
+            VEC_seg k, n, c(): s = s + VPD_seg$(c(), 0)
+        END IF
+        a(k) = s
+    NEXT k
+    VEC_sb_clear
+    FOR k = 1 TO VEC_NC: VEC_sb_add a(k): NEXT k
+    VPD_path$ = VEC_sb_text$
+END FUNCTION
+
+FUNCTION VPD_seg$ (c() AS DOUBLE, closes AS INTEGER)
+    IF ABS(c(0) - c(2)) + ABS(c(1) - c(3)) + ABS(c(4) - c(6)) + ABS(c(5) - c(7)) < 0.00001 THEN
+        IF closes = 0 THEN VPD_seg$ = VEC_f$(c(6)) + " " + VEC_f$(c(7)) + " l" + CHR$(10)
+    ELSE
+        VPD_seg$ = VEC_f$(c(2)) + " " + VEC_f$(c(3)) + " " + VEC_f$(c(4)) + " " + VEC_f$(c(5)) + " " + VEC_f$(c(6)) + " " + VEC_f$(c(7)) + " c" + CHR$(10)
+    END IF
+END FUNCTION
+
+FUNCTION VPD_pen$ (i AS LONG)
+    VPD_pen$ = VEC_f$(VEC_O(i).sw) + " w " + VPD_n$(VEC_O(i).cap) + " J " + VPD_n$(VEC_O(i).jn) + " j " + VEC_f$(_MAX(1, VEC_O(i).ml)) + " M [" + VEC_O(i).dash + "] " + VEC_f$(VEC_O(i).dof) + " d"
+END FUNCTION
+
+''
+' Object i (no group).
+SUB VPD_object (i AS LONG)
+    DIM p AS STRING, fil AS INTEGER, stk AS INTEGER, op AS DOUBLE, tg AS STRING, eo AS STRING, af AS DOUBLE, ak AS DOUBLE, mf AS STRING, mk AS STRING, form AS INTEGER, g AS STRING, gs AS STRING, nm AS STRING
+    fil = (VEC_O(i).fk <> VEC_P_NONE): stk = (VEC_O(i).sk <> VEC_P_NONE _ANDALSO VEC_O(i).sw > 0)
+    IF fil = 0 _ANDALSO stk = 0 THEN EXIT SUB
+    p = VPD_path$(i): IF LEN(p) = 0 THEN EXIT SUB
+    op = VEC_O(i).op: tg = VEC_O(i).tg: eo = _IIF(VEC_O(i).rule = VEC_EVENODD, "*", "")
+    IF VPD_EPS THEN
+        IF fil THEN
+            g = VEC_O(i).fg
+            IF LEN(tg) > 0 _ANDALSO VEC_O(i).fk = VEC_P_FLAT THEN ' (the transparency as a gradient to white)
+                g = VPD_tint$(tg, VEC_O(i).fc)
+                VPD_add "gsave " + VPD_paint$(VEC_P_GRAD, 0, g, 0, op)
+            ELSE
+                IF LEN(tg) THEN VPD_note_add "a gradient's transparency left out"
+                VPD_add "gsave " + VPD_paint$(VEC_O(i).fk, VEC_O(i).fc, g, 0, op)
+            END IF
+            VPD_add p + "f" + eo + " grestore"
+        END IF
+        IF stk THEN
+            IF LEN(tg) > 0 _ANDALSO VEC_O(i).sk = VEC_P_FLAT THEN
+                VPD_add "gsave " + VPD_paint$(VEC_P_GRAD, 0, VPD_tint$(tg, VEC_O(i).sc), 1, op)
+            ELSE
+                VPD_add "gsave " + VPD_paint$(VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg, 1, op)
+            END IF
+            VPD_add VPD_pen$(i): VPD_add p + "S grestore"
+        END IF
+        EXIT SUB
+    END IF
+    af = 1: ak = 1
+    IF fil THEN IF VEC_O(i).fk = VEC_P_GRAD THEN IF VPD_faint%(VEC_O(i).fg) THEN mf = VEC_O(i).fg ELSE  ELSE af = _ALPHA32(VEC_O(i).fc) / 255
+    IF stk THEN IF VEC_O(i).sk = VEC_P_GRAD THEN IF VPD_faint%(VEC_O(i).sg) THEN mk = VEC_O(i).sg ELSE  ELSE ak = _ALPHA32(VEC_O(i).sc) / 255
+    IF fil _ANDALSO stk _ANDALSO op >= 0.9999 _ANDALSO LEN(tg + mf + mk) = 0 _ANDALSO af = 1 _ANDALSO ak = 1 THEN
+        VPD_add "q " + VPD_paint$(VEC_O(i).fk, VEC_O(i).fc, VEC_O(i).fg, 0, 1) + " " + VPD_paint$(VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg, 1, 1)
+        VPD_add VPD_pen$(i): VPD_add p + "B" + eo + " Q"
+        EXIT SUB
+    END IF
+    form = (fil _ANDALSO stk _ANDALSO (op < 0.9999 _ORELSE LEN(tg) > 0)) _ORELSE (LEN(tg) > 0 _ANDALSO LEN(mf + mk) > 0)
+    IF form THEN VPD_form_begin
+    IF fil THEN
+        gs = VPD_gs$(af * _IIF(form, 1, op), "", _IIF(LEN(mf), mf, _IIF(form, "", tg)))
+        VPD_add "q " + gs + VPD_paint$(VEC_O(i).fk, VEC_O(i).fc, VEC_O(i).fg, 0, 1): VPD_add p + "f" + eo + " Q"
+    END IF
+    IF stk THEN
+        gs = VPD_gs$(ak * _IIF(form, 1, op), "", _IIF(LEN(mk), mk, _IIF(form, "", tg)))
+        VPD_add "q " + gs + VPD_paint$(VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg, 1, 1): VPD_add VPD_pen$(i): VPD_add p + "S Q"
+    END IF
+    IF form THEN nm = VPD_form_end$(" /Group << /S /Transparency /I true >>"): VPD_add "q " + VPD_gs$(op, "", tg) + "/" + nm + " Do Q"
+END SUB
+
+''
+' EPS: gradient tg (whose alphas count) in colour c.
+FUNCTION VPD_tint$ (tg AS STRING, c AS _UNSIGNED LONG)
+    DIM k AS INTEGER
+    VEC_grad_get tg
+    FOR k = 0 TO VEC_G.n - 1
+        VEC_GS(k).col = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), _ALPHA32(VEC_GS(k).col) * _ALPHA32(c) \ 255)
+    NEXT k
+    VPD_tint$ = VEC_grad$
+END FUNCTION
+
+''
+' The objects in VEC_O.
+SUB VPD_model
+    DIM i AS LONG, st(0 TO 65) AS LONG, n AS INTEGER
+    i = 1
+    DO WHILE i <= VEC_N
+        DO WHILE n > 0 ' (groups that end before this one)
+            IF st(n) >= i THEN EXIT DO
+            VPD_group_end st(n - 1): n = n - 2
+        LOOP
+        IF VEC_O(i).hid THEN i = VEC_end&(i) + 1: _CONTINUE
+        IF VEC_O(i).kind = VEC_GROUP THEN
+            IF (VEC_O(i).op < 0.9999 _ORELSE LEN(VEC_O(i).tg) > 0) _ANDALSO n < 64 THEN
+                VPD_form_begin: n = n + 2: st(n - 1) = i: st(n) = VEC_end&(i)
+                VPD_OP(VPD_LV) = VPD_OP(VPD_LV) * VEC_O(i).op
+            END IF
+        ELSE
+            VPD_object i
+        END IF
+        i = i + 1
+    LOOP
+    DO WHILE n > 0: VPD_group_end st(n - 1): n = n - 2: LOOP
+END SUB
+
+SUB VPD_group_end (i AS LONG)
+    DIM nm AS STRING
+    IF VPD_EPS THEN
+        IF LEN(VEC_O(i).tg) THEN VPD_note_add "a group's transparency left out"
+        VPD_form_join: EXIT SUB
+    END IF
+    nm = VPD_form_end$(" /Group << /S /Transparency /I true >>")
+    VPD_add "q " + VPD_gs$(VEC_O(i).op, "", VEC_O(i).tg) + "/" + nm + " Do Q"
+END SUB
+
+' --- a layer: opacity op, blend mode bm as PDF names it ("" = Normal) ---
+
+SUB VPD_layer_begin (op AS DOUBLE)
+    VPD_form_begin
+    VPD_OP(VPD_LV) = op
+END SUB
+
+SUB VPD_layer_end (op AS DOUBLE, bm AS STRING)
+    DIM nm AS STRING
+    IF VPD_BL(VPD_LV) = 0 THEN VPD_LV = VPD_LV - 1: EXIT SUB
+    IF VPD_EPS _ORELSE (op >= 0.9999 _ANDALSO LEN(bm) = 0) THEN
+        IF LEN(bm) THEN VPD_note_add "blend modes left out"
+        VPD_form_join: EXIT SUB
+    END IF
+    nm = VPD_form_end$(" /Group << /S /Transparency /I true >>")
+    VPD_add "q " + VPD_gs$(op, bm, "") + "/" + nm + " Do Q"
+END SUB
+
+' =============================================================================
+' PICTURES
+' =============================================================================
+
+''
+' Image img at the canvas's top left (what is clear round it cut off).
+SUB VPD_image (img AS LONG)
+    DIM m AS _MEM, w AS LONG, h AS LONG, x AS LONG, y AS LONG, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, o AS _OFFSET, p AS _UNSIGNED LONG, n AS LONG, s AS STRING, al AS STRING, faint AS INTEGER, a AS LONG, ob AS LONG, bm AS _MEM, am AS _MEM, dict AS STRING, q AS DOUBLE
+    w = _WIDTH(img): h = _HEIGHT(img): m = _MEMIMAGE(img): x1 = w: y1 = h: x2 = -1
+    FOR y = 0 TO h - 1
+        o = m.OFFSET + y * w * 4
+        FOR x = 0 TO w - 1
+            _MEMGET m, o + x * 4, p
+            IF p > &HFFFFFF~& THEN
+                IF x < x1 THEN x1 = x
+                IF x > x2 THEN x2 = x
+                IF y < y1 THEN y1 = y
+                y2 = y
+            END IF
+        NEXT x
+    NEXT y
+    IF x2 < 0 THEN _MEMFREE m: EXIT SUB
+    n = VPD_iw&(x1, x2) * VPD_iw&(y1, y2)
+    REDIM b(0 TO n * _IIF(VPD_EPS, 4, 3)) AS _UNSIGNED _BYTE, ab(0 TO n) AS _UNSIGNED _BYTE
+    n = 0: a = 0: q = VPD_OP(VPD_LV)
+    FOR y = y1 TO y2
+        o = m.OFFSET + y * w * 4
+        FOR x = x1 TO x2
+            _MEMGET m, o + x * 4, p
+            IF VPD_EPS THEN ' (a mask sample before each pixel: 255 = leave it out)
+                b(n) = _IIF(_ALPHA32(p) >= 128, 0, 255): n = n + 1
+                IF _ALPHA32(p) > 0 _ANDALSO _ALPHA32(p) < 255 THEN faint = -1
+            ELSE
+                ab(a) = _ALPHA32(p): IF ab(a) < 255 THEN faint = -1
+                a = a + 1
+            END IF
+            IF VPD_EPS <> 0 _ANDALSO q < 0.999 THEN p = _RGB32(255 - q * (255 - _RED32(p)), 255 - q * (255 - _GREEN32(p)), 255 - q * (255 - _BLUE32(p)))
+            b(n) = _RED32(p): b(n + 1) = _GREEN32(p): b(n + 2) = _BLUE32(p): n = n + 3
+        NEXT x
+    NEXT y
+    _MEMFREE m
+    bm = _MEM(b()): s = SPACE$(n): _MEMGET bm, bm.OFFSET, s: _MEMFREE bm
+    w = x2 - x1 + 1: h = y2 - y1 + 1
+    IF VPD_EPS THEN
+        IF faint THEN VPD_note_add "a picture's soft pixels made hard"
+        IF q < 0.999 THEN VPD_note_add "transparency mixed with white (EPS has none)"
+        dict = " /ImageType 1 /Width " + VPD_n$(w) + " /Height " + VPD_n$(h) + " /ImageMatrix [" + VPD_n$(w) + " 0 0 -" + VPD_n$(h) + " 0 " + VPD_n$(h) + "] /BitsPerComponent 8 "
+        VPD_add "gsave [" + VPD_n$(w) + " 0 0 -" + VPD_n$(h) + " " + VPD_n$(x1) + " " + VPD_n$(y1 + h) + "] concat /DeviceRGB setcolorspace"
+        VPD_add "/DS currentfile /ASCII85Decode filter /FlateDecode filter def"
+        VPD_add "<< /ImageType 3 /InterleaveType 1 /MaskDict <<" + dict + "/Decode [0 1] >>"
+        VPD_add "/DataDict <<" + dict + "/Decode [0 1 0 1 0 1] /DataSource DS >> >> image"
+        VPD_add VPD_a85$(_DEFLATE$(s)) + "~>"
+        VPD_add "grestore"
+        EXIT SUB
+    END IF
+    dict = "/Type /XObject /Subtype /Image /Width " + VPD_n$(w) + " /Height " + VPD_n$(h) + " /BitsPerComponent 8 "
+    IF faint THEN
+        am = _MEM(ab()): al = SPACE$(a): _MEMGET am, am.OFFSET, al: _MEMFREE am
+        ob = VPD_obj&(VPD_stream$(dict + "/ColorSpace /DeviceGray", al))
+    END IF
+    ob = VPD_obj&(VPD_stream$(dict + "/ColorSpace /DeviceRGB" + _IIF(faint, " /SMask " + VPD_n$(ob) + " 0 R", ""), s))
+    VPD_XN = VPD_XN + 1: VPD_XR = VPD_XR + "/X" + VPD_n$(VPD_XN) + " " + VPD_n$(ob) + " 0 R" + CHR$(10)
+    VPD_add "q " + VPD_n$(w) + " 0 0 -" + VPD_n$(h) + " " + VPD_n$(x1) + " " + VPD_n$(y1 + h) + " cm /X" + VPD_n$(VPD_XN) + " Do Q"
+END SUB
+
+FUNCTION VPD_iw& (a AS LONG, b AS LONG)
+    VPD_iw& = b - a + 1
+END FUNCTION
+
+''
+' Image img's colours over white, three bytes a pixel.
+FUNCTION VPD_rgb$ (img AS LONG)
+    DIM m AS _MEM, n AS LONG, k AS LONG, p AS _UNSIGNED LONG, a AS LONG, s AS STRING
+    m = _MEMIMAGE(img): n = CLNG(_WIDTH(img)) * _HEIGHT(img): s = SPACE$(n * 3)
+    FOR k = 0 TO n - 1
+        _MEMGET m, m.OFFSET + k * 4, p: a = _ALPHA32(p)
+        ASC(s, k * 3 + 1) = (_RED32(p) * a + 255 * (255 - a)) \ 255
+        ASC(s, k * 3 + 2) = (_GREEN32(p) * a + 255 * (255 - a)) \ 255
+        ASC(s, k * 3 + 3) = (_BLUE32(p) * a + 255 * (255 - a)) \ 255
+    NEXT k
+    _MEMFREE m
+    VPD_rgb$ = s
+END FUNCTION
+
+''
+' s in ASCII85, 75 characters a line.
+FUNCTION VPD_a85$ (s AS STRING)
+    DIM i AS LONG, j AS INTEGER, v AS _UNSIGNED _INTEGER64, o AS STRING, p AS LONG, n AS INTEGER, d(0 TO 4) AS INTEGER, ln AS INTEGER
+    o = SPACE$((LEN(s) \ 4) * 5 + LEN(s) \ 50 + 16): p = 1
+    FOR i = 1 TO LEN(s) STEP 4
+        n = _MIN(4, LEN(s) - i + 1): v = 0
+        FOR j = 0 TO 3: v = v * 256: IF j < n THEN v = v + ASC(s, i + j)
+        NEXT j
+        IF ln >= 75 THEN ASC(o, p) = 10: p = p + 1: ln = 0
+        IF v = 0 _ANDALSO n = 4 THEN
+            ASC(o, p) = 122: p = p + 1: ln = ln + 1
+        ELSE
+            FOR j = 4 TO 0 STEP -1: d(j) = v MOD 85: v = v \ 85: NEXT j
+            FOR j = 0 TO n: ASC(o, p) = d(j) + 33: p = p + 1: ln = ln + 1: NEXT j
+        END IF
+    NEXT i
+    VPD_a85$ = LEFT$(o, p - 1)
+END FUNCTION
+
+' =============================================================================
+' THE FILE
+' =============================================================================
+
+''
+' title its name; thumb a small picture of it (0 = none) that DRAW reads back.
+FUNCTION VPD_end$ (title AS STRING, thumb AS LONG)
+    DIM lf AS STRING, i AS LONG, x AS STRING, at0 AS LONG, nm AS STRING, tt AS STRING, z AS STRING, th AS STRING
+    lf = CHR$(10)
+    FOR i = 1 TO LEN(title)
+        IF ASC(title, i) > 31 _ANDALSO ASC(title, i) < 127 _ANDALSO INSTR("()\", MID$(title, i, 1)) = 0 THEN tt = tt + MID$(title, i, 1) ELSE tt = tt + "_"
+    NEXT i
+    IF VPD_EPS THEN
+        VEC_sb_clear
+        VEC_sb_add "%!PS-Adobe-3.0 EPSF-3.0" + lf + "%%BoundingBox: 0 0" + STR$(VPD_W) + STR$(VPD_H) + lf + "%%HiResBoundingBox: 0 0" + STR$(VPD_W) + STR$(VPD_H) + lf
+        VEC_sb_add "%%Title: (" + tt + ")" + lf + "%%Creator: DRAW" + lf + "%%LanguageLevel: 3" + lf + "%%Pages: 1" + lf + "%%EndComments" + lf
+        IF thumb < -1 THEN
+            z = _BASE64ENCODE$(_DEFLATE$(VPD_rgb$(thumb)))
+            VEC_sb_add "%%BeginDRAWPreview:" + STR$(_WIDTH(thumb)) + STR$(_HEIGHT(thumb)) + lf
+            FOR i = 1 TO LEN(z) STEP 76: VEC_sb_add "%" + MID$(z, i, 76) + lf: NEXT i
+            VEC_sb_add "%%EndDRAWPreview" + lf
+        END IF
+        VEC_sb_add "%%Page: 1 1" + lf + "20 dict begin gsave" + lf
+        VEC_sb_add "/m /moveto load def /l /lineto load def /c /curveto load def /h /closepath load def /f /fill load def /f* /eofill load def /S /stroke load def" + lf
+        VEC_sb_add "/w /setlinewidth load def /J /setlinecap load def /j /setlinejoin load def /M /setmiterlimit load def /d /setdash load def" + lf
+        VEC_sb_add "/rg { /DeviceRGB setcolorspace setcolor } bind def /RG /rg load def" + lf
+        VEC_sb_add "/re { 4 2 roll moveto exch dup 0 rlineto exch 0 exch rlineto neg 0 rlineto closepath } bind def" + lf
+        VEC_sb_add "0 " + VPD_n$(VPD_H) + " translate 1 -1 scale 0 0 " + VPD_n$(VPD_W) + " " + VPD_n$(VPD_H) + " rectclip" + lf
+        VEC_sb_add LEFT$(VPD_B(0), VPD_BL(0)) + "grestore end" + lf + "showpage" + lf + "%%Trailer" + lf + "%%EOF" + lf
+        VPD_end$ = VEC_sb_text$
+        EXIT FUNCTION
+    END IF
+    VPD_LV = 1: VPD_B(1) = VPD_B(0): VPD_BL(1) = VPD_BL(0) ' (all of it a form too: a pattern's matrix counts from its form's space, not the page's)
+    nm = VPD_form_end$("")
+    i = VPD_obj&(VPD_stream$("", "q 1 0 0 -1 0 " + VPD_n$(VPD_H) + " cm /" + nm + " Do Q")): x = VPD_n$(i)
+    IF thumb < -1 THEN th = " /Thumb " + VPD_n$(VPD_obj&(VPD_stream$("/DRAWThumb true /Width " + VPD_n$(_WIDTH(thumb)) + " /Height " + VPD_n$(_HEIGHT(thumb)) + " /BitsPerComponent 8 /ColorSpace /DeviceRGB", VPD_rgb$(thumb)))) + " 0 R"
+    VPD_O(1) = "<< /Type /Catalog /Pages 2 0 R >>"
+    VPD_O(2) = "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"
+    VPD_O(3) = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + VPD_n$(VPD_W) + " " + VPD_n$(VPD_H) + "] /Resources 4 0 R /Contents " + x + " 0 R /Group << /S /Transparency /CS /DeviceRGB >>" + th + " >>"
+    VPD_O(4) = "<< /ProcSet [/PDF /ImageC /ImageB]" + _IIF(LEN(VPD_GSR), " /ExtGState <<" + lf + VPD_GSR + ">>", "") + _IIF(LEN(VPD_PR), " /Pattern <<" + lf + VPD_PR + ">>", "") + " /XObject <<" + lf + VPD_XR + ">> >>"
+    VPD_O(5) = "<< /Title (" + tt + ") /Creator (DRAW) >>"
+    VEC_sb_clear
+    VEC_sb_add "%PDF-1.4" + lf + "%" + CHR$(226) + CHR$(227) + CHR$(207) + CHR$(211) + lf
+    x = "xref" + lf + "0 " + VPD_n$(VPD_ON + 1) + lf + "0000000000 65535 f " + lf
+    FOR i = 1 TO VPD_ON
+        x = x + RIGHT$("0000000000" + VPD_n$(VEC_SBN), 10) + " 00000 n " + lf
+        VEC_sb_add VPD_n$(i) + " 0 obj" + lf + VPD_O(i) + lf + "endobj" + lf
+        VPD_O(i) = ""
+    NEXT i
+    at0 = VEC_SBN
+    VEC_sb_add x + "trailer" + lf + "<< /Size " + VPD_n$(VPD_ON + 1) + " /Root 1 0 R /Info 5 0 R >>" + lf + "startxref" + lf + VPD_n$(at0) + lf + "%%EOF" + lf
+    VPD_end$ = VEC_sb_text$
+END FUNCTION

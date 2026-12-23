@@ -131,7 +131,8 @@ The sheet is always in play order (R-04), so an op moves pixels:
    whole rows, R-03). It keeps zoom / scroll and records no Resize Canvas step.
 4. `ANIM_OPS_move_cells`: per layer, a copy, then each cell 1..max(old, new) is cleared and
    given its source cell (`_DONTBLEND`, apron offsets - gotcha 14). Margins, gutters and the
-   space past the cells are left alone. **Text and symbol-child layers stay put** (text is
+   space past the cells are left alone. (Vector layers: `VANM_frame_op` moves their objects,
+   see `draw-vector-layers.md`.) **Text and symbol-child layers stay put** (text is
    redrawn from its words, a linked copy from its parent); groups have no pixels.
 5. `ANIM_apply_plan`: the holds follow their frames (blank = 1), count = wanted = newCount.
 6. One undo record (below), `INVALIDATE_canvas`, status "Add Frame: frame n of m".

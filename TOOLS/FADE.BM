@@ -1,0 +1,291 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/FADE.BM - a picture layer's transparency gradient (FAD_). See FADE.BI.
+' =============================================================================
+
+FUNCTION FAD_can% (slot AS INTEGER)
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(slot).imgHandle& >= -1 THEN EXIT FUNCTION
+    FAD_can% = (LAYERS(slot).layerType% = LAYER_TYPE_IMAGE)
+END FUNCTION
+
+''
+' The entry of the layer in slot (0 = it has no fade).
+FUNCTION FAD_of% (slot AS INTEGER)
+    DIM k AS INTEGER, id AS LONG
+    IF FAD_can%(slot) = 0 THEN EXIT FUNCTION
+    id = LAYERS(slot).historyId&
+    FOR k = 1 TO FAD_MAX: IF FAD(k).id = id THEN FAD_of% = k: EXIT FUNCTION
+    NEXT k
+END FUNCTION
+
+SUB FAD_drop (k AS INTEGER)
+    IF k < 1 THEN EXIT SUB
+    IF FAD(k).img < -1 THEN _FREEIMAGE FAD(k).img
+    FAD(k).id = 0: FAD(k).img = 0: FAD_G(k) = ""
+END SUB
+
+SUB FAD_new_document
+    DIM k AS INTEGER
+    FOR k = 1 TO FAD_MAX: IF FAD(k).id THEN FAD_drop k
+    NEXT k
+    FAD_BEFORE = "": FAD_SEEN = "": FAD_SLOW = 0
+END SUB
+
+''
+' An entry for slot with picture img (which becomes the entry's). 0 = no room.
+FUNCTION FAD_add% (slot AS INTEGER, img AS LONG, g AS STRING)
+    DIM k AS INTEGER, j AS INTEGER
+    k = FAD_of%(slot)
+    IF k = 0 THEN
+        FOR k = 1 TO FAD_MAX: IF FAD(k).id = 0 THEN EXIT FOR
+        NEXT k
+        IF k > FAD_MAX THEN ' (those of layers that are gone, not even in an undo step's way)
+            FOR j = 1 TO FAD_MAX: IF HISTORY_find_layer_slot_by_id%(FAD(j).id) = 0 THEN FAD_drop j: k = j
+            NEXT j
+            IF k > FAD_MAX THEN _FREEIMAGE img: EXIT FUNCTION
+        END IF
+    END IF
+    IF FAD(k).img < -1 _ANDALSO FAD(k).img <> img THEN _FREEIMAGE FAD(k).img
+    FAD(k).id = LAYERS(slot).historyId&: FAD(k).img = img: FAD_G(k) = g
+    FAD(k).ax = LAYERS(slot).apronW%: FAD(k).ay = LAYERS(slot).apronH%: FAD(k).cw = SCRN.canvasW&: FAD(k).ch = SCRN.canvasH&
+    FAD_add% = k
+END FUNCTION
+
+''
+' Entry k's gradient as the native part's mask, in the buffer's pixels.
+SUB FAD_mask (k AS INTEGER)
+    DIM m AS VEC_MATRIX
+    VEC_mat_set m, 1, 0, 0, 1, FAD(k).ax, FAD(k).ay
+    VECR_grad VEC_grad_move$(FAD_G(k), m), 1
+END SUB
+
+''
+' Entry k laid on its layer.
+SUB FAD_lay (k AS INTEGER, slot AS INTEGER)
+    DIM a AS _MEM, b AS _MEM
+    IF _WIDTH(FAD(k).img) <> _WIDTH(LAYERS(slot).imgHandle&) _ORELSE _HEIGHT(FAD(k).img) <> _HEIGHT(LAYERS(slot).imgHandle&) THEN EXIT SUB
+    FAD_mask k
+    a = _MEMIMAGE(FAD(k).img): b = _MEMIMAGE(LAYERS(slot).imgHandle&)
+    vg_fade_mul a.OFFSET, b.OFFSET, _WIDTH(FAD(k).img), _HEIGHT(FAD(k).img)
+    _MEMFREE a: _MEMFREE b
+    vg_nomask
+    FAD_dirty slot
+END SUB
+
+SUB FAD_dirty (slot AS INTEGER)
+    LAYERS(slot).contentDirty% = TRUE: LAYERS(slot).apronCacheValid% = FALSE
+    BLEND_invalidate_cache
+    CANVAS_DIRTY% = TRUE: INVALIDATE_scene: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The layer in slot looked at: what changed on it since goes into the picture kept here.
+SUB FAD_sync (slot AS INTEGER)
+    DIM k AS INTEGER, n AS LONG, w AS LONG, h AS LONG, a AS _MEM, b AS _MEM, img AS LONG, dx AS LONG, dy AS LONG, m AS VEC_MATRIX
+    k = FAD_of%(slot): IF k = 0 THEN EXIT SUB
+    IF FAD(k).cw <> SCRN.canvasW& _ORELSE FAD(k).ch <> SCRN.canvasH& THEN FAD_drop k: EXIT SUB
+    w = _WIDTH(LAYERS(slot).imgHandle&): h = _HEIGHT(LAYERS(slot).imgHandle&)
+    IF FAD(k).ax <> LAYERS(slot).apronW% _ORELSE FAD(k).ay <> LAYERS(slot).apronH% _ORELSE _WIDTH(FAD(k).img) <> w _ORELSE _HEIGHT(FAD(k).img) <> h THEN
+        img = FAD_shifted&(FAD(k).img, w, h, LAYERS(slot).apronW% - FAD(k).ax, LAYERS(slot).apronH% - FAD(k).ay) ' (its buffer grew or shrank)
+        IF img >= -1 THEN FAD_drop k: EXIT SUB
+        k = FAD_add%(slot, img, FAD_G(k)): IF k = 0 THEN EXIT SUB
+    END IF
+    FAD_mask k
+    a = _MEMIMAGE(FAD(k).img): b = _MEMIMAGE(LAYERS(slot).imgHandle&)
+    n = vg_fade_diff&(a.OFFSET, b.OFFSET, w, h)
+    IF n > 0 THEN
+        IF vg_fade_shift&(a.OFFSET, b.OFFSET, w, h) THEN
+            dx = vg_fade_dx&: dy = vg_fade_dy&
+        ELSEIF n <= 600 THEN
+            vg_fade_take a.OFFSET, b.OFFSET, w, h
+        ELSE
+            n = -1
+        END IF
+    END IF
+    _MEMFREE a: _MEMFREE b
+    vg_nomask
+    IF n < 0 THEN FAD_drop k: EXIT SUB
+    IF dx = 0 _ANDALSO dy = 0 THEN EXIT SUB
+    img = FAD_shifted&(FAD(k).img, w, h, dx, dy): IF img >= -1 THEN EXIT SUB
+    VEC_mat_set m, 1, 0, 0, 1, dx, dy
+    k = FAD_add%(slot, img, VEC_grad_move$(FAD_G(k), m))
+END SUB
+
+''
+' A w x h copy of src, dx, dy further on.
+FUNCTION FAD_shifted& (src AS LONG, w AS LONG, h AS LONG, dx AS LONG, dy AS LONG)
+    DIM img AS LONG
+    img = _NEWIMAGE(w, h, 32): IF img >= -1 THEN EXIT FUNCTION
+    _DONTBLEND img: _DONTBLEND src: _PUTIMAGE (dx, dy), src, img: _BLEND img
+    FAD_shifted& = img
+END FUNCTION
+
+''
+' The gradient of the layer in slot ("" = none). Looks at the layer again when an undo step
+' came or went, or another layer is current.
+FUNCTION FAD_grad$ (slot AS INTEGER)
+    DIM k AS INTEGER, s AS STRING
+    k = FAD_of%(slot): IF k = 0 THEN EXIT FUNCTION
+    s = MKL$(FAD(k).id) + MKL$(HISTORY.current%) + MKL$(HISTORY.count%) + MKL$(UNDO_SEQ)
+    IF s <> FAD_SEEN _ANDALSO MOUSE.B1% = 0 THEN
+        FAD_sync slot: FAD_SEEN = s: k = FAD_of%(slot)
+        IF k = 0 THEN EXIT FUNCTION
+    END IF
+    FAD_grad$ = FAD_G(k)
+END FUNCTION
+
+' =============================================================================
+' A CHANGE
+' =============================================================================
+
+SUB FAD_begin (slot AS INTEGER)
+    FAD_sync slot: FAD_SLOW = 0
+    FAD_BEFORE = FAD_state$(slot)
+END SUB
+
+''
+' The layer in slot with gradient g: shown now unless that is slow and last1 = 0.
+SUB FAD_put (slot AS INTEGER, g AS STRING, last1 AS INTEGER)
+    DIM k AS INTEGER, img AS LONG, t AS DOUBLE
+    k = FAD_of%(slot)
+    IF k = 0 THEN
+        img = _COPYIMAGE(LAYERS(slot).imgHandle&, 32): IF img >= -1 THEN EXIT SUB
+        k = FAD_add%(slot, img, g): IF k = 0 THEN EXIT SUB
+    END IF
+    FAD_G(k) = g
+    IF FAD_SLOW _ANDALSO last1 = 0 THEN EXIT SUB
+    t = TIMER(.001): FAD_lay k, slot
+    IF TIMER(.001) - t > .06 THEN FAD_SLOW = -1
+END SUB
+
+SUB FAD_commit (slot AS INTEGER, label AS STRING)
+    DIM k AS INTEGER, t AS STRING
+    k = FAD_of%(slot)
+    IF FAD_SLOW _ANDALSO k > 0 THEN FAD_lay k, slot
+    t = FAD_state$(slot)
+    IF t <> FAD_BEFORE THEN HISTORY_record_fade LAYERS(slot).historyId&, slot, FAD_BEFORE, t, label
+    FAD_BEFORE = "": FAD_SEEN = ""
+    HISTORY_saved_this_frame% = TRUE
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB FAD_cancel (slot AS INTEGER)
+    FAD_state_put slot, FAD_BEFORE: FAD_BEFORE = "": FAD_SEEN = ""
+END SUB
+
+''
+' The fade taken off the current layer: bake = its pixels stay as they look, else they are what
+' they were without it.
+SUB FAD_remove (slot AS INTEGER, bake AS INTEGER)
+    DIM k AS INTEGER
+    IF LEN(FAD_grad$(slot)) = 0 THEN STATUS_flash "THIS LAYER HAS NO TRANSPARENCY GRADIENT": EXIT SUB
+    FAD_begin slot: k = FAD_of%(slot): IF k = 0 THEN EXIT SUB
+    IF bake = 0 THEN
+        FAD_pixels_put LAYERS(slot).imgHandle&, FAD_pixels$(FAD(k).img): FAD_dirty slot
+    END IF
+    FAD_drop k
+    FAD_commit slot, _IIF(bake, "Apply Transparency", "Remove Transparency")
+END SUB
+
+' =============================================================================
+' ITS STATE AS TEXT: the layer's pixels; with a fade the gradient and the picture behind it
+' =============================================================================
+
+FUNCTION FAD_pixels$ (img AS LONG)
+    DIM m AS _MEM, s AS STRING
+    s = SPACE$(CLNG(_WIDTH(img)) * _HEIGHT(img) * 4)
+    m = _MEMIMAGE(img): _MEMGET m, m.OFFSET, s: _MEMFREE m
+    FAD_pixels$ = s
+END FUNCTION
+
+SUB FAD_pixels_put (img AS LONG, s AS STRING)
+    DIM m AS _MEM
+    IF LEN(s) <> CLNG(_WIDTH(img)) * _HEIGHT(img) * 4 THEN EXIT SUB
+    m = _MEMIMAGE(img): _MEMPUT m, m.OFFSET, s: _MEMFREE m
+END SUB
+
+FUNCTION FAD_state$ (slot AS INTEGER)
+    DIM k AS INTEGER, h AS STRING, s AS STRING
+    k = FAD_of%(slot)
+    IF k THEN h = FAD_G(k)
+    s = FAD_pixels$(LAYERS(slot).imgHandle&): IF k THEN s = s + FAD_pixels$(FAD(k).img)
+    FAD_state$ = MKL$(LAYERS(slot).apronW%) + MKL$(LAYERS(slot).apronH%) + MKL$(_WIDTH(LAYERS(slot).imgHandle&)) + MKL$(_HEIGHT(LAYERS(slot).imgHandle&)) + MKL$(LEN(h)) + h + MKL$(LEN(s)) + _DEFLATE$(s, 1)
+END FUNCTION
+
+SUB FAD_state_put (slot AS INTEGER, st AS STRING)
+    DIM g AS STRING, s AS STRING, n AS LONG, w AS LONG, h AS LONG, ax AS LONG, ay AS LONG, a AS LONG, b AS LONG, k AS INTEGER, old AS LONG
+    IF FAD_can%(slot) = 0 _ORELSE LEN(st) < 24 THEN EXIT SUB
+    ax = CVL(MID$(st, 1, 4)): ay = CVL(MID$(st, 5, 4)): w = CVL(MID$(st, 9, 4)): h = CVL(MID$(st, 13, 4)): n = CVL(MID$(st, 17, 4))
+    IF w < 1 _ORELSE h < 1 _ORELSE w > 32767 _ORELSE h > 32767 _ORELSE n < 0 _ORELSE LEN(st) < 24 + n THEN EXIT SUB
+    g = MID$(st, 21, n)
+    s = _INFLATE$(MID$(st, 25 + n), CVL(MID$(st, 21 + n, 4)))
+    n = w * h * 4: IF LEN(s) <> n * _IIF(LEN(g), 2, 1) THEN EXIT SUB
+    a = _NEWIMAGE(w, h, 32): IF a >= -1 THEN EXIT SUB
+    FAD_pixels_put a, LEFT$(s, n)
+    old = LAYERS(slot).imgHandle&
+    IF ax <> LAYERS(slot).apronW% _ORELSE ay <> LAYERS(slot).apronH% _ORELSE w <> _WIDTH(old) _ORELSE h <> _HEIGHT(old) THEN
+        b = FAD_shifted&(a, _WIDTH(old), _HEIGHT(old), LAYERS(slot).apronW% - ax, LAYERS(slot).apronH% - ay)
+        IF b < -1 THEN FAD_pixels_put old, FAD_pixels$(b): _FREEIMAGE b
+    ELSE
+        FAD_pixels_put old, LEFT$(s, n)
+    END IF
+    k = FAD_of%(slot): FAD_drop k
+    IF LEN(g) THEN
+        FAD_pixels_put a, MID$(s, n + 1)
+        b = FAD_shifted&(a, _WIDTH(old), _HEIGHT(old), LAYERS(slot).apronW% - ax, LAYERS(slot).apronH% - ay)
+        IF b < -1 THEN k = FAD_add%(slot, b, g)
+    END IF
+    _FREEIMAGE a
+    FAD_SEEN = "": FAD_dirty slot
+END SUB
+
+SUB FAD_history_apply (id AS LONG, st AS STRING)
+    DIM slot AS INTEGER
+    slot = HISTORY_find_layer_slot_by_id%(id)
+    IF slot THEN FAD_state_put slot, st
+END SUB
+
+''
+' The copy of a layer has its own fade.
+SUB FAD_duplicate (fromSlot AS INTEGER, toSlot AS INTEGER)
+    DIM k AS INTEGER, img AS LONG
+    k = FAD_of%(fromSlot): IF k = 0 _ORELSE FAD_can%(toSlot) = 0 THEN EXIT SUB
+    FAD_sync fromSlot: k = FAD_of%(fromSlot): IF k = 0 THEN EXIT SUB
+    img = _COPYIMAGE(FAD(k).img, 32)
+    IF img < -1 THEN k = FAD_add%(toSlot, img, FAD_G(k))
+END SUB
+
+' =============================================================================
+' IN THE .draw: the layers' ids and states
+' =============================================================================
+
+FUNCTION FAD_chunk$
+    DIM i AS INTEGER, s AS STRING, t AS STRING
+    FOR i = 1 TO MAX_LAYERS
+        IF FAD_of%(i) > 0 _ANDALSO DRW_saves%(i) THEN
+            FAD_sync i
+            IF FAD_of%(i) THEN t = FAD_state$(i): s = s + MKL$(LAYERS(i).historyId&) + MKL$(LEN(t)) + t
+        END IF
+    NEXT i
+    IF LEN(s) THEN FAD_chunk$ = "FD01" + s
+END FUNCTION
+
+SUB FAD_read_chunk (s AS STRING)
+    DIM p AS LONG, n AS LONG
+    IF LEFT$(s, 4) <> "FD01" THEN _LOGWARN "FAD_read_chunk: unknown drFd version": EXIT SUB
+    p = 5
+    DO WHILE p + 8 <= LEN(s)
+        n = CVL(MID$(s, p + 4, 4)): IF n < 1 _ORELSE p + 7 + n > LEN(s) THEN EXIT DO
+        FAD_history_apply CVL(MID$(s, p, 4)), MID$(s, p + 8, n): p = p + 8 + n
+    LOOP
+END SUB
+
+''
+' For QA: FADE the current layer has one | its gradient's short text.
+FUNCTION FAD_dump$
+    DIM g AS STRING
+    IF CURRENT_TOOL% <> TOOL_TRANSPARENCY THEN EXIT FUNCTION
+    g = FAD_grad$(CURRENT_LAYER%)
+    FAD_dump$ = "FADE" + DOCK_n$(ABS(LEN(g) > 0)) + CHR$(10)
+END FUNCTION

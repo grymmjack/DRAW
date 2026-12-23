@@ -1,0 +1,865 @@
+''
+' DRAW - TOOLS/VECTOR-NODES.BM
+' =============================================================================
+' Editing the nodes of a path. See VECTOR-NODES.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+FUNCTION VEC_nsel&
+    DIM k AS LONG, n AS LONG
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).sel THEN n = n + 1
+    NEXT k
+    VEC_nsel& = n
+END FUNCTION
+
+''
+' The length of node k's handle h (VEC_H_*); 0 = it has none.
+FUNCTION VEC_h_len# (k AS LONG, h AS INTEGER)
+    DIM l AS DOUBLE
+    IF h = VEC_H_IN THEN l = _HYPOT(VEC_ND(k).ix - VEC_ND(k).x, VEC_ND(k).iy - VEC_ND(k).y) ELSE l = _HYPOT(VEC_ND(k).ox - VEC_ND(k).x, VEC_ND(k).oy - VEC_ND(k).y)
+    IF l > 0.000001 THEN VEC_h_len# = l
+END FUNCTION
+
+SUB VEC_h_set (k AS LONG, h AS INTEGER, x AS DOUBLE, y AS DOUBLE)
+    IF h = VEC_H_IN THEN VEC_ND(k).ix = x: VEC_ND(k).iy = y ELSE VEC_ND(k).ox = x: VEC_ND(k).oy = y
+END SUB
+
+''
+' The node on side h of k (0 = none: an open end).
+FUNCTION VEC_side& (k AS LONG, h AS INTEGER)
+    IF h = VEC_H_IN THEN VEC_side& = VEC_pv&(k) ELSE VEC_side& = VEC_nx&(k)
+END FUNCTION
+
+''
+' TRUE when the segment on side h of node k is a straight one.
+FUNCTION VEC_side_line% (k AS LONG, h AS INTEGER)
+    DIM q AS LONG
+    q = VEC_side&(k, h)
+    IF q = 0 THEN EXIT FUNCTION
+    IF h = VEC_H_IN THEN VEC_side_line% = VEC_is_line%(q, k) ELSE VEC_side_line% = VEC_is_line%(k, q)
+END FUNCTION
+
+''
+' Node k moved with its handles.
+SUB VEC_node_move (k AS LONG, dx AS DOUBLE, dy AS DOUBLE)
+    VEC_ND(k).x = VEC_ND(k).x + dx: VEC_ND(k).y = VEC_ND(k).y + dy
+    VEC_ND(k).ix = VEC_ND(k).ix + dx: VEC_ND(k).iy = VEC_ND(k).iy + dy
+    VEC_ND(k).ox = VEC_ND(k).ox + dx: VEC_ND(k).oy = VEC_ND(k).oy + dy
+END SUB
+
+''
+' The selected nodes moved.
+SUB VEC_sel_move (dx AS DOUBLE, dy AS DOUBLE)
+    DIM k AS LONG
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).sel THEN VEC_node_move k, dx, dy
+    NEXT k
+    VEC_tie_all
+END SUB
+
+''
+' After nodes moved: AUTO nodes worked out again, and a smooth node between a line and a
+' curve keeps its handle in line with the line.
+SUB VEC_tie_all
+    DIM k AS LONG
+    VEC_auto_all
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).tp = VEC_SMOOTH _ORELSE VEC_ND(k).tp = VEC_SYMM THEN VEC_tie_line k
+    NEXT k
+END SUB
+
+SUB VEC_tie_line (k AS LONG)
+    DIM h AS INTEGER, q AS LONG, l AS DOUBLE, d AS DOUBLE
+    FOR h = VEC_H_IN TO VEC_H_OUT
+        IF VEC_side_line%(k, h) THEN
+            l = VEC_h_len#(k, 3 - h): q = VEC_side&(k, h)
+            d = _HYPOT(VEC_ND(k).x - VEC_ND(q).x, VEC_ND(k).y - VEC_ND(q).y)
+            IF l > 0 _ANDALSO d > 1E-9 THEN VEC_h_set k, 3 - h, VEC_ND(k).x + (VEC_ND(k).x - VEC_ND(q).x) * l / d, VEC_ND(k).y + (VEC_ND(k).y - VEC_ND(q).y) * l / d: EXIT SUB
+        END IF
+    NEXT h
+END SUB
+
+''
+' Handle h of node k put at x, y; the other one follows by the node's type (SMOOTH: turns
+' and keeps its length; SYMMETRIC: the mirror; AUTO becomes SMOOTH). alone1: only this one,
+' the node is a CUSP from now on.
+SUB VEC_handle_put (k AS LONG, h AS INTEGER, x AS DOUBLE, y AS DOUBLE, alone1 AS INTEGER)
+    DIM l AS DOUBLE, d AS DOUBLE, q AS LONG, ux AS DOUBLE, uy AS DOUBLE
+    IF alone1 THEN VEC_ND(k).tp = VEC_CUSP
+    IF VEC_ND(k).tp = VEC_AUTO THEN VEC_ND(k).tp = VEC_SMOOTH
+    IF VEC_ND(k).tp <> VEC_CUSP _ANDALSO VEC_side_line%(k, 3 - h) THEN ' along the line on the other side
+        q = VEC_side&(k, 3 - h)
+        ux = VEC_ND(k).x - VEC_ND(q).x: uy = VEC_ND(k).y - VEC_ND(q).y: d = _HYPOT(ux, uy)
+        IF d > 1E-9 THEN
+            ux = ux / d: uy = uy / d: l = _MAX(0, (x - VEC_ND(k).x) * ux + (y - VEC_ND(k).y) * uy)
+            VEC_h_set k, h, VEC_ND(k).x + ux * l, VEC_ND(k).y + uy * l
+            EXIT SUB
+        END IF
+    END IF
+    VEC_h_set k, h, x, y
+    IF VEC_ND(k).tp = VEC_CUSP _ORELSE VEC_side&(k, 3 - h) = 0 THEN EXIT SUB
+    ux = x - VEC_ND(k).x: uy = y - VEC_ND(k).y: d = _HYPOT(ux, uy)
+    IF d < 1E-9 THEN
+        IF VEC_ND(k).tp = VEC_SYMM THEN VEC_h_set k, 3 - h, VEC_ND(k).x, VEC_ND(k).y
+        EXIT SUB
+    END IF
+    l = _IIF(VEC_ND(k).tp = VEC_SYMM, d, VEC_h_len#(k, 3 - h))
+    VEC_h_set k, 3 - h, VEC_ND(k).x - ux * l / d, VEC_ND(k).y - uy * l / d
+END SUB
+
+''
+' Both handles pulled out of node k, one at x, y (Alt + a drag from a node).
+SUB VEC_handles_pull (k AS LONG, x AS DOUBLE, y AS DOUBLE)
+    VEC_ND(k).tp = VEC_SYMM: VEC_ND(k).ct = VEC_CR_SHARP
+    IF VEC_nx&(k) THEN VEC_h_set k, VEC_H_OUT, x, y
+    IF VEC_pv&(k) THEN VEC_h_set k, VEC_H_IN, 2 * VEC_ND(k).x - x, 2 * VEC_ND(k).y - y
+END SUB
+
+''
+' Node k without handles: a corner.
+SUB VEC_handles_off (k AS LONG)
+    VEC_ND(k).tp = VEC_CUSP
+    VEC_h_set k, VEC_H_IN, VEC_ND(k).x, VEC_ND(k).y: VEC_h_set k, VEC_H_OUT, VEC_ND(k).x, VEC_ND(k).y
+END SUB
+
+''
+' Node k's type; its handles are made to fit it.
+SUB VEC_node_type (k AS LONG, tp AS INTEGER)
+    DIM li AS DOUBLE, lo AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE, d AS DOUBLE, ti AS INTEGER, too AS INTEGER, ex AS DOUBLE, ey AS DOUBLE
+    VEC_ND(k).tp = tp
+    IF tp = VEC_CUSP THEN EXIT SUB
+    VEC_ND(k).ct = VEC_CR_SHARP
+    IF tp = VEC_AUTO THEN VEC_auto_node k: EXIT SUB
+    IF VEC_pv&(k) = 0 _ORELSE VEC_nx&(k) = 0 THEN EXIT SUB
+    ti = VEC_side_line%(k, VEC_H_IN): too = VEC_side_line%(k, VEC_H_OUT)
+    li = VEC_h_len#(k, VEC_H_IN): lo = VEC_h_len#(k, VEC_H_OUT)
+    IF tp = VEC_SMOOTH _ANDALSO (ti <> 0) <> (too <> 0) THEN ' beside a line: the curve leaves it in line
+        IF _IIF(ti, lo, li) = 0 THEN
+            ex = VEC_ND(k).x: ey = VEC_ND(k).y: VEC_auto_node k
+            IF ti THEN VEC_h_set k, VEC_H_IN, ex, ey ELSE VEC_h_set k, VEC_H_OUT, ex, ey
+        END IF
+        VEC_tie_line k
+        EXIT SUB
+    END IF
+    IF li = 0 _ORELSE lo = 0 THEN ' (a handle that was not there: as AUTO would have it)
+        dx = VEC_ND(k).ix: dy = VEC_ND(k).iy: ex = VEC_ND(k).ox: ey = VEC_ND(k).oy
+        VEC_auto_node k
+        IF li > 0 THEN
+            d = VEC_h_len#(k, VEC_H_OUT): VEC_h_set k, VEC_H_IN, dx, dy
+            VEC_h_set k, VEC_H_OUT, VEC_ND(k).x - (dx - VEC_ND(k).x) * d / li, VEC_ND(k).y - (dy - VEC_ND(k).y) * d / li
+        ELSEIF lo > 0 THEN
+            d = VEC_h_len#(k, VEC_H_IN): VEC_h_set k, VEC_H_OUT, ex, ey
+            VEC_h_set k, VEC_H_IN, VEC_ND(k).x - (ex - VEC_ND(k).x) * d / lo, VEC_ND(k).y - (ey - VEC_ND(k).y) * d / lo
+        END IF
+        li = VEC_h_len#(k, VEC_H_IN): lo = VEC_h_len#(k, VEC_H_OUT)
+        IF li = 0 _ORELSE lo = 0 THEN EXIT SUB
+    END IF
+    dx = (VEC_ND(k).ox - VEC_ND(k).x) / lo - (VEC_ND(k).ix - VEC_ND(k).x) / li: dy = (VEC_ND(k).oy - VEC_ND(k).y) / lo - (VEC_ND(k).iy - VEC_ND(k).y) / li
+    d = _HYPOT(dx, dy)
+    IF d < 0.000001 THEN dx = (VEC_ND(k).iy - VEC_ND(k).y) / li: dy = (VEC_ND(k).x - VEC_ND(k).ix) / li: d = 1 ' (folded back on itself)
+    IF tp = VEC_SYMM THEN li = (li + lo) / 2: lo = li
+    VEC_h_set k, VEC_H_OUT, VEC_ND(k).x + dx / d * lo, VEC_ND(k).y + dy / d * lo
+    VEC_h_set k, VEC_H_IN, VEC_ND(k).x - dx / d * li, VEC_ND(k).y - dy / d * li
+END SUB
+
+''
+' Room for a new node at place k (what was there moves up).
+SUB VEC_node_open (k AS LONG)
+    DIM j AS LONG
+    VEC_nodes_room VEC_NC + 1
+    FOR j = VEC_NC TO k STEP -1: VEC_ND(j + 1) = VEC_ND(j): NEXT j
+    VEC_NC = VEC_NC + 1
+END SUB
+
+SUB VEC_node_close (k AS LONG)
+    DIM j AS LONG
+    FOR j = k TO VEC_NC - 1: VEC_ND(j) = VEC_ND(j + 1): NEXT j
+    VEC_NC = VEC_NC - 1
+END SUB
+
+''
+' A node in the segment after node a, at t (0 - 1); the outline stays as it is. Its index.
+FUNCTION VEC_split& (a AS LONG, t AS DOUBLE)
+    DIM q AS LONG, n AS LONG, j AS LONG, ln AS INTEGER
+    DIM c(0 TO 7) AS DOUBLE, r(0 TO 7) AS DOUBLE
+    q = VEC_nx&(a)
+    IF q = 0 THEN EXIT FUNCTION
+    ln = VEC_is_line%(a, q)
+    VEC_seg a, q, c()
+    FOR j = 0 TO 7: r(j) = c(j): NEXT j
+    n = a + 1
+    VEC_node_open n
+    IF q >= n THEN q = q + 1
+    VEC_ND(n).st = 0: VEC_ND(n).cl = 0: VEC_ND(n).ct = 0: VEC_ND(n).cr = 0: VEC_ND(n).sel = 0
+    IF ln THEN
+        VEC_ND(n).x = c(0) + (c(6) - c(0)) * t: VEC_ND(n).y = c(1) + (c(7) - c(1)) * t
+        VEC_handles_off n
+    ELSE
+        VEC_cub_cut c(), t, 0: VEC_cub_cut r(), t, -1
+        VEC_ND(a).ox = c(2): VEC_ND(a).oy = c(3)
+        VEC_ND(n).ix = c(4): VEC_ND(n).iy = c(5): VEC_ND(n).x = c(6): VEC_ND(n).y = c(7): VEC_ND(n).ox = r(2): VEC_ND(n).oy = r(3)
+        VEC_ND(q).ix = r(4): VEC_ND(q).iy = r(5): VEC_ND(n).tp = VEC_SMOOTH
+        ' the ends' handles are shorter now
+        IF VEC_ND(a).tp = VEC_SYMM _ORELSE VEC_ND(a).tp = VEC_AUTO THEN VEC_ND(a).tp = VEC_SMOOTH
+        IF VEC_ND(q).tp = VEC_SYMM _ORELSE VEC_ND(q).tp = VEC_AUTO THEN VEC_ND(q).tp = VEC_SMOOTH
+    END IF
+    VEC_split& = n
+END FUNCTION
+
+''
+' A node in the middle of every segment whose both ends are selected (one node alone: of the
+' segment after it, or before it at the end); the new ones are selected too. How many.
+FUNCTION VEC_insert&
+    DIM k AS LONG, q AS LONG, n AS LONG, lone AS INTEGER, was AS LONG
+    lone = (VEC_nsel& = 1)
+    k = VEC_NC
+    DO WHILE k >= 1 ' (from the end: a new node moves only what is after it)
+        IF VEC_ND(k).sel = -1 THEN
+            q = VEC_nx&(k): was = k
+            IF lone _ANDALSO q = 0 THEN was = VEC_pv&(k): q = k
+            IF q <> 0 _ANDALSO was <> 0 _ANDALSO q <> was THEN
+                IF VEC_ND(q).sel <> 0 _ORELSE lone THEN
+                    q = VEC_split&(was, .5): VEC_ND(q).sel = 2: n = n + 1
+                    IF lone THEN EXIT DO
+                END IF
+            END IF
+        END IF
+        k = k - 1
+    LOOP
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).sel THEN VEC_ND(k).sel = -1
+    NEXT k
+    VEC_insert& = n
+END FUNCTION
+
+' =============================================================================
+' FITTING ONE CURVE TO POINTS (VEC_FX(), VEC_FY(), VEC_FN)
+' =============================================================================
+
+SUB VEC_fit_pt (x AS DOUBLE, y AS DOUBLE)
+    IF VEC_FN THEN IF ABS(VEC_FX(VEC_FN) - x) + ABS(VEC_FY(VEC_FN) - y) < 1E-9 THEN EXIT SUB
+    VEC_FN = VEC_FN + 1
+    IF VEC_FN > UBOUND(VEC_FX) THEN REDIM _PRESERVE VEC_FX(1 TO VEC_FN * 2) AS DOUBLE, VEC_FY(1 TO VEC_FN * 2) AS DOUBLE, VEC_FT(1 TO VEC_FN * 2) AS DOUBLE
+    VEC_FX(VEC_FN) = x: VEC_FY(VEC_FN) = y
+END SUB
+
+''
+' How far along the points a TO b each is (0 - 1) into VEC_FT().
+SUB VEC_fit_chord (a AS LONG, b AS LONG)
+    DIM k AS LONG
+    VEC_FT(a) = 0
+    FOR k = a + 1 TO b: VEC_FT(k) = VEC_FT(k - 1) + _HYPOT(VEC_FX(k) - VEC_FX(k - 1), VEC_FY(k) - VEC_FY(k - 1)): NEXT k
+    IF VEC_FT(b) > 0 THEN
+        FOR k = a + 1 TO b: VEC_FT(k) = VEC_FT(k) / VEC_FT(b): NEXT k
+        VEC_FT(b) = 1
+    END IF
+END SUB
+
+''
+' The curve c() through the points a and b that is nearest to the ones between them, leaving a
+' along (ux, uy) and reaching b from (vx, vy) (unit vectors, both pointing into the curve), by
+' least squares on the two handles' lengths; VEC_FT() says where on the curve each point is.
+SUB VEC_fit_solve (a AS LONG, b AS LONG, ux AS DOUBLE, uy AS DOUBLE, vx AS DOUBLE, vy AS DOUBLE, c() AS DOUBLE)
+    DIM k AS LONG, t AS DOUBLE, s AS DOUBLE, b1 AS DOUBLE, b2 AS DOUBLE, a11 AS DOUBLE, a12 AS DOUBLE, a22 AS DOUBLE, r1 AS DOUBLE, r2 AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE, det AS DOUBLE, p AS DOUBLE, q AS DOUBLE, chord AS DOUBLE, w AS DOUBLE
+    chord = _HYPOT(VEC_FX(b) - VEC_FX(a), VEC_FY(b) - VEC_FY(a))
+    FOR k = a + 1 TO b - 1
+        t = VEC_FT(k): s = 1 - t
+        b1 = 3 * s * s * t: b2 = 3 * s * t * t: w = s * s * s + b1
+        dx = VEC_FX(k) - VEC_FX(a) * w - VEC_FX(b) * (1 - w): dy = VEC_FY(k) - VEC_FY(a) * w - VEC_FY(b) * (1 - w)
+        a11 = a11 + b1 * b1: a12 = a12 + b1 * b2 * (ux * vx + uy * vy): a22 = a22 + b2 * b2
+        r1 = r1 + b1 * (dx * ux + dy * uy): r2 = r2 + b2 * (dx * vx + dy * vy)
+    NEXT k
+    det = a11 * a22 - a12 * a12
+    IF det > 1E-12 * (1 + a11 * a22) THEN p = (r1 * a22 - r2 * a12) / det: q = (r2 * a11 - r1 * a12) / det
+    IF p < chord * .01 _ORELSE q < chord * .01 THEN p = chord / 3: q = p ' (no sensible answer)
+    c(0) = VEC_FX(a): c(1) = VEC_FY(a): c(6) = VEC_FX(b): c(7) = VEC_FY(b)
+    c(2) = c(0) + ux * p: c(3) = c(1) + uy * p: c(4) = c(6) + vx * q: c(5) = c(7) + vy * q
+END SUB
+
+''
+' Every point's place on the curve c() again (one Newton step towards the nearest).
+SUB VEC_fit_place (a AS LONG, b AS LONG, c() AS DOUBLE)
+    DIM k AS LONG, t AS DOUBLE, s AS DOUBLE, x AS DOUBLE, y AS DOUBLE, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, d AS DOUBLE
+    FOR k = a + 1 TO b - 1
+        t = VEC_FT(k): s = 1 - t
+        VEC_cub_at c(), t, x, y
+        x = x - VEC_FX(k): y = y - VEC_FY(k)
+        x1 = 3 * (s * s * (c(2) - c(0)) + 2 * s * t * (c(4) - c(2)) + t * t * (c(6) - c(4))): y1 = 3 * (s * s * (c(3) - c(1)) + 2 * s * t * (c(5) - c(3)) + t * t * (c(7) - c(5)))
+        x2 = 6 * (s * (c(4) - 2 * c(2) + c(0)) + t * (c(6) - 2 * c(4) + c(2))): y2 = 6 * (s * (c(5) - 2 * c(3) + c(1)) + t * (c(7) - 2 * c(5) + c(3)))
+        d = x1 * x1 + y1 * y1 + x * x2 + y * y2
+        IF ABS(d) > 1E-12 THEN VEC_FT(k) = _MAX(0, _MIN(1, t - (x * x1 + y * y1) / d))
+    NEXT k
+END SUB
+
+''
+' How far the points are from the curve c() at most; at = the worst one.
+FUNCTION VEC_fit_err# (a AS LONG, b AS LONG, c() AS DOUBLE, atPt AS LONG)
+    DIM k AS LONG, x AS DOUBLE, y AS DOUBLE, d AS DOUBLE, m AS DOUBLE
+    atPt = (a + b) \ 2
+    FOR k = a + 1 TO b - 1
+        VEC_cub_at c(), VEC_FT(k), x, y
+        d = _HYPOT(x - VEC_FX(k), y - VEC_FY(k))
+        IF d > m THEN m = d: atPt = k
+    NEXT k
+    VEC_fit_err# = m
+END FUNCTION
+
+''
+' One curve for the points a TO b.
+SUB VEC_fit1 (a AS LONG, b AS LONG, ux AS DOUBLE, uy AS DOUBLE, vx AS DOUBLE, vy AS DOUBLE, c() AS DOUBLE)
+    DIM k AS INTEGER
+    VEC_fit_chord a, b
+    VEC_fit_solve a, b, ux, uy, vx, vy, c()
+    FOR k = 1 TO 16: VEC_fit_place a, b, c(): VEC_fit_solve a, b, ux, uy, vx, vy, c(): NEXT k
+END SUB
+
+''
+' How the points run at point k, a unit vector: from the point about d back to the one about d
+' on (way 0), only on from it (1) or only back (-1), within the points a TO b.
+SUB VEC_fit_dir (k AS LONG, a AS LONG, b AS LONG, d AS DOUBLE, way AS INTEGER, ux AS DOUBLE, uy AS DOUBLE)
+    DIM p AS LONG, q AS LONG, l AS DOUBLE
+    p = k: q = k
+    IF way >= 0 THEN
+        l = 0
+        DO WHILE q < b _ANDALSO l < d: q = q + 1: l = l + _HYPOT(VEC_FX(q) - VEC_FX(q - 1), VEC_FY(q) - VEC_FY(q - 1)): LOOP
+    END IF
+    IF way <= 0 THEN
+        l = 0
+        DO WHILE p > a _ANDALSO l < d: p = p - 1: l = l + _HYPOT(VEC_FX(p) - VEC_FX(p + 1), VEC_FY(p) - VEC_FY(p + 1)): LOOP
+    END IF
+    ux = VEC_FX(q) - VEC_FX(p): uy = VEC_FY(q) - VEC_FY(p): l = _HYPOT(ux, uy)
+    IF l < 1E-9 THEN ux = 1: uy = 0 ELSE ux = ux / l: uy = uy / l
+    IF way < 0 THEN ux = -ux: uy = -uy
+END SUB
+
+''
+' How sharply the points turn at k (cosine: 1 straight on, -1 back), over the distance d.
+FUNCTION VEC_fit_turn# (k AS LONG, d AS DOUBLE)
+    DIM ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by AS DOUBLE
+    VEC_fit_dir k, 1, VEC_FN, d, 1, ax, ay: VEC_fit_dir k, 1, VEC_FN, d, -1, bx, by
+    VEC_fit_turn# = -(ax * bx + ay * by)
+END FUNCTION
+
+''
+' The points VEC_FX() / VEC_FY() (VEC_FN of them) as a path in VEC_ND: as few curves as stay
+' within tol of them (Schneider 1990: one curve by least squares, split where it is worst),
+' corner nodes where they turn sharply, straight runs as lines. shut: a closed one.
+SUB VEC_fit_path (tol AS DOUBLE, shut AS INTEGER)
+    DIM d AS DOUBLE, k AS LONG, j AS LONG, n AS LONG, best AS DOUBLE, t AS DOUBLE, a AS LONG, b AS LONG, e AS LONG, sp AS LONG, at AS LONG, l AS DOUBLE, w AS DOUBLE
+    DIM ux AS DOUBLE, uy AS DOUBLE, vx AS DOUBLE, vy AS DOUBLE, c(0 TO 7) AS DOUBLE, smoothShut AS INTEGER
+    VEC_NC = 0
+    IF VEC_FN < 1 THEN EXIT SUB
+    IF VEC_FN = 1 THEN VEC_node_add VEC_FX(1), VEC_FY(1), -1: EXIT SUB
+    ' points nearer than a hand's shake to the last one kept go (it would be a hook), but for the end
+    t = _MAX(.7, .6 * tol): j = 1
+    FOR k = 2 TO VEC_FN
+        IF _HYPOT(VEC_FX(k) - VEC_FX(j), VEC_FY(k) - VEC_FY(j)) >= t THEN
+            j = j + 1: VEC_FX(j) = VEC_FX(k): VEC_FY(j) = VEC_FY(k)
+        ELSEIF k = VEC_FN THEN
+            j = _MAX(j, 2): VEC_FX(j) = VEC_FX(k): VEC_FY(j) = VEC_FY(k)
+        END IF
+    NEXT k
+    IF j = 2 THEN IF _HYPOT(VEC_FX(2) - VEC_FX(1), VEC_FY(2) - VEC_FY(1)) < .01 THEN j = 1 ' (there and back: a point)
+    VEC_FN = j
+    IF j = 1 THEN VEC_node_add VEC_FX(1), VEC_FY(1), -1: EXIT SUB
+    IF shut THEN ' (the last points round the start go: it is the end)
+        l = _HYPOT(VEC_FX(j) - VEC_FX(1), VEC_FY(j) - VEC_FY(1)) + 1
+        DO WHILE VEC_FN > 3 _ANDALSO _HYPOT(VEC_FX(VEC_FN) - VEC_FX(1), VEC_FY(VEC_FN) - VEC_FY(1)) < l: VEC_FN = VEC_FN - 1: LOOP
+        VEC_fit_pt VEC_FX(1), VEC_FY(1): l = 0
+    END IF
+    j = 0
+    n = VEC_FN: d = _MAX(3, _MIN(8, 2.5 * tol))
+    DIM cn(1 TO n) AS INTEGER, st(1 TO 2, 1 TO 64) AS LONG
+    ' the corners: a turn of 60 degrees or more, the sharpest within d of it, not at an end
+    cn(1) = 1: cn(n) = 1: j = 0: l = 0
+    FOR k = 2 TO n - 1
+        l = l + _HYPOT(VEC_FX(k) - VEC_FX(k - 1), VEC_FY(k) - VEC_FY(k - 1))
+        t = 1: IF l >= d * .6 THEN t = VEC_fit_turn#(k, d)
+        IF j > 0 _ANDALSO _HYPOT(VEC_FX(k) - VEC_FX(_MAX(1, j)), VEC_FY(k) - VEC_FY(_MAX(1, j))) > d THEN cn(j) = 1: j = 0
+        IF t < .5 THEN
+            IF j = 0 _ORELSE t < best THEN j = k: best = t
+        END IF
+    NEXT k
+    IF j > 0 THEN IF _HYPOT(VEC_FX(n) - VEC_FX(j), VEC_FY(n) - VEC_FY(j)) > d * .6 THEN cn(j) = 1
+    IF shut THEN ' (does it run on where its ends meet?)
+        VEC_fit_dir 1, 1, n, d, 1, ux, uy: VEC_fit_dir n, 1, n, d, -1, vx, vy
+        smoothShut = (-(ux * vx + uy * vy) >= .5)
+    END IF
+    VEC_node_add VEC_FX(1), VEC_FY(1), -1
+    a = 1
+    DO WHILE a < n
+        b = a + 1: DO WHILE cn(b) = 0: b = b + 1: LOOP
+        sp = 1: st(1, 1) = a: st(2, 1) = b
+        DO WHILE sp > 0
+            k = st(1, sp): e = st(2, sp): sp = sp - 1
+            ' straight enough: a line
+            l = _HYPOT(VEC_FX(e) - VEC_FX(k), VEC_FY(e) - VEC_FY(k)): w = 0
+            FOR j = k + 1 TO e - 1
+                IF l > 1E-9 THEN w = _MAX(w, ABS((VEC_FX(j) - VEC_FX(k)) * (VEC_FY(e) - VEC_FY(k)) - (VEC_FY(j) - VEC_FY(k)) * (VEC_FX(e) - VEC_FX(k))) / l) ELSE w = 1E9
+            NEXT j
+            IF k = a _ANDALSO e = b _ANDALSO w <= tol * .7 _ANDALSO (smoothShut = 0 _ORELSE a > 1 _ORELSE b < n) THEN
+                VEC_node_add VEC_FX(e), VEC_FY(e), 0: _CONTINUE
+            END IF
+            IF k = 1 _ANDALSO smoothShut THEN ' (one direction through the joint)
+                VEC_fit_dir 1, 1, n, d, 1, ux, uy: VEC_fit_dir n, 1, n, d, -1, vx, vy: ux = ux - vx: uy = uy - vy: w = _HYPOT(ux, uy): ux = ux / w: uy = uy / w
+            ELSEIF k = a THEN
+                VEC_fit_dir k, a, b, d, 1, ux, uy
+            ELSE
+                VEC_fit_dir k, a, b, d, 0, ux, uy
+            END IF
+            IF e = n _ANDALSO smoothShut THEN
+                VEC_fit_dir 1, 1, n, d, 1, vx, vy: VEC_fit_dir n, 1, n, d, -1, l, w: vx = l - vx: vy = w - vy: w = _HYPOT(vx, vy): vx = vx / w: vy = vy / w
+            ELSEIF e = b THEN
+                VEC_fit_dir e, a, b, d, -1, vx, vy
+            ELSE
+                VEC_fit_dir e, a, b, d, 0, vx, vy: vx = -vx: vy = -vy
+            END IF
+            VEC_fit1 k, e, ux, uy, vx, vy, c()
+            l = _HYPOT(c(6) - c(0), c(7) - c(1))
+            IF e - k < 5 _ORELSE _HYPOT(c(2) - c(0), c(3) - c(1)) > 2 * l _ORELSE _HYPOT(c(4) - c(6), c(5) - c(7)) > 2 * l THEN
+                ' few points (a quick hand), or handles gone wild: a plain curve between the two ends
+                c(2) = c(0) + ux * l / 3: c(3) = c(1) + uy * l / 3: c(4) = c(6) + vx * l / 3: c(5) = c(7) + vy * l / 3
+                VEC_fit_chord k, e: FOR j = 1 TO 4: VEC_fit_place k, e, c(): NEXT j
+            END IF
+            IF e - k > 1 _ANDALSO sp < 62 THEN
+                IF VEC_fit_err#(k, e, c(), at) > tol THEN
+                    at = _MAX(k + 1, _MIN(e - 1, at))
+                    sp = sp + 1: st(1, sp) = at: st(2, sp) = e
+                    sp = sp + 1: st(1, sp) = k: st(2, sp) = at
+                    _CONTINUE
+                END IF
+            END IF
+            VEC_ND(VEC_NC).ox = c(2): VEC_ND(VEC_NC).oy = c(3)
+            VEC_node_add c(6), c(7), 0
+            VEC_ND(VEC_NC).ix = c(4): VEC_ND(VEC_NC).iy = c(5)
+            IF e < b THEN VEC_ND(VEC_NC).tp = VEC_SMOOTH
+        LOOP
+        a = b
+    LOOP
+    IF shut _ANDALSO VEC_NC > 2 THEN
+        VEC_ND(1).ix = VEC_ND(VEC_NC).ix: VEC_ND(1).iy = VEC_ND(VEC_NC).iy: VEC_NC = VEC_NC - 1: VEC_ND(1).cl = -1
+        IF smoothShut THEN VEC_ND(1).tp = VEC_SMOOTH
+    END IF
+END SUB
+
+' =============================================================================
+' DELETE, BREAK, JOIN
+' =============================================================================
+
+''
+' The selected nodes taken out. Between two that stay one curve is fitted to what was there
+' (only lines there: a line); an open path loses its end; one node alone is no path.
+SUB VEC_delete_nodes
+    DIM n AS LONG, k AS LONG, a AS LONG, b AS LONG, s AS LONG, e AS LONG, j AS LONG, first AS LONG, last1 AS LONG, kept AS LONG, w AS LONG, closed AS INTEGER, lines1 AS INTEGER, m AS LONG
+    DIM ux AS DOUBLE, uy AS DOUBLE, vx AS DOUBLE, vy AS DOUBLE, x AS DOUBLE, y AS DOUBLE
+    DIM c(0 TO 7) AS DOUBLE
+    n = VEC_NC
+    IF n = 0 THEN EXIT SUB
+    DIM o(1 TO n) AS VEC_NODE
+    s = 1
+    DO WHILE s <= n
+        e = VEC_sub_end&(s): closed = VEC_ND(s).cl: kept = 0: first = 0: m = w
+        FOR k = s TO e
+            IF VEC_ND(k).sel = 0 THEN kept = kept + 1: last1 = k: IF first = 0 THEN first = k
+        NEXT k
+        IF kept > 1 _ORELSE (kept = 1 _ANDALSO e = s) THEN
+            a = first
+            DO
+                w = w + 1: o(w) = VEC_ND(a)
+                IF a = first THEN o(w).st = -1: o(w).cl = closed ELSE o(w).st = 0: o(w).cl = 0
+                IF closed = 0 _ANDALSO a = last1 THEN EXIT DO
+                b = a: lines1 = -1: k = 0
+                DO ' the next one that stays
+                    j = VEC_nx&(b): IF VEC_is_line%(b, j) = 0 THEN lines1 = 0
+                    b = j: k = k + 1
+                LOOP UNTIL VEC_ND(b).sel = 0
+                IF k > 1 THEN
+                    IF lines1 THEN
+                        o(w).ox = o(w).x: o(w).oy = o(w).y: VEC_ND(b).ix = VEC_ND(b).x: VEC_ND(b).iy = VEC_ND(b).y
+                    ELSE
+                        VEC_FN = 0: j = a
+                        VEC_seg a, VEC_nx&(a), c(): VEC_cub_dir c(), ux, uy
+                        DO UNTIL j = b
+                            VEC_seg j, VEC_nx&(j), c()
+                            FOR k = 0 TO 24: VEC_cub_at c(), k / 24, x, y: VEC_fit_pt x, y: NEXT k
+                            j = VEC_nx&(j)
+                        LOOP
+                        VEC_cub_flip c(): VEC_cub_dir c(), vx, vy
+                        VEC_fit1 1, VEC_FN, ux, uy, vx, vy, c()
+                        VEC_ND(b).ix = c(4): VEC_ND(b).iy = c(5): o(w).ox = c(2): o(w).oy = c(3)
+                        IF VEC_ND(b).tp >= VEC_SYMM THEN VEC_ND(b).tp = VEC_SMOOTH
+                        IF o(w).tp >= VEC_SYMM THEN o(w).tp = VEC_SMOOTH
+                    END IF
+                    IF b = first THEN o(m + 1).ix = VEC_ND(b).ix: o(m + 1).iy = VEC_ND(b).iy: o(m + 1).tp = VEC_ND(b).tp ' (it is written already)
+                END IF
+                a = b
+            LOOP UNTIL a = first
+            IF closed = 0 THEN o(m + 1).ix = o(m + 1).x: o(m + 1).iy = o(m + 1).y: o(w).ox = o(w).x: o(w).oy = o(w).y
+        END IF
+        s = e + 1
+    LOOP
+    VEC_NC = w
+    FOR k = 1 TO w: VEC_ND(k) = o(k): VEC_ND(k).sel = 0: NEXT k
+    VEC_auto_all
+END SUB
+
+''
+' The path broken at every selected node: a closed one opens there, an open one becomes two.
+' One of the two nodes that are there then stays selected. How many places.
+FUNCTION VEC_break&
+    DIM k AS LONG, s AS LONG, e AS LONG, j AS LONG, n AS LONG, c AS LONG
+    REDIM o(1 TO 1) AS VEC_NODE
+    k = 1
+    DO WHILE k <= VEC_NC
+        IF VEC_ND(k).sel = -1 THEN
+            VEC_ND(k).sel = 2: s = VEC_sub_start&(k): e = VEC_sub_end&(k)
+            IF VEC_ND(s).cl THEN
+                c = e - s + 1
+                REDIM o(1 TO c) AS VEC_NODE
+                FOR j = 1 TO c: o(j) = VEC_ND(s + (k - s + j - 1) MOD c): o(j).st = (j = 1): o(j).cl = 0: NEXT j
+                FOR j = 1 TO c: VEC_ND(s + j - 1) = o(j): NEXT j
+                VEC_node_open e + 1: VEC_ND(e + 1) = VEC_ND(s)
+                VEC_ND(e + 1).st = 0: VEC_ND(e + 1).ox = VEC_ND(s).x: VEC_ND(e + 1).oy = VEC_ND(s).y: VEC_ND(e + 1).sel = 0
+                VEC_ND(s).ix = VEC_ND(s).x: VEC_ND(s).iy = VEC_ND(s).y
+                n = n + 1: k = s
+            ELSEIF k > s _ANDALSO k < e THEN
+                VEC_node_open k + 1: VEC_ND(k + 1) = VEC_ND(k)
+                VEC_ND(k).ox = VEC_ND(k).x: VEC_ND(k).oy = VEC_ND(k).y: VEC_ND(k).sel = 0
+                VEC_ND(k + 1).ix = VEC_ND(k).x: VEC_ND(k + 1).iy = VEC_ND(k).y: VEC_ND(k + 1).st = -1: VEC_ND(k + 1).cl = 0
+                n = n + 1: k = k + 1
+            END IF
+        END IF
+        k = k + 1
+    LOOP
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).sel THEN VEC_ND(k).sel = -1
+    NEXT k
+    VEC_break& = n
+END FUNCTION
+
+''
+' The nodes s TO e (a whole open subpath) in the other direction.
+SUB VEC_reverse (s AS LONG, e AS LONG)
+    DIM i AS LONG, j AS LONG
+    i = s: j = e
+    DO WHILE i < j: SWAP VEC_ND(i), VEC_ND(j): i = i + 1: j = j - 1: LOOP
+    FOR i = s TO e: SWAP VEC_ND(i).ix, VEC_ND(i).ox: SWAP VEC_ND(i).iy, VEC_ND(i).oy: VEC_ND(i).st = (i = s): VEC_ND(i).cl = 0: NEXT i
+END SUB
+
+''
+' TRUE when node k is the end of an open path.
+FUNCTION VEC_is_end% (k AS LONG)
+    VEC_is_end% = (VEC_pv&(k) = 0 _ORELSE VEC_nx&(k) = 0)
+END FUNCTION
+
+''
+' The two selected ends joined: nearer than near they become one node (where the first is),
+' else a line goes between them. FALSE = not exactly two ends are selected.
+FUNCTION VEC_join% (near AS DOUBLE)
+    DIM a AS LONG, b AS LONG, k AS LONG, n AS LONG, s AS LONG, e AS LONG, s2 AS LONG, e2 AS LONG, c AS LONG, j AS LONG
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).sel _ANDALSO VEC_is_end%(k) THEN n = n + 1: IF n = 1 THEN a = k ELSE b = k
+    NEXT k
+    IF n <> 2 THEN EXIT FUNCTION
+    s = VEC_sub_start&(a): e = VEC_sub_end&(a): s2 = VEC_sub_start&(b): e2 = VEC_sub_end&(b)
+    IF s = s2 THEN ' the two ends of one: closed
+        IF e - s < 1 THEN EXIT FUNCTION
+        IF VEC_ND(s).tp = VEC_AUTO THEN VEC_ND(s).tp = VEC_SMOOTH
+        IF VEC_ND(e).tp = VEC_AUTO THEN VEC_ND(e).tp = VEC_SMOOTH
+        VEC_ND(s).cl = -1
+        VEC_ND(s).ix = VEC_ND(s).x: VEC_ND(s).iy = VEC_ND(s).y: VEC_ND(e).ox = VEC_ND(e).x: VEC_ND(e).oy = VEC_ND(e).y
+        IF e - s > 1 _ANDALSO _HYPOT(VEC_ND(s).x - VEC_ND(e).x, VEC_ND(s).y - VEC_ND(e).y) < near THEN
+            IF VEC_h_len#(e, VEC_H_IN) > 0 THEN VEC_ND(s).ix = VEC_ND(e).ix + VEC_ND(s).x - VEC_ND(e).x: VEC_ND(s).iy = VEC_ND(e).iy + VEC_ND(s).y - VEC_ND(e).y
+            VEC_ND(s).tp = VEC_CUSP
+            VEC_node_close e
+        END IF
+    ELSE
+        IF a = s _ANDALSO e > s THEN VEC_reverse s, e: a = e
+        IF b = e2 _ANDALSO e2 > s2 THEN VEC_reverse s2, e2: b = s2
+        ' the second one's nodes right after the first's (a < b always)
+        c = e2 - s2 + 1
+        DIM o(1 TO c) AS VEC_NODE
+        FOR j = 1 TO c: o(j) = VEC_ND(s2 + j - 1): NEXT j
+        FOR j = s2 - 1 TO e + 1 STEP -1: VEC_ND(j + c) = VEC_ND(j): NEXT j
+        FOR j = 1 TO c: VEC_ND(e + j) = o(j): NEXT j
+        a = e: b = e + 1: VEC_ND(b).st = 0
+        VEC_ND(a).ox = VEC_ND(a).x: VEC_ND(a).oy = VEC_ND(a).y: VEC_ND(b).ix = VEC_ND(b).x: VEC_ND(b).iy = VEC_ND(b).y
+        IF _HYPOT(VEC_ND(a).x - VEC_ND(b).x, VEC_ND(a).y - VEC_ND(b).y) < near THEN
+            IF VEC_h_len#(b, VEC_H_OUT) > 0 THEN VEC_ND(a).ox = VEC_ND(b).ox + VEC_ND(a).x - VEC_ND(b).x: VEC_ND(a).oy = VEC_ND(b).oy + VEC_ND(a).y - VEC_ND(b).y
+            VEC_ND(a).tp = VEC_CUSP
+            VEC_node_close b
+        END IF
+    END IF
+    VEC_tie_all
+    VEC_join% = -1
+END FUNCTION
+
+' =============================================================================
+' SEGMENTS
+' =============================================================================
+
+''
+' Every segment whose both ends are selected made straight (curve1 FALSE) or a curve (TRUE:
+' handles a third along; it still looks straight). How many changed.
+FUNCTION VEC_segs_to& (curve1 AS INTEGER)
+    DIM k AS LONG, q AS LONG, n AS LONG
+    FOR k = 1 TO VEC_NC
+        q = VEC_nx&(k)
+        IF q <> 0 _ANDALSO q <> k THEN
+            IF VEC_ND(k).sel <> 0 _ANDALSO VEC_ND(q).sel <> 0 _ANDALSO (VEC_is_line%(k, q) <> 0) = (curve1 <> 0) THEN
+                IF VEC_ND(k).tp >= VEC_SYMM THEN VEC_ND(k).tp = VEC_SMOOTH
+                IF VEC_ND(q).tp >= VEC_SYMM THEN VEC_ND(q).tp = VEC_SMOOTH
+                IF curve1 THEN
+                    VEC_seg_curve k, q
+                ELSE
+                    VEC_ND(k).ox = VEC_ND(k).x: VEC_ND(k).oy = VEC_ND(k).y: VEC_ND(q).ix = VEC_ND(q).x: VEC_ND(q).iy = VEC_ND(q).y
+                END IF
+                n = n + 1
+            END IF
+        END IF
+    NEXT k
+    FOR k = 1 TO VEC_NC ' (lines on both sides: a corner)
+        IF VEC_ND(k).sel <> 0 _ANDALSO VEC_ND(k).tp <> VEC_CUSP THEN IF VEC_side_line%(k, VEC_H_IN) _ANDALSO VEC_side_line%(k, VEC_H_OUT) THEN VEC_ND(k).tp = VEC_CUSP
+    NEXT k
+    IF curve1 = 0 THEN VEC_tie_all
+    VEC_segs_to& = n
+END FUNCTION
+
+SUB VEC_seg_curve (a AS LONG, b AS LONG)
+    DIM dx AS DOUBLE, dy AS DOUBLE
+    dx = (VEC_ND(b).x - VEC_ND(a).x) / 3: dy = (VEC_ND(b).y - VEC_ND(a).y) / 3
+    VEC_ND(a).ox = VEC_ND(a).x + dx: VEC_ND(a).oy = VEC_ND(a).y + dy: VEC_ND(b).ix = VEC_ND(b).x - dx: VEC_ND(b).iy = VEC_ND(b).y - dy
+END SUB
+
+''
+' The curve after node a pulled so that its point at t moves by dx, dy (the least the two
+' handles can do for it); the nodes stay.
+SUB VEC_bend (a AS LONG, t AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE)
+    DIM q AS LONG, u AS DOUBLE, b1 AS DOUBLE, b2 AS DOUBLE, s AS DOUBLE, qx AS DOUBLE, qy AS DOUBLE
+    q = VEC_nx&(a)
+    IF q = 0 THEN EXIT SUB
+    IF VEC_is_line%(a, q) THEN VEC_seg_curve a, q
+    u = _MAX(.1, _MIN(.9, t))
+    b1 = 3 * (1 - u) * (1 - u) * u: b2 = 3 * (1 - u) * u * u: s = b1 * b1 + b2 * b2
+    qx = VEC_ND(q).ix + dx * b2 / s: qy = VEC_ND(q).iy + dy * b2 / s
+    VEC_handle_put a, VEC_H_OUT, VEC_ND(a).ox + dx * b1 / s, VEC_ND(a).oy + dy * b1 / s, 0
+    VEC_handle_put q, VEC_H_IN, qx, qy, 0
+END SUB
+
+''
+' The segment nearest to x, y: the node it starts at (0 = none within tol), t = where on it.
+FUNCTION VEC_near_seg& (x AS DOUBLE, y AS DOUBLE, tol AS DOUBLE, t AS DOUBLE)
+    CONST STP = 24
+    DIM k AS LONG, q AS LONG, j AS INTEGER, best AS DOUBLE, d AS DOUBLE, px AS DOUBLE, py AS DOUBLE, lo AS DOUBLE, hi AS DOUBLE, l AS DOUBLE, u AS DOUBLE, d2 AS DOUBLE
+    DIM c(0 TO 7) AS DOUBLE
+    best = tol
+    FOR k = 1 TO VEC_NC
+        q = VEC_nx&(k)
+        IF q <> 0 _ANDALSO q <> k THEN
+            VEC_seg k, q, c()
+            IF VEC_is_line%(k, q) THEN
+                d = VEC_seg_dist#(x, y, c(0), c(1), c(6), c(7))
+                IF d <= best THEN
+                    best = d: VEC_near_seg& = k: l = (c(6) - c(0)) * (c(6) - c(0)) + (c(7) - c(1)) * (c(7) - c(1))
+                    IF l > 0 THEN t = _MAX(0, _MIN(1, ((x - c(0)) * (c(6) - c(0)) + (y - c(1)) * (c(7) - c(1))) / l)) ELSE t = 0
+                END IF
+            ELSE
+                d2 = 1E30
+                FOR j = 0 TO STP
+                    VEC_cub_at c(), j / STP, px, py: d = _HYPOT(px - x, py - y)
+                    IF d < d2 THEN d2 = d: u = j / STP
+                NEXT j
+                lo = _MAX(0, u - 1 / STP): hi = _MIN(1, u + 1 / STP)
+                FOR j = 1 TO 24 ' (thirds: the distance has one low point in there)
+                    VEC_cub_at c(), lo + (hi - lo) / 3, px, py: d = _HYPOT(px - x, py - y)
+                    VEC_cub_at c(), hi - (hi - lo) / 3, px, py: d2 = _HYPOT(px - x, py - y)
+                    IF d < d2 THEN hi = hi - (hi - lo) / 3 ELSE lo = lo + (hi - lo) / 3
+                NEXT j
+                u = (lo + hi) / 2: VEC_cub_at c(), u, px, py: d = _HYPOT(px - x, py - y)
+                IF d <= best THEN best = d: t = u: VEC_near_seg& = k
+            END IF
+        END IF
+    NEXT k
+END FUNCTION
+
+' =============================================================================
+' CORNERS
+' =============================================================================
+
+''
+' TRUE when node k is a corner that can be rounded: two sides that are neither in line nor
+' folded back. ux, uy = the way into it (between the sides), th = the angle between them,
+' most = the longest its corner may eat of a side.
+FUNCTION VEC_corner% (k AS LONG, ux AS DOUBLE, uy AS DOUBLE, th AS DOUBLE, most AS DOUBLE)
+    DIM p AS LONG, n AS LONG, ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by AS DOUBLE, l AS DOUBLE
+    DIM c(0 TO 7) AS DOUBLE
+    p = VEC_pv&(k): n = VEC_nx&(k)
+    IF p = 0 _ORELSE n = 0 _ORELSE p = k THEN EXIT FUNCTION
+    VEC_seg p, k, c(): VEC_cub_flip c(): VEC_cub_dir c(), ax, ay: most = VEC_cub_len#(c()) / 2
+    VEC_seg k, n, c(): VEC_cub_dir c(), bx, by: most = _MIN(most, VEC_cub_len#(c()) / 2)
+    th = _ACOS(_MAX(-1, _MIN(1, ax * bx + ay * by)))
+    IF th > 3.1 _ORELSE th < 0.02 THEN EXIT FUNCTION
+    l = _HYPOT(ax + bx, ay + by)
+    ux = (ax + bx) / l: uy = (ay + by) / l
+    VEC_corner% = -1
+END FUNCTION
+
+''
+' The biggest radius that still changes corner k (0 = it is none).
+FUNCTION VEC_corner_max# (k AS LONG, ct AS INTEGER)
+    DIM ux AS DOUBLE, uy AS DOUBLE, th AS DOUBLE, most AS DOUBLE
+    IF VEC_corner%(k, ux, uy, th, most) = 0 THEN EXIT FUNCTION
+    IF ct <= VEC_CR_FILLET THEN VEC_corner_max# = most * TAN(th / 2) ELSE VEC_corner_max# = most
+END FUNCTION
+
+''
+' Every selected corner (all1: every corner) of the type ct with radius r; r < 0: the one it
+' has, or dflt where there is none; ct < 0: the type it has (none: a fillet). How many.
+FUNCTION VEC_corners& (ct AS INTEGER, r AS DOUBLE, dflt AS DOUBLE, all1 AS INTEGER)
+    DIM k AS LONG, n AS LONG, m AS DOUBLE
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).sel <> 0 _ORELSE all1 THEN
+            m = VEC_corner_max#(k, ct)
+            IF m > 0 THEN
+                n = n + 1
+                IF ct >= 0 THEN VEC_ND(k).ct = ct ELSE IF VEC_ND(k).ct = VEC_CR_SHARP THEN VEC_ND(k).ct = VEC_CR_FILLET
+                IF r >= 0 THEN
+                    VEC_ND(k).cr = r
+                ELSEIF VEC_ND(k).cr <= 0 THEN
+                    VEC_ND(k).cr = _MIN(dflt, m)
+                END IF
+                IF VEC_ND(k).cr <= 0 _ORELSE VEC_ND(k).ct = VEC_CR_SHARP THEN VEC_ND(k).ct = VEC_CR_SHARP: VEC_ND(k).cr = 0 ELSE VEC_ND(k).tp = VEC_CUSP
+            END IF
+        END IF
+    NEXT k
+    VEC_corners& = n
+END FUNCTION
+
+' =============================================================================
+' THE SAME STYLE (Magic Wand, SELECT SAME)
+' =============================================================================
+
+''
+' TRUE when a and b are the same in what: 1 the fill, 2 the stroke's paint, 4 its width (no
+' stroke: 0). Colours may be tol apart in each channel; gradients are the same text.
+FUNCTION VEC_same% (a AS VEC_OBJ, b AS VEC_OBJ, what AS INTEGER, tol AS INTEGER)
+    IF what AND 1 THEN IF VEC_same_paint%(a.fk, a.fc, a.fg, b.fk, b.fc, b.fg, tol) = 0 THEN EXIT FUNCTION
+    IF what AND 2 THEN IF VEC_same_paint%(a.sk, a.sc, a.sg, b.sk, b.sc, b.sg, tol) = 0 THEN EXIT FUNCTION
+    IF what AND 4 THEN IF ABS(_IIF(a.sk = VEC_P_NONE, 0, a.sw) - _IIF(b.sk = VEC_P_NONE, 0, b.sw)) > .001 THEN EXIT FUNCTION
+    VEC_same% = -1
+END FUNCTION
+
+FUNCTION VEC_same_paint% (k1 AS INTEGER, c1 AS _UNSIGNED LONG, g1 AS STRING, k2 AS INTEGER, c2 AS _UNSIGNED LONG, g2 AS STRING, tol AS INTEGER)
+    IF k1 <> k2 THEN EXIT FUNCTION
+    SELECT CASE k1
+        CASE VEC_P_FLAT: VEC_same_paint% = (ABS(_RED32(c1) - _RED32(c2)) <= tol _ANDALSO ABS(_GREEN32(c1) - _GREEN32(c2)) <= tol _ANDALSO ABS(_BLUE32(c1) - _BLUE32(c2)) <= tol _ANDALSO ABS(_ALPHA32(c1) - _ALPHA32(c2)) <= tol)
+        CASE VEC_P_GRAD: VEC_same_paint% = (g1 = g2)
+        CASE ELSE: VEC_same_paint% = -1
+    END SELECT
+END FUNCTION
+
+' =============================================================================
+' GROUPS AND ORDER (the commands: VECTOR-ARRANGE)
+' =============================================================================
+
+''
+' The selected objects that are not in a selected group, bottom to top: their ids.
+FUNCTION VEC_roots$
+    DIM i AS LONG, r AS STRING
+    i = 1
+    DO WHILE i <= VEC_N
+        IF VEC_O(i).sel THEN r = r + MKL$(VEC_O(i).id): i = VEC_end&(i)
+        i = i + 1
+    LOOP
+    VEC_roots$ = r
+END FUNCTION
+
+''
+' Groups with nothing in them are gone.
+SUB VEC_no_empty
+    DIM i AS LONG
+    FOR i = VEC_N TO 1 STEP -1
+        IF i <= VEC_N THEN IF VEC_O(i).kind = VEC_GROUP THEN IF VEC_end&(i) = i THEN VEC_delete i
+    NEXT i
+END SUB
+
+''
+' The selected objects as one group, where the top one is. How many went into it.
+FUNCTION VEC_group_sel&
+    DIM r AS STRING, i AS LONG, g AS LONG, gid AS LONG, k AS LONG
+    r = VEC_roots$
+    IF LEN(r) < 8 THEN EXIT FUNCTION
+    i = VEC_idx&(CVL(RIGHT$(r, 4))): k = VEC_O(i).par
+    g = VEC_new&(VEC_GROUP, 0): gid = VEC_O(g).id
+    i = VEC_idx&(CVL(RIGHT$(r, 4)))
+    g = VEC_move_to&(g, VEC_end&(i) + 1, k)
+    FOR k = 1 TO LEN(r) STEP 4
+        i = VEC_idx&(CVL(MID$(r, k, 4))): VEC_O(i).sel = 0
+        i = VEC_move_to&(i, VEC_end&(VEC_idx&(gid)) + 1, gid)
+    NEXT k
+    VEC_no_empty
+    VEC_O(VEC_idx&(gid)).sel = -1
+    VEC_group_sel& = LEN(r) \ 4
+END FUNCTION
+
+''
+' The selected groups taken apart; what was in them is selected. How many groups.
+FUNCTION VEC_ungroup_sel&
+    DIM r AS STRING, i AS LONG, j AS LONG, k AS LONG, n AS LONG
+    r = VEC_roots$
+    FOR k = 1 TO LEN(r) STEP 4
+        i = VEC_idx&(CVL(MID$(r, k, 4)))
+        IF VEC_O(i).kind = VEC_GROUP THEN
+            FOR j = i + 1 TO VEC_end&(i)
+                IF VEC_O(j).par = VEC_O(i).id THEN
+                    VEC_O(j).sel = -1: VEC_O(j).op = VEC_O(j).op * VEC_O(i).op
+                    IF LEN(VEC_O(j).tg) = 0 THEN VEC_O(j).tg = VEC_O(i).tg
+                    IF VEC_O(i).hid THEN VEC_O(j).hid = -1
+                    IF VEC_O(i).lck THEN VEC_O(j).lck = -1
+                END IF
+            NEXT j
+            FOR j = i + 1 TO VEC_N ' (its children's parent last: VEC_end& goes by it)
+                IF VEC_O(j).par = VEC_O(i).id THEN VEC_O(j).par = VEC_O(i).par
+            NEXT j
+            FOR j = i TO VEC_N - 1: VEC_O(j) = VEC_O(j + 1): NEXT j
+            VEC_wipe VEC_O(VEC_N): VEC_N = VEC_N - 1
+            n = n + 1
+        END IF
+    NEXT k
+    VEC_ungroup_sel& = n
+END FUNCTION
+
+''
+' The object right above (up1) or below i in its group; 0 = none.
+FUNCTION VEC_beside& (i AS LONG, up1 AS INTEGER)
+    DIM j AS LONG
+    IF up1 THEN
+        j = VEC_end&(i) + 1
+        IF j <= VEC_N THEN IF VEC_O(j).par = VEC_O(i).par THEN VEC_beside& = j
+    ELSE
+        FOR j = i - 1 TO 1 STEP -1
+            IF VEC_O(j).id = VEC_O(i).par THEN EXIT FUNCTION
+            IF VEC_O(j).par = VEC_O(i).par THEN VEC_beside& = j: EXIT FUNCTION
+        NEXT j
+    END IF
+END FUNCTION
+
+''
+' The selected objects up or down in their groups: how 2 to the front, 1 one up, -1 one
+' down, -2 to the back. They keep their order. TRUE = something moved.
+FUNCTION VEC_order_sel% (how AS INTEGER)
+    DIM r AS STRING, k AS LONG, n AS LONG, i AS LONG, j AS LONG, id AS LONG
+    r = VEC_roots$: n = LEN(r) \ 4
+    FOR k = 1 TO n
+        id = CVL(MID$(r, _IIF(how > 0, n - k, k - 1) * 4 + 1, 4))
+        DO
+            i = VEC_idx&(id): j = VEC_beside&(i, how > 0)
+            IF j = 0 THEN EXIT DO
+            IF VEC_O(j).sel THEN EXIT DO ' (stays below / above the other selected one)
+            i = VEC_move_to&(i, _IIF(how > 0, VEC_end&(j) + 1, j), VEC_O(i).par): VEC_order_sel% = -1
+        LOOP WHILE ABS(how) = 2
+    NEXT k
+END FUNCTION

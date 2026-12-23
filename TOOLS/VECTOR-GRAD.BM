@@ -1,0 +1,985 @@
+''
+' DRAW - TOOLS/VECTOR-GRAD.BM
+' =============================================================================
+' The Gradient tool (VGR_). See VECTOR-GRAD.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' WHOSE GRADIENT
+' =============================================================================
+
+''
+' TRUE while the pointer on the canvas is this tool's.
+FUNCTION VGR_wants%
+    IF TRANSFORM.ACTIVE THEN EXIT FUNCTION
+    IF CURRENT_TOOL% = TOOL_TRANSPARENCY THEN
+        VGR.what = 2: VGR_wants% = VECX_is%(CURRENT_LAYER%) _ORELSE FAD_can%(CURRENT_LAYER%): EXIT FUNCTION
+    END IF
+    IF CURRENT_TOOL% <> TOOL_GRADIENT THEN EXIT FUNCTION
+    IF VGR.what > 1 THEN VGR.what = 0
+    VGR_wants% = VECX_is%(CURRENT_LAYER%) _ORELSE TM_hb_slot%(CURRENT_LAYER%) > 0
+END FUNCTION
+
+''
+' The TEXTMODE slot of the current layer (0 = a vector layer).
+FUNCTION VGR_text%
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN VGR_text% = TM_hb_slot%(CURRENT_LAYER%)
+END FUNCTION
+
+''
+' TRUE when it is the pixels of the current layer that fade.
+FUNCTION VGR_pix%
+    VGR_pix% = (VGR.what = 2 _ANDALSO CURRENT_TOOL% = TOOL_TRANSPARENCY _ANDALSO VECX_is%(CURRENT_LAYER%) = 0)
+END FUNCTION
+
+''
+' Object i's gradient in the place this tool works on ("" = none there).
+FUNCTION VGR_of$ (i AS LONG)
+    SELECT CASE VGR.what
+        CASE 0: IF VEC_O(i).fk = VEC_P_GRAD THEN VGR_of$ = VEC_O(i).fg
+        CASE 1: IF VEC_O(i).sk = VEC_P_GRAD THEN VGR_of$ = VEC_O(i).sg
+        CASE 2: VGR_of$ = VEC_O(i).tg
+    END SELECT
+END FUNCTION
+
+SUB VGR_give (i AS LONG, g AS STRING)
+    IF VEC_O(i).kind = VEC_GROUP _ANDALSO VGR.what < 2 THEN EXIT SUB
+    VEC_grad_get g
+    SELECT CASE VGR.what
+        CASE 0: VEC_O(i).fk = VEC_P_GRAD: VEC_O(i).fg = g: VEC_O(i).fc = VEC_GS(0).col
+        CASE 1
+            IF VEC_O(i).sw <= 0 THEN VEC_O(i).sw = BRUSH_SIZE_pixels%
+            VEC_O(i).sk = VEC_P_GRAD: VEC_O(i).sg = g: VEC_O(i).sc = VEC_GS(0).col
+        CASE 2: VEC_O(i).tg = g
+    END SELECT
+END SUB
+
+''
+' The object whose handles show: VGR.obj while it is selected and has a gradient, else the
+' top one that is and has. 0 = none.
+FUNCTION VGR_active&
+    DIM i AS LONG
+    i = VEC_idx&(VGR.obj)
+    IF i THEN IF VEC_in_sel%(i) THEN IF LEN(VGR_of$(i)) THEN VGR_active& = i: EXIT FUNCTION
+    FOR i = VEC_N TO 1 STEP -1
+        IF VEC_O(i).kind <> VEC_GROUP _ORELSE VGR.what = 2 THEN
+            IF VEC_in_sel%(i) THEN
+                IF LEN(VGR_of$(i)) THEN VGR.obj = VEC_O(i).id: VGR.stp = -1: VGR_active& = i: EXIT FUNCTION
+            END IF
+        END IF
+    NEXT i
+END FUNCTION
+
+''
+' The gradient whose handles show, into VEC_G / VEC_GS. FALSE = none.
+FUNCTION VGR_load%
+    DIM i AS LONG, s AS INTEGER, g AS STRING
+    IF VGR_pix% THEN
+        g = FAD_grad$(CURRENT_LAYER%): IF LEN(g) THEN VEC_grad_get g: VGR_load% = (VEC_G.n > 1)
+        EXIT FUNCTION
+    END IF
+    s = VGR_text%
+    IF s THEN
+        IF VGR.slot = s _ANDALSO LEN(VGR_TG) > 0 _ANDALSO VGR.layer = LAYERS(CURRENT_LAYER%).historyId& THEN
+            IF TM_CELLS(s) = VGR_TA THEN VEC_grad_get VGR_TG: VGR_load% = -1: EXIT FUNCTION
+        END IF
+        VGR.slot = 0: VGR_TG = "": VGR_TA = "": VGR_TB = "": VGR.stp = -1
+        EXIT FUNCTION
+    END IF
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    i = VGR_active&
+    IF i THEN VEC_grad_get VGR_of$(i): VGR_load% = (VEC_G.n > 1)
+END FUNCTION
+
+' =============================================================================
+' WHERE THINGS ARE
+' =============================================================================
+
+''
+' Handle h's place on the canvas. FALSE = this gradient has none.
+FUNCTION VGR_handle% (h AS INTEGER, x AS DOUBLE, y AS DOUBLE)
+    SELECT CASE h
+        CASE VGR_H_A: x = VEC_G.x1: y = VEC_G.y1
+        CASE VGR_H_B: IF VEC_G.kind = 2 THEN x = VEC_G.x1 + VEC_G.x2: y = VEC_G.y1 ELSE x = VEC_G.x2: y = VEC_G.y2
+        CASE VGR_H_R2
+            IF VEC_G.kind <> 2 _ORELSE VGR_text% <> 0 THEN EXIT FUNCTION
+            x = VEC_G.x1: y = VEC_G.y1 + VEC_G.x2
+        CASE VGR_H_FOCUS
+            IF VEC_G.kind <> 2 _ORELSE VGR_text% <> 0 THEN EXIT FUNCTION
+            IF ABS(VEC_G.fx - VEC_G.x1) + ABS(VEC_G.fy - VEC_G.y1) < 0.01 THEN EXIT FUNCTION
+            x = VEC_G.fx: y = VEC_G.fy
+    END SELECT
+    VEC_mat_pt VEC_G.m, x, y
+    VGR_handle% = -1
+END FUNCTION
+
+''
+' The canvas place of t (0 - 1) on the gradient: along its line, a conical one's ring.
+SUB VGR_at (t AS DOUBLE, x AS DOUBLE, y AS DOUBLE)
+    DIM a AS DOUBLE, r AS DOUBLE
+    IF VEC_G.kind = 3 THEN
+        r = _HYPOT(VEC_G.x2 - VEC_G.x1, VEC_G.y2 - VEC_G.y1)
+        a = _ATAN2(VEC_G.y2 - VEC_G.y1, VEC_G.x2 - VEC_G.x1) + _MIN(t, 0.985) * 2 * _PI ' (the last is just before the first)
+        x = VEC_G.x1 + COS(a) * r: y = VEC_G.y1 + SIN(a) * r
+    ELSEIF VEC_G.kind = 2 THEN
+        x = VEC_G.x1 + VEC_G.x2 * t: y = VEC_G.y1
+    ELSE
+        x = VEC_G.x1 + (VEC_G.x2 - VEC_G.x1) * t: y = VEC_G.y1 + (VEC_G.y2 - VEC_G.y1) * t
+    END IF
+    VEC_mat_pt VEC_G.m, x, y
+END SUB
+
+''
+' The t nearest to the pointer, and how far from it that is (screen pixels).
+FUNCTION VGR_t_near# (rawX AS INTEGER, rawY AS INTEGER, far AS DOUBLE)
+    DIM inv AS VEC_MATRIX, u AS DOUBLE, v AS DOUBLE, t AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE, x AS DOUBLE, y AS DOUBLE
+    far = 9999
+    IF VEC_mat_inv%(VEC_G.m, inv) = 0 THEN EXIT FUNCTION
+    u = MOUSE.FX: v = MOUSE.FY: VEC_mat_pt inv, u, v
+    dx = VEC_G.x2 - VEC_G.x1: dy = VEC_G.y2 - VEC_G.y1
+    IF VEC_G.kind = 2 THEN dx = VEC_G.x2: dy = 0
+    IF VEC_G.kind = 3 THEN
+        t = (_ATAN2(v - VEC_G.y1, u - VEC_G.x1) - _ATAN2(dy, dx)) / (2 * _PI): t = t - INT(t)
+    ELSEIF dx * dx + dy * dy > 1E-9 THEN
+        t = _MAX(0, _MIN(1, ((u - VEC_G.x1) * dx + (v - VEC_G.y1) * dy) / (dx * dx + dy * dy)))
+    END IF
+    VGR_at t, x, y: far = VECD_far#(rawX, rawY, x, y)
+    VGR_t_near# = t
+END FUNCTION
+
+FUNCTION VGR_mid_t# (k AS INTEGER)
+    VGR_mid_t# = VEC_GS(k).pos + (VEC_GS(k + 1).pos - VEC_GS(k).pos) * VEC_GS(k).md
+END FUNCTION
+
+''
+' The end handle stop k is under (0 = it has a diamond of its own).
+FUNCTION VGR_end_of% (k AS INTEGER)
+    IF VEC_G.kind = 3 THEN EXIT FUNCTION
+    IF k = 0 _ANDALSO VEC_GS(k).pos < 0.0005 THEN VGR_end_of% = VGR_H_A
+    IF k = VEC_G.n - 1 _ANDALSO VEC_GS(k).pos > 0.9995 THEN VGR_end_of% = VGR_H_B
+END FUNCTION
+
+''
+' The stop under end handle h (-1 = none).
+FUNCTION VGR_stop_at% (h AS INTEGER)
+    VGR_stop_at% = -1
+    IF h = VGR_H_A THEN IF VGR_end_of%(0) = h THEN VGR_stop_at% = 0
+    IF h = VGR_H_B THEN IF VGR_end_of%(VEC_G.n - 1) = h THEN VGR_stop_at% = VEC_G.n - 1
+END FUNCTION
+
+''
+' What of VEC_G the pointer is on: 1-4 a handle, 100 + k a stop, 200 + k the midpoint after
+' stop k, 300 the line, 0 nothing.
+FUNCTION VGR_hit% (rawX AS INTEGER, rawY AS INTEGER)
+    DIM k AS INTEGER, x AS DOUBLE, y AS DOUBLE, d AS DOUBLE, best AS DOUBLE, r AS INTEGER, h AS INTEGER
+    best = VGR_REACH + .5
+    FOR k = 0 TO VEC_G.n - 1
+        IF VGR_end_of%(k) = 0 THEN
+            VGR_at VEC_GS(k).pos, x, y: d = VECD_far#(rawX, rawY, x, y)
+            IF d < best THEN best = d: r = 100 + k
+        END IF
+    NEXT k
+    FOR k = 1 TO 4
+        h = VAL(MID$("4321", k, 1))
+        IF VGR_handle%(h, x, y) THEN
+            d = VECD_far#(rawX, rawY, x, y)
+            IF d < best THEN best = d: r = h
+        END IF
+    NEXT k
+    IF r = 0 THEN
+        FOR k = 0 TO VEC_G.n - 2
+            IF VGR_mid_shows%(k) THEN
+                VGR_at VGR_mid_t#(k), x, y: d = VECD_far#(rawX, rawY, x, y)
+                IF d < best - 1 THEN best = d: r = 200 + k
+            END IF
+        NEXT k
+    END IF
+    IF r = 0 THEN x = VGR_t_near#(rawX, rawY, d): IF d <= VGR_REACH - 1 THEN r = 300
+    VGR_hit% = r
+END FUNCTION
+
+''
+' TRUE when the midpoint after stop k has room on the screen.
+FUNCTION VGR_mid_shows% (k AS INTEGER)
+    DIM x AS DOUBLE, y AS DOUBLE, u AS DOUBLE, v AS DOUBLE
+    VGR_at VEC_GS(k).pos, x, y: VGR_at VEC_GS(k + 1).pos, u, v
+    VGR_mid_shows% = (_MAX(ABS(u - x), ABS(v - y)) * SCRN.zoom! >= 24 _ORELSE (VEC_G.kind = 3 _ANDALSO VEC_GS(k + 1).pos - VEC_GS(k).pos > 0.2))
+END FUNCTION
+
+''
+' A place for an end: the Line tool's angles from (ax, ay) with Shift (level / upright) and
+' Ctrl+Shift (the ANGLE SNAP setting), else the grid, else whole pixels.
+SUB VGR_snap (ax AS DOUBLE, ay AS DOUBLE, x AS DOUBLE, y AS DOUBLE, free1 AS INTEGER)
+    DIM a AS DOUBLE, l AS DOUBLE, q AS DOUBLE, gx AS SINGLE, gy AS SINGLE
+    IF free1 = 0 _ANDALSO MODIFIERS.ctrlShift% <> 0 THEN
+        q = _MAX(1, CFG.ANGLE_SNAP_DEGREES%) * _PI / 180: l = _HYPOT(x - ax, y - ay)
+        a = INT(_ATAN2(y - ay, x - ax) / q + .5) * q
+        x = ax + COS(a) * l: y = ay + SIN(a) * l
+        EXIT SUB
+    END IF
+    IF GRID.SNAP% THEN
+        gx = INT(x): gy = INT(y): TRANSFORM_snap_layer gx, gy: x = gx: y = gy
+    ELSEIF CFG.VECTOR_SNAP% THEN
+        x = INT(x + .499): y = INT(y + .499) ' (the middle of a pixel: that pixel)
+    END IF
+    IF free1 = 0 _ANDALSO MODIFIERS.shift% <> 0 THEN IF ABS(x - ax) >= ABS(y - ay) THEN y = ay ELSE x = ax
+END SUB
+
+''
+' A radial from its middle, its two radii and its focus (in radii from the middle).
+SUB VGR_radial (cx AS DOUBLE, cy AS DOUBLE, ux AS DOUBLE, uy AS DOUBLE, vx AS DOUBLE, vy AS DOUBLE, fu AS DOUBLE, fv AS DOUBLE)
+    DIM r AS DOUBLE
+    r = _MAX(_HYPOT(ux, uy), 0.01)
+    VEC_G.kind = 2: VEC_G.x1 = cx: VEC_G.y1 = cy: VEC_G.x2 = r: VEC_G.y2 = 0: VEC_G.fx = cx + fu * r: VEC_G.fy = cy + fv * r
+    VEC_G.m.a = ux / r: VEC_G.m.b = uy / r: VEC_G.m.c = vx / r: VEC_G.m.d = vy / r
+    IF ABS(ux) + ABS(uy) < 0.01 THEN VEC_G.m.a = 1: VEC_G.m.b = 0: VEC_G.m.c = 0: VEC_G.m.d = 1
+    VEC_G.m.e = cx - VEC_G.m.a * cx - VEC_G.m.c * cy: VEC_G.m.f = cy - VEC_G.m.b * cx - VEC_G.m.d * cy
+END SUB
+
+''
+' VEC_G laid from (ax, ay) to (bx, by), its shape kept.
+SUB VGR_line (ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by AS DOUBLE)
+    IF VEC_G.kind = 2 THEN VGR_radial ax, ay, bx - ax, by - ay, ay - by, bx - ax, 0, 0: EXIT SUB
+    VEC_mat_set VEC_G.m, 1, 0, 0, 1, 0, 0
+    VEC_G.x1 = ax: VEC_G.y1 = ay: VEC_G.x2 = bx: VEC_G.y2 = by: VEC_G.fx = 0: VEC_G.fy = 0
+END SUB
+
+''
+' VEC_G as shape kind (1 linear, 2 radial, 3 conical) on the same two ends.
+SUB VGR_reshape (kind AS INTEGER)
+    DIM ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by AS DOUBLE, k AS INTEGER
+    IF VEC_G.kind = kind THEN EXIT SUB
+    k = VGR_handle%(VGR_H_A, ax, ay): k = VGR_handle%(VGR_H_B, bx, by)
+    VEC_G.kind = kind: VGR_line ax, ay, bx, by
+END SUB
+
+' =============================================================================
+' LAYING IT
+' =============================================================================
+
+''
+' VEC_G into its place: the selected objects (all1) or the one whose handles show; on a
+' TEXTMODE layer its cells.
+SUB VGR_put (all1 AS INTEGER)
+    DIM g AS STRING, i AS LONG
+    g = VEC_grad$
+    IF VGR_pix% THEN FAD_put CURRENT_LAYER%, g, 0: VEC_grad_get g: EXIT SUB
+    IF VGR_text% THEN VGR_TG = g: VGR_lay_text: EXIT SUB
+    IF all1 = 0 THEN i = VGR_active&: IF i THEN VGR_give i, g
+    IF all1 THEN
+        FOR i = 1 TO VEC_N
+            IF VGR.what = 2 THEN
+                IF VEC_O(i).sel THEN VGR_give i, g ' (a group fades as one)
+            ELSEIF VEC_O(i).kind <> VEC_GROUP THEN
+                IF VEC_in_sel%(i) THEN VGR_give i, g
+            END IF
+        NEXT i
+    END IF
+    VEC_grad_get g
+END SUB
+
+''
+' The TEXTMODE cells: those before, the gradient VGR_TG over them (the settings' ramp, curve
+' and rule; its own shape, repeat and stops, which the settings only have for this moment).
+SUB VGR_lay_text
+    DIM s AS INTEGER, x AS DOUBLE, y AS DOUBLE, k AS INTEGER, keep AS TGRX_SET
+    s = VGR.slot: IF s = 0 THEN EXIT SUB
+    VEC_grad_get VGR_TG
+    TGRX_settings_read: keep = TGRXS
+    IF VEC_G.kind <> 2 _ORELSE TGRXS.shape <> 3 THEN TGRXS.shape = VEC_G.kind - 1 ' (a diamond has the radial's handles)
+    TGRXS.rep = VAL(MID$("021", VEC_G.spread + 1, 1)): TGRXS.reverse = 0: TGRXS.colors = TGRX_COL_SAVED: TGRXS.stops = VEC_stops$
+    k = VGR_handle%(VGR_H_A, x, y): TGRX.x0 = INT(x - TEXT_LAYER_DATA(s).startX + .5): TGRX.y0 = INT(y - TEXT_LAYER_DATA(s).startY + .5)
+    k = VGR_handle%(VGR_H_B, x, y): TGRX.x1 = INT(x - TEXT_LAYER_DATA(s).startX + .5): TGRX.y1 = INT(y - TEXT_LAYER_DATA(s).startY + .5)
+    TGRX.c1 = VGR.c1: TGRX.r1 = VGR.r1: TGRX.c2 = VGR.c2: TGRX.r2 = VGR.r2: TGRX_MASK = VGR_TM: TGRX.slot = s
+    TM_CELLS(s) = VGR_TB
+    IF TGRX_setup%(s) THEN TGRX_lay s
+    TGRXS = keep: TGRX_MASK = "": VGR_TA = TM_CELLS(s)
+    TM_changed s, 0, 0, 0, 0, TRUE: TM_layer_dirty s
+    VEC_grad_get VGR_TG
+END SUB
+
+''
+' A new gradient on TEXTMODE layer slot s: the cells it covers (all, or those whose middle is
+' in the selection). FALSE = none.
+FUNCTION VGR_text_new% (s AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, some AS INTEGER, m AS STRING
+    IF TM_ok%(s) = 0 THEN EXIT FUNCTION
+    VGR.slot = s: VGR.layer = LAYERS(CURRENT_LAYER%).historyId&: VGR_TB = TM_CELLS(s): VGR_TM = "": VGR.stp = -1
+    VGR.c1 = 0: VGR.r1 = 0: VGR.c2 = TM(s).cols - 1: VGR.r2 = TM(s).rows - 1
+    IF SELECTION_has_active% THEN
+        m = STRING$(CLNG(TM(s).cols) * TM(s).rows, 0)
+        FOR r = 0 TO TM(s).rows - 1
+            FOR c = 0 TO TM(s).cols - 1
+                IF SELECTION_touches%(TEXT_LAYER_DATA(s).startX + c * TM(s).cellW + TM(s).cellW \ 2, TEXT_LAYER_DATA(s).startY + r * TM(s).cellH + TM(s).cellH \ 2) THEN
+                    ASC(m, CLNG(r) * TM(s).cols + c + 1) = 1
+                    IF some = 0 THEN VGR.c1 = c: VGR.c2 = c: VGR.r1 = r
+                    VGR.c1 = _MIN(VGR.c1, c): VGR.c2 = _MAX(VGR.c2, c): VGR.r2 = r: some = -1
+                END IF
+            NEXT c
+        NEXT r
+        IF some = 0 THEN VGR.slot = 0: STATUS_flash "GRADIENT: THE SELECTION HAS NO CELLS OF THIS LAYER": EXIT FUNCTION
+        VGR_TM = m
+    END IF
+    VGR_text_new% = -1
+END FUNCTION
+
+''
+' The gradient a drag starts with, in VEC_G: the one that is there, else a new one of the
+' settings' shape, repeat and colours.
+SUB VGR_fresh
+    IF VGR_load% THEN EXIT SUB
+    IF VGR.what = 2 THEN ' (solid to clear)
+        VEC_GS(0).pos = 0: VEC_GS(0).col = &HFFFFFFFF~&: VEC_GS(0).md = .5
+        VEC_GS(1).pos = 1: VEC_GS(1).col = &H00FFFFFF~&: VEC_GS(1).md = .5
+        VEC_G.n = 2: VEC_G.kind = VGR.tshape + 1: VEC_G.spread = VAL(MID$("021", VGR.trep + 1, 1)): VEC_mat_set VEC_G.m, 1, 0, 0, 1, 0, 0
+        EXIT SUB
+    END IF
+    TGRX_table_give
+END SUB
+
+''
+' A change starts / is on screen / is done as one undo step.
+SUB VGR_begin
+    DIM s AS INTEGER
+    IF VGR_pix% THEN FAD_begin CURRENT_LAYER%: EXIT SUB
+    s = VGR_text%
+    IF s THEN VGR_TU = TM_content$(s) ELSE VECX_begin CURRENT_LAYER%
+END SUB
+
+SUB VGR_live
+    IF VGR_text% = 0 _ANDALSO VGR_pix% = 0 THEN VECA_live
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB VGR_commit (label AS STRING)
+    DIM s AS INTEGER
+    IF VGR_pix% THEN FAD_commit CURRENT_LAYER%, VGR_label$(label): EXIT SUB
+    s = VGR_text%
+    IF s THEN
+        TM_undo_step s, VGR_TU, label: VGR_TU = ""
+    ELSE
+        VECX_commit CURRENT_LAYER%, VGR_label$(label)
+    END IF
+    HISTORY_saved_this_frame% = TRUE
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+FUNCTION VGR_label$ (t AS STRING)
+    IF VGR.what = 2 THEN VGR_label$ = AI_replace$(t, "Gradient", "Transparency") ELSE VGR_label$ = t
+END FUNCTION
+
+''
+' VEC_G as changed right now, one undo step.
+SUB VGR_do (label AS STRING)
+    DIM g AS STRING
+    g = VEC_grad$
+    VECA.slow = 0: VGR_begin: VEC_grad_get g: VGR_put 0: VGR_commit label
+END SUB
+
+' =============================================================================
+' THE POINTER
+' =============================================================================
+
+SUB VGR_mouse (rawX AS INTEGER, rawY AS INTEGER)
+    DIM h AS INTEGER
+    IF VGR_text% = 0 _ANDALSO VGR_pix% = 0 THEN IF VECA_open%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IF VGR.mode = VGR_DO_NONE _ANDALSO MOUSE.B1% = 0 THEN
+        IF MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 THEN IF VGR_right%(rawX, rawY) THEN EXIT SUB
+        IF VGR_text% = 0 _ANDALSO VGR_pix% = 0 THEN IF VECM_right%(rawX, rawY) THEN EXIT SUB
+    END IF
+    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN
+        VGR_press rawX, rawY
+    ELSEIF MOUSE.B1% THEN
+        VGR_hold rawX, rawY
+    ELSE
+        IF VGR.mode THEN VGR_release
+        IF MOUSE.B2% = 0 _ANDALSO MOUSE.STARTED_ON_APRON% = 0 THEN IF VGR_load% THEN h = VGR_hit%(rawX, rawY)
+        IF h <> VGR.hovK THEN VGR.hovK = h: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    END IF
+END SUB
+
+SUB VGR_press (rawX AS INTEGER, rawY AS INTEGER)
+    DIM h AS INTEGER, dbl AS INTEGER, k AS INTEGER, t AS DOUBLE, d AS DOUBLE
+    VGR.mode = VGR_DO_DONE
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
+    dbl = (TIMER(.001) - VGR.lastT < .4 _ANDALSO TIMER(.001) >= VGR.lastT _ANDALSO ABS(rawX - VGR.lastX) < 4 _ANDALSO ABS(rawY - VGR.lastY) < 4)
+    VGR.lastT = TIMER(.001): VGR.lastX = rawX: VGR.lastY = rawY
+    VGR.px = MOUSE.FX: VGR.py = MOUSE.FY: VGR.rx = rawX: VGR.ry = rawY: VGR.moved = 0: VGR.gone = 0
+    VECA.slow = 0
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    VGR.mode = VGR_DO_NEW
+    IF VGR_load% = 0 THEN EXIT SUB
+    VGR_SRC = VEC_grad$
+    h = VGR_hit%(rawX, rawY)
+    IF h = 0 THEN EXIT SUB
+    IF h >= 300 THEN
+        VGR.mode = VGR_DO_LINE: VGR.stp = -1
+        IF dbl THEN
+            t = VGR_t_near#(rawX, rawY, d): k = VEC_stop_add%(t)
+            IF k >= 0 THEN VGR_do "Add Gradient Stop": VGR.stp = k: SOUND_play SND_POINT
+            VGR.lastT = 0: VGR.mode = VGR_DO_DONE
+        END IF
+    ELSEIF h >= 200 THEN
+        VGR.mode = VGR_DO_MID: VGR.k = h - 200
+        IF dbl THEN VEC_GS(VGR.k).md = .5: VGR_do "Gradient Midpoint": VGR.mode = VGR_DO_DONE
+    ELSEIF h >= 100 THEN
+        VGR.mode = VGR_DO_STOP: VGR.k = h - 100: VGR.stp = VGR.k
+        IF dbl _ANDALSO VGR.what = 2 THEN VGR.mode = VGR_DO_DONE: VGR.lastT = 0: VGR_ask_stop
+    ELSE
+        VGR.mode = VGR_DO_HANDLE: VGR.k = h: VGR.stp = VGR_stop_at%(h)
+        VGR.circ = (ABS(_HYPOT(VEC_G.m.a, VEC_G.m.b) - _HYPOT(VEC_G.m.c, VEC_G.m.d)) < 0.001)
+        IF h = VGR_H_A _ANDALSO VEC_G.kind = 2 _ANDALSO MODIFIERS.shift% <> 0 _ANDALSO VGR_text% = 0 THEN VGR.k = VGR_H_FOCUS
+        IF dbl _ANDALSO VGR.what = 2 _ANDALSO VGR.stp >= 0 THEN VGR.mode = VGR_DO_DONE: VGR.lastT = 0: VGR_ask_stop
+    END IF
+END SUB
+
+SUB VGR_hold (rawX AS INTEGER, rawY AS INTEGER)
+    DIM i AS LONG, x AS DOUBLE, y AS DOUBLE, all1 AS INTEGER, s AS INTEGER, ax AS DOUBLE, ay AS DOUBLE
+    IF VGR.mode = VGR_DO_NONE _ORELSE VGR.mode = VGR_DO_DONE THEN EXIT SUB
+    IF VGR.moved = 0 THEN
+        IF ABS(rawX - VGR.rx) < 3 _ANDALSO ABS(rawY - VGR.ry) < 3 THEN EXIT SUB
+        IF VGR.mode = VGR_DO_NEW THEN
+            s = VGR_text%
+            IF s THEN
+                IF VGR_text_new%(s) = 0 THEN VGR.mode = VGR_DO_DONE: EXIT SUB
+                VGR_TG = "": TGRX_table_give
+            ELSEIF VGR_pix% THEN
+                IF LAYERS(CURRENT_LAYER%).opacityLock% THEN VGR.mode = VGR_DO_DONE: STATUS_flash "TRANSPARENCY: THE LAYER'S OPACITY IS LOCKED": EXIT SUB
+                VGR_fresh
+            ELSE
+                IF VECX_use%(CURRENT_LAYER%) = 0 THEN VGR.mode = VGR_DO_DONE: EXIT SUB
+                i = VEC_idx&(VECA_at&(VGR.px, VGR.py, 1)) ' (a press on an object that is not selected: that one)
+                IF i THEN
+                    IF VEC_in_sel%(i) = 0 THEN VECA_none: VEC_O(i).sel = -1
+                END IF
+                IF VECA_count& = 0 THEN VGR.mode = VGR_DO_DONE: STATUS_flash _IIF(VGR.what = 2, "TRANSPARENCY", "GRADIENT") + ": DRAG ACROSS AN OBJECT, OR SELECT SOME FIRST": EXIT SUB
+                VGR_fresh
+            END IF
+            VGR_SRC = VEC_grad$
+        END IF
+        VGR.moved = -1: VGR_begin
+    END IF
+    VEC_grad_get VGR_SRC
+    x = MOUSE.FX: y = MOUSE.FY
+    SELECT CASE VGR.mode
+        CASE VGR_DO_NEW
+            all1 = -1: ax = VGR.px: ay = VGR.py
+            VGR_snap ax, ay, ax, ay, -1: VGR_snap ax, ay, x, y, 0: VGR_line ax, ay, x, y
+        CASE VGR_DO_HANDLE: VGR_drag_handle x, y
+        CASE VGR_DO_LINE
+            VEC_G.m.e = VEC_G.m.e + x - VGR.px: VEC_G.m.f = VEC_G.m.f + y - VGR.py
+            IF CFG.VECTOR_SNAP% THEN VEC_G.m.e = INT(VEC_G.m.e + .5): VEC_G.m.f = INT(VEC_G.m.f + .5)
+            IF VEC_G.kind <> 2 THEN VEC_grad_fold
+        CASE VGR_DO_STOP: VGR_drag_stop rawX, rawY
+        CASE VGR_DO_MID: VGR_drag_mid rawX, rawY
+    END SELECT
+    VGR_put all1
+    VGR_live
+END SUB
+
+SUB VGR_drag_handle (x AS DOUBLE, y AS DOUBLE)
+    DIM cx AS DOUBLE, cy AS DOUBLE, ux AS DOUBLE, uy AS DOUBLE, vx AS DOUBLE, vy AS DOUBLE, fu AS DOUBLE, fv AS DOUBLE, k AS INTEGER, l AS DOUBLE, inv AS VEC_MATRIX
+    k = VGR_handle%(VGR_H_A, cx, cy): k = VGR_handle%(VGR_H_B, ux, uy)
+    IF VEC_G.kind <> 2 THEN
+        IF VGR.k = VGR_H_B THEN
+            VGR_snap cx, cy, x, y, 0
+            IF VEC_G.kind = 3 THEN VGR_line cx, cy, x, y: EXIT SUB
+        ELSEIF VEC_G.kind = 3 THEN ' (the middle takes the ring along)
+            VGR_snap cx, cy, x, y, -1: VGR_line x, y, ux + x - cx, uy + y - cy: EXIT SUB
+        ELSE
+            VGR_snap ux, uy, x, y, 0
+        END IF
+        IF VEC_mat_inv%(VEC_G.m, inv) = 0 THEN EXIT SUB
+        VEC_mat_pt inv, x, y
+        IF VGR.k = VGR_H_B THEN VEC_G.x2 = x: VEC_G.y2 = y ELSE VEC_G.x1 = x: VEC_G.y1 = y
+        EXIT SUB
+    END IF
+    ux = ux - cx: uy = uy - cy
+    vx = VEC_G.m.c * VEC_G.x2: vy = VEC_G.m.d * VEC_G.x2
+    fu = (VEC_G.fx - VEC_G.x1) / VEC_G.x2: fv = (VEC_G.fy - VEC_G.y1) / VEC_G.x2
+    SELECT CASE VGR.k
+        CASE VGR_H_A
+            VGR_snap cx, cy, x, y, -1: cx = x: cy = y
+        CASE VGR_H_B ' a circle stays one; an ellipse keeps its other radius
+            VGR_snap cx, cy, x, y, 0
+            ux = x - cx: uy = y - cy: l = _HYPOT(ux, uy): IF l < 0.5 THEN EXIT SUB
+            IF VGR.circ THEN vx = -uy: vy = ux ELSE VGR_len vx, vy, l, -uy, ux
+        CASE VGR_H_R2 ' (upright on the first, however it is dragged: only its length)
+            l = _HYPOT(ux, uy)
+            l = _MAX(0.5, ABS((x - cx) * -uy / l + (y - cy) * ux / l))
+            VGR_len vx, vy, _HYPOT(ux, uy), -uy, ux: VGR_stretch vx, vy, l
+        CASE VGR_H_FOCUS
+            IF VEC_mat_inv%(VEC_G.m, inv) = 0 THEN EXIT SUB
+            VEC_mat_pt inv, x, y
+            fu = (x - VEC_G.x1) / VEC_G.x2: fv = (y - VEC_G.y1) / VEC_G.x2: l = _HYPOT(fu, fv)
+            IF l * VEC_G.x2 * SCRN.zoom! < 6 THEN fu = 0: fv = 0 ' (back into the middle)
+            IF l > .98 THEN fu = fu * .98 / l: fv = fv * .98 / l
+    END SELECT
+    VGR_radial cx, cy, ux, uy, vx, vy, fu, fv
+END SUB
+
+''
+' (vx, vy) at its length along (dx, dy), whose length is l.
+SUB VGR_len (vx AS DOUBLE, vy AS DOUBLE, l AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE)
+    DIM h AS DOUBLE
+    h = _HYPOT(vx, vy): vx = dx / l * h: vy = dy / l * h
+END SUB
+
+SUB VGR_stretch (vx AS DOUBLE, vy AS DOUBLE, l AS DOUBLE)
+    DIM h AS DOUBLE
+    h = _MAX(_HYPOT(vx, vy), 1E-6): vx = vx / h * l: vy = vy / h * l
+END SUB
+
+SUB VGR_drag_stop (rawX AS INTEGER, rawY AS INTEGER)
+    DIM t AS DOUBLE, d AS DOUBLE, k AS INTEGER
+    t = VGR_t_near#(rawX, rawY, d)
+    VGR.gone = (d > VGR_OFF _ANDALSO VEC_G.n > 2)
+    IF VGR.gone THEN
+        k = VEC_stop_del%(VGR.k): VGR.stp = -1
+    ELSE
+        IF t < 0.012 THEN t = 0
+        IF t > 0.988 THEN t = 1
+        VGR.stp = VEC_stop_move%(VGR.k, t)
+    END IF
+END SUB
+
+SUB VGR_drag_mid (rawX AS INTEGER, rawY AS INTEGER)
+    DIM t AS DOUBLE, d AS DOUBLE, w AS DOUBLE
+    t = VGR_t_near#(rawX, rawY, d): w = VEC_GS(VGR.k + 1).pos - VEC_GS(VGR.k).pos
+    IF w < 1E-6 THEN EXIT SUB
+    t = _MAX(0.05, _MIN(0.95, (t - VEC_GS(VGR.k).pos) / w)): IF ABS(t - .5) < 0.02 THEN t = .5
+    VEC_GS(VGR.k).md = t
+END SUB
+
+SUB VGR_release
+    DIM h AS LONG, i AS LONG, k AS INTEGER, s AS INTEGER, x AS DOUBLE, y AS DOUBLE, m AS INTEGER
+    m = VGR.mode: VGR.mode = VGR_DO_NONE
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    IF m = VGR_DO_DONE THEN EXIT SUB
+    IF VGR.moved THEN
+        SELECT CASE m
+            CASE VGR_DO_NEW: VGR_commit "Gradient": SOUND_play SND_FILL
+            CASE VGR_DO_STOP: VGR_commit _IIF(VGR.gone, "Remove Gradient Stop", "Move Gradient Stop")
+            CASE VGR_DO_MID: VGR_commit "Gradient Midpoint"
+            CASE ELSE: VGR_commit "Move Gradient"
+        END SELECT
+        EXIT SUB
+    END IF
+    ' a click
+    SELECT CASE m
+        CASE VGR_DO_STOP, VGR_DO_HANDLE
+            IF VGR_load% = 0 _ORELSE VGR.stp < 0 _ORELSE VGR.stp >= VEC_G.n THEN EXIT SUB
+            IF VGR.what = 2 THEN STATUS_flash "STOP: " + VGR_pct$(VGR.stp) + "% OPAQUE - DOUBLE-CLICK OR THE WHEEL CHANGES IT": EXIT SUB
+            IF MODIFIERS.alt% THEN
+                PAINT_COLOR~& = VEC_GS(VGR.stp).col: PAL_FG_IS_TRANSPARENT% = (_ALPHA32(PAINT_COLOR~&) = 0): VGR.lastFg = VECS_fg~&
+                STATUS_flash "PICKED THE STOP'S COLOR": GUI_NEEDS_REDRAW% = TRUE
+            ELSE
+                VGR_stop_color VGR.stp, VECS_fg~&
+            END IF
+        CASE VGR_DO_NEW
+            VGR.stp = -1
+            IF VGR_pix% THEN EXIT SUB
+            s = VGR_text%
+            IF s THEN ' across the grid, as the TEXTMODE GRADIENT's click
+                IF VGR_load% THEN EXIT SUB
+                IF TM_on_grid%(s, INT(VGR.px), INT(VGR.py)) = 0 THEN EXIT SUB
+                IF VGR_text_new%(s) = 0 THEN EXIT SUB
+                VGR_begin: TGRX_table_give
+                TGRX.c1 = VGR.c1: TGRX.r1 = VGR.r1: TGRX.c2 = VGR.c2: TGRX.r2 = VGR.r2: TGRX_default_line s
+                x = TEXT_LAYER_DATA(s).startX: y = TEXT_LAYER_DATA(s).startY
+                VGR_line x + TGRX.x0, y + TGRX.y0, x + TGRX.x1, y + TGRX.y1
+                VGR_put -1: VGR_commit "Gradient": SOUND_play SND_FILL
+                EXIT SUB
+            END IF
+            h = VECA_at&(VGR.px, VGR.py, 1): i = VEC_idx&(h)
+            IF MODIFIERS.shift% = 0 THEN VECA_none
+            IF i THEN
+                VEC_O(i).sel = _NEGATE VEC_O(i).sel: SOUND_play SND_SELECTION
+                IF VEC_O(i).sel THEN
+                    VGR.obj = h
+                    IF LEN(VGR_of$(i)) = 0 _ANDALSO VGR.what < 2 THEN ' (its other paint is the one with a gradient)
+                        k = VGR.what: VGR.what = 1 - k
+                        IF LEN(VGR_of$(i)) = 0 THEN VGR.what = k
+                    END IF
+                END IF
+            END IF
+            GUI_NEEDS_REDRAW% = TRUE
+    END SELECT
+END SUB
+
+''
+' A right-click on a stop (or an end with one): BG into it. FALSE = not on one.
+FUNCTION VGR_right% (rawX AS INTEGER, rawY AS INTEGER)
+    DIM k AS INTEGER
+    IF VGR_load% = 0 THEN EXIT FUNCTION
+    k = VGR_stop_under%(rawX, rawY)
+    IF k < 0 THEN EXIT FUNCTION
+    IF VGR.what = 2 THEN VGR.stp = k: VGR.mode = VGR_DO_DONE: VGR_ask_stop: VGR_right% = -1: EXIT FUNCTION
+    VGR_stop_color k, VECS_bg~&: VGR.stp = k: VGR.mode = VGR_DO_DONE
+    VGR_right% = -1
+END FUNCTION
+
+''
+' The stop at the pointer, under an end's handle too (-1 = none).
+FUNCTION VGR_stop_under% (rawX AS INTEGER, rawY AS INTEGER)
+    DIM h AS INTEGER
+    h = VGR_hit%(rawX, rawY): VGR_stop_under% = -1
+    IF h >= 100 _ANDALSO h < 200 THEN VGR_stop_under% = h - 100
+    IF h > 0 _ANDALSO h < 100 THEN VGR_stop_under% = VGR_stop_at%(h)
+END FUNCTION
+
+''
+' Stop k of the loaded gradient in colour c, one undo step (none when it is that already).
+SUB VGR_stop_color (k AS INTEGER, c AS _UNSIGNED LONG)
+    IF k < 0 _ORELSE k >= VEC_G.n THEN EXIT SUB
+    IF VEC_GS(k).col = c THEN EXIT SUB
+    VEC_GS(k).col = c: VGR_do "Gradient Stop Color"
+    SOUND_play SND_POINT
+END SUB
+
+FUNCTION VGR_pct$ (k AS INTEGER)
+    VGR_pct$ = _TOSTR$(INT(_ALPHA32(VEC_GS(k).col) / 2.55 + .5))
+END FUNCTION
+
+''
+' The picked stop's opacity, asked for.
+SUB VGR_ask_stop
+    DIM t AS STRING, k AS INTEGER
+    IF VGR_wants% = 0 _ORELSE VGR.what <> 2 THEN EXIT SUB
+    IF VGR_load% = 0 _ORELSE VGR.stp < 0 _ORELSE VGR.stp >= VEC_G.n THEN STATUS_flash "TRANSPARENCY: CLICK A STOP FIRST": EXIT SUB
+    k = VGR.stp
+    t = _TRIM$(LPPR_prompt$("Opacity Here", "0 = clear, 100 = solid:", VGR_pct$(k)))
+    IF LEN(t) = 0 _ORELSE INSTR("0123456789.", LEFT$(t, 1)) = 0 THEN EXIT SUB
+    IF VGR_load% THEN VGR_stop_color k, _RGBA32(255, 255, 255, _MAX(0, _MIN(100, VAL(t))) * 2.55 + .001)
+END SUB
+
+''
+' The wheel over a stop of a transparency: 5% more or less. TRUE = it was.
+FUNCTION VGR_wheel% (rawX AS INTEGER, rawY AS INTEGER, by AS INTEGER)
+    DIM k AS INTEGER, v AS INTEGER
+    IF CURRENT_TOOL% <> TOOL_TRANSPARENCY _ORELSE MOUSE.B1% <> 0 THEN EXIT FUNCTION
+    IF MODIFIERS.ctrl% <> 0 _ORELSE MODIFIERS.shift% <> 0 _ORELSE MODIFIERS.alt% <> 0 THEN EXIT FUNCTION
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT FUNCTION
+    IF VGR_wants% = 0 THEN EXIT FUNCTION
+    IF VGR_load% = 0 THEN EXIT FUNCTION
+    k = VGR_stop_under%(rawX, rawY): IF k < 0 THEN EXIT FUNCTION
+    v = _MAX(0, _MIN(100, INT((VAL(VGR_pct$(k)) - SGN(by) * 5) / 5 + .5) * 5))
+    VGR.stp = k: VGR_stop_color k, _RGBA32(255, 255, 255, v * 2.55 + .001)
+    STATUS_flash "STOP: " + _TOSTR$(v) + "% OPAQUE"
+    VGR_wheel% = -1
+END FUNCTION
+
+SUB VGR_stop_remove
+    IF VGR_load% = 0 _ORELSE VGR.stp < 0 THEN STATUS_flash "GRADIENT: CLICK A STOP FIRST": EXIT SUB
+    IF VEC_stop_del%(VGR.stp) = 0 THEN STATUS_flash "A GRADIENT KEEPS TWO STOPS": EXIT SUB
+    VGR.stp = -1: VGR_do "Remove Gradient Stop"
+END SUB
+
+' =============================================================================
+' COLOURS
+' =============================================================================
+
+''
+' A colour picked up with the left button (the palette strip, a swatch, a chip): it can be
+' dropped on the gradient. from1: 1 those, 2 / 3 the FG / BG chip, whose click opens the
+' picker - so for them it only opens when the button comes up there. TRUE = wait for that.
+FUNCTION VGR_carry% (c AS _UNSIGNED LONG, from1 AS INTEGER)
+    IF CURRENT_TOOL% <> TOOL_GRADIENT _ORELSE MOUSE.B1% = 0 _ORELSE VGR.carry < 0 THEN EXIT FUNCTION
+    IF VGR_wants% = 0 THEN EXIT FUNCTION
+    VGR.carry = from1: VGR.carryCol = c: VGR.cx = MOUSE.RAW_X%: VGR.cy = MOUSE.RAW_Y%
+    VGR_carry% = -1
+END FUNCTION
+
+''
+' Every frame with this tool (VECS_tick): a colour being dragged, a colour picked for the
+' stop that is picked.
+SUB VGR_tick
+    DIM k AS INTEGER, t AS DOUBLE, d AS DOUBLE, was AS INTEGER, done1 AS INTEGER, c AS _UNSIGNED LONG
+    VECS.hit = 0: VECS.lastFg = VECS_fg~&: VECS.lastBg = VECS_bg~&
+    IF VGR_wants% = 0 THEN VGR.carry = 0: VGR.lastFg = VECS_fg~&: EXIT SUB
+    IF VECS_fg~& <> VGR.lastFg THEN VGR.lastFg = VECS_fg~&: VGR.pend = -1
+    IF SWP.dragMoving _ANDALSO VGR.carry = 0 THEN VGR.carry = 1: VGR.carryCol = SWS(SWP.dragFrom).c: VGR.cx = -99 ' (a swatch off its panel)
+    IF VGR.carry > 0 _ANDALSO (ABS(MOUSE.RAW_X% - VGR.cx) > 3 _ORELSE ABS(MOUSE.RAW_Y% - VGR.cy) > 3) THEN SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    IF MOUSE.B1% _ORELSE MOUSE.B2% THEN EXIT SUB
+    was = VGR.carry: VGR.carry = 0
+    IF was > 0 THEN
+        IF ABS(MOUSE.RAW_X% - VGR.cx) > 3 _ORELSE ABS(MOUSE.RAW_Y% - VGR.cy) > 3 THEN
+            IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) <= REGION_CANVAS THEN
+                IF VGR_load% THEN
+                    c = VGR.carryCol: k = VGR_stop_under%(MOUSE.RAW_X%, MOUSE.RAW_Y%)
+                    IF k < 0 THEN
+                        t = VGR_t_near#(MOUSE.RAW_X%, MOUSE.RAW_Y%, d)
+                        IF d <= VGR_REACH + 3 THEN
+                            k = VEC_stop_add%(t): done1 = -1
+                            IF k >= 0 THEN VEC_GS(k).col = c: VGR_do "Add Gradient Stop": VGR.stp = k: SOUND_play SND_POINT
+                        END IF
+                    ELSE
+                        VGR_stop_color k, c: VGR.stp = k: done1 = -1
+                    END IF
+                END IF
+            END IF
+            VGR.pend = 0 ' (a drag that went nowhere changes no stop)
+        ELSEIF was > 1 THEN
+            VGR.carry = -1: MOUSE.B1% = -1: STATUS_handle_click VGR.cx, VGR.cy: VGR.carry = 0: MOUSE.B1% = 0
+            EXIT SUB
+        END IF
+    END IF
+    IF VGR.pend = 0 _ORELSE done1 <> 0 THEN VGR.pend = 0: EXIT SUB
+    VGR.pend = 0
+    IF VGR.stp >= 0 THEN IF VGR_load% THEN VGR_stop_color VGR.stp, VECS_fg~&
+END SUB
+
+' =============================================================================
+' COMMANDS
+' =============================================================================
+
+SUB VGR_action (act AS INTEGER)
+    DIM on1 AS INTEGER
+    TGRX_settings_read
+    IF act = VGR_ACT_TOOL THEN VGR_select_tool: EXIT SUB
+    IF act = VGT_ACT_TOOL THEN VGR_select_transparency: EXIT SUB
+    IF act = VGT_ACT_STOP THEN VGR_ask_stop: EXIT SUB
+    IF act = VGT_ACT_REMOVE _ORELSE act = VGT_ACT_BAKE THEN VGR_transparency_off act = VGT_ACT_BAKE: EXIT SUB
+    IF CURRENT_TOOL% = TOOL_TRANSPARENCY THEN
+        IF VGR_wants% = 0 THEN EXIT SUB
+        on1 = VGR_load%
+        SELECT CASE act
+            CASE VGR_ACT_SHAPE TO VGR_ACT_SHAPE + 2: VGR.tshape = act - VGR_ACT_SHAPE: IF on1 THEN VGR_reshape VGR.tshape + 1: VGR_do "Gradient Shape"
+            CASE VGR_ACT_SPREAD TO VGR_ACT_SPREAD + 2: VGR.trep = act - VGR_ACT_SPREAD: IF on1 THEN VEC_G.spread = VAL(MID$("021", VGR.trep + 1, 1)): VGR_do "Gradient Repeat"
+            CASE VGR_ACT_REVERSE: IF on1 THEN VEC_grad_flip: VGR.stp = -1: VGR_do "Reverse Gradient"
+            CASE VGR_ACT_STOP_DEL: VGR_stop_remove
+        END SELECT
+        SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        EXIT SUB
+    END IF
+    on1 = VGR_wants%: IF on1 THEN on1 = VGR_load%
+    SELECT CASE act
+        CASE VGR_ACT_SHAPE TO VGR_ACT_SHAPE + 2
+            TGRXS.shape = act - VGR_ACT_SHAPE
+            IF on1 THEN VGR_reshape TGRXS.shape + 1: VGR_do "Gradient Shape"
+        CASE VGR_ACT_SPREAD TO VGR_ACT_SPREAD + 2
+            TGRXS.rep = act - VGR_ACT_SPREAD
+            IF on1 THEN VEC_G.spread = VAL(MID$("021", TGRXS.rep + 1, 1)): VGR_do "Gradient Repeat"
+        CASE VGR_ACT_COLORS TO VGR_ACT_COLORS + 2
+            IF act = VGR_ACT_COLORS + 2 _ANDALSO LEN(TGRXS.stops) = 0 THEN EXIT SUB
+            TGRXS.colors = act - VGR_ACT_COLORS
+            IF on1 THEN VGR_recolor
+        CASE VGR_ACT_REVERSE
+            IF on1 THEN VEC_grad_flip: VGR.stp = -1: VGR_do "Reverse Gradient" ELSE TGRXS.reverse = _NEGATE TGRXS.reverse
+        CASE VGR_ACT_FILL, VGR_ACT_FILL + 1: VGR.what = act - VGR_ACT_FILL: VGR.stp = -1
+        CASE VGR_ACT_TAKE
+            IF on1 = 0 THEN STATUS_flash "SELECT AN OBJECT WITH A GRADIENT FIRST": EXIT SUB
+            TGRX_table_take: STATUS_flash "THE TEXTMODE GRADIENT HAS THESE COLORS NOW (COLORS: SAVED)"
+        CASE VGR_ACT_STOP_DEL: VGR_stop_remove
+    END SELECT
+    TGRX_settings_save
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The colours of the settings into the gradient whose handles show; its line stays.
+SUB VGR_recolor
+    DIM g AS VEC_GRAD_OBJ
+    g = VEC_G: TGRX_table_give
+    g.n = VEC_G.n: VEC_G = g
+    VGR.stp = -1: VGR_do "Gradient Colors"
+END SUB
+
+SUB VGR_select_tool
+    IF CURRENT_TOOL% <> TOOL_GRADIENT THEN
+        IF CURRENT_TOOL% <> TOOL_PICKER THEN PREVIOUS_TOOL% = CURRENT_TOOL% ' (Alt of Alt+G brings the picker up for a moment)
+        CURRENT_TOOL% = TOOL_GRADIENT
+        TOOLS_reset_all FALSE
+        VGR.stp = -1: VGR.mode = VGR_DO_NONE: IF VGR.what > 1 THEN VGR.what = 0
+        VGR.lastFg = VECS_fg~&: VGR.pend = 0
+    END IF
+    IF VGR_wants% THEN STATUS_flash "GRADIENT: DRAG ACROSS " + _IIF(VGR_text%, "THE GRID", "AN OBJECT") + " - DOUBLE-CLICK THE LINE FOR A STOP" ELSE STATUS_flash "GRADIENT WORKS ON VECTOR AND TEXTMODE LAYERS (A PICTURE LAYER: FILL WITH THE DRAWER'S GRADIENTS)"
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB VGR_select_transparency
+    IF CURRENT_TOOL% <> TOOL_TRANSPARENCY THEN
+        IF CURRENT_TOOL% <> TOOL_PICKER THEN PREVIOUS_TOOL% = CURRENT_TOOL%
+        CURRENT_TOOL% = TOOL_TRANSPARENCY
+        TOOLS_reset_all FALSE
+        VGR.stp = -1: VGR.mode = VGR_DO_NONE: VGR.what = 2: VGR.pend = 0: FAD_SEEN = ""
+    END IF
+    IF VGR_wants% THEN STATUS_flash "TRANSPARENCY: DRAG FROM SOLID TO CLEAR" + _IIF(VGR_pix%, "", " ACROSS AN OBJECT") + " - DOUBLE-CLICK THE LINE FOR A STOP" ELSE STATUS_flash "TRANSPARENCY WORKS ON VECTOR AND PICTURE LAYERS"
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The transparency gradient taken off (bake: off a picture layer, whose pixels stay as they look).
+SUB VGR_transparency_off (bake AS INTEGER)
+    DIM i AS LONG, n AS LONG
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN FAD_remove CURRENT_LAYER%, bake: VGR.stp = -1: EXIT SUB
+    IF bake _ORELSE VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    VECX_begin CURRENT_LAYER%
+    FOR i = 1 TO VEC_N
+        IF LEN(VEC_O(i).tg) THEN IF VEC_in_sel%(i) THEN VEC_O(i).tg = "": n = n + 1
+    NEXT i
+    IF n = 0 THEN STATUS_flash "SELECT AN OBJECT WITH A TRANSPARENCY GRADIENT FIRST": VECX_BEFORE = "": EXIT SUB
+    VECX_commit CURRENT_LAYER%, "Remove Transparency": HISTORY_saved_this_frame% = TRUE
+    VGR.stp = -1: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+FUNCTION VGR_on% (act AS INTEGER)
+    DIM k AS INTEGER, r AS INTEGER, c AS INTEGER
+    TGRX_settings_read
+    k = VAL(MID$("0121", TGRXS.shape + 1, 1)): r = TGRXS.rep: c = TGRXS.colors
+    IF CURRENT_TOOL% = TOOL_TRANSPARENCY THEN k = VGR.tshape: r = VGR.trep: c = -1
+    IF VGR_wants% THEN IF VGR_load% THEN k = VEC_G.kind - 1: r = VAL(MID$("021", VEC_G.spread + 1, 1)): c = -1
+    SELECT CASE act
+        CASE VGR_ACT_SHAPE TO VGR_ACT_SHAPE + 2: VGR_on% = (k = act - VGR_ACT_SHAPE)
+        CASE VGR_ACT_SPREAD TO VGR_ACT_SPREAD + 2: VGR_on% = (r = act - VGR_ACT_SPREAD)
+        CASE VGR_ACT_COLORS TO VGR_ACT_COLORS + 2: VGR_on% = (c = act - VGR_ACT_COLORS)
+        CASE VGR_ACT_FILL, VGR_ACT_FILL + 1: VGR_on% = (VGR.what = act - VGR_ACT_FILL)
+    END SELECT
+END FUNCTION
+
+''
+' Esc: a drag back to how it was, else no stop picked. TRUE = it took the key.
+FUNCTION VGR_escape%
+    DIM i AS LONG, s AS INTEGER
+    IF VGR_wants% = 0 THEN EXIT FUNCTION
+    IF VGR.moved _ANDALSO VGR.mode <> VGR_DO_NONE _ANDALSO VGR.mode <> VGR_DO_DONE THEN
+        s = VGR_text%
+        IF VGR_pix% THEN
+            FAD_cancel CURRENT_LAYER%
+        ELSEIF s THEN
+            VGR_TG = "": TM_CELLS(s) = VGR_TB
+            IF VGR.mode <> VGR_DO_NEW THEN VGR_TG = VGR_SRC: VGR_lay_text
+            TM_changed s, 0, 0, 0, 0, TRUE: TM_layer_dirty s: VGR_TU = ""
+        ELSE
+            VECX_BEFORE = "": VECX_SRC = "": i = VECX_use%(CURRENT_LAYER%): VECX_render CURRENT_LAYER%
+        END IF
+        VGR.mode = VGR_DO_DONE
+    ELSEIF VGR.stp >= 0 THEN
+        VGR.stp = -1
+    ELSE
+        EXIT FUNCTION
+    END IF
+    VGR_escape% = -1: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
+
+''
+' Del with a stop picked takes the stop (before every other meaning of the command).
+FUNCTION VGR_cmd_filter% (act AS INTEGER)
+    IF act <> 306 _ANDALSO act <> 308 THEN EXIT FUNCTION
+    IF (CURRENT_TOOL% <> TOOL_GRADIENT _ANDALSO CURRENT_TOOL% <> TOOL_TRANSPARENCY) _ORELSE VGR.stp < 0 THEN EXIT FUNCTION
+    IF VGR_wants% = 0 THEN EXIT FUNCTION
+    VGR_stop_remove: VGR_cmd_filter% = -1
+END FUNCTION
+
+' =============================================================================
+' WHAT IS DRAWN (dx, dy = the canvas's corner on the screen)
+' =============================================================================
+
+SUB VGR_render (dx AS LONG, dy AS LONG)
+    DIM k AS INTEGER, x AS DOUBLE, y AS DOUBLE, u AS DOUBLE, v AS DOUBLE, z AS DOUBLE, c AS _UNSIGNED LONG, n AS INTEGER, s AS INTEGER, e AS _UNSIGNED LONG, h AS INTEGER, st AS INTEGER
+    IF LAYERS(CURRENT_LAYER%).visible% = 0 THEN EXIT SUB
+    IF VGR_load% = 0 THEN EXIT SUB
+    z = SCRN.zoom!: c = THEME.TRANSFORM_FRAME_COLOR~&: e = _RGB32(30, 30, 30): s = THEME.TRANSFORM_FRAME_HANDLE_SIZE% + 1
+    ' the line; a radial's circle and second radius; a conical one's ring
+    n = _IIF(VEC_G.kind = 3, 48, 1): VGR_at 0, x, y
+    FOR k = 1 TO n
+        VGR_at k / n, u, v
+        LINE (dx + INT(x * z) + 1, dy + INT(y * z) + 1)-(dx + INT(u * z) + 1, dy + INT(v * z) + 1), e
+        LINE (dx + INT(x * z), dy + INT(y * z))-(dx + INT(u * z), dy + INT(v * z)), c
+        x = u: y = v
+    NEXT k
+    IF VGR_handle%(VGR_H_R2, u, v) THEN
+        k = VGR_handle%(VGR_H_A, x, y): LINE (dx + INT(x * z), dy + INT(y * z))-(dx + INT(u * z), dy + INT(v * z)), c, , &HCCCC
+        FOR k = 0 TO 48
+            u = VEC_G.x1 + COS(k * _PI / 24) * VEC_G.x2: v = VEC_G.y1 + SIN(k * _PI / 24) * VEC_G.x2: VEC_mat_pt VEC_G.m, u, v
+            IF k THEN LINE (dx + INT(x * z), dy + INT(y * z))-(dx + INT(u * z), dy + INT(v * z)), c, , &HAAAA
+            x = u: y = v
+        NEXT k
+    END IF
+    FOR k = 0 TO VEC_G.n - 2
+        IF VGR_mid_shows%(k) THEN VGR_at VGR_mid_t#(k), x, y: VGR_mark dx + INT(x * z), dy + INT(y * z), 3, 1, c, (VGR.hovK = 200 + k)
+    NEXT k
+    FOR h = VGR_H_R2 TO VGR_H_FOCUS
+        IF VGR_handle%(h, x, y) THEN VGR_mark dx + INT(x * z), dy + INT(y * z), _IIF(h = VGR_H_FOCUS, 4, 2), s, THEME.TRANSFORM_FRAME_HANDLE_COLOR~&, (VGR.hovK = h)
+    NEXT h
+    FOR h = VGR_H_B TO VGR_H_A STEP -1
+        k = VGR_handle%(h, x, y): st = VGR_stop_at%(h)
+        IF st >= 0 THEN c = VGR_shown~&(st) ELSE c = THEME.TRANSFORM_FRAME_HANDLE_COLOR~&
+        VGR_mark dx + INT(x * z), dy + INT(y * z), _IIF(h = VGR_H_A, 1, 2), s, c, (VGR.hovK = h) OR (st >= 0 _ANDALSO st = VGR.stp)
+    NEXT h
+    FOR k = 0 TO VEC_G.n - 1
+        IF VGR_end_of%(k) = 0 THEN VGR_at VEC_GS(k).pos, x, y: VGR_mark dx + INT(x * z), dy + INT(y * z), 0, s, VGR_shown~&(k), (VGR.hovK = 100 + k _ORELSE k = VGR.stp)
+    NEXT k
+    ' a colour on its way
+    IF VGR.carry > 0 _ANDALSO (ABS(MOUSE.RAW_X% - VGR.cx) > 3 _ORELSE ABS(MOUSE.RAW_Y% - VGR.cy) > 3) THEN
+        LINE (MOUSE.RAW_X% + 6, MOUSE.RAW_Y% + 6)-(MOUSE.RAW_X% + 15, MOUSE.RAW_Y% + 15), e, BF
+        LINE (MOUSE.RAW_X% + 7, MOUSE.RAW_Y% + 7)-(MOUSE.RAW_X% + 14, MOUSE.RAW_Y% + 14), VGR.carryCol OR &HFF000000~&, BF
+    END IF
+END SUB
+
+''
+' The colour stop k is drawn in: a transparency's as light as it is solid.
+FUNCTION VGR_shown~& (k AS INTEGER)
+    DIM a AS INTEGER
+    IF VGR.what = 2 THEN a = _ALPHA32(VEC_GS(k).col): VGR_shown~& = _RGB32(a, a, a) ELSE VGR_shown~& = VEC_GS(k).col OR &HFF000000~&
+END FUNCTION
+
+''
+' A mark at x, y filled with c: 0 a diamond, 1 a square, 2 a circle, 3 a dot, 4 a cross; on1:
+' its light edge in the picked colour.
+SUB VGR_mark (x AS INTEGER, y AS INTEGER, shp AS INTEGER, s AS INTEGER, c AS _UNSIGNED LONG, on1 AS INTEGER)
+    DIM j AS INTEGER, q AS INTEGER, k AS INTEGER, w AS INTEGER, f AS _UNSIGNED LONG
+    IF shp = 4 THEN
+        FOR k = 1 TO 0 STEP -1
+            f = _IIF(k, _RGB32(30, 30, 30), _IIF(on1, THEME.TRANSFORM_NODE_SEL_COLOR~&, c))
+            LINE (x - s - k, y - k)-(x + s + k, y + k), f, BF: LINE (x - k, y - s - k)-(x + k, y + s + k), f, BF
+        NEXT k
+        EXIT SUB
+    END IF
+    FOR k = 2 TO 0 STEP -1 ' the dark rim, the light edge, the colour
+        w = s + k: f = _IIF(k = 2, _RGB32(30, 30, 30), _IIF(k = 1, _IIF(on1, THEME.TRANSFORM_NODE_SEL_COLOR~&, _RGB32(255, 255, 255)), c))
+        IF shp = 1 THEN
+            LINE (x - w, y - w)-(x + w, y + w), f, BF
+        ELSE
+            IF shp = 0 THEN w = w + 1
+            FOR j = -w TO w
+                q = _IIF(shp = 0, w - ABS(j), INT(SQR(w * w + w - j * j)))
+                LINE (x - q, y + j)-(x + q, y + j), f
+            NEXT j
+        END IF
+    NEXT k
+END SUB
+
+''
+' For QA: VGR what stop kind spread stops | the short text; VGRH handle x y, VGRS k x y, VGRM k
+' x y: where they are on the screen.
+FUNCTION VGR_dump$
+    DIM s AS STRING, lf AS STRING, k AS INTEGER, x AS DOUBLE, y AS DOUBLE, sx AS INTEGER, sy AS INTEGER
+    IF VGR_wants% = 0 THEN EXIT FUNCTION
+    lf = CHR$(10)
+    IF VGR_load% = 0 THEN VGR_dump$ = "VGR" + DOCK_n$(VGR.what) + DOCK_n$(VGR.stp) + " 0" + lf: EXIT FUNCTION
+    s = "VGR" + DOCK_n$(VGR.what) + DOCK_n$(VGR.stp) + DOCK_n$(VEC_G.kind) + DOCK_n$(VEC_G.spread) + DOCK_n$(VEC_G.n) + " " + VEC_stops$ + lf
+    FOR k = 1 TO 4
+        IF VGR_handle%(k, x, y) THEN TRANSFORM_layer_to_screen x, y, sx, sy: s = s + "VGRH" + DOCK_n$(k) + DOCK_n$(sx) + DOCK_n$(sy) + " " + VEC_f$(x) + " " + VEC_f$(y) + lf
+    NEXT k
+    FOR k = 0 TO VEC_G.n - 1
+        VGR_at VEC_GS(k).pos, x, y: TRANSFORM_layer_to_screen x, y, sx, sy: s = s + "VGRS" + DOCK_n$(k) + DOCK_n$(sx) + DOCK_n$(sy) + lf
+        IF k < VEC_G.n - 1 THEN VGR_at VGR_mid_t#(k), x, y: TRANSFORM_layer_to_screen x, y, sx, sy: s = s + "VGRM" + DOCK_n$(k) + DOCK_n$(sx) + DOCK_n$(sy) + lf
+    NEXT k
+    VGR_dump$ = s
+END FUNCTION
+
+''
+' VEC_G as a gradient of shape kind (1 - 3) over object i: linear across the middle of its box,
+' the others from the middle to its right edge.
+SUB VGR_over (i AS LONG, kind AS INTEGER)
+    DIM x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, cy AS DOUBLE
+    IF VEC_box%(i, 0, x1, y1, x2, y2) = 0 THEN x2 = VEC_W: y2 = VEC_H
+    cy = (y1 + y2) / 2: VEC_G.kind = kind
+    IF kind > 1 THEN x1 = (x1 + x2) / 2
+    IF x2 - x1 < 0.5 THEN x2 = x1 + 0.5
+    VGR_line x1, cy, x2, cy
+END SUB

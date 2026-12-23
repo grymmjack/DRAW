@@ -1,0 +1,594 @@
+// vector_geom.h - DRAW's vector geometry, the native part (PLANS/VECTOR-LAYERS.md):
+// a scanline rasterizer for vector layers. TOOLS/VECTOR-RASTER.BM (VECR_) feeds it.
+//
+// Why not QB64-PE's own SVG loader (nanosvg) for everything: it is always anti-aliased,
+// and it draws neither a gradient's spread, nor a radial's focus, nor a conical one.
+//
+// Paths come as text: M x y, L x y, C x1 y1 x2 y2 x y, Z - absolute, as VEC_d$ writes
+// them. Pictures are QB64's 32 bit ones: 0xAARRGGBB, not premultiplied.
+//
+// Two ways to draw:
+//   aa = 1  coverage: 16 rows a pixel, exact across.
+//   aa = 0  Pixel-Perfect: a pixel is in or out, by its centre. A fill takes the pixels
+//           whose centre it touches (its edge too). A stroke 1 px wide or thinner is a
+//           line one pixel wide with no corner pixels too many; a wider one covers as
+//           many pixels as it is wide.
+// No other header of DRAW is needed; DEV/vector/unit.cpp tests it by itself.
+#ifndef DRAW_VECTOR_GEOM_H
+#define DRAW_VECTOR_GEOM_H
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+#pragma GCC push_options
+#pragma GCC optimize("O3")
+
+namespace vgeom {
+
+struct Pt { double x, y; };
+struct Sub { std::vector<Pt> p; bool closed; std::vector<char> line; }; // line[i]: p[i-1]..p[i] is a straight side (not a piece of a curve)
+struct Edge { double x0, y0, x1, y1; int dir; };
+typedef std::vector<Sub> Path;
+
+// ---------------------------------------------------------------- paths as text
+
+inline double num(const char *&s, const char *e) {
+    while (s < e && (*s == ' ' || *s == ',' || *s == '\n' || *s == '\r' || *s == '\t')) s++;
+    double sign = 1, v = 0, f = .1;
+    const char *b = s;
+    if (s < e && (*s == '-' || *s == '+')) { if (*s == '-') sign = -1; s++; }
+    while (s < e && *s >= '0' && *s <= '9') v = v * 10 + (*s++ - '0');
+    if (s < e && *s == '.') { s++; while (s < e && *s >= '0' && *s <= '9') { v += (*s++ - '0') * f; f *= .1; } }
+    if (s == b && s < e) s++; // (nothing readable: go on)
+    return sign * v;
+}
+
+inline void put(Sub &s, double x, double y, bool line) {
+    if (!s.p.empty() && std::fabs(s.p.back().x - x) < 1e-7 && std::fabs(s.p.back().y - y) < 1e-7) return;
+    Pt q = {x, y}; s.p.push_back(q); s.line.push_back(line);
+}
+
+// A curve as straight pieces no further than tol from it.
+inline void curve(Sub &s, double x0, double y0, double x1, double y1, double x2, double y2, double x3, double y3, double tol) {
+    double ax = x0 - 2 * x1 + x2, ay = y0 - 2 * y1 + y2, bx = x1 - 2 * x2 + x3, by = y1 - 2 * y2 + y3;
+    double m = std::sqrt(std::max(ax * ax + ay * ay, bx * bx + by * by));
+    int n = (int)std::ceil(std::sqrt(m * .75 / tol));
+    n = std::max(1, std::min(n, 1000));
+    for (int i = 1; i <= n; i++) {
+        double t = (double)i / n, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+        put(s, i == n ? x3 : a * x0 + b * x1 + c * x2 + d * x3, i == n ? y3 : a * y0 + b * y1 + c * y2 + d * y3, false);
+    }
+}
+
+inline void parse(const char *s, size_t len, double tol, Path &out) {
+    const char *e = s + len;
+    double x = 0, y = 0;
+    out.clear();
+    while (s < e) {
+        char c = *s++;
+        if (c == 'M') {
+            x = num(s, e); y = num(s, e);
+            out.push_back(Sub()); out.back().closed = false; put(out.back(), x, y, true);
+        } else if (out.empty()) {
+            continue;
+        } else if (c == 'L') {
+            x = num(s, e); y = num(s, e); put(out.back(), x, y, true);
+        } else if (c == 'C') {
+            double a = num(s, e), b = num(s, e), c2 = num(s, e), d = num(s, e), u = num(s, e), v = num(s, e);
+            curve(out.back(), x, y, a, b, c2, d, u, v, tol); x = u; y = v;
+        } else if (c == 'Z') {
+            Sub &q = out.back(); q.closed = true;
+            if (q.p.size() > 1 && std::fabs(q.p.back().x - q.p[0].x) < 1e-6 && std::fabs(q.p.back().y - q.p[0].y) < 1e-6) {
+                q.line[0] = q.line.back(); q.p.pop_back(); q.line.pop_back();
+            }
+            x = q.p[0].x; y = q.p[0].y;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the canvas
+
+struct Paint {
+    int kind; // 0 none, 1 flat, 2 gradient
+    uint32_t col;
+    int shape, spread; // 1 linear, 2 radial, 3 conical; 0 pad, 1 reflect, 2 repeat
+    double x1, y1, x2, y2, fx, fy, m[6]; // m: from the picture to the gradient
+    std::vector<uint32_t> lut;
+};
+
+struct State {
+    int w, h, aa;
+    std::vector<std::vector<uint32_t> > layer; // groups being drawn; [0] = the picture
+    std::vector<float> cov;                    // this shape's coverage, 0..1
+    int bx0, by0, bx1, by1;                    // where cov is not empty
+    Paint paint, mask;                         // mask: a transparency (its alphas)
+    Path path;
+    State() : w(0), h(0), aa(1), bx0(0), by0(0), bx1(-1), by1(-1) { paint.kind = 0; mask.kind = 0; }
+};
+inline State &st() { static State s; return s; }
+
+inline double spread(double t, int how) {
+    if (how == 1) { t = t - 2 * std::floor(t / 2); return t > 1 ? 2 - t : t; }
+    if (how == 2) return t - std::floor(t);
+    return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+
+// Where (x, y) is on the gradient (VEC_grad_t# says the same).
+inline double grad_t(const Paint &p, double x, double y) {
+    const double PI = 3.14159265358979323846;
+    double u = p.m[0] * x + p.m[2] * y + p.m[4], v = p.m[1] * x + p.m[3] * y + p.m[5];
+    if (p.shape == 2) {
+        double r = p.x2;
+        if (r <= 0) return 1;
+        double fx = p.fx - p.x1, fy = p.fy - p.y1, l = std::sqrt(fx * fx + fy * fy);
+        if (l < 1e-6) return std::sqrt((u - p.x1) * (u - p.x1) + (v - p.y1) * (v - p.y1)) / r;
+        if (l > r * .99) { fx *= r * .99 / l; fy *= r * .99 / l; }
+        double dx = u - p.x1 - fx, dy = v - p.y1 - fy, a = dx * dx + dy * dy;
+        if (a < 1e-12) return 0;
+        double b = fx * dx + fy * dy, c = fx * fx + fy * fy - r * r;
+        return a / (std::sqrt(b * b - a * c) - b);
+    }
+    double dx = p.x2 - p.x1, dy = p.y2 - p.y1;
+    if (p.shape == 3) {
+        double a = (std::atan2(v - p.y1, u - p.x1) - std::atan2(dy, dx)) / (2 * PI);
+        return a - std::floor(a);
+    }
+    double l = dx * dx + dy * dy;
+    return l < 1e-12 ? 1 : ((u - p.x1) * dx + (v - p.y1) * dy) / l;
+}
+
+inline uint32_t paint_at(const Paint &p, int x, int y) {
+    if (p.kind != 2 || p.lut.empty()) return p.col;
+    double t = spread(grad_t(p, x + .5, y + .5), p.spread);
+    int n = (int)p.lut.size(), i = (int)(t * (n - 1) + .5);
+    return p.lut[i < 0 ? 0 : i >= n ? n - 1 : i];
+}
+
+inline void over(uint32_t &d, uint32_t s, double k) {
+    double sa = (s >> 24) / 255. * k;
+    if (sa <= 0) return;
+    if (sa > .9999) { d = s | 0xFF000000u; return; }
+    double da = (d >> 24) / 255., oa = sa + da * (1 - sa);
+    uint32_t r = 0;
+    for (int sh = 0; sh < 24; sh += 8) {
+        double c = (((s >> sh) & 255) * sa + ((d >> sh) & 255) * da * (1 - sa)) / oa;
+        r |= (uint32_t)(int)(c + .5) << sh;
+    }
+    d = r | ((uint32_t)(int)(oa * 255 + .5) << 24);
+}
+
+inline void cov_clear() {
+    State &g = st();
+    for (int y = g.by0; y <= g.by1; y++) std::fill(g.cov.begin() + (size_t)y * g.w + g.bx0, g.cov.begin() + (size_t)y * g.w + g.bx1 + 1, 0.f);
+    g.bx0 = g.w; g.by0 = g.h; g.bx1 = -1; g.by1 = -1;
+}
+inline void cov_box(int x0, int y0, int x1, int y1) {
+    State &g = st();
+    if (x0 < g.bx0) g.bx0 = x0;
+    if (y0 < g.by0) g.by0 = y0;
+    if (x1 > g.bx1) g.bx1 = x1;
+    if (y1 > g.by1) g.by1 = y1;
+}
+inline void cov_set(int x, int y) {
+    State &g = st();
+    if (x < 0 || y < 0 || x >= g.w || y >= g.h) return;
+    g.cov[(size_t)y * g.w + x] = 1; cov_box(x, y, x, y);
+}
+
+// The shape's coverage painted onto the picture (or the group being drawn).
+inline void lay(const Paint &p, double op) {
+    State &g = st();
+    if (p.kind == 0) return;
+    std::vector<uint32_t> &d = g.layer.back();
+    for (int y = g.by0; y <= g.by1; y++)
+        for (int x = g.bx0; x <= g.bx1; x++) {
+            float c = g.cov[(size_t)y * g.w + x];
+            if (c <= 0) continue;
+            double k = std::min(1.f, c) * op;
+            if (g.mask.kind == 2) k *= (paint_at(g.mask, x, y) >> 24) / 255.;
+            over(d[(size_t)y * g.w + x], paint_at(p, x, y), k);
+        }
+}
+
+// ---------------------------------------------------------------- filling
+
+inline void edge(std::vector<Edge> &v, Pt a, Pt b) {
+    if (a.y == b.y) return;
+    Edge e;
+    if (a.y < b.y) { e.x0 = a.x; e.y0 = a.y; e.x1 = b.x; e.y1 = b.y; e.dir = 1; }
+    else { e.x0 = b.x; e.y0 = b.y; e.x1 = a.x; e.y1 = a.y; e.dir = -1; }
+    v.push_back(e);
+}
+inline bool by_top(const Edge &a, const Edge &b) { return a.y0 < b.y0; }
+
+struct Cross { double x; int dir; };
+inline bool by_x(const Cross &a, const Cross &b) { return a.x < b.x; }
+
+// The insides of the edges into the coverage. grow: how a Pixel-Perfect row treats a centre
+// that is right on an edge: TRUE takes it (fills), FALSE takes the left / top one (strokes:
+// a width of 2 is 2 pixels).
+inline void scan(std::vector<Edge> &ed, bool evenodd, bool grow) {
+    State &g = st();
+    const double EPS = .002;
+    if (ed.empty()) return;
+    std::sort(ed.begin(), ed.end(), by_top);
+    double top = ed[0].y0, bot = top;
+    for (size_t i = 0; i < ed.size(); i++) bot = std::max(bot, ed[i].y1);
+    int y0 = std::max(0, (int)std::floor(top - 1)), y1 = std::min(g.h - 1, (int)std::ceil(bot + 1));
+    int rows = g.aa ? 16 : grow ? 2 : 1;
+    std::vector<size_t> act;
+    std::vector<Cross> cr;
+    size_t nxt = 0;
+    for (int y = y0; y <= y1; y++) {
+        while (nxt < ed.size() && ed[nxt].y0 < y + 1.01) act.push_back(nxt++);
+        size_t k = 0;
+        for (size_t i = 0; i < act.size(); i++) if (ed[act[i]].y1 > y - .01) act[k++] = act[i];
+        act.resize(k);
+        if (act.empty()) continue;
+        float *row = &g.cov[(size_t)y * g.w];
+        for (int r = 0; r < rows; r++) {
+            double sy = g.aa ? y + (r + .5) / rows : grow ? y + .5 + (r ? EPS : -EPS) : y + .5 + EPS;
+            cr.clear();
+            for (size_t i = 0; i < act.size(); i++) {
+                const Edge &e = ed[act[i]];
+                if (sy < e.y0 || sy >= e.y1) continue;
+                Cross c = {e.x0 + (e.x1 - e.x0) * (sy - e.y0) / (e.y1 - e.y0), e.dir};
+                cr.push_back(c);
+            }
+            std::sort(cr.begin(), cr.end(), by_x);
+            int wn = 0; double from = 0;
+            for (size_t i = 0; i < cr.size(); i++) {
+                bool was = evenodd ? (wn & 1) : wn != 0;
+                wn += evenodd ? 1 : cr[i].dir;
+                bool is = evenodd ? (wn & 1) : wn != 0;
+                if (!was && is) from = cr[i].x;
+                if (!was || is) continue;
+                double a = std::max(0., from), b = std::min((double)g.w, cr[i].x);
+                if (g.aa) {
+                    if (b <= a) continue;
+                    int xa = (int)a, xb = std::min(g.w - 1, (int)b);
+                    float q = 1.f / rows;
+                    if (xa == xb) row[xa] += (float)(b - a) * q;
+                    else {
+                        row[xa] += (float)(xa + 1 - a) * q;
+                        for (int x = xa + 1; x < xb; x++) row[x] += q;
+                        row[xb] += (float)(b - xb) * q;
+                    }
+                    cov_box(xa, y, xb, y);
+                } else {
+                    int xa = (int)std::ceil((from - EPS) - .5), xb = (int)std::floor((grow ? cr[i].x + EPS : cr[i].x - EPS * 2) - .5);
+                    xa = std::max(0, xa); xb = std::min(g.w - 1, xb);
+                    if (xb < xa) continue;
+                    for (int x = xa; x <= xb; x++) row[x] = 1;
+                    cov_box(xa, y, xb, y);
+                }
+            }
+        }
+    }
+}
+
+inline void fill(const Path &p, bool evenodd) {
+    std::vector<Edge> ed;
+    for (size_t i = 0; i < p.size(); i++) {
+        const std::vector<Pt> &q = p[i].p;
+        for (size_t k = 0; k + 1 < q.size(); k++) edge(ed, q[k], q[k + 1]);
+        if (q.size() > 2) edge(ed, q.back(), q[0]);
+    }
+    scan(ed, evenodd, true);
+}
+
+// ---------------------------------------------------------------- strokes
+
+// A polygon, always the same way round (so all of a stroke's pieces add up).
+inline void poly(std::vector<Edge> &ed, const Pt *q, int n) {
+    double a = 0;
+    for (int i = 0; i < n; i++) { const Pt &u = q[i], &v = q[(i + 1) % n]; a += u.x * v.y - v.x * u.y; }
+    if (a == 0) return;
+    for (int i = 0; i < n; i++) if (a > 0) edge(ed, q[i], q[(i + 1) % n]); else edge(ed, q[(i + 1) % n], q[i]);
+}
+inline void disc(std::vector<Edge> &ed, Pt c, double r) {
+    int n = std::max(8, std::min(200, (int)std::ceil(3.1416 / std::acos(1 - std::min(.5, .04 / r)))));
+    std::vector<Pt> q(n);
+    for (int i = 0; i < n; i++) { double a = i * 2 * 3.14159265358979323846 / n; q[i].x = c.x + r * std::cos(a); q[i].y = c.y + r * std::sin(a); }
+    poly(ed, &q[0], n);
+}
+
+struct Style { double w; int cap, join; double ml; std::vector<double> dash; double dof; };
+
+// Where dashes break a path: pieces of it as subpaths (closed ones whose first and last
+// dash meet are joined there).
+inline void dashes(const Path &in, const Style &s, Path &out) {
+    double sum = 0;
+    for (size_t i = 0; i < s.dash.size(); i++) sum += s.dash[i];
+    out.clear();
+    for (size_t i = 0; i < in.size(); i++) {
+        const Sub &b = in[i];
+        double off = std::fmod(s.dof, sum * (s.dash.size() & 1 ? 2 : 1));
+        if (off < 0) off += sum * (s.dash.size() & 1 ? 2 : 1);
+        size_t k = 0; bool on = true;
+        while (off >= s.dash[k]) { off -= s.dash[k]; k = (k + 1) % s.dash.size(); on = !on; if (off <= 0 && s.dash[k] > 0) break; }
+        double left = s.dash[k] - off;
+        bool startOn = on; size_t first = out.size();
+        size_t n = b.p.size(), sides = b.closed ? n : n - 1;
+        if (n < 2) { if (n == 1) out.push_back(b); continue; }
+        if (on) { out.push_back(Sub()); out.back().closed = false; put(out.back(), b.p[0].x, b.p[0].y, true); }
+        size_t guard = 0;
+        for (size_t j = 0; j < sides; j++) {
+            Pt a = b.p[j], c = b.p[(j + 1) % n];
+            double l = std::sqrt((c.x - a.x) * (c.x - a.x) + (c.y - a.y) * (c.y - a.y)), at = 0;
+            bool ln = b.line[(j + 1) % n];
+            while (l - at > left && guard++ < 200000) {
+                at += left;
+                double x = a.x + (c.x - a.x) * at / l, y = a.y + (c.y - a.y) * at / l;
+                if (on) { Sub &q = out.back(); if (q.p.size() == 1 && left == 0) { Pt z = {x, y}; q.p.push_back(z); q.line.push_back(true); } put(q, x, y, ln); }
+                else { out.push_back(Sub()); out.back().closed = false; put(out.back(), x, y, ln); }
+                on = !on; k = (k + 1) % s.dash.size(); left = s.dash[k];
+            }
+            left -= l - at;
+            if (on) put(out.back(), c.x, c.y, ln);
+        }
+        if (b.closed && startOn && on && out.size() - first > 1) { // (the last runs into the first)
+            Sub &l = out.back(), &f = out[first];
+            for (size_t j = 1; j < f.p.size(); j++) put(l, f.p[j].x, f.p[j].y, f.line[j]);
+            f = l; out.pop_back();
+        }
+    }
+}
+
+// The stroke of p as pieces that together cover it (non-zero).
+inline void outline(const Path &p, const Style &s, bool hard, std::vector<Edge> &ed) {
+    double r = s.w / 2;
+    for (size_t i = 0; i < p.size(); i++) {
+        const Sub &b = p[i];
+        size_t n = b.p.size();
+        if (n == 0) continue;
+        double len = 0;
+        size_t sides = b.closed && n > 1 ? n : n - 1;
+        std::vector<double> ux(sides), uy(sides);
+        for (size_t k = 0; k < sides; k++) {
+            Pt a = b.p[k], c = b.p[(k + 1) % n];
+            double l = std::sqrt((c.x - a.x) * (c.x - a.x) + (c.y - a.y) * (c.y - a.y));
+            if (l < 1e-9) { ux[k] = k ? ux[k - 1] : 1; uy[k] = k ? uy[k - 1] : 0; } else { ux[k] = (c.x - a.x) / l; uy[k] = (c.y - a.y) / l; }
+            len += l;
+        }
+        if (sides == 0 || len < 1e-6) { // (a dot: only round and square ends show)
+            Pt c = b.p[0], q[4] = {{c.x - r, c.y - r}, {c.x + r, c.y - r}, {c.x + r, c.y + r}, {c.x - r, c.y + r}};
+            if (s.cap == 1) disc(ed, c, r); else if (s.cap == 2) poly(ed, q, 4);
+            continue;
+        }
+        for (size_t k = 0; k < sides; k++) {
+            Pt a = b.p[k], c = b.p[(k + 1) % n];
+            double e0 = 0, e1 = 0;
+            if (!b.closed) { // the ends: square ones reach r further; a hard butt end takes the pixel it stops in the middle of
+                double x = s.cap == 2 ? r : (hard && s.cap == 0 ? .25 : 0);
+                if (k == 0) e0 = x;
+                if (k == sides - 1) e1 = x;
+            }
+            double nx = -uy[k] * r, ny = ux[k] * r;
+            Pt q[4] = {{a.x - ux[k] * e0 + nx, a.y - uy[k] * e0 + ny}, {c.x + ux[k] * e1 + nx, c.y + uy[k] * e1 + ny},
+                       {c.x + ux[k] * e1 - nx, c.y + uy[k] * e1 - ny}, {a.x - ux[k] * e0 - nx, a.y - uy[k] * e0 - ny}};
+            poly(ed, q, 4);
+        }
+        if (!b.closed && s.cap == 1) { disc(ed, b.p[0], r); disc(ed, b.p[n - 1], r); }
+        for (size_t k = b.closed ? 0 : 1; k < (b.closed ? n : n - 1); k++) { // the corners
+            size_t a = (k + sides - 1) % sides, c = k % sides;
+            double cr = ux[a] * uy[c] - uy[a] * ux[c], dt = ux[a] * ux[c] + uy[a] * uy[c];
+            if (std::fabs(cr) < 1e-9 && dt > 0) continue;
+            Pt o = b.p[k];
+            bool smooth = !(b.line[k] && b.line[(k + 1) % n]) && dt > .7; // (inside a curve)
+            if (s.join == 1 || smooth) { if (r > .3) { if (dt > .98) { double g = cr > 0 ? -1 : 1; Pt t[3] = {o, {o.x - uy[a] * r * g, o.y + ux[a] * r * g}, {o.x - uy[c] * r * g, o.y + ux[c] * r * g}}; poly(ed, t, 3); } else disc(ed, o, r); } continue; }
+            double g = cr > 0 ? -1 : 1; // the outer side
+            Pt t[4] = {o, {o.x - uy[a] * r * g, o.y + ux[a] * r * g}, {0, 0}, {o.x - uy[c] * r * g, o.y + ux[c] * r * g}};
+            double half = std::sqrt(std::max(0., (1 + dt) / 2)); // cos of half the turn = sin of half the corner
+            if (s.join == 0 && half > 1e-6 && 1 / half <= s.ml) {
+                double bx = (t[1].x + t[3].x) / 2 - o.x, by = (t[1].y + t[3].y) / 2 - o.y, bl = std::sqrt(bx * bx + by * by);
+                t[2].x = o.x + bx / bl * r / half; t[2].y = o.y + by / bl * r / half;
+                poly(ed, t, 4);
+            } else { t[2] = t[3]; poly(ed, t, 3); }
+        }
+    }
+}
+
+// A line one pixel wide along p: the pixels it goes through, no corner pixel where a
+// diagonal step does. Dashes by the length walked.
+struct Px { int x, y; double at; };
+inline void thin(const Path &p, const Style &s) {
+    double sum = 0;
+    for (size_t i = 0; i < s.dash.size(); i++) sum += s.dash[i];
+    double per = sum * (s.dash.size() & 1 ? 2 : 1);
+    for (size_t i = 0; i < p.size(); i++) {
+        const Sub &b = p[i];
+        size_t n = b.p.size(), sides = b.closed && n > 1 ? n : n - 1;
+        std::vector<Px> v;
+        std::vector<char> keep; // corners of straight sides stay
+        double at = 0;
+        if (n == 0) continue;
+        Px o = {(int)std::floor(b.p[0].x + 1e-6), (int)std::floor(b.p[0].y + 1e-6), 0};
+        v.push_back(o); keep.push_back(1);
+        for (size_t k = 0; k < sides; k++) {
+            Pt a = b.p[k], c = b.p[(k + 1) % n];
+            double l = std::sqrt((c.x - a.x) * (c.x - a.x) + (c.y - a.y) * (c.y - a.y));
+            bool ln = b.line[(k + 1) % n];
+            if (ln) { // from pixel to pixel, as DRAW's LINE
+                int x0 = (int)std::floor(a.x + 1e-6), y0 = (int)std::floor(a.y + 1e-6), x1 = (int)std::floor(c.x + 1e-6), y1 = (int)std::floor(c.y + 1e-6);
+                int m = std::max(std::abs(x1 - x0), std::abs(y1 - y0));
+                for (int j = 1; j <= m; j++) {
+                    Px q = {(int)std::floor(x0 + (double)(x1 - x0) * j / m + .5 - 1e-9), (int)std::floor(y0 + (double)(y1 - y0) * j / m + .5 - 1e-9), at + l * j / m};
+                    v.push_back(q); keep.push_back(j == m);
+                }
+                if (!keep.empty()) keep.back() = 1;
+            } else {
+                int m = std::max(1, (int)std::ceil(l * 8));
+                for (int j = 1; j <= m; j++) {
+                    Px q = {(int)std::floor(a.x + (c.x - a.x) * j / m + 1e-6), (int)std::floor(a.y + (c.y - a.y) * j / m + 1e-6), at + l * j / m};
+                    if (q.x == v.back().x && q.y == v.back().y) continue;
+                    v.push_back(q); keep.push_back(0);
+                }
+            }
+            at += l;
+        }
+        std::vector<Px> w; std::vector<char> kw; // no corner pixels
+        for (size_t k = 0; k < v.size(); k++) {
+            if (!w.empty() && w.back().x == v[k].x && w.back().y == v[k].y) { kw.back() |= keep[k]; continue; }
+            while (w.size() > 1 && !kw.back()) {
+                const Px &a = w[w.size() - 2], &m = w.back();
+                bool corner = std::abs(a.x - v[k].x) == 1 && std::abs(a.y - v[k].y) == 1 && (m.x == a.x || m.y == a.y) && (m.x == v[k].x || m.y == v[k].y);
+                if (!corner) break;
+                w.pop_back(); kw.pop_back();
+            }
+            w.push_back(v[k]); kw.push_back(keep[k]);
+        }
+        for (size_t k = 0; k < w.size(); k++) {
+            if (per > 0) {
+                double t = std::fmod(w[k].at + s.dof, per); if (t < 0) t += per;
+                size_t d = 0; bool on = true;
+                while (t >= s.dash[d] - 1e-6) { t -= s.dash[d]; d = (d + 1) % s.dash.size(); on = !on; if (t < 0) break; }
+                if (!on) continue;
+            }
+            cov_set(w[k].x, w[k].y);
+        }
+    }
+}
+
+inline bool nums(const char *t, size_t len, std::vector<double> &v) {
+    const char *s = t, *e = t + len;
+    v.clear();
+    double sum = 0;
+    while (s < e) {
+        while (s < e && (*s == ' ' || *s == ',')) s++;
+        if (s >= e) break;
+        v.push_back(std::max(0., num(s, e))); sum += v.back();
+    }
+    if (sum < .01) v.clear();
+    return !v.empty();
+}
+
+inline void stroke(const Path &p, const Style &s) {
+    State &g = st();
+    if (!g.aa && s.w <= 1.0001) { thin(p, s); return; }
+    Path cut;
+    if (!s.dash.empty()) dashes(p, s, cut);
+    std::vector<Edge> ed;
+    outline(s.dash.empty() ? p : cut, s, !g.aa, ed);
+    scan(ed, false, false);
+}
+
+} // namespace vgeom
+
+// ---------------------------------------------------------------- what BASIC calls
+
+// A w x h picture starts, all clear.
+inline void vg_begin(int32_t w, int32_t h, int32_t aa) {
+    vgeom::State &g = vgeom::st();
+    g.w = w; g.h = h; g.aa = aa != 0;
+    g.layer.assign(1, std::vector<uint32_t>((size_t)w * h, 0));
+    g.cov.assign((size_t)w * h, 0.f);
+    g.bx0 = w; g.by0 = h; g.bx1 = -1; g.by1 = -1;
+    g.paint.kind = 0; g.mask.kind = 0; g.path.clear();
+}
+// The picture into dst (w * h pixels); everything let go.
+inline void vg_end(uintptr_t dst) {
+    vgeom::State &g = vgeom::st();
+    if (dst && !g.layer.empty() && !g.layer[0].empty()) memcpy((void *)dst, &g.layer[0][0], g.layer[0].size() * 4);
+    g.layer.clear(); g.cov.clear(); g.path.clear(); g.w = g.h = 0;
+}
+// A group: what follows is drawn by itself, then laid down with opacity op (and the
+// transparency set with vg_grad mask 1).
+inline void vg_push() { vgeom::State &g = vgeom::st(); g.layer.push_back(std::vector<uint32_t>((size_t)g.w * g.h, 0)); }
+inline void vg_pop(double op) {
+    vgeom::State &g = vgeom::st();
+    if (g.layer.size() < 2) return;
+    std::vector<uint32_t> &s = g.layer[g.layer.size() - 1], &d = g.layer[g.layer.size() - 2];
+    for (size_t i = 0; i < s.size(); i++)
+        if (s[i] >> 24) vgeom::over(d[i], s[i], g.mask.kind == 2 ? op * (vgeom::paint_at(g.mask, (int)(i % g.w), (int)(i / g.w)) >> 24) / 255. : op);
+    g.layer.pop_back();
+}
+inline void vg_flat(uint32_t col) { vgeom::Paint &p = vgeom::st().paint; p.kind = 1; p.col = col; }
+// A gradient for the next paint (mask: as the transparency of what follows, until
+// vg_nomask). lut: n colours along it, 4 bytes each. m: picture -> gradient.
+inline void vg_grad(int32_t mask, int32_t shape, int32_t spread, double x1, double y1, double x2, double y2, double fx, double fy) {
+    vgeom::Paint &p = mask ? vgeom::st().mask : vgeom::st().paint;
+    p.kind = 2; p.shape = shape; p.spread = spread; p.x1 = x1; p.y1 = y1; p.x2 = x2; p.y2 = y2; p.fx = fx; p.fy = fy; p.col = 0;
+}
+inline void vg_grad_m(int32_t mask, double a, double b, double c, double d, double e, double f) {
+    vgeom::Paint &p = mask ? vgeom::st().mask : vgeom::st().paint;
+    double m[6] = {a, b, c, d, e, f}; memcpy(p.m, m, sizeof m);
+}
+inline void vg_grad_lut(int32_t mask, const char *lut, int32_t n) {
+    vgeom::Paint &p = mask ? vgeom::st().mask : vgeom::st().paint;
+    p.lut.resize(n); if (n > 0) memcpy(&p.lut[0], lut, (size_t)n * 4);
+}
+inline void vg_nomask() { vgeom::st().mask.kind = 0; }
+inline void vg_path(const char *d, int32_t len) { vgeom::parse(d, len, .03, vgeom::st().path); }
+// The path filled / stroked with the paint.
+inline void vg_fill(int32_t evenodd, double op) {
+    vgeom::cov_clear(); vgeom::fill(vgeom::st().path, evenodd != 0); vgeom::lay(vgeom::st().paint, op);
+}
+inline void vg_stroke(double w, int32_t cap, int32_t join, double ml, const char *dash, int32_t len, double dof, double op) {
+    vgeom::Style s; s.w = w; s.cap = cap; s.join = join; s.ml = ml; s.dof = dof;
+    if (w <= 0) return;
+    vgeom::nums(dash, len, s.dash);
+    vgeom::cov_clear(); vgeom::stroke(vgeom::st().path, s); vgeom::lay(vgeom::st().paint, op);
+}
+
+// --- a picture faded by the mask gradient (TOOLS/FADE): src = without the fade, cur = the
+// layer's pixels now (32 bit, w x h) ---
+namespace vgeom {
+inline uint32_t faded(uint32_t s, uint32_t m) { uint32_t a = ((s >> 24) * m + 127) / 255; return a ? (s & 0xFFFFFFu) | a << 24 : 0; }
+inline uint32_t mask_at(int x, int y) { return paint_at(st().mask, x, y) >> 24; }
+inline bool alike(uint32_t a, uint32_t b) { return a == b || !((a | b) >> 24); }
+inline int &shift_by(int k) { static int d[2]; return d[k]; }
+}
+inline void vg_fade_mul(uintptr_t src, uintptr_t dst, int32_t w, int32_t h) {
+    const uint32_t *s = (const uint32_t *)src; uint32_t *d = (uint32_t *)dst;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++, s++, d++) *d = *s >> 24 ? vgeom::faded(*s, vgeom::mask_at(x, y)) : 0;
+}
+// How much of cur is not src faded: 0 nothing ... 1000 all of what either shows.
+inline int32_t vg_fade_diff(uintptr_t src, uintptr_t cur, int32_t w, int32_t h) {
+    const uint32_t *s = (const uint32_t *)src, *c = (const uint32_t *)cur; int64_t n = 0, all = 0;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++, s++, c++) {
+        if (!((*s | *c) >> 24)) continue;
+        uint32_t f = *s >> 24 ? vgeom::faded(*s, vgeom::mask_at(x, y)) : 0;
+        if ((f | *c) >> 24) all++;
+        if (!vgeom::alike(f, *c)) n++;
+    }
+    return n ? (int32_t)std::max<int64_t>(1, n * 1000 / all) : 0;
+}
+// The pixels of cur that are others now go into src, what the fade took from them put back.
+inline void vg_fade_take(uintptr_t src, uintptr_t cur, int32_t w, int32_t h) {
+    uint32_t *s = (uint32_t *)src; const uint32_t *c = (const uint32_t *)cur;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++, s++, c++) {
+        if (!((*s | *c) >> 24)) continue;
+        uint32_t m = vgeom::mask_at(x, y), a = *c >> 24;
+        if (vgeom::alike(*s >> 24 ? vgeom::faded(*s, m) : 0, *c)) continue;
+        if (m) a = std::min<uint32_t>(255, (a * 255 + m / 2) / m);
+        *s = a ? (*c & 0xFFFFFFu) | a << 24 : 0;
+    }
+}
+// 1 when cur is src faded, moved: by vg_fade_dx, vg_fade_dy.
+inline int32_t vg_fade_shift(uintptr_t src, uintptr_t cur, int32_t w, int32_t h) {
+    if (w < 1 || h < 1) return 0;
+    std::vector<uint32_t> f((size_t)w * h); vg_fade_mul(src, (uintptr_t)f.data(), w, h);
+    const uint32_t *p[2] = {f.data(), (const uint32_t *)cur}; int b[2][4];
+    for (int k = 0; k < 2; k++) {
+        b[k][0] = w; b[k][1] = h; b[k][2] = b[k][3] = -1;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (p[k][(size_t)y * w + x] >> 24) {
+            b[k][0] = std::min(b[k][0], x); b[k][1] = std::min(b[k][1], y); b[k][2] = std::max(b[k][2], x); b[k][3] = std::max(b[k][3], y); }
+    }
+    int dx = b[1][0] - b[0][0], dy = b[1][1] - b[0][1];
+    if (b[0][2] < 0 || b[1][2] - b[0][2] != dx || b[1][3] - b[0][3] != dy) return 0;
+    for (int y = b[0][1]; y <= b[0][3]; y++) for (int x = b[0][0]; x <= b[0][2]; x++)
+        if (!vgeom::alike(p[0][(size_t)y * w + x], p[1][(size_t)(y + dy) * w + x + dx])) return 0;
+    vgeom::shift_by(0) = dx; vgeom::shift_by(1) = dy;
+    return 1;
+}
+inline int32_t vg_fade_dx() { return vgeom::shift_by(0); }
+inline int32_t vg_fade_dy() { return vgeom::shift_by(1); }
+
+#pragma GCC pop_options
+
+#endif

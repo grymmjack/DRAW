@@ -1,0 +1,131 @@
+''
+' DRAW - TOOLS/VECTOR-WAND.BM
+' =============================================================================
+' Vector layers: the Magic Wand and SELECT SAME (VECW_). See VECTOR-WAND.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' Object i (not a group) is another thing to look for.
+SUB VECW_ref (i AS LONG)
+    VECW_N = VECW_N + 1
+    IF VECW_N > UBOUND(VECW_R) THEN REDIM _PRESERVE VECW_R(1 TO VECW_N * 2) AS VEC_OBJ
+    VECW_R(VECW_N) = VEC_O(i)
+END SUB
+
+''
+' TRUE when object i is the same in what (VECW_* bits) as one of the references.
+FUNCTION VECW_same% (i AS LONG, what AS INTEGER, tol AS INTEGER)
+    DIM r AS LONG
+    FOR r = 1 TO VECW_N
+        IF VEC_same%(VEC_O(i), VECW_R(r), what, tol) THEN VECW_same% = -1: EXIT FUNCTION
+    NEXT r
+END FUNCTION
+
+''
+' Select by the references on every layer the scope reaches; mode = SEL_MODE_*. How many
+' objects are selected then.
+FUNCTION VECW_take& (what AS INTEGER, mode AS INTEGER)
+    DIM z AS INTEGER, slot AS INTEGER, cur AS INTEGER, i AS LONG, j AS LONG, n AS LONG, was AS INTEGER, hit AS INTEGER, whole AS INTEGER
+    REDIM want(1 TO 1) AS INTEGER
+    cur = CURRENT_LAYER%
+    FOR z = 1 TO VECA_layers%
+        slot = VECA_layer%(z)
+        IF slot THEN
+            IF VECA_open%(slot) THEN
+                REDIM want(1 TO _MAX(1, VEC_N)) AS INTEGER
+                FOR i = 1 TO VEC_N
+                    IF VEC_O(i).kind <> VEC_GROUP THEN
+                        was = VEC_in_sel%(i): hit = 0
+                        IF VEC_live%(i) THEN IF VEC_top&(i, _IIF(slot = cur, VECX_ENTER, 0)) THEN hit = VECW_same%(i, what, CFG.WAND_TOLERANCE%)
+                        SELECT CASE mode
+                            CASE SEL_MODE_ADD: want(i) = (was <> 0 _ORELSE hit <> 0)
+                            CASE SEL_MODE_SUBTRACT: want(i) = (was <> 0 _ANDALSO hit = 0)
+                            CASE SEL_MODE_INTERSECT: want(i) = (was <> 0 _ANDALSO hit <> 0)
+                            CASE ELSE: want(i) = hit
+                        END SELECT
+                        n = n - want(i)
+                    END IF
+                NEXT i
+                FOR i = 1 TO VEC_N ' a group that was selected and still is whole stays one
+                    IF VEC_O(i).kind = VEC_GROUP _ANDALSO VEC_O(i).sel <> 0 THEN
+                        whole = -1
+                        FOR j = i + 1 TO VEC_end&(i)
+                            IF VEC_O(j).kind <> VEC_GROUP _ANDALSO want(j) = 0 THEN whole = 0
+                        NEXT j
+                        VEC_O(i).sel = whole
+                        IF whole THEN FOR j = i + 1 TO VEC_end&(i): want(j) = 0: NEXT j
+                    END IF
+                    IF VEC_O(i).kind <> VEC_GROUP THEN VEC_O(i).sel = want(i)
+                NEXT i
+            END IF
+        END IF
+    NEXT z
+    i = VECX_use%(cur)
+    VECA.turn = 0: VECD_NS = "": SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    VECW_take& = n
+END FUNCTION
+
+''
+' The Magic Wand pressed at x, y (canvas) on a vector layer.
+SUB VECW_press (x AS DOUBLE, y AS DOUBLE, mode AS INTEGER)
+    DIM i AS LONG, what AS INTEGER, z AS INTEGER, slot AS INTEGER, cur AS INTEGER
+    cur = CURRENT_LAYER%: VECW_N = 0
+    IF VECA_open%(cur) THEN i = VECS_at&(x, y, 0, what): IF i THEN VECW_ref i
+    FOR z = VECA_layers% TO 1 STEP -1 ' (no object of this layer there: the top one of the others)
+        IF VECW_N THEN EXIT FOR
+        slot = VECA_layer%(z)
+        IF slot THEN IF slot <> cur THEN IF VECA_open%(slot) THEN i = VECS_at&(x, y, 0, what): IF i THEN VECW_ref i
+    NEXT z
+    i = VECX_use%(cur)
+    IF VECW_N = 0 THEN
+        IF mode = SEL_MODE_REPLACE THEN VECA_none
+        STATUS_flash "MAGIC WAND: NO OBJECT THERE"
+        EXIT SUB
+    END IF
+    VECW_said VECW_take&(VECW_what%, mode), VECW_what%
+END SUB
+
+''
+' What the wand compares (at least one).
+FUNCTION VECW_what%
+    VECW_what% = CFG.VECTOR_WAND% AND 7
+    IF (CFG.VECTOR_WAND% AND 7) = 0 THEN VECW_what% = VECW_FILL
+END FUNCTION
+
+SUB VECW_said (n AS LONG, what AS INTEGER)
+    DIM s AS STRING
+    IF what AND VECW_FILL THEN s = "FILL"
+    IF what AND VECW_STROKE THEN s = s + _IIF(LEN(s), " + ", "") + "STROKE COLOR"
+    IF what AND VECW_WIDTH THEN s = s + _IIF(LEN(s), " + ", "") + "STROKE WIDTH"
+    STATUS_flash VECA_n$(n) + " SELECTED BY " + s
+END SUB
+
+SUB VECW_action (act AS INTEGER)
+    DIM z AS INTEGER, slot AS INTEGER, cur AS INTEGER, i AS LONG, what AS INTEGER, c AS _UNSIGNED LONG, m AS INTEGER
+    cur = CURRENT_LAYER%
+    IF VECX_is%(cur) = 0 THEN STATUS_flash "SELECT SAME NEEDS A VECTOR LAYER (LAYER > NEW VECTOR LAYER)": EXIT SUB
+    VECW_N = 0: what = VECW_FILL
+    IF act >= VECW_ACT_FG THEN
+        c = _IIF(act = VECW_ACT_FG, VECS_fg~&, VECS_bg~&)
+        VECW_N = 1: VECW_R(1).fk = _IIF(_ALPHA32(c) = 0, VEC_P_NONE, VEC_P_FLAT): VECW_R(1).fc = c: VECW_R(1).fg = ""
+        IF CURRENT_TOOL% = TOOL_MARQUEE THEN m = SELBAR_mode%
+    ELSE
+        what = VAL(MID$("1247", act - VECW_ACT_FILL + 1, 1))
+        FOR z = 1 TO VECA_layers%
+            slot = VECA_layer%(z)
+            IF slot THEN
+                IF VECA_open%(slot) THEN
+                    FOR i = 1 TO VEC_N
+                        IF VEC_O(i).kind <> VEC_GROUP THEN IF VEC_in_sel%(i) THEN IF VECW_same%(i, what, 0) = 0 THEN VECW_ref i
+                    NEXT i
+                END IF
+            END IF
+        NEXT z
+        i = VECX_use%(cur)
+        IF VECW_N = 0 THEN STATUS_flash "SELECT SAME: SELECT AN OBJECT FIRST": EXIT SUB
+    END IF
+    VECW_said VECW_take&(what, m), what
+END SUB

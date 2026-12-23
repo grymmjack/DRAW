@@ -1,0 +1,961 @@
+''
+' DRAW - TOOLS/VECTOR-DIRECT.BM
+' =============================================================================
+' Vector layers: Direct Select (VECD_). See VECTOR-DIRECT.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' TRUE when the pointer is the white arrow now: Direct Select, or the Move tool with Ctrl.
+' While a button is down it stays what it was at the press.
+FUNCTION VECD_white%
+    IF VECA.mode THEN VECD_white% = VECA.white: EXIT FUNCTION
+    VECD_white% = ((CURRENT_TOOL% = TOOL_DIRECT) <> (MODIFIERS.ctrl% <> 0))
+END FUNCTION
+
+' =============================================================================
+' THE SELECTED NODES
+' =============================================================================
+
+FUNCTION VECD_count&
+    VECD_count& = LEN(VECD_NS) \ VECD_NSZ
+END FUNCTION
+
+''
+' TRUE when object i shows its nodes.
+FUNCTION VECD_shown% (i AS LONG)
+    IF VEC_O(i).kind <> VEC_GROUP THEN IF VEC_live%(i) THEN VECD_shown% = VEC_in_sel%(i)
+END FUNCTION
+
+''
+' Object i's nodes into VEC_ND(), the selected ones marked.
+SUB VECD_load (i AS LONG)
+    DIM p AS LONG, k AS LONG, w AS STRING
+    VEC_nodes_of i
+    w = MKL$(VECX_ID) + MKL$(VEC_O(i).id)
+    FOR p = 1 TO LEN(VECD_NS) STEP VECD_NSZ
+        IF MID$(VECD_NS, p, 8) = w THEN
+            k = CVL(MID$(VECD_NS, p + 8, 4))
+            IF k >= 1 _ANDALSO k <= VEC_NC THEN VEC_ND(k).sel = -1
+        END IF
+    NEXT p
+END SUB
+
+''
+' The marks of VEC_ND() (object i's nodes) into the list.
+SUB VECD_save (i AS LONG)
+    DIM k AS LONG
+    VECD_drop VEC_O(i).id
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).sel THEN VECD_NS = VECD_NS + MKL$(VECX_ID) + MKL$(VEC_O(i).id) + MKL$(k) + MKD$(VEC_ND(k).x) + MKD$(VEC_ND(k).y)
+    NEXT k
+END SUB
+
+''
+' Object id's nodes (of the layer in the model) out of the list; 0 = every one of the layer.
+SUB VECD_drop (id AS LONG)
+    DIM p AS LONG, s AS STRING
+    FOR p = 1 TO LEN(VECD_NS) STEP VECD_NSZ
+        IF CVL(MID$(VECD_NS, p, 4)) <> VECX_ID _ORELSE (id <> 0 _ANDALSO CVL(MID$(VECD_NS, p + 4, 4)) <> id) THEN s = s + MID$(VECD_NS, p, VECD_NSZ)
+    NEXT p
+    VECD_NS = s
+END SUB
+
+''
+' TRUE when object id of the layer in the model has selected nodes.
+FUNCTION VECD_has% (id AS LONG)
+    DIM p AS LONG, w AS STRING
+    w = MKL$(VECX_ID) + MKL$(id)
+    FOR p = 1 TO LEN(VECD_NS) STEP VECD_NSZ
+        IF MID$(VECD_NS, p, 8) = w THEN VECD_has% = -1: EXIT FUNCTION
+    NEXT p
+END FUNCTION
+
+''
+' The layers with selected nodes (their ids, the one in the model first).
+FUNCTION VECD_layers$
+    DIM p AS LONG, s AS STRING, w AS STRING
+    FOR p = 1 TO LEN(VECD_NS) STEP VECD_NSZ
+        w = MID$(VECD_NS, p, 4)
+        IF INSTR(s, w) = 0 THEN IF CVL(w) = VECX_ID THEN s = w + s ELSE s = s + w
+    NEXT p
+    VECD_layers$ = s
+END FUNCTION
+
+''
+' Every frame: nodes that are gone (an undo, a deleted object or layer) leave the list; the
+' Move tool in hand: a selected member of a group is its group again.
+SUB VECD_tick
+    DIM p AS LONG, i AS LONG, s AS STRING
+    IF VECD.tool <> CURRENT_TOOL% THEN
+        IF CURRENT_TOOL% = TOOL_MOVE THEN IF VECX_is%(CURRENT_LAYER%) THEN IF VECX_use%(CURRENT_LAYER%) THEN VECD_promote
+        IF CURRENT_TOOL% <> TOOL_DIRECT _ANDALSO CURRENT_TOOL% <> TOOL_MOVE THEN VECD_NS = ""
+        VECD.tool = CURRENT_TOOL%
+    END IF
+    IF LEN(VECD_NS) = 0 _ORELSE VECA.mode <> VECA_DO_NONE THEN EXIT SUB
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN VECD_NS = "": EXIT SUB
+    IF VECX_use%(CURRENT_LAYER%) = 0 _ORELSE VECD.src = VECX_SRC THEN EXIT SUB
+    VECD.src = VECX_SRC
+    FOR p = 1 TO LEN(VECD_NS) STEP VECD_NSZ
+        IF CVL(MID$(VECD_NS, p, 4)) <> VECX_ID THEN
+            IF HISTORY_find_layer_slot_by_id%(CVL(MID$(VECD_NS, p, 4))) THEN s = s + MID$(VECD_NS, p, VECD_NSZ)
+        END IF
+    NEXT p
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind <> VEC_GROUP THEN
+            IF VECD_has%(VEC_O(i).id) THEN VECD_load i: VECD_save i: s = s + VECD_of$(VEC_O(i).id)
+        END IF
+    NEXT i
+    IF s <> VECD_NS THEN VECD_NS = s: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+FUNCTION VECD_of$ (id AS LONG)
+    DIM p AS LONG, w AS STRING, s AS STRING
+    w = MKL$(VECX_ID) + MKL$(id)
+    FOR p = 1 TO LEN(VECD_NS) STEP VECD_NSZ
+        IF MID$(VECD_NS, p, 8) = w THEN s = s + MID$(VECD_NS, p, VECD_NSZ)
+    NEXT p
+    VECD_of$ = s
+END FUNCTION
+
+''
+' For the black arrow: a selected member of a group (this arrow reaches into them) is its
+' group; what is not in the entered group leaves it.
+SUB VECD_promote
+    DIM i AS LONG, t AS LONG
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN IF VEC_top&(i, VECX_ENTER) = 0 THEN VECX_ENTER = 0
+    NEXT i
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN
+            t = VEC_top&(i, VECX_ENTER)
+            IF t <> i THEN VEC_O(i).sel = 0: IF t THEN VEC_O(t).sel = -1
+        END IF
+    NEXT i
+END SUB
+
+''
+' A selected group's members instead of it (a member is about to be taken away).
+SUB VECD_expand
+    DIM i AS LONG, j AS LONG
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind = VEC_GROUP _ANDALSO VEC_O(i).sel <> 0 THEN
+            VEC_O(i).sel = 0
+            FOR j = i + 1 TO VEC_end&(i): VEC_O(j).sel = -1: NEXT j
+        END IF
+    NEXT i
+END SUB
+
+''
+' All nodes of the objects that show theirs (none does: of every object).
+SUB VECD_select_all
+    DIM i AS LONG, some AS INTEGER, k AS LONG
+    FOR i = 1 TO VEC_N
+        IF VECD_shown%(i) THEN some = -1: EXIT FOR
+    NEXT i
+    IF some = 0 THEN VECA_select_all 0
+    FOR i = 1 TO VEC_N
+        IF VECD_shown%(i) THEN
+            VEC_nodes_of i
+            FOR k = 1 TO VEC_NC: VEC_ND(k).sel = -1: NEXT k
+            VECD_save i
+        END IF
+    NEXT i
+    VECD_say
+    SCENE_DIRTY% = TRUE
+END SUB
+
+SUB VECD_say
+    DIM n AS LONG
+    n = VECD_count&
+    IF n THEN STATUS_flash _TRIM$(STR$(n)) + " NODE" + _IIF(n = 1, "", "S") + " SELECTED"
+END SUB
+
+' =============================================================================
+' WHAT IS UNDER THE POINTER
+' =============================================================================
+
+''
+' TRUE when handle h of node k shows: its own node or the one it faces is selected.
+FUNCTION VECD_h_shows% (k AS LONG, h AS INTEGER)
+    DIM q AS LONG
+    IF VECD.hideH _ORELSE VEC_h_len#(k, h) = 0 THEN EXIT FUNCTION
+    IF VEC_ND(k).sel THEN VECD_h_shows% = -1: EXIT FUNCTION
+    q = VEC_side&(k, h)
+    IF q THEN VECD_h_shows% = (VEC_ND(q).sel <> 0)
+END FUNCTION
+
+''
+' The corner handle of node k: TRUE when it has one, x, y = where (canvas): inside the corner,
+' a fixed way off for a sharp one, and as far as the rounding's middle for a round one.
+FUNCTION VECD_corner_at% (k AS LONG, x AS DOUBLE, y AS DOUBLE)
+    DIM ux AS DOUBLE, uy AS DOUBLE, th AS DOUBLE, most AS DOUBLE, d AS DOUBLE
+    IF VECD.hideH _ORELSE VEC_ND(k).sel = 0 _ORELSE (VEC_ND(k).tp <> VEC_CUSP) THEN EXIT FUNCTION
+    IF VEC_corner%(k, ux, uy, th, most) = 0 THEN EXIT FUNCTION
+    d = 14 / SCRN.zoom!
+    IF most < d _ANDALSO VEC_ND(k).ct = VEC_CR_SHARP THEN EXIT FUNCTION ' (no room)
+    IF VEC_ND(k).ct THEN d = d + _MIN(VEC_ND(k).cr, VEC_corner_max#(k, VEC_ND(k).ct)) / SIN(th / 2)
+    x = VEC_ND(k).x + ux * d: y = VEC_ND(k).y + uy * d
+    VECD_corner_at% = -1
+END FUNCTION
+
+FUNCTION VECD_far# (rawX AS INTEGER, rawY AS INTEGER, x AS DOUBLE, y AS DOUBLE)
+    DIM sx AS INTEGER, sy AS INTEGER
+    TRANSFORM_layer_to_screen x, y, sx, sy
+    VECD_far# = _MAX(ABS(sx - rawX), ABS(sy - rawY))
+END FUNCTION
+
+''
+' The node or handle of object i at the pointer (into VECD.node / .h; h 0 = the node), its
+' nodes in VEC_ND(). FALSE = none.
+FUNCTION VECD_node_at% (i AS LONG, rawX AS INTEGER, rawY AS INTEGER)
+    DIM k AS LONG, h AS INTEGER, best AS DOUBLE, d AS DOUBLE, x AS DOUBLE, y AS DOUBLE
+    VECD_load i
+    best = 5.5
+    FOR k = 1 TO VEC_NC
+        d = VECD_far#(rawX, rawY, VEC_ND(k).x, VEC_ND(k).y)
+        IF d < best _ORELSE (d = best _ANDALSO VEC_ND(k).sel) THEN best = d: VECD.node = k: VECD.h = 0: VECD_node_at% = -1
+    NEXT k
+    FOR k = 1 TO VEC_NC
+        FOR h = VEC_H_IN TO VEC_H_OUT
+            IF VECD_h_shows%(k, h) THEN
+                IF h = VEC_H_IN THEN d = VECD_far#(rawX, rawY, VEC_ND(k).ix, VEC_ND(k).iy) ELSE d = VECD_far#(rawX, rawY, VEC_ND(k).ox, VEC_ND(k).oy)
+                IF d < best THEN best = d: VECD.node = k: VECD.h = h: VECD_node_at% = -1
+            END IF
+        NEXT h
+        IF VECD_corner_at%(k, x, y) THEN
+            d = VECD_far#(rawX, rawY, x, y)
+            IF d < best THEN best = d: VECD.node = k: VECD.h = VEC_H_CORNER: VECD_node_at% = -1
+        END IF
+    NEXT k
+END FUNCTION
+
+''
+' What is at the pointer on the layer in the model: its object (index, 0 = nothing), VECD.node
+' / .h / .seg / .t set, and the object's nodes in VEC_ND(). Objects that show their nodes first.
+FUNCTION VECD_at& (rawX AS INTEGER, rawY AS INTEGER, x AS DOUBLE, y AS DOUBLE)
+    DIM i AS LONG, w AS INTEGER
+    VECD.node = 0: VECD.h = 0: VECD.onSeg = 0: VECD.whole = 0
+    FOR i = VEC_N TO 1 STEP -1
+        IF VECD_shown%(i) THEN IF VECD_node_at%(i, rawX, rawY) THEN VECD_at& = i: EXIT FUNCTION
+    NEXT i
+    FOR i = VEC_N TO 1 STEP -1
+        IF VECD_shown%(i) THEN
+            VECD_load i
+            VECD.node = VEC_near_seg&(x, y, 4 / SCRN.zoom!, VECD.t)
+            IF VECD.node THEN VECD.onSeg = -1: VECD_at& = i: EXIT FUNCTION
+        END IF
+    NEXT i
+    i = VEC_pick&(x, y, VECA_tol#, 1, w)
+    IF i = 0 THEN EXIT FUNCTION
+    VECD_at& = i
+    IF VECD_node_at%(i, rawX, rawY) THEN EXIT FUNCTION
+    VECD.node = VEC_near_seg&(x, y, VECA_tol#, VECD.t)
+    IF VECD.node THEN VECD.onSeg = -1 ELSE VECD.whole = -1
+END FUNCTION
+
+' =============================================================================
+' THE POINTER
+' =============================================================================
+
+SUB VECD_mouse (rawX AS INTEGER, rawY AS INTEGER)
+    DIM h AS LONG
+    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN
+        VECD_press rawX, rawY
+    ELSEIF MOUSE.B1% THEN
+        VECD_hold rawX, rawY
+    ELSE
+        IF VECA.mode THEN VECD_release
+        IF MOUSE.B2% = 0 _ANDALSO MOUSE.STARTED_ON_APRON% = 0 THEN h = VEC_pick&(MOUSE.FX, MOUSE.FY, VECA_tol#, 1, h): IF h THEN h = VEC_O(h).id
+        IF h <> VECA.hov THEN VECA.hov = h: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    END IF
+END SUB
+
+SUB VECD_press (rawX AS INTEGER, rawY AS INTEGER)
+    DIM i AS LONG, k AS LONG, q AS LONG, dbl AS INTEGER, z AS INTEGER, slot AS INTEGER, v AS INTEGER
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN VECA.mode = VECA_DO_DONE: EXIT SUB
+    dbl = (TIMER(.001) - VECA.lastT < .4 _ANDALSO TIMER(.001) >= VECA.lastT _ANDALSO ABS(rawX - VECA.lastX) < 4 _ANDALSO ABS(rawY - VECA.lastY) < 4)
+    VECA.lastT = TIMER(.001): VECA.lastX = rawX: VECA.lastY = rawY: VECD.dbl = dbl
+    VECA.px = MOUSE.FX: VECA.py = MOUSE.FY: VECA.rx = rawX: VECA.ry = rawY
+    VECA.moved = 0: VECA.slow = 0: VECA.dup = 0: VECA.hit = 0: VECA.was = 0: VECD.dx = 0: VECD.dy = 0
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    IF MOUSE.FX < 0 _ORELSE MOUSE.FY < 0 _ORELSE MOUSE.FX >= SCRN.canvasW& _ORELSE MOUSE.FY >= SCRN.canvasH& THEN
+        i = 0
+        FOR k = VEC_N TO 1 STEP -1 ' (a node or handle out there can be taken; else the selecting box)
+            IF VECD_shown%(k) THEN IF VECD_node_at%(k, rawX, rawY) THEN VECD.onSeg = 0: VECD.whole = 0: i = k: EXIT FOR
+        NEXT k
+    ELSE
+        i = VECD_at&(rawX, rawY, VECA.px, VECA.py)
+        IF i = 0 _ANDALSO CFG.VECTOR_SCOPE% > 0 THEN ' the other vector layers, from the top
+            FOR z = LAYER_COUNT% TO 1 STEP -1
+                slot = VECA_slot_z%(z)
+                IF slot <> 0 _ANDALSO slot <> CURRENT_LAYER% THEN
+                    IF VECA_open%(slot) THEN
+                        i = VECD_at&(rawX, rawY, VECA.px, VECA.py)
+                        IF i THEN LAYERS_select slot: GUI_NEEDS_REDRAW% = TRUE: EXIT FOR
+                    END IF
+                END IF
+            NEXT z
+            IF i = 0 THEN k = VECX_use%(CURRENT_LAYER%)
+        END IF
+    END IF
+    IF i = 0 THEN VECA.mode = VECA_DO_BAND: VECA.qx = VECA.px: VECA.qy = VECA.py: EXIT SUB
+    VECD.obj = VEC_O(i).id: k = VECD.node
+    IF VECD.h = VEC_H_CORNER THEN VECA.mode = VECD_DO_CORNER: VECD.gx = VEC_ND(k).cr: EXIT SUB
+    IF VECD.h THEN ' a handle
+        VECA.mode = VECD_DO_HANDLE
+        IF VECD.h = VEC_H_IN THEN VECD.gx = VEC_ND(k).ix: VECD.gy = VEC_ND(k).iy ELSE VECD.gx = VEC_ND(k).ox: VECD.gy = VEC_ND(k).oy
+        EXIT SUB
+    END IF
+    v = VECD_shown%(i)
+    IF MODIFIERS.alt% _ANDALSO VECD.onSeg THEN VECD.onSeg = 0: VECD.whole = -1 ' (Alt: the whole object, in its group)
+    IF VECD.onSeg _ANDALSO dbl _ANDALSO v THEN VECD_add_at i, k, VECD.t: VECA.mode = VECA_DO_DONE: EXIT SUB
+    VECA.mode = VECD_DO_NODES
+    q = k: IF VECD.onSeg THEN q = VEC_nx&(k)
+    IF VECD.whole THEN
+        VECA.was = -1
+        FOR k = 1 TO VEC_NC
+            IF VEC_ND(k).sel = 0 THEN VECA.was = 0
+        NEXT k
+    ELSE
+        VECA.was = (VEC_ND(k).sel <> 0 _ANDALSO VEC_ND(q).sel <> 0)
+        VECD.gx = VEC_ND(k).x: VECD.gy = VEC_ND(k).y
+    END IF
+    IF MODIFIERS.alt% _ANDALSO VECD.whole = 0 THEN VECA.mode = VECD_DO_PULL
+    IF VECD.onSeg THEN IF VEC_is_line%(k, q) = 0 THEN VECA.mode = VECD_DO_BEND
+    IF VECA.was = 0 THEN
+        IF MODIFIERS.shift% = 0 THEN
+            VECA_none: v = 0
+            FOR z = 1 TO VEC_NC: VEC_ND(z).sel = 0: NEXT z
+        END IF
+        IF v = 0 THEN VEC_O(i).sel = -1
+        IF VECD.whole THEN
+            FOR z = 1 TO VEC_NC: VEC_ND(z).sel = -1: NEXT z
+        ELSE
+            VEC_ND(k).sel = -1: VEC_ND(q).sel = -1
+        END IF
+        VECD_save i
+        SOUND_play SND_SELECTION: VECD_say
+    ELSEIF MODIFIERS.shift% THEN ' taken away
+        IF VECD.whole THEN VECD_expand: VEC_O(i).sel = 0: VECD_drop VEC_O(i).id ELSE VEC_ND(k).sel = 0: VEC_ND(q).sel = 0: VECD_save i
+        VECA.mode = VECA_DO_DONE: VECD_say
+    END IF
+END SUB
+
+''
+' A node into object i's segment after node k at t, selected, as one undo step.
+SUB VECD_add_at (i AS LONG, k AS LONG, t AS DOUBLE)
+    DIM n AS LONG
+    VECX_begin CURRENT_LAYER%
+    VEC_to_path i: VEC_nodes_of i
+    n = VEC_split&(k, t)
+    IF CFG.VECTOR_SNAP% _ANDALSO VEC_ND(n).tp = VEC_CUSP THEN ' (on a level or upright line: a pixel's middle along it)
+        IF ABS(VEC_ND(n).y - VEC_ND(k).y) < .001 THEN VEC_ND(n).x = VECD_snap#(i, VEC_ND(n).x): VEC_handles_off n
+        IF ABS(VEC_ND(n).x - VEC_ND(k).x) < .001 THEN VEC_ND(n).y = VECD_snap#(i, VEC_ND(n).y): VEC_handles_off n
+    END IF
+    VEC_O(i).d = VEC_nodes$
+    FOR k = 1 TO VEC_NC: VEC_ND(k).sel = (k = n): NEXT k
+    VECD_NS = "": VECD_save i
+    VECX_commit CURRENT_LAYER%, "Insert Node"
+    HISTORY_saved_this_frame% = TRUE
+    SOUND_play SND_SELECTION: STATUS_flash "NODE ADDED"
+END SUB
+
+''
+' v on the pixel grid for object i: the middle of a pixel; without a stroke its edge.
+FUNCTION VECD_snap# (i AS LONG, v AS DOUBLE)
+    IF VEC_O(i).sk = VEC_P_NONE THEN VECD_snap# = INT(v + .5) ELSE VECD_snap# = INT(v) + .5
+END FUNCTION
+
+''
+' Where the dragged node / handle goes: x, y of the pointer snapped to pixels, the grid,
+' (Shift) an axis or 15 degree steps, and the alignment guides.
+SUB VECD_target (i AS LONG, x AS DOUBLE, y AS DOUBLE)
+    DIM gx AS SINGLE, gy AS SINGLE, a AS DOUBLE, l AS DOUBLE, half AS DOUBLE, ox AS INTEGER, oy AS INTEGER
+    ox = -1: oy = -1
+    IF VECA.mode = VECD_DO_NODES _ANDALSO MODIFIERS.shift% THEN
+        IF ABS(x - VECD.gx) >= ABS(y - VECD.gy) THEN y = VECD.gy: oy = 0 ELSE x = VECD.gx: ox = 0
+    ELSEIF VECA.mode <> VECD_DO_NODES _ANDALSO MODIFIERS.shift% THEN
+        a = _ATAN2(y - VEC_ND(VECD.node).y, x - VEC_ND(VECD.node).x): l = _HYPOT(x - VEC_ND(VECD.node).x, y - VEC_ND(VECD.node).y)
+        a = INT(a / (_PI / 12) + .5) * (_PI / 12)
+        x = VEC_ND(VECD.node).x + COS(a) * l: y = VEC_ND(VECD.node).y + SIN(a) * l
+        EXIT SUB
+    END IF
+    half = _IIF(VEC_O(i).sk = VEC_P_NONE, 0, .5)
+    IF GRID.SNAP% THEN
+        gx = INT(x): gy = INT(y): TRANSFORM_snap_layer gx, gy
+        IF ox THEN x = gx + half
+        IF oy THEN y = gy + half
+    ELSEIF CFG.VECTOR_SNAP% THEN
+        IF ox THEN x = VECD_snap#(i, x)
+        IF oy THEN y = VECD_snap#(i, y)
+    END IF
+    IF VECA.mode = VECD_DO_NODES THEN VECA_guides x, y, x, y, x, y, ox, oy, -1
+END SUB
+
+SUB VECD_hold (rawX AS INTEGER, rawY AS INTEGER)
+    DIM i AS LONG, x AS DOUBLE, y AS DOUBLE
+    IF VECA.mode = VECA_DO_NONE _ORELSE VECA.mode = VECA_DO_DONE THEN EXIT SUB
+    IF VECA.moved _ANDALSO VECA.mode <> VECA_DO_BAND _ANDALSO VECA_KSRC <> VECX_SRC THEN VECA.mode = VECA_DO_DONE: VECX_BEFORE = "": VECD.guides = 0: EXIT SUB ' (undone under it)
+    IF VECA.moved = 0 THEN
+        IF ABS(rawX - VECA.rx) < 3 _ANDALSO ABS(rawY - VECA.ry) < 3 THEN EXIT SUB
+        VECA.moved = -1
+        IF VECA.mode = VECD_DO_NODES _ANDALSO MODIFIERS.alt% _ANDALSO VECD.whole = 0 _ANDALSO VECD.onSeg = 0 THEN VECA.mode = VECD_DO_PULL ' (Alt, also pressed after the button)
+        IF VECA.mode <> VECA_DO_BAND THEN VECA_keep: VECX_begin CURRENT_LAYER%
+    END IF
+    FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE
+    IF VECA.mode = VECA_DO_BAND THEN VECA.qx = MOUSE.FX: VECA.qy = MOUSE.FY: EXIT SUB
+    VECA_back
+    i = VEC_idx&(VECD.obj)
+    IF i = 0 THEN EXIT SUB
+    IF VECA.mode = VECD_DO_NODES THEN
+        IF VECD.whole _ORELSE VECD.onSeg THEN ' (whole pixels: every node keeps its place in its pixel)
+            x = MOUSE.FX - VECA.px: y = MOUSE.FY - VECA.py
+            IF CFG.VECTOR_SNAP% THEN x = INT(MOUSE.FX) - INT(VECA.px): y = INT(MOUSE.FY) - INT(VECA.py)
+            IF MODIFIERS.shift% THEN IF ABS(x) >= ABS(y) THEN y = 0 ELSE x = 0
+        ELSE
+            x = VECD.gx + MOUSE.FX - VECA.px: y = VECD.gy + MOUSE.FY - VECA.py
+            VECD_target i, x, y
+            x = x - VECD.gx: y = y - VECD.gy
+        END IF
+        VECD.dx = x: VECD.dy = y
+        VECD_op_all VECD_OP_MOVE
+    ELSEIF VECA.mode = VECD_DO_CORNER THEN
+        VECD_corner_drag i
+        VECD_op_all VECD_OP_CORNER
+    ELSE
+        VEC_to_path i: VECD_load i
+        SELECT CASE VECA.mode
+            CASE VECD_DO_HANDLE
+                x = VECD.gx + MOUSE.FX - VECA.px: y = VECD.gy + MOUSE.FY - VECA.py: VECD_target i, x, y
+                VEC_handle_put VECD.node, VECD.h, x, y, MODIFIERS.alt% <> 0
+            CASE VECD_DO_PULL
+                x = MOUSE.FX: y = MOUSE.FY: VECD_target i, x, y
+                VEC_handles_pull VECD.node, x, y
+            CASE VECD_DO_BEND
+                VEC_bend VECD.node, VECD.t, MOUSE.FX - VECA.px, MOUSE.FY - VECA.py
+        END SELECT
+        VEC_auto_all
+        VEC_O(i).d = VEC_nodes$
+    END IF
+    VECA_live
+END SUB
+
+SUB VECD_release
+    DIM i AS LONG, k AS LONG, m AS INTEGER, z AS INTEGER, slot AS INTEGER, cur AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, some AS INTEGER
+    m = VECA.mode: VECA.mode = VECA_DO_NONE
+    IF VECD.guides THEN VECD.guides = 0: SMART_GUIDES_clear
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    SELECT CASE m
+        CASE VECA_DO_BAND
+            IF MODIFIERS.shift% = 0 THEN VECA_none
+            IF VECA.moved = 0 THEN EXIT SUB
+            x1 = _MIN(VECA.px, VECA.qx): x2 = _MAX(VECA.px, VECA.qx): y1 = _MIN(VECA.py, VECA.qy): y2 = _MAX(VECA.py, VECA.qy)
+            cur = CURRENT_LAYER%
+            FOR z = 1 TO _IIF(CFG.VECTOR_SCOPE% > 0, LAYER_COUNT%, 1)
+                IF CFG.VECTOR_SCOPE% > 0 THEN slot = VECA_slot_z%(z) ELSE slot = cur
+                IF slot THEN
+                    IF VECA_open%(slot) THEN
+                        FOR i = 1 TO VEC_N
+                            IF VEC_O(i).kind <> VEC_GROUP THEN
+                                IF VEC_live%(i) THEN
+                                    VECD_load i: some = 0
+                                    FOR k = 1 TO VEC_NC
+                                        IF VEC_ND(k).x >= x1 _ANDALSO VEC_ND(k).x <= x2 _ANDALSO VEC_ND(k).y >= y1 _ANDALSO VEC_ND(k).y <= y2 THEN VEC_ND(k).sel = -1: some = -1
+                                    NEXT k
+                                    IF some THEN
+                                        VECD_save i
+                                        IF VEC_in_sel%(i) = 0 THEN VEC_O(i).sel = -1
+                                    ELSEIF VEC_touches%(i, x1, y1, x2, y2) THEN ' (no node in it, but its outline: its nodes show)
+                                        IF VEC_in_sel%(i) = 0 THEN VEC_O(i).sel = -1
+                                    END IF
+                                END IF
+                            END IF
+                        NEXT i
+                    END IF
+                END IF
+            NEXT z
+            i = VECX_use%(cur)
+            IF VECD_count& THEN SOUND_play SND_SELECTION: VECD_say
+        CASE VECD_DO_NODES, VECD_DO_BEND, VECD_DO_HANDLE, VECD_DO_PULL, VECD_DO_CORNER
+            i = VEC_idx&(VECD.obj)
+            IF i = 0 THEN VECX_BEFORE = "": EXIT SUB
+            IF m = VECD_DO_CORNER THEN
+                IF VECA.moved THEN
+                    VECD_refresh: VECD_do VECD_OP_CORNER, "Corner Radius", -1
+                ELSEIF VECD.dbl THEN
+                    VECD_action VECD_ACT_RADIUS
+                ELSEIF MODIFIERS.alt% THEN
+                    VECD_action VECD_ACT_CR_NEXT
+                ELSE
+                    STATUS_flash "DRAG IT FOR THE CORNER'S RADIUS - ALT+CLICK: THE NEXT KIND - DOUBLE-CLICK: A NUMBER"
+                END IF
+                EXIT SUB
+            END IF
+            IF VECA.moved = 0 THEN
+                IF (m = VECD_DO_PULL _ORELSE (m = VECD_DO_NODES _ANDALSO MODIFIERS.alt% <> 0 _ANDALSO VECD.whole = 0)) _ANDALSO VECD.onSeg = 0 THEN ' Alt+click: a corner
+                    VEC_nodes_of i
+                    IF VEC_h_len#(VECD.node, VEC_H_IN) + VEC_h_len#(VECD.node, VEC_H_OUT) > 0 THEN
+                        VECX_begin CURRENT_LAYER%: VEC_to_path i: VECD_load i: VEC_handles_off VECD.node: VEC_tie_all: VEC_O(i).d = VEC_nodes$
+                        VECX_commit CURRENT_LAYER%, "Corner Node": HISTORY_saved_this_frame% = TRUE
+                    END IF
+                ELSEIF m <> VECD_DO_HANDLE _ANDALSO VECA.was THEN ' a click on one of several that are selected: it alone
+                    VECA_none: VEC_O(i).sel = -1: VECD_load i
+                    IF VECD.whole THEN
+                        FOR k = 1 TO VEC_NC: VEC_ND(k).sel = -1: NEXT k
+                    ELSE
+                        VEC_ND(VECD.node).sel = -1: IF VECD.onSeg THEN VEC_ND(VEC_nx&(VECD.node)).sel = -1
+                    END IF
+                    VECD_save i: VECD_say
+                END IF
+            ELSEIF m = VECD_DO_NODES _ANDALSO VECD.dx = 0 _ANDALSO VECD.dy = 0 THEN
+                VECA_back: VECX_BEFORE = "": VECX_render CURRENT_LAYER%
+            ELSE
+                VECD_refresh
+                VECD_do _IIF(m = VECD_DO_NODES, VECD_OP_MOVE, 0), _IIF(m = VECD_DO_NODES, "Move Nodes", _IIF(m = VECD_DO_BEND, "Bend Segment", "Move Node Handles")), -1
+            END IF
+    END SELECT
+END SUB
+
+''
+' The corner handle dragged: VECD.ct / .r for the grabbed corner of object i (the others that
+' are selected get the same).
+SUB VECD_corner_drag (i AS LONG)
+    DIM ux AS DOUBLE, uy AS DOUBLE, th AS DOUBLE, most AS DOUBLE, r AS DOUBLE, k AS LONG
+    VECD_load i: k = VECD.node
+    IF VEC_corner%(k, ux, uy, th, most) = 0 THEN EXIT SUB
+    VECD.ct = _IIF(VEC_ND(k).ct, VEC_ND(k).ct, _IIF(VECD.lastCt, VECD.lastCt, VEC_CR_FILLET))
+    r = VECD.gx + ((MOUSE.FX - VECA.px) * ux + (MOUSE.FY - VECA.py) * uy) * SIN(th / 2)
+    IF CFG.VECTOR_SNAP% THEN r = INT(r + .5) ELSE r = INT(r * 10 + .5) / 10
+    VECD.r = _MAX(0, _MIN(r, VEC_corner_max#(k, VECD.ct)))
+    IF VECD.r > 0 THEN VECD.lastCt = VECD.ct: VECD.lastR = VECD.r
+    STATUS_flash VEC_word$("SHARP ROUND CHAMFER INVERTED", VECD.ct) + " CORNER: " + VEC_f$(INT(VECD.r * 10 + .5) / 10)
+END SUB
+
+''
+' The places in the node list again (the layer in the model).
+SUB VECD_refresh
+    DIM i AS LONG
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind <> VEC_GROUP THEN IF VECD_has%(VEC_O(i).id) THEN VECD_load i: VECD_save i
+    NEXT i
+END SUB
+
+''
+' The right button with this arrow: what is under it is selected (when it was not).
+SUB VECD_right (rawX AS INTEGER, rawY AS INTEGER)
+    DIM i AS LONG, k AS LONG, q AS LONG
+    i = VECD_at&(rawX, rawY, MOUSE.FX, MOUSE.FY)
+    IF i = 0 _ORELSE VECD.h <> 0 THEN EXIT SUB
+    k = VECD.node: q = k: IF VECD.onSeg THEN q = VEC_nx&(k)
+    IF VECD.whole THEN
+        IF VECD_shown%(i) THEN EXIT SUB
+    ELSEIF VEC_ND(k).sel _ANDALSO VEC_ND(q).sel THEN
+        EXIT SUB
+    END IF
+    VECA_none: VEC_O(i).sel = -1: VEC_nodes_of i
+    IF VECD.whole THEN
+        FOR k = 1 TO VEC_NC: VEC_ND(k).sel = -1: NEXT k
+    ELSE
+        VEC_ND(k).sel = -1: VEC_ND(q).sel = -1
+    END IF
+    VECD_save i
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+' =============================================================================
+' WHAT IS DONE TO THE SELECTED NODES
+' =============================================================================
+
+''
+' op (an action, or VECD_OP_MOVE by VECD.dx, .dy) on the selected nodes of the layer in the
+' model. How much it changed.
+FUNCTION VECD_op& (op AS INTEGER)
+    DIM i AS LONG, k AS LONG, n AS LONG, w AS LONG, kind AS INTEGER, m AS VEC_MATRIX, was AS VEC_OBJ
+    FOR i = VEC_N TO 1 STEP -1
+        IF i <= VEC_N THEN
+            IF VECD_has%(VEC_O(i).id) THEN
+                w = 0: was = VEC_O(i)
+                kind = VEC_O(i).kind
+                IF op = VECD_OP_MOVE THEN
+                    VECD_load i
+                    IF VEC_nsel& = VEC_NC THEN ' all of it: the object moves, whatever it is
+                        VEC_mat_set m, 1, 0, 0, 1, VECD.dx, VECD.dy: VEC_apply i, m
+                        n = n + 1: _CONTINUE
+                    END IF
+                END IF
+                IF op = VECD_OP_CORNER _ANDALSO kind = VEC_RECT THEN ' all four corners of a rect round: its own radius
+                    VECD_load i
+                    IF VEC_nsel& = 4 _ANDALSO VECD_rect_round%(i) THEN VECD_drop VEC_O(i).id: VECD_all_nodes i: n = n + 4: _CONTINUE
+                END IF
+                VEC_to_path i: VECD_load i
+                SELECT CASE op
+                    CASE VECD_OP_CORNER: w = VEC_corners&(VECD.ct, VECD.r, _IIF(VECD.lastR > 0, VECD.lastR, 4), 0)
+                    CASE VECD_OP_MOVE: VEC_sel_move VECD.dx, VECD.dy: w = 1
+                    CASE VECD_ACT_CUSP TO VECD_ACT_AUTO
+                        FOR k = 1 TO VEC_NC
+                            IF VEC_ND(k).sel THEN VEC_node_type k, op - VECD_ACT_CUSP: w = w + 1
+                        NEXT k
+                    CASE VECD_ACT_INSERT: w = VEC_insert&
+                    CASE VECD_ACT_DELETE: w = VEC_nsel&: VEC_delete_nodes
+                    CASE VECD_ACT_BREAK: w = VEC_break&
+                    CASE VECD_ACT_JOIN: w = -VEC_join%(.75)
+                    CASE VECD_ACT_LINE: w = VEC_segs_to&(0)
+                    CASE VECD_ACT_CURVE: w = VEC_segs_to&(-1)
+                END SELECT
+                IF w = 0 THEN
+                    VEC_O(i) = was
+                ELSEIF VEC_NC = 0 THEN
+                    VECD_drop VEC_O(i).id: VEC_delete i
+                ELSE
+                    VEC_O(i).d = VEC_nodes$
+                    IF op <> VECD_OP_MOVE THEN VECD_save i
+                END IF
+                n = n + w
+            END IF
+        END IF
+    NEXT i
+    FOR i = VEC_N TO 1 STEP -1 ' (a group with nothing left in it)
+        IF VEC_O(i).kind = VEC_GROUP _ANDALSO VEC_end&(i) = i THEN VEC_delete i
+    NEXT i
+    VECD_op& = n
+END FUNCTION
+
+''
+' Object i, a rect that keeps its numbers: VECD.ct / .r as its rx, ry. FALSE = it cannot.
+FUNCTION VECD_rect_round% (i AS LONG)
+    DIM r AS DOUBLE
+    IF VEC_O(i).kind <> VEC_RECT _ORELSE VECD.ct > VEC_CR_FILLET _ORELSE VEC_mat_is_id%(i) = 0 THEN EXIT FUNCTION
+    r = VECD.r: IF r < 0 THEN r = _IIF(VEC_O(i).p5 > 0, VEC_O(i).p5, _IIF(VECD.lastR > 0, VECD.lastR, 4))
+    IF VECD.ct = VEC_CR_SHARP THEN r = 0
+    r = _MIN(r, _MIN(VEC_O(i).p3, VEC_O(i).p4) / 2)
+    VEC_O(i).p5 = r: VEC_O(i).p6 = r
+    VECD_rect_round% = -1
+END FUNCTION
+
+SUB VECD_all_nodes (i AS LONG)
+    DIM k AS LONG
+    VEC_nodes_of i
+    FOR k = 1 TO VEC_NC: VEC_ND(k).sel = -1: NEXT k
+    VECD_save i
+END SUB
+
+''
+' VECD.ct / .r on every corner of object i (the black arrow). How many.
+FUNCTION VECD_corners_of& (i AS LONG)
+    DIM n AS LONG, was AS VEC_OBJ
+    IF VECD_rect_round%(i) THEN VECD_corners_of& = 4: EXIT FUNCTION
+    was = VEC_O(i): VEC_to_path i: VEC_nodes_of i
+    n = VEC_corners&(VECD.ct, VECD.r, _IIF(VECD.lastR > 0, VECD.lastR, 4), -1)
+    IF n THEN VEC_O(i).d = VEC_nodes$ ELSE VEC_O(i) = was
+    VECD_corners_of& = n
+END FUNCTION
+
+SUB VECD_op_all (op AS INTEGER)
+    DIM n AS LONG
+    n = VECD_op&(op)
+END SUB
+
+''
+' op on every layer with selected nodes as one undo step; the current layer's is done already
+' when done1 is TRUE (a drag; op 0: only that). FALSE op result: nothing to do, said so.
+SUB VECD_do (op AS INTEGER, label AS STRING, done1 AS INTEGER)
+    DIM s AS STRING, p AS LONG, slot AS INTEGER, n AS LONG, w AS LONG
+    s = VECD_layers$
+    HISTORY_begin_group
+    IF done1 THEN
+        VECX_commit CURRENT_LAYER%, label: n = 1
+    END IF
+    IF op THEN
+        FOR p = 1 TO LEN(s) STEP 4
+            slot = HISTORY_find_layer_slot_by_id%(CVL(MID$(s, p, 4)))
+            IF slot <> 0 _ANDALSO (slot <> CURRENT_LAYER% _ORELSE done1 = 0) THEN
+                IF VECX_use%(slot) THEN
+                    VECX_begin slot
+                    w = VECD_op&(op)
+                    IF w THEN
+                        VECX_commit slot, label: n = n + w
+                        IF op = VECD_OP_MOVE THEN VECD_refresh
+                    ELSE
+                        VECX_BEFORE = ""
+                    END IF
+                END IF
+            END IF
+        NEXT p
+        slot = VECX_use%(CURRENT_LAYER%)
+    END IF
+    HISTORY_end_group
+    VECD.src = VECX_SRC
+    IF n THEN HISTORY_saved_this_frame% = TRUE
+    VECD.dx = 0: VECD.dy = 0
+    IF op >= VECD_ACT_CUSP THEN STATUS_flash VECD_said$(op, n)
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+FUNCTION VECD_said$ (op AS INTEGER, n AS LONG)
+    DIM t AS STRING, s AS STRING
+    t = _TRIM$(STR$(n)): s = _IIF(n = 1, "", "S")
+    SELECT CASE op
+        CASE VECD_ACT_CUSP TO VECD_ACT_AUTO: VECD_said$ = t + " NODE" + s + ": " + VEC_word$("CUSP SMOOTH SYMMETRIC AUTO", op - VECD_ACT_CUSP)
+        CASE VECD_ACT_INSERT: VECD_said$ = _IIF(n, t + " NODE" + s + " ADDED", "INSERT NODE: SELECT A SEGMENT (TWO NODES BESIDE EACH OTHER)")
+        CASE VECD_ACT_DELETE: VECD_said$ = t + " NODE" + s + " DELETED"
+        CASE VECD_ACT_BREAK: VECD_said$ = _IIF(n, "PATH BROKEN AT " + t + " NODE" + s, "BREAK PATH: THE END OF AN OPEN PATH CANNOT BE BROKEN")
+        CASE VECD_ACT_JOIN: VECD_said$ = _IIF(n, "JOINED", "JOIN: SELECT TWO ENDS OF OPEN PATHS")
+        CASE VECD_ACT_LINE: VECD_said$ = _IIF(n, t + " SEGMENT" + s + " STRAIGHT", "NO CURVE BETWEEN THE SELECTED NODES")
+        CASE VECD_ACT_CURVE: VECD_said$ = _IIF(n, t + " SEGMENT" + s + " TO CURVE - DRAG IT TO BEND IT", "NO LINE BETWEEN THE SELECTED NODES")
+    END SELECT
+END FUNCTION
+
+''
+' Two selected ends in two objects of this layer: the upper one's path goes into the lower
+' one's object (TRUE), so they can be joined.
+FUNCTION VECD_merge%
+    DIM i AS LONG, k AS LONG, a AS LONG, b AS LONG, n AS LONG, d AS STRING, w AS LONG
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind <> VEC_GROUP THEN
+            IF VECD_has%(VEC_O(i).id) THEN
+                VECD_load i: w = 0
+                FOR k = 1 TO VEC_NC
+                    IF VEC_ND(k).sel THEN IF VEC_is_end%(k) THEN w = w + 1
+                NEXT k
+                IF w = 1 THEN n = n + 1: IF n = 1 THEN a = i ELSE b = i
+            END IF
+        END IF
+    NEXT i
+    IF n <> 2 THEN EXIT FUNCTION
+    VEC_to_path a: VEC_to_path b
+    w = LEN(VEC_O(a).d) \ VEC_NODE_SZ
+    VECD_load b: d = VEC_O(b).d
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).sel THEN VECD_NS = VECD_NS + MKL$(VECX_ID) + MKL$(VEC_O(a).id) + MKL$(k + w) + MKD$(VEC_ND(k).x) + MKD$(VEC_ND(k).y)
+    NEXT k
+    VEC_O(a).d = VEC_O(a).d + d
+    VECD_drop VEC_O(b).id: VEC_delete b
+    VECD_merge% = -1
+END FUNCTION
+
+SUB VECD_join
+    DIM k AS LONG
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IF LEN(VECD_layers$) > 4 THEN STATUS_flash "JOIN: BOTH ENDS MUST BE ON ONE LAYER": EXIT SUB
+    VECX_begin CURRENT_LAYER%
+    IF VECD_merge% THEN
+        k = VECD_op&(VECD_ACT_JOIN)
+        VECX_commit CURRENT_LAYER%, "Join Nodes": HISTORY_saved_this_frame% = TRUE
+        STATUS_flash VECD_said$(VECD_ACT_JOIN, 1)
+        EXIT SUB
+    END IF
+    VECX_BEFORE = ""
+    VECD_do VECD_ACT_JOIN, "Join Nodes", 0
+END SUB
+
+''
+' TRUE when the node commands have something to work on.
+FUNCTION VECD_ready%
+    VECD_ready% = (CURRENT_TOOL% = TOOL_DIRECT _ANDALSO LEN(VECD_NS) > 0)
+END FUNCTION
+
+SUB VECD_action (act AS INTEGER)
+    IF act = VECD_ACT_TOOL THEN VECD_select_tool: EXIT SUB
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash "THE NODE COMMANDS NEED A VECTOR LAYER (LAYER > NEW VECTOR LAYER)": EXIT SUB
+    IF act = VECD_ACT_HANDLES THEN
+        VECD.hideH = (VECD.hideH = 0): SCENE_DIRTY% = TRUE
+        STATUS_flash "NODE HANDLES: " + _IIF(VECD.hideH, "HIDDEN", "SHOWN")
+        EXIT SUB
+    END IF
+    IF act >= VECD_ACT_SHARP THEN VECD_corner_action act: EXIT SUB
+    IF VECD_ready% = 0 THEN
+        IF INPUT_DISPATCH_DEPTH > 0 _ANDALSO act = VECD_ACT_CUSP _ANDALSO MODIFIERS.shift% THEN CMD_execute_action 111: EXIT SUB ' (Shift+C with no node selected: the filled ellipse, as ever)
+        STATUS_flash "NO NODE SELECTED - CLICK ONE WITH DIRECT SELECT (A)": EXIT SUB
+    END IF
+    IF VECA.mode THEN EXIT SUB ' (in the middle of a drag)
+    SELECT CASE act
+        CASE VECD_ACT_CUSP TO VECD_ACT_AUTO: VECD_do act, "Node Type", 0
+        CASE VECD_ACT_INSERT: VECD_do act, "Insert Nodes", 0
+        CASE VECD_ACT_DELETE: VECD_do act, "Delete Nodes", 0
+        CASE VECD_ACT_BREAK: VECD_do act, "Break Path", 0
+        CASE VECD_ACT_JOIN: VECD_join
+        CASE VECD_ACT_LINE: VECD_do act, "Segments to Lines", 0
+        CASE VECD_ACT_CURVE: VECD_do act, "Segments to Curves", 0
+    END SELECT
+END SUB
+
+''
+' The corner commands: on the selected nodes with Direct Select, else on every corner of the
+' selected objects.
+SUB VECD_corner_action (act AS INTEGER)
+    DIM t AS STRING, k AS LONG, i AS LONG, ct AS INTEGER, r AS DOUBLE
+    IF VECX_use%(CURRENT_LAYER%) = 0 _ORELSE VECA.mode <> VECA_DO_NONE THEN EXIT SUB
+    IF VECD_ready% = 0 _ANDALSO VECA_has% = 0 THEN STATUS_flash "CORNERS: SELECT AN OBJECT, OR NODES WITH DIRECT SELECT (A)": EXIT SUB
+    FOR i = 1 TO VEC_N ' (what the first one has now)
+        IF VEC_O(i).kind <> VEC_GROUP THEN
+            IF VEC_in_sel%(i) THEN
+                VECD_load i
+                IF VEC_O(i).kind = VEC_RECT THEN r = VEC_O(i).p5
+                FOR k = 1 TO VEC_NC
+                    IF VEC_ND(k).ct > 0 _ANDALSO (VEC_ND(k).sel <> 0 _ORELSE VECD_ready% = 0) THEN ct = VEC_ND(k).ct: r = VEC_ND(k).cr: EXIT FOR
+                NEXT k
+                IF r > 0 THEN EXIT FOR
+            END IF
+        END IF
+    NEXT i
+    IF r > 0 _ANDALSO ct = 0 THEN ct = VEC_CR_FILLET
+    VECD.ct = -1: VECD.r = -1
+    SELECT CASE act
+        CASE VECD_ACT_RADIUS
+            t = VECM_ask$("CORNER RADIUS", "Radius in pixels (0 = a sharp corner):", VEC_f$(_IIF(r > 0, r, _IIF(VECD.lastR > 0, VECD.lastR, 4))))
+            IF LEN(t) = 0 THEN EXIT SUB
+            VECD.r = _MAX(0, VEC_num#(t))
+            IF VECD.r = 0 THEN VECD.ct = VEC_CR_SHARP ELSE VECD.lastR = VECD.r: VECD.ct = _IIF(ct, ct, VEC_CR_FILLET)
+        CASE VECD_ACT_CR_NEXT: VECD.ct = (ct + 1) MOD 4
+        CASE ELSE: VECD.ct = act - VECD_ACT_SHARP
+    END SELECT
+    IF VECD.ct > 0 THEN VECD.lastCt = VECD.ct
+    IF VECD_ready% THEN VECD_do VECD_OP_CORNER, "Corners", 0 ELSE VECS_do VECS_OP_CORNER, "Corners", 0
+    STATUS_flash "CORNERS: " + VEC_word$("SHARP ROUND CHAMFER INVERTED", VECD.ct)
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB VECD_select_tool
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash "DIRECT SELECT EDITS NODES ON A VECTOR LAYER (LAYER > NEW VECTOR LAYER)" ELSE STATUS_flash "DIRECT SELECT: CLICK A NODE, A SEGMENT OR AN OBJECT"
+    IF CURRENT_TOOL% <> TOOL_DIRECT THEN
+        PREVIOUS_TOOL% = CURRENT_TOOL%
+        CURRENT_TOOL% = TOOL_DIRECT
+        TOOLS_reset_all FALSE
+    END IF
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' TRUE when Direct Select has an object: the arrow keys (Shift too) are its.
+FUNCTION VECD_any%
+    DIM i AS LONG
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN VECD_any% = -1: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' The arrow keys with Direct Select.
+SUB VECD_nudge (dx AS INTEGER, dy AS INTEGER)
+    IF VECX_use%(CURRENT_LAYER%) = 0 _ORELSE VECA.mode <> VECA_DO_NONE THEN EXIT SUB
+    IF VSM_nudge%(dx, dy) THEN EXIT SUB ' (a smart shape: the arrows change its numbers)
+    IF LEN(VECD_NS) = 0 THEN STATUS_flash "NO NODE SELECTED - CLICK ONE": EXIT SUB
+    VECD.dx = dx: VECD.dy = dy
+    VECD_do VECD_OP_MOVE, "Nudge Nodes", 0
+END SUB
+
+''
+' Esc: a drag back, then no node selected (their objects still show them), then VECA_escape%'s.
+FUNCTION VECD_escape%
+    DIM i AS LONG
+    IF VECA.mode >= VECD_DO_NODES THEN
+        VECA.mode = VECA_DO_DONE: VECX_BEFORE = "": VECX_SRC = "": VECD.guides = 0: SMART_GUIDES_clear
+        i = VECX_use%(CURRENT_LAYER%): VECX_render CURRENT_LAYER%
+        VECD_escape% = -1
+    ELSEIF VECA.mode = VECA_DO_NONE _ANDALSO CURRENT_TOOL% = TOOL_DIRECT _ANDALSO LEN(VECD_NS) > 0 THEN
+        VECD_NS = "": VECD_escape% = -1
+    END IF
+END FUNCTION
+
+' =============================================================================
+' WHAT IS DRAWN (dx, dy = the canvas's corner on the screen)
+' =============================================================================
+
+SUB VECD_render (dx AS LONG, dy AS LONG)
+    DIM fx AS DOUBLE, fy AS DOUBLE
+    DIM i AS LONG, k AS LONG, h AS INTEGER, p AS LONG, z AS DOUBLE, x AS INTEGER, y AS INTEGER, hx AS INTEGER, hy AS INTEGER, c AS _UNSIGNED LONG
+    z = SCRN.zoom!: c = THEME.TRANSFORM_FRAME_COLOR~&
+    IF VECA.mode = VECA_DO_BAND THEN
+        LINE (dx + VECA.px * z, dy + VECA.py * z)-(dx + VECA.qx * z, dy + VECA.qy * z), _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), 40), BF
+        LINE (dx + VECA.px * z, dy + VECA.py * z)-(dx + VECA.qx * z, dy + VECA.qy * z), c, B
+    END IF
+    FOR i = 1 TO VEC_N
+        IF VECD_shown%(i) THEN
+            VECD_load i
+            FOR k = 1 TO VEC_NC
+                x = dx + INT(VEC_ND(k).x * z): y = dy + INT(VEC_ND(k).y * z)
+                FOR h = VEC_H_IN TO VEC_H_OUT
+                    IF VECD_h_shows%(k, h) THEN
+                        IF h = VEC_H_IN THEN hx = dx + INT(VEC_ND(k).ix * z): hy = dy + INT(VEC_ND(k).iy * z) ELSE hx = dx + INT(VEC_ND(k).ox * z): hy = dy + INT(VEC_ND(k).oy * z)
+                        LINE (x, y)-(hx, hy), c
+                        LINE (hx - 1, hy - 2)-(hx + 1, hy + 2), _RGB32(30, 30, 30), BF: LINE (hx - 2, hy - 1)-(hx + 2, hy + 1), _RGB32(30, 30, 30), BF
+                        LINE (hx - 1, hy - 1)-(hx + 1, hy + 1), c, BF
+                    END IF
+                NEXT h
+            NEXT k
+            FOR k = 1 TO VEC_NC
+                VECD_mark dx + INT(VEC_ND(k).x * z), dy + INT(VEC_ND(k).y * z), VEC_ND(k).tp, VEC_ND(k).sel
+                IF VECD_corner_at%(k, fx, fy) THEN VECD_corner_mark dx + INT(fx * z), dy + INT(fy * z), VEC_ND(k).ct, c
+            NEXT k
+        END IF
+    NEXT i
+    FOR p = 1 TO LEN(VECD_NS) STEP VECD_NSZ ' (the other layers' selected nodes)
+        IF CVL(MID$(VECD_NS, p, 4)) <> VECX_ID THEN VECD_mark dx + INT(CVD(MID$(VECD_NS, p + 12, 8)) * z), dy + INT(CVD(MID$(VECD_NS, p + 20, 8)) * z), 0, -1
+    NEXT p
+END SUB
+
+''
+' A node: a square (cusp), a circle (smooth), a diamond (symmetric), a small circle with a
+' dot (auto); filled when it is selected.
+SUB VECD_mark (x AS INTEGER, y AS INTEGER, tp AS INTEGER, on1 AS INTEGER)
+    DIM j AS INTEGER, q AS INTEGER, s AS INTEGER, f AS _UNSIGNED LONG, e AS _UNSIGNED LONG
+    s = THEME.TRANSFORM_FRAME_HANDLE_SIZE% + 1
+    f = THEME.TRANSFORM_FRAME_HANDLE_COLOR~&: e = _RGB32(30, 30, 30)
+    IF on1 THEN f = THEME.TRANSFORM_NODE_SEL_COLOR~&
+    SELECT CASE tp
+        CASE VEC_CUSP
+            LINE (x - s, y - s)-(x + s, y + s), e, BF
+            LINE (x - s + 1, y - s + 1)-(x + s - 1, y + s - 1), f, BF
+        CASE VEC_SYMM
+            FOR j = -s - 1 TO s + 1: q = s + 1 - ABS(j): LINE (x - q, y + j)-(x + q, y + j), e: NEXT j
+            FOR j = -s TO s: q = s - ABS(j): LINE (x - q, y + j)-(x + q, y + j), f: NEXT j
+        CASE ELSE
+            FOR j = -s TO s: q = INT(SQR(s * s + s - j * j)): LINE (x - q, y + j)-(x + q, y + j), e: NEXT j
+            q = s - 1
+            FOR j = -q TO q: LINE (x - INT(SQR(q * q + q - j * j)), y + j)-(x + INT(SQR(q * q + q - j * j)), y + j), f: NEXT j
+            IF tp = VEC_AUTO THEN PSET (x, y), e
+    END SELECT
+END SUB
+
+''
+' The corner's handle: a small ring; with a corner in it a dot.
+SUB VECD_corner_mark (x AS INTEGER, y AS INTEGER, ct AS INTEGER, c AS _UNSIGNED LONG)
+    CIRCLE (x, y), 4, _RGB32(30, 30, 30)
+    CIRCLE (x, y), 3, c
+    CIRCLE (x, y), 2, _RGB32(30, 30, 30)
+    IF ct THEN LINE (x - 1, y - 1)-(x + 1, y + 1), THEME.TRANSFORM_NODE_SEL_COLOR~&, BF
+END SUB
+
+''
+' For QA: VECN object node x y type selected (screen places of the nodes that show) and
+' VECNH object node handle x y; VECD handles-hidden, how many selected, the arrow.
+FUNCTION VECD_dump$
+    DIM i AS LONG, k AS LONG, h AS INTEGER, x AS INTEGER, y AS INTEGER, s AS STRING, lf AS STRING, fx AS DOUBLE, fy AS DOUBLE
+    lf = CHR$(10)
+    s = "VECD" + STR$(ABS(VECD.hideH <> 0)) + STR$(VECD_count&) + STR$(ABS(VECD_white%)) + STR$(CURRENT_TOOL%) + STR$(ABS(VECD.guides <> 0)) + lf
+    IF VECD_white% = 0 THEN VECD_dump$ = s: EXIT FUNCTION
+    FOR i = 1 TO VEC_N
+        IF VECD_shown%(i) THEN
+            VECD_load i
+            IF VEC_NC <= 200 THEN
+                FOR k = 1 TO VEC_NC
+                    TRANSFORM_layer_to_screen VEC_ND(k).x, VEC_ND(k).y, x, y
+                    s = s + "VECN" + STR$(i) + STR$(k) + STR$(x) + STR$(y) + STR$(VEC_ND(k).tp) + STR$(ABS(VEC_ND(k).sel <> 0)) + " " + VEC_f$(VEC_ND(k).x) + " " + VEC_f$(VEC_ND(k).y) + STR$(ABS(VEC_ND(k).cl <> 0)) + STR$(VEC_ND(k).ct) + " " + VEC_f$(VEC_ND(k).cr) + lf
+                    IF VECD_corner_at%(k, fx, fy) THEN TRANSFORM_layer_to_screen fx, fy, x, y: s = s + "VECNC" + STR$(i) + STR$(k) + STR$(x) + STR$(y) + lf
+                    FOR h = VEC_H_IN TO VEC_H_OUT
+                        IF VECD_h_shows%(k, h) THEN
+                            IF h = VEC_H_IN THEN TRANSFORM_layer_to_screen VEC_ND(k).ix, VEC_ND(k).iy, x, y ELSE TRANSFORM_layer_to_screen VEC_ND(k).ox, VEC_ND(k).oy, x, y
+                            s = s + "VECNH" + STR$(i) + STR$(k) + STR$(h) + STR$(x) + STR$(y) + lf
+                        END IF
+                    NEXT h
+                NEXT k
+            END IF
+        END IF
+    NEXT i
+    VECD_dump$ = s
+END FUNCTION

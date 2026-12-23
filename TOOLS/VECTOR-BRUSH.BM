@@ -1,0 +1,182 @@
+''
+' DRAW - TOOLS/VECTOR-BRUSH.BM
+' =============================================================================
+' Vector layers: the Brush tool. See VECTOR-BRUSH.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+FUNCTION VECB_wants%
+    IF (CURRENT_TOOL% = TOOL_BRUSH _ORELSE CURRENT_TOOL% = TOOL_ERASER) _ANDALSO TRANSFORM.ACTIVE = 0 THEN VECB_wants% = VECX_is%(CURRENT_LAYER%)
+END FUNCTION
+
+''
+' How far the curves may be from the stroke, in canvas pixels (zoomed in, the hand is finer).
+FUNCTION VECB_tol#
+    DIM s AS DOUBLE
+    s = CFG.VECTOR_BRUSH_SMOOTH% / 100
+    VECB_tol# = (.6 + 9 * s * s) / _MAX(1, SQR(SCRN.zoom!))
+END FUNCTION
+
+''
+' Every frame while VECB_wants%.
+SUB VECB_mouse
+    DIM k AS INTEGER, t0 AS DOUBLE, t1 AS DOUBLE, z AS SINGLE, sx AS INTEGER, sy AS INTEGER, had AS LONG
+    IF VECB.on1 = 0 THEN
+        IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN VECB_press 1 ELSE IF MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 _ANDALSO CURRENT_TOOL% = TOOL_BRUSH THEN VECB_press 2
+        EXIT SUB
+    END IF
+    IF VECB.on1 = 2 THEN
+        IF MOUSE.B1% = 0 _ANDALSO MOUSE.B2% = 0 THEN VECB.on1 = 0
+        EXIT SUB
+    END IF
+    IF (VECB.btn = 1 _ANDALSO MOUSE.B1% = 0) _ORELSE (VECB.btn = 2 _ANDALSO MOUSE.B2% = 0) THEN VECB_finish: EXIT SUB
+    had = VEC_FN
+    z = SCRN.zoom!: IF z <= 0 THEN z = 1
+    t1 = TIMER(.001): t0 = TABLET.stepT: IF t0 <= 0 _ORELSE t0 > t1 THEN t0 = t1
+    FOR k = 1 TO MOUSE_SMP_N ' (where the pointer was between the frames)
+        IF TABLET.stabOn THEN
+            STAB_step MOUSE_SMP_FX(k), MOUSE_SMP_FY(k), t0 + (t1 - t0) * k / (MOUSE_SMP_N + 1), STAB.amount / z
+            VECB_pt STAB.x, STAB.y
+        ELSE
+            VECB_pt MOUSE_SMP_FX(k), MOUSE_SMP_FY(k)
+        END IF
+    NEXT k
+    MOUSE_SMP_N = 0
+    PENC_stroke_step sx, sy
+    IF TABLET.stabOn THEN VECB_pt STAB.x, STAB.y ELSE VECB_pt PENC_fx#, PENC_fy#
+    IF VEC_FN > had THEN IF VECB.rubs THEN VOL_show had + 1 ELSE VECB_show
+END SUB
+
+''
+' A point of the stroke (one less than a tenth of a pixel on is none).
+SUB VECB_pt (x AS DOUBLE, y AS DOUBLE)
+    IF VEC_FN > 0 THEN IF ABS(VEC_FX(VEC_FN) - x) + ABS(VEC_FY(VEC_FN) - y) < .1 THEN EXIT SUB
+    VEC_fit_pt x, y
+    VECB_D = VECB_D + _IIF(VEC_FN = 1, "M", "L") + VEC_f$(x) + " " + VEC_f$(y)
+END SUB
+
+SUB VECB_press (btn AS INTEGER)
+    DIM i AS LONG, x AS DOUBLE, y AS DOUBLE
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN VECB.on1 = 2: EXIT SUB
+    VECB.on1 = 2: VECB.btn = btn: VECB.rubs = (CURRENT_TOOL% = TOOL_ERASER) ' (the Eraser: TOOLS/VECTOR-OUTLINE)
+    IF VECT_start% = 0 THEN EXIT SUB
+    VECB.layerId = LAYERS(CURRENT_LAYER%).historyId&: VECB.swapped = (btn = 2)
+    VEC_FN = 0: VECB_D = "": MOUSE_SMP_N = 0
+    PENC_stroke_begin FALSE
+    IF MODIFIERS.shift% _ANDALSO VECB.lastLayer = VECB.layerId THEN ' from the last stroke's end, straight
+        VECB.swapped = 0
+        x = INT(MOUSE.FX) + .5: y = INT(MOUSE.FY) + .5
+        VECB_pt VECB.lastX, VECB.lastY: VECB_pt x, y
+        PENC_stroke_end
+    ELSE
+        VECB_pt PENC_fx#, PENC_fy#
+    END IF
+    IF VECB.rubs THEN
+        VECB.on1 = 1: VOL_show 1
+        IF VEC_FN > 1 THEN VECB_finish: VECB.on1 = 2
+        EXIT SUB
+    END IF
+    i = VEC_new&(VEC_PATH, 0): VECB.id = VEC_O(i).id: VEC_O(i).d = VECB_dot$
+    IF VECT_look%(i, 0, -1, VECB.swapped) = 0 THEN VECT_drop i: PENC_stroke_end: EXIT SUB
+    VECB.on1 = 1
+    IF VEC_FN > 1 THEN VECB_finish: VECB.on1 = 2 ELSE VECB_show
+END SUB
+
+''
+' The path of a click (packed nodes, as an object keeps them): a point (a stroke one hundredth of a pixel long - its caps show).
+FUNCTION VECB_dot$
+    DIM x AS DOUBLE, y AS DOUBLE
+    x = VEC_FX(1): y = VEC_FY(1)
+    IF CFG.VECTOR_SNAP% THEN x = INT(x) + .5: y = INT(y) + .5
+    VEC_NC = 0: VEC_node_add x, y, -1: VEC_node_add x + .01, y, 0
+    VECB_dot$ = VEC_nodes$
+END FUNCTION
+
+''
+' The stroke's object as it is now, its picture. (Its index: 0 = the objects were read again
+' without it - it is put back.)
+FUNCTION VECB_obj&
+    DIM i AS LONG
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    i = VEC_idx&(VECB.id)
+    IF i = 0 THEN
+        i = VEC_new&(VEC_PATH, 0): VECB.id = VEC_O(i).id
+        IF VECT_look%(i, 0, -1, VECB.swapped) = 0 THEN VEC_delete i: EXIT FUNCTION
+    END IF
+    VECB_obj& = i
+END FUNCTION
+
+SUB VECB_show
+    DIM i AS LONG
+    i = VECB_obj&: IF i = 0 THEN EXIT SUB
+    IF VEC_FN < 2 THEN
+        VEC_O(i).d = VECB_dot$
+    ELSE
+        VEC_d_read VECB_D: VEC_O(i).d = VEC_nodes$
+    END IF
+    VECX_render CURRENT_LAYER%
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The lift: the points as curves, one undo step.
+SUB VECB_finish
+    DIM i AS LONG, k AS INTEGER, shut AS INTEGER, l AS DOUBLE, j AS LONG
+    IF TABLET.stabOn THEN
+        FOR k = 1 TO STAB_CATCH_MAX
+            IF STAB_catch_step% = 0 THEN EXIT FOR
+            VECB_pt STAB.x, STAB.y
+        NEXT k
+    END IF
+    PENC_stroke_end
+    VECB.on1 = 0
+    IF VECB.rubs = 0 THEN i = VECB_obj&: IF i = 0 THEN VECX_BEFORE = "": EXIT SUB
+    VECB.lastX = INT(VEC_FX(VEC_FN)) + .5: VECB.lastY = INT(VEC_FY(VEC_FN)) + .5: VECB.lastLayer = VECB.layerId
+    FOR j = 2 TO VEC_FN: l = _MAX(l, _HYPOT(VEC_FX(j) - VEC_FX(1), VEC_FY(j) - VEC_FY(1))): NEXT j
+    IF VECB.rubs THEN
+        IF l < 1 THEN VEC_nodes_get VECB_dot$ ELSE VEC_fit_path VECB_tol#, 0
+        VECX_BEFORE = "": VOL_erase VEC_d$
+        EXIT SUB
+    END IF
+    IF l < 1 THEN ' (a click, the hand's shake in it)
+        VEC_O(i).d = VECB_dot$
+    ELSE
+        l = 0
+        FOR j = 2 TO VEC_FN: l = l + _HYPOT(VEC_FX(j) - VEC_FX(j - 1), VEC_FY(j) - VEC_FY(j - 1)): NEXT j
+        shut = (_HYPOT(VEC_FX(VEC_FN) - VEC_FX(1), VEC_FY(VEC_FN) - VEC_FY(1)) <= _MAX(1.5, 5 / _MAX(1, SCRN.zoom!)) _ANDALSO l > 12)
+        VEC_fit_path VECB_tol#, shut
+        shut = VEC_ND(1).cl
+        VEC_O(i).d = VEC_nodes$
+        IF shut THEN IF VECT_look%(i, 0, 0, VECB.swapped) = 0 THEN VECT_drop i: EXIT SUB
+    END IF
+    VECT_finish i, INT(VEC_FX(1)), INT(VEC_FY(1)), "Vector Brush"
+    CANVAS_DIRTY% = TRUE
+END SUB
+
+''
+' Every frame: a stroke whose layer or tool went away ends there. Esc takes it back.
+SUB VECB_tick
+    IF VECB.on1 <> 1 THEN EXIT SUB
+    IF VECB_wants% _ANDALSO LAYERS(CURRENT_LAYER%).historyId& = VECB.layerId THEN EXIT SUB
+    VECB.on1 = 0: PENC_stroke_end: VECX_BEFORE = "": VECX_SRC = "": IF VECB.rubs THEN VOL_back
+END SUB
+
+FUNCTION VECB_escape%
+    DIM k AS INTEGER
+    IF VECB.on1 <> 1 THEN EXIT FUNCTION
+    PENC_stroke_end: IF VECB.rubs THEN VOL_back
+    VECX_BEFORE = "": VECX_SRC = "": k = VECX_use%(CURRENT_LAYER%): VECX_render CURRENT_LAYER%
+    VECB.on1 = 2: VECB_escape% = -1: SCENE_DIRTY% = TRUE
+END FUNCTION
+
+''
+' VECT > BRUSH SMOOTHING...
+SUB VECB_ask
+    DIM t AS STRING
+    t = VECM_ask$("BRUSH SMOOTHING", "0 - 100: how far the curves may leave your line (more = fewer nodes):", _TRIM$(STR$(CFG.VECTOR_BRUSH_SMOOTH%)))
+    IF LEN(t) = 0 THEN EXIT SUB
+    CFG.VECTOR_BRUSH_SMOOTH% = _MAX(0, _MIN(100, VAL(t))): CONFIG_save
+    STATUS_flash "BRUSH SMOOTHING:" + STR$(CFG.VECTOR_BRUSH_SMOOTH%)
+END SUB

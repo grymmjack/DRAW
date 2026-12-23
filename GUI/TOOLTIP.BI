@@ -56,8 +56,8 @@ TOOLTIP.HOVER_SOURCE%  = TOOLTIP_SRC_NONE
 
 ' Tooltip text arrays — indexed by DEFAULT toolbar slot (0..TB_TOTAL-1); a
 ' reordered (workspace) toolbox looks text up via TOOLBAR_default_slot%
-DIM SHARED TOOLTIP_LINE1$(0 TO 27)     ' First line  : hotkey + tool name + description
-DIM SHARED TOOLTIP_LINE2$(0 TO 27)     ' Second line : status/usage hints
+DIM SHARED TOOLTIP_LINE1$(0 TO 31)     ' First line  : hotkey + tool name + description
+DIM SHARED TOOLTIP_LINE2$(0 TO 31)     ' Second line : status/usage hints
 
 ' Row 0: MOVE, PAN, ZOOM, CROP
 TOOLTIP_LINE1$(0) = "m - MOVE - Position current selection or selected layers on the canvas."
@@ -135,6 +135,16 @@ TOOLTIP_LINE1$(26) = "SHIFT+c - FILLED ELLIPSE/CIRCLE - Create filled ellipses a
 TOOLTIP_LINE2$(26) = "DRAW filled ellipse. L-CLICK FG color. R-CLICK BG color. CTRL+SHIFT snap."
 TOOLTIP_LINE1$(27) = "Open Browser - Browse and open images from disk."
 TOOLTIP_LINE2$(27) = "L-CLICK browse. R-CLICK OPEN a new file. M-CLICK open EXAMPLES." + CHR$(10) + "Drag and drop images onto layers, bins, and canvas."
+
+' Row 7: DIRECT SELECT, SLICE, TRANSPARENCY, WARP
+TOOLTIP_LINE1$(28) = "a - DIRECT SELECT (WHITE ARROW) - Nodes and handles of a vector layer's objects."
+TOOLTIP_LINE2$(28) = "CLICK a node or an outline. DRAG moves it, or a box to select. ALT+CLICK converts. CTRL+CLICK a segment adds a node."
+TOOLTIP_LINE1$(29) = "ALT+k - SLICE - Boxes of the canvas, each exported as a picture of its own."
+TOOLTIP_LINE2$(29) = "DRAG a box. CLICK picks one: move, resize. R-CLICK its menu (from frames, grid, selection)."
+TOOLTIP_LINE1$(30) = "ALT+t - TRANSPARENCY - Fade a pixel layer or vector objects with a gradient."
+TOOLTIP_LINE2$(30) = "DRAG across. The handles stay live. D-CLICK the line adds a stop. R-CLICK a stop: its opacity."
+TOOLTIP_LINE1$(31) = "ALT+w - WARP - Push, twirl, pinch and bloat pixels or vector objects, or bend them with a mesh."
+TOOLTIP_LINE2$(31) = "DRAG / HOLD. SHIFT the other way. [ ] size. The modes are in the options bar."
 
 ' Organizer widget tooltip text arrays — indexed by ORG_* constants (0..10)
 DIM SHARED TOOLTIP_ORG_LINE1$(0 TO 10)

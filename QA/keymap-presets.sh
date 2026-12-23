@@ -78,8 +78,12 @@ check aseprite   G "Fill tool" Shift+B "Spray" U "Rectangle" Shift+U "Ellipse" Q
                  "]" "Next FG Color" = "Brush size +" - "Brush size -" Ctrl+E "Sprite Sheet" B "Brush tool" Shift+N "New Layer" \
                  "Ctrl+'" "grid visibility" "Ctrl+Shift+'" "pixel grid"
 check illustrator P "Bezier" '\' "Line tool" M "Rectangle tool" L "Ellipse tool" Shift+E "Eraser" R "Rotate" \
-                 Y "Magic wand" Q "Freehand Select" Ctrl+Shift+A "Deselect" Ctrl+Shift+V "Paste in Place" \
+                 Y "Magic wand" Q "Freehand Select" G "Gradient tool" Shift+K "Slice tool" A "Direct Select" Ctrl+Shift+A "Deselect" Ctrl+Shift+V "Paste in Place" \
                  "Ctrl+]" "Layer move up" "Ctrl+Shift+]" "Layer to top" "Ctrl+Shift+[" "Layer to bottom" "Ctrl+Shift+'" "snap-to-grid"
+check inkscape    S "Move tool" N "Direct Select" E "Ellipse tool" F5 "Ellipse tool" "*" "Smart" P "Brush tool" B "Bezier" \
+                 G "Gradient tool" D "Picker" U "Fill tool" A "Spray" Shift+E "Eraser" H "Flip horizontal" V "Flip vertical" \
+                 Ctrl+D "Duplicate Objects" "Ctrl+-" "Subtract" "Ctrl+Shift+=" "Union" Alt+Shift+B "Trace Bitmap" 1 "Reset Zoom" \
+                 PgUp "One Up" Ctrl+Shift+A "Deselect" Ctrl+Z "Undo"
 check mspaint    Ctrl+PgUp "Zoom In" Ctrl+PgDn "Zoom Out" Ctrl+G "pixel grid" Ctrl+W "Resize Image" \
                  Ctrl+Shift+X "Crop Canvas" F12 "Save As" "]" "Brush size +" "Ctrl+=" "Brush size +"
 check promotion  D "Brush tool" S "Dot tool" V "Line tool" B "Brush Selector" , "Picker" F3 "Eraser" \

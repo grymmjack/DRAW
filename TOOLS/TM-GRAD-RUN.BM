@@ -204,13 +204,67 @@ SUB TGRX_shape_setup ()
 END SUB
 
 ''
+' The colours a gradient is set to use (COLORS: DRAWER / SAVED) in the shared gradient
+' table (VEC_GS, TOOLS/VECTOR - the one the vector fills use); none (VEC_G.n = 0) = FG > BG.
+SUB TGRX_table_load ()
+    VEC_G.n = 0
+    IF TGRXS.colors = TGRX_COL_SAVED THEN
+        VEC_stops_get TGRXS.stops
+    ELSEIF TGRXS.colors = TGRX_COL_DRAWER THEN
+        TGRX_table_drawer DRAWER.gradientSelected%
+    END IF
+END SUB
+
+''
+' Drawer gradient slot's colour stops, its opacity in their alphas, in the table.
+SUB TGRX_table_drawer (slot AS INTEGER)
+    DIM sp(1 TO GRADIENT_MAX_STOPS) AS SINGLE, sc(1 TO GRADIENT_MAX_STOPS) AS _UNSIGNED LONG, n AS INTEGER, k AS INTEGER, a AS INTEGER
+    VEC_G.n = 0
+    IF slot < 1 _ORELSE slot > DRAWER_SLOT_COUNT THEN EXIT SUB
+    FILL_ADJ_ed_stops slot, sp(), sc(), n
+    FOR k = 1 TO n
+        a = _ALPHA32(sc(k))
+        IF GRAD_DEFS(slot).opacityCount% > 0 THEN a = a * GRAD_DEF_eval_opacity%(slot, sp(k)) \ 255
+        VEC_GS(k - 1).pos = sp(k): VEC_GS(k - 1).col = _RGBA32(_RED32(sc(k)), _GREEN32(sc(k)), _BLUE32(sc(k)), a): VEC_GS(k - 1).md = .5
+    NEXT k
+    VEC_G.n = n
+    VEC_grad_sort
+END SUB
+
+''
+' The gradient in VEC_G / VEC_GS as the TEXTMODE gradient (and BANDS): shape, repeat
+' and colours (COLORS SAVED); its place is where the next drag goes.
+SUB TGRX_table_take ()
+    IF VEC_G.kind = 0 _ORELSE VEC_G.n = 0 THEN EXIT SUB
+    TGRX_settings_read
+    TGRXS.shape = VAL(MID$("012", VEC_G.kind, 1)): TGRXS.rep = VAL(MID$("021", VEC_G.spread + 1, 1)): TGRXS.reverse = 0
+    TGRXS.stops = VEC_stops$: TGRXS.colors = TGRX_COL_SAVED
+    TGRX_settings_save
+END SUB
+
+''
+' The TEXTMODE gradient's shape, repeat and colours in the table (FG > BG as they are
+' now); a diamond comes as a radial. The caller sets its line.
+SUB TGRX_table_give ()
+    TGRX_settings_read
+    TGRX_table_load
+    IF VEC_G.n < 2 THEN
+        VEC_GS(0).pos = 0: VEC_GS(0).col = PAINT_COLOR~&: VEC_GS(0).md = .5
+        VEC_GS(1).pos = 1: VEC_GS(1).col = PAINT_BG_COLOR~&: VEC_GS(1).md = .5: VEC_G.n = 2
+    END IF
+    VEC_G.kind = VAL(MID$("1232", TGRXS.shape + 1, 1)): VEC_G.spread = VAL(MID$("021", TGRXS.rep + 1, 1))
+    VEC_mat_set VEC_G.m, 1, 0, 0, 1, 0, 0
+    IF TGRXS.reverse THEN VEC_grad_flip
+END SUB
+
+''
 ' The core (TGR) made ready for slot s: the settings, its kind's ramp (coverage
 ' measured from its font when MEASURED), the stops as its palette indices, the
 ' step table built and made legal for it, the cell size. FALSE (with a status
 ' line) when there is nothing to lay.
 FUNCTION TGRX_setup% (s AS INTEGER)
     DIM i AS INTEGER, n AS INTEGER, last AS INTEGER, c AS INTEGER, mask AS LONG, cs AS INTEGER, fullCh AS INTEGER, defBg AS INTEGER
-    DIM sp(1 TO GRADIENT_MAX_STOPS) AS SINGLE, sc(1 TO GRADIENT_MAX_STOPS) AS _UNSIGNED LONG, k AS INTEGER, g AS STRING
+    DIM k AS INTEGER, g AS STRING
     IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
     TGRX_settings_read
     TGRX_shape_setup
@@ -222,27 +276,13 @@ FUNCTION TGRX_setup% (s AS INTEGER)
     END IF
     ' the stops
     TGR_stops_clear
-    last = -1
-    IF TGRXS.colors = TGRX_COL_DRAWER _ANDALSO DRAWER.gradientSelected% >= 1 _ANDALSO DRAWER.gradientSelected% <= DRAWER_SLOT_COUNT THEN
-        FILL_ADJ_ed_stops DRAWER.gradientSelected%, sp(), sc(), n
-        FOR k = 1 TO n
-            c = TM_nearest%(s, sc(k))
-            IF c <> last THEN TGR_stop_add sp(k), c: last = c
-        NEXT k
-        IF n = 0 THEN STATUS_flash "TEXTMODE GRADIENT: THE DRAWER HAS NO GRADIENT PICKED - FG > BG": TGRXS.colors = TGRX_COL_FGBG
-    END IF
-    IF TGRXS.colors = TGRX_COL_SAVED THEN
-        g = TGRXS.stops + ";": k = 1
-        DO
-            i = INSTR(k, g, ";"): IF i = 0 THEN EXIT DO
-            n = INSTR(k, g, ":")
-            IF n > k _ANDALSO n < i THEN
-                c = TM_nearest%(s, _RGB32(VAL("&H" + MID$(g, n + 1, 2)), VAL("&H" + MID$(g, n + 3, 2)), VAL("&H" + MID$(g, n + 5, 2))))
-                IF c <> last THEN TGR_stop_add VAL(MID$(g, k, n - k)) / 1000, c: last = c
-            END IF
-            k = i + 1
-        LOOP
-    END IF
+    last = -1: n = 0
+    TGRX_table_load
+    IF TGRXS.colors = TGRX_COL_DRAWER _ANDALSO VEC_G.n = 0 THEN STATUS_flash "TEXTMODE GRADIENT: THE DRAWER HAS NO GRADIENT PICKED - FG > BG": TGRXS.colors = TGRX_COL_FGBG
+    FOR k = 0 TO VEC_G.n - 1
+        c = TM_nearest%(s, VEC_GS(k).col OR &HFF000000~&)
+        IF c <> last _ANDALSO TGR.stopN < TGR_MAX_STOPS THEN TGR_stop_add VEC_GS(k).pos, c: TGR_SMID(TGR.stopN - 1) = VEC_GS(k).md: last = c
+    NEXT k
     IF TGR.stopN = 0 THEN
         TGR_stop_add 0, TM_fg_index%(s)
         IF PAL_BG_IS_TRANSPARENT% THEN TGR_stop_add 1, 0 ELSE TGR_stop_add 1, TM_bg_index%(s)

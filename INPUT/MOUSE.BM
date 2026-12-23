@@ -30,7 +30,7 @@ FUNCTION MOUSE_tool_allowed_in_apron% (toolID AS INTEGER)
              TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_POLYGON, TOOL_POLYGON_FILLED, _
              TOOL_SPRAY, TOOL_BEZIER, TOOL_ERASER, TOOL_MARQUEE, _
              TOOL_SELECT_RECT, TOOL_SELECT_POLY, TOOL_SELECT_ELLIPSE, _
-             TOOL_SELECT_FREE, TOOL_SELECT_WAND, TOOL_MOVE, TOOL_SMART_SHAPES, _
+             TOOL_SELECT_FREE, TOOL_SELECT_WAND, TOOL_MOVE, TOOL_DIRECT, TOOL_GRADIENT, TOOL_TRANSPARENCY, TOOL_SLICE, TOOL_WARP, TOOL_SMART_SHAPES, _
              TOOL_SS_POLYGON, TOOL_SS_PIE_DONUT, TOOL_SS_ROUNDED_RECT, _
              TOOL_SS_TAB, TOOL_SS_PILL, TOOL_SS_PACMAN, _
              TOOL_SS_BEVEL_RECT, TOOL_SS_ARROW
@@ -120,7 +120,7 @@ SUB MOUSE_smp_map (dx AS INTEGER, dy AS INTEGER, rawX AS INTEGER, rawY AS INTEGE
     ' MyPaint wants every sub-pixel step (its dabs are smooth): repeats are dropped by
     ' the exact position, not the canvas pixel - for the brush, a step inside one
     ' pixel paints nothing new
-    subPx = (CURRENT_TOOL% = TOOL_MYPAINT)
+    subPx = (CURRENT_TOOL% = TOOL_MYPAINT _ORELSE VECB_wants%)
     FOR i = 1 TO rn
         vx = MOUSE_SMP_RX(i) \ ds: vy = MOUSE_SMP_RY(i) \ ds ' (viewport px)
         IF vx = rawX _ANDALSO vy = rawY _ANDALSO subPx = 0 THEN _CONTINUE
@@ -1791,6 +1791,11 @@ END SUB
 ' Tool handler: Fill.
 '
 SUB MOUSE_tool_fill ()
+    ' a vector layer: the object's fill / stroke colour (TOOLS/VECTOR-STYLE)
+    IF VECX_is%(CURRENT_LAYER%) THEN
+        IF (MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0) _ORELSE (MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0) THEN SOUND_play SND_FILL: VECS_fill_press MOUSE.FX, MOUSE.FY, (MOUSE.B1% = 0)
+        EXIT SUB
+    END IF
     ' a TEXTMODE gradient fill being dragged: laid again to the pointer (TOOLS/TM-GRAD-RUN)
     IF TGRX.drag _ANDALSO TGRX.fill THEN
         IF MOUSE.B1% _ORELSE MOUSE.B2% THEN TGRX_drag_to MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%
@@ -2229,6 +2234,10 @@ SUB MOUSE_tool_marquee ()
         selMode% = SEL_MODE_SUBTRACT
     ELSE
         selMode% = SELBAR_mode% ' (the Selection Bar's mode chips; REPLACE unless one is picked)
+    END IF
+    IF MARQUEE.VARIANT = TOOL_SELECT_WAND _ANDALSO VECX_is%(CURRENT_LAYER%) THEN ' a vector layer: whole objects (TOOLS/VECTOR-WAND)
+        IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN SOUND_play SND_POINT: VECW_press MOUSE.FX, MOUSE.FY, selMode%
+        EXIT SUB
     END IF
 
     SELECT CASE MARQUEE.VARIANT
@@ -3503,6 +3512,15 @@ END SUB
 '
 SUB MOUSE_release_line ()
     ' Draw the final line on mouse release
+    IF LINE_TOOL.DRAGGING _ANDALSO VECX_is%(CURRENT_LAYER%) THEN ' a vector layer: an object (TOOLS/VECTOR-TOOLS)
+        LINE_TOOL.DRAGGING = FALSE
+        VECT_line
+        LINE_TOOL.SPOKES    = LINE_TOOL.BAR_SPOKES
+        LINE_TOOL.START_CAP = LINE_TOOL.BAR_START_CAP
+        LINE_TOOL.END_CAP   = _IIF(LINE_TOOL.STICKY_END_CAP <> LINE_CAP_NONE, LINE_TOOL.STICKY_END_CAP, LINE_TOOL.BAR_END_CAP)
+        SOUND_play SND_DRAG_DROP
+        EXIT SUB
+    END IF
     IF LINE_TOOL.DRAGGING THEN
         DIM line_history_before   AS LONG
         DIM line_history_flags    AS LONG
@@ -3658,6 +3676,14 @@ SUB MOUSE_release_rect ()
     IF RECT_TOOL.DRAGGING THEN
         _LOGINFO "RECT: release - commit" + STR$(RECT_TOOL.START_X) + "," + STR$(RECT_TOOL.START_Y) + " to" + STR$(RECT_TOOL.END_X) + "," + STR$(RECT_TOOL.END_Y) + " filled=" + STR$(RECT_TOOL.FILLED)
         ' --- Char mode on text layer: update cells instead of pixels ---
+        IF VECX_is%(CURRENT_LAYER%) THEN ' a vector layer: an object (TOOLS/VECTOR-TOOLS)
+            RECT_TOOL.DRAGGING    = FALSE
+            VECT_rect
+            RECT_TOOL.H_DIVISIONS = RECT_TOOL.BAR_H_DIV
+            RECT_TOOL.V_DIVISIONS = RECT_TOOL.BAR_V_DIV
+            SOUND_play SND_DRAG_DROP
+            EXIT SUB
+        END IF
         IF TEXT_char_mode_on_text_layer% THEN
             DIM cm_rect_before AS LONG
             DIM cm_rect_target AS LONG
@@ -3874,6 +3900,14 @@ END SUB
 '
 SUB MOUSE_release_ellip ()
     ' Draw the final ellipse on mouse release
+    IF ELLIPSE_TOOL.DRAGGING _ANDALSO VECX_is%(CURRENT_LAYER%) THEN ' a vector layer: an object (TOOLS/VECTOR-TOOLS)
+        ELLIPSE_TOOL.DRAGGING = FALSE
+        VECT_ellipse
+        ELLIPSE_TOOL.SLICES   = ELLIPSE_TOOL.BAR_SLICES
+        ELLIPSE_TOOL.RINGS    = ELLIPSE_TOOL.BAR_RINGS
+        SOUND_play SND_DRAG_DROP
+        EXIT SUB
+    END IF
     IF ELLIPSE_TOOL.DRAGGING THEN
         DIM ell_history_before AS LONG
         DIM ell_history_flags  AS LONG
@@ -4374,6 +4408,15 @@ SUB MOUSE_handle_right_click ()
         $IF MAC THEN
             IF MODIFIERS.ctrlShift% THEN EXIT SUB
         $END IF
+        IF VECX_is%(CURRENT_LAYER%) THEN ' a vector layer: an object (TOOLS/VECTOR-TOOLS)
+            IF POLY_LINE.HAS_LAST THEN
+                VECT_poly (CURRENT_TOOL% = TOOL_POLYGON_FILLED)
+                SOUND_play SND_DRAG_DROP
+            END IF
+            POLY_LINE_reset
+            GUI_NEEDS_REDRAW% = TRUE
+            EXIT SUB
+        END IF
         DIM poly_history_flags    AS LONG
         DIM poly_history_recorded AS INTEGER
 
@@ -4661,6 +4704,8 @@ SUB MOUSE_handle_wheel (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS INTEGER
         ' Check if command palette is visible but pointer outside — still consume 
         ELSEIF CMD_PALETTE.visible THEN
             MOUSE.SW% = 0    ' Consume — don't zoom behind modal overlay
+        ELSEIF VGR_wheel%(rawX%, rawY%, MOUSE.SW%) THEN ' (a stop of a transparency gradient - TOOLS/VECTOR-GRAD)
+            MOUSE.SW% = 0
         ' Check if fill adjustment mode is active — use wheel for tile scaling
         ELSEIF FILL_ADJ_is_active% THEN
             FILL_ADJ_handle_wheel MOUSE.SW%
@@ -4948,9 +4993,9 @@ SUB MOUSE_dispatch_tool_hold (rawX AS INTEGER, rawY AS INTEGER)
         END IF
 
         ' --- Guard: a code layer is read-only (TOOLS/CODE-LAYER-RUN; its program draws it) ---
-        IF CLAY_is_code%(CURRENT_LAYER%) THEN
+        IF CLAY_is_code%(CURRENT_LAYER%) _ANDALSO VECX_tool_ok%(CURRENT_TOOL%) = 0 THEN
             SELECT CASE CURRENT_TOOL%
-                CASE TOOL_BRUSH, TOOL_DOT, TOOL_SPRAY, TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_ERASER, TOOL_FILL, TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_SS_POLYGON, TOOL_SS_PIE_DONUT, TOOL_SS_ROUNDED_RECT, TOOL_SS_TAB, TOOL_SS_PILL, TOOL_SS_PACMAN, TOOL_SS_3D_CUBE, TOOL_SS_BEVEL_RECT, TOOL_SS_ARROW, TOOL_MYPAINT, TOOL_MOVE
+                CASE TOOL_BEZIER, TOOL_BRUSH, TOOL_DOT, TOOL_SPRAY, TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_ERASER, TOOL_FILL, TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_SS_POLYGON, TOOL_SS_PIE_DONUT, TOOL_SS_ROUNDED_RECT, TOOL_SS_TAB, TOOL_SS_PILL, TOOL_SS_PACMAN, TOOL_SS_3D_CUBE, TOOL_SS_BEVEL_RECT, TOOL_SS_ARROW, TOOL_MYPAINT, TOOL_MOVE
                     IF MOUSE.B1% AND NOT MOUSE.OLD_B1% THEN ' a DRAW STRING layer in its panel: a click on a stroke picks its command, on an end point drags it (GUI/DRAW-STR-PANEL)
                         IF DSTRX_is%(CURRENT_LAYER%) THEN
                             IF DSP_canvas_press% THEN MOUSE.UI_CHROME_CLICKED% = TRUE: EXIT SUB
@@ -5282,6 +5327,7 @@ END SUB
 SUB MOUSE_handle_symmetry_ctrl_click ()
     DIM ctrlClicked AS INTEGER
     ctrlClicked% = FALSE
+    IF VECA_wants% _ORELSE VGR_wants% _ORELSE SLC_wants% _ORELSE WRP_wants% THEN EXIT SUB ' (an arrow on a vector layer: Ctrl is the other arrow - TOOLS/VECTOR-DIRECT)
 
     ' Use ctrlOnly% (not ctrl%) so Ctrl+Shift passes through to tool handlers
     ' (Ctrl+Shift is used for angle snap with grid snap override)
@@ -5708,7 +5754,7 @@ FUNCTION MOUSE_should_skip_tool_actions% ()
     ' Block tools when button press started on the apron (outside canvas bounds).
     ' Same lifecycle as UI_CHROME_CLICKED: consume transitions, reset on release.
     IF MOUSE.STARTED_ON_APRON% THEN
-        IF CURRENT_TOOL% <> TOOL_MARQUEE AND NOT TRANSFORM.ACTIVE THEN
+        IF CURRENT_TOOL% <> TOOL_MARQUEE AND NOT TRANSFORM.ACTIVE AND NOT VECA_wants% AND NOT VGR_wants% AND NOT SLC_wants% AND NOT WRP_wants% THEN ' (the black arrow: a selecting box may start off the canvas)
             ' If a gesture that began on the apron has now moved ONTO the canvas with
             ' the button still held, release the block and re-arm the press edge so the
             ' stroke begins right at the canvas edge (Rick: "begin drawing outside on
@@ -5832,6 +5878,16 @@ SUB MOUSE_handle_tool_phase (rawX AS INTEGER, rawY AS INTEGER)
         END IF
         ' Block right-click from reaching normal tool handlers during transform
         EXIT SUB
+    END IF
+
+    ' A vector layer: the Move tool is the black arrow (TOOLS/VECTOR-ARROW)
+    IF NOT SCRN.panning% THEN
+        IF WRP_wants% THEN WRP_mouse: EXIT SUB ' (the Warp tool, pixel and vector layers - TOOLS/WARP)
+        IF SLC_wants% THEN SLC_mouse rawX%, rawY%: EXIT SUB ' (the Slice tool, on any layer - TOOLS/SLICE)
+        IF VMC_mouse%(rawX%, rawY%) THEN EXIT SUB ' (a drag inside a selection cuts objects - TOOLS/VECTOR-CUT)
+        IF VECA_wants% THEN VECA_mouse rawX%, rawY%: EXIT SUB
+        IF VECB_wants% THEN VECB_mouse: EXIT SUB ' (the Brush tool draws paths - TOOLS/VECTOR-BRUSH)
+        IF VGR_wants% THEN VGR_mouse rawX%, rawY%: EXIT SUB ' (the Gradient tool, on TEXTMODE layers too - TOOLS/VECTOR-GRAD)
     END IF
 
     ' Fill adjustment mode intercepts all mouse before normal tools

@@ -177,3 +177,4 @@
 - [cfg key DOCK_ prefix](cfg-key-dock-prefix.md) — a DRAW.cfg key starting DOCK_ is eaten by the dock arrangement; name settings PANEL_*
 - [DRAW: each VARPTR$ number its own =](qb64-draw-varptr-each-number.md) — `P=VARPTR$(f),=VARPTR$(b)`; `"," + VARPTR$(b)` fails in QB64 too; panel F8 writes the = (2026-12-22)
 - [Proportional font + MONOSPACE](qb64-proportional-font-monospace.md) — MONOSPACE pads to the widest glyph; without it _FONTWIDTH = 0, measure with _PRINTWIDTH
+- [QA heat: gentle runs](feedback_qa_heat.md) — [Linux] a full suite at -j 8 hit 193 F; small pinned batches, ask before a full / coverage run

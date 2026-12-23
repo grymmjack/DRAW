@@ -1,0 +1,516 @@
+''
+' DRAW - TOOLS/VECTOR-SMART.BM
+' =============================================================================
+' Smart Shapes on a vector layer (VSM_). See VECTOR-SMART.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' MADE BY THE TOOLS
+' =============================================================================
+
+''
+' A Smart Shape tool lets go of its shape (SS_*_commit): on a vector layer an object is made
+' of it. FALSE = not a vector layer, it paints as ever.
+FUNCTION VSM_take% (tool AS INTEGER)
+    DIM i AS LONG, k AS LONG, filled AS INTEGER, solid AS INTEGER, box AS INTEGER, e AS DOUBLE, px AS INTEGER, py AS INTEGER, nm AS STRING, sn AS INTEGER, gx AS INTEGER, gy AS INTEGER
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    VSM_take% = -1
+    IF VECT_start% = 0 THEN EXIT FUNCTION
+    i = VEC_new&(VEC_SMART, 0): box = -1
+    SELECT CASE tool
+        CASE TOOL_SS_POLYGON
+            VSM_nums i, "polygon", SS_POLYGON.CENTER_X, SS_POLYGON.CENTER_Y, SS_POLYGON.RX, SS_POLYGON.RY, SS_POLYGON.SIDES, SS_POLYGON.POINT_DEPTH, VSM_deg#(SS_POLYGON.ROTATION * 180 / _PI), 0
+            filled = SS_POLYGON.FILLED: sn = SS_POLYGON.SNAP_VERTS: box = 0: nm = "Polygon"
+        CASE TOOL_SS_PIE_DONUT
+            VSM_nums i, "pie", SS_PIE_DONUT.CENTER_X, SS_PIE_DONUT.CENTER_Y, SS_PIE_DONUT.RX, SS_PIE_DONUT.RY, SS_PIE_DONUT.SLICES, SS_PIE_DONUT.HOLE_PCT, 0, 0
+            filled = SS_PIE_DONUT.FILLED: box = 0: nm = "Pie/Donut"
+        CASE TOOL_SS_PACMAN
+            VSM_nums i, "pacman", SS_PACMAN.CENTER_X, SS_PACMAN.CENTER_Y, SS_PACMAN.RX, SS_PACMAN.RY, SS_PACMAN.MOUTH_DEG, SS_PACMAN.HOLE_PCT, VSM_deg#(SS_PACMAN.MOUTH_DIR * 180 / _PI), 0
+            filled = SS_PACMAN.FILLED: box = 0: nm = "Pac-Man"
+        CASE TOOL_SS_ROUNDED_RECT
+            VSM_nums i, "", SS_RR.X0, SS_RR.Y0, SS_RR.X1, SS_RR.Y1, SS_RR.RADIUS, SS_RR.RADIUS, 0, 0
+            filled = SS_RR.FILLED: nm = "Rounded Rect"
+        CASE TOOL_SS_TAB
+            VSM_nums i, "tab", SS_TAB.X0, SS_TAB.Y0, SS_TAB.X1, SS_TAB.Y1, SS_TAB.RADIUS, SS_TAB.FLAT_SIDE, 0, 0
+            filled = SS_TAB.FILLED: nm = "Tab"
+        CASE TOOL_SS_PILL
+            VSM_nums i, "pill", SS_PILL.X0, SS_PILL.Y0, SS_PILL.X1, SS_PILL.Y1, SS_PILL.ROUNDNESS_PCT, SS_PILL.SEGMENTS, 0, 0
+            filled = SS_PILL.FILLED: nm = "Pill"
+        CASE TOOL_SS_BEVEL_RECT
+            VSM_nums i, "bevel", SS_BEVEL.X0, SS_BEVEL.Y0, SS_BEVEL.X1, SS_BEVEL.Y1, SS_BEVEL.BEVEL_SIZE, SS_BEVEL.BORDER_SIZE, SS_BEVEL.STYLE, 0
+            filled = SS_BEVEL.FILLED: nm = "Bevel Rect"
+        CASE TOOL_SS_ARROW
+            VSM_nums i, "arrow", SS_ARROW.START_X, SS_ARROW.START_Y, SS_ARROW.END_X, SS_ARROW.END_Y, SS_ARROW.STEM_FATNESS_PCT, SS_ARROW.HEAD_LEN_PCT, SS_ARROW.HEAD_FLARE_PCT, SS_ARROW.THICKNESS
+            filled = SS_ARROW.FILLED: box = 0: nm = "Arrow"
+        CASE TOOL_SS_3D_CUBE
+            solid = (SS_CUBE.FILLED <> 0 _ANDALSO SS_DICE_supports_solid%(SS_CUBE.DICE_TYPE) <> 0)
+            VSM_nums i, _IIF(solid, "solid", "dice"), SS_CUBE.X0, SS_CUBE.Y0, SS_CUBE.X1, SS_CUBE.Y1, SS_CUBE.DICE_TYPE, SS_CUBE.Z_DEPTH, VSM_deg#((SS_CUBE.ROT_X)), VSM_deg#((SS_CUBE.ROT_Y))
+            nm = "3D D" + _TRIM$(STR$(SS_CUBE.DICE_TYPE))
+        CASE TOOL_SS_3D_TEXT
+            solid = -1: filled = -1
+            VSM_nums i, VSM_text_name$, SS_TEXT.X0, SS_TEXT.Y0, SS_TEXT.X1, SS_TEXT.Y1, SS_TEXT.fontSize, SS_TEXT.Z_DEPTH, VSM_deg#((SS_TEXT.ROT_X)), VSM_deg#((SS_TEXT.ROT_Y))
+            nm = "3D Text"
+    END SELECT
+    px = VEC_O(i).p1 - .5: py = VEC_O(i).p2 - .5
+    IF VECT_look%(i, filled, 0, 0) = 0 THEN VECT_drop i: EXIT FUNCTION
+    IF box THEN
+        IF VEC_O(i).p1 > VEC_O(i).p3 THEN SWAP VEC_O(i).p1, VEC_O(i).p3
+        IF VEC_O(i).p2 > VEC_O(i).p4 THEN SWAP VEC_O(i).p2, VEC_O(i).p4
+    END IF
+    IF solid THEN
+        VEC_O(i).kind = VEC_GROUP
+        IF VEC_O(i).fk <> VEC_P_FLAT THEN VEC_O(i).fk = VEC_P_FLAT: VEC_O(i).fc = _IIF(VEC_O(i).sk = VEC_P_FLAT, VEC_O(i).sc, PAINT_COLOR~&) ' (faces are always filled, flat)
+        IF VSM_faces%(i) = 0 THEN VECT_drop i: EXIT FUNCTION
+        FOR k = i + 1 TO VEC_end&(i): VEC_O(k).op = 1: NEXT k ' (the group has it)
+    ELSE
+        IF VEC_O(i).sk = VEC_P_NONE THEN e = .5 ' without a stroke: the pixels' outer edges
+        IF tool = TOOL_SS_ARROW THEN
+            e = 0
+        ELSEIF box THEN
+            VEC_O(i).p1 = VEC_O(i).p1 - e: VEC_O(i).p2 = VEC_O(i).p2 - e: VEC_O(i).p3 = VEC_O(i).p3 + e: VEC_O(i).p4 = VEC_O(i).p4 + e
+        ELSE ' (p3, p4 are its radii)
+            VEC_O(i).p3 = VEC_O(i).p3 - .5 + e: VEC_O(i).p4 = VEC_O(i).p4 - .5 + e
+        END IF
+        IF tool = TOOL_SS_ROUNDED_RECT THEN
+            VEC_O(i).kind = VEC_RECT: VEC_O(i).p3 = VEC_O(i).p3 - VEC_O(i).p1: VEC_O(i).p4 = VEC_O(i).p4 - VEC_O(i).p2
+            VEC_O(i).p5 = _MAX(0, _MIN(VEC_O(i).p5, _MIN(VEC_O(i).p3, VEC_O(i).p4) / 2)): VEC_O(i).p6 = VEC_O(i).p5
+            IF VEC_O(i).p3 <= 0 _ORELSE VEC_O(i).p4 <= 0 THEN VECT_drop i: EXIT FUNCTION
+        ELSEIF VSM_bake%(i) = 0 THEN
+            VECT_drop i: EXIT FUNCTION
+        END IF
+        IF sn THEN ' (its corners on the grid: a path of its own)
+            VEC_to_path i: VEC_nodes_of i
+            FOR k = 1 TO VEC_NC
+                gx = INT(VEC_ND(k).x): gy = INT(VEC_ND(k).y): GRID_snap_xy gx, gy
+                VEC_ND(k).x = gx + .5: VEC_ND(k).y = gy + .5: VEC_handles_off k
+            NEXT k
+            VEC_O(i).d = VEC_nodes$
+        END IF
+    END IF
+    VECT_finish i, px, py, "Vector " + nm
+END FUNCTION
+
+''
+' The numbers of a new shape; places are pixels, so their centres.
+SUB VSM_nums (i AS LONG, nm AS STRING, a AS DOUBLE, b AS DOUBLE, c AS DOUBLE, d AS DOUBLE, e AS DOUBLE, f AS DOUBLE, g AS DOUBLE, h AS DOUBLE)
+    VEC_O(i).nm2 = nm
+    VEC_O(i).p1 = a + .5: VEC_O(i).p2 = b + .5: VEC_O(i).p3 = c + .5: VEC_O(i).p4 = d + .5
+    VEC_O(i).p5 = e: VEC_O(i).p6 = f: VEC_O(i).p7 = g: VEC_O(i).p8 = h
+END SUB
+
+FUNCTION VSM_deg# (a AS DOUBLE)
+    DIM d AS DOUBLE
+    d = a - 360 * INT(a / 360): IF d > 180 THEN d = d - 360
+    VSM_deg# = INT(d * 100 + .5) / 100
+END FUNCTION
+
+' =============================================================================
+' THEIR PICTURE FROM THE NUMBERS
+' =============================================================================
+
+''
+' Object i's nodes (a group: its faces) from its numbers.
+FUNCTION VSM_bake% (i AS LONG)
+    DIM k AS INTEGER
+    IF VEC_O(i).kind = VEC_RECT _ORELSE VEC_O(i).kind = VEC_STAR THEN VSM_bake% = -1: EXIT FUNCTION
+    IF VEC_O(i).kind = VEC_GROUP THEN VSM_bake% = VSM_faces%(i): EXIT FUNCTION
+    IF VSH_kind$(i) <> "dice" THEN VSM_bake% = VSH_bake%(i): EXIT FUNCTION
+    IF VSM_dice%(i) = 0 THEN EXIT FUNCTION
+    VEC_NC = 0
+    FOR k = 0 TO VSM_EN - 1
+        VEC_node_add VSM_VX(VSM_EA(k)), VSM_VY(VSM_EA(k)), -1: VEC_node_add VSM_VX(VSM_EB(k)), VSM_VY(VSM_EB(k)), 0
+    NEXT k
+    VSH_place i
+    VSM_bake% = (VEC_NC > 0)
+END FUNCTION
+
+''
+' The die of object i turned and put into its box: VSM_VX / VY / VZ, its edges.
+FUNCTION VSM_dice% (i AS LONG)
+    DIM vx(0 TO SS_DICE_MAX_VERTS - 1) AS SINGLE, vy(0 TO SS_DICE_MAX_VERTS - 1) AS SINGLE, vz(0 TO SS_DICE_MAX_VERTS - 1) AS SINGLE
+    DIM sx(0 TO SS_DICE_MAX_VERTS - 1) AS INTEGER, sy(0 TO SS_DICE_MAX_VERTS - 1) AS INTEGER, sz(0 TO SS_DICE_MAX_VERTS - 1) AS SINGLE
+    DIM r AS SINGLE, k AS INTEGER, die AS INTEGER, tilt AS SINGLE, turn AS SINGLE, cx AS DOUBLE, cy AS DOUBLE
+    die = VSH_die#(VEC_O(i).p5)
+    SS_DICE_build die, VSM_VN, VSM_EN, vx(), vy(), vz(), VSM_EA(), VSM_EB()
+    IF VSM_VN < 1 _ORELSE VSM_VN > SS_DICE_MAX_VERTS THEN EXIT FUNCTION
+    r = SS_DICE_canonical_radius!(VSM_VN, vx(), vy(), vz()): IF r < .001 THEN r = 1
+    r = _MIN(VEC_O(i).p3 - VEC_O(i).p1, VEC_O(i).p4 - VEC_O(i).p2) / 2 / r
+    IF r <= 0 THEN EXIT FUNCTION
+    tilt = VEC_O(i).p7: turn = VEC_O(i).p8
+    SS_DICE_project_3d 0, 0, r, VEC_O(i).p6 / 100, tilt, turn, VSM_VN, vx(), vy(), vz(), sx(), sy(), sz(), VSM_VX(), VSM_VY(), VSM_VZ()
+    cx = (VEC_O(i).p1 + VEC_O(i).p3) / 2: cy = (VEC_O(i).p2 + VEC_O(i).p4) / 2
+    FOR k = 0 TO VSM_VN - 1: VSM_VX(k) = VSM_VX(k) + cx: VSM_VY(k) = VSM_VY(k) + cy: NEXT k
+    VSM_dice% = -1
+END FUNCTION
+
+''
+' The faces of group g made again from its numbers, in its colours: they stand after the ones
+' it had, which go. FALSE = nothing came of it, the old ones stay.
+FUNCTION VSM_faces% (g AS LONG)
+    DIM old AS LONG, e AS LONG, k AS LONG, ok AS INTEGER, m AS VEC_MATRIX
+    old = VEC_end&(g) - g
+    IF VSH_kind$(g) = "solid" THEN ok = VSM_solid%(g) ELSE ok = VSM_text%(g)
+    e = VEC_end&(g)
+    IF ok = 0 _ORELSE e - g = old THEN
+        FOR k = e TO g + old + 1 STEP -1: VEC_delete k: NEXT k
+        EXIT FUNCTION
+    END IF
+    IF VEC_mat_is_id%(g) = 0 THEN
+        VEC_mat_of g, m
+        FOR k = g + old + 1 TO e: VEC_apply k, m: NEXT k
+    END IF
+    FOR k = g + old TO g + 1 STEP -1: VEC_delete k: NEXT k
+    VSM_faces% = -1
+END FUNCTION
+
+''
+' VEC_ND as a new face of group g, its colour lit by b.
+SUB VSM_face (g AS LONG, b AS SINGLE)
+    DIM i AS LONG
+    IF VEC_NC < 3 THEN EXIT SUB
+    i = VEC_new&(VEC_PATH, VEC_O(g).id): VEC_O(i).d = VEC_nodes$
+    VEC_O(i).fk = VEC_P_FLAT: VEC_O(i).fc = SS_DICE_shade~&(VEC_O(g).fc, b)
+    VEC_O(i).sk = VEC_O(g).sk: VEC_O(i).sc = VEC_O(g).sc: VEC_O(i).sg = VEC_O(g).sg: VEC_O(i).sw = VEC_O(g).sw
+    VEC_O(i).cap = VEC_CAP_ROUND: VEC_O(i).jn = VEC_JOIN_ROUND: VEC_O(i).dash = VEC_O(g).dash: VEC_O(i).dof = VEC_O(g).dof
+END SUB
+
+''
+' How a face with this normal is lit (the Smart Shapes' light: SS_CUBE_render_solid_internal).
+FUNCTION VSM_light! (nx AS SINGLE, ny AS SINGLE, nz AS SINGLE)
+    DIM a AS SINGLE, e AS SINGLE, d AS SINGLE
+    a = SS_LIGHT.AZIMUTH * _PI / 180: e = SS_LIGHT.ELEVATION * _PI / 180
+    d = _MAX(0, nx * SIN(a) * COS(e) - ny * SIN(e) + nz * COS(a) * COS(e))
+    VSM_light! = _MAX(.1, _MIN(1.8, .25 + SS_LIGHT.INTENSITY * (1.1 * d + .25 * d * d * d * d)))
+END FUNCTION
+
+''
+' A solid die: the faces turned to us, each a polygon of the triangles in one plane.
+FUNCTION VSM_solid% (g AS LONG)
+    DIM ta(0 TO SS_DICE_MAX_TRIS - 1) AS INTEGER, tb(0 TO SS_DICE_MAX_TRIS - 1) AS INTEGER, tc(0 TO SS_DICE_MAX_TRIS - 1) AS INTEGER, n AS INTEGER, k AS INTEGER, j AS INTEGER, q AS INTEGER
+    DIM nx(0 TO SS_DICE_MAX_TRIS - 1) AS SINGLE, ny(0 TO SS_DICE_MAX_TRIS - 1) AS SINGLE, nz(0 TO SS_DICE_MAX_TRIS - 1) AS SINGLE, used1(0 TO SS_DICE_MAX_TRIS - 1) AS INTEGER, inn(0 TO SS_DICE_MAX_VERTS - 1) AS INTEGER
+    DIM an(1 TO SS_DICE_MAX_VERTS) AS DOUBLE, vv(1 TO SS_DICE_MAX_VERTS) AS INTEGER, vn AS INTEGER, cx AS DOUBLE, cy AS DOUBLE, ox AS DOUBLE, oy AS DOUBLE, some AS INTEGER
+    IF VSM_dice%(g) = 0 THEN EXIT FUNCTION
+    SS_DICE_build_tris VSH_die#(VEC_O(g).p5), VSM_VN, VSM_EA(), VSM_EB(), VSM_EN, ta(), tb(), tc(), n
+    ox = (VEC_O(g).p1 + VEC_O(g).p3) / 2: oy = (VEC_O(g).p2 + VEC_O(g).p4) / 2
+    FOR k = 0 TO n - 1: VSM_normal ta(k), tb(k), tc(k), ox, oy, nx(k), ny(k), nz(k): NEXT k
+    FOR k = 0 TO n - 1
+        IF used1(k) = 0 _ANDALSO nz(k) > .0001 THEN
+            FOR j = 0 TO VSM_VN - 1: inn(j) = 0: NEXT j
+            FOR j = k TO n - 1
+                IF nx(j) * nx(k) + ny(j) * ny(k) + nz(j) * nz(k) > .999 THEN used1(j) = -1: inn(ta(j)) = -1: inn(tb(j)) = -1: inn(tc(j)) = -1
+            NEXT j
+            vn = 0: cx = 0: cy = 0
+            FOR j = 0 TO VSM_VN - 1
+                IF inn(j) THEN vn = vn + 1: vv(vn) = j: cx = cx + VSM_VX(j): cy = cy + VSM_VY(j)
+            NEXT j
+            cx = cx / vn: cy = cy / vn ' (a face is convex: its corners in turn round its middle)
+            FOR j = 1 TO vn: an(j) = _ATAN2(VSM_VY(vv(j)) - cy, VSM_VX(vv(j)) - cx): NEXT j
+            FOR j = 2 TO vn
+                FOR q = j TO 2 STEP -1
+                    IF an(q) >= an(q - 1) THEN EXIT FOR
+                    SWAP an(q), an(q - 1): SWAP vv(q), vv(q - 1)
+                NEXT q
+            NEXT j
+            VEC_NC = 0
+            FOR j = 1 TO vn: VEC_node_add VSM_VX(vv(j)), VSM_VY(vv(j)), (j = 1): NEXT j
+            VEC_ND(1).cl = -1
+            VSM_face g, VSM_light!(nx(k), ny(k), nz(k)): some = -1
+        END IF
+    NEXT k
+    VSM_solid% = some
+END FUNCTION
+
+''
+' The outward normal of corners a, b, c of the die (its middle at ox, oy).
+SUB VSM_normal (a AS INTEGER, b AS INTEGER, c AS INTEGER, ox AS DOUBLE, oy AS DOUBLE, nx AS SINGLE, ny AS SINGLE, nz AS SINGLE)
+    DIM ux AS DOUBLE, uy AS DOUBLE, uz AS DOUBLE, vx AS DOUBLE, vy AS DOUBLE, vz AS DOUBLE, x AS DOUBLE, y AS DOUBLE, z AS DOUBLE, l AS DOUBLE
+    nx = 0: ny = 0: nz = 0
+    ux = VSM_VX(b) - VSM_VX(a): uy = VSM_VY(b) - VSM_VY(a): uz = VSM_VZ(b) - VSM_VZ(a)
+    vx = VSM_VX(c) - VSM_VX(a): vy = VSM_VY(c) - VSM_VY(a): vz = VSM_VZ(c) - VSM_VZ(a)
+    x = uy * vz - uz * vy: y = uz * vx - ux * vz: z = ux * vy - uy * vx: l = SQR(x * x + y * y + z * z)
+    IF l < 1E-6 THEN EXIT SUB
+    IF x * (VSM_VX(a) + VSM_VX(b) + VSM_VX(c) - 3 * ox) + y * (VSM_VY(a) + VSM_VY(b) + VSM_VY(c) - 3 * oy) + z * (VSM_VZ(a) + VSM_VZ(b) + VSM_VZ(c)) < 0 THEN l = -l
+    nx = x / l: ny = y / l: nz = z / l
+END SUB
+
+''
+' The 3D Text tool's text as a shape's word: "text3d <bold italic aa mono as 0 / 1>|font|text".
+FUNCTION VSM_text_name$
+    DIM f AS STRING
+    IF SS_TEXT.fontIdx >= 0 _ANDALSO SS_TEXT.fontIdx < FONT_LIST_COUNT% THEN f = RTRIM$(FONT_LIST(SS_TEXT.fontIdx).displayName)
+    VSM_text_name$ = "text3d " + _IIF(SS_TEXT.bold, "1", "0") + _IIF(SS_TEXT.italic, "1", "0") + _IIF(SS_TEXT.antialias, "1", "0") + _IIF(SS_TEXT.monospace, "1", "0") + "|" + f + "|" + LEFT$(SS_TEXT.txt, SS_TEXT.txtLen)
+END FUNCTION
+
+''
+' The faces of a 3D text: its sides that show, far to near, and its front.
+FUNCTION VSM_text% (g AS LONG)
+    DIM keep AS SS_TEXT_TYPE, s AS STRING, p AS LONG, f AS STRING, k AS INTEGER, was AS STRING, r AS DOUBLE
+    keep = SS_TEXT: was = VSM_text_name$
+    s = VEC_O(g).nm2: p = INSTR(s, "|"): IF p = 0 THEN EXIT FUNCTION
+    f = MID$(s, p + 1): SS_TEXT.bold = -VAL(MID$(s, 8, 1)): SS_TEXT.italic = -VAL(MID$(s, 9, 1)): SS_TEXT.antialias = -VAL(MID$(s, 10, 1)): SS_TEXT.monospace = -VAL(MID$(s, 11, 1))
+    p = INSTR(f, "|"): IF p = 0 THEN SS_TEXT = keep: EXIT FUNCTION
+    s = LEFT$(MID$(f, p + 1), 256): f = LEFT$(f, p - 1)
+    SS_TEXT.txt = s: SS_TEXT.txtLen = LEN(s): SS_TEXT.fontSize = VEC_O(g).p5
+    FOR k = 0 TO FONT_LIST_COUNT% - 1
+        IF RTRIM$(FONT_LIST(k).displayName) = f THEN SS_TEXT.fontIdx = k: EXIT FOR
+    NEXT k
+    IF k = FONT_LIST_COUNT% THEN STATUS_flash "THE FONT OF THIS 3D TEXT IS NOT HERE: " + f: SS_TEXT = keep: EXIT FUNCTION
+    IF was <> VSM_text_name$ _ORELSE SS_TEXT.fontSize <> keep.fontSize _ORELSE SS_TEXT.meshValid = 0 THEN SS_TEXT_build_mesh: keep.meshValid = 0 ' (the tool makes its own again)
+    IF SS_TEXT.meshValid THEN
+        r = _MIN((VEC_O(g).p3 - VEC_O(g).p1) / SS_TEXT.maskW, (VEC_O(g).p4 - VEC_O(g).p2) / SS_TEXT.maskH)
+        IF r > .01 THEN VSM_text% = VSM_text_faces%(g, r)
+    END IF
+    SS_TEXT = keep
+END FUNCTION
+
+FUNCTION VSM_text_faces% (g AS LONG, r AS DOUBLE)
+    DIM k AS LONG, j AS LONG, n AS LONG, t AS LONG, v AS LONG, e AS LONG, s AS LONG, kd AS INTEGER, last1 AS INTEGER, cx AS DOUBLE, cy AS DOUBLE, dz AS DOUBLE, gap AS LONG
+    DIM ca AS SINGLE, sa AS SINGLE, cb AS SINGLE, sb AS SINGLE, nx(0 TO 4) AS SINGLE, ny(0 TO 4) AS SINGLE, nz(0 TO 4) AS SINGLE, a AS LONG, b AS LONG, c AS LONG, d AS LONG
+    n = SS_TEXT.meshECount \ 2: IF n < 2 THEN EXIT FUNCTION
+    REDIM x(0 TO SS_TEXT.meshVCount - 1) AS SINGLE, y(0 TO SS_TEXT.meshVCount - 1) AS SINGLE, z(0 TO SS_TEXT.meshVCount - 1) AS SINGLE, ord(0 TO n - 1) AS LONG, zz(0 TO n - 1) AS SINGLE
+    ca = COS(VEC_O(g).p7 * _PI / 180): sa = SIN(VEC_O(g).p7 * _PI / 180): cb = COS(VEC_O(g).p8 * _PI / 180): sb = SIN(VEC_O(g).p8 * _PI / 180)
+    cx = (VEC_O(g).p1 + VEC_O(g).p3) / 2: cy = (VEC_O(g).p2 + VEC_O(g).p4) / 2
+    dz = VEC_O(g).p6 / 100 * _MIN(VEC_O(g).p3 - VEC_O(g).p1, VEC_O(g).p4 - VEC_O(g).p2) / 2
+    FOR k = 0 TO SS_TEXT.meshVCount - 1
+        SS_TEXT_project_one SS_TEXT_VX(k) * r, SS_TEXT_VY(k) * r, (SS_TEXT_VZ(k) - .5) * dz, ca, sa, cb, sb, x(k), y(k), z(k)
+        x(k) = x(k) + cx: y(k) = y(k) + cy
+    NEXT k
+    ' the ways the sides face: up, down, left, right (SS_TEXT_EKIND); 4 the front. The eye is at -z
+    SS_TEXT_project_one 0, -1, 0, ca, sa, cb, sb, nx(0), ny(0), nz(0)
+    SS_TEXT_project_one 0, 1, 0, ca, sa, cb, sb, nx(1), ny(1), nz(1)
+    SS_TEXT_project_one -1, 0, 0, ca, sa, cb, sb, nx(2), ny(2), nz(2)
+    SS_TEXT_project_one 1, 0, 0, ca, sa, cb, sb, nx(3), ny(3), nz(3)
+    SS_TEXT_project_one 0, 0, -1, ca, sa, cb, sb, nx(4), ny(4), nz(4)
+    FOR k = 0 TO n - 1 ' the sides turned to us, far ones first
+        kd = SS_TEXT_EKIND(k)
+        IF nz(kd) < -.0001 _ANDALSO dz > 0 THEN zz(t) = z(SS_TEXT_EA(k)) + z(SS_TEXT_EB(k)) + z(SS_TEXT_EA(k + n)) + z(SS_TEXT_EB(k + n)): ord(t) = k: t = t + 1
+    NEXT k
+    gap = t \ 2
+    DO WHILE gap > 0
+        FOR k = gap TO t - 1
+            FOR j = k TO gap STEP -gap
+                IF zz(j - gap) >= zz(j) THEN EXIT FOR
+                SWAP zz(j), zz(j - gap): SWAP ord(j), ord(j - gap)
+            NEXT j
+        NEXT k
+        gap = gap \ 2
+    LOOP
+    VEC_NC = 0: last1 = -1
+    FOR k = 0 TO t - 1 ' (sides of one way that follow each other are one path)
+        e = ord(k): kd = SS_TEXT_EKIND(e)
+        IF kd <> last1 _ANDALSO last1 >= 0 THEN VSM_face g, VSM_text_light!(nx(last1), ny(last1), nz(last1)): VEC_NC = 0
+        last1 = kd: a = SS_TEXT_EA(e): b = SS_TEXT_EB(e): c = SS_TEXT_EB(e + n): d = SS_TEXT_EA(e + n)
+        IF (x(b) - x(a)) * (y(c) - y(a)) - (y(b) - y(a)) * (x(c) - x(a)) < 0 THEN SWAP a, b: SWAP c, d ' (all one way round: they add up)
+        s = VEC_NC + 1
+        VEC_node_add x(a), y(a), -1: VEC_node_add x(b), y(b), 0: VEC_node_add x(c), y(c), 0: VEC_node_add x(d), y(d), 0
+        VEC_ND(s).cl = -1
+    NEXT k
+    IF last1 >= 0 THEN VSM_face g, VSM_text_light!(nx(last1), ny(last1), nz(last1))
+    ' the front: its edges, end to end, are loops - across, down, across ...
+    REDIM ed(0 TO SS_TEXT.meshVCount - 1, 0 TO 3) AS LONG, used1(0 TO n - 1) AS INTEGER
+    FOR k = 0 TO n - 1
+        kd = (SS_TEXT_EKIND(k) \ 2) * 2 ' (0 across, 2 down: two of each at most meet in a corner)
+        FOR j = 0 TO 1
+            v = _IIF(j, SS_TEXT_EB(k), SS_TEXT_EA(k))
+            IF ed(v, kd) = 0 THEN ed(v, kd) = k + 1 ELSE ed(v, kd + 1) = k + 1
+        NEXT j
+    NEXT k
+    VEC_NC = 0
+    FOR k = 0 TO n - 1
+        IF used1(k) = 0 THEN
+            e = k: v = SS_TEXT_EA(k): s = VEC_NC + 1
+            DO
+                VEC_node_add x(v), y(v), (VEC_NC + 1 = s)
+                used1(e) = -1
+                v = _IIF(SS_TEXT_EA(e) = v, SS_TEXT_EB(e), SS_TEXT_EA(e))
+                kd = 2 - (SS_TEXT_EKIND(e) \ 2) * 2: e = -1
+                FOR j = 0 TO 1
+                    IF ed(v, kd + j) > 0 THEN IF used1(ed(v, kd + j) - 1) = 0 THEN e = ed(v, kd + j) - 1: EXIT FOR
+                NEXT j
+            LOOP WHILE e >= 0
+            VEC_ND(s).cl = -1
+        END IF
+    NEXT k
+    VSM_face g, VSM_text_light!(nx(4), ny(4), nz(4))
+    VEC_O(VEC_end&(g)).rule = VEC_EVENODD
+    VSM_text_faces% = -1
+END FUNCTION
+
+FUNCTION VSM_text_light! (nx AS SINGLE, ny AS SINGLE, nz AS SINGLE)
+    DIM a AS SINGLE, e AS SINGLE
+    a = SS_LIGHT.AZIMUTH * _PI / 180: e = SS_LIGHT.ELEVATION * _PI / 180
+    VSM_text_light! = SS_TEXT_lit_brightness!(nx, ny, nz, SIN(a) * COS(e), -SIN(e), -COS(a) * COS(e))
+END FUNCTION
+
+' =============================================================================
+' CHANGED AFTERWARDS
+' =============================================================================
+
+''
+' The object with numbers that object i is or stands in (the nearest group); 0 = none.
+FUNCTION VSM_of& (i AS LONG)
+    DIM k AS LONG
+    k = i
+    DO WHILE k
+        IF LEN(VSH_kind$(k)) THEN VSM_of& = k: EXIT FUNCTION
+        k = VEC_idx&(VEC_O(k).par)
+    LOOP
+END FUNCTION
+
+''
+' The selected objects with numbers, as ids (MKL$). all1: only when everything selected is a
+' smart shape (plain rectangles do not count) with all its nodes marked, or none of them.
+FUNCTION VSM_ids$ (all1 AS INTEGER)
+    DIM i AS LONG, k AS LONG, s AS STRING
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind <> VEC_GROUP THEN
+            IF VEC_in_sel%(i) _ANDALSO VEC_live%(i) THEN
+                k = VSM_of&(i)
+                IF all1 THEN
+                    IF k = 0 THEN EXIT FUNCTION
+                    IF VECD_has%(VEC_O(i).id) THEN
+                        IF VEC_O(k).kind = VEC_RECT _ANDALSO VEC_O(k).p5 = 0 THEN EXIT FUNCTION
+                        VECD_load i: IF VEC_nsel& < VEC_NC THEN EXIT FUNCTION
+                    END IF
+                END IF
+                IF k THEN IF VSM_in%(s, VEC_O(k).id) = 0 THEN s = s + MKL$(VEC_O(k).id)
+            END IF
+        END IF
+    NEXT i
+    VSM_ids$ = s
+END FUNCTION
+
+FUNCTION VSM_in% (s AS STRING, id AS LONG)
+    DIM p AS LONG
+    FOR p = 1 TO LEN(s) STEP 4
+        IF CVL(MID$(s, p, 4)) = id THEN VSM_in% = -1: EXIT FUNCTION
+    NEXT p
+END FUNCTION
+
+''
+' The colours of group g's faces as its own: one colour given to all of them is the new base
+' of their shades; the edges are the first face's.
+SUB VSM_colors (g AS LONG)
+    DIM k AS LONG, e AS LONG, same AS INTEGER
+    e = VEC_end&(g): IF e = g THEN EXIT SUB
+    same = (e > g + 1)
+    FOR k = g + 1 TO e
+        IF VEC_O(k).fc <> VEC_O(g + 1).fc _ORELSE VEC_O(k).fk <> VEC_P_FLAT THEN same = 0
+    NEXT k
+    IF same THEN VEC_O(g).fc = VEC_O(g + 1).fc
+    VEC_O(g).sk = VEC_O(g + 1).sk: VEC_O(g).sc = VEC_O(g + 1).sc: VEC_O(g).sg = VEC_O(g + 1).sg: VEC_O(g).sw = VEC_O(g + 1).sw
+    VEC_O(g).dash = VEC_O(g + 1).dash: VEC_O(g).dof = VEC_O(g + 1).dof
+END SUB
+
+''
+' TRUE when group g's faces are still the ones its numbers make (none moved by hand).
+FUNCTION VSM_whole% (g AS LONG)
+    DIM s AS STRING, k AS LONG, j AS LONG, p AS LONG, e AS LONG
+    e = VEC_end&(g)
+    FOR k = g + 1 TO e
+        IF VEC_O(k).kind <> VEC_PATH THEN EXIT FUNCTION
+        s = s + MKL$(LEN(VEC_O(k).d)) + VEC_O(k).d
+    NEXT k
+    IF VSM_faces%(g) = 0 THEN EXIT FUNCTION
+    IF VEC_end&(g) <> e THEN EXIT FUNCTION
+    p = 1
+    FOR k = g + 1 TO e
+        IF CVL(MID$(s, p, 4)) <> LEN(VEC_O(k).d) THEN EXIT FUNCTION
+        FOR j = 1 TO LEN(VEC_O(k).d) STEP VEC_NODE_SZ
+            IF ABS(CVD(MID$(s, p + 3 + j, 8)) - CVD(MID$(VEC_O(k).d, j, 8))) > .02 _ORELSE ABS(CVD(MID$(s, p + 11 + j, 8)) - CVD(MID$(VEC_O(k).d, j + 8, 8))) > .02 THEN EXIT FUNCTION
+        NEXT j
+        p = p + 4 + LEN(VEC_O(k).d)
+    NEXT k
+    VSM_whole% = -1
+END FUNCTION
+
+''
+' The shapes in s (VSM_ids$) changed: by an arrow key (kx, ky, n steps) or, with t, to the
+' numbers in it. One undo step. TRUE = something was there to change.
+FUNCTION VSM_change% (s AS STRING, kx AS INTEGER, ky AS INTEGER, n AS INTEGER, t AS STRING)
+    DIM p AS LONG, i AS LONG, r AS STRING, w AS INTEGER, done1 AS INTEGER, was AS VEC_OBJ, nd AS INTEGER, bad AS STRING, k AS LONG
+    IF LEN(s) = 0 THEN EXIT FUNCTION
+    FOR p = 1 TO LEN(s) STEP 4 ' (faces moved by hand would be lost: such a shape stays as it is)
+        i = VEC_idx&(CVL(MID$(s, p, 4)))
+        IF i THEN
+            IF VEC_O(i).kind = VEC_GROUP THEN
+                IF VSM_whole%(i) = 0 THEN bad = bad + MID$(s, p, 4)
+                VECX_SRC = "": k = VECX_use%(CURRENT_LAYER%)
+            END IF
+        END IF
+    NEXT p
+    VECX_begin CURRENT_LAYER%
+    FOR p = 1 TO LEN(s) STEP 4
+        i = VEC_idx&(CVL(MID$(s, p, 4))): IF i = 0 THEN _CONTINUE
+        IF VSM_in%(bad, VEC_O(i).id) THEN _CONTINUE
+        IF VEC_O(i).kind = VEC_GROUP THEN VSM_colors i
+        was = VEC_O(i): nd = VECD_has%(was.id)
+        IF LEN(t) THEN w = VSH_nums_put%(i, t): r = VSH_nums$(i) ELSE r = VSH_tweak$(i, kx, ky, n): w = LEN(r)
+        IF w = 0 THEN _CONTINUE
+        IF VSM_bake%(i) = 0 THEN VEC_O(i) = was: _CONTINUE
+        done1 = done1 + 1
+        IF VEC_O(i).kind = VEC_GROUP THEN
+            VEC_O(i).sel = -1: VECD_NS = "" ' (its faces are new ones)
+        ELSEIF nd THEN
+            VECD_all_nodes i
+        END IF
+    NEXT p
+    IF done1 THEN
+        VECX_commit CURRENT_LAYER%, "Shape Numbers": HISTORY_saved_this_frame% = TRUE: VECD.src = VECX_SRC
+        STATUS_flash r + _IIF(done1 > 1, " (" + _TRIM$(STR$(done1)) + " SHAPES)", "")
+        VSM_change% = -1
+    ELSE
+        VECX_BEFORE = ""
+        IF LEN(bad) THEN STATUS_flash "ITS FACES WERE CHANGED BY HAND: THE NUMBERS CANNOT CHANGE IT (CTRL+ARROWS MOVE IT)": VSM_change% = -1
+    END IF
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
+
+''
+' The arrow keys with Direct Select: on smart shapes they change its numbers (Shift: 5 steps;
+' with Ctrl the nodes move, as ever). FALSE = nothing with numbers is selected.
+FUNCTION VSM_nudge% (dx AS INTEGER, dy AS INTEGER)
+    IF MODIFIERS.ctrl% THEN EXIT FUNCTION
+    VSM_nudge% = VSM_change%(VSM_ids$(-1), SGN(dx), -SGN(dy), _IIF(MODIFIERS.shift%, 5, 1), "")
+END FUNCTION
+
+''
+' VECT > SHAPE NUMBERS...: the first selected shape's in a box.
+SUB VSM_ask
+    DIM s AS STRING, t AS STRING, i AS LONG
+    IF VECX_use%(CURRENT_LAYER%) = 0 _ORELSE VECA.mode <> VECA_DO_NONE THEN EXIT SUB
+    s = VSM_ids$(0)
+    IF LEN(s) = 0 THEN STATUS_flash "SELECT A SMART SHAPE OR A RECTANGLE": EXIT SUB
+    i = VEC_idx&(CVL(s))
+    t = VECM_ask$("SHAPE NUMBERS", "The numbers of this " + VSM_name$(i) + ":", VSH_nums$(i))
+    IF LEN(t) = 0 THEN EXIT SUB
+    IF VSM_change%(s, 0, 0, 0, t) = 0 THEN STATUS_flash "NO NUMBER OF THIS SHAPE IN: " + UCASE$(t)
+END SUB
+
+''
+' What object i is called.
+FUNCTION VSM_name$ (i AS LONG)
+    DIM k AS STRING
+    k = VSH_kind$(i)
+    SELECT CASE k
+        CASE "rect": k = "rectangle"
+        CASE "pacman": k = "pac-man"
+        CASE "bevel": k = "bevel rectangle"
+        CASE "dice", "solid": k = "die"
+        CASE "text3d": k = "3D text"
+    END SELECT
+    VSM_name$ = k
+END FUNCTION
+
+''
+' QA: VSM id kind numbers, a line for every object with some.
+FUNCTION VSM_dump$
+    DIM i AS LONG, s AS STRING
+    FOR i = 1 TO VEC_N
+        IF LEN(VSH_kind$(i)) THEN s = s + "VSM" + STR$(VEC_O(i).id) + " " + VSH_kind$(i) + STR$(VEC_end&(i) - i) + " " + VSH_nums$(i) + CHR$(10)
+    NEXT i
+    VSM_dump$ = s
+END FUNCTION

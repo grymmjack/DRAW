@@ -66,6 +66,7 @@ CONST CODEV_MV_ALL = 9205
 CONST CODEV_MV_EXACT = 9206
 CONST CODEV_MV_SAVE = 9207
 CONST CODEV_MV_SETTINGS = 9208
+CONST CODEV_MV_EDIT = 9209 ' (its SVG: EDIT SVG SOURCE)
 DIM SHARED CODEV_MENU_NEXT AS INTEGER ' DOCK_menu_open: the right-click menu, not the dock's (GUI/DOCK)
 DIM SHARED CODEV_TE(1 TO 4) AS LONG    ' the outline drawn last (screen px x y w h), Theme Edit's part
 ' The list's font (CODEV_font_ensure, from CFG.CODE_VIEW_FONT / _FILE / _SIZE): its handle (a
@@ -103,6 +104,10 @@ TYPE CODEV_OBJ
     menuRow AS INTEGER ' the row the right-click menu is for (0 none)
 END TYPE
 DIM SHARED CODEV AS CODEV_OBJ
+' On a vector layer the panel lists the layer's SVG, an element a row (TOOLS/VECTOR-SVG): the
+' selected objects' rows lit, a click selects. CODEV_SVG_OFF: its history instead (the SVG button);
+' CODEV_IS_SVG: what is listed now (then CODEV_REC = the row's object, a VEC_O index).
+DIM SHARED CODEV_SVG_OFF AS INTEGER, CODEV_IS_SVG AS INTEGER, CODEV_SVG_SRC AS STRING, CODEV_SVG_SEL AS STRING
 REDIM SHARED CODEV_TXT(1 TO 64) AS STRING  ' a row's statement
 ' The brush / dot stroke being drawn (CODEV_stroke_seg from PAINT_on, after smoothing): canvas
 ' points "x,y" joined by CHR$(30), a gap "-32768,-32768" where the pen jumped; taken as its

@@ -1,0 +1,131 @@
+''
+' DRAW - TOOLS/VECTOR-CONVERT.BM
+' =============================================================================
+' Vector layers to the other kinds (VECC_). See VECTOR-CONVERT.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' A new TEXTMODE layer with the picture of vector layer li: on the grid of the document's
+' TEXTMODE layer, or a new one over the canvas (the Text bar's KIND and font). One undo step.
+SUB VECC_to_textmode (li AS INTEGER)
+    DIM img AS LONG, t AS INTEGER, s AS INTEGER, ts AS INTEGER, i AS INTEGER, nm AS STRING, z AS INTEGER
+    IF VECX_use%(li) = 0 THEN EXIT SUB
+    IF VEC_N = 0 THEN STATUS_flash "NO OBJECTS ON THIS LAYER": EXIT SUB
+    IF LAYER_COUNT% >= CFG.NUM_LAYERS% THEN LAYERS_show_max_alert: EXIT SUB
+    IF TEXT.ACTIVE THEN TEXT_commit
+    img = VECR_picture&(0, SCRN.canvasW&, SCRN.canvasH&, -1) ' (smooth: how much of a cell is covered)
+    IF img >= -1 THEN EXIT SUB
+    FOR i = 1 TO LAYER_COUNT% ' the topmost TEXTMODE layer: its grid
+        IF LAYERS(i).layerType% = LAYER_TYPE_TEXT _ANDALSO LAYERS(i).zIndex% > z THEN
+            IF TM_ok%(LAYERS(i).textDataIdx%) THEN ts = LAYERS(i).textDataIdx%: z = LAYERS(i).zIndex%
+        END IF
+    NEXT i
+    nm = RTRIM$(LAYERS(li).label)
+    IF ts THEN t = LAYERS_new_text%(TEXT_LAYER_DATA(ts).startX, TEXT_LAYER_DATA(ts).startY) ELSE t = LAYERS_new_text%(0, 0)
+    IF t < 1 THEN SAFE_FREEIMAGE img: STATUS_flash "RASTERIZE: NO ROOM FOR ANOTHER LAYER": EXIT SUB
+    s = LAYERS(t).textDataIdx%
+    LAYERS(t).label = LEFT$(nm + " TEXTMODE", 64)
+    IF ts THEN
+        TM_on s, TM(ts).cols, TM(ts).rows, TM(ts).cellW, TM(ts).cellH, TM(ts).kind
+        TM_FONT(s) = TM_FONT(ts): TM(s).ice = TM(ts).ice: TM(s).nineCol = TM(ts).nineCol
+        TM(s).bgMode = TM(ts).bgMode: TM(s).scrBg = TM(ts).scrBg: TM(s).palN = TM(ts).palN
+        FOR i = 0 TO TM_PAL_N - 1: TM_PAL(s, i) = TM_PAL(ts, i): NEXT i
+        TM(s).fontIdx = -1
+        TM_img_ensure s
+    ELSE
+        TM_on s, 1, 1, 8, 16, TMS.kind
+        TM_FONT(s) = TM_fontsel_name$(TMS.fontSel)
+        TM_pal_kind s
+        TM(s).ice = TMS.ice: TM(s).nineCol = TMS.nineCol
+        TM_new_defaults s
+        TM(s).fontIdx = -1
+        TM_img_ensure s ' (the cell size, from the font)
+        TM_resize s, -INT(-SCRN.canvasW& / TM(s).cellW), -INT(-SCRN.canvasH& / TM(s).cellH)
+    END IF
+    TM_font_maps s
+    VECC_cells s, img
+    SAFE_FREEIMAGE img
+    TM_changed s, 0, 0, 0, 0, TRUE
+    TM_img_ensure s
+    HISTORY_record_layer_add LAYERS(t).historyId&, t, LAYERS(t).zIndex%, "Rasterize to TEXTMODE"
+    HISTORY_saved_this_frame% = TRUE
+    LAYERS_select t
+    LAYERS(t).contentDirty% = TRUE
+    TEXT_LAYER_DATA(s).dirty = TRUE
+    TM_begin_edit t ' (ready to touch up, as CONVERT TO's)
+    INVALIDATE_scene
+    SOUND_play SND_LAYER_OP
+    STATUS_flash "RASTERIZED TO " + TM_kind_label$(TM(s).kind) + ":" + STR$(TM(s).cols) + " X" + STR$(TM(s).rows) + " CELLS"
+END SUB
+
+''
+' Slot s's cells from picture img (canvas pixels).
+SUB VECC_cells (s AS INTEGER, img AS LONG)
+    DIM m AS _MEM, w AS LONG, h AS LONG, cw AS INTEGER, ch AS INTEGER, c AS INTEGER, r AS INTEGER, x AS LONG, y AS LONG, x0 AS LONG, y0 AS LONG, p AS _UNSIGNED LONG
+    DIM wq(0 TO TM_PAL_N - 1, 0 TO 3) AS SINGLE, wt(0 TO TM_PAL_N - 1) AS SINGLE, q(0 TO 3) AS SINGLE, cov(0 TO TGR_MAX_RAMP - 1) AS SINGLE, ramp AS STRING, halves AS STRING
+    DIM i AS INTEGER, k AS INTEGER, k2 AS INTEGER, a AS INTEGER, b AS INTEGER, al AS SINGLE, tot AS SINGLE, bg AS INTEGER, fl AS INTEGER, best AS INTEGER, lastP AS _UNSIGNED LONG, lastK AS INTEGER, g AS INTEGER, cell AS STRING
+    w = _WIDTH(img): h = _HEIGHT(img): m = _MEMIMAGE(img)
+    cw = TM(s).cellW: ch = TM(s).cellH
+    ramp = TGRX_ramp$(TM(s).kind)
+    FOR i = 0 TO LEN(ramp) - 1
+        cov(i) = TGRX_ink!(s, ASC(ramp, i + 1)): IF cov(i) < 0 THEN cov(i) = i / _MAX(1, LEN(ramp) - 1)
+    NEXT i
+    SELECT CASE TM(s).kind ' the half blocks: upper, lower, left, right
+        CASE TM_KIND_PETSCII: halves = CHR$(226) + CHR$(98) + CHR$(97) + CHR$(225)
+        CASE TM_KIND_ANSI: halves = CHR$(223) + CHR$(220) + CHR$(221) + CHR$(222)
+    END SELECT
+    lastK = -1
+    FOR r = 0 TO TM(s).rows - 1
+        FOR c = 0 TO TM(s).cols - 1
+            FOR i = 0 TO TM_PAL_N - 1
+                wt(i) = 0
+                FOR k = 0 TO 3: wq(i, k) = 0: NEXT k
+            NEXT i
+            x0 = TEXT_LAYER_DATA(s).startX + CLNG(c) * cw: y0 = TEXT_LAYER_DATA(s).startY + CLNG(r) * ch
+            tot = 0
+            FOR y = 0 TO ch - 1
+                FOR x = 0 TO cw - 1
+                    IF x0 + x >= 0 _ANDALSO y0 + y >= 0 _ANDALSO x0 + x < w _ANDALSO y0 + y < h THEN
+                        _MEMGET m, m.OFFSET + ((y0 + y) * w + x0 + x) * 4, p
+                        al = _ALPHA32(p) / 255
+                        IF al > 0 THEN
+                            p = p OR &HFF000000~&
+                            IF lastK < 0 _ORELSE p <> lastP THEN lastK = TM_nearest%(s, p): lastP = p
+                            wt(lastK) = wt(lastK) + al: tot = tot + al
+                            k = -2 * (y >= ch \ 2) - (x >= cw \ 2)
+                            wq(lastK, k) = wq(lastK, k) + al
+                        END IF
+                    END IF
+                NEXT x
+            NEXT y
+            cell = TM_make_cell$(32, 7, 0, TM_F_EMPTY)
+            IF tot > 0 THEN
+                a = 0
+                FOR i = 1 TO TM_PAL_N - 1: IF wt(i) > wt(a) THEN a = i
+                NEXT i
+                b = -1
+                FOR i = 0 TO TM_PAL_N - 1
+                    IF i <> a _ANDALSO wt(i) > 0 THEN IF b < 0 THEN b = i ELSE IF wt(i) > wt(b) THEN b = i
+                NEXT i
+                fl = 0: bg = 0
+                IF b >= 0 THEN IF wt(b) <= CLNG(cw) * ch - tot THEN b = -1 ' (more of it is empty)
+                IF TM_bg_mode%(s) <> TM_BG_FREE _ANDALSO TM(s).kind = TM_KIND_PETSCII THEN
+                    bg = TM_scr_bg%(s, 0)
+                ELSEIF b >= 0 THEN
+                    bg = b
+                ELSE
+                    fl = TM_F_CLEARBG
+                END IF
+                FOR k2 = 0 TO 3: q(k2) = wq(a, k2) * 4 / (CLNG(cw) * ch): NEXT k2
+                best = VEC_cell_fit%(q(), cov(), LEN(ramp), LEN(halves))
+                IF best >= 100 THEN g = ASC(halves, best - 99) ELSE g = ASC(ramp, best + 1)
+                IF best > 0 _ORELSE fl = 0 THEN cell = TM_legal_cell$(s, TM_make_cell$(g, a, bg, fl))
+            END IF
+            TM_put_cell s, c, r, cell
+        NEXT c
+    NEXT r
+    _MEMFREE m
+END SUB

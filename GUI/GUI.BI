@@ -20,7 +20,7 @@ TYPE GUI_CONTROL
     evt     AS STRING
 END TYPE
 
-DIM SHARED GUI_TB(29) AS GUI_CONTROL
+DIM SHARED GUI_TB(33) AS GUI_CONTROL
 
 
 
@@ -68,6 +68,11 @@ CONST TOOL_ERASER         = 41
 CONST TOOL_EXPORT_SEL     = 42
 CONST TOOL_BEZIER         = 43
 CONST TOOL_SMART_SHAPES   = 44
+CONST TOOL_DIRECT         = 46 ' Direct Select, the white arrow on a vector layer (key A - TOOLS/VECTOR-DIRECT)
+CONST TOOL_TRANSPARENCY   = 49 ' Transparency, on vector and picture layers (Alt+T - TOOLS/VECTOR-GRAD, TOOLS/FADE)
+CONST TOOL_SLICE          = 48 ' Slice, on any layer (Alt+K - TOOLS/SLICE)
+CONST TOOL_WARP           = 29 ' Warp, on vector and picture layers (Alt+W - TOOLS/WARP)
+CONST TOOL_GRADIENT       = 47 ' Gradient, on vector and TEXTMODE layers (Alt+G - TOOLS/VECTOR-GRAD)
 CONST TOOL_MYPAINT        = 45 ' MyPaint brushes (Tools > MyPaint Brush - TOOLS/MYPAINT; in the toolbox as a command button: CMD_tool_on%)
 
 ' ASSISTANT (50 - 59)

@@ -86,6 +86,8 @@ END SUB
 ' @param keypress STRING The keyboard key character pressed
 '
 SUB KEYBOARD_tools (keypress AS STRING)
+    ' Ctrl + [ types character 27 too: with it down this is Ctrl+Shift+[ (action 709), not Esc
+    IF keypress$ = CHR$(27) _ANDALSO MODIFIERS.ctrl% <> 0 THEN IF _KEYDOWN(91) _ORELSE _KEYDOWN(123) THEN EXIT SUB
     ' Phase 6 migration guard: if this letter has a dispatched=TRUE binding
     ' AND we are NOT inside a CMD_execute_action call (depth = 0), the
     ' INKEY$ path is now a duplicate — exit so the new dispatcher owns it.
@@ -189,6 +191,7 @@ SUB KEYBOARD_tools (keypress AS STRING)
             END IF
             MARQUEE.MAGIC_WAND_MODE = FALSE ' Regular marquee mode
             MARQUEE.VARIANT         = TOOL_SELECT_RECT
+            POLY_SEL_reset                  ' (a polygon selection begun and left)
             SOUND_play SND_SELECTION
         CASE "w", "W"
             ' Already in wand mode — suppress key-repeat sound/reset
@@ -200,6 +203,7 @@ SUB KEYBOARD_tools (keypress AS STRING)
             MARQUEE.MAGIC_WAND_MODE = TRUE
             MARQUEE.VARIANT         = TOOL_SELECT_WAND
             MAGIC_WAND_reset
+            POLY_SEL_reset
             MARQUEE.ACTIVE%      = FALSE
             MARQUEE.INITIALIZED% = FALSE
             SOUND_play SND_SELECTION
@@ -318,6 +322,16 @@ SUB KEYBOARD_tools (keypress AS STRING)
                 BEZIER_cancel_restore
             ELSEIF CURRENT_TOOL% = TOOL_POLYGON OR CURRENT_TOOL% = TOOL_POLYGON_FILLED THEN
                 POLY_LINE_cancel_restore
+            ELSEIF VECB_escape% THEN
+                GUI_NEEDS_REDRAW% = TRUE ' (a stroke on a vector layer: taken back)
+            ELSEIF WRP_escape% THEN
+                GUI_NEEDS_REDRAW% = TRUE ' (the Warp tool: a stroke taken back)
+            ELSEIF SLC_escape% THEN
+                GUI_NEEDS_REDRAW% = TRUE ' (the Slice tool: a drag taken back, nothing picked)
+            ELSEIF VGR_escape% THEN
+                GUI_NEEDS_REDRAW% = TRUE ' (the Gradient tool: a drag taken back, no stop picked)
+            ELSEIF VECA_escape% THEN
+                GUI_NEEDS_REDRAW% = TRUE ' (a vector layer: out of the group / nothing selected - TOOLS/VECTOR-ARROW)
             ELSEIF MARQUEE.MAGIC_WAND_MODE AND MARQUEE.WAND_HAS_SELECTION THEN
                 ' Clear magic wand selection from any tool
                 MAGIC_WAND_reset
@@ -343,8 +357,9 @@ SUB KEYBOARD_tools (keypress AS STRING)
                 BEZIER_commit
                 GUI_NEEDS_REDRAW% = TRUE
             ELSEIF CURRENT_TOOL% = TOOL_POLYGON OR CURRENT_TOOL% = TOOL_POLYGON_FILLED THEN
-                POLY_LINE_reset
-                ' Keep tool selected so user can draw more polygons
+                ' the right-click finish: closes a filled polygon and records its undo (POLY_LINE_reset
+                ' alone left the lines without an undo step); the tool stays selected
+                IF POLY_LINE.HAS_LAST THEN MOUSE_handle_right_click
                 GUI_NEEDS_REDRAW% = TRUE
             ELSEIF CURRENT_TOOL% = TOOL_MOVE AND MOVE.ACTIVE THEN
                 ' Commit and clear move state, then return to marquee tool
@@ -2890,6 +2905,11 @@ SUB KEYBOARD_handle_marquee_keys ()
     ' Ctrl+Alt+Shift+Arrow = clone content CFG.NUDGE_N% px
     ' Clone mode is detected at apply time by MOVE_apply_transform reading _KEYDOWN(Alt).
     IF MODIFIERS.ctrl% AND marqAnyArrow% THEN
+        IF VECX_is%(CURRENT_LAYER%) THEN ' (a vector layer: KEYBOARD_handle_move_keys cuts and moves the objects)
+            MARQUEE.KEY_UP_LAST = marqKeyUpNow%: MARQUEE.KEY_DOWN_LAST = marqKeyDownNow%
+            MARQUEE.KEY_LEFT_LAST = marqKeyLeftNow%: MARQUEE.KEY_RIGHT_LAST = marqKeyRightNow%
+            EXIT SUB
+        END IF
         ' Lift content on first Ctrl+arrow if not already floating
         IF NOT MOVE.ACTIVE THEN
             ' Photoshop-style "leave background behind": when nudging selection
@@ -3001,6 +3021,33 @@ SUB KEYBOARD_handle_move_keys ()
         IF MOVE.ACTIVE _ANDALSO CURRENT_TOOL% = TOOL_MOVE THEN MOVE_drop_float: INVALIDATE_scene
     END IF
     IF anyArrow% _ANDALSO MODIFIERS.alt% <> 0 _ANDALSO (CURRENT_TOOL% = TOOL_MOVE _ORELSE MODIFIERS.ctrl% <> 0) THEN cloneNudged% = TRUE
+
+    IF anyArrow% _ANDALSO CURRENT_TOOL% = TOOL_SLICE _ANDALSO SLC_picked& > 0 THEN ' the Slice tool (TOOLS/SLICE)
+        moveMoveStep% = _IIF(MODIFIERS.shift%, CFG.NUDGE_N%, 1)
+        IF keyUpNow% _ANDALSO MOVE_KEY_UP_LAST% = 0 THEN SLC_nudge 0, -moveMoveStep%
+        IF keyDownNow% _ANDALSO MOVE_KEY_DOWN_LAST% = 0 THEN SLC_nudge 0, moveMoveStep%
+        IF keyLeftNow% _ANDALSO MOVE_KEY_LEFT_LAST% = 0 THEN SLC_nudge -moveMoveStep%, 0
+        IF keyRightNow% _ANDALSO MOVE_KEY_RIGHT_LAST% = 0 THEN SLC_nudge moveMoveStep%, 0
+        MOVE_KEY_UP_LAST% = keyUpNow%: MOVE_KEY_DOWN_LAST% = keyDownNow%
+        MOVE_KEY_LEFT_LAST% = keyLeftNow%: MOVE_KEY_RIGHT_LAST% = keyRightNow%
+        EXIT SUB
+    END IF
+
+    ' A vector layer: the arrows (with the Move tool, or Ctrl) move the selected objects (TOOLS/VECTOR-ARROW)
+    IF anyArrow% _ANDALSO (MODIFIERS.ctrl% _ORELSE CURRENT_TOOL% = TOOL_MOVE _ORELSE CURRENT_TOOL% = TOOL_DIRECT) _ANDALSO TRANSFORM.ACTIVE = 0 THEN
+        IF VECX_is%(CURRENT_LAYER%) THEN
+            moveMoveStep% = _IIF(MODIFIERS.shift%, CFG.NUDGE_N%, 1)
+            IF keyUpNow% _ANDALSO MOVE_KEY_UP_LAST% = 0 THEN VECA_nudge 0, -moveMoveStep%
+            IF keyDownNow% _ANDALSO MOVE_KEY_DOWN_LAST% = 0 THEN VECA_nudge 0, moveMoveStep%
+            IF keyLeftNow% _ANDALSO MOVE_KEY_LEFT_LAST% = 0 THEN VECA_nudge -moveMoveStep%, 0
+            IF keyRightNow% _ANDALSO MOVE_KEY_RIGHT_LAST% = 0 THEN VECA_nudge moveMoveStep%, 0
+            MOVE_KEY_UP_LAST%    = keyUpNow%
+            MOVE_KEY_DOWN_LAST%  = keyDownNow%
+            MOVE_KEY_LEFT_LAST%  = keyLeftNow%
+            MOVE_KEY_RIGHT_LAST% = keyRightNow%
+            EXIT SUB
+        END IF
+    END IF
 
     ' --- CTRL+Arrow: auto-activate move tool and nudge ---
     ' Ctrl+Arrow = move 1px
@@ -3193,6 +3240,8 @@ FUNCTION KEYBOARD_handle_shift_pan% ()
     ' (KEYBOARD_handle_move_keys / _marquee_keys run later): yield to them
     ' (BUGS.md 2026-11-15 - the pan had shadowed both)
     IF CURRENT_TOOL% = TOOL_MOVE _ORELSE MOVE.ACTIVE _ORELSE SELECTION_has_active% THEN EXIT FUNCTION
+    IF CURRENT_TOOL% = TOOL_SLICE _ANDALSO SLC_picked& > 0 THEN EXIT FUNCTION
+    IF CURRENT_TOOL% = TOOL_DIRECT _ANDALSO VECD_any% THEN EXIT FUNCTION ' (Direct Select: nodes and a smart shape's numbers, bigger steps)
 
     DIM up AS INTEGER, dn AS INTEGER, lf AS INTEGER, rt AS INTEGER
     up% = _KEYDOWN(18432) : dn% = _KEYDOWN(20480) ' Up / Down

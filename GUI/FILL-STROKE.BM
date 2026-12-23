@@ -1,0 +1,401 @@
+''
+' DRAW - GUI/FILL-STROKE.BM
+' =============================================================================
+' FILL AND STROKE: the form of a vector layer. See FILL-STROKE.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' THE FORM
+' =============================================================================
+
+''
+' TRUE while the objects are being changed by the mouse on the canvas: the form waits.
+FUNCTION FSP_busy%
+    FSP_busy% = (LEN(VECX_BEFORE) > 0 _ORELSE VECA.mode <> VECA_DO_NONE _ORELSE VGR.mode <> VGR_DO_NONE)
+END FUNCTION
+
+FUNCTION FSP_file$
+    FSP_file$ = "ASSETS/UI/fill-stroke.html"
+END FUNCTION
+
+''
+' How many stops object i's fill (what 0) / stroke (1) has; 0 = no gradient. In VEC_G then.
+FUNCTION FSP_stops% (i AS LONG, what AS INTEGER)
+    IF i = 0 THEN EXIT FUNCTION
+    IF what = 0 THEN
+        IF VEC_O(i).fk <> VEC_P_GRAD THEN EXIT FUNCTION
+        VEC_grad_get VEC_O(i).fg
+    ELSE
+        IF VEC_O(i).sk <> VEC_P_GRAD THEN EXIT FUNCTION
+        VEC_grad_get VEC_O(i).sg
+    END IF
+    FSP_stops% = VEC_G.n
+END FUNCTION
+
+''
+' What the form is made from: its page and how many stops there are rows for.
+FUNCTION FSP_key$ (layerId AS LONG)
+    FSP_look
+    FSP_key$ = "FSP" + STR$(layerId) + STR$(ABS(FSP.obj > 0)) + STR$(FSP_stops%(FSP.obj, 0)) + STR$(FSP_stops%(FSP.obj, 1)) + STR$(gj_file_stamp&&(FSP_file$ + CHR$(0)))
+END FUNCTION
+
+''
+' The page with its stops' rows ("" = nothing is selected, or no page).
+FUNCTION FSP_form$
+    DIM t AS STRING, w AS INTEGER, m AS STRING, r AS STRING, k AS INTEGER, n AS INTEGER, p AS LONG, f AS STRING, q AS STRING
+    FSP_look
+    IF FSP.obj = 0 THEN UX_LAST_ERROR = "SELECT AN OBJECT": EXIT FUNCTION
+    t = SETUX_read$(FSP_file$): q = CHR$(34)
+    IF LEN(t) = 0 THEN UX_LAST_ERROR = "NO " + FSP_file$: EXIT FUNCTION
+    FOR w = 0 TO 1
+        f = MID$("FS", w + 1, 1): m = "<!--#STOPS " + f + "-->": p = INSTR(t, m): r = ""
+        n = FSP_stops%(FSP.obj, w)
+        FOR k = 1 TO n
+            m = f + _TRIM$(STR$(k)) + "_"
+            r = r + "<div class='stop'><div class='row'><input type='color' name='" + m + "C' value='#000000' title='STOP" + STR$(k) + ": ITS COLOR'>"
+            IF n > 2 THEN r = r + "<button class='x' name='" + m + "X' title='TAKE THIS STOP OUT'>X</button>"
+            r = r + "</div><div class='row'><span class='sm'>A</span><input type='number' name='" + m + "A' min='0' max='100' value='100' title='ITS OPACITY, IN PERCENT'>" + _
+                "<span class='sm'>AT</span><input type='number' name='" + m + "P' min='0' max='100' step='1' value='0' title='ITS PLACE, IN PERCENT'>"
+            IF k < n THEN r = r + "<span class='sm'>MID</span><input type='number' name='" + m + "M' min='5' max='95' value='50' title='WHERE THE BLEND TO THE NEXT STOP IS HALF WAY, IN PERCENT'>"
+            r = r + "</div></div>" + CHR$(10)
+        NEXT k
+        IF p THEN t = LEFT$(t, p - 1) + r + MID$(t, p + 15)
+    NEXT w
+    FSP_form$ = t
+END FUNCTION
+
+' =============================================================================
+' VALUES
+' =============================================================================
+
+''
+' The object whose values show, and those values (kept while nothing changed).
+SUB FSP_look
+    DIM i AS LONG, sig AS STRING
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN FSP.obj = 0: FSP.seen = "": FSP_VAL = "": EXIT SUB
+    i = VECS_first&
+    sig = STR$(i) + STR$(VEC_N) + STR$(ABS(VECD_ready%)) + "|"
+    IF i THEN sig = sig + VEC_O(i).fg + VEC_O(i).sg + VEC_style$(i) + STR$(VEC_O(i).p5)
+    sig = sig + "|" + VECD_NS
+    IF i = FSP.obj _ANDALSO sig = FSP.seen THEN EXIT SUB
+    FSP.obj = i: FSP.seen = sig: FSP_VAL = ""
+    IF i THEN FSP_VAL = FSP_paint_vals$(i, 0) + FSP_paint_vals$(i, 1) + FSP_style_vals$(i)
+END SUB
+
+FUNCTION FSP_vals$
+    FSP_look
+    FSP_vals$ = FSP_VAL
+END FUNCTION
+
+FUNCTION FSP_pct$ (c AS _UNSIGNED LONG)
+    FSP_pct$ = _TRIM$(STR$(INT(_ALPHA32(c) * 100 / 255 + .5)))
+END FUNCTION
+
+FUNCTION FSP_paint_vals$ (i AS LONG, w AS INTEGER)
+    DIM s AS STRING, f AS STRING, k AS INTEGER, c AS _UNSIGNED LONG, kind AS INTEGER, lf AS STRING, m AS STRING
+    lf = CHR$(10): f = MID$("FS", w + 1, 1)
+    IF w THEN kind = VEC_O(i).sk: c = VEC_O(i).sc ELSE kind = VEC_O(i).fk: c = VEC_O(i).fc
+    IF FSP_stops%(i, w) THEN kind = VEC_G.kind + 1
+    s = f + "_KIND=" + VEC_word$("NONE FLAT LINEAR RADIAL CONICAL", kind) + lf
+    s = s + f + "_COLOR=" + SETUX_hex$(c) + lf + f + "_ALPHA=" + FSP_pct$(c) + lf
+    IF kind > VEC_P_FLAT THEN
+        s = s + f + "_SPREAD=" + VEC_word$("CLAMP MIRROR REPEAT", VEC_G.spread) + lf
+        FOR k = 0 TO VEC_G.n - 1
+            m = f + _TRIM$(STR$(k + 1)) + "_"
+            s = s + m + "C=" + SETUX_hex$(VEC_GS(k).col) + lf + m + "A=" + FSP_pct$(VEC_GS(k).col) + lf + m + "P=" + _TRIM$(STR$(INT(VEC_GS(k).pos * 100 + .5))) + lf
+            IF k < VEC_G.n - 1 THEN s = s + m + "M=" + _TRIM$(STR$(INT(VEC_GS(k).md * 100 + .5))) + lf
+        NEXT k
+    END IF
+    FSP_paint_vals$ = s
+END FUNCTION
+
+FUNCTION FSP_style_vals$ (i AS LONG)
+    DIM s AS STRING, lf AS STRING, k AS LONG, d AS INTEGER, ct AS INTEGER, r AS DOUBLE
+    lf = CHR$(10)
+    s = "WIDTH=" + FSP_n$(VEC_O(i).sw) + lf + "CAP=" + VEC_word$("BUTT ROUND SQUARE", VEC_O(i).cap) + lf + "JOIN=" + VEC_word$("MITER ROUND BEVEL", VEC_O(i).jn) + lf + "MITER=" + FSP_n$(VEC_O(i).ml) + lf
+    d = 7
+    FOR k = 0 TO 6
+        IF VEC_O(i).dash = VEC_dash$(VECS_dash$(VECS_dash_preset$(k), VEC_O(i).sw)) THEN d = k: EXIT FOR
+    NEXT k
+    s = s + "DASH=" + _IIF(d = 7, "CUSTOM", VECS_dash_name$(d)) + lf + "DASHES=" + VEC_O(i).dash + lf + "DASH_OFF=" + FSP_n$(VEC_O(i).dof) + lf
+    r = -1
+    IF VEC_O(i).kind = VEC_RECT _ANDALSO VECD_ready% = 0 THEN
+        r = VEC_O(i).p5: ct = _IIF(r > 0, VEC_CR_FILLET, VEC_CR_SHARP)
+    ELSEIF VEC_O(i).kind = VEC_PATH THEN
+        VECD_load i
+        FOR k = 1 TO VEC_NC
+            IF VEC_ND(k).ct > 0 _ANDALSO (VEC_ND(k).sel <> 0 _ORELSE VECD_ready% = 0) THEN ct = VEC_ND(k).ct: r = VEC_ND(k).cr: EXIT FOR
+        NEXT k
+    END IF
+    IF r <= 0 THEN r = _IIF(VECD.lastR > 0, VECD.lastR, 4)
+    s = s + "CORNER=" + VEC_word$("SHARP ROUND CHAMFER INVERTED", ct) + lf + "RADIUS=" + FSP_n$(r) + lf
+    s = s + "OPACITY=" + _TRIM$(STR$(INT(VEC_O(FSP_whole&(i)).op * 100 + .5))) + lf + "RULE=" + _IIF(VEC_O(i).rule = VEC_EVENODD, "EVENODD", "NONZERO") + lf
+    FSP_style_vals$ = s
+END FUNCTION
+
+''
+' A number as a box shows it (a leading zero).
+FUNCTION FSP_n$ (v AS DOUBLE)
+    DIM t AS STRING
+    t = VEC_f$(INT(v * 100 + .5) / 100)
+    IF LEFT$(t, 1) = "." THEN t = "0" + t
+    IF LEFT$(t, 2) = "-." THEN t = "-0" + MID$(t, 2)
+    FSP_n$ = t
+END FUNCTION
+
+''
+' The outermost selected group object i is in, else i: whose opacity is meant.
+FUNCTION FSP_whole& (i AS LONG)
+    DIM k AS LONG, r AS LONG
+    r = i: k = i
+    DO WHILE k > 0
+        IF VEC_O(k).sel THEN r = k
+        k = VEC_idx&(VEC_O(k).par)
+    LOOP
+    FSP_whole& = r
+END FUNCTION
+
+' =============================================================================
+' CHANGES
+' =============================================================================
+
+''
+' The form went from the values was to v: what changed onto the selected objects, in every
+' layer that has some; their text and picture. before = the current layer's state for the undo
+' step ("" = not taken yet: it is then). FALSE = nothing changed.
+FUNCTION FSP_take% (was AS STRING, v AS STRING, before AS STRING)
+    DIM p AS LONG, e AS LONG, l AS STRING, q AS LONG, nm AS STRING, chg AS STRING, found AS INTEGER
+    p = 1
+    DO WHILE p <= LEN(v)
+        e = INSTR(p, v, CHR$(10)): IF e = 0 THEN e = LEN(v) + 1
+        l = MID$(v, p, e - p): q = INSTR(l, "="): p = e + 1
+        IF q < 2 THEN _CONTINUE
+        nm = LEFT$(l, q - 1)
+        IF nm = "TAB" THEN FSP.tabNow = MID$(l, q + 1): _CONTINUE
+        IF CLAY_val_of$(was, nm, found) = MID$(l, q + 1) _ANDALSO found <> 0 THEN _CONTINUE
+        IF nm = "DASH" _ANDALSO MID$(l, q + 1) = "CUSTOM" THEN _CONTINUE
+        chg = chg + l + CHR$(10)
+    LOOP
+    IF LEN(chg) = 0 THEN EXIT FUNCTION
+    FSP_take% = FSP_all%(chg, before)
+END FUNCTION
+
+''
+' Button b of the form. TRUE = it changed something (as FSP_take%).
+FUNCTION FSP_button% (b AS STRING, before AS STRING)
+    IF b = "F_TOOL" _ORELSE b = "S_TOOL" THEN
+        VGR.what = ABS(b = "S_TOOL"): VGR_select_tool: EXIT FUNCTION
+    END IF
+    IF RIGHT$(b, 4) <> "_ADD" _ANDALSO RIGHT$(b, 5) <> "_FLIP" _ANDALSO RIGHT$(b, 2) <> "_X" THEN EXIT FUNCTION
+    FSP_button% = FSP_all%(b + "=1" + CHR$(10), before)
+END FUNCTION
+
+FUNCTION FSP_all% (chg AS STRING, before AS STRING)
+    DIM s AS STRING, p AS LONG, slot AS INTEGER, id AS LONG, st AS STRING
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF VECA_has% = 0 THEN EXIT FUNCTION
+    IF LEN(before) = 0 THEN before = CLAY_state$(CURRENT_LAYER%): FSP_OTHER = ""
+    s = VECX_others$
+    FSP_model chg
+    VECX_store CURRENT_LAYER%
+    p = 1
+    DO WHILE p < LEN(s)
+        id = CVL(MID$(s, p, 4)): slot = HISTORY_find_layer_slot_by_id%(id): p = p + 40 + 4 * CVL(MID$(s, p + 4, 4))
+        IF slot = 0 THEN _CONTINUE
+        IF VECX_use%(slot) = 0 THEN _CONTINUE
+        IF FSP_other_has%(id) = 0 THEN st = CLAY_state$(slot): FSP_OTHER = FSP_OTHER + MKL$(id) + MKL$(LEN(st)) + st
+        FSP_model chg: VECX_store slot
+    LOOP
+    IF LEN(s) THEN slot = VECX_use%(CURRENT_LAYER%)
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    FSP_all% = -1
+END FUNCTION
+
+FUNCTION FSP_other_has% (id AS LONG)
+    DIM p AS LONG
+    p = 1
+    DO WHILE p < LEN(FSP_OTHER)
+        IF CVL(MID$(FSP_OTHER, p, 4)) = id THEN FSP_other_has% = -1: EXIT FUNCTION
+        p = p + 8 + CVL(MID$(FSP_OTHER, p + 4, 4))
+    LOOP
+END FUNCTION
+
+''
+' The change is over: one undo step (before = the current layer's state from FSP_take%).
+SUB FSP_commit (slot AS INTEGER, before AS STRING)
+    DIM p AS LONG, n AS LONG, o AS INTEGER
+    IF LEN(FSP_OTHER) THEN HISTORY_begin_group
+    CLAY_record slot, before, FSP.label
+    p = 1
+    DO WHILE p < LEN(FSP_OTHER)
+        n = CVL(MID$(FSP_OTHER, p + 4, 4)): o = HISTORY_find_layer_slot_by_id%(CVL(MID$(FSP_OTHER, p, 4)))
+        IF o THEN CLAY_record o, MID$(FSP_OTHER, p + 8, n), FSP.label
+        p = p + 8 + n
+    LOOP
+    IF LEN(FSP_OTHER) THEN HISTORY_end_group
+    FSP_OTHER = "": CANVAS_DIRTY% = TRUE
+END SUB
+
+''
+' NAME=value lines chg onto the selected objects of the model.
+SUB FSP_model (chg AS STRING)
+    DIM p AS LONG, e AS LONG, l AS STRING, q AS LONG, nm AS STRING, v AS STRING, i AS LONG, g AS STRING, w AS INTEGER, k AS INTEGER
+    p = 1
+    DO WHILE p <= LEN(chg)
+        e = INSTR(p, chg, CHR$(10)): l = MID$(chg, p, e - p): q = INSTR(l, "="): p = e + 1
+        nm = LEFT$(l, q - 1): v = MID$(l, q + 1): g = ""
+        FSP.label = FSP_label$(nm)
+        IF nm = "OPACITY" THEN
+            FOR i = 1 TO VEC_N ' (a group's own, not its members')
+                IF VEC_O(i).sel THEN VEC_O(i).op = _MAX(0, _MIN(100, VAL(v))) / 100
+            NEXT i
+            _CONTINUE
+        END IF
+        k = INSTR(nm, "_"): w = ABS(LEFT$(nm, 1) = "S")
+        IF (k > 2 _ORELSE nm = "F_ADD" _ORELSE nm = "S_ADD" _ORELSE nm = "F_FLIP" _ORELSE nm = "S_FLIP") _ANDALSO INSTR("FS", LEFT$(nm, 1)) > 0 _ANDALSO LEFT$(nm, 4) <> "DASH" THEN
+            ' the stops: the first object's, changed, are everyone's
+            FOR i = VEC_N TO 1 STEP -1
+                IF VEC_O(i).kind <> VEC_GROUP THEN IF VEC_in_sel%(i) THEN IF FSP_stops%(i, w) THEN EXIT FOR
+            NEXT i
+            IF i = 0 THEN _CONTINUE
+            FSP_stop_change nm, v
+            g = VEC_stops$: IF LEN(g) = 0 THEN _CONTINUE
+        END IF
+        FOR i = 1 TO VEC_N
+            IF VEC_O(i).kind <> VEC_GROUP THEN
+                IF VEC_in_sel%(i) THEN
+                    IF LEN(g) THEN
+                        IF FSP_stops%(i, w) THEN VEC_stops_get g: FSP_put i, w
+                    ELSE
+                        FSP_one i, nm, v
+                    END IF
+                END IF
+            END IF
+        NEXT i
+    LOOP
+END SUB
+
+''
+' VEC_G as object i's fill (w 0) / stroke (1).
+SUB FSP_put (i AS LONG, w AS INTEGER)
+    IF w THEN VEC_O(i).sg = VEC_grad$: VEC_O(i).sk = VEC_P_GRAD ELSE VEC_O(i).fg = VEC_grad$: VEC_O(i).fk = VEC_P_GRAD
+END SUB
+
+SUB FSP_stop_change (nm AS STRING, v AS STRING)
+    DIM k AS INTEGER, j AS INTEGER, best AS DOUBLE, t AS DOUBLE, c AS _UNSIGNED LONG, ok AS INTEGER
+    SELECT CASE MID$(nm, 2)
+        CASE "_FLIP": VEC_grad_flip: EXIT SUB
+        CASE "_ADD"
+            FOR j = 0 TO VEC_G.n - 2
+                IF VEC_GS(j + 1).pos - VEC_GS(j).pos > best THEN best = VEC_GS(j + 1).pos - VEC_GS(j).pos: t = (VEC_GS(j + 1).pos + VEC_GS(j).pos) / 2
+            NEXT j
+            IF best > 0 THEN k = VEC_stop_add%(t)
+            EXIT SUB
+    END SELECT
+    k = VAL(MID$(nm, 2)) - 1
+    IF k < 0 _ORELSE k >= VEC_G.n THEN EXIT SUB
+    SELECT CASE RIGHT$(nm, 1)
+        CASE "X": k = VEC_stop_del%(k)
+        CASE "C": c = VEC_col~&(v, VEC_GS(k).col, ok): IF ok THEN VEC_GS(k).col = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), _ALPHA32(VEC_GS(k).col))
+        CASE "A": c = VEC_GS(k).col: VEC_GS(k).col = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), INT(VAL(v) * 2.55 + .5))
+        CASE "P" ' (between its neighbours, so its row stays its row)
+            t = _MAX(0, _MIN(1, VAL(v) / 100))
+            IF k > 0 THEN t = _MAX(t, VEC_GS(k - 1).pos)
+            IF k < VEC_G.n - 1 THEN t = _MIN(t, VEC_GS(k + 1).pos)
+            VEC_GS(k).pos = t
+        CASE "M": VEC_GS(k).md = _MAX(.05, _MIN(.95, VAL(v) / 100))
+    END SELECT
+END SUB
+
+''
+' Value v of name nm onto object i.
+SUB FSP_one (i AS LONG, nm AS STRING, v AS STRING)
+    DIM w AS INTEGER, c AS _UNSIGNED LONG, n AS _UNSIGNED LONG, ok AS INTEGER
+    VECS.num = VEC_num#(v)
+    SELECT CASE nm
+        CASE "WIDTH": VECS_op i, VECS_OP_WIDTH: EXIT SUB
+        CASE "CAP": VECS.num = VEC_word_of%("BUTT ROUND SQUARE", v): VECS_op i, VECS_OP_CAP: EXIT SUB
+        CASE "JOIN": VECS.num = VEC_word_of%("MITER ROUND BEVEL", v): VECS_op i, VECS_OP_JOIN: EXIT SUB
+        CASE "MITER": VECS.num = _MAX(1, VECS.num): VECS_op i, VECS_OP_MITER: EXIT SUB
+        CASE "DASHES": VECS.txt = v: VECS_op i, VECS_OP_DASH: EXIT SUB
+        CASE "DASH_OFF": VECS_op i, VECS_OP_DOF: EXIT SUB
+        CASE "DASH"
+            FOR w = 0 TO 6
+                IF VECS_dash_name$(w) = v THEN VECS.txt = VECS_dash_preset$(w): VECS_op i, VECS_OP_DASH: EXIT FOR
+            NEXT w
+            EXIT SUB
+        CASE "RULE": VEC_O(i).rule = _IIF(v = "EVENODD", VEC_EVENODD, VEC_NONZERO): EXIT SUB
+        CASE "CORNER", "RADIUS"
+            VECD.ct = -1: VECD.r = -1
+            IF nm = "CORNER" THEN VECD.ct = VEC_word_of%("SHARP ROUND CHAMFER INVERTED", v) ELSE VECD.r = _MAX(0, VECS.num): IF VECD.r > 0 THEN VECD.lastR = VECD.r
+            IF VECD_ready% THEN FSP_corner_nodes i ELSE VECS_op i, VECS_OP_CORNER
+            EXIT SUB
+    END SELECT
+    w = ABS(LEFT$(nm, 1) = "S"): IF w THEN c = VEC_O(i).sc ELSE c = VEC_O(i).fc
+    SELECT CASE MID$(nm, 3)
+        CASE "KIND": FSP_kind i, w, VEC_word_of%("NONE FLAT LINEAR RADIAL CONICAL", v)
+        CASE "SPREAD": IF FSP_stops%(i, w) THEN VEC_G.spread = VEC_word_of%("CLAMP MIRROR REPEAT", v): FSP_put i, w
+        CASE "COLOR", "ALPHA"
+            IF MID$(nm, 3) = "COLOR" THEN
+                n = VEC_col~&(v, c, ok): IF ok = 0 THEN EXIT SUB
+                c = _RGBA32(_RED32(n), _GREEN32(n), _BLUE32(n), _IIF(_ALPHA32(c) = 0, 255, _ALPHA32(c)))
+            ELSE
+                c = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), INT(VECS.num * 2.55 + .5))
+            END IF
+            IF w THEN
+                VEC_O(i).sc = c: VEC_O(i).sk = VEC_P_FLAT: VEC_O(i).sg = "": IF VEC_O(i).sw <= 0 THEN VEC_O(i).sw = 1
+            ELSE
+                VEC_O(i).fc = c: VEC_O(i).fk = VEC_P_FLAT: VEC_O(i).fg = ""
+            END IF
+    END SELECT
+END SUB
+
+''
+' VECD.ct / .r on object i's selected corners (Direct Select).
+SUB FSP_corner_nodes (i AS LONG)
+    IF VEC_O(i).kind <> VEC_PATH THEN EXIT SUB
+    VECD_load i
+    IF VEC_corners&(VECD.ct, VECD.r, _IIF(VECD.lastR > 0, VECD.lastR, 4), 0) THEN VEC_O(i).d = VEC_nodes$
+END SUB
+
+''
+' Object i's fill / stroke as paint kind (0 none, 1 flat, 2 linear, 3 radial, 4 conical). A
+' first gradient lies over the object's box, in the TEXTMODE gradient's colours; from another
+' kind of gradient its ends and stops stay; flat takes the first stop's colour.
+SUB FSP_kind (i AS LONG, w AS INTEGER, kind AS INTEGER)
+    DIM c AS _UNSIGNED LONG
+    IF w THEN c = VEC_O(i).sc ELSE c = VEC_O(i).fc
+    IF kind >= 2 THEN
+        IF FSP_stops%(i, w) > 1 THEN VGR_reshape kind - 1 ELSE TGRX_table_give: VGR_over i, kind - 1
+        FSP_put i, w
+        IF w _ANDALSO VEC_O(i).sw <= 0 THEN VEC_O(i).sw = 1
+        EXIT SUB
+    END IF
+    IF kind = VEC_P_FLAT THEN
+        IF FSP_stops%(i, w) THEN c = VEC_GS(0).col
+        IF _ALPHA32(c) = 0 THEN c = c OR &HFF000000~&
+    END IF
+    IF w THEN
+        VEC_O(i).sk = kind: VEC_O(i).sc = c: VEC_O(i).sg = "": IF kind _ANDALSO VEC_O(i).sw <= 0 THEN VEC_O(i).sw = 1
+    ELSE
+        VEC_O(i).fk = kind: VEC_O(i).fc = c: VEC_O(i).fg = ""
+    END IF
+END SUB
+
+FUNCTION FSP_label$ (nm AS STRING)
+    SELECT CASE nm
+        CASE "WIDTH": FSP_label$ = "Stroke Width"
+        CASE "CAP": FSP_label$ = "Stroke Caps"
+        CASE "JOIN": FSP_label$ = "Stroke Joins"
+        CASE "MITER": FSP_label$ = "Miter Limit"
+        CASE "DASH", "DASHES": FSP_label$ = "Stroke Dashes"
+        CASE "DASH_OFF": FSP_label$ = "Dash Offset"
+        CASE "CORNER", "RADIUS": FSP_label$ = "Corners"
+        CASE "OPACITY": FSP_label$ = "Opacity"
+        CASE "RULE": FSP_label$ = "Fill Rule"
+        CASE ELSE: FSP_label$ = _IIF(LEFT$(nm, 1) = "S", "Stroke ", "Fill ") + _IIF(MID$(nm, 2, 2) = "_C" _ORELSE MID$(nm, 2, 2) = "_A" _ANDALSO nm <> "F_ADD" _ANDALSO nm <> "S_ADD", "Color", _IIF(MID$(nm, 2, 2) = "_K", "Paint", "Gradient"))
+    END SELECT
+END FUNCTION

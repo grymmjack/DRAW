@@ -52,7 +52,7 @@ Palette-Ops mode, over a specific panel). Context is noted in the row or section
 5. [Tools](#tools)
 6. [Drawing Modifiers](#drawing-modifiers)
 7. [Selection · Marquee · Magic Wand](#selection--marquee--magic-wand)
-8. [Layers · Groups · Symbols](#layers--groups--symbols)
+8. [Layers · Groups · Symbols](#layers--groups--symbols) · [Vector Layers · Slices · Warp](#vector-layers--slices--warp)
 9. [Color · Palette · Palette-Ops](#color--palette--palette-ops)
 10. [Grid · Symmetry · Smart Guides](#grid--symmetry--smart-guides)
 11. [Text · Character Map · Fonts](#text--character-map--fonts)
@@ -272,6 +272,11 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | `M` | Marquee | Rectangular selection |
 | `W` | Magic Wand | Contiguous same-color select |
 | `V` | Move | Move/transform selection |
+| `A` | Direct Select | Nodes of vector objects (see [Vector Layers](#vector-layers--slices--warp)) |
+| `Alt+G` | Gradient | Vector + TEXTMODE layers |
+| `Alt+T` | Transparency | A fade over vector objects or a picture layer |
+| `Alt+W` | Warp | Push, twirl, pinch, bloat, mesh (on a marked TEXTMODE block: its drop shadow) |
+| `Alt+K` | Slice | Named boxes, each exported as a picture |
 | `Z` | Zoom | Click in / `Alt`+click out / drag region |
 | `T` / `Shift+T` / `Ctrl+T` | Text (VGA / Tiny5 / custom font) | |
 | `?` | Command Palette | |
@@ -387,6 +392,85 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 > 19 blend modes (Shift+R-Click a row to cycle). Groups have their own opacity/blend
 > (Pass-Through default) and can nest. Symbol layers link a parent to children (Layer
 > menu: Convert to Symbol, Add Instance, Sync, Rasterize, Detach, Select Parent).
+
+---
+
+## Vector Layers · Slices · Warp
+
+The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a vector layer:
+
+### Move tool (`V`, the black arrow)
+| Input | Action |
+|-------|--------|
+| `L-Click` / `Shift+L-Click` / `Alt+L-Click` | Select an object / add or remove it / the one underneath |
+| `L-Drag` on nothing | Box select (it may start outside the canvas) |
+| `L-Drag` an object · with `Alt` | Move · leave a copy |
+| `L-Drag` a handle | Scale; `L-Click` the selection again: rotate (corners) and skew (sides) |
+| `Dbl-Click` a group / `Esc` | Work inside it / leave it |
+| `Arrows` · `Del` · `H` / `Home` · `End` | Nudge · delete · flip horizontal · flip vertical |
+| `Hold Ctrl` | Direct Select while held |
+| `R-Click` | The object's menu |
+| With objects selected: `Ctrl+G` / `Ctrl+Shift+G` | Group / ungroup |
+| `Ctrl+PgUp` / `Ctrl+PgDn` · `Ctrl+Shift+]` / `Ctrl+Shift+[` | One up / down · to the front / back |
+| `Ctrl+Shift+D` · `Ctrl+Shift+C` / `Ctrl+Shift+V` | Duplicate · copy / paste style |
+
+### Direct Select (`A`, the white arrow)
+| Input | Action |
+|-------|--------|
+| `L-Drag` a node, handle or curve | Move it / bend the curve |
+| `Alt+L-Click` / `Alt+L-Drag` a node | Make it a corner / pull its handles out |
+| `Ins` / `Del`, `Backspace` | Insert / delete a node (the curve is refitted) |
+| `Shift+C` / `Shift+S` / `Shift+Y` / `Shift+A` | Node type: cusp / smooth / symmetric / auto |
+| `Shift+L` / `Shift+U` | Segment to line / curve |
+| `Shift+B` / `Shift+J` | Break the path / join its ends |
+| `Shift+K` | Next corner type (round, chamfer, inverted, sharp) |
+| Corner ring: `L-Drag` · `Alt+L-Click` · `Dbl-Click` | Radius · next type · type the radius |
+| `H` | Show / hide handles |
+| `Arrows` · `Shift+Arrows` | Nudge nodes; on a smart shape change its numbers, by 1 · by 5 (`Ctrl+Arrows` move it) |
+| `Hold Ctrl` | The black arrow while held |
+
+### Drawing and colours
+| Input | Action |
+|-------|--------|
+| `L` / `R` button | FG = stroke, BG = fill / swapped |
+| Fill `F`: `L-Click` · `R-Click` · `Shift+L-Click` | Fill with BG · with FG · colour the stroke with FG |
+| Picker `I`: `L-Click` · `Shift+L-Click` | Take stroke and fill · the stroke only |
+| Brush: `L-Click` · `Shift+L-Click` · `Esc` | A dot · a line from the last stroke's end · take the stroke back |
+| Magic Wand `W`: `L-Click` | Every object like it (what counts: Tool Options) |
+
+### Marquees and lassos
+| Input | Action |
+|-------|--------|
+| `L-Drag` inside the selection, `Ctrl+Arrows`, `Del`, Cut, Copy | Cut the objects along the selection |
+| `R-Drag` inside the selection | The same with the other CUT EDGES setting |
+
+### Gradient tool (`Alt+G`, vector + TEXTMODE layers) and Transparency tool (`Alt+T`, vector + picture layers)
+| Input | Action |
+|-------|--------|
+| `L-Drag` · `Shift` · `Ctrl+Shift` | Lay it · level or upright · angle snap |
+| `L-Drag` a stop · off the line, or `Del` | Move it · remove it |
+| `Dbl-Click` the line | Add a stop |
+| Gradient stop: `L-Click` · `R-Click` · `Alt+L-Click` | Give it FG · BG · pick its colour |
+| Transparency stop: `Wheel` · `Dbl-Click` / `R-Click` | Opacity in 5% steps · type it |
+| `L-Drag` / `Dbl-Click` a midpoint | Move it / back to the middle |
+| `Shift+L-Drag` a radial's middle | Move its focus |
+
+### Warp tool (`Alt+W`)
+| Input | Action |
+|-------|--------|
+| `L-Drag` · with `Shift` | Warp · twirl the other way, pinch / bloat swapped, a mesh point along one axis |
+| `[` / `]` | Brush size |
+
+### Slice tool (`Alt+K`, any layer)
+| Input | Action |
+|-------|--------|
+| `L-Drag` on empty canvas · `Shift` · `Alt` | New slice · square · no grid snap |
+| `L-Click` · `Shift+L-Click` · `Ctrl+A` | Pick · add · all |
+| `L-Drag` a slice / handle · `Arrows` · `Shift+Arrows` | Move / resize · nudge · nudge further |
+| `Dbl-Click` · `R-Click` · `Del` | Rename · menu · delete |
+
+### Animation
+With the Move tool, `L-Drag` a keyed object on any frame sets a position key there (VECT → ANIMATE).
 
 ---
 
@@ -1283,6 +1367,9 @@ Frame + X-sheet, Animation panel + Drawer, Move tool, every menu.
 ./DRAW.run --option KEY=VALUE      # override any config key for this run (repeatable; never saved)
 ./DRAW.run --workspace annotate    # start in a workspace for this run
 ./DRAW.run --workspaces            # list workspaces, then exit
+./DRAW.run logo.svg --export x.png # open vector art (.svg .rip), write .svg .pdf .eps .rip too
+./DRAW.run --export-slices DIR     # every slice of the document as a PNG
+./DRAW.run --thumbnail IN OUT.png  # one small picture, no window (--size N, default 256)
 ./DRAW.run --capture               # capture the screen (hands off to a running DRAW)
 ```
 
@@ -1330,13 +1417,30 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 > handler still owns the key (shown for reference).
 
 <!-- BINDINGS:START -->
-<!-- GENERATED by `DRAW --dump-shortcuts` from the input registry (403 bindings).
+<!-- GENERATED by `DRAW --dump-shortcuts` from the input registry (420 bindings).
      Do not hand-edit between the BINDINGS markers in SHORTCUTS.md; edit the registry (INPUTS_register_all) instead. -->
 
 ### Global / Application
 
 | Trigger | Action | Dispatch |
 |---------|--------|----------|
+| `A` | Direct Select tool | central |
+| `Alt+K` | Slice tool | central |
+| `Alt+W` | Warp tool | central |
+| `Alt+T` | Transparency tool | central |
+| `Alt+G` | Gradient tool | central |
+| `Shift+C` | Node: cusp | central |
+| `Shift+S` | Node: smooth | central |
+| `Shift+Y` | Node: symmetric | central |
+| `Shift+A` | Node: auto | central |
+| `Shift+B` | Node: break path | central |
+| `Shift+J` | Node: join ends | central |
+| `Shift+L` | Segment to line | central |
+| `Shift+U` | Segment to curve | central |
+| `Shift+K` | Next corner type | central |
+| `Insert` | Node: insert | central |
+| `Backspace` | Node: delete | central |
+| `H` | Node handles shown / hidden | central |
 | `Ctrl+F11` | Toggle menubar | central |
 | `Alt+,` | Previous frame (Alt+,) | central |
 | `Alt+[` | AnimBrush previous cel (Alt+[) | central |

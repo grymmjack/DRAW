@@ -1,0 +1,64 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/SLICE.BI - slices (SLC_; PLANS/VECTOR-LAYERS.md, Toolbox): named boxes of the canvas,
+' each exported as its own picture. The Slice tool (TOOL_SLICE, any layer): drag on empty canvas
+' makes one, a click picks one (Shift: more), a drag moves, its handles resize; Delete, arrows,
+' double-click = rename, right-click = the menu. TOOLS > SLICES makes them from the frames, the
+' grid or the selection. File > EXPORT SLICES..., --export-slices DIR: <name>.png of all that is
+' visible. Edges land on whole pixels, on the grid while it snaps.
+' They belong to the document: the .draw's "drSl" chunk, undo HISTORY_KIND_SLICES.
+' QA: SLICE / SLICEB dump lines, slice-tool.sh.
+' =============================================================================
+
+CONST SLC_MAX = 1024
+CONST SLC_ACT_FIRST = 3700
+CONST SLC_ACT_TOOL = 3700
+CONST SLC_ACT_FRAMES = 3701 ' a slice for every frame
+CONST SLC_ACT_GRID = 3702 '   ... cell of the grid
+CONST SLC_ACT_SEL = 3703 '    ... round the selection
+CONST SLC_ACT_RENAME = 3704
+CONST SLC_ACT_DELETE = 3705
+CONST SLC_ACT_CLEAR = 3706
+CONST SLC_ACT_EXPORT = 3707
+CONST SLC_ACT_EXPORT_SEL = 3708
+CONST SLC_ACT_ALL = 3709 '    select them all
+CONST SLC_ACT_LAST = 3719
+
+CONST SLC_DO_NONE = 0
+CONST SLC_DO_NEW = 1
+CONST SLC_DO_MOVE = 2
+CONST SLC_DO_SIZE = 3
+CONST SLC_DO_DONE = 4
+
+TYPE SLC_ITEM
+    x   AS LONG
+    y   AS LONG
+    w   AS LONG
+    h   AS LONG
+    sel AS INTEGER
+END TYPE
+
+TYPE SLC_OBJ
+    mode   AS INTEGER
+    px     AS LONG    ' the press, on an edge
+    py     AS LONG
+    fx     AS DOUBLE  ' ... exactly
+    fy     AS DOUBLE
+    hx     AS INTEGER ' the sides dragged: -1 left / top, 1 right / bottom, 0 none
+    hy     AS INTEGER
+    k      AS LONG    ' the slice pressed
+    hov    AS LONG
+    moved  AS INTEGER
+    lastT  AS DOUBLE
+    lastK  AS LONG
+    rbtn   AS INTEGER
+    menuOn AS INTEGER
+END TYPE
+
+DIM SHARED SLC AS SLC_OBJ
+DIM SHARED SLC_N AS LONG
+DIM SHARED SLC_I(1 TO SLC_MAX) AS SLC_ITEM
+DIM SHARED SLC_W(1 TO SLC_MAX) AS SLC_ITEM ' as they were at the press
+DIM SHARED SLC_NM(1 TO SLC_MAX) AS STRING
+DIM SHARED SLC_BEFORE AS STRING
+DIM SHARED SLC_MENU_NEXT AS INTEGER

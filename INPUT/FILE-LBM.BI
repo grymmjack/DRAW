@@ -19,3 +19,4 @@
 $INCLUDEONCE
 
 DIM SHARED LBM_LAST_ERROR AS STRING ' why the last LBM load/save failed
+DIM SHARED LBM_ONLY AS INTEGER, LBM_IMG AS LONG ' LBM_load% only makes a picture (LBM_IMG), no document (OUTPUT/THUMBS)

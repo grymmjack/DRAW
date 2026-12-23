@@ -167,6 +167,7 @@ TYPE LAYER_PANEL_OBJ
     ctxMenuW         AS INTEGER             ' Popup width in pixels
     ctxMenuHover     AS INTEGER             ' Currently hovered row (-1 = none)
     ctxMenuItems     AS INTEGER             ' Number of items in current menu
+    ctxMenuNew       AS INTEGER             ' TRUE: the menu is the + button's (right-click on it: what kind of layer)
     ctxMenuBar       AS INTEGER             ' TRUE: the menu is the layer bar's (right-click on it: top / bottom / hide)
     ctxMenuThumb     AS INTEGER             ' TRUE: the menu is the thumbnail menu (right-click on a layer's thumbnail: its size / what it shows)
     ' Opacity drag anchor

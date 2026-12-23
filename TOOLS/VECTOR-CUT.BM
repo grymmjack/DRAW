@@ -1,0 +1,460 @@
+''
+' DRAW - TOOLS/VECTOR-CUT.BM
+' =============================================================================
+' The marquees and lassos on a vector layer: cut or pick objects (VMC_). See VECTOR-CUT.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' THE SELECTION AS AN OUTLINE
+' =============================================================================
+
+FUNCTION VMC_box_d$ (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE)
+    VMC_box_d$ = "M" + VEC_f$(x1) + " " + VEC_f$(y1) + "L" + VEC_f$(x2) + " " + VEC_f$(y1) + "L" + VEC_f$(x2) + " " + VEC_f$(y2) + "L" + VEC_f$(x1) + " " + VEC_f$(y2) + "Z"
+END FUNCTION
+
+''
+' The outline of the selected pixels ("" = nothing is selected).
+FUNCTION VMC_pixels$
+    DIM m AS _MEM, n AS LONG, t AS STRING
+    IF MARQUEE.WAND_HAS_SELECTION _ANDALSO MARQUEE.SELECTION_MASK < -1 THEN
+        m = _MEMIMAGE(MARQUEE.SELECTION_MASK): n = vt_outline&(m.OFFSET, _WIDTH(MARQUEE.SELECTION_MASK), _HEIGHT(MARQUEE.SELECTION_MASK), 128): _MEMFREE m
+        IF n THEN t = SPACE$(n): vt_text t: VMC_pixels$ = t
+    ELSEIF SELECTION_has_active% THEN
+        VMC_pixels$ = VMC_box_d$(MARQUEE.BOX.x, MARQUEE.BOX.y, MARQUEE.BOX.x + MARQUEE.BOX.w, MARQUEE.BOX.y + MARQUEE.BOX.h)
+    END IF
+END FUNCTION
+
+''
+' The selection's outline for a cut: as it was drawn, or its pixels' when it was changed since
+' (grown, inverted, moved ...).
+FUNCTION VMC_path$
+    DIM t AS STRING
+    t = VMC_pixels$
+    IF LEN(t) _ANDALSO t = VMC_SIG THEN VMC_path$ = VMC_P ELSE VMC_path$ = t
+END FUNCTION
+
+FUNCTION VMC_here%
+    IF VECX_is%(CURRENT_LAYER%) THEN VMC_here% = (VECX_use%(CURRENT_LAYER%) <> 0)
+END FUNCTION
+
+''
+' A lasso (n points in SEL_POINTS_X / Y; free: drawn by hand) or an ellipse is about to become
+' the selection.
+SUB VMC_note_points (n AS INTEGER, free AS INTEGER)
+    DIM k AS LONG, a AS DOUBLE
+    VMC_NEW = "": IF VMC_here% = 0 THEN EXIT SUB
+    a = _IIF(GRID.SNAP%, 0, 0.5)
+    IF free _ANDALSO n > 8 THEN
+        VEC_FN = 0
+        FOR k = 0 TO n - 1: VEC_fit_pt SEL_POINTS_X(k) + a, SEL_POINTS_Y(k) + a: NEXT k
+        VEC_fit_path 1, -1
+        IF VEC_NC > 2 THEN VEC_ND(1).cl = -1: VMC_NEW = VEC_d$
+    END IF
+    IF LEN(VMC_NEW) = 0 THEN
+        FOR k = 0 TO n - 1: VMC_NEW = VMC_NEW + _IIF(k, "L", "M") + VEC_f$(SEL_POINTS_X(k) + a) + " " + VEC_f$(SEL_POINTS_Y(k) + a): NEXT k
+        VMC_NEW = VMC_NEW + "Z"
+    END IF
+END SUB
+SUB VMC_note_ellipse (x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    CONST KA = 0.5522847498307936
+    DIM cx AS DOUBLE, cy AS DOUBLE, rx AS DOUBLE, ry AS DOUBLE, k AS INTEGER, a AS DOUBLE, b AS DOUBLE, t AS STRING
+    VMC_NEW = "": IF VMC_here% = 0 THEN EXIT SUB
+    rx = (w + 1) / 2: ry = (h + 1) / 2: cx = x + rx: cy = y + ry
+    t = "M" + VEC_f$(cx + rx) + " " + VEC_f$(cy)
+    FOR k = 0 TO 3 ' (a quarter each, clockwise)
+        a = VAL(MID$(" 1 0-1 0", k * 2 + 1, 2)): b = VAL(MID$(" 0 1 0-1", k * 2 + 1, 2)) ' (from (a, b) to (-b, a))
+        t = t + "C" + VEC_f$(cx + rx * (a - KA * b)) + " " + VEC_f$(cy + ry * (b + KA * a)) + " " + VEC_f$(cx + rx * (-b + KA * a)) + " " + VEC_f$(cy + ry * (a + KA * b)) + " " + VEC_f$(cx - rx * b) + " " + VEC_f$(cy + ry * a)
+    NEXT k
+    VMC_NEW = t + "Z"
+END SUB
+
+''
+' The selection tool is done (mode = SEL_MODE_*); its outline, when it has one of its own, is in
+' VMC_NEW. MERGE: remember it. OBJECT: pick objects, and the selection goes.
+SUB VMC_finished (mode AS INTEGER)
+    DIM t AS STRING, was AS STRING, p AS STRING
+    p = VMC_NEW: VMC_NEW = ""
+    IF VMC_here% = 0 THEN VMC_P = "": VMC_SIG = "": EXIT SUB
+    t = VMC_pixels$: was = VMC_P
+    IF VECM_mode% = VECM_OBJECT THEN
+        IF LEN(p) = 0 THEN p = t
+        MARQUEE_clear: MAGIC_WAND_reset: VMC_SIG = ""
+        IF LEN(p) THEN VMC_pick p, mode ELSE IF mode = SEL_MODE_REPLACE THEN VECA_none
+        SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+        EXIT SUB
+    END IF
+    IF mode = SEL_MODE_REPLACE THEN VECA_none
+    IF LEN(t) = 0 _ORELSE CFG.SELECTION_FEATHER% > 0 _ORELSE LEN(p) = 0 THEN VMC_SIG = "": EXIT SUB
+    IF mode <> SEL_MODE_REPLACE THEN
+        IF LEN(VMC_SIG) = 0 THEN EXIT SUB ' (what it was joined with is known by its pixels only)
+        p = VBL_run$(was, 0, p, 0, _IIF(mode = SEL_MODE_ADD, VBL_UNION, _IIF(mode = SEL_MODE_SUBTRACT, VBL_SUBTRACT, VBL_INTERSECT)), 0)
+    END IF
+    VMC_P = p: VMC_SIG = t
+END SUB
+
+' =============================================================================
+' OBJECT: PICKING
+' =============================================================================
+
+''
+' Object i (all in it) is touched by the outline p.
+FUNCTION VMC_touches% (i AS LONG, p AS STRING)
+    DIM k AS LONG, d AS STRING
+    FOR k = i TO VEC_end&(i)
+        IF VEC_O(k).kind <> VEC_GROUP _ANDALSO VEC_O(k).hid = 0 THEN
+            d = VBL_path$(k)
+            IF VEC_O(k).fk <> VEC_P_NONE THEN
+                IF LEN(VBL_run$(d, VEC_O(k).rule, p, 0, VBL_INTERSECT, 0)) THEN VMC_touches% = -1: EXIT FUNCTION
+            END IF
+            IF LEN(VBL_run$(d, 0, p, 0, VBL_LINE_IN, 0)) THEN VMC_touches% = -1: EXIT FUNCTION
+        END IF
+    NEXT k
+END FUNCTION
+
+FUNCTION VMC_free% (i AS LONG) ' (an object the pointer may take: in the entered group, shown, not locked)
+    VMC_free% = (VEC_O(i).par = VECX_ENTER _ANDALSO VEC_O(i).hid = 0 _ANDALSO VEC_O(i).lck = 0)
+END FUNCTION
+
+SUB VMC_pick (p AS STRING, mode AS INTEGER)
+    DIM z AS INTEGER, slot AS INTEGER, i AS LONG, n AS LONG, hit AS INTEGER, was AS INTEGER, cur AS INTEGER
+    cur = CURRENT_LAYER%: IF mode = SEL_MODE_REPLACE THEN VECA_none
+    FOR z = 1 TO VECA_layers%
+        slot = VECA_layer%(z)
+        IF slot THEN
+            IF VECA_open%(slot) THEN
+                FOR i = 1 TO VEC_N
+                    IF VMC_free%(i) THEN
+                        hit = VMC_touches%(i, p): was = VEC_O(i).sel
+                        SELECT CASE mode
+                            CASE SEL_MODE_SUBTRACT: was = (was <> 0 _ANDALSO hit = 0)
+                            CASE SEL_MODE_INTERSECT: was = (was <> 0 _ANDALSO hit <> 0)
+                            CASE ELSE: was = (was <> 0 _ORELSE hit <> 0)
+                        END SELECT
+                        VEC_O(i).sel = was
+                    END IF
+                    IF VEC_O(i).sel THEN n = n + 1
+                NEXT i
+            END IF
+        END IF
+    NEXT z
+    i = VECX_use%(cur): VECA.turn = 0
+    STATUS_flash _IIF(n, VECA_n$(n) + " SELECTED", "NO OBJECT THERE")
+END SUB
+
+' =============================================================================
+' MERGE: CUTTING
+' =============================================================================
+
+''
+' There is a selection that would cut (or take) something on the current vector layer - with the
+' scope's other layers.
+FUNCTION VMC_ready%
+    DIM p AS STRING, z AS INTEGER, slot AS INTEGER, i AS LONG, cur AS INTEGER, hit AS INTEGER
+    IF CURRENT_TOOL% = TOOL_DIRECT _ORELSE TRANSFORM.ACTIVE _ORELSE MARQUEE.DRAGGING% _ORELSE MARQUEE.POLY_DRAWING THEN EXIT FUNCTION
+    IF SELECTION_has_active% = 0 _ORELSE VECM_mode% <> VECM_MERGE THEN EXIT FUNCTION
+    IF VMC_here% = 0 THEN EXIT FUNCTION
+    p = VMC_path$: cur = CURRENT_LAYER%
+    FOR z = 1 TO VECA_layers%
+        slot = VECA_layer%(z)
+        IF slot THEN
+            IF VECA_open%(slot) THEN
+                FOR i = 1 TO VEC_N
+                    IF VMC_free%(i) THEN IF VMC_touches%(i, p) THEN hit = -1: EXIT FOR
+                NEXT i
+            END IF
+        END IF
+        IF hit THEN EXIT FOR
+    NEXT z
+    i = VECX_use%(cur)
+    IF hit = 0 _ANDALSO CFG.VECTOR_SCOPE% = 2 THEN hit = (LEN(VMC_pixel_layers$) > 0)
+    VMC_ready% = hit
+END FUNCTION
+
+''
+' Leaf k cut by p: d1 / s1 = the part inside (its fill's outline / its stroke as a line, "" = none),
+' d2 / s2 outside. Returns 1 = all inside, 2 = all outside, 3 = cut.
+FUNCTION VMC_leaf% (k AS LONG, p AS STRING, bare AS INTEGER, d1 AS STRING, s1 AS STRING, d2 AS STRING, s2 AS STRING)
+    DIM d AS STRING
+    d1 = "": s1 = "": d2 = "": s2 = "": d = VBL_path$(k)
+    IF VEC_O(k).fk = VEC_P_NONE THEN
+        d1 = VBL_run$(d, 0, p, 0, VBL_LINE_IN, 0): d2 = VBL_run$(d, 0, p, 0, VBL_LINE_OUT, 0)
+    ELSE
+        d1 = VBL_run$(d, VEC_O(k).rule, p, 0, VBL_INTERSECT, 0): d2 = VBL_run$(d, VEC_O(k).rule, p, 0, VBL_SUBTRACT, 0)
+        IF bare _ANDALSO VEC_O(k).sk <> VEC_P_NONE _ANDALSO LEN(d1) > 0 _ANDALSO LEN(d2) > 0 THEN
+            s1 = VBL_run$(d, 0, p, 0, VBL_LINE_IN, 0): s2 = VBL_run$(d, 0, p, 0, VBL_LINE_OUT, 0)
+        END IF
+    END IF
+    IF LEN(d1) = 0 THEN VMC_leaf% = 2 ELSE IF LEN(d2) = 0 THEN VMC_leaf% = 1 ELSE VMC_leaf% = 3
+END FUNCTION
+
+''
+' Object id takes the outline d; s: its stroke is that line (a fill and a line, grouped). split:
+' the cut edge gets no stroke.
+SUB VMC_put (id AS LONG, d AS STRING, s AS STRING, split AS INTEGER)
+    DIM k AS LONG, j AS LONG, g AS LONG, gid AS LONG
+    k = VEC_idx&(id): VBL_put k, d: IF split = 0 THEN EXIT SUB
+    IF LEN(s) THEN
+        j = VEC_dup&(k): VBL_put j, s: VEC_O(j).fk = VEC_P_NONE: VEC_O(j).fg = ""
+        gid = VEC_O(j).id
+        g = VEC_new&(VEC_GROUP, 0): j = VEC_O(g).id: g = VEC_move_to&(g, VEC_idx&(id), VEC_O(VEC_idx&(id)).par)
+        VEC_O(g).nm = VEC_O(VEC_idx&(id)).nm
+        k = VEC_move_to&(VEC_idx&(id), VEC_idx&(j) + 1, j)
+        k = VEC_move_to&(VEC_idx&(gid), VEC_idx&(id) + 1, j)
+    END IF
+    k = VEC_idx&(id): VEC_O(k).sk = VEC_P_NONE: VEC_O(k).sg = ""
+END SUB
+
+''
+' Every object of the model that p touches cut in two; the inside pieces are what is selected
+' after it. How many.
+FUNCTION VMC_model& (p AS STRING, bare AS INTEGER)
+    DIM r AS STRING, i AS LONG, j AS LONG, k AS LONG, q AS LONG, n AS LONG, e AS LONG, f AS INTEGER, some AS INTEGER, got AS STRING, id AS LONG
+    DIM ids1 AS STRING, ids2 AS STRING, sp AS INTEGER, a AS LONG, b AS LONG, u AS LONG
+    FOR i = 1 TO VEC_N
+        IF VMC_free%(i) THEN r = r + MKL$(VEC_O(i).id)
+        VEC_O(i).sel = 0
+    NEXT i
+    FOR q = 1 TO LEN(r) STEP 4
+        id = CVL(MID$(r, q, 4)): i = VEC_idx&(id): e = VEC_end&(i): n = e - i + 1: some = 0
+        REDIM w(1 TO n) AS INTEGER, d1(1 TO n) AS STRING, s1(1 TO n) AS STRING, d2(1 TO n) AS STRING, s2(1 TO n) AS STRING, bs(1 TO n) AS INTEGER
+        FOR k = 1 TO n
+            IF VEC_O(i + k - 1).kind <> VEC_GROUP THEN
+                IF VEC_O(i + k - 1).hid THEN f = 2 ELSE f = VMC_leaf%(i + k - 1, p, bare, d1(k), s1(k), d2(k), s2(k))
+                w(k) = f: some = some OR f: bs(k) = (bare <> 0 _ANDALSO VEC_O(i + k - 1).fk <> VEC_P_NONE _ANDALSO VEC_O(i + k - 1).sk <> VEC_P_NONE)
+            END IF
+        NEXT k
+        IF some = 1 THEN got = got + MKL$(id) ' (all of it inside)
+        IF some = 3 THEN
+            j = VEC_dup&(i): ids1 = "": ids2 = ""
+            FOR k = 0 TO n - 1
+                ids1 = ids1 + MKL$(VEC_O(j + k).id): ids2 = ids2 + MKL$(VEC_O(i + k).id)
+                IF VEC_O(i + k).kind = VEC_GROUP THEN VEC_O(i + k).nm2 = "": VEC_O(j + k).nm2 = "" ' (a solid from numbers: no longer)
+            NEXT k
+            u = VEC_O(j).id
+            FOR k = 1 TO n
+                a = CVL(MID$(ids1, k * 4 - 3, 4)): b = CVL(MID$(ids2, k * 4 - 3, 4)): sp = bs(k)
+                IF w(k) = 3 THEN
+                    IF n = 1 _ANDALSO sp <> 0 _ANDALSO LEN(s1(k)) > 0 THEN VMC_put a, d1(k), s1(k), sp: u = VEC_O(VEC_idx&(a)).par ELSE VMC_put a, d1(k), s1(k), sp
+                    VMC_put b, d2(k), s2(k), sp
+                ELSEIF w(k) THEN
+                    VEC_delete VEC_idx&(_IIF(w(k) = 1, b, a))
+                END IF
+            NEXT k
+            got = got + MKL$(u)
+        END IF
+    NEXT q
+    n = 0
+    FOR q = 1 TO LEN(got) STEP 4
+        i = VEC_idx&(CVL(MID$(got, q, 4))): IF i THEN VEC_O(i).sel = -1: n = n + 1
+    NEXT q
+    VMC_model& = n
+END FUNCTION
+
+''
+' The other layers the scope reaches (vector 0) / the pixel layers it moves too, as MKI$(slot).
+FUNCTION VMC_pixel_layers$
+    DIM i AS INTEGER, s AS STRING
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& < -1 _ANDALSO LAYERS(i).layerType% = LAYER_TYPE_IMAGE THEN
+            IF LAYERS(i).visible% <> 0 _ANDALSO VSV_blank%(i) = 0 THEN s = s + MKI$(i)
+        END IF
+    NEXT i
+    VMC_pixel_layers$ = s
+END FUNCTION
+
+''
+' The selected pixels of the pixel layers: moved by dx, dy (dup: a copy) or gone.
+SUB VMC_pixels (what AS INTEGER, dx AS LONG, dy AS LONG, dup AS INTEGER, label AS STRING)
+    DIM s AS STRING, k AS LONG, i AS INTEGER, was AS LONG, lift AS LONG, ax AS LONG, ay AS LONG
+    s = VMC_pixel_layers$: IF LEN(s) = 0 THEN EXIT SUB
+    IF SELECTION_to_mask% = 0 THEN EXIT SUB
+    IF MARQUEE.ACTIVE% THEN SELMASK_bounds_apply
+    FOR k = 1 TO LEN(s) STEP 2
+        i = CVI(MID$(s, k, 2)): was = _COPYIMAGE(LAYERS(i).imgHandle&, 32): ax = LAYERS(i).apronW%: ay = LAYERS(i).apronH%
+        lift = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
+        IF was < -1 _ANDALSO lift < -1 THEN
+            _DONTBLEND lift: _DONTBLEND LAYERS(i).imgHandle&
+            SELMASK_copy lift, LAYERS(i).imgHandle&, ax, ay, 0, 0
+            IF dup = 0 THEN SELMASK_clear LAYERS(i).imgHandle&, ax, ay
+            _BLEND lift: _BLEND LAYERS(i).imgHandle&
+            IF what = VMC_MOVE THEN _PUTIMAGE (ax + dx, ay + dy), lift, LAYERS(i).imgHandle&
+            LAYERS(i).contentDirty% = TRUE
+            HISTORY_record_transform LAYERS(i).historyId&, i, 0, was, label: was = 0
+        END IF
+        IF lift < -1 THEN _FREEIMAGE lift
+        IF was < -1 THEN _FREEIMAGE was
+    NEXT k
+    BLEND_invalidate_cache
+END SUB
+
+''
+' Cut with the selection, then VMC_* what: move the pieces by VECA_M, delete them, or leave them.
+' done1: the current layer's cut and move are in the model already (a drag). One undo step.
+FUNCTION VMC_run& (what AS INTEGER, done1 AS INTEGER, dup AS INTEGER)
+    DIM p AS STRING, n AS LONG, k AS LONG, z AS INTEGER, slot AS INTEGER, cur AS INTEGER, label AS STRING
+    label = MID$("Cut + Move    Cut + Delete  Cut Apart     ", what * 14 - 13, 14): label = _TRIM$(label)
+    IF done1 THEN p = VMC_CUT ELSE p = VMC_path$: VMC.bare = (CFG.VECTOR_CUT_STROKED% = 0)
+    cur = CURRENT_LAYER%: HISTORY_begin_group
+    IF done1 THEN
+        n = VECA_count&
+        IF n THEN VECX_commit cur, label ELSE VECX_BEFORE = ""
+    ELSE
+        VECX_begin cur: n = VMC_model&(p, VMC.bare)
+        IF n THEN
+            IF what = VMC_MOVE THEN IF dup THEN VECA_dups
+            IF what = VMC_DELETE _ANDALSO VMC.clip <> 0 THEN VECA_copy
+            IF what = VMC_MOVE THEN VECA_map VECA_M ELSE IF what = VMC_DELETE THEN VECA_drop
+            VECX_commit cur, label
+        ELSE
+            VECX_BEFORE = ""
+        END IF
+    END IF
+    FOR z = 1 TO VECA_layers%
+        slot = VECA_layer%(z)
+        IF slot <> 0 _ANDALSO slot <> cur THEN
+            IF VECA_open%(slot) THEN
+                VECX_begin slot: k = VMC_model&(p, VMC.bare): n = n + k
+                IF k THEN
+                    IF what = VMC_MOVE THEN IF dup THEN VECA_dups
+                    IF what = VMC_MOVE THEN VECA_map VECA_M ELSE IF what = VMC_DELETE THEN VECA_drop
+                    VECX_commit slot, label
+                ELSE
+                    VECX_BEFORE = ""
+                END IF
+            END IF
+        END IF
+    NEXT z
+    k = VECX_use%(cur)
+    IF CFG.VECTOR_SCOPE% = 2 _ANDALSO what <> VMC_KEEP THEN VMC_pixels what, CLNG(VECA_M.e), CLNG(VECA_M.f), dup, label
+    HISTORY_selection_stage: MARQUEE_clear: MAGIC_WAND_reset: HISTORY_selection_commit
+    HISTORY_end_group
+    VMC_SIG = "": VECA.turn = 0: HISTORY_saved_this_frame% = TRUE
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: CANVAS_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    VMC_run& = n
+END FUNCTION
+
+''
+' An arrow key with a selection that cuts: the pieces move. TRUE = done here.
+FUNCTION VMC_nudge% (dx AS INTEGER, dy AS INTEGER)
+    DIM n AS LONG
+    IF VMC_ready% = 0 THEN EXIT FUNCTION
+    VEC_mat_set VECA_M, 1, 0, 0, 1, dx, dy
+    n = VMC_run&(VMC_MOVE, 0, MODIFIERS.alt% <> 0)
+    STATUS_flash VECA_n$(n) + " CUT OUT AND MOVED": VMC_nudge% = -1
+END FUNCTION
+
+' =============================================================================
+' THE POINTER
+' =============================================================================
+
+''
+' Every frame, before the tools: a press inside a selection (or, with a marquee tool, on a
+' selected object) and what follows. TRUE = the pointer is this one's.
+FUNCTION VMC_mouse% (rawX AS INTEGER, rawY AS INTEGER)
+    DIM b AS INTEGER
+    IF VMC.mode = 0 THEN VMC_mouse% = VMC_press%(rawX, rawY): EXIT FUNCTION
+    VMC_mouse% = -1: b = _IIF(VMC.btn = 2, MOUSE.B2%, MOUSE.B1%)
+    SELECT CASE VMC.mode
+        CASE 1
+            IF b = 0 THEN
+                VMC.mode = 0
+                IF VMC.btn = 2 THEN VECM.px = VMC.px: VECM.py = VMC.py: VECM_MENU_NEXT = TRUE: DOCK_menu_open 0, rawX, rawY
+            ELSEIF ABS(rawX - VMC.rx) >= 3 _ORELSE ABS(rawY - VMC.ry) >= 3 THEN
+                VMC_start
+            END IF
+        CASE 2
+            IF VECA.mode <> VECA_DO_MOVE THEN
+                VMC.mode = _IIF(b, 4, 0): MARQUEE.SHOW_OVERLAY% = TRUE ' (taken back: Esc, undo)
+            ELSEIF b THEN
+                IF VECX_use%(CURRENT_LAYER%) THEN VECA_hold rawX, rawY
+            ELSE
+                VMC.mode = 0: VMC_drop
+            END IF
+        CASE 3
+            IF VECX_use%(CURRENT_LAYER%) = 0 _ORELSE VECA.mode = VECA_DO_NONE THEN VMC.mode = _IIF(b, 4, 0): EXIT FUNCTION
+            IF b THEN VECA_hold rawX, rawY: EXIT FUNCTION
+            VMC.mode = 0
+            IF VECA.moved _ORELSE VECA.mode = VECA_DO_DONE THEN VECA_release: EXIT FUNCTION
+            VECA.mode = VECA_DO_NONE ' (a click)
+            IF MARQUEE.VARIANT = TOOL_SELECT_WAND THEN VECW_press VMC.px, VMC.py, SELBAR_mode% ELSE VECA_none
+            SCENE_DIRTY% = TRUE
+        CASE ELSE
+            IF MOUSE.B1% = 0 _ANDALSO MOUSE.B2% = 0 THEN VMC.mode = 0
+    END SELECT
+    FRAME_IDLE% = FALSE
+END FUNCTION
+
+FUNCTION VMC_press% (rawX AS INTEGER, rawY AS INTEGER)
+    DIM b AS INTEGER, h AS LONG, marq AS INTEGER
+    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN b = 1 ELSE IF MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 THEN b = 2
+    IF b = 0 THEN EXIT FUNCTION
+    marq = (CURRENT_TOOL% = TOOL_MARQUEE)
+    IF (marq = 0 _ANDALSO CURRENT_TOOL% <> TOOL_MOVE) _ORELSE TRANSFORM.ACTIVE THEN EXIT FUNCTION
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT FUNCTION
+    IF marq THEN
+        IF MARQUEE.POLY_DRAWING _ORELSE MODIFIERS.shift% <> 0 _ORELSE MODIFIERS.alt% <> 0 _ORELSE SELBAR_mode% <> SEL_MODE_REPLACE THEN EXIT FUNCTION
+        IF MARQUEE.VARIANT = TOOL_SELECT_RECT THEN IF MARQUEE_get_handle_at%(MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%) THEN EXIT FUNCTION
+    END IF
+    VMC.btn = b: VMC.px = MOUSE.FX: VMC.py = MOUSE.FY: VMC.rx = rawX: VMC.ry = rawY
+    IF SELECTION_has_active% THEN
+        IF VECM_mode% <> VECM_MERGE THEN EXIT FUNCTION
+        IF SELECTION_is_point_inside%(MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%) THEN
+            IF VMC_ready% THEN VMC.mode = 1: VMC_press% = -1
+        ELSEIF marq = 0 _ANDALSO b = 1 THEN ' (the arrow somewhere else: the selection goes)
+            HISTORY_selection_stage: MARQUEE_clear: MAGIC_WAND_reset: HISTORY_selection_commit: INVALIDATE_scene
+        END IF
+        EXIT FUNCTION
+    END IF
+    IF marq = 0 _ORELSE b = 2 THEN EXIT FUNCTION
+    IF VECA_has% = 0 THEN EXIT FUNCTION
+    h = VECA_at&(MOUSE.FX, MOUSE.FY, 1): IF h = 0 THEN EXIT FUNCTION
+    IF VEC_O(VEC_idx&(h)).sel = 0 THEN EXIT FUNCTION
+    VMC_grab: VECA.mode = VECA_DO_PRESS: VECA.hit = h: VECA.was = -1
+    h = VECA_box%(VECA.bx1, VECA.by1, VECA.bx2, VECA.by2)
+    VMC.mode = 3: VMC_press% = -1
+END FUNCTION
+
+SUB VMC_grab
+    VECA.px = VMC.px: VECA.py = VMC.py: VECA.rx = VMC.rx: VECA.ry = VMC.ry
+    VECA.moved = 0: VECA.slow = 0: VECA.dup = 0: VECA.white = 0: VECA.turn = 0: VECD.add = 0
+END SUB
+
+''
+' The button moved: the cut in the model, the pieces hang on the pointer.
+SUB VMC_start
+    DIM n AS LONG, r AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    r = VECX_use%(CURRENT_LAYER%): VMC_CUT = VMC_path$
+    VMC.bare = (CFG.VECTOR_CUT_STROKED% = 0): IF VMC.btn = 2 THEN VMC.bare = (VMC.bare = 0)
+    VECX_begin CURRENT_LAYER%
+    n = VMC_model&(VMC_CUT, VMC.bare)
+    VMC_grab: VECA.moved = -1: VECA.hit = 0
+    IF VECA_own_box%(x1, y1, x2, y2) = 0 THEN VEC_d_read VMC_CUT: VEC_nodes_box x1, y1, x2, y2
+    VECA.bx1 = x1: VECA.by1 = y1: VECA.bx2 = x2: VECA.by2 = y2
+    VEC_mat_set VECA_M, 1, 0, 0, 1, 0, 0
+    VECA_keep: VECA.mode = VECA_DO_MOVE: VMC.mode = 2: MARQUEE.SHOW_OVERLAY% = FALSE
+    STATUS_flash VECA_n$(n) + " CUT OUT, CUT EDGES " + _IIF(VMC.bare, "BARE", "STROKED") + _IIF(VMC.btn = 2, "", " (RIGHT-DRAG: " + _IIF(VMC.bare, "STROKED", "BARE") + ")")
+    SOUND_play SND_SELECTION: INVALIDATE_scene
+END SUB
+
+SUB VMC_drop
+    DIM n AS LONG, r AS INTEGER
+    VECA.mode = VECA_DO_NONE: MARQUEE.SHOW_OVERLAY% = TRUE
+    IF VECD.guides THEN VECD.guides = 0: SMART_GUIDES_clear
+    IF VECA.dup = 0 _ANDALSO VECA_M.e = 0 _ANDALSO VECA_M.f = 0 THEN
+        VECX_BEFORE = "": VECX_SRC = "": r = VECX_use%(CURRENT_LAYER%): VECX_render CURRENT_LAYER%
+    ELSE
+        n = VMC_run&(VMC_MOVE, -1, VECA.dup): SOUND_play SND_DRAG_DROP
+    END IF
+    INVALIDATE_scene
+END SUB
+
+FUNCTION VMC_dump$
+    DIM t AS STRING, k AS LONG, n AS LONG
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    t = VMC_path$: FOR k = 1 TO LEN(t): n = n - (ASC(t, k) = 67): NEXT k
+    VMC_dump$ = "VMC" + STR$(VMC.mode) + STR$(ABS(SELECTION_has_active% <> 0)) + STR$(n) + " " + LEFT$(t, 200) + CHR$(10)
+END FUNCTION

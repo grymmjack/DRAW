@@ -20,6 +20,9 @@ SUB CLAY_new_document ()
     CLAY_SIZE_W = 0: CLAY_SIZE_H = 0
     LPP_forget ' (a LAYER PROPERTIES edit in progress belonged to the old document)
     DSP_forget ' (and so did the DRAW STRING panel's)
+    VECX_ID = 0: VECX_SRC = "": VECX_ENTER = 0: VECX_BEFORE = "": VECX_SELS = "": VECA.mode = VECA_DO_NONE: VECA.hov = 0: VECA.turn = 0: VECB.on1 = 0: VECB.lastLayer = 0 ' (the vector objects in memory were the old document's)
+    VECM_new_document
+    SLC_new_document: FAD_new_document: WRP_new_document
 END SUB
 
 ''
@@ -280,7 +283,7 @@ END FUNCTION
 ' Entry k renders frame by frame: a value has keys and the document has frames.
 FUNCTION CLAY_animated% (k AS INTEGER)
     IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT FUNCTION
-    IF CLAY_LN_N(k) = 0 _ORELSE ANIM.count < 2 THEN EXIT FUNCTION
+    IF CLAY_LN_N(k) = 0 _ORELSE ANIM.count < 2 _ORELSE CLAY(k).kind = CLAY_KIND_VECTOR THEN EXIT FUNCTION ' (a vector layer: its objects' lanes, TOOLS/VECTOR-ANIM)
     CLAY_animated% = (ANIM_cells% >= 2)
 END FUNCTION
 
@@ -386,6 +389,7 @@ FUNCTION CLAY_lane_dflt! (k AS INTEGER, i AS INTEGER)
     DIM found AS INTEGER
     IF k < 1 _ORELSE k > CLAY_MAX THEN EXIT FUNCTION
     IF i < 1 _ORELSE i > CLAY_LN_N(k) THEN EXIT FUNCTION
+    IF CLAY(k).kind = CLAY_KIND_VECTOR THEN CLAY_lane_dflt! = VANM_dflt_of!(CLAY_LN_NAME(k, i)): EXIT FUNCTION
     CLAY_lane_dflt! = CLAY_lane_num!(k, i, CLAY_val_of$(CLAY_VALS(k), CLAY_LN_NAME(k, i), found))
 END FUNCTION
 
@@ -895,10 +899,17 @@ SUB CLAY_tick ()
     ' DRAW STRING layers draw here and now (TOOLS/DRAW-STR-RUN): no job
     DSTRX_sheet_watch
     DSTRX_link_tick
+    VSV_tick ' (an SVG source open in the editor: TOOLS/VECTOR-SVG)
     FOR i = 1 TO CLAY_N
-        IF CLAY(i).layerId <> 0 _ANDALSO CLAY(i).queued _ANDALSO CLAY(i).kind = CLAY_KIND_DRAW THEN
+        IF CLAY(i).layerId <> 0 _ANDALSO CLAY(i).queued _ANDALSO CLAY(i).kind <> CLAY_KIND_PROGRAM THEN
             slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
-            IF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN DSTRX_render slot ELSE CLAY(i).queued = 0
+            IF slot = 0 _ORELSE CLAY_is_code%(slot) = 0 THEN
+                CLAY(i).queued = 0
+            ELSEIF CLAY(i).kind = CLAY_KIND_VECTOR THEN
+                VECX_render slot
+            ELSE
+                DSTRX_render slot
+            END IF
         END IF
     NEXT i
     IF CLAY_JOB.state = CLAY_JS_IDLE THEN
@@ -1536,6 +1547,7 @@ SUB CLAY_draw_button (slot AS INTEGER, dest AS LONG, x AS INTEGER, y AS INTEGER)
     DIM k AS INTEGER, s AS INTEGER, q AS INTEGER, ic AS LONG, w AS INTEGER, h AS INTEGER
     k = CLAY_of%(slot)
     IF k = 0 THEN EXIT SUB
+    IF CLAY(k).kind = CLAY_KIND_VECTOR _ANDALSO CLAY(k).state <> CLAY_ST_ERROR THEN VECX_draw_badge dest, x, y: EXIT SUB
     s = CLAY(k).state
     IF s < 0 _ORELSE s > 2 THEN s = CLAY_ST_NOCACHE
     IF CLAY_busy%(k) THEN q = CLAY_JOB.spin
@@ -1571,6 +1583,10 @@ FUNCTION CLAY_button_tip$ (slot AS INTEGER)
         ELSE
             CLAY_button_tip$ = "DRAW string layer" + CHR$(10) + "Click: draw it again. Its string and inputs: LAYER PROPERTIES"
         END IF
+        EXIT FUNCTION
+    END IF
+    IF CLAY(k).kind = CLAY_KIND_VECTOR THEN
+        CLAY_button_tip$ = "Vector layer" + _IIF(CLAY(k).state = CLAY_ST_ERROR, ": " + CLAY_ERR(k), "") + CHR$(10) + "Its objects stay editable (VECT menu). Click: draw it again"
         EXIT FUNCTION
     END IF
     f = CLAY_file_name$(CLAY_PATH(k))
@@ -1654,11 +1670,12 @@ SUB CLAY_action (act AS INTEGER, ctx AS INTEGER)
     slot = CLAY_target%(ctx)
     IF slot = 0 THEN STATUS_flash "NOT A CODE LAYER": EXIT SUB
     k = CLAY_of%(slot)
-    IF CLAY(k).kind = CLAY_KIND_DRAW THEN
+    IF CLAY(k).kind <> CLAY_KIND_PROGRAM THEN
         SELECT CASE act
             CASE CLAY_ACT_REFRESH: CLAY_button_click slot
             CASE CLAY_ACT_RASTERIZE: CLAY_rasterize slot
-            CASE ELSE: STATUS_flash "A DRAW STRING LAYER: EDIT ITS STRING IN THE DRAW STRING PANEL (OR LAYER PROPERTIES)" + _IIF(LEN(CLAY_ERR(k)), " - " + UCASE$(CLAY_ERR(k)), "")
+            CASE CLAY_ACT_EDIT: IF CLAY(k).kind = CLAY_KIND_VECTOR THEN VSV_edit slot
+            CASE ELSE: IF CLAY(k).kind = CLAY_KIND_DRAW THEN STATUS_flash "A DRAW STRING LAYER: EDIT ITS STRING IN THE DRAW STRING PANEL (OR LAYER PROPERTIES)" + _IIF(LEN(CLAY_ERR(k)), " - " + UCASE$(CLAY_ERR(k)), "")
         END SELECT
         GUI_NEEDS_REDRAW% = TRUE
         EXIT SUB
@@ -1686,7 +1703,8 @@ FUNCTION CLAY_menu_enabled% (act AS INTEGER)
     IF act = CLAY_ACT_NEW _ORELSE act = DSTRX_ACT_NEW THEN CLAY_menu_enabled% = -1: EXIT FUNCTION
     t = CLAY_target%(0)
     IF t = 0 THEN EXIT FUNCTION
-    IF DSTRX_is%(t) THEN ' (a DRAW STRING layer: no source file, nothing compiled)
+    IF CLAY(CLAY_of%(t)).kind <> CLAY_KIND_PROGRAM THEN ' (a DRAW STRING / vector layer: no source file, nothing compiled)
+        IF act = CLAY_ACT_EDIT _ANDALSO CLAY(CLAY_of%(t)).kind = CLAY_KIND_VECTOR THEN CLAY_menu_enabled% = -1: EXIT FUNCTION ' (its SVG)
         IF act = CLAY_ACT_EDIT _ORELSE act = CLAY_ACT_EMBED _ORELSE act = CLAY_ACT_LOG THEN EXIT FUNCTION
     END IF
     CLAY_menu_enabled% = -1
@@ -1694,7 +1712,8 @@ END FUNCTION
 
 FUNCTION CLAY_menu_checked% (act AS INTEGER)
     IF act <> CLAY_ACT_EMBED THEN EXIT FUNCTION
-    IF DSTRX_is%(CLAY_target%(0)) THEN EXIT FUNCTION
+    IF CLAY_target%(0) = 0 THEN EXIT FUNCTION
+    IF CLAY(CLAY_of%(CLAY_target%(0))).kind <> CLAY_KIND_PROGRAM THEN EXIT FUNCTION
     CLAY_menu_checked% = CLAY_embed_on%(CLAY_of%(CLAY_target%(0)))
 END FUNCTION
 
@@ -1796,6 +1815,7 @@ SUB CLAY_edit_file (p AS STRING, slot AS INTEGER)
         CLAY_var_set "S_FQPN", p
         CLAY_var_set "S_PN", CLAY_dir$(p)
         CLAY_var_set "S_FN", CLAY_file_name$(p)
+        CLAY_var_set "S_LINE", CLAY_num$(_MAX(1, CLAY_EDIT_LINE))
         $IF WIN THEN
             cmd = CLAY_env_prefix$(CFG.CODE_EDITOR_ENV) + q + ed + q + " " + AI_replace$(CLAY_subst$(CFG.CODE_EDITOR_ARGS), "%f", q + p + q)
         $ELSE
@@ -1866,7 +1886,7 @@ END SUB
 ' TRUE (and the status bar says why) when the current layer is a code layer.
 FUNCTION CLAY_refuse% (what AS STRING)
     IF NOT CLAY_is_code%(CURRENT_LAYER%) THEN EXIT FUNCTION
-    STATUS_flash what + ": '" + RTRIM$(LAYERS(CURRENT_LAYER%).label$) + "' IS A " + _IIF(DSTRX_is%(CURRENT_LAYER%), "DRAW STRING", "CODE") + " LAYER - RASTERIZE TO PAINT (RIGHT-CLICK > RASTERIZE CODE LAYER)"
+    STATUS_flash what + ": '" + RTRIM$(LAYERS(CURRENT_LAYER%).label$) + "' IS A " + _IIF(VECX_is%(CURRENT_LAYER%), "VECTOR", _IIF(DSTRX_is%(CURRENT_LAYER%), "DRAW STRING", "CODE")) + " LAYER - RASTERIZE TO PAINT (RIGHT-CLICK > RASTERIZE " + _IIF(VECX_is%(CURRENT_LAYER%), "VECTOR", "CODE") + " LAYER)"
     CLAY_refuse% = TRUE
 END FUNCTION
 
@@ -2167,7 +2187,7 @@ END FUNCTION
 ' source as it is now is.
 FUNCTION CLAY_may_run% (k AS INTEGER)
     IF k < 1 _ORELSE k > CLAY_N THEN EXIT FUNCTION
-    IF CLAY_DOC_TRUST _ORELSE CLAY(k).kind = CLAY_KIND_DRAW THEN CLAY_may_run% = -1: EXIT FUNCTION ' (a DRAW string only draws)
+    IF CLAY_DOC_TRUST _ORELSE CLAY(k).kind <> CLAY_KIND_PROGRAM THEN CLAY_may_run% = -1: EXIT FUNCTION ' (a DRAW string only draws)
     CLAY_may_run% = CLAY_trusted%(CODEL_hash$(CLAY_src_now$(k)))
 END FUNCTION
 
@@ -2231,7 +2251,9 @@ SUB CLAY_load_check ()
     FOR i = 1 TO CLAY_N
         IF CLAY(i).layerId <> 0 THEN
             slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
-            IF slot > 0 _ANDALSO CLAY_is_code%(slot) _ANDALSO CLAY(i).kind = CLAY_KIND_DRAW THEN
+            IF slot > 0 _ANDALSO CLAY_is_code%(slot) _ANDALSO CLAY(i).kind = CLAY_KIND_VECTOR THEN
+                ' (its saved pixels are its picture)
+            ELSEIF slot > 0 _ANDALSO CLAY_is_code%(slot) _ANDALSO CLAY(i).kind = CLAY_KIND_DRAW THEN
                 CLAY_refresh slot, 0 ' (always: it costs nothing, and draws in the palette the document has now)
             ELSEIF slot > 0 _ANDALSO CLAY_is_code%(slot) THEN
                 s = CLAY_src_now$(i)
@@ -2277,7 +2299,9 @@ SUB CLAY_schedule ()
     FOR i = 1 TO CLAY_N
         IF CLAY(i).layerId <> 0 _ANDALSO NOT CLAY_busy%(i) THEN
             slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId)
-            IF slot > 0 _ANDALSO CLAY_is_code%(slot) _ANDALSO CLAY(i).kind = CLAY_KIND_DRAW THEN
+            IF slot > 0 _ANDALSO CLAY_is_code%(slot) _ANDALSO CLAY(i).kind = CLAY_KIND_VECTOR THEN
+                IF resized _ORELSE animCh THEN CLAY_refresh slot, 0
+            ELSEIF slot > 0 _ANDALSO CLAY_is_code%(slot) _ANDALSO CLAY(i).kind = CLAY_KIND_DRAW THEN
                 ' (no file to watch, nothing on a clock: the size, the frames, the palette)
                 IF resized _ORELSE (animCh _ANDALSO CLAY_LN_N(i) > 0) THEN CLAY_refresh slot, 0
                 IF palCh _ANDALSO UCASE$(DSTRX_val$(CLAY_VALS(i), "COLORS", "PALETTE")) = "PALETTE" THEN CLAY_refresh slot, 0
@@ -2409,11 +2433,19 @@ FUNCTION CLAY_dump$ ()
         IF k THEN
             s = s + "CLAY" + STR$(i) + STR$(CLAY(k).state) + STR$(ABS(CLAY_busy%(k) <> 0)) + STR$(ABS(CLAY_embed_on%(k) <> 0))
             s = s + STR$(_WIDTH(LAYERS(i).imgHandle&)) + STR$(_HEIGHT(LAYERS(i).imgHandle&))
-            s = s + " " + _IIF(CLAY(k).kind = CLAY_KIND_DRAW, "(DRAW@" + DSTRX_dump_xy$(k) + ")", CLAY_file_name$(CLAY_PATH(k))) + "|" + CLAY_ERR(k) + lf
+            s = s + " " + CLAY_dump_name$(k) + "|" + CLAY_ERR(k) + lf
             IF CLAY(k).kind = CLAY_KIND_DRAW _ANDALSO LEN(DSTRX_val$(CLAY_VALS(k), "LINK", "")) THEN s = s + "DSLK" + STR$(i) + " " + UX_value_esc$(DSTRX_src$(CLAY_VALS(k))) + lf
         END IF
     NEXT i
-    CLAY_dump$ = s + DSTRX_dump_cells$
+    CLAY_dump$ = s + DSTRX_dump_cells$ + VECX_dump$
+END FUNCTION
+
+FUNCTION CLAY_dump_name$ (k AS INTEGER)
+    SELECT CASE CLAY(k).kind
+        CASE CLAY_KIND_DRAW: CLAY_dump_name$ = "(DRAW@" + DSTRX_dump_xy$(k) + ")"
+        CASE CLAY_KIND_VECTOR: CLAY_dump_name$ = "(VECTOR)"
+        CASE ELSE: CLAY_dump_name$ = CLAY_file_name$(CLAY_PATH(k))
+    END SELECT
 END FUNCTION
 
 ''

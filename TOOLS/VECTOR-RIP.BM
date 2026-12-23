@@ -1,0 +1,399 @@
+''
+' DRAW - TOOLS/VECTOR-RIP.BM
+' =============================================================================
+' RIPscrip files in and out of vector layers (VRP_). See VECTOR-RIP.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' --- reading ---
+
+''
+' The 8x8 ROM font for the interpreter (once).
+SUB VRP_font
+    DIM im AS LONG, od AS LONG, os AS LONG, c AS LONG, x AS LONG, y AS LONG, b AS INTEGER, g AS STRING
+    IF VRP_FONTED THEN EXIT SUB
+    VRP_FONTED = -1: g = STRING$(2048, 0)
+    im = _NEWIMAGE(8, 8, 32): od = _DEST: os = _SOURCE
+    _DEST im: _SOURCE im: _FONT 8: COLOR _RGB32(255, 255, 255), _RGB32(0, 0, 0): _CONTROLCHR OFF
+    FOR c = 1 TO 255
+        _PRINTSTRING (0, 0), CHR$(c)
+        FOR y = 0 TO 7
+            b = 0
+            FOR x = 0 TO 7: b = b * 2 - (POINT(x, y) = _RGB32(255, 255, 255)): NEXT x
+            ASC(g, c * 8 + y + 1) = b
+        NEXT y
+    NEXT c
+    _CONTROLCHR ON: _DEST od: _SOURCE os: _FREEIMAGE im
+    rip_font g
+END SUB
+
+''
+' RIPscrip text t's shapes as SVG ("" = there is none in it); VRP_NOTE says what was left out.
+FUNCTION VRP_svg$ (t AS STRING)
+    DIM s AS STRING, n AS LONG
+    VRP_font: VRP_NOTE = ""
+    IF rip_run&(t, LEN(t), VRP_W, VRP_H) = 0 THEN EXIT FUNCTION
+    s = SPACE$(rip_text_len&(0, -1)): rip_text 0, s: VRP_svg$ = s
+    n = rip_text_len&(1, 0): IF n THEN VRP_NOTE = SPACE$(n): rip_text 1, VRP_NOTE
+END FUNCTION
+
+''
+' RIPscrip text t as a terminal shows it, w x h (see: what it never draws on see-through). 0 = none.
+FUNCTION VRP_picture& (t AS STRING, w AS LONG, h AS LONG, see AS INTEGER)
+    DIM img AS LONG, m AS _MEM
+    VRP_font
+    IF rip_run&(t, LEN(t), w, h) = 0 THEN EXIT FUNCTION
+    img = _NEWIMAGE(w, h, 32): IF img >= -1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(img): rip_image m.OFFSET, see: _MEMFREE m
+    VRP_picture& = img
+END FUNCTION
+
+FUNCTION VRP_is_rip% (f AS STRING)
+    DIM t AS STRING
+    IF LCASE$(RIGHT$(f, 4)) <> ".rip" THEN EXIT FUNCTION
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    t = _READFILE$(f): VRP_is_rip% = (INSTR(t, "!|") > 0 _ORELSE INSTR(t, CHR$(1) + "|") > 0)
+END FUNCTION
+
+' --- writing: the file ---
+
+''
+' v as a MegaNum of n digits (base 36).
+FUNCTION VRP_m$ (v AS LONG, n AS INTEGER)
+    DIM k AS INTEGER, x AS LONG, s AS STRING
+    x = _MAX(0, _MIN(36& ^ n - 1, v))
+    FOR k = 1 TO n: s = MID$("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", x MOD 36 + 1, 1) + s: x = x \ 36: NEXT k
+    VRP_m$ = s
+END FUNCTION
+FUNCTION VRP_xy$ (x AS DOUBLE, y AS DOUBLE)
+    VRP_xy$ = VRP_m$(INT(x + 0.5), 2) + VRP_m$(INT(y + 0.5), 2)
+END FUNCTION
+
+''
+' Command t: more of them a line, none over 78 characters (a long one goes on after a \).
+SUB VRP_cmd (t AS STRING)
+    DIM s AS STRING, e AS STRING
+    e = CHR$(13) + CHR$(10): s = "|" + t
+    IF LEN(VRP_LN) > 1 _ANDALSO LEN(VRP_LN) + LEN(s) > 78 THEN VRP_T = VRP_T + VRP_LN + e: VRP_LN = "!"
+    IF LEN(VRP_LN) = 0 THEN VRP_LN = "!"
+    VRP_LN = VRP_LN + s
+    DO WHILE LEN(VRP_LN) > 78: VRP_T = VRP_T + LEFT$(VRP_LN, 77) + "\" + e: VRP_LN = MID$(VRP_LN, 78): LOOP
+END SUB
+
+SUB VRP_color (i AS INTEGER)
+    IF VRP_C <> "c" + VRP_m$(i, 2) THEN VRP_C = "c" + VRP_m$(i, 2): VRP_cmd VRP_C
+END SUB
+
+''
+' The fill: colour i, share of it in 32 (the rest of the pattern is colour 0).
+SUB VRP_fillstyle (i AS INTEGER, share AS INTEGER)
+    DIM s AS STRING, x AS INTEGER, y AS INTEGER, b AS INTEGER, k AS INTEGER, u AS INTEGER, v AS INTEGER, r AS INTEGER
+    IF share >= 32 THEN
+        s = "S01" + VRP_m$(i, 2)
+    ELSE
+        s = "s"
+        FOR y = 0 TO 7
+            b = 0
+            FOR x = 0 TO 7 ' (the order an 8 x 8 ordered dither turns its pixels on)
+                r = 0: u = x XOR y: v = y
+                FOR k = 0 TO 2: r = r * 4 + (u AND 1) * 2 + (v AND 1): u = u \ 2: v = v \ 2: NEXT k
+                b = b * 2 - (r < share * 2)
+            NEXT x
+            s = s + VRP_m$(b, 2)
+        NEXT y
+        s = s + VRP_m$(i, 2)
+    END IF
+    IF s <> VRP_S THEN VRP_S = s: VRP_cmd s
+END SUB
+
+''
+' Lines wide (1 / 3) with the 16 bit pattern pat (65535 = whole, 0 = none at all).
+SUB VRP_linestyle (wide AS INTEGER, pat AS LONG)
+    DIM s AS STRING
+    s = "=" + _IIF(pat = 65535, "000000", "04" + VRP_m$(pat, 4)) + VRP_m$(wide, 2)
+    IF s <> VRP_L THEN VRP_L = s: VRP_cmd s
+END SUB
+
+' --- writing: colours ---
+
+FUNCTION VRP_ega% (c AS _UNSIGNED LONG)
+    DIM k AS INTEGER, p AS _UNSIGNED LONG, d AS LONG, best AS LONG, r AS LONG, g AS LONG, b AS LONG
+    best = 1000000
+    FOR k = 0 TO 63
+        p = rip_ega~&(k): r = CLNG(_RED32(p)) - _RED32(c): g = CLNG(_GREEN32(p)) - _GREEN32(c): b = CLNG(_BLUE32(p)) - _BLUE32(c)
+        d = r * r + g * g + b * b
+        IF d < best THEN best = d: VRP_ega% = k
+    NEXT k
+END FUNCTION
+
+SUB VRP_use_paint (k AS INTEGER, c AS _UNSIGNED LONG, g AS STRING)
+    DIM i AS INTEGER, e AS INTEGER
+    IF k = VEC_P_FLAT THEN e = VRP_ega%(c): VRP_USE(e) = VRP_USE(e) + 8
+    IF k <> VEC_P_GRAD THEN EXIT SUB
+    VEC_grad_get g
+    FOR i = 0 TO 12: e = VRP_ega%(VEC_grad_at~&(i / 12)): VRP_USE(e) = VRP_USE(e) + 1 - (i MOD 12 = 0) * 4: NEXT i
+END SUB
+
+SUB VRP_count
+    DIM i AS LONG
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).hid = 0 _ANDALSO VEC_O(i).kind <> VEC_GROUP THEN
+            VRP_use_paint VEC_O(i).fk, VEC_O(i).fc, VEC_O(i).fg
+            IF VEC_O(i).sw > 0 THEN VRP_use_paint VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg
+        END IF
+    NEXT i
+END SUB
+
+''
+' The 16 colours: back is colour 0; the standard ones that are used keep their places, the other
+' used ones (the most used first) take the rest.
+SUB VRP_palette (back AS INTEGER)
+    DIM i AS INTEGER, k AS INTEGER, m AS INTEGER, s AS STRING, std AS STRING, held(0 TO 15) AS INTEGER, u(0 TO 63) AS LONG, more AS INTEGER
+    std = "": FOR i = 0 TO 15: std = std + CHR$(VAL(VEC_word$("0 1 2 3 4 5 20 7 56 57 58 59 60 61 62 63", i))): NEXT i
+    FOR i = 0 TO 63: u(i) = VRP_USE(i): NEXT i
+    FOR i = 0 TO 15: VRP_PAL(i) = ASC(std, i + 1): NEXT i
+    VRP_PAL(0) = back: held(0) = -1: u(back) = 0
+    FOR i = 1 TO 15: IF u(VRP_PAL(i)) > 0 THEN held(i) = -1: u(VRP_PAL(i)) = 0
+    NEXT i
+    DO
+        m = 0: FOR i = 1 TO 63: IF u(i) > u(m) THEN m = i
+        NEXT i
+        IF u(m) <= 0 THEN EXIT DO
+        FOR k = 15 TO 0 STEP -1: IF held(k) = 0 THEN EXIT FOR
+        NEXT k
+        IF k < 0 THEN more = more + 1: u(m) = 0: _CONTINUE
+        VRP_PAL(k) = m: held(k) = -1: u(m) = 0
+    LOOP
+    IF more THEN VRP_say _TRIM$(STR$(more)) + " more colours than 16: the nearest taken"
+    FOR i = 0 TO 15
+        rip_setpal i, VRP_PAL(i): s = s + VRP_m$(VRP_PAL(i), 2)
+        IF VRP_PAL(i) <> ASC(std, i + 1) THEN k = 99
+    NEXT i
+    IF k = 99 THEN VRP_cmd "Q" + s
+END SUB
+
+SUB VRP_say (t AS STRING)
+    IF INSTR(VRP_NOTE, t) = 0 THEN VRP_NOTE = VRP_NOTE + _IIF(LEN(VRP_NOTE), ", ", "") + t
+END SUB
+
+' --- writing: objects ---
+
+''
+' Object j as filled polygons of the pixels it draws.
+SUB VRP_as_pixels (j AS LONG, w AS LONG, h AS LONG)
+    DIM img AS LONG, m AS _MEM, n AS LONG, t AS STRING, p AS LONG, e AS LONG, ln AS STRING, k AS LONG, i AS LONG, c AS STRING, v AS LONG, share AS INTEGER, idx AS INTEGER, q AS LONG
+    img = _NEWIMAGE(w, h, 32): IF img >= -1 THEN EXIT SUB
+    vg_begin w, h, 0
+    IF VEC_O(j).kind = VEC_GROUP THEN
+        vg_push
+        FOR k = j + 1 TO VEC_end&(j)
+            IF VEC_O(k).hid = 0 _ANDALSO VEC_O(k).kind <> VEC_GROUP THEN VECR_object k
+        NEXT k
+        VECR_pop j
+    ELSE
+        VECR_object j
+    END IF
+    m = _MEMIMAGE(img): vg_end m.OFFSET: n = rip_areas&(m.OFFSET, w, h, 0.75): _MEMFREE m: _FREEIMAGE img
+    IF n = 0 THEN EXIT SUB
+    t = SPACE$(n): rip_text 2, t: p = 1
+    DO WHILE p <= n
+        e = INSTR(p, t, CHR$(10)): IF e = 0 THEN EXIT DO
+        ln = MID$(t, p, e - p) + " ": p = e + 1: i = 0: q = 1: c = ""
+        DO WHILE q <= LEN(ln)
+            e = INSTR(q, ln, " "): IF e = 0 THEN EXIT DO
+            v = VAL(MID$(ln, q, e - q)): q = e + 1
+            IF i = 0 THEN idx = v ELSE IF i = 1 THEN share = v ELSE c = c + VRP_m$(v, 2)
+            i = i + 1
+        LOOP
+        VRP_fillstyle idx, share
+        IF share < 32 THEN VRP_linestyle 1, 0 ELSE VRP_linestyle 1, 65535: VRP_color idx
+        VRP_cmd "p" + c
+    LOOP
+END SUB
+
+''
+' A stroke's dashes as 16 bits (65535 = none).
+FUNCTION VRP_dashes& (d AS STRING)
+    DIM i AS LONG, ok AS INTEGER, v AS DOUBLE, k AS LONG, n AS LONG, r AS LONG, on1 AS INTEGER, guard AS INTEGER
+    VRP_dashes& = 65535: IF LEN(_TRIM$(d)) = 0 THEN EXIT FUNCTION
+    on1 = -1: i = 1
+    DO WHILE n < 16
+        v = DSTR_sv_num#(d, i, ok): guard = guard + 1
+        IF ok = 0 THEN i = 1: v = DSTR_sv_num#(d, i, ok): IF ok = 0 THEN EXIT FUNCTION
+        FOR k = 1 TO _MAX(1, CLNG(v)): IF n < 16 THEN r = r * 2 - on1: n = n + 1
+        NEXT k
+        on1 = NOT on1: IF guard > 40 THEN EXIT DO
+    LOOP
+    VRP_dashes& = r
+END FUNCTION
+
+''
+' Whether the closed outline px, py (n corners) crosses itself.
+FUNCTION VRP_crosses% (px() AS DOUBLE, py() AS DOUBLE, n AS LONG)
+    DIM i AS LONG, k AS LONG, a AS LONG, b AS LONG, x AS DOUBLE, y AS DOUBLE
+    FOR i = 0 TO n - 3
+        a = i + 1: x = px(a) - px(i): y = py(a) - py(i)
+        FOR k = i + 2 TO n - 1
+            b = (k + 1) MOD n: IF b = i THEN _CONTINUE
+            IF SGN(x * (py(k) - py(i)) - y * (px(k) - px(i))) * SGN(x * (py(b) - py(i)) - y * (px(b) - px(i))) < 0 THEN
+                IF SGN((px(b) - px(k)) * (py(i) - py(k)) - (py(b) - py(k)) * (px(i) - px(k))) * SGN((px(b) - px(k)) * (py(a) - py(k)) - (py(b) - py(k)) * (px(a) - px(k))) < 0 THEN VRP_crosses% = -1: EXIT FUNCTION
+            END IF
+        NEXT k
+    NEXT i
+END FUNCTION
+
+''
+' Object j (its nodes are used up). w, h: the size of what is drawn on.
+SUB VRP_object (j AS LONG, w AS LONG, h AS LONG)
+    DIM fil AS INTEGER, stk AS INTEGER, fi AS INTEGER, si AS INTEGER, wide AS INTEGER, id AS INTEGER, k AS LONG, i AS LONG, n AS LONG, x AS DOUBLE, y AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, pat AS LONG
+    DIM c(0 TO 7) AS DOUBLE, curved AS INTEGER, subs AS LONG, s AS STRING, a AS DOUBLE, st AS LONG, q AS LONG, l AS DOUBLE, ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by2 AS DOUBLE, d AS DOUBLE, closes AS INTEGER, ar AS DOUBLE
+    fil = (VEC_O(j).fk <> VEC_P_NONE): stk = (VEC_O(j).sk <> VEC_P_NONE _ANDALSO VEC_O(j).sw > 0)
+    IF fil = 0 _ANDALSO stk = 0 THEN EXIT SUB
+    IF VEC_O(j).fk = VEC_P_GRAD _ORELSE (stk _ANDALSO VEC_O(j).sk = VEC_P_GRAD) _ORELSE LEN(VEC_O(j).tg) > 0 _ORELSE VEC_O(j).op < 0.9999 _ORELSE (fil _ANDALSO _ALPHA32(VEC_O(j).fc) < 255) _ORELSE (stk _ANDALSO (_ALPHA32(VEC_O(j).sc) < 255 _ORELSE VEC_O(j).sw > 4)) THEN VRP_as_pixels j, w, h: EXIT SUB
+    fi = rip_near&(VEC_O(j).fc, 0) \ 64: si = rip_near&(VEC_O(j).sc, 0) \ 64
+    wide = _IIF(VEC_O(j).sw < 2, 1, 3): pat = _IIF(stk, VRP_dashes&(VEC_O(j).dash), 65535)
+    id = VEC_mat_is_id%(j)
+    x = VEC_O(j).p1: y = VEC_O(j).p2: x2 = VEC_O(j).p3: y2 = VEC_O(j).p4
+    IF id _ANDALSO VEC_O(j).kind = VEC_RECT _ANDALSO VEC_O(j).p5 * VEC_O(j).p6 = 0 _ANDALSO x > -0.5 _ANDALSO y > -0.5 THEN
+        IF fil THEN VRP_fillstyle fi, 32: VRP_cmd "B" + VRP_xy$(-INT(0.5 - x), -INT(0.5 - y)) + VRP_xy$(-INT(0.5 - x - x2) - 1, -INT(0.5 - y - y2) - 1)
+        IF stk THEN VRP_color si: VRP_linestyle wide, pat: VRP_cmd "R" + VRP_xy$(x - 0.5, y - 0.5) + VRP_xy$(x + x2 - 0.5, y + y2 - 0.5)
+        EXIT SUB
+    END IF
+    IF id _ANDALSO VEC_O(j).kind = VEC_ELLIPSE _ANDALSO x > x2 _ANDALSO y > y2 THEN
+        IF fil THEN
+            VRP_fillstyle fi, 32: VRP_color _IIF(stk, si, fi): VRP_linestyle _IIF(stk, wide, 1), 65535: a = _IIF(stk, 0, 0.5)
+            VRP_cmd "o" + VRP_xy$(x - 0.5, y - 0.5) + VRP_xy$(x2 - a, y2 - a)
+        ELSE
+            VRP_color si: VRP_linestyle wide, 65535
+            IF ABS(y2 - x2 * 0.775) < 0.6 THEN VRP_cmd "C" + VRP_xy$(x - 0.5, y - 0.5) + VRP_m$(CLNG(x2), 2) ELSE VRP_cmd "O" + VRP_xy$(x - 0.5, y - 0.5) + "00A0" + VRP_xy$(x2, y2)
+        END IF
+        EXIT SUB
+    END IF
+    IF id _ANDALSO VEC_O(j).kind = VEC_SMART _ANDALSO VEC_word$(VEC_O(j).nm2, 0) = "pacman" _ANDALSO VEC_O(j).p6 = 0 _ANDALSO fil THEN ' (a wedge)
+        VRP_fillstyle fi, 32: VRP_color _IIF(stk, si, fi): VRP_linestyle _IIF(stk, wide, 1), 65535: a = _IIF(stk, 0, 0.5)
+        n = INT(VEC_O(j).p5 / 2 - VEC_O(j).p7 + 0.5) MOD 360: IF n < 0 THEN n = n + 360
+        k = n + 360 - CLNG(VEC_O(j).p5)
+        VRP_cmd "i" + VRP_xy$(x - 0.5, y - 0.5) + VRP_m$(n, 2) + VRP_m$(k, 2) + VRP_xy$(x2 - a, y2 - a)
+        EXIT SUB
+    END IF
+    VEC_nodes_of j: VEC_bake: IF VEC_NC = 0 THEN EXIT SUB
+    FOR k = 1 TO VEC_NC: subs = subs - (VEC_ND(k).st <> 0): NEXT k
+    IF VEC_ND(1).st = 0 THEN subs = subs + 1
+    IF fil _ANDALSO subs > 1 THEN ' (holes: the fill by its pixels, the stroke on it)
+        IF stk THEN k = VEC_O(j).sk: VEC_O(j).sk = VEC_P_NONE: VRP_as_pixels j, w, h: VEC_O(j).sk = k: fil = 0: VEC_nodes_of j: VEC_bake ELSE VRP_as_pixels j, w, h: EXIT SUB
+    END IF
+    ' each part: its corners (curves in pieces) in VRP's order, or curves by themselves
+    st = 1
+    DO WHILE st <= VEC_NC
+        k = st + 1
+        DO WHILE k <= VEC_NC: IF VEC_ND(k).st THEN EXIT DO
+            k = k + 1
+        LOOP
+        n = k - st: closes = VEC_ND(st).cl: curved = 0
+        REDIM px(0 TO 64) AS DOUBLE, py(0 TO 64) AS DOUBLE
+        q = 0
+        FOR i = st TO st + n - 1
+            IF n > 1 _ANDALSO (i < st + n - 1 _ORELSE closes <> 0) THEN
+                VEC_seg i, _IIF(i < st + n - 1, i + 1, st), c()
+                IF ABS(c(0) - c(2)) + ABS(c(1) - c(3)) + ABS(c(4) - c(6)) + ABS(c(5) - c(7)) > 0.001 THEN curved = -1
+                l = _HYPOT(c(2) - c(0), c(3) - c(1)) + _HYPOT(c(4) - c(2), c(5) - c(3)) + _HYPOT(c(6) - c(4), c(7) - c(5))
+                IF curved _ANDALSO fil = 0 THEN ' (stroke only: a Z a curve, an L a side)
+                    VRP_color si: VRP_linestyle wide, pat
+                    IF ABS(c(0) - c(2)) + ABS(c(1) - c(3)) + ABS(c(4) - c(6)) + ABS(c(5) - c(7)) > 0.001 THEN
+                        VRP_cmd "Z" + VRP_xy$(c(0) - 0.5, c(1) - 0.5) + VRP_xy$(c(2) - 0.5, c(3) - 0.5) + VRP_xy$(c(4) - 0.5, c(5) - 0.5) + VRP_xy$(c(6) - 0.5, c(7) - 0.5) + VRP_m$(_MAX(4, _MIN(60, CLNG(l / 5))), 2)
+                    ELSE
+                        VRP_cmd "L" + VRP_xy$(c(0) - 0.5, c(1) - 0.5) + VRP_xy$(c(6) - 0.5, c(7) - 0.5)
+                    END IF
+                END IF
+                x = _IIF(ABS(c(0) - c(2)) + ABS(c(1) - c(3)) + ABS(c(4) - c(6)) + ABS(c(5) - c(7)) > 0.001, _MAX(2, _MIN(40, CLNG(SQR(l) * 1.2))), 1)
+                FOR k = 0 TO x - 1
+                    IF q > UBOUND(px) THEN REDIM _PRESERVE px(0 TO q * 2) AS DOUBLE, py(0 TO q * 2) AS DOUBLE
+                    VEC_cub_at c(), k / x, px(q), py(q): q = q + 1
+                NEXT k
+                IF i = st + n - 2 _ANDALSO closes = 0 THEN
+                    IF q > UBOUND(px) THEN REDIM _PRESERVE px(0 TO q * 2) AS DOUBLE, py(0 TO q * 2) AS DOUBLE
+                    px(q) = c(6): py(q) = c(7): q = q + 1
+                END IF
+            ELSEIF n = 1 THEN
+                px(0) = VEC_ND(i).x: py(0) = VEC_ND(i).y: q = 1
+            END IF
+        NEXT i
+        st = st + n
+        IF curved _ANDALSO fil = 0 THEN _CONTINUE
+        IF q > 500 THEN VRP_as_pixels j, w, h: EXIT SUB
+        k = 0: IF fil _ANDALSO VEC_O(j).rule = 0 THEN k = VRP_crosses%(px(), py(), q)
+        IF k THEN ' (a p is even-odd)
+            IF stk THEN k = VEC_O(j).sk: VEC_O(j).sk = VEC_P_NONE: VRP_as_pixels j, w, h: VEC_O(j).sk = k: fil = 0 ELSE VRP_as_pixels j, w, h: EXIT SUB
+        END IF
+        IF q = 1 THEN VRP_color si: VRP_cmd "X" + VRP_xy$(px(0) - 0.5, py(0) - 0.5): _CONTINUE
+        IF fil _ANDALSO stk = 0 THEN ' (no outline: its corners half a pixel in, as the outline is drawn over the edge)
+            ar = 0: FOR i = 0 TO q - 1: k = (i + 1) MOD q: ar = ar + px(i) * py(k) - px(k) * py(i): NEXT i
+            REDIM nx(0 TO q) AS DOUBLE, ny(0 TO q) AS DOUBLE
+            FOR i = 0 TO q - 1
+                k = (i + 1) MOD q: n = (i + q - 1) MOD q
+                ax = px(i) - px(n): ay = py(i) - py(n): d = _MAX(0.000001, _HYPOT(ax, ay)): ax = ax / d: ay = ay / d
+                bx = px(k) - px(i): by2 = py(k) - py(i): d = _MAX(0.000001, _HYPOT(bx, by2)): bx = bx / d: by2 = by2 / d
+                d = SGN(ar) * 0.5 / _MAX(0.35, 1 + ax * bx + ay * by2)
+                nx(i) = px(i) - (ay + by2) * d: ny(i) = py(i) + (ax + bx) * d
+            NEXT i
+            FOR i = 0 TO q - 1: px(i) = nx(i): py(i) = ny(i): NEXT i
+        END IF
+        s = VRP_m$(q, 2): FOR i = 0 TO q - 1: s = s + VRP_xy$(px(i) - 0.5, py(i) - 0.5): NEXT i
+        VRP_color _IIF(stk, si, fi): VRP_linestyle _IIF(stk, wide, 1), pat
+        IF fil THEN VRP_fillstyle fi, 32: VRP_cmd "p" + s ELSE IF closes THEN VRP_cmd "P" + s ELSE VRP_cmd _IIF(q = 2, "L" + MID$(s, 3), "l" + s)
+    LOOP
+END SUB
+
+''
+' The model's objects (after VRP_palette); skip = one that is the background.
+SUB VRP_model (w AS LONG, h AS LONG, skip AS LONG)
+    DIM i AS LONG
+    i = 1
+    DO WHILE i <= VEC_N
+        IF VEC_O(i).hid THEN i = VEC_end&(i) + 1: _CONTINUE
+        IF VEC_O(i).kind = VEC_GROUP THEN
+            IF VEC_O(i).op < 0.9999 _ORELSE LEN(VEC_O(i).tg) > 0 THEN VRP_as_pixels i, w, h: i = VEC_end&(i) + 1: _CONTINUE
+        ELSEIF i <> skip THEN
+            VRP_object i, w, h
+        END IF
+        i = i + 1
+    LOOP
+END SUB
+
+''
+' The lowest object when it is the background: one plain colour all over w x h (0 = there is none).
+FUNCTION VRP_backdrop& (w AS LONG, h AS LONG)
+    DIM i AS LONG
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind = VEC_GROUP _ORELSE VEC_O(i).hid <> 0 THEN _CONTINUE
+        IF VEC_O(i).kind = VEC_RECT _ANDALSO VEC_O(i).fk = VEC_P_FLAT _ANDALSO VEC_mat_is_id%(i) <> 0 THEN
+            IF _ALPHA32(VEC_O(i).fc) = 255 _ANDALSO VEC_O(i).op > 0.9999 _ANDALSO LEN(VEC_O(i).tg) = 0 _ANDALSO VEC_O(i).sk = VEC_P_NONE _ANDALSO VEC_O(i).p1 <= 0 _ANDALSO VEC_O(i).p2 <= 0 _ANDALSO VEC_O(i).p1 + VEC_O(i).p3 >= w _ANDALSO VEC_O(i).p2 + VEC_O(i).p4 >= h THEN VRP_backdrop& = i
+        END IF
+        EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+SUB VRP_start
+    DIM i AS INTEGER
+    VRP_T = "": VRP_LN = "": VRP_C = "": VRP_S = "": VRP_L = "": VRP_NOTE = ""
+    FOR i = 0 TO 63: VRP_USE(i) = 0: NEXT i
+    VRP_cmd "*": VRP_cmd "1K": VRP_cmd "w0000000010" ' (a clean screen, no mouse fields, no text window)
+END SUB
+FUNCTION VRP_done$
+    VRP_cmd "#": VRP_cmd "#": VRP_cmd "#"
+    VRP_done$ = VRP_T + VRP_LN + CHR$(13) + CHR$(10)
+    VRP_T = "": VRP_LN = ""
+END FUNCTION
+
+''
+' The model as its RIPscrip export would show it (VECT > RIPSCRIP PREVIEW), w x h. 0 = no.
+FUNCTION VRP_preview& (w AS LONG, h AS LONG)
+    DIM t AS STRING, i AS LONG
+    VRP_start: VRP_count: i = VRP_backdrop&(w, h)
+    IF i THEN VRP_palette VRP_ega%(VEC_O(i).fc) ELSE VRP_palette 0
+    VRP_model w, h, 0
+    t = VRP_done$
+    VRP_preview& = VRP_picture&(t, w, h, -1)
+END FUNCTION

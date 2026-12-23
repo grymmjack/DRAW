@@ -21,6 +21,7 @@ CONST CLAY_ST_ERROR   = 2 ' the last compile / run failed: layer-code-error
 ' What makes its pixels (PLANS/DRAW-STRING.md)
 CONST CLAY_KIND_PROGRAM = 0 ' a .DRAW.BAS, compiled and run
 CONST CLAY_KIND_DRAW    = 1 ' a DRAW STRING: QB64-PE's DRAW in DRAW's own process (TOOLS/DRAW-STR-RUN) - no file, no job, no trust
+CONST CLAY_KIND_VECTOR  = 2 ' vector objects: one line of SVG (TOOLS/VECTOR-RUN)
 
 CONST CLAY_EMB_FOLLOW = 0 ' the rules (the file's '$DRAW:EMBED, else Settings)
 CONST CLAY_EMB_ON     = 1
@@ -65,7 +66,7 @@ CONST CLAY_LOG_RUN_MARK = "--- THE PROGRAM'S OUTPUT ---"
 ' and more than one frame the layer renders once per frame (CLAY_animated%), each frame
 ' with its own values (CLAY_vals_at$) in its cell; CLAY_VALS keeps the values that do not
 ' change over time (and, for an animated one, what the form showed last).
-CONST CLAY_LN_MAX = 16
+CONST CLAY_LN_MAX = 64 ' (a vector layer: six an object, TOOLS/VECTOR-ANIM)
 CONST CLAY_LK_NUM   = 0 ' a slider / number: between the keys by their ease
 CONST CLAY_LK_CHECK = 1 ' a checkbox (-1 / 0): held from key to key
 CONST CLAY_LK_CHOICE = 2 ' a dropdown / radio group: the choice's place (0..) in CLAY_LN_OPTS, held
@@ -159,3 +160,5 @@ CLAY_DOC_TRUST = -1
 ' busy button turns a quarter every CLAY_POLL). Loaded with the panel's icons.
 DIM SHARED CLAY_ICON(0 TO 2, 0 TO 3) AS LONG
 CONST CLAY_BTN_RIGHT = 19 ' the button's right edge: panelW - this (the group's no-paint badge's spot)
+
+DIM SHARED CLAY_EDIT_LINE AS LONG ' @S_LINE@: the line the editor opens a file at (EDIT SVG SOURCE: the selected object's)

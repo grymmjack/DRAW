@@ -92,6 +92,7 @@ END FUNCTION
 FUNCTION LPP_form_key$ (k AS INTEGER)
     DIM p AS STRING, b1 AS STRING, b2 AS STRING, d AS STRING, nm AS STRING, i AS INTEGER
     IF CLAY(k).kind = CLAY_KIND_DRAW THEN LPP_form_key$ = DSTRX_form_key$(k): EXIT FUNCTION
+    IF CLAY(k).kind = CLAY_KIND_VECTOR THEN LPP_form_key$ = FSP_key$(CLAY(k).layerId): EXIT FUNCTION
     p = CLAY_PATH(k)
     d = CLAY_dir$(p): nm = CLAY_file_name$(p)
     i = _INSTRREV(nm, "."): IF i > 0 THEN b1 = LEFT$(nm, i - 1) ELSE b1 = nm
@@ -136,6 +137,9 @@ SUB LPP_sync ()
         IF LPP.form > 0 _ORELSE LPP.layerId <> 0 THEN LPP_drop: LPP_redraw
         EXIT SUB
     END IF
+    IF CLAY(k).kind = CLAY_KIND_VECTOR _ANDALSO CLAY(k).layerId = LPP.layerId THEN
+        IF FSP_busy% THEN EXIT SUB ' (the objects are being dragged: after it)
+    END IF
     fk = LPP_form_key$(k)
     ' a DRAW STRING being typed keeps its form (a new variable's input comes when the typing ends)
     IF CLAY(k).kind = CLAY_KIND_DRAW _ANDALSO CLAY(k).layerId = LPP.layerId _ANDALSO LPP.form > 0 THEN
@@ -145,6 +149,19 @@ SUB LPP_sync ()
     IF UXD_theme_changed%(gen) THEN fk = "" ' (made again with the new answers)
     LPP.themeGen = gen
     IF fk = LPP.fkey _ANDALSO CLAY(k).layerId = LPP.layerId THEN
+        IF CLAY(k).kind = CLAY_KIND_VECTOR THEN ' FILL AND STROKE: the selected objects' values
+            IF LPP.form > 0 _ANDALSO LEN(LPP.before) = 0 THEN
+                v = FSP_vals$
+                IF v <> LPP.src THEN
+                    UX_use LPP.form
+                    UX_set_values v
+                    IF LEN(UX_changed$) THEN LPP.src = v ' (its own changes: read, so LPP_poll sees none)
+                    LPP.vals = UX_values$: LPP.src = v
+                    LPP_redraw
+                END IF
+            END IF
+            EXIT SUB
+        END IF
         ' the values changed under the form (undo / redo, a document loaded): it shows them
         IF LPP.form > 0 _ANDALSO LEN(LPP.before) = 0 THEN
             IF CLAY_animated%(k) THEN
@@ -208,6 +225,7 @@ SUB LPP_make (k AS INTEGER)
     DIM src AS STRING, oldDest AS LONG, f AS LONG, v AS STRING, p AS LONG, e AS LONG, l AS STRING, q AS LONG, nm AS STRING, r AS INTEGER
     LPP_drop
     LPP.layerId = CLAY(k).layerId
+    IF CLAY(k).kind = CLAY_KIND_VECTOR THEN LPP_make_vector: EXIT SUB
     src = LPP_source_file$(k)
     IF LEN(src) = 0 THEN LPP.msg = "NO SOURCE": LPP_redraw: EXIT SUB
     UXD_places src ' (a <browser places>: the layer's folder and DRAW's)
@@ -262,6 +280,26 @@ SUB LPP_make (k AS INTEGER)
     LPP_redraw
 END SUB
 
+''
+' The form of a vector layer: FILL AND STROKE (GUI/FILL-STROKE).
+SUB LPP_make_vector ()
+    DIM t AS STRING, oldDest AS LONG
+    t = FSP_form$
+    IF LEN(t) THEN
+        oldDest = _DEST: _DEST 0
+        LPP.form = UX_load_string%(t)
+        _DEST oldDest
+    END IF
+    IF LPP.form <= 0 THEN LPP.form = 0: LPP.msg = UX_LAST_ERROR: LPP_redraw: EXIT SUB
+    UX_use LPP.form
+    UX_value_keys TRUE
+    LPP.src = FSP_vals$
+    IF LEN(FSP.tabNow) THEN UX_set_values "TAB=" + FSP.tabNow + CHR$(10) + LPP.src ELSE UX_set_values LPP.src
+    IF LEN(UX_changed$) THEN LPP_redraw ' (read, so LPP_poll sees none)
+    LPP.vals = UX_values$
+    LPP_redraw
+END SUB
+
 SUB LPP_redraw ()
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
@@ -271,16 +309,26 @@ END SUB
 ' program it has, with the new values). Live (while a slider is dragged) and debounced:
 ' CLAY_refresh only queues it, a job running keeps it waiting, the newest values run.
 SUB LPP_poll ()
-    DIM k AS INTEGER, v AS STRING, changed AS INTEGER, slot AS INTEGER, st AS STRING
+    DIM k AS INTEGER, v AS STRING, changed AS INTEGER, slot AS INTEGER, st AS STRING, b AS STRING
     IF LPP.form <= 0 THEN EXIT SUB
     UX_use LPP.form
     DO WHILE UX_poll%
+        IF UX_EVENT.kind = UX_EV_CLICK THEN b = UCASE$(UX_EVENT.target)
         IF UX_EVENT.kind = UX_EV_CHANGE _ORELSE UX_EVENT.kind = UX_EV_INPUT _ORELSE UX_EVENT.kind = UX_EV_RESET THEN changed = TRUE
     LOOP
     IF LEN(UX_changed$) THEN changed = TRUE ' (a value the form set itself: a segmented button, an on-click statement)
-    IF changed = 0 THEN EXIT SUB
+    IF changed = 0 _ANDALSO LEN(b) = 0 THEN EXIT SUB
     k = CLAY_by_id%(LPP.layerId)
     IF k = 0 THEN EXIT SUB
+    IF CLAY(k).kind = CLAY_KIND_VECTOR THEN
+        IF LAYERS(CURRENT_LAYER%).historyId& <> LPP.layerId THEN EXIT SUB
+        UX_use LPP.form: v = UX_values$: st = LPP.vals: LPP.vals = v
+        slot = FSP_take%(st, v, LPP.before)
+        IF LEN(b) THEN slot = slot OR FSP_button%(b, LPP.before)
+        IF slot THEN LPP.beforeId = LPP.layerId
+        EXIT SUB
+    END IF
+    IF changed = 0 THEN EXIT SUB
     UX_use LPP.form
     v = UX_values$
     IF CLAY(k).kind = CLAY_KIND_DRAW THEN v = DSTRX_keep_vars$("", v) ' (each variable once, the input's value: not a stale copy of it)
@@ -336,7 +384,14 @@ SUB LPP_commit ()
     DIM slot AS INTEGER
     IF LEN(LPP.before) = 0 THEN EXIT SUB
     slot = HISTORY_find_layer_slot_by_id%(LPP.beforeId)
-    IF slot > 0 THEN CLAY_record slot, LPP.before, "Layer Properties": CANVAS_DIRTY% = TRUE
+    IF slot > 0 THEN
+        IF CLAY(_MAX(1, CLAY_by_id%(LPP.beforeId))).kind = CLAY_KIND_VECTOR THEN
+            FSP_commit slot, LPP.before
+            LPP.before = "": LPP.beforeId = 0
+            EXIT SUB
+        END IF
+        CLAY_record slot, LPP.before, "Layer Properties": CANVAS_DIRTY% = TRUE
+    END IF
     LPP.before = "": LPP.beforeId = 0
     LPPR_scan ' (the bar's dropdown names the preset the values are now)
 END SUB
@@ -373,6 +428,7 @@ SUB LPP_render ()
     LINE (LPP.x, LPP.y)-(LPP.x + LPP.w - 1, LPP.y + LPP.h - 1), THEME.PANEL_bg~&, BF
     REGION_set_bounds REGION_LAYER_PROPS, LPP.x, LPP.y, LPP.w, LPP.h, ZORDER_PANEL ' (its footprint at a Scale: PSURF_render)
     LPP_layout
+    DPANEL(DP_LAYERPROPS).title = _IIF(VECX_is%(CURRENT_LAYER%), "Fill and Stroke", "Layer Properties")
     DOCK_header_draw DP_LAYERPROPS, LPP.x, LPP.y, LPP.w ' (its title, at its Scale)
     IF LPP.form > 0 THEN
         r = UXD_update%(LPP.form, LPP.fw, LPP.fh)
@@ -558,7 +614,7 @@ END FUNCTION
 FUNCTION LPP_right% (inX AS INTEGER, inY AS INTEGER)
     IF LPP_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
     LPP_right% = TRUE
-    IF LPP.form <= 0 THEN EXIT FUNCTION
+    IF LPP.form <= 0 _ORELSE LEN(LPP.pkey) = 0 THEN EXIT FUNCTION ' (FILL AND STROKE has no presets)
     LPPR_scan
     LPP_MENU_NEXT = TRUE
     DOCK_menu_open DP_LAYERPROPS, inX, inY
@@ -808,7 +864,7 @@ END SUB
 ''
 ' Each frame: made again when the presets changed; the dropdown follows the values.
 SUB LPP_bar_sync ()
-    IF LPP.form <= 0 THEN EXIT SUB
+    IF LPP.form <= 0 _ORELSE LEN(LPP.pkey) = 0 THEN EXIT SUB
     IF LPP.bar <= 0 _ORELSE LPP_bar_key$ <> LPP.barKey THEN LPP_bar_make: LPP_redraw: EXIT SUB
     LPP_bar_show_cur
 END SUB
@@ -1128,7 +1184,7 @@ SUB LPP_toggle ()
     CFG.LAYER_PROPS_PANEL% = _IIF(CFG.LAYER_PROPS_PANEL%, FALSE, TRUE)
     CONFIG_save
     LPP_redraw
-    STATUS_flash "LAYER PROPERTIES " + _IIF(CFG.LAYER_PROPS_PANEL%, "ON", "OFF") + _IIF(CFG.LAYER_PROPS_PANEL% _ANDALSO LPP_wanted% = 0, " (IT SHOWS WITH A CODE LAYER)", "")
+    STATUS_flash _IIF(VECX_is%(CURRENT_LAYER%), "FILL AND STROKE ", "LAYER PROPERTIES ") + _IIF(CFG.LAYER_PROPS_PANEL%, "ON", "OFF") + _IIF(CFG.LAYER_PROPS_PANEL% _ANDALSO LPP_wanted% = 0, " (IT SHOWS WITH A CODE OR VECTOR LAYER)", "")
 END SUB
 
 ' =============================================================================
@@ -1206,6 +1262,14 @@ FUNCTION LPP_dump$ ()
         END IF
         p = e + 1
     LOOP
+    IF VECX_is%(CURRENT_LAYER%) THEN ' FILL AND STROKE's buttons
+        v = "F_ADD F_FLIP F_TOOL S_ADD S_FLIP S_TOOL F1_X F2_X F3_X S1_X S2_X S3_X TAB1 TAB2 TAB3 "
+        FOR p = 1 TO LEN(v)
+            q = INSTR(p, v, " "): nm = MID$(v, p, q - p): p = q: sel = _IIF(LEFT$(nm, 3) = "TAB", ".ux-tab:nth-child(" + RIGHT$(nm, 1) + ")", "[name=" + nm + "]")
+            x = UX_box&(sel, 0) + LPP.fx: y = UX_box&(sel, 1) + LPP.fy: w = UX_box&(sel, 2): h = UX_box&(sel, 3)
+            IF w > 0 THEN PSURF_rect_to_view DP_LAYERPROPS, x, y, w, h: d = d + "LPPB " + nm + DOCK_n$(x) + DOCK_n$(y) + DOCK_n$(w) + DOCK_n$(h) + CHR$(10)
+        NEXT p
+    END IF
     UX_use keep
     LPP_dump$ = d
 END FUNCTION

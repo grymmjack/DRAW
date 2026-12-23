@@ -28,6 +28,8 @@ TGR_build
 check "3 stops: (3-1) x (5-1) + 1 = 9 steps", STR$(TGR.stepN), STR$(9)
 check "the shared end kept once", TGR_steps$, "32,2,1 176,2,1 177,2,1 178,2,1 219,2,1 176,3,2 177,3,2 178,3,2 219,3,2"
 check "segment 2 positions", fx$(TGR_ST(5).pos) + " " + fx$(TGR_ST(8).pos), "0.625 1.000"
+TGR_stops_clear: TGR_stop_add 0, 1: TGR_stop_add 1, 4: TGR_SMID(0) = .25: TGR_build
+check "a midpoint moves the middle step", fx$(TGR_ST(2).pos) + " " + fx$(TGR_ST(4).pos), "0.250 1.000"
 TGR_stops_clear: TGR_stop_add 1, 3: TGR_stop_add 0, 1
 TGR_build
 check "stops sorted by position", TGR_steps$, "32,3,1 176,3,1 177,3,1 178,3,1 219,3,1"

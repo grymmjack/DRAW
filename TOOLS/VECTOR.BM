@@ -1,0 +1,2513 @@
+''
+' DRAW - TOOLS/VECTOR.BM
+' =============================================================================
+' Vector objects, the pure core: see TOOLS/VECTOR.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' THE LIST
+' =============================================================================
+
+''
+' An empty picture of w x h pixels.
+SUB VEC_clear (w AS LONG, h AS LONG)
+    REDIM VEC_O(1 TO 32) AS VEC_OBJ
+    VEC_N = 0: VEC_NEXT = 1: VEC_W = w: VEC_H = h: VEC_ERR = "": VEC_SKIP = ""
+END SUB
+
+''
+' A new object of a kind with the style VEC_style_put gives a fresh one (black fill, no
+' stroke), on top - inside group par (0 = none) at its end. Returns its place in the list.
+FUNCTION VEC_new& (kind AS INTEGER, par AS LONG)
+    DIM i AS LONG, at AS LONG, g AS LONG
+    IF VEC_N >= UBOUND(VEC_O) THEN REDIM _PRESERVE VEC_O(1 TO VEC_N * 2) AS VEC_OBJ
+    at = VEC_N + 1
+    IF par THEN g = VEC_idx&(par)
+    IF g THEN at = VEC_end&(g) + 1
+    FOR i = VEC_N TO at STEP -1: VEC_O(i + 1) = VEC_O(i): NEXT i
+    VEC_N = VEC_N + 1
+    VEC_wipe VEC_O(at)
+    VEC_O(at).id = VEC_NEXT: VEC_NEXT = VEC_NEXT + 1
+    VEC_O(at).kind = kind
+    IF g THEN VEC_O(at).par = par
+    VEC_new& = at
+END FUNCTION
+
+SUB VEC_wipe (o AS VEC_OBJ)
+    o.id = 0: o.par = 0: o.kind = 0: o.nm = "": o.nm2 = "": o.sel = 0: o.hid = 0: o.lck = 0: o.d = "": o.fr = 0
+    o.p1 = 0: o.p2 = 0: o.p3 = 0: o.p4 = 0: o.p5 = 0: o.p6 = 0: o.p7 = 0: o.p8 = 0
+    o.ma = 1: o.mb = 0: o.mc = 0: o.md = 1: o.me = 0: o.mf = 0
+    VEC_style_reset o
+END SUB
+
+SUB VEC_style_reset (o AS VEC_OBJ)
+    o.fk = VEC_P_FLAT: o.fc = &HFF000000~&: o.fg = "": o.sk = VEC_P_NONE: o.sc = &HFF000000~&: o.sg = "": o.sw = 1
+    o.cap = 0: o.jn = 0: o.ml = 4: o.dash = "": o.dof = 0: o.op = 1: o.rule = VEC_NONZERO: o.tg = ""
+END SUB
+
+''
+' Where the object with this id stands (0 = nowhere).
+FUNCTION VEC_idx& (id AS LONG)
+    DIM i AS LONG
+    IF id = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).id = id THEN VEC_idx& = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' The last object of i's run: i itself, or a group's last member (its groups' too).
+FUNCTION VEC_end& (i AS LONG)
+    DIM j AS LONG
+    VEC_end& = i
+    IF VEC_O(i).kind <> VEC_GROUP THEN EXIT FUNCTION
+    FOR j = i + 1 TO VEC_N
+        IF VEC_inside%(j, VEC_O(i).id) = 0 THEN EXIT FOR
+        VEC_end& = j
+    NEXT j
+END FUNCTION
+
+''
+' TRUE when object i is in group gid (at any depth).
+FUNCTION VEC_inside% (i AS LONG, gid AS LONG)
+    DIM p AS LONG, k AS LONG, guard AS INTEGER
+    p = VEC_O(i).par
+    DO WHILE p <> 0 _ANDALSO guard < 64
+        IF p = gid THEN VEC_inside% = -1: EXIT FUNCTION
+        k = VEC_idx&(p): IF k = 0 THEN EXIT DO
+        p = VEC_O(k).par: guard = guard + 1
+    LOOP
+END FUNCTION
+
+''
+' The object a click on i means while group within is entered (0 = the top level): its
+' outermost group inside that one, or i itself. 0 when i is not in that group.
+FUNCTION VEC_top& (i AS LONG, within AS LONG)
+    DIM k AS LONG, guard AS INTEGER
+    k = i
+    DO WHILE guard < 64
+        IF VEC_O(k).par = within THEN VEC_top& = k: EXIT FUNCTION
+        IF VEC_O(k).par = 0 THEN EXIT FUNCTION
+        k = VEC_idx&(VEC_O(k).par): IF k = 0 THEN EXIT FUNCTION
+        guard = guard + 1
+    LOOP
+END FUNCTION
+
+''
+' Object i gone, with all in it; groups left empty go too.
+SUB VEC_delete (i AS LONG)
+    DIM e AS LONG, j AS LONG, n AS LONG, p AS LONG, g AS LONG
+    e = VEC_end&(i): n = e - i + 1: p = VEC_O(i).par
+    FOR j = i TO VEC_N - n: VEC_O(j) = VEC_O(j + n): NEXT j
+    FOR j = VEC_N - n + 1 TO VEC_N: VEC_wipe VEC_O(j): NEXT j
+    VEC_N = VEC_N - n
+    IF p THEN
+        g = VEC_idx&(p)
+        IF g THEN IF VEC_end&(g) = g THEN VEC_delete g
+    END IF
+END SUB
+
+''
+' The run of object i moved so it stands where place at's object stands now (at = VEC_N +
+' 1: on top of all), into group par. Returns its new place.
+FUNCTION VEC_move_to& (i AS LONG, at AS LONG, par AS LONG)
+    DIM e AS LONG, n AS LONG, j AS LONG, t AS LONG
+    e = VEC_end&(i): n = e - i + 1: t = at
+    VEC_O(i).par = par
+    IF t >= i _ANDALSO t <= e + 1 THEN VEC_move_to& = i: EXIT FUNCTION
+    REDIM k(1 TO n) AS VEC_OBJ
+    FOR j = 1 TO n: k(j) = VEC_O(i + j - 1): NEXT j
+    IF t > e THEN
+        FOR j = i TO t - 1 - n: VEC_O(j) = VEC_O(j + n): NEXT j
+        t = t - n
+    ELSE
+        FOR j = e TO t + n STEP -1: VEC_O(j) = VEC_O(j - n): NEXT j
+    END IF
+    FOR j = 1 TO n: VEC_O(t + j - 1) = k(j): NEXT j
+    VEC_move_to& = t
+END FUNCTION
+
+''
+' A copy of object i (with all in it, new ids) right above it. Returns its place.
+FUNCTION VEC_dup& (i AS LONG)
+    DIM e AS LONG, n AS LONG, j AS LONG, k AS LONG
+    e = VEC_end&(i): n = e - i + 1
+    DO WHILE VEC_N + n > UBOUND(VEC_O): REDIM _PRESERVE VEC_O(1 TO UBOUND(VEC_O) * 2) AS VEC_OBJ: LOOP
+    FOR j = VEC_N TO e + 1 STEP -1: VEC_O(j + n) = VEC_O(j): NEXT j
+    FOR j = 1 TO n
+        VEC_O(e + j) = VEC_O(i + j - 1): VEC_O(e + j).id = VEC_NEXT: VEC_NEXT = VEC_NEXT + 1
+        FOR k = 1 TO j - 1 ' (its group is one of the copies)
+            IF VEC_O(i + k - 1).id = VEC_O(e + j).par THEN VEC_O(e + j).par = VEC_O(e + k).id: EXIT FOR
+        NEXT k
+    NEXT j
+    VEC_N = VEC_N + n
+    VEC_dup& = e + 1
+END FUNCTION
+
+' =============================================================================
+' NUMBERS, COLOURS, TEXT
+' =============================================================================
+
+SUB VEC_sb_clear
+    VEC_SB = SPACE$(4096): VEC_SBN = 0
+END SUB
+
+SUB VEC_sb_add (t AS STRING)
+    IF LEN(t) = 0 THEN EXIT SUB
+    DO WHILE VEC_SBN + LEN(t) > LEN(VEC_SB): VEC_SB = VEC_SB + SPACE$(LEN(VEC_SB)): LOOP
+    MID$(VEC_SB, VEC_SBN + 1, LEN(t)) = t: VEC_SBN = VEC_SBN + LEN(t)
+END SUB
+
+FUNCTION VEC_sb_text$
+    VEC_sb_text$ = LEFT$(VEC_SB, VEC_SBN): VEC_SB = "": VEC_SBN = 0
+END FUNCTION
+
+''
+' v with at most four decimals, no exponent, no spare zeros.
+FUNCTION VEC_f$ (v AS DOUBLE)
+    DIM q AS _INTEGER64, s AS STRING, f AS STRING, w AS _INTEGER64
+    q = INT(ABS(v) * 10000 + 0.5)
+    w = q \ 10000
+    IF q MOD 10000 THEN
+        f = RIGHT$("0000" + _TRIM$(STR$(q MOD 10000)), 4)
+        DO WHILE RIGHT$(f, 1) = "0": f = LEFT$(f, LEN(f) - 1): LOOP
+        s = _IIF(w = 0, "", _TRIM$(STR$(w))) + "." + f
+    ELSE
+        s = _TRIM$(STR$(w))
+    END IF
+    IF v < 0 _ANDALSO q > 0 THEN s = "-" + s
+    VEC_f$ = s
+END FUNCTION
+
+FUNCTION VEC_hex$ (c AS _UNSIGNED LONG)
+    VEC_hex$ = "#" + LCASE$(RIGHT$("000000" + HEX$(c AND &HFFFFFF~&), 6))
+END FUNCTION
+
+''
+' A CSS colour (names, #rgb(a), #rrggbb(aa), rgb(), rgba()) with its alpha; ok = FALSE:
+' none. cur = what currentColor is.
+FUNCTION VEC_col~& (txtIn AS STRING, cur AS _UNSIGNED LONG, ok AS INTEGER)
+    DIM s AS STRING, i AS LONG, v(1 TO 4) AS DOUBLE, k AS INTEGER, o AS INTEGER, n AS LONG
+    s = LCASE$(_TRIM$(txtIn)): ok = -1
+    IF s = "" _ORELSE s = "none" _ORELSE s = "transparent" THEN ok = 0: EXIT FUNCTION
+    IF s = "currentcolor" THEN VEC_col~& = cur: EXIT FUNCTION
+    IF LEFT$(s, 1) = "#" THEN
+        IF LEN(s) = 4 _ORELSE LEN(s) = 5 THEN
+            n = LEN(s): s = "#" + STRING$(2, MID$(s, 2, 1)) + STRING$(2, MID$(s, 3, 1)) + STRING$(2, MID$(s, 4, 1)) + _IIF(n = 5, STRING$(2, RIGHT$(s, 1)), "")
+        END IF
+        IF LEN(s) >= 9 THEN VEC_col~& = VAL("&H" + MID$(s, 8, 2) + MID$(s, 2, 6) + "~&"): EXIT FUNCTION
+        VEC_col~& = VAL("&H" + MID$(s, 2, 6) + "~&") OR &HFF000000~&: EXIT FUNCTION
+    END IF
+    IF LEFT$(s, 3) = "rgb" THEN
+        i = INSTR(s, "(") + 1: v(4) = 1
+        FOR k = 1 TO 4
+            v(k) = DSTR_sv_num#(s, i, o)
+            IF o = 0 THEN
+                IF k = 4 THEN v(4) = 1
+                EXIT FOR
+            END IF
+            DO WHILE MID$(s, i, 1) = "%" _ORELSE MID$(s, i, 1) = "/" _ORELSE (MID$(s, i, 1) = " " _ANDALSO i < LEN(s))
+                IF MID$(s, i, 1) = "%" THEN v(k) = v(k) * _IIF(k = 4, 1, 255) / 100 + 0.000001
+                i = i + 1
+            LOOP
+        NEXT k
+        VEC_col~& = _RGBA32(VEC_byte%(v(1)), VEC_byte%(v(2)), VEC_byte%(v(3)), VEC_byte%(v(4) * 255)): EXIT FUNCTION
+    END IF
+    IF LEN(VEC_COLS) = 0 THEN VEC_cols_init
+    n = INSTR(VEC_COLS, " " + s + ":")
+    IF n THEN VEC_col~& = VAL("&H" + MID$(VEC_COLS, n + LEN(s) + 2, 6) + "~&") OR &HFF000000~& ELSE VEC_col~& = &HFF000000~&
+END FUNCTION
+
+FUNCTION VEC_byte% (v AS DOUBLE)
+    VEC_byte% = _MAX(0, _MIN(255, INT(v + 0.5)))
+END FUNCTION
+
+SUB VEC_cols_init
+    VEC_COLS = VEC_COLS + " aliceblue:F0F8FF antiquewhite:FAEBD7 aqua:00FFFF aquamarine:7FFFD4 azure:F0FFFF beige:F5F5DC bisque:FFE4C4 black:000000 blanchedalmond:FFEBCD blue:0000FF blueviolet:8A2BE2 brown:A52A2A burlywood:DEB8"
+    VEC_COLS = VEC_COLS + "87 cadetblue:5F9EA0 chartreuse:7FFF00 chocolate:D2691E coral:FF7F50 cornflowerblue:6495ED cornsilk:FFF8DC crimson:DC143C cyan:00FFFF darkblue:00008B darkcyan:008B8B darkgoldenrod:B8860B darkgray:A9A9A"
+    VEC_COLS = VEC_COLS + "9 darkgreen:006400 darkgrey:A9A9A9 darkkhaki:BDB76B darkmagenta:8B008B darkolivegreen:556B2F darkorange:FF8C00 darkorchid:9932CC darkred:8B0000 darksalmon:E9967A darkseagreen:8FBC8F darkslateblue:483D"
+    VEC_COLS = VEC_COLS + "8B darkslategray:2F4F4F darkslategrey:2F4F4F darkturquoise:00CED1 darkviolet:9400D3 deeppink:FF1493 deepskyblue:00BFFF dimgray:696969 dimgrey:696969 dodgerblue:1E90FF firebrick:B22222 floralwhite:FFFA"
+    VEC_COLS = VEC_COLS + "F0 forestgreen:228B22 fuchsia:FF00FF gainsboro:DCDCDC ghostwhite:F8F8FF gold:FFD700 goldenrod:DAA520 gray:808080 green:008000 greenyellow:ADFF2F grey:808080 honeydew:F0FFF0 hotpink:FF69B4 indianred:CD"
+    VEC_COLS = VEC_COLS + "5C5C indigo:4B0082 ivory:FFFFF0 khaki:F0E68C lavender:E6E6FA lavenderblush:FFF0F5 lawngreen:7CFC00 lemonchiffon:FFFACD lightblue:ADD8E6 lightcoral:F08080 lightcyan:E0FFFF lightgoldenrodyellow:FAFAD2 l"
+    VEC_COLS = VEC_COLS + "ightgray:D3D3D3 lightgreen:90EE90 lightgrey:D3D3D3 lightpink:FFB6C1 lightsalmon:FFA07A lightseagreen:20B2AA lightskyblue:87CEFA lightslategray:778899 lightslategrey:778899 lightsteelblue:B0C4DE lighty"
+    VEC_COLS = VEC_COLS + "ellow:FFFFE0 lime:00FF00 limegreen:32CD32 linen:FAF0E6 magenta:FF00FF maroon:800000 mediumaquamarine:66CDAA mediumblue:0000CD mediumorchid:BA55D3 mediumpurple:9370DB mediumseagreen:3CB371 mediumslateb"
+    VEC_COLS = VEC_COLS + "lue:7B68EE mediumspringgreen:00FA9A mediumturquoise:48D1CC mediumvioletred:C71585 midnightblue:191970 mintcream:F5FFFA mistyrose:FFE4E1 moccasin:FFE4B5 navajowhite:FFDEAD navy:000080 oldlace:FDF5E6 ol"
+    VEC_COLS = VEC_COLS + "ive:808000 olivedrab:6B8E23 orange:FFA500 orangered:FF4500 orchid:DA70D6 palegoldenrod:EEE8AA palegreen:98FB98 paleturquoise:AFEEEE palevioletred:DB7093 papayawhip:FFEFD5 peachpuff:FFDAB9 peru:CD853F "
+    VEC_COLS = VEC_COLS + "pink:FFC0CB plum:DDA0DD powderblue:B0E0E6 purple:800080 rebeccapurple:663399 red:FF0000 rosybrown:BC8F8F royalblue:4169E1 saddlebrown:8B4513 salmon:FA8072 sandybrown:F4A460 seagreen:2E8B57 seashell:FF"
+    VEC_COLS = VEC_COLS + "F5EE sienna:A0522D silver:C0C0C0 skyblue:87CEEB slateblue:6A5ACD slategray:708090 slategrey:708090 snow:FFFAFA springgreen:00FF7F steelblue:4682B4 tan:D2B48C teal:008080 thistle:D8BFD8 tomato:FF6347 t"
+    VEC_COLS = VEC_COLS + "urquoise:40E0D0 violet:EE82EE wheat:F5DEB3 white:FFFFFF whitesmoke:F5F5F5 yellow:FFFF00 yellowgreen:9ACD32 "
+END SUB
+
+FUNCTION VEC_xml$ (t AS STRING)
+    DIM i AS LONG, c AS INTEGER, o AS STRING
+    FOR i = 1 TO LEN(t)
+        c = ASC(t, i)
+        SELECT CASE c
+            CASE 38: o = o + "&amp;"
+            CASE 60: o = o + "&lt;"
+            CASE 62: o = o + "&gt;"
+            CASE 34: o = o + "&quot;"
+            CASE 0 TO 31, 92, IS > 126: o = o + "&#" + _TRIM$(STR$(c)) + ";"
+            CASE ELSE: o = o + CHR$(c)
+        END SELECT
+    NEXT i
+    VEC_xml$ = o
+END FUNCTION
+
+FUNCTION VEC_unxml$ (t AS STRING)
+    DIM i AS LONG, e AS LONG, o AS STRING, k AS STRING
+    i = 1
+    DO WHILE i <= LEN(t)
+        IF ASC(t, i) = 38 THEN
+            e = INSTR(i, t, ";")
+            IF e THEN
+                k = MID$(t, i + 1, e - i - 1): i = e + 1
+                SELECT CASE k
+                    CASE "amp": o = o + "&"
+                    CASE "lt": o = o + "<"
+                    CASE "gt": o = o + ">"
+                    CASE "quot": o = o + CHR$(34)
+                    CASE "apos": o = o + "'"
+                    CASE ELSE
+                        IF LEFT$(k, 1) = "#" THEN o = o + CHR$(VAL(MID$(k, 2)) AND 255)
+                END SELECT
+                _CONTINUE
+            END IF
+        END IF
+        o = o + MID$(t, i, 1): i = i + 1
+    LOOP
+    VEC_unxml$ = o
+END FUNCTION
+
+' =============================================================================
+' MATRICES
+' =============================================================================
+
+SUB VEC_mat_set (m AS VEC_MATRIX, a AS DOUBLE, b AS DOUBLE, c AS DOUBLE, d AS DOUBLE, e AS DOUBLE, f AS DOUBLE)
+    m.a = a: m.b = b: m.c = c: m.d = d: m.e = e: m.f = f
+END SUB
+
+''
+' r = p then-inside q (q is applied first).
+SUB VEC_mat_mul (p AS VEC_MATRIX, q AS VEC_MATRIX, r AS VEC_MATRIX)
+    DIM t AS VEC_MATRIX
+    t.a = p.a * q.a + p.c * q.b: t.b = p.b * q.a + p.d * q.b
+    t.c = p.a * q.c + p.c * q.d: t.d = p.b * q.c + p.d * q.d
+    t.e = p.a * q.e + p.c * q.f + p.e: t.f = p.b * q.e + p.d * q.f + p.f
+    r = t
+END SUB
+
+''
+' r = m turned round; FALSE when it has none.
+FUNCTION VEC_mat_inv% (m AS VEC_MATRIX, r AS VEC_MATRIX)
+    DIM k AS DOUBLE, t AS VEC_MATRIX
+    k = m.a * m.d - m.b * m.c
+    IF ABS(k) < 1E-12 THEN EXIT FUNCTION
+    t.a = m.d / k: t.b = -m.b / k: t.c = -m.c / k: t.d = m.a / k
+    t.e = (m.c * m.f - m.d * m.e) / k: t.f = (m.b * m.e - m.a * m.f) / k
+    r = t: VEC_mat_inv% = -1
+END FUNCTION
+
+SUB VEC_mat_pt (m AS VEC_MATRIX, x AS DOUBLE, y AS DOUBLE)
+    DIM t AS DOUBLE
+    t = m.a * x + m.c * y + m.e: y = m.b * x + m.d * y + m.f: x = t
+END SUB
+
+''
+' A turn by a (radians) about (cx, cy) / a scale about it / a move.
+SUB VEC_mat_rot (m AS VEC_MATRIX, a AS DOUBLE, cx AS DOUBLE, cy AS DOUBLE)
+    DIM c AS DOUBLE, s AS DOUBLE
+    c = COS(a): s = SIN(a)
+    VEC_mat_set m, c, s, -s, c, cx - c * cx + s * cy, cy - s * cx - c * cy
+END SUB
+
+SUB VEC_mat_scale (m AS VEC_MATRIX, sx AS DOUBLE, sy AS DOUBLE, cx AS DOUBLE, cy AS DOUBLE)
+    VEC_mat_set m, sx, 0, 0, sy, cx - sx * cx, cy - sy * cy
+END SUB
+
+SUB VEC_mat_of (i AS LONG, m AS VEC_MATRIX)
+    VEC_mat_set m, VEC_O(i).ma, VEC_O(i).mb, VEC_O(i).mc, VEC_O(i).md, VEC_O(i).me, VEC_O(i).mf
+END SUB
+
+SUB VEC_mat_to (i AS LONG, m AS VEC_MATRIX)
+    VEC_O(i).ma = m.a: VEC_O(i).mb = m.b: VEC_O(i).mc = m.c: VEC_O(i).md = m.d: VEC_O(i).me = m.e: VEC_O(i).mf = m.f
+END SUB
+
+FUNCTION VEC_mat_is_id% (i AS LONG)
+    VEC_mat_is_id% = (ABS(VEC_O(i).ma - 1) + ABS(VEC_O(i).mb) + ABS(VEC_O(i).mc) + ABS(VEC_O(i).md - 1) + ABS(VEC_O(i).me) + ABS(VEC_O(i).mf) < 0.0000001)
+END FUNCTION
+
+''
+' Object i - a group: all in it - moved by m. A path's nodes move; a rect / ellipse takes
+' the move, size and quarter turns into its numbers and keeps only a turn / slant in its
+' matrix; the paint moves along. The stroke width stays.
+SUB VEC_apply (i AS LONG, m AS VEC_MATRIX)
+    DIM j AS LONG, r AS VEC_MATRIX, o AS VEC_MATRIX, sx AS DOUBLE, sy AS DOUBLE, t AS DOUBLE, u AS DOUBLE
+    IF VEC_O(i).kind = VEC_GROUP THEN
+        FOR j = i TO VEC_end&(i)
+            IF VEC_O(j).kind <> VEC_GROUP THEN
+                VEC_apply j, m
+            END IF
+            IF VEC_O(j).kind = VEC_GROUP _ANDALSO LEN(VEC_O(j).tg) > 0 THEN VEC_O(j).tg = VEC_grad_move$(VEC_O(j).tg, m)
+            IF VEC_O(j).kind = VEC_GROUP _ANDALSO LEN(VEC_O(j).nm2) > 0 THEN ' (a solid made from numbers: they go along)
+                VEC_mat_of j, o: VEC_mat_mul m, o, r: VEC_mat_to j, r
+            END IF
+        NEXT j
+        EXIT SUB
+    END IF
+    IF LEN(VEC_O(i).fg) THEN VEC_O(i).fg = VEC_grad_move$(VEC_O(i).fg, m)
+    IF LEN(VEC_O(i).sg) THEN VEC_O(i).sg = VEC_grad_move$(VEC_O(i).sg, m)
+    IF LEN(VEC_O(i).tg) THEN VEC_O(i).tg = VEC_grad_move$(VEC_O(i).tg, m)
+    IF VEC_O(i).kind = VEC_PATH _ORELSE VEC_O(i).kind = VEC_SMART THEN
+        VEC_nodes_get VEC_O(i).d
+        FOR j = 1 TO VEC_NC
+            VEC_mat_pt m, VEC_ND(j).x, VEC_ND(j).y: VEC_mat_pt m, VEC_ND(j).ix, VEC_ND(j).iy: VEC_mat_pt m, VEC_ND(j).ox, VEC_ND(j).oy
+        NEXT j
+        VEC_O(i).d = VEC_nodes$
+        IF VEC_O(i).kind = VEC_PATH THEN EXIT SUB
+    END IF
+    VEC_mat_of i, o: VEC_mat_mul m, o, r
+    IF VEC_O(i).kind = VEC_STAR _ORELSE VEC_O(i).kind = VEC_SMART THEN VEC_mat_to i, r: EXIT SUB
+    sx = SQR(r.a * r.a + r.b * r.b): sy = SQR(r.c * r.c + r.d * r.d)
+    IF sx < 1E-9 _ORELSE sy < 1E-9 THEN VEC_mat_to i, r: EXIT SUB ' (squashed flat)
+    r.a = r.a / sx: r.b = r.b / sx: r.c = r.c / sy: r.d = r.d / sy
+    VEC_O(i).p1 = VEC_O(i).p1 * sx: VEC_O(i).p3 = VEC_O(i).p3 * sx: VEC_O(i).p5 = VEC_O(i).p5 * sx
+    VEC_O(i).p2 = VEC_O(i).p2 * sy: VEC_O(i).p4 = VEC_O(i).p4 * sy: VEC_O(i).p6 = VEC_O(i).p6 * sy
+    IF ABS(r.a) < 0.0000001 _ANDALSO ABS(r.d) < 0.0000001 THEN ' a quarter turn: its sides swap
+        t = VEC_O(i).p1: u = VEC_O(i).p2
+        IF VEC_O(i).kind = VEC_RECT THEN
+            VEC_O(i).p1 = _MIN(r.c * u, r.c * (u + VEC_O(i).p4)): VEC_O(i).p2 = _MIN(r.b * t, r.b * (t + VEC_O(i).p3))
+        ELSE
+            VEC_O(i).p1 = r.c * u: VEC_O(i).p2 = r.b * t
+        END IF
+        SWAP VEC_O(i).p3, VEC_O(i).p4: SWAP VEC_O(i).p5, VEC_O(i).p6
+        r.a = 1: r.b = 0: r.c = 0: r.d = 1
+    ELSEIF ABS(r.b) < 0.0000001 _ANDALSO ABS(r.c) < 0.0000001 THEN
+        IF r.a < 0 THEN VEC_O(i).p1 = -VEC_O(i).p1 - _IIF(VEC_O(i).kind = VEC_RECT, VEC_O(i).p3, 0)
+        IF r.d < 0 THEN VEC_O(i).p2 = -VEC_O(i).p2 - _IIF(VEC_O(i).kind = VEC_RECT, VEC_O(i).p4, 0)
+        r.a = 1: r.b = 0: r.c = 0: r.d = 1
+    END IF
+    IF r.b = 0 _ANDALSO r.c = 0 THEN VEC_O(i).p1 = VEC_O(i).p1 + r.e: VEC_O(i).p2 = VEC_O(i).p2 + r.f: r.e = 0: r.f = 0
+    VEC_mat_to i, r
+END SUB
+
+' =============================================================================
+' NODES
+' =============================================================================
+
+''
+' Packed nodes d into VEC_ND / VEC_NC.
+SUB VEC_nodes_get (d AS STRING)
+    DIM n AS LONG, k AS LONG, p AS LONG
+    n = LEN(d) \ VEC_NODE_SZ
+    VEC_NC = 0
+    VEC_nodes_room n
+    FOR k = 1 TO n
+        p = (k - 1) * VEC_NODE_SZ + 1
+        VEC_ND(k).x = CVD(MID$(d, p, 8)): VEC_ND(k).y = CVD(MID$(d, p + 8, 8))
+        VEC_ND(k).ix = CVD(MID$(d, p + 16, 8)): VEC_ND(k).iy = CVD(MID$(d, p + 24, 8))
+        VEC_ND(k).ox = CVD(MID$(d, p + 32, 8)): VEC_ND(k).oy = CVD(MID$(d, p + 40, 8))
+        VEC_ND(k).cr = CVD(MID$(d, p + 48, 8))
+        VEC_ND(k).tp = ASC(d, p + 56): VEC_ND(k).ct = ASC(d, p + 57)
+        VEC_ND(k).st = -(ASC(d, p + 58) AND 1): VEC_ND(k).cl = -((ASC(d, p + 58) AND 2) \ 2)
+        VEC_ND(k).sel = 0
+    NEXT k
+    VEC_NC = n
+END SUB
+
+SUB VEC_nodes_room (n AS LONG)
+    IF n > UBOUND(VEC_ND) THEN REDIM _PRESERVE VEC_ND(1 TO n + n \ 2 + 16) AS VEC_NODE
+END SUB
+
+''
+' VEC_ND packed.
+FUNCTION VEC_nodes$
+    DIM s AS STRING, k AS LONG
+    s = SPACE$(VEC_NC * VEC_NODE_SZ)
+    FOR k = 1 TO VEC_NC
+        MID$(s, (k - 1) * VEC_NODE_SZ + 1, VEC_NODE_SZ) = MKD$(VEC_ND(k).x) + MKD$(VEC_ND(k).y) + MKD$(VEC_ND(k).ix) + MKD$(VEC_ND(k).iy) + MKD$(VEC_ND(k).ox) + MKD$(VEC_ND(k).oy) + MKD$(VEC_ND(k).cr) + CHR$(VEC_ND(k).tp) + CHR$(VEC_ND(k).ct) + CHR$((VEC_ND(k).st AND 1) OR (VEC_ND(k).cl AND 2)) + CHR$(0)
+    NEXT k
+    VEC_nodes$ = s
+END FUNCTION
+
+''
+' A node at the end of VEC_ND, without handles. start: it begins a subpath.
+SUB VEC_node_add (x AS DOUBLE, y AS DOUBLE, start AS INTEGER)
+    VEC_nodes_room VEC_NC + 1
+    VEC_NC = VEC_NC + 1
+    VEC_ND(VEC_NC).x = x: VEC_ND(VEC_NC).y = y: VEC_ND(VEC_NC).ix = x: VEC_ND(VEC_NC).iy = y: VEC_ND(VEC_NC).ox = x: VEC_ND(VEC_NC).oy = y
+    VEC_ND(VEC_NC).tp = VEC_CUSP: VEC_ND(VEC_NC).ct = 0: VEC_ND(VEC_NC).cr = 0: VEC_ND(VEC_NC).st = (start <> 0): VEC_ND(VEC_NC).cl = 0: VEC_ND(VEC_NC).sel = 0
+END SUB
+
+''
+' The last node of the subpath node k is in / its first.
+FUNCTION VEC_sub_end& (k AS LONG)
+    DIM j AS LONG
+    j = k
+    DO WHILE j < VEC_NC
+        IF VEC_ND(j + 1).st THEN EXIT DO
+        j = j + 1
+    LOOP
+    VEC_sub_end& = j
+END FUNCTION
+
+FUNCTION VEC_sub_start& (k AS LONG)
+    DIM j AS LONG
+    j = k
+    DO WHILE j > 1
+        IF VEC_ND(j).st THEN EXIT DO
+        j = j - 1
+    LOOP
+    VEC_sub_start& = j
+END FUNCTION
+
+''
+' The node after / before k in its subpath (0 = none: an open end).
+FUNCTION VEC_nx& (k AS LONG)
+    IF k < VEC_NC THEN IF VEC_ND(k + 1).st = 0 THEN VEC_nx& = k + 1: EXIT FUNCTION
+    IF VEC_ND(VEC_sub_start&(k)).cl THEN VEC_nx& = VEC_sub_start&(k)
+END FUNCTION
+
+FUNCTION VEC_pv& (k AS LONG)
+    IF VEC_ND(k).st = 0 _ANDALSO k > 1 THEN VEC_pv& = k - 1: EXIT FUNCTION
+    IF VEC_ND(k).cl THEN VEC_pv& = VEC_sub_end&(k)
+END FUNCTION
+
+''
+' TRUE when the segment a -> b is a straight line (no handles).
+FUNCTION VEC_is_line% (a AS LONG, b AS LONG)
+    VEC_is_line% = (ABS(VEC_ND(a).ox - VEC_ND(a).x) + ABS(VEC_ND(a).oy - VEC_ND(a).y) + ABS(VEC_ND(b).ix - VEC_ND(b).x) + ABS(VEC_ND(b).iy - VEC_ND(b).y) < 0.000001)
+END FUNCTION
+
+''
+' An auto node's handles from its neighbours (Inkscape's rule: the direction weighted by
+' how near they are, a third of the way to each); an end's go flat.
+SUB VEC_auto_node (k AS LONG)
+    DIM p AS LONG, n AS LONG, l1 AS DOUBLE, l2 AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE, l AS DOUBLE
+    p = VEC_pv&(k): n = VEC_nx&(k)
+    VEC_ND(k).ix = VEC_ND(k).x: VEC_ND(k).iy = VEC_ND(k).y: VEC_ND(k).ox = VEC_ND(k).x: VEC_ND(k).oy = VEC_ND(k).y
+    IF p = 0 _ORELSE n = 0 THEN EXIT SUB
+    l1 = _HYPOT(VEC_ND(k).x - VEC_ND(p).x, VEC_ND(k).y - VEC_ND(p).y): l2 = _HYPOT(VEC_ND(n).x - VEC_ND(k).x, VEC_ND(n).y - VEC_ND(k).y)
+    IF l1 < 1E-9 _ORELSE l2 < 1E-9 THEN EXIT SUB
+    dx = (l1 / l2) * (VEC_ND(n).x - VEC_ND(k).x) - (VEC_ND(p).x - VEC_ND(k).x): dy = (l1 / l2) * (VEC_ND(n).y - VEC_ND(k).y) - (VEC_ND(p).y - VEC_ND(k).y)
+    l = _HYPOT(dx, dy): IF l < 1E-9 THEN EXIT SUB
+    dx = dx / l: dy = dy / l
+    VEC_ND(k).ox = VEC_ND(k).x + dx * l2 / 3: VEC_ND(k).oy = VEC_ND(k).y + dy * l2 / 3
+    VEC_ND(k).ix = VEC_ND(k).x - dx * l1 / 3: VEC_ND(k).iy = VEC_ND(k).y - dy * l1 / 3
+END SUB
+
+SUB VEC_auto_all
+    DIM k AS LONG
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).tp = VEC_AUTO THEN VEC_auto_node k
+    NEXT k
+END SUB
+
+''
+' Object i's nodes into VEC_ND, in the picture's place, corners still sharp.
+SUB VEC_nodes_of (i AS LONG)
+    CONST KA = 0.5522847498307936
+    DIM x AS DOUBLE, y AS DOUBLE, w AS DOUBLE, h AS DOUBLE, rx AS DOUBLE, ry AS DOUBLE, k AS LONG, n AS LONG, a AS DOUBLE, r AS DOUBLE, m AS VEC_MATRIX
+    VEC_NC = 0
+    x = VEC_O(i).p1: y = VEC_O(i).p2: w = VEC_O(i).p3: h = VEC_O(i).p4
+    SELECT CASE VEC_O(i).kind
+        CASE VEC_PATH, VEC_SMART
+            VEC_nodes_get VEC_O(i).d
+            EXIT SUB
+        CASE VEC_RECT
+            rx = _MIN(VEC_O(i).p5, w / 2): ry = _MIN(VEC_O(i).p6, h / 2)
+            IF rx <= 0 _ORELSE ry <= 0 THEN
+                VEC_node_add x, y, -1: VEC_node_add x + w, y, 0: VEC_node_add x + w, y + h, 0: VEC_node_add x, y + h, 0
+            ELSEIF rx = ry _ANDALSO VEC_mat_is_id%(i) THEN ' (round: four corners with a radius, so Direct Select shows them as such)
+                VEC_node_add x, y, -1: VEC_node_add x + w, y, 0: VEC_node_add x + w, y + h, 0: VEC_node_add x, y + h, 0
+                FOR k = 1 TO 4: VEC_ND(k).ct = VEC_CR_FILLET: VEC_ND(k).cr = rx: NEXT k
+            ELSE
+                VEC_node_add x + rx, y, -1: VEC_ND(1).ix = x + rx * (1 - KA)
+                VEC_node_add x + w - rx, y, 0: VEC_ND(2).ox = x + w - rx * (1 - KA)
+                VEC_node_add x + w, y + ry, 0: VEC_ND(3).iy = y + ry * (1 - KA)
+                VEC_node_add x + w, y + h - ry, 0: VEC_ND(4).oy = y + h - ry * (1 - KA)
+                VEC_node_add x + w - rx, y + h, 0: VEC_ND(5).ix = x + w - rx * (1 - KA)
+                VEC_node_add x + rx, y + h, 0: VEC_ND(6).ox = x + rx * (1 - KA)
+                VEC_node_add x, y + h - ry, 0: VEC_ND(7).iy = y + h - ry * (1 - KA)
+                VEC_node_add x, y + ry, 0: VEC_ND(8).oy = y + ry * (1 - KA)
+            END IF
+            VEC_ND(1).cl = -1
+        CASE VEC_ELLIPSE
+            rx = w: ry = h
+            VEC_node_add x + rx, y, -1: VEC_ND(1).iy = y - ry * KA: VEC_ND(1).oy = y + ry * KA
+            VEC_node_add x, y + ry, 0: VEC_ND(2).ix = x + rx * KA: VEC_ND(2).ox = x - rx * KA
+            VEC_node_add x - rx, y, 0: VEC_ND(3).iy = y + ry * KA: VEC_ND(3).oy = y - ry * KA
+            VEC_node_add x, y - ry, 0: VEC_ND(4).ix = x - rx * KA: VEC_ND(4).ox = x + rx * KA
+            FOR k = 1 TO 4: VEC_ND(k).tp = VEC_SYMM: NEXT k
+            VEC_ND(1).cl = -1
+        CASE VEC_STAR
+            n = VEC_O(i).p5 * _IIF(VEC_O(i).p4 > 0, 2, 1)
+            FOR k = 0 TO n - 1
+                a = VEC_O(i).p6 - _PI / 2 + k * 2 * _PI / n
+                r = VEC_O(i).p3
+                IF VEC_O(i).p4 > 0 _ANDALSO (k AND 1) THEN r = VEC_O(i).p4
+                VEC_node_add x + r * COS(a), y + r * SIN(a), k = 0
+            NEXT k
+            IF n THEN VEC_ND(1).cl = -1
+    END SELECT
+    IF VEC_mat_is_id%(i) THEN EXIT SUB
+    VEC_mat_of i, m
+    FOR k = 1 TO VEC_NC
+        VEC_mat_pt m, VEC_ND(k).x, VEC_ND(k).y: VEC_mat_pt m, VEC_ND(k).ix, VEC_ND(k).iy: VEC_mat_pt m, VEC_ND(k).ox, VEC_ND(k).oy
+    NEXT k
+END SUB
+
+''
+' Object i as a path: its parameters gone, its nodes its own.
+SUB VEC_to_path (i AS LONG)
+    IF VEC_O(i).kind = VEC_PATH _ORELSE VEC_O(i).kind = VEC_GROUP THEN EXIT SUB
+    VEC_nodes_of i
+    VEC_O(i).d = VEC_nodes$: VEC_O(i).kind = VEC_PATH: VEC_O(i).nm2 = ""
+    VEC_O(i).ma = 1: VEC_O(i).mb = 0: VEC_O(i).mc = 0: VEC_O(i).md = 1: VEC_O(i).me = 0: VEC_O(i).mf = 0
+END SUB
+
+' --- cubics: c(0 - 7) = x0 y0 x1 y1 x2 y2 x3 y3 ---
+
+SUB VEC_seg (a AS LONG, b AS LONG, c() AS DOUBLE)
+    c(0) = VEC_ND(a).x: c(1) = VEC_ND(a).y: c(2) = VEC_ND(a).ox: c(3) = VEC_ND(a).oy
+    c(4) = VEC_ND(b).ix: c(5) = VEC_ND(b).iy: c(6) = VEC_ND(b).x: c(7) = VEC_ND(b).y
+END SUB
+
+SUB VEC_cub_at (c() AS DOUBLE, t AS DOUBLE, x AS DOUBLE, y AS DOUBLE)
+    DIM u AS DOUBLE
+    u = 1 - t
+    x = u * u * u * c(0) + 3 * u * u * t * c(2) + 3 * u * t * t * c(4) + t * t * t * c(6)
+    y = u * u * u * c(1) + 3 * u * u * t * c(3) + 3 * u * t * t * c(5) + t * t * t * c(7)
+END SUB
+
+''
+' The part of c from t0 to t1, in place.
+SUB VEC_cub_part (c() AS DOUBLE, t0 AS DOUBLE, t1 AS DOUBLE)
+    IF t1 < 1 THEN VEC_cub_cut c(), t1, 0
+    IF t0 > 0 THEN VEC_cub_cut c(), t0 / t1, -1
+END SUB
+
+SUB VEC_cub_cut (c() AS DOUBLE, t AS DOUBLE, rightHalf AS INTEGER)
+    DIM k AS INTEGER, ax AS DOUBLE, bx AS DOUBLE, cx AS DOUBLE, dx AS DOUBLE, ex AS DOUBLE, fx AS DOUBLE
+    FOR k = 0 TO 1
+        ax = c(k) + (c(k + 2) - c(k)) * t: bx = c(k + 2) + (c(k + 4) - c(k + 2)) * t: cx = c(k + 4) + (c(k + 6) - c(k + 4)) * t
+        dx = ax + (bx - ax) * t: ex = bx + (cx - bx) * t: fx = dx + (ex - dx) * t
+        IF rightHalf THEN
+            c(k) = fx: c(k + 2) = ex: c(k + 4) = cx
+        ELSE
+            c(k + 2) = ax: c(k + 4) = dx: c(k + 6) = fx
+        END IF
+    NEXT k
+END SUB
+
+''
+' c's length / the t at length want from its start (fromEnd: from its end).
+FUNCTION VEC_cub_len# (c() AS DOUBLE)
+    DIM t AS DOUBLE
+    VEC_cub_len# = VEC_cub_walk#(c(), 1E30, t)
+END FUNCTION
+
+FUNCTION VEC_cub_walk# (c() AS DOUBLE, want AS DOUBLE, tOut AS DOUBLE)
+    CONST STP = 64
+    DIM k AS INTEGER, j AS INTEGER, x AS DOUBLE, y AS DOUBLE, px AS DOUBLE, py AS DOUBLE, l AS DOUBLE, s AS DOUBLE, a AS DOUBLE, b AS DOUBLE
+    px = c(0): py = c(1): tOut = 1
+    FOR k = 1 TO STP
+        VEC_cub_at c(), k / STP, x, y
+        s = _HYPOT(x - px, y - py)
+        IF l + s >= want THEN ' in this step: halved down to the place
+            a = (k - 1) / STP: b = k / STP
+            FOR j = 1 TO 30
+                tOut = (a + b) / 2: VEC_cub_at c(), tOut, x, y
+                IF _HYPOT(x - px, y - py) < want - l THEN a = tOut ELSE b = tOut
+            NEXT j
+            VEC_cub_walk# = want: EXIT FUNCTION
+        END IF
+        l = l + s: px = x: py = y
+    NEXT k
+    VEC_cub_walk# = l
+END FUNCTION
+
+SUB VEC_cub_flip (c() AS DOUBLE)
+    SWAP c(0), c(6): SWAP c(1), c(7): SWAP c(2), c(4): SWAP c(3), c(5)
+END SUB
+
+''
+' The unit direction c leaves its start in (its first handle that is not on it).
+SUB VEC_cub_dir (c() AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE)
+    DIM k AS INTEGER, l AS DOUBLE
+    FOR k = 2 TO 6 STEP 2
+        dx = c(k) - c(0): dy = c(k + 1) - c(1): l = _HYPOT(dx, dy)
+        IF l > 1E-9 THEN dx = dx / l: dy = dy / l: EXIT SUB
+    NEXT k
+    dx = 0: dy = 0
+END SUB
+
+''
+' VEC_ND's corners cut: each node with a corner becomes two, with an arc (fillet), a
+' straight cut (chamfer) or an inward arc between; its reach along a side is at most half
+' of it.
+SUB VEC_bake
+    DIM k AS LONG, some AS INTEGER, n AS LONG, p AS LONG, nx AS LONG, l AS DOUBLE, th AS DOUBLE, ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by AS DOUBLE, t AS DOUBLE, q AS DOUBLE, h AS DOUBLE, j AS LONG, crs AS DOUBLE, ln AS INTEGER
+    DIM c(0 TO 7) AS DOUBLE, e(0 TO 7) AS DOUBLE
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).ct > 0 _ANDALSO VEC_ND(k).cr > 0 THEN some = -1: EXIT FOR
+    NEXT k
+    IF some = 0 THEN EXIT SUB
+    n = VEC_NC
+    REDIM t0(1 TO n) AS DOUBLE, t1(1 TO n) AS DOUBLE, src(1 TO n) AS VEC_NODE, cut(1 TO n) AS INTEGER, sd(1 TO n) AS INTEGER, thv(1 TO n) AS DOUBLE
+    FOR k = 1 TO n: src(k) = VEC_ND(k): t1(k) = 1: NEXT k ' segment k: node k to the next
+    FOR k = 1 TO n
+        IF VEC_ND(k).ct = 0 _ORELSE VEC_ND(k).cr <= 0 THEN _CONTINUE
+        p = VEC_pv&(k): nx = VEC_nx&(k)
+        IF p = 0 _ORELSE nx = 0 _ORELSE p = k THEN _CONTINUE
+        VEC_seg p, k, c(): VEC_cub_flip c(): VEC_seg k, nx, e()
+        VEC_cub_dir c(), ax, ay: VEC_cub_dir e(), bx, by
+        th = _ACOS(_MAX(-1, _MIN(1, ax * bx + ay * by))) ' the angle between the sides
+        IF th > 3.1 _ORELSE th < 0.02 THEN _CONTINUE ' (straight through, or folded back)
+        l = _MIN(VEC_ND(k).cr / TAN(th / 2), _MIN(VEC_cub_len#(c()), VEC_cub_len#(e())) / 2)
+        IF VEC_ND(k).ct <> VEC_CR_FILLET THEN l = _MIN(VEC_ND(k).cr, _MIN(VEC_cub_len#(c()), VEC_cub_len#(e())) / 2)
+        q = VEC_cub_walk#(c(), l, t): t1(p) = 1 - t
+        q = VEC_cub_walk#(e(), l, t): t0(k) = t
+        cut(k) = -1: thv(k) = th: sd(k) = SGN(ax * by - ay * bx)
+    NEXT k
+    ' out: node by node, each side from its cut segment
+    VEC_nodes_room n * 2
+    REDIM nd2(1 TO n * 2) AS VEC_NODE
+    j = 0
+    FOR k = 1 TO n
+        p = VEC_pv&(k): nx = VEC_nx&(k)
+        j = j + 1: nd2(j) = src(k): nd2(j).ct = 0: nd2(j).cr = 0
+        IF p THEN
+            ln = VEC_is_line%(p, k)
+            VEC_seg p, k, c(): VEC_cub_part c(), t0(p), t1(p)
+            nd2(j).x = c(6): nd2(j).y = c(7): nd2(j).ix = c(4): nd2(j).iy = c(5): nd2(j).ox = c(6): nd2(j).oy = c(7)
+            IF ln THEN nd2(j).ix = c(6): nd2(j).iy = c(7)
+        END IF
+        IF nx THEN
+            ln = VEC_is_line%(k, nx)
+            VEC_seg k, nx, e(): VEC_cub_part e(), t0(k), t1(k)
+            IF cut(k) THEN j = j + 1: nd2(j) = src(k): nd2(j).ct = 0: nd2(j).cr = 0: nd2(j).st = 0: nd2(j).cl = 0: nd2(j).ix = e(0): nd2(j).iy = e(1): nd2(j).tp = VEC_CUSP: nd2(j - 1).tp = VEC_CUSP
+            nd2(j).x = e(0): nd2(j).y = e(1): nd2(j).ox = e(2): nd2(j).oy = e(3)
+            IF ln THEN nd2(j).ox = e(0): nd2(j).oy = e(1)
+        END IF
+        IF cut(k) THEN
+            VEC_cub_flip c(): VEC_cub_dir c(), ax, ay: VEC_cub_dir e(), bx, by
+            q = _HYPOT(nd2(j).x - src(k).x, nd2(j).y - src(k).y)
+            IF src(k).ct = VEC_CR_FILLET THEN
+                th = _ACOS(_MAX(-1, _MIN(1, ax * bx + ay * by)))
+                h = _HYPOT(nd2(j).x - nd2(j - 1).x, nd2(j).y - nd2(j - 1).y) / 2 / _MAX(COS(th / 2), 0.0001) ' (the radius that joins them)
+                h = 4 / 3 * TAN((_PI - th) / 4) * h
+                nd2(j - 1).ox = nd2(j - 1).x - ax * h: nd2(j - 1).oy = nd2(j - 1).y - ay * h
+                nd2(j).ix = nd2(j).x - bx * h: nd2(j).iy = nd2(j).y - by * h
+            ELSEIF src(k).ct = VEC_CR_INVERT THEN
+                h = 4 / 3 * TAN(thv(k) / 4) * q: crs = sd(k)
+                nd2(j - 1).ox = nd2(j - 1).x - ay * h * crs: nd2(j - 1).oy = nd2(j - 1).y + ax * h * crs
+                nd2(j).ix = nd2(j).x + by * h * crs: nd2(j).iy = nd2(j).y - bx * h * crs
+            END IF
+        END IF
+    NEXT k
+    FOR k = 1 TO j: VEC_ND(k) = nd2(k): NEXT k
+    VEC_NC = j
+END SUB
+
+' =============================================================================
+' PATH TEXT
+' =============================================================================
+
+''
+' VEC_ND as an SVG path's d.
+FUNCTION VEC_d$
+    DIM k AS LONG, s AS LONG, e AS LONG
+    VEC_sb_clear
+    k = 1
+    DO WHILE k <= VEC_NC
+        s = k: e = VEC_sub_end&(k)
+        VEC_sb_add "M" + VEC_f$(VEC_ND(s).x) + " " + VEC_f$(VEC_ND(s).y)
+        FOR k = s + 1 TO e: VEC_d_seg k - 1, k: NEXT k
+        IF VEC_ND(s).cl THEN
+            IF VEC_is_line%(e, s) = 0 THEN VEC_d_seg e, s
+            VEC_sb_add "Z"
+        END IF
+        k = e + 1
+    LOOP
+    VEC_d$ = VEC_sb_text$
+END FUNCTION
+
+SUB VEC_d_seg (a AS LONG, b AS LONG)
+    IF VEC_is_line%(a, b) THEN
+        VEC_sb_add "L" + VEC_f$(VEC_ND(b).x) + " " + VEC_f$(VEC_ND(b).y)
+    ELSE
+        VEC_sb_add "C" + VEC_f$(VEC_ND(a).ox) + " " + VEC_f$(VEC_ND(a).oy) + " " + VEC_f$(VEC_ND(b).ix) + " " + VEC_f$(VEC_ND(b).iy) + " " + VEC_f$(VEC_ND(b).x) + " " + VEC_f$(VEC_ND(b).y)
+    END IF
+END SUB
+
+''
+' An SVG path's d into VEC_ND: every command, arcs as curves; it stops at the first thing
+' it cannot read, as SVG does. A subpath that comes back to its start by itself before Z
+' is closed there (no double node).
+SUB VEC_d_read (d AS STRING)
+    DIM i AS LONG, ch AS STRING, cmd AS STRING, ok AS INTEGER, rel AS INTEGER, uc AS STRING, L AS LONG, j AS LONG, s AS LONG, a AS INTEGER, open1 AS INTEGER
+    DIM cx AS DOUBLE, cy AS DOUBLE, sx AS DOUBLE, sy AS DOUBLE, x AS DOUBLE, y AS DOUBLE, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    DIM lk AS INTEGER, lcx AS DOUBLE, lcy AS DOUBLE, rx AS DOUBLE, ry AS DOUBLE, rot AS DOUBLE, laf AS INTEGER, sf AS INTEGER
+    VEC_NC = 0: i = 1: L = LEN(d)
+    DO
+        DO WHILE i <= L
+            a = ASC(d, i)
+            IF a > 32 _ANDALSO a <> 44 THEN EXIT DO
+            i = i + 1
+        LOOP
+        IF i > L THEN EXIT DO
+        ch = MID$(d, i, 1)
+        IF INSTR("MmLlHhVvCcSsQqTtAaZz", ch) THEN
+            cmd = ch: i = i + 1
+        ELSEIF INSTR("+-.0123456789", ch) = 0 _ORELSE cmd = "" _ORELSE cmd = "Z" _ORELSE cmd = "z" THEN
+            EXIT DO
+        END IF
+        uc = UCASE$(cmd): rel = (cmd <> uc)
+        IF uc <> "M" _ANDALSO uc <> "Z" _ANDALSO open1 = 0 THEN ' (drawing on after a Z: a new subpath from its start)
+            IF VEC_NC = 0 _ANDALSO s = 0 THEN EXIT DO
+            VEC_node_add cx, cy, -1: s = VEC_NC: open1 = -1
+        END IF
+        SELECT CASE uc
+            CASE "M"
+                x = DSTR_sv_num#(d, i, ok): IF ok THEN y = DSTR_sv_num#(d, i, ok)
+                IF ok = 0 THEN EXIT DO
+                IF rel THEN x = x + cx: y = y + cy
+                cx = x: cy = y: sx = x: sy = y: lk = 0: open1 = 0: s = -1
+                cmd = _IIF(rel, "l", "L")
+            CASE "L", "H", "V"
+                x = cx: y = cy
+                IF uc <> "V" THEN x = DSTR_sv_num#(d, i, ok): IF rel THEN x = x + cx
+                IF uc = "V" _ORELSE (uc = "L" _ANDALSO ok) THEN y = DSTR_sv_num#(d, i, ok): IF rel THEN y = y + cy
+                IF ok = 0 THEN EXIT DO
+                VEC_node_add x, y, 0: cx = x: cy = y: lk = 0
+            CASE "C", "S", "Q", "T"
+                IF uc = "C" _ORELSE uc = "Q" THEN
+                    x1 = DSTR_sv_num#(d, i, ok): IF ok THEN y1 = DSTR_sv_num#(d, i, ok)
+                    IF ok = 0 THEN EXIT DO
+                    IF rel THEN x1 = x1 + cx: y1 = y1 + cy
+                ELSE
+                    x1 = cx: y1 = cy
+                    IF lk = _IIF(uc = "S", 1, 2) THEN x1 = 2 * cx - lcx: y1 = 2 * cy - lcy
+                END IF
+                IF uc = "C" _ORELSE uc = "S" THEN
+                    x2 = DSTR_sv_num#(d, i, ok): IF ok THEN y2 = DSTR_sv_num#(d, i, ok)
+                    IF ok = 0 THEN EXIT DO
+                    IF rel THEN x2 = x2 + cx: y2 = y2 + cy
+                END IF
+                x = DSTR_sv_num#(d, i, ok): IF ok THEN y = DSTR_sv_num#(d, i, ok)
+                IF ok = 0 THEN EXIT DO
+                IF rel THEN x = x + cx: y = y + cy
+                IF uc = "Q" _ORELSE uc = "T" THEN ' a quadratic as the cubic it is
+                    lk = 2: lcx = x1: lcy = y1
+                    x2 = x + (x1 - x) * 2 / 3: y2 = y + (y1 - y) * 2 / 3: x1 = cx + (x1 - cx) * 2 / 3: y1 = cy + (y1 - cy) * 2 / 3
+                ELSE
+                    lk = 1: lcx = x2: lcy = y2
+                END IF
+                VEC_ND(VEC_NC).ox = x1: VEC_ND(VEC_NC).oy = y1
+                VEC_node_add x, y, 0: VEC_ND(VEC_NC).ix = x2: VEC_ND(VEC_NC).iy = y2: cx = x: cy = y
+            CASE "A"
+                rx = DSTR_sv_num#(d, i, ok): IF ok THEN ry = DSTR_sv_num#(d, i, ok)
+                IF ok THEN rot = DSTR_sv_num#(d, i, ok)
+                IF ok THEN laf = DSTR_sv_flag%(d, i, ok)
+                IF ok THEN sf = DSTR_sv_flag%(d, i, ok)
+                IF ok THEN x = DSTR_sv_num#(d, i, ok)
+                IF ok THEN y = DSTR_sv_num#(d, i, ok)
+                IF ok = 0 THEN EXIT DO
+                IF rel THEN x = x + cx: y = y + cy
+                VEC_arc_to cx, cy, rx, ry, rot, laf, sf, x, y
+                cx = x: cy = y: lk = 0
+            CASE "Z"
+                IF open1 THEN
+                    j = VEC_NC
+                    IF j > s + 1 _ANDALSO ABS(VEC_ND(j).x - VEC_ND(s).x) < 0.0002 _ANDALSO ABS(VEC_ND(j).y - VEC_ND(s).y) < 0.0002 THEN
+                        VEC_ND(s).ix = VEC_ND(j).ix: VEC_ND(s).iy = VEC_ND(j).iy
+                        IF VEC_ND(j).ix = VEC_ND(j).x _ANDALSO VEC_ND(j).iy = VEC_ND(j).y THEN VEC_ND(s).ix = VEC_ND(s).x: VEC_ND(s).iy = VEC_ND(s).y
+                        VEC_NC = VEC_NC - 1
+                    END IF
+                    VEC_ND(s).cl = -1
+                END IF
+                cx = sx: cy = sy: lk = 0: open1 = 0
+        END SELECT
+    LOOP
+END SUB
+
+''
+' An elliptical arc (SVG's endpoint form) from the last node to (x2, y2), as curves of at
+' most a quarter turn.
+SUB VEC_arc_to (x1 AS DOUBLE, y1 AS DOUBLE, rxIn AS DOUBLE, ryIn AS DOUBLE, rotDeg AS DOUBLE, laf AS INTEGER, sf AS INTEGER, x2 AS DOUBLE, y2 AS DOUBLE)
+    DIM rx AS DOUBLE, ry AS DOUBLE, ph AS DOUBLE, cp AS DOUBLE, sp AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE, xp AS DOUBLE, yp AS DOUBLE, lam AS DOUBLE
+    DIM num AS DOUBLE, den AS DOUBLE, co AS DOUBLE, cxp AS DOUBLE, cyp AS DOUBLE, cx AS DOUBLE, cy AS DOUBLE, t1 AS DOUBLE, dt AS DOUBLE
+    DIM ux AS DOUBLE, uy AS DOUBLE, vx AS DOUBLE, vy AS DOUBLE, n AS LONG, i AS LONG, a AS DOUBLE, b AS DOUBLE, h AS DOUBLE
+    rx = ABS(rxIn): ry = ABS(ryIn)
+    IF x1 = x2 _ANDALSO y1 = y2 THEN EXIT SUB
+    IF rx = 0 _ORELSE ry = 0 THEN VEC_node_add x2, y2, 0: EXIT SUB
+    ph = rotDeg * _PI / 180: cp = COS(ph): sp = SIN(ph)
+    dx = (x1 - x2) / 2: dy = (y1 - y2) / 2
+    xp = cp * dx + sp * dy: yp = -sp * dx + cp * dy
+    lam = xp * xp / (rx * rx) + yp * yp / (ry * ry)
+    IF lam > 1 THEN rx = rx * SQR(lam): ry = ry * SQR(lam)
+    num = rx * rx * ry * ry - rx * rx * yp * yp - ry * ry * xp * xp
+    den = rx * rx * yp * yp + ry * ry * xp * xp
+    IF den > 0 _ANDALSO num > 0 THEN co = SQR(num / den)
+    IF laf = sf THEN co = -co
+    cxp = co * rx * yp / ry: cyp = -co * ry * xp / rx
+    cx = cp * cxp - sp * cyp + (x1 + x2) / 2: cy = sp * cxp + cp * cyp + (y1 + y2) / 2
+    ux = (xp - cxp) / rx: uy = (yp - cyp) / ry: vx = (-xp - cxp) / rx: vy = (-yp - cyp) / ry
+    t1 = _ATAN2(uy, ux): dt = _ATAN2(ux * vy - uy * vx, ux * vx + uy * vy)
+    IF sf = 0 _ANDALSO dt > 0 THEN dt = dt - 2 * _PI
+    IF sf <> 0 _ANDALSO dt < 0 THEN dt = dt + 2 * _PI
+    n = _MAX(1, -INT(-(ABS(dt) / (_PI / 2) - 0.0001))): h = 4 / 3 * TAN(dt / n / 4)
+    FOR i = 1 TO n
+        a = t1 + dt * (i - 1) / n: b = t1 + dt * i / n
+        ux = COS(a) - h * SIN(a): uy = SIN(a) + h * COS(a)
+        VEC_ND(VEC_NC).ox = cx + rx * cp * ux - ry * sp * uy: VEC_ND(VEC_NC).oy = cy + rx * sp * ux + ry * cp * uy
+        IF i = n THEN VEC_node_add x2, y2, 0 ELSE VEC_node_add cx + rx * cp * COS(b) - ry * sp * SIN(b), cy + rx * sp * COS(b) + ry * cp * SIN(b), 0
+        ux = COS(b) + h * SIN(b): uy = SIN(b) - h * COS(b)
+        VEC_ND(VEC_NC).ix = cx + rx * cp * ux - ry * sp * uy: VEC_ND(VEC_NC).iy = cy + rx * sp * ux + ry * cp * uy
+        IF i < n THEN VEC_ND(VEC_NC).tp = VEC_SMOOTH
+    NEXT i
+END SUB
+
+' =============================================================================
+' FLATTENING, BOXES, HITS
+' =============================================================================
+
+SUB VEC_pt_add (x AS DOUBLE, y AS DOUBLE, start AS INTEGER, closed AS INTEGER)
+    IF VEC_PN >= UBOUND(VEC_PX) THEN
+        REDIM _PRESERVE VEC_PX(1 TO VEC_PN * 2) AS DOUBLE, VEC_PY(1 TO VEC_PN * 2) AS DOUBLE, VEC_PS(1 TO VEC_PN * 2) AS INTEGER, VEC_PCL(1 TO VEC_PN * 2) AS INTEGER
+    END IF
+    VEC_PN = VEC_PN + 1: VEC_PX(VEC_PN) = x: VEC_PY(VEC_PN) = y: VEC_PS(VEC_PN) = start: VEC_PCL(VEC_PN) = closed
+END SUB
+
+''
+' VEC_ND as points (VEC_PX / VEC_PY), curves within tol; a closed subpath ends on its start.
+SUB VEC_flat (tol AS DOUBLE)
+    DIM k AS LONG, n AS LONG, j AS LONG, q AS LONG, dd AS DOUBLE, x AS DOUBLE, y AS DOUBLE
+    DIM c(0 TO 7) AS DOUBLE
+    VEC_PN = 0
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).st THEN VEC_pt_add VEC_ND(k).x, VEC_ND(k).y, -1, VEC_ND(k).cl
+        n = VEC_nx&(k)
+        IF n = 0 _ORELSE n = k THEN _CONTINUE
+        IF VEC_is_line%(k, n) THEN VEC_pt_add VEC_ND(n).x, VEC_ND(n).y, 0, 0: _CONTINUE
+        VEC_seg k, n, c()
+        dd = _MAX(_HYPOT(c(0) - 2 * c(2) + c(4), c(1) - 2 * c(3) + c(5)), _HYPOT(c(2) - 2 * c(4) + c(6), c(3) - 2 * c(5) + c(7)))
+        q = _MAX(1, _MIN(400, -INT(-SQR(0.75 * dd / tol))))
+        FOR j = 1 TO q
+            VEC_cub_at c(), j / q, x, y
+            VEC_pt_add x, y, 0, 0
+        NEXT j
+    NEXT k
+END SUB
+
+''
+' The box round object i's outline - a group: all in it -, half the stroke with it when
+' withStroke. FALSE: it has none (an empty group).
+FUNCTION VEC_box% (i AS LONG, withStroke AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE)
+    DIM j AS LONG, g AS DOUBLE, a AS DOUBLE, b AS DOUBLE, c AS DOUBLE, d AS DOUBLE, some AS INTEGER
+    IF VEC_O(i).kind = VEC_GROUP THEN
+        FOR j = i + 1 TO VEC_end&(i)
+            IF VEC_O(j).kind <> VEC_GROUP THEN
+                IF VEC_box%(j, withStroke, a, b, c, d) THEN
+                    IF some THEN x1 = _MIN(x1, a): y1 = _MIN(y1, b): x2 = _MAX(x2, c): y2 = _MAX(y2, d) ELSE x1 = a: y1 = b: x2 = c: y2 = d
+                    some = -1
+                END IF
+            END IF
+        NEXT j
+        VEC_box% = some: EXIT FUNCTION
+    END IF
+    VEC_nodes_of i
+    IF VEC_NC = 0 THEN EXIT FUNCTION
+    VEC_nodes_box x1, y1, x2, y2
+    IF withStroke _ANDALSO VEC_O(i).sk <> VEC_P_NONE THEN g = VEC_O(i).sw / 2: x1 = x1 - g: y1 = y1 - g: x2 = x2 + g: y2 = y2 + g
+    VEC_box% = -1
+END FUNCTION
+
+''
+' The box round VEC_ND (curves by where they turn, not their handles).
+SUB VEC_nodes_box (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE)
+    DIM k AS LONG, n AS LONG, q AS INTEGER, a AS DOUBLE, b AS DOUBLE, cc AS DOUBLE, r AS DOUBLE, t AS DOUBLE, z AS INTEGER, x AS DOUBLE, y AS DOUBLE
+    DIM c(0 TO 7) AS DOUBLE
+    x1 = 1E30: y1 = 1E30: x2 = -1E30: y2 = -1E30
+    FOR k = 1 TO VEC_NC
+        x1 = _MIN(x1, VEC_ND(k).x): x2 = _MAX(x2, VEC_ND(k).x): y1 = _MIN(y1, VEC_ND(k).y): y2 = _MAX(y2, VEC_ND(k).y)
+        n = VEC_nx&(k)
+        IF n = 0 THEN _CONTINUE
+        IF VEC_is_line%(k, n) THEN _CONTINUE
+        VEC_seg k, n, c()
+        FOR q = 0 TO 1
+            a = -c(q) + 3 * c(q + 2) - 3 * c(q + 4) + c(q + 6): b = 2 * (c(q) - 2 * c(q + 2) + c(q + 4)): cc = c(q + 2) - c(q)
+            FOR z = -1 TO 1 STEP 2
+                t = -1
+                IF ABS(a) < 1E-9 THEN
+                    IF ABS(b) > 1E-9 THEN t = -cc / b
+                ELSE
+                    r = b * b - 4 * a * cc
+                    IF r >= 0 THEN t = (-b + z * SQR(r)) / (2 * a)
+                END IF
+                IF t > 0 _ANDALSO t < 1 THEN
+                    VEC_cub_at c(), t, x, y
+                    x1 = _MIN(x1, x): x2 = _MAX(x2, x): y1 = _MIN(y1, y): y2 = _MAX(y2, y)
+                END IF
+            NEXT z
+        NEXT q
+    NEXT k
+END SUB
+
+''
+' How far (x, y) is from the line a - b.
+FUNCTION VEC_seg_dist# (x AS DOUBLE, y AS DOUBLE, ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by AS DOUBLE)
+    DIM t AS DOUBLE, l AS DOUBLE
+    l = (bx - ax) * (bx - ax) + (by - ay) * (by - ay)
+    IF l > 0 THEN t = _MAX(0, _MIN(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l))
+    VEC_seg_dist# = _HYPOT(x - ax - t * (bx - ax), y - ay - t * (by - ay))
+END FUNCTION
+
+''
+' TRUE when (x, y) is inside the flattened outline by a fill rule.
+FUNCTION VEC_pts_in% (x AS DOUBLE, y AS DOUBLE, rule AS INTEGER)
+    DIM k AS LONG, w AS LONG, s AS LONG, a AS LONG, b AS LONG
+    s = 1
+    FOR k = 1 TO VEC_PN
+        a = k: b = k + 1
+        IF VEC_PS(k) THEN s = k
+        IF k = VEC_PN THEN
+            b = s
+        ELSEIF VEC_PS(k + 1) THEN
+            b = s ' (a fill closes an open outline)
+        END IF
+        IF (VEC_PY(a) <= y) <> (VEC_PY(b) <= y) THEN
+            IF VEC_PX(a) + (y - VEC_PY(a)) * (VEC_PX(b) - VEC_PX(a)) / (VEC_PY(b) - VEC_PY(a)) > x THEN w = w + _IIF(VEC_PY(b) > VEC_PY(a), 1, -1)
+        END IF
+    NEXT k
+    IF rule = VEC_EVENODD THEN VEC_pts_in% = -(w AND 1) ELSE VEC_pts_in% = (w <> 0)
+END FUNCTION
+
+''
+' What of object i is at (x, y): 2 its stroke, 1 its fill, 0 nothing. The outline counts
+' within tol pixels, with or without paint; bare = TRUE: the fill counts without paint.
+FUNCTION VEC_hit% (i AS LONG, x AS DOUBLE, y AS DOUBLE, tol AS DOUBLE, bare AS INTEGER)
+    DIM g AS DOUBLE, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, k AS LONG
+    IF VEC_O(i).kind = VEC_GROUP THEN EXIT FUNCTION
+    g = tol
+    IF VEC_O(i).sk <> VEC_P_NONE THEN g = _MAX(tol, VEC_O(i).sw / 2)
+    VEC_nodes_of i: IF VEC_NC = 0 THEN EXIT FUNCTION
+    VEC_nodes_box x1, y1, x2, y2
+    IF x < x1 - g _ORELSE x > x2 + g _ORELSE y < y1 - g _ORELSE y > y2 + g THEN EXIT FUNCTION
+    VEC_bake: VEC_flat 0.1
+    FOR k = 2 TO VEC_PN
+        IF VEC_PS(k) = 0 THEN
+            IF VEC_seg_dist#(x, y, VEC_PX(k - 1), VEC_PY(k - 1), VEC_PX(k), VEC_PY(k)) <= g THEN VEC_hit% = 2: EXIT FUNCTION
+        END IF
+    NEXT k
+    IF VEC_O(i).fk <> VEC_P_NONE _ORELSE bare THEN
+        IF VEC_pts_in%(x, y, VEC_O(i).rule) THEN VEC_hit% = 1
+    END IF
+END FUNCTION
+
+''
+' The nth (1 = the top one) object at (x, y); what = VEC_hit%'s answer. Hidden and
+' locked ones (and those in such groups) do not count.
+FUNCTION VEC_pick& (x AS DOUBLE, y AS DOUBLE, tol AS DOUBLE, nth AS INTEGER, what AS INTEGER)
+    DIM i AS LONG, n AS INTEGER
+    FOR i = VEC_N TO 1 STEP -1
+        IF VEC_live%(i) THEN
+            what = VEC_hit%(i, x, y, tol, 0)
+            IF what THEN
+                n = n + 1
+                IF n = nth THEN VEC_pick& = i: EXIT FUNCTION
+            END IF
+        END IF
+    NEXT i
+    what = 0
+END FUNCTION
+
+FUNCTION VEC_live% (i AS LONG)
+    DIM k AS LONG, guard AS INTEGER
+    k = i
+    DO WHILE k <> 0 _ANDALSO guard < 64
+        IF VEC_O(k).hid _ORELSE VEC_O(k).lck THEN EXIT FUNCTION
+        k = VEC_idx&(VEC_O(k).par): guard = guard + 1
+    LOOP
+    VEC_live% = -1
+END FUNCTION
+
+' =============================================================================
+' GRADIENTS (text: "L x1 y1 x2 y2 fx fy spread a b c d e f|pos col mid|..."; R radial, C conical)
+' =============================================================================
+
+SUB VEC_grad_get (s AS STRING)
+    DIM p AS LONG, e AS LONG, i AS LONG, ok AS INTEGER, t AS STRING
+    VEC_G.n = 0: VEC_mat_set VEC_G.m, 1, 0, 0, 1, 0, 0
+    IF LEN(s) = 0 THEN VEC_G.kind = 0: EXIT SUB
+    VEC_G.kind = INSTR("LRC", LEFT$(s, 1)): i = 2
+    VEC_G.x1 = DSTR_sv_num#(s, i, ok): VEC_G.y1 = DSTR_sv_num#(s, i, ok): VEC_G.x2 = DSTR_sv_num#(s, i, ok): VEC_G.y2 = DSTR_sv_num#(s, i, ok)
+    VEC_G.fx = DSTR_sv_num#(s, i, ok): VEC_G.fy = DSTR_sv_num#(s, i, ok): VEC_G.spread = DSTR_sv_num#(s, i, ok)
+    VEC_G.m.a = DSTR_sv_num#(s, i, ok): VEC_G.m.b = DSTR_sv_num#(s, i, ok): VEC_G.m.c = DSTR_sv_num#(s, i, ok)
+    VEC_G.m.d = DSTR_sv_num#(s, i, ok): VEC_G.m.e = DSTR_sv_num#(s, i, ok): VEC_G.m.f = DSTR_sv_num#(s, i, ok)
+    p = INSTR(s, "|")
+    DO WHILE p > 0 _ANDALSO VEC_G.n < VEC_STOP_MAX
+        e = INSTR(p + 1, s, "|"): IF e = 0 THEN e = LEN(s) + 1
+        t = MID$(s, p + 1, e - p - 1): i = 1
+        VEC_GS(VEC_G.n).pos = DSTR_sv_num#(t, i, ok)
+        VEC_GS(VEC_G.n).col = VAL("&H" + MID$(t, INSTR(t, "#") + 1, 8) + "~&")
+        i = INSTR(t, "#") + 9: VEC_GS(VEC_G.n).md = DSTR_sv_num#(t, i, ok): IF ok = 0 THEN VEC_GS(VEC_G.n).md = 0.5
+        IF LEN(t) THEN VEC_G.n = VEC_G.n + 1
+        p = e: IF p > LEN(s) THEN p = 0
+    LOOP
+END SUB
+
+FUNCTION VEC_grad$
+    DIM s AS STRING, k AS INTEGER
+    IF VEC_G.kind = 0 _ORELSE VEC_G.n = 0 THEN EXIT FUNCTION
+    s = MID$("LRC", VEC_G.kind, 1) + VEC_f$(VEC_G.x1) + " " + VEC_f$(VEC_G.y1) + " " + VEC_f$(VEC_G.x2) + " " + VEC_f$(VEC_G.y2) + " " + VEC_f$(VEC_G.fx) + " " + VEC_f$(VEC_G.fy) + " " + _TRIM$(STR$(VEC_G.spread))
+    s = s + " " + VEC_n6$(VEC_G.m.a) + " " + VEC_n6$(VEC_G.m.b) + " " + VEC_n6$(VEC_G.m.c) + " " + VEC_n6$(VEC_G.m.d) + " " + VEC_f$(VEC_G.m.e) + " " + VEC_f$(VEC_G.m.f)
+    FOR k = 0 TO VEC_G.n - 1
+        s = s + "|" + VEC_f$(VEC_GS(k).pos) + " #" + RIGHT$("00000000" + HEX$(VEC_GS(k).col), 8) + " " + VEC_f$(VEC_GS(k).md)
+    NEXT k
+    VEC_grad$ = s
+END FUNCTION
+
+''
+' Like VEC_f$ with eight decimals (a matrix's scale parts).
+FUNCTION VEC_n6$ (v AS DOUBLE)
+    DIM s AS STRING, f AS STRING, q AS _INTEGER64
+    q = INT(ABS(v) * 100000000 + 0.5)
+    s = _TRIM$(STR$(q \ 100000000)): f = RIGHT$("00000000" + _TRIM$(STR$(q MOD 100000000)), 8)
+    DO WHILE RIGHT$(f, 1) = "0": f = LEFT$(f, LEN(f) - 1): LOOP
+    IF LEN(f) THEN s = s + "." + f
+    VEC_n6$ = _IIF(v < 0 _ANDALSO q > 0, "-", "") + s
+END FUNCTION
+
+FUNCTION VEC_grad_move$ (s AS STRING, m AS VEC_MATRIX)
+    VEC_grad_get s: VEC_mat_mul m, VEC_G.m, VEC_G.m
+    VEC_grad_fold
+    VEC_grad_move$ = VEC_grad$
+END FUNCTION
+
+''
+' VEC_G's matrix taken into its points when it is only a move / turn / even scale.
+SUB VEC_grad_fold
+    DIM s AS DOUBLE, x AS DOUBLE, y AS DOUBLE
+    IF ABS(VEC_G.m.a - VEC_G.m.d) > 0.000001 _ORELSE ABS(VEC_G.m.b + VEC_G.m.c) > 0.000001 THEN EXIT SUB
+    s = _HYPOT(VEC_G.m.a, VEC_G.m.b): IF s < 1E-9 THEN EXIT SUB
+    IF VEC_G.kind = 2 _ANDALSO (VEC_G.m.a < 0 _ORELSE ABS(VEC_G.m.b) > 0.000001) THEN EXIT SUB ' (where its first radius points is where its handle is)
+    x = VEC_G.x1: y = VEC_G.y1: VEC_mat_pt VEC_G.m, x, y: VEC_G.x1 = x: VEC_G.y1 = y
+    IF VEC_G.kind = 2 THEN
+        VEC_G.x2 = VEC_G.x2 * s
+    ELSE
+        x = VEC_G.x2: y = VEC_G.y2: VEC_mat_pt VEC_G.m, x, y: VEC_G.x2 = x: VEC_G.y2 = y
+    END IF
+    x = VEC_G.fx: y = VEC_G.fy: VEC_mat_pt VEC_G.m, x, y: VEC_G.fx = x: VEC_G.fy = y
+    VEC_mat_set VEC_G.m, 1, 0, 0, 1, 0, 0
+END SUB
+
+''
+' VEC_G's stops in order of place.
+SUB VEC_grad_sort
+    DIM i AS INTEGER, j AS INTEGER, t AS VEC_STOP
+    FOR i = 1 TO VEC_G.n - 1
+        t = VEC_GS(i): j = i - 1
+        DO WHILE j >= 0
+            IF VEC_GS(j).pos <= t.pos THEN EXIT DO
+            VEC_GS(j + 1) = VEC_GS(j): j = j - 1
+        LOOP
+        VEC_GS(j + 1) = t
+    NEXT i
+END SUB
+
+''
+' VEC_G's colour (alpha too) at t, by its stops and midpoints (its spread is the caller's).
+FUNCTION VEC_grad_at~& (tIn AS DOUBLE)
+    DIM k AS INTEGER, w AS DOUBLE, u AS DOUBLE, a AS _UNSIGNED LONG, b AS _UNSIGNED LONG
+    IF VEC_G.n = 0 THEN EXIT FUNCTION
+    IF tIn <= VEC_GS(0).pos THEN VEC_grad_at~& = VEC_GS(0).col: EXIT FUNCTION
+    FOR k = 1 TO VEC_G.n - 1
+        IF tIn <= VEC_GS(k).pos THEN
+            w = VEC_GS(k).pos - VEC_GS(k - 1).pos
+            IF w <= 0 THEN VEC_grad_at~& = VEC_GS(k).col: EXIT FUNCTION
+            u = VEC_mid#((tIn - VEC_GS(k - 1).pos) / w, VEC_GS(k - 1).md)
+            a = VEC_GS(k - 1).col: b = VEC_GS(k).col
+            VEC_grad_at~& = _RGBA32(_RED32(a) + (_RED32(b) - 1# * _RED32(a)) * u, _GREEN32(a) + (_GREEN32(b) - 1# * _GREEN32(a)) * u, _BLUE32(a) + (_BLUE32(b) - 1# * _BLUE32(a)) * u, _ALPHA32(a) + (_ALPHA32(b) - 1# * _ALPHA32(a)) * u)
+            EXIT FUNCTION
+        END IF
+    NEXT k
+    VEC_grad_at~& = VEC_GS(VEC_G.n - 1).col
+END FUNCTION
+
+''
+' How far the blend is at u (0 - 1) between two stops whose half way is at md.
+FUNCTION VEC_mid# (u AS DOUBLE, md AS DOUBLE)
+    VEC_mid# = u
+    IF ABS(md - 0.5) < 0.001 _ORELSE u <= 0 _ORELSE u >= 1 THEN EXIT FUNCTION
+    VEC_mid# = u ^ (LOG(0.5) / LOG(_MAX(0.01, _MIN(0.99, md))))
+END FUNCTION
+
+''
+' t brought to 0 - 1 by a spread: 0 pad, 1 reflect, 2 repeat.
+FUNCTION VEC_spread# (t AS DOUBLE, how AS INTEGER)
+    DIM u AS DOUBLE
+    SELECT CASE how
+        CASE 1: u = t - 2 * INT(t / 2): IF u > 1 THEN u = 2 - u
+        CASE 2: u = t - INT(t)
+        CASE ELSE: u = _MAX(0, _MIN(1, t))
+    END SELECT
+    VEC_spread# = u
+END FUNCTION
+
+''
+' Where the picture's point (x, y) is on VEC_G, before its spread. inv = VEC_G.m
+' turned round (VEC_mat_inv% - once for a whole object). A radial with its focus off
+' the middle: along the ray from the focus through the point to the circle.
+FUNCTION VEC_grad_t# (x AS DOUBLE, y AS DOUBLE, inv AS VEC_MATRIX)
+    DIM u AS DOUBLE, v AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE, l AS DOUBLE, fx AS DOUBLE, fy AS DOUBLE, b AS DOUBLE, c AS DOUBLE, a AS DOUBLE
+    u = x: v = y: VEC_mat_pt inv, u, v
+    IF VEC_G.kind = 2 THEN
+        IF VEC_G.x2 <= 0 THEN VEC_grad_t# = 1: EXIT FUNCTION
+        fx = VEC_G.fx - VEC_G.x1: fy = VEC_G.fy - VEC_G.y1: l = _HYPOT(fx, fy)
+        IF l < 1E-6 THEN VEC_grad_t# = _HYPOT(u - VEC_G.x1, v - VEC_G.y1) / VEC_G.x2: EXIT FUNCTION
+        IF l > VEC_G.x2 * 0.99 THEN fx = fx / l * VEC_G.x2 * 0.99: fy = fy / l * VEC_G.x2 * 0.99
+        dx = u - VEC_G.x1 - fx: dy = v - VEC_G.y1 - fy: a = dx * dx + dy * dy
+        IF a < 1E-12 THEN EXIT FUNCTION
+        b = fx * dx + fy * dy: c = fx * fx + fy * fy - VEC_G.x2 * VEC_G.x2
+        VEC_grad_t# = a / (SQR(b * b - a * c) - b)
+        EXIT FUNCTION
+    END IF
+    dx = VEC_G.x2 - VEC_G.x1: dy = VEC_G.y2 - VEC_G.y1
+    IF VEC_G.kind = 3 THEN
+        a = (_ATAN2(v - VEC_G.y1, u - VEC_G.x1) - _ATAN2(dy, dx)) / (2 * _PI)
+        VEC_grad_t# = a - INT(a): EXIT FUNCTION
+    END IF
+    l = dx * dx + dy * dy
+    IF l < 1E-12 THEN VEC_grad_t# = 1: EXIT FUNCTION
+    VEC_grad_t# = ((u - VEC_G.x1) * dx + (v - VEC_G.y1) * dy) / l
+END FUNCTION
+
+''
+' A stop put into VEC_G at t, in the colour the gradient has there (the look stays
+' but for bent halves: both new halves run straight): its index, -1 = no room.
+FUNCTION VEC_stop_add% (t AS DOUBLE)
+    DIM k AS INTEGER, j AS INTEGER, c AS _UNSIGNED LONG
+    VEC_stop_add% = -1
+    IF VEC_G.n >= VEC_STOP_MAX THEN EXIT FUNCTION
+    c = VEC_grad_at~&(t)
+    DO WHILE k < VEC_G.n
+        IF VEC_GS(k).pos > t THEN EXIT DO
+        k = k + 1
+    LOOP
+    FOR j = VEC_G.n TO k + 1 STEP -1: VEC_GS(j) = VEC_GS(j - 1): NEXT j
+    VEC_GS(k).pos = t: VEC_GS(k).col = c: VEC_GS(k).md = 0.5
+    IF k > 0 THEN VEC_GS(k - 1).md = 0.5
+    VEC_G.n = VEC_G.n + 1: VEC_stop_add% = k
+END FUNCTION
+
+''
+' Stop k taken out of VEC_G; two always stay. TRUE = gone.
+FUNCTION VEC_stop_del% (k AS INTEGER)
+    DIM j AS INTEGER
+    IF VEC_G.n <= 2 _ORELSE k < 0 _ORELSE k >= VEC_G.n THEN EXIT FUNCTION
+    FOR j = k TO VEC_G.n - 2: VEC_GS(j) = VEC_GS(j + 1): NEXT j
+    VEC_G.n = VEC_G.n - 1
+    IF k > 0 THEN VEC_GS(k - 1).md = 0.5
+    VEC_stop_del% = -1
+END FUNCTION
+
+''
+' Stop k of VEC_G moved to t, past others too: its new index.
+FUNCTION VEC_stop_move% (k AS INTEGER, t AS DOUBLE)
+    DIM j AS INTEGER, s AS VEC_STOP
+    s = VEC_GS(k): s.pos = _MAX(0, _MIN(1, t)): j = k
+    DO WHILE j > 0
+        IF VEC_GS(j - 1).pos <= s.pos THEN EXIT DO
+        VEC_GS(j) = VEC_GS(j - 1): j = j - 1
+    LOOP
+    DO WHILE j < VEC_G.n - 1
+        IF VEC_GS(j + 1).pos >= s.pos THEN EXIT DO
+        VEC_GS(j) = VEC_GS(j + 1): j = j + 1
+    LOOP
+    VEC_GS(j) = s: VEC_stop_move% = j
+END FUNCTION
+
+''
+' VEC_G's colours the other way round (its line stays).
+SUB VEC_grad_flip
+    DIM k AS INTEGER, o(0 TO VEC_STOP_MAX) AS VEC_STOP
+    FOR k = 0 TO VEC_G.n - 1: o(k) = VEC_GS(k): NEXT k
+    FOR k = 0 TO VEC_G.n - 1
+        VEC_GS(k) = o(VEC_G.n - 1 - k): VEC_GS(k).pos = 1 - VEC_GS(k).pos: VEC_GS(k).md = 0.5
+        IF k < VEC_G.n - 1 THEN VEC_GS(k).md = 1 - o(VEC_G.n - 2 - k).md
+    NEXT k
+END SUB
+
+''
+' VEC_G's stops as the short text the TEXTMODE gradients keep (STOPS=): place in
+' thousandths, colour (AARRGGBB when it is not opaque), half way when not 500:
+' "0:000000:300;1000:FFFFFF". Only the colours: the shape stays with each user.
+FUNCTION VEC_stops$
+    DIM k AS INTEGER, s AS STRING, a AS INTEGER
+    FOR k = 0 TO VEC_G.n - 1
+        a = _ALPHA32(VEC_GS(k).col)
+        s = s + _IIF(k, ";", "") + _TRIM$(STR$(INT(VEC_GS(k).pos * 1000 + 0.5))) + ":" + RIGHT$("0000000" + HEX$(VEC_GS(k).col), _IIF(a = 255, 6, 8))
+        IF k < VEC_G.n - 1 _ANDALSO ABS(VEC_GS(k).md - 0.5) >= 0.001 THEN s = s + ":" + _TRIM$(STR$(INT(VEC_GS(k).md * 1000 + 0.5)))
+    NEXT k
+    VEC_stops$ = s
+END FUNCTION
+
+SUB VEC_stops_get (t AS STRING)
+    DIM p AS LONG, e AS LONG, q AS LONG, r AS LONG, w AS STRING, h AS STRING
+    VEC_G.n = 0: p = 1
+    DO WHILE p <= LEN(t) _ANDALSO VEC_G.n < VEC_STOP_MAX
+        e = INSTR(p, t, ";"): IF e = 0 THEN e = LEN(t) + 1
+        w = MID$(t, p, e - p): p = e + 1: q = INSTR(w, ":")
+        IF q < 2 THEN _CONTINUE
+        r = INSTR(q + 1, w, ":"): IF r = 0 THEN r = LEN(w) + 1
+        h = MID$(w, q + 1, r - q - 1)
+        IF LEN(h) = 6 THEN h = "FF" + h
+        IF LEN(h) <> 8 THEN _CONTINUE
+        VEC_GS(VEC_G.n).pos = _MAX(0, _MIN(1, VAL(LEFT$(w, q - 1)) / 1000)): VEC_GS(VEC_G.n).col = VAL("&H" + h + "~&")
+        VEC_GS(VEC_G.n).md = 0.5: IF r < LEN(w) THEN VEC_GS(VEC_G.n).md = _MAX(0.01, _MIN(0.99, VAL(MID$(w, r + 1)) / 1000))
+        VEC_G.n = VEC_G.n + 1
+    LOOP
+    VEC_grad_sort
+END SUB
+
+' =============================================================================
+' STYLES AS TEXT (CSS declarations; what COPY STYLE carries)
+' =============================================================================
+
+''
+' Object i's whole look as CSS declarations; a gradient travels in -draw-fill / -draw-stroke.
+FUNCTION VEC_style$ (i AS LONG)
+    DIM s AS STRING
+    s = "fill:" + _IIF(VEC_O(i).fk = VEC_P_NONE, "none", VEC_hex$(VEC_O(i).fc)) + VEC_alpha$("fill-opacity", VEC_O(i).fc, ":", ";")
+    IF VEC_O(i).fk = VEC_P_GRAD THEN s = s + ";-draw-fill:" + VEC_O(i).fg
+    IF VEC_O(i).rule = VEC_EVENODD THEN s = s + ";fill-rule:evenodd" ELSE s = s + ";fill-rule:nonzero"
+    s = s + ";stroke:" + _IIF(VEC_O(i).sk = VEC_P_NONE, "none", VEC_hex$(VEC_O(i).sc)) + VEC_alpha$("stroke-opacity", VEC_O(i).sc, ":", ";")
+    IF VEC_O(i).sk = VEC_P_GRAD THEN s = s + ";-draw-stroke:" + VEC_O(i).sg
+    s = s + ";stroke-width:" + VEC_f$(VEC_O(i).sw) + ";stroke-linecap:" + VEC_word$("butt round square", VEC_O(i).cap) + ";stroke-linejoin:" + VEC_word$("miter round bevel", VEC_O(i).jn) + ";stroke-miterlimit:" + VEC_f$(VEC_O(i).ml)
+    s = s + ";stroke-dasharray:" + _IIF(LEN(VEC_O(i).dash), VEC_O(i).dash, "none") + ";stroke-dashoffset:" + VEC_f$(VEC_O(i).dof) + ";opacity:" + VEC_f$(VEC_O(i).op)
+    IF LEN(VEC_O(i).tg) THEN s = s + ";-draw-transparency:" + VEC_O(i).tg
+    VEC_style$ = s
+END FUNCTION
+
+''
+' Object i's whole style as text for another object (Copy Style, the default style): with a
+' gradient in it the box it lies in too, so VEC_style_fit can lay it over another one.
+FUNCTION VEC_style_copy$ (i AS LONG)
+    DIM s AS STRING, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    s = VEC_style$(i)
+    IF VEC_O(i).fk = VEC_P_GRAD _ORELSE VEC_O(i).sk = VEC_P_GRAD _ORELSE LEN(VEC_O(i).tg) > 0 THEN
+        IF VEC_box%(i, 0, x1, y1, x2, y2) THEN s = s + ";-draw-box:" + VEC_f$(x1) + " " + VEC_f$(y1) + " " + VEC_f$(x2) + " " + VEC_f$(y2)
+    END IF
+    VEC_style_copy$ = s
+END FUNCTION
+
+''
+' The gradients object i got from the style text s, from the box they were copied with to i's.
+SUB VEC_style_fit (i AS LONG, s AS STRING)
+    DIM v AS STRING, p AS LONG, ok AS INTEGER, a(1 TO 4) AS DOUBLE, b(1 TO 4) AS DOUBLE, k AS INTEGER, m AS VEC_MATRIX, sx AS DOUBLE, sy AS DOUBLE
+    v = VEC_prop$(s, "-draw-box"): IF LEN(v) = 0 THEN EXIT SUB
+    p = 1
+    FOR k = 1 TO 4
+        a(k) = DSTR_sv_num#(v, p, ok): IF ok = 0 THEN EXIT SUB
+    NEXT k
+    IF VEC_box%(i, 0, b(1), b(2), b(3), b(4)) = 0 THEN EXIT SUB
+    sx = 1: sy = 1 ' (a flat box - a straight line - has no size to scale by)
+    IF a(3) - a(1) > 0.01 _ANDALSO b(3) - b(1) > 0.01 THEN sx = (b(3) - b(1)) / (a(3) - a(1))
+    IF a(4) - a(2) > 0.01 _ANDALSO b(4) - b(2) > 0.01 THEN sy = (b(4) - b(2)) / (a(4) - a(2))
+    VEC_mat_set m, sx, 0, 0, sy, (b(1) + b(3)) / 2 - sx * (a(1) + a(3)) / 2, (b(2) + b(4)) / 2 - sy * (a(2) + a(4)) / 2
+    IF LEN(VEC_prop$(s, "-draw-fill")) > 0 _ANDALSO LEN(VEC_O(i).fg) > 0 THEN VEC_O(i).fg = VEC_grad_move$(VEC_O(i).fg, m)
+    IF LEN(VEC_prop$(s, "-draw-stroke")) > 0 _ANDALSO LEN(VEC_O(i).sg) > 0 THEN VEC_O(i).sg = VEC_grad_move$(VEC_O(i).sg, m)
+    IF LEN(VEC_prop$(s, "-draw-transparency")) > 0 _ANDALSO INSTR(VEC_O(i).tg, "|") > 0 THEN VEC_O(i).tg = VEC_grad_move$(VEC_O(i).tg, m)
+END SUB
+
+''
+' The style in text from anywhere, as tidy declarations ("" = there is none): CSS (with or
+' without its braces), style="...", SVG attributes, the first shape of an SVG.
+FUNCTION VEC_style_text$ (tIn AS STRING)
+    DIM t AS STRING, p AS LONG, e AS LONG, s AS STRING, k AS INTEGER, nm AS STRING, v AS STRING, some AS INTEGER, r AS STRING
+    CONST NAMES1 = "fill fill-opacity fill-rule stroke stroke-opacity stroke-width stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset opacity"
+    IF LEN(tIn) = 0 _ORELSE LEN(tIn) > 4000000 THEN EXIT FUNCTION
+    t = tIn
+    IF INSTR(t, "<") THEN
+        p = 0
+        FOR k = 0 TO 6
+            e = INSTR(t, "<" + VEC_word$("path rect circle ellipse line polyline polygon", k))
+            IF e > 0 _ANDALSO (p = 0 _ORELSE e < p) THEN p = e
+        NEXT k
+        IF p = 0 THEN EXIT FUNCTION
+        e = INSTR(p, t, ">"): IF e = 0 THEN e = LEN(t) + 1
+        t = MID$(t, p, e - p)
+    END IF
+    t = " " + t
+    IF INSTR(t, "=") > 0 _ANDALSO (INSTR(t, CHR$(34)) > 0 _ORELSE INSTR(t, "'") > 0) THEN
+        FOR k = 0 TO 11
+            nm = VEC_word$(NAMES1, k): v = DSTR_sv_attr$(t, nm): IF LEN(v) THEN s = s + nm + ":" + v + ";"
+        NEXT k
+        s = s + DSTR_sv_attr$(t, "style") ' (last: it wins)
+    ELSE
+        p = INSTR(t, "{"): e = INSTR(t, "}")
+        IF p > 0 _ANDALSO e > p THEN s = MID$(t, p + 1, e - p - 1) ELSE s = t
+    END IF
+    s = VEC_css_tidy$(s)
+    FOR k = 0 TO 11
+        nm = VEC_word$(NAMES1, k): v = VEC_prop$(s, nm)
+        IF LEN(v) > 0 THEN
+            IF LEFT$(LCASE$(v), 4) <> "url(" THEN r = r + nm + ":" + v + ";": some = -1 ' (a gradient by its name: the name means nothing here)
+        END IF
+    NEXT k
+    IF some = 0 THEN EXIT FUNCTION
+    FOR k = 0 TO 3
+        nm = VEC_word$("-draw-fill -draw-stroke -draw-transparency -draw-box", k): v = VEC_prop$(s, nm): IF LEN(v) THEN r = r + nm + ":" + v + ";"
+    NEXT k
+    VEC_style_text$ = r
+END FUNCTION
+
+FUNCTION VEC_word$ (list1 AS STRING, n AS INTEGER)
+    DIM p AS LONG, k AS INTEGER, t AS STRING
+    t = list1 + " "
+    FOR k = 1 TO n: t = MID$(t, INSTR(t, " ") + 1): NEXT k
+    p = INSTR(t, " "): VEC_word$ = LEFT$(t, p - 1)
+END FUNCTION
+
+''
+' Which word (0 = the first) of list1 w is; 0 when it is none of them.
+FUNCTION VEC_word_of% (list1 AS STRING, w AS STRING)
+    DIM p AS LONG, k AS LONG, n AS INTEGER
+    p = INSTR(" " + list1 + " ", " " + w + " ")
+    FOR k = 1 TO p - 1
+        IF ASC(list1, k) = 32 THEN n = n + 1
+    NEXT k
+    VEC_word_of% = n
+END FUNCTION
+
+FUNCTION VEC_alpha$ (nm AS STRING, c AS _UNSIGNED LONG, eq AS STRING, sep AS STRING)
+    IF _ALPHA32(c) < 255 THEN VEC_alpha$ = sep + nm + eq + VEC_f$(_ALPHA32(c) / 255)
+END FUNCTION
+
+''
+' Declaration nm in CSS text s (the last one wins; "" = not there).
+FUNCTION VEC_prop$ (s AS STRING, nm AS STRING)
+    DIM p AS LONG, e AS LONG, q AS LONG, t AS STRING
+    t = ";" + s
+    p = _INSTRREV(t, ";" + nm + ":")
+    IF p = 0 THEN EXIT FUNCTION
+    p = p + LEN(nm) + 2: e = INSTR(p, t, ";"): IF e = 0 THEN e = LEN(t) + 1
+    t = _TRIM$(MID$(t, p, e - p)): q = INSTR(t, "!important")
+    IF q THEN t = _TRIM$(LEFT$(t, q - 1))
+    VEC_prop$ = t
+END FUNCTION
+
+''
+' CSS declarations made regular: names lower case, no blanks round ":" and ";".
+FUNCTION VEC_css_tidy$ (s AS STRING)
+    DIM p AS LONG, e AS LONG, c AS LONG, d AS STRING, o AS STRING
+    p = 1
+    DO WHILE p <= LEN(s)
+        e = INSTR(p, s, ";"): IF e = 0 THEN e = LEN(s) + 1
+        d = MID$(s, p, e - p): c = INSTR(d, ":")
+        IF c THEN o = o + LCASE$(VEC_trim$(LEFT$(d, c - 1))) + ":" + VEC_trim$(MID$(d, c + 1)) + ";"
+        p = e + 1
+    LOOP
+    VEC_css_tidy$ = o
+END FUNCTION
+
+FUNCTION VEC_trim$ (s AS STRING)
+    DIM a AS LONG, b AS LONG
+    a = 1: b = LEN(s)
+    DO WHILE a <= b
+        IF ASC(s, a) > 32 THEN EXIT DO
+        a = a + 1
+    LOOP
+    DO WHILE b >= a
+        IF ASC(s, b) > 32 THEN EXIT DO
+        b = b - 1
+    LOOP
+    VEC_trim$ = MID$(s, a, b - a + 1)
+END FUNCTION
+
+''
+' The declarations of s (VEC_css_tidy$ed) onto object i; those it does not name stay.
+' url(#id) paint is looked up in the SVG t; ctm's scale is on the widths already.
+SUB VEC_style_put (i AS LONG, s AS STRING, t AS STRING)
+    DIM v AS STRING, ok AS INTEGER, c AS _UNSIGNED LONG, cur AS _UNSIGNED LONG, k AS LONG, o AS DOUBLE
+    cur = VEC_col~&(VEC_prop$(s, "color"), &HFF000000~&, ok): IF ok = 0 THEN cur = &HFF000000~&
+    v = VEC_prop$(s, "fill")
+    IF LEN(v) THEN VEC_paint_put v, t, cur, VEC_O(i).fk, VEC_O(i).fc, VEC_O(i).fg, i
+    v = VEC_prop$(s, "-draw-fill"): IF LEN(v) THEN VEC_O(i).fg = v: VEC_O(i).fk = VEC_P_GRAD
+    v = VEC_prop$(s, "fill-opacity")
+    IF LEN(v) THEN o = VEC_num#(v): c = VEC_O(i).fc: VEC_O(i).fc = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), VEC_byte%(_ALPHA32(c) * o)): IF VEC_O(i).fk = VEC_P_GRAD _ANDALSO o < 1 THEN VEC_O(i).fg = VEC_grad_fade$(VEC_O(i).fg, o)
+    v = VEC_prop$(s, "stroke")
+    IF LEN(v) THEN VEC_paint_put v, t, cur, VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg, i
+    v = VEC_prop$(s, "-draw-stroke"): IF LEN(v) THEN VEC_O(i).sg = v: VEC_O(i).sk = VEC_P_GRAD
+    v = VEC_prop$(s, "stroke-opacity")
+    IF LEN(v) THEN o = VEC_num#(v): c = VEC_O(i).sc: VEC_O(i).sc = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), VEC_byte%(_ALPHA32(c) * o)): IF VEC_O(i).sk = VEC_P_GRAD _ANDALSO o < 1 THEN VEC_O(i).sg = VEC_grad_fade$(VEC_O(i).sg, o)
+    v = VEC_prop$(s, "stroke-width"): IF LEN(v) THEN VEC_O(i).sw = DSTR_sv_len#(v)
+    v = LCASE$(VEC_prop$(s, "stroke-linecap")): IF LEN(v) THEN VEC_O(i).cap = VEC_word_of%("butt round square", v)
+    v = LCASE$(VEC_prop$(s, "stroke-linejoin")): IF LEN(v) THEN VEC_O(i).jn = VEC_word_of%("miter round bevel", v)
+    v = VEC_prop$(s, "stroke-miterlimit"): IF LEN(v) THEN VEC_O(i).ml = VEC_num#(v)
+    v = VEC_prop$(s, "stroke-dasharray")
+    IF LCASE$(v) = "none" THEN
+        VEC_O(i).dash = ""
+    ELSEIF LEN(v) THEN
+        VEC_O(i).dash = VEC_dash$(v)
+    END IF
+    v = VEC_prop$(s, "stroke-dashoffset"): IF LEN(v) THEN VEC_O(i).dof = DSTR_sv_len#(v)
+    v = LCASE$(VEC_prop$(s, "fill-rule")): IF LEN(v) THEN VEC_O(i).rule = _IIF(v = "evenodd", VEC_EVENODD, VEC_NONZERO)
+    v = VEC_prop$(s, "opacity"): IF LEN(v) THEN VEC_O(i).op = _MAX(0, _MIN(1, VEC_num#(v)))
+    v = VEC_prop$(s, "-draw-transparency"): IF LEN(v) THEN VEC_O(i).tg = v
+    k = INSTR(VEC_prop$(s, "-draw-transparency"), "none"): IF k THEN VEC_O(i).tg = ""
+END SUB
+
+FUNCTION VEC_num# (s AS STRING)
+    DIM i AS LONG, ok AS INTEGER, v AS DOUBLE
+    i = 1: v = DSTR_sv_num#(s, i, ok)
+    IF MID$(s, i, 1) = "%" THEN v = v / 100
+    VEC_num# = v
+END FUNCTION
+
+''
+' A dash list as "a b c"; "" when it has nothing to it (all zero, or a negative one).
+FUNCTION VEC_dash$ (v AS STRING)
+    DIM i AS LONG, ok AS INTEGER, x AS DOUBLE, s AS STRING, sum AS DOUBLE
+    i = 1
+    DO
+        x = DSTR_sv_num#(v, i, ok): IF ok = 0 THEN EXIT DO
+        IF x < 0 THEN EXIT FUNCTION
+        sum = sum + x: s = s + _IIF(LEN(s), " ", "") + VEC_f$(x)
+        DO WHILE i <= LEN(v) _ANDALSO INSTR("px%", MID$(v, i, 1)) > 0: i = i + 1: LOOP
+    LOOP
+    IF sum > 0 THEN VEC_dash$ = s
+END FUNCTION
+
+FUNCTION VEC_grad_fade$ (g AS STRING, o AS DOUBLE)
+    DIM k AS INTEGER, c AS _UNSIGNED LONG
+    VEC_grad_get g
+    FOR k = 0 TO VEC_G.n - 1
+        c = VEC_GS(k).col: VEC_GS(k).col = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), VEC_byte%(_ALPHA32(c) * o))
+    NEXT k
+    VEC_grad_fade$ = VEC_grad$
+END FUNCTION
+
+SUB VEC_paint_put (v AS STRING, t AS STRING, cur AS _UNSIGNED LONG, k AS INTEGER, c AS _UNSIGNED LONG, g AS STRING, i AS LONG)
+    DIM p AS LONG, e AS LONG, ok AS INTEGER, q AS _UNSIGNED LONG, u AS STRING
+    IF LCASE$(LEFT$(v, 4)) = "url(" THEN
+        p = INSTR(v, "#"): e = INSTR(v, ")")
+        IF p > 0 _ANDALSO e > p THEN
+            u = MID$(v, p + 1, e - p - 1)
+            DO WHILE RIGHT$(u, 1) = CHR$(34) _ORELSE RIGHT$(u, 1) = "'": u = LEFT$(u, LEN(u) - 1): LOOP
+            g = VEC_grad_read$(t, u, i)
+            IF LEN(g) THEN
+                k = VEC_P_GRAD: VEC_grad_get g: c = VEC_GS(0).col
+                IF VEC_G.n = 1 THEN k = VEC_P_FLAT: g = "" ' (one stop: that colour)
+                EXIT SUB
+            END IF
+        END IF
+        q = VEC_col~&(MID$(v, e + 1), cur, ok) ' (its fallback, else none)
+    ELSE
+        q = VEC_col~&(v, cur, ok)
+    END IF
+    g = ""
+    IF ok THEN k = VEC_P_FLAT: c = q ELSE k = VEC_P_NONE
+END SUB
+
+' =============================================================================
+' SVG OUT
+' =============================================================================
+
+''
+' The picture as SVG text (flags VEC_SVG_*). One line without VEC_SVG_PRETTY.
+FUNCTION VEC_svg$ (flags AS INTEGER)
+    DIM i AS LONG, defs AS STRING, body AS STRING, st(0 TO 65) AS LONG, n AS INTEGER, nl AS STRING, q AS STRING, k AS LONG, head AS STRING, u AS VEC_MATRIX
+    q = CHR$(34)
+    IF flags AND VEC_SVG_PRETTY THEN nl = CHR$(10)
+    REDIM part(1 TO VEC_N + 1) AS STRING
+    FOR i = 1 TO VEC_N
+        DO WHILE n > 0 ' (groups that end before this one)
+            IF st(n) = VEC_O(i).par THEN EXIT DO
+            n = n - 1: part(i) = part(i) + _IIF(LEN(nl), SPACE$(n * 2 + 2), "") + "</g>" + nl
+        LOOP
+        IF (flags AND VEC_SVG_SEL) THEN
+            IF VEC_in_sel%(i) = 0 THEN _CONTINUE
+        END IF
+        IF LEN(nl) THEN part(i) = part(i) + SPACE$(n * 2 + 2)
+        IF VEC_O(i).kind = VEC_GROUP THEN
+            part(i) = part(i) + "<g" + VEC_common$(i, flags)
+            IF (flags AND VEC_SVG_DRAW) <> 0 _ANDALSO LEN(VEC_O(i).nm2) > 0 THEN part(i) = part(i) + VEC_nums_at$(i) + VEC_at$("draw:fc", VEC_hex$(VEC_O(i).fc))
+            IF LEN(VEC_O(i).tg) THEN VEC_mat_set u, 1, 0, 0, 1, 0, 0: part(i) = part(i) + VEC_fade$(VEC_O(i).tg, u, flags, defs)
+            part(i) = part(i) + ">" + nl
+            IF n < 64 THEN n = n + 1: st(n) = VEC_O(i).id
+        ELSE
+            part(i) = part(i) + VEC_el$(i, flags, defs) + nl
+        END IF
+    NEXT i
+    DO WHILE n > 0: n = n - 1: part(VEC_N + 1) = part(VEC_N + 1) + _IIF(LEN(nl), SPACE$(n * 2 + 2), "") + "</g>" + nl: LOOP
+    head = "<svg xmlns=" + q + "http://www.w3.org/2000/svg" + q
+    IF flags AND VEC_SVG_DRAW THEN head = head + " xmlns:draw=" + q + VEC_NS + q
+    head = head + " width=" + q + _TRIM$(STR$(VEC_W)) + q + " height=" + q + _TRIM$(STR$(VEC_H)) + q + " viewBox=" + q + "0 0" + STR$(VEC_W) + STR$(VEC_H) + q + ">" + nl
+    VEC_sb_clear
+    VEC_sb_add head
+    IF LEN(defs) THEN VEC_sb_add _IIF(LEN(nl), "  ", "") + "<defs>" + nl + defs + _IIF(LEN(nl), "  ", "") + "</defs>" + nl
+    FOR k = 1 TO VEC_N + 1: VEC_sb_add part(k): NEXT k
+    VEC_sb_add "</svg>" + nl
+    body = VEC_sb_text$
+    VEC_svg$ = body
+END FUNCTION
+
+''
+' TRUE when i is selected, or a group round it is, or (a group) something in it is.
+FUNCTION VEC_in_sel% (i AS LONG)
+    DIM k AS LONG, guard AS INTEGER
+    k = i
+    DO WHILE k <> 0 _ANDALSO guard < 64
+        IF VEC_O(k).sel THEN VEC_in_sel% = -1: EXIT FUNCTION
+        k = VEC_idx&(VEC_O(k).par): guard = guard + 1
+    LOOP
+    IF VEC_O(i).kind = VEC_GROUP THEN
+        FOR k = i + 1 TO VEC_end&(i)
+            IF VEC_O(k).sel THEN VEC_in_sel% = -1: EXIT FUNCTION
+        NEXT k
+    END IF
+END FUNCTION
+
+FUNCTION VEC_at$ (nm AS STRING, v AS STRING)
+    VEC_at$ = " " + nm + "=" + CHR$(34) + v + CHR$(34)
+END FUNCTION
+
+''
+' id, name, hidden, locked, opacity.
+FUNCTION VEC_common$ (i AS LONG, flags AS INTEGER)
+    DIM s AS STRING
+    IF flags AND VEC_SVG_DRAW THEN
+        s = VEC_at$("id", "o" + _TRIM$(STR$(VEC_O(i).id)))
+        IF LEN(VEC_O(i).nm) THEN s = s + VEC_at$("draw:name", VEC_xml$(VEC_O(i).nm))
+        IF VEC_O(i).lck THEN s = s + VEC_at$("draw:lock", "1")
+        IF VEC_O(i).fr THEN s = s + VEC_at$("draw:frame", _TRIM$(STR$(VEC_O(i).fr)))
+    ELSEIF LEN(VEC_O(i).nm) THEN
+        s = VEC_at$("id", VEC_xml$(VEC_O(i).nm))
+    END IF
+    IF VEC_O(i).hid THEN s = s + VEC_at$("display", "none")
+    IF VEC_O(i).op < 1 THEN s = s + VEC_at$("opacity", VEC_f$(VEC_O(i).op))
+    VEC_common$ = s
+END FUNCTION
+
+''
+' The numbers of a shape as attributes: which shape, p1 - p8, its matrix.
+FUNCTION VEC_nums_at$ (i AS LONG)
+    DIM s AS STRING, m AS VEC_MATRIX
+    s = VEC_at$("draw:p", VEC_f$(VEC_O(i).p1) + " " + VEC_f$(VEC_O(i).p2) + " " + VEC_f$(VEC_O(i).p3) + " " + VEC_f$(VEC_O(i).p4) + " " + VEC_f$(VEC_O(i).p5) + " " + VEC_n6$(VEC_O(i).p6) + " " + VEC_n6$(VEC_O(i).p7) + " " + VEC_n6$(VEC_O(i).p8))
+    IF LEN(VEC_O(i).nm2) THEN s = s + VEC_at$("draw:smart", VEC_xml$(VEC_O(i).nm2))
+    IF VEC_mat_is_id%(i) = 0 THEN VEC_mat_of i, m: s = s + VEC_at$("draw:m", VEC_mat_n$(m))
+    VEC_nums_at$ = s
+END FUNCTION
+
+SUB VEC_nums_read (i AS LONG, tg AS STRING)
+    DIM v AS STRING, a AS LONG, ok AS INTEGER
+    VEC_O(i).nm2 = VEC_unxml$(DSTR_sv_attr$(tg, "draw:smart"))
+    v = DSTR_sv_attr$(tg, "draw:p"): a = 1
+    VEC_O(i).p1 = DSTR_sv_num#(v, a, ok): VEC_O(i).p2 = DSTR_sv_num#(v, a, ok): VEC_O(i).p3 = DSTR_sv_num#(v, a, ok): VEC_O(i).p4 = DSTR_sv_num#(v, a, ok)
+    VEC_O(i).p5 = DSTR_sv_num#(v, a, ok): VEC_O(i).p6 = DSTR_sv_num#(v, a, ok): VEC_O(i).p7 = DSTR_sv_num#(v, a, ok): VEC_O(i).p8 = DSTR_sv_num#(v, a, ok)
+    v = DSTR_sv_attr$(tg, "draw:m"): a = 1
+    IF LEN(v) THEN
+        VEC_O(i).ma = DSTR_sv_num#(v, a, ok): VEC_O(i).mb = DSTR_sv_num#(v, a, ok): VEC_O(i).mc = DSTR_sv_num#(v, a, ok)
+        VEC_O(i).md = DSTR_sv_num#(v, a, ok): VEC_O(i).me = DSTR_sv_num#(v, a, ok): VEC_O(i).mf = DSTR_sv_num#(v, a, ok)
+    END IF
+END SUB
+
+''
+' Object i as an element; its gradients go into defs.
+FUNCTION VEC_el$ (i AS LONG, flags AS INTEGER, defs AS STRING)
+    DIM s AS STRING, turned AS INTEGER, asPath AS INTEGER, m AS VEC_MATRIX, u AS VEC_MATRIX, o AS STRING, k AS LONG, t AS STRING, c AS STRING, drawn AS INTEGER, d0 AS STRING, d1 AS STRING
+    drawn = (flags AND VEC_SVG_DRAW)
+    turned = (VEC_mat_is_id%(i) = 0): VEC_mat_of i, m
+    SELECT CASE VEC_O(i).kind
+        CASE VEC_RECT, VEC_ELLIPSE ' (a slant changes the stroke's width in SVG: then it is written as its outline)
+            asPath = turned _ANDALSO (ABS(m.a * m.c + m.b * m.d) > 0.000001)
+        CASE ELSE: asPath = -1
+    END SELECT
+    IF asPath = 0 THEN
+        IF VEC_O(i).kind = VEC_RECT THEN
+            s = "<rect" + VEC_common$(i, flags) + VEC_at$("x", VEC_f$(VEC_O(i).p1)) + VEC_at$("y", VEC_f$(VEC_O(i).p2)) + VEC_at$("width", VEC_f$(VEC_O(i).p3)) + VEC_at$("height", VEC_f$(VEC_O(i).p4))
+            IF VEC_O(i).p5 > 0 _ANDALSO VEC_O(i).p6 > 0 THEN s = s + VEC_at$("rx", VEC_f$(VEC_O(i).p5)) + VEC_at$("ry", VEC_f$(VEC_O(i).p6))
+        ELSE
+            s = "<ellipse" + VEC_common$(i, flags) + VEC_at$("cx", VEC_f$(VEC_O(i).p1)) + VEC_at$("cy", VEC_f$(VEC_O(i).p2)) + VEC_at$("rx", VEC_f$(VEC_O(i).p3)) + VEC_at$("ry", VEC_f$(VEC_O(i).p4))
+        END IF
+        IF turned THEN s = s + VEC_at$("transform", VEC_mat_css$(m))
+    ELSE
+        VEC_nodes_of i
+        IF drawn THEN
+            FOR k = 1 TO VEC_NC
+                t = t + MID$("csya", VEC_ND(k).tp + 1, 1)
+                IF VEC_ND(k).ct > 0 THEN c = c + _IIF(LEN(c), " ", "") + _TRIM$(STR$(k)) + " " + _TRIM$(STR$(VEC_ND(k).ct)) + " " + VEC_f$(VEC_ND(k).cr)
+            NEXT k
+            IF INSTR(t, "s") = 0 _ANDALSO INSTR(t, "y") = 0 _ANDALSO INSTR(t, "a") = 0 THEN t = ""
+            IF LEN(c) THEN d0 = VEC_d$
+        END IF
+        VEC_bake: d1 = VEC_d$
+        s = "<path" + VEC_common$(i, flags) + VEC_at$("d", d1)
+        IF drawn THEN
+            IF LEN(d0) THEN s = s + VEC_at$("draw:d", d0) + VEC_at$("draw:k", c)
+            IF LEN(t) THEN s = s + VEC_at$("draw:t", t)
+            IF VEC_O(i).kind <> VEC_PATH THEN
+                s = s + VEC_at$("draw:shape", VEC_word$("path path rect ellipse star smart", VEC_O(i).kind)) + VEC_nums_at$(i)
+            END IF
+        END IF
+    END IF
+    VEC_mat_set u, 1, 0, 0, 1, 0, 0
+    IF turned _ANDALSO asPath = 0 THEN k = VEC_mat_inv%(m, u) ' (paint is in the picture's place, the element's space is turned)
+    SELECT CASE VEC_O(i).fk
+        CASE VEC_P_NONE: s = s + VEC_at$("fill", "none")
+        CASE VEC_P_GRAD: s = s + VEC_at$("fill", "url(#" + VEC_def$(VEC_O(i).fg, u, flags, defs) + ")")
+        CASE ELSE: s = s + VEC_at$("fill", VEC_hex$(VEC_O(i).fc)): o = VEC_alpha$("fill-opacity", VEC_O(i).fc, "=" + CHR$(34), " "): IF LEN(o) THEN s = s + o + CHR$(34)
+    END SELECT
+    IF VEC_O(i).rule = VEC_EVENODD THEN s = s + VEC_at$("fill-rule", "evenodd")
+    IF VEC_O(i).sk <> VEC_P_NONE THEN
+        IF VEC_O(i).sk = VEC_P_GRAD THEN
+            s = s + VEC_at$("stroke", "url(#" + VEC_def$(VEC_O(i).sg, u, flags, defs) + ")")
+        ELSE
+            s = s + VEC_at$("stroke", VEC_hex$(VEC_O(i).sc)): o = VEC_alpha$("stroke-opacity", VEC_O(i).sc, "=" + CHR$(34), " "): IF LEN(o) THEN s = s + o + CHR$(34)
+        END IF
+    ELSEIF drawn THEN
+        s = s + VEC_at$("draw:sc", VEC_hex$(VEC_O(i).sc)) ' (the colour it would have)
+    END IF
+    IF VEC_O(i).sk <> VEC_P_NONE _ORELSE drawn THEN
+        IF VEC_O(i).sw <> 1 THEN s = s + VEC_at$("stroke-width", VEC_f$(VEC_O(i).sw))
+        IF VEC_O(i).cap THEN s = s + VEC_at$("stroke-linecap", VEC_word$("butt round square", VEC_O(i).cap))
+        IF VEC_O(i).jn THEN s = s + VEC_at$("stroke-linejoin", VEC_word$("miter round bevel", VEC_O(i).jn))
+        IF VEC_O(i).ml <> 4 THEN s = s + VEC_at$("stroke-miterlimit", VEC_f$(VEC_O(i).ml))
+        IF LEN(VEC_O(i).dash) THEN s = s + VEC_at$("stroke-dasharray", VEC_O(i).dash): IF VEC_O(i).dof <> 0 THEN s = s + VEC_at$("stroke-dashoffset", VEC_f$(VEC_O(i).dof))
+    END IF
+    IF drawn _ANDALSO VEC_O(i).fk = VEC_P_NONE THEN s = s + VEC_at$("draw:fc", VEC_hex$(VEC_O(i).fc))
+    IF LEN(VEC_O(i).tg) THEN s = s + VEC_fade$(VEC_O(i).tg, u, flags, defs)
+    VEC_el$ = s + "/>"
+END FUNCTION
+
+''
+' A transparency gradient as an attribute: DRAW's own, for others a mask of it (u = the place's
+' matrix, the other way round).
+FUNCTION VEC_fade$ (g AS STRING, u AS VEC_MATRIX, flags AS INTEGER, defs AS STRING)
+    DIM k AS INTEGER, id AS STRING, p AS LONG, n AS LONG, h AS STRING
+    IF flags AND VEC_SVG_DRAW THEN VEC_fade$ = VEC_at$("draw:alpha", g): EXIT FUNCTION
+    VEC_grad_get g
+    FOR k = 0 TO VEC_G.n - 1: VEC_GS(k).col = VEC_GS(k).col OR &H00FFFFFF~&: NEXT k
+    h = VEC_grad$: id = VEC_def$(h, u, flags, defs)
+    h = VEC_at$("maskUnits", "userSpaceOnUse") + VEC_at$("x", "-10000") + VEC_at$("y", "-10000") + VEC_at$("width", "20000") + VEC_at$("height", "20000")
+    h = h + "><rect" + MID$(h, INSTR(h, " x=")) + VEC_at$("fill", "url(#" + id + ")") + "/></mask>"
+    DO: p = INSTR(p + 1, defs, "<mask id="): IF p = 0 THEN EXIT DO
+        n = n + 1
+    LOOP
+    p = INSTR(defs, h)
+    IF p THEN
+        id = MID$(defs, _INSTRREV(p, defs, "id=") + 4): id = LEFT$(id, INSTR(id, CHR$(34)) - 1)
+    ELSE
+        id = "m" + _TOSTR$(n + 1): defs = defs + "<mask" + VEC_at$("id", id) + h + _IIF(flags AND VEC_SVG_PRETTY, CHR$(10), "")
+    END IF
+    VEC_fade$ = VEC_at$("mask", "url(#" + id + ")")
+END FUNCTION
+
+FUNCTION VEC_mat_n$ (m AS VEC_MATRIX)
+    VEC_mat_n$ = VEC_n6$(m.a) + " " + VEC_n6$(m.b) + " " + VEC_n6$(m.c) + " " + VEC_n6$(m.d) + " " + VEC_f$(m.e) + " " + VEC_f$(m.f)
+END FUNCTION
+
+FUNCTION VEC_mat_css$ (m AS VEC_MATRIX)
+    VEC_mat_css$ = "matrix(" + VEC_mat_n$(m) + ")"
+END FUNCTION
+
+''
+' The gradient g in defs (once), seen from an element whose space is u: its id.
+FUNCTION VEC_def$ (g AS STRING, u AS VEC_MATRIX, flags AS INTEGER, defs AS STRING)
+    DIM s AS STRING, k AS INTEGER, p AS LONG, id AS STRING, j AS INTEGER, m AS VEC_MATRIX, e AS STRING, q AS DOUBLE, c AS _UNSIGNED LONG, n AS LONG, nl AS STRING, ex AS INTEGER
+    VEC_grad_get g: VEC_mat_mul u, VEC_G.m, m
+    IF flags AND VEC_SVG_PRETTY THEN nl = CHR$(10)
+    e = _IIF(VEC_G.kind = 2, "radialGradient", "linearGradient")
+    s = VEC_at$("gradientUnits", "userSpaceOnUse")
+    IF VEC_G.kind = 2 THEN
+        s = s + VEC_at$("cx", VEC_f$(VEC_G.x1)) + VEC_at$("cy", VEC_f$(VEC_G.y1)) + VEC_at$("r", VEC_f$(VEC_G.x2))
+        IF VEC_G.fx <> VEC_G.x1 _ORELSE VEC_G.fy <> VEC_G.y1 THEN s = s + VEC_at$("fx", VEC_f$(VEC_G.fx)) + VEC_at$("fy", VEC_f$(VEC_G.fy))
+    ELSE
+        s = s + VEC_at$("x1", VEC_f$(VEC_G.x1)) + VEC_at$("y1", VEC_f$(VEC_G.y1)) + VEC_at$("x2", VEC_f$(VEC_G.x2)) + VEC_at$("y2", VEC_f$(VEC_G.y2))
+        IF VEC_G.kind = 3 _ANDALSO (flags AND VEC_SVG_DRAW) THEN s = s + VEC_at$("draw:kind", "conical") ' (SVG has none: linear elsewhere)
+    END IF
+    IF VEC_G.spread THEN s = s + VEC_at$("spreadMethod", VEC_word$("pad reflect repeat", VEC_G.spread))
+    IF ABS(m.a - 1) + ABS(m.b) + ABS(m.c) + ABS(m.d - 1) + ABS(m.e) + ABS(m.f) > 0.0000001 THEN s = s + VEC_at$("gradientTransform", VEC_mat_css$(m))
+    s = s + ">"
+    FOR k = 0 TO VEC_G.n - 1
+        s = s + VEC_stop$(VEC_GS(k).pos, VEC_GS(k).col, _IIF((flags AND VEC_SVG_DRAW) _ANDALSO VEC_GS(k).md <> 0.5, VEC_at$("draw:mid", VEC_f$(VEC_GS(k).md)), ""))
+        IF k < VEC_G.n - 1 _ANDALSO ABS(VEC_GS(k).md - 0.5) >= 0.001 THEN ' SVG has no midpoints: stops along the curve
+            FOR j = 1 TO 7
+                q = VEC_GS(k).pos + (VEC_GS(k + 1).pos - VEC_GS(k).pos) * j / 8: c = VEC_grad_at~&(q)
+                s = s + VEC_stop$(q, c, _IIF(flags AND VEC_SVG_DRAW, VEC_at$("draw:x", "1"), ""))
+            NEXT j
+        END IF
+    NEXT k
+    s = s + "</" + e + ">"
+    p = INSTR(defs, CHR$(34) + s) ' (the same one again)
+    IF p THEN
+        id = MID$(defs, _INSTRREV(p, defs, "id=") + 4): VEC_def$ = LEFT$(id, INSTR(id, CHR$(34)) - 1): ex = -1
+    END IF
+    IF ex THEN EXIT FUNCTION
+    p = 1
+    DO: p = INSTR(p, defs, "Gradient id="): IF p = 0 THEN EXIT DO
+        n = n + 1: p = p + 1
+    LOOP
+    id = "g" + _TRIM$(STR$(n + 1))
+    defs = defs + _IIF(LEN(nl), "    ", "") + "<" + e + VEC_at$("id", id) + s + nl
+    VEC_def$ = id
+END FUNCTION
+
+FUNCTION VEC_stop$ (p AS DOUBLE, c AS _UNSIGNED LONG, more AS STRING)
+    DIM o AS STRING
+    IF _ALPHA32(c) < 255 THEN o = VEC_at$("stop-opacity", VEC_f$(_ALPHA32(c) / 255))
+    VEC_stop$ = "<stop" + VEC_at$("offset", VEC_f$(p)) + VEC_at$("stop-color", VEC_hex$(c)) + o + more + "/>"
+END FUNCTION
+
+' =============================================================================
+' SVG IN
+' =============================================================================
+
+''
+' SVG text t as the picture: its size (made to fit fitW x fitH when they are > 0 and it
+' is bigger) and objects - rects, ellipses, lines, polygons, paths, groups, <use>,
+' styles (attributes, style="", a <style> sheet's tag / .class / #id rules), gradients.
+' FALSE + VEC_ERR when there is nothing to read; VEC_SKIP names what was left out.
+FUNCTION VEC_read% (t AS STRING, fitW AS LONG, fitH AS LONG)
+    DIM p AS LONG, q AS LONG, tg AS STRING, m AS STRING, w AS LONG, h AS LONG
+    VEC_clear 1, 1
+    p = INSTR(t, "<svg")
+    IF p = 0 THEN p = INSTR(t, ":svg"): IF p THEN p = _INSTRREV(p, t, "<")
+    IF p = 0 THEN VEC_ERR = "no <svg> in it": EXIT FUNCTION
+    q = DSTR_sv_tag_end&(t, p): IF q = 0 THEN VEC_ERR = "the <svg> tag is not closed": EXIT FUNCTION
+    tg = MID$(t, p, q - p + 1)
+    m = VEC_frame$(tg, fitW, fitH, w, h): IF LEN(m) = 0 THEN EXIT FUNCTION
+    VEC_W = w: VEC_H = h
+    VEC_css_read t
+    VEC_read_els t, q + 1, m, VEC_decl$(tg, "svg", ""), 0, 0
+    IF VEC_N = 0 _ANDALSO LEN(VEC_SKIP) > 0 THEN VEC_ERR = "nothing DRAW can edit (left out: " + VEC_SKIP + ")": EXIT FUNCTION
+    VEC_read% = -1
+END FUNCTION
+
+''
+' Where an <svg ...> tag puts its picture (a matrix for VEC_read_els): its viewBox laid into its
+' width x height, made to fit fitW x fitH when they are > 0 and it is bigger. w, h = its size
+' then. "" with VEC_ERR when it has none.
+FUNCTION VEC_frame$ (tg AS STRING, fitW AS LONG, fitH AS LONG, w AS LONG, h AS LONG)
+    DIM vb AS STRING, vi AS LONG, ok AS INTEGER, vbx AS DOUBLE, vby AS DOUBLE, vbw AS DOUBLE, vbh AS DOUBLE, sw AS DOUBLE, sh AS DOUBLE, s AS DOUBLE, k AS DOUBLE
+    vb = DSTR_sv_attr$(tg, "viewBox"): vi = 1
+    vbx = DSTR_sv_num#(vb, vi, ok): vby = DSTR_sv_num#(vb, vi, ok): vbw = DSTR_sv_num#(vb, vi, ok): vbh = DSTR_sv_num#(vb, vi, ok)
+    IF ok = 0 _ORELSE vbw <= 0 _ORELSE vbh <= 0 THEN vbx = 0: vby = 0: vbw = 0: vbh = 0
+    sw = DSTR_sv_len#(DSTR_sv_attr$(tg, "width")): sh = DSTR_sv_len#(DSTR_sv_attr$(tg, "height"))
+    IF vbw = 0 THEN vbw = sw: vbh = sh
+    IF sw <= 0 THEN sw = _IIF(sh > 0 _ANDALSO vbh > 0, sh * vbw / _MAX(vbh, 1E-9), vbw)
+    IF sh <= 0 THEN sh = _IIF(vbw > 0, sw * vbh / _MAX(vbw, 1E-9), vbh)
+    IF sw <= 0 _ORELSE sh <= 0 _ORELSE vbw <= 0 _ORELSE vbh <= 0 THEN VEC_ERR = "it has no size (no width / height or viewBox)": EXIT FUNCTION
+    s = _MIN(sw / vbw, sh / vbh): k = 1
+    IF fitW > 0 _ANDALSO fitH > 0 _ANDALSO (sw > fitW _ORELSE sh > fitH) THEN k = _MIN(fitW / sw, fitH / sh)
+    w = _MAX(1, INT(sw * k + 0.5)): h = _MAX(1, INT(sh * k + 0.5))
+    VEC_frame$ = DSTR_sv_m$(s * k, 0, 0, s * k, (-vbx * s + (sw - vbw * s) / 2) * k, (-vby * s + (sh - vbh * s) / 2) * k)
+END FUNCTION
+
+''
+' SVG text t - whole, or a piece without its <svg> (<path .../>, <g>...) - added to the
+' picture, selected: DRAW's own as it is, anything else its own size, made smaller when it is
+' bigger than the picture. Returns how many objects came in at the top level.
+FUNCTION VEC_read_piece% (tIn AS STRING)
+    DIM t AS STRING, n0 AS LONG, i AS LONG, n AS INTEGER, p AS LONG, q AS LONG, m AS STRING, tg AS STRING, w AS LONG, h AS LONG
+    t = tIn: n0 = VEC_N
+    FOR i = 1 TO VEC_N: VEC_O(i).sel = 0: NEXT i
+    VEC_css_read t
+    m = DSTR_sv_m$(1, 0, 0, 1, 0, 0)
+    p = INSTR(t, "<svg")
+    IF p THEN q = DSTR_sv_tag_end&(t, p)
+    IF q THEN
+        tg = MID$(t, p, q - p + 1)
+        IF INSTR(tg, VEC_NS) = 0 THEN m = VEC_frame$(tg, VEC_W, VEC_H, w, h): IF LEN(m) = 0 THEN m = DSTR_sv_m$(1, 0, 0, 1, 0, 0)
+        VEC_read_els t, q + 1, m, VEC_decl$(tg, "svg", ""), 0, 0
+    ELSE
+        VEC_read_els t, 1, m, "", 0, 0
+    END IF
+    FOR i = n0 + 1 TO VEC_N
+        IF VEC_O(i).par = 0 THEN VEC_O(i).sel = -1: n = n + 1
+    NEXT i
+    VEC_read_piece% = n
+END FUNCTION
+
+''
+' The <style> sheets of t into VEC_CSS: LF + selector + "{" + declarations + "}" each.
+SUB VEC_css_read (t AS STRING)
+    DIM p AS LONG, e AS LONG, c AS STRING, a AS LONG, b AS LONG, sl AS STRING, d AS STRING, k AS LONG, one AS STRING
+    VEC_CSS = ""
+    p = 1
+    DO
+        p = INSTR(p, t, "<style"): IF p = 0 THEN EXIT DO
+        p = INSTR(p, t, ">") + 1: e = INSTR(p, t, "</style"): IF e = 0 _ORELSE p = 1 THEN EXIT DO
+        c = MID$(t, p, e - p): p = e + 1
+        DO ' comments out
+            a = INSTR(c, "/*"): IF a = 0 THEN EXIT DO
+            b = INSTR(a + 2, c, "*/"): IF b = 0 THEN c = LEFT$(c, a - 1) ELSE c = LEFT$(c, a - 1) + MID$(c, b + 2)
+        LOOP
+        a = INSTR(c, "<![CDATA["): IF a THEN c = MID$(c, a + 9): a = INSTR(c, "]]>"): IF a THEN c = LEFT$(c, a - 1)
+        a = 1
+        DO
+            b = INSTR(a, c, "{"): IF b = 0 THEN EXIT DO
+            sl = MID$(c, a, b - a): a = INSTR(b, c, "}"): IF a = 0 THEN EXIT DO
+            d = VEC_css_tidy$(MID$(c, b + 1, a - b - 1)): a = a + 1
+            sl = sl + ","
+            DO
+                k = INSTR(sl, ","): IF k = 0 THEN EXIT DO
+                one = VEC_trim$(LEFT$(sl, k - 1)): sl = MID$(sl, k + 1)
+                IF LEN(one) THEN VEC_CSS = VEC_CSS + CHR$(10) + one + "{" + d + "}"
+            LOOP
+        LOOP
+    LOOP
+END SUB
+
+''
+' The declarations the sheet has for one selector, all of them in order.
+FUNCTION VEC_css_for$ (sl AS STRING)
+    DIM p AS LONG, e AS LONG, o AS STRING
+    IF LEN(VEC_CSS) = 0 THEN EXIT FUNCTION
+    p = 1
+    DO
+        p = INSTR(p, VEC_CSS, CHR$(10) + sl + "{"): IF p = 0 THEN EXIT DO
+        p = p + LEN(sl) + 2: e = INSTR(p, VEC_CSS, "}")
+        o = o + MID$(VEC_CSS, p, e - p): p = e
+    LOOP
+    VEC_css_for$ = o
+END FUNCTION
+
+''
+' Tag tg's declarations on top of its parent's: attributes, the sheet, style="".
+FUNCTION VEC_decl$ (tg AS STRING, nm AS STRING, up AS STRING)
+    DIM s AS STRING, v AS STRING, k AS INTEGER, w AS STRING, p AS LONG, n AS STRING
+    s = up
+    IF LEN(s) > 4000 THEN s = VEC_decl_short$(s)
+    FOR k = 0 TO 15
+        n = VEC_word$("fill fill-opacity fill-rule stroke stroke-opacity stroke-width stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset color opacity display visibility clip-path", k)
+        v = DSTR_sv_attr$(tg, n)
+        IF LEN(v) THEN s = s + n + ":" + v + ";"
+    NEXT k
+    IF LEN(VEC_CSS) THEN
+        s = s + VEC_css_for$("*") + VEC_css_for$(nm)
+        v = DSTR_sv_attr$(tg, "class") + " "
+        DO
+            p = INSTR(v, " "): IF p = 0 THEN EXIT DO
+            w = LEFT$(v, p - 1): v = MID$(v, p + 1)
+            IF LEN(w) THEN s = s + VEC_css_for$("." + w) + VEC_css_for$(nm + "." + w)
+        LOOP
+        v = DSTR_sv_attr$(tg, "id"): IF LEN(v) THEN s = s + VEC_css_for$("#" + v)
+    END IF
+    v = DSTR_sv_attr$(tg, "style"): IF LEN(v) THEN s = s + VEC_css_tidy$(v)
+    VEC_decl$ = s
+END FUNCTION
+
+FUNCTION VEC_decl_short$ (s AS STRING)
+    DIM k AS INTEGER, n AS STRING, v AS STRING, o AS STRING
+    FOR k = 0 TO 14
+        n = VEC_word$("fill fill-opacity fill-rule stroke stroke-opacity stroke-width stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset color opacity display visibility", k)
+        v = VEC_prop$(s, n): IF LEN(v) THEN o = o + n + ":" + v + ";"
+    NEXT k
+    VEC_decl_short$ = o
+END FUNCTION
+
+SUB VEC_skipped (nm AS STRING)
+    IF INSTR(VEC_SKIP, "<" + nm + ">") = 0 THEN VEC_SKIP = VEC_SKIP + _IIF(LEN(VEC_SKIP), " ", "") + "<" + nm + ">"
+END SUB
+
+''
+' The elements of t from p on - to the end tag of the element p is in, or the end - under
+' matrix m0 and declarations d0, into group par. deep counts <use> in <use>.
+SUB VEC_read_els (t AS STRING, pIn AS LONG, m0 AS STRING, d0 AS STRING, par0 AS LONG, deep AS INTEGER)
+    DIM p AS LONG, q AS LONG, tg AS STRING, nm AS STRING, closing AS INTEGER, selfc AS INTEGER, lv AS INTEGER, v AS STRING, i AS LONG, d AS STRING, r AS LONG, m AS STRING, h AS STRING
+    DIM ms(0 TO 63) AS STRING, ds(0 TO 63) AS STRING, ps(0 TO 63) AS LONG, o AS VEC_MATRIX, u AS VEC_MATRIX, w AS VEC_MATRIX, ok AS INTEGER
+    ms(0) = m0: ds(0) = d0: ps(0) = par0: p = pIn
+    DO
+        p = INSTR(p, t, "<"): IF p = 0 THEN EXIT DO
+        IF MID$(t, p, 4) = "<!--" THEN
+            q = INSTR(p + 4, t, "-->"): IF q = 0 THEN EXIT DO
+            p = q + 3: _CONTINUE
+        END IF
+        IF MID$(t, p, 9) = "<![CDATA[" THEN
+            q = INSTR(p + 9, t, "]]>"): IF q = 0 THEN EXIT DO
+            p = q + 3: _CONTINUE
+        END IF
+        q = DSTR_sv_tag_end&(t, p): IF q = 0 THEN EXIT DO
+        tg = MID$(t, p, q - p + 1)
+        IF MID$(tg, 2, 1) = "?" _ORELSE MID$(tg, 2, 1) = "!" THEN p = q + 1: _CONTINUE
+        closing = (MID$(tg, 2, 1) = "/"): selfc = (MID$(tg, LEN(tg) - 1, 1) = "/")
+        nm = DSTR_sv_name$(tg)
+        IF closing THEN
+            p = q + 1
+            IF lv = 0 THEN EXIT DO ' (the end of what p was in)
+            IF nm = "g" _ORELSE nm = "svg" _ORELSE nm = "a" _ORELSE nm = "switch" _ORELSE nm = "symbol" THEN
+                IF ps(lv) <> ps(lv - 1) THEN ' (a group nothing came into)
+                    i = VEC_idx&(ps(lv)): IF i THEN IF VEC_end&(i) = i THEN VEC_delete i
+                END IF
+                lv = lv - 1
+            END IF
+            _CONTINUE
+        END IF
+        SELECT CASE nm
+            CASE "g", "svg", "a", "switch", "symbol"
+                IF nm = "symbol" _ANDALSO deep = 0 THEN p = VEC_past&(t, p, q, selfc): _CONTINUE
+                p = q + 1
+                IF selfc _ORELSE lv >= 62 THEN _CONTINUE
+                d = VEC_decl$(tg, nm, VEC_no_op$(ds(lv)))
+                i = VEC_new&(VEC_GROUP, ps(lv))
+                VEC_el_common i, tg, d
+                ms(lv + 1) = DSTR_sv_mul$(ms(lv), DSTR_sv_xform$(DSTR_sv_attr$(tg, "transform")))
+                IF nm = "svg" THEN ms(lv + 1) = DSTR_sv_mul$(ms(lv + 1), DSTR_sv_m$(1, 0, 0, 1, DSTR_sv_len#(DSTR_sv_attr$(tg, "x")), DSTR_sv_len#(DSTR_sv_attr$(tg, "y"))))
+                ds(lv + 1) = d: ps(lv + 1) = VEC_O(i).id: lv = lv + 1
+                v = DSTR_sv_attr$(tg, "draw:alpha")
+                IF LEN(v) THEN
+                    VEC_mat_set u, DSTR_sv_mv#(ms(lv), 0), DSTR_sv_mv#(ms(lv), 1), DSTR_sv_mv#(ms(lv), 2), DSTR_sv_mv#(ms(lv), 3), DSTR_sv_mv#(ms(lv), 4), DSTR_sv_mv#(ms(lv), 5)
+                    VEC_O(i).tg = VEC_grad_move$(v, u)
+                END IF
+                IF LEN(DSTR_sv_attr$(tg, "draw:p")) THEN ' (a solid made from numbers)
+                    VEC_nums_read i, tg
+                    v = DSTR_sv_attr$(tg, "draw:fc"): IF LEN(v) THEN VEC_O(i).fc = VEC_col~&(v, 0, ok)
+                    VEC_mat_of i, o
+                    VEC_mat_set u, DSTR_sv_mv#(ms(lv), 0), DSTR_sv_mv#(ms(lv), 1), DSTR_sv_mv#(ms(lv), 2), DSTR_sv_mv#(ms(lv), 3), DSTR_sv_mv#(ms(lv), 4), DSTR_sv_mv#(ms(lv), 5)
+                    VEC_mat_mul u, o, w: VEC_mat_to i, w
+                END IF
+            CASE "path", "line", "polyline", "polygon", "rect", "circle", "ellipse"
+                VEC_read_shape nm, tg, DSTR_sv_mul$(ms(lv), DSTR_sv_xform$(DSTR_sv_attr$(tg, "transform"))), VEC_decl$(tg, nm, VEC_no_op$(ds(lv))), ps(lv), t
+                p = q + 1
+            CASE "use"
+                h = DSTR_sv_attr$(tg, "href"): IF LEN(h) = 0 THEN h = DSTR_sv_attr$(tg, "xlink:href")
+                r = 0: IF LEFT$(h, 1) = "#" THEN r = VEC_find_id&(t, MID$(h, 2))
+                IF r > 0 _ANDALSO deep < 8 THEN
+                    m = DSTR_sv_mul$(DSTR_sv_mul$(ms(lv), DSTR_sv_xform$(DSTR_sv_attr$(tg, "transform"))), DSTR_sv_m$(1, 0, 0, 1, DSTR_sv_len#(DSTR_sv_attr$(tg, "x")), DSTR_sv_len#(DSTR_sv_attr$(tg, "y"))))
+                    v = MID$(t, r, VEC_past&(t, r, DSTR_sv_tag_end&(t, r), (MID$(t, DSTR_sv_tag_end&(t, r) - 1, 1) = "/")) - r)
+                    VEC_read_els v + VEC_defs_of$(t), 1, m, VEC_decl$(tg, "use", VEC_no_op$(ds(lv))), ps(lv), deep + 1
+                ELSE
+                    VEC_skipped "use"
+                END IF
+                p = VEC_past&(t, p, q, selfc)
+            CASE "text", "image", "foreignobject"
+                VEC_skipped nm
+                p = VEC_past&(t, p, q, selfc)
+            CASE ELSE ' defs, gradients, style, title, metadata, filters, sodipodi ...
+                p = VEC_past&(t, p, q, selfc)
+        END SELECT
+    LOOP
+END SUB
+
+''
+' For <use>: the document's defs behind the piece, so its url(#) paint is found.
+FUNCTION VEC_defs_of$ (t AS STRING)
+    DIM p AS LONG, e AS LONG, o AS STRING
+    p = 1
+    DO
+        p = INSTR(p, t, "<defs"): IF p = 0 THEN EXIT DO
+        e = INSTR(p, t, "</defs>"): IF e = 0 THEN EXIT DO
+        o = o + MID$(t, p, e - p + 7): p = e
+    LOOP
+    VEC_defs_of$ = o
+END FUNCTION
+
+''
+' Declarations without opacity / display (they do not go down to the members: the group has them).
+FUNCTION VEC_no_op$ (s AS STRING)
+    IF INSTR(s, "opacity:") = 0 _ANDALSO INSTR(s, "display:") = 0 THEN VEC_no_op$ = s: EXIT FUNCTION
+    VEC_no_op$ = s + "opacity:1;display:inline;"
+END FUNCTION
+
+''
+' The place after the element whose tag is p - q in t.
+FUNCTION VEC_past& (t AS STRING, p AS LONG, q AS LONG, selfc AS INTEGER)
+    DIM nm AS STRING, d AS INTEGER, a AS LONG, e AS LONG, full AS STRING, c AS STRING, i AS LONG
+    VEC_past& = q + 1
+    IF selfc THEN EXIT FUNCTION
+    i = p + 1
+    DO WHILE INSTR(" />" + CHR$(9) + CHR$(10) + CHR$(13), MID$(t, i, 1)) = 0: i = i + 1: LOOP
+    nm = MID$(t, p + 1, i - p - 1): full = "<" + nm: d = 1: a = q + 1
+    DO
+        a = INSTR(a, t, "<"): IF a = 0 THEN VEC_past& = LEN(t) + 1: EXIT FUNCTION
+        IF MID$(t, a, LEN(nm) + 2) = "</" + nm THEN
+            d = d - 1: e = INSTR(a, t, ">"): IF e = 0 THEN e = LEN(t)
+            IF d = 0 THEN VEC_past& = e + 1: EXIT FUNCTION
+            a = e
+        ELSEIF MID$(t, a, LEN(full)) = full THEN
+            c = MID$(t, a + LEN(full), 1)
+            e = DSTR_sv_tag_end&(t, a): IF e = 0 THEN VEC_past& = LEN(t) + 1: EXIT FUNCTION
+            IF (c = " " _ORELSE c = ">" _ORELSE ASC(c + " ") < 32) _ANDALSO MID$(t, e - 1, 1) <> "/" THEN d = d + 1
+            a = e
+        ELSE
+            a = a + 1
+        END IF
+    LOOP
+END FUNCTION
+
+''
+' Where the element with this id starts (its <); 0 = there is none.
+FUNCTION VEC_find_id& (t AS STRING, id AS STRING)
+    DIM p AS LONG, k AS INTEGER, q AS STRING
+    FOR k = 0 TO 1
+        q = _IIF(k = 0, CHR$(34), "'"): p = 1
+        DO
+            p = INSTR(p, t, "id=" + q + id + q): IF p = 0 THEN EXIT DO
+            IF ASC(t, p - 1) <= 32 THEN VEC_find_id& = _INSTRREV(p, t, "<"): EXIT FUNCTION
+            p = p + 1
+        LOOP
+    NEXT k
+END FUNCTION
+
+''
+' Id, name, lock, hidden, opacity of a tag onto object i.
+SUB VEC_el_common (i AS LONG, tg AS STRING, d AS STRING)
+    DIM v AS STRING, n AS LONG
+    v = DSTR_sv_attr$(tg, "draw:name")
+    IF LEN(v) THEN VEC_O(i).nm = VEC_unxml$(v)
+    v = DSTR_sv_attr$(tg, "id")
+    IF LEFT$(v, 1) = "o" _ANDALSO VAL(MID$(v, 2)) > 0 THEN ' DRAW's own ids stay
+        n = VAL(MID$(v, 2))
+        IF "o" + _TRIM$(STR$(n)) = v _ANDALSO VEC_idx&(n) = 0 THEN VEC_O(i).id = n: IF n >= VEC_NEXT THEN VEC_NEXT = n + 1
+    ELSEIF LEN(VEC_O(i).nm) = 0 THEN
+        v = _IIF(LEN(DSTR_sv_attr$(tg, "inkscape:label")), DSTR_sv_attr$(tg, "inkscape:label"), v)
+        VEC_O(i).nm = VEC_unxml$(v)
+    END IF
+    VEC_O(i).fr = VAL(DSTR_sv_attr$(tg, "draw:frame"))
+    IF DSTR_sv_attr$(tg, "draw:lock") = "1" _ORELSE DSTR_sv_attr$(tg, "sodipodi:insensitive") = "true" THEN VEC_O(i).lck = -1
+    IF LCASE$(VEC_prop$(d, "display")) = "none" _ORELSE LCASE$(VEC_prop$(d, "visibility")) = "hidden" THEN VEC_O(i).hid = -1
+    v = VEC_prop$(d, "opacity"): IF LEN(v) THEN VEC_O(i).op = _MAX(0, _MIN(1, VEC_num#(v)))
+END SUB
+
+''
+' One shape's tag as an object in group par.
+SUB VEC_read_shape (nm AS STRING, tg AS STRING, ms AS STRING, d AS STRING, par AS LONG, t AS STRING)
+    DIM i AS LONG, m AS VEC_MATRIX, x AS DOUBLE, y AS DOUBLE, w AS DOUBLE, h AS DOUBLE, rx AS DOUBLE, ry AS DOUBLE, k AS LONG, ok AS INTEGER, s AS STRING, v AS STRING, n AS LONG, a AS LONG, det AS DOUBLE, o AS DOUBLE
+    i = VEC_new&(VEC_PATH, par)
+    VEC_el_common i, tg, d
+    SELECT CASE nm
+        CASE "rect"
+            w = DSTR_sv_len#(DSTR_sv_attr$(tg, "width")): h = DSTR_sv_len#(DSTR_sv_attr$(tg, "height"))
+            IF w <= 0 _ORELSE h <= 0 THEN VEC_delete i: EXIT SUB
+            VEC_O(i).kind = VEC_RECT
+            rx = DSTR_sv_len#(DSTR_sv_attr$(tg, "rx")): ry = DSTR_sv_len#(DSTR_sv_attr$(tg, "ry"))
+            IF rx = 0 THEN rx = ry
+            IF ry = 0 THEN ry = rx
+            VEC_O(i).p1 = DSTR_sv_len#(DSTR_sv_attr$(tg, "x")): VEC_O(i).p2 = DSTR_sv_len#(DSTR_sv_attr$(tg, "y")): VEC_O(i).p3 = w: VEC_O(i).p4 = h
+            VEC_O(i).p5 = _MIN(rx, w / 2): VEC_O(i).p6 = _MIN(ry, h / 2)
+        CASE "circle", "ellipse"
+            rx = DSTR_sv_len#(DSTR_sv_attr$(tg, "rx")): ry = DSTR_sv_len#(DSTR_sv_attr$(tg, "ry"))
+            IF nm = "circle" THEN rx = DSTR_sv_len#(DSTR_sv_attr$(tg, "r")): ry = rx
+            IF rx <= 0 THEN rx = ry
+            IF ry <= 0 THEN ry = rx
+            IF rx <= 0 THEN VEC_delete i: EXIT SUB
+            VEC_O(i).kind = VEC_ELLIPSE
+            VEC_O(i).p1 = DSTR_sv_len#(DSTR_sv_attr$(tg, "cx")): VEC_O(i).p2 = DSTR_sv_len#(DSTR_sv_attr$(tg, "cy")): VEC_O(i).p3 = rx: VEC_O(i).p4 = ry
+        CASE "line"
+            VEC_NC = 0
+            VEC_node_add DSTR_sv_len#(DSTR_sv_attr$(tg, "x1")), DSTR_sv_len#(DSTR_sv_attr$(tg, "y1")), -1
+            VEC_node_add DSTR_sv_len#(DSTR_sv_attr$(tg, "x2")), DSTR_sv_len#(DSTR_sv_attr$(tg, "y2")), 0
+            VEC_O(i).d = VEC_nodes$
+        CASE "polyline", "polygon"
+            s = DSTR_sv_attr$(tg, "points"): a = 1: VEC_NC = 0
+            DO
+                x = DSTR_sv_num#(s, a, ok): IF ok = 0 THEN EXIT DO
+                y = DSTR_sv_num#(s, a, ok): IF ok = 0 THEN EXIT DO
+                VEC_node_add x, y, VEC_NC = 0
+            LOOP
+            IF VEC_NC < 2 THEN VEC_delete i: EXIT SUB
+            IF nm = "polygon" THEN VEC_ND(1).cl = -1
+            VEC_O(i).d = VEC_nodes$
+        CASE "path"
+            s = DSTR_sv_attr$(tg, "draw:d"): IF LEN(s) = 0 THEN s = DSTR_sv_attr$(tg, "d")
+            VEC_d_read s
+            v = DSTR_sv_attr$(tg, "draw:t")
+            IF LEN(v) = VEC_NC THEN
+                FOR k = 1 TO VEC_NC: VEC_ND(k).tp = _MAX(0, INSTR("csya", MID$(v, k, 1)) - 1): NEXT k
+            ELSE
+                VEC_guess_types
+            END IF
+            v = DSTR_sv_attr$(tg, "draw:k"): a = 1
+            DO WHILE LEN(v)
+                n = DSTR_sv_num#(v, a, ok): IF ok = 0 THEN EXIT DO
+                x = DSTR_sv_num#(v, a, ok): y = DSTR_sv_num#(v, a, ok)
+                IF n >= 1 _ANDALSO n <= VEC_NC THEN VEC_ND(n).ct = _MAX(0, _MIN(3, x)): VEC_ND(n).cr = y
+            LOOP
+            IF VEC_NC = 0 THEN VEC_delete i: EXIT SUB
+            VEC_O(i).d = VEC_nodes$
+            v = DSTR_sv_attr$(tg, "draw:shape")
+            IF LEN(v) THEN
+                k = VEC_word_of%("path path rect ellipse star smart", v)
+                IF k >= VEC_RECT THEN
+                    VEC_O(i).kind = k: VEC_nums_read i, tg
+                    IF VEC_O(i).kind <> VEC_SMART THEN VEC_O(i).d = ""
+                END IF
+            END IF
+    END SELECT
+    ' its look, then where its group / transform puts it
+    o = VEC_O(i).op
+    VEC_style_put i, d, t
+    VEC_style_fit i, d ' (a style copied from another object: its gradients onto this one's box)
+    VEC_O(i).op = o
+    v = DSTR_sv_attr$(tg, "draw:sc"): IF LEN(v) THEN VEC_O(i).sc = VEC_col~&(v, 0, ok)
+    v = DSTR_sv_attr$(tg, "draw:fc"): IF LEN(v) THEN VEC_O(i).fc = VEC_col~&(v, 0, ok)
+    v = DSTR_sv_attr$(tg, "draw:alpha"): IF LEN(v) THEN VEC_O(i).tg = v
+    VEC_mat_set m, DSTR_sv_mv#(ms, 0), DSTR_sv_mv#(ms, 1), DSTR_sv_mv#(ms, 2), DSTR_sv_mv#(ms, 3), DSTR_sv_mv#(ms, 4), DSTR_sv_mv#(ms, 5)
+    IF ABS(m.a - 1) + ABS(m.b) + ABS(m.c) + ABS(m.d - 1) + ABS(m.e) + ABS(m.f) > 1E-9 THEN
+        VEC_apply i, m
+        det = SQR(ABS(m.a * m.d - m.b * m.c)) ' (SVG scales the stroke with the shape)
+        IF ABS(det - 1) > 0.000001 THEN
+            VEC_O(i).sw = VEC_O(i).sw * det: VEC_O(i).dof = VEC_O(i).dof * det
+            IF LEN(VEC_O(i).dash) THEN VEC_O(i).dash = VEC_dash_scale$(VEC_O(i).dash, det)
+        END IF
+    END IF
+END SUB
+
+FUNCTION VEC_dash_scale$ (s AS STRING, k AS DOUBLE)
+    DIM i AS LONG, ok AS INTEGER, v AS DOUBLE, o AS STRING
+    i = 1
+    DO
+        v = DSTR_sv_num#(s, i, ok): IF ok = 0 THEN EXIT DO
+        o = o + _IIF(LEN(o), " ", "") + VEC_f$(v * k)
+    LOOP
+    VEC_dash_scale$ = o
+END FUNCTION
+
+''
+' Types for nodes read from plain SVG: handles in line = smooth (equal too = symmetric).
+SUB VEC_guess_types
+    DIM k AS LONG, ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by AS DOUBLE, la AS DOUBLE, lb AS DOUBLE
+    FOR k = 1 TO VEC_NC
+        ax = VEC_ND(k).ix - VEC_ND(k).x: ay = VEC_ND(k).iy - VEC_ND(k).y: bx = VEC_ND(k).ox - VEC_ND(k).x: by = VEC_ND(k).oy - VEC_ND(k).y
+        la = _HYPOT(ax, ay): lb = _HYPOT(bx, by)
+        VEC_ND(k).tp = VEC_CUSP
+        IF la > 0.001 _ANDALSO lb > 0.001 THEN
+            IF (ax * bx + ay * by) / la / lb < -0.9999 THEN VEC_ND(k).tp = _IIF(ABS(la - lb) < 0.01 * la + 0.001, VEC_SYMM, VEC_SMOOTH)
+        END IF
+    NEXT k
+END SUB
+
+''
+' Gradient #id of t as gradient text for object i (its box: gradientUnits =
+' objectBoundingBox); what it leaves out comes from the one its href names.
+FUNCTION VEC_grad_read$ (t AS STRING, id AS STRING, i AS LONG)
+    DIM p AS LONG, e AS LONG, tg AS STRING, nm AS STRING, r AS LONG, k AS INTEGER, box AS INTEGER, v AS STRING, m AS VEC_MATRIX, b AS VEC_MATRIX, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    DIM w AS LONG, s AS STRING, d AS STRING, ok AS INTEGER, c AS _UNSIGNED LONG, o AS DOUBLE, body AS STRING, ms AS STRING
+    p = VEC_find_id&(t, id): IF p = 0 THEN EXIT FUNCTION
+    nm = DSTR_sv_name$(MID$(t, p, 40))
+    IF nm <> "lineargradient" _ANDALSO nm <> "radialgradient" THEN EXIT FUNCTION
+    r = p: tg = ""
+    FOR k = 1 TO 8 ' the chain of hrefs: attributes, the nearest first; stops, the first that has some
+        e = DSTR_sv_tag_end&(t, r): s = MID$(t, r, e - r + 1): tg = tg + MID$(s, INSTR(s + " ", " "))
+        IF LEN(body) = 0 _ANDALSO MID$(t, e - 1, 1) <> "/" THEN
+            w = VEC_past&(t, r, e, 0): body = MID$(t, e + 1, w - e - 1)
+            IF INSTR(body, "<stop") = 0 _ANDALSO INSTR(body, ":stop") = 0 THEN body = ""
+        END IF
+        v = DSTR_sv_attr$(s, "href"): IF LEN(v) = 0 THEN v = DSTR_sv_attr$(s, "xlink:href")
+        IF LEFT$(v, 1) <> "#" THEN EXIT FOR
+        r = VEC_find_id&(t, MID$(v, 2)): IF r = 0 THEN EXIT FOR
+    NEXT k
+    VEC_G.n = 0: VEC_G.kind = _IIF(nm = "radialgradient", 2, 1)
+    IF DSTR_sv_attr$(tg, "draw:kind") = "conical" THEN VEC_G.kind = 3
+    box = (DSTR_sv_attr$(tg, "gradientUnits") <> "userSpaceOnUse")
+    IF VEC_G.kind = 2 THEN
+        VEC_G.x1 = VEC_gnum#(tg, "cx", 0.5): VEC_G.y1 = VEC_gnum#(tg, "cy", 0.5): VEC_G.x2 = VEC_gnum#(tg, "r", 0.5): VEC_G.y2 = 0
+        VEC_G.fx = VEC_gnum#(tg, "fx", VEC_G.x1): VEC_G.fy = VEC_gnum#(tg, "fy", VEC_G.y1)
+    ELSE
+        VEC_G.x1 = VEC_gnum#(tg, "x1", 0): VEC_G.y1 = VEC_gnum#(tg, "y1", 0): VEC_G.x2 = VEC_gnum#(tg, "x2", 1): VEC_G.y2 = VEC_gnum#(tg, "y2", 0): VEC_G.fx = 0: VEC_G.fy = 0
+    END IF
+    VEC_G.spread = VEC_word_of%("pad reflect repeat", LCASE$(DSTR_sv_attr$(tg, "spreadMethod")))
+    ms = DSTR_sv_xform$(DSTR_sv_attr$(tg, "gradientTransform"))
+    VEC_mat_set m, DSTR_sv_mv#(ms, 0), DSTR_sv_mv#(ms, 1), DSTR_sv_mv#(ms, 2), DSTR_sv_mv#(ms, 3), DSTR_sv_mv#(ms, 4), DSTR_sv_mv#(ms, 5)
+    ' the stops
+    p = 1
+    DO WHILE VEC_G.n < VEC_STOP_MAX
+        p = INSTR(p, body, "<"): IF p = 0 THEN EXIT DO
+        e = DSTR_sv_tag_end&(body, p): IF e = 0 THEN EXIT DO
+        s = MID$(body, p, e - p + 1): p = e
+        IF DSTR_sv_name$(s) <> "stop" _ORELSE MID$(s, 2, 1) = "/" _ORELSE DSTR_sv_attr$(s, "draw:x") = "1" THEN _CONTINUE
+        d = ""
+        v = DSTR_sv_attr$(s, "stop-color"): IF LEN(v) THEN d = d + "stop-color:" + v + ";"
+        v = DSTR_sv_attr$(s, "stop-opacity"): IF LEN(v) THEN d = d + "stop-opacity:" + v + ";"
+        v = DSTR_sv_attr$(s, "class"): IF LEN(v) THEN d = d + VEC_css_for$("." + v)
+        d = d + VEC_css_tidy$(DSTR_sv_attr$(s, "style"))
+        c = VEC_col~&(VEC_prop$(d, "stop-color"), &HFF000000~&, ok): IF ok = 0 THEN c = &HFF000000~&
+        v = VEC_prop$(d, "stop-opacity"): IF LEN(v) THEN o = VEC_num#(v): c = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), VEC_byte%(_ALPHA32(c) * o))
+        VEC_GS(VEC_G.n).pos = _MAX(0, _MIN(1, VEC_num#(DSTR_sv_attr$(s, "offset"))))
+        IF VEC_G.n > 0 THEN VEC_GS(VEC_G.n).pos = _MAX(VEC_GS(VEC_G.n).pos, VEC_GS(VEC_G.n - 1).pos)
+        VEC_GS(VEC_G.n).col = c: VEC_GS(VEC_G.n).md = 0.5
+        v = DSTR_sv_attr$(s, "draw:mid"): IF LEN(v) THEN VEC_GS(VEC_G.n).md = VEC_num#(v)
+        VEC_G.n = VEC_G.n + 1
+    LOOP
+    IF VEC_G.n = 0 THEN EXIT FUNCTION
+    IF box THEN
+        IF VEC_box%(i, 0, x1, y1, x2, y2) THEN VEC_mat_set b, _MAX(x2 - x1, 1E-6), 0, 0, _MAX(y2 - y1, 1E-6), x1, y1: VEC_mat_mul b, m, m
+    END IF
+    VEC_G.m = m: VEC_grad_fold
+    VEC_grad_read$ = VEC_grad$
+END FUNCTION
+
+FUNCTION VEC_gnum# (tg AS STRING, nm AS STRING, dflt AS DOUBLE)
+    DIM v AS STRING
+    v = DSTR_sv_attr$(tg, nm)
+    IF LEN(v) THEN VEC_gnum# = VEC_num#(v) ELSE VEC_gnum# = dflt
+END FUNCTION
+
+' =============================================================================
+' MAPPING: four corners, and what a rectangle touches
+' =============================================================================
+
+''
+' VEC_ND's segments cut into n pieces each (lines too when lines is TRUE), so a bent
+' mapping bends them. The shape stays the same.
+SUB VEC_subdivide (n AS INTEGER, lines1 AS INTEGER)
+    DIM k AS LONG, q AS LONG, j AS INTEGER, was AS LONG, first AS LONG, held AS INTEGER, hx AS DOUBLE, hy AS DOUBLE
+    IF n < 2 _ORELSE VEC_NC = 0 THEN EXIT SUB
+    was = VEC_NC
+    DIM c(0 TO 7) AS DOUBLE, o(1 TO was) AS VEC_NODE, nxt(1 TO was) AS LONG, bent(1 TO was) AS INTEGER
+    FOR k = 1 TO was
+        o(k) = VEC_ND(k): q = VEC_nx&(k): IF q = k THEN q = 0
+        nxt(k) = q
+        IF q THEN bent(k) = (VEC_is_line%(k, q) = 0)
+    NEXT k
+    VEC_NC = 0
+    FOR k = 1 TO was
+        VEC_nodes_room VEC_NC + 1
+        VEC_NC = VEC_NC + 1: VEC_ND(VEC_NC) = o(k)
+        IF o(k).st THEN first = VEC_NC: held = 0
+        IF held THEN VEC_ND(VEC_NC).ix = hx: VEC_ND(VEC_NC).iy = hy: held = 0 ' (the cut segment before it: its last piece's handle)
+        q = nxt(k)
+        IF q = 0 _ORELSE (bent(k) = 0 _ANDALSO lines1 = 0) THEN _CONTINUE
+        IF bent(k) = 0 THEN
+            FOR j = 1 TO n - 1
+                VEC_node_add o(k).x + (o(q).x - o(k).x) * j / n, o(k).y + (o(q).y - o(k).y) * j / n, 0
+            NEXT j
+            _CONTINUE
+        END IF
+        FOR j = 0 TO n - 1
+            c(0) = o(k).x: c(1) = o(k).y: c(2) = o(k).ox: c(3) = o(k).oy: c(4) = o(q).ix: c(5) = o(q).iy: c(6) = o(q).x: c(7) = o(q).y
+            VEC_cub_part c(), j / n, (j + 1) / n
+            VEC_ND(VEC_NC).ox = c(2): VEC_ND(VEC_NC).oy = c(3)
+            IF j < n - 1 THEN
+                VEC_node_add c(6), c(7), 0
+                VEC_ND(VEC_NC).ix = c(4): VEC_ND(VEC_NC).iy = c(5): VEC_ND(VEC_NC).tp = VEC_SMOOTH
+            ELSEIF q <= k THEN ' (the closing segment)
+                VEC_ND(first).ix = c(4): VEC_ND(first).iy = c(5)
+            ELSE
+                held = -1: hx = c(4): hy = c(5)
+            END IF
+        NEXT j
+    NEXT k
+END SUB
+
+''
+' The projection that takes the rectangle x1, y1 - x2, y2 to the corners qx(), qy() (0 top
+' left, 1 top right, 2 bottom right, 3 bottom left) into h(0 - 7): x' = (h0 x + h1 y + h2) /
+' (h6 x + h7 y + 1). Returns 1 = it is affine, 2 = a real projection, 0 = none (squashed).
+FUNCTION VEC_quad% (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, qx() AS DOUBLE, qy() AS DOUBLE, h() AS DOUBLE)
+    DIM w AS DOUBLE, t AS DOUBLE, sx AS DOUBLE, sy AS DOUBLE, ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by AS DOUBLE, dd AS DOUBLE, g AS DOUBLE, p AS DOUBLE
+    DIM a AS DOUBLE, b AS DOUBLE, c AS DOUBLE, d AS DOUBLE, e AS DOUBLE, f AS DOUBLE, k AS DOUBLE
+    w = x2 - x1: t = y2 - y1: IF ABS(w) < 1E-9 THEN w = 1
+    IF ABS(t) < 1E-9 THEN t = 1
+    ' (Heckbert: the unit square to a quadrilateral)
+    sx = qx(0) - qx(1) + qx(2) - qx(3): sy = qy(0) - qy(1) + qy(2) - qy(3)
+    IF ABS(sx) + ABS(sy) > 0.001 THEN
+        ax = qx(1) - qx(2): ay = qy(1) - qy(2): bx = qx(3) - qx(2): by = qy(3) - qy(2)
+        dd = ax * by - bx * ay: IF ABS(dd) < 1E-9 THEN EXIT FUNCTION
+        g = (sx * by - bx * sy) / dd: p = (ax * sy - sx * ay) / dd
+        IF 1 + g <= 0.001 _ORELSE 1 + p <= 0.001 _ORELSE 1 + g + p <= 0.001 THEN EXIT FUNCTION ' (folded over)
+        VEC_quad% = 2
+    ELSE
+        VEC_quad% = 1
+    END IF
+    a = qx(1) - qx(0) + g * qx(1): b = qx(3) - qx(0) + p * qx(3): c = qx(0)
+    d = qy(1) - qy(0) + g * qy(1): e = qy(3) - qy(0) + p * qy(3): f = qy(0)
+    ' ... and the rectangle to the unit square before it
+    k = 1 - g * x1 / w - p * y1 / t: IF ABS(k) < 1E-9 THEN VEC_quad% = 0: EXIT FUNCTION
+    h(0) = a / w / k: h(1) = b / t / k: h(2) = (c - a * x1 / w - b * y1 / t) / k
+    h(3) = d / w / k: h(4) = e / t / k: h(5) = (f - d * x1 / w - e * y1 / t) / k
+    h(6) = g / w / k: h(7) = p / t / k
+END FUNCTION
+
+SUB VEC_quad_pt (h() AS DOUBLE, x AS DOUBLE, y AS DOUBLE)
+    DIM w AS DOUBLE, t AS DOUBLE
+    w = h(6) * x + h(7) * y + 1: IF ABS(w) < 1E-9 THEN w = 1E-9
+    t = (h(0) * x + h(1) * y + h(2)) / w
+    y = (h(3) * x + h(4) * y + h(5)) / w: x = t
+END SUB
+
+''
+' Object i (a group: all in it) through the projection h(). It becomes a path; curves are
+' cut first so they bend right. A gradient keeps its place under the shape's middle.
+SUB VEC_apply_quad (i AS LONG, h() AS DOUBLE)
+    DIM j AS LONG
+    IF VEC_O(i).kind = VEC_GROUP THEN
+        FOR j = i + 1 TO VEC_end&(i)
+            IF VEC_O(j).kind <> VEC_GROUP THEN VEC_apply_quad j, h()
+        NEXT j
+        EXIT SUB
+    END IF
+    VEC_to_path i
+    VEC_nodes_get VEC_O(i).d
+    VEC_subdivide 2, 0
+    FOR j = 1 TO VEC_NC
+        VEC_quad_pt h(), VEC_ND(j).x, VEC_ND(j).y: VEC_quad_pt h(), VEC_ND(j).ix, VEC_ND(j).iy: VEC_quad_pt h(), VEC_ND(j).ox, VEC_ND(j).oy
+        IF VEC_ND(j).tp <> VEC_CUSP THEN VEC_ND(j).tp = VEC_CUSP ' (its handles need not stay in line)
+    NEXT j
+    VEC_guess_types
+    VEC_O(i).d = VEC_nodes$
+END SUB
+
+''
+' TRUE when object i (a group: something in it) touches the rectangle.
+FUNCTION VEC_touches% (i AS LONG, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE)
+    DIM j AS LONG, a AS DOUBLE, b AS DOUBLE, c AS DOUBLE, d AS DOUBLE
+    IF VEC_O(i).kind = VEC_GROUP THEN
+        FOR j = i + 1 TO VEC_end&(i)
+            IF VEC_O(j).kind <> VEC_GROUP THEN IF VEC_touches%(j, x1, y1, x2, y2) THEN VEC_touches% = -1: EXIT FUNCTION
+        NEXT j
+        EXIT FUNCTION
+    END IF
+    VEC_nodes_of i: IF VEC_NC = 0 THEN EXIT FUNCTION
+    VEC_nodes_box a, b, c, d
+    IF c < x1 _ORELSE a > x2 _ORELSE d < y1 _ORELSE b > y2 THEN EXIT FUNCTION
+    VEC_bake: VEC_flat 0.25
+    FOR j = 1 TO VEC_PN
+        IF VEC_PX(j) >= x1 _ANDALSO VEC_PX(j) <= x2 _ANDALSO VEC_PY(j) >= y1 _ANDALSO VEC_PY(j) <= y2 THEN VEC_touches% = -1: EXIT FUNCTION
+        IF j > 1 THEN
+            IF VEC_PS(j) = 0 THEN IF VEC_seg_in%(VEC_PX(j - 1), VEC_PY(j - 1), VEC_PX(j), VEC_PY(j), x1, y1, x2, y2) THEN VEC_touches% = -1: EXIT FUNCTION
+        END IF
+    NEXT j
+    IF VEC_O(i).fk <> VEC_P_NONE THEN VEC_touches% = VEC_pts_in%((x1 + x2) / 2, (y1 + y2) / 2, VEC_O(i).rule)
+END FUNCTION
+
+''
+' TRUE when the line a - b goes through the rectangle (Liang - Barsky).
+FUNCTION VEC_seg_in% (ax AS DOUBLE, ay AS DOUBLE, bx AS DOUBLE, by AS DOUBLE, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE)
+    DIM t0 AS DOUBLE, t1 AS DOUBLE, k AS INTEGER, p AS DOUBLE, q AS DOUBLE
+    t1 = 1
+    FOR k = 0 TO 3
+        SELECT CASE k
+            CASE 0: p = ax - bx: q = ax - x1
+            CASE 1: p = bx - ax: q = x2 - ax
+            CASE 2: p = ay - by: q = ay - y1
+            CASE 3: p = by - ay: q = y2 - ay
+        END SELECT
+        IF p = 0 THEN
+            IF q < 0 THEN EXIT FUNCTION
+        ELSEIF p < 0 THEN
+            IF q / p > t1 THEN EXIT FUNCTION
+            t0 = _MAX(t0, q / p)
+        ELSE
+            IF q / p < t0 THEN EXIT FUNCTION
+            t1 = _MIN(t1, q / p)
+        END IF
+    NEXT k
+    VEC_seg_in% = -1
+END FUNCTION
+
+' =============================================================================
+' TEXTMODE CELLS
+' =============================================================================
+
+''
+' The best character for a cell whose quarters (0 top left, 1 top right, 2 bottom left, 3
+' bottom right) are covered q() (0 .. 1): a glyph of the ramp (its index; cov() = how much
+' each covers, n of them) or 100 + 0 .. 3, a half block (upper, lower, left, right).
+FUNCTION VEC_cell_fit% (q() AS SINGLE, cov() AS SINGLE, n AS INTEGER, halves AS INTEGER)
+    DIM i AS INTEGER, k AS INTEGER, e AS DOUBLE, best AS INTEGER, bestE AS DOUBLE, w AS INTEGER
+    bestE = 1E30
+    FOR i = 0 TO n - 1
+        e = 0
+        FOR k = 0 TO 3: e = e + (q(k) - cov(i)) * (q(k) - cov(i)): NEXT k
+        IF e < bestE THEN bestE = e: best = i
+    NEXT i
+    FOR i = 0 TO halves - 1
+        w = VAL(VEC_word$("3 12 5 10", i)): e = 0 ' (its quarters as bits)
+        FOR k = 0 TO 3
+            IF w AND _SHL(1, k) THEN e = e + (q(k) - 1) * (q(k) - 1) ELSE e = e + q(k) * q(k)
+        NEXT k
+        IF e < bestE THEN bestE = e: best = 100 + i
+    NEXT i
+    VEC_cell_fit% = best
+END FUNCTION
+
+''
+' What SVG text t is: 1 a whole <svg>, 2 elements without one (<path, <g, <rect ...), 0 no SVG.
+FUNCTION VEC_text_kind% (t AS STRING)
+    DIM p AS LONG, q AS LONG, nm AS STRING, ch AS INTEGER
+    p = 1: IF LEFT$(t, 3) = CHR$(239) + CHR$(187) + CHR$(191) THEN p = 4
+    DO
+        DO WHILE p <= LEN(t) ' (spaces before it)
+            ch = ASC(t, p): IF ch > 32 THEN EXIT DO
+            p = p + 1
+        LOOP
+        IF MID$(t, p, 1) <> "<" THEN EXIT FUNCTION
+        IF MID$(t, p, 4) = "<!--" THEN
+            q = INSTR(p, t, "-->"): IF q = 0 THEN EXIT FUNCTION
+            p = q + 3
+        ELSEIF MID$(t, p, 2) = "<?" _ORELSE MID$(t, p, 2) = "<!" THEN
+            q = INSTR(p, t, ">"): IF q = 0 THEN EXIT FUNCTION
+            IF INSTR(MID$(t, p, q - p), "[") THEN q = INSTR(p, t, "]>") + 1: IF q = 1 THEN EXIT FUNCTION ' (a DOCTYPE with entities)
+            p = q + 1
+        ELSE
+            EXIT DO
+        END IF
+    LOOP
+    q = p + 1
+    DO WHILE q <= LEN(t)
+        ch = ASC(t, q): IF ch < 33 _ORELSE ch = 62 _ORELSE ch = 47 THEN EXIT DO
+        q = q + 1
+    LOOP
+    nm = MID$(t, p + 1, q - p - 1): IF INSTR(nm, ":") THEN nm = MID$(nm, INSTR(nm, ":") + 1)
+    IF nm = "svg" THEN VEC_text_kind% = 1: EXIT FUNCTION
+    IF LEN(nm) > 0 _ANDALSO INSTR(" path g rect circle ellipse line polyline polygon defs style symbol use linearGradient radialGradient ", " " + nm + " ") > 0 THEN VEC_text_kind% = 2
+END FUNCTION
+
+''
+' The line of t that position p is on.
+FUNCTION VEC_line_at& (t AS STRING, p AS LONG)
+    DIM n AS LONG, i AS LONG
+    n = 1: i = INSTR(t, CHR$(10))
+    DO WHILE i > 0 _ANDALSO i < p: n = n + 1: i = INSTR(i + 1, t, CHR$(10)): LOOP
+    VEC_line_at& = n
+END FUNCTION
+
+''
+' What is wrong with XML text t: "LINE 3: ..." ("" = its tags and quotes match up).
+FUNCTION VEC_xml_err$ (t AS STRING)
+    DIM p AS LONG, q AS LONG, tg AS STRING, nm AS STRING, sp AS INTEGER, some AS INTEGER, i AS LONG, st(1 TO 256) AS STRING, ap(1 TO 256) AS LONG
+    p = 1
+    DO
+        p = INSTR(p, t, "<"): IF p = 0 THEN EXIT DO
+        q = 0
+        IF MID$(t, p, 4) = "<!--" THEN
+            q = INSTR(p + 4, t, "-->"): IF q THEN q = q + 2
+        ELSEIF MID$(t, p, 9) = "<![CDATA[" THEN
+            q = INSTR(p, t, "]]>"): IF q THEN q = q + 2
+        ELSEIF MID$(t, p, 2) = "<?" _ORELSE MID$(t, p, 2) = "<!" THEN
+            q = INSTR(p, t, ">")
+            IF q THEN IF INSTR(MID$(t, p, q - p), "[") THEN q = INSTR(p, t, "]>"): IF q THEN q = q + 1
+        ELSE
+            q = DSTR_sv_tag_end&(t, p): some = -1
+            IF q THEN tg = MID$(t, p, q - p + 1) ELSE tg = MID$(t, p, 40)
+            i = 2: IF MID$(tg, 2, 1) = "/" THEN i = 3
+            nm = MID$(tg, i): i = 1
+            DO WHILE i <= LEN(nm)
+                IF ASC(nm, i) < 33 _ORELSE ASC(nm, i) = 47 _ORELSE ASC(nm, i) = 62 THEN EXIT DO
+                i = i + 1
+            LOOP
+            nm = LEFT$(nm, i - 1)
+            IF q = 0 _ORELSE INSTR(2, tg, "<") > 0 THEN VEC_xml_err$ = "LINE" + STR$(VEC_line_at&(t, p)) + ": <" + nm + " HAS NO END (A QUOTE OR > MISSING)": EXIT FUNCTION
+            IF MID$(tg, 2, 1) = "/" THEN
+                IF sp = 0 THEN VEC_xml_err$ = "LINE" + STR$(VEC_line_at&(t, p)) + ": </" + nm + "> ENDS NOTHING": EXIT FUNCTION
+                IF st(sp) <> nm THEN VEC_xml_err$ = "LINE" + STR$(VEC_line_at&(t, p)) + ": </" + nm + "> WHERE </" + st(sp) + "> SHOULD BE": EXIT FUNCTION
+                sp = sp - 1
+            ELSEIF RIGHT$(tg, 2) <> "/>" THEN
+                IF sp = 256 THEN EXIT FUNCTION ' (deeper than it checks)
+                sp = sp + 1: st(sp) = nm: ap(sp) = p
+            END IF
+        END IF
+        IF q = 0 THEN VEC_xml_err$ = "LINE" + STR$(VEC_line_at&(t, p)) + ": " + MID$(t, p, 4) + " HAS NO END": EXIT FUNCTION
+        p = q + 1
+    LOOP
+    IF sp THEN VEC_xml_err$ = "LINE" + STR$(VEC_line_at&(t, ap(sp))) + ": <" + st(sp) + "> HAS NO </" + st(sp) + ">": EXIT FUNCTION
+    IF some = 0 THEN VEC_xml_err$ = "THERE IS NO SVG IN IT"
+END FUNCTION

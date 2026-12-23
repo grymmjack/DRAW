@@ -1,0 +1,623 @@
+''
+' DRAW - TOOLS/VECTOR-SVG.BM
+' =============================================================================
+' SVG in and out of vector layers (VSV_). See VECTOR-SVG.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+SUB VSV_action (act AS INTEGER)
+    DIM f AS STRING, k AS STRING, ok AS INTEGER
+    SELECT CASE act
+        CASE VSV_ACT_EXPORT, VSV_ACT_PDF, VSV_ACT_EPS, VRP_ACT_EXPORT
+            SELECT CASE act
+                CASE VSV_ACT_PDF: k = "PDF"
+                CASE VSV_ACT_EPS: k = "EPS"
+                CASE VRP_ACT_EXPORT: k = "RIP"
+                CASE ELSE: k = "SVG"
+            END SELECT
+            f = CYCX_save_dialog$("Export " + k, k + " picture (*." + LCASE$(k) + ")|*." + LCASE$(k), "." + LCASE$(k))
+            IF f = "" THEN EXIT SUB
+            QBGX_OPTS = ""
+            IF act = VSV_ACT_EXPORT THEN
+                ok = VSV_export%(f)
+            ELSEIF act = VRP_ACT_EXPORT THEN
+                ok = VSV_rip%(f)
+            ELSE
+                ok = VSV_print%(f, act = VSV_ACT_EPS)
+            END IF
+            IF ok THEN
+                STATUS_flash "EXPORTED " + RECENT_extract_filename$(f) + ": " + UCASE$(VSV_INFO)
+                SOUND_play SND_NEW_FILE
+            ELSE
+                POINTER_hide_for_dialog
+                DRAW_alert "EXPORT " + k, "Not exported: " + VSV_ERR + "."
+                POINTER_show_after_dialog
+                MOUSE_cleanup_after_dialog TRUE
+            END IF
+        CASE VSV_ACT_COPY: VSV_copy
+        CASE VSV_ACT_EDIT: VSV_edit CURRENT_LAYER%
+        CASE VSV_ACT_DRAW
+            CFG.VECTOR_SVG_DRAW% = (CFG.VECTOR_SVG_DRAW% = 0): CONFIG_save
+            STATUS_flash "SVG FILES: " + _IIF(CFG.VECTOR_SVG_DRAW%, "WITH DRAW'S OWN DATA (SMART SHAPES, NODE KINDS, LAYERS)", "PLAIN SVG")
+    END SELECT
+END SUB
+
+' =============================================================================
+' OUT
+' =============================================================================
+
+''
+' Does layer i show: its eye, its groups' eyes; not a reference layer.
+FUNCTION VSV_shows% (i AS INTEGER)
+    DIM p AS INTEGER, guard AS INTEGER
+    IF LAYERS(i).imgHandle& = 0 _ORELSE LAYERS(i).layerType% = LAYER_TYPE_GROUP THEN EXIT FUNCTION
+    IF LAYERS(i).visible% = 0 _ORELSE ANIM_LF_is_ref%(i) <> 0 THEN EXIT FUNCTION
+    p = LAYERS(i).parentGroupIdx%
+    DO WHILE p > 0 _ANDALSO p <= MAX_LAYERS _ANDALSO guard < MAX_LAYERS
+        IF LAYERS(p).imgHandle& <> 0 THEN IF LAYERS(p).visible% = 0 THEN EXIT FUNCTION
+        p = LAYERS(p).parentGroupIdx%: guard = guard + 1
+    LOOP
+    VSV_shows% = -1
+END FUNCTION
+
+''
+' How much of layer i shows, 0 - 1: its opacity times its groups'.
+FUNCTION VSV_opacity! (i AS INTEGER)
+    DIM p AS INTEGER, o AS SINGLE, guard AS INTEGER
+    o = LAYERS(i).opacity% / 255: p = LAYERS(i).parentGroupIdx%
+    DO WHILE p > 0 _ANDALSO p <= MAX_LAYERS _ANDALSO guard < MAX_LAYERS
+        IF LAYERS(p).imgHandle& <> 0 THEN o = o * LAYERS(p).opacity% / 255
+        p = LAYERS(p).parentGroupIdx%: guard = guard + 1
+    LOOP
+    VSV_opacity! = o
+END FUNCTION
+
+''
+' A layer's blend mode as CSS says it ("" = normal, or CSS has none like it).
+FUNCTION VSV_css_blend$ (mode AS INTEGER)
+    SELECT CASE mode
+        CASE BLEND_MULTIPLY, BLEND_SCREEN, BLEND_OVERLAY, BLEND_DARKEN, BLEND_LIGHTEN, BLEND_COLOR_DODGE, BLEND_COLOR_BURN, BLEND_HARD_LIGHT, BLEND_SOFT_LIGHT, BLEND_DIFFERENCE, BLEND_EXCLUSION, BLEND_COLOR, BLEND_LUMINOSITY
+            VSV_css_blend$ = AI_replace$(LCASE$(BLEND_mode_name$(mode)), " ", "-")
+        CASE BLEND_ADD: VSV_css_blend$ = "plus-lighter"
+    END SELECT
+END FUNCTION
+
+''
+' The visible vector layers, bottom to top, as one SVG document (flags VEC_SVG_DRAW: with
+' DRAW's data, each layer a group it opens again). VSV_INFO counts them; "" = there is none.
+FUNCTION VSV_text$ (flags AS INTEGER)
+    DIM z AS INTEGER, i AS INTEGER, n AS INTEGER, s AS STRING, p AS LONG, b AS STRING, o AS SINGLE, body AS STRING, nm AS STRING, q AS STRING, lf AS STRING, tot AS LONG, k AS LONG, many AS INTEGER, other AS INTEGER, pre AS STRING, cssB AS STRING
+    q = CHR$(34): lf = CHR$(10)
+    FOR i = 1 TO MAX_LAYERS
+        IF VSV_shows%(i) THEN IF VECX_is%(i) THEN many = many + 1 ELSE IF VSV_blank%(i) = 0 THEN other = other + 1
+    NEXT i
+    FOR z = 1 TO LAYER_COUNT%
+        FOR i = 1 TO MAX_LAYERS
+            IF LAYERS(i).imgHandle& = 0 _ORELSE LAYERS(i).zIndex% <> z THEN _CONTINUE
+            IF VSV_shows%(i) = 0 _ORELSE VECX_is%(i) = 0 THEN EXIT FOR
+            IF VECX_use%(i) = 0 THEN EXIT FOR
+            n = n + 1
+            FOR k = 1 TO VEC_N: tot = tot + ABS(VEC_O(k).kind <> VEC_GROUP): NEXT k
+            VEC_W = SCRN.canvasW&: VEC_H = SCRN.canvasH&
+            s = VEC_svg$(flags OR VEC_SVG_PRETTY)
+            p = INSTR(s, ">" + lf): s = MID$(s, p + 2, _INSTRREV(s, "</svg>") - p - 2)
+            pre = "L" + _TRIM$(STR$(n))
+            IF n > 1 THEN ' (each layer numbers its own gradients and objects)
+                s = AI_replace$(AI_replace$(s, "Gradient id=" + q + "g", "Gradient id=" + q + pre + "g"), "url(#g", "url(#" + pre + "g")
+                IF flags AND VEC_SVG_DRAW THEN s = AI_replace$(s, " id=" + q + "o", " id=" + q + pre + "o")
+            END IF
+            o = VSV_opacity!(i): cssB = VSV_css_blend$(LAYERS(i).blendMode%): nm = RTRIM$(LAYERS(i).label)
+            IF many > 1 _ORELSE o < 1 _ORELSE LEN(cssB) > 0 _ORELSE (flags AND VEC_SVG_DRAW) <> 0 THEN
+                b = "  <g" + VEC_at$("id", VSV_id$(nm, n))
+                IF flags AND VEC_SVG_DRAW THEN b = b + VEC_at$("draw:layer", VEC_xml$(nm)) + VEC_at$("draw:blend", _TRIM$(STR$(LAYERS(i).blendMode%)))
+                IF o < 1 THEN b = b + VEC_at$("opacity", VEC_f$(o))
+                IF LEN(cssB) THEN b = b + VEC_at$("style", "mix-blend-mode:" + cssB)
+                s = b + ">" + lf + s + "  </g>" + _IIF(flags AND VEC_SVG_DRAW, VSV_LAYER_END, "") + lf
+            END IF
+            body = body + s
+            EXIT FOR
+        NEXT i
+    NEXT z
+    i = VECX_use%(CURRENT_LAYER%)
+    IF n = 0 THEN VSV_ERR = "no visible vector layer": EXIT FUNCTION
+    VSV_INFO = _TRIM$(STR$(tot)) + " object" + _IIF(tot = 1, "", "s") + _IIF(n > 1, " on" + STR$(n) + " layers", "") + _IIF(flags AND VEC_SVG_DRAW, ", with DRAW's data", "") + _IIF(other, " (left out:" + STR$(other) + _IIF(other = 1, " layer that is", " layers that are") + " not vector)", "")
+    s = "<svg xmlns=" + q + "http://www.w3.org/2000/svg" + q
+    IF flags AND VEC_SVG_DRAW THEN s = s + " xmlns:draw=" + q + VEC_NS + q
+    s = s + VEC_at$("width", _TRIM$(STR$(SCRN.canvasW&))) + VEC_at$("height", _TRIM$(STR$(SCRN.canvasH&))) + VEC_at$("viewBox", "0 0" + STR$(SCRN.canvasW&) + STR$(SCRN.canvasH&)) + ">" + lf
+    VSV_text$ = "<?xml version=" + q + "1.0" + q + " encoding=" + q + "UTF-8" + q + "?>" + lf + s + body + "</svg>" + lf
+END FUNCTION
+
+''
+' A layer's name as an XML id.
+FUNCTION VSV_id$ (nm AS STRING, n AS INTEGER)
+    DIM i AS INTEGER, o AS STRING, c AS STRING
+    FOR i = 1 TO LEN(nm)
+        c = MID$(nm, i, 1)
+        IF INSTR("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_", c) THEN o = o + c ELSE IF LEN(o) > 0 _ANDALSO RIGHT$(o, 1) <> "-" THEN o = o + "-"
+    NEXT i
+    VSV_id$ = "layer" + _TRIM$(STR$(n)) + _IIF(LEN(o), "-" + o, "")
+END FUNCTION
+
+''
+' Is there nothing on layer i?
+FUNCTION VSV_blank% (i AS INTEGER)
+    DIM m AS _MEM, o AS _OFFSET, p AS _UNSIGNED LONG
+    m = _MEMIMAGE(LAYERS(i).imgHandle&)
+    VSV_blank% = -1
+    FOR o = m.OFFSET TO m.OFFSET + m.SIZE - 4 STEP 4
+        _MEMGET m, o, p
+        IF p > &HFFFFFF~& THEN VSV_blank% = 0: EXIT FOR
+    NEXT o
+    _MEMFREE m
+END FUNCTION
+
+''
+' Write the .svg f. DRAW's data: Settings > VECTOR, or --export-set DRAW=1 / 0.
+FUNCTION VSV_export% (f AS STRING)
+    DIM keep AS INTEGER, t AS STRING
+    VSV_ERR = "": VSV_INFO = ""
+    keep = CFG.VECTOR_SVG_DRAW%
+    IF LEN(QBGX_opt$("DRAW")) THEN keep = VAL(QBGX_opt$("DRAW"))
+    t = VSV_text$(_IIF(keep, VEC_SVG_DRAW, 0))
+    IF t = "" THEN EXIT FUNCTION
+    IF CLAY_write_file%(f, t) = 0 THEN VSV_ERR = "cannot write " + f: EXIT FUNCTION
+    VSV_export% = -1
+END FUNCTION
+
+''
+' The whole document as a PDF (eps: an EPS): vector layers as shapes, every other layer as a
+' picture (--export-set VECTOR=1: left out), bottom to top as they show.
+FUNCTION VSV_print% (f AS STRING, eps AS INTEGER)
+    DIM z AS INTEGER, i AS INTEGER, o AS DOUBLE, bm AS STRING, img AS LONG, flat AS LONG, th AS LONG, s AS DOUBLE, t AS STRING, vecs AS INTEGER, pics AS INTEGER, only AS INTEGER, k AS INTEGER, r AS INTEGER
+    VSV_ERR = "": VSV_INFO = "": only = VAL(QBGX_opt$("VECTOR"))
+    VPD_begin SCRN.canvasW&, SCRN.canvasH&, eps
+    FOR z = 1 TO LAYER_COUNT%
+        FOR i = 1 TO MAX_LAYERS
+            IF LAYERS(i).imgHandle& = 0 _ORELSE LAYERS(i).zIndex% <> z THEN _CONTINUE
+            IF VSV_shows%(i) = 0 THEN EXIT FOR
+            o = VSV_opacity!(i): bm = "" ' (PDF names them ColorDodge, SoftLight ...)
+            IF LEN(VSV_css_blend$(LAYERS(i).blendMode%)) > 0 _ANDALSO LAYERS(i).blendMode% <> BLEND_ADD THEN
+                t = LCASE$(BLEND_mode_name$(LAYERS(i).blendMode%))
+                FOR k = 1 TO LEN(t)
+                    IF MID$(t, k, 1) <> " " THEN IF k = 1 THEN bm = bm + UCASE$(LEFT$(t, 1)) ELSE bm = bm + _IIF(MID$(t, k - 1, 1) = " ", UCASE$(MID$(t, k, 1)), MID$(t, k, 1))
+                NEXT k
+            END IF
+            VPD_layer_begin o
+            IF VECX_is%(i) THEN
+                IF VECX_use%(i) THEN VPD_model: vecs = vecs + 1
+            ELSEIF only = 0 THEN
+                img = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
+                _DONTBLEND img
+                _PUTIMAGE (-LAYERS(i).apronW%, -LAYERS(i).apronH%), LAYERS(i).imgHandle&, img
+                VPD_image img
+                SAFE_FREEIMAGE img
+                IF VPD_BL(VPD_LV) THEN pics = pics + 1
+            END IF
+            VPD_layer_end o, bm
+            EXIT FOR
+        NEXT i
+    NEXT z
+    r = VECX_use%(CURRENT_LAYER%)
+    IF vecs + pics = 0 THEN VSV_ERR = "nothing visible to export": EXIT FUNCTION
+    flat = LAYERS_flatten&
+    IF flat < -1 THEN
+        s = _MIN(1, 128 / _MAX(_WIDTH(flat), _HEIGHT(flat)))
+        th = _NEWIMAGE(_MAX(1, INT(_WIDTH(flat) * s)), _MAX(1, INT(_HEIGHT(flat) * s)), 32)
+        _DONTBLEND th
+        _PUTIMAGE , flat, th, , _SMOOTH
+        SAFE_FREEIMAGE flat
+    END IF
+    t = VPD_end$(RECENT_extract_filename$(f), th)
+    IF th < -1 THEN SAFE_FREEIMAGE th
+    IF CLAY_write_file%(f, t) = 0 THEN VSV_ERR = "cannot write " + f: EXIT FUNCTION
+    VSV_INFO = _TRIM$(STR$(vecs)) + " vector layer" + _IIF(vecs = 1, "", "s") + _IIF(pics, "," + STR$(pics) + _IIF(pics = 1, " picture", " pictures"), "") + _IIF(LEN(VPD_NOTE), "; " + VPD_NOTE, "")
+    VSV_print% = -1
+END FUNCTION
+
+''
+' The visible vector layers as a RIPscrip file. A document bigger than 640 x 350 is made to fit
+' (--export-set FIT=0: no).
+FUNCTION VSV_rip% (f AS STRING)
+    DIM t AS STRING, w AS LONG, h AS LONG, n AS LONG, r AS INTEGER, k AS INTEGER, back AS LONG, s AS DOUBLE
+    VSV_ERR = "": VSV_INFO = "": w = SCRN.canvasW&: h = SCRN.canvasH&
+    t = VSV_text$(VEC_SVG_DRAW)
+    IF LEN(t) = 0 THEN VSV_ERR = "no visible vector layer": EXIT FUNCTION
+    FOR r = 1 TO MAX_LAYERS
+        IF LAYERS(r).imgHandle& THEN IF LAYERS(r).layerType% <> LAYER_TYPE_GROUP _ANDALSO VSV_shows%(r) <> 0 _ANDALSO VECX_is%(r) = 0 THEN IF VSV_blank%(r) = 0 THEN k = k + 1
+    NEXT r
+    VECX_ID = 0: VECX_SRC = "": s = 1
+    IF QBGX_opt$("FIT") <> "0" THEN s = _MIN(1, _MIN(VRP_W / w, VRP_H / h)): r = VEC_read%(t, VRP_W, VRP_H) ELSE r = VEC_read%(t, 0, 0)
+    VRP_start
+    IF s < 1 THEN w = VEC_W: h = VEC_H: VRP_say "made to fit, " + _TRIM$(STR$(INT(s * 100 + 0.5))) + "%"
+    IF k THEN VRP_say _TRIM$(STR$(k)) + " other layer" + _IIF(k = 1, "", "s") + " left out"
+    back = VRP_backdrop&(w, h) ' (becomes colour 0, so the whole screen's colour)
+    VRP_count
+    IF back THEN VRP_palette VRP_ega%(VEC_O(back).fc) ELSE VRP_palette 0
+    VRP_model w, h, back
+    n = VEC_N: t = VRP_done$
+    VECX_ID = 0: VECX_SRC = "": r = VECX_use%(CURRENT_LAYER%)
+    IF CLAY_write_file%(f, t) = 0 THEN VSV_ERR = "cannot write " + f: EXIT FUNCTION
+    VSV_INFO = _TRIM$(STR$(n)) + " object" + _IIF(n = 1, "", "s") + "," + STR$(LEN(t)) + " bytes" + _IIF(LEN(VRP_NOTE), "; " + VRP_NOTE, "")
+    VSV_rip% = -1
+END FUNCTION
+
+' --- Export QB64 Project ---
+
+''
+' EXPORT_MODE_VECTOR: vector layer i goes out as a SUB (anti-aliased = what QB64-PE's SVG
+' loader draws right; Pixel-Perfect = flat colours only); EXPORT_MODE_IMG: as a PNG.
+FUNCTION VSV_qb64_mode% (i AS INTEGER)
+    DIM k AS INTEGER, j AS LONG, aa AS INTEGER, s AS STRING, r AS INTEGER, en AS LONG
+    k = CLAY_of%(i): VSV_qb64_mode% = EXPORT_MODE_VECTOR
+    IF k = 0 THEN EXIT FUNCTION
+    aa = VECM_aa%: s = CHR$(48 - aa) + CLAY_VALS(k)
+    IF VSV_QB_SRC(k) <> s THEN
+        en = VECX_ENTER: r = EXPORT_MODE_VECTOR
+        IF VECX_use%(i) THEN
+            IF aa THEN
+                IF VECR_needed% THEN r = EXPORT_MODE_IMG
+            ELSE
+                FOR j = 1 TO VEC_N
+                    IF LEN(VEC_O(j).tg) > 0 _ORELSE (VEC_O(j).kind <> VEC_GROUP _ANDALSO (VEC_O(j).fk = VEC_P_GRAD _ORELSE VEC_O(j).sk = VEC_P_GRAD)) THEN r = EXPORT_MODE_IMG
+                NEXT j
+            END IF
+        END IF
+        VSV_QB_SRC(k) = s: VSV_QB_MODE(k) = r
+        IF i <> CURRENT_LAYER% THEN r = VECX_use%(CURRENT_LAYER%): VECX_ENTER = en
+    END IF
+    VSV_qb64_mode% = VSV_QB_MODE(k)
+END FUNCTION
+
+''
+' The body of vector layer i's SUB into file fh.
+SUB VSV_qb64_emit (fh AS INTEGER, i AS INTEGER, indent AS STRING)
+    DIM s AS STRING, ln AS STRING, p AS LONG, e AS LONG, q AS STRING, j AS LONG, r AS INTEGER, img AS LONG, solid AS INTEGER
+    q = CHR$(34)
+    IF VECX_use%(i) = 0 _ORELSE VEC_N = 0 THEN EXIT SUB
+    IF VECM_aa% THEN
+        PRINT #fh, indent + "' its shapes as SVG, drawn by QB64-PE's own SVG loader"
+        PRINT #fh, indent + "DIM svg AS STRING, img AS LONG"
+        VEC_W = SCRN.canvasW&: VEC_H = SCRN.canvasH&
+        s = AI_replace$(AI_replace$(VEC_svg$(VEC_SVG_PRETTY), "'", "&#39;"), q, "'"): p = 1
+        DO WHILE p <= LEN(s)
+            e = INSTR(p, s, CHR$(10)): IF e = 0 THEN e = LEN(s) + 1
+            ln = _TRIM$(MID$(s, p, e - p)): p = e + 1
+            DO WHILE LEN(ln) ' (a long path: over some lines, cut at a space)
+                e = LEN(ln)
+                IF e > 110 THEN e = _INSTRREV(110, ln, " "): IF e < 40 THEN e = 110
+                PRINT #fh, indent + "svg = svg + " + q + LEFT$(ln, e) + q
+                ln = MID$(ln, e + 1)
+            LOOP
+        LOOP
+        PRINT #fh, indent + "img = _LOADIMAGE(svg, 32, " + q + "memory" + q + ")"
+        PRINT #fh, indent + "IF img < -1 THEN _PUTIMAGE (0, 0), img: _FREEIMAGE img"
+    ELSE
+        solid = -1
+        FOR j = 1 TO VEC_N
+            IF VEC_O(j).op < 0.9999 THEN solid = 0
+            IF VEC_O(j).kind <> VEC_GROUP THEN
+                IF VEC_O(j).fk <> VEC_P_NONE _ANDALSO _ALPHA32(VEC_O(j).fc) < 255 THEN solid = 0
+                IF VEC_O(j).sk <> VEC_P_NONE _ANDALSO _ALPHA32(VEC_O(j).sc) < 255 THEN solid = 0
+            END IF
+        NEXT j
+        IF solid THEN ' (nothing shows through: object by object, bottom to top)
+            j = 1
+            DO WHILE j <= VEC_N
+                IF VEC_O(j).hid THEN j = VEC_end&(j) + 1: _CONTINUE
+                IF VEC_O(j).kind <> VEC_GROUP THEN
+                    PRINT #fh, indent + "' " + VEC_word$("path path rect ellipse star smart", VEC_O(j).kind) + _IIF(LEN(VEC_O(j).nm), " " + VEC_O(j).nm, "")
+                    img = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
+                    r = VSV_one%(j, img)
+                    VSV_qb64_runs fh, img, indent
+                    SAFE_FREEIMAGE img
+                END IF
+                j = j + 1
+            LOOP
+        ELSE
+            img = VECR_picture&(0, SCRN.canvasW&, SCRN.canvasH&, 0)
+            IF img < -1 THEN VSV_qb64_runs fh, img, indent: SAFE_FREEIMAGE img
+        END IF
+    END IF
+    IF i <> CURRENT_LAYER% THEN r = VECX_use%(CURRENT_LAYER%)
+END SUB
+
+''
+' Object j alone, Pixel-Perfect, into image img.
+FUNCTION VSV_one% (j AS LONG, img AS LONG)
+    DIM m AS _MEM
+    IF img >= -1 THEN EXIT FUNCTION
+    vg_begin _WIDTH(img), _HEIGHT(img), 0
+    VECR_object j
+    m = _MEMIMAGE(img): vg_end m.OFFSET: _MEMFREE m
+    VSV_one% = -1
+END FUNCTION
+
+''
+' Image img as LINE statements: rows of one colour, the same row again and again a box.
+SUB VSV_qb64_runs (fh AS INTEGER, img AS LONG, indent AS STRING)
+    DIM m AS _MEM, w AS LONG, h AS LONG, x AS LONG, y AS LONG, x1 AS LONG, k AS LONG, n AS LONG, n2 AS LONG, c AS _UNSIGNED LONG, p AS _UNSIGNED LONG, found AS LONG
+    w = _WIDTH(img): h = _HEIGHT(img): m = _MEMIMAGE(img)
+    REDIM ax(0 TO w) AS LONG, bx(0 TO w) AS LONG, ay(0 TO w) AS LONG, ac(0 TO w) AS _UNSIGNED LONG ' the runs of the row above, with the row each began
+    REDIM nx(0 TO w) AS LONG, mx(0 TO w) AS LONG, ny(0 TO w) AS LONG, nc(0 TO w) AS _UNSIGNED LONG
+    FOR y = 0 TO h
+        n2 = 0: x = 0
+        DO WHILE y < h _ANDALSO x < w
+            _MEMGET m, m.OFFSET + (y * w + x) * 4, c
+            x1 = x
+            DO
+                x = x + 1: IF x >= w THEN EXIT DO
+                _MEMGET m, m.OFFSET + (y * w + x) * 4, p
+            LOOP WHILE p = c
+            IF c > &HFFFFFF~& THEN nx(n2) = x1: mx(n2) = x - 1: ny(n2) = y: nc(n2) = c: n2 = n2 + 1
+        LOOP
+        FOR k = 0 TO n - 1
+            FOR found = 0 TO n2 - 1
+                IF nx(found) = ax(k) _ANDALSO mx(found) = bx(k) _ANDALSO nc(found) = ac(k) THEN EXIT FOR
+            NEXT found
+            IF found < n2 THEN
+                ny(found) = ay(k)
+            ELSEIF ay(k) = y - 1 _ANDALSO ax(k) = bx(k) THEN
+                PRINT #fh, indent + "PSET (" + VPD_n$(ax(k)) + ", " + VPD_n$(y - 1) + "), " + FILE_BAS_color_expr$(ac(k))
+            ELSE
+                PRINT #fh, indent + "LINE (" + VPD_n$(ax(k)) + ", " + VPD_n$(ay(k)) + ")-(" + VPD_n$(bx(k)) + ", " + VPD_n$(y - 1) + "), " + FILE_BAS_color_expr$(ac(k)) + _IIF(ay(k) < y - 1 _ANDALSO ax(k) < bx(k), ", BF", "")
+            END IF
+        NEXT k
+        FOR k = 0 TO n2 - 1: ax(k) = nx(k): bx(k) = mx(k): ay(k) = ny(k): ac(k) = nc(k): NEXT k
+        n = n2
+    NEXT y
+    _MEMFREE m
+END SUB
+
+''
+' COPY AS SVG: the selected objects (none selected: the layer's) on the clipboard as a plain
+' <svg> of their own size.
+SUB VSV_copy
+    DIM t AS STRING, i AS LONG, some AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, a AS DOUBLE, b AS DOUBLE, c AS DOUBLE, d AS DOUBLE, q AS STRING, w AS STRING, h AS STRING, has AS INTEGER, n AS LONG
+    IF VECX_is%(CURRENT_LAYER%) = 0 _ORELSE VECX_use%(CURRENT_LAYER%) = 0 THEN STATUS_flash "COPY AS SVG: NOT A VECTOR LAYER": EXIT SUB
+    has = VECA_has%
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind = VEC_GROUP THEN _CONTINUE
+        IF has THEN IF VEC_in_sel%(i) = 0 THEN _CONTINUE
+        n = n + 1
+        IF VEC_box%(i, -1, a, b, c, d) THEN
+            IF some = 0 THEN x1 = a: y1 = b: x2 = c: y2 = d: some = -1
+            x1 = _MIN(x1, a): y1 = _MIN(y1, b): x2 = _MAX(x2, c): y2 = _MAX(y2, d)
+        END IF
+    NEXT i
+    IF some = 0 THEN STATUS_flash "COPY AS SVG: NO OBJECTS ON THIS LAYER": EXIT SUB
+    x1 = INT(x1 + .001): y1 = INT(y1 + .001): x2 = -INT(-x2 + .001): y2 = -INT(-y2 + .001)
+    q = CHR$(34)
+    w = VEC_f$(_MAX(1, x2 - x1)): h = VEC_f$(_MAX(1, y2 - y1))
+    t = VEC_svg$(VEC_SVG_PRETTY OR _IIF(has, VEC_SVG_SEL, 0))
+    _CLIPBOARD$ = "<svg xmlns=" + q + "http://www.w3.org/2000/svg" + q + VEC_at$("width", w) + VEC_at$("height", h) + VEC_at$("viewBox", VEC_f$(x1) + " " + VEC_f$(y1) + " " + w + " " + h) + MID$(t, INSTR(t, ">"))
+    SOUND_play SND_CLIPBOARD
+    STATUS_flash VECA_n$(n) + " COPIED AS SVG"
+END SUB
+
+' =============================================================================
+' IN
+' =============================================================================
+
+''
+' Is file f an SVG: its name, or what it starts with?
+FUNCTION VSV_is_svg% (f AS STRING)
+    DIM h AS INTEGER, t AS STRING
+    IF LCASE$(RIGHT$(f, 4)) = ".svg" _ORELSE VRP_is_rip%(f) <> 0 THEN VSV_is_svg% = -1: EXIT FUNCTION
+    h = FREEFILE
+    OPEN f FOR BINARY ACCESS READ AS #h
+    t = SPACE$(_MIN(1024, LOF(h)))
+    GET #h, 1, t
+    CLOSE #h
+    VSV_is_svg% = (VEC_text_kind%(t) = 1)
+END FUNCTION
+
+''
+' File f as SVG text: an .svg as it is, a .rip by its interpreter (TOOLS/VECTOR-RIP).
+FUNCTION VSV_file_svg$ (f AS STRING)
+    DIM t AS STRING
+    t = _READFILE$(f)
+    IF VRP_is_rip%(f) THEN VSV_file_svg$ = VRP_svg$(t) ELSE VSV_file_svg$ = t
+END FUNCTION
+
+''
+' Open .svg (or .rip) f as a document its size: its shapes on a vector layer - or, saved by DRAW with
+' its data, on the layers they were on. FALSE (VSV_ERR) leaves the open document alone: the
+' caller goes on with QB64-PE's own SVG loader (a flat picture).
+FUNCTION VSV_open% (f AS STRING)
+    DIM t AS STRING, w AS LONG, h AS LONG, n AS LONG, i AS LONG, p AS LONG, e AS LONG, head AS STRING, tg AS STRING, li AS INTEGER, k AS INTEGER, svg AS STRING, skip AS STRING, q AS STRING
+    q = CHR$(34): VSV_ERR = ""
+    t = VSV_file_svg$(f)
+    VECX_ID = 0: VECX_SRC = "" ' (the model is used for reading it)
+    IF VEC_read%(t, 16384, 16384) = 0 _ORELSE VEC_N = 0 THEN
+        VSV_ERR = _IIF(LEN(VEC_ERR), VEC_ERR, "no shapes in it")
+        i = VECX_use%(CURRENT_LAYER%)
+        EXIT FUNCTION
+    END IF
+    w = VEC_W: h = VEC_H: skip = VEC_SKIP: IF VRP_is_rip%(f) THEN skip = VRP_NOTE
+    FOR i = 1 TO VEC_N: n = n + ABS(VEC_O(i).kind <> VEC_GROUP): NEXT i
+    svg = VEC_svg$(VEC_SVG_DRAW)
+    DRW_create_canvas_at_size CINT(w), CINT(h)
+    p = INSTR(t, "<svg"): head = MID$(t, p, DSTR_sv_tag_end&(t, p) - p + 1)
+    p = INSTR(t, "<g id=" + q + "layer1")
+    IF p > 0 _ANDALSO INSTR(head, VEC_NS) > 0 _ANDALSO INSTR(t, "</g>" + VSV_LAYER_END) > 0 THEN ' DRAW's own layers
+        DO WHILE p
+            e = INSTR(p, t, "</g>" + VSV_LAYER_END): IF e = 0 THEN EXIT DO
+            i = DSTR_sv_tag_end&(t, p): tg = MID$(t, p, i - p + 1): k = k + 1
+            svg = head + AI_replace$(MID$(t, i + 1, e - i - 1), " id=" + q + "L" + _TRIM$(STR$(k)) + "o", " id=" + q + "o") + "</svg>"
+            VECX_ID = 0: VECX_SRC = ""
+            IF VEC_read%(svg, 16384, 16384) THEN
+                li = VECX_add_layer%(VEC_svg$(VEC_SVG_DRAW), VEC_unxml$(DSTR_sv_attr$(tg, "draw:layer")))
+                IF li THEN
+                    LAYERS(li).blendMode% = _MAX(0, _MIN(BLEND_MODE_COUNT - 1, VAL(DSTR_sv_attr$(tg, "draw:blend"))))
+                    IF LEN(DSTR_sv_attr$(tg, "opacity")) THEN LAYERS(li).opacity% = _MAX(0, _MIN(255, CINT(VAL(DSTR_sv_attr$(tg, "opacity")) * 255)))
+                END IF
+            END IF
+            p = INSTR(e, t, "<g id=" + q + "layer")
+        LOOP
+        INVALIDATE_layers
+    ELSE
+        li = VECX_add_layer%(svg, RECENT_extract_filename$(f))
+    END IF
+    HISTORY_clear ' (the document starts with them)
+    CANVAS_DIRTY% = FALSE
+    VSV_INFO = _TRIM$(STR$(n)) + " object" + _IIF(n = 1, "", "s") + "," + STR$(w) + " x" + STR$(h) + _IIF(LEN(skip), " (left out: " + skip + ")", "")
+    STATUS_flash _IIF(VRP_is_rip%(f), "RIP: ", "SVG: ") + UCASE$(VSV_INFO)
+    _LOGINFO "VSV_open: " + f + " " + VSV_INFO
+    VSV_open% = -1
+END FUNCTION
+
+''
+' PASTE (act 305 / 312 / 330) while the current layer is no vector layer: SVG text on the
+' clipboard makes one. FALSE when there is none there (DRAW's own copy of pixels replaces it).
+FUNCTION VSV_paste_new% (act AS INTEGER)
+    DIM t AS STRING, n AS INTEGER
+    IF TEXT.ACTIVE THEN EXIT FUNCTION
+    IF CURRENT_LAYER% < 1 THEN EXIT FUNCTION
+    IF LAYERS(CURRENT_LAYER%).layerType% = LAYER_TYPE_TEXT THEN EXIT FUNCTION
+    t = _CLIPBOARD$
+    IF VEC_text_kind%(t) = 0 THEN EXIT FUNCTION
+    VECX_ID = 0: VECX_SRC = "": VEC_clear SCRN.canvasW&, SCRN.canvasH&
+    n = VEC_read_piece%(t)
+    IF n = 0 THEN EXIT FUNCTION
+    VSV_paste_new% = -1
+    HISTORY_begin_group
+    IF VECX_add_layer%("", "") THEN VECA_paste t, act = 312: STATUS_flash VECA_n$(n) + " PASTED ON A NEW VECTOR LAYER"
+    HISTORY_end_group
+END FUNCTION
+
+''
+' Would PASTE paste SVG? (The menu's PASTE rows; the clipboard is looked at once a second.)
+FUNCTION VSV_can_paste% ()
+    STATIC lastT AS DOUBLE, r AS INTEGER
+    IF ABS(TIMER(0.001) - lastT) > 1 THEN lastT = TIMER(0.001): r = (VEC_text_kind%(LEFT$(_CLIPBOARD$, 4096)) > 0)
+    VSV_can_paste% = r
+END FUNCTION
+
+' =============================================================================
+' EDIT SVG SOURCE
+' =============================================================================
+
+''
+' Vector layer slot's text, an element a line, with DRAW's data.
+FUNCTION VSV_source$ (slot AS INTEGER)
+    IF VECX_use%(slot) = 0 THEN EXIT FUNCTION
+    VEC_W = SCRN.canvasW&: VEC_H = SCRN.canvasH&
+    VSV_source$ = VEC_svg$(VEC_SVG_DRAW OR VEC_SVG_PRETTY)
+END FUNCTION
+
+''
+' EDIT SVG SOURCE: slot's text to a file in <data>/CODE-LAYERS/SVG and that in the editor
+' (at the selected object: @S_LINE@). A save of the file changes the layer, a change of the
+' layer the file (VSV_tick).
+SUB VSV_edit (slot AS INTEGER)
+    DIM k AS INTEGER, i AS INTEGER, id AS LONG, t AS STRING, dr AS STRING, j AS LONG, p AS LONG
+    IF VECX_is%(slot) = 0 THEN STATUS_flash "EDIT SVG SOURCE: NOT A VECTOR LAYER": EXIT SUB
+    id = LAYERS(slot).historyId&: t = VSV_source$(slot)
+    CLAY_EDIT_LINE = 1
+    FOR j = 1 TO VEC_N
+        IF VEC_O(j).sel THEN
+            p = INSTR(t, " id=" + CHR$(34) + "o" + _TRIM$(STR$(VEC_O(j).id)) + CHR$(34))
+            IF p THEN CLAY_EDIT_LINE = VEC_line_at&(t, p)
+            EXIT FOR
+        END IF
+    NEXT j
+    FOR i = 1 TO VSV_N: IF VSV_LID(i) = id THEN k = i
+    NEXT i
+    IF k = 0 THEN
+        IF VSV_N = VSV_MAX THEN VSV_drop 1
+        VSV_N = VSV_N + 1: k = VSV_N: VSV_LID(k) = id
+        dr = PATHS_data$("CODE-LAYERS" + PATHS_sep$ + "SVG" + PATHS_sep$)
+        PATHS_ensure_dir dr
+        VSV_FILE(k) = dr + MID$(VSV_id$(RTRIM$(LAYERS(slot).label), 0), 8) + "-" + LCASE$(HEX$(gj_getpid& AND &HFFFFFF)) + "-" + _TRIM$(STR$(id)) + ".svg"
+    END IF
+    IF VSV_put%(k, slot, t) = 0 THEN STATUS_flash "EDIT SVG SOURCE: CANNOT WRITE " + VSV_FILE(k): VSV_drop k: EXIT SUB
+    CLAY_edit_file VSV_FILE(k), slot
+    CLAY_EDIT_LINE = 1
+    STATUS_flash "EDIT SVG SOURCE: SAVING " + CLAY_file_name$(VSV_FILE(k)) + " CHANGES THE LAYER"
+    k = VECX_use%(CURRENT_LAYER%)
+END SUB
+
+FUNCTION VSV_put% (k AS INTEGER, slot AS INTEGER, t AS STRING)
+    IF CLAY_write_file%(VSV_FILE(k), t) = 0 THEN EXIT FUNCTION
+    VSV_STAMP(k) = gj_file_stamp&&(VSV_FILE(k) + CHR$(0))
+    VSV_VALS(k) = CLAY_VALS(CLAY_of%(slot))
+    VSV_put% = -1
+END FUNCTION
+
+SUB VSV_drop (k AS INTEGER)
+    DIM i AS INTEGER
+    IF _FILEEXISTS(VSV_FILE(k)) THEN KILL VSV_FILE(k) ' (its text is in the layer)
+    FOR i = k TO VSV_N - 1
+        VSV_LID(i) = VSV_LID(i + 1): VSV_FILE(i) = VSV_FILE(i + 1): VSV_STAMP(i) = VSV_STAMP(i + 1): VSV_VALS(i) = VSV_VALS(i + 1)
+    NEXT i
+    VSV_N = VSV_N - 1
+END SUB
+
+''
+' DRAW ends: the source files go.
+SUB VSV_close
+    DO WHILE VSV_N: VSV_drop VSV_N: LOOP
+END SUB
+
+''
+' Each frame (CLAY_tick), every VSV_POLL seconds: a source file saved in the editor is read
+' into its layer (one undo step), a layer changed in DRAW written to its file.
+SUB VSV_tick
+    STATIC lastT AS DOUBLE
+    DIM k AS INTEGER, slot AS INTEGER, st AS _INTEGER64, t AS STRING, c AS INTEGER
+    IF VSV_N = 0 THEN EXIT SUB
+    IF ABS(TIMER(0.001) - lastT) < VSV_POLL _ORELSE LEN(VECX_BEFORE) > 0 _ORELSE MOUSE.B1% <> 0 THEN EXIT SUB
+    lastT = TIMER(0.001)
+    FOR k = VSV_N TO 1 STEP -1
+        slot = HISTORY_find_layer_slot_by_id%(VSV_LID(k)): c = 0
+        IF slot > 0 THEN IF VECX_is%(slot) THEN c = CLAY_of%(slot)
+        IF c = 0 THEN _CONTINUE ' (deleted: an undo may bring it back)
+        IF _FILEEXISTS(VSV_FILE(k)) = 0 THEN _CONTINUE
+        st = gj_file_stamp&&(VSV_FILE(k) + CHR$(0))
+        IF st <> VSV_STAMP(k) THEN
+            VSV_STAMP(k) = st
+            t = _READFILE$(VSV_FILE(k))
+            IF VSV_apply%(slot, t) THEN VSV_VALS(k) = CLAY_VALS(c) ELSE STATUS_flash "SVG SOURCE: " + VSV_ERR
+            FRAME_IDLE% = FALSE
+        ELSEIF CLAY_VALS(c) <> VSV_VALS(k) THEN
+            t = VSV_source$(slot): c = VSV_put%(k, slot, t): c = VECX_use%(CURRENT_LAYER%)
+        END IF
+    NEXT k
+END SUB
+
+''
+' SVG text t as vector layer slot's objects (an undo step). FALSE: VSV_ERR, nothing changed.
+FUNCTION VSV_apply% (slot AS INTEGER, tIn AS STRING)
+    DIM t AS STRING, keep AS STRING, i AS LONG, j AS LONG, r AS INTEGER, was AS STRING, n AS LONG, skip AS STRING
+    t = tIn
+    IF VEC_text_kind%(t) = 2 THEN t = "<svg width=" + CHR$(34) + _TRIM$(STR$(SCRN.canvasW&)) + CHR$(34) + " height=" + CHR$(34) + _TRIM$(STR$(SCRN.canvasH&)) + CHR$(34) + ">" + t + "</svg>"
+    VSV_ERR = VEC_xml_err$(t)
+    IF LEN(VSV_ERR) THEN EXIT FUNCTION
+    IF VECX_use%(slot) = 0 THEN VSV_ERR = "NO SUCH LAYER": EXIT FUNCTION
+    was = CLAY_VALS(CLAY_of%(slot))
+    FOR i = 1 TO VEC_N: IF VEC_O(i).sel THEN keep = keep + MKL$(VEC_O(i).id)
+    NEXT i
+    VECX_begin slot
+    r = VEC_read%(t, 0, 0): skip = VEC_SKIP
+    IF r = 0 THEN
+        VSV_ERR = UCASE$(VEC_ERR): VECX_BEFORE = "": VECX_SRC = "": r = VECX_use%(slot): r = VECX_use%(CURRENT_LAYER%)
+        EXIT FUNCTION
+    END IF
+    FOR i = 1 TO LEN(keep) \ 4
+        j = VEC_idx&(CVL(MID$(keep, i * 4 - 3, 4))): IF j THEN VEC_O(j).sel = -1
+    NEXT i
+    FOR i = 1 TO VEC_N: n = n + ABS(VEC_O(i).kind <> VEC_GROUP): NEXT i
+    VSV_apply% = -1
+    VEC_W = SCRN.canvasW&: VEC_H = SCRN.canvasH&
+    IF "SVG=" + VEC_svg$(VEC_SVG_DRAW) = was THEN
+        VECX_BEFORE = "" ' (saved as it was)
+    ELSE
+        VECX_commit slot, "Edit SVG Source"
+        HISTORY_saved_this_frame% = TRUE
+        INVALIDATE_scene
+    END IF
+    STATUS_flash "SVG SOURCE READ: " + VECA_n$(n) + _IIF(LEN(skip), " (LEFT OUT: " + UCASE$(skip) + ")", "")
+    r = VECX_use%(CURRENT_LAYER%)
+END FUNCTION

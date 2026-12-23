@@ -1,0 +1,879 @@
+''
+' DRAW - TOOLS/VECTOR-ANIM.BM
+' =============================================================================
+' Vector layers on a sheet with frames (VANM_). See VECTOR-ANIM.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' WHICH FRAME AN OBJECT BELONGS TO
+' =============================================================================
+
+FUNCTION VANM_on%
+    IF ANIM.active = FALSE THEN EXIT FUNCTION
+    VANM_on% = (ANIM_cells% >= 2)
+END FUNCTION
+
+''
+' The frame whose cell (x, y) is in, in that layout (0 = in none). The gutter belongs to none.
+FUNCTION VANM_frame_in% (x AS DOUBLE, y AS DOUBLE, cols AS INTEGER, cells AS INTEGER, fw AS INTEGER, fh AS INTEGER, g AS INTEGER, m AS INTEGER)
+    DIM c AS LONG, r AS LONG, n AS LONG
+    IF fw < 1 _ORELSE fh < 1 _ORELSE x < m _ORELSE y < m THEN EXIT FUNCTION
+    c = INT((x - m) / (fw + g)): r = INT((y - m) / (fh + g))
+    IF c >= cols _ORELSE x - m - c * (fw + g) >= fw _ORELSE y - m - r * (fh + g) >= fh THEN EXIT FUNCTION
+    n = r * cols + c + 1
+    IF n <= cells THEN VANM_frame_in% = n
+END FUNCTION
+
+FUNCTION VANM_frame_at% (x AS DOUBLE, y AS DOUBLE)
+    VANM_frame_at% = VANM_frame_in%(x, y, ANIM_cols%, ANIM_cells%, ANIM.frameW, ANIM.frameH, ANIM.gutter, ANIM.margin)
+END FUNCTION
+
+''
+' The frame of every object (its group's), into VANM_H; the layout as above.
+SUB VANM_homes_in (cols AS INTEGER, cells AS INTEGER, fw AS INTEGER, fh AS INTEGER, g AS INTEGER, m AS INTEGER)
+    DIM i AS LONG, h AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    REDIM VANM_H(1 TO _MAX(1, VEC_N)) AS INTEGER
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).par = 0 THEN
+            h = VEC_O(i).fr
+            IF h < 1 _ORELSE h > cells THEN
+                h = 0
+                IF VEC_box%(i, 0, x1, y1, x2, y2) THEN h = VANM_frame_in%((x1 + x2) / 2, (y1 + y2) / 2, cols, cells, fw, fh, g, m)
+            END IF
+        END IF
+        VANM_H(i) = h
+    NEXT i
+END SUB
+
+SUB VANM_homes
+    VANM_homes_in ANIM_cols%, ANIM_cells%, ANIM.frameW, ANIM.frameH, ANIM.gutter, ANIM.margin
+END SUB
+
+''
+' The objects as they are now, kept: VANM_sync tells from it which ones were moved.
+SUB VANM_note
+    DIM i AS LONG, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    VANM_PID = 0
+    IF VANM_on% = 0 THEN EXIT SUB
+    VANM_homes
+    VANM_PID = VECX_ID: VANM_PN = VEC_N
+    REDIM VANM_PI(1 TO VEC_N + 1) AS LONG, VANM_PH(1 TO VEC_N + 1) AS INTEGER, VANM_PX(1 TO VEC_N + 1) AS DOUBLE, VANM_PY(1 TO VEC_N + 1) AS DOUBLE
+    FOR i = 1 TO VEC_N
+        VANM_PI(i) = VEC_O(i).id: VANM_PH(i) = VANM_H(i)
+        IF VEC_O(i).par = 0 THEN IF VEC_box%(i, 0, x1, y1, x2, y2) THEN VANM_PX(i) = (x1 + x2) / 2: VANM_PY(i) = (y1 + y2) / 2
+    NEXT i
+END SUB
+
+''
+' Objects moved in the lightbox stay in the frame they were in, also when their middle
+' leaves its cell; moved on the open sheet they belong to the cell they land in.
+SUB VANM_sync
+    DIM i AS LONG, j AS LONG, c AS INTEGER, x AS DOUBLE, y AS DOUBLE, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, pane AS INTEGER
+    DIM cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG
+    IF VANM_KEEP _ORELSE VANM_on% = 0 _ORELSE VANM_PID <> VECX_ID THEN EXIT SUB
+    pane = ANIM_LB_showing%
+    IF ANIM_cell_rect%(ANIM.current, cx, cy, cw, ch) = 0 THEN pane = 0
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).par = 0 THEN
+            IF VEC_box%(i, 0, x1, y1, x2, y2) THEN
+                x = (x1 + x2) / 2: y = (y1 + y2) / 2
+                j = 0
+                IF i <= VANM_PN THEN IF VANM_PI(i) = VEC_O(i).id THEN j = i
+                IF j = 0 THEN
+                    FOR j = 1 TO VANM_PN
+                        IF VANM_PI(j) = VEC_O(i).id THEN EXIT FOR
+                    NEXT j
+                    IF j > VANM_PN THEN j = 0
+                END IF
+                IF j = 0 THEN ' new: drawn in the lightbox it is this frame's
+                    IF pane _ANDALSO VEC_O(i).fr = 0 THEN
+                        IF x2 >= cx _ANDALSO y2 >= cy _ANDALSO x1 < cx + cw _ANDALSO y1 < cy + ch THEN IF VANM_frame_at%(x, y) <> ANIM.current THEN VEC_O(i).fr = ANIM.current
+                    END IF
+                ELSEIF ABS(VANM_PX(j) - x) > 0.0001 _ORELSE ABS(VANM_PY(j) - y) > 0.0001 THEN
+                    c = VANM_frame_at%(x, y)
+                    IF pane _ANDALSO VANM_PH(j) = ANIM.current THEN VEC_O(i).fr = _IIF(c = ANIM.current, 0, ANIM.current) ELSE VEC_O(i).fr = 0
+                END IF
+            END IF
+        END IF
+    NEXT i
+END SUB
+
+' =============================================================================
+' LANES
+' =============================================================================
+
+FUNCTION VANM_word$ (L AS INTEGER)
+    VANM_word$ = VEC_word$("X Y SX SY R O", L - 1)
+END FUNCTION
+
+FUNCTION VANM_lane_label$ (L AS INTEGER)
+    IF L >= 1 _ANDALSO L <= VANM_LANES THEN VANM_lane_label$ = _TRIM$(MID$("X      Y      SCALE XSCALE YROTATE OPACITY", (L - 1) * 7 + 1, 7))
+END FUNCTION
+
+''
+' The CLAY entry of the layer in the model (0 = none).
+FUNCTION VANM_entry%
+    DIM i AS INTEGER
+    IF VECX_ID = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO CLAY_N
+        IF CLAY(i).layerId = VECX_ID THEN VANM_entry% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION VANM_lane% (k AS INTEGER, id AS LONG, L AS INTEGER)
+    IF CLAY_LN_N(k) = 0 THEN EXIT FUNCTION
+    VANM_lane% = CLAY_lane_of%(k, _TRIM$(STR$(id)) + ":" + VANM_word$(L))
+END FUNCTION
+
+FUNCTION VANM_keyed% (k AS INTEGER, id AS LONG)
+    DIM i AS INTEGER, t AS STRING
+    IF k = 0 THEN EXIT FUNCTION
+    t = _TRIM$(STR$(id)) + ":"
+    FOR i = 1 TO CLAY_LN_N(k)
+        IF LEFT$(CLAY_LN_NAME(k, i), LEN(t)) = t THEN VANM_keyed% = -1: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION VANM_dflt! (L AS INTEGER)
+    IF L = VANM_LSX _ORELSE L = VANM_LSY _ORELSE L = VANM_LOP THEN VANM_dflt! = 100
+END FUNCTION
+
+''
+' The value a lane named nm has without keys.
+FUNCTION VANM_dflt_of! (nm AS STRING)
+    DIM L AS INTEGER, w AS STRING
+    w = MID$(nm, INSTR(nm, ":") + 1)
+    FOR L = 1 TO VANM_LANES
+        IF VANM_word$(L) = w THEN VANM_dflt_of! = VANM_dflt!(L): EXIT FUNCTION
+    NEXT L
+END FUNCTION
+
+FUNCTION VANM_val! (k AS INTEGER, id AS LONG, L AS INTEGER, f AS INTEGER)
+    DIM i AS INTEGER
+    i = VANM_lane%(k, id, L)
+    IF i THEN VANM_val! = CLIP_lane_keyed!(CLAY_LN_KEYS(k, i), f - 1, VANM_dflt!(L)) ELSE VANM_val! = VANM_dflt!(L)
+END FUNCTION
+
+''
+' Object i's lane L made when it is not there. 0 = no room.
+FUNCTION VANM_lane_make% (k AS INTEGER, i AS LONG, L AS INTEGER)
+    DIM n AS INTEGER, nm AS STRING
+    nm = VEC_O(i).nm
+    IF LEN(nm) = 0 THEN nm = VEC_word$("- PATH RECT ELLIPSE STAR SMART - - - GROUP", VEC_O(i).kind) + STR$(VEC_O(i).id)
+    n = CLAY_lane_add%(k, _TRIM$(STR$(VEC_O(i).id)) + ":" + VANM_word$(L), _IIF(L <= VANM_LY, .1, 1), CLAY_LK_NUM, 0, _IIF(L = VANM_LOP, 100, 0), LEFT$(UCASE$(nm), 20) + " " + VANM_lane_label$(L))
+    IF n = 0 THEN STATUS_flash "KEYFRAMES: AT MOST" + STR$(CLAY_LN_MAX) + " LANES ON A LAYER"
+    VANM_lane_make% = n
+END FUNCTION
+
+''
+' Lanes whose object is gone (or went into a group) go.
+SUB VANM_prune (k AS INTEGER)
+    DIM i AS INTEGER, j AS LONG
+    FOR i = CLAY_LN_N(k) TO 1 STEP -1
+        j = VEC_idx&(VAL(CLAY_LN_NAME(k, i)))
+        IF j THEN IF VEC_O(j).par <> 0 THEN j = 0
+        IF j = 0 THEN CLAY_lane_drop k, i
+    NEXT i
+END SUB
+
+' =============================================================================
+' AN OBJECT AT A FRAME
+' =============================================================================
+
+''
+' Where keyed object i stands on frame f: m takes it from its place on the sheet to its
+' place in that frame's cell. FALSE = not seen there (no size, clear); same = it has not moved.
+FUNCTION VANM_pose% (k AS INTEGER, i AS LONG, home AS INTEGER, f AS INTEGER, m AS VEC_MATRIX, op AS DOUBLE, sc AS DOUBLE, same AS INTEGER)
+    DIM v(1 TO VANM_LANES) AS DOUBLE, L AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, a AS VEC_MATRIX, b AS VEC_MATRIX
+    DIM hx AS LONG, hy AS LONG, fx AS LONG, fy AS LONG, w AS LONG, h AS LONG, r AS INTEGER, id AS LONG
+    id = VEC_O(i).id
+    FOR L = 1 TO VANM_LANES: v(L) = VANM_val!(k, id, L, f): NEXT L
+    IF VEC_box%(i, 0, x1, y1, x2, y2) = 0 THEN EXIT FUNCTION
+    r = ANIM_cell_rect%(_MAX(1, home), hx, hy, w, h)
+    r = ANIM_cell_rect%(f, fx, fy, w, h)
+    op = _MAX(0, _MIN(1, v(VANM_LOP) / 100))
+    sc = SQR(ABS(v(VANM_LSX) * v(VANM_LSY))) / 100
+    same = (v(VANM_LX) = 0 _ANDALSO v(VANM_LY) = 0 _ANDALSO v(VANM_LSX) = 100 _ANDALSO v(VANM_LSY) = 100 _ANDALSO v(VANM_LROT) = 0 _ANDALSO v(VANM_LOP) = 100)
+    x1 = (x1 + x2) / 2: y1 = (y1 + y2) / 2
+    VEC_mat_scale a, v(VANM_LSX) / 100, v(VANM_LSY) / 100, x1, y1
+    VEC_mat_rot b, v(VANM_LROT) * 3.14159265358979 / 180, x1, y1
+    VEC_mat_mul b, a, m
+    m.e = m.e + v(VANM_LX) + fx - hx: m.f = m.f + v(VANM_LY) + fy - hy
+    VANM_pose% = (op > 0.001 _ANDALSO sc > 0.0005)
+END FUNCTION
+
+''
+' Object i (a group: all in it) moved by a pose; its strokes grow with it.
+SUB VANM_put (i AS LONG, m AS VEC_MATRIX, op AS DOUBLE, sc AS DOUBLE)
+    DIM j AS LONG
+    VEC_apply i, m
+    VEC_O(i).op = VEC_O(i).op * op
+    IF ABS(sc - 1) < 0.0001 THEN EXIT SUB
+    FOR j = i TO VEC_end&(i)
+        VEC_O(j).sw = VEC_O(j).sw * sc
+        IF LEN(VEC_O(j).dash) THEN VEC_O(j).dash = VEC_dash_scale$(VEC_O(j).dash, sc): VEC_O(j).dof = VEC_O(j).dof * sc
+    NEXT j
+END SUB
+
+''
+' The layer in the model as a picture, frame by frame. 0 = it needs none of that (no
+' frames, no keys, nothing over a cell's edge): it is drawn in one go.
+FUNCTION VANM_picture& (w AS LONG, h AS LONG)
+    DIM k AS INTEGER, i AS LONG, j AS LONG, n0 AS LONG, f AS INTEGER, some AS INTEGER, keys AS INTEGER, img AS LONG, pic AS LONG, a AS LONG, e AS LONG
+    DIM cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, m AS VEC_MATRIX, op AS DOUBLE, sc AS DOUBLE, same AS INTEGER
+    DIM show AS INTEGER, w0 AS LONG, h0 AS LONG, kd AS INTEGER, cells AS INTEGER
+    IF VANM_IN _ORELSE VEC_N = 0 _ORELSE VANM_on% = 0 THEN EXIT FUNCTION
+    VANM_sync
+    k = VANM_entry%: n0 = VEC_N: cells = ANIM_cells%
+    VANM_homes
+    REDIM own(0 TO cells) AS INTEGER, hk(1 TO n0) AS INTEGER ' the frames drawn on their own; the objects with keys
+    FOR i = 1 TO n0
+        IF VEC_O(i).par = 0 THEN
+            kd = VANM_keyed%(k, VEC_O(i).id)
+            IF kd THEN
+                keys = -1
+            ELSEIF VANM_H(i) > 0 _ANDALSO own(VANM_H(i)) = 0 THEN
+                IF ANIM_cell_rect%(VANM_H(i), cx, cy, cw, ch) THEN
+                    IF VEC_box%(i, -1, x1, y1, x2, y2) THEN IF x1 < cx - .01 _ORELSE y1 < cy - .01 _ORELSE x2 > cx + cw + .01 _ORELSE y2 > cy + ch + .01 THEN own(VANM_H(i)) = -1: some = -1
+                END IF
+            END IF
+        END IF
+        hk(i) = kd
+    NEXT i
+    IF keys THEN FOR f = 1 TO _MIN(cells, _MAX(1, ANIM.count)): own(f) = -1: NEXT f
+    IF keys = 0 _ANDALSO some = 0 THEN EXIT FUNCTION
+    VANM_IN = -1
+    w0 = VEC_W: h0 = VEC_H
+    REDIM VANM_O(1 TO n0) AS VEC_OBJ
+    FOR i = 1 TO n0: VANM_O(i) = VEC_O(i): NEXT i
+    VEC_N = 0
+    FOR i = 1 TO n0 ' what stays inside its cell (and what is in none), together
+        IF hk(i) = 0 _ANDALSO own(VANM_H(i)) = 0 THEN VEC_N = VEC_N + 1: VEC_O(VEC_N) = VANM_O(i)
+    NEXT i
+    img = VECX_picture&(0, w, h)
+    IF img < -1 THEN
+        _DONTBLEND img
+        FOR f = 1 TO cells
+            IF own(f) THEN
+                IF ANIM_cell_rect%(f, cx, cy, cw, ch) THEN
+                    VEC_N = 0
+                    FOR i = 1 TO n0
+                        IF VANM_O(i).par = 0 THEN
+                            show = 0
+                            IF hk(i) THEN
+                                e = i ' (its run, in VEC_O at the end: the pose looks at its box)
+                                DO WHILE e < n0
+                                    IF VANM_O(e + 1).par = 0 THEN EXIT DO
+                                    e = e + 1
+                                LOOP
+                                a = VEC_N
+                                FOR j = i TO e: VEC_N = VEC_N + 1: VEC_O(VEC_N) = VANM_O(j): NEXT j
+                                IF VANM_pose%(k, a + 1, VANM_H(i), f, m, op, sc, same) THEN
+                                    m.e = m.e - cx: m.f = m.f - cy
+                                    VANM_put a + 1, m, op, sc
+                                ELSE
+                                    VEC_N = a
+                                END IF
+                                i = e: _CONTINUE
+                            ELSEIF VANM_H(i) = f THEN
+                                e = i
+                                DO WHILE e < n0
+                                    IF VANM_O(e + 1).par = 0 THEN EXIT DO
+                                    e = e + 1
+                                LOOP
+                                a = VEC_N
+                                FOR j = i TO e: VEC_N = VEC_N + 1: VEC_O(VEC_N) = VANM_O(j): NEXT j
+                                VEC_mat_set m, 1, 0, 0, 1, -cx, -cy
+                                VEC_apply a + 1, m
+                                i = e
+                            END IF
+                        END IF
+                    NEXT i
+                    pic = VECX_picture&(0, cw, ch)
+                    IF pic < -1 THEN _DONTBLEND pic: _PUTIMAGE (cx, cy), pic, img: _FREEIMAGE pic
+                END IF
+            END IF
+        NEXT f
+        _BLEND img
+    END IF
+    FOR i = 1 TO n0: VEC_O(i) = VANM_O(i): NEXT i
+    VEC_N = n0: VEC_W = w0: VEC_H = h0
+    VANM_IN = 0
+    VANM_picture& = img
+END FUNCTION
+
+SUB VANM_render_all
+    DIM i AS INTEGER, r AS INTEGER
+    FOR i = 1 TO MAX_LAYERS
+        IF VECX_is%(i) THEN VECX_render i: r = -1
+    NEXT i
+    IF r THEN r = VECX_use%(CURRENT_LAYER%)
+END SUB
+
+''
+' Selected objects with keys: their outline where the current frame shows them.
+SUB VANM_render (dx AS LONG, dy AS LONG, c AS _UNSIGNED LONG)
+    DIM k AS INTEGER, i AS LONG, j AS LONG, e AS LONG, h AS INTEGER, m AS VEC_MATRIX, op AS DOUBLE, sc AS DOUBLE, same AS INTEGER
+    IF VANM_on% = 0 THEN EXIT SUB
+    k = VANM_entry%
+    IF k = 0 THEN EXIT SUB
+    IF CLAY_LN_N(k) = 0 THEN EXIT SUB
+    VANM_homes
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel _ANDALSO VEC_O(i).par = 0 THEN
+            IF VANM_keyed%(k, VEC_O(i).id) THEN
+                h = VANM_H(i)
+                IF VANM_pose%(k, i, h, ANIM.current, m, op, sc, same) THEN
+                    IF same = 0 _ORELSE h <> ANIM.current THEN
+                        e = VEC_end&(i)
+                        REDIM VANM_RUN(1 TO e - i + 1) AS VEC_OBJ
+                        FOR j = i TO e: VANM_RUN(j - i + 1) = VEC_O(j): NEXT j
+                        VANM_put i, m, op, sc
+                        VECA_outline i, dx, dy, c
+                        FOR j = i TO e: VEC_O(j) = VANM_RUN(j - i + 1): NEXT j
+                    END IF
+                END IF
+            END IF
+        END IF
+    NEXT i
+END SUB
+
+' =============================================================================
+' DRAGGING AN OBJECT WHERE A FRAME SHOWS IT (a key for its place there)
+' =============================================================================
+
+''
+' The Move tool's press on a keyed object where its lanes put it. FALSE = not on one.
+FUNCTION VANM_press%
+    DIM k AS INTEGER, i AS LONG, j AS LONG, f AS INTEGER, m AS VEC_MATRIX, r AS VEC_MATRIX, op AS DOUBLE, sc AS DOUBLE, same AS INTEGER, x AS DOUBLE, y AS DOUBLE, h AS LONG
+    IF VANM_on% = 0 _ORELSE VECX_ENTER <> 0 THEN EXIT FUNCTION
+    k = VANM_entry%
+    IF k = 0 THEN EXIT FUNCTION
+    IF CLAY_LN_N(k) = 0 THEN EXIT FUNCTION
+    f = VANM_frame_at%(VECA.px, VECA.py)
+    IF f < 1 _ORELSE f > ANIM.count THEN EXIT FUNCTION
+    VANM_homes
+    h = VEC_idx&(VECA_at&(VECA.px, VECA.py, 1))
+    FOR i = VEC_N TO 1 STEP -1
+        IF VEC_O(i).par = 0 THEN
+            IF VANM_keyed%(k, VEC_O(i).id) = 0 THEN
+                IF i = h THEN EXIT FUNCTION ' (an object without keys lies above)
+            ELSEIF VEC_live%(i) THEN
+                IF VANM_pose%(k, i, VANM_H(i), f, m, op, sc, same) THEN
+                    IF same _ANDALSO VANM_H(i) = f THEN
+                        IF i = h THEN EXIT FUNCTION ' (where it is drawn: moved as any object, all its frames with it)
+                    ELSEIF VEC_mat_inv%(m, r) THEN
+                        x = VECA.px: y = VECA.py: VEC_mat_pt r, x, y
+                        FOR j = i TO VEC_end&(i)
+                            IF VEC_O(j).kind <> VEC_GROUP _ANDALSO VEC_O(j).hid = 0 THEN
+                                IF VEC_hit%(j, x, y, VECA_tol# / sc, 0) THEN
+                                    VECA_none: VEC_O(i).sel = -1
+                                    VECA.hit = VEC_O(i).id: VECA.mode = VECA_DO_KEY: VANM_F = f
+                                    VANM_L0 = CLAY_lanes$(k)
+                                    VANM_V0(1) = VANM_val!(k, VECA.hit, VANM_LX, f): VANM_V0(2) = VANM_val!(k, VECA.hit, VANM_LY, f)
+                                    SOUND_play SND_SELECTION
+                                    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+                                    VANM_press% = -1
+                                    EXIT FUNCTION
+                                END IF
+                            END IF
+                        NEXT j
+                    END IF
+                END IF
+            END IF
+        END IF
+    NEXT i
+END FUNCTION
+
+SUB VANM_drag
+    DIM k AS INTEGER, i AS LONG, dx AS DOUBLE, dy AS DOUBLE, h AS INTEGER
+    k = VANM_entry%: i = VEC_idx&(VECA.hit)
+    IF k = 0 _ORELSE i = 0 THEN EXIT SUB
+    IF CFG.VECTOR_SNAP% THEN dx = INT(MOUSE.FX) - INT(VECA.px): dy = INT(MOUSE.FY) - INT(VECA.py) ELSE dx = MOUSE.FX - VECA.px: dy = MOUSE.FY - VECA.py
+    IF MODIFIERS.shift% THEN IF ABS(dx) >= ABS(dy) THEN dy = 0 ELSE dx = 0
+    CLAY_lanes_put k, VANM_L0
+    VANM_homes: h = _MAX(1, VANM_H(i))
+    VANM_key k, i, VANM_LX, VANM_F, VANM_V0(1) + dx, h
+    VANM_key k, i, VANM_LY, VANM_F, VANM_V0(2) + dy, h
+    VECA_live
+END SUB
+
+''
+' Object i's lane L gets value v on frame f; a lane that was not there starts at the
+' frame the object is drawn in.
+SUB VANM_key (k AS INTEGER, i AS LONG, L AS INTEGER, f AS INTEGER, v AS SINGLE, home AS INTEGER)
+    DIM n AS INTEGER
+    n = VANM_lane%(k, VEC_O(i).id, L)
+    IF n = 0 THEN
+        n = VANM_lane_make%(k, i, L)
+        IF n = 0 THEN EXIT SUB
+        IF home > 0 _ANDALSO home <> f THEN CLAY_LN_KEYS(k, n) = CLIP_lks_put$("", home - 1, VANM_dflt!(L), CLIP_EASE_LINEAR)
+    END IF
+    CLAY_LN_KEYS(k, n) = CLIP_lks_put$(CLAY_LN_KEYS(k, n), f - 1, v, CLIP_EASE_LINEAR)
+END SUB
+
+SUB VANM_release
+    DIM k AS INTEGER
+    k = VANM_entry%
+    IF VECA.moved _ANDALSO k > 0 THEN
+        CLAY_record CURRENT_LAYER%, VECX_BEFORE, "Key Position"
+        VECX_render CURRENT_LAYER%
+        STATUS_flash "POSITION KEYED ON FRAME" + STR$(VANM_F)
+        IF VANM_F <> ANIM.current THEN ANIM_SEL_click VANM_F, FALSE, FALSE
+        ANIM_LB_changed
+    END IF
+    VECX_BEFORE = "": VANM_L0 = ""
+END SUB
+
+''
+' Esc in that drag.
+SUB VANM_cancel
+    DIM k AS INTEGER
+    k = VANM_entry%
+    IF k THEN CLAY_lanes_put k, VANM_L0
+    VECX_BEFORE = "": VANM_L0 = ""
+    VECX_render CURRENT_LAYER%
+END SUB
+
+' =============================================================================
+' FRAME OPERATIONS
+' =============================================================================
+
+''
+' From the top left of frame a's cell to frame b's, as a move.
+SUB VANM_step (a AS INTEGER, b AS INTEGER, m AS VEC_MATRIX)
+    DIM x AS LONG, y AS LONG, x2 AS LONG, y2 AS LONG, w AS LONG, h AS LONG, r AS INTEGER
+    r = ANIM_cell_rect%(_MAX(1, a), x, y, w, h): r = ANIM_cell_rect%(_MAX(1, b), x2, y2, w, h)
+    VEC_mat_set m, 1, 0, 0, 1, x2 - x, y2 - y
+END SUB
+
+SUB VANM_store (slot AS INTEGER)
+    VANM_KEEP = -1
+    VECX_store slot
+    VANM_KEEP = 0
+END SUB
+
+''
+' After ANIM_apply_plan (ANIM_SRC = the old frame of each new one): every vector layer's
+' objects go with their frames, a frame that is there twice gets copies, a deleted one's
+' go. An object with keys stays (it is on every frame); its keys go with their frames.
+SUB VANM_frame_op (oldCount AS INTEGER, newCount AS INTEGER)
+    DIM slot AS INTEGER, k AS INTEGER, i AS LONG, j AS LONG, n AS LONG, f AS INTEGER, m AS VEC_MATRIX, q AS INTEGER, ks AS STRING, o AS STRING, r AS INTEGER, did AS INTEGER
+    DIM src(1 TO ANIM_MAX_FRAMES) AS INTEGER
+    FOR f = 1 TO newCount: src(f) = ANIM_SRC(f): NEXT f
+    FOR slot = 1 TO MAX_LAYERS
+        IF VECX_is%(slot) THEN
+            IF VECX_use%(slot) THEN
+                did = -1: k = CLAY_of%(slot)
+                VANM_homes
+                n = 0
+                REDIM id(1 TO VEC_N + 1) AS LONG, hm(1 TO VEC_N + 1) AS INTEGER, kd(1 TO VEC_N + 1) AS INTEGER
+                FOR i = 1 TO VEC_N
+                    IF VEC_O(i).par = 0 THEN n = n + 1: id(n) = VEC_O(i).id: hm(n) = VANM_H(i): kd(n) = VANM_keyed%(k, VEC_O(i).id)
+                NEXT i
+                FOR j = 1 TO n
+                    IF hm(j) >= 1 _ANDALSO hm(j) <= oldCount THEN
+                        q = 0 ' the frame it is in now (0 = not placed yet)
+                        FOR f = 1 TO newCount
+                            IF src(f) = hm(j) THEN
+                                IF q = 0 THEN
+                                    q = f: i = VEC_idx&(id(j)): VANM_step hm(j), f, m: VEC_apply i, m
+                                    IF VEC_O(i).fr THEN VEC_O(i).fr = f
+                                ELSEIF kd(j) = 0 THEN
+                                    i = VEC_dup&(VEC_idx&(id(j))): VANM_step q, f, m: VEC_apply i, m: VEC_O(i).sel = 0
+                                    IF VEC_O(i).fr THEN VEC_O(i).fr = f
+                                END IF
+                            END IF
+                        NEXT f
+                        IF q = 0 THEN
+                            i = VEC_idx&(id(j))
+                            IF kd(j) THEN
+                                f = _MIN(hm(j), newCount): VANM_step hm(j), f, m: VEC_apply i, m
+                                IF VEC_O(i).fr THEN VEC_O(i).fr = f
+                            ELSE
+                                VEC_delete i
+                            END IF
+                        END IF
+                    END IF
+                NEXT j
+                FOR q = 1 TO CLAY_LN_N(k)
+                    ks = CLAY_LN_KEYS(k, q): o = ""
+                    FOR f = 1 TO newCount
+                        FOR r = 1 TO CLIP_lks_n%(ks)
+                            IF CLIP_lk_f%(ks, r) + 1 = src(f) _ANDALSO INSTR(o, CHR$(1) + MKI$(src(f))) = 0 THEN
+                                o = o + CHR$(1) + MKI$(src(f)) ' (a frame that is there twice keeps the key on the first)
+                                CLAY_LN_KEYS(k, q) = CLAY_LN_KEYS(k, q) + CLIP_lk$(f - 1, CLIP_lk_v!(ks, r), CLIP_lk_raw%(ks, r))
+                            END IF
+                        NEXT r
+                    NEXT f
+                    CLAY_LN_KEYS(k, q) = MID$(CLAY_LN_KEYS(k, q), LEN(ks) + 1)
+                    IF LEN(CLAY_LN_KEYS(k, q)) = 0 THEN CLAY_LN_KEYS(k, q) = CLIP_lk$(0, CLIP_lk_v!(ks, 1), CLIP_lk_raw%(ks, 1)) ' (its keyed frames are gone: it keeps the first value)
+                NEXT q
+                VANM_store slot
+            END IF
+        END IF
+    NEXT slot
+    IF did THEN slot = VECX_use%(CURRENT_LAYER%)
+END SUB
+
+''
+' After ANIM_OPS_resize_frames% (the same columns x rows): the objects go to the top left
+' of their frame's new cell. The old layout is given.
+SUB VANM_resize (cols AS INTEGER, cells AS INTEGER, fw AS INTEGER, fh AS INTEGER, g AS INTEGER, mg AS INTEGER)
+    DIM slot AS INTEGER, i AS LONG, m AS VEC_MATRIX, x AS LONG, y AS LONG, x2 AS LONG, y2 AS LONG, did AS INTEGER
+    FOR slot = 1 TO MAX_LAYERS
+        IF VECX_is%(slot) THEN
+            IF VECX_use%(slot) THEN
+                did = -1
+                VANM_homes_in cols, cells, fw, fh, g, mg
+                FOR i = 1 TO VEC_N
+                    IF VEC_O(i).par = 0 _ANDALSO VANM_H(i) > 0 THEN
+                        ANIM_rect_at VANM_H(i), cols, fw, fh, g, mg, x, y
+                        ANIM_rect_at VANM_H(i), cols, ANIM.frameW, ANIM.frameH, ANIM.gutter, ANIM.margin, x2, y2
+                        VEC_mat_set m, 1, 0, 0, 1, x2 - x, y2 - y
+                        VEC_apply i, m
+                        VEC_O(i).fr = VANM_H(i) ' (a smaller frame: its middle may be outside)
+                        IF VANM_middle%(i) = VANM_H(i) THEN VEC_O(i).fr = 0
+                    END IF
+                NEXT i
+                VANM_store slot
+            END IF
+        END IF
+    NEXT slot
+    IF did THEN slot = VECX_use%(CURRENT_LAYER%)
+END SUB
+
+''
+' The frame object i's middle is in.
+FUNCTION VANM_middle% (i AS LONG)
+    DIM x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    IF VEC_box%(i, 0, x1, y1, x2, y2) THEN VANM_middle% = VANM_frame_at%((x1 + x2) / 2, (y1 + y2) / 2)
+END FUNCTION
+
+''
+' TRUE when a vector layer has an object without keys in frame f (0 = any object at all).
+FUNCTION VANM_drawn% (f AS INTEGER)
+    DIM slot AS INTEGER, i AS LONG, did AS INTEGER, hit AS INTEGER
+    FOR slot = 1 TO MAX_LAYERS
+        IF hit = 0 _ANDALSO VECX_is%(slot) THEN
+            IF VECX_use%(slot) THEN
+                did = -1
+                IF f = 0 THEN
+                    IF VEC_N THEN hit = -1
+                ELSE
+                    VANM_homes
+                    FOR i = 1 TO VEC_N
+                        IF VEC_O(i).par = 0 _ANDALSO VANM_H(i) = f THEN IF VANM_keyed%(CLAY_of%(slot), VEC_O(i).id) = 0 THEN hit = -1: EXIT FOR
+                    NEXT i
+                END IF
+            END IF
+        END IF
+    NEXT slot
+    IF did THEN slot = VECX_use%(CURRENT_LAYER%)
+    VANM_drawn% = hit
+END FUNCTION
+
+''
+' The vector layers for a frame operation's undo (at the very end of ANIM_OPS_snapshot$):
+' "VEC1" count, per layer its id, text and lanes; then the block's length and "VEX1".
+FUNCTION VANM_snapshot$
+    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, s AS STRING
+    FOR i = 1 TO MAX_LAYERS
+        IF VECX_is%(i) THEN k = CLAY_of%(i): n = n + 1: s = s + MKL$(CLAY(k).layerId) + CLAY_lp$(CLAY_VALS(k)) + CLAY_lp$(CLAY_lanes$(k))
+    NEXT i
+    IF n = 0 THEN EXIT FUNCTION
+    s = "VEC1" + MKI$(n) + s
+    VANM_snapshot$ = s + MKL$(LEN(s)) + "VEX1"
+END FUNCTION
+
+SUB VANM_snapshot_apply (s AS STRING)
+    DIM p AS LONG, n AS INTEGER, i AS INTEGER, id AS LONG, v AS STRING, l AS STRING, k AS INTEGER, slot AS INTEGER
+    IF RIGHT$(s, 4) <> "VEX1" _ORELSE LEN(s) < 14 THEN EXIT SUB
+    p = LEN(s) - 7 - CVL(MID$(s, LEN(s) - 7, 4))
+    IF p < 1 THEN EXIT SUB
+    IF MID$(s, p, 4) <> "VEC1" THEN EXIT SUB
+    n = CVI(MID$(s, p + 4, 2)): p = p + 6
+    FOR i = 1 TO n
+        id = CVL(MID$(s, p, 4)): p = p + 4
+        v = CLAY_lp_get$(s, p): l = CLAY_lp_get$(s, p)
+        slot = HISTORY_find_layer_slot_by_id%(id)
+        IF slot THEN
+            IF VECX_is%(slot) THEN k = CLAY_of%(slot): CLAY_VALS(k) = v: CLAY_lanes_put k, l
+        END IF
+    NEXT i
+END SUB
+
+' =============================================================================
+' FRAMES COPIED AND PASTED, DRAWINGS DRAGGED ON THE X-SHEET
+' =============================================================================
+
+''
+' The objects (without keys) of slot's frame f as SVG in the frame's own place on the
+' sheet ("" = none), taken out of the layer when cut1.
+FUNCTION VANM_take$ (slot AS INTEGER, f AS INTEGER, cut1 AS INTEGER)
+    DIM i AS LONG, n AS LONG, k AS INTEGER
+    IF VECX_use%(slot) = 0 THEN EXIT FUNCTION
+    VANM_homes: k = CLAY_of%(slot)
+    REDIM was(1 TO VEC_N + 1) AS INTEGER
+    FOR i = 1 TO VEC_N
+        was(i) = VEC_O(i).sel: VEC_O(i).sel = 0
+        IF VEC_O(i).par = 0 _ANDALSO VANM_H(i) = f THEN IF VANM_keyed%(k, VEC_O(i).id) = 0 THEN VEC_O(i).sel = -1: n = n + 1
+    NEXT i
+    IF n THEN VANM_take$ = VEC_svg$(VEC_SVG_DRAW OR VEC_SVG_SEL)
+    IF cut1 THEN
+        IF n THEN VECA_drop: VANM_store slot
+    ELSE
+        FOR i = 1 TO VEC_N: VEC_O(i).sel = was(i): NEXT i
+    END IF
+END FUNCTION
+
+''
+' Objects from VANM_take$ into slot's frame f, from where frame top left (ox, oy) was. The
+' caller stores the layer.
+SUB VANM_give (t AS STRING, f AS INTEGER, ox AS LONG, oy AS LONG)
+    DIM i AS LONG, m AS VEC_MATRIX, x AS LONG, y AS LONG, w AS LONG, h AS LONG
+    IF LEN(t) = 0 THEN EXIT SUB
+    IF ANIM_cell_rect%(f, x, y, w, h) = 0 THEN EXIT SUB
+    IF VEC_read_piece%(t) < 1 THEN EXIT SUB
+    VEC_mat_set m, 1, 0, 0, 1, x - ox, y - oy
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel _ANDALSO VEC_O(i).par = 0 THEN VEC_apply i, m: VEC_O(i).fr = _IIF(VANM_middle%(i) = f, 0, f)
+        VEC_O(i).sel = 0
+    NEXT i
+END SUB
+
+''
+' COPY FRAMES: the vector layers' objects of the frames that are copied (the picture on
+' the clipboard has only pixel layers). For PASTE FRAMES in this window.
+SUB VANM_copy
+    DIM slot AS INTEGER, f AS INTEGER, x AS LONG, y AS LONG, w AS LONG, h AS LONG, s AS STRING, n AS INTEGER
+    VANM_CLIP = ""
+    FOR slot = 1 TO MAX_LAYERS
+        IF VECX_is%(slot) THEN
+            n = n + 1
+            FOR f = 1 TO ANIM.count
+                IF ANIM_SEL_is%(f) THEN IF ANIM_cell_rect%(f, x, y, w, h) THEN s = s + MKL$(x) + MKL$(y) + CLAY_lp$(VANM_take$(slot, f, 0))
+            NEXT f
+        END IF
+    NEXT slot
+    IF n THEN VANM_CLIP = MKI$(n) + s: n = VECX_use%(CURRENT_LAYER%)
+END SUB
+
+''
+' PASTE FRAMES: n frames from frame start on; the r-th vector layer here gets the r-th's.
+SUB VANM_paste (start AS INTEGER, n AS INTEGER)
+    DIM slot AS INTEGER, last AS INTEGER, r AS INTEGER, k AS INTEGER, p AS LONG, x AS LONG, y AS LONG, t AS STRING, nl AS INTEGER, i AS LONG
+    IF LEN(VANM_CLIP) < 2 THEN EXIT SUB
+    nl = CVI(VANM_CLIP): p = 3
+    FOR r = 1 TO nl
+        DO WHILE slot < MAX_LAYERS
+            slot = slot + 1
+            IF VECX_is%(slot) THEN last = slot: EXIT DO
+        LOOP
+        IF last = 0 THEN STATUS_flash "THE FRAMES' VECTORS NEED A VECTOR LAYER HERE": EXIT SUB
+        IF VECX_use%(last) = 0 THEN EXIT SUB
+        FOR k = 0 TO n - 1
+            x = CVL(MID$(VANM_CLIP, p, 4)): y = CVL(MID$(VANM_CLIP, p + 4, 4)): p = p + 8: t = CLAY_lp_get$(VANM_CLIP, p)
+            IF last = slot THEN VANM_empty CLAY_of%(last), start + k ' (more layers than here: onto the last)
+            VANM_give t, start + k, x, y
+        NEXT k
+        VANM_store last
+        IF slot >= MAX_LAYERS THEN slot = MAX_LAYERS
+    NEXT r
+    i = VECX_use%(CURRENT_LAYER%)
+END SUB
+
+''
+' The objects without keys of frame f gone from the model.
+SUB VANM_empty (k AS INTEGER, f AS INTEGER)
+    DIM i AS LONG
+    VANM_homes
+    FOR i = VEC_N TO 1 STEP -1
+        IF i <= VEC_N THEN IF VEC_O(i).par = 0 _ANDALSO VANM_H(i) = f THEN IF VANM_keyed%(k, VEC_O(i).id) = 0 THEN VEC_delete i
+    NEXT i
+END SUB
+
+''
+' The X-sheet: src's drawing in frame f to dst's frame g (cp: a copy), both vector layers.
+SUB VANM_move_cell (src AS INTEGER, f AS INTEGER, dst AS INTEGER, g AS INTEGER, cp AS INTEGER)
+    DIM t AS STRING, x AS LONG, y AS LONG, w AS LONG, h AS LONG, r AS INTEGER
+    r = ANIM_cell_rect%(f, x, y, w, h)
+    t = VANM_take$(src, f, _NEGATE cp)
+    r = VECX_use%(dst)
+    VANM_empty CLAY_of%(dst), g
+    VANM_give t, g, x, y
+    VANM_store dst
+    r = VECX_use%(CURRENT_LAYER%)
+END SUB
+
+' =============================================================================
+' COMMANDS (VECT > ANIMATE)
+' =============================================================================
+
+''
+' What stops them ("" = nothing).
+FUNCTION VANM_refusal$
+    DIM i AS LONG
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN VANM_refusal$ = "THE CURRENT LAYER IS NOT A VECTOR LAYER": EXIT FUNCTION
+    IF VANM_on% = 0 _ORELSE ANIM.count < 1 THEN VANM_refusal$ = "THE DOCUMENT HAS NO FRAMES (ANIM MENU)": EXIT FUNCTION
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF VECA_count& = 0 THEN VANM_refusal$ = "SELECT AN OBJECT FIRST": EXIT FUNCTION
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel _ANDALSO VEC_O(i).par <> 0 THEN VANM_refusal$ = "IN A GROUP: KEYS GO ON THE WHOLE GROUP (ESC LEAVES IT)": EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+SUB VANM_action (act AS INTEGER)
+    DIM w AS STRING
+    w = VANM_refusal$
+    IF LEN(w) THEN STATUS_flash "ANIMATE: " + w: EXIT SUB
+    ANIM_play_stop
+    SELECT CASE act
+        CASE VANM_ACT_POS: VANM_key_sel VANM_LX, VANM_LY, "POSITION"
+        CASE VANM_ACT_SCALE: VANM_key_sel VANM_LSX, VANM_LSY, "SCALE"
+        CASE VANM_ACT_ROT: VANM_key_sel VANM_LROT, VANM_LROT, "ROTATION"
+        CASE VANM_ACT_OP: VANM_key_sel VANM_LOP, VANM_LOP, "OPACITY"
+        CASE VANM_ACT_ALL: VANM_key_sel 1, VANM_LANES, "ALL"
+        CASE VANM_ACT_UNKEY: VANM_unkey
+        CASE VANM_ACT_CELS: VANM_to_cels
+        CASE VANM_ACT_NEXT: VANM_next
+    END SELECT
+    ANIM_LB_changed
+    CANVAS_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' A key on the current frame in lanes a - b of what is selected, at the value it has there.
+SUB VANM_key_sel (a AS INTEGER, b AS INTEGER, w AS STRING)
+    DIM k AS INTEGER, i AS LONG, L AS INTEGER, f AS INTEGER, before AS STRING, n AS INTEGER
+    k = VANM_entry%: f = ANIM.current
+    before = CLAY_state$(CURRENT_LAYER%)
+    VANM_homes
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN
+            FOR L = a TO b: VANM_key k, i, L, f, VANM_val!(k, VEC_O(i).id, L, f), 0: NEXT L
+        END IF
+    NEXT i
+    n = CLAY_LN_N(k)
+    IF n = 0 THEN EXIT SUB
+    CLAY_record CURRENT_LAYER%, before, "Key Object"
+    VECX_render CURRENT_LAYER%
+    IF ANIM_XL_is_open%(CURRENT_LAYER%) = 0 THEN ANIM_XL_toggle CURRENT_LAYER%
+    IF n < CLAY_LN_MAX THEN STATUS_flash "KEY ON FRAME" + STR$(f) + ": " + w + " - GO TO ANOTHER FRAME AND DRAG IT, OR KEY IT ON THE X-SHEET"
+END SUB
+
+''
+' + LANE on the X-sheet: lane L of the first selected object.
+SUB VANM_lane_add (slot AS INTEGER, L AS INTEGER)
+    IF slot <> CURRENT_LAYER% THEN LAYERS_select slot
+    IF LEN(VANM_refusal$) THEN STATUS_flash "ANIMATE: " + VANM_refusal$: EXIT SUB
+    VANM_key_sel L, L, VANM_lane_label$(L)
+    ANIM_LB_changed
+END SUB
+
+SUB VANM_unkey
+    DIM k AS INTEGER, i AS INTEGER, j AS LONG, before AS STRING, n AS INTEGER
+    k = VANM_entry%: before = CLAY_state$(CURRENT_LAYER%)
+    FOR i = CLAY_LN_N(k) TO 1 STEP -1
+        j = VEC_idx&(VAL(CLAY_LN_NAME(k, i)))
+        IF j THEN IF VEC_O(j).sel THEN CLAY_lane_drop k, i: n = n + 1
+    NEXT i
+    IF n = 0 THEN STATUS_flash "ANIMATE: IT HAS NO KEYS": EXIT SUB
+    CLAY_record CURRENT_LAYER%, before, "Remove Keys"
+    VECX_render CURRENT_LAYER%
+    STATUS_flash "KEYS REMOVED: IT IS ON ITS OWN FRAME ONLY"
+END SUB
+
+''
+' Every selected keyed object becomes one object in each frame, as it is seen there: cels
+' to change one by one.
+SUB VANM_to_cels
+    DIM k AS INTEGER, i AS LONG, d AS LONG, n AS LONG, j AS LONG, f AS INTEGER, m AS VEC_MATRIX, op AS DOUBLE, sc AS DOUBLE, same AS INTEGER, h AS INTEGER, made AS LONG
+    k = VANM_entry%
+    VANM_homes
+    REDIM id(1 TO VEC_N) AS LONG, hm(1 TO VEC_N) AS INTEGER
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN IF VANM_keyed%(k, VEC_O(i).id) THEN n = n + 1: id(n) = VEC_O(i).id: hm(n) = VANM_H(i)
+    NEXT i
+    IF n = 0 THEN STATUS_flash "ANIMATE: IT HAS NO KEYS": EXIT SUB
+    VECX_begin CURRENT_LAYER%
+    FOR j = 1 TO n
+        h = hm(j)
+        FOR f = ANIM.count TO 1 STEP -1 ' (each copy lands right above the object)
+            i = VEC_idx&(id(j))
+            IF VANM_pose%(k, i, h, f, m, op, sc, same) THEN
+                d = VEC_dup&(i): VANM_put d, m, op, sc
+                VEC_O(d).fr = _IIF(VANM_middle%(d) = f, 0, f): VEC_O(d).sel = (f = ANIM.current)
+                made = made + 1
+            END IF
+        NEXT f
+        VEC_delete VEC_idx&(id(j))
+    NEXT j
+    VANM_KEEP = -1
+    VECX_commit CURRENT_LAYER%, "Keys to Cels" ' (its lanes go with the object: VANM_prune)
+    VANM_KEEP = 0
+    STATUS_flash "KEYS TO CELS:" + STR$(made) + " OBJECTS"
+END SUB
+
+''
+' What is selected, copied to the same place in the next frame, which becomes current.
+SUB VANM_next
+    DIM i AS LONG, d AS LONG, j AS LONG, n AS LONG, f AS INTEGER, m AS VEC_MATRIX, h AS INTEGER
+    VANM_homes
+    REDIM id(1 TO VEC_N) AS LONG, hm(1 TO VEC_N) AS INTEGER
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN n = n + 1: id(n) = VEC_O(i).id: hm(n) = VANM_H(i)
+    NEXT i
+    FOR j = 1 TO n
+        IF hm(j) < 1 _ORELSE hm(j) >= ANIM.count THEN STATUS_flash "ANIMATE: THERE IS NO NEXT FRAME": EXIT SUB
+        IF VANM_keyed%(VANM_entry%, id(j)) THEN STATUS_flash "ANIMATE: AN OBJECT WITH KEYS IS ON EVERY FRAME ALREADY": EXIT SUB
+    NEXT j
+    VECX_begin CURRENT_LAYER%
+    FOR j = 1 TO n
+        i = VEC_idx&(id(j)): h = hm(j): f = h + 1
+        d = VEC_dup&(i): VEC_O(i).sel = 0: VEC_O(d).sel = -1
+        VANM_step h, f, m: VEC_apply d, m
+        VEC_O(d).fr = _IIF(VANM_middle%(d) = f, 0, f)
+    NEXT j
+    VANM_KEEP = -1
+    VECX_commit CURRENT_LAYER%, "Copy to Next Frame"
+    VANM_KEEP = 0
+    ANIM_SEL_click f, FALSE, FALSE
+    STATUS_flash VECA_n$(n) + " COPIED TO FRAME" + STR$(f)
+END SUB
+
+''
+' QA: VANMO id frame keyed x1 y1 x2 y2 (where the current frame shows it), VANMK lane frame=value ...
+FUNCTION VANM_dump$
+    DIM i AS LONG, k AS INTEGER, s AS STRING, m AS VEC_MATRIX, op AS DOUBLE, sc AS DOUBLE, same AS INTEGER, j AS INTEGER, q AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, e AS LONG, h AS INTEGER, z AS LONG
+    IF VANM_on% = 0 THEN EXIT FUNCTION
+    k = VANM_entry%: IF k = 0 THEN EXIT FUNCTION
+    VANM_homes
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).par = 0 THEN
+            h = VANM_H(i)
+            s = s + "VANMO" + STR$(VEC_O(i).id) + STR$(h) + STR$(ABS(VANM_keyed%(k, VEC_O(i).id)))
+            x1 = 0: y1 = 0: x2 = 0: y2 = 0
+            IF VANM_keyed%(k, VEC_O(i).id) THEN
+                IF VANM_pose%(k, i, h, ANIM.current, m, op, sc, same) THEN
+                    e = VEC_end&(i): REDIM VANM_RUN(1 TO e - i + 1) AS VEC_OBJ
+                    FOR z = i TO e: VANM_RUN(z - i + 1) = VEC_O(z): NEXT z
+                    VANM_put i, m, op, sc: j = VEC_box%(i, 0, x1, y1, x2, y2)
+                    FOR z = i TO e: VEC_O(z) = VANM_RUN(z - i + 1): NEXT z
+                END IF
+            ELSE
+                j = VEC_box%(i, 0, x1, y1, x2, y2)
+            END IF
+            s = s + " " + VEC_f$(x1) + " " + VEC_f$(y1) + " " + VEC_f$(x2) + " " + VEC_f$(y2) + CHR$(10)
+        END IF
+    NEXT i
+    FOR j = 1 TO CLAY_LN_N(k)
+        s = s + "VANMK " + CLAY_LN_NAME(k, j)
+        FOR q = 1 TO CLIP_lks_n%(CLAY_LN_KEYS(k, j)): s = s + STR$(CLIP_lk_f%(CLAY_LN_KEYS(k, j), q) + 1) + "=" + VEC_f$(CLIP_lk_v!(CLAY_LN_KEYS(k, j), q)): NEXT q
+        s = s + CHR$(10)
+    NEXT j
+    VANM_dump$ = s
+END FUNCTION

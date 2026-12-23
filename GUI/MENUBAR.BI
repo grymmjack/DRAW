@@ -170,6 +170,7 @@ DIM SHARED MENU_ROOT_ORIG_N AS INTEGER                   ' roots offered so far 
 DIM SHARED MENU_ROOT_REMAP(0 TO 31) AS INTEGER           ' original ordinal -> registered ordinal / -2
 DIM SHARED MENU_ROOT_LASTDIV(0 TO 31) AS INTEGER         ' last registered child was a divider (or none)
 DIM SHARED MENU_RT_AUDIO AS INTEGER                      ' registered ordinal of AUDIO (-2 hidden)
+DIM SHARED MENU_RT_VECT AS INTEGER                       ' ... of VECT
 DIM SHARED MENU_FILTER_ROOTS AS STRING                   ' workspace: shown root labels ("" = all)
 DIM SHARED MENU_FILTER_ITEMS AS STRING                   ' workspace: hidden item action ids / labels
 DIM SHARED MENU_ROOT_IDX(MENU_MAX_ROOT) AS INTEGER       ' Index into MENU_ITEMS for each root

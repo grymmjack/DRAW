@@ -1,0 +1,62 @@
+# Vector layers, Slice / Transparency / Warp, thumbnails
+
+The design, a section per part with its reasons, is `PLANS/VECTOR-LAYERS.md` (Rick's spec at its end).
+User docs: manual Ch. 25. This page is what you need before you change code.
+
+## The model
+
+- A vector layer is a **code layer** (`LAYER_TYPE_CODE`) of kind `CLAY_KIND_VECTOR`; its text in
+  `CLAY_VALS(k)` is `SVG=` + one line of SVG. Undo, the `drCd` chunk, duplicate, rasterize and the
+  layer row are the code layer's own.
+- **One model in memory:** `VEC_O()` / `VEC_ND()` / `VEC_G` hold one layer at a time. Always
+  `VECX_use%(slot)` first; never keep an index over a `VECX_use%` of another layer (keep `VEC_O(i).id`,
+  find it again with `VEC_idx&`).
+- **A change:** `VECX_begin`, edit the model, `VECX_commit slot, "LABEL"` = SVG out, picture, one undo
+  step. On every layer of the selection: `VECS_do`.
+- A new object field needs: `VEC_OBJ`, the writer and the reader in `TOOLS/VECTOR` (a `draw:` attribute
+  if SVG has none), `VEC_dup&`, and a line in `QA/unit/vector-unit.bas`.
+- Coordinates are canvas pixels, a pixel's centre is x + .5.
+
+## Pictures
+
+`VECX_picture&(flags, w, h)`: anti-aliased = QB64-PE's own SVG loader, or `VECR_` + `native/vector_geom.h`
+when `VECR_needed%` says the loader draws it wrong; hard pixels = always `VECR_`. On a sheet with frames it
+goes through `VANM_picture&` (each cell its own objects, keyed ones on all).
+
+## Where commands go
+
+- `VECX_cmd_filter%` runs early in `CMD_execute_action`: an ordinary command (copy, clear, flip, group,
+  arrange ...) means the objects on a vector layer. **A new command that changes pixels goes there or
+  in `CLAY_refuse%`.**
+- `VECM_register_menu` / `VECM_register_commands` / `VECM_enabled%` / `VECM_checked%` / the action SELECT in
+  `TOOLS/VECTOR-MENU`: menu, palette, greying and dispatch. Ids 3500-3699 (used to 3627).
+- Keys that count only with Direct Select have the context `CTX_VEC_NODES` in `INPUTS_register_all`.
+  `INPUT_BY_KEY` tells a key from a menu row (Ctrl+G is the objects', the LAYER menu's GROUP the layers').
+
+## Modules
+
+`TOOLS/VECTOR` `VEC_` pure model · `-NODES` nodes, fitting, order, align (pure) · `-RUN` `VECX_` glue ·
+`-TOOLS` `VECT_` shapes from the tools · `-SHAPES` / `-SMART` `VSH_` / `VSM_` smart shapes · `-BRUSH` `VECB_` ·
+`-ARROW` `VECA_` Move tool · `-DIRECT` `VECD_` · `-STYLE` `VECS_` · `-WAND` `VECW_` · `-ARRANGE` `VECG_` ·
+`-GRAD` `VGR_` / `VGT_` Gradient + Transparency tools · `-RASTER` `VECR_` · `-CONVERT` `VECC_` · `-SVG` `VSV_` ·
+`-PDF` `VPD_` · `-RIP` `VRP_` · `-BOOL` `VBL_` · `-CUT` `VMC_` marquees · `-OUTLINE` `VOL_` eraser, strokes ·
+`-TEXT` `VTX_` · `-TRACE` `VTR_` + `GUI/TRACE-BITMAP` `TRB_` · `-ANIM` `VANM_` · `-MENU` `VECM_` ·
+`GUI/FILL-STROKE` `FSP_` (in the LAYER PROPERTIES panel). Any layer: `TOOLS/SLICE` `SLC_`, `TOOLS/FADE` `FAD_`,
+`TOOLS/WARP` `WRP_`. `OUTPUT/THUMBS` `THM_`: every file thumbnail, `--thumbnail`.
+
+## Rules
+
+- The tracers are written from the papers. **Never read or port Potrace's code** (GPL).
+- `native/stb_truetype.h` is vendored: see `DEV/UPSTREAM.md`.
+- The toolbox icons (`direct-select`, `slice`, `transparency`, `warp`; DEFAULT + DARK) are Rick's own art.
+- `CLAY_LN_MAX` is 64 lanes a layer, shared by code layers and vector keys.
+- Frame commands call `VANM_frame_op` beside `CLIP_remap_all`; a new one must too, and the undo block of
+  `VANM_snapshot$` stays the last thing in `ANIM_OPS_snapshot$`.
+
+## Tests
+
+- Pure BASIC: `QA/unit/vector-unit.bas`. Native: `g++ -O1 -Wall -Wextra -fsanitize=address,undefined
+  DEV/vector/unit.cpp`. After a change to booleans, offsets or tracers also the fuzzers in `DEV/vector/`.
+- GUI: `QA/tests/vector-*.sh`, `slice-tool.sh`, `transparency-tool.sh`, `warp-tool.sh`, `file-thumbnails.sh`;
+  helpers in `QA/vector-lib.sh`. Under Xvfb a press with Alt held never arrives: use `altdrag`.
+- Dump lines: `VEC` / `VECO` / `VECD` / `VGR*` / `VMC` / `VANMO` / `VANMK` / `FADE` / `SLICE*` / `WARP*`.

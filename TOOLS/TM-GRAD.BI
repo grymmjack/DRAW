@@ -103,6 +103,7 @@ DIM SHARED TGR_RAMP(0 TO TGR_MAX_RAMP - 1) AS INTEGER ' the glyphs
 DIM SHARED TGR_COV(0 TO TGR_MAX_RAMP - 1) AS SINGLE   ' their coverage (TGR_ramp_cover; -1 = even)
 DIM SHARED TGR_SPOS(0 TO TGR_MAX_STOPS - 1) AS SINGLE ' stop positions
 DIM SHARED TGR_SCOL(0 TO TGR_MAX_STOPS - 1) AS INTEGER ' stop palette indices
+DIM SHARED TGR_SMID(0 TO TGR_MAX_STOPS - 1) AS SINGLE ' where the way to the next stop is half done (0..1, .5 = its middle)
 DIM SHARED TGR_ST(0 TO TGR_MAX_STEPS - 1) AS TGR_STEP
 DIM SHARED TGR_CX(0 TO TGR_MAX_CURVE - 1) AS SINGLE   ' user curve: in, out (0..1, x rising)
 DIM SHARED TGR_CY(0 TO TGR_MAX_CURVE - 1) AS SINGLE

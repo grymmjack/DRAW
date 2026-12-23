@@ -178,7 +178,7 @@ CONST CTX_FILL_ACTIVE        = &H0000000000008000&& ' bit 15 (&&: unsuffixed, &H
 CONST CTX_FILL_ADJ_ACTIVE     = &H0000000000010000&& ' bit 16 — a fill being adjusted (F8): D is its dither key, not the Dot tool
 CONST CTX_FILL_ADJ_D_HELD     = &H0000000000020000&& ' bit 17 — ...with D held: the digits are its presets, not the opacity
 CONST CTX_TEXTMODE_EDIT       = &H0000000000040000&& ' bit 18 — a TEXTMODE layer being edited: its own keys (TOOLS/TEXTMODE-EDIT TM_hot%)
-' bit 19 reserved
+CONST CTX_VEC_NODES           = &H0000000000080000&& ' bit 19 - Direct Select on a vector layer: its node keys (TOOLS/VECTOR-DIRECT)
 
 ' Held-key chord initiators (set by INPUT_update_context from raw key state)
 CONST CTX_G_HELD      = &H0000000000100000          ' bit 20

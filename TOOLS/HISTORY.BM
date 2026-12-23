@@ -629,6 +629,32 @@ SUB HISTORY_record_code (layerId AS LONG, slot AS INTEGER, beforeSt AS STRING, a
 END SUB
 
 ''
+' A picture layer's transparency gradient changed (TOOLS/FADE): FAD_state$ before + after.
+SUB HISTORY_record_fade (layerId AS LONG, slot AS INTEGER, beforeSt AS STRING, afterSt AS STRING, label AS STRING)
+    IF HISTORY_IN_PROGRESS% THEN EXIT SUB
+    DIM idx AS INTEGER
+    idx% = HISTORY_begin_record%(HISTORY_KIND_FADE, HISTORY_EXPORT_RASTER, label$)
+    IF idx% = 0 THEN EXIT SUB
+    HISTORY_RECORDS(idx%).primaryLayerId& = layerId&
+    HISTORY_RECORDS(idx%).slotIndex%      = slot%
+    HISTORY_PAYLOADS(idx%)               = MKL$(LEN(beforeSt$)) + beforeSt$ + afterSt$
+    HISTORY_RECORDS(idx%).payloadLength& = LEN(HISTORY_PAYLOADS(idx%))
+    HISTORY_commit_record idx%
+END SUB
+
+''
+' The slices changed (TOOLS/SLICE): SLC_text$ before + after.
+SUB HISTORY_record_slices (beforeSt AS STRING, afterSt AS STRING, label AS STRING)
+    IF HISTORY_IN_PROGRESS% THEN EXIT SUB
+    DIM idx AS INTEGER
+    idx% = HISTORY_begin_record%(HISTORY_KIND_SLICES, HISTORY_EXPORT_RASTER, label$)
+    IF idx% = 0 THEN EXIT SUB
+    HISTORY_PAYLOADS(idx%)               = MKL$(LEN(beforeSt$)) + beforeSt$ + afterSt$
+    HISTORY_RECORDS(idx%).payloadLength& = LEN(HISTORY_PAYLOADS(idx%))
+    HISTORY_commit_record idx%
+END SUB
+
+''
 ' A layer's keyframe lanes edited (TOOLS/LAYER-LANES): LL_state$ before + after.
 SUB HISTORY_record_layer_lanes (layerId AS LONG, slot AS INTEGER, beforeSt AS STRING, afterSt AS STRING, label AS STRING)
     IF HISTORY_IN_PROGRESS% THEN EXIT SUB
@@ -2706,6 +2732,10 @@ SUB HISTORY_undo ()
                 IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN
                     CLAY_history_apply HISTORY_RECORDS(idx%).primaryLayerId&, MID$(HISTORY_PAYLOADS(idx%), 5, CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
                 END IF
+            CASE HISTORY_KIND_FADE ' Undo: the layer before
+                IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN FAD_history_apply HISTORY_RECORDS(idx%).primaryLayerId&, MID$(HISTORY_PAYLOADS(idx%), 5, CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
+            CASE HISTORY_KIND_SLICES ' Undo: the slices before
+                IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN SLC_history_apply MID$(HISTORY_PAYLOADS(idx%), 5, CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
             CASE HISTORY_KIND_LAYER_LANES
                 ' Undo: the layer's lanes before (first framed half).
                 IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN
@@ -2909,6 +2939,10 @@ SUB HISTORY_redo ()
                 IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN
                     CLAY_history_apply HISTORY_RECORDS(idx%).primaryLayerId&, MID$(HISTORY_PAYLOADS(idx%), 5 + CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
                 END IF
+            CASE HISTORY_KIND_FADE ' Redo: the layer after
+                IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN FAD_history_apply HISTORY_RECORDS(idx%).primaryLayerId&, MID$(HISTORY_PAYLOADS(idx%), 5 + CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
+            CASE HISTORY_KIND_SLICES ' Redo: the slices after
+                IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN SLC_history_apply MID$(HISTORY_PAYLOADS(idx%), 5 + CVL(MID$(HISTORY_PAYLOADS(idx%), 1, 4)))
             CASE HISTORY_KIND_LAYER_LANES
                 ' Redo: the layer's lanes after (second framed half).
                 IF LEN(HISTORY_PAYLOADS(idx%)) >= 4 THEN

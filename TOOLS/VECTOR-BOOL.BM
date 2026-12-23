@@ -1,0 +1,170 @@
+''
+' DRAW - TOOLS/VECTOR-BOOL.BM
+' =============================================================================
+' Booleans of vector objects (VBL_). See VECTOR-BOOL.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' Path texts a, b (eoA / eoB: filled even-odd) put together by VBL_* op; apart: each separate
+' area on a line of its own. The result is for a non-zero fill.
+FUNCTION VBL_run$ (a AS STRING, eoA AS INTEGER, b AS STRING, eoB AS INTEGER, op AS INTEGER, apart AS INTEGER)
+    DIM n AS LONG, t AS STRING
+    vb_shape 0, a, LEN(a), eoA: vb_shape 1, b, LEN(b), eoB
+    n = vb_do&(op, apart): IF n = 0 THEN EXIT FUNCTION
+    t = SPACE$(n): vb_text t: VBL_run$ = t
+END FUNCTION
+
+''
+' Object i's outline as path text, corners and all, in the picture's place.
+FUNCTION VBL_path$ (i AS LONG)
+    VEC_nodes_of i: VEC_bake: VBL_path$ = VEC_d$
+END FUNCTION
+
+''
+' What object i covers, for a non-zero fill; a group: all it shows.
+FUNCTION VBL_area$ (i AS LONG)
+    DIM k AS LONG, t AS STRING
+    IF VEC_O(i).kind <> VEC_GROUP THEN VBL_area$ = VBL_run$(VBL_path$(i), VEC_O(i).rule, "", 0, VBL_TIDY, 0): EXIT FUNCTION
+    FOR k = i + 1 TO VEC_end&(i)
+        IF VEC_O(k).kind <> VEC_GROUP _ANDALSO VEC_O(k).hid = 0 THEN t = VBL_run$(t, 0, VBL_path$(k), VEC_O(k).rule, VBL_UNION, 0)
+    NEXT k
+    VBL_area$ = t
+END FUNCTION
+
+''
+' Object i is a line: no fill and an end.
+FUNCTION VBL_is_line% (i AS LONG)
+    DIM k AS LONG
+    IF VEC_O(i).fk <> VEC_P_NONE _ORELSE VEC_O(i).kind <> VEC_PATH THEN EXIT FUNCTION
+    VEC_nodes_of i
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).st <> 0 _ANDALSO VEC_ND(k).cl = 0 THEN VBL_is_line% = -1: EXIT FUNCTION
+    NEXT k
+END FUNCTION
+
+''
+' Object i is now a path with the outline d (text).
+SUB VBL_put (i AS LONG, d AS STRING)
+    VEC_to_path i: VEC_d_read d
+    VEC_O(i).d = VEC_nodes$: VEC_O(i).rule = VEC_NONZERO
+END SUB
+
+''
+' Object i cut with the shape b: the part outside (VBL_SUBTRACT) or inside (VBL_INTERSECT).
+' TRUE when nothing is left (it is not deleted here).
+FUNCTION VBL_cut% (i AS LONG, b AS STRING, op AS INTEGER)
+    DIM t AS STRING, l AS INTEGER
+    l = VBL_is_line%(i)
+    t = VBL_run$(VBL_path$(i), VEC_O(i).rule, b, 0, _IIF(l, _IIF(op = VBL_SUBTRACT, VBL_LINE_OUT, VBL_LINE_IN), op), 0)
+    IF LEN(t) = 0 THEN VBL_cut% = -1 ELSE VBL_put i, t
+END FUNCTION
+
+''
+' Object i (its place) divided by b: the pieces are objects of their own, all selected.
+SUB VBL_divide (i AS LONG, b AS STRING)
+    DIM d AS STRING, eo AS INTEGER, l AS INTEGER, t AS STRING, p AS LONG, e AS LONG, n AS LONG, k AS LONG
+    d = VBL_path$(i): eo = VEC_O(i).rule: l = VBL_is_line%(i)
+    t = VBL_run$(d, eo, b, 0, _IIF(l, VBL_LINE_IN, VBL_INTERSECT), -1): IF LEN(t) = 0 THEN EXIT SUB
+    d = VBL_run$(d, eo, b, 0, _IIF(l, VBL_LINE_OUT, VBL_SUBTRACT), -1): IF LEN(d) THEN t = d + CHR$(10) + t
+    IF l THEN ' (each run of a line: a piece)
+        p = 2: DO: e = INSTR(p, t, "M"): IF e = 0 THEN EXIT DO
+            IF ASC(t, e - 1) <> 10 THEN t = LEFT$(t, e - 1) + CHR$(10) + MID$(t, e): e = e + 1
+            p = e + 1
+        LOOP
+    END IF
+    p = 1: k = i: t = t + CHR$(10)
+    DO
+        e = INSTR(p, t, CHR$(10)): IF e = 0 THEN EXIT DO
+        IF n THEN k = VEC_dup&(k)
+        VBL_put k, MID$(t, p, e - p): VEC_O(k).sel = -1: n = n + 1: p = e + 1
+    LOOP
+END SUB
+
+''
+' Bottom object i and everything in it: cut or divided by b.
+SUB VBL_each (i AS LONG, b AS STRING, act AS INTEGER)
+    DIM k AS LONG, id AS LONG, g AS LONG, s AS STRING, p AS LONG
+    IF VEC_O(i).kind = VEC_GROUP THEN
+        FOR k = i + 1 TO VEC_end&(i): IF VEC_O(k).kind <> VEC_GROUP THEN s = s + MKL$(VEC_O(k).id)
+        NEXT k
+        g = VEC_O(i).id
+    ELSE
+        s = MKL$(VEC_O(i).id)
+    END IF
+    FOR p = 1 TO LEN(s) STEP 4
+        id = CVL(MID$(s, p, 4)): k = VEC_idx&(id)
+        IF act = VBL_ACT_DIVIDE THEN
+            VBL_divide k, b
+        ELSE
+            IF VBL_cut%(k, b, _IIF(act = VBL_ACT_SUBTRACT, VBL_SUBTRACT, VBL_INTERSECT)) THEN VEC_delete k
+        END IF
+    NEXT p
+    IF g THEN ' (pieces inside the group: the group is what is selected)
+        k = VEC_idx&(g)
+        IF k THEN FOR p = k + 1 TO VEC_end&(k): VEC_O(p).sel = 0: NEXT p
+    END IF
+END SUB
+
+''
+' VECT > PATH: the selected objects of the current layer. One undo step.
+SUB VBL_action (act AS INTEGER)
+    DIM i AS LONG, n AS LONG, bot AS LONG, id AS LONG, b AS STRING, t AS STRING, nm AS STRING, tops AS STRING, p AS LONG, bid AS LONG
+    nm = VEC_word$("Union Subtract Intersect Exclude Divide", act - VBL_ACT_UNION)
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash UCASE$(nm) + ": THIS IS NOT A VECTOR LAYER": EXIT SUB
+    IF VECA_has% = 0 _ORELSE VECA_count& < 2 THEN STATUS_flash UCASE$(nm) + ": SELECT TWO OR MORE OBJECTS OF THIS LAYER": EXIT SUB
+    IF VECA.mode <> VECA_DO_NONE THEN EXIT SUB
+    VECX_begin CURRENT_LAYER%: VECD_NS = ""
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN IF bot = 0 THEN bot = i ELSE tops = tops + MKL$(VEC_O(i).id): n = n + 1
+    NEXT i
+    bid = VEC_O(bot).id
+    IF act = VBL_ACT_UNION _ORELSE act = VBL_ACT_EXCLUDE THEN t = VBL_area$(bot)
+    IF act = VBL_ACT_INTERSECT THEN b = VBL_area$(VEC_idx&(CVL(tops)))
+    FOR p = 1 TO LEN(tops) STEP 4
+        i = VEC_idx&(CVL(MID$(tops, p, 4)))
+        SELECT CASE act
+            CASE VBL_ACT_UNION: t = VBL_run$(t, 0, VBL_area$(i), 0, VBL_UNION, 0)
+            CASE VBL_ACT_EXCLUDE: t = VBL_run$(t, 0, VBL_area$(i), 0, VBL_EXCLUDE, 0)
+            CASE VBL_ACT_SUBTRACT: b = VBL_run$(b, 0, VBL_area$(i), 0, VBL_UNION, 0)
+            CASE VBL_ACT_INTERSECT: b = VBL_run$(b, 0, VBL_area$(i), 0, VBL_INTERSECT, 0)
+            CASE VBL_ACT_DIVIDE ' (every piece there is by now, by the next shape)
+                b = VBL_area$(i): VBL_div_all bid, b, tops
+        END SELECT
+    NEXT p
+    FOR p = 1 TO LEN(tops) STEP 4: i = VEC_idx&(CVL(MID$(tops, p, 4))): IF i THEN VEC_delete i
+    NEXT p
+    bot = VEC_idx&(bid)
+    IF act = VBL_ACT_UNION _ORELSE act = VBL_ACT_EXCLUDE THEN
+        IF VEC_O(bot).kind = VEC_GROUP THEN ' (its lowest object takes it, the group goes)
+            FOR i = bot + 1 TO VEC_end&(bot): IF VEC_O(i).kind <> VEC_GROUP THEN EXIT FOR
+            NEXT i
+            id = VEC_O(i).id: p = VEC_O(bot).par: i = VEC_move_to&(i, bot, p): VEC_delete VEC_idx&(bid): bot = VEC_idx&(id): bid = id
+        END IF
+        IF LEN(t) THEN VBL_put bot, t: VEC_O(bot).sel = -1 ELSE VEC_delete bot
+    ELSEIF act <> VBL_ACT_DIVIDE THEN
+        IF LEN(b) THEN VBL_each bot, b, act ELSE IF act = VBL_ACT_INTERSECT THEN VEC_delete bot
+    END IF
+    p = VECA_count&
+    VECX_commit CURRENT_LAYER%, nm + " Objects": HISTORY_saved_this_frame% = TRUE
+    STATUS_flash UCASE$(nm) + ": " + _IIF(p = 0, "NOTHING IS LEFT", _IIF(act = VBL_ACT_DIVIDE, _TRIM$(STR$(p)) + " PIECE" + _IIF(p = 1, "", "S"), VECA_n$(n + 1) + ", NOW" + STR$(p)))
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' DIVIDE: every selected object but those in tops (ids) by b.
+SUB VBL_div_all (bid AS LONG, b AS STRING, tops AS STRING)
+    DIM i AS LONG, s AS STRING, p AS LONG
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN
+            p = 1: DO: p = INSTR(p, tops, MKL$(VEC_O(i).id)): IF p = 0 THEN EXIT DO
+                IF p MOD 4 = 1 THEN EXIT DO
+                p = p + 1
+            LOOP
+            IF p = 0 _ORELSE VEC_O(i).id = bid THEN s = s + MKL$(VEC_O(i).id)
+        END IF
+    NEXT i
+    FOR p = 1 TO LEN(s) STEP 4: VBL_each VEC_idx&(CVL(MID$(s, p, 4))), b, VBL_ACT_DIVIDE: NEXT p
+END SUB

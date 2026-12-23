@@ -646,6 +646,12 @@ SUB CMD_init ()
     CMD_register "Move Brush: Reset the Move (Z, turn, size, opacity, tint)", "", CMD_CAT_EDIT, MVB_ACT_RESET
     CMD_register "Code Layer: New Code Layer (pick a .DRAW.BAS)", "", CMD_CAT_EDIT, CLAY_ACT_NEW
     CMD_register "Layer: New DRAW String Layer (QB64's DRAW commands)", "", CMD_CAT_EDIT, DSTRX_ACT_NEW
+    CMD_register "Layer: New Vector Layer (shape tools draw objects that stay editable)", "", CMD_CAT_LAYER, VECX_ACT_NEW
+    CMD_register "Layer: New Vector Layer from SVG (an .svg's shapes as objects)", "", CMD_CAT_LAYER, VECX_ACT_FROM_SVG
+    CMD_register "Vector: Rasterize Vector Layer (a pixel layer)", "", CMD_CAT_LAYER, VECX_ACT_RASTERIZE
+    VECM_register_commands
+    SLC_register_commands
+    WRP_register_commands
     CMD_register "Layer: Copy DRAW String as QB64 (statements on the clipboard)", "", CMD_CAT_EDIT, DSTRX_ACT_COPY
     CMD_register "Layer: New DRAW String from SVG (an .svg's shapes as DRAW moves)", "", CMD_CAT_EDIT, DSTRX_ACT_SVG
     CMD_register "Layer: Convert to DRAW String (trace a pixel layer's pixels as DRAW commands)", "", CMD_CAT_EDIT, DSTRX_ACT_TRACE
@@ -1275,6 +1281,9 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
     ' Clip layers (TOOLS/CLIP): Flip H / V flip the clip; commands that would
     ' change its pixels are refused (they are rebuilt from the clip).
     IF CLIP_cmd_filter%(action_id%) THEN EXIT SUB
+    IF SLC_cmd_filter%(action_id%) THEN MENUBAR_close_all: EXIT SUB ' the Slice tool: Del and Ctrl+A are about slices (TOOLS/SLICE)
+    IF VGR_cmd_filter%(action_id%) THEN MENUBAR_close_all: EXIT SUB ' the Gradient tool: Del takes the stop that is picked (TOOLS/VECTOR-GRAD)
+    IF VECX_cmd_filter%(action_id%) THEN EXIT SUB ' a vector layer: copy, clear, flip ... mean its objects (TOOLS/VECTOR-ARROW)
     IF CLAY_cmd_filter%(action_id%) THEN EXIT SUB ' a code layer's pixels come from its program (TOOLS/CODE-LAYER-RUN)
 
     ' BUG-I: applying an image effect to a TEXT layer auto-rasterizes it first, so the
@@ -1913,6 +1922,12 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             DSTRX_export_action
         CASE DSTRX_ACT_IMPORT ' File > QUICKBASIC > IMPORT DRAW STRINGS FROM A PROGRAM (TOOLS/DRAW-STR-RUN)
             DSTRX_import_action
+        CASE WRP_ACT_FIRST TO WRP_ACT_LAST ' the Warp tool (TOOLS/WARP)
+            WRP_action action_id%
+        CASE SLC_ACT_FIRST TO SLC_ACT_LAST ' slices (TOOLS/SLICE)
+            SLC_action action_id%
+        CASE VECX_ACT_FIRST TO VECX_ACT_LAST ' vector layers: the VECT menu (TOOLS/VECTOR-RUN)
+            VECX_action action_id%
         CASE DSTRX_ACT_NEW ' Layer > NEW DRAW STRING LAYER (TOOLS/DRAW-STR-RUN)
             CLAY_action action_id%, 0
             GUI_NEEDS_REDRAW% = TRUE
@@ -2149,7 +2164,8 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             SCENE_DIRTY% = TRUE
             FRAME_IDLE%  = FALSE
             CONFIG_save
-        CASE 958 ' Toggle Anti-Aliasing (experimental, per-document)
+        CASE 958 ' Toggle Anti-Aliasing: the brushes' - on a vector layer this document's vector layers' (TOOLS/VECTOR-MENU)
+            IF VECX_is%(CURRENT_LAYER%) THEN VECM_aa_toggle: GUI_NEEDS_REDRAW% = TRUE: EXIT SUB
             CFG.ANTIALIAS% = NOT CFG.ANTIALIAS%
             ' Edge-mode exclusivity: enabling AA turns Pixel-Perfect off (opposite
             ' edge treatments)
@@ -2412,9 +2428,9 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             IF CURRENT_TOOL% <> TOOL_BRUSH _ANDALSO CURRENT_TOOL% <> TOOL_DOT THEN CMD_execute_action 101
             GUI_NEEDS_REDRAW% = TRUE : FRAME_IDLE% = FALSE
         CASE 601 ' [ : smaller (the MyPaint brush's own radius with that tool)
-            IF CURRENT_TOOL% = TOOL_MYPAINT THEN MYPAINT_size_step -2 ELSE BRUSH_SIZE_decrease
+            IF CURRENT_TOOL% = TOOL_MYPAINT THEN MYPAINT_size_step -2 ELSE IF WRP_wants% THEN WRP_size_step -1 ELSE BRUSH_SIZE_decrease
         CASE 602 ' ]
-            IF CURRENT_TOOL% = TOOL_MYPAINT THEN MYPAINT_size_step 2 ELSE BRUSH_SIZE_increase
+            IF CURRENT_TOOL% = TOOL_MYPAINT THEN MYPAINT_size_step 2 ELSE IF WRP_wants% THEN WRP_size_step 1 ELSE BRUSH_SIZE_increase
         CASE 603 : DRAWER_set_mode DRAWER_MODE_BRUSH
         CASE 604 : DRAWER_set_mode DRAWER_MODE_GRADIENT
         CASE 605 : DRAWER_set_mode DRAWER_MODE_PATTERN

@@ -93,6 +93,7 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 | DeluxePaint (`.lbm` / `.iff`, ILBM or PBM) with cycle ranges | `Ctrl+O`, or File → Color Cycling → Open DeluxePaint / GrafX2 File |
 | GrafX2 GIF with cycle ranges | `Ctrl+O` (the ranges come along automatically) |
 | QuickBASIC BSAVE files (`.bsv`, `.put`, or any name), and `.bas` files with GET / PUT arrays in `DATA` | `Ctrl+O` (see *QuickBASIC formats* below) |
+| Vector art: `.svg`, and BBS RIPscrip `.rip` | `Ctrl+O` (the shapes stay editable on a vector layer; see [Ch. 25](25-vector-layers.md)). File → Export SVG / PDF / EPS / RIPscrip writes them |
 | Import Image (oversized, interactive placement) | File → Import Image (on a TEXTMODE layer: a stamp of cells — see *TEXTMODE art* in chapter 7) |
 | Drag a file onto the window | See *Drag and drop* below |
 | Command-line argument | `DRAW path/to/file.draw` |

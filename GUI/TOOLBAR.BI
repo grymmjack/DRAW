@@ -37,19 +37,24 @@ CONST TB_ERASER           = 26
 CONST TB_EXPORT_SEL       = 27
 CONST TB_BEZIER           = 28
 CONST TB_SMART_SHAPES     = 29
+CONST TB_DIRECT           = 30
+CONST TB_SLICE            = 31
+CONST TB_TRANSPARENCY     = 32
+CONST TB_WARP             = 33
+CONST TB_LAST             = 33
 CONST TB_BTN_W            = 11
 CONST TB_BTN_H            = 11
 CONST TB_BTN_PADDING      = 1
 CONST TB_TOP              = 0
 CONST TB_COLS             = 4
-CONST TB_ROWS             = 7
-CONST TB_TOTAL            = 28 ' slots in the DEFAULT 4x7 grid
+CONST TB_ROWS             = 8 ' (QA's geometry reads this line: qa-harness adapters/draw/manifest.sh)
+CONST TB_TOTAL            = 32 ' slots in the DEFAULT 4x8 grid
 CONST TB_MAX_SLOTS        = 96 ' slots a workspace [TOOLBOX] BUTTONS= list may use
 ' TB_RIGHT, TB_CENTER and TB_LEFT are now calculated dynamically in TOOLBAR_render()
 ' to align toolbar to the right edge of the screen
 
 ' Map toolbar button positions to actual button constants
-' 4 columns x 7 rows layout (left-to-right, top-to-bottom)
+' 4 columns x 8 rows layout (left-to-right, top-to-bottom)
 ' Row 0: MOVE          | PAN           | ZOOM          | CROP
 ' Row 1: MARQ RECT     | MARQ FREEHAND | MARQ POLY     | MARQ ELLIPSE
 ' Row 2: MARQ WAND     | PICKER        | TEXT          | ERASER
@@ -57,6 +62,7 @@ CONST TB_MAX_SLOTS        = 96 ' slots a workspace [TOOLBOX] BUTTONS= list may u
 ' Row 4: LINE          | POLYLINE      | POLYFILL      | SAVE
 ' Row 5: QB64/CODE     | RECT          | RECT FILLED   | EXPORT SEL
 ' Row 6: HELP          | ELLIPSE       | ELLIPSE FILL  | OPEN
+' Row 7: DIRECT SELECT | SLICE         | TRANSPARENCY  | WARP
 DIM SHARED TOOLBAR_BUTTON_ORDER(TB_MAX_SLOTS - 1) AS INTEGER ' slot -> TB_* button (-1 = empty cell)
 ' besides TB_* buttons and -1 (an empty cell), a slot can hold a divider (it
 ' ends the row) or a command placed by the toolbar editor (TB_CMD_BASE + id)
@@ -101,6 +107,11 @@ TOOLBAR_BUTTON_ORDER(24) = TB_SMART_SHAPES
 TOOLBAR_BUTTON_ORDER(25) = TB_CIRCLE
 TOOLBAR_BUTTON_ORDER(26) = TB_CIRCLE_FILLED
 TOOLBAR_BUTTON_ORDER(27) = TB_OPEN
+' Row 7: white arrow + Slice + Transparency + Warp (a set of four: the columns stay even)
+TOOLBAR_BUTTON_ORDER(28) = TB_DIRECT
+TOOLBAR_BUTTON_ORDER(29) = TB_SLICE
+TOOLBAR_BUTTON_ORDER(30) = TB_TRANSPARENCY
+TOOLBAR_BUTTON_ORDER(31) = TB_WARP
 
 ' Map toolbar button positions to tool constants
 DIM SHARED TOOLBAR_BUTTON_TO_TOOL(TB_MAX_SLOTS - 1) AS INTEGER ' slot -> TOOL_* constant
@@ -140,6 +151,11 @@ TOOLBAR_BUTTON_TO_TOOL(24) = TOOL_SMART_SHAPES
 TOOLBAR_BUTTON_TO_TOOL(25) = TOOL_ELLIPSE
 TOOLBAR_BUTTON_TO_TOOL(26) = TOOL_ELLIPSE_FILLED
 TOOLBAR_BUTTON_TO_TOOL(27) = TOOL_OPEN
+' Row 7
+TOOLBAR_BUTTON_TO_TOOL(28) = TOOL_DIRECT
+TOOLBAR_BUTTON_TO_TOOL(29) = TOOL_SLICE
+TOOLBAR_BUTTON_TO_TOOL(30) = TOOL_TRANSPARENCY
+TOOLBAR_BUTTON_TO_TOOL(31) = TOOL_WARP
 
 GUI_TB(TB_PSET).iSrc$ = "dot.png"
 GUI_TB(TB_PSET).tip$  = "Draw using points (PSET)"
@@ -262,6 +278,22 @@ GUI_TB(TB_SMART_SHAPES).iSrc$ = "smartshape.png"
 GUI_TB(TB_SMART_SHAPES).tip$  = "s - SMART SHAPES - L-Click and hold to select a shape from flyout menu."
 GUI_TB(TB_SMART_SHAPES).evt$  = "SMART_SHAPES"
 
+GUI_TB(TB_DIRECT).iSrc$ = "direct-select.png"
+GUI_TB(TB_DIRECT).tip$  = "Direct Select: nodes and handles of a vector layer"
+GUI_TB(TB_DIRECT).evt$  = "DIRECT"
+
+GUI_TB(TB_SLICE).iSrc$ = "slice.png"
+GUI_TB(TB_SLICE).tip$  = "Slices: boxes of the canvas, each exported as its own picture"
+GUI_TB(TB_SLICE).evt$  = "SLICE"
+
+GUI_TB(TB_TRANSPARENCY).iSrc$ = "transparency.png"
+GUI_TB(TB_TRANSPARENCY).tip$  = "Transparency gradient"
+GUI_TB(TB_TRANSPARENCY).evt$  = "TRANSPARENCY"
+
+GUI_TB(TB_WARP).iSrc$ = "warp.png"
+GUI_TB(TB_WARP).tip$  = "Warp: push, twirl, pinch, bloat, mesh"
+GUI_TB(TB_WARP).evt$  = "WARP"
+
 ' --- Live toolbox layout -------------------------------------------------------
 ' The grid above is the DEFAULT layout. A workspace's [TOOLBOX] (BUTTONS=,
 ' COLUMNS=) rewrites the slot arrays and these live sizes; TOOLBAR_layout_restore
@@ -293,4 +325,4 @@ FOR TB_slotInit = 0 TO TB_TOTAL - 1
 NEXT
 
 ' Per-button icon override from a workspace (ICON.<name>=file.png); 0 = none
-DIM SHARED TB_ICON_OVR(0 TO 29) AS LONG
+DIM SHARED TB_ICON_OVR(0 TO TB_LAST) AS LONG

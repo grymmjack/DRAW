@@ -1,0 +1,1051 @@
+''
+' DRAW - TOOLS/VECTOR-ARROW.BM
+' =============================================================================
+' Vector layers: the black arrow (VECA_), the selection and the ordinary commands on it.
+' See VECTOR-ARROW.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' THE SELECTION
+' =============================================================================
+
+''
+' How many objects of the current layer are selected (the model holds it).
+FUNCTION VECA_count&
+    DIM i AS LONG, n AS LONG
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN n = n + 1
+    NEXT i
+    VECA_count& = n
+END FUNCTION
+
+''
+' TRUE when the current layer is a vector layer with something selected (its model is read).
+FUNCTION VECA_has%
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    VECA_has% = (VECA_count& > 0 _ORELSE LEN(VECX_others$) > 0)
+END FUNCTION
+
+SUB VECA_none
+    DIM i AS LONG
+    FOR i = 1 TO VEC_N: VEC_O(i).sel = 0: NEXT i
+    VECX_SELS = "": VECD_NS = ""
+    VECA.turn = 0
+    SCENE_DIRTY% = TRUE
+END SUB
+
+''
+' The other layers' selections that count now ("" with the scope THIS LAYER).
+FUNCTION VECX_others$
+    DIM p AS LONG, n AS LONG, r AS STRING
+    IF CFG.VECTOR_SCOPE% = 0 THEN EXIT FUNCTION
+    p = 1
+    DO WHILE p < LEN(VECX_SELS)
+        n = 40 + 4 * CVL(MID$(VECX_SELS, p + 4, 4))
+        IF HISTORY_find_layer_slot_by_id%(CVL(MID$(VECX_SELS, p, 4))) THEN r = r + MID$(VECX_SELS, p, n) ' (not a layer that is gone)
+        p = p + n
+    LOOP
+    VECX_others$ = r
+END FUNCTION
+
+''
+' VECX_use% leaves a layer: what is selected on it is kept.
+SUB VECX_sel_store
+    DIM i AS LONG, n AS LONG, t AS STRING, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    t = VECX_sel_take$(VECX_ID)
+    IF VECX_ID = 0 THEN EXIT SUB
+    t = ""
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN t = t + MKL$(VEC_O(i).id): n = n + 1
+    NEXT i
+    IF n = 0 THEN EXIT SUB
+    i = VECA_own_box%(x1, y1, x2, y2)
+    VECX_SELS = VECX_SELS + MKL$(VECX_ID) + MKL$(n) + MKD$(x1) + MKD$(y1) + MKD$(x2) + MKD$(y2) + t
+END SUB
+
+''
+' The object ids kept for layer id, taken out of the list.
+FUNCTION VECX_sel_take$ (id AS LONG)
+    DIM p AS LONG, n AS LONG
+    p = 1
+    DO WHILE p < LEN(VECX_SELS)
+        n = 40 + 4 * CVL(MID$(VECX_SELS, p + 4, 4))
+        IF CVL(MID$(VECX_SELS, p, 4)) = id THEN
+            VECX_sel_take$ = MID$(VECX_SELS, p + 40, n - 40)
+            VECX_SELS = LEFT$(VECX_SELS, p - 1) + MID$(VECX_SELS, p + n)
+            EXIT FUNCTION
+        END IF
+        p = p + n
+    LOOP
+END FUNCTION
+
+''
+' The box around what is selected on the layer in the model.
+FUNCTION VECA_own_box% (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE)
+    DIM i AS LONG, a AS DOUBLE, b AS DOUBLE, c AS DOUBLE, d AS DOUBLE, some AS INTEGER
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN
+            IF VEC_box%(i, 0, a, b, c, d) THEN
+                IF some THEN x1 = _MIN(x1, a): y1 = _MIN(y1, b): x2 = _MAX(x2, c): y2 = _MAX(y2, d) ELSE x1 = a: y1 = b: x2 = c: y2 = d
+                some = -1
+            END IF
+        END IF
+    NEXT i
+    VECA_own_box% = some
+END FUNCTION
+
+''
+' The box around the whole selection (the other layers' with it).
+FUNCTION VECA_box% (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE)
+    DIM p AS LONG, s AS STRING, some AS INTEGER, a AS DOUBLE, b AS DOUBLE, c AS DOUBLE, d AS DOUBLE
+    some = VECA_own_box%(x1, y1, x2, y2)
+    s = VECX_others$: p = 1
+    DO WHILE p < LEN(s)
+        a = CVD(MID$(s, p + 8, 8)): b = CVD(MID$(s, p + 16, 8)): c = CVD(MID$(s, p + 24, 8)): d = CVD(MID$(s, p + 32, 8))
+        IF some THEN x1 = _MIN(x1, a): y1 = _MIN(y1, b): x2 = _MAX(x2, c): y2 = _MAX(y2, d) ELSE x1 = a: y1 = b: x2 = c: y2 = d
+        some = -1
+        p = p + 40 + 4 * CVL(MID$(s, p + 4, 4))
+    LOOP
+    VECA_box% = some
+END FUNCTION
+
+''
+' The selected objects of the layer in the model moved by m.
+SUB VECA_map (m AS VEC_MATRIX)
+    DIM i AS LONG
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN VEC_apply i, m
+    NEXT i
+END SUB
+
+''
+' The whole selection moved by m as one undo step named label. The current layer's objects
+' are moved already when done1 is TRUE (a drag).
+SUB VECA_apply (m AS VEC_MATRIX, label AS STRING, done1 AS INTEGER)
+    DIM s AS STRING, p AS LONG, slot AS INTEGER
+    s = VECX_others$
+    IF LEN(s) THEN HISTORY_begin_group
+    IF VECA_count& > 0 THEN
+        VECX_begin CURRENT_LAYER%
+        IF done1 = 0 THEN VECA_map m
+        VECX_commit CURRENT_LAYER%, label
+    END IF
+    p = 1
+    DO WHILE p < LEN(s)
+        slot = HISTORY_find_layer_slot_by_id%(CVL(MID$(s, p, 4)))
+        IF slot THEN
+            IF VECX_use%(slot) THEN VECX_begin slot: VECA_map m: VECX_commit slot, label
+        END IF
+        p = p + 40 + 4 * CVL(MID$(s, p + 4, 4))
+    LOOP
+    IF LEN(s) THEN HISTORY_end_group: slot = VECX_use%(CURRENT_LAYER%)
+    HISTORY_saved_this_frame% = TRUE
+END SUB
+
+''
+' Delete the selection (one undo step).
+SUB VECA_delete (label AS STRING)
+    DIM s AS STRING, p AS LONG, slot AS INTEGER, i AS LONG, n AS LONG
+    s = VECX_others$: n = VECA_count&
+    IF n = 0 _ANDALSO LEN(s) = 0 THEN EXIT SUB
+    HISTORY_begin_group
+    IF n THEN VECX_begin CURRENT_LAYER%: VECA_drop: VECX_commit CURRENT_LAYER%, label
+    p = 1
+    DO WHILE p < LEN(s)
+        slot = HISTORY_find_layer_slot_by_id%(CVL(MID$(s, p, 4))): i = CVL(MID$(s, p + 4, 4)): n = n + i
+        IF slot THEN
+            IF VECX_use%(slot) THEN VECX_begin slot: VECA_drop: VECX_commit slot, label
+        END IF
+        p = p + 40 + 4 * i
+    LOOP
+    HISTORY_end_group
+    slot = VECX_use%(CURRENT_LAYER%): VECX_SELS = "": VECA.turn = 0: VECA.hov = 0
+    IF VECX_ENTER THEN IF VEC_idx&(VECX_ENTER) = 0 THEN VECX_ENTER = 0
+    STATUS_flash VECA_n$(n) + " DELETED"
+    HISTORY_saved_this_frame% = TRUE
+END SUB
+
+SUB VECA_drop
+    DIM i AS LONG
+    FOR i = VEC_N TO 1 STEP -1
+        IF i <= VEC_N THEN IF VEC_O(i).sel THEN VEC_delete i
+    NEXT i
+    FOR i = VEC_N TO 1 STEP -1 ' (a group with nothing left in it)
+        IF VEC_O(i).kind = VEC_GROUP _ANDALSO VEC_end&(i) = i THEN VEC_delete i
+    NEXT i
+END SUB
+
+FUNCTION VECA_n$ (n AS LONG)
+    VECA_n$ = _TRIM$(STR$(n)) + " OBJECT" + _IIF(n = 1, "", "S")
+END FUNCTION
+
+''
+' Select everything (in the entered group; every vector layer with that scope): how 0 all,
+' 1 the ones that were not.
+SUB VECA_select_all (how AS INTEGER)
+    DIM i AS LONG, z AS INTEGER, slot AS INTEGER, cur AS INTEGER, n AS LONG
+    cur = CURRENT_LAYER%
+    FOR z = 1 TO VECA_layers%
+        slot = VECA_layer%(z)
+        IF slot THEN
+            IF VECA_open%(slot) THEN
+                FOR i = 1 TO VEC_N
+                    IF VEC_O(i).par = _IIF(slot = cur, VECX_ENTER, 0) _ANDALSO VEC_O(i).hid = 0 _ANDALSO VEC_O(i).lck = 0 THEN
+                        VEC_O(i).sel = _IIF(how, VEC_O(i).sel = 0, -1)
+                        IF VEC_O(i).sel THEN n = n + 1
+                    ELSE
+                        VEC_O(i).sel = 0
+                    END IF
+                NEXT i
+            END IF
+        END IF
+    NEXT z
+    i = VECX_use%(cur)
+    VECA.turn = 0: SCENE_DIRTY% = TRUE
+    STATUS_flash VECA_n$(n) + " SELECTED"
+END SUB
+
+''
+' The layers a selection may reach (how many places; the slot at one): the current one, or
+' with the scope ALL VECTOR LAYERS every one (not inside a group).
+FUNCTION VECA_layers%
+    VECA_layers% = 1
+    IF CFG.VECTOR_SCOPE% > 0 _ANDALSO VECX_ENTER = 0 THEN VECA_layers% = LAYER_COUNT%
+END FUNCTION
+
+FUNCTION VECA_layer% (z AS INTEGER)
+    IF CFG.VECTOR_SCOPE% > 0 _ANDALSO VECX_ENTER = 0 THEN VECA_layer% = VECA_slot_z%(z) ELSE VECA_layer% = CURRENT_LAYER%
+END FUNCTION
+
+''
+' The visible layer at stacking place z (0 = none).
+FUNCTION VECA_slot_z% (z AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& < -1 _ANDALSO LAYERS(i).zIndex% = z THEN
+            IF LAYERS(i).visible% THEN VECA_slot_z% = i
+            EXIT FUNCTION
+        END IF
+    NEXT i
+END FUNCTION
+
+''
+' Read slot's objects when it is a vector layer.
+FUNCTION VECA_open% (slot AS INTEGER)
+    IF VECX_is%(slot) = 0 THEN EXIT FUNCTION
+    VECA_open% = VECX_use%(slot)
+END FUNCTION
+
+' =============================================================================
+' THE POINTER
+' =============================================================================
+
+''
+' TRUE while the pointer on the canvas is an arrow's: the Move tool's (black) or Direct
+' Select's (white, TOOLS/VECTOR-DIRECT; VECD_white% says which).
+FUNCTION VECA_wants%
+    IF (CURRENT_TOOL% <> TOOL_MOVE _ANDALSO CURRENT_TOOL% <> TOOL_DIRECT) _ORELSE TRANSFORM.ACTIVE THEN EXIT FUNCTION
+    VECA_wants% = VECX_is%(CURRENT_LAYER%)
+END FUNCTION
+
+''
+' How far from a line still is on it, in canvas pixels.
+FUNCTION VECA_tol#
+    VECA_tol# = 3 / SCRN.zoom!
+END FUNCTION
+
+''
+' Every frame while VECA_wants%: hover, press, drag, release.
+SUB VECA_mouse (rawX AS INTEGER, rawY AS INTEGER)
+    DIM h AS LONG
+    IF VECA_open%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IF VECA.mode = VECA_DO_NONE _ANDALSO MOUSE.B1% = 0 THEN IF VECM_right%(rawX, rawY) THEN EXIT SUB
+    IF VECA.mode = VECA_DO_NONE THEN VECA.white = VECD_white%
+    IF VECA.white THEN VECD_mouse rawX, rawY: EXIT SUB
+    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN
+        VECA_press rawX, rawY
+    ELSEIF MOUSE.B1% THEN
+        VECA_hold rawX, rawY
+    ELSE
+        IF VECA.mode THEN VECA_release
+        IF MOUSE.B2% = 0 _ANDALSO MOUSE.STARTED_ON_APRON% = 0 THEN h = VECA_at&(MOUSE.FX, MOUSE.FY, 1)
+        IF h <> VECA.hov THEN VECA.hov = h: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    END IF
+END SUB
+
+''
+' The id of the selectable object (its group) at x, y; nth = which from the top.
+FUNCTION VECA_at& (x AS DOUBLE, y AS DOUBLE, nth AS INTEGER)
+    DIM n AS INTEGER, i AS LONG, t AS LONG, what AS INTEGER, seen AS STRING, k AS INTEGER
+    DO
+        n = n + 1
+        i = VEC_pick&(x, y, VECA_tol#, n, what)
+        IF i = 0 THEN EXIT FUNCTION
+        t = VEC_top&(i, VECX_ENTER)
+        IF t THEN
+            IF INSTR(seen, MKL$(t)) = 0 THEN
+                seen = seen + MKL$(t): k = k + 1
+                IF k = nth THEN VECA_at& = VEC_O(t).id: EXIT FUNCTION
+            END IF
+        END IF
+    LOOP
+END FUNCTION
+
+SUB VECA_press (rawX AS INTEGER, rawY AS INTEGER)
+    DIM h AS LONG, i AS LONG, dbl AS INTEGER, k AS INTEGER, z AS INTEGER, slot AS INTEGER, was AS INTEGER, outs AS INTEGER
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN VECA.mode = VECA_DO_DONE: EXIT SUB
+    dbl = (TIMER(.001) - VECA.lastT < .4 _ANDALSO TIMER(.001) >= VECA.lastT _ANDALSO ABS(rawX - VECA.lastX) < 4 _ANDALSO ABS(rawY - VECA.lastY) < 4)
+    was = (ABS(rawX - VECA.lastX) < 4 _ANDALSO ABS(rawY - VECA.lastY) < 4)
+    VECA.lastT = TIMER(.001): VECA.lastX = rawX: VECA.lastY = rawY
+    VECA.px = MOUSE.FX: VECA.py = MOUSE.FY: VECA.rx = rawX: VECA.ry = rawY
+    VECA.moved = 0: VECA.slow = 0: VECA.dup = 0: VECA.hit = 0: VECA.was = 0
+    VECD.add = 0
+    IF CURRENT_TOOL% = TOOL_DIRECT THEN ' (Ctrl with Direct Select: a click on a segment of an object that shows its nodes adds one)
+        i = VECD_at&(rawX, rawY, VECA.px, VECA.py)
+        IF i THEN IF VECD_shown%(i) _ANDALSO VECD.onSeg <> 0 THEN VECD.add = -1: VECD.obj = VEC_O(i).id
+    END IF
+    VECD_promote
+    outs = (MOUSE.FX < 0 _ORELSE MOUSE.FY < 0 _ORELSE MOUSE.FX >= SCRN.canvasW& _ORELSE MOUSE.FY >= SCRN.canvasH&)
+    k = VECA_box%(VECA.bx1, VECA.by1, VECA.bx2, VECA.by2)
+    IF k THEN
+        k = VECA_handle_at%(rawX, rawY)
+        IF k >= 0 THEN VECA.mode = VECA_DO_BOX: VECA.hnd = k: VECA_keep: EXIT SUB
+    END IF
+    IF outs THEN VECA.mode = VECA_DO_BAND: VECA.qx = VECA.px: VECA.qy = VECA.py: EXIT SUB ' (off the canvas: always the selecting box)
+    IF VANM_press% THEN EXIT SUB ' (an object with keys, where this frame shows it)
+    IF MODIFIERS.alt% _ANDALSO was THEN VECA.nth = VECA.nth + 1 ELSE VECA.nth = 1
+    h = VECA_at&(VECA.px, VECA.py, VECA.nth)
+    IF h = 0 _ANDALSO VECA.nth > 1 THEN VECA.nth = 1: h = VECA_at&(VECA.px, VECA.py, 1)
+    IF CFG.VECTOR_SCOPE% > 0 _ANDALSO VECX_ENTER = 0 THEN ' every vector layer, from the top
+        FOR z = LAYER_COUNT% TO 1 STEP -1
+            slot = VECA_slot_z%(z)
+            IF slot = CURRENT_LAYER% _ANDALSO h <> 0 THEN EXIT FOR
+            IF slot <> 0 _ANDALSO slot <> CURRENT_LAYER% THEN
+                IF VECA_open%(slot) THEN
+                    i = VECA_at&(VECA.px, VECA.py, 1)
+                    IF i THEN h = i: LAYERS_select slot: GUI_NEEDS_REDRAW% = TRUE: EXIT FOR
+                END IF
+            END IF
+        NEXT z
+        i = VECX_use%(CURRENT_LAYER%)
+    END IF
+    IF dbl _ANDALSO h <> 0 THEN
+        i = VEC_idx&(h)
+        IF VEC_O(i).kind = VEC_GROUP THEN ' into the group, on what is under the pointer
+            VECA_none: VECX_ENTER = h: h = VECA_at&(VECA.px, VECA.py, 1)
+            IF h THEN VEC_O(VEC_idx&(h)).sel = -1
+            STATUS_flash "IN THE GROUP - ESC LEAVES IT"
+            VECA.mode = VECA_DO_DONE
+            EXIT SUB
+        END IF
+    END IF
+    IF h = 0 THEN VECA.mode = VECA_DO_BAND: VECA.qx = VECA.px: VECA.qy = VECA.py: EXIT SUB
+    VECA.hit = h: VECA.mode = VECA_DO_PRESS
+    i = VEC_idx&(h)
+    VECA.was = VEC_O(i).sel
+    IF VECA.was = 0 THEN
+        IF MODIFIERS.shift% = 0 THEN VECA_none
+        VEC_O(i).sel = -1
+        SOUND_play SND_SELECTION
+    END IF
+    k = VECA_box%(VECA.bx1, VECA.by1, VECA.bx2, VECA.by2)
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The objects as they are, kept for a drag / back to them.
+SUB VECA_keep
+    DIM i AS LONG
+    REDIM VECA_O(1 TO _MAX(1, VEC_N)) AS VEC_OBJ
+    VECA_KSRC = VECX_SRC
+    FOR i = 1 TO VEC_N: VECA_O(i) = VEC_O(i): NEXT i
+END SUB
+
+SUB VECA_back
+    DIM i AS LONG
+    FOR i = 1 TO _MIN(VEC_N, UBOUND(VECA_O)): VEC_O(i) = VECA_O(i): NEXT i
+END SUB
+
+SUB VECA_hold (rawX AS INTEGER, rawY AS INTEGER)
+    DIM dx AS DOUBLE, dy AS DOUBLE, sx AS SINGLE, sy AS SINGLE
+    IF VECA.mode = VECA_DO_NONE _ORELSE VECA.mode = VECA_DO_DONE THEN EXIT SUB
+    IF (VECA.mode = VECA_DO_MOVE _ORELSE VECA.mode = VECA_DO_BOX) _ANDALSO VECA_KSRC <> VECX_SRC THEN VECA.mode = VECA_DO_DONE: VECX_BEFORE = "": EXIT SUB ' (undone under it)
+    IF VECA.moved = 0 THEN
+        IF ABS(rawX - VECA.rx) < 3 _ANDALSO ABS(rawY - VECA.ry) < 3 THEN EXIT SUB
+        VECA.moved = -1
+        IF VECA.mode = VECA_DO_PRESS THEN
+            VECA.mode = VECA_DO_MOVE
+            VECA_keep
+        END IF
+        IF VECA.mode <> VECA_DO_BAND THEN VECX_begin CURRENT_LAYER%
+    END IF
+    FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE
+    SELECT CASE VECA.mode
+        CASE VECA_DO_BAND: VECA.qx = MOUSE.FX: VECA.qy = MOUSE.FY: EXIT SUB
+        CASE VECA_DO_KEY: VANM_drag: EXIT SUB
+        CASE VECA_DO_MOVE
+            IF MODIFIERS.alt% _ANDALSO VECA.dup = 0 THEN ' a copy is moved (Alt, also pressed during the drag, as with the Move tool everywhere)
+                VECA_back: VECA_dups: VECA_keep: VECA.dup = -1
+            END IF
+            IF CFG.VECTOR_SNAP% THEN ' (whole pixels)
+                dx = INT(MOUSE.FX) - INT(VECA.px): dy = INT(MOUSE.FY) - INT(VECA.py)
+            ELSE
+                dx = MOUSE.FX - VECA.px: dy = MOUSE.FY - VECA.py
+            END IF
+            IF MODIFIERS.shift% THEN IF ABS(dx) >= ABS(dy) THEN dy = 0 ELSE dx = 0
+            IF GRID.SNAP% THEN ' the box's corner lands on the grid
+                sx = INT(VECA.bx1) + dx: sy = INT(VECA.by1) + dy
+                TRANSFORM_snap_layer sx, sy
+                IF dx <> 0 THEN dx = sx - INT(VECA.bx1)
+                IF dy <> 0 THEN dy = sy - INT(VECA.by1)
+            END IF
+            IF VECA.moved THEN VECA_guides VECA.bx1 + dx, VECA.by1 + dy, VECA.bx2 + dx, VECA.by2 + dy, dx, dy, (MODIFIERS.shift% = 0 _ORELSE dx <> 0), (MODIFIERS.shift% = 0 _ORELSE dy <> 0), 0
+            VEC_mat_set VECA_M, 1, 0, 0, 1, dx, dy
+        CASE VECA_DO_BOX
+            IF VECA_box_drag% = 0 THEN EXIT SUB
+    END SELECT
+    VECA_back
+    VECA_map VECA_M
+    VECA_live
+END SUB
+
+''
+' The drag of a handle as VECA_M. FALSE = nothing sensible (squashed to nothing).
+FUNCTION VECA_box_drag%
+    DIM ax AS DOUBLE, ay AS DOUBLE, ox AS DOUBLE, oy AS DOUBLE, nx AS DOUBLE, ny AS DOUBLE, sx AS DOUBLE, sy AS DOUBLE, k AS INTEGER, a AS DOUBLE
+    DIM gx AS SINGLE, gy AS SINGLE
+    k = VECA.hnd
+    ' the corner / side that is dragged, and the one across that stays (Alt: the middle)
+    ox = VECA_hx#(k): oy = VECA_hy#(k): ax = VECA_hx#((k + 4) MOD 8): ay = VECA_hy#((k + 4) MOD 8)
+    IF VECA.turn THEN
+        ax = (VECA.bx1 + VECA.bx2) / 2: ay = (VECA.by1 + VECA.by2) / 2
+        IF k MOD 2 = 0 THEN ' a corner: rotate about the middle
+            a = (_ATAN2(MOUSE.FY - ay, MOUSE.FX - ax) - _ATAN2(VECA.py - ay, VECA.px - ax)) * 57.29577951308232
+            IF MODIFIERS.ctrl% THEN
+                a = SNAP_rotation!(a)
+            ELSEIF MODIFIERS.shift% THEN
+                a = INT(a / 15 + .5) * 15
+            END IF
+            VEC_mat_rot VECA_M, a / 57.29577951308232, ax, ay
+            VECA_box_drag% = -1
+            EXIT FUNCTION
+        END IF
+        ' a side: slant along it, the side across stays (whole pixels)
+        ax = VECA_hx#((k + 4) MOD 8): ay = VECA_hy#((k + 4) MOD 8)
+        IF k = 1 _ORELSE k = 5 THEN
+            IF ABS(oy - ay) < .01 THEN EXIT FUNCTION
+            sx = INT(MOUSE.FX - VECA.px + .5) / (oy - ay)
+            VEC_mat_set VECA_M, 1, 0, sx, 1, -sx * ay, 0
+        ELSE
+            IF ABS(ox - ax) < .01 THEN EXIT FUNCTION
+            sy = INT(MOUSE.FY - VECA.py + .5) / (ox - ax)
+            VEC_mat_set VECA_M, 1, sy, 0, 1, 0, -sy * ax
+        END IF
+        VECA_box_drag% = -1
+        EXIT FUNCTION
+    END IF
+    IF MODIFIERS.alt% THEN ax = (VECA.bx1 + VECA.bx2) / 2: ay = (VECA.by1 + VECA.by2) / 2
+    IF CFG.VECTOR_SNAP% THEN
+        nx = ox + INT(MOUSE.FX - VECA.px + .5): ny = oy + INT(MOUSE.FY - VECA.py + .5)
+    ELSE
+        nx = ox + MOUSE.FX - VECA.px: ny = oy + MOUSE.FY - VECA.py
+    END IF
+    IF GRID.SNAP% THEN
+        gx = nx: gy = ny: TRANSFORM_snap_layer gx, gy
+        nx = gx + ox - INT(ox): ny = gy + oy - INT(oy)
+    END IF
+    sx = 1: sy = 1
+    IF k <> 1 _ANDALSO k <> 5 _ANDALSO ABS(ox - ax) > .01 THEN sx = (nx - ax) / (ox - ax)
+    IF k <> 3 _ANDALSO k <> 7 _ANDALSO ABS(oy - ay) > .01 THEN sy = (ny - ay) / (oy - ay)
+    IF MODIFIERS.shift% THEN ' in proportion (a side: both ways)
+        SELECT CASE k
+            CASE 1, 5: sx = ABS(sy)
+            CASE 3, 7: sy = ABS(sx)
+            CASE ELSE: IF ABS(sx) > ABS(sy) THEN sy = SGN(sy) * ABS(sx) ELSE sx = SGN(sx) * ABS(sy)
+        END SELECT
+    END IF
+    IF ABS(sx) < .0001 _ORELSE ABS(sy) < .0001 THEN EXIT FUNCTION
+    VEC_mat_scale VECA_M, sx, sy, ax, ay
+    VECA_box_drag% = -1
+END FUNCTION
+
+FUNCTION VECA_hx# (k AS INTEGER)
+    SELECT CASE k
+        CASE 0, 6, 7: VECA_hx# = VECA.bx1
+        CASE 2, 3, 4: VECA_hx# = VECA.bx2
+        CASE ELSE: VECA_hx# = (VECA.bx1 + VECA.bx2) / 2
+    END SELECT
+END FUNCTION
+
+FUNCTION VECA_hy# (k AS INTEGER)
+    SELECT CASE k
+        CASE 0, 1, 2: VECA_hy# = VECA.by1
+        CASE 4, 5, 6: VECA_hy# = VECA.by2
+        CASE ELSE: VECA_hy# = (VECA.by1 + VECA.by2) / 2
+    END SELECT
+END FUNCTION
+
+''
+' The handle at rawX, rawY of the box in VECA.bx1 ... (-1 = none).
+FUNCTION VECA_handle_at% (rawX AS INTEGER, rawY AS INTEGER)
+    DIM k AS INTEGER, x AS INTEGER, y AS INTEGER, r AS INTEGER, q AS INTEGER
+    VECA_handle_at% = -1
+    r = THEME.TRANSFORM_FRAME_HANDLE_SIZE% + 1
+    FOR q = 0 TO 7
+        k = _IIF(q < 4, q * 2, q * 2 - 7) ' (the corners first)
+        IF VECA_shown%(k) THEN
+            VECA_place k, x, y
+            IF ABS(rawX - x) <= r _ANDALSO ABS(rawY - y) <= r THEN VECA_handle_at% = k: EXIT FUNCTION
+        END IF
+    NEXT q
+END FUNCTION
+
+''
+' Where handle k is drawn: just outside the box, so a small object can still be dragged.
+SUB VECA_place (k AS INTEGER, x AS INTEGER, y AS INTEGER)
+    DIM g AS INTEGER
+    g = THEME.TRANSFORM_FRAME_HANDLE_SIZE% + 2
+    TRANSFORM_layer_to_screen VECA_hx#(k), VECA_hy#(k), x, y
+    SELECT CASE k
+        CASE 0, 6, 7: x = x - g
+        CASE 2, 3, 4: x = x + g
+    END SELECT
+    SELECT CASE k
+        CASE 0, 1, 2: y = y - g
+        CASE 4, 5, 6: y = y + g
+    END SELECT
+END SUB
+
+''
+' TRUE when handle k is there: a side needs room between the corners; a flat box has none across.
+FUNCTION VECA_shown% (k AS INTEGER)
+    DIM w AS DOUBLE, h AS DOUBLE, r AS INTEGER
+    w = (VECA.bx2 - VECA.bx1) * SCRN.zoom!: h = (VECA.by2 - VECA.by1) * SCRN.zoom!: r = THEME.TRANSFORM_FRAME_HANDLE_SIZE% * 3
+    SELECT CASE k
+        CASE 1, 5: VECA_shown% = (w >= r)
+        CASE 3, 7: VECA_shown% = (h >= r)
+        CASE ELSE: VECA_shown% = -1
+    END SELECT
+END FUNCTION
+
+''
+' The model as it is now on the canvas, without a step or its text kept (a drag). Too slow
+' for a drag: outlines only until it ends.
+SUB VECA_live
+    DIM img AS LONG, k AS INTEGER, t AS DOUBLE
+    IF VECA.slow THEN EXIT SUB
+    t = TIMER(.001)
+    k = CLAY_of%(CURRENT_LAYER%)
+    img = VECX_picture&(0, SCRN.canvasW&, SCRN.canvasH&)
+    IF img < -1 THEN CLAY_put_image CURRENT_LAYER%, k, img, 0: _FREEIMAGE img
+    IF TIMER(.001) - t > .06 THEN VECA.slow = -1
+END SUB
+
+SUB VECA_release
+    DIM i AS LONG, m AS INTEGER, z AS INTEGER, slot AS INTEGER, cur AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, n AS LONG
+    m = VECA.mode: VECA.mode = VECA_DO_NONE
+    IF VECD.guides THEN VECD.guides = 0: SMART_GUIDES_clear
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    SELECT CASE m
+        CASE VECA_DO_PRESS ' a click
+            IF VECD.add THEN
+                i = VEC_idx&(VECD.obj)
+                IF i THEN VECA_none: VEC_O(i).sel = -1: VECD_add_at i, VECD.node, VECD.t: EXIT SUB
+            END IF
+            i = VEC_idx&(VECA.hit)
+            IF VECA.was _ANDALSO i <> 0 THEN
+                IF MODIFIERS.shift% THEN
+                    VEC_O(i).sel = 0
+                ELSEIF VECA_count& > 1 _ORELSE LEN(VECX_others$) > 0 THEN
+                    VECA_none: VEC_O(i).sel = -1
+                ELSE
+                    VECA.turn = (VECA.turn = 0) ' the handles: scale <-> rotate + skew
+                END IF
+            ELSE
+                VECA.turn = 0
+            END IF
+        CASE VECA_DO_MOVE, VECA_DO_BOX
+            IF VECA.moved = 0 THEN EXIT SUB
+            IF m = VECA_DO_MOVE _ANDALSO VECA.dup = 0 _ANDALSO VECA_M.e = 0 _ANDALSO VECA_M.f = 0 THEN
+                VECX_BEFORE = "": VECX_render CURRENT_LAYER%
+            ELSE
+                VECA_apply VECA_M, _IIF(VECA.dup, "Copy Objects", _IIF(m = VECA_DO_MOVE, "Move Objects", _IIF(VECA.turn, _IIF(VECA.hnd MOD 2, "Skew Objects", "Rotate Objects"), "Scale Objects"))), -1
+            END IF
+        CASE VECA_DO_KEY: VANM_release
+        CASE VECA_DO_BAND
+            IF MODIFIERS.shift% = 0 THEN VECA_none
+            IF VECA.moved = 0 THEN EXIT SUB
+            x1 = _MIN(VECA.px, VECA.qx): x2 = _MAX(VECA.px, VECA.qx): y1 = _MIN(VECA.py, VECA.qy): y2 = _MAX(VECA.py, VECA.qy)
+            cur = CURRENT_LAYER%
+            FOR z = 1 TO VECA_layers%
+                slot = VECA_layer%(z)
+                IF slot THEN
+                    IF VECA_open%(slot) THEN
+                        FOR i = 1 TO VEC_N
+                            IF VEC_O(i).par = VECX_ENTER _ANDALSO VEC_O(i).hid = 0 _ANDALSO VEC_O(i).lck = 0 THEN
+                                IF VEC_touches%(i, x1, y1, x2, y2) THEN VEC_O(i).sel = -1
+                            END IF
+                            IF VEC_O(i).sel THEN n = n + 1
+                        NEXT i
+                    END IF
+                END IF
+            NEXT z
+            i = VECX_use%(cur)
+            IF n THEN SOUND_play SND_SELECTION: STATUS_flash VECA_n$(n) + " SELECTED"
+            VECA.turn = 0
+    END SELECT
+END SUB
+
+''
+' Esc on a vector layer: an unfinished drag back, out of the group, nothing selected - the
+' first that applies. FALSE = none did.
+FUNCTION VECA_escape%
+    DIM i AS LONG
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    SCENE_DIRTY% = TRUE
+    IF VECD_escape% THEN VECA_escape% = -1: EXIT FUNCTION
+    IF VECA.mode = VECA_DO_MOVE _ORELSE VECA.mode = VECA_DO_BOX THEN
+        VECA.mode = VECA_DO_DONE: VECX_BEFORE = "": VECX_SRC = "" ' (read again from its text)
+        IF VECD.guides THEN VECD.guides = 0: SMART_GUIDES_clear
+        i = VECX_use%(CURRENT_LAYER%): VECX_render CURRENT_LAYER%
+        VECA_escape% = -1
+    ELSEIF VECA.mode = VECA_DO_KEY THEN
+        VECA.mode = VECA_DO_DONE: VANM_cancel: VECA_escape% = -1
+    ELSEIF VECA.mode = VECA_DO_BAND THEN
+        VECA.mode = VECA_DO_DONE: VECA_escape% = -1
+    ELSEIF VECX_ENTER THEN
+        i = VEC_idx&(VECX_ENTER): VECA_none
+        IF i THEN VECX_ENTER = VEC_O(i).par: VEC_O(i).sel = -1 ELSE VECX_ENTER = 0
+        VECA_escape% = -1
+    ELSEIF VECA_has% THEN
+        VECA_none: VECA_escape% = -1
+    END IF
+END FUNCTION
+
+''
+' The arrow keys with the Move tool.
+SUB VECA_nudge (dx AS INTEGER, dy AS INTEGER)
+    DIM m AS VEC_MATRIX
+    IF CURRENT_TOOL% = TOOL_DIRECT THEN VECD_nudge dx, dy: EXIT SUB
+    IF VMC_nudge%(dx, dy) THEN EXIT SUB
+    IF VECA_has% = 0 THEN STATUS_flash "NO OBJECT SELECTED - CLICK ONE": EXIT SUB
+    VEC_mat_set m, 1, 0, 0, 1, dx, dy
+    IF MODIFIERS.alt% _ANDALSO VECA_count& > 0 THEN VECX_begin CURRENT_LAYER%: VECA_dups: VECA_apply m, "Copy Objects", 0: EXIT SUB
+    VECA_apply m, "Nudge Objects", 0
+END SUB
+
+''
+' A copy of every selected object, above it; the copies are what is selected.
+SUB VECA_dups
+    DIM i AS LONG, r AS LONG
+    FOR i = VEC_N TO 1 STEP -1
+        IF VEC_O(i).sel THEN r = VEC_dup&(i): VEC_O(i).sel = 0: VEC_O(r).sel = -1
+    NEXT i
+END SUB
+
+''
+' Alignment while a box (x1 = x2, y1 = y2: a node) is dragged: with the other objects of the
+' layer, or (nodes) the other nodes that show, the other layers' content and the canvas. The
+' lines go to DRAW's Smart Guides; dx, dy are moved so the nearest one is met (goX / goY FALSE:
+' not that way).
+SUB VECA_guides (x1In AS DOUBLE, y1In AS DOUBLE, x2In AS DOUBLE, y2In AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE, goX AS INTEGER, goY AS INTEGER, nodes AS INTEGER)
+    DIM i AS LONG, k AS LONG, a AS DOUBLE, b AS DOUBLE, c AS DOUBLE, d AS DOUBLE, bx AS DOUBLE, by AS DOUBLE, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, cvX AS LONG, cvY AS LONG, cvW AS LONG, cvH AS LONG
+    SMART_GUIDES_clear: VECD.guides = 0
+    IF SMART_GUIDES.ENABLED% = 0 THEN EXIT SUB
+    x1 = x1In: y1 = y1In: x2 = x2In: y2 = y2In
+    bx = 1E9: by = 1E9
+    FOR i = 1 TO MAX_LAYERS
+        IF i <> CURRENT_LAYER% _ANDALSO LAYERS(i).imgHandle& < -1 THEN
+            IF LAYERS(i).visible% THEN
+                IF SG_BBOXES(i).valid% = 0 THEN SMART_GUIDES_compute_bbox (i)
+                IF SG_BBOXES(i).valid% THEN VECA_guide1 x1, x2, SG_BBOXES(i).x1%, SG_BBOXES(i).x2% + 1, bx, 1: VECA_guide1 y1, y2, SG_BBOXES(i).y1%, SG_BBOXES(i).y2% + 1, by, 0
+            END IF
+        END IF
+    NEXT i
+    FOR i = 1 TO UBOUND(VECA_O) ' (as they were when the drag began)
+        IF i > VEC_N THEN EXIT FOR
+        IF VEC_O(i).kind <> VEC_GROUP _ANDALSO VEC_O(i).hid = 0 THEN
+            IF nodes THEN
+                IF VEC_in_sel%(i) THEN
+                    VECD_load i
+                    FOR k = 1 TO VEC_NC
+                        IF VEC_ND(k).sel = 0 THEN VECA_guide1 x1, x2, VEC_ND(k).x, VEC_ND(k).x, bx, 1: VECA_guide1 y1, y2, VEC_ND(k).y, VEC_ND(k).y, by, 0
+                    NEXT k
+                ELSEIF VEC_box%(i, 0, a, b, c, d) THEN
+                    VECA_guide1 x1, x2, a, c, bx, 1: VECA_guide1 y1, y2, b, d, by, 0
+                END IF
+            ELSEIF VEC_in_sel%(i) = 0 THEN
+                IF VEC_box%(i, 0, a, b, c, d) THEN VECA_guide1 x1, x2, a, c, bx, 1: VECA_guide1 y1, y2, b, d, by, 0
+            END IF
+        END IF
+    NEXT i
+    IF ANIM_CV_rect%(cvX, cvY, cvW, cvH) = 0 THEN cvX = 0: cvY = 0: cvW = SCRN.canvasW&: cvH = SCRN.canvasH&
+    VECA_guide1 x1, x2, cvX, cvX + cvW, bx, 1: VECA_guide1 y1, y2, cvY, cvY + cvH, by, 0
+    IF SMART_GUIDES.SNAP% _ANDALSO GRID.SNAP% = 0 THEN ' (the grid goes first)
+        IF CFG.VECTOR_SNAP% THEN bx = SGN(bx) * INT(ABS(bx)): by = SGN(by) * INT(ABS(by)) ' (what is on the pixels stays there)
+        IF goX _ANDALSO ABS(bx) <= SMART_GUIDES.DISTANCE% THEN dx = dx + bx
+        IF goY _ANDALSO ABS(by) <= SMART_GUIDES.DISTANCE% THEN dy = dy + by
+    END IF
+    VECD.guides = (SMART_GUIDES.vCount% > 0 _ORELSE SMART_GUIDES.hCount% > 0)
+END SUB
+
+''
+' One direction of VECA_guides: the edges a, b and their middle against p, q and theirs; best =
+' the smallest way to one so far.
+SUB VECA_guide1 (a AS DOUBLE, b AS DOUBLE, p AS DOUBLE, q AS DOUBLE, best AS DOUBLE, upright AS INTEGER)
+    DIM k AS INTEGER, u AS DOUBLE, v AS DOUBLE
+    FOR k = 0 TO 4
+        u = VAL(MID$("0.000.501.000.001.00", k * 4 + 1, 4)): v = VAL(MID$("0.000.501.001.000.00", k * 4 + 1, 4)) ' (low - low, middle - middle, high - high, low - high, high - low)
+        IF k < 1 _ORELSE a <> b _ORELSE p <> q THEN
+            u = a + (b - a) * u: v = p + (q - p) * v
+            IF ABS(v - u) <= SMART_GUIDES.DISTANCE% THEN
+                IF upright THEN SMART_GUIDES_add_v_guide INT(v) ELSE SMART_GUIDES_add_h_guide INT(v)
+                IF ABS(v - u) < ABS(best) THEN best = v - u
+            END IF
+        END IF
+    NEXT k
+END SUB
+
+' =============================================================================
+' WHAT IS DRAWN OVER THE CANVAS (dx, dy = the canvas's corner on the screen)
+' =============================================================================
+
+SUB VECA_render (dx AS LONG, dy AS LONG)
+    DIM i AS LONG, c AS _UNSIGNED LONG, k AS INTEGER, x AS INTEGER, y AS INTEGER, s AS INTEGER, z AS DOUBLE, arrow AS INTEGER, t AS STRING, p AS LONG
+    IF TRANSFORM.ACTIVE _ORELSE LAYERS(CURRENT_LAYER%).visible% = 0 THEN EXIT SUB
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    z = SCRN.zoom!: c = THEME.TRANSFORM_FRAME_COLOR~&: arrow = VECA_wants%
+    IF VECX_ENTER THEN ' the group that is entered: a dotted box
+        i = VEC_idx&(VECX_ENTER)
+        IF i THEN VECA_frame i, dx, dy, c, &HAAAA
+    END IF
+    IF arrow _ANDALSO VECA.hov <> 0 _ANDALSO VECA.mode = VECA_DO_NONE THEN
+        i = VEC_idx&(VECA.hov)
+        IF i THEN IF VEC_in_sel%(i) = 0 THEN VECA_outline i, dx, dy, _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), 150)
+    END IF
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN VECA_outline i, dx, dy, c
+    NEXT i
+    VANM_render dx, dy, c
+    t = VECX_others$: p = 1
+    DO WHILE p < LEN(t) ' (the other layers' selections: their boxes)
+        LINE (dx + CVD(MID$(t, p + 8, 8)) * z, dy + CVD(MID$(t, p + 16, 8)) * z)-(dx + CVD(MID$(t, p + 24, 8)) * z, dy + CVD(MID$(t, p + 32, 8)) * z), c, B , &HCCCC
+        p = p + 40 + 4 * CVL(MID$(t, p + 4, 4))
+    LOOP
+    IF arrow = 0 THEN EXIT SUB
+    IF VECD_white% THEN VECD_render dx, dy: EXIT SUB
+    IF VECA.mode = VECA_DO_BAND THEN
+        LINE (dx + VECA.px * z, dy + VECA.py * z)-(dx + VECA.qx * z, dy + VECA.qy * z), _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), 40), BF
+        LINE (dx + VECA.px * z, dy + VECA.py * z)-(dx + VECA.qx * z, dy + VECA.qy * z), c, B
+        EXIT SUB
+    END IF
+    IF VECA.mode = VECA_DO_MOVE _ORELSE (VECA.mode = VECA_DO_BOX _ANDALSO VECA.moved <> 0) THEN EXIT SUB ' (the handles come back after the drag)
+    IF VECA_box%(VECA.bx1, VECA.by1, VECA.bx2, VECA.by2) = 0 THEN EXIT SUB
+    LINE (dx + INT(VECA.bx1 * z), dy + INT(VECA.by1 * z))-(dx + INT(VECA.bx2 * z), dy + INT(VECA.by2 * z)), c, B , &HF0F0
+    s = THEME.TRANSFORM_FRAME_HANDLE_SIZE%
+    FOR k = 0 TO 7
+        IF VECA_shown%(k) THEN
+            VECA_place k, x, y
+            IF VECA.turn THEN VECA_turn_mark k, x, y, s ELSE LINE (x - s, y - s)-(x + s, y + s), THEME.TRANSFORM_FRAME_HANDLE_COLOR~&, BF: LINE (x - s, y - s)-(x + s, y + s), _RGB32(30, 30, 30), B
+        END IF
+    NEXT k
+END SUB
+
+''
+' A rotate (corner: a ring) or skew (side: a slanted box) handle.
+SUB VECA_turn_mark (k AS INTEGER, x AS INTEGER, y AS INTEGER, s AS INTEGER)
+    DIM j AS INTEGER, q AS INTEGER
+    IF k MOD 2 = 0 THEN
+        FOR j = -s TO s
+            q = INT(SQR(s * s - j * j) + .5)
+            LINE (x - q, y + j)-(x + q, y + j), THEME.TRANSFORM_FRAME_HANDLE_COLOR~&
+        NEXT j
+        CIRCLE (x, y), s, _RGB32(30, 30, 30)
+        LINE (x - 1, y - 1)-(x + 1, y + 1), _RGB32(30, 30, 30), BF
+    ELSE
+        FOR j = -s + 1 TO s - 1
+            IF k = 1 _ORELSE k = 5 THEN
+                LINE (x - s - j \ 2, y + j)-(x + s - j \ 2, y + j), THEME.TRANSFORM_FRAME_HANDLE_COLOR~&
+            ELSE
+                LINE (x + j, y - s - j \ 2)-(x + j, y + s - j \ 2), THEME.TRANSFORM_FRAME_HANDLE_COLOR~&
+            END IF
+        NEXT j
+    END IF
+END SUB
+
+''
+' Object i's outline (a group: all in it).
+SUB VECA_outline (i AS LONG, dx AS LONG, dy AS LONG, c AS _UNSIGNED LONG)
+    DIM j AS LONG, z AS DOUBLE
+    IF VEC_O(i).kind = VEC_GROUP THEN
+        FOR j = i + 1 TO VEC_end&(i)
+            IF VEC_O(j).kind <> VEC_GROUP THEN VECA_outline j, dx, dy, c
+        NEXT j
+        EXIT SUB
+    END IF
+    z = SCRN.zoom!
+    VEC_nodes_of i: VEC_bake: VEC_flat 0.3 / z
+    FOR j = 2 TO VEC_PN
+        IF VEC_PS(j) = 0 THEN LINE (dx + INT(VEC_PX(j - 1) * z), dy + INT(VEC_PY(j - 1) * z))-(dx + INT(VEC_PX(j) * z), dy + INT(VEC_PY(j) * z)), c
+    NEXT j
+END SUB
+
+SUB VECA_frame (i AS LONG, dx AS LONG, dy AS LONG, c AS _UNSIGNED LONG, style1 AS LONG)
+    DIM x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, z AS DOUBLE
+    IF VEC_box%(i, -1, x1, y1, x2, y2) = 0 THEN EXIT SUB
+    z = SCRN.zoom!
+    LINE (dx + INT(x1 * z) - 3, dy + INT(y1 * z) - 3)-(dx + INT(x2 * z) + 3, dy + INT(y2 * z) + 3), c, B , style1
+END SUB
+
+' =============================================================================
+' DRAW'S TRANSFORM OVERLAY ON THE SELECTED OBJECTS
+' =============================================================================
+
+SUB VECA_tf_start (mode AS INTEGER)
+    DIM i AS LONG
+    IF VECA_has% = 0 THEN ' (nothing selected: everything on the layer)
+        VECA_select_all 0
+        IF VECA_has% = 0 THEN STATUS_flash "TRANSFORM: NO OBJECTS ON THIS LAYER": EXIT SUB
+    END IF
+    i = VECA_box%(VECA_TX1, VECA_TY1, VECA_TX2, VECA_TY2)
+    IF VECA_TX2 - VECA_TX1 < .01 THEN VECA_TX1 = VECA_TX1 - .5: VECA_TX2 = VECA_TX2 + .5
+    IF VECA_TY2 - VECA_TY1 < .01 THEN VECA_TY1 = VECA_TY1 - .5: VECA_TY2 = VECA_TY2 + .5
+    VECA_keep: VECA_TF_ID = VECX_ID
+    TRANSFORM.SRC_X = INT(VECA_TX1): TRANSFORM.SRC_Y = INT(VECA_TY1)
+    TRANSFORM.SRC_W = _MAX(1, INT(VECA_TX2 - VECA_TX1 + .5)): TRANSFORM.SRC_H = _MAX(1, INT(VECA_TY2 - VECA_TY1 + .5))
+    TRANSFORM_HX(0) = VECA_TX1: TRANSFORM_HY(0) = VECA_TY1: TRANSFORM_HX(1) = VECA_TX2: TRANSFORM_HY(1) = VECA_TY1
+    TRANSFORM_HX(2) = VECA_TX2: TRANSFORM_HY(2) = VECA_TY2: TRANSFORM_HX(3) = VECA_TX1: TRANSFORM_HY(3) = VECA_TY2
+    TRANSFORM_PX = (VECA_TX1 + VECA_TX2) / 2: TRANSFORM_PY = (VECA_TY1 + VECA_TY2) / 2
+    TRANSFORM.MODE = mode: TRANSFORM.ACTIVE = TRUE: TRANSFORM.VECTOR = TRUE: TRANSFORM.GRABBED = -1
+    TRANSFORM.ANGLE = 0: TRANSFORM.SCALE_X = 1: TRANSFORM.SCALE_Y = 1: TRANSFORM.PREV_TOOL = CURRENT_TOOL%
+    TRANSFORM.SELECTION_ONLY = FALSE: TRANSFORM.MODIFIED = FALSE: TRANSFORM.HIST_BEFORE = 0: TRANSFORM.DID_DEMOTE = FALSE
+    TRANSFORM.SRC_IMG = 0: TRANSFORM.SRC_MASK = 0
+    TRANSFORM_PREVIEW_IMG = 0: TRANSFORM_PREVIEW_DIRTY = TRUE
+    ' the layer without them, under the overlay's preview
+    FOR i = 1 TO VEC_N: VEC_O(i).hid = (VEC_O(i).hid _ORELSE VEC_O(i).sel): NEXT i
+    VECA.slow = 0: VECA_live
+    VECA_back
+    SOUND_play SND_TRANSFORM
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' The selection of the layer in the model taken to the overlay's four corners. FALSE = the
+' corners are folded over (left as it was).
+FUNCTION VECA_tf_map%
+    DIM qx(0 TO 3) AS DOUBLE, qy(0 TO 3) AS DOUBLE, h(0 TO 7) AS DOUBLE, k AS INTEGER, i AS LONG, m AS VEC_MATRIX
+    FOR k = 0 TO 3: qx(k) = TRANSFORM_HX(k): qy(k) = TRANSFORM_HY(k): NEXT k
+    k = VEC_quad%(VECA_TX1, VECA_TY1, VECA_TX2, VECA_TY2, qx(), qy(), h())
+    IF k = 0 THEN EXIT FUNCTION
+    IF k = 1 THEN VEC_mat_set m, h(0), h(3), h(1), h(4), h(2), h(5): VECA_map m: VECA_tf_map% = -1: EXIT FUNCTION
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN VEC_apply_quad i, h()
+    NEXT i
+    VECA_tf_map% = -1
+END FUNCTION
+
+''
+' The overlay's preview: the selected objects as they will be.
+SUB VECA_tf_preview
+    DIM k AS INTEGER
+    TRANSFORM_free_preview
+    TRANSFORM_PREVIEW_DIRTY = FALSE
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IF VECX_ID <> VECA_TF_ID _ORELSE VECA_KSRC <> VECX_SRC THEN EXIT SUB
+    VECA_back
+    k = VECA_tf_map%
+    TRANSFORM_PREVIEW_IMG = VECX_picture&(VEC_SVG_SEL, SCRN.canvasW&, SCRN.canvasH&)
+    TRANSFORM_PREVIEW_OX = 0: TRANSFORM_PREVIEW_OY = 0
+    VECA_back
+END SUB
+
+SUB VECA_tf_commit
+    DIM s AS STRING, p AS LONG, slot AS INTEGER, label AS STRING
+    slot = VECX_use%(CURRENT_LAYER%)
+    IF TRANSFORM.MODIFIED _ANDALSO VECX_ID = VECA_TF_ID _ANDALSO VECA_KSRC = VECX_SRC THEN
+        label = _TRIM$(MID$("Scale      Rotate     Shear      Distort    Perspective", TRANSFORM.MODE * 11 - 10, 11)) + " Objects"
+        s = VECX_others$
+        IF LEN(s) THEN HISTORY_begin_group
+        VECA_back
+        IF VECA_count& > 0 THEN
+            VECX_begin CURRENT_LAYER%
+            IF VECA_tf_map% THEN VECX_commit CURRENT_LAYER%, label: TRANSFORM.VECTOR = FALSE ELSE VECX_BEFORE = "": STATUS_flash "TRANSFORM: THE CORNERS ARE FOLDED OVER"
+        END IF
+        p = 1
+        DO WHILE p < LEN(s)
+            slot = HISTORY_find_layer_slot_by_id%(CVL(MID$(s, p, 4)))
+            IF slot THEN
+                IF VECX_use%(slot) THEN
+                    VECX_begin slot
+                    IF VECA_tf_map% THEN VECX_commit slot, label ELSE VECX_BEFORE = ""
+                END IF
+            END IF
+            p = p + 40 + 4 * CVL(MID$(s, p + 4, 4))
+        LOOP
+        IF LEN(s) THEN HISTORY_end_group
+        slot = VECX_use%(CURRENT_LAYER%)
+        HISTORY_saved_this_frame% = TRUE
+    END IF
+    TRANSFORM_cancel
+END SUB
+
+' =============================================================================
+' THE ORDINARY COMMANDS ON A VECTOR LAYER
+' =============================================================================
+
+''
+' CMD_execute_action, first: on a vector layer copy, paste, clear, select, flip, rotate,
+' scale and transform mean the objects. TRUE = done here.
+FUNCTION VECX_cmd_filter% (act AS INTEGER)
+    DIM t AS STRING, k AS INTEGER, n AS LONG
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN
+        IF act = 305 _ORELSE act = 312 _ORELSE act = 330 THEN ' (SVG text pasted elsewhere: a new vector layer)
+            IF VSV_paste_new%(act) THEN VECX_cmd_filter% = -1: MENUBAR_close_all: GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+        END IF
+        EXIT FUNCTION
+    END IF
+    k = VECG_key%(act)
+    IF k THEN VECG_action k: MENUBAR_close_all: VECX_cmd_filter% = -1: EXIT FUNCTION
+    IF (act = 322 _ORELSE act = 330) _ANDALSO MODIFIERS.ctrl% <> 0 _ANDALSO MODIFIERS.shift% <> 0 THEN ' the keys Ctrl+Shift+C / V, objects selected
+        IF VECA_has% THEN VECS_style_action _IIF(act = 322, VECS_ACT_COPY, VECS_ACT_PASTE): VECX_cmd_filter% = -1: EXIT FUNCTION
+    END IF
+    SELECT CASE act
+        CASE 303, 304, 305, 306, 307, 308, 310, 311, 312, 315 TO 320, 325 TO 331, 333
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF SELECTION_has_active% _ANDALSO CURRENT_TOOL% <> TOOL_DIRECT THEN ' a selection made with the marquees / lassos (TOOLS/VECTOR-CUT)
+        SELECT CASE act
+            CASE 307, 311: EXIT FUNCTION
+            CASE 303, 304, 306, 308
+                IF VMC_ready% THEN
+                    IF act <> 303 THEN
+                        VEC_mat_set VECA_M, 1, 0, 0, 1, 0, 0: VMC.clip = (act = 304)
+                        STATUS_flash VECA_n$(VMC_run&(VMC_DELETE, 0, 0)) + " CUT OUT AND " + _IIF(act = 304, "TO THE CLIPBOARD", "DELETED"): VMC.clip = 0
+                        MENUBAR_close_all: VECX_cmd_filter% = -1: EXIT FUNCTION
+                    END IF
+                    n = VMC_run&(VMC_KEEP, 0, 0)
+                END IF
+        END SELECT
+    END IF
+    SELECT CASE act
+        CASE 306, 307, 308, 310
+            IF CURRENT_TOOL% = TOOL_DIRECT THEN ' its nodes (TOOLS/VECTOR-DIRECT)
+                SELECT CASE act
+                    CASE 307: VECA_none
+                    CASE 310: VECD_select_all
+                    CASE ELSE: VECD_action VECD_ACT_DELETE
+                END SELECT
+                MENUBAR_close_all: VECX_cmd_filter% = -1: GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+                EXIT FUNCTION
+            END IF
+    END SELECT
+    SELECT CASE act
+        CASE 303 ' COPY
+            IF VECA_count& = 0 THEN EXIT FUNCTION
+            VECA_copy: STATUS_flash VECA_n$(VECA_count&) + " COPIED (AS SVG TOO)"
+        CASE 304 ' CUT
+            IF VECA_count& = 0 THEN EXIT FUNCTION
+            VECA_copy: VECA_delete "Cut Objects"
+        CASE 305, 312, 330 ' PASTE, PASTE IN PLACE
+            t = _CLIPBOARD$
+            IF VEC_text_kind%(t) = 0 THEN EXIT FUNCTION
+            VECA_paste t, act = 312
+        CASE 307: VECA_none ' DESELECT
+        CASE 306, 308 ' CLEAR (Delete)
+            IF VECA_has% THEN VECA_delete "Delete Objects" ELSE STATUS_flash "NOTHING SELECTED - CTRL+A SELECTS ALL OBJECTS"
+        CASE 310: VECA_select_all 0
+        CASE 311: VECA_select_all 1
+        CASE 315: VECA_about -1, 1, 0, "Flip Objects Horizontal"
+        CASE 316: VECA_about 1, -1, 0, "Flip Objects Vertical"
+        CASE 319: VECA_about 1, 1, 1, "Rotate Objects 90 CW"
+        CASE 320: VECA_about 1, 1, -1, "Rotate Objects 90 CCW"
+        CASE 317: VECA_about .5, .5, 0, "Scale Objects to Half"
+        CASE 318: VECA_about 2, 2, 0, "Scale Objects 2x"
+        CASE 331: VECA_about 2, 1, 0, "Scale Objects 2x Horizontal"
+        CASE 333: VECA_about 1, 2, 0, "Scale Objects 2x Vertical"
+        CASE 325 TO 329
+            k = VAL(MID$("14523", act - 324, 1)) ' (325 SCALE, 326 DISTORT, 327 PERSPECTIVE, 328 ROTATE, 329 SHEAR)
+            VECA_tf_start k
+    END SELECT
+    MENUBAR_close_all
+    VECX_cmd_filter% = -1
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
+
+''
+' The selection (nothing selected: all of the layer) scaled by sx, sy about its middle - or
+' turned a quarter (turn 1 clockwise, -1 back), kept on whole pixels.
+SUB VECA_about (sx AS DOUBLE, sy AS DOUBLE, turn AS INTEGER, label AS STRING)
+    DIM m AS VEC_MATRIX, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, cx AS DOUBLE, cy AS DOUBLE, was AS INTEGER
+    was = VECA_has%
+    IF was = 0 THEN VECA_select_all 0
+    IF VECA_box%(x1, y1, x2, y2) = 0 THEN STATUS_flash "NO OBJECTS ON THIS LAYER": EXIT SUB
+    cx = (x1 + x2) / 2: cy = (y1 + y2) / 2
+    IF turn THEN
+        IF ((x2 - x1) - (y2 - y1)) / 2 <> INT(((x2 - x1) - (y2 - y1)) / 2) THEN cx = cx + .5 ' (odd + even sides: half a pixel aside keeps it on the pixels)
+        VEC_mat_set m, 0, turn, -turn, 0, cx + turn * cy, cy - turn * cx
+    ELSE
+        IF ABS(sx) <> 1 THEN cx = x1
+        IF ABS(sy) <> 1 THEN cy = y1
+        VEC_mat_scale m, sx, sy, cx, cy
+    END IF
+    VECA_apply m, label, 0
+    IF was = 0 THEN VECA_none
+    SOUND_play SND_TRANSFORM
+END SUB
+
+SUB VECA_copy
+    VEC_W = SCRN.canvasW&: VEC_H = SCRN.canvasH&
+    _CLIPBOARD$ = VEC_svg$(VEC_SVG_DRAW OR VEC_SVG_SEL)
+    SOUND_play SND_CLIPBOARD
+END SUB
+
+''
+' SVG text onto the current vector layer: with its middle at the pointer, or where it was.
+SUB VECA_paste (t AS STRING, there AS INTEGER)
+    DIM n AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, m AS VEC_MATRIX, x AS DOUBLE, y AS DOUBLE
+    VECX_begin CURRENT_LAYER%
+    VECA_none
+    n = VEC_read_piece%(t)
+    IF n < 1 THEN VECX_BEFORE = "": VECX_SRC = "": n = VECX_use%(CURRENT_LAYER%): STATUS_flash "PASTE: NO SHAPES IN THAT SVG": EXIT SUB
+    IF there = 0 THEN
+        x = MOUSE.FX: y = MOUSE.FY
+        IF VECM.put THEN x = VECM.px: y = VECM.py ' (the right-click menu: where it was opened)
+        IF x < 0 _ORELSE y < 0 _ORELSE x >= SCRN.canvasW& _ORELSE y >= SCRN.canvasH& THEN x = SCRN.canvasW& / 2: y = SCRN.canvasH& / 2
+        IF VECA_own_box%(x1, y1, x2, y2) THEN VEC_mat_set m, 1, 0, 0, 1, INT(INT(x) - (x1 + x2) / 2 + .5), INT(INT(y) - (y1 + y2) / 2 + .5): VECA_map m
+    END IF
+    VECX_commit CURRENT_LAYER%, "Paste Objects"
+    HISTORY_saved_this_frame% = TRUE
+    SOUND_play SND_CLIPBOARD
+    STATUS_flash VECA_n$(n) + " PASTED"
+END SUB
+
+''
+' QA: what the arrow shows - VECS turn mode hovered-id scope, VECH handle x y (viewport).
+FUNCTION VECA_dump$ ()
+    DIM s AS STRING, k AS INTEGER, x AS INTEGER, y AS INTEGER, lf AS STRING
+    lf = CHR$(10)
+    IF VECB.lastLayer THEN s = "VECB" + STR$(VECB.on1) + STR$(VECB.btn) + DOCK_n$(MOUSE.B2%) + STR$(LEN(VECX_BEFORE)) + STR$(VEC_FN) + " " + LEFT$(VECB_D, 400) + lf ' (the last stroke's points)
+    s = s + "VECS" + STR$(ABS(VECA.turn <> 0)) + STR$(VECA.mode) + STR$(VECA.hov) + STR$(CFG.VECTOR_SCOPE%) + STR$(LEN(VECX_SELS)) + lf
+    IF VECA_wants% THEN s = s + VECD_dump$
+    s = s + VSM_dump$
+    IF VECA_wants% _ANDALSO VECA.mode = VECA_DO_NONE _ANDALSO VECD_white% = 0 THEN
+        IF VECA_box%(VECA.bx1, VECA.by1, VECA.bx2, VECA.by2) THEN
+            FOR k = 0 TO 7
+                IF VECA_shown%(k) THEN VECA_place k, x, y: s = s + "VECH" + STR$(k) + STR$(x) + STR$(y) + lf
+            NEXT k
+        END IF
+    END IF
+    IF TRANSFORM.ACTIVE THEN
+        FOR k = 0 TO 3
+            TRANSFORM_layer_to_screen TRANSFORM_HX(k), TRANSFORM_HY(k), x, y
+            s = s + "VECT" + STR$(k) + STR$(x) + STR$(y) + lf
+        NEXT k
+    END IF
+    s = s + "VECM" + STR$(ABS(VECM_aa%)) + DOCK_n$(VECM.aa) + STR$(VECM_mode%) + STR$(ABS(CFG.VECTOR_SNAP%)) + STR$(ABS(CFG.VECTOR_CUT_STROKED%)) + " " + VECM_style$ + lf
+    VECA_dump$ = s + VMC_dump$
+END FUNCTION

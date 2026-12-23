@@ -66,6 +66,7 @@ SUB ANIM_OPS_run (op AS INTEGER)
     ANIM_OPS_move_cells oldCount, newCount
     ANIM_apply_plan newCount, newCur
     CLIP_remap_all oldCount, newCount ' clips: In / Out follow their frames (TOOLS/CLIP)
+    VANM_frame_op oldCount, newCount ' vector layers: the objects go with their frames (TOOLS/VECTOR-ANIM)
     ANIM_SAME_stamp_all ' a layer the same on every frame stays as it was
 
     after = ANIM_OPS_snapshot$(TRUE)
@@ -202,6 +203,7 @@ FUNCTION ANIM_OPS_snapshot$ (withPixels AS INTEGER)
         END IF
     NEXT i
     s = s + CLIP_snapshot$ ' the clips' In / Out ("CLP1"; older snapshots end here)
+    IF withPixels THEN s = s + VANM_snapshot$ ' the vector layers' objects (at the very end)
     ANIM_OPS_snapshot$ = _DEFLATE$(s)
 END FUNCTION
 
@@ -245,6 +247,7 @@ SUB ANIM_OPS_restore (snap AS STRING)
     NEXT k
 
     IF p + 3 <= LEN(s) THEN CLIP_snapshot_apply s, p ' the clips' In / Out (TOOLS/CLIP)
+    VANM_snapshot_apply s
     r = ANIM_deserialize%(a) ' "" (a plain picture) turns frames off
     IF r _ANDALSO wanted > 0 THEN
         ANIM.wanted = wanted
@@ -325,6 +328,7 @@ FUNCTION ANIM_OPS_sheet_drawn% ()
             _MEMFREE m
         END IF
     NEXT i
+    ANIM_OPS_sheet_drawn% = VANM_drawn%(0)
 END FUNCTION
 
 ''
@@ -350,6 +354,7 @@ SUB ANIM_OPS_relayout (fw AS INTEGER, fh AS INTEGER, gutter AS INTEGER, margin A
         r = ANIM_set_layout%(fw, fh, gutter, margin)
         IF rsPx THEN ANIM_SAME_stamp_all
         after = ANIM_OPS_snapshot$(rsPx)
+        VANM_render_all
         label = "Frame Layout"
     END IF
     ANIM_OPS_record before, after, label, pressKey
@@ -411,6 +416,7 @@ FUNCTION ANIM_OPS_resize_frames% (fw AS INTEGER, fh AS INTEGER, gutter AS INTEGE
         END IF
     NEXT i
     _DEST oldDest
+    VANM_resize cols, CINT(cells), fw0, fh0, g0, m0
     ANIM_OPS_resize_frames% = TRUE
 END FUNCTION
 
@@ -436,6 +442,7 @@ FUNCTION ANIM_OPS_drawn_in% (a AS INTEGER, b AS INTEGER)
                 END IF
             NEXT i
         END IF
+        IF hit = 0 THEN hit = VANM_drawn%(n)
         IF hit THEN cnt = cnt + 1
     NEXT n
     ANIM_OPS_drawn_in% = cnt
@@ -482,6 +489,7 @@ SUB ANIM_OPS_copy_frames (cut AS INTEGER)
     FOR f = 1 TO ANIM.count: IF ANIM_SEL_is%(f) THEN n = n + 1
     NEXT f
     L = ANIM_OPS_layer_count%
+    IF VANM_drawn%(0) THEN L = _MAX(1, L) ' (vector layers only: an empty row, VANM_copy has the objects)
     IF n < 1 _ORELSE L < 1 THEN STATUS_flash "No frames to copy": EXIT SUB
     img = _NEWIMAGE(n * ANIM.frameW, L * ANIM.frameH, 32)
     IF img >= -1 THEN STATUS_flash "Not enough memory to copy the frames": EXIT SUB
@@ -512,6 +520,7 @@ SUB ANIM_OPS_copy_frames (cut AS INTEGER)
     DIM packed AS LONG
     packed = ANIM_OPS_clip_pack&(img, ANIM_CLIP_META)
     IF packed < -1 THEN _CLIPBOARDIMAGE = packed: _FREEIMAGE packed
+    VANM_copy
     IF cut THEN
         ANIM_OPS_STEP_NAME = _IIF(n > 1, "Cut Frames", "Cut Frame")
         ANIM_OPS_run ANIM_OP_DELETE_SEL
@@ -608,6 +617,7 @@ SUB ANIM_OPS_paste_frames (over AS INTEGER)
     ' the OS clipboard's picture: frames when it carries the header (any DRAW window)
     img = _CLIPBOARDIMAGE
     IF img < -1 THEN meta = ANIM_OPS_clip_meta$(img, hdr)
+    IF meta <> ANIM_CLIP_META _ANDALSO meta <> "" THEN VANM_CLIP = "" ' (another window's frames)
     IF meta <> "" _ANDALSO meta = ANIM_CLIP_META _ANDALSO ANIM_CLIP_IMG < -1 THEN
         _FREEIMAGE img: img = _COPYIMAGE(ANIM_CLIP_IMG, 32): hdr = 0 ' this window's own copy: the exact pixels
     ELSEIF meta = "" THEN
@@ -660,6 +670,7 @@ SUB ANIM_OPS_paste_frames (over AS INTEGER)
         ANIM_OPS_move_cells oldCount, newCount
         ANIM_apply_plan newCount, newCur
         CLIP_remap_all oldCount, newCount ' clips: In / Out follow their frames (TOOLS/CLIP)
+        VANM_frame_op oldCount, newCount ' vector layers: the objects go with their frames (TOOLS/VECTOR-ANIM)
     END IF
 
     ' the pixels: frame k, row r -> cell (start + k), r-th pixel layer
@@ -695,6 +706,7 @@ SUB ANIM_OPS_paste_frames (over AS INTEGER)
         END IF
     NEXT k
     _DEST oldDest
+    VANM_paste start, n
     ' holds, from the comma list in field 6
     hs = ANIM_OPS_field$(meta, 6)
     FOR k = 0 TO n - 1

@@ -777,6 +777,7 @@ SUB LAYERS_duplicate (layerIndex AS INTEGER)
 
             ' a code layer's copy: its own entry on the same source (TOOLS/CODE-LAYER-RUN)
             IF LAYERS(dSrc%).layerType% = LAYER_TYPE_CODE THEN CLAY_duplicate dSrc%, dDst%
+            FAD_duplicate dSrc%, dDst% ' (its transparency gradient - TOOLS/FADE)
 
             IF NOT HISTORY_IN_PROGRESS% THEN
                 HISTORY_record_layer_add LAYERS(dDst%).historyId&, dDst%, newZ%, "Dup Group Child:" + _TRIM$(STR$(LAYERS(dSrc%).historyId&))
@@ -898,6 +899,7 @@ SUB LAYERS_duplicate (layerIndex AS INTEGER)
     IF LAYERS(layerIndex%).layerType% = LAYER_TYPE_CLIP THEN CLIP_duplicate layerIndex%, newIndex%
     ' A code layer's copy is a second code layer on the same source (TOOLS/CODE-LAYER-RUN)
     IF LAYERS(layerIndex%).layerType% = LAYER_TYPE_CODE THEN CLAY_duplicate layerIndex%, newIndex%
+    FAD_duplicate layerIndex%, newIndex% ' (its transparency gradient - TOOLS/FADE)
 
     IF NOT HISTORY_IN_PROGRESS% THEN
         HISTORY_record_layer_add LAYERS(newIndex%).historyId&, newIndex%, LAYERS(newIndex%).zIndex%, "Layer Duplicate:" + _TRIM$(STR$(LAYERS(layerIndex%).historyId&))
@@ -3615,6 +3617,15 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
     btnSpacing% = 2
     btnW%       = (panelW% - 8 - (5 * btnSpacing%)) \ 6
     
+    ' right-click on + : which kind of layer
+    IF rawY% >= btnY% _ANDALSO rawY% < btnY% + btnSlotH2% _ANDALSO button% = 2 _ANDALSO localRawX% >= 4 + 4 * (btnW% + btnSpacing%) _ANDALSO localRawX% < 4 + 4 * (btnW% + btnSpacing%) + btnW% THEN
+        LAYER_PANEL_ctx_menu_close
+        LAYER_PANEL.ctxMenuNew% = TRUE
+        LAYER_PANEL_ctx_menu_show CURRENT_LAYER%, MOUSE.RAW_X%, MOUSE.RAW_Y%
+        LAYER_PANEL_handle_click% = TRUE
+        EXIT FUNCTION
+    END IF
+
     IF rawY% >= btnY% AND rawY% < btnY% + btnSlotH2% AND button% = 1 THEN
         ' Determine which button was clicked
         DIM clickBtn AS INTEGER
@@ -7225,6 +7236,18 @@ SUB LAYER_PANEL_ctx_menu_build (layerIdx AS INTEGER, itemCount AS INTEGER)
     IF layerIdx% < 1 OR layerIdx% > MAX_LAYERS THEN EXIT SUB
     IF LAYERS(layerIdx%).imgHandle& = 0 THEN EXIT SUB
 
+    IF LAYER_PANEL.ctxMenuNew% THEN ' right-click on + : the kinds of layer
+        POPUP_MENU_set_item itemCount%, "NEW LAYER", "Ctrl+Shift+N", 701, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "NEW TEXT LAYER", "", 712, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "NEW TEXTMODE LAYER", "", 2823, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "NEW VECTOR LAYER", "", VECX_ACT_NEW, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "NEW CODE LAYER...", "", CLAY_ACT_NEW, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "NEW DRAW STRING LAYER", "", DSTRX_ACT_NEW, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "NEW SYMBOL LAYER", "", 731, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "NEW GROUP", "Ctrl+G", 720, 0: itemCount% = itemCount% + 1
+        EXIT SUB
+    END IF
     IF LAYER_PANEL.ctxMenuBar% THEN ' right-click on the layer bar: where it is
         POPUP_MENU_set_item itemCount%, "BAR AT TOP", "", LAYER_BAR_POPUP_BASE + 1, _IIF(CFG.LAYER_PANEL_BAR% = 1, POPUP_MENU_FLAG_CHECKED, 0): itemCount% = itemCount% + 1
         POPUP_MENU_set_item itemCount%, "BAR AT BOTTOM", "", LAYER_BAR_POPUP_BASE + 2, _IIF(CFG.LAYER_PANEL_BAR% = 2, POPUP_MENU_FLAG_CHECKED, 0): itemCount% = itemCount% + 1
@@ -7301,6 +7324,20 @@ SUB LAYER_PANEL_ctx_menu_build (layerIdx AS INTEGER, itemCount AS INTEGER)
     IF NOT isTextLayer% THEN flags% = POPUP_MENU_FLAG_DISABLED
     POPUP_MENU_set_item itemCount%, "RASTERIZE TEXT", "", 713, flags%
     itemCount% = itemCount% + 1
+    IF VTX_can%(layerIdx%) THEN ' (TOOLS/VECTOR-TEXT)
+        POPUP_MENU_set_item itemCount%, "TEXT TO OUTLINES", "", VTX_ACT_OUTLINES, 0
+        itemCount% = itemCount% + 1
+    END IF
+    IF VTR_can%(layerIdx%) THEN ' (TOOLS/VECTOR-TRACE)
+        POPUP_MENU_set_item itemCount%, "TRACE BITMAP...", "", TRB_ACT, 0
+        itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, "TRACE PIXELS EXACTLY", "", VTR_ACT_PIXELS, 0
+        itemCount% = itemCount% + 1
+    END IF
+    IF VTR_is_textmode%(layerIdx%) THEN
+        POPUP_MENU_set_item itemCount%, "TEXTMODE TO RECTANGLES", "", VTR_ACT_CELLS, 0
+        itemCount% = itemCount% + 1
+    END IF
     ' Convert to text art (GUI/TEXTCONV, R4-49) - a picture layer only
     IF TC_can_convert%(layerIdx%) THEN
         POPUP_MENU_set_item itemCount%, "CONVERT TO ANSI...", "", 2830, 0
@@ -7329,12 +7366,17 @@ SUB LAYER_PANEL_ctx_menu_build (layerIdx AS INTEGER, itemCount AS INTEGER)
         ctxClK = CLAY_of%(layerIdx%)
         CLAY_directives ctxClK, ctxClD
         POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER: itemCount% = itemCount% + 1
-        POPUP_MENU_set_item itemCount%, "EDIT SOURCE", "", CLAY_ACT_EDIT, 0: itemCount% = itemCount% + 1
-        POPUP_MENU_set_item itemCount%, "REFRESH CACHE", "", CLAY_ACT_REFRESH, 0: itemCount% = itemCount% + 1
-        POPUP_MENU_set_item itemCount%, "SHOW COMPILE LOG", "", CLAY_ACT_LOG, 0: itemCount% = itemCount% + 1
-        POPUP_MENU_set_item itemCount%, "RASTERIZE CODE LAYER", "", CLAY_ACT_RASTERIZE, 0: itemCount% = itemCount% + 1
-        POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER: itemCount% = itemCount% + 1
-        POPUP_MENU_set_item itemCount%, "EMBED SOURCE", "", CLAY_ACT_EMBED, _IIF(CLAY_embed_on%(ctxClK), POPUP_MENU_FLAG_CHECKED, 0) OR _IIF(ctxClD.overrides = CODEL_OVR_DENY, POPUP_MENU_FLAG_DISABLED, 0): itemCount% = itemCount% + 1
+        IF CLAY(ctxClK).kind <> CLAY_KIND_VECTOR THEN
+            POPUP_MENU_set_item itemCount%, "EDIT SOURCE", "", CLAY_ACT_EDIT, 0: itemCount% = itemCount% + 1
+            POPUP_MENU_set_item itemCount%, "REFRESH CACHE", "", CLAY_ACT_REFRESH, 0: itemCount% = itemCount% + 1
+            POPUP_MENU_set_item itemCount%, "SHOW COMPILE LOG", "", CLAY_ACT_LOG, 0: itemCount% = itemCount% + 1
+        END IF
+        IF CLAY(ctxClK).kind = CLAY_KIND_VECTOR THEN POPUP_MENU_set_item itemCount%, "EDIT SVG SOURCE", "", CLAY_ACT_EDIT, 0: itemCount% = itemCount% + 1
+        POPUP_MENU_set_item itemCount%, _IIF(CLAY(ctxClK).kind = CLAY_KIND_VECTOR, "RASTERIZE VECTOR LAYER", "RASTERIZE CODE LAYER"), "", CLAY_ACT_RASTERIZE, 0: itemCount% = itemCount% + 1
+        IF CLAY(ctxClK).kind <> CLAY_KIND_VECTOR THEN
+            POPUP_MENU_set_item itemCount%, "", "", -1, POPUP_MENU_FLAG_DIVIDER: itemCount% = itemCount% + 1
+            POPUP_MENU_set_item itemCount%, "EMBED SOURCE", "", CLAY_ACT_EMBED, _IIF(CLAY_embed_on%(ctxClK), POPUP_MENU_FLAG_CHECKED, 0) OR _IIF(ctxClD.overrides = CODEL_OVR_DENY, POPUP_MENU_FLAG_DISABLED, 0): itemCount% = itemCount% + 1
+        END IF
     END IF
 
     ' --- AI layer operations (omitted entirely when AI features are off) ---
@@ -7504,6 +7546,7 @@ SUB LAYER_PANEL_ctx_menu_close ()
     LAYER_PANEL.ctxMenuHover% = -1
     LAYER_PANEL.ctxMenuThumb% = FALSE
     LAYER_PANEL.ctxMenuBar%   = FALSE
+    LAYER_PANEL.ctxMenuNew%   = FALSE
     GUI_NEEDS_REDRAW%         = TRUE
     FRAME_IDLE%               = FALSE
 END SUB
@@ -7532,7 +7575,7 @@ SUB LAYER_PANEL_ctx_menu_render ()
     ELSE
         currentMode% = BLEND_NORMAL
     END IF
-    IF LAYER_PANEL.ctxMenuThumb% _ORELSE LAYER_PANEL.ctxMenuBar% THEN
+    IF LAYER_PANEL.ctxMenuThumb% _ORELSE LAYER_PANEL.ctxMenuBar% _ORELSE LAYER_PANEL.ctxMenuNew% THEN
         checkedRow% = -1 ' (the thumbnail and layer bar menus check their own rows)
     ELSEIF ctxIsGroup% THEN
         ' Groups: PT(0), div(1), Normal(2), div(3), modes(4+)

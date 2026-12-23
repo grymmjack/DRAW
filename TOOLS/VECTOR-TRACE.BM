@@ -1,0 +1,198 @@
+''
+' DRAW - TOOLS/VECTOR-TRACE.BM
+' =============================================================================
+' Pixels to vectors (VTR_). See VECTOR-TRACE.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' TRUE: layer li has pixels this can trace.
+FUNCTION VTR_can% (li AS INTEGER)
+    IF li < 1 _ORELSE li > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(li).imgHandle& >= -1 _ORELSE LAYERS(li).layerType% = LAYER_TYPE_GROUP THEN EXIT FUNCTION
+    VTR_can% = (VECX_is%(li) = 0)
+END FUNCTION
+
+FUNCTION VTR_is_textmode% (li AS INTEGER)
+    IF li < 1 _ORELSE li > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(li).imgHandle& < -1 _ANDALSO LAYERS(li).layerType% = LAYER_TYPE_TEXT _ANDALSO LAYERS(li).textDataIdx% > 0 THEN VTR_is_textmode% = (TM_ok%(LAYERS(li).textDataIdx%) <> 0)
+END FUNCTION
+
+''
+' A copy of what layer li shows, its first pixel at VTR_OX, VTR_OY of the canvas; sel: only what
+' is selected. 0 = none.
+FUNCTION VTR_source& (li AS INTEGER, sel AS INTEGER)
+    DIM img AS LONG, s AS INTEGER
+    IF VTR_is_textmode%(li) THEN ' (the whole grid, past the canvas too)
+        s = LAYERS(li).textDataIdx%: VTR_OX = TEXT_LAYER_DATA(s).startX: VTR_OY = TEXT_LAYER_DATA(s).startY
+        TM_img_ensure s: IF TM_IMG(s) < -1 THEN img = _COPYIMAGE(TM_IMG(s), 32)
+    ELSE
+        VTR_OX = -LAYERS(li).apronW%: VTR_OY = -LAYERS(li).apronH%
+        img = _COPYIMAGE(LAYERS(li).imgHandle&, 32)
+    END IF
+    IF img >= -1 THEN EXIT FUNCTION
+    VTR_source& = img
+    IF sel THEN VTR_only_selected img
+END FUNCTION
+
+''
+' Clear what is not selected in picture img, whose first pixel is VTR_OX, VTR_OY of the canvas.
+SUB VTR_only_selected (img AS LONG)
+    DIM m AS _MEM, k AS _MEM, x AS LONG, y AS LONG, w AS LONG, h AS LONG, cx AS LONG, cy AS LONG, wand AS INTEGER, in1 AS INTEGER, mw AS LONG, mh AS LONG
+    IF SELECTION_has_active% = 0 THEN EXIT SUB
+    w = _WIDTH(img): h = _HEIGHT(img): m = _MEMIMAGE(img)
+    wand = (MARQUEE.WAND_HAS_SELECTION <> 0 _ANDALSO MARQUEE.SELECTION_MASK < -1)
+    IF wand THEN k = _MEMIMAGE(MARQUEE.SELECTION_MASK): mw = _WIDTH(MARQUEE.SELECTION_MASK): mh = _HEIGHT(MARQUEE.SELECTION_MASK)
+    FOR y = 0 TO h - 1
+        cy = y + VTR_OY
+        FOR x = 0 TO w - 1
+            cx = x + VTR_OX: in1 = 0
+            IF wand THEN
+                IF cx >= 0 _ANDALSO cy >= 0 _ANDALSO cx < mw _ANDALSO cy < mh THEN in1 = (_MEMGET(k, k.OFFSET + (cy * mw + cx) * 4 + 3, _UNSIGNED _BYTE) >= 128)
+            ELSE
+                in1 = (cx >= MARQUEE.BOX.x _ANDALSO cy >= MARQUEE.BOX.y _ANDALSO cx < MARQUEE.BOX.x + MARQUEE.BOX.w _ANDALSO cy < MARQUEE.BOX.y + MARQUEE.BOX.h)
+            END IF
+            IF in1 = 0 THEN _MEMPUT m, m.OFFSET + (y * w + x) * 4, 0 AS _UNSIGNED LONG
+        NEXT x
+    NEXT y
+    IF wand THEN _MEMFREE k
+    _MEMFREE m
+END SUB
+
+''
+' A new model for a canvas-sized layer (VECX's own is let go; its selection is remembered).
+SUB VTR_model
+    VECX_sel_store
+    VECX_ID = 0: VECX_SRC = "": VEC_clear SCRN.canvasW&, SCRN.canvasH&
+END SUB
+
+''
+' The model as a new vector layer right above layer li, one undo step. TRUE = made.
+FUNCTION VTR_layer% (li AS INTEGER, more AS STRING)
+    DIM svg AS STRING, t AS INTEGER
+    svg = VEC_svg$(0)
+    IF CURRENT_LAYER% <> li THEN LAYERS_select li
+    t = VECX_add_layer%(svg, LEFT$(RTRIM$(LAYERS(li).label) + more, 40)): IF t = 0 THEN EXIT FUNCTION
+    HISTORY_saved_this_frame% = TRUE
+    INVALIDATE_scene
+    SOUND_play SND_LAYER_OP
+    VTR_layer% = -1
+END FUNCTION
+
+''
+' Layer li's text editing is done, and there is room for one more. FALSE = no.
+FUNCTION VTR_ready% (li AS INTEGER)
+    DIM id AS LONG
+    id = LAYERS(li).historyId&
+    IF TEXT.ACTIVE THEN TEXT_commit
+    IF LAYERS(li).historyId& <> id _ORELSE LAYERS(li).imgHandle& >= -1 THEN EXIT FUNCTION ' (an empty text layer goes)
+    IF LAYER_COUNT% >= CFG.NUM_LAYERS% THEN LAYERS_show_max_alert: EXIT FUNCTION
+    VTR_ready% = -1
+END FUNCTION
+
+''
+' TRACE PIXELS EXACTLY of layer li0.
+SUB VTR_pixels (li0 AS INTEGER)
+    DIM li AS INTEGER, img AS LONG, n AS LONG, nc AS LONG
+    li = li0
+    IF VTR_can%(li) = 0 THEN STATUS_flash "TRACE: PICK A LAYER WITH PIXELS": EXIT SUB
+    IF VTR_ready%(li) = 0 THEN EXIT SUB
+    img = VTR_source&(li, -1): IF img >= -1 THEN EXIT SUB
+    VTR_model
+    n = VTR_exact&(img, nc): SAFE_FREEIMAGE img
+    IF n = 0 THEN STATUS_flash "TRACE: NO PIXELS THERE"
+    IF n < 0 THEN STATUS_flash "TRACE: " + VTR_too_many$(nc)
+    IF n <= 0 THEN VECX_ID = 0: EXIT SUB
+    IF VTR_layer%(li, " TRACE") THEN STATUS_flash "TRACED:" + STR$(n) + _IIF(n = 1, " SHAPE", " SHAPES") + _IIF(n = nc _ANDALSO n > 1, ", ONE FOR EACH COLOR", "")
+END SUB
+
+FUNCTION VTR_too_many$ (nc AS LONG)
+    VTR_too_many$ = _TOSTR$(nc) + " COLORS ARE TOO MANY - REDUCE THEM FIRST"
+END FUNCTION
+
+''
+' Picture img (its place: VTR_OX, VTR_OY) by its pixels' edges into the model, which is empty:
+' = shapes; nc = its colors. -1 = too many of those.
+FUNCTION VTR_exact& (img AS LONG, nc AS LONG)
+    DIM m AS _MEM, n AS LONG, i AS LONG, apart AS INTEGER, g AS LONG, d AS STRING, c AS LONG
+    m = _MEMIMAGE(img): nc = vt_split&(m.OFFSET, _WIDTH(img), _HEIGHT(img), 0)
+    IF nc = 0 _ORELSE nc > VTR_MANY_COLORS THEN _MEMFREE m: VTR_exact& = -ABS(nc > 0): EXIT FUNCTION
+    apart = -1: n = vt_split&(m.OFFSET, _WIDTH(img), _HEIGHT(img), 1)
+    IF n > VTR_MANY THEN apart = 0: n = vt_split&(m.OFFSET, _WIDTH(img), _HEIGHT(img), 0)
+    _MEMFREE m
+    REDIM first(0 TO nc) AS LONG, nxt(0 TO n) AS LONG, last(0 TO nc) AS LONG
+    FOR i = 0 TO nc: first(i) = -1: NEXT i
+    FOR i = 0 TO n - 1 ' (a colour's areas in a row: its group is made in one go)
+        g = vt_color_no&(i): nxt(i) = -1
+        IF first(g) < 0 THEN first(g) = i ELSE nxt(last(g)) = i
+        last(g) = i
+    NEXT i
+    FOR c = 0 TO nc - 1
+        i = first(c)
+        IF apart _ANDALSO nxt(i) >= 0 THEN g = VEC_new&(VEC_GROUP, 0): VEC_O(g).nm = VEC_hex$(vt_color~&(i)): g = VEC_O(g).id ELSE g = 0
+        DO WHILE i >= 0
+            d = SPACE$(vt_color_d&(i)): vt_text d
+            VTX_add g, _IIF(g, "", VEC_hex$(vt_color~&(i))), VTX_shift$(d, VTR_OX, VTR_OY, 0, 1), vt_color~&(i)
+            i = nxt(i)
+        LOOP
+    NEXT c
+    VTR_exact& = n
+END FUNCTION
+
+''
+' Picture img as smooth pixel art (native/vector_pixelart.h) into the model, as VTR_exact&.
+FUNCTION VTR_art& (img AS LONG, nc AS LONG, sharp AS INTEGER)
+    DIM m AS _MEM, n AS LONG, i AS LONG, c AS LONG, g AS LONG, d AS STRING, t AS STRING, col AS _UNSIGNED LONG
+    m = _MEMIMAGE(img): nc = vt_split&(m.OFFSET, _WIDTH(img), _HEIGHT(img), 0)
+    IF nc = 0 _ORELSE nc > VTR_MANY_COLORS THEN _MEMFREE m: VTR_art& = -ABS(nc > 0): EXIT FUNCTION
+    n = vp_trace&(m.OFFSET, _WIDTH(img), _HEIGHT(img), ABS(sharp <> 0)): _MEMFREE m
+    REDIM first(0 TO nc) AS LONG, nxt(0 TO n) AS LONG, last(0 TO nc) AS LONG
+    FOR i = 0 TO nc: first(i) = -1: NEXT i
+    FOR i = 0 TO n - 1
+        c = vp_color_no&(i): nxt(i) = -1
+        IF first(c) < 0 THEN first(c) = i ELSE nxt(last(c)) = i
+        last(c) = i
+    NEXT i
+    FOR c = 0 TO nc - 1
+        i = first(c): g = 0: t = ""
+        IF i >= 0 THEN
+            col = vp_color~&(i)
+            IF n <= VTR_MANY _ANDALSO nxt(i) >= 0 THEN g = VEC_new&(VEC_GROUP, 0): VEC_O(g).nm = VEC_hex$(col): g = VEC_O(g).id
+            DO WHILE i >= 0
+                d = SPACE$(vp_d&(i)): vp_text i, d
+                IF n > VTR_MANY THEN t = t + d ELSE VTX_add g, _IIF(g, "", VEC_hex$(col)), VTX_shift$(d, VTR_OX, VTR_OY, 0, 1), col
+                i = nxt(i)
+            LOOP
+            IF LEN(t) THEN VTX_add 0, VEC_hex$(col), VTX_shift$(t, VTR_OX, VTR_OY, 0, 1), col
+        END IF
+    NEXT c
+    VTR_art& = _IIF(n > VTR_MANY, nc, n)
+END FUNCTION
+
+''
+' TEXTMODE TO RECTANGLES of layer li0.
+SUB VTR_cells (li0 AS INTEGER)
+    DIM li AS INTEGER, img AS LONG, m AS _MEM, n AS LONG, i AS LONG, k AS LONG, s AS INTEGER, row AS LONG, gid AS LONG, d AS STRING, cw AS LONG, ch AS LONG
+    li = li0
+    IF VTR_is_textmode%(li) = 0 THEN STATUS_flash "TEXTMODE TO RECTANGLES: PICK A TEXTMODE LAYER": EXIT SUB
+    IF VTR_ready%(li) = 0 THEN EXIT SUB
+    s = LAYERS(li).textDataIdx%: cw = TM(s).cellW: ch = TM(s).cellH
+    img = VTR_source&(li, 0): IF img >= -1 THEN EXIT SUB
+    m = _MEMIMAGE(img): n = vt_cells&(m.OFFSET, _WIDTH(img), _HEIGHT(img), cw, ch): _MEMFREE m: SAFE_FREEIMAGE img
+    IF n = 0 THEN STATUS_flash "TEXTMODE TO RECTANGLES: THE LAYER IS EMPTY": EXIT SUB
+    VTR_model
+    row = -1
+    FOR i = 0 TO n - 1
+        IF vt_cell&(i, 0) <> row THEN row = vt_cell&(i, 0): k = VEC_new&(VEC_GROUP, 0): VEC_O(k).nm = "row" + STR$(row + 1): gid = VEC_O(k).id
+        IF vt_cell&(i, 3) THEN
+            k = VEC_new&(VEC_RECT, gid): VEC_O(k).fk = VEC_P_FLAT: VEC_O(k).fc = vt_color~&(i)
+            VEC_O(k).p1 = vt_cell&(i, 1) + VTR_OX: VEC_O(k).p2 = vt_cell&(i, 2) + VTR_OY: VEC_O(k).p3 = vt_cell&(i, 3): VEC_O(k).p4 = vt_cell&(i, 4)
+        ELSE
+            d = SPACE$(vt_color_d&(i)): vt_text d
+            VTX_add gid, "", VTX_shift$(d, VTR_OX, VTR_OY, 0, 1), vt_color~&(i)
+        END IF
+    NEXT i
+    IF VTR_layer%(li, " VECTOR") THEN STATUS_flash "TEXTMODE TO VECTOR:" + STR$(n) + _IIF(n = 1, " SHAPE", " SHAPES")
+END SUB

@@ -764,7 +764,7 @@ Settings > CODE has six sections.
 | TEXT EDITOR | OPEN WITH | (sets `CODE_EDITOR`) | SYSTEM | SYSTEM, VS CODE or QB64PE IDE. |
 | | EDITOR | `CODE_EDITOR` | (the system's opener) | The editor program. A bare name (`code`) is looked up on the `PATH`. |
 | | ENVIRONMENT | `CODE_EDITOR_ENV` | (none) | `NAME=VALUE;NAME=VALUE` set for the editor only. |
-| | ARGUMENTS | `CODE_EDITOR_ARGS` | `"@S_FQPN@"` | The editor's command line. |
+| | ARGUMENTS | `CODE_EDITOR_ARGS` | `"@S_FQPN@"` | The editor's command line. `@S_LINE@` is the line to open the file at (EDIT SVG SOURCE: the selected object's), for example `-g "@S_FQPN@":@S_LINE@` for VS Code. |
 | QB64 SOURCE CODE PANEL | FONT | `CODE_VIEW_FONT` | 8X8 | The font of View > QB64 SOURCE CODE ([chapter 17](17-history.md)): QB64's own 8X8, 8X14 or 8X16, or FILE. Its SETTINGS button opens Settings here. |
 | | FONT FILE | `CODE_VIEW_FONT_FILE` | (none) | With FILE: a TTF / OTF font. One that will not load gives the 8X8. |
 | | SIZE | `CODE_VIEW_FONT_SIZE` | 12 | With FILE: its size (6-64). |
