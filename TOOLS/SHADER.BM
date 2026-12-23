@@ -1,0 +1,613 @@
+''
+' DRAW - TOOLS/SHADER.BM
+' =============================================================================
+' Fragment shaders. See SHADER.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+SUB _GL ' (only in the display order while a job waits: SHD_run%)
+    shp_drain
+END SUB
+
+SUB SHD_order (withGL AS INTEGER)
+    IF withGL THEN _DISPLAYORDER _SOFTWARE, _HARDWARE, _GLRENDER, _HARDWARE1 ELSE _DISPLAYORDER _SOFTWARE, _HARDWARE, _HARDWARE1
+END SUB
+
+''
+' Runs the job made with shp_*: TRUE when its pictures are done (shp_out).
+FUNCTION SHD_run%
+    DIM t AS DOUBLE
+    STATIC slow AS INTEGER ' (nobody answered: not a wait of seconds every time)
+    SHD_ERR = "": SHD_ERR_LINE = 0
+    shp_go: SHD_order -1: t = TIMER(.001)
+    DO UNTIL shp_state& = 2
+        _DELAY 0.001
+        IF ABS(TIMER(.001) - t) > _IIF(slow, 0.3, 4) THEN EXIT DO
+    LOOP
+    SHD_order 0
+    SHD_RUNS = SHD_RUNS + 1
+    IF shp_state& <> 2 THEN shp_drop: slow = -1: SHD_ERR = "the graphics card does not answer": EXIT FUNCTION
+    slow = 0: SHD_ERR = _TRIM$(shp_error$): SHD_ERR_LINE = shp_error_line&
+    SHD_run% = (LEN(SHD_ERR) = 0)
+END FUNCTION
+
+FUNCTION SHD_say_err$ ' "LINE 12: ..." without the driver's own prefix, one line
+    DIM s AS STRING, p AS LONG
+    s = SHD_ERR: p = INSTR(s, CHR$(10)): IF p > 1 THEN s = LEFT$(s, p - 1)
+    p = INSTR(LCASE$(s), "error"): IF SHD_ERR_LINE > 0 _ANDALSO p > 0 THEN s = MID$(s, p)
+    SHD_say_err$ = _IIF(SHD_ERR_LINE > 0, "LINE " + _TOSTR$(SHD_ERR_LINE) + ": ", "") + UCASE$(_TRIM$(s))
+END FUNCTION
+
+' =============================================================================
+' The shaders there are
+' =============================================================================
+FUNCTION SHD_user_dir$
+    SHD_user_dir$ = PATHS_data$("SHADERS" + PATHS_sep$)
+END FUNCTION
+
+SUB SHD_scan
+    DIM d AS STRING, g AS STRING, i AS INTEGER
+    SHD_N = 0
+    FOR i = 1 TO 4
+        g = VEC_word$("GENERATE FILTER STYLE ", i - 1)
+        d = _IIF(i = 4, SHD_user_dir$, "ASSETS/SHADERS/" + g + "/")
+        IF _DIREXISTS(d) THEN SHD_scan_dir d, _IIF(i = 4, "MINE", g)
+    NEXT i
+END SUB
+
+SUB SHD_scan_dir (d AS STRING, g AS STRING)
+    DIM f AS STRING, i AS INTEGER, j AS INTEGER, n0 AS INTEGER
+    n0 = SHD_N: f = _FILES$(d + "*.frag")
+    DO WHILE LEN(f) _ANDALSO SHD_N < SHD_MAX
+        SHD_N = SHD_N + 1: SHD_PATH(SHD_N) = d + f: SHD_NAME(SHD_N) = UCASE$(LEFT$(f, LEN(f) - 5)): SHD_GROUP(SHD_N) = g
+        f = _FILES$
+    LOOP
+    FOR i = n0 + 1 TO SHD_N - 1: FOR j = i + 1 TO SHD_N
+            IF SHD_NAME(j) < SHD_NAME(i) THEN SWAP SHD_NAME(i), SHD_NAME(j): SWAP SHD_PATH(i), SHD_PATH(j)
+    NEXT j: NEXT i
+END SUB
+
+FUNCTION SHD_find% (nm AS STRING) ' by its name or its path
+    DIM i AS INTEGER, n AS STRING
+    IF SHD_N = 0 THEN SHD_scan
+    n = UCASE$(nm)
+    FOR i = SHD_N TO 1 STEP -1 ' (the user's own before a shipped one of the same name)
+        IF SHD_NAME(i) = n _ORELSE UCASE$(SHD_PATH(i)) = n THEN SHD_find% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION SHD_name_of$ (p AS STRING)
+    DIM f AS STRING, i AS LONG
+    f = CLAY_file_name$(p): i = _INSTRREV(f, "."): IF i > 1 THEN f = LEFT$(f, i - 1)
+    SHD_name_of$ = UCASE$(f)
+END FUNCTION
+
+FUNCTION SHD_options$ (groups AS STRING, cur AS STRING) ' <option>s of the shaders in these groups
+    DIM i AS INTEGER, s AS STRING, g AS STRING
+    SHD_scan
+    FOR i = 1 TO SHD_N
+        IF INSTR(" " + groups + " ", " " + SHD_GROUP(i) + " ") THEN
+            IF SHD_GROUP(i) <> g THEN s = s + _IIF(LEN(g), "</optgroup>", "") + "<optgroup label='" + SHD_GROUP(i) + "'>": g = SHD_GROUP(i)
+            s = s + "<option value='" + SHD_NAME(i) + "'" + _IIF(SHD_NAME(i) = cur, " selected", "") + ">" + SHD_NAME(i) + "</option>"
+        END IF
+    NEXT i
+    SHD_options$ = s + _IIF(LEN(g), "</optgroup>", "")
+END FUNCTION
+
+' =============================================================================
+' Its inputs
+' =============================================================================
+
+''
+' attr's value in t: min=1, label="TWO WORDS"
+FUNCTION SHD_attr$ (t AS STRING, nm AS STRING, dflt AS STRING)
+    DIM p AS LONG, e AS LONG, l AS STRING
+    SHD_attr$ = dflt: l = LCASE$(t): p = INSTR(l, " " + nm + "=")
+    IF p = 0 THEN EXIT FUNCTION
+    p = p + LEN(nm) + 2
+    IF MID$(t, p, 1) = CHR$(34) THEN p = p + 1: e = INSTR(p, t, CHR$(34)) ELSE e = INSTR(p, t, " ")
+    IF e = 0 THEN e = LEN(t) + 1
+    SHD_attr$ = MID$(t, p, e - p)
+END FUNCTION
+
+SUB SHD_inputs (src AS STRING)
+    DIM p AS LONG, e AS LONG, l AS STRING, q AS LONG, t AS STRING, nm AS STRING, a AS STRING, k AS INTEGER
+    IF src = SHD_IN_SRC _ANDALSO LEN(src) > 0 THEN EXIT SUB
+    SHD_IN_SRC = src: SHD_INN = 0: p = 1
+    DO WHILE p <= LEN(src)
+        e = INSTR(p, src, CHR$(10)): IF e = 0 THEN e = LEN(src) + 1
+        l = MID$(src, p, e - p): p = e + 1: q = INSTR(l, "//$INPUT")
+        IF q = 0 THEN _CONTINUE
+        a = MID$(l, q + 8): IF RIGHT$(a, 1) = CHR$(13) THEN a = LEFT$(a, LEN(a) - 1)
+        l = _TRIM$(LEFT$(l, q - 1)): IF LEFT$(l, 8) <> "uniform " THEN _CONTINUE
+        l = _TRIM$(MID$(l, 9)): q = INSTR(l, " "): IF q = 0 THEN _CONTINUE
+        t = LEFT$(l, q - 1): nm = _TRIM$(MID$(l, q + 1))
+        q = INSTR(nm, ";"): IF q THEN nm = _TRIM$(LEFT$(nm, q - 1))
+        q = INSTR(nm, "="): IF q THEN a = a + " value=" + _TRIM$(MID$(nm, q + 1)): nm = _TRIM$(LEFT$(nm, q - 1))
+        k = 0
+        SELECT CASE t
+            CASE "float": k = SHD_FLOAT
+            CASE "int": k = _IIF(INSTR(LCASE$(a), " choices="), SHD_LIST, SHD_INT)
+            CASE "bool": k = SHD_BOOL
+            CASE "vec3": k = SHD_RGB
+            CASE "vec4": k = SHD_RGBA_IN
+            CASE "vec2": k = SHD_POINT_IN
+            CASE "sampler2D": k = SHD_LAYER_IN
+        END SELECT
+        IF k = 0 _ORELSE LEN(nm) = 0 _ORELSE SHD_INN = SHD_IN_MAX THEN _CONTINUE
+        SHD_INN = SHD_INN + 1: SHD_IN_NAME(SHD_INN) = nm: SHD_IN_KIND(SHD_INN) = k: SHD_IN_ATTR(SHD_INN) = " " + a
+    LOOP
+END SUB
+
+FUNCTION SHD_uses_time% (src AS STRING)
+    SHD_uses_time% = (INSTR(src, "uTime") > 0 _ORELSE INSTR(src, "iTime") > 0 _ORELSE INSTR(src, "uFrame") > 0 _ORELSE INSTR(src, "iFrame") > 0 _ORELSE INSTR(src, "iGlobalTime") > 0)
+END FUNCTION
+
+FUNCTION SHD_uses_canvas% (src AS STRING, isLayer AS INTEGER) ' isLayer: a shader layer, whose uLayer is what is under it
+    IF INSTR(src, "uCanvas") _ORELSE INSTR(src, "iChannel1") THEN SHD_uses_canvas% = -1
+    IF isLayer THEN IF INSTR(src, "uLayer") _ORELSE INSTR(src, "iChannel0") THEN SHD_uses_canvas% = -1
+END FUNCTION
+
+FUNCTION SHD_layer_options$ (cur AS LONG)
+    DIM i AS INTEGER, s AS STRING
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& < -1 _ANDALSO LAYERS(i).layerType% <> LAYER_TYPE_GROUP THEN s = s + "<option value='" + _TOSTR$(LAYERS(i).historyId&) + "'" + _IIF(LAYERS(i).historyId& = cur, " selected", "") + ">" + SLP_esc$(RTRIM$(LAYERS(i).label$)) + "</option>"
+    NEXT i
+    SHD_layer_options$ = s
+END FUNCTION
+
+''
+' The rows of a form for the inputs of src, each input named pre + its name.
+FUNCTION SHD_rows$ (src AS STRING, pre AS STRING)
+    DIM i AS INTEGER, h AS STRING, c AS STRING, nm AS STRING, a AS STRING, v AS STRING, lo AS STRING, hi AS STRING, st AS STRING, ti AS STRING, lb AS STRING, p AS LONG, n AS INTEGER, q AS STRING
+    q = "'"
+    SHD_inputs src
+    FOR i = 1 TO SHD_INN
+        a = SHD_IN_ATTR(i): nm = pre + UCASE$(SHD_IN_NAME(i)): v = SHD_attr$(a, "value", "")
+        lb = SLP_esc$(UCASE$(SHD_attr$(a, "label", SHD_IN_NAME(i)))): ti = SLP_esc$(UCASE$(SHD_attr$(a, "title", lb)))
+        lo = SHD_attr$(a, "min", "0"): hi = SHD_attr$(a, "max", _IIF(SHD_IN_KIND(i) = SHD_INT, "10", "1")): st = SHD_attr$(a, "step", _IIF(SHD_IN_KIND(i) = SHD_INT, "1", "0.01"))
+        SELECT CASE SHD_IN_KIND(i)
+            CASE SHD_FLOAT, SHD_INT
+                IF LEN(v) = 0 THEN v = lo
+                c = "<input type='range' name='" + nm + "' min='" + lo + "' max='" + hi + "' step='" + st + "' value='" + v + "'><output>{" + nm + "}</output>"
+            CASE SHD_BOOL
+                c = "<input type='checkbox' name='" + nm + "' value='1'" + _IIF(v = "1" _ORELSE LCASE$(v) = "true", " checked", "") + ">"
+            CASE SHD_LIST
+                c = "<select name='" + nm + "'>": a = SHD_attr$(a, "choices", "") + ",": n = 0
+                DO WHILE LEN(a)
+                    p = INSTR(a, ","): c = c + "<option value='" + _TOSTR$(n) + "'" + _IIF(n = VAL(v), " selected", "") + ">" + SLP_esc$(UCASE$(_TRIM$(LEFT$(a, p - 1)))) + "</option>": a = MID$(a, p + 1): n = n + 1
+                LOOP
+                c = c + "</select>"
+            CASE SHD_RGB, SHD_RGBA_IN: c = "<input type='color' name='" + nm + "' value='" + _IIF(LEFT$(v, 1) = "#", v, "#FFFFFF") + "'>"
+            CASE SHD_POINT_IN
+                p = INSTR(v, ","): IF p = 0 THEN v = "0.5,0.5": p = 4
+                ti = ti + ", 0 TO 1. OR DRAG ITS CROSS ON THE CANVAS"
+                h = h + "<div class='ux-row' title='ACROSS: " + ti + "'><label>" + lb + " X</label><input type='number' name='" + nm + "_X' min='-1' max='2' step='0.01' value='" + LEFT$(v, p - 1) + "'></div>" + CHR$(10)
+                nm = nm + "_Y": lb = lb + " Y": ti = "UP: " + ti: c = "<input type='number' name='" + nm + "' min='-1' max='2' step='0.01' value='" + MID$(v, p + 1) + "'>"
+            CASE SHD_LAYER_IN: c = "<select name='" + nm + "' random='off'><option value='0' selected>NONE</option>" + SHD_layer_options$(0) + "</select>"
+        END SELECT
+        h = h + "<div class='ux-row' title='" + ti + "'><label>" + lb + "</label>" + c + "</div>" + CHR$(10)
+    NEXT i
+    SHD_rows$ = AI_replace$(h, q, CHR$(34))
+END FUNCTION
+
+FUNCTION SHD_css$
+    SHD_css$ = "form { display: block; padding: 2px 4px; } .ux-row { display: flex; flex-direction: row; align-items: center; margin: 2px 0; }" _
+        + " .ux-row > label { flex: 0 0 46px; overflow: hidden; white-space: nowrap; } .ux-row > select, .ux-row > input.range, .ux-row > .ux-number, .ux-row > input.color { flex: 1 1 0; width: 1px; min-width: 2em; }" _
+        + " .ux-row > .ux-output { flex: 0 0 24px; padding-left: 3px; text-align: right; overflow: hidden; white-space: nowrap; }" + CHR$(10)
+END FUNCTION
+
+''
+' Shader layer k's form, written for LAYER PROPERTIES (LPP_source_file$). Its id is the shader's name:
+' presets are kept by it.
+FUNCTION SHD_form_file$ (k AS INTEGER)
+    DIM d AS STRING, h AS STRING, src AS STRING, nm AS STRING, q AS STRING
+    q = CHR$(34): src = SHD_source$(k): nm = SHD_name_of$(CLAY_PATH(k)): IF LEN(nm) = 0 THEN nm = "SHADER"
+    d = PATHS_cache$("CODE" + PATHS_sep$ + "FORMS" + PATHS_sep$ + "SHADER" + _TOSTR$(CLAY(k).layerId) + PATHS_sep$): PATHS_ensure_dir d
+    h = "<!DOCTYPE html><html><head><meta charset=" + q + "utf-8" + q + "><title>SHADER</title><style>" + SHD_css$ + "</style></head><body><form id=" + q + "SHADER-" + nm + q + ">" + CHR$(10)
+    h = h + "<div class='ux-row' title='WHICH SHADER IT IS. YOUR OWN: .FRAG FILES IN THE SHADERS FOLDER'><label>SHADER</label><select name='SHADER' random='off'>" + _IIF(SHD_find%(nm) = 0, "<option value='" + nm + "' selected>" + nm + "</option>", "") + SHD_options$("GENERATE MINE FILTER", nm) + "</select></div>" + CHR$(10)
+    h = h + SHD_rows$(src, "")
+    IF SHD_uses_time%(src) THEN
+        h = h + "<div class='ux-row' title='SECONDS. FRAMES ADD THEIR OWN'><label>TIME</label><input type='number' name='TIME' min='-9999' max='9999' step='0.1' value='0' random='off'></div>" + CHR$(10)
+        h = h + "<div class='ux-row' title='IT RUNS WHILE YOU WORK. NOT IN A DOCUMENT WITH FRAMES: THERE EACH FRAME HAS ITS TIME'><label>LIVE</label><input type='checkbox' name='LIVE' value='1' random='off'></div>" + CHR$(10)
+    END IF
+    h = AI_replace$(h, "'", q) + "</form></body></html>"
+    DSTRX_write d + "SHADER.html", h
+    DSTRX_write d + "SHADER.draw.bas", "' A shader layer's form (SHADER.html beside it), made by DRAW." + CHR$(10)
+    SHD_form_file$ = d + "SHADER.draw.bas"
+END FUNCTION
+
+FUNCTION SHD_form_key$ (k AS INTEGER)
+    DIM s AS STRING
+    IF INSTR(CLAY_SRC(k), "sampler2D") THEN s = SHD_layer_options$(0)
+    SHD_form_key$ = "SHD" + STR$(CLAY(k).layerId) + CLAY_PATH(k) + "|" + CODEL_hash$(CLAY_SRC(k)) + s
+END FUNCTION
+
+' =============================================================================
+' A shader's uniforms
+' =============================================================================
+FUNCTION SHD_color! (t AS STRING, i AS INTEGER) ' "#RRGGBB"'s part i, 0 - 1
+    SHD_color! = VAL("&H" + MID$(t, 2 + i * 2, 2)) / 255
+END FUNCTION
+
+''
+' The inputs of src set on the pass added last, from the values v (names pre + input), frame f (0: none)
+' in cell cx, cy, cw, ch of the canvas; tm its time. below: the picture under it (0: none), as big as the
+' canvas.
+SUB SHD_set_inputs (src AS STRING, v AS STRING, pre AS STRING, f AS INTEGER, tm AS DOUBLE, below AS LONG, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG)
+    DIM i AS INTEGER, nm AS STRING, t AS STRING, ok AS INTEGER, u AS STRING, a AS STRING, p AS STRING, z AS SINGLE, x AS SINGLE, y AS SINGLE, m AS _MEM, s AS INTEGER, im AS LONG, tmp AS LONG
+    SHD_inputs src
+    FOR i = 1 TO SHD_INN
+        u = SHD_IN_NAME(i): nm = pre + UCASE$(u): t = CLAY_val_of$(v, nm, ok): a = SHD_attr$(SHD_IN_ATTR(i), "value", "")
+        IF ok = 0 _ORELSE LEN(t) = 0 THEN t = a
+        SELECT CASE SHD_IN_KIND(i)
+            CASE SHD_FLOAT: shp_num u, LEN(u), 1, VAL(t), z, z, z
+            CASE SHD_INT, SHD_LIST: shp_num u, LEN(u), 2, VAL(t), z, z, z
+            CASE SHD_BOOL: shp_num u, LEN(u), 2, ABS(VAL(t) <> 0 _ORELSE LCASE$(t) = "true"), z, z, z
+            CASE SHD_RGB, SHD_RGBA_IN
+                IF LEFT$(t, 1) <> "#" THEN t = "#FFFFFF"
+                shp_num u, LEN(u), _IIF(SHD_IN_KIND(i) = SHD_RGB, 4, 5), SHD_color!(t, 0), SHD_color!(t, 1), SHD_color!(t, 2), 1
+            CASE SHD_POINT_IN
+                x = VAL(a): y = VAL(MID$(a, INSTR(a, ",") + 1)): IF LEN(a) = 0 THEN x = 0.5: y = 0.5
+                t = CLAY_val_of$(v, nm + "_X", ok): IF ok THEN x = VAL(t)
+                t = CLAY_val_of$(v, nm + "_Y", ok): IF ok THEN y = VAL(t)
+                shp_num u, LEN(u), 3, x, y, z, z
+            CASE SHD_LAYER_IN
+                s = 0: IF VAL(t) > 0 THEN s = HISTORY_find_layer_slot_by_id%(VAL(t))
+                shp_num u + "Set", LEN(u) + 3, 2, ABS(s > 0), z, z, z
+                IF s > 0 THEN
+                    im = LAYERS(s).imgHandle&: x = LAYERS(s).apronW%: y = LAYERS(s).apronH%
+                    IF im < -1 _ANDALSO x + cx + cw <= _WIDTH(im) _ANDALSO y + cy + ch <= _HEIGHT(im) THEN m = _MEMIMAGE(im): shp_image u, LEN(u), m.OFFSET, _WIDTH(im), x + cx, y + cy, cw, ch: _MEMFREE m
+                ELSE ' (nothing there: clear)
+                    tmp = _NEWIMAGE(1, 1, 32): m = _MEMIMAGE(tmp): shp_image u, LEN(u), m.OFFSET, 1, 0, 0, 1, 1: _MEMFREE m: _FREEIMAGE tmp
+                END IF
+        END SELECT
+    NEXT i
+    shp_num "uTime", 5, 1, tm, z, z, z
+    shp_num "uFrame", 6, 2, _MAX(0, f - 1), z, z, z
+    shp_num "uMouse", 6, 5, MOUSE.UNSNAPPED_X% - cx, ch - 1 - (MOUSE.UNSNAPPED_Y% - cy), ABS(MOUSE.B1%), ABS(MOUSE.B2%)
+    p = DSTRX_palette$: IF LEN(p) = 0 THEN p = MKL$(&HFF000000~&)
+    shp_colors "uPalette", 8, p, LEN(p) \ 4: shp_num "uPaletteSize", 12, 2, LEN(p) \ 4, z, z, z
+    IF below < -1 THEN m = _MEMIMAGE(below): shp_image "uCanvas", 7, m.OFFSET, _WIDTH(below), cx, cy, cw, ch: _MEMFREE m
+END SUB
+
+''
+' What is under layer slot, flattened, as big as the canvas (the caller frees it).
+FUNCTION SHD_below& (slot AS INTEGER)
+    DIM keepZ AS INTEGER, keepF AS INTEGER
+    IF LAYERS(slot).zIndex% <= 1 THEN SHD_below& = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32): EXIT FUNCTION
+    keepZ = LAYERS_FLAT_TOP_Z: keepF = LAYERS_FLAT_FORCE: LAYERS_FLAT_FORCE = 0
+    LAYERS_FLAT_TOP_Z = LAYERS(slot).zIndex% - 1
+    SHD_below& = LAYERS_flatten&
+    LAYERS_FLAT_TOP_Z = keepZ: LAYERS_FLAT_FORCE = keepF
+END FUNCTION
+
+FUNCTION SHD_hash# (img AS LONG)
+    DIM m AS _MEM
+    IF img >= -1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(img): SHD_hash# = shp_hash#(m.OFFSET, 1# * _WIDTH(img) * _HEIGHT(img)): _MEMFREE m
+END FUNCTION
+
+FUNCTION SHD_frame_time# (f AS INTEGER)
+    IF f > 1 THEN SHD_frame_time# = ANIM_SND_frame_ms#(f) / 1000
+END FUNCTION
+
+FUNCTION SHD_live_time#
+    DIM t AS DOUBLE
+    t = TIMER(.001): IF SHD_CLOCK0 = 0 _ORELSE t < SHD_CLOCK0 THEN SHD_CLOCK0 = t
+    SHD_live_time# = t - SHD_CLOCK0
+END FUNCTION
+
+' =============================================================================
+' Shader layers
+' =============================================================================
+FUNCTION SHD_is% (slot AS INTEGER)
+    DIM k AS INTEGER
+    IF CLAY_N = 0 THEN EXIT FUNCTION
+    k = CLAY_of%(slot): IF k THEN SHD_is% = (CLAY(k).kind = CLAY_KIND_SHADER)
+END FUNCTION
+
+''
+' Layer k's source: its file's as it is now, else the one kept in the document.
+FUNCTION SHD_source$ (k AS INTEGER)
+    DIM s AS STRING
+    IF LEN(CLAY_PATH(k)) THEN IF _FILEEXISTS(CLAY_PATH(k)) THEN s = CLAY_read_file$(CLAY_PATH(k))
+    IF LEN(s) THEN CLAY_SRC(k) = s: CLAY(k).stamp = gj_file_stamp&&(CLAY_PATH(k) + CHR$(0))
+    SHD_source$ = CLAY_SRC(k)
+END FUNCTION
+
+FUNCTION SHD_val$ (k AS INTEGER, nm AS STRING)
+    DIM ok AS INTEGER
+    SHD_val$ = CLAY_val_of$(CLAY_VALS(k), nm, ok)
+END FUNCTION
+
+FUNCTION SHD_is_live% (k AS INTEGER)
+    SHD_is_live% = (VAL(SHD_val$(k, "LIVE")) <> 0 _ANDALSO ANIM_has_frames% = 0)
+END FUNCTION
+
+''
+' Draws the layer (CLAY_tick, for a queued one). A source that does not compile leaves the picture it had.
+SUB SHD_render (slot AS INTEGER)
+    DIM k AS INTEGER, src AS STRING, nm AS STRING, i AS INTEGER, n AS INTEGER, f AS INTEGER, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, img AS LONG, below AS LONG, m AS _MEM, v AS STRING, t AS DOUBLE, dirty AS INTEGER
+    k = CLAY_of%(slot): IF k = 0 THEN EXIT SUB
+    CLAY(k).queued = 0: CLAY(k).force = 0: CLAY(k).lastRun = TIMER
+    nm = UCASE$(SHD_val$(k, "SHADER"))
+    IF LEN(nm) > 0 _ANDALSO nm <> SHD_name_of$(CLAY_PATH(k)) THEN ' (another one picked in its form)
+        i = SHD_find%(nm): IF i THEN CLAY_PATH(k) = CLAY_abs$(SHD_PATH(i)): CLAY_SRC(k) = "": CLAY_VALS(k) = "SHADER=" + nm + CHR$(10): GUI_NEEDS_REDRAW% = TRUE
+    END IF
+    src = SHD_source$(k)
+    IF LEN(src) = 0 THEN SHD_ERR = "source not found: " + CLAY_PATH(k): SHD_ERR_LINE = 0: SHD_failed slot, k: EXIT SUB
+    IF LEN(CLAY_VALS(k)) = 0 _ANDALSO CLAY_LN_N(k) = 0 THEN CLAY_VALS(k) = LPP_first_values$(k)
+    IF SHD_uses_canvas%(src, -1) THEN below = SHD_below&(slot)
+    img = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32): IF img >= -1 THEN EXIT SUB
+    n = 1: IF ANIM_has_frames% THEN n = ANIM.count
+    shp_begin
+    FOR i = 1 TO n
+        f = 0: cx = 0: cy = 0: cw = SCRN.canvasW&: ch = SCRN.canvasH&: v = CLAY_VALS(k): t = 0
+        IF ANIM_has_frames% THEN f = i: IF ANIM_cell_rect%(f, cx, cy, cw, ch) = 0 THEN EXIT FOR
+        IF f THEN t = SHD_frame_time#(f): IF CLAY_LN_N(k) THEN v = CLAY_vals_at$(k, f)
+        m = _MEMIMAGE(_IIF(below < -1, below, img)): shp_chain m.OFFSET, SCRN.canvasW&, cx, cy, cw, ch: _MEMFREE m
+        shp_pass src, LEN(src), 1
+        IF SHD_is_live%(k) THEN t = SHD_live_time#
+        SHD_set_inputs src, v, "", f, t + VAL(CLAY_val_of$(v, "TIME", dirty)), below, cx, cy, cw, ch
+    NEXT i
+    IF SHD_run% THEN
+        m = _MEMIMAGE(img)
+        FOR i = 1 TO n
+            cx = 0: cy = 0: IF ANIM_has_frames% THEN IF ANIM_cell_rect%(i, cx, cy, cw, ch) = 0 THEN EXIT FOR
+            shp_out i - 1, m.OFFSET, SCRN.canvasW&, cx, cy
+        NEXT i
+        _MEMFREE m
+        dirty = CANVAS_DIRTY%
+        CLAY_put_image slot, k, img, 0
+        IF SHD_is_live%(k) THEN CANVAS_DIRTY% = dirty ' (time passing is no change of the document)
+        CLAY(k).state = CLAY_ST_OK: CLAY(k).ctime = CLAY_unix_now~&: CLAY_ERR(k) = "": CLAY_LOG(k) = ""
+        IF SHD_is_live%(k) = 0 THEN CLAY_RENDERS = CLAY_RENDERS + 1: CLAY_RENDER_NAME = RTRIM$(LAYERS(slot).label$): LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1
+    ELSE
+        SHD_failed slot, k
+    END IF
+    _FREEIMAGE img: IF below < -1 THEN _FREEIMAGE below
+END SUB
+
+SUB SHD_failed (slot AS INTEGER, k AS INTEGER)
+    CLAY(k).state = CLAY_ST_ERROR: CLAY_ERR(k) = SHD_say_err$: CLAY_LOG(k) = SHD_ERR + CHR$(10)
+    IF SHD_ERR_LINE > 0 THEN CLAY_EDIT_LINE = SHD_ERR_LINE
+    STATUS_flash "SHADER " + UCASE$(RTRIM$(LAYERS(slot).label$)) + ": " + CLAY_ERR(k)
+    _LOGWARN "SHD_render: " + CLAY_PATH(k) + " - " + SHD_ERR
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' Every frame (CLAY_tick): LIVE layers run, those that use what is under them follow it.
+SUB SHD_tick
+    DIM i AS INTEGER, slot AS INTEGER, t AS DOUBLE, b AS LONG, h AS DOUBLE
+    STATIC last AS DOUBLE, lastB AS DOUBLE, seen(1 TO CLAY_MAX) AS DOUBLE, was(1 TO CLAY_MAX) AS LONG, hist AS LONG
+    IF CLAY_N = 0 THEN EXIT SUB
+    t = TIMER(.001)
+    IF t < last THEN last = 0
+    IF t < lastB THEN lastB = 0
+    IF t - last < 0.05 THEN EXIT SUB
+    last = t
+    FOR i = 1 TO CLAY_N
+        IF CLAY(i).layerId = 0 _ORELSE CLAY(i).kind <> CLAY_KIND_SHADER THEN _CONTINUE
+        slot = HISTORY_find_layer_slot_by_id%(CLAY(i).layerId): IF slot = 0 THEN _CONTINUE
+        IF CLAY_is_code%(slot) = 0 _ORELSE LAYERS(slot).visible% = 0 THEN _CONTINUE
+        IF SHD_is_live%(i) _ANDALSO CLAY(i).state <> CLAY_ST_ERROR THEN CLAY(i).queued = -1: FRAME_IDLE% = FALSE
+        IF SHD_uses_canvas%(CLAY_SRC(i), -1) _ANDALSO MOUSE.B1% = 0 _ANDALSO (HISTORY.current% <> hist _ORELSE t - lastB > 1) THEN
+            b = SHD_below&(slot): h = SHD_hash#(b): _FREEIMAGE b
+            IF h <> seen(i) _ORELSE was(i) <> CLAY(i).layerId THEN CLAY(i).queued = -1: FRAME_IDLE% = FALSE
+            seen(i) = h: was(i) = CLAY(i).layerId
+        END IF
+    NEXT i
+    IF t - lastB > 1 _ORELSE HISTORY.current% <> hist THEN lastB = t
+    hist = HISTORY.current%
+END SUB
+
+FUNCTION SHD_add_layer% (nm AS STRING) ' a new layer of shader nm (a name or a file). 0: SHD_ERR
+    DIM li AS INTEGER, k AS INTEGER, before AS STRING, p AS STRING, i AS INTEGER, src AS STRING
+    SHD_ERR = "": i = SHD_find%(nm): p = _IIF(i > 0, SHD_PATH(_MAX(1, i)), nm)
+    IF NOT _FILEEXISTS(p) THEN SHD_ERR = "no such shader: " + nm: EXIT FUNCTION
+    p = CLAY_abs$(p): src = CLAY_read_file$(p)
+    IF INSTR(src, "main") = 0 THEN SHD_ERR = "that is no fragment shader": EXIT FUNCTION
+    HISTORY_begin_group
+    li = LAYERS_new%: IF li < 1 THEN HISTORY_end_group: SHD_ERR = "no room for another layer": EXIT FUNCTION
+    HISTORY_record_layer_rename LAYERS(li).historyId&, RTRIM$(LAYERS(li).label), LEFT$(SHD_name_of$(p), 40), "Layer Rename"
+    LAYERS(li).label = LEFT$(SHD_name_of$(p), 40)
+    before = CLAY_state$(li): k = CLAY_make%(li, p, src)
+    IF k = 0 THEN HISTORY_end_group: SHD_ERR = "too many code layers (" + _TOSTR$(CLAY_MAX) + ")": EXIT FUNCTION
+    CLAY(k).kind = CLAY_KIND_SHADER: CLAY_VALS(k) = LPP_first_values$(k)
+    CLAY_record li, before, "New Shader Layer": HISTORY_end_group
+    CURRENT_LAYER% = li: SHD_render li
+    CANVAS_DIRTY% = TRUE: SHD_add_layer% = li
+END FUNCTION
+
+''
+' EDIT SOURCE: a shipped shader is copied to the user's folder first and the layer uses the copy.
+SUB SHD_edit (slot AS INTEGER)
+    DIM k AS INTEGER, p AS STRING, src AS STRING, before AS STRING
+    k = CLAY_of%(slot): IF k = 0 THEN EXIT SUB
+    src = SHD_source$(k): p = CLAY_PATH(k)
+    IF _FILEEXISTS(p) = 0 _ORELSE INSTR(CLAY_slashes$(p), "ASSETS/SHADERS/") > 0 THEN
+        PATHS_ensure_dir SHD_user_dir$
+        p = CLAY_free_name$(SHD_user_dir$, SHD_name_of$(p) + ".frag", src)
+        IF NOT _FILEEXISTS(p) THEN IF NOT CLAY_write_file%(p, src) THEN STATUS_flash "EDIT SOURCE: CANNOT WRITE " + p: EXIT SUB
+        before = CLAY_state$(slot): CLAY_PATH(k) = p: SHD_scan
+        CLAY_VALS(k) = CLAY_val_put$(CLAY_VALS(k), "SHADER", SHD_name_of$(p))
+        CLAY_record slot, before, "Shader Copy"
+        STATUS_flash "A COPY OF YOUR OWN: " + p
+    END IF
+    CLAY(k).stamp = gj_file_stamp&&(p + CHR$(0))
+    CLAY_edit_file p, slot
+END SUB
+
+FUNCTION SHD_ask_file$
+    DIM f AS STRING, dp AS STRING
+    PATHS_ensure_dir SHD_user_dir$: dp = SHD_user_dir$: IF CFG.LAST_DIR_OPEN$ <> "" THEN dp = CFG.LAST_DIR_OPEN$ + "/"
+    POINTER_hide_for_dialog
+    f = DRAW_open_file$("Shader", dp, "Fragment shaders|*.frag;*.glsl;*.fs|All Files|*.*", 0)
+    POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
+    IF f <> "" THEN CFG.LAST_DIR_OPEN$ = CONFIG_extract_dir$(f): LAST_DIRECTORY$ = CFG.LAST_DIR_OPEN$: CONFIG_save
+    SHD_ask_file$ = f
+END FUNCTION
+
+FUNCTION SHD_is_file% (f AS STRING)
+    DIM e AS STRING
+    e = LCASE$(MID$(f, _INSTRREV(f, "."))): SHD_is_file% = (e = ".frag" _ORELSE e = ".glsl" _ORELSE e = ".fs")
+END FUNCTION
+
+SUB SHD_open (f AS STRING) ' a shader file opened: a document with it as a layer
+    DRW_create_canvas_at_size 320, 200
+    IF SHD_add_layer%(f) = 0 THEN STATUS_flash "SHADER: " + UCASE$(SHD_ERR): EXIT SUB
+    HISTORY_clear: CANVAS_DIRTY% = FALSE
+END SUB
+
+FUNCTION SHD_thumb& (f AS STRING) ' a shader file's picture. 0: none
+    DIM im AS LONG, s AS STRING, m AS _MEM, x AS LONG, y AS LONG
+    s = CLAY_read_file$(f): IF INSTR(s, "main") = 0 THEN EXIT FUNCTION
+    im = _NEWIMAGE(160, 100, 32): m = _MEMIMAGE(im)
+    FOR y = 0 TO 99: FOR x = 0 TO 159: _MEMPUT m, m.OFFSET + (y * 160 + x) * 4, _RGB32(x * 255 \ 159, y * 255 \ 99, 160 - 100 * (((x \ 10) + (y \ 10)) AND 1)) AS _UNSIGNED LONG: NEXT x: NEXT y ' (something for a filter to work on)
+    shp_begin: shp_chain m.OFFSET, 160, 0, 0, 160, 100: shp_pass s, LEN(s), 1: SHD_set_inputs s, "", "", 0, 1, im, 0, 0, 160, 100
+    IF SHD_run% THEN shp_out 0, m.OFFSET, 160, 0, 0: SHD_thumb& = im ELSE _FREEIMAGE im
+    _MEMFREE m
+END FUNCTION
+
+SUB SHD_action (act AS INTEGER)
+    DIM f AS STRING, n AS INTEGER, k AS INTEGER, b AS STRING
+    SELECT CASE act
+        CASE SHD_ACT_NEW, SHD_ACT_FILE
+            f = SHD_FIRST
+            IF act = SHD_ACT_FILE THEN f = SHD_ask_file$: IF LEN(f) = 0 THEN EXIT SUB
+            n = SHD_add_layer%(f)
+            IF n = 0 THEN STATUS_flash "NEW SHADER LAYER: " + UCASE$(SHD_ERR): EXIT SUB
+            SOUND_play SND_NEW_LAYER
+            IF CLAY(CLAY_of%(n)).state = CLAY_ST_OK THEN STATUS_flash "SHADER LAYER: PICK ANOTHER SHADER AND ITS NUMBERS IN LAYER PROPERTIES"
+        CASE SHD_ACT_LIVE
+            k = CLAY_of%(CURRENT_LAYER%): IF SHD_is%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+            b = CLAY_state$(CURRENT_LAYER%): CLAY_VALS(k) = CLAY_val_put$(CLAY_VALS(k), "LIVE", _IIF(VAL(SHD_val$(k, "LIVE")), "0", "1"))
+            CLAY_record CURRENT_LAYER%, b, "Shader Live": CLAY_refresh CURRENT_LAYER%, 0
+            STATUS_flash "LIVE " + _IIF(VAL(SHD_val$(k, "LIVE")), "ON", "OFF")
+        CASE SHD_ACT_FOLDER
+            PATHS_ensure_dir SHD_user_dir$: IF PATHS_open_in_file_manager%(SHD_user_dir$) = 0 THEN STATUS_flash "YOUR SHADERS: " + SHD_user_dir$
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+FUNCTION SHD_enabled% (act AS INTEGER)
+    SHD_enabled% = (act <> SHD_ACT_LIVE _ORELSE SHD_is%(CURRENT_LAYER%))
+END FUNCTION
+
+' =============================================================================
+' Points on the canvas: a cross for each vec2 of the current shader layer
+' =============================================================================
+
+''
+' Point n (1 ...) of the current layer in canvas pixels; its name. FALSE: there are fewer.
+FUNCTION SHD_point_at% (n AS INTEGER, x AS SINGLE, y AS SINGLE, nm AS STRING)
+    DIM k AS INTEGER, i AS INTEGER, j AS INTEGER, a AS STRING, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, t AS STRING, ok AS INTEGER, v AS STRING
+    IF SHD_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    k = CLAY_of%(CURRENT_LAYER%): SHD_inputs CLAY_SRC(k): v = CLAY_VALS(k)
+    cw = SCRN.canvasW&: ch = SCRN.canvasH&
+    IF ANIM_has_frames% THEN v = CLAY_vals_at$(k, ANIM.current): IF ANIM_cell_rect%(ANIM.current, cx, cy, cw, ch) = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO SHD_INN
+        IF SHD_IN_KIND(i) <> SHD_POINT_IN THEN _CONTINUE
+        j = j + 1: IF j < n THEN _CONTINUE
+        nm = UCASE$(SHD_IN_NAME(i)): a = SHD_attr$(SHD_IN_ATTR(i), "value", "0.5,0.5"): x = VAL(a): y = VAL(MID$(a, INSTR(a, ",") + 1))
+        t = CLAY_val_of$(v, nm + "_X", ok): IF ok THEN x = VAL(t)
+        t = CLAY_val_of$(v, nm + "_Y", ok): IF ok THEN y = VAL(t)
+        x = cx + x * cw: y = cy + (1 - y) * ch: SHD_point_at% = -1: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+SUB SHD_overlay (dx AS LONG, dy AS LONG)
+    DIM n AS INTEGER, x AS SINGLE, y AS SINGLE, nm AS STRING, z AS SINGLE
+    z = SCRN.zoom!: n = 1
+    DO WHILE SHD_point_at%(n, x, y, nm)
+        x = dx + x * z: y = dy + y * z
+        CIRCLE (x, y), 6, _RGB32(0, 0, 0): CIRCLE (x, y), 5, _RGB32(255, 160, 40)
+        LINE (x - 9, y)-(x + 9, y), _RGB32(0, 0, 0): LINE (x, y - 9)-(x, y + 9), _RGB32(0, 0, 0): LINE (x - 8, y)-(x + 8, y), _RGB32(255, 220, 160), , &HAAAA: LINE (x, y - 8)-(x, y + 8), _RGB32(255, 220, 160), , &HAAAA
+        n = n + 1
+    LOOP
+END SUB
+
+''
+' The mouse on the canvas (MOUSE_input_handler): TRUE while a point is dragged.
+FUNCTION SHD_mouse%
+    DIM n AS INTEGER, x AS SINGLE, y AS SINGLE, nm AS STRING, k AS INTEGER, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, v AS STRING, vx AS SINGLE, vy AS SINGLE
+    IF SHD_DRAG = 0 THEN
+        IF MOUSE.B1% = 0 _ORELSE MOUSE.OLD_B1% <> 0 THEN EXIT FUNCTION
+        n = 1
+        DO WHILE SHD_point_at%(n, x, y, nm)
+            IF ABS(x - MOUSE.UNSNAPPED_X%) <= 7 / SCRN.zoom! + 0.5 _ANDALSO ABS(y - MOUSE.UNSNAPPED_Y%) <= 7 / SCRN.zoom! + 0.5 THEN SHD_DRAG = n: SHD_DRAG_BEFORE = CLAY_state$(CURRENT_LAYER%): EXIT DO
+            n = n + 1
+        LOOP
+        IF SHD_DRAG = 0 THEN EXIT FUNCTION
+    END IF
+    SHD_mouse% = -1
+    IF SHD_point_at%(SHD_DRAG, x, y, nm) = 0 THEN SHD_DRAG = 0: EXIT FUNCTION
+    k = CLAY_of%(CURRENT_LAYER%): cw = SCRN.canvasW&: ch = SCRN.canvasH&
+    IF ANIM_has_frames% THEN IF ANIM_cell_rect%(ANIM.current, cx, cy, cw, ch) = 0 THEN SHD_DRAG = 0: EXIT FUNCTION
+    vx = _ROUND((MOUSE.UNSNAPPED_X% + 0.5 - cx) / cw * 1000) / 1000: vy = _ROUND((1 - (MOUSE.UNSNAPPED_Y% + 0.5 - cy) / ch) * 1000) / 1000
+    IF ABS(x - MOUSE.UNSNAPPED_X%) > 0.6 _ORELSE ABS(y - MOUSE.UNSNAPPED_Y%) > 0.6 THEN
+        v = CLAY_val_put$(CLAY_val_put$(CLAY_VALS(k), nm + "_X", L3D_num$(vx)), nm + "_Y", L3D_num$(vy))
+        IF LPP_take_vals%(k, v) THEN CLAY_refresh CURRENT_LAYER%, 0
+    END IF
+    IF MOUSE.B1% = 0 THEN
+        SHD_DRAG = 0
+        IF CLAY_state$(CURRENT_LAYER%) <> SHD_DRAG_BEFORE THEN CLAY_record CURRENT_LAYER%, SHD_DRAG_BEFORE, "Shader Point": HISTORY_saved_this_frame% = TRUE
+    END IF
+END FUNCTION
+
+' =============================================================================
+' Command line: --shader NAME|FILE, --shader-set KEY=VALUE
+' =============================================================================
+SUB SHD_parse_args
+    DIM i AS INTEGER
+    FOR i = 1 TO _COMMANDCOUNT - 1
+        SELECT CASE LCASE$(_TRIM$(COMMAND$(i)))
+            CASE "--shader": SHD_CLI = SHD_CLI + "N" + COMMAND$(i + 1) + CHR$(0)
+            CASE "--shader-set": SHD_CLI = SHD_CLI + "S" + COMMAND$(i + 1) + CHR$(0)
+            CASE "--effect": SHD_CLI = SHD_CLI + "E" + COMMAND$(i + 1) + CHR$(0)
+            CASE "--effect-set": SHD_CLI = SHD_CLI + "F" + COMMAND$(i + 1) + CHR$(0)
+        END SELECT
+    NEXT i
+END SUB
+
+SUB SHD_cli_apply
+    DIM p AS LONG, f AS STRING, c AS STRING, k AS INTEGER, q AS LONG, ok AS INTEGER, r AS INTEGER, was AS STRING
+    DO WHILE LEN(SHD_CLI)
+        p = INSTR(SHD_CLI, CHR$(0)): c = LEFT$(SHD_CLI, 1): f = MID$(LEFT$(SHD_CLI, p - 1), 2): SHD_CLI = MID$(SHD_CLI, p + 1)
+        r = 0: SHD_ERR = "no such setting": q = INSTR(f, "=")
+        SELECT CASE c
+            CASE "N": r = SHD_add_layer%(f): IF r THEN r = (CLAY(CLAY_of%(r)).state = CLAY_ST_OK)
+            CASE "E": r = LFX_add%(CURRENT_LAYER%, f)
+            CASE "F": IF q THEN r = LFX_cli_set%(CURRENT_LAYER%, LEFT$(f, q - 1), MID$(f, q + 1))
+            CASE "S"
+                IF q > 0 _ANDALSO SHD_is%(CURRENT_LAYER%) THEN
+                    k = CLAY_of%(CURRENT_LAYER%): was = CLAY_val_of$(CLAY_VALS(k), LEFT$(f, q - 1), ok)
+                    IF LEN(was) = 0 _ANDALSO ok = 0 THEN SHD_ERR = "no such setting"
+                    IF ok THEN CLAY_VALS(k) = CLAY_val_put$(CLAY_VALS(k), UCASE$(LEFT$(f, q - 1)), MID$(f, q + 1)): SHD_render CURRENT_LAYER%: r = (CLAY(k).state = CLAY_ST_OK)
+                END IF
+        END SELECT
+        IF r = 0 THEN BATCH_say FALSE, f, _IIF(SHD_ERR_LINE > 0, LCASE$(SHD_say_err$), SHD_ERR): BATCH_FAILED% = TRUE
+    LOOP
+END SUB
+
+SUB SHD_draw_badge (dest AS LONG, x AS INTEGER, y AS INTEGER, bad AS INTEGER)
+    DIM d AS LONG, c AS _UNSIGNED LONG
+    d = _DEST: _DEST dest: c = _IIF(bad, _RGB32(255, 80, 60), THEME.LAYER_PANEL_row_fg~&)
+    LINE (x, y)-(x + 7, y + 7), c, B: LINE (x + 1, y + 6)-(x + 6, y + 1), c: LINE (x + 4, y + 6)-(x + 6, y + 4), c, BF
+    _DEST d
+END SUB
+
+''
+' SHD slot name state live runs |error|; SHDP n x y name: its points in canvas pixels.
+FUNCTION SHD_dump$
+    DIM k AS INTEGER, s AS STRING, n AS INTEGER, x AS SINGLE, y AS SINGLE, nm AS STRING
+    IF SHD_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    k = CLAY_of%(CURRENT_LAYER%): nm = SHD_name_of$(CLAY_PATH(k)): IF LEN(nm) = 0 THEN nm = "-"
+    s = "SHD" + STR$(CURRENT_LAYER%) + " " + nm + STR$(CLAY(k).state) + STR$(ABS(SHD_is_live%(k))) + STR$(SHD_RUNS) + " |" + CLAY_ERR(k) + "|" + CHR$(10): n = 1
+    DO WHILE SHD_point_at%(n, x, y, nm): s = s + "SHDP" + STR$(n) + " " + _TOSTR$(CINT(x)) + " " + _TOSTR$(CINT(y)) + " " + nm + CHR$(10): n = n + 1: LOOP
+    SHD_dump$ = s
+END FUNCTION

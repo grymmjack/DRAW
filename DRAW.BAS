@@ -21,6 +21,7 @@
 '
 ' Armed here, before the include chain, because the first thing that errors is
 ' almost always a missing asset during startup — i.e. before any window exists.
+_DISPLAYORDER _SOFTWARE, _HARDWARE, _HARDWARE1 ' (not _GLRENDER: QB64-PE stops the program for SUB _GL every frame it is in it - TOOLS/SHADER, DEV/UPSTREAM.md)
 ON ERROR GOTO FatalError
 CONST ERR_MAX = 20                 ' Runtime errors tolerated INTERACTIVELY
 DIM SHARED err_seen     AS INTEGER ' Errors trapped so far this session
@@ -141,6 +142,7 @@ NEXT exportQb64I%
 
 BATCH_parse_args                      ' --export / --export-anim / --cycle (run on the first frame).
 TTXL_parse_args                       ' --teletext FILE (its pages as layers, once the document is up)
+SHD_parse_args                        ' --shader / --effect NAME, --shader-set / --effect-set KEY=VALUE (TOOLS/SHADER, TOOLS/LAYER-FX)
 L3D_parse_args                        ' --model FILE, --3d-set KEY=VALUE (a 3D layer: TOOLS/LAYER-3D)
 RIPL_parse_args                       ' --rip FILE (a RIP layer, once the document is up)
 VECX_parse_args                       ' --vector-svg FILE (a vector layer, once the document is up)
@@ -524,6 +526,7 @@ DO
     ' --draw-string: its layers, on the document (and in its palette) - TOOLS/DRAW-STR-RUN
     IF LEN(DSTRX_CLI_SRC) _ORELSE LEN(DSTRX_CLI_IMP) _ORELSE DSTRX_CLI_TRACE _ORELSE DSTRX_CLI_TM _ORELSE LEN(DSTRX_CLI_SVG) THEN DSTRX_cli_apply
     IF LEN(TTXL_CLI) THEN TTXL_cli_apply ' --teletext (TOOLS/TELETEXT-LAYER)
+    IF LEN(SHD_CLI) THEN SHD_cli_apply ' --shader / --effect (TOOLS/SHADER)
     IF LEN(L3D_CLI) THEN L3D_cli_apply ' --model (TOOLS/LAYER-3D)
     IF LEN(RIPL_CLI) THEN RIPL_cli_apply ' --rip (TOOLS/RIP-LAYER)
     IF LEN(VECX_CLI_SVG) THEN VECX_cli_apply ' --vector-svg (TOOLS/VECTOR-RUN)
@@ -540,6 +543,7 @@ DO
     ' --cycle / --export / --export-anim (OUTPUT/BATCH.BM): same timing as above.
     IF BATCH_pending% THEN
         CLAY_finish_all ' (code layers render before anything is written: TOOLS/CODE-LAYER-RUN)
+        LFX_report ' (live effects that could not be made: TOOLS/LAYER-FX)
         DIM batchCode AS INTEGER
         batchCode% = BATCH_run%
         SYSTEM batchCode%
@@ -935,6 +939,7 @@ DO
     IF CLIP_tick% THEN FRAME_IDLE% = FALSE: SCENE_CHANGED% = TRUE: GUI_NEEDS_REDRAW% = TRUE ' clip layers rebuilt (TOOLS/CLIP)
     ANIM_XL_rec_tick ' a mouse-held recording ends: one undo step (TOOLS/ANIM-XLANE)
     IF LL_tick% THEN FRAME_IDLE% = FALSE: SCENE_CHANGED% = TRUE ' laned layers' displays rebuilt (TOOLS/LAYER-LANES)
+    IF LFX_tick% THEN FRAME_IDLE% = FALSE: SCENE_CHANGED% = TRUE ' layers' live effects (TOOLS/LAYER-FX)
     IF ANIM_PLAY.playing THEN FRAME_IDLE% = FALSE
     STATUS_flash_tick
     IF PCYC_running% THEN FRAME_IDLE% = FALSE

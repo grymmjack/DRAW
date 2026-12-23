@@ -1,0 +1,821 @@
+''
+' DRAW - TOOLS/LAYER-FX.BM
+' =============================================================================
+' Live effects. See LAYER-FX.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' The list
+' =============================================================================
+FUNCTION LFX_count% (id AS LONG)
+    DIM i AS INTEGER, n AS INTEGER
+    FOR i = 1 TO LFX_N: n = n - (LFX_ID(i) = id): NEXT i
+    LFX_count% = n
+END FUNCTION
+
+FUNCTION LFX_at% (id AS LONG, n AS INTEGER) ' the layer's entry n. 0: there is none
+    DIM i AS INTEGER, k AS INTEGER
+    FOR i = 1 TO LFX_N
+        IF LFX_ID(i) = id THEN k = k + 1: IF k = n THEN LFX_at% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION LFX_any% (slot AS INTEGER) ' does the layer have a stack?
+    IF LFX_N = 0 _ORELSE slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(slot).imgHandle& = 0 THEN EXIT FUNCTION
+    LFX_any% = (LFX_at%(LAYERS(slot).historyId&, 1) > 0)
+END FUNCTION
+
+FUNCTION LFX_has% (slot AS INTEGER) ' ... with something in it that shows?
+    DIM i AS INTEGER, id AS LONG
+    IF LFX_N = 0 _ORELSE slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(slot).imgHandle& = 0 THEN EXIT FUNCTION
+    id = LAYERS(slot).historyId&
+    FOR i = 1 TO LFX_N
+        IF LFX_ID(i) = id _ANDALSO LFX_ON(i) <> 0 _ANDALSO LFX_MIX(i) > 0 THEN LFX_has% = -1: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+SUB LFX_swap (a AS INTEGER, b AS INTEGER)
+    SWAP LFX_ID(a), LFX_ID(b): SWAP LFX_KIND(a), LFX_KIND(b): SWAP LFX_ON(a), LFX_ON(b): SWAP LFX_MIX(a), LFX_MIX(b): SWAP LFX_BLEND(a), LFX_BLEND(b)
+    SWAP LFX_PATH(a), LFX_PATH(b): SWAP LFX_SRC(a), LFX_SRC(b): SWAP LFX_VALS(a), LFX_VALS(b): SWAP LFX_ERR(a), LFX_ERR(b)
+END SUB
+
+SUB LFX_remove (e AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = e TO LFX_N - 1: LFX_swap i, i + 1: NEXT i
+    LFX_ID(LFX_N) = 0: LFX_PATH(LFX_N) = "": LFX_SRC(LFX_N) = "": LFX_VALS(LFX_N) = "": LFX_ERR(LFX_N) = ""
+    LFX_N = LFX_N - 1
+END SUB
+
+''
+' A layer's stack as a string (undo, the .draw file, COPY EFFECTS); "" = none.
+FUNCTION LFX_state$ (id AS LONG)
+    DIM i AS INTEGER, s AS STRING
+    FOR i = 1 TO LFX_N
+        IF LFX_ID(i) = id THEN s = s + CLAY_lp$(MKI$(LFX_KIND(i)) + MKI$(LFX_ON(i)) + MKI$(LFX_MIX(i)) + MKI$(LFX_BLEND(i)) + CLAY_lp$(LFX_PATH(i)) + CLAY_lp$(LFX_SRC(i)) + CLAY_lp$(LFX_VALS(i)))
+    NEXT i
+    LFX_state$ = s
+END FUNCTION
+
+SUB LFX_put_state (id AS LONG, st AS STRING)
+    DIM i AS INTEGER, p AS LONG, e AS STRING, q AS LONG, who AS LONG
+    who = id
+    FOR i = LFX_N TO 1 STEP -1: IF LFX_ID(i) = who THEN LFX_remove i
+    NEXT i
+    p = 1
+    DO WHILE p <= LEN(st) _ANDALSO LFX_N < LFX_MAX
+        e = CLAY_lp_get$(st, p): IF LEN(e) < 8 THEN EXIT DO
+        LFX_N = LFX_N + 1: LFX_ID(LFX_N) = who: q = 9
+        LFX_KIND(LFX_N) = CVI(MID$(e, 1, 2)): LFX_ON(LFX_N) = CVI(MID$(e, 3, 2)): LFX_MIX(LFX_N) = CVI(MID$(e, 5, 2)): LFX_BLEND(LFX_N) = CVI(MID$(e, 7, 2))
+        LFX_PATH(LFX_N) = CLAY_lp_get$(e, q): LFX_SRC(LFX_N) = CLAY_lp_get$(e, q): LFX_VALS(LFX_N) = CLAY_lp_get$(e, q): LFX_ERR(LFX_N) = ""
+    LOOP
+    LFX_changed
+END SUB
+
+SUB LFX_changed ()
+    LFX_GEN = LFX_GEN + 1
+    BLEND_invalidate_cache: INVALIDATE_canvas: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+SUB LFX_record (slot AS INTEGER, before AS STRING, label AS STRING)
+    DIM after AS STRING
+    after = LFX_state$(LAYERS(slot).historyId&)
+    IF after = before THEN EXIT SUB
+    HISTORY_record_layer_fx LAYERS(slot).historyId&, slot, before, after, label
+    HISTORY_saved_this_frame% = TRUE: CANVAS_DIRTY% = TRUE
+END SUB
+
+SUB LFX_duplicate (fromSlot AS INTEGER, toSlot AS INTEGER)
+    IF LFX_any%(fromSlot) THEN LFX_put_state LAYERS(toSlot).historyId&, LFX_state$(LAYERS(fromSlot).historyId&)
+END SUB
+
+SUB LFX_new_document ()
+    DIM i AS INTEGER
+    FOR i = LFX_N TO 1 STEP -1: LFX_remove i: NEXT i
+    FOR i = 1 TO MAX_LAYERS: LFX_free i: NEXT i
+    LFX_job_stop: LFX_SEL = 0: LFX_FAILED_SIG = "": LFXP_OPEN = 0: LFXP_SHUT = 0: LFXP_BEFORE = ""
+END SUB
+
+SUB LFX_free (slot AS INTEGER)
+    IF LFX_IMG(slot) < -1 THEN _FREEIMAGE LFX_IMG(slot)
+    LFX_IMG(slot) = 0: LFX_SIG(slot) = "": LFX_STALE(slot) = 0
+END SUB
+
+' =============================================================================
+' Making the picture
+' =============================================================================
+FUNCTION LFX_live% (e AS INTEGER) ' does entry e's picture change with the clock?
+    DIM ok AS INTEGER
+    IF LFX_KIND(e) = LFX_SHADER _ANDALSO ANIM_has_frames% = 0 THEN IF VAL(CLAY_val_of$(LFX_VALS(e), "LIVE", ok)) THEN LFX_live% = SHD_uses_time%(LFX_SRC(e))
+END FUNCTION
+
+''
+' What layer slot's picture is made from: its pixels src, its stack, what the shaders look at.
+' below: the picture under it when one needs it (made here; the caller frees it).
+FUNCTION LFX_make_sig$ (slot AS INTEGER, src AS LONG, below AS LONG)
+    DIM i AS INTEGER, j AS INTEGER, s AS STRING, id AS LONG, t AS INTEGER, ok AS INTEGER
+    id = LAYERS(slot).historyId&
+    s = MKL$(id) + MKL$(LFX_GEN) + MKD$(SHD_hash#(src)) + MKI$(_WIDTH(src)) + MKI$(_HEIGHT(src)) + MKI$(LAYERS(slot).apronW%) + MKI$(LAYERS(slot).apronH%)
+    IF ANIM_has_frames% THEN s = s + CLIP_layout_sig$
+    FOR i = 1 TO LFX_N
+        IF LFX_ID(i) <> id _ORELSE LFX_ON(i) = 0 _ORELSE LFX_KIND(i) <> LFX_SHADER THEN _CONTINUE
+        IF INSTR(LFX_SRC(i), "uPalette") THEN s = s + CODEL_hash$(DSTRX_palette$)
+        IF SHD_uses_canvas%(LFX_SRC(i), 0) THEN IF below = 0 THEN below = SHD_below&(slot): s = s + MKD$(SHD_hash#(below))
+        IF LFX_live%(i) THEN s = s + MKD$(SHD_live_time#)
+        SHD_inputs LFX_SRC(i)
+        FOR j = 1 TO SHD_INN
+            IF SHD_IN_KIND(j) = SHD_LAYER_IN THEN t = HISTORY_find_layer_slot_by_id%(VAL(CLAY_val_of$(LFX_VALS(i), UCASE$(SHD_IN_NAME(j)), ok))): IF t > 0 THEN s = s + MKD$(SHD_hash#(LAYERS(t).imgHandle&))
+        NEXT j
+    NEXT i
+    LFX_make_sig$ = s
+END FUNCTION
+
+''
+' The shaders who(1 ... n), one after the other, over the canvas part of cur (each frame by itself).
+' full: at full mix (the caller mixes). FALSE: SHD_ERR.
+FUNCTION LFX_shaders% (slot AS INTEGER, cur AS LONG, who() AS INTEGER, n AS INTEGER, full AS INTEGER, below AS LONG)
+    DIM f AS INTEGER, nf AS INTEGER, j AS INTEGER, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, ax AS LONG, ay AS LONG, m AS _MEM, t AS DOUBLE, ok AS INTEGER, fr AS INTEGER, e AS INTEGER
+    ax = LAYERS(slot).apronW%: ay = LAYERS(slot).apronH%: IF LAYERS(slot).layerType% = LAYER_TYPE_GROUP THEN ax = 0: ay = 0
+    nf = 1: fr = ANIM_has_frames%: IF fr THEN nf = ANIM.count
+    shp_begin: m = _MEMIMAGE(cur)
+    FOR f = 1 TO nf
+        cx = 0: cy = 0: cw = SCRN.canvasW&: ch = SCRN.canvasH&: t = 0
+        IF fr THEN IF ANIM_cell_rect%(f, cx, cy, cw, ch) = 0 THEN EXIT FOR
+        IF fr THEN t = SHD_frame_time#(f)
+        shp_chain m.OFFSET, _WIDTH(cur), ax + cx, ay + cy, cw, ch
+        FOR j = 1 TO n
+            e = who(j): shp_pass LFX_SRC(e), LEN(LFX_SRC(e)), _IIF(full, 1, LFX_MIX(e) / 100)
+            SHD_set_inputs LFX_SRC(e), LFX_VALS(e), "", _IIF(fr, f, 0), t + _IIF(LFX_live%(e), SHD_live_time#, 0) + VAL(CLAY_val_of$(LFX_VALS(e), "TIME", ok)), below, cx, cy, cw, ch
+        NEXT j
+    NEXT f
+    IF SHD_run% THEN
+        FOR f = 1 TO nf
+            cx = 0: cy = 0: IF fr THEN IF ANIM_cell_rect%(f, cx, cy, cw, ch) = 0 THEN EXIT FOR
+            shp_out f - 1, m.OFFSET, _WIDTH(cur), ax + cx, ay + cy
+        NEXT f
+        LFX_shaders% = -1
+    END IF
+    _MEMFREE m
+END FUNCTION
+
+''
+' Entries who(1 ... n) (normal blend) run together; when one does not compile each alone, that one left
+' out and marked. 1 = done, 0 = there is no card to do it.
+FUNCTION LFX_batch% (slot AS INTEGER, cur AS LONG, who() AS INTEGER, n AS INTEGER, full AS INTEGER, below AS LONG)
+    DIM i AS INTEGER, one(1 TO 1) AS INTEGER
+    LFX_batch% = 1: IF n = 0 THEN EXIT FUNCTION
+    IF LFX_shaders%(slot, cur, who(), n, full, below) THEN
+        FOR i = 1 TO n: LFX_ERR(who(i)) = "": NEXT i
+        EXIT FUNCTION
+    END IF
+    IF LFX_no_card% THEN LFX_batch% = 0: EXIT FUNCTION
+    IF n = 1 THEN LFX_ERR(who(1)) = SHD_say_err$: EXIT FUNCTION
+    FOR i = 1 TO n
+        one(1) = who(i)
+        IF LFX_shaders%(slot, cur, one(), 1, full, below) THEN LFX_ERR(one(1)) = "" ELSE LFX_ERR(one(1)) = SHD_say_err$: IF LFX_no_card% THEN LFX_batch% = 0: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION LFX_no_card% ' (did the last run fail for want of one?)
+    LFX_no_card% = (INSTR(SHD_ERR, "graphics") > 0)
+END FUNCTION
+
+''
+' Makes layer slot's picture (LFX_IMG) from src. FALSE: it could not be made (no card, a program that is
+' not here or not done yet) and the file's stays.
+FUNCTION LFX_build% (slot AS INTEGER, src AS LONG, below AS LONG)
+    DIM cur AS LONG, i AS INTEGER, id AS LONG, who(1 TO LFX_MAX) AS INTEGER, n AS INTEGER, one(1 TO 1) AS INTEGER, r AS INTEGER, tmp AS LONG
+    id = LAYERS(slot).historyId&: r = 1
+    cur = _COPYIMAGE(src, 32): IF cur >= -1 THEN EXIT FUNCTION
+    FOR i = 1 TO LFX_N
+        IF LFX_ID(i) <> id _ORELSE LFX_ON(i) = 0 _ORELSE LFX_MIX(i) <= 0 THEN _CONTINUE
+        IF LFX_KIND(i) = LFX_SHADER _ANDALSO LFX_BLEND(i) = BLEND_NORMAL THEN n = n + 1: who(n) = i: _CONTINUE
+        r = _MIN(r, LFX_batch%(slot, cur, who(), n, 0, below)): n = 0
+        IF LFX_KIND(i) = LFX_SHADER THEN ' its picture blended over what went in
+            tmp = _COPYIMAGE(cur, 32): one(1) = i
+            r = _MIN(r, LFX_batch%(slot, tmp, one(), 1, -1, below))
+            IF LEN(LFX_ERR(i)) = 0 THEN LAYER_blend_composite cur, tmp, LFX_BLEND(i), LFX_MIX(i) * 255& \ 100
+            _FREEIMAGE tmp
+        ELSE
+            r = _MIN(r, LFX_program%(slot, cur, i))
+        END IF
+    NEXT i
+    r = _MIN(r, LFX_batch%(slot, cur, who(), n, 0, below))
+    IF r = 0 _ANDALSO LFX_STALE(slot) <> 0 _ANDALSO LFX_IMG(slot) < -1 THEN _FREEIMAGE cur: EXIT FUNCTION
+    IF LFX_IMG(slot) < -1 THEN _FREEIMAGE LFX_IMG(slot)
+    LFX_IMG(slot) = cur: LFX_STALE(slot) = 0: LFX_BUILDS = LFX_BUILDS + 1: LFX_build% = -1
+    LAYERS(slot).apronCacheValid% = FALSE: LAYERS(slot).opacityCacheVal% = -1
+END FUNCTION
+
+' =============================================================================
+' Code effects in a stack
+' =============================================================================
+
+''
+' Entry e over the canvas part of cur. 1 done, 0 it is not here / not done yet (its last picture is used).
+FUNCTION LFX_program% (slot AS INTEGER, cur AS LONG, e AS INTEGER)
+    DIM im AS LONG, res AS LONG, i AS INTEGER, sig AS STRING, tag AS STRING, ax AS LONG, ay AS LONG, w AS LONG, h AS LONG, m AS _MEM, m2 AS _MEM, best AS INTEGER, tmp AS LONG
+    IF NOT _FILEEXISTS(LFX_PATH(e)) THEN LFX_ERR(e) = "NOT INSTALLED HERE": EXIT FUNCTION
+    ax = LAYERS(slot).apronW%: ay = LAYERS(slot).apronH%: IF LAYERS(slot).layerType% = LAYER_TYPE_GROUP THEN ax = 0: ay = 0
+    w = SCRN.canvasW&: h = SCRN.canvasH&
+    im = _NEWIMAGE(w, h, 32): _DONTBLEND im: _PUTIMAGE (0, 0), cur, im, (ax, ay)-(ax + w - 1, ay + h - 1): _BLEND im
+    sig = LFX_PATH(e) + "|" + STR$(gj_file_stamp&&(LFX_PATH(e) + CHR$(0))) + "|" + LFX_VALS(e) + "|" + MKD$(SHD_hash#(im)) + MKI$(w) + MKI$(h)
+    tag = _TOSTR$(LFX_ID(e)) + "|" + LFX_PATH(e)
+    FOR i = 1 TO LFX_POOL
+        IF LFX_POOL_IMG(i) < -1 THEN
+            IF LFX_POOL_SIG(i) = sig THEN res = LFX_POOL_IMG(i): LFX_program% = 1: LFX_ERR(e) = "": EXIT FOR
+            IF LFX_POOL_TAG(i) = tag _ANDALSO _WIDTH(LFX_POOL_IMG(i)) = w _ANDALSO _HEIGHT(LFX_POOL_IMG(i)) = h THEN IF best = 0 THEN best = i ELSE IF LFX_POOL_USED(i) > LFX_POOL_USED(best) THEN best = i
+        END IF
+    NEXT i
+    IF res THEN
+        LFX_POOL_USED(i) = LFX_BUILDS + 1
+    ELSE
+        IF best THEN res = LFX_POOL_IMG(best)
+        IF sig = LFX_FAILED_SIG THEN
+            LFX_ERR(e) = LFX_FAILED_MSG
+        ELSEIF LFX_JOB.state = 0 _ORELSE LFX_JOB_SIG <> sig THEN ' (one that waits for an older input: this one instead)
+            LFX_job_stop
+            LFX_JOB.state = 1: LFX_JOB.slot = slot: LFX_JOB.img = im: im = 0: LFX_JOB_SIG = sig: LFX_JOB_TAG = tag: LFX_JOB_PATH = LFX_PATH(e): LFX_JOB_VALS = LFX_VALS(e)
+        END IF
+    END IF
+    IF im < -1 THEN _FREEIMAGE im
+    IF res = 0 THEN EXIT FUNCTION
+    IF LFX_BLEND(e) = BLEND_NORMAL THEN
+        m = _MEMIMAGE(cur): m2 = _MEMIMAGE(res): shp_mix m.OFFSET, _WIDTH(cur), ax, ay, m2.OFFSET, w, h, LFX_MIX(e) / 100: _MEMFREE m: _MEMFREE m2
+    ELSE
+        tmp = _COPYIMAGE(cur, 32): m = _MEMIMAGE(tmp): m2 = _MEMIMAGE(res): shp_mix m.OFFSET, _WIDTH(tmp), ax, ay, m2.OFFSET, w, h, 1: _MEMFREE m: _MEMFREE m2
+        LAYER_blend_composite cur, tmp, LFX_BLEND(e), LFX_MIX(e) * 255& \ 100: _FREEIMAGE tmp
+    END IF
+END FUNCTION
+
+SUB LFX_job_stop ()
+    IF LFX_JOB.state = 2 THEN CLAY_fx_cancel
+    IF LFX_JOB.img < -1 THEN _FREEIMAGE LFX_JOB.img
+    LFX_JOB.img = 0: LFX_JOB.state = 0
+END SUB
+
+SUB LFX_job_tick ()
+    DIM i AS INTEGER, o AS INTEGER, d AS STRING
+    IF LFX_JOB.state = 0 THEN EXIT SUB
+    FRAME_IDLE% = FALSE
+    IF LFX_JOB.state = 1 THEN
+        IF CLAY_JOB.state <> CLAY_JS_IDLE _ORELSE CLAY_FX_STATE <> CLAY_FXS_IDLE THEN EXIT SUB
+        IF CLAY_fx_start%(LFX_JOB_PATH, LFX_JOB_VALS, LFX_JOB.img, FALSE) = 0 THEN EXIT SUB
+        LFX_JOB.state = 2
+    END IF
+    SELECT CASE CLAY_FX_STATE
+        CASE CLAY_FXS_BUSY: EXIT SUB
+        CASE CLAY_FXS_DONE
+            o = 1
+            FOR i = 1 TO LFX_POOL
+                IF LFX_POOL_IMG(i) >= -1 THEN o = i: EXIT FOR
+                IF LFX_POOL_USED(i) < LFX_POOL_USED(o) THEN o = i
+            NEXT i
+            IF LFX_POOL_IMG(o) < -1 THEN _FREEIMAGE LFX_POOL_IMG(o)
+            LFX_POOL_IMG(o) = _NEWIMAGE(_WIDTH(LFX_JOB.img), _HEIGHT(LFX_JOB.img), 32) ' (a picture of another size: as far as it goes)
+            _DONTBLEND LFX_POOL_IMG(o): _PUTIMAGE (0, 0), CLAY_FX_IMG, LFX_POOL_IMG(o): _BLEND LFX_POOL_IMG(o)
+            LFX_POOL_SIG(o) = LFX_JOB_SIG: LFX_POOL_TAG(o) = LFX_JOB_TAG: LFX_POOL_USED(o) = LFX_BUILDS + 1
+            _FREEIMAGE CLAY_FX_IMG: CLAY_FX_IMG = 0: CLAY_FX_STATE = CLAY_FXS_IDLE
+        CASE CLAY_FXS_FAIL
+            LFX_FAILED_SIG = LFX_JOB_SIG: LFX_FAILED_MSG = UCASE$(CLAY_FX_ERR): CLAY_FX_STATE = CLAY_FXS_IDLE
+            d = CLAY_file_name$(LFX_JOB_PATH): STATUS_flash "LIVE EFFECT " + UCASE$(d) + ": " + LFX_FAILED_MSG
+        CASE ELSE ' (somebody cancelled it - the CODE EFFECT dialog: again later)
+            LFX_JOB.state = 1: EXIT SUB
+    END SELECT
+    IF LFX_JOB.img < -1 THEN _FREEIMAGE LFX_JOB.img
+    LFX_JOB.img = 0: LFX_JOB.state = 0
+    LFX_changed
+END SUB
+
+''
+' For an export (CLAY_finish_all): TRUE while a code effect of the document still has to run.
+FUNCTION LFX_settle%
+    DIM i AS INTEGER, im AS LONG
+    IF LFX_N = 0 THEN EXIT FUNCTION
+    LFX_job_tick
+    FOR i = 1 TO MAX_LAYERS
+        IF LFX_JOB.state THEN EXIT FOR
+        IF LFX_has%(i) THEN IF LAYERS(i).layerType% <> LAYER_TYPE_GROUP THEN im = LFX_now&(i, LL_own_flat&(i)): IF im >= -1 THEN EXIT FOR
+    NEXT i
+    LFX_settle% = (LFX_JOB.state <> 0)
+END FUNCTION
+
+SUB LFX_report ' a command-line export: the effects that are not in it
+    DIM i AS INTEGER
+    FOR i = 1 TO LFX_N
+        IF LFX_ON(i) _ANDALSO LEN(LFX_ERR(i)) > 0 THEN BATCH_say FALSE, "live effect " + LFX_name$(i), LCASE$(LFX_ERR(i)): BATCH_FAILED% = TRUE
+    NEXT i
+END SUB
+
+' =============================================================================
+' Shown
+' =============================================================================
+
+''
+' Layer slot's picture through its stack, made now if it has to be: src is what the layer shows without.
+FUNCTION LFX_now& (slot AS INTEGER, src AS LONG)
+    DIM sig AS STRING, below AS LONG
+    LFX_now& = src
+    IF LFX_N = 0 _ORELSE src >= -1 THEN EXIT FUNCTION
+    IF LFX_has%(slot) = 0 THEN EXIT FUNCTION
+    sig = LFX_make_sig$(slot, src, below)
+    IF sig <> LFX_SIG(slot) _ORELSE LFX_IMG(slot) >= -1 THEN
+        IF LFX_build%(slot, src, below) = 0 THEN LFX_BUILDS = LFX_BUILDS + 1
+        LFX_SIG(slot) = sig
+    END IF
+    IF below < -1 THEN _FREEIMAGE below
+    IF LFX_IMG(slot) < -1 THEN IF _WIDTH(LFX_IMG(slot)) = _WIDTH(src) _ANDALSO _HEIGHT(LFX_IMG(slot)) = _HEIGHT(src) THEN LFX_now& = LFX_IMG(slot)
+END FUNCTION
+
+''
+' The picture the renderer shows for layer slot (LFX_tick keeps it up to date), src without a stack.
+FUNCTION LFX_shown& (slot AS INTEGER, src AS LONG)
+    LFX_shown& = src
+    IF LFX_N = 0 THEN EXIT FUNCTION
+    IF LFX_IMG(slot) >= -1 THEN EXIT FUNCTION
+    IF LFX_has%(slot) = 0 THEN EXIT FUNCTION
+    IF _WIDTH(LFX_IMG(slot)) = _WIDTH(src) _ANDALSO _HEIGHT(LFX_IMG(slot)) = _HEIGHT(src) THEN LFX_shown& = LFX_IMG(slot)
+END FUNCTION
+
+SUB LFX_on_group (slot AS INTEGER, buf AS LONG) ' the group's flattened picture through its stack, in place
+    DIM im AS LONG
+    IF LFX_N = 0 THEN EXIT SUB
+    im = LFX_now&(slot, buf): IF im = buf THEN EXIT SUB
+    _DONTBLEND buf: _PUTIMAGE (0, 0), im, buf: _BLEND buf
+END SUB
+
+''
+' Every frame (DRAW.BAS, after LL_tick%): TRUE when a picture was made again.
+FUNCTION LFX_tick%
+    DIM i AS INTEGER, t AS DOUBLE, all AS INTEGER, was AS LONG, im AS LONG, did AS INTEGER, live AS INTEGER, e AS INTEGER
+    STATIC lastAll AS DOUBLE, lastCur AS DOUBLE, hist AS LONG, gen AS LONG
+    IF LFX_N = 0 THEN
+        FOR i = 1 TO MAX_LAYERS
+            IF LFX_IMG(i) < -1 THEN LFX_free i: LFX_shown_changed i: LFX_tick% = -1
+        NEXT i
+        EXIT FUNCTION
+    END IF
+    LFX_job_tick
+    IF LEN(LFXP_BEFORE) THEN IF MOUSE.B1% = 0 THEN LFXP_commit
+    t = TIMER(.001): IF t < lastAll THEN lastAll = 0: lastCur = 0
+    IF t - lastCur < 0.04 _ANDALSO gen = LFX_GEN THEN EXIT FUNCTION
+    all = (gen <> LFX_GEN _ORELSE hist <> UNDO_SEQ * 1000 + HISTORY.current% _ORELSE t - lastAll > 1)
+    IF all THEN LFX_watch
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& = 0 _ORELSE LFX_has%(i) = 0 THEN
+            IF LFX_IMG(i) < -1 THEN LFX_free i: LFX_shown_changed i: did = -1
+            _CONTINUE
+        END IF
+        live = 0
+        FOR e = 1 TO LFX_N: IF LFX_ID(e) = LAYERS(i).historyId& THEN IF LFX_ON(e) THEN live = live OR LFX_live%(e)
+        NEXT e
+        IF LAYERS(i).visible% = 0 THEN _CONTINUE
+        IF LAYERS(i).layerType% = LAYER_TYPE_GROUP THEN ' (the renderer runs it: LFX_on_group)
+            IF live THEN BLEND_invalidate_cache: INVALIDATE_canvas: SCENE_DIRTY% = TRUE: did = -1
+            _CONTINUE
+        END IF
+        IF all = 0 _ANDALSO i <> CURRENT_LAYER% _ANDALSO live = 0 _ANDALSO LFX_IMG(i) < -1 THEN _CONTINUE
+        was = LFX_BUILDS: im = LFX_now&(i, LL_own_src&(i))
+        IF LFX_BUILDS <> was _ANDALSO im < -1 THEN LFX_shown_changed i: did = -1
+    NEXT i
+    lastCur = TIMER(.001)
+    IF all THEN lastAll = lastCur: hist = UNDO_SEQ * 1000 + HISTORY.current%: gen = LFX_GEN
+    IF did THEN FRAME_IDLE% = FALSE
+    LFX_tick% = did
+END FUNCTION
+
+SUB LFX_shown_changed (slot AS INTEGER)
+    LAYERS(slot).apronCacheValid% = FALSE: LAYERS(slot).opacityCacheVal% = -1
+    BLEND_invalidate_cache: INVALIDATE_canvas: SCENE_DIRTY% = TRUE
+    COMP_mark_dirty 0, 0, SCRN.canvasW& - 1, SCRN.canvasH& - 1
+END SUB
+
+SUB LFX_watch ' a shader file saved again is read again
+    DIM i AS INTEGER, s AS STRING
+    STATIC stamp(1 TO LFX_MAX) AS _INTEGER64
+    DIM n AS _INTEGER64
+    FOR i = 1 TO LFX_N
+        IF LFX_KIND(i) <> LFX_SHADER THEN _CONTINUE
+        IF NOT _FILEEXISTS(LFX_PATH(i)) THEN _CONTINUE
+        n = gj_file_stamp&&(LFX_PATH(i) + CHR$(0)): IF n = stamp(i) THEN _CONTINUE
+        stamp(i) = n: s = CLAY_read_file$(LFX_PATH(i))
+        IF LEN(s) > 0 _ANDALSO s <> LFX_SRC(i) THEN LFX_SRC(i) = s: LFX_changed
+    NEXT i
+END SUB
+
+' =============================================================================
+' Editing it
+' =============================================================================
+
+''
+' The values a new entry starts with: each input's value= .
+FUNCTION LFX_first$ (src AS STRING)
+    DIM i AS INTEGER, s AS STRING, a AS STRING, n AS STRING, v AS STRING, p AS LONG
+    SHD_inputs src
+    FOR i = 1 TO SHD_INN
+        a = SHD_IN_ATTR(i): n = UCASE$(SHD_IN_NAME(i)): v = SHD_attr$(a, "value", "")
+        SELECT CASE SHD_IN_KIND(i)
+            CASE SHD_POINT_IN: IF INSTR(v, ",") = 0 THEN v = "0.5,0.5"
+                p = INSTR(v, ","): s = s + n + "_X=" + LEFT$(v, p - 1) + CHR$(10) + n + "_Y=" + MID$(v, p + 1) + CHR$(10)
+            CASE SHD_RGB, SHD_RGBA_IN: s = s + n + "=" + _IIF(LEFT$(v, 1) = "#", v, "#FFFFFF") + CHR$(10)
+            CASE SHD_FLOAT, SHD_INT: s = s + n + "=" + _IIF(LEN(v), v, SHD_attr$(a, "min", "0")) + CHR$(10)
+            CASE ELSE: s = s + n + "=" + _IIF(LEN(v), _IIF(LCASE$(v) = "true", "1", v), "0") + CHR$(10)
+        END SELECT
+    NEXT i
+    LFX_first$ = s
+END FUNCTION
+
+''
+' Effect nm (a shader's name or file, an effect program's, a style's) onto layer slot, on top of its
+' stack. The entry's number in it; 0: SHD_ERR says why.
+FUNCTION LFX_add% (slot AS INTEGER, nm AS STRING)
+    DIM i AS INTEGER, id AS LONG, before AS STRING, p AS STRING, src AS STRING, kind AS INTEGER, s AS STRING
+    SHD_ERR = "": SHD_ERR_LINE = 0
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN SHD_ERR = "no layer": EXIT FUNCTION
+    id = LAYERS(slot).historyId&: before = LFX_state$(id)
+    s = LFX_style_file$(nm)
+    i = SHD_find%(nm)
+    IF i THEN
+        p = SHD_PATH(i): kind = LFX_SHADER
+    ELSEIF LEN(s) THEN
+        LFX_put_state id, before + LFX_style_read$(CLAY_read_file$(s)): LFX_record slot, before, "Style: " + UCASE$(nm)
+        LFX_SEL = LFX_count%(id): LFX_add% = LFX_SEL: IF LFX_SEL = 0 THEN SHD_ERR = "an empty style"
+        EXIT FUNCTION
+    ELSEIF _FILEEXISTS(nm) _ANDALSO LCASE$(RIGHT$(nm, 4)) <> ".bas" THEN
+        p = nm: kind = LFX_SHADER
+    ELSE
+        CFX_scan
+        FOR i = 1 TO CFX_N: IF UCASE$(CFX_NAME(i)) = UCASE$(nm) _ORELSE CFX_PATH(i) = nm THEN p = CFX_PATH(i): kind = LFX_CODE: EXIT FOR
+        NEXT i
+    END IF
+    IF kind = 0 THEN SHD_ERR = "no such effect: " + nm: EXIT FUNCTION
+    IF LFX_N >= LFX_MAX THEN SHD_ERR = "too many effects": EXIT FUNCTION
+    p = CLAY_abs$(p)
+    IF kind = LFX_SHADER THEN src = CLAY_read_file$(p): IF INSTR(src, "main") = 0 THEN SHD_ERR = "that is no fragment shader": EXIT FUNCTION
+    LFX_N = LFX_N + 1: i = LFX_N
+    LFX_ID(i) = id: LFX_KIND(i) = kind: LFX_ON(i) = -1: LFX_MIX(i) = 100: LFX_BLEND(i) = BLEND_NORMAL: LFX_PATH(i) = p: LFX_SRC(i) = src: LFX_ERR(i) = ""
+    LFX_VALS(i) = "": IF kind = LFX_SHADER THEN LFX_VALS(i) = LFX_first$(src)
+    LFX_changed: LFX_SEL = LFX_count%(id): LFX_record slot, before, "Live Effect: " + LFX_name$(i)
+    LFX_add% = LFX_SEL
+END FUNCTION
+
+FUNCTION LFX_name$ (e AS INTEGER)
+    DIM s AS STRING
+    IF LFX_KIND(e) = LFX_SHADER THEN LFX_name$ = SHD_name_of$(LFX_PATH(e)): EXIT FUNCTION
+    s = UCASE$(CLAY_file_name$(LFX_PATH(e))): IF INSTR(s, ".DRAW.BAS") THEN s = LEFT$(s, INSTR(s, ".DRAW.BAS") - 1)
+    LFX_name$ = s
+END FUNCTION
+
+FUNCTION LFX_cli_set% (slot AS INTEGER, k AS STRING, v AS STRING) ' on the entry added last
+    DIM e AS INTEGER, ok AS INTEGER, i AS INTEGER, o AS STRING
+    e = LFX_at%(LAYERS(slot).historyId&, LFX_count%(LAYERS(slot).historyId&)): IF e = 0 THEN EXIT FUNCTION
+    SELECT CASE UCASE$(k)
+        CASE "MIX": LFX_MIX(e) = _MAX(0, _MIN(100, VAL(v)))
+        CASE "BLEND"
+            FOR i = 0 TO BLEND_MODE_COUNT - 1: IF BLEND_mode_name$(i) = UCASE$(v) THEN LFX_BLEND(e) = i: ok = -1
+            NEXT i
+            IF ok = 0 THEN EXIT FUNCTION
+        CASE ELSE
+            o = CLAY_val_of$(LFX_VALS(e), k, ok): IF ok = 0 _ANDALSO LFX_KIND(e) = LFX_SHADER THEN EXIT FUNCTION
+            IF o <> v THEN LFX_VALS(e) = CLAY_val_put$(LFX_VALS(e), UCASE$(k), v)
+    END SELECT
+    LFX_changed: LFX_cli_set% = -1
+END FUNCTION
+
+''
+' The panel's buttons on entry LFX_SEL of layer slot.
+SUB LFX_edit_stack (slot AS INTEGER, what AS STRING)
+    DIM id AS LONG, e AS INTEGER, o AS INTEGER, before AS STRING, one AS STRING, n AS INTEGER, i AS INTEGER, s AS STRING, p AS LONG
+    id = LAYERS(slot).historyId&: e = LFX_at%(id, LFX_SEL): IF e = 0 THEN EXIT SUB
+    before = LFX_state$(id): n = LFX_count%(id)
+    SELECT CASE what
+        CASE "DELETE": LFX_remove e: LFX_SEL = _MAX(1, _MIN(LFX_SEL, n - 1))
+        CASE "UP", "DOWN" ' (the list shows the last one, which is on top, first)
+            i = LFX_SEL + _IIF(what = "UP", 1, -1): o = 0: IF i > 0 THEN o = LFX_at%(id, i)
+            IF o = 0 THEN EXIT SUB
+            LFX_swap e, o: LFX_SEL = i
+        CASE "COPY"
+            p = 1: FOR i = 1 TO n: one = CLAY_lp$(CLAY_lp_get$(before, p)): s = s + one: IF i = LFX_SEL THEN s = s + one
+            NEXT i
+            IF LFX_N < LFX_MAX THEN LFX_put_state id, s: LFX_SEL = LFX_SEL + 1
+    END SELECT
+    LFX_changed: LFX_record slot, before, "Live Effect: " + what
+END SUB
+
+FUNCTION LFX_enabled% (act AS INTEGER)
+    SELECT CASE act
+        CASE LFX_ACT_PANEL: LFX_enabled% = -1
+        CASE LFX_ACT_PASTE: LFX_enabled% = (LEN(LFX_COPIED) > 0)
+        CASE LFX_ACT_APPLY: LFX_enabled% = (LFX_any%(CURRENT_LAYER%) _ANDALSO LAYERS(CURRENT_LAYER%).layerType% <> LAYER_TYPE_GROUP)
+        CASE ELSE: LFX_enabled% = LFX_any%(CURRENT_LAYER%)
+    END SELECT
+END FUNCTION
+
+SUB LFX_action (act AS INTEGER)
+    DIM L AS INTEGER, before AS STRING, id AS LONG, i AS INTEGER, isOn AS INTEGER, nm AS STRING
+    L = CURRENT_LAYER%: IF L < 1 _ORELSE L > MAX_LAYERS THEN EXIT SUB
+    IF LFX_enabled%(act) = 0 THEN STATUS_flash "LIVE EFFECTS: THIS LAYER HAS NONE": EXIT SUB
+    id = LAYERS(L).historyId&: before = LFX_state$(id)
+    SELECT CASE act
+        CASE LFX_ACT_PANEL
+            IF LFXP_on% _ANDALSO CFG.LAYER_PROPS_PANEL% <> 0 THEN LFXP_hide ELSE LFXP_show L
+        CASE LFX_ACT_TOGGLE
+            FOR i = 1 TO LFX_N: IF LFX_ID(i) = id THEN isOn = isOn OR LFX_ON(i)
+            NEXT i
+            FOR i = 1 TO LFX_N: IF LFX_ID(i) = id THEN LFX_ON(i) = _IIF(isOn, 0, -1)
+            NEXT i
+            LFX_changed: LFX_record L, before, _IIF(isOn, "Live Effects Off", "Live Effects On")
+            STATUS_flash "LIVE EFFECTS " + _IIF(isOn, "OFF", "ON")
+        CASE LFX_ACT_APPLY: LFX_apply L, 0
+        CASE LFX_ACT_APPLY_KEEP: LFX_apply L, -1
+        CASE LFX_ACT_COPY: LFX_COPIED = before: STATUS_flash "EFFECTS COPIED:" + STR$(LFX_count%(id))
+        CASE LFX_ACT_PASTE: LFX_put_state id, LFX_COPIED: LFX_record L, before, "Paste Effects": LFX_SEL = LFX_count%(id)
+        CASE LFX_ACT_CLEAR: LFX_put_state id, "": LFX_record L, before, "Remove Effects"
+        CASE LFX_ACT_SAVE
+            nm = PENPR_clean$(LPPR_prompt$("SAVE STYLE", "THIS LAYER'S EFFECTS AS A STYLE FOR OTHERS:", "")): IF LEN(nm) = 0 THEN EXIT SUB
+            PATHS_ensure_dir LFX_style_dir$
+            IF CLAY_write_file%(LFX_style_dir$ + nm + ".lfx", LFX_style_text$(id)) THEN STATUS_flash "STYLE SAVED: " + UCASE$(nm) ELSE STATUS_flash "CANNOT WRITE " + LFX_style_dir$ + nm + ".LFX"
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+SUB LFX_wait (slot AS INTEGER) ' until its code effects are done
+    DIM t AS DOUBLE, im AS LONG
+    t = TIMER
+    DO
+        im = LFX_now&(slot, LAYERS(slot).imgHandle&)
+        IF im >= -1 _ORELSE LFX_JOB.state = 0 THEN EXIT DO
+        CLAY_tick: LFX_job_tick: LFX_SIG(slot) = "": _LIMIT 30
+    LOOP UNTIL CLAY_since#(t) > CFG.CODE_TIMEOUT% + 5
+END SUB
+
+''
+' APPLY: the stack's picture becomes the layer's pixels (text, code: rasterized). keep: a new layer above
+' gets it, the layer stays as it was, hidden. One undo step.
+SUB LFX_apply (slot AS INTEGER, keep AS INTEGER)
+    DIM L AS INTEGER, pic AS LONG, n AS INTEGER, id AS LONG, nm AS STRING, ax AS LONG, ay AS LONG, g AS INTEGER
+    L = slot: id = LAYERS(L).historyId&: nm = RTRIM$(LAYERS(L).label$): g = (LAYERS(L).layerType% = LAYER_TYPE_GROUP)
+    IF keep = 0 THEN
+        IF LFX_bake%(L) THEN STATUS_flash "EFFECTS APPLIED: " + nm ELSE STATUS_flash "APPLY EFFECTS: " + nm + " HAS NO PIXELS OF ITS OWN - APPLY AND KEEP MAKES A LAYER"
+        EXIT SUB
+    END IF
+    IF g THEN
+        IF LFX_IMG(L) < -1 THEN pic = _COPYIMAGE(LFX_IMG(L), 32)
+    ELSE
+        LFX_wait L: ax = LAYERS(L).apronW%: ay = LAYERS(L).apronH%
+        IF LFX_IMG(L) < -1 THEN pic = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32): _DONTBLEND pic: _PUTIMAGE (0, 0), LFX_IMG(L), pic, (ax, ay)-(ax + SCRN.canvasW& - 1, ay + SCRN.canvasH& - 1): _BLEND pic
+    END IF
+    IF pic >= -1 THEN STATUS_flash "APPLY AND KEEP: NOTHING TO APPLY": EXIT SUB
+    HISTORY_begin_group
+    n = LAYERS_new%
+    IF n > 0 THEN
+        HISTORY_record_layer_rename LAYERS(n).historyId&, RTRIM$(LAYERS(n).label), LEFT$(nm + " FX", 40), "Layer Rename"
+        LAYERS(n).label = LEFT$(nm + " FX", 40)
+        LFX_pixels n, pic, "Apply Effects"
+        IF LAYERS(L).visible% THEN LAYERS_toggle_visibility L
+        CURRENT_LAYER% = n: STATUS_flash "EFFECTS ON A LAYER OF THEIR OWN: " + nm + " FX"
+    END IF
+    HISTORY_end_group
+    _FREEIMAGE pic
+END SUB
+
+SUB LFX_pixels (slot AS INTEGER, pic AS LONG, label AS STRING) ' pic (as big as the layer) becomes its pixels, with undo
+    DIM snap AS LONG, im AS LONG
+    im = LAYERS(slot).imgHandle&: snap = _COPYIMAGE(im, 32)
+    _DONTBLEND im: _PUTIMAGE (0, 0), pic, im: _BLEND im
+    HISTORY_record_transform LAYERS(slot).historyId&, slot, 0, snap, label
+    HISTORY_saved_this_frame% = TRUE: LAYERS(slot).contentDirty% = TRUE: CANVAS_DIRTY% = TRUE
+    BLEND_invalidate_cache: INVALIDATE_scene
+END SUB
+
+FUNCTION LFX_bake% (slot AS INTEGER) ' the stack into the layer's pixels, and gone
+    DIM pic AS LONG, before AS STRING, id AS LONG, L AS INTEGER, t AS INTEGER
+    L = slot: id = LAYERS(L).historyId&: before = LFX_state$(id): t = LAYERS(L).layerType%
+    IF t = LAYER_TYPE_GROUP _ORELSE t = LAYER_TYPE_CLIP _ORELSE t = LAYER_TYPE_SYMBOL_CHILD THEN EXIT FUNCTION
+    LFX_wait L: IF LFX_IMG(L) < -1 _ANDALSO LFX_has%(L) <> 0 THEN pic = _COPYIMAGE(LFX_IMG(L), 32)
+    HISTORY_begin_group
+    IF t = LAYER_TYPE_CODE THEN CLAY_rasterize L
+    IF t = LAYER_TYPE_TEXT THEN LFX_text_to_pixels L
+    IF pic < -1 THEN LFX_pixels L, pic, "Apply Effects": _FREEIMAGE pic
+    LFX_put_state id, "": LFX_record L, before, "Apply Effects"
+    HISTORY_end_group: LFX_bake% = -1
+END FUNCTION
+
+SUB LFX_text_to_pixels (slot AS INTEGER) ' RASTERIZE TEXT without its question
+    DIM td AS INTEGER, b AS LONG, t AS STRING
+    IF TEXT.ACTIVE AND TEXT.editingTextLayer% = slot THEN TEXT_commit
+    td = LAYERS(slot).textDataIdx%: IF td < 1 THEN EXIT SUB
+    b = _COPYIMAGE(LAYERS(slot).imgHandle&, 32): t = TEXT_LAYER_serialize$(td)
+    TEXT_LAYER_rasterize slot
+    HISTORY_record_rasterize LAYERS(slot).historyId&, slot, b, t, "Rasterize Text"
+END SUB
+
+' =============================================================================
+' Merging
+' =============================================================================
+SUB LFX_merge_down (slot AS INTEGER)
+    DIM i AS INTEGER, L AS INTEGER, u AS INTEGER, g AS INTEGER
+    L = slot
+    IF LFX_N > 0 _ANDALSO L >= 1 _ANDALSO L <= MAX_LAYERS THEN
+        FOR i = 1 TO MAX_LAYERS: IF LAYERS(i).imgHandle& <> 0 _ANDALSO LAYERS(i).zIndex% = LAYERS(L).zIndex% - 1 THEN u = i
+        NEXT i
+        IF u > 0 THEN IF LAYERS(u).layerType% <> LAYER_TYPE_CODE _ANDALSO LAYERS(u).layerType% <> LAYER_TYPE_CLIP _ANDALSO (LFX_any%(L) <> 0 _ORELSE LFX_any%(u) <> 0) THEN g = -1
+    END IF
+    IF g THEN HISTORY_begin_group: IF LFX_any%(L) THEN g = LFX_bake%(L)
+    IF g THEN IF LFX_any%(u) THEN g = LFX_bake%(u)
+    LAYERS_merge_down L
+    IF u > 0 _ANDALSO HISTORY_GROUP_ACTIVE% THEN HISTORY_end_group
+END SUB
+
+SUB LFX_merge_visible
+    DIM i AS INTEGER, g AS INTEGER, r AS INTEGER
+    FOR i = 1 TO MAX_LAYERS
+        IF LFX_any%(i) THEN IF LAYERS(i).visible% THEN IF g = 0 THEN g = -1: HISTORY_begin_group: r = LFX_bake%(i) ELSE r = LFX_bake%(i)
+    NEXT i
+    LAYERS_merge_visible
+    IF g THEN HISTORY_end_group: IF r = 0 THEN STATUS_flash "MERGED: A GROUP'S EFFECTS ARE NOT IN IT - MERGE GROUP FIRST"
+END SUB
+
+SUB LFX_merge_group (slot AS INTEGER) ' the children's stacks go into the pixels, the group's onto the merged layer
+    DIM i AS INTEGER, p AS INTEGER, L AS INTEGER, st AS STRING, r AS INTEGER, d AS INTEGER
+    L = slot
+    IF LFX_N = 0 THEN LAYERS_merge_group L: EXIT SUB
+    st = LFX_state$(LAYERS(L).historyId&)
+    HISTORY_begin_group
+    FOR i = 1 TO MAX_LAYERS
+        IF LFX_any%(i) = 0 THEN _CONTINUE
+        p = LAYERS(i).parentGroupIdx%: d = 0
+        DO WHILE p > 0 _ANDALSO p <= MAX_LAYERS _ANDALSO d < 32
+            IF p = L THEN r = LFX_bake%(i): EXIT DO
+            p = LAYERS(p).parentGroupIdx%: d = d + 1
+        LOOP
+    NEXT i
+    LAYERS_merge_group L
+    IF LEN(st) > 0 _ANDALSO LAYERS(CURRENT_LAYER%).layerType% <> LAYER_TYPE_GROUP THEN LFX_put_state LAYERS(CURRENT_LAYER%).historyId&, st: LFX_record CURRENT_LAYER%, "", "Merge Group"
+    HISTORY_end_group
+    IF r THEN _LOGINFO "LFX_merge_group: baked"
+END SUB
+
+' =============================================================================
+' Styles
+' =============================================================================
+FUNCTION LFX_style_dir$
+    LFX_style_dir$ = PATHS_data$("EFFECTS" + PATHS_sep$ + "STYLES" + PATHS_sep$)
+END FUNCTION
+
+FUNCTION LFX_style_file$ (nm AS STRING) ' the user's before a shipped one; "" = there is none
+    IF LEN(nm) = 0 _ORELSE INSTR(nm, "/") > 0 _ORELSE INSTR(nm, "\") > 0 THEN EXIT FUNCTION
+    IF _FILEEXISTS(LFX_style_dir$ + nm + ".lfx") THEN LFX_style_file$ = LFX_style_dir$ + nm + ".lfx": EXIT FUNCTION
+    IF _FILEEXISTS("ASSETS/EFFECTS/STYLES/" + UCASE$(nm) + ".lfx") THEN LFX_style_file$ = "ASSETS/EFFECTS/STYLES/" + UCASE$(nm) + ".lfx"
+END FUNCTION
+
+''
+' A style is text: a line [NAME] for each effect, the bottom one first, then its KEY=VALUE lines.
+FUNCTION LFX_style_text$ (id AS LONG)
+    DIM i AS INTEGER, s AS STRING, lf AS STRING
+    lf = CHR$(10): s = "# A DRAW style: live effects, the bottom one first" + lf
+    FOR i = 1 TO LFX_N
+        IF LFX_ID(i) = id THEN s = s + "[" + LFX_name$(i) + "]" + lf + "@ON=" + _IIF(LFX_ON(i), "1", "0") + lf + "@MIX=" + _TOSTR$(LFX_MIX(i)) + lf + "@BLEND=" + BLEND_mode_name$(LFX_BLEND(i)) + lf + LFX_VALS(i)
+    NEXT i
+    LFX_style_text$ = s
+END FUNCTION
+
+FUNCTION LFX_style_read$ (t AS STRING) ' as a state (effects that are not here are left out)
+    DIM p AS LONG, e AS LONG, l AS STRING, s AS STRING, q AS LONG, kind AS INTEGER, on1 AS INTEGER, mix AS INTEGER, bl AS INTEGER, path AS STRING, src AS STRING, v AS STRING, i AS INTEGER, n AS STRING
+    p = 1
+    DO
+        e = INSTR(p, t, CHR$(10)): IF e = 0 THEN e = LEN(t) + 1
+        l = _TRIM$(MID$(t, p, e - p)): IF RIGHT$(l, 1) = CHR$(13) THEN l = LEFT$(l, LEN(l) - 1)
+        IF LEFT$(l, 1) = "[" _ORELSE p > LEN(t) THEN
+            IF kind THEN s = s + CLAY_lp$(MKI$(kind) + MKI$(on1) + MKI$(mix) + MKI$(bl) + CLAY_lp$(path) + CLAY_lp$(src) + CLAY_lp$(v))
+            IF p > LEN(t) THEN EXIT DO
+            kind = 0: on1 = -1: mix = 100: bl = BLEND_NORMAL: v = "": src = "": n = UCASE$(MID$(l, 2, LEN(l) - 2))
+            i = SHD_find%(n)
+            IF i THEN
+                kind = LFX_SHADER: path = CLAY_abs$(SHD_PATH(i)): src = CLAY_read_file$(path): v = LFX_first$(src)
+            ELSE
+                IF CFX_N = 0 THEN CFX_scan
+                FOR i = 1 TO CFX_N: IF UCASE$(CFX_NAME(i)) = n THEN kind = LFX_CODE: path = CFX_PATH(i)
+                NEXT i
+            END IF
+        ELSEIF LEFT$(l, 1) <> "#" THEN
+            q = INSTR(l, "=")
+            IF q > 1 THEN
+                n = LEFT$(l, q - 1): l = MID$(l, q + 1)
+                SELECT CASE n
+                    CASE "@ON": on1 = (VAL(l) <> 0)
+                    CASE "@MIX": mix = VAL(l)
+                    CASE "@BLEND"
+                        FOR i = 0 TO BLEND_MODE_COUNT - 1: IF BLEND_mode_name$(i) = l THEN bl = i
+                        NEXT i
+                    CASE ELSE: v = CLAY_val_put$(v, n, l)
+                END SELECT
+            END IF
+        END IF
+        p = e + 1
+    LOOP
+    LFX_style_read$ = s
+END FUNCTION
+
+' =============================================================================
+' Undo, the .draw file ("drFX")
+' =============================================================================
+SUB LFX_history_apply (id AS LONG, st AS STRING)
+    LFX_put_state id, st
+END SUB
+
+FUNCTION LFX_chunk$
+    DIM i AS INTEGER, s AS STRING, n AS INTEGER, st AS STRING, p AS STRING, m AS _MEM, w AS LONG, h AS LONG
+    FOR i = 1 TO MAX_LAYERS
+        IF LFX_any%(i) = 0 _ORELSE DRW_saves%(i) = 0 THEN _CONTINUE
+        st = LFX_state$(LAYERS(i).historyId&): p = "": w = 0: h = 0
+        IF LFX_IMG(i) < -1 THEN w = _WIDTH(LFX_IMG(i)): h = _HEIGHT(LFX_IMG(i)): m = _MEMIMAGE(LFX_IMG(i)): p = SPACE$(w * h * 4): _MEMGET m, m.OFFSET, p: _MEMFREE m: p = _DEFLATE$(p, 6)
+        s = s + MKL$(LAYERS(i).historyId&) + CLAY_lp$(st) + MKL$(w) + MKL$(h) + CLAY_lp$(p): n = n + 1
+    NEXT i
+    IF n = 0 THEN EXIT FUNCTION
+    s = MKI$(LFX_CHUNK_VERSION) + MKI$(n) + s
+    LFX_chunk$ = MKL$(LEN(s)) + _DEFLATE$(s, 1)
+END FUNCTION
+
+SUB LFX_read_chunk (c AS STRING)
+    DIM b AS STRING, p AS LONG, n AS INTEGER, i AS INTEGER, id AS LONG, st AS STRING, w AS LONG, h AS LONG, px AS STRING, slot AS INTEGER, m AS _MEM
+    IF LEN(c) < 5 THEN EXIT SUB
+    b = _INFLATE$(MID$(c, 5), CVL(LEFT$(c, 4))): IF LEN(b) < 4 THEN EXIT SUB
+    n = CVI(MID$(b, 3, 2)): p = 5
+    FOR i = 1 TO n
+        IF p + 3 > LEN(b) THEN EXIT FOR
+        id = CVL(MID$(b, p, 4)): p = p + 4: st = CLAY_lp_get$(b, p): IF p + 7 > LEN(b) THEN EXIT FOR
+        w = CVL(MID$(b, p, 4)): h = CVL(MID$(b, p + 4, 4)): p = p + 8: px = CLAY_lp_get$(b, p)
+        LFX_put_state id, st: slot = HISTORY_find_layer_slot_by_id%(id)
+        IF slot = 0 _ORELSE w < 1 _ORELSE h < 1 _ORELSE w > 32767 _ORELSE h > 32767 THEN _CONTINUE
+        px = _INFLATE$(px, w * h * 4): IF LEN(px) <> w * h * 4 THEN _CONTINUE
+        LFX_free slot: LFX_IMG(slot) = _NEWIMAGE(w, h, 32): m = _MEMIMAGE(LFX_IMG(slot)): _MEMPUT m, m.OFFSET, px: _MEMFREE m
+        LFX_STALE(slot) = -1
+    NEXT i
+    ' an effect that moved with the program or the user's folder is found by its name
+    FOR i = 1 TO LFX_N
+        IF NOT _FILEEXISTS(LFX_PATH(i)) THEN
+            IF LFX_KIND(i) = LFX_SHADER THEN slot = SHD_find%(LFX_name$(i)): IF slot THEN IF CLAY_read_file$(SHD_PATH(slot)) = LFX_SRC(i) THEN LFX_PATH(i) = CLAY_abs$(SHD_PATH(slot))
+            IF LFX_KIND(i) = LFX_CODE THEN
+                CFX_scan
+                FOR slot = 1 TO CFX_N: IF CLAY_file_name$(CFX_PATH(slot)) = CLAY_file_name$(LFX_PATH(i)) THEN LFX_PATH(i) = CFX_PATH(slot)
+                NEXT slot
+            END IF
+        ELSEIF LFX_KIND(i) = LFX_CODE THEN ' only an effect that is installed here runs
+            CFX_scan: IF CFX_find%(LFX_PATH(i)) = 0 THEN LFX_PATH(i) = LFX_PATH(i) + " (NOT INSTALLED)"
+        END IF
+    NEXT i
+END SUB
+
+' =============================================================================
+' The layer row's badge
+' =============================================================================
+SUB LFX_draw_badge (dest AS LONG, slot AS INTEGER, x AS INTEGER, y AS INTEGER)
+    DIM d AS LONG, c AS _UNSIGNED LONG, i AS INTEGER
+    c = _IIF(LFX_has%(slot), _RGB32(255, 190, 70), _RGB32(130, 130, 130))
+    FOR i = 1 TO LFX_N: IF LFX_ID(i) = LAYERS(slot).historyId& _ANDALSO LEN(LFX_ERR(i)) > 0 THEN c = _RGB32(255, 80, 60)
+    NEXT i
+    d = _DEST: _DEST dest ' "fx"
+    LINE (x + 1, y + 1)-(x + 1, y + 7), c: PSET (x + 2, y), c: PSET (x + 3, y), c: LINE (x, y + 3)-(x + 3, y + 3), c
+    LINE (x + 5, y + 3)-(x + 9, y + 7), c: LINE (x + 9, y + 3)-(x + 5, y + 7), c
+    _DEST d
+END SUB
+
+FUNCTION LFX_badge_x% (panelW AS INTEGER) ' its left edge in the row
+    LFX_badge_x% = panelW - CLAY_BTN_RIGHT - 21
+END FUNCTION
+
+FUNCTION LFX_badge_hit% (slot AS INTEGER, localX AS INTEGER, rowY AS INTEGER, panelW AS INTEGER)
+    IF panelW < 80 _ORELSE LFX_any%(slot) = 0 THEN EXIT FUNCTION
+    LFX_badge_hit% = (localX >= LFX_badge_x%(panelW) - 1 _ANDALSO localX <= LFX_badge_x%(panelW) + 10 _ANDALSO rowY >= 10 _ANDALSO rowY <= 20)
+END FUNCTION
+
+FUNCTION LFX_tip$ (slot AS INTEGER)
+    DIM i AS INTEGER, s AS STRING
+    FOR i = 1 TO LFX_N
+        IF LFX_ID(i) = LAYERS(slot).historyId& THEN s = s + _IIF(LEN(s), ", ", "") + LFX_name$(i) + _IIF(LEN(LFX_ERR(i)), " (" + LFX_ERR(i) + ")", "")
+    NEXT i
+    LFX_tip$ = "LIVE EFFECTS: " + s + CHR$(10) + _IIF(LFX_STALE(slot), "SHOWN AS SAVED: NOTHING HERE CAN DRAW THEM. ", "") + "CLICK: THEIR PANEL. SHIFT+CLICK: ON / OFF"
+END FUNCTION
+
+SUB LFX_badge_click (slot AS INTEGER)
+    IF CURRENT_LAYER% <> slot THEN LAYERS_select slot
+    IF _KEYDOWN(100303) _ORELSE _KEYDOWN(100304) THEN LFX_action LFX_ACT_TOGGLE ELSE LFX_action LFX_ACT_PANEL
+END SUB
+
+''
+' LFX slot count builds stale job sel; LFXE n kind on mix blend name |error|: the current layer's.
+FUNCTION LFX_dump$
+    DIM i AS INTEGER, s AS STRING, n AS INTEGER, id AS LONG
+    IF LFX_N = 0 THEN EXIT FUNCTION
+    id = LAYERS(CURRENT_LAYER%).historyId&
+    s = "LFX " + _TOSTR$(CURRENT_LAYER%) + " " + _TOSTR$(LFX_count%(id)) + " " + _TOSTR$(LFX_BUILDS) + " " + _TOSTR$(ABS(LFX_STALE(CURRENT_LAYER%))) + " " + _TOSTR$(LFX_JOB.state) + " " + _TOSTR$(LFX_SEL) + CHR$(10)
+    FOR i = 1 TO LFX_N
+        IF LFX_ID(i) = id THEN n = n + 1: s = s + "LFXE " + _TOSTR$(n) + " " + _TOSTR$(LFX_KIND(i)) + " " + _TOSTR$(ABS(LFX_ON(i))) + " " + _TOSTR$(LFX_MIX(i)) + " " + _TOSTR$(LFX_BLEND(i)) + " " + AI_replace$(LFX_name$(i), " ", "_") + " |" + LFX_ERR(i) + "|" + CHR$(10)
+    NEXT i
+    LFX_dump$ = s
+END FUNCTION

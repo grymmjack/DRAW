@@ -351,4 +351,4 @@ Slices are saved in the `.draw`.
 
 See also: [Chapter 4 — Layers](04-layers.md) · [Chapter 10 — File I/O](10-file-io.md) · [Shortcuts](../../SHORTCUTS.md)
 
-➡️ Back to: [Chapter 1 — Introduction](01-introduction.md)
+➡️ Next: [Chapter 26 — Shaders and Live Effects](26-shaders-live-effects.md)

@@ -79,6 +79,8 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
     A code layer's controls in HTML + CSS: every control and attribute, expressions, buttons, styling, reading values in QB64-PE, presets, a from-scratch tutorial.
 25. **[Ch. 25  ✒️ Vector Layers](MANUAL/25-vector-layers.md)**  
     Objects that stay editable: nodes, gradients, cutting, tracing, animation, SVG / PDF; the Slice, Transparency and Warp tools.
+26. **[Ch. 26  ✨ Shaders and Live Effects](MANUAL/26-shaders-live-effects.md)**  
+    Shadows, glows, strokes and filters that leave the layer's pixels alone, styles, and layers drawn by shaders.
 
 </div>
 
@@ -119,7 +121,7 @@ You can read it cover-to-cover, jump to any chapter from the [Table of Contents]
 docs/
 ├── MANUAL.md            ← this cover + master TOC
 └── MANUAL/
-    ├── 01-introduction.md       … 25-vector-layers.md
+    ├── 01-introduction.md       … 26-shaders-live-effects.md
     ├── SCREENSHOTS.md   ← capture checklist for missing visuals
     └── images/          ← captured screenshots + placeholder.svg
 ```
