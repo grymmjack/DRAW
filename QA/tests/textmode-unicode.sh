@@ -24,7 +24,7 @@ is "$(sed -n 1p "$VX/a.txt")" "$(python3 -c 'print("\U0001FB00\U0001FB3B\u2598\u
 is "$(sed -n 2p "$VX/a.txt")" "A▀Ω?→" "one no page has: ?"
 grep -q '38;2;10;200;30m' "$VX/a.utf8ans" && grep -q '48;2;1;2;99m' "$VX/a.utf8ans" && pass "its colours" || fail "other colours"
 is "$(grep -o '38;2;[0-9]*;7;9' "$VX/a.utf8ans" | sort -u | wc -l)" 40 "forty shades, no palette"
-is "$(vx_px "$VX/a.png" 1,1)" 0AC81EFF "a sextant's part"; is "$(vx_px "$VX/a.png" 1,9)" 00*00 "and none below it"
+is "$(vx_px "$VX/a.png" 1,1)" 0AC81EFF "a sextant's part"; is "$(vx_px "$VX/a.png" 1,9)" 000000FF "and none below it"
 vx_run b "$VX/a.utf8ans" --export "$VX/b.png"; is "$(compare -metric AE "$VX/a.png" "$VX/b.png" null: 2>&1 | cut -d' ' -f1)" 0 "opened again: the same"
 LC_ALL=C grep -q $'\xe2' "$VX/a.ans" && fail "UTF-8 in an .ans" || pass "the .ans is CP437"
 vx_run s "$VX/in.utf8ans" --export "$VX/s.draw"; vx_run t "$VX/s.draw" --export "$VX/t.utf8ans"; cmp -s "$VX/a.utf8ans" "$VX/t.utf8ans" && pass "saved in a .draw and back" || fail "the .draw lost something"
