@@ -19,6 +19,7 @@ This chapter also covers three tools that work on ordinary picture layers too:
 - [Pixels to vectors and back](#pixels-to-vectors-and-back)
 - [Animation](#animation)
 - [Files: SVG, PDF, EPS, RIPscrip, QB64](#files-svg-pdf-eps-ripscrip-qb64)
+- [RIP layers](#rip-layers)
 - [Transparency](#transparency)
 - [Warp](#warp)
 - [Slices](#slices)
@@ -172,6 +173,26 @@ DRAW logo.svg --export logo.png
 DRAW page.draw --export page.pdf
 DRAW --thumbnail logo.svg logo.png --size 128     # one small picture, no window
 ```
+
+## RIP layers
+
+RIPscrip is what bulletin boards sent to draw pictures over a modem: not pixels but commands, played one after another on a 640 x 350 screen with 16 colors. A **RIP layer** is such a recording. Every tool you use on it adds its commands at the end, and the layer shows exactly what a caller's terminal would.
+
+**Layer > NEW RIP LAYER** makes an empty one, **NEW RIP LAYER FROM FILE...** takes a `.rip` with its commands as they are. Both need a 640 x 350 document (File > New > SYSTEMS > RIPSCRIP); in any other size the menu rows are grey.
+
+| Tool | What is recorded |
+|---|---|
+| Line, Polygon, Rectangle, Ellipse, Bezier, Smart Shapes | Lines, boxes, circles, polygons and curves: **FG** is the line, **BG** the fill |
+| Brush, Eraser | A line through the points that matter, 1 or 3 pixels wide. The Eraser draws in color 0 |
+| Dot, Spray | Pixels, bars and discs. One press of the spray is one action |
+| Fill | A flood up to the color around the spot you click |
+
+The RIP panel (where LAYER PROPERTIES is) shows the recording's size, its number of commands and how long it takes at 2400 baud. **FILL**, **LINE** and **MODE** choose the pattern, the line style and copy or XOR for what you draw next.
+
+- **Colors**: 16 at a time, out of the EGA's 64. A new EGA color takes the place of one the picture does not use; anything else becomes the nearest.
+- **Undo**: a recording only goes forward, so `Ctrl+Z` takes the last action back and no more. Turn **ONE UNDO** off in the panel for DRAW's usual undo.
+- **EXPORT...** writes the recording as a `.rip`. File > EXPORT RIPSCRIP does the same when the RIP layer is the only one showing.
+- From the command line: `--rip FILE` (or `--rip new`), with `--export OUT.rip` or `OUT.png`.
 
 ## Transparency
 

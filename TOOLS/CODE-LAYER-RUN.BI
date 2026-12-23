@@ -22,6 +22,7 @@ CONST CLAY_ST_ERROR   = 2 ' the last compile / run failed: layer-code-error
 CONST CLAY_KIND_PROGRAM = 0 ' a .DRAW.BAS, compiled and run
 CONST CLAY_KIND_DRAW    = 1 ' a DRAW STRING: QB64-PE's DRAW in DRAW's own process (TOOLS/DRAW-STR-RUN) - no file, no job, no trust
 CONST CLAY_KIND_VECTOR  = 2 ' vector objects: one line of SVG (TOOLS/VECTOR-RUN)
+CONST CLAY_KIND_RIP     = 3 ' a RIPscrip recording (TOOLS/RIP-LAYER)
 
 CONST CLAY_EMB_FOLLOW = 0 ' the rules (the file's '$DRAW:EMBED, else Settings)
 CONST CLAY_EMB_ON     = 1

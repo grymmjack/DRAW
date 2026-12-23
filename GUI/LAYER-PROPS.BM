@@ -132,7 +132,7 @@ END SUB
 ' is now, in the theme as it is now.
 SUB LPP_sync ()
     DIM k AS INTEGER, fk AS STRING, gen AS LONG, v AS STRING
-    IF SLP_on% THEN LPP_sync_slices: EXIT SUB
+    IF LPP_page% THEN LPP_sync_page: EXIT SUB
     k = CLAY_of%(CURRENT_LAYER)
     IF k = 0 THEN
         IF LPP.form > 0 _ORELSE LPP.layerId <> 0 THEN LPP_drop: LPP_redraw
@@ -302,19 +302,27 @@ SUB LPP_make_vector ()
 END SUB
 
 ''
-' The SLICES panel's form (GUI/SLICE-PROPS): made again when the list has other names, its values
-' the slices'.
-SUB LPP_sync_slices ()
-    DIM fk AS STRING, gen AS LONG, v AS STRING, t AS STRING, oldDest AS LONG, made AS INTEGER
+' The panel as a page of its own: the slices' (SLP_ID, GUI/SLICE-PROPS), a RIP layer's (RIPP_ID,
+' GUI/RIP-PROPS). 0 = the layer's form.
+FUNCTION LPP_page% ()
+    IF SLP_on% THEN LPP_page% = SLP_ID ELSE IF RIPP_on% THEN LPP_page% = RIPP_ID
+END FUNCTION
+
+''
+' Such a page's form: made again when what it is made from changed (the slices' names), its
+' values as they are now.
+SUB LPP_sync_page ()
+    DIM fk AS STRING, gen AS LONG, v AS STRING, t AS STRING, oldDest AS LONG, made AS INTEGER, id AS INTEGER
+    id = LPP_page%
     IF LPP.layerId = SLP_ID THEN IF LEN(LPP.before) > 0 _ORELSE SLC.mode = SLC_DO_NEW THEN EXIT SUB ' (being typed / drawn: after it)
-    fk = SLP_key$
+    IF id = SLP_ID THEN fk = SLP_key$ ELSE fk = RIPP_key$
     gen = LPP.themeGen
     IF UXD_theme_changed%(gen) THEN LPP.fkey = ""
     LPP.themeGen = gen
-    IF fk <> LPP.fkey _ORELSE LPP.layerId <> SLP_ID THEN
+    IF fk <> LPP.fkey _ORELSE LPP.layerId <> id THEN
         LPP_drop
-        LPP.layerId = SLP_ID: LPP.fkey = fk
-        t = SLP_form$
+        LPP.layerId = id: LPP.fkey = fk
+        IF id = SLP_ID THEN t = SLP_form$ ELSE t = RIPP_form$
         IF LEN(t) THEN
             oldDest = _DEST: _DEST 0
             LPP.form = UX_load_string%(t)
@@ -326,7 +334,7 @@ SUB LPP_sync_slices ()
         made = TRUE
     END IF
     IF LPP.form <= 0 THEN EXIT SUB
-    v = SLP_vals$
+    IF id = SLP_ID THEN v = SLP_vals$ ELSE v = RIPP_vals$
     IF made = 0 _ANDALSO v = LPP.src THEN EXIT SUB
     UX_use LPP.form
     UX_set_values v
@@ -357,6 +365,12 @@ SUB LPP_poll ()
         UX_use LPP.form: v = UX_values$: st = LPP.vals: LPP.vals = v
         IF SLP_take%(st, v, LPP.before) THEN LPP.beforeId = SLP_ID
         IF LEN(b) THEN LPP_commit: SLP_button b
+        EXIT SUB
+    END IF
+    IF LPP.layerId = RIPP_ID THEN
+        UX_use LPP.form: v = UX_values$: LPP.vals = v
+        IF changed THEN RIPP_take v
+        IF LEN(b) THEN RIPP_button b
         EXIT SUB
     END IF
     k = CLAY_by_id%(LPP.layerId)
@@ -465,7 +479,7 @@ END SUB
 ' =============================================================================
 
 FUNCTION LPP_title$ ()
-    LPP_title$ = _IIF(SLP_on%, "Slices", _IIF(VECX_is%(CURRENT_LAYER%), "Fill and Stroke", "Layer Properties"))
+    LPP_title$ = _IIF(SLP_on%, "Slices", _IIF(RIPP_on%, "RIP", _IIF(VECX_is%(CURRENT_LAYER%), "Fill and Stroke", "Layer Properties")))
 END FUNCTION
 
 SUB LPP_render ()
@@ -1220,7 +1234,7 @@ FUNCTION LPP_key% (k AS LONG)
         kk = _KEYHIT: IF kk = 0 THEN EXIT DO
         r = UXD_key%(LPP.form, kk)
     LOOP
-    IF k = 13 _ANDALSO (LPP.layerId = SLP_ID _ORELSE VECX_is%(CURRENT_LAYER%)) THEN UX_use LPP.form: UX_blur ' (Enter is done with a box of ours: Ctrl+Z is DRAW's again)
+    IF k = 13 _ANDALSO (LPP.layerId < 0 _ORELSE VECX_is%(CURRENT_LAYER%)) THEN UX_use LPP.form: UX_blur ' (Enter is done with a box of ours: Ctrl+Z is DRAW's again)
     IF UXD_update%(LPP.form, LPP.fw, LPP.fh) THEN LPP_redraw
     LPP_poll
 END FUNCTION
@@ -1309,7 +1323,7 @@ FUNCTION LPP_dump$ ()
         END IF
         p = e + 1
     LOOP
-    IF VECX_is%(CURRENT_LAYER%) _ORELSE LPP.layerId = SLP_ID THEN ' FILL AND STROKE's buttons, the slices'
+    IF VECX_is%(CURRENT_LAYER%) _ORELSE LPP.layerId < 0 THEN ' FILL AND STROKE's buttons, a page's
         v = "EXPORT DELETE EXPORT_ALL ALL F_TAKE S_TAKE F_PEDIT S_PEDIT F_ADD F_FLIP F_TOOL S_ADD S_FLIP S_TOOL F1_X F2_X F3_X S1_X S2_X S3_X TAB1 TAB2 TAB3 "
         FOR p = 1 TO LEN(v)
             q = INSTR(p, v, " "): nm = MID$(v, p, q - p): p = q: sel = _IIF(LEFT$(nm, 3) = "TAB", ".ux-tab:nth-child(" + RIGHT$(nm, 1) + ")", "[name=" + nm + "]")

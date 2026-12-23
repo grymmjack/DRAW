@@ -726,6 +726,10 @@ TYPE DRAW_CONFIG
     WARP_STRENGTH                   AS INTEGER        ' ... 1-100
     WARP_HARD                       AS INTEGER        ' ... TRUE = nearest pixel, no new colours
     WARP_MESH                       AS INTEGER        ' ... the mesh's cells a side (1-8)
+    RIP_FILL                        AS INTEGER        ' RIP layers: the fill pattern, 0 - 11 (1 = solid)
+    RIP_LINE                        AS INTEGER        ' ... the line style, 0 - 3 (0 = solid)
+    RIP_XOR                         AS INTEGER        ' ... TRUE = lines turn what is under them
+    RIP_ONE_UNDO                    AS INTEGER        ' ... TRUE = one step back only
     VECTOR_BRUSH_SMOOTH             AS INTEGER        ' the Brush on a vector layer: 0-100, how far the curves may leave the stroke
     VECTOR_SCOPE                    AS INTEGER        ' what a selection reaches: 0 this layer, 1 all vector layers, 2 vector + pixel
     VECTOR_WAND                     AS INTEGER        ' the Magic Wand takes objects with the same 1 fill, 2 stroke colour, 4 stroke width (added up)

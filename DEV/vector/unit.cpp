@@ -85,6 +85,14 @@ int main() {
     check("rip: a line goes on after a backslash", rip("!|c04|L01\\\r\n010601\r\n"), "......../.444444./......../......../........");
     check("rip: a pattern", rip("!|s4Q004Q004Q004Q0002|B00000704").find('2') != std::string::npos ? "ok" : "none", "ok");
     check("rip: none in it", rip_run("hello", 5, 640, 350) ? "some" : "none", "none");
+    { const char *f = "!|*|c04|L0101\\\r\n0601\r\n!|@0505a\\|b|#|#\r\n"; int n = rip_strip(f, (int32_t)strlen(f)); // the recording of a layer
+      check("rip: the commands without their lines", text(5), "|*|c04|L01010601|@0505a\\|b"); check("rip: and how many", std::to_string(n), "4"); }
+    { auto live = [](const char *t, int keep) { rip_live(t, (int32_t)strlen(t), 640, 350, keep); }; // the state goes on from what was kept
+      live("|c04|S0502", 1); check("rip: the state in force", text(4), "c04 W00 S0502 =00000001 Y00000100");
+      live("|c04|S0502|B00000505|c0E", 0); check("rip: on from what was kept", text(4).substr(0, 3) + (rip_used(2) ? " drawn" : " not"), "c0E drawn");
+      live("|c04|S0502", 0); check("rip: and back", rip_used(2) ? "drawn" : "not", "not");
+      live("|c0F|R05050F0F", 0); check("rip: a flood's border, exact", std::to_string(rip_border(8, 8)), "271"); check("rip: outside it", std::to_string(rip_border(0, 0)), "271");
+      live("|a0F04", 0); check("rip: a colour of the 64", std::to_string(rip_ispal(15)), "4"); }
     check("trace: a pixel", traced("....#....", 3), "M1 1L2 1L2 2L1 2Z");
     { std::string d = traced("#####...##.#.##...#####", 5); check("trace: two parts", std::count(d.begin(), d.end(), 'M') > 1 ? "ok" : d, "ok"); }
     { const uint32_t R = 0xFFAA0000u; rip("!|c04"); uint32_t p[36]; for (int i = 0; i < 36; i++) p[i] = R;

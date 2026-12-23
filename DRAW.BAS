@@ -140,6 +140,7 @@ FOR exportQb64I% = 1 TO _COMMANDCOUNT
 NEXT exportQb64I%
 
 BATCH_parse_args                      ' --export / --export-anim / --cycle (run on the first frame).
+RIPL_parse_args                       ' --rip FILE (a RIP layer, once the document is up)
 VECX_parse_args                       ' --vector-svg FILE (a vector layer, once the document is up)
 DSTRX_parse_args                      ' --draw-string / --draw-string-set (layers once the document is up)
 ' Read HERE, before the splash: read further down, the check below never saw an export
@@ -517,6 +518,7 @@ DO
     END IF
     ' --draw-string: its layers, on the document (and in its palette) - TOOLS/DRAW-STR-RUN
     IF LEN(DSTRX_CLI_SRC) _ORELSE LEN(DSTRX_CLI_IMP) _ORELSE DSTRX_CLI_TRACE _ORELSE DSTRX_CLI_TM _ORELSE LEN(DSTRX_CLI_SVG) THEN DSTRX_cli_apply
+    IF LEN(RIPL_CLI) THEN RIPL_cli_apply ' --rip (TOOLS/RIP-LAYER)
     IF LEN(VECX_CLI_SVG) THEN VECX_cli_apply ' --vector-svg (TOOLS/VECTOR-RUN)
 
     ' --export-qb64 <path>: the command-line document (if any) has loaded by now.

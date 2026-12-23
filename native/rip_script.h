@@ -4,8 +4,11 @@
 //   the shapes   as SVG text, which DRAW's vector layers read (TOOLS/VECTOR VEC_read%)
 // What has no shape of its own - flood fills, pasted clipboards, text, anything a viewport
 // cuts off - becomes the outline of the pixels it drew. A pattern fill becomes the flat mix
-// of its two colours. Not read: mouse fields, buttons, icons, sounds, the text window
-// (rip_notes says which of them were there). DEV/vector/unit.cpp tests it.
+// of its two colours. Not read: icon files, sounds, the text window (rip_notes says which of
+// them were there). DEV/vector/unit.cpp tests it. How lines, ellipses, curves, stroke fonts and
+// buttons lay their pixels is Kaleidotron's (MIT, src/decode/rip.rs), which was matched to other
+// readers' pictures of real files. RIP layers (TOOLS/RIP-LAYER) draw with rip_live: the same,
+// without the shapes, going on from where the layer's commands ended.
 #ifndef DRAW_RIP_SCRIPT_H
 #define DRAW_RIP_SCRIPT_H
 #include <algorithm>
@@ -24,6 +27,9 @@ const double PI = 3.14159265358979323846, ASPECT = .7750; // an EGA pixel is tha
 
 struct Clip { int w, h; std::vector<unsigned char> px; };
 
+struct Btn { int w, h, orient, bevel, label, shade, bright, dark, surface, uline, corner, flags, flags2; };
+struct Hot { int x0, y0, x1, y1; char kind; std::string label, host; }; // a mouse region / a button that is one
+
 struct State {
     int w, h;
     std::vector<unsigned char> px, mark; // colours; what the command at hand drew: 1 its fill, 2 its line
@@ -39,9 +45,12 @@ struct State {
     bool cut;                            // something fell outside the viewport
     int objects;
     std::string areas;
-    unsigned char glyph[2048];
+    bool quiet;                          // only the picture
+    std::string fst, lst, fnt;           // the fill, line and font commands in force
+    Btn btn; std::vector<Hot> hots;
 };
 inline State &st() { static State s; return s; }
+inline unsigned char *glyphs() { static unsigned char g[2048]; return g; }
 
 inline uint32_t ega(int v) {
     int r = ((v >> 2) & 1) * 170 + ((v >> 5) & 1) * 85, g = ((v >> 1) & 1) * 170 + ((v >> 4) & 1) * 85, b = (v & 1) * 170 + ((v >> 3) & 1) * 85;
@@ -51,7 +60,7 @@ inline void defpal(int *p) { // (the document swaps 7 and 20: 20 is the EGA's br
     static const int d[16] = {0, 1, 2, 3, 4, 5, 20, 7, 56, 57, 58, 59, 60, 61, 62, 63};
     memcpy(p, d, sizeof d);
 }
-inline void note(const char *t) { std::string &n = st().notes; if (n.find(t) == std::string::npos) { if (n.size()) n += ", "; n += t; } }
+inline void note(const char *t) { if (st().quiet) return; std::string &n = st().notes; if (n.find(t) == std::string::npos) { if (n.size()) n += ", "; n += t; } }
 
 // ------------------------------------------------------------------ pixels
 
@@ -65,20 +74,33 @@ inline void plot(int x, int y, int c, int pen) { // on the whole picture
 }
 inline void fillpx(int x, int y) { State &s = st(); plot(x, y, (s.fpat[y & 7] >> (7 - (x & 7))) & 1 ? s.fcol : 0, 1); }
 
-inline void line(int x0, int y0, int x1, int y1, bool solid) {
-    State &s = st();
-    int dx = abs(x1 - x0), dy = abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx - dy, n = 0;
-    while (true) {
-        if (solid || (s.lpat >> (15 - (n & 15))) & 1) {
-            plot(x0, y0, s.color, 2);
-            if (s.thick > 1) { if (dx >= dy) { plot(x0, y0 - 1, s.color, 2); plot(x0, y0 + 1, s.color, 2); } else { plot(x0 - 1, y0, s.color, 2); plot(x0 + 1, y0, s.color, 2); } }
-        }
-        if (x0 == x1 && y0 == y1) break;
-        int e2 = 2 * e;
-        if (e2 > -dy) { e -= dy; x0 += sx; }
-        if (e2 < dx) { e += dx; y0 += sy; }
-        n++;
+// A line laid as whole runs, as the BGI does (a run length per row or column): outlines meet, so a
+// flood stays inside. off counts along the line pattern.
+inline void run(int fix, int from, int count, bool level, int pat, int &off) {
+    State &s = st(); int to = from + count, step = count >= 0 ? 1 : -1, half = s.thick / 2;
+    if (count > 0) to--; else { to++; off -= count; }
+    int a = std::min(from, to), b = std::max(from, to);
+    for (int k = a; k <= b; k++, off += step)
+        if ((pat >> (15 - (off & 15))) & 1) for (int t = -half; t <= half; t++) plot(level ? k : fix + t, level ? fix + t : k, s.color, 2);
+    if (count < 0) off -= count;
+}
+inline void line(int x1, int y1, int x2, int y2, bool solid) {
+    int dx = abs(x2 - x1), dy = abs(y2 - y1), off = 0, pat = solid ? 0xFFFF : st().lpat;
+    if (!pat) return;
+    if (!dx) { run(x1, std::min(y1, y2), dy + 1, false, pat, off); return; }
+    if (!dy) { run(y1, std::min(x1, x2), dx + 1, true, pat, off); return; }
+    if (y1 >= y2) { std::swap(x1, x2); std::swap(y1, y2); }
+    bool level = dx >= dy; int side = x1 > x2 ? -1 : 1, step = level ? side : 1, along = level ? x1 : y1, fix = level ? y1 : x1;
+    int longer = level ? dx : dy, shorter = level ? dy : dx, whole = longer / shorter, up = longer % shorter, down = shorter * 2, err = up - down;
+    up *= 2; int start = whole * step / 2 + step, end = start;
+    if (!up && !(whole & 1)) start -= step;
+    if (whole & 1) err += shorter;
+    run(fix, along, start, level, pat, off); along += start; fix += level ? 1 : side;
+    for (int i = 0; i < shorter - 1; i++) {
+        int n = whole * step; err += up; if (err > 0) { n += step; err -= down; }
+        run(fix, along, n, level, pat, off); along += n; fix += level ? 1 : side;
     }
+    run(fix, along, end, level, pat, off);
 }
 
 struct Pt { double x, y; };
@@ -108,6 +130,43 @@ inline void arcpts(double cx, double cy, double a0, double a1, double rx, double
     if (a1 < a0) a1 += 360;
     int n = std::max(8, (int)((a1 - a0) / 360 * std::max(24.0, 3 * std::max(rx, ry))));
     for (int i = 0; i <= n; i++) { double a = (a0 + (a1 - a0) * i / n) * PI / 180; Pt p = {cx + rx * cos(a), cy - ry * sin(a)}; v.push_back(p); }
+}
+// The outline of an ellipse between two angles (0 = right, up is 90), each pixel handed to f.
+template <class F> inline void around(int rx, int ry, int a0, int a1, F f) {
+    if (!ry) { ry = 1; rx--; }
+    if (rx <= 0) rx = 1;
+    int64_t x = 0, y = ry, a = (int64_t)rx * rx, b = (int64_t)ry * ry, c1 = -(a / 4 + rx % 2 + b), c2 = -(b / 4 + ry % 2 + a), c3 = -(b / 4 + ry % 2), t = -(a * y), dx = 0, dy = -2 * a * y;
+    bool skip = false, full = a1 - a0 >= 360;
+    a0 %= 360; a1 %= 360;
+    auto in = [&](int g) { g %= 360; return full || (a1 < a0 ? g <= a1 || g >= a0 : g >= a0 && g <= a1); };
+    while (y >= 0 && x <= rx) {
+        int g = y ? (int)floor(90 - atan((double)x / y) * 180 / PI + .5) : 0;
+        if (!skip) {
+            if ((x || y) && in(180 - g)) f((int)-x, (int)-y);
+            if (x && y) { if (in(g)) f((int)x, (int)-y); if (in(180 + g)) f((int)-x, (int)y); }
+            if (in(360 - g)) f((int)x, (int)y);
+        }
+        skip = false;
+        if (t + b * x <= c1 || t + a * y <= c3) {
+            x++; dx += 2 * b; t += dx;
+            if (!(t + b * x <= c1 || t + a * y <= c3) && t - a * y > c2) skip = true;
+        } else if (t - a * y > c2) {
+            y--; dy += 2 * a; t += dy;
+            if (t + b * x <= c1 || t + a * y <= c3) skip = true;
+        } else { x++; dx += 2 * b; t += dx; y--; dy += 2 * a; t += dy; }
+    }
+}
+inline void ring(int cx, int cy, int rx, int ry, int a0, int a1) {
+    int c = st().color; bool fat = st().thick > 1;
+    around(rx, ry, a0, a1, [&](int x, int y) {
+        plot(cx + x, cy + y, c, 2); if (!fat) return;
+        if (abs(x) * ry > abs(y) * rx) { plot(cx + x - 1, cy + y, c, 2); plot(cx + x + 1, cy + y, c, 2); } else { plot(cx + x, cy + y - 1, c, 2); plot(cx + x, cy + y + 1, c, 2); }
+    });
+}
+inline void disc(int cx, int cy, int rx, int ry) {
+    std::map<int, std::pair<int, int> > rows;
+    around(rx, ry, 0, 360, [&](int x, int y) { auto e = rows.insert(std::make_pair(y, std::make_pair(x, x))).first; e->second.first = std::min(e->second.first, x); e->second.second = std::max(e->second.second, x); });
+    for (auto &r : rows) for (int x = r.second.first; x <= r.second.second; x++) fillpx(cx + x, cy + r.first);
 }
 inline void polyline(const std::vector<Pt> &v, bool closed, bool solid) {
     if (v.size() == 1) line(rnd(v[0].x), rnd(v[0].y), rnd(v[0].x), rnd(v[0].y), solid);
@@ -157,6 +216,7 @@ inline std::string pen(bool solid) { // the stroke's attributes
     State &s = st();
     std::string t = "stroke=\"" + ink(s.color, 32) + f("\" stroke-width=\"%g\"", s.thick);
     if (solid || s.lpat == 0xFFFF) return t + (s.thick == 1 ? " stroke-linecap=\"square\"" : "") + " stroke-linejoin=\"round\"";
+    if (!s.lpat) return t;
     int first = 0; // the pattern from where a dash starts
     while (first < 16 && !(((s.lpat >> (15 - first)) & 1) && !((s.lpat >> (15 - ((first + 15) & 15))) & 1))) first++;
     if (first == 16) return t;
@@ -170,7 +230,7 @@ inline std::string pen(bool solid) { // the stroke's attributes
 }
 inline void flush() {
     State &s = st();
-    if (s.run.empty()) return;
+    if (s.quiet || s.run.empty()) return;
     out(s.runkey[0] == 'X' ? "<path d=\"" + s.run + "\" fill=\"" + s.runkey.substr(1) + "\"/>" : "<path d=\"" + s.run + "\" fill=\"none\" " + s.runkey + "/>");
     s.run.clear();
 }
@@ -178,7 +238,7 @@ inline void begin() { State &s = st(); for (size_t i = 0; i < s.list.size(); i++
 
 // What the command drew with pen as the outline of its pixels.
 inline void traced(int which, const std::string &colour) {
-    State &s = st(); int x0 = s.w, y0 = s.h, x1 = -1, y1 = -1;
+    State &s = st(); int x0 = s.w, y0 = s.h, x1 = -1, y1 = -1; if (s.quiet) return;
     for (size_t i = 0; i < s.list.size(); i++) if (s.mark[s.list[i]] == which) {
         int x = s.list[i] % s.w, y = s.list[i] / s.w;
         x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min(y0, y); y1 = std::max(y1, y);
@@ -192,7 +252,7 @@ inline void traced(int which, const std::string &colour) {
 
 // The command's shape: el with its fill and / or stroke, or its pixels when the viewport cut it.
 inline void shape(const std::string &el, bool fills, bool strokes, bool solid) {
-    State &s = st();
+    State &s = st(); if (s.quiet) return;
     if (s.xorm && strokes && !fills) { note("XOR drawing"); return; }
     if (!s.von || s.list.empty()) return;
     if (s.cut) { if (fills) traced(1, fillink()); if (strokes) traced(2, ink(s.color, 32)); return; }
@@ -205,7 +265,7 @@ inline void shape(const std::string &el, bool fills, bool strokes, bool solid) {
 }
 // A stroke that joins the ones before it. d = its path without the start.
 inline void joins(int x0, int y0, const std::string &d, int x1, int y1) {
-    State &s = st();
+    State &s = st(); if (s.quiet) return;
     if (s.xorm) { note("XOR drawing"); return; }
     if (!s.von || s.list.empty()) return;
     if (s.cut) { traced(2, ink(s.color, 32)); return; }
@@ -243,25 +303,109 @@ struct Args { // MegaNums
     }
 };
 
-inline void text(int x, int y, const std::string &t) {
-    State &s = st();
-    static const int high[11] = {8, 31, 9, 32, 32, 37, 35, 31, 35, 55, 60}, wide[11] = {8, 17, 6, 16, 18, 17, 17, 17, 19, 33, 35};
-    static const double mul[11] = {1, .6, 2.0 / 3, .75, 1, 4.0 / 3, 5.0 / 3, 2, 2.5, 3, 4};
-    int z = std::min(10, std::max(1, s.size)), fo = s.font > 10 ? 0 : s.font;
-    double k = fo ? mul[z] : z; int gw = std::max(1, rnd(wide[fo] * k)), gh = std::max(1, rnd(high[fo] * k));
-    if (fo) note("text in the BGI stroke fonts (drawn with the 8x8 font)");
-    begin();
+// The BGI's stroke fonts 1 - 10 (Borland .CHR files): a glyph is moves and lines.
+struct Chr { bool ok; int high; struct { std::vector<int> s; int w; bool has; } g[256]; };
+inline Chr &chr(int n) { static Chr c[11]; return c[n < 1 || n > 10 ? 0 : n]; }
+inline int big(int v) { // at the size in force
+    static const int up[11] = {1, 6, 2, 3, 1, 4, 5, 2, 5, 3, 4}, down[11] = {1, 10, 3, 4, 1, 3, 3, 1, 2, 1, 1};
+    int z = std::min(10, std::max(1, st().size)); return v * up[z] / down[z];
+}
+inline bool stroked() { State &s = st(); return s.font > 0 && s.font < 11 && chr(s.font).ok; }
+inline void measure(const std::string &t, int &w, int &h) {
+    State &s = st(); int z = std::min(10, std::max(1, s.size)); w = 0;
+    if (!stroked()) { w = 8 * z * (int)t.size(); h = 8 * z; } else {
+        Chr &c = chr(s.font); h = big(c.high);
+        for (unsigned char k : t) w += big(c.g[k].has ? c.g[k].w : 8);
+    }
+    if (s.dir) std::swap(w, h);
+}
+// t from x, y (its top left corner) in the colour in force; how far it went. A stroke font is always thin and whole.
+inline int letters(int x, int y, const std::string &t) {
+    State &s = st(); int z = std::min(10, std::max(1, s.size)), g = 8 * z, at = 0;
+    if (stroked()) {
+        Chr &c = chr(s.font); int th = s.thick, h = big(c.high); s.thick = 1;
+        for (unsigned char k : t) {
+            if (!c.g[k].has) { at += big(8); continue; }
+            const std::vector<int> &v = c.g[k].s; int px = s.dir ? x : x + at, py = s.dir ? y + at : y;
+            for (size_t i = 0; i + 2 < v.size(); i += 3) {
+                int nx = s.dir ? x + big(v[i + 2]) : x + at + big(v[i + 1]), ny = s.dir ? y + at + big(v[i + 1]) : y + h - big(v[i + 2]);
+                if (v[i]) line(px, py, nx, ny, true);
+                px = nx; py = ny;
+            }
+            at += big(c.g[k].w);
+        }
+        s.thick = th; return at;
+    }
+    if (s.font) note("a font that is not there (drawn with the 8x8 font)");
     for (size_t i = 0; i < t.size(); i++) {
-        const unsigned char *g = s.glyph + (unsigned char)t[i] * 8;
-        for (int v = 0; v < gh; v++) for (int u = 0; u < gw; u++) {
-            if (!((g[v * 8 / gh] >> (7 - u * 8 / gw)) & 1)) continue;
-            int along = (int)i * gw + u;
-            if (s.dir) plot(s.vx0 + x + v, s.vy0 + y + (int)t.size() * gw - 1 - along, s.color, 2);
-            else plot(s.vx0 + x + along, s.vy0 + y + v, s.color, 2);
+        const unsigned char *q = glyphs() + (unsigned char)t[i] * 8;
+        for (int v = 0; v < g; v++) for (int u = 0; u < g; u++) {
+            if (!((q[v / z] >> (7 - u / z)) & 1)) continue;
+            int along = (int)i * g + u;
+            if (s.dir) plot(x + v, y + (int)t.size() * g - 1 - along, s.color, 2); else plot(x + along, y + v, s.color, 2);
         }
     }
+    return (int)t.size() * g;
+}
+inline void text(int x, int y, const std::string &t) {
+    State &s = st(); begin();
+    int n = letters(s.vx0 + x, s.vy0 + y, t);
     if (s.xorm) note("XOR drawing"); else traced(2, ink(s.color, 32));
-    if (s.dir) { s.mx = x; s.my = y; } else { s.mx = x + (int)t.size() * gw; s.my = y; }
+    s.mx = s.dir ? x : x + n; s.my = y;
+}
+
+// ------------------------------------------------------------------ buttons (RIP_BUTTON; the insets are the specification's table)
+
+inline void box(int x0, int y0, int x1, int y1, int tl, int br) { // its top and left in tl, the rest in br
+    for (int x = x0; x <= x1; x++) { plot(x, y0, tl, 3); plot(x, y1, br, 3); }
+    for (int y = y0 + 1; y < y1; y++) { plot(x0, y, tl, 3); plot(x1, y, br, 3); }
+}
+inline void corners(int x0, int y0, int x1, int y1, int c) { plot(x0, y0, c, 3); plot(x1, y0, c, 3); plot(x0, y1, c, 3); plot(x1, y1, c, 3); }
+inline void inked() { // the command's pixels as shapes, one a colour
+    State &s = st(); if (s.quiet) return;
+    bool had[16] = {false}; for (int i : s.list) had[s.px[i] & 15] = true;
+    for (int k = 0; k < 16; k++) if (had[k]) { for (int i : s.list) s.mark[i] = s.px[i] == k ? 1 : 3; traced(1, ink(k, 32)); }
+}
+inline void grab(int x0, int y0, int x1, int y1) {
+    State &s = st(); s.clip.w = x1 - x0 + 1; s.clip.h = y1 - y0 + 1; s.clip.px.clear();
+    for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) s.clip.px.push_back(x < 0 || y < 0 || x >= s.w || y >= s.h ? 0 : s.px[(size_t)y * s.w + x]);
+}
+inline void button(int x0, int y0, int x1, int y1, int hot, int how, const std::string &t) {
+    State &s = st(); Btn &b = s.btn; int keep = s.xorm, col = s.color; s.xorm = 0; begin();
+    std::string label, host; size_t p = t.find("<>");
+    if (p != std::string::npos) { size_t q = t.find("<>", p + 2); label = t.substr(p + 2, q == std::string::npos ? q : q - p - 2); if (q != std::string::npos) host = t.substr(q + 2); }
+    if (b.flags & 1) { if (!s.clip.w) { s.xorm = keep; return; } x1 = x0 + s.clip.w - 1; y1 = y0 + s.clip.h - 1; }
+    else if (b.w > 0 && b.h > 0) { x1 = x0 + b.w - 1; y1 = y0 + b.h - 1; }
+    if (x0 > x1) std::swap(x0, x1);
+    if (y0 > y1) std::swap(y0, y1);
+    int e = b.flags & 512 ? b.bevel : 0;
+    if (b.flags & 16) { box(x0 - e - 2, y0 - e - 2, x1 + e + 2, y1 + e + 2, b.dark, b.bright); corners(x0 - e - 2, y0 - e - 2, x1 + e + 2, y1 + e + 2, b.corner); box(x0 - e - 1, y0 - e - 1, x1 + e + 1, y1 + e + 1, 0, 0); }
+    if (b.flags & 128) note("icon files");
+    for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) plot(x, y, b.flags & 1 ? s.clip.px[(size_t)(y - y0) * s.clip.w + x - x0] : b.surface, 3);
+    for (int i = 1; i <= e; i++) { box(x0 - i, y0 - i, x1 + i, y1 + i, b.bright, b.dark); corners(x0 - i, y0 - i, x1 + i, y1 + i, b.corner); }
+    if (b.flags & 32768) box(x0, y0, x1, y1, b.dark, b.bright);
+    if (b.flags & 8) {
+        static const int hi[8] = {11, 24, 39, 74, 149, 199, 249, 299}, ix[9] = {1, 3, 4, 6, 7, 8, 10, 11, 13}, iy[9] = {1, 2, 3, 5, 5, 6, 7, 8, 9};
+        int k = 0; while (k < 8 && y1 - y0 + 1 > hi[k]) k++;
+        box(x0 + ix[k], y0 + iy[k], x1 - ix[k], y1 - iy[k], b.dark, b.bright); box(x0 + ix[k] + 1, y0 + iy[k] + 1, x1 - ix[k] - 1, y1 - iy[k] - 1, b.bright, b.dark);
+    }
+    if (b.flags & 64) { grab(x0 - e, y0 - e, x1 + e, y1 + e); b.flags = (b.flags & ~(64 | 128 | 256 | 512 | 8 | 32768)) | 1; }
+    if (label.size()) {
+        int w, h, in = b.flags & 8 ? 20 : 10; measure(label, w, h);
+        int x = b.flags2 & 8 ? x0 + in : b.flags2 & 16 ? x1 - in - w : x0 + (x1 - x0 + 1 - w) / 2, y = y0 + (y1 - y0 + 1 - h) / 2;
+        if (b.orient == 0) y = y0 - e - h - 2; else if (b.orient == 4) y = y1 + e + 2; else if (b.orient == 1) x = x0 - e - w - 2; else if (b.orient == 3) x = x1 + e + 2;
+        if (b.flags & 32) { s.color = b.shade; letters(x + 1, y + 1, label); }
+        s.color = b.label; letters(x, y, label);
+        size_t k = 0; while (k < label.size() && toupper((unsigned char)label[k]) != toupper(hot)) k++;
+        if (k < label.size() && hot && !s.dir) {
+            int a, c; measure(label.substr(0, k), a, h); measure(label.substr(k, 1), c, h); s.color = b.uline;
+            if (b.flags2 & 2) letters(x + a, y, label.substr(k, 1));
+            if (b.flags & 2048) for (int u = 0; u < c - 1; u++) plot(x + a + u, y + h + (strchr("gjpqyQ", label[k]) ? 1 : 0), b.uline, 3);
+        }
+    }
+    if ((how & 1) && (b.flags & 2)) for (int y = y0 - e; y <= y1 + e; y++) for (int x = x0 - e; x <= x1 + e; x++) if (x >= 0 && y >= 0 && x < s.w && y < s.h) plot(x, y, 15 - (s.px[(size_t)y * s.w + x] & 15), 3);
+    s.color = col; s.xorm = keep; inked();
+    if (b.flags & 1024) { Hot q = {x0 - e, y0 - e, x1 + e, y1 + e, 'U', label, host}; s.hots.push_back(q); }
 }
 
 inline void wipe(bool all) { // the viewport (all: the screen) in colour 0
@@ -276,7 +420,7 @@ inline void wipe(bool all) { // the viewport (all: the screen) in colour 0
 }
 inline void reset() {
     State &s = st();
-    s.vx0 = s.vy0 = 0; s.vx1 = s.w - 1; s.vy1 = s.h - 1; s.von = true; defpal(s.pal); s.clip.w = 0; wipe(true);
+    s.vx0 = s.vy0 = 0; s.vx1 = s.w - 1; s.vy1 = s.h - 1; s.von = true; defpal(s.pal); s.clip.w = 0; s.hots.clear(); wipe(true);
 }
 
 inline void one(char level, char c, Args a) {
@@ -289,25 +433,30 @@ inline void one(char level, char c, Args a) {
         if (c == 'C') {
             int x0 = a.n() + ox, y0 = a.n() + oy, x1 = a.n() + ox, y1 = a.n() + oy;
             if (!a.ok || x0 < 0 || y0 < 0 || x1 < x0 || y1 < y0 || x1 >= s.w || y1 >= s.h) return;
-            s.clip.w = x1 - x0 + 1; s.clip.h = y1 - y0 + 1; s.clip.px.clear();
-            for (int y = y0; y <= y1; y++) s.clip.px.insert(s.clip.px.end(), s.px.begin() + (size_t)y * s.w + x0, s.px.begin() + (size_t)y * s.w + x1 + 1);
+            grab(x0, y0, x1, y1);
         } else if (c == 'P') {
             int x = a.n() + ox, y = a.n() + oy, how = a.n();
             if (!a.ok || !s.clip.w || x + s.clip.w > s.w) return;
             begin(); int keep = s.xorm; s.xorm = 0;
-            std::vector<unsigned char> had(16, 0);
             for (int v = 0; v < s.clip.h; v++) for (int u = 0; u < s.clip.w; u++) {
                 if (y + v < 0 || y + v >= s.h) continue;
                 int n = s.clip.px[(size_t)v * s.clip.w + u], o = s.px[(size_t)(y + v) * s.w + x + u];
                 n = how == 1 ? n ^ o : how == 2 ? n | o : how == 3 ? n & o : how == 4 ? 15 - n : n;
-                plot(x + u, y + v, n, 3); had[n & 15] = 1;
+                plot(x + u, y + v, n, 3);
             }
             s.xorm = keep;
-            for (int k = 0; k < 16; k++) if (had[k]) { // a shape a colour
-                for (size_t i = 0; i < s.list.size(); i++) s.mark[s.list[i]] = s.px[s.list[i]] == k ? 1 : 3;
-                traced(1, ink(k, 32));
-            }
-        } else if (c == 'M' || c == 'B' || c == 'U') note("mouse fields and buttons");
+            inked();
+        } else if (c == 'M') {
+            a.n(); Hot q; q.x0 = a.n() + ox; q.y0 = a.n() + oy; q.x1 = a.n() + ox; q.y1 = a.n() + oy; a.n(1); a.n(1); a.n(5);
+            if (a.ok) { q.kind = 'M'; q.host = std::string(a.p, a.e); s.hots.push_back(q); note("mouse regions"); }
+        } else if (c == 'K') s.hots.clear();
+        else if (c == 'B') {
+            Btn b; b.w = a.n(); b.h = a.n(); b.orient = a.n(); b.flags = a.n(4); b.bevel = a.n(); b.label = a.n() & 15; b.shade = a.n() & 15; b.bright = a.n() & 15; b.dark = a.n() & 15; b.surface = a.n() & 15;
+            a.n(); b.flags2 = a.n(); b.uline = a.n() & 15; b.corner = a.n() & 15; if (a.ok) s.btn = b;
+        } else if (c == 'U') {
+            int x0 = a.n() + ox, y0 = a.n() + oy, x1 = a.n() + ox, y1 = a.n() + oy, k = a.n(), how = a.n(1); a.n(1);
+            if (a.ok) button(x0, y0, x1, y1, k, how, std::string(a.p, a.e));
+        }
         else if (c == 'I') note("icon files");
         else if (c == 'T' || c == 't') note("text blocks");
         return;
@@ -329,10 +478,10 @@ inline void one(char level, char c, Args a) {
     case 'm': x0 = a.n(); y0 = a.n(); if (a.ok) { s.mx = x0; s.my = y0; } break;
     case 'T': text(s.mx, s.my, std::string(a.p, a.e)); break;
     case '@': x0 = a.n(); y0 = a.n(); if (a.ok) text(x0, y0, std::string(a.p, a.e)); break;
-    case 'Y': x0 = a.n(); y0 = a.n(); x1 = a.n(); if (a.ok) { s.font = x0; s.dir = y0; s.size = x1; } break;
-    case '=': x0 = a.n(); y0 = a.n(4); x1 = a.n(); if (a.ok) { static const int l[4] = {0xFFFF, 0x3333, 0x1E3F, 0x1F1F}; s.lpat = x0 < 4 ? l[x0] : y0 & 0xFFFF; s.thick = x1 > 1 ? 3 : 1; } break;
-    case 'S': x0 = a.n(); y0 = a.n(); if (a.ok) { memcpy(s.fpat, pats[x0 < 12 ? x0 : 1], 8); s.fcol = y0 & 15; } break;
-    case 's': { int v[9]; for (int i = 0; i < 9; i++) v[i] = a.n(); if (a.ok) { for (int i = 0; i < 8; i++) s.fpat[i] = v[i]; s.fcol = v[8] & 15; } break; }
+    case 'Y': s.fnt = 'Y' + std::string(a.p, a.e); x0 = a.n(); y0 = a.n(); x1 = a.n(); if (a.ok) { s.font = x0; s.dir = y0; s.size = x1; } break;
+    case '=': s.lst = '=' + std::string(a.p, a.e); x0 = a.n(); y0 = a.n(4); x1 = a.n(); if (a.ok) { static const int l[4] = {0xFFFF, 0x3333, 0x1E3F, 0x1F1F}; s.lpat = x0 < 4 ? l[x0] : y0 & 0xFFFF; s.thick = x1 > 1 ? 3 : 1; } break;
+    case 'S': s.fst = 'S' + std::string(a.p, a.e); x0 = a.n(); y0 = a.n(); if (a.ok) { memcpy(s.fpat, pats[x0 < 12 ? x0 : 1], 8); s.fcol = y0 & 15; } break;
+    case 's': { s.fst = 's' + std::string(a.p, a.e); int v[9]; for (int i = 0; i < 9; i++) v[i] = a.n(); if (a.ok) { for (int i = 0; i < 8; i++) s.fpat[i] = v[i]; s.fcol = v[8] & 15; } break; }
     case 'X': {
         x0 = a.n() + ox; y0 = a.n() + oy; if (!a.ok) return;
         begin(); plot(x0, y0, s.color, 2);
@@ -347,8 +496,8 @@ inline void one(char level, char c, Args a) {
         begin(); line(x0, y0, x1, y1, false); joins(x0, y0, f("L%g %g", x1 + .5, y1 + .5), x1, y1); break;
     case 'Z': {
         Pt p[4]; for (int i = 0; i < 4; i++) { p[i].x = a.n() + ox; p[i].y = a.n() + oy; } int n = a.n(); if (p[0].x < 0 || !a.ok) return;
-        std::vector<Pt> v; if (n < 1) n = 1;
-        for (int i = 0; i <= n; i++) { double t = (double)i / n, u = 1 - t; Pt q = {u * u * u * p[0].x + 3 * u * u * t * p[1].x + 3 * u * t * t * p[2].x + t * t * t * p[3].x, u * u * u * p[0].y + 3 * u * u * t * p[1].y + 3 * u * t * t * p[2].y + t * t * t * p[3].y}; v.push_back(q); }
+        std::vector<Pt> v; if (n < 1) n = 1; // (whole pixels, cut off, not rounded: as the reference readers)
+        for (int i = 0; i <= n; i++) { double t = (double)i / n, u = 1 - t; Pt q = {u * u * u * p[0].x + 3 * u * u * t * p[1].x + 3 * u * t * t * p[2].x + t * t * t * p[3].x, u * u * u * p[0].y + 3 * u * u * t * p[1].y + 3 * u * t * t * p[2].y + t * t * t * p[3].y}; q.x = i == n ? p[3].x : floor(q.x + 1e-9); q.y = i == n ? p[3].y : floor(q.y + 1e-9); v.push_back(q); }
         begin(); polyline(v, false, false);
         joins((int)p[0].x, (int)p[0].y, f("C%g %g %g %g %g %g", p[1].x + .5, p[1].y + .5, p[2].x + .5, p[2].y + .5, p[3].x + .5, p[3].y + .5), (int)p[3].x, (int)p[3].y); break;
     }
@@ -372,10 +521,12 @@ inline void one(char level, char c, Args a) {
         rx = a.n(); ry = c == 'C' || c == 'A' || c == 'I' ? rx * ASPECT : a.n();
         if (!a.ok || a0 == a1) return;
         bool full = a1 - a0 >= 360, pie = c == 'I' || c == 'i', fills = pie || c == 'o';
-        std::vector<Pt> v; arcpts(cx, cy, a0, a1, rx, ry, v);
-        if (pie && !full) { Pt m = {cx, cy}; v.push_back(m); }
-        begin(); if (fills) polyfill(v);
-        polyline(v, pie || full, true);
+        int ix = (int)cx, iy = (int)cy, ir = (int)rx, jr = c == 'C' ? (int)ry : rnd(ry);
+        begin();
+        if (fills && full) disc(ix, iy, ir, jr);
+        else if (fills) { std::vector<Pt> v; arcpts(cx, cy, a0, a1, rx, jr, v); Pt m = {cx, cy}; v.push_back(m); polyfill(v); }
+        ring(ix, iy, ir, jr, (int)a0, (int)a1 + (a1 < a0 ? 360 : 0));
+        if (pie && !full) for (int k = 0; k < 2; k++) { double r = (k ? a1 : a0) * PI / 180; line(ix, iy, ix + rnd(rx * cos(r)), iy - rnd(jr * sin(r)), true); }
         std::string e;
         if (full) e = f("<ellipse cx=\"%g\" cy=\"%g\" rx=\"%g\" ry=\"%g\"", cx + .5, cy + .5, rx, ry);
         else {
@@ -388,9 +539,10 @@ inline void one(char level, char c, Args a) {
         int n = a.n(); std::vector<Pt> v; std::string d;
         for (int i = 0; i < n; i++) { Pt p; p.x = a.n() + ox; p.y = a.n() + oy; if (!a.ok) break; v.push_back(p); d += f(i ? "L%g %g" : "M%g %g", p.x + .5, p.y + .5); }
         if (v.size() < 2) return;
+        int lp = s.lpat; if (c == 'p' && !s.color) s.lpat = 0; // (an outline in colour 0 is not drawn: PabloDraw, icy)
         begin(); if (c == 'p') polyfill(v);
         polyline(v, c != 'l', false);
-        shape("<path d=\"" + d + (c != 'l' ? "Z\"" : "\"") + (c == 'p' ? " fill-rule=\"evenodd\"" : ""), c == 'p', true, false); break;
+        shape("<path d=\"" + d + (c != 'l' ? "Z\"" : "\"") + (c == 'p' ? " fill-rule=\"evenodd\"" : ""), c == 'p', true, false); s.lpat = lp; break;
     }
     case 'F':
         x0 = a.n() + ox; y0 = a.n() + oy; x1 = a.n(); if (!a.ok) return;
@@ -476,17 +628,41 @@ inline void polygons(int x0, int y0, int x1, int y1, const std::vector<unsigned 
 // ------------------------------------------------------------------ what BASIC calls
 
 // The 8x8 font: 256 glyphs, 8 bytes each, the left pixel the high bit.
-inline void rip_font(const char *g) { memcpy(rips::st().glyph, g, 2048); }
+inline void rip_font(const char *g) { memcpy(rips::glyphs(), g, 2048); }
+// Stroke font n (1 - 10), a .CHR file's bytes. 0 = it is none.
+inline int32_t rip_chr(int32_t n, const char *t, int32_t len) {
+    rips::Chr &c = rips::chr(n); const unsigned char *b = (const unsigned char *)t; int p = 0; c.ok = false;
+    auto w = [&](int i) { return i + 1 < len ? b[i] | b[i + 1] << 8 : 0; };
+    while (p < len && b[p] != 0x1A) p++;
+    int h = w(p + 1); if (p >= len || h + 16 >= len || b[h] != '+') return 0;
+    int count = w(h + 1), first = b[h + 4], at = h + 16, data = at + count * 3; if (data > len) return 0;
+    c.high = abs((signed char)b[h + 8]) + abs((signed char)b[h + 10]);
+    for (int i = 0; i < 256; i++) { c.g[i].has = false; c.g[i].s.clear(); }
+    for (int i = 0; i < count && first + i < 256; i++) {
+        auto &g = c.g[first + i]; g.has = true; g.w = b[at + count * 2 + i];
+        for (int q = data + w(at + i * 2); q + 1 < len; q += 2) {
+            int x = b[q], y = b[q + 1]; if (!(x & 128) && !(y & 128)) break;
+            auto v = [](int k) { return k & 64 ? (k & 63) - 64 : k & 63; };
+            g.s.push_back((x & 128) && (y & 128)); g.s.push_back(v(x)); g.s.push_back(v(y));
+        }
+    }
+    c.ok = true; return 1;
+}
 
-// Text t as a w x h picture and shapes. Returns how many commands it had (0 = no RIPscrip).
-inline int32_t rip_run(const char *t, int32_t len, int32_t w, int32_t h) {
-    using namespace rips; State &s = st(); int32_t n = 0;
+namespace rips {
+inline void fresh(int w, int h, bool quiet) {
+    State &s = st(); s.quiet = quiet;
     s.w = w; s.h = h; s.px.assign((size_t)w * h, 0); s.mark.assign((size_t)w * h, 0); s.ever.assign((size_t)w * h, 0); s.list.clear();
     s.svg.clear(); s.notes.clear(); s.run.clear(); s.runkey.clear(); s.lx = s.ly = -9999; s.objects = 0;
     s.color = 15; s.fcol = 15; s.thick = 1; s.lpat = 0xFFFF; s.xorm = s.mx = s.my = s.font = s.dir = 0; s.size = 1; memset(s.fpat, 255, 8);
+    s.fst = "S010F"; s.lst = "=00000001"; s.fnt = "Y00000100"; memset(&s.btn, 0, sizeof s.btn);
     reset();
-    const char *p = t, *e = t + len;
-    bool in = false, bol = true;
+}
+// Reads t: in = inside a line of commands already. Returns how many commands it had.
+inline std::string &plain() { static std::string s; return s; }
+// (bare: the commands without the lines they are in go to plain(), nothing is drawn.)
+inline int feed(const char *p, const char *e, bool in, bool bare = false) {
+    int n = 0; bool bol = true;
     while (p < e) {
         if (!in) { // !| starts commands at a line's start (Ctrl+A / Ctrl+B anywhere)
             if (((bol && *p == '!') || *p == 1 || *p == 2) && p + 1 < e && p[1] == '|') { in = true; p++; continue; }
@@ -494,26 +670,67 @@ inline int32_t rip_run(const char *t, int32_t len, int32_t w, int32_t h) {
         }
         if (*p != '|') { if (*p == '\n' || *p == '\r') { in = false; bol = true; } p++; continue; }
         p++;
-        std::string c; bool end = false;
+        std::string c, raw; bool end = false;
         for (; p < e && *p != '|'; p++) {
             if (*p == '\\' && p + 1 < e) {
                 if (p[1] == '\r' || p[1] == '\n') { p++; if (*p == '\r' && p + 1 < e && p[1] == '\n') p++; continue; } // goes on in the next line
-                c += *++p; continue;
+                c += *++p; raw += '\\'; raw += *p; continue;
             }
             if (*p == '\n' || *p == '\r') { end = true; break; }
-            c += *p;
+            c += *p; raw += *p;
         }
         if (end) { in = false; bol = true; }
         if (c.empty()) continue;
         size_t q = 0; char lv = 0;
         while (q < c.size() && c[q] >= '0' && c[q] <= '9') { if (!lv) lv = c[q]; q++; }
         if (q >= c.size()) continue;
+        if (bare) { if (c[q] != '#') { plain() += '|'; plain() += raw; n++; } continue; }
         Args a = {c.data() + q + 1, c.data() + c.size(), true}; n++;
         one(lv, c[q], a);
     }
-    flush();
+    if (!bare) flush();
     return n;
 }
+struct Kept { std::string text; State s; };
+inline Kept &kept() { static Kept k; return k; }
+} // namespace rips
+
+// Text t as a w x h picture and shapes. Returns how many commands it had (0 = no RIPscrip).
+inline int32_t rip_run(const char *t, int32_t len, int32_t w, int32_t h) { rips::fresh(w, h, false); return rips::feed(t, t + len, false); }
+
+// A RIP layer's commands ("|c0F|L..."), the picture only: on from the text that was kept last when t
+// starts with it. keep: this is the one to go on from.
+inline void rip_live(const char *t, int32_t len, int32_t w, int32_t h, int32_t keep) {
+    using namespace rips; Kept &k = kept(); int32_t n = (int32_t)k.text.size();
+    if (n && len >= n && k.s.w == w && k.s.h == h && !memcmp(t, k.text.data(), n) && (len == n || t[n] == '|')) { st() = k.s; feed(t + n, t + len, true); }
+    else { fresh(w, h, true); feed(t, t + len, true); }
+    if (keep && (int32_t)k.text.size() != len) { k.text.assign(t, len); k.s = st(); }
+    else if (keep && memcmp(t, k.text.data(), len)) { k.text.assign(t, len); k.s = st(); }
+}
+// The border colour that keeps a flood at x, y in the area of its colour, or nearest to it; + 256 when
+// it is that area exactly. -1 = none.
+inline int32_t rip_border(int32_t x, int32_t y) {
+    using namespace rips; State &s = st(); if (x < 0 || y < 0 || x >= s.w || y >= s.h) return -1;
+    std::vector<unsigned char> seen; std::vector<int> todo; int own = s.px[(size_t)y * s.w + x], best = -1; size_t least = (size_t)-1;
+    auto area = [&](int b, size_t most) { // b < 0: only pixels of its own colour
+        seen.assign(s.px.size(), 0); todo.assign(1, y * s.w + x); seen[todo[0]] = 1; size_t n = 0;
+        while (!todo.empty() && n < most) {
+            int i = todo.back(), u = i % s.w, v = i / s.w; todo.pop_back(); n++;
+            int q[4] = {u ? i - 1 : -1, u < s.w - 1 ? i + 1 : -1, v ? i - s.w : -1, v < s.h - 1 ? i + s.w : -1};
+            for (int k = 0; k < 4; k++) if (q[k] >= 0 && !seen[q[k]] && (b < 0 ? s.px[q[k]] == own : s.px[q[k]] != b)) { seen[q[k]] = 1; todo.push_back(q[k]); }
+        }
+        return n;
+    };
+    size_t want = area(-1, (size_t)-1);
+    for (int b = 15; b >= 0; b--) if (b != own) { size_t n = area(b, least); if (n < least) { least = n; best = b; } if (n == want) break; }
+    return best < 0 ? -1 : best + (least == want ? 256 : 0);
+}
+// A .rip file's commands alone, "|c0F|L..." (rip_text 5): how many there are.
+inline int32_t rip_strip(const char *t, int32_t len) { rips::plain().clear(); return rips::feed(t, t + len, false, true); }
+// Is colour i anywhere in the picture (one that is not may be made another of the 64)?
+inline int32_t rip_used(int32_t i) { const std::vector<unsigned char> &p = rips::st().px; return memchr(p.data(), i & 15, p.size()) ? 1 : 0; }
+inline int32_t rip_index(int32_t x, int32_t y) { rips::State &s = rips::st(); return x < 0 || y < 0 || x >= s.w || y >= s.h ? -1 : s.px[(size_t)y * s.w + x] & 15; }
+inline int32_t rip_ispal(int32_t i) { return rips::st().pal[i & 15]; }
 // The picture into dst (32 bit). clear: what was never drawn on stays see-through.
 inline void rip_image(uintptr_t dst, int32_t clear) {
     rips::State &s = rips::st(); uint32_t *d = (uint32_t *)dst, c[16];
@@ -555,9 +772,23 @@ inline int32_t rip_areas(uintptr_t src, int32_t w, int32_t h, double tol) {
     }
     return (int32_t)s.areas.size();
 }
-// The shapes as an <svg> (which 0) / what was left out (1) / rip_areas' lines (2): first its length, then the text.
+namespace rips {
+inline const std::string &pick(int which) {
+    State &s = st(); static std::string o;
+    if (which == 2) return s.areas;
+    if (which == 3) { // the hot places: kind x y x y, label, host command (tabs between), a line each
+        o.clear(); for (const Hot &h : s.hots) { char b[80]; snprintf(b, sizeof b, "%c\t%d\t%d\t%d\t%d\t", h.kind, h.x0, h.y0, h.x1, h.y1); o += b + h.label + "\t" + h.host + "\n"; }
+        return o;
+    }
+    if (which == 5) return plain();
+    if (which == 4) { char b[16]; snprintf(b, sizeof b, "c0%c W0%d ", "0123456789ABCDEF"[s.color], s.xorm); o = b + s.fst + " " + s.lst + " " + s.fnt; return o; } // what is in force
+    return which == 1 ? s.notes : s.svg;
+}
+}
+// The shapes as an <svg> (which 0) / what was left out (1) / rip_areas' lines (2) / the hot places (3) / the
+// colour, mode, fill, line and font commands in force (4) / rip_strip's commands (5): first its length, then the text.
 inline int32_t rip_text_len(int32_t which, int32_t back) {
-    using namespace rips; State &s = st(); if (which) return (int32_t)(which == 2 ? s.areas : s.notes).size();
+    using namespace rips; State &s = st(); if (which) return (int32_t)pick(which).size();
     std::string o = f("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%g\" height=\"%g\" viewBox=\"0 0 %g %g\">\n", s.w, s.h, s.w, s.h);
     char t[16];
     if (back) { snprintf(t, sizeof t, "#%06X", ega(s.pal[0]) & 0xFFFFFF); o += f("<rect id=\"background\" x=\"0\" y=\"0\" width=\"%g\" height=\"%g\" fill=\"", s.w, s.h) + t + "\"/>\n"; }
@@ -569,5 +800,5 @@ inline int32_t rip_text_len(int32_t which, int32_t back) {
     }
     s.svg = o + "</svg>"; return (int32_t)s.svg.size();
 }
-inline void rip_text(int32_t which, char *dst) { rips::State &s = rips::st(); const std::string &t = which == 2 ? s.areas : which ? s.notes : s.svg; memcpy(dst, t.data(), t.size()); }
+inline void rip_text(int32_t which, char *dst) { const std::string &t = rips::pick(which); memcpy(dst, t.data(), t.size()); }
 #endif
