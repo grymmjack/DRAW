@@ -15,7 +15,9 @@
 '   buttons  the RIP Button and RIP Region tools (a RIP workspace has them in the toolbox): a box
 '            dragged is a |1B style (when it is another) + |1U, or a |1M; their places show while the
 '            tool is in hand (RIPL_overlay); a click on one says what it sends.
-' QA: rip-layer.sh, rip-buttons.sh; DEV/vector/unit.cpp. Dump: RIPL slot bytes commands undone, RIPT the recording.
+'   export   one RIP layer: its recording as it is, or RIPL_compile%; several, or with others: the
+'            picture is compiled - new commands, drawn again and compared before they are written.
+' QA: rip-layer.sh, rip-buttons.sh, rip-compile.sh; DEV/vector/unit.cpp. Dump: RIPL slot bytes commands undone, RIPT the recording.
 '
 ' @author Rick Christy <grymmjack@gmail.com>
 '
@@ -27,6 +29,7 @@ CONST RIPL_ACT_FILE = 3761   ' Layer > NEW RIP LAYER FROM FILE...
 CONST RIPL_ACT_EXPORT = 3762 ' its panel's EXPORT: the recording as a .rip
 CONST RIPL_ACT_BUTTON = 3763 ' the RIP Button tool
 CONST RIPL_ACT_REGION = 3764 ' the RIP Region tool
+CONST RIPL_ACT_COMPILE = 3765 ' its panel's COMPILED: the picture as new commands
 CONST RIPL_LOOKS = "RAISED FRAMED CHISELED SUNKEN PLAIN" ' a button's looks
 CONST RIPL_PTS = 4000        ' a stroke's points, before the ones on a line are dropped
 

@@ -458,6 +458,21 @@ Export converts the canvas to **half-block** ANSI (each character cell shows two
 
 A byte-exact **SAUCE** record (dimensions + font) is appended. Use **Selection** as the source to mock a scene in pixels and export just one section to ANSI.
 
+**TEXT** chooses the characters' encoding: `CP437` for DOS viewers and BBSes, `UTF-8` for a terminal of today (`cat picture.utf8ans`). UTF-8 files have no SAUCE record, and every line ends with a color reset. A TEXTMODE layer goes out the same way: Export As, a name ending in `.utf8ans`.
+
+### Sixel pictures (**File → EXPORT SIXEL…**)
+
+Sixel is how terminals show real pixels: a DEC VT340 from 1987, and today xterm, foot, WezTerm, Windows Terminal, Konsole and others. `cat picture.six` shows the picture in the terminal.
+
+| Control | What it does |
+| --- | --- |
+| **COLORS** | 2 – 256 registers; a VT340 has 16 |
+| **DITHER** | How much it mixes colors when there are more |
+| **SCALE** | Each pixel as 1 – 8, for screens with small pixels |
+| **TRANSPARENT** | See-through pixels stay the terminal's background |
+
+Sixel files (`.six`, `.sixel`) open like any picture, also when they sit in the middle of other terminal output. From the command line: `DRAW art.png --export art.six --export-set COLORS=16 --export-set SCALE=2`.
+
 > 💡 **Round-trip tip:** `PER-PIXEL` keeps every pixel but renders ~8× larger in a terminal/viewer; `1:1 8PX` maps 8×16-pixel blocks to one cell, so exported terminal art re-imports at its original size.
 
 <div class="page-break"></div>

@@ -140,6 +140,7 @@ FOR exportQb64I% = 1 TO _COMMANDCOUNT
 NEXT exportQb64I%
 
 BATCH_parse_args                      ' --export / --export-anim / --cycle (run on the first frame).
+TTXL_parse_args                       ' --teletext FILE (its pages as layers, once the document is up)
 RIPL_parse_args                       ' --rip FILE (a RIP layer, once the document is up)
 VECX_parse_args                       ' --vector-svg FILE (a vector layer, once the document is up)
 DSTRX_parse_args                      ' --draw-string / --draw-string-set (layers once the document is up)
@@ -498,6 +499,7 @@ DO
         END IF
         CANVAS_DIRTY%         = FALSE
         CMDLINE_PENDING_FILE$ = ""                                        ' Clear after loading
+        CLI_HAS_DOC = TRUE
         WS_startup_doc ' left in TEXTMODE and this file has a TEXTMODE layer: back to it
     ELSEIF CMDLINE_FIRST_FRAME% THEN
         CMDLINE_FIRST_FRAME% = FALSE
@@ -506,6 +508,8 @@ DO
         ' --new / --new-set / --textmode (TXC): that document, no dialog
         IF NEWIMG_cli_start% = 0 THEN
             IF NEWIMG_on_startup% THEN DRW_new_canvas
+        ELSE
+            CLI_HAS_DOC = TRUE
         END IF
     END IF
     ' --palette: after the document, so it wins over any embedded palette.
@@ -518,6 +522,7 @@ DO
     END IF
     ' --draw-string: its layers, on the document (and in its palette) - TOOLS/DRAW-STR-RUN
     IF LEN(DSTRX_CLI_SRC) _ORELSE LEN(DSTRX_CLI_IMP) _ORELSE DSTRX_CLI_TRACE _ORELSE DSTRX_CLI_TM _ORELSE LEN(DSTRX_CLI_SVG) THEN DSTRX_cli_apply
+    IF LEN(TTXL_CLI) THEN TTXL_cli_apply ' --teletext (TOOLS/TELETEXT-LAYER)
     IF LEN(RIPL_CLI) THEN RIPL_cli_apply ' --rip (TOOLS/RIP-LAYER)
     IF LEN(VECX_CLI_SVG) THEN VECX_cli_apply ' --vector-svg (TOOLS/VECTOR-RUN)
 

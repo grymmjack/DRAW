@@ -170,6 +170,101 @@ FUNCTION RIPL_only%
     RIPL_only% = r
 END FUNCTION
 
+''
+' Whether File > EXPORT RIPSCRIP compiles the picture: a RIP layer shows (with others, or RIPL_only%
+' had it), or no vector layer does and it is a RIPscrip screen; --export-set COMPILE=1.
+FUNCTION RIPL_compiles%
+    DIM i AS INTEGER, vectors AS INTEGER
+    IF QBGX_opt$("COMPILE") = "1" THEN RIPL_compiles% = -1: EXIT FUNCTION
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& THEN
+            IF VSV_shows%(i) THEN
+                IF RIPL_is%(i) THEN RIPL_compiles% = -1: EXIT FUNCTION
+                IF VECX_is%(i) THEN vectors = -1
+            END IF
+        END IF
+    NEXT i
+    RIPL_compiles% = (vectors = 0 _ANDALSO RIPL_fits% <> 0)
+END FUNCTION
+
+''
+' The picture - slot's, or (slot 0) every visible layer's - as new commands that draw it pixel for
+' pixel (native/rip_compile.h), its places to click after it, to the .rip file f. The file is
+' replayed and compared before it is written.
+FUNCTION RIPL_compile% (slot AS INTEGER, f AS STRING)
+    DIM src AS LONG, img AS LONG, od AS LONG, m AS _MEM, i AS LONG, n AS LONG, c AS _UNSIGNED LONG, last AS _UNSIGNED LONG, e AS INTEGER, others AS INTEGER, t AS STRING, s AS STRING, p AS LONG, q AS LONG, z AS INTEGER, best AS INTEGER, hots AS STRING, places AS LONG, holes AS LONG
+    VSV_ERR = ""
+    IF SCRN.canvasW& > VRP_W _ORELSE SCRN.canvasH& > VRP_H THEN VSV_ERR = "a RIPscrip screen is 640 x 350: this document is" + STR$(SCRN.canvasW&) + " x" + STR$(SCRN.canvasH&): EXIT FUNCTION
+    VRP_font
+    img = _NEWIMAGE(VRP_W, VRP_H, 32): IF img >= -1 THEN VSV_ERR = "no memory": EXIT FUNCTION
+    IF slot THEN
+        RIPL_run slot, "", -1
+        m = _MEMIMAGE(img): rip_image m.OFFSET, -1: _MEMFREE m
+    ELSE
+        src = LAYERS_flatten&: od = _DEST: _DONTBLEND src: _PUTIMAGE (0, 0), src, img: _DEST od: _FREEIMAGE src
+    END IF
+    ' the 16 colours: the picture's own, the commonest first; the back is colour 0
+    VRP_start: e = -1
+    m = _MEMIMAGE(img): n = CLNG(VRP_W) * VRP_H * 4
+    FOR i = 0 TO n - 4 STEP 4
+        _MEMGET m, m.OFFSET + i, c
+        IF _ALPHA32(c) < 128 THEN holes = holes + 1: _CONTINUE
+        IF e < 0 _ORELSE c <> last THEN e = VRP_ega%(c): last = c: IF rip_ega~&(e) <> (c OR &HFF000000~&) THEN others = -1
+        VRP_USE(e) = VRP_USE(e) + 1
+    NEXT i
+    VRP_USE(0) = VRP_USE(0) + holes
+    IF holes = 0 THEN
+        FOR i = 1 TO 63: IF VRP_USE(i) > VRP_USE(best) THEN best = i
+        NEXT i
+    END IF
+    VRP_palette best
+    IF others THEN VRP_say "colours RIPscrip does not have: the nearest taken"
+    n = rip_compile&(m.OFFSET, VRP_W, VRP_H): _MEMFREE m: _FREEIMAGE img
+    s = SPACE$(n): IF n THEN rip_text 6, s
+    p = 1
+    DO WHILE p <= n
+        q = RIPL_next&(s, p): VRP_cmd MID$(s, p + 1, q - p - 1): p = q
+    LOOP
+    FOR z = 1 TO LAYER_COUNT%
+        FOR i = 1 TO MAX_LAYERS
+            IF LAYERS(i).imgHandle& THEN IF LAYERS(i).zIndex% = z THEN EXIT FOR
+        NEXT i
+        IF i > MAX_LAYERS THEN _CONTINUE
+        IF (slot = 0 _ORELSE i = slot) _ANDALSO RIPL_is%((i)) <> 0 THEN
+            IF slot = 0 THEN IF VSV_shows%((i)) = 0 THEN _CONTINUE
+            RIPL_run (i), "", -1
+            hots = SPACE$(rip_text_len&(3, 0)): IF LEN(hots) THEN rip_text 3, hots
+            p = 1
+            DO WHILE p <= LEN(hots)
+                q = INSTR(p, hots, CHR$(10)): RIPL_place MID$(hots, p, q - p): places = places + 1: p = q + 1
+            LOOP
+        END IF
+    NEXT z
+    t = VRP_done$
+    n = rip_compile_wrong&(t, LEN(t), VRP_W, VRP_H)
+    IF slot THEN RIPL_run slot, "", -1
+    IF n THEN VSV_ERR = "the compiled picture is not the same (" + _TOSTR$(n) + " pixels)": EXIT FUNCTION ' (never seen)
+    IF CLAY_write_file%(f, t) = 0 THEN VSV_ERR = "cannot write " + f: EXIT FUNCTION
+    VSV_INFO = "the picture compiled," + STR$(LEN(t)) + " bytes" + _IIF(slot, " (the recording has" + STR$(LEN(RIPL_text$(RIPL_src$(slot)))) + ")", "") + _IIF(places, "," + STR$(places) + " places to click", "") + _IIF(LEN(VRP_NOTE), "; " + VRP_NOTE, "")
+    RIPL_compile% = -1
+END FUNCTION
+
+''
+' The place of line l (rip_text 3) as a mouse region: a button's looks are in the picture already.
+SUB RIPL_place (l AS STRING)
+    DIM i AS INTEGER, p AS LONG, q AS LONG, w AS STRING, box AS STRING, sends AS STRING, fl AS INTEGER
+    p = 1
+    FOR i = 0 TO 7
+        q = INSTR(p, l + CHR$(9), CHR$(9)): w = MID$(l, p, q - p): p = q + 1
+        SELECT CASE i
+            CASE 1 TO 4: box = box + VRP_m$(VAL(w), 2)
+            CASE 6: sends = w
+            CASE 7: fl = VAL(w)
+        END SELECT
+    NEXT i
+    VRP_cmd "1M00" + box + CHR$(48 + (fl AND 1)) + CHR$(48 - ((fl AND 2) <> 0)) + "00000" + RIPL_esc$(sends)
+END SUB
+
 FUNCTION RIPL_export% (slot AS INTEGER, f AS STRING)
     DIM t AS STRING
     t = RIPL_text$(RIPL_src$(slot))
@@ -805,11 +900,12 @@ SUB RIPL_action (act AS INTEGER)
             END IF
             IF RIPL_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash "RIP BUTTONS AND REGIONS GO ON A RIP LAYER (LAYER > NEW RIP LAYER)" ELSE STATUS_flash _IIF(act = RIPL_ACT_BUTTON, "RIP BUTTON", "RIP REGION") + ": DRAG A BOX. ITS TEXT AND WHAT IT SENDS ARE IN THE RIP PANEL. CLICK ONE TO SEE ITS OWN"
             SCENE_DIRTY% = TRUE
-        CASE RIPL_ACT_EXPORT
+        CASE RIPL_ACT_EXPORT, RIPL_ACT_COMPILE
             IF RIPL_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash "THIS IS NOT A RIP LAYER": EXIT SUB
             f = CYCX_save_dialog$("Export RIP", "RIP picture (*.rip)|*.rip", ".rip")
             IF f = "" THEN EXIT SUB
-            IF RIPL_export%(CURRENT_LAYER%, f) THEN
+            IF act = RIPL_ACT_COMPILE THEN ok = RIPL_compile%(CURRENT_LAYER%, f) ELSE ok = RIPL_export%(CURRENT_LAYER%, f)
+            IF ok THEN
                 STATUS_flash "EXPORTED " + RECENT_extract_filename$(f) + ": " + UCASE$(VSV_INFO): SOUND_play SND_NEW_FILE
             ELSE
                 STATUS_flash "NOT EXPORTED: " + UCASE$(VSV_ERR)
@@ -842,7 +938,7 @@ END SUB
 
 SUB RIPL_cli_apply
     DIM p AS LONG, f AS STRING, d AS LONG, r AS INTEGER
-    IF RIPL_fits% = 0 _ANDALSO CANVAS_DIRTY% = 0 _ANDALSO LEN(CURRENT_DRW_FILENAME$) = 0 THEN DRW_create_canvas_at_size VRP_W, VRP_H
+    IF RIPL_fits% = 0 _ANDALSO CLI_HAS_DOC = 0 _ANDALSO CANVAS_DIRTY% = 0 _ANDALSO LEN(CURRENT_DRW_FILENAME$) = 0 THEN DRW_create_canvas_at_size VRP_W, VRP_H
     DO WHILE LEN(RIPL_CLI)
         p = INSTR(RIPL_CLI, CHR$(0)): f = LEFT$(RIPL_CLI, p - 1): RIPL_CLI = MID$(RIPL_CLI, p + 1)
         IF LCASE$(f) = "new" THEN r = RIPL_add_layer%("", "") ELSE r = RIPL_file_layer%(f)

@@ -427,6 +427,16 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `L-Drag` | A button / a region that can be clicked, as the RIP panel is set |
 | `L-Click` one | Take its text and what it sends into the panel |
 
+### Teletext layers (TELETEXT workspace, or the command palette)
+
+| Input | Action |
+| ----- | ------ |
+| `L-Click` / `L-Drag` | Sixel Pencil: sixels in the FG color |
+| `R-Click` / `R-Drag` | Sixel Pencil: sixels in the BG color |
+| `L-Click` | Place Code: the panel's code into the cell; again takes it out |
+| `R-Click` | Place Code: take up the code that is there |
+| `T`, click, type | Text on the character grid; Enter = next line, Esc = done |
+
 ### Direct Select (`A`, the white arrow)
 | Input | Action |
 |-------|--------|

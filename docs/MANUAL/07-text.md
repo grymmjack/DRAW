@@ -188,6 +188,26 @@ On a PETSCII layer the **Character Map** looks like Petmate's: the layer's colou
 
 **Painting with a character.** Pick a character in the Character Map and the drawing tools paint it: drag the brush over the layer and every cell you cross gets that character in the colour you paint with (the eraser empties cells). Lines, rectangles, ellipses and fills do the same. Clicking a character while typing also types it; right-click picks it without typing. Click **BRUSH** in the footer (or run *TEXTMODE: Character brush on / off* from the command palette) to go back to half blocks.
 
+### UNICODE layers: art for terminals of today
+
+The fourth **KIND**, UNICODE, has two things the others lack: any color (each layer up to 256 of them, each any RGB), and thousands of characters more. Old systems cannot show it; a terminal of today can.
+
+**DRAW** in the TEXTMODE panel says which parts of a cell the drawing tools paint:
+
+| DRAW | Parts of a cell | Who can show it |
+| --- | --- | --- |
+| **HALF** | 1 × 2 | every terminal |
+| **QUAD** | 2 × 2 | every terminal |
+| **SEXTANT** | 2 × 3 | Unicode 13 (2020): many |
+| **OCTANT** | 2 × 4 | Unicode 16 (2024): few yet |
+| **BRAILLE** | 2 × 4 dots, one color a cell | every terminal |
+
+A cell still has only two colors. Where a third comes in, the nearest of the two gives way.
+
+**KEYS** has the characters, in 32 pages of 256: `<` and `>` turn them, `U+...` finds one by its number or pasted. A click types it at the cursor and makes it the brush; a right-click only makes it the brush. A small dot is a character the page lacks. The glyphs come from GNU Unifont, drawn at the layer's cell size, wherever the layer's own font has none.
+
+Save it with **Export As** as `.utf8ans` (24-bit colors) or `.txt`, or as a picture. Every other text format gets the nearest ANSI cells, and the status bar says how many characters became `?`. Changing KIND back to ANSI does the same to the layer; `Ctrl+Z` brings it back. UTF-8 art with characters DOS never had opens as a UNICODE layer by itself.
+
 ### Fill on a TEXTMODE layer
 
 On a TEXTMODE layer the **Fill** tool (F) fills cells, not pixels. Its Tool Options bar gets two more rows:

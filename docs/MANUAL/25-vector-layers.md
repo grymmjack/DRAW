@@ -20,6 +20,7 @@ This chapter also covers three tools that work on ordinary picture layers too:
 - [Animation](#animation)
 - [Files: SVG, PDF, EPS, RIPscrip, QB64](#files-svg-pdf-eps-ripscrip-qb64)
 - [RIP layers](#rip-layers)
+- [Teletext layers](#teletext-layers)
 - [Transparency](#transparency)
 - [Warp](#warp)
 - [Slices](#slices)
@@ -205,7 +206,44 @@ FLASH turns the colors while the mouse button is down, and CLEAR SCREEN wipes th
 - **Colors**: 16 at a time, out of the EGA's 64. A new EGA color takes the place of one the picture does not use; anything else becomes the nearest.
 - **Undo**: a recording only goes forward, so `Ctrl+Z` takes the last action back and no more. Turn **ONE UNDO** off in the panel for DRAW's usual undo.
 - **EXPORT...** writes the recording as a `.rip`. File > EXPORT RIPSCRIP does the same when the RIP layer is the only one showing.
-- From the command line: `--rip FILE` (or `--rip new`), with `--export OUT.rip` or `OUT.png`.
+- **COMPILED...** throws the recording away and writes new commands for the finished picture: filled shapes, lines, floods and text that draw it again, pixel for pixel. After a lot of drawing over it is often shorter. What a caller sees while it loads is in another order.
+- **Several layers**: with more than one layer showing, File > EXPORT RIPSCRIP compiles what you see, and buttons and regions stay clickable. This works for picture layers too, in a 640 x 350 document. DRAW replays the file and compares it before it is saved. Shaded and dithered pictures make long files.
+- From the command line: `--rip FILE` (or `--rip new`), with `--export OUT.rip` or `OUT.png`. `--export-set COMPILE=1` compiles.
+
+## Teletext layers
+
+Teletext is the text and picture service televisions showed from the 1970s on: pages of 40 x 25 cells in 8 colors. A cell is a letter or a block of 2 x 3 dots, its sixels. A **teletext layer** is such a page. It needs a 480 x 500 document: File > New > SYSTEMS > TELETEXT, then **Layer > NEW TELETEXT LAYER**. A `.tti` or `.t42` file opens as a document of its own, a layer a page.
+
+Teletext has one rule that makes it hard to draw: a color change is a *control code*, and the code takes up a cell. You do not have to think about it. Paint with any of the drawing tools and DRAW puts the codes where they fit, hiding most of them.
+
+- **Brush, Line, Rectangle, Ellipse, Polygon, Fill, Eraser ...** paint sixels in the nearest of the 8 colors.
+- **Sixel Pencil** sets one sixel at a time: left button FG, right button BG.
+- **Text** (`T`): click a cell and type. FG is the letters' color, BG what they stand on; right-click for the other way round. Enter goes to the next line, Esc ends it.
+
+### Clashes
+
+Now and then a color changes where no code fits. That cell is framed in orange and the status bar counts it. The TELETEXT panel (where LAYER PROPERTIES is) has three ways out:
+
+| Button | What it does |
+| ------ | ------------ |
+| **MAKE ROOM** | The cell before gives way to the code. |
+| **RECOLOR** | The cell keeps to the two colors it has there. |
+| **ACCEPT** | The picture becomes what teletext shows now. |
+
+### The panel
+
+- **SHOW CODES** marks every cell that holds a code: `SR` sixels red, `AY` yellow text, `NB` new background, `HG` hold.
+- **EDIT: CODES** turns DRAW's own placing off. Choose a **CODE** and put it in a cell with the **Place Code** tool; the same click again takes it out, a right-click takes up the code that is there.
+- **DOUBLE HEIGHT**, **FLASH**, **CONCEAL** and **SEPARATED** (gaps between the sixels) go on what you paint and type from then on. Double height is for text. **REVEAL** shows what is concealed.
+- **FROM LAYERS** turns what the other layers show into sixels, DITHER says how much it mixes colors.
+- **LETTERS** picks the country's own characters. **PAGE** is the page number and subpage, **LINKS** where the red, green, yellow and blue keys go.
+- **LEVEL 2.5** gives the page 8 colors of its own out of 4096, a color around it, side panels for wide screens, and orders that mend clashes without a cell. Older televisions show the page without them. Characters of a page's own (DRCS) are not supported.
+
+### Files
+
+**EXPORT...** in the panel writes `.tti`, `.t42` (packets, for a Raspberry Pi teletext inserter), `.bin` (1000 codes), an edit.tf link, or a `.gif` that flashes. Several teletext layers are several pages; layers with the same page number become its subpages. **COPY LINK** puts the page on the clipboard as a link that opens in edit.tf, and NEW TELETEXT LAYER FROM A COPIED LINK (command palette) reads one. On the command line: `--teletext FILE`, `--export page.tti`, `--export-anim page.gif`.
+
+The **TELETEXT** workspace puts the Sixel Pencil, Show Codes and Place Code in the toolbox.
 
 ## Transparency
 

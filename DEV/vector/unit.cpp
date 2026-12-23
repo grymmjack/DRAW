@@ -4,6 +4,9 @@
 #include "../../native/vector_geom.h"
 #include "../../native/warp.h"
 #include "../../native/rip_script.h"
+#include "../../native/sixel.h"
+#include "../../native/uni_cell.h"
+#include "../../native/teletext.h"
 #include "../../native/vector_offset.h"
 #include "../../native/font_outline.h"
 #include "../../native/vector_smooth.h"
@@ -97,6 +100,84 @@ int main() {
       check("rip: text measured", size("|c0F") + " " + size("|Y00000300") + " " + size("|Y00010100"), "16x8 48x24 8x16"); }
     check("trace: a pixel", traced("....#....", 3), "M1 1L2 1L2 2L1 2Z");
     { std::string d = traced("#####...##.#.##...#####", 5); check("trace: two parts", std::count(d.begin(), d.end(), 'M') > 1 ? "ok" : d, "ok"); }
+    { // the compiler: whatever a script draws comes back pixel for pixel, and shorter than its pixels
+      auto comp = [&](const char *name, const std::string &src, size_t most) {
+          std::string t = "!" + src; rip_run(t.c_str(), (int32_t)t.size(), 640, 350); std::vector<uint32_t> p(640 * 350); rip_image((uintptr_t)&p[0], 0);
+          int n = rip_compile((uintptr_t)&p[0], 640, 350); std::string c = text(6), f = "!|*" + c + "\r\n";
+          int bad = rip_compile_wrong(f.c_str(), (int32_t)f.size(), 640, 350); if (getenv("RIPC")) printf("  %s: %d bytes %s\n", name, n, c.substr(0, 300).c_str());
+          check(name, bad ? std::to_string(bad) + " wrong" : (size_t)n > most ? "long: " + std::to_string(n) : "ok", "ok"); };
+      comp("compile: nothing", "|c04", 0); comp("compile: a bar", "|S0104|B0A0A5050", 16); comp("compile: a line", "|c02|L0A0A8055", 14);
+      comp("compile: a ring", "|c03|C5A5A20", 12); comp("compile: a disc", "|S0105|c05|o5A5A2015", 24);
+      comp("compile: a pattern", "|S0906|B0A0A5050", 40); comp("compile: a pattern of its own", "|s3C42819981423C0004|B0A0ACACA", 60); { static char g[2048]; memset(g, 0, sizeof g); for (int i = 33 * 8; i < 127 * 8; i++) g[i] = (char)(i * 37 % 251); rip_font(g); }
+      comp("compile: text", "|c0E|@1414HELLO \\| BBS", 60); comp("compile: a flood", "|c0F|P050A0A5A1A8A6A3A8A1A5A|S0102|F40300F", 160);
+      comp("compile: things over things", "|S0101|BA0A0HH8P|c0E|S0104|p033DDB0505035A|c0A|C9A5A1P|S0203|B50507070|c0F|L00008050|=00000003|LA0203040", 1800); }
+    { // Unicode cells
+      check("unicode: pages", std::to_string(uc_load("ASSETS/FONTS/UNIFONT/unifont-pages.bin")), "31");
+      auto U = [](int c) { char b[12]; snprintf(b, sizeof b, "%X", (unsigned)c); return std::string(b); };
+      auto M = [&](int bits, int w, int h) { int c = uc::from(uc::widen(bits, w, h)); return c < 256 ? std::to_string(c) : U(uc_cp(c)); };
+      std::string e; int miss = 0; for (int b = 0; b < 256; b++) { if (uc::from(uc::widen(b, 2, 4)) < 0) miss++; if (b < 64 && uc::from(uc::widen(b, 2, 3)) < 0) miss++; }
+      check("unicode: every octant and sextant", std::to_string(miss), "0");
+      check("unicode: mosaics", M(1, 2, 2) + " " + M(9, 2, 2) + " " + M(1, 2, 3) + " " + M(62, 2, 3) + " " + M(4, 2, 4) + " " + M(9, 2, 4) + " " + M(254, 2, 4) + " " + M(21, 2, 3) + " " + M(3, 2, 4), "2598 259A 1FB00 1FB3B 1CD00 1CD04 1CDE5 221 1FB82");
+      check("unicode: a code and back", U(uc_cp(uc_code(0x2603))) + " " + std::to_string(uc_code(0x4E00)) + " " + std::to_string(uc_has(uc_code(0x2603))) + std::to_string(uc_has(uc_code(0x378))), "2603 -1 10");
+      { std::vector<uint32_t> px; for (int i = 0; i < 4000; i++) px.push_back(0xFF000000u | (i % 200) << 16 | (i / 20) << 8 | 40); auto was = px; int got = uc_reduce((intptr_t)px.data(), 4000, 240), worst = 0;
+        for (int i = 0; i < 4000; i++) for (int k = 0; k < 24; k += 8) worst = std::max(worst, std::abs((int)(px[i] >> k & 255) - (int)(was[i] >> k & 255)));
+        std::vector<uint32_t> few{0xFF010203u, 0xFF040506u}; check("unicode: 4000 colours as 240, none far off", std::to_string(got) + (worst <= 16 ? " near " : " far ") + std::to_string(uc_reduce((intptr_t)few.data(), 2, 240)) + (few[0] == 0xFF010203u ? " same" : " other"), "240 near 2 same"); }
+      check("unicode: braille", U(uc_cp(uc::braille(1 | 128))) + " " + std::to_string(uc::dots(uc_code(0x28FF))), "2881 255");
+      unsigned char c[4] = {32, 7, 0, 2}; int16_t I[8] = {4, 4, 4, 4, 4, 4, 4, 4};
+      auto P = [&](int res, int m, int col) { for (auto &i : I) i = col; int r = uc_paint((char *)c, res, m, (char *)I); return std::to_string(r) + ":" + (uc::code(c) < 256 ? std::to_string(uc::code(c)) : U(uc_cp(uc::code(c)))) + "/" + std::to_string(c[1]) + "/" + (c[3] & 1 ? "-" : std::to_string(c[2])); };
+      e = P(uc::OCT, 4, 4); e += " " + P(uc::OCT, 4, 4); e += " " + P(uc::OCT, 1, 4); e += " " + P(uc::OCT, 250, 2); e += " " + P(uc::OCT, 1, 200); e += " " + P(uc::OCT, 255, -1);
+      check("unicode: painting octants", e, "1:1CD00/4/- 0:1CD00/4/- 1:2598/4/- 1:259F/2/4 1:1CEA8/200/2 1:32/7/0");
+      e = P(uc::BRAIL, 1, 9); e += " " + P(uc::BRAIL, 128, 12); e += " " + P(uc::BRAIL, 1, -1); e += " " + P(uc::BRAIL, 255, -1);
+      check("unicode: painting dots", e, "1:2801/9/- 1:2881/12/- 1:2880/12/- 1:32/7/0");
+      check("unicode: mirrored", U(uc_cp(uc_flip(uc_code(0x259B), 0))) + " " + U(uc_cp(uc_flip(uc_code(0x259B), 1))) + " " + U(uc_cp(uc_flip(uc_code(0x259B), 2))) + " " + U(uc_cp(uc_flip(uc_code(0x1FB00), 0))) + " " + std::to_string(uc_flip(uc_code(0x1FB00), 2)) + " " + U(uc_cp(uc_flip(uc_code(0x2801), 1))), "259C 2599 259C 1FB01 -1 2840");
+      check("unicode: nearest CP437", std::to_string(uc_classic(uc_code(0x2501))) + " " + std::to_string(uc_classic(uc_code(0x256D))) + " " + std::to_string(uc_classic(uc_code(0x1FB3B))) + " " + std::to_string(uc_classic(uc_code(0x2603))) + " " + std::to_string(uc_classic(uc_code(0x2580 + 0x19))), "196 218 178 63 178");
+      std::vector<char> b(256 * 128); uc_bits(uc_code(0x1FB00) >> 8, 8, 16, b.data()); int n = 0; for (int i = 0; i < 128; i++) n += b[i]; check("unicode: a sextant is 4 x 6", std::to_string(n), "24");
+      std::vector<uint32_t> px(16 * 16, 0); px[5 * 16 + 9] = 0xFFFF0000; px[6 * 16 + 9] = 0xFFFF0000;
+      n = uc_hits(0, (intptr_t)px.data(), 16, 16, 0, 0, 8, 16, 2, 1, uc::OCT); check("unicode: a stroke's parts", std::to_string(n) + " " + std::to_string(uc_hit(0, 0)) + " " + std::to_string(uc_hit(0, 2)), "1 1 4");
+    }
+    { // teletext: codes to picture, picture to codes
+      auto S = []() { std::string s(ttx_save(), 0); ttx_text(&s[0]); return s; };
+      std::string was; auto solved = [&]() -> std::string & { was = std::to_string(ttx_solve()); return was; };
+      auto codes = [&](int r, int from, int to) { std::string o; char b[4]; for (int c = from; c < to; c++) { snprintf(b, sizeof b, "%02X ", (unsigned)ttx_code(c, r)); o += b; } return o; };
+      auto line = [](int r, const char *t, int fg, int bg) { for (int c = 0; t[c]; c++) if (t[c] != ' ') ttx_char(c, r, t[c], fg, bg); };
+      ttx_load("", 0); check("teletext: empty", (solved(), was + codes(0, 0, 3)), "020 20 20 ");
+      line(1, "  HELLO", 3, 0); check("teletext: a code before the text", (solved(), was + codes(1, 0, 8)), "020 03 48 45 4C 4C 4F 20 ");
+      line(2, "HELLO", 7, 0); check("teletext: white needs none", (solved(), was + codes(2, 0, 3)), "048 45 4C ");
+      line(3, "HELLO", 3, 0); check("teletext: no room for the code is a clash", ttx_solve() ? "clash" : "fits", "clash");
+      ttx_accept(-1, 0); check("teletext: taken as it shows", std::to_string(ttx_solve()), "0");
+      for (int c = 2; c < 40; c++) ttx_char(c, 4, c == 4 ? 'A' : 0, 7, 4); check("teletext: a background takes two codes, white text a third", (solved(), was + codes(4, 0, 5)), "020 04 1D 07 41 ");
+      // red sixels, then green ones right beside them: the held mosaic hides the code
+      ttx_load("", 0); std::vector<uint32_t> a(480 * 500), b; ttx_image((uintptr_t)&a[0], 0, 0, 0); b = a;
+      for (int y = 0; y < 20; y++) for (int x = 24; x < 240; x++) b[y * 480 + x] = x < 120 ? 0xFFFF0000u : 0xFF00FF00u;
+      check("teletext: a stroke as sixels", std::to_string(ttx_stroke((uintptr_t)&a[0], (uintptr_t)&b[0])), "108"); int e = ttx_solve();
+      check("teletext: colours side by side, held", std::to_string(e), "0"); ttx_image((uintptr_t)&a[0], 0, 0, 0); check("teletext: and shown so", a == b ? "same" : "not", "same");
+      std::string t = S(); ttx_load(t.data(), (int32_t)t.size()); check("teletext: saved and read", S() == t ? "same" : "not", "same");
+      for (int c = 5; c < 9; c++) { ttx_char(c, 6, 'A' + c, 6, 0); ttx_attr(c, 6, 4, 1); } e = ttx_solve(); ttx_image((uintptr_t)&a[0], 0, 0, 0); ttx_image((uintptr_t)&b[0], 0, 0, 1);
+      check("teletext: double height, two rows a unit", std::to_string(e) + (a == b ? " same" : " not"), "0 same");
+      auto ex = [](int k, int sub, int many, int more) { std::string s(ttx_export(k, sub, many, more), 0); ttx_text(&s[0]); return s; };
+      { ttx_load("", 0); line(1, "  HELLO <|>", 3, 0); line(24, "ROW 24", 7, 0); ttx_set(4); ttx_key("PN", "1A5", 1); ttx_key("FL", "101,2A0,300,400,8FF,100", 1); ttx_solve(); 
+        std::string all = codes(1, 0, 40) + codes(24, 0, 40); auto trip = [&](const char *name, int k) { std::string f = ex(k, 0, 1, 0); ttx_load("", 0); int n = ttx_import(f.data(), (int32_t)f.size(), 0); std::string o = std::to_string(n) + (codes(1, 0, 40) + codes(24, 0, 40) == all ? " same" : " other") + (k < 4 ? " set " + std::to_string(ttx_set(-1)) : ""); if (k == 2 || k == 3) { std::string m(ttx_key("PN", "", 0), 0); ttx_text(&m[0]); o += " " + m; m.assign(ttx_key("FL", "", 0), 0); ttx_text(&m[0]); o += " " + m; } check(name, o, k == 4 ? "1 same" : k == 1 ? "1 same set 4" : "1 same set 4 1A5 101,2A0,300,400,8FF,100"); };
+        check("teletext: an edit.tf link's size", std::to_string(ex(1, 0, 1, 0).size()), std::to_string(19 + 1167)); ttx_set(4); ttx_key("PN", "1A5", 1); ttx_key("FL", "101,2A0,300,400,8FF,100", 1); trip("teletext: .tti", 2); trip("teletext: .t42", 3); trip("teletext: edit.tf", 1); trip("teletext: raw", 4);
+        std::string f = ex(3, 0, 2, 0); line(1, "TWO", 7, 0); ttx_solve(); f = ex(3, 1, 2, 1); check("teletext: a carousel", std::to_string(ttx_import(f.data(), (int32_t)f.size(), 1)) + " " + (char)ttx_char_at(0, 1), "2 T"); }
+      { ttx_load("", 0); for (int c = 0; c < 8; c++) for (int k = 0; k < 6; k++) ttx::sixel(ttx::pg(), c, 2, k, 1 + (c + k) % 3); std::string t0 = S(); for (int how = 1; how < 4; how++) { ttx_load(t0.data(), (int32_t)t0.size()); int n = ttx_solve(), l = ttx_fix(how); check("teletext: clashes put right", n > 4 && l < n && (how == 3 || !l) ? "ok" : std::to_string(n) + " to " + std::to_string(l) + " by " + std::to_string(how), "ok"); } }
+      ttx_load("", 0); srand(5); for (int i = 0; i < 1000; i++) { ttx_load("", 0); if (i == 40) break; std::string m = "MODE=M;C="; for (int k = 0; k < 1000; k++) { static const int v[24] = {1, 2, 7, 0x11, 0x13, 0x16, 0x1C, 0x1D, 0x1E, 0x1F, 0x19, 0x1A, 8, 9, 0x18, 65, 32, 32, 0x35, 0x7F, 0x6A, 0x51, 0x66, 0x3C}; char h[4]; snprintf(h, sizeof h, "%02X", (unsigned)(rand() % 3 ? v[15 + rand() % 9] : v[rand() % 24])); m += h; }
+          ttx_load(m.data(), (int32_t)m.size()); ttx_image((uintptr_t)&a[0], 0, 1, 0); ttx_manual(0); for (int r = 0; r < 25; r++) ttx::pg().stale[r] = true; e = ttx_solve(); if (e) { check("teletext: what a page shows can be solved", std::to_string(e) + " clashes on page " + std::to_string(i) + [&]() { std::string o; for (int r = 0; r < 25; r++) for (int c = 0; c < 40; c++) if (ttx_clash(c, r)) { o = " at " + std::to_string(c) + "," + std::to_string(r) + " " + std::to_string(ttx_clash(c, r)) + " " + codes(r, 0, 40) + " was " + m.substr(9 + r * 80, 80); } return o; }(), "0"); break; }
+          ttx_image((uintptr_t)&b[0], 0, 1, 0); if (i == 39) check("teletext: 40 random pages solved again, no clash", "ok", "ok"); }
+      { std::vector<uint32_t> q(37 * 29), z; srand(5); static const uint32_t ink[5] = {0xFF000000, 0xFFFF0000, 0xFF3366CC, 0xFFFFFFFF, 0}; for (uint32_t &c : q) c = ink[rand() % 5];
+        auto enc = [&](int n, int d, int cl, int sc) { std::string o((size_t)sxl_encode((uintptr_t)&q[0], 37, 29, n, d, cl, 0, sc), 0); if (o.size()) sxl_text(&o[0]); return o; }; auto dec = [&](const std::string &o) { int r = sxl_decode(o.data(), (int32_t)o.size()); z.assign((size_t)sxl_w() * sxl_h(), 1); if (r) sxl_image((uintptr_t)&z[0]); return std::to_string(sxl_w()) + "x" + std::to_string(sxl_h()); };
+        std::string o = enc(256, 0, 1, 1); std::string g = dec("text \x1b[1m" + o + "after"); check("sixel: there and back", g + (z == q ? " same" : " other"), "37x29 same"); check("sixel: twice as big", dec(enc(256, 0, 1, 2)), "74x58");
+        for (uint32_t &c : q) c = 0xFF000000u | (uint32_t)(rand() & 0xFFFFFF); o = enc(16, 100, 1, 1); check("sixel: 16 registers", dec(o) + " " + std::to_string(std::count(o.begin(), o.begin() + 400, ';') > 60), "37x29 1");
+        g = dec("\x1bPq\"2;1#1;1;120;50;100!3~$-#2;1;240;50;100!3~\x1b\\"); check("sixel: HLS, a run, tall pixels", g + (z.size() == 72 && z[0] == 0xFFFF0000 && z[71] == 0xFF00FF00 ? " red green" : " other"), "3x24 red green"); check("sixel: none", dec("no picture"), "0x0"); }
+      { int bad = 0; for (int v = 0; v < 1 << 18; v += 37) { int w = ttx::ham24(v); bad += ttx::unham24(w) != v; bad += ttx::unham24(w ^ 1 << v % 24) != v; bad += ttx::unham24(w ^ 1 << v % 24 ^ 1 << (v + 5) % 24) != -1; } check("teletext 2.5: 18 bits, one wrong put right, two noticed", std::to_string(bad), "0"); }
+      { std::string o; for (int i = 0; i < 6; i++) { // rows of clashes: with orders they show as painted, and come back out of the files
+            ttx_load("", 0); ttx_level(1); ttx_own(1, 0xF80); ttx_own(0, 0x012); ttx_own(8, 4); ttx_own(9, 16); srand(i); for (int r = 2; r < 25; r += 4) for (int c = 0; c < 30; c++) { int f = rand() % 8, b = rand() % 8, m = rand() % 64; if (rand() % 5 == 0) ttx_char(c, r, 65 + rand() % 26, f, f == b ? f ^ 7 : b); else for (int k = 0; k < 6; k++) ttx::sixel(ttx::pg(), c, r, k, m >> k & 1 ? f : b); }
+            int l = ttx_solve(), n = 0; o = std::to_string(ttx_extras()); ttx_image((uintptr_t)&a[0], 0, 0, 0); ttx_image((uintptr_t)&b[0], 0, 0, 1);
+            for (int r = 0; r < 25; r++) for (int c = 0; c < 40; c++) if (!ttx_clash(c, r)) for (int y = 0; y < 20; y++) for (int x = 0; x < 12; x++) n += a[(r * 20 + y) * 480 + c * 12 + x] != b[(r * 20 + y) * 480 + c * 12 + x];
+            if (ttx_extras() < 150 || ttx_extras() > 208 || n) check("teletext 2.5: orders mend clashes", o + " orders, " + std::to_string(l) + " left, " + std::to_string(n) + " dots wrong", "all right");
+            std::string t = S(); ttx_load(t.data(), (int32_t)t.size()); ttx_image((uintptr_t)&b[0], 0, 0, 0); if (a != b) check("teletext 2.5: saved", "other", "same");
+            for (int k = 2; k < 4; k++) { ttx_load(t.data(), (int32_t)t.size()); std::string f = ex(k, 0, 1, 0); ttx_load("", 0); ttx_import(f.data(), (int32_t)f.size(), 0); ttx_image((uintptr_t)&b[0], 0, 0, 0); n = 0; for (size_t j = 0; j < a.size(); j++) n += a[j] != b[j]; if (n || ttx_own(8, -1) != 4 || ttx_own(9, -1) != 8) check(k == 2 ? "teletext 2.5: .tti" : "teletext 2.5: .t42", std::to_string(n) + " dots, " + std::to_string(ttx_own(8, -1)) + " " + std::to_string(ttx_own(9, -1)), "0 dots, 4 8"); }
+        } check("teletext 2.5: six pages of clashes mended, saved, .tti, .t42", "ok", "ok"); }
+    }
     { const uint32_t R = 0xFFAA0000u; rip("!|c04"); uint32_t p[36]; for (int i = 0; i < 36; i++) p[i] = R;
       rip_areas((uintptr_t)p, 6, 6, .5); check("areas: a square through its outermost pixels", text(2), "4 32 4 0 0 5 0 5 5 0 5\n");
       p[14] = p[15] = p[20] = p[21] = 0; rip_areas((uintptr_t)p, 6, 6, .5); check("areas: a hole is joined on by a side there and back", text(2).substr(0, 7), "4 32 11");

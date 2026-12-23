@@ -1,0 +1,36 @@
+''
+' DRAW - TOOLS/TEXTMODE-UNI.BI
+' =============================================================================
+' The UNICODE kind of TEXTMODE layer (TMU_), PLANS/RETRO-LAYERS.md: text art for terminals of today.
+' Its cells hold any character of 31 pages of 256 (TMU_NAMES: Latin, box drawing, quadrants,
+' sextants, octants, Braille, symbols ...) and any colour: the layer's palette grows to 256 as
+' colours are used (TM_nearest%). A character is a code, TM_code%: 0 - 255 as on an ANSI layer, else
+' 256 * page + n; native/uni_cell.h has the pages, the mosaics, GNU Unifont's glyphs.
+'   drawing   the tools paint parts of a cell: HALF 1 x 2, QUADRANT 2 x 2, SEXTANT 2 x 3, OCTANT 2 x 4,
+'             BRAILLE 2 x 4 dots (TMU_RES). Hooked into TM_hb_convert% / TM_hb_quantize / TM_hb_snap% /
+'             TM_fill% (TOOLS/TEXTMODE-HB)
+'   picking   the TEXTMODE panel's KEYS section: the pages, a click types the character and makes it the brush
+'   files     .utf8ans (24-bit colours), .txt (UTF-8) - in and out; every other format gets the nearest
+'             ANSI cells (TMU_classic)
+' QA: textmode-unicode.sh, DEV/vector/unit.cpp. Dump: TMU lines.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+CONST TMU_ACT_FIRST = 3841, TMU_ACT_LAST = 3859
+CONST TMU_ACT_KIND = 3841 ' the UNICODE kind (TM_ACT_KIND's fourth)
+CONST TMU_ACT_RES = 3842  ' 3842 - 3846: HALF QUADRANT SEXTANT OCTANT BRAILLE
+CONST TMU_ACT_PREV = 3847 ' the page of characters shown
+CONST TMU_ACT_NEXT = 3848
+CONST TMU_ACT_CODE = 3849 ' U+...: a character by its number
+CONST TMU_HALF = 1, TMU_QUAD = 2, TMU_SEXT = 3, TMU_OCT = 4, TMU_BRAILLE = 5
+CONST TMU_RES_NAMES = "HALF QUADRANT SEXTANT OCTANT BRAILLE"
+' the pages, in the order of ASSETS/FONTS/UNIFONT/unifont-pages.bin (only ever add: cells keep the number)
+CONST TMU_NAMES = "LATIN|LATIN EXTENDED A|IPA + SPACING LETTERS|GREEK|CYRILLIC|ARMENIAN + HEBREW|LATIN ADDITIONAL|PUNCTUATION + CURRENCY|ARROWS + NUMBER FORMS|MATH|TECHNICAL|ENCLOSED + OCR|BOX DRAWING + BLOCKS|SYMBOLS|DINGBATS|BRAILLE|MORE ARROWS + MATH|MORE MATH|SHAPES + ARROWS|OGHAM + RUNIC|SEXTANTS + LEGACY COMPUTING|LEGACY SUPPLEMENT|OCTANTS|LEGACY QUARTERS|CARDS + MAHJONG|ENCLOSED LETTERS|SHAPES EXTENDED|ARROWS EXTENDED|HALF WIDTH|MORE PUNCTUATION|MATH LETTERS|"
+
+DIM SHARED TMU_RES AS INTEGER, TMU_PAGE AS INTEGER ' (page 0: the layer's font, CP437)
+DIM SHARED TMU_GLY(1 TO 31) AS STRING, TMU_GW(1 TO 31) AS INTEGER, TMU_GH(1 TO 31) AS INTEGER
+DIM SHARED TMU_SHEET AS LONG, TMU_SHEET_KEY AS STRING
+TMU_RES = TMU_OCT: TMU_PAGE = 13
+DIM SHARED TMU_CLIP_PAL AS STRING, TMU_CLIP_KIND AS INTEGER ' the copied block's colours (TMU_clip$)

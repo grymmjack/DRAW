@@ -1,0 +1,463 @@
+''
+' DRAW - TOOLS/TEXTMODE-UNI.BM: UNICODE TEXTMODE layers (TOOLS/TEXTMODE-UNI.BI)
+' =============================================================================
+$INCLUDEONCE
+
+' ---------------------------------------------------------------------------
+' Characters
+' ---------------------------------------------------------------------------
+
+FUNCTION TMU_ready%
+    STATIC n AS LONG
+    IF n = 0 THEN n = uc_load&("./ASSETS/FONTS/UNIFONT/unifont-pages.bin" + CHR$(0)): IF n = 0 THEN n = -1: _LOGERROR "TMU: no ASSETS/FONTS/UNIFONT/unifont-pages.bin"
+    TMU_ready% = (n > 0)
+END FUNCTION
+
+''
+' A codepoint as a cell's code: CP437's own when it has the character, -1 = on none of the pages.
+FUNCTION TMU_code% (cp AS LONG)
+    DIM k AS INTEGER
+    IF cp >= 32 _ANDALSO cp < 127 THEN TMU_code% = cp: EXIT FUNCTION
+    k = ANS_unicode_to_cp437%(cp)
+    IF k > 0 _ANDALSO ANS_cp437_to_unicode&(k) = cp THEN TMU_code% = k: EXIT FUNCTION
+    IF TMU_ready% = 0 THEN TMU_code% = -1: EXIT FUNCTION
+    TMU_code% = uc_code&(cp)
+END FUNCTION
+
+FUNCTION TMU_cp& (code AS INTEGER)
+    IF code < 256 THEN TMU_cp& = ANS_cp437_to_unicode&(code) ELSE TMU_cp& = uc_cp&(code)
+END FUNCTION
+
+FUNCTION TMU_hex$ (code AS INTEGER) ' "U+1FB00"
+    DIM h AS STRING
+    h = HEX$(TMU_cp&(code)): TMU_hex$ = "U+" + _IIF(LEN(h) < 4, RIGHT$("000" + h, 4), h)
+END FUNCTION
+
+FUNCTION TMU_page_name$ (pg AS INTEGER)
+    DIM t AS STRING, i AS INTEGER, p AS INTEGER
+    IF pg < 1 THEN TMU_page_name$ = "CP437 (THE LAYER'S FONT)": EXIT FUNCTION
+    t = TMU_NAMES
+    FOR i = 1 TO pg
+        p = INSTR(t, "|"): IF p = 0 THEN EXIT FUNCTION
+        TMU_page_name$ = LEFT$(t, p - 1): t = MID$(t, p + 1)
+    NEXT i
+END FUNCTION
+
+''
+' What a terminal needs for the page's characters: "" = any does.
+FUNCTION TMU_page_note$ (pg AS INTEGER)
+    SELECT CASE pg
+        CASE 21: TMU_page_note$ = "UNICODE 13: NEEDS A TERMINAL OR FONT FROM 2020 ON"
+        CASE 22 TO 24: TMU_page_note$ = "UNICODE 16: FEW TERMINALS AND FONTS HAVE IT YET"
+        CASE 27, 28: TMU_page_note$ = "NEW IN RECENT UNICODE: MANY FONTS LACK SOME"
+    END SELECT
+END FUNCTION
+
+''
+' Page pg's glyphs w x h: a byte a pixel (1 = ink), 256 after each other - as TM_ATLAS_BITS.
+SUB TMU_glyphs (pg AS INTEGER, w AS INTEGER, h AS INTEGER)
+    IF TMU_GW(pg) = w _ANDALSO TMU_GH(pg) = h THEN EXIT SUB
+    TMU_GLY(pg) = SPACE$(256& * w * h)
+    IF TMU_ready% THEN uc_bits pg, w, h, TMU_GLY(pg) ELSE TMU_GLY(pg) = STRING$(256& * w * h, 0)
+    TMU_GW(pg) = w: TMU_GH(pg) = h
+END SUB
+
+''
+' TRUE: pixel (gx, gy) of code's glyph is ink, in atlas a's cell; a 9th column joins as VGA's does.
+FUNCTION TMU_ink% (a AS INTEGER, code AS INTEGER, gx AS INTEGER, gy AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER, p AS INTEGER, x AS INTEGER
+    w = TM_ATLAS_W(a): h = TM_ATLAS_H(a): p = code \ 256: x = gx
+    IF p = 0 THEN
+        IF x >= w THEN IF code < 192 _ORELSE code > 223 THEN EXIT FUNCTION ELSE x = w - 1
+        TMU_ink% = (ASC(TM_ATLAS_BITS(a), CLNG(code) * w * h + CLNG(gy) * w + x + 1) = 1): EXIT FUNCTION
+    END IF
+    IF x >= w THEN IF uc_joins&(code) = 0 THEN EXIT FUNCTION ELSE x = w - 1
+    TMU_glyphs p, w, h
+    TMU_ink% = (ASC(TMU_GLY(p), CLNG(code AND 255) * w * h + CLNG(gy) * w + x + 1) = 1)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Painting parts of a cell
+' ---------------------------------------------------------------------------
+
+''
+' TRUE: the drawing tools paint parts of slot s's cells.
+FUNCTION TMU_paints% (s AS INTEGER)
+    IF s > 0 THEN TMU_paints% = (TM(s).kind = TM_KIND_UNICODE _ANDALSO TM_CHAR_BRUSH < 0 _ANDALSO TMU_ready%)
+END FUNCTION
+
+''
+' The parts a stroke touched (beforeImg = 0: any pixel of nowImg) painted into slot s's cells; the
+' cells changed: (cl, ct) - (cr, cb). lockA: what is clear stays clear.
+FUNCTION TMU_stroke% (s AS INTEGER, beforeImg AS LONG, nowImg AS LONG, ox AS LONG, oy AS LONG, lockA AS INTEGER, cl AS INTEGER, ct AS INTEGER, cr AS INTEGER, cb AS INTEGER)
+    DIM mb AS _MEM, ma AS _MEM, n AS LONG, i AS LONG, k AS INTEGER, c AS INTEGER, r AS INTEGER, mk AS LONG, idx AS STRING, cell AS STRING
+    DIM col AS _UNSIGNED LONG, lastCol AS _UNSIGNED LONG, v AS INTEGER, anyInk AS INTEGER
+    ma = _MEMIMAGE(nowImg)
+    IF beforeImg < -1 THEN
+        mb = _MEMIMAGE(beforeImg)
+        n = uc_hits&(mb.OFFSET, ma.OFFSET, _WIDTH(nowImg), _HEIGHT(nowImg), ox, oy, TM(s).cellW, TM(s).cellH, TM(s).cols, TM(s).rows, TMU_RES)
+        _MEMFREE mb
+    ELSE
+        n = uc_hits&(0, ma.OFFSET, _WIDTH(nowImg), _HEIGHT(nowImg), ox, oy, TM(s).cellW, TM(s).cellH, TM(s).cols, TM(s).rows, TMU_RES)
+    END IF
+    _MEMFREE ma
+    v = -2
+    FOR i = 0 TO n - 1
+        c = uc_hit&(i, 0): r = uc_hit&(i, 1): mk = uc_hit&(i, 2): idx = STRING$(16, 255)
+        cell = TM_cell$(s, c, r)
+        FOR k = 0 TO 7
+            IF mk AND _SHL(1, k) THEN
+                IF lockA THEN IF uc_sub&(cell, TMU_RES, k) = -1 THEN mk = mk XOR _SHL(1, k): _CONTINUE
+                col = uc_hit_rgb~&(i, k)
+                IF v = -2 _ORELSE col <> lastCol THEN
+                    IF _ALPHA32(col) < 128 THEN v = TM_HB_CLEAR ELSE v = TM_nearest%(s, col)
+                    lastCol = col
+                END IF
+                IF v < 0 _ANDALSO lockA THEN mk = mk XOR _SHL(1, k) ELSE MID$(idx, k * 2 + 1, 2) = MKI$(v)
+            END IF
+        NEXT k
+        IF mk THEN
+            IF uc_paint&(cell, TMU_RES, mk, idx) THEN
+                TM_put_cell s, c, r, cell
+                IF anyInk = 0 THEN cl = c: cr = c: ct = r: cb = r: anyInk = -1
+                cl = _MIN(cl, c): cr = _MAX(cr, c): ct = _MIN(ct, r): cb = _MAX(cb, r)
+            END IF
+        END IF
+    NEXT i
+    TMU_stroke% = anyInk
+END FUNCTION
+
+''
+' A shape's preview img (0 = nothing drawn there) as the cells it will make, on layer slot s.
+SUB TMU_quantize (s AS INTEGER, img AS LONG, lockA AS INTEGER)
+    DIM keepC AS STRING, q AS LONG, cl AS INTEGER, ct AS INTEGER, cr AS INTEGER, cb AS INTEGER, n AS LONG, i AS LONG, nAll AS LONG, m AS _MEM, mo AS _MEM
+    keepC = TM_CELLS(s)
+    q = _NEWIMAGE(_WIDTH(img), _HEIGHT(img), 32): IF q >= -1 THEN EXIT SUB
+    IF TMU_stroke%(s, 0, img, TEXT_LAYER_DATA(s).startX, TEXT_LAYER_DATA(s).startY, lockA, cl, ct, cr, cb) THEN
+        nAll = CLNG(cr - cl + 1) * (cb - ct + 1)
+        FOR i = 0 TO nAll - 1
+            n = (CLNG(ct + i \ (cr - cl + 1)) * TM(s).cols + cl + i MOD (cr - cl + 1)) * TM_CELL_BYTES + 1
+            IF MID$(TM_CELLS(s), n, TM_CELL_BYTES) <> MID$(keepC, n, TM_CELL_BYTES) THEN
+                TM_draw_cells s, q, TEXT_LAYER_DATA(s).startX, TEXT_LAYER_DATA(s).startY, cl + i MOD (cr - cl + 1), ct + i \ (cr - cl + 1), cl + i MOD (cr - cl + 1), ct + i \ (cr - cl + 1)
+            END IF
+        NEXT i
+    END IF
+    TM_CELLS(s) = keepC
+    m = _MEMIMAGE(img): mo = _MEMIMAGE(q): _MEMCOPY mo, mo.OFFSET, mo.SIZE TO m, m.OFFSET: _MEMFREE mo: _MEMFREE m
+    _FREEIMAGE q
+END SUB
+
+''
+' The middle of the part of a cell under canvas px (x, y) of slot s.
+SUB TMU_snap (s AS INTEGER, x AS INTEGER, y AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER, dx AS LONG, dy AS LONG, c AS LONG, r AS LONG, px AS INTEGER, py AS INTEGER, y0 AS LONG, y1 AS LONG
+    TMU_parts w, h
+    dx = x - TEXT_LAYER_DATA(s).startX: dy = y - TEXT_LAYER_DATA(s).startY
+    c = INT(dx / TM(s).cellW): r = INT(dy / TM(s).cellH): px = dx - c * TM(s).cellW: py = dy - r * TM(s).cellH
+    px = px * w \ TM(s).cellW: py = py * h \ TM(s).cellH
+    x = TEXT_LAYER_DATA(s).startX + c * TM(s).cellW + (px * 2 + 1) * TM(s).cellW \ (w * 2)
+    y0 = -INT(-py * TM(s).cellH / h): y1 = -INT(-(py + 1) * TM(s).cellH / h)
+    y = TEXT_LAYER_DATA(s).startY + r * TM(s).cellH + (y0 + y1) \ 2
+END SUB
+
+SUB TMU_parts (w AS INTEGER, h AS INTEGER)
+    w = _IIF(TMU_RES = TMU_HALF, 1, 2): h = _IIF(TMU_RES <= TMU_QUAD, 2, _IIF(TMU_RES = TMU_SEXT, 3, 4))
+END SUB
+
+''
+' The Fill tool on parts of cells: from the part at grid px (gx, gy), those joined to it in its
+' colour take idx. FALSE = a character is there (the fill goes by cells: TM_fill%).
+FUNCTION TMU_fill% (s AS INTEGER, gx AS LONG, gy AS LONG, idx AS INTEGER, hasSel AS INTEGER)
+    DIM w AS INTEGER, h AS INTEGER, cols AS LONG, rows AS LONG, u AS LONG, head AS LONG, tail AS LONG, k AS INTEGER, c AS INTEGER, r AS INTEGER
+    DIM v0 AS INTEGER, seen AS STRING, x AS LONG, y AS LONG, d AS INTEGER, nx AS LONG, ny AS LONG, marks AS STRING, i AS LONG, cell AS STRING, col AS STRING
+    DIM cl AS INTEGER, ct AS INTEGER, cr AS INTEGER, cb AS INTEGER, anyInk AS INTEGER, before AS STRING
+    TMU_parts w, h
+    cols = CLNG(TM(s).cols) * w: rows = CLNG(TM(s).rows) * h
+    x = gx * w \ TM(s).cellW: y = gy * h \ TM(s).cellH
+    IF x < 0 _ORELSE y < 0 _ORELSE x >= cols _ORELSE y >= rows THEN EXIT FUNCTION
+    v0 = uc_sub&(TM_cell$(s, CINT(x \ w), CINT(y \ h)), TMU_RES, (y MOD h) * w + x MOD w)
+    IF v0 = -2 THEN EXIT FUNCTION
+    TMU_fill% = -1
+    IF v0 = idx THEN EXIT FUNCTION
+    before = TM_content$(s)
+    DIM q(0 TO cols * rows - 1) AS LONG
+    seen = STRING$(cols * rows, 0): marks = STRING$(CLNG(TM(s).cols) * TM(s).rows, 0)
+    IF CFG.FILL_CONTIGUOUS% THEN
+        q(0) = y * cols + x: tail = 1: ASC(seen, q(0) + 1) = 1
+    ELSE
+        FOR u = 0 TO cols * rows - 1: q(u) = u: NEXT u
+        tail = cols * rows
+    END IF
+    DO WHILE head < tail
+        u = q(head): head = head + 1: x = u MOD cols: y = u \ cols: c = x \ w: r = y \ h: k = (y MOD h) * w + x MOD w
+        cell = MID$(TM_CELLS(s), TM_ofs&(s, c, r), TM_CELL_BYTES)
+        IF uc_sub&(cell, TMU_RES, k) <> v0 THEN _CONTINUE
+        IF hasSel THEN IF SELECTION_touches%(TEXT_LAYER_DATA(s).startX + (x * 2 + 1) * TM(s).cellW \ (w * 2), TEXT_LAYER_DATA(s).startY + (y * 2 + 1) * TM(s).cellH \ (h * 2)) = 0 THEN _CONTINUE
+        i = CLNG(r) * TM(s).cols + c + 1: ASC(marks, i) = ASC(marks, i) OR _SHL(1, k)
+        IF CFG.FILL_CONTIGUOUS% THEN
+            FOR d = 0 TO 3
+                nx = x + (d = 0) - (d = 1): ny = y + (d = 2) - (d = 3)
+                IF nx >= 0 _ANDALSO ny >= 0 _ANDALSO nx < cols _ANDALSO ny < rows THEN
+                    IF ASC(seen, ny * cols + nx + 1) = 0 THEN ASC(seen, ny * cols + nx + 1) = 1: q(tail) = ny * cols + nx: tail = tail + 1
+                END IF
+            NEXT d
+        END IF
+    LOOP
+    FOR k = 1 TO 8: col = col + MKI$(idx): NEXT k
+    FOR i = 1 TO LEN(marks)
+        IF ASC(marks, i) THEN
+            c = (i - 1) MOD TM(s).cols: r = (i - 1) \ TM(s).cols: cell = TM_cell$(s, c, r)
+            IF uc_paint&(cell, TMU_RES, ASC(marks, i), col) THEN
+                TM_put_cell s, c, r, cell
+                IF anyInk = 0 THEN cl = c: cr = c: ct = r: cb = r: anyInk = -1
+                cl = _MIN(cl, c): cr = _MAX(cr, c): ct = _MIN(ct, r): cb = _MAX(cb, r)
+            END IF
+        END IF
+    NEXT i
+    IF anyInk THEN TM_changed s, cl, ct, cr, cb, FALSE: TM_undo_step s, before, "Fill": SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' Files and other kinds
+' ---------------------------------------------------------------------------
+
+''
+' UNICODE cells as ANSI ones: the nearest CP437 characters and of the first 16 colours. lost = the
+' characters that became "?".
+FUNCTION TMU_classic$ (s AS INTEGER, cells AS STRING, lost AS LONG)
+    DIM o AS STRING, p AS LONG, m(0 TO 255) AS INTEGER, i AS INTEGER, k AS INTEGER, code AS INTEGER, d AS LONG, best AS LONG
+    o = cells: lost = 0
+    FOR i = 0 TO 255
+        m(i) = i: IF i < 16 THEN _CONTINUE
+        best = &H7FFFFFFF
+        FOR k = 0 TO 15
+            d = (_RED32(TM_PAL(s, i)) - _RED32(TM_PAL(s, k))) ^ 2 + (_GREEN32(TM_PAL(s, i)) - _GREEN32(TM_PAL(s, k))) ^ 2 + (_BLUE32(TM_PAL(s, i)) - _BLUE32(TM_PAL(s, k))) ^ 2
+            IF d < best THEN best = d: m(i) = k
+        NEXT k
+    NEXT i
+    FOR p = 1 TO LEN(o) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES
+        code = TM_code%(MID$(o, p, TM_CELL_BYTES))
+        IF code > 255 THEN
+            code = uc_classic&(code): IF code = 63 THEN lost = lost + 1
+            ASC(o, p) = code: ASC(o, p + 3) = ASC(o, p + 3) AND 7
+        END IF
+        ASC(o, p + 1) = m(ASC(o, p + 1)): ASC(o, p + 2) = m(ASC(o, p + 2))
+    NEXT p
+    TMU_classic$ = o
+END FUNCTION
+
+''
+' TMU_classic$ when slot s is a UNICODE layer, else the cells as they are.
+FUNCTION TMU_plain$ (s AS INTEGER, cells AS STRING)
+    DIM lost AS LONG
+    IF TM(s).kind = TM_KIND_UNICODE THEN TMU_plain$ = TMU_classic$(s, cells, lost) ELSE TMU_plain$ = cells
+END FUNCTION
+
+''
+' Slot s becomes kind v (its undo point is set). To UNICODE: any colour, bright backgrounds. From it:
+' the nearest ANSI cells.
+SUB TMU_switch (s AS INTEGER, v AS INTEGER)
+    DIM lost AS LONG, i AS INTEGER
+    IF TM(s).kind = v THEN EXIT SUB
+    IF TM(s).kind = TM_KIND_UNICODE THEN
+        TM_CELLS(s) = TMU_classic$(s, TM_CELLS(s), lost)
+        FOR i = 16 TO TM_PAL_MAX - 1: TM_PAL(s, i) = 0: NEXT i
+        TM(s).palN = 16
+        IF lost THEN STATUS_flash _TOSTR$(lost) + " CHARACTERS HAVE NO CP437 LIKENESS: ?"
+    END IF
+    TM(s).kind = v
+    IF v = TM_KIND_UNICODE THEN TM(s).ice = TRUE: TM(s).bgMode = TM_BG_FREE
+    TM_changed s, 0, 0, 0, 0, TRUE
+END SUB
+
+''
+' The copied block for slot s: from or to a UNICODE layer its colours are looked up again, and an
+' ANSI layer gets the nearest characters.
+FUNCTION TMU_clip$ (s AS INTEGER)
+    DIM b AS STRING, p AS LONG, code AS INTEGER, m(0 TO 255) AS INTEGER, i AS INTEGER
+    b = TM_CLIP: TMU_clip$ = b
+    IF TM(s).kind <> TM_KIND_UNICODE _ANDALSO TMU_CLIP_KIND <> TM_KIND_UNICODE THEN EXIT FUNCTION
+    IF LEN(TMU_CLIP_PAL) < 1024 THEN EXIT FUNCTION
+    FOR i = 0 TO 255: m(i) = -1: NEXT i
+    FOR p = 5 TO LEN(b) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES
+        FOR i = 1 TO 2
+            code = ASC(b, p + i)
+            IF m(code) < 0 THEN m(code) = TM_nearest%(s, CVL(MID$(TMU_CLIP_PAL, code * 4 + 1, 4)))
+            ASC(b, p + i) = m(code)
+        NEXT i
+        IF TM(s).kind <> TM_KIND_UNICODE _ANDALSO ASC(b, p + 3) > 7 THEN ASC(b, p) = uc_classic&(TM_code%(MID$(b, p, 4))): ASC(b, p + 3) = ASC(b, p + 3) AND 7
+    NEXT p
+    TMU_clip$ = b
+END FUNCTION
+
+''
+' Slot s as UTF-8: withColour 24-bit colours for a terminal, a reset at every line's end; else text.
+FUNCTION TMU_stream$ (s AS INTEGER, withColour AS INTEGER)
+    DIM o AS STRING, n AS LONG, c AS INTEGER, r AS INTEGER, last AS INTEGER, cell AS STRING, fl AS INTEGER, code AS INTEGER, t AS STRING
+    DIM fg AS INTEGER, bg AS INTEGER, curFg AS INTEGER, curBg AS INTEGER, e AS STRING
+    e = CHR$(27) + "[": o = SPACE$(65536)
+    FOR r = 0 TO TM(s).rows - 1
+        FOR last = TM(s).cols - 1 TO 0 STEP -1
+            cell = TM_cell$(s, last, r): code = TM_code%(cell): fl = ASC(cell, 4) AND 3
+            IF (fl AND TM_F_EMPTY) = 0 THEN IF (code <> 32 _ANDALSO code <> 0 _ANDALSO code <> 255) _ORELSE (withColour <> 0 _ANDALSO fl = 0 _ANDALSO ASC(cell, 3) <> 0) THEN EXIT FOR
+        NEXT last
+        curFg = -1: curBg = -1: t = ""
+        FOR c = 0 TO last
+            cell = TM_cell$(s, c, r): code = TM_code%(cell): fl = ASC(cell, 4): fg = ASC(cell, 2): bg = ASC(cell, 3)
+            IF fl AND TM_F_EMPTY THEN code = 32: fg = curFg
+            IF fl AND (TM_F_EMPTY OR TM_F_CLEARBG) THEN bg = -1
+            IF withColour THEN
+                IF bg < 0 _ANDALSO curBg >= 0 THEN t = t + e + "49m"
+                IF bg <> curBg _ANDALSO bg >= 0 THEN t = t + e + "48;2;" + TMU_rgb$(TM_PAL(s, bg)) + "m"
+                IF fg <> curFg _ANDALSO fg >= 0 THEN t = t + e + "38;2;" + TMU_rgb$(TM_PAL(s, fg)) + "m"
+                curFg = fg: curBg = bg
+            END IF
+            t = t + ANS_utf8$(_IIF(code = 0 _ORELSE code = 255, 32, TMU_cp&(code)))
+        NEXT c
+        IF withColour <> 0 _ANDALSO (curFg >= 0 _ORELSE curBg >= 0) THEN t = t + e + "0m"
+        t = t + CHR$(10)
+        DO WHILE n + LEN(t) > LEN(o): o = o + SPACE$(LEN(o)): LOOP
+        MID$(o, n + 1, LEN(t)) = t: n = n + LEN(t)
+    NEXT r
+    TMU_stream$ = LEFT$(o, n)
+END FUNCTION
+
+FUNCTION TMU_rgb$ (c AS _UNSIGNED LONG)
+    TMU_rgb$ = _TOSTR$(_RED32(c)) + ";" + _TOSTR$(_GREEN32(c)) + ";" + _TOSTR$(_BLUE32(c))
+END FUNCTION
+
+''
+' TRUE: the art just read (ANS_CELLS) has characters CP437 lacks: it opens as a UNICODE layer.
+FUNCTION TMU_wanted% (cols AS INTEGER, rows AS INTEGER)
+    DIM c AS INTEGER, r AS INTEGER, cp AS LONG, lastCp AS LONG
+    FOR r = 0 TO rows - 1
+        FOR c = 0 TO cols - 1
+            cp = ANS_CELLS(c, r).cp
+            IF cp > 127 _ANDALSO cp <> lastCp THEN lastCp = cp: IF TMU_code%(cp) > 255 THEN TMU_wanted% = -1: EXIT FUNCTION
+        NEXT c
+    NEXT r
+END FUNCTION
+
+''
+' Cell (c, r) of the art just read, for slot s.
+SUB TMU_ans_colors (s AS INTEGER, cols AS INTEGER, rows AS INTEGER) ' more colours than layer slot s has room for: the best for all of them
+    DIM px(0 TO _MAX(1, CLNG(cols) * rows * 2)) AS _UNSIGNED LONG, n AS LONG, c AS INTEGER, r AS INTEGER, k AS LONG
+    IF TM(s).kind <> TM_KIND_UNICODE THEN EXIT SUB
+    FOR r = 0 TO rows - 1: FOR c = 0 TO cols - 1: px(n) = ANS_CELLS(c, r).fg: px(n + 1) = ANS_CELLS(c, r).bg: n = n + 2: NEXT c, r
+    k = uc_reduce&(_OFFSET(px(0)), n, _MAX(1, TM_PAL_MAX - TM(s).palN)): n = 0
+    FOR r = 0 TO rows - 1: FOR c = 0 TO cols - 1: ANS_CELLS(c, r).fg = px(n): ANS_CELLS(c, r).bg = px(n + 1): n = n + 2: NEXT c, r
+END SUB
+
+FUNCTION TMU_ans_cell$ (s AS INTEGER, c AS INTEGER, r AS INTEGER)
+    DIM code AS INTEGER
+    code = ANS_CELLS(c, r).ch AND 255
+    IF TM(s).kind = TM_KIND_UNICODE _ANDALSO ANS_CELLS(c, r).cp > 127 THEN code = TMU_code%(ANS_CELLS(c, r).cp): IF code < 0 THEN code = 63
+    TMU_ans_cell$ = TM_make_cell$(code, TM_nearest%(s, ANS_CELLS(c, r).fg), TM_nearest%(s, ANS_CELLS(c, r).bg), 0)
+END FUNCTION
+
+' ---------------------------------------------------------------------------
+' The panel: which parts, the pages of characters
+' ---------------------------------------------------------------------------
+
+SUB TMU_action (id AS INTEGER)
+    DIM t AS STRING, cp AS LONG, code AS INTEGER
+    SELECT CASE id
+        CASE TMU_ACT_KIND: TM_kind_set TM_KIND_UNICODE: EXIT SUB
+        CASE TMU_ACT_RES TO TMU_ACT_RES + 4
+            TMU_RES = id - TMU_ACT_RES + 1
+            IF TM_CHAR_BRUSH >= 0 THEN TM_cb_pick -1
+            STATUS_flash "THE TOOLS DRAW: " + VEC_word$(TMU_RES_NAMES, TMU_RES - 1) + "S"
+        CASE TMU_ACT_PREV: TMU_PAGE = (TMU_PAGE + 31) MOD 32
+        CASE TMU_ACT_NEXT: TMU_PAGE = (TMU_PAGE + 1) MOD 32
+        CASE TMU_ACT_CODE
+            POINTER_hide_for_dialog
+            t = UCASE$(_TRIM$(DRAW_input_box_ex$("CHARACTER", "Its Unicode number (2588, U+1FB00) or the character itself:", "", "U+", TRUE)))
+            POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
+            IF LEN(t) = 0 THEN EXIT SUB
+            cp = TMU_parse&(t): IF cp > 0 THEN code = TMU_code%(cp)
+            IF cp <= 0 _ORELSE code < 1 THEN STATUS_flash "NO SUCH CHARACTER ON THE PAGES": EXIT SUB
+            TMU_PAGE = code \ 256: TMU_pick code, FALSE
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE: TEXT_BAR.needsRedraw% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' "2588", "U+1FB00", "&H2588", or one UTF-8 character: its codepoint, 0 = none.
+FUNCTION TMU_parse& (t AS STRING)
+    DIM h AS STRING, i AS INTEGER, c AS INTEGER, v AS LONG
+    h = t: IF LEFT$(h, 2) = "U+" _ORELSE LEFT$(h, 2) = "&H" _ORELSE LEFT$(h, 2) = "0X" THEN h = MID$(h, 3)
+    IF LEN(h) = 0 THEN EXIT FUNCTION
+    c = ASC(h, 1)
+    IF c >= 192 THEN
+        v = c AND _IIF(c >= 240, 7, _IIF(c >= 224, 15, 31))
+        FOR i = 2 TO LEN(h): v = v * 64 + (ASC(h, i) AND 63): NEXT i
+        TMU_parse& = v: EXIT FUNCTION
+    END IF
+    IF LEN(t) = 1 THEN TMU_parse& = c: EXIT FUNCTION
+    FOR i = 1 TO LEN(h): IF INSTR("0123456789ABCDEF", MID$(h, i, 1)) = 0 THEN EXIT FUNCTION
+    NEXT i
+    IF LEN(h) <= 6 THEN TMU_parse& = VAL("&H" + h + "&")
+END FUNCTION
+
+''
+' Character code picked: typed at the cursor (typeIt, the layer being edited) and the brush.
+SUB TMU_pick (code AS INTEGER, typeIt AS INTEGER)
+    DIM s AS INTEGER
+    s = TM_edit_slot%
+    IF typeIt _ANDALSO s > 0 THEN TM_put_char s, code
+    TM_cb_pick code
+    STATUS_flash TMU_hex$(code) + _IIF(typeIt _ANDALSO s > 0, "", ": THE BRUSH - THE TOOLS PAINT IT")
+END SUB
+
+''
+' The shown page as a 16 x 16 picture of glyphs, for the panel; made again when what it shows changed.
+FUNCTION TMU_sheet_img& (s AS INTEGER, fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, dimC AS _UNSIGNED LONG)
+    DIM k AS STRING, a AS INTEGER, i AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, code AS INTEGER, d AS LONG
+    a = TM_atlas%(TM_font_idx%(s)): IF a = 0 _ORELSE TMU_ready% = 0 THEN EXIT FUNCTION
+    w = TM_ATLAS_W(a): h = TM_ATLAS_H(a)
+    k = STR$(TMU_PAGE) + TM_ATLAS_PATH(a) + STR$(w) + STR$(h) + STR$(fg) + STR$(bg)
+    IF k = TMU_SHEET_KEY _ANDALSO TMU_SHEET < -1 THEN TMU_sheet_img& = TMU_SHEET: EXIT FUNCTION
+    IF TMU_SHEET < -1 THEN _FREEIMAGE TMU_SHEET
+    TMU_SHEET = _NEWIMAGE(16 * w, 16 * h, 32): IF TMU_SHEET >= -1 THEN TMU_SHEET = 0: EXIT FUNCTION
+    d = _DEST: _DEST TMU_SHEET: CLS , bg
+    FOR i = 0 TO 255
+        code = TMU_PAGE * 256 + i
+        IF uc_has&(code) = 0 THEN PSET ((i AND 15) * w + w \ 2, (i \ 16) * h + h \ 2), dimC: _CONTINUE
+        FOR y = 0 TO h - 1: FOR x = 0 TO w - 1
+                IF TMU_ink%(a, code, x, y) THEN PSET ((i AND 15) * w + x, (i \ 16) * h + y), fg
+        NEXT x, y
+    NEXT i
+    _DEST d
+    TMU_SHEET_KEY = k: TMU_sheet_img& = TMU_SHEET
+END FUNCTION
+
+''
+' QA: TMU res page palette-colours; TMUR row |codes in hex, "." blank (the rows with any), 4 rows of 40.
+FUNCTION TMU_dump$
+    DIM s AS INTEGER, d AS STRING, r AS INTEGER, c AS INTEGER, t AS STRING, anyInk AS INTEGER, n AS INTEGER
+    s = TM_io_slot%: IF s = 0 THEN EXIT FUNCTION
+    IF TM(s).kind <> TM_KIND_UNICODE THEN EXIT FUNCTION
+    d = "TMU" + TMB_num$(TMU_RES) + TMB_num$(TMU_PAGE) + TMB_num$(TM(s).palN) + CHR$(10)
+    FOR r = 0 TO TM(s).rows - 1
+        t = "": anyInk = 0
+        FOR c = 0 TO _MIN(40, TM(s).cols) - 1
+            IF TM_cell_blank%(TM_cell$(s, c, r)) THEN t = t + " ." ELSE anyInk = -1: t = t + " " + HEX$(TMU_cp&(TM_code%(TM_cell$(s, c, r))))
+        NEXT c
+        IF anyInk THEN d = d + "TMUR" + TMB_num$(r) + " |" + MID$(t, 2) + CHR$(10): n = n + 1: IF n = 6 THEN EXIT FOR
+    NEXT r
+    TMU_dump$ = d
+END FUNCTION
+
+FUNCTION TMU_spaced$ (t AS STRING) ' "_" as a space (VEC_word$ lists)
+    DIM o AS STRING, i AS LONG
+    o = t
+    FOR i = 1 TO LEN(o): IF ASC(o, i) = 95 THEN ASC(o, i) = 32
+    NEXT i
+    TMU_spaced$ = o
+END FUNCTION
+
+''
+' The panel's sheet of characters: the box at (x, y) w x h, (mx, my) in it -> its code.
+FUNCTION TMU_sheet_at% (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, mx AS INTEGER, my AS INTEGER)
+    TMU_sheet_at% = TMU_PAGE * 256 + _MAX(0, _MIN(15, (mx - x) * 16 \ w)) + 16 * _MAX(0, _MIN(15, (my - y) * 16 \ h))
+END FUNCTION

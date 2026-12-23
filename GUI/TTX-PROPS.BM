@@ -1,0 +1,106 @@
+''
+' DRAW - GUI/TTX-PROPS.BM
+' =============================================================================
+' The TELETEXT panel. See TTX-PROPS.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+FUNCTION TTXP_on%
+    TTXP_on% = TTXL_is%(CURRENT_LAYER%)
+END FUNCTION
+
+FUNCTION TTXP_key$
+    TTXP_key$ = "TTXP" + STR$(gj_file_stamp&&(TTXP_FILE + CHR$(0)))
+END FUNCTION
+
+FUNCTION TTXP_bit$ (nm AS STRING, on1 AS INTEGER)
+    TTXP_bit$ = nm + "=" + _IIF(on1, "1", "0") + CHR$(10)
+END FUNCTION
+
+FUNCTION TTXP_vals$
+    DIM lf AS STRING, i AS INTEGER, t AS STRING, p AS LONG, s AS STRING
+    lf = CHR$(10)
+    IF TTXL.tx = 0 _ANDALSO TTXL.pen = 0 _ANDALSO TTXL.live = 0 THEN IF TTXL_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    t = TTXL_key$("FL") + ","
+    s = "MODE=" + _IIF(ttx_manual&(-1), "CODES", "PICTURE") + lf + "COUNTRY=" + VEC_word$(TTXL_SETS, ttx_set&(-1)) + lf + "CLASHES=" + _TOSTR$(TTXL.clashes) + lf _
+        + TTXP_bit$("SHOW", TTXL.codes) + TTXP_bit$("REVEAL", TTXL.reveal) _
+        + TTXP_bit$("DOUBLE", TTXL.attr AND TTXL_FL_DOUBLE) + TTXP_bit$("FLASH", TTXL.attr AND TTXL_FL_FLASH) + TTXP_bit$("CONCEAL", TTXL.attr AND TTXL_FL_CONCEAL) + TTXP_bit$("SEPARATED", TTXL.attr AND TTXL_FL_SEP) _
+        + "CODE=" + VEC_word$(TTXL_CODES, TTXL.code) + lf + "DITHER=" + _TOSTR$(TTXL.dither) + lf + "PAGE=" + TTXL_key$("PN") + lf + "SUBPAGE=" + TTXL_key$("SC") + lf
+    FOR i = 1 TO 4
+        p = INSTR(t, ","): s = s + "LINK" + _TOSTR$(i) + "=" + LEFT$(t, _MAX(0, p - 1)) + lf: t = MID$(t, p + 1)
+    NEXT i
+    s = s + TTXP_bit$("LEVEL", ttx_level&(-1)) + "ORDERS=" + _TOSTR$(ttx_extras&) + lf + "AROUND=" + _TOSTR$(ttx_own&(8, -1)) + lf + TTXP_bit$("SIDE", ttx_own&(9, -1))
+    FOR i = 0 TO 7: s = s + "COLOR" + _TOSTR$(i) + "=" + TTXP_hex$(ttx_own&(i, -1)) + lf: NEXT i
+    TTXP_vals$ = s
+END FUNCTION
+
+FUNCTION TTXP_hex$ (c AS LONG) ' a colour of 4096 as #RRGGBB
+    DIM h AS STRING
+    h = RIGHT$("00" + HEX$(c), 3): TTXP_hex$ = "#" + LEFT$(h, 1) + LEFT$(h, 1) + MID$(h, 2, 1) + MID$(h, 2, 1) + RIGHT$(h, 1) + RIGHT$(h, 1)
+END FUNCTION
+FUNCTION TTXP_col& (h AS STRING) ' ... and back: the nearest
+    DIM i AS INTEGER, r AS LONG
+    IF LEN(h) < 7 THEN EXIT FUNCTION
+    FOR i = 0 TO 2: r = r * 16 + CINT(VAL("&H" + MID$(h, 2 + i * 2, 2)) / 17): NEXT i
+    TTXP_col& = r
+END FUNCTION
+
+SUB TTXP_take (v AS STRING)
+    DIM f AS INTEGER, before AS STRING, n AS LONG, k AS INTEGER, t AS STRING, i AS INTEGER, m AS INTEGER, s AS INTEGER, last AS STRING
+    TTXL.codes = (VAL(CLAY_val_of$(v, "SHOW", f)) <> 0): k = TTXL.reveal: TTXL.reveal = (VAL(CLAY_val_of$(v, "REVEAL", f)) <> 0)
+    TTXL.attr = ABS(VAL(CLAY_val_of$(v, "FLASH", f)) <> 0) * TTXL_FL_FLASH + ABS(VAL(CLAY_val_of$(v, "CONCEAL", f)) <> 0) * TTXL_FL_CONCEAL + ABS(VAL(CLAY_val_of$(v, "DOUBLE", f)) <> 0) * TTXL_FL_DOUBLE + ABS(VAL(CLAY_val_of$(v, "SEPARATED", f)) <> 0) * TTXL_FL_SEP
+    TTXL.code = VEC_word_of%(TTXL_CODES, CLAY_val_of$(v, "CODE", f)): TTXL.dither = _MAX(0, _MIN(100, VAL(CLAY_val_of$(v, "DITHER", f))))
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    m = (CLAY_val_of$(v, "MODE", f) = "CODES"): s = VEC_word_of%(TTXL_SETS, CLAY_val_of$(v, "COUNTRY", f))
+    IF TTXL.tx THEN EXIT SUB ' (typing goes on; its page is not stored yet)
+    before = CLAY_state$(CURRENT_LAYER%): IF TTXL_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IF k <> TTXL.reveal THEN TTXL_put CURRENT_LAYER%, 0
+    IF m <> (ttx_manual&(-1) <> 0) _ORELSE s <> ttx_set&(-1) THEN
+        TTXL_text_end: before = CLAY_state$(CURRENT_LAYER%)
+        n = ttx_manual&(ABS(m)): n = ttx_set&(s)
+        TTXL_store CURRENT_LAYER%, before, _IIF(m, "Codes by Hand", "Page")
+    END IF
+    IF (VAL(CLAY_val_of$(v, "LEVEL", f)) <> 0) <> (ttx_level&(-1) <> 0) THEN
+        TTXL_text_end: before = CLAY_state$(CURRENT_LAYER%): n = ttx_level&(1 - ttx_level&(-1))
+        TTXL_store CURRENT_LAYER%, before, _IIF(n, "Level 2.5", "Level 1.5"): EXIT SUB
+    END IF
+    k = 0
+    IF ttx_level&(-1) THEN
+        FOR i = 0 TO 7: n = TTXP_col&(CLAY_val_of$(v, "COLOR" + _TOSTR$(i), f)): IF f THEN IF n <> ttx_own&(i, -1) THEN n = ttx_own&(i, n): k = -1
+        NEXT i
+        n = VAL(CLAY_val_of$(v, "AROUND", f)): IF n <> ttx_own&(8, -1) THEN n = ttx_own&(8, _MAX(0, n)): k = -1
+        n = ABS(VAL(CLAY_val_of$(v, "SIDE", f)) <> 0) * 8: IF n <> ttx_own&(9, -1) THEN n = ttx_own&(9, n): k = -1
+    END IF
+    FOR i = 1 TO 4: last = _TRIM$(CLAY_val_of$(v, "LINK" + _TOSTR$(i), f)): t = t + _IIF(i > 1, ",", "") + last: NEXT i
+    last = TTXL_key$("FL"): FOR i = 1 TO 4: n = INSTR(last, ","): last = _IIF(n, MID$(last, n + 1), ""): NEXT i
+    IF LEN(last) THEN t = t + "," + last ' (its fifth and sixth, INDEX: as they are)
+    IF t = ",,," THEN t = ""
+    IF k _ORELSE TTXL_key$("PN") <> CLAY_val_of$(v, "PAGE", f) _ORELSE TTXL_key$("SC") <> CLAY_val_of$(v, "SUBPAGE", f) _ORELSE TTXL_key$("FL") <> t THEN
+        IF TTXL.typedAt = 0 THEN TTXL_BEFORE = before: TTXL.txId = LAYERS(CURRENT_LAYER%).historyId&
+        TTXL.typedAt = _MAX(.001, TIMER(.001))
+        TTXL_set_key "PN", CLAY_val_of$(v, "PAGE", f): TTXL_set_key "SC", CLAY_val_of$(v, "SUBPAGE", f): TTXL_set_key "FL", t
+        CLAY_VALS(CLAY_of%(CURRENT_LAYER%)) = "TTX=" + TTXL_out$(ttx_save&): TTXL_SRC = CLAY_VALS(CLAY_of%(CURRENT_LAYER%))
+        IF k THEN TTXL_put CURRENT_LAYER%, 0
+    END IF
+END SUB
+
+SUB TTXP_button (b AS STRING)
+    DIM before AS STRING, n AS LONG, how AS INTEGER
+    SELECT CASE b
+        CASE "ACCEPT": how = 1
+        CASE "RECOLOR": how = 2
+        CASE "ROOM": how = 3
+        CASE "EXPORT": TTXL_action TTXL_ACT_EXPORT
+        CASE "COPY": TTXL_action TTXL_ACT_COPY
+        CASE "PICTURE": TTXL_action TTXL_ACT_PICTURE
+        CASE "PLACE": TTXL_action TTXL_ACT_CODE
+    END SELECT
+    IF how = 0 THEN EXIT SUB
+    TTXL_text_end: before = CLAY_state$(CURRENT_LAYER%)
+    IF TTXL_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    n = ttx_fix&(how): TTXL.clashes = n
+    TTXL_store CURRENT_LAYER%, before, "Clashes"
+    STATUS_flash "TELETEXT: " + _IIF(n, _TOSTR$(n) + " CELLS STILL CLASH", "NO CELL CLASHES")
+END SUB

@@ -100,6 +100,7 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
     baseImg = _COPYIMAGE(beforeImg, 32)
     IF baseImg >= -1 THEN GOTO tmHbDone
     IF CURRENT_TOOL% <> TOOL_MYPAINT THEN TM_render s, baseImg, LAYERS(li).apronW%, LAYERS(li).apronH%
+    IF pm = 2 _ANDALSO TMU_paints%(s) THEN TM_hb_convert% = TMU_stroke%(s, baseImg, after, ox, oy, lockA, cl, ct, cr, cb): GOTO tmHbDone ' (parts of cells: TOOLS/TEXTMODE-UNI)
 
     ' which pixel rows changed at all (most of a stroke's rows do not)
     mb = _MEMIMAGE(baseImg): ma = _MEMIMAGE(after)
@@ -187,7 +188,7 @@ END FUNCTION
 FUNCTION TM_hb_commit% (li AS INTEGER, beforeImg AS LONG, label AS STRING)
     DIM s AS INTEGER, before AS STRING, afterSt AS STRING, cl AS INTEGER, ct AS INTEGER, cr AS INTEGER, cb AS INTEGER
     s = TM_hb_slot%(li)
-    IF s = 0 THEN EXIT FUNCTION
+    IF s = 0 THEN TM_hb_commit% = TTXL_commit%(li, beforeImg, label): EXIT FUNCTION ' (a teletext layer: sixels - TOOLS/TELETEXT-LAYER)
     TM_hb_commit% = TRUE
     IF TM_HB_LIVE_LI = li _ANDALSO TM_HB_LIVE_ID = LAYERS(li).historyId& _ANDALSO TM_HB_LIVE_IMG = beforeImg THEN before = TM_HB_LIVE_BEFORE ELSE before = TM_content$(s)
     TM_HB_LIVE_LI = 0: TM_HB_LIVE_BEFORE = ""
@@ -211,6 +212,7 @@ END FUNCTION
 SUB TM_hb_live (li AS INTEGER, beforeImg AS LONG)
     DIM s AS INTEGER, cl AS INTEGER, ct AS INTEGER, cr AS INTEGER, cb AS INTEGER
     s = TM_hb_slot%(li)
+    IF s = 0 THEN IF TTXL_is%(li) THEN TTXL_live li, beforeImg: EXIT SUB
     IF s = 0 _ORELSE beforeImg >= -1 THEN EXIT SUB
     IF TM_HB_LIVE_LI <> li _ORELSE TM_HB_LIVE_ID <> LAYERS(li).historyId& _ORELSE TM_HB_LIVE_IMG <> beforeImg THEN
         TM_HB_LIVE_LI = li: TM_HB_LIVE_ID = LAYERS(li).historyId&: TM_HB_LIVE_IMG = beforeImg: TM_HB_LIVE_BEFORE = TM_content$(s)
@@ -233,13 +235,14 @@ SUB TM_stroke_key ()
     li = CURRENT_LAYER%
     IF li < 1 _ORELSE li > MAX_LAYERS THEN EXIT SUB
     s = TM_hb_slot%(li)
-    IF s = 0 _ORELSE LAYERS(li).imgHandle& >= -1 THEN EXIT SUB
+    IF (s = 0 _ANDALSO TTXL_is%(li) = 0) _ORELSE LAYERS(li).imgHandle& >= -1 THEN EXIT SUB
     SELECT CASE CURRENT_TOOL%
         CASE TOOL_BRUSH, TOOL_ERASER, TOOL_DOT, TOOL_SPRAY, TOOL_MYPAINT, TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED
         CASE ELSE
             EXIT SUB ' (a picker reads the pixels; a polygon or curve lands clicks later)
     END SELECT
     TM_stroke_unkey
+    IF s = 0 THEN TTXL_stroke_key li: EXIT SUB
     TM_KEY_SLOT = s: TM_KEY_LI = li
     TM_IMG_OK(s) = FALSE
     TM_render s, LAYERS(li).imgHandle&, LAYERS(li).apronW%, LAYERS(li).apronH%
@@ -253,6 +256,10 @@ SUB TM_stroke_unkey ()
     IF TM_KEY_SLOT = 0 THEN EXIT SUB
     s = TM_KEY_SLOT: li = TM_KEY_LI
     TM_KEY_SLOT = 0: TM_KEY_LI = 0
+    IF s < 0 THEN
+        IF TTXL_is%(li) THEN TTXL_SRC = "": TTXL.live = 0: TTXL_render li
+        EXIT SUB
+    END IF
     TM_IMG_OK(s) = FALSE
     IF li < 1 _ORELSE li > MAX_LAYERS THEN EXIT SUB
     IF TM_hb_slot%(li) <> s _ORELSE LAYERS(li).imgHandle& >= -1 THEN EXIT SUB
@@ -284,7 +291,7 @@ SUB TM_hb_live_tick ()
             EXIT SUB
     END SELECT
     IF li < 1 _ORELSE li > MAX_LAYERS THEN EXIT SUB
-    IF TM_hb_slot%(li) = 0 THEN EXIT SUB
+    IF TM_hb_slot%(li) = 0 _ANDALSO TTXL_is%(li) = 0 THEN EXIT SUB
     TM_hb_live li, b
 END SUB
 
@@ -297,7 +304,7 @@ END SUB
 FUNCTION TM_hb_snap% (x AS INTEGER, y AS INTEGER)
     DIM s AS INTEGER, cw AS INTEGER, chh AS INTEGER, hh AS INTEGER, c AS LONG, r AS LONG, w AS INTEGER
     s = TM_hb_slot%(CURRENT_LAYER%)
-    IF s = 0 THEN EXIT FUNCTION
+    IF s = 0 THEN TM_hb_snap% = TTXL_snap%(x, y): EXIT FUNCTION ' (a teletext layer: the sixel's middle)
     SELECT CASE CURRENT_TOOL%
         CASE TOOL_BRUSH, TOOL_DOT, TOOL_SPRAY, TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_ERASER, TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_BEZIER, TOOL_MYPAINT
         CASE TOOL_SS_POLYGON TO TOOL_SS_ARROW
@@ -305,6 +312,7 @@ FUNCTION TM_hb_snap% (x AS INTEGER, y AS INTEGER)
     END SELECT
     cw = TM(s).cellW: chh = TM(s).cellH: hh = chh \ 2
     IF cw < 1 _ORELSE hh < 1 THEN EXIT FUNCTION
+    IF TMU_paints%(s) THEN TMU_snap s, x, y: TM_hb_snap% = TRUE: EXIT FUNCTION
     c = INT((x - TEXT_LAYER_DATA(s).startX) / cw)
     r = INT((y - TEXT_LAYER_DATA(s).startY) / chh)
     w = (y - TEXT_LAYER_DATA(s).startY) - r * chh ' (within the cell: the top half above hh)
@@ -419,6 +427,7 @@ SUB TM_hb_quantize (img AS LONG, li AS INTEGER, rawCol AS INTEGER)
     ' stroke will change them, drawn, and put back - the preview is the result
     pm = 2: IF rawCol = 0 THEN pm = TM_paint_mode%(li)
     lockA = (LAYERS(li).opacityLock% <> 0)
+    IF pm = 2 _ANDALSO rawCol = 0 _ANDALSO TMU_paints%(s) THEN TMU_quantize s, img, lockA: EXIT SUB
     IF pm <> 2 THEN sv = TM_CELLS(s)
     nH = 2: aDiv = TM_HB_AREA_DIV
     IF TM_CHAR_BRUSH >= 0 _ORELSE pm <> 2 THEN nH = 1: hh(0) = chh: aDiv = TM_CB_AREA_DIV ' (the character brush, CHARACTER, COLOR, COLOR: FG / BG: whole cells)
@@ -550,13 +559,13 @@ END FUNCTION
 ' The brush's glyph at (x, y) of the current destination in col (a shape's
 ' preview, TM_hb_quantize).
 SUB TM_cb_glyph (s AS INTEGER, x AS LONG, y AS LONG, col AS _UNSIGNED LONG)
-    DIM a AS INTEGER, w AS INTEGER, h AS INTEGER, gx AS INTEGER, gy AS INTEGER, gBase AS LONG
+    DIM a AS INTEGER, w AS INTEGER, h AS INTEGER, gx AS INTEGER, gy AS INTEGER
     a = TM_atlas%(TM_font_idx%(s))
     IF a = 0 _ORELSE TM_CHAR_BRUSH < 0 THEN EXIT SUB
-    w = TM_ATLAS_W(a): h = TM_ATLAS_H(a): gBase = CLNG(TM_CHAR_BRUSH) * w * h
+    w = TM_ATLAS_W(a): h = TM_ATLAS_H(a)
     FOR gy = 0 TO h - 1
         FOR gx = 0 TO w - 1
-            IF ASC(TM_ATLAS_BITS(a), gBase + CLNG(gy) * w + gx + 1) = 1 THEN PSET (x + gx, y + gy), col
+            IF TMU_ink%(a, TM_CHAR_BRUSH, gx, gy) THEN PSET (x + gx, y + gy), col
         NEXT gx
     NEXT gy
 END SUB
@@ -564,7 +573,6 @@ END SUB
 ''
 ' The character brush to code ch (-1: half-blocks again).
 SUB TM_cb_pick (ch AS INTEGER)
-    IF ch > 255 THEN EXIT SUB
     TM_CHAR_BRUSH = ch
     IF ch >= 0 THEN TM_CHAR_BRUSH_LAST = ch
     CHARMAP_NEEDS_REDRAW% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
@@ -615,7 +623,8 @@ END SUB
 ' unseen - a block hides it, -3 the screen's - PETSCII ONE mode).
 SUB TM_fill_key (s AS INTEGER, c AS INTEGER, r AS INTEGER, ink() AS INTEGER, kch AS INTEGER, kfg AS INTEGER, kbg AS INTEGER)
     DIM cell AS STRING, ch AS INTEGER, fl AS INTEGER
-    cell = TM_cell$(s, c, r): ch = ASC(cell, 1): fl = ASC(cell, 4)
+    cell = TM_cell$(s, c, r): ch = TM_code%(cell): fl = ASC(cell, 4)
+    IF ch > 255 THEN kch = ch: kfg = ASC(cell, 2): kbg = _IIF(fl AND TM_F_CLEARBG, -1, ASC(cell, 3)): EXIT SUB
     IF (fl AND TM_F_EMPTY) _ORELSE ink(ch) = 0 THEN kch = -1: kfg = -1 ELSE kch = ch: kfg = ASC(cell, 2)
     IF fl AND TM_F_EMPTY THEN
         kbg = -1
@@ -634,7 +643,8 @@ END SUB
 ' TRUE: cell (c, r) reads as half-blocks (a blank, a half or a full block).
 FUNCTION TM_fill_is_hb% (s AS INTEGER, c AS INTEGER, r AS INTEGER, ink() AS INTEGER)
     DIM cell AS STRING, ch AS INTEGER
-    cell = TM_cell$(s, c, r): ch = ASC(cell, 1)
+    cell = TM_cell$(s, c, r): ch = TM_code%(cell)
+    IF ch > 255 THEN EXIT FUNCTION
     IF (ASC(cell, 4) AND TM_F_EMPTY) _ORELSE ink(ch) = 0 THEN TM_fill_is_hb% = TRUE: EXIT FUNCTION
     TM_fill_is_hb% = (ch = TM_HB_G(s, TM_HB_UP) _ORELSE ch = TM_HB_G(s, TM_HB_DN) _ORELSE ch = TM_HB_G(s, TM_HB_FULL))
 END FUNCTION
@@ -654,7 +664,7 @@ FUNCTION TM_fill_put% (s AS INTEGER, c AS INTEGER, r AS INTEGER, idx AS INTEGER,
             IF PAL_BG_IS_TRANSPARENT% THEN fl = TM_F_CLEARBG
             nw = TM_make_cell$(ch, idx, TM_bg_index%(s), fl)
         ELSE
-            nw = TM_make_cell$(ch, ASC(was, 2), ASC(was, 3), ASC(was, 4))
+            nw = TM_make_cell$(ch, ASC(was, 2), ASC(was, 3), ASC(was, 4) AND 7)
         END IF
     ELSE
         IF idx = TM_HB_CLEAR _ORELSE (ASC(was, 4) AND TM_F_EMPTY) <> 0 THEN EXIT FUNCTION
@@ -705,16 +715,17 @@ SUB TM_fill_color (s AS INTEGER, c0 AS INTEGER, r0 AS INTEGER, lx AS INTEGER, ly
         FOR c = 0 TO cols - 1
             k = CLNG(r) * cols + c
             cell = TM_look_cell$(s, TM_legal_cell$(s, TM_cell$(s, c, r)))
-            ch = ASC(cell, 1): fl = ASC(cell, 4)
-            cCh(k) = ch: cFg(k) = ASC(cell, 2) AND 15
-            bgi = ASC(cell, 3) AND 15: IF TM(s).ice = FALSE _ANDALSO TM(s).kind <> TM_KIND_PETSCII THEN bgi = bgi AND 7
+            ch = TM_code%(cell): fl = ASC(cell, 4)
+            cCh(k) = ch: cFg(k) = ASC(cell, 2)
+            bgi = ASC(cell, 3): IF TM(s).ice = FALSE _ANDALSO TM(s).kind <> TM_KIND_PETSCII THEN bgi = bgi AND 7
             cBg(k) = bgi: IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN cBg(k) = -1
             cEmpty(k) = ((fl AND TM_F_EMPTY) <> 0)
+            IF ch > 255 THEN cCls(k) = ch: _CONTINUE
             IF cEmpty(k) _ORELSE ink(ch) = 0 _ORELSE ch = TM_HB_G(s, TM_HB_UP) _ORELSE ch = TM_HB_G(s, TM_HB_DN) _ORELSE ch = TM_HB_G(s, TM_HB_FULL) THEN cCls(k) = -1 ELSE cCls(k) = ch
         NEXT c
     NEXT r
     k = CLNG(r0) * cols + c0
-    key0 = TM_fill_px_key%(a, gw, gh, cw, cCh(), cFg(), cBg(), cEmpty(), cols, lx, ly)
+    key0 = TM_fill_px_key%(a, gh, cw, cCh(), cFg(), cBg(), cEmpty(), cols, lx, ly)
     cls0 = cCls(k)
     DIM q(0 TO nP - 1) AS LONG
     seen = STRING$(nP, 0)
@@ -729,12 +740,12 @@ SUB TM_fill_color (s AS INTEGER, c0 AS INTEGER, r0 AS INTEGER, lx AS INTEGER, ly
         u = q(head): head = head + 1
         px = u MOD w: py = u \ w
         c = px \ cw: r = py \ gh: k = CLNG(r) * cols + c
-        ok = (TM_fill_px_key%(a, gw, gh, cw, cCh(), cFg(), cBg(), cEmpty(), cols, px, py) = key0)
+        ok = (TM_fill_px_key%(a, gh, cw, cCh(), cFg(), cBg(), cEmpty(), cols, px, py) = key0)
         IF ok _ANDALSO mode <> 1 THEN ok = (cCls(k) = cls0)
         IF ok _ANDALSO hasSel THEN ok = SELECTION_touches%(sx + px, sy + py)
         IF ok THEN
             gx = px - CLNG(c) * cw: gy = py - CLNG(r) * gh
-            IF TM_fill_px_ink%(a, gw, cCh(k), cEmpty(k), gx, gy) THEN hitFg(k) = TRUE ELSE hitBg(k) = TRUE
+            IF TM_fill_px_ink%(a, cCh(k), cEmpty(k), gx, gy) THEN hitFg(k) = TRUE ELSE hitBg(k) = TRUE
             IF CFG.FILL_CONTIGUOUS% THEN
                 FOR d = 0 TO 3
                     nx = px: ny = py
@@ -772,7 +783,7 @@ SUB TM_fill_color (s AS INTEGER, c0 AS INTEGER, r0 AS INTEGER, lx AS INTEGER, ly
             IF lockA _ANDALSO cBg(k) = -1 THEN hitBg(k) = FALSE
             IF hitFg(k) _ORELSE (hitBg(k) _ANDALSO bgFree) THEN
                 cell = TM_cell$(s, c, r)
-                ch = ASC(cell, 1): ki = ASC(cell, 2): kv = ASC(cell, 3): fl = ASC(cell, 4)
+                ch = TM_code%(cell): ki = ASC(cell, 2): kv = ASC(cell, 3): fl = ASC(cell, 4)
                 IF hitFg(k) _ANDALSO idx <> TM_HB_CLEAR THEN ki = idx
                 IF hitBg(k) _ANDALSO bgFree THEN
                     IF idx = TM_HB_CLEAR THEN
@@ -800,23 +811,16 @@ END SUB
 ''
 ' TRUE: glyph px (gx, gy) of a cell showing ch is ink (the 9th column repeats
 ' the 8th for C0-DF, as TM_draw_cells draws it).
-FUNCTION TM_fill_px_ink% (a AS INTEGER, gw AS INTEGER, ch AS INTEGER, isEmpty AS INTEGER, gx AS INTEGER, gy AS INTEGER)
-    DIM gBase AS LONG
-    IF isEmpty THEN EXIT FUNCTION
-    gBase = CLNG(ch) * gw * TM_ATLAS_H(a)
-    IF gx < gw THEN
-        TM_fill_px_ink% = (ASC(TM_ATLAS_BITS(a), gBase + CLNG(gy) * gw + gx + 1) = 1)
-    ELSEIF ch >= 192 _ANDALSO ch <= 223 THEN
-        TM_fill_px_ink% = (ASC(TM_ATLAS_BITS(a), gBase + CLNG(gy) * gw + gw) = 1)
-    END IF
+FUNCTION TM_fill_px_ink% (a AS INTEGER, ch AS INTEGER, isEmpty AS INTEGER, gx AS INTEGER, gy AS INTEGER)
+    IF isEmpty = 0 THEN TM_fill_px_ink% = TMU_ink%(a, ch, gx, gy)
 END FUNCTION
 
 ''
 ' The colour key layer px (px, py) shows: its cell's FG or BG index, -1 clear.
-FUNCTION TM_fill_px_key% (a AS INTEGER, gw AS INTEGER, gh AS INTEGER, cw AS INTEGER, cCh() AS INTEGER, cFg() AS INTEGER, cBg() AS INTEGER, cEmpty() AS INTEGER, cols AS INTEGER, px AS LONG, py AS LONG)
+FUNCTION TM_fill_px_key% (a AS INTEGER, gh AS INTEGER, cw AS INTEGER, cCh() AS INTEGER, cFg() AS INTEGER, cBg() AS INTEGER, cEmpty() AS INTEGER, cols AS INTEGER, px AS LONG, py AS LONG)
     DIM c AS INTEGER, r AS INTEGER, k AS LONG
     c = px \ cw: r = py \ gh: k = CLNG(r) * cols + c
-    IF TM_fill_px_ink%(a, gw, cCh(k), cEmpty(k), px - CLNG(c) * cw, py - CLNG(r) * gh) THEN TM_fill_px_key% = cFg(k) ELSE TM_fill_px_key% = cBg(k)
+    IF TM_fill_px_ink%(a, cCh(k), cEmpty(k), px - CLNG(c) * cw, py - CLNG(r) * gh) THEN TM_fill_px_key% = cFg(k) ELSE TM_fill_px_key% = cBg(k)
 END FUNCTION
 
 ''
@@ -868,6 +872,9 @@ FUNCTION TM_fill% (li AS INTEGER, x AS INTEGER, y AS INTEGER, col AS _UNSIGNED L
         END IF
         TM_fill_color s, c0, r0, x - TEXT_LAYER_DATA(s).startX, y - TEXT_LAYER_DATA(s).startY, idx, mode, hasSel, lockA, part, ink()
         EXIT FUNCTION
+    END IF
+    IF putMode = 2 _ANDALSO TMU_paints%(s) THEN
+        IF TMU_fill%(s, x - TEXT_LAYER_DATA(s).startX, y - TEXT_LAYER_DATA(s).startY, idx, hasSel) THEN EXIT FUNCTION
     END IF
     cellMode = (TM_CHAR_BRUSH >= 0) _ORELSE (putMode = 0) _ORELSE TM_fill_is_hb%(s, c0, r0, ink()) = FALSE
     before = TM_content$(s)
@@ -992,7 +999,7 @@ FUNCTION TM_paint_put% (s AS INTEGER, c AS INTEGER, r AS INTEGER, h AS INTEGER, 
             IF idx = TM_HB_CLEAR THEN
                 was = TM_cell$(s, c, r)
                 IF ASC(was, 4) AND TM_F_EMPTY THEN EXIT FUNCTION
-                nw = TM_make_cell$(32, ASC(was, 2), ASC(was, 3), ASC(was, 4))
+                nw = TM_make_cell$(32, ASC(was, 2), ASC(was, 3), ASC(was, 4) AND 7)
                 IF nw = was THEN EXIT FUNCTION
                 TM_put_cell s, c, r, nw
                 TM_paint_put% = TRUE
@@ -1019,7 +1026,7 @@ END FUNCTION
 FUNCTION TM_paint_part% (s AS INTEGER, c AS INTEGER, r AS INTEGER, pm AS INTEGER, idx AS INTEGER, lockA AS INTEGER)
     DIM was AS STRING, ch AS INTEGER, ki AS INTEGER, kv AS INTEGER, fl AS INTEGER, nw AS STRING, v AS INTEGER
     was = TM_cell$(s, c, r)
-    ch = ASC(was, 1): ki = ASC(was, 2): kv = ASC(was, 3): fl = ASC(was, 4)
+    ch = TM_code%(was): ki = ASC(was, 2): kv = ASC(was, 3): fl = ASC(was, 4)
     IF pm = 3 THEN
         IF idx = TM_HB_CLEAR _ORELSE PAL_FG_IS_TRANSPARENT% _ORELSE (fl AND TM_F_EMPTY) <> 0 THEN EXIT FUNCTION
         ki = TM_nearest%(s, PAINT_COLOR~&)

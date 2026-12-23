@@ -25,6 +25,8 @@ DECLARE LIBRARY "../native/rip_script"
     SUB rip_setpal (BYVAL i AS LONG, BYVAL v AS LONG)
     FUNCTION rip_near& (BYVAL c AS _UNSIGNED LONG, BYVAL mix AS LONG)
     FUNCTION rip_areas& (BYVAL src AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL tol AS DOUBLE)
+    FUNCTION rip_compile& (BYVAL src AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
+    FUNCTION rip_compile_wrong& (t AS STRING, BYVAL l AS LONG, BYVAL w AS LONG, BYVAL h AS LONG)
     FUNCTION rip_text_len& (BYVAL which AS LONG, BYVAL bk AS LONG)
     SUB rip_text (BYVAL which AS LONG, t AS STRING)
     FUNCTION rip_chr& (BYVAL n AS LONG, t AS STRING, BYVAL l AS LONG)

@@ -138,7 +138,26 @@ END FUNCTION
 ' ---------------------------------------------------------------------------
 
 FUNCTION TM_make_cell$ (ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, flags AS INTEGER)
+    IF ch > 255 THEN TM_make_cell$ = CHR$(ch AND 255) + CHR$(fg AND 255) + CHR$(bg AND 255) + CHR$((flags AND 7) OR (ch \ 256) * 8): EXIT FUNCTION
     TM_make_cell$ = CHR$(ch AND 255) + CHR$(fg AND 255) + CHR$(bg AND 255) + CHR$(flags AND 255)
+END FUNCTION
+
+''
+' A cell's character: 0 - 255, or 256 * page + n on a UNICODE layer (what TM_make_cell$ takes).
+FUNCTION TM_code% (cell AS STRING)
+    TM_code% = ASC(cell, 1) + (ASC(cell, 4) \ 8) * 256
+END FUNCTION
+
+''
+' Character code turned: op 0 left - right, 1 top - bottom, 2 a quarter clockwise (itself: it has no such twin).
+FUNCTION TM_flip_code% (code AS INTEGER, op AS INTEGER)
+    DIM v AS INTEGER
+    IF code > 255 THEN v = uc_flip&(code, op): TM_flip_code% = _IIF(v < 0, code, v): EXIT FUNCTION
+    SELECT CASE op
+        CASE 0: TM_flip_code% = TM_MIRROR_X(code)
+        CASE 1: TM_flip_code% = TM_MIRROR_Y(code)
+        CASE ELSE: TM_flip_code% = TM_ROT_CW(code)
+    END SELECT
 END FUNCTION
 
 ''
@@ -195,7 +214,7 @@ FUNCTION TM_cell_blank% (cell AS STRING)
     fl = ASC(cell, 4)
     IF fl AND TM_F_EMPTY THEN TM_cell_blank% = TRUE: EXIT FUNCTION
     IF fl AND TM_F_SHADE THEN EXIT FUNCTION ' (a shadow shows: it recolours what is below)
-    ch = ASC(cell, 1)
+    ch = TM_code%(cell)
     IF ch <> 32 _ANDALSO ch <> 0 _ANDALSO ch <> 255 THEN EXIT FUNCTION
     IF (fl AND TM_F_CLEARBG) _ORELSE ASC(cell, 3) = 0 THEN TM_cell_blank% = TRUE
 END FUNCTION
@@ -565,7 +584,7 @@ FUNCTION TM_block_flip_x$ (blk AS STRING, glyphs AS INTEGER)
     FOR y = 0 TO h - 1
         FOR x = w - 1 TO 0 STEP -1
             cell = TM_block_cell$(blk, x, y)
-            IF glyphs THEN MID$(cell, 1, 1) = CHR$(TM_MIRROR_X(ASC(cell, 1)))
+            IF glyphs THEN cell = TM_make_cell$(TM_flip_code%(TM_code%(cell), 0), ASC(cell, 2), ASC(cell, 3), ASC(cell, 4) AND 7)
             s = s + cell
         NEXT x
     NEXT y
@@ -580,7 +599,7 @@ FUNCTION TM_block_flip_y$ (blk AS STRING, glyphs AS INTEGER)
     FOR y = h - 1 TO 0 STEP -1
         FOR x = 0 TO w - 1
             cell = TM_block_cell$(blk, x, y)
-            IF glyphs THEN MID$(cell, 1, 1) = CHR$(TM_MIRROR_Y(ASC(cell, 1)))
+            IF glyphs THEN cell = TM_make_cell$(TM_flip_code%(TM_code%(cell), 1), ASC(cell, 2), ASC(cell, 3), ASC(cell, 4) AND 7)
             s = s + cell
         NEXT x
     NEXT y
@@ -596,7 +615,7 @@ FUNCTION TM_block_rot_cw$ (blk AS STRING, glyphs AS INTEGER)
     FOR ny = 0 TO w - 1
         FOR nx = 0 TO h - 1
             cell = TM_block_cell$(blk, ny, h - 1 - nx)
-            IF glyphs THEN MID$(cell, 1, 1) = CHR$(TM_ROT_CW(ASC(cell, 1)))
+            IF glyphs THEN cell = TM_make_cell$(TM_flip_code%(TM_code%(cell), 2), ASC(cell, 2), ASC(cell, 3), ASC(cell, 4) AND 7)
             s = s + cell
         NEXT nx
     NEXT ny
@@ -653,6 +672,7 @@ END SUB
 ' The palette a slot's kind (and font) calls for: PETSCII the C=64's 16 - the
 ' PET's 2 with a PET font -, ASCII / ANSI EGA.
 SUB TM_pal_kind (slot AS INTEGER)
+    IF TM(slot).kind = TM_KIND_UNICODE THEN EXIT SUB ' (its colours are its own)
     IF TM(slot).kind <> TM_KIND_PETSCII THEN TM_pal_ega slot: EXIT SUB
     IF INSTR(UCASE$(TM_FONT(slot)), "PET 8") THEN TM_pal_pet slot ELSE TM_pal_c64 slot
 END SUB
@@ -663,7 +683,7 @@ END SUB
 SUB TM_pal_switch (slot AS INTEGER)
     DIM old(0 TO TM_PAL_N - 1) AS _UNSIGNED LONG, map(0 TO TM_PAL_N - 1) AS INTEGER
     DIM i AS INTEGER, k AS LONG, n AS LONG, p AS LONG, same AS INTEGER
-    IF TM_ok%(slot) = FALSE THEN EXIT SUB
+    IF TM_ok%(slot) = FALSE _ORELSE TM(slot).kind = TM_KIND_UNICODE THEN EXIT SUB
     FOR i = 0 TO TM_PAL_N - 1: old(i) = TM_PAL(slot, i): NEXT i
     n = TM(slot).palN
     TM_pal_kind slot
@@ -685,13 +705,36 @@ END SUB
 ' The layer colour nearest an RGB (a FG / BG picked outside the layer's palette).
 FUNCTION TM_nearest% (slot AS INTEGER, rgb AS _UNSIGNED LONG)
     DIM i AS INTEGER, best AS INTEGER, d AS LONG, bestD AS LONG, n AS INTEGER
-    n = TM(slot).palN: IF n < 1 _ORELSE n > TM_PAL_N THEN n = TM_PAL_N
+    n = TM(slot).palN: IF n < 1 _ORELSE n > _IIF(TM(slot).kind = TM_KIND_UNICODE, TM_PAL_MAX, TM_PAL_N) THEN n = TM_PAL_N
     bestD = &H7FFFFFFF
     FOR i = 0 TO n - 1
         d = (_RED32(rgb) - _RED32(TM_PAL(slot, i))) ^ 2 + (_GREEN32(rgb) - _GREEN32(TM_PAL(slot, i))) ^ 2 + (_BLUE32(rgb) - _BLUE32(TM_PAL(slot, i))) ^ 2
         IF d < bestD THEN bestD = d: best = i
     NEXT i
+    ' a UNICODE layer has any colour: a new one takes the next free place (the first 16 stay)
+    IF bestD > 0 _ANDALSO TM(slot).kind = TM_KIND_UNICODE THEN
+        IF n >= TM_PAL_MAX THEN
+            DIM used AS STRING
+            used = TM_colors_used$(slot)
+            FOR i = TM_PAL_N TO TM_PAL_MAX - 1: IF ASC(used, i + 1) = 0 THEN n = i: EXIT FOR
+            NEXT i
+        ELSE
+            TM(slot).palN = n + 1
+        END IF
+        IF n < TM_PAL_MAX THEN TM_PAL(slot, n) = rgb OR &HFF000000~&: best = n
+    END IF
     TM_nearest% = best
+END FUNCTION
+
+''
+' 256 bytes: 1 = slot's cells use that colour.
+FUNCTION TM_colors_used$ (slot AS INTEGER)
+    DIM u AS STRING, p AS LONG
+    u = STRING$(256, 0)
+    FOR p = 1 TO LEN(TM_CELLS(slot)) - TM_CELL_BYTES + 1 STEP TM_CELL_BYTES
+        ASC(u, ASC(TM_CELLS(slot), p + 1) + 1) = 1: ASC(u, ASC(TM_CELLS(slot), p + 2) + 1) = 1
+    NEXT p
+    TM_colors_used$ = u
 END FUNCTION
 
 ' ---------------------------------------------------------------------------
@@ -737,6 +780,15 @@ FUNCTION TM_serialize$ (slot AS INTEGER)
     s = s + MKL$(LEN(TM_FONT(slot))) + TM_FONT(slot) + MKL$(LEN(TM_SAUCE(slot))) + TM_SAUCE(slot)
     FOR i = 0 TO TM_PAL_N - 1: s = s + MKL$(TM_PAL(slot, i)): NEXT i
     s = s + MKL$(LEN(TM_CELLS(slot))) + TM_CELLS(slot)
+    IF TM(slot).kind = TM_KIND_UNICODE THEN ' the colours past 16 that its cells use (the others 0: a colour only looked at is no change)
+        DIM used AS STRING, n AS INTEGER
+        used = TM_colors_used$(slot)
+        FOR i = TM_PAL_N TO TM_PAL_MAX - 1: IF ASC(used, i + 1) THEN n = i - TM_PAL_N + 1
+        NEXT i
+        s = s + "TMXP" + MKI$(n)
+        FOR i = TM_PAL_N TO TM_PAL_N + n - 1: s = s + MKL$(_IIF(ASC(used, i + 1), TM_PAL(slot, i), 0)): NEXT i
+        MID$(s, 19, 2) = MKI$(TM_PAL_N + n)
+    END IF
     TM_serialize$ = s
 END FUNCTION
 
@@ -777,7 +829,14 @@ FUNCTION TM_deserialize& (slot AS INTEGER, d AS STRING, p AS LONG)
     n = CVL(MID$(d, q, 4)): q = q + 4
     IF n <> CLNG(v(0)) * v(1) * TM_CELL_BYTES _ORELSE q + n > LEN(d) + 1 THEN TM_off slot: EXIT FUNCTION
     TM_CELLS(slot) = MID$(d, q, n)
-    TM_deserialize& = q + n
+    q = q + n
+    IF TM(slot).kind = TM_KIND_UNICODE _ANDALSO MID$(d, q, 4) = "TMXP" THEN
+        n = CVI(MID$(d, q + 4, 2)): q = q + 6
+        IF n < 0 _ORELSE n > TM_PAL_MAX - TM_PAL_N _ORELSE q + n * 4 > LEN(d) + 1 THEN TM_off slot: EXIT FUNCTION
+        FOR i = 0 TO n - 1: TM_PAL(slot, TM_PAL_N + i) = CVL(MID$(d, q + i * 4, 4)): NEXT i
+        TM(slot).palN = TM_PAL_N + n: q = q + n * 4
+    END IF
+    TM_deserialize& = q
 END FUNCTION
 
 ''
@@ -788,7 +847,7 @@ SUB TM_copy_slot (src AS INTEGER, dst AS INTEGER)
     IF TM_ok%(src) = FALSE THEN TM_off dst: EXIT SUB
     TM(dst) = TM(src)
     TM_CELLS(dst) = TM_CELLS(src): TM_FONT(dst) = TM_FONT(src): TM_SAUCE(dst) = TM_SAUCE(src)
-    FOR i = 0 TO TM_PAL_N - 1: TM_PAL(dst, i) = TM_PAL(src, i): NEXT i
+    FOR i = 0 TO TM_PAL_MAX - 1: TM_PAL(dst, i) = TM_PAL(src, i): NEXT i
     TM_HB_G(dst, TM_HB_UP) = TM_HB_G(src, TM_HB_UP): TM_HB_G(dst, TM_HB_DN) = TM_HB_G(src, TM_HB_DN): TM_HB_G(dst, TM_HB_FULL) = TM_HB_G(src, TM_HB_FULL)
 END SUB
 
@@ -928,7 +987,7 @@ END SUB
 SUB TM_hb_halves (slot AS INTEGER, cell AS STRING, up AS INTEGER, dn AS INTEGER)
     DIM ch AS INTEGER, fg AS INTEGER, bg AS INTEGER, fl AS INTEGER
     up = TM_HB_CLEAR: dn = TM_HB_CLEAR
-    ch = ASC(cell, 1): fg = ASC(cell, 2): bg = ASC(cell, 3): fl = ASC(cell, 4)
+    ch = TM_code%(cell): fg = ASC(cell, 2): bg = ASC(cell, 3): fl = ASC(cell, 4)
     IF fl AND TM_F_EMPTY THEN EXIT SUB
     IF fl AND TM_F_CLEARBG THEN bg = TM_HB_CLEAR
     SELECT CASE ch
@@ -1087,13 +1146,14 @@ FUNCTION TM_comp_cells$ (s AS INTEGER, order AS STRING, stk AS STRING)
     FOR k = 1 TO n
         sl = CVI(MID$(order, k * 2 - 1, 2))
         cell = MID$(stk, (k - 1) * TM_CELL_BYTES + 1, TM_CELL_BYTES)
-        ch = ASC(cell, 1): fl = ASC(cell, 4)
+        IF TM(sl).kind = TM_KIND_UNICODE _ANDALSO TM(s).kind <> TM_KIND_UNICODE _ANDALSO LEN(cell) = TM_CELL_BYTES THEN cell = TM_make_cell$(uc_classic&(TM_code%(cell)), TM_nearest%(s, TM_PAL(sl, ASC(cell, 2))), TM_nearest%(s, TM_PAL(sl, ASC(cell, 3))), ASC(cell, 4) AND 7)
+        ch = TM_code%(cell): fl = ASC(cell, 4)
         IF fl AND TM_F_EMPTY THEN _CONTINUE
         IF fl AND TM_F_SHADE THEN
             ch = 32
             IF k < n THEN
                 und = TM_comp_cells$(s, MID$(order, k * 2 + 1), MID$(stk, k * TM_CELL_BYTES + 1))
-                IF (ASC(und, 4) AND TM_F_EMPTY) = 0 THEN ch = ASC(und, 1)
+                IF (ASC(und, 4) AND TM_F_EMPTY) = 0 THEN ch = TM_code%(und)
             END IF
             fl = 0
             cell = TM_make_cell$(ch, ASC(cell, 2), ASC(cell, 3), 0)

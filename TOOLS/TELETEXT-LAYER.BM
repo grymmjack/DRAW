@@ -1,0 +1,679 @@
+''
+' DRAW - TOOLS/TELETEXT-LAYER.BM
+' =============================================================================
+' Teletext layers. See TELETEXT-LAYER.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+FUNCTION TTXL_is% (slot AS INTEGER)
+    DIM k AS INTEGER
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    IF CLAY_is_code%(slot) = 0 THEN EXIT FUNCTION
+    k = CLAY_of%(slot): IF k THEN TTXL_is% = (CLAY(k).kind = CLAY_KIND_TELETEXT)
+END FUNCTION
+
+FUNCTION TTXL_fits%
+    TTXL_fits% = (SCRN.canvasW& = TTXL_W _ANDALSO SCRN.canvasH& = TTXL_H)
+END FUNCTION
+
+FUNCTION TTXL_tool_ok% (tool AS INTEGER)
+    IF TTXL_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    SELECT CASE tool
+        CASE TOOL_BRUSH, TOOL_ERASER, TOOL_DOT, TOOL_SPRAY, TOOL_MYPAINT, TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_BEZIER, TOOL_FILL, TOOL_TEXT, TOOL_TTX_PENCIL, TOOL_TTX_CODE
+            TTXL_tool_ok% = -1
+        CASE TOOL_SS_POLYGON TO TOOL_SS_ARROW: TTXL_tool_ok% = -1
+    END SELECT
+END FUNCTION
+
+' =============================================================================
+' THE LAYER
+' =============================================================================
+
+''
+' slot's page in the model. FALSE = it is no teletext layer.
+FUNCTION TTXL_use% (slot AS INTEGER)
+    DIM s AS STRING
+    IF TTXL_is%(slot) = 0 THEN EXIT FUNCTION
+    TTXL_use% = -1: s = CLAY_VALS(CLAY_of%(slot))
+    IF s = TTXL_SRC THEN EXIT FUNCTION
+    TTXL_SRC = s: s = MID$(s, 5): ttx_load s, LEN(s)
+END FUNCTION
+
+FUNCTION TTXL_out$ (n AS LONG)
+    DIM s AS STRING
+    IF n <= 0 THEN EXIT FUNCTION
+    s = SPACE$(n): ttx_text s: TTXL_out$ = s
+END FUNCTION
+
+FUNCTION TTXL_key$ (k AS STRING)
+    DIM a AS STRING, b AS STRING
+    a = k + CHR$(0): b = CHR$(0): TTXL_key$ = TTXL_out$(ttx_key&(a, b, 0))
+END FUNCTION
+SUB TTXL_set_key (k AS STRING, v AS STRING)
+    DIM a AS STRING, b AS STRING, n AS LONG
+    a = k + CHR$(0): b = v + CHR$(0): n = ttx_key&(a, b, 1)
+END SUB
+
+''
+' The page as the codes show it (keyed: every colour's red a bit off, so paint in a colour that is
+' there already counts - TM_KEY_SLOT). The caller frees it.
+FUNCTION TTXL_picture& (keyed AS INTEGER)
+    DIM img AS LONG, m AS _MEM, i AS _OFFSET, c AS _UNSIGNED LONG
+    img = _NEWIMAGE(TTXL_W, TTXL_H, 32): IF img >= -1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(img): ttx_image m.OFFSET, 0, TTXL.reveal, 0
+    IF keyed THEN
+        FOR i = 0 TO m.SIZE - 4 STEP 4
+            _MEMGET m, m.OFFSET + i, c: c = c XOR &H10000~&: _MEMPUT m, m.OFFSET + i, c
+        NEXT i
+    END IF
+    _MEMFREE m: TTXL_picture& = img
+END FUNCTION
+
+SUB TTXL_put (slot AS INTEGER, keyed AS INTEGER)
+    DIM img AS LONG
+    img = TTXL_picture&(keyed): IF img >= -1 THEN EXIT SUB
+    CLAY_put_image slot, CLAY_of%(slot), img, 0
+    _FREEIMAGE img
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB TTXL_render (slot AS INTEGER)
+    DIM k AS INTEGER
+    k = CLAY_of%(slot): IF k = 0 THEN EXIT SUB
+    CLAY(k).queued = 0: CLAY(k).force = 0
+    IF TTXL_use%(slot) = 0 THEN EXIT SUB
+    TTXL_put slot, 0: TTXL.seen = 0
+    CLAY(k).state = CLAY_ST_OK: CLAY(k).ctime = CLAY_unix_now~&: CLAY_ERR(k) = ""
+    CLAY_RENDERS = CLAY_RENDERS + 1: CLAY_RENDER_NAME = RTRIM$(LAYERS(slot).label$)
+    LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' The model's page goes to slot, one undo step from before (CLAY_state$); nothing changed: none.
+SUB TTXL_store (slot AS INTEGER, before AS STRING, label AS STRING)
+    DIM k AS INTEGER, n AS LONG
+    k = CLAY_of%(slot): n = ttx_solve&
+    CLAY_VALS(k) = "TTX=" + TTXL_out$(ttx_save&): TTXL_SRC = CLAY_VALS(k)
+    IF CLAY_state$(slot) <> before THEN
+        CLAY_record slot, before, "Teletext " + label
+        HISTORY_saved_this_frame% = TRUE: CANVAS_DIRTY% = TRUE
+        IF n > TTXL.clashes _ANDALSO LEN(label) > 0 THEN STATUS_flash "TELETEXT:" + STR$(n) + _IIF(n = 1, " CELL CLASHES", " CELLS CLASH") + " - NO ROOM FOR A COLOR CODE THERE (TELETEXT PANEL: CLASHES)"
+    END IF
+    TTXL_render slot
+END SUB
+
+FUNCTION TTXL_add_layer% (src AS STRING, nm AS STRING)
+    DIM li AS INTEGER, k AS INTEGER, before AS STRING
+    TTXL_ERR = ""
+    IF TTXL_fits% = 0 THEN TTXL_ERR = "a teletext page is 480 x 500: this document is" + STR$(SCRN.canvasW&) + " x" + STR$(SCRN.canvasH&): EXIT FUNCTION
+    HISTORY_begin_group
+    li = LAYERS_new%
+    IF li < 1 THEN HISTORY_end_group: TTXL_ERR = "no room for another layer": EXIT FUNCTION
+    HISTORY_record_layer_rename LAYERS(li).historyId&, RTRIM$(LAYERS(li).label), _IIF(LEN(nm), LEFT$(nm, 40), "Teletext"), "Layer Rename"
+    LAYERS(li).label = _IIF(LEN(nm), LEFT$(nm, 40), "Teletext")
+    before = CLAY_state$(li)
+    k = CLAY_make%(li, "", "")
+    IF k = 0 THEN HISTORY_end_group: TTXL_ERR = "too many code layers (" + _TOSTR$(CLAY_MAX) + ")": EXIT FUNCTION
+    CLAY(k).kind = CLAY_KIND_TELETEXT
+    CLAY_VALS(k) = "TTX=" + src
+    CLAY_record li, before, "New Teletext Layer"
+    HISTORY_end_group
+    TTXL_render li
+    CANVAS_DIRTY% = TRUE
+    TTXL_add_layer% = li
+END FUNCTION
+
+''
+' Every page of the teletext file f (.tti, .t42, .bin, a text with an edit.tf link) as a layer each.
+' Returns the first one's slot.
+FUNCTION TTXL_file_layer% (f AS STRING)
+    DIM t AS STRING, n AS LONG, i AS LONG, r AS INTEGER, nm AS STRING, got AS INTEGER
+    TTXL_ERR = ""
+    IF _FILEEXISTS(f) = 0 THEN TTXL_ERR = "no such file": EXIT FUNCTION
+    TTXL_text_end
+    t = _READFILE$(f): n = ttx_import&(t, LEN(t), -1): TTXL_SRC = ""
+    IF n = 0 THEN TTXL_ERR = "there is no teletext page in it": EXIT FUNCTION
+    FOR i = 0 TO _MIN(n, 40) - 1
+        IF ttx_import&(t, LEN(t), i) THEN
+            nm = TTXL_key$("PN"): IF LEN(nm) THEN nm = "P" + nm + _IIF(n > 1, "-" + _TOSTR$(i + 1), "") ELSE nm = RECENT_extract_filename$(f)
+            r = TTXL_add_layer%(TTXL_out$(ttx_save&), nm): IF r = 0 THEN EXIT FOR
+            IF got = 0 THEN got = r
+        END IF
+    NEXT i
+    TTXL_file_layer% = got
+    IF n > 40 THEN TTXL_ERR = "the first 40 of" + STR$(n) + " pages"
+END FUNCTION
+
+' =============================================================================
+' PAINTING (called from TOOLS/TEXTMODE-HB)
+' =============================================================================
+
+''
+' A button goes down: the layer shows the keyed picture before the tool takes its snapshot.
+SUB TTXL_stroke_key (li AS INTEGER)
+    IF TTXL_use%(li) = 0 THEN EXIT SUB
+    TTXL.live = 0: TTXL_put li, -1
+    TM_KEY_SLOT = -1: TM_KEY_LI = li
+END SUB
+
+''
+' What the tool changed on li since it was drawn last, into the model. beforeImg: the tool's snapshot.
+FUNCTION TTXL_take% (li AS INTEGER, beforeImg AS LONG)
+    DIM img AS LONG, bs AS LONG, ma AS _MEM, mb AS _MEM, od AS LONG
+    ttx_pen TTXL.attr
+    IF CURRENT_TOOL% = TOOL_MYPAINT THEN ' (it writes its whole stroke over its own snapshot again)
+        bs = _NEWIMAGE(TTXL_W, TTXL_H, 32): od = _DEST: _DONTBLEND beforeImg: _PUTIMAGE (-LAYERS(li).apronW%, -LAYERS(li).apronH%), beforeImg, bs: _DEST od
+        TTXL_SRC = "": IF LEN(TTXL_BEFORE) THEN TTXL_load_state TTXL_BEFORE
+    ELSE
+        bs = TTXL_picture&(TM_KEY_SLOT = -1)
+    END IF
+    img = _NEWIMAGE(TTXL_W, TTXL_H, 32)
+    od = _DEST: _DONTBLEND LAYERS(li).imgHandle&: _PUTIMAGE (-LAYERS(li).apronW%, -LAYERS(li).apronH%), LAYERS(li).imgHandle&, img: _BLEND LAYERS(li).imgHandle&: _DEST od
+    ma = _MEMIMAGE(bs): mb = _MEMIMAGE(img)
+    TTXL_take% = (ttx_stroke&(ma.OFFSET, mb.OFFSET) > 0)
+    _MEMFREE ma: _MEMFREE mb: _FREEIMAGE bs: _FREEIMAGE img
+END FUNCTION
+
+SUB TTXL_load_state (st AS STRING)
+    DIM p AS LONG, s AS STRING
+    p = INSTR(st, "TTX=SET="): IF p > 4 THEN s = MID$(st, p + 4, CVL(MID$(st, p - 4, 4)) - 4) ' (CLAY_state$: its length before it)
+    ttx_load s, LEN(s)
+END SUB
+
+SUB TTXL_live (li AS INTEGER, beforeImg AS LONG)
+    DIM n AS LONG
+    IF beforeImg >= -1 _ORELSE LAYERS(li).imgHandle& >= -1 THEN EXIT SUB
+    IF TTXL.live <> LAYERS(li).historyId& THEN
+        TTXL.live = LAYERS(li).historyId&: TTXL_BEFORE = CLAY_state$(li): n = TTXL_use%(li)
+    END IF
+    IF TTXL_take%(li, beforeImg) THEN n = ttx_solve&: TTXL_put li, (TM_KEY_SLOT = -1): TTXL_SRC = ""
+END SUB
+
+FUNCTION TTXL_commit% (li AS INTEGER, beforeImg AS LONG, label AS STRING)
+    DIM before AS STRING, n AS INTEGER
+    IF TTXL_is%(li) = 0 THEN EXIT FUNCTION
+    TTXL_commit% = -1
+    IF TTXL.live = LAYERS(li).historyId& _ANDALSO LEN(TTXL_BEFORE) > 0 THEN before = TTXL_BEFORE ELSE before = CLAY_state$(li): n = TTXL_use%(li): TTXL_BEFORE = before
+    IF beforeImg < -1 _ANDALSO LAYERS(li).imgHandle& < -1 THEN n = TTXL_take%(li, beforeImg)
+    TTXL.live = 0: TTXL_BEFORE = ""
+    TTXL_store li, before, label
+    IF beforeImg < -1 THEN SAFE_FREEIMAGE beforeImg
+END FUNCTION
+
+''
+' x, y to the middle of the sixel they are in (drawing tools only).
+FUNCTION TTXL_snap% (x AS INTEGER, y AS INTEGER)
+    DIM r AS INTEGER, w AS INTEGER
+    SELECT CASE CURRENT_TOOL%
+        CASE TOOL_BRUSH, TOOL_DOT, TOOL_SPRAY, TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_ERASER, TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_BEZIER, TOOL_MYPAINT, TOOL_TTX_PENCIL
+        CASE TOOL_SS_POLYGON TO TOOL_SS_ARROW
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
+    IF TTXL_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    x = INT(x / 6) * 6 + 3
+    r = INT(y / TTXL_CH): w = y - r * TTXL_CH
+    y = r * TTXL_CH + _IIF(w < 6, 3, _IIF(w < 14, 10, 17))
+    TTXL_snap% = -1
+END FUNCTION
+
+' =============================================================================
+' PENCIL, PLACE CODE, TEXT
+' =============================================================================
+
+FUNCTION TTXL_wants%
+    IF CURRENT_TOOL% = TOOL_TTX_PENCIL _ORELSE CURRENT_TOOL% = TOOL_TTX_CODE _ORELSE CURRENT_TOOL% = TOOL_TEXT THEN TTXL_wants% = TTXL_is%(CURRENT_LAYER%)
+END FUNCTION
+
+FUNCTION TTXL_ink% (c AS _UNSIGNED LONG)
+    TTXL_ink% = ttx_near&(c)
+END FUNCTION
+FUNCTION TTXL_fg%
+    TTXL_fg% = TTXL_ink%(PAINT_COLOR~&)
+END FUNCTION
+FUNCTION TTXL_bg%
+    IF PAL_BG_IS_TRANSPARENT% = 0 THEN TTXL_bg% = TTXL_ink%(PAINT_BG_COLOR~&)
+END FUNCTION
+
+SUB TTXL_mouse
+    DIM c AS INTEGER, r AS INTEGER, b AS INTEGER, x AS INTEGER, y AS INTEGER, n AS INTEGER, i AS INTEGER, before AS STRING
+    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN b = 1 ELSE IF MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 THEN b = 2
+    c = INT(MOUSE.UNSNAPPED_X% / TTXL_CW): r = INT(MOUSE.UNSNAPPED_Y% / TTXL_CH)
+    IF CURRENT_TOOL% <> TOOL_TTX_PENCIL THEN
+        IF b = 0 _ORELSE c < 0 _ORELSE r < 0 _ORELSE c > 39 _ORELSE r > 24 THEN EXIT SUB
+        IF CURRENT_TOOL% = TOOL_TEXT THEN
+            TTXL_text_end
+            IF TTXL_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+            TTXL.tx = b: TTXL.txC = c: TTXL.txR = r: TTXL.txC0 = c: TTXL.txId = LAYERS(CURRENT_LAYER%).historyId&: TTXL_BEFORE = CLAY_state$(CURRENT_LAYER%)
+            SCENE_DIRTY% = TRUE: EXIT SUB
+        END IF
+        before = CLAY_state$(CURRENT_LAYER%): IF TTXL_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+        IF ttx_manual&(-1) = 0 THEN i = ttx_manual&(1): STATUS_flash "TELETEXT: THE CODES ARE SET BY HAND NOW (TELETEXT PANEL: CODES)"
+        IF b = 2 THEN ' (what is there: the next one)
+            n = ttx_code&(c, r): IF n < 32 THEN TTXL.code = n: STATUS_flash "CODE: " + AI_replace$(VEC_word$(TTXL_CODES, n), "_", " ") ELSE ttx_put_code c, r, 32
+            IF n < 32 THEN EXIT SUB
+        ELSE
+            ttx_put_code c, r, _IIF(ttx_code&(c, r) = TTXL.code, 32, TTXL.code)
+        END IF
+        TTXL_store CURRENT_LAYER%, before, "Code": EXIT SUB
+    END IF
+    ' the pencil: every sixel the pointer goes over, once
+    IF TTXL.pen = 0 THEN
+        IF b = 0 THEN EXIT SUB
+        IF TTXL_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+        TTXL.pen = b: TTXL_BEFORE = CLAY_state$(CURRENT_LAYER%): TTXL.px = -1: ttx_pen TTXL.attr
+    END IF
+    x = INT(MOUSE.UNSNAPPED_X% / 6): y = r * 3 + INT((MOUSE.UNSNAPPED_Y% - r * TTXL_CH + 2) / 8): y = _MIN(y, r * 3 + 2)
+    IF (TTXL.pen = 1 _ANDALSO MOUSE.B1% = 0) _ORELSE (TTXL.pen = 2 _ANDALSO MOUSE.B2% = 0) THEN
+        TTXL.pen = 0: TTXL_store CURRENT_LAYER%, TTXL_BEFORE, "Pencil": TTXL_BEFORE = "": EXIT SUB
+    END IF
+    IF x = TTXL.px _ANDALSO y = TTXL.py THEN EXIT SUB
+    n = _IIF(TTXL.px < 0, 0, _MAX(ABS(x - TTXL.px), ABS(y - TTXL.py))): c = _IIF(TTXL.pen = 1, TTXL_fg%, TTXL_bg%)
+    FOR i = 0 TO n
+        IF n = 0 THEN ttx_dot x, y, c ELSE ttx_dot TTXL.px + CINT((x - TTXL.px) * i / n), TTXL.py + CINT((y - TTXL.py) * i / n), c
+    NEXT i
+    TTXL.px = x: TTXL.py = y: n = ttx_solve&: TTXL_put CURRENT_LAYER%, 0: TTXL_SRC = ""
+END SUB
+
+''
+' The panel's FLASH / CONCEAL / DOUBLE / SEPARATED on a cell that is drawn in.
+SUB TTXL_pen_attr (c AS INTEGER, r AS INTEGER)
+    DIM i AS INTEGER, n AS LONG
+    FOR i = 0 TO 3: n = ttx_attr&(c, r, 2 ^ i, ABS((TTXL.attr AND 2 ^ i) <> 0)): NEXT i
+END SUB
+
+SUB TTXL_text_end
+    DIM s AS INTEGER
+    IF TTXL.typedAt THEN TTXL_typed_end
+    IF TTXL.tx = 0 THEN EXIT SUB
+    TTXL.tx = 0: s = HISTORY_find_layer_slot_by_id%(TTXL.txId)
+    IF s THEN IF TTXL_is%(s) THEN TTXL_store s, TTXL_BEFORE, "Text"
+    TTXL_BEFORE = "": SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The panel's page number, header or links typed: one undo step for all of it.
+SUB TTXL_typed_end
+    DIM s AS INTEGER
+    TTXL.typedAt = 0: s = HISTORY_find_layer_slot_by_id%(TTXL.txId)
+    IF s THEN IF TTXL_is%(s) THEN IF CLAY_state$(s) <> TTXL_BEFORE THEN CLAY_record s, TTXL_BEFORE, "Teletext Page": HISTORY_saved_this_frame% = TRUE: CANVAS_DIRTY% = TRUE
+    TTXL_BEFORE = ""
+END SUB
+
+''
+' k as the page's character set has it: the letters its country puts in ASCII's places (CP437 in).
+FUNCTION TTXL_char% (k AS INTEGER)
+    DIM t AS STRING, p AS INTEGER
+    SELECT CASE ttx_set&(-1) ' (# $ @ [ \ ] ^ _ ` { | } ~, 0 = there is none in CP437)
+        CASE 0: t = CHR$(156) + "$@" + CHR$(27) + CHR$(171) + CHR$(26) + CHR$(24) + "#" + CHR$(196) + CHR$(172) + CHR$(186) + CHR$(0) + CHR$(246)
+        CASE 1: t = "#$" + CHR$(21) + CHR$(142) + CHR$(153) + CHR$(154) + "^_" + CHR$(248) + CHR$(132) + CHR$(148) + CHR$(129) + CHR$(225)
+        CASE 2: t = "#" + CHR$(15) + CHR$(144) + CHR$(142) + CHR$(153) + CHR$(143) + CHR$(154) + "_" + CHR$(130) + CHR$(132) + CHR$(148) + CHR$(134) + CHR$(129)
+        CASE 3: t = CHR$(156) + "$" + CHR$(130) + CHR$(248) + CHR$(135) + CHR$(26) + CHR$(24) + "#" + CHR$(151) + CHR$(133) + CHR$(149) + CHR$(138) + CHR$(141)
+        CASE 4: t = CHR$(130) + CHR$(139) + CHR$(133) + CHR$(137) + CHR$(136) + CHR$(151) + CHR$(140) + "#" + CHR$(138) + CHR$(131) + CHR$(147) + CHR$(150) + CHR$(135)
+        CASE 5: t = CHR$(135) + "$" + CHR$(173) + CHR$(160) + CHR$(130) + CHR$(161) + CHR$(162) + CHR$(163) + CHR$(168) + CHR$(129) + CHR$(164) + CHR$(138) + CHR$(133)
+        CASE ELSE: t = "#$@[\]^_`{|}~"
+    END SELECT
+    p = INSTR(t, CHR$(k)): IF p > 0 _ANDALSO k > 0 THEN TTXL_char% = ASC("#$@[\]^_`{|}~", p): EXIT FUNCTION
+    IF k > 31 _ANDALSO k < 127 THEN TTXL_char% = k
+END FUNCTION
+
+''
+' The keys while text is typed (KEYBOARD_input_handler): letters go into the cells at once.
+FUNCTION TTXL_keys%
+    DIM k AS STRING, c AS INTEGER, again AS INTEGER, n AS LONG, fg AS INTEGER, bg AS INTEGER
+    IF TTXL.tx = 0 THEN EXIT FUNCTION
+    TTXL_keys% = -1
+    fg = _IIF(TTXL.tx = 1, TTXL_fg%, TTXL_bg%): bg = _IIF(TTXL.tx = 1, TTXL_bg%, TTXL_fg%)
+    DO
+        k = INKEY$: IF LEN(k) = 0 THEN EXIT DO
+        IF MODIFIERS.ctrl% THEN _CONTINUE
+        c = ASC(k)
+        IF LEN(k) = 2 THEN
+            again = -1
+            SELECT CASE ASC(k, 2)
+                CASE 72: TTXL.txR = _MAX(0, TTXL.txR - 1)
+                CASE 80: TTXL.txR = _MIN(24, TTXL.txR + 1)
+                CASE 75: TTXL.txC = _MAX(0, TTXL.txC - 1)
+                CASE 77: TTXL.txC = _MIN(39, TTXL.txC + 1)
+                CASE 71: TTXL.txC = TTXL.txC0
+                CASE 83: ttx_char TTXL.txC, TTXL.txR, 0, fg, bg
+            END SELECT
+        ELSEIF c = 27 THEN
+            TTXL_text_end: DO WHILE LEN(INKEY$): LOOP
+            EXIT FUNCTION
+        ELSEIF c = 13 THEN
+            TTXL.txC = TTXL.txC0: TTXL.txR = _MIN(24, TTXL.txR + _IIF(TTXL.attr AND TTXL_FL_DOUBLE, 2, 1)): again = -1
+        ELSEIF c = 8 THEN
+            IF TTXL.txC > 0 THEN TTXL.txC = TTXL.txC - 1: ttx_char TTXL.txC, TTXL.txR, 0, fg, bg: again = -1
+        ELSE
+            c = TTXL_char%(c)
+            IF c THEN
+                ttx_char TTXL.txC, TTXL.txR, _IIF(c = 32, 0, c), fg, bg: TTXL_pen_attr TTXL.txC, TTXL.txR
+                TTXL.txC = _MIN(39, TTXL.txC + 1): again = -1
+            END IF
+        END IF
+    LOOP
+    IF again THEN n = ttx_solve&: TTXL_SRC = "": TTXL_put CURRENT_LAYER%, 0
+END FUNCTION
+
+''
+' Every frame: typing whose layer or tool went away ends; flashing things blink (0.7 s there, 0.3 s
+' away) while the layer is the current one.
+SUB TTXL_tick
+    DIM c AS INTEGER, r AS INTEGER, p AS INTEGER
+    IF TTXL.tx THEN IF CURRENT_TOOL% <> TOOL_TEXT _ORELSE LAYERS(CURRENT_LAYER%).historyId& <> TTXL.txId _ORELSE TTXL_is%(CURRENT_LAYER%) = 0 THEN TTXL_text_end
+    IF TTXL.typedAt THEN IF TIMER(.001) - TTXL.typedAt > 1 _ORELSE TIMER(.001) < TTXL.typedAt _ORELSE LAYERS(CURRENT_LAYER%).historyId& <> TTXL.txId THEN TTXL_typed_end
+    IF MOUSE.B1% _ORELSE MOUSE.B2% THEN TTXL.idle = 0 ELSE IF TTXL.idle < 9 THEN TTXL.idle = TTXL.idle + 1
+    IF TTXL.live <> 0 _ANDALSO TTXL.idle > 3 THEN ' (a stroke that never landed: the page as it was)
+        c = HISTORY_find_layer_slot_by_id%(TTXL.live): TTXL.live = 0: TTXL_BEFORE = "": TTXL_SRC = "": IF c THEN IF TTXL_is%(c) THEN TTXL_render c
+    END IF
+    IF TTXL_is%(CURRENT_LAYER%) = 0 THEN TTXL.pen = 0: TTXL.flashes = 0: EXIT SUB
+    IF TTXL.tx _ORELSE TTXL.pen <> 0 _ORELSE TTXL.live <> 0 THEN EXIT SUB
+    IF TTXL.seen <> LAYERS(CURRENT_LAYER%).historyId& THEN
+        IF TTXL_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+        TTXL.seen = LAYERS(CURRENT_LAYER%).historyId&: TTXL.flashes = 0: TTXL.clashes = ttx_solve&
+        FOR r = 0 TO 24: FOR c = 0 TO 39: IF ttx_attr&(c, r, TTXL_FL_FLASH, -1) THEN TTXL.flashes = -1
+        NEXT c, r
+        SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+    END IF
+    IF TTXL.flashes = 0 THEN TTXL.phase = 0: EXIT SUB
+    p = (TIMER(.001) - INT(TIMER(.001)) > 0.7)
+    IF p <> TTXL.phase THEN TTXL.phase = p: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+' =============================================================================
+' OVER THE PICTURE
+' =============================================================================
+
+FUNCTION TTXL_overlay_on%
+    TTXL_overlay_on% = TTXL_is%(CURRENT_LAYER%)
+END FUNCTION
+
+''
+' The clashes' frames, the codes (SHOW CODES), flashing things while they are away, the text cursor.
+SUB TTXL_overlay (dx AS LONG, dy AS LONG)
+    DIM c AS INTEGER, r AS INTEGER, z AS DOUBLE, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, v AS INTEGER, col AS _UNSIGNED LONG, ink AS _UNSIGNED LONG, oldFont AS LONG, t AS STRING, h AS INTEGER, stroking AS INTEGER
+    z = SCRN.zoom!: oldFont = _FONT: _FONT 8
+    stroking = (TTXL.tx <> 0 _ORELSE TTXL.pen <> 0 _ORELSE TTXL.live <> 0)
+    IF stroking = 0 THEN IF TTXL_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IF ttx_level&(-1) THEN ' level 2.5: the colour around the page, its side panels
+        x1 = dx - 2 - INT(ttx_own&(9, -1) * TTXL_CW * z): x2 = dx + INT((40 + ttx_own&(9, -1)) * TTXL_CW * z) + 2: y1 = dy - 2: y2 = dy + INT(TTXL_H * z) + 2: col = TTXL_rgb~&(ttx_own&(8, -1))
+        LINE (x1, y1)-(dx - 1, y2), col, BF: LINE (dx + INT(TTXL_W * z), y1)-(x2, y2), col, BF: LINE (x1, y1)-(x2, dy - 1), col, BF: LINE (x1, dy + INT(TTXL_H * z))-(x2, y2), col, BF
+    END IF
+    FOR r = 0 TO 24
+        FOR c = 0 TO 39
+            x1 = dx + INT(c * TTXL_CW * z): x2 = dx + INT((c + 1) * TTXL_CW * z) - 1: y1 = dy + INT(r * TTXL_CH * z): y2 = dy + INT((r + 1) * TTXL_CH * z) - 1
+            IF TTXL.phase _ANDALSO stroking = 0 THEN
+                IF ttx_attr&(c, r, TTXL_FL_FLASH, -1) THEN LINE (x1, y1)-(x2, _IIF(ttx_attr&(c, r, TTXL_FL_DOUBLE, -1), y2 + INT(TTXL_CH * z), y2)), TTXL_rgb~&(_IIF(ttx_char_at&(c, r), ttx_color_at&(c, r, 1), 0)), BF
+            END IF
+            v = ttx_code&(c, r)
+            IF TTXL.codes _ANDALSO v < 32 THEN
+                SELECT CASE v
+                    CASE 1 TO 7, 17 TO 23: col = TTXL_rgb~&(v AND 7)
+                    CASE ELSE: col = _RGB32(120, 120, 120)
+                END SELECT
+                ink = _IIF(_RED32(col) * 3 + _GREEN32(col) * 6 + _BLUE32(col) > 1100, _RGB32(0, 0, 0), _RGB32(255, 255, 255)): t = MID$(TTXL_SHORT, v * 2 + 1, 2)
+                LINE (x1, y1)-(x2, y2), col, BF: LINE (x1, y1)-(x2, y2), _RGB32(0, 0, 0), B
+                IF x2 - x1 > 16 _ANDALSO y2 - y1 > 9 THEN COLOR ink, 0: _PRINTMODE _KEEPBACKGROUND: _PRINTSTRING ((x1 + x2) \ 2 - 7, (y1 + y2) \ 2 - 3), t: _PRINTMODE _FILLBACKGROUND
+                IF x2 - x1 <= 16 _ANDALSO v > 16 _ANDALSO v < 24 THEN LINE (x1 + 2, y1 + 2)-((x1 + x2) \ 2, (y1 + y2) \ 2), ink, BF ' (a sixel colour: a block; a letters' one: none)
+            END IF
+            IF ttx_clash&(c, r) THEN
+                LINE (x1, y1)-(x2, y2), _RGB32(0, 0, 0), B: LINE (x1, y1)-(x2, y2), _RGB32(255, 140, 0), B, &HCCCC
+            END IF
+        NEXT c
+    NEXT r
+    IF TTXL.tx THEN
+        x1 = dx + INT(TTXL.txC * TTXL_CW * z): x2 = dx + INT((TTXL.txC + 1) * TTXL_CW * z) - 1: y1 = dy + INT(TTXL.txR * TTXL_CH * z): h = _IIF(TTXL.attr AND TTXL_FL_DOUBLE, 2, 1): y2 = dy + INT((TTXL.txR + h) * TTXL_CH * z) - 1
+        LINE (x1 - 1, y1 - 1)-(x2 + 1, y2 + 1), _RGB32(0, 0, 0), B: LINE (x1, y1)-(x2, y2), _RGB32(255, 255, 255), B
+    END IF
+    _FONT oldFont
+END SUB
+
+FUNCTION TTXL_rgb~& (c AS INTEGER)
+    TTXL_rgb~& = ttx_rgb~&(c)
+END FUNCTION
+
+' =============================================================================
+' FILES
+' =============================================================================
+
+''
+' The teletext layers that show, bottom to top (the current one alone when it is one and one is
+' enough), as f says: .tti / .t42 a page each (a carousel), .bin the raw codes, .txt an edit.tf link.
+FUNCTION TTXL_export% (f AS STRING)
+    DIM ext AS STRING, kind AS INTEGER, n AS INTEGER, k AS INTEGER, t AS STRING, sl(1 TO 256) AS INTEGER, clash AS LONG, pn(1 TO 256) AS STRING, i AS INTEGER, many AS INTEGER, sb AS INTEGER
+    TTXL_ERR = "": ext = LCASE$(MID$(f, _INSTRREV(f, ".") + 1))
+    IF ext = "gif" THEN TTXL_export% = TTXL_gif%(f): EXIT FUNCTION
+    kind = 4: IF ext = "tti" THEN kind = 2 ELSE IF ext = "t42" THEN kind = 3 ELSE IF ext = "txt" _ORELSE ext = "url" THEN kind = 1
+    n = TTXL_pages%(sl())
+    IF n = 0 THEN TTXL_ERR = "there is no visible teletext layer": EXIT FUNCTION
+    IF kind = 1 _ORELSE kind = 4 THEN ' (one page)
+        IF TTXL_is%(CURRENT_LAYER%) THEN sl(1) = CURRENT_LAYER% ELSE sl(1) = sl(n)
+        n = 1
+    END IF
+    FOR k = 1 TO n
+        IF TTXL_use%(sl(k)) THEN pn(k) = TTXL_key$("PN")
+    NEXT k
+    FOR k = 1 TO n ' (layers of one page number are that page's subpages)
+        many = 0: sb = 0
+        FOR i = 1 TO n: IF pn(i) = pn(k) THEN many = many + 1: IF i < k THEN sb = sb + 1
+        NEXT i
+        IF TTXL_use%(sl(k)) THEN clash = clash + ttx_solve&: t = TTXL_out$(ttx_export&(kind, sb, many, k > 1))
+    NEXT k
+    IF CLAY_write_file%(f, t) = 0 THEN TTXL_ERR = "cannot write " + f: EXIT FUNCTION
+    VSV_INFO = _TOSTR$(n) + _IIF(n = 1, " page,", " pages,") + STR$(LEN(t)) + " bytes" + _IIF(clash, "," + STR$(clash) + " cells clash", "")
+    TTXL_export% = -1
+END FUNCTION
+
+''
+' The teletext layers that show, bottom to top: a carousel's pages. How many.
+FUNCTION TTXL_pages% (sl() AS INTEGER)
+    DIM z AS INTEGER, i AS INTEGER, n AS INTEGER
+    FOR z = 1 TO LAYER_COUNT%
+        FOR i = 1 TO MAX_LAYERS
+            IF LAYERS(i).imgHandle& <> 0 _ANDALSO LAYERS(i).zIndex% = z THEN
+                IF TTXL_is%(i) _ANDALSO VSV_shows%(i) <> 0 _ANDALSO n < UBOUND(sl) THEN n = n + 1: sl(n) = i
+                EXIT FOR
+            END IF
+        NEXT i
+    NEXT z
+    TTXL_pages% = n
+END FUNCTION
+
+''
+' An animated GIF: flashing things flash, several pages follow each other, 5 seconds each.
+FUNCTION TTXL_gif% (f AS STRING)
+    DIM sl(1 TO 256) AS INTEGER, n AS INTEGER, k AS INTEGER, g AS STRING, a AS STRING, b AS STRING, pix AS STRING, i AS INTEGER, r AS INTEGER
+    n = TTXL_pages%(sl()): IF n = 0 THEN TTXL_ERR = "there is no visible teletext layer": EXIT FUNCTION
+    g = "GIF89a" + GIF_le16$(TTXL_W) + GIF_le16$(TTXL_H) + CHR$(&HF2) + CHR$(0) + CHR$(0)
+    IF TTXL_use%(sl(1)) THEN FOR i = 0 TO 7: g = g + CHR$(_RED32(TTXL_rgb~&(i))) + CHR$(_GREEN32(TTXL_rgb~&(i))) + CHR$(_BLUE32(TTXL_rgb~&(i))): NEXT i
+    g = g + CHR$(&H21) + CHR$(&HFF) + CHR$(11) + "NETSCAPE2.0" + CHR$(3) + CHR$(1) + CHR$(0) + CHR$(0) + CHR$(0)
+    FOR k = 1 TO n
+        IF TTXL_use%(sl(k)) THEN
+            pix = SPACE$(CLNG(TTXL_W) * TTXL_H): ttx_pixels pix, 0: a = GIF_frame$(0, 0, TTXL_W, TTXL_H, pix, 3, "")
+            ttx_pixels pix, 1: b = GIF_frame$(0, 0, TTXL_W, TTXL_H, pix, 3, "")
+            IF a = b THEN
+                g = g + GIF_gce$(500, -1, 1) + a
+            ELSE
+                r = _IIF(n = 1, 1, 5): FOR i = 1 TO r: g = g + GIF_gce$(70, -1, 1) + a + GIF_gce$(30, -1, 1) + b: NEXT i
+            END IF
+        END IF
+    NEXT k
+    IF CLAY_write_file%(f, g + CHR$(&H3B)) = 0 THEN TTXL_ERR = "cannot write " + f: EXIT FUNCTION
+    VSV_INFO = _TOSTR$(n) + _IIF(n = 1, " page,", " pages,") + STR$(LEN(g) + 1) + " bytes": TTXL_gif% = -1
+END FUNCTION
+
+FUNCTION TTXL_is_file% (f AS STRING)
+    DIM e AS STRING
+    e = LCASE$(MID$(f, _INSTRREV(f, "."))): TTXL_is_file% = (e = ".tti" _ORELSE e = ".ttix" _ORELSE e = ".t42")
+END FUNCTION
+
+''
+' Opens f as a document, a layer a page. FALSE (TTXL_ERR): the document stays.
+FUNCTION TTXL_open% (f AS STRING)
+    DIM t AS STRING, r AS INTEGER, i AS INTEGER
+    IF _FILEEXISTS(f) = 0 THEN TTXL_ERR = "no such file": EXIT FUNCTION
+    t = _READFILE$(f): ttx_side -1: r = ttx_import&(t, LEN(t), -1): ttx_side 0
+    IF r = 0 THEN TTXL_ERR = "there is no teletext page in it": STATUS_flash "TELETEXT: " + UCASE$(TTXL_ERR): EXIT FUNCTION
+    DRW_create_canvas_at_size TTXL_W, TTXL_H
+    r = TTXL_file_layer%(f)
+    IF r THEN ' (the first page is the one that shows)
+        FOR i = 1 TO MAX_LAYERS: IF i <> r _ANDALSO TTXL_is%(i) THEN LAYERS(i).visible% = 0
+        NEXT i
+        CURRENT_LAYER% = r: INVALIDATE_layers
+    END IF
+    HISTORY_clear: CANVAS_DIRTY% = FALSE
+    TTXL_open% = (r <> 0)
+END FUNCTION
+
+''
+' A teletext file's first page as a picture (thumbnails), 0 = it is none.
+FUNCTION TTXL_thumb& (f AS STRING)
+    DIM t AS STRING, img AS LONG
+    t = _READFILE$(f): ttx_side -1
+    IF ttx_import&(t, LEN(t), 0) THEN img = TTXL_picture&(0)
+    ttx_side 0: TTXL_thumb& = img
+END FUNCTION
+
+''
+' What the visible layers under slot show, as its sixels.
+SUB TTXL_from_layers (slot AS INTEGER, dith AS INTEGER)
+    DIM full AS LONG, m AS _MEM, n AS LONG, was AS INTEGER, before AS STRING
+    before = CLAY_state$(slot)
+    was = LAYERS(slot).visible%: LAYERS(slot).visible% = 0
+    full = LAYERS_flatten&: LAYERS(slot).visible% = was
+    IF full >= -1 THEN EXIT SUB
+    IF TTXL_use%(slot) THEN n = ttx_manual&(0): ttx_pen TTXL.attr: m = _MEMIMAGE(full): ttx_from m.OFFSET, _WIDTH(full), _HEIGHT(full), dith: _MEMFREE m: TTXL_store slot, before, "Picture"
+    _FREEIMAGE full
+END SUB
+
+' =============================================================================
+' MENU, COMMAND LINE, DUMP
+' =============================================================================
+
+SUB TTXL_action (act AS INTEGER)
+    DIM f AS STRING, dp AS STRING, ok AS INTEGER, t AS STRING, n AS LONG
+    TTXL_text_end
+    SELECT CASE act
+        CASE TTXL_ACT_NEW, TTXL_ACT_FILE, TTXL_ACT_PASTE
+            IF TTXL_fits% = 0 THEN STATUS_flash "TELETEXT LAYERS NEED A 480 X 500 DOCUMENT (FILE > NEW > SYSTEMS > TELETEXT): THIS ONE IS" + STR$(SCRN.canvasW&) + " X" + STR$(SCRN.canvasH&): EXIT SUB
+            IF act = TTXL_ACT_FILE THEN
+                IF CFG.LAST_DIR_OPEN$ <> "" THEN dp = CFG.LAST_DIR_OPEN$ + "/" ELSE IF LAST_DIRECTORY$ <> "" THEN dp = LAST_DIRECTORY$ + "/"
+                POINTER_hide_for_dialog
+                f = DRAW_open_file$("New Teletext Layer from File", dp, "Teletext pages|*.tti;*.ttix;*.t42;*.bin;*.txt|All Files|*.*", 0)
+                POINTER_show_after_dialog
+                MOUSE_cleanup_after_dialog TRUE
+                IF f = "" THEN EXIT SUB
+                CFG.LAST_DIR_OPEN$ = CONFIG_extract_dir$(f): LAST_DIRECTORY$ = CFG.LAST_DIR_OPEN$: CONFIG_save
+                ok = TTXL_file_layer%(f)
+            ELSEIF act = TTXL_ACT_PASTE THEN
+                t = _TRIM$(_CLIPBOARD$): n = 0: IF INSTR(t, ":") THEN n = ttx_import&(t, LEN(t), 0)
+                TTXL_SRC = "": TTXL_ERR = "the clipboard has no edit.tf link"
+                IF n THEN ok = TTXL_add_layer%(TTXL_out$(ttx_save&), "")
+            ELSE
+                ok = TTXL_add_layer%("", "")
+            END IF
+            IF ok = 0 THEN STATUS_flash "NEW TELETEXT LAYER: " + UCASE$(TTXL_ERR): EXIT SUB
+            SOUND_play SND_NEW_LAYER
+            STATUS_flash "TELETEXT LAYER: PAINT WITH THE 8 COLORS, DRAW PLACES THE CONTROL CODES"
+        CASE TTXL_ACT_EXPORT
+            f = CYCX_save_dialog$("Export Teletext", "Teletext page (*.tti)|*.tti|Teletext packets (*.t42)|*.t42|Raw codes (*.bin)|*.bin|edit.tf link (*.txt)|*.txt|GIF, flashing (*.gif)|*.gif", ".tti")
+            IF f = "" THEN EXIT SUB
+            IF TTXL_export%(f) THEN STATUS_flash "EXPORTED " + RECENT_extract_filename$(f) + ": " + UCASE$(VSV_INFO): SOUND_play SND_NEW_FILE ELSE STATUS_flash "NOT EXPORTED: " + UCASE$(TTXL_ERR)
+        CASE TTXL_ACT_COPY
+            IF TTXL_use%(CURRENT_LAYER%) = 0 THEN STATUS_flash "THIS IS NOT A TELETEXT LAYER": EXIT SUB
+            _CLIPBOARD$ = TTXL_out$(ttx_export&(1, 0, 1, 0)): STATUS_flash "COPIED: THE PAGE AS AN EDIT.TF LINK"
+        CASE TTXL_ACT_CODES
+            TTXL.codes = NOT TTXL.codes: STATUS_flash "SHOW CODES " + _IIF(TTXL.codes, "ON", "OFF"): SCENE_DIRTY% = TRUE
+        CASE TTXL_ACT_PICTURE
+            IF TTXL_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash "THIS IS NOT A TELETEXT LAYER": EXIT SUB
+            TTXL_from_layers CURRENT_LAYER%, TTXL.dither
+        CASE TTXL_ACT_PENCIL, TTXL_ACT_CODE
+            IF CURRENT_TOOL% <> _IIF(act = TTXL_ACT_PENCIL, TOOL_TTX_PENCIL, TOOL_TTX_CODE) THEN
+                IF CURRENT_TOOL% <> TOOL_PICKER THEN PREVIOUS_TOOL% = CURRENT_TOOL%
+                CURRENT_TOOL% = _IIF(act = TTXL_ACT_PENCIL, TOOL_TTX_PENCIL, TOOL_TTX_CODE)
+                TOOLS_reset_all FALSE
+            END IF
+            IF TTXL_is%(CURRENT_LAYER%) = 0 THEN
+                STATUS_flash "THAT TOOL WORKS ON A TELETEXT LAYER (LAYER > NEW TELETEXT LAYER)"
+            ELSE
+                STATUS_flash _IIF(act = TTXL_ACT_PENCIL, "SIXEL PENCIL: LEFT = FG, RIGHT = BG", "PLACE CODE: CLICK A CELL; RIGHT-CLICK TAKES ITS CODE. THE CODE IS CHOSEN IN THE TELETEXT PANEL")
+            END IF
+            SCENE_DIRTY% = TRUE
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+FUNCTION TTXL_enabled% (act AS INTEGER)
+    IF act = TTXL_ACT_NEW _ORELSE act = TTXL_ACT_FILE _ORELSE act = TTXL_ACT_PASTE THEN TTXL_enabled% = TTXL_fits% ELSE TTXL_enabled% = TTXL_is%(CURRENT_LAYER%)
+END FUNCTION
+
+FUNCTION TTXL_menu_label$ (act AS INTEGER)
+    SELECT CASE act
+        CASE TTXL_ACT_NEW, TTXL_ACT_FILE: TTXL_menu_label$ = "NEW TELETEXT LAYER" + _IIF(act = TTXL_ACT_FILE, " FROM FILE...", "") + _IIF(TTXL_fits%, "", " (NEEDS 480 X 500)")
+        CASE TTXL_ACT_PASTE: TTXL_menu_label$ = "NEW TELETEXT LAYER FROM A COPIED LINK"
+        CASE TTXL_ACT_EXPORT: TTXL_menu_label$ = "EXPORT TELETEXT..."
+        CASE TTXL_ACT_PENCIL: TTXL_menu_label$ = "SIXEL PENCIL"
+        CASE TTXL_ACT_CODE: TTXL_menu_label$ = "PLACE CODE TOOL"
+    END SELECT
+END FUNCTION
+
+SUB TTXL_parse_args
+    DIM i AS INTEGER
+    FOR i = 1 TO _COMMANDCOUNT - 1
+        IF LCASE$(_TRIM$(COMMAND$(i))) = "--teletext" THEN TTXL_CLI = TTXL_CLI + COMMAND$(i + 1) + CHR$(0)
+    NEXT i
+END SUB
+
+SUB TTXL_cli_apply
+    DIM p AS LONG, f AS STRING, d AS LONG, r AS INTEGER
+    IF TTXL_fits% = 0 _ANDALSO CLI_HAS_DOC = 0 _ANDALSO CANVAS_DIRTY% = 0 _ANDALSO LEN(CURRENT_DRW_FILENAME$) = 0 THEN DRW_create_canvas_at_size TTXL_W, TTXL_H
+    DO WHILE LEN(TTXL_CLI)
+        p = INSTR(TTXL_CLI, CHR$(0)): f = LEFT$(TTXL_CLI, p - 1): TTXL_CLI = MID$(TTXL_CLI, p + 1)
+        IF LCASE$(f) = "new" THEN r = TTXL_add_layer%("", "") ELSE r = TTXL_file_layer%(f)
+        IF r THEN
+            d = _DEST: CLI_begin: CLI_line CLI_c$("32") + "teletext layer " + CLI_reset$ + f: _DEST d
+        ELSE
+            BATCH_say FALSE, f, TTXL_ERR: BATCH_FAILED% = TRUE
+        END IF
+    LOOP
+END SUB
+
+FUNCTION TTXL_status$
+    IF TTXL_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    TTXL_status$ = " TELETEXT" + _IIF(TTXL.clashes, ":" + STR$(TTXL.clashes) + " CLASH" + _IIF(TTXL.clashes = 1, "", "ES"), "")
+END FUNCTION
+
+''
+' TTX slot clashes manual set flashes; TTXC a line a row, its codes in hex; TTXA its picture: a
+' character a cell (a letter, or "." for none and "#" for sixels).
+FUNCTION TTXL_dump$
+    DIM lf AS STRING, s AS STRING, c AS INTEGER, r AS INTEGER, k AS INTEGER, v AS INTEGER, a AS STRING, n AS LONG
+    IF TTXL_is%(CURRENT_LAYER%) = 0 _ORELSE TTXL.live <> 0 _ORELSE TTXL.pen <> 0 THEN EXIT FUNCTION
+    IF TTXL.tx = 0 THEN IF TTXL_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    lf = CHR$(10): n = ttx_solve&
+    s = "TTX" + STR$(CURRENT_LAYER%) + STR$(n) + STR$(ttx_manual&(-1)) + STR$(ttx_set&(-1)) + STR$(ABS(TTXL.flashes)) + STR$(TTXL.tx) + lf
+    s = s + "TTX25" + STR$(ttx_level&(-1)) + STR$(ttx_extras&) + STR$(ttx_own&(8, -1)) + STR$(ttx_own&(9, -1)) + lf
+    FOR r = 0 TO 24
+        s = s + "TTXC" + STR$(r) + " ": a = ""
+        FOR c = 0 TO 39
+            v = ttx_code&(c, r): s = s + RIGHT$("0" + HEX$(v), 2): v = ttx_char_at&(c, r)
+            IF v = 0 THEN FOR k = 0 TO 5: v = v OR ttx_color_at&(c, r, k): NEXT k: v = _IIF(v, 35, 46)
+            a = a + CHR$(v)
+        NEXT c
+        s = s + lf + "TTXA" + STR$(r) + " " + a + lf
+    NEXT r
+    TTXL_dump$ = s
+END FUNCTION
+
+''
+' Its mark on its row: 2 x 3 blocks. 8 x 9.
+SUB TTXL_draw_badge (dest AS LONG, x AS INTEGER, y AS INTEGER)
+    DIM d AS LONG, c AS _UNSIGNED LONG
+    d = _DEST: _DEST dest
+    c = THEME.LAYER_PANEL_row_fg~&
+    LINE (x, y)-(x + 2, y + 1), c, BF: LINE (x + 4, y + 3)-(x + 6, y + 4), c, BF: LINE (x, y + 6)-(x + 2, y + 7), c, BF: LINE (x + 4, y + 6)-(x + 6, y + 7), c, BF
+    _DEST d
+END SUB

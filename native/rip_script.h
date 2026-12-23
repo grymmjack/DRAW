@@ -28,7 +28,7 @@ const double PI = 3.14159265358979323846, ASPECT = .7750; // an EGA pixel is tha
 struct Clip { int w, h; std::vector<unsigned char> px; };
 
 struct Btn { int w, h, orient, bevel, label, shade, bright, dark, surface, uline, corner, flags, flags2; };
-struct Hot { int x0, y0, x1, y1; char kind; std::string label, host; }; // a mouse region / a button that is one
+struct Hot { int x0, y0, x1, y1; char kind; std::string label, host; int fl; }; // a mouse region / a button that is one (fl: 1 turns its colours, 2 clears the screen)
 
 struct State {
     int w, h;
@@ -405,7 +405,7 @@ inline void button(int x0, int y0, int x1, int y1, int hot, int how, const std::
     }
     if ((how & 1) && (b.flags & 2)) for (int y = y0 - e; y <= y1 + e; y++) for (int x = x0 - e; x <= x1 + e; x++) if (x >= 0 && y >= 0 && x < s.w && y < s.h) plot(x, y, 15 - (s.px[(size_t)y * s.w + x] & 15), 3);
     s.color = col; s.xorm = keep; inked();
-    if (b.flags & 1024) { Hot q = {x0 - e, y0 - e, x1 + e, y1 + e, 'U', label, host}; s.hots.push_back(q); }
+    if (b.flags & 1024) { Hot q = {x0 - e, y0 - e, x1 + e, y1 + e, 'U', label, host, (b.flags & 2 ? 1 : 0) | (b.flags & 4 ? 2 : 0)}; s.hots.push_back(q); }
 }
 
 inline void wipe(bool all) { // the viewport (all: the screen) in colour 0
@@ -447,7 +447,7 @@ inline void one(char level, char c, Args a) {
             s.xorm = keep;
             inked();
         } else if (c == 'M') {
-            a.n(); Hot q; q.x0 = a.n() + ox; q.y0 = a.n() + oy; q.x1 = a.n() + ox; q.y1 = a.n() + oy; a.n(1); a.n(1); a.n(5);
+            a.n(); Hot q; q.x0 = a.n() + ox; q.y0 = a.n() + oy; q.x1 = a.n() + ox; q.y1 = a.n() + oy; q.fl = a.n(1) ? 1 : 0; if (a.n(1)) q.fl |= 2; a.n(5);
             if (a.ok) { q.kind = 'M'; q.host = std::string(a.p, a.e); s.hots.push_back(q); note("mouse regions"); }
         } else if (c == 'K') s.hots.clear();
         else if (c == 'B') {
@@ -691,6 +691,9 @@ inline int feed(const char *p, const char *e, bool in, bool bare = false) {
     if (!bare) flush();
     return n;
 }
+} // namespace rips
+#include "rip_compile.h"
+namespace rips {
 struct Kept { std::string text; State s; };
 inline Kept &kept() { static Kept k; return k; }
 } // namespace rips
@@ -734,10 +737,10 @@ inline int32_t rip_used(int32_t i) { const std::vector<unsigned char> &p = rips:
 inline int32_t rip_index(int32_t x, int32_t y) { rips::State &s = rips::st(); return x < 0 || y < 0 || x >= s.w || y >= s.h ? -1 : s.px[(size_t)y * s.w + x] & 15; }
 inline int32_t rip_ispal(int32_t i) { return rips::st().pal[i & 15]; }
 // The picture into dst (32 bit). clear: what was never drawn on stays see-through.
-inline void rip_image(uintptr_t dst, int32_t clear) {
+inline void rip_image(uintptr_t dst, int32_t clear) { // clear: never drawn on = see-through (while colour 0 is black: another one is the whole screen's)
     rips::State &s = rips::st(); uint32_t *d = (uint32_t *)dst, c[16];
     for (int i = 0; i < 16; i++) c[i] = rips::ega(s.pal[i]);
-    for (size_t i = 0; i < s.px.size(); i++) d[i] = clear && !s.ever[i] ? 0 : c[s.px[i] & 15];
+    for (size_t i = 0; i < s.px.size(); i++) d[i] = clear && !s.pal[0] && !s.ever[i] ? 0 : c[s.px[i] & 15];
 }
 inline uint32_t rip_color(int32_t i) { return rips::ega(rips::st().pal[i & 15]); }
 inline uint32_t rip_ega(int32_t v) { return rips::ega(v & 63); }
@@ -778,17 +781,18 @@ namespace rips {
 inline const std::string &pick(int which) {
     State &s = st(); static std::string o;
     if (which == 2) return s.areas;
-    if (which == 3) { // the hot places: kind x y x y, label, host command (tabs between), a line each
-        o.clear(); for (const Hot &h : s.hots) { char b[80]; snprintf(b, sizeof b, "%c\t%d\t%d\t%d\t%d\t", h.kind, h.x0, h.y0, h.x1, h.y1); o += b + h.label + "\t" + h.host + "\n"; }
+    if (which == 3) { // the hot places: kind x y x y, label, host command, fl (tabs between), a line each
+        o.clear(); for (const Hot &h : s.hots) { char b[80]; snprintf(b, sizeof b, "%c\t%d\t%d\t%d\t%d\t", h.kind, h.x0, h.y0, h.x1, h.y1); o += b + h.label + "\t" + h.host + "\t" + (char)(48 + h.fl) + "\n"; }
         return o;
     }
+    if (which == 6) return made();
     if (which == 5) return plain();
     if (which == 4) { char b[16]; snprintf(b, sizeof b, "c0%c W0%d ", "0123456789ABCDEF"[s.color], s.xorm); o = b + s.fst + " " + s.lst + " " + s.fnt; return o; } // what is in force
     return which == 1 ? s.notes : s.svg;
 }
 }
 // The shapes as an <svg> (which 0) / what was left out (1) / rip_areas' lines (2) / the hot places (3) / the
-// colour, mode, fill, line and font commands in force (4) / rip_strip's commands (5): first its length, then the text.
+// colour, mode, fill, line and font commands in force (4) / rip_strip's commands (5) / rip_compile's (6): first its length, then the text.
 inline int32_t rip_text_len(int32_t which, int32_t back) {
     using namespace rips; State &s = st(); if (which) return (int32_t)pick(which).size();
     std::string o = f("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%g\" height=\"%g\" viewBox=\"0 0 %g %g\">\n", s.w, s.h, s.w, s.h);

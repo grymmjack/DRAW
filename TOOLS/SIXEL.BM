@@ -1,0 +1,54 @@
+''
+' DRAW - TOOLS/SIXEL.BM
+' =============================================================================
+' Sixel pictures. See SIXEL.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+FUNCTION SXL_is_name% (f AS STRING)
+    DIM e AS STRING
+    e = LCASE$(MID$(f, _INSTRREV(f, ".") + 1))
+    SXL_is_name% = (e = "six" _ORELSE e = "sixel" _ORELSE e = "sxl")
+END FUNCTION
+
+''
+' File f as a picture: a sixel one, or whatever _LOADIMAGE reads. -1 = neither.
+FUNCTION SXL_load& (f AS STRING)
+    DIM t AS STRING, img AS LONG, m AS _MEM
+    IF SXL_is_name%(f) = 0 _ORELSE _FILEEXISTS(f) = 0 THEN SXL_load& = _LOADIMAGE(f, 32): EXIT FUNCTION
+    SXL_load& = -1: t = _READFILE$(f)
+    IF sxl_decode&(t, LEN(t)) = 0 THEN EXIT FUNCTION
+    img = _NEWIMAGE(sxl_w&, sxl_h&, 32): IF img >= -1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(img): sxl_image m.OFFSET: _MEMFREE m
+    SXL_load& = img
+END FUNCTION
+
+FUNCTION SXL_export% (f AS STRING)
+    DIM img AS LONG, m AS _MEM, n AS LONG, t AS STRING, src AS INTEGER, k AS INTEGER, sc AS INTEGER, dith AS INTEGER, bg AS _UNSIGNED LONG
+    SXL_ERR = "": SXL_INFO = ""
+    SELECT CASE UCASE$(QBGX_opt$("SOURCE"))
+        CASE "LAYER": src = ANS_SRC_LAYER
+        CASE "SELECTION": src = ANS_SRC_SELECTION
+        CASE ELSE: src = ANS_SRC_FLAT
+    END SELECT
+    img = ANS_get_source_image&(src)
+    IF img >= -1 THEN SXL_ERR = "nothing to export": EXIT FUNCTION
+    k = VAL(QBGX_opt$("COLORS")): IF k = 0 THEN k = 256
+    sc = _MAX(1, _MIN(8, VAL(QBGX_opt$("SCALE")))): dith = _MAX(0, _MIN(100, VAL(QBGX_opt$("DITHER")))): bg = _RGB32(0, 0, 0)
+    m = _MEMIMAGE(img): n = sxl_encode&(m.OFFSET, _WIDTH(img), _HEIGHT(img), k, dith, ABS(QBGX_opt$("TRANSPARENT") <> "0"), bg, sc): _MEMFREE m
+    SXL_INFO = _TOSTR$(_WIDTH(img) * sc) + " x " + _TOSTR$(_HEIGHT(img) * sc) + ", " + _TOSTR$(n) + " bytes"
+    _FREEIMAGE img
+    IF n < 1 THEN SXL_ERR = "nothing to export": EXIT FUNCTION
+    t = SPACE$(n): sxl_text t
+    IF CLAY_write_file%(f, t) = 0 THEN SXL_ERR = "cannot write " + f: EXIT FUNCTION
+    SXL_export% = -1
+END FUNCTION
+
+SUB SXL_export_dialog
+    DIM f AS STRING
+    f = CYCX_save_dialog$("Export Sixel", "Sixel picture (*.six)|*.six", ".six")
+    IF f = "" THEN EXIT SUB
+    IF SXL_export%(f) THEN STATUS_flash "EXPORTED " + RECENT_extract_filename$(f) + ": " + UCASE$(SXL_INFO): SOUND_play SND_NEW_FILE ELSE STATUS_flash "NOT EXPORTED: " + UCASE$(SXL_ERR)
+END SUB

@@ -251,7 +251,8 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
     DIM m AS _MEM, iw AS LONG, ih AS LONG, x0 AS LONG, y0 AS LONG, x AS LONG, y AS LONG
     DIM px AS INTEGER, py AS INTEGER, cell AS STRING, ch AS INTEGER, fl AS INTEGER, bgi AS INTEGER
     DIM fgC AS _UNSIGNED LONG, bgC AS _UNSIGNED LONG, col AS _UNSIGNED LONG, gBase AS LONG, ink AS INTEGER
-    DIM rowOff AS _OFFSET, stk AS STRING, keyed AS INTEGER
+    DIM rowOff AS _OFFSET, stk AS STRING, keyed AS INTEGER, pg AS INTEGER, cMask AS INTEGER
+    cMask = _IIF(TM(slot).kind = TM_KIND_UNICODE, 255, 15)
     IF img >= -1 THEN EXIT SUB
     IF TM_rect_clip%(slot, c1, r1, c2, r2, l, t, rr, b) = FALSE THEN EXIT SUB
     a = TM_atlas%(TM_font_idx%(slot))
@@ -269,11 +270,12 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
             ' (what EXPORT writes - one BG, not their pixels through the glyph)
             IF LEN(stk) > 2 _ANDALSO ((ASC(cell, 4) AND (TM_F_CLEARBG OR TM_F_EMPTY)) = TM_F_CLEARBG _ORELSE (ASC(cell, 4) AND TM_F_SHADE) <> 0) THEN cell = TM_comp_cell$(slot, stk, c, r)
             cell = TM_look_cell$(slot, TM_legal_cell$(slot, cell)) ' (legal: as saved; PETSCII ONE / ECM: the screen colours)
-            ch = ASC(cell, 1): fl = ASC(cell, 4)
-            fgC = TM_PAL(slot, ASC(cell, 2) AND 15)
-            bgi = ASC(cell, 3) AND 15: IF TM(slot).ice = FALSE _ANDALSO TM(slot).kind <> TM_KIND_PETSCII THEN bgi = bgi AND 7
+            ch = ASC(cell, 1): fl = ASC(cell, 4): pg = fl \ 8
+            fgC = TM_PAL(slot, ASC(cell, 2) AND cMask)
+            bgi = ASC(cell, 3) AND cMask: IF TM(slot).ice = FALSE _ANDALSO TM(slot).kind <> TM_KIND_PETSCII THEN bgi = bgi AND 7
             bgC = TM_PAL(slot, bgi)
             IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN bgC = 0
+            IF pg THEN TMU_glyphs pg, gw, gh
             IF keyed THEN ' (a stroke is on: TM_stroke_key - TEXTMODE-HB.BI)
                 fgC = fgC XOR &H10000
                 IF bgC THEN bgC = bgC XOR &H10000
@@ -289,7 +291,13 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
                         IF x >= 0 _ANDALSO x < iw THEN
                             ink = 0
                             IF (fl AND TM_F_EMPTY) = 0 THEN
-                                IF px < gw THEN
+                                IF pg THEN
+                                    IF px < gw THEN
+                                        ink = ASC(TMU_GLY(pg), gBase + CLNG(py) * gw + px + 1)
+                                    ELSEIF uc_joins&(pg * 256 + ch) THEN
+                                        ink = ASC(TMU_GLY(pg), gBase + CLNG(py) * gw + gw)
+                                    END IF
+                                ELSEIF px < gw THEN
                                     ink = ASC(TM_ATLAS_BITS(a), gBase + CLNG(py) * gw + px + 1)
                                 ELSEIF ch >= 192 _ANDALSO ch <= 223 THEN
                                     ink = ASC(TM_ATLAS_BITS(a), gBase + CLNG(py) * gw + gw)
@@ -441,6 +449,7 @@ FUNCTION TM_kind_label$ (k AS INTEGER)
     SELECT CASE k
         CASE TM_KIND_ASCII: TM_kind_label$ = "ASCII"
         CASE TM_KIND_PETSCII: TM_kind_label$ = "PETSCII"
+        CASE TM_KIND_UNICODE: TM_kind_label$ = "UNICODE"
         CASE ELSE: TM_kind_label$ = "ANSI"
     END SELECT
 END FUNCTION
@@ -667,12 +676,7 @@ SUB TM_action (id AS INTEGER)
             ' on: a plain text box - the next click makes a TEXTMODE layer)
             IF TEXT.ACTIVE THEN TEXT_commit
         CASE TM_ACT_KIND TO TM_ACT_KIND + 2
-            v = id - TM_ACT_KIND
-            ' PETSCII is 40 x 25 cells of 8 x 8; leaving it goes back to 80 x 25 of 8 x 16
-            IF v = TM_KIND_PETSCII _ANDALSO TMS.kind <> TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_40X25: TMS.fontSel = TM_FONTSEL_PETSCII: regrid = 2
-            IF v <> TM_KIND_PETSCII _ANDALSO TMS.kind = TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_80X25: TMS.fontSel = TM_FONTSEL_16: regrid = 2
-            TMS.kind = v
-            IF s > 0 _ANDALSO regrid = 0 _ANDALSO TM(s).kind <> v THEN TEXT_UNDO_push: TM(s).kind = v ' (a regrid sets it after its undo point)
+            TM_kind_set id - TM_ACT_KIND: EXIT SUB
         CASE TM_ACT_CANVAS TO TM_ACT_CANVAS + 2
             ' 80 X 25 _FONT 16, 80 X 50 _FONT 8, PETSCII its font (TM_canvas_fontsel%)
             TMS.canvas = id - TM_ACT_CANVAS: TMS.fontSel = TM_canvas_fontsel%(TMS.canvas): regrid = 2
@@ -731,6 +735,21 @@ SUB TM_action (id AS INTEGER)
     TEXT_BAR.needsRedraw% = TRUE
     GUI_NEEDS_REDRAW% = TRUE
     FRAME_IDLE% = FALSE
+END SUB
+
+''
+' The kind: of the TEXTMODE layer being edited, and of the next one.
+SUB TM_kind_set (v AS INTEGER)
+    DIM s AS INTEGER, regrid AS INTEGER
+    s = TM_edit_slot%
+    ' PETSCII is 40 x 25 cells of 8 x 8; leaving it goes back to 80 x 25 of 8 x 16
+    IF v = TM_KIND_PETSCII _ANDALSO TMS.kind <> TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_40X25: TMS.fontSel = TM_FONTSEL_PETSCII: regrid = 2
+    IF v <> TM_KIND_PETSCII _ANDALSO TMS.kind = TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_80X25: TMS.fontSel = TM_FONTSEL_16: regrid = 2
+    TMS.kind = v
+    IF s > 0 _ANDALSO regrid = 0 _ANDALSO TM(s).kind <> v THEN TEXT_UNDO_push: TMU_switch s, v ' (a regrid sets it after its undo point)
+    IF regrid _ANDALSO s > 0 THEN TM_apply_grid s, regrid
+    TM_bar_font_sync
+    TEXT_BAR.needsRedraw% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
 ''
@@ -901,7 +920,7 @@ FUNCTION TM_add_layer% ()
     TM(s).ice = TM(ss).ice: TM(s).nineCol = TM(ss).nineCol
     TM(s).bgMode = TM(ss).bgMode: TM(s).scrBg = TM(ss).scrBg
     TM(s).palN = TM(ss).palN
-    FOR i = 0 TO TM_PAL_N - 1: TM_PAL(s, i) = TM_PAL(ss, i): NEXT i
+    FOR i = 0 TO TM_PAL_MAX - 1: TM_PAL(s, i) = TM_PAL(ss, i): NEXT i
     FOR i = 0 TO 2: TM_HB_G(s, i) = TM_HB_G(ss, i): NEXT i
     TM_SAUCE(s) = TM_SAUCE(ss)
     TM(s).curCol = TM(ss).curCol: TM(s).curRow = TM(ss).curRow
@@ -958,7 +977,7 @@ SUB TM_apply_grid (s AS INTEGER, mode AS INTEGER)
     TM_float_drop
     TEXT_UNDO_push
     TM_sel_clear
-    IF mode = 2 THEN TM(s).kind = TMS.kind
+    IF mode = 2 THEN IF TM(s).kind = TM_KIND_UNICODE _ORELSE TMS.kind = TM_KIND_UNICODE THEN TMU_switch s, TMS.kind ELSE TM(s).kind = TMS.kind
     IF mode = 2 _ORELSE mode = 4 THEN TM_resize s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas) ' (from the top left: cells past a new edge go, new ones are blank)
     IF mode = 1 _ORELSE mode = 2 THEN TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1
     TM_pal_switch s ' (PETSCII: the C=64 / PET colours; ASCII / ANSI: EGA)
@@ -1421,7 +1440,9 @@ FUNCTION TM_block_remap$ (blk AS STRING, op AS INTEGER)
     FOR i = 0 TO n - 1
         o = 5 + i * TM_CELL_BYTES
         IF o + TM_CELL_BYTES - 1 > LEN(b) THEN EXIT FOR
-        IF (ASC(b, o + 3) AND TM_F_EMPTY) = 0 THEN ASC(b, o) = TM_FMAP(op, ASC(b, o))
+        IF (ASC(b, o + 3) AND TM_F_EMPTY) = 0 THEN
+            IF ASC(b, o + 3) > 7 THEN MID$(b, o, TM_CELL_BYTES) = TM_make_cell$(TM_flip_code%(TM_code%(MID$(b, o, TM_CELL_BYTES)), op), ASC(b, o + 1), ASC(b, o + 2), ASC(b, o + 3) AND 7) ELSE ASC(b, o) = TM_FMAP(op, ASC(b, o))
+        END IF
     NEXT i
     TM_block_remap$ = b
 END FUNCTION
@@ -1598,10 +1619,12 @@ END FUNCTION
 ''
 ' Ctrl+C (cut: Ctrl+X): the block to TEXTMODE's clipboard, its text to the OS's.
 SUB TM_block_copy (s AS INTEGER, cut AS INTEGER)
-    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER
+    DIM c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, i AS INTEGER
     IF TM_sel_rect%(s, c1, r1, c2, r2) = FALSE THEN EXIT SUB
     TM_float_drop
     TM_CLIP = TM_copy_rect$(s, c1, r1, c2, r2)
+    TMU_CLIP_PAL = "": FOR i = 0 TO TM_PAL_MAX - 1: TMU_CLIP_PAL = TMU_CLIP_PAL + MKL$(TM_PAL(s, i)): NEXT i
+    TMU_CLIP_KIND = TM(s).kind
     TM_CLIP_TEXT = TM_block_text$(TM_CLIP)
     _CLIPBOARD$ = TM_CLIP_TEXT
     IF cut THEN
@@ -1621,7 +1644,7 @@ END SUB
 SUB TM_block_paste (s AS INTEGER, stamp AS INTEGER)
     DIM t AS STRING, blk AS STRING
     t = _CLIPBOARD$
-    IF LEN(TM_CLIP) _ANDALSO t = TM_CLIP_TEXT THEN blk = TM_CLIP ELSE blk = TM_text_block$(s, t)
+    IF LEN(TM_CLIP) _ANDALSO t = TM_CLIP_TEXT THEN blk = TMU_clip$(s) ELSE blk = TM_text_block$(s, t)
     IF TM_block_w%(blk) < 1 _ORELSE TM_block_h%(blk) < 1 THEN STATUS_flash "TEXTMODE: NOTHING TO PASTE": EXIT SUB
     TM_float_up s, blk, stamp
 END SUB

@@ -67,6 +67,7 @@ CONST TXPK_FGBG = 6   ' the FG / BG pair (a click swaps)
 CONST TXPK_FKEY = 7   ' F1-F12: the character it types
 CONST TXPK_BIN = 8    ' a block bin (arg: its index in TMBK_BLK)
 CONST TXPK_GBIN = 9   ' a ramp / gradient / matrix bin, the pattern (op TXPO_RAMP ..., arg: its index)
+CONST TXPK_SHEET = 11 ' a page of UNICODE characters (TOOLS/TEXTMODE-UNI)
 CONST TXPK_CURVE = 10 ' the user curve: a click / drag sets its points, a right click straightens it
 
 ' what a click does besides an action
@@ -89,6 +90,7 @@ CONST TXPO_GRAD = 15 ' arg: the gradient bin
 CONST TXPO_MAT = 16  ' arg: the matrix bin
 CONST TXPO_PAT = 17  ' the pattern's picture
 CONST TXPO_CURVE = 18
+CONST TXPO_SHEET = 19 ' a click: the character under it
 
 TYPE TXP_CTL
     kind AS INTEGER ' TXPK_*

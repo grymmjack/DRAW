@@ -41,7 +41,7 @@ teletext levels" (2026-12-23). Checklist: R1-R4, T1-T6, U1-U4 in `.claude/TASKS.
   DRAW's interpreter -> what differs patched with pixel runs until nothing does. Regions and buttons'
   hot places follow the picture. One layer: its recording as is, or COMPILED.
 
-## Teletext layer - `TOOLS/TELETEXT` (`TTX_`, pure) + `TOOLS/TELETEXT-LAYER` (`TTXL_`)
+## Teletext layer - `native/teletext.h` (`ttx_`, pure) + `TOOLS/TELETEXT-LAYER` (`TTXL_`)
 
 - The page: 40 x 25 cells, each a character or a 2 x 3 sixel, a foreground, a background, flash,
   conceal, double height. That picture is the truth; codes are made from it.
@@ -50,9 +50,9 @@ teletext levels" (2026-12-23). Checklist: R1-R4, T1-T6, U1-U4 in `.claude/TASKS.
   is sixels that come out wrong. A clash is marked, with its fixes: move the change, accept
   the gap, recolour. Double-height pairs are one unit.
 - SHOW CODES overlay, MANUAL mode (codes placed by hand).
-- Files: edit.tf link, .tti, .t42, .bin (40 x 25); PNG / GIF (flash = 2 frames); frames = a carousel.
+- Files: edit.tf link, .tti, .t42, .bin (40 x 25); PNG / GIF (flash = 2 frames); layers = pages, of one number: a carousel.
 - **2.5** on top of a legal 1.5 page: colour table, screen / row colour, side panels, non-spacing
-  attributes, DRCS (ETSI EN 300 706).
+  attributes (ETSI EN 300 706). DRCS left out.
 
 ## New-school text
 
