@@ -29,6 +29,7 @@ DECLARE LIBRARY "../native/rip_script"
     SUB rip_text (BYVAL which AS LONG, t AS STRING)
     FUNCTION rip_chr& (BYVAL n AS LONG, t AS STRING, BYVAL l AS LONG)
     SUB rip_live (t AS STRING, BYVAL l AS LONG, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL keep AS LONG)
+    FUNCTION rip_measure& (t AS STRING, BYVAL n AS LONG, BYVAL which AS LONG)
     FUNCTION rip_strip& (t AS STRING, BYVAL l AS LONG)
     FUNCTION rip_border& (BYVAL x AS LONG, BYVAL y AS LONG)
     FUNCTION rip_ispal& (BYVAL i AS LONG)

@@ -116,7 +116,7 @@
 - [Palette typing loses keys on the slow profile](qa-palette-typing-loses-keys.md) — [Linux] long xdotool queries drop a key under QA_USER_PROFILE; short queries + read back + retry
 - [Driving DRAW reliably from scripts](qa-driving-draw-reliably.md) — [Linux] quick clicks, the palette's "?" and Alt+] get lost on slow frames; hold clicks, check POPUP cmdpalette before typing, verify stamps by ANIMC
 - [QA gestures that lie](qa-test-gestures-that-lie.md) — `key ctrl`+click is no Ctrl+click; canvas_focus on a group child selects the group; alerts eat keys; find with inputs.log + a history probe build + the failure video; per-run crash dir
-- [Xvfb: Alt+press lost](qa-xvfb-alt-press-lost.md) — [Linux] under Xvfb a mouse press made while Alt is held never reaches DRAW; press first, Alt mid-drag, hold through release
+- [Xvfb: Alt+press lost](qa-xvfb-alt-press-lost.md) — [Linux] FIXED 2026-12-23: openbox's default Alt+click bindings took the press; the harness's openbox-rc.xml frees them
 - [Animated example scenes pipeline](animscenes-pipeline.md) — DEV/animscenes: Python art/audio, DRAW drives Move Brush + clips under QA; one source per placed clip, dump lags a step
 - [Build with split objects](build-split-objects.md) — hand-run qb64pe needs -f:SplitObjectfiles=true (33 s vs ~5 min)
 - [QA screenshots cleared per run](qa-screenshots-cleared-per-run.md) — copy shots before the next run; md-to-pdf hang needs a timeout

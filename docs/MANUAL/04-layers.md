@@ -19,7 +19,7 @@ DRAW supports up to **64 layers** per canvas. The Layer Panel on the right lists
 | Move to top / bottom | `Ctrl+Shift+]` / `Ctrl+Shift+[` |
 | Rename | Right-click → Rename |
 
-You can also **drag a layer row** with the left mouse button to reorder. **Right-click** any layer for the full context menu (rename, duplicate, delete, group, blend mode, etc.).
+You can also **drag a layer row** with the left mouse button to reorder. The panel shows where it will land: a **line** between two rows, indented as the layer will be, or a **group's row lit up** when it goes into that group. On a group, the top edge of its row means above it and the middle means into it. To put a layer below a group, drop it on the upper half of the next layer, or on the bottom edge of the last row. **Right-click** any layer for the full context menu (rename, duplicate, delete, group, blend mode, etc.).
 
 > 🎨 **Try it — multi-layer sprite**
 > 1. Layer 1: scene/background.

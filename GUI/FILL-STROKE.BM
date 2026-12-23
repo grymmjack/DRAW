@@ -39,7 +39,18 @@ END FUNCTION
 ' What the form is made from: its page and how many stops there are rows for.
 FUNCTION FSP_key$ (layerId AS LONG)
     FSP_look
-    FSP_key$ = "FSP" + STR$(layerId) + STR$(ABS(FSP.obj > 0)) + STR$(FSP_stops%(FSP.obj, 0)) + STR$(FSP_stops%(FSP.obj, 1)) + STR$(gj_file_stamp&&(FSP_file$ + CHR$(0)))
+    FSP_key$ = "FSP" + STR$(layerId) + STR$(ABS(FSP.obj > 0)) + STR$(FSP_stops%(FSP.obj, 0)) + STR$(FSP_stops%(FSP.obj, 1)) + FSP_shape_key$ + STR$(gj_file_stamp&&(FSP_file$ + CHR$(0)))
+END FUNCTION
+
+''
+' Which numbers the smart shape has, and how far they go.
+FUNCTION FSP_shape_key$
+    DIM i AS LONG, k AS INTEGER, lo AS DOUBLE, hi AS DOUBLE, s AS STRING
+    IF FSP.obj = 0 THEN EXIT FUNCTION
+    i = VSM_of&(FSP.obj): IF i = 0 THEN EXIT FUNCTION
+    s = " " + VSH_kind$(i): VSH_table VSH_kind$(i)
+    FOR k = 1 TO VSH_TN: VSM_reach i, k, lo, hi: s = s + STR$(hi): NEXT k
+    FSP_shape_key$ = s
 END FUNCTION
 
 ''
@@ -64,6 +75,8 @@ FUNCTION FSP_form$
         NEXT k
         IF p THEN t = LEFT$(t, p - 1) + r + MID$(t, p + 15)
     NEXT w
+    p = INSTR(t, "<!--#SHAPE-->")
+    IF p THEN t = LEFT$(t, p - 1) + VSM_rows$(VSM_of&(FSP.obj)) + MID$(t, p + 13)
     FSP_form$ = t
 END FUNCTION
 
@@ -78,11 +91,11 @@ SUB FSP_look
     IF VECX_use%(CURRENT_LAYER%) = 0 THEN FSP.obj = 0: FSP.seen = "": FSP_VAL = "": EXIT SUB
     i = VECS_first&
     sig = STR$(i) + STR$(VEC_N) + STR$(ABS(VECD_ready%)) + "|"
-    IF i THEN sig = sig + VEC_O(i).fg + VEC_O(i).sg + VEC_style$(i) + STR$(VEC_O(i).p5)
+    IF i THEN sig = sig + VEC_O(i).fg + VEC_O(i).sg + VEC_style$(i) + STR$(VEC_O(i).p5) + VSM_vals$(VSM_of&(i))
     sig = sig + "|" + VECD_NS
     IF i = FSP.obj _ANDALSO sig = FSP.seen THEN EXIT SUB
     FSP.obj = i: FSP.seen = sig: FSP_VAL = ""
-    IF i THEN FSP_VAL = FSP_paint_vals$(i, 0) + FSP_paint_vals$(i, 1) + FSP_style_vals$(i)
+    IF i THEN FSP_VAL = FSP_paint_vals$(i, 0) + FSP_paint_vals$(i, 1) + FSP_style_vals$(i) + VSM_vals$(VSM_of&(i))
 END SUB
 
 FUNCTION FSP_vals$
@@ -189,7 +202,15 @@ END FUNCTION
 
 ''
 ' Button b of the form. TRUE = it changed something (as FSP_take%).
-FUNCTION FSP_button% (b AS STRING, before AS STRING)
+FUNCTION FSP_button% (b0 AS STRING, before AS STRING)
+    DIM b AS STRING
+    b = b0
+    IF MID$(b, 2) = "_BRUSH" THEN
+        VFL_style_set VFL_BRUSH: IF CUSTOM_BRUSH_is_active% = 0 THEN EXIT FUNCTION
+        b = LEFT$(b, 1) + "_TAKE"
+    ELSEIF MID$(b, 2) = "_TAKE" THEN
+        IF CUSTOM_BRUSH_is_active% THEN CUSTOM_BRUSH_stash
+    END IF
     IF b = "F_TOOL" _ORELSE b = "S_TOOL" THEN
         VGR.what = ABS(b = "S_TOOL"): VGR_select_tool: EXIT FUNCTION
     END IF
@@ -198,7 +219,7 @@ FUNCTION FSP_button% (b AS STRING, before AS STRING)
         IF VFL_style% = VFL_SOLID THEN STATUS_flash "PICK A GRADIENT OR PATTERN IN THE DRAWER FIRST": EXIT FUNCTION
         IF VFL_style% = VFL_PAT THEN IF LEN(VFL_tile$(0)) = 0 THEN EXIT FUNCTION
     ELSE
-        IF RIGHT$(b, 4) <> "_ADD" _ANDALSO RIGHT$(b, 5) <> "_FLIP" _ANDALSO RIGHT$(b, 2) <> "_X" THEN EXIT FUNCTION
+        IF RIGHT$(b, 4) <> "_ADD" _ANDALSO RIGHT$(b, 5) <> "_FLIP" _ANDALSO MID$(b, 2, 6) <> "_PFLIP" _ANDALSO RIGHT$(b, 2) <> "_X" THEN EXIT FUNCTION
     END IF
     FSP_button% = FSP_all%(b + "=1" + CHR$(10), before)
 END FUNCTION
@@ -211,6 +232,7 @@ FUNCTION FSP_all% (chg AS STRING, before AS STRING)
     s = VECX_others$
     FSP_model chg
     VECX_store CURRENT_LAYER%
+    IF INSTR(CHR$(10) + chg, CHR$(10) + "N_") THEN VECD.src = VECX_SRC ' (its nodes are new ones: all of them stay selected)
     p = 1
     DO WHILE p < LEN(s)
         id = CVL(MID$(s, p, 4)): slot = HISTORY_find_layer_slot_by_id%(id): p = p + 40 + 4 * CVL(MID$(s, p + 4, 4))
@@ -252,11 +274,18 @@ END SUB
 ''
 ' NAME=value lines chg onto the selected objects of the model.
 SUB FSP_model (chg AS STRING)
-    DIM p AS LONG, e AS LONG, l AS STRING, q AS LONG, nm AS STRING, v AS STRING, i AS LONG, g AS STRING, w AS INTEGER, k AS INTEGER
+    DIM p AS LONG, e AS LONG, l AS STRING, q AS LONG, nm AS STRING, v AS STRING, i AS LONG, g AS STRING, w AS INTEGER, k AS INTEGER, t AS STRING
+    p = 1
+    DO WHILE p <= LEN(chg) ' (a smart shape's numbers: before anything else, a die's faces are made from the layer's text)
+        e = INSTR(p, chg, CHR$(10)): l = MID$(chg, p, e - p): q = INSTR(l, "="): p = e + 1
+        IF LEFT$(l, 2) = "N_" THEN t = t + VSM_nums$(MID$(l, 3, q - 3), MID$(l, q + 1))
+    LOOP
+    IF LEN(t) THEN FSP.label = "Shape Numbers": k = VSM_apply%(VSM_ids$(0), 0, 0, 0, t, l)
     p = 1
     DO WHILE p <= LEN(chg)
         e = INSTR(p, chg, CHR$(10)): l = MID$(chg, p, e - p): q = INSTR(l, "="): p = e + 1
         nm = LEFT$(l, q - 1): v = MID$(l, q + 1): g = ""
+        IF LEFT$(nm, 2) = "N_" THEN _CONTINUE
         FSP.label = FSP_label$(nm)
         IF nm = "OPACITY" THEN
             FOR i = 1 TO VEC_N ' (a group's own, not its members')
@@ -349,7 +378,7 @@ SUB FSP_one (i AS LONG, nm AS STRING, v AS STRING)
     SELECT CASE MID$(nm, 3)
         CASE "KIND": FSP_kind i, w, VEC_word_of%(FSP_KINDS, v)
         CASE "TAKE": ok = VFL_lay%(i, w, VFL_style%, 0)
-        CASE "PSCALE", "PTURN", "PX", "PY": FSP_pat_put i, w, MID$(nm, 3)
+        CASE "PSCALE", "PTURN", "PX", "PY", "PFLIPX", "PFLIPY": FSP_pat_put i, w, MID$(nm, 3)
         CASE "SPREAD": IF FSP_stops%(i, w) THEN VEC_G.spread = VEC_word_of%("CLAMP MIRROR REPEAT", v): FSP_put i, w
         CASE "COLOR", "ALPHA"
             IF MID$(nm, 3) = "COLOR" THEN
@@ -386,6 +415,10 @@ SUB FSP_pat_put (i AS LONG, w AS INTEGER, nm AS STRING)
     SELECT CASE nm
         CASE "PX": VPT_M.e = VECS.num
         CASE "PY": VPT_M.f = VECS.num
+        CASE "PFLIPX", "PFLIPY" ' (within its tile, so the tiles stay where they are)
+            IF VPT_get%(g) = 0 THEN EXIT SUB
+            IF nm = "PFLIPX" THEN VEC_mat_set m, -1, 0, 0, 1, VPT_W, 0 ELSE VEC_mat_set m, 1, 0, 0, -1, 0, VPT_H
+            VEC_mat_mul VPT_M, m, VPT_M
         CASE "PSCALE"
             k = _MAX(1, VECS.num) / 100 / _MAX(1E-6, _HYPOT(VPT_M.a, VPT_M.b))
             VPT_M.a = VPT_M.a * k: VPT_M.b = VPT_M.b * k: VPT_M.c = VPT_M.c * k: VPT_M.d = VPT_M.d * k

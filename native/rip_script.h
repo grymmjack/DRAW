@@ -725,6 +725,8 @@ inline int32_t rip_border(int32_t x, int32_t y) {
     for (int b = 15; b >= 0; b--) if (b != own) { size_t n = area(b, least); if (n < least) { least = n; best = b; } if (n == want) break; }
     return best < 0 ? -1 : best + (least == want ? 256 : 0);
 }
+// How far text t goes in the font, size and direction in force: its width, or its height (which 1).
+inline int32_t rip_measure(const char *t, int32_t n, int32_t which) { int w = 0, h = 0; rips::measure(std::string(t, n), w, h); return which ? h : w; }
 // A .rip file's commands alone, "|c0F|L..." (rip_text 5): how many there are.
 inline int32_t rip_strip(const char *t, int32_t len) { rips::plain().clear(); return rips::feed(t, t + len, false, true); }
 // Is colour i anywhere in the picture (one that is not may be made another of the 64)?

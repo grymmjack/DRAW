@@ -12,6 +12,7 @@
 #   3. AUDIO > SEASONS: the flyout's first row (CHRISTMAS 2026) ticks into the playlist
 #   4. Aug 1: no chip; with SEASONAL_EMOJI=ALWAYS the chip shows HALLOWEEN, a click
 #      plays a Halloween track (out of season, none ticked: the next holiday)
+#   5. AUDIO > LOOP TRACK: the playing track again at its end, not the other one
 # Dumps: SEAS active on auto skip emojiMode holiday emoji chipX chipW rows playlist now
 #        (CORE/SEASONS-MUSIC); MROOT / MENU / MENUI / MENUG (GUI/DOCK).
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE MUSIC_MUTED=TRUE SEASONAL_MUSIC_DIR=/tmp/draw-qa-seasons
@@ -103,6 +104,15 @@ else
     sm_chip "seasonal on"
     [[ "$S_ACT" == 1 && "$S_NOW" == "$SM_N/HALLOWEEN/2025/"* ]] && pass "a click: the next holiday's music ($S_NOW)" || fail "out of season on: active '$S_ACT' now '$S_NOW'"
     sm_chip "seasonal off"
+
+    # -- 5. LOOP TRACK: two 2 s tracks - without it the other one follows, with it the same one goes on
+    export DRAW_TODAY=2026-12-13
+    changes() { local n=0 l="$S_NOW" i; for i in 1 2 3 4 5 6 7; do wait_real 1.0 "the tracks play"; sm_read; [[ "$S_NOW" != "$l" ]] && n=$((n + 1)); l="$S_NOW"; done; echo $n; }
+    sm_launch --option MUSIC_ENABLED=TRUE --option SEASONAL_MUSIC_PLAYLIST=
+    n=$(changes | tail -1); (( n >= 2 )) && pass "LOOP TRACK off: the other track follows ($n changes in 7 s)" || fail "loop off: $n changes"
+    key question; wait_for 0.5 "Command palette"; type_text "Loop Track"; wait_for 0.3 "Filter"; key Return; wait_for 0.6 "LOOP TRACK on"; dk_park; sm_read
+    [[ "$(_cfg MUSIC_LOOP)" == TRUE ]] && pass "LOOP TRACK is saved" || fail "MUSIC_LOOP in the config: '$(_cfg MUSIC_LOOP)'"
+    n=$(changes | tail -1); (( n == 0 )) && [[ "$S_NOW" == *.wav ]] && pass "LOOP TRACK on: the same track ($S_NOW)" || fail "loop on: $n changes, now '$S_NOW'"
 fi
 
 unset DRAW_TODAY

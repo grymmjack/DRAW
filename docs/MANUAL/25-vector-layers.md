@@ -50,7 +50,7 @@ The ordinary tools work as they do on pixels, with the same keys while dragging,
 
 **FG is the stroke, BG is the fill**, and the transparent colour means none. The status bar says **STROKE | FILL** there. The filled tools (`Shift+R` and so on) make a shape in FG with no stroke. The right button swaps the two.
 
-To change a smart shape afterwards, pick it with Direct Select (`A`) and use the arrow keys (`Shift` for steps of 5), or type the values in **VECT → SHAPE NUMBERS...**
+To change a smart shape afterwards, pick it with Direct Select (`A`) or Move (`V`). Its sliders (SLICES, HOLE, SIDES, RADIUS ...) are in the Tool Options bar, as when you drew it, and in the FILL AND STROKE panel under the shape's name. They change the selected shape as you drag, one undo step a drag; several selected shapes with the same slider change together. With Direct Select the arrow keys do it too (`Shift` for steps of 5).
 
 ## Picking and moving objects
 
@@ -75,6 +75,7 @@ The layer keys mean the objects while some are selected: `Ctrl+G` / `Ctrl+Shift+
 - Drag a **node**, a **handle**, or a **curve** itself to bend it. A dragged line moves.
 - `Ins` adds a node, `Del` removes one and refits the curve so the shape stays close.
 - `Alt`+click a node makes a corner; `Alt`+drag pulls handles out of it.
+- `Alt`+click a **piece of a smart shape** (a pill's segment, a pie's slice, a bevel's frame or middle) picks that piece; `Alt`+`Shift`+click adds one or takes it away. Colour it, drag it, delete it: the shape becomes a group of its pieces, and one `Ctrl+Z` makes it the smart shape again. Pick pieces and change nothing, and it stays a smart shape.
 
 | Key | |
 |---|---|
@@ -113,7 +114,7 @@ The **Fill tool** (`F`) lays the Drawer's bins on objects, just as it does on pi
 3. **Click another bin** to swap the paint and keep its place.
 4. `Enter`, `Esc` or a click on nothing ends it. Click the object with the Fill tool again to go on later.
 
-The FILL AND STROKE panel has the pattern's scale, turn and place as numbers, and **USE DRAWER** puts the picked bin on every selected object.
+The FILL AND STROKE panel has the pattern's scale, turn and place as numbers, with FLIP X and FLIP Y. **FROM: DRAWER** puts the picked bin on every selected object, **FROM: BRUSH** the custom brush in tiles. BRUSH is also a STYLE of the Fill tool, on picture layers too.
 
 ## Cutting, erasing and combining
 
@@ -186,6 +187,9 @@ RIPscrip is what bulletin boards sent to draw pictures over a modem: not pixels 
 | Brush, Eraser | A line through the points that matter, 1 or 3 pixels wide. The Eraser draws in color 0 |
 | Dot, Spray | Pixels, bars and discs. One press of the spray is one action |
 | Fill | A flood up to the color around the spot you click |
+| Text (`T`) | Click, then type. `Enter` writes the line and starts the next below it, `Esc` is done, the arrows move it, `Ctrl+Z` drops it. FONT and SIZE are in the panel: the 8x8 font and the ten stroke fonts callers' terminals have |
+
+The status bar shows the recording's size and, with a tool in hand, what the next action will add (`RIP: 1.2 K +10`). The size is on the layer's row too.
 
 The RIP panel (where LAYER PROPERTIES is) shows the recording's size, its number of commands and how long it takes at 2400 baud. **FILL**, **LINE** and **MODE** choose the pattern, the line style and copy or XOR for what you draw next.
 

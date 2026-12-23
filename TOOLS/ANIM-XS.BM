@@ -745,7 +745,12 @@ SUB ANIM_XS_render (dest AS LONG)
                 END IF
             NEXT k
         ELSEIF ANIM_XS.dMode = XS_DRAG_LNAME _ANDALSO ANIM_XS.dTo > 0 _ANDALSO ANIM_XS.dToSlot > 0 THEN ' a layer's name: the gap it lands in
-            LINE (ANIM_XS.x1, ANIM_XS.dToSlot - 1)-(x2, ANIM_XS.dToSlot), THEME.ANIM_SHEET_drop~&, BF
+            IF LAYER_PANEL.dropRel% = LAYER_DROP_INTO THEN ' (into a group: its row)
+                LINE (ANIM_XS.x1, ANIM_XS.dToSlot - ANIM_XS.layH \ 2)-(x2, ANIM_XS.dToSlot - ANIM_XS.layH \ 2 + ANIM_XS.layH - 2), THEME.ANIM_SHEET_drop~&, B
+                LINE (ANIM_XS.x1 + 1, ANIM_XS.dToSlot - ANIM_XS.layH \ 2 + 1)-(x2 - 1, ANIM_XS.dToSlot - ANIM_XS.layH \ 2 + ANIM_XS.layH - 3), THEME.ANIM_SHEET_drop~&, B
+            ELSE
+                LINE (ANIM_XS.x1, ANIM_XS.dToSlot - 1)-(x2, ANIM_XS.dToSlot), THEME.ANIM_SHEET_drop~&, BF
+            END IF
         ELSEIF ANIM_XS.dMode = XS_DRAG_LHOLD _ANDALSO ANIM_XS.dTo > 0 THEN ' the run it will be; cells it lets go dimmed
             FOR k = 1 TO ANIM_XS.rowsShown
                 IF ANIM_XS_row_slot%(k) = ANIM_XS.dSlot _ANDALSO ANIM_XS_ROW(ANIM_XS.firstRow + k - 1) > 0 THEN
@@ -1947,48 +1952,42 @@ FUNCTION ANIM_XS_drop_slot% (mx AS INTEGER)
 END FUNCTION
 
 ''
-' Dragging a layer's name (XS_DRAG_LNAME): the zIndex it would take for the
-' gap nearest viewport y my between the layer rows - the Layers panel's rule
-' (the gap above a row: that row's zIndex; under the last: the next layer's,
-' else the bottom), -1 = where it is. gy = the gap's y.
+' Dragging a layer's name (XS_DRAG_LNAME) at viewport y my: the Layers panel's own rule
+' (LAYER_DROP_aim) for the layer row under it. Its zIndex there, -1 = where it is; gy = the y
+' of the line that shows it (the middle of a group's row: into it).
 FUNCTION ANIM_XS_lname_target% (my AS INTEGER, gy AS INTEGER)
-    DIM k AS INTEGER, r AS INTEGER, y AS INTEGER, d AS INTEGER, best AS INTEGER, z AS INTEGER, slot AS INTEGER, nk AS INTEGER, res AS INTEGER
-    best = 32000: res = -1: gy = -1
-    nk = _MIN(ANIM_XS.rowsShown, ANIM_XS.nRows - ANIM_XS.firstRow + 1)
-    FOR k = 1 TO nk + 1
-        IF k <= nk THEN ' the gap above a layer row (a lane / SOUND row has none)
-            slot = ANIM_XS_ROW(ANIM_XS.firstRow + k - 1)
-            IF slot <= 0 THEN _CONTINUE
-            z = LAYERS(slot).zIndex%
-        ELSE ' under the last row shown: above the next layer row (scrolled off), else the bottom
-            z = 1
-            FOR r = ANIM_XS.firstRow + nk TO ANIM_XS.nRows
-                IF ANIM_XS_ROW(r) > 0 THEN z = LAYERS(ANIM_XS_ROW(r)).zIndex%: EXIT FOR
-            NEXT r
-        END IF
-        y = ANIM_XS_row_y%(k)
-        d = ABS(my - y)
-        IF d < best THEN best = d: gy = y: res = z
+    DIM k AS INTEGER, k1 AS INTEGER, r AS INTEGER, slot AS INTEGER, last1 AS INTEGER, f AS SINGLE
+    gy = -1: ANIM_XS_lname_target% = -1
+    FOR r = 1 TO ANIM_XS.nRows: IF ANIM_XS_ROW(r) > 0 THEN last1 = r
+    NEXT r
+    FOR k = _MIN(ANIM_XS.rowsShown, ANIM_XS.nRows - ANIM_XS.firstRow + 1) TO 1 STEP -1 ' (a lane / SOUND row: the end of its layer's)
+        r = ANIM_XS.firstRow + k - 1
+        IF ANIM_XS_ROW(r) > 0 THEN IF k = 1 _ORELSE my >= ANIM_XS_row_y%(k) THEN slot = ANIM_XS_ROW(r): EXIT FOR
     NEXT k
-    IF ANIM_XS.dSlot >= 1 _ANDALSO ANIM_XS.dSlot <= MAX_LAYERS THEN
-        IF res = LAYERS(ANIM_XS.dSlot).zIndex% THEN res = -1
+    IF slot = 0 THEN EXIT FUNCTION
+    f = _MAX(0, _MIN(1, (my - ANIM_XS_row_y%(k)) / ANIM_XS.layH))
+    LAYER_DROP_aim ANIM_XS.dSlot, slot, f, (r = last1)
+    IF LAYER_PANEL.dropRel% = 0 THEN EXIT FUNCTION
+    gy = ANIM_XS_row_y%(k)
+    IF LAYER_PANEL.dropRel% = LAYER_DROP_INTO THEN gy = gy + ANIM_XS.layH \ 2
+    IF LAYER_PANEL.dropRel% = LAYER_DROP_BELOW THEN
+        FOR k1 = k + 1 TO _MIN(ANIM_XS.rowsShown, ANIM_XS.nRows - ANIM_XS.firstRow + 1): IF ANIM_XS_ROW(ANIM_XS.firstRow + k1 - 1) > 0 THEN EXIT FOR
+        NEXT k1
+        gy = ANIM_XS_row_y%(k1)
     END IF
-    ANIM_XS_lname_target% = res
+    ANIM_XS_lname_target% = LAYER_PANEL.dropZ%
 END FUNCTION
 
 ''
-' The name dropped: the Layers panel's own drop (LAYER_PANEL_handle_drop - into
-' a group above its header or a child, out of one, a group with its layers;
-' one undo step), fed the dragged layer and the zIndex.
+' The name dropped: the Layers panel's own drop, one undo step.
 SUB ANIM_XS_lname_drop ()
-    IF ANIM_XS.dTo < 1 _ORELSE ANIM_XS.dSlot < 1 _ORELSE ANIM_XS.dSlot > MAX_LAYERS THEN EXIT SUB
+    DIM p AS INTEGER, z AS INTEGER, r AS INTEGER
+    r = LAYER_PANEL.dropRel%: p = LAYER_PANEL.dropPar%: z = LAYER_PANEL.dropZ%
+    LAYER_PANEL_drag_cancel
+    IF ANIM_XS.dTo < 1 _ORELSE ANIM_XS.dSlot < 1 _ORELSE ANIM_XS.dSlot > MAX_LAYERS _ORELSE r = 0 THEN EXIT SUB
     IF LAYERS(ANIM_XS.dSlot).imgHandle& = 0 THEN EXIT SUB
-    LAYER_PANEL_drag_cancel
-    LAYER_PANEL.isDragging% = TRUE
-    LAYER_PANEL.dragLayerIdx% = ANIM_XS.dSlot
-    LAYER_PANEL.dropTargetZIndex% = ANIM_XS.dTo
-    LAYER_PANEL_handle_drop
-    LAYER_PANEL_drag_cancel
+    LAYERS_put ANIM_XS.dSlot, p, z, "Layer Reorder"
+    SOUND_play SND_DRAG_DROP
     BLEND_invalidate_cache
     INVALIDATE_canvas
     ANIM_LB_changed

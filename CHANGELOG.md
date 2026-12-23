@@ -20,11 +20,20 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Warp tool** (`Alt+W`): push, twirl, pinch, bloat, restore, or drag a mesh of points. HARD PIXELS makes no new colours. It bends pixels and vector paths.
 - **Slices** (`Alt+K`, TOOLS > SLICES): named boxes of the canvas, each exported as its own picture (File > EXPORT SLICES..., `--export-slices DIR`). The SLICES panel lists them, with name, place, size, format and scale. Right-click a slice to DIVIDE it into columns, rows or a grid. A slice can have a folder of its own, a slice in a group can go to a folder named for the group, and the document remembers its export folder, so the next export does not ask.
 - **RIP layers** (Layer > NEW RIP LAYER, `--rip`; manual Ch. 25): a layer that is a RIPscrip recording. Draw with DRAW's tools and each action is written as BBS vector commands, shown as a terminal plays them, with its size and its time over a modem.
+- **Text on RIP layers**: click and type in the BGI's stroke fonts or the 8x8 one.
 - **Guides and rulers** (View > GUIDES + RULERS): drag guides out of the rulers, type them in pixels or per cent, or lay them at equal parts. They are saved in the `.draw`. Selections, shapes, slices and moved things snap to them (Edit > SNAP TO GUIDES), or to the slices' edges (SNAP TO SLICES). SLICES FROM GUIDES cuts the canvas along them.
 - The **Bezier tool**'s nodes and handles look like the vector tools' and keep their size at every zoom.
 - New toolbox buttons: DIRECT SELECT, SLICE, TRANSPARENCY, WARP. Every built-in workspace but Annotate now has the same toolbox, in the same order. A toolbox you arranged yourself stays as it is; add the buttons in Customize Toolbars.
 - **Inkscape** keymap in Customize Controls > LOAD PRESET.
 - The Browser and file dialogs show thumbnails of SVG, RIPscrip, PDF, EPS and DeluxePaint files, and the Browser opens PSD, Aseprite and DeluxePaint files. `--thumbnail IN OUT.png` makes one without a window.
+- **Shape numbers in the panel**: a Smart Shape's sides, slices, hole, rounding and the rest are sliders in FILL AND STROKE and on the Tool Options bar, live, one undo step each.
+- **Pieces of a smart shape**: with Direct Select, `Alt`+click picks one segment of a pill or slice of a pie, `Alt`+`Shift`+click adds or removes one.
+- **Brush as a fill**: the custom brush is a STYLE of the Fill tool on picture and vector layers, and FILL AND STROKE has FROM: BRUSH, FLIP X and FLIP Y.
+- **FILL ADJUST** has the vector fills' box: drag its corners and sides to size the tiles, its round handle to turn them, `Ctrl` for 15° steps.
+- Drop a palette chip on a see-through part of the canvas: the transparency grid's squares take that colour. With the grid off, the one colour see-through parts show does.
+- **AUDIO > LOOP TRACK** repeats the playing track forever.
+- **Dragging layers**: the panel shows exactly where a layer lands. A line between two rows, indented as the layer will be, or the group's row lit up: into the group. A group can now be dropped next to as well as into, in the panel and on the X-sheet, and a moved group's undo and redo put it back exactly.
+- Fixed: ALIGN and DISTRIBUTE put a layer in the wrong place when it, or the one it lines up with, had been moved with the Move tool before.
 - Fixed: a right-click on an open main menu went through to the canvas under it.
 - Fixed: finishing a polygon with `Enter` left out its fill and its undo step.
 - Fixed: `Ctrl+Shift+[` (layer to the bottom) also acted as `Esc`.

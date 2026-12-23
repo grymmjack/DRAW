@@ -107,16 +107,20 @@ info "preset: saved mode 1 $A1% at 5,2; moved to mode $MAWAY; recalled mode $F_M
 (( F_OP == OP0 )) && pass "the digits under D left the opacity alone ($F_OP)" || fail "opacity $OP0 -> $F_OP: a digit under D set it"
 
 # -- 6. Ctrl + rotation arc = 15-degree steps --
-# the L handle sits at the shape's corner (canvas 50,40); its arc: radius 28, upper right
-HX=$(sx 50); HY=$(sy 40)
-mouse_down $(( HX + 20 )) $(( HY - 20 )); sleep 0.1
-hover $(( HX + 25 )) $(( HY - 10 )); sleep 0.1; hover $(( HX + 28 )) $(( HY + 5 )); sleep 0.3
+# the box's round handle (FILLADJH 5) turned about its first corner (1)
+fh() { read -r _ _ HX HY <<< "$(grep -m1 "^FILLADJH $1 " "$DK_DUMP")"; }
+fh 4; X4=$HX; Y4=$HY; fa; W0=$F_TW
+mouse_down $HX $HY; sleep 0.1; hover $(( HX + 14 )) $(( HY + 14 )); sleep 0.1; hover $(( HX + 24 )) $(( HY + 24 )); sleep 0.3; mouse_up; sleep 0.3; fa
+(( F_TW > W0 )) && pass "the box's far corner sizes the tile ($W0 -> $F_TW)" || fail "the far corner: tile $W0 -> $F_TW"
+fh 5; screenshot "fill-box"
+mouse_down $HX $HY; sleep 0.1
+hover $(( HX + 10 )) $(( HY + 3 )); sleep 0.1; hover $(( HX + 21 )) $(( HY + 8 )); sleep 0.3
 mouse_up; sleep 0.3; fa; R0=$F_ROT
 info "rotation drag (no Ctrl): $R0 degrees"
 (( R0 % 15 != 0 )) && pass "a free rotation drag is not snapped ($R0)" || info "free rotation landed on a multiple of 15 ($R0)"
-mouse_down $(( HX + 20 )) $(( HY - 20 )); sleep 0.1
+fh 5; mouse_down $HX $HY; sleep 0.1
 raw_key down ctrl; sleep 0.15
-hover $(( HX + 25 )) $(( HY - 10 )); sleep 0.1; hover $(( HX + 28 )) $(( HY + 5 )); sleep 0.3
+hover $(( HX + 10 )) $(( HY + 3 )); sleep 0.1; hover $(( HX + 21 )) $(( HY + 8 )); sleep 0.3
 mouse_up; sleep 0.2; raw_key up ctrl; sleep 0.3; fa
 info "rotation drag with Ctrl: $R0 -> $F_ROT degrees"
 (( F_ROT % 15 == 0 && F_ROT != R0 )) && pass "Ctrl + rotation drag snaps to 15 degrees ($F_ROT)" || fail "Ctrl + rotation: $F_ROT (want a multiple of 15, not $R0)"

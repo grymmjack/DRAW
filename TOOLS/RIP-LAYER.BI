@@ -7,7 +7,7 @@
 ' RIPscrip's own rules. Only 640 x 350, 16 of the EGA's 64 colours.
 '   tools    a shape tool makes its object as on a vector layer (TOOLS/VECTOR-TOOLS); VRP_object
 '            writes it as commands (RIPL_take) and they are added at the end. Brush, Eraser, Dot,
-'            Spray and Fill: RIPL_mouse. FG = lines, BG = fills, as on vector layers.
+'            Spray, Fill and Text (typed on the picture, RIPL_text_*): RIPL_mouse. FG = lines, BG = fills, as on vector layers.
 '   the pen  colour, fill, line style and write mode are RIPscrip's state: a command for one is
 '            written only when it is not what is in force (rip_text 4). Fill pattern, line style and
 '            write mode come from the RIP panel (GUI/RIP-PROPS, CFG.RIP_*).
@@ -36,8 +36,13 @@ TYPE RIPL_OBJ
     lastY   AS INTEGER
     lastId  AS LONG    ' ... on this layer
     added   AS LONG    ' how many bytes the last action was
+    cost    AS LONG    ' ... and the one being drawn, so far
     cmds    AS LONG    ' the recording's commands ...
     cmdsLen AS LONG    ' ... when it was this long
+    tx      AS INTEGER ' text is being typed (RIPL_TX): 1 with the left button's colour, 2 the right's
+    txX     AS INTEGER ' ... from here, its top left corner
+    txY     AS INTEGER
+    txCol   AS _UNSIGNED LONG ' ... shown in this colour
 END TYPE
 DIM SHARED RIPL AS RIPL_OBJ
 DIM SHARED RIPL_X(1 TO RIPL_PTS) AS INTEGER, RIPL_Y(1 TO RIPL_PTS) AS INTEGER
@@ -46,4 +51,5 @@ DIM SHARED RIPL_SEED AS STRING ' the state in force before it (rip_text 4)
 DIM SHARED RIPL_DOTS AS STRING ' the spray's dots so far: their commands ...
 DIM SHARED RIPL_SEEN AS STRING ' ... and a byte a pixel: 1 = there is one
 DIM SHARED RIPL_CLI AS STRING  ' --rip FILE (repeatable; "new" = an empty one): each + CHR$(0)
+DIM SHARED RIPL_TX AS STRING   ' the text being typed
 DIM SHARED RIPL_ERR AS STRING

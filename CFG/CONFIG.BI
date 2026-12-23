@@ -416,6 +416,7 @@ TYPE DRAW_CONFIG
     ' Transparency checkerboard settings
     TRANSPARENCY_CHECK_COLOR1       AS _UNSIGNED LONG ' Light checkerboard color
     TRANSPARENCY_CHECK_COLOR2       AS _UNSIGNED LONG ' Dark checkerboard color
+    TRANSPARENCY_FLAT_COLOR         AS _UNSIGNED LONG ' Checks off: what see-through looks like (0 = the two check colors' average)
     TRANSPARENCY_CHECK_SIZE_X       AS INTEGER        ' Checkerboard square width (0 = use theme)
     TRANSPARENCY_CHECK_SIZE_Y       AS INTEGER        ' Checkerboard square height (0 = use theme)
     SYSTEM_SHOW_CLASHES             AS INTEGER        ' a document whose system has rules: outline the cells that break them (View > SYSTEM CLASHES)
@@ -432,6 +433,7 @@ TYPE DRAW_CONFIG
     MUSIC_ENABLED                   AS INTEGER        ' TRUE = -1 / FALSE = 0 (default 0 = off)
     MUSIC_VOLUME                    AS INTEGER        ' Volume percent 0-100 for music (default 35)
     MUSIC_MUTED                     AS INTEGER        ' TRUE = -1 / FALSE = 0 (mute music without stopping)
+    MUSIC_LOOP                      AS INTEGER        ' TRUE = the playing track starts again at its end (no next one)
     MIDI_SF2_FILE                   AS STRING * 256   ' Optional SoundFont2 path for MIDI playback; empty = built-in OPL3
     SEASONAL_MUSIC                  AS INTEGER        ' TRUE = the seasonal playlist plays in place of the theme's music (CORE/SEASONS-MUSIC)
     SEASONAL_MUSIC_PLAYLIST         AS STRING         ' its ticked holiday years, "CHRISTMAS/2026,HALLOWEEN/2026" (none = the holiday in season)
@@ -730,6 +732,9 @@ TYPE DRAW_CONFIG
     RIP_LINE                        AS INTEGER        ' ... the line style, 0 - 3 (0 = solid)
     RIP_XOR                         AS INTEGER        ' ... TRUE = lines turn what is under them
     RIP_ONE_UNDO                    AS INTEGER        ' ... TRUE = one step back only
+    RIP_FONT                        AS INTEGER        ' ... the Text tool's font: 0 the 8x8 one, 1 - 10 the BGI's stroke fonts
+    RIP_TEXT_SIZE                   AS INTEGER        ' ... its size, 1 - 10
+    RIP_TEXT_DOWN                   AS INTEGER        ' ... TRUE = the text runs up and down
     VECTOR_BRUSH_SMOOTH             AS INTEGER        ' the Brush on a vector layer: 0-100, how far the curves may leave the stroke
     VECTOR_SCOPE                    AS INTEGER        ' what a selection reaches: 0 this layer, 1 all vector layers, 2 vector + pixel
     VECTOR_WAND                     AS INTEGER        ' the Magic Wand takes objects with the same 1 fill, 2 stroke colour, 4 stroke width (added up)

@@ -5,7 +5,8 @@
 ' line / curve between two (inside groups too), or the whole object by its fill; drags move
 ' nodes and handles and bend curves; a selecting box takes the nodes in it, of every object.
 ' Alt: a click on a node makes a corner, a drag pulls its handles out, a drag of one handle
-' leaves the other alone. Ctrl held is the other arrow (from the Move tool: this one).
+' leaves the other alone; a click in a pie's slice or a pill's segment picks that piece (Shift:
+' one more, or one less). Ctrl held is the other arrow (from the Move tool: this one).
 ' The objects whose nodes show are the selected ones (VEC_O().sel); the selected nodes are
 ' in VECD_NS. The drag's state is the black arrow's (VECA). Pure part: TOOLS/VECTOR-NODES.
 '
@@ -32,7 +33,7 @@ CONST VECD_ACT_LAST = 3534
 CONST VECD_OP_MOVE = 1, VECD_OP_CORNER = 2 ' (VECD_do: not a command)
 
 ' VECA.mode with this arrow
-CONST VECD_DO_NODES = 16, VECD_DO_HANDLE = 17, VECD_DO_BEND = 18, VECD_DO_PULL = 19, VECD_DO_CORNER = 20
+CONST VECD_DO_NODES = 16, VECD_DO_HANDLE = 17, VECD_DO_BEND = 18, VECD_DO_PULL = 19, VECD_DO_CORNER = 20, VECD_DO_PIECE = 21
 
 TYPE VECD_OBJ
     hideH AS INTEGER ' H: no handles
@@ -55,6 +56,10 @@ TYPE VECD_OBJ
     tool AS INTEGER  ' the tool at the last look
     guides AS INTEGER ' the drag shows alignment guides
     src AS STRING    ' the layer's text the node list was checked against
+    noPc AS INTEGER  ' the press is a drag's: no piece picked with it
+    pcId AS LONG     ' a smart shape taken apart in the model alone (VSH_split%): the group's id, 0 = none
+    pcLay AS LONG    ' its layer, and the layer's text then: the shape is whole again when it is let go,
+    pcSrc AS STRING  ' the pieces stay when one of them was changed
 END TYPE
 DIM SHARED VECD AS VECD_OBJ
 ' The selected nodes: MKL$(layer id) + MKL$(object id) + MKL$(node) + MKD$(x) + MKD$(y) each

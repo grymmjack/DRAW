@@ -53,6 +53,12 @@ B="$(n)"; t ctrl+z; vx_settle; A="$(n)"; is "$(( A < B ))" 1 "Ctrl+Z takes the l
 t ctrl+z; vx_settle; is "$(n)" "$A" "the second one does not"
 t l; d 20 20 60 60; B="$(n)"; t ctrl+z; vx_settle; is "$(( $(n) < B ))" 1 "after another action it does again"
 
+info "--- its size in the status bar ---"
+rs() { sed -n 's/^RIPS //p' "$VX_DUMP" | head -1; }
+A=$(grep -m1 '^RIPL ' "$VX_DUMP" | cut -d' ' -f3); t l; B=$(rs); is "$B" "RIP: * +1[04]" "the size and a line's cost: $B"
+(( A < 1000 )) && is "$B" "RIP: $A B *" "the size is the recording's"
+d 20 280 60 300; is "$(( $(grep -m1 '^RIPL ' "$VX_DUMP" | cut -d' ' -f3) - A ))" "${B##*+}" "the line took what was said"; t ctrl+z
+
 info "--- 4. the panel ---"
 v() { grep -m1 "^LPPV $1 " "$VX_DUMP" | cut -d' ' -f3-; }
 is "$(grep -m1 '^LPPV ' "$VX_DUMP" | wc -l)" 1 "the RIP panel is there"
@@ -63,6 +69,17 @@ grep '^LPPB ' "$VX_DUMP" | head -8 | while read -r l; do info "$l"; done
 read -r _ _ X Y W H <<< "$(grep -m1 '^LPPB MODE ' "$VX_DUMP")"
 click $((X + W / 2)) $((Y + H / 2)); wait_for 0.5 "list"; click $((X + W / 2)) $((Y + 36)); wait_for 0.6 "picked"; vx_settle
 t l; d 20 220 60 260; is "$(src)" '*|W01|L*' "MODE XOR: a write mode command first"
+
+info "--- 5. text ---"
+click $((X + W / 2)) $((Y + H / 2)); wait_for 0.5 "list"; click $((X + W / 2)) $((Y + 23)); wait_for 0.6 "COPY"; vx_settle
+A="$(n)"; t t; cl 40 40; type_text 'Hey!'; wait_for 0.5 "typed"; vx_settle; screenshot "rip-layer-typing"
+is "$(n)" "$A" "typing is not on the recording yet"; is "$(rs)" "RIP: * +[23]?" "what it will take: $(rs)"
+key Return; wait_for 0.5 "Enter"; vx_settle; is "$(src)" '*|Y01000100|@1414Hey\\!' "Enter: the font, then the text"
+type_text 'two'; key Escape; wait_for 0.5 "Esc"; vx_settle; is "$(last)" '|@14[1-3]?two' "the next line below it, no font command again"
+type_text 'l'; wait_for 0.4 "l"; vx_settle; is "$(last)" '|@14[1-3]?two' "after Esc a key is a tool again"
+t t; cl 300 200; type_text 'no'; t ctrl+z; is "$(last)" '|@14[1-3]?two' "Ctrl+Z while typing: only that text goes"
+read -r _ _ X Y W H <<< "$(grep -m1 '^LPPB FONT ' "$VX_DUMP")"; click $((X + W / 2)) $((Y + H / 2)); wait_for 0.5 "list"; click $((X + W / 2)) $((Y + 23)); wait_for 0.6 "8X8"; vx_settle
+cl 300 240; type_text 'abc'; key Escape; wait_for 0.5 "Esc"; vx_settle; is "$(src)" '*|Y00000100|@8C6Oabc' "8X8"
 assert_no_crash
 screenshot "rip-layer-end"
 vx_done

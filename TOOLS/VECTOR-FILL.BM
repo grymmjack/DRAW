@@ -20,6 +20,12 @@ END FUNCTION
 ' The options bar's STYLE: the Drawer's paint mode, its bins with it.
 SUB VFL_style_set (s AS INTEGER)
     DIM v AS INTEGER
+    IF s = VFL_BRUSH THEN
+        IF CUSTOM_BRUSH_is_active% = 0 THEN CUSTOM_BRUSH_unstash
+        IF CUSTOM_BRUSH_is_active% = 0 THEN STATUS_flash "FILL WITH A BRUSH: MAKE ONE FIRST - SELECT AN AREA OF A PICTURE LAYER, CTRL+B"
+        GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        EXIT SUB
+    END IF
     v = DRAWER.visible%
     IF CUSTOM_BRUSH_is_active% THEN CUSTOM_BRUSH_stash
     IF s = VFL_SOLID THEN DRAWER.paintMode% = 1 ELSE DRAWER_set_mode _IIF(s = VFL_GRAD, DRAWER_MODE_GRADIENT, DRAWER_MODE_PATTERN)
@@ -415,21 +421,31 @@ SUB VFL_handle (h AS INTEGER, x AS DOUBLE, y AS DOUBLE)
 END SUB
 
 FUNCTION VFL_hit% (rawX AS INTEGER, rawY AS INTEGER)
-    DIM h AS INTEGER, i AS LONG, x AS DOUBLE, y AS DOUBLE, d AS DOUBLE, best AS DOUBLE
+    DIM i AS LONG
     i = VFL_active&: IF i = 0 _ORELSE VFL.style <> VFL_PAT THEN EXIT FUNCTION
-    IF VPT_get%(VFL_paint$(i)) = 0 THEN EXIT FUNCTION
+    IF VPT_get%(VFL_paint$(i)) THEN VFL_hit% = VFL_box_hit%(rawX, rawY)
+END FUNCTION
+
+''
+' The handle at the pointer, of the pattern read last. (The pixel fill's FILL ADJUST has this
+' box too: GUI/FILL-ADJ FILL_ADJ_box_in.)
+FUNCTION VFL_box_hit% (rawX AS INTEGER, rawY AS INTEGER)
+    DIM h AS INTEGER, x AS DOUBLE, y AS DOUBLE, d AS DOUBLE, best AS DOUBLE
     best = VGR_REACH + .5
     FOR h = VFL_H_TURN TO VFL_H_MOVE STEP -1
         VFL_handle h, x, y: d = VECD_far#(rawX, rawY, x, y)
-        IF d < best THEN best = d: VFL_hit% = h
+        IF d < best THEN best = d: VFL_box_hit% = h
     NEXT h
 END FUNCTION
 
 ''
 ' VPT_M with handle VFL.k dragged to (x, y); g the pattern as it was. The frame's corner stays.
 SUB VFL_drag (x AS DOUBLE, y AS DOUBLE, g AS STRING)
+    IF VPT_get%(g) THEN VFL_pull x, y
+END SUB
+
+SUB VFL_pull (x AS DOUBLE, y AS DOUBLE)
     DIM ox AS DOUBLE, oy AS DOUBLE, hx AS DOUBLE, hy AS DOUBLE, l AS DOUBLE, q AS DOUBLE, s AS DOUBLE, a AS DOUBLE, m AS VEC_MATRIX
-    IF VPT_get%(g) = 0 THEN EXIT SUB
     VFL_handle VFL_H_MOVE, ox, oy: VFL_handle VFL.k, hx, hy
     hx = hx - ox: hy = hy - oy: l = _HYPOT(hx, hy): IF l < 1E-6 _ANDALSO VFL.k <> VFL_H_MOVE THEN EXIT SUB
     SELECT CASE VFL.k
@@ -447,7 +463,7 @@ SUB VFL_drag (x AS DOUBLE, y AS DOUBLE, g AS STRING)
         CASE VFL_H_TURN
             a = _ATAN2(y - oy, x - ox) - _ATAN2(hy, hx)
             IF MODIFIERS.shift% <> 0 _ORELSE MODIFIERS.ctrl% <> 0 THEN ' (its first side in steps)
-                q = _MAX(1, CFG.ANGLE_SNAP_DEGREES%) * _PI / 180: s = _ATAN2(VPT_M.b, VPT_M.a)
+                q = _IIF(FILL_ADJ.ACTIVE%, FILL_ADJ_ROT_SNAP, _MAX(1, CFG.ANGLE_SNAP_DEGREES%)) * _PI / 180: s = _ATAN2(VPT_M.b, VPT_M.a)
                 a = INT((s + a) / q + .5) * q - s
             END IF
             VEC_mat_rot m, a, ox, oy: VEC_mat_mul m, VPT_M, VPT_M
@@ -464,10 +480,16 @@ FUNCTION VFL_len# (l AS DOUBLE)
 END FUNCTION
 
 SUB VFL_render (dx AS LONG, dy AS LONG)
-    DIM i AS LONG, k AS INTEGER, x AS DOUBLE, y AS DOUBLE, u AS DOUBLE, v AS DOUBLE, z AS DOUBLE, s AS INTEGER, c AS _UNSIGNED LONG, h AS INTEGER, a AS INTEGER, b AS INTEGER
+    DIM i AS LONG
     IF VFL.style <> VFL_PAT _ORELSE LAYERS(CURRENT_LAYER%).visible% = 0 THEN EXIT SUB
     i = VFL_active&: IF i = 0 THEN EXIT SUB
-    IF VPT_get%(VFL_paint$(i)) = 0 THEN EXIT SUB
+    IF VPT_get%(VFL_paint$(i)) THEN VFL_box dx, dy
+END SUB
+
+''
+' The frame and its handles, of the pattern read last.
+SUB VFL_box (dx AS LONG, dy AS LONG)
+    DIM k AS INTEGER, x AS DOUBLE, y AS DOUBLE, u AS DOUBLE, v AS DOUBLE, z AS DOUBLE, s AS INTEGER, c AS _UNSIGNED LONG, h AS INTEGER, a AS INTEGER, b AS INTEGER
     z = SCRN.zoom!: c = THEME.TRANSFORM_FRAME_COLOR~&: s = THEME.TRANSFORM_FRAME_HANDLE_SIZE% + 1
     FOR k = 1 TO 4
         a = VAL(MID$("1243", k, 1)): b = VAL(MID$("2431", k, 1))

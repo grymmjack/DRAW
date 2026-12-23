@@ -19,3 +19,8 @@ exactly like a DRAW bug.
 alt; mouse_up; raw_key up alt` (as apron-multilayer-ops / move-tool-bugs-1115 do). For Alt+arrow
 holds use `raw_key down alt` + `raw_key down Down; raw_key up Down` - not `key Down`. See
 [[qa-driving-draw-reliably]], [[qa-harness-toolkit]].
+
+**FIXED 2026-12-23 [Linux, Xvfb]:** it was openbox, the offscreen window manager: with no `<mouse>` section its
+rc loads the default bindings, and those take Alt+left / middle / right (move / lower / resize a window).
+qa-harness `drivers/linux-x11/openbox-rc.xml` now binds only click-to-focus, so `alt_click`, `alt_drag` and
+`with_mods alt+shift click` arrive. The old press-then-Alt helpers still work.

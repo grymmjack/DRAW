@@ -29,7 +29,7 @@ END FUNCTION
 FUNCTION RIPL_tool_ok% (tool AS INTEGER)
     IF RIPL_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
     SELECT CASE tool
-        CASE TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_BEZIER, TOOL_FILL, TOOL_BRUSH, TOOL_DOT, TOOL_SPRAY, TOOL_ERASER, _
+        CASE TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_BEZIER, TOOL_FILL, TOOL_BRUSH, TOOL_DOT, TOOL_SPRAY, TOOL_ERASER, TOOL_TEXT, _
              TOOL_SS_POLYGON, TOOL_SS_PIE_DONUT, TOOL_SS_ROUNDED_RECT, TOOL_SS_TAB, TOOL_SS_PILL, TOOL_SS_PACMAN, TOOL_SS_3D_CUBE, TOOL_SS_BEVEL_RECT, TOOL_SS_ARROW, TOOL_SS_3D_TEXT
             RIPL_tool_ok% = -1
     END SELECT
@@ -280,6 +280,7 @@ END SUB
 ' just before: refused (a recording goes forward only, as in RIPaint). CFG.RIP_ONE_UNDO.
 FUNCTION RIPL_undo_refused%
     DIM i AS INTEGER, id AS LONG
+    IF RIPL.tx THEN RIPL_TX = "": RIPL_text_end: RIPL_undo_refused% = -1: EXIT FUNCTION ' (text being typed: that goes)
     i = HISTORY.current%
     IF CFG.RIP_ONE_UNDO% = 0 _ORELSE i < 1 THEN EXIT FUNCTION
     IF HISTORY_RECORDS(i).kind% <> HISTORY_KIND_CODE THEN EXIT FUNCTION
@@ -297,7 +298,7 @@ END FUNCTION
 FUNCTION RIPL_wants%
     IF TRANSFORM.ACTIVE THEN EXIT FUNCTION
     SELECT CASE CURRENT_TOOL%
-        CASE TOOL_BRUSH, TOOL_ERASER, TOOL_DOT, TOOL_SPRAY, TOOL_FILL: RIPL_wants% = RIPL_is%(CURRENT_LAYER%)
+        CASE TOOL_BRUSH, TOOL_ERASER, TOOL_DOT, TOOL_SPRAY, TOOL_FILL, TOOL_TEXT: RIPL_wants% = RIPL_is%(CURRENT_LAYER%)
     END SELECT
 END FUNCTION
 
@@ -342,6 +343,14 @@ SUB RIPL_press (btn AS INTEGER)
     RIPL.btn = btn: RIPL.tool = CURRENT_TOOL%: RIPL.n = 0: RIPL.layerId = LAYERS(CURRENT_LAYER%).historyId&
     IF RIPL.tool <> TOOL_ERASER THEN
         IF (btn = 1 _ANDALSO PAL_FG_IS_TRANSPARENT%) _ORELSE (btn = 2 _ANDALSO PAL_BG_IS_TRANSPARENT%) THEN STATUS_flash "RIP: A COLOR TO DRAW WITH, PLEASE (THIS ONE IS NONE)": EXIT SUB
+    END IF
+    IF RIPL.tool = TOOL_TEXT THEN
+        IF RIPL.tx THEN RIPL_text_end
+        IF MOUSE.X% < 0 _ORELSE MOUSE.Y% < 0 _ORELSE MOUSE.X% >= VRP_W _ORELSE MOUSE.Y% >= VRP_H THEN EXIT SUB
+        RIPL.tx = btn: RIPL.txX = MOUSE.X%: RIPL.txY = MOUSE.Y%: RIPL_TX = ""
+        DO WHILE LEN(INKEY$): LOOP
+        RIPL_text_show
+        EXIT SUB
     END IF
     RIPL_begin CURRENT_LAYER%
     c = _IIF(btn = 1, PAINT_COLOR~&, PAINT_BG_COLOR~&)
@@ -478,6 +487,7 @@ END SUB
 SUB RIPL_show
     IF RIPL.n = 0 THEN EXIT SUB
     RIPL_write
+    RIPL.cost = LEN(VRP_T)
     RIPL_run CURRENT_LAYER%, VRP_T, 0
     RIPL_end
     RIPL_put CURRENT_LAYER%
@@ -503,10 +513,97 @@ SUB RIPL_finish
     RIPL_DOTS = "": RIPL_SEEN = ""
 END SUB
 
+' --- text ---
+
 ''
-' Every frame: a stroke whose layer or tool went away is dropped.
+' The text being typed as commands, on slot: its colour, the font (only when it changes), the text.
+SUB RIPL_text_write (slot AS INTEGER)
+    DIM held AS STRING, y AS STRING, t AS STRING, i AS LONG, k AS INTEGER
+    RIPL_begin slot
+    RIPL.txCol = _IIF(RIPL.tx = 1, PAINT_COLOR~&, PAINT_BG_COLOR~&)
+    k = RIPL_ink%(RIPL.txCol, held): VRP_color k
+    y = "Y" + VRP_m$(CFG.RIP_FONT%, 2) + _IIF(CFG.RIP_TEXT_DOWN%, "01", "00") + VRP_m$(CFG.RIP_TEXT_SIZE%, 2) + "00"
+    IF VEC_word$(RIPL_SEED, 4) <> y THEN VRP_cmd y
+    FOR i = 1 TO LEN(RIPL_TX)
+        k = ASC(RIPL_TX, i): IF k = 33 _ORELSE k = 92 _ORELSE k = 124 THEN t = t + CHR$(92) ' (! \ | are RIPscrip's own)
+        t = t + CHR$(k)
+    NEXT i
+    IF LEN(t) THEN VRP_cmd "@" + VRP_xy$(RIPL.txX, RIPL.txY) + t
+END SUB
+
+''
+' How it looks, and where the next letter goes (a line that turns what is under it).
+SUB RIPL_text_show
+    DIM t AS STRING, w AS LONG, h AS LONG, x AS LONG, y AS LONG
+    RIPL_text_write CURRENT_LAYER%
+    t = VRP_T: RIPL.cost = LEN(t)
+    RIPL_end
+    RIPL_run CURRENT_LAYER%, t, 0
+    w = rip_measure&(RIPL_TX, LEN(RIPL_TX), 0): h = rip_measure&(RIPL_TX, LEN(RIPL_TX), 1)
+    IF CFG.RIP_TEXT_DOWN% THEN x = RIPL.txX: y = RIPL.txY + h: h = 0 ELSE x = RIPL.txX + w: y = RIPL.txY: w = 0
+    RIPL_run CURRENT_LAYER%, t + "|W01|c0F|=00000001|L" + VRP_xy$(_MIN(x, VRP_W - 1), _MIN(y, VRP_H - 1)) + VRP_xy$(_MIN(x + w, VRP_W - 1), _MIN(y + h, VRP_H - 1)), 0
+    RIPL_put CURRENT_LAYER%
+END SUB
+
+''
+' It goes on the recording (nothing typed: nothing does).
+SUB RIPL_text_end
+    DIM s AS INTEGER
+    s = HISTORY_find_layer_slot_by_id%(RIPL.layerId)
+    IF s THEN
+        IF RIPL_is%(s) THEN
+            IF LEN(RIPL_TX) THEN RIPL_text_write s: RIPL_commit s, "Text" ELSE RIPL_render s
+        END IF
+    END IF
+    RIPL.tx = 0: RIPL_TX = ""
+END SUB
+
+''
+' The keys while text is typed are the text's (KEYBOARD_input_handler; TBED_typing% keeps the
+' shortcuts still). Enter: the next line below it; Esc: done; the arrows move it.
+FUNCTION RIPL_keys%
+    DIM k AS STRING, c AS INTEGER, x AS INTEGER, y AS INTEGER, again AS INTEGER
+    IF RIPL.tx = 0 THEN EXIT FUNCTION
+    RIPL_keys% = -1
+    DO
+        k = INKEY$: IF LEN(k) = 0 THEN EXIT DO
+        IF MODIFIERS.ctrl% THEN _CONTINUE
+        c = ASC(k)
+        IF LEN(k) = 2 THEN
+            SELECT CASE ASC(k, 2)
+                CASE 72: RIPL.txY = _MAX(0, RIPL.txY - 1): again = -1
+                CASE 80: RIPL.txY = _MIN(VRP_H - 1, RIPL.txY + 1): again = -1
+                CASE 75: RIPL.txX = _MAX(0, RIPL.txX - 1): again = -1
+                CASE 77: RIPL.txX = _MIN(VRP_W - 1, RIPL.txX + 1): again = -1
+            END SELECT
+        ELSEIF c = 27 THEN
+            RIPL_text_end: DO WHILE LEN(INKEY$): LOOP
+            EXIT FUNCTION
+        ELSEIF c = 13 THEN
+            IF LEN(RIPL_TX) = 0 THEN RIPL_text_end: EXIT FUNCTION
+            IF CFG.RIP_TEXT_DOWN% THEN x = rip_measure&(RIPL_TX, LEN(RIPL_TX), 0) ELSE y = rip_measure&(RIPL_TX, LEN(RIPL_TX), 1)
+            c = RIPL.tx: RIPL_text_end
+            RIPL.tx = c: RIPL.txX = _MIN(VRP_W - 1, RIPL.txX + x): RIPL.txY = _MIN(VRP_H - 1, RIPL.txY + y): again = -1
+        ELSEIF c = 8 THEN
+            IF LEN(RIPL_TX) THEN RIPL_TX = LEFT$(RIPL_TX, LEN(RIPL_TX) - 1): again = -1
+        ELSEIF c >= 32 _ANDALSO c <> 127 _ANDALSO LEN(RIPL_TX) < 200 THEN
+            RIPL_TX = RIPL_TX + k: again = -1
+        END IF
+    LOOP
+    IF again THEN RIPL_text_show
+END FUNCTION
+
+''
+' Every frame: a stroke whose layer or tool went away is dropped; text is kept.
 SUB RIPL_tick
     DIM s AS INTEGER
+    IF RIPL.tx THEN
+        IF CURRENT_TOOL% <> TOOL_TEXT _ORELSE LAYERS(CURRENT_LAYER%).historyId& <> RIPL.layerId _ORELSE RIPL_is%(CURRENT_LAYER%) = 0 THEN
+            RIPL_text_end
+        ELSEIF RIPL.txCol <> _IIF(RIPL.tx = 1, PAINT_COLOR~&, PAINT_BG_COLOR~&) THEN
+            RIPL_text_show
+        END IF
+    END IF
     IF RIPL.on1 <> 1 THEN EXIT SUB
     IF RIPL_wants% THEN IF CURRENT_TOOL% = RIPL.tool _ANDALSO LAYERS(CURRENT_LAYER%).historyId& = RIPL.layerId THEN EXIT SUB
     s = HISTORY_find_layer_slot_by_id%(RIPL.layerId)
@@ -590,11 +687,47 @@ SUB RIPL_cli_apply
     LOOP
 END SUB
 
+''
+' n bytes: "812 B", "12.3 K".
+FUNCTION RIPL_size$ (n AS LONG)
+    IF n < 1000 THEN RIPL_size$ = _TOSTR$(n) + " B" ELSE RIPL_size$ = _TOSTR$(n \ 1024) + "." + _TOSTR$((n MOD 1024) * 10 \ 1024) + " K"
+END FUNCTION
+
+''
+' The status bar: the recording's size, and what the action with this tool adds - the stroke
+' being drawn as it is, else what the tool's command takes with the colours it has to set.
+FUNCTION RIPL_status$
+    IF RIPL_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    RIPL_status$ = " RIP: " + RIPL_size$(LEN(RIPL_src$(CURRENT_LAYER%))) + _IIF(RIPL_cost& > 0, " +" + _TOSTR$(RIPL_cost&), "")
+END FUNCTION
+
+FUNCTION RIPL_cost&
+    DIM s AS STRING, n AS LONG, p AS LONG, c AS INTEGER, inBG AS INTEGER, filled AS INTEGER
+    IF RIPL.on1 = 1 _ORELSE RIPL.tx <> 0 THEN RIPL_cost& = RIPL.cost: EXIT FUNCTION
+    SELECT CASE CURRENT_TOOL%
+        CASE TOOL_LINE: n = 10
+        CASE TOOL_RECT, TOOL_ELLIPSE: n = 10: IF PAL_BG_IS_TRANSPARENT% = 0 THEN n = 20: inBG = -1: filled = -1
+        CASE TOOL_RECT_FILLED, TOOL_ELLIPSE_FILLED: n = 10: filled = -1
+        CASE TOOL_FILL: n = 8: filled = -1
+        CASE TOOL_DOT: n = 6: IF BRUSH_SIZE_pixels% > 1 THEN n = 10: filled = -1
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
+    s = RIPL_src$(CURRENT_LAYER%)
+    IF filled THEN
+        c = rip_near&(_IIF(inBG, PAINT_BG_COLOR~&, PAINT_COLOR~&), 0) \ 64
+        p = _INSTRREV(s, "|S"): IF p = 0 THEN n = n + 6 ELSE IF MID$(s, p + 2, 4) <> VRP_m$(CFG.RIP_FILL%, 2) + VRP_m$(c, 2) THEN n = n + 6
+        IF inBG = 0 THEN RIPL_cost& = n: EXIT FUNCTION
+    END IF
+    c = rip_near&(PAINT_COLOR~&, 0) \ 64
+    p = _INSTRREV(s, "|c"): IF p = 0 THEN n = n - 4 * (c <> 15) ELSE IF MID$(s, p + 2, 2) <> VRP_m$(c, 2) THEN n = n + 4
+    RIPL_cost& = n
+END FUNCTION
+
 FUNCTION RIPL_dump$
     DIM lf AS STRING
     IF RIPL_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
     lf = CHR$(10)
-    RIPL_dump$ = "RIPL" + STR$(CURRENT_LAYER%) + STR$(LEN(RIPL_src$(CURRENT_LAYER%))) + STR$(RIPL_count&(CURRENT_LAYER%)) + STR$(ABS(RIPL.undone <> 0)) + lf + "RIPT " + LEFT$(RIPL_src$(CURRENT_LAYER%), 4000) + lf
+    RIPL_dump$ = "RIPL" + STR$(CURRENT_LAYER%) + STR$(LEN(RIPL_src$(CURRENT_LAYER%))) + STR$(RIPL_count&(CURRENT_LAYER%)) + STR$(ABS(RIPL.undone <> 0)) + lf + "RIPS" + RIPL_status$ + lf + "RIPT " + LEFT$(RIPL_src$(CURRENT_LAYER%), 4000) + lf
 END FUNCTION
 
 ''

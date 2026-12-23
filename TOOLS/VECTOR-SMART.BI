@@ -3,7 +3,7 @@
 ' =============================================================================
 ' Smart Shapes on a vector layer (VSM_; PLANS/VECTOR-LAYERS.md, Smart Shapes): the tools'
 ' shapes as objects that keep their numbers (TOOLS/VECTOR-SHAPES), changed with the arrow
-' keys (Direct Select) or VECT > SHAPE NUMBERS... The solid dice and the 3D text are a group
+' keys (Direct Select), in the panel (SHAPE) or the Tool Options bar. The solid dice and the 3D text are a group
 ' of faces with the numbers on the group; its faces are made again when one changes.
 ' QA: vector-smart.sh.
 '
@@ -11,7 +11,7 @@
 '
 $INCLUDEONCE
 
-CONST VSM_ACT_NUMS = 3595 ' VECT > SHAPE NUMBERS...
+CONST VSM_ACT_NUMS = 3595 ' VECT > SHAPE NUMBERS: shows them in the panel
 
 ' A die turned and in its place: corners, edges (VSM_dice%)
 DIM SHARED VSM_VX(0 TO 31) AS SINGLE, VSM_VY(0 TO 31) AS SINGLE, VSM_VZ(0 TO 31) AS SINGLE, VSM_VN AS INTEGER

@@ -6,6 +6,7 @@
 ' @author Rick Christy <grymmjack@gmail.com>
 '
 $INCLUDEONCE
+CONST LAYER_DROP_ABOVE = 1, LAYER_DROP_BELOW = 2, LAYER_DROP_INTO = 3 ' (LAYER_PANEL.dropRel)
 CONST LAYER_REC_DOT_W = 10 ' the record dot before the opacity bar (an animation's layers; LAYER_PANEL_rec_dot%)
 
 ' Maximum layer name length (hard compile-time max)
@@ -125,7 +126,10 @@ TYPE LAYER_PANEL_OBJ
     dragPending      AS INTEGER             ' TRUE when mouse down but not yet moved threshold
     isDragging       AS INTEGER             ' TRUE while actively dragging layer for reorder
     dragLayerIdx     AS INTEGER             ' Layer index being dragged
-    dropTargetZIndex AS INTEGER             ' Target zIndex position for drop (-1 = no target)
+    dropIdx          AS INTEGER             ' Where the drag would land (LAYER_DROP_aim): beside this layer ...
+    dropRel          AS INTEGER             ' ... LAYER_DROP_ABOVE / _BELOW it (and all in it) / _INTO it (a group), 0 = nowhere new
+    dropPar          AS INTEGER             ' the group it is in then (0 = none)
+    dropZ            AS INTEGER             ' its zIndex then
     dragOffsetY      AS INTEGER             ' Offset from row top where drag started
     autoScrollTimer  AS SINGLE              ' Timer for auto-scroll delay at edges
     clickLayer       AS INTEGER             ' The row of the last plain click: a double-click is two presses on ONE row

@@ -414,11 +414,19 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `Ctrl+PgUp` / `Ctrl+PgDn` · `Ctrl+Shift+]` / `Ctrl+Shift+[` | One up / down · to the front / back |
 | `Ctrl+Shift+D` · `Ctrl+Shift+C` / `Ctrl+Shift+V` | Duplicate · copy / paste style |
 
+### Text on a RIP layer (`T`)
+| Input | Action |
+|-------|--------|
+| `L-Click` · `R-Click` | Type here in the FG · the BG color |
+| `Enter` · `Esc` | Write it and go on below · write it, done |
+| `Arrows` · `Ctrl+Z` | Move it · drop it |
+
 ### Direct Select (`A`, the white arrow)
 | Input | Action |
 |-------|--------|
 | `L-Drag` a node, handle or curve | Move it / bend the curve |
 | `Alt+L-Click` / `Alt+L-Drag` a node | Make it a corner / pull its handles out |
+| `Alt+L-Click` · `Alt+Shift+L-Click` a piece of a smart shape (pill segment, pie slice, bevel) | Pick that piece · one more, or one less |
 | `Ins` / `Del`, `Backspace` | Insert / delete a node (the curve is refitted) |
 | `Shift+C` / `Shift+S` / `Shift+Y` / `Shift+A` | Node type: cusp / smooth / symmetric / auto |
 | `Shift+L` / `Shift+U` | Segment to line / curve |
@@ -500,7 +508,7 @@ With the Move tool, `L-Drag` a keyed object on any frame sets a position key the
 | `Shift+Tab` | Color cycling on/off (Palette → Cycle Colors; `[CYC]` in the status bar) |
 
 ### Palette strip mouse
-`L-Click swatch` set FG · `R-Click swatch` set BG (the FG/BG frames only mark a swatch that *is* the current color) · `R-Click blank strip area` (no color: the empty chip places, the gap left of the chips) → size menu: Max Rows (1–8) / Max Columns (16–256) / Chip Height / Chip Width (4–32) / Edge (Bottom / Top / Left / Right: where the strip docks; on a side it is a column, its rows turned into columns, the dropdown above the chips), each a submenu - hover a row, click a value; applies at once, kept per workspace (`Esc` / a click elsewhere closes) · `Wheel` scroll · `Shift+Wheel` fast scroll (32) · `Click ◄/►` (a side strip: ▲/▼) scroll · `Click palette name` switch-palette dropdown · letter keys (in picker) jump to palette · `L-Drag swatch` onto the apron (around the canvas) → the apron color (saved in the config); on a picture with a system (the menu bar's `[SYSTEM]` chip) → its border color.
+`L-Click swatch` set FG · `R-Click swatch` set BG (the FG/BG frames only mark a swatch that *is* the current color) · `R-Click blank strip area` (no color: the empty chip places, the gap left of the chips) → size menu: Max Rows (1–8) / Max Columns (16–256) / Chip Height / Chip Width (4–32) / Edge (Bottom / Top / Left / Right: where the strip docks; on a side it is a column, its rows turned into columns, the dropdown above the chips), each a submenu - hover a row, click a value; applies at once, kept per workspace (`Esc` / a click elsewhere closes) · `Wheel` scroll · `Shift+Wheel` fast scroll (32) · `Click ◄/►` (a side strip: ▲/▼) scroll · `Click palette name` switch-palette dropdown · letter keys (in picker) jump to palette · `L-Drag swatch` onto the apron (around the canvas) → the apron color (saved in the config); on a picture with a system (the menu bar's `[SYSTEM]` chip) → its border color. Onto a see-through part of the canvas → the transparency grid's squares it lands on (light or dark); with the grid off → the one color see-through parts show.
 
 ### Status-bar swatches
 `Click FG swatch` / `Click BG swatch` → open color picker.
@@ -945,7 +953,7 @@ for its column ends in `~`; hover it for the whole name.
 | Click a frame number or a hold | That frame (`Ctrl` / `Shift` as in the strip) |
 | Click a layer name | That layer |
 | `Ctrl` / `Shift` + click a layer name | Add it to / take it out of the layer selection - the Layers panel's own (shaded on both); `Ctrl` on a group adds it and every layer in it. `Ctrl+Shift+G` groups the selection, `Ctrl+Shift+U` ungroups the current group |
-| Drag a layer name up / down | Its place in the stack, as in the Layers panel: a bar marks the gap; above a group's header or one of its layers = into that group, outside it = out. One undo step |
+| Drag a layer name up / down | Its place in the stack, as in the Layers panel: a bar marks the gap, a frame round a group's row = into it. The row's top edge = above the group; beside one of its layers = in the group there. One undo step |
 | Wheel | Scroll the frames; `Shift+Wheel` (or the wheel over the names) scrolls the layers when they don't all fit |
 | Drag along the hold row | Change that frame's hold, one tick per column dragged (at least 1) |
 | Drag a cell | Move its drawing to the cell you drop it on - another frame, another layer, or both; the drawing there is replaced. Hold `Ctrl` as you let go to copy it instead |

@@ -213,7 +213,8 @@ CONST SBC_WP_STRENGTH = 246
 CONST SBC_WP_CELLS    = 247
 CONST SBC_WP_HARD     = 248 ' toggle
 CONST SBC_WP_RESET    = 249 ' button: the mesh flat
-CONST SBC_LAST        = 249
+CONST SBC_FL_BRUSH    = 250 ' chip: the Fill tool's STYLE, the custom brush in tiles
+CONST SBC_LAST        = 250
 CONST SELBAR_MAX_CTL  = 80 ' entries (controls + group breaks) one tool's bar can hold
 
 ' its actions (GUI/COMMAND.BM; free range checked 2026-11-18)
@@ -237,6 +238,9 @@ TYPE SELBAR_OBJ
     contentH AS INTEGER ' its lines' height at the last render
 END TYPE
 DIM SHARED SELBAR AS SELBAR_OBJ
+' a selected smart shape's numbers (SELBAR_num_set)
+DIM SHARED SB_NUM_BEFORE AS STRING, SB_NUM_ID AS LONG ' the layer's state before a slider's drag, and its id
+DIM SHARED SB_NUM_SEEN AS STRING                      ' the numbers the bar shows
 
 ' the controls as last laid out by a render (its units): SELBAR_layout
 DIM SHARED SB_N AS INTEGER

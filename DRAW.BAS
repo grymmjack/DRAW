@@ -667,6 +667,7 @@ DO
     MUSIC_tick
     AI_JOB_tick   ' Poll any in-flight AI generation (self-throttled, no-op when idle)
     VECM_tick     ' ... drawn again when their anti-aliasing changed (TOOLS/VECTOR-MENU)
+    SELBAR_num_tick ' a selected smart shape's numbers in the Tool Options bar
     VECD_tick     ' ... the nodes that are selected (TOOLS/VECTOR-DIRECT)
     VECS_tick     ' Vector layers: a picked colour goes to the selected objects (TOOLS/VECTOR-STYLE)
     CLAY_tick     ' Code layers: the next queued refresh, the running compile / run (TOOLS/CODE-LAYER-RUN)

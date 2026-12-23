@@ -93,6 +93,8 @@ int main() {
       live("|c04|S0502", 0); check("rip: and back", rip_used(2) ? "drawn" : "not", "not");
       live("|c0F|R05050F0F", 0); check("rip: a flood's border, exact", std::to_string(rip_border(8, 8)), "271"); check("rip: outside it", std::to_string(rip_border(0, 0)), "271");
       live("|a0F04", 0); check("rip: a colour of the 64", std::to_string(rip_ispal(15)), "4"); }
+    { auto size = [](const char *font) { rip_live(font, (int32_t)strlen(font), 640, 350, 0); return std::to_string(rip_measure("AB", 2, 0)) + "x" + std::to_string(rip_measure("AB", 2, 1)); };
+      check("rip: text measured", size("|c0F") + " " + size("|Y00000300") + " " + size("|Y00010100"), "16x8 48x24 8x16"); }
     check("trace: a pixel", traced("....#....", 3), "M1 1L2 1L2 2L1 2Z");
     { std::string d = traced("#####...##.#.##...#####", 5); check("trace: two parts", std::count(d.begin(), d.end(), 'M') > 1 ? "ok" : d, "ok"); }
     { const uint32_t R = 0xFFAA0000u; rip("!|c04"); uint32_t p[36]; for (int i = 0; i < 36; i++) p[i] = R;
