@@ -60,6 +60,7 @@ int main() {
     begin(4, 1, 0); vg_flat(0x80FF0000); path("M0 0L4 0L4 1L0 1Z"); vg_fill(0, 1); end(); check("translucent stays", hex(1, 0), "80FF0000");
     begin(6, 6, 0); vg_flat(-1); path("M0 0L6 0L6 6L0 6ZM2 2L4 2L4 4L2 4Z"); vg_fill(1, 1); end(); check("even-odd hole", map(), "######/######/##..##/##..##/######/######");
     begin(6, 6, 0); vg_flat(-1); path("M0 0L6 0L6 6L0 6ZM2 2L4 2L4 4L2 4Z"); vg_fill(0, 1); end(); check("non-zero has none", map(), "######/######/######/######/######/######");
+    begin(6, 6, 0); vg_flat(-1); path("M0 0L6 0L6 6L0 6ZM3 3L3 0M3 3L6 3M3 3L3 6M3 3L0 3"); vg_fill(0, 1); end(); check("spokes do not cut the fill", map(), "######/######/######/######/######/######");
     begin(4, 2, 1); vg_flat(0xFF000000); path("M.5 0L3 0L3 2L.5 2Z"); vg_fill(0, 1); end(); check("aa half", hex(0, 0) + hex(1, 1) + hex(3, 0), "80000000FF00000000000000");
     begin(8, 8, 1); vg_flat(-1); path("M2 6L2 2L6 2"); line(2, 0, 0, ""); end(); check("mitre corner", hex(1, 1), "FFFFFFFF");
     begin(8, 8, 1); vg_flat(-1); path("M2 6L2 2L6 2"); line(2, 0, 2, ""); end(); check("bevel corner", hex(1, 1).substr(0, 2) < "90" ? "cut" : "full", "cut");

@@ -33,6 +33,7 @@ nsm() { grep -c '^VSM ' "$VX_DUMP"; }
 is() { [[ "$1" == $2 ]] && pass "$3: $1" || { fail "$3: '$1', wanted '$2'"; screenshot "vector-smart-fail"; }; }
 rdrag() { vn_at $1 $2; mouse_down $AX $AY 3; vn_at $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); hover $AX $AY; vn_at $3 $4; hover $AX $AY; mouse_up 3; wait_for 0.6 "right-dragged"; vx_settle; }
 
+chip 6; click $CHX $CHY; wait_for 0.4 "FG"; chip 10; right_click $CHX $CHY; wait_for 0.4 "BG"
 park_mouse; key s; wait_for 0.4 "smart shapes"; vx_settle
 i=0
 for kd in polygon pie rect tab pill pacman dice bevel arrow; do
@@ -43,6 +44,10 @@ for kd in polygon pie rect tab pill pacman dice bevel arrow; do
     i=$(( i + 1 ))
 done
 is "$(nsm)" 9 "nine objects with numbers"; screenshot "vector-smart-all"
+key ctrl+s; wait_real 1.0 "saved"; vx_run nine "$F" --export "$VX/nine.png"
+fc() { local a p t; a="$(vx_px "$VX/nine.png" "$2")"; for p in "${@:3}"; do t="$(vx_px "$VX/nine.png" "$p")"; [[ "$t" == "$a" ]] || { fail "$1: $p is $t, $2 is $a"; return; }; done; [[ "$a" != 000000* && "$a" != *00 ]] && pass "$1 filled all over: $a" || fail "$1 has no fill: $a"; }
+fc "the pie, each slice" 112,37 103,28 97,28 88,37 88,43 97,52 103,52 112,43
+fc "the pill, each segment" 270,33 285,33 270,47 285,47 295,42
 
 # --- the arrow keys ---
 k a
