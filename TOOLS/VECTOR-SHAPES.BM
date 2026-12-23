@@ -1,0 +1,281 @@
+''
+' DRAW - TOOLS/VECTOR-SHAPES.BM
+' =============================================================================
+' Smart shapes from their numbers (VSH_). See VECTOR-SHAPES.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' What object i is: "rect", "star", a smart shape's word ("polygon", "pie" ...; a group of
+' faces: "solid", "text3d"), "" = it has no numbers.
+FUNCTION VSH_kind$ (i AS LONG)
+    SELECT CASE VEC_O(i).kind
+        CASE VEC_RECT: VSH_kind$ = "rect"
+        CASE VEC_STAR: VSH_kind$ = "star"
+        CASE VEC_SMART, VEC_GROUP: IF LEN(VEC_O(i).nm2) THEN VSH_kind$ = VEC_word$(VEC_O(i).nm2, 0)
+    END SELECT
+END FUNCTION
+
+''
+' The numbers of a kind: "NAME p lowest highest step key|...". The box or centre and radii
+' (p1 - p4) are not among them: they are moved and scaled on the canvas.
+FUNCTION VSH_spec$ (kind AS STRING)
+    SELECT CASE kind
+        CASE "rect": VSH_spec$ = "RADIUS 5 0 9999 1 1"
+        CASE "star": VSH_spec$ = "POINTS 5 2 60 1 1|INNER 4 0 9999 1 2"
+        CASE "polygon": VSH_spec$ = "SIDES 5 3 30 1 1|POINTS 6 0 200 5 2|TURN 7 -360 360 15 0"
+        CASE "pie": VSH_spec$ = "SLICES 5 0 30 1 1|HOLE 6 0 90 5 2"
+        CASE "pacman": VSH_spec$ = "MOUTH 5 0 170 5 1|HOLE 6 0 90 5 2|TURN 7 -360 360 15 0"
+        CASE "tab": VSH_spec$ = "RADIUS 5 0 9999 1 1|SIDE 6 0 3 1 3"
+        CASE "pill": VSH_spec$ = "ROUND 5 0 100 5 1|PARTS 6 1 16 1 2"
+        CASE "bevel": VSH_spec$ = "BEVEL 5 0 9999 1 1|BORDER 6 0 99 1 2|OUTSIDE 7 0 1 1 0"
+        CASE "arrow": VSH_spec$ = "STEM 5 10 90 5 1|HEAD 6 10 80 5 2|FLARE 7 50 200 5 0|THICK 8 4 999 1 0"
+        CASE "dice", "solid": VSH_spec$ = "DEPTH 6 10 300 2 1|TURN 8 -360 360 5 3|TILT 7 -360 360 5 0|DICE 5 4 30 1 0"
+        CASE "text3d": VSH_spec$ = "DEPTH 6 5 200 5 1|TURN 8 -360 360 5 3|TILT 7 -360 360 5 0|SIZE 5 8 500 1 0"
+    END SELECT
+END FUNCTION
+
+SUB VSH_table (kind AS STRING)
+    DIM s AS STRING, p AS LONG, w AS STRING
+    s = VSH_spec$(kind) + "|": VSH_TN = 0
+    DO
+        p = INSTR(s, "|"): IF p < 2 THEN EXIT DO
+        w = LEFT$(s, p - 1): s = MID$(s, p + 1)
+        VSH_TN = VSH_TN + 1
+        VSH_T(VSH_TN).nm = VEC_word$(w, 0): VSH_T(VSH_TN).p = VAL(VEC_word$(w, 1))
+        VSH_T(VSH_TN).lo = VAL(VEC_word$(w, 2)): VSH_T(VSH_TN).hi = VAL(VEC_word$(w, 3))
+        VSH_T(VSH_TN).stp = VAL(VEC_word$(w, 4)): VSH_T(VSH_TN).ky = VAL(VEC_word$(w, 5))
+    LOOP
+END SUB
+
+FUNCTION VSH_get# (i AS LONG, p AS INTEGER)
+    SELECT CASE p
+        CASE 1: VSH_get# = VEC_O(i).p1
+        CASE 2: VSH_get# = VEC_O(i).p2
+        CASE 3: VSH_get# = VEC_O(i).p3
+        CASE 4: VSH_get# = VEC_O(i).p4
+        CASE 5: VSH_get# = VEC_O(i).p5
+        CASE 6: VSH_get# = VEC_O(i).p6
+        CASE 7: VSH_get# = VEC_O(i).p7
+        CASE 8: VSH_get# = VEC_O(i).p8
+    END SELECT
+END FUNCTION
+
+''
+' Number k of the table (VSH_table: object i's kind) set to v, kept in its limits.
+SUB VSH_put (i AS LONG, k AS INTEGER, v AS DOUBLE)
+    DIM x AS DOUBLE
+    x = _MAX(VSH_T(k).lo, _MIN(VSH_T(k).hi, v))
+    SELECT CASE VSH_T(k).p
+        CASE 4: VEC_O(i).p4 = x
+        CASE 5
+            IF VEC_O(i).kind = VEC_RECT THEN x = _MIN(x, _MIN(VEC_O(i).p3, VEC_O(i).p4) / 2): VEC_O(i).p6 = x
+            IF VSH_T(k).nm = "RADIUS" _ORELSE VSH_T(k).nm = "BEVEL" THEN IF VEC_O(i).kind = VEC_SMART THEN x = _MIN(x, _MIN(VEC_O(i).p3 - VEC_O(i).p1, VEC_O(i).p4 - VEC_O(i).p2) / 2)
+            IF VSH_T(k).nm = "DICE" THEN x = VSH_die#(x)
+            VEC_O(i).p5 = x
+        CASE 6: VEC_O(i).p6 = x
+        CASE 7: VEC_O(i).p7 = x
+        CASE 8: VEC_O(i).p8 = x
+    END SELECT
+END SUB
+
+''
+' The die with the number of sides nearest to v.
+FUNCTION VSH_die# (v AS DOUBLE)
+    DIM k AS INTEGER, d AS INTEGER, best AS DOUBLE
+    best = 1000
+    FOR k = 0 TO 6
+        d = VAL(VEC_word$("4 6 8 10 12 20 30", k))
+        IF ABS(d - v) < best THEN best = ABS(d - v): VSH_die# = d
+    NEXT k
+END FUNCTION
+
+''
+' An arrow key on object i: kx right / left, ky up / down (1, -1, 0), by n steps. What it says
+' ("SIDES 6"); "" = no number of this shape is on that key. Its nodes are not made yet.
+FUNCTION VSH_tweak$ (i AS LONG, kx AS INTEGER, ky AS INTEGER, n AS INTEGER)
+    DIM k AS INTEGER, v AS DOUBLE, w AS DOUBLE
+    VSH_table VSH_kind$(i)
+    FOR k = 1 TO VSH_TN
+        IF (ky <> 0 _ANDALSO VSH_T(k).ky = VSH_UP) _ORELSE (kx <> 0 _ANDALSO VSH_T(k).ky >= VSH_RIGHT) THEN
+            v = VSH_get#(i, VSH_T(k).p) + (kx + ky) * n * VSH_T(k).stp
+            IF VSH_T(k).ky = VSH_ROUND THEN
+                w = VSH_T(k).hi - VSH_T(k).lo: IF w < 10 THEN w = w + 1 ' (sides 0 - 3; an angle's ends are one)
+                IF v > VSH_T(k).hi THEN v = v - w
+                IF v < VSH_T(k).lo THEN v = v + w
+            END IF
+            VSH_put i, k, v
+            VSH_tweak$ = VSH_T(k).nm + " " + VEC_f$(VSH_get#(i, VSH_T(k).p))
+            EXIT FUNCTION
+        END IF
+    NEXT k
+END FUNCTION
+
+''
+' Object i's numbers as text: "SIDES=5 POINTS=100 TURN=0".
+FUNCTION VSH_nums$ (i AS LONG)
+    DIM k AS INTEGER, s AS STRING
+    VSH_table VSH_kind$(i)
+    FOR k = 1 TO VSH_TN
+        s = s + _IIF(k > 1, " ", "") + VSH_T(k).nm + "=" + VEC_f$(VSH_get#(i, VSH_T(k).p))
+    NEXT k
+    VSH_nums$ = s
+END FUNCTION
+
+''
+' Numbers from such text ("sides=6, turn 30": any of them, = or a space). How many were read.
+FUNCTION VSH_nums_put% (i AS LONG, t AS STRING)
+    DIM k AS INTEGER, s AS STRING, p AS LONG, n AS INTEGER, w AS STRING
+    s = UCASE$(t)
+    FOR p = 1 TO LEN(s)
+        IF INSTR("=,;:" + CHR$(9), MID$(s, p, 1)) THEN MID$(s, p, 1) = " "
+    NEXT p
+    s = " " + s + " ": p = INSTR(s, "  ")
+    DO WHILE p: s = LEFT$(s, p) + MID$(s, p + 2): p = INSTR(s, "  "): LOOP
+    VSH_table VSH_kind$(i)
+    FOR k = 1 TO VSH_TN
+        p = INSTR(s, " " + VSH_T(k).nm + " ")
+        IF p THEN
+            w = VEC_word$(MID$(s, p + LEN(VSH_T(k).nm) + 2), 0)
+            IF LEN(w) THEN IF INSTR("+-.0123456789", LEFT$(w, 1)) THEN VSH_put i, k, VAL(w): n = n + 1
+        END IF
+    NEXT k
+    VSH_nums_put% = n
+END FUNCTION
+
+''
+' An arc of an ellipse into VEC_ND, a0 to a1 in radians. how: 0 = a new subpath starts with
+' it, 1 = a line leads to its start, 2 = the last node is its start.
+SUB VSH_arc (cx AS DOUBLE, cy AS DOUBLE, rx AS DOUBLE, ry AS DOUBLE, a0 AS DOUBLE, a1 AS DOUBLE, how AS INTEGER)
+    DIM n AS INTEGER, k AS INTEGER, h AS DOUBLE, a AS DOUBLE, b AS DOUBLE
+    IF how < 2 THEN VEC_node_add cx + rx * COS(a0), cy + ry * SIN(a0), (how = 0)
+    IF ABS(a1 - a0) < 1E-9 THEN EXIT SUB
+    n = _MAX(1, -INT(-(ABS(a1 - a0) / (_PI / 2) - 1E-6)))
+    h = 4 / 3 * TAN((a1 - a0) / n / 4)
+    FOR k = 1 TO n
+        a = a0 + (a1 - a0) * (k - 1) / n: b = a0 + (a1 - a0) * k / n
+        VEC_ND(VEC_NC).ox = cx + rx * (COS(a) - h * SIN(a)): VEC_ND(VEC_NC).oy = cy + ry * (SIN(a) + h * COS(a))
+        VEC_node_add cx + rx * COS(b), cy + ry * SIN(b), 0
+        VEC_ND(VEC_NC).ix = cx + rx * (COS(b) + h * SIN(b)): VEC_ND(VEC_NC).iy = cy + ry * (SIN(b) - h * COS(b))
+        IF k < n THEN VEC_ND(VEC_NC).tp = VEC_SMOOTH
+    NEXT k
+END SUB
+
+''
+' A whole ellipse as a closed subpath, backwards when way is -1 (a hole).
+SUB VSH_ring (cx AS DOUBLE, cy AS DOUBLE, rx AS DOUBLE, ry AS DOUBLE, way AS INTEGER)
+    DIM s AS LONG
+    s = VEC_NC + 1
+    VSH_arc cx, cy, rx, ry, 0, 2 * _PI * way, 0
+    VEC_ND(s).ix = VEC_ND(VEC_NC).ix: VEC_ND(s).iy = VEC_ND(VEC_NC).iy
+    VEC_ND(s).tp = VEC_SMOOTH: VEC_ND(s).cl = -1: VEC_NC = VEC_NC - 1
+END SUB
+
+SUB VSH_octagon (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, size1 AS DOUBLE)
+    DIM b AS DOUBLE, s AS LONG
+    IF x2 - x1 < .5 _ORELSE y2 - y1 < .5 THEN EXIT SUB
+    b = _MIN(size1, _MIN(x2 - x1, y2 - y1) / 2): s = VEC_NC + 1
+    IF b <= 0 THEN
+        VEC_node_add x1, y1, -1: VEC_node_add x2, y1, 0: VEC_node_add x2, y2, 0: VEC_node_add x1, y2, 0
+    ELSE
+        VEC_node_add x1 + b, y1, -1: VEC_node_add x2 - b, y1, 0: VEC_node_add x2, y1 + b, 0: VEC_node_add x2, y2 - b, 0
+        VEC_node_add x2 - b, y2, 0: VEC_node_add x1 + b, y2, 0: VEC_node_add x1, y2 - b, 0: VEC_node_add x1, y1 + b, 0
+    END IF
+    VEC_ND(s).cl = -1
+END SUB
+
+''
+' One corner of a tab: round (r > 0) or square; a0 = where its arc starts.
+SUB VSH_corner (cx AS DOUBLE, cy AS DOUBLE, sx AS INTEGER, sy AS INTEGER, r AS DOUBLE, a0 AS DOUBLE)
+    IF r > 0 THEN VSH_arc cx + sx * r, cy + sy * r, r, r, a0, a0 + _PI / 2, _IIF(VEC_NC = 0, 0, 1) ELSE VEC_node_add cx, cy, (VEC_NC = 0)
+END SUB
+
+''
+' Object i's nodes from its numbers, put where its matrix has it. FALSE = not one of these
+' shapes (the dice and the 3D text are TOOLS/VECTOR-SMART's), or nothing to see.
+FUNCTION VSH_bake% (i AS LONG)
+    DIM x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, k AS INTEGER, n AS INTEGER, a AS DOUBLE, b AS DOUBLE, r AS DOUBLE, ux AS DOUBLE, uy AS DOUBLE, hx AS DOUBLE, hy AS DOUBLE
+    IF VEC_O(i).kind <> VEC_SMART THEN EXIT FUNCTION
+    x1 = VEC_O(i).p1: y1 = VEC_O(i).p2: x2 = VEC_O(i).p3: y2 = VEC_O(i).p4
+    VEC_NC = 0
+    SELECT CASE VSH_kind$(i)
+        CASE "polygon" ' (x2, y2 = its radii)
+            n = VEC_O(i).p5: IF VEC_O(i).p6 <> 100 THEN n = n * 2
+            FOR k = 0 TO n - 1
+                a = -_PI / 2 + VEC_O(i).p7 * _PI / 180 + 2 * _PI * k / n
+                r = 1: IF k AND 1 THEN r = _MAX(.05, VEC_O(i).p6 / 100)
+                IF VEC_O(i).p6 = 100 THEN r = 1
+                VEC_node_add x1 + x2 * r * COS(a), y1 + y2 * r * SIN(a), (k = 0)
+            NEXT k
+            VEC_ND(1).cl = -1
+        CASE "pie"
+            VSH_ring x1, y1, x2, y2, 1
+            r = VEC_O(i).p6 / 100
+            IF r > 0 THEN VSH_ring x1, y1, x2 * r, y2 * r, -1
+            n = VEC_O(i).p5
+            FOR k = 0 TO n - 1
+                a = 2 * _PI * k / n - _PI / 2
+                VEC_node_add x1 + x2 * r * COS(a), y1 + y2 * r * SIN(a), -1: VEC_node_add x1 + x2 * COS(a), y1 + y2 * SIN(a), 0
+            NEXT k
+        CASE "pacman"
+            a = (VEC_O(i).p7 + VEC_O(i).p5 / 2) * _PI / 180: b = (VEC_O(i).p7 - VEC_O(i).p5 / 2 + 360) * _PI / 180
+            VSH_arc x1, y1, x2, y2, a, b, 0
+            r = VEC_O(i).p6 / 100
+            IF r > 0 THEN VSH_arc x1, y1, x2 * r, y2 * r, b, a, 1 ELSE VEC_node_add x1, y1, 0
+            VEC_ND(1).cl = -1
+        CASE "tab"
+            r = _MIN(VEC_O(i).p5, _MIN(x2 - x1, y2 - y1) / 2): n = VEC_O(i).p6 ' (the flat side: top, right, bottom, left)
+            VSH_corner x1, y1, 1, 1, _IIF(n = 0 _ORELSE n = 3, 0, r), _PI
+            VSH_corner x2, y1, -1, 1, _IIF(n = 0 _ORELSE n = 1, 0, r), 1.5 * _PI
+            VSH_corner x2, y2, -1, -1, _IIF(n = 1 _ORELSE n = 2, 0, r), 0
+            VSH_corner x1, y2, 1, -1, _IIF(n = 2 _ORELSE n = 3, 0, r), .5 * _PI
+            VEC_ND(1).cl = -1
+        CASE "pill"
+            b = (y2 - y1) / 2: r = _MIN(b * VEC_O(i).p5 / 100, (x2 - x1) / 2)
+            IF r <= 0 THEN
+                VSH_octagon x1, y1, x2, y2, 0
+            ELSE
+                VSH_arc x2 - r, y1 + b, r, b, -_PI / 2, _PI / 2, 0
+                VSH_arc x1 + r, y1 + b, r, b, _PI / 2, 1.5 * _PI, 1
+                VEC_ND(1).cl = -1
+            END IF
+            n = VEC_O(i).p6
+            FOR k = 1 TO n - 1
+                a = x1 + (x2 - x1) * k / n
+                IF x1 - INT(x1) = .5 _ANDALSO y1 - INT(y1) = .5 THEN a = INT(a) + .5 ' (made on the pixels: the dividers too)
+                VEC_node_add a, y1, -1: VEC_node_add a, y2, 0
+            NEXT k
+        CASE "bevel"
+            VSH_octagon x1, y1, x2, y2, VEC_O(i).p5
+            r = VEC_O(i).p6: IF VEC_O(i).p7 THEN r = -r
+            IF r <> 0 THEN VSH_octagon x1 + r, y1 + r, x2 - r, y2 - r, VEC_O(i).p5
+        CASE "arrow" ' from x1, y1 to its tip x2, y2
+            r = _HYPOT(x2 - x1, y2 - y1): IF r < 1 THEN EXIT FUNCTION
+            ux = (x2 - x1) / r: uy = (y2 - y1) / r
+            b = _MIN(_MAX(4, VEC_O(i).p8), r * .9) / 2 ' (half as thick)
+            a = _MAX(1, _MIN(r * VEC_O(i).p6 / 100, r - 1)): hx = x1 + ux * (r - a): hy = y1 + uy * (r - a)
+            a = b * VEC_O(i).p5 / 100: b = b * VEC_O(i).p7 / 100
+            VEC_node_add x1 - uy * a, y1 + ux * a, -1: VEC_node_add x1 + uy * a, y1 - ux * a, 0
+            VEC_node_add hx + uy * a, hy - ux * a, 0: VEC_node_add hx + uy * b, hy - ux * b, 0: VEC_node_add x2, y2, 0
+            VEC_node_add hx - uy * b, hy + ux * b, 0: VEC_node_add hx - uy * a, hy + ux * a, 0
+            VEC_ND(1).cl = -1
+    END SELECT
+    IF VEC_NC < 2 THEN EXIT FUNCTION
+    VSH_place i
+    VSH_bake% = -1
+END FUNCTION
+
+''
+' VEC_ND, made in the shape's own place, as object i's nodes where its matrix has them.
+SUB VSH_place (i AS LONG)
+    DIM m AS VEC_MATRIX, k AS LONG
+    IF VEC_mat_is_id%(i) = 0 THEN
+        VEC_mat_of i, m
+        FOR k = 1 TO VEC_NC
+            VEC_mat_pt m, VEC_ND(k).x, VEC_ND(k).y: VEC_mat_pt m, VEC_ND(k).ix, VEC_ND(k).iy: VEC_mat_pt m, VEC_ND(k).ox, VEC_ND(k).oy
+        NEXT k
+    END IF
+    VEC_O(i).d = VEC_nodes$
+END SUB

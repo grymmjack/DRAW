@@ -1,0 +1,217 @@
+''
+' DRAW - TOOLS/VECTOR-ARRANGE.BM
+' =============================================================================
+' Vector layers: the objects' order and place (VECG_). See VECTOR-ARRANGE.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' ALIGN, DISTRIBUTE
+' =============================================================================
+
+SUB VECG_box_add (layer AS LONG, i AS LONG)
+    DIM a AS DOUBLE, b AS DOUBLE, c AS DOUBLE, d AS DOUBLE
+    IF VEC_box%(i, 0, a, b, c, d) = 0 THEN EXIT SUB
+    VECG_BN = VECG_BN + 1
+    IF VECG_BN > UBOUND(VECG_B) THEN REDIM _PRESERVE VECG_B(1 TO VECG_BN * 2) AS VECG_BOX
+    VECG_B(VECG_BN).layer = layer: VECG_B(VECG_BN).id = VEC_O(i).id
+    VECG_B(VECG_BN).x1 = a: VECG_B(VECG_BN).y1 = b: VECG_B(VECG_BN).x2 = c: VECG_B(VECG_BN).y2 = d
+    VECG_B(VECG_BN).dx = 0: VECG_B(VECG_BN).dy = 0
+END SUB
+
+''
+' The .dx / .dy of VECG_B() for op (0 - 5 align: left, center, right, top, middle, bottom;
+' 6, 7 equal gaps across, down) in the box x1 y1 x2 y2; whole = on whole pixels.
+SUB VECG_plan (op AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, whole AS INTEGER)
+    DIM i AS LONG, j AS LONG, k AS LONG, gap AS DOUBLE, at AS DOUBLE, across AS INTEGER
+    REDIM ord(1 TO VECG_BN) AS LONG
+    IF op < 6 THEN
+        FOR i = 1 TO VECG_BN
+            SELECT CASE op
+                CASE 0: VECG_B(i).dx = x1 - VECG_B(i).x1
+                CASE 1: VECG_B(i).dx = (x1 + x2 - VECG_B(i).x1 - VECG_B(i).x2) / 2
+                CASE 2: VECG_B(i).dx = x2 - VECG_B(i).x2
+                CASE 3: VECG_B(i).dy = y1 - VECG_B(i).y1
+                CASE 4: VECG_B(i).dy = (y1 + y2 - VECG_B(i).y1 - VECG_B(i).y2) / 2
+                CASE 5: VECG_B(i).dy = y2 - VECG_B(i).y2
+            END SELECT
+        NEXT i
+    ELSE
+        across = (op = 6)
+        FOR i = 1 TO VECG_BN ' in the order of their middles
+            k = i
+            DO WHILE k > 1
+                j = ord(k - 1)
+                IF across THEN at = VECG_B(j).x1 + VECG_B(j).x2 - VECG_B(i).x1 - VECG_B(i).x2 ELSE at = VECG_B(j).y1 + VECG_B(j).y2 - VECG_B(i).y1 - VECG_B(i).y2
+                IF at <= 0 THEN EXIT DO
+                ord(k) = j: k = k - 1
+            LOOP
+            ord(k) = i
+            gap = gap - _IIF(across, VECG_B(i).x2 - VECG_B(i).x1, VECG_B(i).y2 - VECG_B(i).y1)
+        NEXT i
+        i = ord(1): j = ord(VECG_BN) ' the first and the last stay
+        IF across THEN gap = gap + VECG_B(j).x2 - VECG_B(i).x1: at = VECG_B(i).x1 ELSE gap = gap + VECG_B(j).y2 - VECG_B(i).y1: at = VECG_B(i).y1
+        gap = gap / (VECG_BN - 1)
+        FOR k = 1 TO VECG_BN
+            i = ord(k)
+            IF across THEN
+                VECG_B(i).dx = at - VECG_B(i).x1: at = at + VECG_B(i).x2 - VECG_B(i).x1 + gap
+            ELSE
+                VECG_B(i).dy = at - VECG_B(i).y1: at = at + VECG_B(i).y2 - VECG_B(i).y1 + gap
+            END IF
+        NEXT k
+    END IF
+    IF whole THEN FOR i = 1 TO VECG_BN: VECG_B(i).dx = INT(VECG_B(i).dx + .5): VECG_B(i).dy = INT(VECG_B(i).dy + .5): NEXT i
+END SUB
+
+''
+' ALIGN / DISTRIBUTE the selection: to its own box, one object alone to the canvas.
+SUB VECG_align (op AS INTEGER)
+    DIM z AS INTEGER, slot AS INTEGER, cur AS INTEGER, i AS LONG, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    cur = CURRENT_LAYER%: VECG_BN = 0
+    FOR z = 1 TO VECA_layers%
+        slot = VECA_layer%(z)
+        IF slot THEN
+            IF VECA_open%(slot) THEN
+                FOR i = 1 TO VEC_N
+                    IF VEC_O(i).sel THEN VECG_box_add LAYERS(slot).historyId&, i
+                NEXT i
+            END IF
+        END IF
+    NEXT z
+    i = VECX_use%(cur)
+    IF VECG_BN = 0 THEN EXIT SUB
+    IF op > 5 _ANDALSO VECG_BN < 3 THEN STATUS_flash "DISTRIBUTE: SELECT THREE OR MORE OBJECTS": EXIT SUB
+    IF VECG_BN = 1 THEN
+        x2 = SCRN.canvasW&: y2 = SCRN.canvasH&
+    ELSE
+        x1 = 1E30: y1 = 1E30: x2 = -1E30: y2 = -1E30
+        FOR i = 1 TO VECG_BN
+            x1 = _MIN(x1, VECG_B(i).x1): y1 = _MIN(y1, VECG_B(i).y1): x2 = _MAX(x2, VECG_B(i).x2): y2 = _MAX(y2, VECG_B(i).y2)
+        NEXT i
+    END IF
+    VECG_plan op, x1, y1, x2, y2, CFG.VECTOR_SNAP%
+    VECS_do VECG_ACT_ALIGN + op, _IIF(op > 5, "Distribute Objects", "Align Objects"), 0
+    STATUS_flash VEC_word$("LEFT CENTER RIGHT TOP MIDDLE BOTTOM ACROSS DOWN", op) + _IIF(VECG_BN = 1, ": ON THE CANVAS", ": " + VECA_n$(VECG_BN))
+END SUB
+
+' =============================================================================
+' THE COMMANDS
+' =============================================================================
+
+''
+' act on the layer in the model (from VECS_op_all: once per layer of the selection).
+SUB VECG_op (act AS INTEGER)
+    DIM i AS LONG, k AS LONG, m AS VEC_MATRIX
+    SELECT CASE act
+        CASE VECG_ACT_GROUP: VECS.num = VECS.num + VEC_group_sel&
+        CASE VECG_ACT_UNGROUP: VECS.num = VECS.num + VEC_ungroup_sel&
+        CASE VECG_ACT_FRONT TO VECG_ACT_BACK: i = VEC_order_sel%(VAL(MID$(" 2 1-1-2", (act - VECG_ACT_FRONT) * 2 + 1, 2)))
+        CASE VECG_ACT_ALIGN TO VECG_ACT_DIST_V
+            FOR k = 1 TO VECG_BN
+                IF VECG_B(k).layer = VECX_ID THEN
+                    i = VEC_idx&(VECG_B(k).id)
+                    IF i THEN VEC_mat_set m, 1, 0, 0, 1, VECG_B(k).dx, VECG_B(k).dy: VEC_apply i, m
+                END IF
+            NEXT k
+        CASE VECG_ACT_DUP
+            VECA_dups
+            VEC_mat_set m, 1, 0, 0, 1, 8, 8: VECA_map m
+        CASE VECG_ACT_PATH
+            FOR i = 1 TO VEC_N
+                IF VEC_O(i).kind <> VEC_GROUP _ANDALSO VEC_O(i).kind <> VEC_PATH THEN IF VEC_in_sel%(i) THEN VEC_to_path i: VECS.num = VECS.num + 1
+            NEXT i
+    END SELECT
+END SUB
+
+SUB VECG_action (act AS INTEGER)
+    DIM n AS LONG
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash "ARRANGE OBJECTS: THIS IS NOT A VECTOR LAYER": EXIT SUB
+    IF VECA_has% = 0 THEN STATUS_flash "ARRANGE: SELECT AN OBJECT FIRST": EXIT SUB
+    IF VECA.mode <> VECA_DO_NONE THEN EXIT SUB
+    VECS.num = 0: VECD_NS = ""
+    SELECT CASE act
+        CASE VECG_ACT_GROUP
+            n = VECA_count&
+            IF n < 2 THEN STATUS_flash "GROUP: SELECT TWO OR MORE OBJECTS OF THIS LAYER": EXIT SUB
+            VECS_do act, "Group Objects", 0: STATUS_flash VECA_n$(n) + " GROUPED"
+        CASE VECG_ACT_UNGROUP
+            IF VECG_group_in% = 0 THEN STATUS_flash "UNGROUP: NO GROUP IS SELECTED": EXIT SUB
+            VECS_do act, "Ungroup Objects", 0: STATUS_flash "UNGROUPED: " + VECA_n$(VECA_count&)
+        CASE VECG_ACT_FRONT TO VECG_ACT_BACK
+            VECS_do act, "Arrange Objects", 0: STATUS_flash "OBJECTS " + _TRIM$(MID$("TO THE FRONTONE UP      ONE DOWN    TO THE BACK ", (act - VECG_ACT_FRONT) * 12 + 1, 12))
+        CASE VECG_ACT_ALIGN TO VECG_ACT_DIST_V: VECG_align act - VECG_ACT_ALIGN
+        CASE VECG_ACT_DUP: VECS_do act, "Duplicate Objects", 0: STATUS_flash VECA_n$(VECA_count&) + " DUPLICATED"
+        CASE VECG_ACT_PATH
+            VECS_do act, "Objects to Paths", 0
+            STATUS_flash _IIF(VECS.num, VECA_n$(CLNG(VECS.num)) + " NOW " + _IIF(VECS.num = 1, "A PATH", "PATHS"), "THEY ARE PATHS ALREADY")
+        CASE VECG_ACT_SYMBOL: VECG_symbol
+    END SELECT
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' TRUE when a selected object of the current layer is a group.
+FUNCTION VECG_group_in%
+    DIM i AS LONG
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel <> 0 _ANDALSO VEC_O(i).kind = VEC_GROUP THEN VECG_group_in% = -1: EXIT FUNCTION
+    NEXT i
+    VECG_group_in% = (LEN(VECX_others$) > 0)
+END FUNCTION
+
+''
+' The selected objects of the current layer as a symbol layer above it (its picture; DRAW's
+' symbol layers are pixels), taken off the vector layer. One undo step.
+SUB VECG_symbol
+    DIM img AS LONG, li AS INTEGER, was AS INTEGER, nm AS STRING, i AS LONG, od AS LONG, os AS LONG
+    IF VECA_count& = 0 THEN EXIT SUB
+    IF LAYER_COUNT% >= CFG.NUM_LAYERS% THEN LAYERS_show_max_alert: EXIT SUB
+    i = VECS_first&: IF i THEN nm = VEC_O(i).nm
+    VEC_W = SCRN.canvasW&: VEC_H = SCRN.canvasH&
+    img = VECX_picture&(VEC_SVG_SEL, SCRN.canvasW&, SCRN.canvasH&)
+    IF img >= -1 THEN STATUS_flash "TO SYMBOL: THEY COULD NOT BE DRAWN": EXIT SUB
+    HISTORY_begin_group
+    VECX_begin CURRENT_LAYER%: VECA_drop: VECX_commit CURRENT_LAYER%, "Objects to Symbol"
+    was = HISTORY_IN_PROGRESS%: HISTORY_IN_PROGRESS% = TRUE ' (recorded below, with its picture in it)
+    li = LAYERS_new%
+    HISTORY_IN_PROGRESS% = was
+    IF li > 0 THEN
+        od = _DEST: os = _SOURCE
+        _DONTBLEND LAYERS(li).imgHandle&: _PUTIMAGE (0, 0), img, LAYERS(li).imgHandle&: _BLEND LAYERS(li).imgHandle&
+        _DEST od: _SOURCE os
+        LAYERS(li).label = LEFT$("Symbol " + _IIF(LEN(nm), nm, _TRIM$(STR$(LAYER_COUNT%))), 40)
+        SYMBOL_create_parent li
+        LAYERS(li).contentDirty% = TRUE
+        HISTORY_record_layer_add LAYERS(li).historyId&, li, LAYERS(li).zIndex%, "Objects to Symbol"
+        STATUS_flash "SYMBOL LAYER: LAYER > CREATE SYMBOL INSTANCE MAKES LINKED COPIES"
+    END IF
+    HISTORY_end_group
+    _FREEIMAGE img
+    HISTORY_saved_this_frame% = TRUE: CANVAS_DIRTY% = TRUE: SOUND_play SND_NEW_LAYER
+END SUB
+
+''
+' While objects are selected the layers' own arrange keys (not their menu rows and buttons)
+' mean the objects, and so do the ALIGN commands unless several layers are selected. The
+' command to run (0 = the layers').
+FUNCTION VECG_key% (act AS INTEGER)
+    SELECT CASE act
+        CASE 1901 TO 1908
+            IF MULTI_SELECT_COUNT% < 2 THEN IF VECA_has% THEN VECG_key% = VECG_ACT_ALIGN + act - 1901
+        CASE 703, 704, 707, 708, 709, 720, 721, 722
+            IF INPUT_BY_KEY = 0 THEN EXIT FUNCTION
+            IF VECA_has% = 0 THEN EXIT FUNCTION
+            SELECT CASE act
+                CASE 703: VECG_key% = VECG_ACT_RAISE
+                CASE 704: VECG_key% = VECG_ACT_LOWER
+                CASE 707: VECG_key% = VECG_ACT_DUP
+                CASE 708: VECG_key% = VECG_ACT_FRONT
+                CASE 709: VECG_key% = VECG_ACT_BACK
+                CASE 720: VECG_key% = VECG_ACT_GROUP
+                CASE ELSE: VECG_key% = VECG_ACT_UNGROUP
+            END SELECT
+    END SELECT
+END FUNCTION

@@ -1,0 +1,197 @@
+''
+' DRAW - TOOLS/VECTOR-PAT.BM
+' =============================================================================
+' Vector layers: a pattern as paint (VPT_). See VECTOR-PAT.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+FUNCTION VPT_is% (g AS STRING)
+    VPT_is% = (LEFT$(g, 1) = "P")
+END FUNCTION
+
+''
+' Pattern g into VPT_M, VPT_W, VPT_H, VPT_PX. FALSE = there is no picture in it.
+FUNCTION VPT_get% (g AS STRING)
+    DIM k AS INTEGER, b AS STRING, img AS LONG
+    VPT_place g
+    b = MID$(g, INSTR(g, "|") + 1): VPT_W = 0: VPT_H = 0: VPT_PX = ""
+    IF VPT_is%(g) = 0 _ORELSE LEN(b) = 0 THEN EXIT FUNCTION
+    FOR k = 1 TO VPT_KEEP
+        IF LEN(VPT_CP(k)) > 0 _ANDALSO VPT_CK(k) = b THEN EXIT FOR
+    NEXT k
+    IF k > VPT_KEEP THEN
+        img = _LOADIMAGE(_BASE64DECODE$(b), 32, "memory"): IF img >= -1 THEN EXIT FUNCTION
+        VPT_CN = VPT_CN MOD VPT_KEEP + 1: k = VPT_CN
+        VPT_CK(k) = b: VPT_CP(k) = MKL$(_WIDTH(img)) + MKL$(_HEIGHT(img)) + VPT_pixels$(img)
+        _FREEIMAGE img
+    END IF
+    VPT_W = CVL(LEFT$(VPT_CP(k), 4)): VPT_H = CVL(MID$(VPT_CP(k), 5, 4)): VPT_PX = MID$(VPT_CP(k), 9)
+    VPT_get% = (VPT_W > 0 _ANDALSO VPT_H > 0)
+END FUNCTION
+
+''
+' Only where pattern g lies: VPT_M.
+SUB VPT_place (g AS STRING)
+    DIM i AS LONG, ok AS INTEGER
+    i = 2
+    VPT_M.a = DSTR_sv_num#(g, i, ok): VPT_M.b = DSTR_sv_num#(g, i, ok): VPT_M.c = DSTR_sv_num#(g, i, ok)
+    VPT_M.d = DSTR_sv_num#(g, i, ok): VPT_M.e = DSTR_sv_num#(g, i, ok): VPT_M.f = DSTR_sv_num#(g, i, ok)
+END SUB
+
+''
+' Pattern g laid as VPT_M says.
+FUNCTION VPT_put$ (g AS STRING)
+    VPT_put$ = "P" + VEC_mat_n$(VPT_M) + MID$(g, INSTR(g, "|"))
+END FUNCTION
+
+FUNCTION VPT_move$ (g AS STRING, m AS VEC_MATRIX)
+    VPT_place g: VEC_mat_mul m, VPT_M, VPT_M
+    VPT_move$ = VPT_put$(g)
+END FUNCTION
+
+''
+' Picture img (32 bit) as a pattern, its first tile at the picture's top left. "" = too big.
+FUNCTION VPT_of$ (img AS LONG)
+    IF img >= -1 THEN EXIT FUNCTION
+    IF _WIDTH(img) > VPT_MAX _ORELSE _HEIGHT(img) > VPT_MAX THEN EXIT FUNCTION
+    VPT_of$ = "P1 0 0 1 0 0|" + _BASE64ENCODE$(VPT_png$(VPT_pixels$(img), _WIDTH(img), _HEIGHT(img)))
+END FUNCTION
+
+FUNCTION VPT_pixels$ (img AS LONG)
+    DIM m AS _MEM, s AS STRING
+    m = _MEMIMAGE(img): s = SPACE$(m.SIZE): _MEMGET m, m.OFFSET, s: _MEMFREE m
+    VPT_pixels$ = s
+END FUNCTION
+
+''
+' Pixels px (w x h, blue green red alpha) as a PNG.
+FUNCTION VPT_png$ (px AS STRING, w AS LONG, h AS LONG)
+    DIM y AS LONG, x AS LONG, a AS LONG, b AS LONG, raw AS STRING
+    raw = STRING$(h * (w * 4 + 1), 0): a = 1: b = 1
+    FOR y = 1 TO h
+        b = b + 1 ' (the row's filter: none)
+        FOR x = 1 TO w
+            IF ASC(px, a + 3) THEN ' (a clear pixel: all 0)
+                ASC(raw, b) = ASC(px, a + 2): ASC(raw, b + 1) = ASC(px, a + 1): ASC(raw, b + 2) = ASC(px, a): ASC(raw, b + 3) = ASC(px, a + 3)
+            END IF
+            a = a + 4: b = b + 4
+        NEXT x
+    NEXT y
+    VPT_png$ = CHR$(137) + "PNG" + CHR$(13) + CHR$(10) + CHR$(26) + CHR$(10) + VPT_chunk$("IHDR", VPT_be$(w) + VPT_be$(h) + CHR$(8) + CHR$(6) + STRING$(3, 0)) + VPT_chunk$("IDAT", _DEFLATE$(raw)) + VPT_chunk$("IEND", "")
+END FUNCTION
+
+FUNCTION VPT_chunk$ (nm AS STRING, d AS STRING)
+    VPT_chunk$ = VPT_be$(LEN(d)) + nm + d + VPT_be$(_CRC32(nm + d))
+END FUNCTION
+
+FUNCTION VPT_be$ (v AS _UNSIGNED LONG)
+    VPT_be$ = CHR$(v \ 16777216) + CHR$((v \ 65536) AND 255) + CHR$((v \ 256) AND 255) + CHR$(v AND 255)
+END FUNCTION
+
+''
+' Pattern g as one colour: its first solid pixel's (none: black).
+FUNCTION VPT_color~& (g AS STRING)
+    DIM k AS LONG
+    VPT_color~& = &HFF000000~&
+    IF VPT_get%(g) = 0 THEN EXIT FUNCTION
+    FOR k = 1 TO LEN(VPT_PX) STEP 4
+        IF ASC(VPT_PX, k + 3) = 255 THEN VPT_color~& = CVL(MID$(VPT_PX, k, 4)): EXIT FUNCTION
+    NEXT k
+END FUNCTION
+
+''
+' A w x h picture with pattern g's tiles in the box x1, y1 - x2, y2.
+FUNCTION VPT_picture& (g AS STRING, w AS LONG, h AS LONG, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG)
+    DIM img AS LONG, m AS _MEM, x AS LONG, y AS LONG, u AS DOUBLE, v AS DOUBLE, a AS LONG, b AS LONG, c AS _UNSIGNED LONG, inv AS VEC_MATRIX
+    IF VPT_get%(g) = 0 THEN EXIT FUNCTION
+    IF VEC_mat_inv%(VPT_M, inv) = 0 THEN VEC_mat_set inv, 1, 0, 0, 1, 0, 0
+    img = _NEWIMAGE(w, h, 32): IF img >= -1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(img)
+    FOR y = _MAX(0, y1) TO _MIN(h - 1, y2)
+        FOR x = _MAX(0, x1) TO _MIN(w - 1, x2)
+            u = inv.a * (x + .5) + inv.c * (y + .5) + inv.e + .000001: v = inv.b * (x + .5) + inv.d * (y + .5) + inv.f + .000001
+            a = _MIN(VPT_W - 1, INT(u - INT(u / VPT_W) * VPT_W)): b = _MIN(VPT_H - 1, INT(v - INT(v / VPT_H) * VPT_H))
+            c = CVL(MID$(VPT_PX, (b * VPT_W + a) * 4 + 1, 4)): _MEMPUT m, m.OFFSET + (y * w + x) * 4, c
+        NEXT x
+    NEXT y
+    _MEMFREE m
+    VPT_picture& = img
+END FUNCTION
+
+' --- SVG ---
+
+''
+' The pattern g in defs (once), seen from an element whose space is u: its id.
+FUNCTION VPT_def$ (g AS STRING, u AS VEC_MATRIX, flags AS INTEGER, defs AS STRING)
+    DIM s AS STRING, m AS VEC_MATRIX, p AS LONG, n AS LONG, id AS STRING, sz AS STRING
+    IF VPT_get%(g) = 0 THEN VPT_W = 1: VPT_H = 1
+    VEC_mat_mul u, VPT_M, m
+    sz = VEC_at$("width", _TRIM$(STR$(VPT_W))) + VEC_at$("height", _TRIM$(STR$(VPT_H)))
+    s = VEC_at$("patternUnits", "userSpaceOnUse") + sz
+    IF ABS(m.a - 1) + ABS(m.b) + ABS(m.c) + ABS(m.d - 1) + ABS(m.e) + ABS(m.f) > 0.0000001 THEN s = s + VEC_at$("patternTransform", VEC_mat_css$(m))
+    s = s + "><image" + sz + VEC_at$("preserveAspectRatio", "none") + VEC_at$("style", "image-rendering:pixelated") + VEC_at$("href", "data:image/png;base64," + MID$(g, INSTR(g, "|") + 1)) + "/></pattern>"
+    p = INSTR(defs, CHR$(34) + s) ' (the same one again)
+    IF p THEN id = MID$(defs, _INSTRREV(p, defs, "id=") + 4): VPT_def$ = LEFT$(id, INSTR(id, CHR$(34)) - 1): EXIT FUNCTION
+    p = 1
+    DO: p = INSTR(p, defs, "<pattern id="): IF p = 0 THEN EXIT DO
+        n = n + 1: p = p + 1
+    LOOP
+    id = "t" + _TRIM$(STR$(n + 1))
+    defs = defs + _IIF(flags AND VEC_SVG_PRETTY, "    ", "") + "<pattern" + VEC_at$("id", id) + s + _IIF(flags AND VEC_SVG_PRETTY, CHR$(10), "")
+    VPT_def$ = id
+END FUNCTION
+
+''
+' Pattern #id of the SVG t for object i ("" = it is none, or one drawn with shapes, which this
+' cannot take): the <image> with its data in it.
+FUNCTION VPT_read$ (t AS STRING, id AS STRING, i AS LONG)
+    DIM p AS LONG, e AS LONG, tg AS STRING, im AS STRING, h AS STRING, q AS LONG, img AS LONG, c AS LONG, m AS VEC_MATRIX, k AS VEC_MATRIX, ms AS STRING, d AS LONG
+    DIM w AS DOUBLE, hh AS DOUBLE, x AS DOUBLE, y AS DOUBLE, iw AS DOUBLE, ih AS DOUBLE, ix AS DOUBLE, iy AS DOUBLE, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    p = VEC_find_id&(t, id): IF p = 0 THEN EXIT FUNCTION
+    IF DSTR_sv_name$(MID$(t, p, 40)) <> "pattern" THEN EXIT FUNCTION
+    e = DSTR_sv_tag_end&(t, p): IF e = 0 THEN EXIT FUNCTION
+    tg = MID$(t, p, e - p + 1)
+    q = INSTR(e, t, "<image"): IF q = 0 _ORELSE q > INSTR(e, t, "</pattern>") THEN EXIT FUNCTION
+    e = DSTR_sv_tag_end&(t, q): IF e = 0 THEN EXIT FUNCTION
+    im = MID$(t, q, e - q + 1)
+    h = DSTR_sv_attr$(im, "href"): IF LEN(h) = 0 THEN h = DSTR_sv_attr$(im, "xlink:href")
+    q = INSTR(h, ";base64,"): IF LEFT$(h, 11) <> "data:image/" _ORELSE q = 0 THEN EXIT FUNCTION
+    h = MID$(h, q + 8)
+    img = _LOADIMAGE(_BASE64DECODE$(h), 32, "memory"): IF img >= -1 THEN EXIT FUNCTION
+    w = VEC_num#(DSTR_sv_attr$(tg, "width")): hh = VEC_num#(DSTR_sv_attr$(tg, "height")): x = VEC_num#(DSTR_sv_attr$(tg, "x")): y = VEC_num#(DSTR_sv_attr$(tg, "y"))
+    iw = VEC_num#(DSTR_sv_attr$(im, "width")): ih = VEC_num#(DSTR_sv_attr$(im, "height")): ix = VEC_num#(DSTR_sv_attr$(im, "x")): iy = VEC_num#(DSTR_sv_attr$(im, "y"))
+    IF iw <= 0 THEN iw = _WIDTH(img)
+    IF ih <= 0 THEN ih = _HEIGHT(img)
+    IF DSTR_sv_attr$(tg, "patternUnits") <> "userSpaceOnUse" THEN ' (parts of the object's box)
+        IF VEC_box%(i, 0, x1, y1, x2, y2) THEN w = w * (x2 - x1): hh = hh * (y2 - y1): x = x1 + x * (x2 - x1): y = y1 + y * (y2 - y1)
+    END IF
+    IF w <= 0 _ORELSE hh <= 0 THEN _FREEIMAGE img: EXIT FUNCTION
+    IF ABS(ix) + ABS(iy) + ABS(iw - w) + ABS(ih - hh) > 0.01 _ORELSE _WIDTH(img) > VPT_MAX _ORELSE _HEIGHT(img) > VPT_MAX THEN ' (gaps round it, or cut off: the tile as it looks)
+        c = _NEWIMAGE(_MAX(1, _MIN(VPT_MAX, CLNG(w))), _MAX(1, _MIN(VPT_MAX, CLNG(hh))), 32)
+        _DONTBLEND c
+        _PUTIMAGE (ix * _WIDTH(c) / w, iy * _HEIGHT(c) / hh)-((ix + iw) * _WIDTH(c) / w - 1, (iy + ih) * _HEIGHT(c) / hh - 1), img, c
+        _FREEIMAGE img: img = c: h = ""
+    END IF
+    ms = DSTR_sv_xform$(DSTR_sv_attr$(tg, "patternTransform"))
+    VEC_mat_set m, DSTR_sv_mv#(ms, 0), DSTR_sv_mv#(ms, 1), DSTR_sv_mv#(ms, 2), DSTR_sv_mv#(ms, 3), DSTR_sv_mv#(ms, 4), DSTR_sv_mv#(ms, 5)
+    VEC_mat_set k, w / _WIDTH(img), 0, 0, hh / _HEIGHT(img), x, y
+    VEC_mat_mul m, k, VPT_M
+    IF LEN(h) = 0 THEN h = _BASE64ENCODE$(VPT_png$(VPT_pixels$(img), _WIDTH(img), _HEIGHT(img)))
+    _FREEIMAGE img
+    ' (blanks and line ends in the data would end a style's text)
+    FOR d = 1 TO LEN(h)
+        IF ASC(h, d) <= 32 THEN h = VPT_solid$(h): EXIT FOR
+    NEXT d
+    VPT_read$ = VPT_put$("P|" + h)
+END FUNCTION
+
+FUNCTION VPT_solid$ (s AS STRING)
+    DIM k AS LONG, n AS LONG, o AS STRING
+    o = s
+    FOR k = 1 TO LEN(s)
+        IF ASC(s, k) > 32 THEN n = n + 1: ASC(o, n) = ASC(s, k)
+    NEXT k
+    VPT_solid$ = LEFT$(o, n)
+END FUNCTION

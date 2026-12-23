@@ -1,0 +1,407 @@
+$INCLUDEONCE
+' =============================================================================
+' GUI/TRACE-BITMAP.BM - the TRACE BITMAP dialog (TRB_). See TRACE-BITMAP.BI.
+' =============================================================================
+
+' =============================================================================
+' Presets
+' =============================================================================
+
+FUNCTION TRB_dir$ ()
+    DIM d AS STRING
+    d = PATHS_data$("TRACE-PRESETS")
+    IF _DIREXISTS(d) = 0 THEN PATHS_ensure_dir d
+    TRB_dir$ = d + PATHS_sep$
+END FUNCTION
+
+SUB TRB_scan ()
+    DIM f AS STRING
+    LPPR_seed_from TRB_FACTORY_DIR, TRB_dir$
+    TRB.prs = ""
+    f = _FILES$(TRB_dir$ + "*" + TRB_EXT)
+    DO WHILE LEN(f)
+        IF LEN(f) > LEN(TRB_EXT) _ANDALSO LEFT$(f, 1) <> "." THEN TRB.prs = UX_sorted_add$(TRB.prs, LEFT$(f, LEN(f) - LEN(TRB_EXT)))
+        f = _FILES$
+    LOOP
+END SUB
+
+''
+' The preset the values are now, "" = none.
+FUNCTION TRB_preset$ ()
+    DIM p AS LONG, q AS LONG, nm AS STRING, v AS STRING
+    v = UX_values$: p = 1
+    DO
+        q = INSTR(p, TRB.prs, CHR$(10)): IF q = 0 THEN q = LEN(TRB.prs) + 1
+        IF p >= q THEN EXIT DO
+        nm = MID$(TRB.prs, p, q - p): p = q + 1
+        IF PENPR_matches%(UX_preset_read$(TRB_dir$ + nm + TRB_EXT), v) THEN TRB_preset$ = nm: EXIT DO
+    LOOP
+END FUNCTION
+
+SUB TRB_save ()
+    DIM nm AS STRING, r AS INTEGER, v AS STRING
+    v = TRB_vals$(0)
+    nm = PENPR_clean$(LPPR_prompt$("Save Preset", "Name (an existing name is replaced):", _IIF(LEN(UX_get$("PRESET")), UX_get$("PRESET"), "My Trace")))
+    IF LEN(nm) = 0 THEN EXIT SUB
+    r = UX_preset_write%(TRB_dir$ + nm + TRB_EXT, "DRAW TRACE BITMAP preset: " + nm, v)
+    TRB.say = _IIF(r, "PRESET SAVED: ", "PRESET NOT SAVED: ") + UCASE$(nm)
+    TRB_form
+END SUB
+
+SUB TRB_delete ()
+    DIM nm AS STRING
+    nm = UX_get$("PRESET"): IF LEN(nm) = 0 THEN EXIT SUB
+    IF LPPR_confirm%("Delete Preset", "Delete the preset '" + nm + "'? (the values stay)") = 0 THEN EXIT SUB
+    IF _FILEEXISTS(TRB_dir$ + nm + TRB_EXT) THEN KILL TRB_dir$ + nm + TRB_EXT
+    TRB.say = "PRESET DELETED: " + UCASE$(nm)
+    TRB_form
+END SUB
+
+' =============================================================================
+' The form
+' =============================================================================
+
+''
+' A slider with its number: name, label, from, to, value, what it does, when it shows.
+FUNCTION TRB_row$ (n AS STRING, lbl AS STRING, a AS INTEGER, b AS INTEGER, v AS INTEGER, tip AS STRING, cond AS STRING)
+    DIM lim AS STRING
+    lim = " min='" + _TOSTR$(a) + "' max='" + _TOSTR$(b) + "' value='" + _TOSTR$(v) + "'"
+    TRB_row$ = "<div class='row'" + _IIF(LEN(cond), " show-if=" + CHR$(34) + cond + CHR$(34), "") + " status='" + tip + "'><span class='lbl'>" + lbl + "</span>" + _
+               "<input type='range' id='r_" + n + "' name='" + n + "'" + lim + "><input type='number' id='n_" + n + "' name='" + n + "'" + lim + "></div>"
+END FUNCTION
+
+FUNCTION TRB_html$ ()
+    DIM h AS STRING, p AS LONG, q AS LONG, nm AS STRING, smooth AS STRING
+    smooth = "MODE = 'OUTLINE' or MODE = 'COLORS'"
+    h = "<style>body { margin: 0; height: 100%; } form { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 6px; }" + _
+        " .main { display: flex; flex-direction: row; flex: 1 1 0; min-height: 0; } .view { flex: 1 1 0; min-width: 0; display: flex; margin-right: 6px; }" + _
+        " .view .ux-canvas { flex: 1 1 0; min-width: 0; } .side { width: 262px; flex: 0 0 auto; }" + _
+        " .row { display: flex; flex-direction: row; align-items: center; margin: 4px 0; } .row > .lbl { flex: 0 0 72px; }" + _
+        " .row > input[type=range] { flex: 1 1 auto; min-width: 0; margin-right: 6px; } .row > .ux-number { width: 72px; } .row > button { margin-left: 4px; padding: 1px 6px; }" + _
+        " hr { margin: 6px 0; background-color: var(--theme-dialog-divider); }" + _
+        " .bar { display: flex; flex-direction: row; align-items: center; margin-top: 6px; flex: 0 0 auto; } .bar .lbl { margin-right: 4px; } .bar select { width: 130px; }" + _
+        " .bar button { margin-left: 3px; padding: 1px 6px; } .msg { flex: 1 1 0; min-width: 0; margin: 0 6px; white-space: nowrap; overflow: hidden; }</style>"
+    h = h + "<form id='TRACE_BITMAP'><div class='main'><div class='view'><canvas name='PREVIEW' width='300' height='240' zoom pixelated style='width: auto; height: auto;'" + _
+        " status='LEFT OF THE LINE: THE SOURCE. RIGHT: THE TRACE. DRAG MOVES THE LINE, WHEEL ZOOMS, MIDDLE DRAG PANS'></canvas></div><div class='side'>"
+    h = h + "<div class='row'><div role='segmented' id='c_MODE' name='MODE'><button value='OUTLINE' status='WHAT IS DARK, AS ONE SMOOTH SHAPE'>OUTLINE</button>" + _
+        "<button value='COLORS' checked status='A FEW COLORS, A SMOOTH SHAPE EACH'>COLORS</button><button value='EXACT' status='THE EDGES OF THE PIXELS, NOTHING LOST'>PIXELS</button><button value='ART' status='SPRITES AND ICONS WITH THEIR STAIRS MADE SMOOTH'>PIXEL ART</button></div></div>"
+    h = h + "<div class='row' status='WHAT IS TRACED'><span class='lbl'>SOURCE</span><div role='segmented' id='c_SOURCE' name='SOURCE'><button value='LAYER' checked>LAYER</button><button value='ALL'>ALL VISIBLE</button></div></div>"
+    IF SELECTION_has_active% THEN h = h + "<div class='row'><label status='ONLY WHAT IS SELECTED'><input type='checkbox' name='INSIDE' checked> SELECTION ONLY</label></div>"
+    h = h + "<hr>"
+    h = h + TRB_row$("LIGHT", "THRESHOLD", 1, 100, 50, "DARKER THAN THIS IS TRACED", "MODE = 'OUTLINE'")
+    h = h + "<div class='row' show-if=" + CHR$(34) + "MODE = 'OUTLINE'" + CHR$(34) + "><label status='TRACE WHAT IS LIGHT'><input type='checkbox' name='INVERT'> INVERT</label>" + _
+        "<button id='AUTO' status='THE THRESHOLD THAT PARTS THIS PICTURE BEST'>AUTO THRESHOLD</button></div>"
+    h = h + "<div class='row' show-if=" + CHR$(34) + "MODE = 'ART'" + CHR$(34) + "><label status='WHERE TWO STRAIGHT SIDES MEET THE CORNER STAYS'><input type='checkbox' name='SHARP' checked> KEEP SQUARE CORNERS</label></div>"
+    h = h + TRB_row$("COLORS", "COLORS", 2, 64, 8, "HOW MANY COLORS THE PICTURE IS CUT DOWN TO", "MODE = 'COLORS'")
+    h = h + "<div class='row' show-if=" + CHR$(34) + "MODE = 'COLORS'" + CHR$(34) + "><span class='lbl'>SHAPES</span><div role='segmented' id='c_STACK' name='STACK'>" + _
+        "<button value='1' checked status='EACH COLOR LIES ON THE LIGHTER ONES: NO GAPS BETWEEN THEM'>LAYERED</button><button value='0' status='EACH COLOR ONLY WHERE IT SHOWS'>CUT-OUT</button></div></div>"
+    h = h + TRB_row$("SPECK", "SPECKLES", 0, 200, 2, "SPOTS OF UP TO SO MANY PIXELS ARE LEFT OUT", smooth)
+    h = h + TRB_row$("ROUND", "ROUNDNESS", 0, 134, 100, "0: ONLY CORNERS. 134: ONLY CURVES", smooth)
+    h = h + TRB_row$("TOL", "SIMPLIFY", 0, 500, 20, "FEWER NODES: CURVES MAY LEAVE THE EDGE BY HUNDREDTHS OF A PIXEL", smooth)
+    h = h + "<div class='row' show-if=" + CHR$(34) + smooth + CHR$(34) + " status='PIXELS THAT TOUCH ONLY BY A CORNER'><span class='lbl'>CORNERS</span><div role='segmented' id='c_TOUCH' name='TOUCH'>" + _
+        "<button value='0' checked status='AS THE PIXELS AROUND THEM'>AUTO</button><button value='1' status='THEY ARE ONE SHAPE'>JOIN</button><button value='2' status='THEY ARE APART'>APART</button></div></div>"
+    h = h + "<hr><div class='row'><label status='THE SHAPES THEMSELVES, ENLARGED. OFF: THE PIXELS THE LAYER WILL HAVE'><input type='checkbox' name='FINE' checked> FINE PREVIEW</label></div>"
+    h = h + "</div></div><div class='bar'><span class='lbl'>PRESET</span><select name='PRESET' status='SETTINGS UNDER A NAME'><option value=''>(NONE)</option>"
+    p = 1
+    DO
+        q = INSTR(p, TRB.prs, CHR$(10)): IF q = 0 THEN q = LEN(TRB.prs) + 1
+        IF p >= q THEN EXIT DO
+        nm = MID$(TRB.prs, p, q - p): p = q + 1
+        h = h + "<option value='" + nm + "'>" + UCASE$(nm) + "</option>"
+    LOOP
+    h = h + "</select><button id='SAVE' status='SAVE THESE VALUES AS A PRESET'>SAVE</button><button id='DEL' enable-if=" + CHR$(34) + "PRESET <> ''" + CHR$(34) + " status='DELETE THIS PRESET'>DEL</button>" + _
+        "<span class='msg'>{STATUS}</span><button id='CANCEL' status='CLOSE, NOTHING MADE (ESC)'>CANCEL</button><button id='OK' status='A NEW VECTOR LAYER ABOVE THE SOURCE (ENTER)'>TRACE</button></div>" + _
+        "<input type='hidden' name='STATUS' value=''></form>"
+    TRB_html$ = h
+END FUNCTION
+
+''
+' The form, made (again, when the presets changed) with the values it had.
+SUB TRB_form ()
+    DIM v AS STRING, d AS LONG
+    IF TRB.frm > 0 THEN UX_use TRB.frm: v = UX_values$: UX_free ELSE v = UX_preset_read$(TRB_dir$ + ".last")
+    TRB_scan
+    d = _DEST: _DEST 0
+    TRB.frm = UX_load_string%(TRB_html$)
+    _DEST d
+    IF TRB.frm <= 0 THEN _LOGWARN "TRACE BITMAP: the form did not load: " + UX_LAST_ERROR: EXIT SUB
+    UX_use TRB.frm: UX_value_keys TRUE
+    IF LEN(v) THEN UX_set_values v
+    IF VTR_can%(TRB.li) = 0 THEN UX_set "SOURCE", "ALL"
+    UX_set "PRESET", TRB_preset$
+    UX_set "STATUS", TRB.say
+    IF TRB.show < -1 THEN UX_canvas "PREVIEW", TRB.show
+END SUB
+
+''
+' The values that make a trace; where 0: without what is traced (presets, the last values).
+FUNCTION TRB_vals$ (where AS INTEGER)
+    DIM s AS STRING, k AS STRING, i AS INTEGER, v AS STRING
+    k = "SOURCE INSIDE FINE MODE LIGHT INVERT COLORS STACK SPECK ROUND TOL TOUCH SHARP"
+    FOR i = _IIF(where, 0, 3) TO 12
+        v = VEC_word$(k, i)
+        IF v <> "INSIDE" _ORELSE SELECTION_has_active% <> 0 THEN s = s + v + "=" + UX_get$(v) + CHR$(10)
+    NEXT i
+    TRB_vals$ = s
+END FUNCTION
+
+' =============================================================================
+' The trace
+' =============================================================================
+
+''
+' The source the values ask for (kept until the dialog closes); VTR_OX / VTR_OY = its place.
+FUNCTION TRB_source& ()
+    STATIC inside AS INTEGER
+    DIM want AS INTEGER
+    want = (UX_get$("INSIDE") = "-1")
+    IF want <> inside THEN SAFE_FREEIMAGE TRB.layer: SAFE_FREEIMAGE TRB.seen: TRB.layer = 0: TRB.seen = 0
+    inside = want
+    IF UX_get$("SOURCE") = "ALL" THEN
+        IF TRB.seen >= -1 THEN
+            TRB.seen = LAYERS_flatten&: VTR_OX = 0: VTR_OY = 0
+            IF want _ANDALSO TRB.seen < -1 THEN VTR_only_selected TRB.seen
+        END IF
+        VTR_OX = 0: VTR_OY = 0: TRB_source& = TRB.seen
+    ELSEIF VTR_can%(TRB.li) THEN
+        IF TRB.layer >= -1 THEN TRB.layer = VTR_source&(TRB.li, want): TRB.lx = VTR_OX: TRB.ly = VTR_OY
+        VTR_OX = TRB.lx: VTR_OY = TRB.ly: TRB_source& = TRB.layer
+    END IF
+END FUNCTION
+
+''
+' Trace with the values now: the model (VEC_), and it drawn.
+SUB TRB_trace ()
+    DIM img AS LONG, m AS _MEM, n AS LONG, i AS LONG, d AS STRING, t AS DOUBLE, w AS LONG, h AS LONG
+    t = TIMER(.001)
+    TRB.was = TRB_vals$(-1): TRB.dirty = 0: TRB.n = 0: TRB.nodes = 0: TRB.cols = 0
+    VTR_model
+    img = TRB_source&
+    IF img < -1 THEN
+        w = _WIDTH(img): h = _HEIGHT(img)
+        IF UX_get$("MODE") = "EXACT" _ORELSE UX_get$("MODE") = "ART" THEN
+            IF UX_get$("MODE") = "ART" THEN TRB.n = VTR_art&(img, TRB.cols, UX_get$("SHARP") = "-1") ELSE TRB.n = VTR_exact&(img, TRB.cols)
+            IF TRB.n < 0 THEN TRB.say = VTR_too_many$(TRB.cols)
+        ELSE
+            vs_options UX_num#("SPECK"), UX_num#("ROUND") / 100, UX_num#("TOL") / 100, UX_num#("TOUCH")
+            m = _MEMIMAGE(img)
+            IF UX_get$("MODE") = "COLORS" THEN n = vs_colors&(m.OFFSET, w, h, UX_num#("COLORS"), UX_num#("STACK")) ELSE n = vs_mask&(m.OFFSET, w, h, UX_num#("LIGHT"), ABS(UX_get$("INVERT") = "-1"))
+            _MEMFREE m
+            FOR i = 0 TO n - 1
+                d = SPACE$(vs_d&(i)): vs_text i, d
+                IF LEN(d) THEN VTX_add 0, VEC_hex$(vs_color~&(i)), VTX_shift$(d, VTR_OX, VTR_OY, 0, 1), vs_color~&(i): TRB.n = TRB.n + 1
+            NEXT i
+            TRB.cols = TRB.n
+        END IF
+    END IF
+    FOR i = 1 TO VEC_N: IF VEC_O(i).kind <> VEC_GROUP THEN TRB.nodes = TRB.nodes + LEN(VEC_O(i).d) \ VEC_NODE_SZ
+    NEXT i
+    IF TRB.n = 0 THEN TRB.say = "NOTHING TO TRACE THERE"
+    IF TRB.n > 0 THEN TRB.say = _TOSTR$(TRB.n) + _IIF(TRB.n = 1, " SHAPE, ", " SHAPES, ") + _TOSTR$(TRB.nodes) + " NODES, " + _TOSTR$(TRB.cols) + _IIF(TRB.cols = 1, " COLOR", " COLORS")
+    UX_set "STATUS", TRB.say
+    SAFE_FREEIMAGE TRB.made
+    TRB_draw
+    TRB_split img
+    _LOGTRACE "TRACE BITMAP: " + TRB.say + " in" + STR$(CLNG((TIMER(.001) - t) * 1000)) + " ms"
+END SUB
+
+''
+' TRB.made: the model as the layer will have it, or (FINE) enlarged, smooth, by QB64-PE's SVG loader.
+SUB TRB_draw ()
+    DIM w AS LONG, h AS LONG, t AS STRING, p AS LONG
+    w = SCRN.canvasW&: h = SCRN.canvasH&: TRB.made = 0: TRB.zm = 1
+    IF UX_get$("FINE") = "-1" THEN TRB.zm = _MAX(1, _MIN(8, _MIN(1200 \ w, 900 \ h)))
+    IF TRB.zm > 1 _ANDALSO TRB.n > 0 THEN
+        t = VEC_svg$(0): p = INSTR(t, ">")
+        IF INSTR(t, "<?xml") = 1 THEN p = INSTR(INSTR(t, "<svg"), t, ">")
+        TRB.made = _LOADIMAGE("<svg xmlns=" + CHR$(34) + "http://www.w3.org/2000/svg" + CHR$(34) + " width=" + CHR$(34) + _TOSTR$(w * TRB.zm) + CHR$(34) + " height=" + CHR$(34) + _TOSTR$(h * TRB.zm) + CHR$(34) + _
+                   " viewBox=" + CHR$(34) + "0 0 " + _TOSTR$(w) + " " + _TOSTR$(h) + CHR$(34) + MID$(t, p), 32, "memory")
+        IF TRB.made < -1 THEN EXIT SUB
+    END IF
+    TRB.zm = 1: TRB.made = VECR_picture&(0, w, h, VECM_aa%)
+END SUB
+
+''
+' The preview: checks, the source (img) left of the line, the trace right of it.
+SUB TRB_split (img AS LONG)
+    DIM w AS LONG, h AS LONG, x AS LONG, d AS LONG, y AS LONG, c1 AS _UNSIGNED LONG, c2 AS _UNSIGNED LONG, s AS INTEGER, i AS LONG
+    w = SCRN.canvasW& * TRB.zm: h = SCRN.canvasH& * TRB.zm: x = CLNG(TRB.split * w)
+    IF TRB.show < -1 THEN IF _WIDTH(TRB.show) <> w THEN _FREEIMAGE TRB.show: TRB.show = 0
+    IF TRB.show >= -1 THEN TRB.show = _NEWIMAGE(w, h, 32)
+    IF TRB.show >= -1 THEN EXIT SUB
+    s = CFG.TRANSPARENCY_CHECK_SIZE_X%: IF s < 1 THEN s = 8
+    s = s * TRB.zm
+    TRANSPARENCY_fade_colors c1, c2
+    d = _DEST: _DEST TRB.show: _BLEND TRB.show
+    FOR y = 0 TO h - 1 STEP s
+        FOR i = 0 TO w - 1 STEP s: LINE (i, y)-(i + s - 1, y + s - 1), _IIF(((i \ s) + (y \ s)) MOD 2, c2, c1), BF: NEXT i
+    NEXT y
+    IF x < w _ANDALSO TRB.made < -1 THEN _PUTIMAGE (x, 0), TRB.made, TRB.show, (x, 0)-(w - 1, h - 1)
+    IF x > 0 _ANDALSO img < -1 THEN
+        VIEW SCREEN (0, 0)-(x - 1, h - 1)
+        _PUTIMAGE (VTR_OX * TRB.zm, VTR_OY * TRB.zm)-((VTR_OX + _WIDTH(img)) * TRB.zm - 1, (VTR_OY + _HEIGHT(img)) * TRB.zm - 1), img, TRB.show
+        VIEW
+    END IF
+    IF x > 0 _ANDALSO x < w THEN
+        FOR y = 0 TO h - 1: PSET (x, y), _IIF(y MOD 4 < 2, _RGB32(255), _RGB32(0)): NEXT y
+    END IF
+    _DEST d
+    UX_canvas "PREVIEW", TRB.show
+END SUB
+
+SUB TRB_auto ()
+    DIM img AS LONG, m AS _MEM
+    img = TRB_source&: IF img >= -1 THEN EXIT SUB
+    m = _MEMIMAGE(img)
+    UX_set "LIGHT", _TOSTR$(vs_light&(m.OFFSET, _WIDTH(img), _HEIGHT(img)))
+    _MEMFREE m
+END SUB
+
+' =============================================================================
+' The dialog
+' =============================================================================
+
+SUB TRB_open (li0 AS INTEGER)
+    DIM ctx AS DIALOG_CTX, th AS INTEGER, fw AS INTEGER, fh AS INTEGER, mx AS INTEGER, my AS INTEGER, b AS INTEGER, held AS INTEGER, k AS LONG, r AS INTEGER, z AS INTEGER, i AS INTEGER
+    TRB.li = li0
+    IF TRB.li < 1 _ORELSE TRB.li > MAX_LAYERS THEN EXIT SUB
+    IF LAYERS(TRB.li).imgHandle& < -1 THEN IF VTR_ready%(TRB.li) = 0 THEN EXIT SUB
+    TRB.frm = 0: TRB.layer = 0: TRB.seen = 0: TRB.made = 0: TRB.show = 0: TRB.split = .5: TRB.say = "": TRB.qa = ""
+    r = UX_CUR
+    TRB_form
+    IF TRB.frm <= 0 THEN STATUS_flash "TRACE BITMAP: ITS FORM DID NOT LOAD": EXIT SUB
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, TRB_W, TRB_H
+    th = THEME.DIALOG_title_height%: fw = ctx.w - 2: fh = ctx.h - th - 1
+    TRB_trace
+    DO
+        DIALOG_poll_mouse ctx
+        b = 0
+        IF ctx.inputArmed _ANDALSO ctx.moveDrag = 0 THEN b = (ctx.mb1raw AND 1) OR (ctx.mb2raw AND 2) OR (ctx.mb3raw AND 4)
+        mx = ctx.mx - 1: my = ctx.my - th
+        IF held = 0 _ANDALSO (mx < 0 _ORELSE my < 0 _ORELSE mx >= fw _ORELSE my >= fh) THEN
+            UXD_mouse TRB.frm, -1, -1, 0
+        ELSE
+            UXD_mouse TRB.frm, mx, my, b: held = b
+            IF ctx.mwheel THEN UXD_wheel TRB.frm, ctx.mwheel
+        END IF
+        DO
+            k = _KEYHIT
+            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+            UX_use TRB.frm
+            IF k = 34304 THEN
+                UXIN_open TRB.frm, "TRACE BITMAP"
+            ELSEIF UX_drop_box&(2) > 0 THEN ' (an open list has the keys)
+                IF UXD_key%(TRB.frm, k) = 0 _ANDALSO k = 27 THEN UX_drop_close
+            ELSEIF k = 13 THEN
+                IF UX_typing% THEN UX_blur ' (what is typed counts)
+                TRB_events ctx: ctx.done = TRUE: ctx.result = TRUE
+            ELSEIF k = 27 THEN
+                IF UX_typing% THEN UX_blur ELSE ctx.done = TRUE: ctx.result = FALSE
+            ELSE
+                IF UXD_key%(TRB.frm, k) = 0 THEN _CONTINUE
+            END IF
+        LOOP
+        IF ctx.done = 0 THEN TRB_events ctx
+        IF ctx.closed THEN ctx.done = TRUE: ctx.result = FALSE
+        IF TRB.frm <= 0 THEN ctx.done = TRUE: ctx.result = FALSE: EXIT DO
+        UX_use TRB.frm
+        IF ctx.done = 0 _ANDALSO TRB.dirty _ANDALSO b = 0 _ANDALSO (TIMER(.001) - TRB.t > TRB_REST _ORELSE TIMER(.001) < TRB.t) THEN TRB_trace
+        DIALOG_draw_frame ctx, "TRACE BITMAP"
+        IF UXD_update%(TRB.frm, fw, fh) THEN TRB.qa = TRB.qa + " "
+        UXD_put TRB.frm, 1, th
+        IF LEN(DOCK_DUMP_PATH) THEN TRB_qa_dump ctx, th
+        DIALOG_blit_over ctx, 0, 0, 0
+    LOOP UNTIL ctx.done
+    IF TRB.frm > 0 THEN
+        UX_use TRB.frm
+        IF ctx.result THEN IF TRB_vals$(-1) <> TRB.was THEN TRB_trace
+        IF UX_preset_write%(TRB_dir$ + ".last", "DRAW TRACE BITMAP last values", TRB_vals$(0)) = 0 THEN _LOGINFO "TRACE BITMAP: the last values could not be kept"
+        z = (UX_get$("SOURCE") = "ALL")
+        UX_free
+    END IF
+    TRB.frm = 0
+    SAFE_FREEIMAGE TRB.layer: SAFE_FREEIMAGE TRB.seen: SAFE_FREEIMAGE TRB.made: SAFE_FREEIMAGE TRB.show
+    TRB.layer = 0: TRB.seen = 0: TRB.made = 0: TRB.show = 0
+    IF r > 0 THEN UX_use r
+    IF LEN(DOCK_DUMP_PATH) THEN TRB_qa_write "TRB 0" + CHR$(10)
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    IF ctx.result _ANDALSO TRB.n > 0 THEN
+        IF z THEN ' (all that is visible: above it all)
+            FOR i = 1 TO MAX_LAYERS
+                IF LAYERS(i).imgHandle& < -1 THEN IF LAYERS(i).zIndex% > LAYERS(TRB.li).zIndex% THEN TRB.li = i
+            NEXT i
+        END IF
+        IF VTR_layer%(TRB.li, " TRACE") THEN STATUS_flash "TRACED: " + TRB.say
+    ELSEIF ctx.result THEN
+        STATUS_flash "TRACE: " + TRB.say
+    END IF
+    VECX_ID = 0: VECX_SRC = "" ' (the model was the trace's)
+END SUB
+
+SUB TRB_events (ctx AS DIALOG_CTX)
+    DIM tg AS STRING, v AS STRING, kind AS INTEGER, ch AS INTEGER, img AS LONG, x AS SINGLE
+    IF TRB.frm <= 0 THEN EXIT SUB
+    UX_use TRB.frm
+    DO WHILE UX_poll%
+        kind = UX_EVENT.kind: tg = UCASE$(UX_EVENT.target): v = UX_EVENT.value
+        SELECT CASE kind
+            CASE UX_EV_CLICK
+                SELECT CASE tg
+                    CASE "OK": ctx.done = TRUE: ctx.result = TRUE
+                    CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                    CASE "AUTO": TRB_auto: ch = TRUE
+                    CASE "SAVE": TRB_save: EXIT DO
+                    CASE "DEL": TRB_delete: EXIT DO
+                END SELECT
+            CASE UX_EV_CHANGE, UX_EV_INPUT, UX_EV_RESET
+                IF tg = "PRESET" THEN
+                    IF LEN(v) THEN UX_set_values UX_preset_read$(TRB_dir$ + v + TRB_EXT): ch = TRUE
+                ELSEIF tg <> "STATUS" THEN
+                    ch = TRUE
+                END IF
+            CASE UX_EV_CANVAS
+                IF v = "DOWN" _ORELSE v = "DRAG" THEN
+                    x = UX_EVENT.x / _MAX(1, SCRN.canvasW& * TRB.zm): IF x < .02 THEN x = 0
+                    IF x > .98 THEN x = 1
+                    IF x <> TRB.split THEN TRB.split = x: img = TRB_source&: TRB_split img
+                END IF
+        END SELECT
+        IF TRB.frm <= 0 THEN EXIT SUB
+    LOOP
+    IF TRB.frm <= 0 THEN EXIT SUB
+    IF LEN(UX_changed$) THEN ch = TRUE ' (a segmented button, a slider's number)
+    IF ch THEN
+        UX_use TRB.frm
+        IF TRB_vals$(-1) <> TRB.was THEN TRB.dirty = TRUE: TRB.t = TIMER(.001)
+        v = TRB_preset$: IF UX_get$("PRESET") <> v THEN UX_set "PRESET", v
+    END IF
+END SUB
+
+' =============================================================================
+' QA: DOCK_DUMP + ".trace": TRB open shapes nodes colors split% dirty; TRBS its line; TRBV KEY=value;
+' CFXB ID x y w h (viewport px)
+' =============================================================================
+
+SUB TRB_qa_dump (ctx AS DIALOG_CTX, th AS INTEGER)
+    DIM t AS STRING, i AS INTEGER, id AS STRING, v AS STRING, p AS LONG, q AS LONG
+    t = "TRB 1" + DOCK_n$(TRB.n) + DOCK_n$(TRB.nodes) + DOCK_n$(TRB.cols) + DOCK_n$(CLNG(TRB.split * 100)) + DOCK_n$(TRB.dirty <> 0 _ORELSE TRB_vals$(-1) <> TRB.was) + CHR$(10) + "TRBS " + TRB.say + CHR$(10) + "TRBP " + UX_get$("PRESET") + CHR$(10)
+    v = TRB_vals$(-1): p = 1
+    DO WHILE p < LEN(v): q = INSTR(p, v, CHR$(10)): t = t + "TRBV " + MID$(v, p, q - p) + CHR$(10): p = q + 1: LOOP
+    DO
+        id = VEC_word$("OK CANCEL AUTO SAVE DEL PRESET PREVIEW c_MODE c_SOURCE c_STACK c_TOUCH INSIDE INVERT SHARP FINE n_LIGHT n_COLORS n_SPECK n_ROUND n_TOL", i): i = i + 1
+        IF LEN(id) = 0 THEN EXIT DO
+        v = CFX_qa_box$(ctx, id, 1, th): IF LEN(v) THEN t = t + v + CHR$(10)
+    LOOP
+    IF t <> TRB.qa THEN TRB_qa_write t: TRB.qa = t
+END SUB
+
+SUB TRB_qa_write (t AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".trace" FOR OUTPUT AS #f
+    PRINT #f, t;
+    CLOSE #f
+END SUB

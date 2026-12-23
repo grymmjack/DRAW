@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # workspace-simple.sh — QA test: the Simple built-in. Its [MENUS] ROOTS keeps
-# FILE/EDIT/VIEW/HELP only and its [TOOLBOX] is 10 buttons in 2 columns, so
+# FILE/EDIT/VIEW/HELP only and its [TOOLBOX] is 2 columns wide, so
 # the menu bar and the toolbox both change when switching to Default (and the
 # menu bar's SELECT/TOOLS/... come back).
 # QA-OPTIONS: WORKSPACE=simple

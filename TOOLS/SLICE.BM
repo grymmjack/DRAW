@@ -1,0 +1,551 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/SLICE.BM - slices and the Slice tool (SLC_). See SLICE.BI.
+' =============================================================================
+
+FUNCTION SLC_wants%
+    SLC_wants% = (CURRENT_TOOL% = TOOL_SLICE _ANDALSO TRANSFORM.ACTIVE = 0)
+END FUNCTION
+
+SUB SLC_new_document
+    SLC_N = 0: SLC.mode = SLC_DO_NONE: SLC.hov = 0: SLC.rbtn = 0
+END SUB
+
+SUB SLC_redraw
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+' =============================================================================
+' THE LIST
+' =============================================================================
+
+''
+' As text, a line each: x y w h format scale name.
+FUNCTION SLC_text$
+    DIM i AS LONG, s AS STRING
+    FOR i = 1 TO SLC_N
+        s = s + _TOSTR$(SLC_I(i).x) + " " + _TOSTR$(SLC_I(i).y) + " " + _TOSTR$(SLC_I(i).w) + " " + _TOSTR$(SLC_I(i).h) + " " + _TOSTR$(SLC_I(i).fmt) + " " + _TOSTR$(SLC_I(i).mag) + " " + SLC_NM(i) + CHR$(10)
+    NEXT i
+    SLC_text$ = s
+END FUNCTION
+
+''
+' n = how many numbers a line begins with (4: without format and scale).
+SUB SLC_from_text (s AS STRING, n AS INTEGER)
+    DIM p AS LONG, e AS LONG, l AS STRING, k AS INTEGER, v(1 TO 6) AS LONG
+    SLC_N = 0: p = 1
+    DO WHILE SLC_N < SLC_MAX
+        e = INSTR(p, s, CHR$(10)): IF e = 0 THEN EXIT DO
+        l = MID$(s, p, e - p): p = e + 1
+        FOR k = 1 TO n: v(k) = VAL(LEFT$(l, INSTR(l + " ", " "))): l = MID$(l, INSTR(l + " ", " ") + 1): NEXT k ' (VAL alone reads across spaces)
+        IF v(3) > 0 _ANDALSO v(4) > 0 THEN
+            SLC_add v(1), v(2), v(3), v(4), l
+            IF n > 4 THEN SLC_I(SLC_N).fmt = _MAX(0, _MIN(5, v(5))): SLC_I(SLC_N).mag = _MAX(1, _MIN(SLC_MAG_MAX, v(6)))
+        END IF
+    LOOP
+END SUB
+
+SUB SLC_add (x AS LONG, y AS LONG, w AS LONG, h AS LONG, nm AS STRING)
+    IF SLC_N >= SLC_MAX THEN EXIT SUB
+    SLC_N = SLC_N + 1
+    SLC_I(SLC_N).x = x: SLC_I(SLC_N).y = y: SLC_I(SLC_N).w = w: SLC_I(SLC_N).h = h: SLC_I(SLC_N).sel = 0: SLC_I(SLC_N).fmt = 0: SLC_I(SLC_N).mag = 1
+    IF LEN(nm) THEN SLC_NM(SLC_N) = nm ELSE SLC_NM(SLC_N) = SLC_free_name$("slice ")
+END SUB
+
+''
+' stem + the first number no slice has.
+FUNCTION SLC_free_name$ (stem AS STRING)
+    DIM n AS LONG, i AS LONG, hit AS INTEGER, t AS STRING
+    DO
+        n = n + 1: hit = 0: t = stem + _TOSTR$(n)
+        FOR i = 1 TO SLC_N - 1: IF LCASE$(SLC_NM(i)) = LCASE$(t) THEN hit = -1: EXIT FOR
+        NEXT i
+    LOOP WHILE hit
+    SLC_free_name$ = t
+END FUNCTION
+
+FUNCTION SLC_chunk$
+    IF SLC_N THEN SLC_chunk$ = "SL02" + SLC_text$
+END FUNCTION
+
+SUB SLC_read_chunk (s AS STRING)
+    SELECT CASE LEFT$(s, 4)
+        CASE "SL01": SLC_from_text MID$(s, 5), 4
+        CASE "SL02": SLC_from_text MID$(s, 5), 6
+        CASE ELSE: _LOGWARN "SLC_read_chunk: unknown drSl version"
+    END SELECT
+END SUB
+
+SUB SLC_begin
+    SLC_BEFORE = SLC_text$
+END SUB
+
+SUB SLC_commit (label AS STRING)
+    DIM t AS STRING
+    t = SLC_text$: IF t = SLC_BEFORE THEN EXIT SUB
+    HISTORY_record_slices SLC_BEFORE, t, label
+    HISTORY_saved_this_frame% = TRUE
+    SLC_redraw
+END SUB
+
+''
+' Undo / redo: the list as it was, what is picked kept (by place in the list, by name when it is
+' another long).
+SUB SLC_history_apply (s AS STRING)
+    DIM i AS LONG, p AS STRING, n AS LONG
+    n = SLC_N
+    FOR i = 1 TO SLC_N: SLC_W(i) = SLC_I(i): IF SLC_I(i).sel THEN p = p + CHR$(10) + SLC_NM(i) + CHR$(10)
+    NEXT i
+    SLC_from_text s, 6: SLC.mode = SLC_DO_NONE: SLC.hov = 0
+    FOR i = 1 TO SLC_N: SLC_I(i).sel = _IIF(n = SLC_N, SLC_W(i).sel, INSTR(p, CHR$(10) + SLC_NM(i) + CHR$(10)) > 0): NEXT i
+    SLC_redraw
+END SUB
+
+FUNCTION SLC_picked&
+    DIM i AS LONG, n AS LONG
+    FOR i = 1 TO SLC_N: n = n - (SLC_I(i).sel <> 0): NEXT i
+    SLC_picked& = n
+END FUNCTION
+
+SUB SLC_none
+    DIM i AS LONG
+    FOR i = 1 TO SLC_N: SLC_I(i).sel = 0: NEXT i
+END SUB
+
+' =============================================================================
+' THE POINTER
+' =============================================================================
+
+''
+' The nearest edge between pixels to the pointer, on the grid while it snaps, on the canvas.
+SUB SLC_at (x AS LONG, y AS LONG)
+    DIM sx AS INTEGER, sy AS INTEGER
+    sx = _MAX(-32000, _MIN(32000, INT(MOUSE.FX + .5))): sy = _MAX(-32000, _MIN(32000, INT(MOUSE.FY + .5)))
+    IF MODIFIERS.alt% = 0 THEN GRID_snap_xy sx, sy
+    x = _MAX(0, _MIN(SCRN.canvasW&, sx)): y = _MAX(0, _MIN(SCRN.canvasH&, sy))
+END SUB
+
+''
+' What is under the pointer: the slice (the picked ones first, then the smallest), 0 = none; the
+' sides of it within reach of the pointer (picked slices only) in hx, hy.
+FUNCTION SLC_hit& (hx AS INTEGER, hy AS INTEGER)
+    DIM i AS LONG, r AS DOUBLE, a AS DOUBLE, best AS DOUBLE, k AS LONG, x AS DOUBLE, y AS DOUBLE, u AS INTEGER, v AS INTEGER, c AS DOUBLE
+    hx = 0: hy = 0: x = MOUSE.FX: y = MOUSE.FY: r = 5 / SCRN.zoom!
+    FOR i = 1 TO SLC_N
+        IF SLC_I(i).sel THEN
+            IF x > SLC_I(i).x - r _ANDALSO x < SLC_I(i).x + SLC_I(i).w + r _ANDALSO y > SLC_I(i).y - r _ANDALSO y < SLC_I(i).y + SLC_I(i).h + r THEN
+                u = 0: v = 0: c = _MIN(r, SLC_I(i).w / 3)
+                IF x < SLC_I(i).x + c THEN u = -1
+                IF x > SLC_I(i).x + SLC_I(i).w - c THEN u = 1
+                c = _MIN(r, SLC_I(i).h / 3)
+                IF y < SLC_I(i).y + c THEN v = -1
+                IF y > SLC_I(i).y + SLC_I(i).h - c THEN v = 1
+                IF u <> 0 _ORELSE v <> 0 THEN hx = u: hy = v: SLC_hit& = i: EXIT FUNCTION
+            END IF
+        END IF
+    NEXT i
+    best = 1E30
+    FOR i = 1 TO SLC_N
+        IF x >= SLC_I(i).x _ANDALSO y >= SLC_I(i).y _ANDALSO x < SLC_I(i).x + SLC_I(i).w _ANDALSO y < SLC_I(i).y + SLC_I(i).h THEN
+            a = CDBL(SLC_I(i).w) * SLC_I(i).h: IF SLC_I(i).sel THEN a = a - 1E15
+            IF a <= best THEN best = a: k = i
+        END IF
+    NEXT i
+    SLC_hit& = k
+END FUNCTION
+
+SUB SLC_mouse (rawX AS INTEGER, rawY AS INTEGER)
+    DIM h AS LONG, u AS INTEGER, v AS INTEGER
+    IF SLC.mode = SLC_DO_NONE _ANDALSO MOUSE.B1% = 0 THEN
+        IF MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 THEN
+            IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
+            h = SLC_hit&(u, v)
+            IF h THEN IF SLC_I(h).sel = 0 THEN SLC_none: SLC_I(h).sel = -1
+            SLC.rbtn = -1: SLC_redraw: EXIT SUB
+        ELSEIF SLC.rbtn THEN
+            IF MOUSE.B2% = 0 THEN SLC.rbtn = 0: SLC_MENU_NEXT = TRUE: DOCK_menu_open 0, rawX, rawY
+            EXIT SUB
+        END IF
+    END IF
+    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN
+        SLC_press
+    ELSEIF MOUSE.B1% THEN
+        SLC_hold
+    ELSE
+        IF SLC.mode THEN SLC_release
+        h = SLC_hit&(u, v): IF h <> SLC.hov THEN SLC.hov = h: SLC_redraw
+    END IF
+END SUB
+
+SUB SLC_press
+    DIM h AS LONG, i AS LONG
+    SLC.mode = SLC_DO_DONE
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
+    SLC_begin: SLC.moved = 0: SLC.fx = MOUSE.FX: SLC.fy = MOUSE.FY
+    SLC_at SLC.px, SLC.py
+    h = SLC_hit&(SLC.hx, SLC.hy): SLC.k = h
+    IF h = 0 THEN
+        IF MODIFIERS.shift% = 0 THEN SLC_none
+        SLC.mode = SLC_DO_NEW
+    ELSEIF SLC.hx <> 0 _ORELSE SLC.hy <> 0 THEN
+        SLC.mode = SLC_DO_SIZE
+    ELSEIF TIMER(.001) - SLC.lastT < .4 _ANDALSO TIMER(.001) >= SLC.lastT _ANDALSO SLC.lastK = h THEN
+        SLC.lastT = 0: SLC_rename: EXIT SUB
+    ELSE
+        IF MODIFIERS.shift% THEN
+            SLC_I(h).sel = (SLC_I(h).sel = 0)
+        ELSEIF SLC_I(h).sel = 0 THEN
+            SLC_none: SLC_I(h).sel = -1
+        END IF
+        SLC.mode = SLC_DO_MOVE
+    END IF
+    SLC.lastT = TIMER(.001): SLC.lastK = h
+    FOR i = 1 TO SLC_N: SLC_W(i) = SLC_I(i): NEXT i
+    SLC_redraw
+END SUB
+
+SUB SLC_hold
+    DIM x AS LONG, y AS LONG, i AS LONG, dx AS LONG, dy AS LONG, w AS SLC_ITEM
+    IF SLC.mode = SLC_DO_DONE _ORELSE SLC.mode = SLC_DO_NONE THEN EXIT SUB
+    IF SLC.moved = 0 THEN ' (a click is not a drag)
+        IF ABS(MOUSE.FX - SLC.fx) * SCRN.zoom! < 3 _ANDALSO ABS(MOUSE.FY - SLC.fy) * SCRN.zoom! < 3 THEN EXIT SUB
+        SLC.moved = -1: SLC.lastT = 0
+    END IF
+    SLC_at x, y
+    SELECT CASE SLC.mode
+        CASE SLC_DO_NEW
+            IF SLC.k = 0 THEN
+                IF SLC_N >= SLC_MAX THEN SLC.mode = SLC_DO_DONE: STATUS_flash "SLICES: NO MORE THAN" + STR$(SLC_MAX): EXIT SUB
+                SLC_add x, y, 0, 0, "": SLC.k = SLC_N: SLC_I(SLC.k).sel = -1
+            END IF
+            dx = x - SLC.px: dy = y - SLC.py
+            IF MODIFIERS.shift% THEN i = _MIN(ABS(dx), ABS(dy)): dx = i * _IIF(dx < 0, -1, 1): dy = i * _IIF(dy < 0, -1, 1) ' (square)
+            SLC_I(SLC.k).x = _MIN(SLC.px, SLC.px + dx): SLC_I(SLC.k).w = ABS(dx)
+            SLC_I(SLC.k).y = _MIN(SLC.py, SLC.py + dy): SLC_I(SLC.k).h = ABS(dy)
+        CASE SLC_DO_MOVE ' (the pressed one lands on the grid, the others go along)
+            x = SLC_W(SLC.k).x + INT(MOUSE.FX - SLC.fx + .5): y = SLC_W(SLC.k).y + INT(MOUSE.FY - SLC.fy + .5)
+            IF MODIFIERS.shift% THEN IF ABS(MOUSE.FX - SLC.fx) >= ABS(MOUSE.FY - SLC.fy) THEN y = SLC_W(SLC.k).y ELSE x = SLC_W(SLC.k).x
+            DIM sx AS INTEGER, sy AS INTEGER
+            sx = _MAX(-32000, _MIN(32000, x)): sy = _MAX(-32000, _MIN(32000, y)): IF MODIFIERS.alt% = 0 THEN GRID_snap_xy sx, sy
+            SLC_shift sx - SLC_W(SLC.k).x, sy - SLC_W(SLC.k).y
+        CASE SLC_DO_SIZE
+            w = SLC_W(SLC.k)
+            IF SLC.hx < 0 THEN w.w = w.x + w.w - x: w.x = x
+            IF SLC.hx > 0 THEN w.w = x - w.x
+            IF SLC.hy < 0 THEN w.h = w.y + w.h - y: w.y = y
+            IF SLC.hy > 0 THEN w.h = y - w.y
+            IF w.w < 0 THEN w.x = w.x + w.w: w.w = -w.w
+            IF w.h < 0 THEN w.y = w.y + w.h: w.h = -w.h
+            IF w.w > 0 _ANDALSO w.h > 0 THEN SLC_I(SLC.k) = w
+    END SELECT
+    IF SLC.k THEN STATUS_flash UCASE$(SLC_NM(SLC.k)) + ": " + _TOSTR$(SLC_I(SLC.k).w) + " X " + _TOSTR$(SLC_I(SLC.k).h) + " AT " + _TOSTR$(SLC_I(SLC.k).x) + ", " + _TOSTR$(SLC_I(SLC.k).y)
+    SLC_redraw
+END SUB
+
+''
+' The picked slices dx, dy from where they were at the press (SLC_W), together and on the canvas.
+SUB SLC_shift (dx0 AS LONG, dy0 AS LONG)
+    DIM i AS LONG, dx AS LONG, dy AS LONG
+    dx = dx0: dy = dy0
+    FOR i = 1 TO SLC_N
+        IF SLC_I(i).sel THEN
+            dx = _MAX(-SLC_W(i).x, _MIN(_MAX(0, SCRN.canvasW& - SLC_W(i).x - SLC_W(i).w), dx))
+            dy = _MAX(-SLC_W(i).y, _MIN(_MAX(0, SCRN.canvasH& - SLC_W(i).y - SLC_W(i).h), dy))
+        END IF
+    NEXT i
+    FOR i = 1 TO SLC_N
+        IF SLC_I(i).sel THEN SLC_I(i).x = SLC_W(i).x + dx: SLC_I(i).y = SLC_W(i).y + dy
+    NEXT i
+END SUB
+
+SUB SLC_release
+    DIM m AS INTEGER
+    m = SLC.mode: SLC.mode = SLC_DO_NONE
+    IF m = SLC_DO_NEW _ANDALSO SLC.k > 0 THEN
+        IF SLC_I(SLC.k).w = 0 _ORELSE SLC_I(SLC.k).h = 0 THEN SLC_N = SLC_N - 1: SLC.hov = 0 ELSE SOUND_play SND_POINT
+    END IF
+    IF SLC.moved THEN SLC_commit _IIF(m = SLC_DO_NEW, "New Slice", _IIF(m = SLC_DO_MOVE, "Move Slice", "Resize Slice"))
+    SLC_redraw
+END SUB
+
+SUB SLC_nudge (dx AS LONG, dy AS LONG)
+    DIM i AS LONG
+    IF SLC_picked& = 0 THEN EXIT SUB
+    SLC_begin
+    FOR i = 1 TO SLC_N: SLC_W(i) = SLC_I(i): NEXT i
+    SLC_shift dx, dy
+    SLC_commit "Move Slice"
+END SUB
+
+''
+' Esc: a drag taken back, else nothing picked. TRUE = it took the key.
+FUNCTION SLC_escape%
+    IF SLC_wants% = 0 THEN EXIT FUNCTION
+    IF SLC.mode <> SLC_DO_NONE _ANDALSO SLC.mode <> SLC_DO_DONE THEN
+        SLC_history_apply SLC_BEFORE: SLC.mode = SLC_DO_DONE
+    ELSEIF SLC_picked& THEN
+        SLC_none
+    ELSE
+        EXIT FUNCTION
+    END IF
+    SLC_escape% = -1: SLC_redraw
+END FUNCTION
+
+''
+' Delete / Select All with the Slice tool are about slices.
+FUNCTION SLC_cmd_filter% (act AS INTEGER)
+    IF SLC_wants% = 0 THEN EXIT FUNCTION
+    SELECT CASE act
+        CASE 306, 308: IF SLC_picked& THEN SLC_action SLC_ACT_DELETE: SLC_cmd_filter% = -1
+        CASE 310: IF SLC_N THEN SLC_action SLC_ACT_ALL: SLC_cmd_filter% = -1
+    END SELECT
+END FUNCTION
+
+' =============================================================================
+' COMMANDS
+' =============================================================================
+
+SUB SLC_action (act AS INTEGER)
+    DIM i AS LONG, k AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG, n AS LONG, f AS INTEGER
+    SELECT CASE act
+        CASE SLC_ACT_TOOL: SLC_select_tool
+        CASE SLC_ACT_FRAMES
+            IF ANIM.active = 0 THEN STATUS_flash "SLICES: THE DOCUMENT HAS NO FRAMES": EXIT SUB
+            SLC_begin: SLC_N = 0
+            FOR f = 1 TO _MIN(ANIM.count, SLC_MAX)
+                IF ANIM_cell_rect%(f, x, y, w, h) THEN SLC_add x, y, w, h, "frame " + _TOSTR$(f)
+            NEXT f
+            SLC_made "Slices from Frames"
+        CASE SLC_ACT_GRID
+            w = GRID.gridWidth%: h = GRID.gridHeight%
+            IF w < 1 _ORELSE h < 1 THEN EXIT SUB
+            n = ((SCRN.canvasW& + w - 1) \ w) * ((SCRN.canvasH& + h - 1) \ h)
+            IF n > SLC_MAX THEN STATUS_flash "SLICES:" + STR$(n) + " GRID CELLS ARE TOO MANY - MAKE THE GRID BIGGER": EXIT SUB
+            SLC_begin: SLC_N = 0
+            FOR y = 0 TO SCRN.canvasH& - 1 STEP h
+                FOR x = 0 TO SCRN.canvasW& - 1 STEP w
+                    SLC_add x, y, _MIN(w, SCRN.canvasW& - x), _MIN(h, SCRN.canvasH& - y), "slice " + _TOSTR$(SLC_N + 1)
+                NEXT x
+            NEXT y
+            SLC_made "Slices from Grid"
+        CASE SLC_ACT_SEL
+            IF IMGADJ_sel_bbox%(x, y, w, h) = 0 THEN STATUS_flash "SLICES: SELECT SOMETHING FIRST": EXIT SUB
+            x = _MAX(0, x): y = _MAX(0, y): w = _MIN(SCRN.canvasW& - 1, w) - x + 1: h = _MIN(SCRN.canvasH& - 1, h) - y + 1
+            IF w < 1 _ORELSE h < 1 _ORELSE SLC_N >= SLC_MAX THEN EXIT SUB
+            SLC_begin: SLC_none: SLC_add x, y, w, h, "": SLC_I(SLC_N).sel = -1
+            SLC_made "Slice from Selection"
+        CASE SLC_ACT_RENAME: SLC_rename
+        CASE SLC_ACT_DELETE, SLC_ACT_CLEAR
+            IF act = SLC_ACT_DELETE _ANDALSO SLC_picked& = 0 THEN EXIT SUB
+            SLC_begin
+            FOR i = 1 TO SLC_N
+                IF act = SLC_ACT_DELETE _ANDALSO SLC_I(i).sel = 0 THEN k = k + 1: SLC_I(k) = SLC_I(i): SLC_NM(k) = SLC_NM(i)
+            NEXT i
+            SLC_N = k: SLC.hov = 0
+            SLC_commit "Delete Slices"
+        CASE SLC_ACT_ALL: FOR i = 1 TO SLC_N: SLC_I(i).sel = -1: NEXT i
+        CASE SLC_ACT_EXPORT, SLC_ACT_EXPORT_SEL: SLC_export_ask act = SLC_ACT_EXPORT_SEL
+    END SELECT
+    SLC_redraw
+END SUB
+
+SUB SLC_made (label AS STRING)
+    SLC.hov = 0: SLC_commit label: SLC_select_tool
+    STATUS_flash _TOSTR$(SLC_N) + _IIF(SLC_N = 1, " SLICE", " SLICES")
+END SUB
+
+SUB SLC_select_tool
+    IF CURRENT_TOOL% <> TOOL_SLICE THEN
+        IF CURRENT_TOOL% <> TOOL_PICKER THEN PREVIOUS_TOOL% = CURRENT_TOOL%
+        CURRENT_TOOL% = TOOL_SLICE
+        TOOLS_reset_all FALSE
+        SLC.mode = SLC_DO_NONE: SLC.hov = 0
+        STATUS_flash "SLICE: DRAG A BOX. CLICK PICKS ONE, RIGHT-CLICK: ITS MENU"
+    END IF
+    SLC_redraw
+END SUB
+
+FUNCTION SLC_enabled% (act AS INTEGER)
+    SELECT CASE act
+        CASE SLC_ACT_FRAMES: SLC_enabled% = (ANIM.active <> 0)
+        CASE SLC_ACT_SEL: SLC_enabled% = SELECTION_has_active%
+        CASE SLC_ACT_RENAME: SLC_enabled% = (SLC_picked& = 1)
+        CASE SLC_ACT_DELETE, SLC_ACT_EXPORT_SEL: SLC_enabled% = (SLC_picked& > 0)
+        CASE SLC_ACT_CLEAR, SLC_ACT_EXPORT, SLC_ACT_ALL: SLC_enabled% = (SLC_N > 0)
+        CASE ELSE: SLC_enabled% = -1
+    END SELECT
+END FUNCTION
+
+SUB SLC_rename
+    DIM i AS LONG, k AS LONG, t AS STRING
+    SLC.mode = SLC_DO_DONE
+    FOR i = 1 TO SLC_N: IF SLC_I(i).sel THEN k = i: EXIT FOR
+    NEXT i
+    IF k = 0 THEN EXIT SUB
+    t = SLC_clean_name$(LPPR_prompt$("Rename Slice", "Its name, and its file's:", SLC_NM(k)))
+    IF LEN(t) = 0 _ORELSE t = SLC_NM(k) THEN EXIT SUB
+    SLC_begin: SLC_NM(k) = t: SLC_commit "Rename Slice"
+END SUB
+
+FUNCTION SLC_clean_name$ (nm AS STRING)
+    DIM t AS STRING, i AS LONG
+    t = LEFT$(nm, 120)
+    FOR i = 1 TO LEN(t): IF ASC(t, i) < 32 THEN ASC(t, i) = 32
+    NEXT i
+    SLC_clean_name$ = _TRIM$(t)
+END FUNCTION
+
+SUB SLC_register_menu (root AS INTEGER)
+    DIM c AS INTEGER
+    c = MENUBAR_register_submenu_parent%("SLICES", root)
+    MENUBAR_register_submenu_child "SLICE TOOL", "Alt+K", root, SLC_ACT_TOOL, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "FROM FRAMES", "", root, SLC_ACT_FRAMES, c
+    MENUBAR_register_submenu_child "FROM GRID", "", root, SLC_ACT_GRID, c
+    MENUBAR_register_submenu_child "FROM SELECTION", "", root, SLC_ACT_SEL, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "RENAME...", "", root, SLC_ACT_RENAME, c
+    MENUBAR_register_submenu_child "DELETE SELECTED", "Del", root, SLC_ACT_DELETE, c
+    MENUBAR_register_submenu_child "DELETE ALL", "", root, SLC_ACT_CLEAR, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "EXPORT SLICES...", "", root, SLC_ACT_EXPORT, c
+END SUB
+
+SUB SLC_register_commands
+    CMD_register "Slice Tool (boxes of the canvas, each exported as its own picture)", "Alt+K", CMD_CAT_TOOL, SLC_ACT_TOOL
+    CMD_register "Slices from Frames", "", CMD_CAT_TOOL, SLC_ACT_FRAMES
+    CMD_register "Slices from Grid", "", CMD_CAT_TOOL, SLC_ACT_GRID
+    CMD_register "Slice from Selection", "", CMD_CAT_TOOL, SLC_ACT_SEL
+    CMD_register "Rename Slice", "", CMD_CAT_TOOL, SLC_ACT_RENAME
+    CMD_register "Delete Selected Slices", "", CMD_CAT_TOOL, SLC_ACT_DELETE
+    CMD_register "Delete All Slices", "", CMD_CAT_TOOL, SLC_ACT_CLEAR
+    CMD_register "Export Slices (a file each)", "", CMD_CAT_FILE, SLC_ACT_EXPORT
+    CMD_register "Export Selected Slices (a file each)", "", CMD_CAT_FILE, SLC_ACT_EXPORT_SEL
+END SUB
+
+''
+' The right-click menu (DOCK_menu_build).
+SUB SLC_menu_build
+    DIM n AS INTEGER, k AS LONG
+    k = SLC_picked&
+    POPUP_MENU_clear_items
+    VECM_row n, _IIF(k, _TOSTR$(k) + _IIF(k = 1, " SLICE", " SLICES"), "SLICES"), "", -1, 0
+    VECM_line n
+    VECM_row n, "RENAME...", "", SLC_ACT_RENAME, SLC_enabled%(SLC_ACT_RENAME)
+    VECM_row n, "EXPORT SELECTED...", "", SLC_ACT_EXPORT_SEL, k > 0
+    VECM_row n, "DELETE", "Del", SLC_ACT_DELETE, k > 0
+    VECM_line n
+    VECM_row n, "SELECT ALL", "Ctrl+A", SLC_ACT_ALL, SLC_N > 0
+    VECM_row n, "FROM FRAMES", "", SLC_ACT_FRAMES, SLC_enabled%(SLC_ACT_FRAMES)
+    VECM_row n, "FROM GRID", "", SLC_ACT_GRID, -1
+    VECM_row n, "FROM SELECTION", "", SLC_ACT_SEL, SLC_enabled%(SLC_ACT_SEL)
+    VECM_row n, "DELETE ALL", "", SLC_ACT_CLEAR, SLC_N > 0
+    VECM_line n
+    VECM_row n, "EXPORT ALL...", "", SLC_ACT_EXPORT, SLC_N > 0
+    VECM_line n
+    VECM_row n, _IIF(CFG.LAYER_PROPS_PANEL%, "HIDE PROPERTIES", "PROPERTIES..."), "", LPP_ACT_PANEL, -1
+    DOCK_UI.menuN = n
+END SUB
+
+' =============================================================================
+' EXPORT
+' =============================================================================
+
+''
+' Slice i's file in folder d (which ends with a separator): its name, with a number when an
+' earlier one (so many of them, picked) has it already.
+FUNCTION SLC_file$ (i AS LONG, picked AS INTEGER)
+    DIM t AS STRING, k AS LONG, n AS INTEGER
+    t = LCASE$(EXPLX_safe_file$(SLC_NM(i)))
+    FOR k = 1 TO i - 1
+        IF picked = 0 _ORELSE SLC_I(k).sel <> 0 THEN IF SLC_I(k).fmt = SLC_I(i).fmt THEN n = n - (LCASE$(EXPLX_safe_file$(SLC_NM(k))) = t)
+    NEXT k
+    SLC_file$ = EXPLX_safe_file$(SLC_NM(i)) + _IIF(n, " (" + _TOSTR$(n + 1) + ")", "") + "." + LCASE$(VEC_word$(SLC_FORMATS, SLC_I(i).fmt))
+END FUNCTION
+
+SUB SLC_export_ask (picked AS INTEGER)
+    STATIC lastDir AS STRING
+    DIM d AS STRING, i AS LONG, n AS LONG
+    IF SLC_N = 0 THEN STATUS_flash "EXPORT SLICES: THERE ARE NONE - TOOLS > SLICES MAKES THEM": EXIT SUB
+    IF LEN(lastDir) = 0 THEN lastDir = EXPLX_default_dest$
+    POINTER_hide_for_dialog
+    d = DRAW_choose_folder$("EXPORT SLICES TO", lastDir)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    IF LEN(d) = 0 THEN EXIT SUB
+    lastDir = d
+    FOR i = 1 TO SLC_N
+        IF picked = 0 _ORELSE SLC_I(i).sel <> 0 THEN n = n - (_FILEEXISTS(d + PATHS_sep$ + SLC_file$(i, picked)) <> 0)
+    NEXT i
+    IF n THEN IF LPPR_confirm%("Export Slices", _TOSTR$(n) + _IIF(n = 1, " file is", " files are") + " there already. Replace?") = 0 THEN EXIT SUB
+    n = SLC_export&(d, picked)
+    IF n < 0 THEN STATUS_flash "EXPORT SLICES: SOME WERE NOT WRITTEN TO " + d ELSE STATUS_flash "EXPORTED" + STR$(n) + _IIF(n = 1, " SLICE TO ", " SLICES TO ") + d
+END SUB
+
+''
+' Every slice (picked: only those) of all that is visible as a file in folder dir: how many, -1 =
+' one could not be written.
+FUNCTION SLC_export& (dir AS STRING, picked AS INTEGER)
+    DIM i AS LONG, n AS LONG, f AS LONG, img AS LONG, d AS STRING, bad AS INTEGER
+    d = dir: IF RIGHT$(d, 1) <> "/" _ANDALSO RIGHT$(d, 1) <> PATHS_sep$ THEN d = d + PATHS_sep$
+    f = LAYERS_flatten&: IF f >= -1 THEN SLC_export& = -1: EXIT FUNCTION
+    FOR i = 1 TO SLC_N
+        IF picked = 0 _ORELSE SLC_I(i).sel <> 0 THEN
+            img = _NEWIMAGE(SLC_I(i).w * SLC_I(i).mag, SLC_I(i).h * SLC_I(i).mag, 32)
+            IF img < -1 THEN
+                _DONTBLEND img: _DONTBLEND f
+                _PUTIMAGE (0, 0)-(_WIDTH(img) - 1, _HEIGHT(img) - 1), f, img, (SLC_I(i).x, SLC_I(i).y)-(SLC_I(i).x + SLC_I(i).w - 1, SLC_I(i).y + SLC_I(i).h - 1)
+                IF EXPLX_save_image%(d + SLC_file$(i, picked), img) THEN n = n + 1 ELSE bad = -1
+                _FREEIMAGE img
+            ELSE
+                bad = -1
+            END IF
+        END IF
+    NEXT i
+    _FREEIMAGE f
+    SLC_export& = _IIF(bad, -1, n)
+END FUNCTION
+
+' =============================================================================
+' WHAT IS DRAWN (dx, dy = the canvas's corner on the screen)
+' =============================================================================
+
+SUB SLC_render (dx AS LONG, dy AS LONG)
+    DIM i AS LONG, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, z AS DOUBLE, c AS _UNSIGNED LONG, u AS INTEGER, v AS INTEGER, s AS INTEGER, t AS STRING, oldFont AS LONG
+    z = SCRN.zoom!: s = THEME.TRANSFORM_FRAME_HANDLE_SIZE%: oldFont = _FONT: _FONT 8
+    FOR i = 1 TO SLC_N
+        x1 = dx + INT(SLC_I(i).x * z): y1 = dy + INT(SLC_I(i).y * z): x2 = dx + INT((SLC_I(i).x + SLC_I(i).w) * z) - 1: y2 = dy + INT((SLC_I(i).y + SLC_I(i).h) * z) - 1
+        c = _IIF(SLC_I(i).sel, THEME.TRANSFORM_NODE_SEL_COLOR~&, THEME.TRANSFORM_FRAME_COLOR~&)
+        IF SLC_I(i).sel THEN LINE (x1, y1)-(x2, y2), _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), 40), BF
+        LINE (x1, y1)-(x2, y2), _RGB32(30, 30, 30), B
+        LINE (x1, y1)-(x2, y2), c, B, _IIF(SLC_I(i).sel _ORELSE i = SLC.hov, &HFFFF, &HF0F0)
+        t = _TOSTR$(i) ' its number, in the corner when there is room
+        IF x2 - x1 > LEN(t) * 8 + 6 _ANDALSO y2 - y1 > 14 THEN
+            LINE (x1, y1)-(x1 + LEN(t) * 8 + 2, y1 + 9), c, BF
+            COLOR _IIF(_RED32(c) * 3 + _GREEN32(c) * 6 + _BLUE32(c) > 1300, _RGB32(0, 0, 0), _RGB32(255, 255, 255)), 0
+            _PRINTSTRING (x1 + 2, y1 + 1), t
+        END IF
+        IF SLC_I(i).sel THEN
+            FOR u = 0 TO 2
+                FOR v = 0 TO 2
+                    IF u <> 1 _ORELSE v <> 1 THEN
+                        LINE (x1 + (x2 - x1) * u \ 2 - s, y1 + (y2 - y1) * v \ 2 - s)-(x1 + (x2 - x1) * u \ 2 + s, y1 + (y2 - y1) * v \ 2 + s), _RGB32(30, 30, 30), BF
+                        LINE (x1 + (x2 - x1) * u \ 2 - s + 1, y1 + (y2 - y1) * v \ 2 - s + 1)-(x1 + (x2 - x1) * u \ 2 + s - 1, y1 + (y2 - y1) * v \ 2 + s - 1), THEME.TRANSFORM_FRAME_HANDLE_COLOR~&, BF
+                    END IF
+                NEXT v
+            NEXT u
+        END IF
+    NEXT i
+    _FONT oldFont
+END SUB
+
+''
+' For QA: SLICE tool count picked, SLICEB i x y w h sel name, SLICEF i format scale file.
+FUNCTION SLC_dump$
+    DIM s AS STRING, i AS LONG
+    s = "SLICE" + DOCK_n$(-(CURRENT_TOOL% = TOOL_SLICE)) + DOCK_n$(SLC_N) + DOCK_n$(SLC_picked&) + CHR$(10)
+    FOR i = 1 TO _MIN(SLC_N, 40)
+        s = s + "SLICEB" + DOCK_n$(i) + DOCK_n$(SLC_I(i).x) + DOCK_n$(SLC_I(i).y) + DOCK_n$(SLC_I(i).w) + DOCK_n$(SLC_I(i).h) + DOCK_n$(-(SLC_I(i).sel <> 0)) + " " + SLC_NM(i) + CHR$(10) + "SLICEF" + DOCK_n$(i) + " " + VEC_word$(SLC_FORMATS, SLC_I(i).fmt) + DOCK_n$(SLC_I(i).mag) + " " + SLC_file$(i, 0) + CHR$(10)
+    NEXT i
+    SLC_dump$ = s
+END FUNCTION

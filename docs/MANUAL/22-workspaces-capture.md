@@ -25,9 +25,9 @@ only remembers *which* workspace you were in, so it reopens there.
 
 | Workspace | What it is |
 | --- | --- |
-| **Default** | The stock layout DRAW starts in (file `default-2.workspace`, once called Default 2): the workflow buttons, a 4-column toolbox (with MyPaint, Capture Screen, New from AI and Anti-Aliasing buttons), organizer and Drawer on the left with the edit bar beside them; Layers and the advanced bar on the right; Tool Options and the Text Bar on top. **Leave Workspace** comes back here. |
+| **Default** | The stock layout DRAW starts in (file `default-2.workspace`, once called Default 2): the workflow buttons, a 4-column toolbox (with MyPaint, Capture Screen, New from AI and Anti-Aliasing buttons; every built-in workspace but Annotate has these buttons, in this order), organizer and Drawer on the left with the edit bar beside them; Layers and the advanced bar on the right; Tool Options and the Text Bar on top. **Leave Workspace** comes back here. |
 | *(plain Default)* | The no-overlay base every workspace builds on (`BASED_ON=default`), not listed. `WORKSPACE_HOME=default` in `DRAW.cfg` lists it as **Default** again and makes it home (the workspace above is then **Default 2**). Moving or resizing panels in it starts a workspace of your own (see below). |
-| **Simple** | Everyday drawing: a 2-column toolbox of 10 tools, File / Edit / View / Help menus, no advanced bar or power panels. |
+| **Simple** | Everyday drawing: the toolbox in 2 columns, File / Edit / View / Help menus, no advanced bar or power panels. |
 | **Animate** | Frame-by-frame animation: the lightbox (strip, transport bar, the frames before and after side by side) with onion skin and the frame grid, and the Animation panel; the character map, 3D color space and browser are put away. On a picture without frames, `Num +` makes frames and the lightbox opens on them. |
 | **Sprite** | One sprite or a short loop: the Preview (showing the current frame), the Animation panel, the Drawer and Swatches; the frame grid on, no lightbox or onion skin; the Brush; no EFFECTS / AUDIO menus. |
 | **Scene** | A scene of clips and layers: Big Frame + X-sheet (the lightbox as one large pane, the X-sheet under it), the Animation panel, the Drawer and the layers; onion skin off; the Move tool; every menu. |

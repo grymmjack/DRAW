@@ -715,6 +715,21 @@ TYPE DRAW_CONFIG
     TEXTMODE_GRADIENT               AS STRING         ' the TEXTMODE gradient's settings: SHAPE=,REPEAT=,REVERSE=,CURVE=,GAMMA=,RULE=,EDGE=,COLORS=,MEASURE=,MODE= (TOOLS/TM-GRAD-RUN)
     TEXTMODE_GRADIENT_RAMPS         AS STRING         ' its ramp per kind, hex glyph codes: ANSI=20B0B1B2DB,ASCII=...,PETSCII=... ("" = the factory ramps)
     TEXTMODE_PATTERN                AS STRING         ' TEXTMODE patterns (TOOLS/TM-GRAD-PAT): ANCHOR=,X=,Y=,STAGGER=,MIRRORX=,MIRRORY=,CLEAR=
+    ' VECTOR LAYERS (Settings > VECTOR, TOOLS/VECTOR-MENU; PLANS/VECTOR-LAYERS.md)
+    VECTOR_ANTIALIAS                AS INTEGER        ' TRUE = soft edges (a document may have its own value)
+    VECTOR_MODE                     AS INTEGER        ' marquees and lassos: 0 MERGE (they cut), 1 OBJECT (they select)
+    VECTOR_CUT_STROKED              AS INTEGER        ' TRUE = a new cut edge gets the stroke too
+    VECTOR_SNAP                     AS INTEGER        ' TRUE = objects and nodes land on whole pixels
+    VECTOR_SVG_DRAW                 AS INTEGER        ' TRUE = exported .svg files keep DRAW's own data (draw: attributes)
+    WARP_MODE                       AS INTEGER        ' the Warp tool (TOOLS/WARP): 0 push 1 twirl 2 pinch 3 bloat 4 restore 5 mesh
+    WARP_SIZE                       AS INTEGER        ' ... its brush, pixels across (4-400)
+    WARP_STRENGTH                   AS INTEGER        ' ... 1-100
+    WARP_HARD                       AS INTEGER        ' ... TRUE = nearest pixel, no new colours
+    WARP_MESH                       AS INTEGER        ' ... the mesh's cells a side (1-8)
+    VECTOR_BRUSH_SMOOTH             AS INTEGER        ' the Brush on a vector layer: 0-100, how far the curves may leave the stroke
+    VECTOR_SCOPE                    AS INTEGER        ' what a selection reaches: 0 this layer, 1 all vector layers, 2 vector + pixel
+    VECTOR_WAND                     AS INTEGER        ' the Magic Wand takes objects with the same 1 fill, 2 stroke colour, 4 stroke width (added up)
+    VECTOR_STYLE                    AS STRING         ' the style of new objects as CSS ("" = FG stroke, BG fill)
     ' CODE LAYERS (Settings > CODE, TOOLS/CODE-LAYER-RUN; PLANS/CODE-LAYER.md)
     CODE_REFRESH                    AS INTEGER        ' cache refresh: 0 MANUAL, CODEL_RF_AUTO (file modified), CODEL_RF_EVERY (every n s)
     CODE_REFRESH_SECS               AS INTEGER        ' ... EVERY n seconds (1-32767)

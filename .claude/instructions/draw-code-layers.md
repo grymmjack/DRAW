@@ -58,7 +58,8 @@ dialog `GUI/CODE-EFFECT` - see "Effects" below. Keep the runner generic: source 
   (`CLAY_cmd_filter` first in `CMD_execute_action`: cut / paste / clear / flip / scale /
   rotate / stroke / transform / Convert to Symbol / effects), Merge Down onto one; effects on
   a multi-selection skip it (`IMAGE_ADJ_collect_targets`), a linked move leaves it, frame ops
-  leave it put (`ANIM_OPS_moves%`), no lanes (`LL_can%`). RASTERIZE CODE LAYER makes it an
+  leave it put (`ANIM_OPS_moves%`), no lanes (`LL_can%`) - a vector layer is the exception
+  (`VANM_`: its objects follow the frames; `draw-vector-layers.md`). RASTERIZE CODE LAYER makes it an
   image layer (undoable). New pixel-changing commands: add them to `CLAY_cmd_filter`.
 - **Saved as an image layer** (`DRW.BM` maps type 7 → IMAGE) + the `drCd` chunk
   (`CLAY_chunk$` / `CLAY_read_chunk`): state, embed toggle, ctime, hash, absolute path,

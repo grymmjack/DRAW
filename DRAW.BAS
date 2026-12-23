@@ -32,6 +32,7 @@ screen_shown = 0
 
 '$INCLUDE:'./_ALL.BI'
 $RESIZE:ON
+IF THM_CLI THEN SYSTEM THM_cli_run% ' --thumbnail IN OUT.png (OUTPUT/THUMBS): the window was never shown
 
 ' [macOS] Global cursor fallback (INPUT/cursorpos.h). macOS drops mouseDragged
 ' events to a window until the app finishes activating after launch, so a drag
@@ -139,6 +140,7 @@ FOR exportQb64I% = 1 TO _COMMANDCOUNT
 NEXT exportQb64I%
 
 BATCH_parse_args                      ' --export / --export-anim / --cycle (run on the first frame).
+VECX_parse_args                       ' --vector-svg FILE (a vector layer, once the document is up)
 DSTRX_parse_args                      ' --draw-string / --draw-string-set (layers once the document is up)
 ' Read HERE, before the splash: read further down, the check below never saw an export
 ' No splash for batch work (--export, --cycle, actions ... exit when done), nor with
@@ -515,6 +517,7 @@ DO
     END IF
     ' --draw-string: its layers, on the document (and in its palette) - TOOLS/DRAW-STR-RUN
     IF LEN(DSTRX_CLI_SRC) _ORELSE LEN(DSTRX_CLI_IMP) _ORELSE DSTRX_CLI_TRACE _ORELSE DSTRX_CLI_TM _ORELSE LEN(DSTRX_CLI_SVG) THEN DSTRX_cli_apply
+    IF LEN(VECX_CLI_SVG) THEN VECX_cli_apply ' --vector-svg (TOOLS/VECTOR-RUN)
 
     ' --export-qb64 <path>: the command-line document (if any) has loaded by now.
     ' Export a standalone QB64 project to <path> and exit — no dialog, no alert
@@ -661,6 +664,9 @@ DO
     IF CRASH.PENDING% THEN CRASH_flush_pending
     MUSIC_tick
     AI_JOB_tick   ' Poll any in-flight AI generation (self-throttled, no-op when idle)
+    VECM_tick     ' ... drawn again when their anti-aliasing changed (TOOLS/VECTOR-MENU)
+    VECD_tick     ' ... the nodes that are selected (TOOLS/VECTOR-DIRECT)
+    VECS_tick     ' Vector layers: a picked colour goes to the selected objects (TOOLS/VECTOR-STYLE)
     CLAY_tick     ' Code layers: the next queued refresh, the running compile / run (TOOLS/CODE-LAYER-RUN)
     INSTANCE_tick ' Multi-instance registry heartbeat (self-throttled, keeps our slot alive)
     THEMEED_tick  ' Theme Edit mode: inspector events, autosave, watched files (CFG/THEME-EDIT)
@@ -979,7 +985,7 @@ DO
     ' still counting toward a change (a tooltip / help card / preview tooltip to
     ' show, a resize snap, a dropped file not handled yet) = not settled.
     IF LEN(QASYNC_PATH) THEN
-        QASYNC_note k& <> 0 _ORELSE mouseMoved% _ORELSE modifiersChanged% _ORELSE MOUSE.SW% <> 0 _ORELSE _
+        QASYNC_note k& <> 0 _ORELSE THM_waiting% _ORELSE mouseMoved% _ORELSE modifiersChanged% _ORELSE MOUSE.SW% <> 0 _ORELSE _
             MOUSE.B1% _ORELSE MOUSE.B2% _ORELSE MOUSE.B3% _ORELSE MOUSE.OLD_B1% _ORELSE MOUSE.OLD_B2% _ORELSE _
             resizePending% _ORELSE (TOOLTIP.HOVER_BTN_IDX% >= 0 _ANDALSO (TOOLTIP.ACTIVE% = 0 _ORELSE TOOLTIP.NEEDS_REDRAW% <> 0)) _ORELSE _
             (HCARD.WANT% <> HCARD_NONE _ANDALSO HCARD.SHOWN% = HCARD_NONE) _ORELSE _
@@ -1239,6 +1245,7 @@ SUB MAIN_shutdown ()
 
     ' Free our multi-instance registry slot (after config is persisted). Covers both
     ' exit paths: normal loop-exit and CMD 212, which both funnel through MAIN_shutdown.
+    VSV_close ' SVG sources open in the editor: their files
     INSTANCE_shutdown
 
     BROWSER_cleanup

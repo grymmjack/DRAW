@@ -1,0 +1,265 @@
+''
+' DRAW - TOOLS/VECTOR-OUTLINE.BM
+' =============================================================================
+' Vector layers: strokes as shapes - OUTLINE STROKE and the Eraser (VOL_). See VECTOR-OUTLINE.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' What a stroke of width w along path text d covers (path text for a non-zero fill).
+FUNCTION VOL_run$ (d AS STRING, w AS DOUBLE, cap AS INTEGER, jn AS INTEGER, ml AS DOUBLE, dash AS STRING, dof AS DOUBLE)
+    DIM n AS LONG, t AS STRING
+    n = vo_stroke&(d, LEN(d), w, cap, jn, ml, dash, LEN(dash), dof): IF n = 0 THEN EXIT FUNCTION
+    t = SPACE$(n): vo_text t: VOL_run$ = t
+END FUNCTION
+
+''
+' What object i's stroke covers ("" = it has none): beside the outline, the half of one twice as
+' wide that is there.
+FUNCTION VOL_of$ (i AS LONG)
+    DIM al AS INTEGER, d AS STRING, t AS STRING
+    IF VEC_O(i).kind = VEC_GROUP _ORELSE VEC_O(i).sk = VEC_P_NONE _ORELSE VEC_O(i).sw <= 0 THEN EXIT FUNCTION
+    al = VEC_align%(i): d = VBL_path$(i)
+    t = VOL_run$(d, VEC_O(i).sw * _IIF(al, 2, 1), VEC_O(i).cap, VEC_O(i).jn, VEC_O(i).ml, VEC_O(i).dash, VEC_O(i).dof)
+    IF al THEN t = VBL_run$(t, 0, d, VEC_O(i).rule, _IIF(al = VEC_AL_IN, VBL_INTERSECT, VBL_SUBTRACT), 0)
+    VOL_of$ = t
+END FUNCTION
+
+''
+' For what cannot say it (plain SVG, PDF): the model with every stroke that lies beside its
+' outline as a shape (pats: every patterned one too), until VOL_unflat.
+SUB VOL_flat (pats AS INTEGER)
+    DIM i AS LONG, s AS STRING, p AS LONG
+    VOL_KEEPN = VEC_N: REDIM VOL_KEEP(1 TO _MAX(1, VEC_N)) AS VEC_OBJ
+    FOR i = 1 TO VEC_N
+        VOL_KEEP(i) = VEC_O(i)
+        IF VEC_align%(i) <> 0 _ORELSE (pats <> 0 _ANDALSO VEC_O(i).kind <> VEC_GROUP _ANDALSO VEC_O(i).sk = VEC_P_PAT) THEN s = s + MKL$(VEC_O(i).id)
+    NEXT i
+    FOR p = 1 TO LEN(s) STEP 4
+        IF VOL_object%(CVL(MID$(s, p, 4))) = 0 THEN VEC_O(VEC_idx&(CVL(MID$(s, p, 4)))).sk = VEC_P_NONE ' (inside something thinner than nothing)
+    NEXT p
+END SUB
+
+SUB VOL_unflat
+    DIM i AS LONG
+    IF UBOUND(VEC_O) < VOL_KEEPN THEN REDIM _PRESERVE VEC_O(1 TO VOL_KEEPN) AS VEC_OBJ
+    FOR i = 1 TO VOL_KEEPN: VEC_O(i) = VOL_KEEP(i): NEXT i
+    VEC_N = VOL_KEEPN: REDIM VOL_KEEP(1 TO 1) AS VEC_OBJ
+END SUB
+
+''
+' The groups round object i are no longer what made them (a solid's numbers).
+SUB VOL_free (i AS LONG)
+    DIM g AS LONG
+    g = VEC_O(i).par
+    DO WHILE g
+        g = VEC_idx&(g): IF g = 0 THEN EXIT DO
+        VEC_O(g).nm2 = "": g = VEC_O(g).par
+    LOOP
+END SUB
+
+''
+' Object id's stroke is a shape now. TRUE = done.
+FUNCTION VOL_object% (id AS LONG)
+    DIM i AS LONG, j AS LONG, g AS LONG, gid AS LONG, jid AS LONG, t AS STRING, k AS LONG
+    i = VEC_idx&(id): IF i = 0 THEN EXIT FUNCTION
+    t = VOL_of$(i): IF LEN(t) = 0 THEN EXIT FUNCTION
+    VOL_free i: j = i
+    IF VEC_O(i).fk <> VEC_P_NONE THEN j = VEC_dup&(i)
+    jid = VEC_O(j).id: VBL_put j, t
+    VEC_O(j).fk = VEC_O(j).sk: VEC_O(j).fc = VEC_O(j).sc: VEC_O(j).fg = VEC_O(j).sg
+    VEC_O(j).sk = VEC_P_NONE: VEC_O(j).sg = "": VEC_O(j).dash = "": VEC_O(j).al = 0
+    VOL_object% = -1: IF j = i THEN EXIT FUNCTION
+    i = VEC_idx&(id): VEC_O(i).sk = VEC_P_NONE: VEC_O(i).sg = "": VEC_O(i).dash = "": VEC_O(i).al = 0
+    g = VEC_new&(VEC_GROUP, 0): gid = VEC_O(g).id: g = VEC_move_to&(g, VEC_idx&(id), VEC_O(VEC_idx&(id)).par)
+    i = VEC_idx&(id): j = VEC_idx&(jid): g = VEC_idx&(gid)
+    VEC_O(g).nm = VEC_O(i).nm: VEC_O(g).op = VEC_O(i).op: VEC_O(g).tg = VEC_O(i).tg: VEC_O(g).sel = VEC_O(i).sel ' (one object still: opacity, transparency)
+    VEC_O(i).op = 1: VEC_O(i).tg = "": VEC_O(j).op = 1: VEC_O(j).tg = "": VEC_O(i).sel = 0: VEC_O(j).sel = 0
+    k = VEC_move_to&(VEC_idx&(id), VEC_idx&(gid) + 1, gid)
+    k = VEC_move_to&(VEC_idx&(jid), VEC_idx&(id) + 1, gid)
+END FUNCTION
+
+''
+' VECT > PATH > OUTLINE STROKE: every selected object's, and those in a selected group.
+SUB VOL_action
+    DIM i AS LONG, s AS STRING, p AS LONG, n AS LONG
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash "OUTLINE STROKE: THIS IS NOT A VECTOR LAYER": EXIT SUB
+    IF VECA_has% = 0 THEN STATUS_flash "OUTLINE STROKE: SELECT AN OBJECT WITH A STROKE": EXIT SUB
+    IF VECA.mode <> VECA_DO_NONE THEN EXIT SUB
+    VECX_begin CURRENT_LAYER%: VECD_NS = ""
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind <> VEC_GROUP THEN IF VEC_in_sel%(i) THEN s = s + MKL$(VEC_O(i).id)
+    NEXT i
+    FOR p = 1 TO LEN(s) STEP 4: n = n - VOL_object%(CVL(MID$(s, p, 4))): NEXT p
+    IF n = 0 THEN
+        VECX_BEFORE = "": VECX_SRC = "": i = VECX_use%(CURRENT_LAYER%): STATUS_flash "OUTLINE STROKE: NO STROKE THERE"
+    ELSE
+        VECX_commit CURRENT_LAYER%, "Outline Stroke": HISTORY_saved_this_frame% = TRUE
+        STATUS_flash "OUTLINE STROKE: " + VECA_n$(n)
+    END IF
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+' =============================================================================
+' THE ERASER
+' =============================================================================
+
+''
+' Object i is the pieces t (a line of text each; runs: every run of a line one); "" = it goes.
+SUB VOL_pieces (i AS LONG, t0 AS STRING, runs AS INTEGER)
+    DIM t AS STRING, p AS LONG, e AS LONG, k AS LONG, n AS LONG
+    VOL_free i: t = t0: IF LEN(t) = 0 THEN VEC_delete i: EXIT SUB
+    IF runs THEN
+        p = 2: DO: e = INSTR(p, t, "M"): IF e = 0 THEN EXIT DO
+            IF ASC(t, e - 1) <> 10 THEN t = LEFT$(t, e - 1) + CHR$(10) + MID$(t, e): e = e + 1
+            p = e + 1
+        LOOP
+    END IF
+    p = 1: k = i: t = t + CHR$(10)
+    DO
+        e = INSTR(p, t, CHR$(10)): IF e = 0 THEN EXIT DO
+        IF e > p THEN
+            IF n THEN k = VEC_dup&(k)
+            VBL_put k, MID$(t, p, e - p): n = n + 1
+        END IF
+        p = e + 1
+    LOOP
+END SUB
+
+''
+' Object id without what is under the eraser: d its path, w its width, p its outline (limited to
+' the selection: lim). TRUE = something of it went.
+FUNCTION VOL_rub% (id AS LONG, d AS STRING, w AS DOUBLE, cap AS INTEGER, jn AS INTEGER, p AS STRING, lim AS STRING)
+    DIM i AS LONG, o AS STRING, a AS STRING, b AS STRING, q AS STRING, s AS STRING
+    i = VEC_idx&(id): IF i = 0 THEN EXIT FUNCTION
+    o = VBL_path$(i)
+    IF VEC_O(i).fk <> VEC_P_NONE THEN
+        IF LEN(VBL_run$(o, VEC_O(i).rule, p, 0, VBL_INTERSECT, 0)) = 0 THEN EXIT FUNCTION
+        VOL_rub% = -1
+        a = VBL_run$(o, VEC_O(i).rule, p, 0, VBL_SUBTRACT, -1)
+        IF LEN(a) > 0 _ANDALSO CFG.VECTOR_CUT_STROKED% = 0 _ANDALSO VEC_O(i).sk <> VEC_P_NONE THEN ' (bare cut edges: the stroke a line of its own)
+            s = VBL_run$(o, 0, p, 0, VBL_LINE_OUT, 0)
+            a = VBL_run$(o, VEC_O(i).rule, p, 0, VBL_SUBTRACT, 0)
+            VOL_free i: VMC_put id, a, s, -1
+        ELSE
+            VOL_pieces i, a, 0
+        END IF
+        EXIT FUNCTION
+    END IF
+    b = VOL_of$(i): IF LEN(b) = 0 THEN EXIT FUNCTION
+    IF LEN(VBL_run$(b, 0, p, 0, VBL_INTERSECT, 0)) = 0 THEN EXIT FUNCTION
+    VOL_rub% = -1
+    IF VEC_align%(i) = 0 _ANDALSO VEC_O(i).sw <= w + .01 _ANDALSO LEN(VBL_run$(o, 0, p, 0, VBL_LINE_IN, 0)) > 0 THEN ' as wide as the line: cut, the ends' caps in the gap's sides
+        q = p
+        IF VEC_O(i).cap <> VEC_CAP_BUTT THEN
+            q = VOL_run$(d, w + VEC_O(i).sw, cap, jn, 4, "", 0): IF LEN(lim) THEN q = VBL_run$(q, 0, lim, 0, VBL_INTERSECT, 0)
+        END IF
+        VOL_pieces i, VBL_run$(o, 0, q, 0, VBL_LINE_OUT, 0), -1
+    ELSE ' a bite: the line's shape without it
+        a = VBL_run$(b, 0, p, 0, VBL_SUBTRACT, -1): IF LEN(a) = 0 THEN VOL_free i: VEC_delete i: EXIT FUNCTION
+        IF VOL_object%(id) THEN VOL_pieces VEC_idx&(id), a, 0
+    END IF
+END FUNCTION
+
+''
+' The open model's objects under the eraser; the number that lost something.
+FUNCTION VOL_model& (d AS STRING, w AS DOUBLE, cap AS INTEGER, jn AS INTEGER, p AS STRING, lim AS STRING)
+    DIM i AS LONG, k AS LONG, s AS STRING, n AS LONG
+    FOR i = 1 TO VEC_N
+        IF VMC_free%(i) THEN
+            FOR k = i TO VEC_end&(i): IF VEC_O(k).kind <> VEC_GROUP _ANDALSO VEC_O(k).hid = 0 _ANDALSO VEC_O(k).lck = 0 THEN s = s + MKL$(VEC_O(k).id)
+            NEXT k
+        END IF
+    NEXT i
+    FOR k = 1 TO LEN(s) STEP 4: n = n - VOL_rub%(CVL(MID$(s, k, 4)), d, w, cap, jn, p, lim): NEXT k
+    VOL_model& = n
+END FUNCTION
+
+''
+' How the eraser is shaped: the brush's size, round or square (as VECT_look% strokes).
+SUB VOL_tip (w AS DOUBLE, cap AS INTEGER, jn AS INTEGER)
+    w = BRUSH_SIZE_pixels%: cap = VEC_CAP_SQUARE: jn = VEC_JOIN_MITER
+    IF w > 1 _ANDALSO BRUSH_SIZE.SHAPE = BRUSH_SHAPE_ROUND THEN cap = VEC_CAP_ROUND: jn = VEC_JOIN_ROUND
+END SUB
+
+''
+' The eraser reaches layer slot: this one; with SELECTION SCOPE or ALL LAYERS every vector layer.
+FUNCTION VOL_reach% (slot AS INTEGER)
+    IF slot = CURRENT_LAYER% THEN VOL_reach% = -1: EXIT FUNCTION
+    IF (CFG.VECTOR_SCOPE% = 0 _ANDALSO ERASER_BAR_SMART = 0) _ORELSE VECX_ENTER <> 0 THEN EXIT FUNCTION
+    IF LAYERS(slot).imgHandle& < -1 _ANDALSO LAYERS(slot).visible% THEN VOL_reach% = VECX_is%(slot)
+END FUNCTION
+
+''
+' The lift: the stroke along path text d is taken out, one undo step.
+SUB VOL_erase (d AS STRING)
+    DIM w AS DOUBLE, cap AS INTEGER, jn AS INTEGER, p AS STRING, lim AS STRING, cur AS INTEGER, slot AS INTEGER, k AS LONG, n AS LONG
+    VOL_tip w, cap, jn: cur = CURRENT_LAYER%
+    p = VOL_run$(d, w, cap, jn, 4, "", 0)
+    IF SELECTION_has_active% THEN lim = VMC_path$: p = VBL_run$(p, 0, lim, 0, VBL_INTERSECT, 0)
+    HISTORY_begin_group
+    FOR slot = 1 TO MAX_LAYERS
+        IF VOL_reach%(slot) THEN
+            k = 0
+            IF LEN(p) THEN
+                IF VECX_use%(slot) THEN VECX_begin slot: VECD_NS = "": k = VOL_model&(d, w, cap, jn, p, lim): n = n + k
+            END IF
+            IF k THEN
+                VECX_commit slot, "Vector Eraser"
+            ELSE ' (nothing met: the pixels come back)
+                VECX_BEFORE = "": VECX_SRC = "": k = VECX_use%(slot): VECX_render slot
+            END IF
+        END IF
+    NEXT slot
+    HISTORY_end_group
+    k = VECX_use%(cur)
+    IF n THEN HISTORY_saved_this_frame% = TRUE: STATUS_flash "ERASED FROM " + VECA_n$(n)
+    INVALIDATE_scene: CANVAS_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' While it is drawn: the pixels under the way from point a of the stroke on (VEC_FX / VEC_FY).
+SUB VOL_show (a AS LONG)
+    DIM w AS DOUBLE, cap AS INTEGER, jn AS INTEGER, slot AS INTEGER, k AS LONG, z AS LONG, n AS LONG, x AS DOUBLE, y AS DOUBLE, r AS DOUBLE, h AS DOUBLE
+    DIM yy AS LONG, x0 AS LONG, x1 AS LONG, od AS LONG, m AS LONG, x2 AS LONG
+    VOL_tip w, cap, jn: r = w / 2: od = _DEST
+    IF VEC_FN < 1 THEN EXIT SUB
+    FOR slot = 1 TO MAX_LAYERS
+        IF VOL_reach%(slot) THEN
+            _DEST LAYERS(slot).imgHandle&: _DONTBLEND
+            FOR k = _MAX(a, 1) TO VEC_FN
+                m = _MAX(1, k - 1): n = 2 * _HYPOT(VEC_FX(k) - VEC_FX(m), VEC_FY(k) - VEC_FY(m)) + 1
+                FOR z = 1 TO n
+                    x = VEC_FX(m) + (VEC_FX(k) - VEC_FX(m)) * z / n: y = VEC_FY(m) + (VEC_FY(k) - VEC_FY(m)) * z / n
+                    FOR yy = INT(y - r) TO INT(y + r)
+                        h = ABS(yy + .5 - y): IF h > r THEN _CONTINUE
+                        IF cap = VEC_CAP_ROUND THEN h = SQR(r * r - h * h) ELSE h = r
+                        x0 = -INT(-(x - h - .5)): x1 = INT(x + h - .5): IF x1 < x0 THEN _CONTINUE
+                        IF SELECTION_has_active% THEN
+                            FOR x2 = x0 TO x1: IF SELECTION_is_point_inside%(CINT(x2), CINT(yy)) THEN PSET (x2 + LAYERS(slot).apronW%, yy + LAYERS(slot).apronH%), 0
+                            NEXT x2
+                        ELSE
+                            LINE (x0 + LAYERS(slot).apronW%, yy + LAYERS(slot).apronH%)-(x1 + LAYERS(slot).apronW%, yy + LAYERS(slot).apronH%), 0
+                        END IF
+                    NEXT yy
+                NEXT z
+            NEXT k
+            _BLEND: LAYERS(slot).contentDirty% = TRUE
+        END IF
+    NEXT slot
+    _DEST od
+    BLEND_invalidate_cache: INVALIDATE_scene: CANVAS_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Taken back while it was drawn: the layers' pictures again.
+SUB VOL_back
+    DIM slot AS INTEGER, k AS INTEGER
+    VECX_BEFORE = "": VECX_SRC = ""
+    FOR slot = 1 TO MAX_LAYERS
+        IF VOL_reach%(slot) THEN IF VECX_use%(slot) THEN VECX_render slot
+    NEXT slot
+    k = VECX_use%(CURRENT_LAYER%): SCENE_DIRTY% = TRUE
+END SUB

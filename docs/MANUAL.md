@@ -77,6 +77,8 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
     Layers drawn by QB64-PE programs: writing one, directives, the values DRAW passes, refresh, saving, trust, Settings > CODE.
 24. **[Ch. 24  🧾 Code Layer Forms](MANUAL/24-code-layer-forms.md)**  
     A code layer's controls in HTML + CSS: every control and attribute, expressions, buttons, styling, reading values in QB64-PE, presets, a from-scratch tutorial.
+25. **[Ch. 25  ✒️ Vector Layers](MANUAL/25-vector-layers.md)**  
+    Objects that stay editable: nodes, gradients, cutting, tracing, animation, SVG / PDF; the Slice, Transparency and Warp tools.
 
 </div>
 
@@ -117,7 +119,7 @@ You can read it cover-to-cover, jump to any chapter from the [Table of Contents]
 docs/
 ├── MANUAL.md            ← this cover + master TOC
 └── MANUAL/
-    ├── 01-introduction.md       … 24-code-layer-forms.md
+    ├── 01-introduction.md       … 25-vector-layers.md
     ├── SCREENSHOTS.md   ← capture checklist for missing visuals
     └── images/          ← captured screenshots + placeholder.svg
 ```

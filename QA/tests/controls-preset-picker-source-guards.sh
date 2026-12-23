@@ -25,7 +25,7 @@ assert_grep "LOADER" "CFG/BINDINGS.BM" 'SUB BINDINGS_restore_live_defaults'     
 assert_grep "LOADER" "CFG/BINDINGS.BM" 'BINDINGS_restore_live_defaults'          "load_preset/reset call the helper"
 
 # All shipped preset files exist.
-for p in draw-default photoshop gimp krita illustrator aseprite deluxepaint procreate mspaint promotion; do
+for p in draw-default photoshop gimp krita illustrator inkscape aseprite deluxepaint procreate mspaint promotion; do
     if [ -f "$ROOT/ASSETS/PRESETS/$p.bindings" ]; then
         pass "PRESET: $p.bindings present"
     else

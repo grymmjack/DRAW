@@ -1,0 +1,685 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/WARP.BM - the Warp tool (WRP_). See WARP.BI.
+' =============================================================================
+
+FUNCTION WRP_wants%
+    WRP_wants% = (CURRENT_TOOL% = TOOL_WARP _ANDALSO TRANSFORM.ACTIVE = 0)
+END FUNCTION
+
+FUNCTION WRP_can% (slot AS INTEGER)
+    WRP_can% = VECX_is%(slot) _ORELSE FAD_can%(slot)
+END FUNCTION
+
+''
+' The mode in hand (a vector layer has no kept picture to restore from).
+FUNCTION WRP_mode%
+    DIM m AS INTEGER
+    m = _MAX(0, _MIN(WRP_MESH, CFG.WARP_MODE%))
+    IF m = WRP_RESTORE THEN IF VECX_is%(CURRENT_LAYER%) THEN m = WRP_PUSH
+    WRP_mode% = m
+END FUNCTION
+
+FUNCTION WRP_name$ (m AS INTEGER)
+    WRP_name$ = _TRIM$(MID$("PUSH   TWIRL  PINCH  BLOAT  RESTOREMESH   ", m * 7 + 1, 7))
+END FUNCTION
+
+SUB WRP_redraw
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+SUB WRP_new_document
+    WRP_drop
+    IF WRP.img < -1 THEN _FREEIMAGE WRP.img
+    WRP.img = 0: WRP.doing = 0: WRP.hov = -1
+END SUB
+
+''
+' The kept picture / the mesh forgotten.
+SUB WRP_drop
+    IF WRP.live THEN wp_close
+    WRP.live = 0: WRP.n = 0: WRP.stp = 0: WRP_SEEN = "": WRP_VN = 0
+END SUB
+
+''
+' What the strokes so far belong to: the layer, its undo step, the selection, the frame.
+FUNCTION WRP_sig$
+    DIM s AS STRING, l AS INTEGER
+    l = CURRENT_LAYER%
+    s = MKL$(LAYERS(l).historyId&) + MKL$(HISTORY.current%) + MKL$(HISTORY.count%) + MKL$(UNDO_SEQ)
+    WRP_sig$ = s + WRP_place$
+END FUNCTION
+
+FUNCTION WRP_place$
+    DIM s AS STRING, l AS INTEGER
+    l = CURRENT_LAYER%
+    s = MKL$(LAYERS(l).historyId&) + MKL$(SCRN.canvasW&) + MKL$(SCRN.canvasH&) + MKI$(LAYERS(l).apronW%) + MKI$(LAYERS(l).apronH%)
+    IF ANIM.active THEN s = s + MKI$(ANIM.current)
+    IF VECX_is%(l) THEN WRP_place$ = s: EXIT FUNCTION
+    IF SELECTION_has_active% THEN
+        s = s + MKI$(MARQUEE.WAND_HAS_SELECTION) + MKI$(MARQUEE.WAND_MIN_X) + MKI$(MARQUEE.WAND_MAX_X) + MKI$(MARQUEE.WAND_MIN_Y) + MKI$(MARQUEE.WAND_MAX_Y)
+        s = s + MKI$(MARQUEE.BOX.x) + MKI$(MARQUEE.BOX.y) + MKI$(MARQUEE.BOX.w) + MKI$(MARQUEE.BOX.h)
+    END IF
+    WRP_place$ = s
+END FUNCTION
+
+' =============================================================================
+' A PICTURE LAYER
+' =============================================================================
+
+''
+' The layer's picture into the native part, held in by the selection and the frame.
+SUB WRP_open_pixels
+    DIM a AS _MEM, l AS INTEGER, x AS LONG, y AS LONG, w AS LONG, h AS LONG
+    l = CURRENT_LAYER%
+    a = _MEMIMAGE(LAYERS(l).imgHandle&)
+    wp_open a.OFFSET, _WIDTH(LAYERS(l).imgHandle&), _HEIGHT(LAYERS(l).imgHandle&)
+    _MEMFREE a
+    IF WRP_hold_box%(x, y, w, h) = 0 THEN EXIT SUB
+    wp_box x + LAYERS(l).apronW%, y + LAYERS(l).apronH%, w, h
+    IF SELECTION_has_active% _ANDALSO MARQUEE.WAND_HAS_SELECTION _ANDALSO MARQUEE.SELECTION_MASK < -1 THEN
+        a = _MEMIMAGE(MARQUEE.SELECTION_MASK)
+        wp_mask a.OFFSET, _WIDTH(MARQUEE.SELECTION_MASK), _HEIGHT(MARQUEE.SELECTION_MASK), LAYERS(l).apronW%, LAYERS(l).apronH%
+        _MEMFREE a
+    END IF
+END SUB
+
+''
+' The box a picture's warp stays in: the selection's, the frame's, or both. 0 = anywhere.
+FUNCTION WRP_hold_box% (x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    DIM x0 AS LONG, y0 AS LONG, x1 AS LONG, y1 AS LONG, r AS INTEGER, ax AS LONG, ay AS LONG, aw AS LONG, ah AS LONG
+    IF SELECTION_has_active% THEN
+        r = -1
+        IF MARQUEE.WAND_HAS_SELECTION THEN
+            x0 = MARQUEE.WAND_MIN_X: y0 = MARQUEE.WAND_MIN_Y: x1 = MARQUEE.WAND_MAX_X + 1: y1 = MARQUEE.WAND_MAX_Y + 1
+        ELSE
+            x0 = MARQUEE.BOX.x: y0 = MARQUEE.BOX.y: x1 = x0 + MARQUEE.BOX.w: y1 = y0 + MARQUEE.BOX.h
+        END IF
+    END IF
+    IF ANIM.active THEN
+        IF ANIM_cell_rect%(ANIM.current, ax, ay, aw, ah) THEN
+            IF r THEN
+                x0 = _MAX(x0, ax): y0 = _MAX(y0, ay): x1 = _MIN(x1, ax + aw): y1 = _MIN(y1, ay + ah)
+            ELSE
+                x0 = ax: y0 = ay: x1 = ax + aw: y1 = ay + ah: r = -1
+            END IF
+        END IF
+    END IF
+    x = x0: y = y0: w = _MAX(0, x1 - x0): h = _MAX(0, y1 - y0)
+    WRP_hold_box% = r
+END FUNCTION
+
+''
+' The warped picture on the layer.
+SUB WRP_lay
+    DIM a AS _MEM
+    a = _MEMIMAGE(LAYERS(CURRENT_LAYER%).imgHandle&)
+    IF WRP.live = 2 THEN wp_mesh_draw a.OFFSET, CFG.WARP_HARD% ELSE wp_draw a.OFFSET, CFG.WARP_HARD%
+    _MEMFREE a
+    FAD_dirty CURRENT_LAYER%
+END SUB
+
+FUNCTION WRP_state$
+    DIM l AS INTEGER
+    l = CURRENT_LAYER%
+    IF VECX_is%(l) THEN WRP_state$ = CLAY_VALS(CLAY_of%(l)) ELSE WRP_state$ = MKL$(WRP_hash&(LAYERS(l).imgHandle&))
+END FUNCTION
+
+FUNCTION WRP_hash& (img AS LONG)
+    DIM a AS _MEM, h AS LONG
+    a = _MEMIMAGE(img): h = wp_hash&(a.OFFSET, _WIDTH(img), _HEIGHT(img)): _MEMFREE a
+    WRP_hash& = h
+END FUNCTION
+
+' =============================================================================
+' A VECTOR LAYER
+' =============================================================================
+
+''
+' The objects to move: the selected ones, else all that are shown and not locked.
+SUB WRP_objects
+    DIM i AS LONG, some AS INTEGER
+    WRP_VN = 0
+    IF VECA_open%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    FOR i = 1 TO VEC_N: IF VEC_O(i).sel THEN some = -1: EXIT FOR
+    NEXT i
+    REDIM WRP_VI(1 TO VEC_N + 1) AS LONG, WRP_VD(1 TO VEC_N + 1) AS STRING, WRP_VB(1 TO VEC_N * 4 + 4) AS DOUBLE
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind <> VEC_GROUP THEN
+            IF VEC_live%(i) THEN
+                IF some = 0 _ORELSE VEC_in_sel%(i) THEN
+                    WRP_VN = WRP_VN + 1: WRP_VI(WRP_VN) = VEC_O(i).id
+                    VEC_nodes_of i: WRP_note_box WRP_VN
+                END IF
+            END IF
+        END IF
+    NEXT i
+END SUB
+
+''
+' The box round the nodes in VEC_ND, handles too, noted as entry v's.
+SUB WRP_note_box (v AS LONG)
+    DIM k AS LONG, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    x1 = 1E300: y1 = 1E300: x2 = -1E300: y2 = -1E300
+    FOR k = 1 TO VEC_NC
+        x1 = _MIN(x1, _MIN(VEC_ND(k).x, _MIN(VEC_ND(k).ix, VEC_ND(k).ox))): x2 = _MAX(x2, _MAX(VEC_ND(k).x, _MAX(VEC_ND(k).ix, VEC_ND(k).ox)))
+        y1 = _MIN(y1, _MIN(VEC_ND(k).y, _MIN(VEC_ND(k).iy, VEC_ND(k).oy))): y2 = _MAX(y2, _MAX(VEC_ND(k).y, _MAX(VEC_ND(k).iy, VEC_ND(k).oy)))
+    NEXT k
+    WRP_VB(v * 4 - 3) = x1: WRP_VB(v * 4 - 2) = y1: WRP_VB(v * 4 - 1) = x2: WRP_VB(v * 4) = y2
+END SUB
+
+''
+' The segments of the path in VEC_ND that come into the box, cut until none is longer than most;
+' straight ones get handles on the line, so they can bend.
+SUB WRP_cut (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, most AS DOUBLE)
+    DIM a AS LONG, q AS LONG, c(0 TO 7) AS DOUBLE, k AS INTEGER, lx AS DOUBLE, hx AS DOUBLE, ly AS DOUBLE, hy AS DOUBLE
+    a = 1
+    DO WHILE a <= VEC_NC
+        q = VEC_nx&(a)
+        IF q > 0 THEN
+            VEC_seg a, q, c()
+            lx = c(0): hx = lx: ly = c(1): hy = ly
+            FOR k = 2 TO 6 STEP 2: lx = _MIN(lx, c(k)): hx = _MAX(hx, c(k)): ly = _MIN(ly, c(k + 1)): hy = _MAX(hy, c(k + 1)): NEXT k
+            IF lx <= x2 _ANDALSO hx >= x1 _ANDALSO ly <= y2 _ANDALSO hy >= y1 THEN
+                IF VEC_is_line%(a, q) _ANDALSO _HYPOT(c(6) - c(0), c(7) - c(1)) > .01 THEN
+                    VEC_ND(a).ox = c(0) + (c(6) - c(0)) / 3: VEC_ND(a).oy = c(1) + (c(7) - c(1)) / 3
+                    VEC_ND(q).ix = c(6) - (c(6) - c(0)) / 3: VEC_ND(q).iy = c(7) - (c(7) - c(1)) / 3
+                    VEC_seg a, q, c()
+                END IF
+                IF VEC_NC < 20000 THEN IF VEC_cub_len#(c()) > most THEN IF VEC_split&(a, .5) THEN _CONTINUE ' (its first half again)
+            END IF
+        END IF
+        a = a + 1
+    LOOP
+END SUB
+
+''
+' Segments that are straight after all: without handles.
+SUB WRP_straighten
+    DIM a AS LONG, q AS LONG, dx AS DOUBLE, dy AS DOUBLE
+    FOR a = 1 TO VEC_NC
+        q = VEC_nx&(a)
+        IF q > 0 THEN
+            dx = (VEC_ND(q).x - VEC_ND(a).x) / 3: dy = (VEC_ND(q).y - VEC_ND(a).y) / 3
+            IF ABS(VEC_ND(a).ox - VEC_ND(a).x - dx) + ABS(VEC_ND(a).oy - VEC_ND(a).y - dy) + ABS(VEC_ND(q).x - VEC_ND(q).ix - dx) + ABS(VEC_ND(q).y - VEC_ND(q).iy - dy) < .0001 THEN
+                VEC_ND(a).ox = VEC_ND(a).x: VEC_ND(a).oy = VEC_ND(a).y: VEC_ND(q).ix = VEC_ND(q).x: VEC_ND(q).iy = VEC_ND(q).y
+            END IF
+        END IF
+    NEXT a
+END SUB
+
+''
+' A dab of the brush on the objects.
+SUB WRP_dab_vector (mode AS INTEGER, x AS DOUBLE, y AS DOUBLE, vx AS DOUBLE, vy AS DOUBLE, r AS DOUBLE, s AS DOUBLE)
+    DIM v AS LONG, i AS LONG, k AS LONG, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    x1 = _MIN(x, x - vx) - r: x2 = _MAX(x, x - vx) + r: y1 = _MIN(y, y - vy) - r: y2 = _MAX(y, y - vy) + r
+    FOR v = 1 TO WRP_VN
+        IF WRP_VB(v * 4 - 3) <= x2 _ANDALSO WRP_VB(v * 4 - 1) >= x1 _ANDALSO WRP_VB(v * 4 - 2) <= y2 _ANDALSO WRP_VB(v * 4) >= y1 THEN
+            i = VEC_idx&(WRP_VI(v))
+            IF i > 0 THEN
+                VEC_to_path i: VEC_nodes_of i
+                WRP_cut x1, y1, x2, y2, _MAX(1, r * .6)
+                FOR k = 1 TO VEC_NC
+                    wp_dab_at mode, VEC_ND(k).x, VEC_ND(k).y, x, y, vx, vy, r, s: VEC_ND(k).x = wp_x#: VEC_ND(k).y = wp_y#
+                    wp_dab_at mode, VEC_ND(k).ix, VEC_ND(k).iy, x, y, vx, vy, r, s: VEC_ND(k).ix = wp_x#: VEC_ND(k).iy = wp_y#
+                    wp_dab_at mode, VEC_ND(k).ox, VEC_ND(k).oy, x, y, vx, vy, r, s: VEC_ND(k).ox = wp_x#: VEC_ND(k).oy = wp_y#
+                NEXT k
+                WRP_straighten
+                VEC_O(i).d = VEC_nodes$: WRP_note_box v: WRP.moved = -1
+            END IF
+        END IF
+    NEXT v
+END SUB
+
+''
+' The objects as the mesh has them.
+SUB WRP_mesh_vector
+    DIM v AS LONG, i AS LONG, k AS LONG, cell AS DOUBLE
+    WRP_points
+    cell = _MAX(1, _MAX(WRP.w, WRP.h) / WRP.n)
+    FOR v = 1 TO WRP_VN
+        i = VEC_idx&(WRP_VI(v))
+        IF i > 0 THEN
+            IF LEN(WRP_VD(v)) = 0 THEN VEC_to_path i: WRP_VD(v) = VEC_O(i).d
+            VEC_nodes_get WRP_VD(v)
+            WRP_cut -1E300, -1E300, 1E300, 1E300, cell
+            FOR k = 1 TO VEC_NC
+                wp_mesh_at VEC_ND(k).x, VEC_ND(k).y: VEC_ND(k).x = wp_x#: VEC_ND(k).y = wp_y#
+                wp_mesh_at VEC_ND(k).ix, VEC_ND(k).iy: VEC_ND(k).ix = wp_x#: VEC_ND(k).iy = wp_y#
+                wp_mesh_at VEC_ND(k).ox, VEC_ND(k).oy: VEC_ND(k).ox = wp_x#: VEC_ND(k).oy = wp_y#
+            NEXT k
+            WRP_straighten
+            VEC_O(i).d = VEC_nodes$
+        END IF
+    NEXT v
+END SUB
+
+' =============================================================================
+' THE MESH
+' =============================================================================
+
+''
+' The points to the native part (a picture's are in its buffer's pixels).
+SUB WRP_points
+    DIM k AS INTEGER, ax AS DOUBLE, ay AS DOUBLE
+    IF WRP.vec = 0 THEN ax = LAYERS(CURRENT_LAYER%).apronW%: ay = LAYERS(CURRENT_LAYER%).apronH%
+    FOR k = 0 TO (WRP.n + 1) * (WRP.n + 1) - 1: wp_mesh_pt k, WRP_PX(k) + ax, WRP_PY(k) + ay: NEXT k
+END SUB
+
+FUNCTION WRP_pts$
+    DIM k AS INTEGER, s AS STRING
+    FOR k = 0 TO (WRP.n + 1) * (WRP.n + 1) - 1: s = s + MKD$(WRP_PX(k)) + MKD$(WRP_PY(k)): NEXT k
+    WRP_pts$ = s
+END FUNCTION
+
+SUB WRP_pts_put (s AS STRING)
+    DIM k AS INTEGER
+    FOR k = 0 TO (WRP.n + 1) * (WRP.n + 1) - 1: WRP_PX(k) = CVD(MID$(s, k * 16 + 1, 8)): WRP_PY(k) = CVD(MID$(s, k * 16 + 9, 8)): NEXT k
+END SUB
+
+SUB WRP_note_step
+    DIM k AS INTEGER, s AS STRING
+    s = WRP_state$
+    IF WRP.stp = WRP_MAX_STEPS THEN ' (the oldest but the flat one goes)
+        FOR k = 1 TO WRP_MAX_STEPS - 1: WRP_ST(k) = WRP_ST(k + 1): WRP_SH(k) = WRP_SH(k + 1): NEXT k
+        WRP.stp = WRP_MAX_STEPS - 1
+    END IF
+    WRP.stp = WRP.stp + 1: WRP_ST(WRP.stp) = WRP_pts$: WRP_SH(WRP.stp) = s
+END SUB
+
+''
+' The mesh over what it is to bend: kept while nothing else happens to the layer, found again
+' after an undo, else a flat one. 0 = nothing to bend.
+FUNCTION WRP_mesh_ready%
+    DIM s AS STRING, k AS INTEGER, i AS INTEGER, j AS INTEGER, n AS INTEGER, x AS LONG, y AS LONG, w AS LONG, h AS LONG, l AS INTEGER, f AS INTEGER
+    DIM v AS LONG, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, img AS LONG
+    l = CURRENT_LAYER%
+    IF WRP.doing = 2 THEN WRP_mesh_ready% = -1: EXIT FUNCTION
+    IF WRP_can%(l) = 0 THEN EXIT FUNCTION
+    n = _MAX(1, _MIN(WRP_MAX_CELLS, CFG.WARP_MESH%))
+    s = WRP_sig$ + WRP_sel_sig$
+    IF WRP.live = 2 _ANDALSO WRP.n = n THEN
+        IF s = WRP_SEEN THEN WRP_mesh_ready% = (WRP.w > 0): EXIT FUNCTION
+        IF LEN(WRP_SEEN) = LEN(s) _ANDALSO MID$(WRP_SEEN, 17) = MID$(s, 17) THEN
+            IF VECX_is%(l) = 0 _ORELSE VECA_open%(l) THEN ' (an undo step came or went: a place the mesh knows?)
+                s = WRP_state$
+                FOR k = WRP.stp TO 0 STEP -1
+                    IF WRP_SH(k) = s THEN WRP_pts_put WRP_ST(k): WRP_SEEN = WRP_sig$ + WRP_sel_sig$: WRP_mesh_ready% = -1: WRP_redraw: EXIT FUNCTION
+                NEXT k
+            END IF
+        END IF
+    END IF
+    WRP_drop
+    WRP.live = 2: WRP.n = n: WRP.vec = VECX_is%(l): WRP.w = 0: WRP.hov = -1
+    IF WRP.vec THEN
+        WRP_objects: wp_open 0, 0, 0
+        x1 = 1E300: y1 = 1E300: x2 = -1E300: y2 = -1E300
+        FOR v = 1 TO WRP_VN
+            x1 = _MIN(x1, WRP_VB(v * 4 - 3)): y1 = _MIN(y1, WRP_VB(v * 4 - 2)): x2 = _MAX(x2, WRP_VB(v * 4 - 1)): y2 = _MAX(y2, WRP_VB(v * 4))
+        NEXT v
+        IF WRP_VN > 0 _ANDALSO x2 >= x1 THEN WRP.x = x1: WRP.y = y1: WRP.w = _MAX(1, x2 - x1): WRP.h = _MAX(1, y2 - y1)
+    ELSE
+        WRP_open_pixels
+        f = WRP_hold_box%(x, y, w, h)
+        img = LAYERS(l).imgHandle&
+        IF SELECTION_has_active% = 0 THEN ' what is painted (in the frame)
+            IF f = 0 THEN x = -LAYERS(l).apronW%: y = -LAYERS(l).apronH%: w = _WIDTH(img): h = _HEIGHT(img)
+            WRP_painted img, LAYERS(l).apronW%, LAYERS(l).apronH%, x, y, w, h
+        END IF
+        WRP.x = x: WRP.y = y: WRP.w = w: WRP.h = h: IF h < 1 THEN WRP.w = 0
+    END IF
+    IF WRP.w > 0 THEN
+        IF WRP.vec THEN wp_mesh n, n, WRP.x, WRP.y, WRP.w, WRP.h ELSE wp_mesh n, n, WRP.x + LAYERS(l).apronW%, WRP.y + LAYERS(l).apronH%, WRP.w, WRP.h
+        FOR j = 0 TO n
+            FOR i = 0 TO n: WRP_PX(j * (n + 1) + i) = WRP.x + WRP.w * i / n: WRP_PY(j * (n + 1) + i) = WRP.y + WRP.h * j / n: NEXT i
+        NEXT j
+        WRP_ST(0) = WRP_pts$: WRP_SH(0) = WRP_state$
+    END IF
+    WRP_SEEN = WRP_sig$ + WRP_sel_sig$
+    WRP_redraw
+    WRP_mesh_ready% = (WRP.w > 0)
+END FUNCTION
+
+''
+' Which objects are selected on a vector layer (an undo drops the selection, so none counts as before).
+FUNCTION WRP_sel_sig$
+    DIM i AS LONG, s AS STRING, h AS _UNSIGNED LONG
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF VECA_open%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN h = (h * 31 + VEC_O(i).id) AND &HFFFFFF
+    NEXT i
+    s = MKL$(h): IF h = 0 _ANDALSO WRP.live = 2 _ANDALSO LEN(WRP_SEEN) > 4 THEN s = RIGHT$(WRP_SEEN, 4)
+    WRP_sel_sig$ = s
+END FUNCTION
+
+''
+' The box x, y, w, h (canvas places) drawn in to the pixels in it that are not clear. w = 0: none.
+SUB WRP_painted (img AS LONG, ax AS LONG, ay AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    DIM m AS _MEM, i AS LONG, j AS LONG, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, iw AS LONG, o AS _OFFSET, a AS _UNSIGNED _BYTE
+    x1 = 2000000: y1 = x1: x2 = -x1: y2 = -x1: iw = _WIDTH(img)
+    m = _MEMIMAGE(img)
+    FOR j = _MAX(0, y + ay) TO _MIN(_HEIGHT(img), y + ay + h) - 1
+        o = m.OFFSET + CDBL(j) * iw * 4 + 3
+        FOR i = _MAX(0, x + ax) TO _MIN(iw, x + ax + w) - 1
+            a = _MEMGET(m, o + i * 4, _UNSIGNED _BYTE)
+            IF a THEN
+                IF i < x1 THEN x1 = i
+                IF i > x2 THEN x2 = i
+                IF j < y1 THEN y1 = j
+                y2 = j
+            END IF
+        NEXT i
+    NEXT j
+    _MEMFREE m
+    IF x2 < x1 THEN w = 0: h = 0: EXIT SUB
+    x = x1 - ax: y = y1 - ay: w = x2 - x1 + 1: h = y2 - y1 + 1
+END SUB
+
+''
+' The mesh point at the pointer (-1 = none).
+FUNCTION WRP_hit%
+    DIM k AS INTEGER, d AS DOUBLE, best AS DOUBLE, r AS INTEGER
+    r = -1: best = (THEME.TRANSFORM_FRAME_HANDLE_SIZE% + 4) / SCRN.zoom!
+    FOR k = 0 TO (WRP.n + 1) * (WRP.n + 1) - 1
+        d = _MAX(ABS(WRP_PX(k) - MOUSE.FX), ABS(WRP_PY(k) - MOUSE.FY))
+        IF d < best THEN best = d: r = k
+    NEXT k
+    WRP_hit% = r
+END FUNCTION
+
+''
+' The mesh as it is now on the layer; done1: that is the end of the change.
+SUB WRP_mesh_lay (done1 AS INTEGER)
+    IF WRP.vec THEN
+        WRP_mesh_vector
+        IF done1 = 0 THEN VECA_live
+    ELSE
+        WRP_points: WRP_lay
+    END IF
+END SUB
+
+' =============================================================================
+' THE POINTER
+' =============================================================================
+
+SUB WRP_mouse
+    DIM h AS INTEGER
+    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN
+        WRP_press
+    ELSEIF MOUSE.B1% THEN
+        IF WRP.doing = 1 THEN WRP_hold
+        IF WRP.doing = 2 THEN WRP_drag
+    ELSE
+        IF WRP.doing THEN WRP_release
+        IF WRP_mode% = WRP_MESH THEN
+            IF WRP_mesh_ready% THEN h = WRP_hit% ELSE h = -1
+            IF h <> WRP.hov THEN WRP.hov = h: WRP_redraw
+        END IF
+    END IF
+    IF WRP_mode% <> WRP_MESH THEN
+        IF MOUSE.FX <> WRP.ox _ORELSE MOUSE.FY <> WRP.oy THEN WRP.ox = MOUSE.FX: WRP.oy = MOUSE.FY: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE ' (the brush's circle)
+    END IF
+END SUB
+
+SUB WRP_press
+    DIM l AS INTEGER
+    l = CURRENT_LAYER%
+    WRP.doing = 3: WRP.moved = 0
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
+    IF WRP_can%(l) = 0 THEN STATUS_flash "WARP: A PIXEL OR A VECTOR LAYER": EXIT SUB
+    IF LAYERS(l).visible% = 0 THEN STATUS_flash "WARP: THE LAYER IS HIDDEN": EXIT SUB
+    WRP.vec = VECX_is%(l)
+    IF WRP.vec = 0 _ANDALSO LAYERS(l).opacityLock% <> 0 THEN STATUS_flash "WARP: THE LAYER'S OPACITY IS LOCKED": EXIT SUB
+    WRP.lx = MOUSE.FX: WRP.ly = MOUSE.FY: WRP.px = WRP.lx: WRP.py = WRP.ly
+    VECA.slow = 0
+    IF WRP_mode% = WRP_MESH THEN
+        IF WRP_mesh_ready% = 0 THEN STATUS_flash "WARP: NOTHING HERE TO BEND": EXIT SUB
+        WRP.k = WRP_hit%: IF WRP.k < 0 THEN EXIT SUB
+        WRP.ox = WRP_PX(WRP.k): WRP.oy = WRP_PY(WRP.k): WRP.doing = 2: WRP.hov = WRP.k
+        IF WRP.vec THEN VECX_begin l
+    ELSE
+        IF WRP.vec THEN
+            WRP_drop: WRP.vec = -1: WRP_objects
+            IF WRP_VN = 0 THEN STATUS_flash "WARP: NOTHING HERE TO BEND": EXIT SUB
+            VECX_begin l
+        ELSEIF WRP.live <> 1 _ORELSE WRP_sig$ <> WRP_SEEN THEN ' (else the strokes go on from the picture kept)
+            WRP_drop: WRP_open_pixels: WRP.live = 1
+        END IF
+        WRP.doing = 1: WRP.t = TIMER(.001) - .05
+    END IF
+    IF WRP.vec = 0 THEN
+        IF WRP.img < -1 THEN _FREEIMAGE WRP.img
+        WRP.img = _COPYIMAGE(LAYERS(l).imgHandle&, 32)
+    END IF
+    IF WRP.doing = 1 THEN WRP_hold
+END SUB
+
+''
+' The brush, held or moved.
+SUB WRP_hold
+    DIM m AS INTEGER, k AS INTEGER, s AS DOUBLE, r AS DOUBLE, t AS DOUBLE, vx AS DOUBLE, vy AS DOUBLE, ax AS LONG, ay AS LONG
+    m = WRP_mode%: r = CFG.WARP_SIZE% / 2: s = CFG.WARP_STRENGTH% / 100
+    vx = MOUSE.FX - WRP.lx: vy = MOUSE.FY - WRP.ly
+    t = TIMER(.001) - WRP.t: IF t < 0 _ORELSE t > .1 THEN t = .1 ' (midnight, a slow frame)
+    FRAME_IDLE% = FALSE
+    IF m = WRP_PUSH THEN
+        IF vx = 0 _ANDALSO vy = 0 THEN EXIT SUB
+    ELSE
+        IF t < .015 THEN EXIT SUB
+        s = s * t * 4
+        IF MODIFIERS.shift% THEN ' the other way
+            IF m = WRP_TWIRL THEN s = -s ELSE IF m <> WRP_RESTORE THEN m = WRP_PINCH + WRP_BLOAT - m
+        END IF
+    END IF
+    WRP.t = TIMER(.001): WRP.lx = MOUSE.FX: WRP.ly = MOUSE.FY
+    IF WRP.vec THEN
+        WRP_dab_vector m, MOUSE.FX, MOUSE.FY, vx, vy, r, s
+        VECA_live
+    ELSE
+        ax = LAYERS(CURRENT_LAYER%).apronW%: ay = LAYERS(CURRENT_LAYER%).apronH%
+        IF m <> WRP_PUSH THEN ' (moved fast: dabs along the way)
+            k = _MIN(20, INT(_HYPOT(vx, vy) / _MAX(1, r / 2)))
+            DO WHILE k > 0: wp_dab m, MOUSE.FX - vx * k / 21 + ax, MOUSE.FY - vy * k / 21 + ay, 0, 0, r, s: k = k - 1: LOOP
+        END IF
+        wp_dab m, MOUSE.FX + ax, MOUSE.FY + ay, vx, vy, r, s
+        WRP_lay
+    END IF
+    IF WRP.vec = 0 THEN WRP.moved = -1
+    SCENE_DIRTY% = TRUE: CANVAS_DIRTY% = TRUE
+END SUB
+
+SUB WRP_drag
+    DIM dx AS DOUBLE, dy AS DOUBLE, x AS DOUBLE, y AS DOUBLE
+    FRAME_IDLE% = FALSE
+    dx = MOUSE.FX - WRP.px: dy = MOUSE.FY - WRP.py
+    IF MODIFIERS.shift% THEN IF ABS(dx) >= ABS(dy) THEN dy = 0 ELSE dx = 0
+    x = WRP.ox + dx: y = WRP.oy + dy
+    IF x = WRP_PX(WRP.k) _ANDALSO y = WRP_PY(WRP.k) THEN EXIT SUB
+    WRP_PX(WRP.k) = x: WRP_PY(WRP.k) = y: WRP.moved = -1
+    WRP_mesh_lay 0
+    SCENE_DIRTY% = TRUE: CANVAS_DIRTY% = TRUE
+END SUB
+
+SUB WRP_release
+    DIM m AS INTEGER
+    m = WRP.doing: WRP.doing = 0
+    IF m = 1 _ANDALSO WRP.vec = 0 _ANDALSO WRP.img < -1 THEN IF WRP_hash&(WRP.img) = WRP_hash&(LAYERS(CURRENT_LAYER%).imgHandle&) THEN WRP.moved = 0 ' (nothing there: no step)
+    IF m <> 3 _ANDALSO WRP.moved <> 0 THEN WRP_done _IIF(m = 2, "Warp: Mesh", "Warp: " + WRP_name$(WRP_mode%)), m = 2
+    IF m <> 3 _ANDALSO WRP.moved = 0 _ANDALSO WRP.vec <> 0 THEN VECX_BEFORE = ""
+    IF WRP.img < -1 THEN _FREEIMAGE WRP.img
+    WRP.img = 0
+    WRP_redraw
+END SUB
+
+''
+' The change goes into the undo history.
+SUB WRP_done (label AS STRING, mesh AS INTEGER)
+    DIM l AS INTEGER
+    l = CURRENT_LAYER%
+    IF WRP.vec THEN
+        VECX_commit l, label
+    ELSE
+        HISTORY_record_transform LAYERS(l).historyId&, l, 0, WRP.img, label
+        WRP.img = 0
+    END IF
+    HISTORY_saved_this_frame% = TRUE
+    IF mesh THEN WRP_note_step: WRP_SEEN = WRP_sig$ + WRP_sel_sig$ ELSE WRP_SEEN = WRP_sig$
+END SUB
+
+''
+' Esc: the stroke taken back.
+FUNCTION WRP_escape%
+    DIM i AS LONG
+    IF WRP_wants% = 0 _ORELSE (WRP.doing <> 1 _ANDALSO WRP.doing <> 2) THEN EXIT FUNCTION
+    IF WRP.vec THEN
+        VECX_BEFORE = "": VECX_SRC = "": i = VECX_use%(CURRENT_LAYER%): VECX_render CURRENT_LAYER%
+    ELSEIF WRP.img < -1 THEN
+        _DONTBLEND WRP.img: _DONTBLEND LAYERS(CURRENT_LAYER%).imgHandle&
+        _PUTIMAGE (0, 0), WRP.img, LAYERS(CURRENT_LAYER%).imgHandle&
+        _BLEND LAYERS(CURRENT_LAYER%).imgHandle&
+        FAD_dirty CURRENT_LAYER%
+    END IF
+    IF WRP.doing = 2 THEN WRP_PX(WRP.k) = WRP.ox: WRP_PY(WRP.k) = WRP.oy ELSE WRP_drop
+    WRP.doing = 3: WRP_escape% = -1: WRP_redraw
+END FUNCTION
+
+' =============================================================================
+' COMMANDS
+' =============================================================================
+
+SUB WRP_action (act AS INTEGER)
+    SELECT CASE act
+        CASE WRP_ACT_TOOL: WRP_select_tool
+        CASE WRP_ACT_MODE0 TO WRP_ACT_MODE0 + WRP_MESH
+            CFG.WARP_MODE% = act - WRP_ACT_MODE0: CONFIG_save
+            WRP_select_tool
+            IF CFG.WARP_MODE% = WRP_MESH THEN
+                STATUS_flash "WARP: DRAG THE POINTS. SHIFT: STRAIGHT"
+            ELSE
+                STATUS_flash "WARP: " + WRP_name$(WRP_mode%) + _IIF(CFG.WARP_MODE% = WRP_RESTORE _ANDALSO VECX_is%(CURRENT_LAYER%), " (RESTORE IS FOR PIXELS)", "")
+            END IF
+        CASE WRP_ACT_HARD
+            CFG.WARP_HARD% = _IIF(CFG.WARP_HARD%, FALSE, TRUE): CONFIG_save
+            STATUS_flash "WARP: HARD PIXELS " + _IIF(CFG.WARP_HARD%, "ON", "OFF")
+        CASE WRP_ACT_RESET: WRP_flat
+    END SELECT
+    WRP_redraw
+END SUB
+
+SUB WRP_select_tool
+    IF CURRENT_TOOL% <> TOOL_WARP THEN
+        IF CURRENT_TOOL% <> TOOL_PICKER THEN PREVIOUS_TOOL% = CURRENT_TOOL%
+        CURRENT_TOOL% = TOOL_WARP
+        TOOLS_reset_all FALSE
+        WRP_new_document
+        STATUS_flash _IIF(WRP_can%(CURRENT_LAYER%), "WARP: DRAG TO BEND THE PICTURE. [ ]: SIZE", "WARP: WORKS ON PIXEL AND VECTOR LAYERS")
+    END IF
+END SUB
+
+''
+' The mesh pulled flat, which is a step of its own.
+SUB WRP_flat
+    DIM l AS INTEGER
+    l = CURRENT_LAYER%
+    IF WRP_wants% = 0 _ORELSE WRP_mode% <> WRP_MESH _ORELSE WRP.doing <> 0 THEN EXIT SUB
+    IF WRP_mesh_ready% = 0 THEN EXIT SUB
+    IF WRP_pts$ = WRP_ST(0) THEN EXIT SUB
+    IF WRP.vec THEN VECX_begin l ELSE WRP.img = _COPYIMAGE(LAYERS(l).imgHandle&, 32)
+    WRP_pts_put WRP_ST(0): WRP_mesh_lay -1
+    WRP_done "Warp: Reset Mesh", -1
+END SUB
+
+FUNCTION WRP_enabled% (act AS INTEGER)
+    IF act = WRP_ACT_RESET THEN WRP_enabled% = (WRP_wants% _ANDALSO WRP_mode% = WRP_MESH) ELSE WRP_enabled% = -1
+END FUNCTION
+
+''
+' [ and ] with the tool in hand.
+SUB WRP_size_step (d AS INTEGER)
+    DIM n AS INTEGER
+    n = CFG.WARP_SIZE% + d * _MAX(1, CFG.WARP_SIZE% \ 10)
+    CFG.WARP_SIZE% = _MAX(4, _MIN(400, n))
+    STATUS_flash "WARP: SIZE " + _TOSTR$(CFG.WARP_SIZE%)
+    WRP_redraw
+END SUB
+
+SUB WRP_register_menu (root AS INTEGER)
+    DIM c AS INTEGER, k AS INTEGER
+    c = MENUBAR_register_submenu_parent%("WARP", root)
+    MENUBAR_register_submenu_child "WARP TOOL", "Alt+W", root, WRP_ACT_TOOL, c
+    MENUBAR_register_submenu_divider root, c
+    FOR k = 0 TO WRP_MESH: MENUBAR_register_submenu_child WRP_name$(k), "", root, WRP_ACT_MODE0 + k, c: NEXT k
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "HARD PIXELS (KEEP THE COLORS)", "", root, WRP_ACT_HARD, c
+    MENUBAR_register_submenu_child "RESET MESH", "", root, WRP_ACT_RESET, c
+END SUB
+
+SUB WRP_register_commands
+    CMD_register "Warp Tool (push, twirl, pinch, bloat; a mesh of points)", "Alt+W", CMD_CAT_TOOL, WRP_ACT_TOOL
+    CMD_register "Warp Tool: Push", "", CMD_CAT_TOOL, WRP_ACT_MODE0
+    CMD_register "Warp Tool: Twirl", "", CMD_CAT_TOOL, WRP_ACT_MODE0 + WRP_TWIRL
+    CMD_register "Warp Tool: Pinch", "", CMD_CAT_TOOL, WRP_ACT_MODE0 + WRP_PINCH
+    CMD_register "Warp Tool: Bloat", "", CMD_CAT_TOOL, WRP_ACT_MODE0 + WRP_BLOAT
+    CMD_register "Warp Tool: Restore", "", CMD_CAT_TOOL, WRP_ACT_MODE0 + WRP_RESTORE
+    CMD_register "Warp Tool: Mesh", "", CMD_CAT_TOOL, WRP_ACT_MODE0 + WRP_MESH
+    CMD_register "Warp Tool: Hard Pixels on / off (nearest pixel, no new colors)", "", CMD_CAT_TOOL, WRP_ACT_HARD
+    CMD_register "Warp Tool: Reset Mesh", "", CMD_CAT_TOOL, WRP_ACT_RESET
+END SUB
+
+' =============================================================================
+' DRAWING
+' =============================================================================
+
+SUB WRP_render (dx AS LONG, dy AS LONG)
+    DIM z AS DOUBLE, i AS INTEGER, j AS INTEGER, k AS INTEGER, m AS INTEGER, s AS INTEGER, r AS DOUBLE, n AS INTEGER, c AS _UNSIGNED LONG, x AS LONG, y AS LONG
+    z = SCRN.zoom!
+    IF WRP_can%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IF WRP_mode% <> WRP_MESH THEN
+        IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS _ANDALSO WRP.doing <> 1 THEN EXIT SUB
+        x = dx + INT(MOUSE.FX * z): y = dy + INT(MOUSE.FY * z): r = CFG.WARP_SIZE% / 2 * z
+        CIRCLE (x, y), r + 1, _RGB32(30, 30, 30): CIRCLE (x, y), r, THEME.TRANSFORM_FRAME_COLOR~&
+        IF WRP_mode% <> WRP_PUSH THEN CIRCLE (x, y), r / 2, THEME.TRANSFORM_FRAME_COLOR~&
+        EXIT SUB
+    END IF
+    IF WRP.live <> 2 _ORELSE WRP.w <= 0 THEN EXIT SUB
+    n = WRP.n: c = THEME.TRANSFORM_FRAME_COLOR~&: s = THEME.TRANSFORM_FRAME_HANDLE_SIZE%
+    WRP_points
+    m = _MAX(4, _MIN(24, INT(_MAX(WRP.w, WRP.h) * z / n / 6))) ' (pieces of a cell's side)
+    FOR k = 0 TO n
+        FOR i = 0 TO n * m
+            WRP_place i / m, k, x, y, dx, dy: IF i = 0 THEN PSET (x, y), c ELSE LINE -(x, y), c
+        NEXT i
+        FOR i = 0 TO n * m
+            WRP_place k, i / m, x, y, dx, dy: IF i = 0 THEN PSET (x, y), c ELSE LINE -(x, y), c
+        NEXT i
+    NEXT k
+    FOR j = 0 TO n
+        FOR i = 0 TO n
+            k = j * (n + 1) + i: x = dx + INT(WRP_PX(k) * z): y = dy + INT(WRP_PY(k) * z)
+            LINE (x - s, y - s)-(x + s, y + s), _RGB32(30, 30, 30), BF
+            LINE (x - s + 1, y - s + 1)-(x + s - 1, y + s - 1), _IIF(k = WRP.hov, THEME.TRANSFORM_NODE_SEL_COLOR~&, THEME.TRANSFORM_FRAME_HANDLE_COLOR~&), BF
+        NEXT i
+    NEXT j
+END SUB
+
+''
+' The mesh at u, v cells, on the screen.
+SUB WRP_place (u AS DOUBLE, v AS DOUBLE, x AS LONG, y AS LONG, dx AS LONG, dy AS LONG)
+    DIM ax AS LONG, ay AS LONG
+    IF WRP.vec = 0 THEN ax = LAYERS(CURRENT_LAYER%).apronW%: ay = LAYERS(CURRENT_LAYER%).apronH%
+    wp_mesh_at WRP.x + ax + WRP.w * u / WRP.n, WRP.y + ay + WRP.h * v / WRP.n
+    x = dx + INT((wp_x# - ax) * SCRN.zoom!): y = dy + INT((wp_y# - ay) * SCRN.zoom!)
+END SUB
+
+''
+' QA: WARP mode size strength hard cells doing live objects, WARPP n x y (the mesh's points).
+FUNCTION WRP_dump$
+    DIM s AS STRING, k AS INTEGER
+    IF CURRENT_TOOL% <> TOOL_WARP THEN EXIT FUNCTION
+    s = "WARP " + WRP_name$(WRP_mode%) + " " + _TOSTR$(CFG.WARP_SIZE%) + " " + _TOSTR$(CFG.WARP_STRENGTH%) + " " + _TOSTR$(ABS(CFG.WARP_HARD% <> 0)) + " " + _TOSTR$(CFG.WARP_MESH%) + " " + _TOSTR$(WRP.doing) + " " + _TOSTR$(WRP.live) + " " + _TOSTR$(WRP_VN) + CHR$(10)
+    IF WRP.live = 2 _ANDALSO WRP.w > 0 THEN
+        FOR k = 0 TO (WRP.n + 1) * (WRP.n + 1) - 1: s = s + "WARPP " + _TOSTR$(k) + " " + _TOSTR$(INT(WRP_PX(k) + .5)) + " " + _TOSTR$(INT(WRP_PY(k) + .5)) + CHR$(10): NEXT k
+    END IF
+    WRP_dump$ = s
+END FUNCTION

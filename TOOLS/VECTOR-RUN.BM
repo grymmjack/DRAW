@@ -1,0 +1,315 @@
+''
+' DRAW - TOOLS/VECTOR-RUN.BM
+' =============================================================================
+' Vector layers, DRAW's side (VECX_). See VECTOR-RUN.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' TRUE when slot is a vector layer.
+FUNCTION VECX_is% (slot AS INTEGER)
+    DIM k AS INTEGER
+    k = CLAY_of%(slot)
+    IF k THEN VECX_is% = (CLAY(k).kind = CLAY_KIND_VECTOR)
+END FUNCTION
+
+''
+' TRUE when tool works on the current layer because it is a vector layer.
+FUNCTION VECX_tool_ok% (tool AS INTEGER)
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    SELECT CASE tool
+        CASE TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_BEZIER, TOOL_FILL, TOOL_GRADIENT, TOOL_TRANSPARENCY, TOOL_WARP, TOOL_BRUSH, _
+             TOOL_SS_POLYGON, TOOL_SS_PIE_DONUT, TOOL_SS_ROUNDED_RECT, TOOL_SS_TAB, TOOL_SS_PILL, TOOL_SS_PACMAN, TOOL_SS_3D_CUBE, TOOL_SS_BEVEL_RECT, TOOL_SS_ARROW, TOOL_SS_3D_TEXT
+            VECX_tool_ok% = -1
+    END SELECT
+END FUNCTION
+
+''
+' Entry k's SVG text.
+FUNCTION VECX_svg_of$ (k AS INTEGER)
+    VECX_svg_of$ = MID$(CLAY_VALS(k), 5)
+END FUNCTION
+
+FUNCTION VECX_blank$
+    DIM q AS STRING
+    q = CHR$(34)
+    VECX_blank$ = "SVG=<svg xmlns=" + q + "http://www.w3.org/2000/svg" + q + " xmlns:draw=" + q + VEC_NS + q + " width=" + q + _TRIM$(STR$(SCRN.canvasW&)) + q + " height=" + q + _TRIM$(STR$(SCRN.canvasH&)) + q + "></svg>"
+END FUNCTION
+
+''
+' The objects of vector layer slot into VEC_O (read again only when its text changed:
+' an undo, another layer before); what was selected stays selected. FALSE = no vector layer.
+FUNCTION VECX_use% (slot AS INTEGER)
+    DIM k AS INTEGER, i AS LONG, r AS INTEGER, keep AS STRING, same AS INTEGER
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT FUNCTION
+    IF CLAY(k).kind <> CLAY_KIND_VECTOR THEN EXIT FUNCTION
+    VECX_use% = -1
+    IF VECX_ID = CLAY(k).layerId THEN
+        IF VECX_SRC = CLAY_VALS(k) THEN EXIT FUNCTION
+        same = -1
+        FOR i = 1 TO VEC_N
+            IF VEC_O(i).sel THEN keep = keep + MKL$(VEC_O(i).id)
+        NEXT i
+    ELSE
+        VECX_sel_store
+        keep = VECX_sel_take$(CLAY(k).layerId)
+    END IF
+    r = VEC_read%(VECX_svg_of$(k), 0, 0)
+    IF r = 0 THEN _LOGERROR "VECX_use: layer" + STR$(slot) + ": " + VEC_ERR: VEC_clear SCRN.canvasW&, SCRN.canvasH&
+    VECX_ID = CLAY(k).layerId: VECX_SRC = CLAY_VALS(k)
+    FOR i = 1 TO LEN(keep) \ 4
+        r = VEC_idx&(CVL(MID$(keep, i * 4 - 3, 4))): IF r THEN VEC_O(r).sel = -1
+    NEXT i
+    VANM_note
+    IF same = 0 THEN VECX_ENTER = 0
+    IF VECX_ENTER THEN IF VEC_idx&(VECX_ENTER) = 0 THEN VECX_ENTER = 0
+END FUNCTION
+
+''
+' The model written back into slot's layer (its text and picture), no undo step.
+SUB VECX_store (slot AS INTEGER)
+    DIM k AS INTEGER
+    k = CLAY_of%(slot): IF k = 0 THEN EXIT SUB
+    VEC_W = SCRN.canvasW&: VEC_H = SCRN.canvasH&
+    VANM_sync: VANM_note: VANM_prune k ' (frames: TOOLS/VECTOR-ANIM)
+    CLAY_VALS(k) = "SVG=" + VEC_svg$(VEC_SVG_DRAW)
+    VECX_SRC = CLAY_VALS(k)
+    VECX_render slot
+END SUB
+
+''
+' A change to the model starts (once per change: a drag calls it on its first move).
+SUB VECX_begin (slot AS INTEGER)
+    IF LEN(VECX_BEFORE) = 0 THEN VECX_BEFORE = CLAY_state$(slot)
+END SUB
+
+''
+' The change is made: text, picture, one undo step named label.
+SUB VECX_commit (slot AS INTEGER, label AS STRING)
+    VECX_store slot
+    CLAY_record slot, VECX_BEFORE, label
+    VECX_BEFORE = ""
+    CANVAS_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' The model (flags VEC_SVG_SEL: only what is selected) as a w x h picture, clear where
+' nothing is: by QB64-PE's SVG loader, or DRAW's own drawing (Pixel-Perfect, and what the
+' loader leaves out - TOOLS/VECTOR-RASTER). 0 = it cannot be drawn.
+FUNCTION VECX_picture& (flags AS INTEGER, w AS LONG, h AS LONG)
+    DIM img AS LONG, aa AS INTEGER
+    IF VEC_N = 0 THEN VECX_picture& = _NEWIMAGE(w, h, 32): EXIT FUNCTION
+    IF flags = 0 THEN img = VANM_picture&(w, h): IF img < -1 THEN VECX_picture& = img: EXIT FUNCTION ' (a sheet with frames)
+    IF VRP_SHOW _ANDALSO flags = 0 THEN img = VRP_preview&(w, h): IF img < -1 THEN VECX_picture& = img: EXIT FUNCTION
+    aa = VECM_aa%
+    IF aa THEN
+        IF VECR_needed% = 0 THEN
+            VEC_W = w: VEC_H = h
+            img = _LOADIMAGE(VEC_svg$(flags), 32, "memory")
+            IF img < -1 THEN VECX_picture& = img: EXIT FUNCTION
+        END IF
+    END IF
+    VECX_picture& = VECR_picture&(flags, w, h, aa)
+END FUNCTION
+
+''
+' Draw vector layer slot again from its text.
+SUB VECX_render (slot AS INTEGER)
+    DIM k AS INTEGER, img AS LONG
+    k = CLAY_of%(slot)
+    IF k = 0 THEN EXIT SUB
+    CLAY(k).queued = 0: CLAY(k).force = 0
+    IF LEN(CLAY_VALS(k)) = 0 THEN CLAY_VALS(k) = VECX_blank$
+    VEC_ERR = ""
+    IF VECX_use%(slot) THEN IF LEN(VEC_ERR) = 0 THEN img = VECX_picture&(0, SCRN.canvasW&, SCRN.canvasH&)
+    IF img = 0 THEN
+        CLAY(k).state = CLAY_ST_ERROR: CLAY_ERR(k) = "its SVG could not be drawn" + _IIF(LEN(VEC_ERR), ": " + VEC_ERR, "")
+        IF slot <> CURRENT_LAYER% THEN k = VECX_use%(CURRENT_LAYER%)
+        _LOGERROR "VECX_render: layer" + STR$(slot) + ": " + CLAY_ERR(k)
+        GUI_NEEDS_REDRAW% = TRUE
+        EXIT SUB
+    END IF
+    CLAY_put_image slot, k, img, 0
+    _FREEIMAGE img
+    CLAY(k).state = CLAY_ST_OK
+    CLAY(k).ctime = CLAY_unix_now~&
+    CLAY_ERR(k) = ""
+    CLAY_RENDERS = CLAY_RENDERS + 1
+    CLAY_RENDER_NAME = RTRIM$(LAYERS(slot).label$)
+    LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1
+    LAYERS(slot).exportMode% = VSV_qb64_mode%(slot)
+    GUI_NEEDS_REDRAW% = TRUE
+    IF slot <> CURRENT_LAYER% THEN k = VECX_use%(CURRENT_LAYER%) ' (this kept its selection's box, which may have moved: an undo)
+END SUB
+
+''
+' A new vector layer above the current one with SVG text svg ("" = empty), one undo step,
+' named nm ("" = VECTOR). Returns its slot (0 = no room).
+FUNCTION VECX_add_layer% (svg AS STRING, nm AS STRING)
+    DIM li AS INTEGER, k AS INTEGER, before AS STRING
+    HISTORY_begin_group
+    li = LAYERS_new%
+    IF li < 1 THEN HISTORY_end_group: STATUS_flash "VECTOR LAYER: NO ROOM FOR ANOTHER LAYER": EXIT FUNCTION
+    HISTORY_record_layer_rename LAYERS(li).historyId&, RTRIM$(LAYERS(li).label), _IIF(LEN(nm), LEFT$(nm, 40), "VECTOR"), "Layer Rename"
+    LAYERS(li).label = _IIF(LEN(nm), LEFT$(nm, 40), "VECTOR")
+    before = CLAY_state$(li)
+    k = CLAY_make%(li, "", "")
+    IF k = 0 THEN
+        HISTORY_end_group
+        STATUS_flash "VECTOR LAYER: TOO MANY CODE LAYERS (" + _TRIM$(STR$(CLAY_MAX)) + ")"
+        EXIT FUNCTION
+    END IF
+    CLAY(k).kind = CLAY_KIND_VECTOR
+    CLAY_VALS(k) = _IIF(LEN(svg), "SVG=" + svg, VECX_blank$)
+    CLAY_record li, before, "Vector Layer"
+    HISTORY_end_group
+    VECX_render li
+    GUI_NEEDS_REDRAW% = TRUE
+    VECX_add_layer% = li
+END FUNCTION
+
+''
+' The .svg file f as a new vector layer (made smaller to fit when it is bigger than the
+' canvas). VECX_INFO / VECX_ERR say what happened.
+FUNCTION VECX_svg_layer% (f AS STRING)
+    DIM t AS STRING, w AS LONG, h AS LONG, n AS LONG, i AS LONG, svg AS STRING
+    VECX_ERR = "": VECX_INFO = ""
+    IF NOT _FILEEXISTS(f) THEN VECX_ERR = "no such file": EXIT FUNCTION
+    t = VSV_file_svg$(f)
+    VECX_ID = 0 ' (the model is used for reading it)
+    IF VEC_read%(t, SCRN.canvasW&, SCRN.canvasH&) = 0 THEN VECX_ERR = VEC_ERR: EXIT FUNCTION
+    w = VEC_W: h = VEC_H
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind <> VEC_GROUP THEN n = n + 1
+    NEXT i
+    VEC_W = SCRN.canvasW&: VEC_H = SCRN.canvasH&
+    svg = VEC_svg$(VEC_SVG_DRAW)
+    VECX_INFO = _TRIM$(STR$(n)) + " object" + _IIF(n = 1, "", "s") + "," + STR$(w) + " x" + STR$(h) + _IIF(LEN(VEC_SKIP), " (left out: " + VEC_SKIP + ")", "")
+    IF VECX_add_layer%(svg, RECENT_extract_filename$(f)) = 0 THEN VECX_ERR = "no room for another layer": EXIT FUNCTION
+    VECX_svg_layer% = TRUE
+END FUNCTION
+
+''
+' Layer > NEW VECTOR LAYER FROM SVG...: pick an .svg.
+SUB VECX_svg_action ()
+    DIM f AS STRING, dp AS STRING
+    IF CFG.LAST_DIR_OPEN$ <> "" THEN dp = CFG.LAST_DIR_OPEN$ + "/" ELSE IF LAST_DIRECTORY$ <> "" THEN dp = LAST_DIRECTORY$ + "/"
+    POINTER_hide_for_dialog
+    f = DRAW_open_file$("New Vector Layer from SVG", dp, "SVG pictures|*.svg|RIPscrip pictures|*.rip|All Files|*.*", 0)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog TRUE
+    IF f = "" THEN EXIT SUB
+    CFG.LAST_DIR_OPEN$ = CONFIG_extract_dir$(f): LAST_DIRECTORY$ = CFG.LAST_DIR_OPEN$: CONFIG_save
+    IF VECX_svg_layer%(f) THEN
+        SOUND_play SND_NEW_LAYER
+        STATUS_flash "VECTOR LAYER FROM SVG: " + UCASE$(VECX_INFO)
+    ELSE
+        STATUS_flash "NEW VECTOR LAYER FROM SVG: " + UCASE$(VECX_ERR)
+    END IF
+END SUB
+
+''
+' Run a VECX_ACT_*.
+SUB VECX_action (act AS INTEGER)
+    SELECT CASE act
+        CASE VECX_ACT_NEW
+            IF VECX_add_layer%("", "") THEN SOUND_play SND_NEW_LAYER: STATUS_flash "VECTOR LAYER: THE SHAPE TOOLS DRAW OBJECTS ON IT (FG = STROKE, BG = FILL)"
+        CASE VECX_ACT_FROM_SVG: VECX_svg_action
+        CASE VECX_ACT_RASTERIZE: IF VECX_is%(CURRENT_LAYER%) THEN CLAY_rasterize CURRENT_LAYER%
+        CASE ELSE: VECM_action act
+    END SELECT
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' TRUE when menu item act can be used now.
+FUNCTION VECX_menu_enabled% (act AS INTEGER)
+    IF act = VECX_ACT_NEW _ORELSE act = VECX_ACT_FROM_SVG THEN VECX_menu_enabled% = -1: EXIT FUNCTION
+    IF act = VSV_ACT_EXPORT _ORELSE act = VSV_ACT_PDF _ORELSE act = VSV_ACT_EPS _ORELSE act = VRP_ACT_EXPORT _ORELSE act = VRP_ACT_PREVIEW THEN VECX_menu_enabled% = -1: EXIT FUNCTION ' (of whatever vector layers there are)
+    IF act = VTR_ACT_PIXELS THEN VECX_menu_enabled% = VTR_can%(CURRENT_LAYER%): EXIT FUNCTION
+    IF act = VTR_ACT_CELLS THEN VECX_menu_enabled% = VTR_is_textmode%(CURRENT_LAYER%): EXIT FUNCTION
+    IF act = VTX_ACT_OUTLINES THEN VECX_menu_enabled% = VTX_can%(CURRENT_LAYER%): EXIT FUNCTION
+    IF act = TRB_ACT THEN VECX_menu_enabled% = -1: EXIT FUNCTION ' (all that is visible, if not the layer)
+    IF act = VGR_ACT_TOOL _ORELSE act = VGT_ACT_TOOL THEN VECX_menu_enabled% = -1: EXIT FUNCTION ' (TEXTMODE / picture layers too)
+    IF act = VGT_ACT_STOP THEN VECX_menu_enabled% = (CURRENT_TOOL% = TOOL_TRANSPARENCY _ANDALSO VGR.stp >= 0): EXIT FUNCTION
+    IF act = VGT_ACT_BAKE _ORELSE (act = VGT_ACT_REMOVE _ANDALSO VECX_is%(CURRENT_LAYER%) = 0) THEN VECX_menu_enabled% = (FAD_of%(CURRENT_LAYER%) > 0): EXIT FUNCTION ' (TOOLS/FADE)
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    VECX_menu_enabled% = VECM_enabled%(act)
+END FUNCTION
+
+' =============================================================================
+' THE COMMAND LINE: --vector-svg FILE (a vector layer each, once the document is up)
+' =============================================================================
+
+SUB VECX_parse_args ()
+    DIM i AS INTEGER, a AS STRING
+    FOR i = 1 TO _COMMANDCOUNT - 1
+        a = LCASE$(_TRIM$(COMMAND$(i)))
+        IF a = "--vector-svg" THEN VECX_CLI_SVG = VECX_CLI_SVG + COMMAND$(i + 1) + CHR$(0)
+    NEXT i
+END SUB
+
+SUB VECX_cli_apply ()
+    DIM p AS LONG, f AS STRING, d AS LONG
+    DO WHILE LEN(VECX_CLI_SVG)
+        p = INSTR(VECX_CLI_SVG, CHR$(0))
+        f = LEFT$(VECX_CLI_SVG, p - 1): VECX_CLI_SVG = MID$(VECX_CLI_SVG, p + 1)
+        IF VECX_svg_layer%(f) THEN
+            d = _DEST: CLI_begin: CLI_line CLI_c$("32") + "imported " + CLI_reset$ + f + "  (" + VECX_INFO + ")": _DEST d
+            _LOGINFO "--vector-svg: " + f + " " + VECX_INFO
+        ELSE
+            BATCH_say FALSE, f, VECX_ERR: BATCH_FAILED% = TRUE
+        END IF
+    LOOP
+END SUB
+
+''
+' QA dump lines while the current layer is a vector layer:
+'   VEC slot objects selected entered
+'   VECO n id kind group sel x1 y1 x2 y2 fill stroke width   (paint: - none, @ gradient, # pattern, else AARRGGBB)
+'   VECAL i align used   (where the stroke is to lie, and does: VEC_AL_*; not for 0)
+'   VECP i what w h alpha a b c d e f   (what: 0 the fill's pattern, 1 the stroke's)
+FUNCTION VECX_dump$ ()
+    DIM i AS LONG, s AS STRING, n AS LONG, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, r AS INTEGER, lf AS STRING, b AS STRING
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    lf = CHR$(10)
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN n = n + 1
+        x1 = 0: y1 = 0: x2 = 0: y2 = 0: r = VEC_box%(i, 0, x1, y1, x2, y2)
+        b = b + "VECO" + STR$(i) + STR$(VEC_O(i).id) + " " + VEC_word$("- path rect ellipse star smart - - - group", VEC_O(i).kind) + STR$(VEC_O(i).par) + STR$(ABS(VEC_O(i).sel <> 0)) + _
+            " " + VEC_f$(x1) + " " + VEC_f$(y1) + " " + VEC_f$(x2) + " " + VEC_f$(y2) + " " + VECX_dump_paint$(VEC_O(i).fk, VEC_O(i).fc) + " " + VECX_dump_paint$(VEC_O(i).sk, VEC_O(i).sc) + " " + VEC_f$(VEC_O(i).sw) + lf
+        IF VEC_O(i).al THEN b = b + "VECAL" + STR$(i) + STR$(VEC_O(i).al) + STR$(VEC_align%(i)) + lf
+        IF VEC_O(i).kind <> VEC_GROUP THEN
+            IF VEC_O(i).fk = VEC_P_PAT THEN IF VPT_get%(VEC_O(i).fg) THEN b = b + "VECP" + STR$(i) + " 0" + STR$(VPT_W) + STR$(VPT_H) + STR$(_ALPHA32(VEC_O(i).fc)) + " " + VEC_mat_n$(VPT_M) + lf
+            IF VEC_O(i).sk = VEC_P_PAT THEN IF VPT_get%(VEC_O(i).sg) THEN b = b + "VECP" + STR$(i) + " 1" + STR$(VPT_W) + STR$(VPT_H) + STR$(_ALPHA32(VEC_O(i).sc)) + " " + VEC_mat_n$(VPT_M) + lf
+        END IF
+    NEXT i
+    i = VECS_first&
+    IF i THEN b = b + "VECK" + STR$(i) + STR$(VEC_O(i).cap) + STR$(VEC_O(i).jn) + " " + VEC_f$(VEC_O(i).ml) + " " + VEC_f$(VEC_O(i).dof) + " " + VEC_f$(VEC_O(i).p5) + " " + VEC_O(i).dash + lf
+    b = b + VECA_dump$ + VANM_dump$
+    s = "VEC" + STR$(CURRENT_LAYER%) + STR$(VEC_N) + STR$(n) + STR$(VECX_ENTER) + lf
+    VECX_dump$ = s + b
+END FUNCTION
+
+FUNCTION VECX_dump_paint$ (k AS INTEGER, c AS _UNSIGNED LONG)
+    IF k = VEC_P_NONE THEN VECX_dump_paint$ = "-": EXIT FUNCTION
+    IF k = VEC_P_GRAD THEN VECX_dump_paint$ = "@": EXIT FUNCTION
+    IF k = VEC_P_PAT THEN VECX_dump_paint$ = "#": EXIT FUNCTION
+    VECX_dump_paint$ = RIGHT$("00000000" + HEX$(c), 8)
+END FUNCTION
+
+''
+' A vector layer's mark on its row (where a code layer has its button): two nodes and the
+' curve between them, 8 x 9.
+SUB VECX_draw_badge (dest AS LONG, x AS INTEGER, y AS INTEGER)
+    DIM d AS LONG, c AS _UNSIGNED LONG
+    d = _DEST: _DEST dest
+    c = THEME.LAYER_PANEL_row_fg~&
+    LINE (x, y + 6)-(x + 2, y + 8), c, BF
+    LINE (x + 5, y)-(x + 7, y + 2), c, BF
+    PSET (x + 1, y + 5), c: PSET (x + 1, y + 4), c: PSET (x + 2, y + 3), c: PSET (x + 2, y + 2), c: PSET (x + 3, y + 1), c: PSET (x + 4, y + 1), c
+    _DEST d
+END SUB

@@ -1,0 +1,320 @@
+''
+' DRAW - TOOLS/VECTOR-STYLE.BM
+' =============================================================================
+' Vector layers: colours and styles (VECS_). See VECTOR-STYLE.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' FG / BG as a paint: alpha 0 = none.
+FUNCTION VECS_fg~&
+    IF PAL_FG_IS_TRANSPARENT% = 0 THEN VECS_fg~& = PAINT_COLOR~&
+END FUNCTION
+
+FUNCTION VECS_bg~&
+    IF PAL_BG_IS_TRANSPARENT% = 0 THEN VECS_bg~& = PAINT_BG_COLOR~&
+END FUNCTION
+
+''
+' Object i's stroke / fill = colour c (alpha 0 = none).
+SUB VECS_stroke_put (i AS LONG, c AS _UNSIGNED LONG)
+    IF _ALPHA32(c) = 0 THEN VEC_O(i).sk = VEC_P_NONE: EXIT SUB
+    IF VEC_O(i).sk = VEC_P_NONE _ANDALSO VEC_O(i).sw <= 0 THEN VEC_O(i).sw = BRUSH_SIZE_pixels%
+    VEC_O(i).sk = VEC_P_FLAT: VEC_O(i).sc = c: VEC_O(i).sg = ""
+END SUB
+
+SUB VECS_fill_put (i AS LONG, c AS _UNSIGNED LONG)
+    IF _ALPHA32(c) = 0 THEN VEC_O(i).fk = VEC_P_NONE: EXIT SUB
+    VEC_O(i).fk = VEC_P_FLAT: VEC_O(i).fc = c: VEC_O(i).fg = ""
+END SUB
+
+''
+' op on object i.
+SUB VECS_op (i AS LONG, op AS INTEGER)
+    DIM k AS INTEGER, c AS _UNSIGNED LONG, g AS STRING
+    SELECT CASE op
+        CASE VECS_OP_WIDTH, VECS_OP_THICKER
+            IF VEC_O(i).sk = VEC_P_NONE THEN ' (none yet: with the colour it would have)
+                IF op = VECS_OP_THICKER _ORELSE VECS.num <= 0 THEN EXIT SUB
+                IF _ALPHA32(VEC_O(i).sc) = 0 THEN VEC_O(i).sc = _RGB32(0, 0, 0)
+                VEC_O(i).sk = VEC_P_FLAT: VEC_O(i).sg = ""
+            END IF
+            VEC_O(i).sw = _IIF(op = VECS_OP_WIDTH, VECS.num, _MAX(_IIF(VEC_O(i).sw < 1, VEC_O(i).sw, 1), VEC_O(i).sw + VECS.num))
+            IF VEC_O(i).sw <= 0 THEN VEC_O(i).sw = 1: VEC_O(i).sk = VEC_P_NONE
+        CASE VECS_OP_CAP: VEC_O(i).cap = VECS.num
+        CASE VECS_OP_JOIN: VEC_O(i).jn = VECS.num
+        CASE VECS_OP_MITER: VEC_O(i).ml = VECS.num
+        CASE VECS_OP_ALIGN: VEC_O(i).al = VECS.num
+        CASE VECS_OP_DASH: VEC_O(i).dash = VEC_dash$(VECS_dash$(VECS.txt, VEC_O(i).sw)): IF LEN(VEC_O(i).dash) = 0 THEN VEC_O(i).dof = 0
+        CASE VECS_OP_DOF: VEC_O(i).dof = VECS.num
+        CASE VECS_OP_CORNER: VECS.num = VECD_corners_of&(i)
+        CASE VECS_OP_PASTE: VEC_style_put i, VECS.txt, "": VEC_style_fit i, VECS.txt
+        CASE VECS_OP_STROKE: VECS_stroke_put i, VECS_fg~&
+        CASE VECS_OP_FILL: VECS_fill_put i, VECS_bg~&
+        CASE VECS_OP_BOTH: VECS_stroke_put i, VECS_fg~&: VECS_fill_put i, VECS_bg~&
+        CASE VECS_OP_SWAP
+            k = VEC_O(i).fk: c = VEC_O(i).fc: g = VEC_O(i).fg
+            VEC_O(i).fk = VEC_O(i).sk: VEC_O(i).fc = VEC_O(i).sc: VEC_O(i).fg = VEC_O(i).sg
+            VEC_O(i).sk = k: VEC_O(i).sc = c: VEC_O(i).sg = g
+            IF VEC_O(i).sw <= 0 THEN VEC_O(i).sw = BRUSH_SIZE_pixels%
+    END SELECT
+END SUB
+
+''
+' op on the selected objects (those in a selected group too) of the layer in the model.
+SUB VECS_op_all (op AS INTEGER)
+    DIM i AS LONG
+    IF op >= VECG_ACT_GROUP THEN VECG_op op: EXIT SUB ' (TOOLS/VECTOR-ARRANGE)
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind <> VEC_GROUP THEN IF VEC_in_sel%(i) THEN VECS_op i, op
+    NEXT i
+END SUB
+
+''
+' op on the whole selection as one undo step named label; done1 = TRUE: the current layer's
+' objects have it already.
+SUB VECS_do (op AS INTEGER, label AS STRING, done1 AS INTEGER)
+    DIM s AS STRING, p AS LONG, slot AS INTEGER
+    s = VECX_others$
+    IF LEN(s) THEN HISTORY_begin_group
+    IF VECA_count& > 0 THEN
+        VECX_begin CURRENT_LAYER%
+        IF done1 = 0 THEN VECS_op_all op
+        VECX_commit CURRENT_LAYER%, label
+    END IF
+    p = 1
+    DO WHILE p < LEN(s)
+        slot = HISTORY_find_layer_slot_by_id%(CVL(MID$(s, p, 4)))
+        IF slot THEN
+            IF VECX_use%(slot) THEN VECX_begin slot: VECS_op_all op: VECX_commit slot, label
+        END IF
+        p = p + 40 + 4 * CVL(MID$(s, p + 4, 4))
+    LOOP
+    IF LEN(s) THEN HISTORY_end_group: slot = VECX_use%(CURRENT_LAYER%)
+    HISTORY_saved_this_frame% = TRUE
+END SUB
+
+''
+' Every frame: a colour that was picked (palette, mixer, swatches, a key ...) goes to the
+' selected objects. While the button is down it only shows (a drag in a mixer); the step is
+' recorded when it is up.
+SUB VECS_tick
+    DIM f AS _UNSIGNED LONG, b AS _UNSIGNED LONG, op AS INTEGER
+    f = VECS_fg~&: b = VECS_bg~&: VECB_tick
+    IF VFL_tick% THEN VECS.seen = -1: EXIT SUB ' (the Fill tool's handles are up: TOOLS/VECTOR-FILL)
+    IF CURRENT_TOOL% = TOOL_GRADIENT THEN VECS.seen = -1: VGR_tick: EXIT SUB ' (a colour is its stops': TOOLS/VECTOR-GRAD)
+    IF VECS.seen = 0 THEN VECS.seen = -1: VECS.lastFg = f: VECS.lastBg = b: EXIT SUB
+    op = VECS.hit OR _IIF(f <> VECS.lastFg, VECS_OP_STROKE, 0) OR _IIF(b <> VECS.lastBg, VECS_OP_FILL, 0): VECS.hit = 0
+    IF op THEN
+        IF op = VECS_OP_BOTH _ANDALSO f = VECS.lastBg _ANDALSO b = VECS.lastFg THEN op = VECS_OP_SWAP
+        VECS.lastFg = f: VECS.lastBg = b
+        IF TRANSFORM.ACTIVE = 0 _ANDALSO VECA.mode = VECA_DO_NONE _ANDALSO ANIM_PLAY.playing = 0 THEN
+            IF VECA_has% THEN
+                IF VECS.pend <> 0 _ANDALSO op <> VECS.pend THEN op = _IIF(op = VECS_OP_SWAP _ORELSE VECS.pend = VECS_OP_SWAP, op, VECS_OP_BOTH)
+                VECS.pend = op
+                VECX_begin CURRENT_LAYER%
+                VECS_op_all op
+                VECA.slow = 0
+                IF MOUSE.B1% _ORELSE MOUSE.B2% THEN VECA_live: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+            END IF
+        END IF
+    END IF
+    IF VECS.pend = 0 _ORELSE MOUSE.B1% <> 0 _ORELSE MOUSE.B2% <> 0 THEN EXIT SUB
+    op = VECS.pend: VECS.pend = 0
+    IF VECA_has% THEN VECS_do op, VECS_label$(op), -1 ELSE VECX_BEFORE = ""
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+FUNCTION VECS_label$ (op AS INTEGER)
+    SELECT CASE op
+        CASE VECS_OP_STROKE: VECS_label$ = "Stroke Color"
+        CASE VECS_OP_FILL: VECS_label$ = "Fill Color"
+        CASE VECS_OP_BOTH: VECS_label$ = "Stroke + Fill Color"
+        CASE VECS_OP_SWAP: VECS_label$ = "Swap Stroke and Fill"
+    END SELECT
+END FUNCTION
+
+''
+' The object at x, y for the Fill tool and the Picker: the top one whose paint or outline is
+' there, else (inside = TRUE) the top one that goes round it.
+FUNCTION VECS_at& (x AS DOUBLE, y AS DOUBLE, inside AS INTEGER, what AS INTEGER)
+    DIM i AS LONG
+    i = VEC_pick&(x, y, VECA_tol#, 1, what)
+    IF i = 0 _ANDALSO inside THEN
+        FOR i = VEC_N TO 1 STEP -1
+            IF VEC_live%(i) THEN what = VEC_hit%(i, x, y, 0, -1): IF what THEN EXIT FOR
+        NEXT i
+    END IF
+    VECS_at& = i
+END FUNCTION
+
+''
+' The Fill tool pressed on a vector layer: fill = BG (rightBtn: FG), Shift: stroke = FG
+' (rightBtn: BG).
+SUB VECS_fill_press (x AS DOUBLE, y AS DOUBLE, rightBtn AS INTEGER)
+    DIM i AS LONG, what AS INTEGER, c AS _UNSIGNED LONG
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    i = VECS_at&(x, y, -1, what)
+    IF i = 0 THEN STATUS_flash "FILL: NO OBJECT THERE": EXIT SUB
+    c = _IIF((MODIFIERS.shift% <> 0) = (rightBtn <> 0), VECS_bg~&, VECS_fg~&)
+    IF MODIFIERS.shift% = 0 _ANDALSO rightBtn = 0 _ANDALSO _ALPHA32(c) = 0 _ANDALSO VEC_O(i).fk = VEC_P_NONE THEN STATUS_flash "THE FILL COLOUR (BG) IS NONE - RIGHT-CLICK FILLS WITH FG": EXIT SUB
+    VECX_begin CURRENT_LAYER%
+    IF MODIFIERS.shift% THEN VECS_stroke_put i, c ELSE VECS_fill_put i, c
+    VECX_commit CURRENT_LAYER%, _IIF(MODIFIERS.shift%, "Stroke Color", "Fill Color")
+    HISTORY_saved_this_frame% = TRUE
+END SUB
+
+''
+' The Picker on a vector layer: FG = the object's stroke, BG = its fill (Shift: only the
+' stroke). FALSE = no object there (the pixel's colour then, as everywhere).
+FUNCTION VECS_picker% (x AS DOUBLE, y AS DOUBLE)
+    DIM i AS LONG, what AS INTEGER
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    i = VECS_at&(x, y, 0, what)
+    IF i = 0 THEN EXIT FUNCTION
+    VECS.hit = _IIF(MODIFIERS.shift%, VECS_OP_STROKE, VECS_OP_BOTH)
+    PAINT_COLOR~& = VECS_paint~&(VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg): PAL_FG_IS_TRANSPARENT% = (_ALPHA32(PAINT_COLOR~&) = 0)
+    IF MODIFIERS.shift% = 0 THEN PAINT_BG_COLOR~& = VECS_paint~&(VEC_O(i).fk, VEC_O(i).fc, VEC_O(i).fg): PAL_BG_IS_TRANSPARENT% = (_ALPHA32(PAINT_BG_COLOR~&) = 0)
+    FOR i = 0 TO PAL_COLOR_COUNT% - 1
+        IF PAL(i).value~& = PAINT_COLOR~& THEN PAL_FG_IDX% = i: EXIT FOR
+    NEXT i
+    STATUS_flash "PICKED THE " + _IIF(MODIFIERS.shift%, "STROKE", "STROKE AND FILL")
+    GUI_NEEDS_REDRAW% = TRUE
+    VECS_picker% = -1
+END FUNCTION
+
+''
+' A paint as one colour (a gradient: its first stop).
+FUNCTION VECS_paint~& (k AS INTEGER, c AS _UNSIGNED LONG, g AS STRING)
+    IF k = VEC_P_NONE THEN EXIT FUNCTION
+    IF k = VEC_P_GRAD THEN VEC_grad_get g: IF VEC_G.n > 0 THEN VECS_paint~& = VEC_GS(0).col: EXIT FUNCTION
+    VECS_paint~& = c
+END FUNCTION
+
+' =============================================================================
+' STROKE STYLES (VECT > STROKE)
+' =============================================================================
+
+''
+' Dashes t for a stroke w wide: "*4 2" = in widths (the presets), "4 2" = in pixels.
+FUNCTION VECS_dash$ (t AS STRING, w AS DOUBLE)
+    DIM p AS LONG, s AS STRING, r AS STRING
+    IF LEFT$(t, 1) <> "*" THEN VECS_dash$ = t: EXIT FUNCTION
+    s = MID$(t, 2) + " "
+    DO WHILE LEN(s)
+        p = INSTR(s, " ")
+        r = r + _IIF(LEN(r), " ", "") + VEC_f$(VAL(LEFT$(s, p - 1)) * _MAX(1, w)): s = MID$(s, p + 1)
+    LOOP
+    VECS_dash$ = r
+END FUNCTION
+
+FUNCTION VECS_dash_preset$ (n AS INTEGER)
+    SELECT CASE n
+        CASE 1: VECS_dash_preset$ = "*1 1" ' dots
+        CASE 2: VECS_dash_preset$ = "*2 2"
+        CASE 3: VECS_dash_preset$ = "*4 2"
+        CASE 4: VECS_dash_preset$ = "*8 4"
+        CASE 5: VECS_dash_preset$ = "*4 2 1 2" ' dash, dot
+        CASE 6: VECS_dash_preset$ = "*4 2 1 2 1 2"
+    END SELECT
+END FUNCTION
+
+FUNCTION VECS_dash_name$ (n AS INTEGER)
+    VECS_dash_name$ = _TRIM$(MID$("SOLID           DOTS            SHORT DASHES    DASHES          LONG DASHES     DASH DOT        DASH DOT DOT    ", n * 16 + 1, 16))
+END FUNCTION
+
+''
+' The first selected object that is not a group (its index; the model is read).
+FUNCTION VECS_first&
+    DIM i AS LONG
+    FOR i = VEC_N TO 1 STEP -1
+        IF VEC_O(i).kind <> VEC_GROUP THEN IF VEC_in_sel%(i) THEN VECS_first& = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION VECS_align_name$ (n AS INTEGER)
+    VECS_align_name$ = _TRIM$(MID$("ON THE OUTLINE OUTSIDE        INSIDE         ", n * 15 + 1, 15))
+END FUNCTION
+
+''
+' TRUE when object i has an inside: every run of its outline is closed.
+FUNCTION VECS_shut% (i AS LONG)
+    DIM a AS INTEGER, k AS INTEGER
+    a = VEC_O(i).al: k = VEC_O(i).sk: VEC_O(i).al = VEC_AL_IN: VEC_O(i).sk = VEC_P_FLAT
+    VECS_shut% = (VEC_align%(i) <> 0)
+    VEC_O(i).al = a: VEC_O(i).sk = k
+END FUNCTION
+
+FUNCTION VECS_checked% (act AS INTEGER)
+    DIM i AS LONG
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    i = VECS_first&
+    IF i = 0 THEN EXIT FUNCTION
+    SELECT CASE act
+        CASE VECS_ACT_CAP TO VECS_ACT_CAP + 2: VECS_checked% = (VEC_O(i).cap = act - VECS_ACT_CAP)
+        CASE VECS_ACT_JOIN TO VECS_ACT_JOIN + 2: VECS_checked% = (VEC_O(i).jn = act - VECS_ACT_JOIN)
+        CASE VECS_ACT_ALIGN TO VECS_ACT_ALIGN + 2: VECS_checked% = (VEC_O(i).al = act - VECS_ACT_ALIGN)
+        CASE VECS_ACT_DASH TO VECS_ACT_DASH_LAST: VECS_checked% = (VEC_O(i).dash = VEC_dash$(VECS_dash$(VECS_dash_preset$(act - VECS_ACT_DASH), VEC_O(i).sw)))
+    END SELECT
+END FUNCTION
+
+''
+' COPY STYLE (the topmost selected object's, to the clipboard as SVG style text) and PASTE
+' STYLE (onto everything selected: the clipboard's style text, else the one copied last).
+SUB VECS_style_action (act AS INTEGER)
+    DIM i AS LONG, t AS STRING
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash "STYLES NEED A VECTOR LAYER (LAYER > NEW VECTOR LAYER)": EXIT SUB
+    IF VECA_has% = 0 THEN STATUS_flash _IIF(act = VECS_ACT_COPY, "COPY", "PASTE") + " STYLE: SELECT AN OBJECT FIRST": EXIT SUB
+    IF act = VECS_ACT_COPY THEN
+        i = VECS_first&
+        IF i = 0 THEN STATUS_flash "COPY STYLE: SELECT AN OBJECT OF THIS LAYER": EXIT SUB
+        VECS_CLIP = VEC_style_copy$(i): _CLIPBOARD$ = VECS_CLIP
+        STATUS_flash "STYLE COPIED - CTRL+SHIFT+V PASTES IT ONTO THE SELECTED OBJECTS"
+        EXIT SUB
+    END IF
+    t = VEC_style_text$(_CLIPBOARD$)
+    IF LEN(t) = 0 THEN t = VEC_style_text$(VECS_CLIP)
+    IF LEN(t) = 0 THEN STATUS_flash "PASTE STYLE: NO STYLE COPIED": EXIT SUB
+    VECS.txt = t
+    VECS_do VECS_OP_PASTE, "Paste Style", 0
+    STATUS_flash "STYLE PASTED": SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB VECS_action (act AS INTEGER)
+    DIM i AS LONG, t AS STRING, op AS INTEGER, label AS STRING, said AS STRING
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash "STROKE STYLES NEED A VECTOR LAYER (LAYER > NEW VECTOR LAYER)": EXIT SUB
+    IF VECA_has% = 0 THEN STATUS_flash "STROKE STYLE: SELECT AN OBJECT FIRST": EXIT SUB
+    i = VECS_first&: IF i = 0 THEN i = 1
+    SELECT CASE act
+        CASE VECS_ACT_WIDTH
+            t = VECM_ask$("STROKE WIDTH", "Width in pixels (0 = no stroke):", VEC_f$(VEC_O(i).sw)): IF LEN(t) = 0 THEN EXIT SUB
+            VECS.num = _MAX(0, _MIN(999, VEC_num#(t))): op = VECS_OP_WIDTH: label = "Stroke Width": said = "STROKE WIDTH: " + VEC_f$(VECS.num)
+        CASE VECS_ACT_THINNER: VECS.num = -1: op = VECS_OP_THICKER: label = "Stroke Width": said = "STROKES THINNER"
+        CASE VECS_ACT_WIDER: VECS.num = 1: op = VECS_OP_THICKER: label = "Stroke Width": said = "STROKES WIDER"
+        CASE VECS_ACT_CAP TO VECS_ACT_CAP + 2
+            VECS.num = act - VECS_ACT_CAP: op = VECS_OP_CAP: label = "Stroke Caps": said = "STROKE ENDS: " + VEC_word$("BUTT ROUND SQUARE", VECS.num)
+        CASE VECS_ACT_JOIN TO VECS_ACT_JOIN + 2
+            VECS.num = act - VECS_ACT_JOIN: op = VECS_OP_JOIN: label = "Stroke Joins": said = "STROKE JOINS: " + VEC_word$("MITER ROUND BEVEL", VECS.num)
+        CASE VECS_ACT_ALIGN TO VECS_ACT_ALIGN + 2
+            VECS.num = act - VECS_ACT_ALIGN: op = VECS_OP_ALIGN: label = "Stroke Align": said = "STROKE: " + VECS_align_name$(act - VECS_ACT_ALIGN)
+            IF VECS.num THEN IF VEC_O(i).al = 0 _ANDALSO VECS_shut%(i) = 0 THEN said = said + " (ONCE ITS LINE IS CLOSED)"
+        CASE VECS_ACT_MITER
+            t = VECM_ask$("MITER LIMIT", "Sharp joins longer than this many half widths are cut off (4 = SVG's own):", VEC_f$(VEC_O(i).ml)): IF LEN(t) = 0 THEN EXIT SUB
+            VECS.num = _MAX(1, _MIN(100, VEC_num#(t))): op = VECS_OP_MITER: label = "Miter Limit": said = "MITER LIMIT: " + VEC_f$(VECS.num)
+        CASE VECS_ACT_DASH TO VECS_ACT_DASH_LAST
+            VECS.txt = VECS_dash_preset$(act - VECS_ACT_DASH): op = VECS_OP_DASH: label = "Stroke Dashes": said = "STROKE: " + VECS_dash_name$(act - VECS_ACT_DASH)
+        CASE VECS_ACT_DASH_ASK
+            t = VECM_ask$("DASHES", "Pixels of dash and gap in turn, as 4 2 or 4 2 1 2 (0 = solid):", _IIF(LEN(VEC_O(i).dash), VEC_O(i).dash, "4 2")): IF LEN(t) = 0 THEN EXIT SUB
+            VECS.txt = t: op = VECS_OP_DASH: label = "Stroke Dashes": said = "STROKE DASHES: " + _IIF(LEN(VEC_dash$(t)), VEC_dash$(t), "SOLID")
+        CASE VECS_ACT_DOF
+            t = VECM_ask$("DASH OFFSET", "How far into the dashes the stroke begins, in pixels:", VEC_f$(VEC_O(i).dof)): IF LEN(t) = 0 THEN EXIT SUB
+            VECS.num = VEC_num#(t): op = VECS_OP_DOF: label = "Dash Offset": said = "DASH OFFSET: " + VEC_f$(VECS.num)
+    END SELECT
+    VECS_do op, label, 0
+    STATUS_flash said
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB

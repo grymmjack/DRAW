@@ -55,8 +55,8 @@ scale by TB (`CFG.TOOLBAR_SCALE%`).
 | `TB_BTN_H`     | 11    | Button height (native) |
 | `TB_BTN_PADDING`| 1    | Gap between buttons    |
 | `TB_COLS`      | 4     | Columns per row        |
-| `TB_ROWS`      | 7     | Number of rows         |
-| `TB_TOTAL`     | 28    | Total button count     |
+| `TB_ROWS`      | 8     | Number of rows         |
+| `TB_TOTAL`     | 32    | Total button count     |
 
 **Scaled dimensions:**
 ```

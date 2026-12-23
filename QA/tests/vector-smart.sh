@@ -1,0 +1,78 @@
+#!/bin/bash
+# =============================================================================
+# vector-smart.sh - QA test: Smart Shapes on a vector layer (TOOLS/VECTOR-SMART, VECTOR-SHAPES)
+#   1. each kind of the Smart Shapes tool makes one object that keeps its numbers
+#   2. Direct Select: the arrow keys change the numbers, one undo step each; Shift = 5 steps;
+#      Ctrl+arrow still moves it; a node on its own still moves
+#   3. a solid die = a group of faces, turned with the arrow keys; a face moved by hand
+#      stops that until undone; the 3D text the same
+#   4. SHAPE NUMBERS...: typed; saved in the .draw and read again
+# QA-OPTIONS: WORKSPACE=default TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE GRID_SNAP=FALSE SELECTION_BAR=TRUE DOCK_DUMP=QA/.dock-dump.txt
+# =============================================================================
+source "$DRAW_ROOT/QA/dock-lib.sh"
+source "$DRAW_ROOT/QA/vector-lib.sh"
+vn_helpers
+info "=== vector layers: smart shapes ==="
+draw_quit; draw_settle; rm -f "$VX_DUMP"
+F="$VX/a.draw"; vx_run make --new vga --export "$F"; [[ -f "$F" ]] || fail "no $F: $(vx_said make)"
+DRAW_EXTRA_ARGS="$F"; draw_launch 15; DRAW_EXTRA_ARGS=""
+wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle
+vx_cmd "New Vector Layer"; vx_settle
+
+chip() { local a; read -r -a a <<< "$(grep -m1 '^PSTRIPG ' "$VX_DUMP")"
+    if (( a[8] )); then CHX=$(( a[1] + a[3] / 2 )); CHY=$(( a[2] + $1 * a[4] + a[4] / 2 )); else CHX=$(( a[1] + $1 * a[3] + a[3] / 2 )); CHY=$(( a[2] + a[4] / 2 )); fi; }
+bar() { local id x y cw; read -r _ id x y cw _ <<< "$(grep -m1 "^SELBARC $1 " "$VX_DUMP")"; [[ -n "$id" ]] || { fail "no control $1 in the bar"; return; }
+    click $(( x + cw / 2 )) $(( y + 7 )); wait_for 0.5 "bar $1"; vx_settle; }
+sm() { grep '^VSM ' "$VX_DUMP" | sed -n "${1:-\$}p" | cut -d' ' -f3-; }   # the last (or Nth) smart object: kind faces numbers
+nsm() { grep -c '^VSM ' "$VX_DUMP"; }
+is() { [[ "$1" == $2 ]] && pass "$3: $1" || { fail "$3: '$1', wanted '$2'"; screenshot "vector-smart-fail"; }; }
+rdrag() { vn_at $1 $2; mouse_down $AX $AY 3; vn_at $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); hover $AX $AY; vn_at $3 $4; hover $AX $AY; mouse_up 3; wait_for 0.6 "right-dragged"; vx_settle; }
+
+park_mouse; key s; wait_for 0.4 "smart shapes"; vx_settle
+i=0
+for kd in polygon pie rect tab pill pacman dice bevel arrow; do
+    bar $(( 66 + i ))
+    x=$(( 40 + (i % 5) * 60 )); y=$(( 40 + (i / 5) * 60 ))
+    case $kd in polygon|pie|pacman) m $x $y $((x + 20)) $((y + 20));; *) m $((x - 20)) $((y - 20)) $((x + 20)) $((y + 20));; esac
+    is "$(sm)" "$kd *" "$kd"
+    i=$(( i + 1 ))
+done
+is "$(nsm)" 9 "nine objects with numbers"; screenshot "vector-smart-all"
+
+# --- the arrow keys ---
+k a
+m 12 12 68 68; b="$(sm 1)"; k Up; a="$(sm 1)"
+[[ "$b" != "$a" ]] && pass "Up: '$b' -> '$a'" || fail "Up changed nothing: '$b'"
+undo; is "$(sm 1)" "$b" "one Ctrl+Z"
+m 12 12 68 68; k shift+Up; is "$(sm 1)" "*SIDES=1[01] *" "Shift+Up: five steps"; undo
+m 12 12 68 68; k ctrl+Right; is "$(sm 1)" "$b" "Ctrl+Right leaves its numbers"; undo
+
+# --- numbers in a box ---
+m 12 12 68 68; vx_cmd "Shape Numbers"; wait_real 0.8 "its box"; key ctrl+a; type_text "SIDES 8 POINTS 50"; wait_for 0.6 "typed"; key Return; wait_for 1.0 "set"; vx_settle
+is "$(sm 1)" "*SIDES=8 POINTS=50*" "SHAPE NUMBERS"; screenshot "vector-smart-star"
+
+# --- a solid die, 3D text ---
+k v; k ctrl+a; k Delete; is "$(nsm)" 0 "all gone"
+chip 6; click $CHX $CHY; wait_for 0.4 "FG"; chip 10; right_click $CHX $CHY; wait_for 0.4 "BG"; park_mouse; key s; wait_for 0.4 "smart shapes"; vx_settle; bar 72
+rdrag 20 20 100 100; is "$(sm)" "solid 3 *" "a solid cube: a group of three faces"
+bar 100; rdrag 110 20 190 100; is "$(sm)" "solid *" "a solid D20"; screenshot "vector-smart-dice"
+k a; m 15 15 105 105; b="$(sm 1)"; k Right; a="$(sm 1)"; [[ "$a" != "$b" && "$a" == "solid 3"* ]] && pass "Right turns it: '$b' -> '$a'" || fail "Right: '$b' -> '$a'"
+k Right; [[ "$(sm 1)" != "$a" ]] && pass "and again: $(sm 1)" || fail "the second Right: $(sm 1)"; screenshot "vector-smart-turned"
+undo; is "$(sm 1)" "$a" "Ctrl+Z"
+park_mouse; key s; wait_for 0.4 "smart shapes"; vx_settle; bar 75
+vn_at 100 150; click $AX $AY; wait_real 1.0 "its box"; type_text "DRAW"; wait_for 0.6 "typed"; key Return; wait_for 1.0 "mesh"; vx_settle
+m 40 110 280 190; is "$(sm)" "text3d *" "3D text"; screenshot "vector-smart-text"
+k a; m 30 105 290 198; b="$(sm)"; k Right; [[ "$(sm)" != "$b" ]] && pass "Right turns the text: $(sm)" || fail "text: '$b'"; screenshot "vector-smart-text-turned"
+
+# --- a face moved by hand (Ctrl+arrow) ---
+k v; k ctrl+a; k Delete; park_mouse; key s; wait_for 0.4 "smart shapes"; vx_settle; bar 72; rdrag 20 20 100 100
+k a; m 15 15 105 105; k Right; b="$(sm)"; k Escape; c 60 60; k ctrl+Right; m 15 15 105 105; k Right
+is "$(sm)" "$b" "a face moved by hand: the numbers let it be"; undo; m 15 15 105 105; k Right; [[ "$(sm)" != "$b" ]] && pass "undone: they work again" || fail "after the undo: $b"
+k v; k ctrl+a; k Delete; park_mouse; key s; wait_for 0.4 "smart shapes"; vx_settle; bar 72; rdrag 20 20 100 100; bar 66; m 200 60 240 100
+
+# --- kept in the file ---
+b="$(grep '^VSM ' "$VX_DUMP" | cut -d' ' -f3-)"
+key ctrl+s; wait_real 1.0 "saved"; key Return; wait_for 0.5 "any dialog"; assert_no_crash
+vx_relaunch "$F"
+b2="$(grep '^VSM ' "$VX_DUMP" | cut -d' ' -f3-)"; is "$b2" "$b" "the numbers in the file"
+vx_done

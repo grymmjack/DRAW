@@ -1,0 +1,625 @@
+''
+' DRAW - TOOLS/VECTOR-MENU.BM
+' =============================================================================
+' Vector layers: the VECT menu, the right-click menu and the options (VECM_). See
+' VECTOR-MENU.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' THE OPTIONS
+' =============================================================================
+
+''
+' TRUE when this document's vector layers are drawn with soft edges.
+FUNCTION VECM_aa%
+    IF VECM.aa < 0 THEN VECM_aa% = (CFG.VECTOR_ANTIALIAS% <> 0) ELSE VECM_aa% = (VECM.aa <> 0)
+END FUNCTION
+
+''
+' What the ANTI-ALIASING button / menu row shows: on a vector layer the document's vector
+' anti-aliasing, elsewhere the brushes'.
+FUNCTION VECM_aa_now%
+    IF VECX_is%(CURRENT_LAYER%) THEN VECM_aa_now% = VECM_aa% ELSE VECM_aa_now% = (CFG.ANTIALIAS% <> 0)
+END FUNCTION
+
+''
+' VECM_MERGE or VECM_OBJECT: what the marquees and lassos do on a vector layer.
+FUNCTION VECM_mode%
+    IF VECM.mode < 0 THEN VECM_mode% = CFG.VECTOR_MODE% ELSE VECM_mode% = VECM.mode
+END FUNCTION
+
+''
+' The style new objects get, as CSS ("" = FG stroke, BG fill, the brush's size).
+FUNCTION VECM_style$
+    IF LEN(VECM_CSS) THEN VECM_style$ = VECM_CSS ELSE VECM_style$ = CFG.VECTOR_STYLE$
+END FUNCTION
+
+''
+' Every frame: the vector layers drawn again when the anti-aliasing they should have is not
+' the one they were drawn with (the button, Settings, a document from elsewhere).
+SUB VECM_tick
+    DIM i AS INTEGER, a AS INTEGER
+    a = ABS(VECM_aa%)
+    IF a = VECM.drew THEN EXIT SUB
+    VECM.drew = a
+    FOR i = 1 TO MAX_LAYERS
+        IF VECX_is%(i) THEN VECX_render i
+    NEXT i
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB VECM_new_document
+    VECM.aa = -1: VECM.mode = -1: VECM.drew = 2: VECM.rbtn = 0: VECM_CSS = ""
+END SUB
+
+''
+' The .draw's "drVe" data: VE01, then KEY=value lines ("" = nothing of its own).
+FUNCTION VECM_chunk$
+    DIM s AS STRING, i AS INTEGER, n AS INTEGER
+    FOR i = 1 TO MAX_LAYERS: n = n - VECX_is%(i): NEXT i
+    IF n THEN s = "DREW=" + _TRIM$(STR$(VECM.drew)) + CHR$(10) ' (its pixels are in the file)
+    IF VECM.aa >= 0 THEN s = s + "AA=" + _TRIM$(STR$(VECM.aa)) + CHR$(10)
+    IF VECM.mode >= 0 THEN s = s + "MODE=" + _TRIM$(STR$(VECM.mode)) + CHR$(10)
+    IF LEN(VECM_CSS) THEN s = s + "STYLE=" + VECM_CSS + CHR$(10)
+    IF LEN(s) THEN VECM_chunk$ = "VE01" + s
+END FUNCTION
+
+SUB VECM_read_chunk (s AS STRING)
+    DIM p AS LONG, e AS LONG, l AS STRING, v AS STRING
+    IF LEFT$(s, 4) <> "VE01" THEN _LOGWARN "VECM_read_chunk: unknown drVe version": EXIT SUB
+    p = 5
+    DO
+        e = INSTR(p, s, CHR$(10)): IF e = 0 THEN EXIT DO
+        l = MID$(s, p, e - p): p = e + 1
+        v = MID$(l, INSTR(l, "=") + 1)
+        SELECT CASE LEFT$(l, INSTR(l, "="))
+            CASE "DREW=": VECM.drew = VAL(v)
+            CASE "AA=": VECM.aa = _MAX(0, _MIN(1, VAL(v)))
+            CASE "MODE=": VECM.mode = _MAX(0, _MIN(1, VAL(v)))
+            CASE "STYLE=": VECM_CSS = v
+        END SELECT
+    LOOP
+END SUB
+
+' =============================================================================
+' THE VECT MENU
+' =============================================================================
+
+''
+' Its rows (root = its place in the menu bar).
+SUB VECM_register_menu (root AS INTEGER)
+    DIM c AS INTEGER, i AS INTEGER
+    c = MENUBAR_register_submenu_parent%("STYLE", root)
+    MENUBAR_register_submenu_child "COPY STYLE", "Ctrl+Shift+C", root, VECS_ACT_COPY, c
+    MENUBAR_register_submenu_child "PASTE STYLE", "Ctrl+Shift+V", root, VECS_ACT_PASTE, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "SET DEFAULT FROM SELECTION", "", root, VECM_ACT_STYLE_SET, c
+    MENUBAR_register_submenu_child "SAVE DEFAULT AS GLOBAL", "", root, VECM_ACT_STYLE_GLOBAL, c
+    MENUBAR_register_submenu_child "RESET DEFAULT STYLE", "", root, VECM_ACT_STYLE_RESET, c
+    MENUBAR_register_item "---", "", root, 0, FALSE, TRUE
+    c = MENUBAR_register_submenu_parent%("TRANSPARENCY", root)
+    MENUBAR_register_submenu_child "TRANSPARENCY TOOL", "Alt+T", root, VGT_ACT_TOOL, c
+    MENUBAR_register_submenu_child "OPACITY OF THE STOP...", "", root, VGT_ACT_STOP, c
+    MENUBAR_register_submenu_child "REMOVE", "", root, VGT_ACT_REMOVE, c
+    c = MENUBAR_register_submenu_parent%("GRADIENT", root)
+    MENUBAR_register_submenu_child "GRADIENT TOOL", "Alt+G", root, VGR_ACT_TOOL, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "LINEAR", "", root, VGR_ACT_SHAPE, c: MENUBAR_last_checkbox VGR_ACT_SHAPE
+    MENUBAR_register_submenu_child "RADIAL", "", root, VGR_ACT_SHAPE + 1, c: MENUBAR_last_checkbox VGR_ACT_SHAPE + 1
+    MENUBAR_register_submenu_child "CONICAL", "", root, VGR_ACT_SHAPE + 2, c: MENUBAR_last_checkbox VGR_ACT_SHAPE + 2
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "CLAMP", "", root, VGR_ACT_SPREAD, c: MENUBAR_last_checkbox VGR_ACT_SPREAD
+    MENUBAR_register_submenu_child "REPEAT", "", root, VGR_ACT_SPREAD + 1, c: MENUBAR_last_checkbox VGR_ACT_SPREAD + 1
+    MENUBAR_register_submenu_child "MIRROR", "", root, VGR_ACT_SPREAD + 2, c: MENUBAR_last_checkbox VGR_ACT_SPREAD + 2
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "ON THE FILL", "", root, VGR_ACT_FILL, c: MENUBAR_last_checkbox VGR_ACT_FILL
+    MENUBAR_register_submenu_child "ON THE STROKE", "", root, VGR_ACT_FILL + 1, c: MENUBAR_last_checkbox VGR_ACT_FILL + 1
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "COLORS FROM FG > BG", "", root, VGR_ACT_COLORS, c
+    MENUBAR_register_submenu_child "COLORS FROM THE DRAWER", "", root, VGR_ACT_COLORS + 1, c
+    MENUBAR_register_submenu_child "REVERSE", "", root, VGR_ACT_REVERSE, c
+    MENUBAR_register_submenu_child "DELETE STOP", "Del", root, VGR_ACT_STOP_DEL, c
+    MENUBAR_register_submenu_child "USE FOR TEXTMODE", "", root, VGR_ACT_TAKE, c
+    c = MENUBAR_register_submenu_parent%("NODES", root)
+    MENUBAR_register_submenu_child "DIRECT SELECT", "A", root, VECD_ACT_TOOL, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "CUSP", "Shift+C", root, VECD_ACT_CUSP, c
+    MENUBAR_register_submenu_child "SMOOTH", "Shift+S", root, VECD_ACT_CUSP + 1, c
+    MENUBAR_register_submenu_child "SYMMETRIC", "Shift+Y", root, VECD_ACT_CUSP + 2, c
+    MENUBAR_register_submenu_child "AUTO", "Shift+A", root, VECD_ACT_AUTO, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "INSERT NODE", "Ins", root, VECD_ACT_INSERT, c
+    MENUBAR_register_submenu_child "DELETE NODE", "Del", root, VECD_ACT_DELETE, c
+    MENUBAR_register_submenu_child "BREAK PATH", "Shift+B", root, VECD_ACT_BREAK, c
+    MENUBAR_register_submenu_child "JOIN ENDS", "Shift+J", root, VECD_ACT_JOIN, c
+    MENUBAR_register_submenu_child "SEGMENT TO LINE", "Shift+L", root, VECD_ACT_LINE, c
+    MENUBAR_register_submenu_child "SEGMENT TO CURVE", "Shift+U", root, VECD_ACT_CURVE, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "SHOW HANDLES", "H", root, VECD_ACT_HANDLES, c: MENUBAR_last_checkbox VECD_ACT_HANDLES
+    c = MENUBAR_register_submenu_parent%("ARRANGE", root)
+    MENUBAR_register_submenu_child "GROUP", "Ctrl+G", root, VECG_ACT_GROUP, c
+    MENUBAR_register_submenu_child "UNGROUP", "Ctrl+Shift+G", root, VECG_ACT_UNGROUP, c
+    MENUBAR_register_submenu_child "DUPLICATE", "Ctrl+Shift+D", root, VECG_ACT_DUP, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "TO THE FRONT", "Ctrl+Shift+]", root, VECG_ACT_FRONT, c
+    MENUBAR_register_submenu_child "ONE UP", "Ctrl+PgUp", root, VECG_ACT_RAISE, c
+    MENUBAR_register_submenu_child "ONE DOWN", "Ctrl+PgDn", root, VECG_ACT_LOWER, c
+    MENUBAR_register_submenu_child "TO THE BACK", "Ctrl+Shift+[", root, VECG_ACT_BACK, c
+    c = MENUBAR_register_submenu_parent%("ALIGN", root)
+    FOR i = 0 TO 5: MENUBAR_register_submenu_child VEC_word$("LEFT CENTER RIGHT TOP MIDDLE BOTTOM", i), "", root, VECG_ACT_ALIGN + i, c: NEXT i
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "DISTRIBUTE ACROSS", "", root, VECG_ACT_DIST_H, c
+    MENUBAR_register_submenu_child "DISTRIBUTE DOWN", "", root, VECG_ACT_DIST_V, c
+    c = MENUBAR_register_submenu_parent%("CORNERS", root)
+    VECM_corner_rows root, c
+    c = MENUBAR_register_submenu_parent%("STROKE", root)
+    MENUBAR_register_submenu_child "WIDTH...", "", root, VECS_ACT_WIDTH, c
+    MENUBAR_register_submenu_child "THINNER", "", root, VECS_ACT_THINNER, c
+    MENUBAR_register_submenu_child "WIDER", "", root, VECS_ACT_WIDER, c
+    MENUBAR_register_submenu_divider root, c
+    FOR i = 0 TO 2: MENUBAR_register_submenu_child "ENDS: " + VEC_word$("BUTT ROUND SQUARE", i), "", root, VECS_ACT_CAP + i, c: MENUBAR_last_checkbox VECS_ACT_CAP + i: NEXT i
+    MENUBAR_register_submenu_divider root, c
+    FOR i = 0 TO 2: MENUBAR_register_submenu_child "JOINS: " + VEC_word$("MITER ROUND BEVEL", i), "", root, VECS_ACT_JOIN + i, c: MENUBAR_last_checkbox VECS_ACT_JOIN + i: NEXT i
+    MENUBAR_register_submenu_child "MITER LIMIT...", "", root, VECS_ACT_MITER, c
+    MENUBAR_register_submenu_divider root, c
+    FOR i = 0 TO 2: MENUBAR_register_submenu_child VECS_align_name$(i), "", root, VECS_ACT_ALIGN + i, c: MENUBAR_last_checkbox VECS_ACT_ALIGN + i: NEXT i
+    MENUBAR_register_submenu_divider root, c
+    FOR i = 0 TO VECS_ACT_DASH_LAST - VECS_ACT_DASH: MENUBAR_register_submenu_child VECS_dash_name$(i), "", root, VECS_ACT_DASH + i, c: MENUBAR_last_checkbox VECS_ACT_DASH + i: NEXT i
+    MENUBAR_register_submenu_child "DASHES...", "", root, VECS_ACT_DASH_ASK, c
+    MENUBAR_register_submenu_child "DASH OFFSET...", "", root, VECS_ACT_DOF, c
+    MENUBAR_register_item "FILL AND STROKE", "", root, LPP_ACT_PANEL, TRUE, FALSE ' (the panel: GUI/FILL-STROKE)
+    MENUBAR_register_item "SELECT ALL OBJECTS", "Ctrl+A", root, 310, FALSE, FALSE
+    MENUBAR_register_item "SELECT INVERSE", "Ctrl+Shift+I", root, 311, FALSE, FALSE
+    MENUBAR_register_item "SHAPE NUMBERS...", "", root, VSM_ACT_NUMS, FALSE, FALSE
+    MENUBAR_register_item "BRUSH SMOOTHING...", "", root, VECB_ACT_SMOOTH, FALSE, FALSE
+    c = MENUBAR_register_submenu_parent%("SELECT SAME", root)
+    MENUBAR_register_submenu_child "FILL", "", root, VECW_ACT_FILL, c
+    MENUBAR_register_submenu_child "STROKE COLOR", "", root, VECW_ACT_STROKE, c
+    MENUBAR_register_submenu_child "STROKE WIDTH", "", root, VECW_ACT_WIDTH, c
+    MENUBAR_register_submenu_child "FILL + STROKE", "", root, VECW_ACT_STYLE, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "FILL = FG", "", root, VECW_ACT_FG, c
+    MENUBAR_register_submenu_child "FILL = BG", "", root, VECW_ACT_BG, c
+    c = MENUBAR_register_submenu_parent%("SELECTION SCOPE", root)
+    MENUBAR_register_submenu_child "THIS LAYER", "", root, VECM_ACT_SCOPE0, c: MENUBAR_last_checkbox VECM_ACT_SCOPE0
+    MENUBAR_register_submenu_child "ALL VECTOR LAYERS", "", root, VECM_ACT_SCOPE0 + 1, c: MENUBAR_last_checkbox VECM_ACT_SCOPE0 + 1
+    MENUBAR_register_submenu_child "VECTOR + PIXEL LAYERS", "", root, VECM_ACT_SCOPE2, c: MENUBAR_last_checkbox VECM_ACT_SCOPE2
+    c = MENUBAR_register_submenu_parent%("DRAWING MODE", root)
+    MENUBAR_register_submenu_child "MERGE (SELECTIONS CUT)", "", root, VECM_ACT_MERGE, c: MENUBAR_last_checkbox VECM_ACT_MERGE
+    MENUBAR_register_submenu_child "OBJECT (SELECTIONS PICK)", "", root, VECM_ACT_OBJECT, c: MENUBAR_last_checkbox VECM_ACT_OBJECT
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "STROKE CUT EDGES", "", root, VECM_ACT_CUT, c: MENUBAR_last_checkbox VECM_ACT_CUT
+    MENUBAR_register_item "---", "", root, 0, FALSE, TRUE
+    c = MENUBAR_register_submenu_parent%("PATH", root)
+    MENUBAR_register_submenu_child "UNION", "", root, VBL_ACT_UNION, c
+    MENUBAR_register_submenu_child "SUBTRACT", "", root, VBL_ACT_SUBTRACT, c
+    MENUBAR_register_submenu_child "INTERSECT", "", root, VBL_ACT_INTERSECT, c
+    MENUBAR_register_submenu_child "EXCLUDE", "", root, VBL_ACT_EXCLUDE, c
+    MENUBAR_register_submenu_child "DIVIDE", "", root, VBL_ACT_DIVIDE, c
+    MENUBAR_register_submenu_child "OUTLINE STROKE", "", root, VOL_ACT_STROKE, c
+    c = MENUBAR_register_submenu_parent%("CONVERT", root)
+    MENUBAR_register_submenu_child "OBJECTS TO PATHS", "", root, VECG_ACT_PATH, c
+    MENUBAR_register_submenu_child "OBJECTS TO SYMBOL LAYER", "", root, VECG_ACT_SYMBOL, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "RASTERIZE TO PIXEL LAYER", "", root, VECX_ACT_RASTERIZE, c
+    MENUBAR_register_submenu_child "RASTERIZE TO TEXTMODE LAYER", "", root, VECC_ACT_TEXTMODE, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "TRACE BITMAP...", "", root, TRB_ACT, c
+    MENUBAR_register_submenu_child "TRACE PIXELS EXACTLY", "", root, VTR_ACT_PIXELS, c
+    MENUBAR_register_submenu_child "TEXTMODE TO RECTANGLES", "", root, VTR_ACT_CELLS, c
+    MENUBAR_register_submenu_child "TEXT TO OUTLINES", "", root, VTX_ACT_OUTLINES, c
+    c = MENUBAR_register_submenu_parent%("ANIMATE", root)
+    MENUBAR_register_submenu_child "KEY POSITION", "", root, VANM_ACT_POS, c
+    MENUBAR_register_submenu_child "KEY SCALE", "", root, VANM_ACT_SCALE, c
+    MENUBAR_register_submenu_child "KEY ROTATION", "", root, VANM_ACT_ROT, c
+    MENUBAR_register_submenu_child "KEY OPACITY", "", root, VANM_ACT_OP, c
+    MENUBAR_register_submenu_child "KEY ALL", "", root, VANM_ACT_ALL, c
+    MENUBAR_register_submenu_child "REMOVE KEYS", "", root, VANM_ACT_UNKEY, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "KEYS TO CELS", "", root, VANM_ACT_CELS, c
+    MENUBAR_register_submenu_child "COPY TO NEXT FRAME", "", root, VANM_ACT_NEXT, c
+    c = MENUBAR_register_submenu_parent%("SVG", root)
+    MENUBAR_register_submenu_child "COPY AS SVG", "", root, VSV_ACT_COPY, c
+    MENUBAR_register_submenu_child "EDIT SVG SOURCE", "", root, VSV_ACT_EDIT, c
+    MENUBAR_register_submenu_child "EXPORT SVG...", "", root, VSV_ACT_EXPORT, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "KEEP DRAW DATA IN SVG FILES", "", root, VSV_ACT_DRAW, c: MENUBAR_last_checkbox VSV_ACT_DRAW
+    MENUBAR_register_item "---", "", root, 0, FALSE, TRUE
+    MENUBAR_register_item "ANTI-ALIASING", "", root, 958, TRUE, FALSE
+    MENUBAR_register_item "ANTI-ALIASING AS IN SETTINGS", "", root, VECM_ACT_AA_GLOBAL, TRUE, FALSE
+    MENUBAR_register_item "RIPSCRIP PREVIEW", "", root, VRP_ACT_PREVIEW, TRUE, FALSE
+    MENUBAR_register_item "SNAP TO PIXELS", "", root, VECM_ACT_SNAP, TRUE, FALSE
+    MENUBAR_register_item "VECTOR SETTINGS...", "", root, VECM_ACT_SETTINGS, FALSE, FALSE
+END SUB
+
+''
+' The same for the command palette.
+SUB VECM_register_commands
+    CMD_register "Vector: Key Position (the object moves over the frames)", "", CMD_CAT_LAYER, VANM_ACT_POS
+    CMD_register "Vector: Key Scale", "", CMD_CAT_LAYER, VANM_ACT_SCALE
+    CMD_register "Vector: Key Rotation", "", CMD_CAT_LAYER, VANM_ACT_ROT
+    CMD_register "Vector: Key Opacity", "", CMD_CAT_LAYER, VANM_ACT_OP
+    CMD_register "Vector: Key All", "", CMD_CAT_LAYER, VANM_ACT_ALL
+    CMD_register "Vector: Remove Object Keys", "", CMD_CAT_LAYER, VANM_ACT_UNKEY
+    CMD_register "Vector: Keys to Cels (an object of its own in every frame)", "", CMD_CAT_LAYER, VANM_ACT_CELS
+    CMD_register "Vector: Copy Objects to Next Frame", "", CMD_CAT_LAYER, VANM_ACT_NEXT
+    CMD_register "File: Export SVG", "", CMD_CAT_FILE, VSV_ACT_EXPORT
+    CMD_register "File: Export PDF", "", CMD_CAT_FILE, VSV_ACT_PDF
+    CMD_register "File: Export EPS", "", CMD_CAT_FILE, VSV_ACT_EPS
+    CMD_register "File: Export RIPscrip", "", CMD_CAT_FILE, VRP_ACT_EXPORT
+    CMD_register "Vector: RIPscrip Preview", "", CMD_CAT_VIEW, VRP_ACT_PREVIEW
+    CMD_register "Vector: Union (objects become one)", "", CMD_CAT_LAYER, VBL_ACT_UNION
+    CMD_register "Vector: Subtract (upper objects cut out of the lowest)", "", CMD_CAT_LAYER, VBL_ACT_SUBTRACT
+    CMD_register "Vector: Intersect (what they share)", "", CMD_CAT_LAYER, VBL_ACT_INTERSECT
+    CMD_register "Vector: Exclude (all but what they share)", "", CMD_CAT_LAYER, VBL_ACT_EXCLUDE
+    CMD_register "Vector: Divide (the lowest cut into pieces)", "", CMD_CAT_LAYER, VBL_ACT_DIVIDE
+    CMD_register "Trace Bitmap (a picture as smooth shapes, colors or pixel edges)", "", CMD_CAT_LAYER, TRB_ACT
+    CMD_register "Trace Pixels Exactly (a layer as vector shapes)", "", CMD_CAT_LAYER, VTR_ACT_PIXELS
+    CMD_register "TEXTMODE to Rectangles (a vector layer)", "", CMD_CAT_LAYER, VTR_ACT_CELLS
+    CMD_register "Text to Outlines (a text layer as vector paths)", "", CMD_CAT_LAYER, VTX_ACT_OUTLINES
+    CMD_register "Vector: Outline Stroke (strokes become filled shapes)", "", CMD_CAT_LAYER, VOL_ACT_STROKE
+    CMD_register "Vector: Copy as SVG", "", CMD_CAT_LAYER, VSV_ACT_COPY
+    CMD_register "Vector: Edit SVG Source", "", CMD_CAT_LAYER, VSV_ACT_EDIT
+    CMD_register "Vector: Keep DRAW Data in SVG Files", "", CMD_CAT_LAYER, VSV_ACT_DRAW
+    CMD_register "Vector: Set Default Style from Selection", "", CMD_CAT_LAYER, VECM_ACT_STYLE_SET
+    CMD_register "Vector: Save Default Style as Global", "", CMD_CAT_LAYER, VECM_ACT_STYLE_GLOBAL
+    CMD_register "Vector: Reset Default Style", "", CMD_CAT_LAYER, VECM_ACT_STYLE_RESET
+    CMD_register "Vector: Group Objects", "Ctrl+G", CMD_CAT_LAYER, VECG_ACT_GROUP
+    CMD_register "Vector: Ungroup Objects", "Ctrl+Shift+G", CMD_CAT_LAYER, VECG_ACT_UNGROUP
+    CMD_register "Vector: Objects to the Front", "Ctrl+Shift+]", CMD_CAT_LAYER, VECG_ACT_FRONT
+    CMD_register "Vector: Objects One Up", "Ctrl+PgUp", CMD_CAT_LAYER, VECG_ACT_RAISE
+    CMD_register "Vector: Objects One Down", "Ctrl+PgDn", CMD_CAT_LAYER, VECG_ACT_LOWER
+    CMD_register "Vector: Objects to the Back", "Ctrl+Shift+[", CMD_CAT_LAYER, VECG_ACT_BACK
+    CMD_register "Vector: Align Objects Left", "", CMD_CAT_LAYER, VECG_ACT_ALIGN
+    CMD_register "Vector: Align Objects Center", "", CMD_CAT_LAYER, VECG_ACT_ALIGN + 1
+    CMD_register "Vector: Align Objects Right", "", CMD_CAT_LAYER, VECG_ACT_ALIGN + 2
+    CMD_register "Vector: Align Objects Top", "", CMD_CAT_LAYER, VECG_ACT_ALIGN + 3
+    CMD_register "Vector: Align Objects Middle", "", CMD_CAT_LAYER, VECG_ACT_ALIGN + 4
+    CMD_register "Vector: Align Objects Bottom", "", CMD_CAT_LAYER, VECG_ACT_ALIGN + 5
+    CMD_register "Vector: Distribute Objects Across", "", CMD_CAT_LAYER, VECG_ACT_DIST_H
+    CMD_register "Vector: Distribute Objects Down", "", CMD_CAT_LAYER, VECG_ACT_DIST_V
+    CMD_register "Vector: Duplicate Objects", "Ctrl+Shift+D", CMD_CAT_LAYER, VECG_ACT_DUP
+    CMD_register "Vector: Objects to Paths", "", CMD_CAT_LAYER, VECG_ACT_PATH
+    CMD_register "Vector: Objects to Symbol Layer", "", CMD_CAT_LAYER, VECG_ACT_SYMBOL
+    CMD_register "Vector: Select Same Fill", "", CMD_CAT_LAYER, VECW_ACT_FILL
+    CMD_register "Vector: Brush Smoothing...", "", CMD_CAT_LAYER, VECB_ACT_SMOOTH
+    CMD_register "Vector: Rasterize to TEXTMODE Layer", "", CMD_CAT_LAYER, VECC_ACT_TEXTMODE
+    CMD_register "Vector: Shape Numbers...", "", CMD_CAT_LAYER, VSM_ACT_NUMS
+    CMD_register "Vector: Copy Style", "Ctrl+Shift+C", CMD_CAT_LAYER, VECS_ACT_COPY
+    CMD_register "Vector: Paste Style", "Ctrl+Shift+V", CMD_CAT_LAYER, VECS_ACT_PASTE
+    CMD_register "Vector: Fill and Stroke Panel (show / hide)", "", CMD_CAT_LAYER, LPP_ACT_PANEL
+    CMD_register "Vector: Select Same Stroke Color", "", CMD_CAT_LAYER, VECW_ACT_STROKE
+    CMD_register "Vector: Select Same Stroke Width", "", CMD_CAT_LAYER, VECW_ACT_WIDTH
+    CMD_register "Vector: Select Same Fill and Stroke", "", CMD_CAT_LAYER, VECW_ACT_STYLE
+    CMD_register "Vector: Select Objects Filled with FG", "", CMD_CAT_LAYER, VECW_ACT_FG
+    CMD_register "Vector: Select Objects Filled with BG", "", CMD_CAT_LAYER, VECW_ACT_BG
+    CMD_register "Vector: Selection Scope This Layer", "", CMD_CAT_LAYER, VECM_ACT_SCOPE0
+    CMD_register "Vector: Selection Scope All Vector Layers", "", CMD_CAT_LAYER, VECM_ACT_SCOPE0 + 1
+    CMD_register "Vector: Selection Scope Vector + Pixel Layers", "", CMD_CAT_LAYER, VECM_ACT_SCOPE2
+    CMD_register "Vector: Drawing Mode Merge (marquees and lassos cut)", "", CMD_CAT_LAYER, VECM_ACT_MERGE
+    CMD_register "Vector: Drawing Mode Object (marquees and lassos select)", "", CMD_CAT_LAYER, VECM_ACT_OBJECT
+    CMD_register "Vector: Stroke Cut Edges (toggle)", "", CMD_CAT_LAYER, VECM_ACT_CUT
+    CMD_register "Vector: Snap to Pixels (toggle)", "", CMD_CAT_LAYER, VECM_ACT_SNAP
+    CMD_register "Vector: Anti-Aliasing as in Settings", "", CMD_CAT_LAYER, VECM_ACT_AA_GLOBAL
+    CMD_register "Vector: Settings...", "", CMD_CAT_LAYER, VECM_ACT_SETTINGS
+    CMD_register "Direct Select Tool (nodes of vector objects)", "A", CMD_CAT_TOOL, VECD_ACT_TOOL
+    CMD_register "Vector: Node Type Cusp", "Shift+C", CMD_CAT_LAYER, VECD_ACT_CUSP
+    CMD_register "Vector: Node Type Smooth", "Shift+S", CMD_CAT_LAYER, VECD_ACT_CUSP + 1
+    CMD_register "Vector: Node Type Symmetric", "Shift+Y", CMD_CAT_LAYER, VECD_ACT_CUSP + 2
+    CMD_register "Vector: Node Type Auto", "Shift+A", CMD_CAT_LAYER, VECD_ACT_AUTO
+    CMD_register "Vector: Insert Node", "Ins", CMD_CAT_LAYER, VECD_ACT_INSERT
+    CMD_register "Vector: Delete Node (the shape is refitted)", "Del", CMD_CAT_LAYER, VECD_ACT_DELETE
+    CMD_register "Vector: Break Path at Node", "Shift+B", CMD_CAT_LAYER, VECD_ACT_BREAK
+    CMD_register "Vector: Join Path Ends", "Shift+J", CMD_CAT_LAYER, VECD_ACT_JOIN
+    CMD_register "Vector: Segment to Line", "Shift+L", CMD_CAT_LAYER, VECD_ACT_LINE
+    CMD_register "Vector: Segment to Curve", "Shift+U", CMD_CAT_LAYER, VECD_ACT_CURVE
+    CMD_register "Vector: Show Node Handles (toggle)", "H", CMD_CAT_LAYER, VECD_ACT_HANDLES
+    CMD_register "Vector: Corners Sharp", "", CMD_CAT_LAYER, VECD_ACT_SHARP
+    CMD_register "Vector: Corners Round (fillet)", "", CMD_CAT_LAYER, VECD_ACT_SHARP + 1
+    CMD_register "Vector: Corners Chamfer (cut off)", "", CMD_CAT_LAYER, VECD_ACT_SHARP + 2
+    CMD_register "Vector: Corners Inverted (scooped out)", "", CMD_CAT_LAYER, VECD_ACT_INVERT
+    CMD_register "Vector: Corner Radius...", "", CMD_CAT_LAYER, VECD_ACT_RADIUS
+    CMD_register "Vector: Next Corner Type", "Shift+K", CMD_CAT_LAYER, VECD_ACT_CR_NEXT
+    CMD_register "Vector: Stroke Width...", "", CMD_CAT_LAYER, VECS_ACT_WIDTH
+    CMD_register "Vector: Stroke Thinner", "", CMD_CAT_LAYER, VECS_ACT_THINNER
+    CMD_register "Vector: Stroke Wider", "", CMD_CAT_LAYER, VECS_ACT_WIDER
+    CMD_register "Vector: Stroke Ends Butt", "", CMD_CAT_LAYER, VECS_ACT_CAP
+    CMD_register "Vector: Stroke Ends Round", "", CMD_CAT_LAYER, VECS_ACT_CAP + 1
+    CMD_register "Vector: Stroke Ends Square", "", CMD_CAT_LAYER, VECS_ACT_CAP + 2
+    CMD_register "Vector: Stroke Joins Miter", "", CMD_CAT_LAYER, VECS_ACT_JOIN
+    CMD_register "Vector: Stroke Joins Round", "", CMD_CAT_LAYER, VECS_ACT_JOIN + 1
+    CMD_register "Vector: Stroke Joins Bevel", "", CMD_CAT_LAYER, VECS_ACT_JOIN + 2
+    CMD_register "Vector: Miter Limit...", "", CMD_CAT_LAYER, VECS_ACT_MITER
+    CMD_register "Vector: Stroke On the Outline", "", CMD_CAT_LAYER, VECS_ACT_ALIGN
+    CMD_register "Vector: Stroke Outside", "", CMD_CAT_LAYER, VECS_ACT_ALIGN + 1
+    CMD_register "Vector: Stroke Inside", "", CMD_CAT_LAYER, VECS_ACT_ALIGN + 2
+    CMD_register "Vector: Stroke Solid (no dashes)", "", CMD_CAT_LAYER, VECS_ACT_DASH
+    CMD_register "Vector: Stroke Dots", "", CMD_CAT_LAYER, VECS_ACT_DASH + 1
+    CMD_register "Vector: Stroke Short Dashes", "", CMD_CAT_LAYER, VECS_ACT_DASH + 2
+    CMD_register "Vector: Stroke Dashes", "", CMD_CAT_LAYER, VECS_ACT_DASH + 3
+    CMD_register "Vector: Stroke Long Dashes", "", CMD_CAT_LAYER, VECS_ACT_DASH + 4
+    CMD_register "Vector: Stroke Dash Dot", "", CMD_CAT_LAYER, VECS_ACT_DASH + 5
+    CMD_register "Vector: Stroke Dash Dot Dot", "", CMD_CAT_LAYER, VECS_ACT_DASH_LAST
+    CMD_register "Vector: Dashes...", "", CMD_CAT_LAYER, VECS_ACT_DASH_ASK
+    CMD_register "Vector: Dash Offset...", "", CMD_CAT_LAYER, VECS_ACT_DOF
+    CMD_register "Gradient Tool (vector + TEXTMODE layers)", "Alt+G", CMD_CAT_TOOL, VGR_ACT_TOOL
+    CMD_register "Transparency Tool (a fade across vector objects or a picture layer)", "Alt+T", CMD_CAT_TOOL, VGT_ACT_TOOL
+    CMD_register "Transparency: Opacity of the Picked Stop", "", CMD_CAT_TOOL, VGT_ACT_STOP
+    CMD_register "Remove Transparency Gradient", "", CMD_CAT_LAYER, VGT_ACT_REMOVE
+    CMD_register "Apply Transparency Gradient to the Pixels", "", CMD_CAT_LAYER, VGT_ACT_BAKE
+    CMD_register "Gradient Tool: Linear", "", CMD_CAT_TOOL, VGR_ACT_SHAPE
+    CMD_register "Gradient Tool: Radial", "", CMD_CAT_TOOL, VGR_ACT_SHAPE + 1
+    CMD_register "Gradient Tool: Conical", "", CMD_CAT_TOOL, VGR_ACT_SHAPE + 2
+    CMD_register "Gradient Tool: Clamp", "", CMD_CAT_TOOL, VGR_ACT_SPREAD
+    CMD_register "Gradient Tool: Repeat", "", CMD_CAT_TOOL, VGR_ACT_SPREAD + 1
+    CMD_register "Gradient Tool: Mirror", "", CMD_CAT_TOOL, VGR_ACT_SPREAD + 2
+    CMD_register "Gradient Tool: Colors FG > BG", "", CMD_CAT_TOOL, VGR_ACT_COLORS
+    CMD_register "Gradient Tool: Colors from the Drawer", "", CMD_CAT_TOOL, VGR_ACT_COLORS + 1
+    CMD_register "Gradient Tool: Saved Colors", "", CMD_CAT_TOOL, VGR_ACT_COLORS + 2
+    CMD_register "Gradient Tool: Reverse", "", CMD_CAT_TOOL, VGR_ACT_REVERSE
+    CMD_register "Gradient Tool: On the Fill", "", CMD_CAT_TOOL, VGR_ACT_FILL
+    CMD_register "Gradient Tool: On the Stroke", "", CMD_CAT_TOOL, VGR_ACT_FILL + 1
+    CMD_register "Gradient Tool: Delete Stop", "Del", CMD_CAT_TOOL, VGR_ACT_STOP_DEL
+    CMD_register "Gradient Tool: Use for TEXTMODE", "", CMD_CAT_TOOL, VGR_ACT_TAKE
+END SUB
+
+FUNCTION VECM_checked% (act AS INTEGER)
+    SELECT CASE act
+        CASE VECM_ACT_MERGE: VECM_checked% = (VECM_mode% = VECM_MERGE)
+        CASE VECM_ACT_OBJECT: VECM_checked% = (VECM_mode% = VECM_OBJECT)
+        CASE VECM_ACT_SCOPE0 TO VECM_ACT_SCOPE2: VECM_checked% = (CFG.VECTOR_SCOPE% = act - VECM_ACT_SCOPE0)
+        CASE VRP_ACT_PREVIEW: VECM_checked% = (VRP_SHOW <> 0)
+        CASE VSV_ACT_DRAW: VECM_checked% = (CFG.VECTOR_SVG_DRAW% <> 0)
+        CASE VECM_ACT_CUT: VECM_checked% = (CFG.VECTOR_CUT_STROKED% <> 0)
+        CASE VECM_ACT_SNAP: VECM_checked% = (CFG.VECTOR_SNAP% <> 0)
+        CASE VECM_ACT_AA_GLOBAL: VECM_checked% = (VECM.aa < 0)
+        CASE VECS_ACT_CAP TO VECS_ACT_DASH_LAST, VECS_ACT_ALIGN TO VECS_ACT_ALIGN + 2: VECM_checked% = VECS_checked%(act)
+        CASE VECD_ACT_HANDLES: VECM_checked% = (VECD.hideH = 0)
+        CASE VGR_ACT_SHAPE TO VGR_ACT_LAST: VECM_checked% = VGR_on%(act)
+    END SELECT
+END FUNCTION
+
+FUNCTION VECM_enabled% (act AS INTEGER)
+    VECM_enabled% = -1
+    SELECT CASE act
+        CASE VECM_ACT_STYLE_SET, VECS_ACT_COPY, VECS_ACT_PASTE: VECM_enabled% = VECA_has%
+        CASE VECD_ACT_SHARP TO VECD_ACT_LAST, VECS_ACT_WIDTH TO VECS_ACT_LAST, VECS_ACT_ALIGN TO VECS_ACT_ALIGN + 2, VECW_ACT_FILL TO VECW_ACT_STYLE, VECG_ACT_GROUP TO VECG_ACT_LAST: VECM_enabled% = VECA_has%
+        CASE VOL_ACT_STROKE: VECM_enabled% = VECA_has%
+        CASE VANM_ACT_POS TO VANM_ACT_NEXT: VECM_enabled% = (LEN(VANM_refusal$) = 0)
+        CASE VBL_ACT_UNION TO VBL_ACT_DIVIDE: IF VECA_has% THEN VECM_enabled% = (VECA_count& > 1) ELSE VECM_enabled% = 0
+        CASE VECD_ACT_CUSP TO VECD_ACT_CURVE: VECM_enabled% = VECD_ready%
+        CASE VECM_ACT_STYLE_GLOBAL, VECM_ACT_STYLE_RESET: VECM_enabled% = (LEN(VECM_CSS) > 0)
+    END SELECT
+END FUNCTION
+
+SUB VECM_action (act AS INTEGER)
+    DIM i AS LONG
+    SELECT CASE act
+        CASE VECM_ACT_MERGE, VECM_ACT_OBJECT
+            VECM.mode = act - VECM_ACT_MERGE: CANVAS_DIRTY% = TRUE
+            STATUS_flash "DRAWING MODE: " + _IIF(VECM.mode = VECM_MERGE, "MERGE - MARQUEES AND LASSOS CUT OBJECTS", "OBJECT - MARQUEES AND LASSOS SELECT OBJECTS")
+        CASE VECM_ACT_SCOPE0 TO VECM_ACT_SCOPE2
+            CFG.VECTOR_SCOPE% = act - VECM_ACT_SCOPE0: CONFIG_save
+            STATUS_flash "SELECTION SCOPE: " + VECM_scope_name$(CFG.VECTOR_SCOPE%)
+        CASE VECM_ACT_STYLE_SET
+            IF VECA_has% = 0 THEN STATUS_flash "SET DEFAULT STYLE: SELECT AN OBJECT FIRST": EXIT SUB
+            FOR i = VEC_N TO 1 STEP -1
+                IF VEC_O(i).kind <> VEC_GROUP THEN IF VEC_in_sel%(i) THEN VECM_CSS = VEC_style_copy$(i): EXIT FOR
+            NEXT i
+            CANVAS_DIRTY% = TRUE
+            STATUS_flash "NEW OBJECTS IN THIS DOCUMENT GET THIS STYLE"
+        CASE VECM_ACT_STYLE_GLOBAL
+            IF LEN(VECM_CSS) = 0 THEN STATUS_flash "NO DEFAULT STYLE SET IN THIS DOCUMENT": EXIT SUB
+            CFG.VECTOR_STYLE$ = VECM_CSS: CONFIG_save
+            STATUS_flash "DEFAULT STYLE SAVED FOR EVERY NEW DOCUMENT (SETTINGS > VECTOR)"
+        CASE VECM_ACT_STYLE_RESET
+            VECM_CSS = "": CANVAS_DIRTY% = TRUE
+            STATUS_flash "NEW OBJECTS: " + _IIF(LEN(CFG.VECTOR_STYLE$), "THE STYLE IN SETTINGS > VECTOR", "FG = STROKE, BG = FILL")
+        CASE VECM_ACT_CUT
+            CFG.VECTOR_CUT_STROKED% = (CFG.VECTOR_CUT_STROKED% = 0): CONFIG_save
+            STATUS_flash "CUT EDGES: " + _IIF(CFG.VECTOR_CUT_STROKED%, "STROKED", "UNSTROKED")
+        CASE VECM_ACT_SNAP
+            CFG.VECTOR_SNAP% = (CFG.VECTOR_SNAP% = 0): CONFIG_save
+            STATUS_flash "OBJECTS SNAP TO PIXELS: " + _IIF(CFG.VECTOR_SNAP%, "ON", "OFF")
+        CASE VECM_ACT_AA_GLOBAL
+            VECM.aa = -1: CANVAS_DIRTY% = TRUE
+            STATUS_flash "VECTOR ANTI-ALIASING AS IN SETTINGS: " + _IIF(VECM_aa%, "ON", "OFF")
+        CASE VECM_ACT_SETTINGS: SETTINGS_open_at SETTINGS_TAB_VECTOR, ""
+        CASE VECD_ACT_TOOL TO VECD_ACT_LAST: VECD_action act ' Direct Select (TOOLS/VECTOR-DIRECT)
+        CASE VGR_ACT_TOOL TO VGR_ACT_LAST, VGT_ACT_TOOL TO VGT_ACT_STOP: VGR_action act ' the Gradient tool (TOOLS/VECTOR-GRAD)
+        CASE VECG_ACT_GROUP TO VECG_ACT_LAST: VECG_action act ' arrange (TOOLS/VECTOR-ARRANGE)
+        CASE VECW_ACT_FILL TO VECW_ACT_LAST: VECW_action act ' SELECT SAME (TOOLS/VECTOR-WAND)
+        CASE VECS_ACT_COPY, VECS_ACT_PASTE: VECS_style_action act
+        CASE VECB_ACT_SMOOTH: VECB_ask
+        CASE VSM_ACT_NUMS: VSM_ask
+        CASE VSV_ACT_EXPORT TO VSV_ACT_EPS, VRP_ACT_EXPORT: VSV_action act
+        CASE VBL_ACT_UNION TO VBL_ACT_DIVIDE: VBL_action act ' (TOOLS/VECTOR-BOOL)
+        CASE VOL_ACT_STROKE: VOL_action ' (TOOLS/VECTOR-OUTLINE)
+        CASE VTX_ACT_OUTLINES: VTX_convert CURRENT_LAYER% ' (TOOLS/VECTOR-TEXT)
+        CASE TRB_ACT: TRB_open CURRENT_LAYER% ' (GUI/TRACE-BITMAP)
+        CASE VTR_ACT_PIXELS: VTR_pixels CURRENT_LAYER% ' (TOOLS/VECTOR-TRACE)
+        CASE VTR_ACT_CELLS: VTR_cells CURRENT_LAYER%
+        CASE VRP_ACT_PREVIEW
+            VRP_SHOW = (VRP_SHOW = 0): VECM.drew = 2
+            STATUS_flash "RIPSCRIP PREVIEW " + _IIF(VRP_SHOW, "ON: VECTOR LAYERS AS AN EXPORTED .RIP SHOWS THEM", "OFF")
+        CASE VANM_ACT_POS TO VANM_ACT_NEXT: VANM_action act ' keys, cels (TOOLS/VECTOR-ANIM)
+        CASE VECC_ACT_TEXTMODE: VECC_to_textmode CURRENT_LAYER%
+        CASE VECS_ACT_WIDTH TO VECS_ACT_LAST, VECS_ACT_ALIGN TO VECS_ACT_ALIGN + 2: VECS_action act ' stroke styles (TOOLS/VECTOR-STYLE)
+    END SELECT
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+FUNCTION VECM_scope_name$ (n AS INTEGER)
+    VECM_scope_name$ = _TRIM$(MID$("THIS LAYER           ALL VECTOR LAYERS    VECTOR + PIXEL LAYERS", n * 21 + 1, 21))
+END FUNCTION
+
+''
+' The ANTI-ALIASING command (958) on a vector layer: the document's own value.
+SUB VECM_aa_toggle
+    VECM.aa = _IIF(VECM_aa%, 0, 1)
+    CANVAS_DIRTY% = TRUE
+    STATUS_flash "THIS DOCUMENT'S VECTOR LAYERS: " + _IIF(VECM.aa, "ANTI-ALIASED", "HARD PIXEL EDGES")
+END SUB
+
+' =============================================================================
+' THE RIGHT-CLICK MENU
+' =============================================================================
+
+''
+' The right button on the canvas with an arrow: pressed, what is under it gets selected;
+' let go within 3 px, the menu opens. TRUE = the button is this one's.
+FUNCTION VECM_right% (rawX AS INTEGER, rawY AS INTEGER)
+    DIM h AS LONG, i AS LONG
+    IF MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 THEN
+        IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT FUNCTION
+        VECM.rbtn = -1: VECM.rx = rawX: VECM.ry = rawY: VECM.px = MOUSE.FX: VECM.py = MOUSE.FY
+        IF VECD_white% THEN VECD_right rawX, rawY: VECM_right% = -1: EXIT FUNCTION
+        h = VECA_at&(MOUSE.FX, MOUSE.FY, 1)
+        IF h THEN
+            i = VEC_idx&(h)
+            IF VEC_O(i).sel = 0 THEN VECA_none: VEC_O(i).sel = -1
+            SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+        END IF
+        VECM_right% = -1
+        EXIT FUNCTION
+    END IF
+    IF VECM.rbtn = 0 THEN EXIT FUNCTION
+    VECM_right% = -1
+    IF MOUSE.B2% THEN EXIT FUNCTION
+    VECM.rbtn = 0
+    IF ABS(rawX - VECM.rx) < 3 _ANDALSO ABS(rawY - VECM.ry) < 3 THEN VECM_MENU_NEXT = TRUE: DOCK_menu_open 0, rawX, rawY
+END FUNCTION
+
+SUB VECM_row (n AS INTEGER, label AS STRING, hotkey AS STRING, act AS INTEGER, on1 AS INTEGER)
+    POPUP_MENU_set_item n, label, hotkey, act, _IIF(on1, 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+END SUB
+
+SUB VECM_line (n AS INTEGER)
+    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+END SUB
+
+''
+' DOCK_menu_build for it (each row's value is its action).
+SUB VECM_menu_build
+    DIM n AS INTEGER, s AS INTEGER
+    s = VECA_has%
+    POPUP_MENU_clear_items
+    VECM_row n, _IIF(VECD_ready%, _TRIM$(STR$(VECD_count&)) + " NODE" + _IIF(VECD_count& = 1, "", "S"), _IIF(VECA_count& > 0, VECA_n$(VECA_count&), "VECTOR LAYER")), "", -1, 0
+    VECM_line n
+    IF VECD_ready% THEN ' Direct Select: its nodes first
+        VECM_row n, "CUSP NODE", "Shift+C", VECD_ACT_CUSP, -1
+        VECM_row n, "SMOOTH NODE", "Shift+S", VECD_ACT_CUSP + 1, -1
+        VECM_row n, "SYMMETRIC NODE", "Shift+Y", VECD_ACT_CUSP + 2, -1
+        VECM_row n, "AUTO NODE", "Shift+A", VECD_ACT_AUTO, -1
+        VECM_line n
+        VECM_row n, "INSERT NODE", "Ins", VECD_ACT_INSERT, -1
+        VECM_row n, "DELETE NODE", "Del", VECD_ACT_DELETE, -1
+        VECM_row n, "BREAK PATH", "Shift+B", VECD_ACT_BREAK, -1
+        VECM_row n, "JOIN ENDS", "Shift+J", VECD_ACT_JOIN, -1
+        VECM_row n, "SEGMENT TO LINE", "Shift+L", VECD_ACT_LINE, -1
+        VECM_row n, "SEGMENT TO CURVE", "Shift+U", VECD_ACT_CURVE, -1
+        VECM_line n
+        VECM_row n, "ROUND CORNER", "", VECD_ACT_SHARP + 1, -1
+        VECM_row n, "CHAMFER CORNER", "", VECD_ACT_SHARP + 2, -1
+        VECM_row n, "INVERTED CORNER", "", VECD_ACT_INVERT, -1
+        VECM_row n, "SHARP CORNER", "", VECD_ACT_SHARP, -1
+        VECM_row n, "CORNER RADIUS...", "", VECD_ACT_RADIUS, -1
+        VECM_line n
+        VECM_row n, "COPY OBJECT", "Ctrl+C", 303, s
+        VECM_row n, "SET DEFAULT STYLE FROM IT", "", VECM_ACT_STYLE_SET, s
+        VECM_row n, "SELECT ALL NODES", "Ctrl+A", 310, -1
+        VECM_row n, "DESELECT", "Esc", 307, -1
+        DOCK_UI.menuN = n
+        EXIT SUB
+    END IF
+    VECM_row n, "CUT", "Ctrl+X", 304, s
+    VECM_row n, "COPY", "Ctrl+C", 303, s
+    VECM_row n, "COPY AS SVG", "", VSV_ACT_COPY, s
+    VECM_row n, "PASTE", "Ctrl+V", 305, -1
+    VECM_row n, "PASTE IN PLACE", "", 312, -1
+    VECM_row n, "DELETE", "Del", 306, s
+    VECM_row n, "DUPLICATE", "Ctrl+Shift+D", VECG_ACT_DUP, s
+    VECM_line n
+    VECM_row n, "GROUP", "Ctrl+G", VECG_ACT_GROUP, (VECA_count& > 1)
+    IF VECG_group_in% THEN VECM_row n, "UNGROUP", "Ctrl+Shift+G", VECG_ACT_UNGROUP, s
+    VECM_row n, "TO THE FRONT", "Ctrl+Shift+]", VECG_ACT_FRONT, s
+    VECM_row n, "TO THE BACK", "Ctrl+Shift+[", VECG_ACT_BACK, s
+    IF VECA_count& > 1 THEN
+        VECM_line n
+        VECM_row n, "UNION", "", VBL_ACT_UNION, -1
+        VECM_row n, "SUBTRACT", "", VBL_ACT_SUBTRACT, -1
+        VECM_row n, "INTERSECT", "", VBL_ACT_INTERSECT, -1
+        VECM_row n, "EXCLUDE", "", VBL_ACT_EXCLUDE, -1
+        VECM_row n, "DIVIDE", "", VBL_ACT_DIVIDE, -1
+    END IF
+    VECM_row n, "OUTLINE STROKE", "", VOL_ACT_STROKE, s
+    IF VANM_on% THEN
+        VECM_line n
+        VECM_row n, "KEY POSITION HERE", "", VANM_ACT_POS, s
+        VECM_row n, "COPY TO NEXT FRAME", "", VANM_ACT_NEXT, s
+    END IF
+    VECM_line n
+    VECM_row n, "COPY STYLE", "Ctrl+Shift+C", VECS_ACT_COPY, s
+    VECM_row n, "PASTE STYLE", "Ctrl+Shift+V", VECS_ACT_PASTE, s
+    VECM_row n, "SET DEFAULT STYLE FROM IT", "", VECM_ACT_STYLE_SET, s
+    IF LEN(VECM_CSS) THEN VECM_row n, "RESET DEFAULT STYLE", "", VECM_ACT_STYLE_RESET, -1
+    VECM_line n
+    VECM_row n, "SELECT SAME FILL", "", VECW_ACT_FILL, s
+    VECM_row n, "SELECT SAME STROKE", "", VECW_ACT_STROKE, s
+    VECM_line n
+    VECM_row n, "STROKE WIDTH...", "", VECS_ACT_WIDTH, s
+    VECM_row n, "CORNER RADIUS...", "", VECD_ACT_RADIUS, s
+    IF LEN(VSM_ids$(0)) THEN VECM_row n, "SHAPE NUMBERS...", "", VSM_ACT_NUMS, s
+    VECM_row n, _IIF(CFG.LAYER_PROPS_PANEL%, "HIDE FILL AND STROKE", "FILL AND STROKE..."), "", LPP_ACT_PANEL, -1
+    VECM_line n
+    VECM_row n, "FLIP HORIZONTAL", "Home", 315, s
+    VECM_row n, "FLIP VERTICAL", "End", 316, s
+    VECM_row n, "ROTATE 90 CW", "", 319, s
+    VECM_row n, "ROTATE 90 CCW", "", 320, s
+    VECM_row n, "SCALE...", "", 325, s
+    VECM_row n, "ROTATE...", "", 328, s
+    VECM_row n, "SHEAR...", "", 329, s
+    VECM_row n, "DISTORT...", "", 326, s
+    VECM_row n, "PERSPECTIVE...", "", 327, s
+    VECM_line n
+    VECM_row n, "SELECT ALL", "Ctrl+A", 310, -1
+    VECM_row n, "SELECT INVERSE", "", 311, -1
+    IF s THEN VECM_row n, "DESELECT", "Esc", 307, -1
+    VECM_line n
+    VECM_row n, "EDIT SVG SOURCE", "", VSV_ACT_EDIT, -1
+    VECM_row n, "RASTERIZE TO PIXEL LAYER", "", VECX_ACT_RASTERIZE, -1
+    VECM_row n, "RASTERIZE TO TEXTMODE LAYER", "", VECC_ACT_TEXTMODE, -1
+    DOCK_UI.menuN = n
+END SUB
+
+SUB VECM_menu_do (act AS INTEGER)
+    IF act < 1 THEN EXIT SUB
+    VECM.put = -1
+    CMD_execute_action act
+    VECM.put = 0
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB VECM_corner_rows (root AS INTEGER, c AS INTEGER)
+    MENUBAR_register_submenu_child "ROUND", "", root, VECD_ACT_SHARP + 1, c
+    MENUBAR_register_submenu_child "CHAMFER", "", root, VECD_ACT_SHARP + 2, c
+    MENUBAR_register_submenu_child "INVERTED", "", root, VECD_ACT_INVERT, c
+    MENUBAR_register_submenu_child "SHARP", "", root, VECD_ACT_SHARP, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "RADIUS...", "", root, VECD_ACT_RADIUS, c
+    MENUBAR_register_submenu_child "NEXT KIND", "Shift+K", root, VECD_ACT_CR_NEXT, c
+END SUB
+
+''
+' A value asked for in a small box ("" = cancelled), the pointer put back after.
+FUNCTION VECM_ask$ (title AS STRING, msg AS STRING, dflt AS STRING)
+    MENUBAR_close_all
+    POINTER_hide_for_dialog
+    VECM_ask$ = _TRIM$(DRAW_input_box_ex$(title, msg, dflt, "", TRUE))
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION

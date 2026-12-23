@@ -1,0 +1,280 @@
+''
+' DRAW - TOOLS/VECTOR-TOOLS.BM
+' =============================================================================
+' Vector layers: what the drawing tools make (VECT_). See VECTOR-TOOLS.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' A tool made something on the current vector layer: its objects are read, the undo state
+' is kept, the stroke buffer (paint opacity) is let go - the opacity is the object's own.
+' FALSE = not a vector layer.
+FUNCTION VECT_start%
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF STROKE_ACTIVE% THEN
+        STROKE_ACTIVE% = FALSE
+        IF STROKE_BACKUP& < -1 THEN SAFE_FREEIMAGE STROKE_BACKUP&
+        STROKE_BACKUP& = 0
+    END IF
+    VECX_begin CURRENT_LAYER%
+    VECT_start% = -1
+END FUNCTION
+
+''
+' TRUE when c is a colour to paint with (not the transparent one).
+FUNCTION VECT_paints% (c AS _UNSIGNED LONG)
+    VECT_paints% = (_ALPHA32(c) > 0)
+END FUNCTION
+
+''
+' TRUE when the shape is drawn with the background button (the right one).
+FUNCTION VECT_swapped%
+    DIM b AS INTEGER
+    b = MOUSE_intent_button%(MB_PAINT_BG, 2)
+    VECT_swapped% = MOUSE_button_down%(b, TRUE)
+END FUNCTION
+
+''
+' Object i's look for a new shape: filled (a FILLED tool), openPath (no fill), swapped (drawn
+' with the right button). FALSE = both colours are the transparent one: nothing to see.
+FUNCTION VECT_look% (i AS LONG, filled AS INTEGER, openPath AS INTEGER, swapped AS INTEGER)
+    DIM a AS _UNSIGNED LONG, b AS _UNSIGNED LONG
+    IF LEN(VECM_style$) THEN ' a default style (VECT > STYLE): the whole of it
+        VEC_style_put i, VEC_css_tidy$(VECM_style$), ""
+        IF openPath THEN VEC_O(i).fk = VEC_P_NONE
+        VECT_look% = (VEC_O(i).fk <> VEC_P_NONE _ORELSE VEC_O(i).sk <> VEC_P_NONE)
+        EXIT FUNCTION
+    END IF
+    a = PAINT_COLOR~&: b = PAINT_BG_COLOR~&
+    IF PAL_FG_IS_TRANSPARENT% THEN a = 0
+    IF PAL_BG_IS_TRANSPARENT% THEN b = 0
+    IF swapped THEN SWAP a, b
+    VEC_O(i).fk = VEC_P_NONE: VEC_O(i).sk = VEC_P_NONE
+    IF filled THEN
+        IF VECT_paints%(a) = 0 THEN SWAP a, b
+        IF VECT_paints%(a) THEN VEC_O(i).fk = VEC_P_FLAT: VEC_O(i).fc = a
+    ELSE
+        IF VECT_paints%(a) THEN VEC_O(i).sk = VEC_P_FLAT: VEC_O(i).sc = a
+        IF openPath = 0 _ANDALSO VECT_paints%(b) THEN VEC_O(i).fk = VEC_P_FLAT: VEC_O(i).fc = b
+    END IF
+    VEC_O(i).sw = BRUSH_SIZE_pixels%
+    ' a round brush leaves round ends; one pixel and the square brush cover whole pixels
+    IF BRUSH_SIZE_pixels% > 1 _ANDALSO BRUSH_SIZE.SHAPE = BRUSH_SHAPE_ROUND THEN
+        VEC_O(i).cap = VEC_CAP_ROUND: VEC_O(i).jn = VEC_JOIN_ROUND
+    ELSE
+        VEC_O(i).cap = VEC_CAP_SQUARE: VEC_O(i).jn = VEC_JOIN_MITER
+    END IF
+    VEC_O(i).op = PAINT_OPACITY% / 100
+    VECT_look% = (VEC_O(i).fk <> VEC_P_NONE _ORELSE VEC_O(i).sk <> VEC_P_NONE)
+END FUNCTION
+
+''
+' Object i is made: its mirror copies (SYMMETRY; about the centre the point px, py is
+' mirrored at), text, picture, one undo step.
+SUB VECT_finish (i AS LONG, px AS INTEGER, py AS INTEGER, label AS STRING)
+    DIM r AS LONG, k AS INTEGER, n AS INTEGER, m AS VEC_MATRIX, s AS INTEGER, j AS LONG
+    DIM ax(0 TO 7) AS INTEGER, ay(0 TO 7) AS INTEGER, bx(0 TO 7) AS INTEGER, by(0 TO 7) AS INTEGER, cx(0 TO 7) AS INTEGER, cy(0 TO 7) AS INTEGER
+    VECT_LAST = VEC_O(i).id
+    IF LEN(VECM_style$) THEN ' (a default style's gradients: over this shape)
+        FOR j = i TO VEC_end&(i)
+            IF VEC_O(j).kind <> VEC_GROUP THEN VEC_style_fit j, VEC_css_tidy$(VECM_style$)
+        NEXT j
+    END IF
+    IF SYMMETRY.MODE% > 0 THEN
+        FOR s = 1 TO -1 STEP -2 ' (a neighbour in the same animation frame: that way or the other)
+            SYMMETRY_get_mirrored_points px, py, ax(), ay(), n
+            SYMMETRY_get_mirrored_points px + s, py, bx(), by(), n
+            SYMMETRY_get_mirrored_points px, py + s, cx(), cy(), n
+            IF ABS(bx(0) - ax(0)) + ABS(by(0) - ay(0)) = 1 _ANDALSO ABS(cx(0) - ax(0)) + ABS(cy(0) - ay(0)) = 1 THEN EXIT FOR
+        NEXT s
+        IF s = -3 THEN n = 0
+        j = VEC_idx&(VECT_LAST)
+        FOR k = 0 TO n - 1
+            r = VEC_dup&(j)
+            VEC_mat_set m, (bx(k) - ax(k)) * s, (by(k) - ay(k)) * s, (cx(k) - ax(k)) * s, (cy(k) - ay(k)) * s, 0, 0
+            m.e = ax(k) + .5 - m.a * (px + .5) - m.c * (py + .5)
+            m.f = ay(k) + .5 - m.b * (px + .5) - m.d * (py + .5)
+            VEC_apply r, m
+        NEXT k
+    END IF
+    VECX_commit CURRENT_LAYER%, label
+    HISTORY_saved_this_frame% = TRUE
+END SUB
+
+''
+' Nothing to add: the picture back as the objects have it.
+SUB VECT_drop (i AS LONG)
+    IF i THEN
+        VEC_delete i
+        STATUS_flash "NO OBJECT: STROKE (FG) AND FILL (BG) ARE BOTH NONE"
+    END IF
+    VECX_BEFORE = ""
+    VECX_render CURRENT_LAYER%
+END SUB
+
+''
+' The Line tool's line (its spokes and end caps with it).
+SUB VECT_line
+    DIM i AS LONG, g AS LONG, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, k AS INTEGER, a AS DOUBLE, r AS DOUBLE, sz AS INTEGER, gid AS LONG
+    IF VECT_start% = 0 THEN EXIT SUB
+    x1 = LINE_TOOL.START_X + .5: y1 = LINE_TOOL.START_Y + .5: x2 = LINE_TOOL.END_X + .5: y2 = LINE_TOOL.END_Y + .5
+    r = _HYPOT(x2 - x1, y2 - y1)
+    IF r < .5 THEN VECT_drop 0: EXIT SUB
+    IF LINE_TOOL.START_CAP <> LINE_CAP_NONE _ORELSE LINE_TOOL.END_CAP <> LINE_CAP_NONE THEN
+        g = VEC_new&(VEC_GROUP, 0): gid = VEC_O(g).id
+    END IF
+    i = VEC_new&(VEC_PATH, gid)
+    VEC_NC = 0
+    VEC_node_add x1, y1, -1: VEC_node_add x2, y2, 0
+    FOR k = 1 TO LINE_TOOL.SPOKES
+        a = _ATAN2(y2 - y1, x2 - x1) + 2 * _PI * k / (LINE_TOOL.SPOKES + 1)
+        VEC_node_add x1, y1, -1: VEC_node_add x1 + r * COS(a), y1 + r * SIN(a), 0
+    NEXT k
+    VEC_O(i).d = VEC_nodes$
+    IF VECT_look%(i, 0, -1, VECT_swapped%) = 0 THEN VECT_drop _IIF(g, g, i): EXIT SUB
+    IF g THEN
+        sz = _MAX(3, BRUSH_SIZE_pixels%)
+        VECT_cap i, gid, LINE_TOOL.START_CAP, x1, y1, x2, y2, sz
+        VECT_cap i, gid, LINE_TOOL.END_CAP, x2, y2, x1, y1, sz
+    END IF
+    VECT_finish _IIF(g, g, i), LINE_TOOL.START_X, LINE_TOOL.START_Y, "Vector Line"
+END SUB
+
+''
+' A line's end cap at x, y (the line comes from fx, fy) in group gid, filled with the
+' stroke colour of object i. LINE_draw_cap's shapes.
+SUB VECT_cap (i AS LONG, gid AS LONG, cap AS INTEGER, x AS DOUBLE, y AS DOUBLE, fx AS DOUBLE, fy AS DOUBLE, sz AS INTEGER)
+    DIM c AS LONG, dx AS DOUBLE, dy AS DOUBLE, r AS DOUBLE, bx AS DOUBLE, by AS DOUBLE
+    IF cap = LINE_CAP_NONE THEN EXIT SUB
+    r = _HYPOT(x - fx, y - fy): dx = (x - fx) / r * sz: dy = (y - fy) / r * sz
+    IF cap = LINE_CAP_DOT THEN
+        c = VEC_new&(VEC_ELLIPSE, gid)
+        VEC_O(c).p1 = x: VEC_O(c).p2 = y: VEC_O(c).p3 = sz + .5: VEC_O(c).p4 = sz + .5
+    ELSE
+        c = VEC_new&(VEC_PATH, gid): VEC_NC = 0
+        IF cap = LINE_CAP_ARROW THEN
+            bx = x - dx / 2: by = y - dy / 2
+            VEC_node_add x + dx * 2, y + dy * 2, -1: VEC_node_add bx - dy, by + dx, 0: VEC_node_add bx + dy, by - dx, 0
+        ELSE
+            VEC_node_add x + dx - dy, y + dy + dx, -1: VEC_node_add x + dx + dy, y + dy - dx, 0
+            VEC_node_add x - dx + dy, y - dy - dx, 0: VEC_node_add x - dx - dy, y - dy + dx, 0
+        END IF
+        VEC_ND(1).cl = -1: VEC_O(c).d = VEC_nodes$
+    END IF
+    VEC_O(c).fk = VEC_O(i).sk: VEC_O(c).fc = VEC_O(i).sc: VEC_O(c).sk = VEC_P_NONE: VEC_O(c).op = VEC_O(i).op
+END SUB
+
+''
+' The Rectangle tool's rectangle; with dividers a path of the frame and the dividers.
+SUB VECT_rect
+    DIM i AS LONG, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, k AS INTEGER, t AS DOUBLE, e AS DOUBLE
+    IF VECT_start% = 0 THEN EXIT SUB
+    x1 = _MIN(RECT_TOOL.START_X, RECT_TOOL.END_X) + .5: x2 = _MAX(RECT_TOOL.START_X, RECT_TOOL.END_X) + .5
+    y1 = _MIN(RECT_TOOL.START_Y, RECT_TOOL.END_Y) + .5: y2 = _MAX(RECT_TOOL.START_Y, RECT_TOOL.END_Y) + .5
+    IF x1 = x2 _ANDALSO y1 = y2 THEN VECT_drop 0: EXIT SUB
+    i = VEC_new&(VEC_RECT, 0)
+    IF VECT_look%(i, RECT_TOOL.FILLED, 0, VECT_swapped%) = 0 THEN VECT_drop i: EXIT SUB
+    IF VEC_O(i).sk = VEC_P_NONE THEN e = .5 ' without a stroke: the pixels' outer edges
+    IF RECT_TOOL.FILLED = 0 _ANDALSO (RECT_TOOL.H_DIVISIONS > 0 _ORELSE RECT_TOOL.V_DIVISIONS > 0) THEN
+        VEC_O(i).kind = VEC_PATH: VEC_NC = 0
+        VEC_node_add x1, y1, -1: VEC_node_add x2, y1, 0: VEC_node_add x2, y2, 0: VEC_node_add x1, y2, 0
+        VEC_ND(1).cl = -1
+        FOR k = 1 TO RECT_TOOL.H_DIVISIONS
+            t = x1 + INT((x2 - x1) * k / (RECT_TOOL.H_DIVISIONS + 1) + .5)
+            VEC_node_add t, y1, -1: VEC_node_add t, y2, 0
+        NEXT k
+        FOR k = 1 TO RECT_TOOL.V_DIVISIONS
+            t = y1 + INT((y2 - y1) * k / (RECT_TOOL.V_DIVISIONS + 1) + .5)
+            VEC_node_add x1, t, -1: VEC_node_add x2, t, 0
+        NEXT k
+        VEC_O(i).d = VEC_nodes$
+    ELSE
+        VEC_O(i).p1 = x1 - e: VEC_O(i).p2 = y1 - e: VEC_O(i).p3 = x2 - x1 + 2 * e: VEC_O(i).p4 = y2 - y1 + 2 * e
+    END IF
+    VECT_finish i, RECT_TOOL.START_X, RECT_TOOL.START_Y, "Vector Rectangle"
+END SUB
+
+''
+' The Ellipse tool's ellipse; with spokes / rings a path of all of them.
+SUB VECT_ellipse
+    DIM i AS LONG, cx AS DOUBLE, cy AS DOUBLE, rx AS DOUBLE, ry AS DOUBLE, k AS INTEGER, a AS DOUBLE, d AS STRING, e AS DOUBLE
+    IF VECT_start% = 0 THEN EXIT SUB
+    cx = (ELLIPSE_TOOL.START_X + ELLIPSE_TOOL.END_X) / 2 + .5: rx = ABS(ELLIPSE_TOOL.END_X - ELLIPSE_TOOL.START_X) / 2
+    cy = (ELLIPSE_TOOL.START_Y + ELLIPSE_TOOL.END_Y) / 2 + .5: ry = ABS(ELLIPSE_TOOL.END_Y - ELLIPSE_TOOL.START_Y) / 2
+    IF rx = 0 _ANDALSO ry = 0 THEN VECT_drop 0: EXIT SUB
+    i = VEC_new&(VEC_ELLIPSE, 0)
+    IF VECT_look%(i, ELLIPSE_TOOL.FILLED, 0, VECT_swapped%) = 0 THEN VECT_drop i: EXIT SUB
+    IF VEC_O(i).sk = VEC_P_NONE THEN e = .5
+    IF ELLIPSE_TOOL.FILLED = 0 _ANDALSO (ELLIPSE_TOOL.SLICES > 0 _ORELSE ELLIPSE_TOOL.RINGS > 0) THEN
+        VEC_O(i).kind = VEC_PATH
+        d = VECT_ring$(cx, cy, rx, ry)
+        FOR k = 1 TO ELLIPSE_TOOL.RINGS
+            a = k / (ELLIPSE_TOOL.RINGS + 1): d = d + VECT_ring$(cx, cy, rx * a, ry * a)
+        NEXT k
+        FOR k = 0 TO ELLIPSE_TOOL.SLICES - 1
+            a = _PI * k / ELLIPSE_TOOL.SLICES
+            d = d + "M" + VEC_f$(cx + rx * COS(a)) + " " + VEC_f$(cy + ry * SIN(a)) + "L" + VEC_f$(cx - rx * COS(a)) + " " + VEC_f$(cy - ry * SIN(a))
+        NEXT k
+        VEC_d_read d: VEC_guess_types
+        VEC_O(i).d = VEC_nodes$
+    ELSE
+        VEC_O(i).p1 = cx: VEC_O(i).p2 = cy: VEC_O(i).p3 = rx + e: VEC_O(i).p4 = ry + e
+    END IF
+    VECT_finish i, ELLIPSE_TOOL.START_X, ELLIPSE_TOOL.START_Y, "Vector Ellipse"
+END SUB
+
+FUNCTION VECT_ring$ (cx AS DOUBLE, cy AS DOUBLE, rx AS DOUBLE, ry AS DOUBLE)
+    DIM r AS STRING, y AS STRING
+    r = "A" + VEC_f$(rx) + " " + VEC_f$(ry) + " 0 0 1 ": y = " " + VEC_f$(cy)
+    VECT_ring$ = "M" + VEC_f$(cx + rx) + y + r + VEC_f$(cx) + " " + VEC_f$(cy + ry) + r + VEC_f$(cx - rx) + y + r + VEC_f$(cx) + " " + VEC_f$(cy - ry) + r + VEC_f$(cx + rx) + y + "Z"
+END FUNCTION
+
+''
+' The Polygon tool's points: closed when filled or when it ends where it began.
+SUB VECT_poly (filled AS INTEGER)
+    DIM i AS LONG, k AS INTEGER, n AS INTEGER, shut AS INTEGER, e AS INTEGER
+    IF VECT_start% = 0 THEN EXIT SUB
+    n = POLY_LINE.POINT_COUNT: shut = filled
+    IF n > 3 _ANDALSO POLY_POINTS_X(n - 1) = POLY_POINTS_X(0) _ANDALSO POLY_POINTS_Y(n - 1) = POLY_POINTS_Y(0) THEN shut = -1: n = n - 1
+    VEC_NC = 0
+    FOR k = 0 TO n - 1
+        e = 0: IF k > 0 THEN e = (POLY_POINTS_X(k) = POLY_POINTS_X(k - 1) _ANDALSO POLY_POINTS_Y(k) = POLY_POINTS_Y(k - 1))
+        IF e = 0 THEN VEC_node_add POLY_POINTS_X(k) + .5, POLY_POINTS_Y(k) + .5, (k = 0)
+    NEXT k
+    IF VEC_NC < 2 THEN VECT_drop 0: EXIT SUB
+    IF VEC_NC < 3 THEN shut = 0
+    VEC_ND(1).cl = (shut <> 0)
+    i = VEC_new&(VEC_PATH, 0): VEC_O(i).d = VEC_nodes$
+    IF VECT_look%(i, filled, shut = 0, 0) = 0 THEN VECT_drop i: EXIT SUB
+    VECT_finish i, POLY_POINTS_X(0), POLY_POINTS_Y(0), "Vector Polygon"
+END SUB
+
+''
+' The Bezier tool's curve: a click = a corner node, a drag = a symmetric one.
+SUB VECT_bezier
+    DIM i AS LONG, k AS INTEGER, n AS INTEGER, shut AS INTEGER
+    IF VECT_start% = 0 THEN EXIT SUB
+    n = BEZIER.POINT_COUNT
+    IF n > 2 _ANDALSO BEZIER_PTS(n - 1).AX = BEZIER_PTS(0).AX _ANDALSO BEZIER_PTS(n - 1).AY = BEZIER_PTS(0).AY THEN shut = -1
+    VEC_NC = 0
+    FOR k = 0 TO n - 1
+        IF shut _ANDALSO k = n - 1 THEN ' the closing point is the first one: its way in
+            VEC_ND(1).ix = BEZIER_PTS(k).C1X + .5: VEC_ND(1).iy = BEZIER_PTS(k).C1Y + .5
+        ELSE
+            VEC_node_add BEZIER_PTS(k).AX + .5, BEZIER_PTS(k).AY + .5, (k = 0)
+            VEC_ND(VEC_NC).ix = BEZIER_PTS(k).C1X + .5: VEC_ND(VEC_NC).iy = BEZIER_PTS(k).C1Y + .5
+            VEC_ND(VEC_NC).ox = BEZIER_PTS(k).C2X + .5: VEC_ND(VEC_NC).oy = BEZIER_PTS(k).C2Y + .5
+        END IF
+    NEXT k
+    IF VEC_NC < 2 THEN VECT_drop 0: EXIT SUB
+    VEC_guess_types
+    VEC_ND(1).cl = shut
+    IF shut = 0 THEN ' an open curve's outer handles do nothing
+        VEC_ND(1).ix = VEC_ND(1).x: VEC_ND(1).iy = VEC_ND(1).y: VEC_ND(VEC_NC).ox = VEC_ND(VEC_NC).x: VEC_ND(VEC_NC).oy = VEC_ND(VEC_NC).y
+    END IF
+    i = VEC_new&(VEC_PATH, 0): VEC_O(i).d = VEC_nodes$
+    IF VECT_look%(i, 0, shut = 0, 0) = 0 THEN VECT_drop i: EXIT SUB
+    VECT_finish i, BEZIER_PTS(0).AX, BEZIER_PTS(0).AY, "Vector Curve"
+END SUB

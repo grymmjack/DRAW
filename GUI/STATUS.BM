@@ -80,6 +80,11 @@ SUB STATUS_render ()
                 ELSE
                     tool_name$ = "MOVE"
                 END IF
+            CASE TOOL_DIRECT       : tool_name$ = "DIRECT SELECT"
+            CASE TOOL_GRADIENT     : tool_name$ = "GRADIENT"
+            CASE TOOL_TRANSPARENCY : tool_name$ = "TRANSPARENCY"
+            CASE TOOL_SLICE        : tool_name$ = "SLICE"
+            CASE TOOL_WARP         : tool_name$ = "WARP: " + WRP_name$(WRP_mode%)
             CASE TOOL_PICKER       : tool_name$ = "PICKER"
             CASE TOOL_PAN          : tool_name$ = "PAN"
             CASE TOOL_SPRAY        : tool_name$ = "SPRAY"
@@ -371,7 +376,7 @@ SUB STATUS_render ()
         IF MOUSE.B2% THEN rest_s$ = rest_s$ + " B2"
         IF MOUSE.B3% THEN rest_s$ = rest_s$ + " B3"
         ' Only show SHIFT indicator for drawing tools (not Text, Marquee, Move)
-        IF CURRENT_TOOL% <> TOOL_TEXT AND CURRENT_TOOL% <> TOOL_MARQUEE AND CURRENT_TOOL% <> TOOL_MOVE THEN
+        IF CURRENT_TOOL% <> TOOL_TEXT AND CURRENT_TOOL% <> TOOL_MARQUEE AND CURRENT_TOOL% <> TOOL_MOVE AND CURRENT_TOOL% <> TOOL_DIRECT THEN
             IF _KEYDOWN(KEY_LSHIFT&) OR _KEYDOWN(KEY_RSHIFT&) THEN rest_s$ = rest_s$ + " " + CHR$(30)
         END IF
         IF MOUSE.DRAG$ <> "" THEN rest_s$ = rest_s$ + " D" + MOUSE.DRAG$
@@ -480,6 +485,7 @@ SUB STATUS_render ()
         END IF
         
         ' Print the rest of the status text 8px after the bg swatch
+        IF VECX_is%(CURRENT_LAYER%) THEN rest_s$ = "STROKE | FILL " + rest_s$ ' (what the two swatches are on a vector layer: TOOLS/VECTOR-STYLE)
         _UPRINTSTRING(bg_x% + swatch_size% + 8, py%), UCASE$(rest_s$) ' (UI only - no user data in it)
         IF THEMEED.started THEN ' Theme Edit (CFG/THEME-EDIT)
             THEMEED_seen SCRN.GUI&, "R:" + _TRIM$(STR$(REGION_STATUS_BAR)), "SB:TRANS", "TRANSPARENT SWATCH", trans_x%, py%, swatch_size% + 1, swatch_size% + 1, "@STATUS_render"
@@ -582,10 +588,12 @@ SUB STATUS_handle_click (x AS INTEGER, y AS INTEGER)
         IF y% >= STATUS_TRANS_SWATCH_Y% AND y% <= (STATUS_TRANS_SWATCH_Y% + 15) THEN
             ' Left click = set FG transparent, Right click = set BG transparent
             IF MOUSE.B1% AND NOT MOUSE.B2% THEN
+                VECS.hit = VECS.hit OR VECS_OP_STROKE ' (also when it is the colour already: it goes to a vector layer's selected objects - TOOLS/VECTOR-STYLE)
                 PAL_FG_IS_TRANSPARENT% = TRUE
                 PAINT_COLOR~&          = _RGBA32(0, 0, 0, 0)
                 GUI_NEEDS_REDRAW%      = TRUE
             ELSEIF MOUSE.B2% AND NOT MOUSE.B1% THEN
+                VECS.hit = VECS.hit OR VECS_OP_FILL
                 PAL_BG_IS_TRANSPARENT% = TRUE
                 PAINT_BG_COLOR~&       = _RGBA32(0, 0, 0, 0)
                 GUI_NEEDS_REDRAW%      = TRUE
@@ -611,6 +619,7 @@ SUB STATUS_handle_click (x AS INTEGER, y AS INTEGER)
                 MOUSE_cleanup_after_dialog FALSE
             ELSE
                 ' Left click = palette picker (existing DRAW picker)
+                IF VGR_carry%(PAINT_COLOR~&, 2) THEN EXIT SUB ' (the Gradient tool: it can be dragged onto a stop; a click still comes here)
                 chosen_color~& = PALETTE_PICKER_show~&("Choose Foreground Color", PAINT_COLOR~&)
             END IF
             IF PALETTE_PICKER_CHOSE_TRANSPARENT% THEN
@@ -650,6 +659,7 @@ SUB STATUS_handle_click (x AS INTEGER, y AS INTEGER)
                 MOUSE_cleanup_after_dialog FALSE
             ELSE
                 ' Left click = palette picker (existing DRAW picker)
+                IF VGR_carry%(PAINT_BG_COLOR~&, 3) THEN EXIT SUB
                 chosen_color~& = PALETTE_PICKER_show~&("Choose Background Color", PAINT_BG_COLOR~&)
             END IF
             IF PALETTE_PICKER_CHOSE_TRANSPARENT% THEN

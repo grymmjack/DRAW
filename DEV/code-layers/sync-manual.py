@@ -50,7 +50,7 @@ CHAPTERS = [
                "The text is also `SAMPLES/CODE-LAYERS/FORMS.md`, beside the samples."),
         foot=("Back to [Code Layers](README.md)",
               "See also: [Chapter 23 — Code Layers](23-code-layers.md)\n\n"
-              "➡️ Back to: [Chapter 1 — Introduction](01-introduction.md)"),
+              "➡️ Next: [Chapter 25 — Vector Layers](25-vector-layers.md)"),
     ),
 ]
 

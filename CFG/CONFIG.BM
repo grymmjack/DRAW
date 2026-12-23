@@ -463,6 +463,20 @@ SUB CONFIG_set_defaults ()
     CFG.TEXTMODE_GRADIENT$       = "SHAPE=LINEAR,REPEAT=CLAMP,REVERSE=FALSE,CURVE=NONE,GAMMA=1.6,RULE=NONE,EDGE=0,COLORS=FGBG,MEASURE=TRUE,MODE=FILL" ' the gradient (TOOLS/TM-GRAD-RUN)
     CFG.TEXTMODE_PATTERN$ = "ANCHOR=CANVAS,X=0,Y=0,STAGGER=NONE,MIRRORX=FALSE,MIRRORY=FALSE,CLEAR=TRUE" ' TEXTMODE patterns (TOOLS/TM-GRAD-PAT)
     CFG.TEXTMODE_GRADIENT_RAMPS$ = ""                                                       ' ...its ramps ("" = the factory ones)
+    CFG.VECTOR_ANTIALIAS%        = TRUE                                                   ' vector layers (Settings > VECTOR)
+    CFG.VECTOR_MODE%             = 0
+    CFG.VECTOR_CUT_STROKED%      = TRUE
+    CFG.VECTOR_SNAP%             = TRUE
+    CFG.VECTOR_SVG_DRAW%         = FALSE
+    CFG.VECTOR_SCOPE%            = 0
+    CFG.VECTOR_BRUSH_SMOOTH%     = 25
+    CFG.WARP_MODE%               = 0
+    CFG.WARP_SIZE%               = 48
+    CFG.WARP_STRENGTH%           = 50
+    CFG.WARP_HARD%               = TRUE
+    CFG.WARP_MESH%               = 3
+    CFG.VECTOR_WAND%             = 1
+    CFG.VECTOR_STYLE$            = ""
     CFG.CODE_REFRESH%            = CODEL_RF_AUTO                                          ' code layers: refresh when the file is modified
     CFG.CODE_REFRESH_SECS%       = 10
     CFG.CODE_EMBED%              = CODEL_EM_AUTO                                          ' ...embed their source in the .draw
@@ -689,6 +703,7 @@ SUB CONFIG_load ()
     ' Set defaults first
     CONFIG_set_defaults
 
+    IF CLI_is_thumb_run% _ANDALSO _FILEEXISTS(CONFIG_FILE_PATH$) = 0 THEN CONFIG_FILE_PATH$ = CONFIG_DEFAULT_FILE$
     ' Check if config file exists; if not, try to bootstrap from DRAW.cfg.default
     IF NOT _FILEEXISTS(CONFIG_FILE_PATH$) THEN
         IF _FILEEXISTS(CONFIG_DEFAULT_FILE$) THEN
@@ -1288,6 +1303,7 @@ SUB CONFIG_save ()
     DIM cs_b AS INTEGER
     DIM cs_a AS INTEGER
     DIM cs_i AS INTEGER
+    IF CLI_is_thumb_run% THEN EXIT SUB
 
     ' A workspace overlay (GUI/WORKSPACE-APPLY) swaps the user's own values in
     ' for the fields it touched, so workspaces never leak into DRAW.cfg; the
@@ -2361,6 +2377,20 @@ SUB CONFIG_save ()
     PRINT #fh%, "TEXTMODE_GRADIENT=" + CFG.TEXTMODE_GRADIENT$
     PRINT #fh%, "TEXTMODE_GRADIENT_RAMPS=" + CFG.TEXTMODE_GRADIENT_RAMPS$
     PRINT #fh%, "TEXTMODE_PATTERN=" + CFG.TEXTMODE_PATTERN$
+    PRINT #fh%, "VECTOR_ANTIALIAS=" + _IIF(CFG.VECTOR_ANTIALIAS%, "TRUE", "FALSE")
+    PRINT #fh%, "VECTOR_MODE=" + _IIF(CFG.VECTOR_MODE%, "OBJECT", "MERGE")
+    PRINT #fh%, "VECTOR_CUT_EDGES=" + _IIF(CFG.VECTOR_CUT_STROKED%, "STROKED", "UNSTROKED")
+    PRINT #fh%, "VECTOR_SVG_DRAW_DATA=" + _IIF(CFG.VECTOR_SVG_DRAW%, "TRUE", "FALSE")
+    PRINT #fh%, "VECTOR_SNAP=" + _IIF(CFG.VECTOR_SNAP%, "TRUE", "FALSE")
+    PRINT #fh%, "WARP_MODE=" + WRP_name$(CFG.WARP_MODE%)
+    PRINT #fh%, "WARP_SIZE=" + _TOSTR$(CFG.WARP_SIZE%)
+    PRINT #fh%, "WARP_STRENGTH=" + _TOSTR$(CFG.WARP_STRENGTH%)
+    PRINT #fh%, "WARP_HARD_PIXELS=" + _IIF(CFG.WARP_HARD%, "TRUE", "FALSE")
+    PRINT #fh%, "WARP_MESH=" + _TOSTR$(CFG.WARP_MESH%)
+    PRINT #fh%, "VECTOR_BRUSH_SMOOTH=" + _TRIM$(STR$(CFG.VECTOR_BRUSH_SMOOTH%))
+    PRINT #fh%, "VECTOR_SCOPE=" + _TRIM$(MID$("LAYER VECTORALL   ", CFG.VECTOR_SCOPE% * 6 + 1, 6))
+    PRINT #fh%, "VECTOR_WAND=" + _TRIM$(_IIF(CFG.VECTOR_WAND% AND 1, "FILL ", "") + _IIF(CFG.VECTOR_WAND% AND 2, "STROKE ", "") + _IIF(CFG.VECTOR_WAND% AND 4, "WIDTH", ""))
+    PRINT #fh%, "VECTOR_STYLE=" + CFG.VECTOR_STYLE$
     PRINT #fh%, "CODE_REFRESH=" + _IIF(CFG.CODE_REFRESH% = CODEL_RF_EVERY, "EVERY", _IIF(CFG.CODE_REFRESH% = CODEL_RF_AUTO, "AUTO", "MANUAL"))
     PRINT #fh%, "CODE_REFRESH_SECS=" + _TRIM$(STR$(CFG.CODE_REFRESH_SECS%))
     PRINT #fh%, "CODE_EMBED=" + _IIF(CFG.CODE_EMBED% = CODEL_EM_MANUAL, "MANUAL", "AUTO")
@@ -3659,6 +3689,35 @@ FUNCTION CONFIG_apply_key% (configKey$, configValue$)
                                 CASE "EVERY", "2": CFG.CODE_REFRESH% = CODEL_RF_EVERY
                                 CASE ELSE: CFG.CODE_REFRESH% = CODEL_RF_AUTO
                             END SELECT
+                        CASE "VECTOR_ANTIALIAS"
+                            CFG.VECTOR_ANTIALIAS% = (UCASE$(configValue$) = "TRUE" OR configValue$ = "1")
+                        CASE "VECTOR_MODE"
+                            CFG.VECTOR_MODE% = _IIF(UCASE$(configValue$) = "OBJECT" OR configValue$ = "1", 1, 0)
+                        CASE "VECTOR_CUT_EDGES"
+                            CFG.VECTOR_CUT_STROKED% = (UCASE$(configValue$) <> "UNSTROKED")
+                        CASE "VECTOR_SVG_DRAW_DATA"
+                            CFG.VECTOR_SVG_DRAW% = (UCASE$(configValue$) = "TRUE" OR configValue$ = "1")
+                        CASE "VECTOR_SNAP"
+                            CFG.VECTOR_SNAP% = (UCASE$(configValue$) = "TRUE" OR configValue$ = "1")
+                        CASE "WARP_MODE"
+                            CFG.WARP_MODE% = _MAX(0, (INSTR("PUSH   TWIRL  PINCH  BLOAT  RESTOREMESH   ", UCASE$(_TRIM$(configValue$))) - 1) \ 7)
+                        CASE "WARP_SIZE"
+                            CFG.WARP_SIZE% = _MAX(4, _MIN(400, VAL(configValue$)))
+                        CASE "WARP_STRENGTH"
+                            CFG.WARP_STRENGTH% = _MAX(1, _MIN(100, VAL(configValue$)))
+                        CASE "WARP_HARD_PIXELS"
+                            CFG.WARP_HARD% = _IIF(UCASE$(_TRIM$(configValue$)) = "FALSE", FALSE, TRUE)
+                        CASE "WARP_MESH"
+                            CFG.WARP_MESH% = _MAX(1, _MIN(8, VAL(configValue$)))
+                        CASE "VECTOR_BRUSH_SMOOTH"
+                            CFG.VECTOR_BRUSH_SMOOTH% = _MAX(0, _MIN(100, VAL(configValue$)))
+                        CASE "VECTOR_SCOPE"
+                            CFG.VECTOR_SCOPE% = _IIF(UCASE$(configValue$) = "VECTOR" OR configValue$ = "1", 1, _IIF(UCASE$(configValue$) = "ALL" OR configValue$ = "2", 2, 0))
+                        CASE "VECTOR_WAND"
+                            CFG.VECTOR_WAND% = _IIF(INSTR(UCASE$(configValue$), "FILL"), 1, 0) + _IIF(INSTR(UCASE$(configValue$), "STROKE"), 2, 0) + _IIF(INSTR(UCASE$(configValue$), "WIDTH"), 4, 0)
+                            IF CFG.VECTOR_WAND% = 0 THEN CFG.VECTOR_WAND% = 1
+                        CASE "VECTOR_STYLE"
+                            CFG.VECTOR_STYLE$ = _TRIM$(configValue$)
                         CASE "CODE_REFRESH_SECS"
                             CFG.CODE_REFRESH_SECS% = _MIN(_MAX(VAL(configValue$), 1), 32767)
                         CASE "CODE_EMBED"

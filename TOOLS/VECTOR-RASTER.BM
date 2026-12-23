@@ -1,0 +1,127 @@
+''
+' DRAW - TOOLS/VECTOR-RASTER.BM
+' =============================================================================
+' Vector layers: DRAW's own drawing of the model (VECR_). See VECTOR-RASTER.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' TRUE when gradient g is one QB64-PE's SVG loader does not draw as it is.
+FUNCTION VECR_odd% (g AS STRING)
+    VEC_grad_get g
+    IF VEC_G.kind = 3 _ORELSE VEC_G.spread <> 0 THEN VECR_odd% = -1: EXIT FUNCTION
+    IF VEC_G.kind = 2 THEN VECR_odd% = (ABS(VEC_G.fx - VEC_G.x1) + ABS(VEC_G.fy - VEC_G.y1) > 0.001)
+END FUNCTION
+
+''
+' TRUE when the model has something in it only this drawing shows right.
+FUNCTION VECR_needed%
+    DIM i AS LONG
+    VECR_needed% = -1
+    FOR i = 1 TO VEC_N
+        IF LEN(VEC_O(i).tg) THEN EXIT FUNCTION
+        IF VEC_O(i).kind = VEC_GROUP THEN
+            IF VEC_O(i).op < 0.9999 THEN EXIT FUNCTION
+        ELSE
+            IF VEC_O(i).fk = VEC_P_GRAD THEN IF VECR_odd%(VEC_O(i).fg) THEN EXIT FUNCTION
+            IF VEC_O(i).sk = VEC_P_GRAD THEN IF VECR_odd%(VEC_O(i).sg) THEN EXIT FUNCTION
+            IF VEC_O(i).fk = VEC_P_PAT _ORELSE VEC_O(i).sk = VEC_P_PAT _ORELSE VEC_align%(i) <> 0 THEN EXIT FUNCTION
+            IF VEC_O(i).op < 0.9999 _ANDALSO VEC_O(i).fk <> VEC_P_NONE _ANDALSO VEC_O(i).sk <> VEC_P_NONE THEN EXIT FUNCTION
+        END IF
+    NEXT i
+    VECR_needed% = 0
+END FUNCTION
+
+''
+' Gradient g as the next paint (mask = 1: as the transparency of what is laid down next).
+SUB VECR_grad (g AS STRING, mask AS LONG)
+    DIM inv AS VEC_MATRIX, k AS LONG, lut AS STRING
+    VEC_grad_get g
+    IF VEC_mat_inv%(VEC_G.m, inv) = 0 THEN VEC_mat_set inv, 1, 0, 0, 1, 0, 0
+    lut = SPACE$(VECR_LUT * 4)
+    FOR k = 0 TO VECR_LUT - 1: MID$(lut, k * 4 + 1, 4) = MKL$(VEC_grad_at~&(k / (VECR_LUT - 1))): NEXT k
+    vg_grad mask, VEC_G.kind, VEC_G.spread, VEC_G.x1, VEC_G.y1, VEC_G.x2, VEC_G.y2, VEC_G.fx, VEC_G.fy
+    vg_grad_m mask, inv.a, inv.b, inv.c, inv.d, inv.e, inv.f
+    vg_grad_lut mask, lut, VECR_LUT
+END SUB
+
+''
+' Pattern g as the next paint, its opacity alpha (0 - 255).
+SUB VECR_tile (g AS STRING, alpha AS LONG)
+    DIM inv AS VEC_MATRIX
+    IF VPT_get%(g) = 0 THEN vg_flat 0: EXIT SUB
+    IF VEC_mat_inv%(VPT_M, inv) = 0 THEN VEC_mat_set inv, 1, 0, 0, 1, 0, 0
+    vg_tile VPT_PX, VPT_W, VPT_H, alpha
+    vg_grad_m 0, inv.a, inv.b, inv.c, inv.d, inv.e, inv.f
+END SUB
+
+''
+' The paint of kind k (colour c, gradient or pattern g) as the next one.
+SUB VECR_paint (k AS INTEGER, c AS _UNSIGNED LONG, g AS STRING)
+    IF k = VEC_P_GRAD THEN VECR_grad g, 0 ELSE IF k = VEC_P_PAT THEN VECR_tile g, _ALPHA32(c) ELSE vg_flat c
+END SUB
+
+''
+' What was drawn since vg_push laid down, with object i's opacity and transparency.
+SUB VECR_pop (i AS LONG)
+    IF LEN(VEC_O(i).tg) THEN VECR_grad VEC_O(i).tg, 1
+    vg_pop VEC_O(i).op
+    vg_nomask
+END SUB
+
+''
+' Object i (no group).
+SUB VECR_object (i AS LONG)
+    DIM d AS STRING, both AS INTEGER, op AS DOUBLE, al AS INTEGER
+    IF VEC_O(i).fk = VEC_P_NONE _ANDALSO (VEC_O(i).sk = VEC_P_NONE _ORELSE VEC_O(i).sw <= 0) THEN EXIT SUB
+    al = VEC_align%(i): VEC_nodes_of i: VEC_bake: d = VEC_d$
+    vg_path d, LEN(d)
+    op = VEC_O(i).op
+    both = VEC_O(i).fk <> VEC_P_NONE _ANDALSO VEC_O(i).sk <> VEC_P_NONE _ANDALSO (op < 0.9999 _ORELSE LEN(VEC_O(i).tg) > 0)
+    IF both THEN
+        vg_push: op = 1
+    ELSEIF LEN(VEC_O(i).tg) THEN
+        VECR_grad VEC_O(i).tg, 1
+    END IF
+    IF VEC_O(i).fk <> VEC_P_NONE THEN
+        VECR_paint VEC_O(i).fk, VEC_O(i).fc, VEC_O(i).fg
+        vg_fill VEC_O(i).rule, op
+    END IF
+    IF VEC_O(i).sk <> VEC_P_NONE _ANDALSO VEC_O(i).sw > 0 THEN
+        VECR_paint VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg
+        vg_side al, VEC_O(i).rule
+        vg_stroke VEC_O(i).sw, VEC_O(i).cap, VEC_O(i).jn, VEC_O(i).ml, VEC_O(i).dash, LEN(VEC_O(i).dash), VEC_O(i).dof, op
+    END IF
+    IF both THEN VECR_pop i ELSE vg_nomask
+END SUB
+
+''
+' The model (flags VEC_SVG_SEL: only what is selected) as a w x h picture.
+FUNCTION VECR_picture& (flags AS INTEGER, w AS LONG, h AS LONG, aa AS INTEGER)
+    DIM i AS LONG, st(0 TO 65) AS LONG, n AS INTEGER, img AS LONG, m AS _MEM
+    img = _NEWIMAGE(w, h, 32)
+    IF img >= -1 THEN EXIT FUNCTION
+    vg_begin w, h, ABS(aa <> 0)
+    i = 1
+    DO WHILE i <= VEC_N
+        DO WHILE n > 0 ' (groups that end before this one)
+            IF st(n) >= i THEN EXIT DO
+            VECR_pop st(n - 1): n = n - 2
+        LOOP
+        IF VEC_O(i).hid THEN i = VEC_end&(i) + 1: _CONTINUE
+        IF (flags AND VEC_SVG_SEL) THEN IF VEC_in_sel%(i) = 0 THEN i = i + 1: _CONTINUE
+        IF VEC_O(i).kind = VEC_GROUP THEN
+            IF (VEC_O(i).op < 0.9999 _ORELSE LEN(VEC_O(i).tg) > 0) _ANDALSO n < 64 THEN vg_push: n = n + 2: st(n - 1) = i: st(n) = VEC_end&(i)
+        ELSE
+            VECR_object i
+        END IF
+        i = i + 1
+    LOOP
+    DO WHILE n > 0: VECR_pop st(n - 1): n = n - 2: LOOP
+    m = _MEMIMAGE(img)
+    vg_end m.OFFSET
+    _MEMFREE m
+    VECR_picture& = img
+END FUNCTION

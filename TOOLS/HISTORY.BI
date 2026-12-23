@@ -39,6 +39,8 @@ CONST HISTORY_KIND_CLIP               = 22 ' Clip layer settings / bake (TOOLS/C
 CONST HISTORY_KIND_LAYER_LANES        = 23 ' A pixel layer's / group's keyframe lanes (TOOLS/LAYER-LANES): LL_state$ before+after in payload
 CONST HISTORY_KIND_TEXTMODE           = 24 ' A TEXTMODE layer's editing session (TOOLS/TEXTMODE-EDIT): its text data before+after in payload
 CONST HISTORY_KIND_CODE               = 25 ' A code layer's type + data (TOOLS/CODE-LAYER-RUN: RASTERIZE, EMBED SOURCE...): CLAY_state$ before+after in payload
+CONST HISTORY_KIND_FADE               = 27 ' A picture layer's transparency gradient (TOOLS/FADE): state before+after in payload
+CONST HISTORY_KIND_SLICES             = 26 ' The slices (TOOLS/SLICE): their list before+after in payload
 
 CONST HISTORY_FLAG_FILLED       = 1
 CONST HISTORY_FLAG_CUSTOM_BRUSH = 2

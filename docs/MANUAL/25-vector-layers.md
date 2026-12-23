@@ -1,0 +1,225 @@
+# Chapter 25 — ✒️ Vector Layers
+
+> 🎯 **Goal:** Draw shapes that stay shapes. On a vector layer a line, a rectangle or a
+> brush stroke is an object you can pick, bend, recolour and scale at any time, and still
+> export as crisp pixels.
+
+This chapter also covers three tools that work on ordinary picture layers too:
+[Slices](#slices), [Transparency](#transparency) and [Warp](#warp).
+
+## Contents
+
+- [Making a vector layer](#making-a-vector-layer)
+- [Drawing on it](#drawing-on-it)
+- [Picking and moving objects](#picking-and-moving-objects)
+- [Editing nodes](#editing-nodes)
+- [Colours, strokes and styles](#colours-strokes-and-styles)
+- [Gradients](#gradients)
+- [Cutting, erasing and combining](#cutting-erasing-and-combining)
+- [Pixels to vectors and back](#pixels-to-vectors-and-back)
+- [Animation](#animation)
+- [Files: SVG, PDF, EPS, RIPscrip, QB64](#files-svg-pdf-eps-ripscrip-qb64)
+- [Transparency](#transparency)
+- [Warp](#warp)
+- [Slices](#slices)
+- [Settings](#settings)
+- [Good to know](#good-to-know)
+
+---
+
+## Making a vector layer
+
+- **Layer → NEW VECTOR LAYER**, or right-click the **+** button of the Layers panel, which lists every kind of layer.
+- **Open an `.svg`** (File → Open, drag and drop, the Image Browser). Its shapes become objects. A file with something DRAW cannot use as shapes opens as a flat picture.
+- **Trace** a picture ([below](#pixels-to-vectors-and-back)), or turn a text layer into outlines.
+
+While a vector layer is current the **VECT** menu is on. Right-clicking an object shows the commands for it.
+
+By default objects are drawn with soft edges. **View → ANTI-ALIASING** switches the document to **hard pixels**, where a 1 px line is exactly one pixel wide and no colour in between appears. Objects and nodes land on whole pixels while **VECT → SNAP TO PIXELS** is on.
+
+## Drawing on it
+
+The ordinary tools work as they do on pixels, with the same keys while dragging, but each shape becomes one object:
+
+| Tool | Makes |
+|---|---|
+| Line `L`, Rectangle `R`, Ellipse `C`, Polygon `P`, Bezier `Q` | the shape, with dividers, spokes, rings and line caps |
+| Smart Shapes | an object that remembers its numbers (sides, points, angles ...) |
+| Brush `B` | a smooth path along your stroke. A stroke that ends where it began is closed and filled; a click is a dot; `Shift`+click draws a line from the last stroke's end |
+
+**FG is the stroke, BG is the fill**, and the transparent colour means none. The status bar says **STROKE | FILL** there. The filled tools (`Shift+R` and so on) make a shape in FG with no stroke. The right button swaps the two.
+
+To change a smart shape afterwards, pick it with Direct Select (`A`) and use the arrow keys (`Shift` for steps of 5), or type the values in **VECT → SHAPE NUMBERS...**
+
+## Picking and moving objects
+
+The **Move tool** (`V`) is the black arrow:
+
+- **Click** an object to select it, `Shift`+click to add or remove one, `Alt`+click for the one underneath.
+- **Drag on nothing** to draw a box; it takes what it touches. You can start outside the canvas.
+- **Drag** to move (`Alt` leaves a copy), arrow keys to nudge, `Del` to delete.
+- **Handles** scale. Click the selection again and they rotate (corners) and skew (sides).
+- **Double-click** a group to work inside it, `Esc` to leave.
+
+The layer keys mean the objects while some are selected: `Ctrl+G` / `Ctrl+Shift+G` group and ungroup, `Ctrl+PgUp` / `Ctrl+PgDn` and `Ctrl+Shift+]` / `Ctrl+Shift+[` change the order, `Ctrl+Shift+D` duplicates. **VECT → ALIGN** lines them up, one object alone to the canvas.
+
+**Magic Wand** (`W`) selects every object like the clicked one: same fill, stroke colour or stroke width, set in Tool Options. **VECT → SELECT SAME** does it from the selection.
+
+**VECT → SELECTION SCOPE** says how far a selection reaches: this layer, every vector layer, or the pixel layers as well.
+
+## Editing nodes
+
+**Direct Select** (`A`) is the white arrow. It works on the points of a path; holding `Ctrl` swaps the two arrows.
+
+- Drag a **node**, a **handle**, or a **curve** itself to bend it. A dragged line moves.
+- `Ins` adds a node, `Del` removes one and refits the curve so the shape stays close.
+- `Alt`+click a node makes a corner; `Alt`+drag pulls handles out of it.
+
+| Key | |
+|---|---|
+| `Shift+C` / `S` / `Y` / `A` | node type: cusp, smooth, symmetric, auto |
+| `Shift+L` / `Shift+U` | segment to line / to curve |
+| `Shift+B` / `Shift+J` | break the path / join two ends |
+| `Shift+K` | next corner type: round, chamfer, inverted, sharp |
+| `H` | show or hide the handles |
+
+**Corners.** A selected corner has a small ring inside it. Drag the ring to round the corner; double-click it to type the radius. The corner stays editable, so it can go back to sharp later.
+
+## Colours, strokes and styles
+
+- With objects selected, any colour you pick goes to them: FG to the strokes, BG to the fills.
+- **Fill** (`F`): a click fills an object with BG, a right-click with FG, `Shift`+click colours the stroke. It lays [gradients and patterns from the Drawer](#gradient-and-pattern-bins) too. **Picker** (`I`) takes both colours from an object.
+- **VECT → FILL AND STROKE** opens the panel with everything: colours, gradient stops, width, ends, joins, dashes, corners, opacity. Only the value you change goes to the selected objects; the rest of their styles stay.
+- `Ctrl+Shift+C` / `Ctrl+Shift+V` **copy and paste a style**. It is CSS text, so it can also come from or go to a web page.
+- A closed shape's stroke lies **on the outline, outside or inside** it: ALIGN in the panel, or **VECT → STROKE**. An open line keeps the setting until you close it.
+- **VECT → STYLE → SET DEFAULT FROM SELECTION** makes new objects in this document look like the selected one. **SAVE DEFAULT AS GLOBAL** does it for all documents.
+
+## Gradients
+
+The **Gradient tool** (`Alt+G`) lays a gradient over the selected objects, or on a TEXTMODE layer in characters. Drag from where it starts to where it ends; `Shift` keeps it level or upright, `Ctrl+Shift` snaps to the angle steps, as for lines.
+
+- The **diamonds** on the line are its colour stops. Drag one along the line; drag it off, or press `Del`, to remove it. Double-click the line to add one.
+- Click a stop to give it FG, right-click for BG, or drop a colour on it from the palette strip or the Swatches panel.
+- The **dot between two stops** is where the blend is half way.
+- Tool Options has linear, radial or conical, clamp, repeat or mirror, and whether it is on the fill or the stroke. `Shift`+drag moves the bright middle of a radial (its focus).
+
+### Gradient and pattern bins
+
+The **Fill tool** (`F`) lays the Drawer's bins on objects, just as it does on pixels. Pick a gradient (`F2`) or a pattern (`F3`), or use a custom brush, which is laid in tiles. STYLE in Tool Options switches between SOLID, GRADIENT and PATTERN.
+
+1. **Click** an object to fill it, or **drag** across it to place the gradient or move the pattern. The right button turns a gradient round or swaps a pattern's FG and BG. `Shift`+click does the stroke.
+2. The **handles stay up**. A gradient has the Gradient tool's. A pattern has a frame: its first corner moves it, the diamonds stretch it, the far corner sizes it (`Shift`: whole times), and the round one turns it (`Shift` or `Ctrl`: in steps).
+3. **Click another bin** to swap the paint and keep its place.
+4. `Enter`, `Esc` or a click on nothing ends it. Click the object with the Fill tool again to go on later.
+
+The FILL AND STROKE panel has the pattern's scale, turn and place as numbers, and **USE DRAWER** puts the picked bin on every selected object.
+
+## Cutting, erasing and combining
+
+**Marquees and lassos cut.** Select an area across some objects and drag it: the objects are cut along the selection's edge, curves staying curves. `Ctrl`+arrow, `Del`, Cut and Copy cut too. Nothing is cut until then.
+
+- **VECT → DRAWING MODE → STROKE CUT EDGES** decides whether the stroke runs along the new edge. Dragging with the right button does the opposite once.
+- If you would rather pick whole objects, use **VECT → DRAWING MODE → OBJECT**.
+
+**Eraser** (`E`) cuts what it passes over. A line rubbed through becomes two lines.
+
+**VECT → PATH** combines the selected objects. The lowest one keeps its style: **UNION**, **SUBTRACT** (the upper ones cut out of it), **INTERSECT**, **EXCLUDE**, **DIVIDE** (the lowest in pieces). **OUTLINE STROKE** turns a stroke into a filled shape.
+
+## Pixels to vectors and back
+
+- **TRACE BITMAP...** (VECT → CONVERT, or right-click a layer) makes shapes from a picture, with a before | after preview and presets:
+
+  | Mode | Use it for |
+  |---|---|
+  | OUTLINE | ink drawings, logos, one colour |
+  | COLORS | pictures, in a chosen number of colours |
+  | PIXEL ART | sprites: smooth shapes instead of stairs |
+  | PIXELS | exactly the pixels, as shapes |
+
+- **TRACE PIXELS EXACTLY** goes straight to the last one. **TEXTMODE TO RECTANGLES** does it for text art.
+- **TEXT TO OUTLINES** replaces a text layer by its letters as shapes. The text can no longer be typed in; undo brings it back.
+- **RASTERIZE TO PIXEL LAYER** / **TEXTMODE LAYER** go the other way.
+
+## Animation
+
+On a sprite sheet with frames, an object belongs to the frame it lies in. Moving, copying and deleting frames takes the objects along.
+
+To move one object over many frames without drawing it again, give it **keys**:
+
+1. Select the object and choose **VECT → ANIMATE → KEY POSITION** (or SCALE, ROTATION, OPACITY, ALL). It now shows on every frame.
+2. Go to another frame and drag it with the Move tool. That sets a key there, and DRAW fills in the frames between.
+3. The keys are lanes on the **X-sheet**, where you can move them and change their easing. **+ LANE** adds more.
+
+**KEYS TO CELS** makes an ordinary object in every frame, to touch up by hand. **COPY TO NEXT FRAME** copies the selection. Keys go on whole objects or groups; a shape cannot morph into another.
+
+## Files: SVG, PDF, EPS, RIPscrip, QB64
+
+| | |
+|---|---|
+| **.svg** | File → EXPORT SVG... writes the visible vector layers. **VECT → SVG → KEEP DRAW DATA IN SVG FILES** also keeps layers, smart shapes and node types, for opening in DRAW again. `Ctrl+C` puts the objects on the clipboard as SVG; SVG text can be pasted |
+| **.pdf** **.eps** | the whole document; vector layers stay shapes, others are pictures. EPS knows no transparency, so see-through colours are mixed with white |
+| **.rip** | RIPscrip, BBS vector graphics: opens and exports. **VECT → RIPSCRIP PREVIEW** shows the layers as a RIP terminal would. NEW IMAGE → SYSTEMS → RIPSCRIP sets the size and palette |
+| **.bas** | Export QB64 Project writes a vector layer as a SUB: its SVG, or `LINE` and `PSET` statements with hard pixels |
+
+**VECT → SVG → EDIT SVG SOURCE** opens the layer in the text editor from Settings → CODE. Each save redraws the layer; a mistake is reported and changes nothing. The **QB64 SOURCE CODE** panel lists the same source: click a row to select its object.
+
+![A selected rectangle, and its line lit in the SVG source below](images/ch25-svg-source.png)
+
+From the command line:
+
+```bash
+DRAW logo.svg --export logo.png
+DRAW page.draw --export page.pdf
+DRAW --thumbnail logo.svg logo.png --size 128     # one small picture, no window
+```
+
+## Transparency
+
+The **Transparency tool** (`Alt+T`) fades objects, or a whole picture layer, from solid to clear along a line. It works like the Gradient tool; its stops are opacities. Turn the wheel over a stop for 5 % steps, or double-click it to type the number.
+
+On a picture layer the pixels underneath are kept, so the fade can be changed or removed later, even after saving. **Layer → APPLY TRANSPARENCY GRADIENT** makes it final. Flipping, scaling or filling the layer also does.
+
+## Warp
+
+The **Warp tool** (`Alt+W`) bends pixels, and the paths of a vector layer. The modes are in Tool Options; `[` and `]` size the brush.
+
+| Mode | |
+|---|---|
+| PUSH | smears along the drag |
+| TWIRL | turns; `Shift` the other way |
+| PINCH / BLOAT | pulls in / swells; `Shift` swaps them |
+| RESTORE | brings back the picture from before (picture layers) |
+| MESH | a grid of points to drag |
+
+**HARD PIXELS** (on by default) never makes a new colour, so pixel art keeps its palette. A selection limits the warp.
+
+## Slices
+
+A **slice** is a named box on the canvas that is exported as its own picture, for example one button of a mockup or one tile of a sheet.
+
+1. Take the **Slice tool** (`Alt+K`) and drag a box, or use **TOOLS → SLICES** to make them from the frames, the grid or the selection.
+2. Double-click a slice to name it.
+3. **File → EXPORT SLICES...** writes a file for each. `--export-slices DIR` does the same from the command line.
+
+While the Slice tool is on, the **SLICES** panel shows how many there are and which are selected. Click a row to select a slice (`Ctrl` adds, `Shift` takes all between), then set its name, X, Y, W, H, **FORMAT** (PNG, JPG, GIF, BMP, TGA, QOI) and **SCALE** (1 to 16 times). With several selected, a change goes to all of them. **View → Panels → Layer Properties** shows or hides it.
+
+Slices are saved in the `.draw`.
+
+## Settings
+
+**Settings → VECTOR** has the defaults: soft edges, snap, brush smoothing, drawing mode, cut edges, selection scope, the style of new objects, and DRAW data in SVG files.
+
+**Customize Controls → LOAD PRESET** has an **Inkscape** keymap.
+
+## Good to know
+
+- Effects, filters and painting tools such as Spray need pixels. Rasterize the layer, or a duplicate of it.
+- An unfilled object is cut and erased as a line.
+- An older DRAW shows a vector layer as the picture it last was.
+- Up to 64 lanes of keys fit on one layer.
+
+---
+
+See also: [Chapter 4 — Layers](04-layers.md) · [Chapter 10 — File I/O](10-file-io.md) · [Shortcuts](../../SHORTCUTS.md)
+
+➡️ Back to: [Chapter 1 — Introduction](01-introduction.md)

@@ -64,6 +64,7 @@ DIM SHARED BATCH_IN_DIR           AS STRING  ' --batch-in DIR: the action on eve
 DIM SHARED BATCH_OUT_DIR          AS STRING  ' --batch-out DIR (default DIR/batch-out)
 DIM SHARED BATCH_OUT_FMT          AS STRING  ' --batch-format EXT (default png)
 DIM SHARED BATCH_EXPL_DEST         AS STRING  ' --export-layers DIR: every layer as its own file (OUTPUT/EXPORT-LAYERS)
+DIM SHARED BATCH_SLICES_DEST       AS STRING  ' --export-slices DIR: every slice as a PNG (TOOLS/SLICE)
 DIM SHARED BATCH_EXPL_PRESET       AS STRING  ' --export-layers-preset NAME|FILE.elp: its settings (else the factory ones)
 DIM SHARED BATCH_EXPL_SETS         AS STRING  ' --export-layers-set KEY=VALUE (repeatable, after the preset), CHR$(0)-separated
 DIM SHARED BATCH_FAILED           AS INTEGER

@@ -4,7 +4,7 @@
 # the columns its buttons need, not extra ones for an organizer / drawer that
 # live elsewhere (TOOLBAR_reflow + DOCK_with_toolbox%). Rick's arrangement:
 #   LEFT.1 = drawer, LEFT.2 = toolbox, the organizer floating, 1 column asked.
-# At 958x514 / toolbar scale 2 the 28 buttons need 2 columns (1 column = 672px
+# At 958x514 / toolbar scale 2 the 32 buttons need 2 columns (1 column = 768px
 # of buttons, taller than the window); before the fix the organizer's and the
 # drawer's heights were counted too and it took 3.
 # The drawer's own column keeps at least one bin's width.
@@ -22,7 +22,7 @@ dk_settle
 N=$(awk '$1 == "BTN" && $2 == "toolbox"' "$DK_DUMP" | wc -l)
 COLS=$(awk '$1 == "BTN" && $2 == "toolbox" {print $7}' "$DK_DUMP" | sort -un | wc -l)
 info "toolbox: $N buttons in $COLS columns"
-if (( COLS == 2 )); then pass "the toolbox uses the 2 columns its 28 buttons need (not 3)"; else fail "the toolbox has $COLS columns"; fi
+if (( COLS == 2 )); then pass "the toolbox uses the 2 columns its 32 buttons need (not 3)"; else fail "the toolbox has $COLS columns"; fi
 dk_p toolbox
 TBW=$P_W
 dk_p drawer

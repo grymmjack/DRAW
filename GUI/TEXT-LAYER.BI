@@ -93,6 +93,9 @@ DIM SHARED TEXT_LAYER_FAUX_ITALIC_SHEAR AS INTEGER
 ' Set by shadow/outline passes to ensure they render in the chosen shadow/outline color.
 DIM SHARED TEXT_LAYER_FORCE_TINT AS INTEGER
 ' TL_tint_clear / TL_tint_reset: the box of empty pixels given a glyph colour this render
+' TEXT_LAYER_render with TL_TAP_ON writes where each character goes to TL_TAP and draws nothing
+' (TOOLS/VECTOR-TEXT: VTX_CELL)
+DIM SHARED TL_TAP_ON AS INTEGER, TL_TAP AS STRING
 DIM SHARED TL_TINT_X1 AS LONG, TL_TINT_Y1 AS LONG, TL_TINT_X2 AS LONG, TL_TINT_Y2 AS LONG
 
 ' Function declarations

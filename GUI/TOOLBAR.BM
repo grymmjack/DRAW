@@ -424,6 +424,16 @@ FUNCTION TOOLBAR_activate_tool% (toolId AS INTEGER)
     IF CURRENT_TOOL% = TOOL_MOVE AND MOVE.ACTIVE AND tool_id% <> TOOL_MOVE THEN
         MOVE_reset                   ' This applies the transform before switching
     END IF
+    ' the four below the others: what their commands do (hints, their own state)
+    SELECT CASE tool_id%
+        CASE TOOL_DIRECT, TOOL_SLICE, TOOL_TRANSPARENCY, TOOL_WARP
+            FILL_deactivate: PICKER_deactivate
+            SOUND_play SND_TOOL_SELECT
+            CMD_execute_action _IIF(tool_id% = TOOL_DIRECT, VECD_ACT_TOOL, _IIF(tool_id% = TOOL_SLICE, SLC_ACT_TOOL, _IIF(tool_id% = TOOL_WARP, WRP_ACT_TOOL, VGT_ACT_TOOL)))
+            MOUSE.UI_CHROME_CLICKED% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+            TOOLBAR_activate_tool% = TRUE
+            EXIT FUNCTION
+    END SELECT
     CURRENT_TOOL% = tool_id%
     TOOLS_reset_all FALSE           ' Reset all tools, preserve marquee selection
     ' Deactivate fill for non-fill tools
@@ -1010,6 +1020,10 @@ FUNCTION TOOLBAR_button_by_name% (nm AS STRING, outBtn AS INTEGER, outTool AS IN
         CASE "ellipse", "circle":               b = TB_CIRCLE
         CASE "ellipse-filled":                  b = TB_CIRCLE_FILLED
         CASE "open":                            b = TB_OPEN
+        CASE "direct-select", "white-arrow":    b = TB_DIRECT
+        CASE "slice":                           b = TB_SLICE
+        CASE "transparency":                    b = TB_TRANSPARENCY
+        CASE "warp":                            b = TB_WARP
     END SELECT
     IF b = -999 THEN
         ' a bar button's name (undo, preview, ...): that command
@@ -1057,7 +1071,7 @@ SUB TOOLBAR_layout_stock ()
     IF TB_WANT_COLS < 1 _ORELSE TB_WANT_COLS > 8 THEN TB_WANT_COLS = TB_COLS
     TB_LIVE_COLS = TB_WANT_COLS
     TB_LIVE_ROWS = (TB_LIVE_COUNT + TB_LIVE_COLS - 1) \ TB_LIVE_COLS
-    FOR i = 0 TO 29
+    FOR i = 0 TO TB_LAST
         IF TB_ICON_OVR(i) < -1 THEN _FREEIMAGE TB_ICON_OVR(i)
         TB_ICON_OVR(i) = 0
     NEXT i
@@ -1116,7 +1130,7 @@ END FUNCTION
 FUNCTION TOOLBAR_icon_override% (nm AS STRING, fileSpec AS STRING)
     DIM b AS INTEGER, t AS INTEGER, f AS STRING, img AS LONG
     IF TOOLBAR_button_by_name%(nm, b, t) = 0 THEN EXIT FUNCTION
-    IF b < 0 _ORELSE b > 29 THEN EXIT FUNCTION
+    IF b < 0 _ORELSE b > TB_LAST THEN EXIT FUNCTION
     f = _TRIM$(fileSpec)
     IF _FILEEXISTS(f) = 0 THEN f = "ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/IMAGES/TOOLBOX/" + _TRIM$(fileSpec)
     IF _FILEEXISTS(f) = 0 THEN f = WS_user_dir$ + PATHS_sep$ + _TRIM$(fileSpec)
@@ -1245,7 +1259,7 @@ END SUB
 FUNCTION TOOLBAR_cmd_on% (act AS INTEGER)
     DIM i AS INTEGER
     IF act = 959 THEN TOOLBAR_cmd_on% = (EDITBAR_action_enabled%(959) <> 0): EXIT FUNCTION
-    IF act = 958 THEN TOOLBAR_cmd_on% = (CFG.ANTIALIAS% <> 0): EXIT FUNCTION
+    IF act = 958 THEN TOOLBAR_cmd_on% = VECM_aa_now%: EXIT FUNCTION
     IF act = 609 THEN TOOLBAR_cmd_on% = (BRUSH_SIZE.PIXEL_PERFECT <> 0): EXIT FUNCTION
     ' a command that picks a tool looks pushed while that is the tool (CMD_tool_on%)
     IF CMD_tool_on%(act) THEN TOOLBAR_cmd_on% = TRUE: EXIT FUNCTION
@@ -1296,6 +1310,11 @@ FUNCTION CMD_tool_on% (act AS INTEGER)
         CASE 1706: r = (t = TOOL_SMART_SHAPES) _ORELSE SMART_SHAPES_is_active%
         CASE 1802: r = (t = TOOL_CROP)
         CASE MYPAINT_ACT_TOOL: r = (t = TOOL_MYPAINT)
+        CASE VECD_ACT_TOOL: r = (t = TOOL_DIRECT)
+        CASE VGR_ACT_TOOL: r = (t = TOOL_GRADIENT)
+        CASE VGT_ACT_TOOL: r = (t = TOOL_TRANSPARENCY)
+        CASE SLC_ACT_TOOL: r = (t = TOOL_SLICE)
+        CASE WRP_ACT_TOOL: r = (t = TOOL_WARP)
         CASE ANN_ACT_ARROW: r = (t = TOOL_LINE) _ANDALSO ANN_ARROW_ON <> 0
         CASE ANN_ACT_REDACT: r = (t = TOOL_SELECT_RECT _ORELSE t = TOOL_MARQUEE) _ANDALSO ANN_REDACT_ARMED <> 0
         CASE ANN_ACT_CALLOUT: r = (ANN_CALLOUT_ARMED <> 0)

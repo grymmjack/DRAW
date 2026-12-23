@@ -1,0 +1,314 @@
+''
+' DRAW - TOOLS/VECTOR-TEXT.BM
+' =============================================================================
+' Text to outlines (VTX_). See VECTOR-TEXT.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' TRUE: layer li is text this can turn into outlines (not a TEXTMODE layer).
+FUNCTION VTX_can% (li AS INTEGER)
+    IF li < 1 _ORELSE li > MAX_LAYERS THEN EXIT FUNCTION
+    IF LAYERS(li).imgHandle& >= -1 _ORELSE LAYERS(li).layerType% <> LAYER_TYPE_TEXT _ORELSE LAYERS(li).textDataIdx% < 1 THEN EXIT FUNCTION
+    VTX_can% = (TM_ok%(LAYERS(li).textDataIdx%) = 0)
+END FUNCTION
+
+''
+' Text layer li0 as a vector layer in its place. One undo step.
+SUB VTX_convert (li0 AS INTEGER)
+    DIM li AS INTEGER, n AS INTEGER, t AS INTEGER, img AS LONG, svg AS STRING, op AS INTEGER, bm AS INTEGER, vis AS INTEGER, nm AS STRING, hid AS LONG
+    li = li0
+    IF VTX_can%(li) = 0 THEN STATUS_flash "TEXT TO OUTLINES: PICK A TEXT LAYER": EXIT SUB
+    hid = LAYERS(li).historyId&
+    IF TEXT.ACTIVE THEN TEXT_commit
+    IF VTX_can%(li) = 0 _ORELSE LAYERS(li).historyId& <> hid THEN STATUS_flash "TEXT TO OUTLINES: THE LAYER HAS NO TEXT": EXIT SUB ' (an empty one goes at the commit)
+    IF LAYER_COUNT% >= CFG.NUM_LAYERS% THEN LAYERS_show_max_alert: EXIT SUB
+    t = LAYERS(li).textDataIdx%
+    img = _NEWIMAGE(1, 1, 32): IF img >= -1 THEN EXIT SUB
+    TL_TAP_ON = -1: TL_TAP = "": TEXT_LAYER_render t, img, 0, 0: TL_TAP_ON = 0
+    SAFE_FREEIMAGE img
+    VECX_sel_store
+    VECX_ID = 0: VECX_SRC = "": VEC_clear SCRN.canvasW&, SCRN.canvasH&
+    VTX_build t, TL_TAP
+    TL_TAP = "": n = VTX_paths%
+    IF n = 0 THEN STATUS_flash "TEXT TO OUTLINES: NOTHING TO SEE IN THE TEXT": EXIT SUB
+    svg = VEC_svg$(0)
+    op = LAYERS(li).opacity%: bm = LAYERS(li).blendMode%: vis = LAYERS(li).visible%: nm = RTRIM$(LAYERS(li).label)
+    IF CURRENT_LAYER% <> li THEN LAYERS_select li ' (the new one goes right above it, into its group)
+    HISTORY_begin_group
+    t = VECX_add_layer%(svg, nm)
+    IF t THEN
+        LAYERS(t).opacity% = op: LAYERS(t).blendMode% = bm: LAYERS(t).visible% = vis
+        HISTORY_refresh_layer_add_snapshot LAYERS(t).historyId&
+        LAYERS_delete li
+        IF CURRENT_LAYER% <> t THEN LAYERS_select t
+    END IF
+    HISTORY_end_group
+    HISTORY_saved_this_frame% = TRUE
+    IF t = 0 THEN EXIT SUB
+    LAYERS(t).contentDirty% = TRUE
+    BLEND_invalidate_cache: INVALIDATE_scene
+    SOUND_play SND_LAYER_OP
+    STATUS_flash "TEXT TO OUTLINES:" + STR$(n) + _IIF(n = 1, " PATH", " PATHS")
+END SUB
+
+''
+' How many paths the model has.
+FUNCTION VTX_paths%
+    DIM i AS LONG, n AS INTEGER
+    FOR i = 1 TO VEC_N: IF VEC_O(i).kind <> VEC_GROUP THEN n = n + 1
+    NEXT i
+    VTX_paths% = n
+END FUNCTION
+
+''
+' The model: text t's characters, placed as in the tap.
+SUB VTX_build (t AS INTEGER, tap AS STRING)
+    DIM p AS LONG, q AS LONG, e AS LONG, g AS LONG, gid AS LONG, k AS VTX_CELL, nm AS STRING
+    p = 1
+    DO WHILE p < LEN(tap)
+        k.ln = CVI(MID$(tap, p + 2, 2)): e = p: nm = ""
+        DO WHILE e < LEN(tap) ' (the line's characters)
+            IF CVI(MID$(tap, e + 2, 2)) <> k.ln THEN EXIT DO
+            nm = nm + VTX_name$(TL_CHAR(t, CVI(MID$(tap, e, 2)))): e = e + VTX_CELL_SZ
+        LOOP
+        g = VEC_new&(VEC_GROUP, 0): gid = VEC_O(g).id: VEC_O(g).nm = LEFT$(_TRIM$(nm), 40)
+        VTX_backs t, tap, p, e, gid
+        FOR q = p TO e - 1 STEP VTX_CELL_SZ
+            VTX_get tap, q, k
+            VTX_char t, k, gid
+        NEXT q
+        VTX_bars t, tap, p, e, gid, 0: VTX_bars t, tap, p, e, gid, -1
+        g = VEC_idx&(gid): IF VEC_end&(g) = g THEN VEC_delete g ' (blanks only)
+        p = e
+    LOOP
+END SUB
+
+SUB VTX_get (tap AS STRING, p AS LONG, k AS VTX_CELL)
+    k.c = CVI(MID$(tap, p, 2)): k.ln = CVI(MID$(tap, p + 2, 2)): k.x = CVI(MID$(tap, p + 4, 2)): k.y = CVI(MID$(tap, p + 6, 2))
+    k.w = CVI(MID$(tap, p + 8, 2)): k.h = CVI(MID$(tap, p + 10, 2)): k.bold = CVI(MID$(tap, p + 12, 2)): k.shear = CVI(MID$(tap, p + 14, 2))
+END SUB
+
+''
+' A character in an object's name.
+FUNCTION VTX_name$ (ch AS STRING)
+    IF ASC(ch) >= 32 _ANDALSO ASC(ch) < 127 THEN VTX_name$ = ch ELSE VTX_name$ = "[" + _TRIM$(STR$(ASC(ch))) + "]"
+END FUNCTION
+
+''
+' A new path in group gid, filled with col.
+SUB VTX_add (gid AS LONG, nm AS STRING, d AS STRING, col AS _UNSIGNED LONG)
+    DIM i AS LONG
+    IF LEN(d) = 0 THEN EXIT SUB
+    VEC_d_read d: IF VEC_NC = 0 THEN EXIT SUB
+    i = VEC_new&(VEC_PATH, gid)
+    VEC_O(i).d = VEC_nodes$: VEC_O(i).fk = VEC_P_FLAT: VEC_O(i).fc = col: VEC_O(i).nm = nm
+END SUB
+
+FUNCTION VTX_rect$ (x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG)
+    VTX_rect$ = "M" + STR$(x1) + STR$(y1) + "L" + STR$(x2) + STR$(y1) + "L" + STR$(x2) + STR$(y2) + "L" + STR$(x1) + STR$(y2) + "Z"
+END FUNCTION
+
+''
+' The boxes behind line p - e's characters, neighbours of one colour one box; a glyph in the
+' transparent colour is a hole in its box.
+SUB VTX_backs (t AS INTEGER, tap AS STRING, p AS LONG, e AS LONG, gid AS LONG)
+    DIM q AS LONG, k AS VTX_CELL, x1 AS LONG, x2 AS LONG, y1 AS LONG, y2 AS LONG, col AS _UNSIGNED LONG, on1 AS INTEGER, holes AS STRING, c AS _UNSIGNED LONG, d AS STRING
+    FOR q = p TO e STEP VTX_CELL_SZ
+        c = 0: IF q < e THEN VTX_get tap, q, k: c = TL_BG(t, k.c): IF _ALPHA32(c) = 0 THEN c = 0
+        IF on1 _ANDALSO (q >= e _ORELSE c <> col _ORELSE k.x <> x2 _ORELSE k.y <> y1 _ORELSE k.y + k.h <> y2) THEN
+            d = VTX_rect$(x1, y1, x2, y2): IF LEN(holes) THEN d = VBL_run$(d, 0, holes, 0, VBL_SUBTRACT, 0)
+            VTX_add gid, "background", d, col: on1 = 0: holes = ""
+        END IF
+        IF c THEN
+            IF on1 = 0 THEN on1 = -1: x1 = k.x: y1 = k.y: y2 = k.y + k.h: col = c
+            x2 = k.x + k.w + k.bold
+            IF _ALPHA32(TL_FG(t, k.c)) = 0 THEN holes = VBL_run$(holes, 0, VTX_glyph$(t, k), 0, VBL_UNION, 0)
+        END IF
+    NEXT q
+END SUB
+
+''
+' The lines under (strike: through) line p - e's characters, neighbours of one colour one bar.
+SUB VTX_bars (t AS INTEGER, tap AS STRING, p AS LONG, e AS LONG, gid AS LONG, strike AS INTEGER)
+    DIM q AS LONG, k AS VTX_CELL, x1 AS LONG, x2 AS LONG, y1 AS LONG, y2 AS LONG, y AS LONG, th AS LONG, col AS _UNSIGNED LONG, on1 AS INTEGER, c AS _UNSIGNED LONG
+    FOR q = p TO e STEP VTX_CELL_SZ
+        c = 0
+        IF q < e THEN
+            VTX_get tap, q, k
+            IF _IIF(strike, TL_STRIKE(t, k.c), TL_UNDERLINE(t, k.c)) THEN c = TL_FG(t, k.c): IF _ALPHA32(c) = 0 THEN c = 0
+            th = _MAX(1, k.h \ 12): y = _IIF(strike, k.y + k.h \ 2 - th \ 2, _MAX(k.y, k.y + k.h - 1 - th))
+        END IF
+        IF on1 THEN IF q >= e _ORELSE c <> col _ORELSE k.x <> x2 _ORELSE y <> y1 _ORELSE y + th <> y2 THEN VTX_add gid, _IIF(strike, "strike", "underline"), VTX_rect$(x1, y1, x2, y2), col: on1 = 0
+        IF c THEN
+            IF on1 = 0 THEN on1 = -1: x1 = k.x: y1 = y: y2 = y + th: col = c
+            x2 = k.x + k.w + k.bold
+        END IF
+    NEXT q
+END SUB
+
+''
+' Character k of text t: its shadow, its outline, itself.
+SUB VTX_char (t AS INTEGER, k AS VTX_CELL, gid AS LONG)
+    DIM d AS STRING, o AS STRING, nm AS STRING, f AS INTEGER, hollow AS INTEGER, col AS _UNSIGNED LONG, sz AS INTEGER, i AS LONG, n AS LONG, g AS LONG, img AS LONG, m AS _MEM
+    f = TL_FONT_IDX(t, k.c): nm = VTX_name$(TL_CHAR(t, k.c)): IF nm = " " THEN nm = "space"
+    d = VTX_glyph$(t, k): IF LEN(d) = 0 THEN EXIT SUB
+    hollow = (_ALPHA32(TL_FG(t, k.c)) = 0)
+    IF TL_SHADOW(t, k.c) THEN
+        o = VTX_shift$(d, TL_SHADOW_X(t, k.c), TL_SHADOW_Y(t, k.c), 0, 1): IF hollow THEN o = VBL_run$(o, 0, d, 0, VBL_SUBTRACT, 0)
+        VTX_add gid, nm + " shadow", o, TL_SHADOW_COLOR(t, k.c)
+    END IF
+    IF TL_OUTLINE(t, k.c) THEN
+        sz = _MAX(1, TL_OUTLINE_SIZE(t, k.c)): col = TL_OUTLINE_COLOR(t, k.c)
+        IF VTX_curves%(t, k) THEN ' a round line twice as wide under the glyph
+            IF hollow THEN
+                VTX_add gid, nm + " outline", VBL_run$(VOL_run$(d, sz * 2, 0, 1, 4, "", 0), 0, d, 0, VBL_SUBTRACT, 0), col
+            ELSE
+                n = VEC_N: VTX_add gid, nm + " outline", d, col OR &HFF000000~&
+                IF VEC_N > n THEN i = VEC_end&(VEC_idx&(gid)): VEC_O(i).sk = VEC_P_FLAT: VEC_O(i).sc = col OR &HFF000000~&: VEC_O(i).sw = sz * 2: VEC_O(i).jn = 1: VEC_O(i).op = _ALPHA32(col) / 255
+            END IF
+        ELSE
+            o = VTX_dots$(t, k, sz): IF hollow THEN o = VBL_run$(o, 0, d, 0, VBL_SUBTRACT, 0)
+            VTX_add gid, nm + " outline", o, col
+        END IF
+    END IF
+    IF hollow THEN EXIT SUB
+    IF FONT_LIST(f).isBitmapFont = 0 THEN VTX_add gid, nm, d, TL_FG(t, k.c): EXIT SUB
+    ' a bitmap font: the colours its pixels have
+    img = VTX_cell&(t, k, 0, TL_FG(t, k.c), 0): IF img >= -1 THEN EXIT SUB
+    m = _MEMIMAGE(img): n = vt_split&(m.OFFSET, _WIDTH(img), _HEIGHT(img), 0): g = gid
+    IF n > 1 THEN i = VEC_new&(VEC_GROUP, gid): g = VEC_O(i).id: VEC_O(i).nm = nm
+    FOR i = 0 TO n - 1
+        o = SPACE$(vt_color_d&(i)): vt_text o
+        VTX_add g, nm, VTX_shift$(o, k.x, k.y, 0, 1), vt_color~&(i)
+    NEXT i
+    _MEMFREE m: SAFE_FREEIMAGE img
+END SUB
+
+' =============================================================================
+' A GLYPH
+' =============================================================================
+
+''
+' Path text d moved by dx, dy; shear: the top of a cell h high goes that far to the right (y
+' counts from the cell's top, before the move).
+FUNCTION VTX_shift$ (d AS STRING, dx AS DOUBLE, dy AS DOUBLE, shear AS DOUBLE, h AS DOUBLE)
+    DIM i AS LONG, a AS DOUBLE, b AS DOUBLE
+    IF h > 1 THEN a = shear / (h - 1): b = a * (h - .5)
+    VEC_d_read d
+    FOR i = 1 TO VEC_NC
+        VEC_ND(i).x = VEC_ND(i).x + dx + b - a * VEC_ND(i).y: VEC_ND(i).ix = VEC_ND(i).ix + dx + b - a * VEC_ND(i).iy: VEC_ND(i).ox = VEC_ND(i).ox + dx + b - a * VEC_ND(i).oy
+        VEC_ND(i).y = VEC_ND(i).y + dy: VEC_ND(i).iy = VEC_ND(i).iy + dy: VEC_ND(i).oy = VEC_ND(i).oy + dy
+    NEXT i
+    VTX_shift$ = VEC_d$
+END FUNCTION
+
+''
+' TRUE: character k's font has curves of its own (native/font_outline.h holds it then).
+FUNCTION VTX_curves% (t AS INTEGER, k AS VTX_CELL)
+    DIM f AS INTEGER, p AS STRING, b AS STRING, h AS INTEGER, bo AS INTEGER, it AS INTEGER
+    f = TL_FONT_IDX(t, k.c)
+    IF FONT_LIST(f).isBitmapFont _ORELSE FONT_LIST(f).isBuiltIn THEN EXIT FUNCTION
+    bo = TL_BOLD(t, k.c): it = TL_ITALIC(t, k.c): p = RTRIM$(FONT_LIST(f).path)
+    IF bo _ANDALSO it THEN ' (the file FONT_LIST_get_handle& takes)
+        IF FONT_LIST(f).hasBoldItalic THEN p = RTRIM$(FONT_LIST(f).boldItalicPath)
+    ELSEIF bo THEN
+        IF FONT_LIST(f).hasBold THEN p = RTRIM$(FONT_LIST(f).boldPath)
+    ELSEIF it THEN
+        IF FONT_LIST(f).hasItalic THEN p = RTRIM$(FONT_LIST(f).italicPath)
+    END IF
+    IF p <> VTX_FILE THEN
+        VTX_FILE = p: VTX_FILE_OK = 0
+        IF _FILEEXISTS(p) THEN
+            h = FREEFILE: OPEN p FOR BINARY ACCESS READ AS #h
+            b = SPACE$(LOF(h)): GET #h, 1, b: CLOSE #h
+            VTX_FILE_OK = fo_font&(b, LEN(b))
+        END IF
+        IF VTX_FILE_OK = 0 THEN _LOGWARN "text to outlines: no curves in " + p + ", traced from pixels"
+    END IF
+    VTX_curves% = (VTX_FILE_OK <> 0)
+END FUNCTION
+
+''
+' Character k's outline as path text, on the canvas (made bold / italic as the pixels are).
+FUNCTION VTX_glyph$ (t AS INTEGER, k AS VTX_CELL)
+    DIM cp AS LONG, sz AS LONG, n AS LONG, d AS STRING, dx AS LONG, img AS LONG
+    IF VTX_curves%(t, k) THEN
+        cp = _MAPUNICODE(ASC(TL_CHAR(t, k.c))): sz = TL_FONT_SIZE(t, k.c)
+        n = fo_glyph&(cp, sz)
+        IF n THEN
+            d = SPACE$(n): fo_text d
+            IF TEXT_LAYER_DATA(t).monospace THEN dx = k.w \ 2 - fo_wide&(cp, sz) \ 2
+            d = VTX_shift$(d, dx, fo_base&(sz), 0, 1)
+            IF k.bold THEN d = VBL_run$(d, 0, VTX_shift$(d, 1, 0, 0, 1), 0, VBL_UNION, 0)
+            VTX_glyph$ = VTX_shift$(d, k.x, k.y, k.shear, k.h)
+            EXIT FUNCTION
+        END IF
+        IF ASC(TL_CHAR(t, k.c)) = 32 THEN EXIT FUNCTION
+    END IF
+    img = VTX_cell&(t, k, 0, _RGB32(255, 255, 255), -1): IF img >= -1 THEN EXIT FUNCTION
+    d = VTX_trace$(img, _IIF(FONT_LIST(TL_FONT_IDX(t, k.c)).isBitmapFont, 1, 128)): SAFE_FREEIMAGE img
+    IF LEN(d) THEN VTX_glyph$ = VTX_shift$(d, k.x, k.y, 0, 1)
+END FUNCTION
+
+FUNCTION VTX_trace$ (img AS LONG, least AS LONG)
+    DIM m AS _MEM, n AS LONG, d AS STRING
+    m = _MEMIMAGE(img): n = vt_outline&(m.OFFSET, _WIDTH(img), _HEIGHT(img), least): _MEMFREE m
+    IF n THEN d = SPACE$(n): vt_text d: VTX_trace$ = d
+END FUNCTION
+
+''
+' Character k drawn into a picture of its own, its cell mg pixels in; mask: a color font in col too.
+FUNCTION VTX_cell& (t AS INTEGER, k AS VTX_CELL, mg AS INTEGER, col AS _UNSIGNED LONG, mask AS INTEGER)
+    DIM img AS LONG, im2 AS LONG, w AS LONG, h AS LONG, f AS INTEGER, st AS STRING, fh AS LONG, cw AS INTEGER, ch AS INTEGER, d AS LONG, i AS LONG, s AS LONG, ok AS INTEGER
+    f = TL_FONT_IDX(t, k.c)
+    w = k.w * 2 + k.h + k.shear + 2 * mg + 2: h = k.h + 2 * mg + 1
+    img = _NEWIMAGE(w, h, 32): IF img >= -1 THEN EXIT FUNCTION
+    IF FONT_LIST(f).isBitmapFont THEN
+        TEXT_LAYER_FAUX_ITALIC_SHEAR% = k.shear: TEXT_LAYER_FORCE_TINT% = mask
+        FOR i = 0 TO k.bold: TEXT_LAYER_draw_bitmap_char f, TL_CHAR(t, k.c), mg + i, mg, col, img: NEXT i
+        TEXT_LAYER_FAUX_ITALIC_SHEAR% = 0: TEXT_LAYER_FORCE_TINT% = 0
+        VTX_cell& = img: EXIT FUNCTION
+    END IF
+    st = FONT_STYLE_REGULAR$
+    IF TL_BOLD(t, k.c) THEN st = _IIF(TL_ITALIC(t, k.c), FONT_STYLE_BOLDITALIC$, FONT_STYLE_BOLD$) ELSE IF TL_ITALIC(t, k.c) THEN st = FONT_STYLE_ITALIC$
+    ok = TEXT_LAYER_measure_char%(f, TL_FONT_SIZE(t, k.c), st, TEXT_LAYER_DATA(t).monospace, TEXT_LAYER_DATA(t).antialias, TL_CHAR(t, k.c), cw, ch, fh)
+    IF ok = 0 THEN SAFE_FREEIMAGE img: EXIT FUNCTION
+    d = _DEST: _DEST img: _FONT fh: COLOR col: _PRINTMODE _KEEPBACKGROUND: _CONTROLCHR OFF
+    FOR i = 0 TO k.bold
+        IF FONT_LIST(f).isBuiltIn THEN _PRINTSTRING (mg + i, mg), TL_CHAR(t, k.c) ELSE _UPRINTSTRING (mg + i, mg), TL_CHAR(t, k.c)
+    NEXT i
+    _CONTROLCHR ON: _DEST d
+    IF k.shear > 0 _ANDALSO k.h > 1 THEN ' (row by row, as the render does)
+        im2 = _NEWIMAGE(w, h, 32)
+        IF im2 < -1 THEN
+            FOR i = 0 TO k.h - 1
+                s = (k.h - 1 - i) * k.shear \ (k.h - 1)
+                _PUTIMAGE (s, mg + i)-(s + w - 1, mg + i), img, im2, (0, mg + i)-(w - 1, mg + i)
+            NEXT i
+            SAFE_FREEIMAGE img: img = im2
+        END IF
+    END IF
+    VTX_cell& = img
+END FUNCTION
+
+''
+' The outline size sz of a glyph of pixels: the pixels the render's passes cover, and the glyph's own.
+FUNCTION VTX_dots$ (t AS INTEGER, k AS VTX_CELL, sz AS INTEGER)
+    DIM img AS LONG, im2 AS LONG, x AS LONG, y AS LONG, d AS STRING, take AS INTEGER
+    img = VTX_cell&(t, k, sz, _RGB32(255, 255, 255), -1): IF img >= -1 THEN EXIT FUNCTION
+    im2 = _NEWIMAGE(_WIDTH(img), _HEIGHT(img), 32)
+    IF im2 < -1 THEN
+        FOR y = -sz TO sz
+            FOR x = -sz TO sz
+                IF sz = 1 THEN take = (x = 0 _ORELSE y = 0) ELSE take = (ABS(x) = sz _ORELSE ABS(y) = sz _ORELSE (x = 0 _ANDALSO y = 0))
+                IF take THEN _PUTIMAGE (x, y), img, im2
+            NEXT x
+        NEXT y
+        d = VTX_trace$(im2, _IIF(FONT_LIST(TL_FONT_IDX(t, k.c)).isBitmapFont, 1, 128)): SAFE_FREEIMAGE im2
+    END IF
+    SAFE_FREEIMAGE img
+    IF LEN(d) THEN VTX_dots$ = VTX_shift$(d, k.x - sz, k.y - sz, 0, 1)
+END FUNCTION
