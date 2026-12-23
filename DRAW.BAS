@@ -141,6 +141,7 @@ NEXT exportQb64I%
 
 BATCH_parse_args                      ' --export / --export-anim / --cycle (run on the first frame).
 TTXL_parse_args                       ' --teletext FILE (its pages as layers, once the document is up)
+L3D_parse_args                        ' --model FILE, --3d-set KEY=VALUE (a 3D layer: TOOLS/LAYER-3D)
 RIPL_parse_args                       ' --rip FILE (a RIP layer, once the document is up)
 VECX_parse_args                       ' --vector-svg FILE (a vector layer, once the document is up)
 DSTRX_parse_args                      ' --draw-string / --draw-string-set (layers once the document is up)
@@ -523,6 +524,7 @@ DO
     ' --draw-string: its layers, on the document (and in its palette) - TOOLS/DRAW-STR-RUN
     IF LEN(DSTRX_CLI_SRC) _ORELSE LEN(DSTRX_CLI_IMP) _ORELSE DSTRX_CLI_TRACE _ORELSE DSTRX_CLI_TM _ORELSE LEN(DSTRX_CLI_SVG) THEN DSTRX_cli_apply
     IF LEN(TTXL_CLI) THEN TTXL_cli_apply ' --teletext (TOOLS/TELETEXT-LAYER)
+    IF LEN(L3D_CLI) THEN L3D_cli_apply ' --model (TOOLS/LAYER-3D)
     IF LEN(RIPL_CLI) THEN RIPL_cli_apply ' --rip (TOOLS/RIP-LAYER)
     IF LEN(VECX_CLI_SVG) THEN VECX_cli_apply ' --vector-svg (TOOLS/VECTOR-RUN)
 

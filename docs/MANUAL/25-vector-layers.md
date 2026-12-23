@@ -21,6 +21,7 @@ This chapter also covers three tools that work on ordinary picture layers too:
 - [Files: SVG, PDF, EPS, RIPscrip, QB64](#files-svg-pdf-eps-ripscrip-qb64)
 - [RIP layers](#rip-layers)
 - [Teletext layers](#teletext-layers)
+- [3D layers](#3d-layers)
 - [Transparency](#transparency)
 - [Warp](#warp)
 - [Slices](#slices)
@@ -244,6 +245,54 @@ Now and then a color changes where no code fits. That cell is framed in orange a
 **EXPORT...** in the panel writes `.tti`, `.t42` (packets, for a Raspberry Pi teletext inserter), `.bin` (1000 codes), an edit.tf link, or a `.gif` that flashes. Several teletext layers are several pages; layers with the same page number become its subpages. **COPY LINK** puts the page on the clipboard as a link that opens in edit.tf, and NEW TELETEXT LAYER FROM A COPIED LINK (command palette) reads one. On the command line: `--teletext FILE`, `--export page.tti`, `--export-anim page.gif`.
 
 The **TELETEXT** workspace puts the Sixel Pencil, Show Codes and Place Code in the toolbox.
+
+## 3D layers
+
+A **3D layer** is a small stage: models, lights and a camera, drawn as pixels. It is for placing and lighting models you already have and getting pixel art out of them, not for building models.
+
+- **Layer > NEW 3D LAYER** starts with a light. **NEW 3D LAYER FROM A MODEL...** reads an `.obj` (with its `.mtl` and pictures), a `.glb`, a `.gltf`, or the model bu1ld0r exported beside a `.bld`. File > Open and dropping a file work too, and then the document is the model.
+- The model is kept inside the `.draw`. While its file is still there DRAW watches it: save it again in your 3D program and the layer follows.
+- `SAMPLES/3D` has a house and a ship to try.
+
+### On the canvas
+
+These work while the 3D layer is the current one. The drawing tools do not paint on it; RASTERIZE makes a picture layer to paint on.
+
+| Input | |
+|---|---|
+| Click | selects a thing; beside everything, the camera |
+| Drag a thing | moves it over the ground (or turns or scales it: DRAG in the panel) |
+| Drag a colored handle | the same along X (red), Y (green) or Z (blue) only |
+| `G`, `R`, `S` | move, turn, scale with the pointer; `X` `Y` `Z` keep to an axis, `Shift` with them to the other two; a number is exact; `Enter` or click keeps, `Esc` or right-click puts back |
+| `Shift` while turning | steps of 15 degrees |
+| `Ctrl` while moving | snapping on or off (SNAP in the panel) |
+| Middle drag · `Shift` + middle drag | turns the camera · shifts it |
+| Wheel | nearer, further. `Ctrl` + wheel zooms the canvas as ever |
+| `Delete` | takes the selected thing out (COPY is in the panel) |
+
+So `R` `Y` `45` `Enter` turns the selected thing 45 degrees.
+
+### The 3D panel
+
+It is where LAYER PROPERTIES is.
+
+- **The list** has the camera and everything in the scene. CUBE, BALL, TUBE, CONE, RING and PLANE are ready-made; there can be four lights. A thing **UNDER** another moves with it; a PIVOT is an empty point to hang things on.
+- **The selected thing**: its place, turn and size as numbers, its color, and what it shows. PICTURE > LAYER puts another layer of the document on a model, so you can paint a texture and see it on the model as you go.
+- **BOARD** makes a board of the layer under this one: its opaque pixels, as THICK as you like. This is how a vector logo becomes a 3D one. It follows the layer.
+- **CAMERA**: FRONT, SIDE, TOP, BACK, FIT, and **ISO 2:1**, the pixel artist's isometric view, where edges on the ground step two pixels across and one down.
+- **PIXELS**: how it is drawn. SIZE makes blocks of 2 x 2 or 4 x 4, BANDS puts the light in 2 to 6 steps, PALETTE uses only the document's colors, with DITHER as much as you like, and OUTLINE draws lines around things or along their edges too. CLEAN LINES takes the double pixels out of corners.
+
+### Moving
+
+In a document with frames the panel has keys. **KEY HERE** remembers the selected thing (or the camera) at this frame; between two keys it moves, with the EASE you choose. A thing with keys gets a new one wherever you move it. **TURNTABLE** sends the camera once around over all the frames.
+
+### What comes out
+
+- **SHEET...** draws the scene from 4, 8 or 16 sides side by side into a sprite sheet.
+- **RASTERIZE** makes a plain picture layer, **TEXTMODE...** opens the converter for ANSI, ASCII and PETSCII.
+- Any export shows the layer as you see it. On the command line: `./DRAW.run --model ship.obj --3d-set VIEW=iso --3d-set BANDS=3 --export ship.png`.
+
+DRAW draws 3D itself, without the graphics card, so a picture is the same on every computer. Shadows, moving skeletons and bump maps are not supported.
 
 ## Transparency
 

@@ -23,6 +23,7 @@ CONST CLAY_KIND_PROGRAM = 0 ' a .DRAW.BAS, compiled and run
 CONST CLAY_KIND_DRAW    = 1 ' a DRAW STRING: QB64-PE's DRAW in DRAW's own process (TOOLS/DRAW-STR-RUN) - no file, no job, no trust
 CONST CLAY_KIND_VECTOR  = 2 ' vector objects: one line of SVG (TOOLS/VECTOR-RUN)
 CONST CLAY_KIND_RIP     = 3 ' a RIPscrip recording (TOOLS/RIP-LAYER)
+CONST CLAY_KIND_3D = 5 ' a 3D scene (TOOLS/LAYER-3D)
 CONST CLAY_KIND_TELETEXT = 4 ' a teletext page (TOOLS/TELETEXT-LAYER)
 
 CONST CLAY_EMB_FOLLOW = 0 ' the rules (the file's '$DRAW:EMBED, else Settings)

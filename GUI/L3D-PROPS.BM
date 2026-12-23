@@ -1,0 +1,169 @@
+''
+' DRAW - GUI/L3D-PROPS.BM
+' =============================================================================
+' The 3D panel. See L3D-PROPS.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+FUNCTION L3P_on%
+    L3P_on% = L3D_is%(CURRENT_LAYER%)
+END FUNCTION
+
+FUNCTION L3P_key$ ' the form is made again when this changes: the things' and the layers' names
+    DIM s AS STRING, i AS INTEGER
+    IF L3D_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    s = "L3P" + STR$(gj_file_stamp&&(L3P_FILE + CHR$(0))) + L3P_layers$
+    FOR i = 0 TO r3d_count& - 1: s = s + "|" + L3D_name$(i, 0) + STR$(r3d_get#(i, L3D_PARENT)) + STR$(r3d_get#(i, L3D_VISIBLE)): NEXT i
+    L3P_key$ = s
+END FUNCTION
+
+FUNCTION L3P_layers$
+    DIM i AS INTEGER, s AS STRING
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& < -1 _ANDALSO LAYERS(i).layerType% <> LAYER_TYPE_GROUP _ANDALSO L3D_is%(i) = 0 THEN s = s + "<option value='" + _TOSTR$(LAYERS(i).historyId&) + "'>" + SLP_esc$(RTRIM$(LAYERS(i).label$)) + "</option>"
+    NEXT i
+    L3P_layers$ = s
+END FUNCTION
+
+FUNCTION L3P_form$
+    DIM t AS STRING, i AS INTEGER, j AS INTEGER, a AS STRING, b AS STRING, s AS STRING, n AS INTEGER
+    t = SETUX_read$(L3P_FILE): IF LEN(t) = 0 THEN UX_LAST_ERROR = "NO " + L3P_FILE: EXIT FUNCTION
+    FOR i = 0 TO r3d_count& - 1
+        s = "": j = r3d_get#(i, L3D_PARENT): n = 0
+        DO WHILE j >= 0 _ANDALSO n < 9: s = s + "- ": j = r3d_get#(j, L3D_PARENT): n = n + 1: LOOP
+        a = a + "<option value='" + _TOSTR$(i) + "'>" + s + _IIF(r3d_get#(i, L3D_VISIBLE) = 0, "(", "") + SLP_esc$(L3D_name$(i, 0)) + _IIF(r3d_get#(i, L3D_VISIBLE) = 0, ")", "") + "</option>"
+        b = b + "<option value='" + _TOSTR$(i) + "'>" + SLP_esc$(L3D_name$(i, 0)) + "</option>"
+    NEXT i
+    t = AI_replace$(t, "<!--#THINGS-->", a): t = AI_replace$(t, "<!--#PARENTS-->", b)
+    L3P_form$ = AI_replace$(t, "<!--#LAYERS-->", L3P_layers$)
+END FUNCTION
+
+FUNCTION L3P_is_color% (k AS STRING)
+    L3P_is_color% = (k = "COLOR" _ORELSE k = "OUTCOLOR" _ORELSE k = "AMBIENT")
+END FUNCTION
+
+FUNCTION L3P_show$ (i AS INTEGER, k AS STRING) ' thing i's (-1: the scene's) number k as its input has it
+    DIM v AS DOUBLE
+    v = r3d_get#(i, L3D_word_at%(_IIF(i < 0, L3D_SCENE_KEYS, L3D_NODE_KEYS), k))
+    IF L3P_is_color%(k) THEN L3P_show$ = "#" + RIGHT$("00000" + HEX$(CLNG(v)), 6): EXIT FUNCTION
+    IF k = "AMBPOWER" _ORELSE k = "POWER" _ORELSE k = "SPEC" THEN v = v * 100
+    L3P_show$ = L3D_num$(v)
+END FUNCTION
+
+FUNCTION L3P_vals$
+    DIM s AS STRING, i AS INTEGER, k AS STRING, lf AS STRING, n AS INTEGER
+    IF L3D_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    lf = CHR$(10): n = L3D.sel
+    s = "THINGS=" + _TOSTR$(n) + lf + "KIND=" + _IIF(n < 0, "-1", _TOSTR$(CINT(r3d_get#(_MAX(0, n), L3D_KIND)))) + lf + "FRAMES=" + _IIF(ANIM_has_frames%, "1", "0") + lf + "SHOWGRID=" + _IIF(L3D.noGrid, "0", "1") + lf + "EASE=" + _TOSTR$(L3D.ease) + lf + "SIDES=" + _TOSTR$(L3D.sheet) + lf _
+        + "MODE=" + _TOSTR$(L3D.mode) + lf + "KEYS=" + L3P_keys$ + lf + "BOARD=0" + lf
+    FOR i = 0 TO L3P_words%(L3P_SCENE) - 1: k = VEC_word$(L3P_SCENE, i): s = s + k + "=" + L3P_show$(-1, k) + lf: NEXT i
+    IF n >= 0 THEN
+        IF L3D_name$(n, 1) = "board" THEN s = s + "BOARD=1" + lf
+        FOR i = 0 TO L3P_words%(L3P_NODE) - 1: k = VEC_word$(L3P_NODE, i): s = s + k + "=" + L3P_show$(n, k) + lf: NEXT i
+    END IF
+    L3P_vals$ = s
+END FUNCTION
+
+FUNCTION L3P_words% (l AS STRING)
+    DIM i AS LONG, n AS INTEGER
+    n = 1: FOR i = 1 TO LEN(l): IF ASC(l, i) = 32 THEN n = n + 1
+    NEXT i
+    L3P_words% = n
+END FUNCTION
+
+FUNCTION L3P_keys$ ' the frames the selected thing (the camera) has keys at
+    DIM i AS INTEGER, s AS STRING, n AS INTEGER
+    n = L3D.sel
+    FOR i = 0 TO r3d_key&(n, 0, 0) - 1: s = s + _IIF(i, " ", "") + _TOSTR$(r3d_key&(n, i, 1)): NEXT i
+    L3P_keys$ = _IIF(LEN(s), s, "NONE")
+END FUNCTION
+
+''
+' The inputs named in list1 that say something else than thing i (-1: the scene) has. TRUE = some did.
+FUNCTION L3P_take_list% (v AS STRING, list1 AS STRING, i AS INTEGER)
+    DIM w AS INTEGER, k AS STRING, t AS STRING, o AS STRING, f AS INTEGER, d AS DOUBLE, same AS INTEGER
+    FOR w = 0 TO L3P_words%(list1) - 1
+        k = VEC_word$(list1, w): t = CLAY_val_of$(v, k, f): o = L3P_show$(i, k)
+        IF f = 0 _ORELSE LEN(t) = 0 _ORELSE t = "-" THEN _CONTINUE
+        IF L3P_is_color%(k) THEN
+            same = (UCASE$(t) = o): d = VAL("&H" + MID$(t, 2) + "&")
+        ELSEIF k = "ORTHO" _ORELSE k = "PALETTE" _ORELSE k = "CLEAN" _ORELSE k = "VISIBLE" THEN
+            d = ABS(VAL(t) <> 0): same = (d = VAL(o))
+        ELSE
+            d = VAL(t): same = (d = VAL(o)): IF k = "AMBPOWER" _ORELSE k = "POWER" _ORELSE k = "SPEC" THEN d = d / 100
+        END IF
+        IF same THEN _CONTINUE
+        IF k = "FOV" THEN d = _MAX(5, _MIN(120, d))
+        IF k = "DIST" THEN d = _MAX(0.05, d)
+        IF k = "RES" THEN d = _MAX(1, d)
+        IF L3D_begin%("Numbers") = 0 THEN EXIT FUNCTION
+        IF k = "PARENT" THEN r3d_reparent i, d, L3D.fr ELSE r3d_put i, L3D_word_at%(_IIF(i < 0, L3D_SCENE_KEYS, L3D_NODE_KEYS), k), d
+        IF k = "PICTURE" _ANDALSO d = 1 THEN L3P_picture i
+        IF k = "PICTURE" _ANDALSO d = 2 THEN IF r3d_get#(i, L3D_LAYER) = 0 THEN r3d_put i, L3D_LAYER, L3P_first_layer&
+        L3P_take_list% = -1
+    NEXT w
+END FUNCTION
+
+FUNCTION L3P_first_layer&
+    DIM i AS INTEGER
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& < -1 _ANDALSO LAYERS(i).layerType% <> LAYER_TYPE_GROUP _ANDALSO L3D_is%(i) = 0 THEN L3P_first_layer& = LAYERS(i).historyId&: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+SUB L3P_picture (i AS INTEGER) ' the model's own picture: there is none
+    IF INSTR(" " + L3D_SHAPES + " board ", " " + L3D_name$(i, 1) + " ") THEN STATUS_flash "A SHAPE HAS NO PICTURE OF ITS OWN: PICK LAYER"
+END SUB
+
+SUB L3P_take (v AS STRING)
+    DIM f AS INTEGER, n AS INTEGER, g AS INTEGER
+    IF L3D_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    n = VAL(CLAY_val_of$(v, "THINGS", f))
+    IF f THEN IF n <> L3D.sel _ANDALSO n < r3d_count& THEN L3D.sel = n: SCENE_DIRTY% = TRUE: LPP_redraw: EXIT SUB
+    n = VAL(CLAY_val_of$(v, "MODE", f)): IF f THEN L3D.mode = _MAX(1, _MIN(4, n))
+    g = (VAL(CLAY_val_of$(v, "SHOWGRID", f)) = 0): IF f THEN L3D.noGrid = g
+    n = VAL(CLAY_val_of$(v, "EASE", f)): IF f THEN L3D.ease = n
+    n = VAL(CLAY_val_of$(v, "SIDES", f)): IF f _ANDALSO n > 0 THEN L3D.sheet = n
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    IF L3P_take_list%(v, L3P_SCENE, -1) THEN L3D_changed -1
+    IF L3D.sel >= 0 THEN IF L3P_take_list%(v, L3P_NODE, L3D.sel) THEN L3D_changed L3D.sel
+END SUB
+
+SUB L3P_button (b AS STRING)
+    DIM t AS STRING, n AS INTEGER
+    SELECT CASE b
+        CASE "ADD_CUBE": n = L3D_ACT_ADD
+        CASE "ADD_SPHERE": n = L3D_ACT_ADD + 1
+        CASE "ADD_CYLINDER": n = L3D_ACT_ADD + 2
+        CASE "ADD_CONE": n = L3D_ACT_ADD + 3
+        CASE "ADD_TORUS": n = L3D_ACT_ADD + 4
+        CASE "ADD_PLANE": n = L3D_ACT_ADD + 5
+        CASE "ADD_PIVOT": n = L3D_ACT_ADD + 6
+        CASE "ADD_MODEL": n = L3D_ACT_ADD + 7
+        CASE "ADD_LIGHT": n = L3D_ACT_LIGHT
+        CASE "ADD_BOARD": n = L3D_ACT_BOARD
+        CASE "COPY": n = L3D_ACT_COPY
+        CASE "DELETE": n = L3D_ACT_DELETE
+        CASE "FRONT": n = L3D_ACT_VIEW
+        CASE "SIDE": n = L3D_ACT_VIEW + 1
+        CASE "TOP": n = L3D_ACT_VIEW + 2
+        CASE "BACK": n = L3D_ACT_VIEW + 3
+        CASE "ISO": n = L3D_ACT_VIEW + 4
+        CASE "FIT": n = L3D_ACT_VIEW + 5
+        CASE "KEY": n = L3D_ACT_KEY
+        CASE "UNKEY": n = L3D_ACT_UNKEY
+        CASE "TURNTABLE": n = L3D_ACT_TURNTABLE
+        CASE "SHEET": n = L3D_ACT_SHEET
+        CASE "RASTER": n = L3D_ACT_RASTER
+        CASE "TEXTMODE": n = L3D_ACT_TEXTMODE
+        CASE "RELOAD": n = L3D_ACT_RELOAD
+        CASE "RENAME"
+            IF L3D_use%(CURRENT_LAYER%) = 0 _ORELSE L3D.sel < 0 THEN EXIT SUB
+            t = L3D_name$(L3D.sel, 0): t = _TRIM$(DRAW_input_box_ex$("NAME", "THE THING'S NAME", t, "", TRUE))
+            IF LEN(t) = 0 THEN EXIT SUB
+            IF L3D_begin%("Name") THEN r3d_rename L3D.sel, t, LEN(t), 0: L3D_changed -2: L3D_land
+    END SELECT
+    IF n THEN CMD_execute_action n
+END SUB

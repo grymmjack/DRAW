@@ -427,6 +427,17 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `L-Drag` | A button / a region that can be clicked, as the RIP panel is set |
 | `L-Click` one | Take its text and what it sends into the panel |
 
+### 3D layers (while one is the current layer)
+| Input | Action |
+|-------|--------|
+| `L-Click` · `L-Drag` a thing | Select (nothing: the camera) · move it over the ground |
+| `L-Drag` a handle | Along X, Y or Z only |
+| `G` / `R` / `S` | Move / turn / scale with the pointer |
+| … then `X` `Y` `Z` · `Shift+X` … · digits · `Enter`, `L-Click` · `Esc`, `R-Click` | That axis · the other two · an exact number · keep · put back |
+| … `Hold Shift` · `Hold Ctrl` | Turn in steps of 15° · snap on / off |
+| `M-Drag` · `Shift+M-Drag` · `Wheel` | Turn · shift the camera · nearer / further |
+| `Del` | Delete the selected thing |
+
 ### Teletext layers (TELETEXT workspace, or the command palette)
 
 | Input | Action |
