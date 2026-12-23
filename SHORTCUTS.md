@@ -470,7 +470,18 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `L-Click` · `Shift+L-Click` · `Ctrl+A` | Pick · add · all |
 | `L-Drag` a slice / handle · `Arrows` · `Shift+Arrows` | Move / resize · nudge · nudge further |
 | `Dbl-Click` · `R-Click` · `Del` | Rename · menu · delete |
-| SLICES panel | Select in the list; name, X, Y, W, H, format, scale |
+| `R-Click` a slice | Its menu: rename, divide into columns / rows / a grid, a folder for each group, export |
+| SLICES panel | Select in the list; name, X, Y, W, H, format, scale, folder, export folder |
+
+### Guides + rulers (View → Guides + Rulers)
+
+| Input | Action |
+|---|---|
+| `L-Drag` from a ruler | New guide |
+| `L-Drag` a guide (Move, Direct Select; `Ctrl` with the Slice tool) | Move it; onto a ruler or off the canvas: delete it |
+| `Alt` · `Esc` in the drag | No snapping · take it back |
+| `R-Click` a ruler | The guides menu |
+| `Ctrl+Shift` while drawing | Past the guides (and the grid) |
 
 ### Animation
 With the Move tool, `L-Drag` a keyed object on any frame sets a position key there (VECT → ANIMATE).

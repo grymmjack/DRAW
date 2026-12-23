@@ -18,10 +18,13 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **SVG, PDF, EPS and RIPscrip**: opens `.svg` and `.rip` as editable shapes; File > EXPORT SVG / PDF / EPS / RIPSCRIP. SVG goes through the clipboard both ways. EDIT SVG SOURCE opens the layer in your text editor and redraws it on every save. Export QB64 Project writes a vector layer as a SUB.
 - **Transparency tool** (`Alt+T`): fade a picture layer or vector objects along a line, and change or remove the fade later.
 - **Warp tool** (`Alt+W`): push, twirl, pinch, bloat, restore, or drag a mesh of points. HARD PIXELS makes no new colours. It bends pixels and vector paths.
-- **Slices** (`Alt+K`, TOOLS > SLICES): named boxes of the canvas, each exported as its own picture (File > EXPORT SLICES..., `--export-slices DIR`). The SLICES panel lists them, with name, place, size, format and scale.
+- **Slices** (`Alt+K`, TOOLS > SLICES): named boxes of the canvas, each exported as its own picture (File > EXPORT SLICES..., `--export-slices DIR`). The SLICES panel lists them, with name, place, size, format and scale. Right-click a slice to DIVIDE it into columns, rows or a grid. A slice can have a folder of its own, a slice in a group can go to a folder named for the group, and the document remembers its export folder, so the next export does not ask.
+- **Guides and rulers** (View > GUIDES + RULERS): drag guides out of the rulers, type them in pixels or per cent, or lay them at equal parts. They are saved in the `.draw`. Selections, shapes, slices and moved things snap to them (Edit > SNAP TO GUIDES), or to the slices' edges (SNAP TO SLICES). SLICES FROM GUIDES cuts the canvas along them.
+- The **Bezier tool**'s nodes and handles look like the vector tools' and keep their size at every zoom.
 - New toolbox buttons: DIRECT SELECT, SLICE, TRANSPARENCY, WARP. Every built-in workspace but Annotate now has the same toolbox, in the same order. A toolbox you arranged yourself stays as it is; add the buttons in Customize Toolbars.
 - **Inkscape** keymap in Customize Controls > LOAD PRESET.
 - The Browser and file dialogs show thumbnails of SVG, RIPscrip, PDF, EPS and DeluxePaint files, and the Browser opens PSD, Aseprite and DeluxePaint files. `--thumbnail IN OUT.png` makes one without a window.
+- Fixed: a right-click on an open main menu went through to the canvas under it.
 - Fixed: finishing a polygon with `Enter` left out its fill and its undo step.
 - Fixed: `Ctrl+Shift+[` (layer to the bottom) also acted as `Esc`.
 - Fixed: `M` or `W` after a polygon selection left it half open.

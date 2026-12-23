@@ -805,6 +805,11 @@ TYPE DRAW_CONFIG
     ' Smart Guides (persisted toggles)
     SMART_GUIDES_ENABLED            AS INTEGER        ' Toggle smart guide display
     SMART_GUIDES_SNAP               AS INTEGER        ' Toggle snap-to-smart-guides
+    RULERS                          AS INTEGER        ' View > GUIDES + RULERS: rulers along the canvas area's top and left (drag a guide from one)
+    GUIDES_SHOW                     AS INTEGER        ' Guides are drawn (and pulled to)
+    GUIDES_LOCK                     AS INTEGER        ' Guides can not be dragged
+    GUIDES_SNAP                     AS INTEGER        ' Tools, moves and slices are pulled to the guides (Ctrl+Shift goes past them)
+    SLICES_SNAP                     AS INTEGER        ' ... and to the edges of the slices
     SMART_GUIDES_DISTANCE           AS INTEGER        ' Detection distance override (0 = use theme)
     SMART_GUIDES_COLOR_FG           AS _UNSIGNED LONG ' Guide line color override (0 = use theme)
     SMART_GUIDES_OPACITY            AS INTEGER        ' Opacity override (0 = use theme)

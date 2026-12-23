@@ -6,6 +6,10 @@ $INCLUDEONCE
 ' double-click = rename, right-click = the menu. TOOLS > SLICES makes them from the frames, the
 ' grid or the selection. File > EXPORT SLICES..., --export-slices DIR: <name>.png (...) of all that is
 ' visible, in its own format (SLC_FORMATS) and at its own scale. Edges land on whole pixels, on the grid while it snaps.
+' FOLDERS: a slice's FOLDER (SLC_FD) is made under the export folder; "{group}" in it = the layer
+' group it shows (SLC_group$), so {group}/IMAGES sorts one sheet into a folder a group. The document
+' keeps its own export folder too (SLC_DIR, written relative to the .draw): EXPORT then asks nothing.
+' DIVIDE cuts the selected slices into columns / rows / a grid, by a number or by a size (SLC_divide).
 ' They belong to the document: the .draw's "drSl" chunk, undo HISTORY_KIND_SLICES.
 ' Their numbers: the SLICES panel (GUI/SLICE-PROPS).
 ' QA: SLICE / SLICEB dump lines, slice-tool.sh, slice-props.sh.
@@ -25,6 +29,12 @@ CONST SLC_ACT_CLEAR = 3706
 CONST SLC_ACT_EXPORT = 3707
 CONST SLC_ACT_EXPORT_SEL = 3708
 CONST SLC_ACT_ALL = 3709 '    select them all
+CONST SLC_ACT_DIR = 3710 '    the document's export folder
+CONST SLC_ACT_DIR_NONE = 3711
+CONST SLC_ACT_COLS = 3712 '   divide
+CONST SLC_ACT_ROWS = 3713
+CONST SLC_ACT_CELLS = 3714
+CONST SLC_ACT_BY_GROUP = 3715
 CONST SLC_ACT_LAST = 3719
 
 CONST SLC_DO_NONE = 0
@@ -65,5 +75,7 @@ DIM SHARED SLC_N AS LONG
 DIM SHARED SLC_I(1 TO SLC_MAX) AS SLC_ITEM
 DIM SHARED SLC_W(1 TO SLC_MAX) AS SLC_ITEM ' as they were at the press
 DIM SHARED SLC_NM(1 TO SLC_MAX) AS STRING
+DIM SHARED SLC_FD(1 TO SLC_MAX) AS STRING ' its folder under the export folder
+DIM SHARED SLC_DIR AS STRING ' the document's export folder ("" = ask)
 DIM SHARED SLC_BEFORE AS STRING
 DIM SHARED SLC_MENU_NEXT AS INTEGER

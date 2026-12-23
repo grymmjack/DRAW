@@ -61,5 +61,5 @@ vx_run ex "$VX/c.draw" --export-slices "$VX/out" & P1=$!; vx_run again "$VX/c.dr
 w "$(vx_rc ex) $(command ls "$VX/out" | tr '\n' '|')" "0 one.jpg|one.png|q.qoi|" "a file each, in its format"
 w "$(file -b "$VX/out/one.png" | grep -o '[0-9]* x [0-9]*' | head -1)" "30 x 24" "three times its size"
 w "$(head -c 4 "$VX/out/q.qoi")" "qoif" "a real QOI"; w "$(head -c 3 "$VX/out/one.jpg" | od -An -tx1 | tr -d ' ')" "ffd8ff" "a real JPEG"
-w "$(grep -ac "SL020 0 10 8 1 1 one" "$VX/d.draw")" "1" "saved again: format and scale are in it"
+w "$(grep -Pac "^0 0 10 8 1 1 \tone$" "$VX/d.draw")" "1" "saved again: format and scale are in it"
 vx_done

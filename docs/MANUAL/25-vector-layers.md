@@ -203,6 +203,14 @@ A **slice** is a named box on the canvas that is exported as its own picture, fo
 
 While the Slice tool is on, the **SLICES** panel shows how many there are and which are selected. Click a row to select a slice (`Ctrl` adds, `Shift` takes all between), then set its name, X, Y, W, H, **FORMAT** (PNG, JPG, GIF, BMP, TGA, QOI) and **SCALE** (1 to 16 times). With several selected, a change goes to all of them. **View → Panels → Layer Properties** shows or hides it.
 
+**Divide.** Right-click a slice and choose **DIVIDE INTO COLUMNS...**, **ROWS...** or **A GRID...**. Type a number (`4`, or `4 x 2` for a grid) for that many equal pieces, or a size (`16px`) for as many of that size as fit. All selected slices are cut at once.
+
+**Folders.** Each slice has a **FOLDER** under the export folder, such as `ICONS/SMALL`. `{group}` in it stands for the layer group the slice shows; the **GROUP** button puts it there. **EXPORT FOLDER...** picks one place for the whole document, kept in the `.draw` as seen from the file, and **EXPORT** then stops asking.
+
+> Example, a theme sheet: put each theme's layers in a group named `DEFAULT` and `DARK`, set the slices' FOLDER to `{group}/IMAGES/TOOLBOX` and the export folder to `ASSETS/THEMES`. **EXPORT ALL** writes every icon to its place.
+
+**Edit → SNAP TO SLICES** makes the shape tools, moves and new slices line up with the edges of the slices ([Guides + Rulers](06-transforms-adjustments.md#guides--rulers)).
+
 Slices are saved in the `.draw`.
 
 ## Settings

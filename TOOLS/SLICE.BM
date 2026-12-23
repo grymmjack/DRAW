@@ -8,7 +8,7 @@ FUNCTION SLC_wants%
 END FUNCTION
 
 SUB SLC_new_document
-    SLC_N = 0: SLC.mode = SLC_DO_NONE: SLC.hov = 0: SLC.rbtn = 0
+    SLC_N = 0: SLC_DIR = "": GDL_N = 0: GDL.k = 0: GDL.hov = 0: SLC.mode = SLC_DO_NONE: SLC.hov = 0: SLC.rbtn = 0
 END SUB
 
 SUB SLC_redraw
@@ -20,26 +20,31 @@ END SUB
 ' =============================================================================
 
 ''
-' As text, a line each: x y w h format scale name.
+' As text: the export folder, the guides (GDL_text$), then a line each: x y w h format scale folder TAB name.
 FUNCTION SLC_text$
     DIM i AS LONG, s AS STRING
+    s = SLC_DIR + CHR$(10) + GDL_text$
     FOR i = 1 TO SLC_N
-        s = s + _TOSTR$(SLC_I(i).x) + " " + _TOSTR$(SLC_I(i).y) + " " + _TOSTR$(SLC_I(i).w) + " " + _TOSTR$(SLC_I(i).h) + " " + _TOSTR$(SLC_I(i).fmt) + " " + _TOSTR$(SLC_I(i).mag) + " " + SLC_NM(i) + CHR$(10)
+        s = s + _TOSTR$(SLC_I(i).x) + " " + _TOSTR$(SLC_I(i).y) + " " + _TOSTR$(SLC_I(i).w) + " " + _TOSTR$(SLC_I(i).h) + " " + _TOSTR$(SLC_I(i).fmt) + " " + _TOSTR$(SLC_I(i).mag) + " " + SLC_FD(i) + CHR$(9) + SLC_NM(i) + CHR$(10)
     NEXT i
     SLC_text$ = s
 END FUNCTION
 
 ''
-' n = how many numbers a line begins with (4: without format and scale).
+' n = how many things a line has before the name (4: no format and scale; 6: no folders; 7: all).
 SUB SLC_from_text (s AS STRING, n AS INTEGER)
     DIM p AS LONG, e AS LONG, l AS STRING, k AS INTEGER, v(1 TO 6) AS LONG
-    SLC_N = 0: p = 1
+    SLC_N = 0: p = 1: SLC_DIR = ""
+    IF n > 6 THEN p = INSTR(s, CHR$(10)) + 1: SLC_DIR = LEFT$(s, _MAX(0, p - 2))
+    e = 0: IF MID$(s, p, 2) = "G " THEN e = INSTR(p, s + CHR$(10), CHR$(10))
+    GDL_from_text MID$(s, p, _MAX(0, e - p)): IF e THEN p = e + 1
     DO WHILE SLC_N < SLC_MAX
         e = INSTR(p, s, CHR$(10)): IF e = 0 THEN EXIT DO
         l = MID$(s, p, e - p): p = e + 1
-        FOR k = 1 TO n: v(k) = VAL(LEFT$(l, INSTR(l + " ", " "))): l = MID$(l, INSTR(l + " ", " ") + 1): NEXT k ' (VAL alone reads across spaces)
+        FOR k = 1 TO _MIN(n, 6): v(k) = VAL(LEFT$(l, INSTR(l + " ", " "))): l = MID$(l, INSTR(l + " ", " ") + 1): NEXT k ' (VAL alone reads across spaces)
         IF v(3) > 0 _ANDALSO v(4) > 0 THEN
-            SLC_add v(1), v(2), v(3), v(4), l
+            k = INSTR(l, CHR$(9)) * -(n > 6)
+            SLC_add v(1), v(2), v(3), v(4), MID$(l, k + 1): IF k THEN SLC_FD(SLC_N) = LEFT$(l, k - 1)
             IF n > 4 THEN SLC_I(SLC_N).fmt = _MAX(0, _MIN(5, v(5))): SLC_I(SLC_N).mag = _MAX(1, _MIN(SLC_MAG_MAX, v(6)))
         END IF
     LOOP
@@ -48,7 +53,7 @@ END SUB
 SUB SLC_add (x AS LONG, y AS LONG, w AS LONG, h AS LONG, nm AS STRING)
     IF SLC_N >= SLC_MAX THEN EXIT SUB
     SLC_N = SLC_N + 1
-    SLC_I(SLC_N).x = x: SLC_I(SLC_N).y = y: SLC_I(SLC_N).w = w: SLC_I(SLC_N).h = h: SLC_I(SLC_N).sel = 0: SLC_I(SLC_N).fmt = 0: SLC_I(SLC_N).mag = 1
+    SLC_I(SLC_N).x = x: SLC_I(SLC_N).y = y: SLC_I(SLC_N).w = w: SLC_I(SLC_N).h = h: SLC_I(SLC_N).sel = 0: SLC_I(SLC_N).fmt = 0: SLC_I(SLC_N).mag = 1: SLC_FD(SLC_N) = ""
     IF LEN(nm) THEN SLC_NM(SLC_N) = nm ELSE SLC_NM(SLC_N) = SLC_free_name$("slice ")
 END SUB
 
@@ -64,17 +69,43 @@ FUNCTION SLC_free_name$ (stem AS STRING)
     SLC_free_name$ = t
 END FUNCTION
 
-FUNCTION SLC_chunk$
-    IF SLC_N THEN SLC_chunk$ = "SL02" + SLC_text$
+''
+' For the .draw at f: the export folder is written as seen from there (as it is on another drive).
+FUNCTION SLC_chunk$ (f AS STRING)
+    DIM t AS STRING, r AS STRING
+    IF SLC_N = 0 _ANDALSO LEN(SLC_DIR) = 0 _ANDALSO GDL_N = 0 THEN EXIT FUNCTION
+    t = SLC_text$
+    IF LEN(SLC_DIR) THEN r = CLAY_slashes$(CLAY_rel$(SLC_DIR + "/.", CLAY_dir$(CLAY_abs$(f)))): IF RIGHT$(r, 2) = "/." THEN r = LEFT$(r, LEN(r) - 2)
+    IF LEN(SLC_DIR) > 0 _ANDALSO LEN(r) > 0 THEN t = "./" + r + MID$(t, INSTR(t, CHR$(10)))
+    SLC_chunk$ = "SL03" + t
 END FUNCTION
 
-SUB SLC_read_chunk (s AS STRING)
+SUB SLC_read_chunk (s AS STRING, f AS STRING)
     SELECT CASE LEFT$(s, 4)
         CASE "SL01": SLC_from_text MID$(s, 5), 4
         CASE "SL02": SLC_from_text MID$(s, 5), 6
+        CASE "SL03": SLC_from_text MID$(s, 5), 7: IF LEFT$(SLC_DIR, 2) = "./" THEN SLC_DIR = SLC_tidy$(CLAY_dir$(CLAY_abs$(f)) + "/" + SLC_DIR)
         CASE ELSE: _LOGWARN "SLC_read_chunk: unknown drSl version"
     END SELECT
 END SUB
+
+''
+' Path p without its "." and ".." parts.
+FUNCTION SLC_tidy$ (p AS STRING)
+    DIM a(0) AS STRING, n AS INTEGER, i AS INTEGER, k AS INTEGER, r AS STRING
+    n = CLAY_split_path%(CLAY_slashes$(p), a())
+    FOR i = 1 TO n
+        IF a(i) = ".." _ANDALSO k > 0 THEN
+            k = k - 1
+        ELSEIF a(i) <> "." _ANDALSO a(i) <> ".." THEN
+            k = k + 1: a(k) = a(i)
+        END IF
+    NEXT i
+    IF LEFT$(CLAY_slashes$(p), 1) = "/" THEN r = PATHS_sep$
+    IF LEFT$(CLAY_slashes$(p), 2) = "//" THEN r = r + PATHS_sep$ ' (a Windows share)
+    FOR i = 1 TO k: r = r + a(i) + _IIF(i < k, PATHS_sep$, ""): NEXT i
+    SLC_tidy$ = r
+END FUNCTION
 
 SUB SLC_begin
     SLC_BEFORE = SLC_text$
@@ -89,17 +120,28 @@ SUB SLC_commit (label AS STRING)
 END SUB
 
 ''
-' Undo / redo: the list as it was, what is picked kept (by place in the list, by name when it is
-' another long).
+' Undo / redo: the list as it was, what is picked kept (by place in the list; when it is another
+' long by name, and what lies in a picked one or has one in it: DIVIDE and back).
 SUB SLC_history_apply (s AS STRING)
-    DIM i AS LONG, p AS STRING, n AS LONG
+    DIM i AS LONG, k AS LONG, p AS STRING, n AS LONG
     n = SLC_N
     FOR i = 1 TO SLC_N: SLC_W(i) = SLC_I(i): IF SLC_I(i).sel THEN p = p + CHR$(10) + SLC_NM(i) + CHR$(10)
     NEXT i
-    SLC_from_text s, 6: SLC.mode = SLC_DO_NONE: SLC.hov = 0
+    SLC_from_text s, 7: SLC.mode = SLC_DO_NONE: SLC.hov = 0
     FOR i = 1 TO SLC_N: SLC_I(i).sel = _IIF(n = SLC_N, SLC_W(i).sel, INSTR(p, CHR$(10) + SLC_NM(i) + CHR$(10)) > 0): NEXT i
+    IF n <> SLC_N THEN
+        FOR i = 1 TO SLC_N
+            FOR k = 1 TO n
+                IF SLC_W(k).sel THEN IF SLC_inside%(SLC_W(k), SLC_I(i)) _ORELSE SLC_inside%(SLC_I(i), SLC_W(k)) THEN SLC_I(i).sel = -1: EXIT FOR
+            NEXT k
+        NEXT i
+    END IF
     SLC_redraw
 END SUB
+
+FUNCTION SLC_inside% (a AS SLC_ITEM, b AS SLC_ITEM)
+    SLC_inside% = (a.x >= b.x _ANDALSO a.y >= b.y _ANDALSO a.x + a.w <= b.x + b.w _ANDALSO a.y + a.h <= b.y + b.h)
+END FUNCTION
 
 FUNCTION SLC_picked&
     DIM i AS LONG, n AS LONG
@@ -121,7 +163,7 @@ END SUB
 SUB SLC_at (x AS LONG, y AS LONG)
     DIM sx AS INTEGER, sy AS INTEGER
     sx = _MAX(-32000, _MIN(32000, INT(MOUSE.FX + .5))): sy = _MAX(-32000, _MIN(32000, INT(MOUSE.FY + .5)))
-    IF MODIFIERS.alt% = 0 THEN GRID_snap_xy sx, sy
+    IF MODIFIERS.alt% = 0 THEN GRID_snap_xy sx, sy: IF GDL_snap_edge%(sx, sy, MOUSE.FX, MOUSE.FY) THEN SLC_redraw
     x = _MAX(0, _MIN(SCRN.canvasW&, sx)): y = _MAX(0, _MIN(SCRN.canvasH&, sy))
 END SUB
 
@@ -225,8 +267,13 @@ SUB SLC_hold
         CASE SLC_DO_MOVE ' (the pressed one lands on the grid, the others go along)
             x = SLC_W(SLC.k).x + INT(MOUSE.FX - SLC.fx + .5): y = SLC_W(SLC.k).y + INT(MOUSE.FY - SLC.fy + .5)
             IF MODIFIERS.shift% THEN IF ABS(MOUSE.FX - SLC.fx) >= ABS(MOUSE.FY - SLC.fy) THEN y = SLC_W(SLC.k).y ELSE x = SLC_W(SLC.k).x
-            DIM sx AS INTEGER, sy AS INTEGER
-            sx = _MAX(-32000, _MIN(32000, x)): sy = _MAX(-32000, _MIN(32000, y)): IF MODIFIERS.alt% = 0 THEN GRID_snap_xy sx, sy
+            DIM sx AS INTEGER, sy AS INTEGER, bx AS DOUBLE, by AS DOUBLE, hx AS INTEGER, hy AS INTEGER
+            sx = _MAX(-32000, _MIN(32000, x)): sy = _MAX(-32000, _MIN(32000, y)): IF MODIFIERS.alt% = 0 THEN
+                GRID_snap_xy sx, sy
+                GDL_snap_box CDBL(x), CDBL(y), CDBL(x) + SLC_W(SLC.k).w, CDBL(y) + SLC_W(SLC.k).h, bx, by, hx, hy
+                IF hx _ANDALSO (MODIFIERS.shift% = 0 _ORELSE x <> SLC_W(SLC.k).x) THEN sx = x + INT(bx + .5)
+                IF hy _ANDALSO (MODIFIERS.shift% = 0 _ORELSE y <> SLC_W(SLC.k).y) THEN sy = y + INT(by + .5)
+            END IF
             SLC_shift sx - SLC_W(SLC.k).x, sy - SLC_W(SLC.k).y
         CASE SLC_DO_SIZE
             w = SLC_W(SLC.k)
@@ -339,11 +386,20 @@ SUB SLC_action (act AS INTEGER)
             IF act = SLC_ACT_DELETE _ANDALSO SLC_picked& = 0 THEN EXIT SUB
             SLC_begin
             FOR i = 1 TO SLC_N
-                IF act = SLC_ACT_DELETE _ANDALSO SLC_I(i).sel = 0 THEN k = k + 1: SLC_I(k) = SLC_I(i): SLC_NM(k) = SLC_NM(i)
+                IF act = SLC_ACT_DELETE _ANDALSO SLC_I(i).sel = 0 THEN k = k + 1: SLC_I(k) = SLC_I(i): SLC_NM(k) = SLC_NM(i): SLC_FD(k) = SLC_FD(i)
             NEXT i
             SLC_N = k: SLC.hov = 0
             SLC_commit "Delete Slices"
         CASE SLC_ACT_ALL: FOR i = 1 TO SLC_N: SLC_I(i).sel = -1: NEXT i
+        CASE SLC_ACT_DIR: SLC_choose_dir
+        CASE SLC_ACT_DIR_NONE: SLC_begin: SLC_DIR = "": SLC_commit "Slices: Ask Where to Export"
+        CASE SLC_ACT_COLS, SLC_ACT_ROWS, SLC_ACT_CELLS: SLC_divide_ask act
+        CASE SLC_ACT_BY_GROUP
+            SLC_begin
+            FOR i = 1 TO SLC_N
+                IF SLC_I(i).sel _ANDALSO INSTR(SLC_FD(i), "{group}") = 0 THEN SLC_FD(i) = "{group}" + _IIF(LEN(SLC_FD(i)), "/", "") + SLC_FD(i)
+            NEXT i
+            SLC_commit "Slices: A Folder a Group"
         CASE SLC_ACT_EXPORT, SLC_ACT_EXPORT_SEL: SLC_export_ask act = SLC_ACT_EXPORT_SEL
     END SELECT
     SLC_redraw
@@ -370,10 +426,72 @@ FUNCTION SLC_enabled% (act AS INTEGER)
         CASE SLC_ACT_FRAMES: SLC_enabled% = (ANIM.active <> 0)
         CASE SLC_ACT_SEL: SLC_enabled% = SELECTION_has_active%
         CASE SLC_ACT_RENAME: SLC_enabled% = (SLC_picked& = 1)
-        CASE SLC_ACT_DELETE, SLC_ACT_EXPORT_SEL: SLC_enabled% = (SLC_picked& > 0)
+        CASE SLC_ACT_DIR_NONE: SLC_enabled% = (LEN(SLC_DIR) > 0)
+        CASE SLC_ACT_DELETE, SLC_ACT_EXPORT_SEL, SLC_ACT_COLS, SLC_ACT_ROWS, SLC_ACT_CELLS, SLC_ACT_BY_GROUP: SLC_enabled% = (SLC_picked& > 0)
         CASE SLC_ACT_CLEAR, SLC_ACT_EXPORT, SLC_ACT_ALL: SLC_enabled% = (SLC_N > 0)
         CASE ELSE: SLC_enabled% = -1
     END SELECT
+END FUNCTION
+
+''
+' DIVIDE: how many (or how big: "16PX"); a grid is COLUMNS X ROWS.
+SUB SLC_divide_ask (act AS INTEGER)
+    STATIC lastN(0 TO 2) AS STRING
+    DIM t AS STRING, k AS INTEGER, a AS STRING, b AS STRING
+    k = act - SLC_ACT_COLS
+    IF SLC_picked& = 0 THEN STATUS_flash "DIVIDE: SELECT A SLICE FIRST": EXIT SUB
+    IF LEN(lastN(k)) = 0 THEN lastN(k) = _IIF(k = 2, "4 x 4", "4")
+    SLC.mode = SLC_DO_DONE
+    t = LPPR_prompt$("Divide Slice", _IIF(k = 0, "How many columns (or 16px = that wide):", _IIF(k = 1, "How many rows (or 16px = that high):", "Columns x rows (or 16px x 16px = that big):")), lastN(k))
+    IF LEN(_TRIM$(t)) = 0 THEN EXIT SUB
+    a = LCASE$(t): b = a
+    IF k = 2 THEN
+        DO WHILE INSTR(a, "px"): MID$(a, INSTR(a, "px"), 2) = "##": LOOP ' (the X of PX is not the X between)
+        IF INSTR(a, "x") THEN b = MID$(a, INSTR(a, "x") + 1): a = LEFT$(a, INSTR(a, "x") - 1) ELSE b = a
+    END IF
+    IF INSTR(a, "px") THEN MID$(a, INSTR(a, "px"), 2) = "##"
+    IF INSTR(b, "px") THEN MID$(b, INSTR(b, "px"), 2) = "##"
+    IF VAL(a) < 1 _ORELSE VAL(b) < 1 THEN STATUS_flash "DIVIDE: A NUMBER FROM 1 UP": EXIT SUB
+    lastN(k) = t
+    SLC_begin
+    IF SLC_divide%(_IIF(k = 1, 1, _MIN(99999, VAL(a))), k <> 1 _ANDALSO INSTR(a, "##") > 0, _IIF(k = 0, 1, _MIN(99999, VAL(b))), k <> 0 _ANDALSO INSTR(b, "##") > 0) THEN SLC_commit "Divide Slice"
+END SUB
+
+''
+' Every selected slice becomes c columns by r rows (cPx / rPx: as many as fit, c / r pixels each,
+' the last one what is left). The pieces are selected. FALSE = they would be too many.
+FUNCTION SLC_divide% (c AS LONG, cPx AS INTEGER, r AS LONG, rPx AS INTEGER)
+    DIM i AS LONG, k AS LONG, n AS LONG, nx AS LONG, ny AS LONG, u AS LONG, v AS LONG, pass AS INTEGER, x1 AS LONG, y1 AS LONG
+    DIM was AS LONG, fd AS STRING
+    REDIM it(1 TO _MAX(1, SLC_N)) AS SLC_ITEM, nm(1 TO _MAX(1, SLC_N)) AS STRING, f(1 TO _MAX(1, SLC_N)) AS STRING
+    was = SLC_N
+    FOR i = 1 TO was: it(i) = SLC_I(i): nm(i) = SLC_NM(i): f(i) = SLC_FD(i): NEXT i
+    FOR pass = 1 TO 2 ' (count, then make)
+        n = 0
+        FOR i = 1 TO was
+            nx = 1: ny = 1
+            IF it(i).sel THEN
+                nx = _IIF(cPx, (it(i).w + c - 1) \ c, _MIN(c, it(i).w)): ny = _IIF(rPx, (it(i).h + r - 1) \ r, _MIN(r, it(i).h))
+            END IF
+            IF pass = 1 THEN
+                n = n + nx * ny
+            ELSE
+                fd = f(i): k = 0
+                FOR v = 0 TO ny - 1
+                    FOR u = 0 TO nx - 1
+                        x1 = _IIF(cPx, u * c, it(i).w * u \ nx): y1 = _IIF(rPx, v * r, it(i).h * v \ ny): k = k + 1
+                        SLC_add it(i).x + x1, it(i).y + y1, _IIF(cPx, _MIN(c, it(i).w - x1), it(i).w * (u + 1) \ nx - x1), _IIF(rPx, _MIN(r, it(i).h - y1), it(i).h * (v + 1) \ ny - y1), nm(i) + _IIF(nx * ny > 1, " " + _TOSTR$(k), "")
+                        SLC_I(SLC_N).fmt = it(i).fmt: SLC_I(SLC_N).mag = it(i).mag: SLC_I(SLC_N).sel = it(i).sel: SLC_FD(SLC_N) = fd
+                    NEXT u
+                NEXT v
+            END IF
+        NEXT i
+        IF pass = 1 THEN
+            IF n > SLC_MAX THEN STATUS_flash "DIVIDE:" + STR$(n) + " SLICES ARE TOO MANY (" + _TOSTR$(SLC_MAX) + ")": EXIT FUNCTION
+            SLC_N = 0: SLC.hov = 0
+        END IF
+    NEXT pass
+    SLC_divide% = -1
 END FUNCTION
 
 SUB SLC_rename
@@ -404,10 +522,17 @@ SUB SLC_register_menu (root AS INTEGER)
     MENUBAR_register_submenu_child "FROM GRID", "", root, SLC_ACT_GRID, c
     MENUBAR_register_submenu_child "FROM SELECTION", "", root, SLC_ACT_SEL, c
     MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "DIVIDE INTO COLUMNS...", "", root, SLC_ACT_COLS, c
+    MENUBAR_register_submenu_child "DIVIDE INTO ROWS...", "", root, SLC_ACT_ROWS, c
+    MENUBAR_register_submenu_child "DIVIDE INTO A GRID...", "", root, SLC_ACT_CELLS, c
+    MENUBAR_register_submenu_divider root, c
     MENUBAR_register_submenu_child "RENAME...", "", root, SLC_ACT_RENAME, c
     MENUBAR_register_submenu_child "DELETE SELECTED", "Del", root, SLC_ACT_DELETE, c
     MENUBAR_register_submenu_child "DELETE ALL", "", root, SLC_ACT_CLEAR, c
     MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "A FOLDER FOR EACH LAYER GROUP", "", root, SLC_ACT_BY_GROUP, c
+    MENUBAR_register_submenu_child "EXPORT FOLDER...", "", root, SLC_ACT_DIR, c
+    MENUBAR_register_submenu_child "ASK WHERE TO EXPORT", "", root, SLC_ACT_DIR_NONE, c
     MENUBAR_register_submenu_child "EXPORT SLICES...", "", root, SLC_ACT_EXPORT, c
 END SUB
 
@@ -416,6 +541,12 @@ SUB SLC_register_commands
     CMD_register "Slices from Frames", "", CMD_CAT_TOOL, SLC_ACT_FRAMES
     CMD_register "Slices from Grid", "", CMD_CAT_TOOL, SLC_ACT_GRID
     CMD_register "Slice from Selection", "", CMD_CAT_TOOL, SLC_ACT_SEL
+    CMD_register "Divide Slice into Columns", "", CMD_CAT_TOOL, SLC_ACT_COLS
+    CMD_register "Divide Slice into Rows", "", CMD_CAT_TOOL, SLC_ACT_ROWS
+    CMD_register "Divide Slice into a Grid", "", CMD_CAT_TOOL, SLC_ACT_CELLS
+    CMD_register "Slices: A Folder for Each Layer Group", "", CMD_CAT_TOOL, SLC_ACT_BY_GROUP
+    CMD_register "Slices: Set the Export Folder", "", CMD_CAT_FILE, SLC_ACT_DIR
+    CMD_register "Slices: Ask Where to Export", "", CMD_CAT_FILE, SLC_ACT_DIR_NONE
     CMD_register "Rename Slice", "", CMD_CAT_TOOL, SLC_ACT_RENAME
     CMD_register "Delete Selected Slices", "", CMD_CAT_TOOL, SLC_ACT_DELETE
     CMD_register "Delete All Slices", "", CMD_CAT_TOOL, SLC_ACT_CLEAR
@@ -432,6 +563,11 @@ SUB SLC_menu_build
     VECM_row n, _IIF(k, _TOSTR$(k) + _IIF(k = 1, " SLICE", " SLICES"), "SLICES"), "", -1, 0
     VECM_line n
     VECM_row n, "RENAME...", "", SLC_ACT_RENAME, SLC_enabled%(SLC_ACT_RENAME)
+    VECM_row n, "DIVIDE INTO COLUMNS...", "", SLC_ACT_COLS, k > 0
+    VECM_row n, "DIVIDE INTO ROWS...", "", SLC_ACT_ROWS, k > 0
+    VECM_row n, "DIVIDE INTO A GRID...", "", SLC_ACT_CELLS, k > 0
+    VECM_line n
+    VECM_row n, "A FOLDER FOR EACH GROUP", "", SLC_ACT_BY_GROUP, k > 0
     VECM_row n, "EXPORT SELECTED...", "", SLC_ACT_EXPORT_SEL, k > 0
     VECM_row n, "DELETE", "Del", SLC_ACT_DELETE, k > 0
     VECM_line n
@@ -452,28 +588,91 @@ END SUB
 ' =============================================================================
 
 ''
-' Slice i's file in folder d (which ends with a separator): its name, with a number when an
+' The layer group slice i shows: of the groups at the top level, the one with the most of its
+' pixels there (looked up at 16 x 16 places). "" = none.
+FUNCTION SLC_group$ (i AS LONG)
+    DIM l AS LONG, g AS LONG, u AS INTEGER, v AS INTEGER, x AS LONG, y AS LONG, n AS LONG, best AS LONG, bn AS LONG, oldS AS LONG, cnt(1 TO MAX_LAYERS) AS LONG
+    oldS = _SOURCE
+    FOR l = 1 TO MAX_LAYERS
+        IF LAYERS(l).imgHandle < -1 _ANDALSO LAYERS(l).layerType <> LAYER_TYPE_GROUP _ANDALSO LAYERS(l).parentGroupIdx > 0 _ANDALSO LAYERS(l).visible THEN
+            g = l: u = 0
+            DO WHILE LAYERS(g).parentGroupIdx > 0 _ANDALSO u < MAX_LAYERS: g = LAYERS(g).parentGroupIdx: u = u + 1: LOOP
+            IF LAYERS_groups_shown%((l)) THEN
+                n = 0: _SOURCE LAYERS(l).imgHandle
+                FOR v = 0 TO 15
+                    y = SLC_I(i).y + ((v * 2 + 1) * SLC_I(i).h) \ 32 + LAYERS(l).apronH
+                    FOR u = 0 TO 15
+                        x = SLC_I(i).x + ((u * 2 + 1) * SLC_I(i).w) \ 32 + LAYERS(l).apronW
+                        IF x >= 0 _ANDALSO y >= 0 _ANDALSO x < _WIDTH(LAYERS(l).imgHandle) _ANDALSO y < _HEIGHT(LAYERS(l).imgHandle) THEN n = n - (_ALPHA32(POINT(x, y)) > 0)
+                    NEXT u
+                NEXT v
+                cnt(g) = cnt(g) + n
+                IF cnt(g) > bn THEN bn = cnt(g): best = g
+            END IF
+        END IF
+    NEXT l
+    _SOURCE oldS
+    IF best THEN SLC_group$ = _TRIM$(LAYERS(best).label)
+END FUNCTION
+
+''
+' Slice i's folder under the export folder, "{group}" filled in ("" or ending with a separator).
+' It never leads out of the export folder.
+FUNCTION SLC_folder$ (i AS LONG)
+    DIM a(0) AS STRING, n AS INTEGER, k AS INTEGER, p AS LONG, r AS STRING, g AS STRING
+    IF LEN(SLC_FD(i)) = 0 THEN EXIT FUNCTION
+    IF INSTR(LCASE$(SLC_FD(i)), "{group}") THEN g = SLC_group$(i): IF LEN(g) THEN g = EXPLX_safe_file$(g)
+    n = CLAY_split_path%(CLAY_slashes$(SLC_FD(i)), a())
+    FOR k = 1 TO n
+        DO
+            p = INSTR(LCASE$(a(k)), "{group}"): IF p = 0 THEN EXIT DO
+            a(k) = LEFT$(a(k), p - 1) + g + MID$(a(k), p + 7)
+            IF INSTR(LCASE$(g), "{group}") THEN EXIT DO
+        LOOP
+        a(k) = _TRIM$(a(k))
+        IF LEN(a(k)) > 0 _ANDALSO a(k) <> "." _ANDALSO a(k) <> ".." THEN r = r + EXPLX_safe_file$(a(k)) + PATHS_sep$
+    NEXT k
+    SLC_folder$ = r
+END FUNCTION
+
+''
+' Slice i's file as seen from the export folder: its folder and name, with a number when an
 ' earlier one (so many of them, picked) has it already.
 FUNCTION SLC_file$ (i AS LONG, picked AS INTEGER)
-    DIM t AS STRING, k AS LONG, n AS INTEGER
-    t = LCASE$(EXPLX_safe_file$(SLC_NM(i)))
+    DIM t AS STRING, k AS LONG, n AS INTEGER, d AS STRING
+    t = LCASE$(EXPLX_safe_file$(SLC_NM(i))): d = SLC_folder$(i)
     FOR k = 1 TO i - 1
-        IF picked = 0 _ORELSE SLC_I(k).sel <> 0 THEN IF SLC_I(k).fmt = SLC_I(i).fmt THEN n = n - (LCASE$(EXPLX_safe_file$(SLC_NM(k))) = t)
+        IF picked = 0 _ORELSE SLC_I(k).sel <> 0 THEN IF SLC_I(k).fmt = SLC_I(i).fmt THEN IF LCASE$(EXPLX_safe_file$(SLC_NM(k))) = t THEN n = n - (LCASE$(SLC_folder$(k)) = LCASE$(d))
     NEXT k
-    SLC_file$ = EXPLX_safe_file$(SLC_NM(i)) + _IIF(n, " (" + _TOSTR$(n + 1) + ")", "") + "." + LCASE$(VEC_word$(SLC_FORMATS, SLC_I(i).fmt))
+    SLC_file$ = d + EXPLX_safe_file$(SLC_NM(i)) + _IIF(n, " (" + _TOSTR$(n + 1) + ")", "") + "." + LCASE$(VEC_word$(SLC_FORMATS, SLC_I(i).fmt))
 END FUNCTION
+
+SUB SLC_choose_dir
+    DIM d AS STRING
+    d = SLC_DIR: IF LEN(d) = 0 THEN d = EXPLX_default_dest$
+    POINTER_hide_for_dialog
+    d = DRAW_choose_folder$("SLICES GO TO", d)
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+    IF LEN(d) = 0 THEN EXIT SUB
+    SLC_begin: SLC_DIR = SLC_tidy$(CLAY_abs$(d)): SLC_commit "Slices: Export Folder"
+END SUB
 
 SUB SLC_export_ask (picked AS INTEGER)
     STATIC lastDir AS STRING
     DIM d AS STRING, i AS LONG, n AS LONG
     IF SLC_N = 0 THEN STATUS_flash "EXPORT SLICES: THERE ARE NONE - TOOLS > SLICES MAKES THEM": EXIT SUB
     IF LEN(lastDir) = 0 THEN lastDir = EXPLX_default_dest$
-    POINTER_hide_for_dialog
-    d = DRAW_choose_folder$("EXPORT SLICES TO", lastDir)
-    POINTER_show_after_dialog
-    MOUSE_cleanup_after_dialog FALSE
-    IF LEN(d) = 0 THEN EXIT SUB
-    lastDir = d
+    IF LEN(SLC_DIR) THEN
+        d = SLC_DIR
+    ELSE
+        POINTER_hide_for_dialog
+        d = DRAW_choose_folder$("EXPORT SLICES TO", lastDir)
+        POINTER_show_after_dialog
+        MOUSE_cleanup_after_dialog FALSE
+        IF LEN(d) = 0 THEN EXIT SUB
+        lastDir = d
+    END IF
     FOR i = 1 TO SLC_N
         IF picked = 0 _ORELSE SLC_I(i).sel <> 0 THEN n = n - (_FILEEXISTS(d + PATHS_sep$ + SLC_file$(i, picked)) <> 0)
     NEXT i
@@ -495,6 +694,7 @@ FUNCTION SLC_export& (dir AS STRING, picked AS INTEGER)
             IF img < -1 THEN
                 _DONTBLEND img: _DONTBLEND f
                 _PUTIMAGE (0, 0)-(_WIDTH(img) - 1, _HEIGHT(img) - 1), f, img, (SLC_I(i).x, SLC_I(i).y)-(SLC_I(i).x + SLC_I(i).w - 1, SLC_I(i).y + SLC_I(i).h - 1)
+                IF LEN(SLC_FD(i)) THEN SEAS_mkdirs d + SLC_folder$(i) ELSE SEAS_mkdirs d
                 IF EXPLX_save_image%(d + SLC_file$(i, picked), img) THEN n = n + 1 ELSE bad = -1
                 _FREEIMAGE img
             ELSE
@@ -547,5 +747,6 @@ FUNCTION SLC_dump$
     FOR i = 1 TO _MIN(SLC_N, 40)
         s = s + "SLICEB" + DOCK_n$(i) + DOCK_n$(SLC_I(i).x) + DOCK_n$(SLC_I(i).y) + DOCK_n$(SLC_I(i).w) + DOCK_n$(SLC_I(i).h) + DOCK_n$(-(SLC_I(i).sel <> 0)) + " " + SLC_NM(i) + CHR$(10) + "SLICEF" + DOCK_n$(i) + " " + VEC_word$(SLC_FORMATS, SLC_I(i).fmt) + DOCK_n$(SLC_I(i).mag) + " " + SLC_file$(i, 0) + CHR$(10)
     NEXT i
+    s = s + "SLICED " + SLC_DIR + CHR$(10)
     SLC_dump$ = s
 END FUNCTION

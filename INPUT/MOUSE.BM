@@ -376,6 +376,7 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
             CHARMAP_char_grid_snap_xy MOUSE.X%, MOUSE.Y%
         ELSE
             GRID_snap_xy MOUSE.X%, MOUSE.Y%
+            IF GDL_tool% THEN GDL_snap_px MOUSE.X%, MOUSE.Y% ' (guides, slices - TOOLS/GUIDES)
         END IF
     END IF
 
@@ -895,6 +896,14 @@ END FUNCTION
 
 
 ''
+' TRUE over the menu bar, its open menu or one of its flyouts.
+'
+FUNCTION MOUSE_over_menus% (rawX AS INTEGER, rawY AS INTEGER)
+    MOUSE_over_menus% = MENUBAR_in_bounds%(rawX%, rawY%) OR MENUBAR_submenu_in_bounds%(rawX%, rawY%) OR MENUBAR_recent_in_bounds%(rawX%, rawY%) OR MENUBAR_random_in_bounds%(rawX%, rawY%) OR MENUBAR_transform_in_bounds%(rawX%, rawY%) OR MENUBAR_overflow_in_bounds%(rawX%, rawY%) OR MENUBAR_pvw_in_bounds%(rawX%, rawY%) OR MENUBAR_pvw_recent_in_bounds%(rawX%, rawY%) OR MENUBAR_export_in_bounds%(rawX%, rawY%) OR MENUBAR_generic_in_bounds%(rawX%, rawY%)
+END FUNCTION
+
+
+''
 ' Menu bar click handling.
 ' Returns TRUE if click was consumed (caller should EXIT SUB).
 '
@@ -907,7 +916,7 @@ FUNCTION MOUSE_handle_menubar_click% (rawX AS INTEGER, rawY AS INTEGER)
     IF NOT (SCRN.showMenubar% AND MENU_BAR.visible%) THEN EXIT FUNCTION
     IF NOT (MOUSE.B1% AND NOT MOUSE.OLD_B1%) THEN EXIT FUNCTION
 
-    IF MENUBAR_in_bounds%(rawX%, rawY%) OR MENUBAR_submenu_in_bounds%(rawX%, rawY%) OR MENUBAR_recent_in_bounds%(rawX%, rawY%) OR MENUBAR_random_in_bounds%(rawX%, rawY%) OR MENUBAR_transform_in_bounds%(rawX%, rawY%) OR MENUBAR_overflow_in_bounds%(rawX%, rawY%) OR MENUBAR_pvw_in_bounds%(rawX%, rawY%) OR MENUBAR_pvw_recent_in_bounds%(rawX%, rawY%) OR MENUBAR_export_in_bounds%(rawX%, rawY%) OR MENUBAR_generic_in_bounds%(rawX%, rawY%) THEN
+    IF MOUSE_over_menus%(rawX%, rawY%) THEN
         MENUBAR_handle_click rawX%, rawY%
         MOUSE.UI_CHROME_CLICKED%    = TRUE
         MOUSE.OLD_B1%               = MOUSE.B1%
@@ -2716,7 +2725,7 @@ SUB MOUSE_tool_bezier ()
         IF BEZIER.POINT_COUNT >= 2 THEN
             DIM bez_dist2first AS SINGLE
             bez_dist2first! = SQR((bez_x% - BEZIER_PTS(0).AX) ^ 2 + (bez_y% - BEZIER_PTS(0).AY) ^ 2)
-            IF bez_dist2first! <= 5 THEN
+            IF bez_dist2first! <= BEZIER_reach!(8) THEN
                 ' Snap closing anchor to first anchor, enter ANCHORING so user can drag the handle
                 ' before committing — allows smooth closure (e.g. 4-point circle)
                 BEZIER_PTS(BEZIER.POINT_COUNT).AX  = BEZIER_PTS(0).AX
@@ -2736,10 +2745,10 @@ SUB MOUSE_tool_bezier ()
         ' 2. In PLACED state: hit-test existing anchors and handles for live drag-editing
         IF BEZIER.STATE = BEZIER_STATE_PLACED AND BEZIER.POINT_COUNT > 0 THEN
             DIM bez_hi AS INTEGER, bez_hitD AS SINGLE
-            ' Check anchors first (grab radius 5 canvas-px)
+            ' Check anchors first (in reach of the pointer on the screen, at any zoom)
             FOR bez_hi% = 0 TO BEZIER.POINT_COUNT - 1
                 bez_hitD! = SQR((bez_x% - BEZIER_PTS(bez_hi%).AX) ^ 2 + (bez_y% - BEZIER_PTS(bez_hi%).AY) ^ 2)
-                IF bez_hitD! <= 5 THEN
+                IF bez_hitD! <= BEZIER_reach!(7) THEN
                     BEZIER.DRAG_IDX    = bez_hi%
                     BEZIER.DRAG_HANDLE = BEZIER_DRAG_ANCHOR
                     BEZIER.DRAG_PREV_X = bez_x%
@@ -2757,7 +2766,7 @@ SUB MOUSE_tool_bezier ()
             FOR bez_hi% = 0 TO BEZIER.POINT_COUNT - 1
                 IF BEZIER_PTS(bez_hi%).C2X <> BEZIER_PTS(bez_hi%).AX OR BEZIER_PTS(bez_hi%).C2Y <> BEZIER_PTS(bez_hi%).AY THEN
                     bez_hitD! = SQR((bez_x% - BEZIER_PTS(bez_hi%).C2X) ^ 2 + (bez_y% - BEZIER_PTS(bez_hi%).C2Y) ^ 2)
-                    IF bez_hitD! <= 5 THEN
+                    IF bez_hitD! <= BEZIER_reach!(7) THEN
                         ' Click on visible handle: drag handle immediately
                         BEZIER.DRAG_IDX    = bez_hi%
                         BEZIER.DRAG_HANDLE = BEZIER_DRAG_C2
@@ -2770,7 +2779,7 @@ SUB MOUSE_tool_bezier ()
                 END IF
                 IF BEZIER_PTS(bez_hi%).C1X <> BEZIER_PTS(bez_hi%).AX OR BEZIER_PTS(bez_hi%).C1Y <> BEZIER_PTS(bez_hi%).AY THEN
                     bez_hitD! = SQR((bez_x% - BEZIER_PTS(bez_hi%).C1X) ^ 2 + (bez_y% - BEZIER_PTS(bez_hi%).C1Y) ^ 2)
-                    IF bez_hitD! <= 5 THEN
+                    IF bez_hitD! <= BEZIER_reach!(7) THEN
                         ' Click on visible handle: drag handle immediately
                         BEZIER.DRAG_IDX    = bez_hi%
                         BEZIER.DRAG_HANDLE = BEZIER_DRAG_C1
@@ -5751,6 +5760,7 @@ FUNCTION MOUSE_should_skip_tool_actions% ()
     ' The lightbox (TOOLS/ANIM-LB): its transport bar takes a press; nothing
     ' in it reaches the tools yet.
     ANIM_LB_mouse
+    IF GDL_mouse% THEN MOUSE_should_skip_tool_actions% = TRUE: EXIT FUNCTION ' (a ruler or a guide has the pointer - TOOLS/GUIDES)
     ' Block tools when button press started on the apron (outside canvas bounds).
     ' Same lifecycle as UI_CHROME_CLICKED: consume transitions, reset on release.
     IF MOUSE.STARTED_ON_APRON% THEN
@@ -6504,6 +6514,16 @@ FUNCTION MOUSE_process_frame% (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS 
     DIM swpMenuBusy AS INTEGER
     swpMenuBusy = SWP_menu_busy%
     IF swpMenuBusy = 0 THEN
+    ' A right press while a menu of the bar is open is the menu's: nothing under it opens a menu of
+    ' its own (Rick 2026-12-23: a slice's did). Beside the menu it closes it, like a left click.
+    IF MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 _ANDALSO MENUBAR_is_open% THEN
+        IF MOUSE_over_menus%(rawX%, rawY%) = 0 THEN MENUBAR_close_all: GUI_NEEDS_REDRAW% = TRUE
+        MOUSE.UI_CHROME_CLICKED% = TRUE
+        MOUSE.OLD_B1% = MOUSE.B1%: MOUSE.OLD_B2% = MOUSE.B2%: MOUSE.OLD_B3% = MOUSE.B3%
+        MOUSE.OLD_X% = MOUSE.X%: MOUSE.OLD_Y% = MOUSE.Y%
+        MOUSE_process_frame% = FALSE
+        EXIT FUNCTION
+    END IF
     ' Side-dock edges: grab / drag / drop resizes a docked panel (GUI/DOCK-RESIZE).
     ' Before gui_early and the panels so the press isn't also a panel click;
     ' DOCK_edge_at% stays inert under menus, popups and floating windows.

@@ -6,7 +6,7 @@
 ' Interaction model:
 '   - L-CLICK: place anchor point
 '   - L-CLICK + DRAG: place anchor and set smooth control handles (mirrored)
-'   - Click near first anchor (within 5px, requires >=2 anchors): close path and commit
+'   - Click near first anchor (within 8 screen px, requires >=2 anchors): close path and commit
 '   - Enter: commit and keep tool active for next curve
 '   - ESC: cancel and restore canvas to pre-draw state
 '
