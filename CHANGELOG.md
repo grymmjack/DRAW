@@ -10,13 +10,15 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Direct Select** (`A`): move nodes and handles, bend curves, insert and delete nodes with the shape refitted, and round, chamfer or scoop out corners that can go back to sharp.
 - **Styles**: the FILL AND STROKE panel (stroke width, ends, joins, dashes, gradient stops), COPY / PASTE STYLE (`Ctrl+Shift+C` / `V`) as CSS, a default style per document, and SELECT SAME with the Magic Wand.
 - **Gradient tool** (`Alt+G`): linear, radial and conical gradients with handles, colour stops and midpoints on the canvas, on vector objects and in characters on TEXTMODE layers.
+- **Gradient and pattern bins on vectors**: the Fill tool lays the Drawer's gradients, patterns or the custom brush on objects with a click or a drag. Handles then move, stretch, size and turn them, and another bin swaps the paint in place.
+- **Stroke align**: a closed shape's stroke on its outline, outside or inside it.
 - **Cutting**: drag part of an object away with any marquee or lasso and it is cut along the selection. The Eraser cuts objects too. VECT > PATH has UNION, SUBTRACT, INTERSECT, EXCLUDE, DIVIDE and OUTLINE STROKE.
 - **TRACE BITMAP**: a picture as smooth outlines, as colour shapes, as smoothed pixel art or as its exact pixels, with a before / after preview and presets. TEXT TO OUTLINES and TEXTMODE TO RECTANGLES make shapes from text and text art.
 - **Vector animation**: objects belong to the frame they lie in, and frame commands take them along. KEY POSITION, SCALE, ROTATION and OPACITY (VECT > ANIMATE) move one object over all frames from lanes on the X-sheet.
 - **SVG, PDF, EPS and RIPscrip**: opens `.svg` and `.rip` as editable shapes; File > EXPORT SVG / PDF / EPS / RIPSCRIP. SVG goes through the clipboard both ways. EDIT SVG SOURCE opens the layer in your text editor and redraws it on every save. Export QB64 Project writes a vector layer as a SUB.
 - **Transparency tool** (`Alt+T`): fade a picture layer or vector objects along a line, and change or remove the fade later.
 - **Warp tool** (`Alt+W`): push, twirl, pinch, bloat, restore, or drag a mesh of points. HARD PIXELS makes no new colours. It bends pixels and vector paths.
-- **Slices** (`Alt+K`, TOOLS > SLICES): named boxes of the canvas, each exported as its own PNG (File > EXPORT SLICES..., `--export-slices DIR`).
+- **Slices** (`Alt+K`, TOOLS > SLICES): named boxes of the canvas, each exported as its own picture (File > EXPORT SLICES..., `--export-slices DIR`). The SLICES panel lists them, with name, place, size, format and scale.
 - New toolbox buttons: DIRECT SELECT, SLICE, TRANSPARENCY, WARP. Every built-in workspace but Annotate now has the same toolbox, in the same order. A toolbox you arranged yourself stays as it is; add the buttons in Customize Toolbars.
 - **Inkscape** keymap in Customize Controls > LOAD PRESET.
 - The Browser and file dialogs show thumbnails of SVG, RIPscrip, PDF, EPS and DeluxePaint files, and the Browser opens PSD, Aseprite and DeluxePaint files. `--thumbnail IN OUT.png` makes one without a window.

@@ -36,7 +36,7 @@ w "$(v COUNT)" "" "another tool: no panel"
 k alt+k; w "$(v COUNT)" "3 SLICES, NONE SELECTED" "the Slice tool: how many"; w "$(v PICKED)" "0" "none selected"; screenshot "slice-props-none"
 row 2; click $(( BX + 20 )) $ROWY; wait_for 0.6 "row 2"; vx_settle
 w "$(v COUNT)" "3 SLICES, 1 SELECTED" "a row clicked"; w "$(s 2)" "60 20 50 30 1 b<c" "the slice is selected"
-w "$(v NAME) $(v X) $(v Y) $(v W) $(v H) $(v FORMAT) $(v SCALE)" "b<c 60 20 50 30 PNG 1" "its values"; w "$(v FILE)" "b_c.png  50 X 30" "its file"; screenshot "slice-props-one"
+w "$(v NAME) $(v X) $(v Y) $(v W) $(v H) $(v FORMAT) $(v SCALE)" "b<c 60 20 50 30 PNG 1" "its values"; w "$(v FILE)" "b_c.png  50 X 30" "its file"; screenshot "slice-props-one"; box X; Y1=$BY
 c 20 30; w "$(v SLICES) $(v NAME)" "1 Red" "picked on the canvas: picked in the list"
 
 # 2
@@ -49,7 +49,7 @@ undo; w "$(s 1 | cut -d' ' -f6-)" "Red" "one undo for the name"
 m 20 40 40 50; w "$(v X) $(v Y)" "$(s 1 | cut -d' ' -f1,2)" "dragged on the canvas: the numbers follow"
 
 # 3
-sc 80 30; w "$(v COUNT)" "3 SLICES, 2 SELECTED" "two selected"; box NAME 2>/dev/null >/dev/null; grep -q '^LPPB NAME ' "$VX_DUMP" && fail "NAME shows for two" || pass "no NAME for two"
+sc 80 30; w "$(v COUNT)" "3 SLICES, 2 SELECTED" "two selected"; box X; (( BY < Y1 )) && pass "no NAME for two" || fail "NAME shows for two: X at $BY, was $Y1"
 turn SCALE scroll_up; w "$(g 1 | cut -d' ' -f2) $(g 2 | cut -d' ' -f2)" "3 3" "SCALE: both"; screenshot "slice-props-two"
 press ALL; w "$(v PICKED)" "3" "ALL"; press DELETE; w "$(v COUNT)" "NO SLICES - DRAG A BOX" "DELETE"; undo; w "$(v PICKED | wc -l) $(v COUNT | cut -d, -f1)" "1 3 SLICES" "Ctrl+Z"
 k b; w "$(v COUNT)" "" "the Brush tool: the panel goes"

@@ -38,10 +38,11 @@ goes through `VANM_picture&` (each cell its own objects, keyed ones on all).
 `TOOLS/VECTOR` `VEC_` pure model · `-NODES` nodes, fitting, order, align (pure) · `-RUN` `VECX_` glue ·
 `-TOOLS` `VECT_` shapes from the tools · `-SHAPES` / `-SMART` `VSH_` / `VSM_` smart shapes · `-BRUSH` `VECB_` ·
 `-ARROW` `VECA_` Move tool · `-DIRECT` `VECD_` · `-STYLE` `VECS_` · `-WAND` `VECW_` · `-ARRANGE` `VECG_` ·
-`-GRAD` `VGR_` / `VGT_` Gradient + Transparency tools · `-RASTER` `VECR_` · `-CONVERT` `VECC_` · `-SVG` `VSV_` ·
+`-GRAD` `VGR_` / `VGT_` Gradient + Transparency tools · `-PAT` `VPT_` pattern paints (pure) · `-FILL` `VFL_` the
+Drawer's bins with the Fill tool · `-RASTER` `VECR_` · `-CONVERT` `VECC_` · `-SVG` `VSV_` ·
 `-PDF` `VPD_` · `-RIP` `VRP_` · `-BOOL` `VBL_` · `-CUT` `VMC_` marquees · `-OUTLINE` `VOL_` eraser, strokes ·
 `-TEXT` `VTX_` · `-TRACE` `VTR_` + `GUI/TRACE-BITMAP` `TRB_` · `-ANIM` `VANM_` · `-MENU` `VECM_` ·
-`GUI/FILL-STROKE` `FSP_` (in the LAYER PROPERTIES panel). Any layer: `TOOLS/SLICE` `SLC_`, `TOOLS/FADE` `FAD_`,
+`GUI/FILL-STROKE` `FSP_` (in the LAYER PROPERTIES panel). Any layer: `TOOLS/SLICE` `SLC_` + `GUI/SLICE-PROPS` `SLP_`, `TOOLS/FADE` `FAD_`,
 `TOOLS/WARP` `WRP_`. `OUTPUT/THUMBS` `THM_`: every file thumbnail, `--thumbnail`.
 
 ## Rules
@@ -57,6 +58,6 @@ goes through `VANM_picture&` (each cell its own objects, keyed ones on all).
 
 - Pure BASIC: `QA/unit/vector-unit.bas`. Native: `g++ -O1 -Wall -Wextra -fsanitize=address,undefined
   DEV/vector/unit.cpp`. After a change to booleans, offsets or tracers also the fuzzers in `DEV/vector/`.
-- GUI: `QA/tests/vector-*.sh`, `slice-tool.sh`, `transparency-tool.sh`, `warp-tool.sh`, `file-thumbnails.sh`;
+- GUI: `QA/tests/vector-*.sh`, `slice-tool.sh`, `slice-props.sh`, `transparency-tool.sh`, `warp-tool.sh`, `file-thumbnails.sh`;
   helpers in `QA/vector-lib.sh`. Under Xvfb a press with Alt held never arrives: use `altdrag`.
-- Dump lines: `VEC` / `VECO` / `VECD` / `VGR*` / `VMC` / `VANMO` / `VANMK` / `FADE` / `SLICE*` / `WARP*`.
+- Dump lines: `VEC` / `VECO` / `VECD` / `VGR*` / `VMC` / `VANMO` / `VANMK` / `VFL*` / `VECP` / `VECAL` / `FADE` / `SLICE*` / `WARP*`.

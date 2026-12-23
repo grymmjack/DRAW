@@ -374,10 +374,25 @@ The marquee, ellipse, lasso and polygon selections on a vector layer.
   together, eight handles resize; double-click / RENAME... names it; arrows (Shift: `NUDGE_N`), Ctrl+A, Del, Esc;
   right-click = its menu. Edges are whole pixels, the grid's while it snaps (Alt: free), and stay on the canvas.
 - FROM FRAMES (the sprite sheet's cells, `ANIM_cell_rect%`), FROM GRID, FROM SELECTION.
-- Export: `<name>.png` of `LAYERS_flatten&`, a name used twice (case ignored) gets " (2)"; `--export-slices DIR`.
-- Of the document: chunk `drSl` ("SL01" + a line each: x y w h name), undo `HISTORY_KIND_SLICES` 26 (the list
+- Export: `<name>.png` (or its FORMAT, times its SCALE) of `LAYERS_flatten&`, a name used twice (case ignored) gets " (2)"; `--export-slices DIR`.
+- Of the document: chunk `drSl` ("SL02" + a line each: x y w h format scale name; "SL01" had no format and scale), undo `HISTORY_KIND_SLICES` 26 (the list
   before + after). `VAL("20 30")` is 2030 in QB64: cut the word out first.
-- QA `slice-tool.sh`; dump `SLICE tool count picked`, `SLICEB i x y w h sel name`.
+- The SLICES panel `GUI/SLICE-PROPS` `SLP_`, form `ASSETS/UI/slices.html`: the LAYER PROPERTIES panel's page while
+  the Slice tool is on (`LPP_sync_slices`, `LPP.layerId` = `SLP_ID`); a gesture or a typed box is one undo step.
+- QA `slice-tool.sh`, `slice-props.sh`; dump `SLICE tool count picked`, `SLICEB i x y w h sel name`, `SLICEF i format
+  scale file`.
+
+## Bins on objects, patterns, stroke align (`TOOLS/VECTOR-FILL` `VFL_`, `TOOLS/VECTOR-PAT` `VPT_`)
+
+- A pattern is a paint kind (`VEC_P_PAT`): its text is "P a b c d e f|<PNG base64>", the matrix from tile pixels to the
+  canvas. SVG `<pattern>` + `<image>`; PDF / EPS the outline as a clip over a picture of the tiles; RIP as pixels.
+- The Fill tool's style is the Drawer's (`VFL_style%`: custom brush > gradient > pattern > solid), as on pixels - not
+  `CFG.FILL_TEXTMODE_STYLE`. After a press `VFL.obj` has its handles up: a gradient's are `VGR_*` working under
+  TOOL_FILL, a pattern's `VFL_handle`. `VFL_tick%` swaps the paint when `VFL_sig$` (the bin, its colours) changes.
+- Stroke align: `VEC_O().al` (`VEC_AL_*`), `-draw-align` / `draw:align`; counts only while every run is closed
+  (`VEC_align%`). Drawn with twice the width and one side kept; exports without it get the stroke as a shape (`VOL_flat`).
+  Actions 3628-3630.
+- QA `vector-fill-paint.sh`, `vector-stroke-align.sh`, `vector-unit`; dump `VFL`, `VFLH`, `VECP`, `VECAL`.
 
 ## Transparency (V32, the Gradient tool with `VGR.what` = 2, `TOOLS/FADE` `FAD_`)
 

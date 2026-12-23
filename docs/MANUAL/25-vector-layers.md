@@ -88,9 +88,10 @@ The layer keys mean the objects while some are selected: `Ctrl+G` / `Ctrl+Shift+
 ## Colours, strokes and styles
 
 - With objects selected, any colour you pick goes to them: FG to the strokes, BG to the fills.
-- **Fill** (`F`): a click fills an object with BG, a right-click with FG, `Shift`+click colours the stroke. **Picker** (`I`) takes both colours from an object.
+- **Fill** (`F`): a click fills an object with BG, a right-click with FG, `Shift`+click colours the stroke. It lays [gradients and patterns from the Drawer](#gradient-and-pattern-bins) too. **Picker** (`I`) takes both colours from an object.
 - **VECT → FILL AND STROKE** opens the panel with everything: colours, gradient stops, width, ends, joins, dashes, corners, opacity. Only the value you change goes to the selected objects; the rest of their styles stay.
 - `Ctrl+Shift+C` / `Ctrl+Shift+V` **copy and paste a style**. It is CSS text, so it can also come from or go to a web page.
+- A closed shape's stroke lies **on the outline, outside or inside** it: ALIGN in the panel, or **VECT → STROKE**. An open line keeps the setting until you close it.
 - **VECT → STYLE → SET DEFAULT FROM SELECTION** makes new objects in this document look like the selected one. **SAVE DEFAULT AS GLOBAL** does it for all documents.
 
 ## Gradients
@@ -101,6 +102,17 @@ The **Gradient tool** (`Alt+G`) lays a gradient over the selected objects, or on
 - Click a stop to give it FG, right-click for BG, or drop a colour on it from the palette strip or the Swatches panel.
 - The **dot between two stops** is where the blend is half way.
 - Tool Options has linear, radial or conical, clamp, repeat or mirror, and whether it is on the fill or the stroke. `Shift`+drag moves the bright middle of a radial (its focus).
+
+### Gradient and pattern bins
+
+The **Fill tool** (`F`) lays the Drawer's bins on objects, just as it does on pixels. Pick a gradient (`F2`) or a pattern (`F3`), or use a custom brush, which is laid in tiles. STYLE in Tool Options switches between SOLID, GRADIENT and PATTERN.
+
+1. **Click** an object to fill it, or **drag** across it to place the gradient or move the pattern. The right button turns a gradient round or swaps a pattern's FG and BG. `Shift`+click does the stroke.
+2. The **handles stay up**. A gradient has the Gradient tool's. A pattern has a frame: its first corner moves it, the diamonds stretch it, the far corner sizes it (`Shift`: whole times), and the round one turns it (`Shift` or `Ctrl`: in steps).
+3. **Click another bin** to swap the paint and keep its place.
+4. `Enter`, `Esc` or a click on nothing ends it. Click the object with the Fill tool again to go on later.
+
+The FILL AND STROKE panel has the pattern's scale, turn and place as numbers, and **USE DRAWER** puts the picked bin on every selected object.
 
 ## Cutting, erasing and combining
 
@@ -187,7 +199,9 @@ A **slice** is a named box on the canvas that is exported as its own picture, fo
 
 1. Take the **Slice tool** (`Alt+K`) and drag a box, or use **TOOLS → SLICES** to make them from the frames, the grid or the selection.
 2. Double-click a slice to name it.
-3. **File → EXPORT SLICES...** writes `<name>.png` for each. `--export-slices DIR` does the same from the command line.
+3. **File → EXPORT SLICES...** writes a file for each. `--export-slices DIR` does the same from the command line.
+
+While the Slice tool is on, the **SLICES** panel shows how many there are and which are selected. Click a row to select a slice (`Ctrl` adds, `Shift` takes all between), then set its name, X, Y, W, H, **FORMAT** (PNG, JPG, GIF, BMP, TGA, QOI) and **SCALE** (1 to 16 times). With several selected, a change goes to all of them. **View → Panels → Layer Properties** shows or hides it.
 
 Slices are saved in the `.draw`.
 

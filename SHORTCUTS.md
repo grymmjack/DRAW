@@ -434,6 +434,8 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 |-------|--------|
 | `L` / `R` button | FG = stroke, BG = fill / swapped |
 | Fill `F`: `L-Click` · `R-Click` · `Shift+L-Click` | Fill with BG · with FG · colour the stroke with FG |
+| Fill `F` with a gradient (`F2`) / pattern (`F3`) bin or a custom brush: `L-Click` · `L-Drag` · `R-Click` · `Shift` | Lay it · along / moved by the drag · turned round / FG and BG swapped · on the stroke |
+| … its handles: `L-Drag` · another bin · `Enter` / `Esc` | Move, stretch, size, turn (`Shift`: steps) · swap the paint · done |
 | Picker `I`: `L-Click` · `Shift+L-Click` | Take stroke and fill · the stroke only |
 | Brush: `L-Click` · `Shift+L-Click` · `Esc` | A dot · a line from the last stroke's end · take the stroke back |
 | Magic Wand `W`: `L-Click` | Every object like it (what counts: Tool Options) |
@@ -468,6 +470,7 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `L-Click` · `Shift+L-Click` · `Ctrl+A` | Pick · add · all |
 | `L-Drag` a slice / handle · `Arrows` · `Shift+Arrows` | Move / resize · nudge · nudge further |
 | `Dbl-Click` · `R-Click` · `Del` | Rename · menu · delete |
+| SLICES panel | Select in the list; name, X, Y, W, H, format, scale |
 
 ### Animation
 With the Move tool, `L-Drag` a keyed object on any frame sets a position key there (VECT → ANIMATE).
@@ -1368,7 +1371,7 @@ Frame + X-sheet, Animation panel + Drawer, Move tool, every menu.
 ./DRAW.run --workspace annotate    # start in a workspace for this run
 ./DRAW.run --workspaces            # list workspaces, then exit
 ./DRAW.run logo.svg --export x.png # open vector art (.svg .rip), write .svg .pdf .eps .rip too
-./DRAW.run --export-slices DIR     # every slice of the document as a PNG
+./DRAW.run --export-slices DIR     # every slice of the document, in its own format
 ./DRAW.run --thumbnail IN OUT.png  # one small picture, no window (--size N, default 256)
 ./DRAW.run --capture               # capture the screen (hands off to a running DRAW)
 ```
