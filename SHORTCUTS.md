@@ -421,6 +421,12 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `Enter` · `Esc` | Write it and go on below · write it, done |
 | `Arrows` · `Ctrl+Z` | Move it · drop it |
 
+### RIP Button and RIP Region (RIP workspace, or the Layer menu)
+| Input | Action |
+|-------|--------|
+| `L-Drag` | A button / a region that can be clicked, as the RIP panel is set |
+| `L-Click` one | Take its text and what it sends into the panel |
+
 ### Direct Select (`A`, the white arrow)
 | Input | Action |
 |-------|--------|

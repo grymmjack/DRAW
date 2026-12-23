@@ -72,6 +72,8 @@ CONST TOOL_DIRECT         = 46 ' Direct Select, the white arrow on a vector laye
 CONST TOOL_TRANSPARENCY   = 49 ' Transparency, on vector and picture layers (Alt+T - TOOLS/VECTOR-GRAD, TOOLS/FADE)
 CONST TOOL_SLICE          = 48 ' Slice, on any layer (Alt+K - TOOLS/SLICE)
 CONST TOOL_WARP           = 29 ' Warp, on vector and picture layers (Alt+W - TOOLS/WARP)
+CONST TOOL_RIP_BUTTON     = 27 ' a BBS button on a RIP layer (TOOLS/RIP-LAYER; command buttons, as TOOL_MYPAINT)
+CONST TOOL_RIP_REGION     = 28 ' ... a place that can be clicked
 CONST TOOL_GRADIENT       = 47 ' Gradient, on vector and TEXTMODE layers (Alt+G - TOOLS/VECTOR-GRAD)
 CONST TOOL_MYPAINT        = 45 ' MyPaint brushes (Tools > MyPaint Brush - TOOLS/MYPAINT; in the toolbox as a command button: CMD_tool_on%)
 

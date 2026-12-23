@@ -193,6 +193,15 @@ The status bar shows the recording's size and, with a tool in hand, what the nex
 
 The RIP panel (where LAYER PROPERTIES is) shows the recording's size, its number of commands and how long it takes at 2400 baud. **FILL**, **LINE** and **MODE** choose the pattern, the line style and copy or XOR for what you draw next.
 
+### Buttons and regions
+
+A RIP screen can be clicked. The **RIP** workspace (`Layer > RIP BUTTON TOOL`, `RIP REGION TOOL` in any other) puts two more tools in the toolbox:
+
+- **RIP Button**: drag a box and it is a button. FG is the color of its text, BG the button's. The panel sets its LABEL, what it SENDS to the BBS (`^M` is Enter), the KEY that presses it, and its LOOK.
+- **RIP Region**: drag a box over anything you drew and it can be clicked too.
+
+FLASH turns the colors while the mouse button is down, and CLEAR SCREEN wipes the caller's screen after the click. While one of the two tools is in hand, a dashed frame shows every place that can be clicked and what it sends. The frames are not part of the picture. A click on a place takes its text into the panel, for the next one.
+
 - **Colors**: 16 at a time, out of the EGA's 64. A new EGA color takes the place of one the picture does not use; anything else becomes the nearest.
 - **Undo**: a recording only goes forward, so `Ctrl+Z` takes the last action back and no more. Turn **ONE UNDO** off in the panel for DRAW's usual undo.
 - **EXPORT...** writes the recording as a `.rip`. File > EXPORT RIPSCRIP does the same when the RIP layer is the only one showing.

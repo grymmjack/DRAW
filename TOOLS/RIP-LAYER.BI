@@ -12,7 +12,10 @@
 '            written only when it is not what is in force (rip_text 4). Fill pattern, line style and
 '            write mode come from the RIP panel (GUI/RIP-PROPS, CFG.RIP_*).
 '   undo     one step back, then the recording is what it is (CFG.RIP_ONE_UNDO: RIPL_undo_refused%).
-' QA: rip-layer.sh; DEV/vector/unit.cpp. Dump: RIPL slot bytes commands undone, RIPT the recording.
+'   buttons  the RIP Button and RIP Region tools (a RIP workspace has them in the toolbox): a box
+'            dragged is a |1B style (when it is another) + |1U, or a |1M; their places show while the
+'            tool is in hand (RIPL_overlay); a click on one says what it sends.
+' QA: rip-layer.sh, rip-buttons.sh; DEV/vector/unit.cpp. Dump: RIPL slot bytes commands undone, RIPT the recording.
 '
 ' @author Rick Christy <grymmjack@gmail.com>
 '
@@ -22,6 +25,9 @@ CONST RIPL_ACT_FIRST = 3760, RIPL_ACT_LAST = 3799
 CONST RIPL_ACT_NEW = 3760    ' Layer > NEW RIP LAYER
 CONST RIPL_ACT_FILE = 3761   ' Layer > NEW RIP LAYER FROM FILE...
 CONST RIPL_ACT_EXPORT = 3762 ' its panel's EXPORT: the recording as a .rip
+CONST RIPL_ACT_BUTTON = 3763 ' the RIP Button tool
+CONST RIPL_ACT_REGION = 3764 ' the RIP Region tool
+CONST RIPL_LOOKS = "RAISED FRAMED CHISELED SUNKEN PLAIN" ' a button's looks
 CONST RIPL_PTS = 4000        ' a stroke's points, before the ones on a line are dropped
 
 TYPE RIPL_OBJ
@@ -43,8 +49,17 @@ TYPE RIPL_OBJ
     txX     AS INTEGER ' ... from here, its top left corner
     txY     AS INTEGER
     txCol   AS _UNSIGNED LONG ' ... shown in this colour
+    look    AS INTEGER ' the next button's look (RIPL_LOOKS)
+    flash   AS INTEGER ' the next one turns its colours while it is pressed
+    wipe    AS INTEGER ' ... clears the caller's screen when it is
+    hotsId  AS LONG    ' RIPL_HOTS is this layer's ...
+    hotsLen AS LONG    ' ... when its recording was this long
 END TYPE
+DIM SHARED RIPL_LABEL AS STRING, RIPL_SENDS AS STRING, RIPL_HOTKEY AS STRING ' the next button's text, what a click sends, its key
+RIPL_LABEL = "MENU": RIPL_SENDS = "M^M"
+DIM SHARED RIPL_HOTS AS STRING ' the places that can be clicked, a line each (rip_text 3)
 DIM SHARED RIPL AS RIPL_OBJ
+RIPL.flash = -1
 DIM SHARED RIPL_X(1 TO RIPL_PTS) AS INTEGER, RIPL_Y(1 TO RIPL_PTS) AS INTEGER
 DIM SHARED RIPL_HEAD AS STRING ' the commands before the stroke's own (a palette change)
 DIM SHARED RIPL_SEED AS STRING ' the state in force before it (rip_text 4)
