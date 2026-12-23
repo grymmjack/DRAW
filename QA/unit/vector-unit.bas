@@ -14,10 +14,11 @@ DIM SHARED FAILS AS INTEGER, PASSES AS INTEGER
 '$INCLUDE:'../../TOOLS/STR-LANG.BI'
 '$INCLUDE:'../../TOOLS/DRAW-STR.BI'
 '$INCLUDE:'../../TOOLS/VECTOR.BI'
+'$INCLUDE:'../../TOOLS/VECTOR-PAT.BI'
 '$INCLUDE:'../../TOOLS/VECTOR-NODES.BI'
 '$INCLUDE:'../../TOOLS/VECTOR-SHAPES.BI'
 '$INCLUDE:'../../TOOLS/VECTOR-PDF.BI'
-DIM i AS LONG, j AS LONG, m AS VEC_MATRIX, s AS STRING, t AS STRING, w AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, ok AS INTEGER
+DIM img AS LONG, img2 AS LONG, i AS LONG, j AS LONG, m AS VEC_MATRIX, s AS STRING, t AS STRING, w AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, ok AS INTEGER
 
 ' --- numbers, colours ---
 check "n", VEC_f$(1.5) + " " + VEC_f$(-0.25) + " " + VEC_f$(3) + " " + VEC_f$(0.00001) + " " + VEC_f$(2.99999) + " " + VEC_f$(-7), "1.5 -.25 3 0 3 -7"
@@ -122,7 +123,7 @@ VEC_mat_rot m, _PI / 2, 0, 0: check "turned", LEFT$(VEC_grad_move$(s, m), 19), "
 VEC_clear 10, 10: i = VEC_new&(VEC_RECT, 0): setp i, 1, 1, 5, 5
 VEC_style_put i, VEC_css_tidy$("FILL : none ; stroke:#ff0000;stroke-width: 3px; stroke-linecap:round;stroke-linejoin:bevel;stroke-dasharray:4,2;opacity:.5;fill-rule:evenodd;stroke-opacity:.5"), ""
 s = VEC_style$(i)
-check "style text", s, "fill:none;fill-rule:evenodd;stroke:#ff0000;stroke-opacity:.502;stroke-width:3;stroke-linecap:round;stroke-linejoin:bevel;stroke-miterlimit:4;stroke-dasharray:4 2;stroke-dashoffset:0;opacity:.5"
+check "style text", s, "fill:none;fill-rule:evenodd;stroke:#ff0000;stroke-opacity:.502;stroke-width:3;stroke-linecap:round;stroke-linejoin:bevel;stroke-miterlimit:4;stroke-dasharray:4 2;stroke-dashoffset:0;opacity:.5;-draw-align:on"
 j = VEC_new&(VEC_RECT, 0): VEC_style_put j, VEC_css_tidy$(s), "": check "put on another", VEC_style$(j), s
 
 ' --- SVG out and in ---
@@ -300,6 +301,34 @@ check "a solid's group keeps its numbers", VSH_kind$(1) + " " + VSH_nums$(1) + S
 i = VEC_read%("<svg xmlns='http://www.w3.org/2000/svg' width='320' height='200'><path d='M40.5 170.5L40.51 170.5' fill='none' stroke='#fff'/></svg>", 0, 0): VEC_nodes_of 1: check "a dot is read back", STR$(VEC_N) + STR$(VEC_NC), " 1 2"
 i = VEC_read%(VEC_svg$(VEC_SVG_DRAW), 0, 0): VEC_nodes_of 1: check "and again", STR$(VEC_N) + STR$(VEC_NC), " 1 2"
 
+
+' --- where the stroke lies ---
+VEC_clear 100, 100: i = VEC_new&(VEC_RECT, 0): setp 1, 20, 20, 40, 30: VEC_O(1).sk = VEC_P_FLAT: VEC_O(1).sw = 6
+i = VEC_box%(1, -1, x1, y1, x2, y2): check "a stroke on the outline: its box", box4$(x1, y1, x2, y2), "17 17 63 53"
+VEC_O(1).al = VEC_AL_OUT: i = VEC_box%(1, -1, x1, y1, x2, y2): check "outside", box4$(x1, y1, x2, y2), "14 14 66 56"
+VEC_O(1).fk = VEC_P_NONE: check "outside: hit there only", STR$(VEC_hit%(1, 15, 30, .5, 0)) + STR$(VEC_hit%(1, 24, 30, .5, 0)), " 2 0"
+VEC_O(1).al = VEC_AL_IN: i = VEC_box%(1, -1, x1, y1, x2, y2): check "inside", box4$(x1, y1, x2, y2), "20 20 60 50"
+check "inside: hit there only", STR$(VEC_hit%(1, 15, 30, .5, 0)) + STR$(VEC_hit%(1, 24, 30, .5, 0)), " 0 2"
+i = VEC_read%(VEC_svg$(VEC_SVG_DRAW), 0, 0): check "kept in the SVG", STR$(VEC_O(1).al) + STR$(VEC_align%(1)), " 2 2"
+check "not in a plain one", STR$(INSTR(VEC_svg$(0), "align")), " 0"
+s = VEC_style$(1): VEC_O(1).al = 0: VEC_style_put 1, s, "": check "in the style", STR$(VEC_O(1).al), " 2"
+VEC_to_path 1: VEC_nodes_of 1: VEC_ND(1).cl = 0: VEC_O(1).d = VEC_nodes$: check "an open line: on it", STR$(VEC_align%(1)) + STR$(VEC_O(1).al), " 0 2"
+' --- patterns ---
+img = _NEWIMAGE(3, 2, 32): _DEST img: PSET (0, 0), _RGB32(255, 0, 0): PSET (1, 0), _RGB32(0, 255, 0): PSET (2, 1), _RGBA32(0, 0, 255, 128): _DEST _CONSOLE
+s = VPT_of$(img): i = VPT_get%(s): check "a picture as a pattern", STR$(i) + STR$(VPT_W) + STR$(VPT_H) + STR$(VPT_PX = VPT_pixels$(img)), "-1 3 2-1"
+VEC_clear 100, 100: i = VEC_new&(VEC_RECT, 0): setp 1, 0, 0, 10, 10: VEC_O(1).fk = VEC_P_PAT: VEC_O(1).fg = s: VEC_O(1).fc = _RGBA32(255, 0, 0, 128)
+VEC_mat_set m, 2, 0, 0, 2, 5, 6: VEC_apply 1, m: VPT_place VEC_O(1).fg: check "it moves with the object", VEC_mat_n$(VPT_M), "2 0 0 2 5 6"
+s = VEC_svg$(0): check "in SVG: a <pattern>", STR$(INSTR(s, "<pattern id=" + CHR$(34) + "t1") > 0) + STR$(INSTR(s, "patternTransform=" + CHR$(34) + "matrix(2 0 0 2 5 6)") > 0) + STR$(INSTR(s, "fill=" + CHR$(34) + "url(#t1)") > 0), "-1-1-1"
+i = VEC_read%(s, 0, 0): i = VPT_get%(VEC_O(1).fg): check "and back", STR$(VEC_O(1).fk) + STR$(_ALPHA32(VEC_O(1).fc)) + " " + VEC_mat_n$(VPT_M) + STR$(VPT_PX = VPT_pixels$(img)), " 3 128 2 0 0 2 5 6-1"
+i = VEC_new&(VEC_RECT, 0): setp 2, 30, 30, 10, 10: VEC_style_put 2, VEC_style$(1), "": check "with the style", STR$(VEC_O(2).fk) + STR$(VEC_O(2).fg = VEC_O(1).fg), " 3-1"
+s = VEC_svg$(0): check "one tile, one <pattern>", STR$(INSTR(INSTR(s, "<pattern ") + 9, s, "<pattern ")), " 0"
+check "the same paint wherever it lies", STR$(VEC_same_paint%(VEC_P_PAT, 0, VEC_O(1).fg, VEC_P_PAT, 0, VPT_put$(VEC_O(1).fg), 0)), "-1"
+s = "<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'><defs><pattern id='p' width='.5' height='.25'><image width='6' height='2' href='data:image/png;base64," + MID$(VEC_O(1).fg, INSTR(VEC_O(1).fg, "|") + 1) + "'/></pattern></defs><rect x='10' y='20' width='12' height='8' fill='url(#p)'/></svg>"
+i = VEC_read%(s, 0, 0): i = VPT_get%(VEC_O(1).fg): check "a pattern in parts of the box", STR$(VEC_O(1).fk) + STR$(VPT_W) + STR$(VPT_H) + " " + VEC_mat_n$(VPT_M), " 3 3 2 2 0 0 1 10 20"
+img2 = VPT_picture&(VEC_O(1).fg, 100, 100, 10, 20, 21, 27): _SOURCE img2: check "its tiles", HEX$(POINT(10, 20)) + " " + HEX$(POINT(17, 22)) + " " + HEX$(POINT(9, 20)) + " " + HEX$(POINT(13, 24)), "FFFF0000 FFFF0000 0 FF00FF00": _SOURCE 0
+VPD_PLAIN = -1: VPD_begin 100, 100, 0: VPD_layer_begin 1: VPD_model: VPD_layer_end 1, "": s = VPD_end$("t", 0): check "PDF: a picture in the outline", STR$(INSTR(s, "re" + CHR$(10) + "W n") > 0) + STR$(INSTR(s, "/Subtype /Image /Width 14 /Height 10") > 0), "-1-1"
+VPD_begin 100, 100, -1: VPD_layer_begin 1: VPD_model: VPD_layer_end 1, "": s = VPD_end$("t", 0): check "EPS too", STR$(INSTR(s, "clip newpath") > 0) + STR$(INSTR(s, "/ImageType 3") > 0), "-1-1"
+
 PRINT _TRIM$(STR$(PASSES)); "/"; _TRIM$(STR$(PASSES + FAILS)); " pass"
 SYSTEM -(FAILS > 0)
 
@@ -367,6 +396,7 @@ END FUNCTION
 '$INCLUDE:'../../TOOLS/STR-LANG.BM'
 '$INCLUDE:'../../TOOLS/DRAW-STR.BM'
 '$INCLUDE:'../../TOOLS/VECTOR.BM'
+'$INCLUDE:'../../TOOLS/VECTOR-PAT.BM'
 '$INCLUDE:'../../TOOLS/VECTOR-NODES.BM'
 '$INCLUDE:'../../TOOLS/VECTOR-SHAPES.BM'
 '$INCLUDE:'../../TOOLS/VECTOR-PDF.BM'

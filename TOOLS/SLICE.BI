@@ -4,13 +4,16 @@ $INCLUDEONCE
 ' each exported as its own picture. The Slice tool (TOOL_SLICE, any layer): drag on empty canvas
 ' makes one, a click picks one (Shift: more), a drag moves, its handles resize; Delete, arrows,
 ' double-click = rename, right-click = the menu. TOOLS > SLICES makes them from the frames, the
-' grid or the selection. File > EXPORT SLICES..., --export-slices DIR: <name>.png of all that is
-' visible. Edges land on whole pixels, on the grid while it snaps.
+' grid or the selection. File > EXPORT SLICES..., --export-slices DIR: <name>.png (...) of all that is
+' visible, in its own format (SLC_FORMATS) and at its own scale. Edges land on whole pixels, on the grid while it snaps.
 ' They belong to the document: the .draw's "drSl" chunk, undo HISTORY_KIND_SLICES.
-' QA: SLICE / SLICEB dump lines, slice-tool.sh.
+' Their numbers: the SLICES panel (GUI/SLICE-PROPS).
+' QA: SLICE / SLICEB dump lines, slice-tool.sh, slice-props.sh.
 ' =============================================================================
 
 CONST SLC_MAX = 1024
+CONST SLC_FORMATS = "PNG JPG GIF BMP TGA QOI"
+CONST SLC_MAG_MAX = 16
 CONST SLC_ACT_FIRST = 3700
 CONST SLC_ACT_TOOL = 3700
 CONST SLC_ACT_FRAMES = 3701 ' a slice for every frame
@@ -36,6 +39,8 @@ TYPE SLC_ITEM
     w   AS LONG
     h   AS LONG
     sel AS INTEGER
+    fmt AS INTEGER ' its file: which of SLC_FORMATS
+    mag AS INTEGER ' ... and how many times its size
 END TYPE
 
 TYPE SLC_OBJ

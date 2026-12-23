@@ -1,0 +1,136 @@
+''
+' DRAW - GUI/SLICE-PROPS.BM
+' =============================================================================
+' The SLICES panel. See SLICE-PROPS.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' TRUE while the panel is the slices' (Alt's picker comes back to the tool: it stays).
+FUNCTION SLP_on%
+    SLP_on% = (CURRENT_TOOL% = TOOL_SLICE _ORELSE (CURRENT_TOOL% = TOOL_PICKER _ANDALSO PREVIOUS_TOOL% = TOOL_SLICE))
+END FUNCTION
+
+FUNCTION SLP_file$
+    SLP_file$ = "ASSETS/UI/slices.html"
+END FUNCTION
+
+''
+' What the form is made from: its page and the slices' names.
+FUNCTION SLP_key$
+    DIM s AS STRING, i AS LONG
+    FOR i = 1 TO SLC_N: s = s + SLC_NM(i) + CHR$(10): NEXT i
+    SLP_key$ = "SLP" + STR$(gj_file_stamp&&(SLP_file$ + CHR$(0))) + CHR$(10) + s
+END FUNCTION
+
+''
+' The page with a row for each slice ("" = there is no page).
+FUNCTION SLP_form$
+    DIM t AS STRING, r AS STRING, p AS LONG, i AS LONG
+    t = SETUX_read$(SLP_file$)
+    p = INSTR(t, "<!--#SLICES-->")
+    IF p = 0 THEN UX_LAST_ERROR = "NO " + SLP_file$: EXIT FUNCTION
+    FOR i = 1 TO SLC_N: r = r + "<option value='" + _TOSTR$(i) + "'>" + _TOSTR$(i) + " " + SLP_esc$(SLC_NM(i)) + "</option>": NEXT i
+    SLP_form$ = LEFT$(t, p - 1) + r + MID$(t, p + 14)
+END FUNCTION
+
+FUNCTION SLP_esc$ (t AS STRING)
+    DIM i AS LONG, s AS STRING
+    FOR i = 1 TO LEN(t)
+        SELECT CASE MID$(t, i, 1)
+            CASE "&": s = s + "&amp;"
+            CASE "<": s = s + "&lt;"
+            CASE ">": s = s + "&gt;"
+            CASE "{": s = s + "&#123;"
+            CASE ELSE: s = s + MID$(t, i, 1)
+        END SELECT
+    NEXT i
+    SLP_esc$ = s
+END FUNCTION
+
+FUNCTION SLP_first&
+    DIM i AS LONG
+    FOR i = 1 TO SLC_N: IF SLC_I(i).sel THEN SLP_first& = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION SLP_vals$
+    DIM s AS STRING, lf AS STRING, i AS LONG, n AS LONG, p AS STRING
+    lf = CHR$(10)
+    FOR i = 1 TO SLC_N
+        IF SLC_I(i).sel THEN p = p + _IIF(n, "|", "") + _TOSTR$(i): n = n + 1
+    NEXT i
+    s = "COUNT=" + _IIF(SLC_N, _TOSTR$(SLC_N), "NO") + _IIF(SLC_N = 1, " SLICE", " SLICES") + _IIF(SLC_N, ", " + _IIF(n, _TOSTR$(n), "NONE") + " SELECTED", " - DRAG A BOX") + lf
+    s = s + "PICKED=" + _TOSTR$(n) + lf + "SLICES=" + p + lf
+    i = SLP_first&
+    IF i THEN
+        s = s + "NAME=" + SLC_NM(i) + lf + "X=" + _TOSTR$(SLC_I(i).x) + lf + "Y=" + _TOSTR$(SLC_I(i).y) + lf + "W=" + _TOSTR$(SLC_I(i).w) + lf + "H=" + _TOSTR$(SLC_I(i).h) + lf
+        s = s + "FORMAT=" + VEC_word$(SLC_FORMATS, SLC_I(i).fmt) + lf + "SCALE=" + _TOSTR$(SLC_I(i).mag) + lf
+        s = s + "FILE=" + SLC_file$(i, 0) + "  " + _TOSTR$(SLC_I(i).w * SLC_I(i).mag) + " X " + _TOSTR$(SLC_I(i).h * SLC_I(i).mag) + lf
+    END IF
+    SLP_vals$ = s
+END FUNCTION
+
+''
+' The form went from the values was to v. TRUE = the slices changed (not only which are
+' selected); before = as they were then, unless it is known already.
+FUNCTION SLP_take% (was AS STRING, v AS STRING, before AS STRING)
+    DIM p AS LONG, e AS LONG, l AS STRING, q AS LONG, nm AS STRING, found AS INTEGER, st AS STRING, ch AS INTEGER, t AS STRING, i AS LONG
+    p = 1: st = SLC_text$
+    ' (another slice selected brings its values: they are no change)
+    t = CLAY_val_of$(v, "SLICES", found)
+    IF t <> CLAY_val_of$(was, "SLICES", found) THEN
+        FOR i = 1 TO SLC_N: SLC_I(i).sel = (INSTR("|" + t + "|", "|" + _TOSTR$(i) + "|") > 0): NEXT i
+        SLC_redraw
+        EXIT FUNCTION
+    END IF
+    DO WHILE p <= LEN(v)
+        e = INSTR(p, v, CHR$(10)): IF e = 0 THEN e = LEN(v) + 1
+        l = MID$(v, p, e - p): q = INSTR(l, "="): p = e + 1
+        IF q < 2 THEN _CONTINUE
+        nm = LEFT$(l, q - 1)
+        IF CLAY_val_of$(was, nm, found) <> MID$(l, q + 1) _ORELSE found = 0 THEN SLP_put nm, MID$(l, q + 1), ch
+    LOOP
+    IF ch = 0 _ORELSE SLC_text$ = st THEN EXIT FUNCTION
+    IF LEN(before) = 0 THEN before = st
+    SLC_redraw
+    SLP_take% = -1
+END FUNCTION
+
+''
+' Value v of name nm onto the selected slices, kept on the canvas.
+SUB SLP_put (nm AS STRING, v AS STRING, ch AS INTEGER)
+    DIM i AS LONG, n AS LONG, t AS STRING, k AS LONG
+    IF nm = "NAME" THEN
+        t = SLC_clean_name$(v): i = SLP_first&
+        IF i = 0 _ORELSE LEN(t) = 0 THEN EXIT SUB ' (emptied while it is typed)
+        SLC_NM(i) = t: ch = -1: SLP_LABEL = "Rename Slice": EXIT SUB
+    END IF
+    n = _MAX(0, _MIN(99999, INT(VAL(v) + .5)))
+    k = INSTR(" X Y W H FORMAT SCALE ", " " + nm + " "): IF k = 0 THEN EXIT SUB
+    SLP_LABEL = _IIF(k < 5, "Move Slice", _IIF(k < 9, "Resize Slice", _IIF(nm = "SCALE", "Slice Scale", "Slice Format")))
+    ch = -1
+    FOR i = 1 TO SLC_N
+        IF SLC_I(i).sel THEN
+            SELECT CASE nm
+                CASE "X": SLC_I(i).x = _MAX(0, _MIN(n, SCRN.canvasW& - SLC_I(i).w))
+                CASE "Y": SLC_I(i).y = _MAX(0, _MIN(n, SCRN.canvasH& - SLC_I(i).h))
+                CASE "W": SLC_I(i).w = _MAX(1, _MIN(n, SCRN.canvasW& - SLC_I(i).x))
+                CASE "H": SLC_I(i).h = _MAX(1, _MIN(n, SCRN.canvasH& - SLC_I(i).y))
+                CASE "FORMAT": SLC_I(i).fmt = _MAX(0, VEC_word_of%(SLC_FORMATS, v))
+                CASE "SCALE": SLC_I(i).mag = _MAX(1, _MIN(SLC_MAG_MAX, n))
+            END SELECT
+        END IF
+    NEXT i
+END SUB
+
+SUB SLP_button (b AS STRING)
+    SELECT CASE b
+        CASE "EXPORT": SLC_action SLC_ACT_EXPORT_SEL
+        CASE "EXPORT_ALL": SLC_action SLC_ACT_EXPORT
+        CASE "DELETE": SLC_action SLC_ACT_DELETE
+        CASE "ALL": SLC_action SLC_ACT_ALL
+    END SELECT
+END SUB

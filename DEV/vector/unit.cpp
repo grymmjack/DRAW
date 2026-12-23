@@ -67,6 +67,15 @@ int main() {
     check("repeat", hex(0, 0) == hex(4, 0) && hex(0, 0) == "FF000000" && hex(3, 0) == "FFFFFFFF" ? "ok" : hex(0, 0) + hex(4, 0) + hex(3, 0), "ok");
     begin(4, 4, 0); vg_grad(0, 3, 0, 2, 2, 4, 2, 0, 0); vg_grad_m(0, 1, 0, 0, 1, 0, 0); vg_grad_lut(0, (char *)lut, 3); path("M0 0L4 0L4 4L0 4Z"); vg_fill(0, 1); end();
     check("conical", hex(3, 2) + hex(0, 1) + hex(3, 1), "FF000000FF808080FFFFFFFF");
+    { uint32_t t[4] = {0xFFFF0000u, 0xFF00FF00u, 0xFF0000FFu, 0x00000000u};
+      begin(5, 3, 0); vg_tile((char *)t, 2, 2, 255); vg_grad_m(0, 1, 0, 0, 1, 0, 0); path("M0 0L5 0L5 3L0 3Z"); vg_fill(0, 1); end();
+      check("tiles", map() + hex(0, 0) + hex(1, 2) + hex(4, 1), "#####/#.#.#/#####FFFF0000FF00FF00FF0000FF");
+      begin(5, 3, 0); vg_tile((char *)t, 2, 2, 128); vg_grad_m(0, .5, 0, 0, .5, -.5, 0); path("M0 0L5 0L5 3L0 3Z"); vg_fill(0, 1); end();
+      check("tiles: twice as big, moved, half clear", hex(0, 0) + hex(1, 1) + hex(2, 1) + hex(3, 0), "8000FF0080FF000080FF00008000FF00"); }
+    begin(8, 8, 0); vg_flat(-1); path("M2 2L6 2L6 6L2 6Z"); vg_side(1, 0); line(1, 0, 0, ""); end(); check("stroke outside", map(), "......../.######./.#....#./.#....#./.#....#./.#....#./.######./........");
+    begin(8, 8, 0); vg_flat(-1); path("M2 2L6 2L6 6L2 6Z"); vg_side(2, 0); line(1, 0, 0, ""); end(); check("stroke inside", map(), "......../......../..####../..#..#../..#..#../..####../......../........");
+    begin(8, 8, 1); vg_flat(-1); path("M2 2L6 2L6 6L2 6Z"); vg_side(2, 0); line(1, 0, 0, ""); line(1, 0, 0, ""); end(); check("aa: inside, then on it again", hex(2, 2) + hex(1, 3).substr(0, 2) + hex(3, 3), "FFFFFFFF8000000000");
+    begin(9, 9, 0); vg_flat(-1); path("M1 1L8 1L8 8L1 8ZM3 3L6 3L6 6L3 6Z"); vg_side(2, 1); line(1, 0, 0, ""); end(); check("inside a ring with a hole", map(), "........./.#######./.#######./.##...##./.##...##./.##...##./.#######./.#######./.........");
     uint32_t fade[2] = {0xFFFFFFFFu, 0x00FFFFFFu};
     begin(4, 1, 0); vg_grad(1, 1, 0, 0, 0, 4, 0, 0, 0); vg_grad_m(1, 1, 0, 0, 1, 0, 0); vg_grad_lut(1, (char *)fade, 2); vg_flat(0xFF00FF00); path("M0 0L4 0L4 1L0 1Z"); vg_fill(0, 1); vg_nomask(); end();
     check("transparency", hex(0, 0) + hex(3, 0), "FF00FF0000000000");

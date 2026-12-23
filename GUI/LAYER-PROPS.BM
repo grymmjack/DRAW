@@ -6,10 +6,10 @@
 $INCLUDEONCE
 
 ''
-' Does it show? View > Panels > LAYER PROPERTIES, with a code layer current.
+' Does it show? View > Panels > LAYER PROPERTIES, with a code layer current or the Slice tool on.
 FUNCTION LPP_wanted% ()
     IF CFG.LAYER_PROPS_PANEL% = 0 THEN EXIT FUNCTION
-    LPP_wanted% = (CLAY_is_code%(CURRENT_LAYER) <> 0)
+    LPP_wanted% = (CLAY_is_code%(CURRENT_LAYER) <> 0 _ORELSE SLP_on% <> 0)
 END FUNCTION
 
 FUNCTION LPP_row_h% ()
@@ -132,6 +132,7 @@ END SUB
 ' is now, in the theme as it is now.
 SUB LPP_sync ()
     DIM k AS INTEGER, fk AS STRING, gen AS LONG, v AS STRING
+    IF SLP_on% THEN LPP_sync_slices: EXIT SUB
     k = CLAY_of%(CURRENT_LAYER)
     IF k = 0 THEN
         IF LPP.form > 0 _ORELSE LPP.layerId <> 0 THEN LPP_drop: LPP_redraw
@@ -300,6 +301,40 @@ SUB LPP_make_vector ()
     LPP_redraw
 END SUB
 
+''
+' The SLICES panel's form (GUI/SLICE-PROPS): made again when the list has other names, its values
+' the slices'.
+SUB LPP_sync_slices ()
+    DIM fk AS STRING, gen AS LONG, v AS STRING, t AS STRING, oldDest AS LONG, made AS INTEGER
+    IF LPP.layerId = SLP_ID THEN IF LEN(LPP.before) > 0 _ORELSE SLC.mode = SLC_DO_NEW THEN EXIT SUB ' (being typed / drawn: after it)
+    fk = SLP_key$
+    gen = LPP.themeGen
+    IF UXD_theme_changed%(gen) THEN LPP.fkey = ""
+    LPP.themeGen = gen
+    IF fk <> LPP.fkey _ORELSE LPP.layerId <> SLP_ID THEN
+        LPP_drop
+        LPP.layerId = SLP_ID: LPP.fkey = fk
+        t = SLP_form$
+        IF LEN(t) THEN
+            oldDest = _DEST: _DEST 0
+            LPP.form = UX_load_string%(t)
+            _DEST oldDest
+        END IF
+        IF LPP.form <= 0 THEN LPP.form = 0: LPP.msg = UX_LAST_ERROR: LPP_redraw: EXIT SUB
+        UX_use LPP.form
+        UX_value_keys TRUE
+        made = TRUE
+    END IF
+    IF LPP.form <= 0 THEN EXIT SUB
+    v = SLP_vals$
+    IF made = 0 _ANDALSO v = LPP.src THEN EXIT SUB
+    UX_use LPP.form
+    UX_set_values v
+    IF LEN(UX_changed$) THEN LPP.src = v ' (its own changes: read, so LPP_poll sees none)
+    LPP.vals = UX_values$: LPP.src = v
+    LPP_redraw
+END SUB
+
 SUB LPP_redraw ()
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
@@ -318,6 +353,12 @@ SUB LPP_poll ()
     LOOP
     IF LEN(UX_changed$) THEN changed = TRUE ' (a value the form set itself: a segmented button, an on-click statement)
     IF changed = 0 _ANDALSO LEN(b) = 0 THEN EXIT SUB
+    IF LPP.layerId = SLP_ID THEN
+        UX_use LPP.form: v = UX_values$: st = LPP.vals: LPP.vals = v
+        IF SLP_take%(st, v, LPP.before) THEN LPP.beforeId = SLP_ID
+        IF LEN(b) THEN LPP_commit: SLP_button b
+        EXIT SUB
+    END IF
     k = CLAY_by_id%(LPP.layerId)
     IF k = 0 THEN EXIT SUB
     IF CLAY(k).kind = CLAY_KIND_VECTOR THEN
@@ -383,6 +424,7 @@ END FUNCTION
 SUB LPP_commit ()
     DIM slot AS INTEGER
     IF LEN(LPP.before) = 0 THEN EXIT SUB
+    IF LPP.beforeId = SLP_ID THEN SLC_BEFORE = LPP.before: LPP.before = "": LPP.beforeId = 0: SLC_commit SLP_LABEL: EXIT SUB
     slot = HISTORY_find_layer_slot_by_id%(LPP.beforeId)
     IF slot > 0 THEN
         IF CLAY(_MAX(1, CLAY_by_id%(LPP.beforeId))).kind = CLAY_KIND_VECTOR THEN
@@ -422,13 +464,17 @@ END SUB
 ' Drawing
 ' =============================================================================
 
+FUNCTION LPP_title$ ()
+    LPP_title$ = _IIF(SLP_on%, "Slices", _IIF(VECX_is%(CURRENT_LAYER%), "Fill and Stroke", "Layer Properties"))
+END FUNCTION
+
 SUB LPP_render ()
     DIM oldFont AS LONG, r AS INTEGER, t AS STRING, ty AS INTEGER
     IF LPP.visible = 0 _ORELSE LPP.w <= 0 _ORELSE LPP.h <= 0 THEN EXIT SUB
     LINE (LPP.x, LPP.y)-(LPP.x + LPP.w - 1, LPP.y + LPP.h - 1), THEME.PANEL_bg~&, BF
     REGION_set_bounds REGION_LAYER_PROPS, LPP.x, LPP.y, LPP.w, LPP.h, ZORDER_PANEL ' (its footprint at a Scale: PSURF_render)
     LPP_layout
-    DPANEL(DP_LAYERPROPS).title = _IIF(VECX_is%(CURRENT_LAYER%), "Fill and Stroke", "Layer Properties")
+    DPANEL(DP_LAYERPROPS).title = LPP_title$
     DOCK_header_draw DP_LAYERPROPS, LPP.x, LPP.y, LPP.w ' (its title, at its Scale)
     IF LPP.form > 0 THEN
         r = UXD_update%(LPP.form, LPP.fw, LPP.fh)
@@ -1184,7 +1230,7 @@ SUB LPP_toggle ()
     CFG.LAYER_PROPS_PANEL% = _IIF(CFG.LAYER_PROPS_PANEL%, FALSE, TRUE)
     CONFIG_save
     LPP_redraw
-    STATUS_flash _IIF(VECX_is%(CURRENT_LAYER%), "FILL AND STROKE ", "LAYER PROPERTIES ") + _IIF(CFG.LAYER_PROPS_PANEL%, "ON", "OFF") + _IIF(CFG.LAYER_PROPS_PANEL% _ANDALSO LPP_wanted% = 0, " (IT SHOWS WITH A CODE OR VECTOR LAYER)", "")
+    STATUS_flash UCASE$(LPP_title$) + " " + _IIF(CFG.LAYER_PROPS_PANEL%, "ON", "OFF") + _IIF(CFG.LAYER_PROPS_PANEL% _ANDALSO LPP_wanted% = 0, " (IT SHOWS WITH A CODE OR VECTOR LAYER, OR THE SLICE TOOL)", "")
 END SUB
 
 ' =============================================================================
@@ -1262,8 +1308,8 @@ FUNCTION LPP_dump$ ()
         END IF
         p = e + 1
     LOOP
-    IF VECX_is%(CURRENT_LAYER%) THEN ' FILL AND STROKE's buttons
-        v = "F_ADD F_FLIP F_TOOL S_ADD S_FLIP S_TOOL F1_X F2_X F3_X S1_X S2_X S3_X TAB1 TAB2 TAB3 "
+    IF VECX_is%(CURRENT_LAYER%) _ORELSE LPP.layerId = SLP_ID THEN ' FILL AND STROKE's buttons, the slices'
+        v = "EXPORT DELETE EXPORT_ALL ALL F_TAKE S_TAKE F_PEDIT S_PEDIT F_ADD F_FLIP F_TOOL S_ADD S_FLIP S_TOOL F1_X F2_X F3_X S1_X S2_X S3_X TAB1 TAB2 TAB3 "
         FOR p = 1 TO LEN(v)
             q = INSTR(p, v, " "): nm = MID$(v, p, q - p): p = q: sel = _IIF(LEFT$(nm, 3) = "TAB", ".ux-tab:nth-child(" + RIGHT$(nm, 1) + ")", "[name=" + nm + "]")
             x = UX_box&(sel, 0) + LPP.fx: y = UX_box&(sel, 1) + LPP.fy: w = UX_box&(sel, 2): h = UX_box&(sel, 3)

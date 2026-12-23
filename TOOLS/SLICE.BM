@@ -20,30 +20,35 @@ END SUB
 ' =============================================================================
 
 ''
-' As text, a line each: x y w h name.
+' As text, a line each: x y w h format scale name.
 FUNCTION SLC_text$
     DIM i AS LONG, s AS STRING
     FOR i = 1 TO SLC_N
-        s = s + _TOSTR$(SLC_I(i).x) + " " + _TOSTR$(SLC_I(i).y) + " " + _TOSTR$(SLC_I(i).w) + " " + _TOSTR$(SLC_I(i).h) + " " + SLC_NM(i) + CHR$(10)
+        s = s + _TOSTR$(SLC_I(i).x) + " " + _TOSTR$(SLC_I(i).y) + " " + _TOSTR$(SLC_I(i).w) + " " + _TOSTR$(SLC_I(i).h) + " " + _TOSTR$(SLC_I(i).fmt) + " " + _TOSTR$(SLC_I(i).mag) + " " + SLC_NM(i) + CHR$(10)
     NEXT i
     SLC_text$ = s
 END FUNCTION
 
-SUB SLC_from_text (s AS STRING)
-    DIM p AS LONG, e AS LONG, l AS STRING, k AS INTEGER, v(1 TO 4) AS LONG
+''
+' n = how many numbers a line begins with (4: without format and scale).
+SUB SLC_from_text (s AS STRING, n AS INTEGER)
+    DIM p AS LONG, e AS LONG, l AS STRING, k AS INTEGER, v(1 TO 6) AS LONG
     SLC_N = 0: p = 1
     DO WHILE SLC_N < SLC_MAX
         e = INSTR(p, s, CHR$(10)): IF e = 0 THEN EXIT DO
         l = MID$(s, p, e - p): p = e + 1
-        FOR k = 1 TO 4: v(k) = VAL(LEFT$(l, INSTR(l + " ", " "))): l = MID$(l, INSTR(l + " ", " ") + 1): NEXT k ' (VAL alone reads across spaces)
-        IF v(3) > 0 _ANDALSO v(4) > 0 THEN SLC_add v(1), v(2), v(3), v(4), l
+        FOR k = 1 TO n: v(k) = VAL(LEFT$(l, INSTR(l + " ", " "))): l = MID$(l, INSTR(l + " ", " ") + 1): NEXT k ' (VAL alone reads across spaces)
+        IF v(3) > 0 _ANDALSO v(4) > 0 THEN
+            SLC_add v(1), v(2), v(3), v(4), l
+            IF n > 4 THEN SLC_I(SLC_N).fmt = _MAX(0, _MIN(5, v(5))): SLC_I(SLC_N).mag = _MAX(1, _MIN(SLC_MAG_MAX, v(6)))
+        END IF
     LOOP
 END SUB
 
 SUB SLC_add (x AS LONG, y AS LONG, w AS LONG, h AS LONG, nm AS STRING)
     IF SLC_N >= SLC_MAX THEN EXIT SUB
     SLC_N = SLC_N + 1
-    SLC_I(SLC_N).x = x: SLC_I(SLC_N).y = y: SLC_I(SLC_N).w = w: SLC_I(SLC_N).h = h: SLC_I(SLC_N).sel = 0
+    SLC_I(SLC_N).x = x: SLC_I(SLC_N).y = y: SLC_I(SLC_N).w = w: SLC_I(SLC_N).h = h: SLC_I(SLC_N).sel = 0: SLC_I(SLC_N).fmt = 0: SLC_I(SLC_N).mag = 1
     IF LEN(nm) THEN SLC_NM(SLC_N) = nm ELSE SLC_NM(SLC_N) = SLC_free_name$("slice ")
 END SUB
 
@@ -60,12 +65,15 @@ FUNCTION SLC_free_name$ (stem AS STRING)
 END FUNCTION
 
 FUNCTION SLC_chunk$
-    IF SLC_N THEN SLC_chunk$ = "SL01" + SLC_text$
+    IF SLC_N THEN SLC_chunk$ = "SL02" + SLC_text$
 END FUNCTION
 
 SUB SLC_read_chunk (s AS STRING)
-    IF LEFT$(s, 4) <> "SL01" THEN _LOGWARN "SLC_read_chunk: unknown drSl version": EXIT SUB
-    SLC_from_text MID$(s, 5)
+    SELECT CASE LEFT$(s, 4)
+        CASE "SL01": SLC_from_text MID$(s, 5), 4
+        CASE "SL02": SLC_from_text MID$(s, 5), 6
+        CASE ELSE: _LOGWARN "SLC_read_chunk: unknown drSl version"
+    END SELECT
 END SUB
 
 SUB SLC_begin
@@ -81,13 +89,15 @@ SUB SLC_commit (label AS STRING)
 END SUB
 
 ''
-' Undo / redo: the list as it was, what is picked kept where the names are.
+' Undo / redo: the list as it was, what is picked kept (by place in the list, by name when it is
+' another long).
 SUB SLC_history_apply (s AS STRING)
-    DIM i AS LONG, p AS STRING
-    FOR i = 1 TO SLC_N: IF SLC_I(i).sel THEN p = p + CHR$(10) + SLC_NM(i) + CHR$(10)
+    DIM i AS LONG, p AS STRING, n AS LONG
+    n = SLC_N
+    FOR i = 1 TO SLC_N: SLC_W(i) = SLC_I(i): IF SLC_I(i).sel THEN p = p + CHR$(10) + SLC_NM(i) + CHR$(10)
     NEXT i
-    SLC_from_text s: SLC.mode = SLC_DO_NONE: SLC.hov = 0
-    FOR i = 1 TO SLC_N: SLC_I(i).sel = (INSTR(p, CHR$(10) + SLC_NM(i) + CHR$(10)) > 0): NEXT i
+    SLC_from_text s, 6: SLC.mode = SLC_DO_NONE: SLC.hov = 0
+    FOR i = 1 TO SLC_N: SLC_I(i).sel = _IIF(n = SLC_N, SLC_W(i).sel, INSTR(p, CHR$(10) + SLC_NM(i) + CHR$(10)) > 0): NEXT i
     SLC_redraw
 END SUB
 
@@ -372,12 +382,18 @@ SUB SLC_rename
     FOR i = 1 TO SLC_N: IF SLC_I(i).sel THEN k = i: EXIT FOR
     NEXT i
     IF k = 0 THEN EXIT SUB
-    t = _TRIM$(LPPR_prompt$("Rename Slice", "Its name, and its file's:", SLC_NM(k)))
+    t = SLC_clean_name$(LPPR_prompt$("Rename Slice", "Its name, and its file's:", SLC_NM(k)))
     IF LEN(t) = 0 _ORELSE t = SLC_NM(k) THEN EXIT SUB
+    SLC_begin: SLC_NM(k) = t: SLC_commit "Rename Slice"
+END SUB
+
+FUNCTION SLC_clean_name$ (nm AS STRING)
+    DIM t AS STRING, i AS LONG
+    t = LEFT$(nm, 120)
     FOR i = 1 TO LEN(t): IF ASC(t, i) < 32 THEN ASC(t, i) = 32
     NEXT i
-    SLC_begin: SLC_NM(k) = LEFT$(t, 120): SLC_commit "Rename Slice"
-END SUB
+    SLC_clean_name$ = _TRIM$(t)
+END FUNCTION
 
 SUB SLC_register_menu (root AS INTEGER)
     DIM c AS INTEGER
@@ -403,8 +419,8 @@ SUB SLC_register_commands
     CMD_register "Rename Slice", "", CMD_CAT_TOOL, SLC_ACT_RENAME
     CMD_register "Delete Selected Slices", "", CMD_CAT_TOOL, SLC_ACT_DELETE
     CMD_register "Delete All Slices", "", CMD_CAT_TOOL, SLC_ACT_CLEAR
-    CMD_register "Export Slices (a PNG each)", "", CMD_CAT_FILE, SLC_ACT_EXPORT
-    CMD_register "Export Selected Slices (a PNG each)", "", CMD_CAT_FILE, SLC_ACT_EXPORT_SEL
+    CMD_register "Export Slices (a file each)", "", CMD_CAT_FILE, SLC_ACT_EXPORT
+    CMD_register "Export Selected Slices (a file each)", "", CMD_CAT_FILE, SLC_ACT_EXPORT_SEL
 END SUB
 
 ''
@@ -426,6 +442,8 @@ SUB SLC_menu_build
     VECM_row n, "DELETE ALL", "", SLC_ACT_CLEAR, SLC_N > 0
     VECM_line n
     VECM_row n, "EXPORT ALL...", "", SLC_ACT_EXPORT, SLC_N > 0
+    VECM_line n
+    VECM_row n, _IIF(CFG.LAYER_PROPS_PANEL%, "HIDE PROPERTIES", "PROPERTIES..."), "", LPP_ACT_PANEL, -1
     DOCK_UI.menuN = n
 END SUB
 
@@ -440,9 +458,9 @@ FUNCTION SLC_file$ (i AS LONG, picked AS INTEGER)
     DIM t AS STRING, k AS LONG, n AS INTEGER
     t = LCASE$(EXPLX_safe_file$(SLC_NM(i)))
     FOR k = 1 TO i - 1
-        IF picked = 0 _ORELSE SLC_I(k).sel <> 0 THEN n = n - (LCASE$(EXPLX_safe_file$(SLC_NM(k))) = t)
+        IF picked = 0 _ORELSE SLC_I(k).sel <> 0 THEN IF SLC_I(k).fmt = SLC_I(i).fmt THEN n = n - (LCASE$(EXPLX_safe_file$(SLC_NM(k))) = t)
     NEXT k
-    SLC_file$ = EXPLX_safe_file$(SLC_NM(i)) + _IIF(n, " (" + _TOSTR$(n + 1) + ")", "") + ".png"
+    SLC_file$ = EXPLX_safe_file$(SLC_NM(i)) + _IIF(n, " (" + _TOSTR$(n + 1) + ")", "") + "." + LCASE$(VEC_word$(SLC_FORMATS, SLC_I(i).fmt))
 END FUNCTION
 
 SUB SLC_export_ask (picked AS INTEGER)
@@ -465,7 +483,7 @@ SUB SLC_export_ask (picked AS INTEGER)
 END SUB
 
 ''
-' Every slice (picked: only those) of all that is visible as a PNG in folder dir: how many, -1 =
+' Every slice (picked: only those) of all that is visible as a file in folder dir: how many, -1 =
 ' one could not be written.
 FUNCTION SLC_export& (dir AS STRING, picked AS INTEGER)
     DIM i AS LONG, n AS LONG, f AS LONG, img AS LONG, d AS STRING, bad AS INTEGER
@@ -473,10 +491,10 @@ FUNCTION SLC_export& (dir AS STRING, picked AS INTEGER)
     f = LAYERS_flatten&: IF f >= -1 THEN SLC_export& = -1: EXIT FUNCTION
     FOR i = 1 TO SLC_N
         IF picked = 0 _ORELSE SLC_I(i).sel <> 0 THEN
-            img = _NEWIMAGE(SLC_I(i).w, SLC_I(i).h, 32)
+            img = _NEWIMAGE(SLC_I(i).w * SLC_I(i).mag, SLC_I(i).h * SLC_I(i).mag, 32)
             IF img < -1 THEN
                 _DONTBLEND img: _DONTBLEND f
-                _PUTIMAGE (0, 0), f, img, (SLC_I(i).x, SLC_I(i).y)-(SLC_I(i).x + SLC_I(i).w - 1, SLC_I(i).y + SLC_I(i).h - 1)
+                _PUTIMAGE (0, 0)-(_WIDTH(img) - 1, _HEIGHT(img) - 1), f, img, (SLC_I(i).x, SLC_I(i).y)-(SLC_I(i).x + SLC_I(i).w - 1, SLC_I(i).y + SLC_I(i).h - 1)
                 IF EXPLX_save_image%(d + SLC_file$(i, picked), img) THEN n = n + 1 ELSE bad = -1
                 _FREEIMAGE img
             ELSE
@@ -522,12 +540,12 @@ SUB SLC_render (dx AS LONG, dy AS LONG)
 END SUB
 
 ''
-' For QA: SLICE tool count picked, SLICEB i x y w h sel name.
+' For QA: SLICE tool count picked, SLICEB i x y w h sel name, SLICEF i format scale file.
 FUNCTION SLC_dump$
     DIM s AS STRING, i AS LONG
     s = "SLICE" + DOCK_n$(-(CURRENT_TOOL% = TOOL_SLICE)) + DOCK_n$(SLC_N) + DOCK_n$(SLC_picked&) + CHR$(10)
     FOR i = 1 TO _MIN(SLC_N, 40)
-        s = s + "SLICEB" + DOCK_n$(i) + DOCK_n$(SLC_I(i).x) + DOCK_n$(SLC_I(i).y) + DOCK_n$(SLC_I(i).w) + DOCK_n$(SLC_I(i).h) + DOCK_n$(-(SLC_I(i).sel <> 0)) + " " + SLC_NM(i) + CHR$(10)
+        s = s + "SLICEB" + DOCK_n$(i) + DOCK_n$(SLC_I(i).x) + DOCK_n$(SLC_I(i).y) + DOCK_n$(SLC_I(i).w) + DOCK_n$(SLC_I(i).h) + DOCK_n$(-(SLC_I(i).sel <> 0)) + " " + SLC_NM(i) + CHR$(10) + "SLICEF" + DOCK_n$(i) + " " + VEC_word$(SLC_FORMATS, SLC_I(i).fmt) + DOCK_n$(SLC_I(i).mag) + " " + SLC_file$(i, 0) + CHR$(10)
     NEXT i
     SLC_dump$ = s
 END FUNCTION

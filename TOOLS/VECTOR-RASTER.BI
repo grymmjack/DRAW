@@ -5,7 +5,8 @@
 ' draws every Pixel-Perfect layer (no anti-aliasing: a pixel is in or out, a 1 px stroke
 ' is a clean 1 px line), and the anti-aliased ones with something in them QB64-PE's SVG
 ' loader leaves out: a gradient that repeats, reflects, is conical or has its focus off
-' the middle, transparency, a see-through object or group with paint over paint.
+' the middle, transparency, a see-through object or group with paint over paint, a pattern, a
+' stroke outside or inside its outline.
 '
 ' @author Rick Christy <grymmjack@gmail.com>
 '
@@ -20,6 +21,8 @@ DECLARE LIBRARY "../native/vector_geom"
     SUB vg_grad (BYVAL mask AS LONG, BYVAL shp AS LONG, BYVAL spr AS LONG, BYVAL x1 AS DOUBLE, BYVAL y1 AS DOUBLE, BYVAL x2 AS DOUBLE, BYVAL y2 AS DOUBLE, BYVAL fx AS DOUBLE, BYVAL fy AS DOUBLE)
     SUB vg_grad_m (BYVAL mask AS LONG, BYVAL a AS DOUBLE, BYVAL b AS DOUBLE, BYVAL c AS DOUBLE, BYVAL d AS DOUBLE, BYVAL e AS DOUBLE, BYVAL f AS DOUBLE)
     SUB vg_grad_lut (BYVAL mask AS LONG, lut AS STRING, BYVAL n AS LONG)
+    SUB vg_tile (px AS STRING, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL alpha AS LONG)
+    SUB vg_side (BYVAL side AS LONG, BYVAL evenodd AS LONG)
     SUB vg_nomask
     SUB vg_path (d AS STRING, BYVAL n AS LONG)
     SUB vg_fill (BYVAL evenodd AS LONG, BYVAL op AS DOUBLE)

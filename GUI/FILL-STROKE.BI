@@ -14,6 +14,9 @@
 '
 $INCLUDEONCE
 
+CONST FSP_KINDS = "NONE FLAT LINEAR RADIAL CONICAL PATTERN" ' the KIND list
+CONST FSP_PATTERN = 5
+
 TYPE FSP_OBJ
     obj AS LONG      ' the object whose values show (its index; 0 = nothing selected)
     seen AS STRING   ' VECX_SRC + the selection FSP_VAL was made for

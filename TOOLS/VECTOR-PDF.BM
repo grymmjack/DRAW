@@ -333,14 +333,17 @@ SUB VPD_object (i AS LONG)
     IF VPD_EPS THEN
         IF fil THEN
             g = VEC_O(i).fg
-            IF LEN(tg) > 0 _ANDALSO VEC_O(i).fk = VEC_P_FLAT THEN ' (the transparency as a gradient to white)
+            IF VEC_O(i).fk = VEC_P_PAT THEN
+                IF LEN(tg) THEN VPD_note_add "a pattern's transparency left out"
+                VPD_add "gsave " + p + _IIF(LEN(eo), "eoclip", "clip") + " newpath": VPD_tiles i, op * _ALPHA32(VEC_O(i).fc) / 255: VPD_add "grestore"
+            ELSEIF LEN(tg) > 0 _ANDALSO VEC_O(i).fk = VEC_P_FLAT THEN ' (the transparency as a gradient to white)
                 g = VPD_tint$(tg, VEC_O(i).fc)
                 VPD_add "gsave " + VPD_paint$(VEC_P_GRAD, 0, g, 0, op)
             ELSE
                 IF LEN(tg) THEN VPD_note_add "a gradient's transparency left out"
                 VPD_add "gsave " + VPD_paint$(VEC_O(i).fk, VEC_O(i).fc, g, 0, op)
             END IF
-            VPD_add p + "f" + eo + " grestore"
+            IF VEC_O(i).fk <> VEC_P_PAT THEN VPD_add p + "f" + eo + " grestore"
         END IF
         IF stk THEN
             IF LEN(tg) > 0 _ANDALSO VEC_O(i).sk = VEC_P_FLAT THEN
@@ -355,7 +358,7 @@ SUB VPD_object (i AS LONG)
     af = 1: ak = 1
     IF fil THEN IF VEC_O(i).fk = VEC_P_GRAD THEN IF VPD_faint%(VEC_O(i).fg) THEN mf = VEC_O(i).fg ELSE  ELSE af = _ALPHA32(VEC_O(i).fc) / 255
     IF stk THEN IF VEC_O(i).sk = VEC_P_GRAD THEN IF VPD_faint%(VEC_O(i).sg) THEN mk = VEC_O(i).sg ELSE  ELSE ak = _ALPHA32(VEC_O(i).sc) / 255
-    IF fil _ANDALSO stk _ANDALSO op >= 0.9999 _ANDALSO LEN(tg + mf + mk) = 0 _ANDALSO af = 1 _ANDALSO ak = 1 THEN
+    IF fil _ANDALSO stk _ANDALSO VEC_O(i).fk <> VEC_P_PAT _ANDALSO op >= 0.9999 _ANDALSO LEN(tg + mf + mk) = 0 _ANDALSO af = 1 _ANDALSO ak = 1 THEN
         VPD_add "q " + VPD_paint$(VEC_O(i).fk, VEC_O(i).fc, VEC_O(i).fg, 0, 1) + " " + VPD_paint$(VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg, 1, 1)
         VPD_add VPD_pen$(i): VPD_add p + "B" + eo + " Q"
         EXIT SUB
@@ -364,13 +367,29 @@ SUB VPD_object (i AS LONG)
     IF form THEN VPD_form_begin
     IF fil THEN
         gs = VPD_gs$(af * _IIF(form, 1, op), "", _IIF(LEN(mf), mf, _IIF(form, "", tg)))
-        VPD_add "q " + gs + VPD_paint$(VEC_O(i).fk, VEC_O(i).fc, VEC_O(i).fg, 0, 1): VPD_add p + "f" + eo + " Q"
+        IF VEC_O(i).fk = VEC_P_PAT THEN
+            VPD_add "q " + gs + p + "W" + eo + " n": VPD_tiles i, 1: VPD_add "Q"
+        ELSE
+            VPD_add "q " + gs + VPD_paint$(VEC_O(i).fk, VEC_O(i).fc, VEC_O(i).fg, 0, 1): VPD_add p + "f" + eo + " Q"
+        END IF
     END IF
     IF stk THEN
         gs = VPD_gs$(ak * _IIF(form, 1, op), "", _IIF(LEN(mk), mk, _IIF(form, "", tg)))
         VPD_add "q " + gs + VPD_paint$(VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg, 1, 1): VPD_add VPD_pen$(i): VPD_add p + "S Q"
     END IF
     IF form THEN nm = VPD_form_end$(" /Group << /S /Transparency /I true >>"): VPD_add "q " + VPD_gs$(op, "", tg) + "/" + nm + " Do Q"
+END SUB
+
+''
+' Object i's pattern as a picture over its box (its outline is the clip); op: EPS, how much of it
+' is left over white.
+SUB VPD_tiles (i AS LONG, op AS DOUBLE)
+    DIM img AS LONG, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, was AS DOUBLE
+    IF VEC_box%(i, 0, x1, y1, x2, y2) = 0 THEN EXIT SUB
+    img = VPT_picture&(VEC_O(i).fg, VPD_W, VPD_H, INT(x1), INT(y1), INT(x2) + 1, INT(y2) + 1): IF img >= -1 THEN EXIT SUB
+    was = VPD_OP(VPD_LV): IF VPD_EPS THEN VPD_OP(VPD_LV) = was * op
+    VPD_image img: _FREEIMAGE img
+    VPD_OP(VPD_LV) = was
 END SUB
 
 ''

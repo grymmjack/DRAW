@@ -18,7 +18,9 @@ CONST VEC_CUSP = 0, VEC_SMOOTH = 1, VEC_SYMM = 2, VEC_AUTO = 3
 ' Corner types (baked at the write; the node keeps its sharp place)
 CONST VEC_CR_SHARP = 0, VEC_CR_FILLET = 1, VEC_CR_CHAMFER = 2, VEC_CR_INVERT = 3
 ' Paint
-CONST VEC_P_NONE = 0, VEC_P_FLAT = 1, VEC_P_GRAD = 2
+CONST VEC_P_NONE = 0, VEC_P_FLAT = 1, VEC_P_GRAD = 2, VEC_P_PAT = 3 ' (a pattern: a picture in tiles, TOOLS/VECTOR-PAT)
+CONST VEC_AL_ON = 0, VEC_AL_OUT = 1, VEC_AL_IN = 2 ' where a closed outline's stroke lies
+CONST VEC_ALIGNS = "on outside inside"
 CONST VEC_CAP_BUTT = 0, VEC_CAP_ROUND = 1, VEC_CAP_SQUARE = 2
 CONST VEC_JOIN_MITER = 0, VEC_JOIN_ROUND = 1, VEC_JOIN_BEVEL = 2
 CONST VEC_NONZERO = 0, VEC_EVENODD = 1
@@ -58,11 +60,12 @@ TYPE VEC_OBJ
     mf AS DOUBLE
     fk AS INTEGER           ' fill: VEC_P_*
     fc AS _UNSIGNED LONG    ' its colour (alpha in it)
-    fg AS STRING            ' its gradient (VEC_grad_*)
+    fg AS STRING            ' its gradient (VEC_grad_*) or pattern (VPT_*; fc's alpha is then its opacity)
     sk AS INTEGER           ' stroke paint
     sc AS _UNSIGNED LONG
     sg AS STRING
     sw AS DOUBLE            ' stroke width
+    al AS INTEGER           ' VEC_AL_*: on, outside, inside the outline (VEC_align% = what counts)
     cap AS INTEGER
     jn AS INTEGER
     ml AS DOUBLE            ' miter limit

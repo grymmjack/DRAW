@@ -65,7 +65,7 @@ vx_run ex "$VX/b.draw" --export-slices "$VX/out"; w "$(vx_rc ex)" "0" "--export-
 w "$(command ls "$VX/out" | tr '\n' '|')" "$(printf '%s\n' "Red.png" "a_b.png" "red (2).png" | sort | tr '\n' '|')" "a PNG each"
 w "$(vx_count "$VX/out/Red.png" FF0000FF)" "80" "10 x 8 red pixels"
 vx_run none "$VX/a.draw" --export-slices "$VX/out"; [[ "$(vx_rc none)" != 0 ]] && pass "no slices: an error" || fail "no slices: exit code 0"
-vx_run again "$VX/b.draw" --export "$VX/c.draw"; w "$(grep -c "SL010 0 10 8 Red" -a "$VX/c.draw")" "1" "opened and saved again: still there"
+vx_run again "$VX/b.draw" --export "$VX/c.draw"; w "$(grep -c "SL020 0 10 8 0 1 Red" -a "$VX/c.draw")" "1" "opened and saved again: still there"
 vx_relaunch "$VX/b.draw"; w "$(s 1)" "0 0 10 8 0 Red" "opened"
 vx_cmd "Slices from Grid"; vx_settle; w "$(n | cut -d' ' -f1)" "1" "from the grid: the tool is on"
 [[ $(n | cut -d' ' -f2) -gt 3 ]] && pass "$(n | cut -d' ' -f2) slices" || fail "from the grid: $(n)"

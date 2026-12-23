@@ -27,6 +27,7 @@ FUNCTION VECR_needed%
         ELSE
             IF VEC_O(i).fk = VEC_P_GRAD THEN IF VECR_odd%(VEC_O(i).fg) THEN EXIT FUNCTION
             IF VEC_O(i).sk = VEC_P_GRAD THEN IF VECR_odd%(VEC_O(i).sg) THEN EXIT FUNCTION
+            IF VEC_O(i).fk = VEC_P_PAT _ORELSE VEC_O(i).sk = VEC_P_PAT _ORELSE VEC_align%(i) <> 0 THEN EXIT FUNCTION
             IF VEC_O(i).op < 0.9999 _ANDALSO VEC_O(i).fk <> VEC_P_NONE _ANDALSO VEC_O(i).sk <> VEC_P_NONE THEN EXIT FUNCTION
         END IF
     NEXT i
@@ -47,6 +48,22 @@ SUB VECR_grad (g AS STRING, mask AS LONG)
 END SUB
 
 ''
+' Pattern g as the next paint, its opacity alpha (0 - 255).
+SUB VECR_tile (g AS STRING, alpha AS LONG)
+    DIM inv AS VEC_MATRIX
+    IF VPT_get%(g) = 0 THEN vg_flat 0: EXIT SUB
+    IF VEC_mat_inv%(VPT_M, inv) = 0 THEN VEC_mat_set inv, 1, 0, 0, 1, 0, 0
+    vg_tile VPT_PX, VPT_W, VPT_H, alpha
+    vg_grad_m 0, inv.a, inv.b, inv.c, inv.d, inv.e, inv.f
+END SUB
+
+''
+' The paint of kind k (colour c, gradient or pattern g) as the next one.
+SUB VECR_paint (k AS INTEGER, c AS _UNSIGNED LONG, g AS STRING)
+    IF k = VEC_P_GRAD THEN VECR_grad g, 0 ELSE IF k = VEC_P_PAT THEN VECR_tile g, _ALPHA32(c) ELSE vg_flat c
+END SUB
+
+''
 ' What was drawn since vg_push laid down, with object i's opacity and transparency.
 SUB VECR_pop (i AS LONG)
     IF LEN(VEC_O(i).tg) THEN VECR_grad VEC_O(i).tg, 1
@@ -57,9 +74,9 @@ END SUB
 ''
 ' Object i (no group).
 SUB VECR_object (i AS LONG)
-    DIM d AS STRING, both AS INTEGER, op AS DOUBLE
+    DIM d AS STRING, both AS INTEGER, op AS DOUBLE, al AS INTEGER
     IF VEC_O(i).fk = VEC_P_NONE _ANDALSO (VEC_O(i).sk = VEC_P_NONE _ORELSE VEC_O(i).sw <= 0) THEN EXIT SUB
-    VEC_nodes_of i: VEC_bake: d = VEC_d$
+    al = VEC_align%(i): VEC_nodes_of i: VEC_bake: d = VEC_d$
     vg_path d, LEN(d)
     op = VEC_O(i).op
     both = VEC_O(i).fk <> VEC_P_NONE _ANDALSO VEC_O(i).sk <> VEC_P_NONE _ANDALSO (op < 0.9999 _ORELSE LEN(VEC_O(i).tg) > 0)
@@ -69,11 +86,12 @@ SUB VECR_object (i AS LONG)
         VECR_grad VEC_O(i).tg, 1
     END IF
     IF VEC_O(i).fk <> VEC_P_NONE THEN
-        IF VEC_O(i).fk = VEC_P_GRAD THEN VECR_grad VEC_O(i).fg, 0 ELSE vg_flat VEC_O(i).fc
+        VECR_paint VEC_O(i).fk, VEC_O(i).fc, VEC_O(i).fg
         vg_fill VEC_O(i).rule, op
     END IF
     IF VEC_O(i).sk <> VEC_P_NONE _ANDALSO VEC_O(i).sw > 0 THEN
-        IF VEC_O(i).sk = VEC_P_GRAD THEN VECR_grad VEC_O(i).sg, 0 ELSE vg_flat VEC_O(i).sc
+        VECR_paint VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg
+        vg_side al, VEC_O(i).rule
         vg_stroke VEC_O(i).sw, VEC_O(i).cap, VEC_O(i).jn, VEC_O(i).ml, VEC_O(i).dash, LEN(VEC_O(i).dash), VEC_O(i).dof, op
     END IF
     IF both THEN VECR_pop i ELSE vg_nomask

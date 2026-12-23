@@ -46,6 +46,7 @@ SUB VECS_op (i AS LONG, op AS INTEGER)
         CASE VECS_OP_CAP: VEC_O(i).cap = VECS.num
         CASE VECS_OP_JOIN: VEC_O(i).jn = VECS.num
         CASE VECS_OP_MITER: VEC_O(i).ml = VECS.num
+        CASE VECS_OP_ALIGN: VEC_O(i).al = VECS.num
         CASE VECS_OP_DASH: VEC_O(i).dash = VEC_dash$(VECS_dash$(VECS.txt, VEC_O(i).sw)): IF LEN(VEC_O(i).dash) = 0 THEN VEC_O(i).dof = 0
         CASE VECS_OP_DOF: VEC_O(i).dof = VECS.num
         CASE VECS_OP_CORNER: VECS.num = VECD_corners_of&(i)
@@ -102,6 +103,7 @@ END SUB
 SUB VECS_tick
     DIM f AS _UNSIGNED LONG, b AS _UNSIGNED LONG, op AS INTEGER
     f = VECS_fg~&: b = VECS_bg~&: VECB_tick
+    IF VFL_tick% THEN VECS.seen = -1: EXIT SUB ' (the Fill tool's handles are up: TOOLS/VECTOR-FILL)
     IF CURRENT_TOOL% = TOOL_GRADIENT THEN VECS.seen = -1: VGR_tick: EXIT SUB ' (a colour is its stops': TOOLS/VECTOR-GRAD)
     IF VECS.seen = 0 THEN VECS.seen = -1: VECS.lastFg = f: VECS.lastBg = b: EXIT SUB
     op = VECS.hit OR _IIF(f <> VECS.lastFg, VECS_OP_STROKE, 0) OR _IIF(b <> VECS.lastBg, VECS_OP_FILL, 0): VECS.hit = 0
@@ -233,6 +235,19 @@ FUNCTION VECS_first&
     NEXT i
 END FUNCTION
 
+FUNCTION VECS_align_name$ (n AS INTEGER)
+    VECS_align_name$ = _TRIM$(MID$("ON THE OUTLINE OUTSIDE        INSIDE         ", n * 15 + 1, 15))
+END FUNCTION
+
+''
+' TRUE when object i has an inside: every run of its outline is closed.
+FUNCTION VECS_shut% (i AS LONG)
+    DIM a AS INTEGER, k AS INTEGER
+    a = VEC_O(i).al: k = VEC_O(i).sk: VEC_O(i).al = VEC_AL_IN: VEC_O(i).sk = VEC_P_FLAT
+    VECS_shut% = (VEC_align%(i) <> 0)
+    VEC_O(i).al = a: VEC_O(i).sk = k
+END FUNCTION
+
 FUNCTION VECS_checked% (act AS INTEGER)
     DIM i AS LONG
     IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
@@ -242,6 +257,7 @@ FUNCTION VECS_checked% (act AS INTEGER)
     SELECT CASE act
         CASE VECS_ACT_CAP TO VECS_ACT_CAP + 2: VECS_checked% = (VEC_O(i).cap = act - VECS_ACT_CAP)
         CASE VECS_ACT_JOIN TO VECS_ACT_JOIN + 2: VECS_checked% = (VEC_O(i).jn = act - VECS_ACT_JOIN)
+        CASE VECS_ACT_ALIGN TO VECS_ACT_ALIGN + 2: VECS_checked% = (VEC_O(i).al = act - VECS_ACT_ALIGN)
         CASE VECS_ACT_DASH TO VECS_ACT_DASH_LAST: VECS_checked% = (VEC_O(i).dash = VEC_dash$(VECS_dash$(VECS_dash_preset$(act - VECS_ACT_DASH), VEC_O(i).sw)))
     END SELECT
 END FUNCTION
@@ -283,6 +299,9 @@ SUB VECS_action (act AS INTEGER)
             VECS.num = act - VECS_ACT_CAP: op = VECS_OP_CAP: label = "Stroke Caps": said = "STROKE ENDS: " + VEC_word$("BUTT ROUND SQUARE", VECS.num)
         CASE VECS_ACT_JOIN TO VECS_ACT_JOIN + 2
             VECS.num = act - VECS_ACT_JOIN: op = VECS_OP_JOIN: label = "Stroke Joins": said = "STROKE JOINS: " + VEC_word$("MITER ROUND BEVEL", VECS.num)
+        CASE VECS_ACT_ALIGN TO VECS_ACT_ALIGN + 2
+            VECS.num = act - VECS_ACT_ALIGN: op = VECS_OP_ALIGN: label = "Stroke Align": said = "STROKE: " + VECS_align_name$(act - VECS_ACT_ALIGN)
+            IF VECS.num THEN IF VEC_O(i).al = 0 _ANDALSO VECS_shut%(i) = 0 THEN said = said + " (ONCE ITS LINE IS CLOSED)"
         CASE VECS_ACT_MITER
             t = VECM_ask$("MITER LIMIT", "Sharp joins longer than this many half widths are cut off (4 = SVG's own):", VEC_f$(VEC_O(i).ml)): IF LEN(t) = 0 THEN EXIT SUB
             VECS.num = _MAX(1, _MIN(100, VEC_num#(t))): op = VECS_OP_MITER: label = "Miter Limit": said = "MITER LIMIT: " + VEC_f$(VECS.num)

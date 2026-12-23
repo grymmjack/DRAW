@@ -101,11 +101,15 @@ FUNCTION VSV_text$ (flags AS INTEGER)
             n = n + 1
             FOR k = 1 TO VEC_N: tot = tot + ABS(VEC_O(k).kind <> VEC_GROUP): NEXT k
             VEC_W = SCRN.canvasW&: VEC_H = SCRN.canvasH&
+            IF (flags AND VEC_SVG_DRAW) = 0 THEN VOL_flat 0
             s = VEC_svg$(flags OR VEC_SVG_PRETTY)
+            IF (flags AND VEC_SVG_DRAW) = 0 THEN VOL_unflat
             p = INSTR(s, ">" + lf): s = MID$(s, p + 2, _INSTRREV(s, "</svg>") - p - 2)
             pre = "L" + _TRIM$(STR$(n))
             IF n > 1 THEN ' (each layer numbers its own gradients and objects)
                 s = AI_replace$(AI_replace$(s, "Gradient id=" + q + "g", "Gradient id=" + q + pre + "g"), "url(#g", "url(#" + pre + "g")
+                s = AI_replace$(AI_replace$(s, "<mask id=" + q + "m", "<mask id=" + q + pre + "m"), "url(#m", "url(#" + pre + "m")
+                s = AI_replace$(AI_replace$(s, "<pattern id=" + q + "t", "<pattern id=" + q + pre + "t"), "url(#t", "url(#" + pre + "t")
                 IF flags AND VEC_SVG_DRAW THEN s = AI_replace$(s, " id=" + q + "o", " id=" + q + pre + "o")
             END IF
             o = VSV_opacity!(i): cssB = VSV_css_blend$(LAYERS(i).blendMode%): nm = RTRIM$(LAYERS(i).label)
@@ -186,7 +190,7 @@ FUNCTION VSV_print% (f AS STRING, eps AS INTEGER)
             END IF
             VPD_layer_begin o
             IF VECX_is%(i) THEN
-                IF VECX_use%(i) THEN VPD_model: vecs = vecs + 1
+                IF VECX_use%(i) THEN VOL_flat -1: VPD_model: VOL_unflat: vecs = vecs + 1
             ELSEIF only = 0 THEN
                 img = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
                 _DONTBLEND img
@@ -257,10 +261,11 @@ FUNCTION VSV_qb64_mode% (i AS INTEGER)
         en = VECX_ENTER: r = EXPORT_MODE_VECTOR
         IF VECX_use%(i) THEN
             IF aa THEN
-                IF VECR_needed% THEN r = EXPORT_MODE_IMG
+                VOL_flat 0: IF VECR_needed% THEN r = EXPORT_MODE_IMG
+                VOL_unflat
             ELSE
                 FOR j = 1 TO VEC_N
-                    IF LEN(VEC_O(j).tg) > 0 _ORELSE (VEC_O(j).kind <> VEC_GROUP _ANDALSO (VEC_O(j).fk = VEC_P_GRAD _ORELSE VEC_O(j).sk = VEC_P_GRAD)) THEN r = EXPORT_MODE_IMG
+                    IF LEN(VEC_O(j).tg) > 0 _ORELSE (VEC_O(j).kind <> VEC_GROUP _ANDALSO (VEC_O(j).fk >= VEC_P_GRAD _ORELSE VEC_O(j).sk >= VEC_P_GRAD)) THEN r = EXPORT_MODE_IMG
                 NEXT j
             END IF
         END IF
@@ -280,7 +285,9 @@ SUB VSV_qb64_emit (fh AS INTEGER, i AS INTEGER, indent AS STRING)
         PRINT #fh, indent + "' its shapes as SVG, drawn by QB64-PE's own SVG loader"
         PRINT #fh, indent + "DIM svg AS STRING, img AS LONG"
         VEC_W = SCRN.canvasW&: VEC_H = SCRN.canvasH&
+        VOL_flat 0
         s = AI_replace$(AI_replace$(VEC_svg$(VEC_SVG_PRETTY), "'", "&#39;"), q, "'"): p = 1
+        VOL_unflat
         DO WHILE p <= LEN(s)
             e = INSTR(p, s, CHR$(10)): IF e = 0 THEN e = LEN(s) + 1
             ln = _TRIM$(MID$(s, p, e - p)): p = e + 1
@@ -390,7 +397,7 @@ SUB VSV_copy
     x1 = INT(x1 + .001): y1 = INT(y1 + .001): x2 = -INT(-x2 + .001): y2 = -INT(-y2 + .001)
     q = CHR$(34)
     w = VEC_f$(_MAX(1, x2 - x1)): h = VEC_f$(_MAX(1, y2 - y1))
-    t = VEC_svg$(VEC_SVG_PRETTY OR _IIF(has, VEC_SVG_SEL, 0))
+    VOL_flat 0: t = VEC_svg$(VEC_SVG_PRETTY OR _IIF(has, VEC_SVG_SEL, 0)): VOL_unflat
     _CLIPBOARD$ = "<svg xmlns=" + q + "http://www.w3.org/2000/svg" + q + VEC_at$("width", w) + VEC_at$("height", h) + VEC_at$("viewBox", VEC_f$(x1) + " " + VEC_f$(y1) + " " + w + " " + h) + MID$(t, INSTR(t, ">"))
     SOUND_play SND_CLIPBOARD
     STATUS_flash VECA_n$(n) + " COPIED AS SVG"

@@ -20,4 +20,5 @@ DECLARE LIBRARY "../native/vector_offset"
     SUB vo_text (t AS STRING)
 END DECLARE
 
+REDIM SHARED VOL_KEEP(1 TO 1) AS VEC_OBJ, VOL_KEEPN AS LONG ' the model as it was before VOL_flat
 CONST VOL_ACT_STROKE = 3610 ' VECT > PATH > OUTLINE STROKE

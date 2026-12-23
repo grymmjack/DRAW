@@ -14,7 +14,7 @@ $INCLUDEONCE
 ''
 ' TRUE while the objects are being changed by the mouse on the canvas: the form waits.
 FUNCTION FSP_busy%
-    FSP_busy% = (LEN(VECX_BEFORE) > 0 _ORELSE VECA.mode <> VECA_DO_NONE _ORELSE VGR.mode <> VGR_DO_NONE)
+    FSP_busy% = (LEN(VECX_BEFORE) > 0 _ORELSE VECA.mode <> VECA_DO_NONE _ORELSE VGR.mode <> VGR_DO_NONE _ORELSE VFL.mode <> VFL_DO_NONE)
 END FUNCTION
 
 FUNCTION FSP_file$
@@ -98,10 +98,14 @@ FUNCTION FSP_paint_vals$ (i AS LONG, w AS INTEGER)
     DIM s AS STRING, f AS STRING, k AS INTEGER, c AS _UNSIGNED LONG, kind AS INTEGER, lf AS STRING, m AS STRING
     lf = CHR$(10): f = MID$("FS", w + 1, 1)
     IF w THEN kind = VEC_O(i).sk: c = VEC_O(i).sc ELSE kind = VEC_O(i).fk: c = VEC_O(i).fc
+    IF kind = VEC_P_PAT THEN kind = FSP_PATTERN
     IF FSP_stops%(i, w) THEN kind = VEC_G.kind + 1
-    s = f + "_KIND=" + VEC_word$("NONE FLAT LINEAR RADIAL CONICAL", kind) + lf
+    s = f + "_KIND=" + VEC_word$(FSP_KINDS, kind) + lf
     s = s + f + "_COLOR=" + SETUX_hex$(c) + lf + f + "_ALPHA=" + FSP_pct$(c) + lf
-    IF kind > VEC_P_FLAT THEN
+    IF kind = FSP_PATTERN THEN
+        VPT_place _IIF(w, VEC_O(i).sg, VEC_O(i).fg)
+        s = s + f + "_PSCALE=" + FSP_n$(_HYPOT(VPT_M.a, VPT_M.b) * 100) + lf + f + "_PTURN=" + FSP_n$(_ATAN2(VPT_M.b, VPT_M.a) * 180 / _PI) + lf + f + "_PX=" + FSP_n$(VPT_M.e) + lf + f + "_PY=" + FSP_n$(VPT_M.f) + lf
+    ELSEIF kind > VEC_P_FLAT THEN
         s = s + f + "_SPREAD=" + VEC_word$("CLAMP MIRROR REPEAT", VEC_G.spread) + lf
         FOR k = 0 TO VEC_G.n - 1
             m = f + _TRIM$(STR$(k + 1)) + "_"
@@ -115,7 +119,7 @@ END FUNCTION
 FUNCTION FSP_style_vals$ (i AS LONG)
     DIM s AS STRING, lf AS STRING, k AS LONG, d AS INTEGER, ct AS INTEGER, r AS DOUBLE
     lf = CHR$(10)
-    s = "WIDTH=" + FSP_n$(VEC_O(i).sw) + lf + "CAP=" + VEC_word$("BUTT ROUND SQUARE", VEC_O(i).cap) + lf + "JOIN=" + VEC_word$("MITER ROUND BEVEL", VEC_O(i).jn) + lf + "MITER=" + FSP_n$(VEC_O(i).ml) + lf
+    s = "WIDTH=" + FSP_n$(VEC_O(i).sw) + lf + "CAP=" + VEC_word$("BUTT ROUND SQUARE", VEC_O(i).cap) + lf + "JOIN=" + VEC_word$("MITER ROUND BEVEL", VEC_O(i).jn) + lf + "MITER=" + FSP_n$(VEC_O(i).ml) + lf + "ALIGN=" + UCASE$(VEC_word$(VEC_ALIGNS, VEC_O(i).al)) + lf
     d = 7
     FOR k = 0 TO 6
         IF VEC_O(i).dash = VEC_dash$(VECS_dash$(VECS_dash_preset$(k), VEC_O(i).sw)) THEN d = k: EXIT FOR
@@ -189,7 +193,13 @@ FUNCTION FSP_button% (b AS STRING, before AS STRING)
     IF b = "F_TOOL" _ORELSE b = "S_TOOL" THEN
         VGR.what = ABS(b = "S_TOOL"): VGR_select_tool: EXIT FUNCTION
     END IF
-    IF RIGHT$(b, 4) <> "_ADD" _ANDALSO RIGHT$(b, 5) <> "_FLIP" _ANDALSO RIGHT$(b, 2) <> "_X" THEN EXIT FUNCTION
+    IF MID$(b, 2) = "_PEDIT" THEN VFL_hands ABS(LEFT$(b, 1) = "S"): EXIT FUNCTION
+    IF MID$(b, 2) = "_TAKE" THEN
+        IF VFL_style% = VFL_SOLID THEN STATUS_flash "PICK A GRADIENT OR PATTERN IN THE DRAWER FIRST": EXIT FUNCTION
+        IF VFL_style% = VFL_PAT THEN IF LEN(VFL_tile$(0)) = 0 THEN EXIT FUNCTION
+    ELSE
+        IF RIGHT$(b, 4) <> "_ADD" _ANDALSO RIGHT$(b, 5) <> "_FLIP" _ANDALSO RIGHT$(b, 2) <> "_X" THEN EXIT FUNCTION
+    END IF
     FSP_button% = FSP_all%(b + "=1" + CHR$(10), before)
 END FUNCTION
 
@@ -319,6 +329,7 @@ SUB FSP_one (i AS LONG, nm AS STRING, v AS STRING)
         CASE "WIDTH": VECS_op i, VECS_OP_WIDTH: EXIT SUB
         CASE "CAP": VECS.num = VEC_word_of%("BUTT ROUND SQUARE", v): VECS_op i, VECS_OP_CAP: EXIT SUB
         CASE "JOIN": VECS.num = VEC_word_of%("MITER ROUND BEVEL", v): VECS_op i, VECS_OP_JOIN: EXIT SUB
+        CASE "ALIGN": VECS.num = VEC_word_of%(UCASE$(VEC_ALIGNS), v): VECS_op i, VECS_OP_ALIGN: EXIT SUB
         CASE "MITER": VECS.num = _MAX(1, VECS.num): VECS_op i, VECS_OP_MITER: EXIT SUB
         CASE "DASHES": VECS.txt = v: VECS_op i, VECS_OP_DASH: EXIT SUB
         CASE "DASH_OFF": VECS_op i, VECS_OP_DOF: EXIT SUB
@@ -336,7 +347,9 @@ SUB FSP_one (i AS LONG, nm AS STRING, v AS STRING)
     END SELECT
     w = ABS(LEFT$(nm, 1) = "S"): IF w THEN c = VEC_O(i).sc ELSE c = VEC_O(i).fc
     SELECT CASE MID$(nm, 3)
-        CASE "KIND": FSP_kind i, w, VEC_word_of%("NONE FLAT LINEAR RADIAL CONICAL", v)
+        CASE "KIND": FSP_kind i, w, VEC_word_of%(FSP_KINDS, v)
+        CASE "TAKE": ok = VFL_lay%(i, w, VFL_style%, 0)
+        CASE "PSCALE", "PTURN", "PX", "PY": FSP_pat_put i, w, MID$(nm, 3)
         CASE "SPREAD": IF FSP_stops%(i, w) THEN VEC_G.spread = VEC_word_of%("CLAMP MIRROR REPEAT", v): FSP_put i, w
         CASE "COLOR", "ALPHA"
             IF MID$(nm, 3) = "COLOR" THEN
@@ -345,7 +358,9 @@ SUB FSP_one (i AS LONG, nm AS STRING, v AS STRING)
             ELSE
                 c = _RGBA32(_RED32(c), _GREEN32(c), _BLUE32(c), INT(VECS.num * 2.55 + .5))
             END IF
-            IF w THEN
+            IF MID$(nm, 3) = "ALPHA" _ANDALSO _IIF(w, VEC_O(i).sk, VEC_O(i).fk) = VEC_P_PAT THEN
+                IF w THEN VEC_O(i).sc = c ELSE VEC_O(i).fc = c
+            ELSEIF w THEN
                 VEC_O(i).sc = c: VEC_O(i).sk = VEC_P_FLAT: VEC_O(i).sg = "": IF VEC_O(i).sw <= 0 THEN VEC_O(i).sw = 1
             ELSE
                 VEC_O(i).fc = c: VEC_O(i).fk = VEC_P_FLAT: VEC_O(i).fg = ""
@@ -362,12 +377,35 @@ SUB FSP_corner_nodes (i AS LONG)
 END SUB
 
 ''
+' The scale (percent), turn (degrees) or place VECS.num of object i's pattern; its first tile's
+' corner stays where it is.
+SUB FSP_pat_put (i AS LONG, w AS INTEGER, nm AS STRING)
+    DIM g AS STRING, k AS DOUBLE, m AS VEC_MATRIX, x AS DOUBLE, y AS DOUBLE
+    IF _IIF(w, VEC_O(i).sk, VEC_O(i).fk) <> VEC_P_PAT THEN EXIT SUB
+    g = _IIF(w, VEC_O(i).sg, VEC_O(i).fg): VPT_place g: x = VPT_M.e: y = VPT_M.f
+    SELECT CASE nm
+        CASE "PX": VPT_M.e = VECS.num
+        CASE "PY": VPT_M.f = VECS.num
+        CASE "PSCALE"
+            k = _MAX(1, VECS.num) / 100 / _MAX(1E-6, _HYPOT(VPT_M.a, VPT_M.b))
+            VPT_M.a = VPT_M.a * k: VPT_M.b = VPT_M.b * k: VPT_M.c = VPT_M.c * k: VPT_M.d = VPT_M.d * k
+        CASE "PTURN": VEC_mat_rot m, VECS.num * _PI / 180 - _ATAN2(VPT_M.b, VPT_M.a), x, y: VEC_mat_mul m, VPT_M, VPT_M
+    END SELECT
+    g = VPT_put$(g)
+    IF w THEN VEC_O(i).sg = g ELSE VEC_O(i).fg = g
+END SUB
+
+''
 ' Object i's fill / stroke as paint kind (0 none, 1 flat, 2 linear, 3 radial, 4 conical). A
 ' first gradient lies over the object's box, in the TEXTMODE gradient's colours; from another
 ' kind of gradient its ends and stops stay; flat takes the first stop's colour.
 SUB FSP_kind (i AS LONG, w AS INTEGER, kind AS INTEGER)
     DIM c AS _UNSIGNED LONG
     IF w THEN c = VEC_O(i).sc ELSE c = VEC_O(i).fc
+    IF kind = FSP_PATTERN THEN ' (the Drawer's pattern bin)
+        IF VFL_lay%(i, w, VFL_PAT, 0) = 0 THEN FSP.seen = ""
+        EXIT SUB
+    END IF
     IF kind >= 2 THEN
         IF FSP_stops%(i, w) > 1 THEN VGR_reshape kind - 1 ELSE TGRX_table_give: VGR_over i, kind - 1
         FSP_put i, w
@@ -391,11 +429,12 @@ FUNCTION FSP_label$ (nm AS STRING)
         CASE "CAP": FSP_label$ = "Stroke Caps"
         CASE "JOIN": FSP_label$ = "Stroke Joins"
         CASE "MITER": FSP_label$ = "Miter Limit"
+        CASE "ALIGN": FSP_label$ = "Stroke Align"
         CASE "DASH", "DASHES": FSP_label$ = "Stroke Dashes"
         CASE "DASH_OFF": FSP_label$ = "Dash Offset"
         CASE "CORNER", "RADIUS": FSP_label$ = "Corners"
         CASE "OPACITY": FSP_label$ = "Opacity"
         CASE "RULE": FSP_label$ = "Fill Rule"
-        CASE ELSE: FSP_label$ = _IIF(LEFT$(nm, 1) = "S", "Stroke ", "Fill ") + _IIF(MID$(nm, 2, 2) = "_C" _ORELSE MID$(nm, 2, 2) = "_A" _ANDALSO nm <> "F_ADD" _ANDALSO nm <> "S_ADD", "Color", _IIF(MID$(nm, 2, 2) = "_K", "Paint", "Gradient"))
+        CASE ELSE: FSP_label$ = _IIF(LEFT$(nm, 1) = "S", "Stroke ", "Fill ") + _IIF(MID$(nm, 2, 2) = "_C" _ORELSE MID$(nm, 2, 2) = "_A" _ANDALSO nm <> "F_ADD" _ANDALSO nm <> "S_ADD", "Color", _IIF(MID$(nm, 2, 2) = "_K" _ORELSE MID$(nm, 2, 2) = "_T", "Paint", _IIF(MID$(nm, 2, 2) = "_P", "Pattern", "Gradient")))
     END SELECT
 END FUNCTION

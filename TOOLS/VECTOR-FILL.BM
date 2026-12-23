@@ -1,0 +1,511 @@
+''
+' DRAW - TOOLS/VECTOR-FILL.BM
+' =============================================================================
+' The Fill tool on a vector layer with a gradient or a pattern (VFL_). See VECTOR-FILL.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+' =============================================================================
+' WHAT IT LAYS
+' =============================================================================
+
+FUNCTION VFL_style%
+    IF CUSTOM_BRUSH_is_active% THEN VFL_style% = VFL_PAT: EXIT FUNCTION
+    IF DRAWER.paintMode% = 2 THEN VFL_style% = VFL_GRAD ELSE IF DRAWER.paintMode% = 3 THEN VFL_style% = VFL_PAT
+END FUNCTION
+
+''
+' The options bar's STYLE: the Drawer's paint mode, its bins with it.
+SUB VFL_style_set (s AS INTEGER)
+    DIM v AS INTEGER
+    v = DRAWER.visible%
+    IF CUSTOM_BRUSH_is_active% THEN CUSTOM_BRUSH_stash
+    IF s = VFL_SOLID THEN DRAWER.paintMode% = 1 ELSE DRAWER_set_mode _IIF(s = VFL_GRAD, DRAWER_MODE_GRADIENT, DRAWER_MODE_PATTERN)
+    DRAWER.visible% = v
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Which bin (or brush) that is; for a pattern in FG and BG those too.
+FUNCTION VFL_sig$
+    DIM s AS STRING, k AS INTEGER, inks AS INTEGER
+    SELECT CASE VFL_style%
+        CASE VFL_GRAD: s = "G" + STR$(DRAWER.gradientSelected%)
+        CASE VFL_PAT
+            IF CUSTOM_BRUSH_is_active% THEN
+                s = "B" + STR$(CUSTOM_BRUSH.IMAGE&): inks = CUSTOM_BRUSH.RECOLOR_MODE%
+            ELSE
+                k = DRAWER.patternSelected%: s = "P" + STR$(k): inks = DRAWER_pattern_inks%(k) _ORELSE CUSTOM_BRUSH.RECOLOR_MODE%
+            END IF
+            IF inks THEN s = s + STR$(VECS_fg~&) + STR$(VECS_bg~&)
+    END SELECT
+    VFL_sig$ = s
+END FUNCTION
+
+''
+' The bin's gradient in VEC_G / VEC_GS (an empty one: FG to BG), rev the other way round.
+SUB VFL_table (rev AS INTEGER)
+    TGRX_table_drawer DRAWER.gradientSelected%
+    IF VEC_G.n < 2 THEN
+        VEC_GS(0).pos = 0: VEC_GS(0).col = VECS_fg~&: VEC_GS(0).md = .5
+        VEC_GS(1).pos = 1: VEC_GS(1).col = VECS_bg~&: VEC_GS(1).md = .5: VEC_G.n = 2
+    END IF
+    VEC_G.kind = 1: VEC_G.spread = 0: VEC_mat_set VEC_G.m, 1, 0, 0, 1, 0, 0
+    SELECT CASE VFL_family%
+        CASE GRADIENT_FAMILY_RADIAL, GRADIENT_FAMILY_DIAMOND: VEC_G.kind = 2
+        CASE GRADIENT_FAMILY_REFLECTED_H, GRADIENT_FAMILY_REFLECTED_V: VEC_G.spread = 1
+    END SELECT
+    IF rev THEN VEC_grad_flip
+END SUB
+
+FUNCTION VFL_family%
+    DIM f AS INTEGER
+    f = GRADIENT_FAMILY_HORIZONTAL
+    IF DRAWER.gradientSelected% >= 1 _ANDALSO DRAWER.gradientSelected% <= DRAWER_SLOT_COUNT THEN f = GRAD_DEFS(DRAWER.gradientSelected%).family%
+    IF f < GRADIENT_FAMILY_HORIZONTAL _ORELSE f > GRADIENT_FAMILY_DIAMOND THEN f = GRADIENT_FAMILY_HORIZONTAL
+    VFL_family% = f
+END FUNCTION
+
+''
+' VEC_G over the box as the bin runs over the pixels of a fill (DRAWER_grad_t!).
+SUB VFL_over (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE)
+    DIM cx AS DOUBLE, cy AS DOUBLE, w AS DOUBLE, h AS DOUBLE, u AS DOUBLE, v AS DOUBLE, q AS DOUBLE
+    cx = (x1 + x2) / 2: cy = (y1 + y2) / 2: w = _MAX(1, x2 - x1): h = _MAX(1, y2 - y1)
+    SELECT CASE VFL_family%
+        CASE GRADIENT_FAMILY_HORIZONTAL: VGR_line x1, cy, x1 + w, cy
+        CASE GRADIENT_FAMILY_VERTICAL: VGR_line cx, y1, cx, y1 + h
+        CASE GRADIENT_FAMILY_DIAGONAL, GRADIENT_FAMILY_ANTI_DIAG ' (from corner to corner, its bands along the other two)
+            u = 1 / w: v = 1 / h: IF VFL_family% = GRADIENT_FAMILY_ANTI_DIAG THEN v = -v
+            q = u * u + v * v: VGR_line cx - u / q, cy - v / q, cx + u / q, cy + v / q
+        CASE GRADIENT_FAMILY_REFLECTED_H: VGR_line cx, cy, x1 + w, cy
+        CASE GRADIENT_FAMILY_REFLECTED_V: VGR_line cx, cy, cx, y1 + h
+        CASE ELSE: VGR_radial cx, cy, w * .70710678, 0, 0, h * .70710678, 0, 0 ' (through the corners)
+    END SELECT
+END SUB
+
+''
+' The pattern bin's (or the brush's) picture as a pattern ("" with a word why: there is none);
+' rev: FG and BG swapped.
+FUNCTION VFL_tile$ (rev AS INTEGER)
+    DIM src AS LONG, img AS LONG, c AS _UNSIGNED LONG, b AS _UNSIGNED LONG, ct AS INTEGER, bt AS INTEGER, m AS _MEM, o AS _OFFSET, p AS _UNSIGNED LONG, t AS STRING, k AS INTEGER, recol AS INTEGER
+    c = PAINT_COLOR~&: b = PAINT_BG_COLOR~&: ct = PAL_FG_IS_TRANSPARENT%: bt = PAL_BG_IS_TRANSPARENT%
+    IF rev THEN PAINT_COLOR~& = b: PAINT_BG_COLOR~& = c: PAL_FG_IS_TRANSPARENT% = bt: PAL_BG_IS_TRANSPARENT% = ct
+    k = DRAWER.patternSelected%: recol = CUSTOM_BRUSH.RECOLOR_MODE%
+    IF CUSTOM_BRUSH_is_active% THEN
+        src = CUSTOM_BRUSH.IMAGE&
+    ELSEIF k >= 1 _ANDALSO k <= DRAWER_SLOT_COUNT THEN
+        src = DRAWER_PATTERN_SLOTS(k): IF src < -1 THEN img = DRAWER_pattern_inked_copy&(k)
+    END IF
+    IF img >= -1 _ANDALSO src < -1 THEN
+        img = _COPYIMAGE(src, 32)
+        IF img < -1 _ANDALSO recol <> 0 THEN
+            m = _MEMIMAGE(img)
+            FOR o = m.OFFSET TO m.OFFSET + m.SIZE - 4 STEP 4
+                p = _MEMGET(m, o, _UNSIGNED LONG): p = (p AND &HFF000000~&) OR (PAINT_COLOR~& AND &HFFFFFF~&): _MEMPUT m, o, p
+            NEXT o
+            _MEMFREE m
+        END IF
+    END IF
+    IF img < -1 THEN
+        t = VPT_of$(img): IF LEN(t) = 0 THEN STATUS_flash "PATTERN FILL: AT MOST" + STR$(VPT_MAX) + " X" + STR$(VPT_MAX) + " PIXELS"
+        _FREEIMAGE img
+    ELSE
+        STATUS_flash "PATTERN FILL: PICK A PATTERN IN THE DRAWER FIRST"
+    END IF
+    PAINT_COLOR~& = c: PAINT_BG_COLOR~& = b: PAL_FG_IS_TRANSPARENT% = ct: PAL_BG_IS_TRANSPARENT% = bt
+    VFL_tile$ = t
+END FUNCTION
+
+''
+' Paint text g on object i's fill (what 0) / stroke (1).
+SUB VFL_give (i AS LONG, what AS INTEGER, g AS STRING)
+    DIM c AS _UNSIGNED LONG, k AS INTEGER
+    IF VPT_is%(g) THEN k = VEC_P_PAT: c = VPT_color~&(g) OR &HFF000000~& ELSE k = VEC_P_GRAD: VEC_grad_get g: c = VEC_GS(0).col
+    IF what THEN
+        IF VEC_O(i).sw <= 0 THEN VEC_O(i).sw = BRUSH_SIZE_pixels%
+        VEC_O(i).sk = k: VEC_O(i).sg = g: VEC_O(i).sc = c
+    ELSE
+        VEC_O(i).fk = k: VEC_O(i).fg = g: VEC_O(i).fc = c
+    END IF
+END SUB
+
+''
+' The bin on object i as a click lays it (style VFL_GRAD / VFL_PAT). FALSE = there is no pattern.
+FUNCTION VFL_lay% (i AS LONG, what AS INTEGER, style AS INTEGER, rev AS INTEGER)
+    DIM x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    IF style = VFL_PAT THEN
+        VFL_TXT = VFL_tile$(rev): IF LEN(VFL_TXT) = 0 THEN EXIT FUNCTION
+        VFL_give i, what, VFL_TXT
+    ELSE
+        IF VEC_box%(i, 0, x1, y1, x2, y2) = 0 THEN x2 = VEC_W: y2 = VEC_H
+        VFL_table rev: VFL_over x1, y1, x2, y2: VFL_give i, what, VEC_grad$
+    END IF
+    VFL_lay% = -1
+END FUNCTION
+
+FUNCTION VFL_label$ (style AS INTEGER)
+    VFL_label$ = _IIF(style = VFL_PAT, "Pattern Fill", "Gradient Fill")
+END FUNCTION
+
+' =============================================================================
+' WHOSE HANDLES
+' =============================================================================
+
+''
+' TRUE while the pointer on the canvas is this module's.
+FUNCTION VFL_wants%
+    IF CURRENT_TOOL% <> TOOL_FILL _ORELSE TRANSFORM.ACTIVE THEN EXIT FUNCTION
+    IF VFL_style% = VFL_SOLID THEN EXIT FUNCTION
+    VFL_wants% = VECX_is%(CURRENT_LAYER%)
+END FUNCTION
+
+''
+' The object whose handles show (its place in the open model; 0 = none).
+FUNCTION VFL_active&
+    DIM i AS LONG, k AS INTEGER
+    IF VFL.obj = 0 _ORELSE VFL.layer <> LAYERS(CURRENT_LAYER%).historyId& THEN EXIT FUNCTION
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    i = VEC_idx&(VFL.obj): IF i = 0 THEN EXIT FUNCTION
+    IF VEC_O(i).kind = VEC_GROUP THEN EXIT FUNCTION
+    k = _IIF(VFL.what, VEC_O(i).sk, VEC_O(i).fk)
+    IF k = _IIF(VFL.style = VFL_PAT, VEC_P_PAT, VEC_P_GRAD) THEN VFL_active& = i
+END FUNCTION
+
+''
+' TRUE while a gradient's handles are up here (TOOLS/VECTOR-GRAD works them).
+FUNCTION VFL_on_grad%
+    IF VFL.style <> VFL_GRAD _ORELSE VFL.obj = 0 THEN EXIT FUNCTION
+    IF VFL_wants% THEN VFL_on_grad% = (VFL_active& > 0)
+END FUNCTION
+
+FUNCTION VFL_paint$ (i AS LONG)
+    IF VFL.what THEN VFL_paint$ = VEC_O(i).sg ELSE VFL_paint$ = VEC_O(i).fg
+END FUNCTION
+
+''
+' Object i is the one now, its paint from the bin that is picked.
+SUB VFL_edit (i AS LONG, what AS INTEGER, style AS INTEGER)
+    VFL.obj = VEC_O(i).id: VFL.layer = LAYERS(CURRENT_LAYER%).historyId&: VFL.what = what: VFL.style = style: VFL.over = 0: VFL.hov = 0
+    VFL_SEEN = VFL_sig$
+    VGR.stp = -1: VGR.mode = VGR_DO_NONE: VGR.pend = 0: VGR.lastFg = VECS_fg~&: VGR.carry = 0
+    VFL_frame
+END SUB
+
+''
+' The handles go. TRUE = there were some.
+FUNCTION VFL_end%
+    IF VFL_wants% = 0 THEN EXIT FUNCTION
+    IF VFL_active& = 0 THEN EXIT FUNCTION
+    VFL.over = VFL.obj: VFL.obj = 0: VGR.stp = -1
+    VFL_end% = -1: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END FUNCTION
+
+''
+' Every frame (VECS_tick). TRUE = a picked colour is not the selected objects' now.
+FUNCTION VFL_tick%
+    DIM i AS LONG, s AS INTEGER
+    IF VFL_wants% = 0 THEN
+        IF CURRENT_TOOL% <> TOOL_PICKER THEN VFL.obj = 0: VFL.over = 0: VFL.mode = VFL_DO_NONE ' (Alt's picker comes back here)
+        EXIT FUNCTION
+    END IF
+    IF VFL.mode = VFL_DO_NONE THEN
+        IF VFL.layer <> LAYERS(CURRENT_LAYER%).historyId& THEN VFL.obj = 0: VFL.over = 0
+        IF VFL.obj = 0 THEN ' a selected object that has what this lays
+            IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+            i = VECS_first&: s = VFL_style%
+            IF i THEN IF VEC_O(i).id <> VFL.over _ANDALSO VEC_O(i).fk = _IIF(s = VFL_PAT, VEC_P_PAT, VEC_P_GRAD) THEN VFL_edit i, 0, s: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        END IF
+    END IF
+    i = VFL_active&: IF i = 0 THEN EXIT FUNCTION
+    VFL_tick% = -1
+    IF VFL.mode = VFL_DO_NONE _ANDALSO MOUSE.B1% = 0 _ANDALSO MOUSE.B2% = 0 THEN IF VFL_sig$ <> VFL_SEEN THEN VFL_swap i
+    IF VFL_on_grad% THEN VGR_tick ELSE VECS.hit = 0: VECS.lastFg = VECS_fg~&: VECS.lastBg = VECS_bg~&
+END FUNCTION
+
+''
+' Another bin was picked: its paint on object i, where the one before lies.
+SUB VFL_swap (i0 AS LONG)
+    DIM i AS LONG, s AS INTEGER, g AS VEC_GRAD_OBJ, n AS INTEGER, t AS STRING
+    i = i0: s = VFL_style%: t = VFL_paint$(i)
+    IF s = VFL_PAT THEN
+        VFL_TXT = VFL_tile$(0): IF LEN(VFL_TXT) = 0 THEN VFL_SEEN = VFL_sig$: EXIT SUB
+    END IF
+    VECX_begin CURRENT_LAYER%
+    IF s = VFL.style _ANDALSO s = VFL_PAT THEN
+        VPT_place t: VFL_give i, VFL.what, VPT_put$(VFL_TXT)
+    ELSEIF s = VFL.style THEN
+        VEC_grad_get t: g = VEC_G: VFL_table 0
+        n = VEC_G.n: VEC_G = g: VEC_G.n = n: VFL_give i, VFL.what, VEC_grad$
+    ELSE
+        n = VFL_lay%(i, VFL.what, s, 0)
+    END IF
+    VECX_commit CURRENT_LAYER%, VFL_label$(s): HISTORY_saved_this_frame% = TRUE
+    i = VEC_idx&(VFL.obj): IF i THEN VFL_edit i, VFL.what, s
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+' =============================================================================
+' THE POINTER
+' =============================================================================
+
+SUB VFL_mouse (rawX AS INTEGER, rawY AS INTEGER)
+    DIM h AS INTEGER
+    IF VECA_open%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    IF VFL.mode = VFL_DO_NONE _ANDALSO ((MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0) _ORELSE (MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0)) THEN
+        VFL_press rawX, rawY
+    ELSEIF MOUSE.B1% _ORELSE MOUSE.B2% THEN
+        VFL_hold rawX, rawY
+    ELSE
+        IF VFL.mode THEN VFL_release
+        IF VFL_active& THEN
+            IF VFL.style = VFL_GRAD THEN
+                IF VGR_load% THEN h = VGR_hit%(rawX, rawY)
+                IF h <> VGR.hovK THEN VGR.hovK = h: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+            ELSE
+                h = VFL_hit%(rawX, rawY)
+                IF h <> VFL.hov THEN VFL.hov = h: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+            END IF
+        END IF
+    END IF
+END SUB
+
+SUB VFL_press (rawX AS INTEGER, rawY AS INTEGER)
+    DIM i AS LONG, j AS LONG, w AS INTEGER, s AS INTEGER, ok AS INTEGER, k AS INTEGER
+    VFL.mode = VFL_DO_DONE
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
+    VFL.rev = (MOUSE.B1% = 0)
+    $IF MAC THEN
+        IF MODIFIERS.ctrlShift% THEN VFL.rev = 0 ' (macOS makes a Ctrl+click a right click: here Ctrl+Shift is the angle snap)
+    $END IF
+    VFL.px = MOUSE.FX: VFL.py = MOUSE.FY: VFL.rx = rawX: VFL.ry = rawY: VFL.moved = 0: VECA.slow = 0
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    i = VFL_active&: s = VFL_style%
+    IF i THEN
+        IF VFL.style = VFL_GRAD THEN
+            IF VFL.rev THEN IF VGR_right%(rawX, rawY) THEN VGR.mode = VGR_DO_NONE: EXIT SUB
+            IF VFL.rev = 0 THEN IF VGR_load% THEN IF VGR_hit%(rawX, rawY) THEN VFL.mode = VFL_DO_GRAD: VGR_press rawX, rawY: EXIT SUB
+        ELSEIF VFL.rev = 0 THEN
+            VFL.k = VFL_hit%(rawX, rawY)
+            IF VFL.k THEN VFL.mode = VFL_DO_PAT: VFL_KEEP = VEC_O(i): EXIT SUB
+        END IF
+    END IF
+    j = VECS_at&(VFL.px, VFL.py, -1, k)
+    IF j = 0 THEN
+        IF VFL_end% = 0 THEN STATUS_flash "FILL: NO OBJECT THERE"
+        EXIT SUB
+    END IF
+    w = ABS(MODIFIERS.shift% <> 0)
+    VFL.again = (j = i _ANDALSO w = VFL.what _ANDALSO s = VFL.style _ANDALSO VFL.rev = 0)
+    VFL_KEEP = VEC_O(j)
+    IF VFL.again THEN VFL.mode = VFL_DO_NEW: EXIT SUB ' (its place, when it is dragged)
+    VECX_begin CURRENT_LAYER%
+    ok = VFL_lay%(j, w, s, VFL.rev)
+    IF ok = 0 THEN VECX_BEFORE = "": EXIT SUB
+    VFL_edit j, w, s: VFL.mode = VFL_DO_NEW
+    SOUND_play SND_FILL: VECA_live
+END SUB
+
+SUB VFL_hold (rawX AS INTEGER, rawY AS INTEGER)
+    DIM i AS LONG, x AS DOUBLE, y AS DOUBLE, ax AS DOUBLE, ay AS DOUBLE, g AS STRING
+    IF VFL.mode = VFL_DO_GRAD THEN VGR_hold rawX, rawY: EXIT SUB
+    IF VFL.mode <> VFL_DO_NEW _ANDALSO VFL.mode <> VFL_DO_PAT THEN EXIT SUB
+    IF VFL.moved = 0 THEN
+        IF ABS(rawX - VFL.rx) < 3 _ANDALSO ABS(rawY - VFL.ry) < 3 THEN EXIT SUB
+        VFL.moved = -1: VECX_begin CURRENT_LAYER%
+    END IF
+    i = VEC_idx&(VFL.obj): IF i = 0 THEN EXIT SUB
+    x = MOUSE.FX: y = MOUSE.FY
+    g = _IIF(VFL.what, VFL_KEEP.sg, VFL_KEEP.fg)
+    IF VFL.style = VFL_GRAD THEN
+        IF VFL.again THEN VEC_grad_get g ELSE VFL_table VFL.rev
+        ax = VFL.px: ay = VFL.py
+        VGR_snap ax, ay, ax, ay, -1: VGR_snap ax, ay, x, y, 0: VGR_line ax, ay, x, y
+        g = VEC_grad$
+    ELSE
+        IF VFL.again = 0 _ANDALSO VFL.mode = VFL_DO_NEW THEN g = VFL_TXT
+        VPT_place g
+        IF VFL.mode = VFL_DO_NEW THEN
+            VPT_M.e = VPT_M.e + VFL_px#(x - VFL.px): VPT_M.f = VPT_M.f + VFL_px#(y - VFL.py)
+        ELSE
+            VFL_drag x, y, g
+        END IF
+        g = VPT_put$(g)
+    END IF
+    VFL_give i, VFL.what, g
+    IF VFL.what THEN VEC_O(i).sc = _IIF(VFL.style = VFL_PAT _ANDALSO VFL_KEEP.sk = VEC_P_PAT, VFL_KEEP.sc, VEC_O(i).sc) ELSE VEC_O(i).fc = _IIF(VFL.style = VFL_PAT _ANDALSO VFL_KEEP.fk = VEC_P_PAT, VFL_KEEP.fc, VEC_O(i).fc) ' (its opacity)
+    VECA_live: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' A distance as this drag moves by: whole pixels with VECTOR SNAP.
+FUNCTION VFL_px# (d AS DOUBLE)
+    IF CFG.VECTOR_SNAP% THEN VFL_px# = INT(d + .5) ELSE VFL_px# = d
+END FUNCTION
+
+SUB VFL_release
+    DIM m AS INTEGER, i AS LONG
+    m = VFL.mode: VFL.mode = VFL_DO_NONE
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    SELECT CASE m
+        CASE VFL_DO_GRAD: VGR_release
+        CASE VFL_DO_NEW, VFL_DO_PAT
+            IF VFL.again _ORELSE m = VFL_DO_PAT THEN IF VFL.moved = 0 THEN VGR.stp = -1: EXIT SUB
+            VECX_commit CURRENT_LAYER%, _IIF(m = VFL_DO_PAT _ORELSE VFL.again, _IIF(VFL.style = VFL_PAT, "Move Pattern", "Move Gradient"), VFL_label$(VFL.style))
+            HISTORY_saved_this_frame% = TRUE
+            i = VFL_active&: IF i THEN IF m = VFL_DO_NEW THEN VFL_frame
+            IF VFL.again = 0 _ANDALSO m = VFL_DO_NEW THEN ACTS_tool_did TOOL_FILL: STATUS_flash UCASE$(VFL_label$(VFL.style)) + ": THE HANDLES EDIT IT, ANOTHER BIN SWAPS IT, ENTER ENDS"
+    END SELECT
+END SUB
+
+''
+' Esc: a drag taken back, no stop picked, or the handles away. TRUE = it took the key.
+FUNCTION VFL_escape%
+    DIM i AS LONG
+    IF VFL_wants% = 0 THEN EXIT FUNCTION
+    IF VFL_on_grad% THEN
+        IF VGR_escape% THEN
+            VFL_escape% = -1: IF VFL.mode = VFL_DO_GRAD THEN VFL.mode = VFL_DO_DONE
+            EXIT FUNCTION
+        END IF
+    END IF
+    IF VFL.mode = VFL_DO_NEW _ORELSE VFL.mode = VFL_DO_PAT THEN
+        VECX_BEFORE = "": VECX_SRC = "": i = VECX_use%(CURRENT_LAYER%): VECX_render CURRENT_LAYER%
+        VFL.mode = VFL_DO_DONE: VFL_escape% = -1: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+        EXIT FUNCTION
+    END IF
+    VFL_escape% = VFL_end%
+END FUNCTION
+
+' =============================================================================
+' A PATTERN'S HANDLES
+' =============================================================================
+
+''
+' The frame: from the tile at the middle of the object, as many as are big enough to take hold of.
+SUB VFL_frame
+    DIM i AS LONG, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, inv AS VEC_MATRIX, u AS DOUBLE, v AS DOUBLE
+    IF VFL.style <> VFL_PAT THEN EXIT SUB
+    i = VFL_active&: IF i = 0 THEN EXIT SUB
+    IF VPT_get%(VFL_paint$(i)) = 0 THEN EXIT SUB
+    IF VEC_box%(i, 0, x1, y1, x2, y2) = 0 _ORELSE VEC_mat_inv%(VPT_M, inv) = 0 THEN EXIT SUB
+    VFL.nx = VFL_n%(_HYPOT(VPT_M.a, VPT_M.b) * VPT_W): VFL.ny = VFL_n%(_HYPOT(VPT_M.c, VPT_M.d) * VPT_H)
+    u = (x1 + x2) / 2: v = (y1 + y2) / 2: VEC_mat_pt inv, u, v
+    VFL.i0 = INT(u / VPT_W - VFL.nx / 2 + .5): VFL.j0 = INT(v / VPT_H - VFL.ny / 2 + .5)
+END SUB
+
+FUNCTION VFL_n% (l AS DOUBLE)
+    VFL_n% = _MAX(1, _MIN(64, -INT(-40 / _MAX(.01, l * SCRN.zoom!))))
+END FUNCTION
+
+''
+' Handle h of the pattern read last (VPT_get% / VPT_place), on the canvas.
+SUB VFL_handle (h AS INTEGER, x AS DOUBLE, y AS DOUBLE)
+    DIM l AS DOUBLE
+    x = VFL.i0 * VPT_W: y = VFL.j0 * VPT_H
+    IF h = VFL_H_W _ORELSE h = VFL_H_SIZE THEN x = x + VFL.nx * VPT_W
+    IF h = VFL_H_H _ORELSE h = VFL_H_SIZE THEN y = y + VFL.ny * VPT_H
+    IF h = VFL_H_TURN THEN x = x + VFL.nx * VPT_W / 2
+    VEC_mat_pt VPT_M, x, y
+    IF h = VFL_H_TURN THEN ' (off the first side)
+        l = _MAX(1E-6, _HYPOT(VPT_M.c, VPT_M.d)) * SCRN.zoom! / 18
+        x = x - VPT_M.c / l: y = y - VPT_M.d / l
+    END IF
+END SUB
+
+FUNCTION VFL_hit% (rawX AS INTEGER, rawY AS INTEGER)
+    DIM h AS INTEGER, i AS LONG, x AS DOUBLE, y AS DOUBLE, d AS DOUBLE, best AS DOUBLE
+    i = VFL_active&: IF i = 0 _ORELSE VFL.style <> VFL_PAT THEN EXIT FUNCTION
+    IF VPT_get%(VFL_paint$(i)) = 0 THEN EXIT FUNCTION
+    best = VGR_REACH + .5
+    FOR h = VFL_H_TURN TO VFL_H_MOVE STEP -1
+        VFL_handle h, x, y: d = VECD_far#(rawX, rawY, x, y)
+        IF d < best THEN best = d: VFL_hit% = h
+    NEXT h
+END FUNCTION
+
+''
+' VPT_M with handle VFL.k dragged to (x, y); g the pattern as it was. The frame's corner stays.
+SUB VFL_drag (x AS DOUBLE, y AS DOUBLE, g AS STRING)
+    DIM ox AS DOUBLE, oy AS DOUBLE, hx AS DOUBLE, hy AS DOUBLE, l AS DOUBLE, q AS DOUBLE, s AS DOUBLE, a AS DOUBLE, m AS VEC_MATRIX
+    IF VPT_get%(g) = 0 THEN EXIT SUB
+    VFL_handle VFL_H_MOVE, ox, oy: VFL_handle VFL.k, hx, hy
+    hx = hx - ox: hy = hy - oy: l = _HYPOT(hx, hy): IF l < 1E-6 _ANDALSO VFL.k <> VFL_H_MOVE THEN EXIT SUB
+    SELECT CASE VFL.k
+        CASE VFL_H_MOVE
+            VPT_M.e = VPT_M.e + x - ox: VPT_M.f = VPT_M.f + y - oy
+            IF CFG.VECTOR_SNAP% THEN VPT_M.e = VPT_M.e + INT(x + .499) - x: VPT_M.f = VPT_M.f + INT(y + .499) - y
+            EXIT SUB
+        CASE VFL_H_W: s = VFL_len#(((x - ox) * hx + (y - oy) * hy) / l / VFL.nx) / _HYPOT(VPT_M.a * VPT_W, VPT_M.b * VPT_W): VPT_M.a = VPT_M.a * s: VPT_M.b = VPT_M.b * s
+        CASE VFL_H_H: s = VFL_len#(((x - ox) * hx + (y - oy) * hy) / l / VFL.ny) / _HYPOT(VPT_M.c * VPT_H, VPT_M.d * VPT_H): VPT_M.c = VPT_M.c * s: VPT_M.d = VPT_M.d * s
+        CASE VFL_H_SIZE
+            s = ((x - ox) * hx + (y - oy) * hy) / (l * l)
+            q = _HYPOT(VPT_M.a, VPT_M.b)
+            IF MODIFIERS.shift% THEN s = _MAX(1, INT(q * s + .5)) / q ELSE q = q * VPT_W: s = VFL_len#(q * s) / q
+            VPT_M.a = VPT_M.a * s: VPT_M.b = VPT_M.b * s: VPT_M.c = VPT_M.c * s: VPT_M.d = VPT_M.d * s
+        CASE VFL_H_TURN
+            a = _ATAN2(y - oy, x - ox) - _ATAN2(hy, hx)
+            IF MODIFIERS.shift% <> 0 _ORELSE MODIFIERS.ctrl% <> 0 THEN ' (its first side in steps)
+                q = _MAX(1, CFG.ANGLE_SNAP_DEGREES%) * _PI / 180: s = _ATAN2(VPT_M.b, VPT_M.a)
+                a = INT((s + a) / q + .5) * q - s
+            END IF
+            VEC_mat_rot m, a, ox, oy: VEC_mat_mul m, VPT_M, VPT_M
+            EXIT SUB
+    END SELECT
+    hx = VFL.i0 * VPT_W: hy = VFL.j0 * VPT_H ' (the corner back to its place)
+    VPT_M.e = ox - VPT_M.a * hx - VPT_M.c * hy: VPT_M.f = oy - VPT_M.b * hx - VPT_M.d * hy
+END SUB
+
+''
+' How long a tile's side can be: whole pixels with VECTOR SNAP, never nothing.
+FUNCTION VFL_len# (l AS DOUBLE)
+    IF CFG.VECTOR_SNAP% THEN VFL_len# = _MAX(1, INT(l + .5)) ELSE VFL_len# = _MAX(.5, l)
+END FUNCTION
+
+SUB VFL_render (dx AS LONG, dy AS LONG)
+    DIM i AS LONG, k AS INTEGER, x AS DOUBLE, y AS DOUBLE, u AS DOUBLE, v AS DOUBLE, z AS DOUBLE, s AS INTEGER, c AS _UNSIGNED LONG, h AS INTEGER, a AS INTEGER, b AS INTEGER
+    IF VFL.style <> VFL_PAT _ORELSE LAYERS(CURRENT_LAYER%).visible% = 0 THEN EXIT SUB
+    i = VFL_active&: IF i = 0 THEN EXIT SUB
+    IF VPT_get%(VFL_paint$(i)) = 0 THEN EXIT SUB
+    z = SCRN.zoom!: c = THEME.TRANSFORM_FRAME_COLOR~&: s = THEME.TRANSFORM_FRAME_HANDLE_SIZE% + 1
+    FOR k = 1 TO 4
+        a = VAL(MID$("1243", k, 1)): b = VAL(MID$("2431", k, 1))
+        VFL_handle a, x, y: VFL_handle b, u, v
+        LINE (dx + INT(x * z) + 1, dy + INT(y * z) + 1)-(dx + INT(u * z) + 1, dy + INT(v * z) + 1), _RGB32(30, 30, 30)
+        LINE (dx + INT(x * z), dy + INT(y * z))-(dx + INT(u * z), dy + INT(v * z)), c
+    NEXT k
+    VFL_handle VFL_H_MOVE, x, y: VFL_handle VFL_H_W, u, v: x = (x + u) / 2: y = (y + v) / 2: VFL_handle VFL_H_TURN, u, v
+    LINE (dx + INT(x * z), dy + INT(y * z))-(dx + INT(u * z), dy + INT(v * z)), c
+    FOR h = VFL_H_TURN TO VFL_H_MOVE STEP -1
+        VFL_handle h, x, y: VGR_mark dx + INT(x * z), dy + INT(y * z), VAL(MID$("10012", h, 1)), s, THEME.TRANSFORM_FRAME_HANDLE_COLOR~&, (VFL.hov = h)
+    NEXT h
+END SUB
+
+''
+' For QA, while this has the pointer: VFL style object what | the bin; a pattern's handles VFLH k x
+' y on the screen, tile place on the canvas.
+FUNCTION VFL_dump$
+    DIM i AS LONG, s AS STRING, k AS INTEGER, x AS DOUBLE, y AS DOUBLE, sx AS INTEGER, sy AS INTEGER, lf AS STRING
+    IF VFL_wants% = 0 THEN EXIT FUNCTION
+    lf = CHR$(10): i = VFL_active&
+    s = "VFL" + DOCK_n$(VFL_style%) + DOCK_n$(i) + DOCK_n$(VFL.what) + " " + VFL_sig$ + lf
+    IF i > 0 _ANDALSO VFL.style = VFL_PAT THEN
+        IF VPT_get%(VFL_paint$(i)) THEN
+            FOR k = 1 TO 5: VFL_handle k, x, y: TRANSFORM_layer_to_screen x, y, sx, sy: s = s + "VFLH" + DOCK_n$(k) + DOCK_n$(sx) + DOCK_n$(sy) + " " + VEC_f$(x) + " " + VEC_f$(y) + lf: NEXT k
+        END IF
+    END IF
+    VFL_dump$ = s
+END FUNCTION
+
+''
+' The panel's EDIT: this tool with the first selected object's pattern in hand.
+SUB VFL_hands (what AS INTEGER)
+    DIM i AS LONG
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
+    i = VECS_first&: IF i = 0 THEN EXIT SUB
+    IF CURRENT_TOOL% <> TOOL_FILL THEN PREVIOUS_TOOL% = CURRENT_TOOL%: CURRENT_TOOL% = TOOL_FILL: TOOLS_reset_all FALSE: FILL_activate
+    IF VFL_style% <> VFL_PAT THEN VFL_style_set VFL_PAT
+    VFL_edit i, what, VFL_PAT: VFL.mode = VFL_DO_NONE
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB

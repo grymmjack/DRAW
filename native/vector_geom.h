@@ -93,11 +93,12 @@ inline void parse(const char *s, size_t len, double tol, Path &out) {
 // ---------------------------------------------------------------- the canvas
 
 struct Paint {
-    int kind; // 0 none, 1 flat, 2 gradient
+    int kind; // 0 none, 1 flat, 2 gradient, 3 a tile
     uint32_t col;
     int shape, spread; // 1 linear, 2 radial, 3 conical; 0 pad, 1 reflect, 2 repeat
     double x1, y1, x2, y2, fx, fy, m[6]; // m: from the picture to the gradient
-    std::vector<uint32_t> lut;
+    std::vector<uint32_t> lut; // a gradient's colours; a tile's pixels, tw x th (m: from the picture to them)
+    int tw, th;
 };
 
 struct State {
@@ -107,7 +108,8 @@ struct State {
     int bx0, by0, bx1, by1;                    // where cov is not empty
     Paint paint, mask;                         // mask: a transparency (its alphas)
     Path path;
-    State() : w(0), h(0), aa(1), bx0(0), by0(0), bx1(-1), by1(-1) { paint.kind = 0; mask.kind = 0; }
+    int side, rule;                            // the next stroke: 1 outside the path, 2 inside it (by this fill rule), 0 on it
+    State() : w(0), h(0), aa(1), bx0(0), by0(0), bx1(-1), by1(-1), side(0), rule(0) { paint.kind = 0; mask.kind = 0; }
 };
 inline State &st() { static State s; return s; }
 
@@ -142,7 +144,13 @@ inline double grad_t(const Paint &p, double x, double y) {
 }
 
 inline uint32_t paint_at(const Paint &p, int x, int y) {
-    if (p.kind != 2 || p.lut.empty()) return p.col;
+    if (p.lut.empty()) return p.col;
+    if (p.kind == 3) { // (a pixel's middle a hair further, so one on a tile pixel's edge is always the same one's)
+        double u = p.m[0] * (x + .5) + p.m[2] * (y + .5) + p.m[4] + 1e-6, v = p.m[1] * (x + .5) + p.m[3] * (y + .5) + p.m[5] + 1e-6;
+        int a = (int)std::floor(u - std::floor(u / p.tw) * p.tw), b = (int)std::floor(v - std::floor(v / p.th) * p.th);
+        return p.lut[(size_t)std::max(0, std::min(p.th - 1, b)) * p.tw + std::max(0, std::min(p.tw - 1, a))];
+    }
+    if (p.kind != 2) return p.col;
     double t = spread(grad_t(p, x + .5, y + .5), p.spread);
     int n = (int)p.lut.size(), i = (int)(t * (n - 1) + .5);
     return p.lut[i < 0 ? 0 : i >= n ? n - 1 : i];
@@ -488,7 +496,7 @@ inline void vg_begin(int32_t w, int32_t h, int32_t aa) {
     g.layer.assign(1, std::vector<uint32_t>((size_t)w * h, 0));
     g.cov.assign((size_t)w * h, 0.f);
     g.bx0 = w; g.by0 = h; g.bx1 = -1; g.by1 = -1;
-    g.paint.kind = 0; g.mask.kind = 0; g.path.clear();
+    g.paint.kind = 0; g.mask.kind = 0; g.path.clear(); g.side = 0;
 }
 // The picture into dst (w * h pixels); everything let go.
 inline void vg_end(uintptr_t dst) {
@@ -522,6 +530,17 @@ inline void vg_grad_lut(int32_t mask, const char *lut, int32_t n) {
     vgeom::Paint &p = mask ? vgeom::st().mask : vgeom::st().paint;
     p.lut.resize(n); if (n > 0) memcpy(&p.lut[0], lut, (size_t)n * 4);
 }
+// A picture (px: w x h pixels, 4 bytes each; alpha 0 - 255 on top of theirs) as tiles for the
+// next paint; vg_grad_m 0 then says where they lie.
+inline void vg_tile(const char *px, int32_t w, int32_t h, int32_t alpha) {
+    vgeom::Paint &p = vgeom::st().paint;
+    p.kind = 3; p.col = 0; p.tw = w; p.th = h; p.lut.clear();
+    if (w < 1 || h < 1) return;
+    p.lut.resize((size_t)w * h); memcpy(&p.lut[0], px, p.lut.size() * 4);
+    if (alpha < 255) for (size_t i = 0; i < p.lut.size(); i++) p.lut[i] = (p.lut[i] & 0xFFFFFFu) | ((p.lut[i] >> 24) * alpha + 127) / 255 << 24;
+}
+// The next stroke lies outside (1) / inside (2) the closed path instead of on it.
+inline void vg_side(int32_t side, int32_t evenodd) { vgeom::st().side = side; vgeom::st().rule = evenodd; }
 inline void vg_nomask() { vgeom::st().mask.kind = 0; }
 inline void vg_path(const char *d, int32_t len) { vgeom::parse(d, len, .03, vgeom::st().path); }
 // The path filled / stroked with the paint.
@@ -532,7 +551,19 @@ inline void vg_stroke(double w, int32_t cap, int32_t join, double ml, const char
     vgeom::Style s; s.w = w; s.cap = cap; s.join = join; s.ml = ml; s.dof = dof;
     if (w <= 0) return;
     vgeom::nums(dash, len, s.dash);
-    vgeom::cov_clear(); vgeom::stroke(vgeom::st().path, s); vgeom::lay(vgeom::st().paint, op);
+    vgeom::State &g = vgeom::st();
+    vgeom::cov_clear();
+    if (g.side == 0) { vgeom::stroke(g.path, s); vgeom::lay(g.paint, op); return; }
+    // twice as wide, and only the half on that side of the path's own fill
+    vgeom::fill(g.path, g.rule != 0);
+    std::vector<float> in = g.cov;
+    vgeom::cov_clear(); s.w = w * 2; vgeom::stroke(g.path, s);
+    for (int y = g.by0; y <= g.by1; y++)
+        for (int x = g.bx0; x <= g.bx1; x++) {
+            size_t i = (size_t)y * g.w + x; float f = std::min(1.f, in[i]);
+            g.cov[i] = std::min(1.f, g.cov[i]) * (g.side == 2 ? f : 1 - f);
+        }
+    vgeom::lay(g.paint, op); g.side = 0;
 }
 
 // --- a picture faded by the mask gradient (TOOLS/FADE): src = without the fade, cur = the
