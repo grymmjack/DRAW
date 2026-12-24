@@ -20,14 +20,14 @@ struct Pic { int w, h; std::vector<uint32_t> px; };
 inline Pic &pic() { static Pic p; return p; }
 inline std::string &out() { static std::string s; return s; }
 inline int pc(int v) { return (v * 100 + 127) / 255; }
-struct Box { std::vector<std::pair<uint32_t, int> > c; long n; int chan, spread; void measure() { int lo[3] = {255, 255, 255}, hi[3] = {0, 0, 0}; n = 0; for (auto &q : c) { n += q.second; for (int k = 0; k < 3; k++) { int v = q.first >> (16 - 8 * k) & 255; lo[k] = std::min(lo[k], v); hi[k] = std::max(hi[k], v); } } chan = spread = 0; static const int weight[3] = {3, 4, 2}; for (int k = 0; k < 3; k++) if ((hi[k] - lo[k]) * weight[k] > spread) { spread = (hi[k] - lo[k]) * weight[k]; chan = k; } } };
+struct Box { std::vector<std::pair<uint32_t, int> > c; int64_t n; int chan, spread; void measure() { int lo[3] = {255, 255, 255}, hi[3] = {0, 0, 0}; n = 0; for (auto &q : c) { n += q.second; for (int k = 0; k < 3; k++) { int v = q.first >> (16 - 8 * k) & 255; lo[k] = std::min(lo[k], v); hi[k] = std::max(hi[k], v); } } chan = spread = 0; static const int weight[3] = {3, 4, 2}; for (int k = 0; k < 3; k++) if ((hi[k] - lo[k]) * weight[k] > spread) { spread = (hi[k] - lo[k]) * weight[k]; chan = k; } } };
 inline std::vector<uint32_t> reduce(const std::unordered_map<uint32_t, int> &count, size_t most) {
     std::vector<Box> b(1); for (auto &q : count) b[0].c.push_back(q); std::sort(b[0].c.begin(), b[0].c.end()); b[0].measure();
     while (b.size() < most) {
         size_t at = 0; double best = 0; for (size_t i = 0; i < b.size(); i++) if (b[i].c.size() > 1 && b[i].spread * std::sqrt((double)b[i].n) > best) { best = b[i].spread * std::sqrt((double)b[i].n); at = i; }
         if (best <= 0) break;
         Box &q = b[at]; int s = 16 - 8 * q.chan; std::stable_sort(q.c.begin(), q.c.end(), [s](const std::pair<uint32_t, int> &x, const std::pair<uint32_t, int> &y) { return (x.first >> s & 255) < (y.first >> s & 255); });
-        long half = 0; size_t k = 0; while (k + 1 < q.c.size() && half + q.c[k].second <= q.n / 2) half += q.c[k++].second; k = std::max<size_t>(1, k);
+        int64_t half = 0; size_t k = 0; while (k + 1 < q.c.size() && half + q.c[k].second <= q.n / 2) half += q.c[k++].second; k = std::max<size_t>(1, k);
         Box r; r.c.assign(q.c.begin() + (long)k, q.c.end()); q.c.resize(k); q.measure(); r.measure(); b.push_back(r);
     }
     std::vector<uint32_t> o; for (Box &q : b) { double v[3] = {0, 0, 0}; for (auto &x : q.c) for (int k = 0; k < 3; k++) v[k] += (double)(x.first >> (16 - 8 * k) & 255) * x.second; uint32_t c = 0; for (double x : v) c = c << 8 | (uint32_t)(x / (double)q.n + .5); o.push_back(c); } return o;
@@ -51,14 +51,14 @@ inline int32_t sxl_encode(uintptr_t src, int32_t w, int32_t h, int32_t colours, 
     }
     std::vector<uint32_t> pal; bool more = count.size() > (size_t)colours;
     if (more) pal = reduce(count, (size_t)colours); else { for (auto &c : count) pal.push_back(c.first); std::sort(pal.begin(), pal.end()); }
-    std::unordered_map<uint32_t, int> known; auto near = [&](uint32_t c) { auto f = known.find(c); if (f != known.end()) return f->second; int at = 0; long best = 1L << 40; for (size_t i = 0; i < pal.size(); i++) { long e = 0; static const int weight[3] = {2, 4, 3}; for (int k = 0; k < 3; k++) { long d = (long)(pal[i] >> 8 * k & 255) - (long)(c >> 8 * k & 255); e += d * d * weight[k]; } if (e < best) { best = e; at = (int)i; } } known[c] = at; return at; };
+    std::unordered_map<uint32_t, int> known; auto near_ = [&](uint32_t c) { auto f = known.find(c); if (f != known.end()) return f->second; int at = 0; int64_t best = INT64_MAX; for (size_t i = 0; i < pal.size(); i++) { int64_t e = 0; static const int weight[3] = {2, 4, 3}; for (int k = 0; k < 3; k++) { int64_t d = (int64_t)(pal[i] >> 8 * k & 255) - (int64_t)(c >> 8 * k & 255); e += d * d * weight[k]; } if (e < best) { best = e; at = (int)i; } } known[c] = at; return at; };
     std::vector<float> err((size_t)(w + 2) * 2 * 3, 0.f);
     for (int y = 0; y < h; y++) {
         float *e0 = &err[(size_t)(y & 1) * (w + 2) * 3], *e1 = &err[(size_t)(~y & 1) * (w + 2) * 3]; std::fill(e1, e1 + (w + 2) * 3, 0.f);
         for (int x = 0; x < w; x++) {
             size_t i = (size_t)y * w + x; if (!(q[i] >> 24)) { ix[i] = -1; continue; } uint32_t c = q[i] & 0xFFFFFF; float v[3];
             if (more && dith) { uint32_t t = 0; for (int k = 0; k < 3; k++) { v[k] = (float)(c >> (16 - 8 * k) & 255) + e0[(x + 1) * 3 + k]; v[k] = std::max(0.f, std::min(255.f, v[k])); t = t << 8 | (uint32_t)(v[k] + .5f); } c = t; }
-            ix[i] = (short)near(c); if (!more || !dith) continue;
+            ix[i] = (short)near_(c); if (!more || !dith) continue;
             for (int k = 0; k < 3; k++) { float d = (v[k] - (float)(pal[(size_t)ix[i]] >> (16 - 8 * k) & 255)) * (float)dith / 100.f; e0[(x + 2) * 3 + k] += d * 7 / 16; e1[x * 3 + k] += d * 3 / 16; e1[(x + 1) * 3 + k] += d * 5 / 16; e1[(x + 2) * 3 + k] += d / 16; }
         }
     }
@@ -104,7 +104,7 @@ inline int32_t sxl_decode(const char *t, int32_t len) {
         else if (c == '"') { num(v); if (v.size() > 1 && v[0] > 0 && v[1] > 0) { tall = v[0]; across = v[1]; } if (v.size() > 3) { wide = std::min(MOST, v[2]); high = std::max(high, std::min(MOST, v[3])); } }
     }
     int W = std::max(wide, cap), H = high; if (W < 1 || H < 1) return 0;
-    int m = std::max(1, std::min(8, (tall + across / 2) / across)); if ((long)W * H * m > 200000000L) return 0; // (pixels higher than wide)
+    int m = std::max(1, std::min(8, (tall + across / 2) / across)); if ((int64_t)W * H * m > 200000000) return 0; // (pixels higher than wide)
     p.w = W; p.h = H * m; p.px.assign((size_t)p.w * p.h, P[1] == 1 ? 0u : reg[0]); for (int j = 0; j < p.h; j++) if ((size_t)(j / m) < rows.size()) { const std::vector<uint32_t> &r = rows[(size_t)(j / m)]; for (size_t k = 0; k < r.size(); k++) if (r[k]) p.px[(size_t)j * W + k] = r[k]; }
     return 1;
 }

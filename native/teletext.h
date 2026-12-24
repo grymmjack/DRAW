@@ -260,7 +260,7 @@ inline uint32_t rgb(int c) { const Page &p = pg(); if (p.level) { int v = p.clut
 
 inline int nearest(uint32_t c) { // of the page's 8 colours
     if (!pg().level) return base(c);
-    int at = 0; long best = 1L << 40; for (int i = 0; i < 8; i++) { uint32_t q = rgb(i); long e = 0; for (int k = 0; k < 24; k += 8) { long d = (long)(q >> k & 255) - (long)(c >> k & 255); e += d * d * (k == 8 ? 4 : k == 16 ? 3 : 2); } if (e < best) { best = e; at = i; } }
+    int at = 0; int64_t best = INT64_MAX; for (int i = 0; i < 8; i++) { uint32_t q = rgb(i); int64_t e = 0; for (int k = 0; k < 24; k += 8) { int64_t d = (int64_t)(q >> k & 255) - (int64_t)(c >> k & 255); e += d * d * (k == 8 ? 4 : k == 16 ? 3 : 2); } if (e < best) { best = e; at = i; } }
     return at;
 }
 inline std::string &out() { static std::string s; return s; }
