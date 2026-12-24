@@ -201,6 +201,7 @@ DIM SHARED NEXT_LAYER_HISTORY_ID AS LONG                           ' Monotonic s
 
 ' Layer context menu (right-click on row)
 CONST LAYER_CTX_ITEM_H = 12
+DIM SHARED LAYER_CTX_SLID_AT AS DOUBLE ' when an edge strip last slid the layer menu: a press right after it is meant for the arrow, not the row that came under it
 
 ' Blend mode functions
 

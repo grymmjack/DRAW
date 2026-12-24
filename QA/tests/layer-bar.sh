@@ -35,7 +35,7 @@ vis() { awk -v l="$1" '$1=="LAYER" && $2==l {print $7; exit}' "$DK_DUMP"; }
 saved() { grep -q "^$1=$2\b" "$QA_CFG" && pass "$1=$2 saved" || fail "$1: saved '$(grep "^$1=" "$QA_CFG")', want $2"; }
 settle() { wait_for "${2:-0.5}" "$1"; dk_park; dk_settle; }
 pick() { # VALUE in the open layer menu
-    local ry rh; read -r ry rh <<< "$(mrow "$1")"
+    local ry rh; dk_lpmenu_show "$1"; ry=$DK_MR_Y; rh=$DK_MR_H
     if [[ -z "$ry" ]]; then fail "no menu row $1"; key Escape; return 1; fi
     click $(( M_X + M_W / 2 )) $(( ry + rh / 2 )); settle "menu row $1" 0.6
 }
@@ -51,6 +51,20 @@ geo; bar; TOP0=$G_TOP; L3=$(cur)
 
 # --- off: SHOW LAYER BAR in the layer menu -> at the top ---------------------
 right_click $(( P_X + P_W / 2 )) "$(row_y 0)"; settle "the layer menu" 0.6; menu
+# (the menu is taller than this window: it slides - the strip at its cut edge, the wheel)
+read -r R_Y R_H <<< "$(mrow 221)"; MX=$(( M_X + M_W / 2 ))
+if [[ -n "$R_Y" ]] && (( R_Y + R_H > VIEWPORT_H )); then
+    info "the last row is at y $R_Y of $VIEWPORT_H"
+    screenshot "layer-menu-tall"
+    hover $MX $(( VIEWPORT_H - 5 )); wait_real 1.5 "resting on the bottom strip"; dk_settle; menu
+    read -r R2_Y _ <<< "$(mrow 221)"
+    (( R2_Y + R_H <= VIEWPORT_H )) && pass "resting on the bottom strip slides the menu to its last row (y $R_Y -> $R2_Y)" || fail "the bottom strip: the last row y $R_Y -> $R2_Y of $VIEWPORT_H"
+    screenshot "layer-menu-tall-end"
+    for (( i = 0; i < 6; i++ )); do scroll_up $MX $(( VIEWPORT_H / 2 )); done; wait_for 0.4 "wheel up"; dk_settle; menu
+    [[ "$M_Y" == 1 ]] && pass "the wheel up slides it back to its first row" || fail "wheel up: the menu at y $M_Y, want 1"
+    click $MX $(( VIEWPORT_H - 5 )); wait_for 0.3 "click the strip"; dk_settle; menu
+    [[ "$M_OPEN" == -1 ]] && pass "a click on the strip picks nothing" || fail "a click on the strip closed the menu"
+fi
 if [[ -n "$(mrow 221)" ]]; then pass "off: the layer menu has SHOW LAYER BAR"; pick 221; else fail "off: no SHOW LAYER BAR"; key Escape; fi
 saved LAYER_PANEL_BAR TOP
 geo; bar

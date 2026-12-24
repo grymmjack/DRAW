@@ -86,15 +86,15 @@ grep -q '^WORKFLOW_BUTTONS=sprite,animate,scene,default' "$DRAW_CFG" && pass "th
 wf_menu 4 3902 "remove button 4"
 [[ "$WF_N" == 3 && "$WF_IDS" == "sprite,animate,scene" ]] && pass "Remove This Button" || fail "after remove: $(wf_s)"
 wf_menu 1 3901 "add after button 1"
-[[ "$WF_N" == 4 && "$WF_IDS" == "sprite,annotate,animate,scene" ]] && pass "Add a Button puts the first unused workspace (Annotate) after it" || fail "after add: $(wf_s)"
+[[ "$WF_N" == 4 && "$WF_IDS" == "sprite,3d,animate,scene" ]] && pass "Add a Button puts the first unused workspace (3D) after it" || fail "after add: $(wf_s)"
 wf_menu 1 3905 "move button 1 right"
-[[ "$WF_IDS" == "annotate,sprite,animate,scene" ]] && pass "Move Right swaps it with its neighbour" || fail "after move: $(wf_s)"
+[[ "$WF_IDS" == "3d,sprite,animate,scene" ]] && pass "Move Right swaps it with its neighbour" || fail "after move: $(wf_s)"
 
 wf_menu 1 3903 "hide"
 TB_ON=$TB_Y
 [[ "$WF_ON" == 0 ]] && pass "Hide Workflow Buttons" || fail "after hide: $(wf_s)"
 wf_cmd "workflow buttons"
-[[ "$WF_ON" == -1 && "$WF_IDS" == "annotate,sprite,animate,scene" ]] && pass "View: Workflow Buttons brings them back with the same list" || fail "after show: $(wf_s)"
+[[ "$WF_ON" == -1 && "$WF_IDS" == "3d,sprite,animate,scene" ]] && pass "View: Workflow Buttons brings them back with the same list" || fail "after show: $(wf_s)"
 (( TB_ON < TB_Y )) && pass "hidden, the tool buttons move up (y $TB_ON < $TB_Y)" || fail "tool buttons y hidden $TB_ON, shown $TB_Y"
 wf_cmd "workflow button 3"
 [[ "$WF_ACT" == animate ]] && pass "the palette's Workflow Button 3 switches to Animate" || fail "after Workflow Button 3: $(wf_s)"

@@ -93,7 +93,7 @@ draw_launch 15
 wait_for 1.5 "fresh"
 assert_no_crash
 Q_TPL=$(cfgv TEMPLATE_DIR); Q_BR=$(cfgv DEFAULT_DSET_BRUSHES_FILE)
-NEWDIR="$DRAW_ROOT/QA"
+NEWDIR=$(command -v cygpath >/dev/null 2>&1 && cygpath -m "$DRAW_ROOT/QA" || echo "$DRAW_ROOT/QA")   # DRAW shows Windows paths
 
 # -- the page --
 dr_open

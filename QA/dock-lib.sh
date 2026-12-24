@@ -422,6 +422,23 @@ dk_clip_put() { # TEXT
 # a path as DRAW gets it: [Windows] C:/... for Git Bash's /c/...
 dk_native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
+# dk_lpmenu_show VALUE - the open layer menu's row VALUE brought clear of the arrow strips
+# (a menu taller than the viewport slides: the wheel, 36 px a notch). Leaves its y and
+# height in DK_MR_Y / DK_MR_H; fails when there is no such row.
+dk_lpmenu_show() {
+    local i x w
+    for (( i = 0; i < 12; i++ )); do
+        read -r DK_MR_Y DK_MR_H <<< "$(awk -v v="$1" '$1=="LPMENUR" && $3==v {print $4" "$5; exit}' "$DK_DUMP")"
+        [[ -n "$DK_MR_Y" ]] || return 1
+        read -r _ _ _ x _ w _ <<< "$(grep -m1 '^LPMENU ' "$DK_DUMP")"
+        if   (( DK_MR_Y + DK_MR_H > VIEWPORT_H - 12 )); then scroll_down $(( x + w / 2 )) $(( VIEWPORT_H / 2 ))
+        elif (( DK_MR_Y < 1 )); then scroll_up $(( x + w / 2 )) $(( VIEWPORT_H / 2 ))
+        else return 0; fi
+        wait_for 0.3 "the menu slides"; dk_settle
+    done
+    return 1
+}
+
 dk_begin() {
     wait_for 1.0 "settle"
     key Escape
