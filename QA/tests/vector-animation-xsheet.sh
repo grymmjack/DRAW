@@ -83,8 +83,8 @@ R1="$(frs)"; xdrag 2 4; w "$(frs)" "1 4" "frame 2's drawing dragged to frame 4 (
 undo; w "$(frs)" "1 2" "Ctrl+Z"
 xdrag 2 3 ctrl; w "$(frs)" "1 2 3" "with Ctrl: a copy"
 screenshot "vector-animation-xsheet"
-undo; k KP_8; lb 0
-undo; w "$(keys R)" "" "the key undone"
+info "$(grep -m1 "^HIST " "$VX_DUMP")"; undo; w "$(frs)" "1 2" "Ctrl+Z: no copy"; info "$(grep -m1 "^HIST " "$VX_DUMP")"; k KP_8; lb 0
+undo; w "$(keys R)" "" "the key undone"; info "$(grep -m1 "^HIST " "$VX_DUMP")"
 
 go 1; c 20 15; vx_cmd "key all"; vx_settle; w "$(grep -c '^VANMK ' "$VX_DUMP")" "6" "KEY ALL: six lanes"
 undo; w "$(grep -c '^VANMK ' "$VX_DUMP")" "0" "one undo"
