@@ -21,23 +21,18 @@ FUNCTION INSTANCE_regfile$ (slotN AS INTEGER)
 END FUNCTION
 
 ''
-' Instance-scoped path for a transient cache scratch file. For the primary instance
-' (id 1) this is exactly PATHS_cache$(baseName). For a secondary instance it inserts
-' "-iN" before the extension (e.g. draw_font_scan.tmp -> draw_font_scan-i2.tmp) so two
-' instances running the same scan concurrently never clobber each other's scratch file.
+' Path of a scratch file in the cache folder that only this DRAW uses: its process id goes
+' before the extension (draw_font_scan.tmp -> draw_font_scan-p4711.tmp). By slot number it was
+' not enough: two DRAWs starting at once could hold one slot for a moment, and one deleted the
+' list the other was about to read (error 53 before its window was up, 2026-12-24).
 ' (Scratch names carry a single dot, so first-dot = extension separator.)
 '
 FUNCTION INSTANCE_scratch$ (baseName AS STRING)
     DIM dotp AS INTEGER, tag AS STRING
-    IF CLI_is_thumb_run% THEN INSTANCE_scratch$ = PATHS_cache$("thumb" + _TRIM$(STR$(gj_getpid&)) + "-" + baseName$): EXIT FUNCTION ' (several may run at once, with no slot)
-    IF INST.id% <= 1 THEN INSTANCE_scratch$ = PATHS_cache$(baseName$) : EXIT FUNCTION
-    tag$  = "-i" + _TRIM$(STR$(INST.id%))
+    tag$  = "-p" + _TRIM$(STR$(gj_getpid&))
     dotp% = INSTR(baseName$, ".")
-    IF dotp% > 0 THEN
-        INSTANCE_scratch$ = PATHS_cache$(LEFT$(baseName$, dotp% - 1) + tag$ + MID$(baseName$, dotp%))
-    ELSE
-        INSTANCE_scratch$ = PATHS_cache$(baseName$ + tag$)
-    END IF
+    IF dotp% = 0 THEN dotp% = LEN(baseName$) + 1
+    INSTANCE_scratch$ = PATHS_cache$(LEFT$(baseName$, dotp% - 1) + tag$ + MID$(baseName$, dotp%))
 END FUNCTION
 
 ''
@@ -47,7 +42,8 @@ END FUNCTION
 FUNCTION INSTANCE_hb_age# (hb AS DOUBLE)
     DIM d AS DOUBLE
     d# = TIMER - hb#
-    IF d# < 0 THEN d# = d# + 86400
+    ' (written this instant: STR$ rounds it a few ms ahead - that is no age, not a day)
+    IF d# < 0 THEN d# = _IIF(d# > -5, 0, d# + 86400)
     INSTANCE_hb_age# = d#
 END FUNCTION
 
@@ -57,11 +53,15 @@ END FUNCTION
 '
 FUNCTION INSTANCE_read_field$ (filePath AS STRING, keyName AS STRING)
     DIM result AS STRING, ln AS STRING, k AS STRING, eqp AS INTEGER
-    DIM fh     AS INTEGER
+    DIM fh     AS INTEGER, probe AS INTEGER
     result$ = ""
     IF NOT _FILEEXISTS(filePath$) THEN INSTANCE_read_field$ = "" : EXIT FUNCTION
+    ' (its DRAW may quit and delete it right here: no field then, not error 53)
+    probe% = CRASH.PROBE_ACTIVE: CRASH.PROBE_ACTIVE = TRUE: CRASH.PROBE_TRIPPED = 0
     fh% = FREEFILE
     OPEN filePath$ FOR INPUT AS #fh%
+    CRASH.PROBE_ACTIVE = probe%
+    IF CRASH.PROBE_TRIPPED THEN EXIT FUNCTION
     DO WHILE NOT EOF(fh%)
         LINE INPUT #fh%, ln$
         eqp% = INSTR(ln$, "=")
@@ -112,16 +112,16 @@ FUNCTION INSTANCE_slot_is_live% (slotN AS INTEGER)
 END FUNCTION
 
 ''
-' Delete registry files for any dead (stale-heartbeat) instances. Re-checks
-' existence right before KILL to shrink the check-then-act race.
+' Delete registry files for any dead (stale-heartbeat) instances.
 '
 SUB INSTANCE_reap_stale ()
-    DIM i AS INTEGER, f AS STRING
+    DIM i AS INTEGER, f AS STRING, gone AS LONG
     FOR i% = 1 TO INSTANCE_MAX
         IF i% <> INST.id% THEN
             IF INSTANCE_slot_is_stale%(i%) THEN
                 f$ = INSTANCE_regfile$(i%)
-                IF _FILEEXISTS(f$) THEN KILL f$
+                gone& = gj_file_remove&(f$ + CHR$(0)) ' (no KILL: another DRAW starting now may be first - error 53)
+                IF gone& = 0 THEN _LOGWARN "INSTANCE: could not remove " + f$
             END IF
         END IF
     NEXT i%
@@ -159,31 +159,35 @@ END FUNCTION
 ' Records id, startToken, a fresh heartbeat, our title, and our mailbox dir.
 '
 SUB INSTANCE_write_reg ()
-    DIM fh AS INTEGER
+    DIM fh AS INTEGER, r AS STRING, lf AS STRING
+    lf$ = CHR$(10)
+    r$ = "id=" + _TRIM$(STR$(INST.id%)) + lf$
+    r$ = r$ + "token=" + _TRIM$(STR$(INST.startToken#)) + lf$
+    r$ = r$ + "heartbeat=" + _TRIM$(STR$(TIMER)) + lf$
+    r$ = r$ + "title=" + INST.title + lf$
+    r$ = r$ + "mailbox=" + INST.mailboxDir + lf$
+    r$ = r$ + "pid=" + _TRIM$(STR$(gj_getpid&)) + lf$
+    ' Written over the last one in one go, never emptied first (OPEN FOR OUTPUT): on a busy
+    ' machine another DRAW read the empty file, took this one for dead and its slot (2026-12-24).
     fh% = FREEFILE
-    OPEN INST.myRegFile FOR OUTPUT AS #fh%
-    PRINT #fh%, "id=" + _TRIM$(STR$(INST.id%))
-    PRINT #fh%, "token=" + _TRIM$(STR$(INST.startToken#))
-    PRINT #fh%, "heartbeat=" + _TRIM$(STR$(TIMER))
-    PRINT #fh%, "title=" + INST.title
-    PRINT #fh%, "mailbox=" + INST.mailboxDir
-    PRINT #fh%, "pid=" + _TRIM$(STR$(gj_getpid&))
+    OPEN INST.myRegFile FOR BINARY AS #fh%
+    IF LEN(r$) < _MAX(1024, LOF(fh%)) THEN r$ = r$ + SPACE$(_MAX(1024, LOF(fh%)) - LEN(r$)) ' (covers a longer one)
+    PUT #fh%, 1, r$
     CLOSE #fh%
     INST.lastHeartbeat# = TIMER
 END SUB
 
 ''
-' Claim slot n: write our reg file, then read it back and confirm our token is the
-' one that stuck (optimistic claim -- loses the slot to a racing peer, self-heals).
-' Returns TRUE if we own the slot.
+' Claim slot n: its registry file is made by one DRAW only, however many start at once
+' (written and read back, two could each find their own token there and share the slot).
+' --instance N takes its slot whatever is in it. Returns TRUE if we own the slot.
 '
 FUNCTION INSTANCE_claim_slot% (slotN AS INTEGER)
-    DIM back AS STRING
     INST.id%       = slotN%
     INST.myRegFile = INSTANCE_regfile$(slotN%)
+    IF INST.explicitId% = 0 THEN IF gj_file_new&(INST.myRegFile + CHR$(0)) = 0 THEN EXIT FUNCTION
     INSTANCE_write_reg
-    back$                = INSTANCE_read_field$(INST.myRegFile, "token")
-    INSTANCE_claim_slot% = (back$ = _TRIM$(STR$(INST.startToken#)))
+    INSTANCE_claim_slot% = -1
 END FUNCTION
 
 ''

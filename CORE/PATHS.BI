@@ -17,6 +17,8 @@ CONST PATHS_APP_NAME$ = "DRAW"
 
 DECLARE LIBRARY "../native/dir_make"
     FUNCTION gj_dir_make& (p AS STRING)
+    FUNCTION gj_file_new& (p AS STRING)
+    FUNCTION gj_file_remove& (p AS STRING)
 END DECLARE
 
 ' Resolved directory paths (set by PATHS_init, always end with separator)

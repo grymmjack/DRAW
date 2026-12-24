@@ -40,7 +40,11 @@ ability to move layers between windows. Added on branch `multi-instance`.
   at ~100 call sites during normal use — two instances on one config continuously
   clobber each other.
 - **Other per-instance state**: `inputs.log` → `inputs.instance-N.log`; all cache
-  scratch tmps route through `INSTANCE_scratch$()` (inserts `-iN` before the ext).
+  scratch tmps route through `INSTANCE_scratch$()` (inserts `-p<pid>` before the ext: by slot number
+  two DRAWs starting at once shared them and one ended with error 53 / 75 before its window was up).
+  A slot is claimed by `gj_file_new` (O_EXCL, `native/dir_make.h`: one DRAW gets it), its file is rewritten in
+  place, never truncated, and reaped with `gj_file_remove` (no error when another was first). Test
+  `instance-start-together.sh`. The crash report's helper files follow the same rule (`CORE/CRASH`).
 - **Lifecycle** (DRAW.BAS): heartbeat via `INSTANCE_tick` each frame (self-throttled);
   `INSTANCE_shutdown` in `MAIN_shutdown` (covers loop-exit AND CMD 212). A crash
   (`SYSTEM 1`) leaves a slot the heartbeat-reap reclaims in ~`INSTANCE_STALE_SECS`.
