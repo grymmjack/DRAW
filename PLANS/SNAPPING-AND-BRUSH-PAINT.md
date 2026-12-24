@@ -32,4 +32,4 @@ Mockup with questions: https://claude.ai/artifact/DG2Gvwe7nyvGuvurWafuAk (privat
 1. Brush in the PAINT list, TILE / ALONG (GAP, FACING FOLLOW / UPRIGHT). Built 2026-12-24 (QA `vector-brush-paint.sh`), Rick to try. A corner's brush faces half way between its two sides. (Rick: yes, 2026-12-24)
 2. Fade per side, the cursor marks, BOTH / FILL / STROKE. **Built 2026-12-24, Rick to try.** Nothing held = what is under the pointer; an object already faded as one, and a group, stay as one.
 3. Effect lanes with drag to reorder. **Built 2026-12-24, Rick to try** (QA `layer-effects-lanes.sh`; the drag is the UX library's `reorder="NAME"`). In a narrow panel a lane has two lines: the name, then MIX and BLEND.
-4. Snapping bar, SNAP TO OBJECTS, reach in Settings.
+4. Snapping bar, SNAP TO OBJECTS, reach in Settings. **Built 2026-12-24, Rick to try** (QA `snap-objects.sh`, `snap-bar.sh`, `QA/unit/snap-unit.bas`). SNAP ANGLES is a switch of its own. Not snapped to objects: the Slice tool. An edit bar with its own saved order does not get the section by itself.

@@ -610,6 +610,17 @@ The fill's own **dither** (the gradient itself is not changed): `D` tap → next
 ### Smart Guides
 View → Smart Guides (visibility) · Edit → Snap Smart Guides (snap).
 
+### Snapping buttons
+The bottom of the edit bar: ALL SNAPPING, then grid · guides · smart guides · slices · character grid · objects · angles · pixels (also in Edit). ALL off stops them all and keeps their switches.
+
+| Keys | Action |
+|------|--------|
+| Let go on the mark | SNAP TO OBJECTS: take the point (keep moving = leave it) |
+| `Ctrl+Shift` (hold) | Past objects and guides; with SNAP ANGLES on, a free line |
+| `Ctrl` (hold, turning) | With SNAP ANGLES on, a free turn |
+
+*Reach: Settings → GRID → REACH (`SNAP_REACH`, 8 screen pixels).*
+
 ---
 
 ## Text · Character Map · Fonts

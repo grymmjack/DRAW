@@ -56,6 +56,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **UTF-8 ANSI** (`.utf8ans`): text art for terminals of today, in and out; EXPORT ANSI has a TEXT row for it.
 - **Sixel** pictures (`.six`): open them, File > MORE EXPORTS > EXPORT SIXEL..., `--export art.six`.
 - **Guides and rulers** (View > GUIDES + RULERS): drag guides out of the rulers, type them in pixels or per cent, or lay them at equal parts. They are saved in the `.draw`. Selections, shapes, slices and moved things snap to them (Edit > SNAP TO GUIDES), or to the slices' edges (SNAP TO SLICES). SLICES FROM GUIDES cuts the canvas along them.
+- **Snapping buttons** at the bottom of the edit bar: one for each kind of snapping, and ALL SNAPPING to stop them together without losing your setup.
+- **SNAP TO OBJECTS**: drags land on the nodes, edges, corners and centers of vector objects, and on the box round what is drawn on picture layers. A small mark shows the point: let go to take it, keep moving to leave it. How close you have to be is REACH in Settings > GRID (8 screen pixels), which guides and slices use too.
+- **SNAP ANGLES**: lines and turns follow the angles from Settings without a key held.
 - The **Bezier tool**'s nodes and handles look like the vector tools' and keep their size at every zoom.
 - New toolbox buttons: DIRECT SELECT, SLICE, TRANSPARENCY, WARP. Every built-in workspace but Annotate now has the same toolbox, in the same order. A toolbox you arranged yourself stays as it is; add the buttons in Customize Toolbars.
 - **Inkscape** keymap in Customize Controls > LOAD PRESET.

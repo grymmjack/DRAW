@@ -53,7 +53,7 @@ k alt+k; m 98 48 60 20; w "$(s 1 | awk '{print $1 + $3, $2 + $4}')" "100 50" "a 
 do_ "Delete All Slices"; k m; m 60 20 98 48; do_ "Slice from Selection"; w "$(s 1 | awk '{print $1 + $3, $2 + $4}')" "100 50" "a selecting box ends at them"
 do_ "Snap to Guides"; w "$(st)" "1 1 0 0 0" "SNAP TO GUIDES off"; k ctrl+d; k m; m 60 20 97 47; do_ "Slice from Selection"; [[ "$(s 2 | awk '{print $1 + $3, $2 + $4}')" != "100 50" ]] && pass "not pulled" || fail "still pulled"
 do_ "Snap to Guides"; do_ "Delete All Slices"; k ctrl+d
-k v; c 220 135; m 220 135 122 87; info "object: $(vx_obj 1)"; screenshot "guides-object"
+k v; c 226 141; m 226 141 128 93; info "object: $(vx_obj 1)"; screenshot "guides-object"
 vx_obj 1 | grep -qE '(^| )100(\.0*)?( |$)' && pass "an object's left side lands on the guide" || fail "an object by the guide: $(vx_obj 1)"
 
 # 4

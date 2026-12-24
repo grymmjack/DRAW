@@ -85,8 +85,10 @@ SUB BL_set_default (panel AS INTEGER)
     SELECT CASE panel
         CASE BL_EDITBAR
             FOR i = 0 TO EDITBAR_TOTAL_SLOTS - 1
+                IF EDIT_BAR_ITEMS(i).actionID% = 911 THEN _CONTINUE ' (in the snapping section)
                 IF EDIT_BAR_ITEMS(i).isDivider% THEN ok = BL_add%(panel, BL_DIV, 0) ELSE ok = BL_add%(panel, BL_CMD, EDIT_BAR_ITEMS(i).actionID%)
             NEXT i
+            SNP_bar_add
         CASE BL_ADVBAR
             FOR i = 0 TO ADVBAR_TOTAL_SLOTS - 1
                 IF ADV_BAR_ITEMS(i).isDivider% THEN ok = BL_add%(panel, BL_DIV, 0) ELSE ok = BL_add%(panel, BL_CMD, ADV_BAR_ITEMS(i).actionID%)
@@ -139,6 +141,8 @@ END FUNCTION
 FUNCTION BL_cmd_slug$ (act AS INTEGER)
     DIM t AS STRING, s AS STRING, i AS INTEGER, ch AS STRING
     SELECT CASE act
+        CASE SNP_ACT_ANGLES: BL_cmd_slug$ = "angle-snap": EXIT FUNCTION
+        CASE 903: BL_cmd_slug$ = "toggle-snap-to-grid": EXIT FUNCTION
         CASE RIPL_ACT_BUTTON: BL_cmd_slug$ = "rip-button": EXIT FUNCTION
         CASE RIPL_ACT_REGION: BL_cmd_slug$ = "rip-region": EXIT FUNCTION
         CASE L3D_ACT_ROTATE: BL_cmd_slug$ = "rotate-3d": EXIT FUNCTION
@@ -186,7 +190,12 @@ FUNCTION BL_cmd_file_icon& (act AS INTEGER, kind AS INTEGER, disabled AS INTEGER
     IF BL_FICON_N >= BL_FICON_MAX THEN EXIT FUNCTION
     IF kind = 1 THEN subDir = "/IMAGES/COMMANDS/TOOLBOX/" ELSE subDir = "/IMAGES/COMMANDS/"
     th = _TRIM$(CFG.THEME$)
+    f = SNP_icon$(act)
+    IF LEN(f) THEN ' a snap button's own picture lies with the edit bar's
+        IF _FILEEXISTS("ASSETS/THEMES/" + th + "/IMAGES/EDITBAR/" + f + ".png") THEN nm = "ASSETS/THEMES/" + th + "/IMAGES/EDITBAR/" + f + ".png" ELSE IF _FILEEXISTS("ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/" + f + ".png") THEN nm = "ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/" + f + ".png"
+    END IF
     FOR k = 1 TO 4 + 2 * kind
+        IF LEN(nm) THEN EXIT FOR
         SELECT CASE k
             CASE 5: f = "ASSETS/THEMES/" + th + "/IMAGES/TOOLBOX/" + BL_cmd_slug$(act) + ".png" ' (beside the tools' own)
             CASE 6: f = "ASSETS/THEMES/DEFAULT/IMAGES/TOOLBOX/" + BL_cmd_slug$(act) + ".png"
@@ -221,6 +230,8 @@ END FUNCTION
 SUB BL_cmd_tooltip (act AS INTEGER, line1 AS STRING, line2 AS STRING)
     DIM i AS INTEGER
     line1 = "": line2 = ""
+    SNP_tooltip act, line1, line2
+    IF LEN(line1) THEN EXIT SUB
     FOR i = 0 TO EDITBAR_TOTAL_SLOTS - 1
         IF EDIT_BAR_ITEMS(i).isDivider% = 0 _ANDALSO EDIT_BAR_ITEMS(i).actionID% = act THEN
             line1 = TOOLTIP_EB_LINE1$(i): line2 = TOOLTIP_EB_LINE2$(i)
@@ -551,6 +562,8 @@ SUB BL_entry_draw (panel AS INTEGER, i AS INTEGER, iconX AS INTEGER, iconY AS IN
     ELSEIF img < -1 THEN
         _PUTIMAGE (iconX, iconY), img
     END IF
+    ' a snap that is on, but ALL SNAPPING is off: a line under it
+    IF BL(panel, i).kind = BL_CMD _ANDALSO CFG.SNAP_ALL% = 0 THEN IF SNP_switch%(BL(panel, i).id) = 1 THEN LINE (iconX + 2, iconY + iconH - 1)-(iconX + iconW - 3, iconY + iconH - 1), THEME.ICON_BAR_button_fg~&
     ' a command that picks a tool: pushed while that is the tool, like a tool button
     IF BL(panel, i).kind = BL_CMD _ANDALSO CMD_tool_on%(BL(panel, i).id) THEN
         LINE (iconX, iconY)-(iconX + iconW - 1, iconY + iconH - 1), THEME.ICON_BAR_button_on_bg~&, BF
@@ -737,6 +750,7 @@ END SUB
 ' initials.
 FUNCTION BL_tile_text$ (act AS INTEGER)
     DIM nm AS STRING, w(1 TO 8) AS STRING, n AS INTEGER, i AS INTEGER, ch AS STRING, cur AS STRING, r AS STRING, k AS INTEGER, first AS INTEGER
+    nm = SNP_letters$(act): IF LEN(nm) THEN BL_tile_text$ = nm: EXIT FUNCTION
     nm = UCASE$(BL_cmd_label$(act))
     k = INSTR(nm, ": ") ' "Annotate: Arrow" -> ARROW, so a group's tiles differ
     IF k > 0 _ANDALSO k < LEN(nm) - 1 THEN nm = MID$(nm, k + 2)

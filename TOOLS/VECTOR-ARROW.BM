@@ -395,19 +395,20 @@ SUB VECA_hold (rawX AS INTEGER, rawY AS INTEGER)
             IF MODIFIERS.alt% _ANDALSO VECA.dup = 0 THEN ' a copy is moved (Alt, also pressed during the drag, as with the Move tool everywhere)
                 VECA_back: VECA_dups: VECA_keep: VECA.dup = -1
             END IF
-            IF CFG.VECTOR_SNAP% THEN ' (whole pixels)
+            IF SNP_px% THEN ' (whole pixels)
                 dx = INT(MOUSE.FX) - INT(VECA.px): dy = INT(MOUSE.FY) - INT(VECA.py)
             ELSE
                 dx = MOUSE.FX - VECA.px: dy = MOUSE.FY - VECA.py
             END IF
             IF MODIFIERS.shift% THEN IF ABS(dx) >= ABS(dy) THEN dy = 0 ELSE dx = 0
-            IF GRID.SNAP% THEN ' the box's corner lands on the grid
+            IF SNP_grid% THEN ' the box's corner lands on the grid
                 sx = INT(VECA.bx1) + dx: sy = INT(VECA.by1) + dy
                 TRANSFORM_snap_layer sx, sy
                 IF dx <> 0 THEN dx = sx - INT(VECA.bx1)
                 IF dy <> 0 THEN dy = sy - INT(VECA.by1)
             END IF
             IF VECA.moved THEN VECA_guides VECA.bx1 + dx, VECA.by1 + dy, VECA.bx2 + dx, VECA.by2 + dy, dx, dy, (MODIFIERS.shift% = 0 _ORELSE dx <> 0), (MODIFIERS.shift% = 0 _ORELSE dy <> 0), 0
+            VECA_to_object dx, dy
             VEC_mat_set VECA_M, 1, 0, 0, 1, dx, dy
         CASE VECA_DO_BOX
             IF VECA_box_drag% = 0 THEN EXIT SUB
@@ -418,9 +419,19 @@ SUB VECA_hold (rawX AS INTEGER, rawY AS INTEGER)
 END SUB
 
 ''
+' SNAP TO OBJECTS for a move of dx, dy (Shift: only along the way it goes).
+SUB VECA_to_object (dx AS DOUBLE, dy AS DOUBLE)
+    DIM fx AS DOUBLE, fy AS DOUBLE, ox AS DOUBLE, oy AS DOUBLE, way AS INTEGER
+    fx = MOUSE.FX - VECA.px: fy = MOUSE.FY - VECA.py
+    IF MODIFIERS.shift% THEN IF ABS(fx) >= ABS(fy) THEN fy = 0: way = 1 ELSE fx = 0: way = 2
+    ox = dx - fx: oy = dy - fy
+    IF SNP_pull_box%(SNP_FOR_OBJECTS, VECA.bx1 + fx, VECA.by1 + fy, VECA.bx2 + fx, VECA.by2 + fy, way, ox, oy) THEN dx = fx + ox: dy = fy + oy
+END SUB
+
+''
 ' The drag of a handle as VECA_M. FALSE = nothing sensible (squashed to nothing).
 FUNCTION VECA_box_drag%
-    DIM ax AS DOUBLE, ay AS DOUBLE, ox AS DOUBLE, oy AS DOUBLE, nx AS DOUBLE, ny AS DOUBLE, sx AS DOUBLE, sy AS DOUBLE, k AS INTEGER, a AS DOUBLE
+    DIM ax AS DOUBLE, ay AS DOUBLE, ox AS DOUBLE, oy AS DOUBLE, nx AS DOUBLE, ny AS DOUBLE, sx AS DOUBLE, sy AS DOUBLE, k AS INTEGER, a AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE
     DIM gx AS SINGLE, gy AS SINGLE
     k = VECA.hnd
     ' the corner / side that is dragged, and the one across that stays (Alt: the middle) - or an origin that was moved
@@ -429,7 +440,7 @@ FUNCTION VECA_box_drag%
         ax = VECA.gx: ay = VECA.gy
         IF k MOD 2 = 0 THEN ' a corner: rotate about the origin
             a = (_ATAN2(MOUSE.FY - ay, MOUSE.FX - ax) - _ATAN2(VECA.py - ay, VECA.px - ax)) * 57.29577951308232
-            IF MODIFIERS.ctrl% THEN
+            IF SNP_turn% THEN
                 a = SNAP_rotation!(a)
             ELSEIF MODIFIERS.shift% THEN
                 a = INT(a / 15 + .5) * 15
@@ -462,14 +473,22 @@ FUNCTION VECA_box_drag%
         IF ABS(ox - VECA.gx) > .5 THEN ax = VECA.gx
         IF ABS(oy - VECA.gy) > .5 THEN ay = VECA.gy
     END IF
-    IF CFG.VECTOR_SNAP% THEN
+    IF SNP_px% THEN
         nx = ox + INT(MOUSE.FX - VECA.px + .5): ny = oy + INT(MOUSE.FY - VECA.py + .5)
     ELSE
         nx = ox + MOUSE.FX - VECA.px: ny = oy + MOUSE.FY - VECA.py
     END IF
-    IF GRID.SNAP% THEN
+    IF SNP_grid% THEN
         gx = nx: gy = ny: TRANSFORM_snap_layer gx, gy
         nx = gx + ox - INT(ox): ny = gy + oy - INT(oy)
+    END IF
+    gx = ox + MOUSE.FX - VECA.px: gy = oy + MOUSE.FY - VECA.py ' (SNAP TO OBJECTS: the corner, or the side's line)
+    IF k MOD 2 = 0 THEN
+        dx = nx: dy = ny: IF SNP_pull_point%(SNP_FOR_OBJECTS, (gx), (gy), dx, dy) THEN nx = dx: ny = dy
+    ELSEIF k = 1 _ORELSE k = 5 THEN
+        dy = ny - gy: IF SNP_pull_box%(SNP_FOR_SIDE, VECA.bx1, (gy), VECA.bx2, (gy), 2, dx, dy) THEN ny = gy + dy
+    ELSE
+        dx = nx - gx: IF SNP_pull_box%(SNP_FOR_SIDE, (gx), VECA.by1, (gx), VECA.by2, 1, dx, dy) THEN nx = gx + dx
     END IF
     sx = 1: sy = 1
     IF k <> 1 _ANDALSO k <> 5 _ANDALSO ABS(ox - ax) > .01 THEN sx = (nx - ax) / (ox - ax)
@@ -711,8 +730,8 @@ SUB VECA_guides (x1In AS DOUBLE, y1In AS DOUBLE, x2In AS DOUBLE, y2In AS DOUBLE,
     NEXT i
     IF ANIM_CV_rect%(cvX, cvY, cvW, cvH) = 0 THEN cvX = 0: cvY = 0: cvW = SCRN.canvasW&: cvH = SCRN.canvasH&
     VECA_guide1 x1, x2, cvX, cvX + cvW, bx, 1: VECA_guide1 y1, y2, cvY, cvY + cvH, by, 0
-    IF SMART_GUIDES.SNAP% _ANDALSO GRID.SNAP% = 0 THEN ' (the grid goes first)
-        IF CFG.VECTOR_SNAP% THEN bx = SGN(bx) * INT(ABS(bx)): by = SGN(by) * INT(ABS(by)) ' (what is on the pixels stays there)
+    IF SNP_smart% _ANDALSO SNP_grid% = 0 THEN ' (the grid goes first)
+        IF SNP_px% THEN bx = SGN(bx) * INT(ABS(bx)): by = SGN(by) * INT(ABS(by)) ' (what is on the pixels stays there)
         IF goX _ANDALSO hx = 0 _ANDALSO ABS(bx) <= SMART_GUIDES.DISTANCE% THEN dx = dx + bx
         IF goY _ANDALSO hy = 0 _ANDALSO ABS(by) <= SMART_GUIDES.DISTANCE% THEN dy = dy + by
     END IF

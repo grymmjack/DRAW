@@ -100,6 +100,32 @@ With the Move or Direct Select tool you can drag a guide (with the Slice tool, h
 
 **Edit → SNAP TO GUIDES** and **SNAP TO SLICES** switch the snapping on and off.
 
+### The snapping buttons
+
+The bottom of the edit bar has a button for every kind of snapping, with **ALL SNAPPING** above them. ALL off stops every one at once. Each keeps its own switch: a line under a button shows it comes back when ALL does. If the bar is taller than the window, scroll it with the mouse wheel.
+
+| Button | Snaps to |
+| --- | --- |
+| Grid, character grid | The lines of the grid or the character cells |
+| Guides | [Guides](#guides--rulers) |
+| Smart guides | The canvas and other layers, while you move a layer |
+| Slices | The edges of slices |
+| **Objects** | What is drawn: nodes, edges, corners and centers of vector objects, and the box round what is on a picture layer |
+| **Angles** | The angles from Settings, for lines and turns, without holding a key. `Ctrl+Shift` (lines) and `Ctrl` (turns) then switch it off |
+| Pixels | Whole pixels, for vector objects |
+
+**SNAP TO OBJECTS** and **SNAP ANGLES** start off.
+
+While you drag with SNAP TO OBJECTS on, a small mark appears on the point you would land on:
+
+- **Let go** to take it. The thing you drag jumps there as you release.
+- **Keep moving** to leave it.
+- **Hold `Ctrl+Shift`** to ignore it.
+
+It works with the shape tools, the Move and Direct Select tools, selections and Edit → Transform. When several things are near, the nearest wins, and SNAP TO PIXELS is applied last.
+
+**Settings → GRID → REACH** is how close you have to be, in pixels on the screen. It starts at 8, and guides and slices use it too.
+
 ## Image Adjustments — Color Correction & Effects
 
 > 🎯 **Goal:** Apply per-layer color adjustments.

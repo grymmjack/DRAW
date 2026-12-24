@@ -819,6 +819,10 @@ TYPE DRAW_CONFIG
     GUIDES_LOCK                     AS INTEGER        ' Guides can not be dragged
     GUIDES_SNAP                     AS INTEGER        ' Tools, moves and slices are pulled to the guides (Ctrl+Shift goes past them)
     SLICES_SNAP                     AS INTEGER        ' ... and to the edges of the slices
+    SNAP_ALL                        AS INTEGER        ' ALL SNAPPING (FALSE: nothing snaps; each keeps its own switch)
+    SNAP_OBJECTS                    AS INTEGER        ' SNAP TO OBJECTS (TOOLS/SNAP)
+    SNAP_ANGLES                     AS INTEGER        ' SNAP ANGLES: lines and turns go by the angles without a key
+    SNAP_REACH                      AS INTEGER        ' how near an object, a guide, a slice pulls (screen pixels)
     SMART_GUIDES_DISTANCE           AS INTEGER        ' Detection distance override (0 = use theme)
     SMART_GUIDES_COLOR_FG           AS _UNSIGNED LONG ' Guide line color override (0 = use theme)
     SMART_GUIDES_OPACITY            AS INTEGER        ' Opacity override (0 = use theme)

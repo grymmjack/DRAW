@@ -3,6 +3,7 @@
 # transform-angle-snap.sh - QA test: Edit > Transform by angle, and nothing else while it is up
 #   1. Perspective: Ctrl = the corner's edge lands on the angle snap's angle, Ctrl+Shift = both corners,
 #      sideways the side edge; Distort the same; Shear; Rotate by its middle
+#   3. SNAP ANGLES (edit bar): a turn snaps without a key
 #   2. the angles are the ones in Settings (Pixel Art Angles, or Snap Degrees)
 # QA-OPTIONS: WORKSPACE=default TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE GRID_SNAP=FALSE ANGLE_SNAP_PIXEL_ART=TRUE DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
@@ -42,5 +43,8 @@ qw "$X1 $((Y1 - X2 + X1)) $X2 $Y1 $X2 $Y2 $X1 $Y2" "Snap Degrees 45: the edge at
 start rotate; kdrag $(( X1 + 45 )) $(( Y1 + 30 )) $(( X1 + 48 )) $(( Y1 + 52 )) ctrl
 MX=$(( (X1 + X2) / 2 )); MY=$(( (Y1 + Y2) / 2 )); R=$(( (X2 - X1) * 7071 / 10000 ))
 qw "$MX $((MY - R)) $((MX + R)) $MY $MX $((MY + R)) $((MX - R)) $MY" "Rotate by its middle: 45 degrees"; esc
+vx_cmd "Snap Angles"; vx_settle
+start rotate; kdrag $(( X1 + 45 )) $(( Y1 + 30 )) $(( X1 + 48 )) $(( Y1 + 52 ))
+qw "$MX $((MY - R)) $((MX + R)) $MY $MX $((MY + R)) $((MX - R)) $MY" "SNAP ANGLES on: 45 degrees without a key"; esc
 assert_no_crash
 vx_done

@@ -357,7 +357,7 @@ SUB VECD_add_at (i AS LONG, k AS LONG, t AS DOUBLE)
     VECX_begin CURRENT_LAYER%
     VEC_to_path i: VEC_nodes_of i
     n = VEC_split&(k, t)
-    IF CFG.VECTOR_SNAP% _ANDALSO VEC_ND(n).tp = VEC_CUSP THEN ' (on a level or upright line: a pixel's middle along it)
+    IF SNP_px% _ANDALSO VEC_ND(n).tp = VEC_CUSP THEN ' (on a level or upright line: a pixel's middle along it)
         IF ABS(VEC_ND(n).y - VEC_ND(k).y) < .001 THEN VEC_ND(n).x = VECD_snap#(i, VEC_ND(n).x): VEC_handles_off n
         IF ABS(VEC_ND(n).x - VEC_ND(k).x) < .001 THEN VEC_ND(n).y = VECD_snap#(i, VEC_ND(n).y): VEC_handles_off n
     END IF
@@ -445,8 +445,8 @@ END SUB
 ' Where the dragged node / handle goes: x, y of the pointer snapped to pixels, the grid,
 ' (Shift) an axis or 15 degree steps, and the alignment guides.
 SUB VECD_target (i AS LONG, x AS DOUBLE, y AS DOUBLE)
-    DIM gx AS SINGLE, gy AS SINGLE, a AS DOUBLE, l AS DOUBLE, half AS DOUBLE, ox AS INTEGER, oy AS INTEGER
-    ox = -1: oy = -1
+    DIM gx AS SINGLE, gy AS SINGLE, a AS DOUBLE, l AS DOUBLE, half AS DOUBLE, ox AS INTEGER, oy AS INTEGER, fx AS DOUBLE, fy AS DOUBLE
+    ox = -1: oy = -1: fx = x: fy = y
     IF VECA.mode = VECD_DO_NODES _ANDALSO MODIFIERS.shift% THEN
         IF ABS(x - VECD.gx) >= ABS(y - VECD.gy) THEN y = VECD.gy: oy = 0 ELSE x = VECD.gx: ox = 0
     ELSEIF VECA.mode <> VECD_DO_NODES _ANDALSO MODIFIERS.shift% THEN
@@ -456,15 +456,17 @@ SUB VECD_target (i AS LONG, x AS DOUBLE, y AS DOUBLE)
         EXIT SUB
     END IF
     half = _IIF(VEC_O(i).sk = VEC_P_NONE, 0, .5)
-    IF GRID.SNAP% THEN
+    IF SNP_grid% THEN
         gx = INT(x): gy = INT(y): TRANSFORM_snap_layer gx, gy
         IF ox THEN x = gx + half
         IF oy THEN y = gy + half
-    ELSEIF CFG.VECTOR_SNAP% THEN
+    ELSEIF SNP_px% THEN
         IF ox THEN x = VECD_snap#(i, x)
         IF oy THEN y = VECD_snap#(i, y)
     END IF
-    IF VECA.mode = VECD_DO_NODES THEN VECA_guides x, y, x, y, x, y, ox, oy, -1
+    IF VECA.mode <> VECD_DO_NODES THEN EXIT SUB
+    VECA_guides x, y, x, y, x, y, ox, oy, -1
+    IF ox <> 0 _ANDALSO oy <> 0 THEN ox = SNP_pull_point%(SNP_FOR_NODES, fx, fy, x, y) ' (SNAP TO OBJECTS)
 END SUB
 
 SUB VECD_hold (rawX AS INTEGER, rawY AS INTEGER)
@@ -491,7 +493,7 @@ SUB VECD_hold (rawX AS INTEGER, rawY AS INTEGER)
     IF VECA.mode = VECD_DO_NODES THEN
         IF VECD.whole _ORELSE VECD.onSeg THEN ' (whole pixels: every node keeps its place in its pixel)
             x = MOUSE.FX - VECA.px: y = MOUSE.FY - VECA.py
-            IF CFG.VECTOR_SNAP% THEN x = INT(MOUSE.FX) - INT(VECA.px): y = INT(MOUSE.FY) - INT(VECA.py)
+            IF SNP_px% THEN x = INT(MOUSE.FX) - INT(VECA.px): y = INT(MOUSE.FY) - INT(VECA.py)
             IF MODIFIERS.shift% THEN IF ABS(x) >= ABS(y) THEN y = 0 ELSE x = 0
         ELSE
             x = VECD.gx + MOUSE.FX - VECA.px: y = VECD.gy + MOUSE.FY - VECA.py
@@ -607,7 +609,7 @@ SUB VECD_corner_drag (i AS LONG)
     IF VEC_corner%(k, ux, uy, th, most) = 0 THEN EXIT SUB
     VECD.ct = _IIF(VEC_ND(k).ct, VEC_ND(k).ct, _IIF(VECD.lastCt, VECD.lastCt, VEC_CR_FILLET))
     r = VECD.gx + ((MOUSE.FX - VECA.px) * ux + (MOUSE.FY - VECA.py) * uy) * SIN(th / 2)
-    IF CFG.VECTOR_SNAP% THEN r = INT(r + .5) ELSE r = INT(r * 10 + .5) / 10
+    IF SNP_px% THEN r = INT(r + .5) ELSE r = INT(r * 10 + .5) / 10
     VECD.r = _MAX(0, _MIN(r, VEC_corner_max#(k, VECD.ct)))
     IF VECD.r > 0 THEN VECD.lastCt = VECD.ct: VECD.lastR = VECD.r
     STATUS_flash VEC_word$("SHARP ROUND CHAMFER INVERTED", VECD.ct) + " CORNER: " + VEC_f$(INT(VECD.r * 10 + .5) / 10)
