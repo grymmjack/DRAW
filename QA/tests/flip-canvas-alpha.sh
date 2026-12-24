@@ -44,8 +44,8 @@ draw_quit
 draw_settle
 
 mkdir -p "$FC_DIR/home"
-( cd "$DRAW_ROOT" && HOME="$FC_DIR/home" XDG_CONFIG_HOME="$FC_DIR/home/.config" XDG_DATA_HOME="$FC_DIR/home/.local/share" \
-    XDG_CACHE_HOME="$FC_DIR/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$FC_DIR/src.png" --export "$FC_DIR/out.draw" </dev/null >"$FC_DIR/cli.txt" 2>&1 )
+( cd "$DRAW_ROOT" && HOME="$FC_DIR/home" XDG_CONFIG_HOME="$FC_DIR/home/.config" APPDATA="$FC_DIR/home/.config" XDG_DATA_HOME="$FC_DIR/home/.local/share" DRAW_DATA_DIR="$FC_DIR/home/.local/share/DRAW" \
+    XDG_CACHE_HOME="$FC_DIR/home/.cache" LOCALAPPDATA="$FC_DIR/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$FC_DIR/src.png" --export "$FC_DIR/out.draw" </dev/null >"$FC_DIR/cli.txt" 2>&1 )
 FC_TY=$(python3 "$FC_PY" types "$FC_DIR/src.png" 2>&1)
 [[ "$FC_TY" == *drAw* ]] && pass "Ctrl+S wrote the project into the PNG" || fail "src.png after Ctrl+S: chunks '$FC_TY'"
 [[ "$(python3 "$FC_PY" has-pixels "$FC_DIR/out.draw" "$FC_DIR/row.bgra" 2>&1)" == yes ]] \

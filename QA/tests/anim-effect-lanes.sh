@@ -63,8 +63,8 @@ ef_keyval() { # LANE FRAME VALUE - a key there, then its value typed
     double_click "$(ef_fmid "$2")" "$y"; ef_type "$3"
 }
 ef_batch() {
-    ( cd "$DRAW_ROOT" && HOME="$EF_DIR/home" XDG_CONFIG_HOME="$EF_DIR/home/.config" XDG_DATA_HOME="$EF_DIR/home/.local/share" \
-      XDG_CACHE_HOME="$EF_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$@" </dev/null >>"$EF_DIR/batch.txt" 2>&1 )
+    ( cd "$DRAW_ROOT" && HOME="$EF_DIR/home" XDG_CONFIG_HOME="$EF_DIR/home/.config" APPDATA="$EF_DIR/home/.config" XDG_DATA_HOME="$EF_DIR/home/.local/share" DRAW_DATA_DIR="$EF_DIR/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$EF_DIR/home/.cache" LOCALAPPDATA="$EF_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$@" </dev/null >>"$EF_DIR/batch.txt" 2>&1 )
 }
 ef_px() { magick "$1" -format "%[hex:p{$2,$3}]" info: 2>/dev/null | tr 'A-F' 'a-f'; } # RRGGBBAA
 

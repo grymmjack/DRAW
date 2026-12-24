@@ -122,7 +122,7 @@ park_mouse; key ctrl+shift+s; wait_for 1.2 "Save As"; type_path "$TX_DIR/take.dr
 key Return; wait_for 0.3 "any dialog"; key Escape; wait_for 0.3 "escape"
 [[ -s "$TX_DIR/take.draw" ]] && pass "saved take.draw" || fail "no take.draw"
 draw_quit; draw_settle
-( cd "$DRAW_ROOT" && HOME="$TX_DIR/home" XDG_CONFIG_HOME="$TX_DIR/home/.config" XDG_DATA_HOME="$TX_DIR/home/.local/share" XDG_CACHE_HOME="$TX_DIR/home/.cache" \
+( cd "$DRAW_ROOT" && HOME="$TX_DIR/home" XDG_CONFIG_HOME="$TX_DIR/home/.config" APPDATA="$TX_DIR/home/.config" XDG_DATA_HOME="$TX_DIR/home/.local/share" DRAW_DATA_DIR="$TX_DIR/home/.local/share/DRAW" XDG_CACHE_HOME="$TX_DIR/home/.cache" LOCALAPPDATA="$TX_DIR/home/.cache" \
   timeout --foreground -k 5 60 "$DRAW_BIN" "$TX_DIR/take.draw" --export-take "$TX_DIR/t.ans" --option TAKE_TIMING=EVEN --option ANSIMATION_BAUD=0 </dev/null > "$TX_DIR/cli.txt" 2>&1 ); TX_RC=$?
 R=$(python3 - "$TX_DIR/t.ans" <<'PY'
 import sys, re

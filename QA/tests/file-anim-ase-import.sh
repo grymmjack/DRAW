@@ -118,8 +118,8 @@ ai_open "$AI_T/walk.aseprite"
 [[ "$LK_N" == 5 && "$LK_MAP" == "Aaa.." ]] && pass "linked cels: bg of frames 2-3 show frame 1's (Aaa..), 5 linked cells over both layers" || fail "links: $(ai_s) (wanted 5 'Aaa..')"
 
 # every frame's pixels + the holds (2 4 2 1 3 ticks at 20 fps)
-AI_OUT=$( cd "$DRAW_ROOT" && HOME="$AI_T/home" XDG_CONFIG_HOME="$AI_T/home/.config" XDG_DATA_HOME="$AI_T/home/.local/share" \
-  XDG_CACHE_HOME="$AI_T/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$AI_T/walk.aseprite" --export-anim "$AI_T/o/w.png" </dev/null 2>>"$AI_T/err.txt" )
+AI_OUT=$( cd "$DRAW_ROOT" && HOME="$AI_T/home" XDG_CONFIG_HOME="$AI_T/home/.config" APPDATA="$AI_T/home/.config" XDG_DATA_HOME="$AI_T/home/.local/share" DRAW_DATA_DIR="$AI_T/home/.local/share/DRAW" \
+  XDG_CACHE_HOME="$AI_T/home/.cache" LOCALAPPDATA="$AI_T/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$AI_T/walk.aseprite" --export-anim "$AI_T/o/w.png" </dev/null 2>>"$AI_T/err.txt" )
 AI_RC=$?
 AI_WHY=""; k=1
 for f in 0 0 1 1 1 1 2 2 3 4 4 4; do

@@ -58,8 +58,8 @@ else
     assert_no_crash
     draw_quit; draw_settle
     mkdir -p "$RS_DIR/home" "$RS_DIR/seq"
-    ( cd "$DRAW_ROOT" && HOME="$RS_DIR/home" XDG_CONFIG_HOME="$RS_DIR/home/.config" XDG_DATA_HOME="$RS_DIR/home/.local/share" \
-        XDG_CACHE_HOME="$RS_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$RS_DIR/pic.png" --export-recording "$RS_DIR/seq/f.png" </dev/null >>"$RS_DIR/cli.txt" 2>&1 )
+    ( cd "$DRAW_ROOT" && HOME="$RS_DIR/home" XDG_CONFIG_HOME="$RS_DIR/home/.config" APPDATA="$RS_DIR/home/.config" XDG_DATA_HOME="$RS_DIR/home/.local/share" DRAW_DATA_DIR="$RS_DIR/home/.local/share/DRAW" \
+        XDG_CACHE_HOME="$RS_DIR/home/.cache" LOCALAPPDATA="$RS_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$RS_DIR/pic.png" --export-recording "$RS_DIR/seq/f.png" </dev/null >>"$RS_DIR/cli.txt" 2>&1 )
     RS_FILES=( "$RS_DIR"/seq/f_*.png )
     [[ -f "${RS_FILES[0]}" ]] || RS_FILES=()
     if (( ${#RS_FILES[@]} == 2 )); then

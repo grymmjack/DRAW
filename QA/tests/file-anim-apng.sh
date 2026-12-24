@@ -38,8 +38,8 @@ ap_sheet() { python3 "$AP_PY" put "$AP_T/plain.png" "$AP_T/$2.png" drAn "$(ap_bl
 ap_export() { # IN OUT [ARGS...]
     local in=$1 out=$2; shift 2
     rm -f "$out"
-    ( cd "$DRAW_ROOT" && HOME="$AP_T/home" XDG_CONFIG_HOME="$AP_T/home/.config" XDG_DATA_HOME="$AP_T/home/.local/share" \
-      XDG_CACHE_HOME="$AP_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$in" "$@" --export-anim "$out" \
+    ( cd "$DRAW_ROOT" && HOME="$AP_T/home" XDG_CONFIG_HOME="$AP_T/home/.config" APPDATA="$AP_T/home/.config" XDG_DATA_HOME="$AP_T/home/.local/share" DRAW_DATA_DIR="$AP_T/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$AP_T/home/.cache" LOCALAPPDATA="$AP_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$in" "$@" --export-anim "$out" \
       </dev/null >>"$AP_T/log.txt" 2>&1 )
     [[ -s "$out" ]] || fail "DRAW wrote no APNG for $(basename "$in"): $(tail -3 "$AP_T/log.txt" | tr '\n' ' ')"
 }

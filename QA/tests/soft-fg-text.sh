@@ -48,8 +48,8 @@ st_case() { # st_case NAME ITALIC
     assert_no_crash
     draw_quit; draw_settle
     mkdir -p "$ST_DIR/home"
-    ( cd "$DRAW_ROOT" && HOME="$ST_DIR/home" XDG_CONFIG_HOME="$ST_DIR/home/.config" XDG_DATA_HOME="$ST_DIR/home/.local/share" \
-        XDG_CACHE_HOME="$ST_DIR/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$ST_DIR/$1.png" --export "$ST_DIR/$1.draw" </dev/null >/dev/null 2>&1 )
+    ( cd "$DRAW_ROOT" && HOME="$ST_DIR/home" XDG_CONFIG_HOME="$ST_DIR/home/.config" APPDATA="$ST_DIR/home/.config" XDG_DATA_HOME="$ST_DIR/home/.local/share" DRAW_DATA_DIR="$ST_DIR/home/.local/share/DRAW" \
+        XDG_CACHE_HOME="$ST_DIR/home/.cache" LOCALAPPDATA="$ST_DIR/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$ST_DIR/$1.png" --export "$ST_DIR/$1.draw" </dev/null >/dev/null 2>&1 )
     ST_RUNS=$(python3 "$ST_PY" runs "$ST_DIR/$1.draw" 3 2>&1 | tr " " "\n" | grep "^0000" | tr "\n" " ")
     info "$1: red runs ${ST_RUNS:-none}"
     case " $ST_RUNS " in

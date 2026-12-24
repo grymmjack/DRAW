@@ -22,8 +22,8 @@ TC="$(mktemp -d /tmp/draw-qa-dslk-XXXXXX)"
 mkdir -p "$TC/home"
 D="$DRAW_ROOT/QA/.dock-dump.txt"
 
-run() { local t=$1; shift; ( cd "$DRAW_ROOT"; mkdir -p "$TC/home/$t"; HOME="$TC/home/$t" XDG_CONFIG_HOME="$TC/home/$t/.config" XDG_DATA_HOME="$TC/home/$t/.local/share" \
-        XDG_CACHE_HOME="$TC/home/$t/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$TC/$t.out" 2>&1; echo $? > "$TC/$t.rc" ); }
+run() { local t=$1; shift; ( cd "$DRAW_ROOT"; mkdir -p "$TC/home/$t"; HOME="$TC/home/$t" XDG_CONFIG_HOME="$TC/home/$t/.config" APPDATA="$TC/home/$t/.config" XDG_DATA_HOME="$TC/home/$t/.local/share" DRAW_DATA_DIR="$TC/home/$t/.local/share/DRAW" \
+        XDG_CACHE_HOME="$TC/home/$t/.cache" LOCALAPPDATA="$TC/home/$t/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$TC/$t.out" 2>&1; echo $? > "$TC/$t.rc" ); }
 rc() { cat "$TC/$1.rc" 2>/dev/null; }
 said() { grep -v '^$' "$TC/$1.out" | sed 's/\x1b\[[0-9;]*m//g' | grep -m1 -i "$2"; }
 lit() { magick "$TC/$1.png" -alpha extract -threshold 50% -format '%[fx:round(mean*w*h)]' info: 2>/dev/null; }
@@ -66,7 +66,7 @@ wait_for 1.5 "launched"
 assert_no_crash
 st
 [[ "$(dslk)" == "R10 D10 L10 U10" ]] && pass "opened: the string is the file's (DSLK [$(dslk)])" || fail "opened: DSLK [$(dslk)]"
-grep -q "^LPPV LINK=$TC/g.txt\$" "$D" && pass "LAYER PROPERTIES > SOURCE > FILE shows the file" || fail "the form: $(grep '^LPPV LINK' "$D")"
+grep -q "^LPPV LINK=$(native_path "$TC/g.txt")\$" "$D" && pass "LAYER PROPERTIES > SOURCE > FILE shows the file" || fail "the form: $(grep '^LPPV LINK' "$D")"
 R0=$(renders)
 printf "R20 D5\n" > "$TC/g.txt"; look
 [[ "$(dslk)" == "R20 D5" ]] && pass "the file rewritten: read again ([$(dslk)])" || fail "after a rewrite: DSLK [$(dslk)]"

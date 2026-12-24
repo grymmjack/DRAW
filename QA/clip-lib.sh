@@ -20,8 +20,8 @@ magick -size 96x16 xc:none "${CL_DRAW[@]}" "PNG32:$CL_DIR/plain.png"
 python3 "$CL_PY" put "$CL_DIR/plain.png" "$CL_DIR/sheet.png" drAn "$(python3 -c "import struct;print(struct.pack('<10h',1,16,16,0,0,6,1,12,0,0).hex())")"
 cl_batch() { # IN ARGS... - a fresh DRAW (throwaway HOME, no window)
     local in=$1; shift
-    ( cd "$DRAW_ROOT" && HOME="$CL_DIR/home" XDG_CONFIG_HOME="$CL_DIR/home/.config" XDG_DATA_HOME="$CL_DIR/home/.local/share" \
-      XDG_CACHE_HOME="$CL_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null >>"$CL_DIR/batch.txt" 2>&1 )
+    ( cd "$DRAW_ROOT" && HOME="$CL_DIR/home" XDG_CONFIG_HOME="$CL_DIR/home/.config" APPDATA="$CL_DIR/home/.config" XDG_DATA_HOME="$CL_DIR/home/.local/share" DRAW_DATA_DIR="$CL_DIR/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$CL_DIR/home/.cache" LOCALAPPDATA="$CL_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null >>"$CL_DIR/batch.txt" 2>&1 )
 }
 cl_batch "$CL_DIR/sheet.png" --export "$CL_DIR/clip.draw"
 

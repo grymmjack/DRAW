@@ -68,8 +68,8 @@ gl_type_at() { # X Y TEXT - double-click a key, type its value
 }
 gl_batch() { # IN ARGS... - a fresh DRAW (throwaway HOME, no window)
     local in=$1; shift
-    ( cd "$DRAW_ROOT" && HOME="$GL_DIR/home" XDG_CONFIG_HOME="$GL_DIR/home/.config" XDG_DATA_HOME="$GL_DIR/home/.local/share" \
-      XDG_CACHE_HOME="$GL_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null >>"$GL_DIR/batch.txt" 2>&1 )
+    ( cd "$DRAW_ROOT" && HOME="$GL_DIR/home" XDG_CONFIG_HOME="$GL_DIR/home/.config" APPDATA="$GL_DIR/home/.config" XDG_DATA_HOME="$GL_DIR/home/.local/share" DRAW_DATA_DIR="$GL_DIR/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$GL_DIR/home/.cache" LOCALAPPDATA="$GL_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null >>"$GL_DIR/batch.txt" 2>&1 )
 }
 gl_trim() { magick "$1" -format "%@" info: 2>/dev/null; } # the drawing's box: WxH+X+Y
 

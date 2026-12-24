@@ -35,8 +35,8 @@ PY
 magick -size 40x30 gradient:orange-navy "PNG32:$TC/pic.png"
 
 # run DRAW ARGS...: its exit code in RC, its console in $TC/out.txt
-run() { ( cd "$DRAW_ROOT" && HOME="$TC/home" XDG_CONFIG_HOME="$TC/home/.config" XDG_DATA_HOME="$TC/home/.local/share" \
-        XDG_CACHE_HOME="$TC/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$TC/out.txt" 2>&1 ); RC=$?; }
+run() { ( cd "$DRAW_ROOT" && HOME="$TC/home" XDG_CONFIG_HOME="$TC/home/.config" APPDATA="$TC/home/.config" XDG_DATA_HOME="$TC/home/.local/share" DRAW_DATA_DIR="$TC/home/.local/share/DRAW" \
+        XDG_CACHE_HOME="$TC/home/.cache" LOCALAPPDATA="$TC/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$TC/out.txt" 2>&1 ); RC=$?; }
 colours() { magick "$1" -format %k info: 2>/dev/null; }
 opaque() { magick "$1" -format '%[opaque]' info: 2>/dev/null; }
 

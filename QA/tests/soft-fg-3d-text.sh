@@ -72,8 +72,8 @@ assert_no_crash
 draw_quit; draw_settle
 
 mkdir -p "$T3_DIR/home" "$T3_DIR/layers"
-( cd "$DRAW_ROOT" && HOME="$T3_DIR/home" XDG_CONFIG_HOME="$T3_DIR/home/.config" XDG_DATA_HOME="$T3_DIR/home/.local/share" \
-    XDG_CACHE_HOME="$T3_DIR/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$T3_DIR/src.png" --export-layers "$T3_DIR/layers" </dev/null >/dev/null 2>&1 )
+( cd "$DRAW_ROOT" && HOME="$T3_DIR/home" XDG_CONFIG_HOME="$T3_DIR/home/.config" APPDATA="$T3_DIR/home/.config" XDG_DATA_HOME="$T3_DIR/home/.local/share" DRAW_DATA_DIR="$T3_DIR/home/.local/share/DRAW" \
+    XDG_CACHE_HOME="$T3_DIR/home/.cache" LOCALAPPDATA="$T3_DIR/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$T3_DIR/src.png" --export-layers "$T3_DIR/layers" </dev/null >/dev/null 2>&1 )
 T3_PNG=$(find "$T3_DIR/layers" -name '*.png' | head -1)
 if [[ -z "$T3_PNG" ]]; then
     fail "--export-layers wrote no layer PNG"

@@ -125,8 +125,8 @@ si_open() { # FILE
 }
 si_batch() { # IN ARGS... -> SI_RC, SI_OUT
     local in=$1; shift
-    SI_OUT=$( cd "$DRAW_ROOT" && HOME="$SI_T/home" XDG_CONFIG_HOME="$SI_T/home/.config" XDG_DATA_HOME="$SI_T/home/.local/share" \
-      XDG_CACHE_HOME="$SI_T/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null 2>>"$SI_T/err.txt" )
+    SI_OUT=$( cd "$DRAW_ROOT" && HOME="$SI_T/home" XDG_CONFIG_HOME="$SI_T/home/.config" APPDATA="$SI_T/home/.config" XDG_DATA_HOME="$SI_T/home/.local/share" DRAW_DATA_DIR="$SI_T/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$SI_T/home/.cache" LOCALAPPDATA="$SI_T/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null 2>>"$SI_T/err.txt" )
     SI_RC=$?
 }
 si_seq() { # PREFIX EXPECTED... -> 0 when PREFIX_0001.png.. are exactly those PNGs, in that order, and no more

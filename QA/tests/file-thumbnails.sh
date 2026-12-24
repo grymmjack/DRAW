@@ -30,8 +30,8 @@ vx_run make "$VX/doc.svg" --export "$F/d.pdf" --export "$F/d.eps" --export "$F/d
 [[ -s "$F/d.pdf" && -s "$F/d.eps" && -s "$F/d.rip" && -s "$F/d.png" ]] && pass "the files to show are there" || fail "export: $(vx_said make)"
 
 # --- 1. the command line: no display, and a PATH with no program that draws PDF -----------
-th() { local t=$1 h=$2; shift 2; ( cd "$DRAW_ROOT"; mkdir -p "$VX/home/$h"; env -u DISPLAY -u WAYLAND_DISPLAY -u DRAW_HEADLESS HOME="$VX/home/$h" XDG_CONFIG_HOME="$VX/home/$h/.config" XDG_DATA_HOME="$VX/home/$h/.local/share" \
-    XDG_CACHE_HOME="$VX/home/$h/.cache" PATH="${TH_PATH:-$PATH}" timeout --foreground -k 5 40 "$DRAW_BIN" --thumbnail "$@" </dev/null >"$VX/$t.out" 2>&1; echo $? > "$VX/$t.rc" ); }
+th() { local t=$1 h=$2; shift 2; ( cd "$DRAW_ROOT"; mkdir -p "$VX/home/$h"; env -u DISPLAY -u WAYLAND_DISPLAY -u DRAW_HEADLESS HOME="$VX/home/$h" XDG_CONFIG_HOME="$VX/home/$h/.config" APPDATA="$VX/home/$h/.config" XDG_DATA_HOME="$VX/home/$h/.local/share" DRAW_DATA_DIR="$VX/home/$h/.local/share/DRAW" \
+    XDG_CACHE_HOME="$VX/home/$h/.cache" LOCALAPPDATA="$VX/home/$h/.cache" PATH="${TH_PATH:-$PATH}" timeout --foreground -k 5 40 "$DRAW_BIN" --thumbnail "$@" </dev/null >"$VX/$t.out" 2>&1; echo $? > "$VX/$t.rc" ); }
 for n in sh env cat mkdir uname mv timeout; do ln -sf "$(command -v $n)" "$VX/bin/$n"; done
 pids=()
 for f in a.svg d.pdf d.eps d.rip t.ans snake.lbm d.png; do TH_PATH="$VX/bin" th "${f/./_}" cli "$F/$f" "$VX/$f.png" --size 96 & pids+=($!); done

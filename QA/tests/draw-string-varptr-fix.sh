@@ -34,8 +34,8 @@ ds_cmd() { # never type unless the palette is open: the query would go in as hot
     key Return; wait_for 1.0 "$1"
 }
 cli() { # name, string: a 32x32 document, the string at 2,2, F=2 B=4, exported to $TC/name.png
-    ( cd "$DRAW_ROOT"; mkdir -p "$TC/home"; HOME="$TC/home" XDG_CONFIG_HOME="$TC/home/.config" XDG_DATA_HOME="$TC/home/.local/share" \
-        XDG_CACHE_HOME="$TC/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" --new vga --new-set WIDTH=32 --new-set HEIGHT=32 \
+    ( cd "$DRAW_ROOT"; mkdir -p "$TC/home"; HOME="$TC/home" XDG_CONFIG_HOME="$TC/home/.config" APPDATA="$TC/home/.config" XDG_DATA_HOME="$TC/home/.local/share" DRAW_DATA_DIR="$TC/home/.local/share/DRAW" \
+        XDG_CACHE_HOME="$TC/home/.cache" LOCALAPPDATA="$TC/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" --new vga --new-set WIDTH=32 --new-set HEIGHT=32 \
         --palette "$EGA" --draw-string "$2" --draw-string-set X=2 --draw-string-set Y=2 \
         --draw-string-set V_F=2 --draw-string-set V_B=4 --export "$TC/$1.png" </dev/null >"$TC/$1.out" 2>&1; echo $? > "$TC/$1.rc" )
 }

@@ -24,8 +24,8 @@ EGA="$DRAW_ROOT/ASSETS/PALETTES/EGA (16).GPL"
 QB="${QB64PE:-$HOME/git/qb64pe/qb64pe}"
 D="$DRAW_ROOT/QA/.dock-dump.txt"
 
-run() { local t=$1; shift; ( cd "$DRAW_ROOT"; mkdir -p "$TC/home/$t"; HOME="$TC/home/$t" XDG_CONFIG_HOME="$TC/home/$t/.config" XDG_DATA_HOME="$TC/home/$t/.local/share" \
-        XDG_CACHE_HOME="$TC/home/$t/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$TC/$t.out" 2>&1; echo $? > "$TC/$t.rc" ); }
+run() { local t=$1; shift; ( cd "$DRAW_ROOT"; mkdir -p "$TC/home/$t"; HOME="$TC/home/$t" XDG_CONFIG_HOME="$TC/home/$t/.config" APPDATA="$TC/home/$t/.config" XDG_DATA_HOME="$TC/home/$t/.local/share" DRAW_DATA_DIR="$TC/home/$t/.local/share/DRAW" \
+        XDG_CACHE_HOME="$TC/home/$t/.cache" LOCALAPPDATA="$TC/home/$t/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$TC/$t.out" 2>&1; echo $? > "$TC/$t.rc" ); }
 rc() { cat "$TC/$1.rc" 2>/dev/null; }
 said() { grep -v '^$' "$TC/$1.out" | sed 's/\x1b\[[0-9;]*m//g' | grep -i "$2" | tail -1; }
 differ() { magick compare -metric AE "$1" "$2" null: 2>&1 | cut -d' ' -f1; }
@@ -53,7 +53,7 @@ said ega traced | grep -q "32-bit" && fail "EGA colours came out 32-bit: $(said 
 N=$(same "$TC/ega"); [[ "$N" == 0 ]] && pass "the new layer's pixels = the picture's" || fail "layer vs picture: $N"
 grep -q "^' Not drawn here" "$TC/ega.draw.bas" && pass "the program draws the DRAW STRING layer (the picture named as not drawn)" || fail "program: $(sed -n 1,3p "$TC/ega.draw.bas" | tr '\n' '|')"
 if [[ -x "$QB" ]]; then
-    { echo '$CONSOLE:ONLY'; sed -e '/^SCREEN dstr_screen&$/d' -e "s#^SLEEP\$#_SAVEIMAGE \"$TC/prog.png\", dstr_screen\&#" "$TC/ega.draw.bas"; } > "$TC/prog.bas"
+    { echo '$CONSOLE:ONLY'; sed -e '/^SCREEN dstr_screen&$/d' -e "s#^SLEEP\$#_SAVEIMAGE \"$(native_path "$TC/prog.png")\", dstr_screen\&#" "$TC/ega.draw.bas"; } > "$TC/prog.bas"
     if "$QB" -w -x -o "$TC/prog.run" "$TC/prog.bas" >"$TC/qb.log" 2>&1; then
         env -u DISPLAY -u WAYLAND_DISPLAY timeout 20 "$TC/prog.run" >/dev/null 2>&1
         magick "$TC/pic.png" -background black -flatten "$TC/pic-f.png"; magick "$TC/prog.png" -background black -flatten "$TC/prog-f.png"

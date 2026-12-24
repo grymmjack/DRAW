@@ -96,8 +96,8 @@ draw_settle
 
 mkdir -p "$SF_DIR/home"
 for c in A B C D E F G H I J; do
-    ( cd "$DRAW_ROOT" && HOME="$SF_DIR/home" XDG_CONFIG_HOME="$SF_DIR/home/.config" XDG_DATA_HOME="$SF_DIR/home/.local/share" \
-        XDG_CACHE_HOME="$SF_DIR/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$SF_DIR/$c.png" --export "$SF_DIR/$c.draw" </dev/null >/dev/null 2>&1 )
+    ( cd "$DRAW_ROOT" && HOME="$SF_DIR/home" XDG_CONFIG_HOME="$SF_DIR/home/.config" APPDATA="$SF_DIR/home/.config" XDG_DATA_HOME="$SF_DIR/home/.local/share" DRAW_DATA_DIR="$SF_DIR/home/.local/share/DRAW" \
+        XDG_CACHE_HOME="$SF_DIR/home/.cache" LOCALAPPDATA="$SF_DIR/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$SF_DIR/$c.png" --export "$SF_DIR/$c.draw" </dev/null >/dev/null 2>&1 )
     SF_RUNS=$(python3 "$SF_PY" runs "$SF_DIR/$c.draw" 3 2>&1 | tr " " "\n" | grep "^0000" | tr "\n" " ")
     info "case $c: red runs ${SF_RUNS:-none}"
     case " $SF_RUNS " in

@@ -25,3 +25,14 @@ if [[ -z "$hits" ]]; then
 else
     fail "GNU-only stat -c (use qa_fsize / qa_mtime): $(head -3 <<< "$hits" | tr '\n' ' ')"
 fi
+# A test that gives a DRAW it starts a folder of its own must move the Windows folders
+# too: DRAW reads %APPDATA% / %LOCALAPPDATA% there, so XDG_CONFIG_HOME alone read - and
+# wrote - the account's real settings (daw, 2026-12-24: its opaque layer background made
+# six export tests fail).
+hits=$(grep -nE '(^|[^_[:alnum:]])XDG_CONFIG_HOME="' "$DRAW_ROOT"/QA/tests/*.sh "$DRAW_ROOT"/QA/*-lib.sh 2>/dev/null \
+       | grep -vE '^[^:]+:[0-9]+:\s*#' | grep -vE 'APPDATA=|qa-no-os-tools-in-tests.sh|export XDG')
+if [[ -z "$hits" ]]; then
+    pass "every scratch config folder is Windows's too (APPDATA)"
+else
+    fail "XDG_CONFIG_HOME without APPDATA: $(head -3 <<< "$hits" | cut -c1-200 | tr '\n' ' ')"
+fi

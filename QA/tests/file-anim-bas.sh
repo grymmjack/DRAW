@@ -34,8 +34,8 @@ ab_sheet() { python3 "$AB_PY" put "$AB_T/plain.png" "$AB_T/$2.png" drAn "$(ab_bl
 ab_export() { # IN OUT.bas [ARGS...]
     local in=$1 out=$2; shift 2
     rm -f "$out"
-    ( cd "$DRAW_ROOT" && HOME="$AB_T/home" XDG_CONFIG_HOME="$AB_T/home/.config" XDG_DATA_HOME="$AB_T/home/.local/share" \
-      XDG_CACHE_HOME="$AB_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$in" "$@" --export-anim "$out" \
+    ( cd "$DRAW_ROOT" && HOME="$AB_T/home" XDG_CONFIG_HOME="$AB_T/home/.config" APPDATA="$AB_T/home/.config" XDG_DATA_HOME="$AB_T/home/.local/share" DRAW_DATA_DIR="$AB_T/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$AB_T/home/.cache" LOCALAPPDATA="$AB_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$in" "$@" --export-anim "$out" \
       </dev/null >>"$AB_T/log.txt" 2>&1 )
     [[ -s "$out" ]] || fail "DRAW wrote no .bas for $(basename "$in"): $(tail -3 "$AB_T/log.txt" | tr '\n' ' ')"
 }

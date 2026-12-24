@@ -99,7 +99,7 @@ elif cmd == "font": g = unpng(f"{d}/i_font.png"); print(sum(1 for r in g for p i
 PY
 python3 "$TC/g.py" make "$TC"
 
-run() { local t=$1; shift; mkdir -p "$TC/home/$t"; ( cd "$DRAW_ROOT"; HOME="$TC/home/$t" XDG_CONFIG_HOME="$TC/home/$t/c" XDG_DATA_HOME="$TC/home/$t/d" XDG_CACHE_HOME="$TC/home/$t/k" \
+run() { local t=$1; shift; mkdir -p "$TC/home/$t"; ( cd "$DRAW_ROOT"; HOME="$TC/home/$t" XDG_CONFIG_HOME="$TC/home/$t/c" APPDATA="$TC/home/$t/c" XDG_DATA_HOME="$TC/home/$t/d" DRAW_DATA_DIR="$TC/home/$t/d/DRAW" XDG_CACHE_HOME="$TC/home/$t/k" LOCALAPPDATA="$TC/home/$t/k" \
         timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$TC/$t.out" 2>&1; echo $? > "$TC/$t.rc" ); }
 rc() { cat "$TC/$1.rc" 2>/dev/null; }
 want() { local t=$1 r; shift; r=$(python3 "$TC/g.py" "$@" 2>&1 | tail -1); [[ "$(rc "$t")" == 0 && "$r" == "0 0" ]] && pass "$MSG" || fail "$MSG: exit $(rc "$t"), check '$r', console: $(grep -v '^$' "$TC/$t.out" | tail -1)"; }

@@ -150,8 +150,8 @@ info "The BAS player plays it (batch export, compiled, run)"
 ST_QB="${QB64PE:-$HOME/git/qb64pe/qb64pe}"
 mkdir -p "$ST_T/home" "$ST_T/bas" "$ST_T/fr"
 st_export() { # IN OUT.bas -> ST_OUT
-    ST_OUT=$( cd "$DRAW_ROOT" && HOME="$ST_T/home" XDG_CONFIG_HOME="$ST_T/home/.config" XDG_DATA_HOME="$ST_T/home/.local/share" \
-      XDG_CACHE_HOME="$ST_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$1" --export-anim "$2" </dev/null 2>>"$ST_T/err.txt" )
+    ST_OUT=$( cd "$DRAW_ROOT" && HOME="$ST_T/home" XDG_CONFIG_HOME="$ST_T/home/.config" APPDATA="$ST_T/home/.config" XDG_DATA_HOME="$ST_T/home/.local/share" DRAW_DATA_DIR="$ST_T/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$ST_T/home/.cache" LOCALAPPDATA="$ST_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$1" --export-anim "$2" </dev/null 2>>"$ST_T/err.txt" )
 }
 st_export "$ST_T/sheet.png" "$ST_T/bas/walk.bas"
 if cmp -s "$ST_T/snd/beat.wav" "$ST_T/bas/walk-sound.wav" && grep -q '_SNDOPEN("walk-sound.wav")' "$ST_T/bas/walk.bas" 2>/dev/null; then

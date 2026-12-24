@@ -54,8 +54,8 @@ sq_open() { # ARGS
     sq_read
 }
 sq_batch() { # ARGS... -> SQ_RC, SQ_OUT
-    SQ_OUT=$( cd "$DRAW_ROOT" && HOME="$SQ_T/home" XDG_CONFIG_HOME="$SQ_T/home/.config" XDG_DATA_HOME="$SQ_T/home/.local/share" \
-      XDG_CACHE_HOME="$SQ_T/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$@" </dev/null 2>>"$SQ_T/err.txt" )
+    SQ_OUT=$( cd "$DRAW_ROOT" && HOME="$SQ_T/home" XDG_CONFIG_HOME="$SQ_T/home/.config" APPDATA="$SQ_T/home/.config" XDG_DATA_HOME="$SQ_T/home/.local/share" DRAW_DATA_DIR="$SQ_T/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$SQ_T/home/.cache" LOCALAPPDATA="$SQ_T/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$@" </dev/null 2>>"$SQ_T/err.txt" )
     SQ_RC=$?
 }
 sq_same() { # PREFIX FILES... -> 0 when PREFIX_0001.png.. are exactly FILES, in order, and no more

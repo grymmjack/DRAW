@@ -92,8 +92,8 @@ python3 "$TC/pp.py" make "$TC"
 magick -size 160x120 gradient:red-blue -rotate 30 -resize 160x120! "PNG24:$TC/grad.png"
 
 # run DRAW ARGS...: its exit code in RC, its console in $TC/out.txt
-run() { ( cd "$DRAW_ROOT" && HOME="$TC/home" XDG_CONFIG_HOME="$TC/home/.config" XDG_DATA_HOME="$TC/home/.local/share" \
-        XDG_CACHE_HOME="$TC/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$TC/out.txt" 2>&1 ); RC=$?; }
+run() { ( cd "$DRAW_ROOT" && HOME="$TC/home" XDG_CONFIG_HOME="$TC/home/.config" APPDATA="$TC/home/.config" XDG_DATA_HOME="$TC/home/.local/share" DRAW_DATA_DIR="$TC/home/.local/share/DRAW" \
+        XDG_CACHE_HOME="$TC/home/.cache" LOCALAPPDATA="$TC/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$TC/out.txt" 2>&1 ); RC=$?; }
 
 run "$TC/idx16.png" --export "$TC/idx16.lbm"
 R=$(python3 "$TC/pp.py" check "$TC/idx16.lbm" idx16 "$TC" 2>&1)

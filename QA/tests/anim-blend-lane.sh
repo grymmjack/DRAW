@@ -60,8 +60,8 @@ bl_pick() {
 bl_lane_y() { grep -m1 "^ANIMXSLN $1 $2 " "$BL_DUMPF" 2>/dev/null | cut -d' ' -f4; } # SLOT LANE
 bl_batch() { # IN ARGS... - a fresh DRAW (throwaway HOME, no window)
     local in=$1; shift
-    ( cd "$DRAW_ROOT" && HOME="$BL_DIR/home" XDG_CONFIG_HOME="$BL_DIR/home/.config" XDG_DATA_HOME="$BL_DIR/home/.local/share" \
-      XDG_CACHE_HOME="$BL_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null >>"$BL_DIR/batch.txt" 2>&1 )
+    ( cd "$DRAW_ROOT" && HOME="$BL_DIR/home" XDG_CONFIG_HOME="$BL_DIR/home/.config" APPDATA="$BL_DIR/home/.config" XDG_DATA_HOME="$BL_DIR/home/.local/share" DRAW_DATA_DIR="$BL_DIR/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$BL_DIR/home/.cache" LOCALAPPDATA="$BL_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null >>"$BL_DIR/batch.txt" 2>&1 )
 }
 bl_px() { magick "$1" -format '%[hex:p{8,8}]' info: 2>/dev/null | cut -c1-6 | tr 'A-F' 'a-f'; }
 

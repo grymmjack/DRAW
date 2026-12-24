@@ -65,8 +65,8 @@ gi_open() { # FILE
 }
 gi_batch() { # IN ARGS... -> GI_RC, GI_OUT
     local in=$1; shift
-    GI_OUT=$( cd "$DRAW_ROOT" && HOME="$GI_T/home" XDG_CONFIG_HOME="$GI_T/home/.config" XDG_DATA_HOME="$GI_T/home/.local/share" \
-      XDG_CACHE_HOME="$GI_T/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null 2>>"$GI_T/err.txt" )
+    GI_OUT=$( cd "$DRAW_ROOT" && HOME="$GI_T/home" XDG_CONFIG_HOME="$GI_T/home/.config" APPDATA="$GI_T/home/.config" XDG_DATA_HOME="$GI_T/home/.local/share" DRAW_DATA_DIR="$GI_T/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$GI_T/home/.cache" LOCALAPPDATA="$GI_T/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null 2>>"$GI_T/err.txt" )
     GI_RC=$?
 }
 gi_seq_matches() { # GIF PREFIX FRAMES... -> 0 when PREFIX_0001.png.. are exactly the GIF's coalesced frames in that order

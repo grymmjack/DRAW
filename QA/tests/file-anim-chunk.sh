@@ -25,8 +25,8 @@ AN_PY="$DRAW_ROOT/QA/fixtures/png-chunk.py"
 AN_T="$(mktemp -d /tmp/draw-qa-anim-XXXXXX)"
 mkdir -p "$AN_T/home"
 an_export() { # IN OUT: DRAW opens IN and saves it as the .draw OUT
-    ( cd "$DRAW_ROOT" && HOME="$AN_T/home" XDG_CONFIG_HOME="$AN_T/home/.config" XDG_DATA_HOME="$AN_T/home/.local/share" \
-      XDG_CACHE_HOME="$AN_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$1" --export "$2" \
+    ( cd "$DRAW_ROOT" && HOME="$AN_T/home" XDG_CONFIG_HOME="$AN_T/home/.config" APPDATA="$AN_T/home/.config" XDG_DATA_HOME="$AN_T/home/.local/share" DRAW_DATA_DIR="$AN_T/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$AN_T/home/.cache" LOCALAPPDATA="$AN_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$1" --export "$2" \
       </dev/null >>"$AN_T/log.txt" 2>&1 )
     [[ -s "$2" ]] || fail "DRAW wrote no export for $(basename "$1"): $(tail -3 "$AN_T/log.txt" | tr '\n' ' ')"
 }

@@ -178,7 +178,7 @@ else
 fi
 
 # --- 5. the command line ----------------------------------------------------------------------
-( cd "$DRAW_ROOT" && HOME="$QU/home" XDG_CONFIG_HOME="$QU/home/.config" XDG_DATA_HOME="$QU/home/.local/share" XDG_CACHE_HOME="$QU/home/.cache" \
+( cd "$DRAW_ROOT" && HOME="$QU/home" XDG_CONFIG_HOME="$QU/home/.config" APPDATA="$QU/home/.config" XDG_DATA_HOME="$QU/home/.local/share" DRAW_DATA_DIR="$QU/home/.local/share/DRAW" XDG_CACHE_HOME="$QU/home/.cache" LOCALAPPDATA="$QU/home/.cache" \
   timeout --foreground -k 5 60 "$DRAW_BIN" "$QU/page.bin" --export "$QU/cli.ui.bas" --export-set FX=WIPE </dev/null > "$QU/cli.txt" 2>&1 ); QU_RC=$?
 [[ $QU_RC == 0 ]] && grep -aq "NWIN = 0," "$QU/cli.ui.bas" 2>/dev/null && pass "--export NAME.ui.bas: the page alone, no windows (exit 0)" || fail "CLI exit $QU_RC: $(tr '\n' ' ' < "$QU/cli.txt" | tail -c 300)"
 [[ -n "$QA_KEEP" ]] || rm -rf -- "${QU:?}"

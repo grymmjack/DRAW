@@ -33,8 +33,8 @@ ag_sheet() { python3 "$AG_PY" put "$AG_T/plain.png" "$AG_T/$2.png" drAn "$(ag_bl
 ag_export() { # IN OUT [ARGS...]: DRAW opens IN and writes the animated GIF OUT
     local in=$1 out=$2; shift 2
     rm -f "$out"
-    ( cd "$DRAW_ROOT" && HOME="$AG_T/home" XDG_CONFIG_HOME="$AG_T/home/.config" XDG_DATA_HOME="$AG_T/home/.local/share" \
-      XDG_CACHE_HOME="$AG_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$in" "$@" --export-anim "$out" \
+    ( cd "$DRAW_ROOT" && HOME="$AG_T/home" XDG_CONFIG_HOME="$AG_T/home/.config" APPDATA="$AG_T/home/.config" XDG_DATA_HOME="$AG_T/home/.local/share" DRAW_DATA_DIR="$AG_T/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$AG_T/home/.cache" LOCALAPPDATA="$AG_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$in" "$@" --export-anim "$out" \
       </dev/null >>"$AG_T/log.txt" 2>&1 )
     [[ -s "$out" ]] || fail "DRAW wrote no GIF for $(basename "$in"): $(tail -3 "$AG_T/log.txt" | tr '\n' ' ')"
 }

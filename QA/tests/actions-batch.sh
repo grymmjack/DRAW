@@ -34,8 +34,8 @@ neg() { magick "$1" -channel RGB -negate +channel "PNG32:$2"; }
 neg "$AB/in/alpha.png" "$AB/alpha-neg.png"
 
 # run DRAW ARGS...: its exit code in RC, its console in $AB/out.txt
-run() { ( cd "$DRAW_ROOT" && HOME="$AB/home" XDG_CONFIG_HOME="$AB/home/.config" XDG_DATA_HOME="$AB/home/.local/share" \
-        XDG_CACHE_HOME="$AB/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" --option "ACTIONS_DIR=$AB/acts" "$@" </dev/null >"$AB/out.txt" 2>&1 ); RC=$?; }
+run() { ( cd "$DRAW_ROOT" && HOME="$AB/home" XDG_CONFIG_HOME="$AB/home/.config" APPDATA="$AB/home/.config" XDG_DATA_HOME="$AB/home/.local/share" DRAW_DATA_DIR="$AB/home/.local/share/DRAW" \
+        XDG_CACHE_HOME="$AB/home/.cache" LOCALAPPDATA="$AB/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" --option "ACTIONS_DIR=$AB/acts" "$@" </dev/null >"$AB/out.txt" 2>&1 ); RC=$?; }
 ae() { magick compare -metric AE "$1" "$2" null: 2>&1 | awk '{print $1}'; }
 
 draw_quit
