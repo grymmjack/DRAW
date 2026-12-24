@@ -25,6 +25,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Alt while dragging layers** puts copies at the drop line, with a yellow line and a + with the count, and leaves the layers where they are.
 - **One change for every selected layer**: eye, lock, blend mode and opacity. Different opacities move together and keep their distance.
 - **Live effects list**: every effect shows its own on / off, MIX and BLEND, and you drag them into order. Right-click one to copy or delete it; `Alt+Up` / `Alt+Down` and `Del` work over the list.
+- **Layer rows**: names line up on the left; the layer kind, blend mode, live effects and other marks sit together on the right and never overlap. Blend modes show their picture. Rest the pointer on a mark to read it.
 - **Reselect** (Select > RESELECT, `Ctrl+Alt+D`): the last selection comes back whole, whatever made it go away. Press it again for the one before.
 - `Esc` also clears a selection made of several parts; it used to need `Ctrl+D`.
 - **Dragging several layers**: all the selected ones move and land side by side; drop them on +, the folder or X to duplicate, group or delete them. Deleting several layers is one undo, and undoing a group puts its layers back where they were.

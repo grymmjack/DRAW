@@ -42,11 +42,12 @@ of the Fill, Gradient and Transparency tools.
 **Size:** 8 x 9, like `layer-code-refresh.png`. Up to 9 x 9 fits.
 **Must read on:** the dark grey row and the blue selected row.
 
-DRAW does not load these yet: they go in with the new row layout (A, all icons on the right).
+DRAW picks each one up at its next start, as soon as the file exists (`GUI/LAYER-MARKS.BM`). How they look today
+and where they sit: `DEV/layer-icons/layer-types-labelled.png` and `row-layout-mockup.png`.
 
 | File | Layer | Today |
 |---|---|---|
-| `layer-type-text.png` | Text | `[T]` in the name |
+| `layer-type-text.png` | Text | `[T]` in letters |
 | `layer-type-textmode.png` | TEXTMODE (all four kinds) | `[T]`, the same as Text |
 | `layer-type-draw-string.png` | DRAW STRING | the CODE icon |
 | `layer-type-vector.png` | Vector | drawn in code |
@@ -55,15 +56,15 @@ DRAW does not load these yet: they go in with the new row layout (A, all icons o
 | `layer-type-3d.png` | 3D | drawn in code |
 | `layer-type-shader.png` | Shader | drawn in code |
 | `layer-type-ai.png` | AI | `[AI]` in letters |
-| `layer-type-clip.png` | Clip (AnimBrush) | `[C]` in the name |
+| `layer-type-clip.png` | Clip (AnimBrush) | `[C]` in letters |
 | `layer-type-symbol.png` | Symbol | a tinted row |
 | `layer-type-instance.png` | Symbol instance | a darker row |
 
 | File | Size | Means | Today |
 |---|---|---|---|
 | `layer-icon-fx.png` | 10 x 8 | Live effects (DRAW dims it when they are off) | drawn in code |
-| `layer-icon-same.png` | 8 x 9 | Same on every frame | `[=]` in the name |
-| `layer-icon-reference.png` | 8 x 9 | Reference layer | `[R]` in the name |
+| `layer-icon-same.png` | 8 x 9 | Same on every frame | `[=]` in letters |
+| `layer-icon-reference.png` | 8 x 9 | Reference layer | `[R]` in letters |
 | `layer-blend-passthrough.png` | 16 x 14 | A group's Pass Through | `PT` in letters |
 
 ## Reselect (2026-12-24, optional)

@@ -142,7 +142,7 @@ starts, how fast it plays or where it sits at any time.
 
 1. Pick up an AnimBrush.
 2. Choose **ANIM → Clip Layer → Place AnimBrush as Clip**, then click in a frame. A new layer
-   appears above the current one, named after the AnimBrush with `[C]` in front. Cel 1 is in the
+   appears above the current one, named after the AnimBrush, with `[C]` at the right of its row. Cel 1 is in the
    frame you clicked, where you clicked, and the clip plays to the last frame. `Esc` or a
    right-click cancels before you click.
 3. The Animation panel opens on the clip's settings (they replace the frame rows while a clip

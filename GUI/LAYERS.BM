@@ -3160,6 +3160,7 @@ SUB LAYER_PANEL_render ()
                     ' Row content X offset (includes indent for children)
                     DIM rowX AS INTEGER
                     rowX% = panelX% + 3 + rowIndent%
+                    LMK_plan layerIdx%, panelW% ' its marks at the right: the name ends before them (GUI/LAYER-MARKS)
 
                     IF isGroupHeader% THEN
                         ' === GROUP HEADER ROW ===
@@ -3195,49 +3196,6 @@ SUB LAYER_PANEL_render ()
                             IF THEMEED.started THEN THEMEED_seen oldDest&, lrKey, lrKey + ":EYE", "VISIBILITY", rowX% + 10, drawY% + (LAYER_ROW_H% - gviH%) \ 2, gviW%, gviH%, THEMEED_layer_icon$("visibility")
                         END IF
 
-                        ' "Not paintable" badge — a pencil with a slash through it.
-                        '
-                        ' A group is a container: it has no pixels of its own, so
-                        ' every paint command checks layerType% and silently does
-                        ' nothing on it. That silence is the problem — selecting a
-                        ' group and brushing looks identical to a broken brush. The
-                        ' badge states the rule where the selection is made.
-                        '
-                        ' Placed on the SECOND text line, right-aligned just left
-                        ' of the opacity bar. Everything before the name is taken
-                        ' (triangle at rowX, eye at rowX+10) and both are centred
-                        ' over the full 20px row, so anything tucked under them
-                        ' collides — the eye spans y+7..y+13. Line 2 on the right
-                        ' is empty: the blend abbreviation sits on line 1 and the
-                        ' "(SUB)" text on line 2 stays left, near the name.
-                        ' 8px tall keeps it inside the row (y+11..y+18).
-                        IF LAYER_PANEL.iconNoPaint& < -1 AND panelW% >= 80 THEN
-                            DIM npW AS INTEGER, npH AS INTEGER
-                            DIM npX AS INTEGER, npY AS INTEGER
-                            npW% = _WIDTH(LAYER_PANEL.iconNoPaint&)
-                            npH% = _HEIGHT(LAYER_PANEL.iconNoPaint&)
-                            npX% = panelX% + panelW% - 19 - npW%
-                            npY% = drawY% + lrOff + 11
-                            _PUTIMAGE (npX%, npY%)-(npX% + npW% - 1, npY% + npH% - 1), LAYER_PANEL.iconNoPaint&, oldDest&
-                        END IF
-
-                        ' Group blend mode abbreviation — right-aligned at y+4
-                        ' (matches normal-layer layout). Pass-through is the default
-                        ' for groups, so only show when it's been changed *away* from
-                        ' pass-through, OR show the explicit blend mode if set.
-                        DIM grpShowBlend  AS INTEGER
-                        DIM grpBlendShort AS STRING
-                        grpShowBlend% = FALSE
-                        IF panelW% >= 80 THEN
-                            IF LAYERS(layerIdx%).passThrough% THEN
-                                grpShowBlend%  = TRUE
-                                grpBlendShort$ = BLEND_mode_short$(BLEND_PASS_THROUGH)
-                            ELSEIF LAYERS(layerIdx%).blendMode% <> BLEND_NORMAL THEN
-                                grpShowBlend%  = TRUE
-                                grpBlendShort$ = BLEND_mode_short$(LAYERS(layerIdx%).blendMode%)
-                            END IF
-                        END IF
-
                         ' Group child count — rendered inline next to the name (y+4),
                         ' so the y+12 slot stays empty/unused on group rows.
                         DIM grpChildCnt AS INTEGER
@@ -3263,10 +3221,8 @@ SUB LAYER_PANEL_render ()
                             grpNameTruncated% = TRUE
                         END IF
                         DIM grpAvailW        AS INTEGER
-                        grpAvailW% = panelW% - rowIndent% - 24 - 14
+                        grpAvailW% = LMK_LEFT - 25 - rowIndent%
                         IF LEN(grpCountStr$) > 0 THEN grpAvailW% = grpAvailW% - _PRINTWIDTH(grpCountStr$)
-                        IF grpShowBlend% THEN grpAvailW% = grpAvailW% - _PRINTWIDTH(grpBlendShort$) - 2
-                        IF LAYER_PANEL_rec_dot%(layerIdx%, panelW%) THEN grpAvailW% = grpAvailW% - LAYER_REC_DOT_W ' the record dot (TOOLS/ANIM-XLANE)
                         IF _PRINTWIDTH(grpName$) > grpAvailW% THEN
                             grpNameTruncated% = TRUE
                             DO WHILE LEN(grpName$) > 0 AND _PRINTWIDTH(grpName$ + "...") > grpAvailW%
@@ -3284,14 +3240,6 @@ SUB LAYER_PANEL_render ()
                             grpCountX% = rowX% + 22 + _PRINTWIDTH(grpName$)
                             COLOR THEME.LAYER_PANEL_group_count_fg~&, _RGBA32(0, 0, 0, 0)
                             _UPRINTSTRING (grpCountX%, drawY% + lrOff + 4), grpCountStr$
-                        END IF
-
-                        ' Right-aligned blend abbreviation
-                        IF grpShowBlend% THEN
-                            DIM grpBlendX AS INTEGER
-                            grpBlendX% = panelX% + panelW% - 17 - _PRINTWIDTH(grpBlendShort$) - _IIF(LAYER_PANEL_rec_dot%(layerIdx%, panelW%), LAYER_REC_DOT_W, 0)
-                            COLOR THEME.LAYER_PANEL_row_fg_blend~&, _RGBA32(0, 0, 0, 0)
-                            _UPRINTSTRING (grpBlendX%, drawY% + lrOff + 4), grpBlendShort$
                         END IF
                     ELSE
                         ' === NORMAL / TEXT LAYER ROW ===
@@ -3346,14 +3294,6 @@ SUB LAYER_PANEL_render ()
                     DIM layerName AS STRING
                     DIM availW    AS INTEGER
                     layerName$ = _TRIM$(LAYERS(layerIdx%).label)
-                    IF LAYERS(layerIdx%).layerType% = LAYER_TYPE_TEXT THEN
-                        layerName$ = "[T] " + layerName$
-                    END IF
-                    IF LAYERS(layerIdx%).layerType% = LAYER_TYPE_CLIP THEN layerName$ = "[C] " + layerName$ ' a clip layer (TOOLS/CLIP)
-                    IF ANIM_LF_N > 0 THEN ' 2.8: a layer the same on every frame / a reference layer
-                        IF ANIM_LF_is_same%(layerIdx%) THEN layerName$ = "[=] " + layerName$
-                        IF ANIM_LF_is_ref%(layerIdx%) THEN layerName$ = "[R] " + layerName$
-                    END IF
 
                     ' Char-count cap (display-only). Anything beyond gets ellipsis-trimmed.
                     DIM layerNameMaxChars        AS INTEGER
@@ -3366,40 +3306,8 @@ SUB LAYER_PANEL_render ()
                         layerNameTruncatedByChar% = TRUE
                     END IF
 
-                    ' Pre-compute blend abbreviation so we can shrink availW% to make room.
-                    ' Blend is shown right-aligned on the name row (y+4); badge gets y+12 alone.
-                    DIM showBlendInd AS INTEGER
-                    DIM blendShort   AS STRING
-                    DIM blendIndX    AS INTEGER
-                    showBlendInd% = FALSE
-                    IF panelW% >= 80 THEN
-                        IF LAYERS(layerIdx%).layerType% = LAYER_TYPE_GROUP AND LAYERS(layerIdx%).passThrough% THEN
-                            showBlendInd% = TRUE
-                            blendShort$   = BLEND_mode_short$(BLEND_PASS_THROUGH)
-                        ELSEIF LAYERS(layerIdx%).blendMode% <> BLEND_NORMAL THEN
-                            showBlendInd% = TRUE
-                            blendShort$   = BLEND_mode_short$(LAYERS(layerIdx%).blendMode%)
-                        END IF
-                    END IF
-
-                    ' AI layer tag. Only when AI features are enabled — an AI
-                    ' layer in a project opened with AI off must look like any
-                    ' other layer, since nothing about AI may surface.
-                    DIM showAiTag AS INTEGER
-                    DIM aiTag     AS STRING
-                    showAiTag% = FALSE
-                    aiTag$     = "[AI]"
-                    IF CFG.AI_ENABLED% <> 0 AND panelW% >= 80 THEN
-                        IF LAYERS(layerIdx%).layerType% = LAYER_TYPE_AI THEN showAiTag% = TRUE
-                    END IF
-
-                    ' availW% = full row width minus left icons (24px) minus opacity bar (14px)
-                    ' When a blend abbreviation is present, also subtract its width + 2px gap.
-                    availW% = panelW% - rowIndent% - 24 - 14
+                    availW% = LMK_LEFT - rowIndent% - 24 ' up to its marks
                     IF lrThumb > 0 THEN availW% = availW% - lrThumb - 3 ' the thumbnail before the name
-                    IF showBlendInd% THEN availW% = availW% - _PRINTWIDTH(blendShort$) - 2
-                    IF showAiTag% THEN availW% = availW% - _PRINTWIDTH(aiTag$) - 2
-                    IF LAYER_PANEL_rec_dot%(layerIdx%, panelW%) THEN availW% = availW% - LAYER_REC_DOT_W ' the record dot (TOOLS/ANIM-XLANE)
 
                     ' Trim from end until it fits the available pixel width.
                     ' If we had to trim (by char-count cap or by pixel width), append an ellipsis.
@@ -3425,31 +3333,7 @@ SUB LAYER_PANEL_render ()
                         THEMEED_seen oldDest&, lrKey, lrKey + ":NAME", "NAME", rowX% + 21 + _IIF(lrThumb > 0, lrThumb + 3, 0), drawY% + lrOff + 3, _PRINTWIDTH(layerName$), _FONTHEIGHT, "@LAYER_PANEL_render"
                     END IF
 
-                    ' Blend mode indicator — right-aligned on the name row (y+4), just left
-                    ' of the opacity bar.  Badge occupies y+12 alone so no overlap is possible.
-                    IF showBlendInd% THEN
-                        ' Right edge of blend text must sit 2px left of the opacity bar.
-                        blendIndX% = panelX% + panelW% - 17 - _PRINTWIDTH(blendShort$) - _IIF(LAYER_PANEL_rec_dot%(layerIdx%, panelW%), LAYER_REC_DOT_W, 0)
-                        COLOR THEME.LAYER_PANEL_row_fg_blend~&, _RGBA32(0, 0, 0, 0)
-                        _UPRINTSTRING (blendIndX%, drawY% + lrOff + 4), blendShort$
-                    END IF
-
-                    ' [AI] tag — sits just left of the blend indicator so the two
-                    ' can coexist on the same row without overlapping.
-                    IF showAiTag% THEN
-                        DIM aiTagX AS INTEGER
-                        aiTagX% = panelX% + panelW% - 17 - _PRINTWIDTH(aiTag$) - _IIF(LAYER_PANEL_rec_dot%(layerIdx%, panelW%), LAYER_REC_DOT_W, 0)
-                        IF showBlendInd% THEN aiTagX% = aiTagX% - _PRINTWIDTH(blendShort$) - 2
-                        COLOR THEME.LAYER_PANEL_row_fg_blend~&, _RGBA32(0, 0, 0, 0)
-                        _UPRINTSTRING (aiTagX%, drawY% + lrOff + 4), aiTag$
-                    END IF
                     END IF ' isGroupHeader% ELSE
-
-                    ' The record dot (Rick 2026-11-16): an animation's layers only - red armed,
-                    ' purple keyed, a faint ring to arm; left of the opacity bar on the name line.
-                    IF LAYER_PANEL_rec_dot%(layerIdx%, panelW%) THEN
-                        ANIM_XL_dot panelX% + panelW% - 17 - LAYER_REC_DOT_W / 2, drawY% + lrOff + 8, 3, LAYER_PANEL_rec_dot%(layerIdx%, panelW%)
-                    END IF
 
                     ' Export mode badge (SUB/TXT/IMG) — always on the left at y+12.
                     ' Blend mode has moved to the right side, so no vertical stacking needed.
@@ -3459,20 +3343,14 @@ SUB LAYER_PANEL_render ()
                         DIM badgeY AS INTEGER
                         badgeY% = drawY% + lrOff + 12
                         IF badgeY% + 8 <= drawY% + LAYER_ROW_H% THEN
+                            DIM badgeX AS INTEGER
+                            badgeX% = rowX% + 21 + _IIF(lrThumb > 0 _ANDALSO LAYERS(layerIdx%).layerType% <> LAYER_TYPE_GROUP, lrThumb + 3, 0)
                             COLOR FILE_QB64_badge_color~&(layerIdx%), _RGBA32(0, 0, 0, 0)
-                            _UPRINTSTRING (rowX% + 21 + _IIF(lrThumb > 0 _ANDALSO LAYERS(layerIdx%).layerType% <> LAYER_TYPE_GROUP, lrThumb + 3, 0), badgeY%), exportBadge$
+                            IF badgeX% - panelX% + _UPRINTWIDTH(exportBadge$) <= LMK_LEFT THEN _UPRINTSTRING (badgeX%, badgeY%), exportBadge$ ' (no room: the marks tell more)
                         END IF
                     END IF
 
-                    ' A code layer's button (TOOLS/CODE-LAYER-RUN): the group no-paint badge's
-                    ' spot - the second line, just left of the opacity bar. Click = refresh.
-                    IF panelW% >= 80 _ANDALSO CLAY_is_code%(layerIdx%) THEN
-                        CLAY_draw_button layerIdx%, oldDest&, panelX% + panelW% - CLAY_BTN_RIGHT - 8, drawY% + lrOff + 10
-                        IF THEMEED.started THEN THEMEED_seen oldDest&, lrKey, lrKey + ":CODE", "CODE LAYER BUTTON", panelX% + panelW% - CLAY_BTN_RIGHT - 8, drawY% + lrOff + 10, 8, 9, "@LAYER_PANEL_render"
-                    END IF
-
-                    ' Its live effects' badge (TOOLS/LAYER-FX)
-                    IF panelW% >= 80 _ANDALSO LFX_any%(layerIdx%) THEN LFX_draw_badge oldDest&, layerIdx%, panelX% + LFX_badge_x%(panelW%), drawY% + lrOff + 11
+                    LMK_draw layerIdx%, panelX%, drawY%, oldDest&, lrKey
 
                     ' Opacity bar — vertical bar on right edge of each row
                     ' Fills bottom-to-top: top (drawY%+2) = fully opaque, bottom (drawY%+16) = transparent
@@ -3508,10 +3386,6 @@ SUB LAYER_PANEL_render ()
         IF previewY% + previewH% > listBottom% THEN previewY% = listBottom% - previewH%
         
         dragLayerName$ = RTRIM$(LAYERS(LAYER_PANEL.dragLayerIdx%).label)
-        IF LAYERS(LAYER_PANEL.dragLayerIdx%).layerType% = LAYER_TYPE_TEXT THEN
-            dragLayerName$ = "[T] " + dragLayerName$
-        END IF
-        IF LAYERS(LAYER_PANEL.dragLayerIdx%).layerType% = LAYER_TYPE_CLIP THEN dragLayerName$ = "[C] " + dragLayerName$
         IF MULTI_SELECT_has_any% THEN dragLayerName$ = _TRIM$(STR$(MULTI_SELECT_COUNT%)) + " LAYERS"
         IF LAYER_PANEL.dropDup% THEN dragLayerName$ = "+ " + dragLayerName$
         dragLayerZ% = LAYERS(LAYER_PANEL.dragLayerIdx%).zIndex%
@@ -5105,6 +4979,7 @@ SUB LAYER_PANEL_load_icons ()
 
     ' Code layers' button: refresh / error / no cache, and their quarter turns (TOOLS/CODE-LAYER-RUN)
     CLAY_load_icons themeDir$
+    LMK_load ' the kinds of layers and the blend modes (GUI/LAYER-MARKS)
 END SUB
 
 

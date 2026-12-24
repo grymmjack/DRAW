@@ -1205,7 +1205,7 @@ change at any time (stamps are just pixels). Every change is one undo step.
 
 | Keys / item | Action |
 |-------------|--------|
-| ANIM → Clip Layer → **Place AnimBrush as Clip**, then `L-Click` a frame | A new layer above the current one (`[C]` in the layer panel): cel 1 in the frame you click, where you click, to the last frame. Opens the Animation panel on the clip rows |
+| ANIM → Clip Layer → **Place AnimBrush as Clip**, then `L-Click` a frame | A new layer above the current one (`[C]` at the right of its row): cel 1 in the frame you click, where you click, to the last frame. Opens the Animation panel on the clip rows |
 | `Esc` / `R-Click` before the click | Cancel placing |
 | ANIM → Clip Layer → **Mode: Loop / Ping-Pong / Once / Hold / Reverse** | Round and round / back and forth / once, then nothing / once, then stays on the last cel / backwards |
 | ANIM → Clip Layer → **Flip X / Flip Y**, `Image → Flip Horizontal / Vertical` | Mirror every cel |

@@ -69,6 +69,23 @@ A bar under the panel's title holds the controls for the **current layer**, and 
 
 **Right-click the bar** to put it **at the bottom** (over the buttons), back **at the top**, or **hide** it. With the bar hidden, the layer's right-click menu ends with **Show Layer Bar**. It is also in **Settings → Panels → Layer Bar**, and `LAYER_PANEL_BAR=TOP|BOTTOM|OFF` in `DRAW.cfg`. The Command Palette has **Layer Opacity −10 % / +10 %**, **Show / Hide All Layers** and **Lock All Layers but the Current One / Unlock All**, to put on keys of your own.
 
+### What the marks in a row mean
+
+Names start in one line on the left. Everything DRAW has to say about a layer sits on the right, just before the opacity bar. Rest the pointer on a mark to read what it is.
+
+| Mark | Means |
+|---|---|
+| A picture of the kind, or `[T]` text, `[AI]`, `[C]` clip | What kind of layer it is. Pixel layers have none. On a code layer it is a button: run it again, or open its code. |
+| A blend picture (`PT` for Pass Through) | The blend mode, when it isn't Normal. |
+| `fx` | Live effects. Click it to open them. Dim means switched off, red means one has a mistake. |
+| A crossed-out brush | You can't paint here: a group, or a layer DRAW draws for you. |
+| `[=]` | Same on every frame. |
+| `[R]` | Reference layer: shown, left out of exports. |
+
+When the panel is too narrow for all of them, the ones that only inform go first. `fx` and a code layer's button stay.
+
+A theme can bring its own pictures: `IMAGES/LAYERS/layer-type-text.png`, `layer-icon-fx.png` and so on. DRAW uses each one as soon as it exists.
+
 ### Layer thumbnails
 
 **Settings → Panels → Thumbnails** puts a small picture of each layer before its name: **Off**, **Tiny** (16 px), **Small** (32 px) or **Medium** (48 px). The rows grow to fit. In an animation a thumbnail shows the current frame. Two more settings sit under it:

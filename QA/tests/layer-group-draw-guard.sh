@@ -18,6 +18,8 @@
 # NOTE: this is the first coverage of the DRAW_alert guard family — the
 # text-layer and symbol-child guards next to it in MOUSE_dispatch_tool_hold
 # have never been exercised by the suite.
+#
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 LP_HEADER_H=16
@@ -27,6 +29,7 @@ row_y() { echo $(( LP_Y + LP_HEADER_H + $1 * LAYER_ENTRY_H + LAYER_ENTRY_H / 2 )
 CR_X=$(( CANVAS_CX - 50 ))
 CR_Y=$(( CANVAS_CY - 50 ))
 
+source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Group Draw Guard Test ==="
 canvas_focus b
 wait_for 0.4 "Brush tool ready"
@@ -50,12 +53,10 @@ assert_no_crash
 # ---------------------------------------------------------------------------
 # 1. The "not paintable" badge shows a tooltip
 # ---------------------------------------------------------------------------
-# Badge geometry from LAYER_PANEL_render: drawn at panelW-19-8 .. panelW-20 on
-# the second text line of the group row (rowTop+11 .. rowTop+18). row_y returns
-# rowTop+10, so the badge's vertical centre is row_y + 4.
+# Badge geometry (GUI/LAYER-MARKS): the middle of the row, left of the group's
+# Pass Through mark ("PT", 11 px, or its 16 px picture) at panelW-17.
 info "Hovering the not-paintable badge"
-BADGE_X=$(( LP_X + LP_W - 23 ))
-BADGE_Y=$(( $(row_y 0) + 4 ))
+read -r BADGE_X BADGE_Y <<< "$(lm_at 0 4)"
 
 park_mouse
 wait_for 0.8 "Any previous tooltip expired"

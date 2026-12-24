@@ -59,7 +59,7 @@ k v; c 30 50; hd() { grep -m1 '^VECB ' "$VX_DUMP"; }; vn_at 64 84; A=$AX; B=$AY;
 
 info "--- 4: pixel layers ---"
 magick -size 320x200 xc:none -fill '#C86432' -draw 'rectangle 100,100 129,119' "$VX/p.png"
-w "$(k m; at 45 25)" "" "15 pixels off: out of reach"
+k m; w "$(at 45 25)" "" "15 pixels off: out of reach"
 vx_relaunch "$VX/p.png" --option SNAP_REACH=20; k m; w "$(at 86 99)" "100 100 CORNER" "SNAP_REACH 20: 15 pixels off"
 w "$(at 99 99)" "100 100 CORNER" "what is drawn: its corner"; w "$(at 131 121)" "130 120 CORNER" "the last one"; w "$(at 116 111)" "115 110 CENTER" "its middle"
 w "$(at 110 98 | cut -d' ' -f2,3)" "100 SIDE" "a side of it"

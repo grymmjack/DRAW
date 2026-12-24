@@ -46,7 +46,7 @@ key ctrl+z; wait_for 0.6 "undo"; vx_settle; snap_region $(vx_xy 22 12) 30 30 "fx
 vx_cmd "Live Effects: Apply"; vx_settle; is "$(names)" "" "APPLY: none left"; snap_region $(vx_xy 22 12) 30 30 "applied"; assert_regions_same "$FX" "$SNAP_RESULT" "it looks the same"
 key ctrl+z; wait_for 0.8 "undo"; vx_settle; is "$(names)" "1INVERT 1STROKE" "one undo step"
 info "--- the row's fx badge ---"
-badge() { dk_p layers; FXB_X=$((P_X + P_W - 36)); FXB_Y=$((P_Y + 16 + ${1:-0} * 20 + 15)); } # its middle on row N
+badge() { read -r FXB_X FXB_Y <<< "$(lm_at ${1:-0} 3)"; } # its middle on row N
 badge; shift_click $FXB_X $FXB_Y; wait_for 0.6 "shift+click"; vx_settle; is "$(names)" "0INVERT 0STROKE" "Shift+click the badge: off"
 snap_region $(vx_xy 22 12) 30 30 "badge-off"; assert_regions_same "$OWN" "$SNAP_RESULT" "the layer's own pixels show"; screenshot "fx-badge-off"
 shift_click $FXB_X $FXB_Y; wait_for 0.6 "shift+click"; vx_settle; is "$(names)" "1INVERT 1STROKE" "Shift+click again: on"

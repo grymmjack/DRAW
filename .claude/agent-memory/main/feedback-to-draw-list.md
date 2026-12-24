@@ -12,5 +12,4 @@ in the same commit as the plan or code that wants it; move finished ones to its 
 **Why:** Rick (2026-12-24) has that file open on an iPad while drawing: "any other images or icons or
 buttons i need to draw can go there too ... on going even".
 
-**How to apply:** no second list elsewhere (`DEV/layer-icons/TO-DRAW.md` on branch `layer-row-icons`
-was merged into it: delete that one there). Never draw them yourself: [[feedback-only-ricks-pictures]].
+**How to apply:** no second list elsewhere (the layer rows' own list was folded into it). Never draw them yourself: [[feedback-only-ricks-pictures]].
