@@ -35,12 +35,18 @@ SUB VOL_flat (pats AS INTEGER)
     VOL_KEEPN = VEC_N: REDIM VOL_KEEP(1 TO _MAX(1, VEC_N)) AS VEC_OBJ
     FOR i = 1 TO VEC_N
         VOL_KEEP(i) = VEC_O(i)
-        IF VEC_align%(i) <> 0 _ORELSE (pats <> 0 _ANDALSO VEC_O(i).kind <> VEC_GROUP _ANDALSO VEC_O(i).sk = VEC_P_PAT) THEN s = s + MKL$(VEC_O(i).id)
+        IF VEC_align%(i) <> 0 _ORELSE VOL_along%(i) <> 0 _ORELSE (pats <> 0 _ANDALSO VEC_O(i).kind <> VEC_GROUP _ANDALSO VEC_O(i).sk = VEC_P_PAT) THEN s = s + MKL$(VEC_O(i).id)
     NEXT i
     FOR p = 1 TO LEN(s) STEP 4
         IF VOL_object%(CVL(MID$(s, p, 4))) = 0 THEN VEC_O(VEC_idx&(CVL(MID$(s, p, 4)))).sk = VEC_P_NONE ' (inside something thinner than nothing)
     NEXT p
 END SUB
+
+''
+' TRUE when object i's stroke is a brush along the line.
+FUNCTION VOL_along% (i AS LONG)
+    IF VEC_O(i).kind <> VEC_GROUP _ANDALSO VEC_O(i).sk = VEC_P_PAT THEN VOL_along% = VPT_along%(VEC_O(i).sg)
+END FUNCTION
 
 SUB VOL_unflat
     DIM i AS LONG
@@ -63,13 +69,20 @@ END SUB
 ''
 ' Object id's stroke is a shape now. TRUE = done.
 FUNCTION VOL_object% (id AS LONG)
-    DIM i AS LONG, j AS LONG, g AS LONG, gid AS LONG, jid AS LONG, t AS STRING, k AS LONG
+    DIM i AS LONG, j AS LONG, g AS LONG, gid AS LONG, jid AS LONG, t AS STRING, k AS LONG, sg AS STRING, x AS LONG, y AS LONG, w AS LONG, h AS LONG
     i = VEC_idx&(id): IF i = 0 THEN EXIT FUNCTION
-    t = VOL_of$(i): IF LEN(t) = 0 THEN EXIT FUNCTION
+    IF VEC_O(i).kind = VEC_GROUP THEN EXIT FUNCTION
+    sg = VEC_O(i).sg
+    IF VOL_along%(i) THEN ' (brushes along the line: a picture of them in their box)
+        sg = VECR_along$(i, x, y, w, h): IF LEN(sg) = 0 THEN EXIT FUNCTION
+        t = "M" + STR$(x) + STR$(y) + " L" + STR$(x + w) + STR$(y) + " L" + STR$(x + w) + STR$(y + h) + " L" + STR$(x) + STR$(y + h) + " Z"
+    ELSE
+        t = VOL_of$(i): IF LEN(t) = 0 THEN EXIT FUNCTION
+    END IF
     VOL_free i: j = i
     IF VEC_O(i).fk <> VEC_P_NONE THEN j = VEC_dup&(i)
     jid = VEC_O(j).id: VBL_put j, t
-    VEC_O(j).fk = VEC_O(j).sk: VEC_O(j).fc = VEC_O(j).sc: VEC_O(j).fg = VEC_O(j).sg
+    VEC_O(j).fk = VEC_O(j).sk: VEC_O(j).fc = VEC_O(j).sc: VEC_O(j).fg = sg
     VEC_O(j).sk = VEC_P_NONE: VEC_O(j).sg = "": VEC_O(j).dash = "": VEC_O(j).al = 0
     VOL_object% = -1: IF j = i THEN EXIT FUNCTION
     i = VEC_idx&(id): VEC_O(i).sk = VEC_P_NONE: VEC_O(i).sg = "": VEC_O(i).dash = "": VEC_O(i).al = 0

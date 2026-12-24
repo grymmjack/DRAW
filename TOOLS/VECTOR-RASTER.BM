@@ -85,6 +85,7 @@ SUB VECR_tile (g AS STRING, alpha AS LONG)
     IF VEC_mat_inv%(VPT_M, inv) = 0 THEN VEC_mat_set inv, 1, 0, 0, 1, 0, 0
     vg_tile VPT_PX, VPT_W, VPT_H, alpha
     vg_grad_m 0, inv.a, inv.b, inv.c, inv.d, inv.e, inv.f
+    IF LEN(VPT_mark$(g)) THEN vg_soft ' (a turned brush is as smooth as its layer)
 END SUB
 
 ''
@@ -104,7 +105,7 @@ END SUB
 ''
 ' Object i (no group).
 SUB VECR_object (i AS LONG)
-    DIM d AS STRING, both AS INTEGER, op AS DOUBLE, al AS INTEGER
+    DIM d AS STRING, both AS INTEGER, op AS DOUBLE, al AS INTEGER, brushes AS LONG
     IF VEC_O(i).fk = VEC_P_NONE _ANDALSO (VEC_O(i).sk = VEC_P_NONE _ORELSE VEC_O(i).sw <= 0) THEN EXIT SUB
     al = VEC_align%(i): VEC_nodes_of i: VEC_bake: d = VEC_d$
     vg_path d, LEN(d)
@@ -122,10 +123,40 @@ SUB VECR_object (i AS LONG)
     IF VEC_O(i).sk <> VEC_P_NONE _ANDALSO VEC_O(i).sw > 0 THEN
         VECR_paint VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg
         vg_side al, VEC_O(i).rule
-        vg_stroke VEC_O(i).sw, VEC_O(i).cap, VEC_O(i).jn, VEC_O(i).ml, VEC_O(i).dash, LEN(VEC_O(i).dash), VEC_O(i).dof, op
+        IF VEC_O(i).sk = VEC_P_PAT THEN
+            IF VPT_along%(VEC_O(i).sg) THEN brushes = vg_along&(VPT_M.a, VPT_M.b, VPT_M.c, VPT_M.d, VPT_GAP, VPT_FACE, op)
+        END IF
+        IF brushes = 0 THEN vg_stroke VEC_O(i).sw, VEC_O(i).cap, VEC_O(i).jn, VEC_O(i).ml, VEC_O(i).dash, LEN(VEC_O(i).dash), VEC_O(i).dof, op
     END IF
     IF both THEN VECR_pop i ELSE vg_nomask
 END SUB
+
+''
+' Object i's brush along the line as a pattern: a picture of it all; x, y, w, h where it lies ("" =
+' nothing of it is on the picture).
+FUNCTION VECR_along$ (i AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    DIM o AS VEC_OBJ, img AS LONG, c AS LONG, m AS _MEM, k AS LONG, j AS LONG, x2 AS LONG, y2 AS LONG, p AS _UNSIGNED LONG
+    img = _NEWIMAGE(VEC_W, VEC_H, 32): IF img >= -1 THEN EXIT FUNCTION
+    o = VEC_O(i)
+    VEC_O(i).fk = VEC_P_NONE: VEC_O(i).op = 1: VEC_O(i).tg = "": VEC_O(i).sc = VEC_O(i).sc OR &HFF000000~&
+    vg_begin VEC_W, VEC_H, ABS(VECM_aa% <> 0): VECR_object i
+    m = _MEMIMAGE(img): vg_end m.OFFSET
+    VEC_O(i) = o
+    x = VEC_W: y = VEC_H: x2 = -1: y2 = -1
+    FOR j = 0 TO VEC_H - 1: FOR k = 0 TO VEC_W - 1
+            _MEMGET m, m.OFFSET + (j * VEC_W + k) * 4, p
+            IF p > &HFFFFFF~& THEN x = _MIN(x, k): x2 = _MAX(x2, k): y = _MIN(y, j): y2 = j
+    NEXT k: NEXT j
+    _MEMFREE m
+    w = x2 - x + 1: h = y2 - y + 1
+    IF x2 >= 0 THEN
+        c = _NEWIMAGE(w, h, 32): _DONTBLEND c: _PUTIMAGE (0, 0), img, c, (x, y)-(x2, y2)
+        VEC_mat_set VPT_M, 1, 0, 0, 1, x, y
+        VECR_along$ = VPT_put$("P|" + _BASE64ENCODE$(VPT_png$(VPT_pixels$(c), w, h)))
+        _FREEIMAGE c
+    END IF
+    _FREEIMAGE img
+END FUNCTION
 
 ''
 ' The model (flags VEC_SVG_SEL: only what is selected) as a w x h picture.

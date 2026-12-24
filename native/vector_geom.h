@@ -98,7 +98,7 @@ struct Paint {
     int shape, spread; // 1 linear, 2 radial, 3 conical; 0 pad, 1 reflect, 2 repeat
     double x1, y1, x2, y2, fx, fy, m[6]; // m: from the picture to the gradient
     std::vector<uint32_t> lut; // a gradient's colours; a tile's pixels, tw x th (m: from the picture to them)
-    int tw, th;
+    int tw, th, soft; // soft: a tile's pixels mixed where the picture's pixel lies over several
     std::vector<float> thr, mu; // a gradient's dither: thresholds of dw x dh pixels; how far lut[i] is from ma[i] to mb[i]
     std::vector<uint32_t> ma, mb;
     int dw, dh; double dk; // dk: how much of it shows
@@ -112,7 +112,7 @@ struct State {
     Paint paint, mask;                         // mask: a transparency (its alphas)
     Path path;
     int side, rule;                            // the next stroke: 1 outside the path, 2 inside it (by this fill rule), 0 on it
-    State() : w(0), h(0), aa(1), bx0(0), by0(0), bx1(-1), by1(-1), side(0), rule(0) { paint.kind = 0; mask.kind = 0; }
+    State() : w(0), h(0), aa(1), bx0(0), by0(0), bx1(-1), by1(-1), side(0), rule(0) { paint.kind = 0; mask.kind = 0; paint.soft = 0; }
 };
 inline State &st() { static State s; return s; }
 
@@ -146,12 +146,32 @@ inline double grad_t(const Paint &p, double x, double y) {
     return l < 1e-12 ? 1 : ((u - p.x1) * dx + (v - p.y1) * dy) / l;
 }
 
+// The mean of n colours, each as much as it covers.
+struct Mix {
+    double a, c[3]; int n;
+    Mix() : a(0), n(0) { c[0] = c[1] = c[2] = 0; }
+    void add(uint32_t s) { double k = s >> 24; n++; a += k; for (int i = 0; i < 3; i++) c[i] += ((s >> (i * 8)) & 255) * k; }
+    uint32_t get() const {
+        if (a <= 0) return 0;
+        uint32_t r = (uint32_t)(int)(a / n + .5) << 24;
+        for (int i = 0; i < 3; i++) r |= (uint32_t)(int)(c[i] / a + .5) << (i * 8);
+        return r >> 24 ? r : 0;
+    }
+};
+inline uint32_t tile_at(const Paint &p, double x, double y) {
+    double u = p.m[0] * x + p.m[2] * y + p.m[4] + 1e-6, v = p.m[1] * x + p.m[3] * y + p.m[5] + 1e-6;
+    int a = (int)std::floor(u - std::floor(u / p.tw) * p.tw), b = (int)std::floor(v - std::floor(v / p.th) * p.th);
+    return p.lut[(size_t)std::max(0, std::min(p.th - 1, b)) * p.tw + std::max(0, std::min(p.tw - 1, a))];
+}
 inline uint32_t paint_at(const Paint &p, int x, int y) {
     if (p.lut.empty()) return p.col;
+    if (p.kind == 3 && p.soft) {
+        Mix m;
+        for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) m.add(tile_at(p, x + (i + .5) / 4, y + (j + .5) / 4));
+        return m.get();
+    }
     if (p.kind == 3) { // (a pixel's middle a hair further, so one on a tile pixel's edge is always the same one's)
-        double u = p.m[0] * (x + .5) + p.m[2] * (y + .5) + p.m[4] + 1e-6, v = p.m[1] * (x + .5) + p.m[3] * (y + .5) + p.m[5] + 1e-6;
-        int a = (int)std::floor(u - std::floor(u / p.tw) * p.tw), b = (int)std::floor(v - std::floor(v / p.th) * p.th);
-        return p.lut[(size_t)std::max(0, std::min(p.th - 1, b)) * p.tw + std::max(0, std::min(p.tw - 1, a))];
+        return tile_at(p, x + .5, y + .5);
     }
     if (p.kind != 2) return p.col;
     double t = spread(grad_t(p, x + .5, y + .5), p.spread);
@@ -521,6 +541,119 @@ inline void slim(const Path &p, const std::vector<float> &in) {
         }
 }
 
+// ---------------------------------------------------------------- a brush along the path
+
+// Is v (nearly) a whole number.
+inline bool whole(double v) { return std::fabs(v - std::floor(v + .5)) < 1e-6; }
+
+// The tile p once, its middle at c, its axes (a, b) and (e, f) on the picture. Level and in
+// whole steps it lies on whole pixels; else soft = its pixels mixed at the edges.
+inline void stamp(std::vector<uint32_t> &d, const Paint &p, Pt c, double a, double b, double e, double f, bool soft) {
+    State &g = st();
+    double det = a * f - b * e;
+    if (std::fabs(det) < 1e-9) return;
+    double ox = c.x - (a * p.tw + e * p.th) / 2, oy = c.y - (b * p.tw + f * p.th) / 2;
+    bool level = (std::fabs(b) < 1e-9 && std::fabs(e) < 1e-9) || (std::fabs(a) < 1e-9 && std::fabs(f) < 1e-9);
+    if (level) { ox = std::floor(ox + .5 - 1e-6); oy = std::floor(oy + .5 - 1e-6); if (whole(a) && whole(b) && whole(e) && whole(f)) soft = false; }
+    double x0 = ox + std::min(0., a * p.tw) + std::min(0., e * p.th), x1 = ox + std::max(0., a * p.tw) + std::max(0., e * p.th);
+    double y0 = oy + std::min(0., b * p.tw) + std::min(0., f * p.th), y1 = oy + std::max(0., b * p.tw) + std::max(0., f * p.th);
+    int px0 = (int)std::max(0., std::floor(x0)), py0 = (int)std::max(0., std::floor(y0)), px1 = (int)std::min(g.w - 1., std::ceil(x1)), py1 = (int)std::min(g.h - 1., std::ceil(y1));
+    double sc = std::sqrt(std::fabs(det));
+    int n = !soft ? 1 : sc < .5 ? 8 : 4;
+    for (int y = py0; y <= py1; y++)
+        for (int x = px0; x <= px1; x++) {
+            Mix m;
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++) {
+                    double u = x + (i + .5) / n - ox, v = y + (j + .5) / n - oy;
+                    double s = std::floor((f * u - e * v) / det + 1e-6), t = std::floor((a * v - b * u) / det + 1e-6);
+                    m.add(s < 0 || t < 0 || s >= p.tw || t >= p.th ? 0 : p.lut[(size_t)t * p.tw + (size_t)s]);
+                }
+            uint32_t q = m.get();
+            if (q) over(d[(size_t)y * g.w + x], q, 1);
+        }
+}
+
+// The tile laid along the path: its axes m[0..3] turned with the line (face 0) or as they are
+// (1), gap pixels between two; one on every corner and end, the rest spread evenly between
+// them. side: 1 outside / 2 inside the closed path (in: the path's fill). How many; without
+// d they are only counted.
+inline int along(std::vector<uint32_t> *d, const Path &path, const Paint &p, const double *m, double gap, int face, int side, const std::vector<float> &in) {
+    State &g = st();
+    double ew = std::fabs(m[0]) * p.tw + std::fabs(m[2]) * p.th, eh = std::fabs(m[1]) * p.tw + std::fabs(m[3]) * p.th; // the box round it
+    int count = 0;
+    for (size_t i = 0; i < path.size(); i++) {
+        std::vector<Pt> q = path[i].p;
+        bool closed = path[i].closed;
+        if (closed && q.size() > 1 && std::fabs(q.front().x - q.back().x) + std::fabs(q.front().y - q.back().y) < 1e-7) q.pop_back();
+        size_t n = q.size();
+        if (n == 0) continue;
+        if (n < 2) { if (d) stamp(*d, p, q[0], m[0], m[1], m[2], m[3], g.aa != 0); count++; continue; }
+        size_t sides = closed ? n : n - 1;
+        std::vector<Pt> u(sides); std::vector<double> l(sides), r(sides); // each side's direction, length, and that in brushes
+        for (size_t k = 0; k < sides; k++) {
+            double x = q[(k + 1) % n].x - q[k].x, y = q[(k + 1) % n].y - q[k].y;
+            l[k] = std::max(1e-9, std::sqrt(x * x + y * y)); u[k].x = x / l[k]; u[k].y = y / l[k];
+            double e = ew;
+            if (face) e = std::min(std::fabs(u[k].x) > 1e-9 ? ew / std::fabs(u[k].x) : 1e30, std::fabs(u[k].y) > 1e-9 ? eh / std::fabs(u[k].y) : 1e30);
+            r[k] = l[k] / std::max(1., e + gap);
+        }
+        double out = 0; // which way is outside: along (-u.y, u.x) or against it
+        if (side && closed && !in.empty()) {
+            double s = 0;
+            auto at = [&](double x, double y) { int a = (int)std::floor(x), b = (int)std::floor(y); return a < 0 || b < 0 || a >= g.w || b >= g.h ? 0. : (double)std::min(1.f, in[(size_t)b * g.w + a]); };
+            for (size_t k = 0; k < sides; k++) {
+                double x = q[k].x + u[k].x * l[k] / 2, y = q[k].y + u[k].y * l[k] / 2;
+                s += l[k] * (at(x - u[k].y * 1.5, y + u[k].x * 1.5) - at(x + u[k].y * 1.5, y - u[k].x * 1.5));
+            }
+            out = (s > 0 ? -1 : 1) * (side == 2 ? -1 : 1);
+        }
+        auto put = [&](Pt c, Pt v, double longer) {
+            double a = m[0], b = m[1], e = m[2], f = m[3];
+            if (!face) { a = v.x * m[0] - v.y * m[1]; b = v.y * m[0] + v.x * m[1]; e = v.x * m[2] - v.y * m[3]; f = v.y * m[2] + v.x * m[3]; }
+            if (std::fabs(a) < 1e-9) a = 0;
+            if (std::fabs(b) < 1e-9) b = 0;
+            if (std::fabs(e) < 1e-9) e = 0;
+            if (std::fabs(f) < 1e-9) f = 0;
+            if (out != 0) {
+                double h = (face ? std::fabs(v.y) * ew + std::fabs(v.x) * eh : eh) / 2 * longer * out;
+                c.x -= v.y * h; c.y += v.x * h;
+            }
+            if (d) stamp(*d, p, c, a, b, e, f, g.aa != 0);
+            count++;
+        };
+        std::vector<size_t> fix; // the points a brush always lies on
+        for (size_t k = 0; k < n; k++) {
+            if (!closed && (k == 0 || k == n - 1)) { fix.push_back(k); continue; }
+            Pt a = u[(k + sides - 1) % sides], c = u[k % sides];
+            if (a.x * c.x + a.y * c.y < .866) fix.push_back(k); // (a turn of more than 30 degrees)
+        }
+        bool ring = fix.empty();
+        if (ring) fix.push_back(0);
+        for (size_t f = 0; f < fix.size(); f++) {
+            size_t k = fix[f];
+            Pt a = u[(!closed && k == 0) ? 0 : (k + sides - 1) % sides], c = u[(!closed && k == n - 1) ? sides - 1 : k % sides], v = {a.x + c.x, a.y + c.y};
+            double w = std::sqrt(v.x * v.x + v.y * v.y);
+            if (w < 1e-6) v = c; else { v.x /= w; v.y /= w; }
+            put(q[k], v, w < 1e-6 || ring ? 1 : std::min(1.5, 2 / w));
+            if (!closed && f + 1 == fix.size()) break;
+            size_t last = f + 1 < fix.size() ? fix[f + 1] : fix[0] + n; // up to here
+            double sum = 0;
+            for (size_t j = k; j < last; j++) sum += r[j % n];
+            int many = std::max(1, std::min(100000, (int)std::floor(sum + .5)));
+            size_t j = k; double was = 0;
+            for (int o = 1; o < many; o++) {
+                double t = sum * o / many;
+                while (j + 1 < last && was + r[j % n] < t) { was += r[j % n]; j++; }
+                double z = (t - was) / r[j % n] * l[j % n];
+                Pt b = {q[j % n].x + u[j % n].x * z, q[j % n].y + u[j % n].y * z};
+                put(b, u[j % n], 1);
+            }
+        }
+    }
+    return count;
+}
+
 } // namespace vgeom
 
 // ---------------------------------------------------------------- what BASIC calls
@@ -581,10 +714,20 @@ inline void vg_dither(const char *mix, int32_t n, const char *thr, int32_t w, in
 // next paint; vg_grad_m 0 then says where they lie.
 inline void vg_tile(const char *px, int32_t w, int32_t h, int32_t alpha) {
     vgeom::Paint &p = vgeom::st().paint;
-    p.kind = 3; p.col = 0; p.tw = w; p.th = h; p.lut.clear();
+    p.kind = 3; p.col = 0; p.tw = w; p.th = h; p.soft = 0; p.lut.clear();
     if (w < 1 || h < 1) return;
     p.lut.resize((size_t)w * h); memcpy(&p.lut[0], px, p.lut.size() * 4);
     if (alpha < 255) for (size_t i = 0; i < p.lut.size(); i++) p.lut[i] = (p.lut[i] & 0xFFFFFFu) | ((p.lut[i] >> 24) * alpha + 127) / 255 << 24;
+}
+// The tiles just given (and laid with vg_grad_m) mix their pixels where they do not lie on whole
+// ones: a turned brush with soft edges.
+inline void vg_soft() {
+    vgeom::Paint &p = vgeom::st().paint;
+    const double *m = p.m; double det = m[0] * m[3] - m[1] * m[2];
+    p.soft = p.kind == 3 && vgeom::st().aa && std::fabs(det) > 1e-9;
+    if (!p.soft) return;
+    double a = m[3] / det, b = -m[1] / det, c = -m[2] / det, d = m[0] / det, e = -(a * m[4] + c * m[5]), f = -(b * m[4] + d * m[5]);
+    if (((std::fabs(b) < 1e-9 && std::fabs(c) < 1e-9) || (std::fabs(a) < 1e-9 && std::fabs(d) < 1e-9)) && vgeom::whole(a) && vgeom::whole(b) && vgeom::whole(c) && vgeom::whole(d) && vgeom::whole(e) && vgeom::whole(f)) p.soft = 0;
 }
 // The next stroke lies outside (1) / inside (2) the closed path instead of on it.
 inline void vg_side(int32_t side, int32_t evenodd) { vgeom::st().side = side; vgeom::st().rule = evenodd; }
@@ -617,6 +760,23 @@ inline void vg_stroke(double w, int32_t cap, int32_t join, double ml, const char
         }
     if (!g.aa && w <= 1.0001) vgeom::slim(g.path, in);
     vgeom::lay(g.paint, op); g.side = 0;
+}
+
+// The tile just given laid along the path instead (vg_side counts): a, b, c, d = its axes on the
+// picture, gap pixels between two, face 0 turned with the line / 1 as it is. How many there are.
+inline int32_t vg_along(double a, double b, double c, double d, double gap, int32_t face, double op) {
+    vgeom::State &g = vgeom::st();
+    if (g.paint.kind != 3 || g.paint.lut.empty()) { g.side = 0; return 0; }
+    double m[4] = {a, b, c, d}; std::vector<float> in;
+    vgeom::cov_clear();
+    if (g.side) { vgeom::fill(g.path, g.rule != 0); in = g.cov; vgeom::cov_clear(); }
+    std::vector<uint32_t> t((size_t)g.w * g.h, 0);
+    int n = vgeom::along(&t, g.path, g.paint, m, gap, face, g.side, in);
+    std::vector<uint32_t> &o = g.layer.back();
+    for (size_t i = 0; i < t.size(); i++)
+        if (t[i] >> 24) vgeom::over(o[i], t[i], g.mask.kind == 2 ? op * (vgeom::paint_at(g.mask, (int)(i % g.w), (int)(i / g.w)) >> 24) / 255. : op);
+    g.side = 0;
+    return n;
 }
 
 // --- a picture faded by the mask gradient (TOOLS/FADE): src = without the fade, cur = the

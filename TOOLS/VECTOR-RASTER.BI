@@ -6,7 +6,7 @@
 ' is a clean 1 px line), and the anti-aliased ones with something in them QB64-PE's SVG
 ' loader leaves out: a gradient that repeats, reflects, is conical or has its focus off
 ' the middle, a gradient with a dither, transparency, a see-through object or group with paint over paint, a pattern, a
-' stroke outside or inside its outline.
+' stroke outside or inside its outline, a brush along the line.
 '
 ' @author Rick Christy <grymmjack@gmail.com>
 '
@@ -23,6 +23,8 @@ DECLARE LIBRARY "../native/vector_geom"
     SUB vg_grad_lut (BYVAL mask AS LONG, lut AS STRING, BYVAL n AS LONG)
     SUB vg_dither (mix AS STRING, BYVAL n AS LONG, thr AS STRING, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL k AS DOUBLE)
     SUB vg_tile (px AS STRING, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL alpha AS LONG)
+    SUB vg_soft
+    FUNCTION vg_along& (BYVAL a AS DOUBLE, BYVAL b AS DOUBLE, BYVAL c AS DOUBLE, BYVAL d AS DOUBLE, BYVAL gap AS DOUBLE, BYVAL face AS LONG, BYVAL op AS DOUBLE)
     SUB vg_side (BYVAL side AS LONG, BYVAL evenodd AS LONG)
     SUB vg_nomask
     SUB vg_path (d AS STRING, BYVAL n AS LONG)

@@ -127,7 +127,20 @@ The **Fill tool** (`F`) lays the Drawer's bins on objects, just as it does on pi
 3. **Click another bin** to swap the paint and keep its place.
 4. `Enter`, `Esc` or a click on nothing ends it. Click the object with the Fill tool again to go on later.
 
-The FILL AND STROKE panel has the pattern's scale, turn and place as numbers, with FLIP X and FLIP Y. A gradient bin's **dither** comes along and is drawn in the object; edit the bin in the GRADIENT EDITOR while its handles are up and the object follows. SVG and PDF files have the gradient smooth, because neither format knows dither (DRAW reads its own SVG files back with it). **FROM: DRAWER** puts the picked bin on every selected object, **FROM: BRUSH** the custom brush in tiles. BRUSH is also a STYLE of the Fill tool, on picture layers too.
+The FILL AND STROKE panel has the pattern's scale, turn and place as numbers, with FLIP X and FLIP Y. A gradient bin's **dither** comes along and is drawn in the object; edit the bin in the GRADIENT EDITOR while its handles are up and the object follows. SVG and PDF files have the gradient smooth, because neither format knows dither (DRAW reads its own SVG files back with it). **FROM: DRAWER** puts the picked bin on every selected object, **FROM: BRUSH** the custom brush. BRUSH is also a STYLE of the Fill tool, on picture layers too.
+
+### A brush as paint
+
+In the FILL AND STROKE panel, **PAINT: BRUSH** paints with your custom brush. The fill and the stroke can each have their own brush, with its own scale, turn and place.
+
+- **Swap it**: with the FILL or STROKE tab open on BRUSH, click another brush in the Drawer. It lies where the old one did.
+- **LAID** (stroke): **TILE** cuts the stroke out of brushes in tiles. **ALONG** sets one brush after the other along the line, with one on every corner and on both ends of an open line.
+- Along the line, **SCALE** is the brush's size (WIDTH and the dashes do not count), **GAP** the pixels between two brushes (less than 0: they overlap), and **FACING** turns each brush with the line (FOLLOW) or leaves it as it is (UPRIGHT). The gaps stretch a little so the brushes come out even.
+- **ALIGN** OUTSIDE or INSIDE sets the brushes beside a closed shape's outline.
+- A turned brush has soft edges when ANTI-ALIASING is on. When it is off it keeps to hard pixels in the brush's own colours.
+- The object keeps a copy of the brush: changing the Drawer bin later does not change the object. Moving, scaling or turning the object leaves the brushes along its line as big as they are.
+
+Plain SVG and PDF files, and OUTLINE STROKE, turn brushes along a line into one picture.
 
 ## Cutting, erasing and combining
 
