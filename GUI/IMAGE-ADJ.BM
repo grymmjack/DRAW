@@ -654,6 +654,7 @@ SUB IMAGE_ADJ_redo_last ()
     IF LAST_FX_ACTION% = 0 THEN EXIT SUB
     IF CURRENT_LAYER% < 1 THEN EXIT SUB
     IF LAST_FX_ACTION% = CLAY_ACT_EFFECT THEN CFX_repeat: EXIT SUB ' a code effect: again with its values, no dialog (GUI/CODE-EFFECT)
+    IF FXW_index%(LAST_FX_ACTION%) THEN FXW_repeat LAST_FX_ACTION%: EXIT SUB ' the effect window's: the same values again (GUI/FX-WINDOW)
     ' BUG-O: K-wired effects replay silently from their Last-Applied preset.
     IF FX_redo_replay_preset%(LAST_FX_ACTION%) THEN EXIT SUB
     IF NOT LAST_FX_REPLAYABLE% THEN CMD_execute_action LAST_FX_ACTION% : EXIT SUB
@@ -666,9 +667,6 @@ SUB IMAGE_ADJ_redo_last ()
     FX_PENDING_ACTION = LAST_FX_ACTION% ' so the replay re-captures for chaining
 
     SELECT CASE LAST_FX_ACTION%
-        CASE 2124 ' Drop Shadow: P0=dist P1=soft P2=angle P3=opac
-            adjR& = IMAGE_ADJ_dropshadow&(rSrc&, LAST_FX_P(0), LAST_FX_P(1), LAST_FX_P(2), LAST_FX_P(3), PAINT_BG_COLOR~&)
-            IMGADJ_replay_edge adjR&, rEdge&, "Drop Shadow", 1
         CASE 2125 ' Long Shadow: P0=length P1=angle P2=soften P3=fade
             adjR& = IMAGE_ADJ_longshadow&(rSrc&, LAST_FX_P(0), LAST_FX_P(1), PAINT_BG_COLOR~&, LAST_FX_P(2), LAST_FX_P(3))
             IMGADJ_replay_edge adjR&, rEdge&, "Long Shadow", 1
@@ -9487,110 +9485,6 @@ END FUNCTION
 
 
 ''
-' Open a modal Drop Shadow dialog: OFFSET (1..20) + SOFTNESS (0..8) sliders.
-' Shadow colour is the current BG colour. Alpha-changing -> apply_spatial.
-'
-SUB IMAGE_ADJ_dropshadow_dialog ()
-    IF CURRENT_LAYER% < 1 THEN EXIT SUB
-
-    DIM ctx AS DIALOG_CTX
-    DIALOG_init ctx, IMGDLG_W, 216
-    IMAGE_ADJ_setup_preview ctx, LAYERS(CURRENT_LAYER%).imgHandle&
-
-    DIM distance AS INTEGER : distance% = 6
-    DIM soft     AS INTEGER : soft% = 2
-    DIM angle    AS INTEGER : angle% = 315
-    DIM opac     AS INTEGER : opac% = 75
-    DIM dDist    AS INTEGER : dDist% = 6
-    DIM dSoft    AS INTEGER : dSoft% = 2
-    DIM dAngle   AS INTEGER : dAngle% = 315
-    DIM dOpac    AS INTEGER : dOpac% = 75
-    DIM oDist    AS INTEGER, oSoft AS INTEGER, oAngle AS INTEGER, oOpac AS INTEGER
-
-    DIM k AS LONG
-    ' an Actions step being played: its values; with its DIALOG box off, no dialog (TOOLS/ACTIONS)
-    distance% = ACTS_prm_num#("DISTANCE", distance%)
-    angle% = ACTS_prm_num#("ANGLE", angle%)
-    soft% = ACTS_prm_num#("SOFT", soft%)
-    opac% = ACTS_prm_num#("OPAC", opac%)
-    IF ACTS_dlg_silent% THEN ctx.done% = TRUE: ctx.result% = TRUE
-    DO WHILE ctx.done% = 0
-        DIALOG_poll_mouse ctx
-        IF ctx.loupeDirty% THEN IMAGE_ADJ_update_loupe ctx
-        k& = _KEYHIT
-        IF k& = 13 THEN ctx.done% = TRUE : ctx.result% = TRUE
-        IF k& = 27 THEN ctx.done% = TRUE : ctx.result% = FALSE
-
-        oDist%    = distance% : oSoft% = soft% : oAngle% = angle% : oOpac% = opac%
-        distance% = DIALOG_slider_drag%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 0), IMGDLG_SW, 14, distance%, 0, 200)
-        distance% = DIALOG_slider_wheel%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 0), IMGDLG_SW, 14, distance%, 0, 200)
-        angle%    = IMGDLG_angle_handle%(ctx, 1, angle%)
-        soft%     = DIALOG_slider_drag%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 2), IMGDLG_SW, 14, soft%, 0, 100)
-        soft%     = DIALOG_slider_wheel%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 2), IMGDLG_SW, 14, soft%, 0, 100)
-        opac%     = DIALOG_slider_drag%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 3), IMGDLG_SW, 14, opac%, 0, 100)
-        opac%     = DIALOG_slider_wheel%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 3), IMGDLG_SW, 14, opac%, 0, 100)
-        IMGDLG_check_ok_cancel ctx
-        IMGDLG_reset4 ctx, distance%, soft%, angle%, opac%, dDist%, dSoft%, dAngle%, dOpac%
-        IF distance% <> oDist% OR soft% <> oSoft% OR angle% <> oAngle% OR opac% <> oOpac% THEN ctx.previewDirty% = TRUE
-
-        IF ctx.previewDirty% THEN
-            SAFE_FREEIMAGE ctx.previewThumb
-            ctx.previewThumb = IMAGE_ADJ_dropshadow&(IMGADJ_fx_src&(ctx), distance%, soft%, angle%, opac%, PAINT_BG_COLOR~&)
-            IMAGE_ADJ_fx_preview_finish ctx, 1
-            ctx.previewDirty% = FALSE
-        END IF
-
-        _DEST ctx.imgHandle
-        DIALOG_draw_frame ctx, "DROP SHADOW"
-        DIALOG_draw_preview ctx
-        DIALOG_draw_label ctx, IMGDLG_SX, IMGDLG_label_y%(ctx, 0), "DISTANCE:"
-        DIALOG_draw_slider ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 0), IMGDLG_SW, distance%, 0, 200, "", ""
-        IMGDLG_angle_draw ctx, 1, angle%, "ANGLE:"
-        DIALOG_draw_label ctx, IMGDLG_SX, IMGDLG_label_y%(ctx, 2), "SOFTNESS:"
-        DIALOG_draw_slider ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 2), IMGDLG_SW, soft%, 0, 100, "", ""
-        DIALOG_draw_label ctx, IMGDLG_SX, IMGDLG_label_y%(ctx, 3), "OPACITY:"
-        DIALOG_draw_slider ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 3), IMGDLG_SW, opac%, 0, 100, "", ""
-        DIALOG_draw_divider ctx, ctx.h - IMGDLG_BTN_H - 16
-        IMGDLG_draw_ok_cancel ctx
-        DIALOG_blit ctx
-    LOOP
-
-    ' an Actions step being recorded keeps the values (a cancel records nothing)
-    IF ctx.result% THEN
-        ACTS_prm_put "DISTANCE", distance%: ACTS_prm_put "ANGLE", angle%: ACTS_prm_put "SOFT", soft%: ACTS_prm_put "OPAC", opac%
-    ELSE
-        ACTS_dlg_cancel
-    END IF
-    IF ctx.result% THEN
-        DIM shTargets(1 TO MAX_LAYERS) AS INTEGER, shTgtCount AS INTEGER, shT AS INTEGER
-        DIM shSaveCL AS INTEGER
-        IMAGE_ADJ_collect_targets shTargets%(), shTgtCount%
-        shSaveCL% = CURRENT_LAYER%
-        IF shTgtCount% > 1 THEN HISTORY_begin_group
-        DIM adjR     AS LONG
-        FOR shT% = 1 TO shTgtCount%
-            CURRENT_LAYER% = shTargets%(shT%)
-            DIM shEdge AS LONG
-            shEdge& = IMGADJ_edge_shape_source&(LAYERS(CURRENT_LAYER%).imgHandle&, LAYERS(CURRENT_LAYER%).apronW%, LAYERS(CURRENT_LAYER%).apronH%)
-            IF shEdge& < -1 THEN
-                adjR& = IMAGE_ADJ_dropshadow&(shEdge&, distance%, soft%, angle%, opac%, PAINT_BG_COLOR~&)
-            ELSE
-                adjR& = IMAGE_ADJ_dropshadow&(LAYERS(CURRENT_LAYER%).imgHandle&, distance%, soft%, angle%, opac%, PAINT_BG_COLOR~&)
-            END IF
-            IMAGE_ADJ_apply_spatial_edge adjR&, shEdge&, "Drop Shadow"
-            IF shEdge& < -1 THEN SAFE_FREEIMAGE shEdge&
-        NEXT shT%
-        IF shTgtCount% > 1 THEN HISTORY_end_group
-        CURRENT_LAYER% = shSaveCL%
-        IMGADJ_stash_fx distance%, soft%, angle%, opac% ' enable instant Redo
-    END IF
-
-    DIALOG_cleanup ctx
-    SAFE_FREEIMAGE IMGADJ_LAYER_MASK& : IMGADJ_LAYER_MASK& = 0
-END SUB
-
-
-''
 ' Duotone / Tritone - quantise luminance into flat colour bands (unlike the
 ' smooth Gradient Map). DUOTONE: 2 bands - shadows->loColor, highlights->hiColor.
 ' TRITONE: 3 bands - shadows->loColor, mids->the average of lo/hi, highlights->
@@ -11134,7 +11028,14 @@ SUB IMGADJ_blit_native_crop (srcImg AS LONG, apW AS INTEGER, apH AS INTEGER, cro
     sy1& = by0& + th - 1 : IF sy1& > lih& - 1 THEN sy1& = lih& - 1
     IF sx1& < sx0& OR sy1& < sy0& THEN EXIT SUB         ' no overlap
     dx0& = sx0& - bx0& : dy0& = sy0& - by0& ' dest offset in destImg
-    _PUTIMAGE (dx0&, dy0&)-(dx0& + (sx1& - sx0&), dy0& + (sy1& - sy0&)), srcImg&, destImg&, (sx0&, sy0&)-(sx1&, sy1&)
+    ' The pixels as they are: a _PUTIMAGE with _BLEND onto an empty picture multiplies the
+    ' colour by its alpha, so half-transparent pixels came out too dark in every preview.
+    DIM part AS LONG
+    IF MULTI_SELECT_has_any% THEN part& = _NEWIMAGE(tw, th, 32) ELSE part& = destImg&
+    _DONTBLEND part&
+    _PUTIMAGE (dx0&, dy0&)-(dx0& + (sx1& - sx0&), dy0& + (sy1& - sy0&)), srcImg&, part&, (sx0&, sy0&)-(sx1&, sy1&)
+    _BLEND part&
+    IF part& <> destImg& THEN LAYER_blend_composite destImg&, part&, BLEND_NORMAL, 255: _FREEIMAGE part&
 END SUB
 
 ''
@@ -11173,7 +11074,6 @@ SUB IMAGE_ADJ_update_loupe (ctx AS DIALOG_CTX)
     ' instead, so the preview frames the SAME region at every zoom - the selection
     ' centre when a selection is active (so sel-as-shape previews on the selection),
     ' else the canvas centre. tw/th are native px, so this is view-independent.
-    DIM cropX0 AS LONG, cropY0 AS LONG
     DIM anchCX AS LONG, anchCY AS LONG
     anchCX& = SCRN.canvasW& \ 2 : anchCY& = SCRN.canvasH& \ 2
     DIM lpCX AS LONG, lpCY AS LONG, lpCW AS LONG, lpCH AS LONG
@@ -11184,8 +11084,17 @@ SUB IMAGE_ADJ_update_loupe (ctx AS DIALOG_CTX)
             anchCX& = (sbx0& + sbx1&) \ 2 : anchCY& = (sby0& + sby1&) \ 2
         END IF
     END IF
-    cropX0& = anchCX& - tw \ 2
-    cropY0& = anchCY& - th \ 2
+    IMAGE_ADJ_capture_region ctx, anchCX& - tw \ 2, anchCY& - th \ 2, tw, th
+END SUB
+
+
+''
+' The canvas region cropX0, cropY0, tw x th of the target layer(s) at 1:1 into ctx.origThumb,
+' with the selection's silhouette (IMGADJ_SHAPE_THUMB) and the layer mask an effect's preview
+' needs (IMAGE_ADJ_mask_preview, IMAGE_ADJ_fx_preview_finish). The old windows' loupe and the
+' effect window (GUI/FX-WINDOW) take theirs here.
+'
+SUB IMAGE_ADJ_capture_region (ctx AS DIALOG_CTX, cropX0 AS LONG, cropY0 AS LONG, tw AS INTEGER, th AS INTEGER)
 
     ' Publish the native crop origin so the shared preview/clip code (mask_preview)
     ' can map loupe pixels back to canvas - and thus selection - coordinates.
@@ -11341,152 +11250,24 @@ SUB IMAGE_ADJ_mask_preview (ctx AS DIALOG_CTX)
     _MEMFREE mpMemOrig
 END SUB
 
-
 ''
-' Open a modal Brightness/Contrast adjustment dialog with two sliders and live
-' loupe preview. Brightness ranges -100..+100, contrast ranges -100..+100.
-' On OK, applies both adjustments to the active layer with undo support.
+' Brightness (-100..100) then contrast (-100..100) on a picture: a new one, the caller frees
+' it. keepBlack: pure black (0,0,0) stays as it is.
 '
-SUB IMAGE_ADJ_brightness_contrast_dialog ()
-    IF CURRENT_LAYER% < 1 THEN EXIT SUB
-
-    DIM ctx AS DIALOG_CTX
-    DIALOG_init ctx, IMGDLG_W, 176
-    IMAGE_ADJ_setup_preview ctx, LAYERS(CURRENT_LAYER%).imgHandle&
-
-    DIM brightness  AS INTEGER, contrast AS INTEGER
-    DIM oBrightness AS INTEGER, oContrast AS INTEGER
-    DIM prvTmp      AS LONG, prvResult AS LONG
-    brightness% = 0 : contrast% = 0
-
-    ' "Preserve Blacks": when on, pure-black (0,0,0) pixels are left untouched so
-    ' raising brightness/contrast doesn't lift the blacks. Remembered across opens
-    ' this session via STATIC. Scratch strings/amounts for the non-black path.
-    STATIC preserveBlacks AS INTEGER
-    DIM pbX               AS INTEGER, pbY AS INTEGER, pbW AS INTEGER, pbH AS INTEGER
-    pbX% = IMGDLG_SX : pbW% = 160 : pbH% = 16
-    pbY% = IMGDLG_track_y%(ctx, 1) + 24
-    DIM bDir              AS STRING, cDir AS STRING, bAmt AS INTEGER, cAmt AS INTEGER
-
-    DIM k AS LONG
-    ' an Actions step being played: its values; with its DIALOG box off, no dialog (TOOLS/ACTIONS)
-    brightness% = ACTS_prm_num#("BRIGHTNESS", brightness%)
-    contrast% = ACTS_prm_num#("CONTRAST", contrast%)
-    preserveBlacks% = ACTS_prm_num#("PRESERVEBLACKS", preserveBlacks%)
-    IF ACTS_dlg_silent% THEN ctx.done% = TRUE: ctx.result% = TRUE
-    DO WHILE ctx.done% = 0
-        DIALOG_poll_mouse ctx
-        IF ctx.loupeDirty% THEN IMAGE_ADJ_update_loupe ctx
-        k& = _KEYHIT
-        IF k& = 13 THEN ctx.done% = TRUE : ctx.result% = TRUE
-        IF k& = 27 THEN ctx.done% = TRUE : ctx.result% = FALSE
-
-        oBrightness% = brightness% : oContrast% = contrast%
-        brightness%  = DIALOG_slider_drag%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 0), IMGDLG_SW, 14, brightness%, -100, 100)
-        brightness%  = DIALOG_slider_wheel%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 0), IMGDLG_SW, 14, brightness%, -100, 100)
-        contrast%    = DIALOG_slider_drag%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 1), IMGDLG_SW, 14, contrast%,   -100, 100)
-        contrast%    = DIALOG_slider_wheel%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 1), IMGDLG_SW, 14, contrast%,   -100, 100)
-        IF DIALOG_hit%(ctx, pbX%, pbY%, pbW%, pbH%) THEN
-            preserveBlacks%   = (preserveBlacks% = 0) ' toggle (avoid bitwise NOT - gotcha #19)
-            ctx.previewDirty% = TRUE
-        END IF
-        IF brightness% <> oBrightness% OR contrast% <> oContrast% THEN ctx.previewDirty% = TRUE
-        IMGDLG_check_ok_cancel ctx
-        IF IMGDLG_RESET_CLICKED% THEN preserveBlacks% = 0
-        IMGDLG_reset2 ctx, brightness%, contrast%, 0, 0
-
-        IF ctx.previewDirty% THEN
-            SAFE_FREEIMAGE ctx.previewThumb
-            IF preserveBlacks% THEN
-                IF brightness% >= 0 THEN bDir$ = "+" ELSE bDir$ = "-"
-                bAmt% = (ABS(brightness%) * 255) \ 100
-                IF contrast% >= 0 THEN cDir$ = "+" ELSE cDir$ = "-"
-                cAmt%      = ABS(contrast%)
-                prvResult& = GJ_IMGADJ_BrightnessContrastNonBlack(ctx.origThumb, bDir$, bAmt%, cDir$, cAmt%)
-            ELSE
-                IF brightness% > 0 THEN
-                    prvTmp& = GJ_IMGADJ_Brightness(ctx.origThumb, "+", (brightness% * 255) \ 100)
-                ELSEIF brightness% < 0 THEN
-                    prvTmp& = GJ_IMGADJ_Brightness(ctx.origThumb, "-", ((-brightness%) * 255) \ 100)
-                ELSE
-                    prvTmp& = GJ_IMGADJ_CloneImage(ctx.origThumb)
-                END IF
-                IF contrast% > 0 THEN
-                    prvResult& = GJ_IMGADJ_Contrast(prvTmp&, "+", contrast%)
-                ELSEIF contrast% < 0 THEN
-                    prvResult& = GJ_IMGADJ_Contrast(prvTmp&, "-", -contrast%)
-                ELSE
-                    prvResult& = GJ_IMGADJ_CloneImage(prvTmp&)
-                END IF
-                SAFE_FREEIMAGE prvTmp&
-            END IF
-            ctx.previewThumb = prvResult&
-            IMAGE_ADJ_mask_preview ctx
-            ctx.previewDirty% = FALSE
-        END IF
-
-        _DEST ctx.imgHandle
-        DIALOG_draw_frame ctx, "BRIGHTNESS / CONTRAST"
-        DIALOG_draw_preview ctx
-        DIALOG_draw_label ctx, IMGDLG_SX, IMGDLG_label_y%(ctx, 0), "BRIGHTNESS:"
-        DIALOG_draw_slider ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 0), IMGDLG_SW, brightness%, -100, 100, "", ""
-        DIALOG_draw_label ctx, IMGDLG_SX, IMGDLG_label_y%(ctx, 1), "CONTRAST:"
-        DIALOG_draw_slider ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 1), IMGDLG_SW, contrast%,   -100, 100, "", ""
-        DIALOG_draw_toggle pbX%, pbY%, pbW%, pbH%, "PRESERVE BLACKS", preserveBlacks%
-        DIALOG_draw_divider ctx, ctx.h - IMGDLG_BTN_H - 16
-        IMGDLG_draw_ok_cancel ctx
-        DIALOG_blit ctx
-    LOOP
-
-    ' an Actions step being recorded keeps the values (a cancel records nothing)
-    IF ctx.result% THEN
-        ACTS_prm_put "BRIGHTNESS", brightness%: ACTS_prm_put "CONTRAST", contrast%: ACTS_prm_put "PRESERVEBLACKS", preserveBlacks%
-    ELSE
-        ACTS_dlg_cancel
+FUNCTION IMAGE_ADJ_bright_contrast& (src AS LONG, brightness AS INTEGER, contrast AS INTEGER, keepBlack AS INTEGER)
+    DIM t AS LONG, bAmt AS INTEGER, bDir AS STRING, cDir AS STRING
+    IF src >= -1 THEN EXIT FUNCTION
+    bAmt = (ABS(brightness) * 255) \ 100
+    bDir = _IIF(brightness >= 0, "+", "-"): cDir = _IIF(contrast >= 0, "+", "-")
+    IF keepBlack THEN
+        IMAGE_ADJ_bright_contrast& = GJ_IMGADJ_BrightnessContrastNonBlack(src, bDir, bAmt, cDir, ABS(contrast))
+        EXIT FUNCTION
     END IF
-    IF ctx.result% THEN
-        DIM bcTargets(1 TO MAX_LAYERS) AS INTEGER, bcTgtCount AS INTEGER, bcT AS INTEGER
-        DIM bcSaveCL AS INTEGER
-        IMAGE_ADJ_collect_targets bcTargets%(), bcTgtCount%
-        bcSaveCL% = CURRENT_LAYER%
-        IF bcTgtCount% > 1 THEN HISTORY_begin_group
-        DIM src      AS LONG, tmp AS LONG, adjR AS LONG
-        FOR bcT% = 1 TO bcTgtCount%
-            CURRENT_LAYER% = bcTargets%(bcT%)
-            src&           = LAYERS(CURRENT_LAYER%).imgHandle&
-            IF preserveBlacks% THEN
-                IF brightness% >= 0 THEN bDir$ = "+" ELSE bDir$ = "-"
-                bAmt% = (ABS(brightness%) * 255) \ 100
-                IF contrast% >= 0 THEN cDir$ = "+" ELSE cDir$ = "-"
-                cAmt% = ABS(contrast%)
-                adjR& = GJ_IMGADJ_BrightnessContrastNonBlack(src&, bDir$, bAmt%, cDir$, cAmt%)
-            ELSE
-                IF brightness% > 0 THEN
-                    tmp& = GJ_IMGADJ_Brightness(src&, "+", (brightness% * 255) \ 100)
-                ELSEIF brightness% < 0 THEN
-                    tmp& = GJ_IMGADJ_Brightness(src&, "-", ((-brightness%) * 255) \ 100)
-                ELSE
-                    tmp& = GJ_IMGADJ_CloneImage(src&)
-                END IF
-                IF contrast% > 0 THEN
-                    adjR& = GJ_IMGADJ_Contrast(tmp&, "+", contrast%)
-                ELSEIF contrast% < 0 THEN
-                    adjR& = GJ_IMGADJ_Contrast(tmp&, "-", -contrast%)
-                ELSE
-                    adjR& = GJ_IMGADJ_CloneImage(tmp&)
-                END IF
-                IF tmp& < -1 AND tmp& <> src& THEN SAFE_FREEIMAGE tmp&
-            END IF
-            IMAGE_ADJ_apply_to_layer adjR&, "Brightness / Contrast"
-        NEXT bcT%
-        IF bcTgtCount% > 1 THEN HISTORY_end_group
-        CURRENT_LAYER% = bcSaveCL%
-    END IF
-
-    DIALOG_cleanup ctx
-    SAFE_FREEIMAGE IMGADJ_LAYER_MASK& : IMGADJ_LAYER_MASK& = 0
-END SUB
-
+    IF brightness THEN t = GJ_IMGADJ_Brightness(src, bDir, bAmt) ELSE t = GJ_IMGADJ_CloneImage(src)
+    IF contrast = 0 THEN IMAGE_ADJ_bright_contrast& = t: EXIT FUNCTION
+    IMAGE_ADJ_bright_contrast& = GJ_IMGADJ_Contrast(t, cDir, ABS(contrast))
+    SAFE_FREEIMAGE t
+END FUNCTION
 
 ''
 ' Open a modal Hue/Saturation adjustment dialog with two sliders and live
@@ -11861,108 +11642,6 @@ FUNCTION IMAGE_ADJ_blur_typed_at& (sourceImg AS LONG, blurType AS INTEGER, radiu
     _MEMFREE sM: _MEMFREE rM
     IMAGE_ADJ_blur_typed_at& = result&
 END FUNCTION
-
-SUB IMAGE_ADJ_blur_dialog ()
-    IF CURRENT_LAYER% < 1 THEN EXIT SUB
-
-    DIM ctx AS DIALOG_CTX
-    DIALOG_init ctx, IMGDLG_W, 176
-    IMAGE_ADJ_setup_preview ctx, LAYERS(CURRENT_LAYER%).imgHandle&
-
-    DIM radius      AS INTEGER : radius% = 3
-    DIM oRadius     AS INTEGER
-    DIM bangle      AS INTEGER : bangle% = 0
-    DIM oBangle     AS INTEGER
-    STATIC blurType AS INTEGER ' 0=Box 1=Gaussian 2=Motion 3=Zoom 4=Spin
-
-    DIM tvX AS INTEGER, tvY AS INTEGER, tvW AS INTEGER, tvH AS INTEGER
-    tvX% = IMGDLG_SX : tvW% = 200 : tvH% = 16
-    tvY% = IMGDLG_track_y%(ctx, 1) + 26
-
-    DIM k        AS LONG, bName AS STRING
-    DIM d_radius AS INTEGER : d_radius% = 3
-    ' BUG-K: reopen at last-used settings (Last-Set); RESET restores defaults.
-    DIM fxDummy  AS INTEGER
-    IF FX_preset_load%(FX_PENDING_ACTION, FX_SLOT_LASTSET, radius%, bangle%, blurType%, fxDummy, fxDummy, fxDummy, fxDummy, fxDummy) THEN ctx.previewDirty% = TRUE
-    ' an Actions step being played: its values; with its DIALOG box off, no dialog (TOOLS/ACTIONS)
-    radius% = ACTS_prm_num#("RADIUS", radius%)
-    bangle% = ACTS_prm_num#("BANGLE", bangle%)
-    blurType% = ACTS_prm_num#("BLURTYPE", blurType%)
-    IF ACTS_dlg_silent% THEN ctx.done% = TRUE: ctx.result% = TRUE
-    DO WHILE ctx.done% = 0
-        DIALOG_poll_mouse ctx
-        IF ctx.loupeDirty% THEN IMAGE_ADJ_update_loupe ctx
-        k& = _KEYHIT
-        IF k& = 13 THEN ctx.done% = TRUE : ctx.result% = TRUE
-        IF k& = 27 THEN ctx.done% = TRUE : ctx.result% = FALSE
-
-        oRadius% = radius% : oBangle% = bangle%
-        radius%  = DIALOG_slider_drag%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 0), IMGDLG_SW, 14, radius%, 1, 200)
-        radius%  = DIALOG_slider_wheel%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 0), IMGDLG_SW, 14, radius%, 1, 200)
-        bangle%  = IMGDLG_angle_handle%(ctx, 1, bangle%)
-        IF DIALOG_hit%(ctx, tvX%, tvY%, tvW%, tvH%) THEN blurType% = (blurType% + 1) MOD 5 : ctx.previewDirty% = TRUE
-        IF radius% <> oRadius% OR bangle% <> oBangle% THEN ctx.previewDirty% = TRUE
-        IMGDLG_check_ok_cancel ctx
-        IMGDLG_reset1 ctx, radius%, d_radius%
-
-        IF ctx.previewDirty% THEN
-            SAFE_FREEIMAGE ctx.previewThumb
-            ctx.previewThumb = IMAGE_ADJ_blur_typed&(ctx.origThumb, blurType%, radius%, bangle%)
-            IMAGE_ADJ_mask_preview ctx
-            ctx.previewDirty% = FALSE
-        END IF
-
-        SELECT CASE blurType%
-            CASE 1    : bName$ = "GAUSSIAN"
-            CASE 2    : bName$ = "MOTION"
-            CASE 3    : bName$ = "ZOOM"
-            CASE 4    : bName$ = "SPIN"
-            CASE ELSE : bName$ = "BOX"
-        END SELECT
-
-        _DEST ctx.imgHandle
-        DIALOG_draw_frame ctx, "BLUR"
-        DIALOG_draw_preview ctx
-        DIALOG_draw_label ctx, IMGDLG_SX, IMGDLG_label_y%(ctx, 0), "RADIUS:"
-        DIALOG_draw_slider ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 0), IMGDLG_SW, radius%, 1, 200, "", " px"
-        IMGDLG_angle_draw ctx, 1, bangle%, "ANGLE (MOTION):"
-        DIALOG_draw_toggle tvX%, tvY%, tvW%, tvH%, "TYPE: " + bName$, -1
-        DIALOG_draw_divider ctx, ctx.h - IMGDLG_BTN_H - 16
-        IMGDLG_draw_ok_cancel ctx
-        DIALOG_blit ctx
-    LOOP
-
-    ' BUG-K: remember settings for next open (Last-Set), regardless of OK/Cancel.
-    FX_preset_store FX_PENDING_ACTION, FX_SLOT_LASTSET, radius%, bangle%, blurType%, 0, 0, 0, 0, 0
-
-    ' an Actions step being recorded keeps the values (a cancel records nothing)
-    IF ctx.result% THEN
-        ACTS_prm_put "RADIUS", radius%: ACTS_prm_put "BANGLE", bangle%: ACTS_prm_put "BLURTYPE", blurType%
-    ELSE
-        ACTS_dlg_cancel
-    END IF
-    IF ctx.result% THEN
-        ' BUG-K: remember what was applied (Last-Applied) for Redo Last Effect.
-        FX_preset_store FX_PENDING_ACTION, FX_SLOT_APPLIED, radius%, bangle%, blurType%, 0, 0, 0, 0, 0
-        DIM blTargets(1 TO MAX_LAYERS) AS INTEGER, blTgtCount AS INTEGER, blT AS INTEGER
-        DIM blSaveCL AS INTEGER
-        IMAGE_ADJ_collect_targets blTargets%(), blTgtCount%
-        blSaveCL% = CURRENT_LAYER%
-        IF blTgtCount% > 1 THEN HISTORY_begin_group
-        DIM adjR     AS LONG
-        FOR blT% = 1 TO blTgtCount%
-            CURRENT_LAYER% = blTargets%(blT%)
-            adjR&          = IMAGE_ADJ_blur_typed&(LAYERS(CURRENT_LAYER%).imgHandle&, blurType%, radius%, bangle%)
-            IMAGE_ADJ_apply_spatial adjR&, "Blur"
-        NEXT blT%
-        IF blTgtCount% > 1 THEN HISTORY_end_group
-        CURRENT_LAYER% = blSaveCL%
-    END IF
-
-    DIALOG_cleanup ctx
-    SAFE_FREEIMAGE IMGADJ_LAYER_MASK& : IMGADJ_LAYER_MASK& = 0
-END SUB
-
 
 ''
 ' Open a modal Sharpen adjustment dialog with a single strength slider and live

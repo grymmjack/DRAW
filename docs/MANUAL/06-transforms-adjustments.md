@@ -143,6 +143,18 @@ DRAW has two flavors of adjustment: **dialog-based** (with live preview, scrolla
 
 Hover any slider and use the **mouse wheel** for fine control.
 
+### The effect window
+
+**Brightness / Contrast**, **Blur** and **Drop Shadow** open in the new effect window; the other effects follow.
+
+- **Preview:** left of the **yellow line** is the picture as it was, right of it the picture with the effect. Drag the line, drag the picture to move it, zoom with the wheel or **- / +**. Hold **BEFORE** to see all of it without the effect.
+- **Values:** drag a slider, use the wheel over it, type the number, or turn the dial of an angle. A name is **yellow** while its value is not the default; **double-click the name** to put the default back. **RESET** puts all of them back.
+- **Color** (Drop Shadow): starts as the BG color and can be changed in the window; your FG / BG stay as they are. A color you picked is remembered. **USE BG** goes back to the BG color.
+- **MIX AND BLEND** (click to open): **MIX** is how much of the effect you get, 0 = none. **BLEND** is how it goes over the picture.
+- **PRESET:** **SAVE** keeps the values under a name, **DEL** deletes a saved one. **DEFAULT** and **LAST USED** are always in the list (LAST USED after the first OK).
+- The window opens with the values you **used last**, also after DRAW was closed. **CANCEL** and `Esc` do not change them. `Ctrl+F` applies the last effect again with these values, without a window.
+- `Enter` is **OK**. With several layers selected, all of them get the effect in one undo step.
+
 ### One-shot
 
 - **Invert** (RGB negative)
