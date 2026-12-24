@@ -72,7 +72,7 @@ F3=$(rows | awk -v r="$R1" '$2 == r { print $4 }')
 
 # --- 3. COPY ------------------------------------------------------------------------------------
 cv_btn 1
-CLIP=$(timeout 5 xclip -o -selection clipboard 2>/dev/null)
+CLIP=$(dk_clip_get)
 NC=$(grep -cE '^(PSET|LINE) \(' <<< "$CLIP")
 (( NC >= N1 )) && pass "COPY takes the folded rows: $NC PSET / LINE lines" || fail "COPY: $NC PSET / LINE lines (the spray hides $N1) [$(head -c 200 <<< "$CLIP")]"
 

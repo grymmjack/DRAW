@@ -54,8 +54,8 @@ rm -f "$VX_DUMP"
 DRAW_EXTRA_ARGS="--new vga --vector-svg $VX/a.svg --option CODE_EDITOR=$VX/editor.sh"
 export DRAW_EXTRA_ARGS; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle; key v; wait_for 0.4 "Move"
-clip_get() { DISPLAY="${DISPLAY}" timeout 3 xclip -selection clipboard -o 2>/dev/null; }
-clip_put() { printf '%s' "$1" | DISPLAY="${DISPLAY}" xclip -selection clipboard -i >/dev/null 2>&1; sleep 0.2; }
+clip_get() { dk_clip_get; }
+clip_put() { dk_clip_put "$1"; }
 c 30 20; is "$(box 1)" "10 10 50 30" "the bar picked"
 vx_cmd "Copy as SVG"; T="$(clip_get)"
 is "$T" '<svg xmlns=*width="40" height="20" viewBox="10 10 40 20"*<rect id="bar"*fill="#aa0000"*' "COPY AS SVG: its own size"

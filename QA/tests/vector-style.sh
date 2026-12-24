@@ -22,7 +22,7 @@ cat > "$VX/a.svg" <<'S'
 S
 vo() { vx_obj $1 | cut -d" " -f1,2,5-; }   # (without its selected flag)
 wid() { vx_obj $1 | awk '{print $NF}'; }
-clipget() { xclip -selection clipboard -o 2>/dev/null; }
+clipget() { dk_clip_get; }
 said() { sed -n 's/^FLASH //p' "$VX_DUMP" | head -1; }
 draw_quit; draw_settle; rm -f "$VX_DUMP"
 DRAW_EXTRA_ARGS="--new vga --vector-svg $VX/a.svg"; draw_launch 15; DRAW_EXTRA_ARGS=""
@@ -35,9 +35,9 @@ w "$(wid 2) $(wid 3)" "3 3" "both have the width"; info "objects: $(vx_obj 2) / 
 screenshot "vector-style-pasted"
 undo; [[ "$(vo 2)" == "$O2" && "$(vo 3)" == "$O3" ]] && pass "one undo: both as they were" || fail "undo: $(vx_obj 2) / $(vx_obj 3)"
 
-printf 'fill:#123456;stroke:none;opacity:.5' | xclip -selection clipboard -i; c 140 60; k ctrl+shift+v
+dk_clip_put 'fill:#123456;stroke:none;opacity:.5'; c 140 60; k ctrl+shift+v
 [[ "$(vx_obj 2)" == *FF123456* ]] && pass "style text from elsewhere" || fail "foreign: $(vx_obj 2)"
-printf 'hello there' | xclip -selection clipboard -i; k ctrl+shift+v; w "$(wid 2)" 3 "no style on the clipboard: the one copied last"
+dk_clip_put 'hello there'; k ctrl+shift+v; w "$(wid 2)" 3 "no style on the clipboard: the one copied last"
 undo; undo
 
 c 40 60; vx_cmd "Set Default Style"; k r; vn_at 100 120; X1=$AX; Y1=$AY; vn_at 200 160; drag $X1 $Y1 $AX $AY; wait_for 0.7 "rect"; vx_settle

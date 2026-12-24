@@ -123,7 +123,7 @@ F=$(row_fl '^LINE \(20, 20\)-\(60, 40\)')
 # --- 6. COPY -----------------------------------------------------------------------------
 key ctrl+z; wait_for 0.6 "undo the layer line"; cv_read
 cv_btn 1
-CLIP=$(timeout 5 xclip -o -selection clipboard 2>/dev/null)
+CLIP=$(dk_clip_get)
 if [[ -z "$CLIP" ]]; then
     fail "COPY: the clipboard is empty"
 else

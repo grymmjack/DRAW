@@ -407,6 +407,21 @@ dk_ws_state() {
     if [[ -f "$DK_DUMP.ws" ]]; then tr -d '\r' < "$DK_DUMP.ws" | sort > "$1"; else fail "no layout state ($DK_DUMP.ws)"; : > "$1"; fi
 }
 
+# the OS clipboard's text: xclip, [macOS] pbpaste / pbcopy, [Windows] Git Bash's /dev/clipboard
+dk_clip_get() {
+    if [[ -e /dev/clipboard ]]; then tr -d '\r' < /dev/clipboard 2>/dev/null
+    elif command -v pbpaste >/dev/null 2>&1; then pbpaste
+    else timeout 5 xclip -o -selection clipboard 2>/dev/null; fi
+}
+dk_clip_put() { # TEXT
+    if [[ -e /dev/clipboard ]]; then printf '%s' "$1" > /dev/clipboard
+    elif command -v pbcopy >/dev/null 2>&1; then printf '%s' "$1" | pbcopy
+    else printf '%s' "$1" | xclip -selection clipboard -i >/dev/null 2>&1; fi
+    sleep 0.2
+}
+# a path as DRAW gets it: [Windows] C:/... for Git Bash's /c/...
+dk_native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+
 dk_begin() {
     wait_for 1.0 "settle"
     key Escape
