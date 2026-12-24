@@ -88,7 +88,7 @@ cd "${dir}-fstest" || exit 1
 $g fetch -q --no-recurse-submodules origin && $g checkout -q --detach "$ref" || { echo BUILD-FAIL checkout; exit 1; }
 $g submodule foreach --recursive -q "git reset -q --hard; git clean -qfdx -e UX/native/build/" >/dev/null 2>&1
 $g submodule update -q --init --recursive --force || { echo BUILD-FAIL submodule; exit 1; }   # (else it compiles the old library)
-GITHUB_HEAD_REF="${ref#origin/}" bash DEV/build-info.sh >/dev/null 2>&1   # (no WSL git: writes "", the bare version)
+"/mnt/c/Program Files/Git/bin/bash.exe" -c "GITHUB_HEAD_REF='${ref#origin/}' bash DEV/build-info.sh" >/dev/null 2>&1   # (Git Bash: WSL has no git, the version came out bare)
 # the UX library (GUI SDK) with QB64-PE's own MinGW, through Git Bash (a Windows archive)
 if [ -f includes/QB64_GJ_LIB/UX/native/build.sh ]; then
     "/mnt/c/Program Files/Git/bin/bash.exe" -c "cd '\$(wslpath -m "\$PWD")' && QB64PE='\$(wslpath -m "\$(dirname "$comp")")' bash includes/QB64_GJ_LIB/UX/native/build.sh" > .farm-uxlib.log 2>&1 || { echo BUILD-FAIL uxlib; tail -5 .farm-uxlib.log; exit 1; }
