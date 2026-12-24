@@ -41,6 +41,7 @@
 - [Modal cursor before first render](draw-modal-cursor-before-first-render.md) — modals need OS cursor already shown; `DRAW_message_box%` does `_MOUSESHOW` before loop + re-sync
 - [QB64-PE reserved words](qb64pe-reserved-words.md) — pos/palette/screen/color/scale/step/timer/off fail as identifiers; prefix; probe with 6-line file
 - [Rick builds from the same checkout](feedback-rick-builds-same-checkout.md) — keep the tree compiling during long runs (his make deleted DRAW.run on my half-written code 2026-12-06); his icons live as layers in DRAW Systems Icons.draw
+- [The one TO-DRAW list](feedback-to-draw-list.md) — every icon / button / picture Rick must draw goes in `DEV/new-image-icons/TO-DRAW.md` (they keep it open while drawing)
 - [Effects: selection-as-shape](effects-selection-as-shape.md) — edge effects radiate from marquee via `IMGADJ_edge_shape_source&`; new edge effects add the same 3-line branch
 - [Effect dialog shared widgets](effect-dialog-shared-widgets.md) — reuse DIALOG_dropdown/IMGDLG_angle_handle/IMGADJ_center_pick_pane/MOSAIC_SHAPE/BLEND_ch before rolling your own
 - [Effects: Redo/Recall/Blend + menu geometry](effects-last-effect-and-menu-geometry.md) — Last-effect Ctrl+F/Alt+F/Shift+F ids 2350-2352; grep the number in OUTPUT/*.BI for const clashes; QA open_effect top=41

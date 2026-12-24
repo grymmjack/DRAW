@@ -1,18 +1,17 @@
-# Pictures still to draw: NEW IMAGE > SYSTEMS (and EXPORT)
+# Everything still to draw
 
-2026-12-23. From the EXPORT dialog spec and the retro format tracker (Systems, Future and
-Text modes tabs), compared with the pictures in the folder below.
+The one list: buttons, icons, cursor marks and pictures. New ones are added here; a finished one
+moves to **Done** at the end. Transparent background for all of them. Nothing waits for a
+picture: until it exists DRAW shows a word, a name or what it shows today.
 
-**Where:** `ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/<name>.png`
-**Size:** up to 32 x 32, transparent background. Smaller is fine, DRAW centres it.
-**Themes:** one set is enough. DARK uses the DEFAULT pictures unless it has its own.
-**Name:** exactly as in the File column; the preset finds it by that name.
-
-Draw them in any order. A tile with no picture shows its name, so nothing waits for one.
+| Group | How many | Size |
+|---|---|---|
+| Snapping bar and cursor marks | 8 | 16 x 16, 7 x 7 |
+| Layers panel: types and marks | 16 | 8 x 9 |
+| 3D buttons | 4 | 11 x 11 |
+| NEW IMAGE > SYSTEMS (and EXPORT) | 22 | up to 32 x 32 |
 
 ## Snapping bar and cursor marks (2026-12-24)
-
-These go in two other folders, not in SYSTEMS. Transparent background.
 
 **Buttons:** `ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/<name>.png`, 16 x 16 like the rest of the bar.
 Until one exists its button shows a short word.
@@ -37,15 +36,67 @@ of the Fill, Gradient and Transparency tools.
 | `cursor-on-stroke.png` | The stroke is under the pointer | A short slanted line |
 | `cursor-on-fill.png` | The fill is under the pointer | A small box |
 
-## First: this round (Apple and C64)
+## Layers panel: types and marks (2026-12-24)
 
-Done: `Apple IIGS.png` (2026-12-23).
+**Where:** `ASSETS/THEMES/DEFAULT/IMAGES/LAYERS/<name>.png`. A DARK version is optional.
+**Size:** 8 x 9, like `layer-code-refresh.png`. Up to 9 x 9 fits.
+**Must read on:** the dark grey row and the blue selected row.
+
+DRAW does not load these yet: they go in with the new row layout (A, all icons on the right).
+
+| File | Layer | Today |
+|---|---|---|
+| `layer-type-text.png` | Text | `[T]` in the name |
+| `layer-type-textmode.png` | TEXTMODE (all four kinds) | `[T]`, the same as Text |
+| `layer-type-draw-string.png` | DRAW STRING | the CODE icon |
+| `layer-type-vector.png` | Vector | drawn in code |
+| `layer-type-rip.png` | RIP | drawn in code |
+| `layer-type-teletext.png` | Teletext | drawn in code |
+| `layer-type-3d.png` | 3D | drawn in code |
+| `layer-type-shader.png` | Shader | drawn in code |
+| `layer-type-ai.png` | AI | `[AI]` in letters |
+| `layer-type-clip.png` | Clip (AnimBrush) | `[C]` in the name |
+| `layer-type-symbol.png` | Symbol | a tinted row |
+| `layer-type-instance.png` | Symbol instance | a darker row |
+
+| File | Size | Means | Today |
+|---|---|---|---|
+| `layer-icon-fx.png` | 10 x 8 | Live effects (DRAW dims it when they are off) | drawn in code |
+| `layer-icon-same.png` | 8 x 9 | Same on every frame | `[=]` in the name |
+| `layer-icon-reference.png` | 8 x 9 | Reference layer | `[R]` in the name |
+| `layer-blend-passthrough.png` | 16 x 14 | A group's Pass Through | `PT` in letters |
+
+## 3D buttons
+
+**Where:** `ASSETS/THEMES/DEFAULT/IMAGES/COMMANDS/TOOLBOX/<name>.png`, 11 x 11, for the 3D
+workspace's toolbox. A 16 x 16 one in `IMAGES/COMMANDS/` is optional, for the other bars.
+
+| File | Button |
+|---|---|
+| `rotate-3d.png` | A drag turns the model |
+| `scale-3d.png` | A drag scales the model |
+| `orbit-camera.png` | A drag turns the camera |
+| `light-3d.png` | Add a light |
+
+## NEW IMAGE > SYSTEMS (and EXPORT)
+
+2026-12-23. From the EXPORT dialog spec and the retro format tracker (Systems, Future and
+Text modes tabs), compared with the pictures in the folder below.
+
+**Where:** `ASSETS/THEMES/DEFAULT/IMAGES/NEW-IMAGE/SYSTEMS/<name>.png`
+**Size:** up to 32 x 32, transparent background. Smaller is fine, DRAW centres it.
+**Themes:** one set is enough. DARK uses the DEFAULT pictures unless it has its own.
+**Name:** exactly as in the File column; the preset finds it by that name.
+
+Draw them in any order. A tile with no picture shows its name, so nothing waits for one.
+
+### First: this round (Apple and C64)
 
 | File | Machine | Screens it gets | What to draw |
 |---|---|---|---|
 | `C=128.png` | Commodore 128 | 640x200, 16 colors (80-column VDC) | Flat beige wedge, keypad on the right |
 
-## New machines
+### New machines
 
 | File | Machine | Screens it gets | What to draw |
 |---|---|---|---|
@@ -67,7 +118,7 @@ Done: `Apple IIGS.png` (2026-12-23).
 
 `ZX81` and `TRS-80` are not in the EXPORT spec's list; the tracker's Text modes tab has them.
 
-## Game engines (your own motif, no company logos)
+### Game engines (your own motif, no company logos)
 
 | File | Engine | Screens it gets | Idea |
 |---|---|---|---|
@@ -75,7 +126,7 @@ Done: `Apple IIGS.png` (2026-12-23).
 | `SCI.png` | Sierra SCI0 | 320x190, 16 colors dithered | A dithered sunset, or a window with a sword |
 | `SCUMM.png` | LucasArts SCUMM | 320x200, 256 colors | A panel of verbs |
 
-## Text and terminal (one terminal-window motif, three variations)
+### Text and terminal (one terminal-window motif, three variations)
 
 | File | For | Idea |
 |---|---|---|
@@ -83,13 +134,17 @@ Done: `Apple IIGS.png` (2026-12-23).
 | `Sixel.png` | SIXEL | Window with a small picture, six rows a band |
 | `UTF-8 ANSI.png` | UTF-8 ANSI | Window with colored blocks |
 
-## Optional
+### Optional
 
 `RIPscrip.png`: RIPSCRIP borrows the `IBM PC-AT` picture today.
 
-## No new picture needed
+### No new picture needed
 
 These reuse one you have already drawn: C=64 FLI / IFLI / NUFLI / SPRITES, Apple ][e DOUBLE HI-RES
 and MouseText, Atari ST SPECTRUM 512, Amiga EHB / HAM6 / AGA / HAM8 / ASCII, BBC MODE 0-5, Amstrad
 MODE 1 / 2, ZX ULAPLUS / MULTICOLOR / GIGASCREEN, MSX2 / MSX2+, Atari 800 GR.8 / 9 / 15 and ATASCII,
 Prestel and BBC Mode 7 (Teletext).
+
+## Done
+
+- `Apple IIGS.png` (2026-12-23)
