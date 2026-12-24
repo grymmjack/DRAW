@@ -12,9 +12,10 @@ Draw them in any order. A tile with no picture shows its name, so nothing waits 
 
 ## First: this round (Apple and C64)
 
+Done: `Apple IIGS.png` (2026-12-23).
+
 | File | Machine | Screens it gets | What to draw |
 |---|---|---|---|
-| `Apple IIGS.png` | Apple IIGS | 320x200, 16 of 4,096 colors a line; 640x200, 4 a line; 3200-color | Platinum box, monitor on top, separate keyboard |
 | `C=128.png` | Commodore 128 | 640x200, 16 colors (80-column VDC) | Flat beige wedge, keypad on the right |
 
 ## New machines
