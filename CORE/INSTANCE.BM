@@ -78,11 +78,18 @@ END FUNCTION
 ' TRUE if the registry file for slot n exists but its heartbeat is stale (dead instance).
 '
 FUNCTION INSTANCE_slot_is_stale% (slotN AS INTEGER)
-    DIM f AS STRING, hb AS DOUBLE, hbs AS STRING, pid AS LONG
+    DIM f AS STRING, hb AS DOUBLE, hbs AS STRING, pid AS LONG, tries AS INTEGER
     f$ = INSTANCE_regfile$(slotN%)
     IF NOT _FILEEXISTS(f$) THEN INSTANCE_slot_is_stale% = 0 : EXIT FUNCTION
-    hbs$ = INSTANCE_read_field$(f$, "heartbeat")
-    IF hbs$ = "" THEN INSTANCE_slot_is_stale% = -1 : EXIT FUNCTION   ' malformed -> treat as stale
+    ' No heartbeat line = its DRAW may be rewriting the file this instant (every few seconds:
+    ' truncated, then written - longer with a virus scanner on it). Called stale, a running
+    ' DRAW would lose its file to INSTANCE_reap_stale and `--capture` open a window of its own.
+    FOR tries% = 1 TO 5
+        hbs$ = INSTANCE_read_field$(f$, "heartbeat")
+        IF hbs$ <> "" THEN EXIT FOR
+        _DELAY 0.03
+    NEXT tries%
+    IF hbs$ = "" THEN INSTANCE_slot_is_stale% = -1 : EXIT FUNCTION   ' still malformed -> stale
     hb# = VAL(hbs$)
     ' its owner's pid (files from before 2026-11-18 have none: heartbeat only)
     pid& = VAL(INSTANCE_read_field$(f$, "pid"))

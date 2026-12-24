@@ -14,7 +14,7 @@ wait_for 0.6 "settle"
 snap_region $(( CANVAS_CX - 60 )) $(( CANVAS_CY - 40 )) 120 80 "before"; S0="$SNAP_RESULT"
 
 T0=$(date +%s%N)
-OUT=$( cd "$DRAW_ROOT" && timeout 20 "$DRAW_BIN" --capture 2>&1 )
+OUT=$( cd "$DRAW_ROOT" && QB64PE_NOPROMPT=y timeout 20 "$DRAW_BIN" --capture 2>&1 )
 RC=$?
 MS=$(( ( $(date +%s%N) - T0 ) / 1000000 ))
 if [[ $RC -eq 0 ]] && grep -q "asked the running DRAW" <<<"$OUT"; then

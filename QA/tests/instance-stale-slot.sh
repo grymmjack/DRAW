@@ -11,6 +11,8 @@
 #      takes slot 2 (it is free)
 #   3. a planted slot 2 with a fresh heartbeat and a live pid: the second DRAW
 #      takes slot 3 (that one is in use)
+#   3b. slot 2 rewritten over and over, empty in between (a DRAW caught writing its
+#      heartbeat): still in use - slot 3 again
 #   4. Alt+X: DRAW exits and removes its slot file
 # (draw_launch wipes the cache dir, so the second DRAW is started here)
 # The QA cache is the run's own (XDG_CACHE_HOME), never the user's registry.
@@ -66,6 +68,13 @@ sleep 300 & LIVE=$!
 plant 2 "$(ospid "$LIVE")"
 second
 [[ "$B_SLOT" == 3 ]] && pass "a live pid keeps slot 2: the new DRAW is slot 3" || fail "with a live pid in slot 2 the new DRAW took slot '$B_SLOT' [$(/bin/ls "$REG")]"
+stop_second
+
+# --- 3b. a slot file caught half-written (its DRAW rewrites it every few seconds) keeps its slot
+( while :; do : > "$REG/2.instance"; sleep 0.06; plant 2 "$(ospid "$LIVE")"; sleep 0.03; done ) & TORN=$!
+second
+[[ "$B_SLOT" == 3 ]] && pass "slot 2 empty for a moment at a time is not taken: the new DRAW is slot 3" || fail "with slot 2 being rewritten the new DRAW took slot '$B_SLOT' [$(/bin/ls "$REG")]"
+kill "$TORN" 2>/dev/null; wait "$TORN" 2>/dev/null
 stop_second
 kill "$LIVE" 2>/dev/null; wait "$LIVE" 2>/dev/null
 rm -f "$REG/2.instance"
