@@ -15,6 +15,7 @@ n() { grep -m1 '^LFX ' "$VX_DUMP" | cut -d' ' -f$1; }
 names() { sed -n 's/^LFXE [0-9]* [0-9]* \([0-9]*\) [0-9]* [0-9]* \([^ ]*\) .*/\1\2/p' "$VX_DUMP" | tr '\n' ' ' | sed 's/ $//'; }
 box() { read -r _ _ BX BY BW BH <<< "$(grep -m1 "^LPPB $1 " "$VX_DUMP")"; [[ -n "$BH" ]]; }
 press() { box "$1" || { fail "no box for $1"; return; }; click $((BX + BW / 2)) $((BY + BH / 2)); wait_for 0.6 "$1"; vx_settle; }
+lane_menu() { box LANE_$1 || { fail "no lane $1"; return; }; right_click $((BX + BW / 2)) $((BY + BH / 2)); wait_for 0.4 "its menu"; hover $((BX + BW / 2 + 6)) $((BY + BH / 2 + 5)); vx_settle; press $2_$1; }
 python3 - "$VX/in.png" <<'P'
 import sys, zlib, struct
 w, h = 64, 48; raw = b"".join(b"\0" + b"".join(bytes((200, 100, 50, 255)) if 20 <= x < 40 and 10 <= y < 30 else b"\0\0\0\0" for x in range(w)) for y in range(h))
@@ -38,8 +39,8 @@ info "--- panel ---"
 DRAW_EXTRA_ARGS="$VX/in.png --effect INVERT --effect STROKE"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; assert_no_crash; key ctrl+0; wait_for 0.6 "fit"; vx_settle; screenshot "fx-start"
 is "$(names)" "1INVERT 1STROKE" "two effects"; is "$(n 7)" 2 "the panel has the top one"
-press DOWN; is "$(names)" "1STROKE 1INVERT" "DOWN"; key ctrl+z; wait_for 0.6 "undo"; vx_settle; is "$(names)" "1INVERT 1STROKE" "undo"
-press COPY; is "$(names)" "1INVERT 1INVERT 1STROKE" "COPY (the lower one is still picked)"; press DELETE; is "$(names)" "1INVERT 1STROKE" "DELETE"
+lane_menu 2 DOWN; is "$(names)" "1STROKE 1INVERT" "DOWN"; key ctrl+z; wait_for 0.6 "undo"; vx_settle; is "$(names)" "1INVERT 1STROKE" "undo"
+lane_menu 1 COPY; is "$(names)" "1INVERT 1INVERT 1STROKE" "COPY the lower one"; lane_menu 2 DELETE; is "$(names)" "1INVERT 1STROKE" "DELETE"
 vx_cmd "Live Effects: On"; vx_settle; is "$(names)" "0INVERT 0STROKE" "off"; snap_region $(vx_xy 22 12) 30 30 "own"; OWN="$SNAP_RESULT"; screenshot "fx-off"
 key ctrl+z; wait_for 0.6 "undo"; vx_settle; snap_region $(vx_xy 22 12) 30 30 "fx"; FX="$SNAP_RESULT"; assert_regions_differ "$OWN" "$FX" "with them again"
 vx_cmd "Live Effects: Apply"; vx_settle; is "$(names)" "" "APPLY: none left"; snap_region $(vx_xy 22 12) 30 30 "applied"; assert_regions_same "$FX" "$SNAP_RESULT" "it looks the same"
