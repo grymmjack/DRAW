@@ -20,6 +20,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Gradient tool** (`Alt+G`): linear, radial and conical gradients with handles, colour stops and midpoints on the canvas, on vector objects and in characters on TEXTMODE layers.
 - **Gradient and pattern bins on vectors**: the Fill tool lays the Drawer's gradients, patterns or the custom brush on objects with a click or a drag. Handles then move, stretch, size and turn them, and another bin swaps the paint in place.
 - **Fill Adjust**: a custom brush no longer covers the handles while you adjust the fill.
+- **Transform by angle**: hold `Ctrl` in Perspective, Distort or Shear and an edge lands on the angles from Settings, `Ctrl+Shift` moves both corners. Undo and other edits wait until you apply or cancel the transform.
+- **SNAP SELECTION TO PIXELS** (VECT menu): puts the selected nodes or objects on whole pixels after the fact.
 - **Stroke align**: a closed shape's stroke on its outline, outside or inside it.
 - **Cutting**: drag part of an object away with any marquee or lasso and it is cut along the selection. The Eraser cuts objects too. VECT > PATH has UNION, SUBTRACT, INTERSECT, EXCLUDE, DIVIDE and OUTLINE STROKE.
 - **TRACE BITMAP**: a picture as smooth outlines, as colour shapes, as smoothed pixel art or as its exact pixels, with a before / after preview and presets. TEXT TO OUTLINES and TEXTMODE TO RECTANGLES make shapes from text and text art.

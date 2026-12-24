@@ -35,7 +35,19 @@ The overlay supports five modes; switch between them with yhe menu bar items and
 2. **Rotate** — drag *outside* the bounding box. `Shift` snaps to 15° increments; `Ctrl` snaps by the angle snap setup (Settings: **Snap Degrees**, or **Pixel Art Angles** - the same angles `Ctrl+Shift` lines use).
 3. **Shear** — drag the box edges to skew.
 4. **Distort** — drag each corner independently.
-5. **Perspective** — `Shift` enables a special wall / floor projection.
+5. **Perspective** — drag a corner. `Shift` moves the other corner of the same top / bottom edge the opposite way.
+
+**Straight walls and floors.** Hold `Ctrl` while you drag a corner in Perspective or Distort. The corner slides along one edge, and the other edge lands on an angle from the angle snap setup (**Snap Degrees** or **Pixel Art Angles**):
+
+| Drag with `Ctrl` | What happens |
+|---|---|
+| Up or down | The top or bottom edge gets the angle and the side stays upright, like a wall |
+| Left or right | The side edge gets the angle and the top or bottom stays level, like a floor |
+| Add `Shift` | Both corners of that side move, mirrored |
+
+In Shear, `Ctrl` snaps the angle the sides lean at.
+
+While a transform is up, undo, redo and other edits are refused, and so are clicks in the Layers panel. Finish it first.
 
 The overlay frame and handles are themeable in `THEME.CFG`. Press `Enter` to apply (full undo step is recorded), `Esc` to cancel without modifying anything.
 

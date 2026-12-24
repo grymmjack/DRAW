@@ -38,7 +38,7 @@ This chapter also covers three tools that work on ordinary picture layers too:
 
 While a vector layer is current the **VECT** menu is on. Right-clicking an object shows the commands for it.
 
-By default objects are drawn with soft edges. **View → ANTI-ALIASING** switches the document to **hard pixels**, where a 1 px line is exactly one pixel wide and no colour in between appears. Objects and nodes land on whole pixels while **VECT → SNAP TO PIXELS** is on.
+By default objects are drawn with soft edges. **View → ANTI-ALIASING** switches the document to **hard pixels**, where a 1 px line is exactly one pixel wide and no colour in between appears. Objects and nodes land on whole pixels while **VECT → SNAP TO PIXELS** is on. For what is off the pixels already, select it and use **VECT → SNAP SELECTION TO PIXELS** (also on the right-click menu): with Direct Select it moves the selected nodes, with the Move tool every node of the selected objects. Shapes that keep their numbers, such as rectangles and stars, are fitted by their box.
 
 ## Drawing on it
 

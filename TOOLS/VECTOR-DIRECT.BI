@@ -30,7 +30,7 @@ CONST VECD_ACT_INVERT = 3532
 CONST VECD_ACT_RADIUS = 3533   ' CORNER RADIUS...
 CONST VECD_ACT_CR_NEXT = 3534  ' the next corner type (Shift+K; Alt+click on the corner's handle)
 CONST VECD_ACT_LAST = 3534
-CONST VECD_OP_MOVE = 1, VECD_OP_CORNER = 2 ' (VECD_do: not a command)
+CONST VECD_OP_MOVE = 1, VECD_OP_CORNER = 2, VECD_OP_SNAP = 3 ' (VECD_do: not a command)
 
 ' VECA.mode with this arrow
 CONST VECD_DO_NODES = 16, VECD_DO_HANDLE = 17, VECD_DO_BEND = 18, VECD_DO_PULL = 19, VECD_DO_CORNER = 20, VECD_DO_PIECE = 21

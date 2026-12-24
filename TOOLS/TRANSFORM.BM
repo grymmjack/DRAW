@@ -1335,7 +1335,11 @@ SUB TRANSFORM_render_status (canvas AS LONG)
         CASE TRANSFORM_MODE_ROTATE
             hint$ = "ROTATE  |  SHIFT: 15 deg snap  |  CTRL: angle snap  |  Drag corner  |  ENTER: Apply  |  ESC: Cancel"
         CASE TRANSFORM_MODE_PERSPECTIVE
-            hint$ = "PERSPECTIVE  |  SHIFT: wall projection  |  Drag corners  |  ENTER: Apply  |  ESC: Cancel"
+            hint$ = "PERSPECTIVE  |  SHIFT: wall projection  |  CTRL: angle snap  |  CTRL+SHIFT: both corners  |  Drag corners  |  ENTER: Apply  |  ESC: Cancel"
+        CASE TRANSFORM_MODE_DISTORT
+            hint$ = "DISTORT  |  CTRL: angle snap  |  CTRL+SHIFT: both corners  |  Drag corners  |  ENTER: Apply  |  ESC: Cancel"
+        CASE TRANSFORM_MODE_SHEAR
+            hint$ = "SHEAR  |  CTRL: angle snap  |  Drag corners  |  ENTER: Apply  |  ESC: Cancel"
         CASE ELSE
             hint$ = modeLabel$ + "  |  Drag corners  |  ENTER: Apply  |  ESC: Cancel"
     END SELECT
@@ -1428,7 +1432,10 @@ SUB TRANSFORM_mouse_hold (rawX AS INTEGER, rawY AS INTEGER)
             bodyNewAngle!   = _ATAN2(canY! - TRANSFORM_PY0, canX! - TRANSFORM_PX0)
             TRANSFORM.ANGLE = (bodyNewAngle! - bodyOrigAngle!) * 57.295779513!
             DIM bodyDelta     AS SINGLE
-            IF MODIFIERS.shift% THEN
+            IF MODIFIERS.ctrl% THEN ' (the angle snap in Settings, as on a corner)
+                TRANSFORM.ANGLE = SNAP_rotation!(TRANSFORM.ANGLE)
+                bodyDelta!      = TRANSFORM.ANGLE * 0.017453292521!
+            ELSEIF MODIFIERS.shift% THEN
                 TRANSFORM.ANGLE = INT((TRANSFORM.ANGLE / 15.0!) + 0.5!) * 15.0!
                 bodyDelta!      = TRANSFORM.ANGLE * 0.017453292521!
             ELSE
@@ -1472,9 +1479,18 @@ SUB TRANSFORM_mouse_hold (rawX AS INTEGER, rawY AS INTEGER)
         ' Honor snap-to-grid: land the dragged corner on a grid point. ROTATE is
         ' angular (it has its own SHIFT 15-degree snap), so grid snap is skipped
         ' there — snapping the cursor to grid vertices would quantize the angle.
-        IF TRANSFORM.MODE <> TRANSFORM_MODE_ROTATE THEN TRANSFORM_snap_layer canX!, canY!
+        ' Ctrl in Perspective / Distort / Shear: the edge lands on an angle instead.
+        DIM byAngle AS INTEGER, tmode AS INTEGER
+        tmode = TRANSFORM.MODE
+        IF MODIFIERS.ctrl% THEN byAngle = (tmode = TRANSFORM_MODE_PERSPECTIVE _ORELSE tmode = TRANSFORM_MODE_DISTORT _ORELSE tmode = TRANSFORM_MODE_SHEAR)
+        IF byAngle THEN
+            TRANSFORM_angle_drag g%, canX!, canY!
+            tmode = 0
+        ELSEIF tmode <> TRANSFORM_MODE_ROTATE THEN
+            TRANSFORM_snap_layer canX!, canY!
+        END IF
 
-        SELECT CASE TRANSFORM.MODE
+        SELECT CASE tmode
 
             CASE TRANSFORM_MODE_DISTORT
                 ' Free-form: each corner moves independently
@@ -1583,6 +1599,84 @@ SUB TRANSFORM_mouse_hold (rawX AS INTEGER, rawY AS INTEGER)
     SCENE_DIRTY%            = TRUE
     FRAME_IDLE%             = FALSE
     _LOGINFO "TRANSFORM_mouse_hold: grabbed=" + STR$(TRANSFORM.GRABBED) + " canX=" + STR$(canX!) + " canY=" + STR$(canY!)
+END SUB
+
+''
+' A corner dragged with Ctrl (Perspective, Distort, Shear): it slides along one of its two old
+' edges - the one the drag follows more - and the other edge comes to stand on an angle of the
+' angle snap in Settings. Up / down: the top / bottom edge turns, as a wall's; sideways: the
+' left / right one, as a floor's. Shift too: the corner at the other end of the edge it slides
+' along goes the other way as far, so both edges stand on the angle. Shear: that corner goes
+' along with it.
+'
+' @param g INTEGER The corner, 0 - 3
+' @param canX SINGLE Where the pointer is, layer pixels
+' @param canY SINGLE
+'
+SUB TRANSFORM_angle_drag (g AS INTEGER, canX AS SINGLE, canY AS SINGLE)
+    DIM s AS INTEGER, f AS INTEGER, i AS INTEGER, k AS INTEGER
+    DIM dx AS DOUBLE, dy AS DOUBLE, l AS DOUBLE, t AS DOUBLE, fx AS DOUBLE, fy AS DOUBLE, a AS DOUBLE, a0 AS DOUBLE, w AS DOUBLE, q AS DOUBLE
+    FOR i = 0 TO 3 ' (from where they were: the drag may have changed its way)
+        TRANSFORM_HX(i) = TRANSFORM_HX0(i): TRANSFORM_HY(i) = TRANSFORM_HY0(i)
+    NEXT i
+    ' s: the corner it slides to or from; f: the one its other edge hangs on
+    IF ABS(canY - TRANSFORM_HY0(g)) > ABS(canX - TRANSFORM_HX0(g)) THEN s = 3 - g: f = g XOR 1 ELSE s = g XOR 1: f = 3 - g
+    dx = TRANSFORM_HX0(g) - TRANSFORM_HX0(s): dy = TRANSFORM_HY0(g) - TRANSFORM_HY0(s)
+    l = _HYPOT(dx, dy): IF l < .01 THEN EXIT SUB
+    dx = dx / l: dy = dy / l
+    t = (canX - TRANSFORM_HX0(g)) * dx + (canY - TRANSFORM_HY0(g)) * dy ' how far along it
+    fx = TRANSFORM_HX0(g) - TRANSFORM_HX0(f): fy = TRANSFORM_HY0(g) - TRANSFORM_HY0(f)
+    IF TRANSFORM.MODE = TRANSFORM_MODE_SHEAR _ANDALSO s = 3 - g THEN
+        s = g XOR 1 ' (up / down: the sides keep their angle, only longer or shorter)
+    ELSEIF _HYPOT(fx, fy) > .01 THEN
+        a0 = _ATAN2(fy, fx) * 57.29577951308232
+        a = _ATAN2(fy + t * dy, fx + t * dx) * 57.29577951308232 - a0
+        IF a > 180 THEN a = a - 360 ELSE IF a < -180 THEN a = a + 360
+        FOR k = 0 TO 90 ' the nearest angle whose line meets the edge it slides along (from f, forwards)
+            w = SNAP_rotation!(a0 + a - SGN(a) * k) / 57.29577951308232
+            q = COS(w) * dy - SIN(w) * dx
+            IF ABS(q) > .02 THEN
+                IF (fx * dy - fy * dx) / q > 0 THEN t = (fx * SIN(w) - fy * COS(w)) / q: EXIT FOR
+            END IF
+        NEXT k
+        IF k > 90 THEN EXIT SUB
+    END IF
+    TRANSFORM_HX(g) = TRANSFORM_HX0(g) + t * dx: TRANSFORM_HY(g) = TRANSFORM_HY0(g) + t * dy
+    IF TRANSFORM.MODE = TRANSFORM_MODE_SHEAR THEN
+        TRANSFORM_HX(s) = TRANSFORM_HX0(s) + t * dx: TRANSFORM_HY(s) = TRANSFORM_HY0(s) + t * dy
+    ELSEIF MODIFIERS.shift% THEN
+        TRANSFORM_HX(s) = TRANSFORM_HX0(s) - t * dx: TRANSFORM_HY(s) = TRANSFORM_HY0(s) - t * dy
+    END IF
+END SUB
+
+''
+' CMD_execute_action, first: while a transform is up nothing else changes the picture, the
+' layers or the selection, and nothing is undone, until Enter applies it or Esc takes it back.
+' TRUE = refused (said in the status bar) or done here.
+FUNCTION TRANSFORM_cmd_filter% (act AS INTEGER)
+    DIM i AS INTEGER, c AS INTEGER
+    IF TRANSFORM.ACTIVE = 0 THEN EXIT FUNCTION
+    SELECT CASE act
+        CASE 303, 322, 325 TO 329, 334, 958, 959: EXIT FUNCTION ' copy, another transform, anti-aliasing
+        CASE VECM_ACT_MERGE TO VECM_ACT_SETTINGS: EXIT FUNCTION ' (settings)
+        CASE 319, 320
+            IF TRANSFORM.MODE = TRANSFORM_MODE_ROTATE THEN TRANSFORM_rotate_step _IIF(act = 319, 90, -90): MENUBAR_close_all: TRANSFORM_cmd_filter% = TRUE: EXIT FUNCTION
+        CASE 301, 302, 304 TO 312, 315 TO 318, 321, 323, 324, 330 TO 333, 701 TO 717, 720 TO 799, 1901 TO 1908
+        CASE ELSE
+            IF CMD_is_effect%(act) = 0 THEN
+                FOR i = 0 TO CMD_COUNT - 1
+                    IF CMD_LIST(i).action_id = act THEN c = CMD_LIST(i).category: EXIT FOR
+                NEXT i
+                IF c <> CMD_CAT_EDIT _ANDALSO c <> CMD_CAT_LAYER _ANDALSO c <> CMD_CAT_CANVAS _ANDALSO c <> CMD_CAT_SELECT _ANDALSO c <> CMD_CAT_IMAGE THEN EXIT FUNCTION
+            END IF
+    END SELECT
+    TRANSFORM_cmd_filter% = TRUE
+    MENUBAR_close_all
+    TRANSFORM_say_busy
+END FUNCTION
+
+SUB TRANSFORM_say_busy
+    STATUS_flash "FINISH THE TRANSFORM FIRST: ENTER APPLIES IT, ESC CANCELS IT"
 END SUB
 
 ''
