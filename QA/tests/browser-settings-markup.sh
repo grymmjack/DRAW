@@ -95,6 +95,7 @@ draw_launch 15
 wait_for 1.5 "fresh"
 assert_no_crash
 NEWDIR="$DRAW_ROOT/QA/tests"
+command -v cygpath >/dev/null 2>&1 && NEWDIR=$(cygpath -m "$NEWDIR") # [Windows] as DRAW is given it
 
 # -- the page --
 br_open

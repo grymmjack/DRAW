@@ -74,8 +74,10 @@ au_cmd "audio settings"
 au_read
 screenshot "audio-settings-markup"
 [[ "$AU_TAB" == 4 ]] && pass "Audio Settings...: Settings on its AUDIO tab" || fail "settings tab: [$(head -2 <<< "$S")]"
+# [Windows] the harness passes DRAW the path in its own form
+SF2=/tmp/draw-qa-none.sf2; command -v cygpath >/dev/null 2>&1 && SF2=$(cygpath -m "$SF2")
 V="$(au_v SOUNDS_ENABLED) $(au_v SOUNDS_VOLUME) $(au_v MUSIC_MUTED) $(au_v SEASONAL_EMOJI) $(au_v MIDI_SF2_FILE)"
-[[ "$V" == "0 35 -1 2 /tmp/draw-qa-none.sf2" ]] && pass "the page shows the cfg's values (sounds off, volume 35, music muted, emoji NEVER, the soundfont)" || fail "values: [$V] $(grep '^SETUXV' <<< "$S" | tr '\n' ' ')"
+[[ "$V" == "0 35 -1 2 $SF2" ]] && pass "the page shows the cfg's values (sounds off, volume 35, music muted, emoji NEVER, the soundfont)" || fail "values: [$V] $(grep '^SETUXV' <<< "$S" | tr '\n' ' ')"
 N=$(grep -c '^SETTMB ' <<< "$S")
 (( N >= 11 )) && pass "the form's controls in the dump ($N boxes: 10 values + CLEAR)" || fail "boxes: $N [$(grep '^SETTMB ' <<< "$S" | head -3)]"
 
@@ -121,7 +123,7 @@ if au_box MIDI_SF2_FILE; then
     key Escape; wait_for 1.0 "the file dialog cancelled"
     rm -f "$AU_DUMPF.settings"; hover $(( BX + 3 )) $(( BY + 3 )); wait_for 0.5 "redraw"; au_read
     [[ "$(au_dlg)" == "DLG 1"* && "$AU_TAB" == 4 ]] && pass "... then Esc in the file dialog: back on the AUDIO tab" || fail "after the file dialog: [$(au_dlg)] tab '$AU_TAB'"
-    [[ "$(au_v MIDI_SF2_FILE)" == /tmp/draw-qa-none.sf2 ]] && pass "... the soundfont path as it was" || fail "soundfont '$(au_v MIDI_SF2_FILE)' after a cancelled browse"
+    [[ "$(au_v MIDI_SF2_FILE)" == $SF2 ]] && pass "... the soundfont path as it was" || fail "soundfont '$(au_v MIDI_SF2_FILE)' after a cancelled browse"
     assert_no_crash
 else fail "no MIDI_SF2_FILE box"; fi
 
@@ -139,7 +141,7 @@ rm -f "$AU_DUMPF.settings"
 au_cmd "audio settings"
 au_read
 V="$(au_v SOUNDS_ENABLED) $(au_v SOUNDS_VOLUME) $(au_v SEASONAL_EMOJI) $(au_v MIDI_SF2_FILE)"
-[[ "$V" == "0 35 2 /tmp/draw-qa-none.sf2" ]] && pass "opened again: the cfg's values (the changes dropped)" || fail "after Esc: [$V]"
+[[ "$V" == "0 35 2 $SF2" ]] && pass "opened again: the cfg's values (the changes dropped)" || fail "after Esc: [$V]"
 
 # -- a change, then Enter = OK: saved --
 if au_box SOUNDS_ENABLED; then
@@ -153,6 +155,6 @@ rm -f "$AU_DUMPF.settings"
 au_cmd "audio settings"
 au_read
 V="$(au_v SOUNDS_ENABLED) $(au_v SOUNDS_VOLUME) $(au_v MIDI_SF2_FILE)"
-[[ "$V" == "-1 35 /tmp/draw-qa-none.sf2" ]] && pass "opened again: SOUNDS_ENABLED saved (-1), the rest as it was" || fail "after OK: [$V]"
+[[ "$V" == "-1 35 $SF2" ]] && pass "opened again: SOUNDS_ENABLED saved (-1), the rest as it was" || fail "after OK: [$V]"
 key Escape; wait_for 0.8 "closed"
 assert_no_crash

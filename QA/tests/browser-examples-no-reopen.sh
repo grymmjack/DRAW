@@ -17,7 +17,7 @@
 # opens dragArmed document | BROWSERL (FD px) | WIN browser x y w h | MROOT / MENU.
 # Help menu: EXAMPLES is row 8 below 4 dividers (GUI/MENUBAR: rows from
 # subY + 2, 12 px; dividers 5 px) -> MENU y + 9 + 12 * 7 + 5 * 4.
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE BROWSER_POS_X=40 BROWSER_POS_Y=40 BROWSER_WIDTH=420 BROWSER_HEIGHT=420 BROWSER_DEFAULT_VIEW_MODE=0 BROWSER_DEFAULT_PREVIEW_OPEN=0
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE BROWSER_POS_X=40 BROWSER_POS_Y=20 BROWSER_WIDTH=420 BROWSER_HEIGHT=470 BROWSER_DEFAULT_VIEW_MODE=0 BROWSER_DEFAULT_PREVIEW_OPEN=0
 # QA-DISPLAY-SCALE: 2   (sizes as DRAW draws them at DISPLAY_SCALE 2 - a Retina Mac run pins 1 until QB64-PE #789, and skips it)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
