@@ -247,7 +247,7 @@ inline std::map<int, int> &pic_ver() { static std::map<int, int> p; return p; }
 
 // ---- the scene -------------------------------------------------------------
 enum { MODEL, LIGHT, EMPTY };
-enum { PX, PY, PZ, RX, RY, RZ, SX, SY, SZ, VISIBLE, PARENT, KIND, COLOR, SHADE, SPEC, POINT, POWER, PICTURE, LAYER, DEPTH, NF };  // a node's numbers
+enum { PX, PY, PZ, RX, RY, RZ, SX, SY, SZ, VISIBLE, PARENT, KIND, COLOR, SHADE, SPEC, BULB, POWER, PICTURE, LAYER, DEPTH, NF };  // a node's numbers
 enum { YAW, PITCH, DIST, FOV, ORTHO, TX, TY, TZ, AMB, AMBPOW, RES, BANDS, PAL, DITHER, OUTLINE, OUTCOL, CLEAN, EDGES, SNAP, SEL, SF };  // the scene's
 struct key { int frame; double v[9]; int ease; };
 struct node { string name, mesh, file; double f[NF]; vector<key> keys; };
@@ -325,7 +325,7 @@ inline uint32_t sample(const tex &t, double u, double v) { u -= floor(u); v -= f
 inline void draw(const scene &s, double fr, int w, int h, double turn, frame &o) {
   o.w = w; o.h = h; size_t N = (size_t)w * h; o.px.assign(N, 0); o.z.assign(N, 1e30f); o.id.assign(N, -1); o.nx.assign(N, 0); o.ny.assign(N, 0); o.nz.assign(N, 0);
   view q = look(s, fr, w, h, turn); vector<lamp> L; int bands = (int)s.f[BANDS]; uint32_t ac = (uint32_t)s.f[AMB]; double ap = s.f[AMBPOW] / 255, amb[3] = {(ac >> 16 & 255) * ap, (ac >> 8 & 255) * ap, (ac & 255) * ap};
-  for (size_t i = 0; i < s.n.size(); i++) if (s.n[i].f[KIND] == LIGHT && shown(s, (int)i)) { uint32_t c = (uint32_t)s.n[i].f[COLOR]; double k = s.n[i].f[POWER] / 255; V p = col(world(s, (int)i, fr), 3); L.push_back({s.n[i].f[POINT] != 0, s.n[i].f[POINT] != 0 ? p : unit(p), (c >> 16 & 255) * k, (c >> 8 & 255) * k, (c & 255) * k}); }
+  for (size_t i = 0; i < s.n.size(); i++) if (s.n[i].f[KIND] == LIGHT && shown(s, (int)i)) { uint32_t c = (uint32_t)s.n[i].f[COLOR]; double k = s.n[i].f[POWER] / 255; V p = col(world(s, (int)i, fr), 3); L.push_back({s.n[i].f[BULB] != 0, s.n[i].f[BULB] != 0 ? p : unit(p), (c >> 16 & 255) * k, (c >> 8 & 255) * k, (c & 255) * k}); }
   for (size_t i = 0; i < s.n.size(); i++) {
     const node &n = s.n[i]; if (n.f[KIND] != MODEL || !shown(s, (int)i)) continue; auto mp = mesh_of(n); if (!mp) continue; const mesh &m = *mp;
     M W = world(s, (int)i, fr), I = invert(W); bool flip = dot(col(W, 0), cross(col(W, 1), col(W, 2))) < 0; int shade = (int)n.f[SHADE]; uint32_t nc = (uint32_t)n.f[COLOR]; const tex *lt = nullptr;
