@@ -95,7 +95,7 @@ BT=$(row_txt "$BR")
 row_xy "$BR"; right_click "$RX" "$RY"; wait_for 0.6 "the menu"; dk_settle; menu_read
 if dk_menu_has 9202; then
     dk_pick 9202 "Copy This Line"
-    CLIP=$(timeout 5 xclip -o -selection clipboard 2>/dev/null)
+    CLIP=$(dk_clip_get)
     [[ -n "$BT" && "$CLIP" == "$BT" ]] && pass "Copy This Line: '$CLIP'" || fail "Copy This Line: clipboard '$CLIP', row '$BT'"
 else
     fail "no Copy This Line in the menu"; key Escape

@@ -52,7 +52,7 @@ cell_px() { # COL ROW -> CX CY the middle of that 8 x 16 cell on screen
 mark() { local x y; cell_px "$1" "$2"; x=$CX; y=$CY; cell_px "$3" "$4"; drag "$x" "$y" "$CX" "$CY"; wait_for 0.4 "a block marked"; dk_settle; }
 cells() { local l; dk_settle; l=$(grep -m1 "^TMCR $1 " "$DK_DUMP"); l=${l#*|}; echo "${l:$(( $2 * 4 )):$(( $3 * 4 ))}"; }
 saved() { python3 -c "
-b=open('$UK/page.bin','rb').read(); c,r,n=$2,$1,$3
+b=open('$(dk_native "$UK")/page.bin','rb').read(); c,r,n=$2,$1,$3
 print(' '.join('%02X%02X'%(b[(r*80+c+i)*2],b[(r*80+c+i)*2+1]) for i in range(n)))"; }
 
 dk_begin

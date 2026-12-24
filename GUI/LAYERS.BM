@@ -998,8 +998,14 @@ SUB LAYERS_select (layerIndex AS INTEGER)
     IF layerIndex% < 1 OR layerIndex% > MAX_LAYERS THEN EXIT SUB
     IF LAYERS(layerIndex%).imgHandle& = 0 THEN EXIT SUB
     
-    ' If MOVE tool is active on a different layer, commit and reset before switching
-    IF CURRENT_TOOL% = TOOL_MOVE AND MOVE.ACTIVE AND layerIndex% <> CURRENT_LAYER% THEN
+    ' By-reference param: a caller may pass CURRENT_LAYER%, which MOVE_reset changes
+    DIM lsSlot AS INTEGER
+    lsSlot% = layerIndex%
+
+    ' If MOVE tool is active on a different layer, commit and reset before switching.
+    ' A group lifted for a move has its topmost child as CURRENT_LAYER%: selecting that
+    ' child is a change too, or the group stays lifted and a drag moves all of it.
+    IF CURRENT_TOOL% = TOOL_MOVE _ANDALSO MOVE.ACTIVE _ANDALSO (lsSlot% <> CURRENT_LAYER% _ORELSE MOVE.GROUP_ORIGIN > 0) THEN
         MOVE_reset ' This applies the transform and cleans up
     END IF
     
@@ -1010,8 +1016,8 @@ SUB LAYERS_select (layerIndex AS INTEGER)
     NEXT i%
     
     ' Select the target layer
-    LAYERS(layerIndex%).isSelected% = TRUE
-    CURRENT_LAYER%                  = layerIndex%
+    LAYERS(lsSlot%).isSelected% = TRUE
+    CURRENT_LAYER%              = lsSlot%
     
     ' Reset multi-select to just this layer (plain select always clears multi-select)
     MULTI_SELECT_clear
@@ -3804,6 +3810,12 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                     ' Ctrl+click a thumbnail: a selection from the layer; Ctrl+Shift+click: add it / take it out
                     IF ctrlHeld% _ANDALSO LAYER_PANEL_thumb_at%(inX, inY) = layerIdx% THEN
                         LAYER_PANEL_thumb_select layerIdx%, shiftHeld% <> 0
+                        LAYER_PANEL_handle_click% = TRUE
+                        EXIT FUNCTION
+                    END IF
+                    ' Shift+click the fx badge: its live effects on / off (not the multi-select below)
+                    IF shiftHeld% _ANDALSO ctrlHeld% = 0 _ANDALSO LFX_badge_hit%(layerIdx%, localX% + clickIndent%, clickY% - rowY% - (LAYER_ROW_H% - LAYER_ROW_HEIGHT_MIN) \ 2, panelW%) THEN
+                        LFX_badge_click layerIdx%
                         LAYER_PANEL_handle_click% = TRUE
                         EXIT FUNCTION
                     END IF
@@ -7435,15 +7447,33 @@ END FUNCTION
 
 
 ''
+' Slide a layer menu taller than the screen by dy pixels (GUI/POPUP-MENU).
+SUB LAYER_PANEL_ctx_menu_slide (dy AS INTEGER)
+    IF dy% = 0 _ORELSE LAYER_PANEL.ctxMenuOpen% = 0 THEN EXIT SUB
+    ' (the heights come from the shared item table: this menu's own rows)
+    LAYER_PANEL_ctx_menu_build LAYER_PANEL.ctxMenuLayer%, LAYER_PANEL.ctxMenuItems%
+    IF POPUP_MENU_slide%(LAYER_PANEL.ctxMenuY%, POPUP_MENU_total_height%(LAYER_PANEL.ctxMenuItems%, LAYER_CTX_ITEM_H), dy%) THEN
+        GUI_NEEDS_REDRAW% = TRUE
+        FRAME_IDLE%       = FALSE
+    END IF
+END SUB
+
+
+''
 ' Update context menu hover state from current mouse position.
 ' @param rawX INTEGER Raw screen X coordinate of the mouse
 ' @param rawY INTEGER Raw screen Y coordinate of the mouse
 '
 SUB LAYER_PANEL_ctx_menu_hover (rawX AS INTEGER, rawY AS INTEGER)
-    DIM prevHover AS INTEGER
+    DIM prevHover AS INTEGER, stripDir AS INTEGER
 
     IF NOT LAYER_PANEL.ctxMenuOpen% THEN EXIT SUB
 
+    ' (taller than the screen: the pointer resting on a cut edge's strip slides it)
+    IF rawX% >= LAYER_PANEL.ctxMenuX% _ANDALSO rawX% < LAYER_PANEL.ctxMenuX% + LAYER_PANEL.ctxMenuW% THEN
+        stripDir% = POPUP_MENU_strip%(LAYER_PANEL.ctxMenuY%, POPUP_MENU_total_height%(LAYER_PANEL.ctxMenuItems%, LAYER_CTX_ITEM_H), rawY%)
+        IF stripDir% <> 0 THEN LAYER_PANEL_ctx_menu_slide -4 * stripDir%: LAYER_CTX_SLID_AT = TIMER(.001)
+    END IF
     prevHover%                = LAYER_PANEL.ctxMenuHover%
     LAYER_PANEL.ctxMenuHover% = POPUP_MENU_hover_row%(LAYER_PANEL.ctxMenuX%, LAYER_PANEL.ctxMenuY%, LAYER_PANEL.ctxMenuW%, LAYER_PANEL.ctxMenuItems%, LAYER_CTX_ITEM_H, rawX%, rawY%)
     IF LAYER_PANEL.ctxMenuHover% <> prevHover% AND LAYER_PANEL.ctxMenuHover% >= 0 THEN

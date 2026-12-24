@@ -24,7 +24,7 @@
 #include <vector>
 
 namespace ttx {
-enum { W = 40, H = 25, CW = 12, CH = 20, FLASH = 1, CONCEAL = 2, DOUBLE = 4, SEP = 8 };
+enum { W = 40, H = 25, CW = 12, CH = 20, FLASH = 1, CONCEAL = 2, TALL = 4, SEP = 8 };
 struct Cell { // ch 0: six sixels, left to right, top to bottom; else a character in c[0] on c[1]
     unsigned char ch, c[6], fl;
     bool operator==(const Cell &o) const { return !memcmp(this, &o, sizeof o); }
@@ -93,7 +93,7 @@ inline Shown step(Pen &p, int v) {
     case 0x09: p.flash = 0; break; case 0x0C: if (p.dbl) p.held = 0; p.dbl = 0; break; case 0x18: p.conceal = 1; break;
     case 0x19: p.sep = 0; break; case 0x1A: p.sep = 1; break; case 0x1C: p.bg = 0; break; case 0x1D: p.bg = p.fg; break; case 0x1E: p.hold = 1; break;
     }
-    o.fg = p.fg; o.bg = p.bg; o.half = p.dbl ? 1 : 0; o.fl = (p.flash ? FLASH : 0) | (p.conceal ? CONCEAL : 0) | (p.dbl ? DOUBLE : 0); o.kind = 0; o.v = 0;
+    o.fg = p.fg; o.bg = p.bg; o.half = p.dbl ? 1 : 0; o.fl = (p.flash ? FLASH : 0) | (p.conceal ? CONCEAL : 0) | (p.dbl ? TALL : 0); o.kind = 0; o.v = 0;
     if (v < 32) { if (p.hold && p.mode && p.held) { o.kind = 2; o.v = p.held; if (p.heldsep) o.fl |= SEP; } }
     else if (p.mode && (v & 32)) { o.v = bits(v); o.kind = o.v ? 2 : 0; if (p.sep) o.fl |= SEP; p.held = o.v; p.heldsep = p.sep; }
     else if (v != 32) { o.kind = 1; o.v = v; }
@@ -118,10 +118,10 @@ inline void show(const Page &p, Shown s[H][W]) { // ... with the orders of level
 inline Cell cell(const Shown &s) {
     Cell a; memset(&a, 0, sizeof a); bool ink = s.kind && s.fg != s.bg; // (in its background's colour it is not there)
     if (s.kind == 1 && ink) { a.ch = s.v; a.c[0] = s.fg; a.c[1] = s.bg; } else for (int i = 0; i < 6; i++) a.c[i] = (s.kind == 2 && (s.v >> i) & 1) ? s.fg : s.bg;
-    if (s.half != 2) a.fl = ink ? s.fl : s.fl & DOUBLE;
+    if (s.half != 2) a.fl = ink ? s.fl : s.fl & TALL;
     return a;
 }
-inline bool twice(const Page &p, int r) { for (int c = 0; c < W; c++) if (p.art[r][c].fl & DOUBLE) return true; return false; }
+inline bool twice(const Page &p, int r) { for (int c = 0; c < W; c++) if (p.art[r][c].fl & TALL) return true; return false; }
 inline int under(const Page &p, int r) { bool u = false; for (int k = 0; k < r; k++) u = !u && twice(p, k); return u; } // is row r the lower half of the one above
 
 // ------------------------------------------------------------------ the codes for a picture
@@ -138,7 +138,7 @@ inline int off(const Cell &a, const Shown &s) {
         for (int i = 0; i < 6; i++) { int t = b < 0 ? a.c[i] : b, d = s.kind == 2 && ((s.v >> i) & 1) ? s.fg : s.bg; if (t != d) e += 10; }
         ink = s.kind == 2 && s.fg != s.bg;
     }
-    if (ink) e += (((a.fl ^ s.fl) & FLASH) ? 12 : 0) + (((a.fl ^ s.fl) & CONCEAL) ? 30 : 0) + (((a.fl ^ s.fl) & DOUBLE) ? 60 : 0) + (s.kind == 2 && ((a.fl ^ s.fl) & SEP) ? 5 : 0);
+    if (ink) e += (((a.fl ^ s.fl) & FLASH) ? 12 : 0) + (((a.fl ^ s.fl) & CONCEAL) ? 30 : 0) + (((a.fl ^ s.fl) & TALL) ? 60 : 0) + (s.kind == 2 && ((a.fl ^ s.fl) & SEP) ? 5 : 0);
     return e;
 }
 inline int below(const Cell &a, const Shown &s) { // the same cell of the row under a double one
@@ -152,7 +152,7 @@ inline void solve_row(const Cell *a, const Cell *lower, unsigned char *out) { //
     for (int c = 0; c < W; c++) {
         if (a[c].ch > 32) { text = 1; used |= 1 << a[c].c[0] | 1 << a[c].c[1]; } else if (a[c].ch) used |= 1 << a[c].c[1];
         else for (int i = 0; i < 6; i++) { used |= 1 << a[c].c[i]; if (a[c].c[i]) mos = 1; }
-        any |= a[c].fl; if (lower && !(a[c].fl & DOUBLE)) used |= 1 << (lower[c].ch ? lower[c].c[1] : lower[c].c[0]);
+        any |= a[c].fl; if (lower && !(a[c].fl & TALL)) used |= 1 << (lower[c].ch ? lower[c].c[1] : lower[c].c[0]);
         inks |= used;
     }
     if (inks == 1 && !text) { memset(out, 32, W); return; }
@@ -162,7 +162,7 @@ inline void solve_row(const Cell *a, const Cell *lower, unsigned char *out) { //
     if (any & SEP) { todo.push_back(0x19); todo.push_back(0x1A); }
     if (any & FLASH) { todo.push_back(8); todo.push_back(9); }
     if (any & CONCEAL) todo.push_back(0x18);
-    if (any & DOUBLE) { todo.push_back(0x0C); todo.push_back(0x0D); }
+    if (any & TALL) { todo.push_back(0x0C); todo.push_back(0x0D); }
     std::vector<std::vector<Node> > col(W + 1); Node n0 = {0, -1, fresh(), 0}; col[0].push_back(n0);
     static std::vector<int> slot(1 << 20, -1); std::vector<int> keys;
     for (int c = 0; c < W; c++) {
@@ -235,7 +235,7 @@ inline int settle(Page &p) { // solves the rows that changed; every row's clashe
         solve_row(p.art[r], d ? p.art[r + 1] : nullptr, p.code[r]); p.stale[r] = false;
     }
     Shown s[H][W]; show(p.code, s); int n = 0; memset(p.clash, 0, sizeof p.clash);
-    for (int r = 0; r < H; r++) { bool u = r && under(p, r); for (int c = 0; c < W; c++) { int e = u ? (p.art[r - 1][c].fl & DOUBLE ? 0 : below(p.art[r][c], s[r - 1][c])) : off(p.art[r][c], s[r][c]); p.clash[r][c] = (unsigned char)std::min(255, e); n += e > 0; } }
+    for (int r = 0; r < H; r++) { bool u = r && under(p, r); for (int c = 0; c < W; c++) { int e = u ? (p.art[r - 1][c].fl & TALL ? 0 : below(p.art[r][c], s[r - 1][c])) : off(p.art[r][c], s[r][c]); p.clash[r][c] = (unsigned char)std::min(255, e); n += e > 0; } }
     return p.level && n ? mend(p, s, n) : n;
 }
 inline void touch(Page &p, int r) { p.stale[r] = true; if (r) p.stale[r - 1] = true; if (r + 1 < H) p.stale[r + 1] = true; }
@@ -252,7 +252,7 @@ inline void sixel(Page &p, int c, int r, int k, int colour) { // sixel k (0 - 5)
         p.code[r][c] = (unsigned char)mosaic(b); return;
     }
     Cell &a = p.art[r][c]; if (a.ch) { int b = a.c[1]; a.ch = 0; memset(a.c, b, 6); }
-    int fl = (a.fl & DOUBLE) | (pen() & ~DOUBLE); if (a.c[k] != colour || a.fl != fl) { a.c[k] = (unsigned char)colour; a.fl = (unsigned char)fl; touch(p, r); }
+    int fl = (a.fl & TALL) | (pen() & ~TALL); if (a.c[k] != colour || a.fl != fl) { a.c[k] = (unsigned char)colour; a.fl = (unsigned char)fl; touch(p, r); }
 }
 inline int base(uint32_t c) { return ((c >> 16 & 255) > 127 ? 1 : 0) | ((c >> 8 & 255) > 127 ? 2 : 0) | ((c & 255) > 127 ? 4 : 0); } // (0 black 1 red 2 green 3 yellow 4 blue 5 magenta 6 cyan 7 white)
 inline uint32_t rgb(int c) { const Page &p = pg(); if (p.level) { int v = p.clut[c & 7]; return 0xFF000000u | (uint32_t)((v >> 8 & 15) * 17) << 16 | (uint32_t)((v >> 4 & 15) * 17) << 8 | (uint32_t)((v & 15) * 17); }
@@ -260,7 +260,7 @@ inline uint32_t rgb(int c) { const Page &p = pg(); if (p.level) { int v = p.clut
 
 inline int nearest(uint32_t c) { // of the page's 8 colours
     if (!pg().level) return base(c);
-    int at = 0; long best = 1L << 40; for (int i = 0; i < 8; i++) { uint32_t q = rgb(i); long e = 0; for (int k = 0; k < 24; k += 8) { long d = (long)(q >> k & 255) - (long)(c >> k & 255); e += d * d * (k == 8 ? 4 : k == 16 ? 3 : 2); } if (e < best) { best = e; at = i; } }
+    int at = 0; int64_t best = INT64_MAX; for (int i = 0; i < 8; i++) { uint32_t q = rgb(i); int64_t e = 0; for (int k = 0; k < 24; k += 8) { int64_t d = (int64_t)(q >> k & 255) - (int64_t)(c >> k & 255); e += d * d * (k == 8 ? 4 : k == 16 ? 3 : 2); } if (e < best) { best = e; at = i; } }
     return at;
 }
 inline std::string &out() { static std::string s; return s; }
@@ -336,7 +336,7 @@ inline void ttx_image(uintptr_t dst, int32_t phase, int32_t reveal, int32_t trut
     using namespace ttx; Page &p = pg(); uint32_t *d = (uint32_t *)dst; static Shown s[H][W]; show(p, s);
     for (int r = 0; r < H; r++) { bool u = r && under(p, r); for (int c = 0; c < W; c++) {
         const Shown &q = s[r][c]; const Cell *a = nullptr; int half = q.half;
-        if (truth && !p.manual) { a = &p.art[r][c]; half = a->fl & DOUBLE && !u ? 1 : 0; if (u && p.art[r - 1][c].fl & DOUBLE) { a = &p.art[r - 1][c]; half = 2; } }
+        if (truth && !p.manual) { a = &p.art[r][c]; half = a->fl & TALL && !u ? 1 : 0; if (u && p.art[r - 1][c].fl & TALL) { a = &p.art[r - 1][c]; half = 2; } }
         int kind = a ? (a->ch > 32 ? 1 : 2) : q.kind, fg = a ? a->c[0] : q.fg, bg = a ? (a->ch ? a->c[1] : 0) : q.bg, v = a ? a->ch : q.v, fl = a ? a->fl : q.fl;
         bool away = (fl & FLASH && phase) || (fl & CONCEAL && !reveal); const Glyph &g = glyph(p.set, kind == 1 ? v : 32);
         for (int y = 0; y < CH; y++) for (int x = 0; x < CW; x++) {
@@ -354,7 +354,7 @@ inline int32_t ttx_stroke(uintptr_t was, uintptr_t now) {
     using namespace ttx; Page &p = pg(); const uint32_t *a = (const uint32_t *)was, *b = (const uint32_t *)now; int32_t n = 0; static const int top[4] = {0, 6, 14, 20};
     static Cell old[H][W]; memcpy(old, p.art, sizeof old); static bool und[H]; for (int r = 0; r < H; r++) und[r] = r && under(p, r);
     for (int r = 0; r < H; r++) for (int c = 0; c < W; c++) {
-        bool low = und[r] && old[r - 1][c].fl & DOUBLE, dbl = low || (!und[r] && old[r][c].fl & DOUBLE);
+        bool low = und[r] && old[r - 1][c].fl & TALL, dbl = low || (!und[r] && old[r][c].fl & TALL);
         for (int k = 0; k < 6; k++) {
             int y0 = top[k / 2], y1 = top[k / 2 + 1], cnt[8] = {0}, ch = 0, all = 0; bool mid = false; if (dbl && low) continue;
             if (dbl) { y0 *= 2; y1 *= 2; }
@@ -583,7 +583,7 @@ inline int32_t ttx_fix(int32_t how) {
         for (int r = 0; r < H; r++) for (int c = 0; c < W; c++) if (was[r][c]) {
             Cell &a = p.art[r][c]; const Shown &q = s[r][c];
             if (how == 2) { if (a.ch > 32) { a.c[0] = q.fg; a.c[1] = q.bg; } else for (int i = 0; i < 6; i++) if (a.c[i] != q.bg) a.c[i] = a.c[i] == 0 && q.bg ? q.bg : q.fg; touch(p, r); }
-            else if (c && !(c > 1 && was[r][c - 1])) { Cell &z = p.art[r][c - 1]; int bg = s[r][c - 1].bg, fl = z.fl & DOUBLE; memset(&z, 0, sizeof z); memset(z.c, bg, 6); z.fl = (unsigned char)fl; touch(p, r); }
+            else if (c && !(c > 1 && was[r][c - 1])) { Cell &z = p.art[r][c - 1]; int bg = s[r][c - 1].bg, fl = z.fl & TALL; memset(&z, 0, sizeof z); memset(z.c, bg, 6); z.fl = (unsigned char)fl; touch(p, r); }
         }
         left = settle(p);
     }

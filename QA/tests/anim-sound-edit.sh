@@ -191,8 +191,8 @@ fi
 assert_no_crash
 
 info "The BAS player gets the mix as a WAV"
-SE_OUT=$( cd "$DRAW_ROOT" && HOME="$SE_T/home" XDG_CONFIG_HOME="$SE_T/home/.config" XDG_DATA_HOME="$SE_T/home/.local/share" \
-  XDG_CACHE_HOME="$SE_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$SE_T/sheet.png" --export-anim "$SE_T/bas/mix.bas" </dev/null 2>>"$SE_T/err.txt" )
+SE_OUT=$( cd "$DRAW_ROOT" && HOME="$SE_T/home" XDG_CONFIG_HOME="$SE_T/home/.config" APPDATA="$SE_T/home/.config" XDG_DATA_HOME="$SE_T/home/.local/share" DRAW_DATA_DIR="$SE_T/home/.local/share/DRAW" \
+  XDG_CACHE_HOME="$SE_T/home/.cache" LOCALAPPDATA="$SE_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$SE_T/sheet.png" --export-anim "$SE_T/bas/mix.bas" </dev/null 2>>"$SE_T/err.txt" )
 SE_W=$(python3 - "$SE_T/bas/mix-sound.wav" <<'PY' 2>/dev/null
 import wave, struct, sys
 w = wave.open(sys.argv[1]); ch, sr, n = w.getnchannels(), w.getframerate(), w.getnframes()

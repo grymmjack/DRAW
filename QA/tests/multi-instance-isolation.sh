@@ -19,7 +19,7 @@ mkdir -p "$SB/cfg" "$SB/cache" "$SB/data"
 
 run_inst() { # $1 = extra CLI args
     ( cd "$DRAW_ROOT" && \
-      XDG_CONFIG_HOME="$SB/cfg" XDG_CACHE_HOME="$SB/cache" XDG_DATA_HOME="$SB/data" \
+      XDG_CONFIG_HOME="$SB/cfg" APPDATA="$SB/cfg" XDG_CACHE_HOME="$SB/cache" LOCALAPPDATA="$SB/cache" XDG_DATA_HOME="$SB/data" DRAW_DATA_DIR="$SB/data/DRAW" \
       DRAW_HEADLESS=1 timeout 20 "$DRAW_BIN" $1 >/dev/null 2>&1 )
 }
 

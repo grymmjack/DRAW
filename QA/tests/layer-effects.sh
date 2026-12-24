@@ -1,7 +1,7 @@
 #!/bin/bash
 # =============================================================================
 # layer-effects.sh - QA test: live effects (TOOLS/LAYER-FX, GUI/LAYER-FX-PANEL): a shader on a picture
-#   layer, mix, blend mode, order, a code effect, a style, save and open, a group; in the program the
+#   layer, Shift+click on the row's fx badge (on / off), mix, blend mode, order, a code effect, a style, save and open, a group; in the program the
 #   panel adds, moves, switches off and deletes, the layer's own pixels stay, APPLY, MERGE DOWN, undo
 # Dump: LFX slot count builds stale job sel; LFXE n kind on mix blend name |error|
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt VIEWPORT_ZOOM=1 LAYER_PROPS_PANEL=TRUE
@@ -33,7 +33,7 @@ is "$(vx_px "$VX/c.png" 25,20)" "FF0000FF" "POSTERIZE"; [[ "$(vx_rc x)" != 0 && 
 QB="${QB64PE:-$HOME/git/qb64pe/qb64pe}"
 vx_run d --option "CODE_QB64PE=$QB" "$VX/in.png" --effect DITHER --effect INVERT --export "$VX/d.png" --export "$VX/d.draw"
 [[ "$(vx_rc d)" == 0 && "$(vx_px "$VX/d.png" 5,5)" == 00000000 && "$(vx_box "$VX/d.png")" == "$(vx_box "$VX/in.png")" && "$(vx_px "$VX/d.png" 24,20 25,20 26,20 27,20)" != "379BCDFF 379BCDFF 379BCDFF 379BCDFF" ]] && pass "a code effect, then a shader" || fail "DITHER: rc $(vx_rc d) $(vx_px "$VX/d.png" 24,20 25,20 26,20 27,20) $(vx_said d)"
-vx_run q --option CODE_QB64PE=/nowhere/qb64pe "$VX/in.png" --effect DITHER --export "$VX/q.png"; [[ "$(vx_rc q)" != 0 && "$(cat "$VX/q.out")" == *"live effect DITHER"* ]] && pass "no compiler: said" || fail "no compiler: rc $(vx_rc q) $(cat "$VX/q.out")"
+USERPROFILE="$VX/home/q" vx_run q --option CODE_QB64PE=/nowhere/qb64pe "$VX/in.png" --effect DITHER --export "$VX/q.png"; [[ "$(vx_rc q)" != 0 && "$(cat "$VX/q.out")" == *"live effect DITHER"* ]] && pass "no compiler: said" || fail "no compiler: rc $(vx_rc q) $(cat "$VX/q.out")"
 info "--- panel ---"
 DRAW_EXTRA_ARGS="$VX/in.png --effect INVERT --effect STROKE"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; assert_no_crash; key ctrl+0; wait_for 0.6 "fit"; vx_settle; screenshot "fx-start"
@@ -44,6 +44,14 @@ vx_cmd "Live Effects: On"; vx_settle; is "$(names)" "0INVERT 0STROKE" "off"; sna
 key ctrl+z; wait_for 0.6 "undo"; vx_settle; snap_region $(vx_xy 22 12) 30 30 "fx"; FX="$SNAP_RESULT"; assert_regions_differ "$OWN" "$FX" "with them again"
 vx_cmd "Live Effects: Apply"; vx_settle; is "$(names)" "" "APPLY: none left"; snap_region $(vx_xy 22 12) 30 30 "applied"; assert_regions_same "$FX" "$SNAP_RESULT" "it looks the same"
 key ctrl+z; wait_for 0.8 "undo"; vx_settle; is "$(names)" "1INVERT 1STROKE" "one undo step"
+info "--- the row's fx badge ---"
+badge() { dk_p layers; FXB_X=$((P_X + P_W - 36)); FXB_Y=$((P_Y + 16 + ${1:-0} * 20 + 15)); } # its middle on row N
+badge; shift_click $FXB_X $FXB_Y; wait_for 0.6 "shift+click"; vx_settle; is "$(names)" "0INVERT 0STROKE" "Shift+click the badge: off"
+snap_region $(vx_xy 22 12) 30 30 "badge-off"; assert_regions_same "$OWN" "$SNAP_RESULT" "the layer's own pixels show"; screenshot "fx-badge-off"
+shift_click $FXB_X $FXB_Y; wait_for 0.6 "shift+click"; vx_settle; is "$(names)" "1INVERT 1STROKE" "Shift+click again: on"
+vx_cmd "New Layer"; vx_settle; is "$(names)" "" "a new layer above has none"
+badge 1; shift_click $FXB_X $FXB_Y; wait_for 0.6 "shift+click"; vx_settle; is "$(names)" "0INVERT 0STROKE" "the badge of a layer that is not current: that layer's, and it is current now"
+key ctrl+z; wait_for 0.6 "undo"; vx_settle; key ctrl+z; wait_for 0.6 "undo"; vx_settle; is "$(names)" "1INVERT 1STROKE" "undo: on again, the new layer gone"
 info "--- painting, groups, merging ---"
 B="$(n 4)"; click $(vx_xy 30 40); wait_for 0.6 "a dot"; vx_settle; (( $(n 4) > B )) && pass "painting: the effects follow" || fail "painting: $B -> $(n 4)"
 key ctrl+z; wait_for 0.6 "undo"; vx_settle

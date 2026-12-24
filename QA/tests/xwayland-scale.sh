@@ -35,8 +35,8 @@ xw_case() { # LABEL DESKTOP DPI -> XW_LOG (the log's SCREEN_detect lines)
     for t in $(seq 1 50); do [[ -e /tmp/.X11-unix/X$n ]] && break; sleep 0.1; done
     printf 'Xft.dpi: %s\n' "$dpi" | DISPLAY=":$n" xrdb -merge
     home="$XW_DIR/home-${label// /-}"; mkdir -p "$home"; log="$home/DRAW.log"
-    ( cd "$DRAW_ROOT" && exec env HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" \
-        XDG_CACHE_HOME="$home/.cache" DISPLAY=":$n" WAYLAND_DISPLAY=wayland-qa-none XDG_CURRENT_DESKTOP="$desk" \
+    ( cd "$DRAW_ROOT" && exec env HOME="$home" XDG_CONFIG_HOME="$home/.config" APPDATA="$home/.config" XDG_DATA_HOME="$home/.local/share" DRAW_DATA_DIR="$home/.local/share/DRAW" \
+        XDG_CACHE_HOME="$home/.cache" LOCALAPPDATA="$home/.cache" DISPLAY=":$n" WAYLAND_DISPLAY=wayland-qa-none XDG_CURRENT_DESKTOP="$desk" \
         XDG_SESSION_TYPE=wayland DRAW_NO_SPLASH=1 \
         QB64PE_LOG_HANDLERS=file QB64PE_LOG_SCOPES=qb64 QB64PE_LOG_LEVEL=1 QB64PE_LOG_FILE_PATH="$log" \
         timeout -k 5 40 "$DRAW_BIN" </dev/null >"$home/out.txt" 2>&1 ) &

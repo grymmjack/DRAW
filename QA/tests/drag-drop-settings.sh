@@ -35,8 +35,8 @@ magick -size 32x24 xc:'#ff20ff' "PNG32:$DD_DIR/proj-src.png"
 cp "$DD_DIR/pic.png" "$DD_DIR/pic-newwin-menu.png"
 cp "$DD_DIR/pic.png" "$DD_DIR/pic-newwin-canvas.png"
 # a .draw project (the batch CLI, a throwaway HOME, no window)
-( cd "$DRAW_ROOT" && HOME="$DD_DIR/home" XDG_CONFIG_HOME="$DD_DIR/home/.config" XDG_DATA_HOME="$DD_DIR/home/.local/share" \
-  XDG_CACHE_HOME="$DD_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$DD_DIR/proj-src.png" --export "$DD_DIR/proj.draw" \
+( cd "$DRAW_ROOT" && HOME="$DD_DIR/home" XDG_CONFIG_HOME="$DD_DIR/home/.config" APPDATA="$DD_DIR/home/.config" XDG_DATA_HOME="$DD_DIR/home/.local/share" DRAW_DATA_DIR="$DD_DIR/home/.local/share/DRAW" \
+  XDG_CACHE_HOME="$DD_DIR/home/.cache" LOCALAPPDATA="$DD_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$DD_DIR/proj-src.png" --export "$DD_DIR/proj.draw" \
   </dev/null >>"$DD_DIR/batch.txt" 2>&1 )
 
 dd_line() { grep -m1 "^$1 " "$DK_DUMP" 2>/dev/null; }

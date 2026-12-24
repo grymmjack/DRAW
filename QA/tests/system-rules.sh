@@ -61,8 +61,8 @@ draw_quit; draw_settle
 # window, caught the batch run's brief one at 0,0 on Windows / the Mac and the geometry
 # check ended the test (2026-12-16)
 mkdir -p "$SR_DIR/home"
-( cd "$DRAW_ROOT" && HOME="$SR_DIR/home" XDG_CONFIG_HOME="$SR_DIR/home/.config" XDG_DATA_HOME="$SR_DIR/home/.local/share" \
-    XDG_CACHE_HOME="$SR_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" --new zx --new-set RULES=0 --export "$SR_DIR/zx.draw" \
+( cd "$DRAW_ROOT" && HOME="$SR_DIR/home" XDG_CONFIG_HOME="$SR_DIR/home/.config" APPDATA="$SR_DIR/home/.config" XDG_DATA_HOME="$SR_DIR/home/.local/share" DRAW_DATA_DIR="$SR_DIR/home/.local/share/DRAW" \
+    XDG_CACHE_HOME="$SR_DIR/home/.cache" LOCALAPPDATA="$SR_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" --new zx --new-set RULES=0 --export "$SR_DIR/zx.draw" \
     </dev/null >"$SR_DIR/cli.txt" 2>&1 )
 n=0; while [[ ! -s "$SR_DIR/zx.draw" && $n -lt 40 ]]; do sleep 0.25; n=$((n + 1)); done
 if [[ ! -s "$SR_DIR/zx.draw" ]]; then

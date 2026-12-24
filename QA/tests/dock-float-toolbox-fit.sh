@@ -10,7 +10,8 @@ source "$DRAW_ROOT/QA/dock-lib.sh"
 info "=== Dock: floating toolbox fits its buttons Test ==="
 dk_begin
 dk_scr
-dk_move toolbox float $(( CAN_LX + 60 )) $(( DOCK_TOP + 60 ))
+# (far left: 32 buttons in one row take 770 px, up to the right edge)
+dk_move toolbox float $(( CAN_LX + 16 )) $(( DOCK_TOP + 60 ))
 dk_expect_floating toolbox
 
 # window vs the button grid: the BTN rects' extents must fill the window

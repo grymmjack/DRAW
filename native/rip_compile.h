@@ -247,8 +247,8 @@ struct Maker {
         bool more = true;
         for (int pass = 0; more; pass++) { more = false; for (int s0 : list) {
             if (!want[s0]) continue;
-            int x = s0 % w, y = s0 / w, near = 0; for (auto &d : D) near += wants(x + d[0], y + d[1]);
-            more = true; if (!pass && near > 1) continue; // (ends first)
+            int x = s0 % w, y = s0 / w, near_ = 0; for (auto &d : D) near_ += wants(x + d[0], y + d[1]);
+            more = true; if (!pass && near_ > 1) continue; // (ends first)
             std::vector<int> pts(1, s0); want[s0] = 0;
             while (pts.size() < 500) { // the furthest pixel along the way that one line gets to
                 std::vector<int> way; int u = x, v = y, pd = -1;
@@ -260,8 +260,8 @@ struct Maker {
                 }
                 if (way.empty()) break;
                 for (int i : way) want[i] = 1;
-                int far = (int)way.size() - 1; while (far > 0 && !walk(x, y, way[far] % w, way[far] / w, may)) far--;
-                int e = way[far]; walk(x, y, e % w, e / w, [&](int a, int b) { want[(size_t)b * w + a] = 0; return true; });
+                int far_ = (int)way.size() - 1; while (far_ > 0 && !walk(x, y, way[far_] % w, way[far_] / w, may)) far_--;
+                int e = way[far_]; walk(x, y, e % w, e / w, [&](int a, int b) { want[(size_t)b * w + a] = 0; return true; });
                 x = e % w; y = e / w; pts.push_back(e);
             }
             colour(c);

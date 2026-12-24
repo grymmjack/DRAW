@@ -23,8 +23,8 @@ box() { read -r _ _ BX BY BW BH <<< "$(grep -m1 "^LPPB $1 " "$VX_DUMP")"; [[ -n 
 press() { # NAME: a button of the panel, scrolled to when it is out of sight
     local px py ph i; read -r _ _ px py _ ph _ <<< "$(grep -m1 '^LPP ' "$VX_DUMP")"
     for i in 1 2 3 4 5 6 7 8; do box "$1" || { fail "no box for $1"; return; }
-        (( BY + BH > py + ph )) && { hover $((px + 40)) $((py + 60)); xdotool click 5; wait_for 0.3 "down"; vx_settle; continue; }
-        (( BY < py + 12 )) && { hover $((px + 40)) $((py + 60)); xdotool click 4; wait_for 0.3 "up"; vx_settle; continue; }
+        (( BY + BH > py + ph )) && { scroll_down $((px + 40)) $((py + 60)); wait_for 0.3 "down"; vx_settle; continue; }
+        (( BY < py + 12 )) && { scroll_up $((px + 40)) $((py + 60)); wait_for 0.3 "up"; vx_settle; continue; }
         break; done
     click $((BX + BW / 2)) $((BY + BH / 2)); wait_for 0.6 "$1"; vx_settle; }
 k() { key "$1"; wait_for 0.6 "$1"; vx_settle; }
@@ -48,9 +48,9 @@ key s; wait_for 0.4 "S"; type_text "2"; wait_for 0.3 "2"; key Escape; wait_for 0
 k ctrl+z; is "$(num 1 3) $(num 1 5)" "0 45" "Ctrl+Z: the move only"; k ctrl+z; is "$(num 1 5)" 0 "and the turn"
 info "--- camera ---"
 Y0="$(cam 2)"; D0="$(cam 4)"; read -r X1 Y1 <<< "$(vx_xy 40 100)"
-hover $X1 $Y1; xdotool mousedown 2; wait_for 0.2 "down"; hover $((X1 + 60)) $Y1; wait_for 0.3 "turned"; xdotool mouseup 2; wait_for 0.6 "up"; vx_settle
+hover $X1 $Y1; raw_button down 2; wait_for 0.2 "down"; hover $((X1 + 60)) $Y1; wait_for 0.3 "turned"; raw_button up 2; wait_for 0.6 "up"; vx_settle
 [[ "$(cam 2)" != "$Y0" ]] && pass "middle drag turns the camera: $Y0 -> $(cam 2)" || fail "the camera stayed at $Y0"
-hover $X1 $Y1; xdotool click 5; wait_for 0.8 "wheel"; vx_settle; gt "$(cam 4)" "$D0" && pass "the wheel goes away: $D0 -> $(cam 4)" || fail "the wheel: $D0 -> $(cam 4)"
+scroll_down $X1 $Y1; wait_for 0.8 "wheel"; vx_settle; gt "$(cam 4)" "$D0" && pass "the wheel goes away: $D0 -> $(cam 4)" || fail "the wheel: $D0 -> $(cam 4)"
 wait_for 0.8 "timer: recorded"; click $(vx_xy 4 116); wait_real 1 "the camera"; press ISO; is "$(cam 2) $(cam 3) $(cam 6)" "45 30 1" "ISO 2:1"; screenshot "3d-iso"
 info "--- panel ---"
 press ADD_SPHERE; is "$(st 3) $(st 4)" "3 2" "BALL: added and selected"; is "$(v PX)" 0 "its numbers"

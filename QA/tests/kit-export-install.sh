@@ -44,7 +44,7 @@ Columns: 2
 GPL
 
     # Export a kit FROM the seeded data dir (XDG_DATA_HOME points DRAW at KIT_A).
-    ( cd "$DRAW_ROOT" && XDG_DATA_HOME="$KIT_A" xvfb-run -a "$DRAW_BIN" \
+    ( cd "$DRAW_ROOT" && XDG_DATA_HOME="$KIT_A" DRAW_DATA_DIR="$KIT_A/DRAW" xvfb-run -a "$DRAW_BIN" \
         --kit-export "$KIT_ZIP" ) >/dev/null 2>&1
 
     if [[ -s "$KIT_ZIP" ]] && unzip -t "$KIT_ZIP" >/dev/null 2>&1; then
@@ -61,8 +61,8 @@ GPL
     fi
 
     # Install the kit into an EMPTY data dir (skip conflicts non-interactively).
-    ( cd "$DRAW_ROOT" && XDG_DATA_HOME="$KIT_B" XDG_CONFIG_HOME="$KIT_TMP/cfgB" \
-        XDG_CACHE_HOME="$KIT_TMP/cacheB" xvfb-run -a "$DRAW_BIN" \
+    ( cd "$DRAW_ROOT" && XDG_DATA_HOME="$KIT_B" DRAW_DATA_DIR="$KIT_B/DRAW" XDG_CONFIG_HOME="$KIT_TMP/cfgB" APPDATA="$KIT_TMP/cfgB" \
+        XDG_CACHE_HOME="$KIT_TMP/cacheB" LOCALAPPDATA="$KIT_TMP/cacheB" xvfb-run -a "$DRAW_BIN" \
         --kit-install "$KIT_ZIP" ) >/dev/null 2>&1
 
     INSTALLED="$KIT_B/DRAW/PALETTES/QA-Kit-Test.gpl"

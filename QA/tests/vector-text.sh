@@ -26,7 +26,10 @@ said() { local f; f="$(grep -m1 '^FLASH ' "$VX_DUMP" | cut -d' ' -f2-)"; [[ "$f"
 kinds() { grep '^VECO ' "$VX_DUMP" | awk '{printf "%s%s", (n++ ? " " : ""), $4}'; }
 fills() { grep '^VECO ' "$VX_DUMP" | awk '$4 != "group" {print $11}' | sort -u | tr '\n' ' '; }
 style() { # N: the Nth text style
-    local l bx by; key t; wait_for 0.6 "Text tool"; vx_settle
+    local l bx by i
+    for i in 1 2 3; do # (a first key right after a cold start can be lost)
+        key t; wait_for 0.6 "Text tool"; vx_settle; [[ "$(grep -m1 '^VIEW ' "$VX_DUMP" | awk '{print $5}')" == 35 ]] && break
+    done
     l="$(grep -m1 '^TEXTBAR ' "$VX_DUMP")"; bx=$(awk '{print $14}' <<< "$l"); by=$(awk '{print $15}' <<< "$l")
     click $(( bx + 8 )) $(( by + 5 )); wait_for 0.6 "style list"; vx_settle; screenshot "vector-text-list"
     click $(( bx + 20 )) $(( by + 12 + 1 + 12 * ($1 + 1) + 6 )); wait_for 0.6 "style $1"

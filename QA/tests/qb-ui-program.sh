@@ -136,8 +136,10 @@ END SUB
 open(sys.argv[2], "w", encoding="latin-1").write(s)
 PY
     ( cd "$QU" && "$QU_QB" -x -w ui.ui.bas -o ui.run > qb0.log 2>&1 ) && [[ -x "$QU/ui.run" ]] && pass "the program compiles as written" || fail "ui.ui.bas does not compile: $(grep -m3 -i 'error\|line' "$QU/qb0.log" | tr '\n' ' ')"
-    ( cd "$QU" && "$QU_QB" -x -w t.bas -o t.run > qb.log 2>&1 && timeout --foreground -k 5 30 ./t.run "$QU/screens.txt" </dev/null > t.txt 2>&1 )
-    R=$(python3 - "$QU/screens.txt" "$QU/frames.txt" <<'PY'
+    # [macOS] its make 3.81 compares whole seconds: a second compile within the same second gives the first program again
+    [[ "$(uname)" == Darwin ]] && sleep 1.2
+    ( cd "$QU" && "$QU_QB" -x -w t.bas -o t.run > qb.log 2>&1 && timeout --foreground -k 5 30 ./t.run "$QU/screens.txt" </dev/null > t.txt 2>&1 ); RC=$?
+    R=$(python3 - "$QU/screens.txt" "$QU/frames.txt" 2>&1 <<'PY'
 import sys
 S, cur = {}, None
 for l in open(sys.argv[1]).read().split("\n"):
@@ -172,13 +174,13 @@ for fr, k in ((4, "S3"), (6, "S5")):
 print("ok" if not bad else "; ".join(bad))
 PY
 )
-    [[ "$R" == ok ]] && pass "it runs: the page, window 1 with its shadow, window 2 over both, both closed = the page; EXPLODE steps 3 and 5 = DRAW's frames" || fail "the program's screens: $R $(tail -2 "$QU/t.txt" 2>/dev/null | tr '\n' ' ') $(grep -m2 -i 'error' "$QU/qb.log" | tr '\n' ' ')"
+    [[ "$R" == ok ]] && pass "it runs: the page, window 1 with its shadow, window 2 over both, both closed = the page; EXPLODE steps 3 and 5 = DRAW's frames" || fail "the program's screens: $(tail -1 <<< "$R") [exit $RC, $(tail -1 "$QU/qb.log") $(ls -l "$QU"/{screens,frames}.txt 2>&1 | tr "\n" " ")] $(tail -2 "$QU/t.txt" 2>/dev/null | tr '\n' ' ') $(grep -m2 -i 'error' "$QU/qb.log" | tr '\n' ' ')"
 else
     info "qb64pe not found at $QU_QB (or no program): not compiled"
 fi
 
 # --- 5. the command line ----------------------------------------------------------------------
-( cd "$DRAW_ROOT" && HOME="$QU/home" XDG_CONFIG_HOME="$QU/home/.config" XDG_DATA_HOME="$QU/home/.local/share" XDG_CACHE_HOME="$QU/home/.cache" \
+( cd "$DRAW_ROOT" && HOME="$QU/home" XDG_CONFIG_HOME="$QU/home/.config" APPDATA="$QU/home/.config" XDG_DATA_HOME="$QU/home/.local/share" DRAW_DATA_DIR="$QU/home/.local/share/DRAW" XDG_CACHE_HOME="$QU/home/.cache" LOCALAPPDATA="$QU/home/.cache" \
   timeout --foreground -k 5 60 "$DRAW_BIN" "$QU/page.bin" --export "$QU/cli.ui.bas" --export-set FX=WIPE </dev/null > "$QU/cli.txt" 2>&1 ); QU_RC=$?
 [[ $QU_RC == 0 ]] && grep -aq "NWIN = 0," "$QU/cli.ui.bas" 2>/dev/null && pass "--export NAME.ui.bas: the page alone, no windows (exit 0)" || fail "CLI exit $QU_RC: $(tr '\n' ' ' < "$QU/cli.txt" | tail -c 300)"
-[[ -n "$QA_KEEP" ]] || rm -rf -- "${QU:?}"
+[[ -n "${QA_KEEP:-}" ]] || rm -rf -- "${QU:?}"

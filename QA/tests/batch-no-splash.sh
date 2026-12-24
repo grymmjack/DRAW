@@ -13,7 +13,7 @@ info "=== no splash screen for command-line exports ==="
 TC="$(mktemp -d /tmp/draw-qa-splash-XXXXXX)"
 magick -size 32x32 xc:red "PNG24:$TC/a.png"
 # run TAG SECONDS ARGS...: a fresh profile (splash on), DRAW's log in TAG.log
-run() { local t=$1 n=$2; shift 2; mkdir -p "$TC/$t"; ( cd "$DRAW_ROOT"; unset DRAW_NO_SPLASH DRAW_HEADLESS; HOME="$TC/$t" XDG_CONFIG_HOME="$TC/$t/c" XDG_DATA_HOME="$TC/$t/d" XDG_CACHE_HOME="$TC/$t/k" \
+run() { local t=$1 n=$2; shift 2; mkdir -p "$TC/$t"; ( cd "$DRAW_ROOT"; unset DRAW_NO_SPLASH DRAW_HEADLESS; HOME="$TC/$t" XDG_CONFIG_HOME="$TC/$t/c" APPDATA="$TC/$t/c" XDG_DATA_HOME="$TC/$t/d" DRAW_DATA_DIR="$TC/$t/d/DRAW" XDG_CACHE_HOME="$TC/$t/k" LOCALAPPDATA="$TC/$t/k" \
     QB64PE_LOG_HANDLERS=console QB64PE_LOG_SCOPES=qb64 QB64PE_LOG_LEVEL=0 timeout --foreground -k 5 "$n" "$DRAW_BIN" "$@" </dev/null >"$TC/$t.log" 2>&1 ); }
 run plain 12 "$TC/a.png" &
 run export 90 "$TC/a.png" --export "$TC/o.gif" &

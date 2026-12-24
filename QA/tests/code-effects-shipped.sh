@@ -31,7 +31,7 @@ FS_FACTORY="$DRAW_ROOT/ASSETS/PRESETS/EFFECTS"
 FS_FV="$DRAW_ROOT/DEV/code-layers/form-values"
 
 QB=""
-for c in "$HOME/git/qb64pe/qb64pe" "$(command -v qb64pe 2>/dev/null)"; do [[ -x "$c" ]] && { QB=$c; break; }; done
+for c in "${QB64PE:-}" "$HOME/git/qb64pe/qb64pe" "$(command -v qb64pe 2>/dev/null)"; do [[ -x "$c" ]] && { QB=$c; break; }; done
 MAGICK=$(command -v magick || command -v convert)
 if [[ -z "$QB" || -z "$MAGICK" ]]; then
     skip "no QB64-PE compiler / ImageMagick on this machine"

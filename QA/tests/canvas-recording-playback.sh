@@ -102,8 +102,8 @@ else
     draw_settle
 
     # --- 3. a PNG sequence from the command line -------------------------------------------------
-    cp_cli() { ( cd "$DRAW_ROOT" && HOME="$CP_DIR/home" XDG_CONFIG_HOME="$CP_DIR/home/.config" XDG_DATA_HOME="$CP_DIR/home/.local/share" \
-        XDG_CACHE_HOME="$CP_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$CP_DIR/pic.png" "$@" </dev/null >>"$CP_DIR/cli.txt" 2>&1 ); }
+    cp_cli() { ( cd "$DRAW_ROOT" && HOME="$CP_DIR/home" XDG_CONFIG_HOME="$CP_DIR/home/.config" APPDATA="$CP_DIR/home/.config" XDG_DATA_HOME="$CP_DIR/home/.local/share" DRAW_DATA_DIR="$CP_DIR/home/.local/share/DRAW" \
+        XDG_CACHE_HOME="$CP_DIR/home/.cache" LOCALAPPDATA="$CP_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$CP_DIR/pic.png" "$@" </dev/null >>"$CP_DIR/cli.txt" 2>&1 ); }
     mkdir -p "$CP_DIR/home" "$CP_DIR/seq"
     cp_cli --export-recording "$CP_DIR/seq/f.png"
     CP_FILES=( "$CP_DIR"/seq/f_*.png )
@@ -214,8 +214,8 @@ EOF2
     key ctrl+s; wait_for 1.5 "saved"
     draw_quit
     draw_settle
-    ( cd "$DRAW_ROOT" && HOME="$CP_DIR/home" XDG_CONFIG_HOME="$CP_DIR/home/.config" XDG_DATA_HOME="$CP_DIR/home/.local/share" \
-        XDG_CACHE_HOME="$CP_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$CP_DIR/grad.png" --export-recording "$CP_DIR/grad.gif" </dev/null >>"$CP_DIR/cli.txt" 2>&1 )
+    ( cd "$DRAW_ROOT" && HOME="$CP_DIR/home" XDG_CONFIG_HOME="$CP_DIR/home/.config" APPDATA="$CP_DIR/home/.config" XDG_DATA_HOME="$CP_DIR/home/.local/share" DRAW_DATA_DIR="$CP_DIR/home/.local/share/DRAW" \
+        XDG_CACHE_HOME="$CP_DIR/home/.cache" LOCALAPPDATA="$CP_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$CP_DIR/grad.png" --export-recording "$CP_DIR/grad.gif" </dev/null >>"$CP_DIR/cli.txt" 2>&1 )
     G_LINE=$(grep -a "grad.gif" "$CP_DIR/cli.txt" | tail -1)
     G_NF=$(magick identify "$CP_DIR/grad.gif" 2>/dev/null | wc -l)
     if [[ "$G_NF" == "$G_FR" ]] && [[ "$G_LINE" == *adaptive* ]]; then

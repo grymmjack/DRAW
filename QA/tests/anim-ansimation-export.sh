@@ -209,7 +209,7 @@ type_text "$AX_DIR/anim.draw"; wait_for 0.3 "typed"; key Return; wait_for 1.8 "s
 key Return; wait_for 0.3 "any dialog"; key Escape; wait_for 0.3 "escape"
 [[ -s "$AX_DIR/anim.draw" ]] && pass "Save As anim.draw (the TEXTMODE layer + the frames)" || fail "anim.draw not written"
 draw_quit; draw_settle
-( cd "$DRAW_ROOT" && HOME="$AX_DIR/home" XDG_CONFIG_HOME="$AX_DIR/home/.config" XDG_DATA_HOME="$AX_DIR/home/.local/share" XDG_CACHE_HOME="$AX_DIR/home/.cache" \
+( cd "$DRAW_ROOT" && HOME="$AX_DIR/home" XDG_CONFIG_HOME="$AX_DIR/home/.config" APPDATA="$AX_DIR/home/.config" XDG_DATA_HOME="$AX_DIR/home/.local/share" DRAW_DATA_DIR="$AX_DIR/home/.local/share/DRAW" XDG_CACHE_HOME="$AX_DIR/home/.cache" LOCALAPPDATA="$AX_DIR/home/.cache" \
   timeout --foreground -k 5 60 "$DRAW_BIN" "$AX_DIR/anim.draw" --export-ansim "$AX_DIR/b.cast" --export-ansim "$AX_DIR/b.bas" --export-ansim "$AX_DIR/b0.ans" \
   --option ANSIMATION_BAUD=0 --option ANSIMATION_LOOP=FALSE </dev/null > "$AX_DIR/cli.txt" 2>&1 ); AX_RC=$?
 [[ $AX_RC == 0 && -s "$AX_DIR/b.cast" && -s "$AX_DIR/b.bas" && -s "$AX_DIR/b0.ans" ]] && pass "--export-ansim .cast / .bas / .ans: written (exit 0)" || fail "CLI exit $AX_RC: $(tr '\n' ' ' < "$AX_DIR/cli.txt" | tail -c 300)"
@@ -221,7 +221,7 @@ t = [round(e[0], 4) for e in ev]
 print(h["version"], h["width"], h["height"], len(ev), all(e[1] == "o" for e in ev), t == [round(k / fps, 4) for k in range(len(ev))], "█" in "".join(e[2] for e in ev))
 PY
 )
-( cd "$DRAW_ROOT" && HOME="$AX_DIR/home" XDG_CONFIG_HOME="$AX_DIR/home/.config" XDG_DATA_HOME="$AX_DIR/home/.local/share" XDG_CACHE_HOME="$AX_DIR/home/.cache" \
+( cd "$DRAW_ROOT" && HOME="$AX_DIR/home" XDG_CONFIG_HOME="$AX_DIR/home/.config" APPDATA="$AX_DIR/home/.config" XDG_DATA_HOME="$AX_DIR/home/.local/share" DRAW_DATA_DIR="$AX_DIR/home/.local/share/DRAW" XDG_CACHE_HOME="$AX_DIR/home/.cache" LOCALAPPDATA="$AX_DIR/home/.cache" \
   timeout --foreground -k 5 60 "$DRAW_BIN" "$AX_DIR/anim.draw" --tag walk --export-ansim "$AX_DIR/t.cast" </dev/null > "$AX_DIR/cli2.txt" 2>&1 ); AX_RC=$?
 [[ $AX_RC == 0 && "$(( $(wc -l < "$AX_DIR/t.cast") - 1 ))" == 4 ]] && grep -q 'tag walk' "$AX_DIR/cli2.txt" && pass "--tag walk --export-ansim: 3 frames (+ the end event), the report names the tag" || fail "--tag: exit $AX_RC, $(wc -l < "$AX_DIR/t.cast" 2>/dev/null) lines: $(tr '\n' ' ' < "$AX_DIR/cli2.txt" | tail -c 200)"
 [[ "$CAST" == "2 80 25 9 True True True" ]] && pass ".cast: asciinema v2, 80 x 25, 9 events (8 frames + the end) a hold apart, blocks as UTF-8" || fail ".cast: [$CAST]"

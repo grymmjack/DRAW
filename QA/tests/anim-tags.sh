@@ -73,8 +73,8 @@ tg_tag_click() { # K -> click the middle of tag K's bar on the TAGS row
 tg_cur_now() { read -r _ _ _ c _ <<< "$(tg_line ANIM)"; echo "$c"; }
 tg_batch() { # IN ARGS... -> TG_RC, TG_OUT (stdout); a throwaway HOME
     local in=$1; shift
-    TG_OUT=$( cd "$DRAW_ROOT" && HOME="$TG_DIR/home" XDG_CONFIG_HOME="$TG_DIR/home/.config" XDG_DATA_HOME="$TG_DIR/home/.local/share" \
-      XDG_CACHE_HOME="$TG_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null 2>>"$TG_DIR/err.txt" )
+    TG_OUT=$( cd "$DRAW_ROOT" && HOME="$TG_DIR/home" XDG_CONFIG_HOME="$TG_DIR/home/.config" APPDATA="$TG_DIR/home/.config" XDG_DATA_HOME="$TG_DIR/home/.local/share" DRAW_DATA_DIR="$TG_DIR/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$TG_DIR/home/.cache" LOCALAPPDATA="$TG_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null 2>>"$TG_DIR/err.txt" )
     TG_RC=$?
 }
 

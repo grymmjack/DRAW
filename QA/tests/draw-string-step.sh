@@ -46,8 +46,8 @@ btn() { # press transport button $1 (1 |< 2 < 3 > 4 IN 5 OUT 6 >| 7 PLAY 8 STOP 
 step() { read -r SON SH SN SPL SSP SMA SMB SPX SPY SANG <<< "$(dl DSPX)"; }
 
 # -- 1. CLI: VARPTR$ typed into a plain string --
-( cd "$DRAW_ROOT"; mkdir -p "$TC/home"; HOME="$TC/home" XDG_CONFIG_HOME="$TC/home/.config" XDG_DATA_HOME="$TC/home/.local/share" \
-    XDG_CACHE_HOME="$TC/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" --new vga --new-set WIDTH=64 --new-set HEIGHT=48 \
+( cd "$DRAW_ROOT"; mkdir -p "$TC/home"; HOME="$TC/home" XDG_CONFIG_HOME="$TC/home/.config" APPDATA="$TC/home/.config" XDG_DATA_HOME="$TC/home/.local/share" DRAW_DATA_DIR="$TC/home/.local/share/DRAW" \
+    XDG_CACHE_HOME="$TC/home/.cache" LOCALAPPDATA="$TC/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" --new vga --new-set WIDTH=64 --new-set HEIGHT=48 \
     --palette "$EGA" --draw-string 'X VARPTR$(T$) R=VARPTR$(N%)' --draw-string-set X=2 --draw-string-set Y=20 \
     --draw-string-set COLOR=2 --draw-string-set V_N=7 --draw-string-set V_T=D3 --export "$TC/bare.png" </dev/null >"$TC/bare.out" 2>&1; echo $? > "$TC/bare.rc" )
 r=$(python3 - "$TC/bare.png" "$EGA" <<'PY'

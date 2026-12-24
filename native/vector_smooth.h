@@ -40,8 +40,8 @@ inline V at(const Cubic &q, double t) {
 // far[i]: the last k (counted on past n) for which the loop from i to k is straight: every point
 // between any two of them lies within one pixel (across or down) of the line joining those two,
 // and the run does not go all four ways.
-inline void straight(const std::vector<P> &p, std::vector<int> &far) {
-    int n = (int)p.size(); far.assign(n, 0);
+inline void straight(const std::vector<P> &p, std::vector<int> &far_) {
+    int n = (int)p.size(); far_.assign(n, 0);
     std::vector<int> f(n);
     for (int i = 0; i < n; i++) {
         // the directions still allowed: from lo round to hi (a cone narrower than half a turn)
@@ -71,7 +71,7 @@ inline void straight(const std::vector<P> &p, std::vector<int> &far) {
     int m = f[n - 1] + n; for (int i = 0; i < n; i++) m = std::min(m, f[i] + n);
     std::vector<int> g(2 * n); for (int i = 0; i < 2 * n; i++) g[i] = f[i % n] + (i / n) * n;
     for (int i = 2 * n - 2; i >= 0; i--) g[i] = std::min(g[i], g[i + 1]);
-    for (int i = 0; i < n; i++) far[i] = std::max(g[i], i + 1);
+    for (int i = 0; i < n; i++) far_[i] = std::max(g[i], i + 1);
 }
 
 struct Sums { std::vector<double> x, y, xx, xy, yy; };
@@ -88,11 +88,11 @@ inline double off(const std::vector<P> &p, const Sums &s, int i, int j) {
 
 // The best polygon that has point 0 as a corner: the places of its corners.
 inline std::vector<int> polygon(const std::vector<P> &p) {
-    int n = (int)p.size(); std::vector<int> far; straight(p, far);
+    int n = (int)p.size(); std::vector<int> far_; straight(p, far_);
     Sums s; for (auto v : {&s.x, &s.y, &s.xx, &s.xy, &s.yy}) v->assign(n + 1, 0);
     for (int i = 0; i < n; i++) { double x = p[i].x, y = p[i].y; s.x[i + 1] = s.x[i] + x; s.y[i + 1] = s.y[i] + y; s.xx[i + 1] = s.xx[i] + x * x; s.xy[i + 1] = s.xy[i] + x * y; s.yy[i + 1] = s.yy[i] + y * y; }
     // a side may go from i to j when the run one point longer at both ends is straight
-    std::vector<int> reach(n); for (int i = 0; i < n; i++) { int b = i ? i - 1 : n - 1, r = far[b] - (i ? 0 : n) - 1; reach[i] = std::max(i + 1, std::min(r, i + n - 3)); }
+    std::vector<int> reach(n); for (int i = 0; i < n; i++) { int b = i ? i - 1 : n - 1, r = far_[b] - (i ? 0 : n) - 1; reach[i] = std::max(i + 1, std::min(r, i + n - 3)); }
     std::vector<int> cnt(n + 1, 1 << 30), from(n + 1, 0); std::vector<double> pen(n + 1, 0); cnt[0] = 0;
     for (int i = 0; i < n; i++) for (int j = i + 1; j <= reach[i] && j <= n; j++) {
         if (cnt[i] + 1 > cnt[j]) continue;

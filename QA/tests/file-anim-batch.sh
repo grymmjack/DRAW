@@ -30,8 +30,8 @@ magick -size 64x16 xc:none "${BT_DRAW[@]}" "PNG32:$BT_T/plain.png"
 python3 "$BT_PY" put "$BT_T/plain.png" "$BT_T/sheet.png" drAn "$(python3 -c "import struct;print(struct.pack('<12h',1,16,16,0,0,4,1,10,2,2,1,3).hex())")"
 bt_run() { # IN ARGS... -> BT_RC, BT_OUT (stdout)
     local in=$1; shift
-    BT_OUT=$( cd "$DRAW_ROOT" && HOME="$BT_T/home" XDG_CONFIG_HOME="$BT_T/home/.config" XDG_DATA_HOME="$BT_T/home/.local/share" \
-      XDG_CACHE_HOME="$BT_T/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null 2>>"$BT_T/err.txt" )
+    BT_OUT=$( cd "$DRAW_ROOT" && HOME="$BT_T/home" XDG_CONFIG_HOME="$BT_T/home/.config" APPDATA="$BT_T/home/.config" XDG_DATA_HOME="$BT_T/home/.local/share" DRAW_DATA_DIR="$BT_T/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$BT_T/home/.cache" LOCALAPPDATA="$BT_T/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$in" "$@" </dev/null 2>>"$BT_T/err.txt" )
     BT_RC=$?
 }
 bt_lines() { grep -c "^$1 " <<< "$BT_OUT"; } # wrote | FAILED -> how many such lines

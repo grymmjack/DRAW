@@ -117,7 +117,7 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   layer is a code layer. Placed under the Layers panel (`DOCK_layerprops_place`).
 - **The form** (`LPP_make`): `UX_from_source%` of the layer's source - its `'$UX:INPUT`
   lines, its `'$UX:FORM` block, or a `NAME.html` / `.css` sidecar. An embedded source
-  with no file is written to `<cache>/CODE/FORMS/<layerId>/<its own name>` (the name
+  with no file is written to `<cache>/CODE/FORMS/<layerId>/<its own name>` (`FORMS-N` in DRAW N) (the name
   matters: a default form's id is the file name). `LPP_form_key$` = path + file stamps
   of the source and sidecars: any edit makes the form again; so does a theme change.
   Wrap `UX_from_source%` in `_DEST 0` (it draws).

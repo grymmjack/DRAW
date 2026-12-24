@@ -55,6 +55,9 @@ Found 2026-11-19 (overnight fleet run, all fixed on `qa-night-fixes`):
 15. **A picture that moves never settles**, so a plain `snap_region` waits its whole 1 s: two snaps of a 0.4 s loop
    came out three loops apart, the same picture ("frozen" palette-cycle-strip, every OS). `QA_SNAP_NOW=1 snap_region`.
 16. **An outside program's output** (an editor's log) comes after DRAW has settled: poll for it (textmode-editors).
+17. [Windows] **A background loop that imitates DRAW writing a file** must use builtins: each `sleep` / `date` / `cat`
+   is ~50 ms, so a file "empty for 60 ms" is empty for 0.3 s (instance-stale-slot, 2026-12-24). And "no compiler"
+   needs `USERPROFILE` elsewhere too: daw has one in `%USERPROFILE%\git\qb64pe` (layer-effects).
 
 **How to apply:** when a test passes on Linux and fails on Windows with "0 frames", an empty list, or an
 "X, wanted X" that looks identical, suspect these before DRAW. In a new test, wrap any path that goes into a

@@ -556,12 +556,12 @@ inline void one(char level, char c, Args a) {
 struct Way { int idx, share; };
 // Colour c as the nearest of the 16 colours, or one of them in a pattern over colour 0.
 inline Way nearest(uint32_t c, bool mix) {
-    State &s = st(); Way best = {0, 32}; double far = 1e18; uint32_t z = ega(s.pal[0]);
+    State &s = st(); Way best = {0, 32}; double far_ = 1e18; uint32_t z = ega(s.pal[0]);
     for (int i = 0; i < 16; i++) for (int k = 32; k >= 4; k -= 4) {
         if (k < 32 && (!mix || !i)) break;
         uint32_t p = ega(s.pal[i]); double d = k < 32 ? 200 : 0; // (as good: rather plain)
         for (int j = 0; j < 24; j += 8) { double v = (((p >> j) & 255) * k + ((z >> j) & 255) * (32 - k)) / 32.0 - ((c >> j) & 255); d += v * v; }
-        if (d < far) { far = d; best.idx = i; best.share = k; }
+        if (d < far_) { far_ = d; best.idx = i; best.share = k; }
     }
     return best;
 }
@@ -572,14 +572,14 @@ inline double off(const vtrace::P &p, const vtrace::P &a, const vtrace::P &b) {
     t = std::min(1.0, std::max(0.0, t)); return hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
 inline void thinout(const Loop &v, size_t a, size_t b, double tol, Loop &o) { // a and b stay (b not put)
-    size_t k = 0; double far = tol;
-    for (size_t i = a + 1; i < b; i++) { double d = off(v[i], v[a], v[b % v.size()]); if (d > far) { far = d; k = i; } }
+    size_t k = 0; double far_ = tol;
+    for (size_t i = a + 1; i < b; i++) { double d = off(v[i], v[a], v[b % v.size()]); if (d > far_) { far_ = d; k = i; } }
     if (k) { thinout(v, a, k, tol, o); thinout(v, k, b, tol, o); } else o.push_back(v[a]);
 }
 inline Loop simpler(const Loop &v, double tol) {
     if (v.size() < 5) return v;
-    size_t k = 0; double far = -1; // the corner furthest from the first
-    for (size_t i = 1; i < v.size(); i++) { double d = hypot(v[i].x - v[0].x, v[i].y - v[0].y); if (d > far) { far = d; k = i; } }
+    size_t k = 0; double far_ = -1; // the corner furthest from the first
+    for (size_t i = 1; i < v.size(); i++) { double d = hypot(v[i].x - v[0].x, v[i].y - v[0].y); if (d > far_) { far_ = d; k = i; } }
     Loop o; thinout(v, 0, k, tol, o); thinout(v, k, v.size(), tol, o); return o;
 }
 // One polygon a connected area: through the middles of its outermost pixels, a hole joined on by

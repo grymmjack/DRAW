@@ -158,10 +158,10 @@ inline double nearest(const Cub &c, P p, double &t) { // the t of the one-way pi
 struct Work {
     std::vector<Src> src; std::vector<Piece> pc; std::vector<P> pt; std::map<std::pair<int, int>, std::vector<int> > grid;
     int point(P p) {
-        const double G = .05; int gx = (int)std::floor(p.x / G), gy = (int)std::floor(p.y / G), best = -1; double far = EPS * 1.5;
+        const double G = .05; int gx = (int)std::floor(p.x / G), gy = (int)std::floor(p.y / G), best = -1; double far_ = EPS * 1.5;
         for (int y = gy - 1; y <= gy + 1; y++) for (int x = gx - 1; x <= gx + 1; x++) {
             std::map<std::pair<int, int>, std::vector<int> >::iterator f = grid.find(std::make_pair(x, y)); if (f == grid.end()) continue;
-            for (size_t i = 0; i < f->second.size(); i++) { double d = dist(pt[f->second[i]], p); if (d < far) { far = d; best = f->second[i]; } }
+            for (size_t i = 0; i < f->second.size(); i++) { double d = dist(pt[f->second[i]], p); if (d < far_) { far_ = d; best = f->second[i]; } }
         }
         if (best >= 0) return best;
         pt.push_back(p); grid[std::make_pair(gx, gy)].push_back((int)pt.size() - 1); return (int)pt.size() - 1;
@@ -304,8 +304,8 @@ inline void walk(Work &w, std::vector<Piece> &e, std::vector<Out> &out) { // e: 
             }
             if (next == (int)i) { closed = true; break; }
             if (next < 0 && !closed) { // a hair is missing (shapes that nearly touch along a way): over to where the outline goes on
-                double far = .5; if (dist(w.pt[at_], w.pt[start]) < far) { far = dist(w.pt[at_], w.pt[start]); next = -2; }
-                for (size_t j = 0; j < e.size(); j++) if (!used[j] && from[e[j].a].size() > to[e[j].a].size()) { double x = dist(w.pt[at_], w.pt[e[j].a]); if (x < far) { far = x; next = (int)j; } }
+                double far_ = .5; if (dist(w.pt[at_], w.pt[start]) < far_) { far_ = dist(w.pt[at_], w.pt[start]); next = -2; }
+                for (size_t j = 0; j < e.size(); j++) if (!used[j] && from[e[j].a].size() > to[e[j].a].size()) { double x = dist(w.pt[at_], w.pt[e[j].a]); if (x < far_) { far_ = x; next = (int)j; } }
                 if (next == -2) { closed = true; Piece q = e[k]; q.a = at_; q.b = start; q.c = straight(w.pt[at_], w.pt[start]); v.push_back(q); break; }
                 if (next >= 0) { Piece q = e[k]; q.a = at_; q.b = e[next].a; q.c = straight(w.pt[at_], w.pt[q.b]); v.push_back(q); k = next; continue; }
             }

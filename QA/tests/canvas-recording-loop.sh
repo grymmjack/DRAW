@@ -116,8 +116,8 @@ assert_no_crash
 draw_quit; draw_settle
 
 # --- the command line: DRAW.cfg / --option -----------------------------------------------------
-lp_cli() { ( cd "$DRAW_ROOT" && HOME="$LP_DIR/home" XDG_CONFIG_HOME="$LP_DIR/home/.config" XDG_DATA_HOME="$LP_DIR/home/.local/share" \
-    XDG_CACHE_HOME="$LP_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$LP_DIR/pic.png" "$@" </dev/null >>"$LP_DIR/cli.txt" 2>&1 ); }
+lp_cli() { ( cd "$DRAW_ROOT" && HOME="$LP_DIR/home" XDG_CONFIG_HOME="$LP_DIR/home/.config" APPDATA="$LP_DIR/home/.config" XDG_DATA_HOME="$LP_DIR/home/.local/share" DRAW_DATA_DIR="$LP_DIR/home/.local/share/DRAW" \
+    XDG_CACHE_HOME="$LP_DIR/home/.cache" LOCALAPPDATA="$LP_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$LP_DIR/pic.png" "$@" </dev/null >>"$LP_DIR/cli.txt" 2>&1 ); }
 mkdir -p "$LP_DIR/home"
 lp_cli --export-recording "$LP_DIR/cli.gif" --option CANVAS_RECORDING_LOOP=TRUE
 [[ "$(gif_loop "$LP_DIR/cli.gif")" == 0 ]] && pass "--export-recording .gif with --option CANVAS_RECORDING_LOOP=TRUE: loops forever" || fail "CLI GIF: '$(gif_loop "$LP_DIR/cli.gif")' $(tail -1 "$LP_DIR/cli.txt")"

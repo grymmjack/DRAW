@@ -37,8 +37,8 @@ bad() { FAIL=$((FAIL + 1)); echo "  ✗ $*"; }
 load() {
     rm -rf "$W/cfg" "$W/out"; mkdir -p "$W/cfg/DRAW" "$W/out"
     : > "$W/cfg/DRAW/MIGRATED_TO_NATIVE.txt"   # (no first-run "settings moved" dialog)
-    ( cd "$ROOT" && DISPLAY=$DISP XDG_CONFIG_HOME="$W/cfg" timeout 60 "$BIN" --load-preset "$1" </dev/null >/dev/null 2>&1
-      cd "$ROOT" && DISPLAY=$DISP XDG_CONFIG_HOME="$W/cfg" timeout 60 "$BIN" --export-controls "$W/out" </dev/null >/dev/null 2>&1 )
+    ( cd "$ROOT" && DISPLAY=$DISP XDG_CONFIG_HOME="$W/cfg" APPDATA="$W/cfg" timeout 60 "$BIN" --load-preset "$1" </dev/null >/dev/null 2>&1
+      cd "$ROOT" && DISPLAY=$DISP XDG_CONFIG_HOME="$W/cfg" APPDATA="$W/cfg" timeout 60 "$BIN" --export-controls "$W/out" </dev/null >/dev/null 2>&1 )
     OUT="$W/out/CONTROLS.md"
 }
 # key KEY "label part": the live table has KEY on an action whose label contains it

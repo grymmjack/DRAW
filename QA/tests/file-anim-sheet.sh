@@ -35,8 +35,8 @@ as_blob() { python3 -c "import struct,sys;print(struct.pack('<12h',1,16,16,0,0,4
 as_sheet() { python3 "$AS_PY" put "$AS_T/plain.png" "$AS_T/$2.png" drAn "$(as_blob "$1")"; } # LOOPMODE NAME
 as_export() { # IN OUT [ARGS...] -> DRAW's exit code in AS_RC
     local in=$1 out=$2; shift 2
-    ( cd "$DRAW_ROOT" && HOME="$AS_T/home" XDG_CONFIG_HOME="$AS_T/home/.config" XDG_DATA_HOME="$AS_T/home/.local/share" \
-      XDG_CACHE_HOME="$AS_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$in" "$@" --export-anim "$out" \
+    ( cd "$DRAW_ROOT" && HOME="$AS_T/home" XDG_CONFIG_HOME="$AS_T/home/.config" APPDATA="$AS_T/home/.config" XDG_DATA_HOME="$AS_T/home/.local/share" DRAW_DATA_DIR="$AS_T/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$AS_T/home/.cache" LOCALAPPDATA="$AS_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$in" "$@" --export-anim "$out" \
       </dev/null >>"$AS_T/log.txt" 2>&1 )
     AS_RC=$?
 }

@@ -67,6 +67,11 @@ check_popup() {
     dk_settle
     if ! popup_rect "$kind"; then fail "$label: no '$kind' popup was redrawn on top"; eval "$close"; return; fi
     info "$label: $PK at $PX,$PY ${PW}x$PH${COMP[*]:+ (beside it: ${COMP[*]})}"
+    # (a menu taller than the window slides: only the part in the window is there to look at,
+    # less the arrow strip at its cut edge; its bottom edge may be past it - below lies the desktop)
+    local cut=0
+    if (( PY < 0 )); then PH=$(( PH + PY )); PY=0; fi
+    if (( PY + PH > VIEWPORT_H )); then PH=$(( VIEWPORT_H - PY - 12 )); cut=1; info "$label: taller than the window"; fi
     load_wins
     local over=""
     for w in "${WINS[@]}"; do
@@ -74,15 +79,20 @@ check_popup() {
         if (( PX < wx + ww && PX + PW > wx && PY < wy + wh && PY + PH > wy )); then over+=" $wn"; fi
     done
     info "$label: over the windows:${over:- (none)}"
-    local bx=$PX bw=$PW
+    local bx=$PX bw=$PW fw=$PW fh=$PH
+    # ([macOS] the window's own border is drawn over its last column and row)
+    if [[ "$(uname)" == Darwin ]]; then
+        if (( PX + PW >= VIEWPORT_W )); then fw=$(( PW - 1 )); fi
+        if (( PY + PH >= VIEWPORT_H )); then fh=$(( PH - 1 )); fi
+    fi
     if (( fromx > PX )); then bw=$(( PW - (fromx - PX) )); bx=$fromx; fi
     snap_region $(( PX - 2 )) "$PY" 2 "$PH" "$label-L1"; local L1=$SNAP_RESULT
     snap_region $(( PX + PW )) "$PY" 2 "$PH" "$label-R1"; local R1=$SNAP_RESULT
     snap_region "$bx" $(( PY + PH )) "$bw" 2 "$label-B1"; local B1=$SNAP_RESULT
-    snap_region "$PX" "$PY" "$PW" 1 "$label-ftop"; local FT=$SNAP_RESULT
-    snap_region "$PX" $(( PY + PH - 1 )) "$PW" 1 "$label-fbot"; local FB=$SNAP_RESULT
-    snap_region "$PX" "$PY" 1 "$PH" "$label-fleft"; local FL=$SNAP_RESULT
-    snap_region $(( PX + PW - 1 )) "$PY" 1 "$PH" "$label-fright"; local FR=$SNAP_RESULT
+    snap_region "$PX" "$PY" "$fw" 1 "$label-ftop"; local FT=$SNAP_RESULT
+    snap_region "$PX" $(( PY + PH - 1 )) "$fw" 1 "$label-fbot"; local FB=$SNAP_RESULT
+    snap_region "$PX" "$PY" 1 "$fh" "$label-fleft"; local FL=$SNAP_RESULT
+    snap_region $(( PX + PW - 1 )) "$PY" 1 "$fh" "$label-fright"; local FR=$SNAP_RESULT
     local -a WO=()
     local ex=0 ey=0 ew=0 eh=0
     [[ -n "${PARENT_RECT:-}" ]] && read -r ex ey ew eh <<< "$PARENT_RECT"
@@ -99,11 +109,11 @@ check_popup() {
     if popup_rect "$kind"; then fail "$label: the popup did not close"; fi
     if (( fromx <= PX && PX >= 2 )) && ! on_comp $(( PX - 2 )) "$PY" 2 "$PH"; then snap_region $(( PX - 2 )) "$PY" 2 "$PH" "$label-L0"; assert_regions_same "$SNAP_RESULT" "$L1" "$label: the strip left of it is untouched" 0; fi
     if (( PX + PW + 2 <= VIEWPORT_W )) && ! on_comp $(( PX + PW )) "$PY" 2 "$PH"; then snap_region $(( PX + PW )) "$PY" 2 "$PH" "$label-R0"; assert_regions_same "$SNAP_RESULT" "$R1" "$label: the strip right of it is untouched" 0; fi
-    if (( PY + PH + 2 <= VIEWPORT_H )) && ! on_comp "$bx" $(( PY + PH )) "$bw" 2; then snap_region "$bx" $(( PY + PH )) "$bw" 2 "$label-B0"; assert_regions_same "$SNAP_RESULT" "$B1" "$label: the strip below it is untouched" 0; fi
+    if (( cut == 0 && PY + PH + 2 <= VIEWPORT_H )) && ! on_comp "$bx" $(( PY + PH )) "$bw" 2; then snap_region "$bx" $(( PY + PH )) "$bw" 2 "$label-B0"; assert_regions_same "$SNAP_RESULT" "$B1" "$label: the strip below it is untouched" 0; fi
     local f bad=""
-    local -a FR4=("$FT" "$FB")
+    local -a FR4=("$FT"); (( cut || fh < PH )) || FR4+=("$FB")
     on_comp "$PX" "$PY" 1 "$PH" || FR4+=("$FL")
-    on_comp $(( PX + PW - 1 )) "$PY" 1 "$PH" || FR4+=("$FR")
+    (( fw < PW )) || on_comp $(( PX + PW - 1 )) "$PY" 1 "$PH" || FR4+=("$FR")
     for f in "${FR4[@]}"; do one_color "$f" || bad+=" $(basename "$f")"; done
     if [[ -z "$bad" ]]; then pass "$label: its frame is whole (nothing drawn over it)"; else fail "$label: its frame is broken:$bad"; fi
     for i in "${!WINS[@]}"; do

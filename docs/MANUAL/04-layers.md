@@ -19,7 +19,7 @@ DRAW supports up to **64 layers** per canvas. The Layer Panel on the right lists
 | Move to top / bottom | `Ctrl+Shift+]` / `Ctrl+Shift+[` |
 | Rename | Right-click → Rename |
 
-You can also **drag a layer row** with the left mouse button to reorder. The panel shows where it will land: a **line** between two rows, indented as the layer will be, or a **group's row lit up** when it goes into that group. On a group, the top edge of its row means above it and the middle means into it. To put a layer below a group, drop it on the upper half of the next layer, or on the bottom edge of the last row. **Right-click** any layer for the full context menu (rename, duplicate, delete, group, blend mode, etc.).
+You can also **drag a layer row** with the left mouse button to reorder. The panel shows where it will land: a **line** between two rows, indented as the layer will be, or a **group's row lit up** when it goes into that group. On a group, the top edge of its row means above it and the middle means into it. To put a layer below a group, drop it on the upper half of the next layer, or on the bottom edge of the last row. **Right-click** any layer for the full context menu (rename, duplicate, delete, group, blend mode, etc.). On a short window the menu is taller than the screen: turn the wheel, or rest the pointer on the arrow at its cut edge, and it slides to the rest.
 
 > 🎨 **Try it — multi-layer sprite**
 > 1. Layer 1: scene/background.
@@ -114,6 +114,8 @@ To cycle a layer's blend mode without opening the dropdown, **`Shift`+Right-clic
 | Create empty group | `Ctrl+G` |
 | Group selected layers | `Ctrl+Shift+G` |
 | Ungroup | `Ctrl+Shift+U` |
+
+With the **Move tool**, a layer in a group moves alone. Select the group's own row to move everything in it.
 
 Groups can be nested arbitrarily and use a special **Pass Through** blend mode that lets each child blend naturally with what's below the group.
 

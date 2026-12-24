@@ -22,8 +22,8 @@ mkdir -p "$TC/home"
 QB="${QB64PE:-$HOME/git/qb64pe/qb64pe}"
 D="$DRAW_ROOT/QA/.dock-dump.txt"
 
-run() { local t=$1; shift; ( cd "$DRAW_ROOT"; mkdir -p "$TC/home/$t"; HOME="$TC/home/$t" XDG_CONFIG_HOME="$TC/home/$t/.config" XDG_DATA_HOME="$TC/home/$t/.local/share" \
-        XDG_CACHE_HOME="$TC/home/$t/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$TC/$t.out" 2>&1; echo $? > "$TC/$t.rc" ); }
+run() { local t=$1; shift; ( cd "$DRAW_ROOT"; mkdir -p "$TC/home/$t"; HOME="$TC/home/$t" XDG_CONFIG_HOME="$TC/home/$t/.config" APPDATA="$TC/home/$t/.config" XDG_DATA_HOME="$TC/home/$t/.local/share" DRAW_DATA_DIR="$TC/home/$t/.local/share/DRAW" \
+        XDG_CACHE_HOME="$TC/home/$t/.cache" LOCALAPPDATA="$TC/home/$t/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$TC/$t.out" 2>&1; echo $? > "$TC/$t.rc" ); }
 rc() { cat "$TC/$1.rc" 2>/dev/null; }
 said() { grep -v '^$' "$TC/$1.out" | sed 's/\x1b\[[0-9;]*m//g' | grep -i "$2" | tail -1; }
 NEW=(--new vga --new-set WIDTH=64 --new-set HEIGHT=48)
@@ -56,7 +56,7 @@ flat "$TC/each.png" "$TC/each-f.png"; flat "$TC/one.png" "$TC/one-f.png"
 [[ "$(differ "$TC/each-f.png" "$TC/one-f.png")" == 0 && "$(lit "$TC/each-f.png")" -gt 60 ]] \
     && pass "each and one draw the same picture ($(lit "$TC/each-f.png") lit)" || fail "each vs one: $(differ "$TC/each-f.png" "$TC/one-f.png") differ"
 if [[ -x "$QB" ]]; then
-    { echo '$CONSOLE:ONLY'; sed 's/^SCREEN _NEWIMAGE(64, 48, 32)$/DIM qa_s\&: qa_s\& = _NEWIMAGE(64, 48, 32): _DEST qa_s\&/' "$TC/prog.bas"; echo "_SAVEIMAGE \"$TC/prog.png\", qa_s&"; } > "$TC/progq.bas"
+    { echo '$CONSOLE:ONLY'; sed 's/^SCREEN _NEWIMAGE(64, 48, 32)$/DIM qa_s\&: qa_s\& = _NEWIMAGE(64, 48, 32): _DEST qa_s\&/' "$TC/prog.bas"; echo "_SAVEIMAGE \"$(native_path "$TC/prog.png")\", qa_s&"; } > "$TC/progq.bas"
     if "$QB" -w -x -o "$TC/prog.run" "$TC/progq.bas" >"$TC/qb.log" 2>&1; then
         env -u DISPLAY -u WAYLAND_DISPLAY timeout 20 "$TC/prog.run" >/dev/null 2>&1
         flat "$TC/prog.png" "$TC/prog-f.png"

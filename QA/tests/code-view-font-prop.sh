@@ -19,7 +19,7 @@ source "$DRAW_ROOT/QA/settings-ux-lib.sh"
 D="$DK_DUMP"
 DP_CODEVIEW=$(awk '$1=="CONST" && $2=="DP_CODEVIEW" {print $4; exit}' "$DRAW_ROOT/GUI/DOCK.BI")
 TAB_CODE=$(awk '$1=="CONST" && $2=="SETTINGS_TAB_CODE" {print $4; exit}' "$DRAW_ROOT/GUI/SETTINGS.BI")
-FONT="$DRAW_ROOT/ASSETS/FONTS/ARCADE + GAMES/Minecraftia.ttf"
+FONT="$(dk_native "$DRAW_ROOT/ASSETS/FONTS/ARCADE + GAMES/Minecraftia.ttf")"
 su_init CODE "$TAB_CODE"
 cv_read() { dk_settle; read -r _ C_VIS C_X C_Y C_W C_H C_RH C_RF C_RA C_SC C_NL C_FS C_LY C_LH C_BY C_HOV <<< "$(grep -m1 '^CODEV ' "$D")"
             read -r _ F_H F_W F_CH F_OWN F_PROP F_PW F_PL <<< "$(grep -m1 '^CODEVF ' "$D")"; }

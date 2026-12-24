@@ -23,8 +23,8 @@ magick "$AR_DIR/src.png" -depth 8 "BGRA:$AR_DIR/src.bgra"
 
 ar_export() { # IN OUT: DRAW opens IN and exports OUT, with its own config / data folders
     mkdir -p "$AR_DIR/home"
-    ( cd "$DRAW_ROOT" && HOME="$AR_DIR/home" XDG_CONFIG_HOME="$AR_DIR/home/.config" XDG_DATA_HOME="$AR_DIR/home/.local/share" \
-        XDG_CACHE_HOME="$AR_DIR/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$1" --export "$2" </dev/null >>"$AR_DIR/cli.txt" 2>&1 )
+    ( cd "$DRAW_ROOT" && HOME="$AR_DIR/home" XDG_CONFIG_HOME="$AR_DIR/home/.config" APPDATA="$AR_DIR/home/.config" XDG_DATA_HOME="$AR_DIR/home/.local/share" DRAW_DATA_DIR="$AR_DIR/home/.local/share/DRAW" \
+        XDG_CACHE_HOME="$AR_DIR/home/.cache" LOCALAPPDATA="$AR_DIR/home/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$1" --export "$2" </dev/null >>"$AR_DIR/cli.txt" 2>&1 )
 }
 
 assert_no_crash

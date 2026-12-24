@@ -128,6 +128,44 @@ SUB POPUP_MENU_place (anchorX AS INTEGER, anchorY AS INTEGER, popupW AS INTEGER,
 END SUB
 
 ''
+' Which screen edge cuts the menu: 1 the top, 2 the bottom, 3 both, 0 neither.
+FUNCTION POPUP_MENU_cut% (popupY AS INTEGER, popupH AS INTEGER)
+    POPUP_MENU_cut% = _IIF(popupY% < 0, 1, 0) + _IIF(popupY% + popupH% > SCRN.h&, 2, 0)
+END FUNCTION
+
+
+''
+' The strip under the pointer: -1 the top one, 1 the bottom one, 0 none. A strip
+' lies over the rows at a cut edge, so hits and hovers there are not theirs.
+FUNCTION POPUP_MENU_strip% (popupY AS INTEGER, popupH AS INTEGER, rawY AS INTEGER)
+    DIM cut AS INTEGER
+    POPUP_MENU_strip% = 0
+    cut = POPUP_MENU_cut%(popupY%, popupH%)
+    IF (cut AND 1) <> 0 _ANDALSO rawY% < POPUP_MENU_STRIP_H THEN POPUP_MENU_strip% = -1
+    IF (cut AND 2) <> 0 _ANDALSO rawY% >= SCRN.h& - POPUP_MENU_STRIP_H THEN POPUP_MENU_strip% = 1
+END FUNCTION
+
+
+''
+' A menu taller than the screen slides: move it by dy, its first row never below
+' the top edge, its last never above the bottom one. TRUE when it moved (a menu
+' that fits never does).
+' @param popupY INTEGER (in / out) Popup top Y
+' @param popupH INTEGER Popup height
+' @param dy INTEGER Pixels down (negative = up, towards the last rows)
+'
+FUNCTION POPUP_MENU_slide% (popupY AS INTEGER, popupH AS INTEGER, dy AS INTEGER)
+    DIM newY AS INTEGER
+    POPUP_MENU_slide% = FALSE
+    IF popupH% + 2 <= SCRN.h& THEN EXIT FUNCTION
+    newY = _MIN(1, _MAX(SCRN.h& - popupH% - 1, popupY% + dy%))
+    IF newY = popupY% THEN EXIT FUNCTION
+    popupY% = newY
+    POPUP_MENU_slide% = TRUE
+END FUNCTION
+
+
+''
 ' Returns the action value of the menu item at the given screen coordinates.
 ' Returns -2 if the point is outside the popup entirely, or -1 if over a
 ' divider or disabled item. Iterates rows top-to-bottom using variable row
@@ -148,6 +186,10 @@ FUNCTION POPUP_MENU_hit_value% (popupX AS INTEGER, popupY AS INTEGER, popupW AS 
 
     IF rawX% < popupX% OR rawX% >= popupX% + popupW% OR rawY% < popupY% OR rawY% >= popupY% + POPUP_MENU_total_height%(itemCount%, itemHeight%) THEN
         POPUP_MENU_hit_value% = -2
+        EXIT FUNCTION
+    END IF
+    IF POPUP_MENU_strip%(popupY%, POPUP_MENU_total_height%(itemCount%, itemHeight%), rawY%) <> 0 THEN
+        POPUP_MENU_hit_value% = -1
         EXIT FUNCTION
     END IF
 
@@ -194,6 +236,7 @@ FUNCTION POPUP_MENU_hover_row% (popupX AS INTEGER, popupY AS INTEGER, popupW AS 
 
     POPUP_MENU_hover_row% = -1
     IF rawX% < popupX% OR rawX% >= popupX% + popupW% OR rawY% < popupY% OR rawY% >= popupY% + POPUP_MENU_total_height%(itemCount%, itemHeight%) THEN EXIT FUNCTION
+    IF POPUP_MENU_strip%(popupY%, POPUP_MENU_total_height%(itemCount%, itemHeight%), rawY%) <> 0 THEN EXIT FUNCTION
 
     itemY% = popupY% + 2
     FOR itemRow% = 0 TO itemCount% - 1
@@ -239,6 +282,7 @@ SUB POPUP_MENU_render (dest AS LONG, popupX AS INTEGER, popupY AS INTEGER, popup
     DIM hotkeyX    AS INTEGER
     DIM rowH       AS INTEGER
     DIM divY       AS INTEGER
+    DIM cut        AS INTEGER
 
     oldDest& = _DEST
     oldFont& = _FONT
@@ -292,9 +336,29 @@ SUB POPUP_MENU_render (dest AS LONG, popupX AS INTEGER, popupY AS INTEGER, popup
         END IF
         itemY% = itemY% + rowH%
     NEXT itemRow%
+    IF dest& = SCRN.CANVAS& THEN ' a cut edge: a strip with an arrow (POPUP_MENU_slide)
+        cut% = POPUP_MENU_cut%(popupY%, popupH%)
+        IF cut% AND 1 THEN POPUP_MENU_strip_draw popupX%, popupW%, 0, -1
+        IF cut% AND 2 THEN POPUP_MENU_strip_draw popupX%, popupW%, SCRN.h& - POPUP_MENU_STRIP_H, 1
+    END IF
 
     _FONT oldFont&
     _DEST oldDest&
+END SUB
+
+
+''
+' One arrow strip across a cut menu (dirY -1 points up, 1 down), on _DEST.
+SUB POPUP_MENU_strip_draw (popupX AS INTEGER, popupW AS INTEGER, stripY AS INTEGER, dirY AS INTEGER)
+    DIM i AS INTEGER, midX AS INTEGER, tipY AS INTEGER, divAt AS INTEGER
+    LINE (popupX%, stripY%)-(popupX% + popupW% - 1, stripY% + POPUP_MENU_STRIP_H - 1), THEME.MENU_SUB_bg~&, BF
+    divAt = _IIF(dirY% < 0, stripY% + POPUP_MENU_STRIP_H - 1, stripY%)
+    LINE (popupX%, divAt)-(popupX% + popupW% - 1, divAt), THEME.MENU_SUB_divider~&
+    midX = popupX% + popupW% \ 2
+    tipY = stripY% + POPUP_MENU_STRIP_H \ 2 + 2 * dirY%
+    FOR i = 0 TO 3
+        LINE (midX - i, tipY - i * dirY%)-(midX + i, tipY - i * dirY%), THEME.MENU_SUB_fg~&
+    NEXT i
 END SUB
 
 

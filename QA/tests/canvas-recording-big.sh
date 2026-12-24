@@ -80,8 +80,8 @@ else
     draw_quit
     draw_settle
     mkdir -p "$CB_DIR/home" "$CB_DIR/seq"
-    ( cd "$DRAW_ROOT" && HOME="$CB_DIR/home" XDG_CONFIG_HOME="$CB_DIR/home/.config" XDG_DATA_HOME="$CB_DIR/home/.local/share" \
-        XDG_CACHE_HOME="$CB_DIR/home/.cache" timeout --foreground -k 5 180 "$DRAW_BIN" "$CB_DIR/big.png" --export-recording "$CB_DIR/seq/f.png" </dev/null >"$CB_DIR/cli.txt" 2>&1 )
+    ( cd "$DRAW_ROOT" && HOME="$CB_DIR/home" XDG_CONFIG_HOME="$CB_DIR/home/.config" APPDATA="$CB_DIR/home/.config" XDG_DATA_HOME="$CB_DIR/home/.local/share" DRAW_DATA_DIR="$CB_DIR/home/.local/share/DRAW" \
+        XDG_CACHE_HOME="$CB_DIR/home/.cache" LOCALAPPDATA="$CB_DIR/home/.cache" timeout --foreground -k 5 180 "$DRAW_BIN" "$CB_DIR/big.png" --export-recording "$CB_DIR/seq/f.png" </dev/null >"$CB_DIR/cli.txt" 2>&1 )
     CB_FILES=( "$CB_DIR"/seq/f_*.png )
     CB_NF=${#CB_FILES[@]}; [[ -f "${CB_FILES[0]}" ]] || CB_NF=0
     (( CB_NF == C_N )) && pass "--export-recording: $CB_NF frames" || fail "PNG sequence: $CB_NF files for $C_N frames ($(tail -2 "$CB_DIR/cli.txt" | tr '\n' ' '))"

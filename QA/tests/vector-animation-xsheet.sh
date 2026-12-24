@@ -57,6 +57,7 @@ vrow() { local s; s=$(vx_vec | cut -d' ' -f1); awk -v s="$s" '$1 == "ANIMXSR" &&
 
 lbn() { local v; v=$(vline ANIMLB | cut -d' ' -f2); echo $(( v != 0 )); }
 lb() { [[ "$(lbn)" == "$1" ]] || k KP_0; w "$(lbn)" "$1" "the lightbox (1) / the open sheet (0)"; }
+hist() { info "$(grep -m1 "^HIST " "$VX_DUMP") ${1:-}"; }
 xdrag() { local x y x2; x=$(span $1); y=$(vrow); x2=$(span $2); mouse_down $x $y; hover $(( (x + x2) / 2 )) $y; sleep 0.15; hover $x2 $y; sleep 0.3
     if [[ -n "${3:-}" ]]; then with_mods "$3" mouse_up; else mouse_up; fi; wait_for 0.6 "drop"; vx_settle; }
 
@@ -72,19 +73,20 @@ w "$A_FW/$(now 2)" "41/51 10 61 20" "FRAME W 41, RESIZE: frame 2's object starts
 undo; ap_anim; w "$A_FW/$(now 2)" "40/50 10 60 20" "Ctrl+Z"
 vx_cmd "animation panel"; vx_settle
 
-go 1; c 20 15; vx_cmd "key rotation"; vx_settle
+hist before; go 1; c 20 15; hist picked; vx_cmd "key rotation"; vx_settle; hist key
 w "$(keys R)" "1=0" "KEY ROTATION"
-go 1; k KP_8; vx_settle # (the X-sheet)
+go 1; P1="$(now 1)"; k KP_8; vx_settle # (the X-sheet)
+w "$(now 1)" "$P1" "numpad 8 opens the X-sheet and nudges nothing (with Num Lock off it is Up too)"
 LN=($(vline ANIMXSLN)); [[ ${#LN[@]} -ge 8 ]] && pass "the X-sheet has its lane: ${LN[*]:1}" || { fail "no lane row on the X-sheet"; screenshot "vector-animation-xsheet-fail"; }
 Y=$(vline ANIMXSLA | cut -d' ' -f3); X=$(( $(vline ANIMXSF | cut -d' ' -f3) - 60 ))
 right_click $X $(( Y + 5 )); wait_for 0.5 "the + LANE menu"; vx_settle
 IT=($(vline ANIMXLM)); w "$(( (${#IT[@]} - 4) / 2 ))" "6" "+ LANE lists the object's six"; key Escape; wait_for 0.3 "closed"; vx_settle
-R1="$(frs)"; xdrag 2 4; w "$(frs)" "1 4" "frame 2's drawing dragged to frame 4 (was $R1)"
+R1="$(frs)"; hist menu; xdrag 2 4; hist moved; w "$(frs)" "1 4" "frame 2's drawing dragged to frame 4 (was $R1)"
 undo; w "$(frs)" "1 2" "Ctrl+Z"
-xdrag 2 3 ctrl; w "$(frs)" "1 2 3" "with Ctrl: a copy"
+hist undone; xdrag 2 3 ctrl; hist copied; w "$(frs)" "1 2 3" "with Ctrl: a copy"
 screenshot "vector-animation-xsheet"
-undo; k KP_8; lb 0
-undo; w "$(keys R)" "" "the key undone"
+hist; undo; w "$(frs)" "1 2" "Ctrl+Z: no copy"; hist; k KP_8; lb 0
+undo; w "$(keys R)" "" "the key undone"; hist
 
 go 1; c 20 15; vx_cmd "key all"; vx_settle; w "$(grep -c '^VANMK ' "$VX_DUMP")" "6" "KEY ALL: six lanes"
 undo; w "$(grep -c '^VANMK ' "$VX_DUMP")" "0" "one undo"

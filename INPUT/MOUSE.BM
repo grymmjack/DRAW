@@ -8,6 +8,16 @@
 '
 $INCLUDEONCE
 
+''
+' The pixel a mouse position lies in: MOUSE_px%(_MOUSEX). _MOUSEX has a fraction (half pixels on
+' a Retina screen, any on a scaled one) and both \ and assigning to an INTEGER round it, so the
+' pointer on the right half of a pixel was on the next one: a stroke or a drag one off, every other
+' column ([macOS] 2026-12-24). Never write _MOUSEX \ n (QA/tests/mouse-half-pixel.sh looks).
+FUNCTION MOUSE_px% (v AS DOUBLE)
+    MOUSE_px% = INT(v + .01)
+END FUNCTION
+
+
 
 ''
 ' Returns TRUE if the given tool is allowed to operate in the apron region
@@ -73,7 +83,7 @@ SUB MOUSE_late_drain ()
     DIM n AS INTEGER, b AS INTEGER
     DO WHILE _MOUSEINPUT
         n = n + 1
-        MOUSE_smp_add _MOUSEX, _MOUSEY ' (next frame's stroke samples)
+        MOUSE_smp_add MOUSE_px%(_MOUSEX), MOUSE_px%(_MOUSEY) ' (next frame's stroke samples)
         MOUSE_LATE_WHEEL = MOUSE_LATE_WHEEL + _MOUSEWHEEL
         $IF MAC THEN
             MOUSE_LATE_HX = MOUSE_LATE_HX + _MOUSEWHEEL(1)
@@ -87,8 +97,8 @@ SUB MOUSE_late_drain ()
         NEXT
     LOOP
     IF n THEN
-        MOUSE.RAW_X% = _MOUSEX \ SCRN.displayScale%
-        MOUSE.RAW_Y% = _MOUSEY \ SCRN.displayScale%
+        MOUSE.RAW_X% = MOUSE_px%(_MOUSEX) \ SCRN.displayScale%
+        MOUSE.RAW_Y% = MOUSE_px%(_MOUSEY) \ SCRN.displayScale%
     END IF
 END SUB
 
@@ -197,7 +207,7 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
     MOUSE_late_clear
     DO WHILE _MOUSEINPUT
         MOUSE_FRAME_EVTS% = MOUSE_FRAME_EVTS% + 1
-        MOUSE_smp_add _MOUSEX, _MOUSEY
+        MOUSE_smp_add MOUSE_px%(_MOUSEX), MOUSE_px%(_MOUSEY)
         wheel_delta% = wheel_delta% + _MOUSEWHEEL
         $IF MAC THEN
             mac_hx! = mac_hx! + _MOUSEWHEEL(1)
@@ -222,7 +232,7 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
         END IF
     $END IF
     IF DEV_MODE% THEN
-        IF wheel_delta% <> 0 THEN INPUTS_log "[WHEEL] v=" + _TRIM$(STR$(wheel_delta%)) + " at " + _TRIM$(STR$(_MOUSEX \ SCRN.displayScale%)) + "," + _TRIM$(STR$(_MOUSEY \ SCRN.displayScale%)) + _IIF(MODIFIERS.shift%, " shift", "")
+        IF wheel_delta% <> 0 THEN INPUTS_log "[WHEEL] v=" + _TRIM$(STR$(wheel_delta%)) + " at " + _TRIM$(STR$(MOUSE_px%(_MOUSEX) \ SCRN.displayScale%)) + "," + _TRIM$(STR$(MOUSE_px%(_MOUSEY) \ SCRN.displayScale%)) + _IIF(MODIFIERS.shift%, " shift", "")
         $IF MAC THEN
             IF mac_hx! <> 0 THEN INPUTS_log "[WHEEL] h=" + _TRIM$(STR$(mac_hx!))
         $END IF
@@ -232,9 +242,9 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
 
     ' Get window coordinates and scale down by display scale to viewport coords.
     DIM evRawX AS INTEGER, evRawY AS INTEGER
-    MOUSE.WIN_X% = _MOUSEX: MOUSE.WIN_Y% = _MOUSEY ' (window px: GUI/PANEL-SURFACE maps a 1x panel with them)
-    evRawX% = _MOUSEX \ SCRN.displayScale%
-    evRawY% = _MOUSEY \ SCRN.displayScale%
+    MOUSE.WIN_X% = MOUSE_px%(_MOUSEX): MOUSE.WIN_Y% = MOUSE_px%(_MOUSEY) ' (window px: GUI/PANEL-SURFACE maps a 1x panel with them)
+    evRawX% = MOUSE_px%(_MOUSEX) \ SCRN.displayScale%
+    evRawY% = MOUSE_px%(_MOUSEY) \ SCRN.displayScale%
     $IF MAC THEN
         ' [macOS] mouseDragged is withheld until the app finishes activating after
         ' launch, so a drag begun in that gap freezes _MOUSEX (every QB64-PE GLFW
@@ -266,15 +276,18 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
         IF _SCALEDWIDTH > 0 _ANDALSO _WIDTH(0) > 0 THEN ptsPerImg# = (_SCALEDWIDTH / bScale#) / _WIDTH(0)
         MOUSE_MAC_SCALE! = SCRN.displayScale% * ptsPerImg#
         IF MOUSE_MAC_SCALE! <= 0 THEN MOUSE_MAC_SCALE! = 1
+        ' (from _MOUSEX itself, not the viewport pixel it rounds down to: at Display Scale 2
+        ' an origin taken on an odd window pixel put every position on an even one a
+        ' viewport pixel short until the next event - a stroke's stray point, 2026-12-24)
         IF MOUSE_FRAME_EVTS% > 0 OR NOT MOUSE_MAC_CALIBRATED% THEN
-            MOUSE_MAC_ORIGX!      = gcx - evRawX% * MOUSE_MAC_SCALE!
-            MOUSE_MAC_ORIGY!      = gcy - evRawY% * MOUSE_MAC_SCALE!
+            MOUSE_MAC_ORIGX!      = gcx - _MOUSEX * ptsPerImg#
+            MOUSE_MAC_ORIGY!      = gcy - _MOUSEY * ptsPerImg#
             MOUSE_MAC_CALIBRATED% = TRUE
             rawX%                 = evRawX%
             rawY%                 = evRawY%
         ELSEIF heldNow% THEN
-            rawX% = INT((gcx - MOUSE_MAC_ORIGX!) / MOUSE_MAC_SCALE!)
-            rawY% = INT((gcy - MOUSE_MAC_ORIGY!) / MOUSE_MAC_SCALE!)
+            rawX% = INT((gcx - MOUSE_MAC_ORIGX!) / MOUSE_MAC_SCALE! + 0.01)
+            rawY% = INT((gcy - MOUSE_MAC_ORIGY!) / MOUSE_MAC_SCALE! + 0.01)
         ELSE
             rawX% = evRawX%
             rawY% = evRawY%
@@ -287,6 +300,13 @@ SUB MOUSE_drain_update_state (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
     ' Store raw screen coordinates for GUI hover detection
     MOUSE.RAW_X% = rawX%
     MOUSE.RAW_Y% = rawY%
+
+    ' A layer menu is open: the wheel slides it (when it is taller than the screen) and
+    ' nothing under it - no zoom, no list scrolling away from the layer it belongs to
+    IF wheel_delta% <> 0 _ANDALSO LAYER_PANEL.ctxMenuOpen% THEN
+        LAYER_PANEL_ctx_menu_slide -3 * LAYER_CTX_ITEM_H * wheel_delta%
+        wheel_delta% = 0
+    END IF
 
     ' Lightbox: map through the view of the pane under the pointer (or the one a stroke started in)
     ANIM_LB_view_pick rawX%, rawY%
@@ -666,8 +686,8 @@ FUNCTION MOUSE_handle_refimg_reposition% ()
         wheel_delta% = wheel_delta% + _MOUSEWHEEL
         IF _MOUSEBUTTON(1) THEN b1% = TRUE
     LOOP
-    rawX% = _MOUSEX \ SCRN.displayScale%
-    rawY% = _MOUSEY \ SCRN.displayScale%
+    rawX% = MOUSE_px%(_MOUSEX) \ SCRN.displayScale%
+    rawY% = MOUSE_px%(_MOUSEY) \ SCRN.displayScale%
     
     ' Convert to canvas coordinates (canvas dimensions, centered in viewport)
     DIM zw      AS LONG, zh AS LONG, dx AS INTEGER, dy AS INTEGER
@@ -738,9 +758,9 @@ FUNCTION MOUSE_handle_image_import% ()
     DIM imp_zw   AS LONG, imp_zh AS LONG, imp_dx AS INTEGER, imp_dy AS INTEGER
 
     ' Get window coordinates and scale down by display scale to viewport coords
-    MOUSE.WIN_X% = _MOUSEX: MOUSE.WIN_Y% = _MOUSEY
-    imp_rawX% = _MOUSEX \ SCRN.displayScale%
-    imp_rawY% = _MOUSEY \ SCRN.displayScale%
+    MOUSE.WIN_X% = MOUSE_px%(_MOUSEX): MOUSE.WIN_Y% = MOUSE_px%(_MOUSEY)
+    imp_rawX% = MOUSE_px%(_MOUSEX) \ SCRN.displayScale%
+    imp_rawY% = MOUSE_px%(_MOUSEY) \ SCRN.displayScale%
 
     ' Store raw screen coordinates
     MOUSE.RAW_X% = imp_rawX%
@@ -1078,6 +1098,8 @@ SUB MOUSE_handle_layer_panel (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
             IF ctxHit% = -2 THEN
                 ' Click outside popup — close
                 LAYER_PANEL_ctx_menu_close
+            ELSEIF ABS(TIMER(.001) - LAYER_CTX_SLID_AT) < 0.35 THEN
+                ' on the arrow strip of a menu taller than the screen (or the row that just slid under the pointer there): it stays open
             ELSEIF ctxHit% = BLEND_PASS_THROUGH_POPUP_VALUE THEN
                 ' Pass Through — group-only
                 DIM ctxLayerPT AS INTEGER: ctxLayerPT% = LAYER_PANEL.ctxMenuLayer%
@@ -1529,6 +1551,7 @@ SUB MOUSE_handle_ui_autohide_restore (rawX AS INTEGER, rawY AS INTEGER)
     activelyDrawing% = ((MOUSE.B1% AND MOUSE.OLD_B1%) OR (MOUSE.B2% AND MOUSE.OLD_B2%)) OR shapeToolDrawing%
 
     IF CURRENT_TOOL% <> TOOL_NULL AND CURRENT_TOOL% <> TOOL_TEXT AND activelyDrawing% AND NOT SCRN.panning% AND NOT MOUSE.UI_CHROME_CLICKED% THEN
+        SCRN.shiftHold = TRUE ' the canvas keeps its place while the panels below hide (SCREEN_compute_layout_now)
         ' Treat the organizer, drawer and workflow buttons as part of the toolbar auto-hide region.
         IF SCRN.showToolbar% AND (TOOLBAR_is_over_button%(rawX%, rawY%) OR ORGANIZER_is_over_area%(rawX%, rawY%) OR DRAWER_is_over_area%(rawX%, rawY%) OR WF_is_over_area%(rawX%, rawY%)) THEN
             SCRN.showToolbar%           = FALSE
@@ -1603,6 +1626,7 @@ SUB MOUSE_handle_ui_autohide_restore (rawX AS INTEGER, rawY AS INTEGER)
     DIM canRestoreUI AS INTEGER
     canRestoreUI% = NOT MOUSE.B1% AND NOT shapeToolDrawing%
 
+    IF canRestoreUI% THEN SCRN.shiftHold = FALSE
     IF canRestoreUI% THEN
         DIM uiRestored AS INTEGER
         uiRestored% = FALSE
@@ -4602,8 +4626,8 @@ SUB WHEEL_zoom_at_cursor (zoomIn AS INTEGER)
     DIM oldZoom      AS SINGLE
     DIM mouseScreenX AS INTEGER, mouseScreenY AS INTEGER
     oldZoom!      = SCRN.zoom!
-    mouseScreenX% = _MOUSEX \ SCRN.displayScale%
-    mouseScreenY% = _MOUSEY \ SCRN.displayScale%
+    mouseScreenX% = MOUSE_px%(_MOUSEX) \ SCRN.displayScale%
+    mouseScreenY% = MOUSE_px%(_MOUSEY) \ SCRN.displayScale%
 
     IF zoomIn% THEN
         IF SCRN.zoom! < 0.25 - 0.0001 THEN

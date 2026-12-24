@@ -29,8 +29,8 @@ ASE_EXP="$DRAW_ROOT/QA/fixtures/aseprite-frames-f1.png"
 ASE_T="$(mktemp -d /tmp/draw-qa-ase-XXXXXX)"
 mkdir -p "$ASE_T/home"
 cp "$ASE_FX" "$ASE_T/in.aseprite"
-( cd "$DRAW_ROOT" && HOME="$ASE_T/home" XDG_CONFIG_HOME="$ASE_T/home/.config" XDG_DATA_HOME="$ASE_T/home/.local/share" \
-  XDG_CACHE_HOME="$ASE_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$ASE_T/in.aseprite" --export "$ASE_T/out.draw" \
+( cd "$DRAW_ROOT" && HOME="$ASE_T/home" XDG_CONFIG_HOME="$ASE_T/home/.config" APPDATA="$ASE_T/home/.config" XDG_DATA_HOME="$ASE_T/home/.local/share" DRAW_DATA_DIR="$ASE_T/home/.local/share/DRAW" \
+  XDG_CACHE_HOME="$ASE_T/home/.cache" LOCALAPPDATA="$ASE_T/home/.cache" timeout --foreground -k 5 60 "$DRAW_BIN" "$ASE_T/in.aseprite" --export "$ASE_T/out.draw" \
   </dev/null >"$ASE_T/log.txt" 2>&1 )
 ASE_RC=$?
 if [[ ! -s "$ASE_T/out.draw" ]]; then

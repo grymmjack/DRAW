@@ -46,8 +46,8 @@ vx_px() { python3 "$VX/px.py" px "$@" 2>&1 | tail -1; }
 vx_count() { python3 "$VX/px.py" count "$@" 2>&1 | tail -1; }
 vx_box() { python3 "$VX/px.py" box "$@" 2>&1 | tail -1; }
 vx_colors() { python3 "$VX/px.py" colors "$@" 2>&1 | tail -1; }
-vx_run() { local t=$1; shift; ( cd "$DRAW_ROOT"; mkdir -p "$VX/home/$t"; HOME="$VX/home/$t" XDG_CONFIG_HOME="$VX/home/$t/.config" XDG_DATA_HOME="$VX/home/$t/.local/share" \
-        XDG_CACHE_HOME="$VX/home/$t/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$VX/$t.out" 2>&1; echo $? > "$VX/$t.rc" ); }
+vx_run() { local t=$1; shift; ( cd "$DRAW_ROOT"; mkdir -p "$VX/home/$t"; HOME="$VX/home/$t" XDG_CONFIG_HOME="$VX/home/$t/.config" APPDATA="$VX/home/$t/.config" XDG_DATA_HOME="$VX/home/$t/.local/share" DRAW_DATA_DIR="$VX/home/$t/.local/share/DRAW" \
+        XDG_CACHE_HOME="$VX/home/$t/.cache" LOCALAPPDATA="$VX/home/$t/.cache" timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$VX/$t.out" 2>&1; echo $? > "$VX/$t.rc" ); }
 vx_rc() { cat "$VX/$1.rc" 2>/dev/null; }
 vx_said() { grep -v '^$' "$VX/$1.out" | tail -1 | sed 's/\x1b\[[0-9;]*m//g'; }
 vx_settle() { { hover 300 250; wait_for 0.15 "render"; hover 305 252; wait_for 0.15 "render"; } >&2; }

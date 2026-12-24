@@ -52,6 +52,13 @@ tkey alt+F1
 [[ "$(tmf | cut -d' ' -f1,3)" == "0 218" ]] && pass "Alt+F1: set 1, F1 = 218" || fail "Alt+F1: TMF $(tmf)"
 tkey F2
 [[ "$(tmc_ch)" == 191 ]] && pass "F2 types set 1's 191" || fail "F2 typed $(tmc_ch)"
+# a tap inside one frame (one batch, down and up microseconds apart): typed once, with its own modifiers
+cur() { grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f2; }
+C0=$(cur); raw_seq keydown F2 keyup F2; wait_for 0.35 "one-batch F2"; dk_settle; tg_read
+[[ "$(( $(cur) - C0 )) $(tmc_ch)" == "1 191" ]] && pass "a one-frame F2 types once" || fail "one-frame F2: column $C0 -> $(cur), char $(tmc_ch)"
+raw_seq keydown alt keydown F3 keyup F3 keyup alt; wait_for 0.35 "one-batch Alt+F3"; dk_settle; tg_read
+[[ "$(tmf | cut -d' ' -f1) $(( $(cur) - C0 ))" == "2 1" ]] && pass "a one-frame Alt+F3 picks set 3, types nothing" || fail "one-frame Alt+F3: TMF $(tmf), column $C0 -> $(cur)"
+tkey alt+F1
 assert_no_crash
 
 # 2 the dialog: > to set 2, F3 = A, F4 emptied, OK

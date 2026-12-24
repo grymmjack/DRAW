@@ -25,7 +25,7 @@ saved() { grep -q "^$1=$2\b" "$QA_CFG" && pass "$1=$2 saved" || fail "$1: saved 
 # pick VALUE in the open menu
 pick() {
     local ry rh
-    read -r ry rh _ <<< "$(row_of "$1")"
+    dk_lpmenu_show "$1"; ry=$DK_MR_Y; rh=$DK_MR_H
     if [[ -z "$ry" ]]; then fail "no menu row $1"; key Escape; return 1; fi
     click $(( M_X + M_W / 2 )) $(( ry + rh / 2 )); wait_for 0.6 "menu row $1"; dk_park; dk_settle
 }

@@ -5,7 +5,7 @@
 # panels :)" after the MyPaint palette's 1.5x "LOOKS STUNNING").
 #
 #   1. its title-bar menu offers 1.5x .. (DOCK_ACT_SCALE_HALF 30 + k)
-#   2. 1.5x: the window 3/4 of its Auto size (Auto = the display scale, 2 here),
+#   2. 1.5x: the window 3/4 of its Auto size (Auto = the display scale, 2 unless the run pins 1),
 #      COLOR_MIXER_SCALE=1.5 saved, the picture smoothed (bicubic: many more
 #      colours than the whole-step picture), dk_check clean
 #   3. 2.5x: 5/4 of Auto
@@ -29,6 +29,7 @@ colours() {
     [[ -f "$SNAP_RESULT" ]] && magick "$SNAP_RESULT" -format '%k' info: 2>/dev/null || echo 0
 }
 
+DS=${QA_DRAW_DS:-2}   # Auto = this display scale (a Retina Mac run pins 1)
 dk_begin
 win
 [[ -n "$W_X" ]] || fail "no colormixer window in the dump"
@@ -45,7 +46,7 @@ fi
 # --- 2. 1.5x ---------------------------------------------------------------------------
 if pick_scale 31 "1.5x"; then
     win
-    about "$W_W" "$AW" 4 3 && about "$W_H" "$AH" 4 3 && pass "1.5x: the window 3/4 of Auto (${AW}x$AH -> ${W_W}x$W_H)" || fail "1.5x: ${AW}x$AH -> ${W_W}x$W_H (want about $(( AW * 3 / 4 ))x$(( AH * 3 / 4 )))"
+    about "$W_W" "$AW" $(( DS * 2 )) 3 && about "$W_H" "$AH" $(( DS * 2 )) 3 && pass "1.5x: the window 1.5 / $DS of Auto (${AW}x$AH -> ${W_W}x$W_H)" || fail "1.5x: ${AW}x$AH -> ${W_W}x$W_H (want about $(( AW * 3 / 2 / DS ))x$(( AH * 3 / 2 / DS )))"
     saved COLOR_MIXER_SCALE 1.5
     C15=$(colours half15)
     (( C15 > C2 )) && pass "1.5x: smoothed ($C15 colours, $C2 at 2x)" || fail "1.5x: $C15 colours, $C2 at 2x - not smoothed?"
@@ -56,7 +57,7 @@ fi
 # --- 3. 2.5x ---------------------------------------------------------------------------
 if pick_scale 32 "2.5x"; then
     win
-    about "$W_W" "$AW" 4 5 && pass "2.5x: the window 5/4 of Auto ($AW -> $W_W)" || fail "2.5x: width $AW -> $W_W (want about $(( AW * 5 / 4 )))"
+    about "$W_W" "$AW" $(( DS * 2 )) 5 && pass "2.5x: the window 2.5 / $DS of Auto ($AW -> $W_W)" || fail "2.5x: width $AW -> $W_W (want about $(( AW * 5 / 2 / DS )))"
     saved COLOR_MIXER_SCALE 2.5
     dk_check "colormixer at 2.5x"
 fi

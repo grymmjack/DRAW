@@ -18,10 +18,10 @@ is "$(vx_rc a)" 0 "a .tti opens and goes out: $(vx_said a)"
 is "$(identify -format '%wx%h' "$VX/a.png")" 480x500 "its size"
 is "$(vx_colors "$VX/a.png")" 4 "black, yellow, red, white"
 is "$(vx_px "$VX/a.png" 14,90)" FF0000FF "red sixels"
-is "$(stat -c %s "$VX/out.bin")" 1000 ".bin: 1000 codes"
+is "$(qa_fsize "$VX/out.bin")" 1000 ".bin: 1000 codes"
 is "$(cat "$VX/out.txt")" 'https://edit.tf/#0:*' "an edit.tf link"
 is "$(tr -d '\r' < "$VX/out.tti" | grep '^PN\|^FL' | tr '\n' ' ')" 'PN,1A5* FL,101,102,103,104* ' "its number and links"
-is "$(( $(stat -c %s "$VX/out.t42") % 42 ))" 0 ".t42: whole packets"
+is "$(( $(qa_fsize "$VX/out.t42") % 42 ))" 0 ".t42: whole packets"
 for f in tti t42 bin txt; do
     vx_run "r$f" --teletext "$VX/out.$f" --export "$VX/$f.png"; is "$(vx_rc r$f)" 0 ".$f reads"; same "$VX/a.png" "$VX/$f.png" ".$f draws the same page"
 done

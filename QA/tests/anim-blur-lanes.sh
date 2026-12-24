@@ -66,8 +66,8 @@ bf_keyval() { # LANE FRAME VALUE - a key there, then its value typed
     double_click "$(bf_fmid "$2")" "$y"; bf_type "$3"
 }
 bf_batch() {
-    ( cd "$DRAW_ROOT" && HOME="$BF_DIR/home" XDG_CONFIG_HOME="$BF_DIR/home/.config" XDG_DATA_HOME="$BF_DIR/home/.local/share" \
-      XDG_CACHE_HOME="$BF_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$@" </dev/null >>"$BF_DIR/batch.txt" 2>&1 )
+    ( cd "$DRAW_ROOT" && HOME="$BF_DIR/home" XDG_CONFIG_HOME="$BF_DIR/home/.config" APPDATA="$BF_DIR/home/.config" XDG_DATA_HOME="$BF_DIR/home/.local/share" DRAW_DATA_DIR="$BF_DIR/home/.local/share/DRAW" \
+      XDG_CACHE_HOME="$BF_DIR/home/.cache" LOCALAPPDATA="$BF_DIR/home/.cache" timeout --foreground -k 5 90 "$DRAW_BIN" "$@" </dev/null >>"$BF_DIR/batch.txt" 2>&1 )
 }
 bf_px() { magick "$1" -format "%[hex:p{$2,$3}]" info: 2>/dev/null | tr 'A-F' 'a-f'; } # RRGGBBAA
 

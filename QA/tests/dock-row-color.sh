@@ -17,7 +17,9 @@
 #     disclosure rows toggle
 # Dump: ACPW x y w h side (the ACP wheel); ACPV x y w h open; CMXM x y w h open
 # panelH side; CMIX <sv x y w h> <hue x y w h> <hex x y w h> <focused> FG ...
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt COLOR_MIXER_VISIBLE=1 ADV_COLOR_PICKER_VISIBLE=1 ADV_COLOR_PICKER_VARIATIONS=FALSE COLOR_MIXER_MORE=FALSE TOOLTIPS_DISABLED=TRUE
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt COLOR_MIXER_VISIBLE=1 ADV_COLOR_PICKER_VISIBLE=1 ADV_COLOR_PICKER_VARIATIONS=FALSE COLOR_MIXER_MORE=FALSE TOOLTIPS_DISABLED=TRUE EDIT_BAR_VISIBLE=0 ADV_BAR_VISIBLE=0
+# (the two bars hidden: the row must hold the toolbox - wider since the vector tools - and the
+# 400 px mixer; short of that the dock leaves the mixer out)
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
 

@@ -42,7 +42,7 @@ tm_import() { # FILE: [IMPORT], type the name, Return; then the dump
     key Escape; wait_for 0.4 "nothing being edited"; dk_park; dk_settle
     tm_click 5 || return 1; wait_for 1.0 "the IMPORT dialog"
     type_text "$1"; wait_for 0.4 "typed"; key Return; wait_for 1.5 "imported $1"; dk_park; dk_settle; tm_read
-    (( TM_SLOT > 0 )) || { fail "$1: no TEXTMODE layer being edited after the import"; return 1; }
+    (( TM_SLOT > 0 )) || { fail "$1: no TEXTMODE layer being edited after the import"; screenshot "textmode-import-${1%.*}"; return 1; }
 }
 
 info "=== TEXTMODE import formats ==="

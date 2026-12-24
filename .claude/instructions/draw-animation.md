@@ -110,8 +110,9 @@ Grep before adding one (CLAUDE.md gotcha 17).
   dropped by `ANIM_numpad_code%` / `ANIM_numpad_inkey%`, so a numpad 4 does not also set
   opacity 40%.
 - **Num Lock off** sends arrows / Home / End / PgUp. `ANIM_keydown%(kc)` masks those
-  `_KEYDOWN` reads (22 sites in `INPUT/KEYBOARD.BM`) while that numpad key is held on a
-  sheet, so they don't also nudge / page.
+  `_KEYDOWN` reads while that numpad key is held on a sheet, so they don't also nudge / page.
+  Every arrow / page read in `INPUT/KEYBOARD.BM` goes through it, never a raw `_KEYDOWN(18432)`
+  (numpad 8 on the Mac moved the picked object a pixel, 2026-12-24).
 - **Laptop keys** go through the dispatcher (`INPUTS_register_all`): `Alt+,` / `Alt+.` /
   `Alt+Home` / `Alt+End` / `Alt+/`. They appear in SHORTCUTS.md's generated index.
 - QA: send Alt chords with the harness `key` (it holds the modifier for `_KEYDOWN`); raw

@@ -46,7 +46,7 @@ elif cmd == "tile":
     print("same" if got == want else f"got {got[:12]} want {want[:12]}")
 PY
 python3 "$TC/p.py" make "$TC"
-run() { local t=$1; shift; mkdir -p "$TC/home/$t"; ( cd "$DRAW_ROOT"; HOME="$TC/home/$t" XDG_CONFIG_HOME="$TC/home/$t/c" XDG_DATA_HOME="$TC/home/$t/d" XDG_CACHE_HOME="$TC/home/$t/k" \
+run() { local t=$1; shift; mkdir -p "$TC/home/$t"; ( cd "$DRAW_ROOT"; HOME="$TC/home/$t" XDG_CONFIG_HOME="$TC/home/$t/c" APPDATA="$TC/home/$t/c" XDG_DATA_HOME="$TC/home/$t/d" DRAW_DATA_DIR="$TC/home/$t/d/DRAW" XDG_CACHE_HOME="$TC/home/$t/k" LOCALAPPDATA="$TC/home/$t/k" \
         timeout --foreground -k 5 120 "$DRAW_BIN" "$@" </dev/null >"$TC/$t.out" 2>&1; echo $? > "$TC/$t.rc" ); }
 rc() { cat "$TC/$1.rc" 2>/dev/null; }
 
