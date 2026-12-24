@@ -10,6 +10,33 @@ Text modes tabs), compared with the pictures in the folder below.
 
 Draw them in any order. A tile with no picture shows its name, so nothing waits for one.
 
+## Snapping bar and cursor marks (2026-12-24)
+
+These go in two other folders, not in SYSTEMS. Transparent background.
+
+**Buttons:** `ASSETS/THEMES/DEFAULT/IMAGES/EDITBAR/<name>.png`, 16 x 16 like the rest of the bar.
+Until one exists its button shows a short word.
+
+| File | Button |
+|---|---|
+| `eb-snap.png` | All snapping on or off |
+| `eb-snap-grid.png` | Snap to grid |
+| `eb-snap-guides.png` | Snap to guides |
+| `eb-snap-slices.png` | Snap to slices |
+| `eb-snap-objects.png` | Snap to objects |
+| `eb-snap-pixels.png` | Snap to pixels |
+
+`eb-snap-grid.png` can wait: `COMMANDS/toggle-snap-to-grid.png` is 16 x 16 and does the same job.
+Angle snap, character grid and smart guides have icons already.
+
+**Cursor marks:** `ASSETS/THEMES/DEFAULT/IMAGES/<name>.png`, about 7 x 7. They sit beside the cursor
+of the Fill, Gradient and Transparency tools.
+
+| File | Mark | What to draw |
+|---|---|---|
+| `cursor-on-stroke.png` | The stroke is under the pointer | A short slanted line |
+| `cursor-on-fill.png` | The fill is under the pointer | A small box |
+
 ## First: this round (Apple and C64)
 
 Done: `Apple IIGS.png` (2026-12-23).
