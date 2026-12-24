@@ -37,6 +37,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Fill Adjust**: a custom brush no longer covers the handles while you adjust the fill.
 - **Transform by angle**: hold `Ctrl` in Perspective, Distort or Shear and an edge lands on the angles from Settings, `Ctrl+Shift` moves both corners. Undo and other edits wait until you apply or cancel the transform.
 - **Origin point**: a ring with the rotate, skew and scale handles that sets what they go round. Drag it anywhere, snap it to the center, a corner or a side, or use the nine ORIGIN buttons in Tool Options. Each object remembers its own. Edit > Transform has it on picture layers too.
+- **RESET** works in BRIGHTNESS / CONTRAST, HUE / SATURATION, LEVELS and COLOR BALANCE, PRESERVE BLACKS included. The button did nothing there.
 - **ADD LIVE EFFECT** always opens the effects panel. It closed the panel when that layer's effects were already open; a collapsed panel opens too.
 - **SNAP SELECTION TO PIXELS** (VECT menu): puts the selected nodes or objects on whole pixels after the fact.
 - **Stroke align**: a closed shape's stroke on its outline, outside or inside it.
