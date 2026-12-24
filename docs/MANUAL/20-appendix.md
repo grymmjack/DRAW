@@ -173,7 +173,7 @@ See [Ch. 21 — AI Image Generation](21-ai-generation.md).
 | --- | --- |
 | Workspace switcher | `Ctrl+Shift+W` |
 | Show what a workspace hid / hide it again | `Shift+F11` (inside a workspace) |
-| Move a panel (new column / stack / tab / float) | Drag its handle (title strip, layers header, top-edge grip) |
+| Move a panel (new column / stack / tab / float) | Drag its handle (title strip, layers header, top-edge grip). A row that turns red has no room for it |
 | Panel menu: Move to Left/Right, Collapse, Float / Dock Back, Scale (floating-panel family), Reset Arrangement, Close | Right-click a handle |
 | Close a panel | Click its [x] (floating title / grip, tabbed strip) or its menu's Close |
 | Pen Control presets: pick / Save / Rename / Delete / Open Presets Folder | Right-click the Pen Control panel |

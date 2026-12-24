@@ -224,6 +224,9 @@ joins the end of the innermost row, else a new row).
     the dump). Both relayout when they enter / leave a row (`fitRow`). Dump `ACPW x y w h side`,
     `CMXM ... side`. Test: `dock-row-color.sh`. Opening VARIATIONS / MORE widens the panel; a row
     wider than the window drops a slot (the panel hides) - keep them closed in a crowded row.
+  - **No room, no drop** (Rick 2026-12-24): a drag onto a row checks `DOCK_row_fits%` (every shown slot at
+    its least width at the height the row will have); without room the target is `DOCK_TGT_FULL`: red, NO ROOM
+    IN THIS ROW, and the panel stays where it was. Dump `DTGT kind x y w h`; test `dock-row-no-room.sh`.
   - **Bars in a row are one even grid:** `BL_bar_draw_h%` / `BL_hbar_w%` skip dividers and gaps there,
     so every column is full but the last (they used to end a column at each divider).
   - **Character map in a row:** stretchy (`DOCK_row_panel_box`: min 4 cells, basis 16), and

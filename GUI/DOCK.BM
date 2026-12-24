@@ -1902,6 +1902,65 @@ END SUB
 
 
 ''
+' The narrowest row slot s can be at row height h (as DOCK_lay_row lays it), once tab
+' notId has left it.
+FUNCTION DOCK_row_slot_least_w% (s AS INTEGER, h AS INTEGER, notId AS INTEGER)
+    DIM id AS INTEGER, th AS INTEGER, mn AS INTEGER, bs AS INTEGER, st AS INTEGER, t AS INTEGER
+    IF DOCK_SLOT(s).collapsed THEN DOCK_row_slot_least_w% = DOCK_ROW_COLLAPSED_W: EXIT FUNCTION
+    id = DOCK_slot_panel%(s)
+    IF id = notId THEN
+        id = DP_NONE
+        FOR t = 1 TO DOCK_SLOT(s).ntabs
+            IF DOCK_TAB(s, t) <> notId _ANDALSO DOCK_panel_shown%(DOCK_TAB(s, t)) THEN id = DOCK_TAB(s, t): EXIT FOR
+        NEXT t
+    END IF
+    IF id = DP_NONE THEN EXIT FUNCTION
+    IF DOCK_slot_titled%(s) THEN th = DOCK_TITLE_H
+    DOCK_row_panel_box id, h - th, mn, bs, st
+    IF st _ORELSE id = DP_ADVCP _ORELSE id = DP_MIXER THEN DOCK_row_slot_least_w% = mn ELSE DOCK_row_slot_least_w% = bs
+END FUNCTION
+
+
+''
+' Is there room in row c for the panel being moved - beside its panels, or as a tab of
+' slot tabS (0 = beside)? Without, DOCK_lay_row would leave the row's last panel out: it
+' vanished on the drop. (Rick 2026-12-24: "refuse the drop, it should be obvious if
+' there is no room")
+FUNCTION DOCK_row_fits% (c AS INTEGER, tabS AS INTEGER)
+    DIM mv AS INTEGER, s0 AS INTEGER, o AS INTEGER, s AS INTEGER, h AS INTEGER, room AS LONG, need AS LONG, others AS INTEGER
+    DIM mn AS INTEGER, bs AS INTEGER, st AS INTEGER, whole AS INTEGER, k AS INTEGER, n AS INTEGER, th AS INTEGER
+    mv = DOCK_UI.mvPanel: s0 = DPANEL(mv).slot
+    IF s0 THEN whole = (DOCK_SLOT(s0).ntabs = 1 _ORELSE DOCK_UI.mvGroup <> 0)
+    IF whole _ANDALSO tabS = 0 THEN
+        IF DOCK_SLOT(s0).col = c THEN DOCK_row_fits% = TRUE: EXIT FUNCTION ' (only its place in the row changes)
+    END IF
+    h = _MAX(DOCK_COL(c).h, DOCK_row_panel_min_h%(mv))
+    IF DOCK_COL(c).wpx <= 0 THEN h = _MAX(h, DOCK_row_want_h%(mv))
+    room = DOCK_COL(c).w
+    IF whole _ANDALSO DOCK_ROWS_FULL = 0 THEN ' (a side column it leaves empty gives its width to the rows)
+        k = DOCK_SLOT(s0).col
+        IF DOCK_is_row%(k) = 0 THEN
+            FOR o = 1 TO DOCK_MAX_SLOTS
+                s = DOCK_slot_at%(k, o): IF s = 0 THEN EXIT FOR
+                IF DOCK_SLOT(s).vis THEN n = n + 1
+            NEXT o
+            IF n = 1 THEN room = room + DOCK_COL(k).w
+        END IF
+    END IF
+    IF tabS _ORELSE DOCK_UI.mvGroup THEN th = DOCK_TITLE_H
+    DOCK_row_panel_box mv, h - th, mn, bs, st
+    IF st _ORELSE mv = DP_ADVCP _ORELSE mv = DP_MIXER THEN need = mn ELSE need = bs
+    FOR o = 1 TO DOCK_MAX_SLOTS
+        s = DOCK_slot_at%(c, o): IF s = 0 THEN EXIT FOR
+        IF DOCK_SLOT(s).vis _ANDALSO s <> tabS _ANDALSO (s <> s0 _ORELSE whole = 0) THEN
+            need = need + DOCK_row_slot_least_w%(s, h, mv): others = others + 1
+        END IF
+    NEXT o
+    DOCK_row_fits% = (others = 0 _ORELSE need <= room) ' (alone in its row a panel always shows)
+END FUNCTION
+
+
+''
 ' DOCK_drop_target over a row: near its outer / inner edge a new row before /
 ' after it, over a panel's left / right third a slot before / after it (its
 ' middle: a tab), over the empty rest the row's end. TRUE when (mx, my) is on
@@ -3181,7 +3240,13 @@ SUB DOCK_drop_target (mx AS INTEGER, my AS INTEGER)
         EXIT SUB
     END IF
     ' over a top / bottom row
-    IF DOCK_row_drop_target%(mx, my) THEN EXIT SUB
+    IF DOCK_row_drop_target%(mx, my) THEN
+        c = 0: s = 0
+        IF DOCK_UI.tgtKind = DOCK_TGT_SPLIT THEN c = DOCK_UI.tgtCol
+        IF DOCK_UI.tgtKind = DOCK_TGT_TAB THEN s = DOCK_UI.tgtSlot: c = DOCK_SLOT(s).col
+        IF c THEN IF DOCK_row_fits%(c, s) = 0 THEN DOCK_UI.tgtKind = DOCK_TGT_FULL
+        EXIT SUB
+    END IF
     ' over a column
     FOR c = 1 TO DOCK_MAX_COLS
         IF DOCK_COL(c).used _ANDALSO DOCK_COL(c).vis _ANDALSO DOCK_is_row%(c) = 0 THEN
@@ -3288,6 +3353,7 @@ SUB DOCK_drop_apply ()
     DIM grp(1 TO DOCK_MAX_TABS) AS INTEGER
     mv = DOCK_UI.mvPanel
     IF DOCK_UI.tgtKind = DOCK_TGT_NONE THEN EXIT SUB
+    IF DOCK_UI.tgtKind = DOCK_TGT_FULL THEN STATUS_flash "NO ROOM IN THAT ROW FOR " + UCASE$(DPANEL(mv).title): EXIT SUB
     ' moving a whole slot: remember its tabs (the active one moves first)
     IF DOCK_UI.mvGroup _ANDALSO DPANEL(mv).slot > 0 _ANDALSO DOCK_UI.tgtKind <> DOCK_TGT_FLOAT THEN
         s = DPANEL(mv).slot
@@ -3344,7 +3410,7 @@ FUNCTION DOCK_handle_move% (mx AS INTEGER, my AS INTEGER)
         IF DOCK_UI.mvActive THEN
             DOCK_drop_target mx, my
             ' a floating window follows the pointer unless it is over a dock target
-            IF DOCK_UI.mvFloat _ANDALSO (DOCK_UI.tgtKind = DOCK_TGT_NONE _ORELSE DOCK_UI.tgtKind = DOCK_TGT_FLOAT) THEN
+            IF DOCK_UI.mvFloat _ANDALSO (DOCK_UI.tgtKind = DOCK_TGT_NONE _ORELSE DOCK_UI.tgtKind = DOCK_TGT_FLOAT _ORELSE DOCK_UI.tgtKind = DOCK_TGT_FULL) THEN
                 ' snaps as it moves (like the native windows' drags): to the
                 ' other floating windows' edges and the work area, no overlap
                 DIM fmx AS INTEGER, fmy AS INTEGER, fpx AS INTEGER, fpy AS INTEGER, frg AS INTEGER
@@ -3354,7 +3420,7 @@ FUNCTION DOCK_handle_move% (mx AS INTEGER, my AS INTEGER)
                 IF frg THEN FPANEL_place frg, fmx, fmy, DPANEL(DOCK_UI.mvPanel).fw, DPANEL(DOCK_UI.mvPanel).fh, fpx, fpy
                 DPANEL(DOCK_UI.mvPanel).fx = fmx
                 DPANEL(DOCK_UI.mvPanel).fy = fmy
-                DOCK_UI.tgtKind = DOCK_TGT_NONE
+                IF DOCK_UI.tgtKind = DOCK_TGT_FLOAT THEN DOCK_UI.tgtKind = DOCK_TGT_NONE
                 DOCK_redraw
             END IF
             FRAME_IDLE% = FALSE
@@ -3366,8 +3432,9 @@ FUNCTION DOCK_handle_move% (mx AS INTEGER, my AS INTEGER)
             DOCK_redraw
         ELSEIF MOUSE.B1% = 0 THEN
             IF DOCK_UI.mvActive THEN
-                IF DOCK_UI.mvFloat _ANDALSO DOCK_UI.tgtKind = DOCK_TGT_NONE THEN
+                IF DOCK_UI.mvFloat _ANDALSO (DOCK_UI.tgtKind = DOCK_TGT_NONE _ORELSE DOCK_UI.tgtKind = DOCK_TGT_FULL) THEN
                     DOCK_float_moved DOCK_UI.mvPanel
+                    IF DOCK_UI.tgtKind = DOCK_TGT_FULL THEN DOCK_drop_apply ' (says why)
                 ELSE
                     DOCK_drop_apply
                 END IF
@@ -3486,9 +3553,13 @@ SUB DOCK_reblit_to_screen0 ()
     IF showTgt THEN
         x1 = CLNG(DOCK_UI.tgtX) * ds: y1 = CLNG(DOCK_UI.tgtY) * ds
         x2 = CLNG(DOCK_UI.tgtX + DOCK_UI.tgtW) * ds - 1: y2 = CLNG(DOCK_UI.tgtY + DOCK_UI.tgtH) * ds - 1
-        LINE (x1, y1)-(x2, y2), _RGBA32(80, 160, 255, 80), BF
+        IF DOCK_UI.tgtKind = DOCK_TGT_FULL THEN ' (red: refused)
+            LINE (x1, y1)-(x2, y2), _RGBA32(255, 60, 60, 80), BF
+        ELSE
+            LINE (x1, y1)-(x2, y2), _RGBA32(80, 160, 255, 80), BF
+        END IF
         FOR k = 0 TO ds - 1
-            LINE (x1 + k, y1 + k)-(x2 - k, y2 - k), _RGBA32(120, 190, 255, 230), B
+            LINE (x1 + k, y1 + k)-(x2 - k, y2 - k), _IIF(DOCK_UI.tgtKind = DOCK_TGT_FULL, _RGBA32(255, 110, 110, 230), _RGBA32(120, 190, 255, 230)), B
         NEXT k
         IF DOCK_UI.lbW > 0 THEN DOCK_reblit_rect DOCK_UI.lbX, DOCK_UI.lbY, DOCK_UI.lbW, DOCK_UI.lbH, ds
     END IF
@@ -3533,10 +3604,12 @@ SUB DOCK_move_render ()
             IF DOCK_is_row%(DOCK_UI.tgtCol) THEN lbl = lbl + ": beside here" ELSE lbl = lbl + ": stack here"
         CASE DOCK_TGT_TAB: lbl = lbl + ": add as a tab"
         CASE DOCK_TGT_FLOAT: lbl = lbl + ": float here"
+        CASE DOCK_TGT_FULL: lbl = lbl + ": NO ROOM IN THIS ROW"
         CASE DOCK_TGT_BAND
             IF DOCK_UI.tgtSide = DOCK_BAND_TOP THEN lbl = lbl + ": dock along the top" ELSE lbl = lbl + ": dock along the bottom"
         CASE ELSE: lbl = lbl + ": drop on a dock"
     END SELECT
+    lbl = UCASE$(lbl)
     ' the native windows draw over the canvas (this overlay included), so the
     ' label goes where none of them is (a dragged window is held in the work
     ' area and may lag the pointer, so it counts too)
@@ -4158,6 +4231,7 @@ FUNCTION DOCK_dump_state$ ()
     d = d + WZ_dump$ + lf ' floating windows front to back (GUI/WINZ)
     d = d + WF_dump$ ' workflow buttons (GUI/WORKFLOW)
     d = d + THEMEED_dump$ ' Theme Edit's elements tree + pick (CFG/THEME-EDIT)
+    d = d + "DTGT" + DOCK_n$(_IIF(DOCK_UI.mvActive, DOCK_UI.tgtKind, 0)) + DOCK_n$(DOCK_UI.tgtX) + DOCK_n$(DOCK_UI.tgtY) + DOCK_n$(DOCK_UI.tgtW) + DOCK_n$(DOCK_UI.tgtH) + CHR$(10) ' the drop target while a panel is moved (6 = no room)
     d = d + "DMENU" + DOCK_n$(DOCK_UI.menuOpen <> 0) + DOCK_n$(DOCK_UI.menuPanel) + DOCK_n$(DOCK_UI.hoverSlot) + DOCK_n$(DOCK_UI.menuX) + DOCK_n$(DOCK_UI.menuY) + DOCK_n$(DOCK_UI.menuW) + DOCK_n$(DOCK_UI.menuN) + lf
     ' DMENUR <row> <value> <y> <h> <checked>: each row of the open menu (a divider's value is -1)
     IF DOCK_UI.menuOpen THEN
@@ -5368,6 +5442,7 @@ FUNCTION DOCK_native_drag_end% (id AS INTEGER)
     DIM k AS INTEGER
     k = DOCK_UI.tgtKind
     IF DOCK_UI.mvCancel THEN k = DOCK_TGT_NONE
+    IF k = DOCK_TGT_FULL THEN DOCK_drop_apply: k = DOCK_TGT_NONE ' (says why; the window stays where it is)
     DOCK_UI.mvCancel = FALSE
     DOCK_UI.mvNative = FALSE: DOCK_UI.mvActive = FALSE
     IF DOCK_UI.mvPanel = id _ANDALSO k <> DOCK_TGT_NONE _ANDALSO k <> DOCK_TGT_FLOAT THEN
