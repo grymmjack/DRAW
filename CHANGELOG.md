@@ -52,6 +52,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Dragging layers**: the panel shows exactly where a layer lands. A line between two rows, indented as the layer will be, or the group's row lit up: into the group. A group can now be dropped next to as well as into, in the panel and on the X-sheet, and a moved group's undo and redo put it back exactly.
 - Fixed: a `--export` run given a file DRAW cannot read (an empty `.ans`, `.psd`, `.aseprite` ...) never ended. It says why and ends with exit code 1.
 - Fixed: a panel dropped into a dock row with no room for it vanished. The row turns red and the drop is refused.
+- Fixed: `Shift`+click on a layer's **fx** badge picked the layer instead of turning its live effects off and on.
 - Fixed: 19 effects were missing from the command palette.
 - Fixed: in TEXTMODE a quick tap of an F-key or an `Alt` / `Ctrl` key could do nothing on a slow machine.
 - Fixed: numpad 8 (the X-sheet) with Num Lock off also moved the picked object by a pixel.

@@ -23,7 +23,7 @@ A **live effect** changes how a layer looks. The pixels underneath stay as they 
 2. **Effects → ADD LIVE EFFECT...** The LAYER PROPERTIES panel shows the layer's effects.
 3. Choose one from **ADD**. Its settings appear below.
 
-A layer with effects has an **fx** badge in the layer panel. Click it to open the effects.
+A layer with effects has an **fx** badge in the layer panel. Click it to open the effects, `Shift`+click it to turn them all off or on.
 
 | Control | |
 |---|---|
