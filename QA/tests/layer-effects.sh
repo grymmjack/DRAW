@@ -33,7 +33,7 @@ is "$(vx_px "$VX/c.png" 25,20)" "FF0000FF" "POSTERIZE"; [[ "$(vx_rc x)" != 0 && 
 QB="${QB64PE:-$HOME/git/qb64pe/qb64pe}"
 vx_run d --option "CODE_QB64PE=$QB" "$VX/in.png" --effect DITHER --effect INVERT --export "$VX/d.png" --export "$VX/d.draw"
 [[ "$(vx_rc d)" == 0 && "$(vx_px "$VX/d.png" 5,5)" == 00000000 && "$(vx_box "$VX/d.png")" == "$(vx_box "$VX/in.png")" && "$(vx_px "$VX/d.png" 24,20 25,20 26,20 27,20)" != "379BCDFF 379BCDFF 379BCDFF 379BCDFF" ]] && pass "a code effect, then a shader" || fail "DITHER: rc $(vx_rc d) $(vx_px "$VX/d.png" 24,20 25,20 26,20 27,20) $(vx_said d)"
-vx_run q --option CODE_QB64PE=/nowhere/qb64pe "$VX/in.png" --effect DITHER --export "$VX/q.png"; [[ "$(vx_rc q)" != 0 && "$(cat "$VX/q.out")" == *"live effect DITHER"* ]] && pass "no compiler: said" || fail "no compiler: rc $(vx_rc q) $(cat "$VX/q.out")"
+USERPROFILE="$VX/home/q" vx_run q --option CODE_QB64PE=/nowhere/qb64pe "$VX/in.png" --effect DITHER --export "$VX/q.png"; [[ "$(vx_rc q)" != 0 && "$(cat "$VX/q.out")" == *"live effect DITHER"* ]] && pass "no compiler: said" || fail "no compiler: rc $(vx_rc q) $(cat "$VX/q.out")"
 info "--- panel ---"
 DRAW_EXTRA_ARGS="$VX/in.png --effect INVERT --effect STROKE"; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; assert_no_crash; key ctrl+0; wait_for 0.6 "fit"; vx_settle; screenshot "fx-start"

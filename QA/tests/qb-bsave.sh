@@ -154,6 +154,11 @@ R=$(python3 "$TC/qb.py" page "$TC" 2>&1 | tail -1)
 [[ "$(rc odd)" != 0 && ! -e "$TC/odd.bsv" ]] && grep -q "no SCREEN mode is 100 x 70" "$TC/odd.out" && pass "a size no SCREEN has: refused" || fail "odd size: exit $(rc odd), $(tail -1 "$TC/odd.out")"
 [[ "$(rc mine)" != 0 && "$(cat "$TC/mine.pal")" == "JASC-PAL" && ! -e "$TC/mine.bsv" ]] && pass "a .pal of another kind in the way: kept, export refused" || fail "mine.pal: exit $(rc mine), $(tail -1 "$TC/mine.out")"
 G=$(grep -c -E '^ *[0-9]+ +[0-9]+ +[0-9]+' "$DRAW_ROOT/ASSETS/PALETTES/VGA REAL (256).GPL")
-[[ "$(rc vga)" == 0 && "$G" == 256 && -s "$TC/vga.bsv" && ! -e "$TC/vga.pal" ]] && [[ "$(python3 -c "print(sorted(set(open('$TC/vga.bsv','rb').read()[7:])))")" == "[0, 1, 10, 40]" ]] && pass "the VGA REAL palette is SCREEN 13's own: colours 0 1 10 40, no .pal needed" || fail "VGA REAL: $G colors, exit $(rc vga), $(tail -1 "$TC/vga.out")"
+V=$(python3 - "$TC/vga.bsv" <<'P'
+import sys
+print(sorted(set(open(sys.argv[1], "rb").read()[7:])))
+P
+)
+[[ "$(rc vga)" == 0 && "$G" == 256 && -s "$TC/vga.bsv" && ! -e "$TC/vga.pal" ]] && [[ "$V" == "[0, 1, 10, 40]" ]] && pass "the VGA REAL palette is SCREEN 13's own: colours 0 1 10 40, no .pal needed" || fail "VGA REAL: $G colors, uses $V, .pal: $([[ -e "$TC/vga.pal" ]] && echo yes || echo no), exit $(rc vga), $(tail -1 "$TC/vga.out")"
 assert_no_crash
 rm -rf "$TC"

@@ -71,7 +71,10 @@ second
 stop_second
 
 # --- 3b. a slot file caught half-written (its DRAW rewrites it every few seconds) keeps its slot
-( while :; do : > "$REG/2.instance"; sleep 0.06; plant 2 "$(ospid "$LIVE")"; sleep 0.03; done ) & TORN=$!
+# (written with builtins only: on Windows every program started takes ~50 ms, and the file would be empty
+# for far longer than a DRAW ever leaves it)
+plant 2 "$(ospid "$LIVE")"; WHOLE=$(cat "$REG/2.instance"); GAP=0.06; [[ "${QA_OS:-}" == Windows ]] && GAP=0.01
+( while :; do : > "$REG/2.instance"; sleep $GAP; printf '%s\r\n' "$WHOLE" > "$REG/2.instance"; sleep 0.03; done ) & TORN=$!
 second
 [[ "$B_SLOT" == 3 ]] && pass "slot 2 empty for a moment at a time is not taken: the new DRAW is slot 3" || fail "with slot 2 being rewritten the new DRAW took slot '$B_SLOT' [$(/bin/ls "$REG")]"
 kill "$TORN" 2>/dev/null; wait "$TORN" 2>/dev/null
