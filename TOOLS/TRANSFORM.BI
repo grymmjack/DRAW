@@ -46,7 +46,7 @@ TYPE TRANSFORM_OBJ
                          ' transforming an irregular selection; 0 for rect / whole-layer. Used to
                          ' lift & erase ONLY masked pixels so in-bbox/out-of-mask content survives.
     ' Drag state
-    GRABBED        AS INTEGER ' -1 = none  0-3 = corner handle  4 = body drag
+    GRABBED        AS INTEGER ' -1 = none  0-3 = corner handle  4 = body drag  5 = the origin's ring
     DRAG_OFX       AS SINGLE  ' Offset from handle to mouse at press (canvas px)
     DRAG_OFY       AS SINGLE
     ' Status-bar display values
@@ -70,6 +70,7 @@ TYPE TRANSFORM_OBJ
     DID_DEMOTE     AS INTEGER ' TRUE if activate demoted the layer this session
     DEMOTE_LAYER   AS INTEGER ' layer slot that was demoted (rollback target)
     VECTOR         AS INTEGER ' TRUE: on a vector layer's selected objects (TOOLS/VECTOR-ARROW VECA_tf_*), no pixels
+    OG             AS INTEGER ' TRUE: the origin (TRANSFORM_PX / PY) was moved off the middle (TOOLS/ORIGIN)
     MODIFIED       AS INTEGER ' F5: TRUE once a handle drag / rotate actually changes the quad;
                             ' commit skips the undo record when still FALSE (Enter with no edit)
 END TYPE

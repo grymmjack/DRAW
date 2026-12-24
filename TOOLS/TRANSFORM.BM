@@ -825,6 +825,7 @@ SUB TRANSFORM_activate (mode AS INTEGER)
     TRANSFORM.PREV_TOOL      = CURRENT_TOOL%
     TRANSFORM.SELECTION_ONLY = FALSE ' this activation transforms PIXELS
 
+    ORG_tf_begin
     TRANSFORM_PREVIEW_IMG   = 0
     TRANSFORM_PREVIEW_DIRTY = TRUE
 
@@ -918,6 +919,7 @@ SUB TRANSFORM_activate_selection (mode AS INTEGER)
     TRANSFORM.PREV_TOOL      = CURRENT_TOOL%
     TRANSFORM.SELECTION_ONLY = TRUE ' this activation transforms the SELECTION, not pixels
 
+    ORG_tf_begin
     TRANSFORM_PREVIEW_IMG   = 0
     TRANSFORM_PREVIEW_DIRTY = TRUE
     SOUND_play SND_SELECTION
@@ -1008,7 +1010,9 @@ SUB TRANSFORM_commit ()
     ' change so Ctrl+Z restores the old outline (HISTORY_selection_stage/commit).
     IF TRANSFORM.SELECTION_ONLY THEN
         HISTORY_selection_stage
+        ORG_tf_keep_before
         TRANSFORM_warp_selection_mask
+        ORG_tf_keep_after
         HISTORY_selection_commit
         IF TRANSFORM.SRC_MASK < -1 THEN SAFE_FREEIMAGE TRANSFORM.SRC_MASK
         TRANSFORM.SRC_MASK = 0
@@ -1048,6 +1052,7 @@ SUB TRANSFORM_commit ()
     TRANSFORM_PREVIEW_DIRTY = TRUE
     TRANSFORM_compute_preview
     IF TRANSFORM_PREVIEW_IMG >= -1 THEN TRANSFORM_cancel : EXIT SUB
+    ORG_tf_keep_before
 
     DIM layImg AS LONG : layImg& = LAYERS(CURRENT_LAYER%).imgHandle&
     IF NOT HISTORY_IN_PROGRESS% AND LAYERS(CURRENT_LAYER%).historyId& > 0 AND layImg& < -1 THEN
@@ -1183,6 +1188,7 @@ SUB TRANSFORM_commit ()
     END IF
     TRANSFORM.SRC_MASK = 0
     TRANSFORM_free_preview
+    ORG_tf_keep_after
 
     TRANSFORM.ACTIVE  = FALSE
     TRANSFORM.GRABBED = -1
@@ -1308,6 +1314,7 @@ SUB TRANSFORM_render_overlay ()
         LINE (hsx(i%) - hSz%, hsy(i%) - hSz%)-(hsx(i%) + hSz%, hsy(i%) + hSz%), hClr~&, BF
         LINE (hsx(i%) - hSz%, hsy(i%) - hSz%)-(hsx(i%) + hSz%, hsy(i%) + hSz%), hOtl~&, B
     NEXT i%
+    ORG_tf_render
 
     _DEST oldDst&
 END SUB
@@ -1333,13 +1340,13 @@ SUB TRANSFORM_render_status (canvas AS LONG)
         CASE TRANSFORM_MODE_SCALE
             hint$ = "SCALE  |  SHIFT: lock aspect  |  Drag corners  |  ENTER: Apply  |  ESC: Cancel"
         CASE TRANSFORM_MODE_ROTATE
-            hint$ = "ROTATE  |  SHIFT: 15 deg snap  |  CTRL: angle snap  |  Drag corner  |  ENTER: Apply  |  ESC: Cancel"
+            hint$ = "ROTATE  |  SHIFT: 15 deg snap  |  CTRL: angle snap  |  Drag corner, or the ring: origin  |  ENTER: Apply  |  ESC: Cancel"
         CASE TRANSFORM_MODE_PERSPECTIVE
             hint$ = "PERSPECTIVE  |  SHIFT: wall projection  |  CTRL: angle snap  |  CTRL+SHIFT: both corners  |  Drag corners  |  ENTER: Apply  |  ESC: Cancel"
         CASE TRANSFORM_MODE_DISTORT
             hint$ = "DISTORT  |  CTRL: angle snap  |  CTRL+SHIFT: both corners  |  Drag corners  |  ENTER: Apply  |  ESC: Cancel"
         CASE TRANSFORM_MODE_SHEAR
-            hint$ = "SHEAR  |  CTRL: angle snap  |  Drag corners  |  ENTER: Apply  |  ESC: Cancel"
+            hint$ = "SHEAR  |  CTRL: angle snap  |  Drag corners, or the ring: origin  |  ENTER: Apply  |  ESC: Cancel"
         CASE ELSE
             hint$ = modeLabel$ + "  |  Drag corners  |  ENTER: Apply  |  ESC: Cancel"
     END SELECT
@@ -1368,7 +1375,12 @@ SUB TRANSFORM_mouse_press (rawX AS INTEGER, rawY AS INTEGER)
     _LOGINFO "TRANSFORM_mouse_press: raw=(" + STR$(rawX%) + "," + STR$(rawY%) + ") grabbed=" + STR$(grabbed%)
 
     DIM i AS INTEGER
-    IF grabbed% >= 0 THEN
+    IF ORG_tf_hit%(rawX%, rawY%, grabbed%) THEN ' the origin's ring
+        DIM ogX AS SINGLE, ogY AS SINGLE
+        TRANSFORM_raw_to_layer rawX%, rawY%, ogX!, ogY!
+        TRANSFORM.GRABBED = 5
+        TRANSFORM.DRAG_OFX = TRANSFORM_PX - ogX!: TRANSFORM.DRAG_OFY = TRANSFORM_PY - ogY!
+    ELSEIF grabbed% >= 0 THEN
         ' Snapshot handle positions for constrained modes
         FOR i% = 0 TO 3
             TRANSFORM_HX0(i%) = TRANSFORM_HX(i%)
@@ -1416,10 +1428,10 @@ END SUB
 SUB TRANSFORM_mouse_hold (rawX AS INTEGER, rawY AS INTEGER)
     IF NOT TRANSFORM.ACTIVE THEN EXIT SUB
     IF TRANSFORM.GRABBED < 0 THEN EXIT SUB
-    TRANSFORM.MODIFIED = TRUE ' F5: a handle is being dragged — this is a real edit
-
     DIM canX AS SINGLE, canY AS SINGLE
     TRANSFORM_raw_to_layer rawX%, rawY%, canX!, canY!
+    IF TRANSFORM.GRABBED = 5 THEN ORG_tf_drag canX! + TRANSFORM.DRAG_OFX, canY! + TRANSFORM.DRAG_OFY: EXIT SUB
+    TRANSFORM.MODIFIED = TRUE ' F5: a handle is being dragged — this is a real edit
 
     IF TRANSFORM.GRABBED = 4 THEN
         IF TRANSFORM.MODE = TRANSFORM_MODE_ROTATE THEN
@@ -1485,10 +1497,12 @@ SUB TRANSFORM_mouse_hold (rawX AS INTEGER, rawY AS INTEGER)
         IF MODIFIERS.ctrl% THEN byAngle = (tmode = TRANSFORM_MODE_PERSPECTIVE _ORELSE tmode = TRANSFORM_MODE_DISTORT _ORELSE tmode = TRANSFORM_MODE_SHEAR)
         IF byAngle THEN
             TRANSFORM_angle_drag g%, canX!, canY!
+            IF tmode = TRANSFORM_MODE_SHEAR _ANDALSO TRANSFORM.OG <> 0 THEN ORG_tf_hold
             tmode = 0
         ELSEIF tmode <> TRANSFORM_MODE_ROTATE THEN
             TRANSFORM_snap_layer canX!, canY!
         END IF
+        IF tmode = TRANSFORM_MODE_SCALE _ANDALSO TRANSFORM.OG <> 0 THEN ORG_tf_scale g%, canX!, canY!: tmode = 0 ' (round the origin)
 
         SELECT CASE tmode
 
@@ -1584,6 +1598,7 @@ SUB TRANSFORM_mouse_hold (rawX AS INTEGER, rawY AS INTEGER)
                 DIM shiftX AS SINGLE, shiftY AS SINGLE
                 shiftX! = canX! - TRANSFORM_HX0(g%)
                 shiftY! = canY! - TRANSFORM_HY0(g%)
+                IF TRANSFORM.OG THEN IF ORG_tf_shear%(g%, shiftX!, shiftY!) THEN EXIT SELECT
                 IF g% = 0 OR g% = 1 THEN
                     TRANSFORM_HX(0) = TRANSFORM_HX0(0) + shiftX! : TRANSFORM_HY(0) = TRANSFORM_HY0(0) + shiftY!
                     TRANSFORM_HX(1) = TRANSFORM_HX0(1) + shiftX! : TRANSFORM_HY(1) = TRANSFORM_HY0(1) + shiftY!
@@ -1593,6 +1608,7 @@ SUB TRANSFORM_mouse_hold (rawX AS INTEGER, rawY AS INTEGER)
                 END IF
 
         END SELECT
+        IF TRANSFORM.MODE = TRANSFORM_MODE_SHEAR _ANDALSO TRANSFORM.OG = 0 THEN ORG_tf_mid ' (an origin that was not moved is the middle)
     END IF
 
     TRANSFORM_PREVIEW_DIRTY = TRUE

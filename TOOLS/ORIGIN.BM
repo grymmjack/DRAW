@@ -1,0 +1,463 @@
+''
+' DRAW - TOOLS/ORIGIN.BM
+' =============================================================================
+' The origin point (ORG_): see TOOLS/ORIGIN.BI
+'
+$INCLUDEONCE
+
+SUB ORG_new_document
+    DIM i AS INTEGER
+    FOR i = 0 TO ORG_KEEP - 1: ORG_K(i).sig = "": NEXT i
+    ORG_KN = 0: ORG_CELL = -1
+END SUB
+
+' =============================================================================
+' THE NINE SPOTS
+' =============================================================================
+
+SUB ORG_quad_box (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE)
+    ORG_QX(0) = x1: ORG_QX(1) = x2: ORG_QX(2) = x2: ORG_QX(3) = x1
+    ORG_QY(0) = y1: ORG_QY(1) = y1: ORG_QY(2) = y2: ORG_QY(3) = y2
+END SUB
+
+SUB ORG_quad_tf
+    DIM i AS INTEGER
+    FOR i = 0 TO 3: ORG_QX(i) = TRANSFORM_HX(i): ORG_QY(i) = TRANSFORM_HY(i): NEXT i
+END SUB
+
+''
+' Where spot k (0 - 8) of the corners in ORG_QX / QY is.
+SUB ORG_spot (k AS INTEGER, x AS DOUBLE, y AS DOUBLE)
+    DIM u AS DOUBLE, v AS DOUBLE
+    u = (k MOD 3) / 2: v = (k \ 3) / 2
+    x = (1 - v) * ((1 - u) * ORG_QX(0) + u * ORG_QX(1)) + v * ((1 - u) * ORG_QX(3) + u * ORG_QX(2))
+    y = (1 - v) * ((1 - u) * ORG_QY(0) + u * ORG_QY(1)) + v * ((1 - u) * ORG_QY(3) + u * ORG_QY(2))
+END SUB
+
+''
+' The spot nearest to x, y within tol canvas pixels (-1 = none).
+FUNCTION ORG_near% (x AS DOUBLE, y AS DOUBLE, tol AS DOUBLE)
+    DIM k AS INTEGER, a AS DOUBLE, b AS DOUBLE, best AS DOUBLE
+    ORG_near% = -1: best = tol
+    FOR k = 0 TO 8
+        ORG_spot k, a, b
+        IF _HYPOT(a - x, b - y) < best THEN best = _HYPOT(a - x, b - y): ORG_near% = k
+    NEXT k
+END FUNCTION
+
+''
+' x, y of the ring being dragged: caught by a spot, else by the grid and the guides, else on
+' half pixels while SNAP TO PIXELS is on (a quarter turn then keeps shapes on the pixels).
+' Ctrl+Shift: none of it. Returns the spot, -1 = none.
+FUNCTION ORG_snap% (x AS DOUBLE, y AS DOUBLE)
+    DIM k AS INTEGER, sx AS SINGLE, sy AS SINGLE
+    ORG_snap% = -1
+    IF MODIFIERS.ctrl% _ANDALSO MODIFIERS.shift% THEN EXIT FUNCTION
+    k = ORG_near%(x, y, ORG_REACH / SCRN.zoom!)
+    IF k >= 0 THEN ORG_spot k, x, y: ORG_snap% = k: EXIT FUNCTION
+    IF CFG.VECTOR_SNAP% THEN x = INT(x * 2 + .5) / 2: y = INT(y * 2 + .5) / 2
+    sx = x: sy = y: TRANSFORM_snap_layer sx, sy: x = sx: y = sy
+END FUNCTION
+
+FUNCTION ORG_name$ (k AS INTEGER)
+    ORG_name$ = _TRIM$(MID$(ORG_NAMES, _IIF(k < 0, ORG_FREE, k) * 12 + 1, 12))
+END FUNCTION
+
+SUB ORG_say (k AS INTEGER)
+    STATUS_flash "ORIGIN: " + ORG_name$(k) + _IIF(k = ORG_MID, " (RESET)", "")
+END SUB
+
+''
+' The ring at viewport x, y; hot = it is held.
+SUB ORG_ring (x AS INTEGER, y AS INTEGER, hot AS INTEGER)
+    DIM r AS INTEGER, k AS INTEGER, c AS _UNSIGNED LONG, d AS INTEGER
+    r = THEME.TRANSFORM_FRAME_HANDLE_SIZE% + 1
+    FOR k = 0 TO 1 ' dark round it first: it shows on any colour
+        c = _IIF(k = 0, _RGB32(30, 30, 30), _IIF(hot, THEME.TRANSFORM_NODE_SEL_COLOR~&, THEME.TRANSFORM_ORIGIN_COLOR~&)): d = 1 - k
+        LINE (x - r - 2 - d, y - d)-(x - r + d, y + d), c, BF: LINE (x + r - d, y - d)-(x + r + 2 + d, y + d), c, BF
+        LINE (x - d, y - r - 2 - d)-(x + d, y - r + d), c, BF: LINE (x - d, y + r - d)-(x + d, y + r + 2 + d), c, BF
+        IF k = 0 THEN CIRCLE (x, y), r + 1, c: CIRCLE (x, y), r - 1, c
+        CIRCLE (x, y), r, c
+    NEXT k
+END SUB
+
+''
+' The pad's light: spot k now.
+SUB ORG_light (k AS INTEGER)
+    IF k = ORG_CELL THEN EXIT SUB
+    ORG_CELL = k
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+' =============================================================================
+' KEPT FOR SEVERAL OBJECTS AND PIXEL LAYERS
+' =============================================================================
+
+SUB ORG_put (sig AS STRING, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, og AS INTEGER, gx AS DOUBLE, gy AS DOUBLE)
+    DIM i AS INTEGER
+    i = ORG_KN MOD ORG_KEEP
+    ORG_K(i).sig = sig: ORG_K(i).x1 = x1: ORG_K(i).y1 = y1: ORG_K(i).x2 = x2: ORG_K(i).y2 = y2
+    ORG_K(i).og = og: ORG_K(i).gx = gx: ORG_K(i).gy = gy
+    ORG_KN = ORG_KN + 1
+END SUB
+
+''
+' The last one kept for sig with that box: TRUE and its place, or FALSE (none, or in the middle).
+FUNCTION ORG_get% (sig AS STRING, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, gx AS DOUBLE, gy AS DOUBLE)
+    DIM n AS LONG, i AS INTEGER
+    FOR n = ORG_KN - 1 TO _MAX(0, ORG_KN - ORG_KEEP) STEP -1
+        i = n MOD ORG_KEEP
+        IF ORG_K(i).sig = sig THEN
+            IF ABS(ORG_K(i).x1 - x1) + ABS(ORG_K(i).y1 - y1) + ABS(ORG_K(i).x2 - x2) + ABS(ORG_K(i).y2 - y2) < .01 THEN
+                IF ORG_K(i).og THEN gx = ORG_K(i).gx: gy = ORG_K(i).gy: ORG_get% = -1
+                EXIT FUNCTION
+            END IF
+        END IF
+    NEXT n
+END FUNCTION
+
+' =============================================================================
+' THE SELECTED VECTOR OBJECTS
+' =============================================================================
+
+''
+' The object when exactly one is selected (its number; 0 = none or several).
+FUNCTION ORG_one&
+    DIM i AS LONG, r AS LONG
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN IF r THEN EXIT FUNCTION ELSE r = i
+    NEXT i
+    IF r THEN IF LEN(VECX_others$) THEN EXIT FUNCTION
+    ORG_one& = r
+END FUNCTION
+
+FUNCTION ORG_sig$
+    DIM i AS LONG, s AS STRING, o AS STRING, p AS LONG, n AS LONG
+    s = "V" + MKL$(VECX_ID)
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).sel THEN s = s + MKL$(VEC_O(i).id)
+    NEXT i
+    o = VECX_others$: p = 1
+    DO WHILE p < LEN(o) ' (the other layers' ids; their boxes are in the box)
+        n = CVL(MID$(o, p + 4, 4))
+        s = s + "/" + MID$(o, p, 4) + MID$(o, p + 40, 4 * n)
+        p = p + 40 + 4 * n
+    LOOP
+    ORG_sig$ = s
+END FUNCTION
+
+''
+' Where the selection's origin is; TRUE when it has one of its own, else x, y = the middle.
+FUNCTION ORG_now% (gx AS DOUBLE, gy AS DOUBLE)
+    DIM x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, i AS LONG
+    IF VECA_box%(x1, y1, x2, y2) = 0 THEN EXIT FUNCTION
+    gx = (x1 + x2) / 2: gy = (y1 + y2) / 2
+    i = ORG_one&
+    IF i = 0 THEN ORG_now% = ORG_get%(ORG_sig$, x1, y1, x2, y2, gx, gy): EXIT FUNCTION
+    IF VEC_O(i).og THEN gx = VEC_O(i).gx: gy = VEC_O(i).gy: ORG_now% = -1
+END FUNCTION
+
+''
+' Kept for the several objects that are selected, where they are now.
+SUB ORG_keep_now (og AS INTEGER, gx AS DOUBLE, gy AS DOUBLE)
+    DIM x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    IF VECA_box%(x1, y1, x2, y2) THEN ORG_put ORG_sig$, x1, y1, x2, y2, og, gx, gy
+END SUB
+
+''
+' The selection's origin put at gx, gy (og FALSE: back in the middle). One object: an undo step.
+SUB ORG_set (og AS INTEGER, gx AS DOUBLE, gy AS DOUBLE)
+    DIM i AS LONG
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+    i = ORG_one&
+    IF i = 0 THEN ORG_keep_now og, gx, gy: EXIT SUB
+    IF VEC_O(i).og = 0 _ANDALSO og = 0 THEN EXIT SUB
+    IF VEC_O(i).og <> 0 _ANDALSO og <> 0 _ANDALSO ABS(VEC_O(i).gx - gx) + ABS(VEC_O(i).gy - gy) < .0001 THEN EXIT SUB
+    VECX_begin CURRENT_LAYER%
+    VEC_O(i).og = (og <> 0): VEC_O(i).gx = gx: VEC_O(i).gy = gy
+    VECX_commit CURRENT_LAYER%, _IIF(og, "Move Origin", "Reset Origin")
+    HISTORY_saved_this_frame% = TRUE
+END SUB
+
+''
+' TRUE when the ring shows with the arrow's handles (the box is in VECA.bx1 ...): always with
+' rotate + skew, with scale once it is moved; not where it would cover a small object.
+FUNCTION ORG_shown% (og AS INTEGER, gx AS DOUBLE, gy AS DOUBLE)
+    IF VECA.turn = 0 _ANDALSO og = 0 THEN EXIT FUNCTION
+    IF gx >= VECA.bx1 _ANDALSO gx <= VECA.bx2 _ANDALSO gy >= VECA.by1 _ANDALSO gy <= VECA.by2 THEN
+        IF _MAX(VECA.bx2 - VECA.bx1, VECA.by2 - VECA.by1) * SCRN.zoom! < 24 THEN EXIT FUNCTION
+    END IF
+    ORG_shown% = -1
+END FUNCTION
+
+''
+' A press at rawX, rawY on the arrow's ring, nearer to it than to handle k (-1 = none)?
+' TRUE: it is held (VECA.og, gx, gy; qx, qy = from the pointer to it).
+FUNCTION ORG_press% (rawX AS INTEGER, rawY AS INTEGER, k AS INTEGER)
+    DIM og AS INTEGER, gx AS DOUBLE, gy AS DOUBLE, x AS INTEGER, y AS INTEGER, d AS DOUBLE
+    og = ORG_now%(gx, gy)
+    IF ORG_shown%(og, gx, gy) = 0 THEN EXIT FUNCTION
+    TRANSFORM_layer_to_screen gx, gy, x, y
+    d = _HYPOT(rawX - x, rawY - y)
+    IF d > THEME.TRANSFORM_FRAME_HANDLE_SIZE% + 4 THEN EXIT FUNCTION
+    IF k >= 0 THEN VECA_place k, x, y: IF _HYPOT(rawX - x, rawY - y) < d THEN EXIT FUNCTION
+    VECA.og = og: VECA.gx = gx: VECA.gy = gy: VECA.qx = gx - VECA.px: VECA.qy = gy - VECA.py
+    ORG_press% = -1
+END FUNCTION
+
+SUB ORG_drag
+    DIM k AS INTEGER, x AS DOUBLE, y AS DOUBLE, now AS INTEGER
+    x = MOUSE.FX + VECA.qx: y = MOUSE.FY + VECA.qy
+    ORG_quad_box VECA.bx1, VECA.by1, VECA.bx2, VECA.by2
+    k = ORG_snap%(x, y): now = _IIF(k < 0, ORG_FREE, k)
+    VECA.og = (k <> ORG_MID): VECA.gx = x: VECA.gy = y
+    IF now <> ORG_CELL THEN ORG_say k
+    ORG_light now
+END SUB
+
+''
+' The arrow's ring, drawn (dx, dy = the canvas's corner on the screen), and the pad's light.
+SUB ORG_render (dx AS LONG, dy AS LONG, held AS INTEGER)
+    DIM og AS INTEGER, x AS DOUBLE, y AS DOUBLE, k AS INTEGER, z AS DOUBLE
+    IF held THEN og = VECA.og: x = VECA.gx: y = VECA.gy ELSE og = ORG_now%(x, y)
+    IF ORG_shown%(og, x, y) THEN ORG_ring dx + INT(x * SCRN.zoom!), dy + INT(y * SCRN.zoom!), VECA.mode = VECA_DO_ORG _ANDALSO VECA.moved <> 0
+    IF VECA.mode = VECA_DO_BOX THEN EXIT SUB
+    ORG_quad_box VECA.bx1, VECA.by1, VECA.bx2, VECA.by2
+    IF VECA.mode = VECA_DO_ORG THEN ' the nine spots while it is dragged
+        FOR k = 0 TO 8
+            ORG_spot k, x, y: z = SCRN.zoom!
+            LINE (dx + INT(x * z) - 1, dy + INT(y * z) - 1)-(dx + INT(x * z) + 1, dy + INT(y * z) + 1), THEME.TRANSFORM_ORIGIN_COLOR~&, BF
+        NEXT k
+        EXIT SUB
+    END IF
+    k = ORG_MID
+    IF og THEN k = ORG_near%(x, y, .01): IF k < 0 THEN k = ORG_FREE
+    ORG_light k
+END SUB
+
+' =============================================================================
+' THE TRANSFORM OVERLAY: TRANSFORM_PX / PY is its origin, TRANSFORM.OG = moved off the middle
+' =============================================================================
+
+FUNCTION ORG_tf_has% ' (Distort and Perspective go round nothing)
+    ORG_tf_has% = (TRANSFORM.ACTIVE <> 0 _ANDALSO TRANSFORM.MODE <= TRANSFORM_MODE_SHEAR)
+END FUNCTION
+
+FUNCTION ORG_tf_sig$
+    ORG_tf_sig$ = _IIF(TRANSFORM.SELECTION_ONLY, "S", "P") + MKL$(LAYERS(CURRENT_LAYER%).historyId&)
+END FUNCTION
+
+''
+' The overlay is up, its middle in PX / PY: the origin that is remembered.
+SUB ORG_tf_begin
+    DIM gx AS DOUBLE, gy AS DOUBLE
+    IF TRANSFORM.VECTOR THEN
+        TRANSFORM.OG = ORG_now%(gx, gy)
+    ELSE
+        TRANSFORM.OG = ORG_get%(ORG_tf_sig$, TRANSFORM.SRC_X, TRANSFORM.SRC_Y, TRANSFORM.SRC_X + TRANSFORM.SRC_W, TRANSFORM.SRC_Y + TRANSFORM.SRC_H, gx, gy)
+    END IF
+    IF TRANSFORM.OG THEN TRANSFORM_PX = gx: TRANSFORM_PY = gy
+    ORG_TF0 = TRANSFORM.OG: ORG_TFX = TRANSFORM_PX: ORG_TFY = TRANSFORM_PY
+END SUB
+
+''
+' The middle of the overlay's box as it is now (a pixel's corner values name its top left, so half a pixel on).
+SUB ORG_tf_mid
+    DIM x AS DOUBLE, y AS DOUBLE
+    ORG_quad_tf: ORG_spot ORG_MID, x, y
+    TRANSFORM_PX = x + _IIF(TRANSFORM.VECTOR, 0, .5): TRANSFORM_PY = y + _IIF(TRANSFORM.VECTOR, 0, .5)
+END SUB
+
+FUNCTION ORG_tf_shown%
+    IF ORG_tf_has% = 0 THEN EXIT FUNCTION
+    ORG_tf_shown% = (TRANSFORM.MODE <> TRANSFORM_MODE_SCALE _ORELSE TRANSFORM.OG <> 0)
+END FUNCTION
+
+''
+' A press at rawX, rawY on the overlay's ring (corner = the corner handle there, -1 = none)?
+FUNCTION ORG_tf_hit% (rawX AS INTEGER, rawY AS INTEGER, corner AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER, d AS DOUBLE
+    IF ORG_tf_shown% = 0 THEN EXIT FUNCTION
+    TRANSFORM_layer_to_screen TRANSFORM_PX, TRANSFORM_PY, x, y
+    d = _HYPOT(rawX - x, rawY - y)
+    IF d > THEME.TRANSFORM_FRAME_HANDLE_SIZE% + 4 THEN EXIT FUNCTION
+    IF corner >= 0 THEN TRANSFORM_layer_to_screen TRANSFORM_HX(corner), TRANSFORM_HY(corner), x, y: IF _HYPOT(rawX - x, rawY - y) < d THEN EXIT FUNCTION
+    ORG_tf_hit% = -1
+END FUNCTION
+
+''
+' The overlay's ring dragged to x, y (canvas pixels).
+SUB ORG_tf_drag (xIn AS SINGLE, yIn AS SINGLE)
+    DIM k AS INTEGER, x AS DOUBLE, y AS DOUBLE, now AS INTEGER
+    x = xIn: y = yIn
+    ORG_quad_tf
+    k = ORG_snap%(x, y): now = _IIF(k < 0, ORG_FREE, k)
+    IF now <> ORG_CELL THEN ORG_say k
+    ORG_tf_put k, x, y
+END SUB
+
+SUB ORG_tf_put (k AS INTEGER, x AS DOUBLE, y AS DOUBLE)
+    TRANSFORM.OG = (k <> ORG_MID)
+    IF TRANSFORM.OG THEN TRANSFORM_PX = x: TRANSFORM_PY = y ELSE ORG_tf_mid
+    ORG_light _IIF(k < 0, ORG_FREE, k)
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+SUB ORG_tf_render
+    DIM x AS INTEGER, y AS INTEGER, k AS INTEGER, a AS DOUBLE, b AS DOUBLE
+    IF ORG_tf_has% = 0 THEN ORG_light -1: EXIT SUB
+    ORG_quad_tf: k = ORG_MID
+    IF TRANSFORM.OG THEN k = ORG_near%((TRANSFORM_PX), (TRANSFORM_PY), .02): IF k < 0 THEN k = ORG_FREE
+    IF TRANSFORM.GRABBED = 5 THEN
+        FOR k = 0 TO 8
+            ORG_spot k, a, b: TRANSFORM_layer_to_screen a, b, x, y
+            LINE (x - 1, y - 1)-(x + 1, y + 1), THEME.TRANSFORM_ORIGIN_COLOR~&, BF
+        NEXT k
+    ELSE
+        ORG_light k
+    END IF
+    IF ORG_tf_shown% THEN TRANSFORM_layer_to_screen TRANSFORM_PX, TRANSFORM_PY, x, y: ORG_ring x, y, TRANSFORM.GRABBED = 5
+END SUB
+
+''
+' Shear with an origin of its own: corner g is dragged by sx, sy; its edge follows, the edge
+' across goes the other way, so that the origin stays. FALSE = the origin is on the dragged
+' edge (the edge across holds then, as without one).
+FUNCTION ORG_tf_shear% (g AS INTEGER, sx AS SINGLE, sy AS SINGLE)
+    DIM v AS DOUBLE, w AS DOUBLE, i AS INTEGER
+    v = ORG_tf_down#: IF g >= 2 THEN v = 1 - v ' (how far the origin is from the dragged edge: 1 = on the edge across)
+    IF ABS(v) < .02 THEN EXIT FUNCTION
+    FOR i = 0 TO 3
+        w = _IIF((i < 2) = (g < 2), 1, (v - 1) / v)
+        TRANSFORM_HX(i) = TRANSFORM_HX0(i) + sx * w: TRANSFORM_HY(i) = TRANSFORM_HY0(i) + sy * w
+    NEXT i
+    ORG_tf_shear% = -1
+END FUNCTION
+
+''
+' How far down the overlay's box at the start of the drag the origin is: 0 = its top edge, 1 = its bottom one.
+FUNCTION ORG_tf_down#
+    DIM ex AS DOUBLE, ey AS DOUBLE, fx AS DOUBLE, fy AS DOUBLE, d AS DOUBLE
+    ex = TRANSFORM_HX0(1) - TRANSFORM_HX0(0): ey = TRANSFORM_HY0(1) - TRANSFORM_HY0(0)
+    fx = TRANSFORM_HX0(3) - TRANSFORM_HX0(0): fy = TRANSFORM_HY0(3) - TRANSFORM_HY0(0)
+    d = ex * fy - ey * fx: IF ABS(d) < .0001 THEN EXIT FUNCTION
+    ORG_tf_down# = (ex * (TRANSFORM_PY - TRANSFORM_HY0(0)) - ey * (TRANSFORM_PX - TRANSFORM_HX0(0))) / d
+END FUNCTION
+
+''
+' How far along it: 0 = its left edge, 1 = its right one.
+FUNCTION ORG_tf_across#
+    DIM ex AS DOUBLE, ey AS DOUBLE, fx AS DOUBLE, fy AS DOUBLE, d AS DOUBLE
+    ex = TRANSFORM_HX0(1) - TRANSFORM_HX0(0): ey = TRANSFORM_HY0(1) - TRANSFORM_HY0(0)
+    fx = TRANSFORM_HX0(3) - TRANSFORM_HX0(0): fy = TRANSFORM_HY0(3) - TRANSFORM_HY0(0)
+    d = ex * fy - ey * fx: IF ABS(d) < .0001 THEN EXIT FUNCTION
+    ORG_tf_across# = ((TRANSFORM_PX - TRANSFORM_HX0(0)) * fy - (TRANSFORM_PY - TRANSFORM_HY0(0)) * fx) / d
+END FUNCTION
+
+''
+' After a shear by angle: the whole box moved so that the origin is where it was.
+SUB ORG_tf_hold
+    DIM u AS DOUBLE, v AS DOUBLE, x AS DOUBLE, y AS DOUBLE, i AS INTEGER
+    u = ORG_tf_across#: v = ORG_tf_down#
+    x = TRANSFORM_PX - (TRANSFORM_HX(0) + u * (TRANSFORM_HX(1) - TRANSFORM_HX(0)) + v * (TRANSFORM_HX(3) - TRANSFORM_HX(0)))
+    y = TRANSFORM_PY - (TRANSFORM_HY(0) + u * (TRANSFORM_HY(1) - TRANSFORM_HY(0)) + v * (TRANSFORM_HY(3) - TRANSFORM_HY(0)))
+    FOR i = 0 TO 3: TRANSFORM_HX(i) = TRANSFORM_HX(i) + x: TRANSFORM_HY(i) = TRANSFORM_HY(i) + y: NEXT i
+END SUB
+
+''
+' Scale with an origin of its own: corner g is at cx, cy; both ways alike with Shift. Like
+' the overlay's own scale it never turns the picture over. An origin on the dragged side: the side across holds.
+SUB ORG_tf_scale (g AS INTEGER, cx AS SINGLE, cy AS SINGLE)
+    DIM a AS DOUBLE, b AS DOUBLE, sx AS DOUBLE, sy AS DOUBLE, o AS INTEGER, i AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    o = (g + 2) MOD 4: a = TRANSFORM_PX: b = TRANSFORM_PY
+    IF ABS(TRANSFORM_HX0(g) - a) < .5 THEN a = TRANSFORM_HX0(o)
+    IF ABS(TRANSFORM_HY0(g) - b) < .5 THEN b = TRANSFORM_HY0(o)
+    sx = 1: sy = 1
+    IF ABS(TRANSFORM_HX0(g) - a) > .01 THEN sx = ABS((cx - a) / (TRANSFORM_HX0(g) - a))
+    IF ABS(TRANSFORM_HY0(g) - b) > .01 THEN sy = ABS((cy - b) / (TRANSFORM_HY0(g) - b))
+    IF MODIFIERS.shift% THEN IF ABS(sx - 1) > ABS(sy - 1) THEN sy = sx ELSE sx = sy
+    x1 = a + (TRANSFORM_HX0(0) - a) * sx: x2 = a + (TRANSFORM_HX0(2) - a) * sx
+    y1 = b + (TRANSFORM_HY0(0) - b) * sy: y2 = b + (TRANSFORM_HY0(2) - b) * sy
+    FOR i = 0 TO 3
+        TRANSFORM_HX(i) = _IIF(i = 0 _ORELSE i = 3, x1, x2): TRANSFORM_HY(i) = _IIF(i < 2, y1, y2)
+    NEXT i
+    IF TRANSFORM.SRC_W > 0 THEN TRANSFORM.SCALE_X = (x2 - x1 + 1) / TRANSFORM.SRC_W
+    IF TRANSFORM.SRC_H > 0 THEN TRANSFORM.SCALE_Y = (y2 - y1 + 1) / TRANSFORM.SRC_H
+END SUB
+
+''
+' A pixel transform is being applied, the overlay still up: the origin is kept for the
+' picture as it was (an undo brings that back).
+SUB ORG_tf_keep_before
+    DIM i AS INTEGER, x AS DOUBLE, y AS DOUBLE
+    IF ORG_tf_has% = 0 _ORELSE (TRANSFORM.OG = 0 _ANDALSO ORG_TF0 = 0) THEN EXIT SUB
+    FOR i = 0 TO 3: TRANSFORM_HX0(i) = TRANSFORM_HX(i): TRANSFORM_HY0(i) = TRANSFORM_HY(i): NEXT i
+    x = TRANSFORM.SRC_X + ORG_tf_across# * (TRANSFORM.SRC_W - 1): y = TRANSFORM.SRC_Y + ORG_tf_down# * (TRANSFORM.SRC_H - 1)
+    ORG_put ORG_tf_sig$, TRANSFORM.SRC_X, TRANSFORM.SRC_Y, TRANSFORM.SRC_X + TRANSFORM.SRC_W, TRANSFORM.SRC_Y + TRANSFORM.SRC_H, TRANSFORM.OG, x, y
+END SUB
+
+''
+' ... and, applied, for the picture as it is now.
+SUB ORG_tf_keep_after
+    DIM x AS DOUBLE, y AS DOUBLE, w AS DOUBLE, h AS DOUBLE
+    IF TRANSFORM.MODE > TRANSFORM_MODE_SHEAR _ORELSE (TRANSFORM.OG = 0 _ANDALSO ORG_TF0 = 0) THEN EXIT SUB
+    IF SELECTION_has_active% THEN
+        x = MARQUEE.BOX.x: y = MARQUEE.BOX.y: w = MARQUEE.BOX.w: h = MARQUEE.BOX.h
+    ELSE
+        SMART_GUIDES_compute_bbox CURRENT_LAYER%
+        IF SG_BBOXES(CURRENT_LAYER%).valid% = 0 THEN EXIT SUB
+        x = SG_BBOXES(CURRENT_LAYER%).x1%: y = SG_BBOXES(CURRENT_LAYER%).y1%
+        w = SG_BBOXES(CURRENT_LAYER%).x2% - x + 1: h = SG_BBOXES(CURRENT_LAYER%).y2% - y + 1
+    END IF
+    ORG_put ORG_tf_sig$, x, y, x + w, y + h, TRANSFORM.OG, (TRANSFORM_PX), (TRANSFORM_PY)
+END SUB
+
+''
+' The overlay on vector objects, applied: the origin it ended with onto the one object (its step is still open).
+SUB ORG_tf_onto_object
+    DIM i AS LONG
+    IF ORG_tf_has% = 0 THEN EXIT SUB
+    i = ORG_one&: IF i = 0 THEN EXIT SUB
+    VEC_O(i).og = (TRANSFORM.OG <> 0): VEC_O(i).gx = TRANSFORM_PX: VEC_O(i).gy = TRANSFORM_PY
+END SUB
+
+FUNCTION ORG_tf_changed% ' (only the ring was moved)
+    ORG_tf_changed% = (ORG_tf_has% _ANDALSO (TRANSFORM.OG <> ORG_TF0 _ORELSE (TRANSFORM.OG <> 0 _ANDALSO ABS(TRANSFORM_PX - ORG_TFX) + ABS(TRANSFORM_PY - ORG_TFY) > .001)))
+END FUNCTION
+
+' =============================================================================
+' THE PAD IN THE TOOL OPTIONS BAR
+' =============================================================================
+
+''
+' Its button k (0 - 8) is pressed.
+SUB ORG_pad (k AS INTEGER)
+    DIM x AS DOUBLE, y AS DOUBLE
+    IF TRANSFORM.ACTIVE THEN
+        IF ORG_tf_has% = 0 THEN EXIT SUB
+        ORG_quad_tf: ORG_spot k, x, y: ORG_tf_put k, x, y: ORG_say k
+        EXIT SUB
+    END IF
+    IF VECX_use%(CURRENT_LAYER%) = 0 _ORELSE VECA.mode <> VECA_DO_NONE THEN EXIT SUB
+    IF VECA_box%(VECA.bx1, VECA.by1, VECA.bx2, VECA.by2) = 0 THEN STATUS_flash "NO OBJECT SELECTED - CLICK ONE": EXIT SUB
+    ORG_quad_box VECA.bx1, VECA.by1, VECA.bx2, VECA.by2
+    ORG_spot k, x, y
+    ORG_set (k <> ORG_MID), x, y
+    ORG_say k: SOUND_play SND_SELECTION
+END SUB
+
+''
+' QA: ORG <overlay> <own> <x> <y> <shown> <its viewport x y> <the pad's light>
+FUNCTION ORG_dump$
+    DIM og AS INTEGER, x AS DOUBLE, y AS DOUBLE, sx AS INTEGER, sy AS INTEGER, sh AS INTEGER
+    IF TRANSFORM.ACTIVE THEN
+        og = TRANSFORM.OG: x = TRANSFORM_PX: y = TRANSFORM_PY: sh = ORG_tf_shown%
+    ELSEIF VECA_wants% _ANDALSO VECA.mode = VECA_DO_NONE THEN ' (a drag's box is not to be touched)
+        og = ORG_now%(x, y)
+        IF VECA_box%(VECA.bx1, VECA.by1, VECA.bx2, VECA.by2) THEN sh = ORG_shown%(og, x, y)
+    ELSE
+        EXIT FUNCTION
+    END IF
+    TRANSFORM_layer_to_screen x, y, sx, sy
+    ORG_dump$ = "ORG" + DOCK_n$(ABS(TRANSFORM.ACTIVE <> 0)) + DOCK_n$(ABS(og <> 0)) + " " + VEC_f$(x) + " " + VEC_f$(y) + DOCK_n$(ABS(sh <> 0)) + DOCK_n$(sx) + DOCK_n$(sy) + DOCK_n$(ORG_CELL) + CHR$(10)
+END FUNCTION

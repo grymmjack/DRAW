@@ -195,6 +195,7 @@ THEME.MARQUEE_HANDLE_SIZE% = 1                                              ' Ha
 THEME.TRANSFORM_FRAME_COLOR~&        = _RGB32(180, 220, 255)                ' Quad outline
 THEME.TRANSFORM_NODE_SEL_COLOR~&     = _RGB32(255, 170, 40)                 ' Selected node of a vector object
 THEME.TRANSFORM_FRAME_HANDLE_COLOR~& = _RGB32(200, 230, 255)                ' Unselected handle fill
+THEME.TRANSFORM_ORIGIN_COLOR~&       = _RGB32(255, 213, 0)                  ' The origin's ring
 THEME.TRANSFORM_FRAME_HANDLE_SIZE%   = 5                                    ' Handle half-size (screen px)
 
 ' --- Fill adjustment L-handle ---

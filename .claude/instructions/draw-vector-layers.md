@@ -45,6 +45,8 @@ Drawer's bins with the Fill tool · `-RASTER` `VECR_` · `-CONVERT` `VECC_` · `
 `GUI/FILL-STROKE` `FSP_` (in the LAYER PROPERTIES panel). Any layer: `TOOLS/SLICE` `SLC_` + `GUI/SLICE-PROPS` `SLP_`, `TOOLS/FADE` `FAD_`,
 `TOOLS/WARP` `WRP_`. `OUTPUT/THUMBS` `THM_`: every file thumbnail, `--thumbnail`.
 
+**Origin point** (`TOOLS/ORIGIN` `ORG_`, `PLANS/ORIGIN-POINT.md`): what the arrow's handles, `VECA_about` and Edit > Transform's Scale / Rotate / Shear go round. One object: `VEC_O().og/gx/gy` (`draw:origin`), carried by `VEC_apply` / `VEC_apply_quad`; several objects and pixel layers: `ORG_K()`, keyed by selection + box. A new command that moves the selection through `VECA_apply` takes it along; one that writes `VEC_O` itself must call `VEC_apply`. The pad is `SBC_ORIGIN` (kind 6) in `GUI/SEL-BAR`. Dump `ORG`, helpers `QA/origin-lib.sh`.
+
 ## Rules
 
 - The tracers are written from the papers. **Never read or port Potrace's code** (GPL).

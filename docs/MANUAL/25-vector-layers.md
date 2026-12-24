@@ -70,6 +70,22 @@ The layer keys mean the objects while some are selected: `Ctrl+G` / `Ctrl+Shift+
 
 **VECT → SELECTION SCOPE** says how far a selection reaches: this layer, every vector layer, or the pixel layers as well.
 
+### The origin point
+
+The yellow ring is the **origin**: what rotating, scaling and skewing go round. It shows with the rotate and skew handles, and with the scale handles once you have moved it.
+
+- **Drag the ring** anywhere. Near a corner, a side's middle or the center of the selection it snaps; `Ctrl+Shift` ignores that. The grid and guides catch it too.
+- **ORIGIN** in the Tool Options bar has the same nine spots as buttons.
+- It starts at the center. **Drag it back to the center**, or press the middle button, to reset it. At the center, scaling and skewing hold the opposite side, as if there were no origin.
+- Each object and each group **remembers its own**. It moves and turns with the object, copies take it along, and it is saved in the `.draw` file.
+- Several objects selected have one origin for all of them, which starts at their center. DRAW remembers it until you quit.
+- Flip, Rotate 90, Scale 50% and Scale 2x go round it as well.
+- If the origin is on the very side you drag, the opposite side holds.
+
+A very small object has no ring, because it would cover the object. Use the nine buttons there.
+
+**Edit > Transform**'s Scale, Rotate and Shear have the same ring and buttons, on picture layers too.
+
 ## Editing nodes
 
 **Direct Select** (`A`) is the white arrow. It works on the points of a path; holding `Ctrl` swaps the two arrows.

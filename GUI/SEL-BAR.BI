@@ -214,7 +214,10 @@ CONST SBC_WP_CELLS    = 247
 CONST SBC_WP_HARD     = 248 ' toggle
 CONST SBC_WP_RESET    = 249 ' button: the mesh flat
 CONST SBC_FL_BRUSH    = 250 ' chip: the Fill tool's STYLE, the custom brush in tiles
-CONST SBC_LAST        = 250
+CONST SBC_L_ORIGIN    = 251 ' a label
+CONST SBC_ORIGIN      = 252 ' the pad of nine: what the handles go round (TOOLS/ORIGIN)
+CONST SBP_CW          = 9   ' ... a button's width; three rows share the bar's row
+CONST SBC_LAST        = 252
 CONST SELBAR_MAX_CTL  = 80 ' entries (controls + group breaks) one tool's bar can hold
 
 ' its actions (GUI/COMMAND.BM; free range checked 2026-11-18)
@@ -233,6 +236,7 @@ TYPE SELBAR_OBJ
     h       AS INTEGER
     lines   AS INTEGER ' lines its controls took at the last render
     hover   AS INTEGER ' control under the pointer (SBC_*, 0 = none)
+    pad     AS INTEGER ' the pad's button under the pointer (0 - 8, -1 = none)
     drag    AS INTEGER ' slider being dragged (0 = none)
     scroll  AS INTEGER ' lines scrolled off the top, px (its units): a bar shorter than its lines - the wheel off a slider scrolls it, no scrollbar drawn
     contentH AS INTEGER ' its lines' height at the last render

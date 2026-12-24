@@ -22,6 +22,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Brushes as paint on vectors**: FILL AND STROKE has BRUSH for the fill and the stroke, each with its own brush, scale and turn. On a stroke the brush can follow the line (ALONG), facing along it or upright, with a gap you set and one on every corner.
 - **Fill Adjust**: a custom brush no longer covers the handles while you adjust the fill.
 - **Transform by angle**: hold `Ctrl` in Perspective, Distort or Shear and an edge lands on the angles from Settings, `Ctrl+Shift` moves both corners. Undo and other edits wait until you apply or cancel the transform.
+- **Origin point**: a ring with the rotate, skew and scale handles that sets what they go round. Drag it anywhere, snap it to the center, a corner or a side, or use the nine ORIGIN buttons in Tool Options. Each object remembers its own. Edit > Transform has it on picture layers too.
 - **SNAP SELECTION TO PIXELS** (VECT menu): puts the selected nodes or objects on whole pixels after the fact.
 - **Stroke align**: a closed shape's stroke on its outline, outside or inside it.
 - **Cutting**: drag part of an object away with any marquee or lasso and it is cut along the selection. The Eraser cuts objects too. VECT > PATH has UNION, SUBTRACT, INTERSECT, EXCLUDE, DIVIDE and OUTLINE STROKE.

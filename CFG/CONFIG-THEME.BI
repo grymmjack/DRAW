@@ -193,6 +193,7 @@ TYPE DRAW_THEME
     TRANSFORM_FRAME_COLOR                 AS _UNSIGNED LONG ' Quad outline color (RGBA)
     TRANSFORM_NODE_SEL_COLOR              AS _UNSIGNED LONG ' Selected node of a vector object (Direct Select)
     TRANSFORM_FRAME_HANDLE_COLOR          AS _UNSIGNED LONG ' Unselected handle fill color (RGBA)
+    TRANSFORM_ORIGIN_COLOR                AS _UNSIGNED LONG ' The origin's ring: what a rotation, scale or skew goes round (RGBA)
     TRANSFORM_FRAME_HANDLE_SIZE           AS INTEGER        ' Handle half-size in screen pixels (draw + hit test)
     ' --- Fill adjustment L-handle ---
     FILL_ADJ_CORNER_COLOR                 AS _UNSIGNED LONG ' L-handle corner box color (RGBA)

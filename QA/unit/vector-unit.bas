@@ -353,6 +353,14 @@ check "not in a plain one", STR$(INSTR(VEC_svg$(0), "draw:")), " 0"
 i = VEC_new&(VEC_RECT, 0): VEC_style_put 2, VEC_style$(1), "": check "with the style", STR$(VEC_O(2).sg = VEC_O(1).sg), "-1"
 s = VPT_marked$(VPT_of$(img2), " B0"): check "another brush in its place", VPT_mark$(VPT_swap$(VEC_O(1).sg, s)) + STR$(LEN(VPT_mark$(VPT_swap$(VEC_O(1).sg, VPT_of$(img2))))), " B1 4 0 0"
 
+' an origin of its own (TOOLS/ORIGIN): it goes along, in a group too, and is in the text
+VEC_clear 100, 100: i = VEC_new&(VEC_RECT, 0): setp i, 10, 10, 20, 10: VEC_O(i).og = -1: VEC_O(i).gx = 10: VEC_O(i).gy = 20
+VEC_mat_set m, 0, 1, -1, 0, 30, 0: VEC_apply 1, m: check "an object's origin turns with it", VEC_f$(VEC_O(1).gx) + " " + VEC_f$(VEC_O(1).gy), "10 10"
+s = VEC_svg$(VEC_SVG_DRAW): VEC_O(1).og = 0: i = VEC_read%(s, 0, 0): check "it is in the text", STR$(VEC_O(1).og) + " " + VEC_f$(VEC_O(1).gx) + " " + VEC_f$(VEC_O(1).gy), "-1 10 10"
+check "a plain SVG has none", STR$(INSTR(VEC_svg$(0), "origin")), " 0"
+VEC_clear 100, 100: j = VEC_new&(VEC_GROUP, 0): VEC_O(j).og = -1: VEC_O(j).gx = 1: VEC_O(j).gy = 2: i = VEC_new&(VEC_RECT, VEC_O(j).id): setp i, 10, 10, 20, 10: VEC_O(i).og = -1: VEC_O(i).gx = 30: VEC_O(i).gy = 5
+VEC_mat_set m, 1, 0, 0, 1, 3, 4: VEC_apply 1, m: check "a group's and the ones in it, once each", VEC_f$(VEC_O(1).gx) + " " + VEC_f$(VEC_O(1).gy) + " / " + VEC_f$(VEC_O(2).gx) + " " + VEC_f$(VEC_O(2).gy), "4 6 / 33 9"
+
 PRINT _TRIM$(STR$(PASSES)); "/"; _TRIM$(STR$(PASSES + FAILS)); " pass"
 SYSTEM -(FAILS > 0)
 

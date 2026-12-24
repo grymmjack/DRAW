@@ -407,6 +407,7 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `L-Drag` on nothing | Box select (it may start outside the canvas) |
 | `L-Drag` an object · with `Alt` | Move · leave a copy |
 | `L-Drag` a handle | Scale; `L-Click` the selection again: rotate (corners) and skew (sides) |
+| `L-Drag` the yellow ring | Move the origin, what the handles go round (`Ctrl+Shift`: no snapping; back to the center resets it) |
 | `Dbl-Click` a group / `Esc` | Work inside it / leave it |
 | `Arrows` · `Del` · `H` / `Home` · `End` | Nudge · delete · flip horizontal · flip vertical |
 | `Hold Ctrl` | Direct Select while held |
