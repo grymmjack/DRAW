@@ -1,6 +1,6 @@
 # Ch. 03  🎨 Color & Palette Mastery
 
-> **What you'll learn:** How DRAW thinks about color, the FG/BG/swap dance, the Color Picker and live Color Mixer, the 56 bundled palettes, and the palette-ops mode that lets you remap entire compositions in seconds.
+> **What you'll learn:** How DRAW thinks about color, the FG/BG/swap dance, the Color Picker and live Color Mixer, the 64 bundled palettes, and the palette-ops mode that lets you remap entire compositions in seconds.
 
 ---
 
@@ -130,7 +130,7 @@ Light mixes additively, so on a screen blue + yellow makes gray. Paint mixes *su
 
 > 🎯 **Goal:** Switch, browse, and manage palettes.
 
-DRAW ships with **56 palettes** in [GIMP's `.gpl` format](https://docs.gimp.org/en/gimp-concepts-palettes.html). They live under `ASSETS/PALETTES/` and include classics — **NES**, **PICO-8**, **Commodore 64**, **Game Boy**, **Endesga 32/64**, **DawnBringer 16/32**, **AAP-64**, **Sweetie 16**, **Resurrect 64**, **CGA**, **EGA**, **VGA**, **Amiga**, **MSX** — plus 40 more.
+DRAW ships with **64 palettes** in [GIMP's `.gpl` format](https://docs.gimp.org/en/gimp-concepts-palettes.html). They live under `ASSETS/PALETTES/` and include classics — **NES**, **PICO-8**, **Commodore 64**, **Game Boy**, **Endesga 32/64**, **DawnBringer 16/32**, **AAP-64**, **Sweetie 16**, **Resurrect 64**, **CGA**, **EGA**, **VGA**, **Amiga**, **MSX** — plus many more.
 
 Click the palette name above the strip to open the dropdown. **Pressing a letter** while the dropdown is open jumps to the next palette starting with that letter — handy when you know the name but not the position.
 
@@ -163,7 +163,7 @@ Palette workflows DRAW supports natively:
 - **Document Palette** — the palette the strip shows, 16 to a row.
 - **My Swatches** — sets you loaded (see below).
 - **Swatches** — the sets that ship with DRAW.
-- **Palettes** — the 56 built-in palettes, and your own saved ones under **My Palettes**.
+- **Palettes** — the 64 built-in palettes, and your own saved ones under **My Palettes**.
 
 **Loading your own swatches.** Gear → **Load Swatches…** (or ☰ → **Load…**) opens Photoshop **`.aco`** swatch files, Adobe **`.ase`** swatch exchange files (Illustrator, InDesign, Photoshop), GIMP / Aseprite / Inkscape / Krita **`.gpl`** palettes, Photoshop **`.act`** color tables, JASC / RIFF **`.pal`**, Lospec **`.hex`**, Paint.NET **`.txt`** and **`.png`** images. DRAW never changes your original: it saves a `.gpl` copy in **My Swatches** (Gear → **Open My Swatches Folder** shows where) and uses that.
 

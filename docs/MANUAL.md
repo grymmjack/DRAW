@@ -33,7 +33,7 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 2. **[Ch. 02  🖌️ Core Drawing Fundamentals](MANUAL/02-drawing-fundamentals.md)**  
     Brush, dot, lines, shapes, polygons, fills, spray and eraser.
 3. **[Ch. 03  🎨 Color & Palette Mastery](MANUAL/03-color-palette.md)**  
-    FG/BG, color picker, mixer, 56 built-in palettes, the Swatches panel, palette ops, color cycling.
+    FG/BG, color picker, mixer, 64 built-in palettes, the Swatches panel, palette ops, color cycling.
 4. **[Ch. 04  📚 Layer System Deep Dive](MANUAL/04-layers.md)**  
     64 layers, opacity, 19 blend modes, groups, symbols.
 5. **[Ch. 05  ✂️ Selection & Clipboard](MANUAL/05-selection-clipboard.md)**  
@@ -67,7 +67,7 @@ By Rick Christy ([grymmjack](https://github.com/grymmjack)) · [github.com/grymm
 19. **[Ch. 19  💡 Tips, Tricks & Advanced Techniques](MANUAL/19-tips.md)**  
     10 time-savers, advanced layer techniques.
 20. **[Ch. 20  📋 Appendix — Quick Reference](MANUAL/20-appendix.md)**  
-    Full cheat sheet, 56 palettes, 19 blend modes.
+    Full cheat sheet, 64 palettes, 19 blend modes.
 
 21. **[Ch. 21  🤖 AI Image Generation](MANUAL/21-ai-generation.md)**  
     Optional and off by default. External generators, prompts, styles, batches.
