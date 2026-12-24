@@ -91,11 +91,13 @@ The layer keys mean the objects while some are selected: `Ctrl+G` / `Ctrl+Shift+
 
 ## Colours, strokes and styles
 
+On one page, to print: [Stroke, fill and style](../stroke-fill-cheatsheet.pdf).
+
 - With objects selected, any colour you pick goes to them: FG to the strokes, BG to the fills.
 - **Fill** (`F`): a click fills an object with BG, a right-click with FG, `Shift`+click colours the stroke. It lays [gradients and patterns from the Drawer](#gradient-and-pattern-bins) too. **Picker** (`I`) takes both colours from an object.
 - **VECT → FILL AND STROKE** opens the panel with everything: colours, gradient stops, width, ends, joins, dashes, corners, opacity. Only the value you change goes to the selected objects; the rest of their styles stay.
 - `Ctrl+Shift+C` / `Ctrl+Shift+V` **copy and paste a style**. It is CSS text, so it can also come from or go to a web page.
-- A closed shape's stroke lies **on the outline, outside or inside** it: ALIGN in the panel, or **VECT → STROKE**. An open line keeps the setting until you close it.
+- A closed shape's stroke lies **on the outline, outside or inside** it: ALIGN in the panel, or **VECT → STROKE**. An open line keeps the setting until you close it. With hard pixels every side is equally thick: WIDTH 1 OUTSIDE is the ring of pixels just around the shape, INSIDE the shape's own edge pixels.
 - **VECT → STYLE → SET DEFAULT FROM SELECTION** makes new objects in this document look like the selected one. **SAVE DEFAULT AS GLOBAL** does it for all documents.
 
 ## Gradients

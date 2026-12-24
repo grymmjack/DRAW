@@ -476,14 +476,40 @@ inline bool nums(const char *t, size_t len, std::vector<double> &v) {
     return !v.empty();
 }
 
-inline void stroke(const Path &p, const Style &s) {
+inline void stroke(const Path &p, const Style &s, bool band = false) { // band: twice an aligned stroke's width, cut by the fill after
     State &g = st();
-    if (!g.aa && s.w <= 1.0001) { thin(p, s); return; }
+    if (!g.aa && !band && s.w <= 1.0001) { thin(p, s); return; }
     Path cut;
     if (!s.dash.empty()) dashes(p, s, cut);
     std::vector<Edge> ed;
     outline(s.dash.empty() ? p : cut, s, !g.aa, ed);
-    scan(ed, false, false);
+    scan(ed, false, band && !g.aa);
+}
+
+// An aligned stroke one pixel wide without the corner pixels a slope's steps would have (as
+// thin): the band's pixels that touch the other side of the path by an edge (in: its fill),
+// and those a corner of straight sides points at.
+inline void slim(const Path &p, const std::vector<float> &in) {
+    State &g = st();
+    std::vector<char> keep(g.cov.size(), 0);
+    for (size_t i = 0; i < p.size(); i++)
+        for (size_t k = 0, n = p[i].p.size(); k < n; k++) {
+            if (!p[i].line[k] || !p[i].line[(k + 1) % n]) continue;
+            Pt a = p[i].p[(k + n - 1) % n], o = p[i].p[k], c = p[i].p[(k + 1) % n];
+            double ux = o.x - a.x, uy = o.y - a.y, vx = c.x - o.x, vy = c.y - o.y;
+            double ul = std::sqrt(ux * ux + uy * uy), vl = std::sqrt(vx * vx + vy * vy);
+            if (ul < 1e-9 || vl < 1e-9 || ux * vx + uy * vy > .7 * ul * vl) continue; // (hardly a turn)
+            double tx = ux / ul - vx / vl, ty = uy / ul - vy / vl; // where the corner points
+            for (int y = (int)std::ceil(o.y - 1.51); y <= (int)std::floor(o.y + .51); y++)
+                for (int x = (int)std::ceil(o.x - 1.51); x <= (int)std::floor(o.x + .51); x++)
+                    if (x >= 0 && y >= 0 && x < g.w && y < g.h && (x + .5 - o.x) * tx + (y + .5 - o.y) * ty > .01) keep[(size_t)y * g.w + x] = 1;
+        }
+    for (int y = g.by0; y <= g.by1; y++)
+        for (int x = g.bx0; x <= g.bx1; x++) {
+            size_t i = (size_t)y * g.w + x; bool me = in[i] > 0;
+            if (g.cov[i] <= 0 || keep[i] || x == 0 || y == 0 || x == g.w - 1 || y == g.h - 1) continue;
+            if ((in[i - 1] > 0) == me && (in[i + 1] > 0) == me && (in[i - g.w] > 0) == me && (in[i + g.w] > 0) == me) g.cov[i] = 0;
+        }
 }
 
 } // namespace vgeom
@@ -558,12 +584,18 @@ inline void vg_stroke(double w, int32_t cap, int32_t join, double ml, const char
     // twice as wide, and only the half on that side of the path's own fill
     vgeom::fill(g.path, g.rule != 0);
     std::vector<float> in = g.cov;
-    vgeom::cov_clear(); s.w = w * 2; vgeom::stroke(g.path, s);
+    vgeom::cov_clear(); s.w = w * 2;
+    // Hard pixels: the fill has the pixels whose middle is right on the path (SNAP TO PIXELS puts
+    // it there), so outside the band takes the ones right on its far edge and inside it does not:
+    // the same number of pixels on every side.
+    if (!g.aa) s.w = std::max(1., w) * 2 + (g.side == 2 ? -.02 : .02);
+    vgeom::stroke(g.path, s, true);
     for (int y = g.by0; y <= g.by1; y++)
         for (int x = g.bx0; x <= g.bx1; x++) {
             size_t i = (size_t)y * g.w + x; float f = std::min(1.f, in[i]);
             g.cov[i] = std::min(1.f, g.cov[i]) * (g.side == 2 ? f : 1 - f);
         }
+    if (!g.aa && w <= 1.0001) vgeom::slim(g.path, in);
     vgeom::lay(g.paint, op); g.side = 0;
 }
 

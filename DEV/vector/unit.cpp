@@ -79,6 +79,16 @@ int main() {
     begin(8, 8, 0); vg_flat(-1); path("M2 2L6 2L6 6L2 6Z"); vg_side(1, 0); line(1, 0, 0, ""); end(); check("stroke outside", map(), "......../.######./.#....#./.#....#./.#....#./.#....#./.######./........");
     begin(8, 8, 0); vg_flat(-1); path("M2 2L6 2L6 6L2 6Z"); vg_side(2, 0); line(1, 0, 0, ""); end(); check("stroke inside", map(), "......../......../..####../..#..#../..#..#../..####../......../........");
     begin(8, 8, 1); vg_flat(-1); path("M2 2L6 2L6 6L2 6Z"); vg_side(2, 0); line(1, 0, 0, ""); line(1, 0, 0, ""); end(); check("aa: inside, then on it again", hex(2, 2) + hex(1, 3).substr(0, 2) + hex(3, 3), "FFFFFFFF8000000000");
+    { // on the pixels' middles (SNAP TO PIXELS): as wide on every side
+      auto al = [&](const char *d, int side, double w, int join) { begin(11, 11, 0); vg_flat(-1); path(d); vg_side(side, 0); line(w, 0, join, ""); end(); return map(); };
+      const char *R = "M3.5 3.5L7.5 3.5L7.5 7.5L3.5 7.5Z";
+      const char *O1 = ".........../.........../..#######../..#.....#../..#.....#../..#.....#../..#.....#../..#.....#../..#######../.........../...........";
+      check("snapped: 1 outside", al(R, 1, 1, 0), O1); check("snapped: half a pixel outside", al(R, 1, .5, 0), O1);
+      check("snapped: 1 inside", al(R, 2, 1, 0), ".........../.........../.........../...#####.../...#...#.../...#...#.../...#...#.../...#####.../.........../.........../...........");
+      check("snapped: 2 outside", al(R, 1, 2, 0), ".........../.#########./.#########./.##.....##./.##.....##./.##.....##./.##.....##./.##.....##./.#########./.#########./...........");
+      check("snapped: 2 inside", al(R, 2, 2, 0), ".........../.........../.........../...#####.../...#####.../...##.##.../...#####.../...#####.../.........../.........../...........");
+      check("snapped: a diamond, no corner pixels", al("M5.5 2.5L8.5 5.5L5.5 8.5L2.5 5.5Z", 2, 1, 0), ".........../.........../.....#...../....#.#..../...#...#.../..#.....#../...#...#.../....#.#..../.....#...../.........../...........");
+      check("snapped: a node in a side", al("M3.5 3.5L5.5 3.5L7.5 3.5L7.5 7.5L3.5 7.5L3.5 5.5Z", 1, 1, 0), O1); }
     begin(9, 9, 0); vg_flat(-1); path("M1 1L8 1L8 8L1 8ZM3 3L6 3L6 6L3 6Z"); vg_side(2, 1); line(1, 0, 0, ""); end(); check("inside a ring with a hole", map(), "........./.#######./.#######./.##...##./.##...##./.##...##./.#######./.#######./.........");
     uint32_t fade[2] = {0xFFFFFFFFu, 0x00FFFFFFu};
     begin(4, 1, 0); vg_grad(1, 1, 0, 0, 0, 4, 0, 0, 0); vg_grad_m(1, 1, 0, 0, 1, 0, 0); vg_grad_lut(1, (char *)fade, 2); vg_flat(0xFF00FF00); path("M0 0L4 0L4 1L0 1Z"); vg_fill(0, 1); vg_nomask(); end();
