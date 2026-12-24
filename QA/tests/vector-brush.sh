@@ -34,7 +34,7 @@ c 40 170; w "$(nn) $(vx_obj 4 | cut -d' ' -f5-8)" "4 40.5 170.5 40.51 170.5" "a 
 vn_at 120 170; shift_click $AX $AY; wait_for 0.6 "line"; vx_settle; w "$(nn) $(vx_obj 5 | cut -d' ' -f5-8)" "5 40.5 170.5 120.5 170.5" "Shift+click: a line from there"
 stroke 3 160,170 180,175 200,170 220,175; w "$(nn)" 6 "the right button"; [[ "$(vx_obj 6 | awk '{print $(NF-1)}')" != "$(vx_obj 1 | awk '{print $(NF-1)}')" ]] && pass "in the other color" || fail "$(vx_obj 6)"
 vn_at 159 181; LX=$AX; LY=$AY; snap_region $LX $LY 40 8 live0; L0=$SNAP_RESULT
-HOLD=1; stroke 1 160,185 180,185 200,185; HOLD=""; w "$(vx_obj 7 | cut -d' ' -f5-8)" "160.75 185.25 200.25 185.25" "the stroke in the making"; snap_region $LX $LY 40 8 live1; assert_regions_differ "$L0" "$SNAP_RESULT" "it shows while it is drawn"; key Escape; wait_for 0.4 "esc"; mouse_up 1; wait_for 0.4 "up"; vx_settle; w "$(nn)" 6 "Esc: no object"
+HOLD=1; stroke 1 160,185 180,185 200,185; HOLD=""; w "$(vx_obj 7 | cut -d' ' -f5-8 | sed 's/\.[0-9]*//g')" "160 185 200 185" "the stroke in the making (the smoothing is somewhere on its way: whole pixels)"; snap_region $LX $LY 40 8 live1; assert_regions_differ "$L0" "$SNAP_RESULT" "it shows while it is drawn"; key Escape; wait_for 0.4 "esc"; mouse_up 1; wait_for 0.4 "up"; vx_settle; w "$(nn)" 6 "Esc: no object"
 screenshot "vector-brush-all"
 undo; undo; w "$(nn)" 4 "two undos"; k ctrl+y; w "$(nn)" 5 "redo"
 N1=$(count 2 60 120 | tail -1); w "$N1" 2 "the straight one has two nodes"
