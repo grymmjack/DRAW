@@ -30,11 +30,11 @@ END SUB
 
 ''
 ' Paste image from OS clipboard into DRAW.
-' Grabs via _CLIPBOARDIMAGE, loads into internal clipboard, then calls CLIPBOARD_paste.
-' @param mouseX INTEGER Canvas X to center paste
-' @param mouseY INTEGER Canvas Y to center paste
+' Grabs via _CLIPBOARDIMAGE, loads into internal clipboard, then calls CLIPBOARD_paste:
+' its top left on the selection's, without one in the middle of what is in view.
 '
-SUB CLIPBOARD_paste_from_os (mouseX AS INTEGER, mouseY AS INTEGER)
+SUB CLIPBOARD_paste_from_os ()
+    DIM spotX AS INTEGER, spotY AS INTEGER
     DIM osImg AS LONG, hadW AS LONG, hadH AS LONG, hadX AS LONG, hadY AS LONG, had AS INTEGER
     ' DRAW's own copy coming back (it puts every copy on the OS clipboard):
     ' keep where it was copied from, so a later Paste in Place still works
@@ -54,17 +54,43 @@ SUB CLIPBOARD_paste_from_os (mouseX AS INTEGER, mouseY AS INTEGER)
     _PUTIMAGE , osImg&, CLIPBOARD.IMAGE
     _BLEND CLIPBOARD.IMAGE
     SAFE_FREEIMAGE osImg&
+    CLIPBOARD_os_spot spotX%, spotY%
     IF had _ANDALSO hadW = CLIPBOARD.WIDE _ANDALSO hadH = CLIPBOARD.HEIGHT THEN
         CLIPBOARD.SOURCE_X = hadX: CLIPBOARD.SOURCE_Y = hadY
     ELSE
-        CLIPBOARD.SOURCE_X = mouseX% - CLIPBOARD.WIDE \ 2
-        CLIPBOARD.SOURCE_Y = mouseY% - CLIPBOARD.HEIGHT \ 2
+        CLIPBOARD.SOURCE_X = spotX% - CLIPBOARD.WIDE \ 2
+        CLIPBOARD.SOURCE_Y = spotY% - CLIPBOARD.HEIGHT \ 2
     END IF
     CLIPBOARD.VALID    = TRUE
 
-    ' Use existing paste pipeline (centers on mouse, engages move tool)
-    CLIPBOARD_paste mouseX%, mouseY%
+    ' Use existing paste pipeline (engages move tool), at that point
+    CLIPBOARD_IN_PLACE = TRUE
+    CLIPBOARD_paste spotX%, spotY%
+    CLIPBOARD_IN_PLACE = 0
     _LOGINFO "CLIPBOARD_paste_from_os: Pasted " + STR$(CLIPBOARD.WIDE) + "x" + STR$(CLIPBOARD.HEIGHT) + " image"
+END SUB
+
+''
+' The canvas point the picture just taken from the OS clipboard is centred on: so that its top left
+' is the selection's, or the middle of the canvas as it is panned and zoomed (the nearest canvas
+' pixel, when that is beside it). The lightbox: the middle of the current frame.
+'
+SUB CLIPBOARD_os_spot (x AS INTEGER, y AS INTEGER)
+    DIM cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, ok AS INTEGER
+    IF SELECTION_has_active% THEN
+        IF MARQUEE.WAND_HAS_SELECTION _ANDALSO MARQUEE.SELECTION_MASK < -1 THEN
+            x = MARQUEE.WAND_MIN_X: y = MARQUEE.WAND_MIN_Y
+        ELSE
+            x = _MIN(MARQUEE.BOX.x, MARQUEE.BOX.x + MARQUEE.BOX.w): y = _MIN(MARQUEE.BOX.y, MARQUEE.BOX.y + MARQUEE.BOX.h)
+        END IF
+        x = x + CLIPBOARD.WIDE \ 2: y = y + CLIPBOARD.HEIGHT \ 2
+        EXIT SUB
+    END IF
+    ok = ANIM_CV_rect%(cx, cy, cw, ch)
+    x = cx + cw \ 2: y = cy + ch \ 2
+    IF ANIM_LB_showing% THEN EXIT SUB
+    x = _MAX(cx, _MIN(cx + cw - 1, INT(SCRN.canvasW& / 2 - SCRN.offsetX% / SCRN.zoom!)))
+    y = _MAX(cy, _MIN(cy + ch - 1, INT(SCRN.canvasH& / 2 - SCRN.offsetY% / SCRN.zoom!)))
 END SUB
 
 ''
@@ -243,7 +269,7 @@ SUB CLIPBOARD_paste (mouseX AS INTEGER, mouseY AS INTEGER)
     ' internal clipboard, and re-enters CLIPBOARD_paste to do the actual paste; if the OS
     ' clipboard is also empty it just returns. Either way we EXIT to avoid double-processing.
     IF NOT CLIPBOARD.VALID OR CLIPBOARD.IMAGE = 0 THEN
-        CLIPBOARD_paste_from_os mouseX%, mouseY%
+        CLIPBOARD_paste_from_os
         EXIT SUB
     END IF
     

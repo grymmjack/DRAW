@@ -82,7 +82,7 @@ DRAW has more clipboard verbs than most editors because it cares about both laye
 | Copy Merged | `Ctrl+Shift+C` | Copies the visible composite, not just the active layer. |
 | Copy to New Layer | `Ctrl+Alt+C` | One-step "duplicate selection onto a new layer above". |
 | Cut to New Layer | `Ctrl+Alt+X` | Same, but removes from the source. |
-| Paste from OS Clipboard | `Ctrl+Shift+V` | Brings in any image you copied from another application. |
+| Paste from OS Clipboard | `Ctrl+Shift+V` | Brings in any image you copied from another application. With a selection its top left goes on the selection's; without one it lands in the middle of what you see. |
 | Clear / Erase | `Ctrl+E` or `Delete` | Clears the selection (or the whole layer if no selection — no prompt). |
 
 <div class="page-break"></div>
