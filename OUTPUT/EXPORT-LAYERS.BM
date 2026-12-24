@@ -735,10 +735,53 @@ END FUNCTION
 
 
 ''
+' TRUE when s sends each layer to its group's place: @GROUP@ in the destination
+' and separate files (a sheet has every layer in one file).
+FUNCTION EXPLX_by_group% (s AS EXPL_SPEC)
+    EXPLX_by_group% = (s.sheet = EXPL_SHEET_OFF _ANDALSO INSTR(UCASE$(s.dest), "@GROUP@") > 0)
+END FUNCTION
+
+
+''
+' Where the destination's fixed part ends: the separator before the folder
+' @GROUP@ is in (0 = there is none); the whole length without @GROUP@.
+FUNCTION EXPLX_dest_cut% (d AS STRING)
+    DIM p AS INTEGER
+    p = INSTR(UCASE$(d), "@GROUP@")
+    IF p = 0 THEN EXPLX_dest_cut% = LEN(d): EXIT FUNCTION
+    DO WHILE p > 0
+        IF MID$(d, p, 1) = "/" _ORELSE MID$(d, p, 1) = "\" THEN EXIT DO
+        p = p - 1
+    LOOP
+    EXPLX_dest_cut% = p
+END FUNCTION
+
+
+''
+' The rest of a destination with @GROUP@ in it, for a layer of group grp: folders
+' under EXPLX_dest$, forward slashes, none at the end ("DARK/IMAGES/TOOLBOX").
+FUNCTION EXPLX_dest_rest$ (s AS EXPL_SPEC, grp AS STRING)
+    DIM d AS STRING, i AS INTEGER
+    d = _TRIM$(s.dest)
+    d = MID$(d, EXPLX_dest_cut%(d) + 1)
+    FOR i = 1 TO LEN(d)
+        IF MID$(d, i, 1) = "\" THEN MID$(d, i, 1) = "/"
+    NEXT i
+    DO WHILE RIGHT$(d, 1) = "/"
+        d = LEFT$(d, LEN(d) - 1)
+    LOOP
+    EXPLX_dest_rest$ = EXPLX_repl$(d, "@GROUP@", EXPLX_safe_dir$(grp))
+END FUNCTION
+
+
+''
 ' The destination folder with a separator at the end ("" = the current folder).
+' With @GROUP@ in it: the folder above that part - a sheet, the data files and
+' the program are about every layer, so they go there.
 FUNCTION EXPLX_dest$ (s AS EXPL_SPEC)
     DIM d AS STRING
     d = _TRIM$(s.dest)
+    d = LEFT$(d, EXPLX_dest_cut%(d))
     IF d <> "" _ANDALSO RIGHT$(d, 1) <> "/" _ANDALSO RIGHT$(d, 1) <> "\" THEN d = d + PATHS_sep$
     EXPLX_dest$ = d
 END FUNCTION
@@ -766,6 +809,7 @@ FUNCTION EXPLX_plan% (s AS EXPL_SPEC)
     trimIt = s.trim
     IF s.fileType = EXPL_FT_DRAW _ANDALSO s.sheet = EXPL_SHEET_OFF THEN trimIt = FALSE ' (a .draw is the whole canvas)
     EXPLX_seen_clear
+    EXPL_NO_GROUP = 0
     FOR z = 1 TO LAYER_COUNT%
         FOR L = 1 TO MAX_LAYERS
             IF LAYERS(L).imgHandle& = 0 _ORELSE LAYERS(L).zIndex% <> z THEN _CONTINUE
@@ -781,6 +825,8 @@ FUNCTION EXPLX_plan% (s AS EXPL_SPEC)
             ELSEIF trimIt = 0 THEN
                 bx = 0: by = 0: bw = SCRN.canvasW&: bh = SCRN.canvasH&
             END IF
+            g = LAYERS(L).parentGroupIdx%
+            IF EXPLX_by_group%(s) _ANDALSO (g < 1 _ORELSE g > MAX_LAYERS) THEN EXPL_NO_GROUP = EXPL_NO_GROUP + 1: _CONTINUE ' (nowhere to go)
             idx = idx + 1
             FOR k = 1 TO nM
                 IF n >= EXPL_MAX_ITEMS THEN EXIT FOR
@@ -820,7 +866,11 @@ FUNCTION EXPLX_plan% (s AS EXPL_SPEC)
         END IF
         stem = EXPLX_safe_file$(stem)
         rel = stem
-        IF s.groupDirs _ANDALSO s.sheet = EXPL_SHEET_OFF _ANDALSO LEN(_TRIM$(EXPL_ITEMS(i).grpPath)) THEN rel = _TRIM$(EXPL_ITEMS(i).grpPath) + "/" + stem
+        IF EXPLX_by_group%(s) THEN
+            rel = EXPLX_dest_rest$(s, _TRIM$(EXPL_ITEMS(i).grp)) + "/" + stem ' (the destination has the group: no folder for it as well)
+        ELSEIF s.groupDirs _ANDALSO s.sheet = EXPL_SHEET_OFF _ANDALSO LEN(_TRIM$(EXPL_ITEMS(i).grpPath)) THEN
+            rel = _TRIM$(EXPL_ITEMS(i).grpPath) + "/" + stem
+        END IF
         dup = 1
         DO
             FOR j = 1 TO i - 1
@@ -1023,6 +1073,13 @@ END FUNCTION
 
 
 ''
+' " - n NOT IN A GROUP, LEFT OUT" after a plan that left layers out, else "".
+FUNCTION EXPLX_no_group$ ()
+    IF EXPL_NO_GROUP > 0 THEN EXPLX_no_group$ = " -" + STR$(EXPL_NO_GROUP) + " NOT IN A GROUP, LEFT OUT"
+END FUNCTION
+
+
+''
 ' Export: plan, then write every file s asks for. The number of files written
 ' (EXPL_WRITTEN); EXPL_REPORT says what happened. Writes over existing files -
 ' the dialog asks first.
@@ -1036,8 +1093,8 @@ FUNCTION EXPLX_run% (spec AS EXPL_SPEC)
     FOR k = 1 TO 6
         EXPL_SHEET_FILE(k) = "": EXPL_SHEET_W(k) = 0: EXPL_SHEET_H(k) = 0
     NEXT k
-    IF EXPLX_plan%(s) = 0 THEN EXPL_REPORT = "NO LAYERS TO EXPORT": EXPLX_seen_clear: EXIT FUNCTION
-    IF _TRIM$(s.dest) <> "" THEN PATHS_ensure_dir _TRIM$(s.dest)
+    IF EXPLX_plan%(s) = 0 THEN EXPL_REPORT = "NO LAYERS TO EXPORT" + EXPLX_no_group$: EXPLX_seen_clear: EXIT FUNCTION
+    IF EXPLX_dest$(s) <> "" THEN PATHS_ensure_dir EXPLX_dest$(s)
     nM = EXPLX_mags%(s, mags())
     _LOGINFO "EXPORT LAYERS:" + STR$(EXPL_N) + " items to " + _TRIM$(s.dest)
 
@@ -1109,6 +1166,7 @@ FUNCTION EXPLX_run% (spec AS EXPL_SPEC)
     EXPL_LAST = s
     EXPL_REPORT = "EXPORTED" + STR$(EXPL_WRITTEN) + " FILE" + _IIF(EXPL_WRITTEN = 1, "", "S")
     IF failed THEN EXPL_REPORT = EXPL_REPORT + " -" + STR$(failed) + " FAILED (SEE THE LOG)"
+    EXPL_REPORT = EXPL_REPORT + EXPLX_no_group$
     _LOGINFO "EXPORT LAYERS: " + EXPL_REPORT
     EXPLX_run% = EXPL_WRITTEN
 END FUNCTION

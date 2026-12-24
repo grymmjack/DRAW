@@ -35,7 +35,7 @@ TYPE EXPL_SPEC
     basUdtOn   AS INTEGER        ' TRUE: @DOC_NAME@-sprites.bas (a TYPE, the rects, a draw SUB)
     csvOn      AS INTEGER        ' TRUE: @DOC_NAME@.csv, one line per file from csvTpl
     csvTpl     AS STRING * 260   ' CSV line template (the name vars + @FILE@ @SHEET_X@ @SHEET_Y@)
-    dest       AS STRING * 1024  ' the folder to write into
+    dest       AS STRING * 1024  ' the folder to write into; @GROUP@ in it = each layer's group (EXPLX_dest_rest$)
     groupDirs  AS INTEGER        ' TRUE: a layer in a group goes in a folder named after it (nested groups nest)
 END TYPE
 
@@ -91,6 +91,7 @@ END TYPE
 
 DIM SHARED EXPL_ITEMS(1 TO EXPL_MAX_ITEMS) AS EXPL_ITEM
 DIM SHARED EXPL_N AS INTEGER                 ' items planned
+DIM SHARED EXPL_NO_GROUP AS INTEGER          ' layers left out: @GROUP@ in the destination, and they are in no group
 DIM SHARED EXPL_LAST AS EXPL_SPEC            ' the spec of the last dialog / export (the dialog opens on it)
 DIM SHARED EXPL_REPORT AS STRING             ' what the last export wrote (status flash / CLI line)
 DIM SHARED EXPL_WRITTEN AS INTEGER           ' files the last export wrote

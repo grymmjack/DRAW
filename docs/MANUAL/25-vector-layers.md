@@ -256,6 +256,8 @@ A **3D layer** is a small stage: models, lights and a camera, drawn as pixels. I
 
 ### On the canvas
 
+The **3D** workspace puts **Rotate**, **Scale**, **Orbit Camera** and **Add Light** in the toolbox and opens the 3D panel. The first three say what a drag does; the Move tool (`V`) makes it move again.
+
 These work while the 3D layer is the current one. The drawing tools do not paint on it; RASTERIZE makes a picture layer to paint on.
 
 | Input | |
