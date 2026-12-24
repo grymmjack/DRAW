@@ -241,6 +241,8 @@ These reflect real bugs that have shipped. Read `.claude/instructions/draw-proje
 
 28. **Anything that differs from upstream goes in `DEV/UPSTREAM.md`, in the same commit** (Rick, 2026-12-20): a workaround for QB64-PE / GLFW, code that leans on their insides, an edit to a vendored library (RmlUi, libmypaint - through its patch script, never by hand). Say what is wrong, where ours is, the upstream issue and when it can be removed. Before taking a new QB64-PE or library release run `DEV/upstream-check.py --online` (`--qb64pe DIR` for the new source, `--vendor` pulls the libraries again and compares) and follow that file's steps. DRAW must build with a stock QB64-PE tag.
 
+29. **Never use `_MOUSEX` / `_MOUSEY` raw: `MOUSE_px%(_MOUSEX)`.** They are DOUBLE with a fraction ([macOS] half pixels on a Retina screen), and `\` rounds its operands (`511.5 \ 1` = 512), as does storing one in an INTEGER: every other column drew one pixel to the right. Test `mouse-half-pixel.sh` (2026-12-24).
+
 ## Adding a new tool
 
 1. `TOOLS/MYTOOL.BI` — `TYPE`, `DIM SHARED`, init call

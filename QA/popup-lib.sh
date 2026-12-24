@@ -67,6 +67,11 @@ check_popup() {
     dk_settle
     if ! popup_rect "$kind"; then fail "$label: no '$kind' popup was redrawn on top"; eval "$close"; return; fi
     info "$label: $PK at $PX,$PY ${PW}x$PH${COMP[*]:+ (beside it: ${COMP[*]})}"
+    # (a menu taller than the window slides: only the part in the window is there to look at,
+    # and its bottom edge may be past it - below lies the desktop)
+    local cut=0
+    if (( PY < 0 )); then PH=$(( PH + PY )); PY=0; fi
+    if (( PY + PH > VIEWPORT_H )); then PH=$(( VIEWPORT_H - PY )); cut=1; info "$label: taller than the window"; fi
     load_wins
     local over=""
     for w in "${WINS[@]}"; do
@@ -101,7 +106,7 @@ check_popup() {
     if (( PX + PW + 2 <= VIEWPORT_W )) && ! on_comp $(( PX + PW )) "$PY" 2 "$PH"; then snap_region $(( PX + PW )) "$PY" 2 "$PH" "$label-R0"; assert_regions_same "$SNAP_RESULT" "$R1" "$label: the strip right of it is untouched" 0; fi
     if (( PY + PH + 2 <= VIEWPORT_H )) && ! on_comp "$bx" $(( PY + PH )) "$bw" 2; then snap_region "$bx" $(( PY + PH )) "$bw" 2 "$label-B0"; assert_regions_same "$SNAP_RESULT" "$B1" "$label: the strip below it is untouched" 0; fi
     local f bad=""
-    local -a FR4=("$FT" "$FB")
+    local -a FR4=("$FT"); (( cut )) || FR4+=("$FB")
     on_comp "$PX" "$PY" 1 "$PH" || FR4+=("$FL")
     on_comp $(( PX + PW - 1 )) "$PY" 1 "$PH" || FR4+=("$FR")
     for f in "${FR4[@]}"; do one_color "$f" || bad+=" $(basename "$f")"; done
