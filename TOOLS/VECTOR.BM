@@ -45,7 +45,7 @@ END SUB
 
 SUB VEC_style_reset (o AS VEC_OBJ)
     o.fk = VEC_P_FLAT: o.fc = &HFF000000~&: o.fg = "": o.sk = VEC_P_NONE: o.sc = &HFF000000~&: o.sg = "": o.sw = 1: o.al = 0
-    o.cap = 0: o.jn = 0: o.ml = 4: o.dash = "": o.dof = 0: o.op = 1: o.rule = VEC_NONZERO: o.tg = ""
+    o.cap = 0: o.jn = 0: o.ml = 4: o.dash = "": o.dof = 0: o.op = 1: o.rule = VEC_NONZERO: o.tg = "": o.tf = "": o.ts = "": o.og = 0: o.gx = 0: o.gy = 0
 END SUB
 
 ''
@@ -346,8 +346,10 @@ END FUNCTION
 ' matrix; the paint moves along. The stroke width stays.
 SUB VEC_apply (i AS LONG, m AS VEC_MATRIX)
     DIM j AS LONG, r AS VEC_MATRIX, o AS VEC_MATRIX, sx AS DOUBLE, sy AS DOUBLE, t AS DOUBLE, u AS DOUBLE
+    IF VEC_O(i).og _ANDALSO VEC_O(i).kind <> VEC_GROUP THEN VEC_mat_pt m, VEC_O(i).gx, VEC_O(i).gy
     IF VEC_O(i).kind = VEC_GROUP THEN
         FOR j = i TO VEC_end&(i)
+            IF VEC_O(j).kind = VEC_GROUP _ANDALSO VEC_O(j).og <> 0 THEN VEC_mat_pt m, VEC_O(j).gx, VEC_O(j).gy
             IF VEC_O(j).kind <> VEC_GROUP THEN
                 VEC_apply j, m
             END IF
@@ -361,6 +363,8 @@ SUB VEC_apply (i AS LONG, m AS VEC_MATRIX)
     IF LEN(VEC_O(i).fg) THEN VEC_O(i).fg = VEC_grad_move$(VEC_O(i).fg, m)
     IF LEN(VEC_O(i).sg) THEN VEC_O(i).sg = VEC_grad_move$(VEC_O(i).sg, m)
     IF LEN(VEC_O(i).tg) THEN VEC_O(i).tg = VEC_grad_move$(VEC_O(i).tg, m)
+    IF LEN(VEC_O(i).tf) THEN VEC_O(i).tf = VEC_grad_move$(VEC_O(i).tf, m)
+    IF LEN(VEC_O(i).ts) THEN VEC_O(i).ts = VEC_grad_move$(VEC_O(i).ts, m)
     IF VEC_O(i).kind = VEC_PATH _ORELSE VEC_O(i).kind = VEC_SMART THEN
         VEC_nodes_get VEC_O(i).d
         FOR j = 1 TO VEC_NC
@@ -925,7 +929,7 @@ FUNCTION VEC_box% (i AS LONG, withStroke AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE,
     IF VEC_NC = 0 THEN EXIT FUNCTION
     VEC_nodes_box x1, y1, x2, y2
     IF withStroke = 0 _ORELSE VEC_O(i).sk = VEC_P_NONE THEN VEC_box% = -1: EXIT FUNCTION
-    IF a1 = VEC_AL_OUT THEN g = VEC_O(i).sw ELSE IF a1 = VEC_AL_ON THEN g = VEC_O(i).sw / 2
+    IF a1 = VEC_AL_OUT THEN g = VPT_width#(i) ELSE IF a1 = VEC_AL_ON THEN g = VPT_width#(i) / 2
     x1 = x1 - g: y1 = y1 - g: x2 = x2 + g: y2 = y2 + g
     VEC_box% = -1
 END FUNCTION
@@ -1011,7 +1015,7 @@ FUNCTION VEC_hit% (i AS LONG, x AS DOUBLE, y AS DOUBLE, tol AS DOUBLE, bare AS I
     DIM g AS DOUBLE, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, k AS LONG, al AS INTEGER, d AS DOUBLE
     IF VEC_O(i).kind = VEC_GROUP THEN EXIT FUNCTION
     g = tol: al = VEC_align%(i)
-    IF VEC_O(i).sk <> VEC_P_NONE THEN g = _MAX(tol, VEC_O(i).sw / _IIF(al, 1, 2))
+    IF VEC_O(i).sk <> VEC_P_NONE THEN g = _MAX(tol, VPT_width#(i) / _IIF(al, 1, 2))
     VEC_nodes_of i: IF VEC_NC = 0 THEN EXIT FUNCTION
     VEC_nodes_box x1, y1, x2, y2
     IF x < x1 - g _ORELSE x > x2 + g _ORELSE y < y1 - g _ORELSE y > y2 + g THEN EXIT FUNCTION
@@ -1063,14 +1067,17 @@ END FUNCTION
 
 SUB VEC_grad_get (s AS STRING)
     DIM p AS LONG, e AS LONG, i AS LONG, ok AS INTEGER, t AS STRING
-    VEC_G.n = 0: VEC_mat_set VEC_G.m, 1, 0, 0, 1, 0, 0
+    VEC_G.n = 0: VEC_G.dm = 0: VEC_mat_set VEC_G.m, 1, 0, 0, 1, 0, 0
     IF LEN(s) = 0 THEN VEC_G.kind = 0: EXIT SUB
     VEC_G.kind = INSTR("LRC", LEFT$(s, 1)): i = 2: IF VEC_G.kind = 0 THEN EXIT SUB ' (a pattern)
     VEC_G.x1 = DSTR_sv_num#(s, i, ok): VEC_G.y1 = DSTR_sv_num#(s, i, ok): VEC_G.x2 = DSTR_sv_num#(s, i, ok): VEC_G.y2 = DSTR_sv_num#(s, i, ok)
     VEC_G.fx = DSTR_sv_num#(s, i, ok): VEC_G.fy = DSTR_sv_num#(s, i, ok): VEC_G.spread = DSTR_sv_num#(s, i, ok)
     VEC_G.m.a = DSTR_sv_num#(s, i, ok): VEC_G.m.b = DSTR_sv_num#(s, i, ok): VEC_G.m.c = DSTR_sv_num#(s, i, ok)
     VEC_G.m.d = DSTR_sv_num#(s, i, ok): VEC_G.m.e = DSTR_sv_num#(s, i, ok): VEC_G.m.f = DSTR_sv_num#(s, i, ok)
-    p = INSTR(s, "|")
+    p = INSTR(s, "|"): VEC_G.dm = 0: VEC_G.ds = 0
+    IF p > i THEN ' (a dither: two more numbers)
+        t = MID$(s, i, p - i): i = 1: VEC_G.dm = DSTR_sv_num#(t, i, ok): VEC_G.ds = DSTR_sv_num#(t, i, ok)
+    END IF
     DO WHILE p > 0 _ANDALSO VEC_G.n < VEC_STOP_MAX
         e = INSTR(p + 1, s, "|"): IF e = 0 THEN e = LEN(s) + 1
         t = MID$(s, p + 1, e - p - 1): i = 1
@@ -1087,6 +1094,7 @@ FUNCTION VEC_grad$
     IF VEC_G.kind = 0 _ORELSE VEC_G.n = 0 THEN EXIT FUNCTION
     s = MID$("LRC", VEC_G.kind, 1) + VEC_f$(VEC_G.x1) + " " + VEC_f$(VEC_G.y1) + " " + VEC_f$(VEC_G.x2) + " " + VEC_f$(VEC_G.y2) + " " + VEC_f$(VEC_G.fx) + " " + VEC_f$(VEC_G.fy) + " " + _TRIM$(STR$(VEC_G.spread))
     s = s + " " + VEC_n6$(VEC_G.m.a) + " " + VEC_n6$(VEC_G.m.b) + " " + VEC_n6$(VEC_G.m.c) + " " + VEC_n6$(VEC_G.m.d) + " " + VEC_f$(VEC_G.m.e) + " " + VEC_f$(VEC_G.m.f)
+    IF VEC_G.dm THEN s = s + STR$(VEC_G.dm) + " " + VEC_f$(VEC_G.ds)
     FOR k = 0 TO VEC_G.n - 1
         s = s + "|" + VEC_f$(VEC_GS(k).pos) + " #" + RIGHT$("00000000" + HEX$(VEC_GS(k).col), 8) + " " + VEC_f$(VEC_GS(k).md)
     NEXT k
@@ -1314,6 +1322,8 @@ FUNCTION VEC_style$ (i AS LONG)
     s = s + ";stroke-dasharray:" + _IIF(LEN(VEC_O(i).dash), VEC_O(i).dash, "none") + ";stroke-dashoffset:" + VEC_f$(VEC_O(i).dof) + ";opacity:" + VEC_f$(VEC_O(i).op)
     s = s + ";-draw-align:" + VEC_word$(VEC_ALIGNS, VEC_O(i).al)
     IF LEN(VEC_O(i).tg) THEN s = s + ";-draw-transparency:" + VEC_O(i).tg
+    IF LEN(VEC_O(i).tf) THEN s = s + ";-draw-fade-fill:" + VEC_O(i).tf
+    IF LEN(VEC_O(i).ts) THEN s = s + ";-draw-fade-stroke:" + VEC_O(i).ts
     VEC_style$ = s
 END FUNCTION
 
@@ -1323,7 +1333,7 @@ END FUNCTION
 FUNCTION VEC_style_copy$ (i AS LONG)
     DIM s AS STRING, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
     s = VEC_style$(i)
-    IF VEC_O(i).fk = VEC_P_GRAD _ORELSE VEC_O(i).sk = VEC_P_GRAD _ORELSE LEN(VEC_O(i).tg) > 0 THEN
+    IF VEC_O(i).fk = VEC_P_GRAD _ORELSE VEC_O(i).sk = VEC_P_GRAD _ORELSE LEN(VEC_O(i).tg + VEC_O(i).tf + VEC_O(i).ts) > 0 THEN
         IF VEC_box%(i, 0, x1, y1, x2, y2) THEN s = s + ";-draw-box:" + VEC_f$(x1) + " " + VEC_f$(y1) + " " + VEC_f$(x2) + " " + VEC_f$(y2)
     END IF
     VEC_style_copy$ = s
@@ -1346,6 +1356,8 @@ SUB VEC_style_fit (i AS LONG, s AS STRING)
     IF LEN(VEC_prop$(s, "-draw-fill")) > 0 _ANDALSO LEN(VEC_O(i).fg) > 0 _ANDALSO VPT_is%(VEC_O(i).fg) = 0 THEN VEC_O(i).fg = VEC_grad_move$(VEC_O(i).fg, m) ' (a pattern's tiles stay as big as they are)
     IF LEN(VEC_prop$(s, "-draw-stroke")) > 0 _ANDALSO LEN(VEC_O(i).sg) > 0 _ANDALSO VPT_is%(VEC_O(i).sg) = 0 THEN VEC_O(i).sg = VEC_grad_move$(VEC_O(i).sg, m)
     IF LEN(VEC_prop$(s, "-draw-transparency")) > 0 _ANDALSO INSTR(VEC_O(i).tg, "|") > 0 THEN VEC_O(i).tg = VEC_grad_move$(VEC_O(i).tg, m)
+    IF LEN(VEC_prop$(s, "-draw-fade-fill")) > 0 _ANDALSO INSTR(VEC_O(i).tf, "|") > 0 THEN VEC_O(i).tf = VEC_grad_move$(VEC_O(i).tf, m)
+    IF LEN(VEC_prop$(s, "-draw-fade-stroke")) > 0 _ANDALSO INSTR(VEC_O(i).ts, "|") > 0 THEN VEC_O(i).ts = VEC_grad_move$(VEC_O(i).ts, m)
 END SUB
 
 ''
@@ -1485,6 +1497,8 @@ SUB VEC_style_put (i AS LONG, s AS STRING, t AS STRING)
     v = VEC_prop$(s, "-draw-transparency"): IF LEN(v) THEN VEC_O(i).tg = v
     v = VEC_prop$(s, "-draw-align"): IF LEN(v) THEN VEC_O(i).al = VEC_word_of%(VEC_ALIGNS, v)
     k = INSTR(VEC_prop$(s, "-draw-transparency"), "none"): IF k THEN VEC_O(i).tg = ""
+    v = VEC_prop$(s, "-draw-fade-fill"): IF LEN(v) THEN VEC_O(i).tf = _IIF(v = "none", "", v)
+    v = VEC_prop$(s, "-draw-fade-stroke"): IF LEN(v) THEN VEC_O(i).ts = _IIF(v = "none", "", v)
 END SUB
 
 FUNCTION VEC_num# (s AS STRING)
@@ -1613,6 +1627,7 @@ FUNCTION VEC_common$ (i AS LONG, flags AS INTEGER)
         IF LEN(VEC_O(i).nm) THEN s = s + VEC_at$("draw:name", VEC_xml$(VEC_O(i).nm))
         IF VEC_O(i).lck THEN s = s + VEC_at$("draw:lock", "1")
         IF VEC_O(i).fr THEN s = s + VEC_at$("draw:frame", _TRIM$(STR$(VEC_O(i).fr)))
+        IF VEC_O(i).og THEN s = s + VEC_at$("draw:origin", VEC_f$(VEC_O(i).gx) + " " + VEC_f$(VEC_O(i).gy))
     ELSEIF LEN(VEC_O(i).nm) THEN
         s = VEC_at$("id", VEC_xml$(VEC_O(i).nm))
     END IF
@@ -1713,6 +1728,8 @@ FUNCTION VEC_el$ (i AS LONG, flags AS INTEGER, defs AS STRING)
     IF drawn _ANDALSO VEC_O(i).al <> 0 THEN s = s + VEC_at$("draw:align", VEC_word$(VEC_ALIGNS, VEC_O(i).al))
     IF drawn _ANDALSO VEC_O(i).fk = VEC_P_NONE THEN s = s + VEC_at$("draw:fc", VEC_hex$(VEC_O(i).fc))
     IF LEN(VEC_O(i).tg) THEN s = s + VEC_fade$(VEC_O(i).tg, u, flags, defs)
+    IF drawn _ANDALSO LEN(VEC_O(i).tf) > 0 THEN s = s + VEC_at$("draw:alpha-fill", VEC_O(i).tf) ' (for others VOL_flat makes two objects of it)
+    IF drawn _ANDALSO LEN(VEC_O(i).ts) > 0 THEN s = s + VEC_at$("draw:alpha-stroke", VEC_O(i).ts)
     VEC_el$ = s + "/>"
 END FUNCTION
 
@@ -1763,6 +1780,7 @@ FUNCTION VEC_def$ (g AS STRING, u AS VEC_MATRIX, flags AS INTEGER, defs AS STRIN
         IF VEC_G.kind = 3 _ANDALSO (flags AND VEC_SVG_DRAW) THEN s = s + VEC_at$("draw:kind", "conical") ' (SVG has none: linear elsewhere)
     END IF
     IF VEC_G.spread THEN s = s + VEC_at$("spreadMethod", VEC_word$("pad reflect repeat", VEC_G.spread))
+    IF VEC_G.dm > 0 _ANDALSO (flags AND VEC_SVG_DRAW) <> 0 THEN s = s + VEC_at$("draw:dither", _TOSTR$(VEC_G.dm) + " " + VEC_f$(VEC_G.ds)) ' (smooth elsewhere)
     IF ABS(m.a - 1) + ABS(m.b) + ABS(m.c) + ABS(m.d - 1) + ABS(m.e) + ABS(m.f) > 0.0000001 THEN s = s + VEC_at$("gradientTransform", VEC_mat_css$(m))
     s = s + ">"
     FOR k = 0 TO VEC_G.n - 1
@@ -2089,7 +2107,7 @@ END FUNCTION
 ''
 ' Id, name, lock, hidden, opacity of a tag onto object i.
 SUB VEC_el_common (i AS LONG, tg AS STRING, d AS STRING)
-    DIM v AS STRING, n AS LONG
+    DIM v AS STRING, n AS LONG, ok AS INTEGER
     v = DSTR_sv_attr$(tg, "draw:name")
     IF LEN(v) THEN VEC_O(i).nm = VEC_unxml$(v)
     v = DSTR_sv_attr$(tg, "id")
@@ -2101,6 +2119,8 @@ SUB VEC_el_common (i AS LONG, tg AS STRING, d AS STRING)
         VEC_O(i).nm = VEC_unxml$(v)
     END IF
     VEC_O(i).fr = VAL(DSTR_sv_attr$(tg, "draw:frame"))
+    v = DSTR_sv_attr$(tg, "draw:origin"): n = 1
+    IF LEN(v) THEN VEC_O(i).og = -1: VEC_O(i).gx = DSTR_sv_num#(v, n, ok): VEC_O(i).gy = DSTR_sv_num#(v, n, ok)
     IF DSTR_sv_attr$(tg, "draw:lock") = "1" _ORELSE DSTR_sv_attr$(tg, "sodipodi:insensitive") = "true" THEN VEC_O(i).lck = -1
     IF LCASE$(VEC_prop$(d, "display")) = "none" _ORELSE LCASE$(VEC_prop$(d, "visibility")) = "hidden" THEN VEC_O(i).hid = -1
     v = VEC_prop$(d, "opacity"): IF LEN(v) THEN VEC_O(i).op = _MAX(0, _MIN(1, VEC_num#(v)))
@@ -2179,6 +2199,8 @@ SUB VEC_read_shape (nm AS STRING, tg AS STRING, ms AS STRING, d AS STRING, par A
     v = DSTR_sv_attr$(tg, "draw:sc"): IF LEN(v) THEN VEC_O(i).sc = VEC_col~&(v, 0, ok)
     v = DSTR_sv_attr$(tg, "draw:fc"): IF LEN(v) THEN VEC_O(i).fc = VEC_col~&(v, 0, ok)
     v = DSTR_sv_attr$(tg, "draw:alpha"): IF LEN(v) THEN VEC_O(i).tg = v
+    v = DSTR_sv_attr$(tg, "draw:alpha-fill"): IF LEN(v) THEN VEC_O(i).tf = v
+    v = DSTR_sv_attr$(tg, "draw:alpha-stroke"): IF LEN(v) THEN VEC_O(i).ts = v
     v = DSTR_sv_attr$(tg, "draw:align"): IF LEN(v) THEN VEC_O(i).al = VEC_word_of%(VEC_ALIGNS, v)
     VEC_mat_set m, DSTR_sv_mv#(ms, 0), DSTR_sv_mv#(ms, 1), DSTR_sv_mv#(ms, 2), DSTR_sv_mv#(ms, 3), DSTR_sv_mv#(ms, 4), DSTR_sv_mv#(ms, 5)
     IF ABS(m.a - 1) + ABS(m.b) + ABS(m.c) + ABS(m.d - 1) + ABS(m.e) + ABS(m.f) > 1E-9 THEN
@@ -2245,6 +2267,7 @@ FUNCTION VEC_grad_read$ (t AS STRING, id AS STRING, i AS LONG)
         VEC_G.x1 = VEC_gnum#(tg, "x1", 0): VEC_G.y1 = VEC_gnum#(tg, "y1", 0): VEC_G.x2 = VEC_gnum#(tg, "x2", 1): VEC_G.y2 = VEC_gnum#(tg, "y2", 0): VEC_G.fx = 0: VEC_G.fy = 0
     END IF
     VEC_G.spread = VEC_word_of%("pad reflect repeat", LCASE$(DSTR_sv_attr$(tg, "spreadMethod")))
+    v = DSTR_sv_attr$(tg, "draw:dither"): r = 1: VEC_G.dm = _MAX(0, _MIN(99, DSTR_sv_num#(v, r, ok))): VEC_G.ds = _MAX(0, _MIN(1, DSTR_sv_num#(v, r, ok)))
     ms = DSTR_sv_xform$(DSTR_sv_attr$(tg, "gradientTransform"))
     VEC_mat_set m, DSTR_sv_mv#(ms, 0), DSTR_sv_mv#(ms, 1), DSTR_sv_mv#(ms, 2), DSTR_sv_mv#(ms, 3), DSTR_sv_mv#(ms, 4), DSTR_sv_mv#(ms, 5)
     ' the stops
@@ -2369,8 +2392,10 @@ END SUB
 ' cut first so they bend right. A gradient keeps its place under the shape's middle.
 SUB VEC_apply_quad (i AS LONG, h() AS DOUBLE)
     DIM j AS LONG
+    IF VEC_O(i).og THEN VEC_quad_pt h(), VEC_O(i).gx, VEC_O(i).gy
     IF VEC_O(i).kind = VEC_GROUP THEN
         FOR j = i + 1 TO VEC_end&(i)
+            IF VEC_O(j).kind = VEC_GROUP _ANDALSO VEC_O(j).og <> 0 THEN VEC_quad_pt h(), VEC_O(j).gx, VEC_O(j).gy
             IF VEC_O(j).kind <> VEC_GROUP THEN VEC_apply_quad j, h()
         NEXT j
         EXIT SUB

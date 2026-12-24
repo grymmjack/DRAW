@@ -59,11 +59,14 @@ Pick any selection tool and **Tool Options** (Ch. 02, *Tool Options*) shows the 
 | --- | --- |
 | Select All | `Ctrl+A` |
 | Deselect | `Ctrl+D` |
+| Reselect | `Ctrl+Alt+D` |
 | Invert Selection | `Ctrl+Shift+I` |
 | Expand / Contract | Image / Select menu |
 | Grow / Shrink / Feather / Smooth Selection | Select menu (by the Selection Bar's AMOUNT / FEATHER) |
 | Selection from current layer | (non-transparent pixels) |
 | Selection from selected layers | union mask |
+
+**Reselect** brings back the last selection that went away, whole, with everything you had added and taken away. It doesn't matter how you lost it: Deselect, a click outside, a new selection or a paste. Press it again and it swaps with the one before.
 
 <div class="page-break"></div>
 
@@ -77,12 +80,12 @@ DRAW has more clipboard verbs than most editors because it cares about both laye
 | --- | --- | --- |
 | Copy | `Ctrl+C` | Selection → clipboard. |
 | Cut | `Ctrl+X` | Copy + clear. |
-| Paste | `Ctrl+V` | Floats the clipboard **centered on the canvas** and **auto-engages the Move tool** — drag to reposition (Alt+drag stamps copies), then deselect / switch tool / `Enter` to commit. |
-| Paste in Place | `Ctrl+Alt+V` | Paste at the *exact* original position. |
+| Paste | `Ctrl+V` | Puts the copy on a **new layer**, exactly where it was copied from, with the Move tool in hand. With a selection somewhere else, its top left goes on the selection's. One undo removes the layer. In the animation lightbox it floats on the current layer instead. |
+| Paste in Place | `Ctrl+Alt+V` | Floats the copy on the **current** layer at its original position, so it becomes part of that layer when you deselect, switch tool or press `Enter`. |
 | Copy Merged | `Ctrl+Shift+C` | Copies the visible composite, not just the active layer. |
 | Copy to New Layer | `Ctrl+Alt+C` | One-step "duplicate selection onto a new layer above". |
 | Cut to New Layer | `Ctrl+Alt+X` | Same, but removes from the source. |
-| Paste from OS Clipboard | `Ctrl+Shift+V` | Brings in any image you copied from another application. |
+| Paste from OS Clipboard | `Ctrl+Shift+V` | Brings in any image you copied from another application, on a new layer. With a selection its top left goes on the selection's; without one it lands in the middle of what you see. |
 | Clear / Erase | `Ctrl+E` or `Delete` | Clears the selection (or the whole layer if no selection — no prompt). |
 
 <div class="page-break"></div>

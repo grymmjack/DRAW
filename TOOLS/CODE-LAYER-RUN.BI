@@ -163,6 +163,5 @@ CLAY_DOC_TRUST = -1
 ' The layer row's code button (GUI/LAYERS.BM): CLAY_ST_* x 4 quarter turns (the
 ' busy button turns a quarter every CLAY_POLL). Loaded with the panel's icons.
 DIM SHARED CLAY_ICON(0 TO 2, 0 TO 3) AS LONG
-CONST CLAY_BTN_RIGHT = 19 ' the button's right edge: panelW - this (the group's no-paint badge's spot)
 
 DIM SHARED CLAY_EDIT_LINE AS LONG ' @S_LINE@: the line the editor opens a file at (EDIT SVG SOURCE: the selected object's)

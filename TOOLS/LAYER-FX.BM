@@ -506,6 +506,18 @@ SUB LFX_edit_stack (slot AS INTEGER, what AS STRING)
     LFX_changed: LFX_record slot, before, "Live Effect: " + what
 END SUB
 
+''
+' Entry f of the layer goes to place t (1 = the first, at the bottom), the ones between move over.
+SUB LFX_move (slot AS INTEGER, f AS INTEGER, t AS INTEGER)
+    DIM id AS LONG, before AS STRING, i AS INTEGER, n AS INTEGER
+    id = LAYERS(slot).historyId&: n = LFX_count%(id)
+    IF f = t _ORELSE f < 1 _ORELSE t < 1 _ORELSE f > n _ORELSE t > n THEN EXIT SUB
+    before = LFX_state$(id)
+    FOR i = f TO t - SGN(t - f) STEP SGN(t - f): LFX_swap LFX_at%(id, i), LFX_at%(id, i + SGN(t - f)): NEXT i
+    LFX_SEL = t
+    LFX_changed: LFX_record slot, before, "Live Effect: ORDER"
+END SUB
+
 FUNCTION LFX_enabled% (act AS INTEGER)
     SELECT CASE act
         CASE LFX_ACT_PANEL: LFX_enabled% = -1
@@ -521,8 +533,7 @@ SUB LFX_action (act AS INTEGER)
     IF LFX_enabled%(act) = 0 THEN STATUS_flash "LIVE EFFECTS: THIS LAYER HAS NONE": EXIT SUB
     id = LAYERS(L).historyId&: before = LFX_state$(id)
     SELECT CASE act
-        CASE LFX_ACT_PANEL
-            IF LFXP_on% _ANDALSO CFG.LAYER_PROPS_PANEL% <> 0 THEN LFXP_hide ELSE LFXP_show L
+        CASE LFX_ACT_PANEL: LFXP_show L ' (never hides it: ADD LIVE EFFECT closed a page that was up)
         CASE LFX_ACT_TOGGLE
             FOR i = 1 TO LFX_N: IF LFX_ID(i) = id THEN isOn = isOn OR LFX_ON(i)
             NEXT i
@@ -775,23 +786,23 @@ END SUB
 ' The layer row's badge
 ' =============================================================================
 SUB LFX_draw_badge (dest AS LONG, slot AS INTEGER, x AS INTEGER, y AS INTEGER)
-    DIM d AS LONG, c AS _UNSIGNED LONG, i AS INTEGER
+    DIM d AS LONG, c AS _UNSIGNED LONG
     c = _IIF(LFX_has%(slot), _RGB32(255, 190, 70), _RGB32(130, 130, 130))
-    FOR i = 1 TO LFX_N: IF LFX_ID(i) = LAYERS(slot).historyId& _ANDALSO LEN(LFX_ERR(i)) > 0 THEN c = _RGB32(255, 80, 60)
-    NEXT i
+    IF LFX_failed%(slot) THEN c = _RGB32(255, 80, 60)
     d = _DEST: _DEST dest ' "fx"
     LINE (x + 1, y + 1)-(x + 1, y + 7), c: PSET (x + 2, y), c: PSET (x + 3, y), c: LINE (x, y + 3)-(x + 3, y + 3), c
     LINE (x + 5, y + 3)-(x + 9, y + 7), c: LINE (x + 9, y + 3)-(x + 5, y + 7), c
     _DEST d
 END SUB
 
-FUNCTION LFX_badge_x% (panelW AS INTEGER) ' its left edge in the row
-    LFX_badge_x% = panelW - CLAY_BTN_RIGHT - 21
+FUNCTION LFX_failed% (slot AS INTEGER) ' one of its effects has an error
+    DIM i AS INTEGER
+    FOR i = 1 TO LFX_N: IF LFX_ID(i) = LAYERS(slot).historyId& _ANDALSO LEN(LFX_ERR(i)) > 0 THEN LFX_failed% = -1: EXIT FUNCTION
+    NEXT i
 END FUNCTION
 
-FUNCTION LFX_badge_hit% (slot AS INTEGER, localX AS INTEGER, rowY AS INTEGER, panelW AS INTEGER)
-    IF panelW < 80 _ORELSE LFX_any%(slot) = 0 THEN EXIT FUNCTION
-    LFX_badge_hit% = (localX >= LFX_badge_x%(panelW) - 1 _ANDALSO localX <= LFX_badge_x%(panelW) + 10 _ANDALSO rowY >= 10 _ANDALSO rowY <= 20)
+FUNCTION LFX_badge_hit% (slot AS INTEGER, localX AS INTEGER, rowY AS INTEGER, panelW AS INTEGER) ' (GUI/LAYER-MARKS)
+    IF LFX_any%(slot) THEN LFX_badge_hit% = (LMK_at%(slot, localX, rowY, panelW) = LMK_FX)
 END FUNCTION
 
 FUNCTION LFX_tip$ (slot AS INTEGER)
@@ -804,7 +815,8 @@ END FUNCTION
 
 SUB LFX_badge_click (slot AS INTEGER)
     IF CURRENT_LAYER% <> slot THEN LAYERS_select slot
-    IF _KEYDOWN(100303) _ORELSE _KEYDOWN(100304) THEN LFX_action LFX_ACT_TOGGLE ELSE LFX_action LFX_ACT_PANEL
+    IF _KEYDOWN(100303) _ORELSE _KEYDOWN(100304) THEN LFX_action LFX_ACT_TOGGLE: EXIT SUB
+    IF LFXP_on% _ANDALSO CFG.LAYER_PROPS_PANEL% <> 0 THEN LFXP_hide ELSE LFX_action LFX_ACT_PANEL
 END SUB
 
 ''

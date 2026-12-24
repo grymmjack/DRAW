@@ -108,15 +108,21 @@ FUNCTION FSP_pct$ (c AS _UNSIGNED LONG)
 END FUNCTION
 
 FUNCTION FSP_paint_vals$ (i AS LONG, w AS INTEGER)
-    DIM s AS STRING, f AS STRING, k AS INTEGER, c AS _UNSIGNED LONG, kind AS INTEGER, lf AS STRING, m AS STRING
+    DIM s AS STRING, f AS STRING, k AS INTEGER, c AS _UNSIGNED LONG, kind AS INTEGER, lf AS STRING, m AS STRING, g AS STRING
     lf = CHR$(10): f = MID$("FS", w + 1, 1)
     IF w THEN kind = VEC_O(i).sk: c = VEC_O(i).sc ELSE kind = VEC_O(i).fk: c = VEC_O(i).fc
-    IF kind = VEC_P_PAT THEN kind = FSP_PATTERN
+    g = _IIF(w, VEC_O(i).sg, VEC_O(i).fg)
+    IF kind = VEC_P_PAT THEN kind = _IIF(LEN(VPT_mark$(g)), FSP_BRUSH, FSP_PATTERN)
     IF FSP_stops%(i, w) THEN kind = VEC_G.kind + 1
     s = f + "_KIND=" + VEC_word$(FSP_KINDS, kind) + lf
     s = s + f + "_COLOR=" + SETUX_hex$(c) + lf + f + "_ALPHA=" + FSP_pct$(c) + lf
-    IF kind = FSP_PATTERN THEN
-        VPT_place _IIF(w, VEC_O(i).sg, VEC_O(i).fg)
+    IF w THEN
+        k = 0: IF kind = FSP_BRUSH THEN k = VPT_along%(g)
+        s = s + "S_LAID=" + _IIF(k, "ALONG", "TILE") + lf
+        IF k THEN s = s + "S_GAP=" + FSP_n$(VPT_GAP) + lf + "S_FACE=" + _IIF(VPT_FACE, "UPRIGHT", "FOLLOW") + lf
+    END IF
+    IF kind >= FSP_PATTERN THEN
+        VPT_place g
         s = s + f + "_PSCALE=" + FSP_n$(_HYPOT(VPT_M.a, VPT_M.b) * 100) + lf + f + "_PTURN=" + FSP_n$(_ATAN2(VPT_M.b, VPT_M.a) * 180 / _PI) + lf + f + "_PX=" + FSP_n$(VPT_M.e) + lf + f + "_PY=" + FSP_n$(VPT_M.f) + lf
     ELSEIF kind > VEC_P_FLAT THEN
         s = s + f + "_SPREAD=" + VEC_word$("CLAMP MIRROR REPEAT", VEC_G.spread) + lf
@@ -207,7 +213,8 @@ FUNCTION FSP_button% (b0 AS STRING, before AS STRING)
     b = b0
     IF MID$(b, 2) = "_BRUSH" THEN
         VFL_style_set VFL_BRUSH: IF CUSTOM_BRUSH_is_active% = 0 THEN EXIT FUNCTION
-        b = LEFT$(b, 1) + "_TAKE"
+        IF LEN(VFL_tile$(0)) = 0 THEN EXIT FUNCTION
+        FSP_button% = FSP_all%(LEFT$(b, 1) + "_SWAP=1" + CHR$(10), before): EXIT FUNCTION
     ELSEIF MID$(b, 2) = "_TAKE" THEN
         IF CUSTOM_BRUSH_is_active% THEN CUSTOM_BRUSH_stash
     END IF
@@ -223,6 +230,22 @@ FUNCTION FSP_button% (b0 AS STRING, before AS STRING)
     END IF
     FSP_button% = FSP_all%(b + "=1" + CHR$(10), before)
 END FUNCTION
+
+''
+' A brush was clicked in the Drawer: where the tab that shows (FILL / STROKE) says BRUSH, the
+' selected objects get this one in the place of theirs.
+SUB FSP_brush_picked
+    DIM before AS STRING, w AS INTEGER, i AS LONG
+    IF LPP.form = 0 _ORELSE LEN(LPP.before) > 0 _ORELSE FSP_busy% THEN EXIT SUB
+    IF VECX_is%(CURRENT_LAYER%) = 0 _ORELSE LPP.layerId <> LAYERS(CURRENT_LAYER%).historyId& THEN EXIT SUB
+    IF FSP.tabNow = "STROKE" THEN w = 1 ELSE IF FSP.tabNow = "STYLE" THEN EXIT SUB
+    FSP_look: i = FSP.obj: IF i = 0 THEN EXIT SUB
+    IF VFL_active& > 0 THEN EXIT SUB ' (the Fill tool's handles are up: VFL_swap does it there)
+    IF _IIF(w, VEC_O(i).sk, VEC_O(i).fk) <> VEC_P_PAT THEN EXIT SUB
+    IF LEN(VPT_mark$(_IIF(w, VEC_O(i).sg, VEC_O(i).fg))) = 0 THEN EXIT SUB
+    IF LEN(VFL_tile$(0)) = 0 THEN EXIT SUB
+    IF FSP_all%(MID$("FS", w + 1, 1) + "_SWAP=1" + CHR$(10), before) THEN FSP_commit CURRENT_LAYER%, before
+END SUB
 
 FUNCTION FSP_all% (chg AS STRING, before AS STRING)
     DIM s AS STRING, p AS LONG, slot AS INTEGER, id AS LONG, st AS STRING
@@ -378,6 +401,14 @@ SUB FSP_one (i AS LONG, nm AS STRING, v AS STRING)
     SELECT CASE MID$(nm, 3)
         CASE "KIND": FSP_kind i, w, VEC_word_of%(FSP_KINDS, v)
         CASE "TAKE": ok = VFL_lay%(i, w, VFL_style%, 0)
+        CASE "SWAP": FSP_kind i, w, FSP_BRUSH
+        CASE "LAID", "GAP", "FACE" ' (the brush along the line)
+            IF VEC_O(i).sk <> VEC_P_PAT THEN EXIT SUB
+            IF LEN(VPT_mark$(VEC_O(i).sg)) = 0 THEN EXIT SUB
+            IF VPT_along%(VEC_O(i).sg) = 0 _ANDALSO nm <> "S_LAID" THEN EXIT SUB
+            IF nm = "S_GAP" THEN VPT_GAP = VECS.num
+            IF nm = "S_FACE" THEN VPT_FACE = ABS(v = "UPRIGHT")
+            VEC_O(i).sg = VPT_marked$(VEC_O(i).sg, _IIF(nm = "S_LAID" _ANDALSO v = "TILE", " B0", VPT_along_mark$(VPT_GAP, VPT_FACE)))
         CASE "PSCALE", "PTURN", "PX", "PY", "PFLIPX", "PFLIPY": FSP_pat_put i, w, MID$(nm, 3)
         CASE "SPREAD": IF FSP_stops%(i, w) THEN VEC_G.spread = VEC_word_of%("CLAMP MIRROR REPEAT", v): FSP_put i, w
         CASE "COLOR", "ALPHA"
@@ -429,13 +460,25 @@ SUB FSP_pat_put (i AS LONG, w AS INTEGER, nm AS STRING)
 END SUB
 
 ''
-' Object i's fill / stroke as paint kind (0 none, 1 flat, 2 linear, 3 radial, 4 conical). A
-' first gradient lies over the object's box, in the TEXTMODE gradient's colours; from another
+' Object i's fill / stroke as paint kind (0 none, 1 flat, 2 linear, 3 radial, 4 conical, 5 pattern, 6 brush). A
+' pattern is the Drawer's bin, a brush the custom brush. A first gradient lies over the object's box, in the TEXTMODE gradient's colours; from another
 ' kind of gradient its ends and stops stay; flat takes the first stop's colour.
 SUB FSP_kind (i AS LONG, w AS INTEGER, kind AS INTEGER)
-    DIM c AS _UNSIGNED LONG
+    DIM c AS _UNSIGNED LONG, t AS STRING
     IF w THEN c = VEC_O(i).sc ELSE c = VEC_O(i).fc
+    IF kind = FSP_BRUSH THEN ' (the custom brush; in place of another one it lies as that did)
+        IF CUSTOM_BRUSH_is_active% = 0 THEN VFL_style_set VFL_BRUSH
+        IF CUSTOM_BRUSH_is_active% THEN t = VFL_tile$(0)
+        IF LEN(t) = 0 THEN FSP.seen = "": EXIT SUB
+        IF _IIF(w, VEC_O(i).sk, VEC_O(i).fk) = VEC_P_PAT THEN
+            t = VPT_swap$(_IIF(w, VEC_O(i).sg, VEC_O(i).fg), t)
+            IF w THEN VEC_O(i).sg = t ELSE VEC_O(i).fg = t ' (its opacity stays)
+            EXIT SUB
+        END IF
+        VFL_give i, w, t: EXIT SUB
+    END IF
     IF kind = FSP_PATTERN THEN ' (the Drawer's pattern bin)
+        IF CUSTOM_BRUSH_is_active% THEN CUSTOM_BRUSH_stash
         IF VFL_lay%(i, w, VFL_PAT, 0) = 0 THEN FSP.seen = ""
         EXIT SUB
     END IF
@@ -468,6 +511,8 @@ FUNCTION FSP_label$ (nm AS STRING)
         CASE "CORNER", "RADIUS": FSP_label$ = "Corners"
         CASE "OPACITY": FSP_label$ = "Opacity"
         CASE "RULE": FSP_label$ = "Fill Rule"
+        CASE "S_LAID", "S_GAP", "S_FACE", "S_SWAP": FSP_label$ = "Stroke Brush"
+        CASE "F_SWAP": FSP_label$ = "Fill Brush"
         CASE ELSE: FSP_label$ = _IIF(LEFT$(nm, 1) = "S", "Stroke ", "Fill ") + _IIF(MID$(nm, 2, 2) = "_C" _ORELSE MID$(nm, 2, 2) = "_A" _ANDALSO nm <> "F_ADD" _ANDALSO nm <> "S_ADD", "Color", _IIF(MID$(nm, 2, 2) = "_K" _ORELSE MID$(nm, 2, 2) = "_T", "Paint", _IIF(MID$(nm, 2, 2) = "_P", "Pattern", "Gradient")))
     END SELECT
 END FUNCTION

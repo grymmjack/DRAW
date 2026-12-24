@@ -4,6 +4,7 @@
 #include "../../native/vector_geom.h"
 #include "../../native/warp.h"
 #include "../../native/rip_script.h"
+#include "../../native/rip_words.h"
 #include "../../native/sixel.h"
 #include "../../native/uni_cell.h"
 #include "../../native/teletext.h"
@@ -76,13 +77,49 @@ int main() {
       check("tiles", map() + hex(0, 0) + hex(1, 2) + hex(4, 1), "#####/#.#.#/#####FFFF0000FF00FF00FF0000FF");
       begin(5, 3, 0); vg_tile((char *)t, 2, 2, 128); vg_grad_m(0, .5, 0, 0, .5, -.5, 0); path("M0 0L5 0L5 3L0 3Z"); vg_fill(0, 1); end();
       check("tiles: twice as big, moved, half clear", hex(0, 0) + hex(1, 1) + hex(2, 1) + hex(3, 0), "8000FF0080FF000080FF00008000FF00"); }
+    { // a brush along the line: red, green, blue in a row (3 x 1); a red 2 x 2 one; an arrow head
+      uint32_t t[3] = {0xFFFF0000u, 0xFF00FF00u, 0xFF0000FFu}, r[4] = {t[0], t[0], t[0], t[0]}; char b[96];
+      auto lay = [&](uint32_t *px, int w, int h, const char *d, double turn, double k, double gap, int face, int side = 0) {
+          double a = turn * M_PI / 180; vg_tile((char *)px, w, h, 255); path(d); vg_side(side, 0); return (int)vg_along(cos(a) * k, sin(a) * k, -sin(a) * k, cos(a) * k, gap, face, 1); };
+      begin(14, 4, 0); int n = lay(r, 2, 2, "M2 2L12 2", 0, 1, 0, 0); end(); check("along: one on each end, side by side", std::to_string(n) + " " + map(), "6 ............../.############./.############./..............");
+      begin(14, 4, 0); n = lay(r, 2, 2, "M2 2L12 2", 0, 1, 3, 0); end(); check("along: a gap", std::to_string(n) + " " + map(), "3 ............../.##...##...##./.##...##...##./..............");
+      begin(5, 11, 0); n = lay(t, 3, 1, "M2.5 1.5L2.5 7.5", 0, 1, 0, 0); end(); snprintf(b, sizeof b, "%d %s %s %s", n, hex(2, 0).c_str(), hex(2, 1).c_str(), hex(2, 2).c_str()); check("along: turned with the line", b, "3 FFFF0000 FF00FF00 FF0000FF");
+      begin(5, 11, 0); n = lay(t, 3, 1, "M2.5 1.5L2.5 7.5", 0, 1, 0, 1); end(); snprintf(b, sizeof b, "%d %s %s %s", n, hex(1, 1).c_str(), hex(2, 1).c_str(), hex(3, 1).c_str()); check("along: upright, as close as it is high", b, "7 FFFF0000 FF00FF00 FF0000FF");
+      begin(20, 20, 0); n = lay(r, 2, 2, "M4 4L16 4L16 16L4 16Z", 0, 1, 1, 1); end(); check("along: a box, one on every corner", std::to_string(n) + hex(3, 3) + hex(16, 3) + hex(16, 16) + hex(3, 16), "16FFFF0000FFFF0000FFFF0000FFFF0000");
+      begin(20, 20, 0); n = lay(r, 2, 2, "M4 4L16 4L16 16L4 16Z", 0, 1, 0, 1, 1); end(); int in = 0; for (int y = 4; y < 16; y++) for (int x = 4; x < 16; x++) in += pic[y * 20 + x] >> 24 ? 1 : 0; check("along: outside", std::to_string(in) + hex(10, 3), "0FFFF0000");
+      begin(20, 20, 0); n = lay(r, 2, 2, "M4 16L16 16L16 4L4 4Z", 0, 1, 0, 1, 2); end(); int o = 0; for (int y = 0; y < 20; y++) for (int x = 0; x < 20; x++) o += (x < 4 || y < 4 || x > 15 || y > 15) && pic[y * 20 + x] >> 24; check("along: inside, the other way round", std::to_string(o) + hex(10, 4), "0FFFF0000");
+      const char *ring = "M36 20C36 28.8366 28.8366 36 20 36C11.1634 36 4 28.8366 4 20C4 11.1634 11.1634 4 20 4C28.8366 4 36 11.1634 36 20Z";
+      auto odd = [&]() { int q = 0; for (uint32_t v : pic) q += v && v != t[0] && v != t[1] && v != t[2]; return q; };
+      begin(40, 40, 0); n = lay(t, 3, 1, ring, 0, 2, 0, 0); end(); check("along: a ring, hard: the brush's own colours", std::to_string(n) + " " + std::to_string(odd()), "17 0");
+      begin(40, 40, 1); lay(t, 3, 1, ring, 0, 2, 0, 0); end(); check("along: smooth", odd() > 20 ? "ok" : "hard", "ok");
+      begin(14, 4, 1); lay(r, 2, 2, "M2.4 2L12.4 2", 0, 1, 0, 0); end(); check("along: smooth, but level: whole pixels", std::to_string(odd()), "0");
+      begin(8, 8, 1); vg_tile((char *)r, 2, 2, 255); lay(r, 2, 2, "M4 4L4 4", 0, 1, 0, 0); lay(r, 2, 2, "", 0, 1, 0, 0); lay(r, 2, 2, "M1 1L7 7", 0, 0, 0, 0); lay(r, 2, 2, "M-9e8 1L9e8 7", 0, 1, -50, 1); end(); check("along: odd input", "alive", "alive");
+      uint32_t c[4] = {0xFFFF0000u, 0xFF0000FFu, 0xFF0000FFu, 0xFFFF0000u}; auto mixed = [&]() { int q = 0; for (uint32_t v : pic) q += v && v != c[0] && v != c[1]; return q; };
+      for (int aa = 0; aa < 2; aa++) { begin(16, 16, aa); vg_tile((char *)c, 2, 2, 255); vg_grad_m(0, .7071, -.7071, .7071, .7071, 0, 0); vg_soft(); path("M0 0L16 0L16 16L0 16Z"); vg_fill(0, 1); end(); check(aa ? "a turned brush in tiles: smooth" : "a turned brush in tiles: hard", mixed() > 50 ? "mixed" : std::to_string(mixed()), aa ? "mixed" : "0"); }
+      begin(16, 16, 1); vg_tile((char *)c, 2, 2, 255); vg_grad_m(0, .5, 0, 0, .5, -.5, 0); vg_soft(); path("M0 0L16 0L16 16L0 16Z"); vg_fill(0, 1); end(); check("a brush in tiles twice as big: its own pixels", std::to_string(mixed()), "0"); }
     begin(8, 8, 0); vg_flat(-1); path("M2 2L6 2L6 6L2 6Z"); vg_side(1, 0); line(1, 0, 0, ""); end(); check("stroke outside", map(), "......../.######./.#....#./.#....#./.#....#./.#....#./.######./........");
     begin(8, 8, 0); vg_flat(-1); path("M2 2L6 2L6 6L2 6Z"); vg_side(2, 0); line(1, 0, 0, ""); end(); check("stroke inside", map(), "......../......../..####../..#..#../..#..#../..####../......../........");
     begin(8, 8, 1); vg_flat(-1); path("M2 2L6 2L6 6L2 6Z"); vg_side(2, 0); line(1, 0, 0, ""); line(1, 0, 0, ""); end(); check("aa: inside, then on it again", hex(2, 2) + hex(1, 3).substr(0, 2) + hex(3, 3), "FFFFFFFF8000000000");
+    { // on the pixels' middles (SNAP TO PIXELS): as wide on every side
+      auto al = [&](const char *d, int side, double w, int join) { begin(11, 11, 0); vg_flat(-1); path(d); vg_side(side, 0); line(w, 0, join, ""); end(); return map(); };
+      const char *R = "M3.5 3.5L7.5 3.5L7.5 7.5L3.5 7.5Z";
+      const char *O1 = ".........../.........../..#######../..#.....#../..#.....#../..#.....#../..#.....#../..#.....#../..#######../.........../...........";
+      check("snapped: 1 outside", al(R, 1, 1, 0), O1); check("snapped: half a pixel outside", al(R, 1, .5, 0), O1);
+      check("snapped: 1 inside", al(R, 2, 1, 0), ".........../.........../.........../...#####.../...#...#.../...#...#.../...#...#.../...#####.../.........../.........../...........");
+      check("snapped: 2 outside", al(R, 1, 2, 0), ".........../.#########./.#########./.##.....##./.##.....##./.##.....##./.##.....##./.##.....##./.#########./.#########./...........");
+      check("snapped: 2 inside", al(R, 2, 2, 0), ".........../.........../.........../...#####.../...#####.../...##.##.../...#####.../...#####.../.........../.........../...........");
+      check("snapped: a diamond, no corner pixels", al("M5.5 2.5L8.5 5.5L5.5 8.5L2.5 5.5Z", 2, 1, 0), ".........../.........../.....#...../....#.#..../...#...#.../..#.....#../...#...#.../....#.#..../.....#...../.........../...........");
+      check("snapped: a node in a side", al("M3.5 3.5L5.5 3.5L7.5 3.5L7.5 7.5L3.5 7.5L3.5 5.5Z", 1, 1, 0), O1); }
     begin(9, 9, 0); vg_flat(-1); path("M1 1L8 1L8 8L1 8ZM3 3L6 3L6 6L3 6Z"); vg_side(2, 1); line(1, 0, 0, ""); end(); check("inside a ring with a hole", map(), "........./.#######./.#######./.##...##./.##...##./.##...##./.#######./.#######./.........");
     uint32_t fade[2] = {0xFFFFFFFFu, 0x00FFFFFFu};
     begin(4, 1, 0); vg_grad(1, 1, 0, 0, 0, 4, 0, 0, 0); vg_grad_m(1, 1, 0, 0, 1, 0, 0); vg_grad_lut(1, (char *)fade, 2); vg_flat(0xFF00FF00); path("M0 0L4 0L4 1L0 1Z"); vg_fill(0, 1); vg_nomask(); end();
     check("transparency", hex(0, 0) + hex(3, 0), "FF00FF0000000000");
+    { // rip_words.h: each command in words, what it drew, which one drew a pixel last
+        const char *t = "!|c04|S0104|B050514141|c0E|L0A0A2S2S"; std::string o(rip_tell(t, (int32_t)strlen(t), 640, 350), 0); rip_told(&o[0]);
+        check("rip words: a colour", o.substr(0, o.find('\n')), "|c04\t-1 -1 -1 -1\tCOLOR 4 RED");
+        check("rip words: a line, its box", o.substr(o.rfind("|L")), "|L0A0A2S2S\t10 10 100 100\tLINE 10, 10 TO 100, 100\n");
+        check("rip words: who drew it last", std::to_string(rip_who(20, 20)) + " " + std::to_string(rip_who(30, 10)) + " " + std::to_string(rip_who(300, 300)), "4 2 -1");
+    }
     check("rip: a line", rip("!|c04|L01010601"), "......../.444444./......../......../........");
     check("rip: a bar", rip("!|S0102|B01010302"), "......../.222..../.222..../......../........");
     check("rip: a filled polygon keeps its outline", rip("!|S0102|c0F|p040000040004040004"), "FFFFF.../F222F.../F222F.../F222F.../FFFFF...");

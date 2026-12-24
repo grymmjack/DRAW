@@ -90,4 +90,18 @@ altdrag() { # Alt goes down in the drag: under Xvfb a press with it held never a
     mouse_down $1 $2; sleep 0.1; hover $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); raw_key down alt; sleep 0.2; hover $3 $4; sleep 0.1; mouse_up; sleep 0.1; raw_key up alt; wait_for 0.6 "alt drag"; vx_settle; }
 at() { vn_at "$@"; }
 }
+vt_helpers() {
+# --- Edit > Transform (transform-angle-snap.sh, transform-no-undo.sh) ---
+q() { grep -m1 '^XFQ ' "$VX_DUMP" | cut -d' ' -f4-; }     # TL TR BR BL
+on() { grep -m1 '^XFQ ' "$VX_DUMP" | cut -d' ' -f2; }
+qw() { local a b i ok=1; read -ra a <<< "$(q)"; read -ra b <<< "$1"  # within a pixel: a screen pixel is less than one of the canvas
+    for i in 0 1 2 3 4 5 6 7; do (( ${a[i]:-9999} - b[i] > 1 || b[i] - ${a[i]:-9999} > 1 )) && ok=0; done
+    (( ok )) && pass "$2: ${a[*]}" || { fail "$2: '${a[*]}', wanted '$1'"; screenshot "transform-angle-fail"; }; }
+kdrag() { # X1 Y1 X2 Y2 KEYS...: the keys go down in the drag
+    local a b x; vn_at $1 $2; a=$AX; b=$AY; vn_at $3 $4; mouse_down $a $b; sleep 0.1; hover $(( (a + AX) / 2 )) $(( (b + AY) / 2 ))
+    for x in "${@:5}"; do raw_key down $x; done; sleep 0.2; hover $AX $AY; sleep 0.2; [[ -n "${SHOT:-}" ]] && screenshot "$SHOT"; mouse_up; sleep 0.1
+    for x in "${@:5}"; do raw_key up $x; done; wait_for 0.5 "dragged"; vx_settle; }
+start() { vx_cmd "transform $1"; vx_settle; [[ "$(on)" == -1 ]] || fail "transform $1 is not up"; }
+esc() { park_mouse; key Escape; wait_for 0.5 "cancelled"; vx_settle; w "$(on)" 0 "Esc: it is gone"; }
+}
 vx_done() { rm -rf "$VX"; }

@@ -31,9 +31,9 @@ undo_move() { # $1 label: area() deselected (its own undo step), so Ctrl+Z twice
     key ctrl+z; wait_for 0.6 "undo the deselect"; key ctrl+z; wait_for 0.8 "undo the move"
     area "$1"
 }
-move_in_transform() { # the selection's body 50 px right, then Enter
+move_in_transform() { # the selection's body 50 px right, then Enter (grabbed beside the origin ring in the middle)
     palette_run "transform scale"
-    dk_drag "$CANVAS_CX" "$CANVAS_CY" $(( CANVAS_CX + 50 )) "$CANVAS_CY" 6
+    dk_drag $(( CANVAS_CX - 20 )) "$CANVAS_CY" $(( CANVAS_CX + 30 )) "$CANVAS_CY" 6
     key Return; wait_for 0.8 "applied"
 }
 

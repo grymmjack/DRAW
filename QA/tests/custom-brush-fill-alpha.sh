@@ -62,7 +62,13 @@ wake_draw; key F8; wait_for 0.3 "Fill Adjust on (the per-pixel tile writes; with
 wake_draw; key shift+r; wait_for 0.4 "Rectangle filled (tiles the custom brush)"
 drag "$(sx 1)" "$(sy 1)" "$(sx 62)" "$(sy 62)"   # (most of the 64 x 64 canvas)
 wait_for 1.0 "tiled, adjusting"
+# (2026-12-24: while it is adjusted the pointer has no brush on it, which hid the handles; after, it is back)
+near() { hover "$(sx $1)" "$(sy $2)"; hover "$(( $(sx $1) + 1 ))" "$(sy $2)"; dk_settle; snap_region "$(( OX + 25 * Z / 100 ))" "$(( OY + 25 * Z / 100 ))" $(( Z / 25 )) $(( Z / 25 )) "$3"; }
+near 32 32 fa-over; A=$SNAP_RESULT; near 52 8 fa-away; B=$SNAP_RESULT
+assert_regions_same "$A" "$B" "Fill Adjust: no brush at the pointer" 0
 key Return; wait_for 0.8 "Fill Adjust committed"
+near 32 32 kept-over; A=$SNAP_RESULT; near 52 8 kept-away; B=$SNAP_RESULT
+assert_regions_differ "$A" "$B" "kept: the brush is at the pointer again" 3
 screenshot "custom-brush-fill-alpha"
 wake_draw; key ctrl+s; wait_for 2.0 "saved"
 assert_no_crash

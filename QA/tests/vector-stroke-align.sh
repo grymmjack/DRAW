@@ -3,7 +3,7 @@
 # vector-stroke-align.sh - QA test: a stroke on, outside or inside its outline (VECT > STROKE,
 #   the FILL AND STROKE panel's ALIGN)
 #   1. the commands, undo; the panel shows and sets it; an open line stays on its outline
-#   2. the pixels of an exported picture; an SVG saved and read again
+#   2. the pixels of an exported picture (smooth, and hard ones on pixel middles); an SVG saved and read again
 # QA-OPTIONS: WORKSPACE=default TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE GRID_SNAP=FALSE LAYER_PROPS_PANEL=TRUE DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -37,4 +37,9 @@ wait $P1 $P2 $P3
 w "$(vx_box "$VX/on.png" 0000FFFF)" "18 14 41 33" "on: 2 pixels each side"
 w "$(vx_box "$VX/out.png" 0000FFFF) $(vx_px "$VX/out.png" 20,16)" "16 12 43 35 00000000" "outside: all 4 beyond the edge"
 w "$(vx_box "$VX/in.png" 0000FFFF) $(vx_px "$VX/in.png" 24,20)" "20 16 39 31 00000000" "inside: all 4 within it"
+# (hard pixels, the path on pixel middles as SNAP TO PIXELS puts it: 1 pixel on every side)
+hard() { echo '<svg xmlns="http://www.w3.org/2000/svg" xmlns:draw="https://github.com/grymmjack/DRAW" width="64" height="48"><rect x="20.5" y="16.5" width="20" height="14" fill="none" stroke="#0000ff" stroke-width="1" draw:align="'$2'"/></svg>' > "$VX/$1.svg"; vx_run $1 "${VX_NEW[@]}" --option VECTOR_ANTIALIAS=FALSE --vector-svg "$VX/$1.svg" --export "$VX/$1.png"; }
+hard hout outside & P1=$!; hard hin inside & P2=$!; wait $P1 $P2
+w "$(vx_box "$VX/hout.png" 0000FFFF) $(vx_count "$VX/hout.png" 0000FFFF)" "19 15 41 31 76" "hard pixels, outside: a ring 1 pixel wide"
+w "$(vx_box "$VX/hin.png" 0000FFFF) $(vx_count "$VX/hin.png" 0000FFFF)" "20 16 40 30 68" "hard pixels, inside: a ring 1 pixel wide"
 vx_done

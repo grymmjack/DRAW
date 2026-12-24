@@ -1,6 +1,26 @@
-# CODE MODE — the QB64 SOURCE CODE panel
+# The INSPECTOR, and CODE MODE (its HISTORY tab)
 
-Spec + status: `PLANS/CODE-MODE.md`. User docs: manual Ch. 17 ("The QB64 SOURCE CODE panel").
+Specs: `PLANS/INSPECTOR.md`, `PLANS/CODE-MODE.md`. User docs: manual Ch. 17 ("The INSPECTOR").
+
+## INSPECTOR (2026-12-24)
+
+- The panel is still `GUI/CODE-VIEW` (`CODEV_`, dock id `DP_CODEVIEW`, cfg `CODE_VIEW_*`). `GUI/INSPECTOR`
+  (`INSP_`) decides what it lists: `INSP_kind_of%` (the current layer's kind), `INSP_tab_list$` (its
+  tabs; LIVE EFFECTS when it has any, HISTORY always last), the pick a kind (`INSP_PICK`).
+  `INSP_history%` = the undo listing; it is always TRUE while SAVE .BAS builds (`CODEV_NOFOLD`).
+- `GUI/INSPECT-VIEWS`: one `INSP_view_*` a kind: `INSP_start lang, nums`, then `INSP_row text, place,
+  flags` per row and `INSP_fact name, value` for the left side. `INSP_place%` = what a row stands for
+  (a box outlined on the canvas, what a click does, tooltip words, a file). `INSP_light a, b` lights part
+  of the last row. `INSP_COPY` = what COPY takes when the rows are not it.
+- **A new layer kind:** `INSP_K_*` + `INSP_NAMES`, `INSP_kind_of%`, `INSP_tab_list$`, `INSP_sig$` (what
+  a change is seen by - keep it cheap, it runs each frame), a view, its buttons in `INSP_btn$`.
+- `INSP_watch` lists again when the signature changed; a listing that took over 30 ms waits until
+  0.4 s without a change. Rows are cut at `INSP_ROWS_MAX`.
+- A press on the canvas is remembered (`INSP_press`) for RIP, TELETEXT and TEXTMODE. RIP: `rip_tell&` runs
+  the recording once and notes for each pixel the last command that drew it (`rip_who&`).
+- An AI layer's command + date: `AI_LAYER_CMD` / `_MADE`, the `drAI` chunk; paths through `INSP_home$`.
+
+## CODE MODE
 
 ## Pieces
 

@@ -152,6 +152,9 @@ and restore `UX_CUR`, so a panel never leaves another form current.
   the pointer and calls `MOUSE_cleanup_after_dialog` like the rest of DRAW's dialogs.
   Tooltips (`title=`, `div.ux-tip`), popup menus (`<menu id>`, `menu=` / `contextmenu=`)
   and LIST (`<select size>` / `multiple`, `div.ux-list`) are drawn by the library itself.
+- `reorder="NAME"` on a container: its children are dragged by a `.ux-grip` inside them, the library draws the
+  drop line, the host gets `UX_EV_ORDER` (value "from to", 1 = top) and puts its own data in order and makes the
+  form again. First user: the live effects lanes (`GUI/LAYER-FX-PANEL`).
 - **Values the form sets itself** (a segmented button, an `on-click` statement, a menu's
   check item) queue no
   CHANGE event: `LPP_poll` also checks `UX_changed$` (the model's own list).

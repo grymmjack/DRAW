@@ -75,6 +75,11 @@ TYPE VEC_OBJ
     rule AS INTEGER         ' VEC_NONZERO / VEC_EVENODD
     fr AS INTEGER           ' the frame it belongs to when its middle is not in it (0 = where the middle is; TOOLS/VECTOR-ANIM)
     tg AS STRING            ' its transparency (a gradient whose alphas count; "" = none)
+    tf AS STRING            ' ... its fill's own, and its stroke's (no group has them); tg fades the two together
+    ts AS STRING
+    og AS INTEGER           ' TRUE: it has an origin of its own (TOOLS/ORIGIN), at gx, gy; else its box's middle
+    gx AS DOUBLE
+    gy AS DOUBLE
 END TYPE
 
 TYPE VEC_NODE ' handles are places, not offsets; one on its node = none
@@ -133,6 +138,8 @@ TYPE VEC_GRAD_OBJ
     spread AS INTEGER ' 0 pad, 1 reflect, 2 repeat
     m AS VEC_MATRIX
     n AS INTEGER
+    dm AS INTEGER ' its dither: 0 none, else a GJ_IMGADJ_DITHER_* + 1 (one DITHER_get_threshold! knows)
+    ds AS DOUBLE ' how strong, 0 - 1
 END TYPE
 CONST VEC_STOP_MAX = 64
 DIM SHARED VEC_G AS VEC_GRAD_OBJ, VEC_GS(0 TO VEC_STOP_MAX) AS VEC_STOP

@@ -11,7 +11,7 @@ $INCLUDEONCE
 ' TRUE when gradient g is one QB64-PE's SVG loader does not draw as it is.
 FUNCTION VECR_odd% (g AS STRING)
     VEC_grad_get g
-    IF VEC_G.kind = 3 _ORELSE VEC_G.spread <> 0 THEN VECR_odd% = -1: EXIT FUNCTION
+    IF VEC_G.kind = 3 _ORELSE VEC_G.spread <> 0 _ORELSE VEC_G.dm > 0 THEN VECR_odd% = -1: EXIT FUNCTION
     IF VEC_G.kind = 2 THEN VECR_odd% = (ABS(VEC_G.fx - VEC_G.x1) + ABS(VEC_G.fy - VEC_G.y1) > 0.001)
 END FUNCTION
 
@@ -21,7 +21,7 @@ FUNCTION VECR_needed%
     DIM i AS LONG
     VECR_needed% = -1
     FOR i = 1 TO VEC_N
-        IF LEN(VEC_O(i).tg) THEN EXIT FUNCTION
+        IF LEN(VEC_O(i).tg + VEC_O(i).tf + VEC_O(i).ts) THEN EXIT FUNCTION
         IF VEC_O(i).kind = VEC_GROUP THEN
             IF VEC_O(i).op < 0.9999 THEN EXIT FUNCTION
         ELSE
@@ -45,6 +45,36 @@ SUB VECR_grad (g AS STRING, mask AS LONG)
     vg_grad mask, VEC_G.kind, VEC_G.spread, VEC_G.x1, VEC_G.y1, VEC_G.x2, VEC_G.y2, VEC_G.fx, VEC_G.fy
     vg_grad_m mask, inv.a, inv.b, inv.c, inv.d, inv.e, inv.f
     vg_grad_lut mask, lut, VECR_LUT
+    IF VEC_G.dm > 0 _ANDALSO mask = 0 THEN VECR_dither
+END SUB
+
+''
+' VEC_G's dither for the paint just given: as DRAWER_resolve_gradient_color~& has it, each pixel
+' the stop before or after it, by how far between them it is against its threshold.
+SUB VECR_dither
+    DIM k AS LONG, j AS INTEGER, t AS DOUBLE, u AS DOUBLE, w AS DOUBLE, mix AS STRING, x AS LONG, y AS LONG, md AS INTEGER, p AS LONG
+    mix = SPACE$(VECR_LUT * 12)
+    FOR k = 0 TO VECR_LUT - 1
+        t = k / (VECR_LUT - 1)
+        DO WHILE j < VEC_G.n - 1
+            IF VEC_GS(j + 1).pos > t THEN EXIT DO
+            j = j + 1
+        LOOP
+        u = 0
+        IF j < VEC_G.n - 1 _ANDALSO t >= VEC_GS(j).pos THEN w = VEC_GS(j + 1).pos - VEC_GS(j).pos: IF w > 0 THEN u = VEC_mid#((t - VEC_GS(j).pos) / w, VEC_GS(j).md)
+        MID$(mix, k * 12 + 1, 12) = MKL$(VEC_GS(j).col) + MKL$(VEC_GS(_IIF(u > 0, j + 1, j)).col) + MKS$(u)
+    NEXT k
+    md = VEC_G.dm - 1: x = VECR_W: y = VECR_H
+    SELECT CASE md ' (the ones that repeat)
+        CASE GJ_IMGADJ_DITHER_ORDERED_2X2 TO GJ_IMGADJ_DITHER_ORDERED_16X16, GJ_IMGADJ_DITHER_CLUSTERED_DOT, GJ_IMGADJ_DITHER_HALFTONE: x = 16: y = 16
+    END SELECT
+    IF VECR_THR_M <> VEC_G.dm _ORELSE VECR_THR_W <> x _ORELSE VECR_THR_H <> y THEN
+        VECR_THR_M = VEC_G.dm: VECR_THR_W = x: VECR_THR_H = y: VECR_THR = SPACE$(x * y * 4): p = 1
+        FOR y = 0 TO VECR_THR_H - 1: FOR x = 0 TO VECR_THR_W - 1
+                MID$(VECR_THR, p, 4) = MKS$(DITHER_get_threshold!(md, (x), (y))): p = p + 4
+        NEXT x: NEXT y
+    END IF
+    vg_dither mix, VECR_LUT, VECR_THR, VECR_THR_W, VECR_THR_H, VEC_G.ds
 END SUB
 
 ''
@@ -55,6 +85,7 @@ SUB VECR_tile (g AS STRING, alpha AS LONG)
     IF VEC_mat_inv%(VPT_M, inv) = 0 THEN VEC_mat_set inv, 1, 0, 0, 1, 0, 0
     vg_tile VPT_PX, VPT_W, VPT_H, alpha
     vg_grad_m 0, inv.a, inv.b, inv.c, inv.d, inv.e, inv.f
+    IF LEN(VPT_mark$(g)) THEN vg_soft ' (a turned brush is as smooth as its layer)
 END SUB
 
 ''
@@ -74,28 +105,65 @@ END SUB
 ''
 ' Object i (no group).
 SUB VECR_object (i AS LONG)
-    DIM d AS STRING, both AS INTEGER, op AS DOUBLE, al AS INTEGER
+    DIM d AS STRING, both AS INTEGER, op AS DOUBLE, al AS INTEGER, brushes AS LONG, tf AS STRING, ts AS STRING
     IF VEC_O(i).fk = VEC_P_NONE _ANDALSO (VEC_O(i).sk = VEC_P_NONE _ORELSE VEC_O(i).sw <= 0) THEN EXIT SUB
     al = VEC_align%(i): VEC_nodes_of i: VEC_bake: d = VEC_d$
     vg_path d, LEN(d)
     op = VEC_O(i).op
     both = VEC_O(i).fk <> VEC_P_NONE _ANDALSO VEC_O(i).sk <> VEC_P_NONE _ANDALSO (op < 0.9999 _ORELSE LEN(VEC_O(i).tg) > 0)
+    IF VEC_O(i).fk <> VEC_P_NONE THEN tf = VEC_O(i).tf
+    IF VEC_O(i).sk <> VEC_P_NONE THEN ts = VEC_O(i).ts
+    IF LEN(VEC_O(i).tg) > 0 _ANDALSO LEN(tf + ts) > 0 THEN both = -1 ' (a fade over a side's own)
     IF both THEN
         vg_push: op = 1
     ELSEIF LEN(VEC_O(i).tg) THEN
         VECR_grad VEC_O(i).tg, 1
     END IF
     IF VEC_O(i).fk <> VEC_P_NONE THEN
+        IF LEN(tf) THEN VECR_grad tf, 1
         VECR_paint VEC_O(i).fk, VEC_O(i).fc, VEC_O(i).fg
         vg_fill VEC_O(i).rule, op
+        IF LEN(tf) THEN vg_nomask
     END IF
     IF VEC_O(i).sk <> VEC_P_NONE _ANDALSO VEC_O(i).sw > 0 THEN
+        IF LEN(ts) THEN VECR_grad ts, 1
         VECR_paint VEC_O(i).sk, VEC_O(i).sc, VEC_O(i).sg
         vg_side al, VEC_O(i).rule
-        vg_stroke VEC_O(i).sw, VEC_O(i).cap, VEC_O(i).jn, VEC_O(i).ml, VEC_O(i).dash, LEN(VEC_O(i).dash), VEC_O(i).dof, op
+        IF VEC_O(i).sk = VEC_P_PAT THEN
+            IF VPT_along%(VEC_O(i).sg) THEN brushes = vg_along&(VPT_M.a, VPT_M.b, VPT_M.c, VPT_M.d, VPT_GAP, VPT_FACE, op)
+        END IF
+        IF brushes = 0 THEN vg_stroke VEC_O(i).sw, VEC_O(i).cap, VEC_O(i).jn, VEC_O(i).ml, VEC_O(i).dash, LEN(VEC_O(i).dash), VEC_O(i).dof, op
+        IF LEN(ts) THEN vg_nomask
     END IF
     IF both THEN VECR_pop i ELSE vg_nomask
 END SUB
+
+''
+' Object i's brush along the line as a pattern: a picture of it all; x, y, w, h where it lies ("" =
+' nothing of it is on the picture).
+FUNCTION VECR_along$ (i AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    DIM o AS VEC_OBJ, img AS LONG, c AS LONG, m AS _MEM, k AS LONG, j AS LONG, x2 AS LONG, y2 AS LONG, p AS _UNSIGNED LONG
+    img = _NEWIMAGE(VEC_W, VEC_H, 32): IF img >= -1 THEN EXIT FUNCTION
+    o = VEC_O(i)
+    VEC_O(i).fk = VEC_P_NONE: VEC_O(i).op = 1: VEC_O(i).tg = "": VEC_O(i).ts = "": VEC_O(i).sc = VEC_O(i).sc OR &HFF000000~&
+    vg_begin VEC_W, VEC_H, ABS(VECM_aa% <> 0): VECR_object i
+    m = _MEMIMAGE(img): vg_end m.OFFSET
+    VEC_O(i) = o
+    x = VEC_W: y = VEC_H: x2 = -1: y2 = -1
+    FOR j = 0 TO VEC_H - 1: FOR k = 0 TO VEC_W - 1
+            _MEMGET m, m.OFFSET + (j * VEC_W + k) * 4, p
+            IF p > &HFFFFFF~& THEN x = _MIN(x, k): x2 = _MAX(x2, k): y = _MIN(y, j): y2 = j
+    NEXT k: NEXT j
+    _MEMFREE m
+    w = x2 - x + 1: h = y2 - y + 1
+    IF x2 >= 0 THEN
+        c = _NEWIMAGE(w, h, 32): _DONTBLEND c: _PUTIMAGE (0, 0), img, c, (x, y)-(x2, y2)
+        VEC_mat_set VPT_M, 1, 0, 0, 1, x, y
+        VECR_along$ = VPT_put$("P|" + _BASE64ENCODE$(VPT_png$(VPT_pixels$(c), w, h)))
+        _FREEIMAGE c
+    END IF
+    _FREEIMAGE img
+END FUNCTION
 
 ''
 ' The model (flags VEC_SVG_SEL: only what is selected) as a w x h picture.
@@ -103,7 +171,7 @@ FUNCTION VECR_picture& (flags AS INTEGER, w AS LONG, h AS LONG, aa AS INTEGER)
     DIM i AS LONG, st(0 TO 65) AS LONG, n AS INTEGER, img AS LONG, m AS _MEM
     img = _NEWIMAGE(w, h, 32)
     IF img >= -1 THEN EXIT FUNCTION
-    vg_begin w, h, ABS(aa <> 0)
+    vg_begin w, h, ABS(aa <> 0): VECR_W = w: VECR_H = h
     i = 1
     DO WHILE i <= VEC_N
         DO WHILE n > 0 ' (groups that end before this one)

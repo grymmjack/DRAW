@@ -179,10 +179,7 @@ END FUNCTION
 ' Call before any operation that would allocate a new layer.
 '
 SUB LAYERS_show_max_alert ()
-    POINTER_hide_for_dialog
-    DRAW_alert "Layer Limit Reached", "Can't perform layer operation because all layers used."
-    POINTER_show_after_dialog
-    MOUSE_cleanup_after_dialog FALSE
+    LAYERS_show_room_alert 1
 END SUB
 
 
@@ -587,6 +584,148 @@ SUB LAYERS_delete (layerIndex AS INTEGER)
     
     BLEND_invalidate_cache
     INVALIDATE_scene
+END SUB
+
+
+''
+' Duplicate Layer: the copies right above the topmost selected layer, in its group.
+SUB LAYERS_duplicate_selected ()
+    LAYERS_duplicate_to 0, 0, 0
+END SUB
+
+''
+' Copies of every selected layer (a group: with all in it), one undo step: neighbours in the order
+' the originals have, and the selection afterwards. spot: into group par (0 = none), right above
+' layer b (0 = at the bottom); else above the topmost. Not room for all: none, and it says so.
+SUB LAYERS_duplicate_to (spot AS INTEGER, par AS INTEGER, b AS INTEGER)
+    DIM src(1 TO MAX_LAYERS) AS INTEGER, cop(1 TO MAX_LAYERS) AS INTEGER, buf(1 TO MAX_LAYERS) AS INTEGER
+    DIM n AS INTEGER, i AS INTEGER, k AS INTEGER, z AS INTEGER, need AS INTEGER, c AS INTEGER, g AS INTEGER, made AS INTEGER, room AS INTEGER
+    IF CURRENT_TOOL% = TOOL_MOVE _ANDALSO MOVE.ACTIVE THEN MOVE_reset
+    FOR z = LAYER_COUNT% TO 1 STEP -1 ' (from the top)
+        i = LAYERS_at_z%(z)
+        IF i THEN
+            IF i = CURRENT_LAYER% _ORELSE (MULTI_SELECT_has_any% _ANDALSO MULTI_SELECT_LAYERS(i)) THEN
+                g = LAYERS(i).parentGroupIdx% ' (in a group that is copied: it comes along)
+                DO WHILE g > 0
+                    IF g = CURRENT_LAYER% _ORELSE (MULTI_SELECT_has_any% _ANDALSO MULTI_SELECT_LAYERS(g)) THEN EXIT DO
+                    g = LAYERS(g).parentGroupIdx%
+                LOOP
+                IF g = 0 THEN
+                    n = n + 1: src(n) = i: need = need + 1
+                    IF LAYERS(i).layerType% = LAYER_TYPE_GROUP THEN LAYERS_group_descendants i, buf(), k: need = need + k
+                END IF
+            END IF
+        END IF
+    NEXT z
+    IF n = 0 THEN EXIT SUB
+    room = CFG.NUM_LAYERS% - LAYER_COUNT%
+    IF need > room THEN LAYERS_show_room_alert need: EXIT SUB
+    SOUND_play SND_LAYER_OP
+    HISTORY_begin_group
+    FOR k = 1 TO n
+        LAYERS_select src(k)
+        LAYERS_duplicate src(k)
+        c = CURRENT_LAYER%
+        IF c <> src(k) THEN
+            made = made + 1: cop(made) = c
+            IF spot THEN LAYERS_put_over c, par, b ELSE IF k > 1 THEN LAYERS_put_over c, LAYERS(src(1)).parentGroupIdx%, src(1)
+        END IF
+    NEXT k
+    HISTORY_end_group
+    IF made THEN
+        LAYERS_select cop(1)
+        FOR k = 2 TO made
+            IF MULTI_SELECT_LAYERS(cop(k)) = 0 THEN MULTI_SELECT_toggle cop(k)
+        NEXT k
+    END IF
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' Layer c (a group: with all in it) into group par (0 = none), right above layer b (0 = at the very
+' bottom of the list), as an undo step when that moves it. Not where groups would nest too deep.
+SUB LAYERS_put_over (c AS INTEGER, par AS INTEGER, b AS INTEGER)
+    DIM i AS INTEGER, z AS INTEGER, deep AS INTEGER
+    z = 1
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& <> 0 _ANDALSO i <> c THEN
+            IF LAYERS_descends_from%(i, c) THEN
+                z = z + 1: deep = _MAX(deep, LAYERS_nesting_depth%(i) - LAYERS_nesting_depth%(c))
+            ELSEIF b > 0 THEN
+                IF LAYERS(i).zIndex% <= LAYERS(b).zIndex% THEN z = z + 1
+            END IF
+        END IF
+    NEXT i
+    IF par > 0 THEN IF LAYERS_nesting_depth%(par) + 1 + deep > MAX_GROUP_NESTING THEN EXIT SUB
+    IF z = LAYERS(c).zIndex% _ANDALSO par = LAYERS(c).parentGroupIdx% THEN EXIT SUB
+    LAYERS_put c, par, z, "Layer Reorder"
+END SUB
+
+''
+' TRUE when layer i moves along with the selected layers: it is one, or in a group that is.
+FUNCTION LAYERS_in_bunch% (i AS INTEGER)
+    DIM g AS INTEGER
+    g = i
+    DO WHILE g > 0
+        IF MULTI_SELECT_LAYERS(g) THEN LAYERS_in_bunch% = TRUE: EXIT FUNCTION
+        g = LAYERS(g).parentGroupIdx%
+    LOOP
+END FUNCTION
+
+''
+' TRUE when layer i goes along in a drag of layer d (or of all the selected ones).
+FUNCTION LAYERS_dragged% (i AS INTEGER, d AS INTEGER)
+    IF i < 1 THEN EXIT FUNCTION
+    IF MULTI_SELECT_has_any% THEN LAYERS_dragged% = LAYERS_in_bunch%(i): EXIT FUNCTION
+    IF i = d THEN LAYERS_dragged% = TRUE ELSE LAYERS_dragged% = LAYERS_descends_from%(i, d)
+END FUNCTION
+
+''
+' The first layer below LAYER_PANEL's drop place that stays (dup: they all do), 0 = none.
+FUNCTION LAYERS_drop_under% (dup AS INTEGER)
+    DIM z AS INTEGER, i AS INTEGER, t AS INTEGER, r AS INTEGER, under AS INTEGER
+    t = LAYER_PANEL.dropIdx%: r = LAYER_PANEL.dropRel%
+    FOR z = LAYER_COUNT% TO 1 STEP -1
+        i = LAYERS_at_z%(z)
+        IF i THEN
+            under = (LAYERS(i).zIndex% < LAYERS(t).zIndex%)
+            IF r = LAYER_DROP_ABOVE _ANDALSO i = t THEN under = TRUE
+            IF r = LAYER_DROP_BELOW THEN IF LAYERS_descends_from%(i, t) THEN under = FALSE
+            IF under _ANDALSO dup = 0 THEN IF LAYERS_in_bunch%(i) THEN under = FALSE
+            IF under THEN LAYERS_drop_under% = i: EXIT FUNCTION
+        END IF
+    NEXT z
+END FUNCTION
+
+''
+' The selected layers dropped at LAYER_PANEL's drop place: neighbours there, in the order the list
+' had them, one undo step. They stay selected.
+SUB LAYERS_put_bunch ()
+    DIM src(1 TO MAX_LAYERS) AS INTEGER, n AS INTEGER, i AS INTEGER, z AS INTEGER, k AS INTEGER, b AS INTEGER, p AS INTEGER
+    p = LAYER_PANEL.dropPar%
+    IF LAYER_PANEL.dropIdx% < 1 THEN EXIT SUB
+    b = LAYERS_drop_under%(FALSE)
+    FOR z = LAYER_COUNT% TO 1 STEP -1
+        i = LAYERS_at_z%(z)
+        IF i THEN
+            IF MULTI_SELECT_LAYERS(i) THEN IF LAYERS_in_bunch%(LAYERS(i).parentGroupIdx%) = 0 THEN n = n + 1: src(n) = i
+        END IF
+    NEXT z
+    HISTORY_begin_group
+    FOR k = 1 TO n: LAYERS_put_over src(k), p, b: NEXT k
+    HISTORY_end_group
+END SUB
+
+''
+' No room for need more layers: how many there are, and where the limit is.
+SUB LAYERS_show_room_alert (need AS INTEGER)
+    DIM s AS STRING
+    s = "This needs" + STR$(need) + " more layer" + _IIF(need = 1, "", "s") + ", but" + STR$(LAYER_COUNT%) + " of" + STR$(CFG.NUM_LAYERS%) + " are in use. "
+    IF CFG.NUM_LAYERS% < MAX_LAYERS THEN s = s + "Settings > General > Maximum Layers raises the limit (up to" + STR$(MAX_LAYERS) + ")." ELSE s = s + "Merge or delete some first."
+    POINTER_hide_for_dialog
+    DRAW_alert "Layer Limit Reached", s
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
 END SUB
 
 
@@ -1825,7 +1964,7 @@ SUB LAYERS_toggle_visibility (layerIndex AS INTEGER)
     IF layerIndex% < 1 OR layerIndex% > MAX_LAYERS THEN EXIT SUB
     IF LAYERS(layerIndex%).imgHandle& = 0 THEN EXIT SUB
     
-    LAYERS(layerIndex%).visible% = NOT LAYERS(layerIndex%).visible%
+    LAYERS(layerIndex%).visible% = (LAYERS(layerIndex%).visible% = 0) ' (not NOT: un-solo stores 1)
     BLEND_invalidate_visibility layerIndex%
     GUI_NEEDS_REDRAW% = TRUE
 
@@ -1871,6 +2010,140 @@ SUB LAYERS_set_opacity (layerIndex AS INTEGER, opacity AS INTEGER)
 END SUB
 
 
+' =============================================================================
+' ONE CHANGE FOR EVERY SELECTED LAYER
+' =============================================================================
+
+''
+' TRUE when layer i changes along with layer L: it is L, or both are selected.
+FUNCTION LAYERS_shares% (L AS INTEGER, i AS INTEGER)
+    IF LAYERS(i).imgHandle& = 0 THEN EXIT FUNCTION
+    IF i = L THEN LAYERS_shares% = TRUE: EXIT FUNCTION
+    IF MULTI_SELECT_has_any% THEN IF MULTI_SELECT_LAYERS(L) THEN LAYERS_shares% = (MULTI_SELECT_LAYERS(i) <> 0)
+END FUNCTION
+
+''
+' The same as a string: a CHR$(1) for every layer that does (LAYER_PANEL.visSwipedLayers).
+FUNCTION LAYERS_sharing$ (L AS INTEGER)
+    DIM i AS INTEGER, s AS STRING
+    s = STRING$(MAX_LAYERS, 0)
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS_shares%(L, i) THEN ASC(s, i) = 1
+    NEXT i
+    LAYERS_sharing$ = s
+END FUNCTION
+
+''
+' Layer L's eye was clicked: the other selected layers show / hide like it.
+SUB LAYERS_share_eye (L AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = 1 TO MAX_LAYERS
+        IF i <> L THEN IF LAYERS_shares%(L, i) THEN IF (LAYERS(i).visible% = 0) <> (LAYERS(L).visible% = 0) THEN LAYERS_toggle_visibility i
+    NEXT i
+END SUB
+
+''
+' Layer L's lock was clicked: the other selected layers too (groups have no pixels to lock).
+SUB LAYERS_share_lock (L AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = 1 TO MAX_LAYERS
+        IF i <> L _ANDALSO LAYERS(i).layerType% <> LAYER_TYPE_GROUP THEN IF LAYERS_shares%(L, i) THEN LAYERS(i).opacityLock% = LAYERS(L).opacityLock%
+    NEXT i
+END SUB
+
+''
+' Blend mode m (or BLEND_PASS_THROUGH_POPUP_VALUE: groups only) for layer L and those that share it.
+SUB LAYERS_set_blend (L AS INTEGER, m AS INTEGER)
+    DIM i AS INTEGER
+    IF L < 1 _ORELSE L > MAX_LAYERS THEN EXIT SUB
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS_shares%(L, i) THEN
+            IF m <> BLEND_PASS_THROUGH_POPUP_VALUE THEN
+                LAYERS(i).blendMode% = m: LAYERS(i).passThrough% = FALSE ' (a real mode makes a group isolated)
+                BLEND_invalidate_visibility i
+            ELSEIF LAYERS(i).layerType% = LAYER_TYPE_GROUP THEN
+                LAYERS(i).blendMode% = BLEND_NORMAL: LAYERS(i).passThrough% = TRUE
+                BLEND_invalidate_visibility i
+            END IF
+        END IF
+    NEXT i
+    GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' The user sets layer L's opacity to v (0 - 255), by any control. With several layers selected
+' they all change: equal ones take v, different ones move by as much as L does. One that gets to
+' 0 or 255 waits there and keeps its distance as long as the slider is held (LAYER_OP_FOR = 0 when
+' it is taken). A layer armed for recording records its own only (TOOLS/ANIM-XLANE).
+SUB LAYERS_user_opacity (L AS INTEGER, v AS INTEGER)
+    DIM i AS INTEGER, s AS INTEGER, d AS INTEGER, held AS INTEGER
+    s = L
+    IF MULTI_SELECT_has_any% = 0 _ORELSE MULTI_SELECT_LAYERS(s) = 0 _ORELSE ANIM_XL_rec_slot%(s) <> 0 THEN ANIM_XL_user_opacity s, v: EXIT SUB
+    held = (LAYER_PANEL.opacityDrag% _ORELSE ANIM_XS.oSlot > 0)
+    IF held = 0 _ORELSE LAYER_OP_FOR <> s THEN
+        LAYER_OP_SAME = TRUE
+        FOR i = 1 TO MAX_LAYERS
+            LAYER_OP_BASE(i) = LAYERS(i).opacity%
+            IF LAYERS_shares%(s, i) THEN IF LAYERS(i).opacity% <> LAYERS(s).opacity% THEN LAYER_OP_SAME = FALSE
+        NEXT i
+        LAYER_OP_FOR = _IIF(held, s, 0)
+    END IF
+    d = v - LAYER_OP_BASE(s)
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS_shares%(s, i) THEN
+            IF i = s _ORELSE LAYER_OP_SAME THEN
+                IF i = s _ORELSE ANIM_XL_rec_slot%(i) = 0 THEN LAYERS_set_opacity i, v
+            ELSEIF ANIM_XL_rec_slot%(i) = 0 THEN
+                LAYERS_set_opacity i, LAYER_OP_BASE(i) + d
+            END IF
+        END IF
+    NEXT i
+END SUB
+
+''
+' Alt (Option) held?
+FUNCTION LAYER_PANEL_alt% ()
+    $IF MAC THEN
+        LAYER_PANEL_alt% = MAC_ALT_HELD%
+    $ELSE
+        LAYER_PANEL_alt% = (_KEYDOWN(KEY_LALT&) _ORELSE _KEYDOWN(KEY_RALT&))
+    $END IF
+END FUNCTION
+
+''
+' A left press with Alt held on a layer row's body (not the eye, the lock or the strip at its right
+' end): it waits - moved up or down it is a drag that copies, else Alt's eyedropper has it.
+FUNCTION LAYER_PANEL_alt_press% (inX AS INTEGER, inY AS INTEGER)
+    DIM li AS INTEGER, lx AS INTEGER
+    li = LAYER_PANEL_get_row_slot%(inX, inY)
+    IF li < 1 THEN EXIT FUNCTION
+    lx = PSURF_mx%(DP_LAYERS, inX) - LAYER_PANEL.panelX1%
+    IF LAYER_PANEL_icon_at%(li, lx) _ORELSE lx >= LAYER_PANEL_w% - 17 THEN EXIT FUNCTION
+    LAYER_PANEL.altWait% = TRUE: LAYER_PANEL.altX% = inX: LAYER_PANEL.altY% = inY
+    LAYER_PANEL_alt_press% = TRUE
+END FUNCTION
+
+''
+' That press, held: TRUE while the frame is its own.
+FUNCTION LAYER_PANEL_alt_hold% (inX AS INTEGER, inY AS INTEGER)
+    DIM r AS INTEGER, px AS INTEGER, py AS INTEGER
+    IF LAYER_PANEL.altWait% = 0 THEN EXIT FUNCTION
+    LAYER_PANEL_alt_hold% = TRUE
+    px = LAYER_PANEL.altX%: py = LAYER_PANEL.altY%
+    IF MOUSE.B1% = 0 THEN ' (a click: the colour)
+        LAYER_PANEL.altWait% = FALSE
+        MOUSE_eyedrop_screen px, py, 1
+    ELSEIF ABS(inY - py) >= 5 THEN ' (the drag, from where it was pressed)
+        LAYER_PANEL.altWait% = FALSE: LAYER_PANEL.clickLayer% = 0
+        r = LAYER_PANEL_handle_click%(px, py, 1)
+        IF r _ANDALSO LAYER_PANEL_is_dragging% THEN LAYER_PANEL_handle_drag inX, inY
+    ELSEIF ABS(inX - px) >= 5 THEN ' (sideways: the eyedropper, dragged)
+        LAYER_PANEL.altWait% = FALSE
+        PICKER_LOUPE.DRAG_BTN% = 1
+        MOUSE_eyedrop_screen inX, inY, 1
+    END IF
+END FUNCTION
+
 ''
 ' Which icon of layer row li panel-local x (its units: PSURF_mx% - panelX1) is
 ' over: 1 the eye, 2 the alpha lock, 0 neither - the zones the click uses
@@ -1899,7 +2172,7 @@ SUB LAYERS_toggle_opacity_lock (layerIndex AS INTEGER)
     IF layerIndex% < 1 OR layerIndex% > MAX_LAYERS THEN EXIT SUB
     IF LAYERS(layerIndex%).imgHandle& = 0 THEN EXIT SUB
     
-    LAYERS(layerIndex%).opacityLock% = NOT LAYERS(layerIndex%).opacityLock%
+    LAYERS(layerIndex%).opacityLock% = (LAYERS(layerIndex%).opacityLock% = 0)
     GUI_NEEDS_REDRAW%                = TRUE
 END SUB
 
@@ -2887,6 +3160,7 @@ SUB LAYER_PANEL_render ()
                     ' Row content X offset (includes indent for children)
                     DIM rowX AS INTEGER
                     rowX% = panelX% + 3 + rowIndent%
+                    LMK_plan layerIdx%, panelW% ' its marks at the right: the name ends before them (GUI/LAYER-MARKS)
 
                     IF isGroupHeader% THEN
                         ' === GROUP HEADER ROW ===
@@ -2922,49 +3196,6 @@ SUB LAYER_PANEL_render ()
                             IF THEMEED.started THEN THEMEED_seen oldDest&, lrKey, lrKey + ":EYE", "VISIBILITY", rowX% + 10, drawY% + (LAYER_ROW_H% - gviH%) \ 2, gviW%, gviH%, THEMEED_layer_icon$("visibility")
                         END IF
 
-                        ' "Not paintable" badge — a pencil with a slash through it.
-                        '
-                        ' A group is a container: it has no pixels of its own, so
-                        ' every paint command checks layerType% and silently does
-                        ' nothing on it. That silence is the problem — selecting a
-                        ' group and brushing looks identical to a broken brush. The
-                        ' badge states the rule where the selection is made.
-                        '
-                        ' Placed on the SECOND text line, right-aligned just left
-                        ' of the opacity bar. Everything before the name is taken
-                        ' (triangle at rowX, eye at rowX+10) and both are centred
-                        ' over the full 20px row, so anything tucked under them
-                        ' collides — the eye spans y+7..y+13. Line 2 on the right
-                        ' is empty: the blend abbreviation sits on line 1 and the
-                        ' "(SUB)" text on line 2 stays left, near the name.
-                        ' 8px tall keeps it inside the row (y+11..y+18).
-                        IF LAYER_PANEL.iconNoPaint& < -1 AND panelW% >= 80 THEN
-                            DIM npW AS INTEGER, npH AS INTEGER
-                            DIM npX AS INTEGER, npY AS INTEGER
-                            npW% = _WIDTH(LAYER_PANEL.iconNoPaint&)
-                            npH% = _HEIGHT(LAYER_PANEL.iconNoPaint&)
-                            npX% = panelX% + panelW% - 19 - npW%
-                            npY% = drawY% + lrOff + 11
-                            _PUTIMAGE (npX%, npY%)-(npX% + npW% - 1, npY% + npH% - 1), LAYER_PANEL.iconNoPaint&, oldDest&
-                        END IF
-
-                        ' Group blend mode abbreviation — right-aligned at y+4
-                        ' (matches normal-layer layout). Pass-through is the default
-                        ' for groups, so only show when it's been changed *away* from
-                        ' pass-through, OR show the explicit blend mode if set.
-                        DIM grpShowBlend  AS INTEGER
-                        DIM grpBlendShort AS STRING
-                        grpShowBlend% = FALSE
-                        IF panelW% >= 80 THEN
-                            IF LAYERS(layerIdx%).passThrough% THEN
-                                grpShowBlend%  = TRUE
-                                grpBlendShort$ = BLEND_mode_short$(BLEND_PASS_THROUGH)
-                            ELSEIF LAYERS(layerIdx%).blendMode% <> BLEND_NORMAL THEN
-                                grpShowBlend%  = TRUE
-                                grpBlendShort$ = BLEND_mode_short$(LAYERS(layerIdx%).blendMode%)
-                            END IF
-                        END IF
-
                         ' Group child count — rendered inline next to the name (y+4),
                         ' so the y+12 slot stays empty/unused on group rows.
                         DIM grpChildCnt AS INTEGER
@@ -2990,10 +3221,8 @@ SUB LAYER_PANEL_render ()
                             grpNameTruncated% = TRUE
                         END IF
                         DIM grpAvailW        AS INTEGER
-                        grpAvailW% = panelW% - rowIndent% - 24 - 14
+                        grpAvailW% = LMK_LEFT - 25 - rowIndent%
                         IF LEN(grpCountStr$) > 0 THEN grpAvailW% = grpAvailW% - _PRINTWIDTH(grpCountStr$)
-                        IF grpShowBlend% THEN grpAvailW% = grpAvailW% - _PRINTWIDTH(grpBlendShort$) - 2
-                        IF LAYER_PANEL_rec_dot%(layerIdx%, panelW%) THEN grpAvailW% = grpAvailW% - LAYER_REC_DOT_W ' the record dot (TOOLS/ANIM-XLANE)
                         IF _PRINTWIDTH(grpName$) > grpAvailW% THEN
                             grpNameTruncated% = TRUE
                             DO WHILE LEN(grpName$) > 0 AND _PRINTWIDTH(grpName$ + "...") > grpAvailW%
@@ -3011,14 +3240,6 @@ SUB LAYER_PANEL_render ()
                             grpCountX% = rowX% + 22 + _PRINTWIDTH(grpName$)
                             COLOR THEME.LAYER_PANEL_group_count_fg~&, _RGBA32(0, 0, 0, 0)
                             _UPRINTSTRING (grpCountX%, drawY% + lrOff + 4), grpCountStr$
-                        END IF
-
-                        ' Right-aligned blend abbreviation
-                        IF grpShowBlend% THEN
-                            DIM grpBlendX AS INTEGER
-                            grpBlendX% = panelX% + panelW% - 17 - _PRINTWIDTH(grpBlendShort$) - _IIF(LAYER_PANEL_rec_dot%(layerIdx%, panelW%), LAYER_REC_DOT_W, 0)
-                            COLOR THEME.LAYER_PANEL_row_fg_blend~&, _RGBA32(0, 0, 0, 0)
-                            _UPRINTSTRING (grpBlendX%, drawY% + lrOff + 4), grpBlendShort$
                         END IF
                     ELSE
                         ' === NORMAL / TEXT LAYER ROW ===
@@ -3073,14 +3294,6 @@ SUB LAYER_PANEL_render ()
                     DIM layerName AS STRING
                     DIM availW    AS INTEGER
                     layerName$ = _TRIM$(LAYERS(layerIdx%).label)
-                    IF LAYERS(layerIdx%).layerType% = LAYER_TYPE_TEXT THEN
-                        layerName$ = "[T] " + layerName$
-                    END IF
-                    IF LAYERS(layerIdx%).layerType% = LAYER_TYPE_CLIP THEN layerName$ = "[C] " + layerName$ ' a clip layer (TOOLS/CLIP)
-                    IF ANIM_LF_N > 0 THEN ' 2.8: a layer the same on every frame / a reference layer
-                        IF ANIM_LF_is_same%(layerIdx%) THEN layerName$ = "[=] " + layerName$
-                        IF ANIM_LF_is_ref%(layerIdx%) THEN layerName$ = "[R] " + layerName$
-                    END IF
 
                     ' Char-count cap (display-only). Anything beyond gets ellipsis-trimmed.
                     DIM layerNameMaxChars        AS INTEGER
@@ -3093,40 +3306,8 @@ SUB LAYER_PANEL_render ()
                         layerNameTruncatedByChar% = TRUE
                     END IF
 
-                    ' Pre-compute blend abbreviation so we can shrink availW% to make room.
-                    ' Blend is shown right-aligned on the name row (y+4); badge gets y+12 alone.
-                    DIM showBlendInd AS INTEGER
-                    DIM blendShort   AS STRING
-                    DIM blendIndX    AS INTEGER
-                    showBlendInd% = FALSE
-                    IF panelW% >= 80 THEN
-                        IF LAYERS(layerIdx%).layerType% = LAYER_TYPE_GROUP AND LAYERS(layerIdx%).passThrough% THEN
-                            showBlendInd% = TRUE
-                            blendShort$   = BLEND_mode_short$(BLEND_PASS_THROUGH)
-                        ELSEIF LAYERS(layerIdx%).blendMode% <> BLEND_NORMAL THEN
-                            showBlendInd% = TRUE
-                            blendShort$   = BLEND_mode_short$(LAYERS(layerIdx%).blendMode%)
-                        END IF
-                    END IF
-
-                    ' AI layer tag. Only when AI features are enabled — an AI
-                    ' layer in a project opened with AI off must look like any
-                    ' other layer, since nothing about AI may surface.
-                    DIM showAiTag AS INTEGER
-                    DIM aiTag     AS STRING
-                    showAiTag% = FALSE
-                    aiTag$     = "[AI]"
-                    IF CFG.AI_ENABLED% <> 0 AND panelW% >= 80 THEN
-                        IF LAYERS(layerIdx%).layerType% = LAYER_TYPE_AI THEN showAiTag% = TRUE
-                    END IF
-
-                    ' availW% = full row width minus left icons (24px) minus opacity bar (14px)
-                    ' When a blend abbreviation is present, also subtract its width + 2px gap.
-                    availW% = panelW% - rowIndent% - 24 - 14
+                    availW% = LMK_LEFT - rowIndent% - 24 ' up to its marks
                     IF lrThumb > 0 THEN availW% = availW% - lrThumb - 3 ' the thumbnail before the name
-                    IF showBlendInd% THEN availW% = availW% - _PRINTWIDTH(blendShort$) - 2
-                    IF showAiTag% THEN availW% = availW% - _PRINTWIDTH(aiTag$) - 2
-                    IF LAYER_PANEL_rec_dot%(layerIdx%, panelW%) THEN availW% = availW% - LAYER_REC_DOT_W ' the record dot (TOOLS/ANIM-XLANE)
 
                     ' Trim from end until it fits the available pixel width.
                     ' If we had to trim (by char-count cap or by pixel width), append an ellipsis.
@@ -3152,31 +3333,7 @@ SUB LAYER_PANEL_render ()
                         THEMEED_seen oldDest&, lrKey, lrKey + ":NAME", "NAME", rowX% + 21 + _IIF(lrThumb > 0, lrThumb + 3, 0), drawY% + lrOff + 3, _PRINTWIDTH(layerName$), _FONTHEIGHT, "@LAYER_PANEL_render"
                     END IF
 
-                    ' Blend mode indicator — right-aligned on the name row (y+4), just left
-                    ' of the opacity bar.  Badge occupies y+12 alone so no overlap is possible.
-                    IF showBlendInd% THEN
-                        ' Right edge of blend text must sit 2px left of the opacity bar.
-                        blendIndX% = panelX% + panelW% - 17 - _PRINTWIDTH(blendShort$) - _IIF(LAYER_PANEL_rec_dot%(layerIdx%, panelW%), LAYER_REC_DOT_W, 0)
-                        COLOR THEME.LAYER_PANEL_row_fg_blend~&, _RGBA32(0, 0, 0, 0)
-                        _UPRINTSTRING (blendIndX%, drawY% + lrOff + 4), blendShort$
-                    END IF
-
-                    ' [AI] tag — sits just left of the blend indicator so the two
-                    ' can coexist on the same row without overlapping.
-                    IF showAiTag% THEN
-                        DIM aiTagX AS INTEGER
-                        aiTagX% = panelX% + panelW% - 17 - _PRINTWIDTH(aiTag$) - _IIF(LAYER_PANEL_rec_dot%(layerIdx%, panelW%), LAYER_REC_DOT_W, 0)
-                        IF showBlendInd% THEN aiTagX% = aiTagX% - _PRINTWIDTH(blendShort$) - 2
-                        COLOR THEME.LAYER_PANEL_row_fg_blend~&, _RGBA32(0, 0, 0, 0)
-                        _UPRINTSTRING (aiTagX%, drawY% + lrOff + 4), aiTag$
-                    END IF
                     END IF ' isGroupHeader% ELSE
-
-                    ' The record dot (Rick 2026-11-16): an animation's layers only - red armed,
-                    ' purple keyed, a faint ring to arm; left of the opacity bar on the name line.
-                    IF LAYER_PANEL_rec_dot%(layerIdx%, panelW%) THEN
-                        ANIM_XL_dot panelX% + panelW% - 17 - LAYER_REC_DOT_W / 2, drawY% + lrOff + 8, 3, LAYER_PANEL_rec_dot%(layerIdx%, panelW%)
-                    END IF
 
                     ' Export mode badge (SUB/TXT/IMG) — always on the left at y+12.
                     ' Blend mode has moved to the right side, so no vertical stacking needed.
@@ -3186,20 +3343,14 @@ SUB LAYER_PANEL_render ()
                         DIM badgeY AS INTEGER
                         badgeY% = drawY% + lrOff + 12
                         IF badgeY% + 8 <= drawY% + LAYER_ROW_H% THEN
+                            DIM badgeX AS INTEGER
+                            badgeX% = rowX% + 21 + _IIF(lrThumb > 0 _ANDALSO LAYERS(layerIdx%).layerType% <> LAYER_TYPE_GROUP, lrThumb + 3, 0)
                             COLOR FILE_QB64_badge_color~&(layerIdx%), _RGBA32(0, 0, 0, 0)
-                            _UPRINTSTRING (rowX% + 21 + _IIF(lrThumb > 0 _ANDALSO LAYERS(layerIdx%).layerType% <> LAYER_TYPE_GROUP, lrThumb + 3, 0), badgeY%), exportBadge$
+                            IF badgeX% - panelX% + _UPRINTWIDTH(exportBadge$) <= LMK_LEFT THEN _UPRINTSTRING (badgeX%, badgeY%), exportBadge$ ' (no room: the marks tell more)
                         END IF
                     END IF
 
-                    ' A code layer's button (TOOLS/CODE-LAYER-RUN): the group no-paint badge's
-                    ' spot - the second line, just left of the opacity bar. Click = refresh.
-                    IF panelW% >= 80 _ANDALSO CLAY_is_code%(layerIdx%) THEN
-                        CLAY_draw_button layerIdx%, oldDest&, panelX% + panelW% - CLAY_BTN_RIGHT - 8, drawY% + lrOff + 10
-                        IF THEMEED.started THEN THEMEED_seen oldDest&, lrKey, lrKey + ":CODE", "CODE LAYER BUTTON", panelX% + panelW% - CLAY_BTN_RIGHT - 8, drawY% + lrOff + 10, 8, 9, "@LAYER_PANEL_render"
-                    END IF
-
-                    ' Its live effects' badge (TOOLS/LAYER-FX)
-                    IF panelW% >= 80 _ANDALSO LFX_any%(layerIdx%) THEN LFX_draw_badge oldDest&, layerIdx%, panelX% + LFX_badge_x%(panelW%), drawY% + lrOff + 11
+                    LMK_draw layerIdx%, panelX%, drawY%, oldDest&, lrKey
 
                     ' Opacity bar — vertical bar on right edge of each row
                     ' Fills bottom-to-top: top (drawY%+2) = fully opaque, bottom (drawY%+16) = transparent
@@ -3220,34 +3371,6 @@ SUB LAYER_PANEL_render ()
         END IF
     NEXT z%
     
-    ' --- Where the dragged layer lands: a line between two rows, indented as the layer will be,
-    ' or the group's row lit up (into it). The group it will be in is outlined. ---
-    IF LAYER_PANEL.isDragging% _ANDALSO LAYER_PANEL.dropRel% > 0 THEN
-        DIM dropY AS INTEGER, dropX AS INTEGER, dropRow AS INTEGER
-        IF CFG.LAYER_GROUP_INDENT% > 0 THEN dropX% = CFG.LAYER_GROUP_INDENT% ELSE dropX% = THEME.LAYER_PANEL_group_indent%
-        dropX% = panelX% + 2 + dropX% * (LAYERS_nesting_depth%(LAYER_PANEL.dropIdx%) - (LAYER_PANEL.dropRel% = LAYER_DROP_INTO))
-        IF LAYER_PANEL.dropPar% > 0 THEN
-            dropRow% = LAYER_PANEL_row_of%(LAYER_PANEL.dropPar%)
-            dropY% = listTop% + dropRow% * LAYER_ROW_H% - LAYER_PANEL.scrollOffset%
-            IF dropRow% >= 0 _ANDALSO dropY% + LAYER_ROW_H% > listTop% _ANDALSO dropY% < listBottom% THEN
-                IF LAYER_PANEL.dropRel% = LAYER_DROP_INTO THEN
-                    LINE (panelX% + 2, _MAX(dropY%, listTop%))-(panelX% + panelW% - 14, _MIN(dropY% + LAYER_ROW_H% - 2, listBottom% - 1)), (THEME.LAYER_PANEL_drop_line~& AND &H00FFFFFF~&) OR &H50000000~&, BF
-                    LINE (panelX% + 3, _MAX(dropY% + 1, listTop%))-(panelX% + panelW% - 15, _MIN(dropY% + LAYER_ROW_H% - 3, listBottom% - 1)), THEME.LAYER_PANEL_drop_line~&, B
-                END IF
-                LINE (panelX% + 2, _MAX(dropY%, listTop%))-(panelX% + panelW% - 14, _MIN(dropY% + LAYER_ROW_H% - 2, listBottom% - 1)), THEME.LAYER_PANEL_drop_line~&, B
-            END IF
-        END IF
-        dropRow% = LAYER_PANEL_row_of%(LAYER_PANEL.dropIdx%)
-        IF LAYER_PANEL.dropRel% = LAYER_DROP_BELOW THEN dropRow% = LAYER_PANEL_last_row_of%(LAYER_PANEL.dropIdx%) + 1
-        dropY% = listTop% + dropRow% * LAYER_ROW_H% - LAYER_PANEL.scrollOffset%
-        IF LAYER_PANEL.dropRel% <> LAYER_DROP_INTO _ANDALSO dropY% >= listTop% - 2 _ANDALSO dropY% <= listBottom% + 2 THEN
-            LINE (dropX%, dropY%)-(panelX% + panelW% - 14, dropY%), THEME.LAYER_PANEL_drop_line~&
-            LINE (dropX%, dropY% - 1)-(panelX% + panelW% - 14, dropY% - 1), THEME.LAYER_PANEL_drop_line2~&
-            LINE (dropX%, dropY% - 4)-(dropX% + 1, dropY% + 3), THEME.LAYER_PANEL_drop_line~&, BF
-            LINE (panelX% + panelW% - 15, dropY% - 4)-(panelX% + panelW% - 14, dropY% + 3), THEME.LAYER_PANEL_drop_line~&, BF
-        END IF
-    END IF
-
     ' --- Draw drag cursor preview (mini layer row following mouse) ---
     IF LAYER_PANEL.isDragging% AND LAYER_PANEL.dragLayerIdx% > 0 THEN
         DIM previewY      AS INTEGER
@@ -3263,10 +3386,8 @@ SUB LAYER_PANEL_render ()
         IF previewY% + previewH% > listBottom% THEN previewY% = listBottom% - previewH%
         
         dragLayerName$ = RTRIM$(LAYERS(LAYER_PANEL.dragLayerIdx%).label)
-        IF LAYERS(LAYER_PANEL.dragLayerIdx%).layerType% = LAYER_TYPE_TEXT THEN
-            dragLayerName$ = "[T] " + dragLayerName$
-        END IF
-        IF LAYERS(LAYER_PANEL.dragLayerIdx%).layerType% = LAYER_TYPE_CLIP THEN dragLayerName$ = "[C] " + dragLayerName$
+        IF MULTI_SELECT_has_any% THEN dragLayerName$ = _TRIM$(STR$(MULTI_SELECT_COUNT%)) + " LAYERS"
+        IF LAYER_PANEL.dropDup% THEN dragLayerName$ = "+ " + dragLayerName$
         dragLayerZ% = LAYERS(LAYER_PANEL.dragLayerIdx%).zIndex%
         
         ' Draw semi-transparent preview row
@@ -3277,6 +3398,48 @@ SUB LAYER_PANEL_render ()
         COLOR _RGB32(255, 255, 255), _RGBA32(0, 0, 0, 0)
         IF LEN(dragLayerName$) > 12 THEN dragLayerName$ = LEFT$(dragLayerName$, 11) + "~"
         _UPRINTSTRING (panelX% + 26, previewY% + 4), dragLayerName$
+    END IF
+
+    ' --- Where the dragged layer lands, over the row that follows the pointer: a line between two rows, indented as the layer will be,
+    ' or the group's row lit up (into it). The group it will be in is outlined. ---
+    IF LAYER_PANEL.isDragging% _ANDALSO LAYER_PANEL.dropRel% > 0 THEN
+        DIM dropY AS INTEGER, dropX AS INTEGER, dropRow AS INTEGER, dropC AS _UNSIGNED LONG, dropTagY AS INTEGER, dropTag AS STRING
+        dropTagY% = -1
+        dropC~& = _IIF(LAYER_PANEL.dropDup%, THEME.LAYER_PANEL_drop_dup~&, THEME.LAYER_PANEL_drop_line~&)
+        IF CFG.LAYER_GROUP_INDENT% > 0 THEN dropX% = CFG.LAYER_GROUP_INDENT% ELSE dropX% = THEME.LAYER_PANEL_group_indent%
+        dropX% = panelX% + 2 + dropX% * (LAYERS_nesting_depth%(LAYER_PANEL.dropIdx%) - (LAYER_PANEL.dropRel% = LAYER_DROP_INTO))
+        IF LAYER_PANEL.dropPar% > 0 THEN
+            dropRow% = LAYER_PANEL_row_of%(LAYER_PANEL.dropPar%)
+            dropY% = listTop% + dropRow% * LAYER_ROW_H% - LAYER_PANEL.scrollOffset%
+            IF dropRow% >= 0 _ANDALSO dropY% + LAYER_ROW_H% > listTop% _ANDALSO dropY% < listBottom% THEN
+                IF LAYER_PANEL.dropRel% = LAYER_DROP_INTO THEN
+                    LINE (panelX% + 2, _MAX(dropY%, listTop%))-(panelX% + panelW% - 14, _MIN(dropY% + LAYER_ROW_H% - 2, listBottom% - 1)), (dropC~& AND &H00FFFFFF~&) OR &H50000000~&, BF
+                    LINE (panelX% + 3, _MAX(dropY% + 1, listTop%))-(panelX% + panelW% - 15, _MIN(dropY% + LAYER_ROW_H% - 3, listBottom% - 1)), dropC~&, B
+                    dropTagY% = dropY% + LAYER_ROW_H% \ 2
+                END IF
+                LINE (panelX% + 2, _MAX(dropY%, listTop%))-(panelX% + panelW% - 14, _MIN(dropY% + LAYER_ROW_H% - 2, listBottom% - 1)), dropC~&, B
+            END IF
+        END IF
+        dropRow% = LAYER_PANEL_row_of%(LAYER_PANEL.dropIdx%)
+        IF LAYER_PANEL.dropRel% = LAYER_DROP_BELOW THEN dropRow% = LAYER_PANEL_last_row_of%(LAYER_PANEL.dropIdx%) + 1
+        dropY% = listTop% + dropRow% * LAYER_ROW_H% - LAYER_PANEL.scrollOffset%
+        IF LAYER_PANEL.dropRel% <> LAYER_DROP_INTO _ANDALSO dropY% >= listTop% - 2 _ANDALSO dropY% <= listBottom% + 2 THEN
+            LINE (dropX%, dropY%)-(panelX% + panelW% - 14, dropY%), dropC~&
+            LINE (dropX%, dropY% - 1)-(panelX% + panelW% - 14, dropY% - 1), THEME.LAYER_PANEL_drop_line2~&
+            LINE (dropX%, dropY% - 4)-(dropX% + 1, dropY% + 3), dropC~&, BF
+            LINE (panelX% + panelW% - 15, dropY% - 4)-(panelX% + panelW% - 14, dropY% + 3), dropC~&, BF
+            dropTagY% = dropY%
+        END IF
+        ' Alt: how many copies land there, on the drop line's right end
+        IF LAYER_PANEL.dropDup% _ANDALSO LAYER_PANEL.dropRel% > 0 _ANDALSO dropTagY% >= 0 THEN
+            dropTag$ = "+" + _TRIM$(STR$(_MAX(1, MULTI_SELECT_COUNT%)))
+            dropX% = panelX% + panelW% - 18 - _UPRINTWIDTH(dropTag$)
+            dropTagY% = _MAX(listTop% + 1, _MIN(dropTagY% - 7, listBottom% - 15))
+            LINE (dropX% - 4, dropTagY%)-(panelX% + panelW% - 14, dropTagY% + 13), _RGB32(17, 17, 17), BF
+            LINE (dropX% - 3, dropTagY% + 1)-(panelX% + panelW% - 15, dropTagY% + 12), THEME.LAYER_PANEL_drop_dup~&, BF
+            COLOR _RGB32(17, 17, 17), _RGBA32(0, 0, 0, 0)
+            _UPRINTSTRING (dropX%, dropTagY% + 7 - _UFONTHEIGHT \ 2), dropTag$
+        END IF
     END IF
     
     ' Draw scrollbar if content exceeds list height
@@ -3564,6 +3727,8 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
         EXIT FUNCTION
     END IF
     
+    IF TRANSFORM.ACTIVE THEN TRANSFORM_say_busy: LAYER_PANEL_handle_click% = TRUE: EXIT FUNCTION ' (it belongs to the layer it began on)
+
     ' Check for scrollbar click (8px wide strip at right edge of panel)
     ' The layer bar (blend / eye / lock / opacity)
     IF LAYER_BAR_part%(rawX%, rawY%) THEN
@@ -3882,13 +4047,13 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                         ELSE
                             ' Normal click: toggle visibility and start swipe
                             LAYERS_toggle_visibility layerIdx%
+                            LAYERS_share_eye layerIdx%
                             ' Clear solo mode if user manually toggles
                             LAYER_PANEL.soloLayer% = 0
                             ' Start visibility swipe — action matches what we just did
                             LAYER_PANEL.visSwiping%                         = TRUE
                             LAYER_PANEL.visSwipeAction%                     = LAYERS(layerIdx%).visible%
-                            LAYER_PANEL.visSwipedLayers                     = STRING$(64, CHR$(0))
-                            MID$(LAYER_PANEL.visSwipedLayers, layerIdx%, 1) = CHR$(1)
+                            LAYER_PANEL.visSwipedLayers                     = LAYERS_sharing$(layerIdx%)
                         END IF
                     ELSEIF localX% < 14 THEN
                         ' Non-group layers: eye/visibility zone (0-13)
@@ -3932,11 +4097,11 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                         ELSE
                             ' Normal click: toggle visibility and start swipe
                             LAYERS_toggle_visibility layerIdx%
+                            LAYERS_share_eye layerIdx%
                             LAYER_PANEL.soloLayer%                          = 0
                             LAYER_PANEL.visSwiping%                         = TRUE
                             LAYER_PANEL.visSwipeAction%                     = LAYERS(layerIdx%).visible%
-                            LAYER_PANEL.visSwipedLayers                     = STRING$(64, CHR$(0))
-                            MID$(LAYER_PANEL.visSwipedLayers, layerIdx%, 1) = CHR$(1)
+                            LAYER_PANEL.visSwipedLayers                     = LAYERS_sharing$(layerIdx%)
                         END IF
                     ELSEIF localX% < 24 THEN
                         ' Lock zone for non-group layers (14-23)
@@ -3947,6 +4112,7 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                             LAYER_select_non_transparent layerIdx%
                         ELSE
                             LAYERS_toggle_opacity_lock layerIdx%
+                            LAYERS_share_lock layerIdx%
                         END IF
                     ELSEIF LFX_badge_hit%(layerIdx%, localX% + clickIndent%, clickY% - rowY% - (LAYER_ROW_H% - LAYER_ROW_HEIGHT_MIN) \ 2, panelW%) THEN ' its live effects
                         LFX_badge_click layerIdx%
@@ -3965,11 +4131,11 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                         ' Start vertical opacity drag (top=opaque, bottom=transparent)
                         SOUND_play SND_SLIDER
                         IF VAL_dbl%(DP_LAYERS * 1000& + 500 + layerIdx%) THEN ' a double-click: 100%
-                            ANIM_XL_user_opacity layerIdx%, 255
+                            LAYERS_user_opacity layerIdx%, 255
                             GUI_NEEDS_REDRAW% = TRUE
                             LAYER_PANEL_handle_click% = TRUE: EXIT FUNCTION
                         END IF
-                        LAYER_PANEL.opacityDrag%      = TRUE
+                        LAYER_PANEL.opacityDrag%      = TRUE: LAYER_OP_FOR = 0
                         LAYER_PANEL.opacityDragBar%   = FALSE
                         LAYER_PANEL.opacityDragLayer% = layerIdx%
                         LAYER_PANEL.opacityDragRowY%  = rowY% - LAYER_PANEL.scrollOffset% + (LAYER_ROW_H% - LAYER_ROW_HEIGHT_MIN) \ 2 ' the bar is centred in a tall row
@@ -3977,7 +4143,7 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                         initBarY% = rawY% - LAYER_PANEL.opacityDragRowY% - 2
                         IF initBarY% < 0 THEN initBarY% = 0
                         IF initBarY% > 14 THEN initBarY% = 14
-                        ANIM_XL_user_opacity layerIdx%, 255 - INT((initBarY% / 14.0) * 255)
+                        LAYERS_user_opacity layerIdx%, 255 - INT((initBarY% / 14.0) * 255)
                     ELSE
                         ' Plain click on body: make this the current layer and start drag if eligible
                         ' Double-click: rename layer (triangle already handles group collapse)
@@ -3993,7 +4159,10 @@ FUNCTION LAYER_PANEL_handle_click% (inX AS INTEGER, inY AS INTEGER, button AS IN
                             LAYER_PANEL.clickLayer% = layerIdx%
                             ' Reset active move tool before switching layers to prevent segfault
                             IF MOVE.ACTIVE THEN MOVE_reset
-                            LAYERS_select layerIdx%
+                            ' (one of several selected: they stay, a drag takes them all; a click without
+                            ' one leaves this one only, on the release - LAYER_PANEL_handle_drop)
+                            LAYER_PANEL.dragKeeps% = (MULTI_SELECT_has_any% _ANDALSO MULTI_SELECT_LAYERS(layerIdx%))
+                            IF LAYER_PANEL.dragKeeps% THEN CURRENT_LAYER% = layerIdx%: GUI_NEEDS_REDRAW% = TRUE ELSE LAYERS_select layerIdx%
                             ' Start PENDING drag - will only become active after moving 10+ pixels
                             LAYER_PANEL.dragPending%      = TRUE
                             LAYER_PANEL.isDragging%       = FALSE
@@ -4098,7 +4267,7 @@ SUB LAYER_PANEL_handle_opacity_drag (inX AS INTEGER, inY AS INTEGER)
     IF layerIdx% < 1 OR layerIdx% > MAX_LAYERS THEN EXIT SUB
     IF LAYERS(layerIdx%).imgHandle& >= -1 THEN EXIT SUB
     IF LAYER_PANEL.opacityDragBar% THEN ' the layer bar's slider: left = transparent, right = opaque
-        ANIM_XL_user_opacity layerIdx%, LAYER_BAR_x_to_opacity%(rawX%)
+        LAYERS_user_opacity layerIdx%, LAYER_BAR_x_to_opacity%(rawX%)
         EXIT SUB
     END IF
     ' Vertical bar: top = fully opaque (255), bottom = transparent (0)
@@ -4106,7 +4275,7 @@ SUB LAYER_PANEL_handle_opacity_drag (inX AS INTEGER, inY AS INTEGER)
     barY% = rawY% - LAYER_PANEL.opacityDragRowY% - 2
     IF barY% < 0 THEN barY% = 0
     IF barY% > 14 THEN barY% = 14
-    ANIM_XL_user_opacity layerIdx%, 255 - INT((barY% / 14.0) * 255)
+    LAYERS_user_opacity layerIdx%, 255 - INT((barY% / 14.0) * 255)
 END SUB
 
 
@@ -4196,7 +4365,7 @@ SUB LAYER_PANEL_handle_wheel (inX AS INTEGER, inY AS INTEGER, delta AS INTEGER)
                     IF drawY% >= listTop% AND drawY% + LAYER_ROW_H% < = listBottom% THEN
                         ' Adjust opacity - wheel up (negative delta) = more opaque
                         ' (1% a notch, Shift 10%; a middle-click: LAYER_OP_MID = 100%)
-                        ANIM_XL_user_opacity layerIdx%, LAYER_op_wheel%(ANIM_XL_shown_opacity%(layerIdx%), delta%)
+                        LAYERS_user_opacity layerIdx%, LAYER_op_wheel%(ANIM_XL_shown_opacity%(layerIdx%), delta%)
                         LAYER_OP_HIT = TRUE
                         SOUND_play SND_SLIDER
                         EXIT SUB                                                 ' Handled opacity, don't scroll
@@ -4428,8 +4597,10 @@ SUB LAYER_PANEL_drag_cancel ()
     LAYER_PANEL.dragPending%      = FALSE
     LAYER_PANEL.isDragging%       = FALSE
     LAYER_PANEL.dragLayerIdx%     = 0
+    LAYER_PANEL.dragKeeps%        = FALSE
     LAYER_PANEL.dropRel%          = 0
     LAYER_PANEL.dropIdx%          = 0
+    LAYER_PANEL.dropDup%          = FALSE
     LAYER_PANEL.dropOnButton%     = 0
     LAYER_PANEL.dragOffsetY%      = 0
     LAYER_PANEL.autoScrollTimer!  = 0
@@ -4519,6 +4690,7 @@ SUB LAYER_PANEL_handle_drag (inX AS INTEGER, inY AS INTEGER)
     END IF
     
     ' --- Where it would land: by the row under the pointer and how far down that row it is ---
+    LAYER_PANEL.dropDup% = LAYER_PANEL_alt% ' (copies land there)
     LAYER_PANEL_drop_aim rawY% + LAYER_PANEL.scrollOffset% - listTop%
 
     ' --- Check if mouse is hovering over a drop-target button (Delete or New) ---
@@ -4575,6 +4747,8 @@ SUB LAYER_PANEL_handle_drop ()
     
     ' Always cancel pending drag on mouse release, even if not actively dragging
     IF NOT LAYER_PANEL.isDragging% THEN
+        draggedIdx% = LAYER_PANEL.dragLayerIdx%
+        IF LAYER_PANEL.dragPending% _ANDALSO LAYER_PANEL.dragKeeps% _ANDALSO draggedIdx% > 0 THEN LAYERS_select draggedIdx%
         LAYER_PANEL_drag_cancel
         EXIT SUB
     END IF
@@ -4595,15 +4769,9 @@ SUB LAYER_PANEL_handle_drop ()
         LAYER_PANEL_drag_cancel
         EXIT SUB
     ELSEIF LAYER_PANEL.dropOnButton% = 5 THEN
-        ' Dragged onto New Layer button: duplicate the dragged layer above current
-        IF LAYER_COUNT% >= CFG.NUM_LAYERS% THEN
-            LAYERS_show_max_alert
-        ELSE
-            SOUND_play SND_LAYER_OP
-            LAYERS_select draggedIdx%
-            LAYERS_duplicate draggedIdx%
-        END IF
+        ' Dragged onto New Layer button: duplicate the dragged layers
         LAYER_PANEL_drag_cancel
+        LAYERS_duplicate_selected
         EXIT SUB
     ELSEIF LAYER_PANEL.dropOnButton% = 6 THEN
         ' Dragged onto New Group button: create group from multi-selection or dragged layer
@@ -4627,7 +4795,14 @@ SUB LAYER_PANEL_handle_drop ()
     END IF
     
     IF LAYER_PANEL.dropRel% > 0 THEN
-        LAYERS_put draggedIdx%, LAYER_PANEL.dropPar%, LAYER_PANEL.dropZ%, "Layer Reorder"
+        IF LAYER_PANEL.dropDup% THEN
+            DIM dupB AS INTEGER, dupP AS INTEGER
+            dupB% = LAYERS_drop_under%(TRUE): dupP% = LAYER_PANEL.dropPar%
+            LAYER_PANEL_drag_cancel
+            LAYERS_duplicate_to TRUE, dupP%, dupB%
+            EXIT SUB
+        END IF
+        IF MULTI_SELECT_has_any% THEN LAYERS_put_bunch ELSE LAYERS_put draggedIdx%, LAYER_PANEL.dropPar%, LAYER_PANEL.dropZ%, "Layer Reorder"
         SOUND_play SND_DRAG_DROP
     END IF
     BLEND_invalidate_cache
@@ -4681,6 +4856,12 @@ SUB LAYER_DROP_aim (d AS INTEGER, t AS INTEGER, f AS SINGLE, last1 AS INTEGER)
         r = LAYER_DROP_ABOVE
     ELSE
         r = LAYER_DROP_BELOW
+    END IF
+    IF MULTI_SELECT_has_any% _ORELSE LAYER_PANEL.dropDup% THEN ' (the selected ones: LAYERS_put_bunch - on one of them gathers them there; or copies)
+        IF r = LAYER_DROP_INTO THEN p = t ELSE p = LAYERS(t).parentGroupIdx%
+        IF LAYERS_dragged%(p, d) THEN EXIT SUB
+        LAYER_PANEL.dropIdx% = t: LAYER_PANEL.dropRel% = r: LAYER_PANEL.dropPar% = p
+        EXIT SUB
     END IF
     IF t = d _ORELSE LAYERS_descends_from%(t, d) THEN EXIT SUB ' (itself, or in it)
     IF r = LAYER_DROP_INTO THEN p = t ELSE p = LAYERS(t).parentGroupIdx%
@@ -4798,6 +4979,7 @@ SUB LAYER_PANEL_load_icons ()
 
     ' Code layers' button: refresh / error / no cache, and their quarter turns (TOOLS/CODE-LAYER-RUN)
     CLAY_load_icons themeDir$
+    LMK_load ' the kinds of layers and the blend modes (GUI/LAYER-MARKS)
 END SUB
 
 
@@ -5156,11 +5338,11 @@ SUB LAYER_BAR_click (rawX AS INTEGER, rawY AS INTEGER, button AS INTEGER)
             IF L < 1 _ORELSE L > MAX_LAYERS THEN EXIT SUB
             IF LAYERS(L).imgHandle& = 0 THEN EXIT SUB
             SOUND_play SND_SLIDER
-            IF VAL_dbl%(DP_LAYERS * 1000& + 499) THEN ANIM_XL_user_opacity L, 255: GUI_NEEDS_REDRAW% = TRUE: EXIT SUB ' a double-click: 100%
-            LAYER_PANEL.opacityDrag%      = TRUE
+            IF VAL_dbl%(DP_LAYERS * 1000& + 499) THEN LAYERS_user_opacity L, 255: GUI_NEEDS_REDRAW% = TRUE: EXIT SUB ' a double-click: 100%
+            LAYER_PANEL.opacityDrag%      = TRUE: LAYER_OP_FOR = 0
             LAYER_PANEL.opacityDragBar%   = TRUE
             LAYER_PANEL.opacityDragLayer% = L
-            ANIM_XL_user_opacity L, LAYER_BAR_x_to_opacity%(rawX)
+            LAYERS_user_opacity L, LAYER_BAR_x_to_opacity%(rawX)
     END SELECT
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
@@ -5180,12 +5362,10 @@ SUB LAYER_BAR_wheel (rawX AS INTEGER, rawY AS INTEGER, delta AS INTEGER)
             m = LAYERS(L).blendMode% + SGN(delta)
             IF m < 0 THEN m = BLEND_MODE_COUNT - 1
             IF m > BLEND_MODE_COUNT - 1 THEN m = 0
-            LAYERS(L).blendMode% = m
-            LAYERS(L).passThrough% = FALSE
-            BLEND_invalidate_visibility L
+            LAYERS_set_blend L, m
             SOUND_play SND_SLIDER
         CASE 4
-            ANIM_XL_user_opacity L, LAYER_op_wheel%(ANIM_XL_shown_opacity%(L), delta)
+            LAYERS_user_opacity L, LAYER_op_wheel%(ANIM_XL_shown_opacity%(L), delta)
             SOUND_play SND_SLIDER
             LAYER_OP_HIT = TRUE
     END SELECT
@@ -6096,19 +6276,16 @@ FUNCTION LAYERS_group_from_selection% ()
     ' Parent the new group to the common parent of selected layers
     ' LAYERS_new_group% inherits parentGroupIdx from CURRENT_LAYER%, which may
     ' be wrong when selected layers span different groups (common parent = root).
-    DIM gfsOldGroupParent AS INTEGER
+    DIM gfsOldGroupParent AS INTEGER, gfsZ AS INTEGER, gfsK AS INTEGER
     gfsOldGroupParent% = LAYERS(groupIdx%).parentGroupIdx%
     IF gfsOldGroupParent% <> commonParent% THEN
-        LAYERS(groupIdx%).parentGroupIdx% = commonParent%
-        HISTORY_record_group_reparent LAYERS(groupIdx%).historyId&, groupIdx%, gfsOldGroupParent%, commonParent%, LAYERS(groupIdx%).zIndex%, LAYERS(groupIdx%).zIndex%, "Group Nest"
+        gfsZ% = LAYERS(groupIdx%).zIndex%
+        LAYERS_put groupIdx%, commonParent%, gfsZ%, "Group Nest"
     END IF
 
     ' Move selected layers into the group
     ' Only reparent "root" selected layers (those whose parent is NOT selected);
     ' children of selected groups keep their existing parent.
-    DIM groupZ AS INTEGER
-    groupZ% = LAYERS(groupIdx%).zIndex%
-
     ' Build sorted list of ALL selected layers by zIndex (ascending)
     DIM sortBuf(1 TO MAX_LAYERS) AS INTEGER
     DIM sortN       AS INTEGER
@@ -6151,8 +6328,15 @@ FUNCTION LAYERS_group_from_selection% ()
             gfsDoReparent% = TRUE
         END IF
         IF gfsDoReparent% THEN
-            HISTORY_record_group_reparent LAYERS(gfsLayerIdx%).historyId&, gfsLayerIdx%, gfsOldParent%, groupIdx%, LAYERS(gfsLayerIdx%).zIndex%, LAYERS(gfsLayerIdx%).zIndex%, "Group Child"
-            LAYERS(gfsLayerIdx%).parentGroupIdx% = groupIdx%
+            ' (right under the header, the lowest first: each move is recorded as it is, so that
+            ' undo puts layers that were no neighbours back where they were)
+            gfsZ% = 1
+            FOR gfsK% = 1 TO MAX_LAYERS
+                IF LAYERS(gfsK%).imgHandle& <> 0 _ANDALSO gfsK% <> gfsLayerIdx% THEN
+                    IF LAYERS(gfsK%).zIndex% < LAYERS(groupIdx%).zIndex% _ORELSE LAYERS_descends_from%(gfsK%, gfsLayerIdx%) THEN gfsZ% = gfsZ% + 1
+                END IF
+            NEXT gfsK%
+            LAYERS_put gfsLayerIdx%, groupIdx%, gfsZ%, "Group Child"
         END IF
     NEXT i%
 
@@ -6936,7 +7120,7 @@ SUB LAYERS_toggle_group_visibility (groupIdx AS INTEGER)
     IF LAYERS(groupIdx%).layerType% <> LAYER_TYPE_GROUP THEN EXIT SUB
 
     DIM newVis AS INTEGER
-    newVis%                    = NOT LAYERS(groupIdx%).visible%
+    newVis%                    = (LAYERS(groupIdx%).visible% = 0)
     LAYERS(groupIdx%).visible% = newVis%
 
     IF newVis% THEN

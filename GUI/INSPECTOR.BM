@@ -1,0 +1,726 @@
+''
+' DRAW - GUI/INSPECTOR.BM - what the current layer is made of (GUI/INSPECTOR.BI).
+' =============================================================================
+$INCLUDEONCE
+
+' =============================================================================
+' KIND AND TABS
+' =============================================================================
+
+FUNCTION INSP_kind_of% (slot AS INTEGER)
+    DIM k AS INTEGER
+    INSP_kind_of% = INSP_K_PIXELS
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT FUNCTION
+    SELECT CASE LAYERS(slot).layerType%
+        CASE LAYER_TYPE_TEXT: INSP_kind_of% = _IIF(TM_ok%(LAYERS(slot).textDataIdx%), INSP_K_TEXTMODE, INSP_K_TEXT)
+        CASE LAYER_TYPE_GROUP: INSP_kind_of% = INSP_K_GROUP
+        CASE LAYER_TYPE_AI: INSP_kind_of% = INSP_K_AI
+        CASE LAYER_TYPE_CLIP: INSP_kind_of% = INSP_K_CLIP
+        CASE LAYER_TYPE_CODE
+            k = CLAY_of%(slot): IF k = 0 THEN EXIT FUNCTION
+            SELECT CASE CLAY(k).kind
+                CASE CLAY_KIND_DRAW: INSP_kind_of% = INSP_K_DRAW
+                CASE CLAY_KIND_VECTOR: INSP_kind_of% = INSP_K_VECTOR
+                CASE CLAY_KIND_RIP: INSP_kind_of% = INSP_K_RIP
+                CASE CLAY_KIND_TELETEXT: INSP_kind_of% = INSP_K_TELETEXT
+                CASE CLAY_KIND_3D: INSP_kind_of% = INSP_K_3D
+                CASE CLAY_KIND_SHADER: INSP_kind_of% = INSP_K_SHADER
+                CASE ELSE: INSP_kind_of% = INSP_K_CODE
+            END SELECT
+    END SELECT
+END FUNCTION
+
+''
+' Part n (1-based) of t between |s.
+FUNCTION INSP_part$ (t AS STRING, n AS INTEGER)
+    DIM p AS LONG, e AS LONG, i AS INTEGER
+    p = 1
+    FOR i = 2 TO n: p = INSTR(p, t, "|"): IF p = 0 THEN EXIT FUNCTION
+        p = p + 1
+    NEXT i
+    e = INSTR(p, t, "|"): IF e = 0 THEN e = LEN(t) + 1
+    INSP_part$ = MID$(t, p, e - p)
+END FUNCTION
+
+FUNCTION INSP_kind_name$ (k AS INTEGER)
+    INSP_kind_name$ = INSP_part$(INSP_NAMES, k)
+END FUNCTION
+
+''
+' The kind's own tabs, before LIVE EFFECTS and HISTORY.
+FUNCTION INSP_tab_list$ (kind AS INTEGER, slot AS INTEGER)
+    SELECT CASE kind
+        CASE INSP_K_TEXTMODE: INSP_tab_list$ = "CELLS|" + INSP_tm_codes_name$(slot) + "|"
+        CASE INSP_K_VECTOR: INSP_tab_list$ = "SVG|CSS STYLE|"
+        CASE INSP_K_RIP: INSP_tab_list$ = "COMMANDS|"
+        CASE INSP_K_TELETEXT: INSP_tab_list$ = "CODES|.TTI FILE|"
+        CASE INSP_K_3D: INSP_tab_list$ = "SCENE|"
+        CASE INSP_K_SHADER: INSP_tab_list$ = "GLSL|"
+        CASE INSP_K_CODE: INSP_tab_list$ = "FILES|"
+        CASE INSP_K_DRAW: INSP_tab_list$ = "STRING|"
+        CASE INSP_K_AI: INSP_tab_list$ = "PROMPT|COMMAND|"
+        CASE INSP_K_CLIP: INSP_tab_list$ = "CELS|"
+    END SELECT
+END FUNCTION
+
+''
+' The current layer's kind and tabs. TRUE when they are not what they were.
+FUNCTION INSP_sync%
+    DIM k AS INTEGER, t AS STRING, i AS INTEGER, was AS STRING, wasKind AS INTEGER, s AS INTEGER
+    s = CURRENT_LAYER%: k = INSP_kind_of%(s)
+    t = INSP_tab_list$(k, s)
+    IF LFX_any%(s) THEN t = t + "LIVE EFFECTS|"
+    t = t + "HISTORY"
+    FOR i = 1 TO INSP.tabN: was = was + INSP_TABS(i) + _IIF(i < INSP.tabN, "|", ""): NEXT i
+    wasKind = INSP.kind
+    INSP.slot = s
+    IF was = t _ANDALSO wasKind = k THEN EXIT FUNCTION
+    INSP.kind = k: INSP.tabN = 0
+    FOR i = 1 TO INSP_TAB_MAX
+        was = INSP_part$(t, i): IF LEN(was) = 0 THEN EXIT FOR
+        INSP.tabN = i: INSP_TABS(i) = was
+    NEXT i
+    INSP_sync% = TRUE
+END FUNCTION
+
+''
+' The number of the tab that shows (the kind's pick while it is there, else its first).
+FUNCTION INSP_tab_n%
+    DIM i AS INTEGER
+    INSP_tab_n% = 1
+    IF INSP.kind = 0 THEN EXIT FUNCTION
+    FOR i = 1 TO INSP.tabN
+        IF INSP_TABS(i) = INSP_PICK(INSP.kind) THEN INSP_tab_n% = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+FUNCTION INSP_tab$
+    IF INSP.tabN > 0 THEN INSP_tab$ = INSP_TABS(INSP_tab_n%) ELSE INSP_tab$ = "HISTORY"
+END FUNCTION
+
+''
+' Is it the undo history that is listed (always for SAVE .BAS)?
+FUNCTION INSP_history%
+    IF CODEV_NOFOLD THEN INSP_history% = TRUE ELSE INSP_history% = (INSP_tab$ = "HISTORY")
+END FUNCTION
+
+SUB INSP_tab_to (nm AS STRING)
+    DIM r AS INTEGER
+    r = INSP_sync%
+    INSP_PICK(INSP.kind) = nm
+    CODEV.seen = "": INSP_SEEN = "": CODEV.scroll = 0: INSP.dirty = TRUE
+    CODEV.olRec = 0: CODEV.olX2 = -1
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' [INSPECT] on a kind's own panel: the panel shown, on that tab.
+SUB INSP_open (nm AS STRING)
+    DIM r AS INTEGER
+    IF CFG.CODE_VIEW_PANEL% = 0 THEN CODEV_toggle
+    r = INSP_sync%
+    IF LEN(nm) THEN INSP_tab_to nm: EXIT SUB
+    IF INSP.kind = INSP_K_TEXTMODE THEN r = 2 ELSE r = 1
+    INSP_tab_to INSP_TABS(r)
+END SUB
+
+
+' =============================================================================
+' ROWS
+' =============================================================================
+
+''
+' A new listing of t: rows from nothing. lang: INSP_L_*; nums: with line numbers.
+SUB INSP_start (lang AS INTEGER, nums AS INTEGER)
+    INSP.lang = lang: INSP.nums = nums: INSP.line = 0: INSP.places = 0: INSP.full = 0
+    INSP_FACTS = ""
+END SUB
+
+''
+' A row. place: INSP_place%'s (0 none; on the SVG tabs a VEC_O index); fl: CODEVF_*.
+SUB INSP_row (t AS STRING, place AS LONG, fl AS INTEGER)
+    IF CODEV.rowsAll >= INSP_ROWS_MAX THEN
+        IF INSP.full = 0 THEN INSP.full = TRUE: CODEV_add_row "... TOO LONG TO LIST: COPY HAS ALL OF IT", 0, 0
+        EXIT SUB
+    END IF
+    CODEV_add_row t, place, fl
+    IF UBOUND(INSP_NO) < UBOUND(CODEV_TXT) THEN
+        REDIM _PRESERVE INSP_NO(1 TO UBOUND(CODEV_TXT)) AS LONG
+        REDIM _PRESERVE INSP_KEY(1 TO UBOUND(CODEV_TXT)) AS STRING
+        REDIM _PRESERVE INSP_RL(1 TO UBOUND(CODEV_TXT)) AS INTEGER, INSP_LA(1 TO UBOUND(CODEV_TXT)) AS INTEGER, INSP_LB(1 TO UBOUND(CODEV_TXT)) AS INTEGER
+    END IF
+    INSP_RL(CODEV.rowsAll) = INSP.lang: INSP_LA(CODEV.rowsAll) = 0: INSP_LB(CODEV.rowsAll) = 0
+    INSP.line = INSP.line + 1: INSP_NO(CODEV.rowsAll) = INSP.line: INSP_KEY(CODEV.rowsAll) = ""
+    IF (fl AND CODEVF_NEW) <> 0 _ANDALSO CODEV.newLast = 0 THEN CODEV.newLast = CODEV.rowsAll
+END SUB
+
+''
+' The last row's characters a to b are lit (they stay in their colours); the list goes there.
+SUB INSP_light (a AS INTEGER, b AS INTEGER)
+    IF INSP.full _ORELSE CODEV.rowsAll < 1 _ORELSE b < a THEN EXIT SUB
+    INSP_LA(CODEV.rowsAll) = a: INSP_LB(CODEV.rowsAll) = b
+    IF CODEV.newLast = 0 THEN CODEV.newLast = CODEV.rowsAll
+END SUB
+
+''
+' What rows stand for: a box on the canvas (x2 < x1: none), what a click does (INSP_DO_*), words for
+' the tooltip, a file.
+FUNCTION INSP_place% (x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, act AS INTEGER, arg AS LONG, words AS STRING, file AS STRING)
+    INSP.places = INSP.places + 1
+    IF INSP.places > UBOUND(INSP_P) THEN
+        REDIM _PRESERVE INSP_P(1 TO UBOUND(INSP_P) * 2) AS INSP_PLACE_OBJ
+        REDIM _PRESERVE INSP_PT(1 TO UBOUND(INSP_P)) AS STRING
+        REDIM _PRESERVE INSP_PF(1 TO UBOUND(INSP_P)) AS STRING
+    END IF
+    INSP_P(INSP.places).x1 = x1: INSP_P(INSP.places).y1 = y1: INSP_P(INSP.places).x2 = x2: INSP_P(INSP.places).y2 = y2
+    INSP_P(INSP.places).act = act: INSP_P(INSP.places).arg = arg
+    INSP_PT(INSP.places) = words: INSP_PF(INSP.places) = file
+    INSP_place% = INSP.places
+END FUNCTION
+
+''
+' ... words only.
+FUNCTION INSP_words% (words AS STRING)
+    INSP_words% = INSP_place%(0, 0, -1, -1, INSP_DO_NONE, 0, words, "")
+END FUNCTION
+
+''
+' Is the block named nm folded? As its arrow left it, else dflt.
+FUNCTION INSP_shut% (nm AS STRING, dflt AS INTEGER)
+    DIM p AS LONG
+    p = INSTR(INSP_FOLDS, CHR$(10) + nm + CHR$(9))
+    IF p THEN INSP_shut% = (MID$(INSP_FOLDS, p + LEN(nm) + 2, 1) = "2") ELSE INSP_shut% = dflt
+END FUNCTION
+
+SUB INSP_fold_toggle (r AS INTEGER)
+    DIM p AS LONG, nm AS STRING, v AS STRING
+    IF r > UBOUND(INSP_KEY) THEN EXIT SUB
+    nm = INSP_KEY(r): IF LEN(nm) = 0 THEN EXIT SUB
+    v = _IIF((CODEV_FL(r) AND CODEVF_SHUT) <> 0, "1", "2")
+    p = INSTR(INSP_FOLDS, CHR$(10) + nm + CHR$(9))
+    IF p THEN MID$(INSP_FOLDS, p + LEN(nm) + 2, 1) = v ELSE INSP_FOLDS = INSP_FOLDS + CHR$(10) + nm + CHR$(9) + v
+END SUB
+
+''
+' A foldable row over n rows (their text t, LF between). TRUE: it is folded, the caller lists none.
+FUNCTION INSP_fold% (hd AS STRING, nm AS STRING, t AS STRING, n AS LONG, place AS LONG, dflt AS INTEGER)
+    DIM r AS INTEGER, shut AS INTEGER
+    shut = INSP_shut%(nm, dflt)
+    INSP_row hd, place, CODEVF_FOLD OR _IIF(shut, CODEVF_SHUT, 0)
+    r = CODEV.rowsAll: IF INSP.full THEN EXIT FUNCTION
+    INSP_KEY(r) = nm
+    IF shut THEN CODEV_BODY(r) = t: CODEV_NHID(r) = n: INSP.line = INSP.line + n
+    INSP_fold% = shut
+END FUNCTION
+
+''
+' Source text t, a row a line; each function (a line at the outside that opens a brace) folds, long
+' ones - not main - from the start. nm: what its blocks are named by; place: every row's.
+SUB INSP_code (t AS STRING, nm AS STRING, place AS LONG)
+    DIM ln(0) AS STRING, n AS LONG, i AS LONG, j AS LONG, d AS LONG, k AS LONG, s AS STRING, b AS STRING, fnName AS STRING, c AS INTEGER
+    n = CODEL_split%(t, ln())
+    DO WHILE n > 0: IF LEN(_TRIM$(ln(n))) THEN EXIT DO
+        n = n - 1
+    LOOP
+    i = 1
+    DO WHILE i <= n
+        s = INSP_clean$(ln(i)): d = INSP_braces%(s)
+        IF d > 0 _ANDALSO INSTR(s, "(") > 0 THEN
+            j = i
+            DO WHILE d > 0 _ANDALSO j < n: j = j + 1: d = d + INSP_braces%(ln(j)): LOOP
+            b = "": FOR k = i + 1 TO j: b = b + INSP_clean$(ln(k)) + _IIF(k < j, CHR$(10), ""): NEXT k
+            k = INSTR(s, "("): fnName = RTRIM$(LEFT$(s, k - 1)): fnName = MID$(fnName, _INSTRREV(fnName, " ") + 1)
+            c = (CFG.CODE_VIEW_FOLD% <> 0 _ANDALSO LEFT$(fnName, 4) <> "main" _ANDALSO j - i > 2)
+            IF j > i THEN
+                IF INSP_fold%(s, nm + "/" + fnName, b, j - i, place, c) = 0 THEN FOR k = i + 1 TO j: INSP_row INSP_clean$(ln(k)), place, 0: NEXT k
+                i = j + 1: _CONTINUE
+            END IF
+        END IF
+        INSP_row s, place, 0: i = i + 1
+    LOOP
+END SUB
+
+FUNCTION INSP_clean$ (t AS STRING) ' no CR, tabs as spaces
+    DIM s AS STRING
+    s = t: IF RIGHT$(s, 1) = CHR$(13) THEN s = LEFT$(s, LEN(s) - 1)
+    IF INSTR(s, CHR$(9)) THEN s = AI_replace$(s, CHR$(9), "    ")
+    INSP_clean$ = s
+END FUNCTION
+
+FUNCTION INSP_braces% (t AS STRING) ' how many more { than } (not in a // comment)
+    DIM i AS LONG, n AS LONG, e AS LONG
+    e = INSTR(t, "//"): IF e = 0 THEN e = LEN(t) + 1
+    FOR i = 1 TO e - 1
+        IF ASC(t, i) = 123 THEN n = n + 1 ELSE IF ASC(t, i) = 125 THEN n = n - 1
+    NEXT i
+    INSP_braces% = n
+END FUNCTION
+
+SUB INSP_fact (nm AS STRING, v AS STRING)
+    IF LEN(v) THEN INSP_FACTS = INSP_FACTS + nm + CHR$(9) + AI_replace$(v, CHR$(10), " ") + CHR$(10)
+END SUB
+
+SUB INSP_fact_n (nm AS STRING, v AS LONG)
+    INSP_fact nm, _TOSTR$(v)
+END SUB
+
+''
+' List the tab that shows (CODEV_build, when it is not the history).
+SUB INSP_build
+    CODEV.rowsAll = 0: CODEV.newLast = 0: CODEV_IS_SVG = FALSE
+    IF CODEV.olRec THEN CODEV.olRec = 0: CODEV.olX2 = -1: SCENE_DIRTY% = TRUE
+    INSP_start INSP_L_QB64, FALSE
+    INSP_COPY = ""
+    IF INSP_tab$ = "LIVE EFFECTS" THEN INSP_view_effects INSP.slot: EXIT SUB
+    SELECT CASE INSP.kind
+        CASE INSP_K_VECTOR: INSP_view_vector INSP.slot
+        CASE INSP_K_SHADER: INSP_view_shader INSP.slot
+        CASE INSP_K_CODE: INSP_view_files INSP.slot
+        CASE INSP_K_DRAW: INSP_view_string INSP.slot
+        CASE INSP_K_RIP: INSP_view_rip INSP.slot
+        CASE INSP_K_3D: INSP_view_3d INSP.slot
+        CASE INSP_K_TELETEXT: INSP_view_teletext INSP.slot
+        CASE INSP_K_TEXTMODE: INSP_view_textmode INSP.slot
+        CASE INSP_K_AI: INSP_view_ai INSP.slot
+        CASE INSP_K_CLIP: INSP_view_clip INSP.slot
+    END SELECT
+END SUB
+
+''
+' Each frame while it shows (CODEV_watch), on a tab that is not the history: listed again when what
+' it is made from changed.
+SUB INSP_watch
+    DIM k AS STRING, sel AS STRING, p AS LONG, t AS DOUBLE
+    IF INSP_busy% THEN EXIT SUB
+    k = STR$(INSP.kind) + STR$(LAYERS(INSP.slot).historyId&) + INSP_tab$ + STR$(INSP.onlySel) + STR$(CFG.CODE_VIEW_FOLD%) + CHR$(1) + INSP_sig$(INSP.slot, INSP_tab$, sel)
+    IF INSP.dirty = 0 _ANDALSO k = INSP_SEEN _ANDALSO sel = INSP_SEL THEN EXIT SUB
+    t = TIMER(.001)
+    IF INSP.took > 0.03 _ANDALSO INSP.dirty = 0 _ANDALSO LEN(INSP_SEEN) > 0 THEN
+        IF INSP_PEND <> k + sel _ORELSE INSP.since > t THEN INSP_PEND = k + sel: INSP.since = t
+        IF t - INSP.since < 0.4 THEN FRAME_IDLE% = FALSE: EXIT SUB
+    END IF
+    p = (sel <> INSP_SEL _ORELSE INSP.dirty) ' (what is selected changed: it is shown)
+    IF INSP_tab$ <> "ANSI CODES" THEN INSP.xo = 0
+    INSP.dirty = 0: INSP_SEEN = k: INSP_SEL = sel: INSP_PEND = ""
+    INSP_build
+    IF p _ANDALSO CODEV.newLast > 0 THEN CODEV_follow
+    CODEV_clamp
+    INSP.took = TIMER(.001) - t: IF INSP.took < 0 THEN INSP.took = 0
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
+' Each frame: a press on the canvas is remembered, for the kinds that say what is there.
+SUB INSP_press
+    IF MOUSE.B1% _ANDALSO INSP.wasB1 = 0 THEN
+        IF POINTER_over_canvas%(MOUSE.RAW_X%, MOUSE.RAW_Y%, FALSE) THEN INSP.px = MOUSE.UNSNAPPED_X%: INSP.py = MOUSE.UNSNAPPED_Y%: INSP.pid = LAYERS(CURRENT_LAYER%).historyId&
+    END IF
+    INSP.wasB1 = MOUSE.B1%
+END SUB
+
+FUNCTION INSP_picked% (slot AS INTEGER) ' was a spot of this layer pressed?
+    INSP_picked% = (INSP.px >= 0 _ANDALSO INSP.pid = LAYERS(slot).historyId&)
+END FUNCTION
+
+
+' =============================================================================
+' COLOURS
+' =============================================================================
+
+''
+' The token at place k of s: its last character, its colour. For the languages INSP_L_*.
+FUNCTION INSP_token% (s AS STRING, k AS INTEGER, lang AS INTEGER, col AS _UNSIGNED LONG)
+    DIM c AS STRING, j AS INTEGER, L AS INTEGER, w AS STRING, p AS LONG
+    c = MID$(s, k, 1): L = LEN(s): j = k: col = THEME.CODEV_fg
+    SELECT CASE lang
+        CASE INSP_L_GLSL
+            IF MID$(s, k, 2) = "//" THEN col = THEME.CODEV_comment: INSP_token% = L: EXIT FUNCTION
+            IF MID$(s, k, 2) = "/*" THEN
+                p = INSTR(k + 2, s, "*/"): col = THEME.CODEV_comment: INSP_token% = _IIF(p, p + 1, L): EXIT FUNCTION
+            END IF
+        CASE INSP_L_XML
+            IF MID$(s, k, 4) = "<!--" THEN p = INSTR(k, s, "-->"): col = THEME.CODEV_comment: INSP_token% = _IIF(p, p + 2, L): EXIT FUNCTION
+            IF c = "<" THEN
+                DO WHILE j < L _ANDALSO INSTR(" >/", MID$(s, j + 1, 1)) = 0: j = j + 1: LOOP
+                IF j = k _ANDALSO MID$(s, k + 1, 1) = "/" THEN j = k + 1: DO WHILE j < L _ANDALSO MID$(s, j + 1, 1) <> ">": j = j + 1: LOOP
+                col = THEME.CODEV_keyword: INSP_token% = j: EXIT FUNCTION
+            END IF
+            IF INSTR(INSP_LETTERS, c) THEN
+                DO WHILE j < L _ANDALSO INSTR(INSP_LETTERS + "0123456789-:", MID$(s, j + 1, 1)) > 0: j = j + 1: LOOP
+                IF MID$(s, j + 1, 1) = "=" THEN col = THEME.CODEV_func
+                INSP_token% = j: EXIT FUNCTION
+            END IF
+        CASE INSP_L_CSS
+            IF MID$(s, k, 2) = "/*" THEN p = INSTR(k, s, "*/"): col = THEME.CODEV_comment: INSP_token% = _IIF(p, p + 1, L): EXIT FUNCTION
+            IF c = "." _ORELSE (c = "#" _ANDALSO INSTR(s, ":") = 0) THEN
+                DO WHILE j < L _ANDALSO MID$(s, j + 1, 1) <> " ": j = j + 1: LOOP
+                col = THEME.CODEV_keyword: INSP_token% = j: EXIT FUNCTION
+            END IF
+            IF c = "#" THEN
+                DO WHILE j < L _ANDALSO INSTR("0123456789abcdefABCDEF", MID$(s, j + 1, 1)) > 0: j = j + 1: LOOP
+                col = THEME.CODEV_number: INSP_token% = j: EXIT FUNCTION
+            END IF
+            IF INSTR(INSP_LETTERS, c) THEN
+                DO WHILE j < L _ANDALSO INSTR(INSP_LETTERS + "0123456789-", MID$(s, j + 1, 1)) > 0: j = j + 1: LOOP
+                IF MID$(s, j + 1, 1) = ":" THEN col = THEME.CODEV_func
+                INSP_token% = j: EXIT FUNCTION
+            END IF
+        CASE INSP_L_RIP, INSP_L_CODES ' the code, then its words after "  ' "
+            p = INSTR(k, s, "  ' ")
+            IF p = k THEN col = THEME.CODEV_comment: INSP_token% = L: EXIT FUNCTION
+            IF lang = INSP_L_RIP THEN
+                IF c = "|" THEN
+                    DO WHILE j < L _ANDALSO INSTR("0123456789", MID$(s, j + 1, 1)) > 0: j = j + 1: LOOP
+                    col = THEME.CODEV_keyword: INSP_token% = _MIN(j + 1, L): EXIT FUNCTION
+                END IF
+                col = THEME.CODEV_number: INSP_token% = _IIF(p, p - 1, L): EXIT FUNCTION
+            END IF
+            IF c = "[" THEN p = INSTR(k, s, "]"): col = THEME.CODEV_func: INSP_token% = _IIF(p, p, L): EXIT FUNCTION
+        CASE INSP_L_DRAW ' a DRAW string: letters are commands
+            IF c = "'" THEN col = THEME.CODEV_comment: INSP_token% = L: EXIT FUNCTION
+            IF INSTR(INSP_LETTERS, c) > 0 _ANDALSO c <> "#" THEN col = THEME.CODEV_keyword: INSP_token% = k: EXIT FUNCTION
+        CASE INSP_L_WORDS
+            IF MID$(s, k, 4) = "  ' " THEN col = THEME.CODEV_comment: INSP_token% = L: EXIT FUNCTION
+            IF c = "[" THEN p = INSTR(k, s, "]"): col = THEME.CODEV_func: INSP_token% = _IIF(p, p, L): EXIT FUNCTION
+    END SELECT
+    IF c = CHR$(34) THEN
+        j = INSTR(k + 1, s, CHR$(34)): IF j = 0 THEN j = L
+        col = THEME.CODEV_number
+    ELSEIF INSTR(INSP_LETTERS, c) THEN
+        DO WHILE j < L _ANDALSO INSTR(INSP_LETTERS + "0123456789", MID$(s, j + 1, 1)) > 0: j = j + 1: LOOP
+        w = " " + MID$(s, k, j - k + 1) + " "
+        IF lang = INSP_L_GLSL THEN
+            IF INSTR(INSP_GLSL_WORDS, w) THEN col = THEME.CODEV_keyword ELSE IF INSTR(INSP_GLSL_FUNCS, w) THEN col = THEME.CODEV_func
+        ELSEIF k = 1 _ORELSE LEN(_TRIM$(LEFT$(s, k - 1))) = 0 THEN
+            col = THEME.CODEV_keyword ' (words: a line's first one)
+        END IF
+    ELSEIF INSTR("0123456789.", c) > 0 _ORELSE (c = "-" _ANDALSO INSTR("0123456789.", MID$(s, k + 1, 1)) > 0) THEN
+        DO WHILE j < L _ANDALSO INSTR("0123456789.%", MID$(s, j + 1, 1)) > 0: j = j + 1: LOOP
+        col = THEME.CODEV_number
+    ELSE
+        DO WHILE j < L _ANDALSO MID$(s, j + 1, 1) = " " _ANDALSO MID$(s, j + 1, 4) <> "  ' ": j = j + 1: LOOP
+    END IF
+    INSP_token% = j
+END FUNCTION
+
+
+' =============================================================================
+' FACTS: a form of the UX library
+' =============================================================================
+
+''
+' Fact n: its name, its value. FALSE: there is none.
+FUNCTION INSP_fact_at% (n AS INTEGER, nm AS STRING, v AS STRING)
+    DIM p AS LONG, e AS LONG, i AS INTEGER, t AS LONG
+    p = 1
+    FOR i = 2 TO n: p = INSTR(p, INSP_FACTS, CHR$(10)) + 1: IF p = 1 THEN EXIT FUNCTION
+    NEXT i
+    e = INSTR(p, INSP_FACTS, CHR$(10)): IF e = 0 THEN EXIT FUNCTION
+    t = INSTR(p, INSP_FACTS, CHR$(9))
+    nm = MID$(INSP_FACTS, p, t - p): v = MID$(INSP_FACTS, t + 1, e - t - 1)
+    INSP_fact_at% = TRUE
+END FUNCTION
+
+''
+' The form has the facts there are now (made again when their names or colours changed).
+SUB INSP_facts_sync
+    DIM i AS INTEGER, nm AS STRING, v AS STRING, fk AS STRING, h AS STRING, vals AS STRING, was AS LONG, od AS LONG, sw AS STRING
+    IF UXD_theme_changed%(INSP.gen) THEN INSP_FKEY = ""
+    i = 1
+    DO WHILE INSP_fact_at%(i, nm, v)
+        sw = "": IF LEFT$(v, 1) = "#" _ANDALSO LEN(v) >= 7 THEN IF INSTR(MID$(v, 2, 6), " ") = 0 THEN sw = LEFT$(v, 7)
+        fk = fk + nm + sw + "|": vals = vals + "F" + _TOSTR$(i) + "=" + UX_value_esc$(v) + CHR$(10)
+        h = h + "<input type='hidden' name='F" + _TOSTR$(i) + "' value=''><div class='row'><div class='nm'>" + DSTRX_html$(nm) + "</div>" + _IIF(LEN(sw), "<div class='sw' style='background-color:" + sw + "'></div>", "") + "<div class='v'>{F" + _TOSTR$(i) + "}</div></div>"
+        i = i + 1
+    LOOP
+    IF i = 1 THEN fk = ""
+    was = UX_CUR
+    IF fk <> INSP_FKEY THEN
+        IF INSP.form > 0 THEN UX_use INSP.form: UX_free: INSP.form = 0
+        INSP_FKEY = fk: INSP_FVALS = ""
+        IF LEN(fk) THEN
+            h = "<html><head><style>body{margin:0;background:transparent;overflow:auto;}form{display:block;padding:3px 4px;background:transparent;}" + _
+                ".row{display:flex;flex-direction:row;align-items:flex-start;margin:1px 0;}.nm{flex:0 0 40%;color:var(--ux-dim);overflow:hidden;white-space:nowrap;}" + _
+                ".v{flex:1 1 0;width:1px;word-break:break-all;}.sw{flex:0 0 10px;width:10px;height:10px;margin:1px 4px 0 0;border:1px solid var(--ux-dim);}</style></head>" + _
+                "<body><form id='INSPECTOR'>" + h + "</form></body></html>"
+            od = _DEST: _DEST 0
+            INSP.form = UX_load_string%(h)
+            _DEST od
+            IF INSP.form <= 0 THEN INSP.form = 0: _LOGWARN "INSPECTOR facts: " + UX_LAST_ERROR
+        END IF
+    END IF
+    IF INSP.form > 0 _ANDALSO vals <> INSP_FVALS THEN
+        UX_use INSP.form: UX_set_values vals: INSP_FVALS = vals
+    END IF
+    UX_use was
+END SUB
+
+
+' =============================================================================
+' LAYOUT AND DRAWING (its units; called by CODEV_layout / _render)
+' =============================================================================
+
+''
+' The tabs, the facts and what is left for the rows: y ... y + h is the panel between its header
+' and its buttons. Sets CODEV.lx / lw / listY / listH.
+SUB INSP_layout (y AS INTEGER, h AS INTEGER)
+    DIM i AS INTEGER, x AS INTEGER, w AS INTEGER, r AS INTEGER, was AS LONG, y0 AS INTEGER, h0 AS INTEGER
+    CODEV.lx = CODEV.x + 2: CODEV.lw = CODEV.w - 4: y0 = y: h0 = h
+    INSP.tabH = 0: INSP.fw = 0
+    IF INSP.tabN > 1 THEN
+        INSP.tabY = y: INSP.tabH = CODEV_btn_h%
+        x = CODEV.x + 2
+        w = 0: FOR i = 1 TO INSP.tabN: INSP_TW(i) = PSL_tw%(INSP_TABS(i)) + 10: w = w + INSP_TW(i) + 1: NEXT i
+        IF w > CODEV.lw THEN FOR i = 1 TO INSP.tabN: INSP_TW(i) = CODEV.lw \ INSP.tabN - 1: NEXT i
+        FOR i = 1 TO INSP.tabN: INSP_TX(i) = x: x = x + INSP_TW(i) + 1: NEXT i
+        y0 = y + INSP.tabH: h0 = h - INSP.tabH
+    END IF
+    CODEV.listY = y0: CODEV.listH = h0
+    IF CFG.INSPECTOR_FACTS% = 0 THEN EXIT SUB
+    INSP_facts_sync
+    IF INSP.form <= 0 THEN EXIT SUB
+    IF CODEV.w >= INSP_WIDE THEN
+        INSP.fw = _MAX(120, _MIN(230, CODEV.lw * 3 \ 10)): INSP.fh = h0: INSP.fx = CODEV.lx: INSP.fy = y0
+        CODEV.lx = CODEV.lx + INSP.fw + 2: CODEV.lw = CODEV.lw - INSP.fw - 2
+    ELSEIF h0 >= 8 * CODEV.rowH THEN
+        INSP.fw = CODEV.lw: INSP.fx = CODEV.lx: INSP.fy = y0
+        INSP.fh = _MAX(16, _MIN(INSP.need, h0 * 4 \ 10))
+        r = UXD_update%(INSP.form, INSP.fw, INSP.fh)
+        was = UX_CUR: UX_use INSP.form: i = UX_box&("INSPECTOR", 3): UX_use was
+        IF i > 0 _ANDALSO i <> INSP.need THEN INSP.need = i: INSP.fh = _MAX(16, _MIN(i, h0 * 4 \ 10))
+        CODEV.listY = y0 + INSP.fh + 1: CODEV.listH = h0 - INSP.fh - 1
+    END IF
+END SUB
+
+SUB INSP_render
+    DIM i AS INTEGER, r AS INTEGER, bg AS _UNSIGNED LONG, fg AS _UNSIGNED LONG, now1 AS INTEGER, t AS STRING
+    IF INSP.tabH > 0 THEN
+        now1 = INSP_tab_n%
+        IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle& ELSE _FONT 8 ' (what PSL_tw% measures; the caller puts its own back)
+        FOR i = 1 TO INSP.tabN
+            IF i = now1 THEN
+                bg = THEME.PANEL_button_on_bg~&: fg = THEME.PANEL_button_on_fg~&
+            ELSEIF CODEV.hover = INSP_HIT_TAB + i THEN
+                bg = THEME.PANEL_button_hover_bg~&: fg = THEME.PANEL_button_hover_fg~&
+            ELSE
+                bg = THEME.PANEL_button_bg~&: fg = THEME.PANEL_button_fg~&
+            END IF
+            LINE (INSP_TX(i), INSP.tabY)-(INSP_TX(i) + INSP_TW(i) - 1, INSP.tabY + INSP.tabH - 2), bg, BF
+            COLOR fg, _RGBA32(0, 0, 0, 0)
+            t = INSP_TABS(i)
+            DO WHILE LEN(t) > 1 _ANDALSO PSL_tw%(t) > INSP_TW(i) - 4: t = LEFT$(t, LEN(t) - 1): LOOP
+            _UPRINTSTRING (INSP_TX(i) + (INSP_TW(i) - PSL_tw%(t)) \ 2, INSP.tabY + (INSP.tabH - 1 - _UFONTHEIGHT) \ 2), t
+            IF THEMEED.started THEN THEMEED_seen _DEST, "", "INSPT:" + _TOSTR$(i), "INSPECTOR TAB", INSP_TX(i), INSP.tabY, INSP_TW(i), INSP.tabH, "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_ON_BG|K:PANEL_BUTTON_ON_FG|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG" ' Theme Edit
+        NEXT i
+    END IF
+    IF INSP.fw > 0 THEN
+        LINE (INSP.fx, INSP.fy)-(INSP.fx + INSP.fw - 1, INSP.fy + INSP.fh - 1), THEME.CODEV_bg, BF
+        LINE (INSP.fx, INSP.fy)-(INSP.fx + INSP.fw - 1, INSP.fy + INSP.fh - 1), THEME.PANEL_list_border~&, B
+        r = UXD_update%(INSP.form, INSP.fw - 2, INSP.fh - 2)
+        UXD_put INSP.form, INSP.fx + 1, INSP.fy + 1
+    END IF
+END SUB
+
+FUNCTION INSP_nums_w% ' the line numbers' column (px)
+    IF INSP.nums = 0 _ORELSE INSP_history% THEN EXIT FUNCTION
+    INSP_nums_w% = _MAX(3, LEN(_TOSTR$(INSP.line))) * CODEV_CW + 4
+END FUNCTION
+
+FUNCTION INSP_empty$ ' what a list with nothing in it says
+    SELECT CASE INSP.kind
+        CASE INSP_K_VECTOR: INSP_empty$ = _IIF(INSP.onlySel, "NOTHING SELECTED", "NO OBJECTS YET")
+        CASE INSP_K_RIP: INSP_empty$ = "NOTHING DRAWN YET: ITS RIP COMMANDS SHOW HERE"
+        CASE ELSE: INSP_empty$ = "NOTHING HERE YET"
+    END SELECT
+END FUNCTION
+
+FUNCTION INSP_tab_tip$ (t AS STRING)
+    SELECT CASE t
+        CASE "HISTORY": INSP_tab_tip$ = "WHAT YOU DREW, STEP BY STEP, AS QB64 STATEMENTS"
+        CASE "LIVE EFFECTS": INSP_tab_tip$ = "THE LAYER'S LIVE EFFECTS: THEIR REAL SOURCE, THEIR SETTINGS"
+        CASE "SVG": INSP_tab_tip$ = "THE WHOLE SVG: THE SELECTED OBJECTS LIT, A CLICK SELECTS"
+        CASE "CSS STYLE": INSP_tab_tip$ = "EACH OBJECT'S LOOK AS A CSS RULE"
+        CASE "CELLS": INSP_tab_tip$ = "WHAT DRAW KEEPS: A CHARACTER, ITS COLOR AND ITS BACKGROUND A CELL"
+        CASE "ANSI CODES", "PETSCII", "UTF-8", "ASCII TEXT": INSP_tab_tip$ = "WHAT THE FILE HOLDS: SELECT A BLOCK OR CLICK A CELL AND ITS CODES LIGHT UP"
+        CASE "COMMANDS": INSP_tab_tip$ = "THE RIP COMMANDS IN THE ORDER THEY DRAW: CLICK THE PICTURE TO FIND ONE"
+        CASE "CODES": INSP_tab_tip$ = "EACH ROW'S CONTROL CODES IN WORDS"
+        CASE ".TTI FILE": INSP_tab_tip$ = "THE PAGE AS A .TTI FILE (^ IS THE ESCAPE BYTE)"
+        CASE "SCENE": INSP_tab_tip$ = "THE SCENE AS TEXT: CLICK A NODE TO SELECT IT"
+        CASE "GLSL": INSP_tab_tip$ = "THE SHADER'S SOURCE"
+        CASE "FILES": INSP_tab_tip$ = "THE FILES THE PROGRAM IS MADE OF: CLICK ONE TO EDIT IT"
+        CASE "STRING": INSP_tab_tip$ = "THE DRAW STRING"
+        CASE "PROMPT": INSP_tab_tip$ = "THE WORDS THE PICTURE WAS MADE WITH"
+        CASE "COMMAND": INSP_tab_tip$ = "THE COMMAND THAT MADE IT"
+        CASE "CELS": INSP_tab_tip$ = "WHICH CEL EACH FRAME SHOWS: CLICK ONE TO GO THERE"
+    END SELECT
+END FUNCTION
+
+''
+' What of it is at (mx, my): a tab, the facts. 0: none.
+FUNCTION INSP_hit% (mx AS INTEGER, my AS INTEGER)
+    DIM i AS INTEGER
+    IF INSP.tabH > 0 _ANDALSO my >= INSP.tabY _ANDALSO my < INSP.tabY + INSP.tabH THEN
+        FOR i = 1 TO INSP.tabN
+            IF mx >= INSP_TX(i) _ANDALSO mx < INSP_TX(i) + INSP_TW(i) THEN INSP_hit% = INSP_HIT_TAB + i: EXIT FUNCTION
+        NEXT i
+    END IF
+    IF INSP.fw > 0 THEN IF mx >= INSP.fx _ANDALSO mx < INSP.fx + INSP.fw _ANDALSO my >= INSP.fy _ANDALSO my < INSP.fy + INSP.fh THEN INSP_hit% = INSP_HIT_FACTS
+END FUNCTION
+
+
+' =============================================================================
+' WHAT A CLICK DOES
+' =============================================================================
+
+SUB INSP_click (r AS INTEGER)
+    DIM p AS LONG, r1 AS INTEGER
+    p = CODEV_REC(r): IF p < 1 _ORELSE p > INSP.places THEN EXIT SUB
+    SELECT CASE INSP_P(p).act
+        CASE INSP_DO_EDIT: INSP_edit p
+        CASE INSP_DO_THING
+            L3D.sel = INSP_P(p).arg: L3D.selId = LAYERS(INSP.slot).historyId&: SCENE_DIRTY% = TRUE
+        CASE INSP_DO_EFFECT: LFX_SEL = INSP_P(p).arg: INSP.dirty = TRUE
+        CASE INSP_DO_FRAME: r1 = INSP_P(p).arg: r1 = ANIM_go%(r1): SCENE_DIRTY% = TRUE
+    END SELECT
+END SUB
+
+''
+' Place p's file in the user's editor: the layer's own source through EDIT SOURCE, which brings
+' back a file that is gone.
+SUB INSP_edit (p AS LONG)
+    IF INSP_P(p).arg = 1 THEN CLAY_edit_source INSP.slot: EXIT SUB
+    IF LEN(INSP_PF(p)) = 0 THEN EXIT SUB
+    IF _FILEEXISTS(INSP_PF(p)) = 0 THEN STATUS_flash "NOT THERE: " + INSP_PF(p): EXIT SUB
+    CLAY_edit_file INSP_PF(p), INSP.slot
+END SUB
+
+''
+' Button b (1 - 6) on the tab that shows, "" = it has none there. 1 is COPY and 6 SETTINGS always.
+FUNCTION INSP_btn$ (b AS INTEGER)
+    DIM t AS STRING, tb AS STRING
+    IF INSP_history% THEN INSP_btn$ = INSP_part$("COPY|CLEAR|SHOW ALL|" + _IIF(CFG.CODE_VIEW_EXACT%, "EXACT: ON", "EXACT: OFF") + "|SAVE .BAS|SETTINGS", b): EXIT FUNCTION
+    tb = INSP_tab$
+    IF tb = "LIVE EFFECTS" THEN
+        t = "COPY|OPEN EFFECT|EDIT|DOCUMENTATION|"
+    ELSE
+        SELECT CASE INSP.kind
+            CASE INSP_K_VECTOR: t = "COPY|EDIT||" + _IIF(INSP.onlySel, "ONLY SELECTED: ON", "ONLY SELECTED: OFF") + "|EXPORT .SVG"
+            CASE INSP_K_SHADER: t = "COPY|EDIT||DOCUMENTATION|"
+            CASE INSP_K_CODE: t = "COPY|EDIT ALL|OPEN FOLDER|COMPILE LOG|"
+            CASE INSP_K_DRAW: t = "COPY|OPEN STRING PANEL|COPY AS QB64||"
+            CASE INSP_K_RIP: t = "COPY||||EXPORT .RIP"
+            CASE INSP_K_TELETEXT: t = "COPY|" + _IIF(TTXL.codes, "SHOW CODES: ON", "SHOW CODES: OFF") + "|||EXPORT"
+            CASE INSP_K_TEXTMODE: t = "COPY||||EXPORT"
+            CASE INSP_K_3D: t = "COPY|EDIT MODEL|READ AGAIN||"
+            CASE INSP_K_AI: t = "COPY|GENERATE AGAIN|||"
+            CASE INSP_K_CLIP: t = "COPY|EDIT CELS|||"
+            CASE ELSE: t = "COPY||||"
+        END SELECT
+    END IF
+    INSP_btn$ = INSP_part$(t + "|SETTINGS", b)
+END FUNCTION
+
+SUB INSP_btn_do (b AS INTEGER)
+    DIM i AS LONG, t AS STRING, k AS INTEGER, r AS INTEGER
+    t = INSP_btn$(b)
+    SELECT CASE t
+        CASE "EDIT"
+            IF INSP_tab$ = "LIVE EFFECTS" THEN
+                k = LFX_at%(LAYERS(INSP.slot).historyId&, _MAX(1, LFX_SEL)): IF k = 0 THEN k = LFX_at%(LAYERS(INSP.slot).historyId&, 1)
+                IF k THEN IF _FILEEXISTS(LFX_PATH(k)) THEN CLAY_edit_file LFX_PATH(k), INSP.slot ELSE STATUS_flash "NOT THERE: " + LFX_PATH(k)
+            ELSEIF INSP.kind = INSP_K_SHADER THEN
+                SHD_edit INSP.slot
+            ELSE
+                CMD_execute_action VSV_ACT_EDIT
+            END IF
+        CASE "ONLY SELECTED: ON", "ONLY SELECTED: OFF": INSP.onlySel = (INSP.onlySel = 0): INSP.dirty = TRUE: CODEV.scroll = 0
+        CASE "EXPORT .SVG": VSV_action VSV_ACT_EXPORT
+        CASE "OPEN EFFECT": CMD_execute_action LFX_ACT_PANEL
+        CASE "DOCUMENTATION": TXV_show "SHADERS IN DRAW", INSP_DOC_FILE, CLAY_read_file$(INSP_DOC_FILE): MOUSE_cleanup_after_dialog TRUE
+        CASE "EDIT ALL": FOR i = 1 TO INSP.places: IF INSP_P(i).act = INSP_DO_EDIT THEN INSP_edit i
+            NEXT i
+        CASE "OPEN FOLDER": r = PATHS_open_in_file_manager%(CLAY_dir$(CLAY_PATH(CLAY_of%(INSP.slot))))
+        CASE "COMPILE LOG": CLAY_show_log INSP.slot
+        CASE "OPEN STRING PANEL": IF CFG.DRAW_STRING_PANEL% = 0 THEN CMD_execute_action DSP_ACT_PANEL
+        CASE "COPY AS QB64": DSTRX_copy_qb64
+        CASE "EXPORT .RIP": CMD_execute_action RIPL_ACT_EXPORT
+        CASE "SHOW CODES: ON", "SHOW CODES: OFF": CMD_execute_action TTXL_ACT_CODES
+        CASE "EXPORT": IF INSP.kind = INSP_K_TELETEXT THEN CMD_execute_action TTXL_ACT_EXPORT ELSE CMD_execute_action TM_ACT_EXPORT
+        CASE "EDIT MODEL": INSP_edit_model
+        CASE "READ AGAIN": CMD_execute_action L3D_ACT_RELOAD
+        CASE "GENERATE AGAIN": AI_cmd_regenerate
+        CASE "EDIT CELS": CMD_execute_action CLIP_ACT_EDIT
+    END SELECT
+END SUB
+
+FUNCTION INSP_btn_tip$ (b AS INTEGER)
+    SELECT CASE INSP_btn$(b)
+        CASE "COPY": INSP_btn_tip$ = "COPY WHAT IS LISTED (FOLDED PARTS TOO)"
+        CASE "EDIT": INSP_btn_tip$ = "OPEN IT IN YOUR EDITOR (SETTINGS > CODE). SAVE THE FILE AND THE LAYER FOLLOWS"
+        CASE "ONLY SELECTED: ON", "ONLY SELECTED: OFF": INSP_btn_tip$ = "LIST ONLY THE SELECTED OBJECTS"
+        CASE "EXPORT .SVG": INSP_btn_tip$ = "EXPORT .SVG: THE VISIBLE VECTOR LAYERS AS A FILE"
+        CASE "OPEN EFFECT": INSP_btn_tip$ = "THE EFFECTS' CONTROLS, IN LAYER PROPERTIES"
+        CASE "DOCUMENTATION": INSP_btn_tip$ = "HOW SHADERS WORK IN DRAW: WHAT A SHADER IS GIVEN, HOW ITS CONTROLS ARE MADE"
+        CASE "EDIT ALL": INSP_btn_tip$ = "OPEN ALL OF THESE FILES IN YOUR EDITOR (SETTINGS > CODE)"
+        CASE "OPEN FOLDER": INSP_btn_tip$ = "OPEN THE PROGRAM'S FOLDER"
+        CASE "COMPILE LOG": INSP_btn_tip$ = "WHAT THE COMPILER AND THE PROGRAM SAID LAST"
+        CASE "OPEN STRING PANEL": INSP_btn_tip$ = "THE DRAW STRING PANEL: EDIT IT, STEP THROUGH IT"
+        CASE "COPY AS QB64": INSP_btn_tip$ = "COPY THE LAYER AS QB64 STATEMENTS"
+        CASE "EXPORT .RIP": INSP_btn_tip$ = "SAVE THE RECORDING AS A .RIP FILE"
+        CASE "SHOW CODES: ON", "SHOW CODES: OFF": INSP_btn_tip$ = "SHOW THE CONTROL CODES ON THE CANVAS"
+        CASE "EXPORT": INSP_btn_tip$ = "SAVE IT AS A FILE"
+        CASE "EDIT MODEL": INSP_btn_tip$ = "OPEN THE SELECTED THING'S MODEL FILE. SAVE IT AND THE LAYER FOLLOWS"
+        CASE "READ AGAIN": INSP_btn_tip$ = "READ THE MODEL FILES AGAIN"
+        CASE "GENERATE AGAIN": INSP_btn_tip$ = "ASK FOR A NEW PICTURE WITH THESE WORDS"
+        CASE "EDIT CELS": INSP_btn_tip$ = "EDIT THE CLIP'S CELS ON A LAYER OF THEIR OWN"
+        CASE "SETTINGS": INSP_btn_tip$ = "SETTINGS: THIS PANEL'S FONT ..." + CHR$(10) + "(SETTINGS > CODE > INSPECTOR)"
+    END SELECT
+END FUNCTION
+
+''
+' Row r's tooltip on a tab that is not the history.
+FUNCTION INSP_row_tip$ (r AS INTEGER)
+    DIM t AS STRING, p AS LONG
+    IF CODEV_shown$(CODEV_TXT(r), CODEV_text_w%) <> CODEV_TXT(r) THEN t = LEFT$(_TRIM$(CODEV_TXT(r)), 400)
+    p = CODEV_REC(r)
+    IF CODEV_IS_SVG THEN
+        IF p > 0 THEN t = t + _IIF(LEN(t), CHR$(10), "") + "CLICK: SELECT IT (SHIFT: ADD) - RIGHT-CLICK: EDIT SVG SOURCE"
+    ELSEIF p >= 1 _ANDALSO p <= INSP.places THEN
+        IF LEN(INSP_PT(p)) THEN t = t + _IIF(LEN(t), CHR$(10), "") + INSP_PT(p)
+    END IF
+    IF CODEV_FL(r) AND CODEVF_SHUT THEN
+        t = t + _IIF(LEN(t), CHR$(10), "") + "FOLDED:" + STR$(CODEV_NHID(r)) + " MORE LINES - CLICK THE ARROW TO OPEN"
+    ELSEIF CODEV_FL(r) AND CODEVF_FOLD THEN
+        t = t + _IIF(LEN(t), CHR$(10), "") + "CLICK THE ARROW TO FOLD IT"
+    END IF
+    INSP_row_tip$ = t
+END FUNCTION
+
+
+' =============================================================================
+' QA
+' =============================================================================
+
+''
+' INSP x y w h kind tab tabs wide(facts beside) |KIND| lang; INSPT n x y w h |NAME|; INSPF |NAME|value;
+' INSPB b |LABEL|.
+FUNCTION INSP_dump$
+    DIM d AS STRING, lf AS STRING, i AS INTEGER, nm AS STRING, v AS STRING
+    lf = CHR$(10)
+    IF CODEV.visible = 0 THEN EXIT FUNCTION
+    d = "INSP" + DOCK_n$(CODEV.x) + DOCK_n$(CODEV.y) + DOCK_n$(CODEV.w) + DOCK_n$(CODEV.h) + DOCK_n$(INSP.kind) + DOCK_n$(INSP_tab_n%) + DOCK_n$(INSP.tabN) + DOCK_n$(INSP.fw) + DOCK_n$(INSP.fh) + " |" + INSP_kind_name$(INSP.kind) + "|" + STR$(INSP.lang) + lf
+    FOR i = 1 TO INSP.tabN
+        d = d + "INSPT" + DOCK_n$(i) + DOCK_n$(INSP_TX(i)) + DOCK_n$(INSP.tabY) + DOCK_n$(INSP_TW(i)) + DOCK_n$(INSP.tabH) + " |" + INSP_TABS(i) + "|" + lf
+    NEXT i
+    i = 1
+    DO WHILE INSP_fact_at%(i, nm, v): d = d + "INSPF |" + nm + "|" + v + lf: i = i + 1: LOOP
+    FOR i = 1 TO CODEVB_N
+        IF LEN(INSP_btn$(i)) THEN d = d + "INSPB" + DOCK_n$(i) + " |" + INSP_btn$(i) + "|" + lf
+    NEXT i
+    IF INSP_history% = 0 THEN
+        FOR i = 1 TO _MIN(CODEV.rowsAll, UBOUND(INSP_LB))
+            IF INSP_LB(i) > 0 THEN d = d + "INSPL" + DOCK_n$(i) + DOCK_n$(INSP_LA(i)) + DOCK_n$(INSP_LB(i)) + lf
+        NEXT i
+    END IF
+    INSP_dump$ = d
+END FUNCTION

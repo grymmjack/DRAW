@@ -46,4 +46,11 @@ for aa in TRUE FALSE; do
     read -r A B <<< "$(vx_px "$VX/g$aa.png" 40,31 48,31)"
     (( 0x${A:0:2} > 0xE0 && 0x${B:0:2} < 0xA8 )) && pass "aa $aa: the focus is off the middle ($A $B)" || fail "aa $aa focus: $A $B"
 done
+# a gradient's dither (draw:dither = GJ_IMGADJ_DITHER_* + 1, how strong)
+dg() { echo "$S<defs><linearGradient id=\"d\" gradientUnits=\"userSpaceOnUse\" x1=\"0\" y1=\"0\" x2=\"64\" y2=\"0\"$2><stop offset=\"0\" stop-color=\"#000000\"/><stop offset=\"1\" stop-color=\"#ffffff\"/></linearGradient></defs><rect x=\"0\" y=\"0\" width=\"64\" height=\"48\" fill=\"url(#d)\"/></svg>" > "$VX/$1.svg"
+    vx_run $1 "${VX_NEW[@]}" --option VECTOR_ANTIALIAS=$3 --vector-svg "$VX/$1.svg" --export "$VX/$1.png"; }
+P=(); dg d1 ' draw:dither="1 1"' TRUE & P+=($!); dg d2 ' draw:dither="3 1"' FALSE & P+=($!); dg d3 ' draw:dither="1 .5"' TRUE & P+=($!); dg d4 '' TRUE & P+=($!); wait "${P[@]}"
+is "a 2x2 dither: the stops' colours only, soft edges or hard" "$(vx_colors "$VX/d1.png") $(vx_colors "$VX/d2.png")" "2 2"
+is "2x2, before the middle: two of four" "$(vx_px "$VX/d1.png" 28,20 29,20 28,21 29,21 | tr ' ' '\n' | sort | uniq -c | awk '{printf "%s ", $1}')" "2 2 "
+(( $(vx_colors "$VX/d3.png") > 40 && $(vx_colors "$VX/d4.png") > 40 )) && [[ "$(vx_px "$VX/d3.png" 36,20 37,21)" != "$(vx_px "$VX/d4.png" 36,20 37,21)" ]] && pass "half strong: blended with the smooth one" || fail "half strong: $(vx_colors "$VX/d3.png") $(vx_colors "$VX/d4.png")"
 rm -rf "$VX"

@@ -43,11 +43,66 @@ END SUB
 ''
 ' Pattern g laid as VPT_M says.
 FUNCTION VPT_put$ (g AS STRING)
-    VPT_put$ = "P" + VEC_mat_n$(VPT_M) + MID$(g, INSTR(g, "|"))
+    VPT_put$ = "P" + VEC_mat_n$(VPT_M) + VPT_mark$(g) + MID$(g, INSTR(g, "|"))
+END FUNCTION
+
+''
+' What says that g is a brush, " B..." ("" = it is a pattern).
+FUNCTION VPT_mark$ (g AS STRING)
+    DIM p AS LONG, e AS LONG
+    IF VPT_is%(g) = 0 THEN EXIT FUNCTION
+    p = INSTR(g, " B"): e = INSTR(g, "|")
+    IF p > 0 _ANDALSO p < e THEN VPT_mark$ = MID$(g, p, e - p)
+END FUNCTION
+
+''
+' g with mark s (" B0", " B1 gap face", "" = a pattern).
+FUNCTION VPT_marked$ (g AS STRING, s AS STRING)
+    DIM e AS LONG
+    e = INSTR(g, "|")
+    VPT_marked$ = LEFT$(g, e - 1 - LEN(VPT_mark$(g))) + s + MID$(g, e)
+END FUNCTION
+
+''
+' TRUE: g is a brush laid along the line, by VPT_GAP and VPT_FACE.
+FUNCTION VPT_along% (g AS STRING)
+    DIM s AS STRING, i AS LONG, ok AS INTEGER
+    s = VPT_mark$(g): VPT_GAP = 0: VPT_FACE = 0
+    IF LEFT$(s, 3) <> " B1" THEN EXIT FUNCTION
+    i = 4: VPT_GAP = DSTR_sv_num#(s, i, ok): VPT_FACE = DSTR_sv_num#(s, i, ok)
+    VPT_along% = -1
+END FUNCTION
+
+FUNCTION VPT_along_mark$ (gap AS DOUBLE, face AS INTEGER)
+    VPT_along_mark$ = " B1 " + VEC_f$(gap) + STR$(face)
+END FUNCTION
+
+''
+' Another picture (that of the paint t) in g's place; a brush for a brush stays laid as it is.
+FUNCTION VPT_swap$ (g AS STRING, t AS STRING)
+    IF LEN(VPT_mark$(g)) > 0 _ANDALSO LEN(VPT_mark$(t)) > 0 THEN VPT_swap$ = LEFT$(g, INSTR(g, "|") - 1) + MID$(t, INSTR(t, "|")): EXIT FUNCTION
+    VPT_place g: VPT_swap$ = VPT_put$(t)
+END FUNCTION
+
+''
+' How wide object i's stroke is: along the line that of its brush. (What VPT_get% read last stays.)
+FUNCTION VPT_width# (i AS LONG)
+    DIM m AS VEC_MATRIX, w AS LONG, h AS LONG, px AS STRING
+    VPT_width# = VEC_O(i).sw
+    IF VEC_O(i).sk <> VEC_P_PAT THEN EXIT FUNCTION
+    IF VPT_along%(VEC_O(i).sg) = 0 THEN EXIT FUNCTION
+    m = VPT_M: w = VPT_W: h = VPT_H: px = VPT_PX
+    IF VPT_get%(VEC_O(i).sg) THEN VPT_width# = _MAX(ABS(VPT_M.b) * VPT_W + ABS(VPT_M.d) * VPT_H, _IIF(VPT_FACE, ABS(VPT_M.a) * VPT_W + ABS(VPT_M.c) * VPT_H, 0))
+    VPT_M = m: VPT_W = w: VPT_H = h: VPT_PX = px
 END FUNCTION
 
 FUNCTION VPT_move$ (g AS STRING, m AS VEC_MATRIX)
-    VPT_place g: VEC_mat_mul m, VPT_M, VPT_M
+    VPT_place g
+    IF VPT_along%(g) THEN ' (it goes with the line: only a mirrored line turns it over)
+        IF VPT_FACE = 0 _ANDALSO m.a * m.d - m.b * m.c < 0 THEN VPT_M.b = -VPT_M.b: VPT_M.d = -VPT_M.d
+        VPT_move$ = VPT_put$(g): EXIT FUNCTION
+    END IF
+    VEC_mat_mul m, VPT_M, VPT_M
     VPT_move$ = VPT_put$(g)
 END FUNCTION
 
@@ -127,10 +182,11 @@ END FUNCTION
 FUNCTION VPT_def$ (g AS STRING, u AS VEC_MATRIX, flags AS INTEGER, defs AS STRING)
     DIM s AS STRING, m AS VEC_MATRIX, p AS LONG, n AS LONG, id AS STRING, sz AS STRING
     IF VPT_get%(g) = 0 THEN VPT_W = 1: VPT_H = 1
-    VEC_mat_mul u, VPT_M, m
+    IF VPT_along%(g) THEN VPT_place VPT_move$(g, u): m = VPT_M ELSE VEC_mat_mul u, VPT_M, m
     sz = VEC_at$("width", _TRIM$(STR$(VPT_W))) + VEC_at$("height", _TRIM$(STR$(VPT_H)))
     s = VEC_at$("patternUnits", "userSpaceOnUse") + sz
     IF ABS(m.a - 1) + ABS(m.b) + ABS(m.c) + ABS(m.d - 1) + ABS(m.e) + ABS(m.f) > 0.0000001 THEN s = s + VEC_at$("patternTransform", VEC_mat_css$(m))
+    IF (flags AND VEC_SVG_DRAW) <> 0 _ANDALSO LEN(VPT_mark$(g)) > 0 THEN s = s + VEC_at$("draw:brush", MID$(VPT_mark$(g), 3))
     s = s + "><image" + sz + VEC_at$("preserveAspectRatio", "none") + VEC_at$("style", "image-rendering:pixelated") + VEC_at$("href", "data:image/png;base64," + MID$(g, INSTR(g, "|") + 1)) + "/></pattern>"
     p = INSTR(defs, CHR$(34) + s) ' (the same one again)
     IF p THEN id = MID$(defs, _INSTRREV(p, defs, "id=") + 4): VPT_def$ = LEFT$(id, INSTR(id, CHR$(34)) - 1): EXIT FUNCTION
@@ -184,7 +240,9 @@ FUNCTION VPT_read$ (t AS STRING, id AS STRING, i AS LONG)
     FOR d = 1 TO LEN(h)
         IF ASC(h, d) <= 32 THEN h = VPT_solid$(h): EXIT FOR
     NEXT d
-    VPT_read$ = VPT_put$("P|" + h)
+    ms = DSTR_sv_attr$(tg, "draw:brush")
+    IF LEN(ms) > 0 _ANDALSO INSTR(ms, "|") = 0 THEN ms = " B" + ms ELSE ms = ""
+    VPT_read$ = VPT_put$("P" + ms + "|" + h)
 END FUNCTION
 
 FUNCTION VPT_solid$ (s AS STRING)

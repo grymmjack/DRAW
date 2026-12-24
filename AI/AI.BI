@@ -134,6 +134,10 @@ DIM SHARED AI_PROMPTS(1 TO AI_MAX_PROMPTS) AS AI_PROMPT_OBJ
 DIM SHARED AI_PROMPT_COUNT%
 DIM SHARED AI_LAYER_DATA(1 TO AI_LAYER_POOL_SIZE) AS AI_LAYER_OBJ
 DIM SHARED AI_JOB AS AI_JOB_OBJ
+' How an AI layer's picture was made (the INSPECTOR shows it; the .draw's drAI chunk): the command, the
+' home folder in it as ~, and when. "" = not recorded.
+DIM SHARED AI_LAYER_CMD(1 TO AI_LAYER_POOL_SIZE) AS STRING, AI_LAYER_MADE(1 TO AI_LAYER_POOL_SIZE) AS STRING
+DIM SHARED AI_JOB_CMD AS STRING ' ... the running job's
 CONST AI_MAX_BATCH = 20 ' Most generations one batch may queue
 
 ' A queued multi-generation. The runner is deliberately single-job, so a batch

@@ -173,6 +173,7 @@ TYPE DRAW_THEME
     LAYER_PANEL_btn_bar_bg                AS _UNSIGNED LONG ' Button bar background
     LAYER_PANEL_drop_line                 AS _UNSIGNED LONG ' Drop target indicator (primary)
     LAYER_PANEL_drop_line2                AS _UNSIGNED LONG ' Drop target indicator (shadow/secondary)
+    LAYER_PANEL_drop_dup                  AS _UNSIGNED LONG ' Drop target indicator while Alt duplicates
     LAYER_PANEL_drag_fill                 AS _UNSIGNED LONG ' Drag preview row fill (RGBA)
     LAYER_PANEL_drag_border               AS _UNSIGNED LONG ' Drag preview row border
     LAYER_PANEL_row_master_bg             AS _UNSIGNED LONG ' Master (CURRENT) layer row background
@@ -193,6 +194,7 @@ TYPE DRAW_THEME
     TRANSFORM_FRAME_COLOR                 AS _UNSIGNED LONG ' Quad outline color (RGBA)
     TRANSFORM_NODE_SEL_COLOR              AS _UNSIGNED LONG ' Selected node of a vector object (Direct Select)
     TRANSFORM_FRAME_HANDLE_COLOR          AS _UNSIGNED LONG ' Unselected handle fill color (RGBA)
+    TRANSFORM_ORIGIN_COLOR                AS _UNSIGNED LONG ' The origin's ring: what a rotation, scale or skew goes round (RGBA)
     TRANSFORM_FRAME_HANDLE_SIZE           AS INTEGER        ' Handle half-size in screen pixels (draw + hit test)
     ' --- Fill adjustment L-handle ---
     FILL_ADJ_CORNER_COLOR                 AS _UNSIGNED LONG ' L-handle corner box color (RGBA)

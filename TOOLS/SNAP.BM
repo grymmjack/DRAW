@@ -1,0 +1,361 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/SNAP.BM - the snapping section, SNAP TO OBJECTS (SNP_). See SNAP.BI.
+' =============================================================================
+
+' =============================================================================
+' IS IT ON (its switch and ALL SNAPPING)
+' =============================================================================
+
+FUNCTION SNP_grid%: SNP_grid% = (GRID.SNAP% <> 0 _ANDALSO CFG.SNAP_ALL% <> 0): END FUNCTION
+FUNCTION SNP_px%: SNP_px% = (CFG.VECTOR_SNAP% <> 0 _ANDALSO CFG.SNAP_ALL% <> 0): END FUNCTION
+FUNCTION SNP_smart%: SNP_smart% = (SMART_GUIDES.SNAP% <> 0 _ANDALSO CFG.SNAP_ALL% <> 0): END FUNCTION
+FUNCTION SNP_char%: SNP_char% = (CHARMAP.charGridSnap% <> 0 _ANDALSO CFG.SNAP_ALL% <> 0): END FUNCTION
+
+FUNCTION SNP_objects%
+    SNP_objects% = (CFG.SNAP_OBJECTS% <> 0 _ANDALSO CFG.SNAP_ALL% <> 0 _ANDALSO MODIFIERS.ctrlShift% = 0)
+END FUNCTION
+
+''
+' A line goes by the angles of the Settings: Ctrl+Shift, or SNAP ANGLES (Ctrl+Shift: not then).
+' Not while its end stands on an object.
+FUNCTION SNP_angle%
+    IF SNP.got THEN EXIT FUNCTION
+    SNP_angle% = ((MODIFIERS.ctrlShift% <> 0) XOR (CFG.SNAP_ANGLES% <> 0 _ANDALSO CFG.SNAP_ALL% <> 0))
+END FUNCTION
+
+''
+' The same for a turn, whose key is Ctrl.
+FUNCTION SNP_turn%
+    SNP_turn% = ((MODIFIERS.ctrl% <> 0) XOR (CFG.SNAP_ANGLES% <> 0 _ANDALSO CFG.SNAP_ALL% <> 0))
+END FUNCTION
+
+''
+' How near is near, in canvas pixels.
+FUNCTION SNP_reach#: SNP_reach# = _MAX(1, CFG.SNAP_REACH%) / SCRN.zoom!: END FUNCTION
+
+' =============================================================================
+' WHAT THERE IS TO SNAP TO
+' =============================================================================
+
+''
+' The list, when it is not of what shows now. While no button is down.
+SUB SNP_build
+    DIM i AS INTEGER, j AS LONG, k AS LONG, r AS INTEGER, en AS LONG, s AS STRING, m AS _MEM, cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG, other AS INTEGER
+    DIM x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    s = MKL$(UNDO_SEQ&) + MKL$(HISTORY.current%) + MKL$(SCRN.canvasW&) + MKL$(SCRN.canvasH&) + MKL$(LAYER_COUNT%) + MKL$(CURRENT_LAYER%)
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& < -1 _ANDALSO LAYERS(i).visible% <> 0 THEN s = s + MKI$(i) + MKL$(LAYERS(i).imgHandle&)
+    NEXT i
+    IF s = SNP_SIG THEN EXIT SUB
+    SNP_SIG = s: SNP_N = 0: en = VECX_ENTER
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& >= -1 _ORELSE LAYERS(i).visible% = 0 _ORELSE LAYERS(i).layerType% = LAYER_TYPE_GROUP THEN _CONTINUE
+        IF LAYERS_groups_shown%(i) = 0 _ORELSE SNP_N >= SNP_MAX THEN _CONTINUE
+        IF VECX_is%(i) THEN
+            IF VECX_use%(i) = 0 THEN _CONTINUE
+            IF i <> CURRENT_LAYER% THEN other = -1
+            FOR j = 1 TO VEC_N
+                IF VEC_O(j).kind = VEC_GROUP _ORELSE VEC_live%(j) = 0 _ORELSE SNP_N >= SNP_MAX THEN _CONTINUE
+                IF VEC_box%(j, 0, x1, y1, x2, y2) = 0 THEN _CONTINUE ' (its nodes are in VEC_ND now)
+                FOR k = 1 TO VEC_NC: SNP_add VEC_ND(k).x, VEC_ND(k).y, VEC_ND(k).x, VEC_ND(k).y, SNP_NODE, i, VEC_O(j).id, k: NEXT k
+                VEC_flat .25
+                FOR k = 2 TO VEC_PN
+                    IF VEC_PS(k) = 0 THEN SNP_add VEC_PX(k - 1), VEC_PY(k - 1), VEC_PX(k), VEC_PY(k), SNP_EDGE, i, VEC_O(j).id, 0
+                NEXT k
+                SNP_add_box x1, y1, x2, y2, 0, i, VEC_O(j).id
+            NEXT j
+        ELSE
+            m = _MEMIMAGE(LAYERS(i).imgHandle&)
+            cw = _MIN(SCRN.canvasW&, _WIDTH(LAYERS(i).imgHandle&) - LAYERS(i).apronW%): ch = _MIN(SCRN.canvasH&, _HEIGHT(LAYERS(i).imgHandle&) - LAYERS(i).apronH%)
+            IF snb_box&(m.OFFSET, _WIDTH(LAYERS(i).imgHandle&), LAYERS(i).apronW%, LAYERS(i).apronH%, cw, ch) THEN
+                cx = snb_at&(0): cy = snb_at&(1)
+                SNP_add_box CDBL(cx), CDBL(cy), snb_at&(2) + 1#, snb_at&(3) + 1#, -1, i, 0
+            END IF
+            _MEMFREE m
+        END IF
+    NEXT i
+    IF other THEN r = VECX_use%(CURRENT_LAYER%): VECX_ENTER = en
+END SUB
+
+''
+' A drag begins (or turns into a copy's): what is dragged is not snapped to; the dragged objects'
+' nodes are kept (they snap too), bx, by = the corner of their box.
+SUB SNP_begin (mode AS INTEGER, bx AS DOUBLE, by AS DOUBLE)
+    DIM i AS LONG, j AS LONG, k AS LONG, o AS LONG, sel AS INTEGER, last AS LONG
+    SNP.live = TRUE: SNP.dup = VECA.dup: SNP.nown = 0: SNP.bx = bx: SNP.by = by
+    FOR i = 1 TO SNP_N
+        SNP_I(i).skip = 0
+        SELECT CASE mode
+            CASE SNP_FOR_LAYERS
+                j = SNP_I(i).lay: SNP_I(i).skip = (j = CURRENT_LAYER% _ORELSE MULTI_SELECT_LAYERS(j) <> 0)
+                FOR k = 1 TO MOVE_MULTI_COUNT: IF MOVE_MULTI_LAYERS(k) = j THEN SNP_I(i).skip = -1
+                NEXT k
+            CASE SNP_FOR_LAYER: SNP_I(i).skip = (SNP_I(i).lay = CURRENT_LAYER%)
+            CASE ELSE
+                IF SNP_I(i).lay = CURRENT_LAYER% _ANDALSO SNP_I(i).own <> 0 THEN
+                    IF SNP_I(i).own <> last THEN
+                        last = SNP_I(i).own: o = VEC_idx&(last): sel = 0
+                        IF o THEN sel = VEC_in_sel%(o)
+                        IF sel <> 0 _ANDALSO mode = SNP_FOR_NODES THEN VECD_load o ' (its nodes that stay are good places)
+                    END IF
+                    SNP_I(i).skip = (o = 0 _ORELSE sel <> 0)
+                    IF sel <> 0 _ANDALSO mode = SNP_FOR_NODES _ANDALSO SNP_I(i).what = SNP_NODE _ANDALSO SNP_I(i).nd <= VEC_NC THEN SNP_I(i).skip = (VEC_ND(SNP_I(i).nd).sel <> 0)
+                END IF
+        END SELECT
+    NEXT i
+    IF mode <> SNP_FOR_OBJECTS THEN EXIT SUB
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind = VEC_GROUP THEN _CONTINUE
+        IF VEC_in_sel%(i) = 0 THEN _CONTINUE
+        VEC_nodes_of i
+        FOR k = 1 TO VEC_NC
+            IF SNP.nown < SNP_MOV_MAX - 5 THEN SNP.nown = SNP.nown + 1: SNP_RX(SNP.nown) = VEC_ND(k).x: SNP_RY(SNP.nown) = VEC_ND(k).y
+        NEXT k
+    NEXT i
+END SUB
+
+' =============================================================================
+' A DRAG ASKS
+' =============================================================================
+
+''
+' A point that is dragged to x, y; sx, sy = where the other snaps put it. TRUE = it lands on an
+' object now: sx, sy.
+FUNCTION SNP_pull_point% (mode AS INTEGER, x AS DOUBLE, y AS DOUBLE, sx AS DOUBLE, sy AS DOUBLE)
+    DIM d AS DOUBLE
+    IF SNP_objects% = 0 _ORELSE SNP_N = 0 THEN EXIT FUNCTION
+    IF SNP.live = 0 THEN SNP_begin mode, x, y
+    d = SNP_near#(x, y, SNP_reach#, SNP_LINE_MORE / SCRN.zoom!)
+    IF SNP_wins%(d, sx - x, sy - y) = 0 THEN EXIT FUNCTION
+    IF SNP.take THEN sx = SNP.x: sy = SNP.y: SNP.got = TRUE: SNP_pull_point% = -1
+END FUNCTION
+
+''
+' A box dragged to x1 ... y2; ox, oy = how far the other snaps move it from there. way: SNP_near_box#.
+' TRUE = it lands on an object now: ox, oy.
+FUNCTION SNP_pull_box% (mode AS INTEGER, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, way AS INTEGER, ox AS DOUBLE, oy AS DOUBLE)
+    DIM d AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE, k AS INTEGER, bx AS DOUBLE, by AS DOUBLE
+    IF SNP_objects% = 0 _ORELSE SNP_N = 0 THEN EXIT FUNCTION
+    IF SNP.live = 0 _ORELSE (mode = SNP_FOR_OBJECTS _ANDALSO SNP.dup <> VECA.dup) THEN
+        bx = x1: by = y1: IF mode = SNP_FOR_OBJECTS THEN bx = VECA.bx1: by = VECA.by1
+        SNP_begin mode, bx, by
+    END IF
+    SNP_box_pts x1, y1, x2, y2
+    FOR k = 1 TO SNP.nown: SNP_MX(5 + k) = SNP_RX(k) + x1 - SNP.bx: SNP_MY(5 + k) = SNP_RY(k) + y1 - SNP.by: NEXT k
+    SNP_MN = 5 + SNP.nown
+    d = SNP_near_box#(x1, y1, x2, y2, SNP_reach#, SNP_LINE_MORE / SCRN.zoom!, way, dx, dy)
+    IF SNP_wins%(d, ox, oy) = 0 THEN EXIT FUNCTION
+    IF SNP.take THEN ox = dx: oy = dy: SNP.got = TRUE: SNP_pull_box% = -1
+END FUNCTION
+
+''
+' What the search found d away goes before a snap that moved it by dx, dy (up to a pixel's middle
+' is no snap: pixels come last). It is marked.
+FUNCTION SNP_wins% (d AS DOUBLE, dx AS DOUBLE, dy AS DOUBLE)
+    DIM o AS DOUBLE
+    IF d < 0 THEN EXIT FUNCTION
+    o = _HYPOT(dx, dy)
+    IF o > .75 _ANDALSO d >= o THEN EXIT FUNCTION
+    SNP.hit = TRUE: SNP.x = SNP_FX: SNP.y = SNP_FY: SNP.what = SNP_I(SNP_FK).what
+    SNP_wins% = -1
+END FUNCTION
+
+' =============================================================================
+' EVERY FRAME, once the pointer and the buttons are read
+' =============================================================================
+
+SUB SNP_mouse (rawX AS INTEGER, rawY AS INTEGER)
+    DIM d AS DOUBLE, press AS INTEGER, draws AS INTEGER, i AS LONG
+    SNP.hit = 0: SNP.take = 0
+    IF SNP.phase THEN ' the button is up now, at the place that was taken
+        SNP.phase = 0: SNP.live = 0: SNP.take = TRUE
+        MOUSE.B1% = FALSE: MOUSE_BTN(1) = FALSE
+        MOUSE.X% = SNP.kx: MOUSE.Y% = SNP.ky: MOUSE.UNSNAPPED_X% = SNP.kux: MOUSE.UNSNAPPED_Y% = SNP.kuy
+        MOUSE.FX = SNP.kfx: MOUSE.FY = SNP.kfy: MOUSE.RAW_X% = SNP.krx: MOUSE.RAW_Y% = SNP.kry: rawX = SNP.krx: rawY = SNP.kry
+        EXIT SUB
+    END IF
+    SNP.got = 0
+    IF CFG.SNAP_OBJECTS% = 0 _ORELSE CFG.SNAP_ALL% = 0 THEN SNP.live = 0: EXIT SUB
+    draws = SNP_draws%
+    IF MOUSE.B1% = 0 THEN
+        IF MOUSE.OLD_B1% _ANDALSO SNP.live THEN
+            MOUSE.B1% = TRUE: MOUSE_BTN(1) = TRUE: SNP.phase = 1: SNP.take = TRUE
+        ELSE
+            SNP.live = 0
+            IF MOUSE.OLD_B1% = 0 _ANDALSO (draws _ORELSE CURRENT_TOOL% = TOOL_MOVE _ORELSE CURRENT_TOOL% = TOOL_DIRECT _ORELSE TRANSFORM.ACTIVE) THEN SNP_build
+        END IF
+    END IF
+    press = (MOUSE.B1% <> 0 _ANDALSO MOUSE.OLD_B1% = 0)
+    IF draws _ANDALSO SNP.live = 0 THEN
+        IF SNP_free%(rawX, rawY) = 0 THEN
+            draws = 0
+        ELSEIF press THEN
+            SNP.live = TRUE
+        ELSEIF MOUSE.B1% THEN
+            draws = 0 ' (another drag)
+        ELSE
+            FOR i = 1 TO SNP_N: SNP_I(i).skip = 0: NEXT i
+        END IF
+    END IF
+    IF draws _ANDALSO SNP_objects% <> 0 THEN
+        d = SNP_near#(MOUSE.FX, MOUSE.FY, SNP_reach#, SNP_LINE_MORE / SCRN.zoom!)
+        IF SNP_wins%(d, MOUSE.X% + .5 - MOUSE.FX, MOUSE.Y% + .5 - MOUSE.FY) THEN
+            IF (press _ANDALSO CROP.STATE <> CROP_STATE_ACTIVE) _ORELSE SNP.take <> 0 THEN
+                MOUSE.X% = SNP_pixel&(SNP.x, MOUSE.FX): MOUSE.Y% = SNP_pixel&(SNP.y, MOUSE.FY): SNP.got = TRUE
+                IF CROP.STATE <> CROP_STATE_ACTIVE _ANDALSO MOUSE_tool_allowed_in_apron%(CURRENT_TOOL%) = 0 THEN
+                    MOUSE.X% = _MAX(0, _MIN(SCRN.canvasW& - 1, MOUSE.X%)): MOUSE.Y% = _MAX(0, _MIN(SCRN.canvasH& - 1, MOUSE.Y%))
+                END IF
+                MOUSE.UNSNAPPED_X% = MOUSE.X%: MOUSE.UNSNAPPED_Y% = MOUSE.Y%
+                MOUSE.FX = _MAX(CDBL(MOUSE.X%), _MIN(MOUSE.X% + .999#, SNP.x)): MOUSE.FY = _MAX(CDBL(MOUSE.Y%), _MIN(MOUSE.Y% + .999#, SNP.y))
+            END IF
+        END IF
+    END IF
+    IF SNP.phase THEN
+        SNP.kx = MOUSE.X%: SNP.ky = MOUSE.Y%: SNP.kux = MOUSE.UNSNAPPED_X%: SNP.kuy = MOUSE.UNSNAPPED_Y%
+        SNP.kfx = MOUSE.FX: SNP.kfy = MOUSE.FY: SNP.krx = rawX: SNP.kry = rawY
+    END IF
+END SUB
+
+''
+' A tool that places points draws with the pointer (not the frames of the lightbox, tiles, a text
+' being typed).
+FUNCTION SNP_draws%
+    IF GDL_tool% = 0 _ORELSE TRANSFORM.ACTIVE THEN EXIT FUNCTION
+    IF SCRN.patternTileMode% _ORELSE SCRN.panning% _ORELSE ANIM_LB_showing% THEN EXIT FUNCTION
+    IF CURRENT_TOOL% = TOOL_TEXT _ANDALSO TEXT.ACTIVE THEN EXIT FUNCTION
+    SNP_draws% = -1
+END FUNCTION
+
+''
+' The pointer is over the canvas, and a press there would not move the selection.
+FUNCTION SNP_free% (rawX AS INTEGER, rawY AS INTEGER)
+    IF REGION_hit_test%(rawX, rawY) > REGION_CANVAS THEN EXIT FUNCTION
+    SELECT CASE CURRENT_TOOL%
+        CASE TOOL_MARQUEE, TOOL_SELECT_RECT, TOOL_SELECT_POLY, TOOL_SELECT_ELLIPSE
+            IF SELECTION_has_active% THEN IF SELECTION_is_point_inside%(MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%) THEN EXIT FUNCTION
+    END SELECT
+    SNP_free% = -1
+END FUNCTION
+
+''
+' The mark on what is in reach: a white X in a small box.
+SUB SNP_draw
+    DIM x AS LONG, y AS LONG, was AS LONG, k AS _UNSIGNED LONG, w AS _UNSIGNED LONG
+    IF SNP.hit = 0 THEN EXIT SUB
+    x = (SCRN.w& - INT(SCRN.canvasW& * SCRN.zoom!)) \ 2 + SCRN.offsetX% + SCRN.panelShiftX% + INT(SNP.x * SCRN.zoom!)
+    y = (SCRN.h& - INT(SCRN.canvasH& * SCRN.zoom!)) \ 2 + SCRN.offsetY% + SCRN.panelShiftY% + INT(SNP.y * SCRN.zoom!)
+    was = _DEST: _DEST SCRN.CANVAS&: _BLEND SCRN.CANVAS&
+    k = _RGB32(0, 0, 0): w = _RGB32(255, 255, 255)
+    LINE (x - 5, y - 5)-(x + 5, y + 5), k, B: LINE (x - 4, y - 4)-(x + 4, y + 4), w, B: LINE (x - 3, y - 3)-(x + 3, y + 3), k, BF
+    LINE (x - 2, y - 2)-(x + 2, y + 2), w: LINE (x - 2, y + 2)-(x + 2, y - 2), w
+    _DEST was
+END SUB
+
+' =============================================================================
+' COMMANDS, THE BAR
+' =============================================================================
+
+SUB SNP_action (act AS INTEGER)
+    SELECT CASE act
+        CASE SNP_ACT_ALL: CFG.SNAP_ALL% = (CFG.SNAP_ALL% = 0): STATUS_flash "ALL SNAPPING: " + _IIF(CFG.SNAP_ALL%, "ON", "OFF")
+        CASE SNP_ACT_OBJECTS: CFG.SNAP_OBJECTS% = (CFG.SNAP_OBJECTS% = 0): STATUS_flash "SNAP TO OBJECTS: " + _IIF(CFG.SNAP_OBJECTS%, "ON", "OFF")
+        CASE SNP_ACT_ANGLES: CFG.SNAP_ANGLES% = (CFG.SNAP_ANGLES% = 0): STATUS_flash "SNAP ANGLES: " + _IIF(CFG.SNAP_ANGLES%, "ON", "OFF")
+        CASE ELSE: EXIT SUB
+    END SELECT
+    SNP.hit = 0: SNP.live = 0: CONFIG_save
+    GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE: SCENE_DIRTY% = TRUE
+END SUB
+
+''
+' The switch of snap command act (ALL aside): 1 on, 0 off, -1 = it is not one.
+FUNCTION SNP_switch% (act AS INTEGER)
+    SELECT CASE act
+        CASE SNP_ACT_ALL: SNP_switch% = -(CFG.SNAP_ALL% <> 0)
+        CASE 903, 8104: SNP_switch% = -(GRID.SNAP% <> 0)
+        CASE GDL_ACT_SNAP: SNP_switch% = -(CFG.GUIDES_SNAP% <> 0)
+        CASE 911: SNP_switch% = -(SMART_GUIDES.SNAP% <> 0)
+        CASE GDL_ACT_SNAP_SLC: SNP_switch% = -(CFG.SLICES_SNAP% <> 0)
+        CASE 2054: SNP_switch% = -(CHARMAP.charGridSnap% <> 0)
+        CASE SNP_ACT_OBJECTS: SNP_switch% = -(CFG.SNAP_OBJECTS% <> 0)
+        CASE SNP_ACT_ANGLES: SNP_switch% = -(CFG.SNAP_ANGLES% <> 0)
+        CASE VECM_ACT_SNAP: SNP_switch% = -(CFG.VECTOR_SNAP% <> 0)
+        CASE ELSE: SNP_switch% = -1
+    END SELECT
+END FUNCTION
+
+''
+' A snap command was run while ALL SNAPPING is off: say so (nothing would seem to happen).
+SUB SNP_said (act AS INTEGER)
+    IF CFG.SNAP_ALL% _ORELSE act = SNP_ACT_ALL THEN EXIT SUB
+    IF SNP_switch%(act) = 1 THEN STATUS_flash "ON, BUT ALL SNAPPING IS OFF"
+END SUB
+
+''
+' The edit bar's last section: ALL, then each snap (GUI/BUTTON-LIST).
+SUB SNP_bar_add
+    DIM ok AS INTEGER, i AS INTEGER, t AS STRING
+    ok = BL_add%(BL_EDITBAR, BL_DIV, 0): ok = BL_add%(BL_EDITBAR, BL_CMD, SNP_ACT_ALL): ok = BL_add%(BL_EDITBAR, BL_DIV, 0)
+    t = MKI$(903) + MKI$(GDL_ACT_SNAP) + MKI$(911) + MKI$(GDL_ACT_SNAP_SLC) + MKI$(2054) + MKI$(SNP_ACT_OBJECTS) + MKI$(SNP_ACT_ANGLES) + MKI$(VECM_ACT_SNAP)
+    FOR i = 1 TO LEN(t) \ 2: ok = BL_add%(BL_EDITBAR, BL_CMD, CVI(MID$(t, i * 2 - 1, 2))): NEXT i
+END SUB
+
+''
+' The stem of a snap button's own picture (IMAGES/EDITBAR), "" = it has none.
+FUNCTION SNP_icon$ (act AS INTEGER)
+    SELECT CASE act
+        CASE SNP_ACT_ALL: SNP_icon$ = "eb-snap"
+        CASE 903: SNP_icon$ = "eb-snap-grid"
+        CASE GDL_ACT_SNAP: SNP_icon$ = "eb-snap-guides"
+        CASE GDL_ACT_SNAP_SLC: SNP_icon$ = "eb-snap-slices"
+        CASE SNP_ACT_OBJECTS: SNP_icon$ = "eb-snap-objects"
+        CASE VECM_ACT_SNAP: SNP_icon$ = "eb-snap-pixels"
+    END SELECT
+END FUNCTION
+
+''
+' ... and the letters on it until there is one.
+FUNCTION SNP_letters$ (act AS INTEGER)
+    SELECT CASE act
+        CASE SNP_ACT_ALL: SNP_letters$ = "ALL"
+        CASE GDL_ACT_SNAP: SNP_letters$ = "GDE"
+        CASE GDL_ACT_SNAP_SLC: SNP_letters$ = "SLC"
+        CASE SNP_ACT_OBJECTS: SNP_letters$ = "OBJ"
+        CASE SNP_ACT_ANGLES: SNP_letters$ = "ANG"
+        CASE VECM_ACT_SNAP: SNP_letters$ = "PIX"
+    END SELECT
+END FUNCTION
+
+SUB SNP_tooltip (act AS INTEGER, line1 AS STRING, line2 AS STRING)
+    DIM k AS STRING
+    SELECT CASE act
+        CASE SNP_ACT_ALL: line1 = "ALL SNAPPING": line2 = "TURNS EVERY SNAP BELOW OFF AND ON AGAIN. EACH KEEPS ITS OWN SWITCH."
+        CASE 903: line1 = "SNAP TO GRID": line2 = "THE GRID'S CORNERS OR CELLS."
+        CASE GDL_ACT_SNAP: line1 = "SNAP TO GUIDES": line2 = "THE LINES DRAGGED FROM THE RULERS."
+        CASE GDL_ACT_SNAP_SLC: line1 = "SNAP TO SLICES": line2 = "THE EDGES OF THE SLICES."
+        CASE SNP_ACT_OBJECTS: line1 = "SNAP TO OBJECTS": line2 = "NODES, EDGES AND MIDDLES OF VECTOR OBJECTS, THE BOX ROUND WHAT IS DRAWN ON OTHER LAYERS. LET GO ON THE MARK TO LAND THERE. CTRL+SHIFT GOES PAST IT."
+        CASE SNP_ACT_ANGLES: line1 = "SNAP ANGLES": line2 = "LINES AND TURNS GO BY THE ANGLES IN SETTINGS > GRID. CTRL+SHIFT (A TURN: CTRL) DOES THE OPPOSITE."
+        CASE VECM_ACT_SNAP: line1 = "SNAP TO PIXELS": line2 = "VECTOR OBJECTS AND NODES LAND ON WHOLE PIXELS."
+        CASE ELSE: EXIT SUB
+    END SELECT
+    k = UCASE$(BL_cmd_hotkey$(act)): IF LEN(k) THEN line1 = k + " - " + line1
+END SUB
+
+SUB SNP_register_commands
+    CMD_register "All Snapping", "", CMD_CAT_VIEW, SNP_ACT_ALL
+    CMD_register "Snap to Objects", "", CMD_CAT_VIEW, SNP_ACT_OBJECTS
+    CMD_register "Snap Angles", "", CMD_CAT_VIEW, SNP_ACT_ANGLES
+END SUB
+
+''
+' For QA: SNAP all grid guides smart slices chars objects angles pixels reach, SNAPN how many
+' places, SNAPHIT x y what (while one is in reach).
+FUNCTION SNP_dump$
+    DIM s AS STRING, i AS INTEGER, t AS STRING
+    t = MKI$(SNP_ACT_ALL) + MKI$(903) + MKI$(GDL_ACT_SNAP) + MKI$(911) + MKI$(GDL_ACT_SNAP_SLC) + MKI$(2054) + MKI$(SNP_ACT_OBJECTS) + MKI$(SNP_ACT_ANGLES) + MKI$(VECM_ACT_SNAP)
+    s = "SNAP"
+    FOR i = 1 TO LEN(t) \ 2: s = s + DOCK_n$(SNP_switch%(CVI(MID$(t, i * 2 - 1, 2)))): NEXT i
+    s = s + DOCK_n$(CFG.SNAP_REACH%) + CHR$(10) + "SNAPN" + DOCK_n$(SNP_N) + CHR$(10)
+    IF SNP.hit THEN s = s + "SNAPHIT " + _TOSTR$(SNP.x) + " " + _TOSTR$(SNP.y) + " " + SNP_what$(SNP.what) + CHR$(10)
+    SNP_dump$ = s
+END FUNCTION

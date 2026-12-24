@@ -35,7 +35,19 @@ The overlay supports five modes; switch between them with yhe menu bar items and
 2. **Rotate** — drag *outside* the bounding box. `Shift` snaps to 15° increments; `Ctrl` snaps by the angle snap setup (Settings: **Snap Degrees**, or **Pixel Art Angles** - the same angles `Ctrl+Shift` lines use).
 3. **Shear** — drag the box edges to skew.
 4. **Distort** — drag each corner independently.
-5. **Perspective** — `Shift` enables a special wall / floor projection.
+5. **Perspective** — drag a corner. `Shift` moves the other corner of the same top / bottom edge the opposite way.
+
+**Straight walls and floors.** Hold `Ctrl` while you drag a corner in Perspective or Distort. The corner slides along one edge, and the other edge lands on an angle from the angle snap setup (**Snap Degrees** or **Pixel Art Angles**):
+
+| Drag with `Ctrl` | What happens |
+|---|---|
+| Up or down | The top or bottom edge gets the angle and the side stays upright, like a wall |
+| Left or right | The side edge gets the angle and the top or bottom stays level, like a floor |
+| Add `Shift` | Both corners of that side move, mirrored |
+
+In Shear, `Ctrl` snaps the angle the sides lean at.
+
+While a transform is up, undo, redo and other edits are refused, and so are clicks in the Layers panel. Finish it first.
 
 The overlay frame and handles are themeable in `THEME.CFG`. Press `Enter` to apply (full undo step is recorded), `Esc` to cancel without modifying anything.
 
@@ -87,6 +99,32 @@ A **guide** is a line across the canvas that things snap to. Guides belong to th
 With the Move or Direct Select tool you can drag a guide (with the Slice tool, hold `Ctrl`); drop it on a ruler to delete it. **LOCK GUIDES** keeps them in place. **FROM SELECTION** and **FROM SLICES** put guides round what is there, and **SLICES FROM GUIDES** cuts the canvas along them.
 
 **Edit → SNAP TO GUIDES** and **SNAP TO SLICES** switch the snapping on and off.
+
+### The snapping buttons
+
+The bottom of the edit bar has a button for every kind of snapping, with **ALL SNAPPING** above them. ALL off stops every one at once. Each keeps its own switch: a line under a button shows it comes back when ALL does. If the bar is taller than the window, scroll it with the mouse wheel.
+
+| Button | Snaps to |
+| --- | --- |
+| Grid, character grid | The lines of the grid or the character cells |
+| Guides | [Guides](#guides--rulers) |
+| Smart guides | The canvas and other layers, while you move a layer |
+| Slices | The edges of slices |
+| **Objects** | What is drawn: nodes, edges, corners and centers of vector objects, and the box round what is on a picture layer |
+| **Angles** | The angles from Settings, for lines and turns, without holding a key. `Ctrl+Shift` (lines) and `Ctrl` (turns) then switch it off |
+| Pixels | Whole pixels, for vector objects |
+
+**SNAP TO OBJECTS** and **SNAP ANGLES** start off.
+
+While you drag with SNAP TO OBJECTS on, a small mark appears on the point you would land on:
+
+- **Let go** to take it. The thing you drag jumps there as you release.
+- **Keep moving** to leave it.
+- **Hold `Ctrl+Shift`** to ignore it.
+
+It works with the shape tools, the Move and Direct Select tools, selections and Edit → Transform. When several things are near, the nearest wins, and SNAP TO PIXELS is applied last.
+
+**Settings → GRID → REACH** is how close you have to be, in pixels on the screen. It starts at 8, and guides and slices use it too.
 
 ## Image Adjustments — Color Correction & Effects
 

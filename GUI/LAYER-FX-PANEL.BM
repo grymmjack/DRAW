@@ -2,6 +2,9 @@
 ' DRAW - GUI/LAYER-FX-PANEL.BM
 ' =============================================================================
 ' The live effects panel. See LAYER-FX-PANEL.BI.
+' Every effect has a lane: a grip (dragged: the order), on / off, its name (click: its own settings
+' below), MIX and BLEND. A right-click has UP, DOWN, COPY, DELETE; with the pointer over the lanes
+' Alt+Up / Down and Del do the same (LFXP_hotkey%). The inputs of entry n are ON_n, MIX_n, BLEND_n.
 '
 ' @author Rick Christy <grymmjack@gmail.com>
 '
@@ -19,6 +22,7 @@ SUB LFXP_show (slot AS INTEGER)
     LFXP_OPEN = LAYERS(slot).historyId&: LFXP_SHUT = 0
     IF LFX_SEL < 1 _ORELSE LFX_SEL > LFX_count%(LFXP_OPEN) THEN LFX_SEL = LFX_count%(LFXP_OPEN)
     IF CFG.LAYER_PROPS_PANEL% = 0 THEN CMD_execute_action LPP_ACT_PANEL
+    DOCK_bring DP_LAYERPROPS
     LPP_redraw
 END SUB
 
@@ -33,10 +37,15 @@ FUNCTION LFXP_entry% ' the selected entry. 0: none
     IF n THEN LFXP_entry% = LFX_at%(id, LFX_SEL)
 END FUNCTION
 
+' A narrow panel: MIX and BLEND go on a line of their own under the name.
+FUNCTION LFXP_narrow%
+    LFXP_narrow% = (LPP.fw < 190)
+END FUNCTION
+
 FUNCTION LFXP_key$ ' the form is made again when this changes
     DIM i AS INTEGER, s AS STRING, id AS LONG, e AS INTEGER
     id = LAYERS(CURRENT_LAYER%).historyId&: e = LFXP_entry%
-    s = "LFXP" + STR$(id) + STR$(LFX_SEL) + STR$(LFX_STALE(CURRENT_LAYER%)) + STR$(LEN(LFX_COPIED) > 0)
+    s = "LFXP" + STR$(LFXP_narrow%) + STR$(id) + STR$(LFX_SEL) + STR$(LFX_STALE(CURRENT_LAYER%)) + STR$(LEN(LFX_COPIED) > 0)
     FOR i = 1 TO LFX_N: IF LFX_ID(i) = id THEN s = s + "|" + LFX_name$(i) + STR$(LFX_ON(i)) + LFX_ERR(i)
     NEXT i
     IF e THEN s = s + CODEL_hash$(LFX_SRC(e)): IF INSTR(LFX_SRC(e), "sampler2D") THEN s = s + SHD_layer_options$(0)
@@ -44,25 +53,41 @@ FUNCTION LFXP_key$ ' the form is made again when this changes
 END FUNCTION
 
 FUNCTION LFXP_form$
-    DIM h AS STRING, i AS INTEGER, id AS LONG, e AS INTEGER, n AS INTEGER, q AS STRING, s AS STRING, l AS STRING
+    DIM h AS STRING, i AS INTEGER, id AS LONG, e AS INTEGER, n AS INTEGER, q AS STRING, s AS STRING, l AS STRING, o AS INTEGER, k AS STRING
     q = CHR$(34): l = CHR$(10): id = LAYERS(CURRENT_LAYER%).historyId&: e = LFXP_entry%: n = LFX_count%(id)
-    h = "<!DOCTYPE html><html><head><meta charset='utf-8'><title>EFFECTS</title><style>" + SHD_css$ + " .list select { display: block; width: 100%; box-sizing: border-box; } .ux-row > button { margin-right: 3px; padding: 2px 4px; white-space: nowrap; flex: 0 0 auto; }" _
+    h = "<!DOCTYPE html><html><head><meta charset='utf-8'><title>EFFECTS</title><style>" + SHD_css$ + " .ux-row > button { margin-right: 3px; padding: 2px 4px; white-space: nowrap; flex: 0 0 auto; }" _
+        + " .lanes { display: block; margin-bottom: 4px; } .lane { display: flex; flex-direction: " + _IIF(LFXP_narrow%, "column", "row") + "; padding: 1px 2px; margin-bottom: 1px; background-color: var(--ux-field); }" _
+        + " .lane > .a, .lane > .b { display: flex; flex-direction: row; align-items: center; min-width: 0; } .lane > .a { flex: 1 1 " + _IIF(LFXP_narrow%, "auto", "60px") + "; } .lane > .b { flex: 1 1 " + _IIF(LFXP_narrow%, "auto; padding-left: 2px", "90px") + "; }" _
+        + " .lane.sel { background-color: var(--ux-accent); color: var(--ux-accent-fg); } .lane .ux-grip { flex: 0 0 9px; height: 10px; } .ux-grip > i { display: block; height: 1px; margin: 1px 2px 1px 0; background-color: var(--ux-dim); }" _
+        + " .lane input.checkbox { flex: 0 0 11px; width: 11px; height: 11px; margin: 1px 2px 1px 1px; } .lanes > .ux-drop-above { border-top-color: #FFD000; } .lanes > .ux-drop-below { border-bottom-color: #FFD000; } .lane button.nm { flex: 1 1 16px; width: 1px; min-width: 16px; margin: 0; padding: 1px 2px; border-width: 0; background-color: transparent; text-align: left; overflow: hidden; white-space: nowrap; }" _
+        + " .lane.off button.nm { text-decoration: line-through; } .lane.bad button.nm { color: #FF6040; } .lane.sel button.nm { color: var(--ux-accent-fg); } .lane.sel .ux-grip > i { background-color: var(--ux-accent-fg); }" _
+        + " .lane.sel input.checkbox { border-color: var(--ux-accent-fg); } .lane.sel input.checkbox:checked { background-color: var(--ux-accent-fg); }" _
+        + " .lane input.range { flex: 1 1 24px; width: 1px; min-width: 12px; height: 12px; margin: 0; } .lane .ux-output { flex: 0 0 19px; padding: 0 2px; text-align: right; overflow: hidden; white-space: nowrap; } .lane input.range sliderbar { width: 5px; } .lane.sel input.range sliderbar { background-color: var(--ux-dim); }" _
+        + " .lane select { flex: 0 0 42px; width: 42px; padding: 1px 2px; } .lane select selectvalue { margin-right: 0; } .lane select selectarrow { width: 0; decorator: none; }" _
         + " .head { margin: 5px 0 2px 0; border-top: 1px solid #808080; padding-top: 3px; } .bad { margin: 2px 0; color: #FF6040; }</style></head><body><form id='LAYERFX'>" + l
     IF n THEN
+        s = "": FOR i = 0 TO BLEND_MODE_COUNT - 1: s = s + "<option value='" + _TOSTR$(i) + "'>" + BLEND_mode_name$(i) + "</option>": NEXT i
+        h = h + "<div class='lanes' id='LANES' reorder='LANES'>"
         FOR i = n TO 1 STEP -1
-            s = s + "<option value='" + _TOSTR$(i) + "'" + _IIF(i = LFX_SEL, " selected", "") + ">" + _IIF(LFX_ON(LFX_at%(id, i)), "", "(OFF) ") + SLP_esc$(LFX_name$(LFX_at%(id, i))) + _IIF(LEN(LFX_ERR(LFX_at%(id, i))), " !", "") + "</option>"
+            o = LFX_at%(id, i): k = _TOSTR$(i)
+            h = h + "<div class='lane" + _IIF(i = LFX_SEL, " sel", "") + _IIF(LFX_ON(o), "", " off") + _IIF(LEN(LFX_ERR(o)), " bad", "") + "' id='LANE" + k + "' contextmenu='M" + k + "'><div class='a'><div class='ux-grip' id='GRIP" + k + "' title='DRAG IT: THE ORDER. THE TOP ONE COMES LAST'><i></i><i></i><i></i></div>" _
+                + "<input type='checkbox' name='ON_" + k + "' value='1' checked random='off' title='IT SHOWS'>" _
+                + "<button class='nm' name='LANE_" + k + "' title='" + SLP_esc$(LFX_name$(o)) + ". CLICK: ITS OWN SETTINGS BELOW'>" + SLP_esc$(LFX_name$(o)) + "</button></div><div class='b'>" _
+                + "<input type='range' name='MIX_" + k + "' min='0' max='100' value='100' random='off' title='HOW MUCH OF IT, IN PERCENT'><output>{MIX_" + k + "}</output>" _
+                + "<select name='BLEND_" + k + "' random='off' title='HOW IT GOES OVER WHAT IT WAS MADE FROM'>" + s + "</select></div></div>"
         NEXT i
-        h = h + "<div class='list' title='THE EFFECTS ON THIS LAYER: THE TOP ONE COMES LAST. ITS OWN PIXELS STAY AS THEY ARE'><select name='ENTRIES' size='4' random='off'>" + s + "</select></div>" + l
+        h = h + "</div>" + l
+        FOR i = n TO 1 STEP -1
+            k = _TOSTR$(i)
+            h = h + "<menu id='M" + k + "'><li name='UP_" + k + "' shortcut='ALT+UP'" + _IIF(i = n, " disabled", "") + ">UP</li><li name='DOWN_" + k + "' shortcut='ALT+DOWN'" + _IIF(i = 1, " disabled", "") + ">DOWN</li><hr>" _
+                + "<li name='COPY_" + k + "'>COPY</li><li name='DELETE_" + k + "' shortcut='DEL'>DELETE</li></menu>" + l
+        NEXT i
     END IF
     h = h + "<div class='ux-row' title='PUT ANOTHER EFFECT ON TOP'><label>ADD</label><select name='ADD' random='off'><option value='' selected>PICK...</option>" + SHD_options$("STYLE FILTER MINE", "") + LFXP_more$ + "</select></div>" + l
     IF LFX_STALE(CURRENT_LAYER%) THEN h = h + "<p class='bad'>SHOWN AS SAVED</p>" + l
     IF e THEN
-        h = h + "<div class='ux-row'><button name='UP' title='LATER: OVER THE ONE ABOVE IT'>UP</button><button name='DOWN' title='EARLIER'>DOWN</button></div><div class='ux-row'><button name='COPY' title='THE SAME ONE AGAIN'>COPY</button><button name='DELETE' title='TAKE IT OFF THE LAYER'>DELETE</button></div>" + l
+        h = h + "<p class='head'>" + SLP_esc$(LFX_name$(e)) + "</p>" + l
         IF LEN(LFX_ERR(e)) THEN h = h + "<p class='bad'>" + SLP_esc$(LEFT$(LFX_ERR(e), 90)) + "</p>" + l
-        h = h + "<div class='ux-row' title='IT SHOWS'><label>ON</label><input type='checkbox' name='ON' value='1' checked random='off'></div>" + l
-        h = h + "<div class='ux-row' title='HOW MUCH OF IT, IN PERCENT'><label>MIX</label><input type='range' name='MIX' min='0' max='100' value='100' random='off'><output>{MIX}</output></div>" + l
-        s = "": FOR i = 0 TO BLEND_MODE_COUNT - 1: s = s + "<option value='" + _TOSTR$(i) + "'>" + BLEND_mode_name$(i) + "</option>": NEXT i
-        h = h + "<div class='ux-row' title='HOW IT GOES OVER WHAT IT WAS MADE FROM'><label>BLEND</label><select name='BLEND' random='off'>" + s + "</select></div>" + l
         IF LFX_KIND(e) = LFX_CODE THEN
             h = h + "<div class='ux-row'><button name='SETTINGS' title='ITS OWN SETTINGS, WITH A PREVIEW'>SETTINGS...</button></div>" + l
         ELSE
@@ -100,10 +125,13 @@ FUNCTION LFXP_more$ ' the ADD list's code effects and styles
 END FUNCTION
 
 FUNCTION LFXP_vals$
-    DIM e AS INTEGER, s AS STRING, l AS STRING, p AS LONG, q AS LONG
-    l = CHR$(10): e = LFXP_entry%: s = "ADD=" + l
+    DIM e AS INTEGER, s AS STRING, l AS STRING, p AS LONG, q AS LONG, i AS INTEGER, id AS LONG, k AS STRING
+    l = CHR$(10): e = LFXP_entry%: s = "ADD=" + l: id = LAYERS(CURRENT_LAYER%).historyId&
     IF e = 0 THEN LFXP_vals$ = s: EXIT FUNCTION
-    s = s + "ENTRIES=" + _TOSTR$(LFX_SEL) + l + "ON=" + _IIF(LFX_ON(e), "1", "0") + l + "MIX=" + _TOSTR$(LFX_MIX(e)) + l + "BLEND=" + _TOSTR$(LFX_BLEND(e)) + l
+    FOR i = 1 TO LFX_count%(id)
+        q = LFX_at%(id, i): k = "_" + _TOSTR$(i) + "="
+        s = s + "ON" + k + _IIF(LFX_ON(q), "1", "0") + l + "MIX" + k + _TOSTR$(LFX_MIX(q)) + l + "BLEND" + k + _TOSTR$(LFX_BLEND(q)) + l
+    NEXT i
     IF LFX_KIND(e) = LFX_SHADER THEN
         p = 1
         DO WHILE p <= LEN(LFX_VALS(e))
@@ -116,7 +144,7 @@ FUNCTION LFXP_vals$
 END FUNCTION
 
 SUB LFXP_take (v AS STRING)
-    DIM e AS INTEGER, t AS STRING, ok AS INTEGER, id AS LONG, n AS INTEGER, p AS LONG, q AS LONG, l AS STRING, o AS STRING, k AS STRING, vals AS STRING, was AS STRING
+    DIM e AS INTEGER, i AS INTEGER, t AS STRING, ok AS INTEGER, id AS LONG, n AS INTEGER, p AS LONG, q AS LONG, l AS STRING, o AS STRING, k AS STRING, vals AS STRING, was AS STRING
     id = LAYERS(CURRENT_LAYER%).historyId&: t = CLAY_val_of$(v, "ADD", ok)
     IF LEN(t) THEN
         LFXP_commit
@@ -124,11 +152,13 @@ SUB LFXP_take (v AS STRING)
         LPP.src = "": LPP_redraw: EXIT SUB
     END IF
     e = LFXP_entry%: IF e = 0 THEN EXIT SUB
-    n = VAL(CLAY_val_of$(v, "ENTRIES", ok)): IF ok _ANDALSO n > 0 _ANDALSO n <> LFX_SEL THEN LFX_SEL = n: LPP_redraw: EXIT SUB
     was = LFX_state$(id)
-    t = CLAY_val_of$(v, "ON", ok): IF ok THEN LFX_ON(e) = (VAL(t) <> 0)
-    t = CLAY_val_of$(v, "MIX", ok): IF ok THEN LFX_MIX(e) = _MAX(0, _MIN(100, VAL(t)))
-    t = CLAY_val_of$(v, "BLEND", ok): IF ok THEN LFX_BLEND(e) = VAL(t)
+    FOR n = 1 TO LFX_count%(id)
+        i = LFX_at%(id, n): k = "_" + _TOSTR$(n)
+        t = CLAY_val_of$(v, "ON" + k, ok): IF ok THEN LFX_ON(i) = (VAL(t) <> 0)
+        t = CLAY_val_of$(v, "MIX" + k, ok): IF ok THEN LFX_MIX(i) = _MAX(0, _MIN(100, VAL(t)))
+        t = CLAY_val_of$(v, "BLEND" + k, ok): IF ok THEN LFX_BLEND(i) = VAL(t)
+    NEXT n
     IF LFX_KIND(e) = LFX_SHADER THEN
         p = 1: vals = LFX_VALS(e)
         DO WHILE p <= LEN(v)
@@ -152,10 +182,13 @@ SUB LFXP_commit ' the gesture is over: one undo step
 END SUB
 
 SUB LFXP_button (b AS STRING)
-    DIM L AS INTEGER
+    DIM L AS INTEGER, p AS INTEGER, w AS STRING
     L = CURRENT_LAYER%: LFXP_commit
-    SELECT CASE b
-        CASE "UP", "DOWN", "COPY", "DELETE": LFX_edit_stack L, b
+    p = INSTR(b, "_"): w = b
+    IF p THEN w = LEFT$(b, p - 1): p = VAL(MID$(b, p + 1)): IF p >= 1 _ANDALSO p <= LFX_count%(LAYERS(L).historyId&) THEN LFX_SEL = p ELSE EXIT SUB ' (a lane's: it is the one picked now)
+    SELECT CASE w
+        CASE "LANE" ' (its settings show)
+        CASE "UP", "DOWN", "COPY", "DELETE": LFX_edit_stack L, w
         CASE "APPLY": LFX_action LFX_ACT_APPLY
         CASE "KEEP": LFX_action LFX_ACT_APPLY_KEEP
         CASE "SAVE": LFX_action LFX_ACT_SAVE: LPP.fkey = ""
@@ -180,3 +213,31 @@ SUB LFXP_settings
     LFX_EDIT = 0: CFX_LAST = lp: CFX_LAST_VALS = lv
     LFX_changed: LFX_record CURRENT_LAYER%, b, "Live Effect Settings"
 END SUB
+
+''
+' A lane dragged by its grip, from place f to place t of the list (1 = the top, which is the last entry).
+SUB LFXP_order (f AS INTEGER, t AS INTEGER)
+    DIM n AS INTEGER
+    LFXP_commit: n = LFX_count%(LAYERS(CURRENT_LAYER%).historyId&)
+    LFX_move CURRENT_LAYER%, n + 1 - f, n + 1 - t
+    LPP_redraw
+END SUB
+
+''
+' INPUT_dispatch_frame, before the bindings: Alt+Up / Down and Del with the pointer over the lanes. TRUE = taken.
+FUNCTION LFXP_hotkey% (keycode AS LONG, mods AS INTEGER)
+    DIM m AS INTEGER, my AS INTEGER, keep AS LONG, w AS STRING, over AS INTEGER
+    IF keycode <> 18432 _ANDALSO keycode <> 20480 _ANDALSO keycode <> 21248 THEN EXIT FUNCTION
+    IF LPP.visible = 0 _ORELSE LPP.form <= 0 _ORELSE LPP.layerId <> LFXP_ID _ORELSE DOCK_UI.menuOpen <> 0 THEN EXIT FUNCTION
+    m = mods AND (MOD_CTRL OR MOD_SHIFT OR MOD_ALT)
+    IF m <> _IIF(keycode = 21248, 0, MOD_ALT) _ORELSE LFXP_entry% = 0 THEN EXIT FUNCTION
+    IF LPP_is_over_area%(MOUSE.RAW_X%, MOUSE.RAW_Y%) = 0 THEN EXIT FUNCTION
+    my = PSURF_my%(DP_LAYERPROPS, MOUSE.RAW_Y%) - LPP.fy
+    keep = UX_CUR: UX_use LPP.form
+    over = (UX_typing% = 0 _ANDALSO my >= UX_box&("LANES", 1) _ANDALSO my < UX_box&("LANES", 1) + UX_box&("LANES", 3))
+    UX_use keep
+    IF over = 0 THEN EXIT FUNCTION
+    w = _IIF(keycode = 18432, "UP", _IIF(keycode = 20480, "DOWN", "DELETE"))
+    LFXP_button w + "_" + _TOSTR$(LFX_SEL)
+    LFXP_hotkey% = TRUE
+END FUNCTION

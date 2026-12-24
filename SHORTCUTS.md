@@ -177,9 +177,9 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 | `Ctrl+C` | Copy selection |
 | `Ctrl+Shift+C` | Copy merged (all visible layers) |
 | `Ctrl+X` | Cut selection (copy + clear with BG) |
-| `Ctrl+V` | Paste centered on the canvas (floats as a Move selection) |
-| `Ctrl+Shift+V` | Paste from OS clipboard |
-| `Ctrl+Alt+V` | Paste in Place (where it was copied from; in the lightbox, the same spot in the current frame) |
+| `Ctrl+V` | Paste on a new layer, where it was copied from; a selection elsewhere: its top left |
+| `Ctrl+Shift+V` | Paste from OS clipboard on a new layer: its top left on the selection's, without a selection in the middle of what is in view |
+| `Ctrl+Alt+V` | Paste in Place: floats on the current layer where it was copied from (in the lightbox, the same spot in the current frame) |
 | `Ctrl+E` | Clear/erase selection (BG color, or transparent for wand selections) |
 | `Ctrl+Alt+C` | Copy to new layer |
 | `Ctrl+Alt+X` | Cut to new layer |
@@ -195,7 +195,7 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 
 **Canvas recording** (time-lapse, Edit → Record Canvas): `Click` the REC badge in the status bar = pause / resume · `R-Click` it = the viewer. **View → Canvas Recording...**: `Space` play / pause · `←` / `→` step a frame · `Home` / `End` first / last frame · drag the bar to scrub · the FPS field: `Click` it and type a rate (1–240; `Enter` or a click elsewhere takes it, `Esc` keeps the old one), `Wheel` ±1, `Shift+Wheel` ±10, `M-Click` = 10 · EXPORT APNG / GIF / PNGS at 1–8x · OPEN AFTER EXPORT opens the file in your system's app for it (a PNG sequence: the first file; kept in DRAW.cfg) · LOOP [n] TIMES | FOREVER: tick LOOP and an exported APNG / GIF loops forever or plays n times (unticked: once); the count field types like FPS (1–999, `M-Click` = 3) and PLAY loops the same way, holding the last frame 2 s; kept in DRAW.cfg · START HERE drops the frames before the one shown (asks) · `Esc` closes. Edit → RESTART CANVAS RECORDING HERE... starts the recording over from the picture now (asks). Batch: `DRAW pic.draw --export-recording out.apng|out.gif|out.png [--recording-fps N] [--recording-scale 1|2|4|8] [--option CANVAS_RECORDING_LOOP=TRUE]`.
 
-**Paste workflow:** select (`M`/`W`) → `Ctrl+C`/`Ctrl+X` → `Ctrl+V` (floats centered on the canvas, auto-engages Move) → drag to reposition (`Alt+drag` stamps copies) → `Enter` apply / `Esc` cancel. (`Ctrl+Z` removes a paste.)
+**Paste workflow:** select (`M`/`W`) → `Ctrl+C`/`Ctrl+X` → `Ctrl+V` (a new layer, same spot, Move in hand) → drag to reposition. `Ctrl+Z` removes the layer. To paste into the current layer: `Ctrl+Alt+V`, drag (`Alt+drag` stamps copies), `Enter` apply / `Esc` cancel.
 
 ---
 
@@ -354,6 +354,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | `Hold M + =` / `Hold M + -` | Expand / contract selection 1px |
 | `Hold M + Shift+=` / `Hold M + Shift+-` | Expand / contract selection (large step) |
 | `Ctrl+D` / `Esc` | Deselect (from any tool) |
+| `Ctrl+Alt+D` | Reselect: the last selection that went away, whole; again: the one before it |
 | `Arrows` | Move selection box 1px |
 | `Shift+Arrows` | Move selection box 10px |
 | `Ctrl+Arrows` | Move content 1px (lifts/floats, Photoshop-style) |
@@ -372,7 +373,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 |------|--------|
 | `Ctrl+L` | Toggle layer panel |
 | `Ctrl+Shift+N` | New layer *(Ctrl+N is New Image)* |
-| `Ctrl+Shift+D` | Duplicate layer |
+| `Ctrl+Shift+D` | Duplicate the selected layers |
 | `Ctrl+Shift+R` | Rename layer |
 | `Ctrl+Shift+Delete` | Delete layer |
 | `Ctrl+PgUp` / `Ctrl+PgDn` | Move layer up / down |
@@ -386,9 +387,15 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | `Ctrl+Alt+Shift+V` | Paste Layer as new layer |
 
 ### Layer panel mouse
+`L-Drag` a layer, or all the selected ones, to a new place · `Alt` held in the drag: copies land there and the layers stay (yellow line, **+** and how many) · `Alt+L-Click` a row: its color, like elsewhere on the panels
+
+**Several layers selected:** the eye, the lock, the blend mode and the opacity of one of them change all of them. Equal opacities take the same value; different ones move together and keep their distance.
+
 `L-Click` select · `Ctrl/Shift+L-Click` add/remove from multi-selection · `L-Click fx` its live effects · `Shift+L-Click fx` them on / off · `R-Click` the layer menu · `Ctrl+L-Click thumbnail` selection from that layer · `Ctrl+Shift+L-Click thumbnail` add its pixels to the selection (already in: take them out) · `R-Click thumbnail` thumbnail size (Tiny / Small / Medium / Hide) and what it shows (Content / Canvas) · `Shift+R-Click` cycle blend mode · `Alt+L-Click eye` solo · `Click eye` toggle visibility · `Drag across eyes` swipe show/hide · `Click lock` opacity lock · `Click/Drag opacity bar` adjust · `Drag row` reorder · `Wheel` scroll list · `Wheel on opacity bar` adjust · `Esc` cancel drag · `Click triangle` collapse/expand group.
 
-**Layer bar** (under the title; right-click it: top / bottom / hide): `Click blend` the blend list · `Wheel on blend` next / previous mode · `Click eye` hide the visible layers / show them again · `Click lock` lock all but the current layer / unlock all · `Click/Drag/Wheel opacity` the current layer's opacity · `1`…`0` with the pointer on the opacity slider: the layer's opacity 10–100 % (elsewhere: the paint opacity).
+**Layer bar** (under the title; right-click it: top / bottom / hide): `Click blend` the blend list · `Wheel on blend` next / previous mode · `Click eye` hide the visible layers / show them again · `Click lock` lock all but the current layer / unlock all · `Click/Drag/Wheel opacity` the opacity of the current layer, or of all the selected ones · `1`…`0` with the pointer on the opacity slider: the layer's opacity 10–100 % (elsewhere: the paint opacity).
+
+**Live effects list** (LAYER PROPERTIES, pointer over it): `L-Click name` its settings · `Drag the grip` the order · `Wheel on MIX / BLEND` adjust · `R-Click` up / down / copy / delete · `Alt+Up` / `Alt+Down` move the picked one · `Del` take it off
 
 > 19 blend modes (Shift+R-Click a row to cycle). Groups have their own opacity/blend
 > (Pass-Through default) and can nest. Symbol layers link a parent to children (Layer
@@ -407,6 +414,7 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | `L-Drag` on nothing | Box select (it may start outside the canvas) |
 | `L-Drag` an object · with `Alt` | Move · leave a copy |
 | `L-Drag` a handle | Scale; `L-Click` the selection again: rotate (corners) and skew (sides) |
+| `L-Drag` the yellow ring | Move the origin, what the handles go round (`Ctrl+Shift`: no snapping; back to the center resets it) |
 | `Dbl-Click` a group / `Esc` | Work inside it / leave it |
 | `Arrows` · `Del` · `H` / `Home` · `End` | Nudge · delete · flip horizontal · flip vertical |
 | `Hold Ctrl` | Direct Select while held |
@@ -493,6 +501,7 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | Transparency stop: `Wheel` · `Dbl-Click` / `R-Click` | Opacity in 5% steps · type it |
 | `L-Drag` / `Dbl-Click` a midpoint | Move it / back to the middle |
 | `Shift+L-Drag` a radial's middle | Move its focus |
+| Transparency on a vector object: start on the fill · on the stroke | Fades that side (mark beside the cursor; BOTH / FILL / STROKE in Tool Options hold it) |
 
 ### Warp tool (`Alt+W`)
 | Input | Action |
@@ -600,6 +609,17 @@ The fill's own **dither** (the gradient itself is not changed): `D` tap → next
 
 ### Smart Guides
 View → Smart Guides (visibility) · Edit → Snap Smart Guides (snap).
+
+### Snapping buttons
+The bottom of the edit bar: ALL SNAPPING, then grid · guides · smart guides · slices · character grid · objects · angles · pixels (also in Edit). ALL off stops them all and keeps their switches.
+
+| Keys | Action |
+|------|--------|
+| Let go on the mark | SNAP TO OBJECTS: take the point (keep moving = leave it) |
+| `Ctrl+Shift` (hold) | Past objects and guides; with SNAP ANGLES on, a free line |
+| `Ctrl` (hold, turning) | With SNAP ANGLES on, a free turn |
+
+*Reach: Settings → GRID → REACH (`SNAP_REACH`, 8 screen pixels).*
 
 ---
 
@@ -723,7 +743,7 @@ L-Click spray FG · R-Click spray BG · `Shift` constrain axis · brush size set
 `Arrows` move 1px · `Shift+Arrows` 10px · `Ctrl+Arrows` scale 1px · `Ctrl+Shift+Arrows` scale 10px · `Alt` (hold) clone mode · `Shift+Click` select topmost layer at cursor & begin move · `V` again (a float is up) flip it vertically · `Enter` apply · `Esc` cancel.
 
 ### Edit → Transform overlay (Scale / Rotate / Shear / Distort / Perspective)
-`Drag handle` apply mode · `Enter` apply & restore previous tool · `Esc` cancel. `Shift`: Scale=lock aspect · Rotate=snap 15° · Perspective=mirror opposite corner. `Ctrl` while rotating: the angle snap (Settings → Snap Degrees, or Pixel Art Angles - as `Ctrl+Shift` lines). With Anti-Aliasing on, the result is resampled smoothly (bicubic) once you let go of a handle; off, it stays pixel-exact.
+`Drag handle` apply mode · `Enter` apply & restore previous tool · `Esc` cancel. `Shift`: Scale=lock aspect · Rotate=snap 15° · Perspective=mirror opposite corner. `Ctrl` while dragging: the angle snap (Settings → Snap Degrees, or Pixel Art Angles - as `Ctrl+Shift` lines). Rotate turns by those angles. In Perspective, Distort and Shear the corner slides along one edge and the other edge lands on the angle: up / down for a wall, sideways for a floor. `Ctrl+Shift` in Perspective and Distort moves both corners of that side, mirrored. Until `Enter` or `Esc`, undo, redo and other edits are refused. With Anti-Aliasing on, the result is resampled smoothly (bicubic) once you let go of a handle; off, it stays pixel-exact.
 
 ---
 
@@ -1087,8 +1107,8 @@ they line up with each other inside the frame. Smart guides snap to the frame's 
 and to the other layers' drawing in that frame - also while the Move tool drags in a pane. The
 Transform tool takes only the current frame's drawing and keeps the result inside that frame. Select
 All (`Ctrl+A`) selects the current frame, and Invert Selection stays inside it. Copy / Cut / Copy
-Merged with nothing selected take only the current frame; Paste centres on it (and stays inside
-it). Symmetry mirrors about the centre of the frame you draw in. A dropped or imported image is
+Merged with nothing selected take only the current frame; Paste floats on the current layer, at the
+same spot in the current frame (and stays inside it). Symmetry mirrors about the centre of the frame you draw in. A dropped or imported image is
 sized against the frame and placed in it; what spills past the frame's edges is cut off. Scale
 2x / -50% (`PgUp` / `PgDn`) and 2x H / 2x V (`Ctrl+Home` / `Ctrl+End`) with nothing selected scale
 each selected frame about its own centre (cut off at its edges). Fill, global fill and the Magic Wand stop
@@ -1185,7 +1205,7 @@ change at any time (stamps are just pixels). Every change is one undo step.
 
 | Keys / item | Action |
 |-------------|--------|
-| ANIM → Clip Layer → **Place AnimBrush as Clip**, then `L-Click` a frame | A new layer above the current one (`[C]` in the layer panel): cel 1 in the frame you click, where you click, to the last frame. Opens the Animation panel on the clip rows |
+| ANIM → Clip Layer → **Place AnimBrush as Clip**, then `L-Click` a frame | A new layer above the current one (`[C]` at the right of its row): cel 1 in the frame you click, where you click, to the last frame. Opens the Animation panel on the clip rows |
 | `Esc` / `R-Click` before the click | Cancel placing |
 | ANIM → Clip Layer → **Mode: Loop / Ping-Pong / Once / Hold / Reverse** | Round and round / back and forth / once, then nothing / once, then stays on the last cel / backwards |
 | ANIM → Clip Layer → **Flip X / Flip Y**, `Image → Flip Horizontal / Vertical` | Mirror every cel |
@@ -1561,6 +1581,7 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `Ctrl+Home` | Scale 2x horizontal | central |
 | `Ctrl+End` | Scale 2x vertical | central |
 | `Ctrl+D` | Deselect | central |
+| `Ctrl+Alt+D` | Reselect | central |
 | `Ctrl+A` | Select All | central |
 | `Ctrl+Shift+I` | Invert Selection | central |
 | `Ctrl+H` | Hide Selection | central |
@@ -1876,9 +1897,9 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `L-Click` | DRAW STRING panel: click (place the caret; twice | legacy |
 | `Wheel Up` | DRAW STRING panel: wheel up (scroll the string) | legacy |
 | `Wheel Down` | DRAW STRING panel: wheel down (scroll the string | legacy |
-| `L-Click` | QB64 SOURCE CODE panel: click (COPY / CLEAR / SH | legacy |
-| `Wheel Up` | QB64 SOURCE CODE panel: wheel up (scroll the sou | legacy |
-| `Wheel Down` | QB64 SOURCE CODE panel: wheel down (scroll the s | legacy |
+| `L-Click` | INSPECTOR panel: click (a tab, a row, a button)  | legacy |
+| `Wheel Up` | INSPECTOR panel: wheel up (Alt: rows sideways)   | legacy |
+| `Wheel Down` | INSPECTOR panel: wheel down (Alt: rows sideways) | legacy |
 
 ### TEXTMODE (while editing a TEXTMODE layer)
 

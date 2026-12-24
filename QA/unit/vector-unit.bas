@@ -100,6 +100,7 @@ VEC_grad_get "L0 0 10 0 0 0 0 1 0 0 1 0 0|0 #FF000000 .5|1 #FFFFFFFF .5"
 check "middle", HEX$(VEC_grad_at~&(.5)), "FF808080"
 VEC_GS(0).md = .25: check "midpoint at a quarter", HEX$(VEC_grad_at~&(.25)), "FF808080"
 s = VEC_grad$: VEC_grad_get s: check "text round trip", VEC_grad$, s
+VEC_G.dm = 2: VEC_G.ds = .5: t = VEC_grad$: VEC_G.dm = 0: VEC_grad_get t: check "a dither's round trip", STR$(VEC_G.dm) + STR$(VEC_G.ds) + STR$(VEC_G.n) + VEC_grad$, " 2 .5 2" + t: VEC_grad_get s: check "and none", STR$(VEC_G.dm), " 0"
 check "short text", VEC_stops$, "0:000000:250;1000:FFFFFF"
 VEC_stops_get "1000:80FF0000;0:00FF00:300;500:0000FF;x;700:12": check "short text read", VEC_stops$, "0:00FF00:300;500:0000FF;1000:80FF0000"
 VEC_grad_flip: check "flipped", VEC_stops$, "0:80FF0000;500:0000FF:700;1000:00FF00"
@@ -337,6 +338,42 @@ i = VEC_read%(s, 0, 0): i = VPT_get%(VEC_O(1).fg): check "a pattern in parts of 
 img2 = VPT_picture&(VEC_O(1).fg, 100, 100, 10, 20, 21, 27): _SOURCE img2: check "its tiles", HEX$(POINT(10, 20)) + " " + HEX$(POINT(17, 22)) + " " + HEX$(POINT(9, 20)) + " " + HEX$(POINT(13, 24)), "FFFF0000 FFFF0000 0 FF00FF00": _SOURCE 0
 VPD_PLAIN = -1: VPD_begin 100, 100, 0: VPD_layer_begin 1: VPD_model: VPD_layer_end 1, "": s = VPD_end$("t", 0): check "PDF: a picture in the outline", STR$(INSTR(s, "re" + CHR$(10) + "W n") > 0) + STR$(INSTR(s, "/Subtype /Image /Width 14 /Height 10") > 0), "-1-1"
 VPD_begin 100, 100, -1: VPD_layer_begin 1: VPD_model: VPD_layer_end 1, "": s = VPD_end$("t", 0): check "EPS too", STR$(INSTR(s, "clip newpath") > 0) + STR$(INSTR(s, "/ImageType 3") > 0), "-1-1"
+' --- a brush as paint ---
+s = VPT_marked$(VPT_of$(img), " B0"): check "a pattern marked as a brush", VPT_mark$(s) + STR$(VPT_along%(s)) + STR$(LEN(VPT_mark$(VPT_of$(img)))), " B0 0 0"
+s = VPT_marked$(s, VPT_along_mark$(-2.5, 1)): i = VPT_along%(s): check "along the line", VPT_mark$(s) + STR$(VPT_along%(s)) + STR$(VPT_GAP) + STR$(VPT_FACE), " B1 -2.5 1-1-2.5 1"
+check "its picture is whole", STR$(VPT_get%(s)) + STR$(VPT_PX = VPT_pixels$(img)), "-1-1"
+VEC_mat_set VPT_M, 2, 0, 0, 2, 5, 6: s = VPT_put$(s): check "it stays marked when it is laid elsewhere", LEFT$(s, INSTR(s, "|")), "P2 0 0 2 5 6 B1 -2.5 1|"
+VEC_clear 100, 100: i = VEC_new&(VEC_RECT, 0): setp 1, 10, 10, 40, 20: VEC_O(1).sk = VEC_P_PAT: VEC_O(1).sg = VPT_marked$(s, VPT_along_mark$(4, 0)): VEC_O(1).sw = 1
+check "as wide as its brush", STR$(VPT_width#(1)), " 4"
+VEC_mat_set m, 0, 3, -3, 0, 60, 0: VEC_apply 1, m: VPT_place VEC_O(1).sg: check "an object turned and scaled: the brush as it is", VEC_mat_n$(VPT_M), "2 0 0 2 5 6"
+VEC_mat_set m, -1, 0, 0, 1, 60, 0: VEC_apply 1, m: VPT_place VEC_O(1).sg: check "mirrored: turned over", VEC_mat_n$(VPT_M), "2 0 0 -2 5 6"
+s = VEC_O(1).sg: i = VEC_read%(VEC_svg$(VEC_SVG_DRAW), 0, 0): check "kept in the SVG", STR$(VEC_O(1).sg = s) + " " + LEFT$(VEC_O(1).sg, INSTR(VEC_O(1).sg, "|")), "-1 P2 0 0 -2 5 6 B1 4 0|"
+VEC_mat_set m, .8, .6, .6, -.8, 0, 0: VEC_apply 1, m: s = VEC_O(1).sg: i = VEC_read%(VEC_svg$(VEC_SVG_DRAW), 0, 0): check "on a turned, mirrored rectangle too", STR$(VEC_O(1).sg = s), "-1"
+check "not in a plain one", STR$(INSTR(VEC_svg$(0), "draw:")), " 0"
+i = VEC_new&(VEC_RECT, 0): VEC_style_put 2, VEC_style$(1), "": check "with the style", STR$(VEC_O(2).sg = VEC_O(1).sg), "-1"
+s = VPT_marked$(VPT_of$(img2), " B0"): check "another brush in its place", VPT_mark$(VPT_swap$(VEC_O(1).sg, s)) + STR$(LEN(VPT_mark$(VPT_swap$(VEC_O(1).sg, VPT_of$(img2))))), " B1 4 0 0"
+
+' an origin of its own (TOOLS/ORIGIN): it goes along, in a group too, and is in the text
+VEC_clear 100, 100: i = VEC_new&(VEC_RECT, 0): setp i, 10, 10, 20, 10: VEC_O(i).og = -1: VEC_O(i).gx = 10: VEC_O(i).gy = 20
+VEC_mat_set m, 0, 1, -1, 0, 30, 0: VEC_apply 1, m: check "an object's origin turns with it", VEC_f$(VEC_O(1).gx) + " " + VEC_f$(VEC_O(1).gy), "10 10"
+s = VEC_svg$(VEC_SVG_DRAW): VEC_O(1).og = 0: i = VEC_read%(s, 0, 0): check "it is in the text", STR$(VEC_O(1).og) + " " + VEC_f$(VEC_O(1).gx) + " " + VEC_f$(VEC_O(1).gy), "-1 10 10"
+check "a plain SVG has none", STR$(INSTR(VEC_svg$(0), "origin")), " 0"
+VEC_clear 100, 100: j = VEC_new&(VEC_GROUP, 0): VEC_O(j).og = -1: VEC_O(j).gx = 1: VEC_O(j).gy = 2: i = VEC_new&(VEC_RECT, VEC_O(j).id): setp i, 10, 10, 20, 10: VEC_O(i).og = -1: VEC_O(i).gx = 30: VEC_O(i).gy = 5
+VEC_mat_set m, 1, 0, 0, 1, 3, 4: VEC_apply 1, m: check "a group's and the ones in it, once each", VEC_f$(VEC_O(1).gx) + " " + VEC_f$(VEC_O(1).gy) + " / " + VEC_f$(VEC_O(2).gx) + " " + VEC_f$(VEC_O(2).gy), "4 6 / 33 9"
+
+' --- a fade of the fill's and the stroke's own ---
+VEC_clear 100, 80
+i = VEC_new&(VEC_RECT, 0): setp i, 10, 10, 20, 10
+VEC_O(1).fk = VEC_P_FLAT: VEC_O(1).fc = _RGB32(255, 0, 0): VEC_O(1).sk = VEC_P_FLAT: VEC_O(1).sc = _RGB32(0, 0, 255): VEC_O(1).sw = 4
+VEC_grad_get "L 10 10 30 10 0 0 0 1 0 0 1 0 0|0 #FFFFFFFF .5|1 #00FFFFFF .5": VEC_O(1).tf = VEC_grad$
+VEC_G.y2 = 20: VEC_O(1).ts = VEC_grad$
+s = VEC_O(1).tf: t = VEC_O(1).ts: ok = VEC_read%(VEC_svg$(VEC_SVG_DRAW), 0, 0)
+check "fades of the sides: written and read", STR$(VEC_O(1).tf = s) + STR$(VEC_O(1).ts = t) + STR$(LEN(VEC_O(1).tg)) + STR$(s <> t), "-1-1 0-1"
+VEC_mat_set m, 1, 0, 0, 1, 5, 7: VEC_apply 1, m: VEC_grad_get VEC_O(1).ts: x1 = VEC_G.x1: y1 = VEC_G.y2: VEC_mat_pt VEC_G.m, x1, y1
+check "they move along", VEC_f$(x1) + " " + VEC_f$(y1), "15 27"
+s = VEC_style_copy$(1): i = VEC_new&(VEC_RECT, 0): setp i, 50, 10, 40, 10: VEC_style_put 2, s, "": VEC_style_fit 2, s
+VEC_grad_get VEC_O(2).tf: x1 = VEC_G.x1: y1 = VEC_G.y1: VEC_mat_pt VEC_G.m, x1, y1: x2 = VEC_G.x2: y2 = VEC_G.y2: VEC_mat_pt VEC_G.m, x2, y2
+check "and with a copied style onto the other's box", box4$(x1, y1, x2, y2), "50 10 90 10"
 
 PRINT _TRIM$(STR$(PASSES)); "/"; _TRIM$(STR$(PASSES + FAILS)); " pass"
 SYSTEM -(FAILS > 0)

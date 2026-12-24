@@ -1,0 +1,122 @@
+$INCLUDEONCE
+' =============================================================================
+' TOOLS/SNAP-FIND.BM - the nearest thing in reach (SNP_). See SNAP-FIND.BI.
+' =============================================================================
+
+SUB SNP_add (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, what AS INTEGER, lay AS INTEGER, own AS LONG, nd AS LONG)
+    IF SNP_N >= UBOUND(SNP_I) THEN REDIM _PRESERVE SNP_I(1 TO SNP_N * 2) AS SNP_ITEM
+    SNP_N = SNP_N + 1
+    SNP_I(SNP_N).x1 = x1: SNP_I(SNP_N).y1 = y1: SNP_I(SNP_N).x2 = x2: SNP_I(SNP_N).y2 = y2
+    SNP_I(SNP_N).what = what: SNP_I(SNP_N).lay = lay: SNP_I(SNP_N).own = own: SNP_I(SNP_N).nd = nd: SNP_I(SNP_N).skip = 0
+END SUB
+
+''
+' A box: its corners and middle, and (sides) its four sides.
+SUB SNP_add_box (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, sides AS INTEGER, lay AS INTEGER, own AS LONG)
+    DIM x AS DOUBLE, y AS DOUBLE
+    x = (x1 + x2) / 2: y = (y1 + y2) / 2
+    SNP_add x1, y1, x1, y1, SNP_CORNER, lay, own, 0: SNP_add x2, y1, x2, y1, SNP_CORNER, lay, own, 0
+    SNP_add x2, y2, x2, y2, SNP_CORNER, lay, own, 0: SNP_add x1, y2, x1, y2, SNP_CORNER, lay, own, 0
+    SNP_add x, y, x, y, SNP_CENTER, lay, own, 0
+    IF sides = 0 THEN EXIT SUB
+    SNP_add x1, y1, x2, y1, SNP_SIDE, lay, own, 0: SNP_add x2, y1, x2, y2, SNP_SIDE, lay, own, 0
+    SNP_add x2, y2, x1, y2, SNP_SIDE, lay, own, 0: SNP_add x1, y2, x1, y1, SNP_SIDE, lay, own, 0
+END SUB
+
+''
+' The place on the line (x1, y1) - (x2, y2) nearest to x, y: u, v.
+SUB SNP_on_line (x AS DOUBLE, y AS DOUBLE, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, u AS DOUBLE, v AS DOUBLE)
+    DIM dx AS DOUBLE, dy AS DOUBLE, l AS DOUBLE, t AS DOUBLE
+    dx = x2 - x1: dy = y2 - y1: l = dx * dx + dy * dy
+    IF l > 0 THEN t = ((x - x1) * dx + (y - y1) * dy) / l
+    IF t < 0 THEN t = 0 ELSE IF t > 1 THEN t = 1
+    u = x1 + dx * t: v = y1 + dy * t
+END SUB
+
+''
+' The entries that touch the box x1 ... y2 with r round it -> SNP_H(): the searches look at these.
+SUB SNP_hot (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, r AS DOUBLE)
+    DIM i AS LONG
+    IF UBOUND(SNP_H) < SNP_N THEN REDIM SNP_H(1 TO UBOUND(SNP_I)) AS LONG
+    SNP_HN = 0
+    FOR i = 1 TO SNP_N
+        IF SNP_I(i).skip THEN _CONTINUE
+        IF _MAX(SNP_I(i).x1, SNP_I(i).x2) <= x1 - r _ORELSE _MIN(SNP_I(i).x1, SNP_I(i).x2) >= x2 + r THEN _CONTINUE
+        IF _MAX(SNP_I(i).y1, SNP_I(i).y2) <= y1 - r _ORELSE _MIN(SNP_I(i).y1, SNP_I(i).y2) >= y2 + r THEN _CONTINUE
+        SNP_HN = SNP_HN + 1: SNP_H(SNP_HN) = i
+    NEXT i
+END SUB
+
+''
+' The entry nearest to x, y that is nearer than reach -> SNP_FX, SNP_FY, SNP_FK; a line counts as
+' more farther away. Gives back how far it is (more with it), -1 = nothing.
+FUNCTION SNP_near# (x AS DOUBLE, y AS DOUBLE, reach AS DOUBLE, more AS DOUBLE)
+    SNP_hot x, y, x, y, reach
+    SNP_near# = SNP_near_hot#(x, y, reach, more)
+END FUNCTION
+
+FUNCTION SNP_near_hot# (x AS DOUBLE, y AS DOUBLE, reach AS DOUBLE, more AS DOUBLE)
+    DIM j AS LONG, i AS LONG, best AS DOUBLE, d AS DOUBLE, u AS DOUBLE, v AS DOUBLE
+    best = reach: SNP_near_hot# = -1
+    FOR j = 1 TO SNP_HN
+        i = SNP_H(j)
+        IF SNP_I(i).x1 = SNP_I(i).x2 _ANDALSO SNP_I(i).y1 = SNP_I(i).y2 THEN
+            u = SNP_I(i).x1: v = SNP_I(i).y1
+            IF ABS(u - x) >= best _ORELSE ABS(v - y) >= best THEN _CONTINUE
+            d = _HYPOT(u - x, v - y)
+        ELSE
+            IF x <= _MIN(SNP_I(i).x1, SNP_I(i).x2) - best _ORELSE x >= _MAX(SNP_I(i).x1, SNP_I(i).x2) + best THEN _CONTINUE
+            IF y <= _MIN(SNP_I(i).y1, SNP_I(i).y2) - best _ORELSE y >= _MAX(SNP_I(i).y1, SNP_I(i).y2) + best THEN _CONTINUE
+            SNP_on_line x, y, SNP_I(i).x1, SNP_I(i).y1, SNP_I(i).x2, SNP_I(i).y2, u, v
+            d = _HYPOT(u - x, v - y) + more
+        END IF
+        IF d < best THEN best = d: SNP_FX = u: SNP_FY = v: SNP_FK = i: SNP_near_hot# = d
+    NEXT j
+END FUNCTION
+
+''
+' A dragged box (its points in SNP_MX / SNP_MY, its sides x1 ... y2): how far (dx, dy) it goes for
+' one of its points to lie on what is nearest, or for a side to lie on a point. way 1: it moves
+' sideways only, 2: up and down only (sides on points then). As SNP_near#.
+FUNCTION SNP_near_box# (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, reach AS DOUBLE, more AS DOUBLE, way AS INTEGER, dx AS DOUBLE, dy AS DOUBLE)
+    DIM i AS LONG, j AS LONG, k AS INTEGER, best AS DOUBLE, d AS DOUBLE, bx AS DOUBLE, by AS DOUBLE, bk AS LONG, u AS DOUBLE, v AS DOUBLE
+    best = reach: dx = 0: dy = 0: SNP_near_box# = -1
+    SNP_hot x1, y1, x2, y2, reach
+    FOR k = 1 TO _IIF(way, 0, SNP_MN)
+        d = SNP_near_hot#(SNP_MX(k), SNP_MY(k), best, more)
+        IF d >= 0 THEN best = d: dx = SNP_FX - SNP_MX(k): dy = SNP_FY - SNP_MY(k): bx = SNP_FX: by = SNP_FY: bk = SNP_FK
+    NEXT k
+    FOR j = 1 TO SNP_HN ' its sides against the points
+        i = SNP_H(j)
+        IF SNP_I(i).x1 <> SNP_I(i).x2 _ORELSE SNP_I(i).y1 <> SNP_I(i).y2 THEN _CONTINUE
+        u = SNP_I(i).x1: v = SNP_I(i).y1
+        IF way <> 2 _ANDALSO v > y1 _ANDALSO v < y2 THEN
+            d = ABS(u - x1) + more: IF d < best THEN best = d: dx = u - x1: dy = 0: bx = u: by = v: bk = i
+            d = ABS(u - x2) + more: IF d < best THEN best = d: dx = u - x2: dy = 0: bx = u: by = v: bk = i
+        END IF
+        IF way <> 1 _ANDALSO u > x1 _ANDALSO u < x2 THEN
+            d = ABS(v - y1) + more: IF d < best THEN best = d: dx = 0: dy = v - y1: bx = u: by = v: bk = i
+            d = ABS(v - y2) + more: IF d < best THEN best = d: dx = 0: dy = v - y2: bx = u: by = v: bk = i
+        END IF
+    NEXT j
+    IF bk THEN SNP_FX = bx: SNP_FY = by: SNP_FK = bk: SNP_near_box# = best
+END FUNCTION
+
+''
+' The points of a box that is dragged: its corners and middle.
+SUB SNP_box_pts (x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE)
+    SNP_MN = 5
+    SNP_MX(1) = x1: SNP_MY(1) = y1: SNP_MX(2) = x2: SNP_MY(2) = y1: SNP_MX(3) = x2: SNP_MY(3) = y2: SNP_MX(4) = x1: SNP_MY(4) = y2
+    SNP_MX(5) = (x1 + x2) / 2: SNP_MY(5) = (y1 + y2) / 2
+END SUB
+
+''
+' The pixel a drawing tool takes for a place between two pixels (v whole: the side the pointer p
+' is on) or inside one.
+FUNCTION SNP_pixel& (v AS DOUBLE, p AS DOUBLE)
+    IF ABS(v - INT(v + .5)) < .01 THEN SNP_pixel& = INT(v + .5) + (p < v) ELSE SNP_pixel& = INT(v)
+END FUNCTION
+
+FUNCTION SNP_what$ (k AS INTEGER)
+    SNP_what$ = _TRIM$(MID$("NODE  EDGE  CENTERCORNERSIDE  ", _MAX(1, _MIN(5, k)) * 6 - 5, 6))
+END FUNCTION

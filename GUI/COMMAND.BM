@@ -133,6 +133,7 @@ SUB CMD_init ()
     CMD_register "Paste in Place", "Ctrl+Alt+V", CMD_CAT_EDIT, 312
     CMD_register "Clear Selection", "Ctrl+E", CMD_CAT_EDIT, 306
     CMD_register "Deselect", "Ctrl+D", CMD_CAT_EDIT, 307
+    CMD_register "Reselect", "Ctrl+Alt+D", CMD_CAT_EDIT, RESEL_ACT
     CMD_register "Clear Canvas", "Delete", CMD_CAT_EDIT, 308
     CMD_register "Clear Canvas (No Prompt)", "", CMD_CAT_EDIT, 309
     CMD_register "Select All", "Ctrl+A", CMD_CAT_EDIT, 310
@@ -442,13 +443,14 @@ SUB CMD_init ()
     CMD_register "View: TEXTMODE Panel (show / hide)", "", CMD_CAT_VIEW, TXP_ACT_PANEL
     CMD_register "View: Layer Properties (show / hide)", "", CMD_CAT_VIEW, LPP_ACT_PANEL
     CMD_register "View: DRAW String Panel (show / hide)", "", CMD_CAT_VIEW, DSP_ACT_PANEL
-    CMD_register "View: QB64 Source Code Panel (show / hide)", "", CMD_CAT_VIEW, CODEV_ACT_PANEL
-    CMD_register "QB64 Source Code: Copy", "", CMD_CAT_EDIT, CODEV_ACT_COPY
-    CMD_register "QB64 Source Code: Clear (list from now on)", "", CMD_CAT_EDIT, CODEV_ACT_CLEAR
-    CMD_register "QB64 Source Code: Show All", "", CMD_CAT_EDIT, CODEV_ACT_ALL
-    CMD_register "QB64 Source Code: Exact", "", CMD_CAT_EDIT, CODEV_ACT_EXACT
-    CMD_register "QB64 Source Code: Save .BAS...", "", CMD_CAT_FILE, CODEV_ACT_SAVE
-    CMD_register "QB64 Source Code: Settings (font ...)", "", CMD_CAT_VIEW, CODEV_ACT_SETTINGS
+    CMD_register "Inspector Panel (was QB64 Source Code Panel)", "", CMD_CAT_VIEW, CODEV_ACT_PANEL
+    CMD_register "Inspect This Layer (its codes, source, files)", "", CMD_CAT_VIEW, CODEV_ACT_INSPECT
+    CMD_register "Inspector: Copy", "", CMD_CAT_EDIT, CODEV_ACT_COPY
+    CMD_register "Inspector: Clear (list from now on)", "", CMD_CAT_EDIT, CODEV_ACT_CLEAR
+    CMD_register "Inspector: Show All", "", CMD_CAT_EDIT, CODEV_ACT_ALL
+    CMD_register "Inspector: Exact", "", CMD_CAT_EDIT, CODEV_ACT_EXACT
+    CMD_register "Inspector: Save .BAS...", "", CMD_CAT_FILE, CODEV_ACT_SAVE
+    CMD_register "Inspector: Settings (font ...)", "", CMD_CAT_VIEW, CODEV_ACT_SETTINGS
     CMD_register "DRAW String: Record (a stroke on the canvas becomes commands)", "", CMD_CAT_EDIT, DSP_ACT_REC
     CMD_register "DRAW String: Labels (each command's text on the canvas by its stroke)", "", CMD_CAT_EDIT, DSP_ACT_LABELS
     CMD_register "Inspect Form (devtools: the Layer Properties form)", "", CMD_CAT_VIEW, UXIN_ACT_OPEN
@@ -721,6 +723,7 @@ SUB CMD_init ()
     VECM_register_commands
     SLC_register_commands
     GDL_register_commands
+    SNP_register_commands
     WRP_register_commands
     CMD_register "Layer: Copy DRAW String as QB64 (statements on the clipboard)", "", CMD_CAT_EDIT, DSTRX_ACT_COPY
     CMD_register "Layer: New DRAW String from SVG (an .svg's shapes as DRAW moves)", "", CMD_CAT_EDIT, DSTRX_ACT_SVG
@@ -1322,6 +1325,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
     ' The Swatches panel's own edit keys while the pointer is on it (before
     ' anything is counted or grouped): Del, L, Ctrl+A / D / Z / Y (SWP_take_action%).
     IF SWP_take_action%(action_id%) THEN EXIT SUB
+    IF TRANSFORM_cmd_filter%(action_id%) THEN EXIT SUB ' Edit > Transform is up: no undo, no other edit (TOOLS/TRANSFORM)
 
     ' Animation 2.7: in the lightbox, flips / rotations act on each selected
     ' frame's cell, and the effects are masked to the selected frames
@@ -1547,8 +1551,8 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             FRAME_IDLE%       = FALSE
         CASE 303 : SOUND_play SND_CLIPBOARD : CLIPBOARD_copy : ANIM_XL_CB_LAST = FALSE   ' Copy (pixels now the newest: Ctrl+V pastes them, not lane keys)
         CASE 304 : SOUND_play SND_CLIPBOARD : CLIPBOARD_cut : ANIM_XL_CB_LAST = FALSE    ' Cut
-        CASE 305 : SOUND_play SND_CLIPBOARD : CLIPBOARD_paste MOUSE.X%, MOUSE.Y%         ' Paste
-        CASE 330 : SOUND_play SND_CLIPBOARD : CLIPBOARD_paste_from_os MOUSE.X%, MOUSE.Y% ' Paste from OS Clipboard
+        CASE 305 : SOUND_play SND_CLIPBOARD : CLIPBOARD_paste_layer         ' Paste (on a new layer)
+        CASE 330 : SOUND_play SND_CLIPBOARD : CLIPBOARD_paste_from_os ' Paste from OS Clipboard
         CASE 322 : SOUND_play SND_CLIPBOARD : CLIPBOARD_copy_merged                      ' Copy Merged
         CASE 323                                                                         ' Cut to New Layer
             SOUND_play SND_CLIPBOARD
@@ -1686,6 +1690,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
                 GUI_NEEDS_REDRAW% = TRUE
                 FRAME_IDLE%       = FALSE
             END IF
+        CASE RESEL_ACT: RESEL_run ' Reselect
         CASE 310      ' Select All
             SOUND_play SND_SELECTION
             HISTORY_selection_stage
@@ -2001,6 +2006,10 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             WRP_action action_id%
         CASE GDL_ACT_FIRST TO GDL_ACT_LAST ' guides, rulers (TOOLS/GUIDES)
             GDL_action action_id%
+            SNP_said action_id%
+        CASE SNP_ACT_FIRST TO SNP_ACT_LAST ' the snapping section (TOOLS/SNAP)
+            SNP_action action_id%
+            SNP_said action_id%
         CASE SLC_ACT_FIRST TO SLC_ACT_LAST ' slices (TOOLS/SLICE)
             SLC_action action_id%
         CASE RIPL_ACT_FIRST TO RIPL_ACT_LAST ' RIP layers (TOOLS/RIP-LAYER)
@@ -2052,7 +2061,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             CHARMAP_char_grid_toggle
             GUI_NEEDS_REDRAW% = TRUE
         CASE 2054     ' Toggle Snap to Char Grid
-            CHARMAP_char_grid_snap_toggle
+            CHARMAP_char_grid_snap_toggle: SNP_said 2054
             GUI_NEEDS_REDRAW% = TRUE
         CASE 2055     ' Toggle Unicode/CP437 mode
             CHARMAP_toggle_unicode_mode
@@ -2476,7 +2485,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
         ' ========== COLOR / OPACITY ==========
         CASE 501 TO 510 ' 1-0: the paint opacity 10-100% - or, the pointer on the layer bar's opacity slider, the current layer's
             IF LAYER_BAR_hot% THEN
-                ANIM_XL_user_opacity CURRENT_LAYER%, ((action_id% - 500) * 255) \ 10
+                LAYERS_user_opacity CURRENT_LAYER%, ((action_id% - 500) * 255) \ 10
                 SOUND_play SND_SLIDER
             ELSE
                 PAINT_OPACITY% = (action_id% - 500) * 10
@@ -2555,9 +2564,11 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
                         END IF
                     NEXT delI%
                 NEXT delZ%
+                HISTORY_begin_group ' (one undo brings them all back)
                 FOR delI% = 1 TO delCount%
                     IF LAYER_COUNT% > 1 THEN LAYERS_delete delLayers(delI%)
                 NEXT delI%
+                HISTORY_end_group
             ELSE
                 ' If current layer is a group, use LAYERS_delete_group which shows
                 ' a Yes/No/Cancel dialog (delete all / ungroup / cancel)
@@ -2575,32 +2586,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
         CASE 704 : SOUND_play SND_LAYER_OP : LAYERS_move_down CURRENT_LAYER%
         CASE 705 : SOUND_play SND_LAYER_OP : LFX_merge_down CURRENT_LAYER%
         CASE 706 : SOUND_play SND_LAYER_OP : LFX_merge_visible
-        CASE 707 ' Duplicate Layer — if multi-select, duplicate all selected
-            IF LAYER_COUNT% >= CFG.NUM_LAYERS% THEN
-                LAYERS_show_max_alert
-            ELSE
-                SOUND_play SND_LAYER_OP
-                IF MULTI_SELECT_has_any% THEN
-                    ' BUG-18: LAYERS_duplicate → LAYERS_select → MULTI_SELECT_clear wipes the
-                    ' selection array mid-loop, so only the first layer was duplicated. Snapshot
-                    ' the selected slots FIRST (as Delete/Merge-Selected do), then duplicate each.
-                    DIM dupI AS INTEGER
-                    DIM dupSlots(1 TO MAX_LAYERS) AS INTEGER
-                    DIM dupN AS INTEGER
-                    dupN% = 0
-                    FOR dupI% = 1 TO MAX_LAYERS
-                        IF MULTI_SELECT_LAYERS(dupI%) AND LAYERS(dupI%).imgHandle& <> 0 THEN
-                            dupN% = dupN% + 1
-                            dupSlots(dupN%) = dupI%
-                        END IF
-                    NEXT dupI%
-                    FOR dupI% = 1 TO dupN%
-                        LAYERS_duplicate dupSlots(dupI%)
-                    NEXT dupI%
-                ELSE
-                    LAYERS_duplicate CURRENT_LAYER%
-                END IF
-            END IF
+        CASE 707 : LAYERS_duplicate_selected ' Duplicate Layer (all the selected ones)
 
         CASE 715 ' Copy Layer — pixels to OS clipboard image + metadata to text clipboard
             DIM clImg AS LONG
@@ -2953,7 +2939,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
                     ELSE
                         lop740 = lop740 + 10
                     END IF
-                    ANIM_XL_user_opacity CURRENT_LAYER%, _MAX(0, _MIN(100, lop740)) * 255 \ 100
+                    LAYERS_user_opacity CURRENT_LAYER%, _MAX(0, _MIN(100, lop740)) * 255 \ 100
                     SOUND_play SND_SLIDER
                 END IF
             END IF
@@ -3034,7 +3020,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
         ' ========== GRID ==========
         CASE 901 : GRID.SHOW% = NOT GRID.SHOW%             : GUI_NEEDS_REDRAW% = TRUE : SCENE_DIRTY% = TRUE
         CASE 902 : PIXEL_GRID.SHOW% = NOT PIXEL_GRID.SHOW% : GUI_NEEDS_REDRAW% = TRUE : SCENE_DIRTY% = TRUE
-        CASE 903 : GRID.SNAP% = NOT GRID.SNAP%             : GUI_NEEDS_REDRAW% = TRUE
+        CASE 903 : GRID.SNAP% = NOT GRID.SNAP%             : GUI_NEEDS_REDRAW% = TRUE: SNP_said 903
         CASE 904 ' Increase grid size
             IF GRID.gridWidth% < 50 THEN GRID.gridWidth% = GRID.gridWidth% + 1: GRID.gridHeight% = GRID.gridWidth%: GRID_draw: GUI_NEEDS_REDRAW% = TRUE: SCENE_invalidate
         CASE 905 ' Decrease grid size
@@ -3067,7 +3053,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
         CASE 911                     ' Toggle Snap Smart Guides
             SMART_GUIDES.SNAP%     = NOT SMART_GUIDES.SNAP%
             CFG.SMART_GUIDES_SNAP% = SMART_GUIDES.SNAP%
-            GUI_NEEDS_REDRAW%      = TRUE
+            SNP_said 911
             GUI_NEEDS_REDRAW%      = TRUE
             SCENE_DIRTY%           = TRUE
         
@@ -5313,8 +5299,9 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             LPP_toggle
         CASE DSP_ACT_PANEL ' View > DRAW String (GUI/DRAW-STR-PANEL)
             DSP_toggle
-        CASE CODEV_ACT_PANEL ' View > QB64 Source Code (GUI/CODE-VIEW)
+        CASE CODEV_ACT_PANEL ' View > Inspector (GUI/CODE-VIEW)
             CODEV_toggle
+        CASE CODEV_ACT_INSPECT: INSP_open ""
         CASE CODEV_ACT_COPY: CODEV_copy
         CASE CODEV_ACT_CLEAR: CODEV_clear
         CASE CODEV_ACT_ALL: CODEV_all
@@ -6202,7 +6189,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             GRID_draw
             INVALIDATE_scene
         CASE 8104                      ' ; Toggle snap-to-grid
-            GRID.SNAP%        = NOT GRID.SNAP%
+            GRID.SNAP%        = NOT GRID.SNAP%: SNP_said 903
             GUI_NEEDS_REDRAW% = TRUE
             FRAME_IDLE%       = FALSE
         CASE 8105                      ' / Toggle grid alignment mode (corner / center)

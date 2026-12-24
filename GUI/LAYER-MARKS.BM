@@ -1,0 +1,235 @@
+$INCLUDEONCE
+' =============================================================================
+' GUI/LAYER-MARKS.BM - the marks at the right of a layer's row (LMK_). See LAYER-MARKS.BI.
+' =============================================================================
+
+''
+' The theme's pictures (LAYER_PANEL_load_icons).
+SUB LMK_load ()
+    DIM i AS INTEGER, n AS STRING
+    LMK_free
+    FOR i = 1 TO LMK_P_REF
+        n = MID$("text       textmode   draw-stringvector     rip        teletext   3d         shader     ai         clip       symbol     instance   ", i * 11 - 10, 11)
+        SELECT CASE i
+            CASE LMK_P_CODE: _CONTINUE
+            CASE LMK_P_FX: n = "layer-icon-fx"
+            CASE LMK_P_SAME: n = "layer-icon-same"
+            CASE LMK_P_REF: n = "layer-icon-reference"
+            CASE ELSE: n = "layer-type-" + _TRIM$(n)
+        END SELECT
+        LMK_PIC(i) = VSD_image&("LAYERS/" + n + ".png")
+    NEXT i
+    IF LMK_PIC(LMK_P_FX) < -1 THEN
+        LMK_PIC(LMK_P_FX_OFF) = _COPYIMAGE(LMK_PIC(LMK_P_FX), 32)
+        _SETALPHA 90, _RGBA32(0, 0, 0, 1) TO _RGBA32(255, 255, 255, 255), LMK_PIC(LMK_P_FX_OFF)
+    END IF
+    LMK_BPIC(BLEND_PASS_THROUGH) = VSD_image&("LAYERS/layer-blend-passthrough.png")
+    FOR i = 1 TO BLEND_MODE_COUNT - 1
+        n = LCASE$(BLEND_mode_name$(i))
+        DO WHILE INSTR(n, " "): n = LEFT$(n, INSTR(n, " ") - 1) + MID$(n, INSTR(n, " ") + 1): LOOP
+        LMK_BPIC(i) = VSD_image&("LAYERS/layer-blend-" + n + ".png")
+    NEXT i
+END SUB
+
+SUB LMK_free ()
+    DIM i AS INTEGER
+    FOR i = 1 TO LMK_P_MAX: SAFE_FREEIMAGE LMK_PIC(i): LMK_PIC(i) = 0: NEXT i
+    FOR i = -1 TO 18: SAFE_FREEIMAGE LMK_BPIC(i): LMK_BPIC(i) = 0: NEXT i
+END SUB
+
+''
+' What kind of layer slot is (LMK_P_*), 0 = an image, a group: nothing to say.
+FUNCTION LMK_kind_of% (slot AS INTEGER)
+    DIM k AS INTEGER
+    SELECT CASE LAYERS(slot).layerType%
+        CASE LAYER_TYPE_TEXT: LMK_kind_of% = _IIF(TM_ok%(LAYERS(slot).textDataIdx%), LMK_P_TEXTMODE, LMK_P_TEXT)
+        CASE LAYER_TYPE_AI: IF CFG.AI_ENABLED% THEN LMK_kind_of% = LMK_P_AI ' (AI off: nothing about AI shows)
+        CASE LAYER_TYPE_CLIP: LMK_kind_of% = LMK_P_CLIP
+        CASE LAYER_TYPE_SYMBOL_PARENT: IF LMK_PIC(LMK_P_SYMBOL) < -1 THEN LMK_kind_of% = LMK_P_SYMBOL ' (else the row's colour tells)
+        CASE LAYER_TYPE_SYMBOL_CHILD: IF LMK_PIC(LMK_P_INSTANCE) < -1 THEN LMK_kind_of% = LMK_P_INSTANCE
+        CASE LAYER_TYPE_CODE
+            k = CLAY_of%(slot): LMK_kind_of% = LMK_P_CODE
+            IF k = 0 THEN EXIT FUNCTION
+            SELECT CASE CLAY(k).kind
+                CASE CLAY_KIND_DRAW: LMK_kind_of% = LMK_P_DRAW
+                CASE CLAY_KIND_VECTOR: LMK_kind_of% = LMK_P_VECTOR
+                CASE CLAY_KIND_RIP: LMK_kind_of% = LMK_P_RIP
+                CASE CLAY_KIND_TELETEXT: LMK_kind_of% = LMK_P_TELETEXT
+                CASE CLAY_KIND_3D: LMK_kind_of% = LMK_P_3D
+                CASE CLAY_KIND_SHADER: LMK_kind_of% = LMK_P_SHADER
+            END SELECT
+    END SELECT
+END FUNCTION
+
+''
+' The letters of a kind that has no picture ("" = DRAW draws it, or it needs none).
+FUNCTION LMK_letters$ (p AS INTEGER)
+    IF LMK_PIC(p) < -1 THEN EXIT FUNCTION
+    SELECT CASE p
+        CASE LMK_P_TEXT, LMK_P_TEXTMODE: LMK_letters$ = "[T]"
+        CASE LMK_P_AI: LMK_letters$ = "[AI]"
+        CASE LMK_P_CLIP: LMK_letters$ = "[C]"
+        CASE LMK_P_SAME: LMK_letters$ = "[=]"
+        CASE LMK_P_REF: LMK_letters$ = "[R]"
+    END SELECT
+END FUNCTION
+
+''
+' The blend mode a row tells of: 0 (Normal) = nothing.
+FUNCTION LMK_blend_of% (slot AS INTEGER)
+    IF LAYERS(slot).layerType% = LAYER_TYPE_GROUP _ANDALSO LAYERS(slot).passThrough% <> 0 THEN LMK_blend_of% = BLEND_PASS_THROUGH: EXIT FUNCTION
+    IF LAYERS(slot).blendMode% > 0 _ANDALSO LAYERS(slot).blendMode% < BLEND_MODE_COUNT THEN LMK_blend_of% = LAYERS(slot).blendMode%
+END FUNCTION
+
+FUNCTION LMK_wide% (t AS STRING)
+    IF LAYER_PANEL.fontHandle& > 0 THEN LMK_wide% = _UPRINTWIDTH(t, 0, LAYER_PANEL.fontHandle&) ELSE LMK_wide% = _UPRINTWIDTH(t)
+END FUNCTION
+
+FUNCTION LMK_pic_w% (p AS LONG, t AS STRING, d AS INTEGER) ' its picture's, its letters' or DRAW's own mark's width
+    LMK_pic_w% = d
+    IF LEN(t) THEN LMK_pic_w% = LMK_wide%(t)
+    IF p < -1 THEN LMK_pic_w% = _WIDTH(p)
+END FUNCTION
+
+''
+' Where the name of slot's row begins, from the panel's left edge.
+FUNCTION LMK_name_x% (slot AS INTEGER)
+    DIM n AS INTEGER
+    IF CFG.LAYER_GROUP_INDENT% > 0 THEN n = CFG.LAYER_GROUP_INDENT% ELSE n = THEME.LAYER_PANEL_group_indent%
+    n = 3 + n * LAYERS_nesting_depth%(slot)
+    IF LAYERS(slot).layerType% = LAYER_TYPE_GROUP THEN LMK_name_x% = n + 22: EXIT FUNCTION
+    LMK_name_x% = n + 21: IF LAYER_THUMB_PX% > 0 THEN LMK_name_x% = n + 24 + LAYER_THUMB_PX%
+END FUNCTION
+
+''
+' The marks of slot's row in a panel panelW wide: LMK_M(1 ... LMK_N), from the right; LMK_LEFT.
+SUB LMK_plan (slot AS INTEGER, panelW AS INTEGER)
+    DIM i AS INTEGER, j AS INTEGER, p AS INTEGER, room AS INTEGER, x AS INTEGER, goes AS STRING
+    LMK_N = 0: LMK_LEFT = panelW - 14
+    IF panelW < 80 _ORELSE slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT SUB
+    IF LAYER_PANEL_rec_dot%(slot, panelW) THEN LMK_add LMK_REC, LAYER_REC_DOT_W - 2
+    p = LMK_blend_of%(slot): IF p THEN LMK_add LMK_BLEND, LMK_pic_w%(LMK_BPIC(p), BLEND_mode_short$(p), 0)
+    IF LAYERS(slot).layerType% = LAYER_TYPE_GROUP THEN
+        IF LAYER_PANEL.iconNoPaint& < -1 THEN LMK_add LMK_NOPNT, _WIDTH(LAYER_PANEL.iconNoPaint&)
+    ELSE
+        p = LMK_kind_of%(slot): IF p THEN LMK_add LMK_KIND, LMK_pic_w%(LMK_PIC(p), LMK_letters$(p), 8)
+    END IF
+    IF LFX_any%(slot) THEN LMK_add LMK_FX, LMK_pic_w%(LMK_PIC(LMK_P_FX), "", 10)
+    IF ANIM_LF_N > 0 THEN
+        IF ANIM_LF_is_same%(slot) THEN LMK_add LMK_SAME, LMK_pic_w%(LMK_PIC(LMK_P_SAME), LMK_letters$(LMK_P_SAME), 8)
+        IF ANIM_LF_is_ref%(slot) THEN LMK_add LMK_REF, LMK_pic_w%(LMK_PIC(LMK_P_REF), LMK_letters$(LMK_P_REF), 8)
+    END IF
+    ' too narrow for the name too: those that a click does nothing with go
+    goes = CHR$(LMK_REF) + CHR$(LMK_SAME) + CHR$(LMK_NOPNT) + CHR$(LMK_BLEND) + CHR$(LMK_KIND)
+    room = panelW - 17 - LMK_name_x%(slot) - LMK_NAME_MIN
+    FOR j = 0 TO LEN(goes)
+        IF j THEN
+            IF ASC(goes, j) = LMK_KIND _ANDALSO LAYERS(slot).layerType% = LAYER_TYPE_CODE THEN _CONTINUE
+            FOR i = 1 TO LMK_N
+                IF LMK_M(i).what = ASC(goes, j) THEN
+                    FOR p = i TO LMK_N - 1: LMK_M(p) = LMK_M(p + 1): NEXT p
+                    LMK_N = LMK_N - 1: EXIT FOR
+                END IF
+            NEXT i
+        END IF
+        x = 0: FOR i = 1 TO LMK_N: x = x + LMK_M(i).w + 3: NEXT i
+        IF x <= room THEN EXIT FOR
+    NEXT j
+    x = panelW - 17
+    FOR i = 1 TO LMK_N: x = x - LMK_M(i).w: LMK_M(i).x = x: x = x - 3: NEXT i
+    LMK_LEFT = x
+END SUB
+
+SUB LMK_add (what AS INTEGER, w AS INTEGER)
+    IF w <= 0 _ORELSE LMK_N >= LMK_MAX THEN EXIT SUB
+    LMK_N = LMK_N + 1: LMK_M(LMK_N).what = what: LMK_M(LMK_N).w = w
+END SUB
+
+''
+' The mark at x (from the panel's left edge, not indented), y in the row's 20 px line; 0 = none.
+FUNCTION LMK_at% (slot AS INTEGER, x AS INTEGER, y AS INTEGER, panelW AS INTEGER)
+    DIM i AS INTEGER
+    IF y < 2 _ORELSE y > 18 THEN EXIT FUNCTION
+    LMK_plan slot, panelW
+    FOR i = 1 TO LMK_N
+        IF x >= LMK_M(i).x - 1 _ANDALSO x <= LMK_M(i).x + LMK_M(i).w THEN LMK_at% = LMK_M(i).what: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' The planned marks of slot's row, its top at y (LMK_plan before).
+SUB LMK_draw (slot AS INTEGER, panelX AS INTEGER, y AS INTEGER, dest AS LONG, rk AS STRING)
+    DIM i AS INTEGER, p AS INTEGER, k AS INTEGER, x AS INTEGER, h AS INTEGER, m AS LONG, t AS STRING, c AS _UNSIGNED LONG
+    FOR i = 1 TO LMK_N
+        x = panelX + LMK_M(i).x: m = 0: t = "": h = 9: c = THEME.LAYER_PANEL_row_fg~&
+        SELECT CASE LMK_M(i).what
+            CASE LMK_REC: ANIM_XL_dot x + LMK_M(i).w \ 2, y + LAYER_ROW_H% \ 2, 3, LAYER_PANEL_rec_dot%(slot, LAYER_PANEL_w%)
+            CASE LMK_BLEND
+                p = LMK_blend_of%(slot): m = LMK_BPIC(p): t = BLEND_mode_short$(p): c = THEME.LAYER_PANEL_row_fg_blend~&
+            CASE LMK_NOPNT: m = LAYER_PANEL.iconNoPaint&
+            CASE LMK_SAME: m = LMK_PIC(LMK_P_SAME): t = LMK_letters$(LMK_P_SAME)
+            CASE LMK_REF: m = LMK_PIC(LMK_P_REF): t = LMK_letters$(LMK_P_REF)
+            CASE LMK_FX
+                m = LMK_PIC(_IIF(LFX_has%(slot), LMK_P_FX, LMK_P_FX_OFF)): IF LFX_failed%(slot) THEN m = 0
+                IF m >= -1 THEN h = 8: LFX_draw_badge dest, slot, x, y + (LAYER_ROW_H% - 8) \ 2
+            CASE LMK_KIND
+                p = LMK_kind_of%(slot): m = LMK_PIC(p): t = LMK_letters$(p): IF p = LMK_P_AI THEN c = THEME.LAYER_PANEL_row_fg_blend~&
+                IF LAYERS(slot).layerType% = LAYER_TYPE_CODE THEN
+                    k = CLAY_of%(slot): IF k THEN IF CLAY(k).state = CLAY_ST_ERROR THEN m = 0 ' (failed: that shows)
+                    IF m >= -1 THEN CLAY_draw_button slot, dest, x, y + (LAYER_ROW_H% - 9) \ 2
+                END IF
+        END SELECT
+        IF m < -1 THEN
+            h = _HEIGHT(m): _PUTIMAGE (x, y + (LAYER_ROW_H% - h) \ 2), m, dest
+        ELSEIF LEN(t) THEN
+            h = _UFONTHEIGHT: COLOR c, _RGBA32(0, 0, 0, 0)
+            _UPRINTSTRING (x, y + (LAYER_ROW_H% - h) \ 2), t
+        END IF
+        IF THEMEED.started THEN THEMEED_seen dest, rk, rk + ":MARK" + _TRIM$(STR$(LMK_M(i).what)), LMK_name$(LMK_M(i).what), x, y + (LAYER_ROW_H% - h) \ 2, LMK_M(i).w, h, "@LAYER_PANEL_render"
+    NEXT i
+END SUB
+
+FUNCTION LMK_name$ (what AS INTEGER)
+    LMK_name$ = _TRIM$(MID$("LAYER KIND  BLEND MODE  LIVE EFFECTSNOT PAINTEDSAME IMAGE  REFERENCE   RECORD DOT  ", what * 12 - 11, 12))
+END FUNCTION
+
+''
+' The tooltip of a mark that has none of its own ("" = the row's).
+FUNCTION LMK_tip$ (slot AS INTEGER, what AS INTEGER)
+    SELECT CASE what
+        CASE LMK_BLEND: IF LMK_blend_of%(slot) = BLEND_PASS_THROUGH THEN LMK_tip$ = "Blend mode: Pass Through" ELSE LMK_tip$ = "Blend mode: " + BLEND_mode_name$(LMK_blend_of%(slot))
+        CASE LMK_SAME: LMK_tip$ = "The same on every frame"
+        CASE LMK_REF: LMK_tip$ = "A reference layer"
+        CASE LMK_KIND
+            SELECT CASE LMK_kind_of%(slot)
+                CASE LMK_P_TEXT: LMK_tip$ = "Text layer"
+                CASE LMK_P_TEXTMODE: LMK_tip$ = "TEXTMODE layer"
+                CASE LMK_P_CLIP: LMK_tip$ = "Clip layer: an AnimBrush played over the frames"
+                CASE LMK_P_SYMBOL: LMK_tip$ = "Symbol: its instances follow it"
+                CASE LMK_P_INSTANCE: LMK_tip$ = "Instance of a symbol"
+            END SELECT
+    END SELECT
+END FUNCTION
+
+''
+' For QA: LMARK slot what x y w h row (viewport px, of the rows that show whole; row 0 = the top one),
+' LNAME slot x w: where its name begins, the room it has.
+FUNCTION LMK_dump$ ()
+    DIM i AS INTEGER, k AS INTEGER, r AS INTEGER, y AS INTEGER, top AS INTEGER, bot AS INTEGER, a AS INTEGER, b AS INTEGER, c AS INTEGER, d AS INTEGER, s AS STRING
+    top = LAYER_PANEL_top% + LAYER_LIST_top_off%: bot = LAYER_PANEL_bot% - LAYER_LIST_bot_off%
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& = 0 THEN _CONTINUE
+        r = LAYER_PANEL_row_of%(i): y = top + r * LAYER_ROW_H% - LAYER_PANEL.scrollOffset%
+        IF r < 0 _ORELSE y < top _ORELSE y + LAYER_ROW_H% > bot THEN _CONTINUE
+        LMK_plan i, LAYER_PANEL_w%
+        FOR k = 1 TO LMK_N
+            a = LAYER_PANEL.panelX1% + LMK_M(k).x: b = y + LAYER_ROW_H% \ 2 - 4: c = LMK_M(k).w: d = 9
+            PSURF_rect_to_view DP_LAYERS, a, b, c, d
+            s = s + "LMARK" + STR$(i) + STR$(LMK_M(k).what) + STR$(a) + STR$(b) + STR$(c) + STR$(d) + STR$(r) + CHR$(10)
+        NEXT k
+        a = LAYER_PANEL.panelX1% + LMK_name_x%(i): b = y: c = LMK_LEFT - LMK_name_x%(i): d = LAYER_ROW_H%
+        PSURF_rect_to_view DP_LAYERS, a, b, c, d
+        s = s + "LNAME" + STR$(i) + STR$(a) + STR$(c) + CHR$(10)
+    NEXT i
+    LMK_dump$ = s
+END FUNCTION

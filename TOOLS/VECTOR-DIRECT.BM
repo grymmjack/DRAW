@@ -357,7 +357,7 @@ SUB VECD_add_at (i AS LONG, k AS LONG, t AS DOUBLE)
     VECX_begin CURRENT_LAYER%
     VEC_to_path i: VEC_nodes_of i
     n = VEC_split&(k, t)
-    IF CFG.VECTOR_SNAP% _ANDALSO VEC_ND(n).tp = VEC_CUSP THEN ' (on a level or upright line: a pixel's middle along it)
+    IF SNP_px% _ANDALSO VEC_ND(n).tp = VEC_CUSP THEN ' (on a level or upright line: a pixel's middle along it)
         IF ABS(VEC_ND(n).y - VEC_ND(k).y) < .001 THEN VEC_ND(n).x = VECD_snap#(i, VEC_ND(n).x): VEC_handles_off n
         IF ABS(VEC_ND(n).x - VEC_ND(k).x) < .001 THEN VEC_ND(n).y = VECD_snap#(i, VEC_ND(n).y): VEC_handles_off n
     END IF
@@ -376,11 +376,77 @@ FUNCTION VECD_snap# (i AS LONG, v AS DOUBLE)
 END FUNCTION
 
 ''
+' The marked nodes of VEC_ND() (object i's) onto the pixel grid, their handles with them; how
+' many were beside it.
+FUNCTION VECD_snap_nodes& (i AS LONG)
+    DIM k AS LONG, n AS LONG, x AS DOUBLE, y AS DOUBLE
+    FOR k = 1 TO VEC_NC
+        IF VEC_ND(k).sel THEN
+            x = VECD_snap#(i, VEC_ND(k).x) - VEC_ND(k).x: y = VECD_snap#(i, VEC_ND(k).y) - VEC_ND(k).y
+            IF ABS(x) + ABS(y) > .0005 THEN VEC_node_move k, x, y: n = n + 1
+        END IF
+    NEXT k
+    IF n THEN VEC_tie_all
+    VECD_snap_nodes& = n
+END FUNCTION
+
+''
+' Object i, a shape with numbers, onto the pixel grid: the sides of its box, so it stays the
+' shape it is. 1 = it was beside it.
+FUNCTION VECD_snap_box& (i AS LONG)
+    DIM x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, a AS DOUBLE, b AS DOUBLE, sx AS DOUBLE, sy AS DOUBLE, m AS VEC_MATRIX
+    IF VEC_box%(i, 0, x1, y1, x2, y2) = 0 THEN EXIT FUNCTION
+    a = VECD_snap#(i, x1): b = VECD_snap#(i, y1): sx = 1: sy = 1
+    IF x2 - x1 > .0005 THEN sx = _MAX(1, VECD_snap#(i, x2) - a) / (x2 - x1)
+    IF y2 - y1 > .0005 THEN sy = _MAX(1, VECD_snap#(i, y2) - b) / (y2 - y1)
+    IF ABS(a - x1) + ABS(b - y1) + ABS(sx - 1) * (x2 - x1) + ABS(sy - 1) * (y2 - y1) < .0005 THEN EXIT FUNCTION
+    VEC_mat_set m, sx, 0, 0, sy, a - x1 * sx, b - y1 * sy
+    VEC_apply i, m
+    VECD_snap_box& = 1
+END FUNCTION
+
+''
+' The selected objects of the layer in the model (those in a selected group too) onto the
+' pixel grid: every node of a path, the box of a shape. VECS.num counts the changed ones.
+SUB VECD_snap_objs
+    DIM i AS LONG, k AS LONG, n AS LONG
+    FOR i = 1 TO VEC_N
+        IF VEC_O(i).kind <> VEC_GROUP THEN
+            IF VEC_in_sel%(i) THEN
+                IF VEC_O(i).kind = VEC_PATH THEN
+                    VEC_nodes_of i
+                    FOR k = 1 TO VEC_NC: VEC_ND(k).sel = -1: NEXT k
+                    n = VECD_snap_nodes&(i)
+                    IF n THEN VEC_O(i).d = VEC_nodes$
+                ELSE
+                    n = VECD_snap_box&(i)
+                END IF
+                IF n THEN VECS.num = VECS.num + 1
+            END IF
+        END IF
+    NEXT i
+END SUB
+
+''
+' VECT > SNAP SELECTION TO PIXELS: the selected nodes (Direct Select), else the selected
+' objects, onto the grid that SNAP TO PIXELS puts new ones on.
+SUB VECD_snap_sel
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash "SNAP SELECTION: THIS IS NOT A VECTOR LAYER": EXIT SUB
+    IF VECA_has% = 0 THEN STATUS_flash "SNAP SELECTION: SELECT NODES (A) OR OBJECTS (V) FIRST": EXIT SUB
+    IF VECA.mode <> VECA_DO_NONE THEN EXIT SUB
+    IF VECD_ready% THEN VECD_do VECD_OP_SNAP, "Snap Nodes to Pixels", 0: EXIT SUB
+    VECS.num = 0
+    VECS_do VECM_ACT_SNAP_SEL, "Snap Objects to Pixels", 0
+    IF VECS.num THEN STATUS_flash VECA_n$(CLNG(VECS.num)) + " SNAPPED TO PIXELS" ELSE STATUS_flash "ON THE PIXELS ALREADY"
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+''
 ' Where the dragged node / handle goes: x, y of the pointer snapped to pixels, the grid,
 ' (Shift) an axis or 15 degree steps, and the alignment guides.
 SUB VECD_target (i AS LONG, x AS DOUBLE, y AS DOUBLE)
-    DIM gx AS SINGLE, gy AS SINGLE, a AS DOUBLE, l AS DOUBLE, half AS DOUBLE, ox AS INTEGER, oy AS INTEGER
-    ox = -1: oy = -1
+    DIM gx AS SINGLE, gy AS SINGLE, a AS DOUBLE, l AS DOUBLE, half AS DOUBLE, ox AS INTEGER, oy AS INTEGER, fx AS DOUBLE, fy AS DOUBLE
+    ox = -1: oy = -1: fx = x: fy = y
     IF VECA.mode = VECD_DO_NODES _ANDALSO MODIFIERS.shift% THEN
         IF ABS(x - VECD.gx) >= ABS(y - VECD.gy) THEN y = VECD.gy: oy = 0 ELSE x = VECD.gx: ox = 0
     ELSEIF VECA.mode <> VECD_DO_NODES _ANDALSO MODIFIERS.shift% THEN
@@ -390,15 +456,17 @@ SUB VECD_target (i AS LONG, x AS DOUBLE, y AS DOUBLE)
         EXIT SUB
     END IF
     half = _IIF(VEC_O(i).sk = VEC_P_NONE, 0, .5)
-    IF GRID.SNAP% THEN
+    IF SNP_grid% THEN
         gx = INT(x): gy = INT(y): TRANSFORM_snap_layer gx, gy
         IF ox THEN x = gx + half
         IF oy THEN y = gy + half
-    ELSEIF CFG.VECTOR_SNAP% THEN
+    ELSEIF SNP_px% THEN
         IF ox THEN x = VECD_snap#(i, x)
         IF oy THEN y = VECD_snap#(i, y)
     END IF
-    IF VECA.mode = VECD_DO_NODES THEN VECA_guides x, y, x, y, x, y, ox, oy, -1
+    IF VECA.mode <> VECD_DO_NODES THEN EXIT SUB
+    VECA_guides x, y, x, y, x, y, ox, oy, -1
+    IF ox <> 0 _ANDALSO oy <> 0 THEN ox = SNP_pull_point%(SNP_FOR_NODES, fx, fy, x, y) ' (SNAP TO OBJECTS)
 END SUB
 
 SUB VECD_hold (rawX AS INTEGER, rawY AS INTEGER)
@@ -425,7 +493,7 @@ SUB VECD_hold (rawX AS INTEGER, rawY AS INTEGER)
     IF VECA.mode = VECD_DO_NODES THEN
         IF VECD.whole _ORELSE VECD.onSeg THEN ' (whole pixels: every node keeps its place in its pixel)
             x = MOUSE.FX - VECA.px: y = MOUSE.FY - VECA.py
-            IF CFG.VECTOR_SNAP% THEN x = INT(MOUSE.FX) - INT(VECA.px): y = INT(MOUSE.FY) - INT(VECA.py)
+            IF SNP_px% THEN x = INT(MOUSE.FX) - INT(VECA.px): y = INT(MOUSE.FY) - INT(VECA.py)
             IF MODIFIERS.shift% THEN IF ABS(x) >= ABS(y) THEN y = 0 ELSE x = 0
         ELSE
             x = VECD.gx + MOUSE.FX - VECA.px: y = VECD.gy + MOUSE.FY - VECA.py
@@ -541,7 +609,7 @@ SUB VECD_corner_drag (i AS LONG)
     IF VEC_corner%(k, ux, uy, th, most) = 0 THEN EXIT SUB
     VECD.ct = _IIF(VEC_ND(k).ct, VEC_ND(k).ct, _IIF(VECD.lastCt, VECD.lastCt, VEC_CR_FILLET))
     r = VECD.gx + ((MOUSE.FX - VECA.px) * ux + (MOUSE.FY - VECA.py) * uy) * SIN(th / 2)
-    IF CFG.VECTOR_SNAP% THEN r = INT(r + .5) ELSE r = INT(r * 10 + .5) / 10
+    IF SNP_px% THEN r = INT(r + .5) ELSE r = INT(r * 10 + .5) / 10
     VECD.r = _MAX(0, _MIN(r, VEC_corner_max#(k, VECD.ct)))
     IF VECD.r > 0 THEN VECD.lastCt = VECD.ct: VECD.lastR = VECD.r
     STATUS_flash VEC_word$("SHARP ROUND CHAMFER INVERTED", VECD.ct) + " CORNER: " + VEC_f$(INT(VECD.r * 10 + .5) / 10)
@@ -603,8 +671,13 @@ FUNCTION VECD_op& (op AS INTEGER)
                     VECD_load i
                     IF VEC_nsel& = 4 _ANDALSO VECD_rect_round%(i) THEN VECD_drop VEC_O(i).id: VECD_all_nodes i: n = n + 4: _CONTINUE
                 END IF
+                IF op = VECD_OP_SNAP _ANDALSO kind <> VEC_PATH THEN ' all of a shape that has numbers: it keeps them
+                    VECD_load i
+                    IF VEC_nsel& = VEC_NC THEN n = n + VECD_snap_box&(i): _CONTINUE
+                END IF
                 VEC_to_path i: VECD_load i
                 SELECT CASE op
+                    CASE VECD_OP_SNAP: w = VECD_snap_nodes&(i)
                     CASE VECD_OP_CORNER: w = VEC_corners&(VECD.ct, VECD.r, _IIF(VECD.lastR > 0, VECD.lastR, 4), 0)
                     CASE VECD_OP_MOVE: VEC_sel_move VECD.dx, VECD.dy: w = 1
                     CASE VECD_ACT_CUSP TO VECD_ACT_AUTO
@@ -624,7 +697,7 @@ FUNCTION VECD_op& (op AS INTEGER)
                     VECD_drop VEC_O(i).id: VEC_delete i
                 ELSE
                     VEC_O(i).d = VEC_nodes$
-                    IF op <> VECD_OP_MOVE THEN VECD_save i
+                    IF op <> VECD_OP_MOVE _ANDALSO op <> VECD_OP_SNAP THEN VECD_save i
                 END IF
                 n = n + w
             END IF
@@ -690,7 +763,7 @@ SUB VECD_do (op AS INTEGER, label AS STRING, done1 AS INTEGER)
                     w = VECD_op&(op)
                     IF w THEN
                         VECX_commit slot, label: n = n + w
-                        IF op = VECD_OP_MOVE THEN VECD_refresh
+                        IF op = VECD_OP_MOVE _ORELSE op = VECD_OP_SNAP THEN VECD_refresh
                     ELSE
                         VECX_BEFORE = ""
                     END IF
@@ -703,7 +776,7 @@ SUB VECD_do (op AS INTEGER, label AS STRING, done1 AS INTEGER)
     VECD.src = VECX_SRC
     IF n THEN HISTORY_saved_this_frame% = TRUE
     VECD.dx = 0: VECD.dy = 0
-    IF op >= VECD_ACT_CUSP THEN STATUS_flash VECD_said$(op, n)
+    IF op >= VECD_ACT_CUSP _ORELSE op = VECD_OP_SNAP THEN STATUS_flash VECD_said$(op, n)
     SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
@@ -711,6 +784,7 @@ FUNCTION VECD_said$ (op AS INTEGER, n AS LONG)
     DIM t AS STRING, s AS STRING
     t = _TRIM$(STR$(n)): s = _IIF(n = 1, "", "S")
     SELECT CASE op
+        CASE VECD_OP_SNAP: VECD_said$ = _IIF(n, t + " NODE" + s + " SNAPPED TO PIXELS", "ON THE PIXELS ALREADY")
         CASE VECD_ACT_CUSP TO VECD_ACT_AUTO: VECD_said$ = t + " NODE" + s + ": " + VEC_word$("CUSP SMOOTH SYMMETRIC AUTO", op - VECD_ACT_CUSP)
         CASE VECD_ACT_INSERT: VECD_said$ = _IIF(n, t + " NODE" + s + " ADDED", "INSERT NODE: SELECT A SEGMENT (TWO NODES BESIDE EACH OTHER)")
         CASE VECD_ACT_DELETE: VECD_said$ = t + " NODE" + s + " DELETED"

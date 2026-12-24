@@ -128,7 +128,7 @@ and `Ctrl+Alt+K` stops the remainder — anything already generated is kept.
 
 ## AI layers
 
-A generated layer is marked **`[AI]`** in the layer panel. Hovering it shows the
+A generated layer is marked **`[AI]`** at the right of its row in the layer panel. Hovering it shows the
 full prompt, with the engine, model, style and seed beneath.
 
 Right-click an AI layer for:

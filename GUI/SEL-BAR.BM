@@ -46,14 +46,15 @@ END FUNCTION
 
 ''
 ' 1 = a chip of a group (one lit), 2 = an on / off toggle, 3 = a slider, 4 = a button,
-' 5 = a label (names the chips after it; not a control).
+' 5 = a label (names the chips after it; not a control), 6 = the origin's pad of nine.
 FUNCTION SELBAR_kind% (id AS INTEGER)
     SELECT CASE id
         CASE SBC_REPLACE TO SBC_INTERSECT, SBC_FREE TO SBC_SIZE, SBC_P_ROUND TO SBC_P_BACKSLASH, SBC_P_SYM0 TO SBC_P_SYM3, SBC_LN_SC0 TO SBC_LN_SC0 + 3, SBC_LN_EC0 TO SBC_LN_EC0 + 3, SBC_LN_SNAP15 TO SBC_LN_SNAPPX: SELBAR_kind% = 1
         CASE SBC_VS_FILL TO SBC_VS_WIDTH: SELBAR_kind% = 2
         CASE SBC_VS_FG, SBC_VS_BG: SELBAR_kind% = 4
-        CASE SBC_L_VSCOPE: SELBAR_kind% = 5
-        CASE SBC_GR_K0 TO SBC_GR_C0 + 2: SELBAR_kind% = 1
+        CASE SBC_L_VSCOPE, SBC_L_ORIGIN: SELBAR_kind% = 5
+        CASE SBC_ORIGIN: SELBAR_kind% = 6
+        CASE SBC_GR_K0 TO SBC_GR_C0 + 2, SBC_SD_ON0 TO SBC_SD_ON0 + 2: SELBAR_kind% = 1
         CASE SBC_GR_REV, SBC_GR_TAKE: SELBAR_kind% = 4
         CASE SBC_VS_SC0 TO SBC_VS_SC0 + 2: SELBAR_kind% = 1
         CASE SBC_CONTIGUOUS, SBC_MERGED, SBC_AAEDGE, SBC_CENTER, SBC_P_PIXPERF, SBC_P_AA, SBC_BZ_HANDLES: SELBAR_kind% = 2
@@ -240,6 +241,9 @@ FUNCTION SELBAR_label$ (id AS INTEGER)
         CASE SBC_GR_S0: t = "CLAMP"
         CASE SBC_GR_S0 + 1: t = "REPEAT"
         CASE SBC_GR_S0 + 2: t = "MIRROR"
+        CASE SBC_SD_ON0: t = "BOTH"
+        CASE SBC_SD_ON0 + 1: t = "FILL"
+        CASE SBC_SD_ON0 + 2: t = "STROKE"
         CASE SBC_GR_ON0: t = "FILL"
         CASE SBC_GR_ON0 + 1: t = "STROKE"
         CASE SBC_GR_C0: t = "FG > BG"
@@ -277,6 +281,7 @@ FUNCTION SELBAR_label$ (id AS INTEGER)
         CASE SBC_MP_TWIST: t = "TWIST"
         CASE SBC_MP_BRUSHES: t = "BRUSHES"
         CASE SBC_MP_SETTINGS: t = "SETTINGS"
+        CASE SBC_L_ORIGIN: t = "ORIGIN"
         CASE SBC_MV_FLIPH: t = "FLIP H"
         CASE SBC_MV_FLIPV: t = "FLIP V"
         CASE SBC_MV_ROTCCW: t = "ROTATE CCW"
@@ -350,6 +355,7 @@ FUNCTION SELBAR_on% (id AS INTEGER)
         CASE SBC_WP_M0 TO SBC_WP_M0 + 5: SELBAR_on% = (WRP_mode% = id - SBC_WP_M0)
         CASE SBC_WP_HARD: SELBAR_on% = (CFG.WARP_HARD% <> 0)
         CASE SBC_GR_K0 TO SBC_GR_C0 + 2: SELBAR_on% = VGR_on%(SELBAR_grad_act%(id))
+        CASE SBC_SD_ON0 TO SBC_SD_ON0 + 2: SELBAR_on% = VSD_on%(VSD_ACT_BOTH + id - SBC_SD_ON0)
         CASE SBC_WD_B0 TO SBC_WD_B0 + 2: SELBAR_on% = (CFG.WAND_TEXTMODE_BY% = id - SBC_WD_B0)
         CASE SBC_PK_S0 TO SBC_PK_S0 + 2: SELBAR_on% = (CFG.PICKER_SAMPLE% = id - SBC_PK_S0)
         CASE SBC_PK_SZ0 TO SBC_PK_SZ0 + 2: SELBAR_on% = (CFG.PICKER_SAMPLE_SIZE% = 1 + 2 * (id - SBC_PK_SZ0))
@@ -680,6 +686,8 @@ FUNCTION SELBAR_ctl_w% (id AS INTEGER)
         SELBAR_ctl_w% = SELBAR_tw%(SELBAR_label$(id)) + 3 + SELBAR_TRACK_W + 3 + _MAX(SELBAR_tw%(SELBAR_disp$(id, SELBAR_hi%(id))), SELBAR_tw%(SELBAR_disp$(id, SELBAR_lo%(id))))
     ELSEIF SELBAR_kind%(id) = 5 THEN
         SELBAR_ctl_w% = SELBAR_tw%(SELBAR_label$(id)) + 2
+    ELSEIF id = SBC_ORIGIN THEN
+        SELBAR_ctl_w% = 3 * SBP_CW + 1
     ELSE
         SELBAR_ctl_w% = SELBAR_tw%(SELBAR_label$(id)) + 8
     END IF
@@ -694,6 +702,7 @@ FUNCTION SELBAR_list% (lst() AS INTEGER)
     REDIM lst(1 TO SELBAR_MAX_CTL) AS INTEGER
     IF TRANSFORM.ACTIVE THEN ' (the transform overlay, whatever the tool: Enter / Esc)
         n = SELBAR_list_add%(lst(), 0, SBC_TR_APPLY, SBC_TR_CANCEL)
+        IF ORG_tf_has% THEN n = SELBAR_list_add%(lst(), n, SBC_L_ORIGIN, SBC_ORIGIN)
         SELBAR_list% = n
         EXIT FUNCTION
     END IF
@@ -728,7 +737,7 @@ FUNCTION SELBAR_list% (lst() AS INTEGER)
             n = SELBAR_list_add%(lst(), 0, SBC_MV_FLIPH, SBC_MV_FLIPV)
             n = SELBAR_list_add%(lst(), n, SBC_MV_ROTCCW, SBC_MV_ROTCW)
             n = SELBAR_list_add%(lst(), n, SBC_MV_HALF, SBC_MV_DOUBLE)
-            IF VECX_is%(CURRENT_LAYER%) THEN n = SELBAR_list_num%(lst(), SELBAR_list_add%(lst(), n, SBC_L_VSCOPE, SBC_VS_SC0 + 2))
+            IF VECX_is%(CURRENT_LAYER%) THEN n = SELBAR_list_num%(lst(), SELBAR_list_add%(lst(), SELBAR_list_add%(lst(), n, SBC_L_ORIGIN, SBC_ORIGIN), SBC_L_VSCOPE, SBC_VS_SC0 + 2))
         CASE TOOL_DIRECT
             IF VECX_is%(CURRENT_LAYER%) THEN n = SELBAR_list_num%(lst(), SELBAR_list_add%(lst(), 0, SBC_L_VSCOPE, SBC_VS_SC0 + 2))
         CASE TOOL_WARP
@@ -750,6 +759,7 @@ FUNCTION SELBAR_list% (lst() AS INTEGER)
                 n = SELBAR_list_more%(lst(), n, SBC_GR_K0, SBC_GR_K0 + 2)
                 n = SELBAR_list_add%(lst(), n, SBC_GR_S0, SBC_GR_S0 + 2)
                 n = SELBAR_list_more%(lst(), n, SBC_GR_REV, SBC_GR_REV)
+                IF VECX_is%(CURRENT_LAYER%) THEN n = SELBAR_list_add%(lst(), n, SBC_SD_ON0, SBC_SD_ON0 + 2)
             END IF
         CASE TOOL_GRADIENT
             IF VGR_wants% THEN
@@ -786,6 +796,7 @@ FUNCTION SELBAR_list% (lst() AS INTEGER)
             IF VECX_is%(CURRENT_LAYER%) THEN ' (objects: a colour, or a bin of the Drawer - TOOLS/VECTOR-FILL)
                 n = SELBAR_list_add%(lst(), 0, SBC_L_TMSTYLE, SBC_FL_Y0 + 2)
                 n = SELBAR_list_more%(lst(), n, SBC_FL_BRUSH, SBC_FL_BRUSH)
+                n = SELBAR_list_add%(lst(), n, SBC_SD_ON0, SBC_SD_ON0 + 2)
                 IF VGR_wants% THEN
                     n = SELBAR_list_add%(lst(), n, SBC_L_BSHAPE, SBC_L_BSHAPE)
                     n = SELBAR_list_more%(lst(), n, SBC_GR_K0, SBC_GR_K0 + 2)
@@ -1193,6 +1204,8 @@ SUB SELBAR_render ()
         ELSEIF k = 5 THEN
             COLOR THEME.BAR_label_fg~&, _RGBA32(0, 0, 0, 0)
             _UPRINTSTRING (x, y + ty), t
+        ELSEIF k = 6 THEN
+            SELBAR_pad_draw x, y, rowH
         ELSE
             lit = (k <> 4 _ANDALSO SELBAR_on%(id) <> 0)
             IF lit THEN
@@ -1213,6 +1226,33 @@ END SUB
 
 
 ''
+' The origin's pad at x, y: nine buttons in a row of the bar.
+SUB SELBAR_pad_draw (x AS INTEGER, y AS INTEGER, rowH AS INTEGER)
+    DIM k AS INTEGER, h AS INTEGER, a AS INTEGER, b AS INTEGER
+    h = (rowH - 2) \ 3
+    FOR k = 0 TO 8
+        a = x + (k MOD 3) * SBP_CW: b = y + (k \ 3) * h ' (its last line above the bar's border)
+        LINE (a, b)-(a + SBP_CW, b + h), THEME.BAR_button_border~&, BF
+        LINE (a + 1, b + 1)-(a + SBP_CW - 1, b + h - 1), _IIF(k = ORG_CELL, THEME.BAR_button_on_bg~&, _IIF(SELBAR.hover = SBC_ORIGIN _ANDALSO SELBAR.pad = k, THEME.BAR_button_hover_bg~&, THEME.BAR_button_bg~&)), BF
+    NEXT k
+END SUB
+
+''
+' The pad's button at mx, my (its units) of control i.
+FUNCTION SELBAR_pad_at% (i AS INTEGER, mx AS INTEGER, my AS INTEGER)
+    SELBAR_pad_at% = _MAX(0, _MIN(2, (mx - SB_X(i)) \ SBP_CW)) + 3 * _MAX(0, _MIN(2, (my - SB_Y(i)) \ ((SELBAR_row_h% - 2) \ 3)))
+END FUNCTION
+
+''
+' Is inX, inY (viewport px) on the pad?
+FUNCTION SELBAR_over_pad% (inX AS INTEGER, inY AS INTEGER)
+    DIM i AS INTEGER
+    IF SELBAR_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
+    i = SELBAR_hit%(PSURF_mx%(DP_SELBAR, inX), PSURF_my%(DP_SELBAR, inY))
+    IF i THEN SELBAR_over_pad% = (SB_ID(i) = SBC_ORIGIN)
+END FUNCTION
+
+''
 ' Is id the first control of its group (a divider before it)?
 FUNCTION SELBAR_group_start% (id AS INTEGER)
     SELECT CASE id
@@ -1223,7 +1263,7 @@ FUNCTION SELBAR_group_start% (id AS INTEGER)
         CASE SBC_L_KIND, SBC_SS_OUTLINE, SBC_SS_SIDES, SBC_SS_SNAPV, SBC_SS_SLICES, SBC_SS_RADIUS, SBC_L_FLAT, SBC_SS_ROUND, SBC_SS_MOUTH: SELBAR_group_start% = TRUE
         CASE SBC_L_DICE, SBC_SS_ZDEPTH, SBC_L_LIGHT, SBC_SS_BEVEL, SBC_SS_INNER, SBC_SS_STEM: SELBAR_group_start% = TRUE
         CASE SBC_L_SAMPLE, SBC_FL_TOL, SBC_FL_GRID, SBC_L_BLEND, SBC_SP_SPREAD, SBC_L_AREA, SBC_PK_LOUPE, SBC_L_TMSTOP, SBC_L_TMPUT, SBC_L_TMPAINT, SBC_L_TMWAND, SBC_L_BSHAPE, SBC_L_BRULE, SBC_L_BCOL: SELBAR_group_start% = TRUE
-        CASE SBC_BR_MIX, SBC_BR_TILE, SBC_ER_SMART, SBC_MP_OPAQUE, SBC_MP_BRUSHES, SBC_MV_ROTCCW, SBC_MV_HALF: SELBAR_group_start% = TRUE
+        CASE SBC_BR_MIX, SBC_BR_TILE, SBC_ER_SMART, SBC_MP_OPAQUE, SBC_MP_BRUSHES, SBC_MV_ROTCCW, SBC_MV_HALF, SBC_L_ORIGIN, SBC_L_VSCOPE: SELBAR_group_start% = TRUE
         CASE SBC_CR_APPLY, SBC_CR_TRIM, SBC_VW_FIT: SELBAR_group_start% = TRUE
         CASE SBC_P_AA: SELBAR_group_start% = (CURRENT_TOOL% <> TOOL_BRUSH _ANDALSO CURRENT_TOOL% <> TOOL_DOT) ' (after PIXEL PERFECT: the same group)
     END SELECT
@@ -1262,12 +1302,14 @@ END FUNCTION
 ''
 ' Hover (viewport px): redraw when the control under it changes.
 SUB SELBAR_track (inX AS INTEGER, inY AS INTEGER)
-    DIM h AS INTEGER, i AS INTEGER
+    DIM h AS INTEGER, i AS INTEGER, p AS INTEGER
+    p = -1
     IF SELBAR_is_over_area%(inX, inY) THEN
         i = SELBAR_hit%(PSURF_mx%(DP_SELBAR, inX), PSURF_my%(DP_SELBAR, inY))
         IF i THEN h = SB_ID(i)
+        IF h = SBC_ORIGIN THEN p = SELBAR_pad_at%(i, PSURF_mx%(DP_SELBAR, inX), PSURF_my%(DP_SELBAR, inY))
     END IF
-    IF h <> SELBAR.hover THEN SELBAR.hover = h: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    IF h <> SELBAR.hover _ORELSE p <> SELBAR.pad THEN SELBAR.hover = h: SELBAR.pad = p: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
 
@@ -1317,6 +1359,7 @@ FUNCTION SELBAR_click% (inX AS INTEGER, inY AS INTEGER)
                 END IF
             END IF
         CASE 5 ' a label
+        CASE 6: ORG_pad SELBAR_pad_at%(i, mx, my)
         CASE ELSE
             SELBAR_press id
     END SELECT
@@ -1400,6 +1443,7 @@ SUB SELBAR_press (id AS INTEGER)
         CASE SBC_WP_HARD: CMD_execute_action WRP_ACT_HARD
         CASE SBC_WP_RESET: CMD_execute_action WRP_ACT_RESET
         CASE SBC_GR_K0 TO SBC_GR_TAKE: CMD_execute_action SELBAR_grad_act%(id)
+        CASE SBC_SD_ON0 TO SBC_SD_ON0 + 2: CMD_execute_action VSD_ACT_BOTH + id - SBC_SD_ON0
         CASE SBC_WD_B0 TO SBC_WD_B0 + 2: CFG.WAND_TEXTMODE_BY% = id - SBC_WD_B0: CONFIG_save
         CASE SBC_PK_S0 TO SBC_PK_S0 + 2: CFG.PICKER_SAMPLE% = id - SBC_PK_S0: CONFIG_save
         CASE SBC_PK_SZ0 TO SBC_PK_SZ0 + 2: CFG.PICKER_SAMPLE_SIZE% = 1 + 2 * (id - SBC_PK_SZ0): CONFIG_save
@@ -1534,7 +1578,7 @@ FUNCTION SELBAR_dump$ ()
     END IF
     d = d + "BNDF" + DOCK_n$(CFG.FILL_BANDS% <> 0) + DOCK_n$(CFG.FILL_BANDS_N%) + DOCK_n$(BNDF.drag) + DOCK_n$(BNDF.laid) + DOCK_n$(BNDF.area) + DOCK_n$(BNDF.x0) + DOCK_n$(BNDF.y0) + DOCK_n$(BNDF.x1) + DOCK_n$(BNDF.y1) + CHR$(10) ' (the fill's STYLE BANDS: TOOLS/BAND-FILL)
     IF CFG.FILL_BANDS% THEN d = d + BNDF_dump_row$
-    SELBAR_dump$ = d
+    SELBAR_dump$ = d + ORG_dump$
 END FUNCTION
 
 ''
@@ -1550,6 +1594,10 @@ FUNCTION SELBAR_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
     IF i = 0 THEN EXIT FUNCTION
     id = SB_ID(i)
     txt = SELBAR_tip$(id)
+    IF id = SBC_ORIGIN THEN
+        i = SELBAR_pad_at%(i, PSURF_mx%(DP_SELBAR, inX), PSURF_my%(DP_SELBAR, inY))
+        txt = "Origin: " + ORG_name$(i) + CHR$(10) + txt: id = 300 + i ' (a tooltip for each button)
+    END IF
     IF LEN(txt) THEN SELBAR_tip_at% = id
 END FUNCTION
 
@@ -1689,6 +1737,9 @@ FUNCTION SELBAR_tip$ (id AS INTEGER)
         CASE SBC_GR_S0:      a = "Clamp": b = "Past its ends the gradient keeps its end colours"
         CASE SBC_GR_S0 + 1:  a = "Repeat": b = "Past its end it starts again"
         CASE SBC_GR_S0 + 2:  a = "Mirror": b = "Past its end it runs back"
+        CASE SBC_SD_ON0:     a = "Fill and stroke": b = _IIF(CURRENT_TOOL% = TOOL_FILL, "A click changes the fill and the stroke", "A drag fades the object as one") + ". Click again to let go: then it is what is under the pointer"
+        CASE SBC_SD_ON0 + 1: a = "Only the fill": b = "Wherever the pointer is on an object. Click again to let go: then it is what is under the pointer"
+        CASE SBC_SD_ON0 + 2: a = "Only the stroke": b = "Wherever the pointer is on an object. Click again to let go: then it is what is under the pointer"
         CASE SBC_GR_ON0:     a = "On the fill": b = "The gradient is the objects' fill"
         CASE SBC_GR_ON0 + 1: a = "On the stroke": b = "The gradient is the objects' stroke"
         CASE SBC_GR_C0:      a = "Colors: FG > BG": b = "From the FG color to the BG color"
@@ -1735,6 +1786,7 @@ FUNCTION SELBAR_tip$ (id AS INTEGER)
         CASE SBC_MP_TWIST:   a = "Twist (degrees)": b = "The pen barrel rotation every stroke gets"
         CASE SBC_MP_BRUSHES: a = "MyPaint brushes": b = "Show the MyPaint Brushes palette"
         CASE SBC_MP_SETTINGS: a = "MyPaint brush settings": b = "Show the full MyPaint Brush Settings panel"
+        CASE SBC_ORIGIN: SELBAR_tip$ = "Rotating, scaling and skewing go round it. The middle one resets it": EXIT FUNCTION
         CASE SBC_MV_FLIPH:   a = "Flip horizontal": b = "The selection, or the layer (Home)"
         CASE SBC_MV_FLIPV:   a = "Flip vertical": b = "The selection, or the layer (End)"
         CASE SBC_MV_ROTCCW:  a = "Rotate 90 CCW": b = "The selection, or the layer (<)"

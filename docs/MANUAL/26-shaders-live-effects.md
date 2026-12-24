@@ -27,16 +27,18 @@ A layer with effects has an **fx** badge in the layer panel. Click it to open th
 
 | Control | |
 |---|---|
-| The list | The effects, the last one at the top. Pick one to change it |
-| **UP** / **DOWN** | Change the order. A stroke and then a shadow gives the stroke a shadow too |
-| **COPY** / **DELETE** | The same effect again / take it off |
-| **ON** | Hide it for now |
-| **MIX** | How much of it, in percent |
-| **BLEND** | How it goes over the picture it was made from |
+| The list | A lane for every effect, the last one at the top. Click a name to see that effect's own settings below |
+| The box | Show it, or hide it for now |
+| **MIX** (the slider) | How much of it, in percent. The mouse wheel works over it |
+| **BLEND** (the dropdown) | How it goes over the picture it was made from. The wheel works here too |
+| The three lines on the left | Drag them to change the order. A stroke and then a shadow gives the stroke a shadow too |
+| Right-click a lane | **UP**, **DOWN**, **COPY**, **DELETE** |
 | **APPLY** | Make the effects the layer's own pixels (one undo) |
 | **TO NEW LAYER** | A new layer with what shows. The old one stays, hidden |
 | **SAVE STYLE...** | Keep all of them for other layers |
 | **COPY ALL** / **PASTE ALL** | Take them to another layer |
+
+With the pointer over the list, `Alt+Up` / `Alt+Down` move the picked effect and `Del` takes it off. Each of these is one undo.
 
 Effects on a **group** work on the group as one picture, so a shadow falls from the whole group.
 
@@ -107,6 +109,8 @@ What DRAW gives every shader:
 | `uMouse` | the pointer: x, y, left and right button |
 
 Shaders from ShaderToy that use one pass (`mainImage`, `iTime`, `iResolution`, `iChannel0`) run as they are. Check their license before you share them.
+
+To read any shader or effect without opening it, use **View > INSPECTOR** ([chapter 17](17-history.md)). Its DOCUMENTATION button lists what DRAW gives a shader, with a link to the GLSL reference.
 
 ## From the command line
 

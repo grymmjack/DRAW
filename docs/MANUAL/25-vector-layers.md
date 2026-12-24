@@ -38,7 +38,7 @@ This chapter also covers three tools that work on ordinary picture layers too:
 
 While a vector layer is current the **VECT** menu is on. Right-clicking an object shows the commands for it.
 
-By default objects are drawn with soft edges. **View → ANTI-ALIASING** switches the document to **hard pixels**, where a 1 px line is exactly one pixel wide and no colour in between appears. Objects and nodes land on whole pixels while **VECT → SNAP TO PIXELS** is on.
+By default objects are drawn with soft edges. **View → ANTI-ALIASING** switches the document to **hard pixels**, where a 1 px line is exactly one pixel wide and no colour in between appears. Objects and nodes land on whole pixels while **VECT → SNAP TO PIXELS** is on. For what is off the pixels already, select it and use **VECT → SNAP SELECTION TO PIXELS** (also on the right-click menu): with Direct Select it moves the selected nodes, with the Move tool every node of the selected objects. Shapes that keep their numbers, such as rectangles and stars, are fitted by their box.
 
 ## Drawing on it
 
@@ -70,6 +70,22 @@ The layer keys mean the objects while some are selected: `Ctrl+G` / `Ctrl+Shift+
 
 **VECT → SELECTION SCOPE** says how far a selection reaches: this layer, every vector layer, or the pixel layers as well.
 
+### The origin point
+
+The yellow ring is the **origin**: what rotating, scaling and skewing go round. It shows with the scale handles and with the rotate and skew handles. Scaling goes round it once you have moved it off the middle.
+
+- **Drag the ring** anywhere. Near a corner, a side's middle or the center of the selection it snaps; `Ctrl+Shift` ignores that. The grid and guides catch it too.
+- **ORIGIN** in the Tool Options bar has the same nine spots as buttons.
+- It starts at the center. **Drag it back to the center**, or press the middle button, to reset it. At the center, scaling and skewing hold the opposite side, as if there were no origin.
+- Each object and each group **remembers its own**. It moves and turns with the object, copies take it along, and it is saved in the `.draw` file.
+- Several objects selected have one origin for all of them, which starts at their center. DRAW remembers it until you quit.
+- Flip, Rotate 90, Scale 50% and Scale 2x go round it as well.
+- If the origin is on the very side you drag, the opposite side holds.
+
+A very small object has no ring, because it would cover the object. Use the nine buttons there.
+
+**Edit > Transform**'s Scale, Rotate and Shear have the same ring and buttons, on picture layers too.
+
 ## Editing nodes
 
 **Direct Select** (`A`) is the white arrow. It works on the points of a path; holding `Ctrl` swaps the two arrows.
@@ -91,12 +107,23 @@ The layer keys mean the objects while some are selected: `Ctrl+G` / `Ctrl+Shift+
 
 ## Colours, strokes and styles
 
+On one page, to print: [Stroke, fill and style](../stroke-fill-cheatsheet.pdf).
+
 - With objects selected, any colour you pick goes to them: FG to the strokes, BG to the fills.
 - **Fill** (`F`): a click fills an object with BG, a right-click with FG, `Shift`+click colours the stroke. It lays [gradients and patterns from the Drawer](#gradient-and-pattern-bins) too. **Picker** (`I`) takes both colours from an object.
 - **VECT → FILL AND STROKE** opens the panel with everything: colours, gradient stops, width, ends, joins, dashes, corners, opacity. Only the value you change goes to the selected objects; the rest of their styles stay.
 - `Ctrl+Shift+C` / `Ctrl+Shift+V` **copy and paste a style**. It is CSS text, so it can also come from or go to a web page.
-- A closed shape's stroke lies **on the outline, outside or inside** it: ALIGN in the panel, or **VECT → STROKE**. An open line keeps the setting until you close it.
+- A closed shape's stroke lies **on the outline, outside or inside** it: ALIGN in the panel, or **VECT → STROKE**. An open line keeps the setting until you close it. With hard pixels every side is equally thick: WIDTH 1 OUTSIDE is the ring of pixels just around the shape, INSIDE the shape's own edge pixels.
 - **VECT → STYLE → SET DEFAULT FROM SELECTION** makes new objects in this document look like the selected one. **SAVE DEFAULT AS GLOBAL** does it for all documents.
+
+### RULE: nonzero or evenodd
+
+RULE says what counts as *inside* when a path crosses itself or has another outline within it.
+
+- **NONZERO** fills everything the outline goes round: a five-pointed star drawn in one line is solid. An inner outline is a hole only when it runs the other way round.
+- **EVENODD** switches at every line crossed: in, out, in. The star's middle is empty, and an inner outline is always a hole.
+
+On a plain rectangle or circle they look the same.
 
 ## Gradients
 
@@ -111,12 +138,25 @@ The **Gradient tool** (`Alt+G`) lays a gradient over the selected objects, or on
 
 The **Fill tool** (`F`) lays the Drawer's bins on objects, just as it does on pixels. Pick a gradient (`F2`) or a pattern (`F3`), or use a custom brush, which is laid in tiles. STYLE in Tool Options switches between SOLID, GRADIENT and PATTERN.
 
-1. **Click** an object to fill it, or **drag** across it to place the gradient or move the pattern. The right button turns a gradient round or swaps a pattern's FG and BG. `Shift`+click does the stroke.
+1. **Click** an object to fill it, or **drag** across it to place the gradient or move the pattern. The right button turns a gradient round or swaps a pattern's FG and BG. A click on the stroke colours the stroke, a click inside colours the fill. `Shift`+click does the stroke from anywhere.
 2. The **handles stay up**. A gradient has the Gradient tool's. A pattern has a frame: its first corner moves it, the diamonds stretch it, the far corner sizes it (`Shift`: whole times), and the round one turns it (`Shift` or `Ctrl`: in steps).
 3. **Click another bin** to swap the paint and keep its place.
 4. `Enter`, `Esc` or a click on nothing ends it. Click the object with the Fill tool again to go on later.
 
-The FILL AND STROKE panel has the pattern's scale, turn and place as numbers, with FLIP X and FLIP Y. **FROM: DRAWER** puts the picked bin on every selected object, **FROM: BRUSH** the custom brush in tiles. BRUSH is also a STYLE of the Fill tool, on picture layers too.
+The FILL AND STROKE panel has the pattern's scale, turn and place as numbers, with FLIP X and FLIP Y. A gradient bin's **dither** comes along and is drawn in the object; edit the bin in the GRADIENT EDITOR while its handles are up and the object follows. SVG and PDF files have the gradient smooth, because neither format knows dither (DRAW reads its own SVG files back with it). **FROM: DRAWER** puts the picked bin on every selected object, **FROM: BRUSH** the custom brush. BRUSH is also a STYLE of the Fill tool, on picture layers too.
+
+### A brush as paint
+
+In the FILL AND STROKE panel, **PAINT: BRUSH** paints with your custom brush. The fill and the stroke can each have their own brush, with its own scale, turn and place.
+
+- **Swap it**: with the FILL or STROKE tab open on BRUSH, click another brush in the Drawer. It lies where the old one did.
+- **LAID** (stroke): **TILE** cuts the stroke out of brushes in tiles. **ALONG** sets one brush after the other along the line, with one on every corner and on both ends of an open line.
+- Along the line, **SCALE** is the brush's size (WIDTH and the dashes do not count), **GAP** the pixels between two brushes (less than 0: they overlap), and **FACING** turns each brush with the line (FOLLOW) or leaves it as it is (UPRIGHT). The gaps stretch a little so the brushes come out even.
+- **ALIGN** OUTSIDE or INSIDE sets the brushes beside a closed shape's outline.
+- A turned brush has soft edges when ANTI-ALIASING is on. When it is off it keeps to hard pixels in the brush's own colours.
+- The object keeps a copy of the brush: changing the Drawer bin later does not change the object. Moving, scaling or turning the object leaves the brushes along its line as big as they are.
+
+Plain SVG and PDF files, and OUTLINE STROKE, turn brushes along a line into one picture.
 
 ## Cutting, erasing and combining
 
@@ -165,7 +205,7 @@ To move one object over many frames without drawing it again, give it **keys**:
 | **.rip** | RIPscrip, BBS vector graphics: opens and exports. **VECT → RIPSCRIP PREVIEW** shows the layers as a RIP terminal would. NEW IMAGE → SYSTEMS → RIPSCRIP sets the size and palette |
 | **.bas** | Export QB64 Project writes a vector layer as a SUB: its SVG, or `LINE` and `PSET` statements with hard pixels |
 
-**VECT → SVG → EDIT SVG SOURCE** opens the layer in the text editor from Settings → CODE. Each save redraws the layer; a mistake is reported and changes nothing. The **QB64 SOURCE CODE** panel lists the same source: click a row to select its object.
+**VECT → SVG → EDIT SVG SOURCE** opens the layer in the text editor from Settings → CODE. Each save redraws the layer; a mistake is reported and changes nothing. The [INSPECTOR](17-history.md) (**View → INSPECTOR**) lists the same source: click a row to select its object.
 
 ![A selected rectangle, and its line lit in the SVG source below](images/ch25-svg-source.png)
 
@@ -299,6 +339,12 @@ DRAW draws 3D itself, without the graphics card, so a picture is the same on eve
 ## Transparency
 
 The **Transparency tool** (`Alt+T`) fades objects, or a whole picture layer, from solid to clear along a line. It works like the Gradient tool; its stops are opacities. Turn the wheel over a stop for 5 % steps, or double-click it to type the number.
+
+**The fill and the stroke fade on their own.** Start the drag on the fill to fade the fill, on the stroke to fade the stroke. A mark beside the cursor shows which one it will be: a box for the fill, a slanted line for the stroke, both for the whole object. The Fill and Gradient tools show it too.
+
+**BOTH / FILL / STROKE** in Tool Options hold the Transparency and Fill tools to one, wherever you click. Press the lit one again to let go. BOTH fades the object as one piece; so does a group, always. An object faded as one stays that way until you remove its fade.
+
+**REMOVE** takes every fade of the selected objects, or only the held side's.
 
 On a picture layer the pixels underneath are kept, so the fade can be changed or removed later, even after saving. **Layer → APPLY TRANSPARENCY GRADIENT** makes it final. Flipping, scaling or filling the layer also does.
 

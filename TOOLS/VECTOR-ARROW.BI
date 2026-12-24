@@ -13,7 +13,7 @@
 '
 $INCLUDEONCE
 
-CONST VECA_DO_NONE = 0, VECA_DO_PRESS = 1, VECA_DO_MOVE = 2, VECA_DO_BAND = 3, VECA_DO_BOX = 4, VECA_DO_DONE = 5, VECA_DO_KEY = 6 ' (KEY: TOOLS/VECTOR-ANIM)
+CONST VECA_DO_NONE = 0, VECA_DO_PRESS = 1, VECA_DO_MOVE = 2, VECA_DO_BAND = 3, VECA_DO_BOX = 4, VECA_DO_DONE = 5, VECA_DO_KEY = 6, VECA_DO_ORG = 7 ' (KEY: TOOLS/VECTOR-ANIM; ORG: the origin's ring, TOOLS/ORIGIN)
 
 TYPE VECA_OBJ
     mode AS INTEGER      ' VECA_DO_*: what the button that is down does
@@ -40,6 +40,9 @@ TYPE VECA_OBJ
     by2 AS DOUBLE
     qx AS DOUBLE         ' the far corner of the selecting box
     qy AS DOUBLE
+    og AS INTEGER        ' the selection's origin when the drag began (TRUE = moved off the middle), at gx, gy
+    gx AS DOUBLE
+    gy AS DOUBLE
 END TYPE
 DIM SHARED VECA AS VECA_OBJ
 DIM SHARED VECA_M AS VEC_MATRIX           ' the drag so far

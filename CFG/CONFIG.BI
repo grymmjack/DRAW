@@ -702,7 +702,7 @@ TYPE DRAW_CONFIG
     LAYER_PROPS_PANEL_SCALE         AS SINGLE         ' its own Scale (0 = the UI Scale)
     DRAW_STRING_PANEL               AS INTEGER        ' TRUE = View > DRAW String: the panel shows with a DRAW string layer (GUI/DRAW-STR-PANEL)
     DRAW_STRING_PANEL_SCALE         AS SINGLE         ' its own Scale (0 = the UI Scale)
-    CODE_VIEW_PANEL                 AS INTEGER        ' TRUE = View > QB64 Source Code: CODE MODE's panel (GUI/CODE-VIEW)
+    CODE_VIEW_PANEL                 AS INTEGER        ' TRUE = View > Inspector: CODE MODE's panel (GUI/CODE-VIEW)
     CODE_VIEW_PANEL_SCALE           AS SINGLE         ' its own Scale (0 = the UI Scale)
     CODE_VIEW_EXACT                 AS INTEGER        ' TRUE = its statements are the pixels each step changed (EXACT), not QB64's shapes
     CODE_VIEW_FONT                  AS INTEGER        ' its font: 8 / 14 / 16 = QB64's built-in 8x8 / 8x14 / 8x16, 0 = CODE_VIEW_FONT_FILE
@@ -710,6 +710,7 @@ TYPE DRAW_CONFIG
     CODE_VIEW_FONT_SIZE             AS INTEGER        ' that file's size (its units, 6-64)
     CODE_VIEW_FOLD                  AS INTEGER        ' a step of more than CODE_VIEW_FOLD_ROWS statements starts folded (its twirl opens it)
     CODE_VIEW_FOLD_ROWS             AS INTEGER        ' ... that many (2-9999)
+    INSPECTOR_FACTS                 AS INTEGER        ' the INSPECTOR's facts show beside (above) its rows
     CODE_VIEW_FONT_MONO             AS INTEGER        ' that file loaded MONOSPACE (every character one width); FALSE = its own spacing
     DRAW_STRING_STEP_SPEED          AS INTEGER        ' the panel's step-through PLAY: steps a second (1-60)
     LAYER_PROPS_RANDOM              AS INTEGER        ' its bar's RANDOM AMOUNT, 0-100 % (GUI/LAYER-PROPS)
@@ -819,6 +820,10 @@ TYPE DRAW_CONFIG
     GUIDES_LOCK                     AS INTEGER        ' Guides can not be dragged
     GUIDES_SNAP                     AS INTEGER        ' Tools, moves and slices are pulled to the guides (Ctrl+Shift goes past them)
     SLICES_SNAP                     AS INTEGER        ' ... and to the edges of the slices
+    SNAP_ALL                        AS INTEGER        ' ALL SNAPPING (FALSE: nothing snaps; each keeps its own switch)
+    SNAP_OBJECTS                    AS INTEGER        ' SNAP TO OBJECTS (TOOLS/SNAP)
+    SNAP_ANGLES                     AS INTEGER        ' SNAP ANGLES: lines and turns go by the angles without a key
+    SNAP_REACH                      AS INTEGER        ' how near an object, a guide, a slice pulls (screen pixels)
     SMART_GUIDES_DISTANCE           AS INTEGER        ' Detection distance override (0 = use theme)
     SMART_GUIDES_COLOR_FG           AS _UNSIGNED LONG ' Guide line color override (0 = use theme)
     SMART_GUIDES_OPACITY            AS INTEGER        ' Opacity override (0 = use theme)

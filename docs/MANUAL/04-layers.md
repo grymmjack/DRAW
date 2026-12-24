@@ -19,7 +19,9 @@ DRAW supports up to **64 layers** per canvas. The Layer Panel on the right lists
 | Move to top / bottom | `Ctrl+Shift+]` / `Ctrl+Shift+[` |
 | Rename | Right-click → Rename |
 
-You can also **drag a layer row** with the left mouse button to reorder. The panel shows where it will land: a **line** between two rows, indented as the layer will be, or a **group's row lit up** when it goes into that group. On a group, the top edge of its row means above it and the middle means into it. To put a layer below a group, drop it on the upper half of the next layer, or on the bottom edge of the last row. **Right-click** any layer for the full context menu (rename, duplicate, delete, group, blend mode, etc.). On a short window the menu is taller than the screen: turn the wheel, or rest the pointer on the arrow at its cut edge, and it slides to the rest.
+**Duplicate** copies every selected layer. The copies sit side by side above the topmost one, are selected, and one undo removes them all. If there is no room for all of them, DRAW says so and copies none; *Settings → General → Maximum Layers* raises the limit, up to 256.
+
+You can also **drag a layer row** with the left mouse button to reorder. The panel shows where it will land: a **line** between two rows, indented as the layer will be, or a **group's row lit up** when it goes into that group. On a group, the top edge of its row means above it and the middle means into it. To put a layer below a group, drop it on the upper half of the next layer, or on the bottom edge of the last row. With several layers selected, drag any one of them: they all go, and land side by side in the order they had. Drop them on **+** to duplicate them, on the **folder** to group them, or on **X** to delete them. Each is one undo. **Right-click** any layer for the full context menu (rename, duplicate, delete, group, blend mode, etc.). On a short window the menu is taller than the screen: turn the wheel, or rest the pointer on the arrow at its cut edge, and it slides to the rest.
 
 > 🎨 **Try it — multi-layer sprite**
 > 1. Layer 1: scene/background.
@@ -44,6 +46,18 @@ Each layer row has three persistent controls:
 > 2. Toggle the lock icon on that layer.
 > 3. Take a giant brush and slosh new color over the whole canvas. Notice it only paints inside the silhouette.
 
+### Several layers at once
+
+`Ctrl`+click layers to select more than one. Then a change on any of them goes to all of them:
+
+- **Eye** and **Opacity Lock** — every selected layer becomes what the one you clicked becomes, also when they were mixed before.
+- **Blend mode** — all of them take it.
+- **Opacity** — if they are all the same, they take the new value. If they differ, they go up or down together and keep their distance. You can drag past 0 or 100 % and back, and the distance is still there until you let go.
+
+A click on a layer that is not selected changes only that one.
+
+**Drag** any of the selected layers and they all move, side by side, to the blue line. Hold **`Alt`** in the drag to leave them where they are and put **copies** there: the line turns yellow and shows **+** and how many. One undo takes the copies away again. It works with a single layer too.
+
 ### The layer bar
 
 A bar under the panel's title holds the controls for the **current layer**, and two for **all layers**:
@@ -54,6 +68,23 @@ A bar under the panel's title holds the controls for the **current layer**, and 
 - **Opacity** (the slider) — click or drag along it, use the mouse wheel on it, or point at it and press `1` … `9`, `0` for 10 % … 100 % (anywhere else those keys set the paint opacity).
 
 **Right-click the bar** to put it **at the bottom** (over the buttons), back **at the top**, or **hide** it. With the bar hidden, the layer's right-click menu ends with **Show Layer Bar**. It is also in **Settings → Panels → Layer Bar**, and `LAYER_PANEL_BAR=TOP|BOTTOM|OFF` in `DRAW.cfg`. The Command Palette has **Layer Opacity −10 % / +10 %**, **Show / Hide All Layers** and **Lock All Layers but the Current One / Unlock All**, to put on keys of your own.
+
+### What the marks in a row mean
+
+Names start in one line on the left. Everything DRAW has to say about a layer sits on the right, just before the opacity bar. Rest the pointer on a mark to read what it is.
+
+| Mark | Means |
+|---|---|
+| A picture of the kind, or `[T]` text, `[AI]`, `[C]` clip | What kind of layer it is. Pixel layers have none. On a code layer it is a button: run it again, or open its code. |
+| A blend picture (`PT` for Pass Through) | The blend mode, when it isn't Normal. |
+| `fx` | Live effects. Click it to open them. Dim means switched off, red means one has a mistake. |
+| A crossed-out brush | You can't paint here: a group, or a layer DRAW draws for you. |
+| `[=]` | Same on every frame. |
+| `[R]` | Reference layer: shown, left out of exports. |
+
+When the panel is too narrow for all of them, the ones that only inform go first. `fx` and a code layer's button stay.
+
+A theme can bring its own pictures: `IMAGES/LAYERS/layer-type-text.png`, `layer-icon-fx.png` and so on. DRAW uses each one as soon as it exists.
 
 ### Layer thumbnails
 

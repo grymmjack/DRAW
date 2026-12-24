@@ -83,12 +83,9 @@ cd_wait_idle() { # SECS - until no job runs and nothing is queued
 cd_n_code() { grep -c '^CLAY ' "$CD_DUMPF" 2>/dev/null; }
 cd_ltype() { awk -v s="$1" '$1=="LAYER" && $2==s {print $5; exit}' "$CD_DUMPF"; }
 cd_flash() { sed -n 's/^FLASH //p' "$CD_DUMPF" | head -1; }
-# the code button of layer row ROW (1 = top): the panel's P line + LPGEO (row top + height)
+# the code button of layer row ROW (1 = top): the LMARK lines (GUI/LAYER-MARKS)
 cd_button() {
-    local px py pw ph top rh
-    read -r _ _ _ _ px py pw ph _ <<< "$(grep -m1 -i '^P layers ' "$CD_DUMPF")"
-    read -r _ top rh _ <<< "$(cd_line LPGEO)"
-    BX=$(( px + pw - 19 - 4 )); BY=$(( py + top + ($1 - 1) * rh + (rh - 20) / 2 + 14 ))
+    read -r BX BY <<< "$(awk -v r=$(( $1 - 1 )) '$1 == "LMARK" && $8 == r && $3 == 1 {print $4 + int($6 / 2), $5 + int($7 / 2); exit}' "$CD_DUMPF")"
 }
 cd_cmd() { # never type unless the palette is open: the query would go in as hotkeys
     local try ok=0

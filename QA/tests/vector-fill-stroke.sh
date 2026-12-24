@@ -66,7 +66,7 @@ pt() { grep -m1 '^VECP 1 0 ' "$VX_DUMP" | cut -d' ' -f7-10; }
 # (made on the picture layer: on a vector layer the marquee picks objects)
 row() { click $(( LP_X + LP_W / 2 )) $(( LP_Y + 26 + 20 * $1 )); wait_for 0.4 "layer row $1"; vx_settle; }
 row 1; k b; c 200 100; k m; vn_at 194 94; X0=$AX; Y0=$AY; vn_at 210 110; drag $X0 $Y0 $AX $AY; wait_for 0.4 "marquee"; k ctrl+b; row 0; k v; c 40 60
-press TAB1; press F_BRUSH; P="$(pt)"; w "$(v F_KIND) $P" "PATTERN 1 0 0 1" "FROM BRUSH: the custom brush in tiles"; screenshot "vector-fill-stroke-brush"
+press TAB1; press F_BRUSH; P="$(pt)"; w "$(v F_KIND) $P" "BRUSH 1 0 0 1" "FROM BRUSH: the custom brush in tiles"; screenshot "vector-fill-stroke-brush"
 press F_PFLIPX; w "$(pt)" "-1 0 0 1" "FLIP X"
 press F_PFLIPY; w "$(pt)" "-1 0 0 -1" "FLIP Y"
 undo; undo; undo; w "$(v F_KIND) $(v F_COLOR)" "FLAT #FF0000" "three undos: the flat red"

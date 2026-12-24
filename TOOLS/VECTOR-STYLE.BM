@@ -58,6 +58,7 @@ SUB VECS_op (i AS LONG, op AS INTEGER)
             k = VEC_O(i).fk: c = VEC_O(i).fc: g = VEC_O(i).fg
             VEC_O(i).fk = VEC_O(i).sk: VEC_O(i).fc = VEC_O(i).sc: VEC_O(i).fg = VEC_O(i).sg
             VEC_O(i).sk = k: VEC_O(i).sc = c: VEC_O(i).sg = g
+            g = VEC_O(i).tf: VEC_O(i).tf = VEC_O(i).ts: VEC_O(i).ts = g
             IF VEC_O(i).sw <= 0 THEN VEC_O(i).sw = BRUSH_SIZE_pixels%
     END SELECT
 END SUB
@@ -66,6 +67,7 @@ END SUB
 ' op on the selected objects (those in a selected group too) of the layer in the model.
 SUB VECS_op_all (op AS INTEGER)
     DIM i AS LONG
+    IF op = VECM_ACT_SNAP_SEL THEN VECD_snap_objs: EXIT SUB ' (TOOLS/VECTOR-DIRECT)
     IF op >= VECG_ACT_GROUP THEN VECG_op op: EXIT SUB ' (TOOLS/VECTOR-ARRANGE)
     FOR i = 1 TO VEC_N
         IF VEC_O(i).kind <> VEC_GROUP THEN IF VEC_in_sel%(i) THEN VECS_op i, op
@@ -76,19 +78,22 @@ END SUB
 ' op on the whole selection as one undo step named label; done1 = TRUE: the current layer's
 ' objects have it already.
 SUB VECS_do (op AS INTEGER, label AS STRING, done1 AS INTEGER)
-    DIM s AS STRING, p AS LONG, slot AS INTEGER
+    DIM s AS STRING, p AS LONG, slot AS INTEGER, n AS LONG
     s = VECX_others$
     IF LEN(s) THEN HISTORY_begin_group
     IF VECA_count& > 0 THEN
-        VECX_begin CURRENT_LAYER%
+        VECX_begin CURRENT_LAYER%: n = VECS.num
         IF done1 = 0 THEN VECS_op_all op
-        VECX_commit CURRENT_LAYER%, label
+        IF op = VECM_ACT_SNAP_SEL _ANDALSO VECS.num = n THEN VECX_BEFORE = "" ELSE VECX_commit CURRENT_LAYER%, label ' (nothing was off the grid: no undo step)
     END IF
     p = 1
     DO WHILE p < LEN(s)
         slot = HISTORY_find_layer_slot_by_id%(CVL(MID$(s, p, 4)))
         IF slot THEN
-            IF VECX_use%(slot) THEN VECX_begin slot: VECS_op_all op: VECX_commit slot, label
+            IF VECX_use%(slot) THEN
+                VECX_begin slot: n = VECS.num: VECS_op_all op
+                IF op = VECM_ACT_SNAP_SEL _ANDALSO VECS.num = n THEN VECX_BEFORE = "" ELSE VECX_commit slot, label
+            END IF
         END IF
         p = p + 40 + 4 * CVL(MID$(s, p + 4, 4))
     LOOP
@@ -151,18 +156,20 @@ FUNCTION VECS_at& (x AS DOUBLE, y AS DOUBLE, inside AS INTEGER, what AS INTEGER)
 END FUNCTION
 
 ''
-' The Fill tool pressed on a vector layer: fill = BG (rightBtn: FG), Shift: stroke = FG
-' (rightBtn: BG).
+' The Fill tool pressed on a vector layer: what is under the pointer (TOOLS/VECTOR-SIDE), the
+' fill = BG (rightBtn: FG), the stroke = FG (rightBtn: BG). Shift: the stroke.
 SUB VECS_fill_press (x AS DOUBLE, y AS DOUBLE, rightBtn AS INTEGER)
-    DIM i AS LONG, what AS INTEGER, c AS _UNSIGNED LONG
+    DIM i AS LONG, what AS INTEGER, c AS _UNSIGNED LONG, d AS _UNSIGNED LONG, w AS INTEGER
     IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
     i = VECS_at&(x, y, -1, what)
     IF i = 0 THEN STATUS_flash "FILL: NO OBJECT THERE": EXIT SUB
-    c = _IIF((MODIFIERS.shift% <> 0) = (rightBtn <> 0), VECS_bg~&, VECS_fg~&)
-    IF MODIFIERS.shift% = 0 _ANDALSO rightBtn = 0 _ANDALSO _ALPHA32(c) = 0 _ANDALSO VEC_O(i).fk = VEC_P_NONE THEN STATUS_flash "THE FILL COLOUR (BG) IS NONE - RIGHT-CLICK FILLS WITH FG": EXIT SUB
+    w = VSD_of%(i, x, y)
+    c = _IIF(rightBtn, VECS_fg~&, VECS_bg~&): d = _IIF(rightBtn, VECS_bg~&, VECS_fg~&)
+    IF w = VSD_FILL _ANDALSO rightBtn = 0 _ANDALSO _ALPHA32(c) = 0 _ANDALSO VEC_O(i).fk = VEC_P_NONE THEN STATUS_flash "THE FILL COLOUR (BG) IS NONE - RIGHT-CLICK FILLS WITH FG": EXIT SUB
     VECX_begin CURRENT_LAYER%
-    IF MODIFIERS.shift% THEN VECS_stroke_put i, c ELSE VECS_fill_put i, c
-    VECX_commit CURRENT_LAYER%, _IIF(MODIFIERS.shift%, "Stroke Color", "Fill Color")
+    IF w AND VSD_FILL THEN VECS_fill_put i, c
+    IF w AND VSD_STROKE THEN VECS_stroke_put i, d
+    VECX_commit CURRENT_LAYER%, VECS_label$(_IIF(w = VSD_FILL, VECS_OP_FILL, _IIF(w = VSD_STROKE, VECS_OP_STROKE, VECS_OP_BOTH)))
     HISTORY_saved_this_frame% = TRUE
 END SUB
 

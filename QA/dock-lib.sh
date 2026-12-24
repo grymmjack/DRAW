@@ -763,3 +763,5 @@ dk_seams() {
         fail "$label: seams:${res#*|} [snap $(basename "$keep").png + .dump]"
     fi
 }
+# lm_at ROW WHAT: the middle of a mark in a Layers panel row (0 = top) as "x y" (GUI/LAYER-MARKS: 1 kind / code button, 2 blend, 3 fx, 4 no-paint)
+lm_at() { awk -v r="$1" -v k="$2" '$1 == "LMARK" && $8 == r && $3 == k {print $4 + int($6 / 2), $5 + int($7 / 2); exit}' "$DK_DUMP"; }

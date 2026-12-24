@@ -8,12 +8,11 @@ $INCLUDEONCE
 ' locked); dropped on a ruler or off the canvas it is gone.
 ' SNAPPING (Edit > SNAP TO GUIDES / SNAP TO SLICES, Ctrl+Shift goes past it): the tools that place
 ' things (GDL_tool%, not the free-hand ones), the Move tool's box, slices, the transform handles,
-' vector objects. A guide in reach (GDL_REACH screen pixels) goes before the grid.
+' vector objects. A guide in reach (cfg SNAP_REACH screen pixels) goes before the grid.
 ' QA: GUIDES / GUIDEL dump lines, guides.sh.
 ' =============================================================================
 
 CONST GDL_MAX = 200
-CONST GDL_REACH = 6
 CONST GDL_RULER = 12 ' how thick a ruler is
 CONST GDL_ACT_FIRST = 3740
 CONST GDL_ACT_RULERS = 3740

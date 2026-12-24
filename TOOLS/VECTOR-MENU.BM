@@ -104,6 +104,10 @@ SUB VECM_register_menu (root AS INTEGER)
     MENUBAR_register_submenu_child "TRANSPARENCY TOOL", "Alt+T", root, VGT_ACT_TOOL, c
     MENUBAR_register_submenu_child "OPACITY OF THE STOP...", "", root, VGT_ACT_STOP, c
     MENUBAR_register_submenu_child "REMOVE", "", root, VGT_ACT_REMOVE, c
+    MENUBAR_register_submenu_divider root, c
+    MENUBAR_register_submenu_child "HOLD TO BOTH", "", root, VSD_ACT_BOTH, c: MENUBAR_last_checkbox VSD_ACT_BOTH
+    MENUBAR_register_submenu_child "HOLD TO THE FILL", "", root, VSD_ACT_BOTH + 1, c: MENUBAR_last_checkbox VSD_ACT_BOTH + 1
+    MENUBAR_register_submenu_child "HOLD TO THE STROKE", "", root, VSD_ACT_BOTH + 2, c: MENUBAR_last_checkbox VSD_ACT_BOTH + 2
     c = MENUBAR_register_submenu_parent%("GRADIENT", root)
     MENUBAR_register_submenu_child "GRADIENT TOOL", "Alt+G", root, VGR_ACT_TOOL, c
     MENUBAR_register_submenu_divider root, c
@@ -232,6 +236,7 @@ SUB VECM_register_menu (root AS INTEGER)
     MENUBAR_register_item "ANTI-ALIASING AS IN SETTINGS", "", root, VECM_ACT_AA_GLOBAL, TRUE, FALSE
     MENUBAR_register_item "RIPSCRIP PREVIEW", "", root, VRP_ACT_PREVIEW, TRUE, FALSE
     MENUBAR_register_item "SNAP TO PIXELS", "", root, VECM_ACT_SNAP, TRUE, FALSE
+    MENUBAR_register_item "SNAP SELECTION TO PIXELS", "", root, VECM_ACT_SNAP_SEL, FALSE, FALSE
     MENUBAR_register_item "VECTOR SETTINGS...", "", root, VECM_ACT_SETTINGS, FALSE, FALSE
 END SUB
 
@@ -303,6 +308,7 @@ SUB VECM_register_commands
     CMD_register "Vector: Drawing Mode Object (marquees and lassos select)", "", CMD_CAT_LAYER, VECM_ACT_OBJECT
     CMD_register "Vector: Stroke Cut Edges (toggle)", "", CMD_CAT_LAYER, VECM_ACT_CUT
     CMD_register "Vector: Snap to Pixels (toggle)", "", CMD_CAT_LAYER, VECM_ACT_SNAP
+    CMD_register "Vector: Snap Selection to Pixels (the selected nodes or objects)", "", CMD_CAT_LAYER, VECM_ACT_SNAP_SEL
     CMD_register "Vector: Anti-Aliasing as in Settings", "", CMD_CAT_LAYER, VECM_ACT_AA_GLOBAL
     CMD_register "Vector: Settings...", "", CMD_CAT_LAYER, VECM_ACT_SETTINGS
     CMD_register "Direct Select Tool (nodes of vector objects)", "A", CMD_CAT_TOOL, VECD_ACT_TOOL
@@ -350,6 +356,9 @@ SUB VECM_register_commands
     CMD_register "Transparency: Opacity of the Picked Stop", "", CMD_CAT_TOOL, VGT_ACT_STOP
     CMD_register "Remove Transparency Gradient", "", CMD_CAT_LAYER, VGT_ACT_REMOVE
     CMD_register "Apply Transparency Gradient to the Pixels", "", CMD_CAT_LAYER, VGT_ACT_BAKE
+    CMD_register "Fill / Transparency Tool: Hold to Fill and Stroke", "", CMD_CAT_TOOL, VSD_ACT_BOTH
+    CMD_register "Fill / Transparency Tool: Hold to the Fill", "", CMD_CAT_TOOL, VSD_ACT_BOTH + 1
+    CMD_register "Fill / Transparency Tool: Hold to the Stroke", "", CMD_CAT_TOOL, VSD_ACT_BOTH + 2
     CMD_register "Gradient Tool: Linear", "", CMD_CAT_TOOL, VGR_ACT_SHAPE
     CMD_register "Gradient Tool: Radial", "", CMD_CAT_TOOL, VGR_ACT_SHAPE + 1
     CMD_register "Gradient Tool: Conical", "", CMD_CAT_TOOL, VGR_ACT_SHAPE + 2
@@ -379,6 +388,7 @@ FUNCTION VECM_checked% (act AS INTEGER)
         CASE VECS_ACT_CAP TO VECS_ACT_DASH_LAST, VECS_ACT_ALIGN TO VECS_ACT_ALIGN + 2: VECM_checked% = VECS_checked%(act)
         CASE VECD_ACT_HANDLES: VECM_checked% = (VECD.hideH = 0)
         CASE VGR_ACT_SHAPE TO VGR_ACT_LAST: VECM_checked% = VGR_on%(act)
+        CASE VSD_ACT_BOTH TO VSD_ACT_BOTH + 2: VECM_checked% = VSD_on%(act)
     END SELECT
 END FUNCTION
 
@@ -390,6 +400,7 @@ FUNCTION VECM_enabled% (act AS INTEGER)
         CASE VOL_ACT_STROKE: VECM_enabled% = VECA_has%
         CASE VANM_ACT_POS TO VANM_ACT_NEXT: VECM_enabled% = (LEN(VANM_refusal$) = 0)
         CASE VBL_ACT_UNION TO VBL_ACT_DIVIDE: IF VECA_has% THEN VECM_enabled% = (VECA_count& > 1) ELSE VECM_enabled% = 0
+        CASE VECM_ACT_SNAP_SEL: VECM_enabled% = VECA_has%
         CASE VECD_ACT_CUSP TO VECD_ACT_CURVE: VECM_enabled% = VECD_ready%
         CASE VECM_ACT_STYLE_GLOBAL, VECM_ACT_STYLE_RESET: VECM_enabled% = (LEN(VECM_CSS) > 0)
     END SELECT
@@ -424,12 +435,15 @@ SUB VECM_action (act AS INTEGER)
         CASE VECM_ACT_SNAP
             CFG.VECTOR_SNAP% = (CFG.VECTOR_SNAP% = 0): CONFIG_save
             STATUS_flash "OBJECTS SNAP TO PIXELS: " + _IIF(CFG.VECTOR_SNAP%, "ON", "OFF")
+            SNP_said VECM_ACT_SNAP
+        CASE VECM_ACT_SNAP_SEL: VECD_snap_sel
         CASE VECM_ACT_AA_GLOBAL
             VECM.aa = -1: CANVAS_DIRTY% = TRUE
             STATUS_flash "VECTOR ANTI-ALIASING AS IN SETTINGS: " + _IIF(VECM_aa%, "ON", "OFF")
         CASE VECM_ACT_SETTINGS: SETTINGS_open_at SETTINGS_TAB_VECTOR, ""
         CASE VECD_ACT_TOOL TO VECD_ACT_LAST: VECD_action act ' Direct Select (TOOLS/VECTOR-DIRECT)
         CASE VGR_ACT_TOOL TO VGR_ACT_LAST, VGT_ACT_TOOL TO VGT_ACT_STOP: VGR_action act ' the Gradient tool (TOOLS/VECTOR-GRAD)
+        CASE VSD_ACT_BOTH TO VSD_ACT_BOTH + 2: VSD_action act ' BOTH / FILL / STROKE (TOOLS/VECTOR-SIDE)
         CASE VECG_ACT_GROUP TO VECG_ACT_LAST: VECG_action act ' arrange (TOOLS/VECTOR-ARRANGE)
         CASE VECW_ACT_FILL TO VECW_ACT_LAST: VECW_action act ' SELECT SAME (TOOLS/VECTOR-WAND)
         CASE VECS_ACT_COPY, VECS_ACT_PASTE: VECS_style_action act
@@ -527,6 +541,7 @@ SUB VECM_menu_build
         VECM_row n, "INVERTED CORNER", "", VECD_ACT_INVERT, -1
         VECM_row n, "SHARP CORNER", "", VECD_ACT_SHARP, -1
         VECM_row n, "CORNER RADIUS...", "", VECD_ACT_RADIUS, -1
+        VECM_row n, "SNAP TO PIXELS", "", VECM_ACT_SNAP_SEL, -1
         VECM_line n
         VECM_row n, "COPY OBJECT", "Ctrl+C", 303, s
         VECM_row n, "SET DEFAULT STYLE FROM IT", "", VECM_ACT_STYLE_SET, s
@@ -547,6 +562,7 @@ SUB VECM_menu_build
     IF VECG_group_in% THEN VECM_row n, "UNGROUP", "Ctrl+Shift+G", VECG_ACT_UNGROUP, s
     VECM_row n, "TO THE FRONT", "Ctrl+Shift+]", VECG_ACT_FRONT, s
     VECM_row n, "TO THE BACK", "Ctrl+Shift+[", VECG_ACT_BACK, s
+    VECM_row n, "SNAP TO PIXELS", "", VECM_ACT_SNAP_SEL, s
     IF VECA_count& > 1 THEN
         VECM_line n
         VECM_row n, "UNION", "", VBL_ACT_UNION, -1
