@@ -43,6 +43,12 @@ updates them too. QB64 `PRINT #` writes CRLF on Linux as well, so read them with
 - File names: `EXPLX_safe_file$` (characters a file can't hold become `_`); folders
   `EXPLX_safe_dir$` (`A-Z a-z 0-9 _ -`).
 
+- **`@GROUP@` in the destination** (`EXPLX_by_group%`; separate files only): `EXPLX_dest$` = the folder
+  above the part with `@GROUP@` (sheets, data files and the program go there), `EXPLX_dest_rest$` = the
+  rest with the nearest group's name, which leads each item's `rel` / `keyStr` (so the same name in two
+  groups gets no `-2`). GROUP FOLDERS is greyed; layers in no group are left out, counted in
+  `EXPL_NO_GROUP` and said in the summary and the report (`EXPLX_no_group$`).
+
 ## Writing (`EXPLX_run%`)
 
 - Images: nearest-neighbour `_PUTIMAGE` with `_DONTBLEND`, `_SAVEIMAGE`.

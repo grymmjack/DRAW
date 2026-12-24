@@ -10,6 +10,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Apple and C=64 files**: Apple ][ hi-res, double hi-res and lo-res, IIGS super hi-res and 3200 color, MacPaint; Koala, Art Studio, Advanced Art Studio, Doodle, Amica, SpritePad, and a program that shows the picture. Also straight onto a `.dsk` or `.d64` disk image. DRAW opens the picture formats too.
 - **Color clashes before you export**: the places that break a machine's color rules are outlined in the preview, and CLASH LAYER draws them over your picture so you can fix them.
 - New SYSTEMS presets in NEW IMAGE: Apple ][ DOUBLE HIRES, APPLE IIGS, C=64 SPRITES.
+- **EXPORT LAYERS**: `@GROUP@` in the destination sends each layer to its group's folder, such as `ASSETS/THEMES/@GROUP@/IMAGES/TOOLBOX`.
+- **3D workspace**: Rotate, Scale, Orbit Camera and Add Light in the toolbox, the 3D panel open. The Move tool (`V`) makes a drag move again.
 - **APPLE2GS (16)** palette: the Apple IIGS's standard 320-mode colors. The APPLE IIGS preset starts with it.
 - **Vector layers** (Layer > NEW LAYER OF KIND > NEW VECTOR LAYER; manual Ch. 25): the line, shape, Smart Shape, Bezier and Brush tools make objects that stay editable. Pick, move, scale, rotate and skew them with the Move tool, group, align and arrange them, and draw them with soft edges or as hard pixels (View > ANTI-ALIASING).
 - **Direct Select** (`A`): move nodes and handles, bend curves, insert and delete nodes with the shape refitted, and round, chamfer or scoop out corners that can go back to sharp.

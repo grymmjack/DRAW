@@ -17,6 +17,8 @@
 #   - SAVE a preset / pick it from the list / DELETE it (asks)
 #   - the last export's choices open next time; the recent destinations list
 #   - files already there: EXPORT asks before replacing them; No keeps them
+#   - @GROUP@ in the destination: each layer to its group's place, no group folder on top, the
+#     layers in no group left out and counted; the data files above it
 #   - Esc cancels (nothing written)
 #
 # The dialog writes <DOCK_DUMP>.expl while it is up: EXPL (open / result /
@@ -194,6 +196,19 @@ el_click EXPORT; wait_for 0.8 "asks"; key Escape; wait_for 0.6 "No"; el_read
 [[ "$EL_OPEN" == 1 && $(qa_mtime "$EL_DIR/out/Body.png") -lt 1000000000 ]] && pass "files there: asks; No writes nothing, the dialog stays" || fail "no: $(el_s)"
 el_click EXPORT; wait_for 0.8 "asks"; key Return; wait_for 1.0 "Yes"; el_done "$EL_N/out"
 [[ "$EL_OPEN $EL_RES" == "0 1" && $(qa_mtime "$EL_DIR/out/Body.png") -gt 1000000000 ]] && pass "Yes replaces them" || fail "yes: $(el_s)"
+
+# --- @GROUP@ in the destination (Rick 2026-12-23: THEMES/@GROUP@/IMAGES/TOOLBOX) ---
+el_open
+el_click GROUP_DIRS; el_click JSON
+el_type F:DEST "$EL_N/themes/@GROUP@/IMAGES/TOOLBOX"; key Tab; wait_for 0.3 "Tab"; dk_park; wait_for 0.3 "off the fields"; el_read
+[[ "$EL_SUM" == "3 LAYERS - 4 FILES - 4 NOT IN A GROUP, LEFT OUT" ]] && pass "summary: $EL_SUM" || fail "summary: $EL_SUM"
+el_xy GROUP_DIRS; [[ "$NDIS" == 1 ]] && pass "STORE GROUPS IN FOLDERS greyed: the destination has the group" || fail "group dirs dis $NDIS"
+screenshot "export-layers-group-dest"
+el_click EXPORT; el_done "$EL_N/themes/@GROUP@/IMAGES/TOOLBOX"
+EL_LIST_OUT=$(cd "$EL_DIR/themes" 2>/dev/null && find . -type f | LC_ALL=C sort | tr '\n' ' ')
+[[ "$EL_LIST_OUT" == "./FX/IMAGES/TOOLBOX/Sparks.png ./Hero/IMAGES/TOOLBOX/Body.png ./Hero/IMAGES/TOOLBOX/Head.png ./hero.json " ]] \
+    && pass "each layer in its group's IMAGES/TOOLBOX, the JSON above them" || fail "files: $EL_LIST_OUT"
+grep -q '"Hero/IMAGES/TOOLBOX/Body.png"' "$EL_DIR/themes/hero.json" 2>/dev/null && pass "the JSON says where each file is" || fail "json: $(head -c 400 "$EL_DIR/themes/hero.json" 2>/dev/null)"
 
 # --- Esc cancels: nothing written ---
 el_open
