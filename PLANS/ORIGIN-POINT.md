@@ -17,7 +17,7 @@ Asked for by Rick, 2026-12-24, and built that day after the mockup (https://clau
 2. Several objects: one origin for the selection, starting at the center; each object keeps its own.
 3. Flip, Rotate 90, Half and 2x go round it too.
 4. The nine buttons are in the Move tool's Tool Options.
-5. The ring shows with rotate + skew; with scale once it is moved.
+5. The ring shows with rotate + skew; with scale once it is moved. (Changed by Rick after trying it, 2026-12-24: always, with scale in the middle too.)
 6. Scale / Rotate / Shear of Edit > Transform get the same, pixel layers too.
 7. Built before fade per side, the effect lanes and the snapping bar.
 

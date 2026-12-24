@@ -31,7 +31,7 @@ back; start rotate; [[ "$(own)" == 0 ]] && pass "Esc: the ring as it was" || fai
 start shear; pad 3; near $X1 $(( (Y1 + Y2) / 2 )) "Shear: the left's middle"
 kdrag $X2 $Y1 $(( X2 + 20 )) $Y1
 qw "$((X1 + 20)) $Y1 $((X2 + 20)) $Y1 $((X2 - 20)) $Y2 $((X1 - 20)) $Y2" "the edge across goes the other way"; back
-start scale; [[ "$(org | cut -d' ' -f6)" == 0 ]] && pass "Scale: no ring until it is moved" || fail "Scale: $(org)"
+start scale; [[ "$(org | cut -d' ' -f6)" == 1 ]] && pass "Scale: the ring in the middle" || fail "Scale: $(org)"
 pad 1; near $(( (X1 + X2) / 2 )) $Y1 "the pad's top"
 kdrag $X2 $Y2 $(( X2 + 10 )) $(( Y2 + 10 ))
 qw "$((X1 - 10)) $Y1 $((X2 + 10)) $Y1 $((X2 + 10)) $((Y2 + 10)) $((X1 - 10)) $((Y2 + 10))" "both sides go out from it"; back

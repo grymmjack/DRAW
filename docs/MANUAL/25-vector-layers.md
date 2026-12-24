@@ -72,7 +72,7 @@ The layer keys mean the objects while some are selected: `Ctrl+G` / `Ctrl+Shift+
 
 ### The origin point
 
-The yellow ring is the **origin**: what rotating, scaling and skewing go round. It shows with the rotate and skew handles, and with the scale handles once you have moved it.
+The yellow ring is the **origin**: what rotating, scaling and skewing go round. It shows with the scale handles and with the rotate and skew handles. Scaling goes round it once you have moved it off the middle.
 
 - **Drag the ring** anywhere. Near a corner, a side's middle or the center of the selection it snaps; `Ctrl+Shift` ignores that. The grid and guides catch it too.
 - **ORIGIN** in the Tool Options bar has the same nine spots as buttons.
