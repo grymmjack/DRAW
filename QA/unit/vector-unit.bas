@@ -100,6 +100,7 @@ VEC_grad_get "L0 0 10 0 0 0 0 1 0 0 1 0 0|0 #FF000000 .5|1 #FFFFFFFF .5"
 check "middle", HEX$(VEC_grad_at~&(.5)), "FF808080"
 VEC_GS(0).md = .25: check "midpoint at a quarter", HEX$(VEC_grad_at~&(.25)), "FF808080"
 s = VEC_grad$: VEC_grad_get s: check "text round trip", VEC_grad$, s
+VEC_G.dm = 2: VEC_G.ds = .5: t = VEC_grad$: VEC_G.dm = 0: VEC_grad_get t: check "a dither's round trip", STR$(VEC_G.dm) + STR$(VEC_G.ds) + STR$(VEC_G.n) + VEC_grad$, " 2 .5 2" + t: VEC_grad_get s: check "and none", STR$(VEC_G.dm), " 0"
 check "short text", VEC_stops$, "0:000000:250;1000:FFFFFF"
 VEC_stops_get "1000:80FF0000;0:00FF00:300;500:0000FF;x;700:12": check "short text read", VEC_stops$, "0:00FF00:300;500:0000FF;1000:80FF0000"
 VEC_grad_flip: check "flipped", VEC_stops$, "0:80FF0000;500:0000FF:700;1000:00FF00"

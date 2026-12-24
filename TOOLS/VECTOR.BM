@@ -1063,14 +1063,17 @@ END FUNCTION
 
 SUB VEC_grad_get (s AS STRING)
     DIM p AS LONG, e AS LONG, i AS LONG, ok AS INTEGER, t AS STRING
-    VEC_G.n = 0: VEC_mat_set VEC_G.m, 1, 0, 0, 1, 0, 0
+    VEC_G.n = 0: VEC_G.dm = 0: VEC_mat_set VEC_G.m, 1, 0, 0, 1, 0, 0
     IF LEN(s) = 0 THEN VEC_G.kind = 0: EXIT SUB
     VEC_G.kind = INSTR("LRC", LEFT$(s, 1)): i = 2: IF VEC_G.kind = 0 THEN EXIT SUB ' (a pattern)
     VEC_G.x1 = DSTR_sv_num#(s, i, ok): VEC_G.y1 = DSTR_sv_num#(s, i, ok): VEC_G.x2 = DSTR_sv_num#(s, i, ok): VEC_G.y2 = DSTR_sv_num#(s, i, ok)
     VEC_G.fx = DSTR_sv_num#(s, i, ok): VEC_G.fy = DSTR_sv_num#(s, i, ok): VEC_G.spread = DSTR_sv_num#(s, i, ok)
     VEC_G.m.a = DSTR_sv_num#(s, i, ok): VEC_G.m.b = DSTR_sv_num#(s, i, ok): VEC_G.m.c = DSTR_sv_num#(s, i, ok)
     VEC_G.m.d = DSTR_sv_num#(s, i, ok): VEC_G.m.e = DSTR_sv_num#(s, i, ok): VEC_G.m.f = DSTR_sv_num#(s, i, ok)
-    p = INSTR(s, "|")
+    p = INSTR(s, "|"): VEC_G.dm = 0: VEC_G.ds = 0
+    IF p > i THEN ' (a dither: two more numbers)
+        t = MID$(s, i, p - i): i = 1: VEC_G.dm = DSTR_sv_num#(t, i, ok): VEC_G.ds = DSTR_sv_num#(t, i, ok)
+    END IF
     DO WHILE p > 0 _ANDALSO VEC_G.n < VEC_STOP_MAX
         e = INSTR(p + 1, s, "|"): IF e = 0 THEN e = LEN(s) + 1
         t = MID$(s, p + 1, e - p - 1): i = 1
@@ -1087,6 +1090,7 @@ FUNCTION VEC_grad$
     IF VEC_G.kind = 0 _ORELSE VEC_G.n = 0 THEN EXIT FUNCTION
     s = MID$("LRC", VEC_G.kind, 1) + VEC_f$(VEC_G.x1) + " " + VEC_f$(VEC_G.y1) + " " + VEC_f$(VEC_G.x2) + " " + VEC_f$(VEC_G.y2) + " " + VEC_f$(VEC_G.fx) + " " + VEC_f$(VEC_G.fy) + " " + _TRIM$(STR$(VEC_G.spread))
     s = s + " " + VEC_n6$(VEC_G.m.a) + " " + VEC_n6$(VEC_G.m.b) + " " + VEC_n6$(VEC_G.m.c) + " " + VEC_n6$(VEC_G.m.d) + " " + VEC_f$(VEC_G.m.e) + " " + VEC_f$(VEC_G.m.f)
+    IF VEC_G.dm THEN s = s + STR$(VEC_G.dm) + " " + VEC_f$(VEC_G.ds)
     FOR k = 0 TO VEC_G.n - 1
         s = s + "|" + VEC_f$(VEC_GS(k).pos) + " #" + RIGHT$("00000000" + HEX$(VEC_GS(k).col), 8) + " " + VEC_f$(VEC_GS(k).md)
     NEXT k
@@ -1763,6 +1767,7 @@ FUNCTION VEC_def$ (g AS STRING, u AS VEC_MATRIX, flags AS INTEGER, defs AS STRIN
         IF VEC_G.kind = 3 _ANDALSO (flags AND VEC_SVG_DRAW) THEN s = s + VEC_at$("draw:kind", "conical") ' (SVG has none: linear elsewhere)
     END IF
     IF VEC_G.spread THEN s = s + VEC_at$("spreadMethod", VEC_word$("pad reflect repeat", VEC_G.spread))
+    IF VEC_G.dm > 0 _ANDALSO (flags AND VEC_SVG_DRAW) <> 0 THEN s = s + VEC_at$("draw:dither", _TOSTR$(VEC_G.dm) + " " + VEC_f$(VEC_G.ds)) ' (smooth elsewhere)
     IF ABS(m.a - 1) + ABS(m.b) + ABS(m.c) + ABS(m.d - 1) + ABS(m.e) + ABS(m.f) > 0.0000001 THEN s = s + VEC_at$("gradientTransform", VEC_mat_css$(m))
     s = s + ">"
     FOR k = 0 TO VEC_G.n - 1
@@ -2245,6 +2250,7 @@ FUNCTION VEC_grad_read$ (t AS STRING, id AS STRING, i AS LONG)
         VEC_G.x1 = VEC_gnum#(tg, "x1", 0): VEC_G.y1 = VEC_gnum#(tg, "y1", 0): VEC_G.x2 = VEC_gnum#(tg, "x2", 1): VEC_G.y2 = VEC_gnum#(tg, "y2", 0): VEC_G.fx = 0: VEC_G.fy = 0
     END IF
     VEC_G.spread = VEC_word_of%("pad reflect repeat", LCASE$(DSTR_sv_attr$(tg, "spreadMethod")))
+    v = DSTR_sv_attr$(tg, "draw:dither"): r = 1: VEC_G.dm = _MAX(0, _MIN(99, DSTR_sv_num#(v, r, ok))): VEC_G.ds = _MAX(0, _MIN(1, DSTR_sv_num#(v, r, ok)))
     ms = DSTR_sv_xform$(DSTR_sv_attr$(tg, "gradientTransform"))
     VEC_mat_set m, DSTR_sv_mv#(ms, 0), DSTR_sv_mv#(ms, 1), DSTR_sv_mv#(ms, 2), DSTR_sv_mv#(ms, 3), DSTR_sv_mv#(ms, 4), DSTR_sv_mv#(ms, 5)
     ' the stops

@@ -19,6 +19,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Styles**: the FILL AND STROKE panel (stroke width, ends, joins, dashes, gradient stops), COPY / PASTE STYLE (`Ctrl+Shift+C` / `V`) as CSS, a default style per document, and SELECT SAME with the Magic Wand.
 - **Gradient tool** (`Alt+G`): linear, radial and conical gradients with handles, colour stops and midpoints on the canvas, on vector objects and in characters on TEXTMODE layers.
 - **Gradient and pattern bins on vectors**: the Fill tool lays the Drawer's gradients, patterns or the custom brush on objects with a click or a drag. Handles then move, stretch, size and turn them, and another bin swaps the paint in place.
+- **Fill Adjust**: a custom brush no longer covers the handles while you adjust the fill.
 - **Stroke align**: a closed shape's stroke on its outline, outside or inside it.
 - **Cutting**: drag part of an object away with any marquee or lasso and it is cut along the selection. The Eraser cuts objects too. VECT > PATH has UNION, SUBTRACT, INTERSECT, EXCLUDE, DIVIDE and OUTLINE STROKE.
 - **TRACE BITMAP**: a picture as smooth outlines, as colour shapes, as smoothed pixel art or as its exact pixels, with a before / after preview and presets. TEXT TO OUTLINES and TEXTMODE TO RECTANGLES make shapes from text and text art.

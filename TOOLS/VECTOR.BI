@@ -133,6 +133,8 @@ TYPE VEC_GRAD_OBJ
     spread AS INTEGER ' 0 pad, 1 reflect, 2 repeat
     m AS VEC_MATRIX
     n AS INTEGER
+    dm AS INTEGER ' its dither: 0 none, else a GJ_IMGADJ_DITHER_* + 1 (one DITHER_get_threshold! knows)
+    ds AS DOUBLE ' how strong, 0 - 1
 END TYPE
 CONST VEC_STOP_MAX = 64
 DIM SHARED VEC_G AS VEC_GRAD_OBJ, VEC_GS(0 TO VEC_STOP_MAX) AS VEC_STOP

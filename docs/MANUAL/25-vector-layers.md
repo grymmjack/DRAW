@@ -100,6 +100,15 @@ On one page, to print: [Stroke, fill and style](../stroke-fill-cheatsheet.pdf).
 - A closed shape's stroke lies **on the outline, outside or inside** it: ALIGN in the panel, or **VECT → STROKE**. An open line keeps the setting until you close it. With hard pixels every side is equally thick: WIDTH 1 OUTSIDE is the ring of pixels just around the shape, INSIDE the shape's own edge pixels.
 - **VECT → STYLE → SET DEFAULT FROM SELECTION** makes new objects in this document look like the selected one. **SAVE DEFAULT AS GLOBAL** does it for all documents.
 
+### RULE: nonzero or evenodd
+
+RULE says what counts as *inside* when a path crosses itself or has another outline within it.
+
+- **NONZERO** fills everything the outline goes round: a five-pointed star drawn in one line is solid. An inner outline is a hole only when it runs the other way round.
+- **EVENODD** switches at every line crossed: in, out, in. The star's middle is empty, and an inner outline is always a hole.
+
+On a plain rectangle or circle they look the same.
+
 ## Gradients
 
 The **Gradient tool** (`Alt+G`) lays a gradient over the selected objects, or on a TEXTMODE layer in characters. Drag from where it starts to where it ends; `Shift` keeps it level or upright, `Ctrl+Shift` snaps to the angle steps, as for lines.
@@ -118,7 +127,7 @@ The **Fill tool** (`F`) lays the Drawer's bins on objects, just as it does on pi
 3. **Click another bin** to swap the paint and keep its place.
 4. `Enter`, `Esc` or a click on nothing ends it. Click the object with the Fill tool again to go on later.
 
-The FILL AND STROKE panel has the pattern's scale, turn and place as numbers, with FLIP X and FLIP Y. **FROM: DRAWER** puts the picked bin on every selected object, **FROM: BRUSH** the custom brush in tiles. BRUSH is also a STYLE of the Fill tool, on picture layers too.
+The FILL AND STROKE panel has the pattern's scale, turn and place as numbers, with FLIP X and FLIP Y. A gradient bin's **dither** comes along and is drawn in the object; edit the bin in the GRADIENT EDITOR while its handles are up and the object follows. SVG and PDF files have the gradient smooth, because neither format knows dither (DRAW reads its own SVG files back with it). **FROM: DRAWER** puts the picked bin on every selected object, **FROM: BRUSH** the custom brush in tiles. BRUSH is also a STYLE of the Fill tool, on picture layers too.
 
 ## Cutting, erasing and combining
 

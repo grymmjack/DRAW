@@ -99,6 +99,9 @@ struct Paint {
     double x1, y1, x2, y2, fx, fy, m[6]; // m: from the picture to the gradient
     std::vector<uint32_t> lut; // a gradient's colours; a tile's pixels, tw x th (m: from the picture to them)
     int tw, th;
+    std::vector<float> thr, mu; // a gradient's dither: thresholds of dw x dh pixels; how far lut[i] is from ma[i] to mb[i]
+    std::vector<uint32_t> ma, mb;
+    int dw, dh; double dk; // dk: how much of it shows
 };
 
 struct State {
@@ -153,7 +156,13 @@ inline uint32_t paint_at(const Paint &p, int x, int y) {
     if (p.kind != 2) return p.col;
     double t = spread(grad_t(p, x + .5, y + .5), p.spread);
     int n = (int)p.lut.size(), i = (int)(t * (n - 1) + .5);
-    return p.lut[i < 0 ? 0 : i >= n ? n - 1 : i];
+    i = i < 0 ? 0 : i >= n ? n - 1 : i;
+    if (p.thr.empty() || (int)p.mu.size() != n) return p.lut[i];
+    uint32_t c = p.mu[i] < p.thr[(size_t)(y % p.dh) * p.dw + x % p.dw] ? p.ma[i] : p.mb[i], s = p.lut[i], r = 0;
+    if (p.mu[i] <= 0) c = p.ma[i];
+    if (p.dk >= 1) return c;
+    for (int sh = 0; sh < 32; sh += 8) { double a = (s >> sh) & 255, b = (c >> sh) & 255; r |= (uint32_t)(int)(a + (b - a) * p.dk + .5) << sh; }
+    return r;
 }
 
 inline void over(uint32_t &d, uint32_t s, double k) {
@@ -547,7 +556,7 @@ inline void vg_flat(uint32_t col) { vgeom::Paint &p = vgeom::st().paint; p.kind 
 // vg_nomask). lut: n colours along it, 4 bytes each. m: picture -> gradient.
 inline void vg_grad(int32_t mask, int32_t shape, int32_t spread, double x1, double y1, double x2, double y2, double fx, double fy) {
     vgeom::Paint &p = mask ? vgeom::st().mask : vgeom::st().paint;
-    p.kind = 2; p.shape = shape; p.spread = spread; p.x1 = x1; p.y1 = y1; p.x2 = x2; p.y2 = y2; p.fx = fx; p.fy = fy; p.col = 0;
+    p.kind = 2; p.shape = shape; p.spread = spread; p.x1 = x1; p.y1 = y1; p.x2 = x2; p.y2 = y2; p.fx = fx; p.fy = fy; p.col = 0; p.thr.clear();
 }
 inline void vg_grad_m(int32_t mask, double a, double b, double c, double d, double e, double f) {
     vgeom::Paint &p = mask ? vgeom::st().mask : vgeom::st().paint;
@@ -556,6 +565,17 @@ inline void vg_grad_m(int32_t mask, double a, double b, double c, double d, doub
 inline void vg_grad_lut(int32_t mask, const char *lut, int32_t n) {
     vgeom::Paint &p = mask ? vgeom::st().mask : vgeom::st().paint;
     p.lut.resize(n); if (n > 0) memcpy(&p.lut[0], lut, (size_t)n * 4);
+}
+// The gradient just given is dithered: mix = for each of its n colours the stop before, the stop
+// after and how far between them it is (a float); thr = w x h thresholds (floats) over the picture;
+// k = how much of the dither shows, 0 - 1.
+inline void vg_dither(const char *mix, int32_t n, const char *thr, int32_t w, int32_t h, double k) {
+    vgeom::Paint &p = vgeom::st().paint;
+    p.thr.clear(); if (n < 1 || w < 1 || h < 1 || k <= 0) return;
+    p.ma.resize(n); p.mb.resize(n); p.mu.resize(n);
+    for (int i = 0; i < n; i++, mix += 12) { memcpy(&p.ma[i], mix, 4); memcpy(&p.mb[i], mix + 4, 4); memcpy(&p.mu[i], mix + 8, 4); }
+    p.thr.resize((size_t)w * h); memcpy(&p.thr[0], thr, p.thr.size() * 4);
+    p.dw = w; p.dh = h; p.dk = k;
 }
 // A picture (px: w x h pixels, 4 bytes each; alpha 0 - 255 on top of theirs) as tiles for the
 // next paint; vg_grad_m 0 then says where they lie.

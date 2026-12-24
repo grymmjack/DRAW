@@ -11,7 +11,7 @@ $INCLUDEONCE
 ' TRUE when gradient g is one QB64-PE's SVG loader does not draw as it is.
 FUNCTION VECR_odd% (g AS STRING)
     VEC_grad_get g
-    IF VEC_G.kind = 3 _ORELSE VEC_G.spread <> 0 THEN VECR_odd% = -1: EXIT FUNCTION
+    IF VEC_G.kind = 3 _ORELSE VEC_G.spread <> 0 _ORELSE VEC_G.dm > 0 THEN VECR_odd% = -1: EXIT FUNCTION
     IF VEC_G.kind = 2 THEN VECR_odd% = (ABS(VEC_G.fx - VEC_G.x1) + ABS(VEC_G.fy - VEC_G.y1) > 0.001)
 END FUNCTION
 
@@ -45,6 +45,36 @@ SUB VECR_grad (g AS STRING, mask AS LONG)
     vg_grad mask, VEC_G.kind, VEC_G.spread, VEC_G.x1, VEC_G.y1, VEC_G.x2, VEC_G.y2, VEC_G.fx, VEC_G.fy
     vg_grad_m mask, inv.a, inv.b, inv.c, inv.d, inv.e, inv.f
     vg_grad_lut mask, lut, VECR_LUT
+    IF VEC_G.dm > 0 _ANDALSO mask = 0 THEN VECR_dither
+END SUB
+
+''
+' VEC_G's dither for the paint just given: as DRAWER_resolve_gradient_color~& has it, each pixel
+' the stop before or after it, by how far between them it is against its threshold.
+SUB VECR_dither
+    DIM k AS LONG, j AS INTEGER, t AS DOUBLE, u AS DOUBLE, w AS DOUBLE, mix AS STRING, x AS LONG, y AS LONG, md AS INTEGER, p AS LONG
+    mix = SPACE$(VECR_LUT * 12)
+    FOR k = 0 TO VECR_LUT - 1
+        t = k / (VECR_LUT - 1)
+        DO WHILE j < VEC_G.n - 1
+            IF VEC_GS(j + 1).pos > t THEN EXIT DO
+            j = j + 1
+        LOOP
+        u = 0
+        IF j < VEC_G.n - 1 _ANDALSO t >= VEC_GS(j).pos THEN w = VEC_GS(j + 1).pos - VEC_GS(j).pos: IF w > 0 THEN u = VEC_mid#((t - VEC_GS(j).pos) / w, VEC_GS(j).md)
+        MID$(mix, k * 12 + 1, 12) = MKL$(VEC_GS(j).col) + MKL$(VEC_GS(_IIF(u > 0, j + 1, j)).col) + MKS$(u)
+    NEXT k
+    md = VEC_G.dm - 1: x = VECR_W: y = VECR_H
+    SELECT CASE md ' (the ones that repeat)
+        CASE GJ_IMGADJ_DITHER_ORDERED_2X2 TO GJ_IMGADJ_DITHER_ORDERED_16X16, GJ_IMGADJ_DITHER_CLUSTERED_DOT, GJ_IMGADJ_DITHER_HALFTONE: x = 16: y = 16
+    END SELECT
+    IF VECR_THR_M <> VEC_G.dm _ORELSE VECR_THR_W <> x _ORELSE VECR_THR_H <> y THEN
+        VECR_THR_M = VEC_G.dm: VECR_THR_W = x: VECR_THR_H = y: VECR_THR = SPACE$(x * y * 4): p = 1
+        FOR y = 0 TO VECR_THR_H - 1: FOR x = 0 TO VECR_THR_W - 1
+                MID$(VECR_THR, p, 4) = MKS$(DITHER_get_threshold!(md, (x), (y))): p = p + 4
+        NEXT x: NEXT y
+    END IF
+    vg_dither mix, VECR_LUT, VECR_THR, VECR_THR_W, VECR_THR_H, VEC_G.ds
 END SUB
 
 ''
@@ -103,7 +133,7 @@ FUNCTION VECR_picture& (flags AS INTEGER, w AS LONG, h AS LONG, aa AS INTEGER)
     DIM i AS LONG, st(0 TO 65) AS LONG, n AS INTEGER, img AS LONG, m AS _MEM
     img = _NEWIMAGE(w, h, 32)
     IF img >= -1 THEN EXIT FUNCTION
-    vg_begin w, h, ABS(aa <> 0)
+    vg_begin w, h, ABS(aa <> 0): VECR_W = w: VECR_H = h
     i = 1
     DO WHILE i <= VEC_N
         DO WHILE n > 0 ' (groups that end before this one)
