@@ -75,7 +75,8 @@ vx_cmd "animation panel"; vx_settle
 
 hist before; go 1; c 20 15; hist picked; vx_cmd "key rotation"; vx_settle; hist key
 w "$(keys R)" "1=0" "KEY ROTATION"
-go 1; k KP_8; vx_settle # (the X-sheet)
+go 1; P1="$(now 1)"; k KP_8; vx_settle # (the X-sheet)
+w "$(now 1)" "$P1" "numpad 8 opens the X-sheet and nudges nothing (with Num Lock off it is Up too)"
 LN=($(vline ANIMXSLN)); [[ ${#LN[@]} -ge 8 ]] && pass "the X-sheet has its lane: ${LN[*]:1}" || { fail "no lane row on the X-sheet"; screenshot "vector-animation-xsheet-fail"; }
 Y=$(vline ANIMXSLA | cut -d' ' -f3); X=$(( $(vline ANIMXSF | cut -d' ' -f3) - 60 ))
 right_click $X $(( Y + 5 )); wait_for 0.5 "the + LANE menu"; vx_settle

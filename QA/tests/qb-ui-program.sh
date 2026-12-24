@@ -136,6 +136,8 @@ END SUB
 open(sys.argv[2], "w", encoding="latin-1").write(s)
 PY
     ( cd "$QU" && "$QU_QB" -x -w ui.ui.bas -o ui.run > qb0.log 2>&1 ) && [[ -x "$QU/ui.run" ]] && pass "the program compiles as written" || fail "ui.ui.bas does not compile: $(grep -m3 -i 'error\|line' "$QU/qb0.log" | tr '\n' ' ')"
+    # [macOS] its make 3.81 compares whole seconds: a second compile within the same second gives the first program again
+    [[ "$(uname)" == Darwin ]] && sleep 1.2
     ( cd "$QU" && "$QU_QB" -x -w t.bas -o t.run > qb.log 2>&1 && timeout --foreground -k 5 30 ./t.run "$QU/screens.txt" </dev/null > t.txt 2>&1 ); RC=$?
     R=$(python3 - "$QU/screens.txt" "$QU/frames.txt" 2>&1 <<'PY'
 import sys
