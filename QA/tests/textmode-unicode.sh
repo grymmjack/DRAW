@@ -20,7 +20,7 @@ L = [e + '38;2;10;200;30m' + '\U0001FB00\U0001FB3B\u2598\u2599\u28FF\U0001CD00\U
 open(sys.argv[1] + '/in.utf8ans', 'w', encoding='utf-8', newline='\n').write('\n'.join(L) + '\n')
 PY
 vx_run a "$VX/in.utf8ans" --export "$VX/a.utf8ans" --export "$VX/a.txt" --export "$VX/a.png" --export "$VX/a.ans"; is "$(vx_rc a)" 0 "it opens and goes out"
-is "$(sed -n 1p "$VX/a.txt")" "$(python3 -c 'print("\U0001FB00\U0001FB3B\u2598\u2599\u28FF\U0001CD00\U0001CDE5")')" "its characters"
+is "$(sed -n 1p "$VX/a.txt")" "$(PYTHONIOENCODING=utf-8 python3 -c 'print("\U0001FB00\U0001FB3B\u2598\u2599\u28FF\U0001CD00\U0001CDE5")')" "its characters"
 is "$(sed -n 2p "$VX/a.txt")" "A▀Ω?→" "one no page has: ?"
 grep -q '38;2;10;200;30m' "$VX/a.utf8ans" && grep -q '48;2;1;2;99m' "$VX/a.utf8ans" && pass "its colours" || fail "other colours"
 is "$(grep -o '38;2;[0-9]*;7;9' "$VX/a.utf8ans" | sort -u | wc -l)" 40 "forty shades, no palette"
