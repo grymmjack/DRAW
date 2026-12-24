@@ -151,6 +151,12 @@ and MouseText, Atari ST SPECTRUM 512, Amiga EHB / HAM6 / AGA / HAM8 / ASCII, BBC
 MODE 1 / 2, ZX ULAPLUS / MULTICOLOR / GIGASCREEN, MSX2 / MSX2+, Atari 800 GR.8 / 9 / 15 and ATASCII,
 Prestel and BBC Mode 7 (Teletext).
 
+## Toolbox: INSPECTOR
+
+| File | For | Idea |
+|---|---|---|
+| `IMAGES/TOOLBOX/inspector.png` (11x11), `IMAGES/COMMANDS/inspector.png` (16x16) | The INSPECTOR button on the toolbox and on the bars. Put it there in Customize Toolbars; it is a text tile until the picture exists | A magnifier over code lines, or `< >` under a lens |
+
 ## Done
 
 - `Apple IIGS.png` (2026-12-23)

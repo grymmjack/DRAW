@@ -1,0 +1,711 @@
+''
+' DRAW - GUI/INSPECT-VIEWS.BM - the INSPECTOR's rows and facts, a routine a layer type (GUI/INSPECTOR.BI).
+' =============================================================================
+$INCLUDEONCE
+
+' =============================================================================
+' WHEN TO LIST AGAIN
+' =============================================================================
+
+''
+' Is the layer half way through something (a drag, a stroke)? The list waits for the end of it.
+FUNCTION INSP_busy%
+    SELECT CASE INSP.kind
+        CASE INSP_K_VECTOR: INSP_busy% = (LEN(VECX_BEFORE) > 0)
+        CASE INSP_K_RIP: INSP_busy% = (RIPL.on1 = 1)
+        CASE INSP_K_TELETEXT: INSP_busy% = (TTXL.live <> 0 _ORELSE TTXL.pen <> 0)
+        CASE INSP_K_3D: INSP_busy% = (L3D.op <> 0)
+    END SELECT
+END FUNCTION
+
+''
+' All that tab tb of slot is made from; sel: what is selected in it.
+FUNCTION INSP_sig$ (slot AS INTEGER, tb AS STRING, sel AS STRING)
+    DIM k AS INTEGER, i AS LONG, s AS STRING, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER
+    sel = ""
+    IF tb = "LIVE EFFECTS" THEN
+        FOR i = 1 TO LFX_count%(LAYERS(slot).historyId&)
+            k = LFX_at%(LAYERS(slot).historyId&, i)
+            s = s + LFX_PATH(k) + STR$(LFX_ON(k)) + STR$(LFX_MIX(k)) + STR$(LFX_BLEND(k)) + LFX_VALS(k) + LFX_ERR(k) + STR$(LEN(LFX_SRC(k)))
+        NEXT i
+        sel = STR$(LFX_SEL): INSP_sig$ = s: EXIT FUNCTION
+    END IF
+    SELECT CASE INSP.kind
+        CASE INSP_K_TEXTMODE
+            k = LAYERS(slot).textDataIdx%: IF TM_ok%(k) = 0 THEN EXIT FUNCTION
+            s = TM_CELLS(k) + STR$(TM(k).cols) + STR$(TM(k).kind) + STR$(TM(k).ice) + STR$(TM(k).bgMode) + TM_FONT(k)
+            IF INSP_tm_block%(k, slot, c1, r1, c2, r2) THEN sel = STR$(c1) + STR$(r1) + STR$(c2) + STR$(r2)
+        CASE INSP_K_CLIP
+            k = CLIP_inst_of%(slot): IF k = 0 THEN EXIT FUNCTION
+            s = STR$(CLIP_INST(k).src) + STR$(CLIP_INST(k).inF) + STR$(CLIP_INST(k).outF) + STR$(CLIP_INST(k).startCel) + STR$(CLIP_INST(k).every) + STR$(CLIP_INST(k).mode) + STR$(ANIM.count) + STR$(CLIP_CUE_N) + STR$(ANIM.frameW) + STR$(ANIM.frameH)
+            IF CLIP_INST(k).src > 0 THEN s = s + CLIP_SRC(CLIP_INST(k).src).nm + STR$(CLIP_SRC(CLIP_INST(k).src).n) + STR$(CLIP_SRC(CLIP_INST(k).src).strip)
+            sel = STR$(ANIM.current)
+        CASE INSP_K_AI
+            k = LAYERS(slot).aiDataIdx%: IF k < 1 _ORELSE k > AI_LAYER_POOL_SIZE THEN EXIT FUNCTION
+            s = AI_LAYER_DATA(k).prompt + AI_LAYER_DATA(k).styleName + AI_LAYER_DATA(k).toolName + STR$(AI_LAYER_DATA(k).seedVal) + STR$(AI_LAYER_DATA(k).genW) + AI_LAYER_CMD(k) + AI_LAYER_MADE(k) + STR$(INSP_chars%)
+        CASE ELSE
+            k = CLAY_of%(slot): IF k = 0 THEN EXIT FUNCTION
+            s = CLAY_VALS(k) + CLAY_PATH(k) + CLAY_ERR(k) + STR$(CLAY(k).state) + STR$(CLAY(k).stamp)
+            SELECT CASE INSP.kind
+                CASE INSP_K_VECTOR
+                    IF VECX_use%(slot) = 0 THEN EXIT FUNCTION
+                    s = VECX_SRC
+                    FOR i = 1 TO VEC_N: IF VEC_O(i).sel THEN sel = sel + MKL$(VEC_O(i).id)
+                    NEXT i
+                CASE INSP_K_RIP, INSP_K_TELETEXT: IF INSP_picked%(slot) THEN sel = STR$(INSP.px) + STR$(INSP.py)
+                CASE INSP_K_3D: IF L3D_use%(slot) THEN sel = STR$(L3D.sel)
+                CASE INSP_K_CODE: s = CLAY_PATH(k) + CLAY_ERR(k) + STR$(CLAY(k).state) + STR$(CLAY(k).stamp) + CFG.CODE_EDITOR
+            END SELECT
+    END SELECT
+    INSP_sig$ = s
+END FUNCTION
+
+FUNCTION INSP_chars% ' how many characters a row shows
+    INSP_chars% = _MAX(20, CODEV_text_w% \ _MAX(4, CODEV_CW))
+END FUNCTION
+
+''
+' t in rows of at most n characters, between words.
+SUB INSP_wrap (t AS STRING, n AS INTEGER, place AS LONG)
+    DIM s AS STRING, k AS LONG, e AS LONG, p AS LONG, l AS STRING
+    p = 1
+    DO WHILE p <= LEN(t)
+        e = INSTR(p, t, CHR$(10)): IF e = 0 THEN e = LEN(t) + 1
+        l = INSP_clean$(MID$(t, p, e - p)): p = e + 1
+        DO WHILE LEN(l) > n
+            s = LEFT$(l, n + 1): k = _INSTRREV(s, " "): IF k < n \ 3 THEN k = n + 1
+            INSP_row RTRIM$(LEFT$(l, k - 1)), place, 0: l = LTRIM$(MID$(l, k))
+        LOOP
+        INSP_row l, place, 0
+    LOOP
+END SUB
+
+''
+' A file, a row a line.
+SUB INSP_lines (t AS STRING, place AS LONG)
+    DIM p AS LONG, e AS LONG
+    p = 1
+    DO WHILE p <= LEN(t)
+        e = INSTR(p, t, CHR$(10)): IF e = 0 THEN e = LEN(t) + 1
+        INSP_row INSP_clean$(MID$(t, p, e - p)), place, 0: p = e + 1
+        IF INSP.full THEN EXIT SUB
+    LOOP
+END SUB
+
+FUNCTION INSP_size$ ()
+    INSP_size$ = _TOSTR$(SCRN.canvasW&) + " X " + _TOSTR$(SCRN.canvasH&)
+END FUNCTION
+
+' =============================================================================
+' LIVE EFFECTS, SHADERS
+' =============================================================================
+
+''
+' A shader's settings as facts.
+SUB INSP_shader_facts (src AS STRING, vals AS STRING)
+    DIM i AS INTEGER, v AS STRING, ok AS INTEGER
+    SHD_inputs src
+    FOR i = 1 TO SHD_INN
+        v = CLAY_val_of$(vals, SHD_IN_NAME(i), ok)
+        IF ok = 0 THEN v = SHD_attr$(SHD_IN_ATTR(i), "value", "")
+        IF SHD_IN_KIND(i) = SHD_BOOL THEN v = _IIF(VAL(v) <> 0 _ORELSE UCASE$(v) = "TRUE", "ON", "OFF")
+        INSP_fact UCASE$(SHD_attr$(SHD_IN_ATTR(i), "label", SHD_IN_NAME(i))), UCASE$(v)
+    NEXT i
+END SUB
+
+SUB INSP_view_effects (slot AS INTEGER)
+    DIM i AS LONG, k AS INTEGER, hd AS STRING, t AS STRING, p AS LONG, fl AS INTEGER, n AS LONG, r AS INTEGER, id AS LONG, cnt AS INTEGER
+    id = LAYERS(slot).historyId&: cnt = LFX_count%(id)
+    INSP_start INSP_L_GLSL, -1
+    FOR i = 1 TO cnt
+        k = LFX_at%(id, i): IF k = 0 THEN EXIT FOR
+        t = LFX_SRC(k): IF LEN(t) = 0 _ANDALSO _FILEEXISTS(LFX_PATH(k)) THEN t = CLAY_read_file$(LFX_PATH(k))
+        hd = "// " + _TOSTR$(i) + " " + LFX_name$(k) + " - " + _IIF(LFX_ON(k), "ON", "OFF") + ", MIX" + STR$(LFX_MIX(k)) + "%, " + UCASE$(BLEND_mode_name$(LFX_BLEND(k)))
+        p = INSP_place%(0, 0, -1, -1, INSP_DO_EFFECT, i, "CLICK: SELECT THIS EFFECT (ITS SETTINGS ARE THE FACTS)", LFX_PATH(k))
+        n = 0: r = 0
+        DO: r = INSTR(r + 1, t, CHR$(10)): IF r THEN n = n + 1
+        LOOP WHILE r
+        INSP.lang = INSP_L_GLSL: INSP.line = -1 ' (each effect's lines are its own file's)
+        fl = INSP_fold%(hd, "FX/" + LFX_name$(k) + _TOSTR$(i), t, n, p, FALSE)
+        IF i = _MAX(1, LFX_SEL) THEN
+            CODEV_FL(CODEV.rowsAll) = CODEV_FL(CODEV.rowsAll) OR CODEVF_NEW: IF CODEV.newLast = 0 THEN CODEV.newLast = CODEV.rowsAll
+            INSP_fact "EFFECT", LFX_name$(k): INSP_fact "ON", _IIF(LFX_ON(k), "YES", "NO"): INSP_fact "MIX", _TOSTR$(LFX_MIX(k)) + "%": INSP_fact "BLEND", UCASE$(BLEND_mode_name$(LFX_BLEND(k)))
+            IF LFX_KIND(k) = LFX_SHADER THEN INSP_shader_facts t, LFX_VALS(k) ELSE INSP_fact "KIND", "QB64 PROGRAM"
+            IF LEN(LFX_ERR(k)) THEN INSP_fact "ERROR", LFX_ERR(k)
+        END IF
+        IF fl = 0 THEN
+            INSP.line = 0
+            IF LFX_KIND(k) = LFX_SHADER THEN
+                INSP_code t, "FX/" + LFX_name$(k) + _TOSTR$(i), p
+            ELSE
+                INSP.lang = INSP_L_QB64: INSP_lines t, p
+            END IF
+        END IF
+    NEXT i
+    INSP_NO_heads
+END SUB
+
+SUB INSP_NO_heads ' (an effect's own row has no number)
+    DIM i AS INTEGER
+    FOR i = 1 TO _MIN(CODEV.rowsAll, UBOUND(INSP_NO)): IF LEFT$(INSP_KEY(i), 3) = "FX/" _ANDALSO INSTR(4, INSP_KEY(i), "/") = 0 THEN INSP_NO(i) = 0
+    NEXT i
+END SUB
+
+SUB INSP_view_shader (slot AS INTEGER)
+    DIM k AS INTEGER, t AS STRING
+    k = CLAY_of%(slot): IF k = 0 THEN EXIT SUB
+    INSP_start INSP_L_GLSL, -1
+    t = SHD_source$(k)
+    INSP_fact "SHADER", SHD_name_of$(CLAY_PATH(k))
+    INSP_shader_facts t, CLAY_VALS(k)
+    IF SHD_uses_time%(t) THEN INSP_fact "LIVE", _IIF(SHD_is_live%(k), "ON", "OFF")
+    IF LEN(CLAY_ERR(k)) THEN INSP_fact "ERROR", CLAY_ERR(k)
+    INSP_fact "FILE", INSP_home$(CLAY_PATH(k))
+    INSP_code t, "SHD", 0
+END SUB
+
+' =============================================================================
+' CODE LAYERS, DRAW STRINGS
+' =============================================================================
+
+''
+' p with the home folder as ~ (what is written down says no name).
+FUNCTION INSP_home$ (p AS STRING)
+    DIM h AS STRING
+    h = ENVIRON$("HOME"): IF LEN(h) = 0 THEN h = ENVIRON$("USERPROFILE")
+    IF LEN(h) > 1 THEN INSP_home$ = AI_replace$(p, h, "~") ELSE INSP_home$ = p
+END FUNCTION
+
+''
+' The files a program is made of: itself, what it includes (one level), its form.
+SUB INSP_view_files (slot AS INTEGER)
+    DIM k AS INTEGER, src AS STRING, inc AS STRING, p AS LONG, e AS LONG, f AS STRING, dr AS STRING, n AS INTEGER, b1 AS STRING, b2 AS STRING, ed AS STRING
+    k = CLAY_of%(slot): IF k = 0 THEN EXIT SUB
+    INSP_start INSP_L_WORDS, 0
+    src = CLAY_src_now$(k): dr = CLAY_dir$(CLAY_PATH(k))
+    INSP_file CLAY_PATH(k), CLAY_file_name$(CLAY_PATH(k)), "THE PROGRAM", src, 1, n
+    inc = CODEL_includes$(src): p = 1
+    DO WHILE p <= LEN(inc)
+        e = INSTR(p, inc, CHR$(10)): f = MID$(inc, p, e - p): p = e + 1
+        INSP_file _IIF(LEFT$(f, 1) = "/" _ORELSE MID$(f, 2, 1) = ":", f, dr + f), f, "INCLUDED", "", 0, n
+    LOOP
+    ' its form: NAME.html / NAME.css beside it, NAME up to the last dot or to the first
+    f = CLAY_file_name$(CLAY_PATH(k))
+    b1 = LEFT$(f, _MAX(0, _INSTRREV(f, ".") - 1)): b2 = LEFT$(f, _MAX(0, INSTR(f, ".") - 1))
+    INSP_sidecar dr, b1, ".html", "ITS FORM", n: IF b2 <> b1 THEN INSP_sidecar dr, b2, ".html", "ITS FORM", n
+    INSP_sidecar dr, b1, ".css", "ITS FORM'S LOOK", n: IF b2 <> b1 THEN INSP_sidecar dr, b2, ".css", "ITS FORM'S LOOK", n
+    INSP_fact "PROGRAM", CLAY_file_name$(CLAY_PATH(k)): INSP_fact_n "FILES", n: INSP_fact "FOLDER", INSP_home$(dr)
+    INSP_fact "STATUS", _IIF(CLAY(k).state = CLAY_ST_OK, "DRAWN", _IIF(CLAY(k).state = CLAY_ST_ERROR, "ERROR", "NOT RUN YET"))
+    IF LEN(CLAY_ERR(k)) THEN INSP_fact "ERROR", CLAY_ERR(k)
+    ed = CFG.CODE_EDITOR: IF LEN(ed) = 0 THEN ed = "YOUR SYSTEM'S"
+    INSP_fact "EDITOR", INSP_home$(ed)
+END SUB
+
+SUB INSP_sidecar (dr AS STRING, b AS STRING, ext AS STRING, what AS STRING, n AS INTEGER)
+    IF LEN(b) > 0 _ANDALSO _FILEEXISTS(dr + b + ext) THEN INSP_file dr + b + ext, b + ext, what, "", 0, n
+END SUB
+
+SUB INSP_file (f AS STRING, nm AS STRING, what AS STRING, t AS STRING, arg AS LONG, n AS INTEGER)
+    DIM s AS STRING, p AS LONG, c AS LONG
+    s = t: IF LEN(s) = 0 _ANDALSO _FILEEXISTS(f) THEN s = CLAY_read_file$(f)
+    n = n + 1
+    IF _FILEEXISTS(f) = 0 _ANDALSO arg = 0 THEN
+        p = INSP_words%("NOT THERE: " + f): INSP_row "[GONE] " + nm + "  ' " + what + ", NOT THERE", p, 0: EXIT SUB
+    END IF
+    DO: p = INSTR(p + 1, s, CHR$(10)): IF p THEN c = c + 1
+    LOOP WHILE p
+    IF LEN(s) > 0 _ANDALSO RIGHT$(s, 1) <> CHR$(10) THEN c = c + 1
+    p = INSP_place%(0, 0, -1, -1, INSP_DO_EDIT, arg, "CLICK: OPEN " + INSP_home$(f) + " IN YOUR EDITOR (SETTINGS > CODE)", f)
+    INSP_row "[EDIT] " + nm + "  ' " + what + "," + STR$(c) + " LINES", p, 0
+END SUB
+
+SUB INSP_view_string (slot AS INTEGER)
+    DIM k AS INTEGER, t AS STRING, i AS INTEGER, n AS LONG, x AS STRING
+    k = CLAY_of%(slot): IF k = 0 THEN EXIT SUB
+    INSP_start INSP_L_DRAW, 0
+    t = DSTRX_src$(CLAY_VALS(k))
+    x = CHR$(1): IF DSP.visible THEN x = SLX_SRC ' (the DRAW STRING panel's own reading is put back)
+    DSTR_lex t
+    FOR i = 1 TO SLX_N
+        IF SLX_TG(i) <> SLX_G_COMMENT _ANDALSO INSTR("ABCDEFGHIJKLMNOPQRSTUVWXYZ", LEFT$(SLX_TK(i) + "-", 1)) > 0 _ANDALSO SLX_TK(i) <> "VARPTR$" THEN n = n + 1
+    NEXT i
+    INSP_fact_n "COMMANDS", n: INSP_fact_n "BYTES", SLX_BYTES
+    IF x <> CHR$(1) THEN DSTR_lex x
+    IF LEN(CLAY_ERR(k)) THEN INSP_fact "ERROR", CLAY_ERR(k)
+    INSP_wrap t, INSP_chars%, 0
+    INSP_COPY = t
+END SUB
+
+' =============================================================================
+' VECTOR
+' =============================================================================
+
+SUB INSP_view_vector (slot AS INTEGER)
+    DIM t AS STRING, p AS LONG, e AS LONG, ln AS STRING, a AS LONG, r AS LONG, fl AS INTEGER, q AS LONG, css AS INTEGER, i AS LONG, n AS LONG
+    DIM x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE
+    css = (INSP_tab$ = "CSS STYLE")
+    CODEV_IS_SVG = TRUE ' (a row's place is the object's number)
+    INSP_start _IIF(css, INSP_L_CSS, INSP_L_XML), _NEGATE css
+    t = VSV_source$(slot): p = 1
+    DO WHILE p <= LEN(t)
+        e = INSTR(p, t, CHR$(10)): IF e = 0 THEN e = LEN(t) + 1
+        ln = MID$(t, p, e - p): p = e + 1: r = 0: fl = 0
+        a = INSTR(ln, " id=" + CHR$(34) + "o")
+        IF a > 0 _ANDALSO a < 40 + INSTR(ln, "<") THEN r = VEC_idx&(VAL(MID$(ln, a + 6)))
+        q = r
+        DO WHILE q ' (itself, or a group it is in)
+            IF VEC_O(q).sel THEN fl = CODEVF_NEW: EXIT DO
+            q = VEC_idx&(VEC_O(q).par)
+        LOOP
+        IF INSP.onlySel _ANDALSO fl = 0 THEN INSP.line = INSP.line + 1: _CONTINUE
+        IF css THEN
+            IF r > 0 THEN ln = INSP_css$(ln, r) ELSE ln = ""
+            IF LEN(ln) THEN INSP_row ln, r, fl
+        ELSE
+            INSP_row ln, r, fl
+        END IF
+    LOOP
+    IF css = 0 _ANDALSO INSP.onlySel = 0 THEN INSP_COPY = t
+    FOR i = 1 TO VEC_N: IF VEC_O(i).sel THEN n = n + 1: r = i
+    NEXT i
+    INSP_fact_n "OBJECTS", VEC_N: INSP_fact "SELECTED", _IIF(n, _TOSTR$(n), "NONE")
+    IF n = 1 THEN
+        IF LEN(_TRIM$(VEC_O(r).nm)) THEN INSP_fact "NAME", _TRIM$(VEC_O(r).nm)
+        IF VEC_box%(r, -1, x1, y1, x2, y2) THEN INSP_fact "PLACE", INSP_n$(x1) + ", " + INSP_n$(y1): INSP_fact "SIZE", INSP_n$(x2 - x1) + " X " + INSP_n$(y2 - y1)
+        INSP_fact "FILL", INSP_paint$(VEC_O(r).fk, VEC_O(r).fc)
+        INSP_fact "STROKE", INSP_paint$(VEC_O(r).sk, VEC_O(r).sc) + _IIF(VEC_O(r).sk <> VEC_P_NONE, ", " + INSP_n$(VEC_O(r).sw) + " WIDE", "")
+        IF VEC_O(r).op < 1 THEN INSP_fact "OPACITY", _TOSTR$(CINT(VEC_O(r).op * 100)) + "%"
+    ELSE
+        INSP_fact "SIZE", INSP_size$
+    END IF
+END SUB
+
+FUNCTION INSP_n$ (v AS DOUBLE) ' to two places
+    DIM s AS STRING
+    s = _TOSTR$(INT(v * 100 + 0.5) / 100): IF LEFT$(s, 1) = "." THEN s = "0" + s
+    IF LEFT$(s, 2) = "-." THEN s = "-0" + MID$(s, 2)
+    INSP_n$ = s
+END FUNCTION
+
+FUNCTION INSP_paint$ (kind AS INTEGER, c AS _UNSIGNED LONG)
+    SELECT CASE kind
+        CASE VEC_P_NONE: INSP_paint$ = "NONE"
+        CASE VEC_P_GRAD: INSP_paint$ = "GRADIENT"
+        CASE VEC_P_PAT: INSP_paint$ = "PATTERN"
+        CASE ELSE: INSP_paint$ = "#" + RIGHT$("00000" + HEX$(c AND &HFFFFFF~&), 6) + _IIF(_ALPHA32(c) < 255, "," + STR$(CINT(_ALPHA32(c) / 2.55)) + "%", "")
+    END SELECT
+END FUNCTION
+
+''
+' An element's look as a CSS rule for it: "#o12 { fill: #ff0000; stroke: none; }  /* NAME */".
+FUNCTION INSP_css$ (el AS STRING, r AS LONG)
+    CONST PROPS = " fill fill-opacity fill-rule stroke stroke-opacity stroke-width stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset opacity mix-blend-mode "
+    DIM p AS LONG, q AS LONG, e AS LONG, nm AS STRING, s AS STRING
+    p = INSTR(el, " ")
+    DO WHILE p
+        q = INSTR(p, el, "=" + CHR$(34)): IF q = 0 THEN EXIT DO
+        nm = _TRIM$(MID$(el, p + 1, q - p - 1)): e = INSTR(q + 2, el, CHR$(34)): IF e = 0 THEN EXIT DO
+        IF INSTR(PROPS, " " + nm + " ") THEN s = s + " " + nm + ": " + MID$(el, q + 2, e - q - 2) + ";"
+        IF nm = "style" THEN s = s + " " + MID$(el, q + 2, e - q - 2) + _IIF(MID$(el, e - 1, 1) = ";", "", ";")
+        p = INSTR(e, el, " ")
+    LOOP
+    IF LEN(s) THEN INSP_css$ = "#o" + _TOSTR$(VEC_O(r).id) + " {" + s + " }" + _IIF(LEN(_TRIM$(VEC_O(r).nm)), "  /* " + _TRIM$(VEC_O(r).nm) + " */", "")
+END FUNCTION
+
+' =============================================================================
+' RIP
+' =============================================================================
+
+SUB INSP_view_rip (slot AS INTEGER)
+    DIM t AS STRING, o AS STRING, p AS LONG, e AS LONG, a AS LONG, b AS LONG, n AS LONG, hit AS LONG, w AS STRING, k AS LONG, v(1 TO 4) AS LONG, i AS INTEGER, z AS STRING
+    INSP_start INSP_L_RIP, -1
+    t = RIPL_src$(slot): VRP_font: hit = -1
+    IF LEN(t) THEN k = rip_tell&(t, LEN(t), VRP_W, VRP_H)
+    IF k > 0 THEN o = SPACE$(k): rip_told o
+    IF INSP_picked%(slot) THEN hit = rip_who&(INSP.px, INSP.py)
+    INSP_fact "SCREEN", _TOSTR$(VRP_W) + " X " + _TOSTR$(VRP_H) + ", 16 COLORS"
+    p = 1
+    DO WHILE p <= LEN(o)
+        e = INSTR(p, o, CHR$(10)): a = INSTR(p, o, CHR$(9)): b = INSTR(a + 1, o, CHR$(9))
+        w = MID$(o, b + 1, e - b - 1): z = MID$(o, a + 1, b - a - 1) + " "
+        FOR i = 1 TO 4: v(i) = VAL(z): z = MID$(z, INSTR(z, " ") + 1): NEXT i
+        k = INSP_place%(v(1), v(2), v(3), v(4), INSP_DO_NONE, 0, w, "")
+        INSP_row MID$(o, p, a - p) + "  ' " + w, k, _IIF(n = hit, CODEVF_NEW, 0)
+        IF n = hit THEN INSP_rip_facts v(), w
+        n = n + 1: p = e + 1
+    LOOP
+    INSP_fact_n "COMMANDS", n: INSP_fact "FILE", RIPL_size$(LEN(t))
+    IF hit < 0 THEN INSP_fact "CLICKED", "CLICK THE PICTURE: ITS COMMAND LIGHTS UP"
+    IF RIPL_hot_n% > 0 THEN INSP_fact_n "CLICKABLE", RIPL_hot_n%
+END SUB
+
+SUB INSP_rip_facts (v() AS LONG, w AS STRING)
+    DIM i AS LONG
+    INSP_fact "CLICKED", w
+    IF v(3) >= v(1) THEN INSP_fact "BOX", _TOSTR$(v(1)) + ", " + _TOSTR$(v(2)) + " TO " + _TOSTR$(v(3)) + ", " + _TOSTR$(v(4))
+    FOR i = 1 TO RIPL_hot_n%
+        IF INSP.px >= VAL(RIPL_hot$(i, 1)) _ANDALSO INSP.px <= VAL(RIPL_hot$(i, 3)) _ANDALSO INSP.py >= VAL(RIPL_hot$(i, 2)) _ANDALSO INSP.py <= VAL(RIPL_hot$(i, 4)) THEN
+            IF LEN(RIPL_hot$(i, 5)) THEN INSP_fact "TEXT", RIPL_hot$(i, 5)
+            INSP_fact "SENDS", RIPL_hot$(i, 6): EXIT FOR
+        END IF
+    NEXT i
+END SUB
+
+' =============================================================================
+' TELETEXT
+' =============================================================================
+
+''
+' What code v of a row is called; b: the one after it (a colour then NEW BACKGROUND is one word).
+FUNCTION INSP_ttx_word$ (v AS LONG)
+    DIM s AS STRING
+    s = AI_replace$(VEC_word$(TTXL_CODES, v), "_", " ")
+    IF LEFT$(s, 6) = "ALPHA " THEN s = MID$(s, 7)
+    IF LEFT$(s, 7) = "SIXELS " THEN s = MID$(s, 8) + " SIXELS"
+    IF s = "NEW BACKGROUND" THEN s = "NEW BG"
+    IF s = "BLACK BACKGROUND" THEN s = "BLACK BG"
+    IF s = "-" _ORELSE LEN(s) = 0 THEN s = "NOTHING"
+    INSP_ttx_word$ = s
+END FUNCTION
+
+SUB INSP_view_teletext (slot AS INTEGER)
+    DIM r AS INTEGER, c AS INTEGER, v AS LONG, v2 AS LONG, last AS INTEGER, s AS STRING, six AS INTEGER, n AS INTEGER, pc AS INTEGER, pr AS INTEGER, p AS LONG, a1 AS INTEGER, b1 AS INTEGER, k AS INTEGER, was AS INTEGER, codes AS LONG
+    IF TTXL_use%(slot) = 0 THEN EXIT SUB
+    pc = -1: pr = -1: IF INSP_picked%(slot) THEN pc = INSP.px \ TTXL_CW: pr = INSP.py \ TTXL_CH
+    IF pc > 39 _ORELSE pr > 24 THEN pc = -1: pr = -1
+    IF INSP_tab$ = ".TTI FILE" THEN
+        INSP_start INSP_L_CODES, -1
+        s = TTXL_out$(ttx_export&(2, 0, 1, 0)): INSP_COPY = s
+        s = AI_replace$(s, CHR$(27), "^")
+        p = 1
+        DO WHILE p <= LEN(s)
+            v = INSTR(p, s, CHR$(10)): IF v = 0 THEN v = LEN(s) + 1
+            INSP_row INSP_clean$(MID$(s, p, v - p)), 0, _IIF(pr >= 0 _ANDALSO LEFT$(MID$(s, p, v - p), 4 + LEN(_TOSTR$(pr))) = "OL," + _TOSTR$(pr) + ",", CODEVF_NEW, 0): p = v + 1
+        LOOP
+    ELSE
+        INSP_start INSP_L_WORDS, 0
+        FOR r = 0 TO 24
+            s = RIGHT$(" " + _TOSTR$(r), 2) + "  ": last = 39: six = 0: a1 = 0: b1 = 0
+            DO WHILE last >= 0: IF ttx_code&(last, r) <> 32 THEN EXIT DO
+                last = last - 1
+            LOOP
+            c = 0
+            DO WHILE c <= last
+                v = ttx_code&(c, r): was = c: n = LEN(s) + 1
+                IF v < 32 THEN
+                    codes = codes + 1: v2 = -1: IF c < last THEN v2 = ttx_code&(c + 1, r)
+                    IF v2 = 29 _ANDALSO (v <= 7 _ORELSE (v >= 17 _ANDALSO v <= 23)) THEN
+                        s = s + "[" + AI_replace$(INSP_ttx_word$(v), " SIXELS", "") + " BG]": c = c + 1: codes = codes + 1
+                    ELSE
+                        s = s + "[" + INSP_ttx_word$(v) + "]"
+                    END IF
+                    IF v <= 7 THEN six = 0 ELSE IF v >= 17 _ANDALSO v <= 23 THEN six = -1
+                ELSEIF six <> 0 _ANDALSO (v AND 32) <> 0 THEN ' a run of sixels
+                    k = 0
+                    DO WHILE c <= last: v2 = ttx_code&(c, r): IF v2 < 32 _ORELSE (v2 AND 32) = 0 THEN EXIT DO
+                        k = k + 1: c = c + 1
+                    LOOP
+                    c = c - 1: s = s + "<" + _TOSTR$(k) + _IIF(k = 1, " SIXEL>", " SIXELS>")
+                ELSE
+                    s = s + CHR$(v)
+                END IF
+                IF r = pr _ANDALSO pc >= was _ANDALSO pc <= c THEN a1 = n: b1 = LEN(s)
+                c = c + 1
+            LOOP
+            p = INSP_place%(0, r * TTXL_CH, TTXL_W - 1, r * TTXL_CH + TTXL_CH - 1, INSP_DO_NONE, 0, "ROW" + STR$(r), "")
+            INSP_row s, p, 0
+            IF a1 THEN INSP_light a1, b1 ELSE IF r = pr THEN INSP_light 1, 2
+        NEXT r
+        INSP_COPY = ""
+    END IF
+    INSP_fact "PAGE", TTXL_key$("PN") + " / " + TTXL_key$("SC")
+    IF pc >= 0 THEN
+        INSP_fact_n "ROW", pr: INSP_fact_n "CELL", pc: v = ttx_code&(pc, pr)
+        IF v < 32 THEN INSP_fact "MEANS", INSP_ttx_word$(v) + " (CODE" + STR$(v) + ")" ELSE INSP_fact "MEANS", CHR$(v) + " (" + STR$(v) + " )"
+    ELSE
+        INSP_fact "CELL", "CLICK ONE ON THE PAGE"
+    END IF
+    IF codes > 0 THEN INSP_fact_n "CODES", codes
+    INSP_fact_n "CLASHES", TTXL.clashes
+END SUB
+
+' =============================================================================
+' TEXTMODE
+' =============================================================================
+
+FUNCTION INSP_tm_codes_name$ (slot AS INTEGER)
+    DIM s AS INTEGER
+    s = LAYERS(slot).textDataIdx%
+    IF TM_ok%(s) THEN INSP_tm_codes_name$ = _TRIM$(MID$("ASCII TEXT  ANSI CODES  PETSCII     UTF-8       ", TM(s).kind * 12 + 1, 12))
+END FUNCTION
+
+''
+' The cells asked about: the block, else the one pressed last. FALSE: none.
+FUNCTION INSP_tm_block% (s AS INTEGER, slot AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    IF slot = CURRENT_LAYER% THEN IF TM_sel_rect%(s, c1, r1, c2, r2) THEN INSP_tm_block% = 2: EXIT FUNCTION
+    IF INSP_picked%(slot) = 0 THEN EXIT FUNCTION
+    c1 = INSP.px - TEXT_LAYER_DATA(s).startX: r1 = INSP.py - TEXT_LAYER_DATA(s).startY
+    IF c1 < 0 _ORELSE r1 < 0 THEN EXIT FUNCTION
+    c1 = c1 \ TM(s).cellW: r1 = r1 \ TM(s).cellH
+    IF c1 >= TM(s).cols _ORELSE r1 >= TM(s).rows THEN EXIT FUNCTION
+    c2 = c1: r2 = r1: INSP_tm_block% = 1
+END FUNCTION
+
+SUB INSP_view_textmode (slot AS INTEGER)
+    DIM s AS INTEGER, hit AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER, i AS LONG, n AS LONG, cell AS STRING
+    s = LAYERS(slot).textDataIdx%: IF TM_ok%(s) = 0 THEN EXIT SUB
+    hit = INSP_tm_block%(s, slot, c1, r1, c2, r2)
+    IF INSP_tab$ = "CELLS" THEN INSP_tm_cells s, hit, c1, r1, c2, r2 ELSE INSP_tm_codes s, hit, c1, r1, c2, r2
+    INSP_fact "KIND", _TRIM$(MID$("ASCII  ANSI   PETSCIIUNICODE", TM(s).kind * 7 + 1, 7))
+    INSP_fact "GRID", _TOSTR$(TM(s).cols) + " X " + _TOSTR$(TM(s).rows): INSP_fact "CELL SIZE", _TOSTR$(TM(s).cellW) + " X " + _TOSTR$(TM(s).cellH): INSP_fact "FONT", TM_FONT(s)
+    IF TM(s).kind = TM_KIND_ANSI THEN INSP_fact "ICE COLORS", _IIF(TM(s).ice, "ON", "OFF")
+    IF hit = 2 THEN INSP_fact "BLOCK", _TOSTR$(c2 - c1 + 1) + " X " + _TOSTR$(r2 - r1 + 1) + " AT " + _TOSTR$(c1) + ", " + _TOSTR$(r1)
+    IF hit = 1 _ORELSE (hit = 2 _ANDALSO c1 = c2 _ANDALSO r1 = r2) THEN
+        cell = TM_cell$(s, c1, r1)
+        INSP_fact "CELL", _TOSTR$(c1) + ", " + _TOSTR$(r1): n = TM_code%(cell)
+        IF TM(s).kind = TM_KIND_UNICODE THEN INSP_fact "CHARACTER", "U+" + RIGHT$("000" + HEX$(TMU_cp&(CINT(n))), _MAX(4, LEN(HEX$(TMU_cp&(CINT(n)))))) ELSE INSP_fact "CHARACTER", _TOSTR$(ASC(cell, 1)) + " ($" + RIGHT$("0" + HEX$(ASC(cell, 1)), 2) + ")"
+        IF ASC(cell, 4) AND TM_F_EMPTY THEN
+            INSP_fact "COLORS", "NOTHING THERE"
+        ELSE
+            INSP_fact "COLOR", TM_color_name$(s, ASC(cell, 2)): INSP_fact "BACKGROUND", _IIF(ASC(cell, 4) AND TM_F_CLEARBG, "CLEAR", TM_color_name$(s, ASC(cell, 3)))
+        END IF
+    END IF
+    n = 0
+    FOR i = 4 TO LEN(TM_CELLS(s)) STEP TM_CELL_BYTES ' (a blank on black is not counted: an .ans is full of them)
+        IF (ASC(TM_CELLS(s), i) AND TM_F_EMPTY) = 0 THEN IF (ASC(TM_CELLS(s), i - 3) <> 32 _ANDALSO ASC(TM_CELLS(s), i - 3) <> 0) _ORELSE ASC(TM_CELLS(s), i - 1) <> 0 _ORELSE TM(s).kind = TM_KIND_UNICODE THEN n = n + 1
+    NEXT i
+    INSP_fact "USED", _TOSTR$(n) + " OF" + STR$(CLNG(TM(s).cols) * TM(s).rows) + " CELLS"
+END SUB
+
+''
+' What DRAW keeps: a cell its character, then its colours - text and background - as hex digits.
+' With a block only the block's cells.
+SUB INSP_tm_cells (s AS INTEGER, hit AS INTEGER, bc1 AS INTEGER, br1 AS INTEGER, bc2 AS INTEGER, br2 AS INTEGER)
+    DIM r AS INTEGER, c AS INTEGER, cell AS STRING, t AS STRING, w AS INTEGER, k AS LONG, c1 AS INTEGER, c2 AS INTEGER, r1 AS INTEGER, r2 AS INTEGER, last AS INTEGER, uni AS INTEGER, p AS LONG, x AS STRING
+    INSP_start INSP_L_CODES, 0
+    uni = (TM(s).kind = TM_KIND_UNICODE): w = _IIF(uni, 10, 4)
+    c2 = TM(s).cols - 1: r2 = TM(s).rows - 1: IF hit = 2 THEN c1 = bc1: c2 = bc2: r1 = br1: r2 = br2
+    p = INSP_words%(_IIF(uni, "A CELL: ITS CHARACTER, ITS COLOR, ITS BACKGROUND", "A CELL: ITS CHARACTER, ITS COLOR, ITS BACKGROUND") + " (HEX, .. = NOTHING THERE)")
+    FOR r = r1 TO r2
+        last = c2
+        DO WHILE last >= c1: IF (ASC(TM_CELLS(s), (CLNG(r) * TM(s).cols + last) * TM_CELL_BYTES + 4) AND TM_F_EMPTY) = 0 THEN EXIT DO
+            last = last - 1
+        LOOP
+        t = SPACE$(6 + (last - c1 + 1) * w): MID$(t, 1, 4) = RIGHT$("   " + _TOSTR$(r), 4)
+        FOR c = c1 TO last
+            cell = MID$(TM_CELLS(s), (CLNG(r) * TM(s).cols + c) * TM_CELL_BYTES + 1, 4)
+            IF ASC(cell, 4) AND TM_F_EMPTY THEN
+                x = ".."
+            ELSEIF uni THEN
+                k = TMU_cp&(TM_code%(cell)): x = RIGHT$("000" + HEX$(k), _MAX(4, LEN(HEX$(k)))) + RIGHT$("0" + HEX$(ASC(cell, 2)), 2) + _IIF(ASC(cell, 4) AND TM_F_CLEARBG, "--", RIGHT$("0" + HEX$(ASC(cell, 3)), 2))
+            ELSE
+                x = CHR$(_IIF(ASC(cell, 1) = 0, 32, ASC(cell, 1))) + HEX$(ASC(cell, 2) AND 15) + _IIF(ASC(cell, 4) AND TM_F_CLEARBG, "-", HEX$(ASC(cell, 3) AND 15))
+            END IF
+            MID$(t, 7 + (c - c1) * w, w) = x
+        NEXT c
+        k = INSP_place%(TEXT_LAYER_DATA(s).startX + CLNG(c1) * TM(s).cellW, TEXT_LAYER_DATA(s).startY + CLNG(r) * TM(s).cellH, TEXT_LAYER_DATA(s).startX + (c2 + 1) * CLNG(TM(s).cellW) - 1, TEXT_LAYER_DATA(s).startY + (r + 1) * CLNG(TM(s).cellH) - 1, INSP_DO_NONE, 0, "ROW" + STR$(r) + " - " + INSP_PT(p), "")
+        INSP_row t, k, 0
+        IF hit = 1 _ANDALSO r = br1 THEN INSP_light 7 + bc1 * w, 7 + bc1 * w + w - 2
+        IF INSP.full THEN EXIT SUB
+    NEXT r
+END SUB
+
+''
+' The file's codes, a row of the grid a row here (^[ is the escape byte): the block's part lit.
+SUB INSP_tm_codes (s AS INTEGER, hit AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    DIM o AS STRING, p AS LONG, L AS LONG, r AS INTEGER, c AS INTEGER, t AS STRING, b AS INTEGER, a1 AS INTEGER, b1 AS INTEGER, codeAt AS INTEGER, was AS INTEGER, pt AS INTEGER, first AS INTEGER, n AS INTEGER
+    INSP_start INSP_L_CODES, -1: was = INSP.xo: INSP.xo = 0: first = 32767
+    pt = (TM(s).kind = TM_KIND_PETSCII)
+    SELECT CASE TM(s).kind
+        CASE TM_KIND_ANSI: o = TM_ans_stream$(s)
+        CASE TM_KIND_PETSCII: o = TM_seq_stream$(s)
+        CASE TM_KIND_UNICODE: o = TMU_stream$(s, -1)
+        CASE ELSE: o = TM_asc_stream$(s)
+    END SELECT
+    INSP_COPY = o: p = 1: L = LEN(o)
+    DO WHILE p <= L
+        b = ASC(o, p): n = 1: codeAt = LEN(t) + 1
+        IF b = 27 THEN
+            t = t + "^": p = p + 1
+            DO WHILE p <= L
+                t = t + MID$(o, p, 1): b = ASC(o, p): p = p + 1
+                IF b >= 64 _ANDALSO b <> 91 THEN EXIT DO
+            LOOP
+            GOSUB Codes: _CONTINUE
+        ELSEIF pt _ANDALSO ((b < 32 _ANDALSO b <> 13) _ORELSE (b >= 128 _ANDALSO b < 160)) THEN ' a control code, in words
+            t = t + "[" + INSP_pet_word$(b) + "]": p = p + 1: GOSUB Codes: _CONTINUE
+        ELSEIF b = 13 _ORELSE b = 10 THEN
+            p = p + 1: IF b = 13 _ANDALSO p <= L THEN IF ASC(o, p) = 10 THEN p = p + 1
+            GOSUB Done: _CONTINUE
+        ELSEIF TM(s).kind = TM_KIND_UNICODE _ANDALSO b >= 192 THEN
+            n = _IIF(b >= 240, 4, _IIF(b >= 224, 3, 2)): t = t + "?"
+        ELSE
+            t = t + CHR$(b)
+        END IF
+        p = p + n
+        IF hit <> 0 _ANDALSO r >= r1 _ANDALSO r <= r2 _ANDALSO c >= c1 _ANDALSO c <= c2 THEN
+            IF a1 = 0 THEN a1 = codeAt: IF was THEN a1 = was
+            b1 = LEN(t)
+        END IF
+        was = 0: c = c + 1
+        IF c = TM(s).cols THEN ' a full row ends on its own (the colours put back with it)
+            IF MID$(o, p, 1) = CHR$(27) _ANDALSO MID$(o, p, 4) = CHR$(27) + "[0m" THEN t = t + "^[0m": p = p + 4
+            IF TM(s).kind = TM_KIND_UNICODE _ANDALSO MID$(o, p, 1) = CHR$(10) THEN p = p + 1
+            IF pt _ANDALSO MID$(o, p, 1) = CHR$(13) THEN p = p + 1
+            IF TM(s).kind = TM_KIND_ASCII _ANDALSO MID$(o, p, 2) = CHR$(13) + CHR$(10) THEN p = p + 2
+            GOSUB Done
+        END IF
+        IF INSP.full THEN EXIT DO
+    LOOP
+    IF LEN(t) THEN GOSUB Done
+    IF hit <> 0 _ANDALSO first < 32767 _ANDALSO first > INSP_chars% - 12 THEN INSP.xo = first - 5 ' (its codes are out of the panel: the rows move)
+    EXIT SUB
+    Codes: ' (codes right before a cell belong to it)
+    IF was = 0 THEN was = codeAt
+    RETURN
+    Done:
+    INSP_row t, INSP_place%(TEXT_LAYER_DATA(s).startX, TEXT_LAYER_DATA(s).startY + CLNG(r) * TM(s).cellH, TEXT_LAYER_DATA(s).startX + CLNG(TM(s).cols) * TM(s).cellW - 1, TEXT_LAYER_DATA(s).startY + (r + 1) * CLNG(TM(s).cellH) - 1, INSP_DO_NONE, 0, "ROW" + STR$(r) + " (^ IS THE ESCAPE BYTE, 27)", ""), 0
+    IF a1 THEN INSP_light a1, b1: IF a1 < first THEN first = a1
+    IF a1 = 0 _ANDALSO hit <> 0 _ANDALSO r = r1 THEN INSP_light 1, _MAX(1, LEN(t))
+    t = "": c = 0: r = r + 1: a1 = 0: b1 = 0: was = 0
+    RETURN
+END SUB
+
+FUNCTION INSP_pet_word$ (b AS INTEGER)
+    DIM i AS INTEGER
+    SELECT CASE b
+        CASE 14: INSP_pet_word$ = "LOWERCASE"
+        CASE 142: INSP_pet_word$ = "UPPERCASE"
+        CASE 18: INSP_pet_word$ = "RVS ON"
+        CASE 146: INSP_pet_word$ = "RVS OFF"
+        CASE 147: INSP_pet_word$ = "CLR"
+        CASE 19: INSP_pet_word$ = "HOME"
+        CASE ELSE
+            i = TM_c64_col%(b)
+            IF i >= 0 THEN INSP_pet_word$ = _TRIM$(MID$("BLACK      WHITE      RED        CYAN       PURPLE     GREEN      BLUE       YELLOW     ORANGE     BROWN      LIGHT RED  DARK GRAY  GRAY       LIGHT GREENLIGHT BLUE LIGHT GRAY ", i * 11 + 1, 11)) ELSE INSP_pet_word$ = _TOSTR$(b)
+    END SELECT
+END FUNCTION
+
+' =============================================================================
+' 3D
+' =============================================================================
+
+SUB INSP_view_3d (slot AS INTEGER)
+    DIM t AS STRING, p AS LONG, e AS LONG, l AS STRING, n AS INTEGER, k AS LONG, i AS INTEGER, faces AS LONG, things AS INTEGER, lights AS INTEGER, f AS STRING, y AS DOUBLE, v AS DOUBLE, s AS STRING, fh AS LONG
+    IF L3D_use%(slot) = 0 THEN EXIT SUB
+    INSP_start INSP_L_WORDS, 0
+    t = L3D_out$(r3d_text&): INSP_COPY = t: p = 1
+    DO WHILE p <= LEN(t)
+        e = INSTR(p, t, CHR$(10)): IF e = 0 THEN e = LEN(t) + 1
+        l = MID$(t, p, e - p): p = e + 1
+        IF LEFT$(l, 5) = "node " _ORELSE l = "node" THEN
+            k = INSP_place%(0, 0, -1, -1, INSP_DO_THING, n, "CLICK: SELECT " + UCASE$(L3D_name$(n, 0)), "")
+            INSP_row l, k, _IIF(n = L3D.sel, CODEVF_NEW, 0): n = n + 1
+        ELSE
+            INSP_row l, k, 0
+        END IF
+    LOOP
+    FOR i = 0 TO r3d_count& - 1
+        SELECT CASE r3d_get#(i, L3D_KIND)
+            CASE L3D_MODEL: things = things + 1: faces = faces + r3d_faces&(i): IF LEN(f) = 0 _ORELSE i = L3D.sel THEN IF LEN(L3D_name$(i, 2)) THEN f = L3D_name$(i, 2)
+            CASE L3D_LIGHT: lights = lights + 1
+        END SELECT
+    NEXT i
+    IF L3D.sel >= 0 THEN
+        INSP_fact "SELECTED", L3D_name$(L3D.sel, 0)
+        IF r3d_get#(L3D.sel, L3D_KIND) = L3D_MODEL THEN INSP_fact "MODEL", _IIF(LEN(L3D_name$(L3D.sel, 2)), CLAY_file_name$(L3D_name$(L3D.sel, 2)), UCASE$(L3D_name$(L3D.sel, 1))): INSP_fact_n "ITS FACES", r3d_faces&(L3D.sel)
+    END IF
+    INSP_fact_n "OBJECTS", things: INSP_fact_n "LIGHTS", lights: INSP_fact_n "FACES", faces
+    IF LEN(f) THEN
+        INSP_fact "FILE", INSP_home$(f)
+        IF _FILEEXISTS(f) THEN fh = FREEFILE: OPEN f FOR BINARY ACCESS READ AS #fh: INSP_fact "FILE SIZE", RIPL_size$(LOF(fh)): CLOSE #fh ELSE INSP_fact "FILE SIZE", "NOT THERE (THE .DRAW HAS A COPY)"
+    END IF
+    y = r3d_get#(-1, L3D_YAW): v = r3d_get#(-1, L3D_PITCH): y = y - INT(y / 360) * 360
+    s = "FREE"
+    IF v = 0 THEN IF y = 0 THEN s = "FRONT" ELSE IF y = 90 THEN s = "SIDE" ELSE IF y = 180 THEN s = "BACK" ELSE IF y = 270 THEN s = "OTHER SIDE"
+    IF v >= 89.9 THEN s = "TOP"
+    IF y = 45 _ANDALSO v >= 26 _ANDALSO v <= 36 THEN s = "ISOMETRIC"
+    INSP_fact "VIEW", s + _IIF(r3d_get#(-1, L3D_ORTHO) > 0, ", FLAT", ", PERSPECTIVE")
+    INSP_fact "CAMERA", "TURN " + INSP_n$(y) + ", TILT " + INSP_n$(v) + ", " + INSP_n$(r3d_get#(-1, L3D_DIST)) + " AWAY"
+    INSP_fact "LOOKS AT", INSP_n$(r3d_get#(-1, L3D_TX)) + ", " + INSP_n$(r3d_get#(-1, L3D_TY)) + ", " + INSP_n$(r3d_get#(-1, L3D_TZ))
+    INSP_fact "PIXEL SIZE", INSP_n$(_MAX(1, r3d_get#(-1, 10))): INSP_fact "BANDS", _IIF(r3d_get#(-1, 11) > 0, INSP_n$(r3d_get#(-1, 11)), "SMOOTH")
+END SUB
+
+SUB INSP_edit_model
+    DIM i AS INTEGER, f AS STRING
+    IF L3D_use%(INSP.slot) = 0 THEN EXIT SUB
+    IF L3D.sel >= 0 THEN f = L3D_name$(L3D.sel, 2)
+    FOR i = 0 TO r3d_count& - 1: IF LEN(f) = 0 THEN f = L3D_name$(i, 2)
+    NEXT i
+    IF LEN(f) = 0 THEN STATUS_flash "3D: NO MODEL FILE HERE - ITS SHAPES ARE DRAW'S OWN": EXIT SUB
+    IF _FILEEXISTS(f) = 0 THEN STATUS_flash "NOT THERE: " + f: EXIT SUB
+    CLAY_edit_file f, INSP.slot
+END SUB
+
+' =============================================================================
+' AI, CLIPS, AND WHAT THE HISTORY TAB SAYS
+' =============================================================================
+
+SUB INSP_view_ai (slot AS INTEGER)
+    DIM k AS INTEGER, t AS STRING
+    k = LAYERS(slot).aiDataIdx%: IF k < 1 _ORELSE k > AI_LAYER_POOL_SIZE THEN EXIT SUB
+    INSP_start INSP_L_WORDS, 0
+    IF INSP_tab$ = "COMMAND" THEN
+        t = AI_LAYER_CMD(k): IF LEN(t) = 0 THEN t = "NOT RECORDED  ' LAYERS FROM NOW ON REMEMBER IT" ELSE INSP_COPY = t
+    ELSE
+        t = RTRIM$(AI_LAYER_DATA(k).prompt): INSP_COPY = t: INSP.lang = INSP_L_CODES
+    END IF
+    INSP_wrap t, INSP_chars%, 0
+    INSP_fact "TOOL", RTRIM$(AI_LAYER_DATA(k).toolName): INSP_fact "STYLE", _IIF(LEN(RTRIM$(AI_LAYER_DATA(k).styleName)), RTRIM$(AI_LAYER_DATA(k).styleName), "NONE")
+    INSP_fact "MODEL", RTRIM$(AI_LAYER_DATA(k).modelName)
+    INSP_fact "SIZE", _TOSTR$(AI_LAYER_DATA(k).genW) + " X " + _TOSTR$(AI_LAYER_DATA(k).genH): INSP_fact "COLORS", INSP_on_it$(slot)
+    INSP_fact "SEED", _IIF(AI_LAYER_DATA(k).seedVal, _TOSTR$(AI_LAYER_DATA(k).seedVal), "RANDOM")
+    INSP_fact "MADE", _IIF(LEN(AI_LAYER_MADE(k)), AI_LAYER_MADE(k), "NOT RECORDED")
+END SUB
+
+SUB INSP_view_clip (slot AS INTEGER)
+    DIM k AS INTEGER, s AS INTEGER, f AS INTEGER, c AS INTEGER, p AS LONG, x AS LONG, y AS LONG, w AS LONG, h AS LONG, m AS _MEM
+    k = CLIP_inst_of%(slot): IF k = 0 THEN EXIT SUB
+    s = CLIP_INST(k).src: IF s < 1 THEN EXIT SUB
+    INSP_start INSP_L_WORDS, 0
+    FOR f = 1 TO ANIM.count
+        c = CLIP_cel_at%(k, f): x = 0: y = 0: w = 0: h = 0: p = ANIM_cell_rect%(f, x, y, w, h)
+        p = INSP_place%(x, y, x + w - 1, y + h - 1, INSP_DO_FRAME, f, "CLICK: GO TO FRAME" + STR$(f), "")
+        INSP_row "FRAME" + STR$(f) + _IIF(c, " SHOWS CEL" + STR$(c), "  ' NOT SHOWN"), p, _IIF(f = ANIM.current, CODEVF_NEW, 0)
+    NEXT f
+    INSP_fact "BRUSH", AB_clean$(CLIP_SRC(s).nm): INSP_fact "CEL SIZE", _TOSTR$(CLIP_SRC(s).cw) + " X " + _TOSTR$(CLIP_SRC(s).ch): INSP_fact_n "CELS", CLIP_SRC(s).n
+    IF CLIP_SRC(s).strip < -1 THEN m = _MEMIMAGE(CLIP_SRC(s).strip): INSP_fact "COLORS", INSP_count$(insp_colors&(m.OFFSET, m.SIZE \ 4, 4096)): _MEMFREE m
+    INSP_fact "SHOWS IN", "FRAMES" + STR$(CLIP_INST(k).inF) + " TO " + _IIF(CLIP_INST(k).outF, _TOSTR$(CLIP_INST(k).outF), "THE END")
+    INSP_fact_n "STARTS AT CEL", CLIP_INST(k).startCel: INSP_fact "NEW CEL EVERY", _TOSTR$(CLIP_INST(k).every) + _IIF(CLIP_INST(k).every = 1, " FRAME", " FRAMES")
+    INSP_fact "PLAYS", CLIP_mode_name$(CLIP_INST(k).mode): INSP_fact_n "SOUNDS", CLIP_cues_of%(s)
+END SUB
+
+FUNCTION INSP_count$ (n AS LONG)
+    INSP_count$ = _IIF(n > 4096, "MORE THAN 4096", _TOSTR$(n))
+END FUNCTION
+
+FUNCTION INSP_on_it$ (slot AS INTEGER) ' how many colours are on a layer
+    DIM m AS _MEM
+    IF LAYERS(slot).imgHandle& >= -1 THEN EXIT FUNCTION
+    m = _MEMIMAGE(LAYERS(slot).imgHandle&): INSP_on_it$ = INSP_count$(insp_colors&(m.OFFSET, m.SIZE \ 4, 4096)): _MEMFREE m
+END FUNCTION
+
+''
+' The facts beside the undo history (CODEV_build): the layer, and how many steps.
+SUB INSP_history_facts
+    DIM s AS INTEGER, i AS INTEGER, n AS INTEGER, k AS INTEGER
+    INSP_FACTS = "": INSP_COPY = "": INSP.nums = 0: INSP.xo = 0: INSP_SEEN = "": s = CURRENT_LAYER%
+    IF s < 1 _ORELSE s > MAX_LAYERS THEN EXIT SUB
+    SELECT CASE INSP.kind
+        CASE INSP_K_GROUP
+            FOR i = 1 TO MAX_LAYERS: IF LAYERS(i).imgHandle& <> 0 _ANDALSO LAYERS(i).parentGroupIdx% = s THEN n = n + 1
+            NEXT i
+            INSP_fact_n "LAYERS IN IT", n
+        CASE INSP_K_TEXT
+            k = LAYERS(s).textDataIdx%
+            IF k > 0 _ANDALSO k <= TEXT_LAYER_POOL_SIZE THEN INSP_fact "PLACE", _TOSTR$(TEXT_LAYER_DATA(k).startX) + ", " + _TOSTR$(TEXT_LAYER_DATA(k).startY): INSP_fact_n "CHARACTERS", TEXT_LAYER_DATA(k).charCount: INSP_fact_n "LINES", TEXT_LAYER_DATA(k).lineCount
+        CASE ELSE
+            INSP_fact "SIZE", INSP_size$: INSP_fact "COLORS", INSP_on_it$(s)
+    END SELECT
+    INSP_fact "STEPS", _TOSTR$(HISTORY.current) + _IIF(HISTORY.count > HISTORY.current, " OF" + STR$(HISTORY.count), "")
+END SUB

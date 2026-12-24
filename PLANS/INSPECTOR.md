@@ -1,6 +1,6 @@
 # INSPECTOR panel, and the UX library in more of DRAW
 
-Status 2026-12-24: planned, nothing built. Mockup (private to Rick):
+Status 2026-12-24: wave 1 (the Inspector, all layer types) built on branch `inspector`; UX waves 2-5 open. Mockup (private to Rick):
 https://claude.ai/artifact/G1bccF8ZX4DJsnpj4UyzSk
 
 One toolbox button shows / hides one panel; what is in it follows the current layer and selection.

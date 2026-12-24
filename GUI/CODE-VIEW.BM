@@ -1,10 +1,10 @@
 ''
-' DRAW - GUI/CODE-VIEW.BM - CODE MODE: the QB64 SOURCE CODE panel (GUI/CODE-VIEW.BI).
+' DRAW - GUI/CODE-VIEW.BM - CODE MODE: the INSPECTOR (GUI/CODE-VIEW.BI).
 ' =============================================================================
 $INCLUDEONCE
 
 ''
-' Should it show: View > QB64 SOURCE CODE on, the chrome not hidden by F11.
+' Should it show: View > INSPECTOR on, the chrome not hidden by F11.
 FUNCTION CODEV_wanted% ()
     IF SCRN.textBarHiddenByToggleAll% THEN EXIT FUNCTION ' (F11 holds the panels off)
     CODEV_wanted% = (CFG.CODE_VIEW_PANEL% <> 0)
@@ -960,6 +960,10 @@ SUB CODEV_fold_toggle (r AS INTEGER)
     DIM rec AS INTEGER
     IF r < 1 _ORELSE r > CODEV.rowsAll THEN EXIT SUB
     IF (CODEV_FL(r) AND CODEVF_FOLD) = 0 THEN EXIT SUB
+    IF INSP_history% = 0 THEN
+        INSP_fold_toggle r: INSP_build: CODEV_clamp
+        GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE: EXIT SUB
+    END IF
     rec = CODEV_REC(r)
     IF rec < 1 _ORELSE rec > HISTORY_MAX_RECORDS THEN EXIT SUB
     CODEV_FSQ(rec) = HISTORY_RECORDS(rec).sequence
@@ -972,7 +976,7 @@ END SUB
 ''
 ' The gutter left of the rows, where a step's twirl is (px).
 FUNCTION CODEV_gut_w% ()
-    CODEV_gut_w% = _MAX(8, CODEV.rowH)
+    CODEV_gut_w% = _MAX(8, CODEV.rowH) + INSP_nums_w%
 END FUNCTION
 
 ''
@@ -983,9 +987,10 @@ SUB CODEV_build ()
     cnt = HISTORY.count: IF cnt > HISTORY_MAX_RECORDS THEN cnt = HISTORY_MAX_RECORDS
     IF CURRENT_LAYER >= 1 _ANDALSO CURRENT_LAYER <= MAX_LAYERS THEN curId = LAYERS(CURRENT_LAYER).historyId
     IF HISTORY.current >= 1 _ANDALSO HISTORY.current <= cnt THEN newSeq = HISTORY_RECORDS(HISTORY.current).sequence
+    IF INSP_history% = 0 THEN INSP_build: EXIT SUB
     CODEV.rowsAll = 0: CODEV.newLast = 0
-    CODEV_IS_SVG = CODEV_svg_wanted%
-    IF CODEV_IS_SVG THEN CODEV_build_svg: EXIT SUB
+    CODEV_IS_SVG = FALSE
+    INSP_history_facts
     IF CODEV.olRec THEN CODEV.olRec = 0: CODEV.olX2 = -1: SCENE_DIRTY% = TRUE ' (the rows changed: CODEV_track outlines again)
     lastId = -1
     IF CFG.CODE_VIEW_EXACT% THEN CODEV_add_row "_DONTBLEND ' (EXACT: every colour as it is, its alpha too)", 0, 0
@@ -1016,36 +1021,6 @@ SUB CODEV_build ()
         CODEV_add_group t, i, fl
         IF fl AND CODEVF_NEW THEN CODEV.newLast = CODEV.rowsAll
     NEXT i
-END SUB
-
-''
-' Is it the current layer's SVG that is listed (a vector layer; not for SAVE .BAS)?
-FUNCTION CODEV_svg_wanted% ()
-    IF CODEV_SVG_OFF _ORELSE CODEV_NOFOLD THEN EXIT FUNCTION
-    CODEV_svg_wanted% = VECX_is%(CURRENT_LAYER%)
-END FUNCTION
-
-''
-' The rows of a vector layer: its SVG with DRAW's data (what EDIT SVG SOURCE opens), a row an
-' element with its object in CODEV_REC, the selected ones' rows lit.
-SUB CODEV_build_svg ()
-    DIM t AS STRING, p AS LONG, e AS LONG, ln AS STRING, a AS LONG, r AS LONG, fl AS INTEGER, q AS LONG
-    IF CODEV.olRec THEN CODEV.olRec = 0: CODEV.olX2 = -1: SCENE_DIRTY% = TRUE
-    t = VSV_source$(CURRENT_LAYER%): p = 1
-    DO WHILE p <= LEN(t)
-        e = INSTR(p, t, CHR$(10)): IF e = 0 THEN e = LEN(t) + 1
-        ln = MID$(t, p, e - p): p = e + 1: r = 0: fl = 0
-        a = INSTR(ln, " id=" + CHR$(34) + "o")
-        IF a > 0 _ANDALSO a < 40 + INSTR(ln, "<") THEN r = VEC_idx&(VAL(MID$(ln, a + 6)))
-        q = r
-        DO WHILE q ' (itself, or a group it is in)
-            IF VEC_O(q).sel THEN fl = CODEVF_NEW: EXIT DO
-            q = VEC_idx&(VEC_O(q).par)
-        LOOP
-        IF CODEV.rowsAll >= 16000 THEN EXIT DO
-        CODEV_add_row ln, r, fl
-        IF fl <> 0 _ANDALSO CODEV.newLast = 0 THEN CODEV.newLast = CODEV.rowsAll
-    LOOP
 END SUB
 
 ''
@@ -1107,24 +1082,10 @@ END FUNCTION
 ' again, and the list follows the newest step.
 SUB CODEV_watch ()
     DIM k AS STRING, c AS INTEGER
-    DIM id AS LONG, i AS LONG, svg AS INTEGER, moved AS INTEGER
     IF HISTORY.recording THEN EXIT SUB ' (a record half made: next frame)
-    svg = CODEV_svg_wanted%
-    IF svg <> CODEV_IS_SVG THEN CODEV.seen = "": CODEV.scroll = 0
-    IF svg THEN
-        IF LEN(VECX_BEFORE) THEN EXIT SUB ' (a drag half way)
-        IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
-        id = LAYERS(CURRENT_LAYER).historyId: k = MKL$(id)
-        FOR i = 1 TO VEC_N
-            IF VEC_O(i).sel THEN k = k + MKL$(VEC_O(i).id)
-        NEXT i
-        IF LEN(CODEV.seen) > 0 _ANDALSO k = CODEV_SVG_SEL THEN IF VECX_SRC = CODEV_SVG_SRC THEN EXIT SUB
-        moved = (k <> CODEV_SVG_SEL): CODEV_SVG_SEL = k: CODEV_SVG_SRC = VECX_SRC: CODEV.seen = "SVG"
-        CODEV_build
-        IF moved _ANDALSO CODEV.newLast > 0 THEN CODEV_follow
-        GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
-        EXIT SUB
-    END IF
+    INSP_press
+    IF INSP_sync% THEN CODEV.seen = "": INSP_SEEN = "": INSP.dirty = TRUE: CODEV.scroll = 0: CODEV.olRec = 0: CODEV.olX2 = -1: SCENE_DIRTY% = TRUE: DPANEL(DP_CODEVIEW).title = "INSPECTOR: " + INSP_kind_name$(INSP.kind): GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+    IF INSP_history% = 0 THEN CODEV.seen = "": INSP_watch: EXIT SUB
     c = HISTORY.count: IF c < 1 THEN c = 1
     IF c > HISTORY_MAX_RECORDS THEN c = HISTORY_MAX_RECORDS
     k = STR$(HISTORY.count) + STR$(HISTORY.current) + STR$(UNDO_SEQ) + STR$(HISTORY_RECORDS(1).sequence) + HISTORY_RECORDS(c).label + STR$(CURRENT_LAYER) + STR$(CODEV.fromSeq) + STR$(LAYER_COUNT) + CODEV_text_sig$ + STR$(CFG.CODE_VIEW_EXACT%) + STR$(CFG.CODE_VIEW_FOLD%) + STR$(CFG.CODE_VIEW_FOLD_ROWS%)
@@ -1177,7 +1138,7 @@ FUNCTION CODEV_row_h% ()
 END FUNCTION
 
 ''
-' The list's font, as Settings > CODE > QB64 SOURCE CODE PANEL has it (CFG.CODE_VIEW_FONT 8 /
+' The list's font, as Settings > CODE > INSPECTOR has it (CFG.CODE_VIEW_FONT 8 /
 ' 14 / 16 = QB64's built-in fonts, 0 = CODE_VIEW_FONT_FILE at CODE_VIEW_FONT_SIZE, loaded
 ' MONOSPACE unless CODE_VIEW_FONT_MONO is off - then its own spacing, and the list measures its
 ' text: CODEV_CW is only the widest character): loaded again only when those change. A file that
@@ -1218,25 +1179,19 @@ FUNCTION CODEV_btn_h% ()
 END FUNCTION
 
 FUNCTION CODEV_btn_label$ (b AS INTEGER)
-    SELECT CASE b
-        CASE CODEVB_COPY: CODEV_btn_label$ = "COPY"
-        CASE CODEVB_CLEAR: CODEV_btn_label$ = "CLEAR"
-        CASE CODEVB_ALL: CODEV_btn_label$ = "SHOW ALL"
-        CASE CODEVB_EXACT: IF VECX_is%(CURRENT_LAYER%) THEN CODEV_btn_label$ = _IIF(CODEV_SVG_OFF, "SVG: OFF", "SVG: ON") ELSE CODEV_btn_label$ = _IIF(CFG.CODE_VIEW_EXACT%, "EXACT: ON", "EXACT: OFF")
-        CASE CODEVB_SAVE: CODEV_btn_label$ = _IIF(CODEV_IS_SVG, "EXPORT .SVG", "SAVE .BAS")
-        CASE CODEVB_SETTINGS: CODEV_btn_label$ = "SETTINGS"
-    END SELECT
+    CODEV_btn_label$ = INSP_btn$(b)
 END FUNCTION
 
 ''
 ' Can button b be pressed now?
 FUNCTION CODEV_btn_on% (b AS INTEGER)
+    IF INSP_history% = 0 THEN CODEV_btn_on% = (b <> CODEVB_COPY _ORELSE CODEV.rowsAll > 0): EXIT FUNCTION
     SELECT CASE b
         CASE CODEVB_COPY: CODEV_btn_on% = (CODEV.rowsAll > 0)
-        CASE CODEVB_CLEAR: CODEV_btn_on% = (CODEV.rowsAll > 0 _ANDALSO CODEV_IS_SVG = 0)
-        CASE CODEVB_ALL: CODEV_btn_on% = (CODEV.fromSeq <> 0 _ANDALSO CODEV_IS_SVG = 0)
+        CASE CODEVB_CLEAR: CODEV_btn_on% = (CODEV.rowsAll > 0)
+        CASE CODEVB_ALL: CODEV_btn_on% = (CODEV.fromSeq <> 0)
         CASE CODEVB_EXACT: CODEV_btn_on% = TRUE
-        CASE CODEVB_SAVE: CODEV_btn_on% = (HISTORY.count > 0 _ORELSE CODEV_IS_SVG)
+        CASE CODEVB_SAVE: CODEV_btn_on% = (HISTORY.count > 0)
         CASE CODEVB_SETTINGS: CODEV_btn_on% = TRUE
     END SELECT
 END FUNCTION
@@ -1249,14 +1204,15 @@ SUB CODEV_layout ()
     CODEV.rowH = CODEV_row_h%
     CODEV.btnH = CODEV_btn_h%
     CODEV.btnY = CODEV.y + CODEV.h - CODEV.btnH - 2
-    CODEV.listY = CODEV.y + DOCK_own_header_u%(DP_CODEVIEW) + 2
-    CODEV.listH = CODEV.btnY - 2 - CODEV.listY
+    b = INSP_sync% ' (its tabs, its facts; what is left is the list's)
+    x = CODEV.y + DOCK_own_header_u%(DP_CODEVIEW) + 2
+    INSP_layout x, CODEV.btnY - 2 - x
     IF CODEV.listH < CODEV.rowH + 2 THEN CODEV.listH = CODEV.rowH + 2
     CODEV.rowsFit = _MAX(1, (CODEV.listH - 2) \ CODEV.rowH)
     x = CODEV.x + 2
     FOR b = 1 TO CODEVB_N
-        bw = PSL_tw%(CODEV_btn_label$(b)) + 12
-        CODEV_BX(b) = x: CODEV_BW(b) = bw: x = x + bw + 2
+        bw = 0: IF LEN(CODEV_btn_label$(b)) THEN bw = PSL_tw%(CODEV_btn_label$(b)) + 12
+        CODEV_BX(b) = x: CODEV_BW(b) = bw: IF bw THEN x = x + bw + 2
     NEXT b
     CODEV_clamp
 END SUB
@@ -1299,7 +1255,7 @@ END FUNCTION
 ' How wide a row's text may be (px): after the twirl gutter (CODEV.x + 4 + its width) to the
 ' scroll strip, less 2.
 FUNCTION CODEV_text_w% ()
-    CODEV_text_w% = CODEV.w - 8 - CODEV_SB_W - CODEV_gut_w%
+    CODEV_text_w% = CODEV.lw - 4 - CODEV_SB_W - CODEV_gut_w%
 END FUNCTION
 
 ''
@@ -1336,14 +1292,20 @@ END FUNCTION
 ' Statement t at (x, y) in its token colours (one colour: one <> 0 - the newest step,
 ' redo / other layers' rows), cut to w px (CODEV_shown$). Each token goes where the text before
 ' it ends (_PRINTWIDTH), so a font with its own spacing lines up too.
-SUB CODEV_print_row (t AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, one AS _UNSIGNED LONG)
+SUB CODEV_print_row (t AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, one AS _UNSIGNED LONG, lang AS INTEGER)
     DIM s AS STRING, k AS INTEGER, j AS INTEGER, ch AS STRING, col AS _UNSIGNED LONG, L AS INTEGER, px AS LONG
-    s = CODEV_shown$(t, w)
+    s = CODEV_shown$(MID$(t, INSP.xo + 1), w)
     IF LEN(s) = 0 THEN EXIT SUB
     IF one <> 0 THEN COLOR one, _RGBA32(0, 0, 0, 0): _PRINTSTRING (x, y), s: EXIT SUB
     L = LEN(s)
     k = 1: px = x
     DO WHILE k <= L
+        IF lang <> INSP_L_QB64 THEN
+            j = _MAX(k, INSP_token%(s, k, lang, col))
+            COLOR col, _RGBA32(0, 0, 0, 0)
+            _PRINTSTRING (px, y), MID$(s, k, j - k + 1)
+            px = px + _PRINTWIDTH(MID$(s, k, j - k + 1)): k = j + 1: _CONTINUE
+        END IF
         ch = MID$(s, k, 1)
         IF ch = "'" THEN ' a comment to the end (no statement here has a ' in a string)
             COLOR THEME.CODEV_comment, _RGBA32(0, 0, 0, 0)
@@ -1396,7 +1358,7 @@ SUB CODEV_render ()
     DIM oldFont AS LONG, r AS INTEGER, ry AS INTEGER, b AS INTEGER, lx AS INTEGER, lw AS INTEGER
     DIM fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, one AS _UNSIGNED LONG, t AS STRING, fl AS INTEGER, n AS INTEGER
     DIM sx AS INTEGER, sy1 AS INTEGER, sy2 AS INTEGER, th AS INTEGER, thY AS INTEGER, tx AS INTEGER
-    DIM gw AS INTEGER, sw AS INTEGER
+    DIM gw AS INTEGER, sw AS INTEGER, lang AS INTEGER, hist AS INTEGER
     IF CODEV.visible = 0 _ORELSE CODEV.w <= 0 _ORELSE CODEV.h <= 0 THEN EXIT SUB
     LINE (CODEV.x, CODEV.y)-(CODEV.x + CODEV.w - 1, CODEV.y + CODEV.h - 1), THEME.PANEL_bg~&, BF
     REGION_set_bounds REGION_CODEVIEW, CODEV.x, CODEV.y, CODEV.w, CODEV.h, ZORDER_PANEL ' (its footprint at a Scale: PSURF_render)
@@ -1405,10 +1367,12 @@ SUB CODEV_render ()
     oldFont& = _FONT
     _PRINTMODE _KEEPBACKGROUND
     ' the list
-    lx = CODEV.x + 2: lw = CODEV.w - 4
+    INSP_render
+    hist = INSP_history%
+    lx = CODEV.lx: lw = CODEV.lw
     LINE (lx, CODEV.listY)-(lx + lw - 1, CODEV.listY + CODEV.listH - 1), THEME.CODEV_bg, BF
     LINE (lx, CODEV.listY)-(lx + lw - 1, CODEV.listY + CODEV.listH - 1), THEME.PANEL_list_border~&, B
-    IF THEMEED.started THEN THEMEED_seen _DEST, "", "CODEVL", "QB64 SOURCE LIST", lx, CODEV.listY, lw, CODEV.listH, "K:CODEV_BG|K:CODEV_FG|K:CODEV_KEYWORD|K:CODEV_FUNC|K:CODEV_NUMBER|K:CODEV_COMMENT|K:CODEV_NEW_BG|K:CODEV_NEW_FG|K:CODEV_HOVER_BG|K:CODEV_REDO_FG|K:CODEV_DIM_FG|K:PANEL_LIST_BORDER|K:PANEL_SCROLLBAR_TRACK|K:PANEL_SCROLLBAR_THUMB" ' Theme Edit (CFG/THEME-EDIT)
+    IF THEMEED.started THEN THEMEED_seen _DEST, "", "CODEVL", "INSPECTOR LIST", lx, CODEV.listY, lw, CODEV.listH, "K:CODEV_BG|K:CODEV_FG|K:CODEV_KEYWORD|K:CODEV_FUNC|K:CODEV_NUMBER|K:CODEV_COMMENT|K:CODEV_NEW_BG|K:CODEV_NEW_FG|K:CODEV_HOVER_BG|K:CODEV_REDO_FG|K:CODEV_DIM_FG|K:PANEL_LIST_BORDER|K:PANEL_SCROLLBAR_TRACK|K:PANEL_SCROLLBAR_THUMB" ' Theme Edit (CFG/THEME-EDIT)
     CODEV_font_ensure
     _FONT CODEV_FONT
     gw = CODEV_gut_w%
@@ -1430,20 +1394,33 @@ SUB CODEV_render ()
             END IF
         END IF
         IF one = 0 _ANDALSO (fl AND CODEVF_LAYER) <> 0 THEN one = THEME.CODEV_comment
-        IF fl AND CODEVF_FOLD THEN CODEV_twirl lx + 1 + gw \ 2, ry + CODEV.rowH \ 2, (fl AND CODEVF_SHUT) <> 0, _IIF(one <> 0, one, THEME.CODEV_comment)
+        IF fl AND CODEVF_FOLD THEN CODEV_twirl lx + 1 + CODEV.rowH \ 2, ry + CODEV.rowH \ 2, (fl AND CODEVF_SHUT) <> 0, _IIF(one <> 0, one, THEME.CODEV_comment)
+        lang = INSP_L_QB64
+        IF hist = 0 THEN
+            lang = INSP_RL(r)
+            IF INSP_LB(r) > INSP.xo THEN ' (the part of the row that is lit)
+                sw = _PRINTWIDTH(CODEV_shown$(MID$(CODEV_TXT(r), INSP.xo + 1, _MAX(0, INSP_LA(r) - 1 - INSP.xo)), n))
+                th = _MIN(n, _PRINTWIDTH(MID$(CODEV_TXT(r), INSP.xo + 1, INSP_LB(r) - INSP.xo)))
+                IF th > sw THEN LINE (tx + sw, ry)-(tx + th - 1, ry + CODEV.rowH - 1), THEME.CODEV_new_bg, BF
+            END IF
+            IF INSP.nums THEN
+                t = _TOSTR$(INSP_NO(r))
+                IF INSP_NO(r) > 0 THEN COLOR THEME.CODEV_dim_fg, _RGBA32(0, 0, 0, 0): _PRINTSTRING (tx - 4 - _PRINTWIDTH(t), ry + (CODEV.rowH - CODEV_CH) \ 2), t
+            END IF
+        END IF
         IF fl AND CODEVF_SHUT THEN ' (folded: its first row, then +n - the rows it hides)
             t = " +" + _TRIM$(STR$(CODEV_NHID(r)))
             sw = _PRINTWIDTH(t)
-            CODEV_print_row CODEV_TXT(r), tx, ry + (CODEV.rowH - CODEV_CH) \ 2, n - sw, one
+            CODEV_print_row CODEV_TXT(r), tx, ry + (CODEV.rowH - CODEV_CH) \ 2, n - sw, one, lang
             COLOR _IIF(one <> 0, one, THEME.CODEV_comment), _RGBA32(0, 0, 0, 0)
             _PRINTSTRING (tx + _PRINTWIDTH(CODEV_shown$(CODEV_TXT(r), n - sw)), ry + (CODEV.rowH - CODEV_CH) \ 2), t
         ELSE
-            CODEV_print_row CODEV_TXT(r), tx, ry + (CODEV.rowH - CODEV_CH) \ 2, n, one
+            CODEV_print_row CODEV_TXT(r), tx, ry + (CODEV.rowH - CODEV_CH) \ 2, n, one, lang
         END IF
     NEXT r
     IF CODEV.rowsAll = 0 THEN
         COLOR THEME.CODEV_comment, _RGBA32(0, 0, 0, 0)
-        t = "' DRAW A LINE, A BOX, A CIRCLE ... ITS QB64 SHOWS HERE"
+        t = _IIF(hist, "' DRAW A LINE, A BOX, A CIRCLE ... ITS QB64 SHOWS HERE", INSP_empty$)
         IF LEN(t) > n THEN t = LEFT$(t, _MAX(0, n))
         _PRINTSTRING (tx, CODEV.listY + 2), t
     END IF
@@ -1460,6 +1437,7 @@ SUB CODEV_render ()
     END IF
     ' the buttons
     FOR b = 1 TO CODEVB_N
+        IF CODEV_BW(b) = 0 THEN _CONTINUE
         IF CODEV_btn_on%(b) = 0 THEN
             bg = THEME.PANEL_button_disabled_bg~&: fg = THEME.PANEL_disabled_fg~&
         ELSEIF CODEV.hover = b THEN
@@ -1469,13 +1447,13 @@ SUB CODEV_render ()
         END IF
         LINE (CODEV_BX(b), CODEV.btnY + 1)-(CODEV_BX(b) + CODEV_BW(b) - 1, CODEV.btnY + CODEV.btnH), bg, BF
         LINE (CODEV_BX(b), CODEV.btnY + 1)-(CODEV_BX(b) + CODEV_BW(b) - 1, CODEV.btnY + CODEV.btnH), THEME.PANEL_button_border~&, B
-        IF THEMEED.started THEN THEMEED_seen _DEST, "", "CODEVB:" + _TRIM$(STR$(b)), "QB64 SOURCE BUTTON", CODEV_BX(b), CODEV.btnY, CODEV_BW(b), CODEV.btnH + 2, "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_BORDER|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG|K:PANEL_BUTTON_DISABLED_BG|K:PANEL_DISABLED_FG" ' Theme Edit
+        IF THEMEED.started THEN THEMEED_seen _DEST, "", "CODEVB:" + _TRIM$(STR$(b)), "INSPECTOR BUTTON", CODEV_BX(b), CODEV.btnY, CODEV_BW(b), CODEV.btnH + 2, "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_BORDER|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG|K:PANEL_BUTTON_DISABLED_BG|K:PANEL_DISABLED_FG" ' Theme Edit
         t = CODEV_btn_label$(b)
         COLOR fg, _RGBA32(0, 0, 0, 0)
         _UPRINTSTRING (CODEV_BX(b) + (CODEV_BW(b) - PSL_tw%(t)) \ 2, CODEV.btnY + 1 + (CODEV.btnH - _UFONTHEIGHT) \ 2), t
     NEXT b
     ' how much: after the buttons
-    t = _TRIM$(STR$(CODEV.rowsAll)) + " LINES" + _IIF(CODEV.fromSeq <> 0, " (SINCE CLEAR)", "")
+    t = _TRIM$(STR$(CODEV.rowsAll)) + " LINES" + _IIF(hist <> 0 _ANDALSO CODEV.fromSeq <> 0, " (SINCE CLEAR)", "")
     b = CODEVB_N
     IF CODEV_BX(b) + CODEV_BW(b) + 8 + PSL_tw%(t) < CODEV.x + CODEV.w - 2 THEN
         COLOR THEME.PANEL_disabled_fg~&, _RGBA32(0, 0, 0, 0)
@@ -1496,7 +1474,8 @@ FUNCTION CODEV_hit% (mx AS INTEGER, my AS INTEGER)
     FOR b = 1 TO CODEVB_N
         IF mx >= CODEV_BX(b) _ANDALSO mx < CODEV_BX(b) + CODEV_BW(b) _ANDALSO my >= CODEV.btnY _ANDALSO my <= CODEV.btnY + CODEV.btnH THEN CODEV_hit% = b: EXIT FUNCTION
     NEXT b
-    lx = CODEV.x + 2: lw = CODEV.w - 4
+    r = INSP_hit%(mx, my): IF r THEN CODEV_hit% = r: EXIT FUNCTION
+    lx = CODEV.lx: lw = CODEV.lw
     IF mx < lx _ORELSE mx >= lx + lw _ORELSE my <= CODEV.listY _ORELSE my >= CODEV.listY + CODEV.listH - 1 THEN EXIT FUNCTION
     IF CODEV.rowsAll > CODEV.rowsFit _ANDALSO mx >= lx + lw - 2 - CODEV_SB_W THEN CODEV_hit% = CODEVB_SCROLL: EXIT FUNCTION
     r = CODEV.scroll + 1 + (my - CODEV.listY - 1) \ CODEV.rowH
@@ -1537,6 +1516,10 @@ SUB CODEV_bbox (rec AS INTEGER)
     IF CODEV_IS_SVG THEN
         DIM bx1 AS DOUBLE, by1 AS DOUBLE, bx2 AS DOUBLE, by2 AS DOUBLE
         IF rec >= 1 _ANDALSO rec <= VEC_N THEN IF VEC_box%(rec, -1, bx1, by1, bx2, by2) THEN CODEV.olX1 = INT(bx1): CODEV.olY1 = INT(by1): CODEV.olX2 = -INT(-bx2) - 1: CODEV.olY2 = -INT(-by2) - 1
+        EXIT SUB
+    END IF
+    IF INSP_history% = 0 THEN
+        IF rec >= 1 _ANDALSO rec <= INSP.places THEN CODEV.olX1 = INSP_P(rec).x1: CODEV.olY1 = INSP_P(rec).y1: CODEV.olX2 = INSP_P(rec).x2: CODEV.olY2 = INSP_P(rec).y2
         EXIT SUB
     END IF
     IF rec < 1 _ORELSE rec > HISTORY_MAX_RECORDS THEN EXIT SUB
@@ -1601,7 +1584,7 @@ SUB CODEV_goto (rec AS INTEGER)
         END IF
         guard = guard + 1
     LOOP
-    STATUS_flash "QB64 SOURCE: BACK TO " + UCASE$(_TRIM$(HISTORY_RECORDS(target).label))
+    STATUS_flash "INSPECTOR: BACK TO " + UCASE$(_TRIM$(HISTORY_RECORDS(target).label))
 END SUB
 
 ''
@@ -1620,21 +1603,37 @@ END FUNCTION
 ''
 ' DOCK_menu_build for the right-click menu.
 SUB CODEV_menu_build ()
-    DIM n AS INTEGER, onRow AS INTEGER, rec AS INTEGER
+    DIM n AS INTEGER, onRow AS INTEGER, rec AS INTEGER, i AS INTEGER, hist AS INTEGER
+    hist = INSP_history%
     IF CODEV.menuRow >= 1 _ANDALSO CODEV.menuRow <= CODEV.rowsAll THEN onRow = TRUE: rec = CODEV_REC(CODEV.menuRow)
     POPUP_MENU_clear_items
-    POPUP_MENU_set_item n, "QB64 Source Code", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
+    POPUP_MENU_set_item n, "Inspector", "", -1, POPUP_MENU_FLAG_DISABLED: n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    IF INSP.tabN > 1 THEN
+        FOR i = 1 TO INSP.tabN: POPUP_MENU_set_item n, INSP_TABS(i), "", CODEV_MV_TAB0 + i, _IIF(i = INSP_tab_n%, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1: NEXT i
+        POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    END IF
     IF CODEV_IS_SVG THEN POPUP_MENU_set_item n, "Edit SVG Source", "", CODEV_MV_EDIT, 0: n = n + 1
-    POPUP_MENU_set_item n, _IIF(CODEV_IS_SVG, "Select This Object", "Go to This Step"), "", CODEV_MV_GOTO, _IIF(rec >= 1, 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    IF hist THEN
+        POPUP_MENU_set_item n, "Go to This Step", "", CODEV_MV_GOTO, _IIF(rec >= 1, 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    ELSEIF CODEV_IS_SVG THEN
+        POPUP_MENU_set_item n, "Select This Object", "", CODEV_MV_GOTO, _IIF(rec >= 1, 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    END IF
     POPUP_MENU_set_item n, "Copy This Line", "", CODEV_MV_COPYLINE, _IIF(onRow, 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
     POPUP_MENU_set_item n, "Copy All", "", CODEV_MV_COPY, _IIF(CODEV_btn_on%(CODEVB_COPY), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
-    POPUP_MENU_set_item n, "Clear", "", CODEV_MV_CLEAR, _IIF(CODEV_btn_on%(CODEVB_CLEAR), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
-    POPUP_MENU_set_item n, "Show All", "", CODEV_MV_ALL, _IIF(CODEV_btn_on%(CODEVB_ALL), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
-    POPUP_MENU_set_item n, _IIF(VECX_is%(CURRENT_LAYER%), "SVG of a Vector Layer", "Exact"), "", CODEV_MV_EXACT, _IIF((VECX_is%(CURRENT_LAYER%) <> 0 _ANDALSO CODEV_SVG_OFF = 0) _ORELSE (VECX_is%(CURRENT_LAYER%) = 0 _ANDALSO CFG.CODE_VIEW_EXACT% <> 0), POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
-    POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
-    POPUP_MENU_set_item n, _IIF(CODEV_IS_SVG, "Export .SVG...", "Save .BAS..."), "", CODEV_MV_SAVE, _IIF(CODEV_btn_on%(CODEVB_SAVE), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    IF hist THEN
+        POPUP_MENU_set_item n, "Clear", "", CODEV_MV_CLEAR, _IIF(CODEV_btn_on%(CODEVB_CLEAR), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+        POPUP_MENU_set_item n, "Show All", "", CODEV_MV_ALL, _IIF(CODEV_btn_on%(CODEVB_ALL), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+        POPUP_MENU_set_item n, "Exact", "", CODEV_MV_EXACT, _IIF(CFG.CODE_VIEW_EXACT%, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
+        POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+        POPUP_MENU_set_item n, "Save .BAS...", "", CODEV_MV_SAVE, _IIF(CODEV_btn_on%(CODEVB_SAVE), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    ELSE
+        FOR i = 2 TO CODEVB_N - 1
+            IF LEN(INSP_btn$(i)) THEN POPUP_MENU_set_item n, INSP_btn$(i), "", CODEV_MV_BTN0 + i, 0: n = n + 1
+        NEXT i
+    END IF
+    POPUP_MENU_set_item n, "Facts", "", CODEV_MV_FACTS, _IIF(CFG.INSPECTOR_FACTS%, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
     POPUP_MENU_set_item n, "Settings...", "", CODEV_MV_SETTINGS, 0: n = n + 1
     DOCK_UI.menuN = n
 END SUB
@@ -1647,7 +1646,7 @@ SUB CODEV_menu_do (act AS INTEGER)
     SELECT CASE act
         CASE CODEV_MV_GOTO: IF r >= 1 _ANDALSO r <= CODEV.rowsAll THEN CODEV_goto CODEV_REC(r)
         CASE CODEV_MV_COPYLINE
-            IF r >= 1 _ANDALSO r <= CODEV.rowsAll THEN _CLIPBOARD$ = CODEV_TXT(r): STATUS_flash "QB64 SOURCE: THE LINE COPIED"
+            IF r >= 1 _ANDALSO r <= CODEV.rowsAll THEN _CLIPBOARD$ = CODEV_TXT(r): STATUS_flash "INSPECTOR: THE LINE COPIED"
         CASE CODEV_MV_EDIT: CMD_execute_action VSV_ACT_EDIT
         CASE CODEV_MV_COPY: CMD_execute_action CODEV_ACT_COPY
         CASE CODEV_MV_CLEAR: CMD_execute_action CODEV_ACT_CLEAR
@@ -1655,6 +1654,9 @@ SUB CODEV_menu_do (act AS INTEGER)
         CASE CODEV_MV_EXACT: CMD_execute_action CODEV_ACT_EXACT
         CASE CODEV_MV_SAVE: CMD_execute_action CODEV_ACT_SAVE
         CASE CODEV_MV_SETTINGS: CMD_execute_action CODEV_ACT_SETTINGS
+        CASE CODEV_MV_FACTS: CFG.INSPECTOR_FACTS% = (CFG.INSPECTOR_FACTS% = 0): CONFIG_save: CODEV_clamp
+        CASE CODEV_MV_TAB0 + 1 TO CODEV_MV_TAB0 + INSP_TAB_MAX: IF act - CODEV_MV_TAB0 <= INSP.tabN THEN INSP_tab_to INSP_TABS(act - CODEV_MV_TAB0)
+        CASE CODEV_MV_BTN0 + 1 TO CODEV_MV_BTN0 + CODEVB_N: INSP_btn_do act - CODEV_MV_BTN0
     END SELECT
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
@@ -1680,25 +1682,35 @@ FUNCTION CODEV_click% (inX AS INTEGER, inY AS INTEGER)
     id = CODEV_hit%(PSURF_mx%(DP_CODEVIEW, inX), my)
     SELECT CASE id
         CASE CODEVB_COPY: IF CODEV_btn_on%(id) THEN CMD_execute_action CODEV_ACT_COPY
-        CASE CODEVB_CLEAR: IF CODEV_btn_on%(id) THEN CMD_execute_action CODEV_ACT_CLEAR
-        CASE CODEVB_ALL: IF CODEV_btn_on%(id) THEN CMD_execute_action CODEV_ACT_ALL
-        CASE CODEVB_EXACT: CMD_execute_action CODEV_ACT_EXACT
-        CASE CODEVB_SAVE: IF CODEV_btn_on%(id) THEN CMD_execute_action CODEV_ACT_SAVE
+        CASE CODEVB_CLEAR TO CODEVB_SAVE: IF INSP_history% THEN CODEV_btn_do id ELSE INSP_btn_do id
+        CASE INSP_HIT_TAB + 1 TO INSP_HIT_TAB + INSP_TAB_MAX: INSP_tab_to INSP_TABS(id - INSP_HIT_TAB)
         CASE CODEVB_SETTINGS: CMD_execute_action CODEV_ACT_SETTINGS
         CASE CODEVB_SCROLL
             CODEV.drag = TRUE
             CODEV_scroll_to my
         CASE IS > CODEVB_ROW0 ' a row: its twirl folds / opens its step; elsewhere go to the step (as a History palette row)
             IF id - CODEVB_ROW0 <= CODEV.rowsAll THEN
-                IF (CODEV_FL(id - CODEVB_ROW0) AND CODEVF_FOLD) <> 0 _ANDALSO PSURF_mx%(DP_CODEVIEW, inX) < CODEV.x + 3 + CODEV_gut_w% THEN
+                IF (CODEV_FL(id - CODEVB_ROW0) AND CODEVF_FOLD) <> 0 _ANDALSO PSURF_mx%(DP_CODEVIEW, inX) < CODEV.lx + 1 + CODEV.rowH THEN
                     CODEV_fold_toggle id - CODEVB_ROW0
-                ELSE
+                ELSEIF INSP_history% _ORELSE CODEV_IS_SVG THEN
                     CODEV_goto CODEV_REC(id - CODEVB_ROW0)
+                ELSE
+                    INSP_click id - CODEVB_ROW0
                 END IF
             END IF
     END SELECT
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END FUNCTION
+
+SUB CODEV_btn_do (b AS INTEGER) ' the history's own buttons
+    IF CODEV_btn_on%(b) = 0 THEN EXIT SUB
+    SELECT CASE b
+        CASE CODEVB_CLEAR: CMD_execute_action CODEV_ACT_CLEAR
+        CASE CODEVB_ALL: CMD_execute_action CODEV_ACT_ALL
+        CASE CODEVB_EXACT: CMD_execute_action CODEV_ACT_EXACT
+        CASE CODEVB_SAVE: CMD_execute_action CODEV_ACT_SAVE
+    END SELECT
+END SUB
 
 ''
 ' Each frame while the scroll strip is held (MOUSE.BM): follow the pointer. TRUE while
@@ -1719,6 +1731,8 @@ END FUNCTION
 FUNCTION CODEV_wheel% (inX AS INTEGER, inY AS INTEGER, delta AS INTEGER)
     IF delta = 0 _ORELSE CODEV_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
     CODEV_wheel% = TRUE
+    IF CODEV_hit%(PSURF_mx%(DP_CODEVIEW, inX), PSURF_my%(DP_CODEVIEW, inY)) = INSP_HIT_FACTS THEN UXD_wheel INSP.form, SGN(delta): GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE: EXIT FUNCTION
+    IF MODIFIERS.alt% _ANDALSO INSP_history% = 0 THEN INSP.xo = _MAX(0, INSP.xo - 8 * SGN(delta)): GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE: EXIT FUNCTION
     CODEV.scroll = CODEV.scroll - VAL_wheel_step%(SGN(delta)) ' (a value step is + for the wheel up: the list goes up)
     CODEV_clamp
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
@@ -1730,12 +1744,12 @@ END FUNCTION
 ' =============================================================================
 
 ''
-' View > QB64 SOURCE CODE.
+' View > INSPECTOR.
 SUB CODEV_toggle ()
     CFG.CODE_VIEW_PANEL% = _IIF(CFG.CODE_VIEW_PANEL%, FALSE, TRUE)
     CONFIG_save
     CODEV.seen = "" ' (listed again when it shows)
-    STATUS_flash "QB64 SOURCE CODE " + _IIF(CFG.CODE_VIEW_PANEL%, "ON", "OFF")
+    STATUS_flash "INSPECTOR " + _IIF(CFG.CODE_VIEW_PANEL%, "ON", "OFF")
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
@@ -1744,10 +1758,10 @@ END SUB
 SUB CODEV_copy ()
     DIM t AS STRING
     CODEV_build ' (it may be hidden: list it now)
-    t = CODEV_text$(FALSE)
-    IF LEN(t) = 0 THEN STATUS_flash "NO QB64 SOURCE TO COPY": EXIT SUB
+    t = CODEV_text$(FALSE): IF INSP_history% = 0 _ANDALSO LEN(INSP_COPY) > 0 THEN t = INSP_COPY
+    IF LEN(t) = 0 THEN STATUS_flash "NOTHING TO COPY": EXIT SUB
     _CLIPBOARD$ = t
-    IF CODEV_IS_SVG THEN STATUS_flash "THE LAYER'S SVG COPIED (" + _TRIM$(STR$(CODEV.rowsAll)) + " LINES)": EXIT SUB
+    IF INSP_history% = 0 THEN STATUS_flash INSP_tab$ + " COPIED (" + _TRIM$(STR$(CODEV.rowsAll)) + " LINES)": EXIT SUB
     STATUS_flash "QB64 SOURCE COPIED (" + _TRIM$(STR$(CODEV.rowsAll)) + " LINES)"
 END SUB
 
@@ -1769,7 +1783,7 @@ END SUB
 SUB CODEV_all ()
     CODEV.fromSeq = 0
     CODEV.seen = ""
-    STATUS_flash "QB64 SOURCE: THE WHOLE HISTORY"
+    STATUS_flash "INSPECTOR: THE WHOLE HISTORY"
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
@@ -1777,14 +1791,8 @@ END SUB
 ' EXACT (CODEV_ACT_EXACT): each step as the pixels it changed, or QB64's own shapes.
 SUB CODEV_exact_toggle ()
     CODEV.seen = ""
-    IF VECX_is%(CURRENT_LAYER%) THEN ' (a vector layer: its SVG, or the history)
-        CODEV_SVG_OFF = (CODEV_SVG_OFF = 0)
-        STATUS_flash _IIF(CODEV_SVG_OFF, "SOURCE CODE: THE UNDO HISTORY", "SOURCE CODE: THIS LAYER'S SVG")
-        GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
-        EXIT SUB
-    END IF
     CFG.CODE_VIEW_EXACT% = _NEGATE CFG.CODE_VIEW_EXACT%
-    STATUS_flash _IIF(CFG.CODE_VIEW_EXACT%, "QB64 SOURCE: EXACT - THE PIXELS EACH STEP CHANGED", "QB64 SOURCE: QB64'S OWN SHAPES")
+    STATUS_flash _IIF(CFG.CODE_VIEW_EXACT%, "INSPECTOR: EXACT - THE PIXELS EACH STEP CHANGED", "INSPECTOR: QB64'S OWN SHAPES")
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
@@ -1893,14 +1901,13 @@ END SUB
 ' SAVE .BAS (CODEV_ACT_SAVE): ask where, write the program.
 SUB CODEV_save_action ()
     DIM f AS STRING
-    IF CODEV_IS_SVG THEN VSV_action VSV_ACT_EXPORT: EXIT SUB
     f = CYCX_save_dialog$("Save QB64 Source Code", "QB64 program (*.bas)|*.bas", ".code.bas")
     IF f = "" THEN EXIT SUB
     IF CODEV_save%(f) THEN
         STATUS_flash "SAVED " + RECENT_extract_filename$(f) + ": THE PICTURE AS A QB64 PROGRAM"
         SOUND_play SND_NEW_FILE
     ELSE
-        STATUS_flash "QB64 SOURCE: COULD NOT WRITE " + RECENT_extract_filename$(f)
+        STATUS_flash "INSPECTOR: COULD NOT WRITE " + RECENT_extract_filename$(f)
     END IF
 END SUB
 
@@ -1911,20 +1918,22 @@ FUNCTION CODEV_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
     txt = ""
     IF CODEV_is_over_area%(inX, inY) = 0 THEN EXIT FUNCTION
     id = CODEV_hit%(PSURF_mx%(DP_CODEVIEW, inX), PSURF_my%(DP_CODEVIEW, inY))
+    IF INSP_history% = 0 _ANDALSO id >= 1 _ANDALSO id <= CODEVB_N THEN txt = INSP_btn_tip$(id): CODEV_tip_at% = 10000 + id: EXIT FUNCTION
     SELECT CASE id
+        CASE INSP_HIT_TAB + 1 TO INSP_HIT_TAB + INSP_TAB_MAX: txt = INSP_tab_tip$(INSP_TABS(id - INSP_HIT_TAB))
         CASE CODEVB_COPY: txt = "COPY THESE QB64 STATEMENTS TO THE CLIPBOARD" + CHR$(10) + "(NOT THE GREYED ONES REDO WOULD BRING BACK)"
         CASE CODEVB_CLEAR: txt = "CLEAR: LIST ONLY WHAT YOU DRAW FROM NOW ON" + CHR$(10) + "(THE PICTURE AND ITS UNDO STAY AS THEY ARE)"
         CASE CODEVB_ALL: txt = "SHOW ALL: LIST THE WHOLE HISTORY AGAIN"
-        CASE CODEVB_EXACT: IF VECX_is%(CURRENT_LAYER%) THEN txt = "SVG: THIS VECTOR LAYER'S SOURCE - THE SELECTED OBJECTS' ROWS LIT, A CLICK SELECTS" + CHR$(10) + "(OFF: THE UNDO HISTORY)" ELSE txt = "EXACT: EACH STEP AS THE PIXELS IT CHANGED - THE PICTURE TO THE PIXEL" + CHR$(10) + "(OFF: QB64'S OWN LINE / CIRCLE / PAINT ..., NEAR BUT NOT ALWAYS THE SAME)"
-        CASE CODEVB_SAVE: IF CODEV_IS_SVG THEN txt = "EXPORT .SVG: THE VISIBLE VECTOR LAYERS AS A FILE" ELSE txt = "SAVE .BAS: THE WHOLE HISTORY AS A QB64-PE PROGRAM" + CHR$(10) + "(A 32-BIT SCREEN THE CANVAS'S SIZE, THE STATEMENTS, SLEEP)"
-        CASE CODEVB_SETTINGS: txt = "SETTINGS: THIS PANEL'S FONT ..." + CHR$(10) + "(SETTINGS > CODE > QB64 SOURCE CODE PANEL)"
+        CASE CODEVB_EXACT: txt = "EXACT: EACH STEP AS THE PIXELS IT CHANGED - THE PICTURE TO THE PIXEL" + CHR$(10) + "(OFF: QB64'S OWN LINE / CIRCLE / PAINT ..., NEAR BUT NOT ALWAYS THE SAME)"
+        CASE CODEVB_SAVE: txt = "SAVE .BAS: THE WHOLE HISTORY AS A QB64-PE PROGRAM" + CHR$(10) + "(A 32-BIT SCREEN THE CANVAS'S SIZE, THE STATEMENTS, SLEEP)"
+        CASE CODEVB_SETTINGS: txt = "SETTINGS: THIS PANEL'S FONT ..." + CHR$(10) + "(SETTINGS > CODE > INSPECTOR)"
         CASE CODEVB_SCROLL: txt = "DRAG TO SCROLL THE SOURCE"
         CASE IS > CODEVB_ROW0
             r = id - CODEVB_ROW0
             IF r < 1 _ORELSE r > CODEV.rowsAll THEN EXIT FUNCTION
             i = CODEV_REC(r)
-            IF CODEV_IS_SVG THEN
-                txt = LEFT$(_TRIM$(CODEV_TXT(r)), 400) + _IIF(i > 0, CHR$(10) + "CLICK: SELECT IT (SHIFT: ADD) - RIGHT-CLICK: EDIT SVG SOURCE", "")
+            IF INSP_history% = 0 THEN
+                txt = INSP_row_tip$(r)
             ELSEIF i >= 1 _ANDALSO i <= HISTORY_MAX_RECORDS THEN
                 lb = UCASE$(_TRIM$(HISTORY_RECORDS(i).label)): IF LEN(lb) = 0 THEN lb = UCASE$(HISTP_kind_name$(HISTORY_RECORDS(i).kind))
                 txt = lb + " - UNDO STEP" + STR$(i)
@@ -1943,7 +1952,7 @@ FUNCTION CODEV_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
 END FUNCTION
 
 ''
-' QA dump: CODEV visible x y w h rowH rowsFit rowsAll scroll newLast fromSeq listY listH
+' QA dump (x, w: the list's, less 2 / with 4 as if it were the whole panel; the panel's are INSP's): CODEV visible x y w h rowH rowsFit rowsAll scroll newLast fromSeq listY listH
 ' btnY hover; CODEVF font cellW cellH loadedFromFile; CODEVO olRec x1 y1 x2 y2 (the hovered row's step, canvas px) historyCurrent;
 ' then CODEVB b x y w per button and CODEVR row record flags text per row (+ CODEVZ row hidden
 ' after a folded row: flags has CODEVF_SHUT 32; CODEVF_FOLD 16 = a twirl - in the gutter,
@@ -1951,7 +1960,7 @@ END FUNCTION
 FUNCTION CODEV_dump$ ()
     DIM d AS STRING, lf AS STRING, i AS INTEGER
     lf = CHR$(10)
-    d = "CODEV" + DOCK_n$(CODEV.visible <> 0) + DOCK_n$(CODEV.x) + DOCK_n$(CODEV.y) + DOCK_n$(CODEV.w) + DOCK_n$(CODEV.h)
+    d = "CODEV" + DOCK_n$(CODEV.visible <> 0) + DOCK_n$(CODEV.lx - 2) + DOCK_n$(CODEV.y) + DOCK_n$(CODEV.lw + 4) + DOCK_n$(CODEV.h)
     d = d + DOCK_n$(CODEV.rowH) + DOCK_n$(CODEV.rowsFit) + DOCK_n$(CODEV.rowsAll) + DOCK_n$(CODEV.scroll) + DOCK_n$(CODEV.newLast) + DOCK_n$(CODEV.fromSeq)
     d = d + DOCK_n$(CODEV.listY) + DOCK_n$(CODEV.listH) + DOCK_n$(CODEV.btnY) + DOCK_n$(CODEV.hover) + lf
     d = d + "CODEVF" + DOCK_n$(CODEV_FONT) + DOCK_n$(CODEV_CW) + DOCK_n$(CODEV_CH) + DOCK_n$(CODEV_FONT_OWN > 0) + DOCK_n$(CODEV_FONT_OWN > 0 _ANDALSO _FONTWIDTH(CODEV_FONT_OWN) = 0)
@@ -1967,5 +1976,5 @@ FUNCTION CODEV_dump$ ()
             IF CODEV_FL(i) AND CODEVF_SHUT THEN d = d + "CODEVZ" + DOCK_n$(i) + DOCK_n$(CODEV_NHID(i)) + lf
         NEXT i
     END IF
-    CODEV_dump$ = d
+    CODEV_dump$ = d + INSP_dump$
 END FUNCTION

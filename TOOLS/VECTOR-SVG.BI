@@ -5,7 +5,7 @@
 '   an .svg opened as a document (DRW_load), saved from the visible vector layers (File >
 '   EXPORT SVG..., --export x.svg), COPY AS SVG, SVG text pasted on a layer that is no vector
 '   layer (a new one), EDIT SVG SOURCE in Settings > CODE's editor - kept in step both ways
-'   while the file is there - and the SVG the QB64 SOURCE CODE panel lists on a vector layer
+'   while the file is there - and the SVG the INSPECTOR lists on a vector layer
 '   (GUI/CODE-VIEW).
 '   PDF and EPS of the whole document (VSV_print%): vector layers as shapes, the rest pictures.
 '   EXPORT QB64 PROJECT's part (OUTPUT/FILE-QB64): a vector layer as a SUB - its SVG in strings

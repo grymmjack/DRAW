@@ -42,7 +42,7 @@ CONST DP_IOBAR     = 17 ' the I/O bar (GUI/CMDBARS)
 CONST DP_TEXTMODE  = 18 ' the TEXTMODE panel (GUI/TEXTMODE-PANEL)
 CONST DP_LAYERPROPS = 19 ' the LAYER PROPERTIES panel (GUI/LAYER-PROPS)
 CONST DP_DRAWSTR   = 20 ' the DRAW STRING panel (GUI/DRAW-STR-PANEL)
-CONST DP_CODEVIEW  = 21 ' the QB64 SOURCE CODE panel (GUI/CODE-VIEW) - the last dock panel
+CONST DP_CODEVIEW  = 21 ' the INSPECTOR (GUI/CODE-VIEW) - the last dock panel
 CONST DP_PREVIEW   = 22 ' the first native window: id < DP_PREVIEW = a dock panel
 CONST DP_MIXER     = 23
 CONST DP_ADVCP     = 24
@@ -181,7 +181,7 @@ TYPE DOCK_UI_OBJ
     menuPen   AS INTEGER ' TRUE: the Pen Control presets menu instead (GUI/PEN-PRESETS)
     menuMyp   AS INTEGER ' TRUE: the MyPaint palette's group dropdown instead (GUI/MYPAINT-PANEL)
     menuHist  AS INTEGER ' TRUE: the History palette's right-click menu instead (GUI/HISTORY-PANEL)
-    menuCodev AS INTEGER ' TRUE: the QB64 SOURCE CODE panel's right-click menu instead (GUI/CODE-VIEW)
+    menuCodev AS INTEGER ' TRUE: the INSPECTOR's right-click menu instead (GUI/CODE-VIEW)
     menuActs  AS INTEGER ' TRUE: the Actions palette's right-click menu instead (GUI/ACTIONS-PANEL)
     menuLpp   AS INTEGER ' TRUE: the LAYER PROPERTIES presets menu instead (GUI/LAYER-PROPS)
     menuTm    AS INTEGER ' TRUE: TEXTMODE's right-click menu on the canvas instead (TOOLS/TEXTMODE-EDIT)

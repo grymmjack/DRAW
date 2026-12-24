@@ -71,6 +71,7 @@ DECLARE LIBRARY "../native/r3d"
     SUB r3d_give (BYVAL i AS LONG, BYVAL p AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
     FUNCTION r3d_keep& ()
     FUNCTION r3d_in# (BYVAL what AS LONG)
+    FUNCTION r3d_faces& (BYVAL i AS LONG)
     FUNCTION r3d_has& (id AS STRING, BYVAL n AS LONG)
     FUNCTION r3d_pack& (id AS STRING, BYVAL n AS LONG)
     FUNCTION r3d_unpack& (id AS STRING, BYVAL idn AS LONG, d AS STRING, BYVAL n AS LONG)

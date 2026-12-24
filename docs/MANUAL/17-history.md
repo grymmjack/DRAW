@@ -45,9 +45,33 @@ It is a dock panel like the others: dock it in any column or row, tab it, float 
 
 Both palettes show a title strip when docked (HISTORY / ACTIONS, with a fold triangle and **[x]**). The Actions palette docks, floats, scales and closes like the History palette; workspaces remember `ACTIONS_PANEL` and `ACTIONS_PANEL_SCALE`.
 
-### The QB64 SOURCE CODE panel — your drawing as code
+### The INSPECTOR — what a layer is made of
 
-**View > QB64 SOURCE CODE** shows what you draw as QB64-PE statements, one row group per undo step, as you draw it. It docks in the bottom row under the canvas (beside the DRAW STRING panel) and is off until you turn it on.
+**View > INSPECTOR** shows what the current layer is made of, and follows you from layer to layer. It docks in the bottom row under the canvas (beside the DRAW STRING panel) and is off until you turn it on. On the left are the facts: size, colors, what is selected. On the right is the source, colored as code.
+
+| Layer | Its tabs | Click |
+|---|---|---|
+| TEXTMODE | **CELLS**: every cell as its character and two color digits. **ANSI CODES** (or PETSCII, UTF-8, ASCII TEXT): what the file will hold, `^` for the escape byte | A cell, or select a block: its codes light up |
+| Vector | **SVG**: the whole layer. **CSS STYLE**: each object's look as a CSS rule | A row selects its object. ONLY SELECTED lists just those |
+| RIP | **COMMANDS**: each command, and what it does in words | The picture: the last command that drew there lights up |
+| Teletext | **CODES**: every row with its control codes in words. **.TTI FILE** | A cell of the page |
+| 3D | **SCENE**: the lights and objects, with faces, files and the camera in the facts | A row selects the object |
+| Shader | **GLSL**: the source. DOCUMENTATION explains DRAW's shaders | An arrow folds a function |
+| Code | **FILES**: the program, what it includes, its form | [EDIT] opens that file |
+| DRAW STRING | **STRING** | |
+| AI | **PROMPT** and **COMMAND**: how it was made, and when. Your home folder is written as `~`. Layers made before this say NOT RECORDED | |
+| Clip | **CELS**: which cel each frame shows, with the brush and its size and colors in the facts | A row goes to that frame |
+
+- A layer with live effects also has **LIVE EFFECTS**: every effect's own source and settings.
+- Every layer has **HISTORY**, described next.
+- The inspector never changes the layer. **EDIT** opens the source in your text editor (Settings > CODE), and DRAW draws it again when you save.
+- **COPY** takes everything on the tab, folded parts too. `Alt` + wheel moves long rows sideways.
+- Right-click for the tabs and the buttons as a menu. **FACTS** hides the left side, for more room.
+- **[INSPECT]** in the TEXTMODE panel opens it on the file's codes. The command palette has *Inspect This Layer*.
+
+### The HISTORY tab — your drawing as code
+
+The INSPECTOR's **HISTORY** tab shows what you draw as QB64-PE statements, one row group per undo step, as you draw it.
 
 ```
 ' LAYER: Background
@@ -62,11 +86,11 @@ PSET (12, 140), _RGB32(255, 255, 255)
 - **COPY** puts the rows on the clipboard (not the dimmed redo rows), ready to paste into a program with a 32-bit screen (`SCREEN _NEWIMAGE(w, h, 32)`). **CLEAR** starts the listing from here (it deletes nothing; the count on the panel says *SINCE CLEAR*). **SHOW ALL** shows everything again.
 - **SAVE .BAS** writes the whole history (not only what came after CLEAR, not the redo steps) as a QB64-PE program you can compile and run: a 32-bit screen the size of the canvas, the statements, `SLEEP`. When you drew on more than one layer, each layer is drawn on an image of its own (`LAYER1&`, `LAYER2&` ...) and the images are put on the screen bottom to top at the end, as DRAW stacks them - layer opacity and blend modes are not written.
 - **EXACT** (the button says *EXACT: ON* / *OFF*; `CODE_VIEW_EXACT` in DRAW.cfg) writes every drawing step as the pixels it changed - a run of one colour a `LINE`, a single pixel a `PSET`, after a `_DONTBLEND` - so the program draws your picture to the pixel. With EXACT off you get QB64's own `LINE`, `CIRCLE`, `PAINT`..., which read like code: lines, boxes, fills, dots and 1-pixel strokes come out the same, but `CIRCLE` does not draw an ellipse exactly as DRAW does. Text and DRAW STRING layers stay `_PRINTSTRING` and `DRAW` either way. COPY gives you the rows as they are, on one screen in the order you drew them; SAVE .BAS keeps the layers apart (above).
-- **Folding.** A step of two or more rows has an arrow left of its first row: click it to fold the step to that row (then `+n`, the rows it hides) or open it again. A step of more than 20 statements - a spray, the eraser - starts folded; Settings > CODE > QB64 SOURCE CODE PANEL > **AUTO-COLLAPSE LONG STEPS** turns that off, and **MORE THAN** sets the number. A step you fold or open by its arrow stays that way. COPY and SAVE .BAS always take every statement, folded or not.
+- **Folding.** A step of two or more rows has an arrow left of its first row: click it to fold the step to that row (then `+n`, the rows it hides) or open it again. A step of more than 20 statements - a spray, the eraser - starts folded; Settings > CODE > INSPECTOR > **AUTO-COLLAPSE LONG STEPS** turns that off, and **MORE THAN** sets the number. A step you fold or open by its arrow stays that way. COPY and SAVE .BAS always take every statement, folded or not.
 - **Rows and the canvas.** Point at a row and DRAW outlines on the canvas what that step drew (a shape's own box, else the pixels it changed). Click a row to go back - or forward - to that step, as clicking a row of the History palette does. Right-click a row for a menu: *Go to This Step*, *Copy This Line*, *Copy All*, *Clear*, *Show All*, *Exact* (a check when on) and *Save .BAS...*. The outline's colour is the theme key `CODEV_OUTLINE`.
 - Coordinates are canvas pixels and colours `_RGB32(r, g, b)` (`_RGBA32` when not opaque) - also when a palette is loaded: the picture is 32-bit, the palette only colours to pick from. A row too long for the panel ends in `..`; point at it and its tooltip shows the whole statement. The listing is built from the undo history, so it goes back as far as the history does.
-- **SETTINGS** (the last button, and *Settings...* in the right-click menu) opens Settings > CODE at its **QB64 SOURCE CODE PANEL** section: the list's **FONT** - QB64's own 8X8 (the default), 8X14 or 8X16, or **FILE**: any TTF / OTF font file at a size, drawn monospaced so the code still lines up - untick **MONOSPACED** for a proportional font, which otherwise shows gaps between its letters. The rows grow with the font.
-- The panel docks, floats, scales and closes like the other panels; workspaces remember `CODE_VIEW_PANEL` and `CODE_VIEW_PANEL_SCALE`, and Settings > PANELS has its scale. Its colours are theme keys (`CODEV_BG`, `CODEV_KEYWORD`, `CODEV_NEW_BG` ...), and Theme Edit shows them on the panel.
+- **SETTINGS** (the last button, and *Settings...* in the right-click menu) opens Settings > CODE at its **INSPECTOR** section: the list's **FONT** - QB64's own 8X8 (the default), 8X14 or 8X16, or **FILE**: any TTF / OTF font file at a size, drawn monospaced so the code still lines up - untick **MONOSPACED** for a proportional font, which otherwise shows gaps between its letters. The rows grow with the font.
+- The panel docks, floats, scales and closes like the other panels; workspaces remember `CODE_VIEW_PANEL` and `CODE_VIEW_PANEL_SCALE`, and Settings > PANELS has its scale. `INSPECTOR_FACTS` in DRAW.cfg turns the facts off. Its colours are theme keys (`CODEV_BG`, `CODEV_KEYWORD`, `CODEV_NEW_BG` ...), and Theme Edit shows them on the panel.
 
 ### Canvas recording — a time-lapse of your work
 

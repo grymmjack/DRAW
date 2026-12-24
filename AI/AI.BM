@@ -52,6 +52,7 @@ SUB AI_init ()
         AI_LAYER_DATA(i%).modelName = ""
         AI_LAYER_DATA(i%).genW      = 0
         AI_LAYER_DATA(i%).genH      = 0
+        AI_LAYER_CMD(i%) = "": AI_LAYER_MADE(i%) = ""
     NEXT i%
 
     AI_JOB.state      = AI_JOB_IDLE
@@ -723,6 +724,7 @@ FUNCTION AI_LAYER_alloc% ()
     AI_LAYER_DATA(slot%).modelName = ""
     AI_LAYER_DATA(slot%).genW      = 0
     AI_LAYER_DATA(slot%).genH      = 0
+    AI_LAYER_CMD(slot%) = "": AI_LAYER_MADE(slot%) = ""
     AI_LAYER_alloc%                = slot%
 END FUNCTION
 
@@ -744,6 +746,47 @@ SUB AI_LAYER_copy_data (srcIdx AS INTEGER, destIdx AS INTEGER)
 
     AI_LAYER_DATA(destIdx%)      = AI_LAYER_DATA(srcIdx%)
     AI_LAYER_DATA(destIdx%).used = TRUE
+    AI_LAYER_CMD(destIdx%) = AI_LAYER_CMD(srcIdx%): AI_LAYER_MADE(destIdx%) = AI_LAYER_MADE(srcIdx%)
+END SUB
+
+''
+' A generation landed on layer slot: its command and the date, on the layer when it is an AI layer.
+SUB AI_LAYER_made_by (slot AS INTEGER)
+    DIM k AS INTEGER
+    IF slot < 1 _ORELSE slot > MAX_LAYERS THEN EXIT SUB
+    IF LAYERS(slot).layerType% <> LAYER_TYPE_AI THEN EXIT SUB
+    k = LAYERS(slot).aiDataIdx%: IF k < 1 _ORELSE k > AI_LAYER_POOL_SIZE THEN EXIT SUB
+    AI_LAYER_CMD(k) = AI_JOB_CMD
+    AI_LAYER_MADE(k) = MID$(DATE$, 7, 4) + "-" + LEFT$(DATE$, 2) + "-" + MID$(DATE$, 4, 2) + " " + LEFT$(TIME$, 5)
+END SUB
+
+''
+' The .draw's "drAI" chunk: MKI$ version, MKI$ count, then each AI layer's historyId, command, date.
+' "" = no layer has any. An older DRAW skips it.
+FUNCTION AI_LAYER_chunk$
+    DIM i AS INTEGER, k AS INTEGER, n AS INTEGER, s AS STRING
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).layerType% <> LAYER_TYPE_AI THEN _CONTINUE
+        IF DRW_saves%(i) = 0 THEN _CONTINUE
+        k = LAYERS(i).aiDataIdx%: IF k < 1 _ORELSE k > AI_LAYER_POOL_SIZE THEN _CONTINUE
+        IF LEN(AI_LAYER_CMD(k)) + LEN(AI_LAYER_MADE(k)) = 0 THEN _CONTINUE
+        s = s + MKL$(LAYERS(i).historyId&) + CLAY_lp$(AI_LAYER_CMD(k)) + CLAY_lp$(AI_LAYER_MADE(k)): n = n + 1
+    NEXT i
+    IF n THEN AI_LAYER_chunk$ = MKI$(1) + MKI$(n) + s
+END FUNCTION
+
+SUB AI_LAYER_read_chunk (c AS STRING)
+    DIM i AS INTEGER, n AS INTEGER, p AS LONG, slot AS INTEGER, k AS INTEGER, a AS STRING, b AS STRING
+    IF LEN(c) < 4 THEN EXIT SUB
+    n = CVI(MID$(c, 3, 2)): p = 5
+    FOR i = 1 TO n
+        IF p + 3 > LEN(c) THEN EXIT SUB
+        slot = HISTORY_find_layer_slot_by_id%(CVL(MID$(c, p, 4))): p = p + 4
+        a = CLAY_lp_get$(c, p): b = CLAY_lp_get$(c, p)
+        IF slot < 1 _ORELSE slot > MAX_LAYERS THEN _CONTINUE
+        k = LAYERS(slot).aiDataIdx%
+        IF k >= 1 _ANDALSO k <= AI_LAYER_POOL_SIZE THEN AI_LAYER_CMD(k) = a: AI_LAYER_MADE(k) = b
+    NEXT i
 END SUB
 
 

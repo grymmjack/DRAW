@@ -110,6 +110,8 @@ What DRAW gives every shader:
 
 Shaders from ShaderToy that use one pass (`mainImage`, `iTime`, `iResolution`, `iChannel0`) run as they are. Check their license before you share them.
 
+To read any shader or effect without opening it, use **View > INSPECTOR** ([chapter 17](17-history.md)). Its DOCUMENTATION button lists what DRAW gives a shader, with a link to the GLSL reference.
+
 ## From the command line
 
 ```bash

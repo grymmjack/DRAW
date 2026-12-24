@@ -4,6 +4,7 @@
 #include "../../native/vector_geom.h"
 #include "../../native/warp.h"
 #include "../../native/rip_script.h"
+#include "../../native/rip_words.h"
 #include "../../native/sixel.h"
 #include "../../native/uni_cell.h"
 #include "../../native/teletext.h"
@@ -113,6 +114,12 @@ int main() {
     uint32_t fade[2] = {0xFFFFFFFFu, 0x00FFFFFFu};
     begin(4, 1, 0); vg_grad(1, 1, 0, 0, 0, 4, 0, 0, 0); vg_grad_m(1, 1, 0, 0, 1, 0, 0); vg_grad_lut(1, (char *)fade, 2); vg_flat(0xFF00FF00); path("M0 0L4 0L4 1L0 1Z"); vg_fill(0, 1); vg_nomask(); end();
     check("transparency", hex(0, 0) + hex(3, 0), "FF00FF0000000000");
+    { // rip_words.h: each command in words, what it drew, which one drew a pixel last
+        const char *t = "!|c04|S0104|B050514141|c0E|L0A0A2S2S"; std::string o(rip_tell(t, (int32_t)strlen(t), 640, 350), 0); rip_told(&o[0]);
+        check("rip words: a colour", o.substr(0, o.find('\n')), "|c04\t-1 -1 -1 -1\tCOLOR 4 RED");
+        check("rip words: a line, its box", o.substr(o.rfind("|L")), "|L0A0A2S2S\t10 10 100 100\tLINE 10, 10 TO 100, 100\n");
+        check("rip words: who drew it last", std::to_string(rip_who(20, 20)) + " " + std::to_string(rip_who(30, 10)) + " " + std::to_string(rip_who(300, 300)), "4 2 -1");
+    }
     check("rip: a line", rip("!|c04|L01010601"), "......../.444444./......../......../........");
     check("rip: a bar", rip("!|S0102|B01010302"), "......../.222..../.222..../......../........");
     check("rip: a filled polygon keeps its outline", rip("!|S0102|c0F|p040000040004040004"), "FFFFF.../F222F.../F222F.../F222F.../FFFFF...");

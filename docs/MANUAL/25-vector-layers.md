@@ -205,7 +205,7 @@ To move one object over many frames without drawing it again, give it **keys**:
 | **.rip** | RIPscrip, BBS vector graphics: opens and exports. **VECT → RIPSCRIP PREVIEW** shows the layers as a RIP terminal would. NEW IMAGE → SYSTEMS → RIPSCRIP sets the size and palette |
 | **.bas** | Export QB64 Project writes a vector layer as a SUB: its SVG, or `LINE` and `PSET` statements with hard pixels |
 
-**VECT → SVG → EDIT SVG SOURCE** opens the layer in the text editor from Settings → CODE. Each save redraws the layer; a mistake is reported and changes nothing. The **QB64 SOURCE CODE** panel lists the same source: click a row to select its object.
+**VECT → SVG → EDIT SVG SOURCE** opens the layer in the text editor from Settings → CODE. Each save redraws the layer; a mistake is reported and changes nothing. The [INSPECTOR](17-history.md) (**View → INSPECTOR**) lists the same source: click a row to select its object.
 
 ![A selected rectangle, and its line lit in the SVG source below](images/ch25-svg-source.png)
 

@@ -17,6 +17,7 @@
 # QA-DISPLAY-SCALE: 2
 # =============================================================================
 source "$DRAW_ROOT/QA/dock-lib.sh"
+source "$DRAW_ROOT/QA/inspector-lib.sh"
 
 D="$DK_DUMP"
 DP_CODEVIEW=$(awk '$1=="CONST" && $2=="DP_CODEVIEW" {print $4; exit}' "$DRAW_ROOT/GUI/DOCK.BI")
@@ -75,7 +76,7 @@ fi
 key Escape; wait_for 0.4 "move done"
 
 # --- 4. a DRAW STRING layer --------------------------------------------------------------
-pcmd "new draw string layer"; cv_read
+pcmd "new draw string layer"; insp_tab HISTORY; cv_read
 L=$(lit)
 D1=$(grep -m1 '^DRAW "' <<< "$L")
 [[ -n "$D1" ]] && pass "a new DRAW STRING layer: $D1" || fail "a DRAW STRING layer: lit rows [$(tr '\n' '|' <<< "$L")]"

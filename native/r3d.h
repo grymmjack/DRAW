@@ -417,6 +417,7 @@ inline int32_t r3d_want(int32_t i) { using namespace r3d; ans() = i >= 0 && i < 
 inline void r3d_give(int32_t i, uintptr_t p, int32_t w, int32_t h) { using namespace r3d; if (i < 0 || i >= (int)in().texs.size() || w < 1 || h < 1) return; tex &t = in().texs[i]; t.w = w; t.h = h; t.px.assign((uint32_t *)p, (uint32_t *)p + (size_t)w * h); }
 inline int32_t r3d_keep() { r3d::ans() = r3d::keep(r3d::in()); return (int32_t)r3d::ans().size(); }
 inline double r3d_in(int32_t what) { using namespace r3d; mesh &m = in(); double v[] = {m.lo.x, m.lo.y, m.lo.z, m.hi.x, m.hi.y, m.hi.z, (double)m.f.size(), m.front_back ? 1.0 : 0.0}; return what >= 0 && what < 8 ? v[what] : 0; }
+inline int32_t r3d_faces(int32_t i) { using namespace r3d; if (!ok(i) || S().n[i].f[KIND] != MODEL) return 0; auto m = mesh_of(S().n[i]); return m ? (int32_t)m->f.size() : 0; }  // the triangles of thing i
 inline int32_t r3d_has(const char *id, int32_t n) { r3d::node k; k.mesh = std::string(id, n); return r3d::mesh_of(k) != nullptr; }
 inline int32_t r3d_pack(const char *id, int32_t n) { using namespace r3d; auto f = store().find(string(id, n)); ans() = f == store().end() ? "" : pack(*f->second); return (int32_t)ans().size(); }
 inline int32_t r3d_unpack(const char *id, int32_t idn, const char *d, int32_t n) { using namespace r3d; mesh m; if (!unpack(string(d, n), m)) return 0; store()[string(id, idn)] = std::make_shared<mesh>(m); return 1; }

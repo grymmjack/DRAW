@@ -1897,9 +1897,9 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `L-Click` | DRAW STRING panel: click (place the caret; twice | legacy |
 | `Wheel Up` | DRAW STRING panel: wheel up (scroll the string) | legacy |
 | `Wheel Down` | DRAW STRING panel: wheel down (scroll the string | legacy |
-| `L-Click` | QB64 SOURCE CODE panel: click (COPY / CLEAR / SH | legacy |
-| `Wheel Up` | QB64 SOURCE CODE panel: wheel up (scroll the sou | legacy |
-| `Wheel Down` | QB64 SOURCE CODE panel: wheel down (scroll the s | legacy |
+| `L-Click` | INSPECTOR panel: click (a tab, a row, a button)  | legacy |
+| `Wheel Up` | INSPECTOR panel: wheel up (Alt: rows sideways)   | legacy |
+| `Wheel Down` | INSPECTOR panel: wheel down (Alt: rows sideways) | legacy |
 
 ### TEXTMODE (while editing a TEXTMODE layer)
 
