@@ -115,6 +115,8 @@ To cycle a layer's blend mode without opening the dropdown, **`Shift`+Right-clic
 | Group selected layers | `Ctrl+Shift+G` |
 | Ungroup | `Ctrl+Shift+U` |
 
+With the **Move tool**, a layer in a group moves alone. Select the group's own row to move everything in it.
+
 Groups can be nested arbitrarily and use a special **Pass Through** blend mode that lets each child blend naturally with what's below the group.
 
 ### Merge operations
