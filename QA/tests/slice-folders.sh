@@ -19,7 +19,7 @@ b = open(sys.argv[1], "rb").read(); i = b.rindex(b"IEND") - 4; c = sys.argv[3].e
 open(sys.argv[2], "wb").write(b[:i] + struct.pack(">I", len(c)) + b"drSl" + c + struct.pack(">I", zlib.crc32(b"drSl" + c)) + b[i:])
 PY
 s() { grep "^SLICEB $1 " "$VX_DUMP" | cut -d' ' -f3-; }        # x y w h sel name
-g() { grep "^SLICEF $1 " "$VX_DUMP" | cut -d' ' -f5-; }        # its file
+g() { grep "^SLICEF $1 " "$VX_DUMP" | cut -d' ' -f5- | tr '\\' '/'; }        # its file
 n() { grep -m1 '^SLICE ' "$VX_DUMP" | cut -d' ' -f3-; }         # count picked
 ask() { vx_cmd "$1"; wait_real 0.8 "its box"; key ctrl+a; type_text "$2"; key Return; wait_for 0.6 "$1 $2"; vx_settle; }
 printf '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#ff0000"/></svg>' > "$VX/a.svg"
@@ -46,7 +46,7 @@ assert_no_crash
 # 3
 mkdir -p "$VX/one/art" "$VX/two/art"
 python3 "$VX/mk.py" "$VX/a.draw" "$VX/one/art/d.draw" 'SL03./../out\n0 0 10 8 0 1 ICONS/SMALL\ta\n0 0 10 8 0 1 \ta\n0 0 4 4 0 1 ../../up\tb\n'
-vx_relaunch "$VX/one/art/d.draw"; w "$(sed -n 's/^SLICED //p' "$VX_DUMP")" "$VX/one/out" "the export folder, from the .draw's"
+vx_relaunch "$VX/one/art/d.draw"; w "$(sed -n 's/^SLICED //p' "$VX_DUMP" | tr '\\' '/')" "$(dk_native "$VX/one/out")" "the export folder, from the .draw's"
 w "$(g 1) $(g 2) $(g 3)" "ICONS/SMALL/a.png a.png up/b.png" "folders and files"
 vx_run mv "$VX/one/art/d.draw" --export "$VX/two/e.draw"; w "$(grep -ac '^SL03\|SL03./one/out$' "$VX/two/e.draw")" "0" "saved elsewhere: not as it was"
 w "$(grep -ao 'SL03.*' "$VX/two/e.draw" | head -1)" "SL03./../one/out" "but as seen from there"

@@ -207,7 +207,7 @@ turns its slot marks into real `VARPTR$` of `DSTRX_N1..N24` / `DSTRX_S1..S8` and
 - **The kind is saved twice:** `CLAY_state$` ends with `MKI$(kind)` (undo / redo), `drCd`
   version 4 appends `MKL$(id) + MKI$(kind)` per layer (an older DRAW keeps the pixels and
   calls the layer a broken code layer).
-- **The form** is written by DRAW (`DSTRX_form_file$` -> `<cache>/CODE/FORMS/DRAW<id>/DRAWSTRING.html`
+- **The form** is written by DRAW (`DSTRX_form_file$` -> `<cache>/CODE/FORMS/DRAW<id>/DRAWSTRING.html` (`FORMS-N` in DRAW N: `INSTANCE_own$`)
   + a stub `.draw.bas`); `LPP_source_file$` / `LPP_form_key$` hand off to it. The key is the
   variables' names + kinds, so typing a new `VARPTR$(x)` adds an input - but `LPP_sync` keeps
   the form while `LPP_typing%` (remaking it would drop the focus mid-word).
