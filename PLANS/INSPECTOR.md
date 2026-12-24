@@ -36,4 +36,4 @@ Rules: a mockup agreed first; the old tests pass unchanged; a branch a wave; wha
 
 ## Before it
 
-Layer row icons: `DEV/layer-icons/TO-DRAW.md`, layout A or B in `row-layout-mockup.png` (not chosen yet).
+Layer row icons: `DEV/layer-icons/TO-DRAW.md`, layout **A** in `row-layout-mockup.png` (Rick, 2026-12-24): every icon on the right, so the names stay in line and the text does not look ragged. Blend modes use the `layer-blend-*.png` icons; types without a picture yet keep how they look today; nothing overlaps.

@@ -8,7 +8,7 @@ for a DARK version (the plan: without one, DARK uses DEFAULT's).
 **Size:** 8 x 9, like `layer-code-refresh.png`. Up to 9 x 9 fits. Transparent background.
 **Must read on:** the dark grey row and the blue selected row.
 
-DRAW does not load these files yet. That is built after the row layout is chosen.
+DRAW does not load these files yet. The row layout is chosen: A (all icons on the right).
 
 ## Layer types
 
