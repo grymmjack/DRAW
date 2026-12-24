@@ -180,3 +180,4 @@
 - [QA heat: gentle runs](feedback_qa_heat.md) — [Linux] a full suite at -j 8 hit 193 F; small pinned batches, ask before a full / coverage run
 - [RmlUi: a failed texture is never retried](rmlui-failed-texture-never-retried.md) — host pictures need a placeholder; UX_scroll / UX_reveal keep a reloaded form's place
 - [QA farm machine traps](qa-farm-machine-traps.md) - Windows APPDATA, near/far macros, titan 2 workers + its compiler folder, mac scale 1, daw clock
+- [Mockup before building](mockup-before-building.md) — agree on a clickable mockup + questions first, build a part at a time; the Inspector / UX plan waits for answers
