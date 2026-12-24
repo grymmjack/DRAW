@@ -41,7 +41,7 @@ is "$(grep -c 'draw:layer=' "$VX/b1.svg")" 2 "with DRAW's data: both layers"
 vx_run c "$VX/b1.svg" --export-set DRAW=1 --export "$VX/c1.svg" --export "$VX/c1.png"
 cmp -s "$VX/b1.png" "$VX/c1.png" && pass "opened again: the same picture" || fail "opened again: another picture"
 cmp -s "$VX/b1.svg" "$VX/c1.svg" && pass "... and written the same" || { fail "written differently"; diff "$VX/b1.svg" "$VX/c1.svg" | head -5; }
-python3 -c "import sys,xml.dom.minidom as m; m.parse('$VX/b1.svg'); m.parse('$VX/a1.svg')" && pass "both are good XML" || fail "bad XML"
+python3 -c "import sys, xml.dom.minidom as m; [m.parse(f) for f in sys.argv[1:]]" "$VX/b1.svg" "$VX/a1.svg" && pass "both are good XML" || fail "bad XML"
 vx_run d --new vga --export "$VX/d.svg"; is "$(vx_rc d)" "[1-9]*" "no vector layer: an error"; is "$(vx_said d)" "*no visible vector layer*" "it says so"
 
 # 2 - 4
@@ -49,9 +49,12 @@ cat > "$VX/editor.sh" <<E
 #!/bin/sh
 echo "\$1|\$2" > "$VX/edited.txt"
 E
-chmod +x "$VX/editor.sh"
+chmod +x "$VX/editor.sh"; ED="$VX/editor.sh"
+if [[ "${QA_OS:-}" == Windows ]]; then # (a .sh opens whatever Windows has for it - and that window takes the keys)
+    ED="$VX/editor.cmd"; printf '@echo off\r\n> "%s" echo %%~1^|%%~2\r\n' "$(cygpath -w "$VX/edited.txt")" > "$ED"
+fi
 rm -f "$VX_DUMP"
-DRAW_EXTRA_ARGS="--new vga --vector-svg $VX/a.svg --option CODE_EDITOR=$VX/editor.sh"
+DRAW_EXTRA_ARGS="--new vga --vector-svg $VX/a.svg --option CODE_EDITOR=$ED"
 export DRAW_EXTRA_ARGS; draw_launch 15; DRAW_EXTRA_ARGS=""
 wait_for 1.5 "launched"; key ctrl+0; wait_for 0.6 "fit"; vx_settle; key v; wait_for 0.4 "Move"
 clip_get() { dk_clip_get; }
@@ -76,7 +79,7 @@ for (( n = 0; n < 12 && SC > 0; n++ )); do scroll_up $(px $(( X + 60 )) $(( LY +
 click $(px $(( X + 80 )) $(( LY + 1 + (R - 1 - SC) * RH + RH / 2 ))); wait_for 0.6 "row"; vx_settle; screenshot "vector-svg-panel"
 is "$(vx_obj 1 | awk '{print $4}')" "[1-]*" "a click on the bar's row selects it"
 # source editing
-vx_cmd "Edit SVG Source"; wait_for 0.8 "editor"; F="$(cut -d'|' -f1 "$VX/edited.txt" 2>/dev/null)"
+vx_cmd "Edit SVG Source"; wait_for 0.8 "editor"; F="$(cut -d'|' -f1 "$VX/edited.txt" 2>/dev/null | tr '\\' /)"
 [[ -f "$F" ]] && pass "the editor got $(basename "$F")" || fail "no source file: $(cat "$VX/edited.txt" 2>&1)"
 has "$F" 'draw:name="bar"' "it holds the layer's SVG"
 sed -i 's/#aa0000/#ffff55/; s/ width="40"/ width="60"/' "$F"; wait_real 1.6 "the file is seen"; vx_settle

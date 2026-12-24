@@ -302,11 +302,37 @@ END FUNCTION
 
 
 ' --------------------------------------------------------------------------
+' DRAW_mb_batch% - a command-line run (--export ...): nobody is there to click a dialog
+' away, so its text goes to the console and TRUE comes back. An error while the document
+' opens stops the run (QBGX_OPEN_FAILED: exit code 1), not a blank picture out.
+' --------------------------------------------------------------------------
+FUNCTION DRAW_mb_batch% (title AS STRING, message AS STRING, icon AS INTEGER)
+    DIM t AS STRING, p AS LONG, d AS LONG
+    IF BATCH_pending% = 0 _ANDALSO LEN(BATCH_EXPORT_QB64_PATH$) = 0 THEN EXIT FUNCTION
+    t = message
+    p = INSTR(t, CHR$(10))
+    DO WHILE p: ASC(t, p) = 32: p = INSTR(t, CHR$(10)): LOOP
+    IF icon = MB_ICON_ERROR _ANDALSO LEN(QBGX_OPEN_FAILED) = 0 THEN QBGX_OPEN_FAILED = t
+    _LOGWARN "dialog not shown (command-line run): " + title + ": " + t
+    d = _DEST
+    CLI_begin
+    CLI_line title + ": " + t
+    _DEST d
+    DRAW_mb_batch% = TRUE
+END FUNCTION
+
+
+' --------------------------------------------------------------------------
 ' DRAW_message_box_ex% — the same, with its own button labels: labels = "A|B[|C]" (up
 ' to three; the first is the default, the last answers Escape). "" = buttons' preset.
 ' --------------------------------------------------------------------------
 FUNCTION DRAW_message_box_ex% (title AS STRING, message AS STRING, buttons AS INTEGER, icon AS INTEGER, labels AS STRING)
     DIM lb AS STRING, k AS INTEGER, bn AS INTEGER
+    IF DRAW_mb_batch%(title, message, icon) THEN
+        DO WHILE LEN(labels) > 0 _ANDALSO INSTR(k + 1, labels, "|") > 0: k = INSTR(k + 1, labels, "|"): bn = bn + 1: LOOP
+        IF LEN(labels) = 0 _ANDALSO buttons <> MB_BTN_OK THEN bn = _IIF(buttons = MB_BTN_YES_NO_CANCEL, 2, 1)
+        DRAW_message_box_ex% = bn: EXIT FUNCTION ' (the last button: Escape's answer)
+    END IF
     BROWSER_suspend_for_modal
     DRAW_mb_clean_backdrop
     MB_init MB_MODE_MESSAGE, title, message, buttons, icon, "", ""
@@ -387,6 +413,7 @@ END FUNCTION
 ' DRAW_input_box_ex$ — Input box with toolbar scale and auto-select option
 ' --------------------------------------------------------------------------
 FUNCTION DRAW_input_box_ex$ (title AS STRING, message AS STRING, defaultText AS STRING, placeholder AS STRING, autoSelect AS INTEGER)
+    IF DRAW_mb_batch%(title, message, MB_ICON_NONE) THEN EXIT FUNCTION
     BROWSER_suspend_for_modal
     MB_STATE.autoSelectText = autoSelect
     DRAW_mb_clean_backdrop
@@ -436,6 +463,7 @@ END FUNCTION
 ' input + dialog by a few rows before the offscreen buffer is allocated.
 ' --------------------------------------------------------------------------
 FUNCTION DRAW_input_box_multiline$ (title AS STRING, message AS STRING, defaultText AS STRING, placeholder AS STRING)
+    IF DRAW_mb_batch%(title, message, MB_ICON_NONE) THEN EXIT FUNCTION
     BROWSER_suspend_for_modal
     MB_STATE.autoSelectText = 0
     DRAW_mb_clean_backdrop

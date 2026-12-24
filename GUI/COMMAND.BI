@@ -12,8 +12,9 @@ OPTION _EXPLICITARRAY
 '$DYNAMIC
 
 ' Maximum number of commands and search results
-CONST CMD_MAX_COMMANDS = 1024 ' headroom: CMD_init registers 530+ commands (2026-11-12). Past the cap
-                              ' CMD_register drops the rest (logged) - 256, then 512, both did that
+CONST CMD_MAX_COMMANDS = 2048 ' headroom: CMD_init registers 530+ commands (2026-11-12). Past the cap
+                              ' CMD_register drops the rest (logged) - 256, 512, then 1024 all did that
+                              ' (QA: cli-unreadable-file.sh fails when one is dropped)
 CONST CMD_MAX_VISIBLE = 15
 CONST CMD_MAX_SEARCH  = 64
 ' how well a palette query matched a name (CMD_match_tier%): results list best first

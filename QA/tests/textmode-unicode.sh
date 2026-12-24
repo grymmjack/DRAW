@@ -17,7 +17,7 @@ import sys
 e = '\x1b['
 L = [e + '38;2;10;200;30m' + '\U0001FB00\U0001FB3B\u2598\u2599\u28FF\U0001CD00\U0001CDE5' + e + '0m',
      e + '38;2;250;128;3m' + e + '48;2;1;2;99m' + 'A\u2580\u03A9\u4E00\u2192' + e + '0m', ''.join(e + '38;2;%d;7;9m\u2588' % (i * 6) for i in range(40)) + e + '0m']
-open(sys.argv[1] + '/in.utf8ans', 'w').write('\n'.join(L) + '\n')
+open(sys.argv[1] + '/in.utf8ans', 'w', encoding='utf-8', newline='\n').write('\n'.join(L) + '\n')
 PY
 vx_run a "$VX/in.utf8ans" --export "$VX/a.utf8ans" --export "$VX/a.txt" --export "$VX/a.png" --export "$VX/a.ans"; is "$(vx_rc a)" 0 "it opens and goes out"
 is "$(sed -n 1p "$VX/a.txt")" "$(python3 -c 'print("\U0001FB00\U0001FB3B\u2598\u2599\u28FF\U0001CD00\U0001CDE5")')" "its characters"
@@ -31,7 +31,7 @@ vx_run s "$VX/in.utf8ans" --export "$VX/s.draw"; vx_run t "$VX/s.draw" --export 
 
 python3 - "$VX/many.utf8ans" <<'PY'
 import sys
-open(sys.argv[1], 'w').write(''.join(''.join('\x1b[38;2;%d;%d;60m\u2588' % (x * 6, y * 12) for x in range(40)) + '\x1b[0m\n' for y in range(20)))
+open(sys.argv[1], 'w', encoding='utf-8', newline='\n').write(''.join(''.join('\x1b[38;2;%d;%d;60m\u2588' % (x * 6, y * 12) for x in range(40)) + '\x1b[0m\n' for y in range(20)))
 PY
 vx_run m "$VX/many.utf8ans" --export "$VX/m.png"; read -r M1 M2 <<< "$(vx_px "$VX/m.png" 315,310 4,310)"
 (( 0x${M1:0:2} > 220 && 0x${M1:2:2} > 215 && 0x${M2:0:2} < 14 && 0x${M2:2:2} > 215 )) && pass "800 colours: the last rows keep theirs" || fail "800 colours: $M1 $M2"
