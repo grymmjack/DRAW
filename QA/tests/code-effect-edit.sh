@@ -26,7 +26,7 @@ EOF
 chmod +x "$CEE_DIR/editor.sh"
 
 QB=""
-for c in "$HOME/git/qb64pe/qb64pe" "$(command -v qb64pe 2>/dev/null)"; do [[ -x "$c" ]] && { QB=$c; break; }; done
+for c in "${QB64PE:-}" "$HOME/git/qb64pe/qb64pe" "$(command -v qb64pe 2>/dev/null)"; do [[ -x "$c" ]] && { QB=$c; break; }; done
 if [[ -z "$QB" ]]; then skip "no QB64-PE compiler on this machine"; rm -rf "$CEE_DIR"; return 0 2>/dev/null || exit 0; fi
 
 cee_read() { read -r _ CEE_OPEN CEE_CUR CEE_NAME _ <<< "$(grep -m1 '^CFX ' "$CEE_F" 2>/dev/null)"; }

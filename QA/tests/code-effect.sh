@@ -28,7 +28,7 @@ CE_DIR="$(mktemp -d /tmp/draw-qa-codefx-XXXXXX)"
 mkdir -p "$CE_DIR/data/DRAW/EFFECTS"
 
 QB=""
-for c in "$HOME/git/qb64pe/qb64pe" "$(command -v qb64pe 2>/dev/null)"; do [[ -x "$c" ]] && { QB=$c; break; }; done
+for c in "${QB64PE:-}" "$HOME/git/qb64pe/qb64pe" "$(command -v qb64pe 2>/dev/null)"; do [[ -x "$c" ]] && { QB=$c; break; }; done
 if [[ -z "$QB" ]]; then
     skip "no QB64-PE compiler on this machine"
     rm -rf "$CE_DIR"; return 0 2>/dev/null || exit 0

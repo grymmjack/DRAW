@@ -28,7 +28,7 @@ CI_DIR="$(mktemp -d /tmp/draw-qa-inputs-XXXXXX)"
 mkdir -p "$CI_DIR/data/DRAW" "$CI_DIR/doc"
 
 QB=""
-for c in "$HOME/git/qb64pe/qb64pe" "$(command -v qb64pe 2>/dev/null)"; do [[ -x "$c" ]] && { QB=$c; break; }; done
+for c in "${QB64PE:-}" "$HOME/git/qb64pe/qb64pe" "$(command -v qb64pe 2>/dev/null)"; do [[ -x "$c" ]] && { QB=$c; break; }; done
 if [[ -z "$QB" ]]; then
     skip "no QB64-PE compiler on this machine"
     rm -rf "$CI_DIR"; return 0 2>/dev/null || exit 0
