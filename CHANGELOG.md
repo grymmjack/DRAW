@@ -50,6 +50,14 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - Drop a palette chip on a see-through part of the canvas: the transparency grid's squares take that colour. With the grid off, the one colour see-through parts show does.
 - **AUDIO > LOOP TRACK** repeats the playing track forever.
 - **Dragging layers**: the panel shows exactly where a layer lands. A line between two rows, indented as the layer will be, or the group's row lit up: into the group. A group can now be dropped next to as well as into, in the panel and on the X-sheet, and a moved group's undo and redo put it back exactly.
+- Fixed: a `--export` run given a file DRAW cannot read (an empty `.ans`, `.psd`, `.aseprite` ...) never ended. It says why and ends with exit code 1.
+- Fixed: 19 effects were missing from the command palette.
+- Fixed: in TEXTMODE a quick tap of an F-key or an `Alt` / `Ctrl` key could do nothing on a slow machine.
+- Fixed: numpad 8 (the X-sheet) with Num Lock off also moved the picked object by a pixel.
+- Fixed on the Mac: with the pointer on half a pixel, drawing and dragging went one pixel to the right.
+- Fixed: several DRAWs open at once could use each other's LAYER PROPERTIES forms and shaders.
+- Fixed: a RIP layer on a plain black background exported as redrawn pictures instead of its own commands.
+- Fixed: CUSTOMIZE TOOLBARS was cut off at the bottom in a small window.
 - Fixed: ALIGN and DISTRIBUTE put a layer in the wrong place when it, or the one it lines up with, had been moved with the Move tool before.
 - Fixed: a right-click on an open main menu went through to the canvas under it.
 - Fixed: finishing a polygon with `Enter` left out its fill and its undo step.
