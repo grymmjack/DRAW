@@ -46,6 +46,18 @@ Each layer row has three persistent controls:
 > 2. Toggle the lock icon on that layer.
 > 3. Take a giant brush and slosh new color over the whole canvas. Notice it only paints inside the silhouette.
 
+### Several layers at once
+
+`Ctrl`+click layers to select more than one. Then a change on any of them goes to all of them:
+
+- **Eye** and **Opacity Lock** — every selected layer becomes what the one you clicked becomes, also when they were mixed before.
+- **Blend mode** — all of them take it.
+- **Opacity** — if they are all the same, they take the new value. If they differ, they go up or down together and keep their distance. You can drag past 0 or 100 % and back, and the distance is still there until you let go.
+
+A click on a layer that is not selected changes only that one.
+
+**Drag** any of the selected layers and they all move, side by side, to the blue line. Hold **`Alt`** in the drag to leave them where they are and put **copies** there: the line turns yellow and shows **+** and how many. One undo takes the copies away again. It works with a single layer too.
+
 ### The layer bar
 
 A bar under the panel's title holds the controls for the **current layer**, and two for **all layers**:

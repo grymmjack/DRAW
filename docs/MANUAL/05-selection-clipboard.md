@@ -59,11 +59,14 @@ Pick any selection tool and **Tool Options** (Ch. 02, *Tool Options*) shows the 
 | --- | --- |
 | Select All | `Ctrl+A` |
 | Deselect | `Ctrl+D` |
+| Reselect | `Ctrl+Alt+D` |
 | Invert Selection | `Ctrl+Shift+I` |
 | Expand / Contract | Image / Select menu |
 | Grow / Shrink / Feather / Smooth Selection | Select menu (by the Selection Bar's AMOUNT / FEATHER) |
 | Selection from current layer | (non-transparent pixels) |
 | Selection from selected layers | union mask |
+
+**Reselect** brings back the last selection that went away, whole, with everything you had added and taken away. It doesn't matter how you lost it: Deselect, a click outside, a new selection or a paste. Press it again and it swaps with the one before.
 
 <div class="page-break"></div>
 

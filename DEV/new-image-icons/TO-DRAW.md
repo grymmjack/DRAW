@@ -66,6 +66,11 @@ DRAW does not load these yet: they go in with the new row layout (A, all icons o
 | `layer-icon-reference.png` | 8 x 9 | Reference layer | `[R]` in the name |
 | `layer-blend-passthrough.png` | 16 x 14 | A group's Pass Through | `PT` in letters |
 
+## Reselect (2026-12-24, optional)
+
+`ASSETS/THEMES/DEFAULT/IMAGES/COMMANDS/reselect.png`, 16 x 16: Select > RESELECT as a button on the
+bars (a text tile until then). Idea: `deselect.png` with an arrow that comes back.
+
 ## 3D buttons
 
 **Where:** `ASSETS/THEMES/DEFAULT/IMAGES/COMMANDS/TOOLBOX/<name>.png`, 11 x 11, for the 3D

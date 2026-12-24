@@ -70,6 +70,7 @@ The full, authoritative list is in [`SHORTCUTS.md`](../../SHORTCUTS.md) at the r
 | `Ctrl+Z` / `Ctrl+Y` | Undo / Redo |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy / Cut / Paste |
 | `Ctrl+A` / `Ctrl+D` / `Ctrl+E` | Select All / Deselect / Clear |
+| `Ctrl+Alt+D` | Reselect |
 | `Ctrl+L` | Toggle Layer Panel |
 | `[` / `]` | Brush Size − / + |
 | `\` | Brush Shape (circle ↔ square) |

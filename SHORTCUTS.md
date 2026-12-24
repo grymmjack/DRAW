@@ -354,6 +354,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | `Hold M + =` / `Hold M + -` | Expand / contract selection 1px |
 | `Hold M + Shift+=` / `Hold M + Shift+-` | Expand / contract selection (large step) |
 | `Ctrl+D` / `Esc` | Deselect (from any tool) |
+| `Ctrl+Alt+D` | Reselect: the last selection that went away, whole; again: the one before it |
 | `Arrows` | Move selection box 1px |
 | `Shift+Arrows` | Move selection box 10px |
 | `Ctrl+Arrows` | Move content 1px (lifts/floats, Photoshop-style) |
@@ -386,9 +387,13 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 | `Ctrl+Alt+Shift+V` | Paste Layer as new layer |
 
 ### Layer panel mouse
+`L-Drag` a layer, or all the selected ones, to a new place · `Alt` held in the drag: copies land there and the layers stay (yellow line, **+** and how many) · `Alt+L-Click` a row: its color, like elsewhere on the panels
+
+**Several layers selected:** the eye, the lock, the blend mode and the opacity of one of them change all of them. Equal opacities take the same value; different ones move together and keep their distance.
+
 `L-Click` select · `Ctrl/Shift+L-Click` add/remove from multi-selection · `L-Click fx` its live effects · `Shift+L-Click fx` them on / off · `R-Click` the layer menu · `Ctrl+L-Click thumbnail` selection from that layer · `Ctrl+Shift+L-Click thumbnail` add its pixels to the selection (already in: take them out) · `R-Click thumbnail` thumbnail size (Tiny / Small / Medium / Hide) and what it shows (Content / Canvas) · `Shift+R-Click` cycle blend mode · `Alt+L-Click eye` solo · `Click eye` toggle visibility · `Drag across eyes` swipe show/hide · `Click lock` opacity lock · `Click/Drag opacity bar` adjust · `Drag row` reorder · `Wheel` scroll list · `Wheel on opacity bar` adjust · `Esc` cancel drag · `Click triangle` collapse/expand group.
 
-**Layer bar** (under the title; right-click it: top / bottom / hide): `Click blend` the blend list · `Wheel on blend` next / previous mode · `Click eye` hide the visible layers / show them again · `Click lock` lock all but the current layer / unlock all · `Click/Drag/Wheel opacity` the current layer's opacity · `1`…`0` with the pointer on the opacity slider: the layer's opacity 10–100 % (elsewhere: the paint opacity).
+**Layer bar** (under the title; right-click it: top / bottom / hide): `Click blend` the blend list · `Wheel on blend` next / previous mode · `Click eye` hide the visible layers / show them again · `Click lock` lock all but the current layer / unlock all · `Click/Drag/Wheel opacity` the opacity of the current layer, or of all the selected ones · `1`…`0` with the pointer on the opacity slider: the layer's opacity 10–100 % (elsewhere: the paint opacity).
 
 > 19 blend modes (Shift+R-Click a row to cycle). Groups have their own opacity/blend
 > (Pass-Through default) and can nest. Symbol layers link a parent to children (Layer
@@ -1563,6 +1568,7 @@ These are behaviors rather than user shortcuts, kept out of the tables above:
 | `Ctrl+Home` | Scale 2x horizontal | central |
 | `Ctrl+End` | Scale 2x vertical | central |
 | `Ctrl+D` | Deselect | central |
+| `Ctrl+Alt+D` | Reselect | central |
 | `Ctrl+A` | Select All | central |
 | `Ctrl+Shift+I` | Invert Selection | central |
 | `Ctrl+H` | Hide Selection | central |

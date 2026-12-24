@@ -90,6 +90,7 @@ The complete, always-up-to-date list of keyboard **and mouse** shortcuts lives i
 | Action | Shortcut |
 | --- | --- |
 | Select All / Deselect | `Ctrl+A` / `Ctrl+D` |
+| Reselect | `Ctrl+Alt+D` |
 | Invert | `Ctrl+Shift+I` |
 | Copy / Cut / Paste | `Ctrl+C` / `X` / `V` |
 | Paste in Place | `Ctrl+Alt+V` |
@@ -137,6 +138,7 @@ The complete, always-up-to-date list of keyboard **and mouse** shortcuts lives i
 | Swatch → FG / BG | L-click / R-click |
 | Select a range / toggle one / box select | `Shift`+click / `Ctrl`+click / drag from an empty place |
 | Select all / none | `Ctrl+A` / `Ctrl+D` or `Esc` |
+| Bring the last selection back | `Ctrl+Alt+D` |
 | Move / copy the selection | Drag a selected swatch / `Ctrl`+drag |
 | Edit the color | Double-click a swatch |
 | Add the FG / delete / lock | `Ins` / `Del` / `L` |

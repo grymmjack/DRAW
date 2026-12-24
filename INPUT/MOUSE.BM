@@ -1068,21 +1068,10 @@ SUB MOUSE_handle_layer_panel (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
             IF bpHit% = BLEND_PASS_THROUGH_POPUP_VALUE THEN
                 ' Pass Through selected — group-only, children composite as if no group
                 DIM bpLayerPT AS INTEGER: bpLayerPT% = LAYER_PANEL.blendPopupLayer%
-                IF bpLayerPT% >= 1 AND bpLayerPT% <= MAX_LAYERS THEN
-                    LAYERS(bpLayerPT%).passThrough% = TRUE
-                    LAYERS(bpLayerPT%).blendMode%   = BLEND_NORMAL
-                    BLEND_invalidate_visibility bpLayerPT%
-                    GUI_NEEDS_REDRAW% = TRUE
-                END IF
+                LAYERS_set_blend bpLayerPT%, BLEND_PASS_THROUGH_POPUP_VALUE
             ELSEIF bpHit% >= 0 THEN
                 DIM bpLayer   AS INTEGER: bpLayer% = LAYER_PANEL.blendPopupLayer%
-                IF bpLayer% >= 1 AND bpLayer% <= MAX_LAYERS THEN
-                    LAYERS(bpLayer%).blendMode% = bpHit%
-                    ' Switching to a real blend mode makes group isolated
-                    LAYERS(bpLayer%).passThrough% = FALSE
-                    BLEND_invalidate_visibility bpLayer%
-                    GUI_NEEDS_REDRAW% = TRUE
-                END IF
+                LAYERS_set_blend bpLayer%, bpHit%
             END IF
             LAYER_PANEL_blend_popup_close
             MOUSE.UI_CHROME_CLICKED% = TRUE
@@ -1103,22 +1092,12 @@ SUB MOUSE_handle_layer_panel (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS I
             ELSEIF ctxHit% = BLEND_PASS_THROUGH_POPUP_VALUE THEN
                 ' Pass Through — group-only
                 DIM ctxLayerPT AS INTEGER: ctxLayerPT% = LAYER_PANEL.ctxMenuLayer%
-                IF ctxLayerPT% >= 1 AND ctxLayerPT% <= MAX_LAYERS THEN
-                    LAYERS(ctxLayerPT%).passThrough% = TRUE
-                    LAYERS(ctxLayerPT%).blendMode%   = BLEND_NORMAL
-                    BLEND_invalidate_visibility ctxLayerPT%
-                    GUI_NEEDS_REDRAW% = TRUE
-                END IF
+                LAYERS_set_blend ctxLayerPT%, BLEND_PASS_THROUGH_POPUP_VALUE
                 LAYER_PANEL_ctx_menu_close
             ELSEIF ctxHit% >= 0 AND ctxHit% <= BLEND_MODE_COUNT - 1 THEN
                 ' Blend mode value (0-18) — apply to the target layer
                 DIM ctxLayer   AS INTEGER: ctxLayer% = LAYER_PANEL.ctxMenuLayer%
-                IF ctxLayer% >= 1 AND ctxLayer% <= MAX_LAYERS THEN
-                    LAYERS(ctxLayer%).blendMode%   = ctxHit%
-                    LAYERS(ctxLayer%).passThrough% = FALSE
-                    BLEND_invalidate_visibility ctxLayer%
-                    GUI_NEEDS_REDRAW% = TRUE
-                END IF
+                LAYERS_set_blend ctxLayer%, ctxHit%
                 LAYER_PANEL_ctx_menu_close
             ELSEIF ctxHit% >= LAYER_BAR_POPUP_BASE _ANDALSO ctxHit% <= LAYER_BAR_POPUP_BASE + 2 THEN
                 LAYER_BAR_pick ctxHit% ' the layer bar's menu / Show Layer Bar
@@ -6568,6 +6547,12 @@ FUNCTION MOUSE_process_frame% (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS 
     IF PREVIEW.visible% AND NOT PREVIEW.autoHidden% AND NOT BROWSER_owns_mouse%(rawX%, rawY%) _ANDALSO WZ_blocked%(DP_PREVIEW, rawX%, rawY%) = 0 THEN
         edOverPreview% = PREVIEW_hit_window%(rawX%, rawY%)
     END IF
+    ' A layer row pressed with Alt held: a drag that copies, or the eyedropper after all
+    IF LAYER_PANEL_alt_hold%(rawX%, rawY%) THEN
+        MOUSE.UI_CHROME_CLICKED% = TRUE
+        MOUSE_process_frame%     = FALSE
+        EXIT FUNCTION
+    END IF
     ' An Alt eyedrop press still held: drag-pick wherever the pointer goes
     ' (Rick 2026-11-16: "hold alt to zoom in and drag"), until the button lifts
     IF PICKER_LOUPE.DRAG_BTN% <> 0 THEN
@@ -6588,8 +6573,10 @@ FUNCTION MOUSE_process_frame% (rawX AS INTEGER, rawY AS INTEGER, wheel_delta AS 
         ' normal Alt loupe picker.
         IF REGION_hit_test%(rawX%, rawY%) > REGION_CANVAS _ANDALSO ANIM_XL_wants_cross%(rawX%, rawY%) <> 2 THEN ' (inside the X-sheet's key selection Alt+drag copies the keys - TOOLS/ANIM-XLANE)
             IF MOUSE.B1% AND NOT MOUSE.OLD_B1% THEN
-                MOUSE_eyedrop_screen rawX%, rawY%, 1
-                PICKER_LOUPE.DRAG_BTN% = 1
+                IF LAYER_PANEL_alt_press%(rawX%, rawY%) = 0 THEN
+                    MOUSE_eyedrop_screen rawX%, rawY%, 1
+                    PICKER_LOUPE.DRAG_BTN% = 1
+                END IF
                 MOUSE.UI_CHROME_CLICKED% = TRUE
                 MOUSE_process_frame%     = FALSE
                 EXIT FUNCTION

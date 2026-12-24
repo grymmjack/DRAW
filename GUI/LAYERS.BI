@@ -127,6 +127,10 @@ TYPE LAYER_PANEL_OBJ
     isDragging       AS INTEGER             ' TRUE while actively dragging layer for reorder
     dragLayerIdx     AS INTEGER             ' Layer index being dragged
     dragKeeps        AS INTEGER      ' TRUE when the press was on one of several selected layers
+    dropDup          AS INTEGER             ' TRUE while Alt is held in a drag: copies land there, the layers stay
+    altWait          AS INTEGER             ' TRUE: a row pressed with Alt held - a drag (copies) or the colour under it, once it moves / lifts
+    altX             AS INTEGER             ' ... where (viewport px)
+    altY             AS INTEGER
     dropIdx          AS INTEGER             ' Where the drag would land (LAYER_DROP_aim): beside this layer ...
     dropRel          AS INTEGER             ' ... LAYER_DROP_ABOVE / _BELOW it (and all in it) / _INTO it (a group), 0 = nowhere new
     dropPar          AS INTEGER             ' the group it is in then (0 = none)
@@ -276,6 +280,10 @@ COMPOSITE_RESULT_VALID% = FALSE
 ' MULTI_SELECT_LAYERS(i): TRUE if layer i is selected (1-based, matches LAYERS array)
 ' MULTI_SELECT_COUNT: number of selected layers (invariant: always >= 1)
 DIM SHARED MULTI_SELECT_LAYERS(1 TO MAX_LAYERS) AS INTEGER
+' A change of opacity on one of several selected layers (LAYERS_user_opacity)
+DIM SHARED LAYER_OP_BASE(1 TO MAX_LAYERS) AS INTEGER ' what each had when the slider was taken
+DIM SHARED LAYER_OP_FOR  AS INTEGER                  ' the layer whose slider is held, 0 = none
+DIM SHARED LAYER_OP_SAME AS INTEGER                  ' TRUE: they were all equal (they all take the value)
 DIM SHARED MULTI_SELECT_COUNT AS INTEGER
 MULTI_SELECT_COUNT% = 0
 

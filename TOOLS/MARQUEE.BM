@@ -20,6 +20,7 @@ DIM SHARED MARQUEE_UNSNAPPED_START_Y AS INTEGER
 ' Call this when switching away from the marquee tool
 '
 SUB MARQUEE_reset ()
+    IF MARQUEE.WAND_HAS_SELECTION = 0 THEN RESEL_note ' (a mask: MAGIC_WAND_reset)
     MARQUEE.ACTIVE%       = FALSE
     MARQUEE.DRAGGING%     = FALSE
     MARQUEE.RESIZING%     = FALSE
@@ -798,6 +799,7 @@ END FUNCTION
 ' Clear all marquee selection state including active, dragging, resizing, and moving flags
 '
 SUB MARQUEE_clear ()
+    IF MARQUEE.WAND_HAS_SELECTION = 0 THEN RESEL_note ' (a mask: MAGIC_WAND_reset, which follows)
     MARQUEE.ACTIVE%        = FALSE
     MARQUEE.DRAGGING%      = FALSE
     MARQUEE.RESIZING%      = FALSE
@@ -1060,6 +1062,7 @@ END SUB
 ' Reset magic wand selection state (but keep mode)
 '
 SUB MAGIC_WAND_reset ()
+    IF MARQUEE.WAND_HAS_SELECTION THEN RESEL_note
     ' Free existing mask if valid
     SAFE_FREEIMAGE MARQUEE.SELECTION_MASK
     MARQUEE.SELECTION_MASK     = 0
@@ -1104,6 +1107,7 @@ END SUB
 ' @param mode INTEGER Selection mode: SEL_MODE_REPLACE, SEL_MODE_ADD, or SEL_MODE_SUBTRACT
 '
 SUB MAGIC_WAND_select_with_mode (x AS INTEGER, y AS INTEGER, mode AS INTEGER)
+    IF mode = SEL_MODE_REPLACE THEN RESEL_note
     ' the Selection Bar's wand options (tolerance, not contiguous, sample merged,
     ' antialias edge, feather, intersect): the native wand
     IF TM_wand%(x, y, mode, (CFG.WAND_CONTIGUOUS% <> 0)) THEN EXIT SUB ' (a TEXTMODE layer: whole cells by SELECT BY)
@@ -1762,6 +1766,7 @@ END SUB
 ' @param mode INTEGER SEL_MODE_REPLACE / SEL_MODE_ADD / SEL_MODE_SUBTRACT
 '
 SUB MAGIC_WAND_select_merged (x AS INTEGER, y AS INTEGER, mode AS INTEGER)
+    IF mode = SEL_MODE_REPLACE THEN RESEL_note
     DIM old_dest   AS LONG : old_dest& = _DEST
     DIM old_source AS LONG : old_source& = _SOURCE
     DIM targetImg  AS LONG : targetImg& = LAYER_current_image&
@@ -2037,6 +2042,7 @@ END SUB
 ' current layer only (W+click).
 '
 SUB MAGIC_WAND_select_all_color (x AS INTEGER, y AS INTEGER, mode AS INTEGER, onImage AS INTEGER)
+    IF mode = SEL_MODE_REPLACE THEN RESEL_note
     IF onImage = 0 _ANDALSO TM_wand%(x, y, mode, FALSE) THEN EXIT SUB ' (a TEXTMODE layer: every cell like it)
     IF MAGIC_WAND_custom%(mode) THEN MAGIC_WAND_select_soft x, y, mode, FALSE, (onImage <> 0 _ORELSE CFG.WAND_SAMPLE_MERGED% <> 0): EXIT SUB
     DIM old_dest   AS LONG : old_dest& = _DEST
@@ -2685,6 +2691,7 @@ END FUNCTION
 '
 SUB SELECTION_select_all ()
     DIM w AS INTEGER, h AS INTEGER, saX AS LONG, saY AS LONG, saW AS LONG, saH AS LONG, saOK AS INTEGER
+    RESEL_note
     ' the lightbox: the current frame is the canvas (TOOLS/ANIM-CANVAS)
     saOK% = ANIM_CV_rect%(saX&, saY&, saW&, saH&)
     w% = saW&
@@ -3114,6 +3121,7 @@ SUB SELMASK_bounds_apply ()
     gj_sel_bounds m.OFFSET, _WIDTH(MARQUEE.SELECTION_MASK), _HEIGHT(MARQUEE.SELECTION_MASK), _OFFSET(bb(0))
     _MEMFREE m
     IF bb(0) > bb(2) THEN
+        MARQUEE.WAND_HAS_SELECTION = FALSE: MARQUEE.ACTIVE% = FALSE ' (an empty mask is no selection to remember)
         MARQUEE_clear
         MAGIC_WAND_reset
         EXIT SUB
@@ -3390,6 +3398,13 @@ SUB SELECTION_merge_mask (new_mask AS LONG, mode AS INTEGER)
     DIM old_dest   AS LONG, old_source AS LONG
 
     IF new_mask >= -1 THEN EXIT SUB
+    ' (all of it taken away, or a new one: the selection as it was is the one that went)
+    IF mode = SEL_MODE_REPLACE THEN
+        RESEL_note
+    ELSEIF mode <> SEL_MODE_ADD THEN
+        RESEL_free 0
+        IF SELECTION_has_active% THEN RESEL_take 0
+    END IF
 
     old_dest&    = _DEST
     old_source&  = _SOURCE
@@ -3444,9 +3459,114 @@ SUB SELECTION_merge_mask (new_mask AS LONG, mode AS INTEGER)
     END IF
 
     SELMASK_bounds_apply ' (the box from what is selected; nothing left = no selection)
+    IF RESEL(0).has THEN
+        IF SELECTION_has_active% = 0 _ANDALSO RESEL_OFF = 0 THEN RESEL_push
+        RESEL_free 0
+    END IF
 
     _SOURCE old_source&
     _DEST old_dest&
+END SUB
+
+
+' ============================================================================
+' RESELECT
+' ============================================================================
+
+SUB RESEL_free (r AS INTEGER)
+    SAFE_FREEIMAGE RESEL(r).mask
+    RESEL(r).mask = 0: RESEL(r).has = 0
+END SUB
+
+''
+' The selection there is now into RESEL(r) (free before).
+SUB RESEL_take (r AS INTEGER)
+    IF MARQUEE.WAND_HAS_SELECTION _ANDALSO MARQUEE.SELECTION_MASK < -1 THEN RESEL(r).mask = _COPYIMAGE(MARQUEE.SELECTION_MASK, 32) ELSE RESEL(r).mask = 0
+    RESEL(r).x = MARQUEE.BOX.x: RESEL(r).y = MARQUEE.BOX.y: RESEL(r).w = MARQUEE.BOX.w: RESEL(r).h = MARQUEE.BOX.h
+    RESEL(r).has = TRUE
+END SUB
+
+''
+' Is the selection there is now the one in RESEL(r)?
+FUNCTION RESEL_is% (r AS INTEGER)
+    DIM m AS LONG
+    IF RESEL(r).has = 0 _ORELSE SELECTION_has_active% = 0 THEN EXIT FUNCTION
+    IF MARQUEE.WAND_HAS_SELECTION THEN m = MARQUEE.SELECTION_MASK
+    IF m < -1 _ORELSE RESEL(r).mask < -1 THEN RESEL_is% = HISTORY_sel_masks_match%(RESEL(r).mask, m): EXIT FUNCTION
+    RESEL_is% = (RESEL(r).x = MARQUEE.BOX.x _ANDALSO RESEL(r).y = MARQUEE.BOX.y _ANDALSO RESEL(r).w = MARQUEE.BOX.w _ANDALSO RESEL(r).h = MARQUEE.BOX.h)
+END FUNCTION
+
+''
+' RESEL(0) is the last one that went away; the one that was is the one before.
+SUB RESEL_push ()
+    RESEL_free 2
+    RESEL(2) = RESEL(1): RESEL(1) = RESEL(0)
+    RESEL(0).mask = 0: RESEL(0).has = 0
+END SUB
+
+''
+' The selection is about to go away, for any reason (deselect, a click outside, a new one, a
+' paste): remember it whole. Called by everything that clears one, so also with none there.
+SUB RESEL_note ()
+    IF RESEL_OFF _ORELSE CROP.STATE = CROP_STATE_ACTIVE _ORELSE PALETTE_OPS.WAND_SHOWING% _ORELSE SELECTION_has_active% = 0 THEN EXIT SUB
+    IF RESEL_is%(1) THEN EXIT SUB
+    RESEL_free 0: RESEL_take 0: RESEL_push
+END SUB
+
+''
+' Another document: nothing to bring back.
+SUB RESEL_forget ()
+    DIM r AS INTEGER
+    FOR r = 0 TO 2: RESEL_free r: NEXT r
+END SUB
+
+''
+' Select > RESELECT (Ctrl+Alt+D): the last selection that went away, whole. The one there is now
+' takes its place, so that it swaps back; with none, the one before is next.
+SUB RESEL_run ()
+    DIM live AS INTEGER, m AS LONG, x2 AS INTEGER, y2 AS INTEGER
+    IF RESEL(1).has = 0 THEN STATUS_flash "NOTHING TO RESELECT YET": EXIT SUB
+    IF MOVE.ACTIVE THEN MOVE_reset
+    IF RESEL_is%(1) THEN ' (it is here already: the one before)
+        IF RESEL(2).has = 0 THEN STATUS_flash "THAT IS THE LAST SELECTION": EXIT SUB
+        RESEL_free 1: RESEL(1) = RESEL(2): RESEL(2).mask = 0: RESEL(2).has = 0
+    END IF
+    HISTORY_selection_stage
+    live = SELECTION_has_active%
+    RESEL_free 0
+    IF live THEN RESEL_take 0
+    RESEL_OFF = TRUE
+    MARQUEE_clear: MAGIC_WAND_reset
+    IF RESEL(1).mask < -1 THEN
+        IF _WIDTH(RESEL(1).mask) <> SCRN.canvasW& _ORELSE _HEIGHT(RESEL(1).mask) <> SCRN.canvasH& THEN ' (the canvas got another size)
+            m = _NEWIMAGE(SCRN.canvasW&, SCRN.canvasH&, 32)
+            IF m < -1 THEN _DONTBLEND m: _PUTIMAGE (0, 0), RESEL(1).mask, m: _BLEND m
+            SAFE_FREEIMAGE RESEL(1).mask: RESEL(1).mask = m
+        END IF
+        MARQUEE.SELECTION_MASK = RESEL(1).mask: RESEL(1).mask = 0
+        SELMASK_bounds_apply
+    ELSE
+        x2 = _MIN(RESEL(1).x + RESEL(1).w, SCRN.canvasW&): y2 = _MIN(RESEL(1).y + RESEL(1).h, SCRN.canvasH&)
+        MARQUEE.BOX.x = _MAX(0, RESEL(1).x): MARQUEE.BOX.y = _MAX(0, RESEL(1).y)
+        MARQUEE.BOX.w = x2 - MARQUEE.BOX.x: MARQUEE.BOX.h = y2 - MARQUEE.BOX.y
+        IF MARQUEE.BOX.w > 0 _ANDALSO MARQUEE.BOX.h > 0 THEN
+            MARQUEE.CFG.initX = MARQUEE.BOX.x: MARQUEE.CFG.initY = MARQUEE.BOX.y
+            MARQUEE.CFG.initW = MARQUEE.BOX.w: MARQUEE.CFG.initH = MARQUEE.BOX.h
+            MARQUEE.BOX.state = MARQUEE_STATE_IDLE
+            MARQUEE.ACTIVE% = TRUE: MARQUEE.INITIALIZED% = TRUE: MARQUEE.USER_CREATED = TRUE
+        END IF
+    END IF
+    RESEL_OFF = FALSE
+    IF SELECTION_has_active% = 0 THEN STATUS_flash "THE LAST SELECTION IS OUTSIDE THE CANVAS NOW"
+    RESEL_free 1
+    IF live THEN
+        RESEL(1) = RESEL(0): RESEL(0).mask = 0: RESEL(0).has = 0
+    ELSE
+        RESEL(1) = RESEL(2): RESEL(2).mask = 0: RESEL(2).has = 0
+    END IF
+    HISTORY_selection_commit
+    SOUND_play SND_SELECTION
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
 

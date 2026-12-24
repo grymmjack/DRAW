@@ -127,6 +127,20 @@ CONST SEL_MODE_SUBTRACT = 2 ' Alt        : subtract from existing selection
 CONST SEL_MODE_INTERSECT = 3 ' Selection Bar: keep only what both select
 
 DIM SHARED MARQUEE AS MARQUEE_OBJ
+
+' Select > RESELECT: the selections that went away (RESEL_note). (1) = the last one, (2) = the one
+' before it, (0) = in between while they swap.
+CONST RESEL_ACT = 1415
+TYPE RESEL_OBJ
+    has  AS INTEGER ' there is one
+    mask AS LONG    ' its mask (canvas-sized), 0 = a plain box
+    x    AS INTEGER ' the box
+    y    AS INTEGER
+    w    AS INTEGER
+    h    AS INTEGER
+END TYPE
+DIM SHARED RESEL(0 TO 2) AS RESEL_OBJ
+DIM SHARED RESEL_OFF     AS INTEGER ' TRUE: what is cleared now is no selection the user made
 ' Export Selection with nothing selected: the marquee is picked and the next
 ' selection made is exported (SAVE_selection / SAVE_selection_tick, TOOLS/SAVE.BM)
 DIM SHARED EXPORT_SEL_ARMED   AS INTEGER

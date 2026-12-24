@@ -22,6 +22,10 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Transparency for the fill and the stroke on their own**: the Transparency tool fades the side you start on, and the Fill tool colours the side you click. A mark beside the cursor shows which. BOTH / FILL / STROKE in Tool Options hold the tool to one.
 - **Paste** (`Ctrl+V`) puts the copy on a new layer, exactly where it was copied from. It used to go into the current layer, in the middle of the canvas. Paste in Place (`Ctrl+Alt+V`) still pastes into the current layer.
 - **Duplicate Layer** with several layers selected: the copies stay together and selected, one undo removes them all, and it no longer leaves some out when the layer limit is reached. It tells you instead.
+- **Alt while dragging layers** puts copies at the drop line, with a yellow line and a + with the count, and leaves the layers where they are.
+- **One change for every selected layer**: eye, lock, blend mode and opacity. Different opacities move together and keep their distance.
+- **Reselect** (Select > RESELECT, `Ctrl+Alt+D`): the last selection comes back whole, whatever made it go away. Press it again for the one before.
+- `Esc` also clears a selection made of several parts; it used to need `Ctrl+D`.
 - **Dragging several layers**: all the selected ones move and land side by side; drop them on +, the folder or X to duplicate, group or delete them. Deleting several layers is one undo, and undoing a group puts its layers back where they were.
 - **Paste from OS Clipboard** (`Ctrl+Shift+V`) puts the picture on a new layer, at the top left of the selection, or in the middle of the part of the canvas you are looking at.
 - PDF files: a faded stroke shows in viewers such as GNOME's, which drew it solid.

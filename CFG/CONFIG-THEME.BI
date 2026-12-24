@@ -173,6 +173,7 @@ TYPE DRAW_THEME
     LAYER_PANEL_btn_bar_bg                AS _UNSIGNED LONG ' Button bar background
     LAYER_PANEL_drop_line                 AS _UNSIGNED LONG ' Drop target indicator (primary)
     LAYER_PANEL_drop_line2                AS _UNSIGNED LONG ' Drop target indicator (shadow/secondary)
+    LAYER_PANEL_drop_dup                  AS _UNSIGNED LONG ' Drop target indicator while Alt duplicates
     LAYER_PANEL_drag_fill                 AS _UNSIGNED LONG ' Drag preview row fill (RGBA)
     LAYER_PANEL_drag_border               AS _UNSIGNED LONG ' Drag preview row border
     LAYER_PANEL_row_master_bg             AS _UNSIGNED LONG ' Master (CURRENT) layer row background
