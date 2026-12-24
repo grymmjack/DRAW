@@ -77,7 +77,7 @@ snap_region $(( PV_X + PV_W / 2 )) "$PV_Y" 1 "$PV_H" "pv25col"
 # edge) - the window's own title bar and bottom frame are grey 80 / 60 / 30, and
 # counting any pixel brighter than 120 in sum took them for the picture (rows 0..199)
 # (raw bytes, not txt: - an all-grey capture prints one number a pixel there; a Mac's was all grey)
-read -r PT_FIRST PT_LAST <<< "$(magick "$SNAP_RESULT" -alpha off -type TrueColor -depth 8 rgb:- 2>/dev/null | od -An -v -tu1 | tr -s ' \n' '\n' | sed '/^$/d' | paste - - - | awk '{ y = NR - 1; if ($1 == $2 && $2 == $3 && (($1 >= 100 && $1 <= 160) || $1 == 255)) { if (f == "") f = y; l = y } } END { print (f == "" ? -1 : f), (l == "" ? -1 : l) }')"
+read -r PT_FIRST PT_LAST <<< "$(magick "$SNAP_RESULT" -crop 1x0+0+0 +repage -alpha off -type TrueColor -depth 8 rgb:- 2>/dev/null | od -An -v -tu1 | tr -s ' \n' '\n' | sed '/^$/d' | paste - - - | awk '{ y = NR - 1; if ($1 == $2 && $2 == $3 && (($1 >= 100 && $1 <= 160) || $1 == 255)) { if (f == "") f = y; l = y } } END { print (f == "" ? -1 : f), (l == "" ? -1 : l) }')"
 read -r _ _ _ _ _ _ _ _ _ _ _ _ PV_PX PV_PY _ <<< "$(grep -m1 '^PVW ' "$DK_DUMP")"
 SNAP_H=$(magick identify -format '%h' "$SNAP_RESULT" 2>/dev/null)
 (( PV_PY == 0 && PT_FIRST >= 0 && PT_FIRST < SNAP_H * 3 / 10 && PT_LAST < SNAP_H * 9 / 10 )) && pass "25%: the picture across the pane's middle, at its top (rows $PT_FIRST..$PT_LAST of $SNAP_H)" || fail "25%: pan y $PV_PY, picture rows $PT_FIRST..$PT_LAST of $SNAP_H down the middle column"

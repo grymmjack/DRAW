@@ -19,7 +19,7 @@ rt hgr 8192 280x192; rt koa 10003 320x200; rt art 9009 320x200; rt shr 32768 320
 printf 'x' > "$VX/n.koa"; vx_run n "$VX/n.koa" --export "$VX/n.png"; [[ "$(vx_rc n)" != 0 || ! -s "$VX/n.png" ]] && pass "a .koa that is none" || fail "a broken .koa opened"
 vx_run s "$VX/a.koa" --export "$VX/s.draw"; grep -aq 'SYSTEM=C=64 MULTICOLOR' "$VX/s.draw" && pass "its document is a C=64 MULTICOLOR one" || fail "no system in the document"
 vx_run d --export-set FORMAT=C64-MC-PRG "$VX/in.png" --export "$VX/d.d64"; is "$(vx_rc d) $(qa_fsize "$VX/d.d64")" "0 174848" "a disk image"
-is "$(dd if="$VX/d.d64" bs=1 skip=91392 count=3 2>/dev/null | xxd -p)" "120141" "its directory track"
+is "$(dd if="$VX/d.d64" bs=1 skip=91392 count=3 2>/dev/null | od -An -tx1 | tr -d ' \n')" "120141" "its directory track"
 vx_run e --export-set CLASH=STOP --export-set DITHER=FS "$VX/in.png" --export "$VX/e.art"; is "$(vx_rc e) $([[ -e "$VX/e.art" ]] && echo file)" "1 " "CLASH=STOP: $(vx_said e)"
 vx_run f --export-set DITHER=FS --export-set BORDER=2 "$VX/in.png" --export "$VX/f.ocp"; is "$(vx_rc f) $(cmp -s "$VX/f.ocp" "$VX/a.koa" && echo same)" "0 " "options"
 vx_run g "$VX/in.png" --export "$VX/g.d64"; is "$(vx_rc g)" 1 "a disk of what? $(vx_said g)"
