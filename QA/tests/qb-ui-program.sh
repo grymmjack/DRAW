@@ -136,7 +136,7 @@ END SUB
 open(sys.argv[2], "w", encoding="latin-1").write(s)
 PY
     ( cd "$QU" && "$QU_QB" -x -w ui.ui.bas -o ui.run > qb0.log 2>&1 ) && [[ -x "$QU/ui.run" ]] && pass "the program compiles as written" || fail "ui.ui.bas does not compile: $(grep -m3 -i 'error\|line' "$QU/qb0.log" | tr '\n' ' ')"
-    ( cd "$QU" && "$QU_QB" -x -w t.bas -o t.run > qb.log 2>&1 && timeout --foreground -k 5 30 ./t.run "$QU/screens.txt" </dev/null > t.txt 2>&1 )
+    ( cd "$QU" && "$QU_QB" -x -w t.bas -o t.run > qb.log 2>&1 && timeout --foreground -k 5 30 ./t.run "$QU/screens.txt" </dev/null > t.txt 2>&1 ); RC=$?
     R=$(python3 - "$QU/screens.txt" "$QU/frames.txt" 2>&1 <<'PY'
 import sys
 S, cur = {}, None
@@ -172,7 +172,7 @@ for fr, k in ((4, "S3"), (6, "S5")):
 print("ok" if not bad else "; ".join(bad))
 PY
 )
-    [[ "$R" == ok ]] && pass "it runs: the page, window 1 with its shadow, window 2 over both, both closed = the page; EXPLODE steps 3 and 5 = DRAW's frames" || fail "the program's screens: $(tail -1 <<< "$R") [$(ls -l "$QU"/{screens,frames}.txt 2>&1 | tr "\n" " ")] $(tail -2 "$QU/t.txt" 2>/dev/null | tr '\n' ' ') $(grep -m2 -i 'error' "$QU/qb.log" | tr '\n' ' ')"
+    [[ "$R" == ok ]] && pass "it runs: the page, window 1 with its shadow, window 2 over both, both closed = the page; EXPLODE steps 3 and 5 = DRAW's frames" || fail "the program's screens: $(tail -1 <<< "$R") [exit $RC, $(tail -1 "$QU/qb.log") $(ls -l "$QU"/{screens,frames}.txt 2>&1 | tr "\n" " ")] $(tail -2 "$QU/t.txt" 2>/dev/null | tr '\n' ' ') $(grep -m2 -i 'error' "$QU/qb.log" | tr '\n' ' ')"
 else
     info "qb64pe not found at $QU_QB (or no program): not compiled"
 fi
