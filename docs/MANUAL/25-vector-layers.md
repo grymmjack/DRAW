@@ -138,7 +138,7 @@ The **Gradient tool** (`Alt+G`) lays a gradient over the selected objects, or on
 
 The **Fill tool** (`F`) lays the Drawer's bins on objects, just as it does on pixels. Pick a gradient (`F2`) or a pattern (`F3`), or use a custom brush, which is laid in tiles. STYLE in Tool Options switches between SOLID, GRADIENT and PATTERN.
 
-1. **Click** an object to fill it, or **drag** across it to place the gradient or move the pattern. The right button turns a gradient round or swaps a pattern's FG and BG. `Shift`+click does the stroke.
+1. **Click** an object to fill it, or **drag** across it to place the gradient or move the pattern. The right button turns a gradient round or swaps a pattern's FG and BG. A click on the stroke colours the stroke, a click inside colours the fill. `Shift`+click does the stroke from anywhere.
 2. The **handles stay up**. A gradient has the Gradient tool's. A pattern has a frame: its first corner moves it, the diamonds stretch it, the far corner sizes it (`Shift`: whole times), and the round one turns it (`Shift` or `Ctrl`: in steps).
 3. **Click another bin** to swap the paint and keep its place.
 4. `Enter`, `Esc` or a click on nothing ends it. Click the object with the Fill tool again to go on later.
@@ -339,6 +339,12 @@ DRAW draws 3D itself, without the graphics card, so a picture is the same on eve
 ## Transparency
 
 The **Transparency tool** (`Alt+T`) fades objects, or a whole picture layer, from solid to clear along a line. It works like the Gradient tool; its stops are opacities. Turn the wheel over a stop for 5 % steps, or double-click it to type the number.
+
+**The fill and the stroke fade on their own.** Start the drag on the fill to fade the fill, on the stroke to fade the stroke. A mark beside the cursor shows which one it will be: a box for the fill, a slanted line for the stroke, both for the whole object. The Fill and Gradient tools show it too.
+
+**BOTH / FILL / STROKE** in Tool Options hold the Transparency and Fill tools to one, wherever you click. Press the lit one again to let go. BOTH fades the object as one piece; so does a group, always. An object faded as one stays that way until you remove its fade.
+
+**REMOVE** takes every fade of the selected objects, or only the held side's.
 
 On a picture layer the pixels underneath are kept, so the fade can be changed or removed later, even after saving. **Layer → APPLY TRANSPARENCY GRADIENT** makes it final. Flipping, scaling or filling the layer also does.
 

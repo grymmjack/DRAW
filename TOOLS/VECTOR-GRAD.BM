@@ -16,6 +16,7 @@ $INCLUDEONCE
 FUNCTION VGR_wants%
     IF TRANSFORM.ACTIVE THEN EXIT FUNCTION
     IF CURRENT_TOOL% = TOOL_TRANSPARENCY THEN
+        IF VSD.hold THEN VGR.side = VSD.hold MOD VSD_BOTH
         VGR.what = 2: VGR_wants% = VECX_is%(CURRENT_LAYER%) _ORELSE FAD_can%(CURRENT_LAYER%): EXIT FUNCTION
     END IF
     IF CURRENT_TOOL% = TOOL_FILL THEN ' (the handles of what the Fill tool laid: TOOLS/VECTOR-FILL)
@@ -45,8 +46,22 @@ FUNCTION VGR_of$ (i AS LONG)
     SELECT CASE VGR.what
         CASE 0: IF VEC_O(i).fk = VEC_P_GRAD THEN VGR_of$ = VEC_O(i).fg
         CASE 1: IF VEC_O(i).sk = VEC_P_GRAD THEN VGR_of$ = VEC_O(i).sg
-        CASE 2: VGR_of$ = VEC_O(i).tg
+        CASE 2: VGR_of$ = VGR_fade$(i, VGR.side)
     END SELECT
+END FUNCTION
+
+''
+' Object i's transparency: 0 its own, 1 its fill's, 2 its stroke's ("" = none, or nothing to fade).
+FUNCTION VGR_fade$ (i AS LONG, side AS INTEGER)
+    IF side = 0 THEN VGR_fade$ = VEC_O(i).tg: EXIT FUNCTION
+    IF VGR_has%(i, side) THEN VGR_fade$ = _IIF(side = 1, VEC_O(i).tf, VEC_O(i).ts)
+END FUNCTION
+
+''
+' TRUE when object i has that side: a paint to fade (0: always).
+FUNCTION VGR_has% (i AS LONG, side AS INTEGER)
+    IF side = 0 THEN VGR_has% = -1: EXIT FUNCTION
+    IF VEC_O(i).kind <> VEC_GROUP THEN VGR_has% = (_IIF(side = 1, VEC_O(i).fk, VEC_O(i).sk) <> VEC_P_NONE)
 END FUNCTION
 
 SUB VGR_give (i AS LONG, g AS STRING)
@@ -57,22 +72,39 @@ SUB VGR_give (i AS LONG, g AS STRING)
         CASE 1
             IF VEC_O(i).sw <= 0 THEN VEC_O(i).sw = BRUSH_SIZE_pixels%
             VEC_O(i).sk = VEC_P_GRAD: VEC_O(i).sg = g: VEC_O(i).sc = VEC_GS(0).col
-        CASE 2: VEC_O(i).tg = g
+        CASE 2
+            IF VGR.side = 0 THEN VEC_O(i).tg = g: EXIT SUB
+            IF VGR_has%(i, VGR.side) = 0 THEN EXIT SUB
+            IF VGR.side = 1 THEN VEC_O(i).tf = g ELSE VEC_O(i).ts = g
+            EXIT SUB
     END SELECT
+    IF CURRENT_TOOL% = TOOL_FILL THEN VFL_twin i
 END SUB
 
 ''
 ' The object whose handles show: VGR.obj while it is selected and has a gradient, else the
 ' top one that is and has. 0 = none.
 FUNCTION VGR_active&
-    DIM i AS LONG
+    DIM i AS LONG, k AS INTEGER, was AS INTEGER
     IF CURRENT_TOOL% = TOOL_FILL THEN VGR_active& = VFL_active&: EXIT FUNCTION
+    i = VGR_active1&: VGR_active& = i
+    IF i <> 0 _ORELSE VGR.what <> 2 _ORELSE VSD.hold <> 0 _ORELSE VGR.mode <> VGR_DO_NONE THEN EXIT FUNCTION
+    was = VGR.side ' (that side has none: one that has)
+    FOR k = 0 TO 2
+        VGR.side = k: i = VGR_active1&
+        IF i THEN VGR_active& = i: EXIT FUNCTION
+    NEXT k
+    VGR.side = was
+END FUNCTION
+
+FUNCTION VGR_active1&
+    DIM i AS LONG
     i = VEC_idx&(VGR.obj)
-    IF i THEN IF VEC_in_sel%(i) THEN IF LEN(VGR_of$(i)) THEN VGR_active& = i: EXIT FUNCTION
+    IF i THEN IF VEC_in_sel%(i) THEN IF LEN(VGR_of$(i)) THEN VGR_active1& = i: EXIT FUNCTION
     FOR i = VEC_N TO 1 STEP -1
         IF VEC_O(i).kind <> VEC_GROUP _ORELSE VGR.what = 2 THEN
             IF VEC_in_sel%(i) THEN
-                IF LEN(VGR_of$(i)) THEN VGR.obj = VEC_O(i).id: VGR.stp = -1: VGR_active& = i: EXIT FUNCTION
+                IF LEN(VGR_of$(i)) THEN VGR.obj = VEC_O(i).id: VGR.stp = -1: VGR_active1& = i: EXIT FUNCTION
             END IF
         END IF
     NEXT i
@@ -276,7 +308,7 @@ SUB VGR_put (all1 AS INTEGER)
     IF all1 = 0 THEN i = VGR_active&: IF i THEN VGR_give i, g
     IF all1 THEN
         FOR i = 1 TO VEC_N
-            IF VGR.what = 2 THEN
+            IF VGR.what = 2 _ANDALSO VGR.side = 0 THEN
                 IF VEC_O(i).sel THEN VGR_give i, g ' (a group fades as one)
             ELSEIF VEC_O(i).kind <> VEC_GROUP THEN
                 IF VEC_in_sel%(i) THEN VGR_give i, g
@@ -373,7 +405,35 @@ SUB VGR_commit (label AS STRING)
 END SUB
 
 FUNCTION VGR_label$ (t AS STRING)
-    IF VGR.what = 2 THEN VGR_label$ = AI_replace$(t, "Gradient", "Transparency") ELSE VGR_label$ = t
+    IF VGR.what <> 2 THEN VGR_label$ = t: EXIT FUNCTION
+    VGR_label$ = AI_replace$(t, "Gradient", _IIF(VGR_pix% _ORELSE VGR.side = 0, "", _IIF(VGR.side = 1, "Fill ", "Stroke ")) + "Transparency")
+END FUNCTION
+
+''
+' Whose transparency a drag from x, y lays: the side the tool is held to, else what is there - the
+' object as one in a group and where it is faded as one already; beside everything: the one in hand.
+FUNCTION VGR_side_at% (x AS DOUBLE, y AS DOUBLE)
+    DIM i AS LONG, k AS INTEGER
+    IF VSD.hold THEN VGR_side_at% = VSD.hold MOD VSD_BOTH: EXIT FUNCTION
+    i = VEC_pick&(x, y, VECA_tol#, 1, k)
+    IF i = 0 THEN
+        IF VGR_load% THEN VGR_side_at% = VGR.side
+        EXIT FUNCTION
+    END IF
+    IF LEN(VEC_O(i).tg) > 0 _ORELSE VEC_top&(i, VECX_ENTER) <> i THEN EXIT FUNCTION
+    k = VSD_part%(i, x, y): IF VGR_has%(i, k) = 0 THEN k = 3 - k
+    VGR_side_at% = k
+END FUNCTION
+
+''
+' How many of the selected objects have the side that is in hand.
+FUNCTION VGR_takers&
+    DIM i AS LONG, n AS LONG
+    IF VGR.side = 0 THEN VGR_takers& = VECA_count&: EXIT FUNCTION
+    FOR i = 1 TO VEC_N
+        IF VGR_has%(i, VGR.side) THEN IF VEC_in_sel%(i) THEN n = n + 1
+    NEXT i
+    VGR_takers& = n
 END FUNCTION
 
 ''
@@ -461,6 +521,10 @@ SUB VGR_hold (rawX AS INTEGER, rawY AS INTEGER)
                     IF VEC_in_sel%(i) = 0 THEN VECA_none: VEC_O(i).sel = -1
                 END IF
                 IF VECA_count& = 0 THEN VGR.mode = VGR_DO_DONE: STATUS_flash _IIF(VGR.what = 2, "TRANSPARENCY", "GRADIENT") + ": DRAG ACROSS AN OBJECT, OR SELECT SOME FIRST": EXIT SUB
+                IF VGR.what = 2 THEN
+                    VGR.side = VGR_side_at%(VGR.px, VGR.py)
+                    IF VGR_takers& = 0 THEN VGR.mode = VGR_DO_DONE: STATUS_flash "TRANSPARENCY: NO " + _IIF(VGR.side = 1, "FILL", "STROKE") + " THERE TO FADE": EXIT SUB
+                END IF
                 VGR_fresh
             END IF
             VGR_SRC = VEC_grad$
@@ -566,7 +630,9 @@ SUB VGR_release
     IF m = VGR_DO_DONE THEN EXIT SUB
     IF VGR.moved THEN
         SELECT CASE m
-            CASE VGR_DO_NEW: VGR_commit "Gradient": SOUND_play SND_FILL
+            CASE VGR_DO_NEW
+                VGR_commit "Gradient": SOUND_play SND_FILL
+                IF VGR.what = 2 _ANDALSO VGR.side > 0 _ANDALSO VGR_pix% = 0 THEN STATUS_flash "TRANSPARENCY ON THE " + _IIF(VGR.side = 1, "FILL", "STROKE")
             CASE VGR_DO_STOP: VGR_commit _IIF(VGR.gone, "Remove Gradient Stop", "Move Gradient Stop")
             CASE VGR_DO_MID: VGR_commit "Gradient Midpoint"
             CASE ELSE: VGR_commit "Move Gradient"
@@ -605,6 +671,7 @@ SUB VGR_release
                 VEC_O(i).sel = _NEGATE VEC_O(i).sel: SOUND_play SND_SELECTION
                 IF VEC_O(i).sel THEN
                     VGR.obj = h
+                    IF VGR.what = 2 THEN s = VGR_side_at%(VGR.px, VGR.py): IF LEN(VGR_fade$(i, s)) THEN VGR.side = s
                     IF LEN(VGR_of$(i)) = 0 _ANDALSO VGR.what < 2 THEN ' (its other paint is the one with a gradient)
                         k = VGR.what: VGR.what = 1 - k
                         IF LEN(VGR_of$(i)) = 0 THEN VGR.what = k
@@ -824,7 +891,13 @@ SUB VGR_transparency_off (bake AS INTEGER)
     IF bake _ORELSE VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT SUB
     VECX_begin CURRENT_LAYER%
     FOR i = 1 TO VEC_N
-        IF LEN(VEC_O(i).tg) THEN IF VEC_in_sel%(i) THEN VEC_O(i).tg = "": n = n + 1
+        IF LEN(VEC_O(i).tg + VEC_O(i).tf + VEC_O(i).ts) THEN
+            IF VEC_in_sel%(i) THEN ' (held to a side: only that one's)
+                IF VSD.hold = 0 _ORELSE VSD.hold = VSD_BOTH THEN n = n + SGN(LEN(VEC_O(i).tg)): VEC_O(i).tg = ""
+                IF VSD.hold <> VSD_STROKE THEN n = n + SGN(LEN(VEC_O(i).tf)): VEC_O(i).tf = ""
+                IF VSD.hold <> VSD_FILL THEN n = n + SGN(LEN(VEC_O(i).ts)): VEC_O(i).ts = ""
+            END IF
+        END IF
     NEXT i
     IF n = 0 THEN STATUS_flash "SELECT AN OBJECT WITH A TRANSPARENCY GRADIENT FIRST": VECX_BEFORE = "": EXIT SUB
     VECX_commit CURRENT_LAYER%, "Remove Transparency": HISTORY_saved_this_frame% = TRUE
@@ -959,14 +1032,14 @@ SUB VGR_mark (x AS INTEGER, y AS INTEGER, shp AS INTEGER, s AS INTEGER, c AS _UN
 END SUB
 
 ''
-' For QA: VGR what stop kind spread stops | the short text; VGRH handle x y, VGRS k x y, VGRM k
+' For QA: VGRF whose transparency (0 the object's, 1 its fill's, 2 its stroke's); VGR what stop kind spread stops | the short text; VGRH handle x y, VGRS k x y, VGRM k
 ' x y: where they are on the screen.
 FUNCTION VGR_dump$
     DIM s AS STRING, lf AS STRING, k AS INTEGER, x AS DOUBLE, y AS DOUBLE, sx AS INTEGER, sy AS INTEGER
     IF VGR_wants% = 0 THEN EXIT FUNCTION
-    lf = CHR$(10)
-    IF VGR_load% = 0 THEN VGR_dump$ = "VGR" + DOCK_n$(VGR.what) + DOCK_n$(VGR.stp) + " 0" + lf: EXIT FUNCTION
-    s = "VGR" + DOCK_n$(VGR.what) + DOCK_n$(VGR.stp) + DOCK_n$(VEC_G.kind) + DOCK_n$(VEC_G.spread) + DOCK_n$(VEC_G.n) + " " + VEC_stops$ + lf + "VGRD" + DOCK_n$(VEC_G.dm) + " " + VEC_f$(VEC_G.ds) + lf
+    lf = CHR$(10): k = VGR_load%: IF VGR.what = 2 THEN s = "VGRF" + DOCK_n$(VGR.side) + lf
+    IF k = 0 THEN VGR_dump$ = s + "VGR" + DOCK_n$(VGR.what) + DOCK_n$(VGR.stp) + " 0" + lf: EXIT FUNCTION
+    s = s + "VGR" + DOCK_n$(VGR.what) + DOCK_n$(VGR.stp) + DOCK_n$(VEC_G.kind) + DOCK_n$(VEC_G.spread) + DOCK_n$(VEC_G.n) + " " + VEC_stops$ + lf + "VGRD" + DOCK_n$(VEC_G.dm) + " " + VEC_f$(VEC_G.ds) + lf
     FOR k = 1 TO 4
         IF VGR_handle%(k, x, y) THEN TRANSFORM_layer_to_screen x, y, sx, sy: s = s + "VGRH" + DOCK_n$(k) + DOCK_n$(sx) + DOCK_n$(sy) + " " + VEC_f$(x) + " " + VEC_f$(y) + lf
     NEXT k

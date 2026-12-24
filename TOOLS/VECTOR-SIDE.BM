@@ -1,0 +1,108 @@
+''
+' DRAW - TOOLS/VECTOR-SIDE.BM
+' =============================================================================
+' Which side of a vector object a click changes (VSD_). See VECTOR-SIDE.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+''
+' What of object i is at x, y (somewhere on or just beside it): VSD_FILL / VSD_STROKE. The outline
+' of an object without a stroke is its fill.
+FUNCTION VSD_part% (i AS LONG, x AS DOUBLE, y AS DOUBLE)
+    VSD_part% = VSD_FILL
+    IF VEC_O(i).sk = VEC_P_NONE THEN EXIT FUNCTION
+    IF VEC_hit%(i, x, y, 2 / SCRN.zoom!, -1) <> 1 THEN VSD_part% = VSD_STROKE
+END FUNCTION
+
+''
+' What the Fill tool changes of object i at x, y.
+FUNCTION VSD_of% (i AS LONG, x AS DOUBLE, y AS DOUBLE)
+    IF MODIFIERS.shift% THEN VSD_of% = VSD_STROKE: EXIT FUNCTION
+    IF VSD.hold THEN VSD_of% = VSD.hold ELSE VSD_of% = VSD_part%(i, x, y)
+END FUNCTION
+
+SUB VSD_action (act AS INTEGER)
+    DIM k AS INTEGER
+    k = VSD_of_act%(act)
+    IF VSD.hold = k THEN VSD.hold = 0 ELSE VSD.hold = k
+    IF CURRENT_TOOL% = TOOL_TRANSPARENCY THEN VGR.stp = -1
+    SELECT CASE VSD.hold
+        CASE 0: STATUS_flash "FILL OR STROKE: WHAT IS UNDER THE POINTER"
+        CASE VSD_FILL: STATUS_flash "HELD TO THE FILL"
+        CASE VSD_STROKE: STATUS_flash "HELD TO THE STROKE"
+        CASE ELSE: STATUS_flash "HELD TO BOTH, THE FILL AND THE STROKE"
+    END SELECT
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+END SUB
+
+FUNCTION VSD_of_act% (act AS INTEGER)
+    IF act = VSD_ACT_BOTH THEN VSD_of_act% = VSD_BOTH ELSE VSD_of_act% = act - VSD_ACT_BOTH
+END FUNCTION
+
+FUNCTION VSD_on% (act AS INTEGER)
+    VSD_on% = (VSD.hold = VSD_of_act%(act))
+END FUNCTION
+
+''
+' What a press at the pointer would change now (VSD_* bits; 0 = nothing, or a handle is there).
+FUNCTION VSD_now%
+    DIM i AS LONG, k AS INTEGER
+    IF CURRENT_TOOL% <> TOOL_FILL _ANDALSO CURRENT_TOOL% <> TOOL_TRANSPARENCY _ANDALSO CURRENT_TOOL% <> TOOL_GRADIENT THEN EXIT FUNCTION
+    IF MOUSE.B1% _ORELSE MOUSE.B2% _ORELSE TRANSFORM.ACTIVE _ORELSE ANIM_LB_showing% THEN EXIT FUNCTION
+    IF VECX_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT FUNCTION
+    IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    IF CURRENT_TOOL% = TOOL_FILL THEN
+        IF VFL_wants% THEN
+            IF VFL_active& THEN IF _IIF(VFL.style = VFL_GRAD, VGR.hovK, VFL.hov) THEN EXIT FUNCTION
+        END IF
+        i = VECS_at&(MOUSE.FX, MOUSE.FY, -1, k)
+        IF i THEN VSD_now% = VSD_of%(i, MOUSE.FX, MOUSE.FY)
+        EXIT FUNCTION
+    END IF
+    IF VGR.hovK THEN EXIT FUNCTION
+    i = VEC_pick&(MOUSE.FX, MOUSE.FY, VECA_tol#, 1, k): IF i = 0 THEN EXIT FUNCTION
+    IF CURRENT_TOOL% = TOOL_GRADIENT THEN VSD_now% = 1 + (VGR.what AND 1): EXIT FUNCTION
+    k = VGR_side_at%(MOUSE.FX, MOUSE.FY)
+    VSD_now% = _IIF(k, k, VSD_BOTH)
+END FUNCTION
+
+''
+' The mark beside the cursor (POINTER_draw: over the finished picture, each time the pointer moves).
+SUB VSD_draw
+    DIM w AS INTEGER, x AS INTEGER, y AS INTEGER, was AS LONG
+    w = VSD_now%: IF w = 0 THEN EXIT SUB
+    IF VSD.tried = 0 THEN VSD.tried = -1: VSD.fillI = VSD_image&("cursor-on-fill.png"): VSD.strokeI = VSD_image&("cursor-on-stroke.png")
+    was = _DEST: _DEST SCRN.CANVAS&: _BLEND SCRN.CANVAS&
+    x = MOUSE.RAW_X% + VSD_AT_X: y = MOUSE.RAW_Y% + VSD_AT_Y
+    IF w AND VSD_FILL THEN VSD_mark VSD.fillI, "#######" + "#ooooo#" + "#o###o#" + "#o# #o#" + "#o###o#" + "#ooooo#" + "#######", x, y: x = x + 9
+    IF w AND VSD_STROKE THEN VSD_mark VSD.strokeI, "     ##" + "    #o#" + "   #o# " + "  #o#  " + " #o#   " + "#o#    " + "##     ", x, y
+    _DEST was
+END SUB
+
+FUNCTION VSD_image& (nm AS STRING)
+    DIM f AS STRING
+    f = "ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/IMAGES/" + nm
+    IF _FILEEXISTS(f) = 0 THEN f = "ASSETS/THEMES/DEFAULT/IMAGES/" + nm
+    IF _FILEEXISTS(f) THEN VSD_image& = _LOADIMAGE(f, 32)
+END FUNCTION
+
+''
+' Picture img at x, y; there is none: the 7 x 7 one in t (# dark, o light).
+SUB VSD_mark (img AS LONG, t AS STRING, x AS INTEGER, y AS INTEGER)
+    DIM k AS INTEGER, c AS INTEGER
+    IF img < -1 THEN _PUTIMAGE (x, y), img: EXIT SUB
+    FOR k = 0 TO 48
+        c = ASC(t, k + 1)
+        IF c <> 32 THEN PSET (x + k MOD 7, y + k \ 7), _IIF(c = 35, _RGB32(0, 0, 0), _RGB32(255, 255, 85))
+    NEXT k
+END SUB
+
+''
+' For QA, over a vector layer with one of the tools: VSD what they are held to, what is under the pointer.
+FUNCTION VSD_dump$
+    IF CURRENT_TOOL% <> TOOL_FILL _ANDALSO CURRENT_TOOL% <> TOOL_TRANSPARENCY _ANDALSO CURRENT_TOOL% <> TOOL_GRADIENT THEN EXIT FUNCTION
+    VSD_dump$ = "VSD" + DOCK_n$(VSD.hold) + DOCK_n$(VSD_now%) + CHR$(10)
+END FUNCTION

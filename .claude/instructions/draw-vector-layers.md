@@ -38,7 +38,7 @@ goes through `VANM_picture&` (each cell its own objects, keyed ones on all).
 `TOOLS/VECTOR` `VEC_` pure model · `-NODES` nodes, fitting, order, align (pure) · `-RUN` `VECX_` glue ·
 `-TOOLS` `VECT_` shapes from the tools · `-SHAPES` / `-SMART` `VSH_` / `VSM_` smart shapes · `-BRUSH` `VECB_` ·
 `-ARROW` `VECA_` Move tool · `-DIRECT` `VECD_` · `-STYLE` `VECS_` · `-WAND` `VECW_` · `-ARRANGE` `VECG_` ·
-`-GRAD` `VGR_` / `VGT_` Gradient + Transparency tools · `-PAT` `VPT_` pattern paints (pure; a mark ` B0` / ` B1 gap face` before the `|` = BRUSH paint, in tiles / along the line: `VPT_along%`, native `vg_along`, `draw:brush` in SVG, `VECR_along$` its picture for exports) · `-FILL` `VFL_` the
+`-SIDE` `VSD_` fill / stroke / both: `VSD.hold` (actions 3632-3634, chips `SBC_SD_ON0`), `VSD_now%` = the mark beside the cursor, dump `VSD hold now` · fades: `tg` the object as one, `tf` its fill's, `ts` its stroke's (exports split them into objects with only `tg`: `VOL_split`), `VGR.side` = the one in hand, dump `VGRF` · `-GRAD` `VGR_` / `VGT_` Gradient + Transparency tools · `-PAT` `VPT_` pattern paints (pure; a mark ` B0` / ` B1 gap face` before the `|` = BRUSH paint, in tiles / along the line: `VPT_along%`, native `vg_along`, `draw:brush` in SVG, `VECR_along$` its picture for exports) · `-FILL` `VFL_` the
 Drawer's bins with the Fill tool · `-RASTER` `VECR_` · `-CONVERT` `VECC_` · `-SVG` `VSV_` ·
 `-PDF` `VPD_` · `-RIP` `VRP_` · `-BOOL` `VBL_` · `-CUT` `VMC_` marquees · `-OUTLINE` `VOL_` eraser, strokes ·
 `-TEXT` `VTX_` · `-TRACE` `VTR_` + `GUI/TRACE-BITMAP` `TRB_` · `-ANIM` `VANM_` · `-MENU` `VECM_` ·

@@ -34,6 +34,8 @@ CONST VGR_ACT_LAST = 3591
 ' The Transparency tool is this tool with VGR.what = 2: the gradient's alphas fade the selected
 ' objects (groups too), or the pixels of a picture layer (TOOLS/FADE). A stop is as light as it is
 ' solid; a double-click or right-click on one asks its opacity, the wheel over it changes it.
+' On an object it is the fade of what the drag starts on, its fill or its stroke (VGR.side); a group
+' and an object that is faded as one stay that. BOTH / FILL / STROKE: TOOLS/VECTOR-SIDE.
 CONST VGT_ACT_TOOL = 3615     ' Tools > TRANSPARENCY (Alt+T)
 CONST VGT_ACT_REMOVE = 3616
 CONST VGT_ACT_BAKE = 3617     ' a picture layer: its pixels stay faded, the handles go
@@ -48,6 +50,7 @@ TYPE VGR_OBJ
     tshape AS INTEGER  ' a new transparency: its shape and repeat, as the actions count them
     trep AS INTEGER
     what AS INTEGER    ' 0 fill, 1 stroke, 2 transparency
+    side AS INTEGER    ' ... a transparency's: 0 the object's as one, 1 its fill's, 2 its stroke's
     obj AS LONG        ' the object whose handles show (its id)
     stp AS INTEGER     ' the picked stop (-1 = none)
     mode AS INTEGER    ' VGR_DO_*

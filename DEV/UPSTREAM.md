@@ -83,6 +83,12 @@ transparency (not filed). `GET` in `SCREEN 1` with a width that is no multiple o
 value as each row's last byte (libqb.cpp `sub_graphics_get`, v4.8.1, not filed): DRAW packs its own
 arrays, and `QA/unit/qb-gfx-unit.bas` compares SCREEN 1 only at widths of 4, 8, ...
 
+## Other programs' faults we write around
+
+| ID | What is wrong | Ours | Upstream | Take it out when |
+|---|---|---|---|---|
+| `poppler-mask` | [Linux] poppler's cairo output (GNOME's PDF viewer, `pdftocairo`) paints a stroked line solid when a soft mask is set; a fill or a form gets the mask. Ghostscript is right (seen 2026-12-24) | [`TOOLS/VECTOR-PDF.BM:poppler's cairo viewers forget`](../TOOLS/VECTOR-PDF.BM): a faded stroke goes in a form | not filed | [`vector-fade-files.sh`](../QA/tests/vector-fade-files.sh) passes without it; harmless to keep |
+
 ## Code tied to QB64-PE's insides
 
 Not workarounds: features that use parts QB64-PE does not promise to keep.

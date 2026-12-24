@@ -19,6 +19,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Styles**: the FILL AND STROKE panel (stroke width, ends, joins, dashes, gradient stops), COPY / PASTE STYLE (`Ctrl+Shift+C` / `V`) as CSS, a default style per document, and SELECT SAME with the Magic Wand.
 - **Gradient tool** (`Alt+G`): linear, radial and conical gradients with handles, colour stops and midpoints on the canvas, on vector objects and in characters on TEXTMODE layers.
 - **Gradient and pattern bins on vectors**: the Fill tool lays the Drawer's gradients, patterns or the custom brush on objects with a click or a drag. Handles then move, stretch, size and turn them, and another bin swaps the paint in place.
+- **Transparency for the fill and the stroke on their own**: the Transparency tool fades the side you start on, and the Fill tool colours the side you click. A mark beside the cursor shows which. BOTH / FILL / STROKE in Tool Options hold the tool to one.
+- **Paste from OS Clipboard** (`Ctrl+Shift+V`) puts the picture at the top left of the selection, or in the middle of the part of the canvas you are looking at.
+- PDF files: a faded stroke shows in viewers such as GNOME's, which drew it solid.
 - **Brushes as paint on vectors**: FILL AND STROKE has BRUSH for the fill and the stroke, each with its own brush, scale and turn. On a stroke the brush can follow the line (ALONG), facing along it or upright, with a gap you set and one on every corner.
 - **Fill Adjust**: a custom brush no longer covers the handles while you adjust the fill.
 - **Transform by angle**: hold `Ctrl` in Perspective, Distort or Shear and an edge lands on the angles from Settings, `Ctrl+Shift` moves both corners. Undo and other edits wait until you apply or cancel the transform.

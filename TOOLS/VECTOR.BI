@@ -75,6 +75,8 @@ TYPE VEC_OBJ
     rule AS INTEGER         ' VEC_NONZERO / VEC_EVENODD
     fr AS INTEGER           ' the frame it belongs to when its middle is not in it (0 = where the middle is; TOOLS/VECTOR-ANIM)
     tg AS STRING            ' its transparency (a gradient whose alphas count; "" = none)
+    tf AS STRING            ' ... its fill's own, and its stroke's (no group has them); tg fades the two together
+    ts AS STRING
     og AS INTEGER           ' TRUE: it has an origin of its own (TOOLS/ORIGIN), at gx, gy; else its box's middle
     gx AS DOUBLE
     gy AS DOUBLE

@@ -157,6 +157,12 @@ FUNCTION VFL_lay% (i AS LONG, what AS INTEGER, style AS INTEGER, rev AS INTEGER)
     VFL_lay% = -1
 END FUNCTION
 
+''
+' BOTH: what object i's one paint is now, its other one is too.
+SUB VFL_twin (i AS LONG)
+    IF VFL.both THEN VFL_give i, 1 - VFL.what, VFL_paint$(i)
+END SUB
+
 FUNCTION VFL_label$ (style AS INTEGER)
     VFL_label$ = _IIF(style = VFL_PAT, "Pattern Fill", "Gradient Fill")
 END FUNCTION
@@ -200,7 +206,7 @@ END FUNCTION
 ''
 ' Object i is the one now, its paint from the bin that is picked.
 SUB VFL_edit (i AS LONG, what AS INTEGER, style AS INTEGER)
-    VFL.obj = VEC_O(i).id: VFL.layer = LAYERS(CURRENT_LAYER%).historyId&: VFL.what = what: VFL.style = style: VFL.over = 0: VFL.hov = 0
+    VFL.obj = VEC_O(i).id: VFL.layer = LAYERS(CURRENT_LAYER%).historyId&: VFL.what = what: VFL.both = 0: VFL.style = style: VFL.over = 0: VFL.hov = 0
     VFL_SEEN = VFL_sig$
     VGR.stp = -1: VGR.mode = VGR_DO_NONE: VGR.pend = 0: VGR.lastFg = VECS_fg~&: VGR.carry = 0
     VFL_frame
@@ -218,7 +224,7 @@ END FUNCTION
 ''
 ' Every frame (VECS_tick). TRUE = a picked colour is not the selected objects' now.
 FUNCTION VFL_tick%
-    DIM i AS LONG, s AS INTEGER
+    DIM i AS LONG, s AS INTEGER, w AS INTEGER
     IF VFL_wants% = 0 THEN
         IF CURRENT_TOOL% <> TOOL_PICKER THEN VFL.obj = 0: VFL.over = 0: VFL.mode = VFL_DO_NONE ' (Alt's picker comes back here)
         EXIT FUNCTION
@@ -227,8 +233,8 @@ FUNCTION VFL_tick%
         IF VFL.layer <> LAYERS(CURRENT_LAYER%).historyId& THEN VFL.obj = 0: VFL.over = 0
         IF VFL.obj = 0 THEN ' a selected object that has what this lays
             IF VECX_use%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
-            i = VECS_first&: s = VFL_style%
-            IF i THEN IF VEC_O(i).id <> VFL.over _ANDALSO VEC_O(i).fk = _IIF(s = VFL_PAT, VEC_P_PAT, VEC_P_GRAD) THEN VFL_edit i, 0, s: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+            i = VECS_first&: s = VFL_style%: w = ABS(VSD.hold = VSD_STROKE)
+            IF i THEN IF VEC_O(i).id <> VFL.over _ANDALSO _IIF(w, VEC_O(i).sk, VEC_O(i).fk) = _IIF(s = VFL_PAT, VEC_P_PAT, VEC_P_GRAD) _ANDALSO (w = 0 _ORELSE VOL_along%(i) = 0) THEN VFL_edit i, w, s: SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
         END IF
     END IF
     i = VFL_active&: IF i = 0 THEN EXIT FUNCTION
@@ -240,7 +246,7 @@ END FUNCTION
 ''
 ' Another bin was picked: its paint on object i, where the one before lies.
 SUB VFL_swap (i0 AS LONG)
-    DIM i AS LONG, s AS INTEGER, g AS VEC_GRAD_OBJ, n AS INTEGER, t AS STRING
+    DIM i AS LONG, s AS INTEGER, g AS VEC_GRAD_OBJ, n AS INTEGER, t AS STRING, b AS INTEGER
     i = i0: s = VFL_style%: t = VFL_paint$(i)
     IF s = VFL_PAT THEN
         VFL_TXT = VFL_tile$(0): IF LEN(VFL_TXT) = 0 THEN VFL_SEEN = VFL_sig$: EXIT SUB
@@ -254,8 +260,9 @@ SUB VFL_swap (i0 AS LONG)
     ELSE
         n = VFL_lay%(i, VFL.what, s, 0)
     END IF
+    VFL_twin i: b = VFL.both
     VECX_commit CURRENT_LAYER%, VFL_label$(s): HISTORY_saved_this_frame% = TRUE
-    i = VEC_idx&(VFL.obj): IF i THEN VFL_edit i, VFL.what, s
+    i = VEC_idx&(VFL.obj): IF i THEN VFL_edit i, VFL.what, s: VFL.both = b
     SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
@@ -285,7 +292,7 @@ SUB VFL_mouse (rawX AS INTEGER, rawY AS INTEGER)
 END SUB
 
 SUB VFL_press (rawX AS INTEGER, rawY AS INTEGER)
-    DIM i AS LONG, j AS LONG, w AS INTEGER, s AS INTEGER, ok AS INTEGER, k AS INTEGER
+    DIM i AS LONG, j AS LONG, w AS INTEGER, s AS INTEGER, ok AS INTEGER, k AS INTEGER, b AS INTEGER
     VFL.mode = VFL_DO_DONE
     IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
     VFL.rev = (MOUSE.B1% = 0)
@@ -309,14 +316,14 @@ SUB VFL_press (rawX AS INTEGER, rawY AS INTEGER)
         IF VFL_end% = 0 THEN STATUS_flash "FILL: NO OBJECT THERE"
         EXIT SUB
     END IF
-    w = ABS(MODIFIERS.shift% <> 0)
-    VFL.again = (j = i _ANDALSO w = VFL.what _ANDALSO s = VFL.style _ANDALSO VFL.rev = 0)
+    k = VSD_of%(j, VFL.px, VFL.py): w = ABS(k = VSD_STROKE): b = (k = VSD_BOTH)
+    VFL.again = (j = i _ANDALSO w = VFL.what _ANDALSO b = VFL.both _ANDALSO s = VFL.style _ANDALSO VFL.rev = 0)
     VFL_KEEP = VEC_O(j)
     IF VFL.again THEN VFL.mode = VFL_DO_NEW: EXIT SUB ' (its place, when it is dragged)
     VECX_begin CURRENT_LAYER%
     ok = VFL_lay%(j, w, s, VFL.rev)
     IF ok = 0 THEN VECX_BEFORE = "": EXIT SUB
-    VFL_edit j, w, s: VFL.mode = VFL_DO_NEW
+    VFL_edit j, w, s: VFL.mode = VFL_DO_NEW: VFL.both = b: VFL_twin j
     SOUND_play SND_FILL: VECA_live
 END SUB
 
@@ -346,7 +353,7 @@ SUB VFL_hold (rawX AS INTEGER, rawY AS INTEGER)
         END IF
         g = VPT_put$(g)
     END IF
-    VFL_give i, VFL.what, g
+    VFL_give i, VFL.what, g: VFL_twin i
     IF VFL.what THEN VEC_O(i).sc = _IIF(VFL.style = VFL_PAT _ANDALSO VFL_KEEP.sk = VEC_P_PAT, VFL_KEEP.sc, VEC_O(i).sc) ELSE VEC_O(i).fc = _IIF(VFL.style = VFL_PAT _ANDALSO VFL_KEEP.fk = VEC_P_PAT, VFL_KEEP.fc, VEC_O(i).fc) ' (its opacity)
     VECA_live: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
 END SUB

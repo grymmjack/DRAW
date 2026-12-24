@@ -54,7 +54,7 @@ FUNCTION SELBAR_kind% (id AS INTEGER)
         CASE SBC_VS_FG, SBC_VS_BG: SELBAR_kind% = 4
         CASE SBC_L_VSCOPE, SBC_L_ORIGIN: SELBAR_kind% = 5
         CASE SBC_ORIGIN: SELBAR_kind% = 6
-        CASE SBC_GR_K0 TO SBC_GR_C0 + 2: SELBAR_kind% = 1
+        CASE SBC_GR_K0 TO SBC_GR_C0 + 2, SBC_SD_ON0 TO SBC_SD_ON0 + 2: SELBAR_kind% = 1
         CASE SBC_GR_REV, SBC_GR_TAKE: SELBAR_kind% = 4
         CASE SBC_VS_SC0 TO SBC_VS_SC0 + 2: SELBAR_kind% = 1
         CASE SBC_CONTIGUOUS, SBC_MERGED, SBC_AAEDGE, SBC_CENTER, SBC_P_PIXPERF, SBC_P_AA, SBC_BZ_HANDLES: SELBAR_kind% = 2
@@ -241,6 +241,9 @@ FUNCTION SELBAR_label$ (id AS INTEGER)
         CASE SBC_GR_S0: t = "CLAMP"
         CASE SBC_GR_S0 + 1: t = "REPEAT"
         CASE SBC_GR_S0 + 2: t = "MIRROR"
+        CASE SBC_SD_ON0: t = "BOTH"
+        CASE SBC_SD_ON0 + 1: t = "FILL"
+        CASE SBC_SD_ON0 + 2: t = "STROKE"
         CASE SBC_GR_ON0: t = "FILL"
         CASE SBC_GR_ON0 + 1: t = "STROKE"
         CASE SBC_GR_C0: t = "FG > BG"
@@ -352,6 +355,7 @@ FUNCTION SELBAR_on% (id AS INTEGER)
         CASE SBC_WP_M0 TO SBC_WP_M0 + 5: SELBAR_on% = (WRP_mode% = id - SBC_WP_M0)
         CASE SBC_WP_HARD: SELBAR_on% = (CFG.WARP_HARD% <> 0)
         CASE SBC_GR_K0 TO SBC_GR_C0 + 2: SELBAR_on% = VGR_on%(SELBAR_grad_act%(id))
+        CASE SBC_SD_ON0 TO SBC_SD_ON0 + 2: SELBAR_on% = VSD_on%(VSD_ACT_BOTH + id - SBC_SD_ON0)
         CASE SBC_WD_B0 TO SBC_WD_B0 + 2: SELBAR_on% = (CFG.WAND_TEXTMODE_BY% = id - SBC_WD_B0)
         CASE SBC_PK_S0 TO SBC_PK_S0 + 2: SELBAR_on% = (CFG.PICKER_SAMPLE% = id - SBC_PK_S0)
         CASE SBC_PK_SZ0 TO SBC_PK_SZ0 + 2: SELBAR_on% = (CFG.PICKER_SAMPLE_SIZE% = 1 + 2 * (id - SBC_PK_SZ0))
@@ -755,6 +759,7 @@ FUNCTION SELBAR_list% (lst() AS INTEGER)
                 n = SELBAR_list_more%(lst(), n, SBC_GR_K0, SBC_GR_K0 + 2)
                 n = SELBAR_list_add%(lst(), n, SBC_GR_S0, SBC_GR_S0 + 2)
                 n = SELBAR_list_more%(lst(), n, SBC_GR_REV, SBC_GR_REV)
+                IF VECX_is%(CURRENT_LAYER%) THEN n = SELBAR_list_add%(lst(), n, SBC_SD_ON0, SBC_SD_ON0 + 2)
             END IF
         CASE TOOL_GRADIENT
             IF VGR_wants% THEN
@@ -791,6 +796,7 @@ FUNCTION SELBAR_list% (lst() AS INTEGER)
             IF VECX_is%(CURRENT_LAYER%) THEN ' (objects: a colour, or a bin of the Drawer - TOOLS/VECTOR-FILL)
                 n = SELBAR_list_add%(lst(), 0, SBC_L_TMSTYLE, SBC_FL_Y0 + 2)
                 n = SELBAR_list_more%(lst(), n, SBC_FL_BRUSH, SBC_FL_BRUSH)
+                n = SELBAR_list_add%(lst(), n, SBC_SD_ON0, SBC_SD_ON0 + 2)
                 IF VGR_wants% THEN
                     n = SELBAR_list_add%(lst(), n, SBC_L_BSHAPE, SBC_L_BSHAPE)
                     n = SELBAR_list_more%(lst(), n, SBC_GR_K0, SBC_GR_K0 + 2)
@@ -1437,6 +1443,7 @@ SUB SELBAR_press (id AS INTEGER)
         CASE SBC_WP_HARD: CMD_execute_action WRP_ACT_HARD
         CASE SBC_WP_RESET: CMD_execute_action WRP_ACT_RESET
         CASE SBC_GR_K0 TO SBC_GR_TAKE: CMD_execute_action SELBAR_grad_act%(id)
+        CASE SBC_SD_ON0 TO SBC_SD_ON0 + 2: CMD_execute_action VSD_ACT_BOTH + id - SBC_SD_ON0
         CASE SBC_WD_B0 TO SBC_WD_B0 + 2: CFG.WAND_TEXTMODE_BY% = id - SBC_WD_B0: CONFIG_save
         CASE SBC_PK_S0 TO SBC_PK_S0 + 2: CFG.PICKER_SAMPLE% = id - SBC_PK_S0: CONFIG_save
         CASE SBC_PK_SZ0 TO SBC_PK_SZ0 + 2: CFG.PICKER_SAMPLE_SIZE% = 1 + 2 * (id - SBC_PK_SZ0): CONFIG_save
@@ -1730,6 +1737,9 @@ FUNCTION SELBAR_tip$ (id AS INTEGER)
         CASE SBC_GR_S0:      a = "Clamp": b = "Past its ends the gradient keeps its end colours"
         CASE SBC_GR_S0 + 1:  a = "Repeat": b = "Past its end it starts again"
         CASE SBC_GR_S0 + 2:  a = "Mirror": b = "Past its end it runs back"
+        CASE SBC_SD_ON0:     a = "Fill and stroke": b = _IIF(CURRENT_TOOL% = TOOL_FILL, "A click changes the fill and the stroke", "A drag fades the object as one") + ". Click again to let go: then it is what is under the pointer"
+        CASE SBC_SD_ON0 + 1: a = "Only the fill": b = "Wherever the pointer is on an object. Click again to let go: then it is what is under the pointer"
+        CASE SBC_SD_ON0 + 2: a = "Only the stroke": b = "Wherever the pointer is on an object. Click again to let go: then it is what is under the pointer"
         CASE SBC_GR_ON0:     a = "On the fill": b = "The gradient is the objects' fill"
         CASE SBC_GR_ON0 + 1: a = "On the stroke": b = "The gradient is the objects' stroke"
         CASE SBC_GR_C0:      a = "Colors: FG > BG": b = "From the FG color to the BG color"

@@ -7,8 +7,9 @@
 '   a click   the bin over the object as the bin runs: a gradient from edge to edge of its box, a
 '             pattern lined up with the picture's top left, so neighbours join
 '   a drag    a gradient along it (Shift level, Ctrl+Shift the angle snap), a pattern moved by it
-'   right     the gradient the other way round, the pattern's FG and BG swapped; Shift+click: the
-'             stroke gets it
+'   right     the gradient the other way round, the pattern's FG and BG swapped
+'   what      the fill or the stroke, whichever is under the pointer; BOTH / FILL / STROKE in Tool
+'             Options hold it to one (TOOLS/VECTOR-SIDE); Shift+click: the stroke
 ' After it the handles stay up under this tool: a gradient's are the Gradient tool's (TOOLS/
 ' VECTOR-GRAD), a pattern's a frame of tiles - its corner moves it, the ends of its sides stretch
 ' it, the far corner sizes it (Shift: whole times), the round one turns it (Ctrl / Shift: in
@@ -29,6 +30,7 @@ TYPE VFL_OBJ
     obj AS LONG        ' the object whose handles show (its id, 0 = none)
     layer AS LONG      ' ... and its layer's history id
     what AS INTEGER    ' ... its fill 0 / stroke 1
+    both AS INTEGER    ' ... TRUE: the other one gets the same (BOTH in Tool Options)
     style AS INTEGER   ' ... VFL_GRAD / VFL_PAT
     over AS LONG       ' the object the handles were put away for: they stay away
     mode AS INTEGER    ' VFL_DO_*

@@ -178,7 +178,7 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 | `Ctrl+Shift+C` | Copy merged (all visible layers) |
 | `Ctrl+X` | Cut selection (copy + clear with BG) |
 | `Ctrl+V` | Paste centered on the canvas (floats as a Move selection) |
-| `Ctrl+Shift+V` | Paste from OS clipboard |
+| `Ctrl+Shift+V` | Paste from OS clipboard: its top left on the selection's, without a selection in the middle of what is in view |
 | `Ctrl+Alt+V` | Paste in Place (where it was copied from; in the lightbox, the same spot in the current frame) |
 | `Ctrl+E` | Clear/erase selection (BG color, or transparent for wand selections) |
 | `Ctrl+Alt+C` | Copy to new layer |
@@ -494,6 +494,7 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | Transparency stop: `Wheel` · `Dbl-Click` / `R-Click` | Opacity in 5% steps · type it |
 | `L-Drag` / `Dbl-Click` a midpoint | Move it / back to the middle |
 | `Shift+L-Drag` a radial's middle | Move its focus |
+| Transparency on a vector object: start on the fill · on the stroke | Fades that side (mark beside the cursor; BOTH / FILL / STROKE in Tool Options hold it) |
 
 ### Warp tool (`Alt+W`)
 | Input | Action |
