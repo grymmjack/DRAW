@@ -33,8 +33,9 @@ vx_run make "$VX/doc.svg" --export "$F/d.pdf" --export "$F/d.eps" --export "$F/d
 th() { local t=$1 h=$2; shift 2; ( cd "$DRAW_ROOT"; mkdir -p "$VX/home/$h"; env -u DISPLAY -u WAYLAND_DISPLAY -u DRAW_HEADLESS HOME="$VX/home/$h" XDG_CONFIG_HOME="$VX/home/$h/.config" APPDATA="$VX/home/$h/.config" XDG_DATA_HOME="$VX/home/$h/.local/share" DRAW_DATA_DIR="$VX/home/$h/.local/share/DRAW" \
     XDG_CACHE_HOME="$VX/home/$h/.cache" LOCALAPPDATA="$VX/home/$h/.cache" PATH="${TH_PATH:-$PATH}" timeout --foreground -k 5 40 "$DRAW_BIN" --thumbnail "$@" </dev/null >"$VX/$t.out" 2>&1; echo $? > "$VX/$t.rc" ); }
 for n in sh env cat mkdir uname mv timeout; do ln -sf "$(command -v $n)" "$VX/bin/$n"; done
+NOTOOLS="$VX/bin"; command -v cygpath >/dev/null 2>&1 && NOTOOLS=/usr/bin # [Windows] Git Bash's programs need their own folder's DLLs; nothing in it draws PDF
 pids=()
-for f in a.svg d.pdf d.eps d.rip t.ans snake.lbm d.png; do TH_PATH="$VX/bin" th "${f/./_}" cli "$F/$f" "$VX/$f.png" --size 96 & pids+=($!); done
+for f in a.svg d.pdf d.eps d.rip t.ans snake.lbm d.png; do TH_PATH="$NOTOOLS" th "${f/./_}" cli "$F/$f" "$VX/$f.png" --size 96 & pids+=($!); done
 wait "${pids[@]}"
 sz() { identify -format '%wx%h' "$1" 2>/dev/null; }
 w1() { [[ "$1" == "$2" ]] && pass "$3: $1" || fail "$3: '$1', wanted '$2'"; }
@@ -55,7 +56,7 @@ pids=()
 th again cli "$F/a.svg" "$VX/a2.png" --size 96 & pids+=($!)
 th none cli "$F/nope.svg" "$VX/n.png" & pids+=($!)
 th notpng cli "$F/a.svg" "$VX/n.gif" & pids+=($!)
-TH_PATH="$VX/bin" th notool cli "$VX/x.eps" "$VX/n2.png" & pids+=($!)
+TH_PATH="$NOTOOLS" th notool cli "$VX/x.eps" "$VX/n2.png" & pids+=($!)
 ( cd "$F" && th rel cli a.svg "$VX/rel.png" ) & pids+=($!)
 wait "${pids[@]}"
 w1 "$(vx_px "$VX/a2.png" 40,20)" "FFFF00FF" "the file written again: a new thumbnail"
