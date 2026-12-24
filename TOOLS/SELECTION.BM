@@ -63,11 +63,68 @@ SUB CLIPBOARD_paste_from_os ()
     END IF
     CLIPBOARD.VALID    = TRUE
 
-    ' Use existing paste pipeline (engages move tool), at that point
-    CLIPBOARD_IN_PLACE = TRUE
-    CLIPBOARD_paste spotX%, spotY%
-    CLIPBOARD_IN_PLACE = 0
+    CLIPBOARD_on_new_layer spotX% - CLIPBOARD.WIDE \ 2, spotY% - CLIPBOARD.HEIGHT \ 2
     _LOGINFO "CLIPBOARD_paste_from_os: Pasted " + STR$(CLIPBOARD.WIDE) + "x" + STR$(CLIPBOARD.HEIGHT) + " image"
+END SUB
+
+''
+' Paste (Ctrl+V): on a new layer above the current one, never into it. Where: its top left on the
+' selection's, else where it was copied from; a spot beside this canvas: the middle of the view.
+' Nothing copied in DRAW: what is on the OS clipboard.
+SUB CLIPBOARD_paste_layer ()
+    DIM x AS INTEGER, y AS INTEGER
+    IF CLIPBOARD.VALID = 0 _ORELSE CLIPBOARD.IMAGE >= -1 THEN CLIPBOARD_paste_from_os: EXIT SUB
+    x = CLIPBOARD.SOURCE_X + CLIPBOARD.WIDE \ 2: y = CLIPBOARD.SOURCE_Y + CLIPBOARD.HEIGHT \ 2
+    IF ANIM_LB_showing% THEN
+        ANIM_CV_same_spot x, y ' (the same spot in the current frame)
+        IF SELECTION_has_active% THEN CLIPBOARD_os_spot x, y
+    ELSEIF SELECTION_has_active% _ORELSE CLIPBOARD.SOURCE_X >= SCRN.canvasW& _ORELSE CLIPBOARD.SOURCE_Y >= SCRN.canvasH& _ORELSE CLIPBOARD.SOURCE_X + CLIPBOARD.WIDE <= 0 _ORELSE CLIPBOARD.SOURCE_Y + CLIPBOARD.HEIGHT <= 0 THEN
+        CLIPBOARD_os_spot x, y
+    END IF
+    CLIPBOARD_on_new_layer x - CLIPBOARD.WIDE \ 2, y - CLIPBOARD.HEIGHT \ 2
+END SUB
+
+''
+' The clipboard's picture on a new layer, its top left at canvas x, y: one undo step, the Move tool
+' in hand. What hangs over the canvas's edge is kept as far as the apron goes. The selection stays
+' when it is as big as the picture (a wand's too), else it becomes the picture's box, so that a
+' drag takes all of it. In the lightbox it floats on the current layer: layers are for all frames.
+SUB CLIPBOARD_on_new_layer (atX AS INTEGER, atY AS INTEGER)
+    DIM x AS INTEGER, y AS INTEGER, idx AS INTEGER, was AS INTEGER, dst AS LONG, sw AS LONG, sh AS LONG
+    x = atX: y = atY
+    IF CLIPBOARD.IMAGE >= -1 THEN EXIT SUB
+    IF ANIM_LB_showing% THEN CLIPBOARD_float_image CLIPBOARD.IMAGE, x, y: EXIT SUB
+    IF LAYER_COUNT% >= CFG.NUM_LAYERS% THEN LAYERS_show_max_alert: EXIT SUB
+    IF CURRENT_TOOL% = TOOL_MOVE _ANDALSO MOVE.ACTIVE THEN MOVE_reset
+    was = HISTORY_IN_PROGRESS%: HISTORY_IN_PROGRESS% = TRUE ' (one record, with the pixels: TOOLS/LAYERXFER)
+    idx = LAYERS_new%
+    IF idx THEN
+        IF x < 0 _ORELSE y < 0 _ORELSE x + CLIPBOARD.WIDE > SCRN.canvasW& _ORELSE y + CLIPBOARD.HEIGHT > SCRN.canvasH& THEN LAYERS_promote_to_extended idx
+        dst = LAYERS(idx).imgHandle&
+        _DONTBLEND dst
+        _PUTIMAGE (x + LAYERS(idx).apronW%, y + LAYERS(idx).apronH%), CLIPBOARD.IMAGE, dst
+        _BLEND dst
+        LAYERS(idx).contentDirty% = TRUE
+    END IF
+    HISTORY_IN_PROGRESS% = was
+    IF idx = 0 THEN EXIT SUB
+    IF was = 0 THEN HISTORY_record_layer_add LAYERS(idx).historyId&, idx, LAYERS(idx).zIndex%, "Paste": HISTORY_saved_this_frame% = TRUE
+    IF CURRENT_TOOL% <> TOOL_MOVE THEN PREVIOUS_TOOL% = CURRENT_TOOL%: CURRENT_TOOL% = TOOL_MOVE: TOOLS_reset_all FALSE
+    IF SELECTION_has_active% THEN
+        IF MARQUEE.WAND_HAS_SELECTION _ANDALSO MARQUEE.SELECTION_MASK < -1 THEN
+            sw = MARQUEE.WAND_MAX_X - MARQUEE.WAND_MIN_X + 1: sh = MARQUEE.WAND_MAX_Y - MARQUEE.WAND_MIN_Y + 1
+        ELSE
+            sw = ABS(MARQUEE.BOX.w): sh = ABS(MARQUEE.BOX.h)
+        END IF
+        IF sw <> CLIPBOARD.WIDE _ORELSE sh <> CLIPBOARD.HEIGHT THEN
+            MAGIC_WAND_reset
+            MARQUEE.BOX.x = x: MARQUEE.BOX.y = y: MARQUEE.BOX.w = CLIPBOARD.WIDE: MARQUEE.BOX.h = CLIPBOARD.HEIGHT
+            MARQUEE.BOX.state = MARQUEE_STATE_SELECTED: MARQUEE.ACTIVE = TRUE: MARQUEE.INITIALIZED = TRUE: MARQUEE.USER_CREATED = TRUE
+        END IF
+    END IF
+    CANVAS_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+    BLEND_invalidate_cache
+    INVALIDATE_scene
 END SUB
 
 ''

@@ -126,6 +126,7 @@ TYPE LAYER_PANEL_OBJ
     dragPending      AS INTEGER             ' TRUE when mouse down but not yet moved threshold
     isDragging       AS INTEGER             ' TRUE while actively dragging layer for reorder
     dragLayerIdx     AS INTEGER             ' Layer index being dragged
+    dragKeeps        AS INTEGER      ' TRUE when the press was on one of several selected layers
     dropIdx          AS INTEGER             ' Where the drag would land (LAYER_DROP_aim): beside this layer ...
     dropRel          AS INTEGER             ' ... LAYER_DROP_ABOVE / _BELOW it (and all in it) / _INTO it (a group), 0 = nowhere new
     dropPar          AS INTEGER             ' the group it is in then (0 = none)

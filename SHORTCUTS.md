@@ -177,9 +177,9 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 | `Ctrl+C` | Copy selection |
 | `Ctrl+Shift+C` | Copy merged (all visible layers) |
 | `Ctrl+X` | Cut selection (copy + clear with BG) |
-| `Ctrl+V` | Paste centered on the canvas (floats as a Move selection) |
-| `Ctrl+Shift+V` | Paste from OS clipboard: its top left on the selection's, without a selection in the middle of what is in view |
-| `Ctrl+Alt+V` | Paste in Place (where it was copied from; in the lightbox, the same spot in the current frame) |
+| `Ctrl+V` | Paste on a new layer, where it was copied from; a selection elsewhere: its top left |
+| `Ctrl+Shift+V` | Paste from OS clipboard on a new layer: its top left on the selection's, without a selection in the middle of what is in view |
+| `Ctrl+Alt+V` | Paste in Place: floats on the current layer where it was copied from (in the lightbox, the same spot in the current frame) |
 | `Ctrl+E` | Clear/erase selection (BG color, or transparent for wand selections) |
 | `Ctrl+Alt+C` | Copy to new layer |
 | `Ctrl+Alt+X` | Cut to new layer |
@@ -195,7 +195,7 @@ Opens by itself when the `[SYSTEM]` chip turns the rules on for a picture that b
 
 **Canvas recording** (time-lapse, Edit → Record Canvas): `Click` the REC badge in the status bar = pause / resume · `R-Click` it = the viewer. **View → Canvas Recording...**: `Space` play / pause · `←` / `→` step a frame · `Home` / `End` first / last frame · drag the bar to scrub · the FPS field: `Click` it and type a rate (1–240; `Enter` or a click elsewhere takes it, `Esc` keeps the old one), `Wheel` ±1, `Shift+Wheel` ±10, `M-Click` = 10 · EXPORT APNG / GIF / PNGS at 1–8x · OPEN AFTER EXPORT opens the file in your system's app for it (a PNG sequence: the first file; kept in DRAW.cfg) · LOOP [n] TIMES | FOREVER: tick LOOP and an exported APNG / GIF loops forever or plays n times (unticked: once); the count field types like FPS (1–999, `M-Click` = 3) and PLAY loops the same way, holding the last frame 2 s; kept in DRAW.cfg · START HERE drops the frames before the one shown (asks) · `Esc` closes. Edit → RESTART CANVAS RECORDING HERE... starts the recording over from the picture now (asks). Batch: `DRAW pic.draw --export-recording out.apng|out.gif|out.png [--recording-fps N] [--recording-scale 1|2|4|8] [--option CANVAS_RECORDING_LOOP=TRUE]`.
 
-**Paste workflow:** select (`M`/`W`) → `Ctrl+C`/`Ctrl+X` → `Ctrl+V` (floats centered on the canvas, auto-engages Move) → drag to reposition (`Alt+drag` stamps copies) → `Enter` apply / `Esc` cancel. (`Ctrl+Z` removes a paste.)
+**Paste workflow:** select (`M`/`W`) → `Ctrl+C`/`Ctrl+X` → `Ctrl+V` (a new layer, same spot, Move in hand) → drag to reposition. `Ctrl+Z` removes the layer. To paste into the current layer: `Ctrl+Alt+V`, drag (`Alt+drag` stamps copies), `Enter` apply / `Esc` cancel.
 
 ---
 
@@ -372,7 +372,7 @@ Press a letter to select a tool. `Shift+letter` picks the filled/variant form.
 |------|--------|
 | `Ctrl+L` | Toggle layer panel |
 | `Ctrl+Shift+N` | New layer *(Ctrl+N is New Image)* |
-| `Ctrl+Shift+D` | Duplicate layer |
+| `Ctrl+Shift+D` | Duplicate the selected layers |
 | `Ctrl+Shift+R` | Rename layer |
 | `Ctrl+Shift+Delete` | Delete layer |
 | `Ctrl+PgUp` / `Ctrl+PgDn` | Move layer up / down |
@@ -1089,8 +1089,8 @@ they line up with each other inside the frame. Smart guides snap to the frame's 
 and to the other layers' drawing in that frame - also while the Move tool drags in a pane. The
 Transform tool takes only the current frame's drawing and keeps the result inside that frame. Select
 All (`Ctrl+A`) selects the current frame, and Invert Selection stays inside it. Copy / Cut / Copy
-Merged with nothing selected take only the current frame; Paste centres on it (and stays inside
-it). Symmetry mirrors about the centre of the frame you draw in. A dropped or imported image is
+Merged with nothing selected take only the current frame; Paste floats on the current layer, at the
+same spot in the current frame (and stays inside it). Symmetry mirrors about the centre of the frame you draw in. A dropped or imported image is
 sized against the frame and placed in it; what spills past the frame's edges is cut off. Scale
 2x / -50% (`PgUp` / `PgDn`) and 2x H / 2x V (`Ctrl+Home` / `Ctrl+End`) with nothing selected scale
 each selected frame about its own centre (cut off at its edges). Fill, global fill and the Magic Wand stop

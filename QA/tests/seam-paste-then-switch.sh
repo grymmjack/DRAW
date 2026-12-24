@@ -24,8 +24,8 @@ drag $(( CANVAS_CX - 22 )) $CANVAS_CY $(( CANVAS_CX + 22 )) $CANVAS_CY
 wait_for 0.3 "Stroke"
 key ctrl+a
 wait_for 0.4 "Select all"
-key ctrl+c
-wait_for 0.3 "Copy"
+key ctrl+x # (cut: a paste is a layer of its own, and the original must not show through)
+wait_for 0.3 "Cut"
 assert_no_crash
 
 # -- Paste (creates a floating clone via the MOVE tool) --

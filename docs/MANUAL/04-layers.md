@@ -19,7 +19,9 @@ DRAW supports up to **64 layers** per canvas. The Layer Panel on the right lists
 | Move to top / bottom | `Ctrl+Shift+]` / `Ctrl+Shift+[` |
 | Rename | Right-click → Rename |
 
-You can also **drag a layer row** with the left mouse button to reorder. The panel shows where it will land: a **line** between two rows, indented as the layer will be, or a **group's row lit up** when it goes into that group. On a group, the top edge of its row means above it and the middle means into it. To put a layer below a group, drop it on the upper half of the next layer, or on the bottom edge of the last row. **Right-click** any layer for the full context menu (rename, duplicate, delete, group, blend mode, etc.). On a short window the menu is taller than the screen: turn the wheel, or rest the pointer on the arrow at its cut edge, and it slides to the rest.
+**Duplicate** copies every selected layer. The copies sit side by side above the topmost one, are selected, and one undo removes them all. If there is no room for all of them, DRAW says so and copies none; *Settings → General → Maximum Layers* raises the limit, up to 256.
+
+You can also **drag a layer row** with the left mouse button to reorder. The panel shows where it will land: a **line** between two rows, indented as the layer will be, or a **group's row lit up** when it goes into that group. On a group, the top edge of its row means above it and the middle means into it. To put a layer below a group, drop it on the upper half of the next layer, or on the bottom edge of the last row. With several layers selected, drag any one of them: they all go, and land side by side in the order they had. Drop them on **+** to duplicate them, on the **folder** to group them, or on **X** to delete them. Each is one undo. **Right-click** any layer for the full context menu (rename, duplicate, delete, group, blend mode, etc.). On a short window the menu is taller than the screen: turn the wheel, or rest the pointer on the arrow at its cut edge, and it slides to the rest.
 
 > 🎨 **Try it — multi-layer sprite**
 > 1. Layer 1: scene/background.

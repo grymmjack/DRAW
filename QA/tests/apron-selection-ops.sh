@@ -167,24 +167,23 @@ snap I "ops-I-after"
 assert_regions_differ "$MARKED_I" "$SNAP_RESULT" "Scale 2x Vertical stretched the selected mark in place"
 assert_no_crash
 
-# -- Copy Merged / Copy + Paste (paste is centred on the canvas) -------------
+# -- Copy Merged / Copy + Paste (from the OS clipboard: centred) -------------
 for pair in "J ctrl+shift+c Copy-Merged" "K ctrl+c Copy"; do
     read -r S COMBO NAME <<< "$pair"
     info "$NAME the mark, paste it (centred), commit"
     rsel "$S" 10
     key "$COMBO"; wait_for 0.3 "$NAME"
     key ctrl+d; wait_for 0.2 "Deselect"
-    key ctrl+v; wait_for 0.5 "Paste (float at the centre)"
-    key b; wait_for 0.3 "Brush (commits paste)"
+    key ctrl+shift+v; wait_for 0.8 "Paste (a new layer, the middle of the view)"
+    key b; wait_for 0.3 "Brush"
     key ctrl+d; wait_for 0.2 "Deselect"
     key grave; wait_for 0.1 "Pointer hidden"
     park_mouse
     snap_p "ops-P-after-$NAME"
     assert_regions_differ "$BLANK_P" "$SNAP_RESULT" \
         "$NAME + paste put the selected mark on the canvas (copied where the selection was, not empty)"
-    # clean up for the next pass (undo would re-float the committed paste, by design)
-    rsel P 26
-    key Delete; wait_for 0.3 "Delete the paste"
+    # clean up for the next pass: the pasted layer goes in one step
+    key ctrl+z; wait_for 0.4 "Undo the paste"
     key ctrl+d; wait_for 0.2 "Deselect"
     park_mouse
     snap_p "ops-P-cleared-$NAME"

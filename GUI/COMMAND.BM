@@ -1548,7 +1548,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
             FRAME_IDLE%       = FALSE
         CASE 303 : SOUND_play SND_CLIPBOARD : CLIPBOARD_copy : ANIM_XL_CB_LAST = FALSE   ' Copy (pixels now the newest: Ctrl+V pastes them, not lane keys)
         CASE 304 : SOUND_play SND_CLIPBOARD : CLIPBOARD_cut : ANIM_XL_CB_LAST = FALSE    ' Cut
-        CASE 305 : SOUND_play SND_CLIPBOARD : CLIPBOARD_paste MOUSE.X%, MOUSE.Y%         ' Paste
+        CASE 305 : SOUND_play SND_CLIPBOARD : CLIPBOARD_paste_layer         ' Paste (on a new layer)
         CASE 330 : SOUND_play SND_CLIPBOARD : CLIPBOARD_paste_from_os ' Paste from OS Clipboard
         CASE 322 : SOUND_play SND_CLIPBOARD : CLIPBOARD_copy_merged                      ' Copy Merged
         CASE 323                                                                         ' Cut to New Layer
@@ -2556,9 +2556,11 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
                         END IF
                     NEXT delI%
                 NEXT delZ%
+                HISTORY_begin_group ' (one undo brings them all back)
                 FOR delI% = 1 TO delCount%
                     IF LAYER_COUNT% > 1 THEN LAYERS_delete delLayers(delI%)
                 NEXT delI%
+                HISTORY_end_group
             ELSE
                 ' If current layer is a group, use LAYERS_delete_group which shows
                 ' a Yes/No/Cancel dialog (delete all / ungroup / cancel)
@@ -2576,32 +2578,7 @@ SUB CMD_execute_action_run (action_id AS INTEGER)
         CASE 704 : SOUND_play SND_LAYER_OP : LAYERS_move_down CURRENT_LAYER%
         CASE 705 : SOUND_play SND_LAYER_OP : LFX_merge_down CURRENT_LAYER%
         CASE 706 : SOUND_play SND_LAYER_OP : LFX_merge_visible
-        CASE 707 ' Duplicate Layer — if multi-select, duplicate all selected
-            IF LAYER_COUNT% >= CFG.NUM_LAYERS% THEN
-                LAYERS_show_max_alert
-            ELSE
-                SOUND_play SND_LAYER_OP
-                IF MULTI_SELECT_has_any% THEN
-                    ' BUG-18: LAYERS_duplicate → LAYERS_select → MULTI_SELECT_clear wipes the
-                    ' selection array mid-loop, so only the first layer was duplicated. Snapshot
-                    ' the selected slots FIRST (as Delete/Merge-Selected do), then duplicate each.
-                    DIM dupI AS INTEGER
-                    DIM dupSlots(1 TO MAX_LAYERS) AS INTEGER
-                    DIM dupN AS INTEGER
-                    dupN% = 0
-                    FOR dupI% = 1 TO MAX_LAYERS
-                        IF MULTI_SELECT_LAYERS(dupI%) AND LAYERS(dupI%).imgHandle& <> 0 THEN
-                            dupN% = dupN% + 1
-                            dupSlots(dupN%) = dupI%
-                        END IF
-                    NEXT dupI%
-                    FOR dupI% = 1 TO dupN%
-                        LAYERS_duplicate dupSlots(dupI%)
-                    NEXT dupI%
-                ELSE
-                    LAYERS_duplicate CURRENT_LAYER%
-                END IF
-            END IF
+        CASE 707 : LAYERS_duplicate_selected ' Duplicate Layer (all the selected ones)
 
         CASE 715 ' Copy Layer — pixels to OS clipboard image + metadata to text clipboard
             DIM clImg AS LONG
