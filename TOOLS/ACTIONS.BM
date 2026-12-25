@@ -94,6 +94,76 @@ SUB ACTS_remove (i AS INTEGER)
 END SUB
 
 
+''
+' Where node nd goes one place up (way -1) / down (1): the node it is put before (ACTS_N + 1 = the
+' end), 0 = nowhere. A step at the end of its action goes on into the next one of the set.
+FUNCTION ACTS_next_place% (nd AS INTEGER, way AS INTEGER)
+    DIM e AS INTEGER, at AS INTEGER
+    IF nd < 2 _ORELSE nd > ACTS_N THEN EXIT FUNCTION
+    IF ACTS_D(nd) = 0 THEN EXIT FUNCTION ' (sets are files, by name)
+    e = ACTS_end_of%(nd)
+    IF way < 0 THEN
+        IF ACTS_D(nd - 1) = 0 THEN EXIT FUNCTION
+        at = nd - 1: IF ACTS_D(nd) = 1 THEN at = ACTS_up%(nd - 1, 1)
+    ELSE
+        IF e > ACTS_N THEN EXIT FUNCTION
+        IF ACTS_D(e) = 0 THEN EXIT FUNCTION
+        at = e + 1: IF ACTS_D(nd) = 1 THEN at = ACTS_end_of%(e)
+    END IF
+    IF ACTS_fits%(nd, at) THEN ACTS_next_place% = at
+END FUNCTION
+
+
+''
+' Can node nd (a step / an action) be put before node at? A step needs an action over it, an
+' action a set and no action cut in two; its own place is none.
+FUNCTION ACTS_fits% (nd AS INTEGER, at AS INTEGER)
+    IF nd < 1 _ORELSE nd > ACTS_N _ORELSE at < 2 _ORELSE at > ACTS_N + 1 THEN EXIT FUNCTION
+    IF ACTS_D(nd) = 0 _ORELSE (at >= nd _ANDALSO at <= ACTS_end_of%(nd)) THEN EXIT FUNCTION
+    IF ACTS_D(nd) = 2 THEN ACTS_fits% = (ACTS_up%(at - 1, 1) > 0): EXIT FUNCTION
+    IF at <= ACTS_N THEN IF ACTS_D(at) = 2 THEN EXIT FUNCTION
+    ACTS_fits% = TRUE
+END FUNCTION
+
+
+SUB ACTS_flip (a AS INTEGER, b AS INTEGER) ' nodes a..b the other way round
+    DIM i AS INTEGER, j AS INTEGER
+    i = a: j = b
+    DO WHILE i < j
+        SWAP ACTS_D(i), ACTS_D(j): SWAP ACTS_CMD(i), ACTS_CMD(j): SWAP ACTS_ON(i), ACTS_ON(j)
+        SWAP ACTS_DLG(i), ACTS_DLG(j): SWAP ACTS_OPEN(i), ACTS_OPEN(j): SWAP ACTS_KEY(i), ACTS_KEY(j)
+        SWAP ACTS_NM(i), ACTS_NM(j): SWAP ACTS_PRM(i), ACTS_PRM(j): SWAP ACTS_FILE(i), ACTS_FILE(j)
+        i = i + 1: j = j - 1
+    LOOP
+END SUB
+
+
+''
+' Node nd and its children go before node at (ACTS_fits%); their sets are saved. Returns its new
+' index (0 = it cannot go there). What points at a node (the selection, the recording) follows.
+FUNCTION ACTS_move% (nd AS INTEGER, at AS INTEGER)
+    DIM a AS INTEGER, b AS INTEGER, m AS INTEGER, s1 AS INTEGER, s2 AS INTEGER, r AS INTEGER
+    IF ACTS_fits%(nd, at) = 0 THEN EXIT FUNCTION
+    s1 = ACTS_up%(nd, 0): s2 = ACTS_up%(at - 1, 0)
+    ' two neighbouring blocks a..m-1 and m..b-1 change places
+    IF at < nd THEN a = at: m = nd: b = ACTS_end_of%(nd): r = at ELSE a = nd: m = ACTS_end_of%(nd): b = at: r = nd + at - m
+    ACTS_flip a, m - 1: ACTS_flip m, b - 1: ACTS_flip a, b - 1
+    ACTP.sel = ACTS_swapped%(ACTP.sel, a, m, b)
+    ACTS.recording = ACTS_swapped%(ACTS.recording, a, m, b): ACTS.recAfter = ACTS_swapped%(ACTS.recAfter, a, m, b)
+    IF ACTS.recAfter > 0 THEN IF ACTS_up%(ACTS.recAfter, 1) <> ACTS.recording THEN ACTS.recAfter = 0 ' (the step went to another action)
+    s1 = ACTS_swapped%(s1, a, m, b): s2 = ACTS_swapped%(s2, a, m, b)
+    ACTS_save_set s1
+    IF s2 <> s1 THEN ACTS_save_set s2
+    ACTS_move% = r
+END FUNCTION
+
+FUNCTION ACTS_swapped% (v AS INTEGER, a AS INTEGER, m AS INTEGER, b AS INTEGER) ' where index v is after it
+    ACTS_swapped% = v
+    IF v >= a _ANDALSO v < m THEN ACTS_swapped% = v + b - m
+    IF v >= m _ANDALSO v < b THEN ACTS_swapped% = v - m + a
+END FUNCTION
+
+
 SUB ACTS_touch ()
     ACTS.gen = ACTS.gen + 1
     ACTS_keys_sync

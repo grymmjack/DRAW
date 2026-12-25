@@ -121,7 +121,7 @@ dk_begin
 ap_read
 (( A_VIS != 0 && A_W > 0 )) && pass "the palette shows (${A_W}x$A_H at $A_X,$A_Y)" || fail "the palette is not shown (ACTP '$A_VIS')"
 dk_docked actions && pass "docked (slot $P_SLOT)" || fail "not docked [$(grep -m1 '^P actions ' "$DK_DUMP")]"
-(( $(grep -c '^ACTPB ' "$DK_DUMP") == 7 )) && pass "7 buttons" || fail "$(grep -c '^ACTPB ' "$DK_DUMP") buttons"
+(( $(grep -c '^ACTPB ' "$DK_DUMP") == 9 )) && pass "9 buttons" || fail "$(grep -c '^ACTPB ' "$DK_DUMP") buttons"
 rm -rf "$ACTDIR"
 ap_menu 9109 "Reload Action Sets"
 ap_read

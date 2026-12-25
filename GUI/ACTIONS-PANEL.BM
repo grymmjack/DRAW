@@ -79,7 +79,11 @@ SUB ACTP_layout ()
     ACTP.listH = ACTP.btnY - 2 - ACTP.listY
     IF ACTP.listH < ACTP.rowH + 2 THEN ACTP.listH = ACTP.rowH + 2
     ACTP.rowsFit = _MAX(1, (ACTP.listH - 2) \ ACTP.rowH)
-    bw = (ACTP.w - 4 - 2 * 2) \ 3: IF bw < 10 THEN bw = 10
+    x = ACTP.rowH + 1 ' (UP / DOWN: about square)
+    bw = (ACTP.w - 4 - 2 * 2 - 2 * (x + 2)) \ 3: IF bw < 10 THEN bw = 10
+    FOR i = ACTPB_UP TO ACTPB_DOWN
+        ACTP_BX(i) = ACTP.x + ACTP.w - 2 - (ACTPB_DOWN - i) * (x + 2) - x: ACTP_BW(i) = x: ACTP_BY(i) = ACTP.btnY
+    NEXT i
     FOR i = ACTPB_STOP TO ACTPB_PLAY
         ACTP_BX(i) = ACTP.x + 2 + (i - 1) * (bw + 2): ACTP_BW(i) = bw: ACTP_BY(i) = ACTP.btnY
     NEXT i
@@ -167,6 +171,8 @@ FUNCTION ACTP_btn_on% (b AS INTEGER)
         CASE ACTPB_PLAY: ACTP_btn_on% = (ACTP.sel > 0 _ANDALSO ACTS.recording = 0)
         CASE ACTPB_NEWSET, ACTPB_NEWACT: ACTP_btn_on% = TRUE
         CASE ACTPB_DEL, ACTPB_RENAME: ACTP_btn_on% = (ACTP.sel > 0)
+        CASE ACTPB_UP: ACTP_btn_on% = (ACTS_next_place%(ACTP.sel, -1) > 0)
+        CASE ACTPB_DOWN: ACTP_btn_on% = (ACTS_next_place%(ACTP.sel, 1) > 0)
     END SELECT
 END FUNCTION
 
@@ -312,6 +318,15 @@ SUB ACTP_render ()
         COLOR fg, _RGBA32(0, 0, 0, 0)
         _UPRINTSTRING (xName, ry + (ACTP.rowH - _UFONTHEIGHT) \ 2), HISTP_fit$(t, tw)
     NEXT r
+    IF ACTP.mvOn _ANDALSO ACTP.mvAt > 0 THEN ' where the dragged row goes: a line over that row
+        ry = ACTP.listY + 1 + (ACTP.rowsAll - ACTP.scroll) * ACTP.rowH ' (...or after the last)
+        FOR r = ACTP.rowsAll TO 1 STEP -1
+            IF ABS(ACTP_VIS(r)) >= ACTP.mvAt _ANDALSO ACTP_VIS(r) > 0 THEN ry = ACTP.listY + 1 + (r - 1 - ACTP.scroll) * ACTP.rowH
+        NEXT r
+        ry = _MAX(ACTP.listY + 1, _MIN(ACTP.listY + ACTP.listH - 2, ry))
+        ACTP_row_x ACTP.mv, xOn, xDlg, xFold, xName
+        LINE (xFold, ry - 1)-(lx + lw - 2 - ACTP_SB_W, ry), THEME.PANEL_warning_fg~&, BF
+    END IF
     IF ACTP.rowsAll > ACTP.rowsFit THEN
         sx = lx + lw - 1 - ACTP_SB_W
         sy1 = ACTP.listY + 1: sy2 = ACTP.listY + ACTP.listH - 2
@@ -334,8 +349,17 @@ SUB ACTP_render ()
         LINE (bx, by + 1)-(bx + ACTP_BW(b) - 1, by + ACTP.rowH), bg, BF
         LINE (bx, by + 1)-(bx + ACTP_BW(b) - 1, by + ACTP.rowH), THEME.PANEL_button_border~&, B
         IF THEMEED.started THEN THEMEED_seen _DEST, "", "ACTPB:" + _TRIM$(STR$(b)), "ACTIONS BUTTON", bx, by, ACTP_BW(b), ACTP.rowH + 2, "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_BORDER|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG|K:PANEL_BUTTON_ON_BG|K:PANEL_BUTTON_ON_FG|K:PANEL_BUTTON_DISABLED_BG|K:PANEL_DISABLED_FG|K:PANEL_WARNING_FG" ' Theme Edit
+        IF b >= ACTPB_UP THEN ' (a triangle)
+            xName = bx + (ACTP_BW(b) - 7) \ 2: cy = by + 1 + ACTP.rowH \ 2
+            FOR k = 0 TO 3
+                hp = _IIF(b = ACTPB_UP, cy - 2 + k, cy + 1 - k)
+                LINE (xName + 3 - k, hp)-(xName + 3 + k, hp), fg
+            NEXT k
+            _CONTINUE
+        END IF
         t = ACTP_btn_label$(b)
         IF PSL_tw%(t) > ACTP_BW(b) - 4 - _IIF(b <= ACTPB_PLAY, 9, 0) THEN t = ACTP_btn_short$(b) ' (a narrow dock: NEW ACTION -> +ACTION)
+        IF b <= ACTPB_PLAY _ANDALSO PSL_tw%(t) > ACTP_BW(b) - 4 - 9 THEN t = "" ' (very narrow: the sign alone)
         t = HISTP_fit$(t, ACTP_BW(b) - 4 - _IIF(b <= ACTPB_PLAY, 9, 0))
         tw = PSL_tw%(t) + _IIF(b <= ACTPB_PLAY, 9, 0)
         xName = bx + (ACTP_BW(b) - tw) \ 2
@@ -447,6 +471,7 @@ FUNCTION ACTP_click% (inX AS INTEGER, inY AS INTEGER)
                         ACTP_rename nd
                     ELSE
                         ACTP.sel = nd
+                        IF ACTS_D(nd) > 0 THEN ACTP.mv = nd: ACTP.mvY = inY: ACTP.mvOn = FALSE: ACTP.mvAt = 0
                     END IF
             END SELECT
             ACTS_touch
@@ -464,6 +489,8 @@ SUB ACTP_button (b AS INTEGER)
         CASE ACTPB_NEWACT: CMD_execute_action ACTP_ACT_NEWACT
         CASE ACTPB_DEL: CMD_execute_action ACTP_ACT_DELETE
         CASE ACTPB_RENAME: ACTP_rename ACTP.sel
+        CASE ACTPB_UP: CMD_execute_action ACTP_ACT_UP
+        CASE ACTPB_DOWN: CMD_execute_action ACTP_ACT_DOWN
     END SELECT
 END SUB
 
@@ -476,6 +503,11 @@ FUNCTION ACTP_drag_frame% (inY AS INTEGER, held AS INTEGER)
         GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
         EXIT FUNCTION
     END IF
+    IF ACTP.mv THEN ' (a row being dragged)
+        ACTP_drag_frame% = (held <> 0)
+        ACTP_move_frame inY, held
+        EXIT FUNCTION
+    END IF
     IF ACTP.drag = 0 THEN EXIT FUNCTION
     ACTP_drag_frame% = TRUE
     IF held = 0 _ORELSE ACTP.visible = 0 THEN
@@ -485,6 +517,66 @@ FUNCTION ACTP_drag_frame% (inY AS INTEGER, held AS INTEGER)
     END IF
     ACTP_scroll_to PSURF_my%(DP_ACTIONS, inY)
 END FUNCTION
+
+
+''
+' A row held by its name: 4 px on it is dragged, let go it goes where the line is (nowhere when
+' the mouse is off the panel).
+SUB ACTP_move_frame (inY AS INTEGER, held AS INTEGER)
+    DIM n AS INTEGER, my AS INTEGER, was AS INTEGER
+    IF held = 0 _ORELSE ACTP.visible = 0 THEN
+        n = ACTP.mv: ACTP.mv = 0
+        IF ACTP.mvOn THEN
+            ACTP.mvOn = FALSE
+            IF held = 0 _ANDALSO ACTP.mvAt > 0 THEN ACTP_move_to n, ACTP.mvAt
+            GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
+        END IF
+        EXIT SUB
+    END IF
+    IF ACTP.mvOn = 0 _ANDALSO ABS(inY - ACTP.mvY) < 4 THEN EXIT SUB
+    ACTP.mvOn = TRUE: was = ACTP.mvAt
+    my = PSURF_my%(DP_ACTIONS, inY)
+    ' held over the list's first / last row: it scrolls
+    n = 0: IF my < ACTP.listY + ACTP.rowH \ 2 THEN n = -1 ELSE IF my > ACTP.listY + ACTP.listH - ACTP.rowH \ 2 THEN n = 1
+    IF n <> 0 _ANDALSO ABS(TIMER(0.001) - ACTP.mvT) > 0.12 THEN ACTP.mvT = TIMER(0.001): ACTP.scroll = ACTP.scroll + n: ACTP_clamp
+    ACTP.mvAt = 0
+    IF ACTP_is_over_area%(MOUSE.RAW_X%, inY) THEN ACTP.mvAt = ACTP_drop_at%(ACTP.mv, my)
+    IF ACTP.mvAt <> was _ORELSE n <> 0 THEN GUI_NEEDS_REDRAW% = TRUE
+    FRAME_IDLE% = FALSE
+END SUB
+
+
+''
+' The node that node nd would go before, let go at my (its units): the nearer edge of the row
+' there, for an action the nearer end of the action there. 0 = it cannot go there.
+FUNCTION ACTP_drop_at% (nd AS INTEGER, my AS INTEGER)
+    DIM r AS INTEGER, t AS INTEGER, at AS INTEGER, low AS INTEGER, y AS INTEGER
+    y = _MAX(0, _MIN(ACTP.rowsFit * ACTP.rowH - 1, my - ACTP.listY - 1))
+    r = ACTP.scroll + 1 + y \ ACTP.rowH: low = (y MOD ACTP.rowH >= ACTP.rowH \ 2)
+    IF r > ACTP.rowsAll THEN r = ACTP.rowsAll: low = TRUE
+    IF r < 1 THEN EXIT FUNCTION
+    t = ABS(ACTP_VIS(r))
+    IF ACTP_VIS(r) < 0 THEN low = TRUE ' (a step's values: after it)
+    IF ACTS_D(nd) = 1 _ANDALSO ACTS_D(t) = 2 THEN t = ACTS_up%(t, 1): low = TRUE
+    at = t
+    IF low THEN
+        at = t + 1
+        IF ACTS_D(t) = 1 _ANDALSO (ACTS_OPEN(t) = 0 _ORELSE ACTS_D(nd) = 1) THEN at = ACTS_end_of%(t)
+        IF ACTS_D(t) = 0 _ANDALSO ACTS_OPEN(t) = 0 THEN at = ACTS_end_of%(t)
+    END IF
+    IF ACTS_fits%(nd, at) THEN ACTP_drop_at% = at
+END FUNCTION
+
+
+SUB ACTP_move_to (nd AS INTEGER, at AS INTEGER)
+    DIM n AS INTEGER, t AS INTEGER
+    n = nd: t = at ' (copies: ACTP.sel comes in here)
+    n = ACTS_move%(n, t)
+    IF n = 0 THEN EXIT SUB
+    ACTP.sel = n: ACTP_follow_sel
+    ACTS_touch
+    STATUS_flash "MOVED " + UCASE$(ACTS_NM(n))
+END SUB
 
 
 ''
@@ -536,6 +628,8 @@ SUB ACTP_menu_build ()
     END IF
     POPUP_MENU_set_item n, "Rename", "", ACTP_MV_RENAME, _IIF(hasSel _ANDALSO ACTP.sel > 0, 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
     POPUP_MENU_set_item n, "Duplicate", "", ACTP_MV_DUP, fl: n = n + 1
+    POPUP_MENU_set_item n, "Move Up", "", ACTP_MV_UP, _IIF(ACTP_btn_on%(ACTPB_UP), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
+    POPUP_MENU_set_item n, "Move Down", "", ACTP_MV_DOWN, _IIF(ACTP_btn_on%(ACTPB_DOWN), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
     POPUP_MENU_set_item n, "Delete...", "", ACTP_MV_DELETE, fl: n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
     POPUP_MENU_set_item n, "Reload Action Sets", "", ACTP_MV_RELOAD, _IIF(ACTS.recording, POPUP_MENU_FLAG_DISABLED, 0): n = n + 1
@@ -553,6 +647,8 @@ SUB ACTP_menu_do (act AS INTEGER)
         CASE ACTP_MV_RENAME: ACTP_rename ACTP.sel
         CASE ACTP_MV_DUP: ACTP_duplicate ACTP.sel
         CASE ACTP_MV_DELETE: CMD_execute_action ACTP_ACT_DELETE
+        CASE ACTP_MV_UP: CMD_execute_action ACTP_ACT_UP
+        CASE ACTP_MV_DOWN: CMD_execute_action ACTP_ACT_DOWN
         CASE ACTP_MV_INSSTOP: CMD_execute_action ACTP_ACT_INSSTOP
         CASE ACTP_MV_KEY: ACTP_key_assign ACTP.sel
         CASE ACTP_MV_UNKEY: ACTP_key_clear ACTP.sel
@@ -600,6 +696,9 @@ SUB ACTP_command (act AS INTEGER)
             a = ACTS_new_action%(s, nm)
             IF a THEN ACTP.sel = a: ACTP_follow_sel: ACTS_record_start a
         CASE ACTP_ACT_DELETE: ACTP_delete ACTP.sel
+        CASE ACTP_ACT_UP, ACTP_ACT_DOWN
+            s = ACTS_next_place%(ACTP.sel, _IIF(act = ACTP_ACT_UP, -1, 1))
+            IF s THEN ACTP_move_to ACTP.sel, s ELSE STATUS_flash "ACTIONS: IT CANNOT GO FURTHER"
         CASE ACTP_ACT_KEY1 TO ACTP_ACT_KEY1 + ACTP_KEY_SLOTS - 1 ' an action's key
             a = ACTS_key_node%(act - ACTP_ACT_KEY1 + 1)
             IF a THEN ACTS_play a ELSE STATUS_flash "ACTIONS: NO ACTION HAS THIS KEY"
@@ -936,6 +1035,8 @@ FUNCTION ACTP_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
         CASE ACTPB_NEWSET: txt = "NEW SET: A FOLDER OF ACTIONS (ONE FILE)"
         CASE ACTPB_NEWACT: txt = "NEW ACTION: NAME IT, THEN IT RECORDS UNTIL STOP"
         CASE ACTPB_RENAME: txt = "RENAME THE SELECTION IN ITS ROW" + CHR$(10) + "ENTER KEEPS THE NAME, ESC DOES NOT"
+        CASE ACTPB_UP: txt = "MOVE THE SELECTED STEP OR ACTION UP" + CHR$(10) + "OR DRAG IT IN THE LIST"
+        CASE ACTPB_DOWN: txt = "MOVE THE SELECTED STEP OR ACTION DOWN" + CHR$(10) + "OR DRAG IT IN THE LIST"
         CASE ACTPB_DEL: txt = "DELETE THE SELECTION (A SET OR AN ACTION ASKS FIRST)"
         CASE ACTPB_SCROLL: txt = "DRAG TO SCROLL"
         CASE IS >= ACTPB_ROW
@@ -1009,7 +1110,8 @@ END FUNCTION
 ''
 ' QA dump: ACTP visible x y w h rowH rowsFit rowsAll scroll sel recording playing listY listH,
 ' ACTPB b x y w (buttons), ACTPR row node depth on dlg open cmd name (rows), ACTPV row node |values
-' (the line under a step), ACTPN node x y w h |typed so far (a name in its row) - its units.
+' (the line under a step), ACTPN node x y w h |typed so far (a name in its row), ACTPM node before
+' (a row being dragged) - its units.
 FUNCTION ACTP_dump$ ()
     DIM d AS STRING, lf AS STRING, i AS INTEGER, nd AS INTEGER, keep AS LONG
     lf = CHR$(10)
@@ -1027,6 +1129,7 @@ FUNCTION ACTP_dump$ ()
             d = d + "ACTPR" + DOCK_n$(i) + DOCK_n$(nd) + DOCK_n$(ACTS_D(nd)) + DOCK_n$(ACTS_ON(nd) <> 0) + DOCK_n$(ACTS_DLG(nd) <> 0) + DOCK_n$(ACTS_OPEN(nd) <> 0) + DOCK_n$(ACTS_CMD(nd)) + " " + ACTS_NM(nd) + lf
         NEXT i
     END IF
+    IF ACTP.mvOn THEN d = d + "ACTPM" + DOCK_n$(ACTP.mv) + DOCK_n$(ACTP.mvAt) + lf
     IF ACTP.ren THEN
         keep = UX_CUR: UX_use ACTP.rf
         d = d + "ACTPN" + DOCK_n$(ACTP.ren) + DOCK_n$(ACTP.renX) + DOCK_n$(ACTP.renY) + DOCK_n$(ACTP.renW) + DOCK_n$(ACTP.rowH) + " |" + UX_get$("N") + lf
