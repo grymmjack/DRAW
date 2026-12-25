@@ -33,11 +33,7 @@ CONST TC_PETSCII = 2
 CONST TC_ACT_ANSI = 2830    ' 2830-2832: CONVERT TO > ANSI... / ASCII... / PETSCII... (+ TC_*)
 CONST TC_CELL_CLEAR = 16777216 ' native out: bit 24, the source was see-through there
 
-' ASCII flags (gj_tc_ascii)
-CONST TC_AF_UPPER = 1
-CONST TC_AF_CONTROL = 2
-CONST TC_AF_BLOCKS = 4
-CONST TC_AF_BOX = 8
+' ASCII flags (gj_tc_ascii); which characters: TC_MASK, the CHARACTERS grid
 CONST TC_AF_COLOUR = 16
 CONST TC_AF_INVERT = 32
 
@@ -99,7 +95,7 @@ TYPE TC_OPTS
     aflags  AS LONG    ' ASCII: TC_AF_*
 END TYPE
 DIM SHARED TC AS TC_OPTS
-DIM SHARED TC_ONLY AS STRING ' ASCII: USE ONLY these characters ("" = the switches' sets) - kaleidotron's "Use only chars"
+DIM SHARED TC_ONLY AS STRING ' ASCII: USE ONLY these characters ("" = the grid's) - kaleidotron's "Use only chars"
 ' CHARACTERS (R4-64): which glyphs each kind may use, 1 = allowed (kaleidotron's glyph picker);
 ' TC_MASK(code, kind) - every one allowed = as before
 DIM SHARED TC_MASK(0 TO 255, 0 TO 2) AS _UNSIGNED _BYTE

@@ -32,12 +32,70 @@ SUB TC_kind_defaults (kind AS INTEGER)
             TC.uUp = 0.5: TC.uDn = 0.5: TC.uLt = 0.5: TC.uRt = 0.5
         CASE TC_ASCII
             TC.adither = 0: TC.adetail = 1
-            TC.aflags = TC_AF_COLOUR ' (printable ASCII only: 128-255 brings CP437's blocks)
+            TC.aflags = TC_AF_COLOUR
             TC_ONLY = ""
         CASE TC_PETSCII
             TC.purity = 1: TC.bgAuto = TRUE: TC.bg = 0: TC.c64pal = TC_PAL_C64
     END SELECT
     TC_mask_set kind, 1
+    IF kind = TC_ASCII THEN ' (printable ASCII only: 128-255 brings CP437's blocks)
+        DIM i AS INTEGER
+        FOR i = 0 TO 255: TC_MASK(i, kind) = -(i >= 32 _ANDALSO i <= 126): NEXT i
+    END IF
+END SUB
+
+''
+' ASCII's switches (BLOCKS, BOX, UPPER, CONTROL) put a set of characters in or out of the
+' CHARACTERS grid, and are on while all of it is in: the grid is what the converter uses
+' (Rick 2026-12-25: "isn't honoring or including the characters i've chosen in my map" - they
+' used to be a second list, and a character had to be in both). Is code c in set k?
+FUNCTION TC_in_set% (k AS STRING, c AS INTEGER)
+    SELECT CASE k
+        CASE "BLOCKS": TC_in_set% = ((c >= 176 _ANDALSO c <= 178) _ORELSE (c >= 219 _ANDALSO c <= 223) _ORELSE c = 254)
+        CASE "BOX": TC_in_set% = (c >= 179 _ANDALSO c <= 218)
+        CASE "UPPER": TC_in_set% = (c >= 127)
+        CASE "CONTROL": TC_in_set% = (c >= 1 _ANDALSO c <= 31)
+    END SELECT
+END FUNCTION
+
+FUNCTION TC_set_on% (k AS STRING)
+    DIM i AS INTEGER
+    FOR i = 0 TO 255
+        IF TC_MASK(i, TC_ASCII) = 0 THEN IF TC_in_set%(k, i) THEN EXIT FUNCTION
+    NEXT i
+    TC_set_on% = TRUE
+END FUNCTION
+
+''
+' Is ASCII's grid just the printable characters and the sets that are on?
+FUNCTION TC_mask_plain% ()
+    DIM i AS INTEGER, b AS INTEGER, u AS INTEGER, bl AS INTEGER, bx AS INTEGER, ct AS INTEGER
+    u = TC_set_on%("UPPER"): bl = TC_set_on%("BLOCKS"): bx = TC_set_on%("BOX"): ct = TC_set_on%("CONTROL")
+    FOR i = 1 TO 255
+        b = (i >= 32 _ANDALSO i <= 126) _ORELSE (u _ANDALSO TC_in_set%("UPPER", i)) _ORELSE (bl _ANDALSO TC_in_set%("BLOCKS", i))
+        b = b _ORELSE (bx _ANDALSO TC_in_set%("BOX", i)) _ORELSE (ct _ANDALSO TC_in_set%("CONTROL", i))
+        IF b <> (TC_MASK(i, TC_ASCII) <> 0) THEN EXIT FUNCTION
+    NEXT i
+    TC_mask_plain% = TRUE
+END FUNCTION
+
+''
+' May the kind use code c? (While USE ONLY is filled in: the characters typed there and a blank.)
+FUNCTION TC_may% (c AS INTEGER, kind AS INTEGER)
+    IF kind = TC_ASCII _ANDALSO LEN(TC_ONLY) > 0 THEN
+        TC_may% = -(c = 32 _ORELSE INSTR(TC_ONLY, CHR$(c)) > 0)
+    ELSE
+        TC_may% = TC_MASK(c, kind)
+    END IF
+END FUNCTION
+
+''
+' The grid is about to be changed by hand: what USE ONLY holds becomes its choice.
+SUB TC_only_to_grid ()
+    DIM i AS INTEGER
+    IF TC.kind <> TC_ASCII _ORELSE LEN(TC_ONLY) = 0 THEN EXIT SUB
+    FOR i = 0 TO 255: TC_MASK(i, TC_ASCII) = TC_may%(i, TC_ASCII): NEXT i
+    TC_ONLY = ""
 END SUB
 
 ''
@@ -52,7 +110,7 @@ END SUB
 ' How many glyphs the kind may use (256 = all: as before CHARACTERS).
 FUNCTION TC_mask_n% (kind AS INTEGER)
     DIM i AS INTEGER, n AS INTEGER
-    FOR i = 0 TO 255: n = n + TC_MASK(i, kind): NEXT i
+    FOR i = 0 TO 255: n = n + TC_may%(i, kind): NEXT i
     TC_mask_n% = n
 END FUNCTION
 
@@ -61,7 +119,7 @@ END FUNCTION
 FUNCTION TC_mask_hex$ (kind AS INTEGER)
     DIM r AS STRING, i AS INTEGER, d AS INTEGER
     FOR i = 0 TO 255 STEP 4
-        d = TC_MASK(i, kind) * 8 + TC_MASK(i + 1, kind) * 4 + TC_MASK(i + 2, kind) * 2 + TC_MASK(i + 3, kind)
+        d = TC_may%(i, kind) * 8 + TC_may%(i + 1, kind) * 4 + TC_may%(i + 2, kind) * 2 + TC_may%(i + 3, kind)
         r = r + HEX$(d)
     NEXT i
     TC_mask_hex$ = r
@@ -226,10 +284,7 @@ FUNCTION TC_get! (k AS STRING)
         CASE "AUTOSCREEN": r = TC.bgAuto
         CASE "COLOUR": r = -((TC.aflags AND TC_AF_COLOUR) <> 0)
         CASE "INVERTCH": r = -((TC.aflags AND TC_AF_INVERT) <> 0)
-        CASE "UPPER": r = -((TC.aflags AND TC_AF_UPPER) <> 0)
-        CASE "BLOCKS": r = -((TC.aflags AND TC_AF_BLOCKS) <> 0)
-        CASE "BOX": r = -((TC.aflags AND TC_AF_BOX) <> 0)
-        CASE "CONTROL": r = -((TC.aflags AND TC_AF_CONTROL) <> 0)
+        CASE "UPPER", "BLOCKS", "BOX", "CONTROL": r = -TC_set_on%(k)
         CASE "SQUARE": r = TC.sqOn
         CASE "HB_UP": r = TC.hbUp
         CASE "HB_DN": r = TC.hbDn
@@ -303,15 +358,12 @@ SUB TC_put (k AS STRING, v AS SINGLE)
         CASE "DARK": TC.shade3 = b
         CASE "ICE": TC.ice = b
         CASE "AUTOSCREEN": TC.bgAuto = b
-        CASE "COLOUR", "INVERTCH", "UPPER", "BLOCKS", "BOX", "CONTROL"
-            SELECT CASE k
-                CASE "COLOUR": f = TC_AF_COLOUR
-                CASE "INVERTCH": f = TC_AF_INVERT
-                CASE "UPPER": f = TC_AF_UPPER
-                CASE "BLOCKS": f = TC_AF_BLOCKS
-                CASE "BOX": f = TC_AF_BOX
-                CASE ELSE: f = TC_AF_CONTROL
-            END SELECT
+        CASE "UPPER", "BLOCKS", "BOX", "CONTROL"
+            FOR f = 0 TO 255
+                IF TC_in_set%(k, CINT(f)) THEN TC_MASK(f, TC_ASCII) = -b
+            NEXT f
+        CASE "COLOUR", "INVERTCH"
+            f = _IIF(k = "COLOUR", TC_AF_COLOUR, TC_AF_INVERT)
             IF b THEN TC.aflags = TC.aflags OR f ELSE TC.aflags = TC.aflags AND NOT f
     END SELECT
 END SUB
@@ -530,8 +582,8 @@ SUB TC_run
     ms = _MEMIMAGE(src)
     mg = _MEMNEW(LEN(TM_ATLAS_BITS(a)))
     _MEMPUT mg, mg.OFFSET, TM_ATLAS_BITS(a)
-    ' CHARACTERS: the kind's glyphs (all = none passed: exactly as before)
-    IF TC_mask_n%(TC.kind) < 256 THEN
+    ' CHARACTERS: the kind's glyphs (all = none passed: exactly as before; ASCII's always)
+    IF TC.kind = TC_ASCII _ORELSE TC_mask_n%(TC.kind) < 256 THEN
         FOR i = 0 TO 255: al(i) = TC_MASK(i, TC.kind): NEXT i
         alP = _OFFSET(al(0))
     END IF
@@ -551,7 +603,7 @@ SUB TC_run
             TC_BG = bgOut
         CASE ELSE
             prm(0) = TC.adither: prm(1) = TC.adetail
-            obN = _MIN(256, LEN(TC_ONLY)) ' (USE ONLY: these characters, not the switches' sets)
+            obN = _MIN(256, LEN(TC_ONLY)) ' (USE ONLY: these characters, not the grid's)
             FOR i = 1 TO obN: ob(i - 1) = ASC(TC_ONLY, i): NEXT i
             gj_tc_ascii ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, _OFFSET(TC_PAL(0)), TC_PALN, TC.aflags, -1, -1, _OFFSET(ob(0)), obN, _OFFSET(prm(0)), alP, _OFFSET(TC_OUT(0))
     END SELECT
@@ -912,6 +964,7 @@ SUB TCP_seed (kind AS INTEGER)
         END IF
         entry = _FILES$
     LOOP
+    IF kind = TC_ASCII THEN TCP_seed_fix src, d, seen, added
     IF LEN(added) = 0 THEN EXIT SUB
     fh = FREEFILE
     OPEN mk FOR APPEND AS #fh
@@ -924,6 +977,48 @@ SUB TCP_seed (kind AS INTEGER)
     LOOP
     CLOSE #fh
 END SUB
+
+''
+' kaleidotron's ASCII presets came over as negatives (it puts ink where a picture is dark, DRAW
+' where it is light) and without their hand-picked characters until 2026-12-25. A copy that is
+' still exactly what DRAW gave then is replaced; one the user saved over is theirs and stays, the
+' right one comes beside it as "<name> KALEIDOTRON" (Rick: "keep what you did, i'd like to
+' compare them"), once. seen = the names copied before; added = the ones to note down now.
+SUB TCP_seed_fix (src AS STRING, d AS STRING, seen AS STRING, added AS STRING)
+    DIM i AS INTEGER, nm AS STRING, nw AS STRING, old AS STRING, t AS STRING, p AS INTEGER, q AS INTEGER, lf AS STRING
+    lf = CHR$(10)
+    FOR i = 1 TO 4
+        nm = EXPL_item$("ASCII Newschool|ASCII Huge|ASCII Dots|Dot Matrix Pinup", i)
+        IF _FILEEXISTS(src + nm + TCP_EXT) _ANDALSO _FILEEXISTS(d + nm + TCP_EXT) THEN
+            nw = _READFILE$(src + nm + TCP_EXT): t = _READFILE$(d + nm + TCP_EXT)
+            old = TCP_line$(TCP_line$(nw, "INVERT", "1"), "DETAIL", "1") ' (...as it was)
+            p = INSTR(old, lf + "MAP=")
+            IF p > 0 THEN
+                q = INSTR(p + 1, old, lf): old = LEFT$(old, p) + MID$(old, q + 1)
+                old = TCP_line$(TCP_line$(TCP_line$(TCP_line$(old, "UPPER", "-1"), "BLOCKS", "-1"), "BOX", "-1"), "CONTROL", "-1")
+            END IF
+            IF t = old THEN
+                PATHS_copy_file src + nm + TCP_EXT, d + nm + TCP_EXT
+            ELSEIF t <> nw THEN
+                nm = nm + " KALEIDOTRON"
+                IF INSTR(seen, lf + LCASE$(nm) + lf) = 0 THEN
+                    IF _FILEEXISTS(d + nm + TCP_EXT) = 0 THEN _WRITEFILE d + nm + TCP_EXT, nw
+                    added = added + nm + lf
+                END IF
+            END IF
+        END IF
+    NEXT i
+END SUB
+
+''
+' Preset text t with its line k= holding v.
+FUNCTION TCP_line$ (t AS STRING, k AS STRING, v AS STRING)
+    DIM p AS LONG, q AS LONG, lf AS STRING
+    lf = CHR$(10): TCP_line$ = t
+    p = INSTR(t, lf + k + "="): IF p = 0 THEN EXIT FUNCTION
+    q = INSTR(p + 1, t, lf): IF q = 0 THEN q = LEN(t) + 1
+    TCP_line$ = LEFT$(t, p) + k + "=" + v + MID$(t, q)
+END FUNCTION
 
 ''
 ' The current kind's presets (A-Z, case-blind); their count.
@@ -986,8 +1081,14 @@ FUNCTION TCP_text$
         r = r + k + "=" + TCP_num$(v) + lf
     LOOP
     ' CHARACTERS / USE ONLY: written when set (a preset without them = every glyph)
-    IF TC_mask_n%(TC.kind) < 256 THEN r = r + "CHARS=" + TC_mask_hex$(TC.kind) + lf
-    IF TC.kind = TC_ASCII _ANDALSO LEN(TC_ONLY) > 0 THEN r = r + "ONLY=" + TC_hex_of$(TC_ONLY) + lf
+    ' (ASCII: MAP, when its grid is not just the switches' sets. Before 2026-12-25 it was CHARS too)
+    IF TC.kind <> TC_ASCII THEN
+        IF TC_mask_n%(TC.kind) < 256 THEN r = r + "CHARS=" + TC_mask_hex$(TC.kind) + lf
+    ELSEIF LEN(TC_ONLY) > 0 THEN
+        r = r + "ONLY=" + TC_hex_of$(TC_ONLY) + lf
+    ELSEIF TC_mask_plain% = 0 THEN
+        r = r + "MAP=" + TC_mask_hex$(TC_ASCII) + lf
+    END IF
     TCP_text$ = r
 END FUNCTION
 
@@ -1018,7 +1119,7 @@ END FUNCTION
 ' Load preset nm of the kind: the kind's options start as they do, then the
 ' file's (an old or hand-made file need not have every key). TRUE = read.
 FUNCTION TCP_load% (nm AS STRING)
-    DIM fh AS INTEGER, f AS STRING, ln AS STRING, p AS INTEGER, k AS STRING, v AS STRING
+    DIM fh AS INTEGER, f AS STRING, ln AS STRING, p AS INTEGER, k AS STRING, v AS STRING, was AS STRING
     f = TCP_file$(TC.kind, nm)
     IF LEN(nm) = 0 _ORELSE _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
     DIM kept(0 TO TC_LOCKS, 0 TO 1) AS SINGLE, i AS INTEGER
@@ -1038,12 +1139,23 @@ FUNCTION TCP_load% (nm AS STRING)
         p = INSTR(ln, "=")
         IF p > 1 _ANDALSO LEFT$(ln, 1) <> "#" THEN
             k = UCASE$(_TRIM$(LEFT$(ln, p - 1))): v = _TRIM$(MID$(ln, p + 1))
-            IF k = "CHARS" THEN
+            IF k = "MAP" _ANDALSO TC.kind = TC_ASCII THEN
+                TC_mask_from_hex TC_ASCII, v
+            ELSEIF k = "CHARS" THEN
+                was = TC_mask_hex$(TC.kind)
                 TC_mask_from_hex TC.kind, v
+                IF TC.kind = TC_ASCII _ANDALSO TC_mask_n%(TC_ASCII) > 128 THEN
+                    ' (a file from when the switches were a list of their own: most characters are in only
+                    ' because nobody took them out, so the switches count. A few = picked by hand: all of them)
+                    FOR i = 0 TO 255
+                        IF (INSTR("0123456789ABCDEF", MID$(was, i \ 4 + 1, 1)) - 1 AND 2 ^ (3 - i MOD 4)) = 0 THEN TC_MASK(i, TC_ASCII) = 0
+                    NEXT i
+                END IF
             ELSEIF k = "ONLY" THEN
                 IF TC.kind = TC_ASCII THEN TC_ONLY = TC_unhex$(v)
             ELSEIF k <> "KIND" _ANDALSO INSTR(" " + TCP_keys$(TC.kind) + " ", " " + k + " ") > 0 THEN
-                TC_put k, VAL(v)
+                ' (a set that is off takes nothing out: BLOCKS=0 after UPPER=1)
+                IF VAL(v) <> 0 _ORELSE INSTR(" UPPER BLOCKS BOX CONTROL ", " " + k + " ") = 0 THEN TC_put k, VAL(v)
             END IF
         END IF
     LOOP
@@ -1507,6 +1619,7 @@ FUNCTION TC_mouse% (ctx AS DIALOG_CTX, spot AS STRING)
         SELECT CASE spot
             CASE "GRID"
                 i = TC_pick_at%(ctx.mx, ctx.my)
+                TC_only_to_grid
                 TC_PICK_PAINT = 1 - TC_MASK(i, TC.kind)
                 TC_DRAG = TC_DR_CHARS
             CASE "LINE": TC_DRAG = TC_DR_SPLIT
@@ -1815,9 +1928,10 @@ FUNCTION TC_click% (nm AS STRING)
                 TC.sqOn = FALSE: TC.hbUp = TRUE: TC.hbDn = TRUE: TC.hbLt = TRUE: TC.hbRt = TRUE
                 TC.uLight = 0.5: TC.uMedium = 0.5: TC.uDark = 0.5: TC.uSquare = 0.5
                 TC.uUp = 0.5: TC.uDn = 0.5: TC.uLt = 0.5: TC.uRt = 0.5
-            CASE "PK_ALL": r = (TC_mask_n%(TC.kind) < 256): TC_mask_set TC.kind, 1
-            CASE "PK_NONE": r = (TC_mask_n%(TC.kind) > 0): TC_mask_set TC.kind, 0
+            CASE "PK_ALL": r = (TC_mask_n%(TC.kind) < 256): TC_ONLY = "": TC_mask_set TC.kind, 1
+            CASE "PK_NONE": r = (TC_mask_n%(TC.kind) > 0): TC_ONLY = "": TC_mask_set TC.kind, 0
             CASE "PK_INV"
+                TC_only_to_grid
                 FOR i = 0 TO 255: TC_MASK(i, TC.kind) = 1 - TC_MASK(i, TC.kind): NEXT i
             CASE "ONLYX": r = (LEN(TC_ONLY) > 0): TC_ONLY = ""
             CASE "LK_NONE": FOR i = 0 TO TC_LOCKS: TC_BLOCK_LOCK(i) = FALSE: NEXT i: r = FALSE
@@ -1929,7 +2043,7 @@ SUB TC_grid_paint ()
     FOR i = 0 TO 255
         dx = (i MOD 16) * TC_PK_CW: dy = (i \ 16) * TC_PK_CH
         IF TC_PICK_IMG < -1 THEN _PUTIMAGE (dx + (TC_PK_CW - gw) \ 2, dy + (TC_PK_CH - gh) \ 2)-STEP(gw - 1, gh - 1), TC_PICK_IMG, im, ((i MOD 16) * TC_GW, (i \ 16) * TC_GH)-STEP(TC_GW - 1, TC_GH - 1)
-        IF TC_MASK(i, TC.kind) = 0 THEN ' (left out: dimmed, a red corner)
+        IF TC_may%(i, TC.kind) = 0 THEN ' (left out: dimmed, a red corner)
             LINE (dx, dy)-(dx + TC_PK_CW - 1, dy + TC_PK_CH - 1), _RGBA32(24, 24, 24, 200), BF
             LINE (dx + 1, dy + 1)-(dx + 4, dy + 1), _RGB32(200, 60, 60)
             LINE (dx + 1, dy + 1)-(dx + 1, dy + 4), _RGB32(200, 60, 60)
@@ -1954,7 +2068,7 @@ FUNCTION TC_hint$ (nm AS STRING)
                 r = "HOW OFTEN THIS BLOCK IS PICKED: HIGHER MORE, LOWER LESS (50% = AS THE MATCHER SEES IT)"
             CASE "DITHER": r = "HIGHER: EACH CELL'S LEFT-OVER COLOUR CARRIED TO THE NEXT (SMOOTHER BLENDS, MORE TEXTURE)"
             CASE "SMOOTH": r = "HIGHER: FEWER SHADES THAT MIX TWO DIFFERENT HUES"
-            CASE "DETAIL": r = _IIF(TC.kind = TC_ASCII, "HIGHER: CHARACTERS FOLLOW EDGES BY THEIR SHAPE (LOWER: BY HOW MUCH INK)", "HIGHER: GLYPHS FOLLOW EDGES PIXEL FOR PIXEL (SHARPER, FEWER SHADES)")
+            CASE "DETAIL": r = _IIF(TC.kind = TC_ASCII, "HIGHER: CHARACTERS FOLLOW EDGES BY THEIR SHAPE. 0: BY HOW MUCH INK THEY HAVE, NOTHING ELSE", "HIGHER: GLYPHS FOLLOW EDGES PIXEL FOR PIXEL (SHARPER, FEWER SHADES)")
             CASE "GLYPHS": r = _IIF(TC.kind = TC_PETSCII, "0%: BLOCK GLYPHS ONLY; 100%: THE WHOLE SET ON EQUAL TERMS", "0%: BLOCKS AND SHADES ONLY; HIGHER: THE WHOLE FONT TOO (LETTERS, LINES) ON EDGES")
             CASE "SCREEN": r = "THE SCREEN COLOUR (C=64 ORDER)"
             CASE "BRIGHTNESS", "CONTRAST", "SHADOWS", "HIGHLIGHTS": r = LCASE$(k) + " before matching (0 = as it is)"
@@ -1993,7 +2107,7 @@ FUNCTION TC_hint$ (nm AS STRING)
         CASE "BGAUTO": r = "THE SCREEN COLOUR THAT FITS THE PICTURE BEST"
         CASE "A:COLOUR": r = "EACH CHARACTER IN ITS NEAREST COLOUR (ELSE ONE INK)"
         CASE "A:INVERT": r = "INVERSE: THE CHARACTER IN THE PAPER COLOUR ON A COLOURED CELL"
-        CASE "A:UPPER", "A:BLOCKS", "A:BOX", "A:CONTROL": r = "MORE CHARACTERS TO CHOOSE FROM (MORE TONES)"
+        CASE "A:UPPER", "A:BLOCKS", "A:BOX", "A:CONTROL": r = "PUTS THESE CHARACTERS IN THE GRID BELOW, OR TAKES THEM OUT"
         CASE "Z:FIT": r = "THE WHOLE RESULT IN THE BOX"
         CASE "Z:50", "Z:100", "Z:200": r = "THE RESULT AT " + MID$(nm, 3) + "% - DRAG / WHEEL TO PAN, SHIFT+WHEEL SIDEWAYS, CTRL+WHEEL ZOOMS"
         CASE "W:0": r = "THE PICTURE'S ADJUSTMENTS BEFORE MATCHING"
@@ -2010,7 +2124,7 @@ FUNCTION TC_hint$ (nm AS STRING)
         CASE "PK:NONE": r = "NO CHARACTERS: THEN CLICK THE FEW TO USE"
         CASE "PK:INV": r = "THE ONES LEFT OUT IN, THE OTHERS OUT"
         CASE "SWAP": r = "EVERY CELL'S FOREGROUND AND BACKGROUND SWAPPED (KALEIDOTRON'S INVERT)"
-        CASE "ONLY": r = "ONLY THESE CHARACTERS (A SPACE IS ALWAYS IN): THE SETS BELOW ARE NOT USED THEN"
+        CASE "ONLY": r = "ONLY THESE CHARACTERS (A SPACE IS ALWAYS IN): THE GRID BELOW SHOWS THEM"
         CASE "ONLYX": r = "BACK TO THE SETS BELOW"
         CASE "VW:0": r = "ONE PICTURE: THE SOURCE LEFT OF THE YELLOW LINE, THE TEXT RIGHT OF IT. DRAG THE LINE; MIDDLE-CLICK: HALF"
         CASE "VW:1": r = "THE SOURCE AND THE TEXT SIDE BY SIDE, ONE PAN AND ZOOM"
@@ -2170,6 +2284,7 @@ END FUNCTION
 '   TCN nine cellW                                    (9 px cells on -1/0, a cell's width)
 '   TCM view allowed hex                              (column B's view 0-2, CHARACTERS allowed of 256, them as 64 hex digits)
 '   TCG x y cellw cellh                               (while open on CHARS: the grid's top left, viewport px)
+'   TCU code ...                                     (the characters in the result)
 '   TCO |only                                         (ASCII's USE ONLY, as hex)
 FUNCTION TC_qa_lines$ (ctx AS DIALOG_CTX)
     DIM r AS STRING, lf AS STRING, i AS LONG, n AS LONG, nClear AS LONG, nGlyph AS INTEGER, wB AS LONG, wA AS LONG
@@ -2189,6 +2304,9 @@ FUNCTION TC_qa_lines$ (ctx AS DIALOG_CTX)
         NEXT i
     END IF
     r = r + "TCS" + DOCK_n$(n) + DOCK_n$(nGlyph) + DOCK_n$(nClear) + lf
+    r = r + "TCU": FOR i = 0 TO 255: IF seen(i) THEN r = r + DOCK_n$(i)
+    NEXT i
+    r = r + lf
     r = r + "TCV" + DOCK_n$(TC_ZOOM) + DOCK_n$(-(TC_AA <> 0)) + DOCK_n$(TC_PANX) + DOCK_n$(TC_PANY) + DOCK_n$(TC_PVW) + DOCK_n$(TC_PVH)
     IF TC_FULL < -1 THEN r = r + DOCK_n$(_WIDTH(TC_FULL)) + DOCK_n$(_HEIGHT(TC_FULL)) ELSE r = r + " 0 0"
     TC_panes FALSE, wB, wA

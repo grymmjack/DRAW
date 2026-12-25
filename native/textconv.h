@@ -236,7 +236,9 @@ static void match_grid(const std::vector<Px> &px, int cols, int rows, int gw, in
                 }
             float best = 3.4e38f;
             int bc = 32, bf = 0, bb = 0;
-            const int lc = cx > 0 ? (out[(size_t)cy * cols + cx - 1] & 255) : -1, uc = cy > 0 ? (out[(size_t)(cy - 1) * cols + cx] & 255) : -1;
+            // (a see-through neighbour is no character: its blank is not worth repeating)
+            auto beside = [&](int x, int y) { const int32_t c = out[(size_t)y * cols + x]; return (c & (1 << 24)) ? -1 : (int)(c & 255); };
+            const int lc = cx > 0 ? beside(cx - 1, cy) : -1, uc = cy > 0 ? beside(cx, cy - 1) : -1;
             const float bonus = o.same * np;
             float bcbar = 0;
             for (const MGlyph &g : gl) {
@@ -293,6 +295,32 @@ static void match_grid(const std::vector<Px> &px, int cols, int rows, int gw, in
             }
         }
     }
+}
+
+// DETAIL 0: by the amount of ink alone, as kaleidotron's ascii_grid - per cell the character
+// whose ink (its share of the cell) is nearest the cell's lightness (0..1), nothing stretched;
+// of characters with as much ink the first in gl. (kaleidotron puts ink where it is DARK, DRAW
+// where it is light: its presets come over with INVERT turned round.)
+static void ink_grid(const std::vector<Px> &lum, bool flat, int cols, int rows, int gw, int gh,
+                     const std::vector<MGlyph> &gl, float dither, int32_t *out) {
+    const int W = cols * gw, np = gw * gh;
+    std::vector<float> err((size_t)cols * rows, 0.0f);
+    for (int cy = 0; cy < rows; ++cy)
+        for (int cx = 0; cx < cols; ++cx) {
+            float s = 0, a = 0;
+            for (int y = 0; y < gh; ++y)
+                for (int x = 0; x < gw; ++x) { const Px &p = lum[(size_t)(cy * gh + y) * W + cx * gw + x]; s += p.r * p.a; a += p.a; }
+            int32_t &oc = out[(size_t)cy * cols + cx];
+            if (a < 0.5f * 255.0f * np) { oc = cell(32, 1, 0, true); continue; }
+            const float want = (flat ? a : s / 255.0f) / (255.0f * np) + err[(size_t)cy * cols + cx];
+            const MGlyph *b = &gl[0];
+            for (const MGlyph &g : gl) if (std::fabs(g.cbar - want) < std::fabs(b->cbar - want)) b = &g;
+            oc = cell(b->code, 1, 0, false);
+            if (dither <= 0) continue;
+            const float e = std::max(-0.4f, std::min(0.4f, (want - b->cbar) * dither));
+            auto add = [&](int x, int y, float w) { if (x >= 0 && x < cols && y < rows) err[(size_t)y * cols + x] += e * w; };
+            add(cx + 1, cy, 7.0f / 16); add(cx - 1, cy + 1, 3.0f / 16); add(cx, cy + 1, 5.0f / 16); add(cx + 1, cy + 1, 1.0f / 16);
+        }
 }
 
 } // namespace gjtc
@@ -481,12 +509,12 @@ extern "C" void gj_tc_petscii(intptr_t src, int32_t sw, int32_t sh, int32_t cols
 // -----------------------------------------------------------------------------
 // ASCII: per cell the character whose ink best follows the picture's lightness there
 // (match_grid on coarse blocks + the cell's tone, runs of one letter preferred), on one
-// paper colour. flags: 1 = the upper half (128-255), 2 = control
-// glyphs (0-31), 4 = blocks (shades, half blocks, full block), 8 = box drawing (179-218),
-// 16 = colour (each cell's ink from the palette, else the one ink), 32 = invert (the glyph
-// in paper on a coloured cell). only / onlyN: when onlyN > 0 exactly those characters.
+// paper colour. The characters are exactly the ones in allowed (256 flags; null = the
+// printable 32-126) - or, when onlyN > 0, the ones typed in only -, and a blank always.
+// flags: 16 = colour (each cell's ink from the palette, else the one ink), 32 = invert
+// (the glyph in paper on a coloured cell).
 // ink / paper < 0: the palette colour nearest white / black. prm (float[2]): 0 dither
-// 0..1, 1 detail 0..5 (as ANSI's); null = 0 / 1.
+// 0..1, 1 detail 0..5 (as ANSI's; 0 = ink_grid); null = 0 / 1.
 // -----------------------------------------------------------------------------
 extern "C" void gj_tc_ascii(intptr_t src, int32_t sw, int32_t sh, int32_t cols, int32_t rows,
                             int32_t gw, int32_t gh, intptr_t glyphsP, intptr_t pal, int32_t palN,
@@ -499,20 +527,14 @@ extern "C" void gj_tc_ascii(intptr_t src, int32_t sw, int32_t sh, int32_t cols, 
     const std::vector<RGBf> pf = pal_f(pal, palN);
     if (ink < 0 || ink >= palN) ink = nearest(RGBf{255, 255, 255}, pf);
     if (paper < 0 || paper >= palN) paper = nearest(RGBf{0, 0, 0}, pf);
-    std::vector<int> codes;
+    // (in this order: of two that look the same the first is taken - a letter before a line)
+    std::vector<int> ok{32};
     if (onlyP && onlyN > 0) {
-        const uint8_t *o = (const uint8_t *)onlyP;
-        codes.push_back(32);
-        for (int i = 0; i < onlyN; ++i) codes.push_back(o[i]);
+        for (int i = 0; i < onlyN; ++i) ok.push_back(((const uint8_t *)onlyP)[i]);
     } else {
-        for (int c = 32; c <= 126; ++c) codes.push_back(c);
-        if (flags & 4) { const int bl[9] = {176, 177, 178, 219, 220, 221, 222, 223, 254}; for (int c : bl) codes.push_back(c); }
-        if (flags & 8) for (int c = 179; c <= 218; ++c) codes.push_back(c);
-        if (flags & 1) for (int c = 127; c <= 255; ++c) codes.push_back(c);
-        if (flags & 2) for (int c = 1; c <= 31; ++c) codes.push_back(c);
+        for (int c = 33; c <= 255; ++c) if (allowed ? allowed[c] != 0 : c <= 126) ok.push_back(c);
+        if (allowed) for (int c = 1; c <= 31; ++c) if (allowed[c]) ok.push_back(c);
     }
-    std::vector<int> ok;
-    for (int c : codes) if (ok_glyph(allowed, c) || c == 32) ok.push_back(c);
     std::vector<float> pens(ok.size(), 0.0f);
     const bool colour = (flags & 16) != 0, invert = (flags & 32) != 0;
     MOpts o;
@@ -520,7 +542,6 @@ extern "C" void gj_tc_ascii(intptr_t src, int32_t sw, int32_t sh, int32_t cols, 
     o.dither = pr ? std::min(1.0f, std::max(0.0f, pr[0])) : 0.0f;
     o.pixW = 0.15f * (pr ? std::min(5.0f, std::max(0.0f, pr[1])) : 1.0f);
     o.smooth = 0;
-    o.same = 1500.0f; // (runs of one letter, not a jumble of look-alikes)
     o.toneW = 3.0f;
     // ASCII art reads brightness as ink: the glyphs are matched on the picture's
     // lightness alone, white ink on black paper (inverted: black on white), then
@@ -529,6 +550,10 @@ extern "C" void gj_tc_ascii(intptr_t src, int32_t sw, int32_t sh, int32_t cols, 
     const std::vector<MGlyph> gl = m_glyphs((const uint8_t *)glyphsP, gw, gh, ok, pens, o.sbw, o.sbh);
     float maxInk = 0.05f;
     for (const MGlyph &g : gl) maxInk = std::max(maxInk, g.cbar);
+    // runs of one letter, not a jumble of look-alikes. Scaled to the set's ink: a few thin
+    // characters differ by little, and the full bonus made every cell the blank before it
+    // (Rick 2026-12-25: 17 picked, none shown)
+    o.same = 1500.0f * std::min(1.0f, (maxInk / 0.39f) * (maxInk / 0.39f));
     const std::vector<Px> px = shrink(src, sw, sh, cols * gw, rows * gh);
     // the picture's own lightness range stretched to the glyphs' (1st..99th percentile):
     // its brightest part gets the densest characters, its darkest none
@@ -542,21 +567,26 @@ extern "C" void gj_tc_ascii(intptr_t src, int32_t sw, int32_t sh, int32_t cols, 
         if (px[i].a >= 128) { hist[std::min(255, std::max(0, (int)l))]++; ++nOp; }
     }
     float lo = 0, hi = 255;
+    bool flat = false; // one tone on a see-through layer: there is only its shape to show, so it is all ink
     if (nOp > 0) {
         long acc = 0; int k = 0;
         for (; k < 256; ++k) { acc += hist[k]; if (acc >= nOp / 100) break; }
         lo = (float)k; acc = 0;
         for (k = 255; k >= 0; --k) { acc += hist[k]; if (acc >= nOp / 100) break; }
         hi = (float)k;
-        if (hi - lo < 32) { lo = 0; hi = 255; }
+        if (hi - lo < 32) { lo = 0; hi = 255; flat = nOp < (long)px.size(); }
     }
+    const std::vector<Px> raw = (pr && pr[1] <= 0) ? lum : std::vector<Px>(); // (DETAIL 0: the lightness as it is)
     const float eq = 0.3f, gam = 1.2f; // (part histogram-equalised: the subject stands off a dull background; darks kept dark)
     std::vector<float> cdf(256, 0.0f);
     { long acc = 0; for (int k = 0; k < 256; ++k) { acc += hist[k]; cdf[k] = nOp ? (float)acc / nOp : k / 255.0f; } }
+    // (from the darkest tone up: a big black background is not a reason to put ink on it)
+    const float c0 = cdf[(int)lo];
+    for (float &v : cdf) v = c0 < 1.0f ? std::max(0.0f, (v - c0) / (1.0f - c0)) : 0.0f;
     for (Px &q : lum) {
         const float lin = std::min(1.0f, std::max(0.0f, (q.r - lo) / (hi - lo)));
         float l = (1 - eq) * lin + eq * cdf[std::min(255, std::max(0, (int)q.r))];
-        l = powf(l, gam);
+        l = flat ? 1.0f : powf(l, gam);
         q.r = q.g = q.b = l * 255.0f * maxInk;
     }
     const std::vector<RGBf> bw = {RGBf{0, 0, 0}, RGBf{255, 255, 255}};
@@ -564,7 +594,8 @@ extern "C" void gj_tc_ascii(intptr_t src, int32_t sw, int32_t sh, int32_t cols, 
     o.fgOk.assign(2, true); o.bgOk.assign(2, true);
     o.fgFixed = 1; o.bgFixed = 0;
     int32_t *out = (int32_t *)outP;
-    match_grid(lum, cols, rows, gw, gh, gl, bw, o, out);
+    if (pr && pr[1] <= 0) ink_grid(raw, flat, cols, rows, gw, gh, gl, o.dither, out);
+    else match_grid(lum, cols, rows, gw, gh, gl, bw, o, out);
     const int W = cols * gw;
     for (int cy = 0; cy < rows; ++cy)
         for (int cx = 0; cx < cols; ++cx) {

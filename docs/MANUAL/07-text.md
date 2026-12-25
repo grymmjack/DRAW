@@ -389,10 +389,10 @@ Every number is a **slider with a number box beside it**: drag the slider, roll 
   - Checkboxes for the shade characters, **HALF BLOCKS**, **ICE COLOURS** (bright backgrounds), and **INVERT (SWAP FG / BG)**, which swaps every cell's foreground and background (kaleidotron's *Invert*).
 - **PETSCII:** **ALL GLYPHS** runs from 0% (block characters only, the chunky look) to 100% (the whole set), and the screen colour is picked for you unless you set it. **PALETTE** picks the C=64 colours it is matched in, and the new layer gets them: **COLODORE** (DRAW's own), **PEPTO**, **PETMATE** or **VICE**.
 - **ASCII:**
-  - **DITHER** works as for ANSI (0 at the start). **DETAIL** higher makes the characters follow edges by their shape; lower picks them by how much ink they have.
+  - **DITHER** works as for ANSI (0 at the start). **DETAIL** higher makes the characters follow edges by their shape; lower picks them by how much ink they have, and at 0 by ink alone.
   - **COLOUR** gives each character the picture's colour there, brightened, and **INVERT** gives inverse video.
-  - By default only the printable characters are used. **CHARACTERS 128-255**, **BLOCKS AND SHADES**, **BOX DRAWING** and **CONTROL CHARACTERS** add more characters, and so more tones.
-  - **USE ONLY** (click the box and type them) converts with just the characters you give, for example ` .:-=+*#%@`; a space is always in. The sets above are not used while it is filled; **CLEAR** goes back to them.
+  - By default only the printable characters are used. **CHARACTERS 128-255**, **BLOCKS AND SHADES**, **BOX DRAWING** and **CONTROL CHARACTERS** add more characters, and so more tones. They and the **CHARACTERS** grid are one list: a switch puts its characters in or takes them out, and what you pick in the grid is what is used.
+  - **USE ONLY** (click the box and type them) converts with just the characters you give, for example ` .:-=+*#%@`; a space is always in. The grid shows them while the box is filled. **CLEAR** goes back to what was picked before; a click in the grid keeps these characters and changes them from there.
 
 See-through parts of the picture become empty cells, so whatever is under them still shows.
 

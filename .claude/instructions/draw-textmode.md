@@ -237,6 +237,11 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     other than the screen colour goes out reversed: code XOR 128, FG = its BG) - Save / Ctrl+S /
     EXPORT. Browser thumbnails: `TM_petscii_file_image&` (via `gj_tc_render`). QA
     `textmode-open.sh` (`k-petscii.seq`, `l-work.petmate` two screens + write-back).
+- **ASCII's characters** (2026-12-25): the grid `TC_MASK(, TC_ASCII)` is the one truth; the four set switches put
+  characters in / out of it (`TC_in_set%` / `TC_set_on%`), USE ONLY overrides it until a grid click takes it over
+  (`TC_only_to_grid`). `gj_tc_ascii` uses exactly those. DETAIL 0 = `ink_grid()`, kaleidotron's matcher by ink. Presets:
+  `MAP=` 64 hex. `TCP_seed_fix` replaces an untouched old shipped preset, keeps a saved-over one and writes the new one
+  beside it as "<name> KALEIDOTRON". QA `textmode-convert-ascii.sh`.
 - **CONVERT TO > ANSI / ASCII / PETSCII** (R4-49, Rick 2026-12-08: "right click on the AI layer,
   convert to > ASCII, ANSI, PETSCII", like kaleidotron): `GUI/TEXTCONV.BI/BM` (`TC_`) + the matchers
   in `native/textconv.h` (-O3). `gj_tc_petscii` = kaleidotron's `petscii_grid` (`src/thumb.rs`) - one
