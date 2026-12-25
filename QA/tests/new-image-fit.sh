@@ -96,5 +96,17 @@ key Escape; wait_for 0.5 "closed"
 assert_no_crash
 assert_window_exists
 draw_quit; draw_settle
+
+# 3 as wide, but 689 px tall (Rick's window, 2026-12-25: "there is a scroll vertical bar"):
+# the rows move closer together instead of a scroll bar
+VIEWPORT_H=689
+DRAW_TEST_OPTIONS+=" --option SCREEN_HEIGHT=$VIEWPORT_H"
+draw_launch 15; wait_for 1.2 "DRAW up, 689 tall"; dk_begin; dk_scr
+ni_open || exit 1
+read -r _ NO_SC NO_MAX NO_DH _ <<< "$(grep -m1 '^NEWIMGO ' "$NI_F")"
+(( NO_MAX == 0 )) && pass "689 tall: nothing to scroll (dialog ${NO_DH}px of $SCR_H)" || fail "689 tall: still scrolls ($NO_MAX), dialog ${NO_DH}px of $SCR_H"
+screenshot "new-image-fit-689"
+key Escape; wait_for 0.5 "closed"
+draw_quit; draw_settle
 VIEWPORT_W=$OLD_VW; VIEWPORT_H=$OLD_VH; DISPLAY_SCALE=$OLD_DS
 info "=== NEW IMAGE fit done ==="

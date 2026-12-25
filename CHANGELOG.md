@@ -23,6 +23,11 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **TEXTMODE panel**: FIND at the top. Type `rot` and only ROTATE is left, whichever section it is in (manual Ch. 7).
 - **HISTORY panel**: each step names its layer, and THIS LAYER shows only the steps of the current one (manual Ch. 17).
 - **ACTIONS panel**: rename a set, an action or a step right in its row (double-click or RENAME), and see a step's values under its name (manual Ch. 17).
+- **ACTIONS panel**: drag steps and actions into order, or use the two arrow buttons beside PLAY (manual Ch. 17).
+- **CONVERT TO ASCII** uses exactly the characters you picked: the grid, the switches and USE ONLY are one list. Black stays blank, and one flat shape no longer comes out empty. Four shipped ASCII presets were converted wrongly and are right now; if you saved over one, yours stays and the new one is beside it as KALEIDOTRON (manual Ch. 7).
+- **REMAP TO PALETTE** without a dither takes the palette color that looks nearest. It went by raw RGB numbers, which sent a khaki to gray beside a yellow. Picking a color that is not in the palette marks the right one too, also past the first 16.
+- **TRACE BITMAP**: the line between before and after is yellow and has a handle.
+- **NEW IMAGE**: ANSI, UNICODE and PETSCII start in the TEXTMODE workspace, as TELETEXT and RIPSCRIP do in theirs. A system without a workspace shows yours, not the last preset's. In a shorter window the rows move closer together, so there is no scroll bar.
 - **LIVE EFFECTS** and other layer panels: `Esc` or a click elsewhere closes an open list. It used to stay open.
 - A middle-click for a default no longer leaves the window scrolling with the mouse.
 - A quick double-click in a dialog counts even when DRAW is busy drawing.

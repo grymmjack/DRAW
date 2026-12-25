@@ -100,6 +100,7 @@ CONST NEWIMG_COL_X0 = 274  ' where the option columns start
 CONST NEWIMG_COL_W = 338   ' a column's width when the window has room for it
 CONST NEWIMG_BAR_H = 26    ' the PRESET bar along the bottom
 CONST NEWIMG_LIST_RH = 13  ' an open list's row (odd: the capitals in the middle)
+DIM SHARED NEWIMG_TIGHT AS INTEGER ' the window is short: the rows closer together
 DIM SHARED NEWIMG_DH AS INTEGER ' the dialog's height this time (NEWIMG_H, less in a short window)
 DIM SHARED NEWIMG_DW AS INTEGER ' ... its width
 NEWIMG_DW = NEWIMG_COL_X0 + 2 * NEWIMG_COL_W + 14: NEWIMG_DH = NEWIMG_H
