@@ -23,6 +23,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **TEXTMODE panel**: FIND at the top. Type `rot` and only ROTATE is left, whichever section it is in (manual Ch. 7).
 - **HISTORY panel**: each step names its layer, and THIS LAYER shows only the steps of the current one (manual Ch. 17).
 - **ACTIONS panel**: rename a set, an action or a step right in its row (double-click or RENAME), and see a step's values under its name (manual Ch. 17).
+- **LIVE EFFECTS** and other layer panels: `Esc` or a click elsewhere closes an open list. It used to stay open.
 - A middle-click for a default no longer leaves the window scrolling with the mouse.
 - A quick double-click in a dialog counts even when DRAW is busy drawing.
 - DRAW again tells you when a file you save over is read-only.
