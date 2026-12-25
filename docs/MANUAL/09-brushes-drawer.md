@@ -477,7 +477,7 @@ DRAW paints with **MyPaint's brush engine** (libmypaint 1.6.1, built in - nothin
 
 ### Picking a brush
 
-**Tools > MyPaint Brush** picks the tool and opens the **MyPaint Brushes** palette (also **View > Panels > MyPaint Brushes**). It is a dock panel like the others: it docks in a column on the right, floats, tabs, or docks along the top or bottom.
+**Tools > MyPaint Brush** picks the tool and opens the **MyPaint Brushes** palette (also **View > Panels > MyPaint Brushes**). A **right-click** on its toolbox button shows or hides that palette, whichever tool is in use. It is a dock panel like the others: it docks in a column on the right, floats, tabs, or docks along the top or bottom.
 
 - **`<` / `>`** (or the wheel over the top rows) step through the groups - MyPaint's own grouping, then **MY BRUSHES** (your own).
 - **Click a brush** to use it; that picks the MyPaint tool too. The brush in use has a coloured frame; the row above the grid names the brush under the pointer.
