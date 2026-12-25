@@ -319,7 +319,7 @@ TYPE DRAW_CONFIG
     ANGLE_SNAP_PIXEL_ART            AS INTEGER        ' TRUE = snap to pixel-art angles (integer slope ratios)
     ' Layer panel settings
     LAYER_PANEL_WIDTH               AS INTEGER        ' Width of layer panel in pixels (min 100)
-    LAYER_NAME_MAX_LEN              AS INTEGER        ' Max layer name length (1-64, default 20)
+    LAYER_NAME_MAX_LEN              AS INTEGER        ' Max layer name length (1-64, default 32)
     LAYER_GROUP_INDENT              AS INTEGER        ' Per-level indent for nested groups in px (0 = use theme, 4-32)
     LAYER_THUMBNAILS                AS INTEGER        ' Layer panel thumbnails: 0 off, 1 tiny (16 px), 2 small (32 px), 3 medium (48 px)
     LAYER_THUMB_FIT                 AS INTEGER        ' What a thumbnail shows: 0 the layer's content (zoomed), 1 the whole canvas / frame

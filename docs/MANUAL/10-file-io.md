@@ -441,7 +441,7 @@ A document opened from text art saves back as text art: **Ctrl+S** writes the TE
 - `.txt`, `.nfo`, `.diz`: plain text. They get a SAUCE record only when the layer has one, because the file came with it or you used EDIT SAUCE.
 - `.tnd`: DRAW cannot write TundraDraw. Ctrl+S asks for a name, with `.ans` filled in.
 
-**Save As** lists a **TEXTMODE** file type when the document has a TEXTMODE layer, and lists it first when that layer is the current one. Type a name ending in one of the types above. If the document has other layers, they are not in the text file. The status line says so; save a `.draw` to keep them.
+**Save As** shows every file DRAW can save: `.draw` projects, pictures and, when the document has a TEXTMODE layer, text art. The button beside the name shows one kind only. A name typed without a type stays a `.draw` in a `.draw` document, becomes `.ans` with a TEXTMODE layer in hand, and `.png` otherwise. Type a name ending in one of the types above. If the document has other layers, they are not in the text file. The status line says so; save a `.draw` to keep them.
 
 To get text art as **pixels** instead, use **File → Import ANSI…** (above).
 

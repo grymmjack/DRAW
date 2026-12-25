@@ -29,7 +29,7 @@ END FUNCTION
 FUNCTION RIPL_tool_ok% (tool AS INTEGER)
     IF RIPL_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
     SELECT CASE tool
-        CASE TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_BEZIER, TOOL_FILL, TOOL_BRUSH, TOOL_DOT, TOOL_SPRAY, TOOL_ERASER, TOOL_TEXT, TOOL_RIP_BUTTON, TOOL_RIP_REGION, _
+        CASE TOOL_LINE, TOOL_RECT, TOOL_RECT_FILLED, TOOL_ELLIPSE, TOOL_ELLIPSE_FILLED, TOOL_POLYGON, TOOL_POLYGON_FILLED, TOOL_BEZIER, TOOL_FILL, TOOL_BRUSH, TOOL_DOT, TOOL_SPRAY, TOOL_ERASER, TOOL_TEXT, TOOL_RIP_BUTTON, TOOL_RIP_REGION, TOOL_RIP_SELECT, _
              TOOL_SS_POLYGON, TOOL_SS_PIE_DONUT, TOOL_SS_ROUNDED_RECT, TOOL_SS_TAB, TOOL_SS_PILL, TOOL_SS_PACMAN, TOOL_SS_3D_CUBE, TOOL_SS_BEVEL_RECT, TOOL_SS_ARROW, TOOL_SS_3D_TEXT
             RIPL_tool_ok% = -1
     END SELECT
@@ -68,7 +68,7 @@ SUB RIPL_render (slot AS INTEGER)
     RIPL_put slot
     CLAY(k).state = CLAY_ST_OK: CLAY(k).ctime = CLAY_unix_now~&: CLAY_ERR(k) = ""
     CLAY_RENDERS = CLAY_RENDERS + 1: CLAY_RENDER_NAME = RTRIM$(LAYERS(slot).label$)
-    LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1
+    LAYER_THUMB_GEN = LAYER_THUMB_GEN + 1: RIPL.gen = RIPL.gen + 1
     GUI_NEEDS_REDRAW% = TRUE
 END SUB
 
@@ -142,10 +142,10 @@ END FUNCTION
 FUNCTION RIPL_count& (slot AS INTEGER)
     DIM s AS STRING, p AS LONG
     s = RIPL_src$(slot)
-    IF RIPL.cmdsLen <> LEN(s) + 1 THEN
+    IF RIPL.cmdsLen <> LEN(s) + 1 _ORELSE RIPL.cmdsGen <> RIPL.gen THEN
         RIPL.cmds = 0: p = 1
         DO WHILE p <= LEN(s): p = RIPL_next&(s, p): RIPL.cmds = RIPL.cmds + 1: LOOP
-        RIPL.cmdsLen = LEN(s) + 1
+        RIPL.cmdsLen = LEN(s) + 1: RIPL.cmdsGen = RIPL.gen
     END IF
     RIPL_count& = RIPL.cmds
 END FUNCTION
@@ -410,12 +410,13 @@ END FUNCTION
 FUNCTION RIPL_wants%
     IF TRANSFORM.ACTIVE THEN EXIT FUNCTION
     SELECT CASE CURRENT_TOOL%
-        CASE TOOL_BRUSH, TOOL_ERASER, TOOL_DOT, TOOL_SPRAY, TOOL_FILL, TOOL_TEXT, TOOL_RIP_BUTTON, TOOL_RIP_REGION: RIPL_wants% = RIPL_is%(CURRENT_LAYER%)
+        CASE TOOL_BRUSH, TOOL_ERASER, TOOL_DOT, TOOL_SPRAY, TOOL_FILL, TOOL_TEXT, TOOL_RIP_BUTTON, TOOL_RIP_REGION, TOOL_RIP_SELECT: RIPL_wants% = RIPL_is%(CURRENT_LAYER%)
     END SELECT
 END FUNCTION
 
 SUB RIPL_mouse
     DIM k AS INTEGER, had AS LONG, t0 AS DOUBLE, t1 AS DOUBLE, z AS SINGLE, sx AS INTEGER, sy AS INTEGER
+    IF CURRENT_TOOL% = TOOL_RIP_SELECT THEN RIPS_mouse: MOUSE_SMP_N = 0: EXIT SUB ' (TOOLS/RIP-SELECT)
     IF RIPL.on1 = 0 THEN
         IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN RIPL_press 1 ELSE IF MOUSE.B2% _ANDALSO MOUSE.OLD_B2% = 0 _ANDALSO CURRENT_TOOL% <> TOOL_ERASER THEN RIPL_press 2
         EXIT SUB
@@ -470,6 +471,7 @@ SUB RIPL_press (btn AS INTEGER)
     END IF
     IF RIPL_boxing% THEN
         IF btn <> 1 THEN EXIT SUB
+        LPP_commit
         RIPL_X(1) = MOUSE.X%: RIPL_Y(1) = MOUSE.Y%: RIPL_X(2) = MOUSE.X%: RIPL_Y(2) = MOUSE.Y%: RIPL.n = 2: RIPL.on1 = 1
         EXIT SUB
     END IF
@@ -792,7 +794,7 @@ SUB RIPL_box_write
 END SUB
 
 SUB RIPL_box_show
-    IF RIPL.tool = TOOL_RIP_REGION THEN SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: EXIT SUB ' (RIPL_overlay has it)
+    IF RIPL.tool = TOOL_RIP_REGION THEN SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: EXIT SUB ' (RIPS_overlay has it)
     RIPL_box_write
     RIPL.cost = LEN(VRP_T)
     RIPL_run CURRENT_LAYER%, VRP_T, 0
@@ -801,7 +803,7 @@ SUB RIPL_box_show
 END SUB
 
 ''
-' The button is up: the box goes on the recording; a mere click says what is there.
+' The button is up: the box goes on the recording, picked; a mere click picks what is there.
 SUB RIPL_box_end
     DIM i AS LONG
     RIPL.on1 = 0
@@ -809,28 +811,32 @@ SUB RIPL_box_end
         IF RIPL_hot_n% >= 128 THEN STATUS_flash "RIP: 128 BUTTONS AND REGIONS IS ALL A TERMINAL KEEPS": RIPL_render CURRENT_LAYER%: EXIT SUB
         RIPL_box_write
         RIPL_commit CURRENT_LAYER%, _IIF(RIPL.tool = TOOL_RIP_BUTTON, "Button", "Region")
+        RIPS.last = 1: RIPS.gen = -1 ' (it is picked: the panel is about it)
         IF LEN(RIPL_SENDS) = 0 THEN STATUS_flash "IT SENDS NOTHING YET: TYPE A COMMAND IN SENDS (^M = ENTER) FIRST"
         EXIT SUB
     END IF
     RIPL_render CURRENT_LAYER%
-    FOR i = RIPL_hot_n% TO 1 STEP -1 ' (the last one drawn is the first one asked)
-        IF RIPL_X(1) >= VAL(RIPL_hot$(i, 1)) _ANDALSO RIPL_X(1) <= VAL(RIPL_hot$(i, 3)) _ANDALSO RIPL_Y(1) >= VAL(RIPL_hot$(i, 2)) _ANDALSO RIPL_Y(1) <= VAL(RIPL_hot$(i, 4)) THEN
-            RIPL_SENDS = RIPL_hot$(i, 6): IF RIPL_hot$(i, 0) = "U" THEN RIPL_LABEL = RIPL_hot$(i, 5)
-            STATUS_flash _IIF(RIPL_hot$(i, 0) = "U", "BUTTON " + RIPL_hot$(i, 5), "REGION") + ": " + _IIF(LEN(RIPL_SENDS), "SENDS " + RIPL_SENDS, "SENDS NOTHING")
-            GUI_NEEDS_REDRAW% = TRUE: EXIT SUB
+    IF RIPS_read% = 0 THEN EXIT SUB
+    RIPS_none: i = rip_ed_at&(RIPL_X(1), RIPL_Y(1), -1)
+    IF i >= 0 THEN
+        IF rip_ed_n&(i, RIPS_IS) <= RIPS_BUTTON THEN
+            RIPS_SEL(i) = -1
+            RIPL_SENDS = RIPS_str$(i, RIPS_S_SENDS): IF rip_ed_n&(i, RIPS_IS) = RIPS_BUTTON THEN RIPL_LABEL = RIPS_str$(i, RIPS_S_LABEL)
+            RIPS_say
         END IF
-    NEXT i
+    END IF
+    RIPS_redraw
 END SUB
 
 ''
 ' The current layer's places that can be clicked, read again when its recording changed.
 SUB RIPL_hots_read
-    DIM l AS LONG, id AS LONG
-    l = LEN(RIPL_src$(CURRENT_LAYER%)): id = LAYERS(CURRENT_LAYER%).historyId&
-    IF id = RIPL.hotsId _ANDALSO l = RIPL.hotsLen THEN EXIT SUB
+    DIM id AS LONG
+    id = LAYERS(CURRENT_LAYER%).historyId&
+    IF id = RIPL.hotsId _ANDALSO RIPL.hotsGen = RIPL.gen THEN EXIT SUB
     RIPL_run CURRENT_LAYER%, "", -1
     RIPL_HOTS = SPACE$(rip_text_len&(3, 0)): IF LEN(RIPL_HOTS) THEN rip_text 3, RIPL_HOTS
-    RIPL.hotsId = id: RIPL.hotsLen = l
+    RIPL.hotsId = id: RIPL.hotsGen = RIPL.gen
 END SUB
 
 FUNCTION RIPL_hot_n%
@@ -856,34 +862,7 @@ FUNCTION RIPL_hot$ (i AS LONG, f AS INTEGER)
     RIPL_hot$ = MID$(l, p, INSTR(p, l, CHR$(9)) - p)
 END FUNCTION
 
-FUNCTION RIPL_overlay_on%
-    IF CURRENT_TOOL% = TOOL_RIP_BUTTON _ORELSE CURRENT_TOOL% = TOOL_RIP_REGION THEN RIPL_overlay_on% = RIPL_is%(CURRENT_LAYER%)
-END FUNCTION
 
-''
-' Those places while one of the two tools is in hand (over the picture, never in it): each with what
-' it sends; the region being dragged.
-SUB RIPL_overlay (dx AS LONG, dy AS LONG)
-    DIM i AS LONG, n AS INTEGER, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, z AS DOUBLE, c AS _UNSIGNED LONG, t AS STRING, oldFont AS LONG
-    z = SCRN.zoom!: c = THEME.TRANSFORM_FRAME_COLOR~&: oldFont = _FONT: _FONT 8
-    n = RIPL_hot_n%: IF RIPL.on1 = 1 _ANDALSO RIPL.tool = TOOL_RIP_REGION THEN n = n + 1
-    FOR i = 1 TO n
-        IF i > RIPL_hot_n% THEN
-            x1 = _MIN(RIPL_X(1), RIPL_X(2)): y1 = _MIN(RIPL_Y(1), RIPL_Y(2)): x2 = _MAX(RIPL_X(1), RIPL_X(2)): y2 = _MAX(RIPL_Y(1), RIPL_Y(2)): t = RIPL_SENDS
-        ELSE
-            x1 = VAL(RIPL_hot$(i, 1)): y1 = VAL(RIPL_hot$(i, 2)): x2 = VAL(RIPL_hot$(i, 3)): y2 = VAL(RIPL_hot$(i, 4)): t = RIPL_hot$(i, 6)
-        END IF
-        x1 = dx + INT(x1 * z): y1 = dy + INT(y1 * z): x2 = dx + INT((x2 + 1) * z) - 1: y2 = dy + INT((y2 + 1) * z) - 1
-        LINE (x1, y1)-(x2, y2), _RGB32(30, 30, 30), B
-        LINE (x1, y1)-(x2, y2), c, B, _IIF(i > RIPL_hot_n%, &HFFFF, &HF0F0)
-        IF LEN(t) > 0 _ANDALSO x2 - x1 > LEN(t) * 8 + 6 _ANDALSO y2 - y1 > 14 THEN
-            LINE (x1, y1)-(x1 + LEN(t) * 8 + 2, y1 + 9), c, BF
-            COLOR _IIF(_RED32(c) * 3 + _GREEN32(c) * 6 + _BLUE32(c) > 1300, _RGB32(0, 0, 0), _RGB32(255, 255, 255)), 0
-            _PRINTSTRING (x1 + 2, y1 + 1), t
-        END IF
-    NEXT i
-    _FONT oldFont
-END SUB
 
 ' =============================================================================
 ' MENU, COMMAND LINE, DUMP
@@ -909,13 +888,19 @@ SUB RIPL_action (act AS INTEGER)
             IF ok = 0 THEN STATUS_flash "NEW RIP LAYER: " + UCASE$(RIPL_ERR): EXIT SUB
             SOUND_play SND_NEW_LAYER
             STATUS_flash "RIP LAYER: " + _IIF(act = RIPL_ACT_FILE, _TOSTR$(RIPL_count&(ok)) + " COMMANDS", "THE TOOLS ARE RECORDED AS RIPSCRIP (FG = LINES, BG = FILLS)")
-        CASE RIPL_ACT_BUTTON, RIPL_ACT_REGION
-            IF CURRENT_TOOL% <> _IIF(act = RIPL_ACT_BUTTON, TOOL_RIP_BUTTON, TOOL_RIP_REGION) THEN
+        CASE RIPL_ACT_BUTTON, RIPL_ACT_REGION, RIPL_ACT_SELECT
+            IF CURRENT_TOOL% <> _IIF(act = RIPL_ACT_SELECT, TOOL_RIP_SELECT, _IIF(act = RIPL_ACT_BUTTON, TOOL_RIP_BUTTON, TOOL_RIP_REGION)) THEN
                 IF CURRENT_TOOL% <> TOOL_PICKER THEN PREVIOUS_TOOL% = CURRENT_TOOL%
-                CURRENT_TOOL% = _IIF(act = RIPL_ACT_BUTTON, TOOL_RIP_BUTTON, TOOL_RIP_REGION)
+                CURRENT_TOOL% = _IIF(act = RIPL_ACT_SELECT, TOOL_RIP_SELECT, _IIF(act = RIPL_ACT_BUTTON, TOOL_RIP_BUTTON, TOOL_RIP_REGION))
                 TOOLS_reset_all FALSE
             END IF
-            IF RIPL_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash "RIP BUTTONS AND REGIONS GO ON A RIP LAYER (LAYER > NEW RIP LAYER)" ELSE STATUS_flash _IIF(act = RIPL_ACT_BUTTON, "RIP BUTTON", "RIP REGION") + ": DRAG A BOX. ITS TEXT AND WHAT IT SENDS ARE IN THE RIP PANEL. CLICK ONE TO SEE ITS OWN"
+            IF RIPL_is%(CURRENT_LAYER%) = 0 THEN
+                STATUS_flash "THE RIP TOOLS WORK ON A RIP LAYER (LAYER > NEW RIP LAYER)"
+            ELSEIF act = RIPL_ACT_SELECT THEN
+                STATUS_flash "RIP SELECT: CLICK A BUTTON, A REGION OR ANYTHING DRAWN. DRAG MOVES IT, SHIFT+CLICK ADDS, ALT+CLICK TAKES THE ONE BELOW"
+            ELSE
+                STATUS_flash _IIF(act = RIPL_ACT_BUTTON, "RIP BUTTON", "RIP REGION") + ": DRAG A BOX. ITS TEXT AND WHAT IT SENDS ARE IN THE RIP PANEL. CLICK ONE TO CHANGE IT"
+            END IF
             SCENE_DIRTY% = TRUE
         CASE RIPL_ACT_EXPORT, RIPL_ACT_COMPILE
             IF RIPL_is%(CURRENT_LAYER%) = 0 THEN STATUS_flash "THIS IS NOT A RIP LAYER": EXIT SUB
@@ -942,6 +927,7 @@ FUNCTION RIPL_menu_label$ (act AS INTEGER)
         CASE RIPL_ACT_EXPORT: RIPL_menu_label$ = "EXPORT RIP LAYER...": EXIT FUNCTION
         CASE RIPL_ACT_BUTTON: RIPL_menu_label$ = "RIP BUTTON TOOL": EXIT FUNCTION
         CASE RIPL_ACT_REGION: RIPL_menu_label$ = "RIP REGION TOOL": EXIT FUNCTION
+        CASE RIPL_ACT_SELECT: RIPL_menu_label$ = "RIP SELECT TOOL": EXIT FUNCTION
     END SELECT
     RIPL_menu_label$ = "NEW RIP LAYER" + _IIF(act = RIPL_ACT_FILE, " FROM FILE...", "") + _IIF(RIPL_fits%, "", " (NEEDS 640 X 350)")
 END FUNCTION

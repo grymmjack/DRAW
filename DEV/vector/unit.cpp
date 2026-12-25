@@ -5,6 +5,7 @@
 #include "../../native/warp.h"
 #include "../../native/rip_script.h"
 #include "../../native/rip_words.h"
+#include "../../native/rip_edit.h"
 #include "../../native/sixel.h"
 #include "../../native/uni_cell.h"
 #include "../../native/teletext.h"
@@ -114,6 +115,40 @@ int main() {
     uint32_t fade[2] = {0xFFFFFFFFu, 0x00FFFFFFu};
     begin(4, 1, 0); vg_grad(1, 1, 0, 0, 0, 4, 0, 0, 0); vg_grad_m(1, 1, 0, 0, 1, 0, 0); vg_grad_lut(1, (char *)fade, 2); vg_flat(0xFF00FF00); path("M0 0L4 0L4 1L0 1Z"); vg_fill(0, 1); vg_nomask(); end();
     check("transparency", hex(0, 0) + hex(3, 0), "FF00FF0000000000");
+    { // rip_edit.h: a recording's things, picked and changed where they are
+        auto rd = [](const std::string &t) { return (int)rip_ed_read(t.data(), (int32_t)t.size(), 640, 350); };
+        auto str = [](int i, int w) { std::string o(rip_ed_str_len(i, w), 0); if (o.size()) rip_ed_str(i, w, &o[0]); return o; };
+        auto out = [](int n) { std::string o(std::max(n, 0), 0); if (n > 0) rip_ed_out(&o[0]); return o; };
+        auto box = [](int i) { std::string o; for (int k = 1; k < 5; k++) o += (k > 1 ? " " : "") + std::to_string(rip_ed_n(i, k)); return o; };
+        auto all = [&](const std::string &t) { std::string o; int n = rd(t); for (int i = 0; i < n; i++) o += (i ? ", " : "") + str(i, 9) + " " + box(i); return o; };
+        auto val = [](int i, int w, const char *v) { return rip_ed_set(i, w, v, (int32_t)strlen(v)); };
+        auto mv = [](int i, int x, int y) { rip_ed_pick(i, 1, x, y); return rip_ed_do(0); };
+        { static char g[2048]; memset(g, 255, sizeof g); rip_font(g); }
+        const std::string M = "|1M000A0A14141000000A^M"; std::string t = "|c04|L0A0A2S2S" + M + "|@0505HI\\|";
+        check("rip edit: the things", all(t), "LINE 10 10 100 100, REGION 10 10 40 40, TEXT 5 5 28 12"); check("rip edit: what they say", str(1, 0) + " " + str(2, 6) + " " + std::to_string(rip_ed_n(1, 6)), "A^M HI| 1");
+        check("rip edit: a region, not the line below", std::to_string(rip_ed_at(20, 20, -1)) + std::to_string(rip_ed_at(20, 20, 1)) + std::to_string(rip_ed_at(20, 20, 0)) + std::to_string(rip_ed_at(90, 91, -1)) + std::to_string(rip_ed_at(300, 9, -1)), "1010-1");
+        check("rip edit: sends", out(val(1, 0, "Q|!")), "|c04|L0A0A2S2S|1M000A0A1414" "1000000Q\\|\\!|@0505HI\\|");
+        check("rip edit: moved, no byte more", out(mv(1, 5, -3)), "|c04|L0A0A2S2S|1M000F0719111000000A^M|@0505HI\\|");
+        rd(t); check("rip edit: not over the edge", out(mv(1, -50, 999)), "|c04|L0A0A2S2S|1M00008V0U9P1000000A^M|@0505HI\\|");
+        rd(t); check("rip edit: its box", out(rip_ed_box(1, 30, 31, 90, 95)), "|c04|L0A0A2S2S|1M000U0V2I2N1000000A^M|@0505HI\\|");
+        rd(t); rip_ed_pick(1, 1, 0, 0); check("rip edit: deleted", out(rip_ed_do(1)), "|c04|L0A0A2S2S|@0505HI\\|");
+        rd(t); check("rip edit: a text", out(val(2, 6, "NO")), "|c04|L0A0A2S2S" + M + "|@0505NO");
+        rd(t); rip_ed_pick(0, 1, 8, 8); check("rip edit: a copy at the end, its state with it", out(rip_ed_do(2)), t + "|L0I0I3030"); rd("|c04|L0A0A2S2S|c02|X0101"); rip_ed_pick(0, 1, 1, 0); check("rip edit: a copy's colour", out(rip_ed_do(2)), "|c04|L0A0A2S2S|c02|X0101|c04|L0B0A2T2S");
+        check("rip edit: one stroke, one thing", all("|L0A0A1414|L14140A14|S0102|B14141E1E|c0E|R14141E1E|X0101|X0202|c01|X0303"), "LINES 10 10 40 40, BAR 40 40 50 50, DOTS 1 1 2 2, DOT 3 3 3 3");
+        check("rip edit: a flood goes with what is around it", all("|c0F|R0A0A1414|S0102|F0F0F0F"), "BOX 10 10 40 40"); check("rip edit: moved, it keeps in", out(mv(0, 5, 5)) + std::to_string(rip_ed_leaks()), "|c0F|R0F0F1919|S0102|F0K0K0F0");
+        rd("|c0F|R0A0A1414|R0C0C1G1G|S0102|F0F0F0F"); check("rip edit: a flood that gets out", (mv(0, 200, 0), std::to_string(rip_ed_leaks())), "0"); rd("|c0F|L0A0A0A1414|L000A140A|L000F140F|S0102|F05000F|X5050");
+        rd("|c0F|L0A000A9P|S0102|F05050F"); check("rip edit: ... says so", (mv(0, 0, 40), std::to_string(rip_ed_leaks())), "1");
+        check("rip edit: a clear leaves nothing before it", all("|L0A0A1414|1M0000001414000000|*|X0101"), "DOT 1 1 1 1"); check("rip edit: |1K, regions", all("|1M0000001414000000A|1K|X0101"), "DOT 1 1 1 1");
+        check("rip edit: text at the cursor", all("|m0505|TAB|TC"), "TEXT 5 5 20 12, TEXT 21 5 28 12"); check("rip edit: ... the next one stays", out(mv(0, 1, 1)), "|m0505|@0606AB|@0L05C");
+        std::string st = "|1B0000020" "1DU020F000F080100000F01000000", b = st + "|1U0C0C28160000<>GO<>G^M|1U0C1U282G0000<>NO<>N";
+        check("rip edit: buttons", all(b), "BUTTON 10 10 82 44, BUTTON 10 64 82 90"); check("rip edit: ... what they are", str(0, 1) + " " + str(0, 0) + " " + std::to_string(rip_ed_n(0, 5)) + std::to_string(rip_ed_n(0, 6)) + std::to_string(rip_ed_n(0, 7)), "GO G^M 010");
+        check("rip edit: a label", out(val(0, 1, "MAIL<>")), st + "|1U0C0C28160000<>MAIL<>G^M|1U0C1U282G0000<>NO<>N");
+        { std::string o = out(val(0, 3, "4")); std::string a = all(o); check("rip edit: a look of its own, the same place", a + " " + std::to_string(rip_ed_n(0, 5)) + std::to_string(rip_ed_n(1, 5)), "BUTTON 10 10 82 44, BUTTON 10 64 82 90 40");
+          check("rip edit: ... and back is what it was", out(val(0, 3, "0")), b); }
+        rd(b); { std::string o = out(val(1, 8, "n")); rd(o); check("rip edit: its key", std::to_string(rip_ed_n(1, 8)) + " " + std::to_string(rip_ed_n(0, 8)) + " " + std::to_string(rip_ed_n(1, 5)), "78 0 0"); }
+        rd(b); { std::string o = out(rip_ed_box(0, 20, 20, 60, 50)); check("rip edit: a button's box", all(o), "BUTTON 20 20 60 50, BUTTON 10 64 82 90"); }
+        rd(b); rip_ed_pick(0, 1, 0, 0); rip_ed_pick(1, 1, 0, 0); check("rip edit: together, as far as both can", std::to_string(rip_ed_fit(-40, 400, 0)) + " " + std::to_string(rip_ed_fit(-40, 400, 1)), "-10 259");
+    }
     { // rip_words.h: each command in words, what it drew, which one drew a pixel last
         const char *t = "!|c04|S0104|B050514141|c0E|L0A0A2S2S"; std::string o(rip_tell(t, (int32_t)strlen(t), 640, 350), 0); rip_told(&o[0]);
         check("rip words: a colour", o.substr(0, o.find('\n')), "|c04\t-1 -1 -1 -1\tCOLOR 4 RED");

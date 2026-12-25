@@ -434,7 +434,17 @@ The manual's [Ch. 25](docs/MANUAL/25-vector-layers.md) has the whole story. On a
 | Input | Action |
 |-------|--------|
 | `L-Drag` | A button / a region that can be clicked, as the RIP panel is set |
-| `L-Click` one | Take its text and what it sends into the panel |
+| `L-Click` one | Select it: the panel changes that one. `Esc`: none, the panel is about the next one again |
+
+### RIP Select (RIP workspace, or the Layer menu)
+| Input | Action |
+|-------|--------|
+| `L-Click` · `Shift+L-Click` · `L-Drag` from an empty place | Select a button, a region or anything drawn · add or take out · all the frame touches |
+| `Alt+L-Click` | The thing below, again and again |
+| `L-Drag` it · `L-Drag` a handle | Move the selected things · resize a button or region |
+| `Double-Click` | Type what it sends, or the text itself |
+| `Arrows` · `Ctrl+D` · `Del` | Move by one pixel · duplicate · delete |
+| `Ctrl+A` · `Esc` | Select everything · nothing |
 
 ### 3D layers (while one is the current layer; the 3D workspace has their buttons)
 | Input | Action |

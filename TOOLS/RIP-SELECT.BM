@@ -1,0 +1,412 @@
+''
+' DRAW - TOOLS/RIP-SELECT.BM
+' =============================================================================
+' RIP SELECT (RIPS_). See RIP-SELECT.BI.
+'
+' @author Rick Christy <grymmjack@gmail.com>
+'
+$INCLUDEONCE
+
+SUB RIPS_reset
+    RIPS.layerId = 0: RIPS.n = 0: RIPS.last = 0: RIPS.mode = RIPS_DO_NONE: RIPS.lastT = 0: RIPS.focus = 0
+    REDIM RIPS_SEL(0 TO 63) AS INTEGER: RIPS_OUT = ""
+END SUB
+
+''
+' One of the three tools that show and pick places is in hand, on a RIP layer.
+FUNCTION RIPS_on%
+    IF CURRENT_TOOL% = TOOL_RIP_SELECT _ORELSE CURRENT_TOOL% = TOOL_RIP_BUTTON _ORELSE CURRENT_TOOL% = TOOL_RIP_REGION THEN RIPS_on% = RIPL_is%(CURRENT_LAYER%)
+END FUNCTION
+
+''
+' The current layer's things, read again when it was drawn again. FALSE: not on a RIP layer.
+FUNCTION RIPS_read%
+    DIM t AS STRING, n AS LONG, i AS LONG, id AS LONG
+    IF RIPL_is%(CURRENT_LAYER%) = 0 THEN EXIT FUNCTION
+    RIPS_read% = -1: id = LAYERS(CURRENT_LAYER%).historyId&
+    IF id = RIPS.layerId _ANDALSO RIPS.gen = RIPL.gen THEN EXIT FUNCTION
+    t = RIPL_src$(CURRENT_LAYER%): VRP_font
+    n = rip_ed_read&(t, LEN(t), VRP_W, VRP_H)
+    IF n <> RIPS.n _ORELSE id <> RIPS.layerId THEN REDIM RIPS_SEL(0 TO _MAX(63, n)) AS INTEGER
+    IF RIPS.last THEN FOR i = 0 TO n - 1: RIPS_SEL(i) = (i >= n - RIPS.last): NEXT i
+    RIPS.layerId = id: RIPS.gen = RIPL.gen: RIPS.n = n: RIPS.last = 0
+END FUNCTION
+
+FUNCTION RIPS_picked&
+    DIM i AS LONG, n AS LONG
+    IF RIPS_on% = 0 THEN EXIT FUNCTION
+    IF RIPS_read% = 0 THEN EXIT FUNCTION
+    FOR i = 0 TO RIPS.n - 1: IF RIPS_SEL(i) THEN n = n + 1
+    NEXT i
+    RIPS_picked& = n
+END FUNCTION
+
+''
+' The one thing that is picked. -1: none, or more.
+FUNCTION RIPS_one&
+    DIM i AS LONG
+    RIPS_one& = -1: IF RIPS_picked& <> 1 THEN EXIT FUNCTION
+    FOR i = 0 TO RIPS.n - 1: IF RIPS_SEL(i) THEN RIPS_one& = i: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+SUB RIPS_none
+    DIM i AS LONG
+    FOR i = 0 TO UBOUND(RIPS_SEL): RIPS_SEL(i) = 0: NEXT i
+END SUB
+
+FUNCTION RIPS_str$ (i AS LONG, what AS INTEGER)
+    DIM s AS STRING
+    s = SPACE$(rip_ed_str_len&(i, what)): IF LEN(s) THEN rip_ed_str i, what, s
+    RIPS_str$ = s
+END FUNCTION
+
+FUNCTION RIPS_name$
+    DIM i AS LONG
+    i = RIPS_one&: IF i >= 0 THEN RIPS_name$ = RIPS_str$(i, RIPS_S_NAME) ELSE RIPS_name$ = _TOSTR$(RIPS_picked&) + " THINGS"
+END FUNCTION
+
+SUB RIPS_redraw
+    SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE: GUI_NEEDS_REDRAW% = TRUE
+END SUB
+
+''
+' What rip_ed_* made, n bytes of it.
+FUNCTION RIPS_made$ (n AS LONG)
+    DIM t AS STRING
+    IF n > 0 THEN t = SPACE$(n): rip_ed_out t
+    RIPS_made$ = t
+END FUNCTION
+
+''
+' What rip_ed_* made (n bytes; below 0: nothing) is the layer's recording from here on. before "" = one
+' undo step now; else it is kept there and the caller records it (typing in the panel: LPP_commit).
+SUB RIPS_take (n AS LONG, label AS STRING, live AS INTEGER, before AS STRING)
+    DIM k AS INTEGER, was AS STRING, t AS STRING
+    k = CLAY_of%(CURRENT_LAYER%): IF n < 0 _ORELSE k = 0 THEN EXIT SUB
+    t = RIPS_made$(n)
+    IF t = RIPL_src$(CURRENT_LAYER%) THEN EXIT SUB
+    was = CLAY_state$(CURRENT_LAYER%)
+    CLAY_VALS(k) = "RIP=" + t
+    IF live THEN
+        IF LEN(before) = 0 THEN before = was
+    ELSE
+        CLAY_record CURRENT_LAYER%, was, "RIP: " + label ' (not "RIP ...": ONE UNDO does not hold it)
+    END IF
+    RIPL_render CURRENT_LAYER%
+    CANVAS_DIRTY% = TRUE
+    IF rip_ed_leaks& THEN STATUS_flash "RIP: A FILL GETS OUT NOW - ITS OUTLINE IS NOT AROUND IT ANY MORE (CTRL+Z PUTS IT BACK)"
+    RIPS_redraw
+END SUB
+
+''
+' The picked things and how far each goes, for rip_ed_do.
+SUB RIPS_give (dx AS LONG, dy AS LONG)
+    DIM i AS LONG
+    FOR i = 0 TO RIPS.n - 1: rip_ed_pick i, RIPS_SEL(i), dx, dy: NEXT i
+END SUB
+
+SUB RIPS_shift (dx AS LONG, dy AS LONG)
+    DIM x AS LONG, y AS LONG, none AS STRING
+    IF RIPS_picked& = 0 THEN EXIT SUB
+    RIPS_give 0, 0: x = rip_ed_fit&(dx, dy, 0): y = rip_ed_fit&(dx, dy, 1)
+    IF x = 0 _ANDALSO y = 0 THEN EXIT SUB
+    LPP_commit
+    RIPS_give x, y
+    RIPS_take rip_ed_do&(0), "Move", 0, none
+END SUB
+
+SUB RIPS_delete
+    DIM n AS LONG, none AS STRING, t AS STRING
+    n = RIPS_picked&: IF n = 0 THEN EXIT SUB
+    t = RIPS_name$: LPP_commit
+    RIPS_give 0, 0: n = rip_ed_do&(1): RIPS_none
+    RIPS_take n, "Delete", 0, none
+    IF rip_ed_leaks& = 0 THEN STATUS_flash "RIP: " + t + " DELETED"
+END SUB
+
+SUB RIPS_duplicate
+    DIM n AS LONG, i AS LONG, hots AS LONG, none AS STRING
+    n = RIPS_picked&: IF n = 0 THEN EXIT SUB
+    FOR i = 0 TO RIPS.n - 1: IF RIPS_SEL(i) _ANDALSO rip_ed_n&(i, RIPS_IS) <= RIPS_BUTTON THEN hots = hots + 1
+    NEXT i
+    IF hots > 0 _ANDALSO RIPL_hot_n% + hots > 128 THEN STATUS_flash "RIP: 128 BUTTONS AND REGIONS IS ALL A TERMINAL KEEPS": EXIT SUB
+    LPP_commit
+    RIPS_give 8, 8: i = rip_ed_do&(2): RIPS.last = n
+    RIPS_take i, "Duplicate", 0, none
+END SUB
+
+''
+' ALIGN / DISTRIBUTE (op 0 - 7: left, center, right, top, middle, bottom; equal gaps across, down):
+' to the box around them, one alone to the screen.
+SUB RIPS_align (op AS INTEGER)
+    DIM i AS LONG, k AS LONG, x1 AS DOUBLE, y1 AS DOUBLE, x2 AS DOUBLE, y2 AS DOUBLE, none AS STRING
+    k = RIPS_picked&: IF k = 0 THEN EXIT SUB
+    IF op > 5 _ANDALSO k < 3 THEN STATUS_flash "DISTRIBUTE: SELECT THREE OR MORE THINGS": EXIT SUB
+    LPP_commit
+    VECG_BN = 0: x1 = 1E30: y1 = 1E30: x2 = -1E30: y2 = -1E30
+    IF k > UBOUND(VECG_B) THEN REDIM VECG_B(1 TO k * 2) AS VECG_BOX
+    FOR i = 0 TO RIPS.n - 1
+        IF RIPS_SEL(i) THEN
+            VECG_BN = VECG_BN + 1: VECG_B(VECG_BN).id = i: VECG_B(VECG_BN).dx = 0: VECG_B(VECG_BN).dy = 0
+            VECG_B(VECG_BN).x1 = rip_ed_n&(i, RIPS_X0): VECG_B(VECG_BN).y1 = rip_ed_n&(i, RIPS_Y0): VECG_B(VECG_BN).x2 = rip_ed_n&(i, RIPS_X1) + 1: VECG_B(VECG_BN).y2 = rip_ed_n&(i, RIPS_Y1) + 1
+            x1 = _MIN(x1, VECG_B(VECG_BN).x1): y1 = _MIN(y1, VECG_B(VECG_BN).y1): x2 = _MAX(x2, VECG_B(VECG_BN).x2): y2 = _MAX(y2, VECG_B(VECG_BN).y2)
+        END IF
+    NEXT i
+    IF k = 1 THEN x1 = 0: y1 = 0: x2 = VRP_W: y2 = VRP_H
+    VECG_plan op, x1, y1, x2, y2, -1
+    RIPS_give 0, 0
+    FOR k = 1 TO VECG_BN: rip_ed_pick VECG_B(k).id, -1, VECG_B(k).dx, VECG_B(k).dy: NEXT k
+    RIPS_take rip_ed_do&(0), _IIF(op > 5, "Distribute", "Align"), 0, none
+    IF rip_ed_leaks& = 0 THEN STATUS_flash VEC_word$("LEFT CENTER RIGHT TOP MIDDLE BOTTOM ACROSS DOWN", op) + _IIF(VECG_BN = 1, ": ON THE SCREEN", ": " + _TOSTR$(VECG_BN) + " THINGS")
+END SUB
+
+''
+' Commands that are about the things while the tool is in hand. TRUE = done here.
+FUNCTION RIPS_cmd_filter% (act AS INTEGER)
+    DIM i AS LONG
+    SELECT CASE act
+        CASE 306, 308, 310, 307, 707, 1901 TO 1908
+        CASE ELSE: EXIT FUNCTION
+    END SELECT
+    IF RIPS_on% = 0 THEN EXIT FUNCTION
+    IF act = 310 THEN
+        IF CURRENT_TOOL% <> TOOL_RIP_SELECT THEN EXIT FUNCTION
+        IF RIPS_read% THEN FOR i = 0 TO RIPS.n - 1: RIPS_SEL(i) = -1: NEXT i
+        RIPS_cmd_filter% = -1: RIPS_redraw: EXIT FUNCTION
+    END IF
+    IF RIPS_picked& = 0 _ORELSE MULTI_SELECT_COUNT% > 1 THEN EXIT FUNCTION
+    RIPS_cmd_filter% = -1
+    SELECT CASE act
+        CASE 306, 308: RIPS_delete
+        CASE 307: RIPS_none: RIPS_redraw
+        CASE 707: RIPS_duplicate
+        CASE ELSE: RIPS_align act - 1901
+    END SELECT
+END FUNCTION
+
+' =============================================================================
+' THE POINTER
+' =============================================================================
+
+''
+' The handle of the one region or button that is picked under the pointer. TRUE = there is one.
+FUNCTION RIPS_handle% (hx AS INTEGER, hy AS INTEGER)
+    DIM i AS LONG, u AS INTEGER, v AS INTEGER, r AS DOUBLE
+    i = RIPS_one&: IF i < 0 THEN EXIT FUNCTION
+    IF rip_ed_n&(i, RIPS_IS) > RIPS_BUTTON THEN EXIT FUNCTION
+    r = 5 / _MAX(.1, SCRN.zoom!)
+    FOR u = -1 TO 1
+        FOR v = -1 TO 1
+            IF u <> 0 _ORELSE v <> 0 THEN
+                IF ABS(MOUSE.FX - (rip_ed_n&(i, RIPS_X0) + (rip_ed_n&(i, RIPS_X1) + 1 - rip_ed_n&(i, RIPS_X0)) * (u + 1) / 2)) <= r _ANDALSO ABS(MOUSE.FY - (rip_ed_n&(i, RIPS_Y0) + (rip_ed_n&(i, RIPS_Y1) + 1 - rip_ed_n&(i, RIPS_Y0)) * (v + 1) / 2)) <= r THEN hx = u: hy = v: RIPS_handle% = -1: EXIT FUNCTION
+            END IF
+        NEXT v
+    NEXT u
+END FUNCTION
+
+SUB RIPS_mouse
+    IF MOUSE.B1% _ANDALSO MOUSE.OLD_B1% = 0 THEN
+        RIPS_press
+    ELSEIF MOUSE.B1% THEN
+        RIPS_hold
+    ELSEIF RIPS.mode THEN
+        RIPS_release
+    END IF
+END SUB
+
+SUB RIPS_press
+    DIM h AS LONG, t AS DOUBLE
+    RIPS.mode = RIPS_DO_DONE
+    IF REGION_hit_test%(MOUSE.RAW_X%, MOUSE.RAW_Y%) > REGION_CANVAS THEN EXIT SUB
+    LPP_commit
+    IF RIPS_read% = 0 THEN EXIT SUB
+    RIPS.moved = 0: RIPS.dx = 0: RIPS.dy = 0: RIPS.px = MOUSE.X%: RIPS.py = MOUSE.Y%: RIPS.qx = RIPS.px: RIPS.qy = RIPS.py: t = TIMER(.001)
+    IF MODIFIERS.shift% = 0 _ANDALSO MODIFIERS.alt% = 0 THEN IF RIPS_handle%(RIPS.hx, RIPS.hy) THEN RIPS.mode = RIPS_DO_SIZE: RIPS.thing = RIPS_one&: EXIT SUB
+    h = -1: IF MODIFIERS.alt% THEN h = RIPS_one&
+    h = rip_ed_at&(MOUSE.UNSNAPPED_X%, MOUSE.UNSNAPPED_Y%, h)
+    IF h < 0 THEN
+        IF MODIFIERS.shift% = 0 THEN RIPS_none
+        RIPS.mode = RIPS_DO_BAND: RIPS.lastT = 0: RIPS_redraw: EXIT SUB
+    END IF
+    IF RIPS.lastK = h _ANDALSO t >= RIPS.lastT _ANDALSO t - RIPS.lastT < .4 _ANDALSO MODIFIERS.shift% = 0 _ANDALSO MODIFIERS.alt% = 0 THEN
+        RIPS.lastT = 0: RIPS_none: RIPS_SEL(h) = -1: RIPS_type: EXIT SUB
+    END IF
+    RIPS.lastT = t: RIPS.lastK = h
+    IF MODIFIERS.shift% THEN
+        RIPS_SEL(h) = (RIPS_SEL(h) = 0)
+    ELSEIF RIPS_SEL(h) = 0 _ORELSE MODIFIERS.alt% <> 0 THEN
+        RIPS_none: RIPS_SEL(h) = -1
+    END IF
+    IF RIPS_SEL(h) THEN RIPS.mode = RIPS_DO_MOVE
+    RIPS_say
+    RIPS_redraw
+END SUB
+
+''
+' What is picked, in the status bar.
+SUB RIPS_say
+    DIM i AS LONG
+    i = RIPS_one&
+    IF i < 0 THEN
+        IF RIPS_picked& > 1 THEN STATUS_flash RIPS_name$ + " SELECTED"
+    ELSEIF rip_ed_n&(i, RIPS_IS) <= RIPS_BUTTON THEN
+        STATUS_flash _TRIM$(RIPS_name$ + " " + RIPS_str$(i, RIPS_S_LABEL)) + ": " + _IIF(rip_ed_str_len&(i, RIPS_S_SENDS), "SENDS " + RIPS_str$(i, RIPS_S_SENDS), "SENDS NOTHING")
+    ELSE
+        STATUS_flash _TRIM$(RIPS_name$ + " " + RIPS_str$(i, RIPS_S_TEXT))
+    END IF
+END SUB
+
+''
+' Its text field takes the keyboard (GUI/RIP-PROPS, once the panel shows it).
+SUB RIPS_type
+    DIM i AS LONG
+    i = RIPS_one&: IF i < 0 THEN EXIT SUB
+    IF rip_ed_n&(i, RIPS_IS) > RIPS_TEXT THEN EXIT SUB
+    IF LPP.visible = 0 THEN CMD_execute_action LPP_ACT_PANEL
+    RIPS.focus = -1: RIPS_redraw
+END SUB
+
+''
+' The box the handle drags thing RIPS.thing to.
+SUB RIPS_sized (x0 AS LONG, y0 AS LONG, x1 AS LONG, y1 AS LONG)
+    x0 = rip_ed_n&(RIPS.thing, RIPS_X0): y0 = rip_ed_n&(RIPS.thing, RIPS_Y0): x1 = rip_ed_n&(RIPS.thing, RIPS_X1): y1 = rip_ed_n&(RIPS.thing, RIPS_Y1)
+    IF RIPS.hx < 0 THEN x0 = _MAX(0, _MIN(x0 + RIPS.qx - RIPS.px, x1 - 3)) ELSE IF RIPS.hx > 0 THEN x1 = _MIN(VRP_W - 1, _MAX(x1 + RIPS.qx - RIPS.px, x0 + 3))
+    IF RIPS.hy < 0 THEN y0 = _MAX(0, _MIN(y0 + RIPS.qy - RIPS.py, y1 - 3)) ELSE IF RIPS.hy > 0 THEN y1 = _MIN(VRP_H - 1, _MAX(y1 + RIPS.qy - RIPS.py, y0 + 3))
+END SUB
+
+''
+' The recording the drag makes, as rip_ed_out has it: its length, -1 = as it was.
+FUNCTION RIPS_drag&
+    DIM x0 AS LONG, y0 AS LONG, x1 AS LONG, y1 AS LONG
+    RIPS_drag& = -1
+    IF RIPS.mode = RIPS_DO_SIZE THEN
+        RIPS_sized x0, y0, x1, y1: RIPS_drag& = rip_ed_box&(RIPS.thing, x0, y0, x1, y1)
+    ELSEIF RIPS.mode = RIPS_DO_MOVE THEN
+        RIPS_give 0, 0
+        RIPS.dx = rip_ed_fit&(RIPS.qx - RIPS.px, RIPS.qy - RIPS.py, 0): RIPS.dy = rip_ed_fit&(RIPS.qx - RIPS.px, RIPS.qy - RIPS.py, 1)
+        RIPS_give RIPS.dx, RIPS.dy: RIPS_drag& = rip_ed_do&(0)
+    END IF
+END FUNCTION
+
+SUB RIPS_hold
+    DIM n AS LONG
+    IF RIPS.mode = RIPS_DO_NONE _ORELSE RIPS.mode = RIPS_DO_DONE THEN EXIT SUB
+    IF RIPS.moved = 0 THEN
+        IF ABS(MOUSE.X% - RIPS.px) * SCRN.zoom! < 3 _ANDALSO ABS(MOUSE.Y% - RIPS.py) * SCRN.zoom! < 3 THEN EXIT SUB
+        RIPS.moved = -1: RIPS.lastT = 0
+    END IF
+    IF RIPS.qx = MOUSE.X% _ANDALSO RIPS.qy = MOUSE.Y% THEN EXIT SUB
+    RIPS.qx = MOUSE.X%: RIPS.qy = MOUSE.Y%
+    n = RIPS_drag&
+    IF n >= 0 THEN
+        RIPS_OUT = RIPS_made$(n): VRP_font
+        rip_live RIPS_OUT, LEN(RIPS_OUT), VRP_W, VRP_H, 0
+        RIPL_put CURRENT_LAYER%
+    END IF
+    RIPS_redraw
+END SUB
+
+SUB RIPS_release
+    DIM m AS INTEGER, i AS LONG, n AS LONG, none AS STRING
+    m = RIPS.mode: RIPS_OUT = ""
+    IF RIPS.moved _ANDALSO m = RIPS_DO_BAND THEN ' what lies in the box
+        FOR i = 0 TO RIPS.n - 1
+            IF rip_ed_n&(i, RIPS_X0) >= _MIN(RIPS.px, RIPS.qx) _ANDALSO rip_ed_n&(i, RIPS_Y0) >= _MIN(RIPS.py, RIPS.qy) _ANDALSO rip_ed_n&(i, RIPS_X1) <= _MAX(RIPS.px, RIPS.qx) _ANDALSO rip_ed_n&(i, RIPS_Y1) <= _MAX(RIPS.py, RIPS.qy) THEN RIPS_SEL(i) = -1
+        NEXT i
+        RIPS_say
+    ELSEIF RIPS.moved _ANDALSO (m = RIPS_DO_MOVE _ORELSE m = RIPS_DO_SIZE) THEN
+        n = RIPS_drag&
+        IF RIPS_made$(n) = RIPL_src$(CURRENT_LAYER%) THEN RIPL_render CURRENT_LAYER% ELSE RIPS_take n, _IIF(m = RIPS_DO_MOVE, "Move", "Size"), 0, none
+    END IF
+    RIPS.mode = RIPS_DO_NONE: RIPS.dx = 0: RIPS.dy = 0
+    RIPS_redraw
+END SUB
+
+''
+' Esc: a drag taken back, else nothing picked. TRUE = it took the key.
+FUNCTION RIPS_escape%
+    IF RIPS_on% = 0 THEN EXIT FUNCTION
+    IF RIPS.mode <> RIPS_DO_NONE _ANDALSO RIPS.mode <> RIPS_DO_DONE THEN
+        RIPS.mode = RIPS_DO_DONE: RIPS.dx = 0: RIPS.dy = 0: RIPS_OUT = "": RIPL_render CURRENT_LAYER%
+    ELSEIF RIPS_picked& THEN
+        RIPS_none
+    ELSE
+        EXIT FUNCTION
+    END IF
+    RIPS_escape% = -1: RIPS_redraw
+END FUNCTION
+
+''
+' Every frame: a drag whose layer or tool went away is dropped.
+SUB RIPS_tick
+    DIM s AS INTEGER
+    IF RIPS.mode = RIPS_DO_NONE THEN EXIT SUB
+    IF CURRENT_TOOL% = TOOL_RIP_SELECT _ANDALSO LAYERS(CURRENT_LAYER%).historyId& = RIPS.layerId THEN EXIT SUB
+    RIPS.mode = RIPS_DO_NONE: RIPS.dx = 0: RIPS.dy = 0
+    IF LEN(RIPS_OUT) = 0 THEN EXIT SUB
+    RIPS_OUT = "": s = HISTORY_find_layer_slot_by_id%(RIPS.layerId)
+    IF s THEN IF RIPL_is%(s) THEN RIPL_render s
+END SUB
+
+''
+' The places that can be clicked, dashed, each with what it sends; what is picked in a whole line, its
+' handles. Over the picture, never in it.
+SUB RIPS_overlay (dx AS LONG, dy AS LONG)
+    DIM i AS LONG, k AS LONG, one AS LONG, x1 AS LONG, y1 AS LONG, x2 AS LONG, y2 AS LONG, z AS DOUBLE, c AS _UNSIGNED LONG, t AS STRING, oldFont AS LONG, u AS INTEGER, v AS INTEGER, s AS INTEGER
+    IF RIPS_read% = 0 THEN EXIT SUB
+    z = SCRN.zoom!: oldFont = _FONT: _FONT 8: one = RIPS_one&: s = 3
+    FOR i = 0 TO RIPS.n - 1
+        k = rip_ed_n&(i, RIPS_IS)
+        IF k <= RIPS_BUTTON _ORELSE RIPS_SEL(i) <> 0 THEN
+            x1 = rip_ed_n&(i, RIPS_X0): y1 = rip_ed_n&(i, RIPS_Y0): x2 = rip_ed_n&(i, RIPS_X1): y2 = rip_ed_n&(i, RIPS_Y1): t = ""
+            IF k <= RIPS_BUTTON THEN t = RIPS_str$(i, RIPS_S_SENDS)
+            IF RIPS.moved _ANDALSO RIPS_SEL(i) <> 0 THEN
+                IF RIPS.mode = RIPS_DO_MOVE THEN x1 = x1 + RIPS.dx: x2 = x2 + RIPS.dx: y1 = y1 + RIPS.dy: y2 = y2 + RIPS.dy
+                IF RIPS.mode = RIPS_DO_SIZE THEN RIPS_sized x1, y1, x2, y2
+            END IF
+            x1 = dx + INT(x1 * z): y1 = dy + INT(y1 * z): x2 = dx + INT((x2 + 1) * z) - 1: y2 = dy + INT((y2 + 1) * z) - 1
+            c = _IIF(RIPS_SEL(i), THEME.TRANSFORM_FRAME_HANDLE_COLOR~&, THEME.TRANSFORM_FRAME_COLOR~&)
+            LINE (x1, y1)-(x2, y2), _RGB32(30, 30, 30), B
+            LINE (x1, y1)-(x2, y2), c, B, _IIF(RIPS_SEL(i), &HFFFF, &HF0F0)
+            IF LEN(t) > 0 _ANDALSO x2 - x1 > LEN(t) * 8 + 6 _ANDALSO y2 - y1 > 14 THEN RIPS_tag x1, y1, t, c
+            IF i = one _ANDALSO k <= RIPS_BUTTON _ANDALSO CURRENT_TOOL% = TOOL_RIP_SELECT THEN
+                FOR u = 0 TO 2
+                    FOR v = 0 TO 2
+                        IF u <> 1 _ORELSE v <> 1 THEN
+                            LINE (x1 + (x2 - x1) * u \ 2 - s, y1 + (y2 - y1) * v \ 2 - s)-(x1 + (x2 - x1) * u \ 2 + s, y1 + (y2 - y1) * v \ 2 + s), _RGB32(30, 30, 30), BF
+                            LINE (x1 + (x2 - x1) * u \ 2 - s + 1, y1 + (y2 - y1) * v \ 2 - s + 1)-(x1 + (x2 - x1) * u \ 2 + s - 1, y1 + (y2 - y1) * v \ 2 + s - 1), THEME.TRANSFORM_FRAME_HANDLE_COLOR~&, BF
+                        END IF
+                    NEXT v
+                NEXT u
+            END IF
+        END IF
+    NEXT i
+    IF RIPL.on1 = 1 _ANDALSO RIPL.tool = TOOL_RIP_REGION THEN ' the region being drawn
+        x1 = _MIN(RIPL_X(1), RIPL_X(2)): y1 = _MIN(RIPL_Y(1), RIPL_Y(2)): x2 = _MAX(RIPL_X(1), RIPL_X(2)): y2 = _MAX(RIPL_Y(1), RIPL_Y(2)): c = THEME.TRANSFORM_FRAME_COLOR~&
+    ELSEIF RIPS.mode = RIPS_DO_BAND _ANDALSO RIPS.moved <> 0 THEN
+        x1 = _MIN(RIPS.px, RIPS.qx): y1 = _MIN(RIPS.py, RIPS.qy): x2 = _MAX(RIPS.px, RIPS.qx): y2 = _MAX(RIPS.py, RIPS.qy): c = THEME.TRANSFORM_FRAME_HANDLE_COLOR~&
+    ELSE
+        _FONT oldFont: EXIT SUB
+    END IF
+    x1 = dx + INT(x1 * z): y1 = dy + INT(y1 * z): x2 = dx + INT((x2 + 1) * z) - 1: y2 = dy + INT((y2 + 1) * z) - 1
+    LINE (x1, y1)-(x2, y2), _RGB32(30, 30, 30), B: LINE (x1, y1)-(x2, y2), c, B, _IIF(RIPS.mode = RIPS_DO_BAND, &HF0F0, &HFFFF)
+    IF RIPL.on1 = 1 _ANDALSO x2 - x1 > LEN(RIPL_SENDS) * 8 + 6 _ANDALSO y2 - y1 > 14 _ANDALSO LEN(RIPL_SENDS) > 0 THEN RIPS_tag x1, y1, RIPL_SENDS, c
+    _FONT oldFont
+END SUB
+
+SUB RIPS_tag (x AS LONG, y AS LONG, t AS STRING, c AS _UNSIGNED LONG)
+    LINE (x, y)-(x + LEN(t) * 8 + 2, y + 9), c, BF
+    COLOR _IIF(_RED32(c) * 3 + _GREEN32(c) * 6 + _BLUE32(c) > 1300, _RGB32(0, 0, 0), _RGB32(255, 255, 255)), 0
+    _PRINTSTRING (x + 2, y + 1), t
+END SUB
+
+FUNCTION RIPS_dump$
+    DIM s AS STRING, i AS LONG
+    IF RIPS_on% = 0 THEN EXIT FUNCTION
+    s = "RIPE" + STR$(RIPS.n) + STR$(RIPS_picked&) + STR$(RIPS.mode) + CHR$(10)
+    FOR i = 0 TO _MIN(RIPS.n, 40) - 1
+        s = s + "RIPEB" + STR$(i) + STR$(rip_ed_n&(i, 0)) + STR$(rip_ed_n&(i, 1)) + STR$(rip_ed_n&(i, 2)) + STR$(rip_ed_n&(i, 3)) + STR$(rip_ed_n&(i, 4)) + STR$(ABS(RIPS_SEL(i))) + " " + RIPS_str$(i, RIPS_S_NAME) + CHR$(10)
+    NEXT i
+    RIPS_dump$ = s
+END FUNCTION
