@@ -46,18 +46,18 @@ and where they sit: `DEV/layer-icons/layer-types-labelled.png` and `row-layout-m
 
 | File | Layer | Today |
 |---|---|---|
-| `layer-type-text.png` | Text | `[T]` in letters |
-| `layer-type-textmode.png` | TEXTMODE (all four kinds) | `[T]`, the same as Text |
-| `layer-type-draw-string.png` | DRAW STRING | the CODE icon |
-| `layer-type-vector.png` | Vector | drawn in code |
-| `layer-type-rip.png` | RIP | drawn in code |
-| `layer-type-teletext.png` | Teletext | drawn in code |
-| `layer-type-3d.png` | 3D | drawn in code |
-| `layer-type-shader.png` | Shader | drawn in code |
-| `layer-type-ai.png` | AI | `[AI]` in letters |
-| `layer-type-clip.png` | Clip (AnimBrush) | `[C]` in letters |
-| `layer-type-symbol.png` | Symbol | a tinted row |
-| `layer-type-instance.png` | Symbol instance | a darker row |
+| `layer-type-text.png` | Text | Done 2026-12-24 |
+| `layer-type-textmode.png` | TEXTMODE (all four kinds) | Done 2026-12-24 |
+| `layer-type-draw-string.png` | DRAW STRING | Done 2026-12-24 |
+| `layer-type-vector.png` | Vector | Done 2026-12-24 |
+| `layer-type-rip.png` | RIP | Done 2026-12-24 |
+| `layer-type-teletext.png` | Teletext | Done 2026-12-24 |
+| `layer-type-3d.png` | 3D | Done 2026-12-24 |
+| `layer-type-shader.png` | Shader | Done 2026-12-24 |
+| `layer-type-ai.png` | AI | Done 2026-12-24 |
+| `layer-type-clip.png` | Clip (AnimBrush) | Done 2026-12-24 |
+| `layer-type-symbol.png` | Symbol | Done 2026-12-24 |
+| `layer-type-symbol-instance.png` | Symbol instance | Done 2026-12-24 |
 
 | File | Size | Means | Today |
 |---|---|---|---|
