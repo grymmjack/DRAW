@@ -17,6 +17,9 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **AI window**: GENERATE, TOOLS, STYLES and PROMPTS are tabs of one window. SHOW COMMAND shows what will run, KEEP THIS ONE saves a prompt, and CANCEL takes back what you changed in the lists (manual Ch. 21).
 - **EXPORT LAYERS** is a new window: the files it will write are listed beside the options, with their sizes, and unticking one leaves it out of this export (manual Ch. 10).
 - **NEW IMAGE** is a new window: two wide columns of sections that fold, FIND, ONLY SET to see what a preset really sets, and a number beside every slider. It opens twice as fast (manual Ch. 10).
+- **CONVERT TO ANSI / ASCII / PETSCII** is a new window: all options in one column, a number box beside every slider, and a yellow line you drag across the preview, source on one side and text on the other. **LAST USED** brings back your last conversion's settings (manual Ch. 7).
+- A middle-click for a default no longer leaves the window scrolling with the mouse.
+- A quick double-click in a dialog counts even when DRAW is busy drawing.
 - DRAW again tells you when a file you save over is read-only.
 - **AI layers** remember the command and the date they were made with, in the `.draw`.
 - **EXPORT dialog** (File > EXPORT..., `Alt+Shift+E`; manual Ch. 27): one place for every file DRAW writes, with tabs for common formats, machines, QuickBASIC and text art, the picture before and after, and presets you can share (`.xep`, `--export-preset`). It opens on the machine the picture was made for. The File and Layer menus are regrouped: EXPORT PART, MORE EXPORTS and NEW LAYER OF KIND.

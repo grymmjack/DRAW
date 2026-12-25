@@ -20,7 +20,7 @@
 #     (more of the dialog - sliders, the preview's zoom, presets:
 #     textmode-convert-presets.sh)
 #   6 9PX; 7 kaleidotron's controls (ROWS / sizes, AUTO HEIGHT, BLOCKS, CHARS, INVERT,
-#     USE ONLY, PETSCII's PALETTE); 8 the B | A split, preset < > / wheel, each kind's
+#     USE ONLY, PETSCII's PALETTE); 8 the preview's yellow line / BOTH / TEXT / SOURCE, preset < > / wheel, each kind's
 #     own preset, BLOCKS locks, Image > CONVERT TO
 #
 # Dumps: <dump>.tconv (TCD open result kind cols rows gw gh bg ms sat con | TCS cells
@@ -30,7 +30,7 @@
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE
 # =============================================================================
 # QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
-source "$DRAW_ROOT/QA/dock-lib.sh"
+source "$DRAW_ROOT/QA/dock-lib.sh"; source "$DRAW_ROOT/QA/convert-lib.sh"
 
 info "=== CONVERT TO ANSI / ASCII / PETSCII ==="
 TC_DIR="/tmp/draw-qa-tconv-$$"
@@ -40,13 +40,7 @@ magick -size 320x192 xc:none \
     -fill '#FFFFFF' -draw 'rectangle 0,96 319,103' -fill '#000000' -draw 'rectangle 0,104 319,111' \
     -fill '#7F7F7F' -draw 'rectangle 0,112 319,127' "PNG32:$TC_DIR/pic.png" || { fail "magick could not make the picture"; exit 0; }
 
-TC_F="$DK_DUMP.tconv"
-tcd() { grep -m1 '^TCD ' "$TC_F" 2>/dev/null | cut -d' ' -f2-; } # open result kind cols rows gw gh bg ms
 tcs() { grep -m1 '^TCS ' "$TC_F" 2>/dev/null | cut -d' ' -f2-; } # cells glyphs clear
-tc_click() { # CONTROL
-    local l x y w h; l=$(grep -m1 "^TCC $1 " "$TC_F" 2>/dev/null) || { fail "CONVERT: no control $1"; return 1; }
-    read -r _ _ x y w h _ <<< "$l"; click $(( x + w / 2 )) $(( y + h / 2 )); wait_for 0.6 "click $1"
-}
 tg_read() { read -r _ G_SLOT G_COLS G_ROWS G_CW G_CH G_KIND G_ICE _ <<< "$(grep -m1 '^TMG ' "$DK_DUMP")"; }
 tr_row() { local l n; for n in 1 2 3 4 5; do l=$(grep -m1 "^TMR $1 " "$DK_DUMP" 2>/dev/null) && break; sleep 0.1; done; sed 's/^[^|]*|//' <<< "$l"; }
 tmc() { grep -m1 '^TMC ' "$DK_DUMP" | cut -d' ' -f4-; } # ch fg bg flags of the cell left of the cursor
@@ -92,6 +86,8 @@ fi
 read -r S_N S_G S_C <<< "$(tcs)"
 (( S_N == 480 && S_C == 160 && S_G >= 3 )) && pass "the preview's cells: 480, 160 see-through (rows 8-11), $S_G glyphs" || fail "preview: TCS [$(tcs)]"
 screenshot "textmode-convert-ansi"
+tcdis() { awk -v n="$1" '$1=="TCC" && $2==n {print $7; exit}' "$TC_F"; } # CONTROL: 1 = greyed
+[[ "$(tcdis FIT)" == 1 ]] && pass "FIT THE PICTURE greyed: it fits" || fail "FIT dis [$(tcdis FIT)]"
 
 # 2 CONVERT
 tc_click CONVERT; wait_for 1.0 "converted"; dk_park; dk_settle; tg_read
@@ -144,7 +140,6 @@ cmd "Convert to ANSI"
 key Tab; wait_for 0.6 "Tab"
 [[ "$(tcd | cut -d' ' -f3)" == 1 ]] && pass "Tab: the next kind (ASCII)" || fail "tab: TCD [$(tcd)]"
 key Tab; key Tab; wait_for 0.6 "Tab Tab"
-tc_mid() { local l x y w h; l=$(grep -m1 "^TCC $1 " "$TC_F" 2>/dev/null) || { fail "CONVERT: no control $1"; return 1; }; read -r _ _ x y w h _ <<< "$l"; echo "$(( x + w / 2 )) $(( y + h / 2 ))"; }
 tck() { awk -v k="$1" '$1=="TCK" && $2==k {print $3; exit}' "$TC_F"; } # KEY: its value x 100
 read -r mx my <<< "$(tc_mid V:COLUMNS)"; shift_scroll_up "$mx" "$my"; wait_for 0.8 "Shift+wheel COLUMNS"
 [[ "$(tcd | cut -d' ' -f4-5)" == "50 15" ]] && pass "Shift+wheel on COLUMNS: +10, 50 x 15 (the rows keep the shape)" || fail "shift+wheel cols: TCD [$(tcd)]"
@@ -188,7 +183,6 @@ key Escape; wait_for 0.5 "editing ends"; dk_park; key ctrl+z; wait_for 1.0 "undo
 #   PALETTE (the layer gets it). TCM view allowed hex | TCG x y cw ch | TCO |only-hex
 tcm() { grep -m1 '^TCM ' "$TC_F" 2>/dev/null | cut -d' ' -f2-; }
 tco() { grep -m1 '^TCO ' "$TC_F" 2>/dev/null | sed 's/^TCO |//'; }
-tcdis() { awk -v n="$1" '$1=="TCC" && $2==n {print $7; exit}' "$TC_F"; } # CONTROL: 1 = greyed
 N1=$(nlayers); rm -f "$TC_F"
 cmd "Convert to ANSI"
 [[ "$(tcn)" == "1 9" ]] && tc_click NINE # (9PX from section 6: off again, 8 px cells)
@@ -225,6 +219,7 @@ read -r _ PG_X PG_Y PG_W PG_H <<< "$(grep -m1 '^TCG ' "$TC_F")"
 screenshot "textmode-convert-chars"
 tc_click PK:NONE
 [[ "$(tcm | cut -d' ' -f2)" == 0 && "$(tcs | cut -d' ' -f2)" == 1 ]] && pass "NONE: no characters - every cell a space" || fail "none: TCM [$(tcm)] TCS [$(tcs)]"
+read -r _ PG_X PG_Y PG_W PG_H <<< "$(grep -m1 '^TCG ' "$TC_F")" # (NONE may have scrolled the column)
 click $(( PG_X + 11 * PG_W + PG_W / 2 )) $(( PG_Y + 13 * PG_H + PG_H / 2 )); wait_for 0.8 "click code 219 on the grid"
 M_HEX=$(tcm | cut -d' ' -f3)
 [[ "$(tcm | cut -d' ' -f2)|${M_HEX:54:1}" == "1|1" ]] && pass "a click on the grid: the full block (219) allowed" || fail "grid click: TCM [$(tcm)]"
@@ -233,8 +228,8 @@ tc_click PK:ALL
 [[ "$(tcm | cut -d' ' -f2)|$(tcs | cut -d' ' -f2)" == "256|$GL0" ]] && pass "ALL: every character, the result as before" || fail "all: TCM [$(tcm)] TCS [$(tcs)] (want $GL0 glyphs)"
 key Tab; wait_for 0.6 "Tab (ASCII)"
 [[ "$(tcdis W:1)" == 1 ]] && pass "ASCII: BLOCKS is ANSI's (greyed)" || fail "ascii W:1 dis [$(tcdis W:1)]"
-tc_click ONLY; wait_for 0.8 "the USE ONLY box"
-type_text "#."; wait_for 0.3 "typed"; key Return; wait_for 1.0 "USE ONLY"
+tc_click ONLY; wait_for 0.3 "the field"
+type_text "#."; wait_for 0.3 "typed"; key Tab; wait_for 1.0 "USE ONLY"
 [[ "$(tco)|$(tcdis A:BLOCKS)" == "232E|1" ]] && pass "USE ONLY '#.': kept, the character sets greyed" || fail "use only: TCO [$(tco)] A:BLOCKS dis [$(tcdis A:BLOCKS)]"
 GL=$(tcs | cut -d' ' -f2); (( GL >= 1 && GL <= 3 )) && pass "the result: '#', '.' and spaces ($GL glyphs)" || fail "use only result: TCS [$(tcs)]"
 tc_click ONLYX
@@ -250,7 +245,7 @@ key Escape; wait_for 0.5 "editing ends"; dk_park; key ctrl+z; wait_for 1.0 "undo
 (( $(nlayers) == N1 )) && pass "Ctrl+Z: the PETSCII layer goes" || fail "pepto undo: $(nlayers) layers (want $N1)"
 assert_no_crash
 
-# 8 round 4s (Rick 2026-12-08 evening): the B | A split preview, the preset < > and the
+# 8 round 4s (Rick 2026-12-08 evening): the source beside the text in the preview, the preset < > and the
 #   wheel on it, each kind its own preset (an ASCII one never shows for ANSI), AUTO HEIGHT
 #   off, the BLOCKS locks (a preset leaves a locked block as it is), Image > CONVERT TO
 #   (greyed on a TEXTMODE layer). TCV ... split wB wA | TCP mod |name | TCLK 9 x 0/1 | MENUX greyed ids
@@ -261,14 +256,20 @@ pkey() { local v; v=$(grep -m1 "^$2=" "$DRAW_ROOT/ASSETS/PRESETS/CONVERT/ANSI/$1
 N1=$(nlayers); rm -f "$TC_F"
 cmd "Convert to ANSI"
 read -r SP WB WA <<< "$(tcv)"
-[[ "$SP" == 100 && "$WB" == 0 ]] && pass "the preview starts all A (the text): split 100" || fail "split start: TCV [$(tcv)]"
-tc_click SPB; read -r SP WB WA <<< "$(tcv)"
-[[ "$SP" == 0 && "$WA" == 0 && "$WB" -gt 0 ]] && pass "B: all source ($WB px)" || fail "B: TCV [$(tcv)]"
-read -r mx my <<< "$(tc_mid S:SPLIT)"; middle_click "$mx" "$my"; wait_for 0.6 "middle-click SPLIT"; read -r SP WB WA <<< "$(tcv)"
-[[ "$SP" == 50 && "$WB" -gt 0 && "$WA" -gt 0 ]] && pass "middle-click SPLIT: side by side ($WB | $WA px)" || fail "split 50: TCV [$(tcv)]"
+(( SP == 50 && WB > 0 && WA > 0 && WB - WA <= 1 && WA - WB <= 1 )) && pass "the preview starts with the yellow line half way: source $WB px, text $WA px" || fail "line start: TCV [$(tcv)]"
+read -r PV_X PV_Y PV_W PV_H <<< "$(grep -m1 '^TCC PV ' "$TC_F" | cut -d' ' -f3-6)"
+drag $(( PV_X + PV_W / 2 )) $(( PV_Y + PV_H / 3 )) $(( PV_X + PV_W / 4 )) $(( PV_Y + PV_H / 3 )); wait_for 0.6 "the line dragged"; read -r SP WB WA <<< "$(tcv)"
+(( SP >= 74 && SP <= 76 && WA > WB * 2 )) && pass "the line dragged to a quarter: source $WB px, text $WA px" || fail "line dragged: TCV [$(tcv)]"
+screenshot "textmode-convert-line"
+tc_click VW:3; read -r SP WB WA <<< "$(tcv)"
+[[ "$WA" == 0 && "$WB" -gt 0 ]] && pass "SOURCE: all source ($WB px)" || fail "source: TCV [$(tcv)]"
+tc_click VW:1; read -r SP WB WA <<< "$(tcv)"
+[[ "$SP" == 50 && "$WB" -gt 0 && "$WA" -gt 0 ]] && pass "BOTH: side by side ($WB | $WA px)" || fail "split 50: TCV [$(tcv)]"
 screenshot "textmode-convert-split"
-tc_click SPA; read -r SP WB WA <<< "$(tcv)"
-[[ "$SP" == 100 && "$WB" == 0 ]] && pass "A: all text again" || fail "A: TCV [$(tcv)]"
+tc_click VW:2; read -r SP WB WA <<< "$(tcv)"
+[[ "$WB" == 0 && "$WA" -gt 0 ]] && pass "TEXT: all text" || fail "text: TCV [$(tcv)]"
+tc_click VW:0; read -r mx my <<< "$(tc_mid PV)"; middle_click "$mx" "$my"; wait_for 0.6 "middle-click"; read -r SP WB WA <<< "$(tcv)"
+[[ "$SP" == 50 ]] && pass "YELLOW LINE, middle-click: half way again" || fail "line back: TCV [$(tcv)]"
 tc_click AUTOH
 tc_click G:80X25; tc_click FIT
 [[ "$(tcd | cut -d' ' -f4-5)" == "40 12" ]] && pass "AUTO HEIGHT off: FIT is the canvas fit at once" || fail "autoh off fit: TCD [$(tcd)]"

@@ -10,7 +10,7 @@
 # A 320 x 192 picture (red | blue halves over grey).
 #   1 the dialog fits the window: opened on PETSCII (the shortest), then Tab to
 #     ANSI (the tallest) - CONVERT / CANCEL stay inside it
-#   2 sliders: click the value to type it, drag the track to its end, double-click
+#   2 sliders: type into its box, drag the track to its end, double-click
 #     the track = its default, middle-click the value = its default
 #   3 the preview: 160 columns (1280 x 768 px) at 100% is bigger than the box -
 #     scrollbars, drag to pan, Shift+wheel sideways, Ctrl+wheel zooms, SMOOTH off
@@ -28,7 +28,7 @@
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE
 # =============================================================================
 # QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
-source "$DRAW_ROOT/QA/dock-lib.sh"
+source "$DRAW_ROOT/QA/dock-lib.sh"; source "$DRAW_ROOT/QA/convert-lib.sh"
 
 info "=== CONVERT TO: sliders, preview zoom, presets ==="
 TC_DIR="/tmp/draw-qa-tcp-$$"
@@ -42,19 +42,12 @@ PDIR="$XDG_DATA_HOME/DRAW/CONVERT-PRESETS"
 magick -size 320x192 xc:'#7F7F7F' \
     -fill '#AA0000' -draw 'rectangle 0,0 159,95' -fill '#0000AA' -draw 'rectangle 160,0 319,95' "PNG32:$TC_DIR/pic.png" || { fail "magick could not make the picture"; exit 0; }
 
-TC_F="$DK_DUMP.tconv"
-tcd() { grep -m1 '^TCD ' "$TC_F" 2>/dev/null | cut -d' ' -f2-; }
 tck() { awk -v k="$1" '$1=="TCK" && $2==k {print $3; exit}' "$TC_F" 2>/dev/null; } # KEY: value x 100
 tcv() { grep -m1 '^TCV ' "$TC_F" 2>/dev/null | cut -d' ' -f2-; }                     # zoom aa panx pany pvw pvh fullw fullh
 tcp() { grep -m1 '^TCP ' "$TC_F" 2>/dev/null | cut -d' ' -f2-; }                     # mod |name
 tcl() { grep -m1 '^TCL ' "$TC_F" 2>/dev/null | cut -d' ' -f2-; }                     # open x y w rowh top n
 tc_has() { grep -q "^TCC $1 " "$TC_F" 2>/dev/null; }
-tc_rect() { local l; l=$(grep -m1 "^TCC $1 " "$TC_F" 2>/dev/null) || { fail "CONVERT: no control $1"; return 1; }; read -r _ _ R_X R_Y R_W R_H _ <<< "$l"; }
-tc_mid() { tc_rect "$1" || return 1; echo "$(( R_X + R_W / 2 )) $(( R_Y + R_H / 2 ))"; }
-tc_click() { local mx my; read -r mx my <<< "$(tc_mid "$1")" || return 1; click "$mx" "$my"; wait_for 0.6 "click $1"; }
-tc_type() { # CONTROL VALUE: click the value box, type into the box that opens
-    tc_click "$1"; wait_for 0.8 "the input box"; key ctrl+a; type_text "$2"; wait_for 0.3 "typed"; key Return; wait_for 1.0 "typed $2"
-}
+tc_rect() { local l; tc_show "$1"; l=$(grep -m1 "^TCC $1 " "$TC_F" 2>/dev/null) || { fail "CONVERT: no control $1"; return 1; }; read -r _ _ R_X R_Y R_W R_H _ <<< "$l"; }
 answer_yes() { wait_for 0.8 "the question"; key Return; wait_for 1.0 "answered"; }
 nlayers() { grep -c '^LAYERN ' "$DK_DUMP"; }
 cmd() { # NAME: the command palette runs it
@@ -93,16 +86,26 @@ screenshot "convert-presets-ansi"
 
 # 2 sliders
 tc_type V:DITHER 0.55
-[[ "$(tck DITHER)" == 55 ]] && pass "click the value, type 0.55: DITHER 0.55" || fail "typed dither: $(tck DITHER)"
+[[ "$(tck DITHER)" == 55 ]] && pass "type 0.55 in the box: DITHER 0.55" || fail "typed dither: $(tck DITHER)"
 tc_rect S:DETAIL; drag $(( R_X + R_W / 2 )) $(( R_Y + R_H / 2 )) $(( R_X + R_W + 40 )) $(( R_Y + R_H / 2 )); wait_for 0.8 "dragged"
 [[ "$(tck DETAIL)" == 500 ]] && pass "drag the DETAIL track past its end: 5 (its top)" || fail "drag detail: $(tck DETAIL)"
 read -r mx my <<< "$(tc_mid S:DETAIL)"; double_click "$mx" "$my"; wait_for 0.8 "double-click"
 [[ "$(tck DETAIL)" == 100 ]] && pass "double-click the track: DETAIL back to 1" || fail "dblclick detail: $(tck DETAIL)"
+# (two presses 20 ms apart come inside one frame: DIALOG_poll_mouse gives each its own)
+if [[ "$(uname -s)" == Linux ]]; then
+    FAST=""
+    for n in 1 2 3 4; do
+        drag $(( R_X + R_W / 4 )) $(( R_Y + R_H / 2 )) $(( R_X + R_W + 40 )) $(( R_Y + R_H / 2 )); wait_real 0.5 "dragged"
+        _qa_to_screen_v "$mx" "$my"; read -r ax ay <<< "$_QTS"; xdotool mousemove "$ax" "$ay"; sleep 0.1
+        xdotool click --repeat 2 --delay 20 1; wait_real 0.7 "a very fast double-click"; FAST+="$(tck DETAIL) "
+    done
+    [[ "$FAST" == "100 100 100 100 " ]] && pass "a double-click faster than a frame counts too (4 of 4)" || fail "fast dblclick: DETAIL $FAST(want 100 each)"
+fi
 read -r mx my <<< "$(tc_mid V:DITHER)"; middle_click "$mx" "$my"; wait_for 0.8 "middle-click"
 [[ "$(tck DITHER)" == 30 ]] && pass "middle-click the value: DITHER back to 0.3" || fail "middle dither: $(tck DITHER)"
 read -r mx my <<< "$(tc_mid S:GAMMA)"; scroll_down "$mx" "$my"; wait_for 0.6 "wheel down"
 [[ "$(tck GAMMA)" == 99 ]] && pass "the wheel down on GAMMA: 0.99" || fail "wheel gamma: $(tck GAMMA)"
-tc_has ARESET && tc_click ARESET
+tc_click ARESET
 [[ "$(tck GAMMA)" == 100 ]] && pass "ADJUST > RESET: GAMMA 1 again" || fail "reset gamma: $(tck GAMMA)"
 assert_no_crash
 
@@ -114,7 +117,7 @@ read -r V_Z V_AA V_PX V_PY V_W V_H _ <<< "$(tcv)"
 (( V_Z == 2 && V_W < 1280 )) && pass "100%: bigger than the box (${V_W} x ${V_H})" || fail "zoom 100: TCV [$(tcv)]"
 tc_has HBAR && tc_has VBAR && pass "scrollbars both ways" || fail "scrollbars: $(grep -c '^TCC [HV]BAR' "$TC_F")"
 PX0=$V_PX; PY0=$V_PY
-tc_rect PV; drag $(( R_X + R_W / 2 )) $(( R_Y + R_H / 2 )) $(( R_X + R_W / 2 - 60 )) $(( R_Y + R_H / 2 - 30 )); wait_for 0.8 "panned"
+tc_rect PV; drag $(( R_X + R_W / 4 * 3 )) $(( R_Y + R_H / 2 )) $(( R_X + R_W / 4 * 3 - 60 )) $(( R_Y + R_H / 2 - 30 )); wait_for 0.8 "panned"
 read -r _ _ V_PX V_PY _ <<< "$(tcv)"
 (( V_PX == PX0 + 60 && V_PY == PY0 + 30 )) && pass "drag the preview: panned 60, 30" || fail "pan: $PX0,$PY0 -> $V_PX,$V_PY"
 PX0=$V_PX
@@ -131,6 +134,11 @@ tc_click AA; tc_click Z:FIT; tc_click FIT
 assert_no_crash
 
 # 4 presets
+tc_type V:CONTRAST 0.5; tc_click W:2; tc_click PK:NONE; tc_click RESET
+[[ "$(tck CONTRAST)|$(grep -m1 '^TCM ' "$TC_F" | cut -d' ' -f3)" == "0|256" ]] && pass "RESET: CONTRAST 0, every character again" || fail "reset: CONTRAST $(tck CONTRAST) $(grep -m1 '^TCM ' "$TC_F")"
+tc_click W:0; tc_type V:HUE 0.25
+tc_rect L:HUE; double_click $(( R_X + 10 )) $(( R_Y + R_H / 2 )); wait_for 0.6 "double-click"
+[[ "$(tck HUE)" == 0 ]] && pass "double-click the name HUE: its default" || fail "name dblclick: HUE $(tck HUE)"
 [[ "$(tcp)" == "0 |" ]] && pass "no preset yet" || fail "start preset: [$(tcp)]"
 tc_click P:LIST
 read -r L_OPEN L_X L_Y L_W L_RH L_TOP L_N <<< "$(tcl)"
@@ -182,7 +190,18 @@ cmd "Convert to ASCII"
 tc_click P:LIST
 read -r L_OPEN _ _ _ _ _ L_N <<< "$(tcl)"
 (( L_OPEN == 1 && L_N == NSHIP - 1 )) && [[ ! -f "$PDIR/ASCII/80 Columns.tcp" ]] && pass "DRAW again: still deleted ($L_N of $NSHIP; the shipped one is not copied back)" || fail "after restart: TCL [$(tcl)] $(command ls "$PDIR/ASCII" | grep -c '80 Columns')"
-key Escape; wait_for 0.5 "list closed"; key Escape; wait_for 0.8 "cancelled"; dk_park
+key Escape; wait_for 0.5 "list closed"
+# 6 LAST USED: the settings of the last CONVERT, whatever was tried since
+tc_type V:CONTRAST 0.5; tc_click CONVERT; wait_for 1.0 "converted"
+[[ -f "$PDIR/ASCII/.last.tcp" ]] && pass "CONVERT keeps its settings" || fail "no .last.tcp: $(command ls -a "$PDIR/ASCII" | head -4 | tr '\n' ' ')"
+key Escape; wait_for 0.5 "done typing"; key ctrl+z; wait_for 0.8 "the layer away"; dk_park; dk_settle
+cmd "Convert to ASCII"; tc_click RESET
+[[ "$(tck CONTRAST)" == 0 ]] && pass "RESET: CONTRAST 0" || fail "reset contrast: [$(tck CONTRAST)]"
+tc_click P:LIST
+read -r L_OPEN L_X L_Y L_W L_RH _ _ <<< "$(tcl)"
+click $(( L_X + L_W / 2 )) $(( L_Y - L_RH / 2 )); wait_for 1.0 "LAST USED (over the first saved one)"
+[[ "$(tck CONTRAST)" == 50 ]] && pass "LAST USED: CONTRAST 0.5 again" || fail "last used: CONTRAST [$(tck CONTRAST)] TCP [$(tcp)]"
+key Escape; wait_for 0.8 "cancelled"; dk_park
 assert_no_crash
 
 draw_quit; draw_settle

@@ -14,8 +14,7 @@
 ' in OKLab with its best FG / BG solved, plus cell error diffusion. ANSI = shades /
 ' half blocks (or the whole font) in FG / BG; ASCII = characters by ink on the
 ' picture's lightness, coloured by its hue. GUI/TEXTCONV.BM (TC_) is the dialog (options + live preview) and makes
-' the layer. Its controls are the Export Layers dialog's (EXPL_reg / EXPL_at% /
-' EXPL_button): one modal dialog at a time shares them.
+' the layer. The window is one UX form (GUI/UX-WINDOW): TC_html$ / TC_push / TC_pull%.
 ' =============================================================================
 $INCLUDEONCE
 
@@ -111,7 +110,6 @@ DIM SHARED TC_PICK_HOT AS INTEGER ' the code under the pointer on the grid last 
 ' 0 LIGHT, 1 MEDIUM, 2 DARK, 3 SQUARE, 4 HALVES, 5-8 the half blocks UP DN LT RT.
 ' Not saved in presets; kept for the session.
 CONST TC_LOCKS = 8
-CONST TC_LOCK_W = 22 ' a lock's column at the right of the BLOCKS rows
 DIM SHARED TC_BLOCK_LOCK(0 TO TC_LOCKS) AS INTEGER
 DIM SHARED TC_PICK_IMG AS LONG    ' ...its 16 x 16 glyph sheet, for TC_PICK_KEY
 DIM SHARED TC_PICK_KEY AS STRING
@@ -136,7 +134,6 @@ DIM SHARED TC_KSEEN(0 TO 2) AS INTEGER
 
 DIM SHARED TC_IS_OPEN AS INTEGER     ' TRUE while the dialog is up
 DIM SHARED TC_LAST_RESULT AS INTEGER ' 1 = the last one converted (QA)
-DIM SHARED TC_H AS INTEGER           ' the dialog's height (from the layout)
 DIM SHARED TC_SRC AS LONG            ' the source layer's pixels, canvas-sized (-1 = none)
 DIM SHARED TC_SRC_LAYER AS INTEGER   ' ...its layer
 DIM SHARED TC_COLS AS INTEGER        ' the grid the options give
@@ -150,15 +147,18 @@ DIM SHARED TC_FULL AS LONG           ' the cells drawn at the font's size (1:1),
 DIM SHARED TC_ADJ AS LONG            ' the source after the adjustments (cached: TC_ADJ_KEY), -1 = none
 DIM SHARED TC_ADJ_KEY AS STRING
 DIM SHARED TC_PREV_KEY AS STRING     ' what TC_PREV was made for
-DIM SHARED TC_W AS INTEGER           ' the dialog's width (from the window)
-' Before / after (Rick 2026-12-08: "a raster pixel preview toggle to see them side by side, and
-' one or the other ... [B] [-----|------][A] ... side by side with linked panning like photoshop
-' export jpeg, save for web"): the preview box split into B (the source as it is matched - the
-' adjustments made - at the cells' size) on the left and A (the cells) on the right, one pan
-' and zoom for both. TC_SPLIT = A's share: 1 = all A (as before), 0 = all B. Dialog state.
+' Source and text (Rick 2026-12-08: "a raster pixel preview toggle to see them side by side ... with
+' linked panning like photoshop export jpeg"; 2026-12-24: the yellow line, BOTH as a button): the
+' source (wB, with the adjustments made) left and the cells (wA) right, one pan and zoom.
+CONST TC_V_LINE = 0                  ' one picture, the line where source becomes text
+CONST TC_V_BOTH = 1                  ' side by side
+CONST TC_V_TEXT = 2
+CONST TC_V_SOURCE = 3
+DIM SHARED TC_VIEW AS INTEGER
+' TC_SPLIT = the text's share of the box (1 = all text)
 DIM SHARED TC_SPLIT AS SINGLE
-DIM SHARED TC_SFULL AS LONG          ' the source at TC_FULL's size (-1 = none), for run TC_SFULL_N
-DIM SHARED TC_SFULL_N AS LONG
+DIM SHARED TC_SFULL AS LONG          ' the source at TC_FULL's size (-1 = none), for TC_SFULL_KEY
+DIM SHARED TC_SFULL_KEY AS STRING
 DIM SHARED TC_SPREV AS LONG          ' ...shrunk smooth for the zoom (as TC_PREV), for TC_SPREV_KEY
 DIM SHARED TC_SPREV_KEY AS STRING
 DIM SHARED TC_RUN_N AS LONG          ' conversions so far (TC_run)
@@ -181,31 +181,24 @@ DIM SHARED TC_PVY AS INTEGER
 DIM SHARED TC_PVW AS INTEGER
 DIM SHARED TC_PVH AS INTEGER
 CONST TC_SB = 8                      ' a scrollbar's thickness
-CONST TC_WA = 290                    ' the layout: column A's width (the kind's options), column B's (ADJUST)
-CONST TC_WB = 270
-CONST TC_LWA = 100                   ' ...their labels' width
-CONST TC_LWB = 84
-CONST TC_FOOT = 62                   ' the divider, the hint and the buttons under the preview
+CONST TC_COL_W = 340                 ' the options' column
 ' a drag in progress: 0 none, TC_DR_PAN the picture, TC_DR_HBAR / TC_DR_VBAR a
-' scrollbar thumb, >= TC_DR_SLIDER a slider (+ its TC_SL row)
+' scrollbar thumb, TC_DR_SPLIT the line
 CONST TC_DR_PAN = 1
 CONST TC_DR_HBAR = 2
 CONST TC_DR_VBAR = 3
 CONST TC_DR_CHARS = 4              ' (painting the CHARACTERS grid)
 CONST TC_PK_CW = 16                  ' a CHARS grid cell (dialog px): 16 x 16 of them
 CONST TC_PK_CH = 18
-CONST TC_DR_SLIDER = 100
+CONST TC_DR_SPLIT = 5
 DIM SHARED TC_DRAG AS INTEGER
 DIM SHARED TC_DRAG_MX AS INTEGER     ' where it started (dialog px) and the pan then
 DIM SHARED TC_DRAG_MY AS INTEGER
 DIM SHARED TC_DRAG_PX AS LONG
 DIM SHARED TC_DRAG_PY AS LONG
 
-' The sliders (R4-54, Rick: "i'd like sliders with the ability to use my regular old
-' mousewheel controls that are all over DRAW, with shift+wheel, wheel, and click to
-' edit"): drag the track, wheel +/- a step (Shift x 10), click the value to type it,
-' middle-click / double-click the track = its default. One row per key AND kind
-' (DITHER is ANSI's and ASCII's, each its own value and default).
+' The sliders (R4-54): one row per key AND kind (DITHER is ANSI's and ASCII's, each its own
+' value and default).
 CONST TC_SL_MAX = 40
 CONST TC_K_ANSI = 1                  ' kinds masks
 CONST TC_K_ASCII = 2
@@ -223,7 +216,7 @@ DIM SHARED TC_SLST(1 TO TC_SL_MAX) AS SINGLE  ' one wheel step
 DIM SHARED TC_SLDEF(1 TO TC_SL_MAX) AS SINGLE
 DIM SHARED TC_SLFMT(1 TO TC_SL_MAX) AS INTEGER ' TC_F_*
 DIM SHARED TC_SLKIND(1 TO TC_SL_MAX) AS INTEGER ' TC_K_* mask
-DIM SHARED TC_SLCOL(1 TO TC_SL_MAX) AS INTEGER ' 1 = the kind's options, 2 = ADJUST
+DIM SHARED TC_SLCOL(1 TO TC_SL_MAX) AS INTEGER ' 1 = the kind's options, 2 = ADJUST, 3 = BLOCKS
 
 ' Presets (R4-55, Rick: "presets for this converter by type, ansi, ascii, petscii
 ' each have their own, names, and settings ... saved, overwritten, and deleted in
@@ -246,4 +239,13 @@ DIM SHARED TC_STAMP AS INTEGER       ' the layer's TEXTMODE slot (0 = CONVERT TO
 DIM SHARED TC_STAMP_NAME AS STRING   ' ...the picture's file name
 DIM SHARED TC_PALN AS INTEGER
 REDIM SHARED TC_OUT(0) AS LONG       ' the cells (native out)
-TC_PREV = -1: TC_SRC = -1: TC_FULL = -1: TC_ADJ = -1: TC_AA = TRUE: TC_PICK_IMG = -1: TC_PICK_HOT = -1: TC_SFULL = -1: TC_SPREV = -1: TC_SPLIT = 1
+DIM SHARED TC_PVIMG AS LONG          ' the preview's canvas, and the text's side of it
+DIM SHARED TC_PVHALF AS LONG
+DIM SHARED TC_PAINT_SIG AS STRING    ' ...what it shows
+DIM SHARED TC_GRID_SIG AS STRING     ' ...the CHARACTERS grid
+DIM SHARED TC_WAS(1 TO TC_SL_MAX) AS STRING ' the sliders' values in the form
+DIM SHARED TC_ONLY_WAS AS STRING
+DIM SHARED TC_PR_WAS AS STRING
+CONST TCP_LAST = ".last"             ' the settings of the last CONVERT, a preset file of its own
+TC_PREV = -1: TC_SRC = -1: TC_FULL = -1: TC_ADJ = -1: TC_AA = TRUE: TC_PICK_IMG = -1: TC_PICK_HOT = -1: TC_SFULL = -1: TC_SPREV = -1: TC_SPLIT = 0.5
+TC_PVIMG = -1: TC_PVHALF = -1

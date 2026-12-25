@@ -258,22 +258,32 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
     ' queue. Accumulate BOTH the vertical wheel and the horizontal tilt here so the
     ' rebind capture modal (CONTROLS.BM) can read a tilt/scroll gesture from ctx.* rather
     ' than draining again (which is why wheel/tilt rebind captured nothing before).
+    ' Each press and each release of button 1 gets a frame of its own (2026-12-25: a double-click
+    ' whose presses came inside one slow frame read as one click, or as a hold): a release
+    ' ends the drain, the rest waits for the next frame, and a release already read but not shown
+    ' yet (dlg_owed) is shown before anything more is read.
     ' Every button latched during the drain, on every OS: a press + release inside one
     ' drain (a macOS trackpad tap, or any click during a slow frame - R4-96) reads
     ' up after it. Buttons 2 / 3 too (2026-12-18: NEW IMAGE lost right-clicks) - a
     ' dialog reads ctx.mb2raw / mb3raw, not _MOUSEBUTTON(2) / (3).
-    DIM AS INTEGER dlg_b1, dlg_b2, dlg_b3
+    DIM AS INTEGER dlg_b1, dlg_b2, dlg_b3, dlg_owed
     dlg_b1% = FALSE: dlg_b2% = FALSE: dlg_b3% = FALSE
+    dlg_owed = (ctx.omb1 <> 0 _ANDALSO _MOUSEBUTTON(1) = 0)
     $IF MAC THEN
         DIM dlg_mac_hx AS SINGLE
         dlg_mac_hx! = 0
-        DO WHILE _MOUSEINPUT
+        DO UNTIL dlg_owed
+            IF _MOUSEINPUT = 0 THEN EXIT DO
             ctx.mwheel = ctx.mwheel + _MOUSEWHEEL
             dlg_mac_hx! = dlg_mac_hx! + _MOUSEWHEEL(1)
             IF MOUSE_TILT_AXIS% > 0 THEN ctx.mtilt = ctx.mtilt + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
             IF _MOUSEBUTTON(1) THEN dlg_b1% = TRUE
             IF _MOUSEBUTTON(2) THEN dlg_b2% = TRUE
             IF _MOUSEBUTTON(3) THEN dlg_b3% = TRUE
+            IF _MOUSEBUTTON(1) = 0 _ANDALSO (dlg_b1% <> 0 _ORELSE ctx.omb1 <> 0) THEN
+                IF ctx.omb1 THEN dlg_b1% = FALSE ' (held since the last frame: this is its release)
+                EXIT DO
+            END IF
         LOOP
         ' [macOS] Shift+wheel arrives as a sideways scroll (as in MOUSE_input_handler):
         ' take it as the wheel it came from, or a dialog's Shift+wheel (x10 steps on a
@@ -283,12 +293,17 @@ SUB DIALOG_poll_mouse (ctx AS DIALOG_CTX)
             ctx.mtilt = 0
         END IF
     $ELSE
-        DO WHILE _MOUSEINPUT
+        DO UNTIL dlg_owed
+            IF _MOUSEINPUT = 0 THEN EXIT DO
             ctx.mwheel = ctx.mwheel + _MOUSEWHEEL
             IF MOUSE_TILT_AXIS% > 0 THEN ctx.mtilt = ctx.mtilt + _MOUSEWHEEL(MOUSE_TILT_AXIS%)
             IF _MOUSEBUTTON(1) THEN dlg_b1% = TRUE
             IF _MOUSEBUTTON(2) THEN dlg_b2% = TRUE
             IF _MOUSEBUTTON(3) THEN dlg_b3% = TRUE
+            IF _MOUSEBUTTON(1) = 0 _ANDALSO (dlg_b1% <> 0 _ORELSE ctx.omb1 <> 0) THEN
+                IF ctx.omb1 THEN dlg_b1% = FALSE ' (held since the last frame: this is its release)
+                EXIT DO
+            END IF
         LOOP
     $END IF
     ' Theme Edit mode: the inspector (and picking) works over a dialog too - what

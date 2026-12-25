@@ -25,6 +25,8 @@ TYPE UXW_OBJ
     grab   AS INTEGER ' TRUE: the owner reads the keys itself (a key being picked)
     escq   AS INTEGER ' TRUE: Esc is not CANCEL, it sets esc for that frame and the owner decides
     esc    AS INTEGER
+    tabq   AS INTEGER ' TRUE: Tab with no field being typed in sets tab for that frame, the owner's
+    tab    AS INTEGER
     from   AS STRING  ' the field Enter was pressed in, "" = none
     scale  AS INTEGER ' set before UXW_open: the window's own scale (0 = the dialogs')
     ok     AS INTEGER ' TRUE in the frame Enter / #OK said OK (the owner checks, then closes)

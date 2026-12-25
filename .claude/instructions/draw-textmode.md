@@ -279,16 +279,25 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
 - **The CONVERT dialog, round 4r** (Rick 2026-12-08: the buttons fell off the bottom; "zoom in to
   see the actual rendered ansi at 50% and 100% ... pan ... sliders with ... shift+wheel, wheel, and
   click to edit ... presets ... saved, overwritten, and deleted"):
-  - Size: `TC_layout` sets `TC_W` (`TC_want_w%`: window - 16, 820..1400) and `TC_H` every frame;
-    the dialog loop draws twice when they differ from the ctx (`TC_resize`). The preview takes
-    the window's spare height (`TC_FOOT` below it). Layout consts `TC_WA/WB/LWA/LWB`.
+  - **The window is a UX form since 2026-12-25** (`GUI/UX-WINDOW`; `TC_html$` builds it, one options
+    column `OPTS` that scrolls, tabs ADJUST | BLOCKS | CHARACTERS, preview `TCPV` and the grid
+    `TCGRID` as canvases). Ids are the QA names with `_` for `:` (`V:COLUMNS` = `V_COLUMNS`).
+    `TC_pull%` takes the form's changes, `TC_push` shows DRAW's: a frame in which a button changed
+    something pushes, it never pulls (else the old value comes straight back). `TC_place` finds the
+    canvases each frame, `TC_spot$` says what the mouse is on, `TC_mouse%` drags. `UXW.tabq`: Tab
+    with no field being typed in = the next kind. `TC_free_images` comes BEFORE `UXW_close`: the
+    preview image holds the dialog's font.
+  - Views (`TC_VIEW`, `VW:0-3`): YELLOW LINE (source | text, `TC_SPLIT` = the text's share, starts
+    0.5; the line drags anywhere, middle-click = the middle), BOTH, TEXT, SOURCE.
+  - Presets in the dropdown: `(CHANGED)`, DEFAULT, LAST USED (`.last.tcp`, written at CONVERT), then
+    the saved ones; RESET at the foot = the kind's defaults.
   - Sliders: one table `TC_SL*` (`TC_sl_setup`: key, label, range, step, default, `TC_F_*`
     format, `TC_K_*` kinds mask, column). One row per key AND kind (DITHER is ANSI's and ASCII's,
     each its own field). Every option is read / written by key: `TC_get!` / `TC_put` (also the
     switches: FONT8 LOWER HALVES LIGHT MEDIUM DARK ICE AUTOSCREEN COLOUR INVERTCH UPPER BLOCKS BOX
-    CONTROL); sliders, presets and QA all go through them. `TC_slider` registers `L:key` (the row,
-    for the wheel), `S:key` (track: drag / double-click), `V:key` (value: click to type,
-    `TC_sl_type%`); middle-click any = `TC_sl_reset%`. COLUMNS shows `TC_COLS` (FIT = `TC.cols`
+    CONTROL); sliders, presets and QA all go through them. A slider and its number
+    box share a name in the form; the wheel, Shift+wheel, middle-click and a double-click on the
+    slider or the name are the library's value keys. COLUMNS shows `TC_COLS` (FIT = `TC.cols`
     0), SCREEN shows the auto colour and setting it turns AUTOSCREEN off.
   - ADJUST: `gj_tc_adjust(img, w, h, prm[11])` = kaleidotron's default op order (brightness,
     contrast, gamma, shadows, highlights, posterize, invert, hue, saturation, vibrance, sharpen;
@@ -313,20 +322,19 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     new option's default gives the old result exactly:
     - ROWS (`TC.rows`, 0 = the picture's shape; slider "ROWS" beside COLUMNS, handled like it in
       `TC_sl_set%` / `_type%` / `_reset%`): `TC_grid` - ROWS alone = the columns keep the shape,
-      both = that grid (stretched), FIT clears both. Size chips (`G:WxH`, `TC_chips%` wraps a
-      joined group into rows) set both.
+      both = that grid (stretched), FIT clears both. Size chips (`G:WxH`) set both.
     - Column B's views (`TC_PICK`: 0 ADJUST, 1 BLOCKS, 2 CHARS; tabs `W:n`, RESET per view).
-      BLOCKS (ANSI): `TC_block_row` = checkbox `BK:<key>` (LIGHT / MEDIUM / DARK / SQUARE /
+      BLOCKS (ANSI): `TC_block$` = checkbox `BK:<key>` (LIGHT / MEDIUM / DARK / SQUARE /
       HB_UP / HB_DN / HB_LT / HB_RT, + `BK:HALVES`: the same options as column A's) + the glyph
       (`TC_glyph` from the atlas) + a USE slider (`USE_*`, table column 3, drawn with lw 0).
       Native `gj_tc_ansi` prm 9-16 = the uses: bias (0.5 - u) x 2400 x cell px on the candidate's
       error (0.5 = none), 17 square on, 18-21 the halves, 22 swap (INVERT: FG / BG swapped; no
       iCE → BG & 7). CHARS: `TC_MASK(code, kind)` (1 = allowed), passed to all three matchers as
       `allowed` - only when < 256 allowed, so ALL is byte-for-byte the old path. The 16 x 16
-      grid (`TC_chars_view%`, sheet `TC_pick_sheet` via `gj_tc_render`, 8 x 8 fonts at 2x, cells
+      grid (`TC_grid_paint`, sheet `TC_pick_sheet` via `gj_tc_render`, 8 x 8 fonts at 2x, cells
       `TC_PK_CW` x `TC_PK_CH`), click / drag paints (`TC_DR_CHARS`, `TC_PICK_PAINT`), ALL / NONE
       / INVERT. Empty sets are safe: ANSI falls back to 32, ASCII always has 32, PETSCII 32.
-    - ASCII USE ONLY (`TC_ONLY`, `TC_only_field` / `TC_only_type%`) → `gj_tc_ascii` onlyP / onlyN
+    - ASCII USE ONLY (`TC_ONLY`, a text field) → `gj_tc_ascii` onlyP / onlyN
       (the four set switches greyed while set). PETSCII PALETTE (`TC.c64pal`, chips `PL:n`:
       COLODORE = `TM_HEX_C64`, `TC_HEX_PEPTO` / `_PETMATE` / `_VICE` - kaleidotron's, VIC order);
       `TC_make_layer` copies `TC_PAL` into the layer's `TM_PAL` when it is not Colodore.
@@ -338,12 +346,11 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
     - QA dump `TCM view allowed hex`, `TCG x y cw ch` (CHARS open), `TCO |hex`; test
       `textmode-convert.sh` section 7.
   - Round 4s (R4-66, Rick 2026-12-08 evening):
-    - B | A split preview (Photoshop's save-for-web): `TC_SPLIT` = A's share (1 = all text, the
-      start; the `SPLIT` slider's default 0.5 = middle-click), buttons `SPB` / `SPA`. `TC_panes`
-      gives `wB` / `wA`; one pan / zoom for both: the view is measured on the narrower pane
-      (`TC_pane_w%`), the hbar spans the box (`TC_hbar_len&`). B = `TC_SFULL` (the ADJUSTED source
-      at `TC_FULL`'s size, built once per `TC_RUN_N` by `TC_source_view`), its AA cache `TC_SPREV`;
-      `TC_pane_draw which`. Setting SPLIT never reconverts (`TC_sl_set%` returns FALSE).
+    - Split preview (Photoshop's save-for-web): `TC_panes` gives `wB` / `wA`; one pan / zoom for
+      both: the view is measured on the narrower pane (`TC_pane_w%`), the hbar spans the box
+      (`TC_hbar_len&`). The source = `TC_SFULL` (ADJUSTED, at `TC_FULL`'s size, cached by
+      `TC_SFULL_KEY`), its AA cache `TC_SPREV`; `TC_pane_draw which`. Moving the line never
+      reconverts.
     - Presets: `[<] combo [>]` (`P:PREV` / `P:NEXT`) + the wheel over any of the three →
       `TC_preset_step%(d)` (round the list; none loaded = first / last).
     - Image menu (parent 8): `---` + 2830-2832, enabled by `TC_can_convert%(CURRENT_LAYER%)` in
