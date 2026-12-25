@@ -17,7 +17,7 @@ built in. ANSI / ASCII / BIN / PETSCII files come in and go out, with SAUCE.
   slot as TEXTMODE.
 - `TM(slot)` (`TOOLS/TEXTMODE.BI`) holds:
   - the grid size: `cols`, `rows`, `cellW`, `cellH`
-  - `nineCol` (9 px cells), `kind` (`TM_KIND_ASCII` / `_ANSI` / `_PETSCII`), `ice`
+  - `nineCol` (9 px cells; never on PETSCII: `TM_img_ensure` clears it), `kind` (`TM_KIND_ASCII` / `_ANSI` / `_PETSCII`), `ice`
   - `palN`, `fontIdx`, and the cursor `curCol` / `curRow`
 - Per-slot strings sit next to it:
   - `TM_FONT(slot)`: the FONT_LIST display name, e.g. `QB64 8x16`, `PETSCII unshifted 8x8`.

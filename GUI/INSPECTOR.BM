@@ -108,7 +108,7 @@ SUB INSP_tab_to (nm AS STRING)
     DIM r AS INTEGER
     r = INSP_sync%
     INSP_PICK(INSP.kind) = nm
-    CODEV.seen = "": INSP_SEEN = "": CODEV.scroll = 0: INSP.dirty = TRUE
+    CODEV.seen = "": INSP_SEEN = "": CODEV.scroll = 0: INSP.xo = 0: INSP.dirty = TRUE
     CODEV.olRec = 0: CODEV.olX2 = -1
     SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
@@ -152,6 +152,20 @@ SUB INSP_row (t AS STRING, place AS LONG, fl AS INTEGER)
     INSP_RL(CODEV.rowsAll) = INSP.lang: INSP_LA(CODEV.rowsAll) = 0: INSP_LB(CODEV.rowsAll) = 0
     INSP.line = INSP.line + 1: INSP_NO(CODEV.rowsAll) = INSP.line: INSP_KEY(CODEV.rowsAll) = ""
     IF (fl AND CODEVF_NEW) <> 0 _ANDALSO CODEV.newLast = 0 THEN CODEV.newLast = CODEV.rowsAll
+END SUB
+
+''
+' The lit part of the rows (the cursor's cell, a block's codes) into view sideways.
+SUB INSP_follow_x
+    DIM r AS INTEGER, a AS INTEGER, b AS INTEGER, n AS INTEGER
+    a = 32767
+    FOR r = 1 TO _MIN(CODEV.rowsAll, UBOUND(INSP_LB))
+        IF INSP_LB(r) > 0 THEN a = _MIN(a, INSP_LA(r)): b = _MAX(b, INSP_LB(r))
+    NEXT r
+    IF b = 0 THEN EXIT SUB
+    n = _MAX(4, CODEV_text_w% \ CODEV_CW - 3) ' (a cut row ends in "..")
+    IF b > INSP.xo + n THEN INSP.xo = b - n
+    IF a <= INSP.xo THEN INSP.xo = _MAX(0, a - 3)
 END SUB
 
 ''
@@ -300,10 +314,9 @@ SUB INSP_watch
         IF t - INSP.since < 0.4 THEN FRAME_IDLE% = FALSE: EXIT SUB
     END IF
     p = (sel <> INSP_SEL _ORELSE INSP.dirty) ' (what is selected changed: it is shown)
-    IF INSP_tab$ <> "ANSI CODES" THEN INSP.xo = 0
     INSP.dirty = 0: INSP_SEEN = k: INSP_SEL = sel: INSP_PEND = ""
     INSP_build
-    IF p _ANDALSO CODEV.newLast > 0 THEN CODEV_follow
+    IF p _ANDALSO CODEV.newLast > 0 THEN CODEV_follow: INSP_follow_x
     CODEV_clamp
     INSP.took = TIMER(.001) - t: IF INSP.took < 0 THEN INSP.took = 0
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
@@ -466,7 +479,7 @@ END SUB
 SUB INSP_layout (y AS INTEGER, h AS INTEGER)
     DIM i AS INTEGER, x AS INTEGER, w AS INTEGER, r AS INTEGER, was AS LONG, y0 AS INTEGER, h0 AS INTEGER
     CODEV.lx = CODEV.x + 2: CODEV.lw = CODEV.w - 4: y0 = y: h0 = h
-    INSP.tabH = 0: INSP.fw = 0
+    INSP.tabH = 0: INSP.fw = 0: INSP.dw = 0
     IF INSP.tabN > 1 THEN
         INSP.tabY = y: INSP.tabH = CODEV_btn_h%
         x = CODEV.x + 2
@@ -476,19 +489,33 @@ SUB INSP_layout (y AS INTEGER, h AS INTEGER)
         y0 = y + INSP.tabH: h0 = h - INSP.tabH
     END IF
     CODEV.listY = y0: CODEV.listH = h0
-    IF CFG.INSPECTOR_FACTS% = 0 THEN EXIT SUB
     INSP_facts_sync
     IF INSP.form <= 0 THEN EXIT SUB
-    IF CODEV.w >= INSP_WIDE THEN
+    INSP.up = (CODEV.w < INSP_WIDE)
+    IF CFG.INSPECTOR_FACTS% = 0 THEN ' (folded away: the divider alone)
+        INSP.dx = CODEV.lx: INSP.dy = y0
+        IF INSP.up THEN
+            IF h0 < 8 * CODEV.rowH THEN EXIT SUB
+            INSP.dw = CODEV.lw: INSP.dh = INSP_FOLD_W
+            CODEV.listY = y0 + INSP_FOLD_W + 1: CODEV.listH = h0 - INSP_FOLD_W - 1
+        ELSE
+            INSP.dw = INSP_FOLD_W: INSP.dh = h0
+            CODEV.lx = CODEV.lx + INSP_FOLD_W + 1: CODEV.lw = CODEV.lw - INSP_FOLD_W - 1
+        END IF
+        EXIT SUB
+    END IF
+    IF INSP.up = 0 THEN
         INSP.fw = _MAX(120, _MIN(230, CODEV.lw * 3 \ 10)): INSP.fh = h0: INSP.fx = CODEV.lx: INSP.fy = y0
-        CODEV.lx = CODEV.lx + INSP.fw + 2: CODEV.lw = CODEV.lw - INSP.fw - 2
+        INSP.dx = INSP.fx + INSP.fw + 1: INSP.dy = y0: INSP.dw = INSP_FOLD_W: INSP.dh = h0
+        CODEV.lx = CODEV.lx + INSP.fw + INSP_FOLD_W + 2: CODEV.lw = CODEV.lw - INSP.fw - INSP_FOLD_W - 2
     ELSEIF h0 >= 8 * CODEV.rowH THEN
         INSP.fw = CODEV.lw: INSP.fx = CODEV.lx: INSP.fy = y0
         INSP.fh = _MAX(16, _MIN(INSP.need, h0 * 4 \ 10))
         r = UXD_update%(INSP.form, INSP.fw, INSP.fh)
         was = UX_CUR: UX_use INSP.form: i = UX_box&("INSPECTOR", 3): UX_use was
         IF i > 0 _ANDALSO i <> INSP.need THEN INSP.need = i: INSP.fh = _MAX(16, _MIN(i, h0 * 4 \ 10))
-        CODEV.listY = y0 + INSP.fh + 1: CODEV.listH = h0 - INSP.fh - 1
+        INSP.dx = CODEV.lx: INSP.dy = y0 + INSP.fh + 1: INSP.dw = CODEV.lw: INSP.dh = INSP_FOLD_W
+        CODEV.listY = INSP.dy + INSP_FOLD_W + 1: CODEV.listH = h0 - INSP.fh - INSP_FOLD_W - 2
     END IF
 END SUB
 
@@ -519,6 +546,27 @@ SUB INSP_render
         r = UXD_update%(INSP.form, INSP.fw - 2, INSP.fh - 2)
         UXD_put INSP.form, INSP.fx + 1, INSP.fy + 1
     END IF
+    IF INSP.dw > 0 THEN INSP_render_fold
+END SUB
+
+''
+' The divider: < folds the facts away, > brings them back (^ and v when they lie above the rows).
+SUB INSP_render_fold
+    DIM i AS INTEGER, d AS INTEGER, cx AS INTEGER, cy AS INTEGER, bg AS _UNSIGNED LONG, fg AS _UNSIGNED LONG
+    IF CODEV.hover = INSP_HIT_FOLD THEN bg = THEME.PANEL_button_hover_bg~&: fg = THEME.PANEL_button_hover_fg~& ELSE bg = THEME.PANEL_button_bg~&: fg = THEME.PANEL_button_fg~&
+    LINE (INSP.dx, INSP.dy)-(INSP.dx + INSP.dw - 1, INSP.dy + INSP.dh - 1), bg, BF
+    cx = INSP.dx + INSP.dw \ 2: cy = INSP.dy + INSP.dh \ 2
+    d = _IIF(CFG.INSPECTOR_FACTS%, 1, -1) ' (the point: at the facts to fold them, at the rows to bring them back)
+    FOR i = -2 TO 2
+        IF INSP.up THEN PSET (cx + i, cy + d * (ABS(i) - 1)), fg ELSE PSET (cx + d * (ABS(i) - 1), cy + i), fg
+    NEXT i
+    IF THEMEED.started THEN THEMEED_seen _DEST, "", "INSPFOLD", "INSPECTOR DIVIDER", INSP.dx, INSP.dy, INSP.dw, INSP.dh, "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG" ' Theme Edit
+END SUB
+
+SUB INSP_fold_facts
+    CFG.INSPECTOR_FACTS% = (CFG.INSPECTOR_FACTS% = 0): CONFIG_save
+    CODEV_clamp
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
 END SUB
 
 FUNCTION INSP_nums_w% ' the line numbers' column (px)
@@ -564,6 +612,7 @@ FUNCTION INSP_hit% (mx AS INTEGER, my AS INTEGER)
             IF mx >= INSP_TX(i) _ANDALSO mx < INSP_TX(i) + INSP_TW(i) THEN INSP_hit% = INSP_HIT_TAB + i: EXIT FUNCTION
         NEXT i
     END IF
+    IF INSP.dw > 0 THEN IF mx >= INSP.dx _ANDALSO mx < INSP.dx + INSP.dw _ANDALSO my >= INSP.dy _ANDALSO my < INSP.dy + INSP.dh THEN INSP_hit% = INSP_HIT_FOLD: EXIT FUNCTION
     IF INSP.fw > 0 THEN IF mx >= INSP.fx _ANDALSO mx < INSP.fx + INSP.fw _ANDALSO my >= INSP.fy _ANDALSO my < INSP.fy + INSP.fh THEN INSP_hit% = INSP_HIT_FACTS
 END FUNCTION
 
@@ -703,15 +752,18 @@ END FUNCTION
 
 ''
 ' INSP x y w h kind tab tabs wide(facts beside) |KIND| lang; INSPT n x y w h |NAME|; INSPF |NAME|value;
-' INSPB b |LABEL|.
+' INSPB b |LABEL|; INSPD x y w h: the divider that folds the facts.
 FUNCTION INSP_dump$
     DIM d AS STRING, lf AS STRING, i AS INTEGER, nm AS STRING, v AS STRING
+    DIM hx AS INTEGER, hw AS INTEGER, tx AS INTEGER, tw AS INTEGER
     lf = CHR$(10)
     IF CODEV.visible = 0 THEN EXIT FUNCTION
     d = "INSP" + DOCK_n$(CODEV.x) + DOCK_n$(CODEV.y) + DOCK_n$(CODEV.w) + DOCK_n$(CODEV.h) + DOCK_n$(INSP.kind) + DOCK_n$(INSP_tab_n%) + DOCK_n$(INSP.tabN) + DOCK_n$(INSP.fw) + DOCK_n$(INSP.fh) + " |" + INSP_kind_name$(INSP.kind) + "|" + STR$(INSP.lang) + lf
     FOR i = 1 TO INSP.tabN
         d = d + "INSPT" + DOCK_n$(i) + DOCK_n$(INSP_TX(i)) + DOCK_n$(INSP.tabY) + DOCK_n$(INSP_TW(i)) + DOCK_n$(INSP.tabH) + " |" + INSP_TABS(i) + "|" + lf
     NEXT i
+    IF INSP.dw > 0 THEN d = d + "INSPD" + DOCK_n$(INSP.dx) + DOCK_n$(INSP.dy) + DOCK_n$(INSP.dw) + DOCK_n$(INSP.dh) + lf
+    IF INSP.xoMax > 0 THEN CODEV_hbar hx, hw, tx, tw: d = d + "INSPH" + DOCK_n$(INSP.xo) + DOCK_n$(INSP.xoMax) + DOCK_n$(hx) + DOCK_n$(CODEV_list_b% + 1) + DOCK_n$(hw) + DOCK_n$(CODEV_SB_W) + DOCK_n$(tx) + DOCK_n$(tw) + lf
     i = 1
     DO WHILE INSP_fact_at%(i, nm, v): d = d + "INSPF |" + nm + "|" + v + lf: i = i + 1: LOOP
     FOR i = 1 TO CODEVB_N

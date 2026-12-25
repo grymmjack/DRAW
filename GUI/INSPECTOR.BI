@@ -30,6 +30,8 @@ CONST INSP_TAB_MAX = 5
 CONST INSP_ROWS_MAX = 16000 ' then the listing stops, saying so
 CONST INSP_HIT_TAB = 10     ' CODEV_hit%: tab n is this + n
 CONST INSP_HIT_FACTS = 20
+CONST INSP_HIT_FOLD = 21   ' the divider between the facts and the rows: folds the facts away / brings them back
+CONST INSP_FOLD_W = 7      ' ... its thickness
 CONST INSP_WIDE = 340       ' a panel this wide (its units) has the facts beside the rows
 
 ' what a click on a place's row does
@@ -64,6 +66,11 @@ TYPE INSP_OBJ
     fw     AS INTEGER
     fh     AS INTEGER
     need   AS INTEGER ' ... how high it wants to be
+    dx     AS INTEGER ' the divider's rect (dw 0: none); up: it lies under the facts, not beside them
+    dy     AS INTEGER
+    dw     AS INTEGER
+    dh     AS INTEGER
+    up     AS INTEGER
     tabY   AS INTEGER ' the tabs' top, their height (0: no tabs)
     tabH   AS INTEGER
     px     AS LONG    ' the canvas spot pressed last on this layer (-1: none): RIP, TELETEXT and TEXTMODE show what is there
@@ -71,6 +78,8 @@ TYPE INSP_OBJ
     pid    AS LONG    ' ... the layer
     wasB1  AS INTEGER
     xo     AS INTEGER ' the rows are shown from this character on (Alt + wheel; a block's codes)
+    xoMax  AS INTEGER ' ... the furthest that can go (0: every row fits, no bar under them)
+    vis    AS INTEGER ' ... how many characters show of the widest row then
     took   AS DOUBLE  ' the last listing took this long (s): a slow one waits until the layer rests
     since  AS DOUBLE
 END TYPE

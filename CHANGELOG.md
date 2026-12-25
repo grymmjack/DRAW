@@ -28,6 +28,10 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **One change for every selected layer**: eye, lock, blend mode and opacity. Different opacities move together and keep their distance.
 - **B | W | T | M under every effect preview**: see the effect on black, on white, on the transparency checks, or merged with the layers below. The choice is remembered.
 - **INSPECTOR button** in the status bar, left of the palette's name.
+- **INSPECTOR on text art** follows the cursor when you move it with the keyboard, and the `<` on its divider folds the facts away. Rows too long for the panel have a scroll bar under them.
+- **PETSCII** cells are always 8 pixels wide: Settings > TEXTMODE's 9PX, meant for ASCII and ANSI, put a line between its blocks.
+- **CHAR MAP** opens with a TheDraw font picked too (it did nothing): the font is let go. PETSCII turns TheDraw fonts off, as it has none.
+- **Character map**: beside a text art layer it shows whole, without a scroll bar, whenever it fits. The big character under it takes the room that is left.
 - **256 layers** by default, and vector, 3D, RIP, teletext, shader and code layers may be that many too. They stopped at 64.
 - **The caret in text boxes** (RENAME LAYER and others, the file dialog, the color picker's hex field) blinks, and stays on while you type. It used to disappear at random until the next key.
 - **Live effects list**: every effect shows its own on / off, MIX and BLEND, and you drag them into order. Right-click one to copy or delete it; `Alt+Up` / `Alt+Down` and `Del` work over the list.

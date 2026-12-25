@@ -206,6 +206,7 @@ SUB TM_img_ensure (slot AS INTEGER)
     DIM fi AS INTEGER, a AS INTEGER, w AS LONG, h AS LONG
     fi = TM_font_idx%(slot)
     a = TM_atlas%(fi)
+    IF TM(slot).kind = TM_KIND_PETSCII THEN TM(slot).nineCol = FALSE ' (VGA's 9th column: a C=64 has none, and its blocks came apart - also in files saved with it)
     IF a THEN
         IF TM(slot).cellW <> TM_ATLAS_W(a) - (TM(slot).nineCol <> 0) _ORELSE TM(slot).cellH <> TM_ATLAS_H(a) THEN
             TM(slot).cellW = TM_ATLAS_W(a) - (TM(slot).nineCol <> 0): TM(slot).cellH = TM_ATLAS_H(a)
@@ -356,6 +357,10 @@ END FUNCTION
 ' What the bar shows: the edited TEXTMODE layer's own settings, else TMS.
 FUNCTION TM_cur_on%
     TM_cur_on% = (TM_edit_slot% > 0) _ORELSE (TMS.want <> 0)
+END FUNCTION
+
+FUNCTION TM_no_tdf% ' PETSCII takes no TheDraw fonts: they are made of CP437 cells (Rick 2026-12-24)
+    TM_no_tdf% = (TMS.want <> 0 _ANDALSO TM_cur_kind% = TM_KIND_PETSCII)
 END FUNCTION
 
 FUNCTION TM_cur_kind%
@@ -536,7 +541,10 @@ SUB TM_bar_font_sync
     DIM fi AS INTEGER, cur AS INTEGER, nm AS STRING
     cur = TEXT_BAR.selectedFontIdx%
     IF cur >= 0 _ANDALSO cur < FONT_LIST_COUNT% THEN
-        IF FONT_LIST(cur).isTdfFont THEN EXIT SUB
+        IF FONT_LIST(cur).isTdfFont THEN
+            IF TM_no_tdf% THEN CHARMAP_drop_tdf ' (it comes back here with the font let go)
+            EXIT SUB
+        END IF
     END IF
     IF TMS.fontSel = TM_FONTSEL_PETSCII THEN
         ' PETSCII: Style's C=64 font at 8 px, its screen-code page in the character map
@@ -745,6 +753,11 @@ SUB TM_kind_set (v AS INTEGER)
     ' PETSCII is 40 x 25 cells of 8 x 8; leaving it goes back to 80 x 25 of 8 x 16
     IF v = TM_KIND_PETSCII _ANDALSO TMS.kind <> TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_40X25: TMS.fontSel = TM_FONTSEL_PETSCII: regrid = 2
     IF v <> TM_KIND_PETSCII _ANDALSO TMS.kind = TM_KIND_PETSCII THEN TMS.canvas = TM_CANVAS_80X25: TMS.fontSel = TM_FONTSEL_16: regrid = 2
+    IF v = TM_KIND_PETSCII THEN
+        TMS.nineCol = FALSE
+    ELSEIF TMS.kind = TM_KIND_PETSCII THEN
+        TMS.nineCol = (CFG.TEXTMODE_9PX <> 0)
+    END IF
     TMS.kind = v
     IF s > 0 _ANDALSO regrid = 0 _ANDALSO TM(s).kind <> v THEN TEXT_UNDO_push: TMU_switch s, v ' (a regrid sets it after its undo point)
     IF regrid _ANDALSO s > 0 THEN TM_apply_grid s, regrid
@@ -757,7 +770,7 @@ END SUB
 ' PAGES, the character grid + snap, 9 px cells for ASCII / ANSI.
 SUB TM_on_defaults
     ' (the shown things are only turned ON: an unticked box leaves them as they are)
-    IF TMS.kind <> TM_KIND_PETSCII THEN TMS.nineCol = (CFG.TEXTMODE_9PX <> 0) ' (before the grid: it sizes by it)
+    TMS.nineCol = (CFG.TEXTMODE_9PX <> 0 _ANDALSO TMS.kind <> TM_KIND_PETSCII) ' (before the grid: it sizes by it)
     IF CFG.TEXTMODE_SHOW_CHARMAP <> 0 _ANDALSO SCRN.showCharMap% = 0 THEN CHARMAP_toggle
     IF CFG.TEXTMODE_CHARMAP_PAGES <> 0 _ANDALSO CFG.CHARMAP_SHOW_PAGES = 0 THEN CHARMAP_toggle_pages
     IF CFG.TEXTMODE_CHAR_GRID <> 0 _ANDALSO CHARMAP.charGridShow% = 0 THEN CHARMAP_char_grid_toggle
@@ -977,6 +990,7 @@ SUB TM_apply_grid (s AS INTEGER, mode AS INTEGER)
     TM_float_drop
     TEXT_UNDO_push
     TM_sel_clear
+    IF mode = 2 THEN TM(s).nineCol = TMS.nineCol
     IF mode = 2 THEN IF TM(s).kind = TM_KIND_UNICODE _ORELSE TMS.kind = TM_KIND_UNICODE THEN TMU_switch s, TMS.kind ELSE TM(s).kind = TMS.kind
     IF mode = 2 _ORELSE mode = 4 THEN TM_resize s, TM_canvas_cols%(TMS.canvas), TM_canvas_rows%(TMS.canvas) ' (from the top left: cells past a new edge go, new ones are blank)
     IF mode = 1 _ORELSE mode = 2 THEN TM_FONT(s) = TM_fontsel_name$(TMS.fontSel): TM(s).fontIdx = -1
@@ -2828,7 +2842,7 @@ END SUB
 FUNCTION TM_tdf_face%
     DIM f AS INTEGER
     TM_tdf_face% = -1
-    IF TDF_font_is_active% = 0 THEN EXIT FUNCTION
+    IF TDF_font_is_active% = 0 _ORELSE TM_no_tdf% THEN EXIT FUNCTION
     f = FONT_LIST(TEXT_BAR.selectedFontIdx%).tdfFaceIdx
     IF f >= 0 _ANDALSO f < TDF_FACE_COUNT% THEN TM_tdf_face% = f
 END FUNCTION

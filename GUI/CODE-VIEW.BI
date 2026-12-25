@@ -39,6 +39,7 @@ CONST CODEVB_SAVE = 5
 CONST CODEVB_SETTINGS = 6
 CONST CODEVB_N = 6
 CONST CODEVB_SCROLL = 9
+CONST CODEVB_HBAR = 8   ' the scroll bar under the rows: sideways
 CONST CODEVB_ROW0 = 100
 
 ' a row's flags (CODEV_FL)

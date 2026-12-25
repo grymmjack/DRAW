@@ -87,19 +87,28 @@ END SUB
 
 
 ''
+' The Text bar from a TheDraw face back to a font the map can show: the TEXTMODE
+' kind's own, else the 8x16.
+SUB CHARMAP_drop_tdf ()
+    DIM fi AS INTEGER
+    fi = FONT_LIST_find_by_name%("QB64 8x16"): IF fi < 0 THEN fi = 0
+    TEXT_BAR.selectedFontIdx% = fi
+    IF FONT_LIST(fi).isBuiltIn THEN TEXT_BAR.selectedSize% = FONT_LIST(fi).builtInHandle
+    IF TMS.want THEN TM_bar_font_sync
+    TEXT_BAR_auto_update_line_height
+    TEXT_BAR.needsRedraw% = TRUE: CHARMAP.cacheValid% = FALSE
+    STATUS_flash "CHARACTER MAP: THE THEDRAW FONT IS LET GO"
+END SUB
+
+''
 ' Toggle Character Map visibility.
 ' Mirrors the EDITBAR_toggle / PREVIEW_toggle pattern.
 '
 SUB CHARMAP_toggle ()
-    ' The character map is a CP437 cell grid and cannot represent a TheDraw
-    ' face, whose single glyph spans many cells. Refuse to open it while one is
-    ' selected rather than build a panel from meaningless metrics.
-    IF NOT SCRN.showCharMap% THEN
-        IF TDF_font_is_active% THEN
-            _LOGINFO "CHARMAP_toggle: unavailable while a TheDraw face is selected"
-            EXIT SUB
-        END IF
-    END IF
+    ' The map is a grid of single characters and cannot show a TheDraw face, whose
+    ' glyphs span many cells. Choosing such a face closes the map; opening the map
+    ' lets go of the face (it used to refuse, silently - Rick 2026-12-24).
+    IF SCRN.showCharMap% = 0 _ANDALSO TDF_font_is_active% THEN CHARMAP_drop_tdf
 
     IF SCRN.showCharMap% THEN
         SCRN.showCharMap%           = FALSE
@@ -463,7 +472,7 @@ END FUNCTION
 
 FUNCTION CHARMAP_full_h% (uw AS INTEGER)
     DIM h AS INTEGER
-    h = CHARMAP_grid_h% + CHARMAP_PAGE_INDICATOR_H + 3 + CHARMAP_zoom_h%
+    h = CHARMAP_grid_h% + CHARMAP_PAGE_INDICATOR_H + 3 + CHARMAP_zoom_want%
     IF CHARMAP_grid_w% > uw - 5 - CHARMAP_scroll_w% THEN h = h + CHARMAP_scroll_w% + 1
     CHARMAP_full_h% = h
 END FUNCTION
@@ -3075,15 +3084,32 @@ END SUB
 
 ''
 ' The ANSI / ASCII view's zoom strip height (its units; 0 = none): a TEXTMODE
-' layer current and the panel wide enough for the glyph at 2x or more.
+' layer current and the panel wide enough for the glyph at 2x or more. The map
+' comes first (Rick 2026-12-24: "if it can fit i'd like it to fully fit"): a map
+' that fits the panel whole is never made to scroll for it - the strip takes the
+' room left under it, smaller, or none. A map that scrolls anyway: as it asks.
 FUNCTION CHARMAP_zoom_h% ()
+    DIM want AS INTEGER, room AS INTEGER, a AS INTEGER, k AS INTEGER
+    want = CHARMAP_zoom_want%
+    IF want = 0 THEN EXIT FUNCTION
+    room = CHARMAP.panelY2% - CHARMAP.panelY1% - 2 - CHARMAP_PAGE_INDICATOR_H - CHARMAP_grid_h% ' (CHARMAP_view's terms)
+    IF CHARMAP_grid_w% > CHARMAP.panelX2% - CHARMAP.panelX1% - 4 - CHARMAP_scroll_w% THEN room = room - CHARMAP_scroll_w% - 1 ' (the horizontal scrollbar)
+    IF room < 0 _ORELSE room >= want THEN CHARMAP_zoom_h% = want: EXIT FUNCTION
+    a = TM_atlas%(TM_font_idx%(TM_io_slot%))
+    k = (room - 6) \ TM_ATLAS_H(a)
+    IF k >= 2 THEN CHARMAP_zoom_h% = k * TM_ATLAS_H(a) + 6
+END FUNCTION
+
+''
+' ... the height it asks for.
+FUNCTION CHARMAP_zoom_want% ()
     DIM s AS INTEGER, a AS INTEGER, k AS INTEGER
     s = TM_io_slot%
     IF s = 0 THEN EXIT FUNCTION
     a = TM_atlas%(TM_font_idx%(s))
     IF a = 0 THEN EXIT FUNCTION
     k = _MIN((CHARMAP.panelX2% - CHARMAP.panelX1% + 1 - 8) \ TM_ATLAS_W(a), CHARMAP_ZOOM_MAX_H \ TM_ATLAS_H(a))
-    IF k >= 2 THEN CHARMAP_zoom_h% = k * TM_ATLAS_H(a) + 6
+    IF k >= 2 THEN CHARMAP_zoom_want% = k * TM_ATLAS_H(a) + 6
 END FUNCTION
 
 ''
