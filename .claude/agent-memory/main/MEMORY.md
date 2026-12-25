@@ -183,3 +183,4 @@
 - [QA farm machine traps](qa-farm-machine-traps.md) - Windows APPDATA, near/far macros, titan 2 workers + its compiler folder, mac scale 1, daw clock
 - [Mockup before building](mockup-before-building.md) — agree on a clickable mockup + questions first, build a part at a time; the Inspector / UX plan waits for answers
 - [DRAW-rick.run is Rick's](draw-rick-run-is-ricks.md) — never touch it; DRAW.run is free to overwrite
+- [Never search the whole disk](never-search-whole-disk.md) — no `find /`: repo first, then one named folder, then ask Rick (10 TB USB drive)

@@ -1032,6 +1032,7 @@ END SUB
 ' Saves undo states for all affected layers before modifying them.
 '
 SUB PALETTE_LOADER_remap_to_palette ()
+    PALETTE_LOADER_remap_current
     PALETTE_LOADER_remap_to_palette_ex DITHER_NONE, 0.5
 END SUB
 
@@ -1042,7 +1043,7 @@ END SUB
 ' @param ditherStrength SINGLE Dither strength from 0.0 (none) to 1.0 (full)
 '
 SUB PALETTE_LOADER_remap_to_palette_ex (ditherMode AS INTEGER, ditherStrength AS SINGLE)
-    IF PAL_COLOR_COUNT% = 0 THEN EXIT SUB
+    IF REMAP_N = 0 THEN EXIT SUB
 
     DIM li2                   AS INTEGER
     DIM remapped              AS INTEGER
@@ -1106,8 +1107,57 @@ SUB PALETTE_LOADER_remap_to_palette_ex (ditherMode AS INTEGER, ditherStrength AS
 END SUB
 
 ''
-' Remap an image in place to the current palette: every pixel not fully
-' transparent becomes the palette color that looks nearest (CIEDE2000, alpha kept). With a dither:
+' REMAP_*: the palette in use, no pairs.
+SUB PALETTE_LOADER_remap_current ()
+    DIM i AS INTEGER
+    REMAP_N = PAL_COLOR_COUNT%: REMAP_PAIRS = 0
+    FOR i = 0 TO REMAP_N - 1: REMAP_C(i) = PAL(i).value~&: REMAP_NAME(i) = PAL(i).label$: NEXT i
+END SUB
+
+''
+' Entry idx of the palette list read from its .gpl into c() / nm() (0 to 255) - DRAW's own
+' palette is left alone. How many colors; 0 = it cannot be read.
+FUNCTION PALETTE_LOADER_read% (idx AS INTEGER, c() AS _UNSIGNED LONG, nm() AS STRING)
+    DIM f AS STRING, fh AS INTEGER, l AS STRING, n AS INTEGER, k AS INTEGER, w AS STRING, v(1 TO 3) AS INTEGER
+    IF idx < 0 _ORELSE idx >= PALETTE_LOADER_COUNT% THEN EXIT FUNCTION
+    f = RTRIM$(PALETTE_LIST(idx).filename)
+    IF LEFT$(f, 1) <> "/" _ANDALSO LEFT$(f, 2) <> "./" _ANDALSO LEFT$(f, 2) <> ".\" _ANDALSO MID$(f, 2, 2) <> ":\" _ANDALSO MID$(f, 2, 2) <> ":/" THEN f = "./ASSETS/PALETTES/" + f
+    IF _FILEEXISTS(f) = 0 THEN EXIT FUNCTION
+    fh = FREEFILE
+    OPEN f FOR INPUT AS #fh
+    DO WHILE NOT EOF(fh) _ANDALSO n < 256
+        LINE INPUT #fh, l
+        l = _TRIM$(l)
+        IF RIGHT$(l, 1) = CHR$(13) THEN l = LEFT$(l, LEN(l) - 1)
+        IF LEN(l) = 0 _ORELSE INSTR("0123456789", LEFT$(l + "x", 1)) = 0 THEN _CONTINUE ' (an "R G B name" line; headers, comments skipped)
+        l = l + " "
+        FOR k = 1 TO 3
+            DO WHILE LEFT$(l, 1) = " " _ORELSE LEFT$(l, 1) = CHR$(9): l = MID$(l, 2): LOOP
+            w = ""
+            DO WHILE LEN(l) _ANDALSO INSTR("0123456789", LEFT$(l, 1)): w = w + LEFT$(l, 1): l = MID$(l, 2): LOOP
+            v(k) = _MIN(255, VAL(w))
+        NEXT k
+        IF LEFT$(l, 1) = CHR$(9) THEN l = MID$(l, 2)
+        c(n) = _RGB32(v(1), v(2), v(3)): nm(n) = _TRIM$(l): n = n + 1
+    LOOP
+    CLOSE #fh
+    PALETTE_LOADER_read% = n
+END FUNCTION
+
+''
+' The color of REMAP_C() that pixel c (RRGGBB) was paired with; -1 = none.
+FUNCTION PALETTE_LOADER_remap_pair% (c AS LONG)
+    DIM i AS INTEGER
+    FOR i = 0 TO REMAP_PAIRS - 1
+        IF REMAP_FROM(i) = c THEN PALETTE_LOADER_remap_pair% = REMAP_TO(i): EXIT FUNCTION
+    NEXT i
+    PALETTE_LOADER_remap_pair% = -1
+END FUNCTION
+
+''
+' Remap an image in place to REMAP_*'s palette: every pixel not fully
+' transparent becomes the palette color that looks nearest (CIEDE2000, alpha kept). A pixel of a
+' color that is paired becomes that pair's, solid. With a dither the others go:
 '  - per-pixel (ordered / noise): between the nearest two colors by the
 '    pattern's threshold, pulled toward 0.5 as the strength drops
 '  - error diffusion (Floyd-Steinberg ... Shiau-Fan, GJ_IMGADJ_DITHER_ 4..15):
@@ -1120,7 +1170,7 @@ END SUB
 ' @return INTEGER TRUE if any pixel changed
 '
 FUNCTION PALETTE_LOADER_remap_image% (img AS LONG, ditherMode AS INTEGER, ditherStrength AS SINGLE)
-    IF img >= -1 _ORELSE PAL_COLOR_COUNT% = 0 THEN EXIT FUNCTION
+    IF img >= -1 _ORELSE REMAP_N = 0 THEN EXIT FUNCTION
     DIM AS LONG w, h, x, y
     DIM AS INTEGER i, n, best, second, useIdx, isED, nt, t, r, changed
     DIM AS LONG bestD, secondD
@@ -1128,11 +1178,11 @@ FUNCTION PALETTE_LOADER_remap_image% (img AS LONG, ditherMode AS INTEGER, dither
     DIM AS _UNSIGNED LONG px, outC
     DIM m AS _MEM, o AS _OFFSET
     w = _WIDTH(img): h = _HEIGHT(img)
-    n = PAL_COLOR_COUNT%
+    n = REMAP_N
     DIM pr(0 TO n - 1) AS INTEGER, pg(0 TO n - 1) AS INTEGER, pb(0 TO n - 1) AS INTEGER
     DIM p3(0 TO 3 * n - 1) AS LONG ' (for gj_pal_near&)
     FOR i = 0 TO n - 1
-        pr(i) = _RED32(PAL(i).value~&): pg(i) = _GREEN32(PAL(i).value~&): pb(i) = _BLUE32(PAL(i).value~&)
+        pr(i) = _RED32(REMAP_C(i)): pg(i) = _GREEN32(REMAP_C(i)): pb(i) = _BLUE32(REMAP_C(i))
         p3(3 * i) = pr(i): p3(3 * i + 1) = pg(i): p3(3 * i + 2) = pb(i)
     NEXT i
     DIM tdx(0 TO 11) AS INTEGER, tdy(0 TO 11) AS INTEGER, tw(0 TO 11) AS SINGLE
@@ -1145,7 +1195,8 @@ FUNCTION PALETTE_LOADER_remap_image% (img AS LONG, ditherMode AS INTEGER, dither
     ' colours met before (error diffusion never repeats one)
     DIM kC(0 TO 8191) AS LONG, kB(0 TO 8191) AS INTEGER, kS(0 TO 8191) AS INTEGER, kD(0 TO 8191) AS LONG, kE(0 TO 8191) AS LONG
     DIM k AS LONG, c AS LONG
-    FOR k = 0 TO 8191: kC(k) = -1: NEXT k
+    DIM qC(0 TO 8191) AS LONG, qT(0 TO 8191) AS INTEGER ' (its pair, looked up before)
+    FOR k = 0 TO 8191: kC(k) = -1: qC(k) = -1: NEXT k
 
     m = _MEMIMAGE(img)
     FOR y = 0 TO h - 1
@@ -1154,6 +1205,15 @@ FUNCTION PALETTE_LOADER_remap_image% (img AS LONG, ditherMode AS INTEGER, dither
             o = m.OFFSET + (y * w + x) * 4
             _MEMGET m, o, px
             IF _ALPHA32(px) = 0 THEN _CONTINUE
+            c = px AND &HFFFFFF: k = (c XOR (c \ 1024)) AND 8191
+            IF REMAP_PAIRS > 0 THEN
+                IF qC(k) <> c THEN qC(k) = c: qT(k) = PALETTE_LOADER_remap_pair%(c)
+                IF qT(k) >= 0 THEN
+                    outC = _RGBA32(pr(qT(k)), pg(qT(k)), pb(qT(k)), _ALPHA32(px))
+                    IF outC <> px THEN changed = TRUE: _MEMPUT m, o, outC
+                    _CONTINUE
+                END IF
+            END IF
             sr = _RED32(px): sg = _GREEN32(px): sb = _BLUE32(px)
             IF isED THEN
                 sr = sr + e(0, r, x + 3): sg = sg + e(1, r, x + 3): sb = sb + e(2, r, x + 3)
@@ -1164,7 +1224,6 @@ FUNCTION PALETTE_LOADER_remap_image% (img AS LONG, ditherMode AS INTEGER, dither
                 IF sb < 0 THEN sb = 0
                 IF sb > 255 THEN sb = 255
             END IF
-            c = px AND &HFFFFFF: k = (c XOR (c \ 1024)) AND 8191
             IF isED = 0 _ANDALSO kC(k) = c THEN
                 best = kB(k): second = kS(k): bestD = kD(k): secondD = kE(k)
             ELSE
@@ -1218,7 +1277,7 @@ END FUNCTION
 FUNCTION PALETTE_LOADER_remap_preview& (srcImg AS LONG, ditherMode AS INTEGER, ditherStrength AS SINGLE)
     ' Create a remapped copy of srcImg for preview purposes
     IF srcImg& >= -1 THEN PALETTE_LOADER_remap_preview& = 0        : EXIT FUNCTION
-    IF PAL_COLOR_COUNT% = 0 THEN PALETTE_LOADER_remap_preview& = 0 : EXIT FUNCTION
+    IF REMAP_N = 0 THEN PALETTE_LOADER_remap_preview& = 0 : EXIT FUNCTION
 
     DIM rpResult AS LONG, rpChanged AS INTEGER
     rpResult& = _COPYIMAGE(srcImg&, 32)

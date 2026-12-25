@@ -643,6 +643,10 @@ FUNCTION PALETTE_snapshot$
     NEXT i%
     ' Color cycling ranges ride along so every palette undo step restores them
     s$ = s$ + "CYC1" + PCYC_serialize$
+    ' ... and which palette of the list it is (REMAP TO PALETTE changes it), read from the end
+    DIM k AS STRING
+    IF PALETTE_EMBEDDED_ACTIVE% THEN k = PALETTE_EMBEDDED_NAME$ ELSE IF PALETTE_LOADER_COUNT% > 0 THEN k = NEWIMG_palette_key$(PALETTE_LOADER_CURRENT_IDX%)
+    s$ = s$ + k + MKI$(LEN(k)) + MKI$(PALETTE_EMBEDDED_ACTIVE%) + "NAM1"
     PALETTE_snapshot$ = s$
 END FUNCTION
 
@@ -677,6 +681,27 @@ SUB PALETTE_restore (snap AS STRING)
     IF MID$(snap$, p&, 4) = "CYC1" THEN
         DIM cycUsed AS LONG
         cycUsed& = PCYC_deserialize&(snap$, p& + 4)
+    END IF
+    ' Which one of the list it is, when its colors are still that file's; else the document's own
+    DIM k AS STRING, at AS INTEGER, n AS INTEGER, c(0 TO 255) AS _UNSIGNED LONG, nm(0 TO 255) AS STRING
+    at = -1
+    IF RIGHT$(snap$, 4) = "NAM1" _ANDALSO CVI(MID$(snap$, LEN(snap$) - 5, 2)) = 0 THEN
+        n = CVI(MID$(snap$, LEN(snap$) - 7, 2))
+        k = MID$(snap$, LEN(snap$) - 7 - n, n)
+        at = NEWIMG_palette_index%(k)
+        IF at >= 0 THEN
+            IF PALETTE_LOADER_read%(at, c(), nm()) <> cnt% THEN at = -1
+        END IF
+        IF at >= 0 THEN
+            FOR i% = 0 TO cnt% - 1
+                IF (c(i%) AND &HFFFFFF) <> (PAL(i%).value~& AND &HFFFFFF) THEN at = -1: EXIT FOR
+            NEXT i%
+        END IF
+    END IF
+    IF at >= 0 THEN
+        PALETTE_LOADER_CURRENT_IDX% = at: PALETTE_EMBEDDED_ACTIVE% = FALSE: PALETTE_EMBEDDED_NAME$ = ""
+    ELSE
+        PALETTE_OPS_mark_document_palette
     END IF
 END SUB
 

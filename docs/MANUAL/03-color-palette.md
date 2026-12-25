@@ -139,7 +139,17 @@ Palette workflows DRAW supports natively:
 - **Download from Lospec** — DRAW can fetch palettes from [Lospec's online database](https://lospec.com/palette-list) directly.
 - **Create palette from existing image** (PALETTE menu, *Create Palette from Image...* in the command palette) — the colors you see in the picture, as a new palette. Set **MAX COLORS** and the window shows the palette it will make. If the picture has more, the first ones from the top left are taken.
 - **Import / Export `.gpl`** — interchange with GIMP, Aseprite, Krita.
-- **Remap existing artwork** (*Remap to Palette...*) — recolor a finished piece into the current palette. With the dither off, each color goes to the palette color that looks nearest to the eye. Pick a **DITHER** and its **STRENGTH**, and drag the line across the preview to compare before and after. It remaps every visible layer, and one undo takes it back.
+- **Remap existing artwork** (*Remap to Palette...*) — recolor a finished piece into another palette. It remaps every visible layer, and one undo takes it back.
+
+**Matching colors by hand in REMAP TO PALETTE.** Each color goes to the palette color that looks nearest to the eye. When you want something else, say so:
+
+1. **TO** picks the palette. It starts with the one you have; pick another one and the palette strip changes to it at OK.
+2. **PICTURE / GOES TO** lists the picture's colors, the most used first. Point at a row and the preview lights up the pixels of that color. A picture with a great many colors lists the 64 most used; the rest go to the nearest color.
+3. Drag a color from **PALETTE** onto a row, or click a row and then a color. Drag one row onto another to swap where they go. A row you set has a yellow dot; right-click it to go back to the nearest color.
+4. You can also click a color in the preview to find its row.
+5. **UNDO** (or `Ctrl+Z`) takes back the last match, **ALL TO NEAREST** all of them.
+
+With a **DITHER** (and its **STRENGTH**), the colors you matched stay solid and the others dither. A **PRESET** keeps your matches along with the palette, and `Ctrl+F` does the last remap again.
 
 <div align="center">
   <img src="images/ch03-palette-picker.png" alt="Chapter 3 - Palette Picker" style="max-width: 2.0in; width: 20%; height: auto;" />

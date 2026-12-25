@@ -6,6 +6,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 ## Unreleased
 
+- **REMAP TO PALETTE matches colors your way** (manual Ch. 3): the picture's colors are listed with where each one goes. Drag a palette color onto a row, swap two rows, or click a color in the preview; pointing at a row lights up its pixels. **TO** remaps to any palette in the list and switches the strip to it, a preset keeps your matches, and `Ctrl+F` repeats the last remap.
+- **Undoing a palette change** gives back the palette's name too, when its colors are that palette's again. It used to say [DOCUMENT].
 - **INSPECTOR** (View > INSPECTOR; manual Ch. 17): the QB64 SOURCE CODE panel now shows what any layer is made of, and follows the current layer. Text art as cells and as ANSI codes, a vector layer's SVG and CSS, RIP commands and teletext codes in words, a 3D scene, a shader's or live effect's GLSL, a code layer's files, how an AI layer was made. Click the picture and its code lights up; click the code and its object is selected. Your drawing as QB64 code is its HISTORY tab.
 - **MODEM PREVIEW** (`Num .`, View menu; manual Ch. 11): watch text art, RIP and teletext layers, or a sixel picture you opened come in at 300 baud and up. Step through the codes, stop and edit what was just drawn, export the loading as a GIF or PNG frames.
 - **UNICODE pages**: `-` and `+` (or `Ctrl+Wheel`) make the characters bigger, on a grid. Click a page's name, or right-click `<` or `>`, for a list of all the pages.

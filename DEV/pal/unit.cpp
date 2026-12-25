@@ -30,5 +30,12 @@ int main() {
     }
     printf("     the pre-sort lost the best one %d times in %d\n", miss, N);
     ok(miss < N / 100, "the pre-sort keeps the best one (99%)");
+    // the colours of a picture, and one of them lit
+    uint32_t im[] = {0xFF102030, 0xFF102030, 0x00102030, 0xFFAABBCC, 0x80AABBCC, 0xFFAABBCC, 0xFF000001, 0x00FFFFFF};
+    int32_t c[2], k[2];
+    ok(gj_pal_count((uintptr_t)im, 8, (uintptr_t)c, (uintptr_t)k, 2) == 2 && c[0] == 0xAABBCC && k[0] == 3 && c[1] == 0x102030 && k[1] == 2, "the most used first, see-through ones left out");
+    ok(gj_pal_seen(0) == 3 && gj_pal_seen(1) == 6, "how many in all");
+    uint32_t d[8]; memcpy(d, im, sizeof d); gj_pal_lit((uintptr_t)d, (uintptr_t)im, 8, 0xAABBCC);
+    ok(d[3] == im[3] && d[4] == im[4] && d[0] == 0xFF04080C && d[7] == 0x003F3F3F, "one colour lit, the rest a quarter, the alpha kept");
     return bad;
 }

@@ -16,6 +16,8 @@
 #include <stdint.h>
 #include <math.h>
 #include <string.h>
+#include <stdlib.h>
+#include <algorithm>
 #include <vector>
 static int32_t gj_pal_sec = 0, gj_pal_d0 = INT32_MAX, gj_pal_d1 = INT32_MAX;
 extern "C" int32_t gj_pal_near(float r, float g, float b, uintptr_t pal, int32_t n) {
@@ -107,5 +109,33 @@ extern "C" int32_t gj_pal_look(int32_t r, int32_t g, int32_t b, uintptr_t pal, i
         if (q < bd || (q == bd && at[j] < best)) { bd = q; best = at[j]; }
     }
     return best;
+}
+
+// -----------------------------------------------------------------------------
+// The colours of a picture (n pixels, 0xAARRGGBB; see-through ones left out), the most used
+// first (of equal ones the smaller number): at most `most` into col / cnt. Returns how many
+// that are; gj_pal_seen(0) = the different ones in all, gj_pal_seen(1) = the pixels.
+static int32_t gj_pal_all = 0, gj_pal_px = 0;
+extern "C" int32_t gj_pal_count(uintptr_t img, int32_t n, uintptr_t col, uintptr_t cnt, int32_t most) {
+    const uint32_t *p = (const uint32_t *)img;
+    int32_t *oc = (int32_t *)col, *on = (int32_t *)cnt;
+    gj_pal_all = gj_pal_px = 0;
+    uint32_t *h = (uint32_t *)calloc(1u << 24, 4);
+    if (!h) return 0;
+    std::vector<uint32_t> all;
+    for (int32_t i = 0; i < n; i++) if (p[i] >> 24) { gj_pal_px++; if (h[p[i] & 0xFFFFFF]++ == 0) all.push_back(p[i] & 0xFFFFFF); }
+    gj_pal_all = (int32_t)all.size();
+    int32_t k = gj_pal_all < most ? gj_pal_all : most;
+    std::partial_sort(all.begin(), all.begin() + k, all.end(), [h](uint32_t a, uint32_t b) { return h[a] != h[b] ? h[a] > h[b] : a < b; });
+    for (int32_t i = 0; i < k; i++) { oc[i] = (int32_t)all[i]; on[i] = (int32_t)h[all[i]]; }
+    free(h);
+    return k;
+}
+extern "C" int32_t gj_pal_seen(int32_t which) { return which ? gj_pal_px : gj_pal_all; }
+// Picture img darkened to a quarter wherever src (the same size) has not colour c.
+extern "C" void gj_pal_lit(uintptr_t img, uintptr_t src, int32_t n, int32_t c) {
+    uint32_t *d = (uint32_t *)img;
+    const uint32_t *p = (const uint32_t *)src;
+    for (int32_t i = 0; i < n; i++) if ((p[i] & 0xFFFFFF) != (uint32_t)c || p[i] >> 24 == 0) d[i] = (d[i] & 0xFF000000u) | ((d[i] >> 2) & 0x3F3F3Fu);
 }
 #endif

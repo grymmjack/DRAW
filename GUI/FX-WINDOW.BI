@@ -20,7 +20,7 @@ $INCLUDEONCE
 ' =============================================================================
 
 CONST FXW_W = 540             ' the window (dialog px)
-CONST FXW_H = 330
+CONST FXW_H = 330             ' ... an effect's flags w= h= view= (the preview's width) may ask for more
 CONST FXW_N_FX = 72           ' effects here (FXW_index%)
 CONST FXW_P_MAX = 16          ' an effect's values, MIX and BLEND among them
 CONST FXW_PR_MAX = 60         ' presets listed
@@ -48,9 +48,13 @@ CONST FXW_T_BLEND = 6
 CONST FXW_T_LIST = 7          ' a dropdown: the number of the choice, from min on
 CONST FXW_T_POINT = 8         ' x,y on the canvas, set by a click on the preview; empty = where the effect puts it
 
+CONST FXW_T_PALETTE = 9       ' a palette of DRAW's list, by its key (NEWIMG_palette_key$); "" = the one in use (GUI/FX-REMAP)
+CONST FXW_T_PAIRS = 10        ' color pairs "RRGGBB>RRGGBB,..." (GUI/FX-REMAP)
+
 CONST FXW_H_FORM = 1          ' what a held button is on: the form
 CONST FXW_H_SPLIT = 2         ' ... the preview's yellow line
 CONST FXW_H_PAN = 3           ' ... its picture
+CONST FXW_H_PAIR = 5          ' ... REMAP TO PALETTE's rows and palette (GUI/FX-REMAP)
 CONST FXW_H_DIAL = 10         ' ... + n: the dial of value n
 
 TYPE FXW_OBJ
@@ -59,6 +63,9 @@ TYPE FXW_OBJ
     file     AS STRING  ' ... control file
     lbl      AS STRING  ' ... undo step's name
     kind     AS INTEGER ' ... FXW_K_*
+    w        AS INTEGER ' ... its window
+    h        AS INTEGER
+    vw       AS INTEGER ' ... the preview's width
     place    AS INTEGER ' ... flags (FXW_def)
     ownN     AS INTEGER ' ... of its values, how many are its own (MIX and BLEND come after)
     pad      AS LONG

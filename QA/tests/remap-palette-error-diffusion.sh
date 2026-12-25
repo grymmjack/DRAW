@@ -21,6 +21,9 @@ magick -size 200x320 gradient:'#202020-#e8e8e8' -rotate -90 "PNG32:$RM_DIR/ramp.
 DRAW_EXTRA_ARGS="$RM_DIR/ramp.png"
 fx_own_data
 
+mid_after() { # the same canvas pixels right of the middle, however big the window's preview is
+    fx_box PREVIEW; snap_region $(( BX + BW / 2 + 8 )) $(( BY + BH / 2 - 60 )) 120 120 "$1"
+}
 remap() { # DITHER's value (-1 = OFF, 4 = FLOYD-STEINBERG, 12 = FAN)
     local i
     fx_open "Remap to Palette" REMAP-TO-PALETTE || return
@@ -29,7 +32,7 @@ remap() { # DITHER's value (-1 = OFF, 4 = FLOYD-STEINBERG, 12 = FAN)
     fx_idle; fx_is "$(fx_v DITHER)" "$1" "$2: DITHER"
     if (( $1 >= 0 )); then fx_box STRENGTH && pass "$2: STRENGTH shows" || fail "$2: no STRENGTH"; else fx_box STRENGTH && fail "OFF: STRENGTH shows" || pass "OFF: no STRENGTH"; fi
     fx_box MIXFOLD && fail "MIX shows: it is for one layer" || pass "$2: no MIX (every visible layer)"
-    fx_after "remap-shown-$2"; SHOWN="$SNAP_RESULT"
+    mid_after "remap-shown-$2"; SHOWN="$SNAP_RESULT"
     screenshot "remap-dialog-$2"
     key Return; wait_for 1.0 "remapped"
     park_mouse
@@ -37,7 +40,7 @@ remap() { # DITHER's value (-1 = OFF, 4 = FLOYD-STEINBERG, 12 = FAN)
     NC=$(magick "$SNAP_RESULT" -format '%k' info: 2>/dev/null)
 }
 same_as_shown() { # the layer now, seen in LEVELS (its defaults change nothing) = the preview before OK
-    fx_open "levels..." LEVELS; fx_after "remap-layer-$1"; assert_regions_same "$SHOWN" "$SNAP_RESULT" "$1: the layer is what the preview showed"
+    fx_open "levels..." LEVELS; mid_after "remap-layer-$1"; assert_regions_same "$SHOWN" "$SNAP_RESULT" "$1: the layer is what the preview showed"
     key Escape; wait_for 0.3 "closed"
 }
 
