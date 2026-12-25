@@ -181,6 +181,15 @@ Without iCE colours, a background can only be one of the 8 dark colours. A cell 
 
 The full key list is in [`SHORTCUTS.md`](../../SHORTCUTS.md) under *TEXTMODE ART*.
 
+### What a layer uses: USED
+
+The TEXTMODE panel's **USED** section counts what is in the current TEXTMODE layer, or only in the block you marked (**COUNT IN**).
+
+- **SHOW:** the CHARACTERS, the COLORS (FG is the cells with text of that color, BG the cells with it behind) or the PAIRS (which text color is on which background). **SORT** puts the most used first, or goes by code.
+- **Point at a row** and its cells light up on the canvas while the rest goes dark. A click keeps them lit, another lets go. Pointing at the art marks its row in the list.
+- With a row clicked: **MAKE IT THE BRUSH** (or the FG, or both colors of a pair), **SELECT ITS CELLS**, and **REPLACE WITH...**, which puts another character or color in all of its cells. That is one undo step.
+- **EXPORT LIST...** writes the list as text to read or as CSV for a spreadsheet, with the characters' names if you like.
+
 ### PETSCII
 
 A PETSCII layer is 40 × 25 cells of 8 × 8 with the C=64's palette, in the C=64's colour numbers (0 black, 1 white, 2 red, 3 cyan, 4 purple, 5 green, 6 blue, 7 yellow, 8–15 orange … light grey). Letters you type become PETSCII screen codes. The reversed characters (128–255) are in the Character Map and on the F-keys. Start from the **PET PETSCII** system preset (File → New → SYSTEMS): a PETSCII layer made there uses the PET's font and its green-on-black instead.

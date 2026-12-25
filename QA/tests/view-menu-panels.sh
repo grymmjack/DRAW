@@ -75,7 +75,7 @@ for a in 411 404 401 2472 2473 402 434 435 449 2050 2021 2023 2024 2028 2022 270
 [[ "$GI" == *" 411:-1 "* && "$GI" == *" 401:-1 "* && "$GI" == *" 404:-1 "* ]] && pass "Menu Bar, Toolbox, Layer Panel checked (they show)" || fail "checks: [$GI]"
 [[ "$GI" == *" 2700:0 "* ]] && pass "History unchecked (hidden)" || fail "History check: [$GI]"
 LASTG=$(awk '{print $NF}' <<< "$GI")
-[[ "$GI" != *" 2710:"* && "${LASTG%%:*}" == 2022 ]] && pass "no Canvas Recording in PANELS; it ends at BROWSER (no trailing divider)" || fail "PANELS ends with '$LASTG': [$GI]"
+[[ "$GI" != *" 2710:"* && "${LASTG%%:*}" == 2952 ]] && pass "no Canvas Recording in PANELS; it ends at DRAW STRING (no trailing divider)" || fail "PANELS ends with '$LASTG': [$GI]"
 
 # --- 3. HISTORY from the flyout ---------------------------------------------------------------------
 HY=$(grow_y 2700)

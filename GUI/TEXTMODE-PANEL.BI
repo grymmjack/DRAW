@@ -24,6 +24,8 @@
 '   PATTERN  a block tiled over a region: + MARKED, TILE, anchor, stagger, mirror,
 '            see-through cells, offset (TOOLS/TM-GRAD-PAT)
 '   TAKE     REC TAKE, what is recorded, EXPORT TAKE... / TO FRAMES... / DELETE
+'   USED     the characters / colors / pairs the layer uses, counted; a row's cells lit on the canvas,
+'            BRUSH / SELECT / REPLACE WITH... / EXPORT LIST... (TOOLS/TM-USED-RUN)
 '   FILE     IMPORT... / EXPORT... / EXPORT SELECTION... / EDITOR..., SAUCE +
 '            EDIT SAUCE..., CONVERT TO ANSI / ASCII / PETSCII (a picture layer)
 ' FIND, always above them (a one-field UX form; Rick 2026-12-25): what is typed leaves only the
@@ -58,7 +60,8 @@ CONST TXP_SEC_GRADIENT = 6 ' gradients (TOOLS/TM-GRAD-RUN)
 CONST TXP_SEC_PATTERN = 7 ' patterns (TOOLS/TM-GRAD-PAT)
 CONST TXP_SEC_TAKE = 8
 CONST TXP_SEC_FILE = 9
-CONST TXP_SECS = 9
+CONST TXP_SEC_USED = 10 ' what characters and colors the layer uses (TOOLS/TM-USED-RUN)
+CONST TXP_SECS = 10
 
 ' control kinds
 CONST TXPK_CHIP = 1   ' a button (a toggle when isOn is shown)
@@ -72,6 +75,7 @@ CONST TXPK_BIN = 8    ' a block bin (arg: its index in TMBK_BLK)
 CONST TXPK_GBIN = 9   ' a ramp / gradient / matrix bin, the pattern (op TXPO_RAMP ..., arg: its index)
 CONST TXPK_SHEET = 11 ' a page of UNICODE characters (TOOLS/TEXTMODE-UNI)
 CONST TXPK_CURVE = 10 ' the user curve: a click / drag sets its points, a right click straightens it
+CONST TXPK_USED = 12  ' what the layer uses: the rows of TOOLS/TM-USED
 
 ' what a click does besides an action
 CONST TXPO_NONE = 0
@@ -95,6 +99,8 @@ CONST TXPO_PAT = 17  ' the pattern's picture
 CONST TXPO_CURVE = 18
 CONST TXPO_SHEET = 19 ' a click: the character under it
 CONST TXPO_PAGE = 20  ' the page's name: the menu of pages
+CONST TXPO_USED = 21  ' arg: TXU_DO_* (TOOLS/TM-USED-RUN)
+CONST TXPO_USEDLIST = 22 ' a click: the row kept lit
 
 TYPE TXP_CTL
     kind AS INTEGER ' TXPK_*
