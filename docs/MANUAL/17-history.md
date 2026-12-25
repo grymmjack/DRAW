@@ -21,8 +21,10 @@ History records **on mouse release**, automatically. There is no manual save-sta
 - The top row is the document as it was opened or created. Below it, one row per step, named after what it did (*BRUSH*, *MERGE DOWN*, *SCALE 2X* ...). Several changes made as one step (a multi-layer flip, an effect on a text layer) are one row.
 - The **current state** is highlighted, with a marker at its left. The rows after it are dimmed — they are the steps `Ctrl+Y` would bring back.
 - **Click any row** to go straight to that state: DRAW undoes (or redoes) step by step until it gets there. Make a new change while back in history and the dimmed rows go, exactly as with `Ctrl+Z`.
+- At the right of each row is the **layer** the step was on.
+- **THIS LAYER** shows only the steps of the current layer, and follows you when you pick another one. Click it again for the whole list. It only hides rows: going back to a step still undoes the other layers' steps that came after it.
 - **UNDO / REDO / CLEAR** buttons sit under the list. CLEAR (also **Edit > Clear History...**) removes every undo step after asking; the picture stays as it is.
-- **Right-click** the list: Step Backward, Step Forward, Clear History.
+- **Right-click** the list: Step Backward, Step Forward, Only This Layer, Clear History.
 - The wheel scrolls the list (`Shift` + wheel: 10 rows); the list follows the current state as you work.
 
 It is a dock panel like the others: dock it in any column or row, tab it, float it, resize it, close it with its **[x]**, and give it its own **Scale** from its handle's right-click menu. Workspaces remember whether it shows and its scale (`HISTORY_PANEL`, `HISTORY_PANEL_SCALE`).

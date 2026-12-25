@@ -108,6 +108,9 @@ ptype 9 12
 [[ "$(cfgv PEN_TIP_THRESHOLD)" == 12 ]] && pass "TIP typed: 12" || fail "PEN_TIP_THRESHOLD=$(cfgv PEN_TIP_THRESHOLD) after typing 12"
 ptype 8 2.5
 [[ "$(cfgv PEN_PRESSURE_CURVE)" == 250 ]] && pass "CURVE typed: 2.5" || fail "PEN_PRESSURE_CURVE=$(cfgv PEN_PRESSURE_CURVE) after typing 2.5"
+pn 9; click "$(vx $(( N_X + N_W / 2 )))" "$(vy $(( N_Y + N_H / 2 )))"; wait_for 0.3 "in the box"; key ctrl+a; type_text "7"
+seg 24 1 4; seg 24 0 4
+[[ "$(cfgv PEN_TIP_THRESHOLD)" == 7 ]] && pass "a click elsewhere ends the typing: TIP 7" || fail "PEN_TIP_THRESHOLD=$(cfgv PEN_TIP_THRESHOLD) after typing 7 and clicking a tab"
 ptype 9 90
 pn 9
 [[ "$(cfgv PEN_TIP_THRESHOLD)" == 50 && "$N_V" == 50 ]] && pass "a number past the range stops at 50, in the box too" || fail "TIP 90: cfg $(cfgv PEN_TIP_THRESHOLD), box '$N_V'"

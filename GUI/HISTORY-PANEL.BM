@@ -67,30 +67,86 @@ END FUNCTION
 
 
 ''
-' List the history again: HISTP_LAST / HISTP_NAME per row, HISTP.rowsAll, HISTP.cur.
+' List the history again: HISTP_LAST / HISTP_NAME / HISTP_LID per row, HISTP.rowsAll,
+' HISTP.cur. THIS LAYER: only the steps that touched the current layer.
 SUB HISTP_build ()
-    DIM i AS INTEGER, n AS INTEGER, sq AS LONG, lb AS STRING, cnt AS INTEGER
+    DIM i AS INTEGER, n AS INTEGER, sq AS LONG, lb AS STRING, cnt AS INTEGER, id AS LONG, lid AS LONG, mine AS INTEGER, me AS LONG, i0 AS INTEGER, k AS INTEGER
+    IF HISTP.only THEN me = LAYERS(CURRENT_LAYER%).historyId&
     cnt = HISTORY.count
     IF cnt > HISTORY_MAX_RECORDS THEN cnt = HISTORY_MAX_RECORDS
     HISTP_LAST(0) = 0
     HISTP_NAME(0) = HISTP_doc_name$
-    n = 0: HISTP.cur = 0
+    n = 0: HISTP.cur = 0: HISTP.curHere = (HISTORY.current = 0): HISTP_LID(0) = 0: HISTP_CNT(0) = 0
     i = 1
     DO WHILE i <= cnt
         sq = HISTORY_RECORDS(i).sequence
         n = n + 1
-        lb = ""
+        lb = "": lid = 0: mine = (HISTP.only = 0): i0 = i
         DO WHILE i <= cnt
             IF HISTORY_RECORDS(i).sequence <> sq THEN EXIT DO
+            id = HISTORY_RECORDS(i).primaryLayerId
+            IF id > 0 THEN
+                IF id = me _ORELSE HISTORY_RECORDS(i).secondaryLayerId = me THEN mine = TRUE
+                IF lid = 0 THEN lid = id ELSE IF lid <> id THEN lid = -1
+            END IF
             IF LEN(lb) = 0 THEN lb = _TRIM$(HISTORY_RECORDS(i).label)
             HISTP_LAST(n) = i
             i = i + 1
         LOOP
+        IF mine = 0 THEN ' (another layer's step)
+            IF HISTORY.current >= HISTP_LAST(n) THEN HISTP.curHere = FALSE
+            n = n - 1: _CONTINUE
+        END IF
+        IF lid < 0 THEN ' (how many layers)
+            lid = 0
+            FOR k = i0 TO HISTP_LAST(n)
+                id = HISTORY_RECORDS(k).primaryLayerId
+                IF id > 0 _ANDALSO HISTP_first%(i0, k, id) THEN lid = lid - 1
+            NEXT k
+        END IF
         IF LEN(lb) = 0 THEN lb = HISTP_kind_name$(HISTORY_RECORDS(HISTP_LAST(n)).kind)
-        HISTP_NAME(n) = lb
-        IF HISTORY.current >= HISTP_LAST(n) THEN HISTP.cur = n
+        HISTP_NAME(n) = lb: HISTP_LID(n) = lid: HISTP_CNT(n) = HISTP_LAST(n) - i0 + 1
+        IF HISTORY.current >= HISTP_LAST(n) THEN HISTP.cur = n: HISTP.curHere = TRUE
     LOOP
     HISTP.rowsAll = n + 1
+END SUB
+
+
+''
+' Record k is the first of i0 .. k on layer id.
+FUNCTION HISTP_first% (i0 AS INTEGER, k AS INTEGER, id AS LONG)
+    DIM i AS INTEGER
+    FOR i = i0 TO k - 1
+        IF HISTORY_RECORDS(i).primaryLayerId = id THEN EXIT FUNCTION
+    NEXT i
+    HISTP_first% = TRUE
+END FUNCTION
+
+''
+' The layer(s) of row r: its name now, or the one its records knew when it is gone.
+FUNCTION HISTP_layer$ (r AS INTEGER)
+    DIM s AS INTEGER, id AS LONG, i AS INTEGER
+    id = HISTP_LID(r)
+    IF id < 0 THEN HISTP_layer$ = _TOSTR$(-id) + " LAYERS": EXIT FUNCTION
+    IF id = 0 THEN EXIT FUNCTION
+    s = HISTORY_find_layer_slot_by_id%(id)
+    IF s > 0 THEN HISTP_layer$ = _TRIM$(LAYERS(s).label): EXIT FUNCTION
+    FOR i = _MIN(HISTORY.count, HISTORY_MAX_RECORDS) TO 1 STEP -1
+        IF HISTORY_RECORDS(i).primaryLayerId = id THEN
+            IF LEN(_TRIM$(HISTORY_RECORDS(i).newName)) THEN HISTP_layer$ = _TRIM$(HISTORY_RECORDS(i).newName): EXIT FUNCTION
+            IF LEN(_TRIM$(HISTORY_RECORDS(i).oldName)) THEN HISTP_layer$ = _TRIM$(HISTORY_RECORDS(i).oldName): EXIT FUNCTION
+        END IF
+    NEXT i
+    HISTP_layer$ = "(DELETED)"
+END FUNCTION
+
+
+''
+' THIS LAYER on / off.
+SUB HISTP_only_toggle ()
+    HISTP.only = _NEGATE HISTP.only
+    HISTP.seen = "": HISTP_watch
+    STATUS_flash "HISTORY: " + _IIF(HISTP.only, "ONLY THE STEPS OF THE CURRENT LAYER", "EVERY STEP")
 END SUB
 
 
@@ -103,6 +159,7 @@ SUB HISTP_watch ()
     c = HISTORY.count: IF c < 1 THEN c = 1
     IF c > HISTORY_MAX_RECORDS THEN c = HISTORY_MAX_RECORDS
     k = STR$(HISTORY.count) + STR$(HISTORY.current) + STR$(UNDO_SEQ) + STR$(HISTORY_RECORDS(1).sequence) + HISTORY_RECORDS(c).label + HISTP_doc_name$
+    IF HISTP.only THEN k = k + STR$(LAYERS(CURRENT_LAYER%).historyId&) + "L"
     IF k = HISTP.seen THEN EXIT SUB
     HISTP.seen = k
     HISTP_build
@@ -148,21 +205,39 @@ END FUNCTION
 ' Lay it out in the rect it was given (HISTP.x / y / w / h, its units): its header
 ' (DOCK_own_header_u%), the list, the buttons under it.
 SUB HISTP_layout ()
-    DIM i AS INTEGER, bw AS INTEGER, x AS INTEGER
+    DIM i AS INTEGER, bw AS INTEGER, x AS INTEGER, two AS INTEGER
     HISTP.rowH = HISTP_row_h%
     HISTP.btnY = HISTP.y + HISTP.h - HISTP.rowH - 2
     HISTP.listY = HISTP.y + DOCK_own_header_u%(DP_HISTORY) + 2
-    HISTP.listH = HISTP.btnY - 2 - HISTP.listY
+    two = (HISTP_word_w%("THIS LAYER") + 8 + 3 * (HISTP_word_w%("CLEAR") + 8) > HISTP.w - 10)
+    HISTP.listH = HISTP.btnY - _IIF(two, HISTP.rowH + 1, 0) - 2 - HISTP.listY
     IF HISTP.listH < HISTP.rowH + 2 THEN HISTP.listH = HISTP.rowH + 2
     HISTP.rowsFit = _MAX(1, (HISTP.listH - 2) \ HISTP.rowH)
-    bw = (HISTP.w - 4 - 2 * 2) \ 3: IF bw < 10 THEN bw = 10
     x = HISTP.x + 2
+    HISTP_BX(HISTPB_ONLY) = x: HISTP_BY(HISTPB_ONLY) = HISTP.btnY
+    bw = HISTP_word_w%("THIS LAYER") + 8
+    IF two THEN ' (a narrow panel: THIS LAYER over the others)
+        HISTP_BW(HISTPB_ONLY) = HISTP.w - 4: HISTP_BY(HISTPB_ONLY) = HISTP.btnY - HISTP.rowH - 1
+    ELSE
+        HISTP_BW(HISTPB_ONLY) = bw: x = x + bw + 2
+    END IF
+    bw = (HISTP.x + HISTP.w - 2 - x - 2 * 2) \ 3: IF bw < 10 THEN bw = 10
     FOR i = 1 TO 3
-        HISTP_BX(i) = x: HISTP_BW(i) = bw: x = x + bw + 2
+        HISTP_BX(i) = x: HISTP_BY(i) = HISTP.btnY: HISTP_BW(i) = bw: x = x + bw + 2
     NEXT i
     HISTP_clamp
 END SUB
 
+
+''
+' t's width in the panel's font.
+FUNCTION HISTP_word_w% (t AS STRING)
+    DIM f AS LONG
+    f = _FONT
+    IF MENU_BAR.fontHandle& > 0 THEN _FONT MENU_BAR.fontHandle&
+    HISTP_word_w% = PSL_tw%(t)
+    _FONT f
+END FUNCTION
 
 ''
 ' The width it was last laid out at (its units; before the first, a column's).
@@ -172,9 +247,9 @@ END FUNCTION
 
 
 ''
-' The shortest it can be (its units): three rows and the buttons.
+' The shortest it can be (its units): three rows and the buttons (two rows of them: a narrow one).
 FUNCTION HISTP_min_h% ()
-    HISTP_min_h% = DOCK_own_header_u%(DP_HISTORY) + 2 + 3 * HISTP_row_h% + 2 + 2 + HISTP_row_h% + 2
+    HISTP_min_h% = DOCK_own_header_u%(DP_HISTORY) + 2 + 3 * HISTP_row_h% + 2 + 2 + 2 * HISTP_row_h% + 3
 END FUNCTION
 
 
@@ -214,6 +289,7 @@ FUNCTION HISTP_btn_on% (b AS INTEGER)
         CASE HISTPB_UNDO: HISTP_btn_on% = (HISTORY.current > 0)
         CASE HISTPB_REDO: HISTP_btn_on% = (HISTORY.current < HISTORY.count)
         CASE HISTPB_CLEAR: HISTP_btn_on% = (HISTORY.count > 0)
+        CASE HISTPB_ONLY: HISTP_btn_on% = TRUE
     END SELECT
 END FUNCTION
 
@@ -223,6 +299,7 @@ FUNCTION HISTP_btn_label$ (b AS INTEGER)
         CASE HISTPB_UNDO: HISTP_btn_label$ = "UNDO"
         CASE HISTPB_REDO: HISTP_btn_label$ = "REDO"
         CASE HISTPB_CLEAR: HISTP_btn_label$ = "CLEAR"
+        CASE HISTPB_ONLY: HISTP_btn_label$ = "THIS LAYER"
     END SELECT
 END FUNCTION
 
@@ -230,7 +307,7 @@ END FUNCTION
 SUB HISTP_render ()
     DIM oldFont AS LONG, r AS INTEGER, ry AS INTEGER, tx AS INTEGER, tw AS INTEGER, b AS INTEGER
     DIM fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG, t AS STRING, lx AS INTEGER, lw AS INTEGER, ty AS INTEGER
-    DIM sx AS INTEGER, sy1 AS INTEGER, sy2 AS INTEGER, th AS INTEGER, thY AS INTEGER, my AS INTEGER, k AS INTEGER
+    DIM sx AS INTEGER, sy1 AS INTEGER, sy2 AS INTEGER, th AS INTEGER, thY AS INTEGER, my AS INTEGER, k AS INTEGER, ln AS STRING, lnW AS INTEGER
     IF HISTP.visible = 0 _ORELSE HISTP.w <= 0 _ORELSE HISTP.h <= 0 THEN EXIT SUB
     LINE (HISTP.x, HISTP.y)-(HISTP.x + HISTP.w - 1, HISTP.y + HISTP.h - 1), THEME.PANEL_bg~&, BF
     REGION_set_bounds REGION_HISTORY, HISTP.x, HISTP.y, HISTP.w, HISTP.h, ZORDER_PANEL ' (its footprint at a Scale: PSURF_render)
@@ -248,7 +325,7 @@ SUB HISTP_render ()
     tw = lx + lw - 1 - HISTP_SB_W - 2 - tx
     FOR r = HISTP.scroll TO HISTP.scroll + HISTP.rowsFit - 1
         IF HISTP_row_y%(r, ry) = 0 THEN _CONTINUE
-        IF r = HISTP.cur THEN
+        IF r = HISTP.cur _ANDALSO HISTP.curHere <> 0 THEN
             LINE (lx + 1, ry)-(lx + lw - 2, ry + HISTP.rowH - 1), THEME.PANEL_list_sel_bg~&, BF
             fg = THEME.PANEL_list_sel_fg~&
         ELSEIF HISTP.hover = HISTPB_ROW0 + r THEN
@@ -275,7 +352,18 @@ SUB HISTP_render ()
         END IF
         COLOR fg, _RGBA32(0, 0, 0, 0)
         ty = ry + (HISTP.rowH - _UFONTHEIGHT) \ 2
-        _UPRINTSTRING (tx, ty), HISTP_fit$(t, tw)
+        ' its layer at the right, in up to half the row (the step's name first)
+        ln = "": lnW = 0
+        IF r > 0 THEN ln = HISTP_layer$(r)
+        IF LEN(ln) THEN
+            lnW = _MIN(PSL_tw%(ln), _MAX(tw \ 3, tw - PSL_tw%(t) - 6))
+            IF lnW < PSL_tw%("W..") THEN ln = "": lnW = 0 ELSE ln = HISTP_fit$(ln, lnW): lnW = PSL_tw%(ln) + 6
+        END IF
+        _UPRINTSTRING (tx, ty), HISTP_fit$(t, tw - lnW)
+        IF LEN(ln) THEN
+            IF r <> HISTP.cur _ANDALSO HISTP.hover <> HISTPB_ROW0 + r THEN COLOR THEME.PANEL_disabled_fg~&, _RGBA32(0, 0, 0, 0)
+            _UPRINTSTRING (tx + tw - lnW + 6, ty), ln
+        END IF
     NEXT r
     ' the scroll strip: where the rows in view are
     IF HISTP.rowsAll > HISTP.rowsFit THEN
@@ -287,20 +375,22 @@ SUB HISTP_render ()
         LINE (sx, thY)-(sx + HISTP_SB_W - 2, thY + th - 1), THEME.PANEL_scrollbar_thumb~&, BF
     END IF
     ' the buttons
-    FOR b = 1 TO 3
+    FOR b = 1 TO HISTPB_N
         IF HISTP_btn_on%(b) = 0 THEN
             bg = THEME.PANEL_button_disabled_bg~&: fg = THEME.PANEL_disabled_fg~&
+        ELSEIF b = HISTPB_ONLY _ANDALSO HISTP.only <> 0 THEN
+            bg = THEME.PANEL_button_fg~&: fg = THEME.PANEL_button_bg~& ' (turned round: the themes' own ON colors are hardly told from a button that is off)
         ELSEIF HISTP.hover = b THEN
             bg = THEME.PANEL_button_hover_bg~&: fg = THEME.PANEL_button_hover_fg~&
         ELSE
             bg = THEME.PANEL_button_bg~&: fg = THEME.PANEL_button_fg~&
         END IF
-        LINE (HISTP_BX(b), HISTP.btnY + 1)-(HISTP_BX(b) + HISTP_BW(b) - 1, HISTP.btnY + HISTP.rowH), bg, BF
-        LINE (HISTP_BX(b), HISTP.btnY + 1)-(HISTP_BX(b) + HISTP_BW(b) - 1, HISTP.btnY + HISTP.rowH), THEME.PANEL_button_border~&, B
-        IF THEMEED.started THEN THEMEED_seen _DEST, "", "HISTPB:" + _TRIM$(STR$(b)), "HISTORY BUTTON", HISTP_BX(b), HISTP.btnY, HISTP_BW(b), HISTP.rowH + 2, "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_BORDER|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG|K:PANEL_BUTTON_DISABLED_BG|K:PANEL_DISABLED_FG" ' Theme Edit
+        LINE (HISTP_BX(b), HISTP_BY(b) + 1)-(HISTP_BX(b) + HISTP_BW(b) - 1, HISTP_BY(b) + HISTP.rowH), bg, BF
+        LINE (HISTP_BX(b), HISTP_BY(b) + 1)-(HISTP_BX(b) + HISTP_BW(b) - 1, HISTP_BY(b) + HISTP.rowH), THEME.PANEL_button_border~&, B
+        IF THEMEED.started THEN THEMEED_seen _DEST, "", "HISTPB:" + _TRIM$(STR$(b)), "HISTORY BUTTON", HISTP_BX(b), HISTP_BY(b), HISTP_BW(b), HISTP.rowH + 2, "K:PANEL_BUTTON_BG|K:PANEL_BUTTON_FG|K:PANEL_BUTTON_BORDER|K:PANEL_BUTTON_HOVER_BG|K:PANEL_BUTTON_HOVER_FG|K:PANEL_BUTTON_DISABLED_BG|K:PANEL_DISABLED_FG" ' Theme Edit
         t = HISTP_fit$(HISTP_btn_label$(b), HISTP_BW(b) - 4)
         COLOR fg, _RGBA32(0, 0, 0, 0)
-        _UPRINTSTRING (HISTP_BX(b) + (HISTP_BW(b) - PSL_tw%(t)) \ 2, HISTP.btnY + 1 + (HISTP.rowH - _UFONTHEIGHT) \ 2), t
+        _UPRINTSTRING (HISTP_BX(b) + (HISTP_BW(b) - PSL_tw%(t)) \ 2, HISTP_BY(b) + 1 + (HISTP.rowH - _UFONTHEIGHT) \ 2), t
     NEXT b
     _FONT oldFont&
 END SUB
@@ -314,8 +404,8 @@ END SUB
 ' The control or row at (mx, my) - its units - as last laid out: HISTPB_*, 0 = none.
 FUNCTION HISTP_hit% (mx AS INTEGER, my AS INTEGER)
     DIM b AS INTEGER, r AS INTEGER, lx AS INTEGER, lw AS INTEGER
-    FOR b = 1 TO 3
-        IF mx >= HISTP_BX(b) _ANDALSO mx < HISTP_BX(b) + HISTP_BW(b) _ANDALSO my >= HISTP.btnY _ANDALSO my <= HISTP.btnY + HISTP.rowH THEN HISTP_hit% = b: EXIT FUNCTION
+    FOR b = 1 TO HISTPB_N
+        IF mx >= HISTP_BX(b) _ANDALSO mx < HISTP_BX(b) + HISTP_BW(b) _ANDALSO my >= HISTP_BY(b) _ANDALSO my <= HISTP_BY(b) + HISTP.rowH THEN HISTP_hit% = b: EXIT FUNCTION
     NEXT b
     lx = HISTP.x + 2: lw = HISTP.w - 4
     IF mx < lx _ORELSE mx >= lx + lw _ORELSE my <= HISTP.listY _ORELSE my >= HISTP.listY + HISTP.listH - 1 THEN EXIT FUNCTION
@@ -369,6 +459,7 @@ FUNCTION HISTP_click% (inX AS INTEGER, inY AS INTEGER)
         CASE HISTPB_UNDO: IF HISTP_btn_on%(id) THEN CMD_execute_action 301
         CASE HISTPB_REDO: IF HISTP_btn_on%(id) THEN CMD_execute_action 302
         CASE HISTPB_CLEAR: IF HISTP_btn_on%(id) THEN HISTP_clear
+        CASE HISTPB_ONLY: HISTP_only_toggle
         CASE HISTPB_SCROLL
             HISTP.drag = TRUE
             HISTP_scroll_to my
@@ -425,6 +516,7 @@ SUB HISTP_menu_build ()
     POPUP_MENU_set_item n, "Step Backward", "Ctrl+Z", HISTP_MV_UNDO, _IIF(HISTP_btn_on%(HISTPB_UNDO), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
     POPUP_MENU_set_item n, "Step Forward", "Ctrl+Y", HISTP_MV_REDO, _IIF(HISTP_btn_on%(HISTPB_REDO), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
     POPUP_MENU_set_item n, "---", "", -1, POPUP_MENU_FLAG_DIVIDER: n = n + 1
+    POPUP_MENU_set_item n, "Only This Layer", "", HISTP_MV_ONLY, _IIF(HISTP.only, POPUP_MENU_FLAG_CHECKED, 0): n = n + 1
     POPUP_MENU_set_item n, "Clear History...", "", HISTP_MV_CLEAR, _IIF(HISTP_btn_on%(HISTPB_CLEAR), 0, POPUP_MENU_FLAG_DISABLED): n = n + 1
     DOCK_UI.menuN = n
 END SUB
@@ -437,6 +529,7 @@ SUB HISTP_menu_do (act AS INTEGER)
         CASE HISTP_MV_UNDO: CMD_execute_action 301
         CASE HISTP_MV_REDO: CMD_execute_action 302
         CASE HISTP_MV_CLEAR: CMD_execute_action HISTP_ACT_CLEAR
+        CASE HISTP_MV_ONLY: HISTP_only_toggle
     END SELECT
     GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
 END SUB
@@ -500,6 +593,7 @@ FUNCTION HISTP_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
         CASE HISTPB_UNDO: txt = "UNDO - STEP BACKWARD (CTRL+Z)"
         CASE HISTPB_REDO: txt = "REDO - STEP FORWARD (CTRL+Y)"
         CASE HISTPB_CLEAR: txt = "CLEAR HISTORY: REMOVE EVERY UNDO STEP (ASKS FIRST)"
+        CASE HISTPB_ONLY: txt = "THIS LAYER" + CHR$(10) + _IIF(HISTP.only, "SHOW EVERY STEP AGAIN", "SHOW ONLY THE STEPS OF THE CURRENT LAYER") + CHR$(10) + "GOING BACK TO A STEP STILL UNDOES THE OTHER LAYERS' STEPS AFTER IT"
         CASE HISTPB_SCROLL: txt = "DRAG TO SCROLL THE HISTORY"
         CASE IS >= HISTPB_ROW0
             r = id - HISTPB_ROW0
@@ -507,11 +601,12 @@ FUNCTION HISTP_tip_at% (inX AS INTEGER, inY AS INTEGER, txt AS STRING)
                 txt = "THE DOCUMENT AS OPENED OR CREATED"
             ELSE
                 txt = UCASE$(HISTP_NAME(r))
-                IF HISTP_LAST(r) - HISTP_LAST(r - 1) > 1 THEN txt = txt + " (" + _TRIM$(STR$(HISTP_LAST(r) - HISTP_LAST(r - 1))) + " CHANGES IN ONE STEP)"
+                IF HISTP_CNT(r) > 1 THEN txt = txt + " (" + _TOSTR$(HISTP_CNT(r)) + " CHANGES IN ONE STEP)"
+                IF LEN(HISTP_layer$(r)) THEN txt = txt + CHR$(10) + _IIF(HISTP_LID(r) < 0, "ON ", "LAYER: ") + HISTP_layer$(r)
             END IF
-            IF r = HISTP.cur THEN
+            IF r = HISTP.cur _ANDALSO HISTP.curHere <> 0 THEN
                 txt = txt + CHR$(10) + "THE CURRENT STATE"
-            ELSEIF r < HISTP.cur THEN
+            ELSEIF r <= HISTP.cur THEN
                 txt = txt + CHR$(10) + "CLICK: UNDO BACK TO THIS STATE"
             ELSE
                 txt = txt + CHR$(10) + "CLICK: REDO FORWARD TO THIS STATE"
@@ -523,7 +618,8 @@ END FUNCTION
 
 ''
 ' QA dump: HISTP visible x y w h rowH rowsFit rowsAll scroll cur listY listH btnY hover,
-' then HISTPB b x y w per button and HISTPR row last-record name per row (its units).
+' then HISTPO THIS-LAYER current-state-is-its-row, HISTPB b x y w per button, HISTPR row
+' last-record name and HISTPL row |layer per row (its units).
 FUNCTION HISTP_dump$ ()
     DIM d AS STRING, lf AS STRING, i AS INTEGER
     lf = CHR$(10)
@@ -531,11 +627,13 @@ FUNCTION HISTP_dump$ ()
     d = d + DOCK_n$(HISTP.rowH) + DOCK_n$(HISTP.rowsFit) + DOCK_n$(HISTP.rowsAll) + DOCK_n$(HISTP.scroll) + DOCK_n$(HISTP.cur)
     d = d + DOCK_n$(HISTP.listY) + DOCK_n$(HISTP.listH) + DOCK_n$(HISTP.btnY) + DOCK_n$(HISTP.hover) + lf
     IF HISTP.visible THEN
-        FOR i = 1 TO 3
-            d = d + "HISTPB" + DOCK_n$(i) + DOCK_n$(HISTP_BX(i)) + DOCK_n$(HISTP.btnY) + DOCK_n$(HISTP_BW(i)) + lf
+        d = d + "HISTPO" + DOCK_n$(-(HISTP.only <> 0)) + DOCK_n$(-(HISTP.curHere <> 0)) + lf
+        FOR i = 1 TO HISTPB_N
+            d = d + "HISTPB" + DOCK_n$(i) + DOCK_n$(HISTP_BX(i)) + DOCK_n$(HISTP_BY(i)) + DOCK_n$(HISTP_BW(i)) + lf
         NEXT i
         FOR i = 0 TO _MIN(HISTP.rowsAll - 1, 200)
             d = d + "HISTPR" + DOCK_n$(i) + DOCK_n$(HISTP_LAST(i)) + " " + _IIF(i = 0, "(document)", HISTP_NAME(i)) + lf
+            IF i > 0 THEN d = d + "HISTPL" + DOCK_n$(i) + " |" + HISTP_layer$(i) + lf
         NEXT i
     END IF
     HISTP_dump$ = d

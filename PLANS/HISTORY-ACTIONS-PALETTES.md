@@ -36,6 +36,11 @@ Photoshop's History panel over DRAW's unified history (`TOOLS/HISTORY`).
 - A new step while back in history drops the dimmed rows (already how history works).
 - Later: snapshots, history brush (not planned now).
 
+2026-12-25 (Rick, docked panels mockup): the layer's name at the right of each row (`HISTP_LID`,
+`HISTP_layer$`), THIS LAYER (`HISTPB_ONLY`, `HISTP.only`, not saved; menu 9004) lists only the
+current layer's steps - going to one still undoes everything after it. A narrow panel has it on
+a row of its own (`HISTP_BY`). Dump `HISTPO only here`, `HISTPL row |layer`, QA `history-palette-layer.sh`.
+
 ## 2. Actions palette (`GUI/ACTIONS-PANEL` + `TOOLS/ACTIONS`, `DP_ACTIONS`) - phase 1 DONE 2026-11-22
 
 Built (QA `actions-palette.sh`, 74 checks with phase 2, stops, keys and Batch): the tree with ON / DIALOG boxes and fold triangles,

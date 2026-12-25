@@ -716,6 +716,14 @@ Scale), docks in a column or a top / bottom row, floats and resizes, workspace k
   disclosure / swatch / FG-BG pair / F-key glyph) into `TXP_C()`; `TXP_layout` packs sections
   into masonry columns `TXP_COL_W` (200 units) wide - one in a side column, several in a row -
   and scrolls (wheel, Shift = page, the strip at the right).
+- **FIND** (Rick 2026-12-25) over the sections: a one-field UX form (`TXP.ff`, `TXP_find_*`), its
+  words in `TXP.find`; `TXP_layout` then lays out only what `TXP_find_in%` finds, in any section,
+  each under its section's header (a click on it goes there). Hooks: `TXP_key%` (DRAW.BAS,
+  KEYBOARD.BM: it also drains INKEY$), `TXP_find_frame%`, `CTX_TEXT_ACTIVE`. A press on the panel is
+  used up before the frame hook sees it, so `TXP_click%` ends the typing itself. Dump `TXPF`, QA
+  `textmode-panel-find.sh`. The rest of the panel stays drawn by DRAW: measured 2026-12-25 [Linux],
+  108 plain buttons as a form cost 11 ms to make at each change of kind or section and 2.0 ms to
+  redraw, the whole panel now 2.6 ms for either - and it would look the same.
 - **Controls reuse existing actions** (`TM_ACT_*`, `TC_ACT_*`, `TAKE_ACT_*`, 2050 / 2053 / 2054 /
   205 / 517 / 1530) or `TM_menu_do(TMM_*)`; palette chips: click FG, right-click BG
   (`TM_set_color` while editing, else DRAW's FG / BG from `TM_PAL`); F-key chips type
