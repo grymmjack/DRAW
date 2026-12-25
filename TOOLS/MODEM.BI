@@ -7,8 +7,8 @@
 '
 ' What is sent is what EXPORT writes (MODEM_load%): a teletext layer's packets
 ' (.t42), the visible TEXTMODE layers stacked (.ans / .seq / UTF-8 / .asc), a
-' RIP layer's recording, else the picture as File > EXPORT RIPSCRIP makes it
-' (VSV_rip%: 640 x 350, or vector layers). native/modem.h cuts the bytes into
+' RIP layer's recording, a picture opened from a .six file as EXPORT SIXEL makes
+' it. Any other document has none (MODEM_can%: the menu row is grey). native/modem.h cuts the bytes into
 ' steps and says how far the picture is; MODEM_paint makes the picture of it.
 ' Text art with more than 25 rows scrolls as a terminal does; WHOLE shows it all.
 '
@@ -37,6 +37,7 @@ DECLARE LIBRARY "../native/modem"
     SUB mdm_text (BYVAL i AS LONG, BYVAL which AS LONG, d AS STRING)
     FUNCTION mdm_draw& (BYVAL n AS LONG, BYVAL w AS LONG, BYVAL h AS LONG)
     SUB mdm_image (BYVAL dst AS _OFFSET)
+    SUB mdm_sixel (BYVAL byte AS LONG, BYVAL dst AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
     FUNCTION mdm_part& (BYVAL a AS _OFFSET, BYVAL b AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
     FUNCTION mdm_part_n& (BYVAL what AS LONG)
     SUB mdm_part_px (d AS STRING)
@@ -44,9 +45,10 @@ DECLARE LIBRARY "../native/modem"
 END DECLARE
 
 CONST MODEM_ACT_SHOW = 4010 ' VIEW > MODEM PREVIEW
-CONST MODEM_K_ANSI = 1, MODEM_K_UTF8 = 2, MODEM_K_PETSCII = 3, MODEM_K_TELETEXT = 4, MODEM_K_RIP = 5, MODEM_K_ASCII = 6 ' (native/modem.h)
+CONST MODEM_K_ANSI = 1, MODEM_K_UTF8 = 2, MODEM_K_PETSCII = 3, MODEM_K_TELETEXT = 4, MODEM_K_RIP = 5, MODEM_K_ASCII = 6, MODEM_K_SIXEL = 7 ' (native/modem.h)
 CONST MODEM_SPEEDS = "0 300 1200 2400 4800 9600 14400 28800 33600 56000 115200" ' 0: all at once
 CONST MODEM_SPEED_N = 11
+CONST MODEM_ONLY = "THE MODEM PREVIEW IS FOR TEXTMODE, RIP, SIXEL AND TELETEXT"
 CONST MODEM_ROWS = 25 ' a terminal's
 CONST MODEM_FPS = 15  ' an export's
 CONST MODEM_STRIP_H = 46 ' the code strip, logical px

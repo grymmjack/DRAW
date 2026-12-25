@@ -95,7 +95,7 @@ Some SYSTEMS presets (the ZX Spectrum, for one) also bring the machine's **rules
 | DeluxePaint (`.lbm` / `.iff`, ILBM or PBM) with cycle ranges | `Ctrl+O`, or File → Color Cycling → Open DeluxePaint / GrafX2 File |
 | GrafX2 GIF with cycle ranges | `Ctrl+O` (the ranges come along automatically) |
 | QuickBASIC BSAVE files (`.bsv`, `.put`, or any name), and `.bas` files with GET / PUT arrays in `DATA` | `Ctrl+O` (see *QuickBASIC formats* below) |
-| Vector art: `.svg`, and BBS RIPscrip `.rip` | `Ctrl+O` (the shapes stay editable on a vector layer; see [Ch. 25](25-vector-layers.md)). File → Export SVG / PDF / RIPscrip writes them (EPS: MORE EXPORTS) |
+| Vector art: `.svg`, and BBS RIPscrip `.rip` | `Ctrl+O` (an `.svg`'s shapes stay editable on a vector layer, a `.rip` is a RIP layer with its own commands; see [Ch. 25](25-vector-layers.md)). File → Export SVG / PDF / RIPscrip writes them (EPS: MORE EXPORTS) |
 | Import Image (oversized, interactive placement) | File → Import Image (on a TEXTMODE layer: a stamp of cells — see *TEXTMODE art* in chapter 7) |
 | Drag a file onto the window | See *Drag and drop* below |
 | Command-line argument | `DRAW path/to/file.draw` |
@@ -474,7 +474,7 @@ Sixel is how terminals show real pixels: a DEC VT340 from 1987, and today xterm,
 | **SCALE** | Each pixel as 1 – 8, for screens with small pixels |
 | **TRANSPARENT** | See-through pixels stay the terminal's background |
 
-Sixel files (`.six`, `.sixel`) open like any picture, also when they sit in the middle of other terminal output. From the command line: `DRAW art.png --export art.six --export-set COLORS=16 --export-set SCALE=2`.
+Sixel files (`.six`, `.sixel`) open like any picture (**View → MODEM PREVIEW** then plays them as they came in), also when they sit in the middle of other terminal output. From the command line: `DRAW art.png --export art.six --export-set COLORS=16 --export-set SCALE=2`.
 
 > 💡 **Round-trip tip:** `PER-PIXEL` keeps every pixel but renders ~8× larger in a terminal/viewer; `1:1 8PX` maps 8×16-pixel blocks to one cell, so exported terminal art re-imports at its original size.
 

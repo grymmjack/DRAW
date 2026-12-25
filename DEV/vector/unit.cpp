@@ -164,6 +164,11 @@ int main() {
     check("rip: none in it", rip_run("hello", 5, 640, 350) ? "some" : "none", "none");
     { const char *f = "!|*|c04|L0101\\\r\n0601\r\n!|@0505a\\|b|#|#\r\n"; int n = rip_strip(f, (int32_t)strlen(f)); // the recording of a layer
       check("rip: the commands without their lines", text(5), "|*|c04|L01010601|@0505a\\|b"); check("rip: and how many", std::to_string(n), "4"); }
+    { rip_run("!|*|S0104|B00000A0A", 19, 640, 350); // a pattern fill's mixed colour, out again (EGA 5 = AA00AA, half of it over black)
+      auto near_ = [](uint32_t c, int m) { int v = rip_near(c, m); return std::to_string(v / 64) + " " + std::to_string(v % 64); };
+      check("rip: a mixed colour as its pattern", near_(0xFF550055u, 2), "5 16"); check("rip: ... not for a line", near_(0xFF550055u, 0).substr(2), "32");
+      check("rip: what is no mix stays plain", near_(0xFF123457u, 2).substr(2), "32");
+      check("rip: the EGA colour of a mix", std::to_string(rip_unmix(0xFF550055u, 0)) + " " + std::to_string(rip_unmix(0xFF123457u, 0)), "5 -1"); }
     { auto live = [](const char *t, int keep) { rip_live(t, (int32_t)strlen(t), 640, 350, keep); }; // the state goes on from what was kept
       live("|c04|S0502", 1); check("rip: the state in force", text(4), "c04 W00 S0502 =00000001 Y00000100");
       live("|c04|S0502|B00000505|c0E", 0); check("rip: on from what was kept", text(4).substr(0, 3) + (rip_used(2) ? " drawn" : " not"), "c0E drawn");
@@ -355,6 +360,10 @@ int main() {
       rip("!|c0E|B00000505"); auto look = [&](int k) { mdm_draw(k, 640, 350); std::vector<uint32_t> v(640 * 350); mdm_image((uintptr_t)&v[0]); char b[40]; snprintf(b, sizeof b, "%06X %06X", v[0] & 0xFFFFFF, v[640] & 0xFFFFFF); return std::string(b); };
       check("modem: rip, forward and back", look(3) + ", " + look(6) + ", " + look(2), "FF5555 000000, FF5555 55FF55, 000000 000000"); check("modem: the interpreter as it was", std::to_string(rip_index(3, 3)), "15"); }
     { std::string z(84, ' '); z[0] = 0x15 ; z[1] = 0x15; z[42] = 0x15; z[43] = 0x02; z[44] = 'H'; std::string o = sent(z, mdm::TELETEXT, 40, 25); check("modem: teletext", o.substr(0, 6) + std::to_string(mdm_cells(43)) + " " + std::to_string(mdm_cells(47)) + " " + std::to_string(mdm_cells(84)), "42 40 80 83 120"); }
+    { std::string z = "\x1bP0;1;0q\"1;1;4;8#0;2;100;0;0#1;2;0;0;100#0NN$#1oo-#1!4B\x1b\\"; int n = mdm_load(z.data(), (int)z.size(), mdm::SIXEL, 1, 1); std::string o = std::to_string(n); for (int i = 1; i <= n; i++) { std::string w(mdm_len(i, 1), 0); mdm_text(i, 1, &w[0]); o += "|" + w; }
+      check("modem: sixel steps", o, "7|A SIXEL PICTURE, ITS SIZE|WHAT COLOR 0 IS|WHAT COLOR 1 IS|COLOR 0, ROWS 1 - 6|COLOR 1, ROWS 1 - 6|COLOR 1, ROWS 7 - 12|THE END");
+      auto look = [&](int k) { std::vector<uint32_t> v(32); mdm_sixel(mdm_end(k), (uintptr_t)&v[0], 4, 8); char b[40]; snprintf(b, sizeof b, "%06X %06X %06X", v[0] & 0xFFFFFF, v[16] & 0xFFFFFF, v[24] & 0xFFFFFF); return std::string(b); };
+      check("modem: sixel, band by band", look(3) + "/" + look(4) + "/" + look(5) + "/" + look(6), "000000 000000 000000/FF0000 000000 000000/FF0000 0000FF 000000/FF0000 0000FF 0000FF"); }
     { uint32_t a[12] = {0}, b[12] = {0}; b[5] = 0xFF010203; b[10] = 0xFF040506; int n = mdm_part((uintptr_t)a, (uintptr_t)b, 4, 3); std::string px(4, 0), pal(9, 0); mdm_part_px(&px[0]); mdm_part_pal(&pal[0]); check("modem: the changed part", std::to_string(n) + " " + std::to_string(mdm_part_n(0)) + std::to_string(mdm_part_n(1)) + std::to_string(mdm_part_n(2)) + std::to_string(mdm_part_n(3)) + " " + std::to_string(px[0]) + std::to_string(px[1]) + std::to_string(px[3]) + " " + std::to_string(pal[8]) + " " + std::to_string(mdm_part((uintptr_t)a, (uintptr_t)a, 4, 3)), "3 1122 012 6 0"); }
     printf("%d pass, %d fail\n", passes, fails);
     return fails != 0;

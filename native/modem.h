@@ -7,9 +7,10 @@
 #ifndef DRAW_MODEM_H
 #define DRAW_MODEM_H
 #include "rip_words.h"
+#include "sixel.h"
 
 namespace mdm {
-enum { ANSI = 1, UTF8 = 2, PETSCII = 3, TELETEXT = 4, RIP = 5, ASCII = 6 };
+enum { ANSI = 1, UTF8 = 2, PETSCII = 3, TELETEXT = 4, RIP = 5, ASCII = 6, SIXEL = 7 };
 struct Step { int32_t to; std::string code, says; char lv; std::string cmd; size_t at; };
 struct Show {
     int kind = 0, cols = 80, rows = 25;
@@ -139,6 +140,23 @@ inline void commands(Show &s) { // as rips::feed reads them
     }
     if (s.step.size()) s.step.back().to = (int32_t)e;
 }
+inline void sixels(Show &s) { // a colour's sixels in a band of six rows, or what a colour is, a step
+    const std::string &t = s.t; size_t p = t.find('q'), from = 0, e = t.size(); int band = 1, reg = 0; if (p == std::string::npos) return;
+    auto cut = [&](size_t to, const std::string &says) { if (to <= from) return; Step k = {(int32_t)to, t.substr(from, to - from), says, 0, "", 0}; for (char &h : k.code) if (h >= 0 && h < 32) h = ' '; s.step.push_back(k); from = to; };
+    p++; if (p < e && t[p] == '"') { p++; while (p < e && ((t[p] >= '0' && t[p] <= '9') || t[p] == ';')) p++; }
+    cut(p, "A SIXEL PICTURE, ITS SIZE");
+    while (p < e && t[p] != 27 && (unsigned char)t[p] != 0x9C) {
+        if (t[p] == '#') {
+            int n = 0, semi = 0; size_t q = p + 1; for (; q < e && ((t[q] >= '0' && t[q] <= '9') || t[q] == ';'); q++) { if (t[q] == ';') semi++; else if (!semi) n = std::min(9999, n * 10 + t[q] - '0'); }
+            reg = n; p = q; if (semi) { cut(p, "WHAT COLOR " + std::to_string(reg) + " IS"); continue; }
+        }
+        while (p < e && t[p] != '#' && t[p] != '-' && t[p] != 27 && (unsigned char)t[p] != 0x9C) p++;
+        std::string w = "COLOR " + std::to_string(reg) + ", ROWS " + std::to_string(band * 6 - 5) + " - " + std::to_string(band * 6);
+        if (p < e && t[p] == '-') { p++; band++; }
+        cut(p, w);
+    }
+    cut(e, "THE END");
+}
 inline int through(int32_t byte) { // how many steps are complete
     const std::vector<Step> &v = show().step; int a = 0, b = (int)v.size();
     while (a < b) { int m = (a + b) / 2; if (v[m].to <= byte) a = m + 1; else b = m; }
@@ -152,7 +170,7 @@ inline Part &part() { static Part p; return p; }
 // Takes a file of one of the kinds; cols x rows is the text page. How many steps it has.
 inline int32_t mdm_load(const char *t, int32_t len, int32_t kind, int32_t cols, int32_t rows) {
     using namespace mdm; Show &s = show(); s.kind = kind; s.cols = std::max(1, cols); s.rows = std::max(1, rows); s.t.assign(t, len); s.step.clear(); s.cell.clear(); s.done = -1;
-    if (kind == RIP) commands(s); else if (kind == TELETEXT) packets(s); else text(s);
+    if (kind == RIP) commands(s); else if (kind == TELETEXT) packets(s); else if (kind == SIXEL) sixels(s); else text(s);
     return (int32_t)s.step.size();
 }
 inline void mdm_free() { mdm::show() = mdm::Show(); mdm::part() = mdm::Part(); }
@@ -171,6 +189,12 @@ inline int32_t mdm_draw(int32_t n, int32_t w, int32_t h) {
     rips::flush(); std::swap(rips::st(), s.rip); return 1;
 }
 inline void mdm_image(uintptr_t dst) { std::swap(rips::st(), mdm::show().rip); rip_image(dst, 0); std::swap(rips::st(), mdm::show().rip); }
+// The sixel picture after so many bytes, w x h: what is not there yet or see-through is black.
+inline void mdm_sixel(int32_t byte, uintptr_t dst, int32_t w, int32_t h) {
+    uint32_t *d = (uint32_t *)dst; const std::string &t = mdm::show().t; std::fill(d, d + (size_t)w * h, 0xFF000000u);
+    if (byte < 1 || !sxl_decode(t.data(), std::min(byte, (int32_t)t.size()))) return;
+    const sxl::Pic &p = sxl::pic(); for (int y = 0; y < std::min(h, (int32_t)p.h); y++) for (int x = 0; x < std::min(w, (int32_t)p.w); x++) { uint32_t c = p.px[(size_t)y * p.w + x]; if (c >> 24) d[(size_t)y * w + x] = c; }
+}
 // What of the w x h picture b is not as in a (a 0: all of it), with colours of its own. 0 = nothing changed,
 // else how many colours (over 256: the nearest of the first 256 are taken).
 inline int32_t mdm_part(uintptr_t a, uintptr_t b, int32_t w, int32_t h) {

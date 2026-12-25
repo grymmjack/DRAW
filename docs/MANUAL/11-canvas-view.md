@@ -63,9 +63,11 @@ What it sends:
 
 - **Text art**: ANSI, ASCII, PETSCII and UNICODE layers, and teletext pages. Art taller than 25 rows
   scrolls as it did on a terminal; **WHOLE** shows all of it.
-- **RIP layers**: every RIPscrip command as it is drawn.
-- **Any other picture that fits RIPscrip's 640 × 350 screen**: vector and 3D layers too, turned
-  into RIPscrip. When a picture cannot be sent, the status bar says why.
+- **RIP layers**: every RIPscrip command as it is drawn. An opened `.rip` is a RIP layer.
+- **Sixel pictures**: a `.six` / `.sixel` file you opened, one color of a six-row band after another.
+
+The menu row is grey for anything else. Turn a picture into one of these first: right-click its layer > CONVERT TO,
+Layer > NEW LAYER OF KIND, or File > EXPORT SIXEL and open the file.
 
 | In the preview | |
 |---|---|

@@ -23,17 +23,16 @@ FUNCTION MODEM_load%
         li = CURRENT_LAYER%
     ELSEIF s = 0 THEN
         s = MODEM_text_slot%
-        IF s = 0 _ANDALSO RIPL_only% = 0 THEN n = TTXL_pages%(sl()): IF n THEN li = sl(n)
+        IF s = 0 _ANDALSO MODEM_rip% = 0 _ANDALSO SXL_DOC = 0 THEN n = TTXL_pages%(sl()): IF n THEN li = sl(n)
     END IF
     IF li THEN
         MODEM_teletext li, t
     ELSEIF s THEN
         MODEM_textmode s, t
-    ELSE
+    ELSEIF MODEM_rip% THEN
         f = PATHS_cache$("modem-" + _TOSTR$(gj_getpid&) + ".rip")
         IF VSV_rip%(f) = 0 THEN
             MODEM_ERR = UCASE$(VSV_ERR)
-            IF INSTR(VSV_ERR, "no visible vector") THEN MODEM_ERR = "THE MODEM SENDS TEXT ART, OR A PICTURE OF 640 X 350: THIS ONE IS" + STR$(SCRN.canvasW&) + " X" + STR$(SCRN.canvasH&)
             EXIT FUNCTION
         END IF
         t = _READFILE$(f): KILL f
@@ -44,6 +43,15 @@ FUNCTION MODEM_load%
             IF LEFT$(f, 2) <> "|*" THEN MODEM.first = 3 ' (VRP_start's)
         END IF
         VRP_font
+    ELSEIF SXL_DOC THEN
+        f = PATHS_cache$("modem-" + _TOSTR$(gj_getpid&) + ".six")
+        IF SXL_export%(f) = 0 THEN MODEM_ERR = UCASE$(SXL_ERR): EXIT FUNCTION
+        t = _READFILE$(f): KILL f
+        IF sxl_decode&(t, LEN(t)) = 0 THEN MODEM_ERR = "THERE IS NOTHING TO SEND": EXIT FUNCTION
+        MODEM.kind = MODEM_K_SIXEL: MODEM.cw = sxl_w&: MODEM.ch = sxl_h&
+    ELSE
+        MODEM_ERR = MODEM_ONLY
+        EXIT FUNCTION
     END IF
     MODEM.bytes = LEN(t)
     IF MODEM.bytes THEN MODEM.steps = mdm_load&(t, LEN(t), MODEM.kind, MODEM.cols, MODEM.rows) ELSE MODEM.steps = 0
@@ -52,6 +60,26 @@ FUNCTION MODEM_load%
     MODEM.pic = _NEWIMAGE(MODEM.cols * CLNG(MODEM.cw), k, 32)
     IF MODEM.pic >= -1 THEN MODEM.pic = 0: MODEM_ERR = "NO MEMORY": EXIT FUNCTION
     MODEM_load% = -1
+END FUNCTION
+
+''
+' Whether a RIP layer shows.
+FUNCTION MODEM_rip%
+    DIM i AS INTEGER
+    FOR i = 1 TO MAX_LAYERS
+        IF LAYERS(i).imgHandle& THEN IF RIPL_is%(i) THEN IF VSV_shows%(i) THEN MODEM_rip% = -1: EXIT FUNCTION
+    NEXT i
+END FUNCTION
+
+''
+' Whether the document is of a kind that came over a modem: text art, RIP, sixel, teletext.
+FUNCTION MODEM_can%
+    DIM sl(1 TO 256) AS INTEGER
+    MODEM_can% = -1
+    IF SXL_DOC <> 0 _ORELSE TTXL_is%(CURRENT_LAYER%) <> 0 THEN EXIT FUNCTION
+    IF TM_io_slot% <> 0 _ORELSE MODEM_rip% <> 0 THEN EXIT FUNCTION
+    IF MODEM_text_slot% <> 0 THEN EXIT FUNCTION
+    MODEM_can% = (TTXL_pages%(sl()) <> 0)
 END FUNCTION
 
 SUB MODEM_free
@@ -123,7 +151,7 @@ END SUB
 ''
 ' Whether text art is too tall for a terminal's screen.
 FUNCTION MODEM_tall%
-    MODEM_tall% = (MODEM.kind <> MODEM_K_RIP _ANDALSO MODEM.kind <> MODEM_K_TELETEXT _ANDALSO MODEM.rows > MODEM_ROWS)
+    MODEM_tall% = (MODEM.kind <> MODEM_K_RIP _ANDALSO MODEM.kind <> MODEM_K_TELETEXT _ANDALSO MODEM.kind <> MODEM_K_SIXEL _ANDALSO MODEM.rows > MODEM_ROWS)
 END FUNCTION
 
 FUNCTION MODEM_pic_h& ' how much of MODEM.pic is the screen
@@ -137,6 +165,10 @@ SUB MODEM_paint (byte AS LONG)
     IF MODEM.kind = MODEM_K_RIP THEN
         k = mdm_draw&(mdm_through&(byte), VRP_W, VRP_H)
         m = _MEMIMAGE(MODEM.pic): mdm_image m.OFFSET: _MEMFREE m
+        EXIT SUB
+    END IF
+    IF MODEM.kind = MODEM_K_SIXEL THEN
+        m = _MEMIMAGE(MODEM.pic): mdm_sixel byte, m.OFFSET, MODEM.cw, MODEM.ch: _MEMFREE m
         EXIT SUB
     END IF
     od = _DEST: _DEST MODEM.pic

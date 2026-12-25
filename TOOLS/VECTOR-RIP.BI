@@ -2,7 +2,7 @@
 ' DRAW - TOOLS/VECTOR-RIP.BI
 ' =============================================================================
 ' RIPscrip 1.54, the vector graphics of bulletin boards (VRP_): .rip files in and out of vector
-' layers. native/rip_script.h reads one - as a terminal shows it and as SVG shapes, which come
+' layers (File > Open makes a RIP layer of one: TOOLS/RIP-LAYER). native/rip_script.h reads one - as a terminal shows it and as SVG shapes, which come
 ' in as any .svg does (TOOLS/VECTOR-SVG VSV_file_svg$) -, this module writes one.
 '   out     the visible vector layers, bottom to top (VRP_export%): boxes B / R, ellipses o / C /
 '           O, wedges i, straight-sided shapes p / P / l, curves Z; what has holes, a gradient,
@@ -24,6 +24,7 @@ DECLARE LIBRARY "../native/rip_script"
     FUNCTION rip_ega~& (BYVAL v AS LONG)
     SUB rip_setpal (BYVAL i AS LONG, BYVAL v AS LONG)
     FUNCTION rip_near& (BYVAL c AS _UNSIGNED LONG, BYVAL mix AS LONG)
+    FUNCTION rip_unmix& (BYVAL c AS _UNSIGNED LONG, BYVAL back AS LONG)
     FUNCTION rip_areas& (BYVAL src AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG, BYVAL tol AS DOUBLE)
     FUNCTION rip_compile& (BYVAL src AS _OFFSET, BYVAL w AS LONG, BYVAL h AS LONG)
     FUNCTION rip_compile_wrong& (t AS STRING, BYVAL l AS LONG, BYVAL w AS LONG, BYVAL h AS LONG)
@@ -45,6 +46,7 @@ CONST VRP_W = 640, VRP_H = 350
 DIM SHARED VRP_SHOW AS INTEGER   ' the preview is on
 DIM SHARED VRP_NOTE AS STRING    ' what RIPscrip could not say / what a read file had that was left out
 DIM SHARED VRP_FONTED AS INTEGER ' the 8x8 font and the stroke fonts are handed over
+DIM SHARED VRP_ZERO AS INTEGER  ' the EGA colour that colour 0 will be (VRP_backdrop&)
 DIM SHARED VRP_T AS STRING, VRP_LN AS STRING ' the file so far, its line being written
 DIM SHARED VRP_C AS STRING, VRP_S AS STRING, VRP_L AS STRING ' the colour, fill and line style in force (their commands)
 DIM SHARED VRP_RAW AS INTEGER    ' commands go to VRP_T one after another, not in a file's lines (TOOLS/RIP-LAYER)

@@ -3,7 +3,7 @@
 # modem-edit-export.sh - QA test: the modem preview (TOOLS/MODEM): STOP HERE AND EDIT selects what
 #   was just drawn (RIP) or puts the text cursor there (text art); EXPORT writes a GIF / PNG frames
 #   that last as long as the loading; M goes from a document's frames to the modem and back;
-#   teletext, PETSCII, UTF-8 and vector documents are sent too
+#   teletext, PETSCII, UTF-8 and sixel documents are sent too, a vector picture is not
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt VIEWPORT_ZOOM=1 MODEM_BAUD=300 MODEM_COMPRESSION=FALSE MODEM_LOOP=FALSE MODEM_CODE=FALSE
 # QA-LAUNCH: self
 # =============================================================================
@@ -53,7 +53,7 @@ assert_no_crash; draw_quit; draw_settle
 info "--- frames and the modem ---"
 python3 -c "import struct;print(struct.pack('<10h',1,160,350,0,0,4,2,4,0,0).hex())" > "$VX/blob"
 magick -size 640x350 xc:navy -fill red -draw 'rectangle 20,4 25,9' "PNG32:$VX/plain.png"; python3 "$DRAW_ROOT/QA/fixtures/png-chunk.py" put "$VX/plain.png" "$VX/sheet.png" drAn "$(cat "$VX/blob")"
-go "$VX/sheet.png"; key KP_Decimal; wait_for 0.8 "Num ."; [[ -n "$(md_l ANIMFS)" && -z "$(md_l MODEM)" ]] && pass "frames: Num . plays the frames" || fail "ANIMFS '$(md_l ANIMFS)' MODEM '$(md_l MODEM)'"
+go "$VX/sheet.png" --rip "$VX/a.rip"; key KP_Decimal; wait_for 0.8 "Num ."; [[ -n "$(md_l ANIMFS)" && -z "$(md_l MODEM)" ]] && pass "frames: Num . plays the frames" || fail "ANIMFS '$(md_l ANIMFS)' MODEM '$(md_l MODEM)'"
 key m; wait_for 0.8 "M"; is "$(md_n 17)" 5 "M: the modem"; [[ -n "$(md_box FRAMES)" ]] && pass "a FRAMES button" || fail "no FRAMES button"; screenshot "modem-frames"
 md_press FRAMES; wait_for 0.6 "FRAMES"; [[ -n "$(md_l ANIMFS)" && -z "$(md_l MODEM)" ]] && pass "FRAMES: back to them" || fail "ANIMFS '$(md_l ANIMFS)' MODEM '$(md_l MODEM)'"
 key Escape; md_settle; is "$(md_l ANIMFS)$(md_l MODEM)" "" "ESC closes"; assert_no_crash; draw_quit; draw_settle
@@ -63,5 +63,13 @@ each() { local k="$1" n="$2"; shift 2; go "$@"; opens "$k" "$n"; key End; md_set
 each 4 TELETEXT --teletext "$VX/t.tti"
 each 3 PETSCII "$VX/p.seq"
 each 2 UTF-8 "$VX/u.utf8ans"
-each 5 VECTOR "$VX/v.svg"
+menu_on() { local x w; read -r _ _ x w <<< "$(grep -m1 '^MROOT view ' "$MD_DUMP")"; [[ -n "$w" ]] || { echo "no VIEW menu"; return; }; click $(( x + w / 2 )) 6 >&2; wait_for 0.6 "VIEW menu" >&2; screenshot "modem-menu" >&2; key Escape >&2; wait_for 0.4 "shut" >&2; grep -m1 '^ANIMMENUX' "$MD_DUMP" | grep -o ' 4010:[^ ]*'; }
+vx_run six "$VX/v.svg" --export "$VX/v.six"
+each 7 SIXEL "$VX/v.six"
+go "$VX/v.six"; opens 7 "a sixel picture"; key Home; md_settle; is "$(md_px 20 20)" 000000 "nothing there at first"; key End; md_settle; is "$(md_px 20 20)" FF0000 "its red box at the end"; key Escape; wait_for 0.4 "shut"
+is "$(menu_on)" " 4010:0:-1" "a sixel picture: the menu row is on"; draw_quit; draw_settle
+go "$VX/v.svg"; key KP_Decimal; wait_for 0.8 "Num ."; is "$(md_l MODEM)" "" "a vector picture: the modem stays shut"
+is "$(menu_on)" " 4010:0:0" "its menu row is grey"
+vx_cmd "modem preview"; is "$(md_l MODEM)" "" "from the palette too"; draw_quit; draw_settle
+go "$VX/a.rip"; [[ -n "$(md_l RIPL)" ]] && pass "an opened .rip is a RIP layer" || fail "no RIPL line"; opens 5 "an opened .rip"; key Escape; wait_for 0.4 "shut"; draw_quit; draw_settle
 vx_done

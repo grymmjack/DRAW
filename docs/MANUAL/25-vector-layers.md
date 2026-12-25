@@ -202,7 +202,7 @@ To move one object over many frames without drawing it again, give it **keys**:
 |---|---|
 | **.svg** | File → EXPORT SVG... writes the visible vector layers. **VECT → SVG → KEEP DRAW DATA IN SVG FILES** also keeps layers, smart shapes and node types, for opening in DRAW again. `Ctrl+C` puts the objects on the clipboard as SVG; SVG text can be pasted |
 | **.pdf** **.eps** | the whole document; vector layers stay shapes, others are pictures. EPS knows no transparency, so see-through colours are mixed with white |
-| **.rip** | RIPscrip, BBS vector graphics: opens and exports. **VECT → RIPSCRIP PREVIEW** shows the layers as a RIP terminal would. NEW IMAGE → SYSTEMS → RIPSCRIP sets the size and palette |
+| **.rip** | RIPscrip, BBS vector graphics: File → Open makes a [RIP layer](#rip-layers) of one, with its commands as they are. **Layer → NEW VECTOR LAYER FROM SVG...** (`--vector-svg`) takes its shapes as objects instead; pattern fills go out again as patterns. **VECT → RIPSCRIP PREVIEW** shows the layers as a RIP terminal would. NEW IMAGE → SYSTEMS → RIPSCRIP sets the size and palette |
 | **.bas** | Export QB64 Project writes a vector layer as a SUB: its SVG, or `LINE` and `PSET` statements with hard pixels |
 
 **VECT → SVG → EDIT SVG SOURCE** opens the layer in the text editor from Settings → CODE. Each save redraws the layer; a mistake is reported and changes nothing. The [INSPECTOR](17-history.md) (**View → INSPECTOR**) lists the same source: click a row to select its object.

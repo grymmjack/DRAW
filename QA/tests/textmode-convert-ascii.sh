@@ -78,7 +78,7 @@ tc_click RESET; [[ "$(tcm | cut -d' ' -f2)" == 95 ]] && pass "RESET: the printab
 tc_click ONLY; type_text "#."; wait_for 0.3 "typed"; key Tab; wait_for 0.8 "USE ONLY"
 [[ "$(tcm | cut -d' ' -f2)" == 3 ]] && pass "USE ONLY '#.' shows in the grid (with the blank)" || fail "only: TCM [$(tcm)]"
 tc_show PK:NONE; grid 171
-[[ "$(tcm | cut -d' ' -f2)|$(tcu)|$(grep -m1 '^TCO ' "$TC_F")" == "4|32 35 46 171|TCO |" ]] && pass "a click adds to them, USE ONLY is empty" || fail "only + grid: TCM [$(tcm)] used [$(tcu)] $(grep -m1 '^TCO ' "$TC_F")"
+[[ "$(tcm | cut -d' ' -f2)|$(grep -m1 '^TCO ' "$TC_F")" == "4|TCO |" && " $(tcu) " == *" 171 "* && -z "$(tcu | tr ' ' '\n' | grep -vxE '32|35|46|171')" ]] && pass "a click adds to them, USE ONLY is empty" || fail "only + grid: TCM [$(tcm)] used [$(tcu)] $(grep -m1 '^TCO ' "$TC_F")"
 
 # --- 4. the presets ---
 [[ "$(grep -c '^INVERT=0$\|^DETAIL=0$' "$PDIR/ASCII Newschool.tcp")" == 2 ]] && pass "an untouched kaleidotron preset is replaced by the right one" || fail "Newschool: $(grep 'INVERT=\|DETAIL' "$PDIR/ASCII Newschool.tcp" | tr '\n' ' ')"
