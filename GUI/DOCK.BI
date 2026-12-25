@@ -42,16 +42,17 @@ CONST DP_IOBAR     = 17 ' the I/O bar (GUI/CMDBARS)
 CONST DP_TEXTMODE  = 18 ' the TEXTMODE panel (GUI/TEXTMODE-PANEL)
 CONST DP_LAYERPROPS = 19 ' the LAYER PROPERTIES panel (GUI/LAYER-PROPS)
 CONST DP_DRAWSTR   = 20 ' the DRAW STRING panel (GUI/DRAW-STR-PANEL)
-CONST DP_CODEVIEW  = 21 ' the INSPECTOR (GUI/CODE-VIEW) - the last dock panel
-CONST DP_PREVIEW   = 22 ' the first native window: id < DP_PREVIEW = a dock panel
-CONST DP_MIXER     = 23
-CONST DP_ADVCP     = 24
-CONST DP_CS3D      = 25
-CONST DP_PEN       = 26
-CONST DP_BROWSER   = 27
-CONST DP_ANIM      = 28
-CONST DP_SWATCH    = 29
-CONST DP_COUNT     = 29
+CONST DP_CODEVIEW  = 21 ' the INSPECTOR (GUI/CODE-VIEW)
+CONST DP_TMHELP    = 22 ' TEXTMODE HELP (GUI/TEXTMODE-HELP) - the last dock panel
+CONST DP_PREVIEW   = 23 ' the first native window: id < DP_PREVIEW = a dock panel
+CONST DP_MIXER     = 24
+CONST DP_ADVCP     = 25
+CONST DP_CS3D      = 26
+CONST DP_PEN       = 27
+CONST DP_BROWSER   = 28
+CONST DP_ANIM      = 29
+CONST DP_SWATCH    = 30
+CONST DP_COUNT     = 30
 
 ' how a panel's height is decided inside its column
 CONST DP_H_FIXED = 1 ' its own content height (toolbar rows, organizer)

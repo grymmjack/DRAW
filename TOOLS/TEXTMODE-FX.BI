@@ -49,4 +49,4 @@ DIM SHARED TMFX AS TMFX_OBJ
 DIM SHARED TMFX_A AS STRING ' the first screen's cells
 DIM SHARED TMFX_W AS STRING ' the window's own cells (screens: the second screen's)
 DIM SHARED TMFX_B AS STRING ' the second screen's: W over A
-DIM SHARED TMFX_DK(0 TO TMFX_LEVELS, 0 TO TM_PAL_N - 1) AS INTEGER ' colour k at darkness level l
+DIM SHARED TMFX_DK(0 TO TMFX_LEVELS, 0 TO TM_PAL_MAX - 1) AS INTEGER ' colour k at darkness level l

@@ -19,8 +19,9 @@
 #  4. narrow.ans: SAUCE 40 x 3 - 45 A's wrap at column 40 (the stream used to
 #     wrap at 80), a pause, B: 2 frames.
 #
-# Dumps: <dump>.ansid (ANSID open result pause baud fps frames, ANSIDS, ANSIDC
-# name x y w h), <dump>.ansimi (ANSMI frames cols rows cellH cut, ANSMIH holds),
+# The window is on GUI/ART-WINDOW: the frames play, a strip of them under it (a click goes there).
+#
+# Dumps: <dump>.artw (QA/art-window-lib.sh; ARTWX frames current per-strip), <dump>.ansimi (ANSMI frames cols rows cellH cut, ANSMIH holds),
 # <dump>.ansimx (ANSMX fmt frames cols rows bytes ..., ANSMXE frame ends).
 #
 # QA-TIMEOUT: 200
@@ -28,6 +29,7 @@
 # =============================================================================
 # QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
+source "$DRAW_ROOT/QA/art-window-lib.sh"
 
 info "=== IMPORT ANSIMATION: an animated .ans as TEXTMODE frames ==="
 AI_DIR="/tmp/draw-qa-ansimi-$$"
@@ -129,30 +131,35 @@ python3 "$AI_DIR/ai.py" paused "$AI_DIR/p/paused.ans" 192   # 28800 baud / 10 / 
 python3 "$AI_DIR/ai.py" typed "$AI_DIR/t/typed.ans"
 python3 "$AI_DIR/ai.py" narrow "$AI_DIR/n/narrow.ans"
 
-AI_D="$DK_DUMP.ansid"; AI_M="$DK_DUMP.ansimi"; AI_X="$DK_DUMP.ansimx"
+AI_M="$DK_DUMP.ansimi"; AI_X="$DK_DUMP.ansimx"
 settle() { wait_for 0.5 "$1"; dk_park; dk_settle; }
 pal_cmd() { park_mouse; key question; wait_for 1.0 "palette"; type_text "$1"; wait_for 0.6 "filtered"; key Return; wait_for 1.2 "$1"; }
-ctl() { local l x y w h; l=$(grep -m1 "^$2 $1 " "$3"); CX=""; [[ -n "$l" ]] || return 1; read -r _ _ x y w h <<< "$l"; CX=$(( x + w / 2 )); CY=$(( y + h / 2 )); }
-ctl_click() { ctl "$1" "${2:-ANSIDC}" "${3:-$AI_D}" && { click "$CX" "$CY"; wait_for 0.5 "$1"; } || fail "no control $1"; }
 type_path() { for (( i = 0; i < 40; i++ )); do key BackSpace; done; type_text "$1"; wait_for 0.3 "typed"; key Return; wait_for 1.5 "$1"; }
 open_ansim() { # DIR (holding the one file)
     pal_cmd "import ansimation"; wait_for 1.0 "the open dialog"
     key ctrl+l; wait_for 0.4 "the path field"; type_text "$1"; key Return; wait_for 0.8 "in $1"
-    key Home; wait_for 0.3 "the file"; key Return; wait_for 1.2 "opened"; settle "the dialog"
+    key Home; wait_for 0.3 "the file"; key Return; wait_for 1.2 "opened"; aw_wait IMPORT_ANSIMATION; settle "the window"; aw_read
 }
 
-draw_quit; draw_settle; rm -f "$DK_DUMP" "$AI_D" "$AI_M" "$AI_X"
+draw_quit; draw_settle; rm -f "$DK_DUMP" "$AW_DUMPF" "$AI_M" "$AI_X"
 draw_launch 15
 wait_for 1.5 "launched"; assert_no_crash; settle "ready"
 
 # --- 1: a file with pauses ---
 open_ansim "$AI_DIR/p"
-read -r _ D_OPEN _ D_PAUSE D_BAUD D_FPS D_N _ <<< "$(grep -m1 '^ANSID ' "$AI_D")"
-[[ "$D_OPEN $D_PAUSE $D_BAUD $D_FPS $D_N" == "1 1 28800 15 4" ]] && pass "the dialog: CUT AT ITS PAUSES (the file has some), 28800 baud, 15 fps: 4 frames" || fail "ANSID: [$(grep -m1 '^ANSID ' "$AI_D")]"
-S1=$(grep -m1 '^ANSIDS 1 ' "$AI_D" | cut -d' ' -f3-)
-[[ "$S1" == "4 FRAMES OF 80 X 25 CHARACTERS AT 15 FPS"* ]] && pass "summary: $S1" || fail "summary: [$S1]"
+[[ "$(aw_v CUT) $(aw_v BAUD) $(aw_v FPS)" == "PAUSE 28800 15" ]] && pass "the window: CUT AT ITS PAUSES (the file has some), 28800 baud, 15 fps" || fail "values: $(aw_v CUT) $(aw_v BAUD) $(aw_v FPS)"
+S1=$(aw_s 1)
+[[ "$S1" == "4 FRAMES OF 80 X 25 CELLS, PLAYING 0.5 S" ]] && pass "summary: $S1" || fail "summary: [$S1]"
 screenshot "anim-ansimation-import-dialog"
-ctl_click IMPORT; settle "imported"
+aw_box STRIP; click $(( BX + 12 )) $(( BY + BH / 2 )); wait_for 0.4 "the strip's first frame"; aw_read
+[[ "$(sed -n 's/^ARTWX //p' <<< "$AW" | cut -d' ' -f1-2)" == "4 1" && "$AW_PLAY" == 0 ]] && pass "a click on the strip: frame 1, it waits there" || fail "strip: [$(grep -m1 '^ARTWX' <<< "$AW")] play $AW_PLAY"
+aw_shot "frame 1"; F1=$SNAP_RESULT
+aw_box STRIP; ST_PER=$(sed -n 's/^ARTWX //p' <<< "$AW" | cut -d' ' -f3); click $(( BX + 2 * (BW + 1) / (${ST_PER:-6}) + 20 )) $(( BY + BH / 2 )); wait_for 0.4 "its third"; aw_read
+[[ "$(sed -n 's/^ARTWX //p' <<< "$AW" | cut -d' ' -f2)" == 3 ]] && pass "its third picture: frame 3" || fail "strip 3: [$(grep -m1 '^ARTWX' <<< "$AW")]"
+aw_shot "frame 3"; assert_regions_differ "$F1" "$SNAP_RESULT" "frame 3 shows another picture than frame 1"
+aw_type FPS 99; [[ "$(aw_err)" == "FPS: 1 TO 60" ]] && pass "FPS 99: it says 1 TO 60" || fail "FPS 99: [$(aw_err)]"
+aw_type FPS 15
+aw_click OK; settle "imported"
 read -r _ M_N M_C M_R M_H M_CUT _ <<< "$(grep -m1 '^ANSMI ' "$AI_M" | tr -d '\r')"
 M_HOLDS=$(grep -m1 '^ANSMIH' "$AI_M" | tr -d '\r' | cut -d' ' -f2-)
 [[ "$M_N $M_C $M_R $M_H $M_CUT" == "4 80 25 16 0" && "$M_HOLDS" == "1 2 4 1" ]] && pass "imported: 4 frames of 80 x 25 (8 x 16), holds 1 2 4 1 (frame 4 = frame 3 held)" || fail "ANSMI: [$(grep -m1 '^ANSMI ' "$AI_M")] holds [$M_HOLDS]"
@@ -162,7 +169,7 @@ assert_no_crash
 
 # --- 2: exported again, played back ---
 pal_cmd "export ansimation"; settle "the export dialog"
-ctl_click EXPORT ANSMDC "$DK_DUMP.ansim"; wait_for 1.0 "the save dialog"
+aw_wait EXPORT_ANSIMATION; aw_click OK; wait_for 1.0 "the save dialog"
 type_path "$AI_DIR/out.ans"; settle "exported"
 read -r _ X_FMT X_N _ <<< "$(grep -m1 '^ANSMX ' "$AI_X")"
 X_ENDS=$(grep -m1 '^ANSMXE' "$AI_X" | cut -d' ' -f2-)
@@ -171,11 +178,9 @@ R=$(python3 "$AI_DIR/ai.py" check "$AI_DIR/out.ans" "$X_ENDS" "1 2 3 5")
 
 # --- 3: no pauses: every tick ---
 open_ansim "$AI_DIR/t"
-read -r _ D_OPEN _ D_PAUSE _ <<< "$(grep -m1 '^ANSID ' "$AI_D")"
-[[ "$D_OPEN $D_PAUSE" == "1 0" ]] && pass "typed.ans has no pauses: the dialog starts on EVERY TICK" || fail "ANSID: [$(grep -m1 '^ANSID ' "$AI_D")]"
-ctl_click B:2400; ctl_click P:10
-read -r _ _ _ _ D_BAUD D_FPS D_N _ <<< "$(grep -m1 '^ANSID ' "$AI_D")"
-[[ "$D_BAUD $D_FPS $D_N" == "2400 10 3" ]] && pass "2400 baud, 10 fps: 3 frames (24 bytes a tick)" || fail "ticks: [$(grep -m1 '^ANSID ' "$AI_D")]"
+[[ "$(aw_v CUT)" == TICK ]] && pass "typed.ans has no pauses: the dialog starts on EVERY TICK" || fail "CUT: [$(aw_v CUT)]"
+aw_click BAUD_2400; aw_type FPS 10
+[[ "$(aw_v BAUD) $(aw_v FPS)" == "2400 10" && "$(aw_s 1)" == "3 FRAMES "* ]] && pass "2400 baud, 10 fps: 3 frames (24 bytes a tick)" || fail "ticks: $(aw_v BAUD) $(aw_v FPS) [$(aw_s 1)]"
 key Return; settle "imported"
 read -r _ M_N _ <<< "$(grep -m1 '^ANSMI ' "$AI_M" | tr -d '\r')"
 M_HOLDS=$(grep -m1 '^ANSMIH' "$AI_M" | tr -d '\r' | cut -d' ' -f2-)

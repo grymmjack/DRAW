@@ -44,7 +44,7 @@ TYPE DIALOG_CTX
     done         AS INTEGER ' TRUE when loop should exit
     result       AS INTEGER ' TRUE = OK, FALSE = Cancel
     ' ---- Live preview / split view ----
-    origThumb    AS LONG    ' Thumbnail of layer at open (created by IMAGE_ADJ_setup_preview)
+    origThumb    AS LONG    ' Thumbnail of layer at open
     previewThumb AS LONG    ' Thumbnail of current adjusted result
     prevH        AS INTEGER ' Preview pane height; 0 = no preview
     splitX       AS INTEGER ' Split bar X position in dialog pixels

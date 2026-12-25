@@ -18,620 +18,149 @@ $INCLUDEONCE
 
 
 ''
-' Show the Lospec palette download dialog.
-' Allows searching for palettes, adding to a batch, and downloading.
-' The right-side panel shows a colour swatch preview, author name, and a
-' clickable link that opens the palette page in the system browser.
-'
+' LOAD FROM LOSPEC: search, the results at the left (a tick, the name, how many colors, a strip),
+' the clicked one's colors at the right. DOWNLOAD takes the ticked ones, else the clicked one, and
+' USE IT RIGHT AWAY makes the last of them the palette. A UX form on GUI/ART-WINDOW's rows; the
+' results' colors come in one palette a frame, the clicked one first.
 SUB LOSPEC_show_dialog ()
-    DIM ctx AS DIALOG_CTX
-    ' Wider dialog: left=results, middle=batch, right=preview panel
-    DIALOG_init ctx, 560, 320
-
-    ' Reset state
-    LOSPEC_RESULT_COUNT%    = 0
-    LOSPEC_BATCH_COUNT%     = 0
-    LOSPEC_DOWNLOAD_STATUS$ = ""
-
-    ' ---- Layout constants ----
-    CONST LS_PAD         = 8   ' left/right padding
-    CONST LS_CHECKBOX_SZ = 8   ' checkbox square side
-    CONST LS_LABEL_X     = 20  ' label start X (LS_PAD + LS_CHECKBOX_SZ + 4)
-    CONST LS_SEARCH_Y    = 22  ' search-box top Y
-    CONST LS_SEARCH_H    = 14
-    CONST LS_LIST_Y      = 52  ' results list top Y
-    CONST LS_LIST_H      = 212 ' height of results area
-    CONST LS_ROW_H       = 14
-    CONST LS_PREV_X      = 378 ' preview panel left edge
-    CONST LS_PREV_W      = 178 ' preview panel width  (ctx.w - LS_PREV_X - 4)
-    CONST LS_BTN_Y       = 294 ' bottom button row Y
-    CONST LS_BTN_H       = 18
-
-    ' --- Search TI widget ---
-    ' Compute label width using the dialog font so we know where the input starts
-    DIM oldDest    AS LONG : oldDest& = _DEST
-    _DEST ctx.imgHandle
-    _FONT ctx.fontH
-    DIM srchLblW   AS INTEGER
-    srchLblW% = _PRINTWIDTH("SEARCH:", ctx.imgHandle)
-    _DEST oldDest&
-    DIM tiSearchX  AS INTEGER : tiSearchX% = LS_PAD + srchLblW% + 2
-    DIM tiSearchW  AS INTEGER : tiSearchW% = LS_PREV_X - LS_PAD - tiSearchX%
-    DIM tiSearchH  AS INTEGER : tiSearchH% = LS_SEARCH_H + 3
-    DIM tiSearchId AS INTEGER
-    tiSearchId% = TI_create%(tiSearchX%, LS_SEARCH_Y - 2, tiSearchW%, tiSearchH%)
-    IF tiSearchId% > 0 THEN
-        TI_inputs(tiSearchId%).placeholder = "TYPE AND PRESS ENTER TO SEARCH..."
-        TI_inputs(tiSearchId%).maxLen      = 64
-        ' Wire theme: use dialog font and Lospec search colors
-        DIM lsFontW AS INTEGER
-        lsFontW% = _FONTWIDTH(ctx.fontH)
-        IF lsFontW% < 1 THEN lsFontW% = _PRINTWIDTH("M", ctx.imgHandle)
-        IF lsFontW% < 1 THEN lsFontW% = 5
-        DIM lsFontH AS INTEGER
-        lsFontH% = _FONTHEIGHT(ctx.fontH)
-        IF lsFontH% < 1 THEN lsFontH% = 10
-        TI_inputs(tiSearchId%).theme.fontHandle       = ctx.fontH
-        TI_inputs(tiSearchId%).theme.fontW            = lsFontW%
-        TI_inputs(tiSearchId%).theme.fontH            = lsFontH%
-        TI_inputs(tiSearchId%).theme.bgColor          = THEME.LOSPEC_search_bg~&
-        TI_inputs(tiSearchId%).theme.focusBgColor     = THEME.LOSPEC_search_bg~&
-        TI_inputs(tiSearchId%).theme.borderColor      = THEME.LOSPEC_search_border~&
-        TI_inputs(tiSearchId%).theme.focusBorderColor = THEME.LOSPEC_search_cursor~&
-        TI_inputs(tiSearchId%).theme.textColor        = THEME.DIALOG_field_fg~&
-        TI_inputs(tiSearchId%).theme.cursorColor      = THEME.LOSPEC_search_cursor~&
-        TI_inputs(tiSearchId%).theme.selectionColor   = THEME.LOSPEC_result_sel_bg~&
-        TI_inputs(tiSearchId%).theme.placeholderColor = THEME.LOSPEC_empty_fg~&
-        TI_set_focus tiSearchId%
-    END IF
-
-    ' Scrolling
-    DIM listScroll AS INTEGER
-    listScroll% = 0
-
-    DIM hovResult AS INTEGER : hovResult% = -1
-
-    ' Track which result index has its preview loaded and which is selected
-    DIM previewIdx     AS INTEGER : previewIdx% = -1
-    DIM selectedResult AS INTEGER : selectedResult% = -1
-
-    DIM visRows AS INTEGER
-    visRows% = LS_LIST_H \ LS_ROW_H
-
-    ' Link hover tracking
-    DIM linkHover AS INTEGER : linkHover% = FALSE
-    DIM detailFetched(0 TO LOSPEC_MAX_RESULTS - 1) AS INTEGER
-    DIM dfi       AS INTEGER
-
-    ' Swatch hover tracking (persistent across frames for tooltip)
-    DIM swatchPerRowV AS INTEGER : swatchPerRowV% = 0
-    DIM swatchSzV     AS INTEGER : swatchSzV% = 0
-    DIM swatchGapV    AS INTEGER : swatchGapV% = 0
-    DIM swatchY0V     AS INTEGER : swatchY0V% = 0
-    DIM hovSwatchIdx  AS INTEGER : hovSwatchIdx% = -1
-
-    DIM k AS LONG
-
+    DIM ctx AS DIALOG_CTX, h AS STRING, q AS STRING, hit AS STRING, d AS LONG, i AS LONG, n AS LONG, sel AS LONG, note AS STRING, lst AS STRING, want AS STRING, side AS STRING, wantSide AS STRING, got AS LONG, query AS STRING, busy AS INTEGER, f AS STRING, fresh AS INTEGER
+    DIM done(0 TO LOSPEC_MAX_RESULTS - 1) AS INTEGER, tick(0 TO LOSPEC_MAX_RESULTS - 1) AS INTEGER, frames AS LONG
+    d = _DEST: q = CHR$(34)
+    LOSPEC_RESULT_COUNT% = 0: sel = -1: fresh = TRUE
+    h = "<style>" + ARTW_css$ + " .mid { flex: 1 1 0; min-height: 0; display: flex; flex-direction: row; margin-top: 6px; } #RES { flex: 1 1 0; min-width: 0; overflow-y: auto; background-color: var(--theme-dialog-list-bg); }" + _
+        " .rw { display: flex; flex-direction: row; align-items: center; height: 18px; padding: 0 4px; } .rw:hover { background-color: #ffffff18; } .rw.on { background-color: #46648c; }" + _
+        " .rw a { flex: 1 1 0; min-width: 0; margin-left: 8px; height: 14px; line-height: 14px; white-space: nowrap; overflow: hidden; color: var(--theme-dialog-label-fg); text-decoration: none; cursor: pointer; } .rw.on a { color: #ffffff; }" + _
+        " .rw a.tick { flex: 0 0 12px; width: 12px; height: 12px; margin-left: 0; border: 1px solid var(--ux-border); background-color: var(--ux-field); } .rw a.tick:hover { border-color: var(--ux-accent); } .rw a.tick.yes { background-color: var(--ux-accent); }" + _
+        " .rw .c { flex: 0 0 28px; text-align: right; margin-right: 8px; } .st { flex: 0 0 96px; width: 96px; height: 9px; display: flex; flex-direction: row; } .st i { flex: 1 1 0; height: 9px; }" + _
+        " .side { flex: 0 0 176px; width: 176px; margin-left: 8px; display: flex; flex-direction: column; } #PICK { flex: 1 1 0; min-height: 0; overflow-y: auto; } .side .sec { margin-top: 0; } .sw { display: flex; flex-direction: row; flex-wrap: wrap; margin: 4px 0; } .sw i { width: 16px; height: 14px; }" + _
+        " .side button { padding: 1px 6px; } .use { flex: 0 0 auto; margin-top: 6px; } .none { padding: 10px; }</style>"
+    h = h + "<form id='LOAD_FROM_LOSPEC'>" + ARTW_row$("SEARCH", "<input type='text' id='Q' name='Q' maxlength='64' placeholder='TYPE A NAME, PRESS ENTER' status='A PALETTE&#39;S NAME, OR A PART OF IT'><button id='FIND' status='LOOKS ON LOSPEC.COM (ENTER)'>SEARCH</button>", "", "")
+    h = h + "<div class='mid'><div id='RES'></div><div class='side'><div id='PICK'></div><div class='row use'>" + ARTW_check$("USEIT", "USE IT RIGHT AWAY", "THE DOWNLOADED ONE (THE LAST, IF THERE ARE MORE) IS THE PALETTE THEN", "") + "</div></div></div>"
+    h = h + "<div class='say'>{IIF(HINT <> '', HINT, REST)}</div><div class='end'><button id='OK' enable-if=" + q + "N <> '0'" + q + " status='INTO YOUR PALETTES: THE TICKED ONES, ELSE THE CLICKED ONE'>DOWNLOAD{IIF(N <> '0', ' ' + N, '')}</button><button id='CANCEL' status='CLOSES THIS WINDOW (ESC)'>CLOSE</button></div>"
+    h = h + "<input type='hidden' name='N' value='0'><input type='hidden' name='HINT' value=''><input type='hidden' name='REST' value=''><input type='hidden' name='ERR' value=''></form>"
+    UXW_open ctx, h, _MIN(560, SCRN.w& - 8), _MIN(330, SCRN.h& - 8), "LOAD FROM LOSPEC"
+    IF UXW.frm = 0 THEN _DEST d: EXIT SUB
+    ARTW_start
+    UX_set "USEIT", "-1"
+    UXW_show ctx
+    ARTW.focus = "Q": note = "TYPE A NAME AND PRESS ENTER"
+    _KEYCLEAR
     DO
-        DIALOG_poll_mouse ctx
-
-        ' ---- Keyboard ----
-        k& = _KEYHIT
-
-        ' Route to TI search widget first
-        DIM tiConsumed AS INTEGER : tiConsumed% = 0
-        IF tiSearchId% > 0 AND k& <> 0 THEN
-            ' Check for Enter (submit) before TI consumes it
-            IF TI_focusedId = tiSearchId% THEN
-                tiConsumed% = TI_process_key%(k&)
-                IF TI_inputs(tiSearchId%).submitted THEN
-                    DIM searchText AS STRING
-                    searchText$ = TI_get_text$(tiSearchId%)
-                    IF LEN(searchText$) > 0 THEN
-                        LOSPEC_DOWNLOAD_STATUS$ = "SEARCHING..."
-                        LOSPEC_search searchText$
-                        FOR dfi% = 0 TO LOSPEC_MAX_RESULTS - 1 : detailFetched%(dfi%) = FALSE : NEXT dfi%
-                        listScroll% = 0
-                        hovResult%  = -1
-                        previewIdx% = -1
-                        selectedResult% = -1 ' row numbers now mean different palettes
-                        ' Eager prefetch all palette details
-                        IF LOSPEC_RESULT_COUNT% > 0 THEN
-                            LOSPEC_DOWNLOAD_STATUS$ = "LOADING PALETTE DETAILS..."
-                            DIM efi2 AS INTEGER
-                            FOR efi2% = 0 TO LOSPEC_RESULT_COUNT% - 1
-                                LOSPEC_fetch_detail efi2%
-                                detailFetched%(efi2%) = TRUE
-                            NEXT efi2%
-                            LOSPEC_DOWNLOAD_STATUS$ = ""
-                        END IF
+        UXW_input ctx
+        hit = ""
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
+        LOOP
+        UX_use UXW.frm
+        IF ctx.done THEN EXIT DO
+        ' ----- the ticks -----
+        n = 0
+        FOR i = 0 TO LOSPEC_RESULT_COUNT% - 1
+            IF hit = "TK" + _TOSTR$(i) THEN tick(i) = (tick(i) = 0): note = ""
+            n = n - (tick(i) <> 0)
+        NEXT i
+        IF hit = "FIND" THEN UXW.ok = TRUE
+        IF UXW.ok THEN ' (Enter in the box, or anywhere: search when the words are others, else download)
+            IF hit <> "FIND" _ANDALSO _TRIM$(UX_get$("Q")) = query _ANDALSO LEN(query) > 0 THEN
+                hit = "OK"
+            ELSEIF LEN(_TRIM$(UX_get$("Q"))) THEN
+                query = _TRIM$(UX_get$("Q"))
+                ARTW_put "REST", "SEARCHING...": UX_host_status "": UXW_show ctx
+                LOSPEC_search query
+                FOR i = 0 TO LOSPEC_MAX_RESULTS - 1: done(i) = FALSE: tick(i) = FALSE: NEXT i
+                n = 0: fresh = TRUE: side = "": sel = _IIF(LOSPEC_RESULT_COUNT% > 0, 0, -1)
+                note = _IIF(LOSPEC_RESULT_COUNT% > 0, _TOSTR$(LOSPEC_RESULT_COUNT%) + " FOUND. CLICK ONE TO SEE IT, TICK THE ONES YOU WANT", "NOTHING FOUND: ANOTHER WORD, OR NO INTERNET")
+                i = UX_scroll&("RES", 0)
+            END IF
+        END IF
+        SELECT CASE LEFT$(hit, 2)
+            CASE "R_": sel = VAL(MID$(hit, 3)): note = ""
+            CASE "WE"
+                IF sel >= 0 THEN LOSPEC_open_in_browser "https://lospec.com/palette-list/" + LOSPEC_sanitize_slug$(RTRIM$(LOSPEC_RESULTS(sel).palSlug)): note = "OPENS IN YOUR BROWSER"
+            CASE "CA": EXIT DO
+            CASE "OK"
+                got = 0: f = ""
+                FOR i = 0 TO LOSPEC_RESULT_COUNT% - 1
+                    IF tick(i) _ORELSE (n = 0 _ANDALSO i = sel) THEN
+                        ARTW_put "REST", "DOWNLOADING " + UX_html_text$(UCASE$(RTRIM$(LOSPEC_RESULTS(i).palName))) + "...": UX_host_status "": UXW_show ctx
+                        IF done(i) = 0 THEN LOSPEC_fetch_detail i: done(i) = TRUE ' (how many colors: it is in the file's name)
+                        want = LOSPEC_download$(i)
+                        IF LEN(want) THEN got = got + 1: f = want
                     END IF
-                    TI_inputs(tiSearchId%).submitted = 0
-                    TI_set_focus tiSearchId% ' Keep focus in search
+                NEXT i
+                IF got = 0 THEN
+                    note = "THE DOWNLOAD FAILED"
+                ELSE
+                    LOSPEC_reload_palettes
+                    note = _TOSTR$(got) + " DOWNLOADED" + _IIF(n > got, "," + STR$(n - got) + " FAILED", "")
+                    IF ARTW_on%("USEIT") THEN PALETTE_LOADER_switch_to_file f: note = note + ". " + UCASE$(PALETTE_LOADER_get_name$) + " IS THE PALETTE NOW"
+                    FOR i = 0 TO LOSPEC_RESULT_COUNT% - 1: tick(i) = FALSE: NEXT i
+                    n = 0: fresh = TRUE: side = ""
                 END IF
-                IF TI_inputs(tiSearchId%).escaped THEN
-                    ctx.done                       = TRUE : ctx.result = FALSE
-                    TI_inputs(tiSearchId%).escaped = 0
-                END IF
-            END IF
+                UX_host_status ""
+        END SELECT
+        ' ----- one more palette's colors: the clicked one first -----
+        busy = -1: frames = frames + 1
+        IF sel >= 0 THEN IF done(sel) = 0 THEN busy = sel
+        IF busy < 0 _ANDALSO (frames MOD 3) = 0 THEN
+            FOR i = 0 TO LOSPEC_RESULT_COUNT% - 1: IF done(i) = 0 THEN busy = i: EXIT FOR
+            NEXT i
         END IF
-
-        IF tiConsumed% = 0 THEN ' BUG-27: TI_process_key% returns the focused widget ID, not a bool.
-            '                      `NOT tiConsumed%` is BITWISE (gotcha #19) → always truthy, so the
-            '                      fallback ran even when the search field ate the key (arrows double-acted).
-            SELECT CASE k&
-                CASE 27 : ctx.done = TRUE : ctx.result = FALSE ' Escape = close
-                CASE 18432                                     ' Up arrow = scroll up
-                    IF listScroll% > 0 THEN listScroll% = listScroll% - 1
-                CASE 20480                                     ' Down arrow = scroll down
-                    IF LOSPEC_RESULT_COUNT% - visRows% > 0 THEN
-                        IF listScroll% < LOSPEC_RESULT_COUNT% - visRows% THEN
-                            listScroll% = listScroll% + 1
-                        END IF
-                    END IF
-            END SELECT
+        IF busy >= 0 _ANDALSO fresh = 0 THEN done(busy) = TRUE: LOSPEC_fetch_detail busy
+        ' ----- the lists -----
+        want = LOSPEC_list_html$(sel, tick())
+        IF want <> lst _ORELSE fresh THEN
+            i = UX_scroll&("RES", -1)
+            IF UX_html%("RES", _IIF(LEN(want) > 0, want, "<div class='none'>" + _IIF(LEN(query) > 0, "NOTHING HAS THAT NAME", "PALETTES FROM LOSPEC.COM") + "</div>")) THEN lst = want: fresh = FALSE
+            IF i > 0 THEN i = UX_scroll&("RES", i)
         END IF
-
-        ' ---- Mouse wheel ----
-        IF ctx.mwheel <> 0 THEN
-            IF ctx.mx < LS_PREV_X THEN
-                listScroll% = listScroll% + ctx.mwheel
-            END IF
+        wantSide = LOSPEC_side_html$(sel)
+        IF wantSide <> side THEN IF UX_html%("PICK", wantSide) THEN side = wantSide
+        n = 0
+        FOR i = 0 TO LOSPEC_RESULT_COUNT% - 1: n = n - (tick(i) <> 0): NEXT i
+        ARTW_put "N", _TOSTR$(_IIF(n > 0, n, _IIF(sel >= 0, 1, 0)))
+        ARTW_put "REST", _IIF(LEN(note) > 0, note, _IIF(n > 0, _TOSTR$(n) + " TICKED", "CLICK A PALETTE TO SEE IT, TICK THE ONES YOU WANT"))
+        ARTW_show ctx
+        IF LEN(DOCK_DUMP_PATH) THEN
+            ARTW.qx = _TOSTR$(LOSPEC_RESULT_COUNT%) + " " + _TOSTR$(sel) + " " + _TOSTR$(n): IF sel >= 0 THEN ARTW.qx = ARTW.qx + " " + RTRIM$(LOSPEC_RESULTS(sel).palName) + "|" + RTRIM$(LOSPEC_RESULTS(sel).author) + "|" + RTRIM$(LOSPEC_RESULTS(sel).colors)
+            ARTW_dump ctx, "LOAD_FROM_LOSPEC", TRUE, "Q|N|USEIT|REST", "Q|FIND|USEIT|WEB|R_0|R_1|R_2|TK0|TK1|TK2"
         END IF
-        ' Clamp list scroll
-        IF listScroll% < 0 THEN listScroll% = 0
-        IF LOSPEC_RESULT_COUNT% - visRows% > 0 THEN
-            IF listScroll% > LOSPEC_RESULT_COUNT% - visRows% THEN
-                listScroll% = LOSPEC_RESULT_COUNT% - visRows%
-            END IF
-        ELSE
-            listScroll% = 0
-        END IF
-
-        ' ---- Hover detection ----
-        hovResult% = -1
-        linkHover% = FALSE
-        IF ctx.my >= LS_LIST_Y AND ctx.my < LS_LIST_Y + LS_LIST_H THEN
-            IF ctx.mx >= LS_PAD AND ctx.mx < LS_PREV_X THEN
-                DIM rowIdx AS INTEGER
-                rowIdx% = (ctx.my - LS_LIST_Y) \ LS_ROW_H + listScroll%
-                IF rowIdx% >= 0 AND rowIdx% < LOSPEC_RESULT_COUNT% THEN
-                    hovResult% = rowIdx%
-                END IF
-            END IF
-        END IF
-
-        ' Detect hover over the "OPEN ON LOSPEC" link in preview panel
-        DIM linkY AS INTEGER
-        linkY% = LS_LIST_Y + 40 ' Y position of hyperlink row (below author + 2-line name)
-        IF previewIdx% >= 0 AND previewIdx% < LOSPEC_RESULT_COUNT% THEN
-            ' Expand hit area to full panel width and 18px tall for easier clicking
-            IF ctx.mx >= LS_PREV_X + 4 AND ctx.mx < ctx.w - 2 AND _
-               ctx.my >= linkY% AND ctx.my < linkY% + 18 THEN
-                linkHover% = TRUE
-            END IF
-        END IF
-
-        ' Detect hover over color swatches (for tooltip)
-        hovSwatchIdx% = -1
-        IF previewIdx% >= 0 AND swatchPerRowV% > 0 AND swatchSzV% > 0 THEN
-            IF ctx.mx >= LS_PREV_X + 4 AND ctx.mx < ctx.w - 2 THEN
-                IF ctx.my >= swatchY0V% AND ctx.my < LS_LIST_Y + LS_LIST_H - 30 THEN
-                    ' Compute swatch grid position
-                    DIM swColH AS INTEGER, swRowH AS INTEGER
-                    swColH% = (ctx.mx - LS_PREV_X - 4) \ (swatchSzV% + swatchGapV%)
-                    swRowH% = (ctx.my - swatchY0V%) \ (swatchSzV% + swatchGapV%)
-                    IF swColH% >= 0 AND swColH% < swatchPerRowV% THEN
-                        hovSwatchIdx% = swRowH% * swatchPerRowV% + swColH%
-                    END IF
-                END IF
-            END IF
-        END IF
-
-        ' Update preview index when hover changes (sticky: persists to selected when not hovering)
-        IF hovResult% >= 0 THEN
-            previewIdx% = hovResult%
-        ELSEIF selectedResult% >= 0 THEN
-            previewIdx% = selectedResult%
-        END IF
-
-        ' Lazy-load palette detail when preview index changes (fetches .json for colors/author)
-        IF previewIdx% >= 0 AND previewIdx% < LOSPEC_RESULT_COUNT% THEN
-            IF NOT detailFetched%(previewIdx%) THEN
-                detailFetched%(previewIdx%) = TRUE
-                LOSPEC_fetch_detail previewIdx%
-            END IF
-        END IF
-
-        ' ---- TI search input mouse ----
-        IF tiSearchId% > 0 AND ctx.mb1 THEN
-            IF ctx.mx >= tiSearchX% AND ctx.mx < tiSearchX% + tiSearchW% THEN
-                IF ctx.my >= LS_SEARCH_Y - 2 AND ctx.my < LS_SEARCH_Y - 2 + tiSearchH% THEN
-                    TI_process_mouse ctx.mx, ctx.my, ctx.mb1
-                END IF
-            END IF
-        END IF
-
-        ' ---- Click dispatch ----
-        IF ctx.justClicked THEN
-            ' Click in results list -> checkbox area toggles batch; rest selects preview
-            IF ctx.my >= LS_LIST_Y AND ctx.my < LS_LIST_Y + LS_LIST_H AND _
-               ctx.mx >= LS_PAD AND ctx.mx < LS_PREV_X THEN
-                IF hovResult% >= 0 AND hovResult% < LOSPEC_RESULT_COUNT% THEN
-                    IF ctx.mx <= LS_PAD + LS_CHECKBOX_SZ + 2 THEN
-                        ' Checkbox area -> toggle batch membership
-                        IF LOSPEC_in_batch%(hovResult%) THEN
-                            LOSPEC_remove_from_batch hovResult%
-                        ELSE
-                            LOSPEC_add_to_batch hovResult%
-                        END IF
-                    ELSE
-                        ' Row body -> select for preview
-                        selectedResult% = hovResult%
-                    END IF
-                END IF
-            END IF
-            ' Click "OPEN ON LOSPEC" link in preview panel
-            IF linkHover% AND previewIdx% >= 0 AND previewIdx% < LOSPEC_RESULT_COUNT% THEN
-                DIM slugForLink AS STRING
-                slugForLink$ = LOSPEC_sanitize_slug$(RTRIM$(LOSPEC_RESULTS(previewIdx%).palSlug))
-                IF LEN(slugForLink$) > 0 THEN
-                    LOSPEC_open_in_browser "https://lospec.com/palette-list/" + slugForLink$
-                END IF
-            END IF
-        END IF
-
-        ' (Search is now triggered by Enter in the TI widget)
-
-        ' Button: DOWNLOAD — what the user chose, never what the pointer last
-        ' passed over: the clicked (selected) row; with no row selected, the
-        ' checked rows (same as DOWNLOAD BATCH); otherwise nothing.
-        ' (previewIdx% follows hover and stays on the last row hovered on the
-        ' way to this button, so it downloaded the wrong palette.)
-        IF DIALOG_hit%(ctx, LS_PAD, LS_BTN_Y, 100, LS_BTN_H) THEN
-            IF selectedResult% >= 0 _ANDALSO selectedResult% < LOSPEC_RESULT_COUNT% THEN
-                LOSPEC_download_single selectedResult%
-                LOSPEC_reload_palettes
-            ELSEIF LOSPEC_BATCH_COUNT% > 0 THEN
-                LOSPEC_download_batch
-                LOSPEC_reload_palettes
-                LOSPEC_BATCH_COUNT% = 0
-            END IF
-        END IF
-
-        ' Button: DOWNLOAD BATCH (downloads all checked items)
-        IF DIALOG_hit%(ctx, LS_PAD + 106, LS_BTN_Y, 120, LS_BTN_H) THEN
-            IF LOSPEC_BATCH_COUNT% > 0 THEN
-                LOSPEC_download_batch
-                LOSPEC_reload_palettes
-                LOSPEC_BATCH_COUNT% = 0
-            END IF
-        END IF
-
-        ' Button: CLOSE
-        IF DIALOG_hit%(ctx, LS_PAD + 232, LS_BTN_Y, 100, LS_BTN_H) THEN
-            ctx.done = TRUE : ctx.result = FALSE
-        END IF
-
-        ' === DRAW =====
-        _DEST ctx.imgHandle
-        _FONT ctx.fontH
-        DIALOG_draw_frame ctx, "LOAD FROM LOSPEC"
-
-        ' --- Status message (at top, below title) --- removed: now rendered in counts row
-
-        ' --- Search area ---
-        DIM srchLabelW AS INTEGER
-        srchLabelW% = _PRINTWIDTH("SEARCH:", ctx.imgHandle)
-        ' Vertically center the label relative to the TI box
-        DIM srchLabelY AS INTEGER
-        srchLabelY% = LS_SEARCH_Y - 2 + (tiSearchH% - lsFontH%) \ 2
-        DIALOG_draw_label ctx, LS_PAD, srchLabelY%, "SEARCH:"
-        ' TI widget renders itself (background, border, text, cursor, selection)
-        IF tiSearchId% > 0 THEN
-            TI_render tiSearchId%, 0, 0
-        END IF
-
-        ' --- Column headers ---
-        COLOR THEME.LOSPEC_col_header_fg~&
-        _PRINTSTRING (LS_PAD, LS_LIST_Y - 10), "RESULTS (" + _TRIM$(STR$(LOSPEC_RESULT_COUNT%)) + ") | " + _TRIM$(STR$(LOSPEC_BATCH_COUNT%)) + " CHECKED"
-        _PRINTSTRING (LS_PREV_X + 4, 25), "PREVIEW"
-        COLOR THEME.DIALOG_label_fg~&
-
-        ' Preview panel divider
-        LINE (LS_PREV_X - 2, 20)-(LS_PREV_X - 2, LS_LIST_Y + LS_LIST_H), THEME.LOSPEC_col_divider~&
-
-        ' --- Results list ---
-        DIM ri AS INTEGER
-        FOR ri% = 0 TO visRows% - 1
-            DIM rAbsIdx       AS INTEGER
-            rAbsIdx% = ri% + listScroll%
-            IF rAbsIdx% >= LOSPEC_RESULT_COUNT% THEN EXIT FOR
-            DIM rY            AS INTEGER
-            rY% = LS_LIST_Y + ri% * LS_ROW_H
-            ' Draw selected (green) or hover (blue) highlight
-            IF rAbsIdx% = selectedResult% THEN
-                LINE (LS_PAD, rY%)-(LS_PREV_X - LS_PAD, rY% + LS_ROW_H - 1), THEME.LOSPEC_result_sel_bg~&, BF
-            ELSEIF rAbsIdx% = hovResult% THEN
-                LINE (LS_PAD, rY%)-(LS_PREV_X - LS_PAD, rY% + LS_ROW_H - 1), THEME.LOSPEC_result_hover_bg~&, BF
-            END IF
-            ' Draw checkbox (3 states: downloaded=green+check, batch=blue+check, empty)
-            DIM cbX           AS INTEGER, cbY AS INTEGER
-            cbX% = LS_PAD
-            cbY% = rY% + 3
-            ' Determine download state
-            DIM rDlPath       AS STRING
-            rDlPath$ = LOSPEC_find_gpl_path$(rAbsIdx%)
-            DIM rIsDownloaded AS INTEGER
-            rIsDownloaded% = (LEN(rDlPath$) > 0 AND _FILEEXISTS(rDlPath$))
-            LINE (cbX%, cbY%)-(cbX% + LS_CHECKBOX_SZ - 1, cbY% + LS_CHECKBOX_SZ - 1), THEME.LOSPEC_checkbox_border~&, B
-            IF rIsDownloaded% THEN
-                LINE (cbX% + 1, cbY% + 1)-(cbX% + LS_CHECKBOX_SZ - 2, cbY% + LS_CHECKBOX_SZ - 2), THEME.LOSPEC_checkbox_dl_fill~&, BF
-                COLOR THEME.DIALOG_checkbox_mark~&
-                _PRINTSTRING (cbX%, cbY%), CHR$(251)
-                COLOR THEME.DIALOG_label_fg~&
-            ELSEIF LOSPEC_in_batch%(rAbsIdx%) THEN
-                LINE (cbX% + 1, cbY% + 1)-(cbX% + LS_CHECKBOX_SZ - 2, cbY% + LS_CHECKBOX_SZ - 2), THEME.LOSPEC_checkbox_fill~&, BF
-                COLOR THEME.DIALOG_checkbox_mark~&
-                _PRINTSTRING (cbX%, cbY%), CHR$(251)
-                COLOR THEME.DIALOG_label_fg~&
-            END IF
-            DIM rLabel        AS STRING
-            rLabel$ = RTRIM$(LOSPEC_RESULTS(rAbsIdx%).palName)
-            ' Append colour count in a dimmer colour
-            DIM rCountStr     AS STRING
-            IF LOSPEC_RESULTS(rAbsIdx%).numColors > 0 THEN
-                rCountStr$ = " (" + _TRIM$(STR$(LOSPEC_RESULTS(rAbsIdx%).numColors)) + ")"
-            ELSE
-                rCountStr$ = ""
-            END IF
-            ' Dynamic truncation: trim label until it fits with count string
-            DIM rMaxPx        AS INTEGER
-            rMaxPx% = LS_PREV_X - LS_LABEL_X - LS_PAD - 8 ' Available width in pixels
-            rLabel$ = LOSPEC_fit_label$(rLabel$, rCountStr$, rMaxPx%, ctx.imgHandle)
-            IF rIsDownloaded% THEN
-                COLOR THEME.LOSPEC_downloaded_fg~&
-            ELSE
-                COLOR THEME.LOSPEC_result_fg~&
-            END IF
-            _PRINTSTRING (LS_LABEL_X + 2, rY% + 2), rLabel$
-            COLOR THEME.LOSPEC_result_count_fg~&
-            _PRINTSTRING (LS_LABEL_X + 2 + _PRINTWIDTH(rLabel$, ctx.imgHandle), rY% + 2), rCountStr$
-            COLOR THEME.DIALOG_label_fg~&
-        NEXT ri%
-
-        ' --- Status counts + status message ---
-        DIM statusCountY AS INTEGER : statusCountY% = LS_LIST_Y + LS_LIST_H + 2
-        COLOR THEME.LOSPEC_count_fg~&
-        _PRINTSTRING (LS_PAD, statusCountY%), _TRIM$(STR$(LOSPEC_RESULT_COUNT%)) + " RESULTS  " + _TRIM$(STR$(LOSPEC_BATCH_COUNT%)) + " CHECKED"
-        IF LEN(LOSPEC_DOWNLOAD_STATUS$) > 0 THEN
-            DIM statusColor AS _UNSIGNED LONG
-            IF LEFT$(LOSPEC_DOWNLOAD_STATUS$, 6) = "FAILED" THEN
-                statusColor~& = THEME.LOSPEC_status_error_fg~&
-            ELSEIF LEFT$(LOSPEC_DOWNLOAD_STATUS$, 10) = "DOWNLOADED" THEN
-                statusColor~& = THEME.LOSPEC_status_ok_fg~&
-            ELSE
-                statusColor~& = THEME.LOSPEC_status_info_fg~&
-            END IF
-            DIM statusTrunc AS STRING
-            DIM statusMaxW  AS INTEGER
-            statusMaxW%  = (LS_PREV_X - LS_PAD) \ 2       ' right half of the results column
-            statusTrunc$ = LOSPEC_fit_label$(LOSPEC_DOWNLOAD_STATUS$, "", statusMaxW%, ctx.imgHandle)
-            DIM statusX     AS INTEGER
-            statusX% = LS_PREV_X - LS_PAD - _PRINTWIDTH(statusTrunc$, ctx.imgHandle)
-            IF statusX% < LS_PAD THEN statusX% = LS_PAD
-            COLOR statusColor~&
-            _PRINTSTRING (statusX%, statusCountY%), statusTrunc$
-        END IF
-        COLOR THEME.DIALOG_label_fg~&
-
-        ' --- Preview panel ---
-        ' Dark background
-        LINE (LS_PREV_X, LS_LIST_Y)-(ctx.w - 2, LS_LIST_Y + LS_LIST_H), THEME.LOSPEC_preview_panel_bg~&, BF
-
-        IF previewIdx% >= 0 AND previewIdx% < LOSPEC_RESULT_COUNT% THEN
-            DIM prevPal     AS LOSPEC_PALETTE_INFO
-            prevPal = LOSPEC_RESULTS(previewIdx%)
-            DIM prevSlugStr AS STRING
-            prevSlugStr$ = RTRIM$(prevPal.palSlug)
-            DIM prevName    AS STRING
-            prevName$ = RTRIM$(prevPal.palName)
-            DIM prevAuthor  AS STRING
-            prevAuthor$ = RTRIM$(prevPal.author)
-            DIM prevColors  AS STRING
-            prevColors$ = RTRIM$(prevPal.colors)
-
-            ' Palette name with 2-line word-wrap
-            DIM pnLabel AS STRING
-            DIM pnLine1 AS STRING
-            DIM pnLine2 AS STRING
-            pnLabel$ = prevName$
-            DIM pnMaxW  AS INTEGER
-            pnMaxW% = LS_PREV_W - 8                       ' Max width for name
-            ' If name fits on one line, use it as-is
-            IF _PRINTWIDTH(pnLabel$, ctx.imgHandle) <= pnMaxW% THEN
-                pnLine1$ = pnLabel$
-                pnLine2$ = ""
-            ELSE
-                ' Word-wrap: break at space, max 21 chars for line 1
-                DIM brk AS INTEGER
-                brk% = 21
-                IF brk% > LEN(pnLabel$) THEN brk% = LEN(pnLabel$)
-                ' Find last space within first 21 chars
-                DO WHILE brk% > 0
-                    IF MID$(pnLabel$, brk%, 1) = " " THEN EXIT DO
-                    brk% = brk% - 1
-                LOOP
-                IF brk% = 0 THEN brk% = 21  ' No space found, hard break
-                pnLine1$ = LEFT$(pnLabel$, brk%)
-                pnLine2$ = MID$(pnLabel$, brk% + 1)
-                ' Truncate line 2 if too long
-                IF LEN(pnLine2$) > 20 THEN pnLine2$ = LEFT$(pnLine2$, 18) + ".."
-            END IF
-            COLOR THEME.LOSPEC_preview_name_fg~&
-            _PRINTSTRING (LS_PREV_X + 4, LS_LIST_Y + 4), pnLine1$
-            IF LEN(pnLine2$) > 0 THEN
-                _PRINTSTRING (LS_PREV_X + 4, LS_LIST_Y + 14), pnLine2$
-            END IF
-
-            ' Author
-            IF LEN(prevAuthor$) > 0 THEN
-                DIM authorLabel AS STRING
-                authorLabel$ = "BY " + prevAuthor$
-                IF LEN(authorLabel$) > 22 THEN authorLabel$ = LEFT$(authorLabel$, 20) + ".."
-                COLOR THEME.LOSPEC_preview_author_fg~&
-                _PRINTSTRING (LS_PREV_X + 4, LS_LIST_Y + 28), authorLabel$
-            END IF
-
-            ' "OPEN ON LOSPEC" link (styled as hyperlink)
-            DIM linkLabel AS STRING
-            linkLabel$ = "OPEN ON LOSPEC"
-            DIM linkX     AS INTEGER, lLinkY AS INTEGER
-            linkX%  = LS_PREV_X + 4
-            lLinkY% = linkY%
-            IF linkHover% THEN
-                COLOR THEME.LOSPEC_preview_link_hov~&
-            ELSE
-                COLOR THEME.LOSPEC_preview_link_fg~&
-            END IF
-            _PRINTSTRING (linkX%, lLinkY%), linkLabel$
-            ' Underline
-            DIM linkW     AS INTEGER
-            linkW% = _PRINTWIDTH(linkLabel$, ctx.imgHandle)
-            LINE (linkX%, lLinkY% + 9)-(linkX% + linkW% - 1, lLinkY% + 9), THEME.LOSPEC_preview_link_fg~&
-            COLOR THEME.DIALOG_label_fg~&
-
-            ' Color swatches start below the link row
-            IF LEN(prevColors$) > 0 THEN
-                DIM swatchY      AS INTEGER : swatchY% = LS_LIST_Y + 54
-                DIM swatchX0     AS INTEGER : swatchX0% = LS_PREV_X + 4
-                DIM swatchGap    AS INTEGER : swatchGap% = 1
-                DIM swatchPerRow AS INTEGER
-                DIM swatchSz     AS INTEGER
-                ' Use theme-configured column count (default 16)
-                swatchPerRow% = THEME.LOSPEC_SWATCH_COLS%
-                IF swatchPerRow% < 1 THEN swatchPerRow% = 1
-                ' Auto-size swatches to fit the column count
-                swatchSz% = (LS_PREV_W - 8 - (swatchPerRow% - 1) * swatchGap%) \ swatchPerRow%
-                IF swatchSz% < 4 THEN swatchSz% = 4  ' Minimum swatch size
-                DIM swatchCol    AS INTEGER : swatchCol% = 0
-                DIM swatchRow    AS INTEGER : swatchRow% = 0
-                DIM swatchPos    AS INTEGER : swatchPos% = 1
-                DIM hexStr       AS STRING
-                DIM swatchCount  AS INTEGER : swatchCount% = 0
-                DIM maxSwatches  AS INTEGER
-                ' Reserve 30px at bottom of panel for tooltip
-                maxSwatches% = ((LS_LIST_H - 54 - 30 - 4) \ (swatchSz% + swatchGap%)) * swatchPerRow%
-                IF maxSwatches% < 1 THEN maxSwatches% = 1
-
-                DO WHILE swatchPos% <= LEN(prevColors$) AND swatchCount% < maxSwatches%
-                    ' Extract next hex token (6 chars)
-                    DIM commaAt AS INTEGER
-                    commaAt% = INSTR(swatchPos%, prevColors$, ",")
-                    IF commaAt% = 0 THEN commaAt% = LEN(prevColors$) + 1
-                    hexStr$ = MID$(prevColors$, swatchPos%, commaAt% - swatchPos%)
-                    hexStr$ = LTRIM$(RTRIM$(hexStr$))
-                    IF LEN(hexStr$) = 6 THEN
-                        DIM sr  AS INTEGER, sg AS INTEGER, sb AS INTEGER
-                        sr% = VAL("&H" + LEFT$(hexStr$, 2))
-                        sg% = VAL("&H" + MID$(hexStr$, 3, 2))
-                        sb% = VAL("&H" + RIGHT$(hexStr$, 2))
-                        DIM swX AS INTEGER, swY AS INTEGER
-                        swX% = swatchX0% + swatchCol% * (swatchSz% + swatchGap%)
-                        swY% = swatchY% + swatchRow% * (swatchSz% + swatchGap%)
-                        LINE (swX%, swY%)-(swX% + swatchSz% - 1, swY% + swatchSz% - 1), _RGB32(sr%, sg%, sb%), BF
-                        ' Thin border
-                        LINE (swX%, swY%)-(swX% + swatchSz% - 1, swY% + swatchSz% - 1), THEME.LOSPEC_tooltip_sep~&, B
-                        swatchCol% = swatchCol% + 1
-                        IF swatchCol% >= swatchPerRow% THEN
-                            swatchCol% = 0
-                            swatchRow% = swatchRow% + 1
-                        END IF
-                        swatchCount% = swatchCount% + 1
-                    END IF
-                    swatchPos% = commaAt% + 1
-                LOOP
-                ' Save grid parameters for next frame's hover detection
-                swatchPerRowV% = swatchPerRow%
-                swatchSzV%     = swatchSz%
-                swatchGapV%    = swatchGap%
-                swatchY0V%     = swatchY%
-            ELSE
-                ' No color data — show placeholder message
-                COLOR THEME.LOSPEC_empty_fg~&
-                _PRINTSTRING (LS_PREV_X + 4, LS_LIST_Y + 54), "NO PREVIEW AVAILABLE"
-                COLOR THEME.DIALOG_label_fg~&
-                swatchPerRowV% = 0 ' Reset grid tracking
-            END IF
-
-            ' Draw tooltip area at bottom of preview panel (30px reserved)
-            DIM tooltipY AS INTEGER : tooltipY% = LS_LIST_Y + LS_LIST_H - 28
-            ' Separator line
-            LINE (LS_PREV_X + 2, tooltipY% - 2)-(ctx.w - 4, tooltipY% - 2), THEME.LOSPEC_tooltip_sep~&
-            ' Dark background for tooltip
-            LINE (LS_PREV_X + 2, tooltipY%)-(ctx.w - 4, LS_LIST_Y + LS_LIST_H - 2), THEME.LOSPEC_tooltip_bg~&, BF
-            ' Tooltip content
-            IF hovSwatchIdx% >= 0 AND LEN(prevColors$) > 0 THEN
-                ' Extract the hex color at hovSwatchIdx%
-                DIM ttPos AS INTEGER, ttIdx AS INTEGER, ttComma AS INTEGER
-                DIM ttHex AS STRING
-                ttPos% = 1
-                ttIdx% = 0
-                ttHex$ = ""
-                DO WHILE ttPos% <= LEN(prevColors$) AND ttIdx% <= hovSwatchIdx%
-                    ttComma% = INSTR(ttPos%, prevColors$, ",")
-                    IF ttComma% = 0 THEN ttComma% = LEN(prevColors$) + 1
-                    IF ttIdx% = hovSwatchIdx% THEN
-                        ttHex$ = MID$(prevColors$, ttPos%, ttComma% - ttPos%)
-                        ttHex$ = LTRIM$(RTRIM$(ttHex$))
-                        EXIT DO
-                    END IF
-                    ttIdx% = ttIdx% + 1
-                    ttPos% = ttComma% + 1
-                LOOP
-                IF LEN(ttHex$) = 6 THEN
-                    DIM ttR     AS INTEGER, ttG AS INTEGER, ttB AS INTEGER
-                    ttR% = VAL("&H" + LEFT$(ttHex$, 2))
-                    ttG% = VAL("&H" + MID$(ttHex$, 3, 2))
-                    ttB% = VAL("&H" + RIGHT$(ttHex$, 2))
-                    DIM ttLabel AS STRING
-                    ttLabel$ = "RGB: " + _TRIM$(STR$(ttR%)) + "," + _TRIM$(STR$(ttG%)) + "," + _TRIM$(STR$(ttB%)) + "  #" + UCASE$(ttHex$)
-                    COLOR THEME.LOSPEC_tooltip_fg~&
-                    _PRINTSTRING (LS_PREV_X + 6, tooltipY% + 2), ttLabel$
-                END IF
-            END IF
-            IF hovSwatchIdx% < 0 OR LEN(prevColors$) = 0 OR LEN(ttHex$) <> 6 THEN
-                COLOR THEME.LOSPEC_tooltip_hint_fg~&
-                _PRINTSTRING (LS_PREV_X + 6, tooltipY% + 2), "HOVER SWATCH FOR INFO"
-            END IF
-            COLOR THEME.DIALOG_label_fg~&
-        ELSE
-            ' Nothing selected/hovered
-            COLOR THEME.LOSPEC_empty_fg~&
-            _PRINTSTRING (LS_PREV_X + 4, LS_LIST_Y + 4), "HOVER OR CLICK"
-            _PRINTSTRING (LS_PREV_X + 4, LS_LIST_Y + 16), "A RESULT"
-            COLOR THEME.DIALOG_label_fg~&
-        END IF
-
-        ' --- Bottom buttons ---
-        DIALOG_draw_button ctx, LS_PAD,        LS_BTN_Y, 100, LS_BTN_H, "DOWNLOAD",       THEME.LOSPEC_btn_dl_bg~&,    THEME.LOSPEC_btn_dl_hover~&,    THEME.LOSPEC_btn_dl_border~&
-        DIALOG_draw_button ctx, LS_PAD + 106,  LS_BTN_Y, 120, LS_BTN_H, "DOWNLOAD BATCH", THEME.LOSPEC_btn_dl_bg~&,    THEME.LOSPEC_btn_dl_hover~&,    THEME.LOSPEC_btn_dl_border~&
-        DIALOG_draw_button ctx, LS_PAD + 232,  LS_BTN_Y, 100, LS_BTN_H, "CLOSE",          THEME.LOSPEC_btn_close_bg~&, THEME.LOSPEC_btn_close_hover~&, THEME.LOSPEC_btn_close_border~&
-
-        ' Note: Native cursor used in dialog context - cannot use custom cursor system here
-        _MOUSESHOW "DEFAULT"
-
-        DIALOG_blit ctx
-    LOOP UNTIL ctx.done
-
-    ' Clean up TI widget
-    IF tiSearchId% > 0 THEN
-        TI_destroy tiSearchId%
-        tiSearchId% = 0
-    END IF
-
-    DIALOG_cleanup ctx
+    LOOP
+    ctx.result = FALSE
+    ARTW_dump ctx, "LOAD_FROM_LOSPEC", FALSE, "", ""
+    ARTW_end
+    UXW_close ctx
+    _DEST d
+    GUI_NEEDS_REDRAW% = TRUE ' (the palette strip, when a download is the palette now)
+    INVALIDATE_scene
 END SUB
+
+''
+' The results' rows; the last one's colors as a strip of at most 32.
+FUNCTION LOSPEC_list_html$ (sel AS LONG, tick() AS INTEGER)
+    DIM i AS LONG, r AS STRING, c AS STRING, n AS LONG, k AS LONG, s AS STRING, have AS STRING
+    FOR i = 0 TO LOSPEC_RESULT_COUNT% - 1
+        c = RTRIM$(LOSPEC_RESULTS(i).colors): n = (LEN(c) + 1) \ 7: s = ""
+        FOR k = 0 TO _MIN(32, n) - 1
+            s = s + "<i style='background-color: #" + MID$(c, (k * n \ _MIN(32, n)) * 7 + 1, 6) + ";'></i>"
+        NEXT k
+        have = LOSPEC_find_gpl_path$(i): IF LEN(have) THEN IF _FILEEXISTS(have) = 0 THEN have = ""
+        r = r + "<div class='rw" + _IIF(i = sel, " on", "") + "'><a id='TK" + _TOSTR$(i) + "' class='tick" + _IIF(tick(i), " yes", "") + "' status='TICK THE ONES TO DOWNLOAD TOGETHER'></a><a id='R_" + _TOSTR$(i) + "' status='" + _IIF(LEN(have) > 0, "YOU HAVE THIS ONE ALREADY", "SHOWS ITS COLORS") + "'>" + _
+            UX_html_text$(RTRIM$(LOSPEC_RESULTS(i).palName)) + _IIF(LEN(have) > 0, " &#8730;", "") + "</a><span class='c'>" + _IIF(LOSPEC_RESULTS(i).numColors > 0, _TOSTR$(LOSPEC_RESULTS(i).numColors), "") + "</span><div class='st'>" + s + "</div></div>"
+    NEXT i
+    LOSPEC_list_html$ = r
+END FUNCTION
+
+FUNCTION LOSPEC_side_html$ (sel AS LONG)
+    DIM r AS STRING, c AS STRING, k AS LONG, a AS STRING
+    IF sel < 0 THEN EXIT FUNCTION
+    c = RTRIM$(LOSPEC_RESULTS(sel).colors): a = RTRIM$(LOSPEC_RESULTS(sel).author)
+    r = "<div class='sec'>" + UX_html_text$(RTRIM$(LOSPEC_RESULTS(sel).palName)) + "</div><div class='sum'>" + _IIF(LEN(c) = 0, "NO COLORS CAME", _IIF(LEN(a) > 0, "BY " + UX_html_text$(a) + ", ", "") + _TOSTR$(LOSPEC_RESULTS(sel).numColors) + " COLORS") + "</div><div class='sw'>"
+    FOR k = 1 TO LEN(c) STEP 7
+        r = r + "<i style='background-color: #" + MID$(c, k, 6) + ";' status='#" + UCASE$(MID$(c, k, 6)) + "'></i>"
+    NEXT k
+    LOSPEC_side_html$ = r + "</div><button id='WEB' status='ITS PAGE ON LOSPEC.COM, IN YOUR BROWSER'>OPEN ON LOSPEC</button>"
+END FUNCTION
 
 
 ''
@@ -1046,93 +575,26 @@ SUB LOSPEC_open_in_browser (url AS STRING)
 END SUB
 
 
-''
-' Add a search result to the batch download list.
-' Prevents duplicates by slug.
-'
-' @param idx INTEGER - Index in LOSPEC_RESULTS()
-'
-SUB LOSPEC_add_to_batch (idx AS INTEGER)
-    IF idx% < 0 OR idx% >= LOSPEC_RESULT_COUNT% THEN EXIT SUB
-    IF LOSPEC_BATCH_COUNT% >= LOSPEC_MAX_BATCH THEN EXIT SUB
-    ' Check for duplicate slug
-    DIM bi2 AS INTEGER
-    FOR bi2% = 0 TO LOSPEC_BATCH_COUNT% - 1
-        IF RTRIM$(LOSPEC_BATCH(bi2%).palSlug) = RTRIM$(LOSPEC_RESULTS(idx%).palSlug) THEN EXIT SUB
-    NEXT bi2%
-    LOSPEC_BATCH(LOSPEC_BATCH_COUNT%) = LOSPEC_RESULTS(idx%)
-    LOSPEC_BATCH_COUNT% = LOSPEC_BATCH_COUNT% + 1
-END SUB
 
 
 ''
-' Download a single palette from LOSPEC_RESULTS by index.
-'
-' @param idx INTEGER - Index in LOSPEC_RESULTS()
-'
-SUB LOSPEC_download_single (idx AS INTEGER)
-    IF idx% < 0 OR idx% >= LOSPEC_RESULT_COUNT% THEN EXIT SUB
-    DIM slugStr AS STRING
-    slugStr$ = LOSPEC_sanitize_slug$(RTRIM$(LOSPEC_RESULTS(idx%).palSlug))
-    IF LEN(slugStr$) = 0 THEN EXIT SUB
-
-    LOSPEC_DOWNLOAD_STATUS$ = "DOWNLOADING: " + RTRIM$(LOSPEC_RESULTS(idx%).palName)
-
-    DIM tmpGpl AS STRING
-    tmpGpl$ = INSTANCE_scratch$("draw_lospec_dl.tmp")
-    DIM gplUrl AS STRING
-    gplUrl$ = "https://lospec.com/palette-list/" + slugStr$ + ".gpl"
-
-    LOSPEC_http_fetch gplUrl$, tmpGpl$, 15
-
-    IF _FILEEXISTS(tmpGpl$) THEN
-        ' Read GPL content
-        DIM gplContent AS STRING
-        gplContent$ = LOSPEC_read_file$(tmpGpl$)
-        KILL tmpGpl$
-
-        LOSPEC_save_gpl LOSPEC_RESULTS(idx%), gplContent$
-        LOSPEC_update_downloads_json LOSPEC_RESULTS(idx%)
-        LOSPEC_DOWNLOAD_STATUS$ = "DOWNLOADED: " + RTRIM$(LOSPEC_RESULTS(idx%).palName)
-    ELSE
-        _LOGWARN "LOSPEC_download_single: failed to download " + gplUrl$
-        LOSPEC_DOWNLOAD_STATUS$ = "FAILED TO DOWNLOAD: " + RTRIM$(LOSPEC_RESULTS(idx%).palName)
-    END IF
-END SUB
+' Palette idx of the results into the user's PALETTES folder: its file, "" = it did not come.
+FUNCTION LOSPEC_download$ (idx AS LONG)
+    DIM slug AS STRING, tmp AS STRING, t AS STRING
+    IF idx < 0 _ORELSE idx >= LOSPEC_RESULT_COUNT% THEN EXIT FUNCTION
+    slug = LOSPEC_sanitize_slug$(RTRIM$(LOSPEC_RESULTS(idx).palSlug))
+    IF LEN(slug) = 0 THEN EXIT FUNCTION
+    tmp = INSTANCE_scratch$("draw_lospec_dl.tmp")
+    LOSPEC_http_fetch "https://lospec.com/palette-list/" + slug + ".gpl", tmp, 15
+    IF _FILEEXISTS(tmp) = 0 THEN _LOGWARN "LOSPEC_download$: no answer for " + slug: EXIT FUNCTION
+    t = LOSPEC_read_file$(tmp)
+    KILL tmp
+    IF LEFT$(LTRIM$(t), 12) <> "GIMP Palette" THEN _LOGWARN "LOSPEC_download$: not a .gpl: " + slug: EXIT FUNCTION
+    LOSPEC_download$ = LOSPEC_save_gpl$(LOSPEC_RESULTS(idx), t)
+    LOSPEC_update_downloads_json LOSPEC_RESULTS(idx)
+END FUNCTION
 
 
-''
-' Download all palettes in the batch list.
-'
-SUB LOSPEC_download_batch ()
-    DIM bi3 AS INTEGER
-    FOR bi3% = 0 TO LOSPEC_BATCH_COUNT% - 1
-        LOSPEC_DOWNLOAD_STATUS$ = "DOWNLOADING " + _TRIM$(STR$(bi3% + 1)) + " OF " + _TRIM$(STR$(LOSPEC_BATCH_COUNT%)) + ": " + RTRIM$(LOSPEC_BATCH(bi3%).palName)
-        DIM slugB AS STRING
-        slugB$ = LOSPEC_sanitize_slug$(RTRIM$(LOSPEC_BATCH(bi3%).palSlug))
-        IF LEN(slugB$) = 0 THEN _CONTINUE
-
-        DIM tmpGplB AS STRING
-        tmpGplB$ = INSTANCE_scratch$("draw_lospec_dl.tmp")
-        DIM gplUrlB AS STRING
-        gplUrlB$ = "https://lospec.com/palette-list/" + slugB$ + ".gpl"
-
-        LOSPEC_http_fetch gplUrlB$, tmpGplB$, 15
-
-        IF _FILEEXISTS(tmpGplB$) THEN
-            DIM gplContentB AS STRING
-            gplContentB$ = LOSPEC_read_file$(tmpGplB$)
-            KILL tmpGplB$
-
-            LOSPEC_save_gpl LOSPEC_BATCH(bi3%), gplContentB$
-            LOSPEC_update_downloads_json LOSPEC_BATCH(bi3%)
-        ELSE
-            _LOGWARN "LOSPEC_download_batch: failed to download " + gplUrlB$
-            LOSPEC_DOWNLOAD_STATUS$ = "FAILED: " + RTRIM$(LOSPEC_BATCH(bi3%).palName)
-        END IF
-    NEXT bi3%
-    LOSPEC_DOWNLOAD_STATUS$ = "DOWNLOADED " + _TRIM$(STR$(LOSPEC_BATCH_COUNT%)) + " PALETTES"
-END SUB
 
 
 ''
@@ -1141,8 +603,9 @@ END SUB
 '
 ' @param palInfo LOSPEC_PALETTE_INFO Palette metadata
 ' @param gplContent STRING - Raw GPL file content
+' @return STRING - the file, "" = not saved
 '
-SUB LOSPEC_save_gpl (palInfo AS LOSPEC_PALETTE_INFO, gplContent AS STRING)
+FUNCTION LOSPEC_save_gpl$ (palInfo AS LOSPEC_PALETTE_INFO, gplContent AS STRING)
     PALETTE_LOADER_ensure_user_dirs
 
     DIM nameStr AS STRING
@@ -1158,7 +621,7 @@ SUB LOSPEC_save_gpl (palInfo AS LOSPEC_PALETTE_INFO, gplContent AS STRING)
     ' Validate that content starts with GIMP Palette header on the first line
     IF LEFT$(LTRIM$(gplContent$), 12) <> "GIMP Palette" THEN
         _LOGWARN "LOSPEC_save_gpl: content doesn't appear to be a valid GPL file for " + nameStr$
-        EXIT SUB
+        EXIT FUNCTION
     END IF
 
     DIM ff7 AS INTEGER
@@ -1168,7 +631,8 @@ SUB LOSPEC_save_gpl (palInfo AS LOSPEC_PALETTE_INFO, gplContent AS STRING)
     CLOSE #ff7%
 
     _LOGINFO "LOSPEC_save_gpl: saved " + fileName$
-END SUB
+    LOSPEC_save_gpl$ = fileName$
+END FUNCTION
 
 
 ''
@@ -1253,45 +717,8 @@ FUNCTION LOSPEC_find_gpl_path$ (idx AS INTEGER)
 END FUNCTION
 
 
-''
-' Check whether a result index is already in the batch.
-'
-' @param idx INTEGER - Index in LOSPEC_RESULTS()
-' @return INTEGER - TRUE if already in batch
-'
-FUNCTION LOSPEC_in_batch% (idx AS INTEGER)
-    IF idx% < 0 OR idx% >= LOSPEC_RESULT_COUNT% THEN LOSPEC_in_batch% = FALSE : EXIT FUNCTION
-    DIM bib AS INTEGER
-    FOR bib% = 0 TO LOSPEC_BATCH_COUNT% - 1
-        IF RTRIM$(LOSPEC_BATCH(bib%).palSlug) = RTRIM$(LOSPEC_RESULTS(idx%).palSlug) THEN
-            LOSPEC_in_batch% = TRUE
-            EXIT FUNCTION
-        END IF
-    NEXT bib%
-    LOSPEC_in_batch% = FALSE
-END FUNCTION
 
 
-''
-' Remove a result from the batch list by matching slug.
-'
-' @param idx INTEGER - Index in LOSPEC_RESULTS()
-'
-SUB LOSPEC_remove_from_batch (idx AS INTEGER)
-    IF idx% < 0 OR idx% >= LOSPEC_RESULT_COUNT% THEN EXIT SUB
-    DIM rbf AS INTEGER
-    FOR rbf% = 0 TO LOSPEC_BATCH_COUNT% - 1
-        IF RTRIM$(LOSPEC_BATCH(rbf%).palSlug) = RTRIM$(LOSPEC_RESULTS(idx%).palSlug) THEN
-            DIM rbf2 AS INTEGER
-            FOR rbf2% = rbf% TO LOSPEC_BATCH_COUNT% - 2
-                LOSPEC_BATCH(rbf2%) = LOSPEC_BATCH(rbf2% + 1)
-            NEXT rbf2%
-            LOSPEC_BATCH_COUNT% = LOSPEC_BATCH_COUNT% - 1
-            IF LOSPEC_BATCH_COUNT% < 0 THEN LOSPEC_BATCH_COUNT% = 0
-            EXIT SUB
-        END IF
-    NEXT rbf%
-END SUB
 
 
 ''
@@ -1304,10 +731,22 @@ END SUB
 ' @param timeout INTEGER - Request timeout in seconds
 '
 SUB LOSPEC_http_fetch (url AS STRING, outFile AS STRING, timeout AS INTEGER)
-    DIM tStr AS STRING
+    DIM tStr AS STRING, qaDir AS STRING, i AS INTEGER, f AS INTEGER
+    IF _FILEEXISTS(outFile$) THEN KILL outFile$ ' (an old answer is not this one's)
+    qaDir$ = ENVIRON$("DRAW_LOSPEC_DIR") ' QA: the answers are files in this folder (named as the address ends)
+    IF LEN(qaDir$) THEN
+        i% = _INSTRREV(url$, "/")
+        IF _FILEEXISTS(qaDir$ + "/" + MID$(url$, i% + 1)) THEN
+            f% = FREEFILE
+            OPEN outFile$ FOR OUTPUT AS #f%
+            PRINT #f%, _READFILE$(qaDir$ + "/" + MID$(url$, i% + 1));
+            CLOSE #f%
+        END IF
+        EXIT SUB
+    END IF
     tStr$ = _TRIM$(STR$(timeout%))
     $IF WIN THEN
-        SHELL "curl -s -m " + tStr$ + " -o " + CHR$(34) + outFile$ + CHR$(34) + " " + CHR$(34) + url$ + CHR$(34) + " 2>nul"
+        SHELL _HIDE "curl -s -m " + tStr$ + " -o " + CHR$(34) + outFile$ + CHR$(34) + " " + CHR$(34) + url$ + CHR$(34) + " 2>nul"
     $ELSE
         SHELL "curl -s -m " + tStr$ + " -o " + outFile$ + " " + CHR$(34) + url$ + CHR$(34) + " 2>/dev/null || wget -q -T " + tStr$ + " -O " + outFile$ + " " + CHR$(34) + url$ + CHR$(34) + " 2>/dev/null"
     $END IF
@@ -1342,37 +781,10 @@ END FUNCTION
 ' Called after any palette download to refresh the palette picker.
 '
 SUB LOSPEC_reload_palettes ()
-    PALETTE_LOADER_COUNT% = 0
-    PALETTE_LOADER_scan_folder "./ASSETS/PALETTES"
-    PALETTE_LOADER_scan_user_folders
+    PALETTE_LOADER_rescan
     ' The chip cache is keyed by list index, and a download inserts into a sorted
     ' list — every entry after the new one would otherwise show its old neighbour's
     ' colors. scan_folder does not touch the cache, so drop it here.
     PALETTE_PREVIEW_invalidate_all
     GUI_NEEDS_REDRAW% = TRUE
 END SUB
-
-
-''
-' Truncate a label string (plus an optional suffix) to fit within maxPx pixels.
-' Trims one character at a time from label until label+suffix fits, then
-' replaces the last two characters with ".." if truncation was necessary.
-'
-' @param label STRING - The primary display string to truncate
-' @param suffix STRING - Optional suffix measured together with label (not truncated)
-' @param maxPx INTEGER - Maximum allowed pixel width
-' @param imgHandle LONG - Image handle used for _PRINTWIDTH measurement
-' @return STRING - Truncated label (suffix not included in return value)
-'
-FUNCTION LOSPEC_fit_label$ (label AS STRING, suffix AS STRING, maxPx AS INTEGER, imgHandle AS LONG)
-    DIM result AS STRING
-    result$ = label$
-    DO WHILE LEN(result$) > 2
-        IF _PRINTWIDTH(result$ + suffix$, imgHandle) <= maxPx% THEN EXIT DO
-        result$ = LEFT$(result$, LEN(result$) - 1)
-    LOOP
-    IF LEN(result$) > 2 AND _PRINTWIDTH(result$ + suffix$, imgHandle) > maxPx% THEN
-        result$ = LEFT$(result$, LEN(result$) - 2) + ".."
-    END IF
-    LOSPEC_fit_label$ = result$
-END FUNCTION

@@ -145,9 +145,9 @@ FUNCTION TM_import_file% (fn AS STRING)
     FOR r = 0 TO rows - 1
         FOR c = 0 TO cols - 1
             IF kind = TM_KIND_UNICODE THEN MID$(cells, p, TM_CELL_BYTES) = TMU_ans_cell$(s, c, r): p = p + TM_CELL_BYTES: _CONTINUE
-            fg = TM_nearest%(s, ANS_CELLS(c, r).fg)
-            bg = TM_nearest%(s, ANS_CELLS(c, r).bg)
-            IF bg >= 8 THEN bright = TRUE
+            fg = TM_color%(s, ANS_CELLS(c, r).fg) ' (ANSI: a 256 / 24-bit colour stays one)
+            bg = TM_color%(s, ANS_CELLS(c, r).bg)
+            IF bg >= 8 _ANDALSO bg < TM_PAL_N THEN bright = TRUE
             MID$(cells, p, TM_CELL_BYTES) = TM_make_cell$(ANS_CELLS(c, r).ch AND 255, fg, bg, 0)
             p = p + TM_CELL_BYTES
         NEXT c
@@ -460,13 +460,22 @@ FUNCTION TM_export_slot% (s AS INTEGER, fn AS STRING)
     DIM body AS STRING, ext AS STRING, i AS INTEGER, ff AS INTEGER, dataType AS INTEGER, fileType AS INTEGER
     IF TM_ok%(s) = FALSE THEN EXIT FUNCTION
     i = _INSTRREV(fn, "."): IF i > 0 THEN ext = LCASE$(MID$(fn, i))
-    DIM keepC AS STRING, lost AS LONG
+    DIM keepC AS STRING, lost AS LONG, keep16 AS STRING
     IF TM(s).kind = TM_KIND_UNICODE THEN ' UTF-8 has it all; the others get the nearest ANSI cells
         SELECT CASE ext
             CASE ".utf8ans", ".utf8": body = TMU_stream$(s, TRUE): ext = "-": dataType = -1
             CASE ".txt": body = TMU_stream$(s, FALSE): ext = "-": dataType = -1
-            CASE ELSE: keepC = TM_CELLS(s): TM_CELLS(s) = TMU_classic$(s, keepC, lost): TM(s).kind = TM_KIND_ANSI: IF lost THEN TM_EXPORT_NOTE = _TOSTR$(lost) + " characters have no CP437 likeness: ?"
+            CASE ELSE: keepC = TM_CELLS(s): TM_CELLS(s) = TMU_classic$(s, keepC, lost, FALSE): TM(s).kind = TM_KIND_ANSI: IF lost THEN TM_EXPORT_NOTE = _TOSTR$(lost) + " characters have no CP437 likeness: ?"
         END SELECT
+    ELSEIF TM_rich%(s) THEN ' (an .ans, a .utf8ans say any colour; the rest hold 16)
+        IF ext <> ".ans" _ANDALSO ext <> ".utf8ans" _ANDALSO TM_depth%(s) > 16 THEN
+            SELECT CASE ext
+                CASE ".asc", ".txt", ".nfo", ".diz" ' (no colours in them)
+                CASE ".bin", ".xb", ".xbin", ".bas", ".bsv", ".seq", ".petmate"
+                    keep16 = TM_CELLS(s): TM_CELLS(s) = TM_plain16$(s, keep16)
+                    TM_EXPORT_NOTE = TM_EXPORT_NOTE + _IIF(LEN(TM_EXPORT_NOTE), "; ", "") + "the colors became the nearest of the 16"
+            END SELECT
+        END IF
     END IF
     SELECT CASE ext
         CASE "-"
@@ -485,6 +494,7 @@ FUNCTION TM_export_slot% (s AS INTEGER, fn AS STRING)
         CASE ".bas": body = TM_bas_stream$(s, TM_slot_layer%(s)): dataType = -1
         CASE ELSE: body = TM_ans_stream$(s): dataType = 1: fileType = 1
     END SELECT
+    IF LEN(keep16) THEN TM_CELLS(s) = keep16: STATUS_flash "THE NEAREST OF THE 16 COLORS (AN .ANS KEEPS THEM ALL)"
     IF LEN(keepC) THEN TM_CELLS(s) = keepC: TM(s).kind = TM_KIND_UNICODE: STATUS_flash "THE NEAREST ANSI CELLS" + _IIF(lost, ": " + _TOSTR$(lost) + " CHARACTERS BECAME ?", "")
     IF dataType >= 0 THEN body = body + CHR$(26) + TM_sauce_build$(s, LEN(body), dataType, fileType)
     ff = FREEFILE
@@ -525,12 +535,13 @@ END FUNCTION
 ''
 ' A cell as what a file stores: character, FG, BG (an empty cell = a space on
 ' black; a clear BG = black), legal for the layer (TM_legal_cell$: no bright
-' BG without iCE - the file shows what the screen does).
+' BG without iCE - the file shows what the screen does). An ANSI layer's own colours: 16 and up.
 SUB TM_io_cell (s AS INTEGER, c AS INTEGER, r AS INTEGER, ch AS INTEGER, fg AS INTEGER, bg AS INTEGER)
     DIM cell AS STRING, fl AS INTEGER
     cell = TM_legal_cell$(s, TM_cell$(s, c, r))
     fl = ASC(cell, 4)
-    ch = ASC(cell, 1): fg = ASC(cell, 2) AND 15: bg = ASC(cell, 3) AND 15
+    ch = ASC(cell, 1): fg = ASC(cell, 2): bg = ASC(cell, 3)
+    IF TM_any_color%(s) = FALSE THEN fg = fg AND 15: bg = bg AND 15
     IF fl AND TM_F_EMPTY THEN ch = 32: fg = 7: bg = 0
     IF fl AND TM_F_CLEARBG THEN bg = 0
 END SUB
@@ -549,7 +560,7 @@ END FUNCTION
 ''
 ' The grid as ANSI: SGR colour changes only where they change (the layer's VGA
 ' order mapped to SGR's; bright FG = 1, a bright BG = 5, read as bright with
-' iCE), each row up to its last shown cell then CR LF - a full row ends on its
+' iCE; a colour that is not one of the 16 as 38;5 / 38;2 - TM_sgr_color$), each row up to its last shown cell then CR LF - a full row ends on its
 ' own (a viewer's auto-wrap; a CR LF too would skip a line). Characters ANSI
 ' would act on (7 8 9 10 13 26 27) go out as spaces.
 FUNCTION TM_ans_stream$ (s AS INTEGER)
@@ -564,10 +575,11 @@ FUNCTION TM_ans_stream$ (s AS INTEGER)
             TM_io_cell s, c, r, ch, fg, bg
             IF fg <> curFg _ORELSE bg <> curBg THEN
                 sgr = CHR$(27) + "[0"
-                IF fg >= 8 THEN sgr = sgr + ";1"
-                IF bg >= 8 THEN sgr = sgr + ";5"
-                sgr = sgr + ";3" + MID$(vga2sgr, (fg AND 7) + 1, 1) + ";4" + MID$(vga2sgr, (bg AND 7) + 1, 1) + "m"
-                o = o + sgr
+                IF fg >= 8 _ANDALSO fg < TM_PAL_N THEN sgr = sgr + ";1"
+                IF bg >= 8 _ANDALSO bg < TM_PAL_N THEN sgr = sgr + ";5"
+                IF fg < TM_PAL_N THEN sgr = sgr + ";3" + MID$(vga2sgr, (fg AND 7) + 1, 1) ELSE sgr = sgr + ";38;" + TM_sgr_color$(TM_PAL(s, fg))
+                IF bg < TM_PAL_N THEN sgr = sgr + ";4" + MID$(vga2sgr, (bg AND 7) + 1, 1) ELSE sgr = sgr + ";48;" + TM_sgr_color$(TM_PAL(s, bg))
+                o = o + sgr + "m"
                 curFg = fg: curBg = bg
             END IF
             SELECT CASE ch
@@ -631,7 +643,7 @@ FUNCTION TM_xbin_stream$ (s AS INTEGER)
     DIM ch AS INTEGER, py AS INTEGER, px AS INTEGER, b AS INTEGER, n AS LONG, rgb AS _UNSIGNED LONG
     DIM pal AS STRING, fnt AS STRING
     gh = TM(s).cellH: IF gh < 1 _ORELSE gh > 32 THEN gh = 16
-    IF TM(s).palN = 16 THEN
+    IF TM(s).palN >= 16 THEN
         fl = fl OR 1
         FOR i = 0 TO 15
             rgb = TM_PAL(s, i)

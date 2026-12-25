@@ -160,34 +160,36 @@ Without iCE colours, a background can only be one of the 8 dark colours. A cell 
 
 - **Typing overwrites** the cell at the cursor with DRAW's FG / BG colours. The cursor steps right.
 - **Arrows** move anywhere. `Enter` goes to the next row and `Tab` to the next 8-column stop. `Alt+↑ / ↓` inserts or deletes a row, and `Alt+→ / ←` a column, at the cursor.
-- **Colours** follow VGA order: `Ctrl+0`–`7` sets the FG, `Alt+0`–`7` the BG; press again for the bright version (+8). `Ctrl+arrows` step through them, and `Alt+U` picks the colours of the cell under the cursor. On a PETSCII layer they follow the C=64's own order (0 black, 1 white, 2 red …) — or, with **PETSCII colors: EGA** (Settings > TEXTMODE, the ORDER chips in the TEXTMODE panel, or the command palette's *TEXTMODE: PETSCII Color Order*), the order an ANSI artist knows: 0 black, 1 blue, 2 green, 3 cyan, 4 red, 5 purple, 6 orange (the nearest to EGA's dark-orange brown), 7 light grey, 8 dark grey, 9 light blue, 10 light green, 11 grey (the C=64 has no light cyan), 12 light red, 13 brown, 14 yellow, 15 white. The Character Map and the TEXTMODE panel show the swatches in that order too. Only the arrangement changes: the cells and files keep the C=64's colours.
+- **Colours** follow VGA order: `Ctrl+0`–`7` sets the FG, `Alt+0`–`7` the BG; press again for the bright version (+8). `Ctrl+arrows` step through them, and `Alt+U` picks the colours of the cell under the cursor. On a PETSCII layer they follow the C=64's own order (0 black, 1 white, 2 red …) — or, with **PETSCII colors: EGA** (Settings > TEXTMODE, ORDER on the TEXTMODE panel's DRAW tab, or the command palette's *TEXTMODE: PETSCII Color Order*), the order an ANSI artist knows: 0 black, 1 blue, 2 green, 3 cyan, 4 red, 5 purple, 6 orange (the nearest to EGA's dark-orange brown), 7 light grey, 8 dark grey, 9 light blue, 10 light green, 11 grey (the C=64 has no light cyan), 12 light red, 13 brown, 14 yellow, 15 white. The Character Map and the TEXTMODE panel show the swatches in that order too. Only the arrangement changes: the cells and files keep the C=64's colours.
 - **F-keys** type the current character set, one of twelve. `Alt+F1`–`F12` picks set 1–12, as in Icy Draw. `Ctrl+F1`–`F12` does the same, for when your desktop keeps an Alt+F-key for itself (KDE uses Alt+F2, F3 and F4). If your desktop takes those too, tick **Settings → TEXTMODE → ALTERNATE FKEYS**: then `Ctrl+Alt+Shift+F1`–`F12` picks the set instead. Clicking a glyph in the Character Map types it *and* makes its row the F-key set. The Character Map frames the characters on the F-keys in magenta, and the character you picked in orange (two pixels thick), so you can find it. On any TEXTMODE layer the Character Map draws the character under the pointer (or the one you picked) big at its bottom, in your FG / BG. A PETSCII layer has twelve sets of its own (its characters are screen codes, not DOS ones): they are laid out like the ANSI sets, key for key, with the nearest PETSCII character: sets 1–4 are the box pieces (all single-line — the C=64 has no double lines), set 6 the shades and blocks, and the rest the closest shapes to ANSI's crosses, faces, arrows, quotes, maths, Greek and accented letters.
+- **The TEXTMODE panel** has the kind of layer, FIND, the colours and the F-keys at the top, always. Below them are five tabs: **DRAW** (typing, what is shown, UNICODE's characters), **BLOCK** (what to do with a marked block, frames, saved blocks), **FILL** (gradients and patterns), **PAGE** (size, font, files, take) and **(i)** (what the layer uses). Mark a block and the BLOCK tab comes up by itself. Click a colour for the text, right-click it for the background.
 - **Every TEXTMODE key can be moved:** **Edit → Customize Controls** lists them under **TEXTMODE**. The right-click menu shows the keys as they are now.
 - **`[FKEYS...]`** on the Text bar opens **F-KEY CHARACTER SETS**, where you change what the keys type:
-  - `<` `>` (or PgUp / PgDn) steps through the sets.
-  - Click a key, F1 to F12 (or move with Left / Right), then click a character in the grid to put it on that key. The next key is picked after, so you can click a row of characters in turn. **Del** empties the key.
-  - **RESET** puts all twelve sets back to the defaults (PabloDraw's and Icy Draw's sets).
+  - **SET** has a button for each of the twelve sets (PgUp / PgDn steps through them).
+  - Click a key, F1 to F12 (or move with Left / Right), then click a character in the grid to put it on that key. The next key is picked after, so you can click a row of characters in turn. **CODE** shows the character's number; type another to change it. **EMPTY THE KEY** (`Del`) makes it type a space.
+  - **DEFAULTS** brings back the shipped characters (PabloDraw's and Icy Draw's sets): **THIS SET** or **ALL 12 SETS**. **RESET** does all twelve too.
   - **OK** keeps the sets (saved in DRAW.cfg as `TEXTMODE_FKEYS`) and makes the set shown the one F1–F12 type. **CANCEL** or Esc leaves everything as it was.
 - **Blocks:** `Alt+B`, `Shift+arrows` or a mouse drag marks a rectangle. Then:
   - copy / cut / paste with `Ctrl+C / X / V`, erase it (`Alt+E`, or `E` / `Backspace` while it is marked), or fill it with `Alt+F`. Erasing empties the cells; on a PETSCII layer in **FREE** BG mode it leaves spaces in your FG / BG instead, so the cells take the colours you are using;
   - flip it with `Alt+X` / `Alt+Y` or rotate it with `Alt+R` (box drawing and half blocks turn with it; on a PETSCII layer every character becomes the one that looks like it flipped, reversed characters included — a checker becomes its reversed twin, a triangle its reversed one; where the C=64 has no such character, such as a right-half checker, the character stays);
   - lift a copy as a **stamp** with `Alt+S`, press `Space` to stamp it wherever you like, and choose with `T` / `O` / `U` whether it is laid transparent, over or under.
 - **TheDraw fonts:** pick a TDF font and each letter you type stamps its block of coloured cells, then moves past it. ANSI and ASCII only: PETSCII has no TheDraw fonts.
-- **Block bins:** the TEXTMODE panel's **BLOCKS** section keeps blocks to use again: boxes, frames, shading, your own logos. Click a bin and its block becomes a stamp (click or drag to stamp it, `Enter` done, `Esc` cancels). **+ ADD** keeps the block you marked (or the one you lifted) in a new bin; **+ FILE...** adds a whole text-art file. Right-click a bin to move it or delete it (and **UNDO DELETE**). Bins come in sets: **<** / **>** step through them, **NEW SET...** starts one. Each kind has its own sets, so an ANSI page shows ANSI blocks and a PETSCII page PETSCII ones; a **STARTER** set comes with each kind. Sets are files in DRAW's data folder, `TEXTMODE-BLOCKS/<ANSI|ASCII|PETSCII>/`. **EXPORT SET...** writes the set shown to a `.tmbk` file to share or keep; **IMPORT SET...** brings one in among the sets of its own kind (a PETSCII set imported while you edit an ANSI page waits for the next PETSCII page), renamed `NAME 2` when you already have a set of that name.
-- **Stamp colours:** a stamp is laid in the block's own colours (**MULTI-COLOR**, the default) or all in DRAW's FG / BG (**SINGLE COLOR**), like a brush in one colour. Switch with the **STAMP: MULTI-COLOR / SINGLE COLOR** chips in the panel's BLOCK and BLOCKS sections, the canvas right-click menu, or `Alt+C`. In SINGLE COLOR, change the FG / BG while stamping and the stamp takes the new colours; a transparent BG keeps each cell's own background.
-- **Text UI kit:** mark a block, then **SHADOW** (`Alt+W`) gives it a drop shadow - two columns to the right and a row below, dark grey on black, the characters under it kept, as DOS programs drew them. **DIM** (`Alt+D`) dims the block itself, and the **FRAME** buttons draw a frame round it in a border style (single, double, ...). The **UI KIT** block set (BLOCKS, `<` `>`) has ready-made windows in each style, buttons, check boxes, option buttons, fields and scroll bars. A kit window's shadow lands on whatever is under it when you stamp it.
-- **FIND:** the box at the top of the TEXTMODE panel. Type `rot` and only ROTATE is left, whichever section it is in, open or not. Click what you found, or its section's name to go there. `Enter` goes back to your text with the found buttons still there, `Esc` or **X** shows everything again.
+- **Saved blocks:** **SAVED BLOCKS** on the TEXTMODE panel's **BLOCK** tab keeps blocks to use again: boxes, frames, shading, your own logos. Click a bin and its block becomes a stamp (click or drag to stamp it, `Enter` done, `Esc` cancels). **CREATE: FROM BLOCK** keeps the block you marked (or the one you lifted) in a new bin; **FROM FILE** adds a whole text-art file. Right-click a bin to move it or delete it (and **UNDO DELETE**). Bins come in sets: pick one in the **SET** list, **NEW** starts one. Each kind has its own sets, so an ANSI page shows ANSI blocks and a PETSCII page PETSCII ones; a **STARTER** set comes with each kind. Sets are files in DRAW's data folder, `TEXTMODE-BLOCKS/<ANSI|ASCII|PETSCII>/`. **EXPORT** writes the set shown to a `.tmbk` file to share or keep; **IMPORT** brings one in among the sets of its own kind (a PETSCII set imported while you edit an ANSI page waits for the next PETSCII page), renamed `NAME 2` when you already have a set of that name.
+- **Stamp colours:** a stamp is laid in the block's own colours (**OWN COLORS**, the default) or all in DRAW's FG / BG (**CURRENT COLORS**), like a brush in one colour. Switch with **STAMP** on the BLOCK tab, the canvas right-click menu, or `Alt+C`. With CURRENT COLORS, change the FG / BG while stamping and the stamp takes the new colours; a transparent BG keeps each cell's own background.
+- **Text UI kit:** mark a block, then **SHADOW** (`Alt+W`) gives it a drop shadow - two columns to the right and a row below, dark grey on black, the characters under it kept, as DOS programs drew them. **DIM** (`Alt+D`) dims the block itself, and **FRAME** puts a frame round it: pick a border style (single, double, ...), then **DRAW FRAME**. The **UI KIT** set of SAVED BLOCKS has ready-made windows in each style, buttons, check boxes, option buttons, fields and scroll bars. A kit window's shadow lands on whatever is under it when you stamp it.
+- **FIND:** the box at the top of the TEXTMODE panel. Type `rot` and only ROTATE is left, whichever tab it is on. Click what you found, or the name over it to go there. `Enter` goes back to your text with the found buttons still there, `Esc` or **X** shows everything again.
+- **HELP** on the DRAW tab shows every TEXTMODE key on one sheet: typing, colours, blocks, stamps (`R` rotate, `X` / `Y` flip, `S` stamp ...) and the page. It stays open while you draw, until you close it. Drag its title to move it and a corner to size it: made tall or wide enough it shows everything at once, below each other or side by side; smaller, it has a tab for each part. Right-click its title for its own **Scale**: 1x is small enough to keep beside your art. The keys are the ones you have set in Customize Controls.
 - **Tooltips name the keys:** resting the pointer on a TEXTMODE panel button shows what it does and the key that does the same, as you have it bound in Customize Controls.
 
 The full key list is in [`SHORTCUTS.md`](../../SHORTCUTS.md) under *TEXTMODE ART*.
 
-### What a layer uses: USED
+### What a layer uses
 
-The TEXTMODE panel's **USED** section counts what is in the current TEXTMODE layer, or only in the block you marked (**COUNT IN**).
+The **(i)** tab of the TEXTMODE panel counts what is in the current TEXTMODE layer, or only in the block you marked (**COUNT IN**).
 
 - **SHOW:** the CHARACTERS, the COLORS (FG is the cells with text of that color, BG the cells with it behind) or the PAIRS (which text color is on which background). **SORT** puts the most used first, or goes by code.
 - **Point at a row** and its cells light up on the canvas while the rest goes dark. A click keeps them lit, another lets go. Pointing at the art marks its row in the list.
-- With a row clicked: **MAKE IT THE BRUSH** (or the FG, or both colors of a pair), **SELECT ITS CELLS**, and **REPLACE WITH...**, which puts another character or color in all of its cells. That is one undo step.
+- With a row clicked: **MAKE BRUSH** (or FG, or both colors of a pair), **SELECT CELLS**, and **REPLACE WITH...**, which puts another character or color in all of its cells. That is one undo step.
 - **EXPORT LIST...** writes the list as text to read or as CSV for a spreadsheet, with the characters' names if you like.
 
 ### PETSCII
@@ -202,9 +204,9 @@ On a PETSCII layer the **Character Map** looks like Petmate's: the layer's colou
 
 The fourth **KIND**, UNICODE, has two things the others lack: any color (each layer up to 256 of them, each any RGB), and thousands of characters more. Old systems cannot show it; a terminal of today can.
 
-**DRAW** in the TEXTMODE panel says which parts of a cell the drawing tools paint:
+**DRAW BY** on the TEXTMODE panel's DRAW tab says which parts of a cell the drawing tools paint:
 
-| DRAW | Parts of a cell | Who can show it |
+| DRAW BY | Parts of a cell | Who can show it |
 | --- | --- | --- |
 | **HALF** | 1 × 2 | every terminal |
 | **QUAD** | 2 × 2 | every terminal |
@@ -250,10 +252,10 @@ With the layer's **alpha lock** on, the fill always fills with COLOR (or COLOR: 
 
 ### Gradients in characters
 
-ANSI artists shade by hand: a space, ░, ▒, ▓ and █ step one colour into the next. The TEXTMODE panel's **GRADIENT** section does that for you, with no dither unless you ask for it.
+ANSI artists shade by hand: a space, ░, ▒, ▓ and █ step one colour into the next. **GRADIENT** on the TEXTMODE panel's **FILL** tab does that for you, with no dither unless you ask for it.
 
 1. Edit a TEXTMODE layer. Mark a block to work in part of it, or leave everything unmarked for the whole grid.
-2. Turn **GRADIENT** on (`Alt+G`, or `G` while a block is marked).
+2. Tick **GRADIENT ON** (`Alt+G`, or `G` while a block is marked).
 3. Drag on the grid from where the FG colour should be to where the BG should be. The gradient follows the pointer; letting go keeps it. A click, or **ACROSS**, lays it over the whole region. `Esc` cancels a drag, and pressed again turns GRADIENT off.
 
 Hold `Shift` while you drag to keep the gradient level or upright, or `Ctrl+Shift` to snap it to the angles lines snap to (the ANGLE SNAP setting).
@@ -261,21 +263,21 @@ Hold `Shift` while you drag to keep the gradient level or upright, or `Ctrl+Shif
 One `Ctrl+Z` takes a gradient back.
 
 - **SHAPE:** LINEAR, RADIAL, CONICAL or DIAMOND. Radials are round even though the cells are not square.
-- **REPEAT:** CLAMP keeps the end colours past the ends, REPEAT starts again, MIRROR runs back. **REVERSE** swaps the ends.
+- **BOUNDS:** CLAMP keeps the end colours past the ends, REPEAT starts again, MIRROR runs back. **REVERSE** swaps the ends.
 - **CURVE:** NONE, GAMMA, ease IN / OUT / IN-OUT, or USER: a box you draw the curve in (right-click it for a straight line).
-- **RULE:** what happens where two bands meet. NONE gives clean edges. STAGGER, BAYER 2 and BAYER 4 mix the two bands in a regular order; USER uses a matrix of your own. **EDGE** limits a rule to that many cells from a band's edge.
-- **COLORS:** FG > BG, or DRAWER for the gradient picked in the Drawer (each of its colours becomes the nearest one the layer has). A gradient you kept brings SAVED colours.
+- **DITHER:** what happens where two shades meet. NONE gives clean edges. STAGGER, 2X2 and 4X4 mix the two in a regular order; USER uses a pattern of your own, 4 by 4 squares: click a square to change it. The squares say *when* a cell goes to the next shade: a dark one first, a white one last. **EDGE** keeps the mixing within 1 to 4 cells of where two shades meet; ALL mixes everywhere.
+- **COLORS:** CURRENT (FG to BG), or DRAWER for the gradient picked in the Drawer (each of its colours becomes the nearest one the layer has). A gradient you kept brings SAVED colours.
 - **MEASURED:** places each step by how much ink its character really has, instead of evenly.
 
 Every cell is one the layer can show: without iCE colours a bright background becomes the opposite character with the colours swapped, and PETSCII's ONE and ECM modes keep their backgrounds.
 
-**MODE** chooses what the gradient changes:
+**DOES** chooses what the gradient changes:
 
 - **FILL** writes characters and colours.
 - **RECOLOR** keeps characters and lays only the colours. The characters are the pattern's, if you have set one, or those already drawn. Use a gradient with three or more colours: with two, every cell gets the same pair.
 - **SHADE** keeps the colours and moves the shading already there up or down the ramp. **AMOUNT** is how many steps at the gradient's end; minus goes toward empty. Characters that are not in the ramp stay as they are.
 
-**Bins.** The section keeps **ramps** (one list each for ANSI, ASCII and PETSCII), **gradients** and **matrices**. Click a bin to use it. Right-click it to rename, move or delete it, or to undo the last delete. To add your own, mark a block, then:
+**Bins.** The section keeps **ramps** (one list each for ANSI, ASCII and PETSCII), **gradients** and **matrices**. They are under **SAVED**, the matrices with DITHER: USER. Click a bin to use it. Right-click it to rename, move or delete it, or to undo the last delete. To add your own, mark a block, then:
 
 - **+ RAMP** keeps the characters of its first row, from empty to full.
 - **+ MATRIX** keeps its ink as thresholds; paint it with the shade characters.
@@ -284,9 +286,9 @@ Every cell is one the layer can show: without iCE colours a bright background be
 
 ### Patterns in characters
 
-The panel's **PATTERN** section tiles one block over an area. Pick the block with **+ MARKED**, or right-click a block bin and choose **USE AS PATTERN**, then press **TILE** (the marked block, or the whole grid).
+**PATTERN**, at the bottom of the FILL tab, tiles one block over an area. Pick the block with **+ MARKED**, or right-click a block bin and choose **USE AS PATTERN**, then press **TILE** (the marked block, or the whole grid).
 
-- **ANCHOR:** CANVAS keeps every area you tile lined up with the others; REGION starts at the area's own corner. The offsets shift it by cells.
+- **STARTS AT:** CANVAS keeps every area you tile lined up with the others; REGION starts at the area's own corner. MOVE X and MOVE Y shift it by cells.
 - **STAGGER:** BRICK shifts every other row by half a tile, HALF-DROP every other column.
 - **MIRROR:** X and Y flip every other tile.
 - **SEE-THROUGH** lets the block's empty cells show what is under them.
@@ -324,6 +326,7 @@ The **Magic Wand** gets **SELECT BY** on a TEXTMODE layer: it selects whole cell
 
   **What you see is what you save.** With more than one TEXTMODE layer, `[EXPORT]` (and Save / Save As to a text-art name, Export Selection, `[EDITOR...]`) writes every *visible* TEXTMODE layer stacked as the canvas shows it: an empty cell shows the layer below, a letter with no background takes the background under it, stacked half-blocks combine half by half. There are no blend modes, so a cell is either there or not. Hidden layers are left out, and so are pixel layers and TEXTMODE layers on another grid (another font size, kind or place); the status line says how many. The palette, font and SAUCE come from the current layer. To write only the current layer, untick **Settings → TEXTMODE → Export All Visible Layers**.
 - **`[EDIT SAUCE]`** edits the title, author, group, date, font, comments, iCE colours, 8 / 9-pixel letter spacing and legacy aspect. The comments are one text box: `Enter` makes a new line, `Ctrl+Enter` is OK, and lines longer than 64 characters go on in the next one. The counters show how much still fits, and the record as a viewer shows it is at the right. A date that does not exist, or more than 255 comment lines, says so, and OK waits. `AUTO` as the font writes the one that fits the cells. The legacy aspect flag is kept and written out for other viewers (it asks them to stretch the picture as an old CRT did); DRAW shows the cells square either way.
+- **Any color on an ANSI layer:** pick a color outside the 16, from the palette strip or the color picker, and it is used exactly as it is. The layer becomes 256 color or 24-bit color by itself (the status line says so, and the INSPECTOR's COLORS row shows which), up to 256 different colors. EXPORT writes them into the .ans; .bin, .xb and the C=64 formats hold 16 colors, so those get the nearest ones. Use only the 16 and the file is plain ANSI as before.
 - **`[ICE COLOR]`** gives you 16 background colours instead of blink; **`[9PX]`** shows 9-pixel-wide cells as a VGA does. Both work on the TEXTMODE layer in front of you (the one you are editing, the selected layer, or else the topmost), so you can turn them on and off after you have drawn. The characters stay as they are; the canvas grows or shrinks to fit the wider or narrower cells, and the strip it gains is black when the picture under the text has a ground (a see-through canvas stays see-through). Turning 9PX off again trims that black away without asking.
 - **`[EDITOR...]`** opens the layer in another text-art editor (Moebius, PabloDraw, Petmate ...). DRAW saves the layer first: to the file `[EXPORT]` last wrote, or else to a file in DRAW's cache. Then it starts the editor on that file.
   - The first click asks for the program. With one editor, a click opens the layer in it; with several, a click lists them.
@@ -341,15 +344,15 @@ An animation drawn on TEXTMODE layers can be exported as one animated ANSI file,
 
 1. Make the canvas a sprite sheet of frames (**ANIM → Frames → Create Frames from Grid**, or **File → New Animation**). Each frame must be a whole number of cells, at most **80 × 50**.
 2. Draw the frames on TEXTMODE layers (ANSI or ASCII; PETSCII is not supported). Each frame is what you see: every visible TEXTMODE layer, stacked as in **What you see is what you save** above. Frame holds from the X-sheet are kept.
-3. **ANIM → EXPORT → ANSIMATION (TEXTMODE)...** (or the command palette: *Export ANSIMATION*). The dialog has:
+3. **ANIM → EXPORT → ANSIMATION (TEXTMODE)...** (or the command palette: *Export ANSIMATION*). The window plays the frames at the left (**PLAY** / **PAUSE**, and a slider to go anywhere), and has:
    - **FRAMES**: **ALL**, or **TAG**: just the frames of the tag selected on the X-sheet (it starts on TAG when one is selected).
    - **FORMAT**
      - **.ANS**: a single ANSI stream. Frame 1 is drawn on a cleared screen; after that, each frame writes only the cells that changed, moving the cursor the shortest way.
      - **.CAST**: an asciinema recording with real timings, for a modern terminal (`asciinema play`) or a web page.
      - **.BAS**: a QB64 program that plays the animation in a text screen. Run it with QB64-PE.
    - **BAUD** (.ANS only): an ANSI file has no clock. The modem was the clock, so DRAW pads each frame to its hold time at this speed. **NONE** writes only the changes, which play as fast as the viewer prints. If a frame changes more than fits in its hold at that speed, the summary lists it as running long.
-   - **HIDE CURSOR**: hides the cursor while the animation plays, in terminals that support it (not in .BAS).
-   - **LOOP** (.BAS only): plays the animation until you press Esc; when off, it plays once.
+   - **PLAYER**: **HIDE THE CURSOR** hides the cursor while the animation plays, in terminals that support it (not in .BAS).
+   - **PLAYER** for .BAS: **LOOP** plays the animation until you press Esc; when off, it plays once.
    - The summary shows the frames, the size in bytes and the play time, worked out for the options you have picked.
 4. **EXPORT** asks where to save. Enter exports and Esc cancels. **RESET** puts every option back to its default.
 
@@ -357,11 +360,13 @@ Frames taller than 25 rows play on an 80 × 50 screen. The screen's bottom-right
 
 From the command line: `DRAW art.draw --export-ansim out.ans` (or `.cast` / `.bas`). Add `--tag NAME` for just that tag's frames. It uses the saved options; change them for one run with `--option ANSIMATION_BAUD=0` and the like.
 
-**Transitions between frames:** the dialog's **BETWEEN** row puts a transition between each frame and the next: **EXPLODE**, **WIPE**, **DISSOLVE**, **SLIDE** or **FADE**, toward a direction (wipes and slides), in a number of **STEPS** of one tick each. Only the cells that change take part.
+**Transitions between frames:** the window's **BETWEEN** row puts a transition between each frame and the next: **EXPLODE**, **WIPE**, **DISSOLVE**, **SLIDE** or **FADE**, toward a direction (wipes and slides), in 2 to 40 **STEPS** of one tick each. Only the cells that change take part.
 
-**ANIM → TRANSITION TO FRAMES (TEXTMODE)...** animates a window coming up the way DOS programs put up their dialogs. Draw the screen on one TEXTMODE layer and the window (a frame, a shadow) on a layer above it, pick the window's layer, and choose a **STYLE** (EXPLODE grows it from the middle, frame and shadow included; closing, it implodes), a direction, the **STEPS**, and whether to **SHOW** it opening, closing, or both with a **HOLD** between. The frames come in as a new document, ready for the X-sheet and EXPORT → ANSIMATION.
+**ANIM → TRANSITION TO FRAMES (TEXTMODE)...** animates a window coming up the way DOS programs put up their dialogs. Draw the screen on one TEXTMODE layer and the window (a frame, a shadow) on a layer above it, pick the window's layer, and choose a **STYLE** (EXPLODE grows it from the middle, frame and shadow included; closing, it implodes), a direction, the **STEPS**, and whether to **SHOW** it opening, closing, or both with a **HOLD** between. The window plays it as you choose. The frames come in as a new document, ready for the X-sheet and EXPORT → ANSIMATION.
 
 **ANIM → IMPORT ANSIMATION...** goes the other way: it opens an animated `.ans` (one of DRAW's, or one from a BBS) as a new document of frames on one TEXTMODE layer, with the X-sheet holds from its timing.
+
+The frames play at the left, with all of them in a strip under it: click one to look at it.
 
 - **CUT AT ITS PAUSES** makes a frame at each pause (`ESC[s` `ESC[u` padding, or a clear after something was drawn). That is how DRAW and other ansimation tools write them. It starts on this when the file has pauses.
 - **EVERY TICK** makes a frame each tick, as the file looked arriving over a modem at that **BAUD**. Use it for a file with no pauses.
@@ -371,13 +376,13 @@ From the command line: `DRAW art.draw --export-ansim out.ans` (or `.cast` / `.ba
 
 **EXPORT TAKE...** plays the take back as an animated ANSI - each change a frame, at the time you made it - and writes it as `.ans`, `.cast` or `.bas`, like the frames export above:
 
-- **TIMING**: **AS RECORDED**; **PAUSES CAPPED** (the default: a pause longer than the **CAP**, 2 seconds unless you change it, is shortened to it - so a coffee break does not become a long blank stretch); or **EVEN** (every change the same time apart).
+- **TIMING**: **AS RECORDED**; **PAUSES CAPPED** (the default: a pause over the **LONGEST**, 2 seconds unless you type another, is shortened to it - so a coffee break does not become a long blank stretch); or **EVEN** (a change **EVERY** so many seconds).
 - **SPEED** plays it faster or slower; **FPS** is the clock (changes in one tick show as one frame).
-- **TRIM** starts it later (what was drawn before is the first screen) or stops it earlier, a second a click.
+- **To trim it**, drag the yellow ends of the strip under the picture. The strip is your take, with a line for every change. What was drawn before the start is the first screen.
 
 From the command line: `DRAW art.draw --export-take art.ans` (or `.cast` / `.bas`), with the saved options; `--option TAKE_TIMING=EVEN` and the like change them for one run.
 
-**TAKE TO FRAMES...** turns the take into frames you can retime and touch up: a frame wherever you stopped for a moment (**CUT AT ITS PAUSES**, a stop longer than **PAUSE**) or every so many changes (**EVERY N CHANGES**), plus the screen you started from. They come in as a new document - one TEXTMODE layer with the frames on a sheet, at the **FPS** you pick - ready for the X-sheet and ANIM → EXPORT → ANSIMATION. Save first if you want to keep the take: it stays with the document it was recorded in. A take is for playing your drawing back as an animated `.ans`, the way the old BBS art was watched arriving.
+**TAKE TO FRAMES...** turns the take into frames you can retime and touch up: a frame wherever you stopped for a moment (**CUT AT ITS PAUSES**, a stop longer than **PAUSE OVER**) or every so many changes (**EVERY N CHANGES**), plus the screen you started from. The strip in the window shows them before you make them. They come in as a new document - one TEXTMODE layer with the frames on a sheet, at the **FPS** you pick - ready for the X-sheet and ANIM → EXPORT → ANSIMATION. Save first if you want to keep the take: it stays with the document it was recorded in. A take is for playing your drawing back as an animated `.ans`, the way the old BBS art was watched arriving.
 
 ### Converting a picture to text art
 

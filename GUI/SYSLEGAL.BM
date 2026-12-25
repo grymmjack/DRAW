@@ -205,76 +205,75 @@ SUB SYSL_set_palette ()
     GUI_NEEDS_REDRAW% = TRUE
 END SUB
 
-SUB SYSL_dialog ()
-    DIM ctx AS DIALOG_CTX, k AS LONG, hov AS INTEGER, nm AS STRING, oldDest AS LONG
-    DIM qa AS STRING, qaWas AS STRING, dirty AS INTEGER, hint AS STRING
+''
+' The form: BEFORE and AFTER (pw x ph each), what the rules say, the choices in one column.
+FUNCTION SYSL_html$ (pw AS INTEGER, ph AS INTEGER)
+    DIM h AS STRING, i AS INTEGER, cv AS STRING, q AS STRING
+    q = CHR$(34)
+    cv = " width='" + _TOSTR$(pw) + "' height='" + _TOSTR$(ph) + "' status="
+    h = "<style>" + ARTW_css$ + " .two { display: flex; flex-direction: row; } .pane { margin-right: 10px; } .pane div { margin: 2px 0 4px 0; } .why { margin: 2px 0 5px 0; color: #ffb060; }</style><form id='MAKE_LEGAL'>"
+    IF LEN(SYSL_WHY) THEN h = h + "<div class='why'>" + UX_html_text$(UCASE$(SYSL_WHY)) + "</div>"
+    h = h + "<div class='two'><div class='pane'><div>BEFORE</div><canvas class='plain' id='BEFORE' name='BEFORE'" + cv + "'THE PICTURE AS IT IS: THE CELLS THAT BREAK THE RULES ARE OUTLINED'></canvas></div>" + _
+        "<div class='pane' style='margin-right: 0;'><div>AFTER</div><canvas class='plain' id='AFTER' name='AFTER'" + cv + "'THE PICTURE MADE LEGAL'></canvas></div></div>"
+    h = h + "<div class='sum'>{SUM1}</div><div class='sum' style='margin-bottom: 6px;'>{SUM2}</div>"
+    h = h + ARTW_seg_row$("LY", "LAYERS", "CURRENT|EACH", "CURRENT LAYER|EACH LAYER", "ONLY THE CURRENT LAYER CHANGES. WHAT IS BEHIND IT COUNTS AND STAYS|EVERY VISIBLE PICTURE LAYER, BOTTOM TO TOP", "", "")
+    h = h + ARTW_seg_row$("DI", "DITHER", "NONE|ORDERED", "NONE|ORDERED", "A COLOR THE PALETTE LACKS BECOMES ITS NEAREST|FOR PHOTOS AND GRADIENTS", "", "")
+    h = h + ARTW_seg_row$("PL", "PALETTE", "KEEP|NEW", "KEEP|NEW FROM THE PICTURE", "THE PALETTE STAYS|" + _IIF(SYSL_pal_choice%, "A NEW PALETTE OF" + STR$(SYSD_RULES.colors) + " COLORS FOR THIS PICTURE, AT THE HARDWARE'S" + STR$(SYSD_RULES.levels) + " LEVELS A GUN", "ONLY FOR SYSTEMS WITH A PALETTE YOU CHOOSE. " + UX_html_text$(SYSD_name$) + " HAS A FIXED ONE"), _IIF(SYSL_pal_choice%, "", "01"), "")
+    h = h + "<div class='row tall'><span class='nm'>COLORS</span><canvas class='plain' id='SWATCHES' name='SWATCHES' width='" + _TOSTR$(pw * 2 - 60) + "' height='" + _TOSTR$(SYSL_SWH) + "' status='THE COLORS THE PICTURE GETS'></canvas></div>"
+    h = h + "<div class='fill'></div>" + ARTW_foot$("OK", "CHANGE THE LAYERS, ONE UNDO", "AS IT WAS WHEN THIS WINDOW OPENED", "EVERY CELL KEEPS THE RULES, WITH THE LEAST CHANGE YOU CAN SEE")
+    FOR i = 1 TO 2: h = h + "<input type='hidden' name='SUM" + _TOSTR$(i) + "' value=''>": NEXT i
+    SYSL_html$ = h + "</form>"
+END FUNCTION
 
+SUB SYSL_dialog ()
+    DIM ctx AS DIALOG_CTX, d AS LONG, hit AS STRING, was AS STRING, k AS STRING, qaWas AS STRING, pw AS INTEGER, ph AS INTEGER, w AS INTEGER, img AS LONG, sw AS LONG, m0 AS INTEGER, p0 AS INTEGER
     SAFE_FREEIMAGE SYSL_BEFORE
     SYSL_BEFORE = LAYERS_flatten&
     SYSL_BEFORE_N = SYSE_clashes&(SYSL_BEFORE, SYSL_BEFORE_CELLS)
-    SYSL_compute
-
     SYSL_LAST_RESULT = 0
-    POINTER_hide_for_dialog
-    DIALOG_init ctx, SYSL_W, 400
+    d = _DEST
+    w = _MIN(SYSL_W, SCRN.w& - 8): pw = (w - 30) \ 2: ph = 200
+    IF SYSL_BEFORE < -1 THEN ph = INT(pw * _HEIGHT(SYSL_BEFORE) / _WIDTH(SYSL_BEFORE))
+    ph = _MAX(80, _MIN(ph, _MIN(SYSL_PANE_H, SCRN.h& - 270)))
+    SYSL_SWH = SYSL_swatches%(0, pw * 2 - 60)
+    UXW_open ctx, SYSL_html$(pw, ph), w, ph + 244 + SYSL_SWH + _IIF(LEN(SYSL_WHY) > 0, 18, 0), "MAKE LEGAL FOR " + SYSD_name$
+    IF UXW.frm = 0 THEN SAFE_FREEIMAGE SYSL_BEFORE: SYSL_BEFORE = 0: _DEST d: EXIT SUB
     SYSL_IS_OPEN = TRUE
-    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: SYSL_layout ctx, "": _DEST oldDest
-    IF SYSL_H <> ctx.h THEN
-        _FREEIMAGE ctx.imgHandle
-        ctx.h = SYSL_H
-        ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
-        DIALOG_fit_to_window ctx ' the new height: fit + centre again
-        oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
-    END IF
-
+    m0 = SYSL_MODE: p0 = SYSL_PALNEW
+    ARTW_put "LY", _IIF(SYSL_MODE = 0, "CURRENT", "EACH"): ARTW_put "DI", _IIF(SYSL_DITHER = 0, "NONE", "ORDERED"): ARTW_put "PL", _IIF(SYSL_PALNEW <> 0 _ANDALSO SYSL_pal_choice%, "NEW", "KEEP")
+    img = _NEWIMAGE(pw, ph, 32)
+    SYSL_pane SYSL_BEFORE, SYSL_BEFORE_CELLS, img, "BEFORE"
     DO
-        DIALOG_poll_mouse ctx
-
-        ' ===== keys =====
-        DO
-            k = _KEYHIT
-            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
-            SELECT CASE k
-                CASE 13: ctx.done = TRUE: ctx.result = TRUE
-                CASE 27: ctx.done = TRUE: ctx.result = FALSE
-            END SELECT
+        UXW_input ctx
+        hit = ""
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
         LOOP
-
-        ' ===== mouse =====
-        hov = EXPL_at%(ctx.mx, ctx.my)
-        nm = "": IF hov THEN nm = EXPL_CNM(hov)
-        IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
-        IF ctx.justClicked _ANDALSO hov > 0 _ANDALSO ctx.done = 0 THEN
-            ctx.justClicked = FALSE
-            IF EXPL_CDIS(hov) = 0 THEN
-                SELECT CASE nm
-                    CASE "L:CURRENT": IF SYSL_MODE <> 0 THEN SYSL_MODE = 0: dirty = TRUE
-                    CASE "L:EACH": IF SYSL_MODE <> 1 THEN SYSL_MODE = 1: dirty = TRUE
-                    CASE "D:NONE": IF SYSL_DITHER <> 0 THEN SYSL_DITHER = 0: dirty = TRUE
-                    CASE "D:ORDERED": IF SYSL_DITHER <> 1 THEN SYSL_DITHER = 1: dirty = TRUE
-                    CASE "P:KEEP": IF SYSL_PALNEW <> 0 THEN SYSL_PALNEW = 0: dirty = TRUE
-                    CASE "P:NEW": IF SYSL_PALNEW = 0 THEN SYSL_PALNEW = 1: dirty = TRUE
-                    CASE "OK": ctx.done = TRUE: ctx.result = TRUE
-                    CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
-                END SELECT
-            END IF
+        SELECT CASE hit
+            CASE "OK": UXW.ok = TRUE
+            CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+            CASE "RESET": ARTW_put "LY", _IIF(m0 = 0, "CURRENT", "EACH"): ARTW_put "DI", "NONE": ARTW_put "PL", _IIF(p0 <> 0 _ANDALSO SYSL_pal_choice%, "NEW", "KEEP")
+        END SELECT
+        k = UX_get$("LY") + " " + UX_get$("DI") + " " + UX_get$("PL")
+        IF k <> was _ANDALSO ctx.done = 0 THEN
+            was = k
+            SYSL_MODE = _IIF(UX_get$("LY") = "EACH", 1, 0): SYSL_DITHER = _IIF(UX_get$("DI") = "ORDERED", 1, 0): SYSL_PALNEW = _IIF(UX_get$("PL") = "NEW", 1, 0)
+            SYSL_compute
+            SYSL_pane SYSL_AFTER, SYSL_AFTER_CELLS, img, "AFTER"
+            sw = _NEWIMAGE(pw * 2 - 60, SYSL_SWH, 32)
+            hit = STR$(SYSL_swatches%(sw, pw * 2 - 60))
+            UX_use UXW.frm: UX_canvas "SWATCHES", sw
+            _DEST 0: _FREEIMAGE sw
+            ARTW_put "SUM1", SYSL_cells_text$(SYSL_BEFORE_N) + SYSL_rule_text$
+            ARTW_put "SUM2", "AFTER: " + _IIF(SYSL_AFTER_N = 0, "NONE", _TOSTR$(SYSL_AFTER_N)) + ", " + _TOSTR$(SYSL_CHANGED) + " PIXEL" + _IIF(SYSL_CHANGED = 1, " CHANGES", "S CHANGE")
+            ARTW_put "ERR", _IIF(SYSL_TN = 0, "THE CURRENT LAYER IS NOT A PICTURE LAYER: PICK ONE, OR EACH LAYER", "")
         END IF
-        IF dirty THEN SYSL_compute: dirty = FALSE
-
-        hint = SYSL_hint$(nm)
-
-        ' ===== draw =====
-        DIALOG_draw_frame ctx, "MAKE LEGAL FOR " + SYSD_name$
-        _FONT ctx.fontH
-        SYSL_layout ctx, hint
-
-        ' --- QA (DOCK_DUMP): <dump>.legal ---
+        IF UXW.ok _ANDALSO ctx.done = 0 _ANDALSO SYSL_TN > 0 THEN ctx.done = TRUE: ctx.result = TRUE
+        UXW_show ctx
         IF LEN(DOCK_DUMP_PATH) THEN
-            qa = SYSL_qa_lines$(ctx)
-            IF qa <> qaWas THEN SYSL_qa_write qa: qaWas = qa
+            k = SYSL_qa_lines$(ctx)
+            IF k <> qaWas THEN SYSL_qa_write k: qaWas = k
         END IF
-
-        DIALOG_blit ctx
         _LIMIT CFG.FPS_DIALOG%
     LOOP UNTIL ctx.done
 
@@ -282,28 +281,62 @@ SUB SYSL_dialog ()
     SYSL_LAST_RESULT = _IIF(ctx.result, 1, 0)
     SYSL_IS_OPEN = FALSE
     IF LEN(DOCK_DUMP_PATH) THEN SYSL_qa_write SYSL_qa_lines$(ctx)
-
     SYSL_free_work
     SAFE_FREEIMAGE SYSL_BEFORE: SYSL_BEFORE = 0
     SAFE_FREEIMAGE SYSL_AFTER: SYSL_AFTER = 0
-    DIALOG_cleanup ctx
-    POINTER_show_after_dialog
-    MOUSE_cleanup_after_dialog FALSE
+    SAFE_FREEIMAGE img
+    UXW_close ctx
+    _DEST d
 END SUB
 
 ''
-' One preview pane at (x, y), pw x ph: img scaled to fit (nearest), on the
-' dialog's list colour, its clash cells outlined.
-SUB SYSL_pane (img AS LONG, cells AS STRING, x AS INTEGER, y AS INTEGER, pw AS INTEGER, ph AS INTEGER)
+' The colours the picture may use, as chips on img (0 = only measured), wide px across. The height.
+FUNCTION SYSL_swatches% (img AS LONG, wide AS INTEGER)
+    DIM n AS INTEGER, i AS INTEGER, c AS INTEGER, per AS INTEGER, x AS INTEGER, y AS INTEGER, pal(255) AS _UNSIGNED LONG
+    IF SYSL_OVR_N > 0 _ANDALSO img < -1 THEN
+        n = SYSL_OVR_N
+        FOR i = 0 TO n - 1: pal(i) = SYSL_NEWPAL(i): NEXT i
+    ELSE
+        n = SYSE_palette%(pal())
+        IF SYSL_pal_choice% THEN n = _MAX(n, SYSD_RULES.colors)
+        n = _MIN(n, 256)
+    END IF
+    c = _IIF(n > 64, 9, 16): per = _MAX(1, wide \ c)
+    IF img < -1 THEN
+        _DEST img: CLS , THEME.PANEL_bg~&
+        FOR i = 0 TO n - 1
+            x = (i MOD per) * c: y = (i \ per) * c
+            LINE (x, y)-(x + c - 2, y + c - 2), pal(i) OR &HFF000000~&, BF: LINE (x, y)-(x + c - 2, y + c - 2), THEME.DIALOG_field_border~&, B
+        NEXT i
+    END IF
+    SYSL_swatches% = ((n + per - 1) \ per) * c
+END FUNCTION
+
+''
+' What the rule is, after "... BREAK THE RULES": only where it is one plain number.
+FUNCTION SYSL_rule_text$ ()
+    IF SYSL_BEFORE_N = 0 THEN EXIT FUNCTION
+    IF SYSD_RULES.kind <> SYSR_KIND_PALETTE _ANDALSO SYSD_RULES.own > 0 _ANDALSO LEN(_TRIM$(SYSD_RULES.sharedList)) = 0 THEN
+        SYSL_rule_text$ = " (OUTLINED): MORE THAN" + STR$(SYSD_RULES.own) + " COLORS IN" + STR$(SYSD_RULES.cellW) + " X" + STR$(SYSD_RULES.cellH)
+    ELSE
+        SYSL_rule_text$ = " (OUTLINED)"
+    END IF
+END FUNCTION
+
+''
+' Picture img scaled to fit canvas nm (nearest), its clash cells outlined; pic = the image to draw it on.
+SUB SYSL_pane (img AS LONG, cells AS STRING, pic AS LONG, nm AS STRING)
+    DIM pw AS INTEGER, ph AS INTEGER
     DIM iw AS LONG, ih AS LONG, sc AS SINGLE, dw AS INTEGER, dh AS INTEGER, dx AS INTEGER, dy AS INTEGER
     DIM cw AS INTEGER, chh AS INTEGER, cols AS LONG, i AS LONG, cx AS INTEGER, cy AS INTEGER, col AS _UNSIGNED LONG
-    LINE (x, y)-(x + pw - 1, y + ph - 1), THEME.DIALOG_list_bg~&, BF
+    pw = _WIDTH(pic): ph = _HEIGHT(pic)
+    _DEST pic: CLS , THEME.DIALOG_list_bg~&
     IF img < -1 THEN
         iw = _WIDTH(img): ih = _HEIGHT(img)
         sc = _MIN(pw / iw, ph / ih)
         IF sc >= 1 THEN sc = INT(sc) ' (whole steps when it grows: crisp pixels)
         dw = _MAX(1, INT(iw * sc)): dh = _MAX(1, INT(ih * sc))
-        dx = x + (pw - dw) \ 2: dy = y + (ph - dh) \ 2
+        dx = (pw - dw) \ 2: dy = (ph - dh) \ 2
         _PUTIMAGE (dx, dy)-(dx + dw - 1, dy + dh - 1), img
         IF SYSE_cell_size%(cw, chh) _ANDALSO LEN(cells) THEN
             cols = (iw + cw - 1) \ cw
@@ -316,86 +349,8 @@ SUB SYSL_pane (img AS LONG, cells AS STRING, x AS INTEGER, y AS INTEGER, pw AS I
             NEXT i
         END IF
     END IF
-    LINE (x - 1, y - 1)-(x + pw, y + ph), THEME.DIALOG_list_border~&, B
-END SUB
-
-''
-' Draw the dialog's controls (registering them: EXPL_CN ...) and set SYSL_H.
-SUB SYSL_layout (ctx AS DIALOG_CTX, hint AS STRING)
-    DIM x0 AS INTEGER, xr AS INTEGER, y AS INTEGER, pw AS INTEGER, ph AS INTEGER, t AS STRING, bw AS INTEGER, w AS INTEGER
-    DIM iw AS LONG, ih AS LONG, lx AS INTEGER, sw AS INTEGER, i AS INTEGER
-    EXPL_CN = 0
-    x0 = EXPL_X0: xr = SYSL_W - EXPL_X0
-    y = THEME.DIALOG_title_height% + 6
-    COLOR THEME.DIALOG_label_fg~&
-    t = SYSL_WHY
-    IF LEN(t) = 0 THEN t = "EVERY CELL KEEPS THE RULES OF " + SYSD_name$ + ", WITH THE LEAST CHANGE YOU CAN SEE"
-    _UPRINTSTRING (x0, DIALOG_ink_y%(y, EXPL_HEAD + 1)), UCASE$(t)
-    y = y + EXPL_HEAD + 8
-
-    ' --- BEFORE | AFTER ---
-    pw = (xr - x0 - 12) \ 2
-    ph = SYSL_PANE_H
-    IF SYSL_BEFORE < -1 THEN
-        iw = _WIDTH(SYSL_BEFORE): ih = _HEIGHT(SYSL_BEFORE)
-        ph = _MAX(80, _MIN(SYSL_PANE_H, INT(pw * ih / iw)))
-    END IF
-    COLOR THEME.DIALOG_label_fg~&
-    _UPRINTSTRING (x0, y), "BEFORE"
-    _UPRINTSTRING (x0 + pw + 12, y), "AFTER"
-    y = y + 14
-    SYSL_PX(0) = x0: SYSL_PX(1) = x0 + pw + 12: SYSL_PY = y: SYSL_PW = pw: SYSL_PH = ph
-    SYSL_pane SYSL_BEFORE, SYSL_BEFORE_CELLS, x0, y, pw, ph
-    SYSL_pane SYSL_AFTER, SYSL_AFTER_CELLS, x0 + pw + 12, y, pw, ph
-    EXPL_reg "BEFORE", x0, y, pw, ph, FALSE
-    EXPL_reg "AFTER", x0 + pw + 12, y, pw, ph, FALSE
-    y = y + ph + 6
-    COLOR _IIF(SYSL_BEFORE_N > 0, THEME.PANEL_warning_fg~&, THEME.DIALOG_label_fg~&)
-    _UPRINTSTRING (x0, EXPL_ty%(y)), SYSL_cells_text$(SYSL_BEFORE_N)
-    COLOR _IIF(SYSL_AFTER_N > 0, THEME.PANEL_warning_fg~&, THEME.DIALOG_label_fg~&)
-    _UPRINTSTRING (x0 + pw + 12, EXPL_ty%(y)), SYSL_cells_text$(SYSL_AFTER_N) + " -" + STR$(SYSL_CHANGED) + " PIXEL" + _IIF(SYSL_CHANGED = 1, "", "S") + " CHANGE"
-    y = y + EXPL_ROW + 4
-
-    ' --- LAYERS / DITHER ---
-    LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
-    y = y + 8
-    COLOR THEME.DIALOG_label_fg~&
-    _UPRINTSTRING (x0, EXPL_ty%(y)), "LAYERS"
-    lx = x0 + 70
-    w = EXPL_group%(ctx, "L:", lx, y, "CURRENT|EACH", "CURRENT LAYER|EACH LAYER", _IIF(SYSL_MODE = 0, "CURRENT", "EACH"), "")
-    lx = lx + w + 30
-    COLOR THEME.DIALOG_label_fg~&
-    _UPRINTSTRING (lx, EXPL_ty%(y)), "DITHER"
-    lx = lx + _UPRINTWIDTH("DITHER") + 10
-    lx = lx + EXPL_group%(ctx, "D:", lx, y, "NONE|ORDERED", "NONE|ORDERED", _IIF(SYSL_DITHER = 0, "NONE", "ORDERED"), "")
-    y = y + EXPL_ROW + 6
-
-    ' --- PALETTE (a PALETTE system with LEVELS): KEEP / NEW, the colours ---
-    IF SYSL_pal_choice% THEN
-        COLOR THEME.DIALOG_label_fg~&
-        _UPRINTSTRING (x0, EXPL_ty%(y)), "PALETTE"
-        lx = x0 + 70
-        lx = lx + EXPL_group%(ctx, "P:", lx, y, "KEEP|NEW", "KEEP|NEW FROM THE PICTURE", _IIF(SYSL_PALNEW = 0, "KEEP", "NEW"), "") + 12
-        IF SYSL_OVR_N > 0 THEN
-            sw = _MAX(4, _MIN(12, (xr - lx) \ SYSL_OVR_N - 1))
-            FOR i = 0 TO SYSL_OVR_N - 1
-                LINE (lx + i * (sw + 1), y + 2)-(lx + i * (sw + 1) + sw - 1, y + EXPL_ROW - 4), SYSL_NEWPAL(i) OR &HFF000000~&, BF
-            NEXT i
-            EXPL_reg "SWATCHES", lx, y + 2, SYSL_OVR_N * (sw + 1), EXPL_ROW - 6, FALSE
-        END IF
-        y = y + EXPL_ROW + 6
-    END IF
-
-    ' --- the hint + OK / CANCEL ---
-    LINE (x0, y)-(xr, y), THEME.DIALOG_divider~&
-    y = y + 6
-    COLOR THEME.DIALOG_toggle_fg~&
-    _UPRINTSTRING (x0, EXPL_ty%(y)), UCASE$(hint)
-    y = y + EXPL_ROW
-    bw = EXPL_fit_w%("CANCEL", 72)
-    EXPL_button ctx, "CANCEL", xr - bw, y, bw, "CANCEL", FALSE
-    EXPL_button ctx, "OK", xr - bw * 2 - 6, y, bw, "OK", (SYSL_TN = 0)
-    SYSL_H = y + EXPL_ROW + 8
+    LINE (0, 0)-(pw - 1, ph - 1), THEME.DIALOG_list_border~&, B
+    UX_use UXW.frm: UX_canvas nm, pic
 END SUB
 
 FUNCTION SYSL_cells_text$ (n AS LONG)
@@ -406,42 +361,21 @@ FUNCTION SYSL_cells_text$ (n AS LONG)
     END IF
 END FUNCTION
 
-FUNCTION SYSL_hint$ (nm AS STRING)
-    SELECT CASE nm
-        CASE "BEFORE": SYSL_hint$ = "THE PICTURE AS IT IS: THE CELLS THAT BREAK THE RULES ARE OUTLINED"
-        CASE "AFTER": SYSL_hint$ = "THE PICTURE MADE LEGAL"
-        CASE "L:CURRENT": SYSL_hint$ = "ONLY THE CURRENT LAYER CHANGES; WHAT IS BEHIND IT COUNTS AND STAYS"
-        CASE "L:EACH": SYSL_hint$ = "EVERY VISIBLE PIXEL LAYER, BOTTOM TO TOP, EACH COUNTING WHAT IS BEHIND IT"
-        CASE "D:NONE": SYSL_hint$ = "A COLOR THE PALETTE LACKS BECOMES ITS NEAREST"
-        CASE "D:ORDERED": SYSL_hint$ = "A COLOR THE PALETTE LACKS IS DITHERED (4 X 4) FIRST - FOR PHOTOS AND GRADIENTS"
-        CASE "P:KEEP": SYSL_hint$ = "THE PALETTE STAYS: THE PICTURE TAKES AT MOST" + STR$(SYSD_RULES.colors) + " OF ITS COLORS (ON THE HARDWARE'S LEVELS)"
-        CASE "P:NEW": SYSL_hint$ = "A NEW PALETTE OF" + STR$(SYSD_RULES.colors) + " COLORS FOR THIS PICTURE, AT THE HARDWARE'S" + STR$(SYSD_RULES.levels) + " LEVELS A GUN"
-        CASE "SWATCHES": SYSL_hint$ = "THE COLORS THE PICTURE GETS" + _IIF(SYSL_NEWPAL_N > 0, " - OK MAKES THEM THE PALETTE", "")
-        CASE "OK": SYSL_hint$ = "CHANGE THE LAYERS (ONE UNDO) (ENTER)"
-        CASE "CANCEL": SYSL_hint$ = "LEAVE THE PICTURE AS IT IS (ESC)"
-        CASE ELSE
-            IF SYSL_TN = 0 THEN
-                SYSL_hint$ = "THE CURRENT LAYER IS NOT A PIXEL LAYER: PICK ONE, OR EACH LAYER"
-            ELSE
-                SYSL_hint$ = "PICK THE LAYERS AND THE DITHER, THEN OK"
-            END IF
-    END SELECT
-END FUNCTION
-
 ''
 ' QA (DOCK_DUMP): <dump>.legal -
 '   SLD open result mode dither before after changed targets
 '   SLP palNew newPal colours               (PALETTE KEEP 0 / NEW 1, colours OK writes to the strip, colours the AFTER uses)
 '   SLC name x y w h                        (every control, viewport px, while open)
 FUNCTION SYSL_qa_lines$ (ctx AS DIALOG_CTX)
-    DIM r AS STRING, lf AS STRING, i AS INTEGER
+    DIM r AS STRING, lf AS STRING, i AS INTEGER, k AS STRING
     lf = CHR$(10)
     r = "SLD" + DOCK_n$(-(SYSL_IS_OPEN <> 0)) + DOCK_n$(SYSL_LAST_RESULT) + DOCK_n$(SYSL_MODE) + DOCK_n$(SYSL_DITHER)
     r = r + DOCK_n$(SYSL_BEFORE_N) + DOCK_n$(SYSL_AFTER_N) + DOCK_n$(SYSL_CHANGED) + DOCK_n$(SYSL_TN) + lf
     r = r + "SLP" + DOCK_n$(SYSL_PALNEW) + DOCK_n$(SYSL_NEWPAL_N) + DOCK_n$(SYSL_OVR_N) + lf
     IF SYSL_IS_OPEN THEN
-        FOR i = 1 TO EXPL_CN
-            r = r + "SLC " + EXPL_CNM(i) + DOCK_n$(ctx.x + EXPL_CX(i)) + DOCK_n$(ctx.y + EXPL_CY(i)) + DOCK_n$(EXPL_CW(i)) + DOCK_n$(EXPL_CH(i)) + lf
+        FOR i = 1 TO 12
+            k = EXPL_item$("LY_CURRENT|LY_EACH|DI_NONE|DI_ORDERED|PL_KEEP|PL_NEW|BEFORE|AFTER|SWATCHES|OK|RESET|CANCEL", i)
+            r = r + "SLC " + k + UXW_qa_box$(ctx, k) + lf
         NEXT i
     END IF
     SYSL_qa_lines$ = r

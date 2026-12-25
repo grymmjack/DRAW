@@ -2,8 +2,9 @@
 # =============================================================================
 # edit-stroke-selection.sh — QA test: Stroke selection outline
 # Tests: Select All → stroke selection draws outline on canvas
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
-
+source "$DRAW_ROOT/QA/canvas-window-lib.sh"
 info "=== Stroke Selection Test ==="
 canvas_focus b
 wait_for 0.3 "Brush tool ready"
@@ -52,26 +53,13 @@ snap_region "$STROKE_X" "$STROKE_Y" "$STROKE_W" "$STROKE_H" "stroke-sel-before"
 BEFORE="$SNAP_RESULT"
 
 # -- Apply stroke selection via Command Palette, then in the STROKE SELECTION
-#    dialog set TYPE=ON (draw on the selection edge, on-canvas) and bump the WIDTH
-#    for a clear line, then OK. Dialog buttons (viewport): ON @ (480,261),
-#    WIDTH + @ (507,302), OK @ (414,337). --
+#    window set WHERE = ON (draw on the selection edge, on-canvas) and type a WIDTH
+#    for a clear line, then OK. --
 info "Opening Command Palette and invoking Stroke Selection"
-key shift+slash
-wait_for 0.5 "Command palette opened"
-type_text "Stroke Selection"
-wait_for 0.5 "Typed stroke"
-key Return
-wait_for 1.0 "Stroke dialog opened"
-click 480 261
-wait_for 0.2 "TYPE = ON"
-click 507 302
-wait_for 0.1 "Width +"
-click 507 302
-wait_for 0.1 "Width +"
-click 507 302
-wait_for 0.2 "Width bumped"
-click 414 337
-wait_for 1.0 "Stroke selection applied (OK)"
+cw_open "Stroke Selection" STROKE
+cw_click WHERE_1
+cw_type N_WIDTH 7
+cw_close OK
 assert_no_crash
 
 park_mouse

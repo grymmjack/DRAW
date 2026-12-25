@@ -8,7 +8,6 @@
 ' =============================================================================
 $INCLUDEONCE
 
-CONST TMSD_W = 600                     ' width TMSD_header draws its line for (GUI/ANSIMATION)
 CONST TMSD_FORM_W = 640, TMSD_FORM_H = 400
 
 DIM SHARED TMSD_IS_OPEN AS INTEGER     ' TRUE while it is up

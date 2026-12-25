@@ -61,9 +61,9 @@ assert_no_crash
 key question; wait_for 0.5 "Command palette"; type_text "Make Legal"; wait_for 0.3 "Filter"; key Return
 sl_wait 1 "MAKE LEGAL from the menu"
 [[ "$L_OPEN $L_MODE $L_DITH $L_TN" == "1 0 0 1" && "$L_AFT" == 0 ]] && pass "Image > MAKE LEGAL: CURRENT LAYER, no dither, after: no clash" || fail "menu: $(sl_s)"
-sl_click D:ORDERED
+sl_click DI_ORDERED
 [[ "$L_DITH" == 1 && "$L_AFT" == 0 ]] && pass "ORDERED: picked, still no clash after" || fail "dither: $(sl_s)"
-sl_click L:EACH
+sl_click LY_EACH
 [[ "$L_MODE" == 1 && "${L_TN:-0}" -ge 1 ]] && pass "EACH LAYER: $L_TN layer(s)" || fail "each: $(sl_s)"
 sl_click OK; sl_wait 0 "closed"
 dk_park; se_read

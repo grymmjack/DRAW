@@ -397,6 +397,25 @@ TMFX_screens 1, u, w, 10, 2
 check "fx: screens: the box round what differs, an empty cell is a blank", STR$(TMFX.c1) + STR$(TMFX.r1) + STR$(TMFX.c2) + STR$(TMFX.r2) + MID$(TMFX_B, 5, 4), STR$(1) + STR$(0) + STR$(1) + STR$(1) + TM_make_cell$(32, 7, 0, 0)
 check "fx: styles by name", STR$(TMFX_style_of%("implode")) + STR$(TMFX_style_of%("Fade")) + STR$(TMFX_style_of%("x")) + STR$(TMFX_dir_of%("up")), STR$(1) + STR$(5) + STR$(-1) + STR$(3)
 
+' --- colours past the 16 (ANSI) ---
+TM_on 1, 4, 1, 8, 16, TM_KIND_ANSI
+check "color: one of the 16", STR$(TM_color%(1, _RGB32(170, 0, 0))) + STR$(TM(1).palN), STR$(4) + STR$(16)
+q = TM_color%(1, _RGB32(255, 135, 0))
+check "color: a new one takes 16, asked again it is 16", STR$(TM_color%(1, _RGB32(255, 135, 0))) + STR$(TM_color%(1, _RGB32(255, 135, 0))) + STR$(TM(1).palN), STR$(16) + STR$(16) + STR$(17)
+check "color: nearest adds none", STR$(TM_nearest%(1, _RGB32(250, 130, 0))) + STR$(TM(1).palN), STR$(16) + STR$(17)
+check "color: of the 16 only", STR$(TM_16%(1, 16)) + STR$(TM_16%(1, 9)), STR$(6) + STR$(9)
+check "color: unused, saved as ever", STR$(INSTR(TM_serialize$(1), "TMXP")) + STR$(CVI(MID$(TM_serialize$(1), 19, 2))), STR$(0) + STR$(16)
+TM_put 1, 0, 0, 65, 7, 16, 0: TM_put 1, 1, 0, 32, 16, 9, 0
+check "color: a BG past 16 needs no ice", TM_legal_cell$(1, TM_cell$(1, 0, 0)), TM_cell$(1, 0, 0)
+b = TM_serialize$(1): TM_on 2, 1, 1, 8, 16, TM_KIND_ASCII: q = TM_deserialize&(2, b, 1)
+check "color: saved and read", STR$(q) + HEX$(TM_PAL(2, 16)) + STR$(TM(2).palN) + TM_CELLS(2), STR$(LEN(b) + 1) + "FFFF8700" + STR$(17) + TM_CELLS(1)
+FOR q = 1 TO 239: b = STR$(TM_color%(1, _RGB32(q, 1, 1))): NEXT q
+check "color: 256", STR$(TM(1).palN), STR$(256)
+q = TM_color%(1, _RGB32(3, 200, 77)): b = STR$(TM_color%(1, _RGB32(3, 200, 78)))
+check "color: full: a free place each, never the used one", STR$(q <> VAL(b)) + STR$(q <> 16 _ANDALSO VAL(b) <> 16) + HEX$(TM_PAL(1, 16)), STR$(TRUE) + STR$(TRUE) + "FFFF8700"
+TM_on 2, 1, 1, 8, 16, TM_KIND_ASCII
+check "color: ASCII has the 16", STR$(TM_color%(2, _RGB32(255, 135, 0))) + STR$(TM(2).palN), STR$(6) + STR$(16)
+
 PRINT "textmode-unit:"; PASSES; "passed,"; FAILS; "failed"
 IF FAILS THEN SYSTEM 1
 SYSTEM 0

@@ -2,24 +2,60 @@
 # Helpers for the TEXTMODE panel tests (textmode-gradient-bins.sh, textmode-pattern.sh ...):
 # source it after dock-lib.sh. Dump lines: TXP / TXPC (the panel), TMCR (cells), TGRX, TGRB*.
 DP_TEXTMODE=$(awk '$1=="CONST" && $2=="DP_TEXTMODE" {print $4; exit}' "$DRAW_ROOT/GUI/DOCK.BI")
-txp_read() { dk_settle; read -r _ T_VIS T_X T_Y T_W T_H T_SC T_CH T_VY T_VH T_COLS T_HOV T_OPEN <<< "$(grep -m1 '^TXP ' "$DK_DUMP")"; T_OPEN=${T_OPEN#|}; }
+txp_read() { dk_settle; read -r _ T_VIS T_X T_Y T_W T_H T_SC T_CH T_VY T_VH T_COLS T_HOV T_TAB <<< "$(grep -m1 '^TXP ' "$DK_DUMP")"; T_TAB=${T_TAB#|}; }
 surf() { read -r _ _ S_ON S_K S_VX S_VY S_VW S_VH S_UW S_UH S_RDY <<< "$(grep "^PSURF $1 " "$DK_DUMP")"; }
 vx() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UW" -gt 0 ]]; then echo $(( S_VX + ($1 - S_VX) * S_VW / S_UW )); else echo "$1"; fi; }
 vy() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UH" -gt 0 ]]; then echo $(( S_VY + ($1 - S_VY) * S_VH / S_UH )); else echo "$1"; fi; }
 txc() { local l; l=$(awk -v c="$1" '$1=="TXPC" && $11==c {print; exit}' "$DK_DUMP"); [[ -n "$l" ]] || return 1; read -r _ _ C_X C_Y C_W C_H C_VIS C_ON C_DIS _ <<< "$l"; }
-txp_click() { # CODE [right]
-    txp_read
-    if ! txc "$1"; then fail "no control $1 in the panel"; return 1; fi
+txp_tab_of() { # CODE -> TB: the tab it is on ("" = the part every tab has: kind, colors, F-keys)
+    TB=""
+    case "$1" in
+        TDF|FKEYS|INSERT|HELP|ICE|NINE|CHARGRID|SNAP|CHARMAP|RES|PAGE|PAGEPREV|PAGENEXT|SHEET*|BGMODE|ORDC64|ORDEGA) TB=DRAW ;;
+        BLOCKSAY|BLOCK|ALL|COPY|CUT|PASTE*|DESEL|MOVE|FILL|ERASE|STAMP|ROT|FLIPX|FLIPY|SHADOW|DIM|BLEND*|FRAME*|BSET*|BST*|BNONE|BIN*|BADD|BFILE) TB=BLOCK ;;
+        GRAD|GREV|GMODE*|GAMT*|GSHAPE*|GREP*|GCURVE*|GGAM*|GRULE*|GSQ*|GM*|GEDGE*|GCOL*|GAPPLY|GR*|GG*|PBIN*|PPICK|PTILE|PNONE|PANCH*|PSTAG*|PX*|PY*|PMIR*|PCLEAR) TB=FILL ;;
+        CANVAS|FONT|ROWINS|ROWDEL|COLINS|COLDEL|IMPORT|EXPORT|EXPSEL|SAUCE*|INSPECT|EDITOR|CONV*|TAKE*|REC|NEWLAYER|LAYER) TB=PAGE ;;
+        USED*) TB=INFO ;;
+    esac
+}
+txp_tab() { # TAB: DRAW BLOCK FILL PAGE INFO
+    txp_read; [[ "$T_TAB" == "$1" ]] && return 0
+    txc "TAB:$1" || { fail "no $1 tab in the panel"; return 1; }
+    click "$(vx $(( C_X + C_W / 2 )))" "$(vy $(( C_Y + C_H / 2 )))"; wait_for 0.6 "the $1 tab"; txp_read
+    [[ "$T_TAB" == "$1" ]] || { fail "the $1 tab does not open (on $T_TAB)"; return 1; }
+}
+txp_at() { # CODE -> PX PY (its tab shown, scrolled into view)
+    txp_tab_of "$1"; if [[ -n "$TB" ]]; then txp_tab "$TB" || return 1; else txp_read; fi
+    txc "$1" || return 1
     local n=0 dir
-    while [[ "$C_VIS" != -1 && $n -lt 30 ]]; do
+    while [[ "$C_VIS" != -1 && $n -lt 30 ]]; do # below / above the view (or cut by its edge, 1): the wheel brings it in
         if (( C_Y > T_VY )); then dir=down; else dir=up; fi
         "scroll_$dir" "$(vx $(( T_X + T_W / 2 )))" "$(vy $(( T_VY + T_VH / 2 )))"; sleep 0.25; txp_read; txc "$1"; n=$(( n + 1 ))
     done
-    if [[ "$C_VIS" != -1 ]]; then fail "control $1 is not in view"; return 1; fi
-    local x y; x=$(vx $(( C_X + C_W / 2 ))); y=$(vy $(( C_Y + C_H / 2 )))
-    if [[ "${2:-}" == right ]]; then right_click "$x" "$y"; else click "$x" "$y"; fi
-    wait_for 0.6 "click $1"; dk_park; dk_settle
+    [[ "$C_VIS" == -1 ]] || return 1
+    PX=$(vx $(( C_X + C_W / 2 ))); PY=$(vy $(( C_Y + C_H / 2 )))
 }
+txp_click() { # CODE [right] (TXP_STAY=1: the pointer stays there)
+    if ! txp_at "$1"; then fail "no control $1 in view (tab $T_TAB)"; return 1; fi
+    if [[ "${2:-}" == right ]]; then right_click "$PX" "$PY"; else click "$PX" "$PY"; fi
+    wait_for 0.6 "click $1"; [[ -n "${TXP_STAY:-}" ]] || dk_park; dk_settle
+}
+pc() { # CODE [dx dy]: click the control, dx dy into it
+    txp_at "$1" || { fail "no control $1 in view (tab $T_TAB)"; screenshot "txp-view"; return 1; }
+    click "$(vx $(( C_X + ${2:-$(( C_W / 2 ))} )))" "$(vy $(( C_Y + ${3:-$(( C_H / 2 ))} )))"; wait_for 0.6 "$1"; dk_park; dk_settle
+}
+txp_pick() { # CODE ROW: a dropdown (KIND CANVAS FONT BSET RES), its row 0 ...
+    local x y w h
+    rm -f "$DK_DUMP.modal"; txp_at "$1" || { fail "no dropdown $1"; return 1; }
+    click "$PX" "$PY"; wait_real 0.6 "the $1 list"
+    read -r _ _ x y w h <<< "$(tr -d '\r' < "$DK_DUMP.modal" 2>/dev/null | grep -m1 "^ROW $2 ")"
+    [[ -n "$h" ]] || { fail "the $1 list has no row $2: $(head -1 "$DK_DUMP.modal" 2>/dev/null)"; key Escape; return 1; }
+    click $(( x + w / 2 )) $(( y + h / 2 )); wait_for 0.8 "$1 row $2"; dk_park; dk_settle
+}
+txp_num() { # CODE VALUE: typed into a number box
+    txp_at "$1" || { fail "no number box $1"; return 1; }
+    click "$(vx $(( C_X + 8 )))" "$PY"; wait_for 0.4 "in $1"; key ctrl+a; type_text "$2"; key Return; wait_for 0.5 "$1 = $2"; dk_park; dk_settle
+}
+txp_val() { awk -v c="$1" '$1=="TXPN" && $2==c {print $3; exit}' "$DK_DUMP"; }
 row() { local l; l=$(grep -m1 "^TMCR $1 " "$DK_DUMP"); echo "${l#*|}"; }       # ROW -> all its cells (4 chars each)
 cellv() { local r; r=$(row "$2"); echo "${r:$(( $1 * 4 )):4}"; }                 # COL ROW -> its 4 chars
 codes() { local r i out=""; r=$(row "$1"); for (( i = $2; i < $2 + $3; i++ )); do out+="${r:$(( i * 4 )):2} "; done; echo "${out% }"; }
@@ -39,7 +75,7 @@ menu_pick() { # VALUE: a row of the open dock menu
     if [[ -z "$ry" ]]; then fail "no menu row $1"; key Escape; return 1; fi
     click $(( MX + 12 )) $(( ry + rh / 2 )); wait_for 0.6 "menu row $1"; dk_park; dk_settle
 }
-tm_layer() { # an ANSI 80x25 layer being edited, FG red (4), BG blue (1); its COLORS section open
+tm_layer() { # an ANSI 80x25 layer being edited, FG red (4), BG blue (1); 
     dk_begin
     key t; settle 0.6 "text tool"
     local l bx by bw; l=$(grep -m1 '^TMBC 1 ' "$DK_DUMP"); read -r _ _ bx by bw <<< "$l"

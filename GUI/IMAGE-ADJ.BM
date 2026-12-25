@@ -9,22 +9,6 @@
 '
 $INCLUDEONCE
 
-' Layout constants shared by all dialogs
-' Title bar: y=0..17, slider label at y=24+i*38, track at y=36+i*38 (h=14)
-' Divider and OK/Cancel buttons near bottom (computed per dialog)
-CONST IMGDLG_W            = 256 ' All dialogs are this wide
-CONST IMGDLG_SX           = 8   ' Slider track left edge
-CONST IMGDLG_SW           = 240 ' Slider track width
-CONST IMGDLG_OK_X         = 8   ' OK button X
-CONST IMGDLG_OK_W         = 74  ' OK button width
-CONST IMGDLG_RESET_X      = 90  ' RESET button X (restores defaults)
-CONST IMGDLG_RESET_W      = 74  ' RESET button width
-CONST IMGDLG_CX_X         = 174 ' Cancel button X
-CONST IMGDLG_CX_W         = 74  ' Cancel button width
-CONST IMGDLG_BTN_H        = 22  ' OK/Cancel/RESET button height
-CONST IMGDLG_PREV_H       = 144 ' Loupe preview pane height (pixels)
-
-
 ''
 ' Initialise image adjustment system. Call once at startup.
 '
@@ -618,7 +602,8 @@ END SUB
 ' BLEND / FADE LAST EFFECT - reduce the just-applied effect's strength and change
 ' how it composites over the pre-effect layer, like Photoshop's Edit > Fade.
 ' Opacity 0 = pre-effect, 100 = full effect. Applies live to the layer; OK keeps
-' it (one undo state before->faded), Cancel restores the full effect.
+' it (one undo step: Ctrl+Z gives back the layer as it was when the window opened), Cancel
+' puts that back.
 '
 SUB IMAGE_ADJ_blend_last ()
     IF NOT (LAST_FX_BEFORE& < -1) OR NOT (LAST_FX_AFTER& < -1) THEN EXIT SUB
@@ -627,77 +612,16 @@ SUB IMAGE_ADJ_blend_last ()
     IF NOT (bLayer& < -1) THEN EXIT SUB
     IF _WIDTH(bLayer&) <> _WIDTH(LAST_FX_AFTER&) OR _HEIGHT(bLayer&) <> _HEIGHT(LAST_FX_AFTER&) THEN EXIT SUB
 
-    DIM ctx AS DIALOG_CTX
-    DIALOG_init ctx, IMGDLG_W, 224                               ' +14 over the base fade dialog for the ISOLATE button
-
-    DIM opac    AS INTEGER : opac% = 100
-    DIM oOpac   AS INTEGER
-    STATIC mode AS INTEGER
-    DIM oMode   AS INTEGER
-    DIM mvY     AS INTEGER : mvY% = IMGDLG_track_y%(ctx, 0) + 26 ' mode dropdown box top
-
-    ' ISOLATE-to-new-layer button: extracts the current composited result onto a new
-    ' layer ABOVE the effect layer and reverts the effect layer to its pre-effect
-    ' state - turns a destructive effect into a non-destructive, separately-editable
-    ' layer. Sits between the MODE dropdown and the OK/RESET/CANCEL row.
-    DIM isolate AS INTEGER : isolate% = FALSE
-    DIM isoBtnX AS INTEGER : isoBtnX% = IMGDLG_SX
-    DIM isoBtnW AS INTEGER : isoBtnW% = IMGDLG_SW
-    DIM isoBtnH AS INTEGER : isoBtnH% = IMGDLG_BTN_H
-    DIM isoBtnY AS INTEGER : isoBtnY% = IMGDLG_track_y%(ctx, 0) + 70
-
-    ' All layer blend modes 0..BLEND_MODE_COUNT-1 (PASS THROUGH is group-only, skipped).
-    REDIM blModeLabels(0 TO BLEND_MODE_COUNT - 1) AS STRING
-    DIM bli AS INTEGER
-    FOR bli% = 0 TO BLEND_MODE_COUNT - 1 : blModeLabels$(bli%) = "MODE: " + BLEND_mode_name$(bli%) : NEXT
-
+    ' (GUI/CANVAS-WINDOW: it composes onto the layer as OPACITY and MODE change; 2 = ISOLATE)
+    STATIC lastMode AS INTEGER
+    DIM r AS INTEGER
+    CVW.layer = LAST_FX_LAYER%: CVW.opac = 100: CVW.mode = lastMode
+    CVW.pxWas = _COPYIMAGE(bLayer&, 32)
     FX_IN_BLEND = TRUE
-    DIM applied AS INTEGER : applied% = -1                       ' force first compose
-    DIM k       AS LONG
-    DO
-        DIALOG_poll_mouse ctx
-        DIALOG_dropdown_input ctx
-        k& = _KEYHIT
-        IF k& = 13 THEN ctx.done% = TRUE : ctx.result% = TRUE
-        IF k& = 27 THEN ctx.done% = TRUE : ctx.result% = FALSE
+    r = CVW_run%(CVW_BLEND)
+    lastMode = CVW.mode
 
-        oOpac% = opac% : oMode% = mode%
-        opac%  = DIALOG_slider_drag%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 0), IMGDLG_SW, 14, opac%, 0, 100)
-        opac%  = DIALOG_slider_wheel%(ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 0), IMGDLG_SW, 14, opac%, 0, 100)
-        mode%  = DIALOG_dropdown%(ctx, 1, IMGDLG_SX, mvY%, IMGDLG_SW, mode%, blModeLabels$(), BLEND_MODE_COUNT)
-        IF opac% <> oOpac% OR mode% <> oMode% THEN applied% = -2
-        IMGDLG_check_ok_cancel ctx                                            ' OK / RESET / CANCEL buttons
-        IF IMGDLG_RESET_CLICKED% THEN opac% = 100 : mode% = 0 : applied% = -2 : IMGDLG_RESET_CLICKED% = FALSE
-        ' ISOLATE: only when the MODE dropdown list isn't open over the button.
-        IF DIALOG_DD_OPEN% = 0 THEN
-            IF DIALOG_hit%(ctx, isoBtnX%, isoBtnY%, isoBtnW%, isoBtnH%) THEN isolate% = TRUE : ctx.done% = TRUE
-        END IF
-
-        IF applied% <> 0 THEN
-            IMGADJ_blend_compose bLayer&, LAST_FX_BEFORE&, LAST_FX_AFTER&, opac%, mode%
-            LAYERS(LAST_FX_LAYER%).contentDirty% = TRUE : INVALIDATE_layers
-            ' Render the canvas WITHOUT letting SCREEN_render flush to screen - else
-            ' the dialog vanishes for a frame (flicker). We composite canvas + dialog
-            ' ourselves and let DIALOG_blit do the single _DISPLAY below.
-            SCENE_DIRTY% = TRUE                         : SCREEN_SUPPRESS_DISPLAY% = TRUE : SCREEN_render : SCREEN_SUPPRESS_DISPLAY% = FALSE
-            _PUTIMAGE (0, 0)-(_WIDTH(0) - 1, _HEIGHT(0) - 1), SCRN.CANVAS&, 0
-            SAFE_FREEIMAGE ctx.screenShot : ctx.screenShot = _COPYIMAGE(0, 32)
-            applied% = 0
-        END IF
-
-        _DEST ctx.imgHandle
-        DIALOG_draw_frame ctx, "BLEND LAST: " + LAST_FX_LABEL$
-        DIALOG_draw_label ctx, IMGDLG_SX, IMGDLG_label_y%(ctx, 0), "OPACITY:"
-        DIALOG_draw_slider ctx, IMGDLG_SX, IMGDLG_track_y%(ctx, 0), IMGDLG_SW, opac%, 0, 100, "", ""
-        DIALOG_dropdown_draw ctx, 1, IMGDLG_SX, mvY%, IMGDLG_SW, mode%, blModeLabels$(), BLEND_MODE_COUNT
-        DIALOG_draw_button_role ctx, isoBtnX%, isoBtnY%, isoBtnW%, isoBtnH%, "ISOLATE ONTO NEW LAYER", DLG_BTN_ACCENT
-        DIALOG_draw_divider ctx, ctx.h - IMGDLG_BTN_H - 16
-        IMGDLG_draw_ok_cancel ctx
-        DIALOG_dropdown_overlay ctx
-        DIALOG_blit ctx
-    LOOP UNTIL ctx.done%
-
-    IF isolate% THEN
+    IF r = 2 THEN
         ' NON-DESTRUCTIVE APPLY: lift the current composited result onto a new layer
         ' ABOVE the effect layer, and revert the effect layer to its pre-effect (BEFORE)
         ' pixels. One grouped Undo (revert base + drop the new layer) reverses both.
@@ -730,18 +654,20 @@ SUB IMAGE_ADJ_blend_last ()
         HISTORY_end_group
         HISTORY_saved_this_frame% = TRUE
         SAFE_FREEIMAGE isoComposed&
-    ELSEIF ctx.result% THEN
-        DIM bSnap AS LONG : bSnap& = _COPYIMAGE(LAST_FX_BEFORE&, 32)
-        IF bSnap& < -1 THEN HISTORY_record_transform LAYERS(LAST_FX_LAYER%).historyId&, LAST_FX_LAYER%, 0, bSnap&, "Fade " + LAST_FX_LABEL$
-        HISTORY_saved_this_frame% = TRUE
+    ELSEIF r = 1 THEN
+        IF CVW.pxWas < -1 _ANDALSO HISTORY_image_differs%(CVW.pxWas, bLayer&) THEN
+            HISTORY_record_transform LAYERS(LAST_FX_LAYER%).historyId&, LAST_FX_LAYER%, 0, CVW.pxWas, "Fade " + LAST_FX_LABEL$ ' (the history owns it now)
+            CVW.pxWas = 0
+            HISTORY_saved_this_frame% = TRUE
+        END IF
         ' the faded pixels are already in the layer; capture them as the new AFTER
         SAFE_FREEIMAGE LAST_FX_AFTER& : LAST_FX_AFTER& = _COPYIMAGE(bLayer&, 32)
     ELSE
-        IMGADJ_blend_compose bLayer&, LAST_FX_BEFORE&, LAST_FX_AFTER&, 100, 0 ' restore full effect
+        CVW_restore
     END IF
+    SAFE_FREEIMAGE CVW.pxWas: CVW.pxWas = 0
     LAYERS(LAST_FX_LAYER%).contentDirty% = TRUE : INVALIDATE_layers
     FX_IN_BLEND                          = FALSE
-    DIALOG_cleanup ctx
 END SUB
 
 ''
@@ -5420,66 +5346,6 @@ END SUB
 ' =============================================================================
 
 ''
-' Draw OK and Cancel buttons at fixed bottom positions within the dialog.
-' Renders two colored buttons side by side near the bottom of the dialog buffer.
-'
-' @param ctx DIALOG_CTX The dialog context containing dimensions and image handle
-'
-SUB IMGDLG_draw_ok_cancel (ctx AS DIALOG_CTX)
-    DIM btnY AS INTEGER
-    btnY% = ctx.h - IMGDLG_BTN_H - 8
-    DIALOG_draw_button_role ctx, IMGDLG_OK_X, btnY%, IMGDLG_OK_W, IMGDLG_BTN_H, "OK", DLG_BTN_PRIMARY
-    DIALOG_draw_button_role ctx, IMGDLG_RESET_X, btnY%, IMGDLG_RESET_W, IMGDLG_BTN_H, "RESET", DLG_BTN_WARN
-    DIALOG_draw_button_role ctx, IMGDLG_CX_X, btnY%, IMGDLG_CX_W, IMGDLG_BTN_H, "CANCEL", DLG_BTN_CANCEL
-END SUB
-
-
-''
-' Check whether the user clicked the OK or Cancel button at the bottom of the dialog.
-' Sets ctx.done% and ctx.result% accordingly (TRUE for OK, FALSE for Cancel).
-'
-' @param ctx DIALOG_CTX The dialog context to test for button hits and update state
-'
-SUB IMGDLG_check_ok_cancel (ctx AS DIALOG_CTX)
-    DIM btnY AS INTEGER
-    btnY% = ctx.h - IMGDLG_BTN_H - 8
-    IF DIALOG_hit%(ctx, IMGDLG_OK_X, btnY%, IMGDLG_OK_W, IMGDLG_BTN_H) THEN
-        ctx.done% = TRUE : ctx.result% = TRUE
-    END IF
-    IF DIALOG_hit%(ctx, IMGDLG_RESET_X, btnY%, IMGDLG_RESET_W, IMGDLG_BTN_H) THEN
-        IMGDLG_RESET_CLICKED% = TRUE ' consumed by the dialog's loop
-    END IF
-    IF DIALOG_hit%(ctx, IMGDLG_CX_X, btnY%, IMGDLG_CX_W, IMGDLG_BTN_H) THEN
-        ctx.done% = TRUE : ctx.result% = FALSE
-    END IF
-END SUB
-
-''
-' Compute the Y position of a slider label for the given 0-based slider index.
-' Accounts for ctx.prevH so labels sit below the loupe preview pane.
-'
-' @param ctx DIALOG_CTX The dialog context (provides preview height offset)
-' @param idx INTEGER - Zero-based slider index (0 = first slider, 1 = second, etc.)
-' @return INTEGER - Y coordinate in dialog-local pixels for the label
-'
-FUNCTION IMGDLG_label_y% (ctx AS DIALOG_CTX, idx AS INTEGER)
-    IMGDLG_label_y% = 24 + ctx.prevH + idx * 38
-END FUNCTION
-
-''
-' Compute the Y position of a slider track for the given 0-based slider index.
-' Accounts for ctx.prevH so tracks sit below the loupe preview pane.
-'
-' @param ctx DIALOG_CTX The dialog context (provides preview height offset)
-' @param idx INTEGER - Zero-based slider index (0 = first slider, 1 = second, etc.)
-' @return INTEGER - Y coordinate in dialog-local pixels for the slider track
-'
-FUNCTION IMGDLG_track_y% (ctx AS DIALOG_CTX, idx AS INTEGER)
-    IMGDLG_track_y% = 36 + ctx.prevH + idx * 38
-END FUNCTION
-
-
-''
 ' Draw a compact angle dial (circle + pointer + degree readout) at centre (dcx,dcy)
 ' radius dr in dialog-local pixels. Shows `value` degrees; 0 = east, CCW positive.
 '
@@ -5500,32 +5366,6 @@ END SUB
 ' =============================================================================
 ' LIVE PREVIEW SETUP  (Loupe Mode)
 ' =============================================================================
-
-''
-' Expand dialog height by IMGDLG_PREV_H, re-centre, rebuild buffer.
-' Sets loupeDirty=TRUE so IMAGE_ADJ_update_loupe captures the canvas region
-' under the dialog on the very first loop iteration.
-' Call immediately after DIALOG_init for any dialog that wants a loupe preview.
-' @param ctx DIALOG_CTX Dialog context to expand with preview area
-' @param layerImg LONG Layer image handle (reserved for API compatibility)
-'
-SUB IMAGE_ADJ_setup_preview (ctx AS DIALOG_CTX, layerImg AS LONG)
-    layerImg& = layerImg&         ' API compat - loupe captures from canvas coords, not layer handle
-    ctx.prevH = IMGDLG_PREV_H
-    ctx.h = ctx.h + IMGDLG_PREV_H
-
-    ' Re-centre vertically
-    DIALOG_fit_to_window ctx ' the new height: fit + centre again (window px; the scale may change)
-
-    ' Rebuild dialog buffer at new height
-    SAFE_FREEIMAGE ctx.imgHandle
-    ctx.imgHandle = _NEWIMAGE(ctx.w, ctx.h, 32)
-
-    ctx.splitX            = ctx.w \ 2
-    ctx.loupeDirty        = TRUE  ' capture loupe region on first frame
-    ctx.previewDirty      = TRUE
-    IMGDLG_RESET_CLICKED% = FALSE ' never carry a stale RESET click into a new dialog
-END SUB
 
 ''
 ' Blit a NATIVE 1:1 crop of a layer image into a destination thumb, clamped to

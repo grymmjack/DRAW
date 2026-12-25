@@ -4,10 +4,10 @@
 #
 # Apply an effect, open Blend Last Effect (Ctrl+Shift+F), click ISOLATE ONTO NEW
 # LAYER, and check that the new layer actually received the composited result
-# (BUG-J: it comes out empty). ISOLATE button centre computed at viewport
-# (479,262) for the 958x514 QA screen (dialog 256x224 centred; button at
-# buffer (8,106)+ (240,22)).
+# (BUG-J: it comes out empty).
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
+source "$DRAW_ROOT/QA/canvas-window-lib.sh"
 
 info "=== REPRO: Isolate onto new layer from Blend Last (BUG-J) ==="
 
@@ -36,7 +36,7 @@ key ctrl+shift+f ; wait_for 0.6 "Blend Last dialog open"
 screenshot "J-blend-dialog"
 
 # Click ISOLATE ONTO NEW LAYER.
-click 479 262 ; wait_for 0.8 "Isolate clicked"
+cw_wait 1; cw_click ISOLATE; cw_wait 0 || fail "ISOLATE: still open"; wait_for 0.8 "Isolated"
 assert_no_crash
 screenshot "J-after-isolate"
 

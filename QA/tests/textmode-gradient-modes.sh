@@ -12,7 +12,7 @@
 #   5 CURVE USER: a drag in the box bends the bands; a right click straightens it
 # Dump: TGRX ... mode; TGRXC curve matrix amount; TGRBM; TMCR.
 # QA-TIMEOUT: 240
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_OPEN=COLORS,PATTERN,GRADIENT ANTIALIAS=FALSE TEXTMODE_GRADIENT=SHAPE=LINEAR,MEASURE=FALSE,AMOUNT=3,COLORS=FGBG,STOPS=0:AA0000;500:00AA00;1000:0000AA
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_TAB=FILL ANTIALIAS=FALSE TEXTMODE_GRADIENT=SHAPE=LINEAR,MEASURE=FALSE,AMOUNT=3,COLORS=FGBG,STOPS=0:AA0000;500:00AA00;1000:0000AA
 # QA-DISPLAY-SCALE: 2
 # =============================================================================
 # QA-LAUNCH: self   (its own data folder)
@@ -35,7 +35,7 @@ if tm_layer; then
     txp_click GAPPLY
     [[ "$(cellv 0 5) $(cellv 26 5) $(cellv 53 5) $(cellv 79 5)" == "B014 B114 B214 DB14" ]] && pass "SHADE +3: light, medium, dark, full; colors kept" || fail "shade: $(cellv 0 5) $(cellv 26 5) $(cellv 53 5) $(cellv 79 5)"
     screenshot "textmode-gradient-shade"
-    for i in 1 2 3 4 5 6; do txp_click GAMTDN; done
+    txp_num GAMT -3
     tgrx; X=$(grep -m1 '^TGRXC ' "$DK_DUMP"); [[ "$X" == *" -3" ]] && pass "AMOUNT -3" || fail "$X"
     txp_click GAPPLY
     [[ "$(cellv 0 5) $(cellv 79 5)" == "B014 B014" ]] && pass "SHADE -3 thins the right side out again" || fail "shade -3: $(cellv 0 5) $(cellv 79 5)"

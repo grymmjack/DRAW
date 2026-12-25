@@ -274,18 +274,24 @@ ap_find "QA end" 2; ap_click "$R_ROW" name; ap_btn 6
 ap_find "Mirror Both Ways" 1; ap_click "$R_ROW" fold # (fold it again: the rows below as before)
 
 # --- 5d. action keys ----------------------------------------------------------------------------------
-# the Rebind Key box is modal: it writes its buttons to DOCK_DUMP.ctrlkey (dialog px = viewport px here)
-ak_ok() { local x y clr ok can by bw bh
-    if [[ ! -s "$DK_DUMP.ctrlkey" ]]; then fail "the Rebind Key box wrote no geometry"; key Escape; wait_for 0.6 "closed"; return 1; fi
-    read -r _ x y _ clr ok can by bw bh <<< "$(tr -d '\r' < "$DK_DUMP.ctrlkey")"
-    click $(( x + ok + bw / 2 )) $(( y + by + bh / 2 )); wait_for 1.0 "OK"; dk_park; dk_settle; }
+# KEY FOR AN ACTION (GUI/CONTROLS, on GUI/ART-WINDOW): click the key box, press the key, OK
+source "$DRAW_ROOT/QA/art-window-lib.sh"
+ak_key() { aw_click KB "the key box"; key "$1"; wait_for 0.5 "$1"; aw_read; }
+ak_ok() { aw_click OK; wait_for 0.6 "OK"; dk_park; dk_settle; }
 ak_line() { grep -m1 "^ACTPK " "$DK_DUMP"; }
 BIND_F="${QA_CONFIG_DIR:-/nonexistent}/DRAW.bindings"
-rm -f "$DK_DUMP.ctrlkey"
 ap_find "QA Invert" 1
 ap_menu 9111 "Assign Key..." "$R_ROW"
-wait_for 0.6 "the Rebind Key box"; screenshot "actions-palette-key-box"
-key F9; wait_for 0.5 "F9"
+aw_wait ACTION_KEY; screenshot "actions-palette-key-box"
+[[ "$(aw_v KEYT)" == "NO KEY" ]] && pass "KEY FOR AN ACTION opens: no key yet" || fail "as it opens: '$(aw_v KEYT)'"
+ak_key ctrl+s
+[[ "$(aw_v KEYT)" == "CTRL+S" && "$(aw_v CLASH)" == "CTRL+S IS "* ]] && pass "a taken key says so: $(aw_v CLASH)" || fail "Ctrl+S: '$(aw_v KEYT)' clash '$(aw_v CLASH)'"
+aw_click OK; [[ "$AW_ON" == 1 ]] && pass "OK waits until it is decided" || fail "OK took a taken key"
+aw_click OTHERKEY; [[ "$(aw_v KEYT)" == "PRESS A KEY..." ]] && pass "ANOTHER KEY waits for a press" || fail "another key: '$(aw_v KEYT)'"
+key Escape; wait_for 0.4 "Esc"; aw_read; [[ "$AW_ON" == 1 ]] && pass "Esc only leaves the waiting" || fail "Esc closed the window"
+aw_click CLEAR; [[ "$(aw_v KEYT)$(aw_v CLASH)" == "NO KEY" ]] && pass "CLEAR: no key" || fail "clear: '$(aw_v KEYT)' '$(aw_v CLASH)'"
+ak_key F9
+[[ "$(aw_v KEYT)$(aw_v CLASH)" == F9 ]] && pass "F9 is free: $(aw_v REST)" || fail "F9: '$(aw_v KEYT)' '$(aw_v CLASH)'"
 screenshot "actions-palette-key-f9"
 ak_ok
 ap_find "QA Invert" 1; QN=$R_NODE

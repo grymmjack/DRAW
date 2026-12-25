@@ -12,7 +12,7 @@
 # Dump: TMBK kind n binW binH |set; TMBKB i w h len; TXPC ... code; TMFL; TMFLB n (non-blank cells under the float); TMR row |cells.
 # Sets go to a scratch data folder (DRAW_DATA_DIR).
 # QA-TIMEOUT: 200
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_OPEN=BLOCKS ANTIALIAS=FALSE
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_TAB=BLOCK ANTIALIAS=FALSE
 # =============================================================================
 # QA-LAUNCH: self   (it starts DRAW itself - the runner does not launch one first)
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -28,27 +28,8 @@ draw_quit; draw_settle
 draw_launch 15
 wait_for 1.2 "DRAW up with a scratch data folder"
 
-DP_TEXTMODE=$(awk '$1=="CONST" && $2=="DP_TEXTMODE" {print $4; exit}' "$DRAW_ROOT/GUI/DOCK.BI")
-txp_read() { dk_settle; read -r _ T_VIS T_X T_Y T_W T_H T_SC T_CH T_VY T_VH T_COLS T_HOV T_OPEN <<< "$(grep -m1 '^TXP ' "$DK_DUMP")"; }
-surf() { read -r _ _ S_ON S_K S_VX S_VY S_VW S_VH S_UW S_UH S_RDY <<< "$(grep "^PSURF $1 " "$DK_DUMP")"; }
-vx() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UW" -gt 0 ]]; then echo $(( S_VX + ($1 - S_VX) * S_VW / S_UW )); else echo "$1"; fi; }
-vy() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UH" -gt 0 ]]; then echo $(( S_VY + ($1 - S_VY) * S_VH / S_UH )); else echo "$1"; fi; }
-txc() { local l; l=$(awk -v c="$1" '$1=="TXPC" && $11==c {print; exit}' "$DK_DUMP"); [[ -n "$l" ]] || return 1; read -r _ _ C_X C_Y C_W C_H C_VIS C_ON C_DIS _ <<< "$l"; }
-txp_at() { # CODE -> PX PY (scrolled into view)
-    txp_read; txc "$1" || return 1
-    local n=0 dir
-    while [[ "$C_VIS" != -1 && $n -lt 30 ]]; do
-        if (( C_Y > T_VY )); then dir=down; else dir=up; fi
-        "scroll_$dir" "$(vx $(( T_X + T_W / 2 )))" "$(vy $(( T_VY + T_VH / 2 )))"; sleep 0.25; txp_read; txc "$1"; n=$(( n + 1 ))
-    done
-    [[ "$C_VIS" == -1 ]] || return 1
-    PX=$(vx $(( C_X + C_W / 2 ))); PY=$(vy $(( C_Y + C_H / 2 )))
-}
-txp_click() { # CODE [right]
-    if ! txp_at "$1"; then fail "no control $1 in view"; return 1; fi
-    if [[ "${2:-}" == right ]]; then right_click "$PX" "$PY"; else click "$PX" "$PY"; fi
-    wait_for 0.6 "click $1"; dk_settle
-}
+source "$DRAW_ROOT/QA/textmode-panel-lib.sh"
+TXP_STAY=1 # (a parked pointer would take the float along)
 bk() { read -r _ BK_KIND BK_N _ _ BK_SET <<< "$(grep -m1 '^TMBK ' "$DK_DUMP")"; BK_SET=${BK_SET#|}; }
 menu_pick() { # VALUE: a row of the open dock menu
     local ry rh
@@ -116,7 +97,6 @@ sel_none "Space, then Enter"
 # stamp float comes off the grid; a grid change (9PX) keeps it loaded.
 fl_on() { dk_settle; awk '$1=="TMFL" {print $2" "$3; exit}' "$DK_DUMP"; }
 stamp_wait() { txp_click BIN1; hover $(( CR_X + 200 )) $(( CR_Y + 150 )); wait_for 0.3 "over the grid"; hover $(( CR_X + 201 )) $(( CR_Y + 150 )); wait_for 0.4 "the stamp waits"; }
-txp_click "SEC:GRID"
 stamp_wait
 NB=$(flb)
 txp_click NINE; wait_for 0.6 "9PX"
@@ -193,7 +173,7 @@ bk
 (( BK_N == N0 )) && pass "right-click > UNDO DELETE puts it back ($BK_N)" || fail "UNDO DELETE: $BK_N (want $N0)"
 
 # --- 5. matching kind only ------------------------------------------------------------------
-txp_click KIND2
+txp_pick KIND 2
 wait_for 0.8 "PETSCII"; dk_settle
 read -r _ _ _ _ _ _ TG_KIND _ <<< "$(grep -m1 '^TMG ' "$DK_DUMP")"
 bk

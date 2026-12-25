@@ -12,7 +12,7 @@
 # Dump: TGRB kind ramps gradients; TGRBR / TGRBG i rising |name=data.
 # The bins go to a scratch data folder (DRAW_DATA_DIR).
 # QA-TIMEOUT: 240
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_OPEN=GRADIENT,COLORS,CANVAS ANTIALIAS=FALSE TEXTMODE_GRADIENT=SHAPE=LINEAR,REPEAT=CLAMP,REVERSE=FALSE,CURVE=NONE,RULE=NONE,EDGE=0,COLORS=FGBG,MEASURE=FALSE,MODE=FILL
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_TAB=FILL ANTIALIAS=FALSE TEXTMODE_GRADIENT=SHAPE=LINEAR,REPEAT=CLAMP,REVERSE=FALSE,CURVE=NONE,RULE=NONE,EDGE=0,COLORS=FGBG,MEASURE=FALSE,MODE=FILL
 # QA-DISPLAY-SCALE: 2
 # =============================================================================
 # QA-LAUNCH: self   (its own data folder)
@@ -67,7 +67,7 @@ if tm_layer; then
     txp_click GG1 right; menu_pick 6
     tgrb; [[ "$B_GRADS" == 7 && "$(bin TGRBG 7)" == "$G" ]] && pass "UNDO DELETE puts it back" || fail "after UNDO: $B_GRADS '$(bin TGRBG 7)'"
     # --- 6 ---
-    txp_click KIND2
+    txp_pick KIND 2
     tgrb; R=$(rising TGRBR)
     [[ "$B_KIND $B_RAMPS $B_GRADS" == "2 3 7" ]] && pass "PETSCII: its 3 ramps, the same 7 gradients" || fail "PETSCII TGRB: $B_KIND $B_RAMPS $B_GRADS"
     [[ "$R" == 111 ]] && pass "PETSCII's ramps rise (the eighth bars too)" || fail "PETSCII rising: $R $(bin TGRBR 2)"

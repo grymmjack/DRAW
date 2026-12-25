@@ -58,8 +58,7 @@ SUB WSC_load (idx AS INTEGER)
     WSC_N = 0
     WSC.sel = idx
     WSC.dirty = FALSE
-    WSC.scrollY = 0
-    SW_DD.openId = -1
+    WSC.isNew = FALSE
     IF idx < 1 _ORELSE idx > WS_COUNT THEN EXIT SUB
     WSC_ID = WS_LIST(idx).id
     IF WS_is_default%(WSC_ID) THEN EXIT SUB
@@ -364,105 +363,6 @@ SUB WSC_rescan (keepId AS STRING)
 END SUB
 
 
-''
-' Prompt for a name (DRAW_ask$), restoring the dialog's drawing state.
-FUNCTION WSC_prompt$ (title AS STRING, msg AS STRING, dflt AS STRING)
-    DIM savedDest AS LONG, r AS STRING
-    savedDest = _DEST
-    r = DRAW_ask$(title, msg, dflt, "NAME NAME")
-    WSC_after_modal savedDest
-    WSC_prompt$ = r
-END FUNCTION
-
-
-FUNCTION WSC_confirm% (title AS STRING, msg AS STRING)
-    DIM savedDest AS LONG, r AS LONG
-    savedDest = _DEST
-    r = DRAW_message_box%(title, msg, MB_BTN_YES_NO, MB_ICON_WARNING)
-    WSC_after_modal savedDest
-    WSC_confirm% = (r = MB_RESULT_1)
-END FUNCTION
-
-
-SUB WSC_after_modal (savedDest AS LONG)
-    DO WHILE _MOUSEBUTTON(1) OR _MOUSEBUTTON(2) OR _MOUSEBUTTON(3)
-        DO WHILE _MOUSEINPUT: LOOP
-        _LIMIT 60
-    LOOP
-    DO WHILE _MOUSEINPUT: LOOP
-    _KEYCLEAR
-    WSC.ctx.mb1 = FALSE
-    WSC.ctx.omb1 = FALSE
-    WSC.ctx.justClicked = FALSE
-    WSC.ctx.mwheel = 0
-    _MOUSESHOW "DEFAULT"
-    _DEST savedDest
-    _FONT WSC.ctx.fontH
-    _PRINTMODE _KEEPBACKGROUND
-    WSC.needsRedraw = TRUE
-END SUB
-
-
-' =============================================================================
-' Bottom-bar commands
-' =============================================================================
-
-SUB WSC_cmd_new (duplicate AS INTEGER)
-    DIM t AS STRING, ok AS INTEGER
-    IF duplicate THEN
-        t = WSC_prompt$("Duplicate Workspace", "Name for the copy:", WS_LIST(WSC.sel).title + " Copy")
-    ELSE
-        t = WSC_prompt$("New Workspace", "Name:", "")
-    END IF
-    t = LEFT$(_TRIM$(t), 32) ' (names are short: menu, switcher, status badge)
-    IF LEN(t) = 0 THEN EXIT SUB
-    IF duplicate = 0 _ORELSE WS_is_default%(WSC_ID) THEN WSC_N = 0
-    WSC_ID = WSC_id_for_name$(t)
-    IF LEN(WSC_ID) = 0 THEN STATUS_flash "Default and Current are built in - choose another name": EXIT SUB
-    WSC_set "WORKSPACE.NAME", t
-    ok = WSC_save%
-    WSC_load WSC.sel
-END SUB
-
-
-SUB WSC_cmd_rename ()
-    DIM t AS STRING
-    IF WS_is_default%(WSC_ID) THEN EXIT SUB
-    IF WSC_ID = WS_CURRENT_ID$ THEN STATUS_flash "Current keeps its name - Duplicate it to keep it under one": EXIT SUB
-    t = _TRIM$(WSC_prompt$("Rename Workspace", "Name (the file keeps its id '" + WSC_ID + "'):", WSC_get$("WORKSPACE.NAME", WSC_ID)))
-    IF LEN(t) THEN WSC_set "WORKSPACE.NAME", t
-END SUB
-
-
-SUB WSC_cmd_delete ()
-    DIM f AS STRING, w AS WS_INFO
-    IF WSC.sel < 1 _ORELSE WSC.sel > WS_COUNT THEN EXIT SUB
-    w = WS_LIST(WSC.sel)
-    IF w.userFile = 0 THEN EXIT SUB ' built-ins / Default: nothing of yours to remove
-    f = WS_user_dir$ + PATHS_sep$ + w.id + WS_EXT$
-    IF w.builtin THEN
-        IF WSC_confirm%("Reset Workspace", "Remove your changes to '" + w.title + "' and go back to the built-in version?") = 0 THEN EXIT SUB
-    ELSE
-        IF WSC_confirm%("Delete Workspace", "Delete your workspace '" + w.title + "'? (" + f + ")") = 0 THEN EXIT SUB
-    END IF
-    IF _FILEEXISTS(f) THEN KILL f
-    IF w.id = WS_ACTIVE_ID THEN
-        IF w.builtin THEN WSC.reapply = TRUE ELSE WSC.applyId = WS_home_ws$
-    END IF
-    WSC_rescan w.id
-    WSC_load WSC.sel
-END SUB
-
-
-' =============================================================================
-' Tab content (drawn into the clipped, scrolled content buffer)
-' =============================================================================
-
-SUB WSC_row (y AS INTEGER)
-    y = y + SW_ROW_H + SW_ROW_GAP
-END SUB
-
-
 FUNCTION WSC_el_label$ (el AS INTEGER)
     SELECT CASE el
         CASE WS_EL_MENUBAR:          WSC_el_label$ = "Menu Bar"
@@ -486,277 +386,13 @@ FUNCTION WSC_el_label$ (el AS INTEGER)
     END SELECT
 END FUNCTION
 
-
-SUB WSC_render_panels (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, outH AS INTEGER)
-    DIM y AS INTEGER, el AS INTEGER, dk AS INTEGER, v AS STRING, sel AS INTEGER
-    y = cy
-    SW_draw_section_header ctx, cx, y, cw, "Panels (Keep = leave them as you have them)"
-    WSC_row y
-    FOR el = 1 TO WS_EL_COUNT
-        v = UCASE$(WSC_get$("CHROME." + WS_EL_NAME(el), "KEEP"))
-        sel = 0
-        IF WS_parse_vis%(v) = 1 THEN sel = 1
-        IF WS_parse_vis%(v) = 0 THEN sel = 2
-        SW_TOOLTIP$ = "[CHROME] " + WS_EL_NAME(el)
-        SW_draw_dropdown ctx, cx, y, cw, 100 + el, "Keep|Show|Hide", sel, WSC_el_label$(el)
-        IF SW_dropdown_input%(ctx, cx, y, cw, 100 + el, "Keep|Show|Hide", sel) THEN
-            SELECT CASE sel
-                CASE 0: WSC_set "CHROME." + WS_EL_NAME(el), ""
-                CASE 1: WSC_set "CHROME." + WS_EL_NAME(el), "SHOW"
-                CASE 2: WSC_set "CHROME." + WS_EL_NAME(el), "HIDE"
-            END SELECT
-        END IF
-        WSC_row y
-    NEXT el
-    y = y + SW_SECTION_GAP
-    SW_draw_section_header ctx, cx, y, cw, "Dock edges"
-    WSC_row y
-    FOR dk = 1 TO WS_DK_COUNT
-        v = UCASE$(WSC_get$("CHROME." + WS_DK_NAME(dk), ""))
-        sel = 0
-        IF v = "LEFT" THEN sel = 1
-        IF v = "RIGHT" THEN sel = 2
-        SW_TOOLTIP$ = "[CHROME] " + WS_DK_NAME(dk)
-        SW_draw_dropdown ctx, cx, y, cw, 130 + dk, "Keep|Left|Right", sel, LCASE$(WS_DK_NAME(dk))
-        IF SW_dropdown_input%(ctx, cx, y, cw, 130 + dk, "Keep|Left|Right", sel) THEN
-            SELECT CASE sel
-                CASE 0: WSC_set "CHROME." + WS_DK_NAME(dk), ""
-                CASE 1: WSC_set "CHROME." + WS_DK_NAME(dk), "LEFT"
-                CASE 2: WSC_set "CHROME." + WS_DK_NAME(dk), "RIGHT"
-            END SELECT
-        END IF
-        WSC_row y
-    NEXT dk
-    y = y + SW_SECTION_GAP
-    SW_draw_section_header ctx, cx, y, cw, "Sizes (or drag a panel's inner edge)"
-    WSC_row y
-    DIM lw AS INTEGER
-    lw = VAL(WSC_get$("CHROME.LAYER_PANEL_WIDTH", "0"))
-    SW_TOOLTIP$ = "[CHROME] LAYER_PANEL_WIDTH:" + STR$(LAYERS_min_width%) + "-400 px (narrowest: the bottom buttons fit), 0 = keep yours (DRAW.cfg LAYER_PANEL_WIDTH)"
-    SW_draw_spinner ctx, cx, y, cw, lw, "Layers width"
-    IF SW_spinner_input%(ctx, cx, y, cw, lw, 0, 400) THEN
-        IF lw > 0 THEN lw = LAYERS_clamp_width%(lw)
-        IF lw = 0 THEN WSC_set "CHROME.LAYER_PANEL_WIDTH", "" ELSE WSC_set "CHROME.LAYER_PANEL_WIDTH", _TRIM$(STR$(lw))
-    END IF
-    WSC_row y
-    SW_draw_dropdown_overlay
-    outH = y - cy + WSC_PAD
-END SUB
-
-
-''
-' A block of checkboxes in two columns over a comma list key.
-SUB WSC_check_list (ctx AS DIALOG_CTX, cx AS INTEGER, y AS INTEGER, cw AS INTEGER, fullKey AS STRING, allNames AS STRING)
-    DIM n AS INTEGER, i AS INTEGER, nm AS STRING, v AS INTEGER, colX AS INTEGER, half AS INTEGER
-    n = WS_list_count%(allNames)
-    half = (n + 1) \ 2
-    FOR i = 1 TO n
-        nm = WS_list_item$(allNames, i)
-        IF i <= half THEN colX = cx ELSE colX = cx + cw \ 2
-        v = WSC_in_list%(fullKey, nm)
-        SW_TOOLTIP$ = ""
-        SW_draw_checkbox ctx, colX, y + ((i - 1) MOD half) * (SW_ROW_H + SW_ROW_GAP), nm, v
-        IF SW_checkbox_input%(ctx, colX, y + ((i - 1) MOD half) * (SW_ROW_H + SW_ROW_GAP), nm, v) THEN WSC_list_toggle fullKey, allNames, nm, v
-    NEXT i
-    y = y + half * (SW_ROW_H + SW_ROW_GAP)
-END SUB
-
-
-SUB WSC_render_toolbox (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, outH AS INTEGER)
-    DIM y AS INTEGER, cols AS INTEGER, order AS STRING
-    y = cy
-    SW_draw_section_header ctx, cx, y, cw, "Layout"
-    WSC_row y
-    WSC_editor_button ctx, cx, y, cw, BL_TOOLBOX
-    WSC_row y
-    cols = VAL(WSC_get$("TOOLBOX.COLUMNS", "0"))
-    SW_TOOLTIP$ = "Buttons per row, 1-8 (0 = keep yours: DRAW.cfg TOOLBOX_COLUMNS). More are added when the buttons don't fit the height"
-    SW_draw_spinner ctx, cx, y, cw, cols, "Columns"
-    IF SW_spinner_input%(ctx, cx, y, cw, cols, 0, 8) THEN
-        IF cols = 0 THEN WSC_set "TOOLBOX.COLUMNS", "" ELSE WSC_set "TOOLBOX.COLUMNS", _TRIM$(STR$(cols))
-    END IF
-    WSC_row y
-    order = WSC_get$("TOOLBOX.BUTTONS", "")
-    SW_TOOLTIP$ = "Button order, comma separated ( - = empty cell). '-' alone = default"
-    SW_draw_text_field ctx, cx, y, cw, order, "Order"
-    IF SW_text_field_input%(ctx, cx, y, cw, order, "Toolbox Buttons", "Comma-separated names in order; - = empty cell. A single - resets to the default grid.", "rect,ellipse,line,text") THEN
-        IF _TRIM$(order) = "-" THEN order = ""
-        WSC_set "TOOLBOX.BUTTONS", order
-    END IF
-    WSC_row y
-    y = y + SW_SECTION_GAP
-    SW_draw_section_header ctx, cx, y, cw, "Buttons shown (unticking keeps the rest in order)"
-    WSC_row y
-    WSC_check_list ctx, cx, y, cw, "TOOLBOX.BUTTONS", WSC_TB_NAMES$
-    outH = y - cy + WSC_PAD
-END SUB
-
-
-SUB WSC_render_menus (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, outH AS INTEGER)
-    DIM y AS INTEGER, hid AS STRING
-    y = cy
-    SW_draw_section_header ctx, cx, y, cw, "Menus on the menu bar"
-    WSC_row y
-    WSC_check_list ctx, cx, y, cw, "MENUS.ROOTS", WSC_ROOT_NAMES$
-    y = y + SW_SECTION_GAP
-    SW_draw_section_header ctx, cx, y, cw, "Hidden menu items"
-    WSC_row y
-    hid = WSC_get$("MENUS.HIDE_ITEMS", "")
-    SW_TOOLTIP$ = "Action ids or item labels, comma separated (- = none)"
-    SW_draw_text_field ctx, cx, y, cw, hid, "Hide Items"
-    IF SW_text_field_input%(ctx, cx, y, cw, hid, "Hidden Menu Items", "Action ids or labels, comma separated. A single - clears.", "209,NEW WINDOW") THEN
-        IF _TRIM$(hid) = "-" THEN hid = ""
-        WSC_set "MENUS.HIDE_ITEMS", hid
-    END IF
-    WSC_row y
-    outH = y - cy + WSC_PAD
-END SUB
-
-
-SUB WSC_render_bars (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, outH AS INTEGER)
-    DIM y AS INTEGER, i AS INTEGER, names AS STRING, nm AS STRING
-    y = cy
-    names = ""
-    FOR i = 0 TO EDITBAR_TOTAL_SLOTS - 1
-        nm = WS_editbar_name$(EDIT_BAR_ITEMS(i).actionID%)
-        IF LEN(nm) THEN
-            IF LEN(names) THEN names = names + ","
-            names = names + nm
-        END IF
-    NEXT i
-    DIM bc AS INTEGER, lk AS STRING
-    SW_draw_section_header ctx, cx, y, cw, "Edit bar"
-    WSC_row y
-    WSC_editor_button ctx, cx, y, cw, BL_EDITBAR
-    WSC_row y
-    bc = VAL(WSC_get$("EDIT_BAR.COLUMNS", "0"))
-    SW_TOOLTIP$ = "Icon columns, 1-4 (0 = keep yours: DRAW.cfg EDIT_BAR_COLUMNS)"
-    SW_draw_spinner ctx, cx, y, cw, bc, "Columns"
-    IF SW_spinner_input%(ctx, cx, y, cw, bc, 0, 4) THEN
-        IF bc = 0 THEN WSC_set "EDIT_BAR.COLUMNS", "" ELSE WSC_set "EDIT_BAR.COLUMNS", _TRIM$(STR$(bc))
-    END IF
-    WSC_row y
-    ' a custom order (Customize Toolbars) is the list the boxes edit
-    IF LEN(WSC_get$("EDIT_BAR.ORDER", "")) THEN lk = "EDIT_BAR.ORDER" ELSE lk = "EDIT_BAR.BUTTONS"
-    WSC_check_list ctx, cx, y, cw, lk, names
-    y = y + SW_SECTION_GAP
-    names = ""
-    FOR i = 0 TO ADVBAR_TOTAL_SLOTS - 1
-        nm = WS_advbar_name$(ADV_BAR_ITEMS(i).actionID%)
-        IF LEN(nm) THEN
-            IF LEN(names) THEN names = names + ","
-            names = names + nm
-        END IF
-    NEXT i
-    SW_draw_section_header ctx, cx, y, cw, "Advanced bar"
-    WSC_row y
-    bc = VAL(WSC_get$("ADVANCED_BAR.COLUMNS", "0"))
-    SW_TOOLTIP$ = "Icon columns, 1-4 (0 = keep yours: DRAW.cfg ADV_BAR_COLUMNS)"
-    SW_draw_spinner ctx, cx, y, cw, bc, "Columns"
-    IF SW_spinner_input%(ctx, cx, y, cw, bc, 0, 4) THEN
-        IF bc = 0 THEN WSC_set "ADVANCED_BAR.COLUMNS", "" ELSE WSC_set "ADVANCED_BAR.COLUMNS", _TRIM$(STR$(bc))
-    END IF
-    WSC_row y
-    IF LEN(WSC_get$("ADVANCED_BAR.ORDER", "")) THEN lk = "ADVANCED_BAR.ORDER" ELSE lk = "ADVANCED_BAR.BUTTONS"
-    WSC_check_list ctx, cx, y, cw, lk, names
-    y = y + SW_SECTION_GAP
-    names = ""
-    FOR i = 0 TO ORG_WIDGET_COUNT - 1
-        IF LEN(names) THEN names = names + ","
-        names = names + WS_org_name$(i)
-    NEXT i
-    SW_draw_section_header ctx, cx, y, cw, "Organizer widgets"
-    WSC_row y
-    WSC_check_list ctx, cx, y, cw, "ORGANIZER.WIDGETS", names
-    outH = y - cy + WSC_PAD
-END SUB
-
-
-''
-' Rows for every SECTION.* entry as "key = value" text fields, plus an add
-' row taking "key=value". A value of - deletes the entry.
-SUB WSC_kv_rows (ctx AS DIALOG_CTX, cx AS INTEGER, y AS INTEGER, cw AS INTEGER, sec AS STRING, addTitle AS STRING, addHint AS STRING)
-    DIM i AS INTEGER, k AS STRING, v AS STRING, eq AS INTEGER, addV AS STRING, pfx AS STRING
-    pfx = sec + "."
-    i = 1
-    DO WHILE i <= WSC_N
-        IF LEFT$(WSC_K(i), LEN(pfx)) = pfx THEN
-            k = MID$(WSC_K(i), LEN(pfx) + 1)
-            v = WSC_V(i)
-            SW_TOOLTIP$ = "Click to change; - removes it"
-            SW_draw_text_field ctx, cx, y, cw, v, k
-            IF SW_text_field_input%(ctx, cx, y, cw, v, "[" + sec + "] " + k, "New value (- removes it)", "") THEN
-                IF _TRIM$(v) = "-" THEN v = ""
-                WSC_set sec + "." + k, v
-            END IF
-            WSC_row y
-        END IF
-        i = i + 1
-    LOOP
-    addV = "(add...)"
-    SW_TOOLTIP$ = addHint
-    SW_draw_text_field ctx, cx, y, cw, addV, "+ add"
-    IF SW_text_field_input%(ctx, cx, y, cw, addV, addTitle, addHint, "") THEN
-        eq = INSTR(addV, "=")
-        IF eq > 1 THEN WSC_set sec + "." + _TRIM$(LEFT$(addV, eq - 1)), _TRIM$(MID$(addV, eq + 1))
-    END IF
-    WSC_row y
-END SUB
-
-
-SUB WSC_render_keys (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, outH AS INTEGER)
-    DIM y AS INTEGER
-    y = cy
-    SW_draw_section_header ctx, cx, y, cw, "Single-key overlay (only while this workspace is active)"
-    WSC_row y
-    WSC_kv_rows ctx, cx, y, cw, "KEYS", "Add Key", "key=tool or action id, e.g. o=ellipse, R=rect-filled, k=1702"
-    outH = y - cy + WSC_PAD
-END SUB
-
-
-SUB WSC_text_row (ctx AS DIALOG_CTX, cx AS INTEGER, y AS INTEGER, cw AS INTEGER, fullKey AS STRING, label AS STRING, hint AS STRING, placeholder AS STRING)
-    DIM v AS STRING
-    v = WSC_get$(fullKey, "")
-    SW_TOOLTIP$ = hint
-    SW_draw_text_field ctx, cx, y, cw, v, label
-    IF SW_text_field_input%(ctx, cx, y, cw, v, label, hint + " (- clears)", placeholder) THEN
-        IF _TRIM$(v) = "-" THEN v = ""
-        WSC_set fullKey, v
-    END IF
-    WSC_row y
-END SUB
-
-
-SUB WSC_render_options (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, outH AS INTEGER)
-    DIM y AS INTEGER
-    y = cy
-    SW_draw_section_header ctx, cx, y, cw, "Workspace"
-    WSC_row y
-    WSC_text_row ctx, cx, y, cw, "WORKSPACE.NAME", "Name", "Shown in menus and the switcher", "My Workspace"
-    WSC_text_row ctx, cx, y, cw, "WORKSPACE.DESCRIPTION", "Description", "One line about it", ""
-    WSC_text_row ctx, cx, y, cw, "WORKSPACE.HOTKEY", "Hotkey", "Switches to this workspace from anywhere; pressed again goes back. Ctrl / Alt + a key, or an F-key: ctrl+shift+f12, alt+t, f9", "ctrl+shift+f12"
-    WSC_hotkey_note cx, y
-    y = y + SW_SECTION_GAP
-    SW_draw_section_header ctx, cx, y, cw, "Start (applied when you switch to it)"
-    WSC_row y
-    WSC_text_row ctx, cx, y, cw, "START.TOOL", "Tool", "Tool to select: rect, brush, line ...", "rect"
-    WSC_text_row ctx, cx, y, cw, "START.FG", "FG Color", "#RRGGBB", "#FF2040"
-    WSC_text_row ctx, cx, y, cw, "START.ZOOM", "Zoom", "FIT or a percent (100 = 1:1)", "FIT"
-    y = y + SW_SECTION_GAP
-    SW_draw_section_header ctx, cx, y, cw, "DRAW.cfg options (this workspace only, never saved to DRAW.cfg)"
-    WSC_row y
-    WSC_kv_rows ctx, cx, y, cw, "OPTIONS", "Add Option", "KEY=VALUE, any DRAW.cfg key (DRAW --options-list)"
-    outH = y - cy + WSC_PAD
-END SUB
-
-
 ''
 ' Under the Hotkey field: what the typed key reads as, why it cannot be used,
 ' or what else DRAW does with it (the workspace's hotkey wins).
-SUB WSC_hotkey_note (cx AS INTEGER, y AS INTEGER)
+FUNCTION WSC_hotkey_note$ ()
     DIM v AS STRING, why AS STRING, kc AS LONG, m AS INTEGER, t AS STRING, clash AS STRING, i AS INTEGER
     v = _TRIM$(WSC_get$("WORKSPACE.HOTKEY", ""))
-    IF LEN(v) = 0 THEN EXIT SUB
+    IF LEN(v) = 0 THEN EXIT FUNCTION
     why = WS_hotkey_parse$(v, kc, m)
     IF LEN(why) THEN
         t = "NOT USED: " + why
@@ -773,287 +409,498 @@ SUB WSC_hotkey_note (cx AS INTEGER, y AS INTEGER)
             IF LEN(clash) THEN t = t + " - ALSO " + clash + " (THIS WINS)" ELSE t = t + " - FREE"
         END IF
     END IF
-    COLOR THEME.DIALOG_label_fg~&
-    _UPRINTSTRING (cx + SW_LABEL_W, SW_text_y%(y)), UCASE$(t)
-    WSC_row y
-END SUB
+    WSC_hotkey_note$ = UCASE$(t)
+END FUNCTION
 
+' =============================================================================
+' CONFIGURE WORKSPACES (WSCW_): a UX form on GUI/ART-WINDOW's rows. The workspaces at the left,
+' the picked one's seven tabs at the right, SAVE / SWITCH TO IT / CLOSE. A tab is markup made
+' from the store (WSC_K / WSC_V); each control in it is a WSCF entry: the store key it writes,
+' taken over when its value changed. What would lose changes asks first (WSC.ask).
+' =============================================================================
+
+FUNCTION WSCW_nm$ (t AS STRING)
+    DIM r AS STRING, i AS INTEGER, c AS INTEGER
+    r = UCASE$(t)
+    FOR i = 1 TO LEN(r)
+        c = ASC(r, i)
+        IF (c >= 48 _ANDALSO c <= 57) _ORELSE (c >= 65 _ANDALSO c <= 90) THEN _CONTINUE
+        ASC(r, i) = 95
+    NEXT i
+    WSCW_nm$ = r
+END FUNCTION
 
 ''
-' The arrangement ([DOCK] / [FLOAT]). The everyday way to set it is by hand:
-' drag panels by their title strips, then View > Workspace > Update. Here it
-' can be taken from the screen, cleared, or edited line by line.
-SUB WSC_render_dock (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, outH AS INTEGER)
-    DIM y AS INTEGER, act AS INTEGER
-    y = cy
-    SW_draw_section_header ctx, cx, y, cw, "Arrangement (or drag panels by their titles, then View > Workspace > Update)"
-    WSC_row y
-    act = -1
-    SW_TOOLTIP$ = "Use current: the panels as they are on screen now. Default: no [DOCK]; the panels follow the dock edges on the Panels tab."
-    SW_draw_btn_group ctx, cx, y, cw, act, "Use current|Default", "Set to"
-    IF SW_btn_group_input%(ctx, cx, y, cw, act, "Use current|Default") THEN
-        IF DOCK_READY = 0 THEN DOCK_build_default
-        IF act = 0 THEN WSC_store_dock DOCK_snapshot$ ELSE WSC_store_dock "CUSTOM=0"
-    END IF
-    WSC_row y
-    y = y + SW_SECTION_GAP
-    SW_draw_section_header ctx, cx, y, cw, "[DOCK] one line per column, outermost first"
-    WSC_row y
-    WSC_kv_rows ctx, cx, y, cw, "DOCK", "Add Column", "LEFT.1=AUTO; layers@2 | editbar   (WIDTH:px; tabs a+b, * active, @n share, ! collapsed)"
-    y = y + SW_SECTION_GAP
-    SW_draw_section_header ctx, cx, y, cw, "[FLOAT] floating panels: x,y,w,h in viewport px"
-    WSC_row y
-    WSC_kv_rows ctx, cx, y, cw, "FLOAT", "Add Floating Panel", "layers=300,80,200,300"
-    outH = y - cy + WSC_PAD
+' One control of the tab: what it writes (kind WSCF_*) and the value it shows.
+SUB WSCW_add (kind AS INTEGER, nm AS STRING, k AS STRING, it AS STRING, allN AS STRING, v AS STRING, rowN AS INTEGER)
+    IF WSCF_N >= WSCF_MAX THEN EXIT SUB
+    WSCF_N = WSCF_N + 1
+    WSCF(WSCF_N).kind = kind: WSCF(WSCF_N).nm = nm: WSCF(WSCF_N).k = k: WSCF(WSCF_N).it = it: WSCF(WSCF_N).allN = allN: WSCF(WSCF_N).was = v: WSCF(WSCF_N).rowN = rowN
 END SUB
 
+''
+' A row of joined buttons: the first value, KEEP, takes the key out.
+FUNCTION WSCW_seg$ (lb AS STRING, k AS STRING, vals AS STRING, hints AS STRING, v AS STRING)
+    DIM n AS STRING
+    n = WSCW_nm$(k)
+    WSCW_add WSCF_SEG, n, k, "", "", _IIF(INSTR("|" + vals + "|", "|" + v + "|") > 0 _ANDALSO LEN(v) > 0, v, "KEEP"), 0
+    WSCW_seg$ = ARTW_seg_row$(n, lb, vals, vals, hints, "", "")
+END FUNCTION
 
-SUB WSC_draw_active_tab (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER)
-    DIM h AS INTEGER
-    SELECT CASE WSC.tabIdx
-        CASE WSC_TAB_PANELS:  WSC_render_panels ctx, cx, cy, cw, h
-        CASE WSC_TAB_TOOLBOX: WSC_render_toolbox ctx, cx, cy, cw, h
-        CASE WSC_TAB_MENUS:   WSC_render_menus ctx, cx, cy, cw, h
-        CASE WSC_TAB_BARS:    WSC_render_bars ctx, cx, cy, cw, h
-        CASE WSC_TAB_KEYS:    WSC_render_keys ctx, cx, cy, cw, h
-        CASE WSC_TAB_OPTIONS: WSC_render_options ctx, cx, cy, cw, h
-        CASE WSC_TAB_DOCK:    WSC_render_dock ctx, cx, cy, cw, h
-    END SELECT
-    WSC.contentH = h
-END SUB
+FUNCTION WSCW_cols$ (k AS STRING, n AS INTEGER)
+    DIM v AS STRING, i AS INTEGER, c AS INTEGER
+    v = "KEEP": FOR i = 1 TO n: v = v + "|" + _TOSTR$(i): NEXT i
+    c = VAL(WSC_get$(k, "0"))
+    WSCW_cols$ = WSCW_seg$("COLUMNS", k, v, "KEEP: AS MANY AS YOU HAVE NOW", _IIF(c > 0, _TOSTR$(c), "KEEP"))
+END FUNCTION
 
+FUNCTION WSCW_text$ (lb AS STRING, k AS STRING, place AS STRING, hint AS STRING, more AS STRING)
+    DIM n AS STRING, q AS STRING
+    n = WSCW_nm$(k): q = CHR$(34)
+    WSCW_add WSCF_TEXT, n, k, "", "", WSC_get$(k, ""), 0
+    WSCW_text$ = ARTW_row$(lb, "<input type='text' id='" + n + "' name='" + n + "' maxlength='200' placeholder=" + q + place + q + " status=" + q + hint + q + more + ">", "", "")
+END FUNCTION
 
-' =============================================================================
-' Dialog chrome
-' =============================================================================
-
-SUB WSC_draw_list ()
-    DIM i AS INTEGER, ry AS INTEGER, fh AS INTEGER, t AS STRING, rowN AS INTEGER
-    fh = DIALOG_font_height%(WSC.ctx)
-    LINE (1, WSC_TITLE_H + 1)-(WSC_LIST_W - 1, WSC.ctx.h - WSC_BAR_H - 1), THEME.DIALOG_list_bg~&, BF
-    rowN = 0
-    FOR i = 1 TO WS_COUNT
-        IF WS_listed%(i) = 0 THEN _CONTINUE ' (the plain Default while Default 2 stands in)
-        ry = WSC_TITLE_H + 2 + rowN * WSC_ROW_H
-        rowN = rowN + 1
-        IF ry + WSC_ROW_H > WSC.ctx.h - WSC_BAR_H THEN EXIT FOR
-        IF i = WSC.sel THEN
-            LINE (1, ry)-(WSC_LIST_W - 1, ry + WSC_ROW_H - 1), THEME.DIALOG_list_sel_bg~&, BF
-            COLOR THEME.DIALOG_list_sel_fg~&
-        ELSEIF DIALOG_point_in%(WSC.ctx, 1, ry, WSC_LIST_W - 2, WSC_ROW_H) THEN
-            LINE (1, ry)-(WSC_LIST_W - 1, ry + WSC_ROW_H - 1), THEME.DIALOG_list_hover_bg~&, BF
-            COLOR THEME.DIALOG_list_hover_fg~&
-        ELSE
-            COLOR THEME.DIALOG_list_fg~&
-        END IF
-        t = WS_LIST(i).title
-        IF WS_LIST(i).id = WS_ACTIVE_ID THEN t = CHR$(251) + " " + t ELSE t = "  " + t
-        IF WS_LIST(i).userFile THEN t = t + " *"
-        _UPRINTSTRING (4, ry + (WSC_ROW_H - fh) \ 2), t
-        IF DIALOG_hit%(WSC.ctx, 1, ry, WSC_LIST_W - 2, WSC_ROW_H) THEN
-            IF i <> WSC.sel THEN WSC_load i
-        END IF
+''
+' Ticks over a comma list key (a missing key = all of them).
+FUNCTION WSCW_ticks$ (k AS STRING, allN AS STRING)
+    DIM i AS INTEGER, it AS STRING, n AS STRING, r AS STRING
+    FOR i = 1 TO WS_list_count%(allN)
+        it = WS_list_item$(allN, i): n = WSCW_nm$(k + "." + it)
+        WSCW_add WSCF_TICK, n, k, it, allN, _IIF(WSC_in_list%(k, it), "-1", "0"), 0
+        r = r + "<label class='t3'><input type='checkbox' id='" + n + "' name='" + n + "'> " + UX_html_text$(UCASE$(WSCW_spaces$(it))) + "</label>"
     NEXT i
-    COLOR THEME.DIALOG_label_fg~&
-    _UPRINTSTRING (4, WSC.ctx.h - WSC_BAR_H - fh - 4), "* = YOURS"
-    LINE (WSC_LIST_W, WSC_TITLE_H + 1)-(WSC_LIST_W, WSC.ctx.h - WSC_BAR_H - 1), THEME.DIALOG_divider~&
-END SUB
+    WSCW_ticks$ = "<div class='ticks'>" + r + "</div>"
+END FUNCTION
 
+FUNCTION WSCW_spaces$ (t AS STRING)
+    DIM r AS STRING, i AS INTEGER
+    r = t
+    FOR i = 1 TO LEN(r): IF ASC(r, i) = 45 _ORELSE ASC(r, i) = 95 THEN ASC(r, i) = 32
+    NEXT i
+    WSCW_spaces$ = r
+END FUNCTION
 
-SUB WSC_draw_header ()
-    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, src AS STRING, t AS STRING
-    x = WSC.contentX + WSC_PAD
-    y = WSC_TITLE_H + 4
-    w = WSC.contentW - WSC_PAD * 2
-    LINE (WSC.contentX, WSC_TITLE_H + 1)-(WSC.ctx.w - 2, WSC.contentY - 1), THEME.DIALOG_bg~&, BF
-    IF WSC.sel < 1 _ORELSE WSC.sel > WS_COUNT THEN EXIT SUB
-    IF WS_LIST(WSC.sel).userFile _ANDALSO WS_LIST(WSC.sel).builtin THEN
-        src = "YOUR COPY OF A BUILT-IN"
-    ELSEIF WS_LIST(WSC.sel).userFile THEN
-        src = "YOURS"
-    ELSE
-        src = "BUILT-IN (SAVING MAKES YOUR OWN COPY)"
-    END IF
-    t = WSC_get$("WORKSPACE.NAME", WS_LIST(WSC.sel).title)
-    IF WSC.dirty THEN t = t + "  (UNSAVED)"
-    COLOR THEME.DIALOG_label_fg~&
-    _UPRINTSTRING (x, y), t + "   [" + WS_LIST(WSC.sel).id + ", " + src + "]"
-    IF WS_is_default%(WSC_ID) THEN EXIT SUB
-    SW_draw_btn_group WSC.ctx, x - SW_LABEL_W, y + 16, w + SW_LABEL_W, WSC.tabIdx, WSC_TAB_ITEMS$, ""
-    IF SW_btn_group_input%(WSC.ctx, x - SW_LABEL_W, y + 16, w + SW_LABEL_W, WSC.tabIdx, WSC_TAB_ITEMS$) THEN
-        WSC.scrollY = 0
-        SW_DD.openId = -1
-    END IF
-    LINE (WSC.contentX, WSC.contentY - 1)-(WSC.ctx.w - 2, WSC.contentY - 1), THEME.DIALOG_divider~&
-END SUB
+FUNCTION WSCW_head$ (t AS STRING)
+    WSCW_head$ = "<div class='sec'>" + t + "</div>"
+END FUNCTION
 
-
-SUB WSC_draw_content ()
-    DIM clipX1 AS INTEGER, clipY1 AS INTEGER, clipX2 AS INTEGER, clipY2 AS INTEGER
-    DIM clipImg AS LONG, savedJC AS INTEGER, saveMx AS INTEGER, saveMy AS INTEGER, fh AS INTEGER
-    clipX1 = WSC.contentX
-    clipY1 = WSC.contentY
-    clipX2 = WSC.contentX + WSC.contentW + WSC_SCROLL_W - 2
-    clipY2 = WSC.contentY + WSC.viewportH
-    LINE (clipX1, clipY1)-(clipX2, clipY2), THEME.DIALOG_bg~&, BF
-
-    IF WS_is_default%(WSC_ID) THEN
-        fh = DIALOG_font_height%(WSC.ctx)
-        COLOR THEME.DIALOG_label_fg~&
-        _UPRINTSTRING (clipX1 + WSC_PAD, clipY1 + WSC_PAD), "DEFAULT IS YOUR OWN LAYOUT - NO OVERLAY, NOTHING TO EDIT."
-        _UPRINTSTRING (clipX1 + WSC_PAD, clipY1 + WSC_PAD + fh + 4), "USE NEW (BLANK) OR DUPLICATE TO START A WORKSPACE OF YOUR OWN."
-        WSC.contentH = 0
+''
+' The lines of a section as typed rows (sec "KEYS": KEY = VALUE; the MENUS.HIDE_ITEMS list: one box).
+' They are kept beside the store, so a line half typed stays: WSCW_rows_store writes the whole ones.
+SUB WSCW_rows_load (sec AS STRING)
+    DIM i AS INTEGER, v AS STRING, pfx AS STRING
+    IF INSTR(sec, ".") THEN
+        v = WSC_get$(sec, "")
+        IF LEN(v) THEN FOR i = 1 TO WS_list_count%(v): WSCW_row_add sec, WS_list_item$(v, i), "": NEXT i
         EXIT SUB
     END IF
+    pfx = sec + "."
+    FOR i = 1 TO WSC_N
+        IF LEFT$(WSC_K(i), LEN(pfx)) = pfx THEN WSCW_row_add sec, MID$(WSC_K(i), LEN(pfx) + 1), WSC_V(i)
+    NEXT i
+END SUB
 
-    savedJC = WSC.ctx.justClicked
-    IF NOT (WSC.ctx.mx >= clipX1 AND WSC.ctx.mx <= clipX2 AND WSC.ctx.my >= clipY1 AND WSC.ctx.my < clipY2) THEN WSC.ctx.justClicked = FALSE
-    clipImg = _NEWIMAGE(clipX2 - clipX1, clipY2 - clipY1, 32)
-    _DEST clipImg
-    _FONT WSC.ctx.fontH
-    _PRINTMODE _KEEPBACKGROUND
-    CLS , THEME.DIALOG_bg~&
-    saveMx = WSC.ctx.mx: saveMy = WSC.ctx.my
-    WSC.ctx.mx = WSC.ctx.mx - clipX1
-    WSC.ctx.my = WSC.ctx.my - clipY1
-    WSC_draw_active_tab WSC.ctx, WSC_PAD, WSC_PAD - WSC.scrollY, WSC.contentW - WSC_PAD * 2
-    WSC.ctx.mx = saveMx: WSC.ctx.my = saveMy
-    SW_draw_tooltip WSC.ctx
-    _DEST WSC.ctx.imgHandle
-    _PUTIMAGE (clipX1, clipY1)-(clipX2 - 1, clipY2 - 1), clipImg
-    _FREEIMAGE clipImg
-    WSC.ctx.justClicked = savedJC
+SUB WSCW_row_add (sec AS STRING, k AS STRING, v AS STRING)
+    IF WSCR_N >= WSCR_MAX THEN EXIT SUB
+    WSCR_N = WSCR_N + 1
+    WSCR_S(WSCR_N) = sec: WSCR_K(WSCR_N) = k: WSCR_V(WSCR_N) = v
+END SUB
 
-    ' scrollbar thumb
-    IF WSC.contentH > WSC.viewportH THEN
-        DIM sbX AS INTEGER, th AS INTEGER, ty AS INTEGER
-        sbX = WSC.contentX + WSC.contentW
-        LINE (sbX, clipY1)-(sbX + WSC_SCROLL_W - 1, clipY2 - 1), THEME.DIALOG_scrollbar_track~&, BF
-        th = WSC.viewportH * WSC.viewportH \ WSC.contentH
-        IF th < 16 THEN th = 16
-        ty = clipY1 + WSC.scrollY * (WSC.viewportH - th) \ (WSC.contentH - WSC.viewportH)
-        LINE (sbX + 1, ty)-(sbX + WSC_SCROLL_W - 2, ty + th - 1), THEME.DIALOG_scrollbar_thumb~&, BF
+SUB WSCW_rows_store (sec AS STRING)
+    DIM i AS INTEGER, lst AS STRING, pfx AS STRING
+    IF INSTR(sec, ".") THEN
+        FOR i = 1 TO WSCR_N
+            IF WSCR_S(i) = sec _ANDALSO LEN(_TRIM$(WSCR_K(i))) > 0 THEN lst = lst + _IIF(LEN(lst) > 0, ",", "") + _TRIM$(WSCR_K(i))
+        NEXT i
+        WSC_set sec, lst
+        EXIT SUB
     END IF
+    pfx = sec + "."
+    FOR i = WSC_N TO 1 STEP -1
+        IF LEFT$(WSC_K(i), LEN(pfx)) = pfx THEN WSC_set WSC_K(i), ""
+    NEXT i
+    FOR i = 1 TO WSCR_N
+        IF WSCR_S(i) = sec _ANDALSO LEN(_TRIM$(WSCR_K(i))) > 0 THEN WSC_set pfx + _TRIM$(WSCR_K(i)), _TRIM$(WSCR_V(i))
+    NEXT i
+    WSC.dirty = TRUE
 END SUB
 
+FUNCTION WSCW_rows$ (sec AS STRING, ph1 AS STRING, ph2 AS STRING, hint1 AS STRING, hint2 AS STRING)
+    DIM i AS INTEGER, n AS INTEGER, r AS STRING, q AS STRING, b AS STRING, one AS INTEGER
+    q = CHR$(34): b = WSCW_nm$(sec): one = INSTR(sec, ".") > 0
+    FOR i = 1 TO WSCR_N
+        IF WSCR_S(i) = sec THEN
+            n = n + 1
+            WSCW_add WSCF_RK, b + "_K" + _TOSTR$(n), sec, "", "", WSCR_K(i), i
+            r = r + "<div class='row'><input type='text'" + _IIF(one, "", " class='k'") + " id='" + b + "_K" + _TOSTR$(n) + "' name='" + b + "_K" + _TOSTR$(n) + "' maxlength='200' placeholder=" + q + ph1 + q + " status=" + q + hint1 + q + ">"
+            IF one = 0 THEN
+                WSCW_add WSCF_RV, b + "_V" + _TOSTR$(n), sec, "", "", WSCR_V(i), i
+                r = r + "<input type='text' class='v' id='" + b + "_V" + _TOSTR$(n) + "' name='" + b + "_V" + _TOSTR$(n) + "' maxlength='400' placeholder=" + q + ph2 + q + " status=" + q + hint2 + q + ">"
+            END IF
+            r = r + "<button id='X:" + _TOSTR$(i) + "' class='x' status='TAKES THIS LINE OUT'>X</button></div>"
+        END IF
+    NEXT i
+    WSCW_rows$ = r + "<div class='row'><button id='ADD:" + sec + "' class='first' status='" + UX_html_text$(hint1) + "'>ADD A LINE</button></div>"
+END FUNCTION
 
-SUB WSC_handle_scroll ()
-    DIM maxS AS INTEGER
-    IF WSC.ctx.mx < WSC.contentX _ORELSE WSC.ctx.my < WSC.contentY _ORELSE WSC.ctx.my > WSC.contentY + WSC.viewportH THEN EXIT SUB
-    IF WSC.ctx.mwheel = 0 THEN EXIT SUB
-    maxS = WSC.contentH - WSC.viewportH
-    IF maxS < 0 THEN maxS = 0
-    SW_DD.openId = -1
-    WSC.scrollY = WSC.scrollY + WSC.ctx.mwheel * SW_ROW_H
-    IF WSC.scrollY < 0 THEN WSC.scrollY = 0
-    IF WSC.scrollY > maxS THEN WSC.scrollY = maxS
+''
+' The edit bar's / the advanced bar's / the organizer's names, comma separated.
+FUNCTION WSCW_bar_names$ (which AS INTEGER)
+    DIM i AS INTEGER, nm AS STRING, r AS STRING, last AS INTEGER
+    SELECT CASE which
+        CASE 0: last = EDITBAR_TOTAL_SLOTS
+        CASE 1: last = ADVBAR_TOTAL_SLOTS
+        CASE ELSE: last = ORG_WIDGET_COUNT
+    END SELECT
+    FOR i = 0 TO last - 1
+        SELECT CASE which
+            CASE 0: nm = WS_editbar_name$(EDIT_BAR_ITEMS(i).actionID%)
+            CASE 1: nm = WS_advbar_name$(ADV_BAR_ITEMS(i).actionID%)
+            CASE ELSE: nm = WS_org_name$(i)
+        END SELECT
+        IF LEN(nm) THEN r = r + _IIF(LEN(r) > 0, ",", "") + nm
+    NEXT i
+    WSCW_bar_names$ = r
+END FUNCTION
+
+FUNCTION WSCW_editor_row$ (id AS STRING)
+    WSCW_editor_row$ = ARTW_row$("ORDER", "<button id='" + id + "' class='first' status='SAVES, SWITCHES TO THIS WORKSPACE AND OPENS THE EDITOR: ANY TOOL OR COMMAND, IN ANY ORDER'>CUSTOMIZE TOOLBARS...</button>", "", "")
+END FUNCTION
+
+FUNCTION WSCW_tab$ ()
+    DIM r AS STRING, i AS INTEGER, v AS STRING, own AS INTEGER
+    SELECT CASE WSC.tabIdx
+        CASE WSC_TAB_PANELS
+            r = WSCW_head$("PANELS")
+            FOR i = 1 TO WS_EL_COUNT
+                SELECT CASE WS_parse_vis%(WSC_get$("CHROME." + WS_EL_NAME(i), "KEEP"))
+                    CASE 1: v = "SHOW"
+                    CASE 0: v = "HIDE"
+                    CASE ELSE: v = "KEEP"
+                END SELECT
+                r = r + WSCW_seg$(UCASE$(WSC_el_label$(i)), "CHROME." + WS_EL_NAME(i), "KEEP|SHOW|HIDE", "KEEP: LEAVE IT AS YOU HAVE IT|IT SHOWS WHEN YOU SWITCH TO THIS WORKSPACE|IT IS HIDDEN WHEN YOU SWITCH TO THIS WORKSPACE", v)
+            NEXT i
+            r = r + WSCW_head$("SIDE")
+            FOR i = 1 TO WS_DK_COUNT
+                v = WS_DK_NAME(i)
+                r = r + WSCW_seg$(UCASE$(WSCW_spaces$(LEFT$(v, LEN(v) - 5))), "CHROME." + v, "KEEP|LEFT|RIGHT", "KEEP: THE SIDE YOU HAVE IT ON", UCASE$(WSC_get$("CHROME." + v, "KEEP")))
+            NEXT i
+            WSCW_add WSCF_NUM, "LAYERSW", "CHROME.LAYER_PANEL_WIDTH", "", "", _TOSTR$(CINT(VAL(WSC_get$("CHROME.LAYER_PANEL_WIDTH", "0")))), 0
+            r = r + WSCW_head$("SIZES") + ARTW_num_row$("LAYERSW", "LAYERS WIDTH", "PX, 0 = KEEP", "0, OR " + _TOSTR$(LAYERS_min_width%) + " TO 400. YOU CAN DRAG THE PANEL'S EDGE TOO", "", "")
+        CASE WSC_TAB_TOOLBOX
+            r = WSCW_cols$("TOOLBOX.COLUMNS", 8) + WSCW_editor_row$("E_TOOLBOX") + WSCW_head$("BUTTONS SHOWN") + WSCW_ticks$("TOOLBOX.BUTTONS", WSC_TB_NAMES$)
+        CASE WSC_TAB_MENUS
+            r = WSCW_head$("MENUS ON THE MENU BAR") + WSCW_ticks$("MENUS.ROOTS", WSC_ROOT_NAMES$)
+            r = r + WSCW_head$("SINGLE COMMANDS TO HIDE") + WSCW_rows$("MENUS.HIDE_ITEMS", "NEW WINDOW", "", "A COMMAND AS ITS MENU WRITES IT, OR ITS NUMBER", "")
+        CASE WSC_TAB_BARS
+            r = WSCW_head$("EDIT BAR") + WSCW_cols$("EDIT_BAR.COLUMNS", 4) + WSCW_editor_row$("E_EDITBAR") + WSCW_ticks$(_IIF(LEN(WSC_get$("EDIT_BAR.ORDER", "")) > 0, "EDIT_BAR.ORDER", "EDIT_BAR.BUTTONS"), WSCW_bar_names$(0))
+            r = r + WSCW_head$("ADVANCED BAR") + WSCW_cols$("ADVANCED_BAR.COLUMNS", 4) + WSCW_editor_row$("E_ADVBAR") + WSCW_ticks$(_IIF(LEN(WSC_get$("ADVANCED_BAR.ORDER", "")) > 0, "ADVANCED_BAR.ORDER", "ADVANCED_BAR.BUTTONS"), WSCW_bar_names$(1))
+            r = r + WSCW_head$("ORGANIZER") + WSCW_ticks$("ORGANIZER.WIDGETS", WSCW_bar_names$(2))
+        CASE WSC_TAB_KEYS
+            r = WSCW_head$("KEYS ONLY THIS WORKSPACE HAS") + WSCW_rows$("KEYS", "KEY", "TOOL OR COMMAND", "ONE KEY: O, OR A CAPITAL FOR SHIFT", "A TOOL (ELLIPSE, RECT-FILLED) OR A COMMAND'S NUMBER (1702)")
+        CASE WSC_TAB_OPTIONS
+            r = WSCW_text$("NAME", "WORKSPACE.NAME", "MY WORKSPACE", _IIF(WSC_ID = WS_CURRENT_ID$, "CURRENT KEEPS ITS NAME: DUPLICATE IT TO KEEP IT UNDER ANOTHER", "AS THE MENU AND THE SWITCHER SHOW IT"), _IIF(WSC_ID = WS_CURRENT_ID$, " disabled", ""))
+            r = r + WSCW_text$("DESCRIPTION", "WORKSPACE.DESCRIPTION", "ONE LINE ABOUT IT", "ONE LINE ABOUT IT", "")
+            r = r + WSCW_text$("HOTKEY", "WORKSPACE.HOTKEY", "CTRL+SHIFT+F12", "SWITCHES TO IT FROM ANYWHERE, PRESSED AGAIN IT GOES BACK: CTRL OR ALT AND A KEY, OR AN F-KEY", "")
+            r = r + "<div class='row' show-if=" + CHR$(34) + "HK <> ''" + CHR$(34) + "><span class='nm'></span><span class='hk'>{HK}</span></div>"
+            r = r + WSCW_head$("WHEN YOU SWITCH TO IT") + WSCW_text$("TOOL", "START.TOOL", "AS IT IS", "THE TOOL PICKED THEN: RECT, BRUSH, LINE ...", "")
+            r = r + WSCW_text$("FG COLOR", "START.FG", "AS IT IS", "#RRGGBB", "") + WSCW_text$("ZOOM", "START.ZOOM", "AS IT IS", "FIT, OR A PERCENT: 100", "")
+            r = r + WSCW_head$("DRAW.CFG VALUES, ONLY HERE") + WSCW_rows$("OPTIONS", "OPTION", "VALUE", "A NAME OUT OF DRAW.CFG: GRID_SHOW", "ITS VALUE WHILE THIS WORKSPACE IS ON")
+        CASE WSC_TAB_DOCK
+            FOR i = 1 TO WSC_N: IF LEFT$(WSC_K(i), 5) = "DOCK." THEN own = TRUE
+            NEXT i
+            r = "<div class='row'><span class='nm'>PLACES</span><div role='segmented' name='PLACES'><button id='PL_DEFAULT' value='DEFAULT' status='THE PANELS FOLLOW THE SIDES ON THE PANELS TAB'>DEFAULT</button><button id='PL_NOW' value='NOW' status='EVERY PANEL WHERE IT IS ON THE SCREEN NOW'>AS ON SCREEN NOW</button></div></div>"
+            WSCW_add 0, "PLACES", "", "", "", _IIF(own, "OWN", "DEFAULT"), 0
+            IF own THEN
+                r = r + WSCW_head$("COLUMNS, OUTERMOST FIRST") + WSCW_rows$("DOCK", "LEFT.1", "LAYERS@2 | EDITBAR", "A COLUMN: LEFT.1, RIGHT.2, TOP.1, BOTTOM.1", "PANELS TOP TO BOTTOM: | BETWEEN SLOTS, + FOR TABS, @N ITS SHARE")
+                r = r + WSCW_head$("FLOATING") + WSCW_rows$("FLOAT", "PEN", "300,80,200,300", "A PANEL'S NAME", "X,Y,W,H ON THE SCREEN")
+            ELSE
+                r = r + "<div class='sum'>THE PANELS FOLLOW THE SIDES ON THE PANELS TAB</div>"
+            END IF
+    END SELECT
+    WSCW_tab$ = r
+END FUNCTION
+
+FUNCTION WSCW_html$ (fresh AS INTEGER)
+    DIM h AS STRING, i AS INTEGER, q AS STRING, isDef AS INTEGER, v AS STRING
+    q = CHR$(34): isDef = WS_is_default%(WSC_ID)
+    WSCF_N = 0
+    IF fresh THEN WSCR_N = 0: WSCW_rows_load "KEYS": WSCW_rows_load "OPTIONS": WSCW_rows_load "DOCK": WSCW_rows_load "FLOAT": WSCW_rows_load "MENUS.HIDE_ITEMS"
+    h = "<style>" + ARTW_css$ + " form { padding: 0; } .left { flex: 0 0 148px; width: 148px; background-color: var(--theme-dialog-list-bg); } #LIST { flex: 1 1 0; min-height: 0; overflow-y: auto; }" + _
+        " .it { display: flex; flex-direction: row; padding: 3px 6px; color: var(--theme-dialog-label-fg); text-decoration: none; cursor: pointer; } .it:hover { background-color: #ffffff22; } .it.on { background-color: #46648c; color: #ffffff; }" + _
+        " .it .m { flex: 0 0 12px; } .it .t { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; } .it .n { margin-left: 4px; }" + _
+        " .lb { display: flex; flex-direction: row; flex-wrap: wrap; padding: 4px; flex: 0 0 auto; border-top: 1px solid var(--theme-dialog-divider); } .lb button { padding: 1px 6px; margin: 1px; }" + _
+        " .right { flex: 1 1 0; min-width: 0; } .tabs { display: flex; flex-direction: row; flex: 0 0 auto; padding: 0 4px; border-bottom: 1px solid var(--theme-dialog-divider); } .tabs button { border-width: 0; background-color: transparent; padding: 4px 6px; margin: 0; }" + _
+        " .tabs button.on { background-color: #46648c; color: #ffffff; } #BODY { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 4px 8px; } #BODY .row > .nm { flex: 0 0 104px; } #BODY .row { min-height: 18px; margin: 2px 0; }" + _
+        " #BODY .row > input.k { flex: 0 0 120px; width: 120px; } #BODY .row > input.v { margin-left: 4px; } .hk { color: #ffff80; } .ticks { display: flex; flex-direction: row; flex-wrap: wrap; } .t3 { flex: 0 0 33%; width: 33%; padding: 2px 0; white-space: nowrap; overflow: hidden; }" + _
+        " .bot { flex: 0 0 auto; padding: 0 8px 8px 8px; } .bot .say { margin-top: 0; } .askl { height: 14px; line-height: 14px; margin: 5px 0 1px 0; color: #ffb060; white-space: nowrap; overflow: hidden; }" + _
+        FXW_button_css$("A_SAVE", DLG_BTN_PRIMARY) + FXW_button_css$("A_DROP", DLG_BTN_CANCEL) + FXW_button_css$("A_DEL", DLG_BTN_CANCEL) + "</style>"
+    h = h + "<form id='CONFIGURE_WORKSPACES'><div class='main'><div class='col left'><div id='LIST'></div><div class='lb'><button id='NEW' status='A WORKSPACE OF YOUR OWN: IT CHANGES NOTHING UNTIL YOU SAY WHAT'>NEW</button><button id='DUP' status='A COPY OF THE PICKED ONE'>DUPLICATE</button>"
+    h = h + "<button id='DEL' enable-if=" + q + "CANDEL = '1'" + q + " status='TAKES YOUR FILE AWAY. A BUILT-IN ONE IS AS DRAW SHIPS IT THEN'>{DELT}</button></div></div><div class='col right'>"
+    IF isDef THEN
+        h = h + "<div id='BODY'><div class='sum'>DEFAULT IS YOUR OWN LAYOUT AS IT IS: NOTHING TO EDIT</div><div class='sum'>NEW OR DUPLICATE STARTS A WORKSPACE OF YOUR OWN</div></div>"
+    ELSE
+        h = h + "<div class='tabs'>"
+        FOR i = 1 TO 7
+            v = EXPL_item$("PANELS|TOOLBOX|MENUS|BARS|KEYS|OPTIONS|DOCK", i)
+            h = h + "<button id='T_" + v + "'" + _IIF(WSC.tabIdx = i - 1, " class='on'", "") + ">" + v + "</button>"
+        NEXT i
+        h = h + "</div><div id='BODY'>" + WSCW_tab$ + "</div>"
+    END IF
+    h = h + "</div></div><div class='bot'><div show-if=" + q + "ASK = '0'" + q + ">"
+    h = h + ARTW_foot2$("SAVE", "THE FILE OF THIS WORKSPACE", "ERR = '' AND CANSAVE = '1'", "SWITCH TO IT", "SAVES IT IF IT CHANGED, AND DRAW LOOKS THAT WAY NOW", "ERR = '' AND CANUSE = '1'", "CLOSE", "CLOSES THIS WINDOW (ESC)", " ")
+    h = h + "</div><div show-if=" + q + "ASK <> '0'" + q + "><div class='askl'>{ASKT}</div><div class='end'><button id='A_SAVE' show-if=" + q + "ASK = '1'" + q + ">SAVE</button><button id='A_DROP' show-if=" + q + "ASK = '1'" + q + ">DON'T SAVE</button>"
+    h = h + "<button id='A_DEL' show-if=" + q + "ASK = '2'" + q + ">{DELT}</button><button id='A_STAY'>STAY HERE</button></div></div></div>"
+    FOR i = 1 TO 7: h = h + "<input type='hidden' name='" + EXPL_item$("ASK|ASKT|CANSAVE|CANUSE|CANDEL|DELT|HK", i) + "' value='" + _IIF(i = 1, "0", "") + "'>": NEXT i
+    WSCW_html$ = h + "</form>"
+END FUNCTION
+
+''
+' The controls' values into a form just loaded.
+SUB WSCW_values ()
+    DIM i AS INTEGER
+    FOR i = 1 TO WSCF_N
+        UX_set WSCF(i).nm, _IIF(WSCF(i).was = "OWN", "", WSCF(i).was): WSCF(i).was = UX_get$(WSCF(i).nm)
+    NEXT i
+    WSC.lst = ""
 END SUB
 
+''
+' The form again (another tab, another workspace, a line more). fresh = its lines from the store.
+SUB WSCW_again (fresh AS INTEGER, focusOn AS STRING)
+    DIM at AS LONG, lat AS LONG
+    IF UX_typing% THEN UX_blur
+    at = UX_scroll&("BODY", -1): lat = UX_scroll&("LIST", -1)
+    UXW_reload WSCW_html$(fresh)
+    WSCW_values
+    WSCW_list
+    WSC.scrollTo = _IIF(WSC.keepAt, at, 0): WSC.listTo = lat: WSC.keepAt = FALSE
+    IF LEN(focusOn) THEN ARTW.focus = focusOn
+END SUB
 
-SUB WSC_draw_bar ()
-    DIM barY AS INTEGER, bY AS INTEGER, x AS INTEGER, bw AS INTEGER, gap AS INTEGER, delLbl AS STRING
-    DIM isDef AS INTEGER, ok AS INTEGER, w AS WS_INFO
-    barY = WSC.ctx.h - WSC_BAR_H
-    LINE (1, barY)-(WSC.ctx.w - 2, barY), THEME.DIALOG_divider~&
-    LINE (1, barY + 1)-(WSC.ctx.w - 2, WSC.ctx.h - 2), THEME.DIALOG_bar_bg~&, BF
-    bY = barY + (WSC_BAR_H - 20) \ 2
-    gap = 4
-    bw = 66
-    isDef = WS_is_default%(WSC_ID)
+''
+' What changed in the tab, into the store.
+SUB WSCW_take ()
+    DIM i AS INTEGER, v AS STRING, w AS LONG, again AS INTEGER, foc AS STRING
+    FOR i = 1 TO WSCF_N
+        v = UX_get$(WSCF(i).nm)
+        IF v <> WSCF(i).was THEN
+            WSCF(i).was = v: WSC.note = ""
+            SELECT CASE WSCF(i).kind
+                CASE WSCF_SEG: WSC_set WSCF(i).k, _IIF(v = "KEEP", "", v)
+                CASE WSCF_TICK: WSC_list_toggle WSCF(i).k, WSCF(i).allN, WSCF(i).it, (v = "-1")
+                CASE WSCF_TEXT: WSC_set WSCF(i).k, _TRIM$(v)
+                CASE WSCF_NUM
+                    w = CLNG(_MAX(0, _MIN(400, GJ_val#(v)))): IF w > 0 THEN w = LAYERS_clamp_width%(w)
+                    WSC_set WSCF(i).k, _IIF(w = 0, "", _TOSTR$(w))
+                CASE WSCF_RK: WSCR_K(WSCF(i).rowN) = v: WSCW_rows_store WSCF(i).k
+                CASE WSCF_RV: WSCR_V(WSCF(i).rowN) = v: WSCW_rows_store WSCF(i).k
+                CASE ELSE
+                    IF DOCK_READY = 0 THEN DOCK_build_default
+                    WSC_store_dock _IIF(v = "NOW", DOCK_snapshot$, "CUSTOM=0")
+                    WSC.dirty = TRUE: again = TRUE
+            END SELECT
+        END IF
+    NEXT i
+    IF again THEN WSCW_again TRUE, foc
+END SUB
+
+''
+' The workspaces at the left: which is on, which is picked, what is not saved.
+SUB WSCW_list ()
+    DIM i AS INTEGER, h AS STRING, dot AS STRING
+    dot = " &#8226;"
+    FOR i = 1 TO WS_COUNT
+        IF WS_listed%(i) = 0 THEN _CONTINUE ' (the plain Default while Default 2 stands in)
+        h = h + "<a id='W_" + _TOSTR$(i) + "' class='it" + _IIF(i = WSC.sel _ANDALSO WSC.isNew = 0, " on", "") + "'" + _IIF(LEN(WS_LIST(i).desc) > 0, " status=" + CHR$(34) + UX_html_text$(UCASE$(WS_LIST(i).desc)) + CHR$(34), "") + "><span class='m'>" + _IIF(WS_LIST(i).id = WS_ACTIVE_ID, "&#8730;", "") + "</span><span class='t'>" + _
+            UX_html_text$(WS_LIST(i).title) + _IIF(i = WSC.sel _ANDALSO WSC.isNew = 0 _ANDALSO WSC.dirty <> 0, dot, "") + "</span><span class='n'>" + _IIF(WS_LIST(i).userFile, "YOURS", "") + "</span></a>"
+    NEXT i
+    IF WSC.isNew THEN h = h + "<a id='W_0' class='it on'><span class='m'></span><span class='t'>" + UX_html_text$(WSC_get$("WORKSPACE.NAME", "?")) + dot + "</span><span class='n'>NEW</span></a>"
+    IF h = WSC.lst THEN EXIT SUB
+    IF UX_html%("LIST", h) THEN WSC.lst = h
+END SUB
+
+''
+' Why the picked workspace cannot be saved, "" = it can.
+FUNCTION WSCW_err$ ()
+    DIM t AS STRING, id AS STRING, i AS INTEGER
+    IF WS_is_default%(WSC_ID) THEN EXIT FUNCTION
+    t = _TRIM$(WSC_get$("WORKSPACE.NAME", ""))
+    IF LEN(t) = 0 THEN WSCW_err$ = "NAME (ON OPTIONS): TYPE ONE": EXIT FUNCTION
+    IF LEN(t) > WS_NAME_MAX THEN WSCW_err$ = "NAME (ON OPTIONS): AT MOST" + STR$(WS_NAME_MAX) + " LETTERS": EXIT FUNCTION
+    IF WSC.isNew = 0 THEN EXIT FUNCTION
+    id = WSC_id_for_name$(t)
+    IF LEN(id) = 0 THEN WSCW_err$ = UCASE$(t) + " IS BUILT IN: CHOOSE ANOTHER NAME": EXIT FUNCTION
+    i = WS_find%(id): IF i = 0 THEN EXIT FUNCTION
+    WSCW_err$ = UCASE$(t) + _IIF(WS_LIST(i).builtin, " IS BUILT IN", " EXISTS ALREADY") + ": CHOOSE ANOTHER NAME"
+END FUNCTION
+
+FUNCTION WSCW_save% ()
+    DIM t AS STRING
+    IF LEN(WSCW_err$) THEN EXIT FUNCTION
+    t = _TRIM$(WSC_get$("WORKSPACE.NAME", ""))
+    IF WSC.isNew THEN WSC_ID = WSC_id_for_name$(t)
+    IF WSC_save% = 0 THEN WSC.note = "COULD NOT WRITE THE FILE": EXIT FUNCTION
+    WSC.isNew = FALSE: WSC.note = UCASE$(t) + " SAVED"
+    WSCW_save% = TRUE
+END FUNCTION
+
+''
+' Do p ("CLOSE", "NEW", "DUP", "W:<id>"), or ask first when it would lose changes.
+SUB WSCW_go (ctx AS DIALOG_CTX, p AS STRING)
+    DIM t AS STRING, i AS INTEGER
+    IF WSC.dirty THEN WSC.ask = 1: WSC.pend = p: EXIT SUB
+    WSC.ask = 0
+    SELECT CASE p
+        CASE "CLOSE": ctx.done = TRUE
+        CASE "NEW", "DUP"
+            IF p = "NEW" _ORELSE WS_is_default%(WSC_ID) THEN
+                t = _IIF(p = "NEW", "New Workspace", "Default Copy"): WSC_N = 0
+            ELSE
+                t = LEFT$(WSC_get$("WORKSPACE.NAME", WSC_ID), WS_NAME_MAX - 5) + " Copy": WSC_set "WORKSPACE.HOTKEY", ""
+            END IF
+            WSC_ID = "": WSC.isNew = TRUE: WSC.tabIdx = WSC_TAB_OPTIONS: WSC.note = ""
+            WSC_set "WORKSPACE.NAME", t
+            WSCW_again TRUE, "WORKSPACE_NAME"
+        CASE ELSE
+            i = WS_find%(MID$(p, 3))
+            WSC_load _IIF(i > 0, i, _MAX(1, WS_find%(WS_home_ws$)))
+            WSC.note = "": WSCW_again TRUE, ""
+    END SELECT
+END SUB
+
+''
+' The picked one's file goes away: a built-in is as DRAW ships it again.
+SUB WSCW_delete ()
+    DIM f AS STRING, w AS WS_INFO
+    WSC.ask = 0
+    IF WSC.sel < 1 _ORELSE WSC.sel > WS_COUNT THEN EXIT SUB
     w = WS_LIST(WSC.sel)
-    delLbl = "DELETE"
-    IF w.builtin _ANDALSO w.userFile THEN delLbl = "RESET"
+    IF w.userFile = 0 THEN EXIT SUB
+    f = WS_user_dir$ + PATHS_sep$ + w.id + WS_EXT$
+    IF _FILEEXISTS(f) THEN KILL f
+    IF w.id = WS_ACTIVE_ID THEN IF w.builtin THEN WSC.reapply = TRUE ELSE WSC.applyId = WS_home_ws$
+    WSC_rescan w.id
+    WSC_load WSC.sel
+    WSC.note = UCASE$(w.title) + _IIF(w.builtin, " IS AS DRAW SHIPS IT AGAIN", " DELETED")
+    WSCW_again TRUE, ""
+END SUB
 
-    x = WSC_PAD
-    DIALOG_draw_button_role WSC.ctx, x, bY, bw, 20, "NEW", DLG_BTN_PLAIN
-    IF DIALOG_hit%(WSC.ctx, x, bY, bw, 20) THEN WSC_cmd_new FALSE
-    x = x + bw + gap
-    DIALOG_draw_button_role WSC.ctx, x, bY, bw + 14, 20, "DUPLICATE", DLG_BTN_PLAIN
-    IF DIALOG_hit%(WSC.ctx, x, bY, bw + 14, 20) THEN WSC_cmd_new TRUE
-    x = x + bw + 14 + gap
-    IF isDef = 0 THEN
-        DIALOG_draw_button_role WSC.ctx, x, bY, bw, 20, "RENAME", DLG_BTN_PLAIN
-        IF DIALOG_hit%(WSC.ctx, x, bY, bw, 20) THEN WSC_cmd_rename
-    END IF
-    x = x + bw + gap
-    IF w.userFile THEN
-        DIALOG_draw_button_role WSC.ctx, x, bY, bw, 20, delLbl, DLG_BTN_PLAIN
-        IF DIALOG_hit%(WSC.ctx, x, bY, bw, 20) THEN WSC_cmd_delete
-    END IF
-
-    x = WSC.ctx.w - WSC_PAD - 56
-    DIALOG_draw_button_role WSC.ctx, x, bY, 56, 20, "CLOSE", DLG_BTN_PLAIN
-    IF DIALOG_hit%(WSC.ctx, x, bY, 56, 20) THEN WSC.ctx.done = TRUE
-    x = x - 56 - gap
-    DIALOG_draw_button_role WSC.ctx, x, bY, 56, 20, "USE", DLG_BTN_PLAIN
-    IF DIALOG_hit%(WSC.ctx, x, bY, 56, 20) THEN
-        IF WSC.dirty THEN ok = WSC_save%
-        WSC.applyId = WSC_ID
-        WSC.ctx.done = TRUE
-    END IF
-    IF isDef = 0 THEN
-        x = x - 56 - gap
-        DIALOG_draw_button_role WSC.ctx, x, bY, 56, 20, "SAVE", DLG_BTN_PLAIN
-        IF DIALOG_hit%(WSC.ctx, x, bY, 56, 20) THEN ok = WSC_save%
+SUB WSCW_click (ctx AS DIALOG_CTX, id AS STRING)
+    DIM i AS INTEGER, s AS STRING
+    IF LEFT$(id, 2) = "W_" THEN
+        i = VAL(MID$(id, 3))
+        IF i > 0 _ANDALSO (i <> WSC.sel _ORELSE WSC.isNew <> 0) THEN WSCW_go ctx, "W:" + WS_LIST(i).id
+    ELSEIF LEFT$(id, 2) = "T_" THEN
+        FOR i = 1 TO 7: IF EXPL_item$("PANELS|TOOLBOX|MENUS|BARS|KEYS|OPTIONS|DOCK", i) = MID$(id, 3) THEN WSC.tabIdx = i - 1
+        NEXT i
+        WSCW_again TRUE, ""
+    ELSEIF LEFT$(id, 4) = "ADD:" THEN
+        s = MID$(id, 5): WSCW_row_add s, "", ""
+        FOR i = 1 TO WSCR_N: IF WSCR_S(i) = s THEN id = WSCW_nm$(s) + "_K" + _TOSTR$(WSCW_row_no%(i))
+        NEXT i
+        WSC.keepAt = TRUE: WSCW_again FALSE, id
+    ELSEIF LEFT$(id, 2) = "X:" THEN
+        i = VAL(MID$(id, 3)): IF i < 1 _ORELSE i > WSCR_N THEN EXIT SUB
+        s = WSCR_S(i)
+        FOR i = i TO WSCR_N - 1: WSCR_S(i) = WSCR_S(i + 1): WSCR_K(i) = WSCR_K(i + 1): WSCR_V(i) = WSCR_V(i + 1): NEXT i
+        WSCR_N = WSCR_N - 1: WSCW_rows_store s: WSC.dirty = TRUE
+        WSC.keepAt = TRUE: WSCW_again FALSE, ""
+    ELSE
+        SELECT CASE id
+            CASE "NEW", "DUP": WSCW_go ctx, id
+            CASE "DEL"
+                IF WSC.isNew THEN WSC.dirty = FALSE: WSCW_go ctx, "W:" + WS_ACTIVE_ID ELSE WSC.ask = 2
+            CASE "OK": IF WSCW_save% THEN WSCW_again TRUE, ""
+            CASE "RESET": WSCW_use ctx, 0
+            CASE "CANCEL": WSCW_go ctx, "CLOSE"
+            CASE "E_TOOLBOX": WSCW_use ctx, BL_TOOLBOX
+            CASE "E_EDITBAR": WSCW_use ctx, BL_EDITBAR
+            CASE "E_ADVBAR": WSCW_use ctx, BL_ADVBAR
+            CASE "A_SAVE": WSC.ask = 0: IF WSCW_save% THEN WSCW_go ctx, WSC.pend
+            CASE "A_DROP"
+                WSC.dirty = FALSE
+                IF WSC.pend = "DUP" THEN IF WSC.isNew THEN WSC.pend = "NEW" ELSE WSC_load WSC.sel ' (a copy of what is in the file)
+                WSC.isNew = FALSE: WSCW_go ctx, WSC.pend
+            CASE "A_DEL": WSCW_delete
+            CASE "A_STAY": WSC.ask = 0
+        END SELECT
     END IF
 END SUB
 
+''
+' Line i of its section: the how manieth.
+FUNCTION WSCW_row_no% (i AS INTEGER)
+    DIM j AS INTEGER, n AS INTEGER
+    FOR j = 1 TO i: IF WSCR_S(j) = WSCR_S(i) THEN n = n + 1
+    NEXT j
+    WSCW_row_no% = n
+END FUNCTION
 
-' =============================================================================
-' The dialog
-' =============================================================================
+SUB WSCW_use (ctx AS DIALOG_CTX, editor AS INTEGER)
+    IF WSC.dirty THEN IF WSCW_save% = 0 THEN EXIT SUB
+    WSC.applyId = WSC_ID: WSC.openEditor = editor
+    ctx.done = TRUE
+END SUB
 
 SUB WSC_show_dialog ()
-    DIM dlgW AS INTEGER, dlgH AS INTEGER, k AS LONG, idle AS INTEGER, pmx AS INTEGER, pmy AS INTEGER, ok AS INTEGER
+    DIM ctx AS DIALOG_CTX, ok AS INTEGER, hit AS STRING, e AS STRING, d AS LONG, i AS LONG, isDef AS INTEGER, ids AS STRING, n AS INTEGER
+    d = _DEST
     BROWSER_suspend_for_modal
     MENUBAR_close_all
     IF WS_SCANNED = 0 THEN WS_scan
-
-    dlgW = WSC_W: dlgH = WSC_H
-    IF dlgW > SCRN.w& - 8 THEN dlgW = SCRN.w& - 8
-    IF dlgH > SCRN.h& - 8 THEN dlgH = SCRN.h& - 8
-    IF dlgW < 420 THEN dlgW = 420
-    IF dlgH < 220 THEN dlgH = 220
-    DIALOG_init WSC.ctx, dlgW, dlgH
-    WSC.contentX = WSC_LIST_W + 1
-    WSC.contentY = WSC_TITLE_H + WSC_TABS_H
-    WSC.contentW = dlgW - WSC_LIST_W - 2 - WSC_SCROLL_W
-    WSC.viewportH = dlgH - WSC.contentY - WSC_BAR_H - 1
-    WSC.tabIdx = WSC_TAB_PANELS
-    WSC.applyId = ""
-    WSC.reapply = FALSE
-    WSC.openEditor = 0
-    WSC.needsRedraw = TRUE
-    SW_init_state
+    WSC.tabIdx = WSC_TAB_PANELS: WSC.applyId = "": WSC.reapply = FALSE: WSC.openEditor = 0: WSC.ask = 0: WSC.pend = "": WSC.note = "": WSC.lst = "": WSC.keepAt = FALSE: WSC.scrollTo = 0: WSC.listTo = 0
     IF WS_listed%(WS_find%(WS_ACTIVE_ID)) THEN WSC_load WS_find%(WS_ACTIVE_ID) ELSE WSC_load _MAX(1, WS_find%(WS_home_ws$))
-
+    UXW_open ctx, WSCW_html$(TRUE), _MIN(WSC_W, SCRN.w& - 8), _MIN(WSC_H, SCRN.h& - 8), "CONFIGURE WORKSPACES"
+    IF UXW.frm = 0 THEN BROWSER_resume_after_modal: _DEST d: EXIT SUB
+    ARTW_start
+    UXW.escq = TRUE
+    WSCW_values: WSCW_list
     _KEYCLEAR
-    DO WHILE _MOUSEINPUT: LOOP
-    pmx = -1: pmy = -1
     DO
-        idle = TRUE
-        DIALOG_poll_mouse WSC.ctx
-        k = _KEYHIT
-        IF k = 27 THEN WSC.ctx.done = TRUE
-        IF WSC.ctx.mx <> pmx _ORELSE WSC.ctx.my <> pmy _ORELSE WSC.ctx.mb1 _ORELSE WSC.ctx.mwheel <> 0 _ORELSE WSC.ctx.justClicked THEN idle = FALSE
-        IF WSC.needsRedraw _ORELSE SETTINGS.needsRedraw THEN idle = FALSE: WSC.needsRedraw = FALSE: SETTINGS.needsRedraw = FALSE
-        pmx = WSC.ctx.mx: pmy = WSC.ctx.my
-        IF idle = 0 THEN
-            _DEST WSC.ctx.imgHandle
-            _FONT WSC.ctx.fontH
-            _PRINTMODE _KEEPBACKGROUND
-            DIALOG_draw_frame WSC.ctx, "WORKSPACES"
-            WSC_draw_list
-            WSC_draw_header
-            WSC_draw_content
-            WSC_draw_bar
-            WSC_handle_scroll
-            DIALOG_blit WSC.ctx
+        UXW_input ctx
+        IF ctx.closed THEN ctx.closed = FALSE: ctx.done = FALSE: WSCW_go ctx, "CLOSE"
+        hit = ""
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
+        LOOP
+        UX_use UXW.frm
+        WSCW_take
+        IF LEN(hit) THEN WSCW_click ctx, hit
+        IF UXW.esc THEN IF WSC.ask THEN WSC.ask = 0 ELSE WSCW_go ctx, "CLOSE"
+        IF UXW.ok _ANDALSO WSC.dirty <> 0 _ANDALSO WSC.ask = 0 THEN IF WSCW_save% THEN WSCW_again TRUE, ""
+        IF ctx.done THEN EXIT DO
+        ' ----- what the form says about it -----
+        isDef = WS_is_default%(WSC_ID): e = WSCW_err$
+        ARTW_put "ERR", _IIF(WSC.dirty, e, ""): ARTW_put "ASK", _TOSTR$(WSC.ask)
+        ARTW_put "CANSAVE", _IIF(WSC.dirty <> 0 _ANDALSO isDef = 0, "1", "0")
+        ARTW_put "CANUSE", _IIF(WSC.isNew = 0 _ANDALSO WSC_ID = WS_ACTIVE_ID, "0", "1")
+        n = 0: IF WSC.isNew = 0 _ANDALSO WSC.sel >= 1 _ANDALSO WSC.sel <= WS_COUNT THEN n = WSC.sel
+        IF n > 0 THEN
+            ARTW_put "CANDEL", _IIF(WS_LIST(n).userFile, "1", "0"): ARTW_put "DELT", _IIF(WS_LIST(n).builtin, "AS SHIPPED", "DELETE")
+            hit = UCASE$(WS_LIST(n).title)
         ELSE
-            _LIMIT 15
+            ARTW_put "CANDEL", "1": ARTW_put "DELT", "DELETE": hit = UCASE$(WSC_get$("WORKSPACE.NAME", "IT"))
         END IF
-    LOOP UNTIL WSC.ctx.done
-    DIALOG_cleanup WSC.ctx
+        ARTW_put "ASKT", hit + _IIF(WSC.ask = 2, _IIF(UX_get$("DELT") = "DELETE", ": DELETE ITS FILE?", ": DROP YOUR CHANGES AND TAKE THE ONE DRAW SHIPS?"), " HAS CHANGES YOU DID NOT SAVE")
+        ARTW_put "HK", WSC_hotkey_note$
+        ARTW_put "REST", _IIF(LEN(WSC.note) > 0, WSC.note, _IIF(WSC.dirty, "CHANGES NOT SAVED YET: THE DOT IN THE LIST", _IIF(isDef, "PICK ONE TO EDIT IT", "KEEP: LEAVE IT AS YOU HAVE IT")))
+        WSCW_list
+        ARTW_show ctx
+        IF WSC.scrollTo > 0 THEN i = UX_scroll&("BODY", WSC.scrollTo): WSC.scrollTo = 0
+        IF WSC.listTo > 0 THEN i = UX_scroll&("LIST", WSC.listTo): WSC.listTo = 0
+        IF LEN(DOCK_DUMP_PATH) THEN
+            ARTW.qx = _IIF(WSC.isNew, "(new)", WSC_ID) + " " + _TOSTR$(-(WSC.dirty <> 0)) + " " + _TOSTR$(WSC.ask) + " " + _TOSTR$(WSC.tabIdx) + " " + _TOSTR$(WSC_N)
+            ids = WSCW_qa_ids$
+            ARTW_dump ctx, "CONFIGURE_WORKSPACES", TRUE, "REST|HK|ASKT|DELT|CANUSE" + ids, "BODY|LIST|NEW|DUP|DEL|A_SAVE|A_DROP|A_DEL|A_STAY|E_TOOLBOX|T_PANELS|T_TOOLBOX|T_MENUS|T_BARS|T_KEYS|T_OPTIONS|T_DOCK|PL_DEFAULT|PL_NOW" + WSCW_qa_rows$ + ids
+        END IF
+    LOOP
+    ctx.result = FALSE
+    ARTW_dump ctx, "CONFIGURE_WORKSPACES", FALSE, "", ""
+    ARTW_end
+    UXW_close ctx
+    _DEST d
     INVALIDATE_scene
     BROWSER_resume_after_modal
 
@@ -1069,22 +916,23 @@ SUB WSC_show_dialog ()
     IF WSC.openEditor THEN TBED_open WSC.openEditor
 END SUB
 
-
 ''
-' "Customize Toolbars..." row (Toolbox / Bars tabs): save the edits, switch to
-' the selected workspace and open the editor on panel (BL_*).
-SUB WSC_editor_button (ctx AS DIALOG_CTX, cx AS INTEGER, y AS INTEGER, cw AS INTEGER, panel AS INTEGER)
-    DIM v AS INTEGER, ok AS INTEGER
-    v = -1
-    SW_TOOLTIP$ = "Close this and edit the buttons in the Customize Toolbars window: any tool or command, in any order (switches to this workspace)"
-    SW_draw_btn_group ctx, cx, y, cw, v, "Customize Toolbars...", "Editor"
-    IF SW_btn_group_input%(ctx, cx, y, cw, v, "Customize Toolbars...") THEN
-        IF WSC.dirty THEN ok = WSC_save%
-        WSC.applyId = WS_LIST(WSC.sel).id
-        WSC.openEditor = panel
-        ctx.done = TRUE
-    END IF
-END SUB
+' QA: the names of the tab's controls (a segmented one: NAME_VALUE too), the list's rows, the ADD / X buttons.
+FUNCTION WSCW_qa_ids$ ()
+    DIM i AS INTEGER, r AS STRING
+    FOR i = 1 TO WSCF_N
+        r = r + "|" + WSCF(i).nm
+        IF WSCF(i).kind = WSCF_SEG THEN r = r + "|" + WSCF(i).nm + "_KEEP|" + WSCF(i).nm + _IIF(INSTR(WSCF(i).nm, "COLUMNS") > 0, "_2|" + WSCF(i).nm + "_3", _IIF(RIGHT$(WSCF(i).nm, 5) = "_DOCK", "_LEFT|" + WSCF(i).nm + "_RIGHT", "_SHOW|" + WSCF(i).nm + "_HIDE"))
+    NEXT i
+    WSCW_qa_ids$ = r
+END FUNCTION
+
+FUNCTION WSCW_qa_rows$ ()
+    DIM i AS INTEGER, r AS STRING
+    FOR i = 1 TO WS_COUNT: r = r + "|W_" + _TOSTR$(i): NEXT i
+    FOR i = 1 TO WSCR_N: r = r + "|X:" + _TOSTR$(i): NEXT i
+    WSCW_qa_rows$ = r + "|ADD:KEYS|ADD:OPTIONS|ADD:DOCK|ADD:FLOAT|ADD:MENUS.HIDE_ITEMS"
+END FUNCTION
 
 
 ' =============================================================================
@@ -1155,195 +1003,77 @@ END SUB
 ' =============================================================================
 
 ''
-' On exit (action 212), when the CURRENT workspace is the active one and was
-' changed this session (WS_CURRENT_DIRTY), offer to save it under a name, and
-' to start in it next time. A blank name (or Esc) skips - CURRENT itself is
-' kept either way. Off with WORKSPACE_SAVE_PROMPT=0 (or its own checkbox).
-SUB WS_exit_prompt ()
-    DIM nm AS STRING, errMsg AS STRING, id AS STRING
-    DIM makeDef AS INTEGER, noMore AS INTEGER, ok AS INTEGER, idx AS INTEGER
-
+' On exit (action 212), when the CURRENT workspace is the active one and was changed this session
+' (WS_CURRENT_DIRTY), SAVE YOUR WORKSPACE offers to keep it under a name, and to start in it next
+' time. CURRENT itself is kept either way. FALSE = BACK TO DRAW: do not quit. Off with
+' WORKSPACE_SAVE_PROMPT=0 (or its own tick).
+FUNCTION WS_exit_prompt% ()
+    DIM ctx AS DIALOG_CTX, h AS STRING, hit AS STRING, nm AS STRING, e AS STRING, id AS STRING, idx AS INTEGER, ok AS INTEGER, d AS LONG, sure AS STRING, note AS STRING, leave AS INTEGER
+    WS_exit_prompt% = TRUE
     WS_panels_poll TRUE ' a panel change not saved yet goes into the workspace (and marks CURRENT changed)
-    IF CFG.WORKSPACE_SAVE_PROMPT% = 0 THEN EXIT SUB
-    IF WS_CURRENT_DIRTY = 0 THEN EXIT SUB
-    IF WS_ACTIVE_ID <> WS_CURRENT_ID$ THEN EXIT SUB
-    IF ENVIRON$("DRAW_HEADLESS") = "1" THEN EXIT SUB
+    IF CFG.WORKSPACE_SAVE_PROMPT% = 0 THEN EXIT FUNCTION
+    IF WS_CURRENT_DIRTY = 0 THEN EXIT FUNCTION
+    IF WS_ACTIVE_ID <> WS_CURRENT_ID$ THEN EXIT FUNCTION
+    IF ENVIRON$("DRAW_HEADLESS") = "1" THEN EXIT FUNCTION
 
-    makeDef = TRUE
-    noMore = FALSE
+    d = _DEST
+    h = "<style>" + ARTW_css$ + "</style><form id='SAVE_YOUR_WORKSPACE'><div class='sum'>YOU CHANGED THE LAYOUT. KEEP IT AS A WORKSPACE?</div>"
+    h = h + ARTW_row$("NAME", "<input type='text' id='WSNAME' name='WSNAME' maxlength='" + _TOSTR$(WS_NAME_MAX) + "' placeholder='MY WORKSPACE' status='AS THE MENU AND THE SWITCHER WILL SHOW IT'>", "", "")
+    h = h + ARTW_row$("START", ARTW_check$("STARTIN", "DRAW STARTS IN IT FROM NOW ON", "THE ONE DRAW OPENS WITH", ""), "", "")
+    h = h + ARTW_row$("NEXT TIME", ARTW_check$("NOMORE", "DON'T ASK ME AGAIN", "SETTINGS TURNS IT ON AGAIN", ""), "", "") + "<div class='fill'></div>"
+    h = h + ARTW_foot2$("SAVE", "KEEPS IT UNDER THIS NAME, THEN DRAW QUITS", "ERR = '' AND WSNAME <> ''", "DON'T SAVE", "DRAW QUITS. THE LAYOUT STAYS AS CURRENT", "", "BACK TO DRAW", "DRAW DOES NOT QUIT (ESC)", " ") + "</form>"
+    UXW_open ctx, h, 380, 188, "SAVE YOUR WORKSPACE"
+    IF UXW.frm = 0 THEN _DEST d: EXIT FUNCTION
+    ARTW_start
+    UX_set "STARTIN", "-1"
+    UXW_show ctx
+    ARTW.focus = "WSNAME"
+    _KEYCLEAR
     DO
-        nm = WS_exit_prompt_dialog$(nm, errMsg, makeDef, noMore)
-        errMsg = ""
-        IF noMore THEN CFG.WORKSPACE_SAVE_PROMPT% = FALSE
-        nm = _TRIM$(nm)
-        IF LEN(nm) = 0 THEN EXIT SUB ' skipped: CURRENT stays as it is
-        id = WSC_id_for_name$(nm)
-        IF LEN(id) = 0 THEN
-            errMsg = "'" + nm + "' IS BUILT IN - CHOOSE ANOTHER NAME."
-            _CONTINUE
+        UXW_input ctx
+        hit = ""
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN hit = UCASE$(UX_EVENT.target)
+        LOOP
+        IF hit = "OK" THEN UXW.ok = TRUE
+        IF hit = "CANCEL" THEN ctx.done = TRUE: ctx.result = FALSE
+        IF hit = "RESET" THEN leave = TRUE: ctx.done = TRUE
+        nm = _TRIM$(UX_get$("WSNAME")): e = ""
+        id = "": IF LEN(nm) THEN id = WSC_id_for_name$(nm)
+        idx = 0: IF LEN(id) THEN idx = WS_find%(id)
+        IF idx > 0 THEN IF WS_LIST(idx).builtin THEN id = "": idx = 0
+        IF LEN(nm) > 0 _ANDALSO LEN(id) = 0 THEN e = UCASE$(nm) + " IS BUILT IN: CHOOSE ANOTHER NAME"
+        IF UXW.ok _ANDALSO ctx.done = 0 _ANDALSO LEN(id) > 0 THEN
+            IF idx > 0 _ANDALSO sure <> id THEN
+                sure = id: note = UCASE$(WS_LIST(idx).title) + " EXISTS: SAVE AGAIN TO REPLACE IT"
+            ELSE
+                WSC_load WS_find%(WS_CURRENT_ID$)
+                WSC_ID = id
+                WSC_set "WORKSPACE.NAME", nm
+                WSC_set "WORKSPACE.DESCRIPTION", "Saved from CURRENT"
+                ok = WSC_save%
+                WSC.reapply = FALSE
+                IF ok THEN leave = TRUE: ctx.done = TRUE: ctx.result = TRUE ELSE note = "COULD NOT WRITE THE FILE"
+            END IF
         END IF
-        idx = WS_find%(id)
-        IF idx > 0 THEN
-            POINTER_hide_for_dialog
-            ok = DRAW_confirm%("Save Workspace", "A workspace named '" + WS_LIST(idx).title + "' exists. Replace it with this layout?")
-            POINTER_show_after_dialog
-            MOUSE_cleanup_after_dialog FALSE
-            IF ok = 0 THEN _CONTINUE
-        END IF
-        idx = WS_find%(WS_CURRENT_ID$)
-        WSC_load idx
-        WSC_ID = id
-        WSC_set "WORKSPACE.NAME", nm
-        WSC_set "WORKSPACE.DESCRIPTION", "Saved from CURRENT"
-        ok = WSC_save%
-        WSC.reapply = FALSE
-        IF ok = 0 THEN errMsg = "COULD NOT SAVE THE WORKSPACE - TRY ANOTHER NAME.": _CONTINUE
-        IF makeDef THEN CFG.WORKSPACE$ = id ' DRAW starts in it next time
-        _LOGINFO "WORKSPACE: CURRENT saved as '" + nm + "' (" + id + ")" + _IIF(makeDef, ", the startup workspace", "")
-        EXIT DO
+        IF LEN(sure) > 0 _ANDALSO id <> sure THEN sure = "": note = ""
+        ARTW_put "ERR", e
+        ARTW_put "REST", _IIF(LEN(note) > 0, note, "THE LAYOUT IS KEPT AS CURRENT EITHER WAY")
+        IF ctx.done THEN EXIT DO
+        IF LEN(note) THEN UX_host_status "" ' (over the button's own hint)
+        ARTW_show ctx
+        ARTW_dump ctx, "SAVE_YOUR_WORKSPACE", TRUE, "WSNAME|STARTIN|NOMORE|REST", "WSNAME|STARTIN|NOMORE"
     LOOP
-END SUB
-
-
-''
-' The exit prompt's dialog: a name field, "make default" and "don't show
-' again" checkboxes, OK. Returns the name ("" = skip; Esc skips too).
-FUNCTION WS_exit_prompt_dialog$ (startName AS STRING, errMsg AS STRING, makeDef AS INTEGER, noMore AS INTEGER)
-    DIM ctx  AS DIALOG_CTX
-    DIM dlgW AS INTEGER, dlgH AS INTEGER, padX AS INTEGER, y AS INTEGER, lh AS INTEGER
-    DIM fldX AS INTEGER, fldW AS INTEGER, yName AS INTEGER, yDef AS INTEGER, yHint AS INTEGER, yBtns AS INTEGER
-    DIM k AS LONG, tiAte AS INTEGER, skip AS INTEGER, chg AS INTEGER
-
-    CONST WS_NAME_MAX = 32 ' workspace names: the menu, switcher and status badge show them
-    DIM l1 AS STRING, l2 AS STRING, lHint AS STRING
-    l1 = "YOUR CURRENT WORKSPACE LAYOUT HAS BEEN MODIFIED FROM THE DEFAULT."
-    l2 = "IF YOU WOULD LIKE TO SAVE IT ENTER A NAME. LEAVE IT BLANK TO SKIP."
-    lHint = "(YOU CAN SWITCH TO ANY WORKSPACE AND COME BACK TO YOURS LATER - PLEASE SEE THE MANUAL)"
-
-    ' As wide as the longest line (in the dialog's own font), no wider
-    padX = 12: lh = 11
-    DIM mFont AS LONG, mImg AS LONG, mW AS INTEGER
-    mW = 0
-    mFont = _LOADFONT(THEME_font_path$(THEME.GLOBAL_FONT_FILE$), THEME.DIALOG_font_size%, "DONTBLEND")
-    mImg = _NEWIMAGE(8, 8, 32)
-    IF mFont > 0 _ANDALSO mImg < -1 THEN
-        _FONT mFont, mImg
-        mW = _PRINTWIDTH(lHint, mImg)
-        IF _PRINTWIDTH(l1, mImg) > mW THEN mW = _PRINTWIDTH(l1, mImg)
-        IF _PRINTWIDTH(l2, mImg) > mW THEN mW = _PRINTWIDTH(l2, mImg)
-        IF LEN(errMsg) _ANDALSO _PRINTWIDTH(errMsg, mImg) > mW THEN mW = _PRINTWIDTH(errMsg, mImg)
-        _FONT 16, mImg
-    END IF
-    IF mImg < -1 THEN _FREEIMAGE mImg
-    IF mFont > 0 THEN _FREEFONT mFont
-    IF mW < 240 THEN mW = 320 ' (font not measurable: a safe width)
-    dlgW = mW + 2 * padX + 4
-
-    y = THEME.DIALOG_title_height% + 10
-    yName = y + lh * 3 + 6
-    yDef = yName + 22
-    yHint = yDef + 22
-    yBtns = yHint + lh + 12
-    dlgH = yBtns + 28
-    POINTER_hide_for_dialog
-    DIALOG_init ctx, dlgW, dlgH
-
-    ' One-line text field (QB64_GJ_LIB TEXT_INPUT) in DRAW's theme font,
-    ' measured proportionally - as the AI dialog's prompt field
-    DIM tiOldId AS INTEGER, tiOldW AS INTEGER, tiOldH AS INTEGER
-    tiOldId = TI_fontID: tiOldW = TI_fontW: tiOldH = TI_fontH
-    DIM tiFont AS LONG, tiSize AS INTEGER, tiW AS INTEGER, tiH AS INTEGER, probe AS LONG
-    tiSize = THEME.GLOBAL_FONT_SIZE%
-    IF tiSize < 1 THEN tiSize = 8
-    tiFont = _LOADFONT(THEME_font_path$(THEME.GLOBAL_FONT_FILE$), tiSize, "DONTBLEND")
-    IF tiFont > 0 THEN
-        probe = _FONT
-        _FONT tiFont
-        tiW = _PRINTWIDTH("n")
-        tiH = _FONTHEIGHT(tiFont)
-        IF probe > 0 THEN _FONT probe
-    END IF
-    IF tiFont <= 0 _ORELSE tiW < 1 _ORELSE tiH < 1 THEN
-        IF tiFont > 0 THEN _FREEFONT tiFont
-        tiFont = 8: tiW = 8: tiH = 8
-    END IF
-    TI_set_font 8, tiW, tiH
-
-    fldX = padX + 62
-    fldW = dlgW - fldX - padX
-
-    DIM ti AS INTEGER
-    ti = TI_create%(fldX, yName, fldW, 14)
-    IF ti > 0 THEN
-        TI_inputs(ti).multiline = FALSE
-        TI_inputs(ti).proportional = TRUE
-        TI_inputs(ti).placeholder = "MY WORKSPACE"
-        TI_inputs(ti).maxLen = WS_NAME_MAX
-        TI_inputs(ti).theme.fontHandle = tiFont
-        TI_inputs(ti).theme.fontW = tiW
-        TI_inputs(ti).theme.fontH = tiH
-        TI_inputs(ti).theme.bgColor = THEME.DIALOG_field_bg~&
-        TI_inputs(ti).theme.focusBgColor = THEME.DIALOG_field_active_bg~&
-        TI_inputs(ti).theme.borderColor = THEME.DIALOG_field_border~&
-        TI_inputs(ti).theme.focusBorderColor = THEME.DIALOG_field_active_border~&
-        TI_inputs(ti).theme.textColor = THEME.DIALOG_field_fg~&
-        TI_inputs(ti).theme.cursorColor = THEME.DIALOG_field_active_fg~&
-        TI_inputs(ti).theme.selectionColor = THEME.DIALOG_field_selection_bg~&
-        TI_inputs(ti).theme.placeholderColor = THEME.DIALOG_field_hint_fg~&
-        TI_set_text ti, startName
-        TI_set_focus ti
-    END IF
-
-    skip = FALSE
-    DO
-        DIALOG_poll_mouse ctx
-        TI_tick
-        k = _KEYHIT
-        ' the field gets every key but the two the dialog owns (Enter = OK, Esc = skip)
-        tiAte = FALSE
-        IF ti > 0 _ANDALSO k <> 0 _ANDALSO k <> 13 _ANDALSO k <> 27 _ANDALSO TI_focusedId = ti THEN tiAte = (TI_process_key%(k) <> 0)
-        IF k = 13 _ANDALSO _NEGATE tiAte THEN ctx.done = TRUE
-        IF k = 27 THEN skip = TRUE: ctx.done = TRUE
-        IF ctx.closed THEN skip = TRUE ' (its [x]: as Esc)
-
-        DIALOG_draw_frame ctx, "Save Your Workspace"
-        DIALOG_draw_label ctx, padX, y, l1
-        DIALOG_draw_label ctx, padX, y + lh + 4, l2
-        IF LEN(errMsg) THEN
-            COLOR THEME.DIALOG_warning_fg~&
-            _UPRINTSTRING (padX, y + lh * 2 + 8), errMsg
+    IF leave THEN
+        IF ARTW_on%("NOMORE") THEN CFG.WORKSPACE_SAVE_PROMPT% = FALSE
+        IF ctx.result THEN
+            IF ARTW_on%("STARTIN") THEN CFG.WORKSPACE$ = id ' DRAW starts in it next time
+            _LOGINFO "WORKSPACE: CURRENT saved as '" + nm + "' (" + id + ")" + _IIF(ARTW_on%("STARTIN"), ", the startup workspace", "")
         END IF
-
-        DIALOG_draw_label ctx, padX, yName + 3, "WORKSPACE:"
-        IF ti > 0 THEN
-            TI_process_mouse ctx.mx, ctx.my, ctx.justClicked
-            DIM oldFont AS LONG
-            oldFont = _FONT
-            _FONT tiFont
-            TI_render ti, 0, 0
-            _FONT oldFont
-        END IF
-
-        SW_draw_checkbox ctx, padX, yDef, "Make this my default workspace", makeDef
-        chg = SW_checkbox_input%(ctx, padX, yDef, "", makeDef)
-        DIALOG_draw_label ctx, padX, yHint, lHint
-
-        SW_draw_checkbox ctx, padX, yBtns, "Don't show me this prompt again", noMore
-        chg = SW_checkbox_input%(ctx, padX, yBtns, "", noMore)
-        DIALOG_draw_button_role ctx, dlgW - padX - 80, yBtns, 80, 20, "OK", DLG_BTN_PLAIN
-        IF DIALOG_hit%(ctx, dlgW - padX - 80, yBtns, 80, 20) THEN ctx.done = TRUE
-
-        DIALOG_blit ctx
-        _LIMIT CFG.FPS_DIALOG%
-    LOOP UNTIL ctx.done
-
-    IF ti > 0 THEN
-        IF skip = 0 THEN WS_exit_prompt_dialog$ = TI_get_text$(ti)
-        TI_destroy ti
     END IF
-    TI_set_font tiOldId, tiOldW, tiOldH
-    IF tiFont > 16 THEN _FREEFONT tiFont
-    DIALOG_cleanup ctx
-    POINTER_show_after_dialog
-    MOUSE_cleanup_after_dialog FALSE
+    ARTW_dump ctx, "SAVE_YOUR_WORKSPACE", FALSE, "", ""
+    ARTW_end
+    UXW_close ctx
+    _DEST d
+    WS_exit_prompt% = leave
 END FUNCTION

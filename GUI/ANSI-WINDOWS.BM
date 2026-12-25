@@ -1,0 +1,207 @@
+$INCLUDEONCE
+' =============================================================================
+' GUI/ANSI-WINDOWS.BM - the IMPORT ANSI and EXPORT ANSI windows, on GUI/ART-WINDOW
+' (Rick 2026-12-25: joined buttons, a tick and a box for any other number).
+' What they choose goes into ANS_IMP_* / ANS_EXPORT (OUTPUT/FILE-ANS.BI).
+' =============================================================================
+
+' =============================================================================
+' IMPORT ANSI
+' =============================================================================
+
+FUNCTION ANSW_import_html$ (hasSel AS INTEGER)
+    DIM r AS STRING, f AS STRING, p AS STRING
+    f = _IIF(ANS_IMPORT_GLYPHS > 0, "DRAWN IN ITS OWN FONT (" + _TOSTR$(ANS_IMPORT_GLYPHS) + " CHARACTERS, " + _TOSTR$(ANS_IMPORT_FONTH) + " PX), WHICH GOES INTO YOUR FONTS TOO", "THIS FILE HAS NO FONT IN IT")
+    p = _IIF(ANS_IMPORT_HASPAL, "ITS OWN 16 COLORS, WHICH GO INTO YOUR PALETTES TOO", "THIS FILE HAS NO PALETTE IN IT")
+    r = ARTW_seg_row$("CW", "WIDTH", "8|9", "8PX|9PX", "A CHARACTER IS 8 PIXELS WIDE|VGA'S 9: LINES STAY JOINED", "", "")
+    r = r + ARTW_seg_row$("ASP", "ASPECT", "100|120", "SQUARE|DOS 1.2", "SQUARE PIXELS|TALLER, AS A DOS SCREEN SHOWED IT", "", "")
+    r = r + ARTW_pick_row$("SC", "SCALE", "1|2|3|4", "1X|2X|3X|4X", "HOW MANY PIXELS A PIXEL BECOMES", "")
+    r = r + ARTW_seg_row$("INTO", "INTO", "0|1|2", "DOCUMENT|NEW LAYER|SELECTION", "A NEW DOCUMENT AS BIG AS THE ART|A LAYER ON TOP, IN THE MIDDLE OF THE CANVAS|" + _IIF(hasSel, "MADE TO FIT THE SELECTION", "THERE IS NO SELECTION"), _IIF(hasSel, "", "001"), "")
+    r = r + ARTW_row$("USE", ARTW_check$("OWNF", "ITS OWN FONT", f, "HASF = 1") + ARTW_check$("OWNP", "ITS OWN COLORS", p, "HASP = 1"), "", "")
+    r = r + ARTW_row$("PART", ARTW_check$("RGN", "ONLY A REGION", "TICK IT, THEN DRAG A BOX ON THE PICTURE", ""), "", "")
+    r = r + "<input type='hidden' name='HASF' value='" + _IIF(ANS_IMPORT_GLYPHS > 0, "1", "0") + "'><input type='hidden' name='HASP' value='" + _IIF(ANS_IMPORT_HASPAL, "1", "0") + "'>"
+    ANSW_import_html$ = ARTW_html$("IMPORT_ANSI", r, "WHAT COMES IN", 3, "IMPORT", "BRING IT IN", "WHEEL ZOOMS, DRAG MOVES IT", "")
+END FUNCTION
+
+SUB ANSW_import_defaults (hasSel AS INTEGER)
+    ARTW_put "CW", "8": ARTW_put "ASP", "100": ARTW_pick_put "SC", "1|2|3|4", 1
+    ARTW_put "INTO", _IIF(hasSel, "2", "0")
+    ARTW_put "OWNF", _IIF(ANS_IMPORT_GLYPHS > 0, "-1", "0"): ARTW_put "OWNP", _IIF(ANS_IMPORT_HASPAL, "-1", "0"): ARTW_put "RGN", "0"
+END SUB
+
+''
+' IMPORT ANSI for the parsed art (ANS_CELLS) of file filename. TRUE = IMPORT was pressed.
+FUNCTION ANSI_import_dialog% (filename AS STRING)
+    DIM ctx AS DIALOG_CTX, hasSel AS INTEGER, img AS LONG, was AS STRING, k AS STRING, cw AS INTEGER, asp AS INTEGER, sc AS LONG, into AS INTEGER
+    DIM c0 AS LONG, r0 AS LONG, c1 AS LONG, r1 AS LONG, w AS LONG, h AS LONG, cols AS LONG, grows AS LONG, d AS LONG, e AS STRING, r AS INTEGER, cellH AS INTEGER, t AS STRING
+    hasSel = SELECTION_has_active%
+    ANS_IMPORT_DO_FONT = FALSE: ANS_IMPORT_DO_PAL = FALSE: ANS_IMP_RGN_ON = FALSE
+    UXW_open ctx, ANSW_import_html$(hasSel), 600, 316, "IMPORT ANSI"
+    IF UXW.frm = 0 THEN EXIT FUNCTION
+    d = _DEST
+    ARTW_start
+    ANSW_import_defaults hasSel
+    DO
+        ARTW_input ctx
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN
+                SELECT CASE UCASE$(UX_EVENT.target)
+                    CASE "OK": UXW.ok = TRUE
+                    CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                    CASE "RESET": ANSW_import_defaults hasSel: ARTW.boxHas = FALSE: ARTW_fit
+                END SELECT
+            END IF
+        LOOP
+        ARTW_pick_sync "SC", "1|2|3|4", 1
+        IF ARTW_on%("SCX") THEN e = ARTW_num_err$("SCN", "SCALE", 1, 8) ELSE e = ""
+        ARTW_put "ERR", e
+        cw = VAL(UX_get$("CW")): asp = VAL(UX_get$("ASP")): into = VAL(UX_get$("INTO"))
+        IF LEN(e) = 0 THEN sc = _MAX(1, _MIN(8, ARTW_pick_val&("SC")))
+        IF ARTW.boxOn <> ARTW_on%("RGN") THEN ARTW.boxOn = ARTW_on%("RGN"): ARTW.paint = TRUE
+        ANS_IMP_OWNFONT = ARTW_on%("OWNF"): ANS_IMP_STDPAL = (ANS_IMPORT_HASPAL <> 0 _ANDALSO ARTW_on%("OWNP") = 0)
+        k = UX_get$("CW") + UX_get$("ASP") + UX_get$("OWNF") + UX_get$("OWNP")
+        IF k <> was THEN
+            was = k: SAFE_FREEIMAGE img
+            img = ANS_render_cells_image&(ANS_MODE_RGB, ANS_IMPORT_FONT8X8, cw, asp, 1)
+            ARTW.paint = TRUE
+        END IF
+        cols = ANS_GRID_COLS: grows = ANS_GRID_ROWS
+        IF ARTW.boxOn _ANDALSO ARTW.boxHas THEN ARTW_cells_of cols, grows, c0, r0, c1, r1: cols = c1 - c0 + 1: grows = r1 - r0 + 1
+        cellH = ANS_import_cell_h%
+        w = cols * cw * sc: h = CLNG(grows * cellH * sc * asp / 100)
+        ARTW_put "SUM1", SETUX_html$(ANSW_name$(filename)) + ", " + UCASE$(ANS_IMPORT_FMT) + ", " + _TOSTR$(cols) + " X " + _TOSTR$(grows) + " CELLS"
+        SELECT CASE into
+            CASE ANS_TARGET_LAYER: t = "A NEW LAYER"
+            CASE ANS_TARGET_SEL: t = "THE SELECTION"
+            CASE ELSE: t = "A NEW DOCUMENT"
+        END SELECT
+        ARTW_put "SUM2", _TOSTR$(w) + " X " + _TOSTR$(h) + " PIXELS, INTO " + t
+        ARTW_put "SUM3", _IIF(into = ANS_TARGET_DOC, "THE DOCUMENT THAT IS OPEN GOES AWAY", "")
+        ARTW_draw img, 0, ANS_GRID_COLS, ANS_GRID_ROWS
+        IF UXW.ok _ANDALSO ctx.done = 0 _ANDALSO LEN(e) = 0 THEN ctx.done = TRUE: ctx.result = TRUE
+        ARTW_show ctx
+        ARTW_dump ctx, "IMPORT_ANSI", (ctx.done = 0), "CW|ASP|SC|SCX|SCN|INTO|OWNF|OWNP|RGN", "CW_8|CW_9|ASP_100|ASP_120|SC_1|SC_2|SC_3|SC_4|SCX|SCN|INTO_0|INTO_1|INTO_2|OWNF|OWNP|RGN"
+    LOOP UNTIL ctx.done
+    r = ctx.result
+    IF r THEN
+        ANS_IMP_CELLW = cw: ANS_IMP_ASPECT = asp: ANS_IMP_SCALE = sc: ANS_IMP_TARGET = into
+        ANS_IMPORT_DO_FONT = (ANS_IMPORT_GLYPHS > 0 _ANDALSO ANS_IMP_OWNFONT <> 0): ANS_IMPORT_DO_PAL = (ANS_IMPORT_HASPAL <> 0 _ANDALSO ANS_IMP_STDPAL = 0)
+        IF ARTW.boxOn _ANDALSO ARTW.boxHas THEN ANS_IMP_RGN_ON = TRUE: ANS_IMP_RGN_C0 = c0: ANS_IMP_RGN_R0 = r0: ANS_IMP_RGN_C1 = c1: ANS_IMP_RGN_R1 = r1
+    ELSE
+        ANS_IMP_OWNFONT = FALSE: ANS_IMP_STDPAL = FALSE
+    END IF
+    SAFE_FREEIMAGE img
+    ARTW_end
+    UXW_close ctx
+    _DEST d
+    ANSI_import_dialog% = r
+END FUNCTION
+
+''
+' A path's file name.
+FUNCTION ANSW_name$ (p AS STRING)
+    ANSW_name$ = MID$(p, _MAX(_INSTRREV(p, "/"), _INSTRREV(p, "\")) + 1)
+END FUNCTION
+
+' =============================================================================
+' EXPORT ANSI
+' =============================================================================
+
+FUNCTION ANSW_export_html$ (hasSel AS INTEGER)
+    DIM r AS STRING
+    r = ARTW_seg_row$("FROM", "FROM", "0|1|2", "CANVAS|LAYER|SELECTION", "EVERYTHING THAT SHOWS|THE CURRENT LAYER|" + _IIF(hasSel, "WHAT IS SELECTED", "THERE IS NO SELECTION"), _IIF(hasSel, "", "001"), "")
+    r = r + ARTW_seg_row$("MODE", "COLORS", "0|1|2|3", "16|ICE|256|24-BIT", "16 TEXT COLORS, 8 BACKGROUNDS: PLAYS ANYWHERE|16 TEXT COLORS AND 16 BACKGROUNDS|A TERMINAL'S 256 COLORS|EVERY COLOR AS IT IS", "", "")
+    r = r + ARTW_pick_row$("COLS", "COLUMNS", "40|80|120|132|160", "40|80|120|132|160", "HOW MANY CHARACTERS WIDE", "CELL = '1'")
+    r = r + ARTW_seg_row$("CELL", "CELLS", "1|0", "1 CELL = 8PX|1PX = 1 CELL", "LIKE A TEXT SCREEN|EVERY PIXEL IS A COLUMN: AS WIDE AS THE PICTURE", "", "")
+    r = r + ARTW_seg_row$("FNT", "FONT", "16|8", "VGA 8X16|VGA 8X8", "25 ROWS A SCREEN|50 ROWS A SCREEN: TWICE THE DETAIL DOWN", "", "")
+    r = r + ARTW_seg_row$("ENC", "ENCODE", "DOS|UTF8", "DOS CP437|UTF-8", "FOR ANSI VIEWERS AND BBSES, WITH SAUCE|FOR TODAY'S TERMINALS: A .UTF8ANS FILE", "", "")
+    ANSW_export_html$ = ARTW_html$("EXPORT_ANSI", r, "WHAT IT MAKES", 2, "EXPORT...", "CHOOSE WHERE", "DRAG THE LINE: YOUR PICTURE LEFT, THE ANSI RIGHT", "")
+END FUNCTION
+
+''
+' COLUMNS as wide as the source (8 px, or a pixel, a column).
+FUNCTION ANSW_auto_cols& (cell AS INTEGER)
+    ANSW_auto_cols& = _MAX(1, _IIF(cell = ANS_CELLMODE_BLOCK, ANS_SRC_W \ ANS_CELL_W, ANS_SRC_W))
+END FUNCTION
+
+''
+' EXPORT ANSI: the choices into ANS_EXPORT. TRUE = EXPORT was pressed.
+FUNCTION ANSI_export_dialog%
+    DIM ctx AS DIALOG_CTX, hasSel AS INTEGER, src AS LONG, img AS LONG, d AS LONG, r AS INTEGER, e AS STRING, k AS STRING, wasSrc AS INTEGER, wasGrid AS STRING, wasImg AS STRING
+    DIM from AS INTEGER, mode AS INTEGER, cell AS INTEGER, f8 AS INTEGER, cols AS LONG, grows AS LONG, most AS LONG, rst AS INTEGER, t AS STRING
+    hasSel = SELECTION_has_active%
+    UXW_open ctx, ANSW_export_html$(hasSel), 640, 330, "EXPORT ANSI"
+    IF UXW.frm = 0 THEN EXIT FUNCTION
+    d = _DEST
+    ARTW_start: ARTW.split = 0.5: wasSrc = -1
+    ARTW_put "FROM", _IIF(hasSel, "2", "0"): ARTW_put "CELL", _IIF(ANSW_EXPORTED <> 0 _ANDALSO ANS_EXPORT.cellMode = ANS_CELLMODE_PERPIXEL, "0", "1")
+    ARTW_put "FNT", _IIF(ANS_EXPORT.font8x8, "8", "16"): ARTW_put "ENC", _IIF(ANS_EXPORT.utf8, "UTF8", "DOS"): ARTW_put "MODE", "0"
+    DO
+        ARTW_input ctx
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN
+                SELECT CASE UCASE$(UX_EVENT.target)
+                    CASE "OK": UXW.ok = TRUE
+                    CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                    CASE "RESET": rst = TRUE
+                END SELECT
+            END IF
+        LOOP
+        IF rst THEN
+            ARTW_put "FROM", _IIF(hasSel, "2", "0"): ARTW_put "CELL", "1": ARTW_put "FNT", "16": ARTW_put "ENC", "DOS"
+            ARTW_fit: ARTW.split = 0.5: wasSrc = -1: rst = FALSE
+        END IF
+        from = VAL(UX_get$("FROM"))
+        IF from <> wasSrc THEN ' (another picture: its own colors and width)
+            wasSrc = from: ANS_EXPORT.source = from
+            SAFE_FREEIMAGE src
+            src = ANS_get_source_image&(from)
+            ARTW_put "MODE", _TOSTR$(ANS_detect_palette%(src))
+            ARTW_pick_put "COLS", "40|80|120|132|160", ANSW_auto_cols&(ANS_CELLMODE_BLOCK)
+            wasGrid = "": ARTW_fit
+        END IF
+        ARTW_pick_sync "COLS", "40|80|120|132|160", 80
+        mode = VAL(UX_get$("MODE")): cell = VAL(UX_get$("CELL")): f8 = (UX_get$("FNT") = "8")
+        most = _MAX(320, ANSW_auto_cols&(ANS_CELLMODE_BLOCK)): e = ""
+        IF cell = ANS_CELLMODE_PERPIXEL THEN
+            cols = ANSW_auto_cols&(cell)
+        ELSE
+            IF ARTW_on%("COLSX") THEN e = ARTW_num_err$("COLSN", "COLUMNS", 1, most)
+            IF LEN(e) = 0 THEN cols = _MAX(1, _MIN(most, ARTW_pick_val&("COLS")))
+        END IF
+        ARTW_put "ERR", e
+        IF src >= -1 THEN EXIT DO ' (no memory for the picture: nothing to export)
+        grows = _MAX(1, INT(cols * (ANS_SRC_H / _MAX(1, ANS_SRC_W)) * (ANS_CELL_W / _IIF(f8, ANS_CELL_H8, ANS_CELL_H16)) + 0.5))
+        k = _TOSTR$(cols) + "," + _TOSTR$(grows)
+        IF k <> wasGrid THEN ANS_build_cells src, CINT(cols), CINT(grows): wasGrid = k: wasImg = ""
+        k = _TOSTR$(mode) + "," + _TOSTR$(f8)
+        IF k <> wasImg THEN
+            SAFE_FREEIMAGE img
+            img = ANS_render_cells_image&(mode, f8, 8, 100, 1)
+            wasImg = k: ARTW.paint = TRUE
+        END IF
+        ARTW_put "SUM1", _TOSTR$(cols) + " X " + _TOSTR$(grows) + " CELLS" + _IIF(cols = ANSW_auto_cols&(cell), ", AS WIDE AS THE PICTURE", "")
+        SELECT CASE mode
+            CASE ANS_MODE_ICE: t = "FOR VIEWERS WITH ICE COLORS (SAUCE SAYS SO)"
+            CASE ANS_MODE_256: t = "FOR TERMINALS WITH 256 COLORS"
+            CASE ANS_MODE_RGB: t = "FOR TERMINALS WITH 24-BIT COLOR"
+            CASE ELSE: t = _IIF(UX_get$("ENC") = "UTF8", "PLAYS IN ANY TERMINAL", "PLAYS IN ANY ANSI VIEWER")
+        END SELECT
+        ARTW_put "SUM2", t
+        ARTW_draw src, img, 0, 0
+        IF UXW.ok _ANDALSO ctx.done = 0 _ANDALSO LEN(e) = 0 THEN ctx.done = TRUE: ctx.result = TRUE
+        ARTW_show ctx
+        ARTW_dump ctx, "EXPORT_ANSI", (ctx.done = 0), "FROM|MODE|COLS|COLSX|COLSN|CELL|FNT|ENC", "FROM_0|FROM_1|FROM_2|MODE_0|MODE_1|MODE_2|MODE_3|COLS_40|COLS_80|COLS_120|COLS_132|COLS_160|COLSX|COLSN|CELL_1|CELL_0|FNT_16|FNT_8|ENC_DOS|ENC_UTF8"
+    LOOP UNTIL ctx.done
+    r = ctx.result
+    IF r THEN
+        ANS_EXPORT.source = from: ANS_EXPORT.mode = mode: ANS_EXPORT.cellMode = cell: ANS_EXPORT.font8x8 = f8
+        ANS_EXPORT.utf8 = (UX_get$("ENC") = "UTF8"): ANS_EXPORT.cols = cols: ANS_EXPORT.autoSize = (cols = ANSW_auto_cols&(cell))
+        ANS_EXPORT.ice = (mode = ANS_MODE_ICE): ANSW_EXPORTED = TRUE
+    END IF
+    SAFE_FREEIMAGE src: SAFE_FREEIMAGE img
+    ARTW_end
+    UXW_close ctx
+    _DEST d
+    ANSI_export_dialog% = r
+END FUNCTION

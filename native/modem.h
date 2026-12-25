@@ -61,6 +61,7 @@ inline void sgr(const std::string &p, int &fg, int &bg, bool &hi, bool &ice, std
         else if (v[i] >= 30 && v[i] < 38) fg = v[i] - 30; else if (v[i] >= 40 && v[i] < 48) bg = v[i] - 40; else if (v[i] >= 90 && v[i] < 98) { fg = v[i] - 90; hi = true; } else if (v[i] >= 100 && v[i] < 108) { bg = v[i] - 100; ice = true; }
         else if (v[i] == 49) b = "NO BACKGROUND";
         else if ((v[i] == 38 || v[i] == 48) && i + 4 < v.size() && v[i + 1] == 2) { snprintf(h, sizeof h, "#%02X%02X%02X", v[i + 2] & 255, v[i + 3] & 255, v[i + 4] & 255); (v[i] == 38 ? f : b) = h; i += 4; }
+        else if ((v[i] == 38 || v[i] == 48) && i + 2 < v.size() && v[i + 1] == 5) { snprintf(h, sizeof h, "COLOR %d", v[i + 2] & 255); (v[i] == 38 ? f : b) = h; i += 2; }
     }
     if (f.empty() && b.empty()) { say = p == "0" ? "COLORS BACK TO NORMAL" : std::string(sgr_name(fg + (hi ? 8 : 0))) + " ON " + sgr_name(bg + (ice ? 8 : 0)); return; }
     if (say == "COLORS BACK TO NORMAL") say.clear();

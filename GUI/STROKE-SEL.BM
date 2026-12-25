@@ -1,267 +1,56 @@
 ''
 ' DRAW - GUI/STROKE-SEL.BM
 ' =============================================================================
-' Stroke Selection - modal dialog and algorithmic stroke apply
+' Stroke Selection - what its window (GUI/CANVAS-WINDOW) does, and the stroke itself
 '
 ' @author Rick Christy <grymmjack@gmail.com>
 '
 $INCLUDEONCE
 
 ''
-' Show the Stroke Selection dialog.
-'
-' Allows the user to pick stroke color (FG/BG/transparent), type
-' (OUTSIDE/ON/INSIDE), and width, then applies the stroke to the
-' current selection on the active layer.
-'
-' @return INTEGER - TRUE if stroke was applied, FALSE if cancelled
-'
+' STROKE SELECTION: a window (GUI/CANVAS-WINDOW) that shows the stroke on the layer as its color
+' (FG / BG / erase / any), WHERE and WIDTH change. OK keeps it, one undo step; CANCEL puts the
+' layer's pixels back.
 SUB STROKE_SEL_show_dialog
-    ' --- Defaults ---
-    DIM selColorMode AS INTEGER ' 0 = FG, 1 = BG, 2 = Transparent
-    DIM selType      AS INTEGER ' 0 = OUTSIDE, 1 = ON, 2 = INSIDE
-    DIM selWidth     AS INTEGER
-    DIM selColor     AS _UNSIGNED LONG
+    DIM strokeHistoryBefore AS LONG, img AS LONG, r AS INTEGER
+    IF CURRENT_LAYER% < 1 THEN EXIT SUB
+    img& = LAYERS(CURRENT_LAYER%).imgHandle&
+    IF img& >= -1 THEN EXIT SUB
+    CVW.layer = CURRENT_LAYER%
+    CVW.wide0 = _MAX(1, _MIN(32, BRUSH_PIXEL_SIZES(BRUSH_SIZE.CURRENT%)))
+    ' Actions: a played step brings its values (silent play skips the window). The colour is
+    ' kept as FG / BG / erase, so it follows the colours at play time; any other as itself.
+    CVW.col = ACTS_prm_lng&("COLOR", 0): IF CVW.col < 0 _ORELSE CVW.col > 3 THEN CVW.col = 0
+    IF CVW.col = 3 THEN CVW.anyC = _RGB32(0, 0, 0) OR (ACTS_prm_lng&("ANY", 0) AND &HFFFFFF&)
+    CVW.where = _MAX(0, _MIN(2, ACTS_prm_lng&("TYPE", STROKE_TYPE_OUTSIDE)))
+    CVW.wide = _MAX(1, _MIN(32, ACTS_prm_lng&("WIDTH", CVW.wide0)))
 
-    selColorMode% = 0
-    selColor~&    = PAINT_COLOR~&
-    selType%      = STROKE_TYPE_OUTSIDE
-    selWidth%     = BRUSH_PIXEL_SIZES(BRUSH_SIZE.CURRENT%)
-    IF selWidth% < 1 THEN selWidth% = 1
-    IF selWidth% > 32 THEN selWidth% = 32
-
-    ' ---- Init shared dialog context ----
-    DIM ctx AS DIALOG_CTX
-    DIALOG_init ctx, 256, 194
-
-    ' ---- Hit zone constants ----
-    ' Color chips row    (Y rows 34-60)
-    DIM chipY1 AS INTEGER, chipY2 AS INTEGER
-    DIM chipX0 AS INTEGER, chipX1 AS INTEGER, chipX2 AS INTEGER, chipW AS INTEGER
-    chipY1% = 34 : chipY2% = 60
-    chipX0% = 10 : chipX1% = 56 : chipX2% = 102 : chipW% = 38
-
-    ' Type buttons row  (Y rows 88-112)
-    DIM tBtnY1 AS INTEGER, tBtnY2 AS INTEGER, tBtnW AS INTEGER
-    DIM tBtnX0 AS INTEGER, tBtnX1 AS INTEGER, tBtnX2 AS INTEGER
-    tBtnY1% = 88 : tBtnY2% = 112 : tBtnW% = 76
-    tBtnX0% = 8  : tBtnX1% = 92  : tBtnX2% = 176
-
-    ' Width control row (Y rows 132-150)
-    DIM wBtnY AS INTEGER, wBtnH AS INTEGER, wBtnW AS INTEGER
-    DIM wMinX AS INTEGER, wValX AS INTEGER, wValW AS INTEGER, wPlusX AS INTEGER
-    wBtnY% = 132 : wBtnH% = 18 : wBtnW% = 24
-    wMinX% = 8   : wValX% = 40 : wValW% = 96 : wPlusX% = 144
-
-    ' OK / Cancel button row (Y rows 166-186)
-    DIM okX   AS INTEGER, okY AS INTEGER, okW AS INTEGER, okH AS INTEGER
-    DIM cxBtn AS INTEGER, cyBtn AS INTEGER, cwBtn AS INTEGER, chBtn AS INTEGER
-    okX%   = 14  : okY% = 166   : okW% = 100   : okH% = 20
-    cxBtn% = 142 : cyBtn% = 166 : cwBtn% = 100 : chBtn% = 20
-
-    ' ---- Draw-loop working variables ----
-    DIM k          AS LONG
-    DIM ccx        AS INTEGER, ccy AS INTEGER
-    DIM ccol       AS _UNSIGNED LONG
-    DIM chipBorder AS _UNSIGNED LONG
-    DIM tLabels(2) AS STRING
-    DIM tXs(2) AS INTEGER
-    DIM ti         AS INTEGER
-    DIM wStr       AS STRING
-    DIM sw         AS INTEGER
-
-    ' Actions: a played step brings its values (silent play skips the dialog).
-    ' The colour is kept as FG / BG / TRANS, so it follows the colours at play time.
-    selColorMode% = ACTS_prm_lng&("COLOR", selColorMode%)
-    IF selColorMode% < 0 OR selColorMode% > 2 THEN selColorMode% = 0
-    IF selColorMode% = 2 THEN selColor~& = _RGBA32(0, 0, 0, 0)
-    selType%  = ACTS_prm_lng&("TYPE", selType%)
-    selWidth% = ACTS_prm_lng&("WIDTH", selWidth%)
-    IF selWidth% < 1 THEN selWidth% = 1
-    IF selWidth% > 32 THEN selWidth% = 32
-    IF ACTS_dlg_silent% THEN ctx.done = TRUE : ctx.result = TRUE
-
-    DO WHILE ctx.done = 0
-        ' ---- Input poll ----
-        DIALOG_poll_mouse ctx
-        DO WHILE _MOUSEINPUT
-            sw% = _MOUSEWHEEL
-            IF sw% <> 0 THEN
-                selWidth% = selWidth% - sw%
-                IF selWidth% > 32 THEN selWidth% = 32
-                IF selWidth% < 1 THEN selWidth% = 1
-            END IF
-        LOOP
-
-        ' ---- Keyboard ----
-        k& = _KEYHIT
-        SELECT CASE k&
-            CASE 13 : ctx.done = TRUE : ctx.result = TRUE  ' Enter = OK
-            CASE 27 : ctx.done = TRUE : ctx.result = FALSE ' Escape = Cancel
-            CASE 43, 61                                    ' + / = inc width
-                selWidth% = selWidth% + 1
-                IF selWidth% > 32 THEN selWidth% = 32
-            CASE 45                                        ' -  dec width
-                selWidth% = selWidth% - 1
-                IF selWidth% < 1 THEN selWidth% = 1
-        END SELECT
-
-        ' ---- Mouse click dispatch ----
-        IF ctx.justClicked THEN
-            ' Color chips
-            IF ctx.my >= chipY1% AND ctx.my <= chipY2% THEN
-                IF ctx.mx >= chipX0% AND ctx.mx <= chipX0% + chipW% THEN
-                    selColorMode% = 0 : selColor~& = PAINT_COLOR~&
-                ELSEIF ctx.mx >= chipX1% AND ctx.mx <= chipX1% + chipW% THEN
-                    selColorMode% = 1 : selColor~& = PAINT_BG_COLOR~&
-                ELSEIF ctx.mx >= chipX2% AND ctx.mx <= chipX2% + chipW% THEN
-                    selColorMode% = 2 : selColor~& = _RGBA32(0, 0, 0, 0)
-                END IF
-            END IF
-            ' Type buttons
-            IF ctx.my >= tBtnY1% AND ctx.my <= tBtnY2% THEN
-                IF ctx.mx >= tBtnX0% AND ctx.mx <= tBtnX0% + tBtnW% THEN
-                    selType% = STROKE_TYPE_OUTSIDE
-                ELSEIF ctx.mx >= tBtnX1% AND ctx.mx <= tBtnX1% + tBtnW% THEN
-                    selType% = STROKE_TYPE_ON
-                ELSEIF ctx.mx >= tBtnX2% AND ctx.mx <= tBtnX2% + tBtnW% THEN
-                    selType% = STROKE_TYPE_INSIDE
-                END IF
-            END IF
-            ' Width -/+
-            IF ctx.my >= wBtnY% AND ctx.my <= wBtnY% + wBtnH% THEN
-                IF ctx.mx >= wMinX% AND ctx.mx <= wMinX% + wBtnW% THEN
-                    selWidth% = selWidth% - 1
-                    IF selWidth% < 1 THEN selWidth% = 1
-                END IF
-                IF ctx.mx >= wPlusX% AND ctx.mx <= wPlusX% + wBtnW% THEN
-                    selWidth% = selWidth% + 1
-                    IF selWidth% > 32 THEN selWidth% = 32
-                END IF
-            END IF
-        END IF
-        ' OK / Cancel via shared hit helper
-        IF DIALOG_hit%(ctx, okX%, okY%, okW%, okH%) THEN
-            ctx.done = TRUE : ctx.result = TRUE
-        END IF
-        IF DIALOG_hit%(ctx, cxBtn%, cyBtn%, cwBtn%, chBtn%) THEN
-            ctx.done = TRUE : ctx.result = FALSE
-        END IF
-
-        ' ---- Draw dialog ----
-        _DEST ctx.imgHandle
-        _FONT ctx.fontH
-        DIALOG_draw_frame ctx, "STROKE SELECTION"
-
-        ' === COLOR SECTION ===
-        DIALOG_draw_label ctx, 10, 22, "COLOR:"
-
-        ' Transparent chip: checkerboard pattern
-        FOR ccy% = chipY1% TO chipY2%
-            FOR ccx% = chipX2% TO chipX2% + chipW%
-                IF ((ccx% \ 4) + (ccy% \ 4)) MOD 2 = 0 THEN
-                    ccol~& = _RGB32(200, 200, 200)
-                ELSE
-                    ccol~& = _RGB32(100, 100, 100)
-                END IF
-                PSET (ccx%, ccy%), ccol~&
-            NEXT ccx%
-        NEXT ccy%
-
-        ' FG and BG chips
-        LINE (chipX0%, chipY1%)-(chipX0% + chipW%, chipY2%), PAINT_COLOR~&, BF
-        LINE (chipX1%, chipY1%)-(chipX1% + chipW%, chipY2%), PAINT_BG_COLOR~&, BF
-
-        ' Chip borders (yellow = selected, gray = unselected)
-        IF selColorMode% = 0 THEN chipBorder~& = _RGB32(255, 220, 0) ELSE chipBorder~& = _RGB32(100, 100, 100)
-        LINE (chipX0%, chipY1%)-(chipX0% + chipW%, chipY2%), chipBorder~&, B
-        IF selColorMode% = 1 THEN chipBorder~& = _RGB32(255, 220, 0) ELSE chipBorder~& = _RGB32(100, 100, 100)
-        LINE (chipX1%, chipY1%)-(chipX1% + chipW%, chipY2%), chipBorder~&, B
-        IF selColorMode% = 2 THEN chipBorder~& = _RGB32(255, 220, 0) ELSE chipBorder~& = _RGB32(100, 100, 100)
-        LINE (chipX2%, chipY1%)-(chipX2% + chipW%, chipY2%), chipBorder~&, B
-
-        ' Chip labels
-        COLOR _RGB32(180, 180, 180)
-        _PRINTSTRING (chipX0% + (chipW% - _PRINTWIDTH("FG"))    \ 2, chipY2% + 4), "FG"
-        _PRINTSTRING (chipX1% + (chipW% - _PRINTWIDTH("BG"))    \ 2, chipY2% + 4), "BG"
-        _PRINTSTRING (chipX2% + (chipW% - _PRINTWIDTH("TRANS")) \ 2, chipY2% + 4), "TRANS"
-
-        DIALOG_draw_divider ctx, 74
-
-        ' === TYPE SECTION ===
-        DIALOG_draw_label ctx, 10, 78, "TYPE:"
-
-        tLabels$(0) = "OUTSIDE" : tLabels$(1) = " ON " : tLabels$(2) = "INSIDE"
-        tXs%(0)     = tBtnX0%   : tXs%(1) = tBtnX1%    : tXs%(2) = tBtnX2%
-        FOR ti% = 0 TO 2
-            DIALOG_draw_toggle tXs%(ti%), tBtnY1%, tBtnW%, tBtnY2% - tBtnY1%, tLabels$(ti%), (selType% = ti%)
-        NEXT ti%
-
-        DIALOG_draw_divider ctx, 118
-
-        ' === WIDTH SECTION ===
-        DIALOG_draw_label ctx, 10, 122, "WIDTH:"
-
-        DIALOG_draw_button_role ctx, wMinX%,  wBtnY%, wBtnW%, wBtnH%, "-", DLG_BTN_PLAIN
-
-        ' Value display (custom, not a slider)
-        LINE (wValX%, wBtnY%)-(wValX% + wValW%, wBtnY% + wBtnH%), _RGB32(38, 38, 38), BF
-        LINE (wValX%, wBtnY%)-(wValX% + wValW%, wBtnY% + wBtnH%), _RGB32(110, 110, 110), B
-        wStr$ = _TRIM$(STR$(selWidth%)) + " PX"
-        COLOR _RGB32(255, 255, 255)
-        _PRINTSTRING (wValX% + (wValW% - _PRINTWIDTH(wStr$)) \ 2, wBtnY% + 4), wStr$
-
-        DIALOG_draw_button_role ctx, wPlusX%, wBtnY%, wBtnW%, wBtnH%, "+", DLG_BTN_PLAIN
-
-        DIALOG_draw_divider ctx, 158
-
-        ' === OK / CANCEL ===
-        DIALOG_draw_button_role ctx, okX%,   okY%, okW%,    okH%, "OK", DLG_BTN_PRIMARY
-        DIALOG_draw_button_role ctx, cxBtn%, cyBtn%, cwBtn%, chBtn%, "CANCEL", DLG_BTN_CANCEL
-
-        DIALOG_blit ctx
-    LOOP
-
-    IF ctx.result THEN
-        ACTS_prm_put "COLOR", selColorMode%
-        ACTS_prm_put "TYPE", selType%
-        ACTS_prm_put "WIDTH", selWidth%
+    strokeHistoryBefore& = _COPYIMAGE(img&, 32)
+    CVW.pxWas = strokeHistoryBefore&
+    IF ACTS_dlg_silent% THEN
+        STROKE_SEL_apply CVW_stroke_color~&, CVW.where, CVW.wide
+        r = 1
+    ELSE
+        r = CVW_run%(CVW_STROKE)
+    END IF
+    IF r = 1 THEN
+        ACTS_prm_put "COLOR", CVW.col
+        IF CVW.col = 3 THEN ACTS_prm_put "ANY", CVW.anyC AND &HFFFFFF&
+        ACTS_prm_put "TYPE", CVW.where
+        ACTS_prm_put "WIDTH", CVW.wide
     ELSE
         ACTS_dlg_cancel
+        CVW_restore
     END IF
-
-    IF ctx.result THEN
-        DIM strokeHistoryBefore   AS LONG
-        DIM strokeHistoryFlags    AS LONG
-        DIM strokeHistoryRecorded AS INTEGER
-
-        ' Refresh live color references in case they changed
-        IF selColorMode% = 0 THEN selColor~& = PAINT_COLOR~&
-        IF selColorMode% = 1 THEN selColor~& = PAINT_BG_COLOR~&
-
-        strokeHistoryBefore&   = 0
-        strokeHistoryFlags&    = HISTORY_FLAG_CLIPPED
-        strokeHistoryRecorded% = FALSE
-        IF NOT HISTORY_IN_PROGRESS% AND LAYERS(CURRENT_LAYER%).historyId& > 0 AND LAYERS(CURRENT_LAYER%).imgHandle& < -1 THEN
-            strokeHistoryBefore& = _COPYIMAGE(LAYERS(CURRENT_LAYER%).imgHandle&, 32)
-        END IF
-
-        STROKE_SEL_apply selColor~&, selType%, selWidth%
-        ' Phantom-undo guard (F10): OK'd with no active selection (apply bails), or a
-        ' transparent/too-thin stroke that paints nothing — don't push an undo.
-        IF strokeHistoryBefore& < -1 THEN
-            IF HISTORY_image_differs%(strokeHistoryBefore&, LAYERS(CURRENT_LAYER%).imgHandle&) THEN
-                HISTORY_record_brush LAYERS(CURRENT_LAYER%).historyId&, CURRENT_LAYER%, selColor~&, strokeHistoryFlags&, strokeHistoryBefore&, "Stroke Selection"
-                strokeHistoryRecorded% = TRUE
-            ELSE
-                SAFE_FREEIMAGE strokeHistoryBefore&
-                strokeHistoryBefore& = 0
-            END IF
-        END IF
-        IF strokeHistoryRecorded% THEN HISTORY_saved_this_frame% = TRUE
+    CVW.pxWas = 0
+    ' Phantom-undo guard (F10): cancelled, or a stroke that paints nothing - don't push an undo.
+    IF r = 1 _ANDALSO NOT HISTORY_IN_PROGRESS% _ANDALSO LAYERS(CURRENT_LAYER%).historyId& > 0 _ANDALSO HISTORY_image_differs%(strokeHistoryBefore&, img&) THEN
+        HISTORY_record_brush LAYERS(CURRENT_LAYER%).historyId&, CURRENT_LAYER%, CVW_stroke_color~&, HISTORY_FLAG_CLIPPED, strokeHistoryBefore&, "Stroke Selection"
+        HISTORY_saved_this_frame% = TRUE
+    ELSE
+        SAFE_FREEIMAGE strokeHistoryBefore&
     END IF
-
-    DIALOG_cleanup ctx
+    LAYERS(CURRENT_LAYER%).contentDirty% = TRUE: INVALIDATE_layers
 END SUB
 
 ''

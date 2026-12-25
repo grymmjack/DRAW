@@ -645,6 +645,7 @@ DO
     END IF
     IF k& <> 0 THEN
         IF LPP_key%(k&) THEN k& = 0 ' a text field of the Layer Properties form is edited: it takes the keys (GUI/LAYER-PROPS)
+        IF MPS_key%(k&) THEN k& = 0 ' ...a number of the MyPaint Brush Settings (GUI/MYPAINT-SET)
         IF PENP_key%(k&) THEN k& = 0 ' ...a number of the Pen Control panel (GUI/PEN-PANEL)
         IF TXP_key%(k&) THEN k& = 0 ' ...FIND of the TEXTMODE panel (GUI/TEXTMODE-PANEL)
         IF ACTP_key%(k&) THEN k& = 0 ' ...a name typed in a row of the Actions palette (GUI/ACTIONS-PANEL)
@@ -722,6 +723,7 @@ DO
     PERF_start PERF_MOUSE_INPUT
     ANIM_LB_view_push ' lightbox: the handler sees the view of the pane under the pointer (2.2)
     MOUSE_input_handler
+    MPS_frame ' the MyPaint Brush Settings' form (GUI/MYPAINT-SET)
     LPP_frame ' the Layer Properties form: the mouse, what it draws, its changes to the code layer (GUI/LAYER-PROPS)
     DSP_frame ' the DRAW STRING panel: the editor's mouse, live render, one undo step per pause (GUI/DRAW-STR-PANEL)
     AB_tick ' AnimBrush: the click step moves on at a release; the brush shows the next cel (TOOLS/ANIM-BRUSH)

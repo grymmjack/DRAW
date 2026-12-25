@@ -70,6 +70,7 @@ FUNCTION TM_hb_convert% (li AS INTEGER, beforeImg AS LONG, cl AS INTEGER, ct AS 
     IF s = 0 THEN EXIT FUNCTION
     after = LAYERS(li).imgHandle&
     TM_img_ensure s
+    idx = TM_fg_index%(s): idx = TM_bg_index%(s) ' (what is painted with: a colour of the layer's now)
     IF beforeImg >= -1 _ORELSE after >= -1 THEN GOTO tmHbDone
     iw = _WIDTH(after): ih = _HEIGHT(after)
     IF _WIDTH(beforeImg) <> iw _ORELSE _HEIGHT(beforeImg) <> ih THEN GOTO tmHbDone
@@ -344,6 +345,10 @@ FUNCTION TM_hb_dump$
     d = "TMHG" + DOCK_n$(s) + DOCK_n$(TM(s).cols) + DOCK_n$(TM(s).rows) + DOCK_n$(TM(s).cellW) + DOCK_n$(TM(s).cellH)
     d = d + DOCK_n$(TEXT_LAYER_DATA(s).startX) + DOCK_n$(TEXT_LAYER_DATA(s).startY)
     d = d + DOCK_n$(TM_HB_G(s, TM_HB_UP)) + DOCK_n$(TM_HB_G(s, TM_HB_DN)) + DOCK_n$(TM_HB_G(s, TM_HB_FULL)) + lf
+    ' (a big sheet took 0.4 s to write out: only when its cells changed)
+    STATIC keptHead AS STRING, keptCells AS STRING, kept AS STRING
+    IF d = keptHead _ANDALSO TM_CELLS(s) = keptCells THEN TM_hb_dump$ = kept: EXIT FUNCTION
+    keptHead = d: keptCells = TM_CELLS(s)
     FOR r = 0 TO _MIN(TM(s).rows, 60) - 1
         d = d + "TMHR" + DOCK_n$(r) + " |"
         FOR c = 0 TO TM(s).cols - 1
@@ -369,6 +374,7 @@ FUNCTION TM_hb_dump$
         NEXT c
         d = d + lf
     NEXT r
+    kept = d
     TM_hb_dump$ = d
 END FUNCTION
 
@@ -747,7 +753,7 @@ SUB TM_fill_color (s AS INTEGER, c0 AS INTEGER, r0 AS INTEGER, lx AS INTEGER, ly
             cell = TM_look_cell$(s, TM_legal_cell$(s, TM_cell$(s, c, r)))
             ch = TM_code%(cell): fl = ASC(cell, 4)
             cCh(k) = ch: cFg(k) = ASC(cell, 2)
-            bgi = ASC(cell, 3): IF TM(s).ice = FALSE _ANDALSO TM(s).kind <> TM_KIND_PETSCII THEN bgi = bgi AND 7
+            bgi = ASC(cell, 3): IF TM(s).ice = FALSE _ANDALSO TM(s).kind <> TM_KIND_PETSCII _ANDALSO bgi < TM_PAL_N THEN bgi = bgi AND 7
             cBg(k) = bgi: IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN cBg(k) = -1
             cEmpty(k) = ((fl AND TM_F_EMPTY) <> 0)
             IF TM_wide%(s, c, r) THEN ' (a wide character: both its cells, 16384 / 24576 + its code)
@@ -831,7 +837,7 @@ SUB TM_fill_color (s AS INTEGER, c0 AS INTEGER, r0 AS INTEGER, lx AS INTEGER, ly
                     IF idx = TM_HB_CLEAR THEN
                         IF (fl AND TM_F_EMPTY) = 0 THEN fl = fl OR TM_F_CLEARBG
                     ELSE
-                        IF fl AND TM_F_EMPTY THEN ch = 32: ki = TM_nearest%(s, PAINT_COLOR~&)
+                        IF fl AND TM_F_EMPTY THEN ch = 32: ki = TM_fg_index%(s)
                         kv = idx: fl = fl AND NOT (TM_F_CLEARBG OR TM_F_EMPTY)
                     END IF
                 END IF
@@ -900,7 +906,7 @@ FUNCTION TM_fill% (li AS INTEGER, x AS INTEGER, y AS INTEGER, col AS _UNSIGNED L
     c0 = INT((x - TEXT_LAYER_DATA(s).startX) / cw): r0 = INT((y - TEXT_LAYER_DATA(s).startY) / chh)
     IF TM_in%(s, c0, r0) = FALSE THEN EXIT FUNCTION
     h0 = _IIF((y - TEXT_LAYER_DATA(s).startY) - r0 * chh < hh, 0, 1)
-    IF _ALPHA32(col) < 128 THEN idx = TM_HB_CLEAR ELSE idx = TM_nearest%(s, col)
+    IF _ALPHA32(col) < 128 THEN idx = TM_HB_CLEAR ELSE idx = TM_color%(s, col)
     mode = CFG.FILL_TEXTMODE_STOP%
     hasSel = SELECTION_has_active%
     TM_fill_inks s, ink()
@@ -909,9 +915,9 @@ FUNCTION TM_fill% (li AS INTEGER, x AS INTEGER, y AS INTEGER, col AS _UNSIGNED L
     IF putMode = 1 _ORELSE putMode >= 3 _ORELSE lockA THEN
         ' COLOR: FG (3) the FG colour into the cells' FG; COLOR: BG (4) the BG colour into their BG
         IF putMode = 3 THEN
-            part = 1: IF PAL_FG_IS_TRANSPARENT% THEN idx = TM_HB_CLEAR ELSE idx = TM_nearest%(s, PAINT_COLOR~&)
+            part = 1: IF PAL_FG_IS_TRANSPARENT% THEN idx = TM_HB_CLEAR ELSE idx = TM_fg_index%(s)
         ELSEIF putMode = 4 THEN
-            part = 2: IF PAL_BG_IS_TRANSPARENT% THEN idx = TM_HB_CLEAR ELSE idx = TM_nearest%(s, PAINT_BG_COLOR~&)
+            part = 2: IF PAL_BG_IS_TRANSPARENT% THEN idx = TM_HB_CLEAR ELSE idx = TM_bg_index%(s)
         END IF
         TM_fill_color s, c0, r0, x - TEXT_LAYER_DATA(s).startX, y - TEXT_LAYER_DATA(s).startY, idx, mode, hasSel, lockA, part, ink()
         EXIT FUNCTION
@@ -1103,17 +1109,17 @@ FUNCTION TM_paint_part% (s AS INTEGER, c AS INTEGER, r AS INTEGER, pm AS INTEGER
     IF pm = 3 THEN
         IF TM_tail%(s, c, r) THEN TM_paint_part% = TM_paint_part%(s, c - 1, r, pm, idx, lockA): EXIT FUNCTION
         IF idx = TM_HB_CLEAR _ORELSE PAL_FG_IS_TRANSPARENT% _ORELSE (fl AND TM_F_EMPTY) <> 0 THEN EXIT FUNCTION
-        ki = TM_nearest%(s, PAINT_COLOR~&)
+        ki = TM_fg_index%(s)
     ELSE
         IF TM(s).kind = TM_KIND_PETSCII _ANDALSO TM_bg_mode%(s) <> TM_BG_FREE THEN EXIT FUNCTION
         v = TM_HB_CLEAR
-        IF idx <> TM_HB_CLEAR _ANDALSO PAL_BG_IS_TRANSPARENT% = 0 THEN v = TM_nearest%(s, PAINT_BG_COLOR~&)
+        IF idx <> TM_HB_CLEAR _ANDALSO PAL_BG_IS_TRANSPARENT% = 0 THEN v = TM_bg_index%(s)
         IF lockA _ANDALSO (v = TM_HB_CLEAR _ORELSE (fl AND (TM_F_CLEARBG OR TM_F_EMPTY)) <> 0) THEN EXIT FUNCTION
         IF v = TM_HB_CLEAR THEN
             IF fl AND TM_F_EMPTY THEN EXIT FUNCTION
             fl = fl OR TM_F_CLEARBG
         ELSE
-            IF fl AND TM_F_EMPTY THEN ch = 32: ki = TM_nearest%(s, PAINT_COLOR~&)
+            IF fl AND TM_F_EMPTY THEN ch = 32: ki = TM_fg_index%(s)
             kv = v: fl = fl AND NOT (TM_F_CLEARBG OR TM_F_EMPTY)
         END IF
     END IF

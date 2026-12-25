@@ -35,6 +35,7 @@ TYPE ANSMI_OBJ
     secs    AS DOUBLE  ' play time
 END TYPE
 DIM SHARED ANSMI AS ANSMI_OBJ
+DIM SHARED ANSMI_COLORS AS STRING ' the next sheet of ready cells: its colours (ANSMI_colors_of)
 
 ' ANIM > TRANSITION TO FRAMES (TEXTMODE)... (TRFX_ACT, PLANS/QB-HERITAGE.md stage 4):
 ' the current TEXTMODE layer is a window, the visible TEXTMODE layers under it on

@@ -15,7 +15,7 @@
 #      OPENING, 8 steps) on window 2 makes the same cells
 #   5. --export NAME.ui.bas from the command line (a page alone: no windows)
 # QA-TIMEOUT: 320
-# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_OPEN=BLOCK ANTIALIAS=FALSE ONION_SKIN=0 LIGHTBOX=0 XSHEET=0
+# QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE TEXTMODE_SHOW_CHARMAP=FALSE TEXTMODE_9PX=FALSE TEXTMODE_PANEL=TRUE TEXTMODE_PANEL_TAB=BLOCK ANTIALIAS=FALSE ONION_SKIN=0 LIGHTBOX=0 XSHEET=0
 # =============================================================================
 # QA-LAUNCH: self
 source "$DRAW_ROOT/QA/dock-lib.sh"
@@ -34,22 +34,7 @@ draw_quit; draw_settle; rm -f "$TR_D"
 export DRAW_EXTRA_ARGS="$QU/page.bin"
 draw_launch 15; wait_for 1.5 "a page opened"; DRAW_EXTRA_ARGS=""
 
-DP_TEXTMODE=$(awk '$1=="CONST" && $2=="DP_TEXTMODE" {print $4; exit}' "$DRAW_ROOT/GUI/DOCK.BI")
-txp_read() { dk_settle; read -r _ T_VIS T_X T_Y T_W T_H T_SC T_CH T_VY T_VH T_COLS T_HOV T_OPEN <<< "$(grep -m1 '^TXP ' "$DK_DUMP")"; }
-surf() { read -r _ _ S_ON S_K S_VX S_VY S_VW S_VH S_UW S_UH S_RDY <<< "$(grep "^PSURF $1 " "$DK_DUMP")"; }
-vx() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UW" -gt 0 ]]; then echo $(( S_VX + ($1 - S_VX) * S_VW / S_UW )); else echo "$1"; fi; }
-vy() { surf "$DP_TEXTMODE"; if [[ "$S_ON" == -1 && "$S_UH" -gt 0 ]]; then echo $(( S_VY + ($1 - S_VY) * S_VH / S_UH )); else echo "$1"; fi; }
-txc() { local l; l=$(awk -v c="$1" '$1=="TXPC" && $11==c {print; exit}' "$DK_DUMP"); [[ -n "$l" ]] || return 1; read -r _ _ C_X C_Y C_W C_H C_VIS C_ON C_DIS _ <<< "$l"; }
-txp_click() { # CODE: scrolled into view, clicked
-    txp_read; txc "$1" || { fail "no control $1"; return 1; }
-    local n=0 dir
-    while [[ "$C_VIS" != -1 && $n -lt 30 ]]; do
-        if (( C_Y > T_VY )); then dir=down; else dir=up; fi
-        "scroll_$dir" "$(vx $(( T_X + T_W / 2 )))" "$(vy $(( T_VY + T_VH / 2 )))"; sleep 0.2; txp_read; txc "$1"; n=$(( n + 1 ))
-    done
-    [[ "$C_DIS" == 0 ]] || { fail "$1 is greyed"; return 1; }
-    click "$(vx $(( C_X + C_W / 2 )))" "$(vy $(( C_Y + C_H / 2 )))"; wait_for 0.5 "click $1"; dk_settle
-}
+source "$DRAW_ROOT/QA/textmode-panel-lib.sh"
 cell_px() { # COL ROW -> CX CY the middle of that 8 x 16 cell on screen
     read -r _ CV_W CV_H _ <<< "$(grep -m1 '^CANVAS ' "$DK_DUMP")"; read -r _ CR_X CR_Y CR_W CR_H <<< "$(grep -m1 '^CANVR ' "$DK_DUMP")"
     CX=$(( CR_X + ($1 * 8 + 4) * CR_W / CV_W )); CY=$(( CR_Y + ($2 * 16 + 8) * CR_H / CV_H ))
@@ -70,11 +55,11 @@ key t; wait_for 0.5 "text tool"; dk_park; dk_settle
 cell_px 14 2; click "$CX" "$CY"; wait_for 0.6 "the page is edited"; dk_park; dk_settle
 txp_click NEWLAYER
 mark 14 3 23 6 # (columns under 9 lie under the LAYERS panel)
-txp_click FRAME2
+txp_click FRAME2; txp_click FRAMEIT
 key alt+w; wait_for 0.4 "shadow"; key Escape; wait_for 0.3 "let go"
 txp_click NEWLAYER
 mark 30 10 45 13
-txp_click FRAME1
+txp_click FRAME1; txp_click FRAMEIT
 key Escape; wait_for 0.3 "let go"; key Escape; wait_for 0.4 "editing done"; dk_settle
 
 # --- 2. the export ---------------------------------------------------------------------

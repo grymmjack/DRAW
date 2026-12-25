@@ -92,11 +92,13 @@ DRAW has more clipboard verbs than most editors because it cares about both laye
 
 ### Stroke Selection
 
-`Edit → Stroke Selection` adds a stroke around the selection boundary. You can configure:
+`Edit → Stroke Selection` draws a line along the selection's edge. The stroke shows on the canvas while the window is open:
 
-- **Width** in pixels.
-- **Position** — inside, outside, or centered on the boundary.
-- **Color** — current FG, or a custom value.
+- **COLOR**: FG, BG, **ERASE** (takes pixels away), or the fourth box for any color.
+- **WHERE**: OUTSIDE, ON or INSIDE the edge.
+- **WIDTH**: 1 to 32 pixels. It starts at your brush size.
+
+OK is one undo step. CANCEL (or `Esc`) leaves the picture as it was.
 
 This is the cleanest way to outline finished sprites in a uniform thickness.
 
