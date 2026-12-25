@@ -12,6 +12,13 @@
 '
 $INCLUDEONCE
 
+' the nearest two palette colors (REMAP TO PALETTE)
+DECLARE LIBRARY "../native/pal_near"
+    FUNCTION gj_pal_near& (BYVAL r AS SINGLE, BYVAL g AS SINGLE, BYVAL b AS SINGLE, BYVAL pal AS _OFFSET, BYVAL n AS LONG)
+    FUNCTION gj_pal_second& ()
+    FUNCTION gj_pal_dist& (BYVAL which AS LONG)
+END DECLARE
+
 ' Palette info structure
 TYPE PALETTE_INFO
     pname    AS STRING * 64

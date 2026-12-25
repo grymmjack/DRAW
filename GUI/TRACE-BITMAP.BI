@@ -2,7 +2,7 @@ $INCLUDEONCE
 ' =============================================================================
 ' GUI/TRACE-BITMAP.BI - TRACE BITMAP... (TRB_, action 3614; PLANS/VECTOR-LAYERS.md, Tracing)
 ' A picture as a new vector layer, seen before it is made: the source and the trace side by
-' side, split where you drag. One UX form in a DIALOG_CTX.
+' side, split where you drag. One UX form (UXW_).
 '   MODE    OUTLINE  what is darker than a value, one smooth shape (native/vector_smooth.h)
 '           COLORS   cut down to N colors, a smooth shape each, stacked or cut out
 '           EXACT    the pixels' own edges (native/vector_trace.h: TRACE PIXELS EXACTLY)
@@ -20,7 +20,6 @@ CONST TRB_FACTORY_DIR = "ASSETS/PRESETS/TRACE/"
 CONST TRB_EXT = ".uxp"
 
 TYPE TRB_OBJ
-    frm    AS LONG
     li     AS INTEGER ' the layer
     layer  AS LONG    ' its picture (what the selection leaves of it): 0 = not made yet
     seen   AS LONG    ' all that is visible

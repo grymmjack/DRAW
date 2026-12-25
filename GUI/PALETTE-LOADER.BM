@@ -685,108 +685,19 @@ SUB PALETTE_LOADER_create_from_image (maxColors AS INTEGER)
     IF clampMax% < 1   THEN clampMax% = 1
     IF clampMax% > 256 THEN clampMax% = 256
 
-    DIM cW AS LONG, cH AS LONG
-    cW& = SCRN.canvasW&
-    cH& = SCRN.canvasH&
-
-    ' Build composite of all visible layers into a temp image
-    DIM compImg AS LONG
-    compImg& = _NEWIMAGE(cW&, cH&, 32)
-    IF compImg& >= -1 THEN
-        _LOGWARN "PALETTE_LOADER_create_from_image: failed to create composite image"
-        EXIT SUB
-    END IF
-
-    DIM oldDest  AS LONG
-    oldDest& = _DEST
-    _DEST compImg&
-    CLS , _RGBA32(0, 0, 0, 0)
-    DIM li       AS INTEGER
-    DIM layerIdx AS INTEGER
-    ' Composite visible layers in z-order (RENDER_ORDER gives bottom-to-top, 1-based)
-    IF RENDER_ORDER_DIRTY% THEN RENDER_ORDER_rebuild
-    FOR li% = 1 TO RENDER_ORDER_COUNT%
-        layerIdx% = RENDER_ORDER(li%)
-        IF LAYERS(layerIdx%).visible AND LAYERS(layerIdx%).imgHandle < -1 THEN
-            _PUTIMAGE (0, 0), LAYERS(layerIdx%).imgHandle
-        END IF
-    NEXT li%
-    _DEST oldDest&
-
-    ' Walk every pixel and collect unique colors (skip fully transparent)
     DIM colorMap(0 TO 255) AS _UNSIGNED LONG
-    DIM colorFound  AS INTEGER
-    colorFound% = 0
-    DIM imgMem      AS _MEM
-    imgMem = _MEMIMAGE(compImg&)
-    DIM px          AS LONG, py AS LONG
-    DIM pixOfs      AS _OFFSET
-    DIM pixColor    AS _UNSIGNED LONG
-    DIM ci4         AS INTEGER
-    DIM alreadyHave AS INTEGER
-
-    FOR py& = 0 TO cH& - 1
-        FOR px& = 0 TO cW& - 1
-            pixOfs = imgMem.OFFSET + (py& * cW& + px&) * 4
-            _MEMGET imgMem, pixOfs, pixColor~&
-            ' Skip fully transparent pixels
-            IF _ALPHA32(pixColor~&) = 0 THEN _CONTINUE
-            ' Compare RGB only
-            pixColor~& = _RGB32(_RED32(pixColor~&), _GREEN32(pixColor~&), _BLUE32(pixColor~&))
-            ' Check if already in map
-            alreadyHave% = FALSE
-            FOR ci4% = 0 TO colorFound% - 1
-                IF colorMap(ci4%) = pixColor~& THEN
-                    alreadyHave% = TRUE
-                    EXIT FOR
-                END IF
-            NEXT ci4%
-            IF NOT alreadyHave% THEN
-                IF colorFound% < clampMax% THEN
-                    colorMap(colorFound%) = pixColor~&
-                    colorFound% = colorFound% + 1
-                END IF
-            END IF
-        NEXT px&
-    NEXT py&
-    _MEMFREE imgMem
-    SAFE_FREEIMAGE compImg&
+    DIM colorFound AS INTEGER, inAll AS LONG
+    colorFound% = PALETTE_LOADER_image_colors%(colorMap(), clampMax%, inAll&)
+    _LOGINFO "PALETTE_LOADER_create_from_image:" + STR$(inAll&) + " colors in the picture"
 
     IF colorFound% = 0 THEN
         _LOGWARN "PALETTE_LOADER_create_from_image: no opaque pixels found"
         EXIT SUB
     END IF
 
-    ' Build palette name from current filename
     PALETTE_LOADER_ensure_user_dirs
-    DIM imgBaseName AS STRING
-    imgBaseName$ = RTRIM$(LTRIM$(CURRENT_DRW_FILENAME$))
-    IF LEN(imgBaseName$) = 0 THEN imgBaseName$ = "image"
-    ' Strip path
-    DIM slashPos    AS INTEGER
-    DIM si          AS INTEGER
-    slashPos% = 0
-    FOR si% = LEN(imgBaseName$) TO 1 STEP -1
-        IF MID$(imgBaseName$, si%, 1) = "/" OR MID$(imgBaseName$, si%, 1) = "\" THEN
-            slashPos% = si%
-            EXIT FOR
-        END IF
-    NEXT si%
-    IF slashPos% > 0 THEN imgBaseName$ = MID$(imgBaseName$, slashPos% + 1)
-    ' Strip extension
-    DIM dotPos2     AS INTEGER
-    dotPos2% = 0
-    FOR si% = LEN(imgBaseName$) TO 1 STEP -1
-        IF MID$(imgBaseName$, si%, 1) = "." THEN
-            dotPos2% = si%
-            EXIT FOR
-        END IF
-    NEXT si%
-    IF dotPos2% > 0 THEN imgBaseName$ = LEFT$(imgBaseName$, dotPos2% - 1)
-    IF LEN(imgBaseName$) = 0 THEN imgBaseName$ = "image"
-
-    DIM newPalName  AS STRING
-    newPalName$ = imgBaseName$ + " " + _TRIM$(STR$(colorFound%))
+    DIM newPalName AS STRING
+    newPalName$ = PALETTE_LOADER_created_name$(colorFound%)
     DIM newFilePath AS STRING
     newFilePath$ = PATHS_data$("PALETTES/CREATED/") + newPalName$ + ".gpl"
 
@@ -995,84 +906,123 @@ SUB PALETTE_LOADER_create_golden ()
 END SUB
 
 ''
-' Show a modal dialog asking the user for the maximum number of colors to extract,
-' then call PALETTE_LOADER_create_from_image.
+' The colors of all that is visible, from the top left on, see-through pixels left out.
+' @param c() _UNSIGNED LONG the first of them (0 to 255)
+' @param most INTEGER at most so many
+' @param inAll LONG gets how many different ones there are
+' @return INTEGER how many c() has
+'
+FUNCTION PALETTE_LOADER_image_colors% (c() AS _UNSIGNED LONG, most AS INTEGER, inAll AS LONG)
+    DIM img AS LONG, m AS _MEM, o AS _OFFSET, e AS _OFFSET, px AS _UNSIGNED LONG, last AS _UNSIGNED LONG, n AS INTEGER, k AS LONG, b AS _UNSIGNED _BYTE
+    inAll = 0
+    img = LAYERS_flatten&: IF img >= -1 THEN EXIT FUNCTION
+    DIM seen(0 TO 2097151) AS _UNSIGNED _BYTE ' a bit a color
+    m = _MEMIMAGE(img): o = m.OFFSET: e = o + m.SIZE
+    DO WHILE o < e
+        _MEMGET m, o, px: o = o + 4
+        IF px = last _ORELSE px < &H1000000 THEN _CONTINUE
+        last = px: k = px AND &HFFFFFF: b = _SHL(1, k AND 7)
+        IF seen(k \ 8) AND b THEN _CONTINUE
+        seen(k \ 8) = seen(k \ 8) OR b
+        inAll = inAll + 1
+        IF n < most THEN c(n) = px OR &HFF000000: n = n + 1
+    LOOP
+    _MEMFREE m
+    _FREEIMAGE img
+    PALETTE_LOADER_image_colors% = n
+END FUNCTION
+
+''
+' The name a palette of n colors made from this document gets.
+FUNCTION PALETTE_LOADER_created_name$ (n AS INTEGER)
+    DIM f AS STRING, p AS INTEGER
+    f = _TRIM$(CURRENT_DRW_FILENAME$)
+    p = _MAX(_INSTRREV(f, "/"), _INSTRREV(f, "\")): f = MID$(f, p + 1)
+    p = _INSTRREV(f, "."): IF p > 0 THEN f = LEFT$(f, p - 1)
+    IF LEN(f) = 0 THEN f = "image"
+    PALETTE_LOADER_created_name$ = f + " " + _TOSTR$(n)
+END FUNCTION
+
+''
+' CREATE PALETTE FROM IMAGE: how many colors at most, and which ones that takes. A UX form
+' (GUI/UX-WINDOW); QA dump DOCK_DUMP + ".palimg".
 '
 SUB PALETTE_LOADER_create_from_image_dialog ()
-    DIM ctx AS DIALOG_CTX
-    DIALOG_init ctx, 240, 110
-
-    DIM maxCol AS INTEGER
-    maxCol% = CFG.PALETTE_CREATE_MAX_COLORS%
-    IF maxCol% < 1 THEN maxCol% = 32
-    IF maxCol% > 256 THEN maxCol% = 256
-
-    CONST CFI_SLIDER_X = 10
-    CONST CFI_SLIDER_Y = 48
-    CONST CFI_SLIDER_W = 220
-    CONST CFI_SLIDER_H = 12
-
-    CONST CFI_OK_X = 10
-    CONST CFI_OK_Y = 82
-    CONST CFI_OK_W = 100
-    CONST CFI_OK_H = 20
-    CONST CFI_CA_X = 130
-    CONST CFI_CA_Y = 82
-    CONST CFI_CA_W = 100
-    CONST CFI_CA_H = 20
-
-    DIM k AS LONG
-
+    DIM ctx AS DIALOG_CTX, c(0 TO 255) AS _UNSIGNED LONG, h AS STRING, t AS STRING, q AS STRING, lim AS STRING, was AS STRING
+    DIM n AS INTEGER, inAll AS LONG, i AS INTEGER, img AS LONG, d AS LONG, cols AS INTEGER, sz AS INTEGER, most AS INTEGER, shown AS INTEGER, f AS INTEGER
+    CONST PFI_W = 288, PFI_H = 96 ' the chips' box
+    n = PALETTE_LOADER_image_colors%(c(), 256, inAll)
+    IF n = 0 THEN STATUS_flash "NO COLORS TO TAKE: EVERYTHING VISIBLE IS TRANSPARENT": EXIT SUB
+    most = CFG.PALETTE_CREATE_MAX_COLORS: IF most < 1 _ORELSE most > 256 THEN most = 32
+    q = CHR$(34): lim = " min='1' max='256' value='32'"
+    h = "<style>" + UXW_css$ + " .row > .lbl { flex: 0 0 76px; } .row > input[type=range] { flex: 1 1 0; min-width: 0; margin-right: 6px; } .row > .ux-number { flex: 0 0 60px; width: 60px; }" + _
+        " .chips { width: " + _TOSTR$(PFI_W) + "px; height: " + _TOSTR$(PFI_H) + "px; border: 0; padding: 0; margin: 4px 0; } .say2 { color: var(--theme-dialog-toggle-fg); white-space: nowrap; overflow: hidden; }" + _
+        " .foot button { padding: 2px 12px; }" + FXW_button_css$("OK", DLG_BTN_PRIMARY) + FXW_button_css$("RESET", DLG_BTN_WARN) + FXW_button_css$("CANCEL", DLG_BTN_CANCEL) + "</style>"
+    h = h + "<form id='PALETTE_FROM_IMAGE'><div class='row' id='ROW' status='AT MOST SO MANY: THE FIRST ONES FROM THE TOP LEFT'><span class='lbl'>MAX COLORS</span>" + _
+        "<input type='range' id='S_MAX' name='MAXCOL'" + lim + "><input type='number' id='N_MAX' name='MAXCOL'" + lim + "></div>"
+    h = h + "<canvas class='chips' name='PFICHIPS' width='" + _TOSTR$(PFI_W) + "' height='" + _TOSTR$(PFI_H) + "' status='THE PALETTE THIS MAKES'></canvas>"
+    h = h + "<div class='say2'>{TAKEN}</div><div class='say2' style='margin-top: 3px'>{SAVEDAS}</div><div class='fill'></div>"
+    h = h + UXW_foot$("<button id='RESET' status='32 COLORS AT MOST'>RESET</button><button id='OK' status='SAVE IT AND USE IT (ENTER)'>CREATE</button><button id='CANCEL' status='CLOSE, NOTHING MADE (ESC)'>CANCEL</button>")
+    h = h + "<input type='hidden' name='TAKEN' value=''><input type='hidden' name='SAVEDAS' value=''></form>"
+    UXW_open ctx, h, 306, 222, "CREATE PALETTE FROM IMAGE"
+    IF UXW.frm = 0 THEN EXIT SUB
+    UX_value_keys TRUE
+    UX_set_default "MAXCOL", "32"
+    UX_set "MAXCOL", _TOSTR$(most)
+    img = _NEWIMAGE(PFI_W, PFI_H, 32)
+    shown = -1
     DO
-        DIALOG_poll_mouse ctx
-
-        k& = _KEYHIT
-        SELECT CASE k&
-            CASE 13 : ctx.done = TRUE : ctx.result = TRUE
-            CASE 27 : ctx.done = TRUE : ctx.result = FALSE
-            CASE 43, 61
-                maxCol% = maxCol% + 1
-                IF maxCol% > 256 THEN maxCol% = 256
-            CASE 45
-                maxCol% = maxCol% - 1
-                IF maxCol% < 1 THEN maxCol% = 1
-        END SELECT
-
-        ' Slider drag
-        maxCol% = DIALOG_slider_drag%(ctx, CFI_SLIDER_X, CFI_SLIDER_Y, CFI_SLIDER_W, CFI_SLIDER_H, maxCol%, 1, 256)
-        maxCol% = DIALOG_slider_wheel%(ctx, CFI_SLIDER_X, CFI_SLIDER_Y, CFI_SLIDER_W, CFI_SLIDER_H, maxCol%, 1, 256)
-
-        IF DIALOG_hit%(ctx, CFI_OK_X, CFI_OK_Y, CFI_OK_W, CFI_OK_H) THEN
-            ctx.done = TRUE : ctx.result = TRUE
+        UXW_input ctx
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN
+                SELECT CASE UCASE$(UX_EVENT.target)
+                    CASE "OK": UXW.ok = TRUE
+                    CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
+                    CASE "RESET": UX_set "MAXCOL", "32"
+                END SELECT
+            END IF
+        LOOP
+        most = _MAX(1, _MIN(256, UX_num#("MAXCOL")))
+        IF UXW.ok _ANDALSO ctx.done = 0 THEN ctx.done = TRUE: ctx.result = TRUE
+        i = _MIN(n, most)
+        IF i <> shown THEN
+            shown = i
+            sz = 24
+            DO WHILE (PFI_W \ sz) * (PFI_H \ sz) < shown: sz = sz - 1: LOOP
+            cols = PFI_W \ sz
+            d = _DEST: _DEST img: CLS , _RGBA32(0, 0, 0, 0)
+            FOR i = 0 TO shown - 1
+                LINE ((i MOD cols) * sz, (i \ cols) * sz)-STEP(sz - 2, sz - 2), c(i), BF
+            NEXT i
+            _DEST d
+            UX_canvas "PFICHIPS", img
+            t = _TOSTR$(inAll) + _IIF(inAll = 1, " COLOR", " COLORS") + " IN THE PICTURE: "
+            IF inAll <= shown THEN t = t + _IIF(inAll = 1, "IT IS TAKEN", "ALL ARE TAKEN") ELSE t = t + _IIF(shown = 1, "THE FIRST ONE IS TAKEN", "THE FIRST " + _TOSTR$(shown) + " ARE TAKEN")
+            UX_set "TAKEN", t
+            UX_set "SAVEDAS", "SAVED AS: " + PALETTE_LOADER_created_name$(shown)
         END IF
-        IF DIALOG_hit%(ctx, CFI_CA_X, CFI_CA_Y, CFI_CA_W, CFI_CA_H) THEN
-            ctx.done = TRUE : ctx.result = FALSE
+        UXW_show ctx
+        IF LEN(DOCK_DUMP_PATH) THEN
+            t = "PFI 1" + DOCK_n$(most) + DOCK_n$(shown) + DOCK_n$(inAll) + CHR$(10)
+            FOR i = 0 TO 4
+                h = VEC_word$("S_MAX N_MAX OK RESET CANCEL", i)
+                t = t + "PFIB " + h + UXW_qa_box$(ctx, h) + CHR$(10)
+            NEXT i
+            IF ctx.done THEN t = "PFI 0" + CHR$(10)
+            IF t <> was THEN
+                was = t: f = FREEFILE
+                OPEN DOCK_DUMP_PATH + ".palimg" FOR OUTPUT AS #f
+                PRINT #f, t;
+                CLOSE #f
+            END IF
         END IF
-
-        ' Draw
-        _DEST ctx.imgHandle
-        _FONT ctx.fontH
-        DIALOG_draw_frame ctx, "CREATE PALETTE FROM IMAGE"
-        DIALOG_draw_label ctx, 10, 24, "MAX COLORS:"
-        DIALOG_draw_slider ctx, CFI_SLIDER_X, CFI_SLIDER_Y, CFI_SLIDER_W, maxCol%, 1, 256, "", ""
-        ' Show value next to label
-        DIM valStr AS STRING
-        valStr$ = _TRIM$(STR$(maxCol%))
-        _PRINTSTRING (100, 24), valStr$
-
-        DIALOG_draw_button_role ctx, CFI_OK_X, CFI_OK_Y, CFI_OK_W, CFI_OK_H, "OK", DLG_BTN_PRIMARY
-        DIALOG_draw_button_role ctx, CFI_CA_X, CFI_CA_Y, CFI_CA_W, CFI_CA_H, "CANCEL", DLG_BTN_CANCEL
-
-        DIALOG_blit ctx
+        _LIMIT CFG.FPS_DIALOG%
     LOOP UNTIL ctx.done
-
-    DIM wasOK AS INTEGER
-    wasOK% = ctx.result
-    DIALOG_cleanup ctx
-
-    IF wasOK% THEN
-        CFG.PALETTE_CREATE_MAX_COLORS% = maxCol%
-        PALETTE_LOADER_create_from_image maxCol%
+    SAFE_FREEIMAGE img
+    UXW_close ctx
+    IF ctx.result THEN
+        CFG.PALETTE_CREATE_MAX_COLORS% = most
+        PALETTE_LOADER_create_from_image most
     END IF
 END SUB
 
@@ -1173,15 +1123,17 @@ FUNCTION PALETTE_LOADER_remap_image% (img AS LONG, ditherMode AS INTEGER, dither
     IF img >= -1 _ORELSE PAL_COLOR_COUNT% = 0 THEN EXIT FUNCTION
     DIM AS LONG w, h, x, y
     DIM AS INTEGER i, n, best, second, useIdx, isED, nt, t, r, changed
-    DIM AS LONG d, bestD, secondD, dr, dg, db
+    DIM AS LONG bestD, secondD
     DIM AS SINGLE sr, sg, sb, segT, totalD, thr, er, eg, eb
     DIM AS _UNSIGNED LONG px, outC
     DIM m AS _MEM, o AS _OFFSET
     w = _WIDTH(img): h = _HEIGHT(img)
     n = PAL_COLOR_COUNT%
     DIM pr(0 TO n - 1) AS INTEGER, pg(0 TO n - 1) AS INTEGER, pb(0 TO n - 1) AS INTEGER
+    DIM p3(0 TO 3 * n - 1) AS LONG ' (for gj_pal_near&)
     FOR i = 0 TO n - 1
         pr(i) = _RED32(PAL(i).value~&): pg(i) = _GREEN32(PAL(i).value~&): pb(i) = _BLUE32(PAL(i).value~&)
+        p3(3 * i) = pr(i): p3(3 * i + 1) = pg(i): p3(3 * i + 2) = pb(i)
     NEXT i
     DIM tdx(0 TO 11) AS INTEGER, tdy(0 TO 11) AS INTEGER, tw(0 TO 11) AS SINGLE
     isED = (ditherMode >= GJ_IMGADJ_DITHER_FLOYD_STEINBERG _ANDALSO ditherMode <= GJ_IMGADJ_DITHER_SHIAU_FAN)
@@ -1189,6 +1141,11 @@ FUNCTION PALETTE_LOADER_remap_image% (img AS LONG, ditherMode AS INTEGER, dither
         GJ_IMGADJ_EDKernel ditherMode - GJ_IMGADJ_DITHER_FLOYD_STEINBERG, tdx(), tdy(), tw(), nt
         REDIM e(0 TO 2, 0 TO 3, 0 TO w + 5) AS SINGLE ' per channel, a ring of 4 rows, 3 px padding
     END IF
+
+    ' colours met before (error diffusion never repeats one)
+    DIM kC(0 TO 8191) AS LONG, kB(0 TO 8191) AS INTEGER, kS(0 TO 8191) AS INTEGER, kD(0 TO 8191) AS LONG, kE(0 TO 8191) AS LONG
+    DIM k AS LONG, c AS LONG
+    FOR k = 0 TO 8191: kC(k) = -1: NEXT k
 
     m = _MEMIMAGE(img)
     FOR y = 0 TO h - 1
@@ -1207,16 +1164,13 @@ FUNCTION PALETTE_LOADER_remap_image% (img AS LONG, ditherMode AS INTEGER, dither
                 IF sb < 0 THEN sb = 0
                 IF sb > 255 THEN sb = 255
             END IF
-            best = 0: bestD = 2147483647: second = 0: secondD = 2147483647
-            FOR i = 0 TO n - 1
-                dr = sr - pr(i): dg = sg - pg(i): db = sb - pb(i)
-                d = dr * dr + dg * dg + db * db
-                IF d < bestD THEN
-                    secondD = bestD: second = best: bestD = d: best = i
-                ELSEIF d < secondD THEN
-                    secondD = d: second = i
-                END IF
-            NEXT i
+            c = px AND &HFFFFFF: k = (c XOR (c \ 1024)) AND 8191
+            IF isED = 0 _ANDALSO kC(k) = c THEN
+                best = kB(k): second = kS(k): bestD = kD(k): secondD = kE(k)
+            ELSE
+                best = gj_pal_near&(sr, sg, sb, _OFFSET(p3(0)), n): second = gj_pal_second&: bestD = gj_pal_dist&(0): secondD = gj_pal_dist&(1)
+                IF isED = 0 THEN kC(k) = c: kB(k) = best: kS(k) = second: kD(k) = bestD: kE(k) = secondD
+            END IF
             useIdx = best
             IF isED THEN
                 er = (sr - pr(best)) * ditherStrength: eg = (sg - pg(best)) * ditherStrength: eb = (sb - pb(best)) * ditherStrength
@@ -1269,133 +1223,6 @@ FUNCTION PALETTE_LOADER_remap_preview& (srcImg AS LONG, ditherMode AS INTEGER, d
     PALETTE_LOADER_remap_preview& = rpResult&
 END FUNCTION
 
-''
-' Show the Remap to Palette dialog with live preview, dither mode selection,
-' and dither strength slider. Applies remapping on OK, cancels on ESC.
-'
-SUB PALETTE_LOADER_remap_dialog ()
-    IF PAL_COLOR_COUNT% = 0 OR LAYER_COUNT% < 1 THEN EXIT SUB
-
-    CONST RD_W      = 256
-    CONST RD_SX     = 8
-    CONST RD_SW     = 240
-    CONST RD_BTN_H  = 22
-    CONST RD_PREV_H = 144
-
-    DIM ctx AS DIALOG_CTX
-    DIALOG_init ctx, RD_W, 110
-
-    ' Setup preview - capture current canvas under dialog
-    ctx.prevH = RD_PREV_H
-    ctx.h = ctx.h + RD_PREV_H
-    DIALOG_fit_to_window ctx ' the new height: fit + centre again (window px; the scale may change)
-    IF ctx.imgHandle < -1 THEN SAFE_FREEIMAGE ctx.imgHandle
-    ctx.imgHandle    = _NEWIMAGE(ctx.w, ctx.h, 32)
-    ctx.splitX       = ctx.w \ 2
-    ctx.loupeDirty   = TRUE
-    ctx.previewDirty = TRUE
-
-    DIM rdDither    AS INTEGER : rdDither% = DITHER_NONE
-    DIM rdStrength  AS INTEGER : rdStrength% = 50
-    DIM rdStrengthF AS SINGLE  : rdStrengthF! = 0.5
-
-    ' Layout Y positions (below preview)
-    DIM rdDitherY AS INTEGER : rdDitherY% = RD_PREV_H + 22
-    DIM rdStrY    AS INTEGER : rdStrY% = rdDitherY% + 24
-    DIM rdDivY    AS INTEGER : rdDivY% = rdStrY% + 30
-    DIM rdBtnY    AS INTEGER : rdBtnY% = ctx.h - RD_BTN_H - 8
-
-    ' Actions: a played step brings its values (silent play skips the dialog)
-    rdDither%    = ACTS_prm_lng&("DITHER", rdDither%)
-    rdStrength%  = ACTS_prm_lng&("STRENGTH", rdStrength%)
-    rdStrengthF! = rdStrength% / 100!
-    IF ACTS_dlg_silent% THEN ctx.done% = TRUE : ctx.result% = TRUE
-
-    DIM k           AS LONG
-    DIM rdOldDither AS INTEGER, rdOldStr AS INTEGER
-    DO WHILE ctx.done% = 0
-        DIALOG_poll_mouse ctx
-
-        ' Capture canvas for preview
-        IF ctx.loupeDirty% THEN IMAGE_ADJ_update_loupe ctx
-
-        k& = _KEYHIT
-        IF k& = 13 THEN ctx.done% = TRUE : ctx.result% = TRUE
-        IF k& = 27 THEN ctx.done% = TRUE : ctx.result% = FALSE
-
-        rdOldDither% = rdDither%
-        rdOldStr%    = rdStrength%
-
-        ' Dither cycle button
-        IF DIALOG_hit%(ctx, RD_SX, rdDitherY%, RD_SW, 18) THEN
-            IF rdDither% = DITHER_NONE THEN
-                rdDither% = GJ_IMGADJ_DITHER_ORDERED_2X2
-            ELSE
-                rdDither% = rdDither% + 1
-                IF rdDither% > DITHER_COUNT_ALL - 1 THEN rdDither% = DITHER_NONE
-            END IF
-        END IF
-
-        ' Strength slider
-        IF rdDither% <> DITHER_NONE THEN
-            rdStrength%  = DIALOG_slider_drag%(ctx, RD_SX, rdStrY% + 14, RD_SW, 14, rdStrength%, 0, 100)
-            rdStrength%  = DIALOG_slider_wheel%(ctx, RD_SX, rdStrY% + 14, RD_SW, 14, rdStrength%, 0, 100)
-            rdStrengthF! = rdStrength% / 100!
-        END IF
-
-        IF rdDither% <> rdOldDither% OR rdStrength% <> rdOldStr% THEN ctx.previewDirty% = TRUE
-
-        ' OK / Cancel
-        IF DIALOG_hit%(ctx, 10, rdBtnY%, 108, RD_BTN_H) THEN ctx.done% = TRUE  : ctx.result% = TRUE
-        IF DIALOG_hit%(ctx, 138, rdBtnY%, 108, RD_BTN_H) THEN ctx.done% = TRUE : ctx.result% = FALSE
-
-        ' Rebuild preview when params change
-        IF ctx.previewDirty% THEN
-            IF ctx.previewThumb < -1 THEN SAFE_FREEIMAGE ctx.previewThumb
-            ctx.previewThumb  = PALETTE_LOADER_remap_preview&(ctx.origThumb, rdDither%, rdStrengthF!)
-            ctx.previewDirty% = FALSE
-        END IF
-
-        ' ===== RENDER =====
-        _DEST ctx.imgHandle
-        DIALOG_draw_frame ctx, "REMAP TO PALETTE"
-        DIALOG_draw_preview ctx
-
-        ' Dither mode button
-        DIM rdDithName AS STRING
-        IF rdDither% = DITHER_NONE THEN
-            rdDithName$ = "DITHER: OFF"
-        ELSE
-            rdDithName$ = "D: " + DITHER_algorithm_name$(rdDither%)
-        END IF
-        DIALOG_draw_button_role ctx, RD_SX, rdDitherY%, RD_SW, 18, rdDithName$, DLG_BTN_PLAIN
-
-        ' Strength slider
-        IF rdDither% <> DITHER_NONE THEN
-            DIALOG_draw_slider ctx, RD_SX, rdStrY% + 14, RD_SW, rdStrength%, 0, 100, "STRENGTH", "%"
-        END IF
-
-        ' Divider + OK/Cancel
-        DIALOG_draw_divider ctx, rdDivY%
-        DIALOG_draw_button_role ctx, 10, rdBtnY%, 108, RD_BTN_H, "OK", DLG_BTN_PRIMARY
-        DIALOG_draw_button_role ctx, 138, rdBtnY%, 108, RD_BTN_H, "CANCEL", DLG_BTN_CANCEL
-
-        DIALOG_blit ctx
-    LOOP
-
-    IF ctx.result% THEN
-        ACTS_prm_put "DITHER", rdDither%
-        ACTS_prm_put "STRENGTH", rdStrength%
-        PALETTE_LOADER_remap_to_palette_ex rdDither%, rdStrengthF!
-    ELSE
-        ACTS_dlg_cancel
-    END IF
-
-    DIALOG_cleanup ctx
-    MOUSE_cleanup_after_dialog FALSE
-    GUI_NEEDS_REDRAW% = TRUE
-    FRAME_IDLE%       = FALSE
-END SUB
 
 
 ''

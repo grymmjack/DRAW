@@ -21,7 +21,8 @@ fx_sweep \
     "stone wall...|stone-wall" \
     "reptile skin...|reptile-skin" \
     "diamond plate...|diamond-plate" \
-    "lightning...|lightning"
+    "lightning...|lightning" \
+    "remap to palette...|remap-to-palette"
 assert_no_crash
 fx_sweep_end
 info "=== done ==="

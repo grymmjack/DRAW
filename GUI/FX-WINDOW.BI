@@ -21,7 +21,7 @@ $INCLUDEONCE
 
 CONST FXW_W = 540             ' the window (dialog px)
 CONST FXW_H = 330
-CONST FXW_N_FX = 71           ' effects here (FXW_index%)
+CONST FXW_N_FX = 72           ' effects here (FXW_index%)
 CONST FXW_P_MAX = 16          ' an effect's values, MIX and BLEND among them
 CONST FXW_PR_MAX = 60         ' presets listed
 CONST FXW_WHOLE_MAX = 307200  ' a canvas up to this many pixels (640 x 480) previews whole; a bigger one the part in view
@@ -36,6 +36,8 @@ CONST FXW_K_EDGE = 2          ' drawn round the shape, or the selection's (IMAGE
 
 CONST FXW_K_EDGE_IN = 3       ' ... inside it: colours only, unless the selection is the shape
 CONST FXW_K_INOUT = 4         ' INSIDE / OUTSIDE THE SHAPE chosen in the window (IMAGE_ADJ_apply_inout)
+
+CONST FXW_K_ALL = 5            ' every visible layer as one picture (REMAP TO PALETTE): no selection, no MIX, a way of its own onto the layers
 
 CONST FXW_T_RANGE = 1
 CONST FXW_T_ANGLE = 2
@@ -58,6 +60,7 @@ TYPE FXW_OBJ
     lbl      AS STRING  ' ... undo step's name
     kind     AS INTEGER ' ... FXW_K_*
     place    AS INTEGER ' ... flags (FXW_def)
+    ownN     AS INTEGER ' ... of its values, how many are its own (MIX and BLEND come after)
     pad      AS LONG
     pick     AS STRING
     oldMix   AS STRING

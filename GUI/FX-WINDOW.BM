@@ -98,6 +98,7 @@ SUB FXW_def (act AS INTEGER)
         CASE 2279: FXW_is 69, "reptile-skin", "Reptile Skin", FXW_K_ADJUST, "whole mix=TEXMIX"
         CASE 2280: FXW_is 70, "diamond-plate", "Diamond Plate", FXW_K_ADJUST, "whole"
         CASE 2281: FXW_is 71, "lightning", "Lightning", FXW_K_ADJUST, "whole"
+        CASE 1516: FXW_is 72, "remap-to-palette", "Remap to Palette", FXW_K_ALL, "whole"
     END SELECT
 END SUB
 
@@ -128,6 +129,7 @@ FUNCTION FXW_render& (src AS LONG)
         CASE 2005: IF FXW_num%("BLURTYPE") >= 3 _ANDALSO ANIM_CV_rect%(x0, y0, x1, y1) = 0 THEN FXW_render& = FXW_blur_round&(src): EXIT FUNCTION ' (the lightbox: each frame round its own middle, below)
             FXW_render& = IMAGE_ADJ_blur_typed&(src, FXW_num%("BLURTYPE"), FXW_num%("RADIUS"), FXW_num%("BANGLE"))
         CASE 2124: FXW_render& = IMAGE_ADJ_dropshadow&(src, FXW_num%("DISTANCE"), FXW_num%("SOFT"), FXW_num%("ANGLE"), FXW_num%("OPAC"), FXW_color~&("COLOR"))
+        CASE 1516: FXW_render& = PALETTE_LOADER_remap_preview&(src, FXW_num%("DITHER"), FXW_num%("STRENGTH") / 100)
         CASE 2002: FXW_render& = FXW_hue_sat&(src)
         CASE 2003: FXW_render& = GJ_IMGADJ_Levels(src, FXW_num%("INMIN"), FXW_num%("INMAX"), FXW_num%("OUTMIN"), FXW_num%("OUTMAX"))
         CASE 2004: FXW_render& = GJ_IMGADJ_ColorBalance(src, FXW_num%("REDSHIFT"), FXW_num%("GREENSHIFT"), FXW_num%("BLUESHIFT"), FXW_num%("CBPRESERVEBLACKS"))
@@ -317,11 +319,12 @@ FUNCTION FXW_parse% (act AS INTEGER)
         END IF
     LOOP
     IF FXW.n = 0 _ORELSE LEN(FXW.id) = 0 THEN _LOGWARN "EFFECT WINDOW: cannot read " + FXW.file: EXIT FUNCTION
+    FXW.ownN = FXW.n: FXW_parse% = TRUE
+    IF FXW.kind = FXW_K_ALL THEN EXIT FUNCTION
     FXW_add "MIX", "MIX", FXW_T_RANGE, 0, 100, "100"
     FXW_XT(FXW.n) = "%": FXW_ST(FXW.n) = "HOW MUCH OF THE EFFECT: 0 = THE PICTURE AS IT WAS"
     FXW_add "BLEND", "BLEND", FXW_T_BLEND, 0, 0, "NORMAL"
     FXW_ST(FXW.n) = "HOW THE EFFECT GOES OVER THE PICTURE"
-    FXW_parse% = TRUE
 END FUNCTION
 
 ''
@@ -644,11 +647,12 @@ FUNCTION FXW_html$ ()
     h = h + "<div class='tools'><button id='ZOUT' status='ZOOM OUT'>-</button><button id='ZIN' status='ZOOM IN'>+</button>" + _
             "<button id='BEFORE' status='HOLD IT TO SEE THE PICTURE WITHOUT THE EFFECT' on-mousedown='UX_BEFORE = 1' on-mouseup='UX_BEFORE = 0'>BEFORE</button>" + PVG_buttons$ + "<span class='zt'>{ZOOMTEXT}</span></div></div>"
     h = h + "<div class='rows'>"
-    FOR i = 1 TO FXW.n - 2
+    FOR i = 1 TO FXW.ownN
         h = h + FXW_row$(i)
         IF FXW_NM(i) = FXW.pick _ANDALSO FXW_TY(i) = FXW_T_COLOR THEN h = h + "<div class='note'>CLICK THE COLOR IN THE PICTURE</div>"
     NEXT i
-    h = h + "<details" + _IIF(FXW.mixOpen, " open", "") + "><summary id='MIXFOLD' status='MIX THE EFFECT WITH THE PICTURE AS IT WAS'>MIX AND BLEND</summary>" + FXW_row$(FXW.n - 1) + FXW_row$(FXW.n) + "</details></div></div>"
+    IF FXW.n > FXW.ownN THEN h = h + "<details" + _IIF(FXW.mixOpen, " open", "") + "><summary id='MIXFOLD' status='MIX THE EFFECT WITH THE PICTURE AS IT WAS'>MIX AND BLEND</summary>" + FXW_row$(FXW.n - 1) + FXW_row$(FXW.n) + "</details>"
+    h = h + "</div></div>"
     h = h + "<div class='pre'><span class='nm'>PRESET</span><select name='PRESET'><option value=''>(CHANGED)</option><option value='*DEFAULT'>DEFAULT</option>"
     IF LEN(FXW_last$) THEN h = h + "<option value='*LAST'>LAST USED</option>"
     FOR i = 1 TO FXW.prN: h = h + "<option value=" + q + FXW_PR(i) + q + ">" + UCASE$(FXW_PR(i)) + "</option>": NEXT i
@@ -767,7 +771,7 @@ SUB FXW_view_start ()
     w = SCRN.canvasW&: h = SCRN.canvasH&
     FXW.px = w / 2: FXW.py = h / 2
     IF ANIM_CV_rect%(x0, y0, x1, y1) THEN w = x1: h = y1: FXW.px = x0 + w / 2: FXW.py = y0 + h / 2
-    IF IMGADJ_sel_active% THEN
+    IF IMGADJ_sel_active% <> 0 _ANDALSO FXW.kind <> FXW_K_ALL THEN
         IF IMGADJ_sel_bbox%(x0, y0, x1, y1) THEN w = x1 - x0 + 1: h = y1 - y0 + 1: FXW.px = x0 + w / 2: FXW.py = y0 + h / 2
     END IF
     FXW.z = FXW_Z_ONE
@@ -804,7 +808,7 @@ SUB FXW_capture (ctx AS DIALOG_CTX)
     DIM w AS LONG, h AS LONG, x AS LONG, y AS LONG
     IF FXW.whole THEN
         IF FXW.rw THEN EXIT SUB
-        IF ANIM_CV_rect%(x, y, w, h) = 0 _ANDALSO FXW.place <> 0 THEN
+        IF ANIM_CV_rect%(x, y, w, h) = 0 _ANDALSO FXW.place <> 0 _ANDALSO FXW.kind <> FXW_K_ALL THEN
             x = -LAYERS(CURRENT_LAYER%).apronW%: y = -LAYERS(CURRENT_LAYER%).apronH%
             w = SCRN.canvasW& - 2 * x: h = SCRN.canvasH& - 2 * y
         ELSEIF FXW.place = 0 THEN
@@ -817,8 +821,22 @@ SUB FXW_capture (ctx AS DIALOG_CTX)
         x = x - FXW.pad: y = y - FXW.pad: w = w + 2 * FXW.pad: h = h + 2 * FXW.pad
     END IF
     FXW.rx = x: FXW.ry = y: FXW.rw = w: FXW.rh = h
-    IMAGE_ADJ_capture_region ctx, x, y, w, h
+    IF FXW.kind = FXW_K_ALL THEN FXW_capture_all ctx, x, y, w, h ELSE IMAGE_ADJ_capture_region ctx, x, y, w, h
     FXW.dirty = TRUE: FXW.changeT = 0
+END SUB
+
+''
+' All that is visible, that part of it.
+SUB FXW_capture_all (ctx AS DIALOG_CTX, x AS LONG, y AS LONG, w AS LONG, h AS LONG)
+    DIM f AS LONG
+    f = LAYERS_flatten&
+    SAFE_FREEIMAGE ctx.origThumb
+    ctx.origThumb = _NEWIMAGE(w, h, 32)
+    IF f >= -1 _ORELSE ctx.origThumb >= -1 THEN EXIT SUB
+    _DONTBLEND f: _DONTBLEND ctx.origThumb
+    _PUTIMAGE (-x, -y), f, ctx.origThumb
+    _BLEND ctx.origThumb
+    _FREEIMAGE f
 END SUB
 
 ''
@@ -835,6 +853,7 @@ SUB FXW_compute (ctx AS DIALOG_CTX)
     ctx.previewThumb = FXW_render&(src)
     IMGADJ_PROGRESS_OFF = FALSE
     SELECT CASE FXW.kind
+        CASE FXW_K_ALL ' (as rendered)
         CASE FXW_K_EDGE: IMAGE_ADJ_fx_preview_finish ctx, 1
         CASE FXW_K_EDGE_IN
             IF src = ctx.origThumb THEN FXW_alpha_of src, ctx.previewThumb
@@ -871,6 +890,7 @@ END SUB
 ' sums of the live effect lanes (TOOLS/LAYER-FX).
 SUB FXW_mix (bef AS LONG, aft AS LONG)
     DIM mx AS INTEGER, bl AS INTEGER, r AS LONG, m1 AS _MEM, m2 AS _MEM
+    IF FXW.kind = FXW_K_ALL THEN EXIT SUB ' (it has none)
     mx = FXW_num%("MIX"): bl = FXW_blend%
     IF mx >= 100 _ANDALSO bl = BLEND_NORMAL THEN EXIT SUB
     IF bef >= -1 _ORELSE aft >= -1 THEN EXIT SUB
@@ -1228,6 +1248,7 @@ END SUB
 SUB FXW_apply ()
     DIM tg(1 TO MAX_LAYERS) AS INTEGER, res(1 TO MAX_LAYERS) AS LONG, edge(1 TO MAX_LAYERS) AS LONG
     DIM n AS INTEGER, i AS INTEGER, saveCL AS INTEGER, bef AS LONG, mixed AS INTEGER, ahead AS INTEGER, L AS INTEGER, stopped AS INTEGER
+    IF FXW.kind = FXW_K_ALL THEN PALETTE_LOADER_remap_to_palette_ex FXW_num%("DITHER"), FXW_num%("STRENGTH") / 100: EXIT SUB
     IMAGE_ADJ_collect_targets tg(), n
     IF n = 0 _ORELSE FXW_num%("MIX") = 0 THEN EXIT SUB ' (MIX 0 = none of it: no undo step)
     mixed = (FXW_num%("MIX") < 100 _ORELSE FXW_blend% <> BLEND_NORMAL)

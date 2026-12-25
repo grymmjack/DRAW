@@ -171,7 +171,7 @@ Plain SVG and PDF files, and OUTLINE STROKE, turn brushes along a line into one 
 
 ## Pixels to vectors and back
 
-- **TRACE BITMAP...** (VECT → CONVERT, or right-click a layer) makes shapes from a picture, with a before | after preview (**SEE IT ON**: black, white, checks or merged with the layers below) and presets:
+- **TRACE BITMAP...** (VECT → CONVERT, or right-click a layer) makes shapes from a picture, with a before | after preview (**SEE IT ON**: black, white, checks or merged with the layers below) and presets. **RESET** puts the values back, a double-click on a name only that one:
 
   | Mode | Use it for |
   |---|---|

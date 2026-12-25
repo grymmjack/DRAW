@@ -41,7 +41,7 @@ goes through `VANM_picture&` (each cell its own objects, keyed ones on all).
 `-SIDE` `VSD_` fill / stroke / both: `VSD.hold` (actions 3632-3634, chips `SBC_SD_ON0`), `VSD_now%` = the mark beside the cursor, dump `VSD hold now` · fades: `tg` the object as one, `tf` its fill's, `ts` its stroke's (exports split them into objects with only `tg`: `VOL_split`), `VGR.side` = the one in hand, dump `VGRF` · `-GRAD` `VGR_` / `VGT_` Gradient + Transparency tools · `-PAT` `VPT_` pattern paints (pure; a mark ` B0` / ` B1 gap face` before the `|` = BRUSH paint, in tiles / along the line: `VPT_along%`, native `vg_along`, `draw:brush` in SVG, `VECR_along$` its picture for exports) · `-FILL` `VFL_` the
 Drawer's bins with the Fill tool · `-RASTER` `VECR_` · `-CONVERT` `VECC_` · `-SVG` `VSV_` ·
 `-PDF` `VPD_` · `-RIP` `VRP_` · `-BOOL` `VBL_` · `-CUT` `VMC_` marquees · `-OUTLINE` `VOL_` eraser, strokes ·
-`-TEXT` `VTX_` · `-TRACE` `VTR_` + `GUI/TRACE-BITMAP` `TRB_` · `-ANIM` `VANM_` · `-MENU` `VECM_` ·
+`-TEXT` `VTX_` · `-TRACE` `VTR_` + `GUI/TRACE-BITMAP` `TRB_` (a `UXW_` window, RESET keeps SOURCE / INSIDE / FINE) · `-ANIM` `VANM_` · `-MENU` `VECM_` ·
 `GUI/FILL-STROKE` `FSP_` (in the LAYER PROPERTIES panel). Any layer: `TOOLS/SLICE` `SLC_` + `GUI/SLICE-PROPS` `SLP_`, `TOOLS/FADE` `FAD_`,
 `TOOLS/WARP` `WRP_`. `OUTPUT/THUMBS` `THM_`: every file thumbnail, `--thumbnail`.
 

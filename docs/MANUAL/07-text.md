@@ -331,7 +331,7 @@ An animation drawn on TEXTMODE layers can be exported as one animated ANSI file,
    - **HIDE CURSOR**: hides the cursor while the animation plays, in terminals that support it (not in .BAS).
    - **LOOP** (.BAS only): plays the animation until you press Esc; when off, it plays once.
    - The summary shows the frames, the size in bytes and the play time, worked out for the options you have picked.
-4. **EXPORT** asks where to save. Enter exports and Esc cancels.
+4. **EXPORT** asks where to save. Enter exports and Esc cancels. **RESET** puts every option back to its default.
 
 Frames taller than 25 rows play on an 80 × 50 screen. The screen's bottom-right cell is never written (writing it would scroll an ANSI screen), and the summary says when a frame changes it.
 

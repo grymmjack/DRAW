@@ -41,6 +41,7 @@ topen; bc c_MODE 10; w "$(tv MODE) $(tl TRB | cut -d' ' -f2)" "OUTLINE 1" "one s
 bc AUTO; A="$(tv LIGHT)"; (( A > 15 && A < 99 )) && pass "auto threshold: $A" || fail "auto threshold: $A"
 num LIGHT 20; key Return; tshut; w "$(box 1 | awk '{printf "%.0f %.0f %.0f %.0f", $1, $2, $3, $4}')" "10 12 51 53" "darker than 20 %: the disc alone, its speck left out"
 undo; topen; w "$(tv MODE) $(tv LIGHT)" "OUTLINE 20" "the last values"; bc INVERT 8; w "$(tv INVERT)" -1 "inverted"
+bc RESET; w "$(tv MODE) $(tv LIGHT) $(tv INVERT) $(tv SOURCE)" "COLORS 50 0 LAYER" "RESET: the defaults"
 bc c_MODE 60; w "$(tv MODE) $(tl TRB | cut -d' ' -f2,4)" "EXACT 4 3" "pixels: four areas, three colors"; screenshot "vector-trace-bitmap-c"
 bc c_MODE 90; w "$(tv MODE) $(tl TRB | cut -d' ' -f2,4)" "ART 4 3" "pixel art: as many"; screenshot "vector-trace-bitmap-d"; N="$(tl TRB | cut -d' ' -f3)"; bc SHARP 5; M="$(tl TRB | cut -d' ' -f3)"; (( M > N )) && pass "the box rounded: $N, then $M nodes" || fail "square corners: $N, without $M nodes"
 bc c_MODE 60; key Escape; tshut
