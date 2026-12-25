@@ -46,7 +46,7 @@ qb64pe -w -x -o DRAW.run DRAW.BAS
 ./DRAW.run --cfg                   # path of the config in use (vim $(./DRAW.run --cfg))
 ./DRAW.run --dirs                  # every DRAW directory; --dir-NAME prints one bare path
 ./DRAW.run --workspace annotate    # start in a workspace (this run only); --workspaces lists them
-./DRAW.run --textmode petscii      # a new text-art page (ansi|ascii|petscii|pet) in the TEXTMODE workspace
+./DRAW.run --textmode petscii      # a new text-art page (ansi|ascii|petscii|pet|unicode|teletext) in the TEXTMODE workspace
 ./DRAW.run --new vga --new-set WIDTH=160   # a new document from a NEW IMAGE preset, no dialog
 ./DRAW.run art.png --export art.bsv --export-set LOADER=1   # QuickBASIC BSAVE (.bsv .put .put.bas .pal .pal.bas .tile.bas)
 ./DRAW.run --capture               # grab the screen -> region -> Annotate (hands off to a running DRAW)

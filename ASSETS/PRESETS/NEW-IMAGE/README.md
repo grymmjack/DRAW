@@ -184,7 +184,7 @@ Slot numbers are counted in the bins as they are loaded, so they depend on what 
 | Key | Values | What it does |
 |-----|--------|--------------|
 | `TEXTMODE` | `1` / `0` | The Text tool makes TEXTMODE layers |
-| `TEXTMODE_KIND` | `ASCII` / `ANSI` / `PETSCII` | What a TEXTMODE layer is |
+| `TEXTMODE_KIND` | `ASCII` / `ANSI` / `PETSCII` / `UNICODE` / `TELETEXT` | The layer the picture starts with. `TELETEXT` makes the picture 480 x 500 |
 | `TEXTMODE_CANVAS` | `80X25` / `80X50` / `40X25` | Columns x rows |
 | `TEXTMODE_9PX` | `1` / `0` | 9-pixel-wide cells (VGA text: 80 columns = 720 px) |
 | `TEXTMODE_BG` | `FREE` / `ONE` / `ECM` | PETSCII background: FREE = any per cell, ONE = one screen colour, ECM = 4 screen colours with 64 characters |

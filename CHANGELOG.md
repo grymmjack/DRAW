@@ -31,6 +31,7 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **INSPECTOR on text art** follows the cursor when you move it with the keyboard, and the `<` on its divider folds the facts away. Rows too long for the panel have a scroll bar under them.
 - **PETSCII** cells are always 8 pixels wide: Settings > TEXTMODE's 9PX, meant for ASCII and ANSI, put a line between its blocks.
 - **CHAR MAP** opens with a TheDraw font picked too (it did nothing): the font is let go. PETSCII turns TheDraw fonts off, as it has none.
+- **NEW IMAGE**: UNICODE and TELETEXT beside ASCII, ANSI and PETSCII, and a UNICODE system. TELETEXT and RIPSCRIP start with a layer of their kind.
 - **Character map**: beside a text art layer it shows whole, without a scroll bar, whenever it fits. The big character under it takes the room that is left.
 - **256 layers** by default, and vector, 3D, RIP, teletext, shader and code layers may be that many too. They stopped at 64.
 - **The caret in text boxes** (RENAME LAYER and others, the file dialog, the color picker's hex field) blinks, and stays on while you type. It used to disappear at random until the next key.

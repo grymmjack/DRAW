@@ -8,7 +8,7 @@ picture: until it exists DRAW shows a word, a name or what it shows today.
 |---|---|---|
 | Snapping bar and cursor marks | 8 | 16 x 16, 7 x 7 |
 | Layers panel: types and marks | 16 | 8 x 9 |
-| NEW IMAGE > SYSTEMS (and EXPORT) | 22 | up to 32 x 32 |
+| NEW IMAGE > SYSTEMS (and EXPORT) | 23 | up to 32 x 32 |
 
 ## Snapping bar and cursor marks (2026-12-24)
 
@@ -91,6 +91,7 @@ Draw them in any order. A tile with no picture shows its name, so nothing waits 
 
 | File | Machine | Screens it gets | What to draw |
 |---|---|---|---|
+| `Unicode.png` | Unicode text (new, 2026-12-24) | 80x25 cells, 256 colors | Yours: a modern terminal, say |
 | `C=128.png` | Commodore 128 | 640x200, 16 colors (80-column VDC) | Flat beige wedge, keypad on the right |
 
 ### New machines
