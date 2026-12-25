@@ -8,6 +8,8 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 
 - **REMAP TO PALETTE matches colors your way** (manual Ch. 3): the picture's colors are listed with where each one goes. Drag a palette color onto a row, swap two rows, or click a color in the preview; pointing at a row lights up its pixels. **TO** remaps to any palette in the list and switches the strip to it, a preset keeps your matches, and `Ctrl+F` repeats the last remap.
 - **CONVERT TO UNICODE...** (manual Ch. 7): a picture becomes a UNICODE text layer, drawn with halves, quadrants, sextants, octants, Braille or letters, in any color, xterm's 256 or your palette. FILE > IMPORT IMAGE onto a UNICODE layer uses it too.
+- **UNICODE symbols two cells wide** (✂, ❄, Ⓐ, emoji ...) keep their whole drawing; they used to be squashed into one cell. The pages in the TEXTMODE panel show them whole too. Your older art opens up where the next cell is empty (manual Ch. 7).
+- **CONVERT TO UNICODE, LETTERS**: uses the wide symbols, two cells each, and **BEHIND LETTERS** puts the picture's color or black behind them.
 - **MAINTAIN ASPECT** in the CONVERT TO windows: a size like 80X50 keeps the picture's shape, centered. It used to be stretched to fill.
 - UNICODE layers: half blocks are exactly half a cell (they used the VGA font's 7 and 9 pixels). CONVERT TO: see-through parts of the preview no longer turn dark.
 - **Undoing a palette change** gives back the palette's name too, when its colors are that palette's again. It used to say [DOCUMENT].

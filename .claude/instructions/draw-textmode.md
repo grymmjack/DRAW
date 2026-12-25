@@ -390,11 +390,18 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
   - **MAINTAIN ASPECT** (`TC.aspect`, preset key ASPECT, on by default; 2026-12-25): COLUMNS and ROWS both set = `TC_framed&`
     centres the source in whole cells of that grid, see-through around it (matcher and SOURCE pane both use it). A preset
     saved before it has no key, so it keeps the shape too.
+  - **Wide symbols** (2026-12-25): nothing in the format says "wide". A character Unifont draws 16 px wide (`uc_wide`,
+    the DUF2 page file's wide bits + 32-byte glyphs) is OPEN when the cell right of it is a gap (`TM_gap%`: empty or a blank,
+    any BG): `TM_wide%(s,c,r)` = the head, `TM_tail%` = its right cell; else its squashed 8 px glyph is drawn. **Anything
+    that writes into a cell calls `TM_part` first** (a head whose right half it is goes), a character goes in through
+    `TM_put_wide%` (head + blank tail, FALSE in the last column). `TM_draw_cells` redraws one column more each side.
+    `TMU_wink%` = the ink over two cells. Files: a blank after it is written, not after `uc_two` ones (East Asian Width
+    W / F: emoji), and `INPUT/ANS-PARSE` steps two columns for those. QA `textmode-wide.sh`.
   - **CONVERT TO UNICODE** (2026-12-25, action 2834, `TC_UNICODE` 3): `native/unicode_conv.h` (`uv_convert`) writes the
     layer's 4-byte cells + palette in one go: DRAW WITH `TC.uway` 0-5 HALF / QUADRANT / SEXTANT / OCTANT (start) / BRAILLE /
     LETTERS, COLORS `TC.ucol` 0 24-BIT / 1 xterm 256 / 2 the strip's. A layer's colors 0-15 stay the standard ones, so
     24-BIT has 240 of the picture's own. LETTERS uses the pages ticked in the PAGES tab (`TC.upages`, start 1 + 13 = Latin,
-    box drawing) by ink. Preset keys FONT8 WAY COLORS PAGES. Dump `TCY way colors used letters pages...`. Unit test
+    box drawing) by ink. Preset keys FONT8 WAY COLORS PAGES. Preset key BEHIND (LETTERS: 0 BLACK, 1 COLOR). Dump `TCY way colors used letters pages...`, `TCYB behind wide` (wide = the ticked pages' characters that take two cells). Unit test
     `DEV/textconv/unicode.cpp` (g++ from the repo root), QA `textmode-convert-unicode.sh`.
 - **Command line** (2026-12-17): `DRAW art.seq --export o.seq --export o.ans --export o.png` - `BATCH_export%` sends `.ans .asc .bin .xb .xbin .seq .petmate .txt .nfo .diz` to `TM_export_slot%` on `TM_save_slot%` (none: "the document has no TEXTMODE layer", exit 1). `BATCH_run%` first calls `BATCH_render_text_layers`: text layers draw in `SCREEN_render`, and a batch export runs before any frame, so the PNG of a text document was fully transparent. QA `textmode-cli-export.sh`; retro-lab's `retro-roundtrip c64-seq` prints the exported `.seq` on a VICE C64 and matches DRAW's render pixel for pixel.
 - **Save** (R4-47, Rick 2026-12-08): `SAVE_image` (Ctrl+S) on a document whose file is text art

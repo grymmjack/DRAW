@@ -213,6 +213,12 @@ int main() {
       std::vector<char> b(256 * 128); uc_bits(uc_code(0x1FB00) >> 8, 8, 16, b.data()); int n = 0; for (int i = 0; i < 128; i++) n += b[i]; check("unicode: a sextant is 4 x 6", std::to_string(n), "24");
       std::vector<uint32_t> px(16 * 16, 0); px[5 * 16 + 9] = 0xFFFF0000; px[6 * 16 + 9] = 0xFFFF0000;
       n = uc_hits(0, (intptr_t)px.data(), 16, 16, 0, 0, 8, 16, 2, 1, uc::OCT); check("unicode: a stroke's parts", std::to_string(n) + " " + std::to_string(uc_hit(0, 0)) + " " + std::to_string(uc_hit(0, 2)), "1 1 4");
+      auto W = [](int cp) { int c = uc_code(cp); return std::to_string(uc_wide(c)) + std::to_string(uc_two(cp)); };
+      check("unicode: two cells / two columns", W(0x2702) + " " + W(0x1F7E0) + " " + W(0x2192) + " " + W(0x259B) + " " + W(0x24B6) + " " + std::to_string(uc_wide(65)) + std::to_string(uc_two(0x4E00)) + std::to_string(uc_two(0x2502)), "10 11 00 00 10 010");
+      std::vector<char> big(256 * 256); int cd = uc_code(0x24B6); uc_bits_wide(cd >> 8, 16, 16, big.data()); const char *g = big.data() + (cd & 255) * 256;
+      n = 0; int lf = 0; for (int i = 0; i < 256; i++) { n += g[i]; lf += i % 16 < 8 && g[i]; }
+      std::vector<char> nar(256 * 128); uc_bits(cd >> 8, 8, 16, nar.data()); int nn = 0; for (int i = 0; i < 128; i++) nn += nar[(cd & 255) * 128 + i];
+      check("unicode: a circled A whole", n > 40 && lf * 3 > n && lf * 3 < n * 2 && nn < n ? "two halves" : std::to_string(n) + " " + std::to_string(lf) + " " + std::to_string(nn), "two halves");
     }
     { // teletext: codes to picture, picture to codes
       auto S = []() { std::string s(ttx_save(), 0); ttx_text(&s[0]); return s; };

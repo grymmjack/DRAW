@@ -6,6 +6,8 @@
 // The mosaic characters - quadrants, sextants (U+1FB00), octants (U+1CD00), quarter blocks - are
 // one thing here: a mask of 2 x 12 parts, so any of them can be read, painted on, mirrored.
 // Braille is dots, a mask of its own. They are drawn exactly at any cell size; the rest scale.
+// WIDE: Unifont draws many symbols on 16 x 16. Such a character takes two cells: its own (the head) and
+// a blank one right of it (TOOLS/TEXTMODE TM_wide%); with no blank there its halved drawing fits the one.
 // Pure: DEV/vector/unit.cpp tests it.
 #include <utility>
 #include <algorithm>
@@ -18,7 +20,7 @@
 
 namespace uc {
 enum { FL_CLEAR = 1, FL_EMPTY = 2, PAGES = 31, HALF = 1, QUAD, SEXT, OCT, BRAIL };
-struct page { int32_t cp = 0; uint8_t cov[32] = {0}, g[4096] = {0}; };
+struct page { int32_t cp = 0; uint8_t cov[32] = {0}, g[4096] = {0}, wide[32] = {0}; std::vector<uint8_t> big; };
 struct hit { int c, r, mask; uint32_t rgb[8]; };
 inline std::vector<page> &pages() { static std::vector<page> p; return p; }
 inline std::vector<hit> &hits() { static std::vector<hit> h; return h; }
@@ -29,6 +31,13 @@ inline int code_of(int cp) {
   auto &p = pages();
   for (size_t i = 0; i < p.size(); i++) if (p[i].cp == cp >> 8) return (int)(i + 1) * 256 + (cp & 255);
   return -1;
+}
+// the two cells of a wide character, 16 words of 16 px (big-endian); nullptr: it is one cell wide
+inline const uint8_t *big(int code) {
+  int p = code >> 8, i = code & 255; if (p < 1 || p > (int)pages().size()) return nullptr;
+  auto &q = pages()[p - 1]; if (!(q.wide[i >> 3] >> (i & 7) & 1)) return nullptr;
+  int n = 0; for (int k = 0; k < i; k++) n += q.wide[k >> 3] >> (k & 7) & 1;
+  return (size_t)(n + 1) * 32 <= q.big.size() ? &q.big[(size_t)n * 32] : nullptr;
 }
 inline int cp_of(int code) { int p = code >> 8; return p < 1 || p > (int)pages().size() ? -1 : pages()[p - 1].cp * 256 + (code & 255); }
 
@@ -96,8 +105,13 @@ inline int32_t uc_load(const char *path) {
   auto &p = uc::pages(); p.clear();
   FILE *f = fopen(path, "rb"); if (!f) return 0;
   char h[4]; int16_t n = 0;
-  if (fread(h, 1, 4, f) == 4 && !memcmp(h, "DUF1", 4) && fread(&n, 2, 1, f) == 1 && n > 0 && n <= uc::PAGES)
-    for (int i = 0; i < n; i++) { uc::page q; if (fread(&q.cp, 4, 1, f) != 1 || fread(q.cov, 1, 32, f) != 32 || fread(q.g, 1, 4096, f) != 4096) break; p.push_back(q); }
+  if (fread(h, 1, 4, f) == 4 && !memcmp(h, "DUF2", 4) && fread(&n, 2, 1, f) == 1 && n > 0 && n <= uc::PAGES)
+    for (int i = 0; i < n; i++) {
+      uc::page q; if (fread(&q.cp, 4, 1, f) != 1 || fread(q.cov, 1, 32, f) != 32 || fread(q.g, 1, 4096, f) != 4096 || fread(q.wide, 1, 32, f) != 32) break;
+      int k = 0; for (int b = 0; b < 256; b++) k += q.wide[b >> 3] >> (b & 7) & 1;
+      q.big.resize((size_t)k * 32); if (k && fread(q.big.data(), 32, k, f) != (size_t)k) break;
+      p.push_back(q);
+    }
   fclose(f); return (int32_t)p.size();
 }
 inline int32_t uc_code(int32_t cp) { return uc::code_of(cp); }
@@ -124,6 +138,38 @@ inline void uc_bits(int32_t p, int32_t w, int32_t h, char *out) {
       for (int v = y0; v < y1; v++) for (int u = x0; u < x1; u++) if (q.g[n * 16 + v] >> (7 - u) & 1) o[y * w + x] = 1;
     }
   }
+}
+inline int32_t uc_wide(int32_t code) { return code > 255 && uc::parts(code) < 0 && uc::big(code) ? 1 : 0; }
+// 1 = a page with many wide characters: shown in boxes of two cells (a few on a page do not count)
+inline int32_t uc_page_wide(int32_t p) { int n = 0; if (p > 0 && p <= (int)uc::pages().size()) for (int i = 0; i < 256; i++) n += uc_wide(p * 256 + i); return n > 32; }
+// page p's wide characters over two cells, w x h pixels the two; the others stay empty
+inline void uc_bits_wide(int32_t p, int32_t w, int32_t h, char *out) {
+  memset(out, 0, 256 * w * h);
+  for (int n = 0; n < 256; n++) if (uc_wide(p * 256 + n)) {
+    const uint8_t *g = uc::big(p * 256 + n);
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+      int y0 = y * 16 / h, y1 = (y + 1) * 16 / h, x0 = x * 16 / w, x1 = (x + 1) * 16 / w; if (y1 <= y0) y1 = y0 + 1; if (x1 <= x0) x1 = x0 + 1;
+      for (int v = y0; v < y1; v++) for (int u = x0; u < x1; u++) if (g[v * 2 + (u >> 3)] >> (7 - (u & 7)) & 1) out[n * w * h + y * w + x] = 1;
+    }
+  }
+}
+// 1 = a terminal gives codepoint cp two columns (East Asian Width W or F; Unicode 17.0.0)
+inline int32_t uc_two(int32_t cp) {
+  static const int32_t R[][2] = {
+    {0x1100, 0x115F}, {0x231A, 0x231B}, {0x2329, 0x232A}, {0x23E9, 0x23EC}, {0x23F0, 0x23F0}, {0x23F3, 0x23F3}, {0x25FD, 0x25FE}, {0x2614, 0x2615}, {0x2630, 0x2637},
+    {0x2648, 0x2653}, {0x267F, 0x267F}, {0x268A, 0x268F}, {0x2693, 0x2693}, {0x26A1, 0x26A1}, {0x26AA, 0x26AB}, {0x26BD, 0x26BE}, {0x26C4, 0x26C5}, {0x26CE, 0x26CE},
+    {0x26D4, 0x26D4}, {0x26EA, 0x26EA}, {0x26F2, 0x26F3}, {0x26F5, 0x26F5}, {0x26FA, 0x26FA}, {0x26FD, 0x26FD}, {0x2705, 0x2705}, {0x270A, 0x270B}, {0x2728, 0x2728},
+    {0x274C, 0x274C}, {0x274E, 0x274E}, {0x2753, 0x2755}, {0x2757, 0x2757}, {0x2795, 0x2797}, {0x27B0, 0x27B0}, {0x27BF, 0x27BF}, {0x2B1B, 0x2B1C}, {0x2B50, 0x2B50},
+    {0x2B55, 0x2B55}, {0x2E80, 0x303E}, {0x3041, 0x3247}, {0x3250, 0xA4C6}, {0xA960, 0xA97C}, {0xAC00, 0xD7A3}, {0xF900, 0xFAD9}, {0xFE10, 0xFE19}, {0xFE30, 0xFE6B},
+    {0xFF01, 0xFF60}, {0xFFE0, 0xFFE6}, {0x16FE0, 0x18DF2}, {0x1AFF0, 0x1B2FB}, {0x1D300, 0x1D376}, {0x1F004, 0x1F004}, {0x1F0CF, 0x1F0CF}, {0x1F18E, 0x1F18E}, {0x1F191, 0x1F19A},
+    {0x1F200, 0x1F320}, {0x1F32D, 0x1F335}, {0x1F337, 0x1F37C}, {0x1F37E, 0x1F393}, {0x1F3A0, 0x1F3CA}, {0x1F3CF, 0x1F3D3}, {0x1F3E0, 0x1F3F0}, {0x1F3F4, 0x1F3F4}, {0x1F3F8, 0x1F43E},
+    {0x1F440, 0x1F440}, {0x1F442, 0x1F4FC}, {0x1F4FF, 0x1F53D}, {0x1F54B, 0x1F54E}, {0x1F550, 0x1F567}, {0x1F57A, 0x1F57A}, {0x1F595, 0x1F596}, {0x1F5A4, 0x1F5A4}, {0x1F5FB, 0x1F64F},
+    {0x1F680, 0x1F6C5}, {0x1F6CC, 0x1F6CC}, {0x1F6D0, 0x1F6D2}, {0x1F6D5, 0x1F6DF}, {0x1F6EB, 0x1F6EC}, {0x1F6F4, 0x1F6FC}, {0x1F7E0, 0x1F7F0}, {0x1F90C, 0x1F93A}, {0x1F93C, 0x1F945},
+    {0x1F947, 0x1F9FF}, {0x1FA70, 0x1FAF8}, {0x20000, 0x3FFFD},
+  };
+  if (cp < 0x1100) return 0;
+  for (auto &r : R) if (cp <= r[1]) return cp >= r[0];
+  return 0;
 }
 // mirrored left - right (0), top - bottom (1), turned a quarter clockwise (2); -1 it has none
 inline int32_t uc_flip(int32_t code, int32_t op) {

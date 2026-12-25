@@ -38,7 +38,7 @@ SUB TC_kind_defaults (kind AS INTEGER)
         CASE TC_PETSCII
             TC.purity = 1: TC.bgAuto = TRUE: TC.bg = 0: TC.c64pal = TC_PAL_C64
         CASE TC_UNICODE
-            TC.uway = 3: TC.ucol = 0: TC.upages = TC_PAGES_START ' (OCTANT, 24-BIT: Rick 2026-12-25)
+            TC.uway = 3: TC.ucol = 0: TC.upages = TC_PAGES_START: TC.ubehind = 1 ' (OCTANT, 24-BIT: Rick 2026-12-25)
     END SELECT
     TC_mask_set kind, 1
     IF kind = TC_ASCII THEN ' (printable ASCII only: 128-255 brings CP437's blocks)
@@ -307,6 +307,7 @@ FUNCTION TC_get! (k AS STRING)
         CASE "PALETTE": r = TC.c64pal
         CASE "WAY": r = TC.uway
         CASE "COLORS": r = TC.ucol
+        CASE "BEHIND": r = TC.ubehind
     END SELECT
     TC_get! = r
 END FUNCTION
@@ -343,6 +344,7 @@ SUB TC_put (k AS STRING, v AS SINGLE)
         CASE "USE_RT": TC.uRt = v
         CASE "WAY": TC.uway = TM_clamp%(CINT(v), 0, TC_WAY_LETTERS)
         CASE "COLORS": TC.ucol = TM_clamp%(CINT(v), 0, 2)
+        CASE "BEHIND": TC.ubehind = TM_clamp%(CINT(v), 0, 1)
         CASE "PALETTE": TC.c64pal = TM_clamp%(CINT(v), TC_PAL_C64, TC_PAL_VICE)
         CASE "DITHER": IF TC.kind = TC_ASCII THEN TC.adither = v ELSE TC.dither = v
         CASE "SMOOTH": TC.smooth = v
@@ -641,7 +643,7 @@ SUB TC_run
             IF TMU_ready% THEN
                 IF TC.uway = TC_WAY_LETTERS THEN TC_letters
                 FOR i = 0 TO PAL_COLOR_COUNT% - 1: fx(i) = PAL(i).value~&: NEXT i
-                TC_PALN = uv_convert&(ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, TC.uway, TC.ucol, _OFFSET(fx(0)), PAL_COLOR_COUNT%, _OFFSET(TC_LET(0)), TC_LETN, _OFFSET(TC_OUT(0)), _OFFSET(TC_PAL(0)))
+                TC_PALN = uv_convert&(ms.OFFSET, _WIDTH(src), _HEIGHT(src), TC_COLS, TC_ROWS, TC_GW, TC_GH, mg.OFFSET, TC.uway, TC.ucol, _OFFSET(fx(0)), PAL_COLOR_COUNT%, _OFFSET(TC_LET(0)), TC_LETN, TC.ubehind, _OFFSET(TC_OUT(0)), _OFFSET(TC_PAL(0)))
             END IF
         CASE ELSE
             prm(0) = TC.adither: prm(1) = TC.adetail
@@ -1100,7 +1102,7 @@ FUNCTION TCP_keys$ (kind AS INTEGER)
     SELECT CASE kind
         CASE TC_ASCII: r = "COLUMNS ROWS FONT8 DITHER DETAIL COLOUR INVERTCH UPPER BLOCKS BOX CONTROL"
         CASE TC_PETSCII: r = "COLUMNS ROWS LOWER GLYPHS AUTOSCREEN SCREEN PALETTE"
-        CASE TC_UNICODE: r = "COLUMNS ROWS FONT8 WAY COLORS"
+        CASE TC_UNICODE: r = "COLUMNS ROWS FONT8 WAY COLORS BEHIND"
         CASE ELSE
             r = "COLUMNS ROWS FONT8 DITHER SMOOTH DETAIL GLYPHS LIGHT MEDIUM DARK HALVES ICE SWAP"
             r = r + " SQUARE HB_UP HB_DN HB_LT HB_RT USE_LIGHT USE_MEDIUM USE_DARK USE_SQUARE USE_UP USE_DN USE_LT USE_RT"
@@ -1514,7 +1516,7 @@ SUB TC_push ()
         TC_var "SCRCOL", LEFT$(UX_css_color$(TC_PAL(_IIF(TC.bgAuto, TC_BG, TC.bg) AND 15)), 7)
     END IF
     IF TC.kind = TC_UNICODE THEN
-        TC_var "WAYTXT", TC_way_hint$(TC.uway): TC_var "WAY", _TOSTR$(TC.uway): TC_var "COLORS", _TOSTR$(TC.ucol)
+        TC_var "WAYTXT", TC_way_hint$(TC.uway): TC_var "WAY", _TOSTR$(TC.uway): TC_var "COLORS", _TOSTR$(TC.ucol): TC_var "BEHIND", _TOSTR$(TC.ubehind)
         FOR i = 1 TO 31: TC_var "PG" + _TOSTR$(i), _IIF(TC.upages AND _SHL(1&, i - 1), "-1", "0"): NEXT i
     END IF
     IF TC.kind = TC_ASCII _ANDALSO ty <> "ONLY" _ANDALSO TC_ONLY <> TC_ONLY_WAS THEN UX_set "ONLY", UXW_u8$(TC_ONLY): TC_ONLY_WAS = TC_ONLY
@@ -1599,6 +1601,7 @@ FUNCTION TC_pull% ()
     ELSEIF TC.kind = TC_UNICODE THEN
         v = UX_get$("WAY"): IF VAL(v) <> TC.uway THEN TC.uway = VAL(v): r = TRUE: TC_mod
         v = UX_get$("COLORS"): IF VAL(v) <> TC.ucol THEN TC.ucol = VAL(v): r = TRUE: TC_mod
+        v = UX_get$("BEHIND"): IF VAL(v) <> TC.ubehind THEN TC.ubehind = VAL(v): r = TRUE: TC_mod
         FOR i = 1 TO 31
             b = (VAL(UX_get$("PG" + _TOSTR$(i))) <> 0)
             IF b <> ((TC.upages AND _SHL(1&, i - 1)) <> 0) THEN TC.upages = TC.upages XOR _SHL(1&, i - 1): r = TRUE: TC_mod
@@ -2171,6 +2174,8 @@ FUNCTION TC_hint$ (nm AS STRING)
         CASE "C:0": r = "ANY COLOR, THE BEST ONES IF THERE ARE TOO MANY (A LAYER HAS ROOM FOR 256)"
         CASE "C:1": r = "THE 256 COLORS OLDER TERMINALS HAVE"
         CASE "C:2": r = "ONLY THE COLORS OF THE PALETTE STRIP"
+        CASE "BH:0": r = "LETTERS ON BLACK: BRIGHT PLACES TAKE THE ONES WITH THE MOST INK"
+        CASE "BH:1": r = "LETTERS ON THE COLOR OF THE CELL'S DARK PARTS: THE PICTURE SHOWS BETWEEN THEM"
         CASE "PG:START": r = "LATIN AND BOX DRAWING + BLOCKS, AS IT STARTS"
         CASE "K:PETSCII": r = "PETSCII: C=64 GLYPHS AND COLOURS ON ONE SCREEN COLOUR (TAB: NEXT KIND)"
         CASE "P:LIST": r = "THIS KIND'S PRESETS: PICK ONE TO LOAD IT, OR THE WHEEL: THE NEXT / PREVIOUS (* = CHANGED SINCE)"
@@ -2377,6 +2382,7 @@ END FUNCTION
 '   TCU code ...                                     (the characters in the result)
 '   TCO |only                                         (ASCII's USE ONLY, as hex)
 '   TCY way colours paln letters pages ...            (UNICODE: DRAW WITH 0-5, COLORS 0-2, the layer's colours, LETTERS' characters)
+'   TCYB behind wide                                  (BEHIND LETTERS 0 black 1 color; characters over two cells)
 FUNCTION TC_qa_lines$ (ctx AS DIALOG_CTX)
     DIM r AS STRING, lf AS STRING, i AS LONG, n AS LONG, nClear AS LONG, nGlyph AS INTEGER, wB AS LONG, wA AS LONG
     DIM ks AS STRING, k AS STRING, p AS INTEGER, q AS INTEGER, id AS STRING, kf AS SINGLE
@@ -2406,7 +2412,7 @@ FUNCTION TC_qa_lines$ (ctx AS DIALOG_CTX)
     r = r + "TCM" + DOCK_n$(TC_PICK) + DOCK_n$(TC_mask_n%(TC.kind)) + " " + TC_mask_hex$(TC.kind) + lf
     IF TC_IS_OPEN _ANDALSO TC_PICK = 2 THEN r = r + "TCG" + DOCK_n$(CLNG((ctx.x + TC_PGX) * ctx.fs / _MAX(1, SCRN.displayScale%))) + DOCK_n$(CLNG((ctx.y + TC_PGY) * ctx.fs / _MAX(1, SCRN.displayScale%))) + DOCK_n$(TC_PK_CW) + DOCK_n$(TC_PK_CH) + lf
     r = r + "TCO |" + TC_hex_of$(TC_ONLY) + lf
-    IF TC.kind = TC_UNICODE THEN r = r + "TCY" + DOCK_n$(TC.uway) + DOCK_n$(TC.ucol) + DOCK_n$(TC_PALN) + DOCK_n$(TC_LETN) + " " + TC_pages$ + lf
+    IF TC.kind = TC_UNICODE THEN r = r + "TCY" + DOCK_n$(TC.uway) + DOCK_n$(TC.ucol) + DOCK_n$(TC_PALN) + DOCK_n$(TC_LETN) + " " + TC_pages$ + lf + "TCYB" + DOCK_n$(TC.ubehind) + DOCK_n$(TC_wides%) + lf
     ks = "": FOR i = 0 TO TC_LOCKS: ks = ks + _IIF(TC_BLOCK_LOCK(i), "1", "0"): NEXT i
     r = r + "TCLK " + ks + lf
     ks = TCP_keys$(TC.kind) + " "
@@ -2470,12 +2476,12 @@ FUNCTION TC_qa_name$ (i AS LONG)
     DIM n AS STRING
     n = VEC_word$("K:ANSI K:ASCII K:PETSCII K:UNICODE P:LIST P:PREV P:NEXT P:SAVE P:SAVEAS P:DELETE FIT AUTOH G:40X25 G:50X15 G:60X20 G:80X25 G:80X50 G:132X50 G:160X80 F:16 F:8 F:UP F:LO PL:0 PL:1 PL:2 PL:3 ICE SWAP BGAUTO " + _
         "A:COLOUR A:INVERT A:UPPER A:BLOCKS A:BOX A:CONTROL ONLY ONLYX W:0 W:1 W:2 ARESET BRESET PK:GRID PK:ALL PK:NONE PK:INV BK:LIGHT BK:MEDIUM BK:DARK BK:SQUARE BK:HALVES BK:HB_UP BK:HB_DN BK:HB_LT BK:HB_RT " + _
-        "LK:0 LK:1 LK:2 LK:3 LK:4 LK:5 LK:6 LK:7 LK:8 LK:NONE VW:0 VW:1 VW:2 VW:3 Z:FIT Z:50 Z:100 Z:200 AA NINE RESET CONVERT CANCEL U:0 U:1 U:2 U:3 U:4 U:5 C:0 C:1 C:2 PG:START PG:1 PG:2 PG:13 PG:16 ASPECT", i)
+        "LK:0 LK:1 LK:2 LK:3 LK:4 LK:5 LK:6 LK:7 LK:8 LK:NONE VW:0 VW:1 VW:2 VW:3 Z:FIT Z:50 Z:100 Z:200 AA NINE RESET CONVERT CANCEL U:0 U:1 U:2 U:3 U:4 U:5 C:0 C:1 C:2 PG:START PG:1 PG:2 PG:13 PG:16 ASPECT BH:0 BH:1 PG:12", i)
     IF LEN(n) = 0 THEN
-        i = i - 94
+        i = i - 97
         IF i \ 3 + 1 > TC_SLN THEN EXIT FUNCTION
         n = MID$("L:S:V:", (i MOD 3) * 2 + 1, 2) + TC_SLK(i \ 3 + 1)
-        i = i + 94
+        i = i + 97
     END IF
     TC_qa_name$ = n
 END FUNCTION
@@ -2509,6 +2515,17 @@ SUB TC_letters ()
 END SUB
 
 ''
+' How many characters of the result take two cells.
+FUNCTION TC_wides%
+    DIM i AS LONG, n AS INTEGER, c AS STRING
+    FOR i = 0 TO UBOUND(TC_OUT)
+        c = MKL$(TC_OUT(i))
+        IF ASC(c, 4) > 7 THEN IF uc_wide&(TM_code%(c)) THEN n = n + 1
+    NEXT i
+    TC_wides% = n
+END FUNCTION
+
+''
 ' The ticked pages by number, "1 13", and back.
 FUNCTION TC_pages$ ()
     DIM i AS INTEGER, r AS STRING
@@ -2534,7 +2551,8 @@ FUNCTION TC_ways$ ()
     DIM l AS STRING, i AS INTEGER
     FOR i = 0 TO 5: l = l + "<canvas class='way' name='TCW" + _TOSTR$(i) + "' width='12' height='24'></canvas>" + EXPL_item$("HALF|QUADRANT|SEXTANT|OCTANT|BRAILLE|LETTERS", i + 1) + "|": NEXT i
     TC_ways$ = "<div class='row'><span class='nm'>DRAW WITH</span></div><div class='row ways'>" + TC_seg$("WAY", "U:", "0|1|2|3|4|5", "0|1|2|3|4|5", l, "") + "</div><div class='row'><span class='say2'>{WAYTXT}</span></div>" + _
-        TC_line$("COLORS", TC_seg$("COLORS", "C:", "0|1|2", "0|1|2", "24-BIT|256|PALETTE", ""))
+        TC_line$("COLORS", TC_seg$("COLORS", "C:", "0|1|2", "0|1|2", "24-BIT|256|PALETTE", "")) + _
+        "<div class='row' enable-if=" + CHR$(34) + "WAY = '5'" + CHR$(34) + "><span class='nm'>BEHIND LETTERS</span>" + TC_seg$("BEHIND", "BH:", "0|1", "0|1", "BLACK|COLOR", "") + "</div>"
 END FUNCTION
 
 ''
@@ -2566,7 +2584,7 @@ FUNCTION TC_way_hint$ (w AS INTEGER)
         CASE 2: TC_way_hint$ = "SIX PIECES. UNICODE 13: MOST NEW TERMINALS"
         CASE 3: TC_way_hint$ = "EIGHT PIECES, THE SHARPEST. UNICODE 16: ONLY THE NEWEST FONTS"
         CASE 4: TC_way_hint$ = "EIGHT DOTS IN ONE COLOR ON BLACK. EVERY TERMINAL HAS THEM"
-        CASE 5: TC_way_hint$ = "ONE CHARACTER BY HOW MUCH INK IT HAS, FROM THE PAGES YOU TICK (PAGES)"
+        CASE 5: TC_way_hint$ = "THE CHARACTER WITH ITS INK WHERE THE PICTURE IS LIGHT, FROM THE PAGES YOU TICK"
     END SELECT
 END FUNCTION
 

@@ -9,9 +9,9 @@ int main() {
   CHECK(uc_load("ASSETS/FONTS/UNIFONT/unifont-pages.bin") == uc::PAGES, "the pages load");
   std::vector<uint8_t> atlas(256 * 128, 0); for (int i = 0; i < 128; i++) atlas[219 * 128 + i] = 1, atlas[223 * 128 + i] = i < 64, atlas[220 * 128 + i] = i >= 64, atlas[221 * 128 + i] = i % 8 < 4, atlas[222 * 128 + i] = i % 8 >= 4;
   uint32_t pal[256]; std::vector<uint8_t> cells; int n = 0; std::vector<int16_t> codes;
-  auto run = [&](std::vector<uint32_t> &im, int w, int h, int cols, int rows, int way, int col, const uint32_t *fix = 0, int fixN = 0) {
+  auto run = [&](std::vector<uint32_t> &im, int w, int h, int cols, int rows, int way, int col, const uint32_t *fix = 0, int fixN = 0, int behind = 0) {
     memcpy(pal, EGA, sizeof EGA); cells.assign(cols * rows * 4, 0);
-    n = uv_convert((intptr_t)im.data(), w, h, cols, rows, 8, 16, (intptr_t)atlas.data(), way, col, (intptr_t)fix, fixN, (intptr_t)codes.data(), (int)codes.size(), (intptr_t)cells.data(), (intptr_t)pal);
+    n = uv_convert((intptr_t)im.data(), w, h, cols, rows, 8, 16, (intptr_t)atlas.data(), way, col, (intptr_t)fix, fixN, (intptr_t)codes.data(), (int)codes.size(), behind, (intptr_t)cells.data(), (intptr_t)pal);
   };
   auto code = [&](int i) { return uc::code(&cells[i * 4]); };
   const uint32_t R = 0xFFC01020, B = 0xFF1040C0;
@@ -45,6 +45,17 @@ int main() {
     auto ink = [&](int i) { const uint8_t *p = ucv::glyph(code(i), 8, 16, atlas.data()); int t = 0; for (int k = 0; k < 128; k++) t += p[k]; return t; };
     CHECK(code(0) == 32 && ink(1) < ink(4) && ink(4) < ink(7), "letters: black = a space, brighter = more ink");
     std::vector<uint32_t> t(8, 0xFF000000u); t[0] = t[1] = t[2] = t[3] = 0xFFFFFFFF; run(t, 2, 4, 1, 1, ucv::LETTERS, 0); const uint8_t *p = ucv::glyph(code(0), 8, 16, atlas.data()); int up = 0, dn = 0; for (int k = 0; k < 128; k++) (k < 64 ? up : dn) += p[k];
-    CHECK(up > dn, "letters: a bright top takes a character that is heavy at the top"); }
+    CHECK(up > dn, "letters: a bright top takes a character that is heavy at the top");
+    for (int i = 0; i < 4; i++) t[i] = R; for (int i = 4; i < 8; i++) t[i] = B;
+    run(t, 2, 4, 1, 1, ucv::LETTERS, 0, 0, 0, 1); CHECK((pal[cells[1]] == R) != (pal[cells[1]] == B) && (pal[cells[2]] == R) != (pal[cells[2]] == B) && cells[1] != cells[2], "COLOR: light on dark, the cell's two colours"); }
+  // wide ones: two cells each, the second blank on the same ground, drawn whole
+  { codes.clear(); codes.push_back(32); for (int c = 0x24B6; c < 0x24D0; c++) codes.push_back((int16_t)uc_code(c));
+    std::vector<uint32_t> im; for (int i = 0; i < 40 * 40; i++) im.push_back(0xFF000000u | (40 + i % 40 * 5) << 16 | (40 + i / 40 * 5) << 8 | 90);
+    run(im, 40, 40, 7, 3, ucv::LETTERS, 0, 0, 0, 1); int w = 0, bad2 = 0;
+    for (int r = 0; r < 3; r++) for (int c = 0; c < 7; c++) { int i = r * 7 + c; if (uc_wide(code(i))) { w++; if (c == 6 || code(i + 1) != 32 || cells[i * 4 + 2] != cells[i * 4 + 6]) bad2++; } }
+    CHECK(w == 9 && !bad2, "wide letters: three pairs a row of seven, each on one ground");
+    std::vector<uint32_t> d(56 * 48); uv_render((intptr_t)cells.data(), 7, 3, (intptr_t)atlas.data(), 8, 16, (intptr_t)pal, (intptr_t)d.data(), 56, 48);
+    std::vector<char> big(512 * 128); uc_bits_wide(code(0) >> 8, 16, 16, big.data()); int off = 0; for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) off += d[y * 56 + x] != pal[cells[big[(code(0) & 255) * 256 + y * 16 + x] ? 1 : 2]];
+    CHECK(!off, "... and drawn over both cells"); }
   printf(bad ? "FAILED %d\n" : "ALL OK\n", bad); return bad;
 }

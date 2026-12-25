@@ -207,6 +207,16 @@ A cell still has only two colors. Where a third comes in, the nearest of the two
 
 **KEYS** has the characters, in 32 pages of 256: `<` and `>` turn them, `U+...` finds one by its number or pasted. Click the page's name, or right-click `<` or `>`, for a list of all the pages. `-` and `+` (or `Ctrl+Wheel` over the characters) make them smaller and bigger; when they no longer all fit, the wheel moves through them. A click types it at the cursor and makes it the brush; a right-click only makes it the brush. A small dot is a character the page lacks. The glyphs come from GNU Unifont, drawn at the layer's cell size, wherever the layer's own font has none.
 
+**Symbols two cells wide.** Unifont draws many symbols (✂, ❄, Ⓐ, arrows, emoji) twice as wide as a letter. They take two cells and keep their whole drawing:
+
+- Typing one moves the cursor two cells. In the last column there is no room, so nothing is typed.
+- Type or paint over either half, or erase it, and the whole symbol goes. `Backspace` and `Delete` take both cells.
+- A marked block never cuts one in half, and flipping a block keeps it whole.
+- The brush puts them side by side, and **Fill** lays them in even pairs.
+- The second cell is simply a blank one. A symbol with something right of it has no room and is drawn squashed into its own cell. Older art of yours opens up wherever there is a blank cell.
+
+In a saved text file a symbol that takes one column in a terminal, like ✂, has a space after it, so the columns line up. An emoji takes two columns by itself and is saved as it is.
+
 Save it with **Export As** as `.utf8ans` (24-bit colors) or `.txt`, or as a picture. Every other text format gets the nearest ANSI cells, and the status bar says how many characters became `?`. Changing KIND back to ANSI does the same to the layer; `Ctrl+Z` brings it back. UTF-8 art with characters DOS never had opens as a UNICODE layer by itself.
 
 ### Fill on a TEXTMODE layer
@@ -390,9 +400,10 @@ Every number is a **slider with a number box beside it**: drag the slider, roll 
   - Checkboxes for the shade characters, **HALF BLOCKS**, **ICE COLOURS** (bright backgrounds), and **INVERT (SWAP FG / BG)**, which swaps every cell's foreground and background (kaleidotron's *Invert*).
 - **PETSCII:** **ALL GLYPHS** runs from 0% (block characters only, the chunky look) to 100% (the whole set), and the screen colour is picked for you unless you set it. **PALETTE** picks the C=64 colours it is matched in, and the new layer gets them: **COLODORE** (DRAW's own), **PEPTO**, **PETMATE** or **VICE**.
 - **UNICODE:**
-  - **DRAW WITH** says what a cell is made of: **HALF** (two halves, every terminal has them), **QUADRANT** (four pieces), **SEXTANT** (six), **OCTANT** (eight, the start and the sharpest, but only the newest fonts have it), **BRAILLE** (eight dots in one color on black) or **LETTERS** (one character by how much ink it has).
+  - **DRAW WITH** says what a cell is made of: **HALF** (two halves, every terminal has them), **QUADRANT** (four pieces), **SEXTANT** (six), **OCTANT** (eight, the start and the sharpest, but only the newest fonts have it), **BRAILLE** (eight dots in one color on black) or **LETTERS** (the character with its ink where the picture is light).
   - **COLORS** is **24-BIT** at the start: any color, and the best ones when there are more than a layer has room for (256). **256** keeps to the colors older terminals have, **PALETTE** to the ones in the palette strip.
-  - The **PAGES** tab says which pages of characters LETTERS may use, as in the TEXTMODE panel: Latin and box drawing at the start.
+  - The **PAGES** tab says which pages of characters LETTERS may use, as in the TEXTMODE panel: Latin and box drawing at the start. Symbols two cells wide are used too, over two cells, where they fit the picture better.
+  - **BEHIND LETTERS** is what LETTERS stand on. **COLOR** (the start) is the color of the cell's dark parts, so the picture shows between the letters. **BLACK** makes bright places out of the characters with the most ink.
   - Save the layer as `.utf8ans` (with colors) or `.txt`.
 - **ASCII:**
   - **DITHER** works as for ANSI (0 at the start). **DETAIL** higher makes the characters follow edges by their shape; lower picks them by how much ink they have, and at 0 by ink alone.

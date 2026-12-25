@@ -4,7 +4,7 @@
 # mockup and answers Rick, 2026-12-25).
 #   1. it opens on OCTANT in 24-BIT, FIT; DRAW WITH, COLORS and PAGES change what it makes
 #   2. CONVERT: a UNICODE layer above the picture, its pixels the picture's own; one undo
-#   3. a preset keeps DRAW WITH, COLORS and the pages
+#   3. a preset keeps DRAW WITH, COLORS, BEHIND LETTERS and the pages; wide characters over two cells
 #   4. IMPORT IMAGE onto the UNICODE layer comes in as UNICODE too
 # Dumps: <dump>.tconv TCY way colours paln letters pages; TMU parts page colours; TMUR row |codepoints
 # QA-LAUNCH: self
@@ -60,13 +60,18 @@ tc_click U:5; is "$(tcy 1)" 5 "LETTERS"; L0=$(tcy 4); (( L0 > 250 )) && pass "La
 screenshot "uconv-letters"
 tc_click W:2; tc_click PG:16; (( $(tcy 4) > L0 + 200 )) && pass "BRAILLE ticked: $(tcy 4)" || fail "a page ticked: $(tcy 4), was $L0"
 is "$(grep -m1 '^TCY ' "$TC_F" | cut -d' ' -f6-)" "1 13 16" "the pages"
+tcb() { grep -m1 '^TCYB ' "$TC_F" | cut -d' ' -f"$(( $1 + 1 ))"; }
+is "$(tcb 1) $(tcb 2)" "1 0" "BEHIND LETTERS: COLOR; no wide characters on these pages"
+tc_click PG:12; for p in 1 13 16; do tc_click PG:$p; done   # (Braille and boxes fit most of this picture better)
+(( $(tcb 2) > 20 )) && pass "ENCLOSED + OCR alone: $(tcb 2) characters over two cells" || fail "wide characters: $(tcb 2)"; screenshot "uconv-wide"
+for p in 1 13 16 12; do tc_click PG:$p; done; tc_click BH:0; is "$(tcb 1)" 0 "BEHIND LETTERS: BLACK"; screenshot "uconv-black"
 screenshot "uconv-pages"
 tc_click C:2; screenshot "uconv-palette"; is "$(tcy 2)" 2 "COLORS: PALETTE"; (( $(tcy 3) < 60 )) && pass "the strip's colours only: $(tcy 3)" || fail "PALETTE: $(tcy 3) colours"
 
 # --- 3. a preset ---
 tc_click ASPECT; tc_click P:SAVEAS; wait_for 0.5 "its name"; key ctrl+a; type_text "mine"; key Return; wait_for 0.8 "saved"
 F="$FX_DATA/DRAW/CONVERT-PRESETS/UNICODE/mine.tcp"
-grep -q '^WAY=5' "$F" && grep -q '^COLORS=2' "$F" && grep -q '^ASPECT=0' "$F" && grep -q '^PAGES=1 13 16' "$F" && pass "the preset file" || fail "the preset: $(cat "$F" 2>&1)"
+grep -q '^WAY=5' "$F" && grep -q '^COLORS=2' "$F" && grep -q '^ASPECT=0' "$F" && grep -q '^BEHIND=0' "$F" && grep -q '^PAGES=1 13 16' "$F" && pass "the preset file" || fail "the preset: $(cat "$F" 2>&1)"
 tc_click RESET; is "$(tcy 1) $(tcy 2) $(grep -m1 '^TCY ' "$TC_F" | cut -d' ' -f6-)" "3 0 1 13" "RESET"
 tc_click P:NEXT; is "$(tcy 1) $(tcy 2) $(grep -m1 '^TCY ' "$TC_F" | cut -d' ' -f6-)" "5 2 1 13 16" "the preset again"
 tc_click RESET

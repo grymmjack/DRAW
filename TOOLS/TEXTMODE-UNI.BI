@@ -10,6 +10,9 @@
 '             BRAILLE 2 x 4 dots (TMU_RES). Hooked into TM_hb_convert% / TM_hb_quantize / TM_hb_snap% /
 '             TM_fill% (TOOLS/TEXTMODE-HB)
 '   picking   the TEXTMODE panel's KEYS section: the pages, a click types the character and makes it the brush
+'   wide      Unifont draws many symbols twice as wide: such a character fills its cell and the blank one
+'             right of it (TOOLS/TEXTMODE: TM_wide%, TM_tail%, TM_part, TM_put_wide%); no blank there: one
+'             cell, halved. In a file a blank follows it, but none after those a terminal gives two columns
 '   files     .utf8ans (24-bit colours), .txt (UTF-8) - in and out; every other format gets the nearest
 '             ANSI cells (TMU_classic)
 ' QA: textmode-unicode.sh, DEV/vector/unit.cpp. Dump: TMU lines.
@@ -32,6 +35,7 @@ CONST TMU_NAMES = "LATIN|LATIN EXTENDED A|IPA + SPACING LETTERS|GREEK|CYRILLIC|A
 
 DIM SHARED TMU_RES AS INTEGER, TMU_PAGE AS INTEGER ' (page 0: the layer's font, CP437)
 DIM SHARED TMU_GLY(1 TO 31) AS STRING, TMU_GW(1 TO 31) AS INTEGER, TMU_GH(1 TO 31) AS INTEGER
+DIM SHARED TMU_WGLY(1 TO 31) AS STRING, TMU_WW(1 TO 31) AS INTEGER, TMU_WH(1 TO 31) AS INTEGER ' the wide ones over two cells
 DIM SHARED TMU_SHEET AS LONG, TMU_SHEET_KEY AS STRING
 DIM SHARED TMU_COLS AS INTEGER ' the panel's page: characters a row (16, or 8 / 4 when they are bigger)
 TMU_COLS = 16

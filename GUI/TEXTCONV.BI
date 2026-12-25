@@ -27,7 +27,7 @@ DECLARE LIBRARY "../native/textconv"
     SUB gj_tc_render (BYVAL cells AS _OFFSET, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL glyphs AS _OFFSET, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL pal AS _OFFSET, BYVAL palN AS LONG, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG, BYVAL nine AS LONG)
 END DECLARE
 DECLARE LIBRARY "../native/unicode_conv"
-    FUNCTION uv_convert& (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL atlas AS _OFFSET, BYVAL way AS LONG, BYVAL colours AS LONG, BYVAL fix AS _OFFSET, BYVAL fixN AS LONG, BYVAL codes AS _OFFSET, BYVAL codeN AS LONG, BYVAL cells AS _OFFSET, BYVAL pal AS _OFFSET)
+    FUNCTION uv_convert& (BYVAL src AS _OFFSET, BYVAL sw AS LONG, BYVAL sh AS LONG, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL atlas AS _OFFSET, BYVAL way AS LONG, BYVAL colours AS LONG, BYVAL fix AS _OFFSET, BYVAL fixN AS LONG, BYVAL codes AS _OFFSET, BYVAL codeN AS LONG, BYVAL behind AS LONG, BYVAL cells AS _OFFSET, BYVAL pal AS _OFFSET)
     SUB uv_render (BYVAL cells AS _OFFSET, BYVAL cols AS LONG, BYVAL rows AS LONG, BYVAL atlas AS _OFFSET, BYVAL gw AS LONG, BYVAL gh AS LONG, BYVAL pal AS _OFFSET, BYVAL dst AS _OFFSET, BYVAL dw AS LONG, BYVAL dh AS LONG)
 END DECLARE
 
@@ -106,6 +106,7 @@ TYPE TC_OPTS
     uway    AS INTEGER ' UNICODE: what a cell is drawn with, 0-5
     ucol    AS INTEGER ' UNICODE: 0 any colour (24-BIT), 1 xterm's 256, 2 the palette strip's
     upages  AS LONG    ' UNICODE, LETTERS: the pages used, bit 0 = page 1 (TMU_NAMES)
+    ubehind AS INTEGER ' UNICODE, LETTERS: 1 = on the color of the cell's dark parts, 0 = on black
 END TYPE
 DIM SHARED TC AS TC_OPTS
 DIM SHARED TC_ONLY AS STRING ' ASCII: USE ONLY these characters ("" = the grid's) - kaleidotron's "Use only chars"

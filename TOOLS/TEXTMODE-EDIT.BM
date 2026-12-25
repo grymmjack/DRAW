@@ -253,11 +253,15 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
     DIM px AS INTEGER, py AS INTEGER, cell AS STRING, ch AS INTEGER, fl AS INTEGER, bgi AS INTEGER
     DIM fgC AS _UNSIGNED LONG, bgC AS _UNSIGNED LONG, col AS _UNSIGNED LONG, gBase AS LONG, ink AS INTEGER
     DIM rowOff AS _OFFSET, stk AS STRING, keyed AS INTEGER, pg AS INTEGER, cMask AS INTEGER
+    DIM two AS INTEGER, wCode AS INTEGER, wCol AS INTEGER
     cMask = _IIF(TM(slot).kind = TM_KIND_UNICODE, 255, 15)
     IF img >= -1 THEN EXIT SUB
     IF TM_rect_clip%(slot, c1, r1, c2, r2, l, t, rr, b) = FALSE THEN EXIT SUB
     a = TM_atlas%(TM_font_idx%(slot))
     IF a = 0 THEN EXIT SUB
+    IF cMask = 255 THEN ' (a wide character is two cells: what changed next to it changes it)
+        IF TMU_ready% THEN l = _MAX(0, l - 1): rr = _MIN(TM(slot).cols - 1, rr + 1)
+    END IF
     keyed = (slot = TM_KEY_SLOT _ANDALSO img = TM_IMG(slot))
     gw = TM_ATLAS_W(a): gh = TM_ATLAS_H(a): n = CLNG(gw) * gh
     cw = gw: IF TM(slot).nineCol THEN cw = gw + 1
@@ -276,6 +280,14 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
             bgi = ASC(cell, 3) AND cMask: IF TM(slot).ice = FALSE _ANDALSO TM(slot).kind <> TM_KIND_PETSCII THEN bgi = bgi AND 7
             bgC = TM_PAL(slot, bgi)
             IF fl AND (TM_F_CLEARBG OR TM_F_EMPTY) THEN bgC = 0
+            two = 0
+            IF cMask = 255 THEN
+                IF TM_wide%(slot, c, r) THEN
+                    two = 1: wCode = TM_code%(TM_cell$(slot, c, r))
+                ELSEIF TM_tail%(slot, c, r) THEN
+                    two = 2: wCode = TM_code%(TM_cell$(slot, c - 1, r)): fgC = TM_PAL(slot, ASC(TM_cell$(slot, c - 1, r), 2))
+                END IF
+            END IF
             IF pg THEN TMU_glyphs pg, gw, gh
             IF keyed THEN ' (a stroke is on: TM_stroke_key - TEXTMODE-HB.BI)
                 fgC = fgC XOR &H10000
@@ -291,7 +303,10 @@ SUB TM_draw_cells (slot AS INTEGER, img AS LONG, ox AS LONG, oy AS LONG, c1 AS I
                         x = x0 + px
                         IF x >= 0 _ANDALSO x < iw THEN
                             ink = 0
-                            IF (fl AND TM_F_EMPTY) = 0 THEN
+                            IF two THEN
+                                wCol = px: IF two = 2 THEN wCol = px + cw
+                                ink = TMU_wink%(wCode, cw, gh, wCol, py)
+                            ELSEIF (fl AND TM_F_EMPTY) = 0 THEN
                                 IF pg THEN
                                     IF px < gw THEN
                                         ink = ASC(TMU_GLY(pg), gBase + CLNG(py) * gw + px + 1)
@@ -1218,9 +1233,19 @@ END SUB
 ''
 ' The block's cells (clipped to the grid): FALSE when there is none.
 FUNCTION TM_sel_rect% (s AS INTEGER, c1 AS INTEGER, r1 AS INTEGER, c2 AS INTEGER, r2 AS INTEGER)
+    DIM r AS INTEGER, again AS INTEGER
     IF TMSEL.state = TM_SEL_NONE _ORELSE TM_ok%(s) = FALSE THEN EXIT FUNCTION
     c1 = TM_clamp%(_MIN(TMSEL.ac, TMSEL.fc), 0, TM(s).cols - 1): c2 = TM_clamp%(_MAX(TMSEL.ac, TMSEL.fc), 0, TM(s).cols - 1)
     r1 = TM_clamp%(_MIN(TMSEL.ar, TMSEL.fr), 0, TM(s).rows - 1): r2 = TM_clamp%(_MAX(TMSEL.ar, TMSEL.fr), 0, TM(s).rows - 1)
+    IF TM(s).kind = TM_KIND_UNICODE _ANDALSO TMFLT.active = 0 THEN ' (never half a wide character)
+        DO
+            again = FALSE
+            FOR r = r1 TO r2
+                IF TM_tail%(s, c1, r) THEN c1 = c1 - 1: again = TRUE
+                IF TM_wide%(s, c2, r) THEN c2 = c2 + 1: again = TRUE
+            NEXT r
+        LOOP WHILE again
+    END IF
     TM_sel_rect% = TRUE
 END FUNCTION
 
@@ -2702,7 +2727,10 @@ SUB TM_key (s AS INTEGER, k AS STRING)
                     TM_block_clear s
                 ELSE
                     TEXT_UNDO_push
+                    IF TM_tail%(s, c, r) THEN c = c - 1
+                    i = TM_wide%(s, c, r)
                     TM_row_shift s, c, r, -1
+                    IF i THEN TM_row_shift s, c, r, -1 ' (a wide character: both its cells)
                     TM_changed s, c, r, TM(s).cols - 1, r, FALSE
                     TM_set_cursor s, c, r
                 END IF
@@ -2737,12 +2765,16 @@ SUB TM_key (s AS INTEGER, k AS STRING)
             IF TM_tdf_back%(s) THEN
             ELSEIF c > 0 THEN
                 TEXT_UNDO_push
+                IF TM_tail%(s, c - 1, r) THEN c = c - 1
+                i = TM_wide%(s, c - 1, r)
                 IF TM_INSERT_MODE THEN ' INSERT: the row closes up behind the cursor
                     TM_row_shift s, c - 1, r, -1
+                    IF i THEN TM_row_shift s, c - 1, r, -1 ' (a wide character: both its cells)
                     TM_changed s, c - 1, r, TM(s).cols - 1, r, FALSE
                 ELSE
                     TM_put_cell s, c - 1, r, TM_blank_cell$
-                    TM_changed s, c - 1, r, c - 1, r, FALSE
+                    IF i THEN TM_put_cell s, c, r, TM_blank_cell$
+                    TM_changed s, c - 1, r, c, r, FALSE
                 END IF
                 TM_set_cursor s, c - 1, r
             END IF
@@ -2819,16 +2851,21 @@ END FUNCTION
 ' Character code ch itself in the cell at the cursor, stepping right (the
 ' F-keys and the char map: a glyph, never a TheDraw letter).
 SUB TM_put_char (s AS INTEGER, ch AS INTEGER)
-    DIM c AS INTEGER, r AS INTEGER, fl AS INTEGER
+    DIM c AS INTEGER, r AS INTEGER, fl AS INTEGER, n AS INTEGER
     IF TM_ok%(s) = FALSE THEN EXIT SUB
-    c = TM(s).curCol: r = TM(s).curRow
+    c = TM(s).curCol: r = TM(s).curRow: n = 1
+    IF ch > 255 _ANDALSO TM(s).kind = TM_KIND_UNICODE THEN IF uc_wide&(ch) THEN n = 2
+    IF c + n > TM(s).cols THEN STATUS_flash "NO ROOM: THIS CHARACTER TAKES TWO CELLS": EXIT SUB
     TEXT_UNDO_push
     IF PAL_BG_IS_TRANSPARENT% THEN fl = TM_F_CLEARBG
-    IF TM_INSERT_MODE THEN TM_row_shift s, c, r, 1 ' INSERT: the row moves right first
-    TM_put s, c, r, ch, TM_fg_index%(s), TM_bg_index%(s), fl
-    TM_changed s, c, r, _IIF(TM_INSERT_MODE, TM(s).cols - 1, c), r, FALSE
-    IF c < TM(s).cols - 1 THEN
-        TM_set_cursor s, c + 1, r
+    TM_part s, c, r
+    IF TM_INSERT_MODE THEN ' INSERT: the row moves right first
+        TM_row_shift s, c, r, 1: IF n = 2 THEN TM_row_shift s, c, r, 1
+    END IF
+    IF TM_put_wide%(s, c, r, TM_make_cell$(ch, TM_fg_index%(s), TM_bg_index%(s), fl)) = 0 THEN EXIT SUB
+    TM_changed s, c, r, _IIF(TM_INSERT_MODE, TM(s).cols - 1, c + n - 1), r, FALSE
+    IF c < TM(s).cols - n THEN
+        TM_set_cursor s, c + n, r
     ELSEIF r < TM(s).rows - 1 THEN
         TM_set_cursor s, 0, r + 1
     ELSE
