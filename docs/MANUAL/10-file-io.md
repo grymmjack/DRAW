@@ -499,3 +499,14 @@ There is a related command, **Extract From Grid…**, which slices a regular gri
 ---
 
 ➡️ Next: [Chapter 11 — Canvas & View Controls](11-canvas-view.md)
+
+---
+
+## Draw kits: share your brushes, palettes and presets
+
+A kit is one `.zip` with things of yours in it: palettes, brushes, patterns, gradients, fonts, text styles, themes and more. Find both commands in the Command Palette (`?`).
+
+- **Export Kit** lists what you have, by kind. Tick a whole kind or open it and tick things; **FIND** narrows the list, and **ALL** / **NONE** then take only what is listed. Give the kit a name, and a picture if you like (**USE CANVAS** takes the one you have open).
+- **Install Kit** opens a kit and lists what is in it before anything is written. Something you already have waits for your choice: **OVERWRITE**, **SKIP** or **KEEP BOTH** (the new one gets a `(2)`). Untick what you do not want.
+
+A kit can only write into DRAW's own folders for these things. On the command line, `--kit-install` skips what you already have.

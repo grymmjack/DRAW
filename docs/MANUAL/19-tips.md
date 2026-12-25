@@ -1,10 +1,10 @@
 # Ch. 19  💡 Tips, Tricks & Advanced Techniques
 
-> **What you'll learn:** Ten time-saving tips that experienced DRAW users rely on every day, plus advanced layer techniques for non-destructive workflows.
+> **What you'll learn:** Eleven time-saving tips that experienced DRAW users rely on every day, plus advanced layer techniques for non-destructive workflows.
 
 ---
 
-## 10 Time-Saving Tips You Need to Know
+## 11 Time-Saving Tips You Need to Know
 
 > 🎯 **Goal:** Boost productivity with pro tips.
 
@@ -18,6 +18,7 @@
 8. **`Ctrl+Shift+C` is Copy Merged.** Flatten the visible composite to clipboard without merging your actual layers.
 9. **Double-middle-click = instant pan/zoom reset.** Get back to a fitting view in one gesture.
 10. **`.draw` is a PNG you can open in any viewer.** Show off your art on Discord without exporting first — your project file *is* the preview.
+11. **Number boxes do sums.** Type `16+4`, `320/3` or `(8+2)*4` wherever DRAW takes a number, in a panel or in the small box that asks for a value. That box also says what is wrong while you type; OK waits until it is right.
 11. **Move shapes while dragging:** Hold SPACE while dragging any geometric or Smart Shape tool (Line, Rectangle, Ellipse, Polygon, Smart Shapes) to temporarily reposition the in-progress shape with the mouse, instead of resizing it. Release SPACE to resume resizing from the new anchor. Grid snap is honored. (Photoshop-style move-during-drag.)
 
 <div class="page-break"></div>

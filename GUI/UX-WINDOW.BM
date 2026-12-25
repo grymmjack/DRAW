@@ -1,0 +1,182 @@
+$INCLUDEONCE
+' =============================================================================
+' GUI/UX-WINDOW.BM - a modal window made of one UX form (UXW_). See UX-WINDOW.BI.
+' =============================================================================
+
+''
+' The styles these windows share: a form that fills the window, rows, the foot.
+FUNCTION UXW_css$ ()
+    UXW_css$ = "body { margin: 0; height: 100%; } form { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 8px; }" + _
+               " .main { display: flex; flex-direction: row; flex: 1 1 0; min-height: 0; } .col { display: flex; flex-direction: column; min-height: 0; min-width: 0; }" + _
+               " .row { display: flex; flex-direction: row; align-items: center; margin: 3px 0; flex: 0 0 auto; } .row > .lbl { flex: 0 0 56px; }" + _
+               " .row > input[type=text] { flex: 1 1 0; min-width: 0; } .row > select { flex: 1 1 0; min-width: 0; } .row > button { margin-left: 4px; padding: 1px 6px; }" + _
+               " .row > .n { flex: 0 0 36px; text-align: right; } .fill { flex: 1 1 0; min-height: 0; }" + _
+               " .foot { display: flex; flex-direction: row; align-items: center; margin-top: 8px; flex: 0 0 auto; } .foot button { margin-left: 4px; padding: 1px 12px; }" + _
+               " .foot .say { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; } .bad { color: #ffb060; }"
+END FUNCTION
+
+''
+' The foot: what is wrong ({ERR}, OK waits), else the hint of what is under the mouse; the buttons.
+FUNCTION UXW_foot$ (buttons AS STRING)
+    UXW_foot$ = "<div class='foot'><span class='say bad' show-if=" + CHR$(34) + "ERR <> ''" + CHR$(34) + ">{ERR}</span><span class='say' show-if=" + CHR$(34) + "ERR = ''" + CHR$(34) + ">{HINT}</span>" + _
+                buttons + "</div><input type='hidden' name='ERR' value=''><input type='hidden' name='HINT' value=''>"
+END FUNCTION
+
+SUB UXW_open (ctx AS DIALOG_CTX, html AS STRING, w AS INTEGER, h AS INTEGER, title AS STRING)
+    DIM d AS LONG
+    UXW.was = UX_CUR: UXW.title = title: UXW.held = 0: UXW.grab = 0: UXW.ok = 0: UXW.escq = 0: UXW.esc = 0: UXW.from = ""
+    UX_host_status ""
+    d = _DEST: _DEST 0
+    UXW.frm = UX_load_string%(html)
+    _DEST d
+    IF UXW.frm <= 0 THEN
+        _LOGWARN title + ": the form did not load: " + UX_LAST_ERROR
+        UXW.frm = 0: STATUS_flash title + ": ITS FORM DID NOT LOAD"
+        EXIT SUB
+    END IF
+    UX_use UXW.frm: UX_value_keys TRUE
+    POINTER_hide_for_dialog
+    DIALOG_init ctx, w, h
+    UXW.th = THEME.DIALOG_title_height%: UXW.fw = ctx.w - 2: UXW.fh = ctx.h - UXW.th - 1
+END SUB
+
+''
+' Another form in the open window (its dropdowns have other choices now). The owner sets its values.
+SUB UXW_reload (html AS STRING)
+    DIM d AS LONG, f AS LONG
+    d = _DEST: _DEST 0
+    f = UX_load_string%(html)
+    _DEST d
+    IF f <= 0 THEN _LOGWARN UXW.title + ": the form did not load again: " + UX_LAST_ERROR: UX_use UXW.frm: EXIT SUB
+    UX_use UXW.frm: UX_free
+    UXW.frm = f: UX_use f: UX_value_keys TRUE: UXW.held = 0
+END SUB
+
+SUB UXW_close (ctx AS DIALOG_CTX)
+    IF UXW.frm > 0 THEN UX_use UXW.frm: UX_free
+    UXW.frm = 0
+    UX_host_status ""
+    IF UXW.was > 0 THEN UX_use UXW.was
+    DIALOG_cleanup ctx
+    POINTER_show_after_dialog
+    MOUSE_cleanup_after_dialog FALSE
+END SUB
+
+''
+' The mouse and the keys of this frame into the form.
+SUB UXW_input (ctx AS DIALOG_CTX)
+    DIM b AS INTEGER, mx AS INTEGER, my AS INTEGER, k AS LONG
+    UXW.ok = 0: UXW.esc = 0: UXW.from = ""
+    DIALOG_poll_mouse ctx
+    IF ctx.closed THEN ctx.done = TRUE: ctx.result = FALSE
+    IF ctx.inputArmed _ANDALSO ctx.moveDrag = 0 THEN b = (ctx.mb1raw AND 1) OR (ctx.mb2raw AND 2) OR (ctx.mb3raw AND 4)
+    mx = ctx.mx - 1: my = ctx.my - UXW.th
+    IF UXW.held = 0 _ANDALSO (mx < 0 _ORELSE my < 0 _ORELSE mx >= UXW.fw _ORELSE my >= UXW.fh) THEN
+        UXD_mouse UXW.frm, -1, -1, 0
+    ELSE
+        UXD_mouse UXW.frm, mx, my, b: UXW.held = b
+        IF ctx.mwheel <> 0 _ANDALSO UXW.grab = 0 THEN UXD_wheel UXW.frm, ctx.mwheel
+    END IF
+    UX_use UXW.frm
+    IF UXW.grab THEN EXIT SUB
+    DO
+        k = _KEYHIT
+        IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
+        UXW_key ctx, k
+        UX_use UXW.frm
+    LOOP
+END SUB
+
+SUB UXW_key (ctx AS DIALOG_CTX, k AS LONG)
+    DIM area AS INTEGER, c AS INTEGER
+    IF k = 34304 THEN UXIN_open UXW.frm, UXW.title: EXIT SUB ' (F12)
+    c = (UX_mods% AND 1)
+    IF UX_drop_box&(2) > 0 THEN ' (an open list has the keys)
+        IF UXD_key%(UXW.frm, k) = 0 _ANDALSO k = 27 THEN UX_drop_close
+    ELSEIF k = 13 THEN
+        area = UX_box&("textarea:focus", 0) >= 0
+        IF area <> 0 _ANDALSO c = 0 THEN
+            IF UXD_key%(UXW.frm, k) = 0 THEN EXIT SUB
+        ELSE
+            UXW.from = UX_focused$
+            IF UX_typing% THEN UX_blur ' (what is typed counts)
+            UXW.ok = TRUE
+        END IF
+    ELSEIF k = 27 THEN
+        IF UXW.escq THEN UXW.esc = TRUE ELSE ctx.done = TRUE: ctx.result = FALSE
+    ELSE
+        IF UXD_key%(UXW.frm, k) = 0 THEN EXIT SUB
+        IF k = 9 THEN UXW_select
+    END IF
+END SUB
+
+''
+' The text of the one-line field that has the keyboard, selected (typing replaces it).
+SUB UXW_select ()
+    IF UX_box&("input:focus", 0) < 0 _ORELSE UX_typing% = 0 THEN EXIT SUB
+    IF uxr_form_keyhit(UX_FORMS(UX_CUR).id, 97, 1) = 0 THEN EXIT SUB ' (Ctrl+A)
+END SUB
+
+''
+' The keyboard to a field, its text selected.
+SUB UXW_focus (n AS STRING)
+    IF UX_focus%("[name=" + n + "]") THEN UXW_select ELSE _LOGTRACE UXW.title + ": " + n + " did not take the keyboard"
+END SUB
+
+''
+' TRUE while a dropdown's list is open: the arrow keys change its value at every step, so what
+' acts on a pick waits until the list has closed.
+FUNCTION UXW_picking% ()
+    UX_use UXW.frm
+    UXW_picking% = (UX_drop_box&(2) > 0)
+END FUNCTION
+
+SUB UXW_show (ctx AS DIALOG_CTX)
+    UX_use UXW.frm
+    ' (Enter meant OK and the owner said no: back to the field it was pressed in)
+    IF UXW.ok <> 0 _ANDALSO ctx.done = 0 _ANDALSO LEN(UXW.from) > 0 _ANDALSO LEN(UX_focused$) = 0 THEN
+        IF UX_focus%("[name=" + UXW.from + "]") = 0 THEN _LOGTRACE UXW.title + ": " + UXW.from + " did not take the keyboard back"
+    END IF
+    IF UX_get$("HINT") <> UX_STATUS THEN UX_set "HINT", UX_STATUS
+    DIALOG_draw_frame ctx, UXW.title
+    IF UXD_update%(UXW.frm, UXW.fw, UXW.fh) THEN UX_use UXW.frm
+    UXD_put UXW.frm, 1, UXW.th
+    DIALOG_blit_over ctx, 0, 0, 0
+END SUB
+
+''
+' QA: " x y w h" of an element (an id, else a name) in viewport px, "" = it is not there.
+FUNCTION UXW_qa_box$ (ctx AS DIALOG_CTX, id AS STRING)
+    DIM t AS STRING
+    t = CFX_qa_box$(ctx, id, 1, UXW.th)
+    IF LEN(t) THEN UXW_qa_box$ = MID$(t, 6 + LEN(id))
+END FUNCTION
+
+''
+' CP437 bytes (a SAUCE field, a TextMode name) as the UTF-8 a form wants, and back.
+FUNCTION UXW_u8$ (t AS STRING)
+    DIM r AS STRING, i AS LONG
+    FOR i = 1 TO LEN(t)
+        IF ASC(t, i) < 128 THEN r = r + MID$(t, i, 1) ELSE r = r + ANS_utf8$(ANS_cp437_to_unicode&(ASC(t, i)))
+    NEXT i
+    UXW_u8$ = r
+END FUNCTION
+
+FUNCTION UXW_437$ (t AS STRING)
+    DIM r AS STRING, i AS LONG, c AS LONG, n AS INTEGER
+    i = 1
+    DO WHILE i <= LEN(t)
+        c = ASC(t, i): n = 0
+        IF c >= 240 THEN
+            c = c AND 7: n = 3
+        ELSEIF c >= 224 THEN
+            c = c AND 15: n = 2
+        ELSEIF c >= 192 THEN
+            c = c AND 31: n = 1
+        END IF
+        i = i + 1
+        DO WHILE n > 0 _ANDALSO i <= LEN(t): c = c * 64 + (ASC(t, i) AND 63): i = i + 1: n = n - 1: LOOP
+        r = r + CHR$(ANS_unicode_to_cp437%(c))
+    LOOP
+    UXW_437$ = r
+END FUNCTION

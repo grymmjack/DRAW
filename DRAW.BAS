@@ -426,12 +426,13 @@ IF kitExportZip$ <> "" THEN KIT_dev_export kitExportZip$ : SYSTEM
 ' Dev: --kit-install <zip> installs a kit non-interactively (all types, skip conflicts) and exits.
 DIM kitInstallZip AS STRING : kitInstallZip$ = KIT_get_flag_arg$("--kit-install")
 IF kitInstallZip$ <> "" THEN
-    DIM kiMf AS KIT_MANIFEST, kiTy AS INTEGER
+    DIM kiMf AS KIT_MANIFEST, kiN AS INTEGER
     IF KIT_load_kit_manifest%(kitInstallZip$, kiMf) THEN
         KIT_INSTALL_PATH$ = kitInstallZip$
-        FOR kiTy% = 0 TO KIT_TYPE_COUNT - 1 : KIT_INSTALL_ON(kiTy%) = TRUE : NEXT
-        KIT_INSTALL_NONINTERACTIVE% = TRUE  : KIT_INSTALL_AUTOCHOICE% = 1 ' skip conflicts
-        IF KIT_install_apply% THEN _LOGINFO "kit-install: done" ELSE _LOGINFO "kit-install: FAILED"
+        KIT_install_scan kitInstallZip$
+        FOR kiN% = 0 TO KIT_ITEM_COUNT% - 1: KIT_ITEM_WHAT(kiN%) = KIT_DO_SKIP: NEXT kiN%
+        kiN% = KIT_install_apply%
+        IF kiN% >= 0 THEN _LOGINFO "kit-install: done," + STR$(kiN%) + " installed" ELSE _LOGINFO "kit-install: FAILED"
     ELSE
         _LOGINFO "kit-install: invalid kit " + kitInstallZip$
     END IF

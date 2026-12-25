@@ -1,13 +1,11 @@
 ''
 ' DRAW - GUI/CONTROLS.BM
 ' =============================================================================
-' Customize Controls dialog (Phase 4). Blocking modal on DIALOG_CTX, mirrors
-' SETTINGS_show_dialog. Reads the live input registry (INPUT_BINDS) and lists the
-' keyboard bindings by category with their current keys.
-'
-' 4.1 (this file): scaffold — open/close, registry read, category grouping,
-' wheel scroll, FIND box drawn, per-row rebind buttons drawn (inert). Rebind
-' capture + filter typing + conflict badges + persistence land in 4.2+.
+' CUSTOMIZE CONTROLS (Edit menu): every key and mouse binding by category, found
+' by name, by the key's text or by pressing the key (BY KEY), changed right in its
+' row; nothing counts until OK. One UX form on GUI/UX-WINDOW (CTLW_). Under it the
+' text of a binding (CTRL_) and the small REBIND KEY box the ACTIONS panel opens
+' (CTRL_assign_key%).
 '
 ' @author Rick Christy <grymmjack@gmail.com>
 '
@@ -191,160 +189,6 @@ END FUNCTION
 
 
 ''
-' Does binding i pass the current FIND filter? Empty filter matches everything.
-'
-FUNCTION CTRL_row_matches% (bindIdx AS INTEGER)
-    DIM r AS INTEGER
-    r% = FALSE
-    IF CONTROLS.filterLen = 0 THEN
-        r% = TRUE
-    ELSE
-        DIM lbl AS STRING, flt AS STRING
-        lbl$ = LCASE$(_TRIM$(RTRIM$(INPUT_BINDS(bindIdx).label)))
-        flt$ = LCASE$(_TRIM$(LEFT$(CONTROLS.filter, CONTROLS.filterLen)))
-        IF INSTR(lbl$, flt$) > 0 THEN r% = TRUE
-    END IF
-    CTRL_row_matches% = r%
-END FUNCTION
-
-
-''
-' Rebuild the flattened, filtered display list (category headers + binding rows)
-' from the live registry. Keyboard bindings only (keycode <> 0), grouped by CAT_*.
-'
-SUB CONTROLS_rebuild_vis ()
-    TM_keys_index ' (TEXTMODE's F-key set defaults follow ALTERNATE FKEYS)
-    REDIM CTRL_VISROWS(1 TO INPUT_BIND_COUNT + 20) AS CTRL_VISROW
-    DIM n AS INTEGER, cat AS INTEGER, i AS INTEGER, hasAny AS INTEGER
-    n = 0
-    FOR cat = 1 TO CAT_LAST
-        hasAny = FALSE
-        FOR i = 1 TO INPUT_BIND_COUNT
-            IF INPUT_BINDS(i).category = cat AND CTRL_bind_visible%(i) THEN
-                IF CTRL_row_matches%(i) THEN hasAny = TRUE: EXIT FOR
-            END IF
-        NEXT
-        IF hasAny THEN
-            n = n + 1
-            CTRL_VISROWS(n).isHeader = TRUE
-            CTRL_VISROWS(n).cat      = cat
-            CTRL_VISROWS(n).bindIdx  = 0
-            FOR i = 1 TO INPUT_BIND_COUNT
-                IF INPUT_BINDS(i).category = cat AND CTRL_bind_visible%(i) THEN
-                    IF CTRL_row_matches%(i) THEN
-                        n = n + 1
-                        CTRL_VISROWS(n).isHeader = FALSE
-                        CTRL_VISROWS(n).cat      = cat
-                        CTRL_VISROWS(n).bindIdx  = i
-                    END IF
-                END IF
-            NEXT
-        END IF
-    NEXT
-    CONTROLS.visCount = n
-
-    DIM totH AS INTEGER
-    totH = 0
-    FOR i = 1 TO n
-        IF CTRL_VISROWS(i).isHeader THEN totH = totH + CTRL_CAT_H ELSE totH = totH + CTRL_ROW_H
-    NEXT
-    CONTROLS.contentH = totH
-    IF CONTROLS.scrollY > CONTROLS.contentH - CONTROLS.viewportH THEN CONTROLS.scrollY = CONTROLS.contentH - CONTROLS.viewportH
-    IF CONTROLS.scrollY < 0 THEN CONTROLS.scrollY = 0
-END SUB
-
-
-''
-' Clamp the scroll offset to the content range.
-'
-SUB CONTROLS_clamp_scroll ()
-    DIM maxS AS INTEGER
-    maxS = CONTROLS.contentH - CONTROLS.viewportH
-    IF maxS < 0 THEN maxS = 0
-    IF CONTROLS.scrollY > maxS THEN CONTROLS.scrollY = maxS
-    IF CONTROLS.scrollY < 0 THEN CONTROLS.scrollY = 0
-END SUB
-
-
-' --- Content-area top Y (below title + find + header rows) --------------------
-FUNCTION CTRL_content_top% ()
-    CTRL_content_top% = THEME.DIALOG_title_height% + 2 + CTRL_FIND_H + CTRL_HDR_H
-END FUNCTION
-
-
-''
-' Draw the FIND row (label + text box). 4.1: box drawn, typing wired in 4.2.
-'
-SUB CONTROLS_draw_find ()
-    DIM y AS INTEGER
-    y = THEME.DIALOG_title_height% + 2
-    COLOR THEME.DIALOG_label_fg~&
-    _UPRINTSTRING (CTRL_COL_NAME_X, y + 5), "FIND:"
-    ' The FIND box is a real TI text-input widget (cursor, selection, editing,
-    ' clipboard) — it draws its own box/border/caret. Render it with the TI font set.
-    IF CONTROLS.findTI > 0 THEN
-        DIM of AS LONG
-        of& = _FONT
-        _FONT CONTROLS.findFont
-        TI_render CONTROLS.findTI, 0, 0
-        IF of& > 0 THEN _FONT of&
-    END IF
-END SUB
-
-
-''
-' Draw the column-header row.
-'
-SUB CONTROLS_draw_headers ()
-    DIM y AS INTEGER
-    y = THEME.DIALOG_title_height% + 2 + CTRL_FIND_H
-    LINE (1, y)-(CONTROLS.ctx.w - 2, y + CTRL_HDR_H), THEME.DIALOG_list_header_bg~&, BF
-    COLOR THEME.DIALOG_list_header_fg~&
-    _UPRINTSTRING (CTRL_COL_NAME_X, y + 3), "FUNCTION"
-    _UPRINTSTRING (CTRL_COL_CUR_X, y + 3), "CURRENT KEY"
-    _UPRINTSTRING (CTRL_COL_BTN_X, y + 3), "REBIND"
-    LINE (1, y + CTRL_HDR_H)-(CONTROLS.ctx.w - 2, y + CTRL_HDR_H), THEME.DIALOG_divider~&
-END SUB
-
-
-''
-' Draw the scrolling content: category headers + binding rows within the viewport.
-'
-SUB CONTROLS_draw_content ()
-    DIM top AS INTEGER, bottom AS INTEGER, y AS INTEGER, i AS INTEGER, rh AS INTEGER
-    DIM bi  AS INTEGER, hov AS INTEGER
-    top    = CTRL_content_top%
-    bottom = CONTROLS.ctx.h - CTRL_BTN_BAR_H
-    y      = top - CONTROLS.scrollY
-    FOR i = 1 TO CONTROLS.visCount
-        IF CTRL_VISROWS(i).isHeader THEN rh = CTRL_CAT_H ELSE rh = CTRL_ROW_H
-        IF y + rh > top AND y < bottom THEN
-            IF CTRL_VISROWS(i).isHeader THEN
-                LINE (1, y)-(CONTROLS.ctx.w - CTRL_SCROLL_W - 2, y + rh - 1), THEME.DIALOG_list_header_bg~&, BF
-                COLOR THEME.DIALOG_list_header_fg~&
-                _UPRINTSTRING (CTRL_COL_NAME_X, y + 2), CTRL_cat_name$(CTRL_VISROWS(i).cat)
-            ELSE
-                bi  = CTRL_VISROWS(i).bindIdx
-                hov = (CONTROLS.ctx.my >= y AND CONTROLS.ctx.my < y + rh AND CONTROLS.ctx.mx < CONTROLS.ctx.w - CTRL_SCROLL_W - 2)
-                IF hov THEN LINE (1, y)-(CONTROLS.ctx.w - CTRL_SCROLL_W - 2, y + rh - 1), THEME.DIALOG_list_hover_bg~&, BF
-                ' Modified marker: left accent stripe on any row a user rebind changed.
-                DIM modf AS INTEGER
-                modf = INPUT_BINDS(bi).userOverridden
-                IF modf THEN LINE (1, y)-(3, y + rh - 1), THEME.DIALOG_changed_bg~&, BF
-                COLOR THEME.DIALOG_list_fg~&
-                _UPRINTSTRING (CTRL_COL_NAME_X, y + 2), CTRL_clip_label$(UCASE$(_TRIM$(RTRIM$(INPUT_BINDS(bi).label))), CTRL_COL_NAME_W) ' (shown UPPERCASE; the stored label keeps its case)
-                IF modf THEN COLOR THEME.DIALOG_changed_fg~& ELSE COLOR THEME.DIALOG_list_fg~&
-                _UPRINTSTRING (CTRL_COL_CUR_X, y + 2), CTRL_clip_label$(UCASE$(CTRL_current_key$(bi)), CTRL_COL_CUR_W) ' (clipped: upper case is wider)
-                ' Rebind button (inert in 4.1)
-                CTRL_draw_row_btn CTRL_COL_BTN_X, y + 1, CTRL_COL_BTN_W, rh - 2, "SET...", CTRL_bind_rebindable%(bi)
-            END IF
-        END IF
-        y = y + rh
-    NEXT
-END SUB
-
-
-''
 ' Clip a label to fit within maxW pixels, adding an ellipsis if truncated.
 '
 FUNCTION CTRL_clip_label$ (s AS STRING, maxW AS INTEGER)
@@ -357,245 +201,6 @@ FUNCTION CTRL_clip_label$ (s AS STRING, maxW AS INTEGER)
     CTRL_clip_label$ = t$ + "..."
 END FUNCTION
 
-
-''
-' Draw a small in-row button. `enabled` FALSE renders it greyed (not rebindable yet).
-'
-SUB CTRL_draw_row_btn (bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, lbl AS STRING, enabled AS INTEGER)
-    DIM bg AS _UNSIGNED LONG, fg AS _UNSIGNED LONG, br AS _UNSIGNED LONG
-    IF enabled THEN
-        bg~& = THEME.DIALOG_button_bg~& : fg~& = THEME.DIALOG_button_fg~& : br~& = THEME.DIALOG_button_border~&
-    ELSE
-        bg~& = THEME.DIALOG_button_bg~& : fg~& = THEME.DIALOG_button_disabled_fg~& : br~& = THEME.DIALOG_button_border~&
-    END IF
-    LINE (bx, by)-(bx + bw, by + bh), bg~&, BF
-    LINE (bx, by)-(bx + bw, by + bh), br~&, B
-    COLOR fg~&
-    _UPRINTSTRING (bx + (bw - _PRINTWIDTH(lbl$)) \ 2, by + 2), lbl$
-END SUB
-
-
-''
-' Shared scrollbar geometry (draw + drag input agree on the same thumb rect).
-' active = FALSE when the content fits the viewport (no thumb, no drag).
-'
-SUB CTRL_scrollbar_metrics (trackX AS INTEGER, trackTop AS INTEGER, trackH AS INTEGER, thumbY AS INTEGER, thumbH AS INTEGER, maxScroll AS INTEGER, active AS INTEGER)
-    trackTop = CTRL_content_top%
-    DIM bottom AS INTEGER
-    bottom = CONTROLS.ctx.h - CTRL_BTN_BAR_H
-    trackX = CONTROLS.ctx.w - CTRL_SCROLL_W - 1
-    trackH = bottom - trackTop
-    thumbY = trackTop : thumbH = trackH : maxScroll = 0 : active = FALSE
-    IF trackH <= 0 THEN EXIT SUB
-    IF CONTROLS.contentH <= CONTROLS.viewportH THEN EXIT SUB
-    thumbH = (CONTROLS.viewportH * trackH) \ CONTROLS.contentH
-    IF thumbH < 12 THEN thumbH = 12
-    maxScroll = CONTROLS.contentH - CONTROLS.viewportH
-    IF maxScroll < 1 THEN maxScroll = 1
-    thumbY = trackTop + (CONTROLS.scrollY * (trackH - thumbH)) \ maxScroll
-    active = TRUE
-END SUB
-
-
-''
-' Draw the scrollbar track + proportional thumb. Thumb brightens while hovered/dragged.
-'
-SUB CONTROLS_draw_scrollbar ()
-    DIM trackX AS INTEGER, trackTop AS INTEGER, trackH AS INTEGER
-    DIM thumbY AS INTEGER, thumbH AS INTEGER, maxS AS INTEGER, active AS INTEGER
-    CTRL_scrollbar_metrics trackX, trackTop, trackH, thumbY, thumbH, maxS, active
-    IF trackH <= 0 THEN EXIT SUB
-
-    ' Match the app-wide scrollbar (Settings, layer panel, drawer): the user's
-    ' SCROLLBAR_BG / HANDLE_FG / OPACITY, track at half the thumb's alpha, a brighter
-    ' tint on drag/hover. Was the dialog-slider blue, which looked foreign here.
-    DIM sbOp AS INTEGER : sbOp% = CFG.SCROLLBAR_OPACITY%
-    IF sbOp% <= 0 THEN sbOp% = 180
-    DIM trkA AS INTEGER : trkA% = sbOp% \ 2
-    IF trkA% < 20 THEN trkA% = 20
-    DIM tR   AS INTEGER, tG AS INTEGER, tB AS INTEGER
-    tR% = _RED32(CFG.SCROLLBAR_BG~&) : tG% = _GREEN32(CFG.SCROLLBAR_BG~&) : tB% = _BLUE32(CFG.SCROLLBAR_BG~&)
-    DIM hR   AS INTEGER, hG AS INTEGER, hB AS INTEGER
-    hR% = _RED32(CFG.SCROLLBAR_HANDLE_FG~&)           : hG% = _GREEN32(CFG.SCROLLBAR_HANDLE_FG~&) : hB% = _BLUE32(CFG.SCROLLBAR_HANDLE_FG~&)
-    IF hR% = 0 AND hG% = 0 AND hB% = 0 THEN hR% = 200 : hG% = 200                                 : hB% = 200   ' sentinel → default light gray
-
-    LINE (trackX, trackTop)-(trackX + CTRL_SCROLL_W - 1, trackTop + trackH), _RGBA32(tR%, tG%, tB%, trkA%), BF
-    IF NOT active THEN EXIT SUB
-    DIM hov AS INTEGER, tc AS _UNSIGNED LONG
-    hov = DIALOG_point_in%(CONTROLS.ctx, trackX, thumbY, CTRL_SCROLL_W - 1, thumbH)
-    IF CONTROLS.scrollDrag OR hov THEN
-        tc~& = _RGBA32(hR% + (255 - hR%) \ 2, hG% + (255 - hG%) \ 2, hB% + (255 - hB%) \ 2, 220)
-    ELSE
-        tc~& = _RGBA32(hR%, hG%, hB%, sbOp%)
-    END IF
-    LINE (trackX, thumbY)-(trackX + CTRL_SCROLL_W - 1, thumbY + thumbH), tc~&, BF
-END SUB
-
-
-''
-' Scrollbar drag + track paging (input phase). A grab on the thumb consumes the
-' click so a row's SET... button can't also fire; clicking the track above/below
-' the thumb pages toward the click.
-'
-SUB CONTROLS_handle_scrollbar ()
-    DIM trackX AS INTEGER, trackTop AS INTEGER, trackH AS INTEGER
-    DIM thumbY AS INTEGER, thumbH AS INTEGER, maxS AS INTEGER, active AS INTEGER
-    CTRL_scrollbar_metrics trackX, trackTop, trackH, thumbY, thumbH, maxS, active
-
-    IF NOT CONTROLS.ctx.mb1raw THEN CONTROLS.scrollDrag = FALSE   ' release always ends a drag
-    IF NOT active THEN CONTROLS.scrollDrag = FALSE : EXIT SUB
-
-    DIM onTrackX AS INTEGER
-    onTrackX = (CONTROLS.ctx.mx >= trackX AND CONTROLS.ctx.mx <= trackX + CTRL_SCROLL_W - 1)
-
-    IF CONTROLS.ctx.justClicked AND onTrackX AND CONTROLS.ctx.my >= trackTop AND CONTROLS.ctx.my <= trackTop + trackH THEN
-        IF CONTROLS.ctx.my >= thumbY AND CONTROLS.ctx.my <= thumbY + thumbH THEN
-            CONTROLS.scrollDrag    = TRUE
-            CONTROLS.scrollDragOff = CONTROLS.ctx.my - thumbY
-        ELSEIF CONTROLS.ctx.my < thumbY THEN
-            CONTROLS.scrollY = CONTROLS.scrollY - CONTROLS.viewportH ' page up
-            CONTROLS_clamp_scroll
-        ELSE
-            CONTROLS.scrollY = CONTROLS.scrollY + CONTROLS.viewportH ' page down
-            CONTROLS_clamp_scroll
-        END IF
-        CONTROLS.ctx.justClicked = FALSE ' consume — don't also hit a row button
-        CONTROLS.needsRedraw     = TRUE
-    END IF
-
-    IF CONTROLS.scrollDrag THEN
-        DIM newThumbY AS INTEGER, denom AS INTEGER
-        newThumbY = CONTROLS.ctx.my - CONTROLS.scrollDragOff
-        denom     = trackH - thumbH
-        IF denom < 1 THEN denom = 1
-        CONTROLS.scrollY = ((newThumbY - trackTop) * maxS) \ denom
-        CONTROLS_clamp_scroll
-        CONTROLS.needsRedraw = TRUE
-    END IF
-END SUB
-
-
-''
-' Draw the bottom button bar and hit-test its buttons. CLOSE ends the modal.
-' RESET ALL is drawn (inert in 4.1; wired to BINDINGS_reset_all in 4.2).
-'
-SUB CONTROLS_draw_button_bar ()
-    DIM barY AS INTEGER
-    barY = CONTROLS.ctx.h - CTRL_BTN_BAR_H
-    LINE (1, barY)-(CONTROLS.ctx.w - 2, barY), THEME.DIALOG_divider~&
-    LINE (1, barY + 1)-(CONTROLS.ctx.w - 2, CONTROLS.ctx.h - 2), THEME.DIALOG_bar_bg~&, BF
-
-    DIM bw AS INTEGER, bh AS INTEGER, by AS INTEGER
-    bw = 84 : bh = CTRL_BTN_BAR_H - 10 : by = barY + 5
-
-    ' RESET ALL — left
-    CTRL_draw_bar_btn CTRL_COL_NAME_X, by, bw, bh, "RESET ALL", DIALOG_point_in%(CONTROLS.ctx, CTRL_COL_NAME_X, by, bw, bh)
-    IF DIALOG_hit%(CONTROLS.ctx, CTRL_COL_NAME_X, by, bw, bh) THEN
-        BINDINGS_reset_all   ' now restores defaults LIVE (see CFG/BINDINGS.BM)
-        CONTROLS_rebuild_vis ' refresh the CURRENT KEY column to the restored keys
-        CONTROLS.exportedLen = 0
-        CONTROLS.needsRedraw = TRUE
-    END IF
-
-    ' EXPORT AS ▾ — a reused DIALOG dropdown (index 0 is a fixed "Export as…" label,
-    ' so the closed box always reads that; picking a format exports it in-process to
-    ' the user data dir, reflecting live overrides). No external programs needed.
-    DIM ddLabels(0 TO 3) AS STRING
-    ddLabels$(0) = "Export as..." : ddLabels$(1) = "HTML" : ddLabels$(2) = "Markdown" : ddLabels$(3) = "PDF (print)"
-    DIM ddX AS INTEGER, ddY AS INTEGER, ddW AS INTEGER, ddPick AS INTEGER
-    ddX%    = CTRL_COL_NAME_X + bw + 8
-    ddW%    = 108
-    ddY%    = by + (bh - DIALOG_DD_BOXH%) \ 2
-    ddPick% = DIALOG_dropdown%(CONTROLS.ctx, CTRL_DD_EXPORT, ddX%, ddY%, ddW%, 0, ddLabels$(), 4)
-    IF DIALOG_DD_RESULT_ID% = CTRL_DD_EXPORT AND ddPick% >= 1 THEN
-        ' fmtSel: dropdown index 1=HTML, 2=Markdown, 3=PDF -> SHORTCUTS_export_fmt$ 1,0,2
-        DIM fmtSel AS INTEGER
-        SELECT CASE ddPick%
-            CASE 1 : fmtSel% = 1 ' HTML
-            CASE 2 : fmtSel% = 0 ' Markdown
-            CASE 3 : fmtSel% = 2 ' PDF (print-to-PDF guidance)
-        END SELECT
-        DIM emsg   AS STRING : emsg$ = SHORTCUTS_export_fmt$(fmtSel%, PATHS_DATA_DIR$)
-        CONTROLS.exportedMsg = emsg$
-        CONTROLS.exportedLen = LEN(emsg$)
-        CONTROLS.needsRedraw = TRUE
-    END IF
-    DIALOG_dropdown_draw CONTROLS.ctx, CTRL_DD_EXPORT, ddX%, ddY%, ddW%, 0, ddLabels$(), 4
-
-    ' LOAD PRESET ▾ — apply a shipped keymap (ASSETS/PRESETS/<name>.bindings) live.
-    ' Index 0 is a fixed label; picking a row loads it (writes DRAW.bindings, applies
-    ' immediately) and refreshes the CURRENT KEY column. Opens upward (button bar is
-    ' at the dialog bottom; DIALOG_DD_UP% handles the flip).
-    DIM pdLabels(0 TO 11) AS STRING
-    pdLabels$(0) = "Load preset..." : pdLabels$(1) = "DRAW default" : pdLabels$(2) = "Aseprite"
-    pdLabels$(3) = "Photoshop"      : pdLabels$(4) = "GIMP"         : pdLabels$(5) = "Krita"
-    pdLabels$(6) = "Illustrator"    : pdLabels$(7) = "Procreate"    : pdLabels$(8) = "MS Paint"
-    pdLabels$(9) = "Pro Motion"     : pdLabels$(10) = "DeluxePaint"
-    pdLabels$(11) = "Inkscape"
-    DIM pdX AS INTEGER, pdW AS INTEGER, pdPick AS INTEGER
-    pdX%    = ddX% + ddW% + 8
-    pdW%    = 116
-    pdPick% = DIALOG_dropdown%(CONTROLS.ctx, CTRL_DD_PRESET, pdX%, ddY%, pdW%, 0, pdLabels$(), 12)
-    IF DIALOG_DD_RESULT_ID% = CTRL_DD_PRESET AND pdPick% >= 1 THEN
-        DIM pname AS STRING
-        SELECT CASE pdPick%
-            CASE 1  : pname$ = "draw-default"
-            CASE 2  : pname$ = "aseprite"
-            CASE 3  : pname$ = "photoshop"
-            CASE 4  : pname$ = "gimp"
-            CASE 5  : pname$ = "krita"
-            CASE 6  : pname$ = "illustrator"
-            CASE 7  : pname$ = "procreate"
-            CASE 8  : pname$ = "mspaint"
-            CASE 9  : pname$ = "promotion"
-            CASE 10 : pname$ = "deluxepaint"
-            CASE 11 : pname$ = "inkscape"
-        END SELECT
-        BINDINGS_load_preset pname$
-        CONTROLS_rebuild_vis
-        DIM pmsg  AS STRING          : pmsg$ = UCASE$("Loaded preset: " + pdLabels$(pdPick%))
-        CONTROLS.exportedMsg = pmsg$ : CONTROLS.exportedLen = LEN(pmsg$)
-        CONTROLS.needsRedraw = TRUE
-    END IF
-    DIALOG_dropdown_draw CONTROLS.ctx, CTRL_DD_PRESET, pdX%, ddY%, pdW%, 0, pdLabels$(), 12
-
-    ' CLOSE lives at the right; the status/legend sits in the GAP between the preset
-    ' dropdown's right edge and CLOSE (centred there, NOT in the whole bar — two
-    ' dropdowns now crowd the left, so a bar-centred legend would overlap them).
-    DIM closeX AS INTEGER
-    closeX = CONTROLS.ctx.w - bw - CTRL_COL_NAME_X
-    DIM gapL   AS INTEGER, gapR AS INTEGER, gapW AS INTEGER, midX AS INTEGER
-    gapL% = pdX% + pdW% + 12
-    gapR% = closeX - 12
-    gapW% = gapR% - gapL%
-
-    IF CONTROLS.exportedLen > 0 THEN
-        DIM stTxt  AS STRING : stTxt$ = CTRL_clip_label$(LEFT$(CONTROLS.exportedMsg, CONTROLS.exportedLen), gapW%)
-        COLOR THEME.DIALOG_status_fg~&
-        midX% = gapL% + (gapW% - _PRINTWIDTH(stTxt$)) \ 2
-        _UPRINTSTRING (midX%, by + (bh - 8) \ 2), stTxt$
-    ELSE
-        DIM legTxt AS STRING, legW AS INTEGER, legX AS INTEGER, swW AS INTEGER
-        legTxt$ = UCASE$("= changed from default")
-        swW%    = 8
-        legW%   = swW% + 4 + _PRINTWIDTH(legTxt$)
-        legX%   = gapL% + (gapW% - legW%) \ 2
-        ' Only draw the legend if it actually fits the gap (hide it on a narrow dialog
-        ' rather than overlap the dropdowns).
-        IF legW% <= gapW% THEN
-            LINE (legX%, by + 3)-(legX% + swW% - 1, by + bh - 3), THEME.DIALOG_changed_bg~&, BF
-            COLOR THEME.DIALOG_label_fg~&
-            _UPRINTSTRING (legX% + swW% + 4, by + (bh - 8) \ 2), legTxt$
-        END IF
-    END IF
-
-    ' CLOSE — right
-    CTRL_draw_bar_btn closeX, by, bw, bh, "CLOSE", DIALOG_point_in%(CONTROLS.ctx, closeX, by, bw, bh)
-    IF DIALOG_hit%(CONTROLS.ctx, closeX, by, bw, bh) THEN
-        CONTROLS.ctx.result = TRUE
-        CONTROLS.ctx.done   = TRUE
-    END IF
-END SUB
 
 
 ''
@@ -611,85 +216,6 @@ SUB CTRL_draw_bar_btn (bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGE
 END SUB
 
 
-''
-' Keyboard: Escape closes. (Filter typing / row navigation arrive in 4.2.)
-'
-''
-' Input phase: hit-test the per-row SET... buttons (dispatched rows only) and open
-' the rebind capture modal. Mirrors CONTROLS_draw_content's row layout.
-'
-SUB CONTROLS_handle_content_click ()
-    IF NOT CONTROLS.ctx.justClicked THEN EXIT SUB
-    DIM top    AS INTEGER, bottom AS INTEGER, y AS INTEGER, i AS INTEGER, rh AS INTEGER, bi AS INTEGER
-    top    = CTRL_content_top%
-    bottom = CONTROLS.ctx.h - CTRL_BTN_BAR_H
-    y      = top - CONTROLS.scrollY
-    DIM btnTop AS INTEGER, btnBot AS INTEGER
-    FOR i% = 1 TO CONTROLS.visCount
-        IF CTRL_VISROWS(i%).isHeader THEN rh% = CTRL_CAT_H ELSE rh% = CTRL_ROW_H
-        IF y% + rh% > top AND y% < bottom AND NOT CTRL_VISROWS(i%).isHeader THEN
-            bi% = CTRL_VISROWS(i%).bindIdx
-            IF CTRL_bind_rebindable%(bi%) THEN
-                ' Clamp the SET button's hit-rect to the VISIBLE band [top, bottom].
-                ' A row straddling the bottom edge has its lower half painted over by the
-                ' button bar (CLOSE overlaps this column in X), so without this clamp a
-                ' click on CLOSE also fired the occluded SET button behind it, opening a
-                ' random rebind modal. The header masks the top edge the same way.
-                btnTop% = y% + 1 : btnBot% = y% + rh% - 1
-                IF btnTop% < top THEN btnTop% = top
-                IF btnBot% > bottom THEN btnBot% = bottom
-                IF btnBot% > btnTop% THEN
-                    IF DIALOG_hit%(CONTROLS.ctx, CTRL_COL_BTN_X, btnTop%, CTRL_COL_BTN_W, btnBot% - btnTop%) THEN
-                        IF CTRL_assign_key%(bi%) THEN CONTROLS_rebuild_vis
-                        CONTROLS.needsRedraw = TRUE
-                        EXIT SUB
-                    END IF
-                END IF
-            END IF
-        END IF
-        y% = y% + rh%
-    NEXT i%
-END SUB
-
-
-''
-' Handle the FIND box's keys (TI text-input) + dialog-owned keys (Esc). TI gets
-' first refusal on every key so typing never triggers a dialog shortcut; Esc clears
-' a non-empty filter, else closes. Syncs the applied filter from the widget when its
-' text changed. Called each frame in the input phase.
-'
-SUB CONTROLS_handle_keyboard ()
-    DIM k AS LONG, tiAte AS INTEGER, ft AS STRING
-    k& = _KEYHIT
-    DO WHILE k& <> 0
-        tiAte% = FALSE
-        IF k& <> 27 AND CONTROLS.findTI > 0 AND TI_focusedId = CONTROLS.findTI THEN
-            tiAte% = TI_process_key%(k&)
-        END IF
-        IF k& = 27 AND _NEGATE tiAte% THEN
-            IF CONTROLS.filterLen > 0 THEN
-                IF CONTROLS.findTI > 0 THEN TI_set_text CONTROLS.findTI, ""
-            ELSE
-                CONTROLS.ctx.result = FALSE
-                CONTROLS.ctx.done   = TRUE
-            END IF
-        END IF
-        k& = _KEYHIT
-    LOOP
-
-    ' Sync the applied filter from the widget whenever its text changed.
-    IF CONTROLS.findTI > 0 THEN
-        IF TI_inputs(CONTROLS.findTI).changed OR TI_inputs(CONTROLS.findTI).textLen <> CONTROLS.filterLen THEN
-            ft$                                = TI_get_text$(CONTROLS.findTI)
-            CONTROLS.filter                    = ft$
-            CONTROLS.filterLen                 = LEN(ft$)
-            TI_inputs(CONTROLS.findTI).changed = FALSE
-            CONTROLS_rebuild_vis
-            CONTROLS.needsRedraw = TRUE
-        END IF
-    END IF
-END SUB
-
 
 ''
 ' Draw a labelled checkbox (drawn to the current _DEST).
@@ -704,6 +230,7 @@ SUB CTRL_draw_check (cx AS INTEGER, cy AS INTEGER, lbl AS STRING, checked AS INT
     COLOR THEME.DIALOG_label_fg~&
     _UPRINTSTRING (cx + 16, cy + 1), UCASE$(lbl$)
 END SUB
+
 
 
 ''
@@ -937,134 +464,440 @@ FUNCTION CTRL_assign_key% (bindIdx AS INTEGER)
 END FUNCTION
 
 
+
+' =============================================================================
+' The window (CTLW_): one UX form on GUI/UX-WINDOW. The list of rows and the
+' categories are new content (UX_html%) after every change; INPUT_BINDS is the
+' live registry, edited while the window is up, and put back by CANCEL.
+' =============================================================================
+
 ''
-' Open the Customize Controls modal.
-'
-SUB CONTROLS_open ()
-    BROWSER_suspend_for_modal
+' Is binding i's trigger another than DRAW's own?
+FUNCTION CTLW_changed% (i AS INTEGER)
+    IF INPUT_BINDS(i).cloned THEN CTLW_changed% = TRUE: EXIT FUNCTION
+    CTLW_changed% = (INPUT_BINDS(i).keycode <> INPUT_BINDS(i).defKeycode _ORELSE INPUT_BINDS(i).requireMods <> INPUT_BINDS(i).defRequireMods _
+                     _ORELSE INPUT_BINDS(i).button <> INPUT_BINDS(i).defButton _ORELSE INPUT_BINDS(i).wheelDir <> INPUT_BINDS(i).defWheelDir)
+END FUNCTION
 
-    DIM dlgW AS INTEGER, dlgH AS INTEGER
-    dlgW = CTRL_W : dlgH = CTRL_H
-    IF dlgW > SCRN.w& - 8 THEN dlgW = SCRN.w& - 8
-    IF dlgH > SCRN.h& - 8 THEN dlgH = SCRN.h& - 8
-    IF dlgW < 220 THEN dlgW = 220
-    IF dlgH < 180 THEN dlgH = 180
-    DIALOG_init CONTROLS.ctx, dlgW, dlgH
-
-    CONTROLS.filter      = ""
-    CONTROLS.filterLen   = 0
-    CONTROLS.scrollY     = 0
-    CONTROLS.exportedLen = 0
-    CONTROLS.needsRedraw = TRUE
-    CONTROLS.viewportH   = (dlgH - CTRL_BTN_BAR_H) - CTRL_content_top%
-    IF CONTROLS.viewportH < 0 THEN CONTROLS.viewportH = 0
-    CONTROLS_rebuild_vis
-
-    ' --- FIND box: a reusable TI text-input widget (dialog-local coords) ---
-    DIM findY AS INTEGER, boxX AS INTEGER, boxW AS INTEGER
-    DIM tiW   AS INTEGER, tiH AS INTEGER, tiProbe AS LONG
-    findY = THEME.DIALOG_title_height% + 2 + 2
-    boxX  = CTRL_COL_NAME_X + 40
-    boxW  = dlgW - boxX - CTRL_COL_NAME_X
-    ' Load the theme font for the widget (proportional measuring happens outside the
-    ' render path, so it needs its own handle, per AI-DIALOG).
-    CONTROLS.findFont = _LOADFONT(THEME_font_path$(THEME.GLOBAL_FONT_FILE$), _IIF(THEME.DIALOG_font_size% < 1, 8, THEME.DIALOG_font_size%), "DONTBLEND")
-    tiW               = 8 : tiH = 8
-    IF CONTROLS.findFont > 0 THEN
-        tiProbe& = _FONT            : _FONT CONTROLS.findFont
-        tiW      = _PRINTWIDTH("n") : tiH = _FONTHEIGHT(CONTROLS.findFont)
-        IF tiProbe& > 0 THEN _FONT tiProbe&
+''
+' DRAW's own trigger of binding i, as text.
+FUNCTION CTLW_default$ (i AS INTEGER)
+    IF INPUT_BINDS(i).cloned THEN CTLW_default$ = "no key": EXIT FUNCTION
+    IF INPUT_BINDS(i).device <> DEVICE_MOUSE THEN CTLW_default$ = CTRL_render_key$(INPUT_BINDS(i).defKeycode, INPUT_BINDS(i).defRequireMods): EXIT FUNCTION
+    IF INPUT_BINDS(i).eventType = EVT_MOUSE_WHEEL THEN
+        CTLW_default$ = SHORTCUTS_modstr$(INPUT_BINDS(i).defRequireMods) + CTRL_wheel_dir_name$(INPUT_BINDS(i).defWheelDir)
+    ELSE
+        CTLW_default$ = SHORTCUTS_modstr$(INPUT_BINDS(i).defRequireMods) + CTRL_mouse_button_name$(INPUT_BINDS(i).defButton)
     END IF
-    IF CONTROLS.findFont <= 0 OR tiW < 1 OR tiH < 1 THEN
-        IF CONTROLS.findFont > 0 THEN _FREEFONT CONTROLS.findFont
-        CONTROLS.findFont = 8 : tiW = 8 : tiH = 8
+END FUNCTION
+
+''
+' Does binding i show: the category picked, ONLY CHANGED, and FIND (a name or a key's text; after
+' BY KEY exactly that key)?
+FUNCTION CTLW_matches% (i AS INTEGER, anyCat AS INTEGER)
+    DIM t AS STRING
+    IF CTRL_bind_visible%(i) = 0 THEN EXIT FUNCTION
+    IF anyCat THEN CTLW_matches% = TRUE: EXIT FUNCTION
+    IF CTLW.cat > 0 _ANDALSO INPUT_BINDS(i).category <> CTLW.cat THEN EXIT FUNCTION
+    IF CTLW.only _ANDALSO CTLW_changed%(i) = 0 THEN EXIT FUNCTION
+    IF CTLW.findKey <> 0 THEN
+        CTLW_matches% = (INPUT_BINDS(i).device = DEVICE_KEYBOARD _ANDALSO BINDINGS_same_key%(INPUT_BINDS(i).keycode, CTLW.findKey) _ANDALSO INPUT_BINDS(i).requireMods = CTLW.findMods)
+        EXIT FUNCTION
     END IF
-    TI_set_font 8, tiW, tiH
-    CONTROLS.findTI = TI_create%(boxX, findY, boxW, CTRL_FIND_H - 4)
-    IF CONTROLS.findTI > 0 THEN
-        TI_inputs(CONTROLS.findTI).multiline              = FALSE
-        TI_inputs(CONTROLS.findTI).wordWrap               = FALSE
-        TI_inputs(CONTROLS.findTI).proportional           = TRUE
-        TI_inputs(CONTROLS.findTI).placeholder            = "type to filter by name"
-        TI_inputs(CONTROLS.findTI).theme.fontHandle       = CONTROLS.findFont
-        TI_inputs(CONTROLS.findTI).theme.fontW            = tiW
-        TI_inputs(CONTROLS.findTI).theme.fontH            = tiH
-        TI_inputs(CONTROLS.findTI).theme.bgColor          = THEME.DIALOG_field_bg~&
-        TI_inputs(CONTROLS.findTI).theme.focusBgColor     = THEME.DIALOG_field_active_bg~&
-        TI_inputs(CONTROLS.findTI).theme.borderColor      = THEME.DIALOG_field_border~&
-        TI_inputs(CONTROLS.findTI).theme.focusBorderColor = THEME.DIALOG_field_active_border~&
-        TI_inputs(CONTROLS.findTI).theme.textColor        = THEME.DIALOG_field_fg~&
-        TI_inputs(CONTROLS.findTI).theme.cursorColor      = THEME.DIALOG_field_active_fg~&
-        TI_inputs(CONTROLS.findTI).theme.selectionColor   = THEME.DIALOG_field_selection_bg~&
-        TI_inputs(CONTROLS.findTI).theme.placeholderColor = THEME.DIALOG_field_hint_fg~&
-        TI_set_focus CONTROLS.findTI
+    t = UCASE$(_TRIM$(CTLW.find))
+    IF LEN(t) = 0 THEN CTLW_matches% = TRUE: EXIT FUNCTION
+    CTLW_matches% = (INSTR(UCASE$(RTRIM$(INPUT_BINDS(i).label)), t) > 0 _ORELSE INSTR(UCASE$(CTRL_current_key$(i)), t) > 0)
+END FUNCTION
+
+FUNCTION CTLW_html$ ()
+    DIM h AS STRING, i AS INTEGER, n AS STRING
+    h = "<style>" + UXW_css$ + " form { padding: 0; } .top { display: flex; flex-direction: row; align-items: center; padding: 6px 8px; flex: 0 0 auto; }" + _
+        " .top input[type=text] { width: 220px; margin: 0 6px; } .top button { padding: 1px 8px; margin-right: 10px; } .count { flex: 1 1 0; text-align: right; }" + _
+        " #CATS { flex: 0 0 186px; overflow: auto; background-color: var(--theme-dialog-bar-bg); } #ROWS { flex: 1 1 0; min-width: 0; overflow: auto; background-color: var(--theme-dialog-field-bg); }" + _
+        " .cat { display: flex; flex-direction: row; justify-content: space-between; padding: 3px 8px; color: var(--theme-dialog-label-fg); text-decoration: none; cursor: pointer; } .cat:hover { background-color: #ffffff22; }" + _
+        " .cat .t { flex: 1 1 0; min-width: 0; } .cat .n { margin-left: 6px; color: var(--theme-dialog-toggle-fg); } .cat.on { background-color: #46648c; color: #ffffff; }" + _
+        " .gh { padding: 3px 8px; background-color: var(--theme-dialog-bg); color: #9fb4e0; }" + _
+        " .kr { display: flex; flex-direction: row; align-items: center; padding: 1px 8px; border-bottom: 1px solid #ffffff14; } .kr:hover { background-color: #ffffff14; }" + _
+        " .kr .nm { flex: 1 1 0; min-width: 0; color: var(--theme-dialog-label-fg); text-decoration: none; } .kr .nm.chg { color: #ffff80; }" + _
+        " .kr .kb { flex: 0 0 168px; } .kr .k { display: inline-block; padding: 1px 6px; border: 1px solid var(--theme-dialog-divider); background-color: var(--theme-dialog-bg); color: var(--theme-dialog-label-fg); text-decoration: none; }" + _
+        " .kr .k.fix { border-color: transparent; background-color: transparent; } .kr .k.cap { background-color: #ffff55; color: #000000; border-color: #ffff55; }" + _
+        " .kr button { flex: 0 0 52px; padding: 1px 0; } .kr .no { flex: 0 0 52px; }" + _
+        " .cl { display: flex; flex-direction: row; align-items: center; padding: 4px 8px; background-color: #5a3a10; color: #ffd8a0; } .cl .t { flex: 1 1 0; min-width: 0; } .cl button { padding: 1px 8px; margin-left: 4px; }" + _
+        " .none { padding: 14px; } .foot { margin: 0; padding: 7px 8px; } .foot select { width: 118px; margin-right: 6px; } .foot .rs { margin: 0 8px 0 0; } .foot .ch { color: #ffff80; margin-right: 8px; }</style>"
+    h = h + "<form id='CUSTOMIZE_CONTROLS'><div class='top'><span>FIND</span><input type='text' name='FIND' placeholder='A NAME OR A KEY' status='PART OF A NAME, OR A KEY AS IT IS WRITTEN: CTRL+L'>" + _
+        "<button id='BYKEY' status='PRESS THE KEY YOU WANT TO KNOW ABOUT'>{BYKEY_T}</button><label status='ONLY THE KEYS THAT ARE NOT DRAW&#39;S OWN'><input type='checkbox' name='ONLY'> ONLY CHANGED</label><span class='count'>{COUNT}</span></div>"
+    h = h + "<div class='main'><div id='CATS'></div><div id='ROWS'></div></div>"
+    h = h + "<div class='foot'><select name='PRESET' status='ANOTHER PROGRAM&#39;S KEYS. NOTHING COUNTS UNTIL OK'><option value=''>LOAD PRESET...</option>"
+    FOR i = 0 TO 10
+        n = VEC_word$("draw-default aseprite photoshop gimp krita illustrator procreate mspaint promotion deluxepaint inkscape", i)
+        h = h + "<option value='" + n + "'>" + CTLW_preset_name$(n) + "</option>"
+    NEXT i
+    h = h + "</select><select name='EXPORT' status='THE LIST AS A FILE, IN THE DATA FOLDER'><option value=''>EXPORT AS...</option><option value='1'>HTML</option><option value='0'>MARKDOWN</option><option value='2'>PDF (PRINT)</option></select>" + _
+        "<button id='RESETALL' class='rs' status='ALL KEYS ARE DRAW&#39;S OWN AGAIN. CANCEL STILL TAKES THAT BACK'>RESET ALL</button><span class='ch'>{CHANGED}</span><span class='say'>{HINT}</span>" + _
+        "<button id='OK' status='KEEP THE KEYS (ENTER)'>OK</button><button id='CANCEL' status='EVERY KEY AS IT WAS (ESC)'>CANCEL</button></div>"
+    FOR i = 0 TO 3: h = h + "<input type='hidden' name='" + VEC_word$("HINT COUNT CHANGED BYKEY_T", i) + "' value=''>": NEXT i
+    CTLW_html$ = h + "</form>"
+END FUNCTION
+
+FUNCTION CTLW_preset_name$ (n AS STRING)
+    SELECT CASE n
+        CASE "draw-default": CTLW_preset_name$ = "DRAW DEFAULT"
+        CASE "mspaint": CTLW_preset_name$ = "MS PAINT"
+        CASE "promotion": CTLW_preset_name$ = "PRO MOTION"
+        CASE ELSE: CTLW_preset_name$ = UCASE$(n)
+    END SELECT
+END FUNCTION
+
+''
+' The categories and the rows as they are now (the list stays scrolled where it is).
+SUB CTLW_fill ()
+    DIM h AS STRING, r AS STRING, i AS INTEGER, c AS INTEGER, n AS INTEGER, total AS INTEGER, shown AS INTEGER, ch AS INTEGER, head AS INTEGER, nid AS STRING, at AS LONG, k AS STRING, free AS INTEGER
+    TM_keys_index ' (TEXTMODE's F-key set defaults follow ALTERNATE FKEYS)
+    at = UX_scroll&("ROWS", -1)
+    FOR c = 1 TO CAT_LAST
+        n = 0: head = 0
+        FOR i = 1 TO INPUT_BIND_COUNT
+            IF INPUT_BINDS(i).category = c _ANDALSO CTLW_matches%(i, TRUE) THEN
+                n = n + 1: IF CTLW_changed%(i) THEN ch = ch + 1
+                IF CTLW_matches%(i, FALSE) THEN
+                    IF head = 0 THEN r = r + "<div class='gh'>" + CTRL_cat_name$(c) + "</div>": head = TRUE
+                    shown = shown + 1
+                    nid = _TOSTR$(i): k = UX_html_text$(UCASE$(CTRL_current_key$(i))): free = CTRL_bind_rebindable%(i)
+                    r = r + "<div class='kr'><a id='N" + nid + "' class='nm" + _IIF(CTLW_changed%(i), " chg", "") + "'" + _IIF(CTLW_changed%(i), " status='DOUBLE-CLICK: BACK TO " + UX_html_text$(UCASE$(CTLW_default$(i))) + "'", "") + ">" + _
+                        UX_html_text$(UCASE$(RTRIM$(INPUT_BINDS(i).label))) + "</a><span class='kb'>"
+                    IF CTLW.grab = i THEN
+                        r = r + "<a id='K" + nid + "' class='k cap'>" + _IIF(INPUT_BINDS(i).device = DEVICE_MOUSE, _IIF(INPUT_BINDS(i).eventType = EVT_MOUSE_WHEEL, "TURN THE WHEEL", "CLICK HERE"), "PRESS A KEY") + "</a></span>" + _
+                            "<button id='X" + nid + "'>" + _IIF(INPUT_BINDS(i).device = DEVICE_MOUSE, "LEAVE", "NONE") + "</button></div>"
+                    ELSEIF free THEN
+                        r = r + "<a id='K" + nid + "' class='k'>" + k + "</a></span><button id='S" + nid + "'>SET</button></div>"
+                    ELSE
+                        r = r + "<a class='k fix' status='BUILT IN: THIS ONE CANNOT BE CHANGED'>" + k + "</a></span><span class='no'></span></div>"
+                    END IF
+                    IF CTLW.clash = i THEN r = r + CTLW_clash_html$
+                END IF
+            END IF
+        NEXT i
+        total = total + n
+        IF n > 0 THEN h = h + "<a id='C" + _TOSTR$(c) + "' class='cat" + _IIF(CTLW.cat = c, " on", "") + "'><span class='t'>" + CTRL_cat_name$(c) + "</span><span class='n'>" + _TOSTR$(n) + "</span></a>"
+    NEXT c
+    IF shown = 0 THEN r = "<div class='none'>" + _IIF(CTLW.only, "NOTHING CHANGED YET", "NOTHING FOUND") + "</div>"
+    h = "<a id='C0' class='cat" + _IIF(CTLW.cat = 0, " on", "") + "'><span class='t'>ALL</span><span class='n'>" + _TOSTR$(total) + "</span></a>" + h
+    IF UX_html%("CATS", h) = 0 _ORELSE UX_html%("ROWS", r) = 0 THEN _LOGWARN "CUSTOMIZE CONTROLS: its list is missing"
+    IF at > 0 THEN at = UX_scroll&("ROWS", at)
+    UX_set "COUNT", _TOSTR$(shown) + " OF " + _TOSTR$(total)
+    UX_set "CHANGED", _IIF(ch > 0, _TOSTR$(ch) + " CHANGED", "")
+    UX_set "BYKEY_T", _IIF(CTLW.grab = CTLW_BYKEY, "PRESS IT...", "BY KEY")
+    CTLW.shown = shown: CTLW.total = total: CTLW.nch = ch: CTLW.rev = CTLW.rev + 1
+END SUB
+
+''
+' The row under a key that is taken: whose it is, and what to do.
+FUNCTION CTLW_clash_html$ ()
+    DIM h AS STRING, o AS INTEGER, frees AS INTEGER, had AS INTEGER
+    o = CTLW.other: frees = CTRL_bind_rebindable%(o)
+    had = (INPUT_BINDS(CTLW.clash).keycode > 0)
+    h = "<div class='cl'><span class='t'>" + UX_html_text$(UCASE$(CTRL_render_key$(CTLW.newKey, CTLW.newMods) + " is " + RTRIM$(INPUT_BINDS(o).label))) + _IIF(frees, "", " (BUILT IN: IT KEEPS THE KEY TOO)") + "</span>"
+    IF frees _ANDALSO had THEN h = h + "<button id='SWAP' status='THE OTHER ONE GETS " + UX_html_text$(UCASE$(CTRL_current_key$(CTLW.clash))) + "'>SWAP</button>"
+    CTLW_clash_html$ = h + "<button id='TAKE' status='" + _IIF(frees, "THE OTHER ONE HAS NO KEY THEN", "BOTH HAVE IT THEN") + "'>TAKE IT</button><button id='OTHERKEY' status='PRESS ANOTHER ONE'>ANOTHER KEY</button></div>"
+END FUNCTION
+
+''
+' The first binding that has (key, mods) where bind i works, 0 = the key is free
+' (BINDINGS_find_conflict%'s rule).
+FUNCTION CTLW_conflict% (i AS INTEGER, k AS LONG, m AS INTEGER)
+    DIM j AS INTEGER
+    IF k <= 0 THEN EXIT FUNCTION
+    FOR j = 1 TO INPUT_BIND_COUNT
+        IF INPUT_BINDS(j).device = DEVICE_KEYBOARD _ANDALSO INPUT_BINDS(j).actionId <> INPUT_BINDS(i).actionId _ANDALSO INPUT_BINDS(j).requireMods = m THEN
+            IF BINDINGS_same_key%(INPUT_BINDS(j).keycode, k) THEN
+                IF ((INPUT_BINDS(j).requireCtx AND CTX_TEXTMODE_EDIT) <> 0) = ((INPUT_BINDS(i).requireCtx AND CTX_TEXTMODE_EDIT) <> 0) THEN
+                    IF (INPUT_BINDS(j).requireCtx AND INPUT_BINDS(i).forbidCtx) = 0 _ANDALSO (INPUT_BINDS(i).requireCtx AND INPUT_BINDS(j).forbidCtx) = 0 THEN CTLW_conflict% = j: EXIT FUNCTION
+                END IF
+            END IF
+        END IF
+    NEXT j
+END FUNCTION
+
+''
+' Bind i gets a key; one that is taken asks in the row first.
+SUB CTLW_give (i AS INTEGER, k AS LONG, m AS INTEGER)
+    DIM o AS INTEGER, nm AS STRING
+    CTLW.clash = 0
+    IF INPUT_BINDS(i).keycode = k _ANDALSO INPUT_BINDS(i).requireMods = m THEN EXIT SUB
+    o = CTLW_conflict%(i, k, m)
+    IF o > 0 THEN
+        CTLW.clash = i: CTLW.other = o: CTLW.newKey = k: CTLW.newMods = m
+        UX_host_status "THAT KEY IS TAKEN"
+        EXIT SUB
     END IF
+    nm = UCASE$(RTRIM$(INPUT_BINDS(i).label))
+    BINDINGS_set_nth i, k, m
+    UX_host_status nm + _IIF(k > 0, " IS NOW " + UCASE$(CTRL_render_key$(k, m)), " HAS NO KEY")
+END SUB
 
-    _KEYCLEAR
-    DO WHILE _MOUSEINPUT: LOOP
+''
+' The clash decided: the other one gets this one's key (swap) or none.
+SUB CTLW_settle (both AS INTEGER)
+    DIM i AS INTEGER, o AS INTEGER, k AS LONG, m AS INTEGER, k0 AS LONG, m0 AS INTEGER, a AS INTEGER, nth AS INTEGER
+    i = CTLW.clash: o = CTLW.other: k = CTLW.newKey: m = CTLW.newMods
+    CTLW.clash = 0
+    IF i < 1 THEN EXIT SUB
+    k0 = INPUT_BINDS(i).keycode: m0 = INPUT_BINDS(i).requireMods
+    IF CTRL_bind_rebindable%(o) = 0 THEN
+        BINDINGS_set_nth i, k, m
+    ELSE
+        a = INPUT_BINDS(i).actionId: nth = BINDINGS_nth%(i)
+        BINDINGS_set_nth o, BIND_KEY_NONE, 0
+        i = BINDINGS_nth_bind%(a, nth): IF i < 1 THEN EXIT SUB ' (the edit may have renumbered the binds)
+        a = CTLW_conflict%(i, k, m)
+        IF a > 0 _ANDALSO a <> o _ANDALSO CTRL_bind_rebindable%(a) THEN CTLW.clash = i: CTLW.other = a: EXIT SUB ' (a third one has it too)
+        CTLW_swap_in i, k, m, _IIF(both, k0, 0), m0, o
+    END IF
+    UX_host_status UCASE$(CTRL_render_key$(k, m)) + _IIF(both, ": SWAPPED", " TAKEN")
+END SUB
 
-    DIM frameIdle AS INTEGER, prevMX AS INTEGER, prevMY AS INTEGER
-    prevMX = -1 : prevMY = -1
+SUB CTLW_swap_in (i AS INTEGER, k AS LONG, m AS INTEGER, k0 AS LONG, m0 AS INTEGER, o AS INTEGER)
+    DIM a AS INTEGER, nth AS INTEGER, j AS INTEGER
+    a = INPUT_BINDS(o).actionId: nth = BINDINGS_nth%(o)
+    BINDINGS_set_nth i, k, m
+    IF k0 <= 0 THEN EXIT SUB
+    j = BINDINGS_nth_bind%(a, nth)
+    IF j > 0 THEN BINDINGS_set_nth j, k0, m0
+END SUB
 
+''
+' Binding i back to DRAW's own.
+SUB CTLW_back (i AS INTEGER)
+    IF CTLW_changed%(i) = 0 _ORELSE CTRL_bind_rebindable%(i) = 0 THEN EXIT SUB
+    IF INPUT_BINDS(i).device <> DEVICE_MOUSE THEN
+        IF INPUT_BINDS(i).cloned THEN CTLW_give i, BIND_KEY_NONE, 0 ELSE CTLW_give i, INPUT_BINDS(i).defKeycode, INPUT_BINDS(i).defRequireMods
+        EXIT SUB
+    END IF
+    IF INPUT_BINDS(i).eventType = EVT_MOUSE_WHEEL THEN
+        BINDINGS_set_wheel_override INPUT_BINDS(i).actionId, INPUT_BINDS(i).defWheelDir, INPUT_BINDS(i).defRequireMods, INPUT_BINDS(i).defWheelDir
+    ELSE
+        BINDINGS_set_mouse_override INPUT_BINDS(i).actionId, INPUT_BINDS(i).defButton, INPUT_BINDS(i).defRequireMods
+    END IF
+END SUB
+
+''
+' While a key is awaited: the next press. TRUE = one came (k = its code as the bindings have it,
+' 27 = Esc, m = MOD_*).
+FUNCTION CTLW_press% (k AS LONG, m AS INTEGER)
+    DIM kk AS LONG, u AS INTEGER, c AS INTEGER
+    u = UX_mods%: m = 0
+    IF u AND 1 THEN m = m OR MOD_CTRL
+    IF u AND 2 THEN m = m OR MOD_SHIFT
+    IF u AND 4 THEN m = m OR MOD_ALT
+    k = 0
     DO
-        frameIdle = -1
-
-        DIALOG_poll_mouse CONTROLS.ctx
-        DIALOG_dropdown_input CONTROLS.ctx ' Export-as menu owns input while open
-        TI_tick                            ' cursor blink
-        IF CONTROLS.findTI > 0 THEN TI_process_mouse CONTROLS.ctx.mx, CONTROLS.ctx.my, CONTROLS.ctx.justClicked
-        CONTROLS_handle_keyboard
-        CONTROLS_handle_scrollbar          ' thumb drag / track paging (may consume the click)
-        CONTROLS_handle_content_click
-
-        IF CONTROLS.ctx.mwheel <> 0 THEN
-            CONTROLS.scrollY = CONTROLS.scrollY + CONTROLS.ctx.mwheel * CTRL_ROW_H * 3
-            CONTROLS_clamp_scroll
-            frameIdle = 0
+        kk = _KEYHIT
+        IF kk = 0 THEN EXIT DO
+        IF k = 0 _ANDALSO kk > 0 _ANDALSO (kk < KEY_RSHIFT& _ORELSE kk > KEY_RSUPER&) THEN
+            IF kk <= 26 _ANDALSO (m AND MOD_CTRL) <> 0 THEN
+                IF _KEYDOWN(kk + 96) _ORELSE (kk <> 8 _ANDALSO kk <> 9 _ANDALSO kk <> 13) THEN kk = kk + 96 ' (Ctrl+letter)
+            END IF
+            IF kk >= 65 _ANDALSO kk <= 90 THEN kk = kk + 32
+            k = kk
         END IF
+    LOOP
+    IF k = 0 _ANDALSO (m AND (MOD_CTRL OR MOD_ALT)) <> 0 THEN ' (a combination _KEYHIT did not report)
+        FOR c = 33 TO 126
+            IF c < 65 _ORELSE c > 90 THEN IF _KEYDOWN(c) THEN k = c: EXIT FOR
+        NEXT c
+    END IF
+    IF k = 0 THEN EXIT FUNCTION
+    ' a character typed with Shift is that character: + ? { - not Shift+one
+    IF k > 32 _ANDALSO k < 127 _ANDALSO (k < 97 _ORELSE k > 122) _ANDALSO (m AND MOD_CTRL) = 0 THEN m = m AND NOT MOD_SHIFT
+    CTLW_press% = TRUE
+END FUNCTION
 
-        IF CONTROLS.scrollDrag THEN frameIdle = 0   ' keep redrawing while dragging
-        IF DIALOG_DD_OPEN% <> 0 OR DIALOG_DD_RESULT_ID% <> 0 THEN frameIdle = 0  ' export menu active
-
-        IF CONTROLS.ctx.mx <> prevMX OR CONTROLS.ctx.my <> prevMY THEN frameIdle = 0
-        IF CONTROLS.ctx.mb1 THEN frameIdle = 0
-        IF CONTROLS.ctx.justClicked THEN frameIdle = 0
-        IF CONTROLS.findTI > 0 AND TI_inputs(CONTROLS.findTI).dirty THEN frameIdle = 0
-        IF CONTROLS.needsRedraw THEN frameIdle = 0 : CONTROLS.needsRedraw = FALSE
-        prevMX = CONTROLS.ctx.mx                   : prevMY = CONTROLS.ctx.my
-
-        IF NOT frameIdle THEN
-            _DEST CONTROLS.ctx.imgHandle
-            _FONT CONTROLS.ctx.fontH
-            _PRINTMODE _KEEPBACKGROUND
-
-            DIALOG_draw_frame CONTROLS.ctx, "CUSTOMIZE CONTROLS"
-            CONTROLS_draw_find
-            ' Content BEFORE the column header so a row scrolled partway under the
-            ' header (rows are 16px, the header band 15px) is masked by the header's
-            ' opaque band instead of bleeding over "FUNCTION / CURRENT KEY / REBIND".
-            CONTROLS_draw_content
-            CONTROLS_draw_headers
-            CONTROLS_draw_scrollbar
-            CONTROLS_draw_button_bar
-            DIALOG_dropdown_overlay CONTROLS.ctx ' open Export-as list on top (last)
-
-            DIALOG_blit CONTROLS.ctx
-        ELSE
-            _LIMIT 15
+''
+' A key / a mouse gesture is awaited: has it come?
+SUB CTLW_capture (ctx AS DIALOG_CTX)
+    DIM k AS LONG, m AS INTEGER, i AS INTEGER, b AS INTEGER, x AS INTEGER, y AS INTEGER, sel AS STRING, wd AS INTEGER, got AS INTEGER
+    IF CTLW_press%(k, m) THEN
+        i = CTLW.grab
+        IF i = CTLW_BYKEY THEN
+            CTLW_grab 0
+            IF k <> 27 THEN CTLW_look k, m
+            CTLW_fill: EXIT SUB
         END IF
-    LOOP UNTIL CONTROLS.ctx.done
+        IF k = 27 _ORELSE INPUT_BINDS(i).device = DEVICE_KEYBOARD THEN
+            CTLW_grab 0
+            IF k <> 27 THEN CTLW_give i, k, m
+            CTLW_fill: EXIT SUB
+        END IF
+    END IF
+    i = CTLW.grab
+    IF i < 1 THEN EXIT SUB
+    IF INPUT_BINDS(i).device <> DEVICE_MOUSE THEN EXIT SUB
+    IF INPUT_BINDS(i).eventType = EVT_MOUSE_WHEEL THEN
+        IF ctx.mtilt <> 0 THEN wd = SGN(ctx.mtilt) * 2 ELSE wd = SGN(ctx.mwheel)
+        IF wd = 0 THEN EXIT SUB
+        BINDINGS_set_wheel_override INPUT_BINDS(i).actionId, wd, m, INPUT_BINDS(i).defWheelDir: got = TRUE
+    ELSE
+        sel = "K" + _TOSTR$(i): x = ctx.mx - 1: y = ctx.my - UXW.th
+        FOR b = 1 TO MOUSE_BTN_AVAIL%
+            IF _MOUSEBUTTON(b) = 0 THEN
+                CTLW.btns = CTLW.btns AND NOT _SHL(1, b)
+            ELSEIF (CTLW.btns AND _SHL(1, b)) = 0 THEN
+                CTLW.btns = CTLW.btns OR _SHL(1, b)
+                IF x >= UX_box&(sel, 0) _ANDALSO x < UX_box&(sel, 0) + UX_box&(sel, 2) _ANDALSO y >= UX_box&(sel, 1) _ANDALSO y < UX_box&(sel, 1) + UX_box&(sel, 3) THEN
+                    BINDINGS_set_mouse_override INPUT_BINDS(i).actionId, b, m: got = TRUE: EXIT FOR
+                END IF
+            END IF
+        NEXT b
+    END IF
+    IF got THEN
+        UX_host_status UCASE$(RTRIM$(INPUT_BINDS(i).label)) + " IS NOW " + UCASE$(CTRL_mouse_bind_str$(i))
+        CTLW_grab 0: CTLW.skip = TRUE: CTLW_fill
+    END IF
+END SUB
 
-    ' Tear down the FIND widget + its font before the dialog buffer goes away.
-    IF CONTROLS.findTI > 0 THEN TI_destroy CONTROLS.findTI : CONTROLS.findTI = 0
-    IF CONTROLS.findFont > 16 THEN _FREEFONT CONTROLS.findFont
-    CONTROLS.findFont = 0
+''
+' Await a key for bind i (CTLW_BYKEY: for BY KEY; 0 = no more).
+SUB CTLW_grab (i AS INTEGER)
+    CTLW.grab = i: UXW.grab = (i <> 0): CTLW.btns = -1 ' (a button held now is not the answer)
+    IF i = 0 THEN _KEYCLEAR ELSE CTLW.clash = 0: UX_blur
+END SUB
 
-    DIALOG_cleanup CONTROLS.ctx
+''
+' BY KEY: what has this key, in the list; the hint line says it too.
+SUB CTLW_look (k AS LONG, m AS INTEGER)
+    DIM i AS INTEGER, t AS STRING
+    CTLW.findKey = k: CTLW.findMods = m: CTLW.cat = 0: CTLW.only = 0
+    CTLW.find = CTRL_render_key$(k, m): UX_set "FIND", UCASE$(CTLW.find): UX_set "ONLY", "0"
+    CTLW.find = UX_get$("FIND")
+    FOR i = 1 TO INPUT_BIND_COUNT
+        IF CTLW_matches%(i, FALSE) THEN t = t + _IIF(LEN(t), ", ", "") + UCASE$(RTRIM$(INPUT_BINDS(i).label))
+    NEXT i
+    UX_host_status UX_get$("FIND") + _IIF(LEN(t), ": " + t, " IS FREE")
+END SUB
 
-    SCENE_DIRTY%      = TRUE
-    GUI_NEEDS_REDRAW% = TRUE
-    FRAME_IDLE%       = FALSE
+SUB CTLW_click (ctx AS DIALOG_CTX, tg AS STRING)
+    DIM i AS INTEGER, c AS STRING, t AS DOUBLE
+    c = LEFT$(tg, 1): i = VAL(MID$(tg, 2))
+    SELECT CASE tg
+        CASE "OK": UXW.ok = TRUE: EXIT SUB
+        CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE: EXIT SUB
+        CASE "BYKEY": CTLW_grab _IIF(CTLW.grab = CTLW_BYKEY, 0, CTLW_BYKEY): CTLW_fill: EXIT SUB
+        CASE "RESETALL": CTLW.clash = 0: CTLW_grab 0: BINDINGS_reset_all: UX_host_status "ALL KEYS ARE DRAW'S OWN AGAIN. CANCEL STILL TAKES THAT BACK": CTLW_fill: EXIT SUB
+        CASE "SWAP": CTLW_settle TRUE: CTLW_fill: EXIT SUB
+        CASE "TAKE": CTLW_settle FALSE: CTLW_fill: EXIT SUB
+        CASE "OTHERKEY": CTLW_grab CTLW.clash: CTLW_fill: EXIT SUB
+    END SELECT
+    IF c = "C" THEN
+        CTLW.cat = i: CTLW_grab 0: CTLW.clash = 0
+        i = UX_scroll&("ROWS", 0): CTLW_fill
+        EXIT SUB
+    END IF
+    IF i < 1 _ORELSE i > INPUT_BIND_COUNT THEN EXIT SUB
+    SELECT CASE c
+        CASE "K", "S": CTLW_grab _IIF(CTLW.grab = i, 0, i): CTLW_fill: IF CTLW.grab THEN UX_host_status _IIF(INPUT_BINDS(i).device = DEVICE_MOUSE, _IIF(INPUT_BINDS(i).eventType = EVT_MOUSE_WHEEL, "TURN OR TILT THE WHEEL", "CLICK THE YELLOW BOX WITH THE BUTTON"), "PRESS THE NEW KEY") + ", WITH CTRL, SHIFT OR ALT IF YOU LIKE. ESC LEAVES IT"
+        CASE "X": CTLW_grab 0: IF INPUT_BINDS(i).device <> DEVICE_MOUSE THEN CTLW_give i, BIND_KEY_NONE, 0
+            CTLW_fill
+        CASE "N"
+            t = TIMER(.001)
+            IF CTLW.nameAt = i _ANDALSO t - CTLW.nameT < .4 _ANDALSO t >= CTLW.nameT THEN CTLW_grab 0: CTLW_back i: CTLW_fill: CTLW.nameAt = 0 ELSE CTLW.nameAt = i: CTLW.nameT = t
+    END SELECT
+END SUB
 
+''
+' Open the Customize Controls window.
+SUB CONTROLS_open ()
+    DIM ctx AS DIALOG_CTX, i AS INTEGER, n0 AS INTEGER, f AS STRING, tg AS STRING, v AS STRING
+    REDIM was(1 TO BINDINGS_MAX_OVERRIDES) AS BINDING_OVERRIDE
+    BROWSER_suspend_for_modal
+    CTLW.find = "": CTLW.findKey = 0: CTLW.cat = 0: CTLW.only = 0: CTLW.clash = 0: CTLW.grab = 0: CTLW.nameAt = 0: CTLW.skip = 0: CTLW.qa = ""
+    UXW_open ctx, CTLW_html$, _MIN(CTLW_W, SCRN.w& - 8), _MIN(CTLW_H, SCRN.h& - 8), "CUSTOMIZE CONTROLS"
+    IF UXW.frm = 0 THEN BROWSER_resume_after_modal: EXIT SUB
+    ' every edit is live here but not written; CANCEL puts these back
+    n0 = BINDING_OVERRIDE_COUNT
+    FOR i = 1 TO n0: was(i) = BINDING_OVERRIDES(i): NEXT i
+    BINDINGS_HOLD = TRUE
+    UXW.escq = TRUE
+    CTLW_fill
+    UXW_show ctx
+    UXW_focus "FIND"
+    _KEYCLEAR
+    DO
+        UXW_input ctx
+        IF CTLW.grab THEN CTLW_capture ctx
+        DO WHILE UX_poll%
+            tg = UCASE$(UX_EVENT.target)
+            IF CTLW.skip THEN _CONTINUE ' (the click that was the answer)
+            IF UX_EVENT.kind = UX_EV_CLICK THEN
+                CTLW_click ctx, tg
+            END IF
+        LOOP
+        IF UXW_picking% = 0 _ANDALSO CTLW.skip = 0 THEN ' (what a closed list was left on)
+            v = UX_get$("PRESET")
+            IF LEN(v) THEN
+                CTLW.clash = 0: CTLW_grab 0
+                BINDINGS_load_preset v
+                UX_set "PRESET", "": CTLW_fill
+                UX_host_status CTLW_preset_name$(v) + ": " + _TOSTR$(CTLW.nch) + " KEYS CHANGED (YELLOW). NOTHING COUNTS UNTIL OK"
+            END IF
+            v = UX_get$("EXPORT")
+            IF LEN(v) THEN UX_set "EXPORT", "": UX_host_status SHORTCUTS_export_fmt$(VAL(v), PATHS_DATA_DIR$)
+        END IF
+        IF ctx.mb1raw = 0 _ANDALSO ctx.mb2raw = 0 _ANDALSO ctx.mb3raw = 0 THEN CTLW.skip = 0
+        f = UX_get$("FIND")
+        IF f <> CTLW.find THEN CTLW.find = f: CTLW.findKey = 0: CTLW.clash = 0: i = UX_scroll&("ROWS", 0): CTLW_fill
+        IF (UX_get$("ONLY") = "-1") <> (CTLW.only <> 0) THEN CTLW.only = (UX_get$("ONLY") = "-1"): CTLW_fill
+        IF UXW.esc THEN ' Esc: FIND empties first, then it is CANCEL
+            IF LEN(f) THEN UX_set "FIND", "" ELSE IF CTLW.clash THEN CTLW.clash = 0: CTLW_fill ELSE ctx.done = TRUE: ctx.result = FALSE
+        END IF
+        IF UXW.ok _ANDALSO UXW.from <> "FIND" THEN ctx.done = TRUE: ctx.result = TRUE ' (Enter in FIND only leaves it)
+        UXW_show ctx
+        IF LEN(DOCK_DUMP_PATH) THEN CTLW_qa ctx
+    LOOP UNTIL ctx.done
+    BINDINGS_HOLD = 0
+    IF ctx.result THEN
+        IF BINDING_OVERRIDE_COUNT > 0 THEN BINDINGS_save ELSE BINDINGS_reset_all
+    ELSE
+        BINDING_OVERRIDE_COUNT = n0
+        FOR i = 1 TO n0: BINDING_OVERRIDES(i) = was(i): NEXT i
+        BINDINGS_apply
+    END IF
+    UXW_close ctx
+    IF LEN(DOCK_DUMP_PATH) THEN CTLW_qa_write "CTLW 0" + CHR$(10)
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE: FRAME_IDLE% = FALSE
     BROWSER_resume_after_modal
+END SUB
+
+''
+' QA (DOCK_DUMP): <dump>.ctl - CTLW open shown total changed awaiting category; CTLH the hint;
+' CTLB ID x y w h (viewport px) of the controls, CTLR n|name|key|x y w h (its key box) of the rows in sight.
+SUB CTLW_qa (ctx AS DIALOG_CTX)
+    DIM sig AS STRING, t AS STRING, i AS INTEGER, id AS STRING, v AS STRING, y0 AS LONG, y1 AS LONG, y AS LONG, lf AS STRING
+    lf = CHR$(10)
+    sig = _TOSTR$(CTLW.rev) + " " + _TOSTR$(UX_scroll&("ROWS", -1)) + UX_get$("HINT") + UX_get$("FIND")
+    IF sig = CTLW.qa THEN EXIT SUB
+    CTLW.qa = sig
+    t = "CTLW 1" + DOCK_n$(CTLW.shown) + DOCK_n$(CTLW.total) + DOCK_n$(CTLW.nch) + DOCK_n$(CTLW.grab) + DOCK_n$(CTLW.cat) + lf + "CTLH " + UX_get$("HINT") + lf
+    DO
+        id = VEC_word$("FIND BYKEY ONLY PRESET EXPORT RESETALL OK CANCEL SWAP TAKE OTHERKEY C0 C1 C5 C16 C17 ROWS", i): i = i + 1
+        IF LEN(id) = 0 THEN EXIT DO
+        v = UXW_qa_box$(ctx, id): IF LEN(v) THEN t = t + "CTLB " + id + v + lf
+    LOOP
+    y0 = UX_box&("ROWS", 1): y1 = y0 + UX_box&("ROWS", 3)
+    FOR i = 1 TO INPUT_BIND_COUNT
+        IF CTLW_matches%(i, FALSE) THEN
+            id = "N" + _TOSTR$(i): y = UX_box&(id, 1)
+            IF y >= y0 _ANDALSO y + UX_box&(id, 3) <= y1 THEN t = t + "CTLR " + _TOSTR$(i) + "|" + UCASE$(RTRIM$(INPUT_BINDS(i).label)) + "|" + UCASE$(CTRL_current_key$(i)) + "|" + UXW_qa_box$(ctx, "K" + _TOSTR$(i)) + "|" + UXW_qa_box$(ctx, id) + lf
+            IF y > y1 THEN EXIT FOR
+        END IF
+    NEXT i
+    IF CTLW.grab > 0 THEN t = t + "CTLX" + UXW_qa_box$(ctx, "X" + _TOSTR$(CTLW.grab)) + lf ' NONE / LEAVE of the row that waits for a key
+    CTLW_qa_write t
+END SUB
+
+SUB CTLW_qa_write (t AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".ctl" FOR OUTPUT AS #f
+    PRINT #f, t;
+    CLOSE #f
 END SUB

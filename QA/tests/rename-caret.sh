@@ -11,8 +11,8 @@ dk_begin
 key ctrl+shift+n; wait_for 0.5 "new layer"; dk_park; dk_settle; dk_p layers
 double_click $(( P_X + P_W / 2 )) $(( P_Y + 16 + 10 )); wait_real 0.6 "RENAME open"
 dk_park; key End; screenshot "rename-caret"
-RC_X=$(( CANVAS_CX - 150 )); RC_Y=$(( CANVAS_CY - 60 ))
-shot() { QA_SNAP_NOW=1 snap_region $RC_X $RC_Y 300 120 "$1"; RC_S="$SNAP_RESULT"; RC_H="$(magick "$RC_S" -alpha off rgb:- | md5sum | cut -c1-12)"; }
+RC_X=$(( CANVAS_CX - 190 )); RC_Y=$(( CANVAS_CY - 60 ))
+shot() { QA_SNAP_NOW=1 snap_region $RC_X $RC_Y 380 120 "$1"; RC_S="$SNAP_RESULT"; RC_H="$(magick "$RC_S" -alpha off rgb:- | md5sum | cut -c1-12)"; }
 # 1: hands off: exactly two pictures, on and off
 declare -A SEEN=(); for i in {1..10}; do shot "rc-idle-$i"; SEEN[$RC_H]=1; sleep 0.13; done
 [[ ${#SEEN[@]} -eq 2 ]] && pass "left alone, the caret blinks" || fail "left alone: ${#SEEN[@]} different pictures, wanted 2 (on / off)"

@@ -1325,7 +1325,7 @@ Type to filter (subsequence/fuzzy) · `↑`/`↓` navigate · `Enter` execute ·
 
 ### Rebindable mouse controls (Customize Controls)
 Open **Customize Controls** (command palette → "customize controls") and look under
-the **MOUSE** category. These rows can be reassigned with **SET…** → press the button
+the **MOUSE** category. These rows can be reassigned with **SET** → press the button, then **OK**
 (the defaults above are what ships):
 
 | Row | Default | Notes |
@@ -1344,7 +1344,7 @@ overrides, so an action can keep both a key and a mouse trigger. **RESET ALL** r
 every default.
 
 **Horizontal wheel tilt** (mice with a tilt wheel): tilting the wheel left/right adjusts
-brush size by default, and is fully rebindable — **SET…** on a tilt row, then *tilt the
+brush size by default, and is fully rebindable — **SET** on a tilt row, then *tilt the
 wheel* to capture the direction. DRAW reads the tilt from `_WHEEL(4)` on a typical mouse;
 if yours differs, set `MOUSE_TILT_WHEEL` (see `--options-list`) to the right wheel index
 (`0` disables tilt). *(Vertical-wheel zoom / brush-size and Alt-pick / Ctrl-symmetry

@@ -472,6 +472,71 @@ SUB BINDINGS_set_override (actionId AS INTEGER, keycode AS LONG, requireMods AS 
 END SUB
 
 ''
+' Which of its action's keyboard binds is bind i (1 = the first)? Counted as BINDINGS_apply does:
+' the Nth override row of an action moves its Nth one.
+FUNCTION BINDINGS_nth% (i AS INTEGER)
+    DIM j AS INTEGER, n AS INTEGER
+    FOR j = 1 TO i
+        IF INPUT_BINDS(j).actionId = INPUT_BINDS(i).actionId _ANDALSO INPUT_BINDS(j).device = DEVICE_KEYBOARD _ANDALSO (INPUT_BINDS(j).dispatched <> 0 _ORELSE INPUT_BINDS(j).queried <> 0) THEN n = n + 1
+    NEXT j
+    BINDINGS_nth% = _MAX(1, n)
+END FUNCTION
+
+''
+' ... and back: the action's Nth keyboard bind (0 = none).
+FUNCTION BINDINGS_nth_bind% (actionId AS INTEGER, nth AS INTEGER)
+    DIM j AS INTEGER, n AS INTEGER
+    FOR j = 1 TO INPUT_BIND_COUNT
+        IF INPUT_BINDS(j).actionId = actionId _ANDALSO INPUT_BINDS(j).device = DEVICE_KEYBOARD _ANDALSO (INPUT_BINDS(j).dispatched <> 0 _ORELSE INPUT_BINDS(j).queried <> 0) THEN
+            n = n + 1: IF n = nth THEN BINDINGS_nth_bind% = j: EXIT FUNCTION
+        END IF
+    NEXT j
+END FUNCTION
+
+''
+' A new key for keyboard bind i itself - an action may have several (BINDINGS_set_override moves only
+' its first). BIND_KEY_NONE = no key. Rows of the action's binds before it are written as they are
+' now; rows at the end that say what DRAW has anyway are left out. Saved and applied.
+SUB BINDINGS_set_nth (i AS INTEGER, keycode AS LONG, requireMods AS INTEGER)
+    DIM a AS INTEGER, nth AS INTEGER, n AS INTEGER, o AS INTEGER, j AS INTEGER, slot AS INTEGER, last AS INTEGER
+    a = INPUT_BINDS(i).actionId: nth = BINDINGS_nth%(i)
+    FOR o = 1 TO BINDING_OVERRIDE_COUNT
+        IF BINDING_OVERRIDES(o).active _ANDALSO BINDING_OVERRIDES(o).actionId = a _ANDALSO BINDING_OVERRIDES(o).device = DEVICE_KEYBOARD THEN n = n + 1: IF n = nth THEN slot = o
+    NEXT o
+    DO WHILE n < nth
+        IF BINDING_OVERRIDE_COUNT >= BINDINGS_MAX_OVERRIDES THEN EXIT SUB
+        n = n + 1: j = BINDINGS_nth_bind%(a, n)
+        BINDING_OVERRIDE_COUNT = BINDING_OVERRIDE_COUNT + 1: slot = BINDING_OVERRIDE_COUNT
+        BINDING_OVERRIDES(slot).actionId = a: BINDING_OVERRIDES(slot).device = DEVICE_KEYBOARD: BINDING_OVERRIDES(slot).active = TRUE
+        BINDING_OVERRIDES(slot).button = 0: BINDING_OVERRIDES(slot).wheelDir = 0: BINDING_OVERRIDES(slot).eventType = 0: BINDING_OVERRIDES(slot).defWheelDir = 0
+        IF j > 0 THEN
+            BINDING_OVERRIDES(slot).keycode = INPUT_BINDS(j).keycode: BINDING_OVERRIDES(slot).requireMods = INPUT_BINDS(j).requireMods: BINDING_OVERRIDES(slot).forbidMods = INPUT_BINDS(j).forbidMods
+        END IF
+    LOOP
+    BINDING_OVERRIDES(slot).keycode = keycode: BINDING_OVERRIDES(slot).requireMods = requireMods
+    BINDING_OVERRIDES(slot).forbidMods = _IIF(keycode = INPUT_BINDS(i).defKeycode _ANDALSO requireMods = INPUT_BINDS(i).defRequireMods, INPUT_BINDS(i).defForbidMods, 0)
+    ' the action's last rows go while they are DRAW's own
+    BINDINGS_restore_live_defaults
+    DO
+        last = 0: n = 0
+        FOR o = 1 TO BINDING_OVERRIDE_COUNT
+            IF BINDING_OVERRIDES(o).active _ANDALSO BINDING_OVERRIDES(o).actionId = a _ANDALSO BINDING_OVERRIDES(o).device = DEVICE_KEYBOARD THEN n = n + 1: last = o
+        NEXT o
+        IF last = 0 THEN EXIT DO
+        j = BINDINGS_nth_bind%(a, n)
+        IF j = 0 THEN
+            IF BINDING_OVERRIDES(last).keycode > 0 THEN EXIT DO ' (a key DRAW does not have)
+        ELSEIF BINDING_OVERRIDES(last).keycode <> INPUT_BINDS(j).defKeycode _ORELSE BINDING_OVERRIDES(last).requireMods <> INPUT_BINDS(j).defRequireMods THEN
+            EXIT DO
+        END IF
+        FOR o = last TO BINDING_OVERRIDE_COUNT - 1: BINDING_OVERRIDES(o) = BINDING_OVERRIDES(o + 1): NEXT o
+        BINDING_OVERRIDE_COUNT = BINDING_OVERRIDE_COUNT - 1
+    LOOP
+    BINDINGS_save
+    BINDINGS_apply
+END SUB
+
+''
 ' Mouse override: remap which mouse button (+ modifiers) triggers an action.
 ' Parallel to BINDINGS_set_override but stores a button instead of a keycode, in
 ' its own (actionId, DEVICE_MOUSE) row.
@@ -539,7 +604,7 @@ END SUB
 ' Write all active overrides to DRAW.bindings (binary PUT — no PRINT/_DEST).
 '
 SUB BINDINGS_save ()
-    IF LEN(BINDINGS_FILE$) = 0 THEN EXIT SUB
+    IF LEN(BINDINGS_FILE$) = 0 _ORELSE BINDINGS_HOLD <> 0 THEN EXIT SUB
     DIM outStr AS STRING, nl AS STRING, o AS INTEGER
     nl$     = CHR$(10)
     outStr$ = "# DRAW binding overrides. Fields: actionId keycode requireMods forbidMods device button [wheelDir eventType [defWheelDir]]" + nl$
@@ -599,7 +664,7 @@ END SUB
 SUB BINDINGS_reset_all ()
     BINDING_OVERRIDE_COUNT = 0
     BINDINGS_restore_live_defaults
-    IF LEN(BINDINGS_FILE$) > 0 AND _FILEEXISTS(BINDINGS_FILE$) THEN KILL BINDINGS_FILE$
+    IF BINDINGS_HOLD = 0 _ANDALSO LEN(BINDINGS_FILE$) > 0 _ANDALSO _FILEEXISTS(BINDINGS_FILE$) THEN KILL BINDINGS_FILE$
     _LOGINFO "BINDINGS: reset to defaults (live)"
 END SUB
 

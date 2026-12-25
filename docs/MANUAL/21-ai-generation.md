@@ -32,19 +32,23 @@ offers to write a starter file.
 
 ## Generating
 
-**AI → New AI Layer...** opens the generate dialog.
+**AI → New AI Layer...** opens the AI window on its **GENERATE** tab. The other tabs,
+**TOOLS**, **STYLES** and **PROMPTS**, are the lists it picks from.
 
 | Field | Notes |
 | --- | --- |
-| **Tool** | Which configured generator to run |
-| **Style** | Optional style guide — see below |
-| **Preset** | A saved prompt; picking one loads it into the prompt box |
-| **Prompt** | Multi-line, word-wrapped, with selection and clipboard |
-| **Size** | `[IMAGE SIZE]` fills in the canvas size; `[IMAGE xN]` appears only when your display is scaled |
-| **Position** | 3×3 preset grid, or type X/Y directly |
-| **Seed** | Same seed reproduces a result; `[RANDOM]` re-rolls |
-| **Count** | Above 1 generates a batch — see below |
-| **SURPRISE ME** | Random style, random saved prompt, fresh seed |
+| **PROMPT** | `Enter` is a new line, `Ctrl+Enter` generates |
+| **SAVED** | Your saved prompts; picking one fills the box. **KEEP THIS ONE** saves what you typed |
+| **TOOL** | Which generator to run |
+| **STYLE** | An optional style, see below |
+| **SHOW COMMAND** | The command DRAW will run, with everything filled in |
+| **SIZE** | **IMAGE** and **SELECTION** fill it in; **IMAGE X N** appears when your display is scaled. Sums work: `320/2` |
+| **POSITION** | One of nine places, or type X and Y |
+| **SEED** | The same seed gives the same picture. With **USE THE SEED** off every run gets a new one |
+| **COUNT** | Above 1 makes a batch, see below |
+| **SURPRISE ME** | A style, a saved prompt and a seed by chance |
+
+**GENERATE** and **OK** keep what you changed in the lists, **CANCEL** takes it back.
 
 Generation runs **in the background**. DRAW stays fully usable, and the status
 bar shows an animated progress line with the elapsed time. Press **`Ctrl+Alt+K`**
@@ -143,20 +147,20 @@ layer can be regenerated — or reproduced exactly — after reloading a project
 
 ## Styles and prompts
 
-**AI → Style Editor...** manages style guides. A style can:
+The **STYLES** tab (**AI → Style Editor...**) holds your styles. A style can:
 
-- wrap your prompt with a **prefix** and **suffix**
+- wrap your prompt with a **BEFORE** and **AFTER** text (`PREFIX=` / `SUFFIX=` in the file)
 - add its own **CLI arguments** (e.g. pixelmon's `--style ega`)
 - be **scoped to one tool**, since a style name means nothing to a different generator
 - **lock a seed**, so its look is reproducible
 
-> ⚠️ Command-line flags belong in a style's **Args** field, not its prefix or
+> ⚠️ Command-line flags belong in a style's **ARGUMENTS** box, not its prefix or
 > suffix. Prefix and suffix are *prompt text* — a flag placed there is passed
 > inside the quoted prompt and the generator never sees it as a flag. DRAW
 > migrates obviously-misplaced flags automatically and notes it in the log.
 
-**AI → Prompt Editor...** manages saved prompt presets — plain text starting
-points you can pick from the generate dialog.
+The **PROMPTS** tab (**AI → Prompt Editor...**) holds your saved prompts, the ones
+**SAVED** offers.
 
 ---
 
@@ -165,9 +169,9 @@ points you can pick from the generate dialog.
 A tool's arguments are a **template**. DRAW expands `{macros}` before running it,
 so one configuration adapts to whatever you are working on.
 
-Click **[?]** in the tool or style editor for a live reference listing every
-macro alongside **its current value**, so you can see exactly what your tool will
-receive.
+The words are under the fields of the **TOOLS** and **STYLES** tabs. Rest the mouse on
+one to see what it is and **its value now**; click it to put it where you were typing.
+**MORE...** shows all of them.
 
 | Group | Macros |
 | --- | --- |

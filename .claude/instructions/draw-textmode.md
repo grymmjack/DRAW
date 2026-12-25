@@ -49,7 +49,7 @@ built in. ANSI / ASCII / BIN / PETSCII files come in and go out, with SAUCE.
 | `TOOLS/TEXTMODE-IO.BI/BM` | files: `TM_import_file%` (ANSI importer `ANS_parse_raw%` → cells, SAUCE `TM_sauce_read`), `TM_export_file%` (`.ans` / `.asc` / `.bin` + `TM_sauce_build$`), PETSCII `.seq` in / out (`TM_import_seq%`, `TM_seq_stream$`), `.bas` (`TM_bas_stream$`) |
 | `GUI/TEXTMODE-BAR.BI/BM` | the Text bar's controls `[TEXTMODE] [kind v] CANVAS FONT [IMPORT] [EXPORT] [ICE COLOR] [9PX] [EDIT SAUCE]`, its dropdown (`TMB.dd`), tooltips (39000+), QA dump lines (`TMB_dump$`) |
 | `GUI/TEXTMODE-PANEL.BI/BM` | the TEXTMODE dock panel (`TXP_`, `DP_TEXTMODE`): every TEXTMODE control in collapsible sections; see "The TEXTMODE panel" below |
-| `GUI/TEXTMODE-SAUCE.BI/BM` | the EDIT SAUCE dialog (`TM_sauce_dialog`, Settings-styled; reuses the Export Layers control helpers `EXPL_reg` / `EXPL_at%` / ...) |
+| `GUI/TEXTMODE-SAUCE.BI/BM` | the EDIT SAUCE window (`TM_sauce_dialog`, a UX form on `GUI/UX-WINDOW`) |
 
 Hooks elsewhere:
 - `GUI/TEXT-LAYER.BM`: `TEXT_LAYER_render` hands a TEXTMODE slot to `TM_render`.
@@ -474,9 +474,12 @@ SHORTCUTS.md "TEXTMODE ART"; the table in `PLANS/TEXTMODE-ART.md`. Rules:
 - **`.bas`** (any layer): a standalone QB64-PE program — `CONST`s, palette DATA, the used glyphs
   as hex bit rows taken from the font atlas (a 9 px cell's ninth column included), one DATA line
   per row (`ccfb`; `-` = clear BG, `----` = empty cell) — that redraws the grid and SLEEPs.
-- **EDIT SAUCE** (2814): TITLE 35, AUTHOR 20, GROUP 20, DATE 8 (TODAY), FONT 22, COMMENT1-5 (64);
-  ICE, LETTER SPACING 8 / 9 PX, LEGACY ASPECT. Comment lines past the fifth are kept but not shown.
-  OK writes the fields, rebuilds TFlags, and applies iCE / 9 px to the layer.
+- **EDIT SAUCE** (2814): one UX form on the shared window shell `GUI/UX-WINDOW` (`UXW_`): TITLE 35,
+  AUTHOR 20, GROUP 20, DATE 8 (TODAY; empty = the day of the export), FONT (a list, AUTO = by the cell
+  height; a font of the file's own is added to it), ICE, LETTERS 8 / 9 PX, LEGACY ASPECT, and COMMENTS:
+  one `<textarea>`, cut into the record's lines by `TMSD_lines$` (64, at a space). Text is CP437 on the
+  layer, UTF-8 in the form (`UXW_u8$` / `UXW_437$`). `ERR` (a wrong date, > 255 lines) disables OK.
+  OK writes the fields, rebuilds TFlags, and applies iCE / 9 px to the layer (`TMSD_store`).
 
 ## QA dumps (the dock dump, `TMB_dump$`)
 

@@ -12,7 +12,7 @@
 # fixed cells while the glyphs were drawn at their real widths.
 #   A) Color Mixer docked: type a long run into the hex box, BackSpace a few:
 #      the "HEX:" label is unchanged and the box holds at most "#RRGGBB"
-#   B) Customize Controls FIND box (the same widget, proportional): type far
+#   B) Customize Controls FIND box (a UX form's field since 2026-12-25): type far
 #      past the box, the "FIND:" label is unchanged; BackSpace back to
 #      "abcde" and the box's left end shows the same as typing "abcde" fresh
 # QA-OPTIONS: WORKSPACE=default DOCK_DUMP=QA/.dock-dump.txt TOOLTIPS_DISABLED=TRUE HELP_CARD_ENABLED=FALSE COLOR_MIXER_VISIBLE=1 DOCK_CUSTOM=1 DOCK_LEFT_1=AUTO;toolbox|organizer|drawer DOCK_LEFT_2=AUTO;advbar|editbar DOCK_LEFT_3=AUTO;colormixer DOCK_RIGHT_1=AUTO;layers
@@ -63,28 +63,26 @@ wait_for 0.3 "Filter"
 key Return
 wait_for 0.8 "Customize Controls dialog opened"
 assert_no_crash
-DW=560; DH=420
-(( DW > VIEWPORT_W - 8 )) && DW=$(( VIEWPORT_W - 8 ))
-(( DH > VIEWPORT_H - 8 )) && DH=$(( VIEWPORT_H - 8 ))
-DX=$(( (VIEWPORT_W - DW) / 2 )); DY=$(( (VIEWPORT_H - DH) / 2 ))
-info "Controls dialog at $DX,$DY ${DW}x$DH"
-# FIND: label column (x 10..49) and the box's left end (box x 50), top rows
+read -r _ _ FX FY FW FH <<< "$(grep -m1 '^CTLB FIND ' "$DK_DUMP.ctl")"
+[[ -n "$FH" ]] || { fail "no FIND box in the Customize Controls window"; exit 1; }
+info "FIND box $FX,$FY ${FW}x$FH"
+# the label left of the box, and the box's left end
 park_mouse; settle
-snap_region $(( DX + 2 )) $(( DY + 1 )) 46 47 "find-label-before"; FL0="$SNAP_RESULT"
+snap_region $(( FX - 30 )) "$FY" 29 "$FH" "find-label-before"; FL0="$SNAP_RESULT"
 type_text "abcde"; settle
 park_mouse; settle
-snap_region $(( DX + 51 )) $(( DY + 1 )) 14 47 "find-box-fresh"; FB0="$SNAP_RESULT"
+snap_region $(( FX + 2 )) $(( FY + 2 )) 14 $(( FH - 4 )) "find-box-fresh"; FB0="$SNAP_RESULT"
 key Escape; settle
 LONG="abcde"; for _ in $(seq 1 12); do LONG+="qwxzvkqwxz"; done
 type_text "$LONG"; settle
 park_mouse; settle
-snap_region $(( DX + 2 )) $(( DY + 1 )) 46 47 "find-label-typed"; FL1="$SNAP_RESULT"
+snap_region $(( FX - 30 )) "$FY" 29 "$FH" "find-label-typed"; FL1="$SNAP_RESULT"
 assert_regions_same "$FL0" "$FL1" "text typed past the FIND box must not draw over the FIND: label" 3
 for _ in $(seq 1 $(( ${#LONG} - 5 ))); do key BackSpace; done; settle
 park_mouse; settle
-snap_region $(( DX + 51 )) $(( DY + 1 )) 14 47 "find-box-backspaced"; FB1="$SNAP_RESULT"
+snap_region $(( FX + 2 )) $(( FY + 2 )) 14 $(( FH - 4 )) "find-box-backspaced"; FB1="$SNAP_RESULT"
 assert_regions_same "$FB0" "$FB1" "BackSpace back to 'abcde' must show it from the box's left end, as typed fresh" 3
-snap_region $(( DX + 2 )) $(( DY + 1 )) 46 47 "find-label-backspaced"; FL2="$SNAP_RESULT"
+snap_region $(( FX - 30 )) "$FY" 29 "$FH" "find-label-backspaced"; FL2="$SNAP_RESULT"
 assert_regions_same "$FL0" "$FL2" "after BackSpace the FIND text must not sit over the FIND: label" 3
 key Escape; key Escape; settle
 assert_no_crash

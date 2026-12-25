@@ -1,200 +1,14 @@
 ''
 ' DRAW - AI/AI-DIALOG.BM
 ' =============================================================================
-' Modal dialogs for AI: the generate dialog and the tool / style / prompt
-' editors. Built on the DIALOG_CTX framework (GUI/DIALOG.BM) so they match the
-' CRT and image-adjust dialogs in look and behaviour.
-'
-' Text entry: the SW_/DIALOG_ widget set has no in-place text field, so a text
-' row is drawn as a labelled box that opens DRAW_input_box$ for that single
-' value when clicked. Every field stays visible at once — this is one dialog,
-' not a chain of prompts.
+' The AI window (AIW_): tabs GENERATE | TOOLS | STYLES | PROMPTS, one UX form on GUI/UX-WINDOW.
+' GENERATE is what AI_DLG_generate% asks for; the other three edit what DRAW.ai.cfg holds, in
+' place. The lists are live while the window is up: GENERATE and OK write them, CANCEL puts
+' them back as they were.
 '
 ' @author Rick Christy <grymmjack@gmail.com>
 '
 $INCLUDEONCE
-
-''
-' Draw a labelled multi-line text box with the value word-wrapped inside it,
-' and report whether it was clicked.
-'
-' Display only — editing still opens DRAW_input_box$, since the widget set has
-' no in-place multi-line editor. The point is that a long prompt is READABLE
-' at a glance instead of truncated to one line.
-'
-' @param ctx DIALOG_CTX - Dialog context
-' @param fx INTEGER - Left X of the box
-' @param fy INTEGER - Top Y
-' @param fw INTEGER - Box width
-' @param fh INTEGER - Box height
-' @param labelTxt STRING - Label drawn to the left
-' @param valueTxt STRING - Text to wrap into the box
-' @return INTEGER - TRUE when clicked this frame
-'
-FUNCTION AI_DLG_textarea% (ctx AS DIALOG_CTX, fx AS INTEGER, fy AS INTEGER, fw AS INTEGER, fh AS INTEGER, labelTxt AS STRING, valueTxt AS STRING)
-    DIM fontH AS INTEGER
-    fontH% = DIALOG_font_height%(ctx)
-
-    DIALOG_draw_label ctx, 10, fy% + 3, labelTxt$
-
-    IF ctx.mx >= fx% AND ctx.mx <= fx% + fw% AND ctx.my >= fy% AND ctx.my <= fy% + fh% THEN
-        LINE (fx%, fy%)-(fx% + fw%, fy% + fh%), THEME.DIALOG_field_hover_bg~&, BF
-    ELSE
-        LINE (fx%, fy%)-(fx% + fw%, fy% + fh%), THEME.DIALOG_field_bg~&, BF
-    END IF
-    LINE (fx%, fy%)-(fx% + fw%, fy% + fh%), THEME.DIALOG_field_border~&, B
-
-    ' Greedy word wrap into the available width
-    DIM lineH    AS INTEGER : lineH% = fontH% + 2
-    DIM maxLines AS INTEGER : maxLines% = (fh% - 4) \ lineH%
-    IF maxLines% < 1 THEN maxLines% = 1
-
-    COLOR THEME.DIALOG_field_fg~&
-
-    DIM rest    AS STRING  : rest$ = _TRIM$(valueTxt$)
-    DIM lineNo  AS INTEGER : lineNo% = 0
-    DIM curLine AS STRING
-    DIM word    AS STRING
-    DIM spPos   AS INTEGER
-
-    DO WHILE LEN(rest$) > 0 AND lineNo% < maxLines%
-        curLine$ = ""
-        DO
-            spPos% = INSTR(rest$, " ")
-            IF spPos% > 0 THEN
-                word$ = LEFT$(rest$, spPos% - 1)
-            ELSE
-                word$ = rest$
-            END IF
-
-            DIM trial AS STRING
-            IF LEN(curLine$) = 0 THEN trial$ = word$ ELSE trial$ = curLine$ + " " + word$
-            IF _PRINTWIDTH(trial$) > fw% - 6 AND LEN(curLine$) > 0 THEN EXIT DO
-
-            curLine$ = trial$
-            IF spPos% > 0 THEN rest$ = MID$(rest$, spPos% + 1) ELSE rest$ = ""
-            IF LEN(rest$) = 0 THEN EXIT DO
-        LOOP
-
-        ' A single word longer than the line: hard-break it so we cannot spin
-        IF LEN(curLine$) = 0 THEN
-            curLine$ = LEFT$(rest$, 1)
-            rest$    = MID$(rest$, 2)
-        END IF
-
-        ' Last visible line with text still pending gets an ellipsis
-        IF lineNo% = maxLines% - 1 AND LEN(rest$) > 0 THEN
-            DO WHILE LEN(curLine$) > 0 AND _PRINTWIDTH(curLine$ + "...") > fw% - 6
-                curLine$ = LEFT$(curLine$, LEN(curLine$) - 1)
-            LOOP
-            curLine$ = curLine$ + "..."
-        END IF
-
-        _UPRINTSTRING (fx% + 3, fy% + 2 + lineNo% * lineH%), curLine$
-        lineNo% = lineNo% + 1
-    LOOP
-
-    AI_DLG_textarea% = DIALOG_hit%(ctx, fx%, fy%, fw%, fh%)
-END FUNCTION
-
-
-''
-' Draw a labelled, clickable text row and report whether it was clicked.
-' @param ctx DIALOG_CTX - Dialog context
-' @param fx INTEGER - Left X of the value box
-' @param fy INTEGER - Top Y
-' @param fw INTEGER - Width of the value box
-' @param labelTxt STRING - Label drawn to the left of the box
-' @param valueTxt STRING - Current value, truncated to fit
-' @return INTEGER - TRUE when clicked this frame
-'
-FUNCTION AI_DLG_field% (ctx AS DIALOG_CTX, fx AS INTEGER, fy AS INTEGER, fw AS INTEGER, labelTxt AS STRING, valueTxt AS STRING)
-    DIM boxH  AS INTEGER : boxH% = 14
-    DIM shown AS STRING
-    DIM fontH AS INTEGER
-
-    DIALOG_draw_label ctx, 10, fy + 3, labelTxt$
-
-    IF ctx.mx >= fx% AND ctx.mx <= fx% + fw% AND ctx.my >= fy% AND ctx.my <= fy% + boxH% THEN
-        LINE (fx%, fy%)-(fx% + fw%, fy% + boxH%), THEME.DIALOG_field_hover_bg~&, BF
-    ELSE
-        LINE (fx%, fy%)-(fx% + fw%, fy% + boxH%), THEME.DIALOG_field_bg~&, BF
-    END IF
-    LINE (fx%, fy%)-(fx% + fw%, fy% + boxH%), THEME.DIALOG_field_border~&, B
-
-    ' Trim to the box width so a long prompt cannot spill across the dialog
-    shown$ = valueTxt$
-    IF _PRINTWIDTH(shown$) > fw% - 6 THEN
-        DO WHILE LEN(shown$) > 0 AND _PRINTWIDTH(shown$ + "...") > fw% - 6
-            shown$ = LEFT$(shown$, LEN(shown$) - 1)
-        LOOP
-        shown$ = shown$ + "..."
-    END IF
-
-    fontH% = DIALOG_font_height%(ctx)
-    COLOR THEME.DIALOG_field_fg~&
-    _UPRINTSTRING (fx% + 3, fy% + (boxH% - fontH%) \ 2), shown$
-
-    AI_DLG_field% = DIALOG_hit%(ctx, fx%, fy%, fw%, boxH%)
-END FUNCTION
-
-
-''
-' Draw a [<] value [>] cycler and return -1/0/+1 for the click.
-' @param ctx DIALOG_CTX - Dialog context
-' @param cx INTEGER - Left X of the cycler
-' @param cy INTEGER - Top Y
-' @param cw INTEGER - Total width
-' @param labelTxt STRING - Label drawn to the left
-' @param valueTxt STRING - Current value text
-' @return INTEGER - -1 previous, +1 next, 0 no change
-'
-FUNCTION AI_DLG_cycler% (ctx AS DIALOG_CTX, cx AS INTEGER, cy AS INTEGER, cw AS INTEGER, labelTxt AS STRING, valueTxt AS STRING)
-    DIM btnW  AS INTEGER : btnW% = 14
-    DIM boxH  AS INTEGER : boxH% = 14
-    DIM midX  AS INTEGER : midX% = cx% + btnW% + 2
-    DIM midW  AS INTEGER : midW% = cw% - (btnW% + 2) * 2
-    DIM shown AS STRING
-    DIM fontH AS INTEGER
-
-    AI_DLG_cycler% = 0
-    DIALOG_draw_label ctx, 10, cy% + 3, labelTxt$
-
-    DIALOG_draw_button_role ctx, cx%, cy%, btnW%, boxH%, "<", DLG_BTN_PLAIN
-    DIALOG_draw_button_role ctx, cx% + cw% - btnW%, cy%, btnW%, boxH%, ">", DLG_BTN_PLAIN
-
-    LINE (midX%, cy%)-(midX% + midW%, cy% + boxH%), THEME.DIALOG_field_bg~&, BF
-    LINE (midX%, cy%)-(midX% + midW%, cy% + boxH%), THEME.DIALOG_field_border~&, B
-
-    shown$ = valueTxt$
-    IF _PRINTWIDTH(shown$) > midW% - 6 THEN
-        DO WHILE LEN(shown$) > 0 AND _PRINTWIDTH(shown$ + "...") > midW% - 6
-            shown$ = LEFT$(shown$, LEN(shown$) - 1)
-        LOOP
-        shown$ = shown$ + "..."
-    END IF
-    fontH% = DIALOG_font_height%(ctx)
-    COLOR THEME.DIALOG_field_fg~&
-    _UPRINTSTRING (midX% + 3, cy% + (boxH% - fontH%) \ 2), shown$
-
-    IF DIALOG_hit%(ctx, cx%, cy%, btnW%, boxH%) THEN AI_DLG_cycler% = -1
-    IF DIALOG_hit%(ctx, cx% + cw% - btnW%, cy%, btnW%, boxH%) THEN AI_DLG_cycler% = 1
-END FUNCTION
-
-
-''
-' Name of a tool by index, or a placeholder when none are configured.
-' @param idx INTEGER - 1-based tool index
-' @return STRING
-'
-FUNCTION AI_DLG_tool_name$ (idx AS INTEGER)
-    IF idx% >= 1 AND idx% <= AI_TOOL_COUNT% THEN
-        AI_DLG_tool_name$ = RTRIM$(AI_TOOLS(idx%).toolName)
-    ELSE
-        AI_DLG_tool_name$ = "(none configured)"
-    END IF
-END FUNCTION
-
 
 ''
 ' Name of a style by index; index 0 means "no style".
@@ -242,1022 +56,534 @@ END SUB
 
 
 ''
-' The generate dialog: tool, style, prompt (with presets), size, position and
-' seed, all visible at once.
-'
-' Results land in AI_DLG_* on success.
-' @param titleTxt STRING - Dialog title
-' @param defW INTEGER - Initial width
-' @param defH INTEGER - Initial height
-' @param defX INTEGER - Initial canvas X (e.g. the selection origin)
-' @param defY INTEGER - Initial canvas Y
-' @return INTEGER - TRUE when the user pressed Generate
-'
-FUNCTION AI_DLG_generate% (titleTxt AS STRING, defW AS INTEGER, defH AS INTEGER, defX AS INTEGER, defY AS INTEGER)
-    AI_DLG_generate% = FALSE
-
-    DIM ctx  AS DIALOG_CTX
-    DIM dlgW AS INTEGER : dlgW% = 340
-    DIM dlgH AS INTEGER : dlgH% = 336
-    ' Room for the scale row + its caution line when the display is scaled
-    IF SCRN.displayScale% > 1 THEN dlgH% = dlgH% + 34
-    DIALOG_init ctx, dlgW%, dlgH%
-
-    DIM hdrH AS INTEGER : hdrH% = THEME.DIALOG_title_height% + 4
-    DIM rowH AS INTEGER : rowH% = 18
-    DIM padX AS INTEGER : padX% = 10
-    ' SW_LABEL_W (115px) is sized for the Settings dialog and left a large gap
-    ' after short labels like "Tool". The dropdown always draws its combo at
-    ' x + SW_LABEL_W, so pass it a NEGATIVE x with an empty label — the combo
-    ' lands where we want and its own label draws nothing — then draw the real
-    ' labels ourselves in a column just wide enough for "Position".
-    DIM fldX AS INTEGER : fldX% = 64
-    DIM ddX  AS INTEGER : ddX% = fldX% - SW_LABEL_W
-    DIM fldW AS INTEGER : fldW% = dlgW% - fldX% - padX%
-
-    DIM yTool   AS INTEGER : yTool% = hdrH% + 2
-    DIM yStyle  AS INTEGER : yStyle% = yTool% + SW_ROW_H
-    DIM yPreset AS INTEGER : yPreset% = yStyle% + SW_ROW_H
-    DIM yPrompt AS INTEGER : yPrompt% = yPreset% + SW_ROW_H + 2
-    ' Prompt is a multi-line box — prompts are long and were unreadable as a
-    ' single truncated line
-    DIM promptH AS INTEGER : promptH% = 52
-    DIM ySize   AS INTEGER : ySize% = yPrompt% + promptH% + 8
-
-    ' Optional "generate at screen scale" row. Only exists when the display is
-    ' actually scaled — on a 1x display it would be a no-op control.
-    DIM uiScale     AS INTEGER
-    uiScale% = SCRN.displayScale%
-    IF uiScale% < 1 THEN uiScale% = 1
-    DIM hasScaleRow AS INTEGER
-    hasScaleRow% = (uiScale% > 1)
-
-    DIM yScale AS INTEGER : yScale% = ySize% + rowH%
-
-    ' Caution sits on its own line below the size controls, with breathing
-    ' room — crowded against them it was hard to read
-    DIM yCaution AS INTEGER
-    IF hasScaleRow% THEN yCaution% = yScale% + rowH% + 3 ELSE yCaution% = ySize% + rowH% + 3
-
-    DIM yPos   AS INTEGER
-    yPos% = yCaution% + 14
-    DIM ySeed  AS INTEGER : ySeed% = yPos% + 44
-    DIM yCount AS INTEGER : yCount% = ySeed% + rowH% + 2
-    DIM yGroup AS INTEGER : yGroup% = yCount% + rowH%
-    DIM yBtns  AS INTEGER : yBtns% = dlgH% - 26
-
-    ' Working state, seeded from the last run so a re-open remembers
-    DIM curTool   AS INTEGER : curTool% = AI_LAST_TOOL%
-    DIM curStyle  AS INTEGER : curStyle% = AI_LAST_STYLE_IDX%
-    DIM curPreset AS INTEGER : curPreset% = 0
-    DIM curPrompt AS STRING  : curPrompt$ = AI_LAST_PROMPT_RAW$
-    DIM genW      AS INTEGER : genW% = defW%
-    DIM genH      AS INTEGER : genH% = defH%
-    ' Start at the caller's position (the selection origin when there is one)
-    ' rather than snapping to a preset — otherwise a generation aimed at a
-    ' selection silently lands in the top-left corner.
-    DIM posPreset AS INTEGER : posPreset% = AI_POS_CUSTOM
-    DIM posX      AS INTEGER : posX% = defX%
-    DIM posY      AS INTEGER : posY% = defY%
-    IF posX% = 0 AND posY% = 0 THEN posPreset% = AI_POS_TL
-    DIM seedVal   AS LONG    : seedVal& = AI_LAST_SEED&
-    ' USE SEED off: Generate rolls a fresh seed; the field keeps showing the last
-    ' one used, so ticking the box reproduces it.
-    DIM useSeed   AS INTEGER : useSeed% = (AI_USE_SEED% <> 0) _ORELSE (AI_DLG_REUSE_SEED% <> 0)
-    DIM genCount  AS INTEGER : genCount% = 1
-    DIM groupName AS STRING  : groupName$ = "AI Batch"
-    IF curTool% < 1 AND AI_TOOL_COUNT% > 0 THEN curTool% = 1
-    IF seedVal& = 0 THEN seedVal& = INT(RND * 999999) + 1
-
-    DIM k      AS LONG
-    DIM txt    AS STRING
-    DIM ddOpen AS INTEGER
-
-    ' Real multi-line text area for the prompt (QB64_GJ_LIB TEXT_INPUT): word
-    ' wrap, selection, clipboard, undo — the same widget the Lospec search box
-    ' uses inside a dialog.
-    DIM promptTI AS INTEGER
-    promptTI% = TI_create%(fldX%, yPrompt%, fldW%, promptH%)
-    ' Load DRAW's theme font normally and let TI measure it.
-    '
-    ' This used to force _LOADFONT's MONOSPACE flag, because TI's multiline
-    ' renderer placed every glyph at a fixed column * fontW pitch. That is the
-    ' wrong shape for a pixel font: Tiny5 at size 8 has a 6px monospace cell but
-    ' only ~4px of natural advance, and 'i' is 2px of ink in that same 6px cell.
-    ' The result was the text visibly gapped ("a  h u m a n o i d") — the
-    ' workaround was itself the cause.
-    '
-    ' TI_inputs().proportional makes the widget measure with _PRINTWIDTH for
-    ' wrap, caret, selection and hit-testing, so the proportional face lays out
-    ' exactly as it draws.
-    DIM tiOldId  AS INTEGER, tiOldW AS INTEGER, tiOldH AS INTEGER
-    tiOldId% = TI_fontID : tiOldW% = TI_fontW : tiOldH% = TI_fontH
-
-    DIM tiMonoFont AS LONG
-    DIM tiMonoSize AS INTEGER
-    tiMonoSize% = THEME.GLOBAL_FONT_SIZE%
-    IF tiMonoSize% < 1 THEN tiMonoSize% = 8
-    tiMonoFont& = _LOADFONT(THEME_font_path$(THEME.GLOBAL_FONT_FILE$), tiMonoSize%, "DONTBLEND")
-
-    DIM tiMonoW AS INTEGER, tiMonoH AS INTEGER
-    IF tiMonoFont& > 0 THEN
-        ' _FONTWIDTH is only legal for monospace fonts and raises otherwise, so
-        ' derive a nominal advance by measuring instead. It is used purely as a
-        ' fallback/estimate now — real layout goes through _PRINTWIDTH.
-        ' Restore the caller's _FONT: measuring changes it on the current _DEST,
-        ' and the rest of the dialog draws before the widget ever renders.
-        DIM tiProbeFont AS LONG
-        tiProbeFont& = _FONT
-        _FONT tiMonoFont&
-        tiMonoW% = _PRINTWIDTH("n")
-        tiMonoH% = _FONTHEIGHT(tiMonoFont&)
-        IF tiProbeFont& > 0 THEN _FONT tiProbeFont&
-    END IF
-    ' Fall back to the built-in 8x8 ROM font if the theme font will not load
-    IF tiMonoFont& <= 0 OR tiMonoW% < 1 OR tiMonoH% < 1 THEN
-        IF tiMonoFont& > 0 THEN _FREEFONT tiMonoFont&
-        tiMonoFont& = 8
-        tiMonoW%    = 8
-        tiMonoH%    = 8
-    END IF
-
-    TI_set_font 8, tiMonoW%, tiMonoH%
-
-    IF promptTI% > 0 THEN
-        DIM tiFW AS INTEGER, tiFH AS INTEGER
-        tiFW% = tiMonoW%
-        tiFH% = tiMonoH%
-
-        TI_inputs(promptTI%).multiline    = TRUE
-        TI_inputs(promptTI%).wordWrap     = TRUE
-        TI_inputs(promptTI%).proportional = TRUE
-        TI_inputs(promptTI%).placeholder  = "Describe what the AI should draw..."
-        ' Proportional mode measures outside the render path too (wrapping,
-        ' mouse hit-testing), where the active _FONT belongs to whoever is
-        ' drawing — so the widget needs its own handle, not 0.
-        TI_inputs(promptTI%).theme.fontHandle       = tiMonoFont&
-        TI_inputs(promptTI%).theme.fontW            = tiFW%
-        TI_inputs(promptTI%).theme.fontH            = tiFH%
-        TI_inputs(promptTI%).theme.bgColor          = THEME.DIALOG_field_bg~&
-        TI_inputs(promptTI%).theme.focusBgColor     = THEME.DIALOG_field_active_bg~&
-        TI_inputs(promptTI%).theme.borderColor      = THEME.DIALOG_field_border~&
-        TI_inputs(promptTI%).theme.focusBorderColor = THEME.DIALOG_field_active_border~&
-        TI_inputs(promptTI%).theme.textColor        = THEME.DIALOG_field_fg~&
-        TI_inputs(promptTI%).theme.cursorColor      = THEME.DIALOG_field_active_fg~&
-        TI_inputs(promptTI%).theme.selectionColor   = THEME.DIALOG_field_selection_bg~&
-        TI_inputs(promptTI%).theme.placeholderColor = THEME.DIALOG_field_hint_fg~&
-        TI_set_text promptTI%, curPrompt$
-        TI_set_focus promptTI%
-    END IF
-
-    SW_DD.openId = -1 ' -1 = closed; never inherit an open list
-
-    DO
-        DIALOG_poll_mouse ctx
-
-        TI_tick ' cursor blink
-
-        k& = _KEYHIT
-
-        ' The focused text area gets first refusal on every key, so typing a
-        ' prompt cannot trigger dialog shortcuts — except the two the dialog
-        ' owns outright: ESC cancels, and plain ENTER generates. Shift+ENTER is
-        ' handed through so the text area can insert a newline.
-        '
-        ' Shift is read directly: _KEYHIT reports ENTER as 13 either way.
-        DIM tiShift AS INTEGER
-        tiShift% = (_KEYDOWN(100304) OR _KEYDOWN(100303))
-
-        DIM tiAte AS INTEGER : tiAte% = FALSE
-        IF promptTI% > 0 AND k& <> 0 AND TI_focusedId = promptTI% THEN
-            ' Withhold the keys the dialog owns, exactly as ESC is withheld.
-            ' Plain ENTER means GENERATE; Shift+ENTER is a newline and belongs
-            ' to the text area, which already inserts one for a multiline input.
-            DIM tiOwn AS INTEGER
-            tiOwn% = (k& = 27) _ORELSE (k& = 13 _ANDALSO _NEGATE tiShift%)
-            IF _NEGATE tiOwn% THEN tiAte% = TI_process_key%(k&)
-        END IF
-
-        IF k& = 27 _ANDALSO _NEGATE tiAte% THEN
-            IF SW_DD.openId > 0 THEN
-                SW_DD.openId = -1 ' first ESC closes an open list
-            ELSEIF TI_focusedId = promptTI% AND promptTI% > 0 THEN
-                TI_clear_focus    ' then leaves the text area
-            ELSE
-                ctx.done = TRUE   ' and finally cancels the dialog
-            END IF
-        END IF
-        ' _NEGATE (logical) not NOT (bitwise): TI_process_key% returns the
-        ' focused widget's ID, and NOT 1 is -2 — still truthy — so the old
-        ' guard always passed and ENTER submitted even after the text area took it.
-        IF k& = 13 _ANDALSO _NEGATE tiAte% THEN                      ' ENTER generates
-            IF LEN(_TRIM$(curPrompt$)) > 0 AND curTool% >= 1 THEN
-                ctx.result = TRUE
-                ctx.done   = TRUE
-            END IF
-        END IF
-
-        DIALOG_draw_frame ctx, titleTxt$
-
-        ' Dropdown rows are DRAWN LAST (below) so an open list paints over the
-        ' widgets beneath it. Their input is handled there too; everything else
-        ' is suppressed while a list is open so clicks cannot fall through.
-        ' SW_DD.openId is -1 when nothing is open and the dropdown's id when one
-        ' is. Testing "<> 0" made this permanently true, which suppressed every
-        ' other control INCLUDING Cancel and left the dialog unexitable.
-        ddOpen% = (SW_DD.openId > 0)
-
-        ' --- Prompt ---
-        ' --- Prompt text area ---
-        DIALOG_draw_label ctx, padX%, yPrompt% + 3, "Prompt"
-        IF promptTI% > 0 THEN
-            IF NOT ddOpen% THEN
-                TI_process_mouse ctx.mx, ctx.my, ctx.justClicked
-                IF ctx.mwheel <> 0 THEN TI_process_mousewheel ctx.mx, ctx.my, ctx.mwheel
-            END IF
-            DIM tiOldFont AS LONG
-            tiOldFont& = _FONT
-            _FONT tiMonoFont& ' DRAW's theme font, measured proportionally
-            TI_render promptTI%, 0, 0
-            _FONT tiOldFont&
-        END IF
-
-        ' --- Size + [Image Size] ---
-        DIALOG_draw_label ctx, padX%, ySize% + 3, "Size"
-        DIALOG_draw_button_role ctx, fldX%, ySize%, 46, 14, _TRIM$(STR$(genW%)), DLG_BTN_PLAIN
-        DIALOG_draw_label ctx, fldX% + 50, ySize% + 3, "x"
-        DIALOG_draw_button_role ctx, fldX% + 58, ySize%, 46, 14, _TRIM$(STR$(genH%)), DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, fldX% + 110, ySize%, 74, 14, "IMAGE SIZE", DLG_BTN_PLAIN
-
-        IF DIALOG_hit%(ctx, fldX%, ySize%, 46, 14) AND NOT ddOpen% THEN
-            txt$ = DRAW_input_box$("AI - Width", "Generation width in pixels", _TRIM$(STR$(genW%)), "64")
-            IF VAL(_TRIM$(txt$)) > 0 THEN genW% = VAL(_TRIM$(txt$))
-        END IF
-        IF DIALOG_hit%(ctx, fldX% + 58, ySize%, 46, 14) AND NOT ddOpen% THEN
-            txt$ = DRAW_input_box$("AI - Height", "Generation height in pixels", _TRIM$(STR$(genH%)), "64")
-            IF VAL(_TRIM$(txt$)) > 0 THEN genH% = VAL(_TRIM$(txt$))
-        END IF
-        IF DIALOG_hit%(ctx, fldX% + 110, ySize%, 74, 14) AND NOT ddOpen% THEN
-            genW% = SCRN.canvasW&
-            genH% = SCRN.canvasH&
-            DIM szCX AS LONG, szCY AS LONG, szCW AS LONG, szCH AS LONG
-            IF ANIM_CV_rect%(szCX&, szCY&, szCW&, szCH&) THEN genW% = szCW&: genH% = szCH& ' the lightbox: the frame's size
-        END IF
-
-        ' --- Generate at screen scale (only when the display IS scaled) ------
-        ' 1:1 is the right default for pixel art. But the canvas is being shown
-        ' at uiScale, so offer the matching larger generation for anyone who
-        ' wants the model to work at the size they are actually looking at.
-        IF hasScaleRow% THEN
-            DIM scaleLbl AS STRING
-            scaleLbl$ = "IMAGE x" + _TRIM$(STR$(uiScale%))
-            DIALOG_draw_button_role ctx, fldX%, yScale%, 74, 14, scaleLbl$, DLG_BTN_PLAIN
-            COLOR THEME.DIALOG_label_fg~&
-            _UPRINTSTRING (fldX% + 80, yScale% + 3), "screen scale is " + _TRIM$(STR$(uiScale%)) + "x"
-            IF DIALOG_hit%(ctx, fldX%, yScale%, 74, 14) AND NOT ddOpen% THEN
-                genW% = SCRN.canvasW& * uiScale%
-                genH% = SCRN.canvasH& * uiScale%
-            END IF
-        END IF
-
-        ' Caution for sizes that many generators cannot produce
-        IF genW% > 512 OR genH% > 512 THEN
-            COLOR _RGB32(255, 190, 90)
-            _UPRINTSTRING (fldX%, yCaution%), "large - some AI tools cannot generate this big"
-        END IF
-
-        ' --- Position: 3x3 preset grid, with the resulting X,Y shown ---
-        DIALOG_draw_label ctx, padX%, yPos% + 12, "Position"
-        DIM gi    AS INTEGER, gx AS INTEGER, gy AS INTEGER
-        DIM cellW AS INTEGER : cellW% = 20
-        DIM cellH AS INTEGER : cellH% = 12
-        FOR gi% = 0 TO 8
-            gx%                                                                                               = fldX% + (gi% MOD 3) * (cellW% + 2)
-            gy%                                                                                               = yPos% + (gi% \ 3) * (cellH% + 2)
-            DIALOG_draw_toggle gx%, gy%, cellW%, cellH%, "", (posPreset% <> AI_POS_CUSTOM AND posPreset% = gi%)
-            IF DIALOG_hit%(ctx, gx%, gy%, cellW%, cellH%) AND NOT ddOpen% THEN posPreset% = gi%
-        NEXT gi%
-        IF posPreset% <> AI_POS_CUSTOM THEN AI_DLG_preset_pos posPreset%, genW%, genH%, posX%, posY%
-
-        ' Editable X / Y — the 3x3 grid is a shortcut, not the only way in
-        DIALOG_draw_label ctx, fldX% + 74, yPos% + 2, "X"
-        DIALOG_draw_button_role ctx, fldX% + 84, yPos%, 46, 14, _TRIM$(STR$(posX%)), DLG_BTN_PLAIN
-        DIALOG_draw_label ctx, fldX% + 74, yPos% + 20, "Y"
-        DIALOG_draw_button_role ctx, fldX% + 84, yPos% + 18, 46, 14, _TRIM$(STR$(posY%)), DLG_BTN_PLAIN
-
-        IF DIALOG_hit%(ctx, fldX% + 84, yPos%, 46, 14) AND NOT ddOpen% THEN
-            txt$ = DRAW_input_box$("AI - Position X", "Canvas X for the result", _TRIM$(STR$(posX%)), "0")
-            IF LEN(_TRIM$(txt$)) > 0 THEN
-                posX%      = VAL(_TRIM$(txt$))
-                posPreset% = AI_POS_CUSTOM
-            END IF
-        END IF
-        IF DIALOG_hit%(ctx, fldX% + 84, yPos% + 18, 46, 14) AND NOT ddOpen% THEN
-            txt$ = DRAW_input_box$("AI - Position Y", "Canvas Y for the result", _TRIM$(STR$(posY%)), "0")
-            IF LEN(_TRIM$(txt$)) > 0 THEN
-                posY%      = VAL(_TRIM$(txt$))
-                posPreset% = AI_POS_CUSTOM
-            END IF
-        END IF
-
-        ' --- Seed + [Random] ---
-        DIALOG_draw_label ctx, padX%, ySeed% + 3, "Seed"
-        DIALOG_draw_button_role ctx, fldX%, ySeed%, 80, 14, _TRIM$(STR$(seedVal&)), DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, fldX% + 86, ySeed%, 60, 14, "RANDOM", DLG_BTN_PLAIN
-        IF DIALOG_hit%(ctx, fldX%, ySeed%, 80, 14) AND NOT ddOpen% THEN
-            txt$ = DRAW_input_box$("AI - Seed", "Seed (same seed reproduces a result)", _TRIM$(STR$(seedVal&)), "12345")
-            IF LEN(_TRIM$(txt$)) > 0 THEN seedVal& = VAL(_TRIM$(txt$)): useSeed% = TRUE ' a typed seed is meant to be used
-        END IF
-        IF DIALOG_hit%(ctx, fldX% + 86, ySeed%, 60, 14) AND NOT ddOpen% THEN seedVal& = INT(RND * 999999) + 1
-        ' USE SEED: off = a new random seed every Generate
-        DIM chkY AS INTEGER : chkY% = ySeed% + (14 - SW_ROW_H) \ 2
-        SW_draw_checkbox ctx, fldX% + 154, chkY%, "Use seed", useSeed%
-        IF NOT ddOpen% THEN
-            ' (it flips useSeed% itself; the dialog redraws every frame)
-            IF SW_checkbox_input%(ctx, fldX% + 154, chkY%, "Use seed", useSeed%) <> SW_NO_CHANGE THEN GUI_NEEDS_REDRAW% = TRUE
-        END IF
-
-        ' --- Count: N generations, each on its own layer in a group ---------
-        DIALOG_draw_label ctx, padX%, yCount% + 3, "Count"
-        DIALOG_draw_button_role ctx, fldX%, yCount%, 20, 14, "-", DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, fldX% + 22, yCount%, 34, 14, _TRIM$(STR$(genCount%)), DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, fldX% + 58, yCount%, 20, 14, "+", DLG_BTN_PLAIN
-        IF DIALOG_hit%(ctx, fldX%, yCount%, 20, 14) AND NOT ddOpen% THEN
-            genCount% = genCount% - 1
-            IF genCount% < 1 THEN genCount% = 1
-        END IF
-        IF DIALOG_hit%(ctx, fldX% + 58, yCount%, 20, 14) AND NOT ddOpen% THEN
-            genCount% = genCount% + 1
-            IF genCount% > AI_MAX_BATCH THEN genCount% = AI_MAX_BATCH
-        END IF
-        IF DIALOG_hit%(ctx, fldX% + 22, yCount%, 34, 14) AND NOT ddOpen% THEN
-            txt$ = DRAW_input_box$("AI - Count", "How many to generate (1-" + _TRIM$(STR$(AI_MAX_BATCH)) + ")", _TRIM$(STR$(genCount%)), "4")
-            IF LEN(_TRIM$(txt$)) > 0 THEN
-                genCount% = VAL(_TRIM$(txt$))
-                IF genCount% < 1 THEN genCount% = 1
-                IF genCount% > AI_MAX_BATCH THEN genCount% = AI_MAX_BATCH
-            END IF
-        END IF
-
-        IF genCount% > 1 THEN
-            COLOR THEME.DIALOG_label_fg~&
-            _UPRINTSTRING (fldX% + 84, yCount% + 3), "same settings, one seed each"
-            ' Group name only matters when there is actually a group
-            IF AI_DLG_field%(ctx, fldX%, yGroup%, fldW%, "Group", groupName$) AND NOT ddOpen% THEN
-                txt$ = DRAW_input_box$("AI - Group Name", "Name for the layer group", groupName$, "AI Batch")
-                IF LEN(_TRIM$(txt$)) > 0 THEN groupName$ = _TRIM$(txt$)
-            END IF
-        END IF
-
-        ' --- Generate / Cancel ---
-        ' Surprise me: random style + random saved prompt + fresh seed
-        DIALOG_draw_button_role ctx, padX% + 96, yBtns%, 96, 20, "SURPRISE ME", DLG_BTN_PLAIN
-        IF DIALOG_hit%(ctx, padX% + 96, yBtns%, 96, 20) AND NOT ddOpen% THEN
-            IF AI_STYLE_COUNT% > 0 THEN curStyle% = INT(RND * AI_STYLE_COUNT%) + 1
-            IF AI_PROMPT_COUNT% > 0 THEN
-                curPreset% = INT(RND * AI_PROMPT_COUNT%) + 1
-                curPrompt$ = RTRIM$(AI_PROMPTS(curPreset%).textBody)
-                IF promptTI% > 0 THEN TI_set_text promptTI%, curPrompt$
-            END IF
-            seedVal& = INT(RND * 999999) + 1
-        END IF
-
-        DIALOG_draw_button_role ctx, padX%, yBtns%, 90, 20, "GENERATE", DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, dlgW% - padX% - 90, yBtns%, 90, 20, "CANCEL", DLG_BTN_PLAIN
-        IF promptTI% > 0 THEN curPrompt$ = TI_get_text$(promptTI%)
-
-        IF DIALOG_hit%(ctx, padX%, yBtns%, 90, 20) AND NOT ddOpen% THEN
-            IF LEN(_TRIM$(curPrompt$)) > 0 AND curTool% >= 1 THEN
-                ctx.result = TRUE
-                ctx.done   = TRUE
-            END IF
-        END IF
-                ' Cancel is deliberately NOT gated on ddOpen — it is the way out.
-        IF DIALOG_hit%(ctx, dlgW% - padX% - 90, yBtns%, 90, 20) THEN ctx.done = TRUE
-
-        ' --- Dropdowns -------------------------------------------------------
-        ' INPUT and DRAW are separated on purpose.
-        '
-        ' Input must run at most ONCE per dropdown per frame. Doing input inside
-        ' a two-pass draw loop processed the open dropdown twice in one frame:
-        ' the first pass opened it, and the second saw the same still-true
-        ' justClicked as a click-outside and closed it again, so the list
-        ' appeared to snap shut the instant it opened.
-        '
-        ' Only the OPEN dropdown gets input while one is open. Otherwise a click
-        ' on an item in an open list — which floats over the combos below it —
-        ' would also register on whichever combo it happens to cover.
-        DIM ddSel AS INTEGER
-        DIM ddW   AS INTEGER
-        ' Width compensates for the label column SW adds back internally
-        ddW% = (dlgW% - padX% - fldX%) + SW_LABEL_W
-
-        IF SW_DD.openId > 0 THEN
-            SELECT CASE SW_DD.openId
-                CASE 901
-                    ddSel% = curTool% - 1
-                    IF SW_dropdown_input%(ctx, ddX%, yTool%, ddW%, 901, AI_items_tools$, ddSel%) THEN curTool% = ddSel% + 1
-                CASE 902
-                    ddSel% = curStyle%
-                    IF SW_dropdown_input%(ctx, ddX%, yStyle%, ddW%, 902, AI_items_styles$, ddSel%) THEN curStyle% = ddSel%
-                CASE 903
-                    ddSel% = curPreset%
-                    IF SW_dropdown_input%(ctx, ddX%, yPreset%, ddW%, 903, AI_items_prompts$, ddSel%) THEN
-                        curPreset% = ddSel%
-                        IF curPreset% >= 1 THEN curPrompt$ = RTRIM$(AI_PROMPTS(curPreset%).textBody)
-                    END IF
-            END SELECT
-        ELSE
-            ddSel% = curTool% - 1
-            IF SW_dropdown_input%(ctx, ddX%, yTool%, ddW%, 901, AI_items_tools$, ddSel%) THEN curTool% = ddSel% + 1
-
-            ddSel% = curStyle%
-            IF SW_dropdown_input%(ctx, ddX%, yStyle%, ddW%, 902, AI_items_styles$, ddSel%) THEN curStyle% = ddSel%
-
-            ddSel% = curPreset%
-            IF SW_dropdown_input%(ctx, ddX%, yPreset%, ddW%, 903, AI_items_prompts$, ddSel%) THEN
-                curPreset% = ddSel%
-                IF curPreset% >= 1 THEN curPrompt$ = RTRIM$(AI_PROMPTS(curPreset%).textBody)
-            END IF
-        END IF
-
-        DIALOG_draw_label ctx, padX%, yTool% + 6, "Tool"
-        DIALOG_draw_label ctx, padX%, yStyle% + 6, "Style"
-        DIALOG_draw_label ctx, padX%, yPreset% + 6, "Preset"
-
-        ' Draw last, closed ones first, so an open list paints over the rows
-        ' beneath it. Draw-only — no input in this loop.
-        DIM ddPass AS INTEGER
-        FOR ddPass% = 0 TO 1
-            IF ((SW_DD.openId = 901) <> 0) = ((ddPass% = 1) <> 0) THEN
-                SW_draw_dropdown ctx, ddX%, yTool%, ddW%, 901, AI_items_tools$, curTool% - 1, ""
-            END IF
-            IF ((SW_DD.openId = 902) <> 0) = ((ddPass% = 1) <> 0) THEN
-                SW_draw_dropdown ctx, ddX%, yStyle%, ddW%, 902, AI_items_styles$, curStyle%, ""
-            END IF
-            IF ((SW_DD.openId = 903) <> 0) = ((ddPass% = 1) <> 0) THEN
-                SW_draw_dropdown ctx, ddX%, yPreset%, ddW%, 903, AI_items_prompts$, curPreset%, ""
-            END IF
-        NEXT ddPass%
-        ' SW_draw_dropdown only draws the combo (and stashes an open one's
-        ' list); the list itself is drawn here, last, over everything.
-        SW_draw_dropdown_overlay
-
-        DIALOG_blit ctx
-        _LIMIT CFG.FPS_DIALOG%
-    LOOP UNTIL ctx.done
-
-    DIM okResult AS INTEGER
-    okResult% = ctx.result
-    IF promptTI% > 0 THEN
-        curPrompt$ = TI_get_text$(promptTI%)
-        TI_destroy promptTI%
-    END IF
-    TI_set_font tiOldId%, tiOldW%, tiOldH%
-    IF tiMonoFont& > 16 THEN _FREEFONT tiMonoFont&
-    DIALOG_cleanup ctx
-    AI_DLG_REUSE_SEED% = FALSE
-
-    ' A text area can contain newlines; the prompt becomes a quoted shell
-    ' argument, where a raw newline would break the command.
-    curPrompt$ = AI_flatten_lines$(curPrompt$)
-
-    IF okResult% THEN
-        AI_DLG_TOOL%     = curTool%
-        AI_DLG_STYLE%    = curStyle%
-        AI_DLG_PROMPT$   = curPrompt$
-        AI_DLG_W%        = genW%
-        AI_DLG_H%        = genH%
-        AI_DLG_X%        = posX%
-        AI_DLG_Y%        = posY%
-        IF useSeed% = 0 THEN seedVal& = INT(RND * 999999) + 1 ' fresh every Generate
-        AI_DLG_SEED&     = seedVal&
-        ' Regenerate's ticked default is not remembered as the user's choice
-        IF AI_DLG_REUSE_SEED% = 0 THEN AI_USE_SEED% = useSeed%
-        AI_DLG_COUNT%    = genCount%
-        AI_DLG_GROUP$    = groupName$
-        AI_DLG_generate% = TRUE
-    END IF
+' The macro words of an ARGUMENTS line, the usual ones first (AIW_WORDS of them), and what each is.
+FUNCTION AIW_word$ (i AS INTEGER)
+    AIW_word$ = VEC_word$("prompt style seed outdir outname iw ih sw sh pal fg bg limg mask " + _
+        "if id bw bh gw gh numpal numlayers lidx lname lw lh lx ly pmode tool px py font fsize fontfile dimg bimg sciw scih scsw scsh sclw sclh sclx scly scbw scbh scgw scgh scpx scpy", i)
 END FUNCTION
 
-
-''
-' Editor for one generator tool.
-' @param idx INTEGER - 1-based tool index
-'
-SUB AI_DLG_edit_tool (idx AS INTEGER)
-    IF idx% < 1 OR idx% > AI_TOOL_COUNT% THEN EXIT SUB
-
-    DIM ctx  AS DIALOG_CTX
-    DIM dlgW AS INTEGER : dlgW% = 320
-    DIM dlgH AS INTEGER : dlgH% = 150
-    DIALOG_init ctx, dlgW%, dlgH%
-
-    DIM hdrH AS INTEGER : hdrH% = THEME.DIALOG_title_height% + 4
-    DIM rowH AS INTEGER : rowH% = 18
-    DIM padX AS INTEGER : padX% = 10
-    DIM fldX AS INTEGER : fldX% = 62
-    DIM fldW AS INTEGER : fldW% = dlgW% - fldX% - padX%
-
-    DIM yName AS INTEGER : yName% = hdrH% + 6
-    DIM yExe  AS INTEGER : yExe% = yName% + rowH%
-    DIM yDir  AS INTEGER : yDir% = yExe% + rowH%
-    DIM yArgs AS INTEGER : yArgs% = yDir% + rowH%
-    DIM yBtns AS INTEGER : yBtns% = dlgH% - 26
-
-    DIM k   AS LONG
-    DIM txt AS STRING
-
-    DO
-        DIALOG_poll_mouse ctx
-        k& = _KEYHIT
-        IF k& = 27 OR k& = 13 THEN ctx.done = TRUE
-
-        DIALOG_draw_frame ctx, "AI - Edit Tool"
-
-        IF AI_DLG_field%(ctx, fldX%, yName%, fldW%, "Name", RTRIM$(AI_TOOLS(idx%).toolName)) THEN
-            txt$ = DRAW_input_box$("Tool Name", "Display name", RTRIM$(AI_TOOLS(idx%).toolName), "pixelmon")
-            IF LEN(_TRIM$(txt$)) > 0 THEN AI_TOOLS(idx%).toolName = _TRIM$(txt$)
-        END IF
-        IF AI_DLG_field%(ctx, fldX%, yExe%, fldW%, "Exe", RTRIM$(AI_TOOLS(idx%).exePath)) THEN
-            txt$ = DRAW_input_box$("Executable", "Path to the generator executable", RTRIM$(AI_TOOLS(idx%).exePath), "/path/to/tool")
-            IF LEN(_TRIM$(txt$)) > 0 THEN AI_TOOLS(idx%).exePath = _TRIM$(txt$)
-        END IF
-        IF AI_DLG_field%(ctx, fldX%, yDir%, fldW%, "Dir", RTRIM$(AI_TOOLS(idx%).workDir)) THEN
-            txt$                   = DRAW_input_box$("Working Directory", "Directory to run the tool from", RTRIM$(AI_TOOLS(idx%).workDir), "")
-            AI_TOOLS(idx%).workDir = _TRIM$(txt$)
-        END IF
-        ' [?] opens the live macro reference beside this dialog
-        DIALOG_draw_button_role ctx, dlgW% - padX% - 16, yArgs%, 16, 14, "?", DLG_BTN_PLAIN
-        IF DIALOG_hit%(ctx, dlgW% - padX% - 16, yArgs%, 16, 14) THEN AI_DLG_macro_ref
-
-        IF AI_DLG_field%(ctx, fldX%, yArgs%, fldW% - 20, "Args", RTRIM$(AI_TOOLS(idx%).argsTmpl)) THEN
-            txt$ = DRAW_input_box$("Arguments", _
-                "Macros: {prompt} {style} {seed} {outdir} {outname}" + CHR$(10) + _
-                "{iw} {ih} {sw} {sh} {pal} {numpal} {fg} {bg} ...", _
-                RTRIM$(AI_TOOLS(idx%).argsTmpl), "")
-            IF LEN(_TRIM$(txt$)) > 0 THEN AI_TOOLS(idx%).argsTmpl = _TRIM$(txt$)
-        END IF
-
-        DIALOG_draw_button_role ctx, dlgW% - padX% - 90, yBtns%, 90, 20, "DONE", DLG_BTN_PLAIN
-        IF DIALOG_hit%(ctx, dlgW% - padX% - 90, yBtns%, 90, 20) THEN ctx.done = TRUE
-
-        DIALOG_blit ctx
-        _LIMIT CFG.FPS_DIALOG%
-    LOOP UNTIL ctx.done
-
-    DIALOG_cleanup ctx
-END SUB
-
-
-''
-' Editor for one style guide.
-' @param idx INTEGER - 1-based style index
-'
-SUB AI_DLG_edit_style (idx AS INTEGER)
-    IF idx% < 1 OR idx% > AI_STYLE_COUNT% THEN EXIT SUB
-
-    DIM ctx  AS DIALOG_CTX
-    DIM dlgW AS INTEGER : dlgW% = 320
-    DIM dlgH AS INTEGER : dlgH% = 190
-    DIALOG_init ctx, dlgW%, dlgH%
-
-    DIM hdrH AS INTEGER : hdrH% = THEME.DIALOG_title_height% + 4
-    DIM rowH AS INTEGER : rowH% = 18
-    DIM padX AS INTEGER : padX% = 10
-    DIM fldX AS INTEGER : fldX% = 62
-    DIM fldW AS INTEGER : fldW% = dlgW% - fldX% - padX%
-
-    DIM yName   AS INTEGER : yName% = hdrH% + 6
-    DIM yTool   AS INTEGER : yTool% = yName% + rowH%
-    DIM yPrefix AS INTEGER : yPrefix% = yTool% + rowH%
-    DIM ySuffix AS INTEGER : ySuffix% = yPrefix% + rowH%
-    DIM yArgs   AS INTEGER : yArgs% = ySuffix% + rowH%
-    DIM yDesc   AS INTEGER : yDesc% = yArgs% + rowH%
-    DIM ySeed   AS INTEGER : ySeed% = yDesc% + rowH%
-    DIM yBtns   AS INTEGER : yBtns% = dlgH% - 26
-
-    ' Tool scope is cycled through the configured tools, plus "(any)"
-    DIM toolSel AS INTEGER
-    toolSel% = AI_tool_by_name%(RTRIM$(AI_STYLES(idx%).toolName))
-
-    DIM k     AS LONG
-    DIM txt   AS STRING
-    DIM delta AS INTEGER
-
-    DO
-        DIALOG_poll_mouse ctx
-        k& = _KEYHIT
-        IF k& = 27 OR k& = 13 THEN ctx.done = TRUE
-
-        DIALOG_draw_frame ctx, "AI - Edit Style"
-
-        IF AI_DLG_field%(ctx, fldX%, yName%, fldW%, "Name", RTRIM$(AI_STYLES(idx%).styleName)) THEN
-            txt$ = DRAW_input_box$("Style Name", "Name of this style", RTRIM$(AI_STYLES(idx%).styleName), "dosrpg")
-            IF LEN(_TRIM$(txt$)) > 0 THEN AI_STYLES(idx%).styleName = _TRIM$(txt$)
-        END IF
-
-        txt$ = "(any tool)"
-        IF toolSel% >= 1 AND toolSel% <= AI_TOOL_COUNT% THEN txt$ = RTRIM$(AI_TOOLS(toolSel%).toolName)
-        delta% = AI_DLG_cycler%(ctx, fldX%, yTool%, fldW%, "Tool", txt$)
-        IF delta% <> 0 THEN
-            toolSel% = toolSel% + delta%
-            IF toolSel% < 0 THEN toolSel% = AI_TOOL_COUNT%
-            IF toolSel% > AI_TOOL_COUNT% THEN toolSel% = 0
-            IF toolSel% >= 1 THEN
-                AI_STYLES(idx%).toolName = RTRIM$(AI_TOOLS(toolSel%).toolName)
-            ELSE
-                AI_STYLES(idx%).toolName = ""
-            END IF
-        END IF
-
-        IF AI_DLG_field%(ctx, fldX%, yPrefix%, fldW%, "Prefix", RTRIM$(AI_STYLES(idx%).prefixText)) THEN
-            txt$                       = DRAW_input_box$("Style Prefix", "Text placed BEFORE the prompt", RTRIM$(AI_STYLES(idx%).prefixText), "")
-            AI_STYLES(idx%).prefixText = _TRIM$(txt$)
-        END IF
-        IF AI_DLG_field%(ctx, fldX%, ySuffix%, fldW%, "Suffix", RTRIM$(AI_STYLES(idx%).suffixText)) THEN
-            txt$                       = DRAW_input_box$("Style Suffix", "Text placed AFTER the prompt", RTRIM$(AI_STYLES(idx%).suffixText), "pixel art, crisp pixels")
-            AI_STYLES(idx%).suffixText = _TRIM$(txt$)
-        END IF
-        DIALOG_draw_button_role ctx, dlgW% - padX% - 16, yArgs%, 16, 14, "?", DLG_BTN_PLAIN
-        IF DIALOG_hit%(ctx, dlgW% - padX% - 16, yArgs%, 16, 14) THEN AI_DLG_macro_ref
-
-        IF AI_DLG_field%(ctx, fldX%, yArgs%, fldW% - 20, "Args", RTRIM$(AI_STYLES(idx%).argsExtra)) THEN
-            txt$ = DRAW_input_box$("Style Arguments", _
-                "Extra CLI flags for this style, e.g. --style ega" + CHR$(10) + _
-                "(flags belong HERE, not in prefix/suffix)", RTRIM$(AI_STYLES(idx%).argsExtra), "--style ega")
-            AI_STYLES(idx%).argsExtra = _TRIM$(txt$)
-        END IF
-        IF AI_DLG_field%(ctx, fldX%, yDesc%, fldW%, "Desc", RTRIM$(AI_STYLES(idx%).descText)) THEN
-            txt$                     = DRAW_input_box$("Description", "What this style is for", RTRIM$(AI_STYLES(idx%).descText), "")
-            AI_STYLES(idx%).descText = _TRIM$(txt$)
-        END IF
-        IF AI_DLG_field%(ctx, fldX%, ySeed%, fldW%, "Seed", _TRIM$(STR$(AI_STYLES(idx%).seedVal))) THEN
-            txt$                    = DRAW_input_box$("Style Seed", "Seed to force for this style (0 = don't)", _TRIM$(STR$(AI_STYLES(idx%).seedVal)), "0")
-            AI_STYLES(idx%).seedVal = VAL(_TRIM$(txt$))
-        END IF
-
-        DIALOG_draw_button_role ctx, dlgW% - padX% - 90, yBtns%, 90, 20, "DONE", DLG_BTN_PLAIN
-        IF DIALOG_hit%(ctx, dlgW% - padX% - 90, yBtns%, 90, 20) THEN ctx.done = TRUE
-
-        DIALOG_blit ctx
-        _LIMIT CFG.FPS_DIALOG%
-    LOOP UNTIL ctx.done
-
-    DIALOG_cleanup ctx
-END SUB
-
-
-''
-' Editor for one prompt preset.
-' @param idx INTEGER - 1-based prompt index
-'
-SUB AI_DLG_edit_prompt_preset (idx AS INTEGER)
-    IF idx% < 1 OR idx% > AI_PROMPT_COUNT% THEN EXIT SUB
-
-    DIM ctx  AS DIALOG_CTX
-    DIM dlgW AS INTEGER : dlgW% = 320
-    DIM dlgH AS INTEGER : dlgH% = 110
-    DIALOG_init ctx, dlgW%, dlgH%
-
-    DIM hdrH AS INTEGER : hdrH% = THEME.DIALOG_title_height% + 4
-    DIM rowH AS INTEGER : rowH% = 18
-    DIM padX AS INTEGER : padX% = 10
-    DIM fldX AS INTEGER : fldX% = 62
-    DIM fldW AS INTEGER : fldW% = dlgW% - fldX% - padX%
-
-    DIM yName AS INTEGER : yName% = hdrH% + 6
-    DIM yText AS INTEGER : yText% = yName% + rowH%
-    DIM yBtns AS INTEGER : yBtns% = dlgH% - 26
-
-    DIM k   AS LONG
-    DIM txt AS STRING
-
-    DO
-        DIALOG_poll_mouse ctx
-        k& = _KEYHIT
-        IF k& = 27 OR k& = 13 THEN ctx.done = TRUE
-
-        DIALOG_draw_frame ctx, "AI - Edit Prompt Preset"
-
-        IF AI_DLG_field%(ctx, fldX%, yName%, fldW%, "Name", RTRIM$(AI_PROMPTS(idx%).label)) THEN
-            txt$ = DRAW_input_box$("Preset Name", "Short label for this preset", RTRIM$(AI_PROMPTS(idx%).label), "dungeon tileset")
-            IF LEN(_TRIM$(txt$)) > 0 THEN AI_PROMPTS(idx%).label = _TRIM$(txt$)
-        END IF
-        IF AI_DLG_field%(ctx, fldX%, yText%, fldW%, "Text", RTRIM$(AI_PROMPTS(idx%).textBody)) THEN
-            txt$                      = DRAW_input_box$("Preset Text", "Prompt text", RTRIM$(AI_PROMPTS(idx%).textBody), "a fierce dragon")
-            AI_PROMPTS(idx%).textBody = _TRIM$(txt$)
-        END IF
-
-        DIALOG_draw_button_role ctx, dlgW% - padX% - 90, yBtns%, 90, 20, "DONE", DLG_BTN_PLAIN
-        IF DIALOG_hit%(ctx, dlgW% - padX% - 90, yBtns%, 90, 20) THEN ctx.done = TRUE
-
-        DIALOG_blit ctx
-        _LIMIT CFG.FPS_DIALOG%
-    LOOP UNTIL ctx.done
-
-    DIALOG_cleanup ctx
-END SUB
-
-
-''
-' List manager shared by tools, styles and prompts: a scrollable list with
-' Add / Edit / Remove. listKind: 1 = tools, 2 = styles, 3 = prompts.
-' @param listKind INTEGER - Which collection to manage
-'
-SUB AI_DLG_manage_list (listKind AS INTEGER)
-    DIM ctx  AS DIALOG_CTX
-    DIM dlgW AS INTEGER : dlgW% = 300
-    DIM dlgH AS INTEGER : dlgH% = 220
-    DIALOG_init ctx, dlgW%, dlgH%
-
-    DIM hdrH  AS INTEGER : hdrH% = THEME.DIALOG_title_height% + 4
-    DIM padX  AS INTEGER : padX% = 10
-    DIM rowH  AS INTEGER : rowH% = 14
-    DIM listY AS INTEGER : listY% = hdrH% + 6
-    DIM listH AS INTEGER : listH% = 120
-    DIM yBtns AS INTEGER : yBtns% = dlgH% - 26
-    DIM yOps  AS INTEGER : yOps% = listY% + listH% + 6
-
-    DIM titleTxt AS STRING
-    SELECT CASE listKind%
-        CASE 1    : titleTxt$ = "AI - Generator Tools"
-        CASE 2    : titleTxt$ = "AI - Style Editor"
-        CASE ELSE : titleTxt$ = "AI - Prompt Editor"
+FUNCTION AIW_word_about$ (w AS STRING)
+    DIM r AS STRING, k AS STRING
+    k = w: IF LEN(k) = 4 _ANDALSO LEFT$(k, 2) = "sc" THEN k = MID$(k, 3)
+    SELECT CASE k
+        CASE "prompt": r = "THE PROMPT, WITH THE STYLE'S TEXT"
+        CASE "style": r = "THE STYLE'S NAME"
+        CASE "seed": r = "THE SEED"
+        CASE "outdir": r = "THE FOLDER THE PROGRAM MUST WRITE ITS PNG IN"
+        CASE "outname": r = "THE PNG'S NAME, WITHOUT .PNG"
+        CASE "if": r = "THE IMAGE'S FILE NAME"
+        CASE "id": r = "THE IMAGE'S FOLDER"
+        CASE "iw": r = "THE IMAGE'S WIDTH"
+        CASE "ih": r = "THE IMAGE'S HEIGHT"
+        CASE "sw": r = "THE SELECTION'S WIDTH"
+        CASE "sh": r = "THE SELECTION'S HEIGHT"
+        CASE "bw": r = "THE BRUSH'S WIDTH"
+        CASE "bh": r = "THE BRUSH'S HEIGHT"
+        CASE "gw": r = "THE GRID'S WIDTH"
+        CASE "gh": r = "THE GRID'S HEIGHT"
+        CASE "pal": r = "THE PALETTE'S NAME"
+        CASE "numpal": r = "COLORS IN THE PALETTE"
+        CASE "numlayers": r = "HOW MANY LAYERS"
+        CASE "lidx": r = "THE CURRENT LAYER'S NUMBER"
+        CASE "lname": r = "THE CURRENT LAYER'S NAME"
+        CASE "lw": r = "THE LAYER'S WIDTH"
+        CASE "lh": r = "THE LAYER'S HEIGHT"
+        CASE "lx": r = "THE LAYER'S X"
+        CASE "ly": r = "THE LAYER'S Y"
+        CASE "fg": r = "FG, AS HEX"
+        CASE "bg": r = "BG, AS HEX"
+        CASE "pmode": r = "THE LAYER'S BLEND MODE"
+        CASE "tool": r = "THE TOOL IN USE"
+        CASE "px": r = "THE POINTER'S X"
+        CASE "py": r = "THE POINTER'S Y"
+        CASE "font": r = "THE FONT"
+        CASE "fsize": r = "THE FONT'S SIZE"
+        CASE "fontfile": r = "THE FONT'S FILE"
+        CASE "dimg": r = "A PNG OF THE WHOLE PICTURE"
+        CASE "limg": r = "A PNG OF THE CURRENT LAYER"
+        CASE "bimg": r = "A PNG OF THE BRUSH"
+        CASE "mask": r = "A PNG OF THE SELECTION, WHITE ON BLACK"
     END SELECT
-
-    DIM sel     AS INTEGER : sel% = 1
-    DIM scroll  AS INTEGER : scroll% = 0
-    DIM k       AS LONG
-    DIM i       AS INTEGER
-    DIM total   AS INTEGER
-    DIM rowsFit AS INTEGER : rowsFit% = listH% \ rowH%
-    DIM entry   AS STRING
-    DIM fontH   AS INTEGER
-
-    DO
-        DIALOG_poll_mouse ctx
-        k& = _KEYHIT
-        IF k& = 27 THEN ctx.done = TRUE
-
-        SELECT CASE listKind%
-            CASE 1    : total% = AI_TOOL_COUNT%
-            CASE 2    : total% = AI_STYLE_COUNT%
-            CASE ELSE : total% = AI_PROMPT_COUNT%
-        END SELECT
-        IF sel% > total% THEN sel% = total%
-        IF sel% < 1 THEN sel% = 1
-
-        DIALOG_draw_frame ctx, titleTxt$
-
-        ' --- List box ---
-        LINE (padX%, listY%)-(dlgW% - padX%, listY% + listH%), THEME.DIALOG_list_bg~&, BF
-        LINE (padX%, listY%)-(dlgW% - padX%, listY% + listH%), THEME.DIALOG_list_border~&, B
-
-        IF ctx.mwheel <> 0 THEN
-            scroll% = scroll% + ctx.mwheel
-            IF scroll% < 0 THEN scroll% = 0
-            IF scroll% > total% - rowsFit% THEN scroll% = total% - rowsFit%
-            IF scroll% < 0 THEN scroll% = 0
-        END IF
-
-        fontH% = DIALOG_font_height%(ctx)
-        FOR i% = 0 TO rowsFit% - 1
-            DIM entryIdx AS INTEGER
-            entryIdx% = scroll% + i% + 1
-            IF entryIdx% > total% THEN EXIT FOR
-
-            DIM rowY AS INTEGER
-            rowY% = listY% + 2 + i% * rowH%
-
-            SELECT CASE listKind%
-                CASE 1 : entry$ = RTRIM$(AI_TOOLS(entryIdx%).toolName)
-                CASE 2
-                    entry$ = RTRIM$(AI_STYLES(entryIdx%).styleName)
-                    IF LEN(RTRIM$(AI_STYLES(entryIdx%).toolName)) > 0 THEN entry$ = entry$ + "  [" + RTRIM$(AI_STYLES(entryIdx%).toolName) + "]"
-                CASE ELSE : entry$ = RTRIM$(AI_PROMPTS(entryIdx%).label)
-            END SELECT
-
-            IF entryIdx% = sel% THEN
-                LINE (padX% + 1, rowY% - 1)-(dlgW% - padX% - 1, rowY% + rowH% - 2), THEME.DIALOG_list_sel_bg~&, BF
-                COLOR THEME.DIALOG_list_sel_fg~&
-            ELSE
-                COLOR THEME.DIALOG_list_fg~&
-            END IF
-            _UPRINTSTRING (padX% + 4, rowY%), entry$
-
-            IF DIALOG_hit%(ctx, padX%, rowY% - 1, dlgW% - padX% * 2, rowH%) THEN sel% = entryIdx%
-        NEXT i%
-
-        ' --- Add / Edit / Remove ---
-        DIALOG_draw_button_role ctx, padX%, yOps%, 60, 16, "ADD", DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, padX% + 66, yOps%, 60, 16, "EDIT", DLG_BTN_PLAIN
-        DIALOG_draw_button_role ctx, padX% + 132, yOps%, 60, 16, "REMOVE", DLG_BTN_PLAIN
-
-        IF DIALOG_hit%(ctx, padX%, yOps%, 60, 16) THEN
-            DIM newIdx AS INTEGER
-            SELECT CASE listKind%
-                CASE 1    : newIdx% = AI_tool_alloc%
-                CASE 2    : newIdx% = AI_style_alloc%
-                CASE ELSE : newIdx% = AI_prompt_alloc%
-            END SELECT
-            IF newIdx% > 0 THEN
-                sel% = newIdx%
-                SELECT CASE listKind%
-                    CASE 1    : AI_DLG_edit_tool newIdx%
-                    CASE 2    : AI_DLG_edit_style newIdx%
-                    CASE ELSE : AI_DLG_edit_prompt_preset newIdx%
-                END SELECT
-            END IF
-        END IF
-
-        IF DIALOG_hit%(ctx, padX% + 66, yOps%, 60, 16) AND total% > 0 THEN
-            SELECT CASE listKind%
-                CASE 1    : AI_DLG_edit_tool sel%
-                CASE 2    : AI_DLG_edit_style sel%
-                CASE ELSE : AI_DLG_edit_prompt_preset sel%
-            END SELECT
-        END IF
-
-        IF DIALOG_hit%(ctx, padX% + 132, yOps%, 60, 16) AND total% > 0 THEN
-            SELECT CASE listKind%
-                CASE 1    : AI_tool_remove sel%
-                CASE 2    : AI_style_remove sel%
-                CASE ELSE : AI_prompt_remove sel%
-            END SELECT
-            IF sel% > 1 THEN sel% = sel% - 1
-        END IF
-
-        ' --- Close (saves) ---
-        DIALOG_draw_button_role ctx, dlgW% - padX% - 90, yBtns%, 90, 20, "CLOSE", DLG_BTN_PLAIN
-        IF DIALOG_hit%(ctx, dlgW% - padX% - 90, yBtns%, 90, 20) THEN ctx.done = TRUE
-
-        DIALOG_blit ctx
-        _LIMIT CFG.FPS_DIALOG%
-    LOOP UNTIL ctx.done
-
-    DIALOG_cleanup ctx
-    AI_config_save
-END SUB
-
+    IF k <> w THEN r = r + ", TIMES THE SCREEN'S SCALE"
+    AIW_word_about$ = r
+END FUNCTION
 
 ''
-' Macro quick reference: every macro, what it means, and what it expands to
-' RIGHT NOW against the current document. Values come from DRAW_InfoParser$
-' itself, so the table can never drift from what the generator will actually
-' receive.
-'
-' Opened by the [?] buttons on the tool and style editors. It is a modal, so
-' the editor behind it is paused; it stays up until CLOSE or ESC. Positioned
-' to the right of centre so the editor's fields stay visible beside it.
-'
-SUB AI_DLG_macro_ref ()
-    ' code / description pairs — order groups related macros together
-    DIM codes(1 TO 50) AS STRING
-    DIM descs(1 TO 50) AS STRING
-    DIM n AS INTEGER
+' A template with its words filled in as they are now, for showing: no picture is written, and what
+' only a run knows stays a word in ( ).
+FUNCTION AIW_fill$ (t AS STRING)
+    DIM r AS STRING, i AS INTEGER, w AS STRING, was AS STRING
+    r = t
+    FOR i = 0 TO 5
+        w = VEC_word$("outdir outname limg dimg bimg mask", i)
+        r = AI_replace$(r, "{" + w + "}", "(" + w + ")"): r = AI_replace$(r, "{" + UCASE$(w) + "}", "(" + w + ")")
+    NEXT i
+    was = AI_JOB.outDir: AI_JOB.outDir = ""
+    r = DRAW_InfoParser$(r)
+    AI_JOB.outDir = was
+    AIW_fill$ = r
+END FUNCTION
 
-    codes(1)  = "{prompt}"    : descs(1) = "Prompt (style applied)"
-    codes(2)  = "{style}"     : descs(2) = "Selected style name"
-    codes(3)  = "{seed}"      : descs(3) = "Seed for this run"
-    codes(4)  = "{outdir}"    : descs(4) = "Where the tool MUST write"
-    codes(5)  = "{outname}"   : descs(5) = "Output filename base"
-    codes(6)  = "{if}"        : descs(6) = "Image filename"
-    codes(7)  = "{id}"        : descs(7) = "Image directory"
-    codes(8)  = "{iw}"        : descs(8) = "Image width"
-    codes(9)  = "{ih}"        : descs(9) = "Image height"
-    codes(10) = "{sw}"        : descs(10) = "Selection width"
-    codes(11) = "{sh}"        : descs(11) = "Selection height"
-    codes(12) = "{bw}"        : descs(12) = "Brush width"
-    codes(13) = "{bh}"        : descs(13) = "Brush height"
-    codes(14) = "{gw}"        : descs(14) = "Grid width"
-    codes(15) = "{gh}"        : descs(15) = "Grid height"
-    codes(16) = "{pal}"       : descs(16) = "Palette name"
-    codes(17) = "{numpal}"    : descs(17) = "Colors in palette"
-    codes(18) = "{numlayers}" : descs(18) = "Layer count"
-    codes(19) = "{lidx}"      : descs(19) = "Current layer index"
-    codes(20) = "{lname}"     : descs(20) = "Current layer name"
-    codes(21) = "{lw}"        : descs(21) = "Layer width"
-    codes(22) = "{lh}"        : descs(22) = "Layer height"
-    codes(23) = "{lx}"        : descs(23) = "Layer X"
-    codes(24) = "{ly}"        : descs(24) = "Layer Y"
-    codes(25) = "{fg}"        : descs(25) = "Foreground color hex"
-    codes(26) = "{bg}"        : descs(26) = "Background color hex"
-    codes(27) = "{pmode}"     : descs(27) = "Layer blend mode"
-    codes(28) = "{tool}"      : descs(28) = "Active tool"
-    codes(29) = "{px}"        : descs(29) = "Pointer X"
-    codes(30) = "{py}"        : descs(30) = "Pointer Y"
-    codes(31) = "{font}"      : descs(31) = "Active font"
-    codes(32) = "{fsize}"     : descs(32) = "Font size"
-    codes(33) = "{fontfile}"  : descs(33) = "Path to font file"
-    codes(34) = "{dimg}"      : descs(34) = "Flattened doc PNG (steering)"
-    ' Screen-scaled twins: same value multiplied by the display scale
-    codes(35) = "{sciw}"      : descs(35) = "Image width x screen scale"
-    codes(36) = "{scih}"      : descs(36) = "Image height x screen scale"
-    codes(37) = "{scsw}"      : descs(37) = "Selection width x scale"
-    codes(38) = "{scsh}"      : descs(38) = "Selection height x scale"
-    codes(39) = "{sclw}"      : descs(39) = "Layer width x scale"
-    codes(40) = "{sclh}"      : descs(40) = "Layer height x scale"
-    codes(41) = "{sclx}"      : descs(41) = "Layer X x scale"
-    codes(42) = "{scly}"      : descs(42) = "Layer Y x scale"
-    codes(43) = "{scbw}"      : descs(43) = "Brush width x scale"
-    codes(44) = "{scbh}"      : descs(44) = "Brush height x scale"
-    codes(45) = "{scgw}"      : descs(45) = "Grid width x scale"
-    codes(46) = "{scgh}"      : descs(46) = "Grid height x scale"
-    codes(47) = "{scpx}"      : descs(47) = "Pointer X x scale"
-    codes(48) = "{scpy}"      : descs(48) = "Pointer Y x scale"
-    codes(49) = "{limg}"      : descs(49) = "Current layer PNG (steering)"
-    codes(50) = "{mask}"      : descs(50) = "Selection PNG, white on black"
-    n%        = 50
+''
+' The command GENERATE would run now.
+FUNCTION AIW_command$ ()
+    DIM p0 AS STRING, s0 AS STRING, d0 AS LONG, r AS STRING
+    IF AIW.tool < 1 _ORELSE AIW.tool > AI_TOOL_COUNT% THEN EXIT FUNCTION
+    p0 = AI_LAST_PROMPT$: s0 = AI_LAST_STYLE$: d0 = AI_LAST_SEED&
+    AI_LAST_PROMPT$ = AI_compose_prompt$(AI_flatten_lines$(AIW.prompt), AIW.style)
+    AI_LAST_STYLE$ = "": IF AIW.style > 0 THEN AI_LAST_STYLE$ = AI_DLG_style_name$(AIW.style)
+    AI_LAST_SEED& = AIW.seed
+    r = _TRIM$(AI_TOOLS(AIW.tool).exePath) + " " + AIW_fill$(_TRIM$(AI_TOOLS(AIW.tool).argsTmpl))
+    IF AIW.style > 0 _ANDALSO AIW.style <= AI_STYLE_COUNT% THEN IF LEN(_TRIM$(AI_STYLES(AIW.style).argsExtra)) THEN r = r + " " + AIW_fill$(_TRIM$(AI_STYLES(AIW.style).argsExtra))
+    AI_LAST_PROMPT$ = p0: AI_LAST_STYLE$ = s0: AI_LAST_SEED& = d0
+    AIW_command$ = r
+END FUNCTION
 
-    DIM ctx  AS DIALOG_CTX
-    DIM dlgW AS INTEGER : dlgW% = 340
-    DIM dlgH AS INTEGER : dlgH% = 270
-    DIALOG_init ctx, dlgW%, dlgH%
+FUNCTION AIW_opt$ (v AS INTEGER, t AS STRING)
+    AIW_opt$ = "<option value='" + _TOSTR$(v) + "'>" + UX_html_text$(t) + "</option>"
+END FUNCTION
 
-    ' Nudge right of centre so the dialog underneath stays readable
-    ctx.x = ctx.x + 120
-    IF ctx.x + dlgW% > SCRN.w& THEN ctx.x = SCRN.w& - dlgW% - 4
+FUNCTION AIW_row$ (lbl AS STRING, inner AS STRING, status AS STRING)
+    AIW_row$ = "<div class='row' status='" + status + "'><span class='lbl'>" + lbl + "</span>" + inner + "</div>"
+END FUNCTION
 
-    DIM hdrH    AS INTEGER : hdrH% = THEME.DIALOG_title_height% + 4
-    DIM padX    AS INTEGER : padX% = 8
-    DIM rowH    AS INTEGER : rowH% = 11
-    DIM noteY   AS INTEGER : noteY% = hdrH% + 3
-    DIM listY   AS INTEGER : listY% = hdrH% + 34
-    DIM listH   AS INTEGER : listH% = dlgH% - listY% - 34
-    DIM yBtns   AS INTEGER : yBtns% = dlgH% - 26
-    DIM rowsFit AS INTEGER : rowsFit% = listH% \ rowH%
-
-    DIM scroll AS INTEGER : scroll% = 0
-    DIM i      AS INTEGER
-    DIM k      AS LONG
-    DIM colX2  AS INTEGER : colX2% = padX% + 72
-    DIM colX3  AS INTEGER : colX3% = padX% + 210
-
+FUNCTION AIW_html$ ()
+    DIM h AS STRING, q AS STRING, i AS INTEGER, m AS STRING, w AS STRING, tls AS STRING
+    q = CHR$(34)
+    FOR i = 1 TO AI_TOOL_COUNT%: tls = tls + AIW_opt$(i, RTRIM$(AI_TOOLS(i).toolName)): NEXT i
+    h = "<style>" + UXW_css$ + " form { padding: 0; } #TABS { display: flex; flex-direction: row; padding: 5px 8px 0 8px; flex: 0 0 auto; }" + _
+        " .tab { padding: 3px 9px; margin-right: 2px; border: 1px solid var(--theme-dialog-divider); color: var(--theme-dialog-label-fg); text-decoration: none; background-color: var(--theme-dialog-field-bg); } .tab.on { color: #ffff80; background-color: var(--theme-dialog-bg); }" + _
+        " .left { flex: 1 1 0; padding: 6px 10px; } .right { flex: 0 0 246px; padding: 6px 10px; } #PROMPT { width: 100%; height: 110px; margin: 3px 0 4px 0; flex: 0 0 auto; }" + _
+        " .fold { color: var(--theme-dialog-label-fg); text-decoration: none; margin: 6px 0 3px 0; cursor: pointer; } .cmd { background-color: #000000; color: #a0ffa0; padding: 5px; flex: 1 1 0; min-height: 0; overflow: auto; }" + _
+        " .row > input[type=number] { flex: 0 0 58px; } .row > .x { flex: 0 0 auto; margin: 0 5px; } .dim { color: var(--theme-dialog-toggle-fg); } .big { color: #ffb060; }" + _
+        " .pg { width: 66px; flex: 0 0 66px; margin-right: 12px; } .pr { display: flex; flex-direction: row; } .pc { width: 20px; padding: 2px 0; text-align: center; margin: 1px; border: 1px solid var(--theme-dialog-divider); background-color: var(--theme-dialog-field-bg); color: var(--theme-dialog-label-fg); text-decoration: none; } .pc.on { background-color: #46648c; color: #ffffff; }" + _
+        " .xy { flex: 1 1 0; } .chk { margin: 4px 0; }"
+    h = h + " #LIST { flex: 0 0 150px; overflow: auto; background-color: var(--theme-dialog-field-bg); } .it { display: block; padding: 4px 8px; color: var(--theme-dialog-label-fg); text-decoration: none; } .it:hover { background-color: #ffffff22; } .it.on { background-color: #46648c; color: #ffffff; }" + _
+        " .ed { flex: 1 1 0; padding: 6px 10px; min-width: 0; overflow: auto; } .ed textarea { width: 100%; height: 66px; margin: 3px 0; flex: 0 0 auto; } .ed .long { height: 170px; } .ed .row > .lbl { flex: 0 0 74px; }" + _
+        " #WORDS { display: block; margin-top: 4px; } .w { display: inline-block; padding: 1px 5px; margin: 0 3px 3px 0; border: 1px solid var(--theme-dialog-divider); color: var(--theme-dialog-label-fg); text-decoration: none; background-color: var(--theme-dialog-field-bg); } .w:hover { color: #ffff80; }" + _
+        " .none { padding: 14px; } .foot { margin: 0; padding: 7px 8px; } .foot .first { margin-left: 0; } .foot .say { margin: 0 8px; }</style>"
+    h = h + "<form id='AI'><div id='TABS'></div>"
+    ' GENERATE
+    h = h + "<div class='main' show-if=" + q + "PAGE = '0'" + q + "><div class='col left'><div>PROMPT</div><textarea id='PROMPT' name='PROMPT' maxlength='510' placeholder='WHAT SHOULD IT DRAW?' status='CTRL+ENTER GENERATES'></textarea>"
+    m = "<select name='SAVED'><option value='0'>PICK A PROMPT...</option>"
+    FOR i = 1 TO AI_PROMPT_COUNT%: m = m + AIW_opt$(i, RTRIM$(AI_PROMPTS(i).label)): NEXT i
+    h = h + AIW_row$("SAVED", m + "</select><button id='KEEP'>KEEP THIS ONE</button>", "YOUR SAVED PROMPTS (THE PROMPTS TAB)")
+    h = h + AIW_row$("TOOL", "<select name='TOOL'>" + _IIF(AI_TOOL_COUNT% = 0, "<option value='0'>NONE: ADD ONE IN TOOLS</option>", tls) + "</select>", "THE PROGRAM THAT DRAWS (THE TOOLS TAB)")
+    m = "<select name='STYLE'><option value='0'>NONE</option>"
+    FOR i = 1 TO AI_STYLE_COUNT%: m = m + AIW_opt$(i, RTRIM$(AI_STYLES(i).styleName)): NEXT i
+    h = h + AIW_row$("STYLE", m + "</select>", "THE LOOK (THE STYLES TAB)") + "<div class='dim' show-if=" + q + "STYLE_T <> ''" + q + ">{STYLE_T}</div>"
+    h = h + "<a id='SHOWCMD' class='fold' status='WHAT DRAW RUNS WHEN YOU GENERATE'>{FOLD} SHOW COMMAND</a><div class='cmd' show-if=" + q + "FOLD = '-'" + q + ">{COMMAND}</div></div>"
+    h = h + "<div class='col right'>" + AIW_row$("SIZE", "<input type='number' name='GW' min='1' max='8192'><span class='x'>X</span><input type='number' name='GH' min='1' max='8192'>", "IN PIXELS. SUMS WORK: 320/2")
+    h = h + "<div class='row'><span class='lbl'></span><button id='SZIMAGE' status='AS LARGE AS THE IMAGE'>IMAGE</button><button id='SZSEL' enable-if='HASSEL' status='AS LARGE AS THE SELECTION, AND WHERE IT IS'>SELECTION</button>" + _
+        _IIF(SCRN.displayScale% > 1, "<button id='SZSCREEN' status='THE IMAGE AS LARGE AS THE SCREEN SHOWS IT'>IMAGE X " + _TOSTR$(SCRN.displayScale%) + "</button>", "") + "</div>"
+    h = h + "<div class='big' show-if=" + q + "GW * GH > 1048576" + q + ">LARGE: SOME TOOLS CANNOT MAKE THIS</div>"
+    h = h + "<div class='row' status='WHERE THE PICTURE GOES'><span class='lbl'>POSITION</span><div id='POSG' class='pg'></div><div class='xy'><div class='row'><span class='x'>X</span><input type='number' name='GX' min='-9999' max='32000'></div><div class='row'><span class='x'>Y</span><input type='number' name='GY' min='-9999' max='32000'></div></div></div>"
+    h = h + AIW_row$("SEED", "<input type='number' name='SEED' min='1' max='2147483646'><button id='RANDOM'>RANDOM</button>", "THE SAME SEED AND PROMPT MAKE THE SAME PICTURE")
+    h = h + "<div class='chk'><label status='OFF: A NEW SEED EACH TIME'><input type='checkbox' name='USESEED'> USE THE SEED</label></div>"
+    h = h + AIW_row$("COUNT", "<input type='number' name='COUNT' min='1' max='" + _TOSTR$(AI_MAX_BATCH) + "'><span class='x dim' show-if='COUNT > 1'>ONE SEED EACH</span>", "HOW MANY PICTURES, EACH ON ITS OWN LAYER")
+    h = h + "<div class='row' show-if='COUNT > 1' status='THE GROUP THEIR LAYERS GO IN'><span class='lbl'>GROUP</span><input type='text' name='GROUP' maxlength='32'></div></div></div>"
+    ' TOOLS / STYLES / PROMPTS: a list at the left, the fields of the one picked at the right
+    h = h + "<div class='main' show-if=" + q + "PAGE <> '0'" + q + "><div id='LIST'></div>"
+    h = h + "<div class='col ed' show-if=" + q + "PAGE = '1' AND ANY <> '0'" + q + ">" + AIW_row$("NAME", "<input type='text' name='TNAME' maxlength='48'>", "THE NAME IN THE TOOL LIST") + _
+        AIW_row$("PROGRAM", "<input type='text' name='TEXE' maxlength='256'><button id='PICKEXE'>...</button>", "THE PROGRAM DRAW RUNS") + AIW_row$("FOLDER", "<input type='text' name='TDIR' maxlength='256'><button id='PICKDIR'>...</button>", "THE FOLDER IT RUNS IN") + _
+        "<div class='big' show-if=" + q + "TNOTE <> ''" + q + ">{TNOTE}</div><div>ARGUMENTS</div><textarea name='TARGS' maxlength='510'></textarea></div>"
+    h = h + "<div class='col ed' show-if=" + q + "PAGE = '2' AND ANY <> '0'" + q + ">" + AIW_row$("NAME", "<input type='text' name='SNAME' maxlength='48'>", "THE NAME IN THE STYLE LIST") + _
+        AIW_row$("FOR", "<select name='STOOL'><option value='0'>ANY TOOL</option>" + tls + "</select>", "THE TOOL THIS STYLE BELONGS TO") + AIW_row$("BEFORE", "<input type='text' name='SPRE' maxlength='256'>", "TEXT BEFORE THE PROMPT") + _
+        AIW_row$("AFTER", "<input type='text' name='SSUF' maxlength='256'>", "TEXT AFTER THE PROMPT") + AIW_row$("ABOUT", "<input type='text' name='SDESC' maxlength='128'>", "WHAT THE STYLE IS FOR") + _
+        AIW_row$("SEED", "<input type='number' name='SSEED' min='0' max='2147483646'><span class='x dim'>0 = NONE OF ITS OWN</span>", "A SEED THIS STYLE ALWAYS USES") + "<div>ARGUMENTS</div><textarea name='SARGS' maxlength='256'></textarea></div>"
+    h = h + "<div class='col ed' show-if=" + q + "PAGE = '3' AND ANY <> '0'" + q + ">" + AIW_row$("NAME", "<input type='text' name='PNAME' maxlength='48'>", "THE NAME IN THE SAVED LIST") + "<div>PROMPT</div><textarea class='long' name='PTEXT' maxlength='510'></textarea></div>"
+    h = h + "<div class='none' show-if=" + q + "ANY = '0'" + q + ">NOTHING HERE YET: ADD</div></div>"
+    h = h + "<div id='WORDS' show-if=" + q + "(PAGE = '1' OR PAGE = '2') AND ANY <> '0'" + q + " style='flex: 0 0 auto; padding: 0 10px 4px 160px;'></div>"
+    ' the foot
+    h = h + "<div class='foot'><button id='GENERATE' class='first' show-if=" + q + "PAGE = '0'" + q + " enable-if=" + q + "ERR = ''" + q + " status='CTRL+ENTER'>GENERATE</button><button id='SURPRISE' show-if=" + q + "PAGE = '0'" + q + " status='A STYLE, A SAVED PROMPT AND A SEED BY CHANCE'>SURPRISE ME</button>" + _
+        "<button id='ADD' class='first' show-if=" + q + "PAGE <> '0'" + q + ">ADD</button><button id='REMOVE' show-if=" + q + "PAGE <> '0'" + q + " enable-if=" + q + "ANY <> '0'" + q + ">REMOVE</button>" + _
+        "<span class='say bad' show-if=" + q + "ERR <> ''" + q + ">{ERR}</span><span class='say' show-if=" + q + "ERR = ''" + q + ">{HINT}</span>" + _
+        "<button id='OK' show-if=" + q + "PAGE <> '0'" + q + " enable-if=" + q + "ERR = ''" + q + " status='KEEP THE CHANGES'>OK</button><button id='CANCEL' status='EVERYTHING AS IT WAS (ESC)'>CANCEL</button></div>"
+    i = 0
     DO
-        DIALOG_poll_mouse ctx
-        k& = _KEYHIT
-        IF k& = 27 OR k& = 13 THEN ctx.done = TRUE
-        IF k& = 18432 THEN scroll% = scroll% - 1          ' up arrow
-        IF k& = 20480 THEN scroll% = scroll% + 1          ' down arrow
+        w = VEC_word$("ERR HINT PAGE ANY FOLD COMMAND STYLE_T TNOTE HASSEL", i): i = i + 1
+        IF LEN(w) = 0 THEN EXIT DO
+        h = h + "<input type='hidden' name='" + w + "' value=''>"
+    LOOP
+    AIW_html$ = h + "</form>"
+END FUNCTION
 
-        DIALOG_draw_frame ctx, "AI - Macro Reference"
+FUNCTION AIW_count% (page AS INTEGER)
+    SELECT CASE page
+        CASE 1: AIW_count% = AI_TOOL_COUNT%
+        CASE 2: AIW_count% = AI_STYLE_COUNT%
+        CASE 3: AIW_count% = AI_PROMPT_COUNT%
+    END SELECT
+END FUNCTION
 
-        ' How-to note: casing shorthand + the trimming guarantee
-        COLOR THEME.DIALOG_section_fg~&
-        _UPRINTSTRING (padX%, noteY%), "{pal} = as-is    {PAL} = UPPERCASE    {pal:slug} = cli-safe"
-        COLOR THEME.DIALOG_label_fg~&
-        _UPRINTSTRING (padX%, noteY% + 9), "Trimmed of whitespace.  sc* = same value x screen scale."
+FUNCTION AIW_name$ (page AS INTEGER, i AS INTEGER)
+    SELECT CASE page
+        CASE 1: AIW_name$ = RTRIM$(AI_TOOLS(i).toolName)
+        CASE 2: AIW_name$ = RTRIM$(AI_STYLES(i).styleName)
+        CASE 3: AIW_name$ = RTRIM$(AI_PROMPTS(i).label)
+    END SELECT
+END FUNCTION
 
-        ' Column headings
-        COLOR THEME.DIALOG_list_header_fg~&
-        _UPRINTSTRING (padX%, listY% - 12), "MACRO"
-        _UPRINTSTRING (colX2%, listY% - 12), "MEANING"
-        _UPRINTSTRING (colX3%, listY% - 12), "VALUE NOW"
+''
+' The values of the page into its fields.
+SUB AIW_put ()
+    DIM i AS INTEGER
+    i = AIW.sel
+    UX_set "PAGE", _TOSTR$(AIW.page): UX_set "ANY", _TOSTR$(AIW_count%(AIW.page))
+    UX_set "HASSEL", _IIF(MARQUEE.ACTIVE% <> 0 _ANDALSO MARQUEE.BOX.w > 0 _ANDALSO MARQUEE.BOX.h > 0, "-1", "0")
+    IF AIW.page = 0 THEN
+        UX_set "PROMPT", AIW.prompt: UX_set "SAVED", _TOSTR$(AIW.saved): UX_set "TOOL", _TOSTR$(AIW.tool): UX_set "STYLE", _TOSTR$(AIW.style)
+        UX_setn "GW", AIW.w: UX_setn "GH", AIW.h: UX_setn "GX", AIW.x: UX_setn "GY", AIW.y: UX_setn "SEED", AIW.seed: UX_setn "COUNT", AIW.count
+        UX_set "USESEED", _IIF(AIW.useSeed, "-1", "0"): UX_set "GROUP", AIW.group: UX_set "FOLD", _IIF(AIW.fold, "-", "+")
+    ELSEIF i >= 1 _ANDALSO i <= AIW_count%(AIW.page) THEN
+        SELECT CASE AIW.page
+            CASE 1: UX_set "TNAME", RTRIM$(AI_TOOLS(i).toolName): UX_set "TEXE", RTRIM$(AI_TOOLS(i).exePath): UX_set "TDIR", RTRIM$(AI_TOOLS(i).workDir): UX_set "TARGS", RTRIM$(AI_TOOLS(i).argsTmpl)
+            CASE 2
+                UX_set "SNAME", RTRIM$(AI_STYLES(i).styleName): UX_set "STOOL", _TOSTR$(AI_tool_by_name%(RTRIM$(AI_STYLES(i).toolName))): UX_set "SPRE", RTRIM$(AI_STYLES(i).prefixText)
+                UX_set "SSUF", RTRIM$(AI_STYLES(i).suffixText): UX_set "SDESC", RTRIM$(AI_STYLES(i).descText): UX_setn "SSEED", AI_STYLES(i).seedVal: UX_set "SARGS", RTRIM$(AI_STYLES(i).argsExtra)
+            CASE 3: UX_set "PNAME", RTRIM$(AI_PROMPTS(i).label): UX_set "PTEXT", RTRIM$(AI_PROMPTS(i).textBody)
+        END SELECT
+    END IF
+    AIW.dirty = TRUE
+END SUB
 
-        LINE (padX%, listY% - 3)-(dlgW% - padX%, listY% - 3), THEME.DIALOG_divider~&
-
-        IF ctx.mwheel <> 0 THEN scroll% = scroll% + ctx.mwheel
-        IF scroll% > n% - rowsFit% THEN scroll% = n% - rowsFit%
-        IF scroll% < 0 THEN scroll% = 0
-
-        FOR i% = 0 TO rowsFit% - 1
-            DIM idx AS INTEGER
-            idx% = scroll% + i% + 1
-            IF idx% > n% THEN EXIT FOR
-
-            DIM rowY AS INTEGER
-            rowY% = listY% + i% * rowH%
-
-            COLOR THEME.DIALOG_list_fg~&
-            _UPRINTSTRING (padX%, rowY%), codes(idx%)
-            _UPRINTSTRING (colX2%, rowY%), descs(idx%)
-
-            ' Live value, straight from the parser the generator will use
-            DIM liveVal AS STRING
-            liveVal$ = DRAW_InfoParser$(codes(idx%))
-            IF liveVal$ = codes(idx%) THEN liveVal$ = "(set at run time)"
-            IF _PRINTWIDTH(liveVal$) > dlgW% - colX3% - padX% THEN
-                DO WHILE LEN(liveVal$) > 0 AND _PRINTWIDTH(liveVal$ + "...") > dlgW% - colX3% - padX%
-                    liveVal$ = LEFT$(liveVal$, LEN(liveVal$) - 1)
-                LOOP
-                liveVal$ = liveVal$ + "..."
-            END IF
-            COLOR THEME.DIALOG_list_fg~&
-            _UPRINTSTRING (colX3%, rowY%), liveVal$
-        NEXT i%
-
-        IF n% > rowsFit% THEN
-            COLOR THEME.DIALOG_label_fg~&
-            _UPRINTSTRING (padX%, yBtns% + 6), "MWHEEL / ARROWS to scroll  (" + _TRIM$(STR$(scroll% + 1)) + "-" + _TRIM$(STR$(scroll% + rowsFit%)) + " of " + _TRIM$(STR$(n%)) + ")"
+''
+' The fields back into the values; what follows from a change of them.
+SUB AIW_take ()
+    DIM i AS INTEGER, t AS INTEGER, x AS INTEGER, y AS INTEGER, a AS STRING, b AS STRING
+    i = AIW.sel
+    IF AIW.page = 0 THEN
+        t = VAL(UX_get$("SAVED"))
+        IF t <> AIW.saved _ANDALSO UXW_picking% = 0 THEN
+            AIW.saved = t: AIW.dirty = TRUE
+            IF t >= 1 _ANDALSO t <= AI_PROMPT_COUNT% THEN UX_set "PROMPT", RTRIM$(AI_PROMPTS(t).textBody)
         END IF
+        AIW.prompt = UX_get$("PROMPT"): AIW.tool = VAL(UX_get$("TOOL")): AIW.style = VAL(UX_get$("STYLE"))
+        AIW.w = UX_num#("GW"): AIW.h = UX_num#("GH")
+        x = UX_num#("GX"): y = UX_num#("GY")
+        IF x <> AIW.x _ORELSE y <> AIW.y THEN AIW.at = AI_POS_CUSTOM: AIW.x = x: AIW.y = y: AIW.dirty = TRUE
+        IF AIW.at <> AI_POS_CUSTOM THEN
+            AI_DLG_preset_pos AIW.at, AIW.w, AIW.h, x, y
+            IF x <> AIW.x _ORELSE y <> AIW.y THEN AIW.x = x: AIW.y = y: UX_setn "GX", x: UX_setn "GY", y
+        END IF
+        IF AIW.seed <> UX_num#("SEED") THEN AIW.seed = UX_num#("SEED"): UX_set "USESEED", "-1" ' (a typed seed is meant to be used)
+        AIW.useSeed = (UX_get$("USESEED") = "-1"): AIW.count = UX_num#("COUNT"): AIW.group = UX_get$("GROUP")
+        EXIT SUB
+    END IF
+    IF i < 1 _ORELSE i > AIW_count%(AIW.page) THEN EXIT SUB
+    a = AIW_name$(AIW.page, i)
+    SELECT CASE AIW.page
+        CASE 1
+            b = _TRIM$(UX_get$("TNAME"))
+            IF b <> a THEN ' (the styles that belong to it go along)
+                FOR t = 1 TO AI_STYLE_COUNT%
+                    IF LEN(a) > 0 _ANDALSO RTRIM$(AI_STYLES(t).toolName) = a THEN AI_STYLES(t).toolName = b
+                NEXT t
+            END IF
+            AI_TOOLS(i).toolName = b: AI_TOOLS(i).exePath = _TRIM$(UX_get$("TEXE")): AI_TOOLS(i).workDir = _TRIM$(UX_get$("TDIR")): AI_TOOLS(i).argsTmpl = AI_flatten_lines$(UX_get$("TARGS"))
+        CASE 2
+            b = _TRIM$(UX_get$("SNAME")): t = VAL(UX_get$("STOOL"))
+            AI_STYLES(i).styleName = b: AI_STYLES(i).toolName = "": IF t >= 1 _ANDALSO t <= AI_TOOL_COUNT% THEN AI_STYLES(i).toolName = AI_TOOLS(t).toolName
+            AI_STYLES(i).prefixText = _TRIM$(UX_get$("SPRE")): AI_STYLES(i).suffixText = _TRIM$(UX_get$("SSUF")): AI_STYLES(i).descText = _TRIM$(UX_get$("SDESC"))
+            AI_STYLES(i).seedVal = UX_num#("SSEED"): AI_STYLES(i).argsExtra = AI_flatten_lines$(UX_get$("SARGS"))
+        CASE 3
+            b = _TRIM$(UX_get$("PNAME")): AI_PROMPTS(i).label = b: AI_PROMPTS(i).textBody = AI_flatten_lines$(UX_get$("PTEXT"))
+    END SELECT
+    IF b <> a THEN AIW.dirty = TRUE: AIW.stale = TRUE
+END SUB
 
-        DIALOG_draw_button_role ctx, dlgW% - padX% - 70, yBtns%, 70, 20, "CLOSE", DLG_BTN_PLAIN
-        IF DIALOG_hit%(ctx, dlgW% - padX% - 70, yBtns%, 70, 20) THEN ctx.done = TRUE
+''
+' The parts made here (tabs, list, position, words) and the lines that say something.
+SUB AIW_fill ()
+    DIM h AS STRING, i AS INTEGER, t AS STRING, e AS STRING, at AS LONG, ok AS INTEGER
+    FOR i = 0 TO 3: h = h + "<a id='PG" + _TOSTR$(i) + "' class='tab" + _IIF(AIW.page = i, " on", "") + "'>" + VEC_word$("GENERATE TOOLS STYLES PROMPTS", i) + "</a>": NEXT i
+    ok = UX_html%("TABS", h)
+    UX_set "ANY", _TOSTR$(AIW_count%(AIW.page))
+    IF AIW.page = 0 THEN
+        h = ""
+        FOR i = 0 TO 8
+            h = h + _IIF(i MOD 3 = 0, "<div class='pr'>", "") + "<a id='AT" + _TOSTR$(i) + "' class='pc" + _IIF(AIW.at = i, " on'>+", "'>.") + "</a>" + _IIF(i MOD 3 = 2, "</div>", "")
+        NEXT i
+        ok = ok AND UX_html%("POSG", h)
+        t = "": IF AIW.style > 0 _ANDALSO AIW.style <= AI_STYLE_COUNT% THEN IF LEN(_TRIM$(AI_STYLES(AIW.style).descText)) THEN t = UCASE$(_TRIM$(AI_STYLES(AIW.style).descText))
+        UX_set "STYLE_T", t
+        IF AIW.fold THEN UX_set "COMMAND", AIW_command$
+        IF AI_TOOL_COUNT% = 0 THEN e = "NO TOOL YET: ADD ONE IN TOOLS" ELSE IF LEN(_TRIM$(AIW.prompt)) = 0 THEN e = "TYPE A PROMPT FIRST"
+    ELSE
+        at = UX_scroll&("LIST", -1): h = ""
+        FOR i = 1 TO AIW_count%(AIW.page)
+            t = AIW_name$(AIW.page, i): IF LEN(t) = 0 THEN t = "(NO NAME)": e = "EACH ONE NEEDS A NAME"
+            h = h + "<a id='E" + _TOSTR$(i) + "' class='it" + _IIF(i = AIW.sel, " on", "") + "'>" + UX_html_text$(t) + "</a>"
+        NEXT i
+        ok = ok AND UX_html%("LIST", _IIF(LEN(h), h, "<div class='none'>NONE</div>"))
+        IF at > 0 THEN at = UX_scroll&("LIST", at)
+        IF AIW.page < 3 THEN
+            h = "<div class='dim'>CLICK A WORD TO PUT IT WHERE YOU WERE TYPING. \{pal} AS IT IS, \{PAL} IN CAPITALS, \{pal:slug} WITHOUT SPACES</div>"
+            FOR i = 0 TO _IIF(AIW.more, 200, AIW_WORDS - 1)
+                t = AIW_word$(i): IF LEN(t) = 0 THEN EXIT FOR
+                h = h + "<a id='W" + _TOSTR$(i) + "' class='w' status='" + UX_html_text$(AIW_word_about$(t) + AIW_word_now$(t)) + "'>\{" + t + "}</a>"
+            NEXT i
+            ok = ok AND UX_html%("WORDS", h + "<a id='MORE' class='w'>" + _IIF(AIW.more, "FEWER", "MORE...") + "</a>")
+        END IF
+        t = ""
+        IF AIW.page = 1 _ANDALSO AIW.sel >= 1 _ANDALSO AIW.sel <= AI_TOOL_COUNT% THEN
+            h = _TRIM$(AI_TOOLS(AIW.sel).exePath)
+            IF LEN(h) = 0 THEN
+                t = "NO PROGRAM YET"
+            ELSEIF (INSTR(h, "/") > 0 _ORELSE INSTR(h, "\") > 0) _ANDALSO _FILEEXISTS(h) = 0 THEN
+                t = "THERE IS NO SUCH PROGRAM"
+            END IF
+            h = _TRIM$(AI_TOOLS(AIW.sel).workDir)
+            IF LEN(t) = 0 _ANDALSO LEN(h) > 0 _ANDALSO _DIREXISTS(h) = 0 THEN t = "THERE IS NO SUCH FOLDER"
+        END IF
+        UX_set "TNOTE", t
+    END IF
+    UX_set "ERR", e
+    IF ok = 0 THEN _LOGWARN "AI: a part of its form is missing"
+    AIW.rev = AIW.rev + 1
+END SUB
 
-        DIALOG_blit ctx
-        _LIMIT CFG.FPS_DIALOG%
+''
+' ": <value>" of a word as it is now, "" = only a run knows it.
+FUNCTION AIW_word_now$ (w AS STRING)
+    DIM t AS STRING
+    IF INSTR(" prompt style seed outdir outname limg dimg bimg mask ", " " + w + " ") THEN EXIT FUNCTION
+    t = AIW_fill$("{" + w + "}")
+    IF LEN(t) > 40 THEN t = LEFT$(t, 37) + "..."
+    IF LEN(t) THEN AIW_word_now$ = ": " + t
+END FUNCTION
+
+''
+' The form again: its dropdowns name tools, styles and prompts that have changed.
+SUB AIW_reload ()
+    UXW_reload AIW_html$
+    AIW.stale = 0
+    AIW_put
+END SUB
+
+SUB AIW_goto (page AS INTEGER)
+    IF AI_PAGE_OK% = 0 THEN EXIT SUB
+    AIW.page = page: AIW.sel = 1: AIW.field = ""
+    IF AIW.tool < 1 _ORELSE AIW.tool > AI_TOOL_COUNT% THEN AIW.tool = _IIF(AI_TOOL_COUNT% > 0, 1, 0)
+    IF AIW.style > AI_STYLE_COUNT% THEN AIW.style = 0
+    IF AIW.saved > AI_PROMPT_COUNT% THEN AIW.saved = 0
+    IF page = 2 _ANDALSO AIW.style > 0 THEN AIW.sel = AIW.style
+    IF page = 1 _ANDALSO AIW.tool > 0 THEN AIW.sel = AIW.tool
+    IF AIW.stale THEN AIW_reload ELSE AIW_put
+    IF page = 0 THEN IF UX_focus%("[name=PROMPT]") = 0 THEN _LOGTRACE "AI: PROMPT did not take the keyboard"
+END SUB
+
+''
+' May the page be left (each thing has a name)?
+FUNCTION AI_PAGE_OK% ()
+    DIM i AS INTEGER
+    IF AIW.page > 0 THEN
+        FOR i = 1 TO AIW_count%(AIW.page)
+            IF LEN(AIW_name$(AIW.page, i)) = 0 THEN AIW.sel = i: AIW_put: UX_host_status "": EXIT FUNCTION
+        NEXT i
+    END IF
+    AI_PAGE_OK% = TRUE
+END FUNCTION
+
+''
+' A macro word into the field typed in last (else ARGUMENTS), where its caret is.
+SUB AIW_insert (w AS STRING)
+    DIM f AS STRING, i AS INTEGER, t AS STRING
+    f = AIW.field
+    IF INSTR(" TNAME TEXE TDIR TARGS SNAME SPRE SSUF SDESC SARGS ", " " + f + " ") = 0 THEN f = _IIF(AIW.page = 1, "TARGS", "SARGS")
+    IF UX_focus%("[name=" + f + "]") = 0 THEN EXIT SUB
+    t = "{" + w + "}"
+    FOR i = 1 TO LEN(t)
+        IF UX_key%(ASC(t, i)) = 0 THEN EXIT FOR
+    NEXT i
+END SUB
+
+SUB AIW_click (ctx AS DIALOG_CTX, tg AS STRING)
+    DIM i AS INTEGER, p AS STRING
+    SELECT CASE tg
+        CASE "OK", "GENERATE": UXW.ok = TRUE: EXIT SUB
+        CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE: EXIT SUB
+        CASE "PG0", "PG1", "PG2", "PG3": AIW_goto VAL(MID$(tg, 3)): EXIT SUB
+        CASE "SHOWCMD": AIW.fold = (AIW.fold = 0): UX_set "FOLD", _IIF(AIW.fold, "-", "+"): AIW.dirty = TRUE: EXIT SUB
+        CASE "MORE": AIW.more = (AIW.more = 0): AIW.dirty = TRUE: EXIT SUB
+        CASE "RANDOM": AIW.seed = INT(RND * 999999) + 1: UX_setn "SEED", AIW.seed: AIW.dirty = TRUE: EXIT SUB
+        CASE "SZIMAGE", "SZSCREEN"
+            AIW_image_size AIW.w, AIW.h
+            IF tg = "SZSCREEN" THEN AIW.w = _MIN(8192, AIW.w * SCRN.displayScale%): AIW.h = _MIN(8192, AIW.h * SCRN.displayScale%)
+            UX_setn "GW", AIW.w: UX_setn "GH", AIW.h: EXIT SUB
+        CASE "SZSEL"
+            AIW.w = MARQUEE.BOX.w: AIW.h = MARQUEE.BOX.h: AIW.x = MARQUEE.BOX.x: AIW.y = MARQUEE.BOX.y: AIW.at = AI_POS_CUSTOM
+            AIW_put: EXIT SUB
+        CASE "SURPRISE"
+            IF AI_STYLE_COUNT% > 0 THEN AIW.style = INT(RND * AI_STYLE_COUNT%) + 1
+            IF AI_PROMPT_COUNT% > 0 THEN AIW.saved = INT(RND * AI_PROMPT_COUNT%) + 1: AIW.prompt = RTRIM$(AI_PROMPTS(AIW.saved).textBody)
+            AIW.seed = INT(RND * 999999) + 1
+            AIW_put: EXIT SUB
+        CASE "KEEP"
+            p = AI_flatten_lines$(AIW.prompt)
+            IF LEN(p) = 0 THEN UX_host_status "THERE IS NO PROMPT TO KEEP": EXIT SUB
+            FOR i = 1 TO AI_PROMPT_COUNT%
+                IF RTRIM$(AI_PROMPTS(i).textBody) = p THEN AIW.saved = i: UX_set "SAVED", _TOSTR$(i): UX_host_status "THAT ONE IS SAVED ALREADY": EXIT SUB
+            NEXT i
+            i = AI_prompt_alloc%
+            IF i = 0 THEN UX_host_status "THE LIST IS FULL:" + STR$(AI_MAX_PROMPTS) + " PROMPTS": EXIT SUB
+            AI_PROMPTS(i).textBody = p: IF LEN(p) > 32 THEN p = _TRIM$(LEFT$(p, 29)) + "..."
+            AI_PROMPTS(i).label = p: AIW.saved = i
+            AIW_reload: UX_host_status "KEPT IN YOUR PROMPTS": EXIT SUB
+        CASE "ADD"
+            IF AI_PAGE_OK% = 0 THEN EXIT SUB
+            SELECT CASE AIW.page
+                CASE 1: i = AI_tool_alloc%
+                CASE 2: i = AI_style_alloc%
+                CASE 3: i = AI_prompt_alloc%
+            END SELECT
+            IF i = 0 THEN UX_host_status "THE LIST IS FULL": EXIT SUB
+            AIW.sel = i: AIW.stale = TRUE: AIW.field = ""
+            AIW_put: AIW_fill: UXW_focus MID$(" TNAMESNAMEPNAME", AIW.page * 5 - 3, 5): EXIT SUB
+        CASE "REMOVE"
+            SELECT CASE AIW.page
+                CASE 1: AI_tool_remove AIW.sel: IF AIW.tool >= AIW.sel THEN AIW.tool = _MAX(_IIF(AI_TOOL_COUNT% > 0, 1, 0), AIW.tool - 1)
+                CASE 2: AI_style_remove AIW.sel: IF AIW.style = AIW.sel THEN AIW.style = 0 ELSE IF AIW.style > AIW.sel THEN AIW.style = AIW.style - 1
+                CASE 3: AI_prompt_remove AIW.sel: IF AIW.saved = AIW.sel THEN AIW.saved = 0 ELSE IF AIW.saved > AIW.sel THEN AIW.saved = AIW.saved - 1
+            END SELECT
+            AIW.stale = TRUE: AIW.sel = _MAX(1, _MIN(AIW.sel, AIW_count%(AIW.page)))
+            AIW_put: EXIT SUB
+        CASE "PICKEXE", "PICKDIR"
+            POINTER_hide_for_dialog
+            IF tg = "PICKEXE" THEN p = DRAW_open_file$("The Generator's Program", CONFIG_extract_dir$(RTRIM$(AI_TOOLS(AIW.sel).exePath)), "All Files|*.*", 0) ELSE p = DRAW_choose_folder$("The Folder It Runs In", RTRIM$(AI_TOOLS(AIW.sel).workDir))
+            CALL POINTER_show_after_dialog: MOUSE_cleanup_after_dialog TRUE
+            UX_use UXW.frm
+            IF LEN(p) THEN UX_set _IIF(tg = "PICKEXE", "TEXE", "TDIR"), p: AIW.dirty = TRUE
+            EXIT SUB
+    END SELECT
+    i = VAL(MID$(tg, 2))
+    IF LEFT$(tg, 2) = "AT" THEN
+        AIW.at = VAL(MID$(tg, 3)): AIW.dirty = TRUE
+    ELSEIF LEFT$(tg, 1) = "E" _ANDALSO i > 0 THEN
+        IF AI_PAGE_OK% THEN AIW.sel = i: AIW.field = "": AIW_put
+    ELSEIF LEFT$(tg, 1) = "W" THEN
+        AIW_insert AIW_word$(i)
+    END IF
+END SUB
+
+''
+' The size a picture of the whole image has: the canvas, in the lightbox the frame.
+SUB AIW_image_size (w AS INTEGER, h AS INTEGER)
+    DIM cx AS LONG, cy AS LONG, cw AS LONG, ch AS LONG
+    w = SCRN.canvasW&: h = SCRN.canvasH&
+    IF ANIM_CV_rect%(cx, cy, cw, ch) THEN w = cw: h = ch
+END SUB
+
+''
+' The window on a page (0 GENERATE, 1 TOOLS, 2 STYLES, 3 PROMPTS), at the size and place given.
+' TRUE = GENERATE was pressed: the answers are in AI_DLG_*.
+FUNCTION AI_DLG_window% (page AS INTEGER, titleTxt AS STRING, defW AS INTEGER, defH AS INTEGER, defX AS INTEGER, defY AS INTEGER)
+    DIM ctx AS DIALOG_CTX, sig AS STRING, was AS STRING, i AS INTEGER, n1 AS INTEGER, n2 AS INTEGER, n3 AS INTEGER, seed0 AS INTEGER, l1 AS INTEGER, l2 AS INTEGER, x AS INTEGER, y AS INTEGER
+    DIM keep1(1 TO AI_MAX_TOOLS) AS AI_TOOL_OBJ, keep2(1 TO AI_MAX_STYLES) AS AI_STYLE_OBJ, keep3(1 TO AI_MAX_PROMPTS) AS AI_PROMPT_OBJ
+    n1 = AI_TOOL_COUNT%: n2 = AI_STYLE_COUNT%: n3 = AI_PROMPT_COUNT%: l1 = AI_LAST_TOOL%: l2 = AI_LAST_STYLE_IDX%
+    FOR i = 1 TO n1: keep1(i) = AI_TOOLS(i): NEXT i
+    FOR i = 1 TO n2: keep2(i) = AI_STYLES(i): NEXT i
+    FOR i = 1 TO n3: keep3(i) = AI_PROMPTS(i): NEXT i
+    AIW.page = page: AIW.sel = 1: AIW.prompt = AI_LAST_PROMPT_RAW$: AIW.saved = 0: AIW.style = AI_LAST_STYLE_IDX%
+    AIW.tool = AI_LAST_TOOL%: IF AIW.tool < 1 _ORELSE AIW.tool > n1 THEN AIW.tool = _IIF(n1 > 0, 1, 0)
+    AIW.w = defW: AIW.h = defH: AIW.x = defX: AIW.y = defY
+    ' (at the caller's place - the selection's - when there is one: a picture for a selection does not go to the corner)
+    AI_DLG_preset_pos AI_POS_TL, defW, defH, x, y
+    AIW.at = _IIF(defX = x _ANDALSO defY = y, AI_POS_TL, AI_POS_CUSTOM)
+    AIW.seed = AI_LAST_SEED&: IF AIW.seed < 1 THEN AIW.seed = INT(RND * 999999) + 1
+    seed0 = (AI_DLG_REUSE_SEED% <> 0): AI_DLG_REUSE_SEED% = FALSE
+    AIW.useSeed = (AI_USE_SEED% <> 0) _ORELSE seed0 <> 0
+    AIW.count = 1: AIW.group = "AI Batch": AIW.field = "": AIW.stale = 0: AIW.more = 0: AIW.qa = ""
+    BROWSER_suspend_for_modal
+    UXW_open ctx, AIW_html$, _MIN(AIW_W, SCRN.w& - 8), _MIN(AIW_H, SCRN.h& - 8), UCASE$(titleTxt)
+    IF UXW.frm = 0 THEN BROWSER_resume_after_modal: EXIT FUNCTION
+    AIW_put: AIW_fill
+    UXW_show ctx
+    IF page = 0 THEN IF UX_focus%("[name=PROMPT]") = 0 THEN _LOGTRACE "AI: PROMPT did not take the keyboard"
+    _KEYCLEAR
+    DO
+        UXW_input ctx
+        IF UX_typing% THEN IF LEN(UX_focused$) THEN AIW.field = UCASE$(UX_focused$)
+        DO WHILE UX_poll%
+            IF UX_EVENT.kind = UX_EV_CLICK THEN AIW_take: AIW_click ctx, UCASE$(UX_EVENT.target): IF ctx.done THEN EXIT DO
+        LOOP
+        IF ctx.done = 0 THEN
+            AIW_take
+            sig = AIW.prompt + CHR$(0) + _TOSTR$(AIW.tool) + CHR$(0) + _TOSTR$(AIW.style) + CHR$(0) + _TOSTR$(AIW.seed) + CHR$(0) + UX_get$("TEXE") + CHR$(0) + UX_get$("TDIR")
+            IF sig <> was _ORELSE AIW.dirty <> 0 THEN was = sig: AIW.dirty = 0: AIW_fill
+            IF UXW.ok _ANDALSO LEN(UX_get$("ERR")) = 0 THEN
+                IF AIW.page = 0 THEN
+                    ctx.done = TRUE: ctx.result = TRUE
+                ELSEIF AI_PAGE_OK% THEN
+                    AI_config_save
+                    IF page > 0 THEN
+                        ctx.done = TRUE: ctx.result = 2
+                    ELSE ' (opened to generate: the lists are kept, on with it)
+                        n1 = AI_TOOL_COUNT%: n2 = AI_STYLE_COUNT%: n3 = AI_PROMPT_COUNT%: l1 = AI_LAST_TOOL%: l2 = AI_LAST_STYLE_IDX%
+                        FOR i = 1 TO n1: keep1(i) = AI_TOOLS(i): NEXT i
+                        FOR i = 1 TO n2: keep2(i) = AI_STYLES(i): NEXT i
+                        FOR i = 1 TO n3: keep3(i) = AI_PROMPTS(i): NEXT i
+                        AIW_goto 0
+                    END IF
+                END IF
+            END IF
+        END IF
+        UXW_show ctx
+        IF LEN(DOCK_DUMP_PATH) THEN AIW_qa ctx
     LOOP UNTIL ctx.done
+    UXW_close ctx
+    IF ctx.result = 0 THEN
+        AI_TOOL_COUNT% = n1: AI_STYLE_COUNT% = n2: AI_PROMPT_COUNT% = n3: AI_LAST_TOOL% = l1: AI_LAST_STYLE_IDX% = l2
+        FOR i = 1 TO n1: AI_TOOLS(i) = keep1(i): NEXT i
+        FOR i = 1 TO n2: AI_STYLES(i) = keep2(i): NEXT i
+        FOR i = 1 TO n3: AI_PROMPTS(i) = keep3(i): NEXT i
+    ELSEIF AIW.page = 0 THEN
+        AI_DLG_TOOL% = AIW.tool: AI_DLG_STYLE% = AIW.style
+        AI_DLG_PROMPT$ = AI_flatten_lines$(AIW.prompt) ' (it becomes one argument of a command)
+        AI_DLG_W% = AIW.w: AI_DLG_H% = AIW.h: AI_DLG_X% = AIW.x: AI_DLG_Y% = AIW.y
+        IF AIW.useSeed = 0 THEN AIW.seed = INT(RND * 999999) + 1 ' (a new one each time)
+        AI_DLG_SEED& = AIW.seed: AI_DLG_COUNT% = AIW.count: AI_DLG_GROUP$ = _TRIM$(AIW.group): IF LEN(AI_DLG_GROUP$) = 0 THEN AI_DLG_GROUP$ = "AI Batch"
+        ' (Regenerate opens with USE THE SEED on: that is not the user's choice)
+        IF seed0 = 0 THEN AI_USE_SEED% = AIW.useSeed
+        AI_DLG_window% = TRUE
+    END IF
+    IF LEN(DOCK_DUMP_PATH) THEN AIW_qa_write "AIW 0" + CHR$(10)
+    SCENE_DIRTY% = TRUE: GUI_NEEDS_REDRAW% = TRUE
+    BROWSER_resume_after_modal
+END FUNCTION
 
-    DIALOG_cleanup ctx
+FUNCTION AI_DLG_generate% (titleTxt AS STRING, defW AS INTEGER, defH AS INTEGER, defX AS INTEGER, defY AS INTEGER)
+    AI_DLG_generate% = AI_DLG_window%(0, titleTxt, defW, defH, defX, defY)
+END FUNCTION
+
+''
+' QA (DOCK_DUMP): <dump>.ai - AIW open page picked tool style count at(9 = its own place) useSeed; AIWE what is
+' wrong; AIWP the prompt; AIWC the command (while it shows); AIWV w h x y seed; AIWB ID x y w h (viewport px);
+' AIWL n|name|box of the list.
+SUB AIW_qa (ctx AS DIALOG_CTX)
+    DIM sig AS STRING, t AS STRING, i AS INTEGER, id AS STRING, v AS STRING, lf AS STRING
+    lf = CHR$(10)
+    sig = _TOSTR$(AIW.rev) + " " + _TOSTR$(AIW.page) + " " + _TOSTR$(AIW.sel) + " " + _TOSTR$(AIW.w) + " " + _TOSTR$(AIW.h) + " " + _TOSTR$(AIW.x) + " " + _TOSTR$(AIW.y) + " " + _TOSTR$(AIW.count) + UX_get$("ERR") + UX_get$("TARGS") + UX_get$("SARGS") + _TOSTR$(AIW.useSeed) + UX_get$("HINT")
+    IF sig = AIW.qa THEN EXIT SUB
+    AIW.qa = sig
+    t = "AIW 1" + DOCK_n$(AIW.page) + DOCK_n$(AIW.sel) + DOCK_n$(AIW.tool) + DOCK_n$(AIW.style) + DOCK_n$(AIW.count) + DOCK_n$(AIW.at) + DOCK_n$(-(AIW.useSeed <> 0)) + lf
+    t = t + "AIWE " + UX_get$("ERR") + lf + "AIWP " + AI_replace$(AIW.prompt, lf, "|") + lf + "AIWC " + _IIF(AIW.fold, UX_get$("COMMAND"), "") + lf
+    t = t + "AIWV" + DOCK_n$(AIW.w) + DOCK_n$(AIW.h) + DOCK_n$(AIW.x) + DOCK_n$(AIW.y) + " " + _TOSTR$(AIW.seed) + lf + "AIWA " + _IIF(AIW.page = 1, UX_get$("TARGS"), UX_get$("SARGS")) + lf + "AIWH " + UX_get$("HINT") + lf
+    DO
+        id = VEC_word$("PG0 PG1 PG2 PG3 PROMPT SAVED KEEP TOOL STYLE SHOWCMD GW GH SZIMAGE SZSEL SZSCREEN AT0 AT4 AT8 GX GY SEED RANDOM USESEED COUNT GROUP GENERATE SURPRISE TNAME TEXE PICKEXE TDIR PICKDIR TARGS SNAME STOOL SPRE SSUF SDESC SSEED SARGS PNAME PTEXT W0 W5 W12 W20 MORE ADD REMOVE OK CANCEL", i): i = i + 1
+        IF LEN(id) = 0 THEN EXIT DO
+        v = UXW_qa_box$(ctx, id): IF LEN(v) THEN t = t + "AIWB " + id + v + lf
+    LOOP
+    IF AIW.page > 0 THEN
+        FOR i = 1 TO AIW_count%(AIW.page): t = t + "AIWL " + _TOSTR$(i) + "|" + AIW_name$(AIW.page, i) + "|" + UXW_qa_box$(ctx, "E" + _TOSTR$(i)) + lf: NEXT i
+    END IF
+    AIW_qa_write t
+END SUB
+
+SUB AIW_qa_write (t AS STRING)
+    DIM f AS INTEGER
+    f = FREEFILE
+    OPEN DOCK_DUMP_PATH + ".ai" FOR OUTPUT AS #f
+    PRINT #f, t;
+    CLOSE #f
 END SUB
