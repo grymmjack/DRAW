@@ -8,7 +8,7 @@
 
 > 🎯 **Goal:** Work with multiple layers.
 
-DRAW supports up to **64 layers** per canvas. The Layer Panel on the right lists every layer top-to-bottom in render order — top of the list is on top of the canvas.
+DRAW supports up to **256 layers** per canvas, of any kind (`NUM_LAYERS` in Settings > GENERAL). The Layer Panel on the right lists every layer top-to-bottom in render order — top of the list is on top of the canvas.
 
 | Action | Shortcut |
 | --- | --- |

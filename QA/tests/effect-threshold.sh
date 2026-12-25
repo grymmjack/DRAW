@@ -6,9 +6,11 @@
 # cutoff. (Added 2026-08-14.) Draws a blue stroke, opens Threshold, drags the
 # LEVEL slider low (so the blue's luminance lands ABOVE the cutoff -> white),
 # commits with Return, and asserts the stroke changed.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Effect: Threshold Test ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -33,7 +35,7 @@ BEFORE="$SNAP_RESULT"
 # Open Threshold, drag LEVEL slider to the far left (low cutoff), commit (Return).
 open_effect 0 2 ; wait_for 0.5 "Threshold dialog open"
 screenshot "threshold-dialog"
-drag 560 317 370 317 ; wait_for 0.3 "Level lowered"
+fx_idle; fx_slide CUTOFF 5 ; wait_for 0.3 "Level lowered"
 key Return ; wait_for 0.7 "Applied (OK), dialog closed"
 assert_no_crash
 

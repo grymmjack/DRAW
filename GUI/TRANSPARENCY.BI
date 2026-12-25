@@ -25,3 +25,14 @@ DIM SHARED TRANSPARENCY AS TRANSPARENCY_OBJ
 
 
 TRANSPARENCY_init
+
+' What a preview is seen on (PVG_, GUI/TRANSPARENCY.BM; CFG.PREVIEW_GROUND)
+CONST PVG_CHECKS = 0 ' T
+CONST PVG_BLACK  = 1 ' B
+CONST PVG_WHITE  = 2 ' W
+CONST PVG_BELOW  = 3 ' M: the layers under it
+TYPE PVG_OBJ
+    slot AS INTEGER ' the layer worked on (0 = the window has no M)
+    img  AS LONG    ' what is under it (made when M is first shown)
+END TYPE
+DIM SHARED PVG AS PVG_OBJ

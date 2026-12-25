@@ -509,13 +509,15 @@ SUB STATUS_render ()
     END IF
     
     ' --- Workspace badge, right-aligned (click opens the switcher) ------------
-    DIM wsBadge AS STRING
+    DIM wsBadge AS STRING, recRight AS INTEGER
+    STATUS_insp_place
     wsBadge$ = WS_badge$
     STATUS_WS_BADGE_X1% = 0 : STATUS_WS_BADGE_X2% = -1
     IF THEMEED.started THEN THEMEED_seen_forget SCRN.GUI&, "SB:WS"
     IF LEN(wsBadge$) > 0 THEN
-        STATUS_WS_BADGE_X1% = SCRN.w& - _PRINTWIDTH(wsBadge$) - 4
-        STATUS_WS_BADGE_X2% = SCRN.w& - 2
+        recRight% = STATUS_right%(SCRN.w& - 2 - _IIF(STATUS_INSP_TALL, 0, STATUS_INSP_ROOM), _PRINTWIDTH(wsBadge$) + 2)
+        STATUS_WS_BADGE_X1% = recRight% - _PRINTWIDTH(wsBadge$) - 2
+        STATUS_WS_BADGE_X2% = recRight%
         COLOR THEME.STATUS_fg_color~&, _RGBA32(0, 0, 0, 0)
         _UPRINTSTRING (STATUS_WS_BADGE_X1%, py%), wsBadge$
         IF THEMEED.started THEN THEMEED_seen SCRN.GUI&, "R:" + _TRIM$(STR$(REGION_STATUS_BAR)), "SB:WS", "WORKSPACE " + WS_ACTIVE_TITLE, STATUS_WS_BADGE_X1%, py% - 1, STATUS_WS_BADGE_X2% - STATUS_WS_BADGE_X1% + 1, ph% - 1, "@STATUS_render"
@@ -523,11 +525,10 @@ SUB STATUS_render ()
 
     ' --- Canvas recording badge, left of the workspace badge (click = pause / resume,
     ' right-click = View > Canvas Recording; TOOLS/CANVAS-REC) -------------------
-    DIM recRight AS INTEGER
-    IF STATUS_WS_BADGE_X2% >= STATUS_WS_BADGE_X1% THEN recRight% = STATUS_WS_BADGE_X1% - 10 ELSE recRight% = SCRN.w& - 2
-    CREC_badge_draw recRight%, py%, ph%, THEME.STATUS_fg_color~&
+    IF STATUS_WS_BADGE_X2% >= STATUS_WS_BADGE_X1% THEN recRight% = STATUS_WS_BADGE_X1% - 10 ELSE recRight% = SCRN.w& - 2 - _IIF(STATUS_INSP_TALL, 0, STATUS_INSP_ROOM)
+    CREC_badge_draw STATUS_right%(recRight%, _PRINTWIDTH(CREC_badge$) + 9), py%, ph%, THEME.STATUS_fg_color~&
     ' --- RECORD TAKE badge, left of it (click = RECORD TAKE on / off; TOOLS/TAKE) ---
-    recRight% = TAKE_badge_draw%(CREC_BADGE_X1 - 10, py%, ph%, THEME.STATUS_fg_color~&)
+    recRight% = TAKE_badge_draw%(STATUS_right%(CREC_BADGE_X1 - 10, _PRINTWIDTH("TAKE 99999") + 9), py%, ph%, THEME.STATUS_fg_color~&)
 
     ' --- AI generation progress, right-aligned -----------------------------
     ' Generation is async and the app stays usable, so this is the only signal
@@ -538,7 +539,7 @@ SUB STATUS_render ()
         IF AI_JOB.state <> AI_JOB_FAILED THEN aiTxt$ = UCASE$(aiTxt$) ' UI text; a failure keeps its error message as-is
         IF LEN(aiTxt$) > 0 THEN
             DIM aiX AS INTEGER
-            aiX% = SCRN.w& - _PRINTWIDTH(aiTxt$) - 90
+            aiX% = STATUS_right%(SCRN.w& - 90, _PRINTWIDTH(aiTxt$)) - _PRINTWIDTH(aiTxt$)
             IF aiX% < px% + pw% THEN aiX% = px% + pw%
             IF AI_JOB.state = AI_JOB_FAILED THEN
                 COLOR _RGB32(255, 120, 120), _RGBA32(0, 0, 0, 0)
@@ -549,9 +550,74 @@ SUB STATUS_render ()
         END IF
     END IF
 
+    STATUS_insp_draw
+
     ' Restore original font
     IF old_font > 0 THEN _FONT old_font
 END SUB
+
+''
+' Where the INSPECTOR's button is now.
+SUB STATUS_insp_place ()
+    STATUS_INSP_TALL = (PALETTE_STRIP_on% <> 0 _ANDALSO PALETTE_STRIP_edge% = PSTRIP_BOTTOM _ANDALSO PSG.h > 0)
+    IF SCRN.showStatus% = 0 THEN STATUS_INSP_X1 = 0: STATUS_INSP_X2 = -1: EXIT SUB
+    STATUS_INSP_Y2 = SCRN.h& - 1
+    IF STATUS_INSP_TALL THEN
+        STATUS_INSP_X2 = PALETTE_STRIP_name_x% - 4: STATUS_INSP_Y1 = PSG.y + 1
+    ELSE
+        STATUS_INSP_X2 = SCRN.w& - 1: STATUS_INSP_Y1 = SCRN.h& - THEME.STATUS_height%
+    END IF
+    STATUS_INSP_X1 = STATUS_INSP_X2 - 19
+END SUB
+
+FUNCTION STATUS_insp_at% (x AS INTEGER, y AS INTEGER)
+    IF SCRN.showStatus% = 0 THEN EXIT FUNCTION
+    STATUS_insp_at% = (x >= STATUS_INSP_X1 _ANDALSO x <= STATUS_INSP_X2 _ANDALSO y >= STATUS_INSP_Y1 _ANDALSO y <= STATUS_INSP_Y2)
+END FUNCTION
+
+FUNCTION STATUS_insp_tip% (x AS INTEGER, y AS INTEGER, txt AS STRING)
+    IF STATUS_insp_at%(x, y) = 0 THEN EXIT FUNCTION
+    STATUS_insp_tip% = STATUS_INSP_TIPID
+    txt = "Inspector" + CHR$(10) + "Click: " + _IIF(CFG.CODE_VIEW_PANEL%, "hide", "show") + " what the current layer is made of"
+END FUNCTION
+
+''
+' The right end of something w wide that would end at x: left of the button when it would be under it.
+FUNCTION STATUS_right% (x AS INTEGER, w AS INTEGER)
+    STATUS_right% = x
+    IF STATUS_INSP_X2 >= STATUS_INSP_X1 _ANDALSO x > STATUS_INSP_X1 - 3 _ANDALSO x - w < STATUS_INSP_X2 + 3 THEN STATUS_right% = STATUS_INSP_X1 - 4
+END FUNCTION
+
+SUB STATUS_insp_load ()
+    SAFE_FREEIMAGE STATUS_INSP_BIG: SAFE_FREEIMAGE STATUS_INSP_SMALL
+    STATUS_INSP_BIG = VSD_image&("STATUS/inspector.png")
+    STATUS_INSP_SMALL = VSD_image&("STATUS/inspector-small.png")
+END SUB
+
+''
+' The button: lit while the INSPECTOR shows. Until its picture exists: the letter i.
+SUB STATUS_insp_draw ()
+    DIM lit AS INTEGER, hov AS INTEGER, img AS LONG, w AS INTEGER, h AS INTEGER, bg AS _UNSIGNED LONG
+    IF STATUS_INSP_X2 < STATUS_INSP_X1 THEN EXIT SUB
+    lit = (CFG.CODE_VIEW_PANEL% <> 0): hov = STATUS_insp_at%(MOUSE.RAW_X%, MOUSE.RAW_Y%)
+    bg = THEME.STATUS_bg_color~&
+    IF lit _ORELSE hov THEN bg = THEME.PALETTE_STRIP_button_hover_bg~&
+    LINE (STATUS_INSP_X1, STATUS_INSP_Y1)-(STATUS_INSP_X2, STATUS_INSP_Y2), bg, BF
+    IF lit THEN LINE (STATUS_INSP_X1, STATUS_INSP_Y1)-(STATUS_INSP_X2, STATUS_INSP_Y2), THEME.STATUS_fg_color~&, B
+    w = STATUS_INSP_X2 - STATUS_INSP_X1 + 1: h = STATUS_INSP_Y2 - STATUS_INSP_Y1 + 1
+    img = _IIF(STATUS_INSP_TALL, STATUS_INSP_BIG, STATUS_INSP_SMALL)
+    IF img < -1 THEN
+        _PUTIMAGE (STATUS_INSP_X1 + (w - _WIDTH(img)) \ 2, STATUS_INSP_Y1 + (h - _HEIGHT(img)) \ 2), img, SCRN.GUI&
+    ELSE
+        COLOR THEME.STATUS_fg_color~&, _RGBA32(0, 0, 0, 0)
+        _UPRINTSTRING (STATUS_INSP_X1 + (w - _UPRINTWIDTH("i")) \ 2, STATUS_INSP_Y1 + (h - _UFONTHEIGHT) \ 2 + 1), "i"
+    END IF
+    IF THEMEED.started THEN THEMEED_seen SCRN.GUI&, "R:" + _TRIM$(STR$(REGION_STATUS_BAR)), "SB:INSP", "INSPECTOR BUTTON", STATUS_INSP_X1, STATUS_INSP_Y1, w, h, "@STATUS_insp_draw"
+END SUB
+
+FUNCTION STATUS_insp_dump$ ()
+    STATUS_insp_dump$ = "SINS" + STR$(STATUS_INSP_X1) + STR$(STATUS_INSP_Y1) + STR$(STATUS_INSP_X2) + STR$(STATUS_INSP_Y2) + STR$(ABS(STATUS_INSP_TALL)) + STR$(ABS(CFG.CODE_VIEW_PANEL% <> 0))
+END FUNCTION
 
 
 ''

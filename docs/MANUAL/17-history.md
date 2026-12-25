@@ -47,7 +47,7 @@ Both palettes show a title strip when docked (HISTORY / ACTIONS, with a fold tri
 
 ### The INSPECTOR — what a layer is made of
 
-**View > INSPECTOR** shows what the current layer is made of, and follows you from layer to layer. It docks in the bottom row under the canvas (beside the DRAW STRING panel) and is off until you turn it on. On the left are the facts: size, colors, what is selected. On the right is the source, colored as code.
+**View > INSPECTOR** shows what the current layer is made of, and follows you from layer to layer. It docks in the bottom row under the canvas (beside the DRAW STRING panel) and is off until you turn it on. The **INSPECTOR button in the status bar**, left of the palette's name, turns it on and off too. On the left are the facts: size, colors, what is selected. On the right is the source, colored as code.
 
 | Layer | Its tabs | Click |
 |---|---|---|

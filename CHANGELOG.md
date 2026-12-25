@@ -26,6 +26,10 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Duplicate Layer** with several layers selected: the copies stay together and selected, one undo removes them all, and it no longer leaves some out when the layer limit is reached. It tells you instead.
 - **Alt while dragging layers** puts copies at the drop line, with a yellow line and a + with the count, and leaves the layers where they are.
 - **One change for every selected layer**: eye, lock, blend mode and opacity. Different opacities move together and keep their distance.
+- **B | W | T | M under every effect preview**: see the effect on black, on white, on the transparency checks, or merged with the layers below. The choice is remembered.
+- **INSPECTOR button** in the status bar, left of the palette's name.
+- **256 layers** by default, and vector, 3D, RIP, teletext, shader and code layers may be that many too. They stopped at 64.
+- **The caret in text boxes** (RENAME LAYER and others, the file dialog, the color picker's hex field) blinks, and stays on while you type. It used to disappear at random until the next key.
 - **Live effects list**: every effect shows its own on / off, MIX and BLEND, and you drag them into order. Right-click one to copy or delete it; `Alt+Up` / `Alt+Down` and `Del` work over the list.
 - **Layer rows**: names line up on the left; the layer kind, blend mode, live effects and other marks sit together on the right and never overlap. Blend modes show their picture. Rest the pointer on a mark to read it.
 - **Reselect** (Select > RESELECT, `Ctrl+Alt+D`): the last selection comes back whole, whatever made it go away. Press it again for the one before.
@@ -37,8 +41,11 @@ screenshots: [3.0.0](docs/VERSION-3.0.0.html) · [2.0.0](docs/VERSION-2.0.0.html
 - **Fill Adjust**: a custom brush no longer covers the handles while you adjust the fill.
 - **Transform by angle**: hold `Ctrl` in Perspective, Distort or Shear and an edge lands on the angles from Settings, `Ctrl+Shift` moves both corners. Undo and other edits wait until you apply or cancel the transform.
 - **Origin point**: a ring with the rotate, skew and scale handles that sets what they go round. Drag it anywhere, snap it to the center, a corner or a side, or use the nine ORIGIN buttons in Tool Options. Each object remembers its own. Edit > Transform has it on picture layers too.
-- **New effect window** for BRIGHTNESS / CONTRAST, BLUR and DROP SHADOW: a big preview with a before / after line, zoom and pan, numbers you can type, angle dials, presets, MIX and BLEND, and a shadow color of its own. It opens with the values you used last, also after a restart. The other effects follow.
-- **Redo last effect** (`Ctrl+F`) applies BLUR again without opening its window.
+- **New effect window** for every image adjustment and effect: a big preview with a before / after line, zoom and pan, numbers you can type, angle dials, presets, MIX and BLEND, and colors of its own. It opens with the values you used last, also after a restart.
+- **Pick a point in the preview**: click the picture for the middle of PINCH and KALEIDOSCOPE and the place of LENS FLARE.
+- **REMOVE BACKGROUND** keeps to the selection and has MIX, BLEND and presets like the other effects.
+- **Half-transparent pixels** no longer get darker from BRIGHTNESS / CONTRAST, HUE / SATURATION and the other color adjustments.
+- **Redo last effect** (`Ctrl+F`) applies any effect again without opening its window.
 - **Blur, ZOOM and SPIN**: as strong as RADIUS says on every layer. They were weaker on a layer with picture outside the canvas.
 - **Effect previews** show half-transparent pixels as they are. They came out too dark in every effect window; the layer itself was right.
 - **RESET** works in BRIGHTNESS / CONTRAST, HUE / SATURATION, LEVELS and COLOR BALANCE, PRESERVE BLACKS included. The button did nothing there.

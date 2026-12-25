@@ -8,10 +8,12 @@
 #   * Drag CELL SIZE far right, apply (OK).
 #   * Reopen Crystallize -> the slider must show the remembered (large) value,
 #     NOT reset to the default. Compare the slider strip: reopen != default-open.
-# Crystallize = PIXELATE cat 4 child 0. Slider at vp y=317, x 369..589.
+# Crystallize = PIXELATE cat 4 child 0.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== BUG-K: effect remembers last settings on reopen ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -22,17 +24,16 @@ for dy in -20 -10 0 10 20; do
 done
 key grave ; wait_for 0.3 "Content drawn"
 
-SLX=359; SLY=310; SLW=242; SLH=16
-
 # First open — default cell size (slider near left).
 open_effect 4 0 ; wait_for 0.5 "Crystallize (default)"
 screenshot "K-open-default"
-park_mouse
-snap_region "$SLX" "$SLY" "$SLW" "$SLH" "K-slider-default"
+park_mouse; fx_idle; V0="$(fx_v CSZ)"
+fx_shot CSZ "K-slider-default"
 DEFAULT="$SNAP_RESULT"
 # Drag CELL SIZE far right, then apply.
-drag 369 317 589 317 ; wait_for 0.3 "Cell size increased"
-snap_region "$SLX" "$SLY" "$SLW" "$SLH" "K-slider-changed"
+fx_slide CSZ 96 ; wait_for 0.3 "Cell size increased"
+park_mouse; V1="$(fx_v CSZ)"
+fx_shot CSZ "K-slider-changed"
 CHANGED="$SNAP_RESULT"
 key Return ; wait_for 0.7 "Applied (OK)"
 assert_no_crash
@@ -40,11 +41,12 @@ assert_no_crash
 # Reopen — must restore the remembered (large) cell size, not the default.
 open_effect 4 0 ; wait_for 0.5 "Crystallize (reopen)"
 screenshot "K-reopen"
-park_mouse
-snap_region "$SLX" "$SLY" "$SLW" "$SLH" "K-slider-reopen"
+park_mouse; fx_idle; V2="$(fx_v CSZ)"
+fx_shot CSZ "K-slider-reopen"
 REOPEN="$SNAP_RESULT"
 key Escape ; wait_for 0.3 "closed"
 
+(( V1 > V0 )) && [[ "$V2" == "$V1" ]] && pass "CELL SIZE $V0 -> $V1, opened again $V2" || fail "CELL SIZE $V0 -> $V1, opened again $V2"
 assert_regions_differ "$DEFAULT" "$CHANGED" "Dragging the slider must change it (sanity)"
 assert_regions_same   "$CHANGED" "$REOPEN"  "Reopen must restore the remembered cell size (BUG-K)"
 assert_no_crash

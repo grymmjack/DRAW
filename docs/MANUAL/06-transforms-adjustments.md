@@ -145,11 +145,13 @@ Hover any slider and use the **mouse wheel** for fine control.
 
 ### The effect window
 
-**Brightness / Contrast**, **Blur** and **Drop Shadow** open in the new effect window; the other effects follow.
+Every adjustment with values, and every effect of the EFFECTS menu, opens in the same window.
 
 - **Preview:** left of the **yellow line** is the picture as it was, right of it the picture with the effect. Drag the line, drag the picture to move it, zoom with the wheel or **- / +**. Hold **BEFORE** to see all of it without the effect.
+- **B**, **W**, **T** and **M** under the preview choose what you see it on: black, white, the transparency checks, or **merged** with the layers under this one. DRAW remembers the choice, and it changes only the preview. CODE EFFECT and TRACE BITMAP have the same four buttons; EXPORT has the first three.
 - **Values:** drag a slider, use the wheel over it, type the number, or turn the dial of an angle. A name is **yellow** while its value is not the default; **double-click the name** to put the default back. **RESET** puts all of them back.
-- **Color** (Drop Shadow): starts as the BG color and can be changed in the window; your FG / BG stay as they are. A color you picked is remembered. **USE BG** goes back to the BG color.
+- **Color** (Drop Shadow, Glow, Outline and others): starts as the FG or BG color and can be changed in the window; your FG / BG stay as they are. A color you picked is remembered. **USE BG** (or **USE FG**) goes back to it.
+- **CENTER** (Pinch / Bulge, Kaleidoscope, Lens Flare): click the picture where it should be. The button beside it puts it back to the default place.
 - **MIX AND BLEND** (click to open): **MIX** is how much of the effect you get, 0 = none. **BLEND** is how it goes over the picture.
 - **PRESET:** **SAVE** keeps the values under a name, **DEL** deletes a saved one. **DEFAULT** and **LAST USED** are always in the list (LAST USED after the first OK).
 - The window opens with the values you **used last**, also after DRAW was closed. **CANCEL** and `Esc` do not change them. `Ctrl+F` applies the last effect again with these values, without a window.
@@ -171,9 +173,7 @@ Every adjustment **preserves the alpha channel** and is undone in a single `Ctrl
 
 Beyond the Image-menu adjustments, DRAW has a dedicated **EFFECTS** menu organized
 into **flyout submenu categories** (hover a category to open its list). Every
-effect opens a dialog with a **split ORIG / ADJ live-preview loupe**, **mouse-wheel
-sliders**, and an **OK / RESET / CANCEL** button row — **RESET** restores that
-effect's default parameters. Effects apply per-layer (multi-layer aware), preserve
+effect opens in the [effect window](#the-effect-window). Effects apply per-layer (multi-layer aware), preserve
 alpha where appropriate, and undo in a single `Ctrl+Z`.
 
 - **ADJUST →** Gamma, Sepia, Threshold, Colorize, Gradient Map, Solarize, Duotone / Tritone
@@ -202,8 +202,8 @@ Animal Fur, Texture Noise, Stone Wall, Reptile Skin, Diamond Plate, Lightning.**
 > Icicles, Drip, Backlight, Corona, Motion Trail, Snow flecks) work best on a
 > **transparent layer** so there's room around the artwork — add one with
 > `Ctrl+Shift+N`. Effects that use a colour (Backlight, Corona, Inner/Outer Glow,
-> Gradient Map, Duotone, Drop/Perspective Shadow) read the current **FG / BG**
-> colours.
+> Gradient Map, Duotone, Drop/Perspective Shadow) start with the current **FG / BG**
+> colours; change them in the window.
 
 ### CODE EFFECT... (effects you write)
 

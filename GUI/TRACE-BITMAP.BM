@@ -100,7 +100,7 @@ FUNCTION TRB_html$ ()
     h = h + TRB_row$("TOL", "SIMPLIFY", 0, 500, 20, "FEWER NODES: CURVES MAY LEAVE THE EDGE BY HUNDREDTHS OF A PIXEL", smooth)
     h = h + "<div class='row' show-if=" + CHR$(34) + smooth + CHR$(34) + " status='PIXELS THAT TOUCH ONLY BY A CORNER'><span class='lbl'>CORNERS</span><div role='segmented' id='c_TOUCH' name='TOUCH'>" + _
         "<button value='0' checked status='AS THE PIXELS AROUND THEM'>AUTO</button><button value='1' status='THEY ARE ONE SHAPE'>JOIN</button><button value='2' status='THEY ARE APART'>APART</button></div></div>"
-    h = h + "<hr><div class='row'><label status='THE SHAPES THEMSELVES, ENLARGED. OFF: THE PIXELS THE LAYER WILL HAVE'><input type='checkbox' name='FINE' checked> FINE PREVIEW</label></div>"
+    h = h + "<hr><div class='row'><label status='THE SHAPES THEMSELVES, ENLARGED. OFF: THE PIXELS THE LAYER WILL HAVE'><input type='checkbox' name='FINE' checked> FINE PREVIEW</label></div><div class='row'><span class='lbl'>SEE IT ON</span>" + PVG_buttons$ + "</div>"
     h = h + "</div></div><div class='bar'><span class='lbl'>PRESET</span><select name='PRESET' status='SETTINGS UNDER A NAME'><option value=''>(NONE)</option>"
     p = 1
     DO
@@ -222,20 +222,17 @@ SUB TRB_draw ()
 END SUB
 
 ''
-' The preview: checks, the source (img) left of the line, the trace right of it.
+' The preview: what B | W | T | M says, the source (img) left of the line, the trace right of it.
 SUB TRB_split (img AS LONG)
-    DIM w AS LONG, h AS LONG, x AS LONG, d AS LONG, y AS LONG, c1 AS _UNSIGNED LONG, c2 AS _UNSIGNED LONG, s AS INTEGER, i AS LONG
+    DIM w AS LONG, h AS LONG, x AS LONG, d AS LONG, y AS LONG, s AS INTEGER
     w = SCRN.canvasW& * TRB.zm: h = SCRN.canvasH& * TRB.zm: x = CLNG(TRB.split * w)
     IF TRB.show < -1 THEN IF _WIDTH(TRB.show) <> w THEN _FREEIMAGE TRB.show: TRB.show = 0
     IF TRB.show >= -1 THEN TRB.show = _NEWIMAGE(w, h, 32)
     IF TRB.show >= -1 THEN EXIT SUB
     s = CFG.TRANSPARENCY_CHECK_SIZE_X%: IF s < 1 THEN s = 8
     s = s * TRB.zm
-    TRANSPARENCY_fade_colors c1, c2
     d = _DEST: _DEST TRB.show: _BLEND TRB.show
-    FOR y = 0 TO h - 1 STEP s
-        FOR i = 0 TO w - 1 STEP s: LINE (i, y)-(i + s - 1, y + s - 1), _IIF(((i \ s) + (y \ s)) MOD 2, c2, c1), BF: NEXT i
-    NEXT y
+    PVG_ground TRB.show, 0, 0, w - 1, h - 1, 0, 0, TRB.zm, s
     IF x < w _ANDALSO TRB.made < -1 THEN _PUTIMAGE (x, 0), TRB.made, TRB.show, (x, 0)-(w - 1, h - 1)
     IF x > 0 _ANDALSO img < -1 THEN
         VIEW SCREEN (0, 0)-(x - 1, h - 1)
@@ -268,8 +265,9 @@ SUB TRB_open (li0 AS INTEGER)
     IF LAYERS(TRB.li).imgHandle& < -1 THEN IF VTR_ready%(TRB.li) = 0 THEN EXIT SUB
     TRB.frm = 0: TRB.layer = 0: TRB.seen = 0: TRB.made = 0: TRB.show = 0: TRB.split = .5: TRB.say = "": TRB.qa = ""
     r = UX_CUR
+    PVG_begin TRB.li
     TRB_form
-    IF TRB.frm <= 0 THEN STATUS_flash "TRACE BITMAP: ITS FORM DID NOT LOAD": EXIT SUB
+    IF TRB.frm <= 0 THEN PVG_end: STATUS_flash "TRACE BITMAP: ITS FORM DID NOT LOAD": EXIT SUB
     POINTER_hide_for_dialog
     DIALOG_init ctx, TRB_W, TRB_H
     th = THEME.DIALOG_title_height%: fw = ctx.w - 2: fh = ctx.h - th - 1
@@ -323,6 +321,7 @@ SUB TRB_open (li0 AS INTEGER)
     TRB.frm = 0
     SAFE_FREEIMAGE TRB.layer: SAFE_FREEIMAGE TRB.seen: SAFE_FREEIMAGE TRB.made: SAFE_FREEIMAGE TRB.show
     TRB.layer = 0: TRB.seen = 0: TRB.made = 0: TRB.show = 0
+    PVG_end
     IF r > 0 THEN UX_use r
     IF LEN(DOCK_DUMP_PATH) THEN TRB_qa_write "TRB 0" + CHR$(10)
     DIALOG_cleanup ctx
@@ -372,6 +371,7 @@ SUB TRB_events (ctx AS DIALOG_CTX)
         IF TRB.frm <= 0 THEN EXIT SUB
     LOOP
     IF TRB.frm <= 0 THEN EXIT SUB
+    IF PVG_pull% THEN img = TRB_source&: TRB_split img
     IF LEN(UX_changed$) THEN ch = TRUE ' (a segmented button, a slider's number)
     IF ch THEN
         UX_use TRB.frm
@@ -391,7 +391,7 @@ SUB TRB_qa_dump (ctx AS DIALOG_CTX, th AS INTEGER)
     v = TRB_vals$(-1): p = 1
     DO WHILE p < LEN(v): q = INSTR(p, v, CHR$(10)): t = t + "TRBV " + MID$(v, p, q - p) + CHR$(10): p = q + 1: LOOP
     DO
-        id = VEC_word$("OK CANCEL AUTO SAVE DEL PRESET PREVIEW c_MODE c_SOURCE c_STACK c_TOUCH INSIDE INVERT SHARP FINE n_LIGHT n_COLORS n_SPECK n_ROUND n_TOL", i): i = i + 1
+        id = VEC_word$("OK CANCEL AUTO SAVE DEL PRESET PREVIEW c_MODE c_SOURCE c_STACK c_TOUCH INSIDE INVERT SHARP FINE n_LIGHT n_COLORS n_SPECK n_ROUND n_TOL UX_GB UX_GW UX_GT UX_GM", i): i = i + 1
         IF LEN(id) = 0 THEN EXIT DO
         v = CFX_qa_box$(ctx, id, 1, th): IF LEN(v) THEN t = t + v + CHR$(10)
     LOOP

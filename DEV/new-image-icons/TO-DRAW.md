@@ -151,11 +151,12 @@ and MouseText, Atari ST SPECTRUM 512, Amiga EHB / HAM6 / AGA / HAM8 / ASCII, BBC
 MODE 1 / 2, ZX ULAPLUS / MULTICOLOR / GIGASCREEN, MSX2 / MSX2+, Atari 800 GR.8 / 9 / 15 and ATASCII,
 Prestel and BBC Mode 7 (Teletext).
 
-## Toolbox: INSPECTOR
+## Status bar: INSPECTOR
 
 | File | For | Idea |
 |---|---|---|
-| `IMAGES/TOOLBOX/inspector.png` (11x11), `IMAGES/COMMANDS/inspector.png` (16x16) | The INSPECTOR button on the toolbox and on the bars. Put it there in Customize Toolbars; it is a text tile until the picture exists | A magnifier over code lines, or `< >` under a lens |
+| `IMAGES/STATUS/inspector.png` (16x16) | The INSPECTOR's on / off button, left of the palette name, over the color strip and the status bar (the button is 20 x 22). The letter i until the picture exists | A magnifier over code lines, or `< >` under a lens |
+| `IMAGES/STATUS/inspector-small.png` (9x9) | The same button when the color strip is on another edge: only the thin status bar is left | The lens alone |
 
 ## Done
 

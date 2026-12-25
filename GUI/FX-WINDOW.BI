@@ -1,15 +1,15 @@
 $INCLUDEONCE
 ' =============================================================================
-' GUI/FX-WINDOW.BI - the effect window (FXW_): one window for the built-in effects of the
-' IMAGE and EFFECTS menus (UX wave 2, Rick 2026-12-24). It takes over from the windows of
-' GUI/IMAGE-ADJ one effect at a time: FXW_index% says which actions are here.
+' GUI/FX-WINDOW.BI - the effect window (FXW_): one window for all built-in effects of the
+' IMAGE and EFFECTS menus (UX wave 2, Rick 2026-12-24).
 '
 ' An effect gives three things:
-'   its controls   ASSETS/UI/effects/<name>.html: one <label> + <input> a line (range,
-'                  angle, checkbox, radio, color) - FXW_parse. The names are the ones
+'   its line       a CASE in FXW_def: number, control file, undo step's name, kind (FXW_K_*),
+'                  flags
+'   its controls   ASSETS/UI/effects/<name>.html: one <label> + <input> a line (range, angle,
+'                  checkbox, radio, list, color, point) - FXW_parse. The names are the ones
 '                  Actions record (TOOLS/ACTIONS)
 '   its picture    a CASE in FXW_render& (the engines stay in GUI/IMAGE-ADJ)
-'   its kind       FXW_kind%: how it goes onto the layer (FXW_K_*)
 ' The window does the rest: the preview (before | after with the yellow line, zoom, pan,
 ' BEFORE), MIX + BLEND, the presets, OK / RESET / CANCEL, the last values
 ' (<data>/EFFECTS/WINDOWS/<form id>/.last, kept over a restart; *.uxp = presets), Actions
@@ -21,7 +21,7 @@ $INCLUDEONCE
 
 CONST FXW_W = 540             ' the window (dialog px)
 CONST FXW_H = 330
-CONST FXW_N_FX = 3            ' effects here (FXW_index%)
+CONST FXW_N_FX = 71           ' effects here (FXW_index%)
 CONST FXW_P_MAX = 16          ' an effect's values, MIX and BLEND among them
 CONST FXW_PR_MAX = 60         ' presets listed
 CONST FXW_WHOLE_MAX = 307200  ' a canvas up to this many pixels (640 x 480) previews whole; a bigger one the part in view
@@ -34,12 +34,17 @@ CONST FXW_K_ADJUST = 0        ' colours only: the layer's transparency stays (IM
 CONST FXW_K_SPATIAL = 1       ' may spread past the shape (IMAGE_ADJ_apply_spatial)
 CONST FXW_K_EDGE = 2          ' drawn round the shape, or the selection's (IMAGE_ADJ_apply_spatial_edge)
 
+CONST FXW_K_EDGE_IN = 3       ' ... inside it: colours only, unless the selection is the shape
+CONST FXW_K_INOUT = 4         ' INSIDE / OUTSIDE THE SHAPE chosen in the window (IMAGE_ADJ_apply_inout)
+
 CONST FXW_T_RANGE = 1
 CONST FXW_T_ANGLE = 2
 CONST FXW_T_CHECK = 3
 CONST FXW_T_RADIO = 4
 CONST FXW_T_COLOR = 5
 CONST FXW_T_BLEND = 6
+CONST FXW_T_LIST = 7          ' a dropdown: the number of the choice, from min on
+CONST FXW_T_POINT = 8         ' x,y on the canvas, set by a click on the preview; empty = where the effect puts it
 
 CONST FXW_H_FORM = 1          ' what a held button is on: the form
 CONST FXW_H_SPLIT = 2         ' ... the preview's yellow line
@@ -49,6 +54,15 @@ CONST FXW_H_DIAL = 10         ' ... + n: the dial of value n
 TYPE FXW_OBJ
     act      AS INTEGER ' the effect's action id
     idx      AS INTEGER ' ... its number here (FXW_index%)
+    file     AS STRING  ' ... control file
+    lbl      AS STRING  ' ... undo step's name
+    kind     AS INTEGER ' ... FXW_K_*
+    place    AS INTEGER ' ... flags (FXW_def)
+    pad      AS LONG
+    pick     AS STRING
+    oldMix   AS STRING
+    sIn      AS STRING
+    sOut     AS STRING
     id       AS STRING  ' its form id: the presets' folder
     title    AS STRING
     frm      AS LONG    ' the form (0 = none)
@@ -83,6 +97,7 @@ TYPE FXW_OBJ
     ' --- the mouse ---
     held     AS INTEGER ' FXW_H_*
     oldB     AS INTEGER
+    pickB    AS INTEGER ' let go without moving, the press on the picture sets the pick value
     gx       AS INTEGER ' a pan's start
     gy       AS INTEGER
     gpx      AS SINGLE

@@ -8,9 +8,11 @@
 # green expands into the previously-transparent area).
 #
 # EFFECTS menu index 10 (0-based) -> dropdown item viewport y = 20 + 10*12 = 140.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Effect: Grow / Shrink Test ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -36,7 +38,7 @@ BEFORE="$SNAP_RESULT"
 # Open Grow / Shrink via EFFECTS menu; push AMOUNT up (GROW is default), commit.
 open_effect 1 5 ; wait_for 0.5 "Grow/Shrink dialog open"
 screenshot "growshrink-dialog"
-drag 400 317 540 317 ; wait_for 0.2 "Amount up"
+fx_idle; fx_slide AMOUNT 76 ; wait_for 0.2 "Amount up"
 key Return ; wait_for 0.7 "Applied (OK), dialog closed"
 assert_no_crash
 

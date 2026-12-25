@@ -10,7 +10,7 @@ $INCLUDEONCE
 ' whole; a new document clears them all (CLAY_new_document, from AB_new_document).
 ' =============================================================================
 
-CONST CLAY_MAX = 64
+CONST CLAY_MAX = MAX_LAYERS ' (every layer may be one: vector, 3D, RIP ... - was 64 until 2026-12-24)
 
 ' A code layer's state (the button's picture)
 CONST CLAY_ST_NOCACHE = 0 ' never rendered: layer-code-nocache

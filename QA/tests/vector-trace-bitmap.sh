@@ -29,6 +29,7 @@ vx_relaunch "$VX/a.png"; key v; wait_for 0.3 "Move"
 topen; screenshot "vector-trace-bitmap-a"; w "$(tv MODE) $(tl TRB | cut -d' ' -f2,4)" "COLORS 3 3" "three colors, three shapes"; info "$(tl TRBS)"
 num COLORS 2; w "$(tl TRB | cut -d' ' -f2)" 2 "cut down to two"; num COLORS 8; N="$(tl TRB | cut -d' ' -f2)"
 bx PREVIEW; snap_region $BX $BY $BW $BH fine; P0="$SNAP_RESULT"; bc FINE 5; bx PREVIEW; snap_region $BX $BY $BW $BH coarse; assert_regions_differ "$P0" "$SNAP_RESULT" "fine, then the pixels"; bc FINE 5
+bc UX_GB; screenshot "vector-trace-bitmap-ground"; bx UX_GW; bx UX_GM; bc UX_GT; w "$(tl TRB | cut -d' ' -f6)" 0 "another ground traces nothing again"
 bc c_STACK 80; w "$(tv STACK)" 0 "cut-out"; bc c_STACK 20; w "$(tv STACK)" 1 "layered"
 bx PREVIEW; drag $(( BX + BW / 2 )) $(( BY + BH / 2 )) $(( BX + BW * 3 / 4 )) $(( BY + BH / 2 )); wait_for 0.4 "the line"; S1="$(tl TRB | cut -d' ' -f5)"; (( S1 > 60 && S1 < 95 )) && pass "the line moves: $S1 %" || fail "the line is at $S1 %"
 bc OK; tshut; w "$(vx_objs)" "$N" "the layer has them"; info "$(grep '^VECO ' "$VX_DUMP" | cut -d' ' -f4-11 | tr '\n' '|')"; w "$(box 1)" "0 0 96 64" "white under it all"

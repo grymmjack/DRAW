@@ -8,9 +8,11 @@
 # stroke changed (red pixels added above/below the green line).
 #
 # EFFECTS menu index 7 (0-based) -> dropdown item viewport y = 20 + 7*12 = 104.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Effect: Outline / Stroke Test ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -39,7 +41,7 @@ BEFORE="$SNAP_RESULT"
 # Open Outline via EFFECTS menu; push THICKNESS up; commit with Return.
 open_effect 1 3 ; wait_for 0.5 "Outline dialog open"
 screenshot "outline-dialog"
-drag 400 317 540 317 ; wait_for 0.2 "Thickness up"
+fx_idle; fx_slide THICK 76 ; wait_for 0.2 "Thickness up"
 key Return ; wait_for 0.7 "Applied (OK), dialog closed"
 assert_no_crash
 

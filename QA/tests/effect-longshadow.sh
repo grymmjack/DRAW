@@ -7,9 +7,11 @@
 # stroke, BG set to red, apply Long Shadow, assert a diagonal red trail appears.
 #
 # EFFECTS menu index 16 (0-based) -> dropdown item viewport y = 20 + 16*12 = 212.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Effect: Long Shadow Test ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -34,7 +36,7 @@ BEFORE="$SNAP_RESULT"
 
 open_effect 2 1 ; wait_for 0.5 "Long Shadow dialog open"
 screenshot "longshadow-dialog"
-drag 400 317 590 317 ; wait_for 0.2 "Length up"
+fx_idle; fx_slide LENGTH 97 ; wait_for 0.2 "Length up"
 key Return ; wait_for 0.7 "Applied (OK), dialog closed"
 assert_no_crash
 

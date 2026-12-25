@@ -14,9 +14,10 @@
 # list, and snapshot the same strip: with the fix the list scrolled so the strip
 # shows different labels (differ); with the bug it snaps back (identical).
 #
-# Posterize opened via the command palette; dither dropdown box ~ (478,311).
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 info "=== Dropdown Mouse-Wheel Scroll Test ==="
 
 canvas_focus b
@@ -30,23 +31,18 @@ wait_for 0.3 "Content drawn"
 assert_no_crash
 
 # Open Posterize and its dither dropdown.
-key question ; wait_for 0.5 "Command palette"
-type_text "Posterize" ; wait_for 0.5 "Filtered"
-key Return ; wait_for 0.7 "Posterize dialog open"
-click 478 311 ; wait_for 0.4 "Dither dropdown open"
+fx_open "posterize..." POSTERIZE; WAS="$(fx_v DITHER)"
+fx_click DITHER
 screenshot "dd-wheel-open"
 
-# Snapshot a strip across the top rows of the OPEN list.
-LX=380; LY=330; LW=180; LH=54
+# A strip across the top rows of the OPEN list, just under the box.
+LX=$BX; LY=$(( BY + BH + 4 )); LW=$(( BW - 14 )); LH=40
 park_mouse
 snap_region "$LX" "$LY" "$LW" "$LH" "dd-wheel-before"
 BEFORE="$SNAP_RESULT"
 
 # Wheel down over the list — should scroll it (not snap back to the selection).
-scroll_down 470 362
-scroll_down 470 362
-scroll_down 470 362
-scroll_down 470 362
+for n in 1 2 3 4; do scroll_down $(( LX + LW / 2 )) $(( LY + 20 )); done
 wait_for 0.3 "Wheeled the list down"
 screenshot "dd-wheel-scrolled"
 
@@ -56,6 +52,7 @@ AFTER="$SNAP_RESULT"
 
 assert_regions_differ "$BEFORE" "$AFTER" \
     "Mouse wheel must scroll the open dropdown list (must not snap back to the selection)"
+fx_read; fx_is "$(fx_v DITHER)" "$WAS" "the wheel over the open list picks nothing"
 assert_no_crash
 assert_window_exists
 info "=== Dropdown Mouse-Wheel Scroll Test PASSED ==="

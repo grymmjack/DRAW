@@ -69,3 +69,56 @@ fx_doc() { # the document as the dock dump has it: H_CUR H_CNT, L1 (layer 1's to
     read -r _ L1 _ <<< "$(grep -m1 '^L1PX ' "$f" | tr -d '\r')"
     read -r _ H_CUR H_CNT _ <<< "$(grep -m1 '^HIST ' "$f" | tr -d '\r')"
 }
+#   fx_sweep "WORDS|FILE" ...   each effect's window (ASSETS/UI/effects/FILE.html): it opens, has
+#                          every control of the file at its default, its preview shows the effect
+#                          ("WORDS|FILE|same" = its defaults change nothing). Needs fx_sweep_start.
+fx_sweep_start() {
+    FX_PIC="$(mktemp -d /tmp/draw-qa-fxs-XXXXXX)/pic.png"
+    magick -size 320x200 xc:none \( -size 150x120 gradient:'#f0c060'-'#702020' \) -geometry +30+40 -composite -fill '#3080e0' -draw 'circle 230,100 230,40' \
+        -fill '#101820' -draw 'rectangle 60,70 100,90' -fill '#f0f0f0' -draw 'rectangle 215,80 245,95' PNG32:"$FX_PIC"
+    DRAW_EXTRA_ARGS="$FX_PIC"
+    fx_own_data
+    fx_open "levels..." LEVELS; fx_after "fxs-plain"; FX_PLAIN="$SNAP_RESULT"; key Escape; wait_for 0.3 "closed"
+}
+fx_sweep_end() { fx_own_data_end; DRAW_EXTRA_ARGS=""; rm -f "$FX_PIC"; rmdir "$(dirname "$FX_PIC")"; }
+fx_after() { fx_box PREVIEW; snap_region $(( BX + BW / 2 + 8 )) $(( BY + 18 )) $(( BW / 2 - 12 )) $(( BH - 24 )) "$1"; }
+fx_sweep() {
+    local e w f same l n v sh bad
+    for e in "$@"; do
+        IFS='|' read -r w f same <<< "$e"
+        fx_open "$w" "$(tr a-z A-Z <<< "$f")" || continue
+        bad=""
+        while IFS= read -r l; do
+            n="$(sed -n 's/.* name="\([^"]*\)".*/\1/p' <<< "$l")"; v="$(sed -n 's/.* value="\([^"]*\)".*/\1/p' <<< "$l")"
+            [[ "$(fx_v "$n")" == "$v" ]] || bad="$bad $n=$(fx_v "$n") (not $v)"
+            [[ "$l" == *show-if* ]] || fx_box "$n" || fx_box "${n}0" || fx_box "USE_$n" || bad="$bad $n (no control)"
+        done < <(grep '<label>' "$DRAW_ROOT/ASSETS/UI/effects/$f.html")
+        [[ -z "$bad" ]] && pass "$f: every control, at its default" || fail "$f:$bad"
+        fx_after "fxs-$f"; v="$SNAP_RESULT"
+        screenshot "fxs-win-$f"
+        if [[ -n "$same" ]]; then assert_regions_same "$FX_PLAIN" "$v" "$f: its defaults change nothing"; else assert_regions_differ "$FX_PLAIN" "$v" "$f: the preview shows it"; fi
+        key Escape; wait_for 0.3 "closed"; fx_read; fx_is "$FX_ON" 0 "$f: Esc closes it"
+    done
+}
+#   fx_place "WORDS|ID" ...     what the effect's preview shows = what the layer becomes. Needs
+#                          fx_place_start (800 x 600, the layer moved); fx_sweep_end ends it.
+fx_place_start() {
+    FX_PIC="$(mktemp -d /tmp/draw-qa-fxs-XXXXXX)/pic.png"
+    magick -size 800x600 xc:none \( -size 300x260 gradient:'#f0c060'-'#702020' \) -geometry +240+180 -composite -fill '#3080e0' -draw 'circle 470,300 470,220' \
+        -fill '#101820' -draw 'rectangle 400,250 430,280' -fill '#f0f0f0' -draw 'rectangle 440,290 490,310' PNG32:"$FX_PIC"
+    DRAW_EXTRA_ARGS="$FX_PIC"
+    fx_own_data
+    canvas_focus v; drag "$CANVAS_CX" "$CANVAS_CY" $(( CANVAS_CX + 14 )) $(( CANVAS_CY - 9 )); wait_for 0.4 "the layer moved"
+}
+fx_place() {
+    local e w f a
+    for e in "$@"; do
+        IFS='|' read -r w f <<< "$e"
+        fx_open "$w" "$f" || continue
+        fx_after "fxp-shown-$f"; a="$SNAP_RESULT"
+        fx_click OK; fx_read; [[ "$FX_ON" == 0 ]] || { fail "$f: OK did not close it"; key Escape; continue; }
+        fx_open "levels..." LEVELS; fx_after "fxp-layer-$f"
+        assert_regions_same "$a" "$SNAP_RESULT" "$f: the layer is what the preview showed"
+        key Escape; wait_for 0.3 "closed"; key ctrl+z; wait_for 0.4 "undo"
+    done
+}

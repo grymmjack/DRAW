@@ -34,6 +34,8 @@ press ON_1; is "$(names)" "0INVERT 1STROKE 1PIXELATE" "the switch of a lane that
 mid MIX_2; click $((BX + BW / 4)) $MY; wait_for 0.6 "mix"; vx_settle; M=$(fx 2 5); (( M > 5 && M < 50 )) && pass "MIX of lane 2: $M" || fail "MIX of lane 2: $M"; is "$(fx 1 5) $(fx 3 5)" "100 100" "the others keep theirs"; back
 mid MIX_2; scroll_down $MX $MY; wait_for 0.6 "wheel"; vx_settle; M=$(fx 2 5); (( M < 100 )) && pass "the wheel over MIX: $M" || fail "the wheel over MIX: $M"; back
 mid BLEND_1; scroll_down $MX $MY; wait_for 0.6 "wheel"; vx_settle; is "$(fx 1 6) $(fx 2 6)" "1 0" "the wheel over BLEND"; back
+box MIX_2; (( BW >= 22 )) && pass "MIX is wide enough to drag: $BW" || fail "MIX is $BW wide"; box BLEND_2; (( BW >= 58 )) && pass "BLEND holds LINEAR LIGHT: $BW" || fail "BLEND is $BW wide"
+mid BLEND_2; click $MX $MY; wait_real 1.0 "the open list"; screenshot "fx-lanes-blend-list"; click $MX $MY; wait_for 0.5 "closed"; vx_settle
 press LANE_1; is "$(sel)" 1 "a click on the name picks it"; grep -q '^LPPB I_' "$VX_DUMP" && fail "INVERT has settings?" || pass "INVERT: no settings below"
 press LANE_2; is "$(sel)" 2 "STROKE picked"; grep -q '^LPPB I_COLOR ' "$VX_DUMP" && pass "its COLOR is below" || fail "no I_COLOR"
 

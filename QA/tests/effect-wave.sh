@@ -7,9 +7,11 @@
 # changed (the line becomes wavy).
 #
 # EFFECTS menu index 21 (0-based) -> dropdown item viewport y = 20 + 21*12 = 272.
+# QA-OPTIONS: DOCK_DUMP=QA/.dock-dump.txt
 # =============================================================================
 
 info "=== Effect: Wave / Ripple Test ==="
+. "$DRAW_ROOT/QA/fx-window-lib.sh"
 
 canvas_focus b
 wait_for 0.3 "Brush ready"
@@ -30,7 +32,7 @@ BEFORE="$SNAP_RESULT"
 
 open_effect 3 0 ; wait_for 0.5 "Wave dialog open"
 screenshot "wave-dialog"
-drag 400 317 560 317 ; wait_for 0.2 "Amplitude up"
+fx_idle; fx_slide AMP 85 ; wait_for 0.2 "Amplitude up"
 key Return ; wait_for 0.7 "Applied (OK), dialog closed"
 assert_no_crash
 

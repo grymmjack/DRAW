@@ -383,3 +383,104 @@ END FUNCTION
 FUNCTION TRANSPARENCY_mean~& (a AS _UNSIGNED LONG, b AS _UNSIGNED LONG)
     TRANSPARENCY_mean~& = _RGB32((_RED32(a) + _RED32(b)) \ 2, (_GREEN32(a) + _GREEN32(b)) \ 2, (_BLUE32(a) + _BLUE32(b)) \ 2)
 END FUNCTION
+
+' =============================================================================
+' What a preview is seen on (PVG_, Rick 2026-12-24): the buttons B | W | T | M under it -
+' black, white, the transparency checks, the layers under the one worked on. One choice for
+' every window that has them (CFG.PREVIEW_GROUND). A window: PVG_begin slot when it opens,
+' PVG_buttons$ in its markup, PVG_pull% after its events (TRUE = draw again), PVG_ground
+' before the picture, PVG_end when it closes.
+' =============================================================================
+
+FUNCTION PVG_name$ (g AS INTEGER)
+    PVG_name$ = MID$("TBWM", _MAX(PVG_CHECKS, _MIN(PVG_BELOW, g)) + 1, 1)
+END FUNCTION
+
+FUNCTION PVG_of% (t AS STRING)
+    PVG_of% = _MAX(0, INSTR("TBWM", LEFT$(UCASE$(_TRIM$(t)) + "T", 1)) - 1)
+END FUNCTION
+
+''
+' slot = the layer worked on; 0: a window without M.
+SUB PVG_begin (slot AS INTEGER)
+    PVG_end
+    PVG.slot = slot
+END SUB
+
+SUB PVG_end ()
+    SAFE_FREEIMAGE PVG.img
+    PVG.img = 0: PVG.slot = 0
+END SUB
+
+''
+' The ground now: a window without M shows the checks for it.
+FUNCTION PVG_now% ()
+    PVG_now% = _IIF(CFG.PREVIEW_GROUND% = PVG_BELOW _ANDALSO PVG.slot = 0, PVG_CHECKS, CFG.PREVIEW_GROUND%)
+END FUNCTION
+
+FUNCTION PVG_buttons$ ()
+    DIM h AS STRING, i AS INTEGER, k AS STRING, t AS STRING
+    h = "<div role='segmented' id='c_UX_GROUND' name='UX_GROUND'>"
+    FOR i = 1 TO 3 - (PVG.slot > 0)
+        k = MID$("BWTM", i, 1)
+        t = CODEL_tok$("BLACK WHITE CHECKS LAYERS", i)
+        IF i = 3 THEN t = "TRANSPARENT: ON CHECKS" ELSE IF i = 4 THEN t = "MERGED: ON THE LAYERS UNDER IT" ELSE t = "ON " + t
+        t = "SEE IT " + t
+        h = h + "<button id='UX_G" + k + "' value='" + k + "'" + _IIF(PVG_name$(PVG_now%) = k, " checked", "") + " title='" + t + "' status='" + t + "'>" + k + "</button>"
+    NEXT i
+    PVG_buttons$ = h + "</div>"
+END FUNCTION
+
+''
+' The form in use: was another ground pressed?
+FUNCTION PVG_pull% ()
+    DIM v AS STRING
+    v = UX_get$("UX_GROUND")
+    IF LEN(v) = 0 _ORELSE v = PVG_name$(PVG_now%) THEN EXIT FUNCTION
+    CFG.PREVIEW_GROUND% = PVG_of%(v)
+    CONFIG_save
+    PVG_pull% = TRUE
+END FUNCTION
+
+''
+' The ground on image d, from (x0, y0) to (x1, y1): the canvas's corner is at (ax, ay), z
+' image pixels a canvas pixel, checks of s pixels.
+SUB PVG_ground (d AS LONG, x0 AS LONG, y0 AS LONG, x1 AS LONG, y1 AS LONG, ax AS LONG, ay AS LONG, z AS SINGLE, s AS INTEGER)
+    DIM c1 AS _UNSIGNED LONG, c2 AS _UNSIGNED LONG, x AS LONG, y AS LONG, oldDest AS LONG, g AS INTEGER, a0 AS LONG, b0 AS LONG, a1 AS LONG, b1 AS LONG
+    IF x1 < x0 _ORELSE y1 < y0 _ORELSE s < 1 THEN EXIT SUB
+    oldDest = _DEST: _DEST d
+    g = PVG_now%
+    IF g = PVG_BLACK _ORELSE g = PVG_WHITE THEN
+        LINE (x0, y0)-(x1, y1), _IIF(g = PVG_BLACK, _RGB32(0, 0, 0), _RGB32(255, 255, 255)), BF
+        _DEST oldDest: EXIT SUB
+    END IF
+    TRANSPARENCY_fade_colors c1, c2
+    IF c1 = c2 THEN c1 = CFG.TRANSPARENCY_CHECK_COLOR1~&: c2 = CFG.TRANSPARENCY_CHECK_COLOR2~& ' (checks switched off on the canvas: T still shows them)
+    IF c1 = c2 THEN c1 = _RGB32(204, 204, 204): c2 = _RGB32(255, 255, 255)
+    FOR y = y0 - (y0 MOD s) TO y1 STEP s
+        FOR x = x0 - (x0 MOD s) TO x1 STEP s
+            LINE (_MAX(x, x0), _MAX(y, y0))-(_MIN(x + s - 1, x1), _MIN(y + s - 1, y1)), _IIF((x \ s + y \ s) AND 1, c2, c1), BF
+        NEXT x
+    NEXT y
+    IF g = PVG_BELOW THEN
+        IF PVG.img >= -1 THEN PVG.img = SHD_below&(PVG.slot)
+        IF PVG.img < -1 THEN
+            a0 = _MAX(0, INT((x0 - ax) / z)): b0 = _MAX(0, INT((y0 - ay) / z))
+            a1 = _MIN(_WIDTH(PVG.img), INT((x1 + 1 - ax) / z) + 2) - 1: b1 = _MIN(_HEIGHT(PVG.img), INT((y1 + 1 - ay) / z) + 2) - 1
+            _BLEND PVG.img: _BLEND d
+            IF a1 >= a0 _ANDALSO b1 >= b0 THEN _PUTIMAGE (ax + INT(a0 * z), ay + INT(b0 * z))-(ax + INT((a1 + 1) * z) - 1, ay + INT((b1 + 1) * z) - 1), PVG.img, d, (a0, b0)-(a1, b1)
+        END IF
+    END IF
+    _DEST oldDest
+END SUB
+
+''
+' Picture p (as big as d) over the ground on d; on the layers under it: with its layer's own
+' blend mode and opacity.
+SUB PVG_over (d AS LONG, p AS LONG)
+    IF PVG_now% = PVG_BELOW THEN
+        IF LAYERS(PVG.slot).blendMode% > 0 _ORELSE LAYERS(PVG.slot).opacity% < 255 THEN LAYER_blend_composite d, p, _MAX(0, LAYERS(PVG.slot).blendMode%), LAYERS(PVG.slot).opacity%: EXIT SUB
+    END IF
+    _BLEND p: _BLEND d
+    _PUTIMAGE (0, 0), p, d
+END SUB
