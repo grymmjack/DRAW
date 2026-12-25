@@ -204,7 +204,7 @@ The fourth **KIND**, UNICODE, has two things the others lack: any color (each la
 
 A cell still has only two colors. Where a third comes in, the nearest of the two gives way.
 
-**KEYS** has the characters, in 32 pages of 256: `<` and `>` turn them, `U+...` finds one by its number or pasted. A click types it at the cursor and makes it the brush; a right-click only makes it the brush. A small dot is a character the page lacks. The glyphs come from GNU Unifont, drawn at the layer's cell size, wherever the layer's own font has none.
+**KEYS** has the characters, in 32 pages of 256: `<` and `>` turn them, `U+...` finds one by its number or pasted. Click the page's name, or right-click `<` or `>`, for a list of all the pages. `-` and `+` (or `Ctrl+Wheel` over the characters) make them smaller and bigger; when they no longer all fit, the wheel moves through them. A click types it at the cursor and makes it the brush; a right-click only makes it the brush. A small dot is a character the page lacks. The glyphs come from GNU Unifont, drawn at the layer's cell size, wherever the layer's own font has none.
 
 Save it with **Export As** as `.utf8ans` (24-bit colors) or `.txt`, or as a picture. Every other text format gets the nearest ANSI cells, and the status bar says how many characters became `?`. Changing KIND back to ANSI does the same to the layer; `Ctrl+Z` brings it back. UTF-8 art with characters DOS never had opens as a UNICODE layer by itself.
 

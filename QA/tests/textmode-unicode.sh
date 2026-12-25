@@ -62,6 +62,16 @@ key t; wait_for 0.6 "Text"; click $(px 2 $(( CH * 2 + 2 ))); wait_for 0.6 "editi
 P0="$(tmu 3)"; pc PAGENEXT && is "$(tmu 3)" $(( P0 + 1 )) "the next page"; pc PAGEPREV
 pc SHEET && { l="$(grep '^TMUR ' "$DK_DUMP" | head -1)"; is "$l" "TMUR * |*25[0-9A-F][0-9A-F]*" "a click on the sheet types it"; }
 screenshot "unicode-sheet"
+info "--- the sheet: zoom, the list of pages ---"
+txc SHEET; W1=$C_W; H1=$C_H; pc SHEETIN; txc SHEET; is "$C_VIS" -1 "+: twice as big, still all in the panel ($C_W x $C_H)"; (( C_H <= H1 )) && pass "no taller than the page was" || fail "$H1 -> $C_H"; screenshot "unicode-sheet-2x"
+P0="$(tmu 3)"; key Home; pc SHEET 20 40 && { l="$(grep '^TMUR ' "$DK_DUMP" | head -1)"; is "$l" "TMUR * |2509*" "a click at 2x types a character of the page"; }
+scroll_down $(( C_X + 20 )) $(( C_Y + 20 )); dk_park; dk_settle; key Home; pc SHEET 20 40; screenshot "unicode-sheet-scrolled"
+is "$(grep '^TMUR ' "$DK_DUMP" | head -1)" "TMUR * |2511*" "the wheel moves them a row"
+pc SHEETOUT; txc SHEET; is "$C_W $C_H" "$W1 $H1" "-: as it was"
+txc PAGEPREV; right_click $(( C_X + 3 )) $(( C_Y + 3 )); wait_for 0.6 "the list"; screenshot "unicode-pages"
+is "$(sed -n 's/^MODAL \([a-z]*\) .*/\1/p' "$DK_DUMP.modal")" tmupages "a right-click on <: the pages"
+read -r _ _ RX RY RW RH <<< "$(grep -m1 '^ROW 9 ' "$DK_DUMP.modal")"; click $(( RX + RW / 2 )) $(( RY + RH / 2 )); wait_for 0.6 "page 9"; dk_park; dk_settle; is "$(tmu 3)" 9 "its tenth row"
+pc PAGE && key Escape; wait_for 0.4 "ESC"; dk_park; dk_settle; is "$(tmu 3)" 9 "the name opens it too, ESC keeps the page"
 pc KIND1 && is "$(tmu 2)" "" "back to ANSI"; key ctrl+z; wait_for 0.6 "undo"; dk_park; dk_settle; is "$(tmu 2)" 3 "Ctrl+Z: UNICODE"
 assert_no_crash
 vx_done

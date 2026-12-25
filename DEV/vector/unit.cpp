@@ -6,6 +6,7 @@
 #include "../../native/rip_script.h"
 #include "../../native/rip_words.h"
 #include "../../native/rip_edit.h"
+#include "../../native/modem.h"
 #include "../../native/sixel.h"
 #include "../../native/uni_cell.h"
 #include "../../native/teletext.h"
@@ -343,6 +344,18 @@ int main() {
       wp_dab_at(0, 45, 20, 55, 20, 10, 0, 12, 1); snprintf(b, sizeof b, "%s", wp_x() > 50 && wp_x() < 55.1 && wp_y() == 20 ? "along" : "off"); check("warp: a place pushed", b, "along");
       wp_dab_at(1, 50, 20, 45, 20, 0, 0, 1e6, M_PI / 2); snprintf(b, sizeof b, "%.2f %.2f", wp_x(), wp_y()); check("warp: a place turned", b, "45.00 25.00");
       wp_open(0, 0, 0); wp_dab(0, 1, 1, 1, 1, 5, 1); wp_draw(D, 1); wp_mesh_draw(D, 1); wp_open(S, 60, 40); wp_dab(0, -50, 900, 1e5, -1e5, 30, 1); wp_mesh(0, 99, 5, 5, 0, 0); wp_mesh_draw(D, 0); wp_close(); check("warp: odd input", "alive", "alive"); }
+    // native/modem.h
+    auto sent = [](const std::string &t, int kind, int c, int r) { std::string o; int n = mdm_load(t.data(), (int)t.size(), kind, c, r); for (int i = 1; i <= n; i++) { std::string a(mdm_len(i, 0), 0), b(mdm_len(i, 1), 0); if (a.size()) mdm_text(i, 0, &a[0]); if (b.size()) mdm_text(i, 1, &b[0]); o += std::to_string(mdm_end(i)) + " " + std::to_string(mdm_cells(mdm_end(i))) + " " + a + " = " + b + "\n"; } return o; };
+    check("modem: ansi steps", sent("\x1b[0m\x1b[0;1;34;41mAB\x1b[0m\r\n\r\nC\x1aSAUCE00", mdm::ANSI, 4, 3),
+        "18 2 ^[[0m^[[0;1;34;41mAB = LIGHT BLUE ON RED, 2 CHARACTERS, ROW 1\n26 8 ^[[0m^M^J^M^J = COLORS BACK TO NORMAL, 2 ROWS DOWN\n27 9 C = 1 CHARACTER, ROW 3\n35 12 ^Z = THE END: WHAT FOLLOWS IS ABOUT THE FILE\n");
+    check("modem: a full row", sent("ABCD\r\nE", mdm::ANSI, 4, 3) + sent("ABCD\r\nE", mdm::ASCII, 4, 3), "6 8 ABCD^M^J = 4 CHARACTERS, ROW 1\n7 9 E = 1 CHARACTER, ROW 3\n6 4 ABCD^M^J = 4 CHARACTERS, ROW 1\n7 5 E = 1 CHARACTER, ROW 2\n");
+    check("modem: utf-8", sent("\x1b[48;2;1;2;3m\x1b[38;2;255;0;16m\xE2\x96\x80x\n", mdm::UTF8, 4, 3), "34 4 ^[[48;2;1;2;3m^[[38;2;255;0;16m?x^J = #FF0010 ON #010203, 2 CHARACTERS, ROW 1\n");
+    check("modem: petscii", sent("\x93\x8e\x1c\x12" "A\xC1\r", mdm::PETSCII, 4, 3), "7 4 [CLR][UPPERCASE][RED][RVS ON]A.[RETURN] = CLR, UPPERCASE, RED, RVS ON, 2 CHARACTERS, ROW 1\n");
+    { std::string z = "!|*|c0C\r\n!|L00000200|1K|c0A|X0001|#|#|#\r\n"; int n = mdm_load(z.data(), (int)z.size(), mdm::RIP, 1, 1); check("modem: rip steps", std::to_string(n) + " " + std::to_string(mdm_end(1)) + " " + std::to_string(mdm_through(mdm_end(3) - 1)) + " " + std::to_string(mdm_end(n)), "9 3 2 " + std::to_string(z.size()));
+      rip("!|c0E|B00000505"); auto look = [&](int k) { mdm_draw(k, 640, 350); std::vector<uint32_t> v(640 * 350); mdm_image((uintptr_t)&v[0]); char b[40]; snprintf(b, sizeof b, "%06X %06X", v[0] & 0xFFFFFF, v[640] & 0xFFFFFF); return std::string(b); };
+      check("modem: rip, forward and back", look(3) + ", " + look(6) + ", " + look(2), "FF5555 000000, FF5555 55FF55, 000000 000000"); check("modem: the interpreter as it was", std::to_string(rip_index(3, 3)), "15"); }
+    { std::string z(84, ' '); z[0] = 0x15 ; z[1] = 0x15; z[42] = 0x15; z[43] = 0x02; z[44] = 'H'; std::string o = sent(z, mdm::TELETEXT, 40, 25); check("modem: teletext", o.substr(0, 6) + std::to_string(mdm_cells(43)) + " " + std::to_string(mdm_cells(47)) + " " + std::to_string(mdm_cells(84)), "42 40 80 83 120"); }
+    { uint32_t a[12] = {0}, b[12] = {0}; b[5] = 0xFF010203; b[10] = 0xFF040506; int n = mdm_part((uintptr_t)a, (uintptr_t)b, 4, 3); std::string px(4, 0), pal(9, 0); mdm_part_px(&px[0]); mdm_part_pal(&pal[0]); check("modem: the changed part", std::to_string(n) + " " + std::to_string(mdm_part_n(0)) + std::to_string(mdm_part_n(1)) + std::to_string(mdm_part_n(2)) + std::to_string(mdm_part_n(3)) + " " + std::to_string(px[0]) + std::to_string(px[1]) + std::to_string(px[3]) + " " + std::to_string(pal[8]) + " " + std::to_string(mdm_part((uintptr_t)a, (uintptr_t)a, 4, 3)), "3 1122 012 6 0"); }
     printf("%d pass, %d fail\n", passes, fails);
     return fails != 0;
 }

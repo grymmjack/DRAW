@@ -207,6 +207,8 @@ inline int32_t rip_ed_n(int32_t i, int32_t what) {
         case 6: return b ? (f & 2 ? 1 : 0) : t.kind == REGION ? num(c, 10, 1) != 0 : 0; case 7: return b ? (f & 4 ? 1 : 0) : t.kind == REGION ? num(c, 11, 1) != 0 : 0; case 8: return b ? num(c, 8, 2) : 0; case 9: return t.cmd[0]; }
     return 0;
 }
+// The thing that command n (from 0) drew, or the last one before it that did (-1 = none).
+inline int32_t rip_ed_of(int32_t n) { const ripe::Doc &d = ripe::doc(); for (int i = std::min(n, (int32_t)d.cmd.size() - 1); i >= 0; i--) if (d.cmd[i].thing >= 0 && d.thing[d.cmd[i].thing].cmd.size()) return d.cmd[i].thing; return -1; }
 // Its texts: 0 what it sends, 1 label, 6 a text's own, 9 what it is called.
 inline int32_t rip_ed_str_len(int32_t i, int32_t what) { return (int32_t)ripe::told(i, what).size(); }
 inline void rip_ed_str(int32_t i, int32_t what, char *d) { const std::string &t = ripe::told(i, what); memcpy(d, t.data(), t.size()); }

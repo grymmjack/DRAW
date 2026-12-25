@@ -24,6 +24,7 @@ CONST TMU_ACT_RES = 3842  ' 3842 - 3846: HALF QUADRANT SEXTANT OCTANT BRAILLE
 CONST TMU_ACT_PREV = 3847 ' the page of characters shown
 CONST TMU_ACT_NEXT = 3848
 CONST TMU_ACT_CODE = 3849 ' U+...: a character by its number
+CONST TMU_ACT_ZOOM = 3850 ' the page's characters smaller, 3851 bigger
 CONST TMU_HALF = 1, TMU_QUAD = 2, TMU_SEXT = 3, TMU_OCT = 4, TMU_BRAILLE = 5
 CONST TMU_RES_NAMES = "HALF QUADRANT SEXTANT OCTANT BRAILLE"
 ' the pages, in the order of ASSETS/FONTS/UNIFONT/unifont-pages.bin (only ever add: cells keep the number)
@@ -32,5 +33,9 @@ CONST TMU_NAMES = "LATIN|LATIN EXTENDED A|IPA + SPACING LETTERS|GREEK|CYRILLIC|A
 DIM SHARED TMU_RES AS INTEGER, TMU_PAGE AS INTEGER ' (page 0: the layer's font, CP437)
 DIM SHARED TMU_GLY(1 TO 31) AS STRING, TMU_GW(1 TO 31) AS INTEGER, TMU_GH(1 TO 31) AS INTEGER
 DIM SHARED TMU_SHEET AS LONG, TMU_SHEET_KEY AS STRING
+DIM SHARED TMU_COLS AS INTEGER ' the panel's page: characters a row (16, or 8 / 4 when they are bigger)
+TMU_COLS = 16
+DIM SHARED TMU_ROWS AS INTEGER, TMU_TOP AS INTEGER, TMU_TOP_PAGE AS INTEGER ' the rows of it that show, the first character that shows and its page
+TMU_ROWS = 16
 TMU_RES = TMU_OCT: TMU_PAGE = 13
 DIM SHARED TMU_CLIP_PAL AS STRING, TMU_CLIP_KIND AS INTEGER ' the copied block's colours (TMU_clip$)

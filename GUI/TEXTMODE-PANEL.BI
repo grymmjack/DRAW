@@ -91,6 +91,7 @@ CONST TXPO_MAT = 16  ' arg: the matrix bin
 CONST TXPO_PAT = 17  ' the pattern's picture
 CONST TXPO_CURVE = 18
 CONST TXPO_SHEET = 19 ' a click: the character under it
+CONST TXPO_PAGE = 20  ' the page's name: the menu of pages
 
 TYPE TXP_CTL
     kind AS INTEGER ' TXPK_*

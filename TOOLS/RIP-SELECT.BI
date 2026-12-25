@@ -24,6 +24,7 @@ DECLARE LIBRARY "../native/rip_edit"
     FUNCTION rip_ed_str_len& (BYVAL i AS LONG, BYVAL what AS LONG)
     SUB rip_ed_str (BYVAL i AS LONG, BYVAL what AS LONG, d AS STRING)
     FUNCTION rip_ed_at& (BYVAL x AS LONG, BYVAL y AS LONG, BYVAL below AS LONG)
+    FUNCTION rip_ed_of& (BYVAL n AS LONG)
     SUB rip_ed_pick (BYVAL i AS LONG, BYVAL sel AS LONG, BYVAL dx AS LONG, BYVAL dy AS LONG)
     FUNCTION rip_ed_fit& (BYVAL dx AS LONG, BYVAL dy AS LONG, BYVAL which AS LONG)
     FUNCTION rip_ed_do& (BYVAL what AS LONG)

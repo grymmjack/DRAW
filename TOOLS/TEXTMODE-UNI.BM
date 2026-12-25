@@ -369,6 +369,9 @@ SUB TMU_action (id AS INTEGER)
             STATUS_flash "THE TOOLS DRAW: " + VEC_word$(TMU_RES_NAMES, TMU_RES - 1) + "S"
         CASE TMU_ACT_PREV: TMU_PAGE = (TMU_PAGE + 31) MOD 32
         CASE TMU_ACT_NEXT: TMU_PAGE = (TMU_PAGE + 1) MOD 32
+        CASE TMU_ACT_ZOOM, TMU_ACT_ZOOM + 1
+            CFG.TEXTMODE_UNICODE_ZOOM% = _MAX(1, _MIN(4, CFG.TEXTMODE_UNICODE_ZOOM% + _IIF(id = TMU_ACT_ZOOM, -1, 1)))
+            STATUS_flash "UNICODE CHARACTERS " + _TOSTR$(CFG.TEXTMODE_UNICODE_ZOOM%) + "X"
         CASE TMU_ACT_CODE
             POINTER_hide_for_dialog
             t = UCASE$(_TRIM$(DRAW_input_box_ex$("CHARACTER", "Its Unicode number (2588, U+1FB00) or the character itself:", "", "U+", TRUE)))
@@ -457,7 +460,78 @@ FUNCTION TMU_spaced$ (t AS STRING) ' "_" as a space (VEC_word$ lists)
 END FUNCTION
 
 ''
-' The panel's sheet of characters: the box at (x, y) w x h, (mx, my) in it -> its code.
-FUNCTION TMU_sheet_at% (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, mx AS INTEGER, my AS INTEGER)
-    TMU_sheet_at% = TMU_PAGE * 256 + _MAX(0, _MIN(15, (mx - x) * 16 \ w)) + 16 * _MAX(0, _MIN(15, (my - y) * 16 \ h))
+' How many of the page's characters go in a row w wide at the zoom set.
+FUNCTION TMU_cols_in% (w AS INTEGER)
+    DIM n AS INTEGER
+    n = 16
+    DO WHILE n > 4 _ANDALSO n * (8 * CFG.TEXTMODE_UNICODE_ZOOM% + 1) + 1 > w: n = n \ 2: LOOP
+    TMU_cols_in% = n
 END FUNCTION
+
+''
+' The panel's page of characters at (x, y): each in a box of its own on a grid, the brush's marked.
+SUB TMU_sheet_draw (x AS INTEGER, y AS INTEGER, dest AS LONG)
+    DIM i AS INTEGER, w AS INTEGER, h AS INTEGER, sw AS INTEGER, sh AS INTEGER, cx AS INTEGER, cy AS INTEGER, n AS INTEGER, r AS INTEGER
+    w = 8 * CFG.TEXTMODE_UNICODE_ZOOM% + 1: h = 16 * CFG.TEXTMODE_UNICODE_ZOOM% + 1: sw = _WIDTH(TMU_SHEET) \ 16: sh = _HEIGHT(TMU_SHEET) \ 16
+    LINE (x, y)-(x + TMU_COLS * w, y + TMU_ROWS * h), THEME.CHARMAP_GRID_FG~&, BF
+    FOR n = 0 TO TMU_ROWS * TMU_COLS - 1
+        i = TMU_TOP + n: cx = x + (n MOD TMU_COLS) * w + 1: cy = y + (n \ TMU_COLS) * h + 1
+        _PUTIMAGE (cx, cy)-(cx + w - 2, cy + h - 2), TMU_SHEET, dest, ((i AND 15) * sw, (i \ 16) * sh)-((i AND 15) * sw + sw - 1, (i \ 16) * sh + sh - 1)
+    NEXT n
+    IF TM_CHAR_BRUSH >= 0 _ANDALSO TM_CHAR_BRUSH \ 256 = TMU_PAGE THEN
+        n = (TM_CHAR_BRUSH AND 255) - TMU_TOP
+        IF n >= 0 _ANDALSO n < TMU_ROWS * TMU_COLS THEN LINE (x + (n MOD TMU_COLS) * w, y + (n \ TMU_COLS) * h)-STEP(w, h), THEME.PANEL_button_on_bg~&, B
+    END IF
+    r = 256 \ TMU_COLS
+    IF TMU_ROWS < r THEN ' how far down it is
+        cx = x + TMU_COLS * w + 2: n = TMU_ROWS * h
+        LINE (cx, y)-(cx + 2, y + n), THEME.PANEL_list_bg~&, BF
+        cy = CLNG(n) * (TMU_TOP \ TMU_COLS) \ r
+        LINE (cx, y + cy)-(cx + 2, y + cy + CLNG(n) * TMU_ROWS \ r), THEME.PANEL_button_border~&, BF
+    END IF
+END SUB
+
+''
+' The page fitted into a panel w wide: how many characters a row, how many rows (no taller than the
+' whole page at 1x: the wheel moves it), the first that shows. TMU_sheet_w% / _h% = its size.
+SUB TMU_sheet_fit (w AS INTEGER)
+    IF TMU_TOP_PAGE <> TMU_PAGE THEN TMU_TOP_PAGE = TMU_PAGE: TMU_TOP = 0
+    TMU_COLS = TMU_cols_in%(w - _IIF(CFG.TEXTMODE_UNICODE_ZOOM% > 1, 5, 0))
+    TMU_ROWS = 256 \ TMU_COLS
+    IF CFG.TEXTMODE_UNICODE_ZOOM% > 1 THEN TMU_ROWS = _MIN(TMU_ROWS, 273 \ (16 * CFG.TEXTMODE_UNICODE_ZOOM% + 1))
+    TMU_TOP = _MAX(0, _MIN(256 - TMU_ROWS * TMU_COLS, (TMU_TOP \ TMU_COLS) * TMU_COLS))
+END SUB
+
+FUNCTION TMU_sheet_w%
+    TMU_sheet_w% = TMU_COLS * (8 * CFG.TEXTMODE_UNICODE_ZOOM% + 1) + 1 + _IIF(TMU_ROWS < 256 \ TMU_COLS, 4, 0)
+END FUNCTION
+
+FUNCTION TMU_sheet_h%
+    TMU_sheet_h% = TMU_ROWS * (16 * CFG.TEXTMODE_UNICODE_ZOOM% + 1) + 1
+END FUNCTION
+
+' The wheel over it: rows down (up: negative). FALSE = it all shows, or is at that end already.
+FUNCTION TMU_sheet_scroll% (rows AS INTEGER)
+    DIM t AS INTEGER
+    t = _MAX(0, _MIN(256 - TMU_ROWS * TMU_COLS, TMU_TOP + rows * TMU_COLS))
+    IF t <> TMU_TOP THEN TMU_TOP = t: TMU_sheet_scroll% = TRUE
+END FUNCTION
+
+''
+' ... and the code of the character at (mx, my).
+FUNCTION TMU_sheet_at% (x AS INTEGER, y AS INTEGER, mx AS INTEGER, my AS INTEGER)
+    TMU_sheet_at% = TMU_PAGE * 256 + TMU_TOP + _MAX(0, _MIN(TMU_COLS - 1, (mx - x) \ (8 * CFG.TEXTMODE_UNICODE_ZOOM% + 1))) + TMU_COLS * _MAX(0, _MIN(TMU_ROWS - 1, (my - y) \ (16 * CFG.TEXTMODE_UNICODE_ZOOM% + 1)))
+END FUNCTION
+
+''
+' All the pages, to go to one.
+SUB TMU_page_menu (inX AS INTEGER, inY AS INTEGER)
+    DIM i AS INTEGER, v AS INTEGER, ds AS INTEGER
+    ds = _MAX(1, SCRN.displayScale%)
+    POPUP_MENU_clear_items
+    FOR i = 0 TO 31: POPUP_MENU_set_item i, TMU_page_name$(i), "", i, _IIF(i = TMU_PAGE, POPUP_MENU_FLAG_CHECKED, 0): NEXT i
+    v = DRAW_modal_menu%(32, inX * ds, inY * ds, "tmupages")
+    MOUSE_cleanup_after_dialog TRUE
+    IF v >= 0 _ANDALSO v <= 31 THEN TMU_PAGE = v
+    GUI_NEEDS_REDRAW% = TRUE: SCENE_DIRTY% = TRUE: FRAME_IDLE% = FALSE
+END SUB

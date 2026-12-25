@@ -691,6 +691,7 @@ TYPE DRAW_CONFIG
     TEXTMODE_SAUCE_GROUP            AS STRING         ' ... and group
     TEXTMODE_SHOW_CHARMAP           AS INTEGER        ' [TEXTMODE] on: TRUE shows the Character Map (FALSE leaves it)
     TEXTMODE_CHARMAP_PAGES          AS INTEGER        ' ... turns its PAGES on (every page stacked)
+    TEXTMODE_UNICODE_ZOOM           AS INTEGER        ' [TEXTMODE] the panel's page of Unicode characters: 1 - 4 times
     TEXTMODE_CHAR_GRID              AS INTEGER        ' ... the character grid shown
     TEXTMODE_CHAR_SNAP              AS INTEGER        ' ... turns snapping to it on
     TEXTMODE_ALT_FKEYS              AS INTEGER        ' F-key sets on Ctrl+Alt+Shift+F1-F12 (FALSE: Alt+ / Ctrl+F1-F12)
@@ -732,6 +733,10 @@ TYPE DRAW_CONFIG
     WARP_MESH                       AS INTEGER        ' ... the mesh's cells a side (1-8)
     RIP_FILL                        AS INTEGER        ' RIP layers: the fill pattern, 0 - 11 (1 = solid)
     RIP_LINE                        AS INTEGER        ' ... the line style, 0 - 3 (0 = solid)
+    MODEM_BAUD                      AS LONG           ' the modem preview's speed (0 = all at once; TOOLS/MODEM)
+    MODEM_COMPRESSION               AS INTEGER        ' ... a compressing modem's, up to 4 times it
+    MODEM_LOOP                      AS INTEGER        ' ... starts over at the end
+    MODEM_CODE                      AS INTEGER        ' ... the code shows while it plays too
     RIP_XOR                         AS INTEGER        ' ... TRUE = lines turn what is under them
     RIP_ONE_UNDO                    AS INTEGER        ' ... TRUE = one step back only
     RIP_FONT                        AS INTEGER        ' ... the Text tool's font: 0 the 8x8 one, 1 - 10 the BGI's stroke fonts

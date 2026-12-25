@@ -54,6 +54,36 @@ Independent zoom and pan inside the preview, plus **`Alt`+Click to color-pick** 
 
 <div class="page-break"></div>
 
+### Modem preview
+
+**View > Modem Preview** (`Num .`, the numeric keypad's dot) shows your picture coming in over a
+phone line, the way a BBS caller saw it. It plays from the first byte, full screen.
+
+What it sends:
+
+- **Text art**: ANSI, ASCII, PETSCII and UNICODE layers, and teletext pages. Art taller than 25 rows
+  scrolls as it did on a terminal; **WHOLE** shows all of it.
+- **RIP layers**: every RIPscrip command as it is drawn.
+- **Any other picture that fits RIPscrip's 640 × 350 screen**: vector and 3D layers too, turned
+  into RIPscrip. When a picture cannot be sent, the status bar says why.
+
+| In the preview | |
+|---|---|
+| `Space` or PLAY | Play / pause |
+| `←` `→` or STEP | One command back / on. The code and what it does show under the picture |
+| `Home` `End`, click or drag the bar | The beginning, the end, anywhere |
+| `↑` `↓` or BAUD | The speed, 300 baud and up. DRAW remembers the last one |
+| `Z` COMPRESSION | A modem that compresses sends up to four times as much |
+| `L` LOOP, `W` WHOLE | Again and again; the whole of a tall picture |
+| `C` CODE | Keep the code on while it plays |
+| `E` STOP HERE AND EDIT | Close and go to what was just drawn: a RIP thing is selected, in text art the cursor is there. Nothing is cut |
+| `X` EXPORT | The loading as an animated GIF or as PNG frames, at this speed |
+| `Wheel`, middle drag | Zoom, pan |
+| `Esc` or `Num .` | Close |
+
+In a document with animation frames `Num .` plays the frames, as before; `M` or MODEM PREVIEW in the
+View menu shows the modem, and `M` there goes back to the frames.
+
 ### Pattern Tile Mode
 
 **View → Pattern Tile Mode** (or the tile-mode button in the Advanced Bar) toggles a 3×3 tiled preview (up to 512×512 source). Seams in seamless textures jump out instantly because they appear nine times.
