@@ -1008,150 +1008,199 @@ END FUNCTION
 
 
 ' -----------------------------------------------------------------------------
-' The control table
+' The control table and the form it writes (NIC_H): NEWIMG_layout_cols calls these
 ' -----------------------------------------------------------------------------
 
-FUNCTION NIC_col_x% (c AS INTEGER)
-    NIC_col_x% = NEWIMG_COL_X0 + (c - 1) * (NEWIMG_CW + NEWIMG_COL_GAP)
-END FUNCTION
-
-' the columns' visible area (dialog px)
-FUNCTION NIC_area_top% ()
-    NIC_area_top% = NEWIMG_LY + 2
-END FUNCTION
-
-FUNCTION NIC_area_bottom% ()
-    NIC_area_bottom% = NEWIMG_DH - NEWIMG_BAR_H - 4
-END FUNCTION
-
-FUNCTION NIC_max_scroll% ()
-    DIM m AS INTEGER
-    m = NIC_CONTENT_H - (NIC_area_bottom% - NIC_area_top%) + 4
-    IF m < 0 THEN m = 0
-    NIC_max_scroll% = m
-END FUNCTION
-
-SUB NIC_clear ()
-    NIC_N = 0: NIC_CUR_ROW = 0
+SUB NIC_begin ()
+    NIC_N = 0: NIC_CUR_ROW = 0: NIC_CUR_COL = 0: NIC_SEC_N = 0: NIC_OPEN_ROW = 0: NIC_OPEN_SEC = 0
+    NIC_H = "": NIC_VARS = ""
 END SUB
 
 ''
-' Add a control; returns its index (0 when the table is full).
-FUNCTION NIC_put% (kind AS INTEGER, nm AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, lbl AS STRING, hint AS STRING)
-    IF NIC_N >= NIC_MAX THEN EXIT FUNCTION
+' A hidden value of the form: what an expression shows (the rows shown, texts, colours).
+SUB NIC_var (n AS STRING)
+    NIC_VARS = NIC_VARS + "<input type='hidden' name='" + n + "' value=''>"
+END SUB
+
+''
+' Add an entry; its index (0 when the table is full). Element i of the form is C<i>.
+FUNCTION NIC_put% (kind AS INTEGER, nm AS STRING, lbl AS STRING)
+    IF NIC_N >= NIC_MAX THEN _LOGWARN "NEW IMAGE: the control table is full": EXIT FUNCTION
     NIC_N = NIC_N + 1
     NIC(NIC_N).kind = kind: NIC(NIC_N).nm = nm: NIC(NIC_N).nio = 0: NIC(NIC_N).item = 0
-    NIC(NIC_N).x = x: NIC(NIC_N).y = y: NIC(NIC_N).w = w: NIC(NIC_N).h = h
-    IF kind = NIC_BUTTON _ANDALSO LEN(lbl) > 0 THEN NIC(NIC_N).w = NIC_fit_w%(lbl, w)
-    NIC(NIC_N).lbl = lbl: NIC(NIC_N).hint = hint
-    NIC(NIC_N).col = NIC_CUR_COL
-    NIC(NIC_N).row = NIC_CUR_ROW
-    IF NIC_CUR_COL = 0 THEN
-        NIC(NIC_N).shown = TRUE
-    ELSE
-        NIC(NIC_N).shown = (y >= NIC_area_top% _ANDALSO y + h <= NIC_area_bottom%)
-    END IF
+    NIC(NIC_N).x = 0: NIC(NIC_N).y = 0: NIC(NIC_N).w = 0: NIC(NIC_N).h = 0: NIC(NIC_N).shown = FALSE
+    NIC(NIC_N).lbl = lbl: NIC(NIC_N).isv = FALSE
+    NIC(NIC_N).col = NIC_CUR_COL: NIC(NIC_N).row = NIC_CUR_ROW
+    NIC(NIC_N).sec = _IIF(NIC_CUR_COL > 0, NIC_SEC_N, 0)
+    NIC_WAS(NIC_N) = CHR$(0) ' (nothing the form can have: the first push sets it)
     NIC_put% = NIC_N
 END FUNCTION
 
-' --- the layout cursor ---
+FUNCTION NIC_id$ (i AS INTEGER)
+    NIC_id$ = " id='C" + _TOSTR$(i) + "'"
+END FUNCTION
+
+FUNCTION NIC_st$ (hint AS STRING)
+    IF LEN(hint) THEN NIC_st$ = " status='" + UX_html_text$(hint) + "'"
+END FUNCTION
 
 SUB NIC_begin_col (c AS INTEGER)
     NIC_CUR_COL = c: NIC_CUR_ROW = 0
-    NIC_CUR_Y = NEWIMG_LY + 6 - NIC_SCROLL
+    NIC_H = NIC_H + "<div class='cl' id='COL" + _TOSTR$(c) + "'>"
+END SUB
+
+SUB NIC_close_row ()
+    IF NIC_OPEN_ROW THEN NIC_H = NIC_H + "</div></div>": NIC_OPEN_ROW = 0
+END SUB
+
+SUB NIC_close_sec ()
+    NIC_close_row
+    IF NIC_OPEN_SEC THEN NIC_H = NIC_H + "</div>": NIC_OPEN_SEC = 0
 END SUB
 
 SUB NIC_end_col ()
-    DIM hgt AS INTEGER
-    hgt = NIC_CUR_Y + NIC_SCROLL - NEWIMG_LY
-    IF hgt > NIC_CONTENT_H THEN NIC_CONTENT_H = hgt
+    NIC_close_sec
+    NIC_H = NIC_H + "</div>"
+    NIC_CUR_COL = 0: NIC_CUR_ROW = 0
 END SUB
 
+''
+' A section: its name (a click folds it) and its RESET. G<n> 0 = nothing of it to show, 1 folded, 2 open.
 SUB NIC_header (t AS STRING)
-    DIM i AS INTEGER
-    IF NIC_CUR_Y > NEWIMG_LY + 6 - NIC_SCROLL THEN NIC_CUR_Y = NIC_CUR_Y + 5 ' (a gap before every header but the first)
-    NIC_CUR_ROW = 0 ' (a control on the header line belongs to no row)
-    i = NIC_put%(NIC_HDR, "HDR:" + t, NIC_col_x%(NIC_CUR_COL) + 8, NIC_CUR_Y, NEWIMG_CW - 16, 13, t, "")
-    NIC_ROW_Y = NIC_CUR_Y
-    NIC_CUR_X = NIC_col_x%(NIC_CUR_COL) + NEWIMG_COL_FLDX
-    NIC_CUR_Y = NIC_CUR_Y + 14
+    DIM i AS INTEGER, n AS STRING
+    NIC_close_sec
+    NIC_CUR_ROW = 0
+    NIC_SEC_N = NIC_SEC_N + 1: NIC_SEC_T(NIC_SEC_N) = t: n = _TOSTR$(NIC_SEC_N)
+    i = NIC_put%(NIC_HDR, "FOLD:" + NEWIMG_qa_name$(t), t)
+    NIC_var "G" + n: NIC_var "GT" + n
+    NIC_H = NIC_H + "<div show-if=" + CHR$(34) + "G" + n + " <> '0'" + CHR$(34) + "><div class='hd'><a class='ht'" + NIC_id$(i) + " status='CLICK: FOLD THIS SECTION / OPEN IT'>{IIF(G" + n + " = '1', '+ ', '- ')}{GT" + n + "}</a>"
+    i = NIC_put%(NIC_BUTTON, "RESET" + n, "RESET")
+    NIC_H = NIC_H + "<button class='rs'" + NIC_id$(i) + " status='THIS SECTION TO FACTORY DEFAULTS (OK APPLIES THEM). SHIFT+CLICK: ALL LEFT AS DRAW HAS THEM'>RESET</button></div>"
+    NIC_OPEN_SEC = NIC_SEC_N
 END SUB
 
 ''
-' A new row with its label; controls added next go to the right of NEWIMG_COL_FLDX.
+' A new row with its label ("" = one more line of the row above). M<row>: its mark, R<row>: it shows.
 SUB NIC_row (lbl AS STRING)
-    DIM i AS INTEGER
-    NIC_ROW_Y = NIC_CUR_Y
-    IF LEN(lbl) THEN ' (a row with no label stays part of the one above)
-        i = NIC_put%(NIC_LABEL, "LBL:" + lbl, NIC_col_x%(NIC_CUR_COL) + 14, NIC_ROW_Y, NEWIMG_COL_FLDX - 16, 13, lbl, "")
-        IF i THEN NIC_CUR_ROW = i: NIC(i).row = i
+    DIM i AS INTEGER, m AS STRING
+    NIC_close_row
+    IF LEN(lbl) THEN
+        i = NIC_put%(NIC_LABEL, "LBL:" + lbl, lbl)
+        IF i = 0 THEN EXIT SUB
+        NIC_CUR_ROW = i: NIC(i).row = i
+        m = _TOSTR$(i): NIC_var "R" + m: NIC_var "M" + m
+        m = "<span class='l'" + NIC_id$(i) + " status='DOUBLE-CLICK / RIGHT-CLICK: FACTORY DEFAULT. WITH SHIFT: LEAVE IT AS DRAW HAS IT'><i style=" + CHR$(34) + "background-color: {IIF(M" + m + " = '1', '" + LEFT$(UX_css_color$(THEME.DIALOG_set_mark~&), 7) + "', 'transparent')};" + CHR$(34) + "></i>" + UX_html_text$(lbl) + "</span>"
+    ELSE
+        m = "<span class='l'></span>"
     END IF
-    NIC_CUR_X = NIC_col_x%(NIC_CUR_COL) + NEWIMG_COL_FLDX
-    NIC_CUR_Y = NIC_CUR_Y + NEWIMG_ROW_H
+    NIC_H = NIC_H + "<div class='r' show-if=" + CHR$(34) + "R" + _TOSTR$(NIC_CUR_ROW) + " = '1'" + CHR$(34) + ">" + m + "<div class='f'>"
+    NIC_OPEN_ROW = TRUE
 END SUB
 
 ''
-' A row with no label whose controls start at the column's label edge.
-SUB NIC_row_wide ()
-    NIC_ROW_Y = NIC_CUR_Y
-    NIC_CUR_X = NIC_col_x%(NIC_CUR_COL) + 14
-    NIC_CUR_Y = NIC_CUR_Y + NEWIMG_ROW_H
+' A number box lo .. hi (or the preset's name) for entry kind / nm.
+FUNCTION NIC_add_num% (kind AS INTEGER, nm AS STRING, lo AS INTEGER, hi AS INTEGER, hint AS STRING)
+    DIM i AS INTEGER
+    i = NIC_put%(kind, nm, ""): IF i = 0 THEN EXIT FUNCTION
+    NIC(i).isv = TRUE
+    NIC_H = NIC_H + "<input type='number'" + NIC_id$(i) + " name='C" + _TOSTR$(i) + "' min='" + _TOSTR$(lo) + "' max='" + _TOSTR$(hi) + "' step='1' value='" + _TOSTR$(lo) + "'" + NIC_st$(hint) + ">"
+    NIC_add_num% = i
+END FUNCTION
+
+SUB NIC_field_num (nm AS STRING, f AS INTEGER, hint AS STRING)
+    DIM i AS INTEGER
+    i = NIC_add_num%(NIC_FIELD, nm, NEWIMG_lo%(f), NEWIMG_hi%(f), hint)
+    IF i THEN NIC(i).item = f
+END SUB
+
+SUB NIC_check_box (kind AS INTEGER, nm AS STRING, nio AS INTEGER, lbl AS STRING, hint AS STRING)
+    DIM i AS INTEGER
+    i = NIC_put%(kind, nm, lbl): IF i = 0 THEN EXIT SUB
+    NIC(i).isv = TRUE: NIC(i).nio = nio
+    NIC_H = NIC_H + "<label" + NIC_st$(hint) + "><input type='checkbox'" + NIC_id$(i) + " name='C" + _TOSTR$(i) + "'>" + _IIF(LEN(lbl), " ", "") + UX_html_text$(lbl) + "</label>"
 END SUB
 
 ''
-' Put a control on the current row, h px high, centred on the row; the next goes 4 px to its right.
-FUNCTION NIC_add% (kind AS INTEGER, nm AS STRING, w AS INTEGER, h AS INTEGER, lbl AS STRING, hint AS STRING)
-    DIM i AS INTEGER, ww AS INTEGER
-    ' past the column's right edge (a window too narrow for the columns to be as wide as
-    ' their rows, NEWIMG_fit_size): this and the rest of the row go on the next line
-    ww = w: IF kind = NIC_BUTTON _ANDALSO LEN(lbl) > 0 THEN ww = NIC_fit_w%(lbl, w)
-    IF NIC_CUR_COL > 0 _ANDALSO NIC_CUR_X > NIC_col_x%(NIC_CUR_COL) + NEWIMG_COL_FLDX _ANDALSO NIC_CUR_X + ww > NIC_col_x%(NIC_CUR_COL) + NEWIMG_CW - 8 THEN NIC_row ""
-    i = NIC_put%(kind, nm, NIC_CUR_X, NIC_ROW_Y + (13 - h) \ 2, w, h, lbl, hint)
-    IF i THEN NIC_CUR_X = NIC_CUR_X + NIC(i).w + 4 ELSE NIC_CUR_X = NIC_CUR_X + w + 4
-    NIC_add% = i
-END FUNCTION
+' A choice: one entry with the value (which item, 1-based), then its buttons, named names (a|b|c).
+SUB NIC_choice (kind AS INTEGER, nm AS STRING, nio AS INTEGER, names AS STRING, labels AS STRING, hint AS STRING)
+    DIM i AS INTEGER, v AS INTEGER, j AS INTEGER, t AS STRING
+    v = NIC_put%(NIC_VAL, nm, ""): IF v = 0 THEN EXIT SUB
+    NIC(v).isv = TRUE: NIC(v).nio = nio
+    NIC_H = NIC_H + "<div role='segmented' name='C" + _TOSTR$(v) + "'>"
+    DO
+        t = EXPL_item$(names, j + 1): IF LEN(t) = 0 THEN EXIT DO
+        j = j + 1
+        i = NIC_put%(kind, t, EXPL_item$(labels, j)): IF i = 0 THEN EXIT DO
+        NIC(i).nio = nio: NIC(i).item = j
+        NIC_H = NIC_H + "<button value='" + _TOSTR$(j) + "'" + NIC_id$(i) + NIC_st$(hint) + ">" + UX_html_text$(EXPL_item$(labels, j)) + "</button>"
+    LOOP
+    NIC_H = NIC_H + "</div>"
+END SUB
 
 ''
-' The width (columns) of a box showing t: at least w, its spare columns even, so
-' the letters sit exactly in the middle (Rick 2026-12-06: as much padding left
-' as right). Measured in the dialog's font (NEWIMG_layout runs on its image).
-FUNCTION NIC_fit_w% (t AS STRING, w AS INTEGER)
-    DIM bw AS INTEGER
-    bw = _MAX(w, DIALOG_ink_w%(UCASE$(t)) + 10)
-    IF (bw - DIALOG_ink_w%(UCASE$(t))) MOD 2 THEN bw = bw + 1
-    NIC_fit_w% = bw
-END FUNCTION
+' A button whose text the dialog sets (T<i>); drop: it opens a list.
+SUB NIC_text_btn (kind AS INTEGER, nm AS STRING, nio AS INTEGER, isDrop AS INTEGER, hint AS STRING)
+    DIM i AS INTEGER, n AS STRING
+    i = NIC_put%(kind, nm, ""): IF i = 0 THEN EXIT SUB
+    NIC(i).nio = nio: n = _TOSTR$(i): NIC_var "T" + n
+    NIC_H = NIC_H + "<button class='" + _IIF(isDrop, "dd", "fl") + "'" + NIC_id$(i) + NIC_st$(hint) + ">{T" + n + "}</button>"
+END SUB
 
 ''
-' Put option k's control(s) on the current row (w: its box; a choice gets one
-' button per item, each as wide as its text). lbl: a checkbox's label.
-SUB NIC_put_opt (k AS STRING, w AS INTEGER, lbl AS STRING)
-    DIM o AS INTEGER, i AS INTEGER, j AS INTEGER, it AS STRING, items AS STRING, p AS INTEGER, bw AS INTEGER
+' A colour: a swatch (K<i>) and the word beside it when it is none.
+SUB NIC_color_btn (kind AS INTEGER, nm AS STRING, nio AS INTEGER, hint AS STRING)
+    DIM i AS INTEGER, n AS STRING
+    i = NIC_put%(kind, nm, ""): IF i = 0 THEN EXIT SUB
+    NIC(i).nio = nio: n = _TOSTR$(i): NIC_var "T" + n: NIC_var "K" + n
+    NIC_H = NIC_H + "<button class='sw'" + NIC_id$(i) + NIC_st$(hint) + " style=" + CHR$(34) + "background-color: {K" + n + "};" + CHR$(34) + "></button><span class='u'>{T" + n + "}</span>"
+END SUB
+
+SUB NIC_btn (nm AS STRING, lbl AS STRING, hint AS STRING)
+    DIM i AS INTEGER
+    i = NIC_put%(NIC_BUTTON, nm, lbl): IF i = 0 THEN EXIT SUB
+    NIC_H = NIC_H + "<button class='" + LCASE$(nm) + "'" + NIC_id$(i) + NIC_st$(hint) + ">" + UX_html_text$(lbl) + "</button>"
+END SUB
+
+''
+' A line of text the dialog sets (T<i>).
+SUB NIC_text_line (nm AS STRING)
+    DIM i AS INTEGER
+    i = NIC_put%(NIC_TEXT, nm, ""): IF i = 0 THEN EXIT SUB
+    NIC_var "T" + _TOSTR$(i)
+    NIC_H = NIC_H + "<span class='tx'" + NIC_id$(i) + ">{T" + _TOSTR$(i) + "}</span>"
+END SUB
+
+''
+' Option k's control(s) on the current row. lbl: a checkbox's label.
+SUB NIC_put_opt (k AS STRING, lbl AS STRING)
+    DIM o AS INTEGER, i AS INTEGER, p AS INTEGER, t AS STRING, nm AS STRING
     o = NIO_find%(k)
     IF o = 0 THEN EXIT SUB
+    nm = "OPT:" + NIO_KEY(o)
     SELECT CASE NIO_KIND(o)
         CASE NIO_CHOICE
-            items = NIO_ITEMS(o) + "|": j = 0
+            t = nm + ":" + UCASE$(NIO_ITEMS(o)) + "|": p = 1
             DO
-                p = INSTR(items, "|")
-                IF p = 0 THEN EXIT DO
-                it = LEFT$(items, p - 1): items = MID$(items, p + 1): j = j + 1
-                bw = NIC_fit_w%(it, w) ' (to fit: 4 empty columns either side of the letters)
-                i = NIC_add%(NIC_OPT, "OPT:" + NIO_KEY(o) + ":" + UCASE$(it), bw, 13, it, NIO_HINT(o))
-                IF i THEN NIC(i).nio = o: NIC(i).item = j
-                NIC_CUR_X = NIC_CUR_X - 2 ' (the buttons of one choice nearly touch)
+                i = INSTR(p, t, "|"): IF i = 0 _ORELSE i = LEN(t) THEN EXIT DO
+                t = LEFT$(t, i) + nm + ":" + MID$(t, i + 1): p = i + 1
             LOOP
-            NIC_CUR_X = NIC_CUR_X + 2
-        CASE NIO_BOOL
-            i = NIC_add%(NIC_OPT, "OPT:" + NIO_KEY(o), NEWIMG_checkbox_w%(lbl), SW_CHECKBOX_SIZE + 1, lbl, NIO_HINT(o))
+            NIC_choice NIC_PART, nm, o, t, NIO_ITEMS(o), NIO_HINT(o)
+        CASE NIO_BOOL: NIC_check_box NIC_OPT, nm, o, lbl, NIO_HINT(o)
+        CASE NIO_COLOR: NIC_color_btn NIC_OPT, nm, o, NIO_HINT(o)
+        CASE NIO_LIST, NIO_FILE: NIC_text_btn NIC_OPT, nm, o, (NIO_KIND(o) = NIO_LIST), NIO_HINT(o)
+        CASE NIO_SLIDER
+            i = NIC_put%(NIC_OPT, nm, ""): IF i = 0 THEN EXIT SUB
+            NIC(i).nio = o: NIC(i).isv = TRUE
+            t = " name='C" + _TOSTR$(i) + "' min='" + _TOSTR$(NIO_LO(o)) + "' max='" + _TOSTR$(NIO_HI(o)) + "' step='1' value='" + _TOSTR$(NIO_LO(o)) + "'" + NIC_st$(NIO_HINT(o)) + ">"
+            NIC_H = NIC_H + "<input type='range'" + NIC_id$(i) + t
+            p = NIC_put%(NIC_PART, nm + ":N", ""): IF p = 0 THEN EXIT SUB
+            NIC(p).nio = o
+            NIC_H = NIC_H + "<input type='number'" + NIC_id$(p) + t
+            IF INSTR(nm, "GRID_OPACITY") THEN NIC_H = NIC_H + "<span class='u' show-if='C" + _TOSTR$(i) + " = 0'>THEME'S</span>"
+        CASE NIO_NUM
+            i = NIC_add_num%(NIC_OPT, nm, NIO_LO(o), NIO_HI(o), NIO_HINT(o))
             IF i THEN NIC(i).nio = o
-            NIC_CUR_X = NIC_CUR_X + 4
-        CASE NIO_COLOR
-            i = NIC_add%(NIC_OPT, "OPT:" + NIO_KEY(o), _IIF(w > 0, w, 24), 11, lbl, NIO_HINT(o))
-            IF i THEN NIC(i).nio = o
-        CASE ELSE
-            i = NIC_add%(NIC_OPT, "OPT:" + NIO_KEY(o), _IIF(w > 0, w, 40), 13, lbl, NIO_HINT(o))
-            IF i THEN NIC(i).nio = o
+            IF RIGHT$(NIO_KEY(o), 5) = "_SLOT" THEN NIC_H = NIC_H + "<span class='th' id='TH" + _TOSTR$(i) + "'></span>" ' (NIC_slot_thumb draws there)
     END SELECT
 END SUB
 
@@ -1161,6 +1210,7 @@ FUNCTION NIC_find% (nm AS STRING)
         IF RTRIM$(NIC(i).nm) = nm THEN NIC_find% = i: EXIT FUNCTION
     NEXT i
 END FUNCTION
+
 
 ''
 ' Control nm's rect; FALSE (and an off-dialog rect) when it is not laid out or scrolled out of view.
@@ -1174,108 +1224,320 @@ FUNCTION NIC_rect% (nm AS STRING, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS
     NIC_rect% = TRUE
 END FUNCTION
 
+
 ''
-' The shown control under (mx, my), 0 = none. Labels and headers are skipped.
+' The shown control under (mx, my), 0 = none. Labels, headers and texts are skipped.
 FUNCTION NIC_at% (mx AS INTEGER, my AS INTEGER)
     DIM i AS INTEGER
     FOR i = NIC_N TO 1 STEP -1
-        IF NIC(i).shown _ANDALSO NIC(i).kind <> NIC_LABEL _ANDALSO NIC(i).kind <> NIC_HDR _ANDALSO NIC(i).kind <> NIC_TEXT THEN
+        IF NIC(i).shown _ANDALSO NIC(i).kind <> NIC_LABEL _ANDALSO NIC(i).kind <> NIC_TEXT _ANDALSO NIC(i).kind <> NIC_VAL THEN
             IF mx >= NIC(i).x _ANDALSO mx < NIC(i).x + NIC(i).w _ANDALSO my >= NIC(i).y _ANDALSO my < NIC(i).y + NIC(i).h THEN NIC_at% = i: EXIT FUNCTION
         END IF
     NEXT i
 END FUNCTION
 
-
 ''
-' TRUE when OK changes something with option k: it is set, to other than DRAW has now.
-FUNCTION NIO_changes% (s AS NEWIMG_SPEC, k AS STRING)
-    DIM f AS INTEGER, v AS STRING
-    v = NIO_blob_get$(s, k, f)
-    IF f THEN NIO_changes% = (UCASE$(v) <> UCASE$(NIO_live$(k)))
+' The shown row label under (mx, my), 0 = none.
+FUNCTION NIC_label_at% (mx AS INTEGER, my AS INTEGER)
+    DIM i AS INTEGER
+    FOR i = 1 TO NIC_N
+        IF NIC(i).kind = NIC_LABEL _ANDALSO NIC(i).col > 0 _ANDALSO NIC(i).shown THEN
+            IF mx >= NIC(i).x _ANDALSO mx < NIC(i).x + NIC(i).w _ANDALSO my >= NIC(i).y - 2 _ANDALSO my < NIC(i).y + NIC(i).h + 2 THEN NIC_label_at% = i: EXIT FUNCTION
+        END IF
+    NEXT i
 END FUNCTION
 
 ''
-' TRUE when OK changes something on the row of label r (its options; the
-' PALETTE when one is picked) - the row gets a mark.
-FUNCTION NIC_row_marked% (s AS NEWIMG_SPEC, r AS INTEGER)
+' The columns' visible area, dialog px.
+SUB NIC_area (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
+    x = UX_box&("OPTS", 0) + 1: y = UX_box&("OPTS", 1) + UXW.th: w = UX_box&("OPTS", 2): h = UX_box&("OPTS", 3)
+END SUB
+
+''
+' Where every control is now (after the form was laid out or scrolled).
+SUB NIC_place ()
+    DIM i AS INTEGER, ax AS INTEGER, ay AS INTEGER, aw AS INTEGER, ah AS INTEGER, n AS STRING
+    NIC_area ax, ay, aw, ah
+    NIC_SCROLL = _MAX(0, UX_scroll&("OPTS", -1)): NIC_SCROLL_MAX = _MAX(0, _MAX(UX_box&("COL1", 3), UX_box&("COL2", 3)) - ah)
+    FOR i = 1 TO NIC_N
+        n = "C" + _TOSTR$(i)
+        NIC(i).shown = FALSE: NIC(i).w = 0: NIC(i).h = 0
+        IF NIC(i).kind <> NIC_VAL _ANDALSO UX_box&(n, 4) = 1 THEN
+            NIC(i).h = _MAX(0, UX_box&(n, 3))
+            IF NIC(i).h > 0 THEN
+                NIC(i).x = UX_box&(n, 0) + 1: NIC(i).y = UX_box&(n, 1) + UXW.th: NIC(i).w = UX_box&(n, 2)
+                NIC(i).shown = (NIC(i).col = 0 _ORELSE (NIC(i).y >= ay _ANDALSO NIC(i).y + NIC(i).h <= ay + ah))
+            END IF
+        END IF
+    NEXT i
+END SUB
+
+
+' -----------------------------------------------------------------------------
+' Values: the spec <-> the form
+' -----------------------------------------------------------------------------
+
+''
+' What the form shows for entry i of spec s: a value (isv), else its button's text.
+FUNCTION NIC_value$ (s AS NEWIMG_SPEC, i AS INTEGER)
+    DIM r AS STRING, o AS INTEGER, j AS INTEGER, t AS STRING, ok AS INTEGER, c AS _UNSIGNED LONG
+    o = NIC(i).nio
+    IF o > 0 THEN
+        t = NIO_get$(s, NIO_KEY(o))
+        SELECT CASE NIO_KIND(o)
+            CASE NIO_BOOL: r = _IIF(VAL(t) <> 0, "-1", "0")
+            CASE NIO_CHOICE
+                r = "0"
+                DO
+                    j = j + 1
+                    IF LEN(EXPL_item$(NIO_ITEMS(o), j)) = 0 THEN EXIT DO
+                    IF UCASE$(EXPL_item$(NIO_ITEMS(o), j)) = UCASE$(t) THEN r = _TOSTR$(j): EXIT DO
+                LOOP
+            CASE NIO_COLOR
+                c = NIO_to_color~&(t, ok)
+                IF ok <> 0 _ANDALSO _ALPHA32(c) > 0 THEN r = LEFT$(UX_css_color$(c), 7)
+            CASE NIO_LIST: r = NIO_list_label$(NIO_KEY(o), t)
+            CASE NIO_FILE: r = _IIF(LEN(t), NIC_file_name$(t), "NONE")
+            CASE ELSE: r = _TOSTR$(VAL(t))
+        END SELECT
+    ELSE
+        SELECT CASE NIC(i).kind
+            CASE NIC_FIELD: IF NIC(i).item = NEWIMG_F_NAME THEN r = NEWIMG_PRESET_NAME ELSE r = _TOSTR$(NEWIMG_get%(s, NIC(i).item))
+            CASE NIC_SWATCH: IF _ALPHA32(s.bg) > 0 THEN r = LEFT$(UX_css_color$(s.bg), 7)
+            CASE NIC_DROP
+                IF LEN(_TRIM$(s.palName)) = 0 THEN
+                    r = "CURRENT"
+                ELSEIF _TRIM$(s.palName) = NEWIMG_RANDOM THEN
+                    r = "RANDOM"
+                ELSE
+                    r = NEWIMG_palette_label$(_TRIM$(s.palName))
+                END IF
+            CASE NIC_TEXT
+                IF RTRIM$(NIC(i).nm) = "SHEET" THEN r = NEWIMG_sheet_text$(s) ELSE r = UCASE$(SYSD_rules_words$(RTRIM$(s.sysKeys)))
+            CASE NIC_VAL
+                SELECT CASE RTRIM$(NIC(i).nm)
+                    CASE "PX": r = _TOSTR$(s.pxW)
+                    CASE "SNAPAT": r = _IIF(s.gridAlign = GRID_ALIGN_CENTER, "2", "1")
+                    CASE "GTYPE": r = _TOSTR$(1 - (s.gridMode = GRID_MODE_ISOMETRIC) - 2 * (s.gridMode = GRID_MODE_DIAGONAL) - 3 * (s.gridMode = GRID_MODE_HEX))
+                END SELECT
+            CASE NIC_CHECK
+                SELECT CASE RTRIM$(NIC(i).nm)
+                    CASE "SHOW": j = s.gridShow
+                    CASE "SNAP": j = s.gridSnap
+                    CASE "ALL": j = NEWIMG_overlays_on%(s)
+                    CASE "RULES": j = (SYSR_kv_get$(RTRIM$(s.sysKeys), "RULES") <> "0")
+                    CASE "STARTUP": j = CFG.NEW_IMAGE_ON_STARTUP%
+                END SELECT
+                r = _IIF(j, "-1", "0")
+        END SELECT
+    END IF
+    NIC_value$ = r
+END FUNCTION
+
+''
+' The user changed entry i to v: into spec s.
+SUB NIC_take (s AS NEWIMG_SPEC, i AS INTEGER, v AS STRING)
+    DIM o AS INTEGER, k AS STRING, n AS INTEGER, j AS INTEGER, isOn AS INTEGER
+    o = NIC(i).nio: n = _MAX(-32000, _MIN(32000, VAL(v))): isOn = (VAL(v) <> 0)
+    IF o > 0 THEN
+        k = NIO_KEY(o)
+        SELECT CASE NIO_KIND(o)
+            CASE NIO_BOOL
+                NIO_set s, k, _IIF(isOn, "1", "0")
+                ' (anti-aliasing and pixel perfect are opposite edges: one on turns the other off)
+                IF isOn _ANDALSO k = "ANTIALIAS" THEN NIO_set s, "PIXEL_PERFECT", "0"
+                IF isOn _ANDALSO k = "PIXEL_PERFECT" THEN NIO_set s, "ANTIALIAS", "0"
+            CASE NIO_CHOICE
+                NIO_set s, k, EXPL_item$(NIO_ITEMS(o), n)
+                IF k = "TEXTMODE_KIND" _ANDALSO n >= 4 THEN NIO_set s, "TEXTMODE", "1" ' (UNICODE, TELETEXT: a layer of that kind)
+                IF k = "TEXTMODE_KIND" _ANDALSO n = 5 THEN ' a teletext page: its size, its cells, its 8 colours
+                    s.w = 480: s.h = 500: s.nFrames = 1: s.gridW = 12: s.gridH = 20: s.palName = "TELETEXT (8)"
+                END IF
+            CASE ELSE: NIO_set s, k, _TOSTR$(n)
+        END SELECT
+        EXIT SUB
+    END IF
+    SELECT CASE NIC(i).kind
+        CASE NIC_FIELD: IF NIC(i).item = NEWIMG_F_NAME THEN NEWIMG_PRESET_NAME = v ELSE NEWIMG_set s, NIC(i).item, n
+        CASE NIC_VAL
+            SELECT CASE RTRIM$(NIC(i).nm)
+                CASE "PX": NEWIMG_set_pixel s, NEWIMG_FS, n
+                CASE "SNAPAT": s.gridAlign = _IIF(n = 2, GRID_ALIGN_CENTER, GRID_ALIGN_CORNER)
+                CASE "GTYPE"
+                    SELECT CASE n
+                        CASE 2: s.gridMode = GRID_MODE_ISOMETRIC
+                        CASE 3: s.gridMode = GRID_MODE_DIAGONAL
+                        CASE 4: s.gridMode = GRID_MODE_HEX
+                        CASE ELSE: s.gridMode = GRID_MODE_SQUARE
+                    END SELECT
+            END SELECT
+        CASE NIC_CHECK
+            SELECT CASE RTRIM$(NIC(i).nm)
+                CASE "SHOW": s.gridShow = isOn
+                CASE "SNAP": s.gridSnap = isOn
+                CASE "RULES": s.sysKeys = SYSR_kv_put$(RTRIM$(s.sysKeys), "RULES", _IIF(isOn, "1", "0")) ' (FOLLOW THE RULES: CORE/SYSRULES-DOC)
+                CASE "STARTUP": CFG.NEW_IMAGE_ON_STARTUP% = isOn: CONFIG_save ' (DRAW's own setting, kept at once - not part of the image)
+                CASE "ALL"
+                    j = _IIF(isOn, TRUE, FALSE)
+                    s.gridShow = j
+                    NIO_set s, "PIXEL_GRID", _IIF(j, "1", "0")
+                    NIO_set s, "CHECKER", _IIF(j, "1", "0")
+            END SELECT
+    END SELECT
+END SUB
+
+''
+' Every value the user changed since the last ask: into s. TRUE when there was one.
+FUNCTION NIC_changes% (s AS NEWIMG_SPEC)
+    DIM n AS STRING, i AS INTEGER, v AS STRING
+    DO
+        n = UX_changed$: IF LEN(n) = 0 THEN EXIT DO
+        i = VAL(MID$(n, 2))
+        IF n = "FIND" _ORELSE n = "ONLYSET" THEN
+            NIC_DIRTY = TRUE
+        ELSEIF LEFT$(n, 1) = "C" _ANDALSO i >= 1 _ANDALSO i <= NIC_N THEN
+            v = UX_get$(n)
+            IF NIC(i).isv _ANDALSO v <> NIC_WAS(i) THEN
+                NIC_take s, i, v
+                ' (what the form has: a half-typed number is left alone, only another value is put back in)
+                NIC_WAS(i) = NIC_value$(s, i)
+                NIC_DIRTY = TRUE: NIC_changes% = TRUE
+            END IF
+        END IF
+    LOOP
+END FUNCTION
+
+''
+' Spec s into the form: every value and text that differs, the marks, the rows FIND / ONLY SET /
+' the folded sections leave.
+SUB NIC_push (s AS NEWIMG_SPEC)
+    DIM i AS INTEGER, v AS STRING, n AS STRING, t AS STRING, isColor AS INTEGER, nSet AS INTEGER
+    NIC_DIRTY = FALSE
+    FOR i = 1 TO NIC_N
+        SELECT CASE NIC(i).kind
+            CASE NIC_HDR, NIC_LABEL, NIC_BUTTON, NIC_ICON, NIC_COMBO, NIC_PART: _CONTINUE
+        END SELECT
+        v = NIC_value$(s, i)
+        IF v = NIC_WAS(i) THEN _CONTINUE
+        NIC_WAS(i) = v: n = _TOSTR$(i)
+        IF NIC(i).isv THEN
+            UX_set "C" + n, v
+        ELSE
+            isColor = (NIC(i).kind = NIC_SWATCH)
+            IF NIC(i).nio > 0 THEN isColor = (NIO_KIND(NIC(i).nio) = NIO_COLOR)
+            IF isColor THEN
+                t = _IIF(LEN(v), "", "CLEAR")
+                IF NIC(i).nio > 0 _ANDALSO LEN(t) > 0 THEN IF NIO_KEY(NIC(i).nio) = "GRID_COLOR" THEN t = "THEME'S"
+                UX_set "K" + n, _IIF(LEN(v), v, "transparent"): UX_set "T" + n, t
+            ELSE
+                UX_set "T" + n, v
+            END IF
+        END IF
+    NEXT i
+    UX_set "LINKED", NIO_get$(s, "LINK")
+    NIC_filter s, nSet
+    UX_set "EMPTY", NIC_empty$
+    UX_set "SUM", _TOSTR$(s.w) + " X " + _TOSTR$(s.h) + ", " + _TOSTR$(nSet) + " SET"
+END SUB
+
+''
+' Which rows and sections show. nSet: the rows with something set.
+SUB NIC_filter (s AS NEWIMG_SPEC, nSet AS INTEGER)
+    DIM i AS INTEGER, q AS STRING, only AS INTEGER, m AS INTEGER, showIt AS INTEGER, sysOn AS INTEGER, k AS INTEGER, n AS STRING
+    DIM cnt(1 TO NIC_SEC_MAX) AS INTEGER
+    q = UCASE$(_TRIM$(UX_get$("FIND"))): only = (UX_get$("ONLYSET") = "-1")
+    sysOn = LEN(SYSR_kv_get$(RTRIM$(s.sysKeys), "SYSTEM")) > 0
+    nSet = 0
+    FOR i = 1 TO NIC_N
+        IF NIC(i).kind = NIC_LABEL _ANDALSO NIC(i).col > 0 THEN
+            n = _TOSTR$(i): k = NIC(i).sec
+            m = NIC_row_set%(s, i): nSet = nSet - (m <> 0)
+            UX_set "M" + n, _IIF(m, "1", "0")
+            showIt = (only = 0 _ORELSE m <> 0)
+            IF showIt _ANDALSO LEN(q) > 0 THEN showIt = NIC_row_has%(i, q)
+            IF NIC_SEC_T(k) = "SYSTEM" _ANDALSO sysOn = 0 THEN showIt = FALSE
+            IF showIt THEN cnt(k) = cnt(k) + 1
+            IF LEN(q) = 0 _ANDALSO only = 0 _ANDALSO NIC_folded%(k) <> 0 THEN showIt = FALSE
+            UX_set "R" + n, _IIF(showIt, "1", "0")
+        END IF
+    NEXT i
+    FOR i = 1 TO NIC_SEC_N
+        n = _TOSTR$(i)
+        UX_set "GT" + n, _IIF(NIC_SEC_T(i) = "SYSTEM" _ANDALSO sysOn <> 0, UCASE$(SYSR_kv_get$(RTRIM$(s.sysKeys), "SYSTEM")), NIC_SEC_T(i))
+        UX_set "G" + n, _IIF(cnt(i) = 0, "0", _IIF(LEN(q) = 0 _ANDALSO only = 0 _ANDALSO NIC_folded%(i) <> 0, "1", "2"))
+    NEXT i
+END SUB
+
+''
+' What stands in the columns when FIND / ONLY SET leaves no row.
+FUNCTION NIC_empty$ ()
+    DIM i AS INTEGER
+    FOR i = 1 TO NIC_SEC_N
+        IF UX_get$("G" + _TOSTR$(i)) <> "0" THEN EXIT FUNCTION
+    NEXT i
+    NIC_empty$ = _IIF(LEN(_TRIM$(UX_get$("FIND"))) > 0, "NO ROW HAS THAT", "NOTHING IS SET: THE NEW IMAGE IS DRAW'S OWN DEFAULT")
+END FUNCTION
+
+FUNCTION NIC_folded% (k AS INTEGER)
+    NIC_folded% = INSTR(CFG.NEW_IMAGE_FOLDED$, "|" + NIC_SEC_T(k) + "|") > 0
+END FUNCTION
+
+''
+' Section k folded / opened; DRAW remembers which are folded.
+SUB NIC_fold (k AS INTEGER)
+    DIM p AS LONG, t AS STRING
+    t = "|" + NIC_SEC_T(k) + "|": p = INSTR(CFG.NEW_IMAGE_FOLDED$, t)
+    IF p > 0 THEN
+        CFG.NEW_IMAGE_FOLDED$ = LEFT$(CFG.NEW_IMAGE_FOLDED$, p) + MID$(CFG.NEW_IMAGE_FOLDED$, p + LEN(t))
+        IF CFG.NEW_IMAGE_FOLDED$ = "|" THEN CFG.NEW_IMAGE_FOLDED$ = ""
+    ELSE
+        CFG.NEW_IMAGE_FOLDED$ = _IIF(LEN(CFG.NEW_IMAGE_FOLDED$), CFG.NEW_IMAGE_FOLDED$, "|") + NIC_SEC_T(k) + "|"
+    END IF
+    CONFIG_save
+    NIC_DIRTY = TRUE
+END SUB
+
+''
+' TRUE when row r has every word of q: in its section's name, its label, its controls' names and texts.
+FUNCTION NIC_row_has% (r AS INTEGER, q AS STRING)
+    DIM t AS STRING, i AS INTEGER, w AS STRING, k AS INTEGER
+    t = NIC_SEC_T(NIC(r).sec) + " "
+    FOR i = 1 TO NIC_N
+        IF NIC(i).row = r THEN
+            t = t + RTRIM$(NIC(i).lbl) + " " + RTRIM$(NIC(i).nm) + " "
+            IF NIC(i).nio > 0 THEN t = t + NIO_HINT(NIC(i).nio) + " "
+        END IF
+    NEXT i
+    t = UCASE$(t)
+    DO
+        w = VEC_word$(q, k): k = k + 1
+        IF LEN(w) = 0 THEN EXIT DO
+        IF INSTR(t, w) = 0 THEN EXIT FUNCTION
+    LOOP
+    NIC_row_has% = TRUE
+END FUNCTION
+
+''
+' TRUE when something on the row of label r is SET: an option the spec has, a canvas value other
+' than the dialog started from. The row gets a mark.
+FUNCTION NIC_row_set% (s AS NEWIMG_SPEC, r AS INTEGER)
     DIM j AS INTEGER, k AS STRING
     FOR j = 1 TO NIC_N
         IF NIC(j).row = r THEN
             IF NIC(j).nio > 0 THEN
                 k = NIO_KEY(NIC(j).nio)
-                IF NIO_changes%(s, k) THEN NIC_row_marked% = TRUE: EXIT FUNCTION
-                IF k = "CRT" _ANDALSO NIO_changes%(s, "CRT_SETTINGS") THEN NIC_row_marked% = TRUE: EXIT FUNCTION
-            ELSEIF NIC(j).kind = NIC_DROP THEN
-                IF LEN(_TRIM$(s.palName)) THEN NIC_row_marked% = TRUE: EXIT FUNCTION
+                IF NIO_is_set%(s, k) THEN NIC_row_set% = TRUE: EXIT FUNCTION
+                IF k = "CRT" _ANDALSO NIO_is_set%(s, "CRT_SETTINGS") <> 0 THEN NIC_row_set% = TRUE: EXIT FUNCTION
+            ELSEIF RTRIM$(NIC(j).nm) <> "ALL" _ANDALSO RTRIM$(NIC(j).nm) <> "RULES" THEN
+                SELECT CASE NIC(j).kind
+                    CASE NIC_FIELD, NIC_VAL, NIC_CHECK, NIC_SWATCH, NIC_DROP
+                        IF NIC_value$(s, j) <> NIC_value$(NEWIMG_FS, j) THEN NIC_row_set% = TRUE: EXIT FUNCTION
+                END SELECT
             END IF
         END IF
     NEXT j
 END FUNCTION
 
-''
-' The shown row label of the columns under (mx, my) - the label's own strip, the
-' row's height -, 0 = none.
-FUNCTION NIC_label_at% (mx AS INTEGER, my AS INTEGER)
-    DIM i AS INTEGER
-    FOR i = 1 TO NIC_N
-        IF NIC(i).kind = NIC_LABEL _ANDALSO NIC(i).col > 0 _ANDALSO NIC(i).shown THEN
-            IF mx >= NIC(i).x - 8 _ANDALSO mx < NIC(i).x + NIC(i).w _ANDALSO my >= NIC(i).y - 3 _ANDALSO my < NIC(i).y - 3 + NEWIMG_ROW_H THEN NIC_label_at% = i: EXIT FUNCTION
-        END IF
-    NEXT i
-END FUNCTION
-
-
-' -----------------------------------------------------------------------------
-' Drawing the option controls
-' -----------------------------------------------------------------------------
-
-''
-' A text toggle button (a choice's item): the toggle colours, the text centred
-' by its ink (as many empty rows / columns either side).
-SUB NIC_toggle_draw (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, t AS STRING, sel AS INTEGER)
-    IF sel THEN
-        LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_sel_bg~&, BF
-        LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_sel_border~&, B
-        COLOR THEME.DIALOG_toggle_sel_fg~&
-    ELSEIF DIALOG_point_in%(ctx, x, y, w - 1, h - 1) THEN
-        LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_hover_bg~&, BF
-        LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_sel_border~&, B
-        COLOR THEME.DIALOG_toggle_sel_fg~&
-    ELSE
-        LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_bg~&, BF
-        LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_toggle_border~&, B
-        COLOR THEME.DIALOG_toggle_fg~&
-    END IF
-    _UPRINTSTRING (DIALOG_ink_x%(x, w, UCASE$(t)), DIALOG_ink_y%(y, h)), UCASE$(t)
-END SUB
-
-''
-' A value box (a number, a file name): the field colours and the text, cut to
-' fit, placed as a text field's (DIALOG_ink_left / centred by its ink); faint =
-' not set (NONE), in the toggle text colour - readable, not the purple hint.
-SUB NIC_box_draw (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, t AS STRING, faint AS INTEGER)
-    LINE (x, y)-(x + w - 1, y + h - 1), _IIF(DIALOG_point_in%(ctx, x, y, w - 1, h - 1), THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
-    LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_field_border~&, B
-    COLOR _IIF(faint, THEME.DIALOG_toggle_fg~&, THEME.DIALOG_field_fg~&)
-    _UPRINTSTRING (DIALOG_ink_left%(x), DIALOG_ink_y%(y, h)), NEWIMG_fit$(t, w - DIALOG_TEXT_PAD * 2 - 2)
-END SUB
-
-''
-' A slider: the track, its fill to v (lo .. hi) and the value to its right.
-SUB NIC_slider_draw (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, v AS INTEGER, lo AS INTEGER, hi AS INTEGER, zeroTxt AS STRING)
-    DIM tw AS INTEGER, fw AS INTEGER
-    tw = w - 24
-    LINE (x, y + 2)-(x + tw, y + h - 3), THEME.DIALOG_slider_track_bg~&, BF
-    IF hi > lo THEN
-        fw = (v - lo) * tw \ (hi - lo)
-        IF fw < 0 THEN fw = 0
-        IF fw > tw THEN fw = tw
-        IF fw > 0 THEN LINE (x, y + 2)-(x + fw, y + h - 3), THEME.DIALOG_slider_fill~&, BF
-    END IF
-    LINE (x, y + 2)-(x + tw, y + h - 3), _IIF(DIALOG_point_in%(ctx, x, y, tw, h - 1), THEME.DIALOG_checkbox_hover_border~&, THEME.DIALOG_slider_track_border~&), B
-    COLOR THEME.DIALOG_slider_value_fg~&
-    _UPRINTSTRING (x + tw + 4, DIALOG_ink_y%(y, h)), _IIF(v = 0 _ANDALSO LEN(zeroTxt) > 0, zeroTxt, _TRIM$(STR$(v)))
-END SUB
 
 ''
 ' The picture of a drawer bin beside its slot number: 24 x 13 at (x, y); its
@@ -1307,18 +1569,6 @@ SUB NIC_slot_thumb (x AS INTEGER, y AS INTEGER, k AS STRING, n AS INTEGER)
     END IF
 END SUB
 
-''
-' Slider control i's value at dialog x mx.
-FUNCTION NIC_slider_value% (i AS INTEGER, mx AS INTEGER)
-    DIM o AS INTEGER, tw AS INTEGER, v AS LONG
-    o = NIC(i).nio
-    tw = NIC(i).w - 24
-    IF tw < 1 THEN tw = 1
-    v = NIO_LO(o) + CLNG(mx - NIC(i).x) * (NIO_HI(o) - NIO_LO(o)) \ tw
-    IF v < NIO_LO(o) THEN v = NIO_LO(o)
-    IF v > NIO_HI(o) THEN v = NIO_HI(o)
-    NIC_slider_value% = v
-END FUNCTION
 
 ''
 ' The file name of a path (no folder).
@@ -1330,40 +1580,6 @@ FUNCTION NIC_file_name$ (p AS STRING)
     NIC_file_name$ = p
 END FUNCTION
 
-''
-' Option control i of spec s.
-SUB NIC_opt_draw (ctx AS DIALOG_CTX, i AS INTEGER, s AS NEWIMG_SPEC)
-    DIM o AS INTEGER, v AS STRING, c AS _UNSIGNED LONG, ok AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, t AS STRING
-    o = NIC(i).nio
-    IF o = 0 THEN EXIT SUB
-    x = NIC(i).x: y = NIC(i).y: w = NIC(i).w: h = NIC(i).h
-    v = NIO_get$(s, NIO_KEY(o))
-    SELECT CASE NIO_KIND(o)
-        CASE NIO_BOOL
-            NEWIMG_checkbox ctx, x, y, (VAL(v) <> 0), RTRIM$(NIC(i).lbl), "NI:OPTIONS"
-        CASE NIO_CHOICE
-            NIC_toggle_draw ctx, x, y, w, h, RTRIM$(NIC(i).lbl), (UCASE$(v) = UCASE$(RTRIM$(NIC(i).lbl)))
-        CASE NIO_COLOR
-            c = NIO_to_color~&(v, ok)
-            IF ok = 0 THEN c = _RGBA32(0, 0, 0, 0)
-            NEWIMG_swatch ctx, x, y, w, h, c, NIO_KEY(o)
-            IF ok = 0 _ORELSE _ALPHA32(c) = 0 THEN
-                COLOR THEME.DIALOG_toggle_fg~&
-                IF LEN(RTRIM$(NIC(i).lbl)) THEN _UPRINTSTRING (x + w + 4, DIALOG_ink_y%(y, h)), RTRIM$(NIC(i).lbl)
-            END IF
-        CASE NIO_NUM
-            IF NIC_EDIT <> o THEN NIC_box_draw ctx, x, y, w, h, v, FALSE
-            IF RIGHT$(NIO_KEY(o), 5) = "_SLOT" THEN NIC_slot_thumb x + w + 4, y, NIO_KEY(o), VAL(v)
-        CASE NIO_LIST
-            t = NIO_list_label$(NIO_KEY(o), v)
-            NEWIMG_dropdown ctx, x, y, w, h, t, (LEN(v) = 0), NIO_KEY(o)
-        CASE NIO_SLIDER
-            NIC_slider_draw ctx, x, y, w, h, VAL(v), NIO_LO(o), NIO_HI(o), _IIF(INSTR(NIO_KEY(o), "GRID_OPACITY"), "THEME", "")
-        CASE NIO_FILE
-            IF LEN(v) THEN NIC_box_draw ctx, x, y, w, h, NIC_file_name$(v), FALSE ELSE NIC_box_draw ctx, x, y, w, h, "NONE", TRUE
-    END SELECT
-    IF THEMEED.started THEN THEMEED_seen _DEST, "NI:OPTIONS", "", "OPTION " + NIO_KEY(o), x, y, w, h, "@NIC_opt_draw"
-END SUB
 
 
 ' -----------------------------------------------------------------------------

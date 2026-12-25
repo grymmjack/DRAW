@@ -89,35 +89,23 @@ DIM SHARED NEWIMG_LT_ICONS AS INTEGER          ' TRUE: some tile has an icon - t
 DIM SHARED NEWIMG_TILE_W(1 TO NEWIMG_TILE_COUNT) AS INTEGER
 DIM SHARED NEWIMG_TILE_H(1 TO NEWIMG_TILE_COUNT) AS INTEGER
 
-' Layout (dialog px), round 5 (Rick 2026-12-05: "try to fit in one screen"):
-' left the tiles pane; right three option columns (NEW-IMAGE-OPTS's control
-' table lays them out); along the bottom the PRESET bar, the hint and OK. The
-' dialog is NEWIMG_DW x NEWIMG_DH: as wide as its widest row needs and as tall
-' as its tallest column (NEWIMG_fit_size; R4-31), within the window - past it
-' the columns scroll.
+' Layout (dialog px): left the tiles pane, drawn here; the rest is a UX form over the
+' whole window (NEWIMG_html$): FIND / ONLY SET / RESET ALL along the top, two columns
+' of folding sections that scroll together, the PRESET bar with the hint and OK.
 CONST NEWIMG_H = 404       ' the least height
-CONST NEWIMG_SB_LANE = 14  ' right of the last column: the columns' scroll bar + the margin
 CONST NEWIMG_LX = 6
 CONST NEWIMG_LY = 22
 CONST NEWIMG_LW = 262
-CONST NEWIMG_COL_X0 = 274  ' the first option column
-CONST NEWIMG_COL_W = 204  ' a column's least width (NEWIMG_CW: this time's)
-CONST NEWIMG_COL_GAP = 6
-CONST NEWIMG_COL_FLDX = 72 ' a row's controls, from the column's left edge (its label at 14)
-CONST NEWIMG_ROW_H = 15
+CONST NEWIMG_COL_X0 = 274  ' where the option columns start
+CONST NEWIMG_COL_W = 338   ' a column's width when the window has room for it
 CONST NEWIMG_BAR_H = 26    ' the PRESET bar along the bottom
 CONST NEWIMG_LIST_RH = 13  ' an open list's row (odd: the capitals in the middle)
 DIM SHARED NEWIMG_DH AS INTEGER ' the dialog's height this time (NEWIMG_H, less in a short window)
-DIM SHARED NEWIMG_DW AS INTEGER ' ... its width (the columns + NEWIMG_SB_LANE)
-DIM SHARED NEWIMG_CW AS INTEGER ' ... a column's width (each as wide as the widest row needs)
-NEWIMG_CW = NEWIMG_COL_W: NEWIMG_DW = NEWIMG_COL_X0 + 3 * NEWIMG_COL_W + 2 * NEWIMG_COL_GAP + NEWIMG_SB_LANE: NEWIMG_DH = NEWIMG_H
-DIM SHARED NEWIMG_HINT_X AS INTEGER ' the hint line's left edge in the PRESET bar
-DIM SHARED NEWIMG_HINT_R AS INTEGER ' ... and its right (the SHOW ON STARTUP box is past it)
+DIM SHARED NEWIMG_DW AS INTEGER ' ... its width
+NEWIMG_DW = NEWIMG_COL_X0 + 2 * NEWIMG_COL_W + 14: NEWIMG_DH = NEWIMG_H
 
-' The text fields: 1 WIDTH, 2 HEIGHT, 3 # FRAMES, 4 # LAYERS, 5 GRID WIDTH,
-' 6 GRID HEIGHT, 7 OFFSET X, 8 OFFSET Y (numbers), 9 the PRESET name, 10 the
-' shared one an option's number box is typed in (moved over the box clicked;
-' NIC_EDIT says which)
+' The fields: 1 WIDTH, 2 HEIGHT, 3 # FRAMES, 4 # LAYERS, 5 GRID WIDTH, 6 GRID HEIGHT,
+' 7 OFFSET X, 8 OFFSET Y (numbers), 9 the PRESET name, 10 (the QA dump) an option's number
 CONST NEWIMG_F_W = 1
 CONST NEWIMG_F_H = 2
 CONST NEWIMG_F_FRAMES = 3
@@ -128,11 +116,7 @@ CONST NEWIMG_F_OX = 7
 CONST NEWIMG_F_OY = 8
 CONST NEWIMG_F_NAME = 9
 CONST NEWIMG_F_OPT = 10
-CONST NEWIMG_F_COUNT = 10
-DIM SHARED NEWIMG_FX(1 TO NEWIMG_F_COUNT) AS INTEGER
-DIM SHARED NEWIMG_FY(1 TO NEWIMG_F_COUNT) AS INTEGER
-DIM SHARED NEWIMG_FW(1 TO NEWIMG_F_COUNT) AS INTEGER
-DIM SHARED NEWIMG_TI(1 TO NEWIMG_F_COUNT) AS INTEGER ' TEXT_INPUT ids (0 = none)
+DIM SHARED NEWIMG_FS AS NEWIMG_SPEC     ' what the dialog starts from (a canvas value other than this is SET)
 
 ' The last dialog's state, for the QA dump (DOCK_DUMP lines NEWIMG / NEWIMGP)
 DIM SHARED NEWIMG_LAST AS NEWIMG_SPEC

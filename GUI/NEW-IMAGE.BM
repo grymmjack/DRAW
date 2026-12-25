@@ -114,22 +114,21 @@ SUB NEWIMG_factory_full (f AS NEWIMG_SPEC)
 END SUB
 
 ''
-' RESET: the controls of column col (-1 = every column), or of the row of label
+' RESET: the controls of section sec (-1 = every one), or of the row of label
 ' row, back to DRAW's factory defaults - or, asIs, left as DRAW has them (the
 ' options unset; the canvas and grid as the dialog's own defaults: NEWIMG_factory).
-SUB NEWIMG_reset (s AS NEWIMG_SPEC, col AS INTEGER, row AS INTEGER, asIs AS INTEGER)
+SUB NEWIMG_reset (s AS NEWIMG_SPEC, sec AS INTEGER, row AS INTEGER, asIs AS INTEGER)
     DIM src AS NEWIMG_SPEC, i AS INTEGER, hit AS INTEGER
     IF asIs THEN NEWIMG_factory src ELSE NEWIMG_factory_full src
     FOR i = 1 TO NIC_N
         IF row > 0 THEN
             hit = (NIC(i).row = row)
         ELSE
-            hit = (NIC(i).col > 0 _ANDALSO (col < 0 _ORELSE NIC(i).col = col))
+            hit = (NIC(i).col > 0 _ANDALSO (sec < 0 _ORELSE NIC(i).sec = sec))
         END IF
         IF hit THEN NEWIMG_ctl_reset s, src, i, asIs
     NEXT i
-    NEWIMG_clamp s: NEWIMG_fields_show s
-    IF NIC_EDIT > 0 THEN TI_set_text NEWIMG_TI(NEWIMG_F_OPT), NIO_get$(s, NIO_KEY(NIC_EDIT))
+    NEWIMG_clamp s: NIC_DIRTY = TRUE
 END SUB
 
 ' ... one control's value, from src.
@@ -148,17 +147,17 @@ SUB NEWIMG_ctl_reset (s AS NEWIMG_SPEC, src AS NEWIMG_SPEC, i AS INTEGER, asIs A
         CASE "LINK": NEWIMG_opt_reset s, src, "LINK", asIs
         CASE "BG": s.bg = src.bg
         CASE "PALETTE": s.palName = src.palName
-        CASE "PX1", "PX2": IF s.pxW <> src.pxW THEN NEWIMG_set_pixel s, src, src.pxW ' (1X1 puts back the grid 2X1 took)
+        CASE "PX": IF s.pxW <> src.pxW THEN NEWIMG_set_pixel s, src, src.pxW ' (1X1 puts back the grid 2X1 took)
         CASE "FRAMES": s.nFrames = src.nFrames
         CASE "LAYERS": s.nLayers = src.nLayers
         CASE "SHOW": s.gridShow = src.gridShow
         CASE "GRIDW": s.gridW = src.gridW
         CASE "GRIDH": s.gridH = src.gridH
         CASE "SNAP": s.gridSnap = src.gridSnap
-        CASE "EDGE", "CENTER": s.gridAlign = src.gridAlign
+        CASE "SNAPAT": s.gridAlign = src.gridAlign
         CASE "OFFX": s.gridOffX = src.gridOffX
         CASE "OFFY": s.gridOffY = src.gridOffY
-        CASE ELSE: IF LEFT$(nm, 5) = "GTYPE" THEN s.gridMode = src.gridMode
+        CASE "GTYPE": s.gridMode = src.gridMode
     END SELECT
 END SUB
 
@@ -168,13 +167,6 @@ SUB NEWIMG_opt_reset (s AS NEWIMG_SPEC, src AS NEWIMG_SPEC, k AS STRING, asIs AS
     IF asIs THEN NIO_unset s, k: EXIT SUB
     v = NIO_blob_get$(src, k, f)
     IF f THEN NIO_set s, k, v ELSE NIO_unset s, k
-END SUB
-
-''
-' A column's RESET, at the right end of its first header.
-SUB NEWIMG_reset_btn (c AS INTEGER)
-    DIM i AS INTEGER
-    i = NIC_put%(NIC_BUTTON, "RESET" + _TRIM$(STR$(c)), NIC_col_x%(c) + NEWIMG_CW - 8 - 40, NIC_ROW_Y, 40, 13, "RESET", "THIS COLUMN TO DRAW'S FACTORY DEFAULTS (OK APPLIES THEM). SHIFT+CLICK: ALL LEFT AS DRAW HAS THEM")
 END SUB
 
 
@@ -904,7 +896,6 @@ FUNCTION NEWIMG_preset_list% (names() AS STRING)
 END FUNCTION
 
 
-
 ' -----------------------------------------------------------------------------
 ' Palettes and pixel shape
 ' -----------------------------------------------------------------------------
@@ -1047,113 +1038,6 @@ END SUB
 ' The dialog
 ' -----------------------------------------------------------------------------
 
-''
-' One of the dialog's own icons (IMAGES/NEW-IMAGE/, black and white): the
-' current theme's, else DEFAULT's; 0 when neither has it.
-FUNCTION NEWIMG_icon& (file AS STRING)
-    DIM h AS LONG
-    h = _LOADIMAGE("ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/" + NEWIMG_ICON_DIR + file, 32)
-    IF h >= -1 THEN h = _LOADIMAGE("ASSETS/THEMES/DEFAULT/" + NEWIMG_ICON_DIR + file, 32)
-    IF h >= -1 THEN h = 0
-    NEWIMG_icon& = h
-END FUNCTION
-
-
-''
-' The text a field shows for s.
-FUNCTION NEWIMG_field_text$ (s AS NEWIMG_SPEC, f AS INTEGER)
-    IF f = NEWIMG_F_NAME THEN NEWIMG_field_text$ = NEWIMG_PRESET_NAME: EXIT FUNCTION
-    NEWIMG_field_text$ = _TRIM$(STR$(NEWIMG_get%(s, f)))
-END FUNCTION
-
-
-''
-' A field's name (Theme Edit's tree).
-FUNCTION NEWIMG_field_name$ (f AS INTEGER)
-    SELECT CASE f
-        CASE NEWIMG_F_W: NEWIMG_field_name$ = "WIDTH"
-        CASE NEWIMG_F_H: NEWIMG_field_name$ = "HEIGHT"
-        CASE NEWIMG_F_FRAMES: NEWIMG_field_name$ = "# FRAMES"
-        CASE NEWIMG_F_LAYERS: NEWIMG_field_name$ = "# LAYERS"
-        CASE NEWIMG_F_GW: NEWIMG_field_name$ = "GRID WIDTH"
-        CASE NEWIMG_F_GH: NEWIMG_field_name$ = "GRID HEIGHT"
-        CASE NEWIMG_F_OX: NEWIMG_field_name$ = "GRID OFFSET X"
-        CASE NEWIMG_F_OY: NEWIMG_field_name$ = "GRID OFFSET Y"
-        CASE NEWIMG_F_OPT: NEWIMG_field_name$ = "OPTION NUMBER"
-        CASE ELSE: NEWIMG_field_name$ = "PRESET NAME"
-    END SELECT
-END FUNCTION
-
-
-''
-' Put s's values in the number fields (only the ones that differ, so a field
-' being typed in keeps its cursor), and the preset name in its field.
-SUB NEWIMG_fields_show (s AS NEWIMG_SPEC)
-    DIM f AS INTEGER, t AS STRING
-    FOR f = 1 TO NEWIMG_F_COUNT
-        IF NEWIMG_TI(f) > 0 _ANDALSO f <> NEWIMG_F_OPT THEN ' (the shared option field: NEWIMG_opt_field_read)
-            t = NEWIMG_field_text$(s, f)
-            IF TI_get_text$(NEWIMG_TI(f)) <> t THEN TI_set_text NEWIMG_TI(f), t
-        END IF
-    NEXT f
-END SUB
-
-
-''
-' What is typed in the number fields into s (unclamped: a half-typed "1" on the
-' way to "128" must stay). An empty field or a lone "-" changes nothing.
-SUB NEWIMG_fields_read (s AS NEWIMG_SPEC)
-    DIM f AS INTEGER, t AS STRING, v AS LONG
-    FOR f = NEWIMG_F_W TO NEWIMG_F_OY
-        IF NEWIMG_TI(f) > 0 THEN
-            t = _TRIM$(TI_get_text$(NEWIMG_TI(f)))
-            IF LEN(t) > 0 _ANDALSO t <> "-" THEN
-                v = _MAX(-32000, _MIN(32000, GJ_val#(t))) ' (a sum counts: 16*8)
-                NEWIMG_set s, f, CINT(v)
-            END IF
-        END IF
-    NEXT f
-    IF NEWIMG_TI(NEWIMG_F_NAME) > 0 THEN NEWIMG_PRESET_NAME = TI_get_text$(NEWIMG_TI(NEWIMG_F_NAME))
-END SUB
-
-
-''
-' The field under dialog px (mx, my); 0 = none.
-FUNCTION NEWIMG_field_at% (mx AS INTEGER, my AS INTEGER)
-    DIM f AS INTEGER
-    FOR f = 1 TO NEWIMG_F_COUNT
-        IF mx >= NEWIMG_FX(f) _ANDALSO mx < NEWIMG_FX(f) + NEWIMG_FW(f) _ANDALSO my >= NEWIMG_FY(f) _ANDALSO my < NEWIMG_FY(f) + 14 THEN NEWIMG_field_at% = f: EXIT FUNCTION
-    NEXT f
-END FUNCTION
-
-
-''
-' The field that has the keyboard (0 = none).
-FUNCTION NEWIMG_focused% ()
-    DIM f AS INTEGER
-    IF TI_focusedId < 1 THEN EXIT FUNCTION
-    FOR f = 1 TO NEWIMG_F_COUNT
-        IF NEWIMG_TI(f) = TI_focusedId THEN NEWIMG_focused% = f: EXIT FUNCTION
-    NEXT f
-END FUNCTION
-
-
-''
-' A text field's colours and font, from the theme (TEXT_INPUT id).
-SUB NEWIMG_field_theme (id AS INTEGER, fontH AS LONG, fontW AS INTEGER, fontHt AS INTEGER)
-    TI_inputs(id).theme.fontHandle = fontH
-    TI_inputs(id).theme.fontW = fontW
-    TI_inputs(id).theme.fontH = fontHt
-    TI_inputs(id).theme.bgColor = THEME.DIALOG_field_bg~&
-    TI_inputs(id).theme.focusBgColor = THEME.DIALOG_field_active_bg~&
-    TI_inputs(id).theme.borderColor = THEME.DIALOG_field_border~&
-    TI_inputs(id).theme.focusBorderColor = THEME.DIALOG_field_active_border~&
-    TI_inputs(id).theme.textColor = THEME.DIALOG_field_fg~&
-    TI_inputs(id).theme.cursorColor = THEME.DIALOG_field_active_fg~&
-    TI_inputs(id).theme.selectionColor = THEME.DIALOG_field_selection_bg~&
-    TI_inputs(id).theme.placeholderColor = THEME.DIALOG_toggle_fg~& ' (readable, as Settings' grey text - not the purple hint)
-END SUB
-
 
 ''
 ' A panel (the size tiles, CANVAS, PRESET). Theme Edit: a part keyed nk, under
@@ -1162,13 +1046,6 @@ SUB NEWIMG_panel (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, label 
     LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_list_bg~&, BF
     LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_list_border~&, B
     IF THEMEED.started THEN THEMEED_seen _DEST, "DLG", nk, "PANEL " + label, x, y, w, h, "@NEWIMG_panel"
-END SUB
-
-
-SUB NEWIMG_header (x AS INTEGER, y AS INTEGER, t AS STRING, pk AS STRING)
-    COLOR THEME.DIALOG_section_fg~&
-    _UPRINTSTRING (x, DIALOG_ink_y%(y, 13)), UCASE$(t) ' (a row's 13: on the line of the RESET / SHOW beside it)
-    IF THEMEED.started THEN THEMEED_seen _DEST, pk, "", "HEADER " + UCASE$(t), x, y, _PRINTWIDTH(UCASE$(t)), 13, "@NEWIMG_header"
 END SUB
 
 
@@ -1489,145 +1366,6 @@ END FUNCTION
 
 
 ''
-' An icon button: the toggle colours (selected / hover / plain) and the icon
-' centred. Theme Edit: the part under pk, with its icon file.
-SUB NEWIMG_icon_button (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, img AS LONG, selected AS INTEGER, label AS STRING, file AS STRING, pk AS STRING)
-    DIM bg AS _UNSIGNED LONG, bd AS _UNSIGNED LONG, il AS INTEGER, it AS INTEGER, iw AS INTEGER, ih AS INTEGER
-    IF selected THEN
-        bg = THEME.DIALOG_toggle_sel_bg~&: bd = THEME.DIALOG_toggle_sel_border~&
-    ELSEIF DIALOG_point_in%(ctx, x, y, w - 1, h - 1) THEN
-        bg = THEME.DIALOG_toggle_hover_bg~&: bd = THEME.DIALOG_toggle_sel_border~& ' (hover: the accent border, as the tiles)
-    ELSE
-        bg = THEME.DIALOG_toggle_bg~&: bd = THEME.DIALOG_toggle_border~&
-    END IF
-    LINE (x, y)-(x + w - 1, y + h - 1), bg, BF
-    LINE (x, y)-(x + w - 1, y + h - 1), bd, B
-    IF img < -1 THEN
-        NEWIMG_img_ink img, il, it, iw, ih
-        _PUTIMAGE (x + (w - iw) \ 2 - il, y + (h - ih) \ 2 - it), img
-    END IF
-    IF THEMEED.started THEN THEMEED_seen _DEST, pk, "", "TOGGLE " + UCASE$(label), x, y, w, h, "@NEWIMG_icon_button|" + THEMEED.root + NEWIMG_ICON_DIR + file
-END SUB
-
-
-''
-' The box of the pixels img actually draws (alpha > 0): l / t its first column /
-' row, w / h its size - an icon is centred by these, not by its image size (Rick
-' 2026-12-06: "centered in their button outline"). The whole image when it is clear.
-SUB NEWIMG_img_ink (img AS LONG, l AS INTEGER, t AS INTEGER, w AS INTEGER, h AS INTEGER)
-    DIM oldS AS LONG, x AS INTEGER, y AS INTEGER, x1 AS INTEGER, y1 AS INTEGER, x2 AS INTEGER, y2 AS INTEGER
-    x1 = _WIDTH(img): y1 = _HEIGHT(img): x2 = -1: y2 = -1
-    oldS = _SOURCE: _SOURCE img
-    FOR y = 0 TO _HEIGHT(img) - 1
-        FOR x = 0 TO _WIDTH(img) - 1
-            IF _ALPHA32(POINT(x, y)) > 0 THEN
-                IF x < x1 THEN x1 = x
-                IF x > x2 THEN x2 = x
-                IF y < y1 THEN y1 = y
-                IF y > y2 THEN y2 = y
-            END IF
-        NEXT x
-    NEXT y
-    _SOURCE oldS
-    IF x2 < 0 THEN
-        l = 0: t = 0: w = _WIDTH(img): h = _HEIGHT(img)
-    ELSE
-        l = x1: t = y1: w = x2 - x1 + 1: h = y2 - y1 + 1
-    END IF
-END SUB
-
-
-''
-' A colour swatch: the colour, or a checkerboard when it is transparent.
-' nm: its name for Theme Edit.
-SUB NEWIMG_swatch (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, c AS _UNSIGNED LONG, nm AS STRING)
-    DIM i AS INTEGER, j AS INTEGER, cc AS _UNSIGNED LONG
-    FOR j = 0 TO h - 1 STEP 3
-        FOR i = 0 TO w - 1 STEP 3
-            IF ((i \ 3) + (j \ 3)) MOD 2 THEN cc = _RGB32(204, 204, 204) ELSE cc = _RGB32(255, 255, 255)
-            LINE (x + i, y + j)-(x + _MIN(i + 2, w - 1), y + _MIN(j + 2, h - 1)), cc, BF
-        NEXT i
-    NEXT j
-    IF _ALPHA32(c) > 0 THEN LINE (x, y)-(x + w - 1, y + h - 1), c, BF
-    IF DIALOG_point_in%(ctx, x, y, w, h) THEN
-        LINE (x - 1, y - 1)-(x + w, y + h), THEME.DIALOG_swatch_hover_border~&, B
-    ELSE
-        LINE (x - 1, y - 1)-(x + w, y + h), THEME.DIALOG_swatch_border~&, B
-    END IF
-    IF THEMEED.started THEN THEMEED_seen _DEST, "NI:CANVAS", "", "SWATCH " + UCASE$(nm), x - 1, y - 1, w + 2, h + 2, "@NEWIMG_swatch"
-END SUB
-
-
-''
-' The drop-down arrow: a down triangle 9 x 5 (the capitals' height) in the field
-' colour, centred in the w x h gutter at (x, y) - as many rows above as below.
-' Drawn, not CHR$(25): the theme font has no arrow there.
-SUB NEWIMG_arrow (x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER)
-    EXPL_arrow x, y, w, h, THEME.DIALOG_field_fg~&
-END SUB
-
-
-''
-' A checkbox as Settings' (SW_draw_checkbox): an (SW_CHECKBOX_SIZE + 1) px box,
-' checked = filled with an X; the label (if any) to its right. Hover lights the
-' border over the box and its label.
-SUB NEWIMG_checkbox (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, checked AS INTEGER, label AS STRING, pk AS STRING)
-    DIM b AS INTEGER, w AS INTEGER
-    b = SW_CHECKBOX_SIZE
-    w = NEWIMG_checkbox_w%(label)
-    IF checked THEN
-        LINE (x + 2, y + 2)-(x + b - 2, y + b - 2), THEME.DIALOG_checkbox_checked_bg~&, BF
-        LINE (x + 3, y + 3)-(x + b - 3, y + b - 3), THEME.DIALOG_checkbox_mark~&
-        LINE (x + 3, y + b - 3)-(x + b - 3, y + 3), THEME.DIALOG_checkbox_mark~&
-    ELSE
-        LINE (x + 1, y + 1)-(x + b - 1, y + b - 1), THEME.DIALOG_checkbox_bg~&, BF
-    END IF
-    IF DIALOG_point_in%(ctx, x, y, w, b) THEN
-        LINE (x, y)-(x + b, y + b), THEME.DIALOG_checkbox_hover_border~&, B
-    ELSE
-        LINE (x, y)-(x + b, y + b), THEME.DIALOG_checkbox_border~&, B
-    END IF
-    IF LEN(label) THEN
-        COLOR THEME.DIALOG_label_fg~&
-        _UPRINTSTRING (x + b + 6, DIALOG_ink_y%(y, b + 1)), UCASE$(label)
-    END IF
-    IF THEMEED.started THEN THEMEED_seen _DEST, pk, "", "CHECKBOX " + UCASE$(_IIF(LEN(label), label, "SNAP")), x, y, w + 1, b + 1, "@NEWIMG_checkbox"
-END SUB
-
-FUNCTION NEWIMG_checkbox_w% (label AS STRING)
-    IF LEN(label) THEN NEWIMG_checkbox_w% = SW_CHECKBOX_SIZE + 6 + _PRINTWIDTH(UCASE$(label)) ELSE NEWIMG_checkbox_w% = SW_CHECKBOX_SIZE
-END FUNCTION
-
-
-''
-' A drop-down box as Settings' (field colours, the text centred by its ink, the
-' arrow in an h x h gutter at the right): faint = not set (CURRENT / NONE), in
-' the toggle text colour - readable, not the purple hint (Rick 2026-12-06).
-' nm: its name for Theme Edit.
-SUB NEWIMG_dropdown (ctx AS DIALOG_CTX, x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER, txt AS STRING, faint AS INTEGER, nm AS STRING)
-    LINE (x, y)-(x + w - 1, y + h - 1), _IIF(DIALOG_point_in%(ctx, x, y, w - 1, h - 1), THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
-    LINE (x, y)-(x + w - 1, y + h - 1), THEME.DIALOG_field_border~&, B
-    COLOR _IIF(faint, THEME.DIALOG_toggle_fg~&, THEME.DIALOG_field_fg~&)
-    _UPRINTSTRING (DIALOG_ink_left%(x), DIALOG_ink_y%(y, h)), NEWIMG_fit$(txt, w - h - DIALOG_TEXT_PAD - 1)
-    NEWIMG_arrow x + w - h, y, h, h
-    IF THEMEED.started THEN THEMEED_seen _DEST, "NI:CANVAS", "", "DROPDOWN " + UCASE$(nm), x, y, w, h, "@NEWIMG_dropdown"
-END SUB
-
-
-''
-' The preset name's list arrow: the right end of the name field's box (it
-' shares the field's right border), so the two read as one drop-down.
-SUB NEWIMG_combo_arrow (ctx AS DIALOG_CTX, focused AS INTEGER)
-    DIM x AS INTEGER, y AS INTEGER, w AS INTEGER, h AS INTEGER
-    IF NIC_rect%("LIST", x, y, w, h) = 0 THEN EXIT SUB
-    LINE (x, y)-(x + w - 1, y + h - 1), _IIF(DIALOG_point_in%(ctx, x, y, w - 1, h - 1), THEME.DIALOG_field_hover_bg~&, THEME.DIALOG_field_bg~&), BF
-    LINE (x, y)-(x + w - 1, y + h - 1), _IIF(focused, THEME.DIALOG_field_active_border~&, THEME.DIALOG_field_border~&), B
-    NEWIMG_arrow x, y, w, h
-    IF THEMEED.started THEN THEMEED_seen _DEST, "NI:PRESET", "", "DROPDOWN PRESETS", x, y, w, h, "@NEWIMG_combo_arrow"
-END SUB
-
-
-''
 ' Where the open list sits (dialog px): the presets open upward from the preset
 ' name (at most 8 rows); the palettes and an option's items under their box (16
 ' rows), or above it when there is no room below.
@@ -1635,7 +1373,8 @@ SUB NEWIMG_list_box (kind AS INTEGER, n AS INTEGER, x AS INTEGER, y AS INTEGER, 
     DIM bx AS INTEGER, by AS INTEGER, bw AS INTEGER, bh AS INTEGER, ok AS INTEGER
     IF kind = NEWIMG_LIST_PRESETS THEN
         rows = _MIN(n, 8)
-        x = NEWIMG_FX(NEWIMG_F_NAME): y = NEWIMG_FY(NEWIMG_F_NAME) - rows * NEWIMG_LIST_RH - 2: w = NEWIMG_FW(NEWIMG_F_NAME) + 12
+        ok = NIC_rect%("NAME", bx, by, bw, bh)
+        x = bx: y = by - rows * NEWIMG_LIST_RH - 2: w = bw + 12
         EXIT SUB
     END IF
     IF kind = NEWIMG_LIST_PALETTES THEN ok = NIC_rect%("PALETTE", bx, by, bw, bh) ELSE ok = NIC_rect%(NIC_LIST_NM, bx, by, bw, bh)
@@ -1708,453 +1447,326 @@ END SUB
 
 
 ''
-' The hint line in the PRESET bar (a flash - SAVED, LOADED... - in the status colour).
-SUB NEWIMG_hint_draw (hint AS STRING, isFlash AS INTEGER, x AS INTEGER, w AS INTEGER)
-    COLOR _IIF(isFlash, THEME.DIALOG_status_fg~&, THEME.DIALOG_label_fg~&)
-    _UPRINTSTRING (x, DIALOG_ink_y%(NEWIMG_DH - NEWIMG_BAR_H + 7, 13)), NEWIMG_fit$(hint, w) ' (on the line of the bar's buttons)
-    IF THEMEED.started THEN THEMEED_seen _DEST, "NI:PRESET", "NI:HINT", "HINT", x, NEWIMG_DH - NEWIMG_BAR_H + 7, w, 13, "@NEWIMG_hint_draw"
-END SUB
+' The options in two columns of sections, and the bars above and below them: every control into
+' the table (NIC), its markup into NIC_H.
+SUB NEWIMG_layout_cols ()
+    DIM i AS INTEGER, q AS STRING
+    q = CHR$(34)
+    NIC_begin
 
-
-''
-' A preset with a system (SYSTEM= / CELL= ... keys, CORE/SYSRULES-DOC): its name,
-' FOLLOW THE RULES (RULES=1 / 0) and the rules in words, a line each, under CANVAS.
-' Off = the same canvas, palette and grid with the rules off: the menu bar's
-' [SYSTEM] chip turns them on later (PLANS/SYSTEM-RULES.md 5.3a).
-SUB NEWIMG_layout_system (s AS NEWIMG_SPEC)
-    DIM b AS STRING, words AS STRING, ln AS STRING, w AS STRING, i AS INTEGER, n AS INTEGER, p AS LONG, q AS LONG, maxW AS INTEGER
-    b = RTRIM$(s.sysKeys)
-    IF LEN(SYSR_kv_get$(b, "SYSTEM")) = 0 THEN EXIT SUB
-    NIC_header UCASE$(SYSR_kv_get$(b, "SYSTEM"))
-    NIC_row_wide
-    i = NIC_add%(NIC_CHECK, "RULES", NEWIMG_checkbox_w%("FOLLOW THE RULES"), SW_CHECKBOX_SIZE, "FOLLOW THE RULES", "ON: DRAWING KEEPS TO THE MACHINE'S RULES. OFF: THE SAME CANVAS, RULES OFF - THE MENU BAR'S CHIP TURNS THEM ON")
-    words = UCASE$(SYSD_rules_words$(b)) + " "
-    maxW = NEWIMG_CW - 24
-    p = 1
-    DO WHILE p <= LEN(words)
-        q = INSTR(p, words, " "): IF q = 0 THEN q = LEN(words) + 1
-        w = MID$(words, p, q - p): p = q + 1
-        IF LEN(w) THEN
-            IF LEN(ln) _ANDALSO (_PRINTWIDTH(ln + " " + w) > maxW _ORELSE LEN(ln) + 1 + LEN(w) > LEN(NIC(1).lbl)) THEN ' (wide enough, and no longer than a control's text holds)
-                n = n + 1: NIC_row_wide
-                i = NIC_add%(NIC_TEXT, "SYSTXT" + _TRIM$(STR$(n)), maxW, 13, ln, "")
-                ln = w
-            ELSE
-                ln = ln + _IIF(LEN(ln), " ", "") + w
-            END IF
-        END IF
-    LOOP
-    IF LEN(ln) THEN
-        n = n + 1: NIC_row_wide
-        i = NIC_add%(NIC_TEXT, "SYSTXT" + _TRIM$(STR$(n)), maxW, 13, ln, "")
-    END IF
-END SUB
-
-
-''
-' The three option columns of spec s (NEWIMG_layout's first part; NEWIMG_fit_size
-' measures them).
-SUB NEWIMG_layout_cols (s AS NEWIMG_SPEC)
-    DIM i AS INTEGER, f AS INTEGER, sheetW AS LONG, sheetH AS LONG, sh AS NEWIMG_SPEC
+    ' === along the top ===
+    i = NIC_put%(NIC_CHECK, "FIND", ""): NIC_H = NIC_H + "<div class='top'><span class='tl'>FIND</span><input type='text' name='FIND'" + NIC_id$(i) + " placeholder='GRID, FONT, SNAP...' status='ONLY THE ROWS WITH THESE WORDS'>"
+    i = NIC_put%(NIC_CHECK, "ONLYSET", "ONLY SET"): NIC_H = NIC_H + "<label status='ONLY WHAT THIS PRESET SETS: THE ROWS WITH A MARK'><input type='checkbox' name='ONLYSET'" + NIC_id$(i) + "> ONLY SET</label><span class='x'></span>"
+    NIC_check_box NIC_CHECK, "STARTUP", 0, "SHOW ON STARTUP", "OPEN THIS DIALOG WHEN DRAW STARTS (SETTINGS > GENERAL TOO)"
+    NIC_btn "RESETALL", "RESET ALL", "EVERYTHING TO DRAW'S FACTORY DEFAULTS (OK APPLIES THEM). SHIFT+CLICK: ALL LEFT AS DRAW HAS THEM"
+    NIC_H = NIC_H + "</div><div class='opts' id='OPTS'><div class='cols'>"
 
     ' === column 1: CANVAS ===
     NIC_begin_col 1
     NIC_header "CANVAS"
-    NEWIMG_reset_btn 1
     NIC_row "WIDTH"
-    i = NIC_add%(NIC_FIELD, "WIDTH", 44, 13, "", "1 - 4096 PX. WHEEL: +/-1, SHIFT: 10"): IF i THEN NIC(i).item = NEWIMG_F_W
-    i = NIC_add%(NIC_ICON, "LINK", 17, 13, "", "LINK WIDTH AND HEIGHT: CHANGING ONE KEEPS THE SHAPE"): IF i THEN NIC(i).item = 8
+    NIC_field_num "WIDTH", NEWIMG_F_W, "1 - 4096 PX. WHEEL: +/-1, SHIFT: 10"
+    i = NIC_put%(NIC_ICON, "LINK", ""): NIC_H = NIC_H + "<button class='ic'" + NIC_id$(i) + " status='LINK WIDTH AND HEIGHT: CHANGING ONE KEEPS THE SHAPE' style=" + q + "background-color: {IIF(LINKED = '1', '" + LEFT$(UX_css_color$(THEME.DIALOG_toggle_sel_bg~&), 7) + "', '" + LEFT$(UX_css_color$(THEME.DIALOG_toggle_bg~&), 7) + "')};" + q + "><img show-if=" + q + "LINKED = '1'" + q + " src='theme:NEW-IMAGE/link.png'><img show-if=" + q + "LINKED <> '1'" + q + " src='theme:NEW-IMAGE/link-off.png'></button>"
     NIC_row "HEIGHT"
-    i = NIC_add%(NIC_FIELD, "HEIGHT", 44, 13, "", "1 - 4096 PX. WHEEL: +/-1, SHIFT: 10"): IF i THEN NIC(i).item = NEWIMG_F_H
-    i = NIC_add%(NIC_ICON, "FLIP", 17, 13, "", "SWAP WIDTH AND HEIGHT"): IF i THEN NIC(i).item = 10
+    NIC_field_num "HEIGHT", NEWIMG_F_H, "1 - 4096 PX. WHEEL: +/-1, SHIFT: 10"
+    i = NIC_put%(NIC_ICON, "FLIP", ""): NIC_H = NIC_H + "<button class='ic'" + NIC_id$(i) + " status='SWAP WIDTH AND HEIGHT'><img src='theme:NEW-IMAGE/swap.png'></button>"
     NIC_row "FILL"
-    i = NIC_add%(NIC_SWATCH, "BG", 24, 11, "", "THE BACKGROUND LAYER. CLICK: PICK. RIGHT-CLICK: CLEAR")
+    NIC_color_btn NIC_SWATCH, "BG", 0, "THE BACKGROUND LAYER. CLICK: PICK. RIGHT-CLICK: CLEAR"
     NIC_row "FG / BG"
-    NIC_put_opt "FG", 24, ""
-    NIC_put_opt "PAINT_BG", 24, ""
+    NIC_put_opt "FG", ""
+    NIC_put_opt "PAINT_BG", ""
     NIC_row "PALETTE"
-    i = NIC_add%(NIC_DROP, "PALETTE", 124, 13, "", "CLICK: PICK A PALETTE. WHEEL: NEXT / PREVIOUS")
+    NIC_text_btn NIC_DROP, "PALETTE", 0, TRUE, "CLICK: PICK A PALETTE. WHEEL: NEXT / PREVIOUS"
     NIC_row "PIXEL"
-    i = NIC_add%(NIC_ICON, "PX1", 17, 13, "", "1X1: SQUARE PIXELS"): IF i THEN NIC(i).item = 6
-    i = NIC_add%(NIC_ICON, "PX2", 17, 13, "", "2X1: WIDE PIXELS - 2X1 BRUSH, 2X1 SNAP GRID"): IF i THEN NIC(i).item = 7
+    NIC_choice NIC_PART, "PX", 0, "PX1|PX2", "1X1|2X1", "2X1: WIDE PIXELS - A 2X1 BRUSH ON A 2X1 SNAPPED GRID"
     NIC_row "# FRAMES"
-    i = NIC_add%(NIC_FIELD, "FRAMES", 44, 13, "", "OVER 1: A SPRITE SHEET OF FRAMES THIS SIZE"): IF i THEN NIC(i).item = NEWIMG_F_FRAMES
+    NIC_field_num "FRAMES", NEWIMG_F_FRAMES, "OVER 1: A SPRITE SHEET OF FRAMES THIS SIZE"
+    NIC_text_line "SHEET"
     NIC_row "# LAYERS"
-    i = NIC_add%(NIC_FIELD, "LAYERS", 44, 13, "", "LAYER 1 IS THE BACKGROUND, THE REST CLEAR"): IF i THEN NIC(i).item = NEWIMG_F_LAYERS
-    sh = s: NEWIMG_clamp sh
-    IF sh.nFrames > 1 THEN
-        NEWIMG_sheet sh, sheetW, sheetH
-        NIC_row ""
-        i = NIC_add%(NIC_TEXT, "SHEET", 120, 13, "SHEET " + _TRIM$(STR$(sheetW)) + " X " + _TRIM$(STR$(sheetH)) + ", " + _TRIM$(STR$(sh.nFrames)) + " FRAMES", "")
-    END IF
-    NEWIMG_layout_system s
+    NIC_field_num "LAYERS", NEWIMG_F_LAYERS, "LAYER 1 IS THE BACKGROUND, THE REST CLEAR"
 
+    ' a preset with a system (SYSTEM= / CELL= ... keys, CORE/SYSRULES-DOC): FOLLOW THE RULES, and the rules in words
+    NIC_header "SYSTEM"
+    NIC_row "RULES"
+    NIC_check_box NIC_CHECK, "RULES", 0, "FOLLOW THE RULES", "ON: DRAWING KEEPS TO THE MACHINE'S RULES. OFF: THE SAME CANVAS, RULES OFF - THE MENU BAR'S CHIP TURNS THEM ON"
+    NIC_row ""
+    NIC_text_line "SYSTXT1"
 
     NIC_header "VIEW"
     NIC_row "WORKSPACE"
-    NIC_put_opt "WORKSPACE", 124, ""
+    NIC_put_opt "WORKSPACE", ""
     NIC_row "REFERENCE"
-    NIC_put_opt "REF_IMAGE", 124, ""
+    NIC_put_opt "REF_IMAGE", ""
     NIC_row ""
-    NIC_put_opt "REF_SHOW", 0, "SHOW"
-    NIC_put_opt "REF_OPACITY", 74, ""
+    NIC_put_opt "REF_SHOW", "SHOW"
+    NIC_put_opt "REF_OPACITY", ""
     NIC_row "CRT"
-    NIC_put_opt "CRT", 0, "ON"
-    i = NIC_add%(NIC_BUTTON, "CRT_SET", 64, 13, "SETTINGS...", "THE CRT EFFECT'S SETTINGS (THE REGULAR CRT DIALOG) - KEPT IN THE PRESET")
+    NIC_put_opt "CRT", "ON"
+    NIC_btn "CRT_SET", "SETTINGS...", "THE CRT EFFECT'S SETTINGS (THE REGULAR CRT DIALOG) - KEPT IN THE PRESET"
     NIC_row "PREVIEW"
-    NIC_put_opt "PREVIEW", 0, "SHOW"
-    NIC_put_opt "PREVIEW_DOCK", 0, ""
+    NIC_put_opt "PREVIEW", "SHOW"
+    NIC_put_opt "PREVIEW_DOCK", ""
     NIC_row ""
-    NIC_put_opt "PREVIEW_ZOOM", 0, ""
+    NIC_put_opt "PREVIEW_ZOOM", ""
     NIC_row ""
-    NIC_put_opt "PREVIEW_FILL", 0, ""
+    NIC_put_opt "PREVIEW_FILL", ""
     NIC_row ""
-    NIC_put_opt "PREVIEW_AA", 0, "SMOOTH"
-    NIC_put_opt "PREVIEW_FP", 0, "FP"
+    NIC_put_opt "PREVIEW_AA", "SMOOTH"
+    NIC_put_opt "PREVIEW_FP", "FP"
+
+    NIC_header "TOOLS"
+    NIC_row "START WITH"
+    NIC_put_opt "TOOL", ""
+    NIC_row "BRUSH SIZE"
+    NIC_put_opt "BRUSH_SIZE", ""
+    NIC_row "SHAPE"
+    NIC_put_opt "BRUSH_SHAPE", ""
+    NIC_row "EDGES"
+    NIC_put_opt "ANTIALIAS", "AA"
+    NIC_put_opt "PIXEL_PERFECT", "PIXEL PERFECT"
+
+    NIC_header "PAINT"
+    NIC_row "MODE"
+    NIC_put_opt "PAINT_MODE", ""
+    NIC_row "BRUSH BIN"
+    NIC_put_opt "BRUSH_SLOT", ""
+    NIC_row "PATTERN"
+    NIC_put_opt "PATTERN_SLOT", ""
+    NIC_put_opt "PATTERN_TILE", "TILE"
+    NIC_row "GRADIENT"
+    NIC_put_opt "GRADIENT_SLOT", ""
+    NIC_row "MYPAINT"
+    NIC_put_opt "MYPAINT_BRUSH", ""
+    NIC_row "FILL"
+    NIC_put_opt "FILL_ADJUST", "ADJUST"
+    NIC_put_opt "FILL_CELL", "GRID CELLS"
+
     NIC_end_col
 
     ' === column 2: GRID ===
     NIC_begin_col 2
     NIC_header "GRID"
-    NEWIMG_reset_btn 2
-    i = NIC_add%(NIC_CHECK, "SHOW", NEWIMG_checkbox_w%("SHOW"), SW_CHECKBOX_SIZE, "SHOW", "SHOW THE GRID ON THE NEW IMAGE")
+    NIC_row "SHOW"
+    NIC_check_box NIC_CHECK, "SHOW", 0, "", "SHOW THE GRID ON THE NEW IMAGE"
     NIC_row "TYPE"
-    FOR f = 0 TO 3
-        i = NIC_add%(NIC_ICON, "GTYPE" + _TRIM$(STR$(f)), 17, 13, "", "GRID: " + MID$("SQUARE   ISOMETRIC45 DEGREEHEX      ", f * 9 + 1, 9)): IF i THEN NIC(i).item = f
-        NIC_CUR_X = NIC_CUR_X - 2
-    NEXT f
-    NIC_row "WIDTH"
-    i = NIC_add%(NIC_FIELD, "GRIDW", 44, 13, "", "GRID CELL SIZE, 1 - 512"): IF i THEN NIC(i).item = NEWIMG_F_GW
-    NIC_row "HEIGHT"
-    i = NIC_add%(NIC_FIELD, "GRIDH", 44, 13, "", "GRID CELL SIZE, 1 - 512"): IF i THEN NIC(i).item = NEWIMG_F_GH
-    NIC_row "SNAP"
-    i = NIC_add%(NIC_CHECK, "SNAP", SW_CHECKBOX_SIZE, SW_CHECKBOX_SIZE, "", "SNAP TO THE GRID")
-    i = NIC_add%(NIC_ICON, "EDGE", 17, 13, "", "SNAP TO CELL EDGES"): IF i THEN NIC(i).item = 4
-    NIC_CUR_X = NIC_CUR_X - 2
-    i = NIC_add%(NIC_ICON, "CENTER", 17, 13, "", "SNAP TO CELL CENTERS"): IF i THEN NIC(i).item = 5
+    NIC_choice NIC_PART, "GTYPE", 0, "GTYPE0|GTYPE1|GTYPE2|GTYPE3", "SQUARE|ISO|DIAMOND|HEX", "THE GRID'S SHAPE: SQUARE, ISOMETRIC, 45 DEGREES OR HEXAGONS"
+    NIC_row "GRID WIDTH"
+    NIC_field_num "GRIDW", NEWIMG_F_GW, "GRID CELL SIZE, 1 - 512"
+    NIC_row "GRID HEIGHT"
+    NIC_field_num "GRIDH", NEWIMG_F_GH, "GRID CELL SIZE, 1 - 512"
+    NIC_row "SNAP TO GRID"
+    NIC_check_box NIC_CHECK, "SNAP", 0, "", "SNAP TO THE GRID"
+    NIC_row "SNAP AT"
+    NIC_choice NIC_PART, "SNAPAT", 0, "EDGE|CENTER", "EDGE|CENTER", "SNAP TO THE CELLS' EDGES OR THEIR CENTERS"
     NIC_row "OFFSET X"
-    i = NIC_add%(NIC_FIELD, "OFFX", 44, 13, "", "WHERE THE GRID STARTS, IN PX"): IF i THEN NIC(i).item = NEWIMG_F_OX
+    NIC_field_num "OFFX", NEWIMG_F_OX, "WHERE THE GRID STARTS, IN PX"
     NIC_row "OFFSET Y"
-    i = NIC_add%(NIC_FIELD, "OFFY", 44, 13, "", "WHERE THE GRID STARTS, IN PX"): IF i THEN NIC(i).item = NEWIMG_F_OY
+    NIC_field_num "OFFY", NEWIMG_F_OY, "WHERE THE GRID STARTS, IN PX"
     NIC_row "COLOR"
-    NIC_put_opt "GRID_COLOR", 24, "THEME"
+    NIC_put_opt "GRID_COLOR", "THEME"
     NIC_row "OPACITY"
-    NIC_put_opt "GRID_OPACITY", 104, ""
+    NIC_put_opt "GRID_OPACITY", ""
 
     NIC_header "OVERLAYS"
-    i = NIC_add%(NIC_CHECK, "ALL", NEWIMG_checkbox_w%("ALL"), SW_CHECKBOX_SIZE, "ALL", "GRID, PIXEL GRID AND CHECKS: ALL ON / ALL OFF")
+    NIC_row "ALL"
+    NIC_check_box NIC_CHECK, "ALL", 0, "", "GRID, PIXEL GRID AND CHECKS: ALL ON / ALL OFF"
     NIC_row "PIXEL GRID"
-    NIC_put_opt "PIXEL_GRID", 0, ""
-    NIC_put_opt "PIXEL_GRID_OPACITY", 104, ""
+    NIC_put_opt "PIXEL_GRID", ""
+    NIC_put_opt "PIXEL_GRID_OPACITY", ""
     NIC_row "CHECKS"
-    NIC_put_opt "CHECKER", 0, ""
-    NIC_put_opt "CHECKER_OPACITY", 104, ""
+    NIC_put_opt "CHECKER", ""
+    NIC_put_opt "CHECKER_OPACITY", ""
     NIC_row "COLORS"
-    NIC_put_opt "CHECKER_COLOR1", 24, ""
-    NIC_put_opt "CHECKER_COLOR2", 24, ""
+    NIC_put_opt "CHECKER_COLOR1", ""
+    NIC_put_opt "CHECKER_COLOR2", ""
 
     NIC_header "SNAPPING"
     NIC_row "ANGLE"
-    NIC_put_opt "ANGLE_SNAP", 0, ""
+    NIC_put_opt "ANGLE_SNAP", ""
     NIC_row "GUIDES"
-    NIC_put_opt "SMART_GUIDES", 0, "SHOW"
-    NIC_put_opt "SMART_GUIDES_SNAP", 0, "SNAP"
+    NIC_put_opt "SMART_GUIDES", "SHOW"
+    NIC_put_opt "SMART_GUIDES_SNAP", "SNAP"
 
     NIC_header "CHARACTERS"
     NIC_row "CHAR GRID"
-    NIC_put_opt "CHAR_GRID", 0, "SHOW"
-    NIC_put_opt "CHAR_SNAP", 0, "SNAP"
+    NIC_put_opt "CHAR_GRID", "SHOW"
+    NIC_put_opt "CHAR_SNAP", "SNAP"
     NIC_row "CHAR MAP"
-    NIC_put_opt "CHARMAP", 0, "SHOW"
-    NIC_end_col
-
-    ' === column 3: TOOLS ===
-    NIC_begin_col 3
-    NIC_header "TOOLS"
-    NEWIMG_reset_btn 3
-    NIC_row "START WITH"
-    NIC_put_opt "TOOL", 110, ""
-    NIC_row "BRUSH SIZE"
-    NIC_put_opt "BRUSH_SIZE", 40, ""
-    NIC_row "SHAPE"
-    NIC_put_opt "BRUSH_SHAPE", 0, ""
-    NIC_row "EDGES"
-    NIC_put_opt "ANTIALIAS", 0, "AA"
-    NIC_put_opt "PIXEL_PERFECT", 0, "PIXEL PERFECT"
-
-    NIC_header "PAINT"
-    NIC_row "MODE"
-    NIC_put_opt "PAINT_MODE", 0, ""
-    NIC_row "BRUSH BIN"
-    NIC_put_opt "BRUSH_SLOT", 30, "": NIC_CUR_X = NIC_CUR_X + 30
-    NIC_row "PATTERN"
-    NIC_put_opt "PATTERN_SLOT", 30, "": NIC_CUR_X = NIC_CUR_X + 30
-    NIC_put_opt "PATTERN_TILE", 0, "TILE"
-    NIC_row "GRADIENT"
-    NIC_put_opt "GRADIENT_SLOT", 30, "": NIC_CUR_X = NIC_CUR_X + 30
-    NIC_row "MYPAINT"
-    NIC_put_opt "MYPAINT_BRUSH", 120, ""
-    NIC_row "FILL"
-    NIC_put_opt "FILL_ADJUST", 0, "ADJUST"
-    NIC_put_opt "FILL_CELL", 0, "GRID CELLS"
+    NIC_put_opt "CHARMAP", "SHOW"
 
     NIC_header "TEXT"
     NIC_row "FONT"
-    NIC_put_opt "FONT", 120, ""
+    NIC_put_opt "FONT", ""
     NIC_row "SIZE"
-    NIC_put_opt "FONT_SIZE", 34, ""
-    NIC_put_opt "TEXT_AA", 0, "AA"
+    NIC_put_opt "FONT_SIZE", ""
+    NIC_put_opt "TEXT_AA", "AA"
     NIC_row "STYLE"
-    NIC_put_opt "TEXT_BOLD", 0, "B"
-    NIC_put_opt "TEXT_ITALIC", 0, "I"
-    NIC_put_opt "TEXT_UNDERLINE", 0, "U"
-    NIC_put_opt "TEXT_STRIKE", 0, "S"
+    NIC_put_opt "TEXT_BOLD", "B"
+    NIC_put_opt "TEXT_ITALIC", "I"
+    NIC_put_opt "TEXT_UNDERLINE", "U"
+    NIC_put_opt "TEXT_STRIKE", "S"
     NIC_row "ALIGN"
-    NIC_put_opt "TEXT_ALIGN", 0, ""
+    NIC_put_opt "TEXT_ALIGN", ""
     NIC_row "SPACING"
-    NIC_put_opt "TEXT_MONO", 0, "MONO"
-    NIC_put_opt "CHAR_MODE", 0, "CHARACTERS"
+    NIC_put_opt "TEXT_MONO", "MONO"
+    NIC_put_opt "CHAR_MODE", "CHARACTERS"
     NIC_row "OUTLINE"
-    NIC_put_opt "TEXT_OUTLINE", 0, ""
-    NIC_put_opt "TEXT_OUTLINE_COLOR", 24, ""
-    NIC_put_opt "TEXT_OUTLINE_SIZE", 26, ""
+    NIC_put_opt "TEXT_OUTLINE", ""
+    NIC_put_opt "TEXT_OUTLINE_COLOR", ""
+    NIC_put_opt "TEXT_OUTLINE_SIZE", ""
     NIC_row "SHADOW"
-    NIC_put_opt "TEXT_SHADOW", 0, ""
-    NIC_put_opt "TEXT_SHADOW_COLOR", 24, ""
-    NIC_put_opt "TEXT_SHADOW_X", 26, ""
-    NIC_put_opt "TEXT_SHADOW_Y", 26, ""
+    NIC_put_opt "TEXT_SHADOW", ""
+    NIC_put_opt "TEXT_SHADOW_COLOR", ""
+    NIC_put_opt "TEXT_SHADOW_X", ""
+    NIC_put_opt "TEXT_SHADOW_Y", ""
     NIC_row "TEXTMODE"
-    NIC_put_opt "TEXTMODE", 0, ""
-    NIC_put_opt "TEXTMODE_KIND", 0, ""
+    NIC_put_opt "TEXTMODE", ""
+    NIC_put_opt "TEXTMODE_KIND", ""
     NIC_row "TM CANVAS"
-    NIC_put_opt "TEXTMODE_CANVAS", 0, ""
-    NIC_put_opt "TEXTMODE_9PX", 0, "9PX"
+    NIC_put_opt "TEXTMODE_CANVAS", ""
+    NIC_put_opt "TEXTMODE_9PX", "9PX"
     NIC_row "TM BG"
-    NIC_put_opt "TEXTMODE_BG", 0, ""
+    NIC_put_opt "TEXTMODE_BG", ""
     NIC_end_col
+    NIC_H = NIC_H + "</div><div class='none' show-if=" + q + "EMPTY <> ''" + q + ">{EMPTY}</div></div>"
+
+    ' === the PRESET bar ===
+    i = NIC_put%(NIC_FIELD, "NAME", "")
+    NIC(i).item = NEWIMG_F_NAME: NIC(i).isv = TRUE
+    NIC_H = NIC_H + "<div class='bar'><span class='tl'>PRESET</span><input type='text' maxlength='40' placeholder='PRESET NAME' name='C" + _TOSTR$(i) + "'" + NIC_id$(i) + " status='SAVE: KEEP THESE SETTINGS. DEFAULT OPENS FIRST'>"
+    i = NIC_put%(NIC_COMBO, "LIST", ""): NIC_H = NIC_H + "<button class='dd ls'" + NIC_id$(i) + " status='THE SAVED PRESETS: CLICK ONE TO LOAD IT'></button>"
+    NIC_btn "SAVE", "SAVE", "SAVE THESE SETTINGS UNDER THE NAME (OVER A SHIPPED PRESET: IT ASKS FIRST)"
+    NIC_btn "DELETE", "DELETE", "DELETE THE PRESET OF THIS NAME"
+    NIC_btn "EXPORT", "EXPORT...", "SHARE THESE SETTINGS: A .NIP FILE, AND COPIES OF THE FILES THEY USE BESIDE IT"
+    NIC_btn "IMPORT", "IMPORT...", "ADD A SHARED PRESET (.NIP) TO YOURS, WITH THE FILES BESIDE IT"
+    NIC_H = NIC_H + "<span class='say'>{HINT}</span>"
+    NIC_btn "OK", "OK", "MAKE THE IMAGE (ENTER)"
+    NIC_btn "CANCEL", "CANCEL", "CLOSE, MAKING NOTHING (ESC)"
+    NIC_H = NIC_H + "</div>"
 END SUB
+
+''
+' The form: the left pane's room, the bars, the columns.
+FUNCTION NEWIMG_html$ ()
+    DIM h AS STRING
+    NEWIMG_layout_cols
+    h = "<style>" + UXW_css$ + " form { padding: 0; flex-direction: row; } .pane { flex: 0 0 " + _TOSTR$(NEWIMG_COL_X0 - 3) + "px; } .side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }" + _
+        " .top { display: flex; flex-direction: row; align-items: center; flex: 0 0 auto; padding: 5px 8px 5px 0; } .top input[type=text] { width: 130px; margin-right: 10px; } .tl { margin-right: 7px; } .x { flex: 1 1 0; } .top label { margin-right: 10px; } .top button { padding: 1px 9px; }" + _
+        " .opts { flex: 1 1 0; min-height: 0; overflow-y: auto; margin-right: 6px; border: 1px solid var(--theme-dialog-list-border); background-color: var(--theme-dialog-list-bg); } .cols { display: flex; flex-direction: row; align-items: flex-start; } .cl { flex: 1 1 0; min-width: 0; } #COL2 { border-left: 1px solid var(--theme-dialog-list-border); }" + _
+        " .hd { display: flex; flex-direction: row; align-items: center; background-color: #00000030; padding: 1px 4px 1px 6px; margin: 0 0 2px 0; } .ht { flex: 1 1 0; color: #9fb4e0; text-decoration: none; padding: 2px 0; } .ht:hover { color: #ffffff; } .hd .rs { padding: 0 6px; min-height: 0; background-color: transparent; }" + _
+        " .r { display: flex; flex-direction: row; align-items: center; padding: 1px 6px 1px 4px; } .l { flex: 0 0 78px; color: var(--theme-dialog-label-fg); padding: 2px 0; } .l i { display: inline-block; width: 4px; height: 4px; margin: 0 4px 1px 0; } .f { flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; }" + _
+        " .f > * { margin: 1px 6px 1px 0; } .f input[type=number] { width: 48px; } .f input[type=range] { flex: 1 1 40px; width: 60px; } .f button { padding: 1px 6px; } .dd { flex: 1 1 100px; min-width: 0; text-align: left; overflow: hidden; white-space: nowrap; background-color: var(--theme-dialog-field-bg); decorator: text(" + CHR$(34) + CHR$(226) + CHR$(150) + CHR$(188) + CHR$(34) + " var(--ux-dim) right center); }" + _
+        " .fl { flex: 1 1 100px; min-width: 0; text-align: left; overflow: hidden; white-space: nowrap; background-color: var(--theme-dialog-field-bg); } .f .sw { border: 1px solid var(--theme-dialog-swatch-border); width: 26px; min-width: 0; height: 13px; min-height: 0; padding: 0; } .u { color: var(--theme-dialog-toggle-fg); margin-left: -2px; } .th { width: 26px; height: 13px; } .f .ic { width: 17px; height: 15px; min-width: 0; min-height: 0; padding: 0; text-align: center; tab-index: none; } .ic img { width: 11px; height: 10px; margin-top: 1px; } .tx { color: var(--theme-dialog-label-fg); }" + _
+        " .bar { position: absolute; left: 0; right: 0; bottom: 0; height: " + _TOSTR$(NEWIMG_BAR_H) + "px; display: flex; flex-direction: row; align-items: center; padding: 0 8px 0 10px; } .side { margin-bottom: " + _TOSTR$(NEWIMG_BAR_H) + "px; } .bar input[type=text] { width: 100px; } .bar button { margin-left: 4px; padding: 1px 7px; flex: 0 0 auto; } .bar .ls { flex: 0 0 15px; width: 15px; min-width: 0; padding: 0; margin-left: -1px; }" + _
+        " .bar .say { flex: 1 1 0; min-width: 0; margin: 0 6px 0 10px; white-space: nowrap; overflow: hidden; color: {IIF(FLASH = '1', '" + LEFT$(UX_css_color$(THEME.DIALOG_status_fg~&), 7) + "', '" + LEFT$(UX_css_color$(THEME.DIALOG_label_fg~&), 7) + "')}; } .bar .ok { padding: 1px 16px; } .top .resetall { background-color: #6b4a1c; border: 1px solid #a87a34; color: #ffe0a8; } .none { padding: 12px 10px; color: var(--theme-dialog-label-fg); }</style>"
+    NIC_var "EMPTY": NIC_var "HINT": NIC_var "SUM": NIC_var "LINKED": NIC_var "FLASH"
+    NEWIMG_html$ = h + "<form id='NEW_IMAGE'><div class='pane'></div><div class='side'>" + NIC_H + "</div>" + NIC_VARS + "</form>"
+END FUNCTION
 
 
 ''
-' The dialog's size this time (R4-31, Rick 2026-12-07: "new image dialog needs
-' to be taller and wider"): every column as wide as the widest row in any of
-' them needs (a choice's buttons are as wide as their words, so it follows the
-' theme's font), the dialog as tall as the tallest column - each within the
-' window, past it the columns scroll. Lays the columns out once on a scratch
-' image in the dialog's font to measure them.
-SUB NEWIMG_fit_size (s AS NEWIMG_SPEC)
-    DIM img AS LONG, fnt AS LONG, oldDest AS LONG, i AS INTEGER, r AS INTEGER, most AS INTEGER
-    img = _NEWIMAGE(8, 8, 32)
-    fnt = _LOADFONT(THEME_font_path$(THEME.GLOBAL_FONT_FILE$), THEME.DIALOG_font_size%, "DONTBLEND")
-    oldDest = _DEST: _DEST img
-    IF fnt > 0 THEN _FONT fnt
-    NIC_SCROLL = 0: NEWIMG_DH = 32000
-    ' 1 the widest row: the columns laid out too wide to wrap a row
-    NEWIMG_CW = 4000
-    CALL NIC_clear: NIC_CONTENT_H = 0
-    NEWIMG_layout_cols s
-    most = NEWIMG_COL_W
-    FOR i = 1 TO NIC_N ' (a header spans its column, a RESET sits at its right end: neither needs room)
-        IF NIC(i).col > 0 _ANDALSO NIC(i).kind <> NIC_HDR _ANDALSO LEFT$(NIC(i).nm, 5) <> "RESET" THEN
-            r = NIC(i).x + NIC(i).w - NIC_col_x%(NIC(i).col) + 8
-            IF r > most THEN most = r
+' How large the dialog is: two columns wide, as tall as the open sections need, within the window.
+SUB NEWIMG_fit_size ()
+    DIM i AS INTEGER, c AS INTEGER, hgt(1 TO 2) AS INTEGER
+    NEWIMG_DW = _MIN(SCRN.w& - 8, NEWIMG_COL_X0 + 2 * NEWIMG_COL_W + 14)
+    FOR i = 1 TO NIC_N
+        c = NIC(i).col
+        IF c > 0 THEN
+            IF NIC(i).kind = NIC_HDR THEN hgt(c) = hgt(c) + 21
+            IF NIC(i).kind = NIC_LABEL _ANDALSO NIC_folded%(NIC(i).sec) = 0 THEN hgt(c) = hgt(c) + 20
         END IF
     NEXT i
-    NEWIMG_CW = most
-    ' ... within the window: narrower columns (to the least) when it is narrow - their long rows wrap
-    most = (SCRN.w& - 8 - NEWIMG_COL_X0 - 2 * NEWIMG_COL_GAP - NEWIMG_SB_LANE) \ 3
-    IF NEWIMG_CW > most THEN NEWIMG_CW = _MAX(NEWIMG_COL_W, most)
-    ' 2 the tallest column at that width
-    CALL NIC_clear: NIC_CONTENT_H = 0
-    NEWIMG_layout_cols s
-    NEWIMG_DH = _MAX(NEWIMG_H, NIC_area_top% + NIC_CONTENT_H + 6 + NEWIMG_BAR_H + 4)
-    CALL NIC_clear: NIC_CONTENT_H = 0
-    _FONT 16: _DEST oldDest
-    _FREEIMAGE img
-    IF fnt > 0 THEN _FREEFONT fnt
-    NEWIMG_DW = NIC_col_x%(3) + NEWIMG_CW + NEWIMG_SB_LANE
+    NEWIMG_DH = _MAX(NEWIMG_H, _MAX(hgt(1), hgt(2)) + 120)
     IF NEWIMG_DH > SCRN.h& - 8 THEN NEWIMG_DH = SCRN.h& - 8
     IF NEWIMG_DH < 240 THEN NEWIMG_DH = 240
-    _LOGINFO "NEW IMAGE: " + _TRIM$(STR$(NEWIMG_DW)) + " x" + STR$(NEWIMG_DH) + ", columns" + STR$(NEWIMG_CW) + " wide"
 END SUB
 
+''
+' The sheet s makes, in words ("" = one frame).
+FUNCTION NEWIMG_sheet_text$ (s AS NEWIMG_SPEC)
+    DIM sh AS NEWIMG_SPEC, w AS LONG, h AS LONG
+    sh = s: NEWIMG_clamp sh
+    IF sh.nFrames < 2 THEN EXIT FUNCTION
+    NEWIMG_sheet sh, w, h
+    NEWIMG_sheet_text$ = "SHEET " + _TOSTR$(w) + " X " + _TOSTR$(h) + ", " + _TOSTR$(sh.nFrames) + " FRAMES"
+END FUNCTION
 
 ''
-' The control table for spec s (NEW-IMAGE-OPTS): the three columns (scrolled
-' by NIC_SCROLL) and the PRESET bar. Puts the text fields where their boxes are.
-SUB NEWIMG_layout (s AS NEWIMG_SPEC)
-    DIM i AS INTEGER, f AS INTEGER, bx AS INTEGER, by AS INTEGER
-    NIC_clear
-    NIC_CONTENT_H = 0
-    NEWIMG_layout_cols s
-
-    ' === the PRESET bar (never scrolls) ===
-    NIC_CUR_COL = 0
-    by = NEWIMG_DH - NEWIMG_BAR_H + 7
-    i = NIC_put%(NIC_LABEL, "LBL:PRESET", NEWIMG_LX + 4, by, 40, 13, "PRESET", "")
-    bx = NEWIMG_LX + 46
-    i = NIC_put%(NIC_FIELD, "NAME", bx, by, 100, 13, "", "SAVE: KEEP THESE SETTINGS. DEFAULT OPENS FIRST"): IF i THEN NIC(i).item = NEWIMG_F_NAME
-    i = NIC_put%(NIC_COMBO, "LIST", bx + 99, by, 13, 13, "", "THE SAVED PRESETS: CLICK ONE TO LOAD IT")
-    bx = bx + 118
-    i = NIC_put%(NIC_BUTTON, "SAVE", bx, by, 34, 13, "SAVE", _IIF(NEWIMG_save_over_ok%, "SAVE OVER THIS SHIPPED PRESET (ASKS FIRST), OR TYPE A NEW NAME TO SAVE IT AS YOURS", "SAVE THESE SETTINGS UNDER THE NAME")): bx = bx + 38
-    i = NIC_put%(NIC_BUTTON, "DELETE", bx, by, 42, 13, "DELETE", "DELETE THE PRESET OF THIS NAME"): bx = bx + 46
-    i = NIC_put%(NIC_BUTTON, "EXPORT", bx, by, 58, 13, "EXPORT...", "SHARE THESE SETTINGS: A .NIP FILE, AND COPIES OF THE FILES THEY USE BESIDE IT"): bx = bx + 62
-    i = NIC_put%(NIC_BUTTON, "IMPORT", bx, by, 58, 13, "IMPORT...", "ADD A SHARED PRESET (.NIP) TO YOURS, WITH THE FILES BESIDE IT"): bx = bx + 62
-    i = NIC_put%(NIC_BUTTON, "RESETALL", bx, by, 58, 13, "RESET ALL", "EVERYTHING TO DRAW'S FACTORY DEFAULTS (OK APPLIES THEM). SHIFT+CLICK: ALL LEFT AS DRAW HAS THEM"): bx = bx + 62
-    NEWIMG_HINT_X = bx + 8
-    i = NIC_put%(NIC_BUTTON, "OK", NEWIMG_DW - 54, NEWIMG_DH - NEWIMG_BAR_H + 4, 46, 19, "OK", "MAKE THE IMAGE (ENTER)")
-    ' [x] SHOW ON STARTUP (Rick 2026-12-07): DRAW opens with this dialog (CFG.NEW_IMAGE_ON_STARTUP)
-    bx = NEWIMG_DW - 54 - 10 - NEWIMG_checkbox_w%("SHOW ON STARTUP")
-    i = NIC_put%(NIC_CHECK, "STARTUP", bx, by, NEWIMG_checkbox_w%("SHOW ON STARTUP"), SW_CHECKBOX_SIZE, "SHOW ON STARTUP", "OPEN THIS DIALOG WHEN DRAW STARTS (SETTINGS > GENERAL TOO)")
-    NEWIMG_HINT_R = bx - 8
-
-    ' --- the text fields go where their boxes are (off the dialog when scrolled out) ---
-    FOR i = 1 TO NIC_N
-        IF NIC(i).kind = NIC_FIELD THEN
-            f = NIC(i).item
-            IF NIC(i).shown THEN
-                NEWIMG_fit_field f, NIC(i).x, NIC(i).y, NIC(i).w
-            ELSE
-                NEWIMG_fit_field f, -1000, -1000, NIC(i).w
-            END IF
-        END IF
-    NEXT i
-    f = 0
-    IF NIC_EDIT > 0 THEN
-        i = NIC_find%("OPT:" + NIO_KEY(NIC_EDIT))
-        IF i > 0 THEN
-            IF NIC(i).shown THEN NEWIMG_fit_field NEWIMG_F_OPT, NIC(i).x, NIC(i).y, NIC(i).w: f = 1
-        END IF
-    END IF
-    IF f = 0 THEN NEWIMG_fit_field NEWIMG_F_OPT, -1000, -1000, 40
-END SUB
+' The field that has the keyboard (0 = none; NEWIMG_F_OPT: an option's number).
+FUNCTION NEWIMG_focused% ()
+    DIM i AS INTEGER
+    i = VAL(MID$(UX_focused$, 2))
+    IF i < 1 _ORELSE i > NIC_N THEN EXIT FUNCTION
+    IF NIC(i).kind = NIC_FIELD THEN NEWIMG_focused% = NIC(i).item
+    IF NIC(i).kind = NIC_OPT _ANDALSO NIC(i).isv <> 0 THEN NEWIMG_focused% = NEWIMG_F_OPT
+END FUNCTION
 
 
-''
-' Put text field f at (x, y), w wide (moved only when it changed).
-SUB NEWIMG_fit_field (f AS INTEGER, x AS INTEGER, y AS INTEGER, w AS INTEGER)
-    IF NEWIMG_FX(f) = x _ANDALSO NEWIMG_FY(f) = y _ANDALSO NEWIMG_FW(f) = w THEN EXIT SUB
-    NEWIMG_FX(f) = x: NEWIMG_FY(f) = y: NEWIMG_FW(f) = w
-    IF NEWIMG_TI(f) > 0 THEN TI_set_geometry NEWIMG_TI(f), x, y, w, 13
-END SUB
-
-
-''
-' The NEW IMAGE dialog. TRUE (and spec filled in) on OK; FALSE when cancelled.
 FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
-    DIM ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, fs AS NEWIMG_SPEC
-    DIM k AS LONG, f AS INTEGER, i AS INTEGER, v AS LONG, hov AS INTEGER, foc AS INTEGER, focWas AS INTEGER
-    DIM tx AS INTEGER, ty AS INTEGER, tw AS INTEGER, th AS INTEGER, lbl AS STRING, cur AS INTEGER, nm AS STRING
-    DIM rb AS INTEGER, rbWas AS INTEGER, rClick AS INTEGER, o AS INTEGER, t AS STRING
-    DIM hint AS STRING, flash AS STRING, flashT AS DOUBLE
+    DIM ctx AS DIALOG_CTX, s AS NEWIMG_SPEC
+    DIM k AS LONG, i AS INTEGER, hov AS INTEGER, o AS INTEGER, t AS STRING, nm AS STRING, lbl AS STRING
+    DIM tx AS INTEGER, ty AS INTEGER, tw AS INTEGER, th AS INTEGER, cy AS INTEGER, ch AS INTEGER, v AS LONG
+    DIM rb AS INTEGER, rbWas AS INTEGER, rClick AS INTEGER, shiftDown AS INTEGER, f AS INTEGER
+    DIM hint AS STRING, flash AS STRING, flashT AS DOUBLE, t0 AS DOUBLE
     DIM listOpen AS INTEGER, listN AS INTEGER, listTop AS INTEGER, listX AS INTEGER, listY AS INTEGER, listW AS INTEGER, listRows AS INTEGER, listSel AS INTEGER
-    DIM listFind AS STRING, listFindT AS DOUBLE
-    DIM shiftDown AS INTEGER, qa AS STRING, qaWas AS STRING, oldFont AS LONG, palN AS INTEGER, palRow AS INTEGER, oldDest AS LONG
-    DIM linkR AS DOUBLE, lastW AS INTEGER, lastH AS INTEGER, ltDest AS LONG, cy AS INTEGER, ch AS INTEGER
-    DIM gmOrder(0 TO 3) AS INTEGER, ico(0 TO 10) AS LONG, icoF(0 TO 10) AS STRING
+    DIM listFind AS STRING, listFindT AS DOUBLE, listWas AS INTEGER, eat AS INTEGER, placed AS INTEGER, evs AS STRING
+    DIM qa AS STRING, qaWas AS STRING, palN AS INTEGER, palRow AS INTEGER, cur AS INTEGER, ltDest AS LONG
+    DIM linkR AS DOUBLE, lastW AS INTEGER, lastH AS INTEGER
     REDIM names(0 TO 0) AS STRING, pnames(1 TO 1) AS STRING, pidx(1 TO 1) AS INTEGER, onames(1 TO 1) AS STRING, oidx(1 TO 1) AS INTEGER
 
+    t0 = TIMER(.001)
     ' --- the values: the DEFAULT preset when there is one, else the factory ones ---
-    NEWIMG_factory fs
-    s = fs
+    NEWIMG_factory NEWIMG_FS
+    s = NEWIMG_FS
     IF NEWIMG_preset_load%(NEWIMG_DEFAULT_NAME, s) THEN
         _LOGINFO "NEW IMAGE: opened with the DEFAULT preset"
     END IF
     NEWIMG_PRESET_NAME = NEWIMG_DEFAULT_NAME: NEWIMG_SRC_FILE = ""
     palN = NEWIMG_palette_list%(pnames(), pidx())
     NEWIMG_LT_LIT = 0
-
-    ' --- the size: what the columns need, or what the window has room for (the columns scroll) ---
-    NEWIMG_fit_size s
-    NIC_SCROLL = 0: NIC_EDIT = 0: NIC_DRAG = 0
     IF NEWIMG_TAB <> NEWIMG_TAB_COMMON THEN NEWIMG_lt_build NEWIMG_TAB
 
-    ' --- icons (IMAGES/NEW-IMAGE): grid types drawn square, iso, 45, hex; snap
-    '     to edges, centres; pixel 1x1, 2x1 (SHOW and SNAP are checkboxes); the
-    '     WIDTH / HEIGHT link (on, off) and swap ---
-    gmOrder(0) = GRID_MODE_SQUARE: gmOrder(1) = GRID_MODE_ISOMETRIC
-    gmOrder(2) = GRID_MODE_DIAGONAL: gmOrder(3) = GRID_MODE_HEX
-    lbl = "grid-rect grid-iso grid-45 grid-hex grid-snap-edge grid-snap-center pixel-1x1 pixel-2x1 link link-off swap "
-    FOR i = 0 TO 10
-        f = INSTR(lbl, " "): icoF(i) = LEFT$(lbl, f - 1) + ".png": lbl = MID$(lbl, f + 1)
-        ico(i) = NEWIMG_icon&(icoF(i))
-    NEXT i
-
-    POINTER_hide_for_dialog
-    DIALOG_init_scaled ctx, NEWIMG_DW, NEWIMG_DH, USCALE.newImage%
+    t = NEWIMG_html$
+    NEWIMG_fit_size
+    UXW.scale = USCALE.newImage%
+    UXW_open ctx, t, NEWIMG_DW, NEWIMG_DH, "NEW IMAGE"
+    IF UXW.frm = 0 THEN EXIT FUNCTION
+    NEWIMG_DW = ctx.w: NEWIMG_DH = ctx.h
     NEWIMG_OPEN = TRUE
-    oldDest = _DEST: _DEST ctx.imgHandle: _FONT ctx.fontH: _DEST oldDest
-
-    ' --- the text fields (QB64_GJ_LIB TEXT_INPUT) in DRAW's theme font, as the workspace dialog's ---
-    DIM tiOldId AS INTEGER, tiOldW AS INTEGER, tiOldH AS INTEGER
-    tiOldId = TI_fontID: tiOldW = TI_fontW: tiOldH = TI_fontH
-    DIM tiFont AS LONG, tiSize AS INTEGER, tiW AS INTEGER, tiH AS INTEGER, probe AS LONG
-    tiSize = THEME.GLOBAL_FONT_SIZE%
-    IF tiSize < 1 THEN tiSize = 8
-    tiFont = _LOADFONT(THEME_font_path$(THEME.GLOBAL_FONT_FILE$), tiSize, "DONTBLEND")
-    IF tiFont > 0 THEN
-        probe = _FONT
-        _FONT tiFont
-        tiW = _PRINTWIDTH("n")
-        tiH = _FONTHEIGHT(tiFont)
-        IF probe > 0 THEN _FONT probe
-    END IF
-    IF tiFont <= 0 _ORELSE tiW < 1 _ORELSE tiH < 1 THEN
-        IF tiFont > 0 THEN _FREEFONT tiFont
-        tiFont = 8: tiW = 8: tiH = 8
-    END IF
-    TI_set_font 8, tiW, tiH
-    FOR f = 1 TO NEWIMG_F_COUNT
-        NEWIMG_FX(f) = -1000: NEWIMG_FY(f) = -1000: NEWIMG_FW(f) = 44
-        NEWIMG_TI(f) = TI_create%(NEWIMG_FX(f), NEWIMG_FY(f), NEWIMG_FW(f), 13)
-        IF NEWIMG_TI(f) > 0 THEN
-            TI_inputs(NEWIMG_TI(f)).multiline = FALSE
-            TI_inputs(NEWIMG_TI(f)).proportional = TRUE
-            TI_inputs(NEWIMG_TI(f)).maxLen = _IIF(f = NEWIMG_F_NAME, 40, 24)
-            IF f = NEWIMG_F_NAME THEN TI_inputs(NEWIMG_TI(f)).placeholder = "PRESET NAME"
-            NEWIMG_field_theme NEWIMG_TI(f), tiFont, tiW, tiH
-        END IF
-    NEXT f
-    oldDest = _DEST: _DEST ctx.imgHandle: NEWIMG_layout s: _DEST oldDest
-    NEWIMG_fields_show s
-    IF NEWIMG_TI(NEWIMG_F_W) > 0 THEN TI_set_focus NEWIMG_TI(NEWIMG_F_W): TI_select_all NEWIMG_TI(NEWIMG_F_W)
+    NIC_push s
+    UXW_focus "C" + _TOSTR$(NIC_find%("WIDTH"))
+    _KEYCLEAR
 
     rbWas = TRUE ' (a right button held as the dialog opens is no click)
     lastW = s.w: lastH = s.h: linkR = NEWIMG_ratio#(s)
     DO
         DIALOG_poll_mouse ctx
-        TI_tick
+        IF ctx.closed _ORELSE DIALOG_close_hit%(ctx) <> 0 THEN ctx.done = TRUE: ctx.result = FALSE
         rb = ctx.mb2raw
         rClick = (rb <> 0 _ANDALSO rbWas = 0 _ANDALSO ctx.inputArmed <> 0)
         rbWas = rb
+        ctx.mb2raw = 0: ctx.mb3raw = 0 ' (the right and middle button are not the form's)
         shiftDown = (_KEYDOWN(100303) <> 0 _ORELSE _KEYDOWN(100304) <> 0)
-        focWas = NEWIMG_focused%
         palRow = NEWIMG_palette_row%(s, pidx(), palN)
-        oldDest = _DEST: _DEST ctx.imgHandle: NEWIMG_layout s: _DEST oldDest
+        listWas = listOpen
+        UX_use UXW.frm
 
-        ' ===== an open list (presets / palettes / an option's items / palette chips) owns the mouse and Esc =====
+        ' ===== an open list (presets / palettes / an option's items / palette chips) owns the mouse and the keys =====
         IF listOpen = NEWIMG_LIST_CHIPS THEN
             IF ctx.justClicked THEN
                 i = NEWIMG_chip_at%(ctx.mx, ctx.my)
                 IF i > 0 THEN
                     NEWIMG_chip_set s, NEWIMG_CHIP_C(i)
-                    listOpen = 0
                 ELSEIF NEWIMG_chips_more_hit%(ctx.mx, ctx.my) THEN
-                    listOpen = 0
                     NEWIMG_pick_full ctx, s, NEWIMG_CHIP_KEY
-                ELSE
-                    listOpen = 0
                 END IF
-                ctx.justClicked = FALSE
+                listOpen = 0: ctx.justClicked = FALSE: NIC_DIRTY = TRUE
             END IF
             ctx.mwheel = 0
         ELSEIF listOpen THEN
             NEWIMG_list_box listOpen, listN, listX, listY, listW, listRows
-            IF ctx.mwheel <> 0 THEN
-                listTop = listTop + SGN(ctx.mwheel) * _IIF(listN > 40, 4, 1) ' (long lists - fonts, brushes - 4 rows a notch)
-                IF listTop > listN - listRows THEN listTop = listN - listRows
-                IF listTop < 0 THEN listTop = 0
-            END IF
+            IF ctx.mwheel <> 0 THEN listTop = listTop + SGN(ctx.mwheel) * _IIF(listN > 40, 4, 1) ' (long lists - fonts, brushes - 4 rows a notch)
+            listTop = _MAX(0, _MIN(listTop, listN - listRows))
             IF ctx.justClicked THEN
                 IF DIALOG_point_in%(ctx, listX, listY, listW, listRows * NEWIMG_LIST_RH - 1) THEN
                     i = listTop + (ctx.my - listY) \ NEWIMG_LIST_RH + 1
@@ -2163,29 +1775,26 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                             NEWIMG_PRESET_NAME = names(i): NEWIMG_SRC_FILE = ""
                             flash = "LOADED " + UCASE$(names(i)): flashT = TIMER
                         END IF
-                        NEWIMG_fields_show s
                     ELSEIF listOpen = NEWIMG_LIST_PALETTES _ANDALSO i >= 1 _ANDALSO i <= listN THEN
                         s.palName = pnames(i) ' (a key: NEWIMG_palette_key$)
                     ELSEIF listOpen = NEWIMG_LIST_OPT _ANDALSO i >= 1 _ANDALSO i <= listN THEN
                         NIO_set s, NIO_KEY(NIC_LIST_NIO), onames(i)
                     END IF
+                    NIC_DIRTY = TRUE
                 END IF
                 listOpen = 0
                 ctx.justClicked = FALSE
             END IF
             ctx.mwheel = 0
         END IF
-
-        ' ===== keys: every key waiting (typing outruns the frames) =====
-        DO
-            k = _KEYHIT
-            IF k = 0 _ORELSE ctx.done <> 0 THEN EXIT DO
-            IF listOpen THEN ' (the open list takes the keys: Esc closes it, Enter picks the marked row of an
-                '              option's list; Home / End / PgUp / PgDn; letters jump to the first row starting so)
+        IF listOpen THEN
+            DO ' (Esc closes it, Enter picks the marked row of an option's list; Home / End / PgUp / PgDn; letters jump to the first row starting so)
+                k = _KEYHIT
+                IF k = 0 _ORELSE listOpen = 0 THEN EXIT DO
                 SELECT CASE k
                     CASE 27: listOpen = 0
                     CASE 13
-                        IF listOpen = NEWIMG_LIST_OPT _ANDALSO listSel >= 1 _ANDALSO listSel <= listN THEN NIO_set s, NIO_KEY(NIC_LIST_NIO), onames(listSel)
+                        IF listOpen = NEWIMG_LIST_OPT _ANDALSO listSel >= 1 _ANDALSO listSel <= listN THEN NIO_set s, NIO_KEY(NIC_LIST_NIO), onames(listSel): NIC_DIRTY = TRUE
                         listOpen = 0
                     CASE 18176: listTop = 0
                     CASE 20224: listTop = listN - listRows
@@ -2207,217 +1816,97 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                             END IF
                         NEXT i
                 END SELECT
-                IF listTop > listN - listRows THEN listTop = listN - listRows
-                IF listTop < 0 THEN listTop = 0
-                k = 0
-            END IF
-            foc = NEWIMG_focused%
-            IF k = 9 _ORELSE k = 3840 THEN ' Tab / Shift+Tab: the next / previous field (not the shared option one)
-                IF foc = NEWIMG_F_OPT THEN foc = 0
-                IF shiftDown _ORELSE k = 3840 THEN f = foc - 1 ELSE f = foc + 1
-                IF f < 1 THEN f = NEWIMG_F_NAME
-                IF f > NEWIMG_F_NAME THEN f = 1
-                IF NEWIMG_TI(f) > 0 THEN TI_set_focus NEWIMG_TI(f): TI_select_all NEWIMG_TI(f)
-                k = 0
-            END IF
-            IF k = 13 THEN ctx.done = TRUE: ctx.result = TRUE: k = 0
-            IF k = 27 THEN ctx.done = TRUE: ctx.result = FALSE: k = 0
-            IF k <> 0 _ANDALSO foc > 0 THEN
-                ' number fields take a number or a sum; keys below 32 and
-                ' the editing keys (arrows, Home, End, Delete...) go through
-                IF foc <> NEWIMG_F_NAME _ANDALSO k >= 32 _ANDALSO k <= 126 THEN
-                    IF INSTR("0123456789+-*/(). ", CHR$(k)) = 0 THEN k = 0 ' (a number, or a sum of them)
-                END IF
-                IF k <> 0 THEN i = TI_process_key%(k)
-            END IF
-        LOOP
-
-        ' ===== mouse =====
-        TI_process_mouse ctx.mx, ctx.my, ctx.justClicked
-        NEWIMG_fields_read s
-        NEWIMG_opt_field_read s, FALSE
-        foc = NEWIMG_focused%
-        IF foc <> focWas THEN ' (leaving a field puts it in range)
-            IF focWas = NEWIMG_F_OPT THEN NEWIMG_opt_field_read s, TRUE: NIC_EDIT = 0
-            NEWIMG_clamp s: NEWIMG_fields_show s
+                listTop = _MAX(0, _MIN(listTop, listN - listRows))
+            LOOP
         END IF
 
-        hov = NIC_at%(ctx.mx, ctx.my)
-        nm = "": IF hov THEN nm = RTRIM$(NIC(hov).nm)
-
-        ' --- the wheel: a number nudges (Shift: 10), a slider steps; elsewhere over the columns it scrolls ---
-        IF ctx.mwheel <> 0 _ANDALSO hov > 0 THEN
-            IF NIC(hov).kind = NIC_FIELD _ANDALSO NIC(hov).item <> NEWIMG_F_NAME THEN
-                f = NIC(hov).item
-                v = NEWIMG_get%(s, f) - SGN(ctx.mwheel) * DIALOG_wheel_mult%
-                IF v < NEWIMG_lo%(f) THEN v = NEWIMG_lo%(f)
-                IF v > NEWIMG_hi%(f) THEN v = NEWIMG_hi%(f)
-                NEWIMG_set s, f, CINT(v): NEWIMG_fields_show s
+        ' ===== the form =====
+        hov = 0
+        IF listWas THEN eat = TRUE ' (the press that closed a list is not the form's too)
+        IF ctx.mb1raw = 0 THEN eat = FALSE
+        IF listWas = 0 _ANDALSO ctx.moveDrag = 0 THEN
+            IF rClick _ORELSE ctx.justMid <> 0 _ORELSE ctx.justClicked <> 0 _ORELSE ctx.mwheel <> 0 THEN
+                IF placed = 0 THEN NIC_place: placed = TRUE
+                hov = NIC_at%(ctx.mx, ctx.my)
+            END IF
+            nm = "": IF hov THEN nm = RTRIM$(NIC(hov).nm)
+            ' the wheel over PALETTE: the next / previous one
+            IF ctx.mwheel <> 0 _ANDALSO nm = "PALETTE" THEN
+                i = _MAX(1, _MIN(palN, palRow + SGN(ctx.mwheel)))
+                s.palName = pnames(i): NIC_DIRTY = TRUE
                 ctx.mwheel = 0
-            ELSEIF NIC(hov).kind = NIC_OPT THEN
-                o = NIC(hov).nio
-                IF NIO_KIND(o) = NIO_NUM _ORELSE NIO_KIND(o) = NIO_SLIDER THEN
-                    v = NIO_get_num%(s, NIO_KEY(o)) - SGN(ctx.mwheel) * DIALOG_wheel_mult%
-                    IF v < NIO_LO(o) THEN v = NIO_LO(o)
-                    IF v > NIO_HI(o) THEN v = NIO_HI(o)
-                    NIO_set s, NIO_KEY(o), _TRIM$(STR$(v))
-                    IF NIC_EDIT = o THEN TI_set_text NEWIMG_TI(NEWIMG_F_OPT), _TRIM$(STR$(v))
-                    ctx.mwheel = 0
+            END IF
+            ' middle-click: a field / option back to where it started
+            IF ctx.justMid _ANDALSO hov > 0 THEN
+                IF NIC(hov).nio > 0 THEN
+                    t = NIO_blob_get$(NEWIMG_FS, NIO_KEY(NIC(hov).nio), f)
+                    IF f THEN NIO_set s, NIO_KEY(NIC(hov).nio), t ELSE NIO_unset s, NIO_KEY(NIC(hov).nio)
+                ELSEIF nm = "PALETTE" THEN
+                    s.palName = NEWIMG_FS.palName
+                ELSEIF NIC(hov).kind = NIC_FIELD _ANDALSO nm <> "NAME" THEN
+                    NEWIMG_set s, NIC(hov).item, NEWIMG_get%(NEWIMG_FS, NIC(hov).item)
+                END IF
+                UX_blur: NIC_DIRTY = TRUE
+            END IF
+            ' right-click: FILL clear; an option's own (a colour: none / clear, a file: none)
+            IF rClick _ANDALSO hov > 0 THEN
+                IF nm = "BG" THEN s.bg = _RGBA32(0, 0, 0, 0)
+                IF NIC(hov).nio > 0 THEN NEWIMG_opt_rclick s, NIC(hov).nio
+                NIC_DIRTY = TRUE
+            ELSEIF (rClick _ORELSE ctx.dblClick <> 0) _ANDALSO hov = 0 THEN ' a row's label: its factory default (Shift: left as DRAW has it)
+                i = NIC_label_at%(ctx.mx, ctx.my)
+                IF i > 0 THEN
+                    NEWIMG_reset s, 0, i, shiftDown
+                    flash = UCASE$(RTRIM$(NIC(i).lbl)) + _IIF(shiftDown, ": LEFT AS DRAW HAS IT", ": FACTORY DEFAULT"): flashT = TIMER
                 END IF
             END IF
-        END IF
-        IF ctx.mwheel <> 0 _ANDALSO nm = "PALETTE" THEN ' the next / previous palette
-            i = palRow + SGN(ctx.mwheel)
-            IF i < 1 THEN i = 1
-            IF i > palN THEN i = palN
-            s.palName = pnames(i)
-            ctx.mwheel = 0
-        END IF
-        IF ctx.mwheel <> 0 _ANDALSO ctx.mx >= NEWIMG_COL_X0 _ANDALSO ctx.my >= NIC_area_top% _ANDALSO ctx.my < NIC_area_bottom% THEN
-            IF NIC_max_scroll% > 0 THEN
-                NIC_SCROLL = NIC_SCROLL + SGN(ctx.mwheel) * NEWIMG_ROW_H * 2
-                IF NIC_SCROLL > NIC_max_scroll% THEN NIC_SCROLL = NIC_max_scroll%
-                IF NIC_SCROLL < 0 THEN NIC_SCROLL = 0
-            END IF
-            ctx.mwheel = 0
-        END IF
-
-        ' --- middle-click: a field / option back to where it started ---
-        IF ctx.justMid _ANDALSO hov > 0 THEN
-            IF NIC(hov).kind = NIC_FIELD _ANDALSO NIC(hov).item <> NEWIMG_F_NAME THEN NEWIMG_set s, NIC(hov).item, NEWIMG_get%(fs, NIC(hov).item): NEWIMG_fields_show s
-            IF NIC(hov).kind = NIC_OPT THEN
-                t = NIO_blob_get$(fs, NIO_KEY(NIC(hov).nio), f)
-                IF f THEN NIO_set s, NIO_KEY(NIC(hov).nio), t ELSE NIO_unset s, NIO_KEY(NIC(hov).nio)
-            END IF
-            IF nm = "PALETTE" THEN s.palName = fs.palName
-        END IF
-
-        ' the tabs: COMMON / SYSTEMS / QB / USER
-        FOR i = 0 TO NEWIMG_TAB_COUNT - 1
-            NEWIMG_tab_rect i, tx, ty, tw, th
-            IF DIALOG_hit%(ctx, tx, ty, tw - 1, th - 1) THEN
-                NEWIMG_TAB = i
-                IF i <> NEWIMG_TAB_COMMON THEN NEWIMG_lt_build i
-                ctx.justClicked = FALSE
-            END IF
-        NEXT i
-
-        IF NEWIMG_TAB = NEWIMG_TAB_COMMON THEN
-            ' size tiles: click picks the size, double-click also makes the image
-            FOR i = 1 TO NEWIMG_TILE_COUNT
-                NEWIMG_tile_rect i, tx, ty, tw, th
-                IF ctx.justClicked _ANDALSO DIALOG_point_in%(ctx, tx, ty, tw, th) THEN
-                    s.w = NEWIMG_TILE_W(i): s.h = NEWIMG_TILE_H(i)
-                    IF i <= NEWIMG_SPRITE_TILES THEN NEWIMG_sprite_setup s
-                    NEWIMG_fields_show s
-                    IF ctx.dblClick THEN ctx.done = TRUE: ctx.result = TRUE
-                    ctx.justClicked = FALSE
-                END IF
-            NEXT i
+            f = ctx.mb1raw
+            IF eat THEN ctx.mb1raw = 0
+            UXW_feed ctx
+            ctx.mb1raw = f ' (DIALOG_poll_mouse finds the next press by it)
+            evs = ""
+            DO WHILE UX_poll%
+                IF UX_EVENT.kind = UX_EV_CLICK THEN evs = evs + UX_EVENT.target + " "
+                IF UX_EVENT.kind = UX_EV_CHANGE THEN f = NIC_changes%(s): NEWIMG_clamp s: NIC_DIRTY = TRUE ' (a field left: in range)
+            LOOP
+            f = NIC_changes%(s)
         ELSE
-            ' SYSTEMS / QB / USER tiles: the wheel scrolls, click loads the preset, double-click also makes the image
-            IF ctx.mwheel <> 0 _ANDALSO DIALOG_point_in%(ctx, NEWIMG_LX, NEWIMG_LY + NEWIMG_TAB_H, NEWIMG_LW, NEWIMG_lt_bottom% - NEWIMG_LY - NEWIMG_TAB_H) THEN
-                NEWIMG_LT_SCROLL = NEWIMG_LT_SCROLL + SGN(ctx.mwheel)
-                IF NEWIMG_LT_SCROLL > NEWIMG_lt_max_scroll% THEN NEWIMG_LT_SCROLL = NEWIMG_lt_max_scroll%
-                IF NEWIMG_LT_SCROLL < 0 THEN NEWIMG_LT_SCROLL = 0
-                ctx.mwheel = 0
-            END IF
-            FOR i = 1 TO NEWIMG_LT_N
-                IF NEWIMG_lt_rect%(i, tx, ty, tw, th) THEN
-                    cy = ty: ch = th: NEWIMG_lt_clip cy, ch
-                    IF ctx.justClicked _ANDALSO DIALOG_point_in%(ctx, tx, cy, tw - 1, ch - 1) THEN
-                        ' a peeking tile: the list scrolls it into view
-                        IF ch < th THEN NEWIMG_LT_SCROLL = _MAX(0, _MIN(NEWIMG_lt_max_scroll%, NEWIMG_LT_SCROLL + _IIF(ty < NEWIMG_LT_Y0, -1, 1)))
-                        IF NEWIMG_nip_read%(NEWIMG_LT_FILE(i), s) THEN
-                            IF NEWIMG_TAB = NEWIMG_TAB_USER THEN
-                                NEWIMG_PRESET_NAME = NEWIMG_LT_NAME(i): NEWIMG_SRC_FILE = ""
-                            ELSE
-                                NEWIMG_PRESET_NAME = PENPR_clean$(NEWIMG_LT_NAME(i)): NEWIMG_LT_LIT = i
-                                ' (SAVE can write over it: NEWIMG_save_over%)
-                                NEWIMG_SRC_FILE = NEWIMG_LT_FILE(i): NEWIMG_SRC_NAME = NEWIMG_PRESET_NAME: NEWIMG_SRC_SPEC = s
-                            END IF
-                            flash = "LOADED " + UCASE$(NEWIMG_LT_NAME(i)): flashT = TIMER
-                            IF ctx.dblClick THEN ctx.done = TRUE: ctx.result = TRUE
-                        END IF
-                        NEWIMG_fields_show s
-                        ctx.justClicked = FALSE
-                    END IF
-                END IF
-            NEXT i
+            UXD_mouse UXW.frm, -1, -1, 0: UX_use UXW.frm
+            evs = "": UXW.ok = 0
+        END IF
+        IF UXW.ok THEN
+            UXW.ok = 0
+            IF UXW.from = "FIND" THEN UXW.from = "" ELSE ctx.done = TRUE: ctx.result = TRUE
         END IF
 
-        IF DIALOG_close_hit%(ctx) THEN ctx.done = TRUE: ctx.result = FALSE
-
-        ' --- the slider being dragged follows the pointer ---
-        IF NIC_DRAG > 0 THEN
-            IF ctx.mb1 _ANDALSO NIC_DRAG <= NIC_N THEN
-                NIO_set s, NIO_KEY(NIC(NIC_DRAG).nio), _TRIM$(STR$(NIC_slider_value%(NIC_DRAG, ctx.mx)))
-            ELSE
-                NIC_DRAG = 0
-            END IF
-        END IF
-
-        ' --- right-click: FILL clear; an option's own (a colour: none / clear, a file: none) ---
-        IF rClick _ANDALSO hov > 0 THEN
-            IF nm = "BG" THEN s.bg = _RGBA32(0, 0, 0, 0)
-            IF NIC(hov).kind = NIC_OPT THEN NEWIMG_opt_rclick s, NIC(hov).nio
-        ELSEIF rClick THEN ' --- a row's label: the row to its factory default (Shift: left as DRAW has it) ---
-            i = NIC_label_at%(ctx.mx, ctx.my)
-            IF i > 0 _ANDALSO listOpen = 0 THEN
-                NEWIMG_reset s, 0, i, shiftDown
-                flash = UCASE$(RTRIM$(NIC(i).lbl)) + _IIF(shiftDown, ": LEFT AS DRAW HAS IT", ": FACTORY DEFAULT"): flashT = TIMER
-            END IF
-        END IF
-
-        ' --- clicks on the controls ---
-        IF ctx.justClicked _ANDALSO hov > 0 THEN
+        ' ===== what was clicked in the form =====
+        DO WHILE LEN(evs) > 0 _ANDALSO ctx.done = 0
+            i = INSTR(evs, " "): hov = VAL(MID$(LEFT$(evs, i - 1), 2)): t = LEFT$(evs, 1): evs = MID$(evs, i + 1)
+            IF t <> "C" _ORELSE hov < 1 _ORELSE hov > NIC_N THEN _CONTINUE
+            nm = RTRIM$(NIC(hov).nm): o = NIC(hov).nio
+            NIC_place: placed = TRUE
             SELECT CASE NIC(hov).kind
+                CASE NIC_HDR: NIC_fold NIC(hov).sec
                 CASE NIC_SWATCH ' FILL: the chosen palette's chips, else the colour picker
-                    ctx.justClicked = FALSE
                     IF NEWIMG_chips_open%(s, "BG", "BG") THEN
                         listOpen = NEWIMG_LIST_CHIPS: listN = 0
                     ELSE
-                        NEWIMG_pick_full ctx, s, "BG"
+                        NEWIMG_pick_full ctx, s, "BG": NIC_DIRTY = TRUE
                     END IF
                 CASE NIC_DROP ' PALETTE: the list
-                    ctx.justClicked = FALSE
                     listOpen = NEWIMG_LIST_PALETTES: listN = palN
                     NEWIMG_list_box listOpen, listN, listX, listY, listW, listRows
-                    listTop = palRow - 1 - listRows \ 2
-                    IF listTop > listN - listRows THEN listTop = listN - listRows
-                    IF listTop < 0 THEN listTop = 0
+                    listTop = _MAX(0, _MIN(palRow - 1 - listRows \ 2, listN - listRows))
                 CASE NIC_ICON
-                    SELECT CASE nm
-                        CASE "PX1": NEWIMG_set_pixel s, fs, 1: NEWIMG_fields_show s
-                        CASE "PX2": NEWIMG_set_pixel s, fs, 2: NEWIMG_fields_show s
-                        CASE "LINK"
-                            IF NIO_get$(s, "LINK") = "1" THEN
-                                NIO_set s, "LINK", "0"
-                            ELSE
-                                NEWIMG_clamp s: NEWIMG_fields_show s
-                                NIO_set s, "LINK", "1": linkR = NEWIMG_ratio#(s): lastW = s.w: lastH = s.h
-                            END IF
-                        CASE "FLIP"
-                            NEWIMG_clamp s
-                            v = s.w: s.w = s.h: s.h = v
-                            NEWIMG_fields_show s ' (both change: a link takes the new shape)
-                        CASE "EDGE": s.gridAlign = GRID_ALIGN_CORNER
-                        CASE "CENTER": s.gridAlign = GRID_ALIGN_CENTER
-                        CASE ELSE: IF LEFT$(nm, 5) = "GTYPE" THEN s.gridMode = gmOrder(NIC(hov).item)
-                    END SELECT
-                    ctx.justClicked = FALSE
-                CASE NIC_CHECK
-                    IF nm = "SHOW" THEN s.gridShow = NOT s.gridShow
-                    IF nm = "SNAP" THEN s.gridSnap = NOT s.gridSnap
-                    IF nm = "RULES" THEN s.sysKeys = SYSR_kv_put$(RTRIM$(s.sysKeys), "RULES", _IIF(SYSR_kv_get$(RTRIM$(s.sysKeys), "RULES") = "0", "1", "0")) ' (FOLLOW THE RULES: CORE/SYSRULES-DOC)
-                    IF nm = "STARTUP" THEN CFG.NEW_IMAGE_ON_STARTUP% = _NEGATE CFG.NEW_IMAGE_ON_STARTUP%: CONFIG_save ' (DRAW's own setting, kept at once - not part of the image)
-                    IF nm = "ALL" THEN ' (all on unless all are on already)
-                        v = NOT NEWIMG_overlays_on%(s)
-                        s.gridShow = v
-                        NIO_set s, "PIXEL_GRID", _IIF(v, "1", "0")
-                        NIO_set s, "CHECKER", _IIF(v, "1", "0")
+                    NEWIMG_clamp s
+                    IF nm = "FLIP" THEN ' (both change: a link takes the new shape)
+                        v = s.w: s.w = s.h: s.h = v
+                    ELSEIF NIO_get$(s, "LINK") = "1" THEN
+                        NIO_set s, "LINK", "0"
+                    ELSE
+                        NIO_set s, "LINK", "1": linkR = NEWIMG_ratio#(s): lastW = s.w: lastH = s.h
                     END IF
-                    ctx.justClicked = FALSE
+                    NIC_DIRTY = TRUE
                 CASE NIC_COMBO ' the saved presets
                     listN = NEWIMG_preset_list%(names())
                     IF listN > 0 THEN
@@ -2425,20 +1914,20 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                     ELSE
                         flash = "NO PRESETS SAVED YET": flashT = TIMER
                     END IF
-                    ctx.justClicked = FALSE
                 CASE NIC_BUTTON
-                    ctx.justClicked = FALSE
+                    NIC_DIRTY = TRUE
                     SELECT CASE nm
                         CASE "OK": ctx.done = TRUE: ctx.result = TRUE
+                        CASE "CANCEL": ctx.done = TRUE: ctx.result = FALSE
                         CASE "SAVE"
-                            NEWIMG_clamp s: NEWIMG_fields_show s
+                            NEWIMG_clamp s
                             i = NEWIMG_save_over%(s, flash)
                             IF i = 3 THEN ctx.inputArmed = FALSE: i = 0 ' (SAVE AS MINE: a USER preset, below)
                             IF i THEN
                                 flashT = TIMER: ctx.inputArmed = FALSE
                                 IF i = 1 _ANDALSO NEWIMG_TAB <> NEWIMG_TAB_COMMON THEN NEWIMG_lt_build NEWIMG_TAB
                             ELSEIF NEWIMG_preset_save%(NEWIMG_PRESET_NAME, s) THEN
-                                NEWIMG_PRESET_NAME = PENPR_clean$(NEWIMG_PRESET_NAME): NEWIMG_fields_show s
+                                NEWIMG_PRESET_NAME = PENPR_clean$(NEWIMG_PRESET_NAME)
                                 flash = "SAVED " + UCASE$(NEWIMG_PRESET_NAME): flashT = TIMER
                                 IF NEWIMG_TAB = NEWIMG_TAB_USER THEN NEWIMG_lt_build NEWIMG_TAB_USER
                             ELSE
@@ -2460,49 +1949,83 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
                             IF LEN(flash) THEN flashT = TIMER
                     END SELECT
                 CASE NIC_OPT
-                    ctx.justClicked = FALSE
-                    o = NIC(hov).nio
-                    SELECT CASE NIO_KIND(o)
-                        CASE NIO_LIST
-                            listN = NIO_list_items%(NIO_KEY(o), onames())
-                            IF listN > 0 THEN
-                                NIC_LIST_NIO = o: NIC_LIST_NM = nm
-                                listOpen = NEWIMG_LIST_OPT
-                                NEWIMG_list_box listOpen, listN, listX, listY, listW, listRows
-                                listSel = 0: t = NIO_get$(s, NIO_KEY(o))
-                                FOR i = 1 TO listN
-                                    IF UCASE$(onames(i)) = UCASE$(t) THEN listSel = i
-                                NEXT i
-                                listTop = listSel - 1 - listRows \ 2
-                                IF listTop > listN - listRows THEN listTop = listN - listRows
-                                IF listTop < 0 THEN listTop = 0
-                            END IF
-                        CASE NIO_NUM ' type in the shared field, over the box
-                            NIC_EDIT = o
-                            IF NEWIMG_TI(NEWIMG_F_OPT) > 0 THEN
-                                TI_set_text NEWIMG_TI(NEWIMG_F_OPT), _TRIM$(STR$(NIO_get_num%(s, NIO_KEY(o))))
-                                TI_set_focus NEWIMG_TI(NEWIMG_F_OPT): TI_select_all NEWIMG_TI(NEWIMG_F_OPT)
-                            END IF
-                            oldDest = _DEST: _DEST ctx.imgHandle: NEWIMG_layout s: _DEST oldDest
-                        CASE NIO_SLIDER
-                            NIC_DRAG = hov
-                            NIO_set s, NIO_KEY(o), _TRIM$(STR$(NIC_slider_value%(hov, ctx.mx)))
-                        CASE ELSE
-                            NEWIMG_opt_click ctx, s, o, NIC(hov).item
-                            IF NEWIMG_CHIP_WANT THEN NEWIMG_CHIP_WANT = FALSE: listOpen = NEWIMG_LIST_CHIPS: listN = 0
-                    END SELECT
+                    IF NIO_KIND(o) = NIO_LIST THEN
+                        listN = NIO_list_items%(NIO_KEY(o), onames())
+                        IF listN > 0 THEN
+                            NIC_LIST_NIO = o: NIC_LIST_NM = nm
+                            listOpen = NEWIMG_LIST_OPT
+                            NEWIMG_list_box listOpen, listN, listX, listY, listW, listRows
+                            listSel = 0: t = NIO_get$(s, NIO_KEY(o))
+                            FOR i = 1 TO listN
+                                IF UCASE$(onames(i)) = UCASE$(t) THEN listSel = i
+                            NEXT i
+                            listTop = _MAX(0, _MIN(listSel - 1 - listRows \ 2, listN - listRows))
+                        END IF
+                    ELSEIF NIO_KIND(o) = NIO_COLOR _ORELSE NIO_KIND(o) = NIO_FILE THEN
+                        NEWIMG_opt_click ctx, s, o
+                        IF NEWIMG_CHIP_WANT THEN NEWIMG_CHIP_WANT = FALSE: listOpen = NEWIMG_LIST_CHIPS: listN = 0
+                        NIC_DIRTY = TRUE
+                    END IF
             END SELECT
+            UX_use UXW.frm
+        LOOP
+
+        ' ===== the left pane: the tabs COMMON / SYSTEMS / QB / USER and their tiles =====
+        IF listWas THEN ctx.justClicked = FALSE: ctx.mwheel = 0
+        FOR i = 0 TO NEWIMG_TAB_COUNT - 1
+            NEWIMG_tab_rect i, tx, ty, tw, th
+            IF DIALOG_hit%(ctx, tx, ty, tw - 1, th - 1) THEN
+                NEWIMG_TAB = i
+                IF i <> NEWIMG_TAB_COMMON THEN NEWIMG_lt_build i
+                ctx.justClicked = FALSE
+            END IF
+        NEXT i
+        IF NEWIMG_TAB = NEWIMG_TAB_COMMON THEN
+            ' size tiles: click picks the size, double-click also makes the image
+            FOR i = 1 TO NEWIMG_TILE_COUNT
+                NEWIMG_tile_rect i, tx, ty, tw, th
+                IF ctx.justClicked _ANDALSO DIALOG_point_in%(ctx, tx, ty, tw, th) THEN
+                    s.w = NEWIMG_TILE_W(i): s.h = NEWIMG_TILE_H(i)
+                    IF i <= NEWIMG_SPRITE_TILES THEN NEWIMG_sprite_setup s
+                    NIC_DIRTY = TRUE
+                    IF ctx.dblClick THEN ctx.done = TRUE: ctx.result = TRUE
+                    ctx.justClicked = FALSE
+                END IF
+            NEXT i
+        ELSE
+            ' SYSTEMS / QB / USER tiles: the wheel scrolls, click loads the preset, double-click also makes the image
+            IF ctx.mwheel <> 0 _ANDALSO DIALOG_point_in%(ctx, NEWIMG_LX, NEWIMG_LY + NEWIMG_TAB_H, NEWIMG_LW, NEWIMG_lt_bottom% - NEWIMG_LY - NEWIMG_TAB_H) THEN
+                NEWIMG_LT_SCROLL = _MAX(0, _MIN(NEWIMG_LT_SCROLL + SGN(ctx.mwheel), NEWIMG_lt_max_scroll%))
+            END IF
+            FOR i = 1 TO NEWIMG_LT_N
+                IF NEWIMG_lt_rect%(i, tx, ty, tw, th) THEN
+                    cy = ty: ch = th: NEWIMG_lt_clip cy, ch
+                    IF ctx.justClicked _ANDALSO DIALOG_point_in%(ctx, tx, cy, tw - 1, ch - 1) THEN
+                        ' a peeking tile: the list scrolls it into view
+                        IF ch < th THEN NEWIMG_LT_SCROLL = _MAX(0, _MIN(NEWIMG_lt_max_scroll%, NEWIMG_LT_SCROLL + _IIF(ty < NEWIMG_LT_Y0, -1, 1)))
+                        IF NEWIMG_nip_read%(NEWIMG_LT_FILE(i), s) THEN
+                            IF NEWIMG_TAB = NEWIMG_TAB_USER THEN
+                                NEWIMG_PRESET_NAME = NEWIMG_LT_NAME(i): NEWIMG_SRC_FILE = ""
+                            ELSE
+                                NEWIMG_PRESET_NAME = PENPR_clean$(NEWIMG_LT_NAME(i)): NEWIMG_LT_LIT = i
+                                ' (SAVE can write over it: NEWIMG_save_over%)
+                                NEWIMG_SRC_FILE = NEWIMG_LT_FILE(i): NEWIMG_SRC_NAME = NEWIMG_PRESET_NAME: NEWIMG_SRC_SPEC = s
+                            END IF
+                            flash = "LOADED " + UCASE$(NEWIMG_LT_NAME(i)): flashT = TIMER
+                            IF ctx.dblClick THEN ctx.done = TRUE: ctx.result = TRUE
+                        END IF
+                        NIC_DIRTY = TRUE
+                        ctx.justClicked = FALSE
+                    END IF
+                END IF
+            NEXT i
         END IF
+        ' (a linked WIDTH / HEIGHT: one changed, the other follows)
+        NEWIMG_link_follow s, linkR, lastW, lastH
         palRow = NEWIMG_palette_row%(s, pidx(), palN)
 
-        ' ===== the hint line (what the control under the pointer does) =====
-        hint = ""
-        IF hov > 0 THEN
-            hint = RTRIM$(NIC(hov).hint)
-        ELSE
-            i = NIC_label_at%(ctx.mx, ctx.my)
-            IF i > 0 THEN hint = _IIF(NIC_row_marked%(s, i), "OK CHANGES THIS. ", "") + "RIGHT-CLICK: FACTORY DEFAULT. SHIFT+RIGHT-CLICK: LEAVE AS DRAW HAS IT"
-        END IF
+        ' ===== the hint line: what the control under the pointer does =====
+        hint = UX_STATUS
         IF NEWIMG_TAB = NEWIMG_TAB_COMMON THEN
             FOR i = 1 TO NEWIMG_TILE_COUNT
                 NEWIMG_tile_rect i, tx, ty, tw, th
@@ -2534,14 +2057,26 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
             END IF
         NEXT i
         IF listOpen THEN hint = _IIF(listOpen = NEWIMG_LIST_PRESETS, "CLICK: LOAD THIS PRESET", "CLICK: USE THIS ONE. WHEEL: SCROLL")
-        IF LEN(flash) _ANDALSO TIMER - flashT >= 0 _ANDALSO TIMER - flashT < 2 THEN hint = flash
-
-        ' ===== a linked WIDTH / HEIGHT: one changed, the other follows =====
-        NEWIMG_link_follow s, linkR, lastW, lastH
+        f = (LEN(flash) > 0 _ANDALSO TIMER - flashT >= 0 _ANDALSO TIMER - flashT < 2)
+        IF f THEN hint = flash
 
         ' ===== draw =====
+        UX_use UXW.frm
+        IF NIC_DIRTY THEN NIC_push s
+        IF LEN(hint) = 0 THEN hint = UX_get$("SUM")
+        IF UX_get$("HINT") <> UCASE$(hint) THEN UX_set "HINT", UCASE$(hint)
+        IF UX_get$("FLASH") <> _IIF(f, "1", "0") THEN UX_set "FLASH", _IIF(f, "1", "0")
         DIALOG_draw_frame ctx, "NEW IMAGE"
+        IF UXD_update%(UXW.frm, UXW.fw, UXW.fh) THEN placed = FALSE
+        UX_use UXW.frm
+        UXD_put UXW.frm, 1, UXW.th
+        IF placed = 0 THEN NIC_place: placed = TRUE
         _FONT ctx.fontH
+        FOR i = 1 TO NIC_N ' (the drawer bin a slot number means)
+            IF NIC(i).kind = NIC_OPT _ANDALSO NIC(i).shown <> 0 _ANDALSO NIC(i).nio > 0 THEN
+                IF RIGHT$(NIO_KEY(NIC(i).nio), 5) = "_SLOT" THEN NIC_slot_thumb UX_box&("TH" + _TOSTR$(i), 0) + 2, NIC(i).y + (NIC(i).h - 13) \ 2, NIO_KEY(NIC(i).nio), NIO_get_num%(s, NIO_KEY(NIC(i).nio))
+            END IF
+        NEXT i
 
         ' --- the tiles ---
         NEWIMG_panel NEWIMG_LX, NEWIMG_LY, NEWIMG_LW, NEWIMG_lt_bottom% - NEWIMG_LY + 2, "SIZES", "NI:SIZES"
@@ -2596,33 +2131,6 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
             END IF
         END IF
 
-        ' --- the option columns ---
-        FOR f = 1 TO 3
-            NEWIMG_panel NIC_col_x%(f), NEWIMG_LY, NEWIMG_CW, NIC_area_bottom% - NEWIMG_LY + 2, "COLUMN " + _TRIM$(STR$(f)), "NI:COL" + _TRIM$(STR$(f))
-        NEXT f
-        IF NIC_max_scroll% > 0 THEN ' the columns' scroll bar, in its own lane right of the last column
-            tx = NIC_col_x%(3) + NEWIMG_CW + 4: ty = NIC_area_top%: th = NIC_area_bottom% - NIC_area_top%
-            LINE (tx, ty)-(tx + 2, ty + th - 1), THEME.DIALOG_scrollbar_track~&, BF
-            tw = th * th \ (NIC_CONTENT_H + 4)
-            IF tw < 12 THEN tw = 12
-            v = ty + (th - tw) * NIC_SCROLL \ NIC_max_scroll%
-            LINE (tx, v)-(tx + 2, v + tw - 1), THEME.DIALOG_scrollbar_thumb~&, BF
-        END IF
-        NEWIMG_controls_draw ctx, s, ico(), icoF(), gmOrder(), palRow, pnames()
-        NEWIMG_combo_arrow ctx, (NEWIMG_focused% = NEWIMG_F_NAME) _ORELSE (listOpen = NEWIMG_LIST_PRESETS)
-        IF LEN(hint) THEN NEWIMG_hint_draw hint, (hint = flash), NEWIMG_HINT_X, NEWIMG_HINT_R - NEWIMG_HINT_X
-
-        ' --- the text fields ---
-        oldFont = _FONT
-        _FONT tiFont
-        FOR f = 1 TO NEWIMG_F_COUNT
-            IF NEWIMG_TI(f) > 0 _ANDALSO NEWIMG_FX(f) >= 0 THEN
-                TI_render NEWIMG_TI(f), 0, 0
-                IF THEMEED.started THEN THEMEED_seen _DEST, _IIF(f = NEWIMG_F_NAME, "NI:PRESET", "NI:CANVAS"), "", "FIELD " + NEWIMG_field_name$(f), NEWIMG_FX(f), NEWIMG_FY(f), NEWIMG_FW(f), 13, "@NEWIMG_field_theme"
-            END IF
-        NEXT f
-        _FONT oldFont
-
         ' --- the open list (over everything) ---
         IF listOpen = NEWIMG_LIST_PRESETS THEN NEWIMG_list_draw ctx, listOpen, names(), pidx(), listN, listTop, 0
         IF listOpen = NEWIMG_LIST_PALETTES THEN NEWIMG_list_draw ctx, listOpen, pnames(), pidx(), listN, listTop, palRow
@@ -2642,12 +2150,11 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
         END IF
 
         DIALOG_blit ctx
-        _LIMIT CFG.FPS_DIALOG%
+        IF t0 > 0 THEN _LOGINFO "NEW IMAGE:" + STR$(NEWIMG_DW) + " x" + STR$(NEWIMG_DH) + ", open in" + STR$(INT((TIMER(.001) - t0) * 1000)) + " ms": t0 = 0
     LOOP UNTIL ctx.done
 
     IF ctx.result THEN
-        NEWIMG_fields_read s
-        NEWIMG_opt_field_read s, TRUE
+        UX_use UXW.frm: f = NIC_changes%(s)
         NEWIMG_clamp s
         spec = s
     END IF
@@ -2655,86 +2162,24 @@ FUNCTION NEWIMG_dialog% (spec AS NEWIMG_SPEC)
     NEWIMG_LAST_RESULT = _IIF(ctx.result, 1, 0)
     NEWIMG_OPEN = FALSE
     IF LEN(DOCK_DUMP_PATH) THEN NEWIMG_qa_write NEWIMG_qa_lines$(ctx, s, NEWIMG_tile_of%(s.w, s.h), 0, 0, 0, names())
-
-    FOR f = 1 TO NEWIMG_F_COUNT
-        IF NEWIMG_TI(f) > 0 THEN TI_destroy NEWIMG_TI(f): NEWIMG_TI(f) = 0
-    NEXT f
-    TI_set_font tiOldId, tiOldW, tiOldH
-    IF tiFont > 16 THEN _FREEFONT tiFont
-    FOR i = 0 TO 10
-        IF ico(i) < -1 THEN _FREEIMAGE ico(i)
-    NEXT i
     NEWIMG_lt_free_icons
     IF NEWIMG_LT_BUF < -1 THEN _FREEIMAGE NEWIMG_LT_BUF
     NEWIMG_LT_BUF = 0
-    NIC_EDIT = 0: NIC_DRAG = 0
-    DIALOG_cleanup ctx
-    POINTER_show_after_dialog
-    MOUSE_cleanup_after_dialog FALSE
+    UXW_close ctx
     NEWIMG_dialog% = ctx.result
 END FUNCTION
 
 
 ''
-' Draw every shown control of the table (the text fields are TEXT_INPUT's).
-SUB NEWIMG_controls_draw (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, ico() AS LONG, icoF() AS STRING, gmOrder() AS INTEGER, palRow AS INTEGER, pnames() AS STRING)
-    DIM i AS INTEGER, nm AS STRING, sel AS INTEGER, it AS INTEGER, t AS STRING
-    FOR i = 1 TO NIC_N
-        IF NIC(i).shown THEN
-            nm = RTRIM$(NIC(i).nm)
-            SELECT CASE NIC(i).kind
-                CASE NIC_HDR
-                    NEWIMG_header NIC(i).x, NIC(i).y, RTRIM$(NIC(i).lbl), "NI:COL" + _TRIM$(STR$(NIC(i).col))
-                CASE NIC_LABEL ' (its box is the row's 13: the label on the line of the text in the boxes beside it)
-                    DIALOG_draw_label ctx, NIC(i).x, DIALOG_ink_y%(NIC(i).y, NIC(i).h), RTRIM$(NIC(i).lbl)
-                    IF NIC(i).col > 0 THEN
-                        IF NIC_row_marked%(s, i) THEN LINE (NIC(i).x - 7, NIC(i).y + 5)-STEP(3, 3), THEME.DIALOG_set_mark~&, BF ' (OK changes this row)
-                    END IF
-                CASE NIC_TEXT
-                    COLOR THEME.DIALOG_label_fg~&
-                    _UPRINTSTRING (NIC(i).x, DIALOG_ink_y%(NIC(i).y, NIC(i).h)), RTRIM$(NIC(i).lbl)
-                CASE NIC_SWATCH
-                    NEWIMG_swatch ctx, NIC(i).x, NIC(i).y, NIC(i).w, NIC(i).h, s.bg, "FILL"
-                    IF _ALPHA32(s.bg) = 0 THEN
-                        COLOR THEME.DIALOG_toggle_fg~&
-                        _UPRINTSTRING (NIC(i).x + NIC(i).w + 6, DIALOG_ink_y%(NIC(i).y, NIC(i).h)), "CLEAR"
-                    END IF
-                CASE NIC_DROP
-                    IF _TRIM$(s.palName) = NEWIMG_RANDOM THEN
-                        NEWIMG_dropdown ctx, NIC(i).x, NIC(i).y, NIC(i).w, NIC(i).h, "RANDOM", FALSE, "PALETTE"
-                    ELSEIF palRow > 1 THEN
-                        NEWIMG_dropdown ctx, NIC(i).x, NIC(i).y, NIC(i).w, NIC(i).h, NEWIMG_palette_label$(pnames(palRow)), FALSE, "PALETTE"
-                    ELSE
-                        NEWIMG_dropdown ctx, NIC(i).x, NIC(i).y, NIC(i).w, NIC(i).h, "CURRENT", TRUE, "PALETTE"
-                    END IF
-                CASE NIC_ICON
-                    it = NIC(i).item
-                    SELECT CASE nm
-                        CASE "PX1": sel = (s.pxW = 1)
-                        CASE "PX2": sel = (s.pxW = 2)
-                        CASE "LINK": sel = (NIO_get$(s, "LINK") = "1"): IF NOT sel THEN it = 9
-                        CASE "FLIP": sel = FALSE
-                        CASE "EDGE": sel = (s.gridAlign = GRID_ALIGN_CORNER)
-                        CASE "CENTER": sel = (s.gridAlign = GRID_ALIGN_CENTER)
-                        CASE ELSE: sel = (s.gridMode = gmOrder(it))
-                    END SELECT
-                    NEWIMG_icon_button ctx, NIC(i).x, NIC(i).y, NIC(i).w, NIC(i).h, ico(it), sel, nm, icoF(it), "NI:COL" + _TRIM$(STR$(NIC(i).col))
-                CASE NIC_CHECK
-                    IF nm = "SHOW" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, s.gridShow, "SHOW", "NI:COL2"
-                    IF nm = "SNAP" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, s.gridSnap, "", "NI:COL2"
-                    IF nm = "RULES" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, (SYSR_kv_get$(RTRIM$(s.sysKeys), "RULES") <> "0"), "FOLLOW THE RULES", "NI:COL1"
-                    IF nm = "ALL" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, NEWIMG_overlays_on%(s), "ALL", "NI:COL2"
-                    IF nm = "STARTUP" THEN NEWIMG_checkbox ctx, NIC(i).x, NIC(i).y, CFG.NEW_IMAGE_ON_STARTUP%, "SHOW ON STARTUP", "NI:PRESET"
-                CASE NIC_BUTTON
-                    t = RTRIM$(NIC(i).lbl)
-                    DIALOG_draw_button_role ctx, NIC(i).x, NIC(i).y, NIC(i).w - 1, NIC(i).h - 1, t, _IIF(nm = "OK", DLG_BTN_PRIMARY, DLG_BTN_PLAIN) ' (w x h px, as every box here)
-                CASE NIC_OPT
-                    NIC_opt_draw ctx, i, s
-            END SELECT
-        END IF
-    NEXT i
-END SUB
-
+' One of the dialog's own icons (IMAGES/NEW-IMAGE/, black and white): the
+' current theme's, else DEFAULT's; 0 when neither has it.
+FUNCTION NEWIMG_icon& (file AS STRING)
+    DIM h AS LONG
+    h = _LOADIMAGE("ASSETS/THEMES/" + _TRIM$(CFG.THEME$) + "/" + NEWIMG_ICON_DIR + file, 32)
+    IF h >= -1 THEN h = _LOADIMAGE("ASSETS/THEMES/DEFAULT/" + NEWIMG_ICON_DIR + file, 32)
+    IF h >= -1 THEN h = 0
+    NEWIMG_icon& = h
+END FUNCTION
 
 ''
 ' TRUE when the grid, the pixel grid and the checks are all on in s (OVERLAYS: ALL).
@@ -2765,7 +2210,6 @@ SUB NEWIMG_link_follow (s AS NEWIMG_SPEC, linkR AS DOUBLE, lastW AS INTEGER, las
                 IF v < 1 THEN v = 1
                 IF v > NEWIMG_MAX_SIDE THEN v = NEWIMG_MAX_SIDE
                 s.h = v
-                IF NEWIMG_TI(NEWIMG_F_H) > 0 THEN TI_set_text NEWIMG_TI(NEWIMG_F_H), NEWIMG_field_text$(s, NEWIMG_F_H)
             END IF
         ELSEIF s.h <> lastH _ANDALSO s.w = lastW THEN
             IF s.h >= 1 THEN
@@ -2773,58 +2217,22 @@ SUB NEWIMG_link_follow (s AS NEWIMG_SPEC, linkR AS DOUBLE, lastW AS INTEGER, las
                 IF v < 1 THEN v = 1
                 IF v > NEWIMG_MAX_SIDE THEN v = NEWIMG_MAX_SIDE
                 s.w = v
-                IF NEWIMG_TI(NEWIMG_F_W) > 0 THEN TI_set_text NEWIMG_TI(NEWIMG_F_W), NEWIMG_field_text$(s, NEWIMG_F_W)
             END IF
         ELSEIF s.w <> lastW _ANDALSO s.h <> lastH THEN
             linkR = NEWIMG_ratio#(s)
         END IF
     END IF
+    IF s.w <> lastW _ORELSE s.h <> lastH THEN NIC_DIRTY = TRUE
     lastW = s.w: lastH = s.h
 END SUB
 
 
 ''
-' The shared option field's text into the option it edits (NIC_EDIT); done =
-' TRUE (leaving it): clamped into the option's range, the field put away.
-SUB NEWIMG_opt_field_read (s AS NEWIMG_SPEC, done AS INTEGER)
-    DIM t AS STRING, v AS LONG, o AS INTEGER
-    o = NIC_EDIT
-    IF o < 1 _ORELSE NEWIMG_TI(NEWIMG_F_OPT) < 1 THEN EXIT SUB
-    t = _TRIM$(TI_get_text$(NEWIMG_TI(NEWIMG_F_OPT)))
-    IF LEN(t) > 0 _ANDALSO t <> "-" THEN
-        v = _MAX(-32000, _MIN(32000, GJ_val#(t)))
-        IF done THEN
-            IF v < NIO_LO(o) THEN v = NIO_LO(o)
-            IF v > NIO_HI(o) THEN v = NIO_HI(o)
-        END IF
-        NIO_set s, NIO_KEY(o), _TRIM$(STR$(v))
-    END IF
-END SUB
-
-
-''
-' A click on option o's control (a checkbox, a choice's item, a colour, a file).
-SUB NEWIMG_opt_click (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, o AS INTEGER, item AS INTEGER)
-    DIM v AS STRING, f AS STRING, items AS STRING, j AS INTEGER, q AS INTEGER
+' A click on option o's button (a colour, a file).
+SUB NEWIMG_opt_click (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, o AS INTEGER)
+    DIM v AS STRING, f AS STRING
     v = NIO_get$(s, NIO_KEY(o))
     SELECT CASE NIO_KIND(o)
-        CASE NIO_BOOL
-            NIO_set s, NIO_KEY(o), _IIF(VAL(v) <> 0, "0", "1")
-            ' (anti-aliasing and pixel perfect are opposite edges: one on turns the other off)
-            IF VAL(v) = 0 _ANDALSO NIO_KEY(o) = "ANTIALIAS" THEN NIO_set s, "PIXEL_PERFECT", "0"
-            IF VAL(v) = 0 _ANDALSO NIO_KEY(o) = "PIXEL_PERFECT" THEN NIO_set s, "ANTIALIAS", "0"
-        CASE NIO_CHOICE
-            items = NIO_ITEMS(o) + "|"
-            FOR j = 1 TO item
-                q = INSTR(items, "|")
-                IF j = item THEN NIO_set s, NIO_KEY(o), LEFT$(items, q - 1)
-                items = MID$(items, q + 1)
-            NEXT j
-            IF NIO_KEY(o) = "TEXTMODE_KIND" _ANDALSO item >= 4 THEN NIO_set s, "TEXTMODE", "1" ' (UNICODE, TELETEXT: a layer of that kind)
-            IF NIO_KEY(o) = "TEXTMODE_KIND" _ANDALSO item = 5 THEN ' a teletext page: its size, its cells, its 8 colours
-                s.w = 480: s.h = 500: s.nFrames = 1: s.gridW = 12: s.gridH = 20: s.palName = "TELETEXT (8)"
-                NEWIMG_fields_show s
-            END IF
         CASE NIO_COLOR ' (a colour of the picture: the chosen palette's chips - the loop opens them)
             IF NEWIMG_chips_open%(s, NIO_KEY(o), "OPT:" + NIO_KEY(o)) THEN NEWIMG_CHIP_WANT = TRUE ELSE NEWIMG_pick_full ctx, s, NIO_KEY(o)
         CASE NIO_FILE
@@ -2875,12 +2283,13 @@ FUNCTION NEWIMG_button_click% (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, nm AS STRING
         CASE "CRT_SET": NEWIMG_crt_settings s: ctx.inputArmed = FALSE
         CASE "EXPORT": NEWIMG_export_click s, flash: ctx.inputArmed = FALSE
         CASE "IMPORT": NEWIMG_import_click s, flash: ctx.inputArmed = FALSE
-        CASE "RESET1", "RESET2", "RESET3", "RESETALL"
+        CASE ELSE
+            IF LEFT$(nm, 5) <> "RESET" THEN EXIT FUNCTION
             asIs = (_KEYDOWN(100303) <> 0 _ORELSE _KEYDOWN(100304) <> 0)
-            IF nm = "RESETALL" THEN c = -1 ELSE c = VAL(RIGHT$(nm, 1))
+            IF nm = "RESETALL" THEN c = -1 ELSE c = VAL(MID$(nm, 6))
             NEWIMG_reset s, c, 0, asIs
-            flash = _IIF(c < 0, "ALL", "THE COLUMN") + _IIF(asIs, " LEFT AS DRAW HAS IT", " SET TO FACTORY DEFAULTS - OK APPLIES THEM")
-        CASE ELSE: EXIT FUNCTION
+            IF c < 0 THEN flash = "ALL" ELSE flash = NIC_SEC_T(c)
+            flash = flash + _IIF(asIs, " LEFT AS DRAW HAS IT", " SET TO FACTORY DEFAULTS - OK APPLIES THEM")
     END SELECT
     ctx.inputArmed = FALSE
     NEWIMG_button_click% = TRUE
@@ -2926,7 +2335,7 @@ SUB NEWIMG_import_click (s AS NEWIMG_SPEC, flash AS STRING)
     END IF
     ok = NEWIMG_preset_load%(nm, s)
     NEWIMG_PRESET_NAME = nm
-    NEWIMG_fields_show s
+    NIC_DIRTY = TRUE
     IF NEWIMG_TAB = NEWIMG_TAB_USER THEN NEWIMG_lt_build NEWIMG_TAB_USER
     flash = "IMPORTED " + UCASE$(nm)
 END SUB
@@ -2982,12 +2391,13 @@ END FUNCTION
 '   NEWIMGT <tab> <scroll> <maxScroll> <litSystem> <count> <icons> |<name>|<name>...   (the SYSTEMS / USER tiles last built; icons = ICON= images loaded)
 '   NEWIMGK <open> [<key> <count> |RRGGBBAA|...]   (the palette chips for a colour, R4-99; controls CHIP<i> / MORE)
 '   NEWIMGO <scroll> <maxScroll> <dialogH> <editing> |KEY=VALUE|KEY=VALUE*...   (every option's value; * = set, else the live one)
-'   NEWIMGM |<label>|<label>...   (the marked rows: OK changes something on them)
+'   NEWIMGM |<label>|<label>...   (the marked rows: something on them is set)
+'   NEWIMGH <control> <dy>   (a control scrolled out of view: its y from the top of the columns' area)
 '   (row labels: LBL:<label, spaces as _> - right-click resets the row)
 '   (controls: TAB0-3; TILE1-13 on COMMON, LT<i> for the SYSTEMS / QB / USER tiles shown;
 '    the control table's, by name - WIDTH, BG, PALETTE, PX1, GTYPE0, OPT:<KEY>, OPT:<KEY>:<ITEM> ...)
 '   NEWIMGC <control> <x> <y> <w> <h>   (viewport px = dialog px + the dialog's place, as CTRLKEY;
-'    COL1-3 the option columns)
+'    COL1-2 the option columns)
 '   NEWIMGL <kind> <top> <rows> |<name>|<name>...   (the open list's rows shown; kind 1 presets, 2 palettes, 3 an option's)
 '   NEWIMGP <count> |<name>|<name>...   (the saved presets)
 ' listOpen is the open list's kind (0 = none); rows() its names.
@@ -3041,7 +2451,7 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
     r = r + "NEWIMGT" + DOCK_n$(NEWIMG_TAB) + DOCK_n$(NEWIMG_LT_SCROLL) + DOCK_n$(NEWIMG_lt_max_scroll%) + DOCK_n$(NEWIMG_LT_LIT) + DOCK_n$(NEWIMG_LT_N) + DOCK_n$(j) + " "
     FOR i = 1 TO NEWIMG_LT_N: r = r + "|" + NEWIMG_LT_NAME(i): NEXT i
     r = r + lf
-    r = r + "NEWIMGO" + DOCK_n$(NIC_SCROLL) + DOCK_n$(NIC_max_scroll%) + DOCK_n$(NEWIMG_DH) + DOCK_n$(NIC_EDIT) + " "
+    r = r + "NEWIMGO" + DOCK_n$(NIC_SCROLL) + DOCK_n$(NIC_SCROLL_MAX) + DOCK_n$(NEWIMG_DH) + " 0" + " "
     FOR i = 1 TO NIO_N
         v = NIO_blob_get$(s, NIO_KEY(i), j)
         IF j THEN r = r + "|" + NIO_KEY(i) + "=" + v + "*" ELSE r = r + "|" + NIO_KEY(i) + "=" + NIO_live$(NIO_KEY(i))
@@ -3050,17 +2460,21 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
     r = r + "NEWIMGM "
     FOR i = 1 TO NIC_N
         IF NIC(i).kind = NIC_LABEL _ANDALSO NIC(i).col > 0 THEN
-            IF NIC_row_marked%(s, i) THEN r = r + "|" + RTRIM$(NIC(i).lbl)
+            IF NIC_row_set%(s, i) THEN r = r + "|" + RTRIM$(NIC(i).lbl)
         END IF
     NEXT i
     r = r + lf
+    ' NEWIMGF: ONLY SET on |FIND's words|the folded sections|the line in the PRESET bar
+    IF NEWIMG_OPEN THEN r = r + "NEWIMGF" + DOCK_n$(-(UX_get$("ONLYSET") = "-1")) + " |" + UX_get$("FIND") + "|" + _IIF(LEN(CFG.NEW_IMAGE_FOLDED$), MID$(CFG.NEW_IMAGE_FOLDED$, 2, _MAX(0, LEN(CFG.NEW_IMAGE_FOLDED$) - 2)), "") + "|" + UX_get$("SUM") + lf
     IF NEWIMG_OPEN THEN
         FOR i = 0 TO NEWIMG_TAB_COUNT - 1
             NEWIMG_tab_rect i, tx, ty, tw, th
             r = r + NEWIMG_qa_ctl$(ctx, "TAB" + _TRIM$(STR$(i)), tx, ty, tw, th)
         NEXT i
-        FOR i = 1 TO 3 ' the option columns (their visible area)
-            r = r + NEWIMG_qa_ctl$(ctx, "COL" + _TRIM$(STR$(i)), NIC_col_x%(i), NEWIMG_LY, NEWIMG_CW, NIC_area_bottom% - NEWIMG_LY + 2)
+        NIC_area lx, ly, lw, lr
+        FOR i = 1 TO 2 ' the option columns (their visible area)
+            tx = UX_box&("COL" + _TOSTR$(i), 0) + 1: tw = UX_box&("COL" + _TOSTR$(i), 2)
+            r = r + NEWIMG_qa_ctl$(ctx, "COL" + _TOSTR$(i), tx, ly, tw, lr)
         NEXT i
         IF NEWIMG_TAB = NEWIMG_TAB_COMMON THEN
             FOR i = 1 TO NEWIMG_TILE_COUNT
@@ -3073,7 +2487,11 @@ FUNCTION NEWIMG_qa_lines$ (ctx AS DIALOG_CTX, s AS NEWIMG_SPEC, tile AS INTEGER,
             NEXT i
         END IF
         FOR i = 1 TO NIC_N
-            IF NIC(i).shown _ANDALSO NIC(i).kind <> NIC_LABEL _ANDALSO NIC(i).kind <> NIC_HDR THEN r = r + NEWIMG_qa_ctl$(ctx, RTRIM$(NIC(i).nm), NIC(i).x, NIC(i).y, NIC(i).w, NIC(i).h)
+            IF NIC(i).col > 0 _ANDALSO NIC(i).shown = 0 _ANDALSO NIC(i).h > 0 _ANDALSO NIC(i).kind <> NIC_VAL THEN ' (scrolled out: how far below / above the area it is)
+                IF NIC(i).kind = NIC_LABEL THEN v = "LBL:" + NEWIMG_qa_name$(RTRIM$(NIC(i).lbl)) ELSE v = RTRIM$(NIC(i).nm)
+                r = r + "NEWIMGH " + v + DOCK_n$(NIC(i).y - ly) + lf
+            END IF
+            IF NIC(i).shown _ANDALSO NIC(i).kind <> NIC_LABEL _ANDALSO NIC(i).kind <> NIC_VAL THEN r = r + NEWIMG_qa_ctl$(ctx, RTRIM$(NIC(i).nm), NIC(i).x, NIC(i).y, NIC(i).w, NIC(i).h)
             IF NIC(i).shown _ANDALSO NIC(i).kind = NIC_LABEL _ANDALSO NIC(i).col > 0 THEN r = r + NEWIMG_qa_ctl$(ctx, "LBL:" + NEWIMG_qa_name$(RTRIM$(NIC(i).lbl)), NIC(i).x, NIC(i).y, NIC(i).w, NIC(i).h)
         NEXT i
         r = r + NEWIMG_qa_ctl$(ctx, "CLOSE", NEWIMG_DW - 1 - THEME.DIALOG_title_height%, 1, THEME.DIALOG_title_height% - 1, THEME.DIALOG_title_height% - 1)

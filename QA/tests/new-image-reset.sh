@@ -19,6 +19,7 @@ NI_F="$DK_DUMP.newimg"
 
 ni_read() { read -r _ NI_OPEN NI_RES NI_W NI_H _ _ _ _ _ _ _ _ _ _ _ NI_FOC NI_LIST _ <<< "$(grep -m1 '^NEWIMG ' "$NI_F" 2>/dev/null)"; }
 ni_xy() { # CONTROL -> NX NY, its centre (viewport px)
+    ni_reveal "$1"
     local l; l=$(grep -m1 "^NEWIMGC $1 " "$NI_F" 2>/dev/null)
     read -r _ _ cx cy cw ch <<< "$l"
     NX=$(( ${cx:-0} + ${cw:-0} / 2 )); NY=$(( ${cy:-0} + ${ch:-0} / 2 ))
@@ -42,10 +43,11 @@ ns_get() {
     { hover 300 250; wait_for 0.15 "render"; hover 303 251; wait_for 0.25 "render"; } >&2
     grep -m1 '^NEWSET ' "$DK_DUMP" 2>/dev/null | tr '|' '\n' | grep -m1 "^$1=" | sed "s/^$1=//"
 }
+ni_any() { grep -m1 "^NEWIMG[CH] $1 " "$NI_F" 2>/dev/null; } # shown or scrolled out
 ni_ctl() { grep -m1 "^NEWIMGC $1 " "$NI_F" 2>/dev/null; }
-ni_slide() { # SLIDER FRACTION(0..100): click that far along its track (track = w - 24)
-    local l; l=$(ni_ctl "$1"); read -r _ _ cx cy cw ch <<< "$l"
-    click $(( cx + (cw - 24) * $2 / 100 )) $(( cy + ch / 2 )); wait_for 0.35 "slide $1"; ni_read
+ni_slide() { # SLIDER FRACTION(0..100): click that far along it
+    ni_reveal "$1"; local l; l=$(ni_ctl "$1"); read -r _ _ cx cy cw ch <<< "$l"
+    click $(( cx + 1 + (cw - 3) * $2 / 100 )) $(( cy + ch / 2 )); wait_for 0.35 "slide $1"; ni_read
 }
 ni_pick() { # NAME - click the open list's row of that name (wheeling the list until it shows)
     local names i n
@@ -68,9 +70,9 @@ nr_sclick() { ni_xy "$1"; with_mods shift click "$NX" "$NY"; wait_for 0.4 "shift
 
 # --- the controls ---
 ni_open
-[[ -n "$(ni_ctl RESET1)" && -n "$(ni_ctl RESET2)" && -n "$(ni_ctl RESET3)" && -n "$(ni_ctl RESETALL)" ]] \
-    && pass "a RESET on each column's header, RESET ALL on the PRESET row" || fail "reset buttons: $(grep '^NEWIMGC RESET' "$NI_F")"
-[[ -n "$(ni_ctl LBL:START_WITH)" && -n "$(ni_ctl LBL:WIDTH)" ]] && pass "the row labels are in the dump (LBL:START_WITH ...)" || fail "labels: $(grep -c '^NEWIMGC LBL:' "$NI_F")"
+[[ "$(grep -cE '^NEWIMG[CH] RESET[0-9]+ ' "$NI_F")" == 9 && -n "$(ni_ctl RESETALL)" ]] \
+    && pass "a RESET on each section's header (9: no system), RESET ALL at the top" || fail "reset buttons: $(grep '^NEWIMGC RESET' "$NI_F")"
+[[ -n "$(ni_any LBL:START_WITH)" && -n "$(ni_ctl LBL:WIDTH)" ]] && pass "the row labels are in the dump (LBL:START_WITH ...)" || fail "labels: $(grep -c '^NEWIMGC LBL:' "$NI_F")"
 [[ "$(nr_marks)" != *"|"* ]] && pass "nothing set: no row marked" || fail "marks at open: [$(nr_marks)]"
 
 # --- marks + a row's label ---
@@ -85,23 +87,23 @@ nr_rclick LBL:START_WITH
 nr_srclick LBL:STYLE
 [[ -z "$(no_get TEXT_BOLD)" && "$(nr_marks)" != *"|STYLE"* ]] && pass "Shift+right-click STYLE: left as DRAW has it, unmarked" || fail "row as is: [$(no_get TEXT_BOLD)] [$(nr_marks)]"
 
-# --- a column's RESET ---
+# --- a section's RESET (sections, left then right: 1 CANVAS 2 SYSTEM 3 VIEW 4 TOOLS 5 PAINT 6 GRID 7 OVERLAYS 8 SNAPPING 9 CHARACTERS 10 TEXT) ---
 ni_type OPT:BRUSH_SIZE 9; key Tab; wait_for 0.3 "Tab"
 ni_click OPT:PAINT_MODE:PATTERN
-ni_click RESET3
+ni_click RESET4; ni_click RESET5; ni_click RESET10
 [[ "$(no_get BRUSH_SIZE) $(no_get PAINT_MODE) $(no_get TEXT_BOLD) $(no_get TEXT_ALIGN)" == "1 BRUSH 0 LEFT" && ( "$(no_get FONT)" == "Tiny5 Regular" || "$(no_get FONT)" == Tiny5 ) && -n "$(no_get MYPAINT_BRUSH)" ]] \
-    && pass "TOOLS RESET: size 1, BRUSH mode, text styles off, $(no_get FONT), MyPaint $(no_get MYPAINT_BRUSH)" \
+    && pass "RESET on TOOLS, PAINT, TEXT: size 1, BRUSH mode, text styles off, $(no_get FONT), MyPaint $(no_get MYPAINT_BRUSH)" \
     || fail "col 3: [$(no_get BRUSH_SIZE) $(no_get PAINT_MODE) $(no_get TEXT_BOLD) $(no_get TEXT_ALIGN)] [$(no_get FONT)] [$(no_get MYPAINT_BRUSH)]"
-[[ -z "$(no_get CRT)$(no_get GRID_OPACITY)$(no_get WORKSPACE)" ]] && pass "... the other columns untouched" || fail "col 3 spilled: [$(no_get CRT)|$(no_get GRID_OPACITY)|$(no_get WORKSPACE)]"
-nr_sclick RESET3
-[[ -z "$(no_get TOOL)$(no_get BRUSH_SIZE)$(no_get FONT)" ]] && pass "Shift+click RESET: the column left as DRAW has it" || fail "col as is: [$(no_get TOOL)|$(no_get BRUSH_SIZE)|$(no_get FONT)]"
+[[ -z "$(no_get CRT)$(no_get GRID_OPACITY)$(no_get WORKSPACE)" ]] && pass "... the other sections untouched" || fail "col 3 spilled: [$(no_get CRT)|$(no_get GRID_OPACITY)|$(no_get WORKSPACE)]"
+nr_sclick RESET4; nr_sclick RESET5; nr_sclick RESET10
+[[ -z "$(no_get TOOL)$(no_get BRUSH_SIZE)$(no_get FONT)" ]] && pass "Shift+click RESET: the sections left as DRAW has them" || fail "col as is: [$(no_get TOOL)|$(no_get BRUSH_SIZE)|$(no_get FONT)]"
 
 # --- GRID RESET, then RESET ALL ---
 ni_type WIDTH 64; ni_type GRIDW 5; key Tab; wait_for 0.3 "Tab"
 ni_click OPT:CHECKER
-ni_click RESET2; nr_grid
+ni_click RESET6; ni_click RESET7; nr_grid
 [[ "$NR_GW $NR_GH $NR_W" == "10 10 64" && "$(no_get CHECKER) $(no_get CHECKER_OPACITY)" == "1 255" ]] \
-    && pass "GRID RESET: 10 x 10 grid, the checks on at 255; WIDTH (CANVAS) kept" || fail "col 2: grid $NR_GW x $NR_GH w $NR_W checks [$(no_get CHECKER) $(no_get CHECKER_OPACITY)]"
+    && pass "RESET on GRID, OVERLAYS: 10 x 10 grid, the checks on at 255; WIDTH (CANVAS) kept" || fail "col 2: grid $NR_GW x $NR_GH w $NR_W checks [$(no_get CHECKER) $(no_get CHECKER_OPACITY)]"
 ni_click RESETALL; nr_grid
 [[ "$NR_W $NR_H" == "320 200" && "$(no_get CRT) $(no_get WORKSPACE) $(no_get TOOL) $(no_get REF_OPACITY)" == "0 default-2 BRUSH 30" ]] \
     && pass "RESET ALL: 320 x 200, CRT off, the home workspace (Default 2), the Brush, reference 30 %" || fail "all: $NR_W x $NR_H [$(no_get CRT) $(no_get WORKSPACE) $(no_get TOOL) $(no_get REF_OPACITY)]"
@@ -111,7 +113,7 @@ key Escape; wait_for 0.6 "cancel"
 # --- OK applies a reset ---
 ni_open; ni_click OPT:TOOL; ni_pick LINE; ni_type OPT:BRUSH_SIZE 5; key Tab; wait_for 0.3 "Tab"; ni_click OK
 [[ "$(ns_get TOOL) $(ns_get BRUSH_SIZE)" == "LINE 5" ]] && pass "set up: the Line tool, size 5" || fail "setup: $(ns_get TOOL) $(ns_get BRUSH_SIZE)"
-ni_open; ni_click RESET3
+ni_open; ni_click RESET4
 [[ "$(nr_marks)" == *"|START WITH"* && "$(nr_marks)" == *"|BRUSH SIZE"* ]] && pass "after RESET the rows OK will change are marked ($(nr_marks))" || fail "reset marks: [$(nr_marks)]"
 ni_click OK
 [[ "$(ns_get TOOL) $(ns_get BRUSH_SIZE)" == "BRUSH 1" ]] && pass "OK: back on the Brush, size 1" || fail "applied: $(ns_get TOOL) $(ns_get BRUSH_SIZE)"

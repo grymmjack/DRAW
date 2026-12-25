@@ -16,7 +16,7 @@ NI_F="$DK_DUMP.newimg"
 is() { [[ "$1" == "$2" ]] && pass "$3: $1" || { fail "$3: '$1', wanted '$2'"; screenshot "new-image-kinds-fail"; }; }
 doc() { dk_park; dk_settle; echo "$(insp_kind) $(grep -m1 '^CANVAS ' "$DK_DUMP" | cut -d' ' -f2,3) $(grep -c '^LAYERN ' "$DK_DUMP")"; }
 start() { draw_quit; draw_settle; DRAW_EXTRA_ARGS="$1"; draw_launch 15; DRAW_EXTRA_ARGS=""; wait_for 1.5 "DRAW $1"; }
-ni() { local l cx cy cw ch; l=$(grep -m1 "^NEWIMGC $1 " "$NI_F" 2>/dev/null); [[ -n "$l" ]] || { fail "no control $1"; return; }; read -r _ _ cx cy cw ch <<< "$l"; click $(( cx + cw / 2 )) $(( cy + ch / 2 )); wait_for 0.5 "$1"; }
+ni() { ni_reveal "$1"; local l cx cy cw ch; l=$(grep -m1 "^NEWIMGC $1 " "$NI_F" 2>/dev/null); [[ -n "$l" ]] || { fail "no control $1"; return; }; read -r _ _ cx cy cw ch <<< "$l"; click $(( cx + cw / 2 )) $(( cy + ch / 2 )); wait_for 0.5 "$1"; }
 size() { grep -m1 '^NEWIMG ' "$NI_F" | cut -d' ' -f4,5; }
 open_() { rm -f "$NI_F"; key ctrl+n; wait_for 1.5 "File > New"; }
 

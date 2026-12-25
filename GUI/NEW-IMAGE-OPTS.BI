@@ -10,9 +10,10 @@
 '        options that were SET as KEY=VALUE lines in NEWIMG_SPEC.opts; an option
 '        not set shows - and keeps - the live value (NIO_live$). DRW_new_document
 '        applies the set ones (NIO_apply).
-' NIC_ - the control table: one layout pass (NIC_layout) places every control
-'        of the right-hand columns and the PRESET bar each frame; clicks, the
-'        hint line, drawing and the QA dump all read it.
+' NIC_ - the control table: one pass (NEWIMG_layout_cols) names every control of
+'        the right-hand side and writes the UX form that draws them (NIC_H).
+'        Entry i is the form's element C<i>; the values go both ways by NIC_push /
+'        NIC_take; clicks, resets, the row marks and the QA dump read the table.
 '
 $INCLUDEONCE
 OPTION _EXPLICIT
@@ -42,44 +43,49 @@ DIM SHARED NIO_HINT(1 TO NIO_MAX) AS STRING  ' the hint line over it
 ' --- the control table ---
 CONST NIC_HDR = 1     ' a section header
 CONST NIC_LABEL = 2   ' a row's label
-CONST NIC_FIELD = 3   ' one of the dialog's own text fields (NEWIMG_F_*: item)
-CONST NIC_OPT = 4     ' an option's control (nio; NIO_CHOICE: item = which item)
+CONST NIC_FIELD = 3   ' one of the dialog's own fields (NEWIMG_F_*: item)
+CONST NIC_OPT = 4     ' an option's control (nio)
 CONST NIC_SWATCH = 5  ' the FILL swatch
-CONST NIC_ICON = 6    ' an icon toggle (item = which icon, NEWIMG_dialog%'s ico())
-CONST NIC_CHECK = 7   ' one of the dialog's own checkboxes (grid SHOW / SNAP)
+CONST NIC_ICON = 6    ' LINK / FLIP
+CONST NIC_CHECK = 7   ' one of the dialog's own checkboxes (SHOW, SNAP, ALL, RULES, STARTUP, ONLY SET)
 CONST NIC_BUTTON = 8  ' a plain button
 CONST NIC_DROP = 9    ' the PALETTE drop-down
 CONST NIC_TEXT = 10   ' a line of text (the sheet size)
 CONST NIC_COMBO = 11  ' the preset list's arrow
+CONST NIC_VAL = 12    ' a choice's value (its items are the entries after it)
+CONST NIC_PART = 13   ' a button of a choice / the number box beside a slider
 
-CONST NIC_MAX = 200
+CONST NIC_MAX = 260
 TYPE NIC_OBJ
     kind  AS INTEGER
-    nm    AS STRING * 28  ' QA / hit-test name ("WIDTH", "OPT:GRID_COLOR" ...)
+    nm    AS STRING * 32  ' QA / hit-test name ("WIDTH", "OPT:GRID_COLOR" ...)
     nio   AS INTEGER      ' NIC_OPT: the option
-    item  AS INTEGER      ' NIC_FIELD: NEWIMG_F_*; NIC_OPT choice: 1-based item; NIC_ICON: icon
-    x     AS INTEGER      ' dialog px (after the scroll)
+    item  AS INTEGER      ' NIC_FIELD: NEWIMG_F_*; a choice's button: which item, 1-based
+    x     AS INTEGER      ' dialog px (NIC_place)
     y     AS INTEGER
     w     AS INTEGER
     h     AS INTEGER
     lbl   AS STRING * 40  ' text shown (labels, headers, buttons, checkbox labels)
-    hint  AS STRING * 96  ' the hint line over it
-    col   AS INTEGER      ' 0 = the PRESET bar (never scrolls), 1-3 = the columns
-    shown AS INTEGER      ' inside its column's visible area
-    row   AS INTEGER      ' the NIC entry of its row's label (0 = none: a header's, the PRESET bar's)
+    col   AS INTEGER      ' 0 = the bars (they never scroll), 1-2 = the columns
+    sec   AS INTEGER      ' its section
+    shown AS INTEGER      ' laid out, and inside the columns' visible area
+    row   AS INTEGER      ' the NIC entry of its row's label (0 = none)
+    isv   AS INTEGER      ' the form keeps a value under its name (C<i>)
 END TYPE
 DIM SHARED NIC(1 TO NIC_MAX) AS NIC_OBJ
 DIM SHARED NIC_N AS INTEGER
-DIM SHARED NIC_SCROLL AS INTEGER     ' the columns' scroll, px
-DIM SHARED NIC_CONTENT_H AS INTEGER  ' the tallest column's content, px
-DIM SHARED NIC_EDIT AS INTEGER       ' the NIO_NUM option the shared field edits (0 = none)
-DIM SHARED NIC_DRAG AS INTEGER       ' the NIC entry of the slider being dragged (0 = none)
+DIM SHARED NIC_WAS(1 TO NIC_MAX) AS STRING ' the value the form has of entry i (isv), or the text of its button
+DIM SHARED NIC_H AS STRING           ' the form's markup, being written
+DIM SHARED NIC_VARS AS STRING        ' ... its hidden values
+DIM SHARED NIC_OPEN_ROW AS INTEGER, NIC_OPEN_SEC AS INTEGER
+DIM SHARED NIC_DIRTY AS INTEGER      ' the spec changed: NIC_push
 DIM SHARED NIC_LIST_NIO AS INTEGER   ' the NIO_LIST option whose list is open
 DIM SHARED NIC_LIST_NM AS STRING     ' ... and its control's name (where the list opens)
-
-' the layout cursor (NIC_layout)
-DIM SHARED NIC_CUR_COL AS INTEGER, NIC_CUR_Y AS INTEGER, NIC_CUR_X AS INTEGER, NIC_ROW_Y AS INTEGER
-DIM SHARED NIC_CUR_ROW AS INTEGER ' the label of the row being laid out (NIC_OBJ.row)
+CONST NIC_SEC_MAX = 12
+DIM SHARED NIC_SEC_N AS INTEGER
+DIM SHARED NIC_SEC_T(1 TO NIC_SEC_MAX) AS STRING ' a section's name (CFG.NEW_IMAGE_FOLDED lists the folded ones)
+DIM SHARED NIC_CUR_COL AS INTEGER, NIC_CUR_ROW AS INTEGER
+DIM SHARED NIC_SCROLL AS INTEGER, NIC_SCROLL_MAX AS INTEGER ' the columns' scroll (NIC_place), px
 
 ' --- the open picture's preset setup (R4-97, Rick 2026-12-09: "make the preset
 ' settings apply only to that picture"). NIO_ovl_begin / NIO_ovl_commit round

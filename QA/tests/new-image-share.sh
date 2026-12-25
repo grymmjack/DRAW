@@ -34,6 +34,7 @@ NI_F="$DK_DUMP.newimg"
 
 ni_read() { read -r _ NI_OPEN NI_RES NI_W NI_H _ _ _ _ _ _ _ _ _ _ _ NI_FOC NI_LIST _ <<< "$(grep -m1 '^NEWIMG ' "$NI_F" 2>/dev/null)"; }
 ni_xy() { # CONTROL -> NX NY, its centre (viewport px)
+    ni_reveal "$1"
     local l; l=$(grep -m1 "^NEWIMGC $1 " "$NI_F" 2>/dev/null)
     read -r _ _ cx cy cw ch <<< "$l"
     NX=$(( ${cx:-0} + ${cw:-0} / 2 )); NY=$(( ${cy:-0} + ${ch:-0} / 2 ))
@@ -58,9 +59,9 @@ ns_get() {
     grep -m1 '^NEWSET ' "$DK_DUMP" 2>/dev/null | tr '|' '\n' | grep -m1 "^$1=" | sed "s/^$1=//"
 }
 ni_ctl() { grep -m1 "^NEWIMGC $1 " "$NI_F" 2>/dev/null; }
-ni_slide() { # SLIDER FRACTION(0..100): click that far along its track (track = w - 24)
-    local l; l=$(ni_ctl "$1"); read -r _ _ cx cy cw ch <<< "$l"
-    click $(( cx + (cw - 24) * $2 / 100 )) $(( cy + ch / 2 )); wait_for 0.35 "slide $1"; ni_read
+ni_slide() { # SLIDER FRACTION(0..100): click that far along it
+    ni_reveal "$1"; local l; l=$(ni_ctl "$1"); read -r _ _ cx cy cw ch <<< "$l"
+    click $(( cx + 1 + (cw - 3) * $2 / 100 )) $(( cy + ch / 2 )); wait_for 0.35 "slide $1"; ni_read
 }
 ni_pick() { # NAME - click the open list's row of that name (wheeling the list until it shows)
     local names i n

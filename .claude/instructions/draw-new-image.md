@@ -6,6 +6,20 @@ Design and behaviour: `PLANS/NEW-IMAGE-DIALOG.md`. Every `.nip` key documented: 
 
 **SAVE over a SYSTEMS / QB tile (R4-98).** Clicking a SYSTEMS / QB tile sets `NEWIMG_SRC_FILE` / `_NAME` / `_SPEC` (cleared by a USER tile, a list preset, the dialog opening). SAVE with the name unchanged -> `NEWIMG_save_over%` asks SAVE OVER / SAVE AS MINE / CANCEL; `NEWIMG_nip_overwrite%` rewrites the file in place (tile keys, comments, unknown keys, order kept; canvas keys from `NEWIMG_canvas_key$` / `_val$` - one the file lacked only when changed since the load; options = exactly the set ones). QA `new-image-save-over.sh` (backs up + restores `03-APPLE-II-LORES.nip`). User docs: manual ch. 10 "New image". Keys: SHORTCUTS.md "NEW IMAGE dialog".
 
+## The window is a UX form (2026-12-25, wave 4)
+
+The left pane (tabs + tiles) and the open lists / chips are still drawn by hand; everything else is one form on `GUI/UX-WINDOW`, written from one table:
+
+- `NEWIMG_layout_cols` lists the controls (`NIC_header` / `NIC_row` / `NIC_put_opt` / `NIC_field_num` / `NIC_choice` / `NIC_check_box` / `NIC_btn` ...). Each call adds an entry to `NIC()` **and** its markup to `NIC_H`; element `C<i>` is entry i. `NEWIMG_html$` puts the CSS and the bars around it. **A new option: `NIO_add` + a `NIC_put_opt` line, nothing else.**
+- Values: `NIC_push s` (spec -> form, only what differs: `NIC_WAS`), `NIC_changes%(s)` (form -> spec through `NIC_take`). Set `NIC_DIRTY = TRUE` after changing `s` in code. Hidden variables: `R<i>` the row shows, `M<i>` its mark, `T<i>` a button's text, `K<i>` a colour, `G<n>` / `GT<n>` a section's state / title, `SUM`, `HINT`, `EMPTY`.
+- `NIC_filter` = FIND + ONLY SET + folding (`CFG.NEW_IMAGE_FOLDED$`, `|GRID|TEXT|`). A row counts as SET when an option of it is in the spec or a canvas value differs from `NEWIMG_FS` (`NIC_row_set%`).
+- `NIC_place` reads every control's rectangle back (`UX_box&`, dialog px) for the host's part: wheel over PALETTE, middle / right click, a double-click on a row's name, the lists' anchors, the drawer-bin pictures (`TH<i>`).
+- The press that closes an open list is kept from the form until the button is up (`eat`), or it presses what is under the list.
+- Opening: ~105 ms (the old one ~205; measured Ctrl+N -> `.newimg`). `UXW_open` has no `POINTER_hide_for_dialog`: that waits 150 ms for a native dialog, which these are not.
+- QA: `NEWIMGF onlySet |find|folded|summary`; `NEWIMGH <control> <dy>` = scrolled out of the columns - `ni_reveal CONTROL` (dock-lib) scrolls it in, every `ni_xy` calls it. `new-image-find.sh`.
+
+Notes below that speak of three columns, TEXT_INPUT fields, `NEWIMG_fields_*`, `NEWIMG_checkbox`, `NIC_fit_w%` or 13-row boxes describe the window before this.
+
 ## Code
 
 | Where | What |

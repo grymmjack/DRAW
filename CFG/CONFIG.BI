@@ -242,6 +242,7 @@ TYPE DRAW_CONFIG
     FULLSCREEN                      AS INTEGER        ' TRUE = fullscreen, FALSE = windowed
     SPLASH_ENABLED                  AS INTEGER        ' TRUE = show splash screen on startup (default TRUE)
     NEW_IMAGE_ON_STARTUP            AS INTEGER        ' TRUE = File > New's NEW IMAGE dialog opens when DRAW starts with no file (default TRUE; Rick 2026-12-07)
+    NEW_IMAGE_FOLDED                AS STRING         ' NEW IMAGE: the sections left folded (|GRID|TEXT|)
     UI_SCALE                        AS INTEGER        ' MASTER scale (0 = auto, 1-8). Drives DISPLAY_SCALE + TOOLBAR_SCALE; dialog/browser scales derive from it.
     HIDPI_AWARE                     AS INTEGER        ' OBSOLETE (QB64-PE #786 handles DPI): read from old configs, ignored
     LAYOUT_LOCKED                   AS INTEGER        ' TRUE = panels / floating windows cannot be dragged or resized (View > Lock Layout, Ctrl+Shift+L)

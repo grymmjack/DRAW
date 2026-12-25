@@ -26,6 +26,7 @@ TYPE UXW_OBJ
     escq   AS INTEGER ' TRUE: Esc is not CANCEL, it sets esc for that frame and the owner decides
     esc    AS INTEGER
     from   AS STRING  ' the field Enter was pressed in, "" = none
+    scale  AS INTEGER ' set before UXW_open: the window's own scale (0 = the dialogs')
     ok     AS INTEGER ' TRUE in the frame Enter / #OK said OK (the owner checks, then closes)
 END TYPE
 DIM SHARED UXW AS UXW_OBJ
